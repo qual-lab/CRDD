@@ -7,6 +7,7 @@
 import type { ManagementOperationOutcome } from "@qual-lab/crdd-access-management";
 import type { WorkAttemptResult } from "../service/attempt.ts";
 import type { prepareWorkDefinitionReply } from "../service/definition.ts";
+import { readRecoveryReference } from "../service/workspace.ts";
 import type { executeServerWorkDecision } from "../service/decision.ts";
 import {
   type RecordWriteReason,
@@ -110,7 +111,7 @@ export function classifyRepositoryActionFailure(
           error: "resource_not_found",
           includeDetails: false,
         };
-      case "coordinator_lease_unavailable":
+      case "workspace_busy":
         return {
           status: 409,
           error: "workspace_conflict",
@@ -132,6 +133,14 @@ export function classifyRepositoryActionFailure(
       case "publication_target_unavailable":
         return {
           status: 409,
+          error: result.reason,
+          includeDetails: true,
+        };
+      // 単体の送信で、ホストを確認できない・認証できないと既知の文言で分かった（送信していない、N4）。
+      case "remote_host_unverified":
+      case "remote_authentication_failed":
+        return {
+          status: 422,
           error: result.reason,
           includeDetails: true,
         };
@@ -196,6 +205,10 @@ type Context = "objective" | "cancel" | "task";
 
 const invalid = { status: 400, error: "invalid_request" } as const;
 const denied = { status: 403, error: "request_rejected" } as const;
+const definitionNotPermitted = {
+  status: 403,
+  error: "definition_not_permitted",
+} as const;
 const taskMissing = { status: 404, error: "work_attempt_not_found" } as const;
 const objectiveMissing = {
   status: 404,
@@ -254,6 +267,14 @@ export function projectWorkDecisionOutcome(
   const reason = "reason" in result ? result.reason : undefined;
   if (reason === "lock_contended" || reason === "work_contended")
     return workContentionOutcome;
+  if (write && reason === "attempt_dispatch_unavailable") {
+    const value = { status: "blocked", reason } as const;
+    return {
+      kind: "failure",
+      http: { ...unavailable, details: value },
+      value,
+    } as const;
+  }
   const conflict = workDecisionConflictReasons.find(
     (choice) => choice === reason,
   );
@@ -298,7 +319,7 @@ export function projectWorkDecisionOutcome(
         ? ({ status: "unconfirmed" } as const)
         : ({
             status: "blocked",
-            reason: http.status === 403 ? "not_authorized" : "invalid_input",
+            reason: http.status === 403 ? "not_authorized" : "invalid_request",
           } as const);
   return { kind: "failure", http, value } as const;
 }
@@ -306,6 +327,7 @@ export function projectWorkDecisionOutcome(
 /** 定義の結果は両入口で同じ分類と公開範囲を使う。内部の参照は含めない。 @trace ARCH-000012 */
 export function projectWorkDefinitionOutcome(
   result: ReturnType<Awaited<ReturnType<typeof prepareWorkDefinitionReply>>>,
+  read = false,
 ) {
   switch (result.status) {
     case "available":
@@ -343,25 +365,26 @@ export function projectWorkDefinitionOutcome(
       const http =
         reason === "invalid_input"
           ? invalid
-          : reason === "not_authorized" || reason === "definition_not_permitted"
-            ? denied
-            : reason === "already_exists" ||
-                reason === "membership_unconfirmed" ||
-                reason === "definition_referenced" ||
-                reason === "definition_in_use"
-              ? ({
-                  status: 409,
-                  error: "work_definition_conflict",
-                  details: value,
-                } as const)
-              : { ...unavailable, details: value };
+          : reason === "definition_not_permitted"
+            ? read
+              ? definitionNotPermitted
+              : denied
+            : reason === "not_authorized"
+              ? denied
+              : reason === "already_exists" ||
+                  reason === "membership_unconfirmed" ||
+                  reason === "definition_referenced" ||
+                  reason === "definition_in_use"
+                ? ({
+                    status: 409,
+                    error: "work_definition_conflict",
+                    details: value,
+                  } as const)
+                : { ...unavailable, details: value };
       return { kind: "failure", http, value } as const;
     }
     case "unconfirmed": {
-      const recoveryId =
-        "recoveryId" in result && typeof result.recoveryId === "string"
-          ? result.recoveryId
-          : undefined;
+      const recoveryId = readRecoveryReference(result);
       const value = {
         status: "unconfirmed",
         ...(recoveryId !== undefined && { recoveryId }),
@@ -377,6 +400,7 @@ export function projectWorkDefinitionOutcome(
 }
 const blocked = {
   invalid_input: invalid,
+  definition_not_permitted: definitionNotPermitted,
   attempt_missing: taskMissing,
   objective_missing: objectiveMissing,
   not_authorized: denied,
@@ -395,6 +419,8 @@ const blocked = {
   // 子の状態は利用者の取得・展開で解消できるため、受付条件の不一致として返す。
   workspace_submodule_fetch_required: notReady,
   workspace_submodule_unexpanded: notReady,
+  // 未コミットの子の追加・削除は、利用者のステージ・コミットか取り消しで解消する（Q9）。
+  workspace_submodule_uncommitted: notReady,
   storage_unavailable: unavailable,
   attempt_in_progress: notReady,
   attempt_dispatch_unavailable: unavailable,
@@ -481,7 +507,7 @@ export function projectWorkAttemptOutcome(
       } as const;
     case "unconfirmed": {
       const reason = "reason" in result ? result.reason : undefined;
-      const recoveryId = "recoveryId" in result ? result.recoveryId : undefined;
+      const recoveryId = readRecoveryReference(result);
       const pair =
         "taskId" in result &&
         "attemptId" in result &&
@@ -492,7 +518,7 @@ export function projectWorkAttemptOutcome(
       const value = {
         status: "unconfirmed",
         ...(typeof reason === "string" && { reason }),
-        ...(typeof recoveryId === "string" && { recoveryId }),
+        ...(recoveryId !== undefined && { recoveryId }),
         ...pair,
       } as const;
       return {
@@ -511,4 +537,223 @@ export function projectWorkAttemptOutcome(
     }
   }
   return result satisfies never;
+}
+
+type WorkspaceGitFailure = Readonly<{
+  status: 400 | 403 | 404 | 409 | 422 | 503;
+  error: ApiErrorResponse["error"];
+  details: boolean;
+}>;
+const gitInvalid = {
+  status: 400,
+  error: "invalid_request",
+  details: false,
+} as const satisfies WorkspaceGitFailure;
+const gitConflict = {
+  status: 409,
+  error: "workspace_conflict",
+  details: true,
+} as const satisfies WorkspaceGitFailure;
+const gitRejected = {
+  status: 422,
+  error: "repository_action_rejected",
+  details: true,
+} as const satisfies WorkspaceGitFailure;
+const gitUnavailable = {
+  status: 503,
+  error: "workspace_unavailable",
+  details: true,
+} as const satisfies WorkspaceGitFailure;
+const gitUnconfirmed = {
+  status: 503,
+  error: "workspace_outcome_unconfirmed",
+  details: true,
+} as const satisfies WorkspaceGitFailure;
+
+/**
+ * 作業領域どうしの取り込み・取得・プル・子の操作が止めた理由の明示表。
+ * 表にない理由は既知の拒否として扱わず、結果を確かめられない503で返す（D-45改）。
+ * @trace ARCH-000012
+ */
+export const workspaceGitBlockedReasons = {
+  invalid_input: gitInvalid,
+  commit_merge_input_invalid: { ...gitInvalid, details: true },
+  retrieval_input_invalid: { ...gitInvalid, details: true },
+  workspace_submodule_invalid_input: { ...gitInvalid, details: true },
+  not_authorized: { status: 404, error: "resource_not_found", details: false },
+  retrieval_not_authorized: {
+    status: 403,
+    error: "retrieval_not_authorized",
+    details: true,
+  },
+  git_commit_identity_unavailable: {
+    status: 403,
+    error: "git_commit_identity_unavailable",
+    details: false,
+  },
+  workspace_missing: {
+    status: 404,
+    error: "resource_not_found",
+    details: false,
+  },
+  workspace_submodule_not_found: {
+    status: 404,
+    error: "resource_not_found",
+    details: true,
+  },
+  workspace_busy: gitConflict,
+  commit_merge_source_changed: gitConflict,
+  commit_merge_target_changed: gitConflict,
+  commit_merge_in_progress: gitConflict,
+  commit_merge_conflict: gitConflict,
+  commit_merge_driver_unsupported: gitConflict,
+  commit_merge_worktree_changes: gitConflict,
+  retrieval_upstream_not_configured: gitConflict,
+  workspace_submodule_conflict: gitConflict,
+  workspace_submodule_changed: gitConflict,
+  workspace_submodule_declaration_unsupported: gitConflict,
+  retrieval_url_unsupported: gitRejected,
+  retrieval_revision_unavailable: gitRejected,
+  retrieval_rejected: gitRejected,
+  remote_host_unverified: {
+    status: 422,
+    error: "remote_host_unverified",
+    details: true,
+  },
+  remote_authentication_failed: {
+    status: 422,
+    error: "remote_authentication_failed",
+    details: true,
+  },
+  workspace_submodule_unconfirmed: {
+    status: 503,
+    error: "workspace_submodule_unconfirmed",
+    details: true,
+  },
+  retrieval_target_unavailable: gitUnavailable,
+  workspace_unavailable: gitUnavailable,
+} as const satisfies Record<string, WorkspaceGitFailure>;
+
+/**
+ * 作業領域のGit操作の結果を、HTTPとMCPへ同じ分類で返す。
+ * @trace ARCH-000012
+ * @returns HTTPの状態・エラーコード・詳細と、MCPへ返す値。
+ */
+export function projectWorkspaceGitOutcome(
+  result: Readonly<{ status: string; reason?: string; details?: unknown }>,
+) {
+  if (result.status !== "blocked" && result.status !== "unconfirmed")
+    return {
+      kind: "completed",
+      http: { status: 200 },
+      value: result,
+      toolError: false,
+    } as const;
+  const reason = typeof result.reason === "string" ? result.reason : "";
+  const known =
+    result.status === "blocked" &&
+    knownFailure(workspaceGitBlockedReasons, reason);
+  // 表にない拒否は既知の拒否として扱わず、HTTPとMCPのどちらでも結果不明として返す（F4）。
+  const value = {
+    status: known ? "blocked" : "unconfirmed",
+    reason: known && reason === "invalid_input" ? "invalid_request" : reason,
+    // 衝突した既存の子だけを、拒否の理由に添えて返す（M2）。
+    ...(known &&
+      reason === "workspace_submodule_conflict" &&
+      result.details !== undefined && { details: result.details }),
+  } as const;
+  const failure: WorkspaceGitFailure = known
+    ? workspaceGitBlockedReasons[reason]
+    : gitUnconfirmed;
+  return {
+    kind: "failure",
+    http: {
+      status: failure.status,
+      error: failure.error,
+      ...(failure.details && { details: value }),
+    },
+    value,
+    toolError: true,
+  } as const;
+}
+
+/**
+ * 登録済み作業領域の除外設定の処置が止めた理由の状態コード。
+ * 表にない理由は既知の拒否として扱わず、503で返す。
+ * @trace ARCH-000012
+ */
+const workspaceIgnoreFailureStatuses: Readonly<
+  Record<string, 400 | 403 | 409>
+> = {
+  workspace_ignore_invalid_input: 400,
+  workspace_ignore_protected_path: 403,
+  workspace_ignore_secret_detected: 403,
+  workspace_ignore_not_authorized: 403,
+  workspace_ignore_unmanaged: 409,
+};
+
+/**
+ * 登録済み作業領域の子（サブモジュール）の一覧・展開が止めた理由の状態コード。
+ * 表にない理由は既知の拒否として扱わず、503で返す。
+ * @trace ARCH-000012
+ */
+const workspaceSubmoduleFailureStatuses: Readonly<
+  Record<string, 400 | 403 | 409>
+> = {
+  workspace_submodule_invalid_input: 400,
+  workspace_submodule_not_authorized: 403,
+  workspace_submodule_secret_detected: 403,
+  workspace_submodule_fetch_required: 409,
+  workspace_submodule_changed: 409,
+};
+
+/**
+ * 除外設定の処置の拒否理由をHTTPの状態コードへ対応付ける。
+ * @trace ARCH-000012
+ */
+export function workspaceIgnoreFailureStatus(
+  reason: string,
+): 400 | 403 | 409 | 503 {
+  return (
+    (Object.hasOwn(workspaceIgnoreFailureStatuses, reason) &&
+      workspaceIgnoreFailureStatuses[reason]) ||
+    503
+  );
+}
+
+/**
+ * 子の一覧・展開の拒否理由をHTTPの状態コードへ対応付ける。
+ * @trace ARCH-000012
+ */
+export function workspaceSubmoduleFailureStatus(
+  reason: string,
+): 400 | 403 | 409 | 503 {
+  return (
+    (Object.hasOwn(workspaceSubmoduleFailureStatuses, reason) &&
+      workspaceSubmoduleFailureStatuses[reason]) ||
+    503
+  );
+}
+
+/**
+ * 登録済み作業領域の読取り（詳細・変更・ファイル・差分）が止めた理由を公開応答へ対応付ける。
+ * 機密を検出したファイルだけ理由を返し、表にない理由は観測不能の503とする。
+ * @trace ARCH-000012
+ */
+export function projectRegisteredWorkspaceReadFailure(reason: string) {
+  if (reason === "invalid_input")
+    return { status: 400, error: "invalid_request", details: false } as const;
+  if (reason === "not_authorized")
+    return { status: 403, error: "request_rejected", details: false } as const;
+  if (reason === "workspace_file_secret_detected")
+    return {
+      status: 403,
+      error: "workspace_file_secret_detected",
+      details: false,
+    } as const;
+  return {
+    status: 503,
+    error: "workspace_unavailable",
+    details: true,
+  } as const;
 }

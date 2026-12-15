@@ -113,13 +113,14 @@ function recordId(record: ProjectOperationRecord): string {
  * @failure Filesystem観測失敗は例外として呼出し元へ返す。
  * @invariant 再帰中にroot外へ移動しない。
  * @boundary Repository FilesystemとTopic／Meeting Indexの境界。
- * @security Symlinkを追跡せず、`.git`、`.crdd`、`node_modules`を探索しない。
+ * @security Symlinkを追跡せず、`.git`、`.crdd`、`.crdd-tmp`、`node_modules`を探索しない。
  * @concurrency Filesystem Snapshotの変化は上位の安定読取り検証へ委ねる。
  */
 function walkMarkdown(root: string, current = root): string[] {
   const results: string[] = [];
   for (const entry of readdirSync(current, { withFileTypes: true })) {
-    if ([".git", ".crdd", "node_modules"].includes(entry.name)) continue;
+    if ([".git", ".crdd", ".crdd-tmp", "node_modules"].includes(entry.name))
+      continue;
     const absolute = path.join(current, entry.name);
     if (entry.isSymbolicLink()) continue;
     if (entry.isDirectory()) results.push(...walkMarkdown(root, absolute));
@@ -368,7 +369,6 @@ export function createTopicMeetingRepository(
       reason,
       record,
       relationPaths: Object.freeze([...relationPaths]),
-      filesystemEffectCount: 0 as const,
     });
 
   const publish = (
@@ -509,7 +509,6 @@ export function createTopicMeetingRepository(
           reason: "record_created" as const,
           record,
           relationPaths: Object.freeze([]),
-          filesystemEffectCount: 1 as const,
         });
       });
       return result ?? blocked("record_revision_conflict", record);
@@ -533,7 +532,6 @@ export function createTopicMeetingRepository(
           reason: "record_updated" as const,
           record: next,
           relationPaths: Object.freeze([]),
-          filesystemEffectCount: 1 as const,
         });
       });
       return result ?? blocked("record_revision_conflict", read(kind, id));
@@ -564,7 +562,6 @@ export function createTopicMeetingRepository(
           reason: "record_updated" as const,
           record: next,
           relationPaths: Object.freeze([]),
-          filesystemEffectCount: 1 as const,
         });
       });
       return result ?? blocked("record_revision_conflict", read(kind, id));
@@ -596,7 +593,6 @@ export function createTopicMeetingRepository(
           reason: "record_deleted" as const,
           record: current,
           relationPaths: Object.freeze([]),
-          filesystemEffectCount: 1 as const,
         });
       });
       return result ?? blocked("record_revision_conflict", read(kind, id));

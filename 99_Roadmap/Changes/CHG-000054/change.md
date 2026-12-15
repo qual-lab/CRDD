@@ -104,12 +104,12 @@ Human: Idea / value / decision authority / accountability
 - [`40_Develop/checker/tests/support/fault-injector.ts`](<../../../40_Develop/checker/tests/support/fault-injector.ts>)
 - [`40_Develop/checker/package-lock.json`](<../../../40_Develop/checker/package-lock.json>)
 - [`40_Develop/checker/package.json`](<../../../40_Develop/checker/package.json>)
-- [`40_Develop/checker/tests/support/test-discovery.ts`](<../../../40_Develop/checker/tests/support/test-discovery.ts>)
-- [`40_Develop/checker/tests/test-runner.ts`](<../../../40_Develop/checker/tests/test-runner.ts>)
+- [旧参照][`40_Develop/checker/tests/support/test-discovery.ts`](<../../../40_Develop/checker/tests/support/test-discovery.ts>)
+- [旧参照][`40_Develop/checker/tests/test-runner.ts`](<../../../40_Develop/checker/tests/test-runner.ts>)
 - `40_Develop/checker/tools-naming.contract.test.ts`（削除または旧Path）
 - [`40_Develop/checker/tsconfig.json`](<../../../40_Develop/checker/tsconfig.json>)
 - [旧参照][`40_Develop/coordinator/.gitignore`](<../../../40_Develop/coordinator/.gitignore>)
-- [`40_Develop/coordinator/bin/coordinator.ts`](<../../../40_Develop/coordinator/bin/coordinator.ts>)
+- [旧参照][`40_Develop/coordinator/bin/coordinator.ts`](<../../../40_Develop/coordinator/bin/coordinator.ts>)
 - [`40_Develop/coordinator/package-lock.json`](<../../../40_Develop/coordinator/package-lock.json>)
 - [`40_Develop/coordinator/package.json`](<../../../40_Develop/coordinator/package.json>)
 - `40_Develop/coordinator/policies/windows-docker-desktop-4.41.2.policy`（削除または旧Path）
@@ -341,7 +341,7 @@ Human: Idea / value / decision authority / accountability
 - [旧参照][`40_Develop/coordinator/tests/fixtures/runtime-process-poison-boundary.ts`](<../../../40_Develop/coordinator/tests/fixtures/runtime-process-poison-boundary.ts>)
 - [旧参照][`40_Develop/coordinator/tests/fixtures/signed-general-poison-probe.ts`](<../../../40_Develop/coordinator/tests/fixtures/signed-general-poison-probe.ts>)
 - `40_Develop/coordinator/tests/fixtures/signed-route-poison-probe.ts`（削除）
-- [`40_Develop/coordinator/tests/fixtures/task-cli-cancellation-strict-probe.ts`](<../../../40_Develop/coordinator/tests/fixtures/task-cli-cancellation-strict-probe.ts>)
+- [旧参照][`40_Develop/coordinator/tests/fixtures/task-cli-cancellation-strict-probe.ts`](<../../../40_Develop/coordinator/tests/fixtures/task-cli-cancellation-strict-probe.ts>)
 - [旧参照][`40_Develop/coordinator/tests/fixtures/windows-native-helper-environment-unavailable.ts`](<../../../40_Develop/coordinator/tests/fixtures/windows-native-helper-environment-unavailable.ts>)
 - [旧参照][`40_Develop/coordinator/tests/fixtures/windows-native-helper-profile-fault.ts`](<../../../40_Develop/coordinator/tests/fixtures/windows-native-helper-profile-fault.ts>)
 - `40_Develop/coordinator/tests/generate-release-key.contract.test.ts`（削除または旧Path）

@@ -3,27 +3,29 @@
  * @responsibility 元in-flightと回復参照を保ち、喪失後の記録・次Effectを拒否する。
  * @trace ERB-IT-017
  * @level IT
- * @scope 実記録・Kernel Lock、有限CLI／Process。実Docker・AIは使わない。
+ * @scope 実記録・Kernel Lock、Docker Isolation公開入口の有限代役。実Docker・AIは使わない。
  */
 import type { Lock } from "@qual-lab/crdd-lock";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import readline from "node:readline";
 import { mock } from "node:test";
-import {
-  createAuthenticationFixture,
-  prepareAuthenticationProjection,
-} from "../support/authentication.ts";
-import { acquireProviderHomeLock } from "../../src/lifecycle/host.ts";
-import {
-  authenticateProvider,
+import { installAuthenticationIsolationDouble } from "../support/authentication-isolation.ts";
+
+// Docker Isolationの公開入口を、CoordinatorとExecutorを読み込む前に有限代役へ差し替える。
+await installAuthenticationIsolationDouble();
+const { createAuthenticationFixture, prepareAuthenticationProjection } =
+  await import("../support/authentication.ts");
+const { acquireProviderHomeLock } = await import("@qual-lab/crdd-executor");
+const {
+  runProviderHomeAuthentication,
   beginProviderAuthenticationRecovery,
   createProviderAuthenticationRecoveryRecord,
   readProviderAuthenticationResources,
   recordProviderAuthenticationResource,
   setProviderAuthenticationRecoveryCommandState,
   settleProviderAuthenticationRecovery,
-} from "../../src/lifecycle/authentication.ts";
+} = await import("../../src/lifecycle/authentication.ts");
 
 const [hash, home, token] = process.argv.slice(2);
 if (!hash || !home || !token) process.exit(70);
@@ -44,7 +46,6 @@ assert.ok(recovery);
 const finalChecks: Array<() => void> = [];
 const f = await createAuthenticationFixture(
   {
-    mock,
     after: (check) => {
       finalChecks.push(check);
     },
@@ -83,26 +84,32 @@ f.f.waitGate = async (argv) => {
   assert.equal(finish.value, "FINISH");
   throw Error("finite_wait_failed_after_owner_loss");
 };
-const result = await authenticateProvider("claude", "login", home, hash, {
-  ...f.dependencies,
-  randomHex: () => token,
-  acquireProviderHomeLock: (value, directory) => {
-    const result = acquireProviderHomeLock(value, directory);
-    if (result.status === "acquired") held = result.lock;
-    return result;
+const result = await runProviderHomeAuthentication(
+  "claude",
+  "login",
+  home,
+  hash,
+  {
+    ...f.dependencies,
+    randomHex: () => token,
+    acquireProviderHomeLock: (value, directory) => {
+      const result = acquireProviderHomeLock(value, directory);
+      if (result.status === "acquired") held = result.lock;
+      return result;
+    },
+    beginRecovery: beginProviderAuthenticationRecovery,
+    setRecoveryCommandState: setProviderAuthenticationRecoveryCommandState,
+    readResources: readProviderAuthenticationResources,
+    recordResource: (record, event) => {
+      receiptCalls++;
+      return recordProviderAuthenticationResource(record, event);
+    },
+    completeRecovery: (record) => {
+      recoveryCalls++;
+      return settleProviderAuthenticationRecovery(record);
+    },
   },
-  beginRecovery: beginProviderAuthenticationRecovery,
-  setRecoveryCommandState: setProviderAuthenticationRecoveryCommandState,
-  readResources: readProviderAuthenticationResources,
-  recordResource: (record, event) => {
-    receiptCalls++;
-    return recordProviderAuthenticationResource(record, event);
-  },
-  completeRecovery: (record) => {
-    recoveryCalls++;
-    return settleProviderAuthenticationRecovery(record);
-  },
-});
+);
 controls.close();
 mock.restoreAll();
 if (process.argv[5] === "receipt-negative-control") receiptCalls++;

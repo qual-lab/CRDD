@@ -59,19 +59,31 @@ function crossModelReferences(
 }
 
 /**
- * EM保存契約をAD／DI／VCの実装・技術型へ結合しない。
- * @responsibility 実装・型・再export・動的参照とPackage宣言を同じ禁止先へ照合する。
+ * EMの依存先をLockだけの閉集合に固定する。
+ * @responsibility 実装・型・再export・動的参照とPackage宣言を、Lock以外の全CRDD Packageへ照合する。
  * @trace RCM-UT-014
- * @precondition 現行EM Source・試験とPackage宣言。
+ * @precondition 現行EM Source・試験とPackage宣言。40_Develop直下のPackage一覧を母集団にする。
  * @stimulus 値／型import・型再export・インライン型の反証と現行Source・試験を検査する。
- * @observation 禁止先参照と保存Ownerの境界。
- * @oracle AD／DI／VCへの参照0。共通Lockや似た別名は許可する。
+ * @observation Lock以外のCRDD Packageへの参照とPackage宣言の依存集合。
+ * @oracle 参照0、CRDD Packageの依存宣言はLockだけと完全一致する。
  * @cleanup 読取りだけ。実行・保存・資源作成なし。
- * @boundary EM保存契約と専門技術Package。
+ * @boundary EM保存契約と他のCRDD Package。
  */
-test("EMの本番と試験はAD・DI・VCの型・実装へ依存しない", () => {
+test("EMの本番と試験はLock以外のCRDD Packageへ依存しない", () => {
   const root = path.resolve(import.meta.dirname, "../..");
-  const forbidden = ["ai-adapter", "docker-isolation", "version-control"];
+  const forbidden = fs
+    .readdirSync(path.dirname(root), { withFileTypes: true })
+    .filter(
+      (entry) =>
+        entry.isDirectory() &&
+        entry.name !== "lock" &&
+        entry.name !== "execution-model" &&
+        fs.existsSync(
+          path.join(path.dirname(root), entry.name, "package.json"),
+        ),
+    )
+    .map((entry) => entry.name);
+  assert.ok(forbidden.includes("docker-isolation"));
   const file = path.join(root, "src/recovery/types.ts");
   for (const source of [
     'import type { ModelSelection } from "../../../ai-adapter/src/index.ts";',
@@ -114,95 +126,17 @@ test("EMの本番と試験はAD・DI・VCの型・実装へ依存しない", () 
   const metadata = JSON.parse(
     fs.readFileSync(path.join(root, "package.json"), "utf8"),
   );
-  for (const field of [
+  const declared = [
     "dependencies",
     "devDependencies",
     "peerDependencies",
     "optionalDependencies",
-  ]) {
-    for (const dependency of Object.keys(metadata[field] ?? {})) {
-      assert.equal(
-        forbidden.some((name) => dependency === `@qual-lab/crdd-${name}`),
-        false,
-        `${field}:${dependency}`,
-      );
-    }
-  }
-});
-
-/**
- * 3モデル間の実装・型・再export・Package直接依存を拒否する。
- * @responsibility 公開境界をCallbackやFacadeではなく実Sourceから検査する。
- * @trace RCM-UT-014
- * @precondition 3つのモデルが同じ40_Develop配下にある。
- * @stimulus 本番Sourceとpackage宣言、型を含む合成反証を照合する。
- * @observation 参照違反の一覧。
- * @oracle 直接依存は0、VCへの正規参照は受理する。
- * @cleanup 読取りと合成文字列だけで資源を作らない。
- * @boundary Model Packageの依存契約。
- */
-test("3モデルは実装・型・再export・Packageの直接依存を持たない", () => {
-  const develop = path.resolve(import.meta.dirname, "../../..");
-  const models = ["document-model", "execution-model", "configuration-model"];
-  const violations: string[] = [];
-  for (const owner of models) {
-    const packageRoot = path.join(develop, owner);
-    const file = path.join(packageRoot, "src", "index.ts");
-    const other = models.find((model) => model !== owner) as string;
-    for (const statement of [
-      `import type { Value } from "../../${other}/src/index.ts";`,
-      `export type { Value } from "../../${other}/src/types.ts";`,
-      `type Value = import("../../${other}/src/index.ts").Value;`,
-      `import("@qual-lab/crdd-${other}");`,
-      `require("@qual-lab/crdd-${other}/private");`,
-      `new URL("../../${other}/src/types.ts", import.meta.url);`,
-    ])
-      assert.equal(crossModelReferences(statement, file, owner).length, 1);
-    assert.deepEqual(
-      crossModelReferences(
-        'import type { Repository } from "../../version-control/src/index.ts";',
-        file,
-        owner,
-      ),
-      [],
-    );
-    for (const target of typescriptFiles(path.join(packageRoot, "src"))) {
-      const source = fs.readFileSync(target, "utf8");
-      for (const referenced of crossModelReferences(source, target, owner)) {
-        violations.push(
-          `${owner}:${path.relative(packageRoot, target)}:${referenced}`,
-        );
-      }
-    }
-    const metadata = JSON.parse(
-      fs.readFileSync(path.join(packageRoot, "package.json"), "utf8"),
-    );
-    for (const field of [
-      "dependencies",
-      "devDependencies",
-      "peerDependencies",
-      "optionalDependencies",
-    ]) {
-      for (const dependency of Object.keys(metadata[field] ?? {})) {
-        if (
-          models.some(
-            (model) =>
-              model !== owner && dependency === `@qual-lab/crdd-${model}`,
-          )
-        )
-          violations.push(`${owner}:${field}:${dependency}`);
-      }
-    }
-    for (const referenced of crossModelReferences(
-      Object.values(metadata.exports ?? {})
-        .map((value) => `export * from ${JSON.stringify(value)};`)
-        .join("\n"),
-      path.join(packageRoot, "package.json"),
-      owner,
-    ))
-      violations.push(`${owner}:exports:${referenced}`);
-  }
-  assert.deepEqual(violations, []);
+  ].flatMap((field) =>
+    Object.keys(metadata[field] ?? {}).filter((name) =>
+      name.startsWith("@qual-lab/"),
+    ),
+  );
+  assert.deepEqual(declared, ["@qual-lab/crdd-lock"]);
 });
 
 /**
@@ -324,9 +258,12 @@ test("Package Rootは採用済みの固定公開集合だけを提供する", ()
   assert.deepEqual(Object.keys(domainLibrary).sort(), [
     "ExecutionStorageBlockedError",
     "STORAGE_CONTENTION",
+    "WORK_HISTORY_OPERATIONS",
+    "WORK_HISTORY_OUTCOMES",
     "admitAuthorizedWorkAttempt",
     "advanceAuthorizedWorkObjective",
     "answerAuthorizedWorkDecision",
+    "appendWorkHistory",
     "applyAuthorizedWorkDecision",
     "applyResourceCleanup",
     "applyResourceEvent",
@@ -335,15 +272,17 @@ test("Package Rootは採用済みの固定公開集合だけを提供する", ()
     "closeAuthorizedWorkDecision",
     "completeDockerOperationRecord",
     "confirmWorkDockerUnissuedPhase",
+    "containsRecognizedSecretMaterial",
+    "containsRecognizedSecretPathSegment",
+    "containsRecognizedSecretScope",
+    "containsRecognizedSecretText",
     "createAuthorizedWorkDefinition",
     "createAuthorizedWorkWorkspace",
     "createLocalPrincipalId",
     "deleteAuthorizedWorkDefinition",
     "deleteAuthorizedWorkWorkspace",
-    "dockerProcessControllerPublicCompletionReasons",
     "endAuthorizedWorkObjective",
     "inspectWorkDockerRestartScope",
-    "isPrincipalId",
     "isRepairCheckpointSettled",
     "isRepairDisposalSettled",
     "isResourceId",
@@ -351,6 +290,7 @@ test("Package Rootは採用済みの固定公開集合だけを提供する", ()
     "isWorkAttemptWaitingReason",
     "isWorkspaceDisplayName",
     "listAuthorizedWorkDecisions",
+    "listAuthorizedWorkHistory",
     "listAuthorizedWorkObjectives",
     "listAuthorizedWorkTasks",
     "listAuthorizedWorkspaces",
@@ -388,7 +328,6 @@ test("Package Rootは採用済みの固定公開集合だけを提供する", ()
     "registerAuthorizedWorkDecision",
     "registerDockerOperation",
     "renameAuthorizedWorkWorkspace",
-    "resumeAuthorizedWorkObjectiveAttempt",
     "resumeWorkDockerRepair",
     "resumeWorkDockerResourceRecovery",
     "resumeWorkDockerRestartCheckpoint",
@@ -414,6 +353,7 @@ test("Package Rootは採用済みの固定公開集合だけを提供する", ()
     "updateAuthorizedWorkDefinition",
     "validateResourceBook",
     "waitForWorkTimer",
+    "workAttemptExecutionFailureReasons",
   ]);
   assert.deepEqual(exportedNames("../../src/index.ts"), [
     "CaptureWorkAttemptProcess",
@@ -433,6 +373,8 @@ test("Package Rootは採用済みの固定公開集合だけを提供する", ()
     "RestartCheckpoint",
     "STORAGE_CONTENTION",
     "TaskExecutionSelections",
+    "WORK_HISTORY_OPERATIONS",
+    "WORK_HISTORY_OUTCOMES",
     "WorkAttemptCompletion",
     "WorkAttemptProcess",
     "WorkAttemptQueueWait",
@@ -445,6 +387,13 @@ test("Package Rootは採用済みの固定公開集合だけを提供する", ()
     "WorkDefinitionContent",
     "WorkDispatchHead",
     "WorkHandoffAccess",
+    "WorkHistoryAppendResult",
+    "WorkHistoryEntry",
+    "WorkHistoryEvent",
+    "WorkHistoryOperation",
+    "WorkHistoryOutcome",
+    "WorkHistoryPage",
+    "WorkHistoryTarget",
     "WorkInterruptionCleanup",
     "WorkInterruptionTarget",
     "WorkObjectiveContinuation",
@@ -457,6 +406,7 @@ test("Package Rootは採用済みの固定公開集合だけを提供する", ()
     "admitAuthorizedWorkAttempt",
     "advanceAuthorizedWorkObjective",
     "answerAuthorizedWorkDecision",
+    "appendWorkHistory",
     "applyAuthorizedWorkDecision",
     "applyResourceCleanup",
     "applyResourceEvent",
@@ -465,15 +415,17 @@ test("Package Rootは採用済みの固定公開集合だけを提供する", ()
     "closeAuthorizedWorkDecision",
     "completeDockerOperationRecord",
     "confirmWorkDockerUnissuedPhase",
+    "containsRecognizedSecretMaterial",
+    "containsRecognizedSecretPathSegment",
+    "containsRecognizedSecretScope",
+    "containsRecognizedSecretText",
     "createAuthorizedWorkDefinition",
     "createAuthorizedWorkWorkspace",
     "createLocalPrincipalId",
     "deleteAuthorizedWorkDefinition",
     "deleteAuthorizedWorkWorkspace",
-    "dockerProcessControllerPublicCompletionReasons",
     "endAuthorizedWorkObjective",
     "inspectWorkDockerRestartScope",
-    "isPrincipalId",
     "isRepairCheckpointSettled",
     "isRepairDisposalSettled",
     "isResourceId",
@@ -481,6 +433,7 @@ test("Package Rootは採用済みの固定公開集合だけを提供する", ()
     "isWorkAttemptWaitingReason",
     "isWorkspaceDisplayName",
     "listAuthorizedWorkDecisions",
+    "listAuthorizedWorkHistory",
     "listAuthorizedWorkObjectives",
     "listAuthorizedWorkTasks",
     "listAuthorizedWorkspaces",
@@ -518,7 +471,6 @@ test("Package Rootは採用済みの固定公開集合だけを提供する", ()
     "registerAuthorizedWorkDecision",
     "registerDockerOperation",
     "renameAuthorizedWorkWorkspace",
-    "resumeAuthorizedWorkObjectiveAttempt",
     "resumeWorkDockerRepair",
     "resumeWorkDockerResourceRecovery",
     "resumeWorkDockerRestartCheckpoint",
@@ -544,6 +496,7 @@ test("Package Rootは採用済みの固定公開集合だけを提供する", ()
     "updateAuthorizedWorkDefinition",
     "validateResourceBook",
     "waitForWorkTimer",
+    "workAttemptExecutionFailureReasons",
   ]);
   const metadata = JSON.parse(
     fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
@@ -605,6 +558,8 @@ test("srcのDirectoryはCapability-firstかつ二階層以内に保つ", () => {
     ],
     decision: ["crud"],
     definition: ["actions", "crud", "types", "write"],
+    disclosure: ["secret"],
+    history: ["crud", "types", "validation"],
     objective: [
       "control",
       "coordination",
@@ -656,157 +611,4 @@ test("srcのDirectoryはCapability-firstかつ二階層以内に保つ", () => {
       ),
     ].sort(),
   );
-});
-/**
- * Execution Modelの利用側は宣言済み公開indexだけを利用するを検証する。
- *
- * @responsibility Execution Modelの利用側は宣言済み公開indexだけを利用するの合否判定を所有する。
- * @trace RCM-UT-014
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Execution Modelの利用側は宣言済み公開indexだけを利用するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary RCM-UT-014=Direct Boundary: crdd-domain-library Test Source→対象契約
- */
-test("Execution Modelの利用側は宣言済み公開indexだけを利用する", () => {
-  const repositoryRoot = path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "../../../..",
-  );
-  const developRoot = path.join(repositoryRoot, "40_Develop");
-  const consumers = [
-    ...fs
-      .readdirSync(developRoot, { withFileTypes: true })
-      .filter(
-        (entry) => entry.isDirectory() && entry.name !== "execution-model",
-      )
-      .map((entry) => path.join(developRoot, entry.name)),
-    path.join(repositoryRoot, "template", "tools"),
-  ];
-  const violations: string[] = [];
-  const imports = (source: string) =>
-    [
-      ...source.matchAll(
-        /(?:from\s+|import\s*\(\s*|new\s+URL\(\s*|import\s+)["']([^"']*execution-model\/(?:src|tests)\/[^"']+)["']/gu,
-      ),
-    ]
-      .map((match) => match[1] ?? "")
-      .filter(
-        (imported) =>
-          !/execution-model\/src\/index\.ts$/u.test(
-            imported.replace(/[?#].*$/u, ""),
-          ),
-      );
-  for (const prefix of [
-    "import { value } from ",
-    "import(",
-    "new URL(",
-    "import ",
-  ]) {
-    assert.deepEqual(
-      imports(`${prefix}"../../../execution-model/src/index.ts?fixture"`),
-      [],
-    );
-    assert.deepEqual(
-      imports(`${prefix}"../../../execution-model/src/workspace/crud.ts"`),
-      ["../../../execution-model/src/workspace/crud.ts"],
-    );
-    assert.deepEqual(
-      imports(
-        `${prefix}"../../../execution-model/tests/support/repair-completion.ts"`,
-      ),
-      ["../../../execution-model/tests/support/repair-completion.ts"],
-    );
-  }
-  // 中立fixtureは許可し、保存内部を試験facade経由で公開する参照は拒否する。
-  // Package名や補助Fileのallowlistではなく、相対参照の依存閉包を照合する。
-  const domainRoot = path.join(developRoot, "execution-model");
-  const reachesPrivate = (
-    file: string,
-    seen = new Set<string>(),
-    syntheticSources?: ReadonlyMap<string, string>,
-  ): boolean => {
-    if (seen.has(file)) return false;
-    seen.add(file);
-    const repositoryRelative = path.relative(repositoryRoot, file);
-    if (
-      repositoryRelative.startsWith("..") ||
-      path.isAbsolute(repositoryRelative)
-    )
-      return true;
-    const relative = path.relative(domainRoot, file).replaceAll("\\", "/");
-    if (relative.startsWith("src/")) return relative !== "src/index.ts";
-    let source: string;
-    try {
-      const supplied = syntheticSources?.get(file);
-      if (syntheticSources && supplied === undefined) return true;
-      source = supplied ?? fs.readFileSync(file, "utf8");
-    } catch {
-      return true;
-    }
-    for (const match of source.matchAll(
-      /(?:from\s+|import\s*\(\s*|new\s+URL\(\s*|import\s+)["']([^"']+)["']/gu,
-    )) {
-      const target = match[1]?.replace(/[?#].*$/u, "");
-      if (
-        target?.startsWith(".") &&
-        reachesPrivate(
-          path.resolve(path.dirname(file), target),
-          seen,
-          syntheticSources,
-        )
-      )
-        return true;
-    }
-    return false;
-  };
-  assert.equal(
-    reachesPrivate(path.join(domainRoot, "tests/support/repair-completion.ts")),
-    true,
-  );
-  assert.equal(
-    reachesPrivate(
-      path.join(domainRoot, "tests/support/source-declaration.ts"),
-    ),
-    false,
-  );
-  const syntheticEntry = path.join(domainRoot, "tests", "fixture.ts");
-  const syntheticHop = path.join(developRoot, "neutral-fixture.ts");
-  assert.equal(
-    reachesPrivate(
-      syntheticEntry,
-      new Set(),
-      new Map([[syntheticEntry, 'import "../src/workspace/crud.ts";']]),
-    ),
-    true,
-  );
-  assert.equal(
-    reachesPrivate(
-      syntheticEntry,
-      new Set(),
-      new Map([
-        [syntheticEntry, 'import "../../neutral-fixture.ts";'],
-        [syntheticHop, 'import "./execution-model/src/workspace/crud.ts";'],
-      ]),
-    ),
-    true,
-  );
-  for (const consumerRoot of consumers)
-    for (const file of typescriptFiles(consumerRoot)) {
-      const source = fs.readFileSync(file, "utf8");
-      for (const imported of imports(source)) {
-        if (
-          imported.includes("execution-model/tests/") &&
-          !reachesPrivate(
-            path.resolve(path.dirname(file), imported.replace(/[?#].*$/u, "")),
-          )
-        )
-          continue;
-        violations.push(
-          `${path.relative(repositoryRoot, file).replaceAll("\\", "/")}: ${imported}`,
-        );
-      }
-    }
-  assert.deepEqual(violations, []);
 });

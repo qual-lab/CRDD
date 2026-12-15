@@ -1,8 +1,8 @@
 /**
- * semantic-coverage:unit:public-boundaryの検証範囲を定義する。
+ * checker:unit:public-boundaryの検証範囲を定義する。
  *
  * @packageDocumentation
- * @responsibility semantic-coverage:unit:public-boundaryが所有する検証責務を実行する。
+ * @responsibility checker:unit:public-boundaryが所有する検証責務を実行する。
  * @trace RCM-UT-014
  * @level UT
  * @scope public-boundary、semantic-coverage、consumer-closure
@@ -15,44 +15,6 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import * as semanticCoverage from "@qual-lab/crdd-document-model";
-import * as checker from "../../../src/index.ts";
-
-/**
- * Semantic Coverageは宣言した公開Capabilityだけを公開するを検証する。
- *
- * @responsibility Semantic Coverageは宣言した公開Capabilityだけを公開するの合否判定を所有する。
- * @trace RCM-UT-014
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Semantic Coverageは宣言した公開Capabilityだけを公開するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary RCM-UT-014=Direct Boundary: semantic-coverage Test Source→対象契約
- */
-test("Semantic Coverageは宣言した公開Capabilityだけを公開する", () => {
-  assert.deepEqual(Object.keys(checker).sort(), [
-    "runChecker",
-    "runSemanticCoverage",
-    "runTestCatalog",
-  ]);
-  for (const operation of [
-    semanticCoverage.compileQualitySemanticRelations,
-    semanticCoverage.compileSemanticIr,
-    semanticCoverage.createSemanticCoverageGraph,
-    semanticCoverage.createSemanticBundle,
-    semanticCoverage.publishSemanticCoverage,
-  ])
-    assert.equal(typeof operation, "function");
-  assert.equal(
-    "createFilesystemSemanticBundlePublisher" in semanticCoverage,
-    false,
-  );
-  assert.equal("mapSemanticDomainIssueToDiagnostic" in semanticCoverage, false);
-  assert.equal(
-    "publishSemanticCoverageBundleWithHooks" in semanticCoverage,
-    false,
-  );
-});
 
 /**
  * Semantic Coverage CLIはSubsystem公開入口だけを利用するを検証する。
@@ -62,7 +24,7 @@ test("Semantic Coverageは宣言した公開Capabilityだけを公開する", ()
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Semantic Coverage CLIはSubsystem公開入口だけを利用するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle src/cli/semantic.tsのSubsystem Model importは"@qual-lab/crdd-document-model"の一件だけである。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RCM-UT-014=Direct Boundary: semantic-coverage Test Source→対象契約
  */
@@ -90,7 +52,7 @@ test("Semantic Coverage CLIはSubsystem公開入口だけを利用する", () =>
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Semantic Coverageの中立IssueはSurface固有語彙を含まないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 見出しのないArchitecture DetailのcompileSemanticIrはstatus "invalid"・result nullで、先頭Issueはkind "ir.source.table-missing"・reason "source_heading_missing"の中立形であり、どのIssueもcodeやmessageを持たない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RCM-UT-014=Direct Boundary: semantic-coverage Test Source→対象契約
  */

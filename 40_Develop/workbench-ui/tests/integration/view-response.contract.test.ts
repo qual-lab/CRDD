@@ -20,14 +20,16 @@ import {
   validateWorkTaskAttempt,
   validateWorkWorkspacePage,
   isFederatedProject,
-  validateExecutionActivity,
+  validateAiHistoryPage,
   validateGitHostConnections,
   validateManagementResponse,
   validateViewResponse,
+  validateWorkspaceGitStatus,
 } from "../../src/api/response.ts";
 import {
   readViewResponse,
   readWorkDefinitionDetail,
+  validWorkspaceSubmodules,
 } from "../../src/api/view.ts";
 
 test("新規試行は選択中のTaskの明示的な開始案内だけを表示に使う", async () => {
@@ -321,6 +323,117 @@ test("個別試行だけが最終レビューの本文を受け付ける", () =>
   }
 });
 
+/** 実行役の失敗の報告は理由コードで示し、理由の本文は個別照会だけに受け付ける。 @trace ERB-IT-021 */
+test("実行役が失敗を報告した試行は理由コードと個別照会の本文だけを受け付ける", () => {
+  const first = {
+    attemptId: "attempt-one",
+    state: "terminal",
+    outcome: "failed",
+    reason: "executor_reported_failure",
+  };
+  const afterReview = {
+    ...first,
+    review: { decision: "changes_requested", findingCount: 1, roundCount: 0 },
+  };
+  const standalone = {
+    taskId: "task-one",
+    workspaceId: "direct",
+    availableActions: [],
+    ...first,
+  };
+  const withDetails = {
+    ...standalone,
+    executorFailureDetails: { summary: "bwrap could not start" },
+  };
+  for (const value of [
+    standalone,
+    withDetails,
+    { ...standalone, ...afterReview },
+  ])
+    assert.deepEqual(validateWorkTaskAttempt(value, "task-one"), value);
+  const progress = {
+    objectiveId: "00000000-0000-4000-8000-000000000001",
+    coordinationState: "running",
+    workspaceId: "direct",
+    availableActions: [],
+    tasks: [
+      {
+        taskId: "00000000-0000-4000-8000-000000000002",
+        title: "Taskの表示名",
+        attempt: first,
+      },
+    ],
+  };
+  assert.deepEqual(
+    validateWorkObjectiveProgress(progress, progress.objectiveId),
+    progress,
+  );
+  for (const invalid of [
+    { ...standalone, outcome: "completed" },
+    { ...standalone, reason: "executor_failed" },
+    { ...withDetails, reason: undefined },
+    { ...withDetails, executorFailureDetails: { summary: " " } },
+    { ...withDetails, executorFailureDetails: { summary: "x", hash: "y" } },
+    {
+      ...standalone,
+      review: { decision: "approved", findingCount: 0, roundCount: 0 },
+    },
+    // 起動後の停止理由と起動前の failureReason は同時に持たない。
+    { ...standalone, failureReason: "workspace_changed" },
+    { ...withDetails, failureReason: "workspace_changed" },
+    {
+      ...standalone,
+      reason: "independent_review_not_approved",
+      review: { decision: "changes_requested", findingCount: 1, roundCount: 0 },
+      failureReason: "workspace_changed",
+    },
+  ])
+    assert.throws(() =>
+      validateWorkTaskAttempt(JSON.parse(JSON.stringify(invalid)), "task-one"),
+    );
+  // 起動前に止まった試行の理由だけなら受け付ける。
+  const { reason: _reason, ...beforeLaunch } = standalone;
+  assert.deepEqual(
+    validateWorkTaskAttempt(
+      { ...beforeLaunch, failureReason: "workspace_changed" },
+      "task-one",
+    ),
+    { ...beforeLaunch, failureReason: "workspace_changed" },
+  );
+  assert.throws(() =>
+    validateWorkObjectiveProgress(
+      {
+        ...progress,
+        tasks: [
+          {
+            ...progress.tasks[0],
+            attempt: { ...first, failureReason: "workspace_changed" },
+          },
+        ],
+      },
+      progress.objectiveId,
+    ),
+  );
+  // 一覧には理由の本文を載せない。
+  assert.throws(() =>
+    validateWorkObjectiveProgress(
+      {
+        ...progress,
+        tasks: [
+          {
+            ...progress.tasks[0],
+            attempt: {
+              ...first,
+              executorFailureDetails: { summary: "bwrap could not start" },
+            },
+          },
+        ],
+      },
+      progress.objectiveId,
+    ),
+  );
+});
+
 /** 機械向けのレビュー本文は画面上で文字列として扱う。 @trace ARCH-000012 */
 test("試行パネルは同じ内容の所見も残し、HTMLやリンクとして解釈しない", async (t) => {
   const vite = await createServer({
@@ -335,10 +448,36 @@ test("試行パネルは同じ内容の所見も残し、HTMLやリンクとし�
   const {
     WorkAttemptRecoveryGuidance,
     WorkAttemptReviewReport,
+    workAttemptReviewLabel,
     workAttemptStatusLabel,
   } = (await vite.ssrLoadModule(
     "/src/components/task-attempt-panel.tsx",
   )) as typeof import("../../src/components/task-attempt-panel.tsx");
+  // レビューの要約は周回番号を示し、是正段の失敗では前の周回のものと区別する。
+  const requested = {
+    decision: "changes_requested",
+    findingCount: 2,
+    roundCount: 1,
+  } as const;
+  assert.equal(
+    workAttemptReviewLabel(requested),
+    "独立レビュー（周回1のレビュー）: 変更要求（指摘 2 件）",
+  );
+  assert.equal(
+    workAttemptReviewLabel(
+      { decision: "approved", findingCount: 0, roundCount: 0 },
+      undefined,
+    ),
+    "独立レビュー（周回0のレビュー）: 承認（指摘 0 件）",
+  );
+  assert.equal(
+    workAttemptReviewLabel(requested, "independent_review_not_approved"),
+    "独立レビュー（周回1のレビュー）: 変更要求（指摘 2 件）",
+  );
+  assert.equal(
+    workAttemptReviewLabel(requested, "executor_reported_failure"),
+    "前の周回の独立レビュー（周回1のレビュー）: 変更要求（指摘 2 件）。今回の周回はレビューしていない",
+  );
   const interrupted = {
     attemptId: "attempt-one",
     state: "terminal",
@@ -486,14 +625,13 @@ test("補足計画がない場合もロードマップの現在のマイルス�
   )) as typeof import("../../src/components/current-milestone-panel.tsx");
   const response = {
     repositoryId: "repository.one",
-    state: "current",
     milestone: {
       milestoneId: "Phase1",
       outcome: "作業を一覧にする",
       foundations: "定義を先に登録する",
       outOfScope: "自動開始",
     },
-    plan: null,
+    releasePlan: null,
   };
   const observation = validateCurrentMilestone(response, "repository.one");
   assert.deepEqual(observation, {
@@ -527,6 +665,27 @@ test("補足計画がない場合もロードマップの現在のマイルス�
     html,
     /href="\/owner-artifact\?path=99_Roadmap%2F01_Roadmap\.md&amp;repositoryId=repository\.one"/u,
   );
+  for (const invalid of [
+    { ...response, state: "current" },
+    { ...response, plan: null },
+    {
+      ...response,
+      releasePlan: {
+        publishedBaseline: "v1",
+        targetVersion: "Phase1",
+        targetReleaseDate: null,
+        workState: "active",
+        releaseDecision: "pending",
+        scheduleRisk: "unknown",
+        scope: [],
+        dependencies: [],
+      },
+    },
+  ])
+    assert.throws(
+      () => validateCurrentMilestone(invalid, "repository.one"),
+      /workbench_current_milestone_unavailable/u,
+    );
   assert.throws(
     () => validateCurrentMilestone(response, "repository.other"),
     /workbench_current_milestone_unavailable/u,
@@ -557,6 +716,171 @@ test("作業領域の選択一覧は公開IDと現在ページに含まれる継
   assert.throws(
     () => validateWorkWorkspacePage(page, id),
     /workbench_workspace_page_invalid/u,
+  );
+});
+
+test("子の一覧は行の4状態と、未コミットの追加・削除を閉じた形で受け付ける", () => {
+  const oid = "a".repeat(40);
+  const list = {
+    status: "available",
+    head: oid,
+    submodules: [
+      { path: "deps/a", gitlink: oid, head: null, state: "fetch_required" },
+      { path: "deps/b", gitlink: oid, head: oid, state: "expanded" },
+    ],
+    uncommitted: [
+      { path: "deps/c", name: "c", change: "added" },
+      { path: "deps/b", name: null, change: "deleted" },
+    ],
+  };
+  assert.equal(validWorkspaceSubmodules(list), true);
+  assert.equal(
+    validWorkspaceSubmodules({
+      ...list,
+      submodules: [],
+      uncommitted: [],
+    }),
+    true,
+  );
+  const { uncommitted: _u, ...withoutUncommitted } = list;
+  for (const invalid of [
+    withoutUncommitted,
+    // 片付けの候補は撤去した。旧形式の応答は受け付けない。
+    { ...list, cleanupCandidates: [] },
+    { ...list, head: "HEAD" },
+    { ...list, extra: [] },
+    { ...list, status: "unknown" },
+    {
+      ...list,
+      submodules: [{ ...list.submodules[0], state: "uncommitted" }],
+    },
+    { ...list, uncommitted: [{ path: "deps/c", name: "c", change: "moved" }] },
+    { ...list, uncommitted: [{ path: "deps/c", change: "added" }] },
+    { ...list, uncommitted: [{ path: "", name: null, change: "added" }] },
+    {
+      ...list,
+      uncommitted: [{ path: "deps/c", name: null, change: "added", url: "x" }],
+    },
+  ])
+    assert.equal(validWorkspaceSubmodules(invalid), false);
+});
+
+test("作業領域のGit操作の結果は理由ごとの対処を平易に案内する", async (t) => {
+  const vite = await createServer({
+    configFile: false,
+    oxc: { jsx: { runtime: "automatic" } },
+    optimizeDeps: { noDiscovery: true, include: [] },
+    ssr: { optimizeDeps: { noDiscovery: true, include: [] } },
+    server: { middlewareMode: true, ws: false, watch: null },
+    appType: "custom",
+  });
+  t.after(() => vite.close());
+  const { workspaceGitReasonMessages, workspaceGitResultMessage } =
+    (await vite.ssrLoadModule(
+      "/src/components/workspace-diff.tsx",
+    )) as typeof import("../../src/components/workspace-diff.tsx");
+  const { workspaceGitRejectionMessage } = (await vite.ssrLoadModule(
+    "/src/api/repository.ts",
+  )) as typeof import("../../src/api/repository.ts");
+  const blocked = (
+    reason: keyof typeof workspaceGitReasonMessages,
+    kind: "fetch" | "merge" | "pull" = "fetch",
+  ) => workspaceGitResultMessage(kind, { status: "blocked", reason });
+  assert.match(blocked("remote_host_unverified"), /ssh -T git@github\.com/u);
+  assert.match(blocked("remote_authentication_failed"), /ssh-agent/u);
+  assert.match(
+    blocked("commit_merge_worktree_changes", "merge"),
+    /先に取り込み先の変更をコミット/u,
+  );
+  assert.match(
+    blocked("commit_merge_conflict", "pull"),
+    /作業ツリーに.+残しました.+ステージし、コミット/u,
+  );
+  assert.equal(
+    Object.hasOwn(
+      workspaceGitReasonMessages,
+      "workspace_submodule_unsent_commits",
+    ),
+    false,
+  );
+  assert.match(
+    workspaceGitResultMessage("addSubmodule", {
+      status: "blocked",
+      reason: "workspace_submodule_conflict",
+      conflict: { name: "deps/lib", path: null },
+    }),
+    /衝突した子: deps\/lib（手元のコピーだけ/u,
+  );
+  assert.match(
+    workspaceGitResultMessage("removeSubmodule", {
+      status: "completed",
+      head: null,
+    }),
+    /手元のコピーも消しました/u,
+  );
+  for (const message of Object.values(workspaceGitReasonMessages))
+    assert.doesNotMatch(message, /^$|undefined/u);
+  // 送信（push）でも、同じ理由は通信していないことと対処を示す。
+  assert.match(
+    workspaceGitRejectionMessage("remote_host_unverified") ?? "",
+    /送信していません.+ssh -T git@github\.com/u,
+  );
+  assert.match(
+    workspaceGitRejectionMessage("remote_authentication_failed") ?? "",
+    /送信していません.+ssh-agent/u,
+  );
+  const head = "b".repeat(40);
+  assert.match(
+    workspaceGitResultMessage("merge", {
+      status: "merged",
+      head,
+      staleSubmodules: ["deps/a", "deps/b"],
+      retiredSubmodules: [],
+    }),
+    /deps\/a, deps\/b$/u,
+  );
+  // 取り込み・プル・コミットの後は、片付けた子と残した子・理由を示す。
+  const retired = [
+    { name: "deps/a", path: "deps/a", result: "removed" },
+    { name: "deps/b", path: "deps/b", result: "kept_uncommitted" },
+    { name: "deps/c", path: "deps/c", result: "removal_unconfirmed" },
+  ] as const;
+  const pulled = workspaceGitResultMessage("pull", {
+    status: "merged",
+    head,
+    staleSubmodules: [],
+    retiredSubmodules: retired,
+  });
+  assert.match(pulled, /片付けました: deps\/a。/u);
+  assert.match(
+    pulled,
+    /残しました: deps\/b（子に未コミットの変更がある）, deps\/c（消し始めた後に結果を確かめられない）。/u,
+  );
+  const { retiredSubmoduleMessage } = (await vite.ssrLoadModule(
+    "/src/api/repository.ts",
+  )) as typeof import("../../src/api/repository.ts");
+  assert.match(
+    retiredSubmoduleMessage([
+      { name: "deps/other", path: "deps/other", result: "kept_unauthorized" },
+    ]),
+    /残しました: deps\/other（削除の権限を確認できなかった）/u,
+  );
+  assert.equal(retiredSubmoduleMessage([]), "");
+  assert.match(
+    workspaceGitResultMessage("fetch", {
+      status: "fetched",
+      branch: "main",
+      revision: head,
+    }),
+    new RegExp(`main.+${head}.+作業ツリーは変えていません`, "u"),
+  );
+  assert.match(
+    workspaceGitResultMessage("addSubmodule", { status: "completed", head }),
+    /ステージしてコミット/u,
+  );
+  assert.match(
+    workspaceGitResultMessage("unknown" as never, { status: "unknown" }),
+    /再送せず/u,
   );
 });
 
@@ -611,8 +935,6 @@ test("管理の応答は操作別の閉形式と改訂の相関を守る", () =>
     operationId: userId,
     expectedRevision: 1,
     userId,
-    publication: "confirmed",
-    cleanupConfirmed: true,
   };
   const current = {
     ...complete,
@@ -646,7 +968,7 @@ test("管理の応答は操作別の閉形式と改訂の相関を守る", () =>
     ],
     ["users", { ...complete, users: [{ ...user, role: "unknown" }] }],
     ["mutation", { ...mutation, expectedRevision: 2 }],
-    ["mutation", { ...mutation, cleanupConfirmed: false }],
+    ["mutation", { ...mutation, cleanupConfirmed: true }],
     [
       "mutation",
       {
@@ -664,16 +986,11 @@ test("管理の応答は操作別の閉形式と改訂の相関を守る", () =>
 
 /** 受理される合成AI選定。実Providerは接続しない。 @trace ERB-IT-021 */
 function selectionConfig() {
-  const advice = { provider: "codex", model: "advice-model", effort: "medium" };
   const task = { provider: "codex", model: "task-model", effort: "medium" };
   return {
-    contract: "crdd/ai-selection",
-    revision: 1,
     roleDefaults: {
-      coordinator: advice,
       executor: task,
       independent_reviewer: task,
-      result_integration: advice,
     },
     workTypes: { coding: { label: "Coding" } },
     overrides: {},
@@ -685,7 +1002,7 @@ function mainResponse() {
   const collection = { state: "not_configured", items: [], reason: null };
   const page = { status: "not_configured", records: [], nextCursor: null };
   const response = validateViewResponse({
-    contract: "crdd/workbench/view/v1",
+    contract: "crdd/workbench/view",
     view: "main",
     actionToken: "a".repeat(43),
     projectData: {
@@ -714,7 +1031,6 @@ function mainResponse() {
         },
         releasePlan: {
           publishedBaseline: "v1",
-          targetVersion: "v2",
           targetReleaseDate: null,
           workState: "active",
           releaseDecision: "pending",
@@ -740,14 +1056,10 @@ function mainResponse() {
         state: "available",
         reason: null,
         changeSet: {
-          contract: "crdd-version-control/local-change-set/v1",
-          contractRevision: 1,
           revisionChanges: [],
           preparedChanges: [],
           workingChanges: [],
           unregisteredPaths: [],
-          observationComplete: true,
-          repositoryPathReported: false,
         },
         publicationTarget: {
           status: "not_configured",
@@ -772,7 +1084,7 @@ function mainResponse() {
     aiSelection: {
       catalog: {
         identity: "fixture",
-        catalog: { contract: "crdd/ai-model-catalog", models: [] },
+        catalog: { models: [] },
       },
       selection: {
         status: "missing",
@@ -785,6 +1097,60 @@ function mainResponse() {
   assert.equal(response.view, "main");
   return response;
 }
+
+/** @trace ERB-IT-021 */
+test("作業領域のGit状態は現行の変更四区分と対象の一致を要求する", () => {
+  const worktree = mainResponse().projectData.repository;
+  assert.ok(worktree?.state === "available");
+  const response = {
+    repositoryId: "repo.1",
+    workspaceId: "direct",
+    changeSet: { ...worktree.changeSet, workingChanges: ["work.txt"] },
+    publicationTarget: worktree.publicationTarget,
+  };
+  assert.deepEqual(validateWorkspaceGitStatus(response, "repo.1", "direct"), {
+    state: "available",
+    reason: null,
+    changeSet: response.changeSet,
+    publicationTarget: response.publicationTarget,
+  });
+  const { workingChanges: _workingChanges, ...missingChangeSet } =
+    response.changeSet;
+  for (const changeSet of [
+    {
+      ...response.changeSet,
+      contract: "crdd-version-control/local-change-set/v1",
+      contractRevision: 1,
+    },
+    missingChangeSet,
+    { ...response.changeSet, observationComplete: true },
+  ])
+    assert.throws(
+      () =>
+        validateWorkspaceGitStatus(
+          { ...response, changeSet },
+          "repo.1",
+          "direct",
+        ),
+      /workbench_repository_observation_unavailable/u,
+    );
+  for (const invalid of [
+    { ...response, kind: "status" },
+    { ...response, worktree: { state: "available" } },
+  ])
+    assert.throws(
+      () => validateWorkspaceGitStatus(invalid, "repo.1", "direct"),
+      /workbench_repository_observation_unavailable/u,
+    );
+  assert.throws(
+    () => validateWorkspaceGitStatus(response, "other.repository", "direct"),
+    /workbench_repository_observation_unavailable/u,
+  );
+  assert.throws(
+    () => validateWorkspaceGitStatus(response, "repo.1", "other.workspace"),
+    /workbench_repository_observation_unavailable/u,
+  );
+});
 
 /** @trace ERB-IT-021 */
 test("セッションと専用資源から表示を組み立て、別リポジトリには問い合わせない", async () => {
@@ -819,9 +1185,6 @@ test("セッションと専用資源から表示を組み立て、別リポジ�
                 mode: "shared",
                 actionToken: model.actionToken,
                 loginProviders: [{ id: "google", displayName: "Google" }],
-                username: "fixture",
-                role: "developer",
-                management: {},
               }
             : {
                 mode: "single",
@@ -864,10 +1227,10 @@ test("セッションと専用資源から表示を組み立て、別リポジ�
         });
       if (pathname === `${requests}/workspaces/direct/status`)
         return Response.json({
-          kind: "status",
-          workspaceId: "direct",
           repositoryId: worktreeRepositoryId,
-          worktree: model.projectData.repository,
+          workspaceId: "direct",
+          changeSet: model.projectData.repository.changeSet,
+          publicationTarget: model.projectData.repository.publicationTarget,
         });
       if (pathname === `${requests}/artifacts`)
         return Response.json({
@@ -884,15 +1247,8 @@ test("セッションと専用資源から表示を組み立て、別リポジ�
         assert.equal(milestone.state, "available");
         return Response.json({
           repositoryId,
-          state: "current",
           milestone: milestone.milestone,
-          plan: includeReleasePlan
-            ? {
-                state: "available",
-                reason: null,
-                projection: milestone.releasePlan,
-              }
-            : null,
+          releasePlan: includeReleasePlan ? milestone.releasePlan : null,
         });
       }
       throw new Error("unexpected_resource");
@@ -1008,7 +1364,7 @@ test("セッションと専用資源から表示を組み立て、別リポジ�
  */
 test("Workbenchの接続画面は閉じた表示契約と未認証境界を守る", () => {
   const model = {
-    contract: "crdd/workbench/view/v1",
+    contract: "crdd/workbench/view",
     view: "access",
     actionToken: "a".repeat(43),
     authenticated: false,
@@ -1027,7 +1383,7 @@ test("Workbenchの接続画面は閉じた表示契約と未認証境界を守�
       .view,
     "access",
   );
-  const empty = { projects: [], retainedAsSourceOfTruth: false };
+  const empty = { projects: [] };
   for (const value of [
     { ...model, token: "synthetic-secret" },
     { ...model, root: "synthetic-host-root" },
@@ -1048,7 +1404,7 @@ test("Workbenchの接続画面は閉じた表示契約と未認証境界を守�
     {
       ...model,
       authenticated: true,
-      portfolio: { projects: [], retainedAsSourceOfTruth: true },
+      portfolio: { projects: [] },
     },
   ])
     assert.throws(() => validateViewResponse(value), {
@@ -1094,7 +1450,7 @@ test("通常ログインと招待は提供元の表示名と個別の送り先�
   let signIn: string;
   try {
     const initialModel = validateViewResponse({
-      contract: "crdd/workbench/view/v1",
+      contract: "crdd/workbench/view",
       view: "access",
       actionToken: "b".repeat(43),
       authenticated: false,
@@ -1241,10 +1597,10 @@ test("Workbench Clientは契約不正JSONを描画前に拒否する", () => {
   for (const value of [
     null,
     { contract: "invalid", view: "main" },
-    { contract: "crdd/workbench/view/v1", view: "unknown" },
-    { contract: "crdd/workbench/view/v1", view: "main" },
+    { contract: "crdd/workbench/view", view: "unknown" },
+    { contract: "crdd/workbench/view", view: "main" },
     {
-      contract: "crdd/workbench/view/v1",
+      contract: "crdd/workbench/view",
       view: "main",
       actionToken: "action-token",
       projectData: {},
@@ -1256,12 +1612,12 @@ test("Workbench Clientは契約不正JSONを描画前に拒否する", () => {
       credentials: {},
     },
     {
-      contract: "crdd/workbench/view/v1",
+      contract: "crdd/workbench/view",
       view: "project-detail",
       project: { projectId: "PRJ-001", state: "complete", sources: {} },
     },
     {
-      contract: "crdd/workbench/view/v1",
+      contract: "crdd/workbench/view",
       view: "record-detail",
       actionToken: "action-token",
       repositoryId: null,
@@ -1320,6 +1676,16 @@ test("Main表示は未信頼JSONの状態と相関を検証する", () => {
   );
   const invalidSelection = structuredClone(model);
   assert.ok(invalidSelection.aiSelection);
+  const oldCatalog = structuredClone(model);
+  assert.ok(oldCatalog.aiSelection);
+  Object.assign(oldCatalog.aiSelection.catalog.catalog, {
+    contract: "crdd/ai-model-catalog",
+    contractRevision: 1,
+  });
+  assert.throws(
+    () => validateViewResponse(oldCatalog),
+    /workbench_client_model_invalid/u,
+  );
   Object.assign(invalidSelection.aiSelection, {
     selection: {
       status: "available",
@@ -1347,14 +1713,15 @@ test("Main表示は未信頼JSONの状態と相関を検証する", () => {
     /workbench_client_model_invalid/u,
   );
 
-  const mismatchedPlan = structuredClone(model) as unknown as {
+  // 対象の版はマイルストーンのIDで表し、計画の側には持たない。
+  const versionedPlan = structuredClone(model) as unknown as {
     projectData: {
       currentMilestone: { releasePlan: { targetVersion: string } };
     };
   };
-  mismatchedPlan.projectData.currentMilestone.releasePlan.targetVersion = "v3";
+  versionedPlan.projectData.currentMilestone.releasePlan.targetVersion = "v2";
   assert.throws(
-    () => validateViewResponse(mismatchedPlan),
+    () => validateViewResponse(versionedPlan),
     /workbench_client_model_invalid/u,
   );
 
@@ -1418,7 +1785,7 @@ test("Main表示は未信頼JSONの状態と相関を検証する", () => {
   );
 
   const invalidRecordIdentity = {
-    contract: "crdd/workbench/view/v1",
+    contract: "crdd/workbench/view",
     view: "record-detail",
     repositoryId: "repo-fixture",
     operationRepositoryId: "repo-fixture",
@@ -1450,7 +1817,6 @@ test("Main表示は未信頼JSONの状態と相関を検証する", () => {
     portfolio: unknown;
   };
   invalidFederation.portfolio = {
-    retainedAsSourceOfTruth: false,
     projects: [
       {
         projectId: model.projectData.context.projectId,
@@ -1473,7 +1839,6 @@ test("Main表示は未信頼JSONの状態と相関を検証する", () => {
   );
 
   const validFederatedProject = {
-    retainedAsSourceOfTruth: false,
     projects: [
       {
         projectId: model.projectData.context.projectId,
@@ -1513,7 +1878,6 @@ test("Main表示は未信頼JSONの状態と相関を検証する", () => {
   assert.ok(roleContextSource);
   roleContextSource.repositoryRole = "management";
   const unorderedSources = {
-    retainedAsSourceOfTruth: false,
     projects: [
       {
         projectId: model.projectData.context.projectId,
@@ -1542,7 +1906,6 @@ test("Main表示は未信頼JSONの状態と相関を検証する", () => {
   assert.ok(duplicateSource);
   duplicateSource.repositoryId = "z.repository";
   const contextOnMissingSource = {
-    retainedAsSourceOfTruth: false,
     projects: [
       {
         projectId: model.projectData.context.projectId,
@@ -1682,44 +2045,112 @@ test("Main表示は未信頼JSONの状態と相関を検証する", () => {
 
 /** @trace ERB-IT-021 */
 test("活動APIの応答は履歴とリポジトリの相関を保つ", () => {
-  const base = {
-    projectId: "PRJ-001",
-    sources: [{ repositoryId: "repo-a" }],
-    eventState: "observed",
-    eventReason: "runtime_activity_events_observed",
-    events: [],
-    eventContinuation: null,
-  };
-  const event = {
-    repositoryId: "repo-a",
-    eventId: "EVT-1",
-    occurredAt: "2026-09-28T00:00:00Z",
-    objectiveId: "OBJ-1",
+  const base = { repositoryId: "repo-a", stages: [], nextCursor: null };
+  const stage = {
+    stageId: "ATT-1.executor.0",
+    attemptId: "ATT-1",
     taskId: "TASK-1",
+    objectiveId: "OBJ-1",
+    role: "executor",
+    round: 0,
+    provider: "codex",
+    model: "model-a",
+    reasoningEffort: "medium",
+    startedAt: "2026-09-28T00:00:00Z",
+    endedAt: "2026-09-28T00:00:01Z",
+    elapsedMs: 1000,
     status: "completed",
-    reason: "completed",
+    failureCategory: null,
+    inputTokens: null,
+    outputTokens: null,
+    cacheReadTokens: null,
+    cacheWriteTokens: null,
+    providerDurationMs: null,
+    cost: null,
   };
-  const read = (input: unknown) =>
-    validateExecutionActivity(input, "PRJ-001", "repo-a");
+  const read = (input: unknown) => validateAiHistoryPage(input, "repo-a");
   assert.equal(
-    read({ ...base, events: [{ ...event, objectiveId: null }] }).events[0]
+    read({ ...base, stages: [{ ...stage, objectiveId: null }] }).stages[0]
       ?.objectiveId,
     null,
   );
+  // Provider報告の使用量は観測値をそのまま、未観測はnullのまま受け取る。
+  assert.deepEqual(
+    read({
+      ...base,
+      stages: [
+        {
+          ...stage,
+          cacheReadTokens: 30,
+          cacheWriteTokens: 40,
+          providerDurationMs: 2500,
+        },
+      ],
+    }).stages[0],
+    {
+      ...stage,
+      cacheReadTokens: 30,
+      cacheWriteTokens: 40,
+      providerDurationMs: 2500,
+    },
+  );
+  // 費用は報告値と推定値を区別したまま受け取る。
+  const estimated = {
+    amount: 0.5,
+    unit: "USD",
+    kind: "currency",
+    source: "estimated",
+  };
+  assert.deepEqual(
+    read({ ...base, stages: [{ ...stage, cost: estimated }] }).stages[0]?.cost,
+    estimated,
+  );
+  // 一頁はServerの一覧の上限（50）までを受け取る。
+  assert.equal(
+    read({
+      ...base,
+      stages: Array.from({ length: 50 }, (_, index) => ({
+        ...stage,
+        stageId: `ATT-1.executor.${index}`,
+      })),
+    }).stages.length,
+    50,
+  );
   for (const invalid of [
-    { ...base, sources: [] },
-    { ...base, sources: [{ repositoryId: "foreign" }] },
-    { ...base, projectId: "foreign" },
-    { ...base, eventState: "available" },
-    { ...base, events: [{ ...event, repositoryId: "foreign" }] },
-    { ...base, events: [{ ...event, reason: { unsafe: true } }] },
-    { ...base, events: [{ ...event, objectiveId: 1 }] },
+    { ...base, repositoryId: "foreign" },
+    { ...base, nextCursor: 1 },
+    { ...base, extra: true },
     {
       ...base,
-      eventState: "unknown",
-      eventReason: "runtime_activity_events_unknown",
-      events: [event],
-      eventContinuation: "cursor",
+      stages: Array.from({ length: 51 }, (_, index) => ({
+        ...stage,
+        stageId: `ATT-1.executor.${index}`,
+      })),
+    },
+    { ...base, stages: [{ ...stage, extra: "unexpected" }] },
+    { ...base, stages: [{ ...stage, round: -1 }] },
+    { ...base, stages: [{ ...stage, cost: {} }] },
+    {
+      ...base,
+      stages: [{ ...stage, cost: { ...estimated, source: "guess" } }],
+    },
+    { ...base, stages: [{ ...stage, cost: { ...estimated, amount: -1 } }] },
+    { ...base, stages: [{ ...stage, cost: { ...estimated, secret: "x" } }] },
+    { ...base, stages: [{ ...stage, role: "advisor" }] },
+    { ...base, stages: [{ ...stage, status: "running" }] },
+    { ...base, stages: [{ ...stage, elapsedMs: -1 }] },
+    { ...base, stages: [{ ...stage, failureCategory: { unsafe: true } }] },
+    { ...base, stages: [{ ...stage, objectiveId: 1 }] },
+    { ...base, stages: [{ ...stage, cacheReadTokens: -1 }] },
+    { ...base, stages: [{ ...stage, cacheWriteTokens: "1" }] },
+    { ...base, stages: [{ ...stage, providerDurationMs: 1.5 }] },
+    {
+      ...base,
+      stages: [
+        Object.fromEntries(
+          Object.entries(stage).filter(([key]) => key !== "providerDurationMs"),
+        ),
+      ],
     },
   ])
     assert.throws(() => read(invalid), /workbench_activity_response_invalid/u);

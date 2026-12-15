@@ -41,16 +41,16 @@ const currentPilotMeanings = {
     "coordinator.recovery-obligation",
     "coordinator.cleanup-before-result",
   ],
-  orchestrator: [
-    "orchestrator.objective-task-lifecycle",
-    "orchestrator.acceptance-decision-authority",
-    "orchestrator.task-authority-narrowing",
-    "orchestrator.durable-before-effect",
-    "orchestrator.queue-lease-lifecycle",
-    "orchestrator.recovery-obligation",
-    "orchestrator.transport-neutral-application-contract",
-    "orchestrator.execution-intelligence-read-model",
-    "orchestrator.candidate-adoption",
+  "coordinator-task": [
+    "coordinator-task.objective-task-lifecycle",
+    "coordinator-task.acceptance-decision-authority",
+    "coordinator-task.task-authority-narrowing",
+    "coordinator-task.durable-before-effect",
+    "coordinator-task.queue-lease-lifecycle",
+    "coordinator-task.recovery-obligation",
+    "coordinator-task.transport-neutral-application-contract",
+    "coordinator-task.execution-intelligence-read-model",
+    "coordinator-task.candidate-adoption",
   ],
 } as const;
 const currentPilotMeaningKeys = Object.values(currentPilotMeanings)
@@ -119,7 +119,7 @@ const discovery = {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus parseRealitySymbolManifestを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle parseRealitySymbolManifestの結果をmanifestに、各issueをkind・location.path・reasonからcode・path・messageへ写した診断列をfindingsに入れて返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-016=Direct Boundary: semantic-coverage Test Source→対象契約
  */
@@ -143,7 +143,7 @@ function parseManifestForTest(value: unknown, manifestPath: string) {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus compileSemanticIrPilotを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 検証済みRepositoryのcapabilityと発見済みARCH-ID集合で、指定のsourceDocumentとsubsystemからcompileSemanticIrFromRepositoryが作ったirとfindingsを返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-016=Direct Boundary: semantic-coverage Test Source→対象契約
  */
@@ -168,7 +168,7 @@ function compileSemanticIrPilot(
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus compileQualitySemanticRelationsを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 検証済みRepositoryのcapabilityで、指定のQuality文書群とSemantic IR列からcompileQualitySemanticRelationsFromRepositoryが作ったrelationsとfindingsを返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-016=Direct Boundary: semantic-coverage Test Source→対象契約
  */
@@ -192,7 +192,7 @@ function compileQualitySemanticRelations(
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus discoverRealitySymbolManifestsを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle Module読込み時に実Repositoryから観測したmanifests・knownArchIds・knownQaIds・knownLocalTestIdsByQaIdとRepository／Domain診断を統合したfindingsを返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-016=Direct Boundary: semantic-coverage Test Source→対象契約
  */
@@ -208,25 +208,25 @@ const qualitySources = [
 ] as const;
 
 /**
- * CoordinatorとOrchestratorの可視表からPilot IRを決定論的に生成する。
+ * Coordinatorの基本設計とTask詳細設計の可視表からPilot IRを決定論的に生成する。
  *
  * @responsibility CoordinatorとCoordinatorの可視表からPilot IRを決定論的に生成するの合否判定を所有する。
  * @trace PPR-UT-016
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus CoordinatorとCoordinatorの可視表からPilot IRを決定論的に生成するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle coordinatorとcoordinator-taskの両Pilotで診断がなく、stabilityは"pilot"、意味のsemanticKeyは現行Pilot意味一覧と一致し、二回の生成結果はJSONとして同一である。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-016=Direct Boundary: semantic-coverage Test Source→対象契約
  */
-test("CoordinatorとOrchestratorの可視表からPilot IRを決定論的に生成する", () => {
+test("Coordinatorの基本設計とTask詳細設計から別のPilot IRを決定論的に生成する", () => {
   const pilots = [
     {
       subsystem: "coordinator",
       sourceDocument: "06_Architecture/Details/coordinator/01_Architecture.md",
     },
     {
-      subsystem: "orchestrator",
+      subsystem: "coordinator-task",
       sourceDocument:
         "06_Architecture/Details/coordinator/04_Task_Detailed_Design.md",
     },
@@ -261,7 +261,7 @@ test("CoordinatorとOrchestratorの可視表からPilot IRを決定論的に生�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Pilot IRは自由文推測をせず構造欠落を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 03_Task_Architecture.mdからのcoordinator-task生成はirがnullで、診断codeは"semantic-ir-source-table-missing"の一件だけである。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-016=Direct Boundary: semantic-coverage Test Source→対象契約
  */
@@ -269,7 +269,7 @@ test("Pilot IRは自由文推測をせず構造欠落を拒否する", () => {
   const missingTable = compileSemanticIrPilot(
     repositoryRoot,
     "06_Architecture/Details/coordinator/03_Task_Architecture.md",
-    "orchestrator",
+    "coordinator-task",
   );
   assert.equal(missingTable.ir, null);
   assert.deepEqual(
@@ -286,7 +286,7 @@ test("Pilot IRは自由文推測をせず構造欠落を拒否する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Pilot Semantic Keyを実装Symbol側のimplementsから解決するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle IR・Quality Relation・Manifest発見・Graph構築に診断がなく、全Pilot意味に実装参照とQuality Local Itemがあり、environment試験と検証Tool・Tool試験は実装・試験Coverageへ入らない。代表の"coordinator-task.candidate-adoption"等の実装ID・QA Local ID・Test Symbol IDと実行方式"manual"が期待値と一致し、"coordinator.runtime-trust-consumption"は存在しない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-016=Direct Boundary: semantic-coverage Test Source→対象契約
  */
@@ -300,7 +300,7 @@ test("Pilot Semantic Keyを実装Symbol側のimplementsから解決する", () =
     compileSemanticIrPilot(
       repositoryRoot,
       "06_Architecture/Details/coordinator/04_Task_Detailed_Design.md",
-      "orchestrator",
+      "coordinator-task",
     ).ir,
   ];
   assert.ok(semanticIrs.every((ir) => ir !== null));
@@ -359,8 +359,8 @@ test("Pilot Semantic Keyを実装Symbol側のimplementsから解決する", () =
   const toolIds = new Set(verificationTools.map(({ symbolId }) => symbolId));
   assert.equal(toolIds.size, verificationTools.length);
   for (const representative of [
-    "executor.verification.provider-real",
-    "workbench-server.scripts.ai-verification-client",
+    "coordinator.verification.provider-real",
+    "crdd-server.scripts.ai-verification-client",
   ])
     assert.ok(toolIds.has(representative), representative);
   const toolTests = discovery.manifests.flatMap(({ manifest }) =>
@@ -372,8 +372,8 @@ test("Pilot Semantic Keyを実装Symbol側のimplementsから解決する", () =
   const toolTestIds = new Set(toolTests.map(({ symbolId }) => symbolId));
   assert.equal(toolTestIds.size, toolTests.length);
   for (const representative of [
-    "executor.test.integration.provider-real-cli",
-    "workbench-server.test.integration.ai-verification-client",
+    "coordinator.test.integration.provider-real-cli",
+    "crdd-server.test.integration.ai-verification-client",
   ])
     assert.ok(toolTestIds.has(representative), representative);
   for (const symbol of [...verificationTools, ...toolTests]) {
@@ -394,22 +394,31 @@ test("Pilot Semantic Keyを実装Symbol側のimplementsから解決する", () =
     [...built.graph.qualityLocalIdsByMeaningKey.keys()].sort(),
     currentPilotMeaningKeys,
   );
+  const independentReview = "coordinator.candidate-review-boundary";
+  assert.deepEqual(
+    built.graph.qualityLocalIdsByMeaningKey.get(independentReview),
+    ["QA-000006/ERB-IT-004"],
+  );
+  assert.deepEqual(
+    built.graph.testSymbolIdsByMeaningKey.get(independentReview),
+    ["coordinator.test.integration.work-attempt-execution"],
+  );
   assert.ok(
     built.graph.implementationIdsByMeaningKey
-      .get("orchestrator.candidate-adoption")
-      ?.includes("orchestrator.workspace.operations"),
+      .get("coordinator-task.candidate-adoption")
+      ?.includes("crdd-server.workspace.operations"),
   );
   assert.deepEqual(
     built.graph.qualityLocalIdsByMeaningKey.get(
-      "orchestrator.candidate-adoption",
+      "coordinator-task.candidate-adoption",
     ),
     ["QA-000005/CPR-IT-006"],
   );
   assert.deepEqual(
     built.graph.testSymbolIdsByMeaningKey.get(
-      "orchestrator.candidate-adoption",
+      "coordinator-task.candidate-adoption",
     ),
-    ["workbench.test.integration.runtime-definition"],
+    ["crdd-server.test.integration.runtime-definition"],
   );
   assert.deepEqual(
     built.graph.implementationIdsByMeaningKey.get(
@@ -429,22 +438,22 @@ test("Pilot Semantic Keyを実装Symbol側のimplementsから解決する", () =
   );
   assert.deepEqual(
     built.graph.qualityLocalIdsByMeaningKey.get(
-      "orchestrator.queue-lease-lifecycle",
+      "coordinator-task.queue-lease-lifecycle",
     ),
     ["QA-000003/PRL-IT-011"],
   );
   assert.deepEqual(
     built.graph.testSymbolIdsByMeaningKey.get(
-      "orchestrator.objective-task-lifecycle",
+      "coordinator-task.objective-task-lifecycle",
     ),
-    ["workbench-server.test.system.parallel-work-attempts"],
+    ["crdd-server.test.system.parallel-work-attempts"],
   );
   assert.ok(
-    toolTestIds.has("workbench-server.test.integration.ai-verification-client"),
+    toolTestIds.has("crdd-server.test.integration.ai-verification-client"),
   );
   assert.deepEqual(
     built.graph.testSymbolIdsByMeaningKey.get(
-      "orchestrator.queue-lease-lifecycle",
+      "coordinator-task.queue-lease-lifecycle",
     ),
     [
       "coordinator.test.integration.docker-probe-completion",
@@ -453,7 +462,7 @@ test("Pilot Semantic Keyを実装Symbol側のimplementsから解決する", () =
   );
   assert.deepEqual(
     built.graph.verificationModesByMeaningKey.get(
-      "orchestrator.execution-intelligence-read-model",
+      "coordinator-task.execution-intelligence-read-model",
     ),
     ["manual"],
   );
@@ -467,7 +476,7 @@ test("Pilot Semantic Keyを実装Symbol側のimplementsから解決する", () =
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Test SymbolはQA-IDとLocal IDの完全一致だけを意味へ接続するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 診断がなく、"coordinator.objective-lifecycle"のTest Symbolは"sample.exact-test"だけで、QA-IDが異なる"sample.wrong-qa-test"は接続しない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-016=Direct Boundary: semantic-coverage Test Source→対象契約
  */
@@ -500,7 +509,6 @@ test("Test SymbolはQA-IDとLocal IDの完全一致だけを意味へ接続す�
     subsystemRoot: "40_Develop/sample",
     manifest: {
       contract: "crdd/reality-symbol-manifest" as const,
-      contractRevision: 1 as const,
       subsystem: "sample",
       symbols: [
         {
@@ -581,7 +589,6 @@ test("検証Toolを意味実装と偽装しても実装と検証Coverageへ加�
         subsystemRoot: "40_Develop/sample",
         manifest: {
           contract: "crdd/reality-symbol-manifest",
-          contractRevision: 1,
           subsystem: "sample",
           symbols: [
             {
@@ -655,7 +662,7 @@ test("検証Toolを意味実装と偽装しても実装と検証Coverageへ加�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 同じLocal IDが複数QAに存在するTest Symbolは曖昧として拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle graphはnullで、診断に"semantic-coverage-test-quality-pair-ambiguous"を含む。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-016=Direct Boundary: semantic-coverage Test Source→対象契約
  */
@@ -682,7 +689,6 @@ test("同じLocal IDが複数QAに存在するTest Symbolは曖昧として拒�
         subsystemRoot: "40_Develop/sample",
         manifest: {
           contract: "crdd/reality-symbol-manifest",
-          contractRevision: 1,
           subsystem: "sample",
           symbols: [
             {
@@ -742,7 +748,7 @@ test("同じLocal IDが複数QAに存在するTest Symbolは曖昧として拒�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Quality Local Itemが全Pilot Semantic Keyの正方向Relationを所有するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 診断がなく、relationsのsemanticKey集合が現行Pilot意味key一覧と一致する。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-017=Direct Boundary: semantic-coverage Test Source→対象契約
  */
@@ -756,7 +762,7 @@ test("Quality Local Itemが全Pilot Semantic Keyの正方向Relationを所有す
     compileSemanticIrPilot(
       repositoryRoot,
       "06_Architecture/Details/coordinator/04_Task_Detailed_Design.md",
-      "orchestrator",
+      "coordinator-task",
     ).ir,
   ].filter((ir) => ir !== null);
   const compiled = compileQualitySemanticRelations(
@@ -782,7 +788,7 @@ test("Quality Local Itemが全Pilot Semantic Keyの正方向Relationを所有す
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Test Symbolはimplementsを所有できないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 診断に"manifest.test.meaning-relation-domain-invalid"を含み、manifestはnullである。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-016=Direct Boundary: semantic-coverage Test Source→対象契約
  */
@@ -790,7 +796,6 @@ test("Test Symbolはimplementsを所有できない", () => {
   const validation = parseManifestForTest(
     {
       contract: "crdd/reality-symbol-manifest",
-      contractRevision: 1,
       subsystem: "sample",
       symbols: [
         {

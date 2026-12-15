@@ -121,11 +121,7 @@ const SOURCE_ROLES = {
     "lifecycle/types.ts",
     "lifecycle/work-review.ts",
   ],
-  workflow: [
-    "lifecycle/query.ts",
-    "lifecycle/external-send-policy.ts",
-    "lifecycle/retry.ts",
-  ],
+  workflow: ["lifecycle/query.ts", "lifecycle/retry.ts"],
   adapter: ["lifecycle/workspace.ts", "lifecycle/selection.ts"],
   technicalExecution: [
     "lifecycle/authentication.ts",
@@ -133,7 +129,6 @@ const SOURCE_ROLES = {
     "lifecycle/execution-process.ts",
     "lifecycle/host.ts",
   ],
-  maintenanceCli: ["cli/command.ts"],
   entry: ["index.ts", "api.ts"],
 } as const;
 const SOURCE_PREFIX = "40_Develop/coordinator/src/";
@@ -314,21 +309,13 @@ function assertPureImportEdges(
         `private type dependency: ${module} -> ${specifier} (${names.join(", ")})`,
       );
     } else if (
-      module === `${SOURCE_PREFIX}lifecycle/validation.ts` &&
-      specifier === "@qual-lab/crdd-configuration-model" &&
-      resolved === "40_Develop/configuration-model/src/index.ts" &&
-      names.length === 1 &&
-      names[0] === "inspectAiSelectionChoice"
-    ) {
-      // 単発入力のモデル選択値だけを同期検査し、設定の読取り・保存は参照しない。
-    } else if (
       specifier === "@qual-lab/crdd-execution-model" &&
       resolved === "40_Develop/execution-model/src/index.ts" &&
       names.length > 0 &&
       names.every((name) => {
         const allowed: Readonly<Record<string, readonly string[]>> = {
           "lifecycle/validation.ts": [
-            "dockerProcessControllerPublicCompletionReasons",
+            "workAttemptExecutionFailureReasons",
             "isResourceId",
             "parseDockerTaskRecoveryId",
           ],
@@ -552,22 +539,19 @@ test("Coordinator CoreのimportはPlatform非依存の閉集合に一致する",
     typeOnly: false,
     names: ["inspectAiSelectionChoice"],
   };
-  assert.doesNotThrow(() =>
-    assertPureImportEdges(`${SOURCE_PREFIX}lifecycle/validation.ts`, {
-      isConsistent: true,
-      edges: [choiceEdge],
-    }),
-  );
-  assert.throws(
-    () =>
-      assertPureImportEdges(`${SOURCE_PREFIX}lifecycle/validation.ts`, {
-        isConsistent: true,
-        edges: [
-          { ...choiceEdge, names: [...choiceEdge.names, "readNetworkPolicy"] },
-        ],
-      }),
-    /outside pure runtime closure/u,
-  );
+  // H13以降、Coordinatorの本番は構成モデルへ依存しない。旧来の単発選択値の検査も許可しない。
+  for (const edges of [
+    [choiceEdge],
+    [{ ...choiceEdge, names: [...choiceEdge.names, "readNetworkPolicy"] }],
+  ])
+    assert.throws(
+      () =>
+        assertPureImportEdges(`${SOURCE_PREFIX}lifecycle/validation.ts`, {
+          isConsistent: true,
+          edges,
+        }),
+      /outside pure runtime closure/u,
+    );
   assertSourcePopulation(SOURCE_ROLES, allModules);
   assert.throws(
     () =>
@@ -863,30 +847,23 @@ test("import走査は解釈できない取り込み構文をFail Closedで検出
 });
 
 /**
- * Windows AdapterはCore閉集合の外にあり、CoreはAdapterを参照しないを検証する。
+ * OS観測の実処理がCore閉集合の外にあることを検証する。
  *
- * @responsibility Windows AdapterはCore閉集合の外にあり、CoreはAdapterを参照しないの合否判定を所有する。
+ * @responsibility OS観測の実処理がCore閉集合の外にあることの合否判定を所有する。
  * @trace PRL-IT-012
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Windows AdapterはCore閉集合の外にあり、CoreはAdapterを参照しないの対象操作を実行する。
+ * @stimulus OS観測を所有するSourceとCore閉集合を読み取る。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PRL-IT-012=Direct Boundary: coordinator Test Source→対象契約
  */
-test("OS観測の実処理は純粋なCoreの外にあり退役PAを参照しない", () => {
+test("OS観測の実処理は純粋なCoreの外にある", () => {
   const environment = `${SOURCE_PREFIX}lifecycle/environment.ts`;
   const host = `${SOURCE_PREFIX}lifecycle/host.ts`;
   const executionProcess = `${SOURCE_PREFIX}lifecycle/execution-process.ts`;
-  for (const owner of [environment, host, executionProcess]) {
+  for (const owner of [environment, host, executionProcess])
     assert.equal(coreModules.includes(owner), false);
-    assert.doesNotMatch(readRuntimeSource(owner), /platform-access\/src\//u);
-  }
-  for (const file of coreModules)
-    assert.doesNotMatch(
-      readRuntimeSource(file),
-      /windows-platform-(?:adapter|observation)/u,
-    );
   assert.doesNotMatch(
     readRuntimeSource(`${SOURCE_PREFIX}lifecycle/workspace.ts`),
     /process\.platform/u,

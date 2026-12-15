@@ -35,11 +35,13 @@ test("Node 24.12.0以上だけをCoordinator保守Runtime候補にする", () =>
   }
   for (const value of [
     "24.11.9",
+    "23.99.0",
     "23.99.99",
     "v24.12.0",
     "24.12",
     "24.12.0-pre",
     "01.2.3",
+    "bad",
     null,
     Object.freeze({}),
   ]) {

@@ -802,9 +802,6 @@ test("MCP同意は同じGitアカウントの更新を引き継ぎ、別アカ�
     state.collectGrantHostReferences("other.example"),
     new Set(),
   );
-  const running = links.open(first, owner);
-  assert.ok(running);
-  t.after(running.close);
   assert.equal(links.save(owner, { ...link, accessToken: "updated" }), first);
   const other = links.save(owner, {
     ...link,
@@ -818,7 +815,6 @@ test("MCP同意は同じGitアカウントの更新を引き継ぎ、別アカ�
   assert.equal(links.read(bound, owner), "updated");
   links.disconnect(first, owner);
   assert.equal(links.read(bound, owner), null);
-  assert.equal(running.revocationSignal.aborted, true);
   assert.notEqual(links.save(owner, { ...link, accessToken: "new" }), bound);
   t.mock.method(Date, "now", () => now + 60_001);
   assert.deepEqual(state.collectGrantHostReferences(host), new Set());

@@ -146,7 +146,7 @@ export function inspectProjectContextRepository(
             "error",
             "project-context-manifest-identity-mismatch",
             relative(target.file),
-            "Project Context identity fields must exactly match the v2 Repository Manifest.",
+            "Project Context identity fields must exactly match the Repository Manifest, which has no version field.",
           );
       } catch {
         add(

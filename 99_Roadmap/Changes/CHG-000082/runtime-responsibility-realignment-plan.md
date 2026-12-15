@@ -733,7 +733,7 @@ store.tsは670行から410行へ、入力固定・構造検査253行はvalidatio
 
 ## EIのExecution／Group再構成と開始・終了接続 — 2026-11-11
 
-状態: 新9操作と明示Store・2モデルを実装し、CoordinatorのProvider要求直前／元Completion／上位最終判定／Group／Activity Readerへ接続した候補。Source・Architecture／Quality／管理情報の独立レビューは必須残指摘0件。型検査と下記の限定回帰を確認済み。旧永続データの移行・全体回帰・実AI／Dockerは未実施。設計の正本は[EI詳細設計](../../../06_Architecture/Details/execution-intelligence/01_Architecture.md#v022採用済み再構成--executionとexecutiongroup)。
+状態: 新9操作と明示Store・2モデルを実装し、CoordinatorのProvider要求直前／元Completion／上位最終判定／Group／Activity Readerへ接続した候補。Source・Architecture／Quality／管理情報の独立レビューは必須残指摘0件。型検査と下記の限定回帰を確認済み。旧永続データの移行・全体回帰・実AI／Dockerは未実施。設計の正本は[EI詳細設計](../../../06_Architecture/Details/execution-intelligence/01_Architecture.md#executionとexecutiongroup)。
 
 変更分類は公開契約・永続Schema・複数利用側へ波及するRefactor。着手前整合確認では現行EI Source／Architecture／Reality Audit、CoordinatorのProducer／Reader、Workbench／MCPの活動表示、共通Lock、過去の保存検証を照合した。読み取り専用の独立確認から、必須Recovery通知と任意EI保存の例外分離、開始前拒否の記録差、未解決保持、旧形式の出版前拒否、Provider時間の欠測を計画へ統合した。完成後はSource・保存異常・Consumerの独立レビューと限定回帰、文書・影響伝播の照合を行う。準拠基準・Releaseを変更しないため準拠／Release監査は今回選ばない。全体回帰・実AI・実Dockerは保留し、PA・DI・Executor製品Sourceを変更しない。
 
@@ -1578,7 +1578,7 @@ Catalogは411件の登録整合を確認したが、411件の試験成功を意�
 
 着手前照合では、公開初期化へフロントAI手順だけを要求しても旧領域のある空初期化を防げないことを確認した。固定旧Pathのmetadata不存在だけを作成前・初回出版境界で検査し、ENOENT以外は拒否する最小処置を採用した。これは旧内容・旧SchemaのReader又は探索ではなく、自動移行・移動・削除も行わない。旧領域のDirectory／File／junction／観測不能、親置換、保存直前の後発出現と、新正本存在時の旧残置を区別した。新しい台帳・State・Lock Frameworkはない。
 
-合成8件は成功。初回はQueryへ余分なexpectedAbsenceを渡したfixture不備、後続では保存Source試験の新private guard依存の追従漏れを検出し、拒否条件を緩めず是正した。全回帰・利用側結合・独立レビューは進行中であり、E完了とはまだ表示しない。[フロントAI移行・切戻し](../../../19_Workflows/01_Coordinator_Runtime.md#runtime-domain-storage-migration)を整備し、新書込み後の単純切戻しを禁止した。templateの共通状態placeholderは真正不存在の初期化と矛盾するため撤去し、初期化時だけ作成する。実保持物と旧実データは操作していない。
+合成8件は成功。初回はQueryへ余分なexpectedAbsenceを渡したfixture不備、後続では保存Source試験の新private guard依存の追従漏れを検出し、拒否条件を緩めず是正した。全回帰・利用側結合・独立レビューは進行中であり、E完了とはまだ表示しない。[当時のフロントAI移行・切戻し](https://github.com/qual-lab/CRDD/blob/f7326f45e4f9e2c7f62de849fc68f55ae4e50afc/19_Workflows/01_Coordinator_Runtime.md#runtime-domain-storage-migration)を整備し、新書込み後の単純切戻しを禁止した。templateの共通状態placeholderは真正不存在の初期化と矛盾するため撤去し、初期化時だけ作成する。実保持物と旧実データは操作していない。
 
 その後、Domain全回帰一実行474件とCoordinator／MCP／Workbenchの関連結合49件が全成功した。全回帰後に追加した親置換・出版直前出現を含む限定matrix八件、初回出版失敗とCore CRUD四件も別実行で成功した。これらを476件の単一runへ合算しない。制限環境でjunction作成がEPERMとなった一実行は不合格として区別し、通常実行環境では同じ八件が成功した。型検査で検出した試験mockのundefined対応も修正後に確認した。Domain／Coordinator／MCP／Workbenchの静的check、Catalog411登録整合、diff checkを通過した。
 
@@ -2936,7 +2936,7 @@ TTY検査・乱数確認コード・確認ReaderとそのUIだけを削除した
 | 結果bytes／SHA-256 | 693／27c68edcb52b6e84618b1f1de760d198df135c3af7464417ca20caff0039172d | 2306／e88ff4d83a8e2cdde9ca3761b6a46afeaf6934d11ca907683858d6949221e44f |
 | 試験Root清掃 | true、不存在確認 | true、不存在確認 |
 
-共通Proxy Imageは`sha256:4270d4dc5c3cddd9733712eb202309a51250b858a53e68882889edc88f413766`。事前にEngine linux 29.8.1、固定三Image、稼働Container零を読取り確認した。両結果は一次故障null、Provider開始・Process tree終了・Container／Network不存在観測true。終了後一覧に今回Networkはなく、exact試験Root二件も不存在だった。既存停止Container二件と既存Networkは操作しない。
+共通Proxy Imageは`sha256:4270d4dc5c3cddd9733712eb202309a51250b858a53e68882889edc88f413766`（当時の値。2026-12-14に作り直した。現行値は[変更記録](change.md#rereview2-real-verification)を参照）。事前にEngine linux 29.8.1、固定三Image、稼働Container零を読取り確認した。両結果は一次故障null、Provider開始・Process tree終了・Container／Network不存在観測true。終了後一覧に今回Networkはなく、exact試験Root二件も不存在だった。既存停止Container二件と既存Networkは操作しない。
 
 Codexのexact回復参照は`docker-task.7a8a913ba325345122de111096d1e616e1f6cd4b9499ef405901862b8198f56a.5d74592838624664e076f82ad82a92be4cb81439d60f24a63f3f34850bb61fa6.804fa54f803660e7ccd991881ced0c2c7339453fee3e5e7cb34da9f061ba2f1a`、Claudeは`docker-task.29c9921916f3a63170e77179d3145c8627a2b3519d5813b7c9cf2a87d136d9aa.ead2cab3759421f75af4b66e57b780d098d057be83a602002b5729324db7876e.976a6487b17226cc918f04b067f425275d83ee25494ee8765bfef2d37afaf625`である。生Provider本文・認証値は保存しない。再送、Docker起動／再起動／修復、Image取得／更新、過去保持物操作は行っていない。
 

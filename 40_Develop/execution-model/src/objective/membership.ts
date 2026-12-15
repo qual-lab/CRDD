@@ -33,7 +33,7 @@ export function readIndexedWorkGraph(
           throw Error("task_membership_unconfirmed");
         return [];
       }
-      loaded = loadTask(file, taskId, true);
+      loaded = loadTask(file, taskId, "include_deleting");
     }
     if (loaded.task.objectiveId !== objective.id)
       throw new WorkMembershipChanged();

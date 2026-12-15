@@ -41,7 +41,7 @@
 
 ## 5. 旧記録の扱い
 
-[実回復E2Eの署名前検証](2026-09-04_Project_Runtime_Recovery_E2E_Pre_Sign_Verification.md)は、記録時点のGit履歴として保持する。ただし同記録の「Queue／Taskまでexactに相関した」「診断streamの各終端を区別した」という現在候補に関する主張は、その後の独立監査で未成立と判明したため、本記録が置き換える。旧記録を現在候補の最上位Evidenceまたは解消根拠へ流用しない。
+[旧参照][実回復E2Eの署名前検証](2026-09-04_Project_Runtime_Recovery_E2E_Pre_Sign_Verification.md)は、記録時点のGit履歴として保持する。ただし同記録の「Queue／Taskまでexactに相関した」「診断streamの各終端を区別した」という現在候補に関する主張は、その後の独立監査で未成立と判明したため、本記録が置き換える。旧記録を現在候補の最上位Evidenceまたは解消根拠へ流用しない。
 
 ## 6. 次のGate
 

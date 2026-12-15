@@ -1,6 +1,5 @@
 {
   "contract": "crdd/reality-symbol-manifest",
-  "contractRevision": 1,
   "subsystem": "docker-isolation",
   "symbols": [
     {
@@ -30,7 +29,7 @@
     {
       "symbolId": "docker-isolation.execution.codex-seccomp",
       "kind": "config",
-      "path": "src/execution/codex-executor-seccomp.json",
+      "path": "src/execution/provider-task-seccomp.json",
       "archIds": [
         "ARCH-000008"
       ]
@@ -60,14 +59,6 @@
       ]
     },
     {
-      "symbolId": "docker-isolation.test.support.source-declaration",
-      "kind": "file",
-      "path": "tests/support/source-declaration.ts",
-      "archIds": [
-        "ARCH-000008"
-      ]
-    },
-    {
       "symbolId": "docker-isolation.test.support.repository-test-directory",
       "kind": "file",
       "path": "tests/support/repository-test-directory.ts",
@@ -76,19 +67,36 @@
       ]
     },
     {
-      "symbolId": "docker-isolation.test.integration.probe-async",
+      "symbolId": "docker-isolation.test.integration.image-recipe",
       "kind": "test-suite",
-      "path": "tests/integration/probe-async.contract.test.ts",
+      "path": "tests/integration/image-recipe.contract.test.ts",
       "qaIds": [
         "QA-000006"
       ],
       "localTestIds": [
-        "ERB-IT-004",
+        "ERB-IT-001",
+        "ERB-IT-004"
+      ],
+      "verifies": [
+        "docker-isolation.codex.advice-distribution",
+        "docker-isolation.claude.distribution",
+        "docker-isolation.codex.distribution",
+        "docker-isolation.execution.codex-seccomp"
+      ]
+    },
+    {
+      "symbolId": "docker-isolation.test.integration.docker-restart-real-observation",
+      "kind": "test-suite",
+      "path": "tests/integration/docker-restart-real-observation.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
         "ERB-IT-014"
       ],
       "verifies": [
-        "docker-isolation.test.support.probe",
-        "docker-isolation.test.support.probe-result"
+        "docker-isolation.desktop.restart-machine",
+        "docker-isolation.source.desktop-command"
       ]
     },
     {
@@ -107,6 +115,22 @@
       ]
     },
     {
+      "symbolId": "docker-isolation.test.integration.create-receipt",
+      "kind": "test-suite",
+      "path": "tests/integration/create-receipt.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-004"
+      ],
+      "verifies": [
+        "docker-isolation.execution.binding",
+        "docker-isolation.execution.command-session",
+        "docker-isolation.execution.authentication-command-plan"
+      ]
+    },
+    {
       "symbolId": "docker-isolation.execution.binding",
       "kind": "file",
       "path": "src/execution/preparation.ts",
@@ -114,6 +138,19 @@
         "ARCH-000008",
         "ARCH-000015"
       ]
+    },
+    {
+      "symbolId": "docker-isolation.test.unit.claude-bash-probe",
+      "kind": "test-suite",
+      "verificationTarget": "environment",
+      "path": "tests/unit/claude-bash-probe.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-043"
+      ],
+      "verifies": []
     },
     {
       "symbolId": "docker-isolation.test.unit.network-proxy",
@@ -203,21 +240,6 @@
       ]
     },
     {
-      "symbolId": "docker-isolation.test.integration.command-session",
-      "kind": "test-suite",
-      "path": "tests/integration/command-session.contract.test.ts",
-      "qaIds": [
-        "QA-000006"
-      ],
-      "localTestIds": [
-        "ERB-IT-002",
-        "ERB-IT-004"
-      ],
-      "verifies": [
-        "docker-isolation.test.support.session"
-      ]
-    },
-    {
       "symbolId": "docker-isolation.test.integration.repair-disposal-composition",
       "kind": "test-suite",
       "path": "tests/integration/repair-disposal-composition.contract.test.ts",
@@ -260,43 +282,11 @@
       ]
     },
     {
-      "symbolId": "docker-isolation.test.integration.probe-lifecycle",
-      "kind": "test-suite",
-      "path": "tests/integration/probe-lifecycle.contract.test.ts",
-      "qaIds": [
-        "QA-000006"
-      ],
-      "localTestIds": [
-        "ERB-IT-004"
-      ],
-      "verifies": [
-        "docker-isolation.execution.probe-runtime",
-        "docker-isolation.execution.probe-result",
-        "docker-isolation.execution.probe-container"
-      ]
-    },
-    {
       "symbolId": "docker-isolation.execution.probe-runtime",
       "kind": "module",
       "path": "src/execution/operations.ts",
       "archIds": [
         "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "docker-isolation.test.integration.probe-runtime",
-      "kind": "test-suite",
-      "path": "tests/integration/fixed-probe.contract.test.ts",
-      "qaIds": [
-        "QA-000006"
-      ],
-      "localTestIds": [
-        "ERB-IT-004"
-      ],
-      "verifies": [
-        "docker-isolation.execution.probe-runtime",
-        "docker-isolation.execution.probe-command",
-        "docker-isolation.execution.probe-result"
       ]
     },
     {
@@ -337,20 +327,6 @@
       "path": "src/execution/result.ts",
       "archIds": [
         "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "docker-isolation.test.unit.probe-result",
-      "kind": "test-suite",
-      "path": "tests/unit/probe/result.contract.test.ts",
-      "qaIds": [
-        "QA-000006"
-      ],
-      "localTestIds": [
-        "ERB-UT-038"
-      ],
-      "verifies": [
-        "docker-isolation.test.support.probe-result"
       ]
     },
     {
@@ -629,20 +605,6 @@
       ]
     },
     {
-      "symbolId": "docker-isolation.test.integration.cli-config",
-      "kind": "test-suite",
-      "path": "tests/integration/cli-config.contract.test.ts",
-      "qaIds": [
-        "QA-000006"
-      ],
-      "localTestIds": [
-        "ERB-IT-004"
-      ],
-      "verifies": [
-        "docker-isolation.execution.cli-config"
-      ]
-    },
-    {
       "symbolId": "docker-isolation.test.integration.owned-process",
       "kind": "test-suite",
       "path": "tests/integration/owned-process.integration.test.ts",
@@ -658,7 +620,35 @@
       ]
     },
     {
-      "symbolId": "coordinator.docker-runtime.provider-docker-command-plan",
+      "symbolId": "docker-isolation.test.integration.docker-host",
+      "kind": "test-suite",
+      "verificationTarget": "environment",
+      "path": "tests/integration/docker-host.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-002",
+        "ERB-IT-031"
+      ],
+      "verifies": []
+    },
+    {
+      "symbolId": "docker-isolation.test.integration.test-execution-profile",
+      "kind": "test-suite",
+      "path": "tests/integration/test-execution-profile.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-002"
+      ],
+      "verifies": [
+        "docker-isolation.package-api"
+      ]
+    },
+    {
+      "symbolId": "docker-isolation.docker-runtime.provider-docker-command-plan",
       "kind": "file",
       "path": "src/execution/plan.ts",
       "archIds": [
@@ -667,7 +657,7 @@
       ]
     },
     {
-      "symbolId": "coordinator.source.src.security.docker.container.init.observation",
+      "symbolId": "docker-isolation.source.src.security.docker.container.init.observation",
       "kind": "file",
       "path": "src/cleanup/init.ts",
       "archIds": [
@@ -806,7 +796,7 @@
       ],
       "verifies": [
         "docker-isolation.cleanup.resource-configuration",
-        "coordinator.source.src.security.docker.container.init.observation"
+        "docker-isolation.source.src.security.docker.container.init.observation"
       ]
     },
     {
@@ -820,7 +810,7 @@
         "ERB-IT-004"
       ],
       "verifies": [
-        "coordinator.docker-runtime.provider-docker-command-plan",
+        "docker-isolation.docker-runtime.provider-docker-command-plan",
         "docker-isolation.execution.cli-config"
       ]
     },
@@ -838,7 +828,8 @@
       ],
       "verifies": [
         "docker-isolation.cleanup.resource-recovery",
-        "docker-isolation.cleanup.resource-configuration"
+        "docker-isolation.cleanup.resource-configuration",
+        "docker-isolation.execution.probe-container"
       ]
     },
     {
@@ -858,7 +849,7 @@
       ]
     },
     {
-      "symbolId": "ai-adapter.codex.advice-distribution",
+      "symbolId": "docker-isolation.codex.advice-distribution",
       "kind": "file",
       "path": "src/image/assets.ts",
       "archIds": [
@@ -866,7 +857,7 @@
       ]
     },
     {
-      "symbolId": "ai-adapter.claude.distribution",
+      "symbolId": "docker-isolation.claude.distribution",
       "kind": "file",
       "path": "src/image/assets.ts",
       "archIds": [
@@ -874,7 +865,7 @@
       ]
     },
     {
-      "symbolId": "ai-adapter.codex.distribution",
+      "symbolId": "docker-isolation.codex.distribution",
       "kind": "file",
       "path": "src/image/assets.ts",
       "archIds": [
@@ -906,21 +897,6 @@
       ]
     },
     {
-      "symbolId": "docker-isolation.test.integration.cleanup-common",
-      "kind": "test-suite",
-      "path": "tests/integration/cleanup-common.contract.test.ts",
-      "qaIds": [
-        "QA-000006"
-      ],
-      "localTestIds": [
-        "ERB-IT-004"
-      ],
-      "verifies": [
-        "docker-isolation.src.cleanup.operations",
-        "docker-isolation.cleanup.resource-configuration"
-      ]
-    },
-    {
       "symbolId": "docker-isolation.test.unit.capabilities",
       "kind": "test-suite",
       "path": "tests/unit/capabilities.contract.test.ts",
@@ -931,7 +907,7 @@
         "ERB-UT-023"
       ],
       "verifies": [
-        "ai-adapter.codex.advice-distribution"
+        "docker-isolation.codex.advice-distribution"
       ]
     },
     {
@@ -1014,7 +990,7 @@
       ],
       "verifies": [
         "docker-isolation.execution.binding",
-        "ai-adapter.codex.advice-distribution"
+        "docker-isolation.codex.advice-distribution"
       ]
     },
     {
@@ -1051,14 +1027,6 @@
       ]
     },
     {
-      "symbolId": "docker-isolation.test.support.session",
-      "kind": "file",
-      "path": "tests/support/session.ts",
-      "archIds": [
-        "ARCH-000008"
-      ]
-    },
-    {
       "symbolId": "docker-isolation.test.support.probe-result",
       "kind": "file",
       "path": "tests/support/probe-result.ts",
@@ -1072,6 +1040,39 @@
       "path": "tests/support/probe.ts",
       "archIds": [
         "ARCH-000008"
+      ]
+    },
+    {
+      "symbolId": "docker-isolation.test.integration.effect-cleanup",
+      "kind": "test-suite",
+      "path": "tests/integration/effect-cleanup.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-004"
+      ],
+      "verifies": [
+        "docker-isolation.cleanup.resource-configuration"
+      ]
+    },
+    {
+      "symbolId": "docker-isolation.test.integration.docker-cli-invocation",
+      "kind": "test-suite",
+      "path": "tests/integration/docker-cli-invocation.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-004",
+        "ERB-IT-014"
+      ],
+      "verifies": [
+        "docker-isolation.desktop.engine-state",
+        "docker-isolation.desktop.restart-machine",
+        "docker-isolation.cleanup.recovery-executor",
+        "docker-isolation.execution.cli-environment",
+        "docker-isolation.execution.command-runtime"
       ]
     }
   ]

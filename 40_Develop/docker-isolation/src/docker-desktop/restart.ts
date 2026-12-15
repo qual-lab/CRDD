@@ -521,13 +521,3 @@ export async function restartDesktopForVerification(
   notification = undefined;
   return Object.freeze({ ...observation, delivery });
 }
-/**
- * 一要求の相関・取消・借用境界と通知を結合する。
- * @responsibility Effect直前の生存観測とvoid通知を区別する。
- * @trace ARCH-000008
- * @shape requestId、Signal、verifyBoundaryと同期通知。
- * @invariant 通知は保存成功や新Authorityを返さない。
- * @boundary 上位Ownerと固定再起動処理。
- * @security 任意argv・OS処置・保存操作を受け取らない。
- * @compatibility 元要求ID・取消・回収条件は維持する。
- */

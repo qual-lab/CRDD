@@ -10,15 +10,19 @@
  * @trace ERP-IT-007
  * @level IT
  * @scope 公開保存・Group・検索試験の新品Store。
- * @boundary Repository内.crdd/testsの自己生成Root。清掃失敗はhookの失敗として保持する。
+ * @boundary Repository内.crdd-tmp/testsの自己生成Root。清掃失敗はhookの失敗として保持する。
  */
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import type { TestContext } from "node:test";
-import type { ExecutionCompleteInput, StoreOptions } from "../../src/index.ts";
+import {
+  type Execution,
+  type ExecutionCompleteInput,
+  listExecutions,
+  type ReadResult,
+  type StoreOptions,
+} from "../../src/index.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 /**
- * 固定親配下に今回Storeを作り、終了hookで親境界を確認して自己生成Rootを削除する。削除失敗は試験へ伝播する。
+ * 実体を確認した`.crdd-tmp/tests`直下に今回Storeを作り、終了hookで作成時と同じ実体だけを削除する。削除失敗は試験へ伝播する。
  * @trace ERP-IT-001
  * @trace ERP-IT-002
  * @trace ERP-IT-003
@@ -27,17 +31,9 @@ import type { ExecutionCompleteInput, StoreOptions } from "../../src/index.ts";
  * @trace ERP-IT-007
  */
 export function fixture(t: TestContext): StoreOptions {
-  const parent = fileURLToPath(
-    new URL("../../../../.crdd/tests/", import.meta.url),
-  );
-  fs.mkdirSync(parent, { recursive: true });
-  const directory = fs.mkdtempSync(path.join(parent, "ei-record-"));
-  t.after(() => {
-    if (path.dirname(directory) !== path.resolve(parent))
-      throw Error("fixture_boundary_invalid");
-    fs.rmSync(directory, { recursive: true });
-  });
-  return { directory, retentionDays: 36500 };
+  const area = createRepositoryTestDirectory("ei-record-");
+  t.after(area.cleanup);
+  return { directory: area.path, retentionDays: 36500 };
 }
 export const startedAt = "2026-01-01T00:00:00.000Z";
 /**
@@ -56,4 +52,25 @@ export function completion(
     retention: "standard",
     ...overrides,
   };
+}
+
+/**
+ * 公開の一覧から指定IDの実行を一件取り出す。正常な不存在はnull、一覧の拒否はそのまま返す。
+ * @trace ERP-IT-001
+ * @trace ERP-IT-006
+ * @trace ERP-IT-007
+ */
+export function readExecution(
+  store: StoreOptions,
+  executionId: string,
+): ReadResult<Execution | null> {
+  const listed = listExecutions(store, { limit: Number.MAX_SAFE_INTEGER });
+  return listed.status === "completed"
+    ? {
+        status: "completed",
+        value:
+          listed.value.executions.find((e) => e.executionId === executionId) ??
+          null,
+      }
+    : listed;
 }

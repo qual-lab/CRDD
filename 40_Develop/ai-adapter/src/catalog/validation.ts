@@ -8,7 +8,11 @@ import type { ReasoningEffort } from "../provider/types.ts";
 
 import type { AiModelCatalog, AiModelDefinition } from "./types.ts";
 
-import { snapshotPlainRecord, snapshotPlainArray } from "../provider/input.ts";
+import {
+  hasExactKeys,
+  snapshotPlainRecord,
+  snapshotPlainArray,
+} from "../provider/input.ts";
 
 /**
  * 技術カタログの検証成功と固定拒否を区別する。
@@ -34,33 +38,6 @@ const EFFORTS = new Set<ReasoningEffort>([
   "xhigh",
   "max",
 ]);
-
-/**
- * Recordが許可Propertyだけを持つか判定する。
- *
- * @responsibility 未知Propertyの黙示受理を防ぐ。
- * @trace ARCH-000010
- * @input value: 検査Record、expectedKeys: 許可Property集合。
- * @returns Property集合が完全一致すればtrue。
- * @precondition valueはRecordとして確認済みである。
- * @postcondition trueの場合は不足と余分Propertyがない。
- * @effect N/A: Property名を比較するだけである。
- * @failure N/A: 不一致をfalseで返す。
- * @invariant Property順序へ依存しない。
- * @boundary 設定Schemaと候補Objectの境界。
- * @security Secret等の未知Propertyを無視しない。
- * @concurrency N/A: 共有状態を持たない同期処理である。
- */
-function hasExactKeys(
-  value: Record<string, unknown>,
-  expectedKeys: readonly string[],
-) {
-  const keys = Object.keys(value).sort();
-  return (
-    keys.length === expectedKeys.length &&
-    keys.every((key, index) => key === [...expectedKeys].sort()[index])
-  );
-}
 
 /**
  * 重複を許さない文字列配列を検証する。
@@ -113,17 +90,8 @@ export function validateAiModelCatalog(
     value: null,
     error: "ai_model_catalog_invalid" as const,
   });
-  const record = snapshotPlainRecord(
-    candidate,
-    new Set(["contract", "contractRevision", "models"]),
-  );
-  if (
-    !record ||
-    !hasExactKeys(record, ["contract", "contractRevision", "models"]) ||
-    record.contract !== "crdd/ai-model-catalog" ||
-    record.contractRevision !== 1
-  )
-    return blocked;
+  const record = snapshotPlainRecord(candidate, new Set(["models"]));
+  if (!record || !hasExactKeys(record, ["models"])) return blocked;
   const entries = snapshotPlainArray(record.models, Number.MAX_SAFE_INTEGER);
   if (entries.status !== "ok" || entries.value.length === 0) return blocked;
   const models: AiModelDefinition[] = [];
@@ -135,12 +103,14 @@ export function validateAiModelCatalog(
     "supportedEfforts",
     "supportedPurposes",
     "compatibilityReason",
+    "executionFeatures",
   ];
   for (const candidateModel of entries.value) {
     const model = snapshotPlainRecord(candidateModel, new Set(keys));
     if (!model || !hasExactKeys(model, keys)) return blocked;
     const efforts = snapshotPlainArray(model.supportedEfforts, EFFORTS.size);
     const purposes = snapshotPlainArray(model.supportedPurposes, 2);
+    const features = snapshotPlainArray(model.executionFeatures, 1);
     if (
       (model.provider !== "codex" && model.provider !== "claude") ||
       typeof model.modelIdentifier !== "string" ||
@@ -157,7 +127,11 @@ export function validateAiModelCatalog(
       ) ||
       (model.compatibilityReason !== null &&
         model.compatibilityReason !==
-          "gpt_5_6_task_not_verified_in_current_runtime")
+          "gpt_5_6_task_not_verified_in_current_runtime") ||
+      features.status !== "ok" ||
+      !features.value.every(
+        (item) => item === "codex_code_mode" && model.provider === "codex",
+      )
     )
       return blocked;
     const identity = JSON.stringify([model.provider, model.modelIdentifier]);
@@ -176,6 +150,9 @@ export function validateAiModelCatalog(
           | "task"
         )[],
         compatibilityReason: model.compatibilityReason,
+        executionFeatures: Object.freeze([
+          ...features.value,
+        ]) as readonly "codex_code_mode"[],
       }),
     );
   }
@@ -183,8 +160,6 @@ export function validateAiModelCatalog(
     status: "valid",
     error: null,
     value: Object.freeze({
-      contract: "crdd/ai-model-catalog",
-      contractRevision: 1,
       models: Object.freeze(models),
     }),
   });

@@ -1,33 +1,49 @@
 {
   "contract": "crdd/reality-symbol-manifest",
-  "contractRevision": 1,
   "subsystem": "workbench-ui",
   "symbols": [
     {
-      "symbolId": "workbench.test.unit.request-path",
+      "symbolId": "workbench-ui.test.integration.browser-runtime-closure",
       "kind": "test-suite",
-      "path": "tests/unit/request-path.contract.test.ts",
+      "path": "tests/integration/browser-runtime-closure.contract.test.ts",
       "qaIds": [
-        "QA-000009"
+        "QA-000006"
       ],
       "localTestIds": [
-        "EST-UT-017"
+        "ERB-IT-021"
       ],
       "verifies": [
-        "workbench.presentation.api-path"
+        "workbench-ui.presentation.react-shell",
+        "workbench-ui.presentation.start-document",
+        "workbench-ui.presentation.stylesheet",
+        "workbench-ui.presentation.browser-client"
       ]
     },
     {
-      "symbolId": "workbench.presentation.current-milestone-panel",
-      "kind": "file",
-      "path": "src/components/current-milestone-panel.tsx",
-      "archIds": [
-        "ARCH-000005",
-        "ARCH-000012"
+      "symbolId": "workbench-ui.test.system.actual-browser-visual",
+      "kind": "test-suite",
+      "path": "tests/system/workbench-visual.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-022"
+      ],
+      "verifies": [
+        "crdd-server.server",
+        "workbench-ui.presentation.react-shell",
+        "workbench-ui.presentation.browser-client",
+        "workbench-ui.presentation.browser-application",
+        "crdd-server.presentation.client-model",
+        "workbench-ui.presentation.components",
+        "workbench-ui.presentation.management-panel",
+        "visual-preview.application.local-web-visual-verifier",
+        "workbench-ui.presentation.view-validation",
+        "workbench-ui.presentation.view-url"
       ]
     },
     {
-      "symbolId": "workbench.test.system.shared-access-browser",
+      "symbolId": "workbench-ui.test.system.shared-access-browser",
       "kind": "test-suite",
       "path": "tests/system/shared-access-browser.contract.test.ts",
       "qaIds": [
@@ -48,101 +64,101 @@
         "RFD-ST-022"
       ],
       "verifies": [
-        "workbench.presentation.workspace-panel",
-        "workbench.presentation.workspace-diff",
-        "workbench.server",
-        "workbench.presentation.management-panel",
-        "workbench.management.operations",
-        "workbench.presentation.browser-client",
-        "workbench.presentation.connection",
-        "workbench.presentation.browser-application",
-        "workbench.presentation.profile-management-panel",
-        "workbench.presentation.record-operation-panel",
-        "workbench.project.repository-action",
-        "workbench.presentation.topic-meeting",
-        "workbench.presentation.client-model",
-        "workbench.presentation.view-validation",
-        "workbench.presentation.view-url",
-        "workbench.presentation.router",
-        "workbench.presentation.components.project-context",
-        "workbench.presentation.components.records",
-        "workbench.presentation.components.connection",
-        "workbench.presentation.components.portfolio-panel",
-        "workbench.presentation.components.activity-panel",
-        "workbench.presentation.components.ai-profiles",
-        "workbench.presentation.pages.overview",
-        "workbench.presentation.pages.project",
-        "workbench.presentation.pages.record",
-        "workbench.presentation.pages.artifact",
-        "workbench.presentation.pages.access",
-        "workbench.presentation.queries",
-        "workbench.presentation.mutations",
-        "workbench.shared.repository-validation"
+        "workbench-ui.presentation.workspace-panel",
+        "workbench-ui.presentation.workspace-diff",
+        "crdd-server.server",
+        "workbench-ui.presentation.management-panel",
+        "crdd-server.management.operations",
+        "workbench-ui.presentation.browser-client",
+        "workbench-ui.presentation.connection",
+        "workbench-ui.presentation.browser-application",
+        "workbench-ui.presentation.profile-management-panel",
+        "workbench-ui.presentation.record-operation-panel",
+        "crdd-server.project.repository-action",
+        "workbench-ui.presentation.topic-meeting",
+        "crdd-server.presentation.client-model",
+        "workbench-ui.presentation.view-validation",
+        "workbench-ui.presentation.view-url",
+        "workbench-ui.presentation.router",
+        "workbench-ui.presentation.components.project-context",
+        "workbench-ui.presentation.components.records",
+        "workbench-ui.presentation.components.connection",
+        "workbench-ui.presentation.components.portfolio-panel",
+        "workbench-ui.presentation.components.activity-panel",
+        "workbench-ui.presentation.components.ai-profiles",
+        "workbench-ui.presentation.pages.overview",
+        "workbench-ui.presentation.pages.project",
+        "workbench-ui.presentation.pages.record",
+        "workbench-ui.presentation.pages.artifact",
+        "workbench-ui.presentation.pages.access",
+        "workbench-ui.presentation.queries",
+        "workbench-ui.presentation.mutations",
+        "crdd-server.shared.repository-validation"
       ]
     },
     {
-      "symbolId": "workbench.test.system.actual-browser-visual",
+      "symbolId": "workbench-ui.test.unit.request-path",
       "kind": "test-suite",
-      "path": "tests/system/workbench-visual.integration.test.ts",
+      "path": "tests/unit/request-path.contract.test.ts",
       "qaIds": [
-        "QA-000006"
+        "QA-000009"
       ],
       "localTestIds": [
-        "ERB-ST-022"
+        "EST-UT-017"
       ],
       "verifies": [
-        "workbench.server",
-        "workbench.presentation.react-shell",
-        "workbench.presentation.browser-client",
-        "workbench.presentation.browser-application",
-        "workbench.presentation.client-model",
-        "workbench.presentation.components",
-        "workbench.presentation.management-panel",
-        "visual-preview.application.local-web-visual-verifier",
-        "workbench.presentation.view-validation",
-        "workbench.presentation.view-url"
+        "workbench-ui.presentation.api-path"
       ]
     },
     {
-      "symbolId": "workbench.test.integration.view-response",
+      "symbolId": "workbench-ui.presentation.current-milestone-panel",
+      "kind": "file",
+      "path": "src/components/current-milestone-panel.tsx",
+      "archIds": [
+        "ARCH-000005",
+        "ARCH-000012"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.view-response",
       "kind": "test-suite",
       "path": "tests/integration/view-response.contract.test.ts",
       "qaIds": ["QA-000006"],
       "localTestIds": ["ERB-IT-021"],
-      "verifies": ["workbench.presentation.view-validation"]
+      "verifies": ["workbench-ui.presentation.view-validation"]
     },
     {
-      "symbolId": "workbench.test.integration.artifact-presentation",
+      "symbolId": "workbench-ui.test.integration.artifact-presentation",
       "kind": "test-suite",
       "path": "tests/integration/artifact-presentation.contract.test.ts",
       "qaIds": ["QA-000007", "QA-000009"],
       "localTestIds": ["EST-IT-002", "RFD-IT-024"],
       "verifies": [
-        "workbench.presentation.client-model",
-        "workbench.presentation.view-validation",
-        "workbench.presentation.view-url"
+        "crdd-server.presentation.client-model",
+        "workbench-ui.presentation.view-validation",
+        "workbench-ui.presentation.view-url"
       ]
     },
     {
-      "symbolId": "workbench.management.contract",
+      "symbolId": "workbench-ui.management.contract",
       "kind": "file",
       "path": "src/api/response.ts",
       "archIds": ["ARCH-000013"]
     },
     {
-      "symbolId": "workbench.management.permissions",
+      "symbolId": "workbench-ui.management.permissions",
       "kind": "file",
       "path": "src/api/access.ts",
       "archIds": ["ARCH-000013"]
     },
     {
-      "symbolId": "workbench.presentation.view-validation",
+      "symbolId": "workbench-ui.presentation.view-validation",
       "kind": "file",
       "path": "src/api/response.ts",
       "archIds": ["ARCH-000005", "ARCH-000012"]
     },
     {
-      "symbolId": "workbench.presentation.workspace-panel",
+      "symbolId": "workbench-ui.presentation.workspace-panel",
       "kind": "file",
       "path": "src/components/workspace-panel.tsx",
       "archIds": [
@@ -151,19 +167,19 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.workspace-diff",
+      "symbolId": "workbench-ui.presentation.workspace-diff",
       "kind": "file",
       "path": "src/components/workspace-diff.tsx",
       "archIds": ["ARCH-000012"]
     },
     {
-      "symbolId": "workbench.presentation.repository-operation",
+      "symbolId": "workbench-ui.presentation.repository-operation",
       "kind": "file",
       "path": "src/api/repository.ts",
       "archIds": ["ARCH-000009", "ARCH-000012"]
     },
     {
-      "symbolId": "workbench.presentation.record-operation-panel",
+      "symbolId": "workbench-ui.presentation.record-operation-panel",
       "kind": "file",
       "path": "src/components/record-operation-panel.tsx",
       "archIds": [
@@ -172,7 +188,7 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.topic-meeting",
+      "symbolId": "workbench-ui.presentation.topic-meeting",
       "kind": "file",
       "path": "src/api/record.ts",
       "archIds": [
@@ -181,7 +197,7 @@
       ]
     },
     {
-      "symbolId": "workbench.test.integration.topic-meeting-presentation",
+      "symbolId": "workbench-ui.test.integration.topic-meeting-presentation",
       "kind": "test-suite",
       "path": "tests/integration/topic-meeting-presentation.contract.test.ts",
       "qaIds": [
@@ -192,14 +208,14 @@
         "CPR-IT-012"
       ],
       "verifies": [
-        "workbench.presentation.topic-meeting",
-        "workbench.presentation.client-model",
-        "workbench.presentation.view-validation",
-        "workbench.presentation.view-url"
+        "workbench-ui.presentation.topic-meeting",
+        "crdd-server.presentation.client-model",
+        "workbench-ui.presentation.view-validation",
+        "workbench-ui.presentation.view-url"
       ]
     },
     {
-      "symbolId": "workbench.presentation.profile-management-panel",
+      "symbolId": "workbench-ui.presentation.profile-management-panel",
       "kind": "file",
       "path": "src/components/ai-selection-management-panel.tsx",
       "archIds": [
@@ -209,7 +225,7 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.connection",
+      "symbolId": "workbench-ui.presentation.connection",
       "kind": "file",
       "path": "src/api/connection.ts",
       "archIds": [
@@ -218,7 +234,7 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.api-path",
+      "symbolId": "workbench-ui.presentation.api-path",
       "kind": "file",
       "path": "src/api/path.ts",
       "archIds": [
@@ -226,7 +242,7 @@
       ]
     },
     {
-      "symbolId": "workbench.test.integration.browser-connection",
+      "symbolId": "workbench-ui.test.integration.browser-connection",
       "kind": "test-suite",
       "path": "tests/integration/browser-connection.contract.test.ts",
       "qaIds": [
@@ -236,12 +252,12 @@
         "EST-IT-002"
       ],
       "verifies": [
-        "workbench.presentation.connection",
-        "workbench.presentation.api-path"
+        "workbench-ui.presentation.connection",
+        "workbench-ui.presentation.api-path"
       ]
     },
     {
-      "symbolId": "workbench.presentation.management-panel",
+      "symbolId": "workbench-ui.presentation.management-panel",
       "kind": "file",
       "path": "src/components/management-panel.tsx",
       "archIds": [
@@ -249,7 +265,7 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.react-shell",
+      "symbolId": "workbench-ui.presentation.react-shell",
       "kind": "file",
       "path": "src/components/shell.ts",
       "archIds": [
@@ -259,19 +275,19 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.start-document",
+      "symbolId": "workbench-ui.presentation.start-document",
       "kind": "file",
       "path": "src/index.html",
       "archIds": ["ARCH-000012"]
     },
     {
-      "symbolId": "workbench.presentation.stylesheet",
+      "symbolId": "workbench-ui.presentation.stylesheet",
       "kind": "file",
       "path": "src/styles/workbench.css",
       "archIds": ["ARCH-000012"]
     },
     {
-      "symbolId": "workbench.presentation.browser-client",
+      "symbolId": "workbench-ui.presentation.browser-client",
       "kind": "file",
       "path": "src/main.tsx",
       "archIds": [
@@ -280,7 +296,7 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.browser-application",
+      "symbolId": "workbench-ui.presentation.browser-application",
       "kind": "file",
       "path": "src/app.tsx",
       "archIds": [
@@ -293,7 +309,7 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.components",
+      "symbolId": "workbench-ui.presentation.components",
       "kind": "file",
       "path": "src/components/elements.ts",
       "archIds": [
@@ -302,7 +318,7 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.view-url",
+      "symbolId": "workbench-ui.presentation.view-url",
       "kind": "file",
       "path": "src/api/view.ts",
       "archIds": [
@@ -310,7 +326,7 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.router",
+      "symbolId": "workbench-ui.presentation.router",
       "kind": "file",
       "path": "src/router.tsx",
       "archIds": [
@@ -318,7 +334,7 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.components.project-context",
+      "symbolId": "workbench-ui.presentation.components.project-context",
       "kind": "file",
       "path": "src/components/project-context.tsx",
       "archIds": [
@@ -326,7 +342,7 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.components.records",
+      "symbolId": "workbench-ui.presentation.components.records",
       "kind": "file",
       "path": "src/components/records.tsx",
       "archIds": [
@@ -334,7 +350,7 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.components.connection",
+      "symbolId": "workbench-ui.presentation.components.connection",
       "kind": "file",
       "path": "src/components/connection.tsx",
       "archIds": [
@@ -342,7 +358,7 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.components.portfolio-panel",
+      "symbolId": "workbench-ui.presentation.components.portfolio-panel",
       "kind": "file",
       "path": "src/components/portfolio-panel.tsx",
       "archIds": [
@@ -350,7 +366,7 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.components.activity-panel",
+      "symbolId": "workbench-ui.presentation.components.activity-panel",
       "kind": "file",
       "path": "src/components/activity-panel.tsx",
       "archIds": [
@@ -358,7 +374,7 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.components.task-attempt-panel",
+      "symbolId": "workbench-ui.presentation.components.task-attempt-panel",
       "kind": "file",
       "path": "src/components/task-attempt-panel.tsx",
       "archIds": [
@@ -366,13 +382,13 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.components.work-definition-controls",
+      "symbolId": "workbench-ui.presentation.components.work-definition-controls",
       "kind": "file",
       "path": "src/components/work-definition-controls.tsx",
       "archIds": ["ARCH-000012"]
     },
     {
-      "symbolId": "workbench.presentation.components.ai-profiles",
+      "symbolId": "workbench-ui.presentation.components.ai-profiles",
       "kind": "file",
       "path": "src/components/ai-selection.tsx",
       "archIds": [
@@ -380,7 +396,7 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.pages.overview",
+      "symbolId": "workbench-ui.presentation.pages.overview",
       "kind": "file",
       "path": "src/pages/overview.tsx",
       "archIds": [
@@ -388,7 +404,7 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.pages.project",
+      "symbolId": "workbench-ui.presentation.pages.project",
       "kind": "file",
       "path": "src/pages/project.tsx",
       "archIds": [
@@ -396,7 +412,7 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.pages.record",
+      "symbolId": "workbench-ui.presentation.pages.record",
       "kind": "file",
       "path": "src/pages/record.tsx",
       "archIds": [
@@ -404,7 +420,7 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.pages.artifact",
+      "symbolId": "workbench-ui.presentation.pages.artifact",
       "kind": "file",
       "path": "src/pages/artifact.tsx",
       "archIds": [
@@ -412,7 +428,7 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.pages.access",
+      "symbolId": "workbench-ui.presentation.pages.access",
       "kind": "file",
       "path": "src/pages/access.tsx",
       "archIds": [
@@ -420,7 +436,7 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.queries",
+      "symbolId": "workbench-ui.presentation.queries",
       "kind": "file",
       "path": "src/api/queries.ts",
       "archIds": [
@@ -429,7 +445,7 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.mutations",
+      "symbolId": "workbench-ui.presentation.mutations",
       "kind": "file",
       "path": "src/api/mutations.ts",
       "archIds": [
@@ -438,13 +454,13 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.ai-selection-response",
+      "symbolId": "workbench-ui.presentation.ai-selection-response",
       "kind": "file",
       "path": "src/api/ai-selection.ts",
       "archIds": ["ARCH-000012"]
     },
     {
-      "symbolId": "workbench.test.integration.profile-presentation",
+      "symbolId": "workbench-ui.test.integration.profile-presentation",
       "kind": "test-suite",
       "path": "tests/integration/ai-selection-presentation.contract.test.ts",
       "qaIds": [
@@ -456,15 +472,15 @@
         "RCM-IT-005"
       ],
       "verifies": [
-        "workbench.presentation.client-model",
-        "workbench.presentation.profile-management-panel",
-        "workbench.presentation.ai-selection-response",
-        "workbench.presentation.view-validation",
-        "workbench.presentation.view-url"
+        "crdd-server.presentation.client-model",
+        "workbench-ui.presentation.profile-management-panel",
+        "workbench-ui.presentation.ai-selection-response",
+        "workbench-ui.presentation.view-validation",
+        "workbench-ui.presentation.view-url"
       ]
     },
     {
-      "symbolId": "workbench.test.integration.browser-query",
+      "symbolId": "workbench-ui.test.integration.browser-query",
       "kind": "test-suite",
       "path": "tests/integration/browser-query.contract.test.ts",
       "qaIds": [
@@ -474,9 +490,9 @@
         "ERB-IT-021"
       ],
       "verifies": [
-        "workbench.presentation.queries",
-        "workbench.presentation.mutations",
-        "workbench.presentation.repository-operation"
+        "workbench-ui.presentation.queries",
+        "workbench-ui.presentation.mutations",
+        "workbench-ui.presentation.repository-operation"
       ]
     }
   ]

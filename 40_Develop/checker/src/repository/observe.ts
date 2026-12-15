@@ -188,7 +188,7 @@ function decodeGitConfigValue(value: string): string | null {
  * @responsibility fallback Declared Submodule Pathsの導出に必要な入力、判定規則、返却結果の境界を所有する。
  * @trace ARCH-000001
  * @input file: string
- * @returns Readonly<{ paths: string[]; readable: boolean; }>を返す。
+ * @returns 本文から読めた子のPath。読めない場合は空。
  * @precondition 「file: string」がfallbackDeclaredSubmodulePathsの入力契約を満たす。
  * @postcondition fallbackDeclaredSubmodulePathsの責務を完了した結果だけを返す。
  * @effect 通常File・Link境界を確認後に.gitmodules本文を同期読取りする。書込みなし。
@@ -198,28 +198,15 @@ function decodeGitConfigValue(value: string): string | null {
  * @security N/A: fallbackDeclaredSubmodulePathsはAuthority、秘密値または信頼判断を扱わない。
  * @concurrency N/A: fallbackDeclaredSubmodulePathsは共有非同期状態を持たない同期処理である。
  */
-function fallbackDeclaredSubmodulePaths(
-  root: string,
-  file: string,
-): Readonly<{
-  paths: string[];
-  readable: boolean;
-}> {
+function fallbackDeclaredSubmodulePaths(root: string, file: string): string[] {
   const stat = lstatIfPresent(file);
-  if (stat?.isFile() !== true || pathContainsSymbolicLink(root, file)) {
-    return {
-      paths: [],
-      readable: !stat,
-    };
-  }
+  if (stat?.isFile() !== true || pathContainsSymbolicLink(root, file))
+    return [];
   let content: string;
   try {
     content = fs.readFileSync(file, "utf8");
   } catch {
-    return {
-      paths: [],
-      readable: false,
-    };
+    return [];
   }
   let isInSubmoduleSection = false;
   const submodulePaths = [];
@@ -237,10 +224,7 @@ function fallbackDeclaredSubmodulePaths(
     const value = decodeGitConfigValue(assignment[1]);
     if (value !== null && value !== "") submodulePaths.push(value);
   }
-  return {
-    paths: [...new Set(submodulePaths)],
-    readable: true,
-  };
+  return [...new Set(submodulePaths)];
 }
 
 /**
@@ -261,7 +245,6 @@ function fallbackDeclaredSubmodulePaths(
  */
 export function observeRepositoryLayout(root: string) {
   const gitmodules = path.join(root, ".gitmodules");
-  const fallbackGitmodules = fallbackDeclaredSubmodulePaths(root, gitmodules);
   const gitmodulesStat = lstatIfPresent(gitmodules);
   const isGitmodulesReadableFile =
     gitmodulesStat?.isFile() === true &&
@@ -273,9 +256,10 @@ export function observeRepositoryLayout(root: string) {
     !gitmodulesStat ||
     (isGitmodulesReadableFile &&
       declaredNestedRepositories?.status === "completed");
+  // Gitで読めた宣言を正本とし、読めない場合だけ同じFileを本文から読む（二重解析しない）。
   const declaredSubmodules = isGitmodulesParsed
     ? (declaredNestedRepositories?.paths ?? [])
-    : fallbackGitmodules.paths;
+    : fallbackDeclaredSubmodulePaths(root, gitmodules);
   const hasDeclaredBaselineSubmodule = declaredSubmodules.some(
     (item) => item.replaceAll("\\", "/") === "00_CRDD",
   );

@@ -8,7 +8,8 @@ import {
   cancelAuthorizedWorkAttempt,
   readWorkAttemptState,
 } from "@qual-lab/crdd-execution-model";
-import type { ResolvedWorkAccess } from "../../src/service/work-access.ts";
+import type { ResolvedWorkAccess } from "../../src/session/access.ts";
+import { createObservedTestRepositoryEnvironment } from "./repository-environment.ts";
 
 type TrialTarget = Readonly<{
   taskId: string;
@@ -98,6 +99,7 @@ export async function runWorkspaceTrialAttempt(
       ? null
       : await evaluateWorkspaceHead(
           authority,
+          createObservedTestRepositoryEnvironment(authority.root.directory),
           target.workspaceId,
           signal,
           () => ({ status: "allowed", access: authority, confirmPrincipal }),

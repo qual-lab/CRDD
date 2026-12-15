@@ -1,6 +1,6 @@
 # CHG-000007 不足・影響／準拠影響監査
 
-対象変更: [CHG-000007](../CHG-000007_Multi_Location_Remediation.md)
+対象変更: [旧参照][CHG-000007](../CHG-000007_Multi_Location_Remediation.md)
 
 ## 監査識別
 

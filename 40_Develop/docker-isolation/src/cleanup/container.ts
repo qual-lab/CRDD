@@ -6,13 +6,12 @@
  * @boundary 検証済み技術構成と固定Docker要求。
  */
 import { spawnSync } from "node:child_process";
-import fs from "node:fs";
-import path from "node:path";
 import { types } from "node:util";
-import { observeDockerDirectoryIdentity } from "../docker-cli/config.ts";
 import {
   captureIsolationSettings,
   createDockerCliEnvironment,
+  dockerCliConfigPath,
+  dockerCliFixedDirectory,
   type IsolationSettings,
 } from "../docker-cli/environment.ts";
 import {
@@ -54,17 +53,16 @@ export type DockerContainerBinding = Readonly<{
 }>;
 
 /**
- * 同期Container観測・回収の固定CLIと借用管理所在を結合する。
- * @responsibility 用途・payloadを持たず、元DirectoryとCLIの現在実体を各要求前に照合する。
+ * 同期Container観測・回収の固定CLIを結合する。
+ * @responsibility 用途・payloadを持たず、CLIの現在実体を各要求前に照合する。
  * @trace ARCH-000008
- * @input management: 上位が確定し処置中保持する管理Directory。
+ * @input settings: 上位が起動時に確定した隔離設定。
  * @returns 固定CLI確認と限定環境だけの技術接続。
- * @effect 既存docker-config／docker-homeを管理領域内に取得する。終了は従来の上位Host清掃が所有する。
- * @failure 未対応OS・CLI不明・所在不正・差替え・環境不明は拒否する。
+ * @effect CLIの実体を読む。設定用のDirectoryは作らない。
+ * @failure 未対応OS・CLI不明・環境不明は拒否する。
  * @invariant Probeの意味・保存・自動再送・新しい排他を持たない。
  */
 export function createDockerContainerBinding(
-  management: string,
   settings: IsolationSettings,
 ): DockerContainerBinding {
   settings = captureIsolationSettings(settings);
@@ -76,27 +74,13 @@ export function createDockerContainerBinding(
   } catch {
     throw Error("docker_cli_untrusted");
   }
-  if (
-    typeof management !== "string" ||
-    !management ||
-    !path.isAbsolute(management) ||
-    path.resolve(management) !== management
-  )
-    throw Error("owned_operation_mount_replaced");
-  const original = observeDockerDirectoryIdentity(management);
-  const dockerConfig = path.join(management, "docker-config"),
-    dockerHome = path.join(management, "docker-home");
-  fs.mkdirSync(dockerConfig, { recursive: true });
-  fs.mkdirSync(dockerHome, { recursive: true });
   const environment = createDockerCliEnvironment(settings, {
-    dockerConfig,
-    dockerHome,
+    dockerConfig: null,
+    dockerHome: null,
   });
   if (!environment) throw Error("docker_runtime_environment_unavailable");
   return Object.freeze({
     verifyCli: () => {
-      if (observeDockerDirectoryIdentity(management) !== original)
-        throw Error("owned_operation_mount_replaced");
       try {
         return verifyTrustedDockerCliSnapshot(snapshot);
       } catch {
@@ -294,11 +278,19 @@ function runDockerRecoveryCommand(
   argv: readonly string[],
 ): DockerRecoveryCommandResult {
   const environment = captureDockerProcessEnvironment(binding.environment());
+  const workingDirectory = dockerCliFixedDirectory(environment);
   const executable = binding.verifyCli();
   const r = spawnSync(
     executable,
-    ["-H", "npipe:////./pipe/dockerDesktopLinuxEngine", ...argv],
+    [
+      "--host",
+      "npipe:////./pipe/dockerDesktopLinuxEngine",
+      "--config",
+      dockerCliConfigPath(executable),
+      ...argv,
+    ],
     {
+      cwd: workingDirectory,
       encoding: "utf8",
       windowsHide: true,
       shell: false,
@@ -564,10 +556,7 @@ function containerRuntime(
 ): DockerContainerBinding {
   if (types.isProxy(target)) throw Error("resource_target_invalid");
   target.signal?.throwIfAborted();
-  const binding = createDockerContainerBinding(
-    target.managementDirectory,
-    settings,
-  );
+  const binding = createDockerContainerBinding(settings);
   return Object.freeze({
     environment: binding.environment,
     verifyCli: () => {

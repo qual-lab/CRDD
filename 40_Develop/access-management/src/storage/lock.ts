@@ -128,7 +128,7 @@ export function withFilesystemStoreLock<T>(
 ): FilesystemStoreLockResult<T> {
   const lockFile = resolveFilesystemStorePath(capability, lockRelativePath);
   const identity = createHash("sha256")
-    .update("crdd-filesystem-store-lock-v2\0")
+    .update("crdd-filesystem-store-lock\0")
     .update(capability.root)
     .update("\0")
     .update(lockRelativePath)

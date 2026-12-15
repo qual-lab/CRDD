@@ -13,19 +13,43 @@ import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
-import { fileURLToPath } from "node:url";
-import { registerRepositoryLocalIgnore } from "../../src/repository/ignore.ts";
-import { getRepository } from "../../src/repository/location.ts";
-import { observeCommittedSubmodules } from "../../src/repository/submodule.ts";
-import { workspaceWorktreeTarget } from "../../src/repository/worktree-target.ts";
-import { createWorktree, removeWorktree } from "../../src/worktree/crud.ts";
-import { mergeRegisteredWorkspaceCommit } from "../../src/repository/merge.ts";
+import { registerRepositoryLocalIgnore } from "../../src/ignore.ts";
+import { getRepository } from "../../src/location.ts";
+import { observeCommittedSubmodules } from "../../src/read.ts";
+import { workspaceWorktreeTarget } from "../../src/worktree.ts";
+import { createWorktree, removeWorktree } from "../../src/checkout.ts";
+import { mergeWorkspaceCommit } from "../../src/merge.ts";
 import {
   assessWorkspacePlacement,
   expandWorkspaceSubmoduleAt,
   listWorkspaceSubmodules,
-  observeWorkspacePlacement,
-} from "../../src/worktree/placement.ts";
+} from "../../src/placement.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
+
+/** 本番の入口で配置を判定し、使える場合の配置だけを取り出す。拒否はnull。 */
+function readyPlacement(...input: Parameters<typeof assessWorkspacePlacement>) {
+  const assessed = assessWorkspacePlacement(...input);
+  return assessed.status === "ready" ? assessed.placement : null;
+}
+
+/** 旧来の「Isolationから正本へ」の取り込みを、一般化した取り込みの入力で呼ぶ。 */
+function mergeIntoDirect(
+  repository: Parameters<typeof mergeWorkspaceCommit>[0],
+  sourceWorkspaceId: string,
+  sourceCommit: string,
+  authorize: () => boolean,
+) {
+  return mergeWorkspaceCommit(
+    repository,
+    {
+      workspaceId: "direct",
+      sourceWorkspaceId,
+      sourceCommit,
+      identity: { name: "Fixture", email: "fixture@example.invalid" },
+    },
+    authorize,
+  );
+}
 
 /** 子deps/libを手元のコピーから展開する。 */
 function expandChild(
@@ -33,7 +57,15 @@ function expandChild(
   workspaceId: string,
   authorize: () => boolean = () => true,
 ) {
-  return expandWorkspaceSubmoduleAt(root, workspaceId, "deps/lib", authorize);
+  const repository = getRepository(root);
+  if (repository.status !== "completed")
+    throw Error("fixture_repository_invalid");
+  return expandWorkspaceSubmoduleAt(
+    repository.capability,
+    workspaceId,
+    "deps/lib",
+    authorize,
+  );
 }
 
 /** 子の一覧の状態だけを返す。観測できなければnull。 */
@@ -56,12 +88,9 @@ function placementRefusal(root: string, workspaceId: string) {
 }
 
 function fixture(t: TestContext) {
-  const area = fileURLToPath(
-    new URL("../../../../.crdd/tests/", import.meta.url),
-  );
-  fs.mkdirSync(area, { recursive: true });
-  const root = fs.mkdtempSync(path.join(area, "vc-submodule-observation-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const area = createRepositoryTestDirectory("vc-submodule-observation-");
+  const root = area.path;
+  t.after(area.cleanup);
   const git = (...args: string[]) =>
     execFileSync(
       "git",
@@ -263,12 +292,13 @@ test("IsolationにDirectの固定子を取得し、Directを変更せず子か�
   const before = inventory();
   const workspaceId = randomUUID();
   assert.equal(
-    registerRepositoryLocalIgnore(f.repository, ".crdd/").status,
+    registerRepositoryLocalIgnore(f.repository, ".crdd/", () => true).status,
     "registered",
   );
   const target = workspaceWorktreeTarget(workspaceId);
   const root = path.join(f.root, target.relativePath);
   const created = createWorktree(f.repository, {
+    isCurrent: () => true,
     ...target,
     baseCommit,
     expandLocalSubmodules: true,
@@ -282,24 +312,21 @@ test("IsolationにDirectの固定子を取得し、Directを変更せず子か�
     "pinned\n",
   );
   // 展開済みの子は読取り専用で渡す対象として、起動を拒否しない。
-  const isolated = observeWorkspacePlacement(
-    f.root,
-    workspaceId,
-    "standalone_task",
-  );
+  const isolated = readyPlacement(f.root, workspaceId, "standalone_task");
   assert.deepEqual(isolated?.submodules, [
     { relativePath: "deps/lib", gitKind: "file", gitlinkMatches: true },
   ]);
   assert.equal(isolated?.canStillLaunch(), true);
   // Directで人が動かした版は戻さず、そのまま渡す。
   assert.deepEqual(
-    observeWorkspacePlacement(f.root, "direct", "standalone_task")?.submodules,
+    readyPlacement(f.root, "direct", "standalone_task")?.submodules,
     [{ relativePath: "deps/lib", gitKind: "file", gitlinkMatches: false }],
   );
   assert.deepEqual(inventory(), before);
   const admin = gitAt(root, "rev-parse", "--absolute-git-dir");
   const discard = () =>
     removeWorktree(f.repository, {
+      isCurrent: () => true,
       ...target,
       expectedHead: baseCommit,
       discardChanges: true,
@@ -309,10 +336,7 @@ test("IsolationにDirectの固定子を取得し、Directを変更せず子か�
   fs.writeFileSync(marker, `gitdir: ${directDb}\n`);
   // 所有しない管理領域を指す子は、起動前の確認でも渡さない。
   assert.equal(isolated?.canStillLaunch(), false);
-  assert.equal(
-    observeWorkspacePlacement(f.root, workspaceId, "standalone_task"),
-    null,
-  );
+  assert.equal(readyPlacement(f.root, workspaceId, "standalone_task"), null);
   const replaced = discard();
   assert.equal(replaced.status, "blocked", JSON.stringify(replaced));
   assert.equal(replaced.effectIssued, false);
@@ -424,11 +448,11 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
   );
   const baseCommit = f.commit();
   assert.equal(
-    registerRepositoryLocalIgnore(f.repository, ".crdd/").status,
+    registerRepositoryLocalIgnore(f.repository, ".crdd/", () => true).status,
     "registered",
   );
   assert.deepEqual(
-    observeWorkspacePlacement(f.root, "direct", "standalone_task")?.submodules,
+    readyPlacement(f.root, "direct", "standalone_task")?.submodules,
     [{ relativePath: "deps/lib", gitKind: "file", gitlinkMatches: true }],
   );
 
@@ -437,6 +461,7 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
   const target = workspaceWorktreeTarget(workspaceId);
   const root = path.join(f.root, target.relativePath);
   const created = createWorktree(f.repository, {
+    isCurrent: () => true,
     ...target,
     baseCommit,
     expandLocalSubmodules: true,
@@ -446,8 +471,7 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
   gitAt(installed, "fetch", "--quiet", upstream, newer);
   gitAt(installed, "checkout", "--detach", "--quiet", newer);
   assert.deepEqual(
-    observeWorkspacePlacement(f.root, workspaceId, "standalone_task")
-      ?.submodules,
+    readyPlacement(f.root, workspaceId, "standalone_task")?.submodules,
     [{ relativePath: "deps/lib", gitKind: "file", gitlinkMatches: false }],
   );
   assert.deepEqual(childStates(f.root, workspaceId), ["different"]);
@@ -459,8 +483,7 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
   assert.equal(expandChild(f.root, workspaceId), "expanded");
   assert.equal(gitAt(installed, "rev-parse", "HEAD"), child);
   assert.deepEqual(
-    observeWorkspacePlacement(f.root, workspaceId, "standalone_task")
-      ?.submodules,
+    readyPlacement(f.root, workspaceId, "standalone_task")?.submodules,
     [{ relativePath: "deps/lib", gitKind: "file", gitlinkMatches: true }],
   );
 
@@ -470,7 +493,11 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
     const id = randomUUID();
     const target = workspaceWorktreeTarget(id);
     assert.equal(
-      createWorktree(f.repository, { ...target, baseCommit }).status,
+      createWorktree(f.repository, {
+        isCurrent: () => true,
+        ...target,
+        baseCommit,
+      }).status,
       "completed",
     );
     assert.equal(
@@ -549,6 +576,7 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
     // 各中断点の状態から、そのまま破棄できる。
     assert.equal(
       removeWorktree(f.repository, {
+        isCurrent: () => true,
         ...probe.target,
         expectedHead: baseCommit,
         discardChanges: true,
@@ -579,8 +607,7 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
     assert.deepEqual(childStates(f.root, probe.id), ["unexpanded"], label);
     assert.equal(expandChild(f.root, probe.id), "expanded", label);
     assert.deepEqual(
-      observeWorkspacePlacement(f.root, probe.id, "standalone_task")
-        ?.submodules,
+      readyPlacement(f.root, probe.id, "standalone_task")?.submodules,
       [{ relativePath: "deps/lib", gitKind: "file", gitlinkMatches: true }],
       label,
     );
@@ -597,6 +624,7 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
     const target = workspaceWorktreeTarget(id);
     assert.equal(
       createWorktree(f.repository, {
+        isCurrent: () => true,
         ...target,
         baseCommit,
         expandLocalSubmodules: true,
@@ -614,6 +642,7 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
     } catch {}
     assert.equal(
       removeWorktree(f.repository, {
+        isCurrent: () => true,
         ...target,
         expectedHead: baseCommit,
         discardChanges: true,
@@ -630,6 +659,7 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
   const differentTarget = workspaceWorktreeTarget(differentId);
   assert.equal(
     createWorktree(f.repository, {
+      isCurrent: () => true,
       ...differentTarget,
       baseCommit,
       expandLocalSubmodules: true,
@@ -646,6 +676,7 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
   fs.writeFileSync(path.join(differentChild, "local.txt"), "local\n");
   assert.equal(
     removeWorktree(f.repository, {
+      isCurrent: () => true,
       ...differentTarget,
       expectedHead: baseCommit,
       discardChanges: true,
@@ -660,6 +691,7 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
   // 子を展開していないIsolationは、Taskを始めず、手動の展開で手元のコピーから展開する。
   const unexpandedId = randomUUID();
   const unexpanded = createWorktree(f.repository, {
+    isCurrent: () => true,
     ...workspaceWorktreeTarget(unexpandedId),
     baseCommit,
   });
@@ -670,11 +702,7 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
   );
   assert.deepEqual(childStates(f.root, unexpandedId), ["unexpanded"]);
   assert.equal(expandChild(f.root, unexpandedId), "expanded");
-  const expanded = observeWorkspacePlacement(
-    f.root,
-    unexpandedId,
-    "standalone_task",
-  );
+  const expanded = readyPlacement(f.root, unexpandedId, "standalone_task");
   assert.deepEqual(expanded?.submodules, [
     { relativePath: "deps/lib", gitKind: "file", gitlinkMatches: true },
   ]);
@@ -683,7 +711,11 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
   const foreignId = randomUUID();
   const foreignTarget = workspaceWorktreeTarget(foreignId);
   assert.equal(
-    createWorktree(f.repository, { ...foreignTarget, baseCommit }).status,
+    createWorktree(f.repository, {
+      isCurrent: () => true,
+      ...foreignTarget,
+      baseCommit,
+    }).status,
     "completed",
   );
   const foreignChild = path.join(
@@ -693,10 +725,7 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
   );
   fs.mkdirSync(foreignChild, { recursive: true });
   gitAt(foreignChild, "init", "--quiet");
-  assert.equal(
-    observeWorkspacePlacement(f.root, foreignId, "standalone_task"),
-    null,
-  );
+  assert.equal(readyPlacement(f.root, foreignId, "standalone_task"), null);
   // 子の状態による理由でなければ、作業領域を使えないとまとめて返す。
   assert.equal(placementRefusal(f.root, foreignId), "workspace_unavailable");
 
@@ -708,10 +737,7 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
   });
   fs.mkdirSync(directChild);
   fs.writeFileSync(path.join(directChild, "pinned.txt"), "copied\n");
-  assert.equal(
-    observeWorkspacePlacement(f.root, "direct", "standalone_task"),
-    null,
-  );
+  assert.equal(readyPlacement(f.root, "direct", "standalone_task"), null);
   fs.rmSync(path.join(directChild, "pinned.txt"));
   assert.equal(
     placementRefusal(f.root, "direct"),
@@ -720,7 +746,7 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
   assert.deepEqual(childStates(f.root, "direct"), ["unexpanded"]);
   assert.equal(expandChild(f.root, "direct"), "expanded");
   assert.deepEqual(
-    observeWorkspacePlacement(f.root, "direct", "standalone_task")?.submodules,
+    readyPlacement(f.root, "direct", "standalone_task")?.submodules,
     [{ relativePath: "deps/lib", gitKind: "file", gitlinkMatches: true }],
   );
   assert.equal(gitAt(directChild, "rev-parse", "HEAD"), child);
@@ -728,7 +754,7 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
   // Directの版違いの子も、Isolationと同じく戻さずに渡し、手動の展開でそろえる。
   gitAt(directChild, "checkout", "--detach", "--quiet", newer);
   assert.deepEqual(
-    observeWorkspacePlacement(f.root, "direct", "standalone_task")?.submodules,
+    readyPlacement(f.root, "direct", "standalone_task")?.submodules,
     [{ relativePath: "deps/lib", gitKind: "file", gitlinkMatches: false }],
   );
   assert.deepEqual(childStates(f.root, "direct"), ["different"]);
@@ -780,10 +806,7 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
   assert.equal(expandChild(f.root, "direct"), "expanded");
   assert.equal(gitAt(directChild, "rev-parse", "HEAD"), child);
   assert.equal(placementRefusal(f.root, "direct"), null);
-  assert.notEqual(
-    observeWorkspacePlacement(f.root, "direct", "standalone_task"),
-    null,
-  );
+  assert.notEqual(readyPlacement(f.root, "direct", "standalone_task"), null);
 
   // 従来形式（`.git`がディレクトリ）の子は、所有する管理領域で変更を確かめられない。
   // 変更ありと誤って案内せず、手動の展開は確認できないとして止め、子を変えない。
@@ -860,7 +883,7 @@ test("手元に無い子の版は取得待ちで止め、マージ後はgitlink�
   );
   f.commit();
   assert.equal(
-    registerRepositoryLocalIgnore(f.repository, ".crdd/").status,
+    registerRepositoryLocalIgnore(f.repository, ".crdd/", () => true).status,
     "registered",
   );
   const directChild = path.join(f.root, "deps/lib");
@@ -871,15 +894,13 @@ test("手元に無い子の版は取得待ちで止め、マージ後はgitlink�
   const missingBase = f.commit();
   const waitingId = randomUUID();
   const waiting = createWorktree(f.repository, {
+    isCurrent: () => true,
     ...workspaceWorktreeTarget(waitingId),
     baseCommit: missingBase,
     expandLocalSubmodules: true,
   });
   assert.equal(waiting.status, "completed", JSON.stringify(waiting));
-  assert.equal(
-    observeWorkspacePlacement(f.root, waitingId, "standalone_task"),
-    null,
-  );
+  assert.equal(readyPlacement(f.root, waitingId, "standalone_task"), null);
   assert.equal(
     placementRefusal(f.root, waitingId),
     "workspace_submodule_fetch_required",
@@ -895,7 +916,7 @@ test("手元に無い子の版は取得待ちで止め、マージ後はgitlink�
   assert.deepEqual(childStates(f.root, waitingId), ["unexpanded"]);
   assert.equal(expandChild(f.root, waitingId), "expanded");
   assert.deepEqual(
-    observeWorkspacePlacement(f.root, waitingId, "standalone_task")?.submodules,
+    readyPlacement(f.root, waitingId, "standalone_task")?.submodules,
     [{ relativePath: "deps/lib", gitKind: "file", gitlinkMatches: true }],
   );
 
@@ -907,6 +928,7 @@ test("手元に無い子の版は取得待ちで止め、マージ後はgitlink�
     const workspaceId = randomUUID();
     const target = workspaceWorktreeTarget(workspaceId);
     const created = createWorktree(f.repository, {
+      isCurrent: () => true,
       ...target,
       baseCommit: f.git("rev-parse", "HEAD"),
       expandLocalSubmodules: true,
@@ -925,7 +947,7 @@ test("手元に無い子の版は取得待ちで止め、マージ後はgitlink�
     };
   };
   const followed = advance("followed\n");
-  const merged = mergeRegisteredWorkspaceCommit(
+  const merged = mergeIntoDirect(
     f.repository,
     followed.workspaceId,
     followed.sourceCommit,
@@ -938,7 +960,7 @@ test("手元に無い子の版は取得待ちで止め、マージ後はgitlink�
   // 人が別の版へ動かした子は、マージ後も動かさず未更新として返す。
   gitAt(directChild, "checkout", "--detach", "--quiet", first);
   const kept = advance("kept\n");
-  const stale = mergeRegisteredWorkspaceCommit(
+  const stale = mergeIntoDirect(
     f.repository,
     kept.workspaceId,
     kept.sourceCommit,
@@ -953,7 +975,7 @@ test("手元に無い子の版は取得待ちで止め、マージ後はgitlink�
   // gitlinkどおりの子でも、手元に新しい版が無ければ動かさず未更新として返す。
   gitAt(directChild, "checkout", "--detach", "--quiet", kept.next);
   const absentLocally = advance("absent\n", false);
-  const unfetched = mergeRegisteredWorkspaceCommit(
+  const unfetched = mergeIntoDirect(
     f.repository,
     absentLocally.workspaceId,
     absentLocally.sourceCommit,
@@ -971,7 +993,7 @@ test("手元に無い子の版は取得待ちで止め、マージ後はgitlink�
   gitAt(directChild, "checkout", "--detach", "--quiet", absentLocally.next);
   const filtered = advance("filtered\n");
   gitAt(directChild, "config", "filter.fixture.smudge", "false");
-  const withFilter = mergeRegisteredWorkspaceCommit(
+  const withFilter = mergeIntoDirect(
     f.repository,
     filtered.workspaceId,
     filtered.sourceCommit,
@@ -990,7 +1012,7 @@ test("手元に無い子の版は取得待ちで止め、マージ後はgitlink�
   gitAt(directChild, "checkout", "--detach", "--quiet", filtered.next);
   const deferred = advance("deferred\n");
   f.git("submodule", "deinit", "--force", "--quiet", "--", "deps/lib");
-  const withUnexpanded = mergeRegisteredWorkspaceCommit(
+  const withUnexpanded = mergeIntoDirect(
     f.repository,
     deferred.workspaceId,
     deferred.sourceCommit,
@@ -1017,7 +1039,7 @@ test("手元に無い子の版は取得待ちで止め、マージ後はgitlink�
   const mismatch = advance("mismatch\n");
   const beforeMismatch = gitAt(directChild, "rev-parse", "HEAD");
   fs.appendFileSync(declared, "# local note\n");
-  const withMismatch = mergeRegisteredWorkspaceCommit(
+  const withMismatch = mergeIntoDirect(
     f.repository,
     mismatch.workspaceId,
     mismatch.sourceCommit,
@@ -1036,7 +1058,7 @@ test("手元に無い子の版は取得待ちで止め、マージ後はgitlink�
   const lapsed = advance("lapsed\n");
   // マージが確定した後に認可が失効した場合を、親HEADの変化で作る。
   const headBeforeLapse = f.git("rev-parse", "HEAD");
-  const withLapse = mergeRegisteredWorkspaceCommit(
+  const withLapse = mergeIntoDirect(
     f.repository,
     lapsed.workspaceId,
     lapsed.sourceCommit,

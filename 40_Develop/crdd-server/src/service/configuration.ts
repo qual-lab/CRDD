@@ -24,16 +24,22 @@ import {
 import {
   getRepositoryFromWorkingDirectory,
   type Repository,
-  registerRepositoryLocalIgnore,
   resolveVerifiedRepositoryRoot,
 } from "@qual-lab/crdd-version-control";
 import {
   readSharedGitHostLink,
+  registerRepositoryRuntimeIgnore,
   resolveSharedDevelopmentAccess,
   type SharedAccessSession,
 } from "../session/access.ts";
 
 type ServerTransport = "workbench" | "mcp";
+
+type AiSelectionWriteAccess =
+  | "allowed"
+  | "target_denied"
+  | "management_denied"
+  | "unavailable";
 
 /** 設定の読取り・保存を同じ検証済みリポジトリへ結ぶ。 @trace ARCH-000012 */
 interface AiSelectionAccess {
@@ -41,19 +47,9 @@ interface AiSelectionAccess {
   readonly authorize: (writeRepository?: Repository) => boolean;
 }
 
-/** 検証済みのリポジトリに、呼出し側が用いる固定領域だけを準備する。 @trace ARCH-000011 */
-export function prepareRepositoryDataDirectory(
-  repository: Repository,
-  area: "config" | "tmp",
-): string {
-  const root = resolveVerifiedRepositoryRoot(repository);
-  if (!root || (area !== "config" && area !== "tmp"))
-    throw new Error("runtime_data_area_boundary_invalid");
-  return prepareDataDirectory(root, area);
-}
-
+/** 設定は管理された`.crdd`、一時物は使い捨ての`.crdd-tmp`へ置く。 @trace ARCH-000011 */
 function prepareDataDirectory(root: string, area: "config" | "tmp"): string {
-  const storage = path.join(root, ".crdd");
+  const storage = path.join(root, area === "tmp" ? ".crdd-tmp" : ".crdd");
   const destination = path.join(storage, area);
   for (const directory of [storage, destination]) {
     try {
@@ -103,7 +99,14 @@ export function updateAiSelection(
     return blocked("ai_selection_access_unconfirmed");
   }
   try {
-    const ignore = registerRepositoryLocalIgnore(repository, ".crdd/");
+    // 除外Fileの書込み直前にも、同じ要求者の現在の書込み可否を確かめる。
+    const ignore = registerRepositoryRuntimeIgnore(repository, () => {
+      try {
+        return access.authorize();
+      } catch {
+        return false;
+      }
+    });
     if (ignore.status !== "registered") {
       const setupFailure = Object.freeze({
         status: "blocked" as const,
@@ -455,18 +458,21 @@ export type AiSelectionView = Readonly<{
   selection: AiSelectionReadResult;
 }>;
 
-function canManageAiSelection(
+function observeAiSelectionManagement(
   accessRoot: FilesystemStoreRoot,
   session: SharedAccessSession,
-): boolean {
-  if (session.isCurrent?.() === false) return false;
+): "allowed" | "management_denied" | "unavailable" {
+  if (session.isCurrent?.() === false) return "management_denied";
   const actor = readCurrentAccess(accessRoot, session.principal);
-  return (
-    actor.status === "completed" &&
-    evaluateManagementPermission(actor.user.role, {
-      operation: "manageAiSelection",
-    }) === "allowed"
-  );
+  if (actor.status !== "completed")
+    return actor.reason === "current_access_authentication_rejected"
+      ? "management_denied"
+      : "unavailable";
+  return evaluateManagementPermission(actor.user.role, {
+    operation: "manageAiSelection",
+  }) === "allowed"
+    ? "allowed"
+    : "management_denied";
 }
 
 /**
@@ -495,29 +501,44 @@ export async function resolveAiSelectionAccess(
     // 読取りは通常セッション、書込みは元の短命管理セッションも必要。
     confirmManagement: (() => boolean) | null;
   }>,
-): Promise<AiSelectionAccess & Readonly<{ canWrite: boolean }>> {
+): Promise<
+  AiSelectionAccess &
+    Readonly<{
+      canWrite: boolean;
+      observeWriteAccess(): AiSelectionWriteAccess;
+    }>
+> {
   if (!accessRoot) {
     if (repositoryId !== localRepositoryId)
-      throw new Error("ai_selection_input_invalid");
+      throw new Error("ai_selection_repository_not_found");
     const initial = resolveVerifiedRepositoryRoot(capability);
-    if (!initial) throw new Error("ai_selection_access_unavailable");
+    if (!initial) throw new Error("ai_selection_repository_unavailable");
     return {
       repositoryRoot: initial,
       canWrite: true,
       authorize: (writeRepository = capability) =>
         !signal.aborted &&
         resolveVerifiedRepositoryRoot(writeRepository) === initial,
+      observeWriteAccess: () =>
+        !signal.aborted && resolveVerifiedRepositoryRoot(capability) === initial
+          ? "allowed"
+          : "unavailable",
     };
   }
   if (!browser?.session) throw new Error("ai_selection_access_unavailable");
   const { session, confirmManagement } = browser;
-  const permitted = () =>
-    !signal.aborted &&
-    confirmManagement?.() !== false &&
-    canManageAiSelection(accessRoot, session);
-  if (!permitted()) {
+  const observeManagement = () =>
+    signal.aborted || confirmManagement?.() === false
+      ? "management_denied"
+      : observeAiSelectionManagement(accessRoot, session);
+  const admitted = observeManagement();
+  if (admitted !== "allowed") {
     readSharedGitHostLink(accessRoot, session, signal);
-    throw new Error("ai_selection_access_unavailable");
+    throw new Error(
+      admitted === "management_denied"
+        ? "ai_selection_access_unavailable"
+        : "ai_selection_repository_unavailable",
+    );
   }
   const target = await resolveSharedDevelopmentAccess(
     accessRoot,
@@ -526,12 +547,19 @@ export async function resolveAiSelectionAccess(
     confirmManagement !== null,
     signal,
   );
-  if (!target) throw new Error("ai_selection_access_unavailable");
+  if (!target) throw new Error("ai_selection_repository_not_found");
   return {
     repositoryRoot: target.ownerRoot,
     canWrite: target.canWrite,
+    observeWriteAccess() {
+      const management = observeManagement();
+      if (management !== "allowed") return management;
+      const observed = target.observeWriteAccess();
+      if (observed === "ready") return "allowed";
+      return observed === "denied" ? "target_denied" : "unavailable";
+    },
     authorize: (repository) =>
-      permitted() &&
+      observeManagement() === "allowed" &&
       (repository === undefined ||
         resolveVerifiedRepositoryRoot(repository) === target.ownerRoot) &&
       target.authorize() &&

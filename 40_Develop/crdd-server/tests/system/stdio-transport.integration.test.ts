@@ -1,8 +1,8 @@
 /**
- * mcp:system:stdioの検証範囲を定義する。
+ * crdd-server:system:stdioの検証範囲を定義する。
  *
  * @packageDocumentation
- * @responsibility mcp:system:stdioが所有する検証責務を実行する。
+ * @responsibility crdd-server:system:stdioが所有する検証責務を実行する。
  * @trace EST-ST-012
  * @level ST
  * @scope mcp、project、runtime、stdio
@@ -20,10 +20,12 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
 import { acquireLock } from "@qual-lab/crdd-lock";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 import { createLocalWorkObservationScope } from "../../src/service/scope.ts";
 import { createMcpServerFactory } from "../../src/transport/mcp.ts";
 import { runMcpStdioFixture } from "../support/mcp-factory.ts";
+import { testWorkbenchAssetEnvironment } from "../support/workbench-assets.ts";
+import { expectedMcpToolName } from "../support/workbench-wire.ts";
 
 /**
  * 公式Clientが公開stdio入口で一覧とToolを往復できることを確認する。
@@ -50,6 +52,7 @@ test("公式SDK Clientは公開stdioのdiscover・一覧・実行を利用でき
       "--docs",
     ],
     cwd: root,
+    env: testWorkbenchAssetEnvironment,
     stderr: "pipe",
   });
   let diagnostic = "";
@@ -81,12 +84,19 @@ test("公式SDK Clientは公開stdioのdiscover・一覧・実行を利用でき
         ?.description ?? "",
       /応答がなければ、自動で再送せずTask一覧.*登録済みなら元のTaskを使い、未登録と確認できた場合だけ作り直して/u,
     );
-    assert.match(instructions, /送信はWorkbenchで本人が行います/u);
+    // 単体のMCPも1回の呼出しで同名の上流へ送信する（H7）。送信先の確認の二段は使わない。
+    assert.match(instructions, /1回の呼出しで、作業領域の上流/u);
+    assert.match(instructions, /本人から送信を依頼されたときだけ/u);
+    assert.doesNotMatch(
+      instructions,
+      /本人に送信先を確認してから|destinationIdentity/u,
+    );
     assert.doesNotMatch(instructions, /登録済みの送信先へ送ります/u);
     const advisedTools: readonly string[] =
       instructions.match(/crdd\.[a-z_]+/gu) ?? [];
     assert.ok(advisedTools.includes("crdd.start_work_attempt"));
     assert.ok(advisedTools.includes("crdd.merge_workspace"));
+    assert.ok(!advisedTools.includes("crdd.get_current_access"));
     for (const name of advisedTools)
       assert.ok(
         listing.tools.some((tool) => tool.name === name),
@@ -119,13 +129,13 @@ test("公式SDK Clientは公開stdioのdiscover・一覧・実行を利用でき
         .map(([, { operationId }]) => operationId),
     );
     const httpOnly = [
-      "get_server_health",
-      "get_project",
-      "get_change_document",
-      "get_owner_artifact",
-      "read_ai_selection",
-      "save_ai_selection",
-      "get_workspace_status",
+      "getServerHealth",
+      "getProject",
+      "getChangeDocument",
+      "getOwnerArtifact",
+      "readAiSelection",
+      "saveAiSelection",
+      "getWorkspaceStatus",
     ];
     // HEADの操作IDはGETのHTTP用補助であり、独立したMCP Toolにはしない。
     for (const operation of httpOnly)
@@ -134,7 +144,7 @@ test("公式SDK Clientは公開stdioのdiscover・一覧・実行を利用でき
         `HTTP-only operation: ${operation}`,
       );
     // 現在版のHTTP固定経路は get_milestone(milestoneId="current") と同じ操作。
-    const currentMilestoneAlias = "get_current_milestone";
+    const currentMilestoneAlias = "getCurrentMilestone";
     assert.ok(operations.includes(currentMilestoneAlias));
     assert.deepEqual(
       listing.tools.map(({ name }) => name).sort(),
@@ -142,7 +152,7 @@ test("公式SDK Clientは公開stdioのdiscover・一覧・実行を利用でき
         .filter(
           (name) => !httpOnly.includes(name) && name !== currentMilestoneAlias,
         )
-        .map((name) => `crdd.${name}`)
+        .map(expectedMcpToolName)
         .sort(),
     );
     const result = await client.callTool({
@@ -256,14 +266,9 @@ test("公開stdioは分割試行とObjectiveの受付を別プロセスで照会
   fs.writeFileSync(
     path.join(config, "repository-manifest.json"),
     JSON.stringify({
-      schema: "crdd/repository-manifest/v2",
       projectId: "project.fixture",
       repositoryId,
-      displayName: "Test repository",
       repositoryRole: "development",
-      capabilities: ["domain-model", "mcp-server"],
-      contextSurfaces: ["crdd-context"],
-      externalSendPolicy: null,
     }),
   );
   // AI選定は用意しない。受付と永続照会だけを検証し、Providerは起動しない。
@@ -279,7 +284,7 @@ test("公開stdioは分割試行とObjectiveの受付を別プロセスで照会
       command: process.execPath,
       args: [entry, "--mcp-stdio", "--docs"],
       cwd: root,
-      env: gitEnvironment,
+      env: { ...gitEnvironment, ...testWorkbenchAssetEnvironment },
       stderr: "pipe",
     });
     const childClosed = stdioBarrier();
@@ -730,6 +735,7 @@ test("通常MCP LauncherはWorkspaceの読取りと明示操作を公開する",
   };
   const result = spawnSync(process.execPath, [entry, "--mcp-stdio"], {
     cwd: path.dirname(entry),
+    env: { ...process.env, ...testWorkbenchAssetEnvironment },
     input: `${JSON.stringify(request)}\n`,
     encoding: "utf8",
     windowsHide: true,
@@ -744,7 +750,7 @@ test("通常MCP LauncherはWorkspaceの読取りと明示操作を公開する",
     inputSchema: unknown;
     outputSchema?: { type: string; oneOf: unknown[] };
   }[];
-  assert.equal(tools.length, 62);
+  assert.equal(tools.length, 70);
   assert.equal(new Set(tools.map(({ name }) => name)).size, tools.length);
   assert.equal(
     tools.some(({ name }) => name === "crdd.manage_workspace"),
@@ -770,6 +776,7 @@ test("通常MCP LauncherはWorkspaceの読取りと明示操作を公開する",
   for (const [name, title, readOnly] of [
     ["crdd.list_objectives", "登録済みObjectiveの一覧を取得", true],
     ["crdd.list_tasks", "登録済みTaskの一覧を取得", true],
+    ["crdd.list_history", "操作の履歴を取得", true],
     ["crdd.list_decisions", "判断の一覧を取得", true],
     ["crdd.get_decision", "判断を取得", true],
     ["crdd.create_objective", "Objectiveの定義を登録", false],
@@ -823,7 +830,35 @@ test("通常MCP LauncherはWorkspaceの読取りと明示操作を公開する",
     ["crdd.create_task", "Taskの定義を登録", false],
     ["crdd.get_objective", "Objectiveの定義を取得", true],
     ["crdd.get_task", "Taskの定義を取得", true],
-    ["crdd.merge_workspace", "登録済み作業領域のコミットをマージ", false],
+    [
+      "crdd.merge_workspace",
+      "作業領域のコミットを別の作業領域へ取り込む",
+      false,
+    ],
+    // 単体のMCPも送信・取得・プル・子の操作を実行する（案内だけにしない）。
+    ["crdd.push_workspace", "作業領域のコミットを送信", false],
+    ["crdd.fetch_workspace", "作業領域の上流を取得", false],
+    ["crdd.pull_workspace", "作業領域へ上流をプル", false],
+    [
+      "crdd.add_workspace_submodule",
+      "作業領域へ子（サブモジュール）を追加",
+      false,
+    ],
+    [
+      "crdd.update_workspace_submodule",
+      "作業領域の子（サブモジュール）の版を切り替え",
+      false,
+    ],
+    [
+      "crdd.delete_workspace_submodule",
+      "作業領域の子（サブモジュール）を外す",
+      false,
+    ],
+    [
+      "crdd.fetch_workspace_submodule",
+      "作業領域の子（サブモジュール）を取得",
+      false,
+    ],
     ["crdd.cancel_work_attempt", "実行試行の取消を要求", false],
   ] as const) {
     const tool = tools.find((tool) => tool.name === name);
@@ -899,6 +934,7 @@ test("template toolsの公開入口はbounded MCP stdio processを提供する",
   });
   const result = spawnSync(process.execPath, [entry, "--mcp-stdio"], {
     cwd: path.dirname(entry),
+    env: { ...process.env, ...testWorkbenchAssetEnvironment },
     input: `${request}\n`,
     encoding: "utf8",
     windowsHide: true,
@@ -944,6 +980,7 @@ test("template toolsの公開入口はRepository Project Contextを取得する"
     [entry, "--mcp-stdio", "--port", "0", "--docs"],
     {
       cwd: path.dirname(entry),
+      env: { ...process.env, ...testWorkbenchAssetEnvironment },
       windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
     },

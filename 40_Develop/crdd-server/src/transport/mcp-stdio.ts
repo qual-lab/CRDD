@@ -27,7 +27,7 @@ import {
 } from "./mcp.ts";
 import { parseUnambiguousJsonDocument } from "./parse-json.ts";
 
-const MCP_COORDINATOR_STDIO_CONTRACT = "crdd-mcp/stdio-transport/v1" as const;
+const MCP_COORDINATOR_STDIO_CONTRACT = "crdd-mcp/stdio-transport" as const;
 const MAXIMUM_STDIO_REQUEST_BYTES = 128 * 1024;
 
 type StdioFrame = Readonly<{

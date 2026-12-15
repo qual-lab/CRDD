@@ -18,13 +18,13 @@ import { pathToFileURL } from "node:url";
 import { deflateSync } from "node:zlib";
 import { SIGNED_GENERAL_TASK_PUBLIC_REASONS } from "../support/verification-result-reasons.ts";
 import {
+  isCanonicalVerificationRecoveryId,
   projectVerificationResult,
   runRecordedVerification,
 } from "../support/verification-result-record.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 import { coordinatorTaskPublicReasons } from "../../src/lifecycle/validation.ts";
-import { isCanonicalVerificationRecoveryId } from "../support/verification-safety.ts";
 
-const repositoryRoot = path.resolve(import.meta.dirname, "../../../..");
 const packageRoot = path.resolve(import.meta.dirname, "../..");
 /**
  * fixtureのTest準備責務を実行する。
@@ -39,19 +39,13 @@ const packageRoot = path.resolve(import.meta.dirname, "../..");
  * @boundary ERP-ST-004=Direct Boundary: coordinator Test Source→対象契約
  */
 function fixture(t: TestContext) {
-  const parent = path.join(
-    repositoryRoot,
-    ".crdd",
-    "tests",
-    "verification-result-record",
-  );
-  fs.mkdirSync(parent, { recursive: true });
-  assert.equal(fs.realpathSync.native(parent), parent);
-  const root = fs.mkdtempSync(path.join(parent, "verification-record-"));
+  // 試験領域は実体を確かめた`.crdd-tmp/tests`の直下にだけ作り、同じ実体だけを片付ける。
+  // 片付けは実体の識別子を読むため、先にこの試験の差替えを戻す。
+  const area = createRepositoryTestDirectory("verification-record-");
+  const root = area.path;
   t.after(() => {
-    assert.ok(root.startsWith(`${parent}${path.sep}`));
-    fs.rmSync(root, { recursive: true, force: true });
-    assert.equal(fs.existsSync(root), false);
+    t.mock.restoreAll();
+    area.cleanup();
   });
   const git = path.join(root, ".git");
   for (const directory of [
@@ -92,7 +86,7 @@ function fixture(t: TestContext) {
     `tree ${tree}\nauthor Test <test@example.invalid> 0 +0000\ncommitter Test <test@example.invalid> 0 +0000\n\nfixture\n`,
   );
   fs.writeFileSync(path.join(git, "HEAD"), `${commit}\n`);
-  fs.writeFileSync(path.join(root, ".gitignore"), "/.crdd/\n");
+  fs.writeFileSync(path.join(root, ".gitignore"), "/.crdd/\n/.crdd-tmp/\n");
   return root;
 }
 /**
@@ -108,7 +102,7 @@ function fixture(t: TestContext) {
  * @boundary ERP-ST-004=Direct Boundary: coordinator Test Source→対象契約
  */
 function store(root: string) {
-  return path.join(root, ".crdd", "tests");
+  return path.join(root, ".crdd-tmp", "tests");
 }
 /**
  * resultPathのTest準備責務を実行する。
@@ -288,19 +282,17 @@ test("Source観測は固定語彙とHashで投影し旧Producerの配布情報�
         .reviewerFindingCount,
       null,
     );
-  for (const scope of [
-    "crdd-development-source-snapshot/v2",
-    "crdd-development-source-snapshot/v3",
-    "crdd-development-source-snapshot/v4",
-    "crdd-development-source-snapshot/v5",
-    "crdd-development-source-snapshot/v6",
-  ])
-    assert.equal(
-      projectVerificationResult({ sourceScope: scope }).sourceScope,
-      scope,
-    );
+  // Scopeを出すProducerはないため、投影に含めない。
+  assert.equal(
+    Object.hasOwn(
+      projectVerificationResult({
+        sourceScope: "crdd-development-source-snapshot",
+      }),
+      "sourceScope",
+    ),
+    false,
+  );
   const valid = {
-    sourceScope: "crdd-development-source-snapshot/v6",
     sourceSha256: "a".repeat(64),
     crddCommit: "b".repeat(40),
     crddTree: "c".repeat(40),
@@ -322,7 +314,6 @@ test("Source観測は固定語彙とHashで投影し旧Producerの配布情報�
   assert.ok(child);
   assert.equal(child.sourceSha256, valid.sourceSha256);
   for (const [key, value] of [
-    ["sourceScope", "unknown"],
     ["sourceSha256", "secret_value"],
     ["sourceObservationStatus", "PRIVATE_STATE"],
   ] as const) {
@@ -332,11 +323,7 @@ test("Source観測は固定語彙とHashで投影し旧Producerの配布情報�
     );
   }
   let calls = 0;
-  for (const key of [
-    "sourceScope",
-    "sourceSha256",
-    "sourceObservationStatus",
-  ]) {
+  for (const key of ["sourceSha256", "sourceObservationStatus"]) {
     const value = Object.defineProperty({}, key, {
       enumerable: true,
       get() {
@@ -384,6 +371,37 @@ test("Provider境界の固定診断理由を安全に保存する", () => {
   );
 });
 
+/** 模擬Providerの公開理由は保存し、未知の理由は同じ接頭辞でも保存しない。 @trace ERP-ST-004 */
+test("回復Matrixの固定失敗理由だけを検証記録に保存する", () => {
+  const cases = [
+    ["timeout", "executor_probe_deadline_exceeded"],
+    ["output_limit", "executor_probe_output_limit_exceeded"],
+    ["invalid_output", "docker_isolation_probe_invalid_output"],
+    ["nonzero_exit", "executor_probe_execution_envelope_invalid"],
+  ];
+  const result = projectVerificationResult({
+    status: "verified",
+    scenarios: [
+      ...cases.map(([scenario, reason]) => ({
+        status: "blocked",
+        scenario,
+        reason,
+      })),
+      {
+        status: "blocked",
+        scenario: "timeout",
+        reason: "executor_probe_private_value",
+      },
+    ],
+  });
+  assert.equal(result.scenariosComplete, true);
+  assert.ok(Array.isArray(result.scenarios));
+  assert.deepEqual(
+    result.scenarios.map(({ scenario, reason }) => [scenario, reason]),
+    [...cases, ["timeout", "unknown"]],
+  );
+});
+
 /**
  * 配布Identityと作業対象Execution Identityと経路不一致分類を別々に保存するを検証する。
  *
@@ -426,35 +444,6 @@ test("配布Identityと作業対象Execution Identityと経路不一致分類を
   );
   assert.equal(child?.executionCommit, "c".repeat(40));
   assert.equal(child?.executionTree, "d".repeat(40));
-});
-
-/**
- * Candidate整合性不成立をunknownへ劣化させず保存用Projectionへ保持するを検証する。
- *
- * @responsibility Candidate整合性不成立をunknownへ劣化させず保存用Projectionへ保持するの合否判定を所有する。
- * @trace ERP-ST-004
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Candidate整合性不成立をunknownへ劣化させず保存用Projectionへ保持するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary ERP-ST-004=Direct Boundary: coordinator Test Source→対象契約
- */
-test("Candidate整合性不成立をunknownへ劣化させず保存用Projectionへ保持する", () => {
-  const projected = projectVerificationResult({
-    status: "blocked",
-    reason: "coordinator_task_workspace_unexpected_changes",
-    cleanupConfirmed: true,
-    manualRecoveryRequired: false,
-    effectStateUnknown: false,
-  });
-  assert.equal(
-    projected.reason,
-    "coordinator_task_workspace_unexpected_changes",
-  );
-  assert.equal(projected.cleanupConfirmed, true);
-  assert.equal(projected.manualRecoveryRequired, false);
-  assert.equal(projected.effectStateUnknown, false);
 });
 
 /**
@@ -521,13 +510,67 @@ test("固定Host参照とTaskの回復IDを値を変えずに記録し旧Token�
   const nonce = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
   const digest = "a".repeat(64);
   const manyIds = Array.from(
-    { length: 17 },
+    { length: 257 },
     (_, index) =>
       `docker-task.00000000-0000-4000-8000-${index.toString(16).padStart(12, "0")}`,
   );
   const many = projectVerificationResult({ dockerRecoveryIds: manyIds });
   assert.deepEqual(many.dockerRecoveryIds, manyIds);
   assert.equal(many.recoveryFieldsComplete, true);
+  const first = manyIds[0];
+  const last = manyIds[256];
+  const unreadableList = [last, first];
+  let arrayGetterCalls = 0;
+  let propertyGetterCalls = 0;
+  Object.defineProperty(unreadableList, "1", {
+    enumerable: true,
+    get: () => {
+      arrayGetterCalls++;
+      return first;
+    },
+  });
+  for (const [input, expected, complete] of [
+    [{ dockerRecoveryId: null, dockerRecoveryIds: [] }, [], true],
+    [{ dockerRecoveryId: first, dockerRecoveryIds: [first] }, [first], true],
+    [{ dockerRecoveryId: null, dockerRecoveryIds: manyIds }, manyIds, true],
+    [{ dockerRecoveryIds: [...manyIds, last] }, manyIds, false],
+    [{ dockerRecoveryId: first, dockerRecoveryIds: manyIds }, manyIds, false],
+    [
+      { dockerRecoveryId: first, dockerRecoveryIds: [last] },
+      [first, last],
+      false,
+    ],
+    [{ dockerRecoveryId: null, dockerRecoveryIds: [first] }, [first], false],
+    [{ dockerRecoveryId: first, dockerRecoveryIds: [] }, [first], false],
+    [
+      { dockerRecoveryId: first, dockerRecoveryIds: unreadableList },
+      [first],
+      false,
+    ],
+    [
+      { dockerRecoveryIds: [...manyIds, "PRIVATE_RECOVERY_SECRET"] },
+      manyIds,
+      false,
+    ],
+    [
+      Object.defineProperty({ dockerRecoveryId: first }, "dockerRecoveryIds", {
+        enumerable: true,
+        get: () => {
+          propertyGetterCalls++;
+          return [last];
+        },
+      }),
+      [first],
+      false,
+    ],
+  ] as const) {
+    const result = projectVerificationResult(input);
+    assert.deepEqual(result.dockerRecoveryIds, expected);
+    assert.equal(result.recoveryFieldsComplete, complete);
+    assert.doesNotMatch(JSON.stringify(result), /PRIVATE_RECOVERY_SECRET/u);
+  }
+  assert.equal(arrayGetterCalls, 0);
+  assert.equal(propertyGetterCalls, 0);
   const probe = "host-operation.OP-123456";
   assert.equal(isCanonicalVerificationRecoveryId(probe, "host"), true);
   for (const id of [
@@ -611,7 +654,7 @@ test("不正Git境界・保存先link・開始書込み失敗なら検証callbac
   const root = fixture(t);
   const foreign = path.join(root, "foreign");
   fs.mkdirSync(foreign);
-  fs.symlinkSync(foreign, path.join(root, ".crdd"), "junction");
+  fs.symlinkSync(foreign, path.join(root, ".crdd-tmp"), "junction");
   let wasVerificationCalled = false;
   /**
    * executeVerificationのTest準備責務を実行する。
@@ -641,7 +684,7 @@ test("不正Git境界・保存先link・開始書込み失敗なら検証callbac
     "start_failed",
   );
   assert.deepEqual(fs.readdirSync(foreign), []);
-  fs.unlinkSync(path.join(root, ".crdd"));
+  fs.unlinkSync(path.join(root, ".crdd-tmp"));
   fs.writeFileSync(path.join(foreign, ".git"), "invalid");
   assert.equal(
     (
@@ -898,7 +941,7 @@ test("同時runは別UUIDへ保存し、旧256件を超えても既存記録を�
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary ERP-ST-004=Direct Boundary: coordinator Test Source→対象契約
  */
-test("実子が開始後に終了してもstartedが残り、成功記録は生成しない", (t) => {
+test("Host Process: 実子が開始後に終了してもstartedが残り、成功記録は生成しない", (t) => {
   const root = fixture(t);
   const entry = path.join(root, "abrupt-exit.ts");
   const moduleUrl = pathToFileURL(
@@ -963,7 +1006,7 @@ test("終了記録のflush失敗は保存成功にせず、大容量正常記録
     false,
   );
   const ids = Array.from(
-    { length: 16 },
+    { length: 257 },
     (_value, i) =>
       `docker-task.00000000-0000-4000-8000-${i.toString(16).padStart(12, "0")}`,
   );
@@ -980,8 +1023,14 @@ test("終了記録のflush失敗は保存成功にせず、大容量正常記録
     failure,
   );
   assert.equal(large.recordingOutcome, "saved");
-  assert.equal(fs.existsSync(resultPath(root, large.recordId)), true);
-  assert.ok(fs.statSync(resultPath(root, large.recordId)).size > 32 * 1024);
+  const saved = fs.readFileSync(resultPath(root, large.recordId), "utf8");
+  assert.ok(Buffer.byteLength(saved) > 32 * 1024);
+  const results = JSON.parse(saved).summary.results;
+  assert.equal(results.length, 12);
+  for (const result of results) {
+    assert.deepEqual(result.dockerRecoveryIds, ids);
+    assert.equal(result.recoveryFieldsComplete, true);
+  }
 });
 
 /**
@@ -990,13 +1039,13 @@ test("終了記録のflush失敗は保存成功にせず、大容量正常記録
  * @responsibility 署名拒否に依存せず、実Dockerを使用しない公開CLIと実Recorderの接続を確認する。
  * @trace ERP-ST-004
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 実子Processの最初のProducerだけを一回拒否し、外部Process要求を禁止する。
+ * @stimulus 実子Processの最初のProducerだけを一回拒否し、試験Repositoryを読むGit以外の外部Process要求を禁止する。
  * @observation Producer到達数、外部Process要求数、公開JSON、stderr、開始・結果・完了記録。
- * @oracle Producer一回・外部Process要求0、exit2、公開結果と保存summaryの一致を要求する。
+ * @oracle Producer一回・Git以外の外部Process要求0、exit2、公開結果と保存summaryの一致を要求する。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary ERP-ST-004=Direct Boundary: coordinator Test Source→対象契約
  */
-test("固定Recovery検証入口はProducer拒否を実Dockerなしで最終記録へ接続する", (t) => {
+test("Host Process: 固定Recovery検証入口はProducer拒否を実Dockerなしで最終記録へ接続する", (t) => {
   const root = fixture(t);
   const preload = `
     import cp from "node:child_process";
@@ -1004,11 +1053,17 @@ test("固定Recovery検証入口はProducer拒否を実Dockerなしで最終記�
     import { mock } from "node:test";
     let producerCalls = 0;
     let processCalls = 0;
+    // 試験の記録補助はGit CLIで試験Repositoryを読む。Git以外の外部Process（Docker等）は禁止する。
+    const gitFileSync = cp.execFileSync;
     for (const name of ["spawn", "spawnSync", "exec", "execSync", "execFile", "execFileSync", "fork"])
-      mock.method(cp, name, () => { processCalls++; throw new Error("external_process_forbidden"); });
+      mock.method(cp, name, (...args) => {
+        if (name === "execFileSync" && args[0] === "git") return Reflect.apply(gitFileSync, cp, args);
+        processCalls++;
+        throw new Error("external_process_forbidden");
+      });
     syncBuiltinESMExports();
-    mock.module(${JSON.stringify(pathToFileURL(path.join(packageRoot, "tests/system/manual/verify-dynamic-fake-provider-failures.ts")).href)}, {
-      namedExports: { verifyDynamicFakeProviderFailures: () => {
+    mock.module(${JSON.stringify(pathToFileURL(path.join(packageRoot, "tests/system/manual/verify-simulated-provider-failures.ts")).href)}, {
+      namedExports: { verifySimulatedProviderFailures: () => {
         producerCalls++;
         throw new Error("signed_recovery_matrix_failed_closed");
       } },

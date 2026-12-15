@@ -22,7 +22,6 @@ export type ProviderExecutionLocations = Readonly<{
   commandPath?: string;
   workingDirectory?: string;
   providerHomeDirectory?: string;
-  resultSchemaPath?: string;
   executorSchemaPath?: string;
   reviewerSchemaPath?: string;
   taskSettingsPath?: string;
@@ -91,4 +90,25 @@ export type TurnCountDiagnostic = Readonly<{
     | "array"
     | "object";
   numberText: string | null;
+}>;
+
+/**
+ * Provider自身が結果出力で報告した使用量だけを表す。
+ * @responsibility 読めた値と未観測（null）を区別し、推定値・0補完をしない。
+ * @trace ARCH-000015
+ * @shape 出所、トークン4種、費用（USD）、Provider側の所要時間。読めない項目はnull。
+ * @invariant 値の意味は各Providerの報告定義に従い、Provider間で換算しない。全項目がnullなら観測自体を返さない。
+ * @boundary Provider出力の抽出と、Executor・Coordinatorの実行記録。
+ * @security 数値だけを搬送し、Session ID・Model応答・生Envelopeを含めない。
+ * @compatibility 既存の結果受理条件を変えない任意の観測。
+ */
+export type ProviderUsageObservation = Readonly<{
+  provider: Provider;
+  source: "codex_turn_completed_usage" | "claude_result_envelope";
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cacheReadTokens: number | null;
+  cacheWriteTokens: number | null;
+  costUsd: number | null;
+  providerDurationMs: number | null;
 }>;

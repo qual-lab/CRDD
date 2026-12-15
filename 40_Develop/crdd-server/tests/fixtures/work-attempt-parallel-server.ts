@@ -8,14 +8,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { mock } from "node:test";
-import { installWorkAttemptBoundaryObservation } from "../../../coordinator/tests/support/work-attempt-boundary-observation.ts";
-import { installWorkAttemptIsolationFixture } from "../../../coordinator/tests/support/work-attempt-isolation.ts";
+import { installWorkAttemptBoundaryObservation } from "../support/work-attempt-boundary-observation.ts";
+import { installWorkAttemptIsolationFixture } from "../support/work-attempt-isolation.ts";
+import { testWorkbenchAssets } from "../support/workbench-assets.ts";
 
 const [, , directory, pauseRole, fixtureMode] = process.argv;
 const editSample = fixtureMode === "edit-sample";
 const beforeEffect = fixtureMode === "before-effect";
 const recoveryOrigin = fixtureMode === "recovery-origin";
 const recoveryObserver = fixtureMode === "recovery-observer";
+const holdReviewCleanup = fixtureMode === "hold-review-cleanup";
 const objectiveSequence = fixtureMode === "objective-sequence";
 const mergeConflict = fixtureMode === "merge-conflict";
 // 再起動の試験で、受付だけを行い取り出さないServer。
@@ -26,7 +28,7 @@ assert.ok(
   process.send &&
     directory &&
     path.dirname(directory) ===
-      path.resolve(import.meta.dirname, "../../../../.crdd/tests") &&
+      path.resolve(import.meta.dirname, "../../../../.crdd-tmp/tests") &&
     /^server-work-parallel-[a-z0-9]+$/iu.test(path.basename(directory)) &&
     fs.realpathSync.native(directory) === directory &&
     process.env.LOCALAPPDATA === path.join(directory, ".crdd") &&
@@ -39,6 +41,7 @@ assert.ok(
       (objectiveSequence && pauseRole === "reviewer") ||
       (recoveryOrigin && pauseRole === "reviewer") ||
       (recoveryObserver && pauseRole === "editor") ||
+      (holdReviewCleanup && pauseRole === "reviewer") ||
       (beforeEffect && pauseRole === "editor") ||
       ((admitOnly || fastSweep) && pauseRole === "editor")),
 );
@@ -58,9 +61,13 @@ function latch() {
   return { promise, resolve };
 }
 let gate = latch();
+const cleanupGate = latch();
+let cleanupHeld = false;
+let reviewStarted = false;
 const stop = latch();
 const stopServer = () => {
   gate.resolve();
+  cleanupGate.resolve();
   stop.resolve();
 };
 let boundary: Awaited<
@@ -74,6 +81,7 @@ let mcpFailure: unknown;
 let startMaintenance: (() => void) | undefined;
 const receive = (message: unknown) => {
   if (message === "release") gate.resolve();
+  else if (message === "release-cleanup" && cleanupHeld) cleanupGate.resolve();
   else if (message === "stop") stopServer();
   else if (message === "recover" && startMaintenance) {
     const start = startMaintenance;
@@ -130,6 +138,16 @@ try {
     invalidReview: () => false,
     ...((editSample || objectiveSequence || mergeConflict) && {
       editedPaths: ["sample.txt"],
+    }),
+    // 死んだ別プロセスの代役Docker資源を、この側から確認済みとは言えない。
+    ...(recoveryObserver && { foreignResourcesUnobserved: true }),
+    ...(holdReviewCleanup && {
+      waitForRemoval: async (facts) => {
+        if (!reviewStarted || cleanupHeld) return;
+        cleanupHeld = true;
+        if (process.connected) await send({ kind: "cleanup-held", ...facts });
+        await cleanupGate.promise;
+      },
     }),
     ...(beforeEffect && {
       pauseBeforeEffect: (facts) => {
@@ -223,6 +241,8 @@ try {
       }
       if (admitOnly || fastSweep) return;
       if (activity.role !== pauseRole) return;
+      if (holdReviewCleanup && activity.role === "reviewer")
+        reviewStarted = true;
       const currentGate = gate;
       if (process.connected) await send({ kind: "stage", ...activity });
       await currentGate.promise;
@@ -231,37 +251,13 @@ try {
   });
   if (editSample) boundary = await installWorkAttemptBoundaryObservation();
   if (beforeEffect || recoveryOrigin || recoveryObserver) {
-    const owner = await import("../../src/service/attempt-owner.ts");
-    mock.module(import.meta.resolve("../../src/service/attempt-owner.ts"), {
+    const owner = await import("../../src/service/cycle.ts");
+    mock.module(import.meta.resolve("../../src/service/cycle.ts"), {
       namedExports: {
         ...owner,
         captureWorkServerHost: async () => "a".repeat(64),
       },
     });
-  }
-  if (recoveryObserver) {
-    const { workDockerResourceRecoveryDriver } = await import(
-      "../../../coordinator/src/lifecycle/environment.ts"
-    );
-    // 死んだ別プロセスの代役Docker資源を、この側から確認済みとは言えない。
-    mock.method(workDockerResourceRecoveryDriver, "cleanup", async () => ({
-      processTerminated: true,
-      configCleanupConfirmed: true,
-      confirmed: false,
-      observationsConfirmed: false,
-    }));
-    mock.method(
-      workDockerResourceRecoveryDriver,
-      "inspectAuthentication",
-      () => ({
-        configCleanupConfirmed: true,
-        observations: null,
-      }),
-    );
-    mock.method(workDockerResourceRecoveryDriver, "inspectClosed", () => ({
-      configCleanupConfirmed: true,
-      confirmed: false,
-    }));
   }
   const { startWorkbench } = await import("../../src/app.ts");
   const { createWorkAttemptRuns } = await import(
@@ -316,7 +312,7 @@ try {
     };
   }
   const server = await startWorkbench(
-    { workingDirectory: directory },
+    { workbenchAssets: testWorkbenchAssets, workingDirectory: directory },
     workRuns && recoveryObserver
       ? {
           ...workRuns,

@@ -1,7 +1,7 @@
 /**
  * Executor単独の非AI検証を明示実行する。
  * @packageDocumentation
- * @responsibility 新品子Processの局所候補Oracleと試験fixtureの終了だけを検査する。
+ * @responsibility 新品子Processで公開Executorと有限の隔離代役を結び、試行と専用試験資源の終了を検査する。
  * @trace ERB-IT-002
  * @trace ERB-IT-004
  * @boundary 試験専用。実Docker・認証・外部AI・本番Host保存は利用しない。
@@ -57,32 +57,47 @@ export function verifyStandaloneProviderAttempt() {
     }});
     const {writeReport,readReport}=await import(${JSON.stringify(new URL("../../support/report.ts", import.meta.url).href)});
     const fixtureRoot=${JSON.stringify(fixtureRoot)};
-    const {attemptPlan,attemptTarget}=await import(${JSON.stringify(new URL("../../fixtures/attempt-plan.ts", import.meta.url).href)});
     const {bindIsolationSteps}=await import(${JSON.stringify(new URL("../../support/isolation-steps.ts", import.meta.url).href)});
-    await import(${JSON.stringify(root)});
-    const executionInput=await import(${JSON.stringify(new URL("../../support/executor-test.ts", import.meta.url).href)});
-    const {prepareFixtureAttempt}=await import(${JSON.stringify(new URL("../../support/executor-test.ts", import.meta.url).href)});
-    const preparationInput={prepare:prepareFixtureAttempt};
-    const testing=await import(${JSON.stringify(new URL("../../support/executor-test.ts", import.meta.url).href)});
-    const create=testing.createExecutorTestCandidate;
+    const {mock}=await import('node:test');
+    const isolation=await import('@qual-lab/crdd-docker-isolation');
+    let finiteIsolation;
+    mock.module('@qual-lab/crdd-docker-isolation',{namedExports:{
+      ...isolation,
+      prepareIsolation:(request)=>finiteIsolation.prepareIsolation(request),
+      executeIsolation:(...args)=>finiteIsolation.executeIsolation(...args),
+    }});
+    const {createExecutor,readProviderHomeLockRequest,verifyReleasedAttemptCompletion}=await import(${JSON.stringify(root)});
+    const executorBody={status:'completed',summary:'Synthetic edit.',changedPaths:[],verification:[]};
+    const executorResult={
+      codex:[{type:'item.completed',item:{type:'agent_message',text:JSON.stringify(executorBody)}},{type:'turn.completed'}].map(v=>JSON.stringify(v)).join('\\n')+'\\n',
+      claude:JSON.stringify({type:'result',subtype:'success',is_error:false,num_turns:2,total_cost_usd:0,structured_output:executorBody})+'\\n'
+    };
     const purposes=[
       'create_subscription_auth_probe','start_subscription_auth_probe_attached',
       'create_internal_network','create_egress_network','create_proxy',
       'connect_proxy_egress','create_provider','start_proxy','start_provider_attached'
     ];
     for(const provider of ['codex','claude']){
-    { const mode='candidate';
     for(const scenario of ['normal','cancel','cleanup_unknown','submission_throw']){
-      const directory=path.join(fixtureRoot,provider+'-'+mode+'-'+scenario);
-      fs.mkdirSync(directory);
+      const directory=path.join(fixtureRoot,provider+'-standalone-'+scenario);
+      const home=path.join(directory,'home');
+      fs.mkdirSync(home,{recursive:true});
       const lock=path.join(directory,'fixture.lock');
       const descriptor=fs.openSync(lock,'wx');
       fs.writeFileSync(descriptor,'executor-standalone-fixture');
       assert.throws(()=>fs.openSync(lock,'wx'),{code:'EEXIST'});
       let lockHeld=true,sequence=0;
-      const snapshot=()=>fs.readdirSync(directory).sort().map(name=>[name,fs.readFileSync(path.join(directory,name)).toString('base64')]);
+      const snapshot=()=>fs.readdirSync(directory).filter(name=>name!=='home').sort().map(
+        name=>[name,fs.readFileSync(path.join(directory,name)).toString('base64')]
+      );
       const management={},recovery={};
       const recoveryId='docker-task.00000000-0000-4000-8000-dddddddddddd';
+      const operationId='OP-123456';
+      const homeBinding='d'.repeat(64);
+      const reference={recoveryId,homeBinding,recoveryCapability:recovery};
+      const lockRequest=readProviderHomeLockRequest(homeBinding,directory);
+      assert.ok(lockRequest);
+      const homeLock=path.join(lockRequest.directory,lockRequest.name);
       const commit=(kind,owner=management,gate=()=>true)=>{
         if(!lockHeld||owner!==management||gate()!==true)return false;
         const name='event-'+String(++sequence).padStart(3,'0')+'.json';
@@ -100,59 +115,27 @@ export function verifyStandaloneProviderAttempt() {
       assert.throws(()=>commit('rejected',management,()=>{throw Error('synthetic_gate_throw');}));
       assert.deepEqual(snapshot(),filesBefore);
       assert.equal(fs.readFileSync(lock,'utf8'),'executor-standalone-fixture');
-      const suffix='0101010101010101';
-      let plan={
-        isolationRequest:attemptPlan().isolationRequest,
-        provider,consumer:'coordinator_cli',operationId:'OP-123456',
-        taskAttempt:0,
-        executionSelection:{provider,modelIdentifier:provider==='codex'?'gpt-5.5':'opus',identifierKind:provider==='codex'?'exact':'alias',
-          reasoningEffort:'low',purpose:'task',catalogIdentity:'a'.repeat(64),
-          configIdentity:'b'.repeat(64),role:'executor',workType:null,source:'explicit'},
-        providerHomeSourcePath:'C:\\synthetic-not-accessed\\home',
-        providerHomeIdentityHash:'a'.repeat(64),stableLogicalHomeBindingHash:'d'.repeat(64),
-        authContainerName:'crdd-auth-'+suffix,providerContainerName:'crdd-'+provider+'-'+suffix,
-        proxyContainerName:'crdd-proxy-'+suffix,internalNetworkName:'crdd-internal-'+suffix,
-        egressNetworkName:'crdd-egress-'+suffix,ownershipLabel:'crdd.coordinator.runtime='+suffix,
-        providerImageDigest:'sha256:'+'1'.repeat(64),proxyImageDigest:'sha256:'+'2'.repeat(64),
-        subscriptionOffering:provider==='codex'?'chatgpt_subscription_oauth':'claude_max',selectedModel:provider==='codex'?'gpt-5.5':'opus',selectedEffort:'low',
-        operationMode:'boolean_probe',taskRole:null,taskPacketRef:null,taskPacketHash:null,
-        providerInput:null,workspaceSourcePath:null,workspaceMountMode:null,additionalHosts:null,
-        commands:purposes.map(purpose=>({purpose,argv:[purpose]}))
-      };
-      const fullSelection=plan.executionSelection;
-      plan={...plan,executionSelection:{provider:fullSelection.provider,modelIdentifier:fullSelection.modelIdentifier,identifierKind:fullSelection.identifierKind,reasoningEffort:fullSelection.reasoningEffort,purpose:fullSelection.purpose}};
-      const tmp='C:/synthetic-not-accessed/tmp';
-      {
-        const built=preparationInput.prepare(
-{randomBytes:size=>Buffer.alloc(size,1)},
-{kind:'attempt',purpose:'probe',target:{...attemptTarget(plan,'C:/synthetic-not-accessed/work',tmp),providerHomeSourcePath:'C:/synthetic-not-accessed/home'},selection:plan.executionSelection}
-);
-        assert.ok(built);
-        plan=Object.freeze(built);
-        assert.ok(executionInput.resolveValidatedPlan(plan,tmp));
-      }
-      const resources=[
-        ['create_egress_network',plan.egressNetworkName],
-        ['create_internal_network',plan.internalNetworkName],
-        ['create_provider',plan.providerContainerName],
-        ['create_proxy',plan.proxyContainerName],
-        ['create_subscription_auth_probe',plan.authContainerName]
-      ].map(([key,name])=>Object.freeze({key,name,observation:'absent'}));
+      const paths={tmp:path.join(directory,'tmp')};
+      const executor=createExecutor({
+        kind:'attempt',purpose:'task',taskRole:'executor',input:'Edit the synthetic candidate.',additionalHosts:[],
+        taskWorkload:{readPathCount:1,allowedPathCount:1,acceptanceCriterionCount:1,remediationFindingCount:0},
+        selection:{provider,modelIdentifier:provider==='codex'?'gpt-6.1-sol':'opus',
+          identifierKind:provider==='codex'?'exact':'alias',reasoningEffort:'medium',purpose:'task'},
+        target:{provider,operationId,providerHomeSourcePath:home,
+          providerHomeIdentityHash:'a'.repeat(64),stableLogicalHomeBindingHash:homeBinding,
+          workspaceSourcePath:path.join(directory,'work'),temporarySourcePath:paths.tmp,
+          workspaceProtection:{gitKind:'directory'}}
+      },{paths,settings:{windowsDirectory:'C:\\\\Windows',userHomeDirectory:directory}},
+      {randomBytes:size=>Buffer.alloc(size,1)});
+      assert.ok(executor,provider+':'+scenario);
       const calls=[],events=[],notices=[];
-      let terminal=null,terminalResult=null;
-      let cleanups=0,finalizations=0;
+      let terminal=null,terminalResult=null,ownedHome;
+      let cleanups=0,completions=0;
       const providerWaiting=Promise.withResolvers();
       const providerWait=Promise.withResolvers();
       const cleanupEntered=Promise.withResolvers();
       const cleanupWait=Promise.withResolvers();
-      const deps={
-        verifyRevision:(m,p)=>m===management&&p.operationId===plan.operationId?{revisionCurrent:true}:null,
-        beginRecovery:()=>{
-          assert.equal(commit('recovery_opened'),true);
-          return {status:'ready',recoveryId,recoveryCapability:recovery};
-        },
-        verifyRecoveryBinding:(r,id,m,h)=>r===recovery&&id===recoveryId&&m===management&&h==='d'.repeat(64),
-        isolation:bindIsolationSteps({
+      finiteIsolation=bindIsolationSteps({
         start:(step)=>{
           const count={purpose:step.key,started:0,wait:0,terminated:0};calls.push(count);
           return {
@@ -167,8 +150,7 @@ export function verifyStandaloneProviderAttempt() {
                   ?(provider==='codex'?'Logged in using ChatGPT':JSON.stringify({loggedIn:true,authMethod:'claude.ai',apiProvider:'firstParty',
                     forcedLoginMethod:'claudeai',subscriptionType:'max'}))
                   :step.key==='start_provider_attached'
-                    ?(provider==='codex'?JSON.stringify({status:true}):JSON.stringify({type:'result',subtype:'success',is_error:false,
-                      num_turns:2,total_cost_usd:0,structured_output:{status:true}})+'\\n'):step.action==='create'?'a'.repeat(64):''};
+                    ?(provider==='codex'?executorResult.codex:executorResult.claude):step.action==='create'?'a'.repeat(64):''};
             },
             terminateAndWait:async()=>{
               count.terminated++;events.push('terminated');providerWait.resolve();return true;
@@ -181,40 +163,55 @@ export function verifyStandaloneProviderAttempt() {
           if(scenario==='cancel')await cleanupWait.promise;
           events.push('cleanup_returned');
           return {confirmed:scenario!=='cleanup_unknown',configCleanupConfirmed:true,
-            observations:snapshot.resources.map(({key,request})=>({
-              key,observation:scenario==='cleanup_unknown'?'unknown':request==='issued'?'absent':'not_requested'
-            }))};
+            observations:snapshot.resources.map(({key,request,identity})=>{
+              assert.equal(request,'issued');
+              assert.equal(identity.dockerId,'a'.repeat(64));
+              return {key,observation:scenario==='cleanup_unknown'?'unknown':'absent'};
+            })};
         },
-        }),
-        completeRecovery:()=>{assert.equal(commit('recovery_closed'),true);finalizations++;return {status:'completed',recoveryFinalizationCapability:{}};},
-        verifyHomeLeaseRelease:()=>true,
-        recordDockerAbsence:(_r,observed,snapshot)=>{assert.deepEqual([...observed].sort((a,b)=>a.key.localeCompare(b.key)),resources.map(({key,observation})=>({key,observation})).sort((a,b)=>a.key.localeCompare(b.key)));assert.ok(snapshot);for(const r of resources){const observedResource=snapshot.resources.find(v=>v.key===r.key);assert.equal(observedResource.identity.name,r.name);assert.equal(observedResource.identity.dockerId,'a'.repeat(64));}return commit('absence_observed');},
-        markResourceSubmission:()=>commit('submission_planned'),
-        recordResourceReceipt:()=>commit('receipt_recorded'),
-        recordProviderSubmission:(r)=>{
-          assert.equal(r,recovery);notices.push(r);
-          if(scenario==='submission_throw')throw Error('synthetic_submission_failure');
-          return commit('provider_submission');
+      });
+      const started=executor.start({
+        managementCapability:management,reference,
+        acquireHomeLease(acquire){
+          const result=acquire();
+          assert.equal(result.status,'acquired');
+          ownedHome=result.lock;
+          assert.ok(fs.lstatSync(homeLock).isFile());
+          return result;
         },
-        recordTerminalObservation:(r,result,observation)=>{
-          assert.equal(r,recovery);assert.equal(observation.operationId,plan.operationId);
-          assert.equal(observation.recoveryId,recoveryId);assert.equal(terminal,null);
-          terminal=observation;terminalResult=result;
-        }
-
-      };
-      const runtime=create(deps);
-      assert.equal(runtime.productionAuthority,false);
-      const handoff=(r,id)=>{assert.equal(r,recovery);assert.equal(id,recoveryId);events.push("handoff");return true;};
-      const started=runtime.start(plan,management,handoff);
+        callbacks:{
+          onCommandSubmitting(){assert.equal(commit('submission_planned'),true);},
+          onResourceCreated(_purpose,id){
+            assert.equal(id,'a'.repeat(64));
+            assert.equal(commit('receipt_recorded'),true);
+          },
+          onProviderSubmitting(){
+            notices.push('provider_submission');
+            if(scenario==='submission_throw')throw Error('synthetic_submission_failure');
+            assert.equal(commit('provider_submission'),true);
+          },
+          onResourcesClosed(observation){
+            assert.equal(observation.recoveryId,recoveryId);
+            assert.equal(observation.homeLeaseReleased,false);
+            assert.ok(fs.lstatSync(homeLock).isFile());
+            assert.equal(commit('absence_observed'),true);
+          },
+          onCompleted(result,observation){
+            completions++;
+            terminal=observation;
+            terminalResult=result;
+          },
+        },
+      });
       assert.equal(started.status,'started',scenario);
-      assert.equal(runtime.start(plan,management).status,'blocked');
+      assert.equal(executor.start({managementCapability:management,reference}).status,'blocked');
+      const cancel=(owner)=>executor.cancel({controlCapability:started.controlCapability,managementCapability:owner});
       let settled=false;
       const completion=started.completion.then(result=>{settled=true;return result;});
       if(scenario==='cancel'){
         await providerWaiting.promise;
-        assert.equal((await runtime.cancel(started.controlCapability,{})).status,'blocked');
-        const cancelling=runtime.cancel(started.controlCapability,management);
+        assert.equal((await cancel({})).status,'blocked');
+        const cancelling=cancel(management);
         await cleanupEntered.promise;
         assert.equal(settled,false);
         assert.equal(calls.at(-1).terminated,1);
@@ -229,7 +226,6 @@ export function verifyStandaloneProviderAttempt() {
       }
       const result=await completion;
       assert.equal(cleanups,1);
-      assert.equal(events[0],'handoff');
       const expected=scenario==='submission_throw'?purposes.slice(0,-1):purposes;
       assert.deepEqual(calls.map(c=>c.purpose),expected);
       for(const call of calls){
@@ -237,18 +233,21 @@ export function verifyStandaloneProviderAttempt() {
         assert.equal(call.wait,1,call.purpose);
       }
       assert.equal(calls.reduce((n,c)=>n+c.terminated,0),scenario==='cancel'?1:0);
-      assert.equal(result.status,scenario==='normal'?'completed':scenario==='cancel'?'cancelled':'blocked',provider+':'+mode+':'+scenario+':'+result.reason);
+      assert.equal(result.status,scenario==='normal'?'completed':scenario==='cancel'?'cancelled':'blocked',result.reason);
       assert.equal(result.cleanupConfirmed,scenario!=='cleanup_unknown');
-      assert.equal(result.manualRecoveryRequired,scenario==='cleanup_unknown',JSON.stringify({provider,mode,scenario,reason:result.reason,finalizations,terminal}));
-      assert.equal(result.recoveryId,scenario==='cleanup_unknown'?recoveryId:null);
-      assert.equal(finalizations,scenario==='cleanup_unknown'?0:1);
+      assert.equal(result.manualRecoveryRequired,scenario==='cleanup_unknown');
+      assert.equal(result.recoveryId,recoveryId);
+      assert.equal(completions,1);
+      assert.equal(terminalResult,result);
+      assert.equal(terminal?.operationId,operationId);
+      assert.equal(terminal?.recoveryId,recoveryId);
       assert.equal(notices.length,1);
       if(scenario==='normal'){
         assert.match(result.resultSha256,/^[a-f0-9]{64}$/);
         assert.ok(result.resultBytes>0);
       } else assert.equal(result.resultSha256,null);
       if(scenario==='cleanup_unknown')
-        assert.equal(result.reason,'docker_process_controller_cleanup_unconfirmed');
+        assert.equal(result.reason,'executor_attempt_cleanup_unconfirmed');
       if(scenario==='submission_throw')
         assert.equal(result.reason,'docker_resource_submission_record_unavailable');
       if(scenario==='cleanup_unknown'){
@@ -256,25 +255,28 @@ export function verifyStandaloneProviderAttempt() {
         assert.equal(terminal.homeLeaseReleased,false);
         assert.equal(terminal.containersAbsent,false);
         assert.ok(terminal.resources.every(r=>r.observation==='unknown'));
+        assert.equal(verifyReleasedAttemptCompletion(result,terminal),false);
+        assert.ok(fs.lstatSync(homeLock).isFile());
+        // 有限代役に外部資源はない。試験が取得した元のHome排他だけを解放する。
+        assert.equal(ownedHome?.release(),true);
       }
       else {
-        assert.ok(terminal,scenario);assert.deepEqual([...terminal.resources].sort((a,b)=>a.key.localeCompare(b.key)),resources.map(({key,observation})=>({key,observation})).sort((a,b)=>a.key.localeCompare(b.key)));
-        assert.equal(terminalResult,result);
-        assert.equal(commit('terminal_received'),true);
+        assert.equal(terminal.homeLeaseReleased,true);
+        assert.ok(terminal.resources.every(r=>r.observation==='absent'));
+        assert.equal(verifyReleasedAttemptCompletion(result,terminal),true);
       }
-      for(const name of ['verifyProviderSubmissionNotice','verifyUnissuedNotice','borrowTerminalObservations'])
-        assert.equal(name in runtime,false,name);
+      assert.throws(()=>fs.lstatSync(homeLock),{code:'ENOENT'});
+      assert.equal(commit('terminal_received'),true);
       const count=calls.length;
       providerWait.resolve();cleanupWait.resolve();await Promise.resolve();
       assert.equal(calls.length,count);
-      assert.equal((await runtime.cancel(started.controlCapability,management)).status,'blocked');
+      assert.equal((await cancel(management)).status,'blocked');
       fs.closeSync(descriptor);fs.unlinkSync(lock);lockHeld=false;
       const released=fs.openSync(lock,'wx');fs.closeSync(released);fs.unlinkSync(lock);
       const afterRelease=snapshot();
       assert.equal(commit('after_release'),false);
       assert.deepEqual(snapshot(),afterRelease);
       assert.ok(sequence>0);
-    }
     }
     }
     assert.equal(externalProcessCalls,0);
@@ -287,6 +289,9 @@ export function verifyStandaloneProviderAttempt() {
       process.execPath,
       ["--experimental-test-module-mocks", "--input-type=module", "-e", script],
       {
+        cwd: path.dirname(
+          fileURLToPath(new URL("../../../package.json", import.meta.url)),
+        ),
         encoding: "utf8",
         timeout: 15_000,
         windowsHide: true,
@@ -318,11 +323,19 @@ export function verifyStandaloneProviderAttempt() {
     for (const entry of fs.readdirSync(fixtureRoot)) {
       assert.match(
         entry,
-        /^(codex|claude)-candidate-(normal|cancel|cleanup_unknown|submission_throw)$/,
+        /^(codex|claude)-standalone-(normal|cancel|cleanup_unknown|submission_throw)$/,
       );
       const directory = path.join(fixtureRoot, entry);
       assert.equal(fs.lstatSync(directory).isSymbolicLink(), false);
       for (const name of fs.readdirSync(directory)) {
+        if (name === "home") {
+          const home = path.join(directory, name);
+          const stat = fs.lstatSync(home);
+          assert.equal(stat.isDirectory(), true);
+          assert.equal(stat.isSymbolicLink(), false);
+          assert.deepEqual(fs.readdirSync(home), []);
+          continue;
+        }
         assert.match(
           name,
           /^(fixture\.lock|event-[0-9]{3}\.json(?:\.crdd-commit\.json)?)$/,
@@ -341,10 +354,7 @@ export function verifyStandaloneProviderAttempt() {
           assert.ok(fs.statSync(file).size <= 4096);
           const value = JSON.parse(fs.readFileSync(file, "utf8"));
           if (name.endsWith(".crdd-commit.json")) {
-            assert.equal(
-              value.schema,
-              "crdd-coordinator-durable-json-commit/v1",
-            );
+            assert.equal(value.schema, "crdd-coordinator-durable-json-commit");
             assert.equal(
               value.logicalKey,
               name.replace(/\.crdd-commit\.json$/u, ""),
@@ -358,8 +368,6 @@ export function verifyStandaloneProviderAttempt() {
             );
             assert.ok(
               [
-                "recovery_opened",
-                "recovery_closed",
                 "absence_observed",
                 "submission_planned",
                 "receipt_recorded",

@@ -7,7 +7,7 @@
 担当責任者: Qual-Lab
 対象版: `v0.21.0`
 変更分類: `feature`
-最終更新日: 2026-09-12
+最終更新日: 2026-12-15
 
 ## 1. 結論と現在状態
 
@@ -55,7 +55,7 @@ Repository-local `.crdd`を、そのRepositoryだけに属する設定、Runtime
 <details>
 <summary>全ファイルを表示</summary>
 
-- [`.crdd/config/external-send-policy.json`](<../../../.crdd/config/external-send-policy.json>)
+- [旧参照][`.crdd/config/external-send-policy.json`](<../../../.crdd/config/external-send-policy.json>)
 - [`.crdd/config/repository-manifest.json`](<../../../.crdd/config/repository-manifest.json>)
 - [`.gitignore`](<../../../.gitignore>)
 - `01_Discovery/01_CRDD_Product_Discovery.md`（削除または旧Path）
@@ -148,7 +148,7 @@ Repository-local `.crdd`を、そのRepositoryだけに属する設定、Runtime
 - [`40_Develop/checker/tests/integration/tools-naming.contract.test.ts`](<../../../40_Develop/checker/tests/integration/tools-naming.contract.test.ts>)
 - [旧参照][`40_Develop/verification-runner/tests/unit/test-catalog.contract.test.ts`](<../../../40_Develop/verification-runner/tests/unit/test-catalog.contract.test.ts>)
 - [`40_Develop/checker/tsconfig.json`](<../../../40_Develop/checker/tsconfig.json>)
-- [`40_Develop/coordinator/bin/coordinator.ts`](<../../../40_Develop/coordinator/bin/coordinator.ts>)
+- [旧参照][`40_Develop/coordinator/bin/coordinator.ts`](<../../../40_Develop/coordinator/bin/coordinator.ts>)
 - [旧参照][`40_Develop/coordinator/scripts/measure-development-providers.ts`](<../../../40_Develop/coordinator/scripts/measure-development-providers.ts>)
 - [旧参照][`40_Develop/coordinator/scripts/prepare-release-candidate.ts`](<../../../40_Develop/coordinator/scripts/prepare-release-candidate.ts>)
 - [旧参照][`40_Develop/coordinator/scripts/project-runtime-real-provider-contract.ts`](<../../../40_Develop/coordinator/scripts/project-runtime-real-provider-contract.ts>)
@@ -202,13 +202,13 @@ Repository-local `.crdd`を、そのRepositoryだけに属する設定、Runtime
 - `40_Develop/coordinator/src/security/repository-root-resolution.ts`（削除または旧Path）
 - [旧参照][`40_Develop/coordinator/src/security/repository-workspace-runtime.ts`](<../../../40_Develop/coordinator/src/security/repository-workspace-runtime.ts>)
 - [旧参照][`40_Develop/coordinator/src/security/windows-directory-bootstrap.ts`](<../../../40_Develop/coordinator/src/security/windows-directory-bootstrap.ts>)
-- [`40_Develop/coordinator/tests/fixtures/docker-owned-process-test-support.ts`](<../../../40_Develop/coordinator/tests/fixtures/docker-owned-process-test-support.ts>)
-- [`40_Develop/coordinator/tests/fixtures/git-packed-object-fixture.ts`](<../../../40_Develop/coordinator/tests/fixtures/git-packed-object-fixture.ts>)
+- [旧参照][`40_Develop/coordinator/tests/fixtures/docker-owned-process-test-support.ts`](<../../../40_Develop/coordinator/tests/fixtures/docker-owned-process-test-support.ts>)
+- [旧参照][`40_Develop/coordinator/tests/fixtures/git-packed-object-fixture.ts`](<../../../40_Develop/coordinator/tests/fixtures/git-packed-object-fixture.ts>)
 - [旧参照][`40_Develop/coordinator/tests/integration/candidate-store-kernel-lock.contract.test.ts`](<../../../40_Develop/coordinator/tests/integration/candidate-store-kernel-lock.contract.test.ts>)
 - [`40_Develop/coordinator/tests/integration/development-package-scripts.contract.test.ts`](<../../../40_Develop/coordinator/tests/integration/development-package-scripts.contract.test.ts>)
 - [旧参照][`40_Develop/coordinator/tests/integration/external-send-policy-runtime.contract.test.ts`](<../../../40_Develop/coordinator/tests/integration/external-send-policy-runtime.contract.test.ts>)
 - [旧参照][`40_Develop/coordinator/tests/integration/generate-release-key.contract.test.ts`](<../../../40_Develop/coordinator/tests/integration/generate-release-key.contract.test.ts>)
-- [`40_Develop/coordinator/tests/integration/git-object-reader.contract.test.ts`](<../../../40_Develop/coordinator/tests/integration/git-object-reader.contract.test.ts>)
+- [旧参照][`40_Develop/coordinator/tests/integration/git-object-reader.contract.test.ts`](<../../../40_Develop/coordinator/tests/integration/git-object-reader.contract.test.ts>)
 - [`40_Develop/coordinator/tests/integration/git-object-reader.integration.test.ts`](<../../../40_Develop/coordinator/tests/integration/git-object-reader.integration.test.ts>)
 - [旧参照][`40_Develop/coordinator/tests/integration/native-runtime-trace.contract.test.ts`](<../../../40_Develop/coordinator/tests/integration/native-runtime-trace.contract.test.ts>)
 - [旧参照][`40_Develop/coordinator/tests/integration/platform-provisioner-package-filesystem.contract.test.ts`](<../../../40_Develop/coordinator/tests/integration/platform-provisioner-package-filesystem.contract.test.ts>)
@@ -224,13 +224,13 @@ Repository-local `.crdd`を、そのRepositoryだけに属する設定、Runtime
 - [旧参照][`40_Develop/coordinator/tests/integration/project-runtime-objective-intake.contract.test.ts`](<../../../40_Develop/coordinator/tests/integration/project-runtime-objective-intake.contract.test.ts>)
 - [旧参照][`40_Develop/coordinator/tests/integration/release-candidate-preparation.contract.test.ts`](<../../../40_Develop/coordinator/tests/integration/release-candidate-preparation.contract.test.ts>)
 - [旧参照][`40_Develop/coordinator/tests/integration/release-manifest-promotion.contract.test.ts`](<../../../40_Develop/coordinator/tests/integration/release-manifest-promotion.contract.test.ts>)
-- [`40_Develop/coordinator/tests/integration/repository-git-layout.contract.test.ts`](<../../../40_Develop/coordinator/tests/integration/repository-git-layout.contract.test.ts>)
-- [`40_Develop/coordinator/tests/integration/repository-root-resolution.contract.test.ts`](<../../../40_Develop/coordinator/tests/integration/repository-root-resolution.contract.test.ts>)
+- [旧参照][`40_Develop/coordinator/tests/integration/repository-git-layout.contract.test.ts`](<../../../40_Develop/coordinator/tests/integration/repository-git-layout.contract.test.ts>)
+- [旧参照][`40_Develop/coordinator/tests/integration/repository-root-resolution.contract.test.ts`](<../../../40_Develop/coordinator/tests/integration/repository-root-resolution.contract.test.ts>)
 - [旧参照][`40_Develop/coordinator/tests/integration/sign-release-manifest.contract.test.ts`](<../../../40_Develop/coordinator/tests/integration/sign-release-manifest.contract.test.ts>)
-- [`40_Develop/coordinator/tests/system/coordinator-launch.contract.test.ts`](<../../../40_Develop/coordinator/tests/system/coordinator-launch.contract.test.ts>)
+- [旧参照][`40_Develop/coordinator/tests/system/coordinator-launch.contract.test.ts`](<../../../40_Develop/coordinator/tests/system/coordinator-launch.contract.test.ts>)
 - [`40_Develop/coordinator/tests/system/interaction-boundary-regression.contract.test.ts`](<../../../40_Develop/coordinator/tests/system/interaction-boundary-regression.contract.test.ts>)
 - [`40_Develop/coordinator/tests/system/verification-result-record.contract.test.ts`](<../../../40_Develop/coordinator/tests/system/verification-result-record.contract.test.ts>)
-- [`40_Develop/coordinator/tests/unit/development-provider-measurement.contract.test.ts`](<../../../40_Develop/coordinator/tests/unit/development-provider-measurement.contract.test.ts>)
+- [旧参照][`40_Develop/coordinator/tests/unit/development-provider-measurement.contract.test.ts`](<../../../40_Develop/coordinator/tests/unit/development-provider-measurement.contract.test.ts>)
 - [旧参照][`40_Develop/coordinator/tests/unit/doctor.contract.test.ts`](<../../../40_Develop/coordinator/tests/unit/doctor.contract.test.ts>)
 - [旧参照][`40_Develop/coordinator/tests/unit/project-runtime-windows-platform-adapter.contract.test.ts`](<../../../40_Develop/coordinator/tests/unit/project-runtime-windows-platform-adapter.contract.test.ts>)
 - [`40_Develop/coordinator/tsconfig.strict.json`](<../../../40_Develop/coordinator/tsconfig.strict.json>)
@@ -296,7 +296,7 @@ Repository-local `.crdd`を、そのRepositoryだけに属する設定、Runtime
 - [`99_Roadmap/Changes/CHG-000070/change.md`](<../../../99_Roadmap/Changes/CHG-000070/change.md>)
 - [`99_Roadmap/Changes/CHG-000071/change.md`](<../../../99_Roadmap/Changes/CHG-000071/change.md>)
 - [`README.md`](<../../../README.md>)
-- [`template/.crdd/config/external-send-policy.example.json`](<../../../template/.crdd/config/external-send-policy.example.json>)
+- [旧参照][`template/.crdd/config/external-send-policy.example.json`](<../../../template/.crdd/config/external-send-policy.example.json>)
 - [`template/.crdd/config/repository-manifest.example.json`](<../../../template/.crdd/config/repository-manifest.example.json>)
 - [`template/01_Discovery/01_Product_Discovery.md`](<../../../template/01_Discovery/01_Product_Discovery.md>)
 - [`template/01_Discovery/Analysis/EXP-XXXXXX/exploration.md`](<../../../template/01_Discovery/Analysis/EXP-XXXXXX/exploration.md>)

@@ -43,7 +43,6 @@ test("修復候補は同じ回復参照を維持し、判断や発行の飛び�
   const binding = "b".repeat(64);
   const nonce = "e".repeat(64);
   const identity = `${JSON.stringify({
-    schema: "crdd-coordinator/docker-repair-identity/v3",
     kind: "docker_repair",
     operationNonce: nonce,
     operationId: "OP-100004",

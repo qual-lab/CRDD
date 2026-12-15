@@ -6,171 +6,270 @@
  * @trace ERB-IT-003
  * @level IT
  * @scope 通常作成のNode直接接続と自己生成領域での本番正常系。
- * @boundary 失敗保全はmemory依存、本番入口は専用TEMPと実Node Filesystem境界。
+ * @boundary 失敗保全は有限のファイル観測、現行の受動診断は専用一時領域と実Node子で確認する。
  */
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import fs, { readFileSync } from "node:fs";
-import { syncBuiltinESMExports } from "node:module";
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { runInNewContext } from "node:vm";
 import { prepareWorkMaintenanceStorage } from "@qual-lab/crdd-execution-model";
-import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
-import { renderDoctorCommandFailure } from "../../src/cli/command.ts";
 import {
   classifyDoctorOperationInitializationFailure,
   createDoctorIsolationOperation,
 } from "../../src/lifecycle/environment.ts";
-import {
-  classifyOwnedOperationDirectoryCreationFailure,
-  prepareExecutionStorageIgnore,
-} from "../../src/lifecycle/host.ts";
+import { classifyOwnedOperationDirectoryCreationFailure } from "../../src/lifecycle/host.ts";
 import {
   createHostNamespaceFixture,
   prepareFixtureRecovery,
 } from "../support/recovery-repository.ts";
+import {
+  registerTestRepositoryIgnore,
+  testEnvironmentOf,
+} from "../support/repository-environment.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 /**
- * 既存Node Ownerの正常系を、新規Repository-local領域と子Processに隔離する。
+ * 子の正常終了でだけ、作成時の実体に結び付いた空領域の清掃へ進む。
+ * @trace ERB-IT-003
+ * @effect 起動・終了不能では清掃を発行しない。
+ */
+function removeCompletedDoctorTestDirectory(
+  result: Pick<
+    SpawnSyncReturns<string>,
+    "error" | "signal" | "status" | "stderr"
+  >,
+  fixture: Readonly<{ path: string; cleanupEmpty: () => void }>,
+) {
+  assert.equal(result.error, undefined);
+  assert.equal(result.signal, null);
+  assert.equal(
+    result.status,
+    0,
+    `${result.stderr}\n保持した試験Root: ${fixture.path}`,
+  );
+  fixture.cleanupEmpty();
+}
+
+/**
+ * 現行の受動診断を自己生成の一時領域とNode子に隔離する。
  * @trace ERB-IT-003
  * @precondition Node.jsと自己生成Repository-local親。
  * @observation 子Process終了、用途別assertion、試験領域の不存在。
- * @cleanup 子Process終了後、今回作成したRootのIdentityを照合して回収する。
+ * @cleanup 子Process終了後、作成時の実体と空を確認して領域だけを回収する。
  */
-function runNodeNamespaceCase(source: string, expectsNamespace = true): void {
-  const repository = fileURLToPath(new URL("../../../../", import.meta.url));
-  const parent = path.join(repository, ".crdd", "tests");
-  for (const directory of [path.join(repository, ".crdd"), parent]) {
-    assert.equal(fs.lstatSync(directory).isSymbolicLink(), false);
-    assert.equal(fs.realpathSync.native(directory), directory);
-  }
-  const root = fs.mkdtempSync(path.join(parent, "node-namespace-"));
-  const identity = fs.lstatSync(root);
+function runPassiveDoctorChild(source: string): void {
+  const fixture = createRepositoryTestDirectory("passive-doctor-");
+  const root = fixture.path;
   const result = spawnSync(
     process.execPath,
     ["--input-type=module", "--eval", source],
     {
       cwd: fileURLToPath(new URL("../../", import.meta.url)),
-      env: { ...process.env, TEMP: root, TMP: root },
+      env: { ...process.env, TEMP: root, TMP: root, TMPDIR: root },
       encoding: "utf8",
       timeout: 100_000,
       maxBuffer: 1024 * 1024,
       windowsHide: true,
     },
   );
-  // 起動・終了不明なら試験物を勝手に回収しない。
-  assert.equal(result.error, undefined);
-  assert.equal(result.signal, null);
-  assert.equal(result.status, 0, `${result.stderr}\n保持した試験Root: ${root}`);
-  const current = fs.lstatSync(root);
-  assert.equal(current.isSymbolicLink(), false);
-  assert.equal(current.dev, identity.dev);
-  assert.equal(current.ino, identity.ino);
-  assert.equal(path.dirname(root), parent);
-  // 正常終了後も未知物・回復記録があれば保全する。既知の空Directoryだけを除去する。
-  assert.deepEqual(
-    fs.readdirSync(root),
-    expectsNamespace ? ["crdd-coordinator-recovery-v1"] : [],
-  );
-  if (expectsNamespace) {
-    const namespace = path.join(root, "crdd-coordinator-recovery-v1");
-    const metadata = fs.lstatSync(namespace);
-    assert.equal(metadata.isDirectory() && !metadata.isSymbolicLink(), true);
-    assert.deepEqual(fs.readdirSync(namespace), []);
-    fs.rmdirSync(namespace);
-  }
-  fs.rmdirSync(root);
-  assert.equal(fs.existsSync(root), false);
+  removeCompletedDoctorTestDirectory(result, fixture);
 }
 
 /**
- * 実境界試験自体の清掃が失敗・不明の証拠を消さないことを有限代役で確認する。
+ * 実境界試験の子の終了を確かめられなければ、試験領域の清掃を発行しない。
  * @trace ERB-IT-003
- * @precondition 本文を読取り、FS・子Processはmemory代役のみ使用する。
- * @stimulus 非0終了・起動失敗・signal終了・未知残存・正常を与える。
- * @observation Directory削除の呼出し数。
- * @oracle 正常だけ既知の空Directory二つを回収し、他は削除0。
- * @cleanup N/A: 実資源を生成しない。
- * @boundary 試験用Process境界の失敗保持。
+ * @precondition 実際の終了判定へ有限の終了観測を渡す。
+ * @stimulus 起動失敗、非0終了、Signal終了、終了値の欠測と正常。
+ * @observation 同一の試験領域の清掃回数。
+ * @cleanup 実資源は作成しない。
  */
-test("Namespace試験は子失敗・終了不明・未知残存を削除せず保持する", () => {
-  const source = readFileSync(import.meta.filename, "utf8");
-  const body = sourceDeclaration(source, "runNodeNamespaceCase").replaceAll(
-    "import.meta.url",
-    JSON.stringify(import.meta.url),
-  );
-  for (const scenario of ["failed", "error", "signal", "unknown", "normal"]) {
-    const removed: string[] = [];
-    const execute = runInNewContext(`(${body})`, {
-      assert: {
-        ...assert,
-        // VM境界の配列prototype差だけを除き、要素と順序の厳密比較は維持する。
-        deepEqual: (actual: readonly unknown[], expected: readonly unknown[]) =>
-          assert.deepEqual(Array.from(actual), Array.from(expected)),
-      },
-      path,
-      fileURLToPath,
-      URL,
-      process: { platform: "win32", execPath: "fixture", env: {} },
-      spawnSync: () => ({
-        status: scenario === "failed" ? 1 : 0,
-        error: scenario === "error" ? new Error("fixture") : undefined,
-        signal: scenario === "signal" ? "SIGTERM" : null,
-        stderr: "fixture",
-      }),
-      fs: {
-        lstatSync: () => ({
-          dev: 1,
-          ino: 2,
-          isSymbolicLink: () => false,
-          isDirectory: () => true,
-        }),
-        realpathSync: { native: (value: string) => value },
-        mkdtempSync: (prefix: string) => `${prefix}fixture`,
-        readdirSync: (value: string) =>
-          value.endsWith("crdd-coordinator-recovery-v1")
-            ? []
-            : scenario === "unknown"
-              ? ["unknown"]
-              : ["crdd-coordinator-recovery-v1"],
-        rmdirSync: (value: string) => removed.push(value),
-        existsSync: () => false,
-      },
-    }) as (source: string) => void;
-    if (scenario === "normal") {
-      execute("");
-      assert.equal(removed.length, 2);
-    } else {
-      assert.throws(() => execute(""));
-      assert.equal(removed.length, 0, scenario);
-    }
+test("受動診断の試験は子失敗・終了不明では清掃に進まない", () => {
+  for (const scenario of [
+    "failed",
+    "error",
+    "signal",
+    "not_closed",
+    "normal",
+  ]) {
+    let cleanups = 0;
+    const cleanup = () =>
+      removeCompletedDoctorTestDirectory(
+        {
+          status:
+            scenario === "failed" ? 1 : scenario === "not_closed" ? null : 0,
+          error: scenario === "error" ? new Error("fixture") : undefined,
+          signal: scenario === "signal" ? "SIGTERM" : null,
+          stderr: "fixture",
+        },
+        {
+          path: "owned-fixture",
+          cleanupEmpty: () => {
+            cleanups++;
+          },
+        },
+      );
+    if (scenario === "normal") cleanup();
+    else assert.throws(cleanup);
+    assert.equal(cleanups, scenario === "normal" ? 1 : 0, scenario);
+  }
+});
+
+/**
+ * 空領域の清掃は、未知の残存と作成後の実体差替えを拒否する。
+ * @trace ERB-IT-003
+ * @stimulus 残存あり、作成後のRoot差替え、一覧取得後の祖先差替え、正常な空領域。
+ * @observation 実領域の存否、観測の到達とrmdirの発行。
+ * @oracle 作成時の祖先とRootが同じで、空を確認できた場合だけ削除する。
+ * @cleanup 自己生成した代役と領域だけを回収する。
+ */
+test("受動診断の試験は未知の残存と作成後の実体差替えを保全する", async (t) => {
+  for (const scenario of [
+    "nonempty",
+    "root_changed",
+    "parent_changed_after_list",
+    "empty",
+    "absence_unconfirmed",
+  ] as const) {
+    await t.test(scenario, (sub) => {
+      const fixture = createRepositoryTestDirectory("doctor-cleanup-");
+      const root = fixture.path;
+      const parent = path.dirname(root);
+      const residue = path.join(root, "synthetic-residue.txt");
+      const lstat = fs.lstatSync;
+      const readdir = fs.readdirSync;
+      const rmdir = fs.rmdirSync;
+      let read = false;
+      let substitutionObserved = false;
+      let rootRemoved = false;
+      let absenceObservations = 0;
+      const list = sub.mock.method(
+        fs,
+        "readdirSync",
+        (...args: Parameters<typeof fs.readdirSync>) => {
+          if (args[0] === root) read = true;
+          return Reflect.apply(readdir, fs, args);
+        },
+      );
+      const observe = sub.mock.method(
+        fs,
+        "lstatSync",
+        (...args: Parameters<typeof fs.lstatSync>) => {
+          if (rootRemoved && args[0] === root) {
+            absenceObservations++;
+            if (scenario === "absence_unconfirmed")
+              throw Object.assign(Error("synthetic_unobservable"), {
+                code: "EACCES",
+              });
+          }
+          const actual = Reflect.apply(lstat, fs, args);
+          if (
+            (scenario === "root_changed" && args[0] === root) ||
+            (scenario === "parent_changed_after_list" &&
+              read &&
+              args[0] === parent)
+          ) {
+            substitutionObserved = true;
+            assert.ok(actual);
+            return {
+              ...actual,
+              ino: BigInt(actual.ino) + 1n,
+              isDirectory: () => true,
+              isSymbolicLink: () => false,
+            };
+          }
+          return actual;
+        },
+      );
+      const removed: unknown[] = [];
+      const remove = sub.mock.method(
+        fs,
+        "rmdirSync",
+        (...args: Parameters<typeof fs.rmdirSync>) => {
+          removed.push(args[0]);
+          assert.ok(scenario === "empty" || scenario === "absence_unconfirmed");
+          assert.equal(args[0], root);
+          Reflect.apply(rmdir, fs, args);
+          rootRemoved = true;
+        },
+      );
+      let residueCreated = false;
+      try {
+        if (scenario === "nonempty") {
+          fs.writeFileSync(residue, "synthetic", { flag: "wx" });
+          residueCreated = true;
+        }
+        if (scenario === "empty" || scenario === "absence_unconfirmed") {
+          if (scenario === "empty") fixture.cleanupEmpty();
+          else assert.throws(fixture.cleanupEmpty, { code: "EACCES" });
+          assert.deepEqual(removed, [root]);
+          assert.equal(absenceObservations, 1);
+          assert.throws(() => lstat(root), { code: "ENOENT" });
+        } else {
+          assert.throws(fixture.cleanupEmpty, {
+            message:
+              scenario === "nonempty"
+                ? "testing_directory_not_empty"
+                : "testing_directory_identity_changed",
+          });
+          assert.deepEqual(removed, []);
+          assert.equal(absenceObservations, 0);
+          if (scenario === "nonempty")
+            assert.equal(fs.readFileSync(residue, "utf8"), "synthetic");
+        }
+        assert.equal(read, scenario !== "root_changed");
+        assert.equal(
+          substitutionObserved,
+          scenario === "root_changed" ||
+            scenario === "parent_changed_after_list",
+        );
+      } finally {
+        remove.mock.restore();
+        observe.mock.restore();
+        list.mock.restore();
+        if (residueCreated) fs.unlinkSync(residue);
+        if (!rootRemoved) fixture.cleanupEmpty();
+      }
+    });
   }
 });
 
 /**
  * 受動診断がHost領域とNamespaceを作成しないことを確認する。
  * @trace ERB-IT-003
- * @precondition 固定Namespaceを事前作成しない自己生成Repositoryを使用する。
+ * @precondition 検証済みリポジトリと自己生成の空の一時領域を使う。
  * @stimulus 実AI・Dockerを開始せず本番の受動診断を呼ぶ。
  * @observation 診断応答とNamespaceの観測結果。
- * @oracle 受動診断の応答契約を満たし、Namespaceを作成しない。
+ * @oracle 受動診断の応答契約を満たし、専用一時領域には何も作らない。
  * @cleanup 自己生成領域だけを回収する。
  * @boundary Coordinator→既存Node Owner→Node Filesystem。
  */
-test("production doctorは受動診断でHost領域・Namespaceを作成しない", {
+test("Host Process: 受動診断は専用一時領域を空のまま保つ", {
   timeout: 120_000,
 }, () => {
-  runNodeNamespaceCase(
+  runPassiveDoctorChild(
     `
 import assert from "node:assert/strict";
+import os from "node:os";
+import { findTestRepositoryRoot } from ${JSON.stringify(new URL("../support/git-repository.ts", import.meta.url).href)};
+import { createTestRepositoryEnvironment } from ${JSON.stringify(new URL("../support/repository-environment.ts", import.meta.url).href)};
 import { runDoctor, REQUIRED_CHECK_IDS } from ${JSON.stringify(new URL("../../src/lifecycle/environment.ts", import.meta.url).href)};
 
+  // 利用側（Server）と同じく、作業ディレクトリから検証したRootの読取り環境を渡す。
+  const root = findTestRepositoryRoot(process.cwd());
+  assert.ok(root);
+  assert.equal(os.tmpdir(), process.env.TEMP);
   const report = await runDoctor({
     activeIsolation: false,
-    cwd: process.cwd(),
-  });
+    cwd: root,
+  }, createTestRepositoryEnvironment(root));
+  assert.deepEqual(Object.keys(report).sort(), [
+    "blockers", "checks", "credentials", "diagnosticMode", "egress",
+    "fakeProviderLifecycle", "filesystem", "node", "platform",
+    "providerLifecycle", "providers", "recovery", "repository",
+    "repositoryLocation", "status",
+  ]);
   for (const removedKey of [
     "runtimeRoot",
     "runtimeRootPathIdentity",
@@ -184,7 +283,6 @@ import { runDoctor, REQUIRED_CHECK_IDS } from ${JSON.stringify(new URL("../../sr
   assert.equal(Object.hasOwn(report.egress, "activation"), false);
   assert.equal(REQUIRED_CHECK_IDS.includes("runtime.root"), false);
   assert.equal(report.diagnosticMode, "passive_preflight");
-  assert.equal(report.reportVersion, 17);
   assert.equal(report.filesystem.policy, null);
   assert.equal(report.recovery.required, false);
   const directories = report.checks.find(item => item.id === "operation.directories");
@@ -200,9 +298,13 @@ import { runDoctor, REQUIRED_CHECK_IDS } from ${JSON.stringify(new URL("../../sr
   assert.equal(Object.hasOwn(report, "repositoryLocation"), true);
   assert.equal(Object.hasOwn(report, "repositoryGitLayout"), false);
   assert.equal(report.repositoryLocation.pathReported, false);
+  assert.deepEqual(report.providerLifecycle.providers, ["codex", "claude"]);
+  assert.equal(report.providerLifecycle.billingPolicy.defaultProfile, "subscription_only");
+  assert.equal(report.providerLifecycle.dedicatedProviderHome.sharedAcrossRepositoriesForSameHome, true);
+  assert.equal(report.providerLifecycle.operationCapabilityIssued, false);
+  assert.equal(report.fakeProviderLifecycle.status, "not_evaluated");
   assert.equal(report.fakeProviderLifecycle.fakeProviderExecuted, false);
 `,
-    false,
   );
 });
 
@@ -227,7 +329,7 @@ test("分割Probeは不正なHostの親と部分生成失敗を保全・回収�
       assert.deepEqual(
         prepareWorkMaintenanceStorage(
           recovery,
-          () => prepareExecutionStorageIgnore(input.root),
+          () => registerTestRepositoryIgnore(input.root),
           input.recordingCurrent,
           input.recordingCurrent,
         ),
@@ -236,7 +338,9 @@ test("分割Probeは不正なHostの親と部分生成失敗を保全・回収�
       const target = path.join(root, "link-target");
       let original: fs.Stats | null = null;
       let injected = false;
-      let mkdirMock: ReturnType<typeof sub.mock.method> | undefined;
+      const faults: ReturnType<typeof sub.mock.method>[] = [];
+      if (scenario !== "partial")
+        fs.mkdirSync(path.dirname(parent), { recursive: true });
       if (scenario === "file") {
         fs.writeFileSync(parent, "owned-fixture", { flag: "wx" });
         original = fs.lstatSync(parent);
@@ -249,22 +353,61 @@ test("分割Probeは不正なHostの親と部分生成失敗を保全・回収�
         );
         original = fs.lstatSync(target);
       } else {
+        // 一時領域の実体を記録した後で、作成の途中に失敗させる。
         const mkdir = fs.mkdirSync;
-        mkdirMock = sub.mock.method(
-          fs,
-          "mkdirSync",
-          (...args: Parameters<typeof fs.mkdirSync>) => {
-            if (!injected && path.basename(String(args[0])) === "management") {
-              injected = true;
-              throw Error("fixture_child_creation");
-            }
-            return Reflect.apply(mkdir, fs, args);
-          },
+        const rename = fs.renameSync;
+        const lstat = fs.lstatSync;
+        let ownedRoot: string | undefined;
+        let armed = false;
+        faults.push(
+          sub.mock.method(
+            fs,
+            "mkdirSync",
+            (...args: Parameters<typeof fs.mkdirSync>) => {
+              if (path.dirname(String(args[0])) === parent)
+                ownedRoot = String(args[0]);
+              return Reflect.apply(mkdir, fs, args);
+            },
+          ),
+          sub.mock.method(
+            fs,
+            "renameSync",
+            (...args: Parameters<typeof fs.renameSync>) => {
+              const [source] = args;
+              const next =
+                ownedRoot &&
+                !injected &&
+                typeof source === "string" &&
+                path.basename(source).startsWith("host-operation.") &&
+                source.endsWith(".pending")
+                  ? JSON.parse(fs.readFileSync(source, "utf8"))
+                  : null;
+              const result = Reflect.apply(rename, fs, args);
+              if (
+                next?.record?.tmpIdentity &&
+                next.record.phase === "preparing"
+              )
+                armed = true;
+              return result;
+            },
+          ),
+          sub.mock.method(
+            fs,
+            "lstatSync",
+            (...args: Parameters<typeof fs.lstatSync>) => {
+              if (armed && args[0] === ownedRoot) {
+                armed = false;
+                injected = true;
+                throw Error("fixture_child_creation");
+              }
+              return Reflect.apply(lstat, fs, args);
+            },
+          ),
         );
       }
       try {
         assert.throws(
-          () => createDoctorIsolationOperation(input.root),
+          () => createDoctorIsolationOperation(testEnvironmentOf(input.root)),
           (error) => {
             const projected =
               classifyDoctorOperationInitializationFailure(error);
@@ -309,7 +452,7 @@ test("分割Probeは不正なHostの親と部分生成失敗を保全・回収�
           assert.deepEqual(fs.readdirSync(parent), []);
         }
       } finally {
-        mkdirMock?.mock.restore();
+        for (const fault of faults) fault.mock.restore();
         if (
           scenario === "link" &&
           fs.lstatSync(parent).isSymbolicLink() &&
@@ -319,105 +462,4 @@ test("分割Probeは不正なHostの親と部分生成失敗を保全・回収�
       }
     });
   }
-});
-
-/**
- * 初回準備で残ったロックと回復IDを区別し、Doctorの手動回復案内を確認する。
- * @trace ERB-IT-003
- * @boundary 実ファイルとCLI結果投影。Probe Hostや外部サービスは起動しない。
- */
-test("分割Probeの初回準備で回復記録を作れなくても手動回復を案内する", (t) => {
-  const { input, parent, root } = createHostNamespaceFixture(t);
-  const recovery = path.join(root, ".crdd", "recovery");
-  const lock = path.join(root, ".crdd", "lock", "execution-model.state.lock");
-  const remove = fs.rmSync;
-  const open = fs.openSync;
-  let originalGeneration: string | undefined;
-  let failedWrites = 0;
-  const releaseFault = t.mock.method(
-    fs,
-    "rmSync",
-    (...args: Parameters<typeof remove>) => {
-      if (args[0] === lock) {
-        originalGeneration = JSON.parse(
-          fs.readFileSync(lock, "utf8"),
-        ).generation;
-        throw Error("fixture_initialization_lock_release_unconfirmed");
-      }
-      return remove(...args);
-    },
-  );
-  const saveFault = t.mock.method(
-    fs,
-    "openSync",
-    (...args: Parameters<typeof open>) => {
-      const file = args[0];
-      if (
-        typeof file === "string" &&
-        path.dirname(file) === recovery &&
-        path.basename(file).startsWith("work-write.") &&
-        args[1] === "wx"
-      ) {
-        failedWrites++;
-        throw Error("fixture_initialization_recovery_not_written");
-      }
-      return open(...args);
-    },
-  );
-  syncBuiltinESMExports();
-  try {
-    assert.throws(
-      () => createDoctorIsolationOperation(input.root),
-      (error: unknown) => {
-        const rendered = renderDoctorCommandFailure(error);
-        assert.equal(rendered.exitCode, 2);
-        assert.deepEqual(JSON.parse(rendered.json), {
-          status: "blocked",
-          reason: "doctor_operation_initialization_cleanup_unknown",
-          manualRecoveryRequired: true,
-          hostRecoveryId: null,
-        });
-        assert.match(rendered.human, /手動回復が必要/);
-        return true;
-      },
-    );
-  } finally {
-    releaseFault.mock.restore();
-    saveFault.mock.restore();
-    syncBuiltinESMExports();
-  }
-  assert.ok(failedWrites > 0);
-  assert.ok(originalGeneration);
-  assert.equal(
-    JSON.parse(fs.readFileSync(lock, "utf8")).generation,
-    originalGeneration,
-  );
-  assert.deepEqual(fs.readdirSync(recovery), []);
-  assert.equal(fs.existsSync(parent), false);
-});
-
-/**
- * 本番作成が既存Node Ownerへ直接接続しNative Namespaceへ依存しないことを確認する。
- * @trace ERB-IT-003
- * @boundary Source接続の確認。実Nodeの成立は本Suiteの本番Operation試験と保存試験で確認する。
- */
-test("分割Probeの作成は既存NodeのDirectory Ownerへ直接接続する", () => {
-  const source = readFileSync(
-    new URL("../../src/lifecycle/host.ts", import.meta.url),
-    "utf8",
-  );
-  const environment = readFileSync(
-    new URL("../../src/lifecycle/environment.ts", import.meta.url),
-    "utf8",
-  );
-  const producer = sourceDeclaration(
-    environment,
-    "createDoctorIsolationOperation",
-  );
-  assert.match(
-    producer,
-    /return createOwnedOperationDirectories\(\{\s*root: repository,\s*purpose: "isolation_probe"/u,
-  );
-  assert.equal(source.includes("initializeWindowsHostRecordNamespace"), false);
-  assert.equal(source.includes("createProtectedOperationDirectories"), false);
 });

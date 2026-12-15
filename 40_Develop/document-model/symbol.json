@@ -1,6 +1,5 @@
 {
   "contract": "crdd/reality-symbol-manifest",
-  "contractRevision": 1,
   "subsystem": "document-model",
   "symbols": [
     {
@@ -26,18 +25,18 @@
         "RCM-UT-002"
       ],
       "verifies": [
-        "domain-model.semantic-relations",
-        "domain-model.artifact-quality-analysis",
-        "domain-model.artifact-ui",
-        "domain-model.artifact-markdown",
+        "document-model.semantic-relations",
+        "document-model.artifact-quality-analysis",
+        "document-model.artifact-ui",
+        "document-model.artifact-markdown",
         "document-model.ui-definition-parse",
         "document-model.ui-definition-types",
         "document-model.spec-definition-parse",
         "document-model.spec-definition-types",
-        "domain-model.artifact-architecture-details",
-        "domain-model.artifact-quality-definition",
-        "domain-model.artifact-architecture",
-        "domain-model.artifact-identity"
+        "document-model.artifact-architecture-details",
+        "document-model.artifact-quality-definition",
+        "document-model.artifact-architecture",
+        "document-model.artifact-identity"
       ]
     },
     {
@@ -49,15 +48,7 @@
       ]
     },
     {
-      "symbolId": "coordinator.test-support.source-declaration",
-      "kind": "file",
-      "path": "tests/support/source-declaration.ts",
-      "archIds": [
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "domain-model.test.unit.project-context-inspection",
+      "symbolId": "document-model.test.unit.project-context-inspection",
       "kind": "test-suite",
       "path": "tests/unit/project-context/inspect.contract.test.ts",
       "qaIds": [
@@ -67,11 +58,11 @@
         "RCM-UT-014"
       ],
       "verifies": [
-        "project-operation.domain.repository-project-context"
+        "document-model.domain.repository-project-context"
       ]
     },
     {
-      "symbolId": "domain-model.test.unit.outcome",
+      "symbolId": "document-model.test.unit.outcome",
       "kind": "test-suite",
       "path": "tests/unit/artifact/result.contract.test.ts",
       "qaIds": [
@@ -81,14 +72,14 @@
         "RCM-UT-016"
       ],
       "verifies": [
-        "domain-model.artifact-types",
-        "domain-model.artifact-identity",
+        "document-model.artifact-types",
+        "document-model.artifact-identity",
         "document-model.source.src.artifact.validate-schema",
         "document-model.source.src.reality-traceability.discover"
       ]
     },
     {
-      "symbolId": "domain-model.activity-federate-relations",
+      "symbolId": "document-model.activity-federate-relations",
       "kind": "file",
       "path": "src/activity/federate-relations.ts",
       "archIds": [
@@ -97,7 +88,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.project-context-read",
+      "symbolId": "document-model.project-context-read",
       "kind": "file",
       "path": "src/project-context/read-context.ts",
       "archIds": [
@@ -105,7 +96,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.test.integration.project-context-read",
+      "symbolId": "document-model.test.integration.project-context-read",
       "kind": "test-suite",
       "path": "tests/integration/project-context-read.contract.test.ts",
       "qaIds": [
@@ -116,12 +107,12 @@
         "PPR-IT-019"
       ],
       "verifies": [
-        "domain-model.project-context-read",
-        "domain-model.project-portfolio"
+        "document-model.project-context-read",
+        "document-model.project-portfolio"
       ]
     },
     {
-      "symbolId": "domain-model.project-portfolio",
+      "symbolId": "document-model.project-portfolio",
       "kind": "file",
       "path": "src/project-context/portfolio.ts",
       "archIds": [
@@ -130,7 +121,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.test.integration.project-portfolio",
+      "symbolId": "document-model.test.integration.project-portfolio",
       "kind": "test-suite",
       "path": "tests/integration/project-portfolio.contract.test.ts",
       "qaIds": [
@@ -140,11 +131,11 @@
         "PPR-IT-002"
       ],
       "verifies": [
-        "domain-model.project-portfolio"
+        "document-model.project-portfolio"
       ]
     },
     {
-      "symbolId": "domain-model.project-context-types",
+      "symbolId": "document-model.project-context-types",
       "kind": "file",
       "path": "src/project-context/types.ts",
       "archIds": [
@@ -153,7 +144,7 @@
       ]
     },
     {
-      "symbolId": "crdd-domain-library.artifact-entry",
+      "symbolId": "document-model.artifact-entry",
       "kind": "module",
       "path": "src/index.ts",
       "archIds": [
@@ -161,7 +152,7 @@
       ]
     },
     {
-      "symbolId": "crdd-domain-library.reality-traceability-entry",
+      "symbolId": "document-model.reality-traceability-entry",
       "kind": "module",
       "path": "src/index.ts",
       "archIds": [
@@ -169,7 +160,7 @@
       ]
     },
     {
-      "symbolId": "crdd-domain-library.repository-entry",
+      "symbolId": "document-model.repository-entry",
       "kind": "module",
       "path": "src/index.ts",
       "archIds": [
@@ -177,7 +168,7 @@
       ]
     },
     {
-      "symbolId": "crdd-domain-library.quality-change-control-entry",
+      "symbolId": "document-model.quality-change-control-entry",
       "kind": "module",
       "path": "src/index.ts",
       "archIds": [
@@ -185,7 +176,7 @@
       ]
     },
     {
-      "symbolId": "crdd-domain-library.test.integration.reality-repository",
+      "symbolId": "document-model.test.integration.reality-repository",
       "kind": "test-suite",
       "path": "tests/integration/reality-repository.integration.test.ts",
       "qaIds": [
@@ -195,13 +186,13 @@
         "RFD-IT-012"
       ],
       "verifies": [
-        "crdd-domain-library.source.src.reality.traceability.symbol.graph",
-        "crdd-domain-library.source.src.reality.traceability.symbol.manifest.model",
+        "document-model.source.src.reality.traceability.symbol.graph",
+        "document-model.source.src.reality.traceability.symbol.manifest.model",
         "version-control.source.src.repository.location"
       ]
     },
     {
-      "symbolId": "crdd-domain-library.test.integration.quality-change-control",
+      "symbolId": "document-model.test.integration.quality-change-control",
       "kind": "test-suite",
       "path": "tests/integration/quality-change-control.contract.test.ts",
       "qaIds": [
@@ -215,11 +206,11 @@
         "CQS-IT-009"
       ],
       "verifies": [
-        "crdd-domain-library.source.src.quality.change.control.quality.gate"
+        "document-model.source.src.quality.change.control.quality.gate"
       ]
     },
     {
-      "symbolId": "crdd-domain-library.test.system.quality-change-control",
+      "symbolId": "document-model.test.system.quality-change-control",
       "kind": "test-suite",
       "path": "tests/system/quality-change-control.contract.test.ts",
       "qaIds": [
@@ -231,12 +222,12 @@
         "CQS-ST-009"
       ],
       "verifies": [
-        "crdd-domain-library.quality-change-control-entry",
-        "crdd-domain-library.source.src.quality.change.control.quality.gate"
+        "document-model.quality-change-control-entry",
+        "document-model.source.src.quality.change.control.quality.gate"
       ]
     },
     {
-      "symbolId": "crdd-domain-library.test.unit.repository-observation",
+      "symbolId": "document-model.test.unit.repository-observation",
       "kind": "test-suite",
       "path": "tests/unit/repository/filesystem-observer.contract.test.ts",
       "qaIds": [
@@ -246,11 +237,11 @@
         "PPR-UT-011"
       ],
       "verifies": [
-        "crdd-domain-library.source.src.repository.observation.filesystem.repository.observer"
+        "document-model.source.src.repository.observation.filesystem.repository.observer"
       ]
     },
     {
-      "symbolId": "crdd-domain-library.source.src.index",
+      "symbolId": "document-model.source.src.index",
       "kind": "file",
       "path": "src/index.ts",
       "archIds": [
@@ -258,7 +249,7 @@
       ]
     },
     {
-      "symbolId": "crdd-domain-library.source.src.quality.change.control.quality.gate",
+      "symbolId": "document-model.source.src.quality.change.control.quality.gate",
       "kind": "file",
       "path": "src/quality-change-control/gate.ts",
       "archIds": [
@@ -266,7 +257,7 @@
       ]
     },
     {
-      "symbolId": "crdd-domain-library.source.src.repository.observation.filesystem.repository.observer",
+      "symbolId": "document-model.source.src.repository.observation.filesystem.repository.observer",
       "kind": "file",
       "path": "src/repository/filesystem-observer.ts",
       "archIds": [
@@ -274,7 +265,7 @@
       ]
     },
     {
-      "symbolId": "crdd-domain-library.source.src.reality.traceability.symbol.manifest.model",
+      "symbolId": "document-model.source.src.reality.traceability.symbol.manifest.model",
       "kind": "file",
       "path": "src/reality-traceability/manifest.ts",
       "archIds": [
@@ -282,7 +273,7 @@
       ]
     },
     {
-      "symbolId": "crdd-domain-library.source.src.reality.traceability.symbol.graph",
+      "symbolId": "document-model.source.src.reality.traceability.symbol.graph",
       "kind": "file",
       "path": "src/reality-traceability/graph.ts",
       "archIds": [
@@ -290,7 +281,7 @@
       ]
     },
     {
-      "symbolId": "crdd-domain-library.source.src.repository.observation.reality.symbol.repository.observer",
+      "symbolId": "document-model.source.src.repository.observation.reality.symbol.repository.observer",
       "kind": "file",
       "path": "src/repository/observe-symbols.ts",
       "archIds": [
@@ -298,7 +289,7 @@
       ]
     },
     {
-      "symbolId": "project-operation.domain.project-projection",
+      "symbolId": "document-model.domain.project-projection",
       "kind": "file",
       "path": "src/project-context/source-projection.ts",
       "archIds": [
@@ -307,7 +298,7 @@
       ]
     },
     {
-      "symbolId": "project-operation.domain.repository-project-context",
+      "symbolId": "document-model.domain.repository-project-context",
       "kind": "file",
       "path": "src/project-context/parse.ts",
       "archIds": [
@@ -315,7 +306,7 @@
       ]
     },
     {
-      "symbolId": "project-operation.domain.repository-release-projection",
+      "symbolId": "document-model.domain.repository-release-projection",
       "kind": "file",
       "path": "src/roadmap/parse.ts",
       "archIds": [
@@ -323,7 +314,7 @@
       ]
     },
     {
-      "symbolId": "project-operation.domain.repository-quality-projection",
+      "symbolId": "document-model.domain.repository-quality-projection",
       "kind": "file",
       "path": "src/quality/parse.ts",
       "archIds": [
@@ -331,7 +322,7 @@
       ]
     },
     {
-      "symbolId": "project-operation.domain.candidate-lifecycle",
+      "symbolId": "document-model.domain.candidate-lifecycle",
       "kind": "file",
       "path": "src/project-context/candidate-decision.ts",
       "archIds": [
@@ -340,7 +331,7 @@
       ]
     },
     {
-      "symbolId": "project-operation.test.integration.project-projection",
+      "symbolId": "document-model.test.integration.project-projection",
       "kind": "test-suite",
       "path": "tests/integration/project-projection.contract.test.ts",
       "qaIds": [
@@ -350,11 +341,11 @@
         "PPR-IT-002"
       ],
       "verifies": [
-        "project-operation.domain.project-projection"
+        "document-model.domain.project-projection"
       ]
     },
     {
-      "symbolId": "project-operation.test.integration.repository-project-context",
+      "symbolId": "document-model.test.integration.repository-project-context",
       "kind": "test-suite",
       "path": "tests/integration/repository-project-context.contract.test.ts",
       "qaIds": [
@@ -364,13 +355,13 @@
         "PPR-IT-019"
       ],
       "verifies": [
-        "project-operation.domain.repository-project-context",
-        "project-operation.domain.repository-quality-projection",
-        "project-operation.domain.repository-release-projection"
+        "document-model.domain.repository-project-context",
+        "document-model.domain.repository-quality-projection",
+        "document-model.domain.repository-release-projection"
       ]
     },
     {
-      "symbolId": "project-operation.test.integration.candidate-adoption",
+      "symbolId": "document-model.test.integration.candidate-adoption",
       "kind": "test-suite",
       "path": "tests/integration/candidate-adoption.contract.test.ts",
       "qaIds": [
@@ -381,11 +372,11 @@
         "CPR-IT-006"
       ],
       "verifies": [
-        "project-operation.domain.candidate-lifecycle"
+        "document-model.domain.candidate-lifecycle"
       ]
     },
     {
-      "symbolId": "domain-model.project-context-entry",
+      "symbolId": "document-model.project-context-entry",
       "kind": "file",
       "path": "src/index.ts",
       "archIds": [
@@ -393,7 +384,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.artifact-types",
+      "symbolId": "document-model.artifact-types",
       "kind": "file",
       "path": "src/artifact/types.ts",
       "archIds": [
@@ -401,7 +392,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.repository-types",
+      "symbolId": "document-model.repository-types",
       "kind": "file",
       "path": "src/repository/types.ts",
       "archIds": [
@@ -410,7 +401,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.repository-observation",
+      "symbolId": "document-model.repository-observation",
       "kind": "file",
       "path": "src/repository/create-observer.ts",
       "archIds": [
@@ -419,7 +410,7 @@
       ]
     },
     {
-      "symbolId": "project-operation.test.integration.topic-meeting-record",
+      "symbolId": "document-model.test.integration.topic-meeting-record",
       "kind": "test-suite",
       "path": "tests/integration/topic-meeting-record.contract.test.ts",
       "qaIds": [
@@ -429,12 +420,12 @@
         "CPR-IT-008"
       ],
       "verifies": [
-        "domain-model.meeting-markdown",
-        "domain-model.topic-markdown"
+        "document-model.meeting-markdown",
+        "document-model.topic-markdown"
       ]
     },
     {
-      "symbolId": "domain-model.topic-types",
+      "symbolId": "document-model.topic-types",
       "kind": "file",
       "path": "src/topic/types.ts",
       "archIds": [
@@ -442,7 +433,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.meeting-types",
+      "symbolId": "document-model.meeting-types",
       "kind": "file",
       "path": "src/meeting/types.ts",
       "archIds": [
@@ -450,7 +441,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.activity-markdown",
+      "symbolId": "document-model.activity-markdown",
       "kind": "file",
       "path": "src/artifact/activity-table.ts",
       "archIds": [
@@ -458,7 +449,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.topic-entry",
+      "symbolId": "document-model.topic-entry",
       "kind": "file",
       "path": "src/index.ts",
       "archIds": [
@@ -466,7 +457,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.meeting-entry",
+      "symbolId": "document-model.meeting-entry",
       "kind": "file",
       "path": "src/index.ts",
       "archIds": [
@@ -474,7 +465,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.topic-markdown",
+      "symbolId": "document-model.topic-markdown",
       "kind": "file",
       "path": "src/topic/parse.ts",
       "archIds": [
@@ -482,7 +473,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.meeting-markdown",
+      "symbolId": "document-model.meeting-markdown",
       "kind": "file",
       "path": "src/meeting/parse.ts",
       "archIds": [
@@ -490,19 +481,19 @@
       ]
     },
     {
-      "symbolId": "domain-model.topic-markdown-update",
+      "symbolId": "document-model.topic-markdown-update",
       "kind": "file",
       "path": "src/topic/update.ts",
       "archIds": ["ARCH-000006"]
     },
     {
-      "symbolId": "domain-model.meeting-markdown-update",
+      "symbolId": "document-model.meeting-markdown-update",
       "kind": "file",
       "path": "src/meeting/update.ts",
       "archIds": ["ARCH-000006"]
     },
     {
-      "symbolId": "project-operation.repository.topic-meeting",
+      "symbolId": "document-model.repository.topic-meeting",
       "kind": "file",
       "path": "src/storage/topic-meeting-store.ts",
       "archIds": [
@@ -510,7 +501,7 @@
       ]
     },
     {
-      "symbolId": "project-operation.application.topic-meeting",
+      "symbolId": "document-model.application.topic-meeting",
       "kind": "file",
       "path": "src/activity/operations.ts",
       "archIds": [
@@ -518,7 +509,7 @@
       ]
     },
     {
-      "symbolId": "project-operation.test.integration.topic-meeting-repository",
+      "symbolId": "document-model.test.integration.topic-meeting-repository",
       "kind": "test-suite",
       "path": "tests/integration/topic-meeting-repository.contract.test.ts",
       "qaIds": [
@@ -529,13 +520,13 @@
         "CPR-IT-011"
       ],
       "verifies": [
-        "domain-model.meeting-markdown",
-        "domain-model.topic-markdown",
-        "project-operation.repository.topic-meeting"
+        "document-model.meeting-markdown",
+        "document-model.topic-markdown",
+        "document-model.repository.topic-meeting"
       ]
     },
     {
-      "symbolId": "project-operation.test.integration.topic-meeting-application",
+      "symbolId": "document-model.test.integration.topic-meeting-application",
       "kind": "test-suite",
       "path": "tests/integration/topic-meeting-operations.contract.test.ts",
       "qaIds": [
@@ -546,15 +537,15 @@
         "CPR-IT-011"
       ],
       "verifies": [
-        "domain-model.activity-federate-relations",
-        "domain-model.topic-markdown-update",
-        "domain-model.meeting-markdown-update",
-        "project-operation.application.topic-meeting",
-        "project-operation.repository.topic-meeting"
+        "document-model.activity-federate-relations",
+        "document-model.topic-markdown-update",
+        "document-model.meeting-markdown-update",
+        "document-model.application.topic-meeting",
+        "document-model.repository.topic-meeting"
       ]
     },
     {
-      "symbolId": "domain-model.activity-operation-types",
+      "symbolId": "document-model.activity-operation-types",
       "kind": "file",
       "path": "src/activity/types.ts",
       "archIds": [
@@ -562,7 +553,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.topic-application",
+      "symbolId": "document-model.topic-application",
       "kind": "file",
       "path": "src/topic/create-operations.ts",
       "archIds": [
@@ -570,7 +561,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.meeting-application",
+      "symbolId": "document-model.meeting-application",
       "kind": "file",
       "path": "src/meeting/create-operations.ts",
       "archIds": [
@@ -578,7 +569,7 @@
       ]
     },
     {
-      "symbolId": "semantic-coverage.public-entry",
+      "symbolId": "document-model.public-entry",
       "kind": "module",
       "path": "src/index.ts",
       "archIds": [
@@ -586,7 +577,7 @@
       ]
     },
     {
-      "symbolId": "semantic-coverage.test.integration.bundle-publisher",
+      "symbolId": "document-model.test.integration.bundle-publisher",
       "kind": "test-suite",
       "path": "tests/integration/storage/semantic-store.integration.test.ts",
       "qaIds": [
@@ -598,12 +589,12 @@
         "RDL-IT-007"
       ],
       "verifies": [
-        "semantic-coverage.source.src.infrastructure.filesystem.semantic.bundle.publisher",
+        "document-model.source.src.infrastructure.filesystem.semantic.bundle.publisher",
         "version-control.source.src.repository.location"
       ]
     },
     {
-      "symbolId": "semantic-coverage.source.src.infrastructure.filesystem.semantic.bundle.publisher",
+      "symbolId": "document-model.source.src.infrastructure.filesystem.semantic.bundle.publisher",
       "kind": "file",
       "path": "src/storage/semantic-store.ts",
       "archIds": [
@@ -611,7 +602,7 @@
       ]
     },
     {
-      "symbolId": "semantic-coverage.source.src.compilation.index",
+      "symbolId": "document-model.source.src.compilation.index",
       "kind": "file",
       "path": "src/index.ts",
       "archIds": [
@@ -619,7 +610,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.semantic-ir",
+      "symbolId": "document-model.semantic-ir",
       "kind": "file",
       "path": "src/semantic/ir.ts",
       "archIds": [
@@ -627,7 +618,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.semantic-relations",
+      "symbolId": "document-model.semantic-relations",
       "kind": "file",
       "path": "src/semantic/relations.ts",
       "archIds": [
@@ -635,7 +626,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.semantic-coverage",
+      "symbolId": "document-model.semantic-coverage",
       "kind": "file",
       "path": "src/semantic/coverage.ts",
       "archIds": [
@@ -643,7 +634,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.semantic-publish",
+      "symbolId": "document-model.semantic-publish",
       "kind": "file",
       "path": "src/semantic/publish.ts",
       "archIds": [
@@ -651,7 +642,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.test.unit.semantic-coverage",
+      "symbolId": "document-model.test.unit.semantic-coverage",
       "kind": "test-suite",
       "path": "tests/unit/semantic/coverage.contract.test.ts",
       "qaIds": [
@@ -662,14 +653,14 @@
         "PPR-UT-017"
       ],
       "verifies": [
-        "domain-model.semantic-coverage",
-        "domain-model.semantic-ir",
-        "domain-model.semantic-relations",
-        "domain-model.artifact-architecture-details"
+        "document-model.semantic-coverage",
+        "document-model.semantic-ir",
+        "document-model.semantic-relations",
+        "document-model.artifact-architecture-details"
       ]
     },
     {
-      "symbolId": "domain-model.test.unit.test-catalog",
+      "symbolId": "document-model.test.unit.test-catalog",
       "kind": "test-suite",
       "path": "tests/unit/test-catalog/inspect.contract.test.ts",
       "qaIds": [
@@ -679,11 +670,11 @@
         "CQS-UT-010"
       ],
       "verifies": [
-        "domain-model.test-catalog"
+        "document-model.test-catalog"
       ]
     },
     {
-      "symbolId": "domain-model.test-catalog",
+      "symbolId": "document-model.test-catalog",
       "kind": "file",
       "path": "src/test-catalog/inspect.ts",
       "archIds": [
@@ -691,7 +682,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.artifact-anchors",
+      "symbolId": "document-model.artifact-anchors",
       "kind": "file",
       "path": "src/artifact/anchors.ts",
       "archIds": [
@@ -699,7 +690,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.test.unit.artifact-anchors",
+      "symbolId": "document-model.test.unit.artifact-anchors",
       "kind": "test-suite",
       "path": "tests/unit/artifact/anchors.contract.test.ts",
       "qaIds": [
@@ -709,11 +700,11 @@
         "RCM-UT-001"
       ],
       "verifies": [
-        "domain-model.artifact-anchors"
+        "document-model.artifact-anchors"
       ]
     },
     {
-      "symbolId": "domain-model.artifact-markdown",
+      "symbolId": "document-model.artifact-markdown",
       "kind": "file",
       "path": "src/artifact/markdown.ts",
       "archIds": [
@@ -721,7 +712,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.test.unit.artifact-markdown",
+      "symbolId": "document-model.test.unit.artifact-markdown",
       "kind": "test-suite",
       "path": "tests/unit/artifact/markdown.contract.test.ts",
       "qaIds": [
@@ -731,12 +722,12 @@
         "RCM-UT-001"
       ],
       "verifies": [
-        "domain-model.artifact-markdown",
-        "domain-model.artifact-types"
+        "document-model.artifact-markdown",
+        "document-model.artifact-types"
       ]
     },
     {
-      "symbolId": "domain-model.artifact-links",
+      "symbolId": "document-model.artifact-links",
       "kind": "file",
       "path": "src/artifact/links.ts",
       "archIds": [
@@ -744,7 +735,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.test.unit.artifact-links",
+      "symbolId": "document-model.test.unit.artifact-links",
       "kind": "test-suite",
       "path": "tests/unit/artifact/links.contract.test.ts",
       "qaIds": [
@@ -754,11 +745,11 @@
         "RCM-UT-001"
       ],
       "verifies": [
-        "domain-model.artifact-links"
+        "document-model.artifact-links"
       ]
     },
     {
-      "symbolId": "domain-model.artifact-ux-inputs",
+      "symbolId": "document-model.artifact-ux-inputs",
       "kind": "file",
       "path": "src/ux/inputs.ts",
       "archIds": [
@@ -766,7 +757,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.test.unit.artifact-ux-inputs",
+      "symbolId": "document-model.test.unit.artifact-ux-inputs",
       "kind": "test-suite",
       "path": "tests/unit/ux/inputs.contract.test.ts",
       "qaIds": [
@@ -776,11 +767,11 @@
         "RCM-UT-001"
       ],
       "verifies": [
-        "domain-model.artifact-ux-inputs"
+        "document-model.artifact-ux-inputs"
       ]
     },
     {
-      "symbolId": "domain-model.test.unit.artifact-quality-state",
+      "symbolId": "document-model.test.unit.artifact-quality-state",
       "kind": "test-suite",
       "path": "tests/unit/quality/state.contract.test.ts",
       "qaIds": [
@@ -790,11 +781,11 @@
         "RCM-UT-001"
       ],
       "verifies": [
-        "domain-model.artifact-quality-analysis"
+        "document-model.artifact-quality-analysis"
       ]
     },
     {
-      "symbolId": "domain-model.artifact-checklist",
+      "symbolId": "document-model.artifact-checklist",
       "kind": "file",
       "path": "src/artifact/checklist.ts",
       "archIds": [
@@ -802,7 +793,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.test.unit.artifact-checklist",
+      "symbolId": "document-model.test.unit.artifact-checklist",
       "kind": "test-suite",
       "path": "tests/unit/artifact/checklist.contract.test.ts",
       "qaIds": [
@@ -812,18 +803,18 @@
         "RCM-UT-001"
       ],
       "verifies": [
-        "domain-model.artifact-checklist",
-        "domain-model.artifact-ia",
-        "domain-model.artifact-ux",
-        "domain-model.artifact-discovery",
-        "domain-model.artifact-architecture",
-        "domain-model.artifact-quality-readiness",
+        "document-model.artifact-checklist",
+        "document-model.artifact-ia",
+        "document-model.artifact-ux",
+        "document-model.artifact-discovery",
+        "document-model.artifact-architecture",
+        "document-model.artifact-quality-readiness",
         "document-model.ui-definition-parse",
         "document-model.spec-definition-parse"
       ]
     },
     {
-      "symbolId": "domain-model.artifact-phase-diagrams",
+      "symbolId": "document-model.artifact-phase-diagrams",
       "kind": "file",
       "path": "src/artifact/phase-diagrams.ts",
       "archIds": [
@@ -831,7 +822,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.test.unit.artifact-phase-diagrams",
+      "symbolId": "document-model.test.unit.artifact-phase-diagrams",
       "kind": "test-suite",
       "path": "tests/unit/artifact/phase-diagrams.contract.test.ts",
       "qaIds": [
@@ -841,18 +832,18 @@
         "RCM-UT-001"
       ],
       "verifies": [
-        "domain-model.artifact-phase-diagrams",
-        "domain-model.artifact-ia",
-        "domain-model.artifact-ux",
-        "domain-model.artifact-discovery",
-        "domain-model.artifact-architecture",
-        "domain-model.artifact-quality-readiness",
+        "document-model.artifact-phase-diagrams",
+        "document-model.artifact-ia",
+        "document-model.artifact-ux",
+        "document-model.artifact-discovery",
+        "document-model.artifact-architecture",
+        "document-model.artifact-quality-readiness",
         "document-model.ui-definition-parse",
         "document-model.spec-definition-parse"
       ]
     },
     {
-      "symbolId": "domain-model.test.unit.artifact-inspection",
+      "symbolId": "document-model.test.unit.artifact-inspection",
       "kind": "test-suite",
       "path": "tests/unit/artifact/inspect.contract.test.ts",
       "qaIds": [
@@ -867,7 +858,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.artifact-ux-handoff",
+      "symbolId": "document-model.artifact-ux-handoff",
       "kind": "file",
       "path": "src/ux/handoff.ts",
       "archIds": [
@@ -875,7 +866,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.test.unit.artifact-ux-handoff",
+      "symbolId": "document-model.test.unit.artifact-ux-handoff",
       "kind": "test-suite",
       "path": "tests/unit/ux/handoff.contract.test.ts",
       "qaIds": [
@@ -885,7 +876,7 @@
         "RCM-UT-002"
       ],
       "verifies": [
-        "domain-model.artifact-ux-handoff"
+        "document-model.artifact-ux-handoff"
       ]
     },
     {
@@ -905,7 +896,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.artifact-ia",
+      "symbolId": "document-model.artifact-ia",
       "kind": "file",
       "path": "src/ia/validation.ts",
       "archIds": [
@@ -913,7 +904,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.test.unit.artifact-ia",
+      "symbolId": "document-model.test.unit.artifact-ia",
       "kind": "test-suite",
       "path": "tests/unit/ia/validation.contract.test.ts",
       "qaIds": [
@@ -923,13 +914,13 @@
         "RCM-UT-002"
       ],
       "verifies": [
-        "domain-model.artifact-ia",
+        "document-model.artifact-ia",
         "document-model.ia-parse",
         "document-model.ia-types"
       ]
     },
     {
-      "symbolId": "domain-model.artifact-ui",
+      "symbolId": "document-model.artifact-ui",
       "kind": "file",
       "path": "src/ui/validation.ts",
       "archIds": [
@@ -937,7 +928,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.test.unit.artifact-ui",
+      "symbolId": "document-model.test.unit.artifact-ui",
       "kind": "test-suite",
       "path": "tests/unit/ui/validation.contract.test.ts",
       "qaIds": [
@@ -947,14 +938,14 @@
         "RCM-UT-002"
       ],
       "verifies": [
-        "domain-model.artifact-ui",
+        "document-model.artifact-ui",
         "document-model.ui-definition-parse",
         "document-model.ui-definition-types",
-        "domain-model.artifact-markdown"
+        "document-model.artifact-markdown"
       ]
     },
     {
-      "symbolId": "domain-model.reality-catalog",
+      "symbolId": "document-model.reality-catalog",
       "kind": "file",
       "path": "src/reality-traceability/catalog.ts",
       "archIds": [
@@ -962,7 +953,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.test.unit.reality-catalog",
+      "symbolId": "document-model.test.unit.reality-catalog",
       "kind": "test-suite",
       "path": "tests/unit/reality-traceability/catalog.contract.test.ts",
       "qaIds": [
@@ -972,11 +963,11 @@
         "PPR-UT-017"
       ],
       "verifies": [
-        "domain-model.reality-catalog"
+        "document-model.reality-catalog"
       ]
     },
     {
-      "symbolId": "domain-model.artifact-change",
+      "symbolId": "document-model.artifact-change",
       "kind": "file",
       "path": "src/change/validation.ts",
       "archIds": [
@@ -984,7 +975,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.test.unit.artifact-change",
+      "symbolId": "document-model.test.unit.artifact-change",
       "kind": "test-suite",
       "path": "tests/unit/change/parse.contract.test.ts",
       "qaIds": [
@@ -994,7 +985,7 @@
         "RCM-UT-002"
       ],
       "verifies": [
-        "domain-model.artifact-change",
+        "document-model.artifact-change",
         "document-model.source.src.change.parse",
         "document-model.source.src.change.types"
       ]
@@ -1008,7 +999,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.artifact-ux",
+      "symbolId": "document-model.artifact-ux",
       "kind": "file",
       "path": "src/ux/validation.ts",
       "archIds": [
@@ -1016,7 +1007,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.test.unit.artifact-ux",
+      "symbolId": "document-model.test.unit.artifact-ux",
       "kind": "test-suite",
       "path": "tests/unit/ux/validation.contract.test.ts",
       "qaIds": [
@@ -1026,13 +1017,13 @@
         "RCM-UT-002"
       ],
       "verifies": [
-        "domain-model.artifact-ux",
+        "document-model.artifact-ux",
         "document-model.ux-parse",
         "document-model.ux-input-types"
       ]
     },
     {
-      "symbolId": "domain-model.artifact-discovery",
+      "symbolId": "document-model.artifact-discovery",
       "kind": "file",
       "path": "src/discovery/validation.ts",
       "archIds": [
@@ -1040,7 +1031,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.discovery-parse",
+      "symbolId": "document-model.discovery-parse",
       "kind": "file",
       "path": "src/discovery/parse.ts",
       "archIds": [
@@ -1048,7 +1039,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.discovery-types",
+      "symbolId": "document-model.discovery-types",
       "kind": "file",
       "path": "src/discovery/types.ts",
       "archIds": [
@@ -1056,7 +1047,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.test.unit.artifact-discovery",
+      "symbolId": "document-model.test.unit.artifact-discovery",
       "kind": "test-suite",
       "path": "tests/unit/discovery/validation.contract.test.ts",
       "qaIds": [
@@ -1066,13 +1057,13 @@
         "RCM-UT-002"
       ],
       "verifies": [
-        "domain-model.artifact-discovery",
-        "domain-model.discovery-parse",
-        "domain-model.discovery-types"
+        "document-model.artifact-discovery",
+        "document-model.discovery-parse",
+        "document-model.discovery-types"
       ]
     },
     {
-      "symbolId": "domain-model.artifact-spec",
+      "symbolId": "document-model.artifact-spec",
       "kind": "file",
       "path": "src/spec/validation.ts",
       "archIds": [
@@ -1080,7 +1071,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.test.unit.artifact-spec",
+      "symbolId": "document-model.test.unit.artifact-spec",
       "kind": "test-suite",
       "path": "tests/unit/spec/validation.contract.test.ts",
       "qaIds": [
@@ -1090,14 +1081,14 @@
         "RCM-UT-002"
       ],
       "verifies": [
-        "domain-model.artifact-spec",
+        "document-model.artifact-spec",
         "document-model.spec-definition-parse",
         "document-model.spec-definition-types",
-        "domain-model.artifact-markdown"
+        "document-model.artifact-markdown"
       ]
     },
     {
-      "symbolId": "domain-model.artifact-architecture",
+      "symbolId": "document-model.artifact-architecture",
       "kind": "file",
       "path": "src/architecture/parse.ts",
       "archIds": [
@@ -1105,7 +1096,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.artifact-architecture-details",
+      "symbolId": "document-model.artifact-architecture-details",
       "kind": "file",
       "path": "src/architecture/parse.ts",
       "archIds": [
@@ -1113,7 +1104,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.artifact-architecture-relations",
+      "symbolId": "document-model.artifact-architecture-relations",
       "kind": "file",
       "path": "src/architecture/relations.ts",
       "archIds": [
@@ -1121,19 +1112,19 @@
       ]
     },
     {
-      "symbolId": "domain-model.artifact-architecture-types",
+      "symbolId": "document-model.artifact-architecture-types",
       "kind": "file",
       "path": "src/architecture/types.ts",
       "archIds": ["ARCH-000008"]
     },
     {
-      "symbolId": "domain-model.artifact-architecture-validation",
+      "symbolId": "document-model.artifact-architecture-validation",
       "kind": "file",
       "path": "src/architecture/validation.ts",
       "archIds": ["ARCH-000008"]
     },
     {
-      "symbolId": "domain-model.test.unit.artifact-architecture",
+      "symbolId": "document-model.test.unit.artifact-architecture",
       "kind": "test-suite",
       "path": "tests/unit/architecture/validation.contract.test.ts",
       "qaIds": [
@@ -1143,16 +1134,16 @@
         "RCM-UT-002"
       ],
       "verifies": [
-        "domain-model.artifact-architecture",
-        "domain-model.artifact-architecture-details",
-        "domain-model.artifact-architecture-relations",
-        "domain-model.artifact-architecture-types",
-        "domain-model.artifact-architecture-validation",
-        "domain-model.artifact-markdown"
+        "document-model.artifact-architecture",
+        "document-model.artifact-architecture-details",
+        "document-model.artifact-architecture-relations",
+        "document-model.artifact-architecture-types",
+        "document-model.artifact-architecture-validation",
+        "document-model.artifact-markdown"
       ]
     },
     {
-      "symbolId": "domain-model.artifact-quality-definition",
+      "symbolId": "document-model.artifact-quality-definition",
       "kind": "file",
       "path": "src/quality/parse.ts",
       "archIds": [
@@ -1160,13 +1151,13 @@
       ]
     },
     {
-      "symbolId": "domain-model.artifact-quality-types",
+      "symbolId": "document-model.artifact-quality-types",
       "kind": "file",
       "path": "src/quality/types.ts",
       "archIds": ["ARCH-000008"]
     },
     {
-      "symbolId": "domain-model.test.unit.artifact-quality-definition",
+      "symbolId": "document-model.test.unit.artifact-quality-definition",
       "kind": "test-suite",
       "path": "tests/unit/quality/definition.contract.test.ts",
       "qaIds": [
@@ -1176,13 +1167,13 @@
         "RCM-UT-002"
       ],
       "verifies": [
-        "domain-model.artifact-quality-definition",
-        "domain-model.artifact-quality-types",
-        "domain-model.artifact-markdown"
+        "document-model.artifact-quality-definition",
+        "document-model.artifact-quality-types",
+        "document-model.artifact-markdown"
       ]
     },
     {
-      "symbolId": "domain-model.artifact-quality-readiness",
+      "symbolId": "document-model.artifact-quality-readiness",
       "kind": "file",
       "path": "src/quality/parse.ts",
       "archIds": [
@@ -1190,7 +1181,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.artifact-quality-analysis",
+      "symbolId": "document-model.artifact-quality-analysis",
       "kind": "file",
       "path": "src/quality/parse.ts",
       "archIds": [
@@ -1198,7 +1189,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.artifact-quality-templates",
+      "symbolId": "document-model.artifact-quality-templates",
       "kind": "file",
       "path": "src/quality/parse.ts",
       "archIds": [
@@ -1206,7 +1197,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.test.unit.artifact-quality-analysis",
+      "symbolId": "document-model.test.unit.artifact-quality-analysis",
       "kind": "test-suite",
       "path": "tests/unit/quality/analysis.contract.test.ts",
       "qaIds": [
@@ -1216,16 +1207,16 @@
         "RCM-UT-002"
       ],
       "verifies": [
-        "domain-model.artifact-quality-readiness",
-        "domain-model.artifact-quality-analysis",
-        "domain-model.artifact-quality-types",
-        "domain-model.semantic-relations",
-        "domain-model.artifact-quality-templates",
-        "domain-model.artifact-markdown"
+        "document-model.artifact-quality-readiness",
+        "document-model.artifact-quality-analysis",
+        "document-model.artifact-quality-types",
+        "document-model.semantic-relations",
+        "document-model.artifact-quality-templates",
+        "document-model.artifact-markdown"
       ]
     },
     {
-      "symbolId": "domain-model.artifact-verification-tables",
+      "symbolId": "document-model.artifact-verification-tables",
       "kind": "file",
       "path": "src/quality/validation.ts",
       "archIds": [
@@ -1233,7 +1224,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.artifact-document-header",
+      "symbolId": "document-model.artifact-document-header",
       "kind": "file",
       "path": "src/artifact/document-header.ts",
       "archIds": [
@@ -1241,7 +1232,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.artifact-release",
+      "symbolId": "document-model.artifact-release",
       "kind": "file",
       "path": "src/roadmap/validation.ts",
       "archIds": [
@@ -1249,7 +1240,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.artifact-identity",
+      "symbolId": "document-model.artifact-identity",
       "kind": "file",
       "path": "src/artifact/identity.ts",
       "archIds": [
@@ -1257,7 +1248,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.test.unit.artifact-document",
+      "symbolId": "document-model.test.unit.artifact-document",
       "kind": "test-suite",
       "path": "tests/unit/artifact/document.contract.test.ts",
       "qaIds": [
@@ -1267,16 +1258,16 @@
         "RCM-UT-002"
       ],
       "verifies": [
-        "domain-model.artifact-verification-tables",
-        "domain-model.artifact-document-header",
+        "document-model.artifact-verification-tables",
+        "document-model.artifact-document-header",
         "document-model.communication-parse",
         "document-model.ui-definition-parse",
         "document-model.spec-definition-parse",
-        "domain-model.artifact-architecture",
-        "domain-model.artifact-release",
-        "domain-model.artifact-identity",
-        "domain-model.semantic-relations",
-        "domain-model.artifact-ux",
+        "document-model.artifact-architecture",
+        "document-model.artifact-release",
+        "document-model.artifact-identity",
+        "document-model.semantic-relations",
+        "document-model.artifact-ux",
         "document-model.source.src.release.parse",
         "document-model.source.src.release.types"
       ]

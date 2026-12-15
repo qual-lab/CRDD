@@ -21,7 +21,7 @@ import { toChromiumZoomLevel, measureDocumentAtZoom } from "./measure.ts";
 import { resolveChromeExecutable } from "./process.ts";
 import { confirmPreviewListenerClosed } from "./devtools.ts";
 
-const CONTRACT = "crdd/visual-browser-zoom-verification/v1" as const;
+const CONTRACT = "crdd/visual-browser-zoom-verification" as const;
 
 /**
  * Visual成果物を実Browser Zoomで全数検証する。
@@ -238,7 +238,7 @@ export async function verifyLocalWebApplicationVisual(
     browserCleanupConfirmed &&
     measurements.every((measurement) => measurement.passed);
   return Object.freeze({
-    contract: "crdd/local-web-visual-verification/v1" as const,
+    contract: "crdd/local-web-visual-verification" as const,
     status: isPassed ? "passed" : "failed",
     browser: "chrome" as const,
     minimumFontSize: 12 as const,

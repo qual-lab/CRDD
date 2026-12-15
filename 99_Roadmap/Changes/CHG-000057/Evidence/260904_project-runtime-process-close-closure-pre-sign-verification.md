@@ -38,9 +38,9 @@
 
 ## 4. Evidenceの置換関係
 
-[E2E観測契約の署名前検証](2026-09-04_Project_Runtime_E2E_Observation_Closure_Pre_Sign_Verification.md)は、記録時点の固定改訂版と、そこで成立していたRuntime Event、回復Identity相関および診断streamの検証結果として保持する。ただし、同記録のProcess終了観測が独立再監査へ渡せる候補として成立したという現在状態は、その後のMajorによって否定された。本記録がProcess終了観測の現在Evidenceを置き換え、旧記録を当該Majorの解消根拠へ流用しない。
+[旧参照][E2E観測契約の署名前検証](2026-09-04_Project_Runtime_E2E_Observation_Closure_Pre_Sign_Verification.md)は、記録時点の固定改訂版と、そこで成立していたRuntime Event、回復Identity相関および診断streamの検証結果として保持する。ただし、同記録のProcess終了観測が独立再監査へ渡せる候補として成立したという現在状態は、その後のMajorによって否定された。本記録がProcess終了観測の現在Evidenceを置き換え、旧記録を当該Majorの解消根拠へ流用しない。
 
-その後の独立再監査は、端末streamの`destroyed`と`closed`の状態母集団、および公開結果を構成する全利用側への適用漏れをMajorとして検出した。このため、本記録も当時の固定改訂版に対する履歴として保持し、現在のProcess・端末資源観測の根拠は[端末資源観測の署名前検証](2026-09-04_Project_Runtime_Terminal_Observation_Closure_Pre_Sign_Verification.md)が置き換える。
+その後の独立再監査は、端末streamの`destroyed`と`closed`の状態母集団、および公開結果を構成する全利用側への適用漏れをMajorとして検出した。このため、本記録も当時の固定改訂版に対する履歴として保持し、現在のProcess・端末資源観測の根拠は[旧参照][端末資源観測の署名前検証](2026-09-04_Project_Runtime_Terminal_Observation_Closure_Pre_Sign_Verification.md)が置き換える。
 
 ## 5. 次のGate
 

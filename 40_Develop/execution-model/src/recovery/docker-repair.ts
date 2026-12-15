@@ -2,14 +2,15 @@
  * 分割保存のDocker修復記録と、元版からの書込み再入場を扱う。
  * @responsibility 修復の受付・確定を元の記録と排他に結び付け、同じ途中版への再入場を扱う。
  * @trace ARCH-000008
- * @boundary 保存だけを扱う。Dockerの要求、技術資源の停止、期限による記録の削除を行わない。
+ * @boundary 保存だけを扱う。Dockerの要求や技術資源の停止を行わない。期限による削除は、完了した退避記録を上位が渡した保持期間で整理する場合に限る。
  */
 import fs from "node:fs";
 import path from "node:path";
 import { types } from "node:util";
-import type { LockReference } from "@qual-lab/crdd-lock";
+import type { Lock, LockReference } from "@qual-lab/crdd-lock";
 import {
   absent,
+  captureWorkFileCheck,
   encodeRecord,
   finishMatchingWorkPublication,
   readSettledWorkRecord,
@@ -22,6 +23,9 @@ import {
 } from "../store/codec.ts";
 import { executionStorageRoot } from "../store/layout.ts";
 import {
+  acquireWorkLock,
+  finishWorkLock,
+  isWorkLockContention,
   observeWorkRecoveryRepository,
   scopeName,
   withWorkScope,
@@ -63,6 +67,7 @@ import { repairEffectsSettled, validRepairOperation } from "./validation.ts";
 const repairFilename = "docker-repair.json";
 const repairPrefix = "docker-repair.";
 const repairRecoveryId = /^docker-repair\.([a-f0-9]{64})\.[a-f0-9]{64}$/u;
+const repairArchiveName = /^docker-repair\.([a-f0-9]{64})\.json$/u;
 const fields = new Set(["binding", "revision", "previous", "record"]);
 const completedFields = new Set([...fields, "completedAt"]);
 const versionFields = new Set(["revision", "payloadSha256"]);
@@ -185,6 +190,190 @@ function readArchivedRepair(directory: string, nonce: string, binding: string) {
   )
     throw Error("docker_repair_archive_invalid");
   return retired;
+}
+
+type ExpiredRepairArchive = Readonly<{
+  nonce: string;
+  file: string;
+  identity: string;
+  bytes: Buffer;
+}>;
+
+/**
+ * 完了時刻から保持期間を過ぎた退避記録を一件読む。ロックは取らない。
+ * 現行名と同じ実体を共有する途中の退避、途中版、不正な本文、期間内の記録は対象にしない。
+ * 読取りの異常は例外のまま返し、不存在や対象外へ畳まない。
+ */
+function readExpiredRepairArchive(
+  records: string,
+  name: string,
+  binding: string,
+  now: number,
+  retentionMilliseconds: number,
+): ExpiredRepairArchive | null {
+  const nonce = repairArchiveName.exec(name)?.[1];
+  if (!nonce) return null;
+  const file = path.join(records, name);
+  const stat = fs.lstatSync(file, { bigint: true });
+  if (!stat.isFile() || stat.nlink !== 1n || !absent(`${file}.pending`))
+    return null;
+  let identity: string | undefined;
+  const source = readWorkRecord(file, 1n, (value) => {
+    identity = value;
+  });
+  let archived: ReturnType<typeof inspectRepair>;
+  try {
+    archived = inspectRepair(source, binding);
+  } catch {
+    // 不正な記録は削除の根拠にせず、そのまま残す。
+    return null;
+  }
+  const completed =
+    archived.completedAt === null
+      ? Number.NaN
+      : Date.parse(archived.completedAt);
+  if (
+    identity === undefined ||
+    !Number.isFinite(completed) ||
+    repairRecoveryId.exec(archived.record.recoveryId)?.[1] !== nonce ||
+    now - completed < retentionMilliseconds
+  )
+    return null;
+  return { nonce, file, identity, bytes: source.bytes };
+}
+
+/**
+ * 現行の修復記録（`docker-repair.json`）と途中版が持つ修復のnonceを読む。
+ * どちらかの本文・リンク数・所属を照合できなければnull（所属不明）とする。
+ * 退避記録の整理は、受付と同じロックの中でこの結果と照合し、同じnonceの退避を消さない。
+ */
+function readOccupiedRepairNonces(
+  records: string,
+  binding: string,
+): ReadonlySet<string> | null {
+  const file = path.join(records, repairFilename);
+  const nonces = new Set<string>();
+  try {
+    for (const target of [file, `${file}.pending`]) {
+      if (absent(target)) continue;
+      const links = fs.lstatSync(target, { bigint: true }).nlink;
+      if (links !== 1n && links !== 2n) return null;
+      const nonce = repairRecoveryId.exec(
+        inspectRepair(readWorkRecord(target, links === 2n ? 2n : 1n), binding)
+          .record.recoveryId,
+      )?.[1];
+      if (!nonce) return null;
+      nonces.add(nonce);
+    }
+    return nonces;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 完了時刻から保持期間を過ぎた修復の退避記録を、新規受付と同じロックの中で削除する。
+ * 現行の `docker-repair.json` は扱わない。期間内・途中の退避・不正な記録は残す。
+ * ロック内で現行記録と途中版を照合し、同じnonceの退避（別実体の競合）と、
+ * 現行記録・途中版を照合できない場合（所属不明）の退避は残してunconfirmedとする。
+ * 期限切れの候補がなければロックを作らない。ロックの競合では何も消さず、次の見回りに任せる。
+ * @trace ARCH-000008
+ * @input records・lockDirectory: 確認済みの保存先。now: 現在時刻（ミリ秒）。retentionMilliseconds: 上位が設定から求めた保持期間。
+ *   current: 保存先・対象の現在性。削除の直前ごとに確認する。
+ * @effect 照合した退避記録だけを削除し、不存在を確認する。
+ * @failure 観測不能・解放不明はunconfirmedとし、解放できないロックの参照を返す。
+ */
+export function retireExpiredDockerRepairArchives(
+  input: Readonly<{
+    records: string;
+    lockDirectory: string;
+    binding: string;
+    now: number;
+    retentionMilliseconds: number;
+    current: () => boolean;
+  }>,
+) {
+  const { records, lockDirectory, binding, now, retentionMilliseconds } = input;
+  let retired = 0;
+  let unconfirmed = false;
+  const unresolvedLocks: LockReference[] = [];
+  const result = () =>
+    ({
+      status: unconfirmed ? "unconfirmed" : "completed",
+      retired,
+      unresolvedLocks,
+    }) as const;
+  const expired: ExpiredRepairArchive[] = [];
+  for (const name of fs.readdirSync(records)) {
+    try {
+      const archive = readExpiredRepairArchive(
+        records,
+        name,
+        binding,
+        now,
+        retentionMilliseconds,
+      );
+      if (archive) expired.push(archive);
+    } catch {
+      unconfirmed = true;
+    }
+  }
+  if (expired.length === 0) return result();
+  if (!input.current()) {
+    unconfirmed = true;
+    return result();
+  }
+  const acquired = acquireWorkLock(
+    { binding, lockDirectory },
+    repairAdmissionLock,
+  );
+  if (acquired.status !== "acquired") {
+    if (!isWorkLockContention(acquired)) {
+      unconfirmed = true;
+      if (acquired.reference) unresolvedLocks.push(acquired.reference);
+    }
+    return result();
+  }
+  const lock: Lock = acquired.lock;
+  try {
+    const occupied = readOccupiedRepairNonces(records, binding);
+    for (const { nonce, file, identity, bytes } of expired) {
+      if (!input.current() || !lock.assertLive()) {
+        unconfirmed = true;
+        break;
+      }
+      if (!occupied || occupied.has(nonce)) {
+        unconfirmed = true;
+        continue;
+      }
+      try {
+        // 読んだ後に差し替わった記録や、退避を続ける別名が付いた記録は消さない。
+        const unchanged = absent(file)
+          ? undefined
+          : captureWorkFileCheck(file, identity, bytes);
+        if (
+          !unchanged ||
+          !absent(`${file}.pending`) ||
+          !input.current() ||
+          !lock.assertLive() ||
+          !unchanged()
+        )
+          continue;
+        fs.unlinkSync(file);
+        if (!absent(file)) throw Error("docker_repair_archive_retirement");
+        retired++;
+      } catch {
+        unconfirmed = true;
+      }
+    }
+  } finally {
+    const finished = finishWorkLock(lock);
+    if (finished.status !== "released") {
+      unconfirmed = true;
+      unresolvedLocks.push(finished.reference);
+    }
+  }
+  return result();
 }
 
 /** 完了した同じ実体に退避名を付けてから、現行名だけを外す。 */

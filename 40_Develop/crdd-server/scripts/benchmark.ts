@@ -12,8 +12,11 @@ import readline from "node:readline";
 import type { Readable } from "node:stream";
 import { waitForWorkTimer } from "@qual-lab/crdd-execution-model";
 import { fileURLToPath } from "node:url";
-import { getRepository } from "@qual-lab/crdd-version-control";
-import { prepareRepositoryDataDirectory } from "../src/service/configuration.ts";
+import {
+  getRepository,
+  type Repository,
+  resolveVerifiedRepositoryRoot,
+} from "@qual-lab/crdd-version-control";
 
 const entry = fileURLToPath(import.meta.url);
 const repositoryRoot = fileURLToPath(new URL("../../../", import.meta.url));
@@ -52,7 +55,13 @@ async function runCli() {
       new URL("../bin/crdd-server.ts", import.meta.url),
     );
     process.argv.splice(1, Infinity, bin, "--port", "0", "--mcp-stdio");
-    await import("../bin/crdd-server.ts");
+    // 画面配布物とロゴの所在は計測が決めず、配布入口と同じ起動入力
+    // （CRDD_WORKBENCH_CLIENT_DIRECTORY・CRDD_WORKBENCH_LOGO_FILE。未指定なら配布入口の既定）で渡す。
+    const launcher = new URL(
+      "../../../template/tools/crdd-server.ts",
+      import.meta.url,
+    ).href;
+    await import(launcher);
   } finally {
     process.off("message", respond);
     childProcess.spawnSync = original;
@@ -125,17 +134,30 @@ function prepareFixture(directory: string) {
   fs.writeFileSync(
     path.join(configuration, "repository-manifest.json"),
     JSON.stringify({
-      schema: "crdd/repository-manifest/v2",
       repositoryId,
       projectId,
-      displayName: "計測用",
       repositoryRole: "development",
-      capabilities: ["domain-model", "mcp-server"],
-      contextSurfaces: ["crdd-context"],
-      externalSendPolicy: "config/external-send-policy.json",
     }),
   );
   return env;
+}
+
+/** 計測用Repositoryの検証済みRootに、設定は`.crdd/config`、一時物は`.crdd-tmp/tmp`を用意する。 */
+function prepareRepositoryDataDirectory(
+  repository: Repository,
+  area: "config" | "tmp",
+): string {
+  const root = resolveVerifiedRepositoryRoot(repository);
+  if (!root) throw new Error("計測用Repositoryを確認できません");
+  const parent = path.join(root, area === "tmp" ? ".crdd-tmp" : ".crdd");
+  const directory = path.join(parent, area);
+  // 各段の実体を確かめてから一段ずつ作り、リンク先へは書かない。
+  for (const target of [parent, directory]) {
+    if (!fs.lstatSync(target, { throwIfNoEntry: false }))
+      fs.mkdirSync(target, { mode: 0o700 });
+    requireDirectory(target);
+  }
+  return directory;
 }
 
 function lines(stream: Readable) {

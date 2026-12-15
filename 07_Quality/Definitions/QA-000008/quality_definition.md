@@ -6,7 +6,7 @@
 
 | 検証する条件 | 現行の確認先 |
 |---|---|
-| Gitのない試験先でも実体を照合し、偽の基点・実体不明・途中の差替えでは書かない。利用側の名前付きの配置、任意のRoot構築と別領域への流用も照合する。 | [保存の基点](../../../40_Develop/execution-model/tests/integration/storage-repository.contract.test.ts)、[保存Consumer閉包](../../../40_Develop/crdd-server/tests/integration/storage-consumer-closure.integration.test.ts) |
+| Gitのない試験先でも実体を照合し、偽の基点・実体不明・途中の差替えでは書かない。利用側の名前付きの配置、任意のRoot構築と別領域への流用も照合する。 | [保存の基点](../../../40_Develop/execution-model/tests/integration/storage-repository.contract.test.ts) |
 | 初回準備の同じ排他だけが競合する。プロセスを失った後は元の世代を確認できるまで妨げを保全し、解放未確認を成功にしない。 | [初回準備の排他](../../../40_Develop/execution-model/tests/integration/state-lock.contract.test.ts) |
 | 新規受付と再入場で、確定済みの元Task・試行・待機行列を混同しない。処置前拒否、置換後の照合不明、権限失効、解放不明では、別対象を書き換えず必要な回復参照を保持する。 | [受付](../../../40_Develop/execution-model/tests/integration/work-admission.contract.test.ts)、[引渡しと終端](../../../40_Develop/execution-model/tests/integration/work-handoff.contract.test.ts)、[Host技術記録](../../../40_Develop/execution-model/tests/integration/split-host-record.contract.test.ts) |
 | 修復・再起動では、同じ元版・回復参照・記録の実体だけを用い、処置の未発行と結果不明を区別する。保全した記録を新しい要求に流用しない。 | [分割修復](../../../40_Develop/coordinator/tests/integration/split-docker-repair.contract.test.ts)、[分割再起動の回復](../../../40_Develop/coordinator/tests/integration/docker-restart-recovery-storage.contract.test.ts) |
@@ -15,7 +15,7 @@
 
 ## 借用する作業領域とレビューの読取り
 
-`RFD-IT-013` の[作業領域の試験](../../../40_Develop/crdd-server/tests/integration/workspace-operation.contract.test.ts)で、次を確認する。
+`RFD-IT-013` の[借用作業領域とレビューの試験](../../../40_Develop/coordinator/tests/integration/borrowed-workspace-review.contract.test.ts)で、次を確認する。
 
 - 選択済みの作業領域と実体を照合する。対象の省略・不一致は、別の作業領域や自前の作業ツリーへの切替理由にしない。
 - 開始前の未コミット変更とステージ済みの内容を保つ。レビューの準備・回収では元の本文を複製せず、Gitを起動してファイル一覧を作り直さない。配置確認に必要なGitの観測とは区別する。
@@ -26,7 +26,7 @@
 
 ## 保存Consumer閉包試験のOwner
 
-`RDL-IT-001`の`storage-consumer-closure.integration.test.ts`はCRDD Serverの統合試験に配置する。複数モデル・Executor・Workbench・MCPの本番Sourceを照合するため、Coordinator・EMの試験からServer側のSourceを前提にしない。既存の固定所在・raw Root拒否・失敗結果搬送・未登録Consumer検出を維持し、Catalog・Symbolを新Owner／Pathへ、試験の固定期待集合を現役Consumerと共通Lock所在へ追従する。非Ownerの任意Root構築を許容する例外へ広げない。移動を新しい品質合格や実保存・実回復の成立へ換算しない。
+`RDL-IT-001`の利用側の閉包（複数モデル・Executor・Workbench・MCPの本番Sourceが固定所在を使い、raw Rootを構築しないこと）は、Checkerの検査から外した（D-R11。CheckerはCRDDのツール群に依存しない汎用の道具とする）。この保証は各パッケージが自身の試験で持つ。現在は保存の基点の試験だけが接続済みで、利用側ごとの閉包の試験は未実施である。
 
 現在の閉包試験では、Coordinatorの実行用Host領域と実行モデルの一時領域を分ける。名前付き領域の準備は、Host作成OwnerのoperationsとAttempt保存Ownerのtmpを、それぞれ確定したRepository参照と対応付ける。operationsの利用元をHost作成・回復Ownerに限定し、領域の登録をraw Root構築の許可にしない。別Consumer・別領域・未登録領域・raw構築を負例で拒否する。
 
@@ -40,11 +40,13 @@ Host作成・回復とそのwx排他は名前付き所在から接続し、既�
 
 ## 検証報告の専用化 — 2026-11-12
 
-既存RDL-UT-005／RDL-IT-001のうち、報告本文・sidecar・中断intentのbyte／Hash／実体照合、部分保存・観測不能・削除対象外保全をExecutorのreport UT／ITへ接続する。共通Lock・本番State・判断保存の保証はDomainの既存試験が所有し、報告保存の成功で代用しない。旧Domain committed-jsonの本番公開と専用試験Pathは退役する。容量制限付きReaderはState・設定・AM・CLIの現役Consumerに必要な一実装を維持し、用途別コピーを増やさない。
+検証報告の本文・確定記録・削除意図のバイト列・ハッシュ・実体照合、部分保存・観測不能・対象外の保全は、現用の手動検証器が使う報告操作の結合試験（`RDL-IT-001`）で確認する。削除時の四状態は同じ結合試験で実ファイルの処置・保全まで観測するため、内部関数だけを抜き出す重複試験は持たない。`RDL-UT-005` のリポジトリの基点や用途の分類は別の検証で維持する。共通ロックや本番の状態・判断の保存は実行モデルの既存試験が所有し、検証報告の成功で代用しない。
 
 ## Repository追加通信設定の読取り（2026-10-21）
 
-`RDL-IT-001`の`network-policy.integration.test.ts`は公開Readerを検証済みRootと自己生成Fileへ接続し、親・File不存在だけの既定値、明示空、未Commitの現在値、深い不変Snapshot、別Repository非共有、重複／escape重複Key、型・版・件数・文字数・16KiB・UTF-8の境界を確認する。File以外・hardlink・File／親Identity差・読取り不能・不在再確認前の出現はunavailableとし、値を返さない。read故障でも取得済みdescriptorを閉じる。設定の取得成功を追加通信の許可・実強制成立へ拡張しない。
+`RDL-IT-001`の`network-policy.integration.test.ts`は公開Readerを検証済みRootと自己生成Fileへ接続し、親・File不存在だけの既定値、明示空、未Commitの現在値、深い不変Snapshot、別Repository非共有、重複／escape重複Key、型・件数・文字数・16KiB・UTF-8の境界を確認する。版の欄を含む旧形式は未知キーとして拒否する（D-R3）。File以外・hardlink・File／親Identity差・読取り不能・不在再確認前の出現はunavailableとし、値を返さない。read故障でも取得済みdescriptorを閉じる。設定の取得成功を追加通信の許可・実強制成立へ拡張しない。
+
+同じ`RDL-IT-001`の`tool-settings.contract.test.ts`では、Coordinator設定とネットワーク方針へ呼出しスタックを超える深い入れ子（配列・Object・閉じない配列）の文書を書き、どちらの読取りも例外を漏らさず`blocked`を返し、Fileを変更しないことを確認する。
 
 試験段階は相互に代替しない。実保存や代役の成功を、電源断・実Docker・実Provider・利用者受入の確認へ広げない。
 

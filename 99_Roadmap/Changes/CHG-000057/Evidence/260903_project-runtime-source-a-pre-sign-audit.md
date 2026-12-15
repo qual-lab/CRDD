@@ -7,7 +7,7 @@
 - 対象: v0.19 Project Runtimeの技術候補、実行環境の意味と是正影響の一般化、ブランドアイコンの収載根拠、古い候補Manifestの除去、およびSource AからRelease tagまでの閉じたRelease契約
 - 目的: Runtime実行Identityを署名する前に、論理・技術・文書・Release closureの不確実性を可能な範囲で収束させる
 
-本記録は、過去の[最終署名前監査](2026-09-03_Project_Runtime_Final_Pre_Sign_Audit.md)を上書きしない。過去監査後に変更されたE2E検証器と規範・Release契約を含む新しい固定候補を対象とする。
+本記録は、過去の[旧参照][最終署名前監査](2026-09-03_Project_Runtime_Final_Pre_Sign_Audit.md)を上書きしない。過去監査後に変更されたE2E検証器と規範・Release契約を含む新しい固定候補を対象とする。
 
 ## 2. 初回確認と是正
 

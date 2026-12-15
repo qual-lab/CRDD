@@ -8,15 +8,17 @@
  * @boundary 実Browserの画面・実Server・実AIは別検証。
  */
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import path from "node:path";
 import test from "node:test";
+import * as timers from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import {
   type MutationCache,
   onlineManager,
   type QueryCache,
   QueryClient,
 } from "@tanstack/react-query";
+import { isValidElement, type ReactElement } from "react";
+import { createServer, normalizePath } from "vite";
 import { requestAiSelection } from "../../src/api/ai-selection.ts";
 import { invalidateWorkbenchRequests } from "../../src/api/connection.ts";
 import {
@@ -41,9 +43,10 @@ import {
 import {
   composeWorkbenchRecordDisplay,
   createRepositoryContextUrl,
-  readExecutionActivityPage,
+  readAiHistoryPage,
   readProjectPage,
   readWorkbenchDisplayQuery,
+  readWorkHistoryPage,
   readWorkTaskAttempt,
 } from "../../src/api/view.ts";
 
@@ -57,12 +60,9 @@ test("作業領域のステージは固定の拒否と不明な結果を区別�
   );
   const refused = {
     status: "blocked",
-    reason: "coordinator_lease_unavailable",
+    reason: "workspace_busy",
     effectIssued: false,
-    effectConfirmed: false,
     revisionIdentity: null,
-    automaticRetryIssued: false,
-    forcePublicationIssued: false,
   };
   assert.deepEqual(
     await readWorkspaceGitResult(
@@ -72,7 +72,7 @@ test("作業領域のステージは固定の拒否と不明な結果を区別�
         { status: 409 },
       ),
     ),
-    { status: "blocked", reason: "coordinator_lease_unavailable" },
+    { status: "blocked", reason: "workspace_busy" },
   );
   assert.deepEqual(
     await readWorkspaceGitResult(
@@ -91,6 +91,80 @@ test("作業領域のステージは固定の拒否と不明な結果を区別�
     readWorkspaceGitResult(
       submission,
       Response.json({ error: "unknown" }, { status: 403 }),
+    ),
+  );
+});
+
+/** コミットの完了だけが宣言から外れた子の処置を閉じた形で持つ（H8）。 @trace ERB-IT-021 */
+test("コミットの結果は宣言から外れた子の処置を閉じた形だけで受け付ける", async () => {
+  const commit = createWorkspaceCommitSubmission(
+    "repo.a",
+    "direct",
+    "fixture",
+    "fixture-token",
+  );
+  const completed = {
+    status: "completed",
+    reason: "revision_created",
+    effectIssued: true,
+    revisionIdentity: "a".repeat(40),
+  };
+  const retiredSubmodules = [
+    { name: "deps/lib", path: "deps/lib", result: "removed" },
+    { name: "deps/old", path: "deps/old", result: "kept_in_use" },
+    { name: "deps/other", path: "deps/other", result: "kept_unauthorized" },
+  ];
+  const result = await readWorkspaceGitResult(
+    commit,
+    Response.json({ ...completed, retiredSubmodules }, { status: 201 }),
+  );
+  assert.deepEqual(result, {
+    status: "completed",
+    reason: "revision_created",
+    retiredSubmodules,
+  });
+  assert.deepEqual(
+    await readWorkspaceGitResult(
+      commit,
+      Response.json(completed, { status: 201 }),
+    ),
+    { status: "completed", reason: "revision_created" },
+  );
+  for (const invalid of [
+    [],
+    [{ name: "deps/lib", path: "deps/lib", result: "deleted" }],
+    [{ name: "deps/lib", path: "deps/lib", result: "removed", extra: 1 }],
+    [{ name: "", path: "deps/lib", result: "removed" }],
+    null,
+  ])
+    await assert.rejects(
+      readWorkspaceGitResult(
+        commit,
+        Response.json(
+          { ...completed, retiredSubmodules: invalid },
+          { status: 201 },
+        ),
+      ),
+    );
+  // ステージの結果には付かない。
+  await assert.rejects(
+    readWorkspaceGitResult(
+      createWorkspaceIndexSubmission(
+        "prepare",
+        "repo.a",
+        "direct",
+        "file.txt",
+        "fixture-token",
+      ),
+      Response.json(
+        {
+          ...completed,
+          reason: "prepare_completed",
+          revisionIdentity: null,
+          retiredSubmodules,
+        },
+        { status: 200 },
+      ),
     ),
   );
 });
@@ -205,10 +279,7 @@ test("作業領域のGit操作は選択した作業領域へ送り、別Revision
     status: "completed",
     reason: "publication_confirmed",
     effectIssued: true,
-    effectConfirmed: true,
     revisionIdentity,
-    automaticRetryIssued: false,
-    forcePublicationIssued: false,
   };
   assert.deepEqual(readRepositoryOperationDisplay(submission, response), {
     status: "completed",
@@ -226,14 +297,12 @@ test("作業領域のGit操作は選択した作業領域へ送り、別Revision
     status: "blocked",
     reason: "publication_revision_changed",
     effectIssued: false,
-    effectConfirmed: false,
     revisionIdentity: null,
   };
   const unknown = {
     ...response,
     status: "unknown",
     reason: "publication_result_unknown",
-    effectConfirmed: false,
   };
   for (const [value, status] of [
     [blocked, 409],
@@ -266,7 +335,6 @@ test("作業領域のGit操作は選択した作業領域へ送り、別Revision
   for (const mismatch of [
     { reason: "unknown_reason" },
     { effectIssued: true },
-    { effectConfirmed: true },
     { revisionIdentity },
   ])
     assert.throws(() =>
@@ -278,7 +346,7 @@ test("作業領域のGit操作は選択した作業領域へ送り、別Revision
     );
   for (const invalid of [
     { ...response, revisionIdentity: "b".repeat(40) },
-    { ...response, effectConfirmed: false },
+    { ...response, effectIssued: false },
     { ...response, reason: "publication_result_unknown" },
     { ...response, reason: "revision_created" },
     { ...response, reason: "unexpected free text" },
@@ -322,16 +390,18 @@ test("TopicとMeetingの表示は同種の構成状態・ページ・検索条�
  */
 test("ビューのURLは文書とProjectの検索条件をリポジトリ文脈APIへ送らない", () => {
   const url = new URL(
-    "http://workbench.invalid/?repositoryId=repo.a&documentQuery=Roadmap&activityCursor=activity-next&portfolioQuery=CRDD&portfolioState=partial&portfolioCursor=next&treeDirectory=src&treeCursor=more&diffPath=src%2Ftest.ts",
+    "http://workbench.invalid/?repositoryId=repo.a&documentQuery=Roadmap&activityCursor=activity-next&workHistoryCursor=2026-12-14.40&portfolioQuery=CRDD&portfolioState=partial&portfolioCursor=next&treeDirectory=src&treeCursor=more&diffPath=src%2Ftest.ts",
   );
   assert.deepEqual(readWorkbenchDisplayQuery(url.search), {
     document: "Roadmap",
     activityCursor: "activity-next",
+    workHistoryCursor: "2026-12-14.40",
     portfolio: { query: "CRDD", state: "partial", cursor: "next" },
   });
   assert.deepEqual(readWorkbenchDisplayQuery(""), {
     document: "",
     activityCursor: "",
+    workHistoryCursor: "",
     portfolio: { query: "", state: "", cursor: "" },
   });
   const request = new URL(
@@ -345,6 +415,7 @@ test("ビューのURLは文書とProjectの検索条件をリポジトリ文脈A
   assert.equal(request.searchParams.has("portfolioState"), false);
   assert.equal(request.searchParams.has("portfolioCursor"), false);
   assert.equal(request.searchParams.has("activityCursor"), false);
+  assert.equal(request.searchParams.has("workHistoryCursor"), false);
   for (const name of ["treeDirectory", "treeCursor", "diffPath"])
     assert.equal(request.searchParams.has(name), false);
 });
@@ -460,15 +531,12 @@ test("Project一覧は専用APIに選択と検索を渡し、別Repositoryの応
       });
       assert.equal(init?.credentials, "same-origin");
       return Response.json({
-        retainedAsSourceOfTruth: false,
         nextCursor: null,
         cursorInvalid: false,
         projects: [
           {
             projectId: "project.example",
             state,
-            sourceCount: source === null ? 0 : 1,
-            repositoryIds: source === null ? [] : [source],
             sources:
               source === null
                 ? []
@@ -527,7 +595,6 @@ test("活動APIの読取りは対象と継続位置を送り、別対象の結�
     if (location) Object.defineProperty(globalThis, "location", location);
     else Reflect.deleteProperty(globalThis, "location");
   });
-  let projectId = "project.example";
   let repositoryId = "repo.a";
   const fetch = t.mock.method(
     globalThis,
@@ -535,40 +602,88 @@ test("活動APIの読取りは対象と継続位置を送り、別対象の結�
     async (target: URL | string, options?: RequestInit) => {
       assert.equal(
         String(target),
-        "http://workbench.invalid/api/repositories/repo.a/activity?cursor=next",
+        "http://workbench.invalid/api/repositories/repo.a/ai-history?cursor=next",
       );
       assert.equal(options?.credentials, "same-origin");
-      return Response.json({
-        projectId,
-        sources: [{ repositoryId }],
-        eventState: "observed",
-        eventReason: "runtime_activity_events_observed",
-        events: [],
-        eventContinuation: null,
-      });
+      return Response.json({ repositoryId, stages: [], nextCursor: null });
     },
   );
   const read = () =>
-    readExecutionActivityPage(
-      "repo.a",
-      "project.example",
-      "next",
-      new AbortController().signal,
-      true,
-    );
-  assert.equal((await read()).eventState, "observed");
-  projectId = "project.other";
-  await assert.rejects(read(), /workbench_activity_response_invalid/u);
-  projectId = "project.example";
+    readAiHistoryPage("repo.a", "next", new AbortController().signal, true);
+  assert.deepEqual((await read()).stages, []);
   repositoryId = "repo.other";
   await assert.rejects(read(), /workbench_activity_response_invalid/u);
-  assert.equal(fetch.mock.callCount(), 3);
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
+/** 操作の履歴は別の経路・継続位置を使い、対象外と未観測を空にしない。 @trace ERB-IT-021 */
+test("操作の履歴は専用APIから読み、別対象・余剰項目・取得不能を拒否する", async (t) => {
+  const location = Object.getOwnPropertyDescriptor(globalThis, "location");
+  Object.defineProperty(globalThis, "location", {
+    configurable: true,
+    value: { origin: "http://workbench.invalid" },
+  });
+  t.after(() => {
+    if (location) Object.defineProperty(globalThis, "location", location);
+    else Reflect.deleteProperty(globalThis, "location");
+  });
+  const cursor = "2026-12-14.40";
+  const entry = {
+    entryId: "2dd6f239-c725-4dc4-aa45-98975e0bfb27",
+    occurredAt: "2026-12-14T03:30:00.000Z",
+    principalId: "local.email.fixture@example.invalid",
+    operation: "git.pull",
+    outcome: "conflicted",
+    target: { repositoryId: "repo.a", workspaceId: "direct" },
+  };
+  let status = 200;
+  let entries: unknown[] = [entry];
+  let continuation: string | null = null;
+  const fetch = t.mock.method(
+    globalThis,
+    "fetch",
+    async (target: URL | string, options?: RequestInit) => {
+      assert.equal(
+        String(target),
+        `http://workbench.invalid/api/repositories/repo.a/history?cursor=${cursor}`,
+      );
+      assert.equal(options?.credentials, "same-origin");
+      return Response.json({ entries, continuation }, { status });
+    },
+  );
+  const read = () =>
+    readWorkHistoryPage("repo.a", cursor, new AbortController().signal, true);
+  assert.deepEqual((await read()).entries, [entry]);
+  // 操作と結果の組合せは実行モデルが所有するため、値ごとの閉じた集合だけを検査する。
+  const otherCombinations = [
+    { ...entry, outcome: "cancelled" },
+    { ...entry, operation: "task.rename" },
+  ];
+  entries = otherCombinations;
+  assert.deepEqual((await read()).entries, otherCombinations);
+  for (const malformed of [
+    { ...entry, target: { ...entry.target, repositoryId: "repo.other" } },
+    { ...entry, target: { ...entry.target, path: "unpublished.txt" } },
+    { ...entry, operation: "toString" },
+    { ...entry, operation: "git.rebase" },
+    { ...entry, outcome: "succeeded" },
+  ]) {
+    entries = [malformed];
+    await assert.rejects(read(), /workbench_work_history_response_invalid/u);
+  }
+  entries = [];
+  assert.deepEqual((await read()).entries, []);
+  continuation = cursor;
+  await assert.rejects(read(), /workbench_work_history_response_invalid/u);
+  status = 503;
+  await assert.rejects(read(), /workbench_work_history_response_unavailable/u);
+  assert.equal(fetch.mock.callCount(), 10);
 });
 
 /**
  * 個別照会の詳細を現在選んだ同じ試行に結び付ける。 @trace ERB-IT-021
  */
-test("レビュー詳細を開いた試行のIDが応答で一致するときだけ表示へ渡す", async (t) => {
+test("結果の詳細を開いた試行のIDが応答で一致するときだけ表示へ渡す", async (t) => {
   const location = Object.getOwnPropertyDescriptor(globalThis, "location");
   Object.defineProperty(globalThis, "location", {
     configurable: true,
@@ -621,83 +736,247 @@ test("レビュー詳細を開いた試行のIDが応答で一致するときだ
 });
 
 /**
- * 同一対象の再描画で設定編集と保留要求を初期化しない。
- * @responsibility 実PanelのHook寿命と取消処理を局所代役で反証する。
+ * 同じ設定パネルの再描画・保存・破棄を確認する。
+ * @responsibility 実Componentと通信関数を通し、入力保持、再送の抑止、取消を観測する。
  * @trace ERB-IT-021
- * @precondition JSX描画直前までの実Componentと合成Hook・HTTP。
- * @stimulus draft編集、PUT保留中の新しい初期値、完了とunmount。
- * @observation draft、要求数、取消Signal、busyと保存結果。
- * @oracle 同一対象更新でdraft維持・不要abort0、完了後busy false、unmount取消。
- * @cleanup 子Process・保留Promise・局所Hookをすべて終了する。
- * @boundary DOM描画・実Browser・実HTTPの代替ではない。
+ * @boundary 状態と効果は局所代役、通信は合成応答。実Browser・Server・AIは使わない。
  */
-test("設定Panelは同じ対象の再取得でdraftと保留PUTを失わない", () => {
-  const component = path.resolve(
-    import.meta.dirname,
-    "../../src/components/ai-selection-management-panel.tsx",
+test("設定Panelは同じ対象の再取得でdraftと保留PUTを失わない", {
+  timeout: 15_000,
+}, async (t) => {
+  const componentPath = "/src/components/ai-selection-management-panel.tsx";
+  const hooksPath = "/tests/support/selection-panel-hooks.ts";
+  const root = new URL("../../", import.meta.url);
+  const componentId = normalizePath(
+    fileURLToPath(new URL(`.${componentPath}`, root)),
   );
-  const script = `
-    import assert from 'node:assert/strict';
-    import fs from 'node:fs';
-    import vm from 'node:vm';
-    import {stripTypeScriptTypes} from 'node:module';
-    const original=fs.readFileSync(${JSON.stringify(component)},'utf8');
-    const source=stripTypeScriptTypes(original.slice(0,original.indexOf('  const edited = readSelectionDraft(draft);'))+'return {execute,setDraft,draft,busy,result,notice,linkRequired};}',{mode:'transform'});
-    const states=[], refs=[], effects=[];let stateIndex=0,refIndex=0,effectIndex=0,calls=0,signal,finish;
-    const hooks={useState(initial){const index=stateIndex++;if(!(index in states))states[index]=initial;return[states[index],value=>{states[index]=typeof value==='function'?value(states[index]):value;}];},useRef(initial){const index=refIndex++;return refs[index]??=( {current:initial});},useEffect(effect,deps){const index=effectIndex++;const old=effects[index];if(!old||deps.some((v,i)=>v!==old.deps[i])){old?.cleanup?.();effects[index]={deps,cleanup:effect()};}}};
-    /**
-     * 保留するHTTP代役を一要求へ結合する。
-     * @responsibility 要求数と取消Signalを捕捉して外部通信を行わない。
-     * @trace ERB-IT-021
-     * @precondition 合成PathとSignal。
-     * @stimulus 要求を保留し明示解放する。
-     * @observation 呼出し件数とSignal。
-     * @oracle 再描画で不要取消・再送なし。
-     * @cleanup 親Caseが全Promiseを解放する。
-     * @boundary 自己生成試験内の局所代役／専用Browser。実AIなし。
-     */
-    const pending=async(_path,options)=>{calls++;signal=options.signal;return new Promise(resolve=>{finish=resolve;});};
-    const module=new vm.SourceTextModule(source);
-    const {isGitHostLinkRequired}=await import('./src/api/response.ts');
-    await module.link(specifier=>{
-      const values=specifier==='react'?hooks:specifier.endsWith('mutations.ts')?{requestAiSelectionSave:(repository, token, input, signal, browserSession)=>{assert.equal(repository,'repository.fixture');assert.equal(token,'fixed');assert.equal(Object.hasOwn(input,'expectedIdentity'),false);assert.equal(input.configText,'{"draft":"unsaved"}');assert.equal(browserSession,true);return pending(repository,{signal});}}:specifier.endsWith('queries.ts')?{readWorkbenchQuery:(_purpose,signal,read)=>read(signal)}:specifier.endsWith('ai-selection.ts')?{inspectWorkbenchSelectionResult:(_config,value)=>value,requestAiSelection:async(repository,signal,browserSession)=>{assert.equal(repository,'repository.fixture');assert.equal(browserSession,true);const response=await pending(repository,{signal});return response.json();}}:{WorkbenchPanel:()=>null};
-      if(specifier==='./connection.tsx')values.GitHostConnectionLink=()=>null;
-      if(specifier.endsWith('/response.ts'))Object.assign(values,{readOperationResponse:async(response)=>response.json(),isGitHostLinkRequired});
-      return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value);});
-    });
-    await module.evaluate();
-    const initialRead={status:'available',reason:null,snapshot:{identity:'a'.repeat(64),config:{}}};
-    const props={actionToken:'fixed',repositoryId:'repository.fixture',browserSession:true,allowed:true,initialRead};
-    /**
-     * 同一対象の次描画を再構成する。
-     * @responsibility 実Componentに新しい初期Objectを渡してHook寿命を反証する。
-     * @trace ERB-IT-021
-     * @precondition 局所Hookの配列。
-     * @stimulus Indexを戻して同じComponentを呼ぶ。
-     * @observation draft・busy・操作関数。
-     * @oracle 同じ対象でmount効果を再初期化しない。
-     * @cleanup Case末尾で全効果を終了する。
-     * @boundary 自己生成試験内の局所代役／専用Browser。実AIなし。
-     */
-    const render=()=>{stateIndex=refIndex=effectIndex=0;return module.namespace.AiSelectionManagementPanel({...props,initialRead:structuredClone(initialRead)});};
-    let panel=render();panel.setDraft('{"draft":"unsaved"}');panel=render();assert.equal(panel.draft,'{"draft":"unsaved"}');
-    const saving=panel.execute(true);panel=render();assert.equal(panel.busy,true);assert.equal(panel.draft,'{"draft":"unsaved"}');assert.equal(signal.aborted,false);assert.equal(calls,1);
-    finish({ok:true,json:async()=>({status:'saved',reason:null,snapshot:initialRead.snapshot})});await saving;panel=render();assert.equal(panel.busy,false);assert.equal(panel.result.status,'saved');assert.equal(calls,1);
-    const rejected=panel.execute(true);finish(Response.json({error:'git_host_link_required'},{status:403}));await rejected;panel=render();assert.equal(panel.busy,false);assert.equal(panel.result,null);assert.equal(panel.linkRequired,true);assert.match(panel.notice,/設定を保存していません/u);assert.equal(calls,2);
-    const reading=panel.execute(false);for(const effect of effects)effect.cleanup?.();assert.equal(signal.aborted,true);finish({ok:true,json:async()=>initialRead});await reading;assert.equal(calls,3);
-  `;
-  const result = spawnSync(
-    process.execPath,
-    ["--experimental-vm-modules", "--input-type=module", "-e", script],
-    {
-      cwd: path.resolve(import.meta.dirname, "../.."),
-      encoding: "utf8",
-      windowsHide: true,
-      timeout: 15000,
+  const vite = await createServer({
+    root: fileURLToPath(root),
+    configFile: false,
+    oxc: { jsx: { runtime: "automatic" } },
+    optimizeDeps: { noDiscovery: true, include: [] },
+    ssr: { optimizeDeps: { noDiscovery: true, include: [] } },
+    server: { middlewareMode: true, ws: false, watch: null },
+    appType: "custom",
+    plugins: [
+      {
+        name: "selection-panel-hook-fixture",
+        enforce: "pre",
+        transform(source, id) {
+          if (normalizePath(id) !== componentId) return null;
+          // パネル全体を通常のJSX変換へ渡し、状態と効果の読込みだけを置き換える。
+          const reactImport = /\bfrom\s+(?:"react"|'react')/gu;
+          assert.equal(Array.from(source.matchAll(reactImport)).length, 1);
+          return source.replace(reactImport, `from "${hooksPath}"`);
+        },
+      },
+    ],
+  });
+  t.after(() => vite.close());
+  const hooks = (await vite.ssrLoadModule(
+    hooksPath,
+  )) as typeof import("../support/selection-panel-hooks.ts");
+  const { AiSelectionManagementPanel } = (await vite.ssrLoadModule(
+    componentPath,
+  )) as typeof import("../../src/components/ai-selection-management-panel.tsx");
+  const { GitHostConnectionLink } = (await vite.ssrLoadModule(
+    "/src/components/connection.tsx",
+  )) as typeof import("../../src/components/connection.tsx");
+  const host = "http://workbench.invalid";
+  const location = Object.getOwnPropertyDescriptor(globalThis, "location");
+  Object.defineProperty(globalThis, "location", {
+    configurable: true,
+    value: { origin: host },
+  });
+  t.after(() => {
+    if (location) Object.defineProperty(globalThis, "location", location);
+    else Reflect.deleteProperty(globalThis, "location");
+  });
+
+  const choice = {
+    provider: "codex",
+    model: "fixture",
+    effort: "medium",
+  } as const;
+  const config = {
+    roleDefaults: {
+      executor: choice,
+      independent_reviewer: choice,
+    },
+    workTypes: {},
+    overrides: {},
+  };
+  const draft = JSON.stringify({
+    ...config,
+    workTypes: { edit: { label: "未保存" } },
+  });
+  const snapshot = { config, identity: "a".repeat(64) };
+  const initialRead = { status: "available", reason: null, snapshot } as const;
+  const requests: RequestInit[] = [];
+  let respond: ((response: Response) => void) | undefined;
+  const fetchMock = t.mock.method(
+    globalThis,
+    "fetch",
+    (url: URL, init: RequestInit) => {
+      assert.equal(
+        String(url),
+        `${host}/api/repositories/repository.fixture/ai-selection`,
+      );
+      assert.equal(init.credentials, "same-origin");
+      assert.ok(init.signal);
+      assert.equal(respond, undefined);
+      requests.push(init);
+      return new Promise<Response>((resolve) => {
+        respond = resolve;
+      });
     },
   );
-  assert.equal(result.error, undefined);
-  assert.equal(result.status, 0, result.stderr);
+  const assertRequestCount = (count: number) => {
+    assert.equal(fetchMock.mock.callCount(), count);
+    assert.equal(requests.length, count);
+  };
+  const release = (response: Response) => {
+    assert.ok(respond);
+    const finish = respond;
+    respond = undefined;
+    finish(response);
+  };
+
+  const render = () =>
+    hooks.renderSelectionPanel(() =>
+      AiSelectionManagementPanel({
+        allowed: true,
+        actionToken: "fixed",
+        repositoryId: "repository.fixture",
+        browserSession: true,
+        initialRead: structuredClone(initialRead),
+      }),
+    );
+
+  function* elements(
+    value: unknown,
+  ): Generator<ReactElement<Record<string, unknown>>> {
+    if (Array.isArray(value)) {
+      for (const item of value) yield* elements(item);
+    } else if (isValidElement<Record<string, unknown>>(value)) {
+      yield value;
+      yield* elements(value.props.children);
+    }
+  }
+
+  const observe = () => {
+    const views = Array.from(elements(render()));
+    const textarea = views.find((view) => view.type === "textarea");
+    const form = views.find((view) => view.type === "form");
+    const save = views.find((view) => view.props.name === "saveSelection");
+    const reload = views.find(
+      (view) =>
+        view.type === "button" && view.props.children === "現在の設定を再取得",
+    );
+    const notice = views.find((view) => view.props.role === "status");
+    const savedResult = views.find(
+      (view) =>
+        view.type === "p" &&
+        Array.isArray(view.props.children) &&
+        view.props.children[0] === "saved",
+    );
+    assert.ok(textarea && form && save && reload && notice);
+    return { textarea, form, save, reload, notice, savedResult };
+  };
+  const change = (
+    element: ReactElement<Record<string, unknown>>,
+    value: string,
+  ) => {
+    const { onChange } = element.props;
+    assert.ok(typeof onChange === "function");
+    onChange({ currentTarget: { value } });
+  };
+  const activate = (
+    element: ReactElement<Record<string, unknown>>,
+    name: "onSubmit" | "onClick",
+  ) => {
+    const handler = element.props[name];
+    assert.ok(typeof handler === "function");
+    handler({ preventDefault() {} });
+  };
+  try {
+    change(observe().textarea, draft);
+    assert.equal(observe().textarea.props.value, draft);
+    activate(observe().form, "onSubmit");
+    await timers.setImmediate();
+    const saving = observe();
+    assert.equal(saving.textarea.props.value, draft);
+    assert.equal(saving.save.props.disabled, true);
+    activate(saving.form, "onSubmit");
+    await timers.setImmediate();
+    assertRequestCount(1);
+    assert.equal(requests[0]?.method, "PUT");
+    assert.equal(
+      new Headers(requests[0]?.headers).get("x-crdd-action-token"),
+      "fixed",
+    );
+    assert.equal(requests[0]?.body, `{"config":${draft}}`);
+    assert.equal(requests[0]?.signal?.aborted, false);
+
+    release(
+      Response.json({
+        status: "saved",
+        reason: null,
+        snapshot: { ...snapshot, config: JSON.parse(draft) },
+      }),
+    );
+    await timers.setImmediate();
+    const saved = observe();
+    assert.equal(saved.save.props.disabled, false);
+    assert.ok(Array.isArray(saved.notice.props.children));
+    assert.equal(saved.notice.props.children[0], "保存を確認しました。");
+    assert.ok(saved.savedResult);
+    assertRequestCount(1);
+
+    activate(saved.form, "onSubmit");
+    await timers.setImmediate();
+    release(
+      Response.json({ error: "git_host_link_required" }, { status: 403 }),
+    );
+    await timers.setImmediate();
+    const rejected = observe();
+    assert.ok(Array.isArray(rejected.notice.props.children));
+    assert.match(
+      String(rejected.notice.props.children[0]),
+      /設定を保存していません/u,
+    );
+    assert.ok(
+      Array.from(elements(rejected.notice)).some(
+        (view) => view.type === GitHostConnectionLink,
+      ),
+    );
+    assert.equal(rejected.reload.props.disabled, false);
+    assert.equal(rejected.savedResult, undefined);
+    assertRequestCount(2);
+
+    activate(rejected.reload, "onClick");
+    await timers.setImmediate();
+    assertRequestCount(3);
+    assert.equal(requests[2]?.method ?? "GET", "GET");
+    assert.equal(requests[2]?.signal?.aborted, false);
+    hooks.unmountSelectionPanel();
+    assert.equal(requests[2]?.signal?.aborted, true);
+    release(
+      Response.json({
+        selection: initialRead,
+        catalog: { identity: "fixture", catalog: { models: [] } },
+        additionalHosts: null,
+        canSave: true,
+      }),
+    );
+    await timers.setImmediate();
+    assertRequestCount(3);
+    assert.equal(hooks.observeSelectionPanelUpdatesAfterUnmount(), 0);
+  } finally {
+    hooks.unmountSelectionPanel();
+    if (respond) release(Response.json({}, { status: 503 }));
+    await timers.setImmediate();
+  }
 });
 
 /**
@@ -901,7 +1180,7 @@ test("Mutationは操作を一回だけ送りCacheを回収する", async () => {
         },
         catalog: {
           identity: "fixture",
-          catalog: { contract: "crdd/ai-model-catalog", models: [] },
+          catalog: { models: [] },
         },
         additionalHosts: null,
         canSave: true,
@@ -913,6 +1192,10 @@ test("Mutationは操作を一回だけ送りCacheを回収する", async () => {
     );
     assert.equal(init?.method, "DELETE");
     assert.equal(init?.credentials, calls === 3 ? "same-origin" : "omit");
+    assert.equal(
+      new Headers(init?.headers).get("x-crdd-action-token"),
+      "a".repeat(43),
+    );
     assert.equal(init?.body, undefined);
     if (calls === 2) throw new Error("fixture-secret-never-output");
     return Response.json({ status: "discarded", workspaceId });
@@ -921,7 +1204,13 @@ test("Mutationは操作を一回だけ送りCacheを回収する", async () => {
     const request = { kind: "delete", workspaceId } as const;
     const signal = new AbortController().signal;
     const discard = (browserSession: boolean) =>
-      requestWorkspaceAction("fixture", request, signal, browserSession);
+      requestWorkspaceAction(
+        "fixture",
+        request,
+        "a".repeat(43),
+        signal,
+        browserSession,
+      );
     assert.deepEqual(await discard(false), { status: "discarded" });
     assert.equal(cache?.getAll().length, 0);
     assert.deepEqual(await discard(false), { status: "unknown" });
@@ -995,37 +1284,33 @@ test("管理セッションの変更は対応するREST操作を一回だけ送�
       assert.equal(init.redirect, "error");
       const headers = new Headers(init.headers);
       assert.equal(headers.has("Authorization"), false);
+      assert.equal(headers.get("X-CRDD-Operation-Id"), "operation");
+      assert.equal(headers.get("X-CRDD-Form-Token"), "form-token");
+      assert.equal(headers.has("X-CRDD-Action-Token"), false);
       if (method === "DELETE") {
         assert.equal(init.body, undefined);
-        assert.equal(headers.get("X-CRDD-Operation-Id"), "operation");
-        assert.equal(headers.get("X-CRDD-Action-Token"), "form-token");
         throw new Error("応答喪失");
       }
-      assert.deepEqual(JSON.parse(String(init.body)), {
-        ...body,
-        operationId: "operation",
-        formToken: "form-token",
-      });
+      assert.deepEqual(JSON.parse(String(init.body)), body);
       return new Response(null, { status: 200 });
     },
   );
   const signal = new AbortController().signal;
+  const envelope = { operationId: "operation", formToken: "form-token" };
   try {
     for (const [operation, fields] of cases) {
       const form = new URLSearchParams({
         operation,
         ...fields,
-        operationId: "operation",
-        actionToken: "form-token",
       });
       if (operation === "unregisterRepository")
         await assert.rejects(
-          requestSessionManagementChange(form, signal),
+          requestSessionManagementChange(form, envelope, signal),
           /応答喪失/u,
         );
       else
         assert.equal(
-          (await requestSessionManagementChange(form, signal)).status,
+          (await requestSessionManagementChange(form, envelope, signal)).status,
           200,
         );
     }
@@ -1033,6 +1318,7 @@ test("管理セッションの変更は対応するREST操作を一回だけ送�
       () =>
         requestSessionManagementChange(
           new URLSearchParams({ operation: "unknownOperation" }),
+          envelope,
           signal,
         ),
       /management_unavailable/u,

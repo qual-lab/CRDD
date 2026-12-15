@@ -179,12 +179,12 @@ export type ExecutionOperationRecord = Readonly<{
   recoveryId: string;
   phase: "executing" | "settling" | "terminal";
   resources: OperationResources | null;
-  lease: "held" | "released" | "unknown";
+  lease: "held" | "released";
   execution: Readonly<{
-    providerStart: "not_started" | "started" | "unknown";
-    externalSend: "not_issued" | "issued" | "unknown";
-    sharedWrite: "not_issued" | "possible" | "unknown";
-    ownerEffect: "active" | "disabled" | "unknown";
+    providerStart: "not_started" | "unknown";
+    externalSend: "not_issued" | "unknown";
+    sharedWrite: "not_issued" | "unknown";
+    ownerEffect: "active" | "disabled";
     workspaceReusable: false;
   }>;
   primaryFailure: Readonly<{
@@ -196,7 +196,6 @@ export type ExecutionOperationRecord = Readonly<{
     responseObserved: boolean;
     receiptRecorded: boolean;
     authenticationStatus?: "confirmed" | "unconfirmed" | "unknown";
-    turnCountDiagnostic?: TurnCountDiagnostic;
     commandObservation?: Readonly<{
       exitCode: number | null;
       stdoutBytes: number;
@@ -218,7 +217,7 @@ export type ExecutionOperationRecord = Readonly<{
  * @invariant Provider・Home・五資源を架空値で埋めない。
  * @boundary Repository現在状態と下位の技術観測。
  * @security 保存値は実処置や人間承認を発行しない。
- * @compatibility 最新v2だけ。旧記録はフロントAIが移行する。
+ * @compatibility 現行の形式だけ。旧記録はフロントAIが移行する。
  */
 export type RepairOperationRecord = Readonly<{
   kind: "docker_repair";
@@ -240,7 +239,7 @@ export type RepairOperationRecord = Readonly<{
     checkpoint: RepairDisposalCheckpoint;
   }> | null;
   primaryFailure: Readonly<{
-    stage: "preparation" | "checkpoint" | "repair" | "delivery";
+    stage: "repair";
     reason: string;
   }> | null;
   outcome: Readonly<{
@@ -282,20 +281,11 @@ export type HostOperationRecord = Readonly<{
   resources: OperationResources | null;
   createdAt: string;
   phase: "preparing" | "active" | "terminal";
-  rootIdentity: DirectoryIdentity | null;
-  childIdentities: Readonly<
-    Partial<
-      Record<
-        | "workspace"
-        | "providerHome"
-        | "tmp"
-        | "events"
-        | "projection"
-        | "management",
-        DirectoryIdentity
-      >
-    >
-  >;
+  /**
+   * 操作の一時領域（`.crdd-tmp/tmp/<操作ID>`）の作成時の実体。作成前はnull。
+   * 旧形式の操作Root・子領域の実体は持たず、それらを含む記録は確認不能として扱う。
+   */
+  tmpIdentity: DirectoryIdentity | null;
   cleanup: "not_requested" | "pending" | "confirmed" | "unknown";
 }>;
 
@@ -326,7 +316,7 @@ export type RestartCheckpoint = Readonly<{
  * 明示保持を利用者管理へ引き渡すための固定情報。
  * @responsibility 再判断期限と三用途の非Authority照合値を一つに結合する。
  * @trace ARCH-000008
- * @shape 正規UTC判断時刻、exact7日後の期限、用途別Node実体／null。
+ * @shape 正規UTC判断時刻と用途別Node実体／null。見直し期限は判断時刻の7日後。
  * @invariant receiptの存在だけでは物理保存・引渡し・削除許可を主張しない。
  * @boundary 専用保持候補と既存履歴一行。
  * @security 生Path・Owner・Scope・秘密値を持たない。
@@ -334,7 +324,6 @@ export type RestartCheckpoint = Readonly<{
  */
 export type RepairRetentionReceipt = Readonly<{
   decidedAt: string;
-  reviewAfter: string;
   targets: RepairRetentionTargets;
 }>;
 
@@ -375,17 +364,4 @@ export type RepairSaveRequest = Readonly<{
         purpose: "primary" | "failed" | "auxiliary";
         checkpoint: RepairDisposalCheckpoint;
       }>;
-}>;
-
-/** 拒否されたTurn metadataの非秘密な保存投影。実行許可やADの解析規則は所有しない。 */
-export type TurnCountDiagnostic = Readonly<{
-  valueType:
-    | "missing"
-    | "null"
-    | "boolean"
-    | "number"
-    | "string"
-    | "array"
-    | "object";
-  numberText: string | null;
 }>;

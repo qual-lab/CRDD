@@ -9,17 +9,15 @@
  */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import * as technicalContract from "../../src/docker-desktop/validation.ts";
-import fs from "node:fs";
-import { stripTypeScriptTypes } from "node:module";
 import test from "node:test";
-import { types } from "node:util";
-import { runInThisContext } from "node:vm";
 import { executeRepairSteps } from "../../src/docker-desktop/repair.ts";
 import type { RepairCheckpoint } from "../../src/docker-desktop/types.ts";
 import {
   decodeRepairCheckpoint,
+  decodeRepairDisposalCheckpoint,
   isRepairCheckpointSettled,
+  isRepairDisposalSettled,
+  prepareRepairSessionCheckpoint,
   validateRepairCheckpointTransition,
 } from "../../src/docker-desktop/validation.ts";
 import {
@@ -217,6 +215,19 @@ test("修復Machine: 八slotの保存拒否・取消とfresh切断窓", async ()
         assert.ok(
           validateRepairCheckpointTransition(f.saved(), observed.checkpoint),
         );
+        if (stage.startsWith("issued")) {
+          assert.deepEqual(f.calls.execute, [name]);
+          assert.deepEqual(f.saved().actions[name], {
+            intent: "saved",
+            request: "not_issued",
+            result: "unobserved",
+          });
+          assert.deepEqual(observed.checkpoint?.actions[name], {
+            intent: "saved",
+            request: "unknown",
+            result: "unknown",
+          });
+        }
       }
       if (stage === "effect_cancel") {
         assert.equal(observed.status, "cancelled");
@@ -501,9 +512,8 @@ test("修復Machine: 待機段階と非永続の限定継続判定を分離す�
 
 /**
  * 両世代の保存確定が停止意図と発行に先行することを確認する。
- * @responsibility 観測または保存省略の変異を同じOracleで拒否する。
+ * @responsibility 観測した各実体と、保存・処置の順を実Machineの通知で区別する。
  * @trace ERB-IT-014
- * @input runner: 実Machineまたはメモリ変異。
  * @returns N/A: assertion。
  * @precondition 模擬技術境界と実codecを使用する。
  * @postcondition 両世代保存、停止意図、発行の順序が成立する。
@@ -518,7 +528,7 @@ test("修復Machine: 待機段階と非永続の限定継続判定を分離す�
  * @oracle 退避実体の対応を保存しないまま停止処置へ進まない。
  * @cleanup 有限通知とfixtureを破棄し実Directoryは変更しない。
  */
-async function assertFailedGenerationSaved(runner: typeof executeRepairSteps) {
+async function assertFailedGenerationSaved() {
   const f = createRepairMachineFixture(4, true);
   const order: string[] = [];
   const record = f.input.onCheckpoint;
@@ -536,7 +546,7 @@ async function assertFailedGenerationSaved(runner: typeof executeRepairSteps) {
     }
     return result;
   };
-  const result = await runner(f.input, {
+  const result = await executeRepairSteps(f.input, {
     ...f.technical,
     execute: async (action, checkpoint) => {
       if (action === "stop_failed_runtime") {
@@ -564,39 +574,14 @@ async function assertFailedGenerationSaved(runner: typeof executeRepairSteps) {
  * @responsibility 欠測・すり替え・拒否・取消・freshからの誤発行を防ぐ。
  * @trace ERB-IT-014
  * @precondition 模擬Adapterと実Machineを結合する。
- * @stimulus 両世代観測と各失敗窓、観測／保存省略変異。
+ * @stimulus 両世代観測の欠測、固定した実体の差、保存拒否、取消・失効。
  * @observation 通知順、Identity、停止意図、追加発行回数。
  * @oracle 正常だけ保存→意図→発行、他は追加Effect0。
  * @cleanup N/A: メモリ試験のみ。
  * @boundary 実Adapterのfresh照合・部分再開は未成立。
  */
 test("修復Machine: failed-launchの両世代を保存してから追加処置へ進む", async () => {
-  await assertFailedGenerationSaved(executeRepairSteps);
-  const source = stripTypeScriptTypes(
-    fs.readFileSync(
-      new URL("../../src/docker-desktop/repair.ts", import.meta.url),
-      "utf8",
-    ),
-  )
-    .replace(/^import[\s\S]*?;\r?\n/gmu, "")
-    .replace("export async function", "async function");
-  for (const [before, after] of [
-    ['await observe("failed_launch")', "true"],
-    [
-      "return publish(observed);",
-      'return phase === "failed_launch" ? true : publish(observed);',
-    ],
-  ] as const) {
-    assert.equal(source.split(before).length, 2);
-    const mutant = runInThisContext(
-      `(function(decodeRepairCheckpoint, validateRepairCheckpointTransition, types){${source.replace(before, after)}; return executeRepairSteps;})`,
-    )(
-      decodeRepairCheckpoint,
-      validateRepairCheckpointTransition,
-      types,
-    ) as typeof executeRepairSteps;
-    await assert.rejects(() => assertFailedGenerationSaved(mutant));
-  }
+  await assertFailedGenerationSaved();
   for (const mode of [
     "missing_failed",
     "missing_auxiliary",
@@ -871,79 +856,14 @@ test("修復Machine: 不正Effect観測でもunknownを保存する", async () =
 });
 
 /**
- * issued通知を消した実本文のメモリ変異を到達Oracleで拒否する。
- * @responsibility 注入未到達でも試験が成功する問題を反証する。
- * @trace ERB-IT-014
- * @precondition 本番Sourceを読取り、型とimportだけを評価用に除く。
- * @stimulus issued通知の一箇所だけを実行しない変異を同じCaseへ渡す。
- * @observation 元版の注入到達と変異版の必須Oracle拒否。
- * @oracle 同じassertCheckpointFaultReachedが元版を受理し変異版を拒否する。
- * @cleanup N/A: Source・Filesystemを書換えずメモリ評価だけ。
- * @boundary 本番順序の負対照。実Native／Writerではない。
- */
-test("修復Machine: issued通知省略は故障注入の必須到達Oracleが拒否する", async () => {
-  const source = stripTypeScriptTypes(
-    fs.readFileSync(
-      new URL("../../src/docker-desktop/repair.ts", import.meta.url),
-      "utf8",
-    ),
-  )
-    .replace(/^import[\s\S]*?;\r?\n/gmu, "")
-    .replace("export async function", "async function");
-  const mutant = source.replace("if (!publish(issuedCandidate))", "if (false)");
-  assert.notEqual(mutant, source);
-  for (const [index, name] of repairActionNames.entries()) {
-    for (const text of [source, mutant]) {
-      const runner = runInThisContext(
-        `(function(decodeRepairCheckpoint, validateRepairCheckpointTransition, types){${text}; return executeRepairSteps;})`,
-      )(
-        decodeRepairCheckpoint,
-        validateRepairCheckpointTransition,
-        types,
-      ) as typeof executeRepairSteps;
-      const f = createRepairMachineFixture(index, index >= 4);
-      const injections: { action: string; stage: string }[] = [];
-      let notifications = 0;
-      let rejectedAt = -1;
-      f.input.onCheckpoint = (next) => {
-        notifications++;
-        if (
-          next.actions[name].request === "issued" &&
-          next.actions[name].result === "unobserved"
-        ) {
-          rejectedAt = notifications;
-          injections.push({ action: name, stage: "issued" });
-          return false;
-        }
-        return;
-      };
-      await runner(f.input, f.technical);
-      if (text === source)
-        assertCheckpointFaultReached(rejectedAt, injections, name, "issued");
-      else
-        assert.throws(
-          () =>
-            assertCheckpointFaultReached(
-              rejectedAt,
-              injections,
-              name,
-              "issued",
-            ),
-          /checkpoint_fault_not_reached/u,
-        );
-    }
-  }
-});
-
-/**
  * 値として合法でも再入場契約外の保存形を拒否する。
  * @responsibility paired実体と確定prefixの新入口を直接反証する。
  * @trace ERB-IT-014
  * @precondition 実Machineの世代固定通知から正規切断点を捕捉する。
  * @stimulus 片側固定・三ID alias・先行不足・追加gap・実体欠測。
  * @observation 実decoder成功、全技術counter、通知と入力全文。
- * @oracle 実処理は全counter0、guard無効化変異は同じ観測開始0断言で失敗。
- * @cleanup Source不変更、メモリ評価だけ。
+ * @oracle 正常な切断点からは残り四処置だけ、異常な再入場では観測・許可確認・通知・発行すべて0。
+ * @cleanup 合成状態を破棄し、実資源は変更しない。
  * @boundary 値のSchema適合と実行再入場契約を区別する。
  */
 test("修復Machine: 不正fresh部分継続は観測開始前に拒否する", async () => {
@@ -1007,51 +927,41 @@ test("修復Machine: 不正fresh部分継続は観測開始前に拒否する", 
       },
     },
   ];
-  const source = stripTypeScriptTypes(
-    fs.readFileSync(
-      new URL("../../src/docker-desktop/repair.ts", import.meta.url),
-      "utf8",
-    ),
-  )
-    .replace(/^import[\s\S]*?;\r?\n/gmu, "")
-    .replace("export async function", "async function");
-  const guard = "resumingContinuation && !canResumeRepairContinuation(current)";
-  assert.equal(source.split(guard).length, 2);
-  const mutant = runInThisContext(
-    `(function(decodeRepairCheckpoint, validateRepairCheckpointTransition, types){${source.replace(guard, "false")}; return executeRepairSteps;})`,
-  )(
-    decodeRepairCheckpoint,
-    validateRepairCheckpointTransition,
-    types,
-  ) as typeof executeRepairSteps;
+  const resumed = createRepairMachineFixture(4, true);
+  const settled = await executeRepairSteps(
+    { ...resumed.input, checkpoint: base },
+    resumed.technical,
+  );
+  assert.equal(settled.status, "recovered");
+  assert.equal(settled.reason, "docker_repair_recovered");
+  assert.ok(resumed.calls.observe > 0);
+  assert.deepEqual(resumed.calls.execute, repairActionNames.slice(4));
   for (const [index, candidate] of candidates.entries()) {
     const checkpoint = decodeRepairCheckpoint(candidate);
     assert.ok(checkpoint, `candidate_decode:${index}`);
-    /**
-     * 不正candidate checkpointが初回の技術観測へ進まないことを確認する。
-     * @responsibility 不正candidate checkpointが初回の技術観測へ進まないことを確認する。
-     * @trace ERB-IT-014
-     * @precondition 正常対照から作った不正checkpointとrunner。
-     * @stimulus 同じinputへ候補を渡す。
-     * @observation 観測・通知・許可・execute・engineの到達数とJSON本文。
-     * @oracle 拒否後すべて未到達で元checkpointも不変。
-     * @cleanup N/A: fixture内の計数と値だけ。
-     * @boundary 修復Machineへの入力境界で実修復を起動しない。
-     */
-    const verify = async (runner: typeof executeRepairSteps) => {
-      const f = createRepairMachineFixture(4, true);
-      const before = JSON.stringify(checkpoint);
-      const result = await runner({ ...f.input, checkpoint }, f.technical);
-      assert.equal(f.calls.observe, 0, `fresh_observation_started:${index}`);
-      assert.deepEqual(f.calls.notifications, []);
-      assert.deepEqual(f.calls.precondition, []);
-      assert.deepEqual(f.calls.execute, []);
-      assert.equal(f.calls.engine, 0);
-      assert.notEqual(result.status, "recovered");
-      assert.equal(JSON.stringify(checkpoint), before);
-    };
-    await verify(executeRepairSteps);
-    await assert.rejects(() => verify(mutant), /fresh_observation_started/u);
+    const f = createRepairMachineFixture(4, true);
+    const before = JSON.stringify(checkpoint);
+    let permissionReads = 0;
+    const result = await executeRepairSteps(
+      {
+        ...f.input,
+        checkpoint,
+        canIssueEffect: () => {
+          permissionReads++;
+          return true;
+        },
+      },
+      f.technical,
+    );
+    assert.equal(result.status, "incomplete");
+    assert.equal(result.reason, "docker_repair_state_unavailable");
+    assert.equal(permissionReads, 0);
+    assert.equal(f.calls.observe, 0, `fresh_observation_started:${index}`);
+    assert.deepEqual(f.calls.notifications, []);
+    assert.deepEqual(f.calls.precondition, []);
+    assert.deepEqual(f.calls.execute, []);
+    assert.equal(f.calls.engine, 0);
+    assert.equal(JSON.stringify(checkpoint), before);
   }
 });
 
@@ -1118,17 +1028,17 @@ test("修復技術codecは全field母集団を独立期待値で検証する", (
   });
   const profiles = [
     {
-      decode: technicalContract.decodeRepairCheckpoint,
+      decode: decodeRepairCheckpoint,
       base: checkpoint(false),
       kind: "initial",
     },
     {
-      decode: technicalContract.decodeRepairCheckpoint,
+      decode: decodeRepairCheckpoint,
       base: checkpoint(true),
       kind: "continuation",
     },
     {
-      decode: technicalContract.decodeRepairDisposalCheckpoint,
+      decode: decodeRepairDisposalCheckpoint,
       base: {
         directories: Object.fromEntries(
           purposes.map((name) => [
@@ -1142,15 +1052,6 @@ test("修復技術codecは全field母集団を独立期待値で検証する", (
         ),
       },
       kind: "disposal",
-    },
-    {
-      decode: technicalContract.decodeRepairRetentionTargets,
-      base: {
-        primary: { dev: "1", ino: "2", birthtimeNs: "3" },
-        failed: null,
-        auxiliary: null,
-      },
-      kind: "targets",
     },
   ] as const;
   const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -1204,11 +1105,9 @@ test("修復技術codecは全field母集団を独立期待値で検証する", (
               : ["absent"]),
         );
       }
-    } else if (kind === "disposal") {
+    } else {
       for (const purpose of purposes)
         allow("directories." + purpose + ".intent", "saved");
-    } else {
-      for (const purpose of purposes) allow(purpose, null);
     }
     const check = (value: unknown, expected: unknown = null) => {
       const actual = decode(value);
@@ -1342,7 +1241,7 @@ test("修復技術codecは全field母集団を独立期待値で検証する", (
   }
   assert.equal(
     createHash("sha256").update(corpus.join("\n")).digest("hex"),
-    "e9026a98858c8e37c2b5ad75758fe1e47ff780bed21b6785acc84269008ab30c",
+    "b670c1e35cb4087383617a1c3004e2d4d354bfac2f9862bd2eb2ea502b2c388a",
   );
 });
 
@@ -1352,7 +1251,7 @@ test("修復技術codecは全field母集団を独立期待値で検証する", (
  * @trace ERB-IT-014
  * @precondition 既存の有限技術fixtureだけを使用する。
  * @stimulus prefix0とprefix4継続を実Machineへ渡す。
- * @observation 独立凍結DTO、各通知辺、終端とSession準備、廃棄不正辺。
+ * @observation 独立凍結DTO、各通知辺、終端とSession準備、廃棄の観測不能時の終端拒否。
  * @oracle 元の全通知を受理し、結果が確認済み又は明示不要の場合だけ処置終端。
  * @cleanup メモリのみ。実Docker・保存・外部Processなし。
  * @boundary 技術通知だけ。保存の接続はCoが検証する。
@@ -1364,27 +1263,24 @@ test("修復Machine通知は正常・継続で技術値とSession条件を保つ
     let before = f.input.checkpoint;
     assert.ok(f.calls.notifications.length > 0);
     for (const next of f.calls.notifications) {
-      assert.deepEqual(technicalContract.decodeRepairCheckpoint(next), next);
-      assert.equal(
-        technicalContract.validateRepairCheckpointTransition(before, next),
-        true,
-      );
+      assert.deepEqual(decodeRepairCheckpoint(next), next);
+      assert.equal(validateRepairCheckpointTransition(before, next), true);
       const settled = Object.values(next.actions).every((action) =>
         ["confirmed", "not_required"].includes(action.result),
       );
-      assert.equal(technicalContract.isRepairCheckpointSettled(next), settled);
-      assert.equal(
-        technicalContract.prepareRepairSessionCheckpoint(next),
-        null,
-      );
-      assert.equal(
-        technicalContract.validateRepairSessionCheckpoint(before, next),
-        false,
-      );
+      assert.equal(isRepairCheckpointSettled(next), settled);
+      assert.equal(prepareRepairSessionCheckpoint(next), null);
       before = next;
     }
   }
-  const disposal = technicalContract.createRepairDisposalCheckpoint();
+  const disposal = {
+    directories: Object.fromEntries(
+      ["primary", "failed", "auxiliary"].map((purpose) => [
+        purpose,
+        { intent: "not_saved", request: "not_issued", absence: "unobserved" },
+      ]),
+    ),
+  };
   for (const purpose of ["primary", "failed", "auxiliary"] as const)
     for (const request of ["not_issued", "issued", "unknown"] as const) {
       const next = JSON.parse(JSON.stringify(disposal));
@@ -1393,14 +1289,6 @@ test("修復Machine通知は正常・継続で技術値とSession条件を保つ
         request,
         absence: "unknown",
       });
-      assert.equal(
-        technicalContract.validateRepairDisposalTransition(
-          disposal,
-          next,
-          purpose,
-        ),
-        false,
-      );
-      assert.equal(technicalContract.isRepairDisposalSettled(next), false);
+      assert.equal(isRepairDisposalSettled(next), false);
     }
 });

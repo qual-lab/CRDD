@@ -11,10 +11,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { spawnSync, execFileSync } from "node:child_process";
 import test from "node:test";
-import { runSemanticCoverage } from "../../src/index.ts";
+import { runSemanticCoverage } from "../../src/cli/semantic.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 /**
  * 不正引数をRepository観測前に拒否する。
@@ -83,14 +83,10 @@ test("Semantic公開入口は不正引数と未検証Rootを成功へ丸めな�
  * @cleanup この試験が作ったRootだけをfinallyで回収する。
  * @boundary Related 2 Blocks: 公開CLI→Domain→実Filesystem。
  */
-test("Semantic公開CLIは表示と明示保存を分け失敗後のSnapshotを保持する", () => {
-  const repositoryRoot = path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "../../../..",
-  );
-  const parent = path.join(repositoryRoot, ".crdd", "tests");
-  fs.mkdirSync(parent, { recursive: true });
-  const root = fs.mkdtempSync(path.join(parent, "semantic-command-"));
+test("Host Process: Semantic公開CLIは表示と明示保存を分け失敗後のSnapshotを保持する", () => {
+  // 試験領域は実体を確かめた`.crdd-tmp/tests`の直下にだけ作り、同じ実体だけを片付ける。
+  const area = createRepositoryTestDirectory("semantic-command-");
+  const root = area.path;
   try {
     execFileSync("git", ["init", "--quiet", root], { windowsHide: true });
     fs.mkdirSync(path.join(root, "40_Develop"));
@@ -152,13 +148,7 @@ test("Semantic公開CLIは表示と明示保存を分け失敗後のSnapshotを�
       "--quality",
       "07_Quality/Definitions/QA-000001/quality_definition.md",
     ];
-    const cli = path.join(
-      repositoryRoot,
-      "40_Develop",
-      "checker",
-      "bin",
-      "checker.ts",
-    );
+    const cli = path.resolve(import.meta.dirname, "../../bin/checker.ts");
     const view = spawnSync(
       process.execPath,
       [cli, "--semantic", "--root", root, ...inputs],
@@ -293,7 +283,7 @@ test("Semantic公開CLIは表示と明示保存を分け失敗後のSnapshotを�
     assert.equal(fs.statSync(target).isDirectory(), true);
     assert.deepEqual(fs.readdirSync(registry), ["explicit-coverage.json"]);
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    area.cleanup();
     assert.equal(fs.existsSync(root), false);
   }
 });

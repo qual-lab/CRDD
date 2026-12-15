@@ -23,7 +23,7 @@ import test from "node:test";
  * @cleanup 同期fixture子終了。実Native・WSL・Docker資源は取得しない。
  * @boundary 公開入口と合成Process結果。実環境観測とは区別する。
  */
-test("backend観測は固定二操作だけを発行し失敗と未対応をunknownへ閉じる", {
+test("Windows Only: backend観測は固定二操作だけを発行し失敗と未対応をunknownへ閉じる", {
   skip: process.platform !== "win32",
 }, () => {
   for (const scenario of [

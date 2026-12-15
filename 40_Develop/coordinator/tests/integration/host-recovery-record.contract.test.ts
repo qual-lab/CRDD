@@ -17,7 +17,6 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { readWorkHostRecovery } from "@qual-lab/crdd-execution-model";
-import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
 import { createDoctorIsolationOperation } from "../../src/lifecycle/environment.ts";
 import {
   acquireWorkHostRecoveryGeneration,
@@ -29,22 +28,28 @@ import {
   createHostNamespaceFixture,
   prepareFixtureRecovery,
 } from "../support/recovery-repository.ts";
+import { testEnvironmentOf } from "../support/repository-environment.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 const modules = {
   operation: new URL("../../src/lifecycle/host.ts", import.meta.url).href,
   coordinator: new URL("../../src/index.ts", import.meta.url).href,
   environment: new URL("../../src/lifecycle/environment.ts", import.meta.url)
     .href,
+  isolation: import.meta.resolve("@qual-lab/crdd-docker-isolation"),
   executor: import.meta.resolve("@qual-lab/crdd-executor"),
   model: import.meta.resolve("@qual-lab/crdd-execution-model"),
-  repository: new URL(import.meta.resolve("@qual-lab/crdd-version-control"))
-    .href,
+  repository: new URL("../support/git-repository.ts", import.meta.url).href,
+  environmentSupport: new URL(
+    "../support/repository-environment.ts",
+    import.meta.url,
+  ).href,
 };
 // 現行Probeの記録準備。生存中と終了済みのケースで同じ準備処理を通す。
 const workProbeSetup = `
 function probeResources() {
   const snapshot = { resources: [{ key: "probe", identity: { kind: "container", dockerId: null,
-    name: "crdd-fixture-probe", ownershipLabel: "crdd.coordinator.probe=fixture" },
+    name: "crdd-fixture-probe", ownershipLabel: "crdd.executor.probe=fixture" },
     request: "not_issued", configuration: { image: null, command: null, environmentNames: null, mounts: null, networks: null, internal: null } }] };
   const cleanup = { cleanupOrder: ["probe"], setupTimeoutMs: 1000, unreceiptedAbsence: "retain", verifyLabelAbsence: true };
   const receipt = { resources: snapshot.resources.map(item => ({ ...item, request: "issued",
@@ -74,14 +79,15 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import * as hostOperations from ${JSON.stringify(modules.operation)};
-import { getRepository, resolveVerifiedRepositoryRoot } from ${JSON.stringify(modules.repository)};
+import { getTestRepository, resolveTestRepositoryRoot } from ${JSON.stringify(modules.repository)};
 import { applyResourceEvent } from ${JSON.stringify(modules.model)};
+import { testEnvironmentOf } from ${JSON.stringify(modules.environmentSupport)};
 ${workProbeSetup}
 const [root, scenario] = process.argv.slice(2);
-const located = getRepository(root);
+const located = getTestRepository(root);
 assert.equal(located.status, "completed");
-const { recoveryId } = prepareWorkProbe({ root: located.capability, purpose: "isolation_probe",
-  recordingCurrent: () => resolveVerifiedRepositoryRoot(located.capability) === root }, scenario);
+const { recoveryId } = prepareWorkProbe({ root: testEnvironmentOf(located.capability), purpose: "isolation_probe",
+  recordingCurrent: () => resolveTestRepositoryRoot(located.capability) === root }, scenario);
 const operationId = recoveryId.slice("host-operation.".length);
 const lock = path.join(root, ".crdd", "lock", "coordinator.host-operation." + operationId + ".lock");
 const bytes = fs.readFileSync(lock);
@@ -97,26 +103,28 @@ import path from "node:path";
 import { mock } from "node:test";
 import { syncBuiltinESMExports } from "node:module";
 import { spawnSync } from "node:child_process";
+import { createTestRepositoryEnvironmentFrom, registerTestRepositoryIgnore, requireTestIsolationSettings, testEnvironmentOf } from ${JSON.stringify(modules.environmentSupport)};
 import * as hostOperations from ${JSON.stringify(modules.operation)};
 import { readWorkHostRecovery, prepareWorkMaintenanceStorage, applyResourceEvent } from ${JSON.stringify(modules.model)};
-import { getRepository, resolveVerifiedRepositoryRoot } from ${JSON.stringify(modules.repository)};
+import { getTestRepository, resolveTestRepositoryRoot } from ${JSON.stringify(modules.repository)};
 ${workProbeSetup}
 const root = process.argv[2], scenario = process.argv[3];
 const absentBeforeCleanup = process.argv[4] === "absent_before_cleanup";
 fs.mkdirSync(path.join(root, ".git", "refs", "heads"), { recursive: true });
 fs.mkdirSync(path.join(root, ".git", "info"));
-fs.writeFileSync(path.join(root, ".git", "info", "exclude"), ".crdd/\\n");
+fs.writeFileSync(path.join(root, ".git", "info", "exclude"), "/.crdd/\\n/.crdd-tmp/\\n");
 fs.writeFileSync(path.join(root, ".git", "config"), "[core]\\nrepositoryformatversion = 0\\nbare = false\\n");
 fs.writeFileSync(path.join(root, ".git", "HEAD"), "ref: refs/heads/main\\n");
 fs.writeFileSync(path.join(root, ".git", "refs", "heads", "main"), "1".repeat(40)+"\\n");
-const located = getRepository(root);
+const located = getTestRepository(root);
 assert.equal(located.status, "completed");
-const repository = located.capability;
+const isolationSettings = requireTestIsolationSettings();
+const repository = createTestRepositoryEnvironmentFrom(located.capability, root, { isolationSettings });
 const input = { root: repository, purpose: "isolation_probe",
-  recordingCurrent: () => resolveVerifiedRepositoryRoot(repository) === root };
+  recordingCurrent: () => resolveTestRepositoryRoot(located.capability) === root };
 const workStorage = hostOperations.recoveryStorageInput(hostOperations.borrowCoordinatorRecoveryRepository(repository));
 assert.deepEqual(prepareWorkMaintenanceStorage(workStorage,
-  () => hostOperations.prepareExecutionStorageIgnore(repository), input.recordingCurrent, input.recordingCurrent), { status: "ready" });
+  () => registerTestRepositoryIgnore(repository), input.recordingCurrent, input.recordingCurrent), { status: "ready" });
 const mkdir = fs.mkdirSync.bind(fs), rename = fs.renameSync.bind(fs), readFile = fs.readFileSync.bind(fs);
 const liveOwner = scenario === "probe_reentry_live_owner";
 let finishedOwner;
@@ -136,8 +144,8 @@ const recoveryId = workOwner?.recoveryId ?? finishedOwner.recoveryId;
 const operationId = recoveryId.slice("host-operation.".length);
 const stateFile = path.join(root, ".crdd", "recovery", "host-operation.repository." + operationId + ".json");
 const owned = workOwner?.owned ?? (() => {
-  const directory = path.join(root, ".crdd", "coordinator", operationId);
-  return { root: directory, directories: { management: path.join(directory, "management") } };
+  const directory = path.join(root, ".crdd-tmp", "tmp", operationId);
+  return { root: directory, directories: { tmp: directory } };
 })();
 const host = () => {
   const result = readWorkHostRecovery(workStorage, recoveryId);
@@ -145,8 +153,12 @@ const host = () => {
   return result.record;
 };
 assert.equal(recoveryId, host().recoveryId);
-assert.equal(owned.root, path.join(root, ".crdd", "coordinator", host().operationId));
-assert.equal(Object.keys(host().childIdentities).length, 6);
+// 操作の作業場所は一時領域だけで、記録はその実体だけを持つ。
+assert.equal(owned.root, path.join(root, ".crdd-tmp", "tmp", host().operationId));
+assert.ok(host().tmpIdentity);
+assert.equal("childIdentities" in host(), false);
+assert.equal("rootIdentity" in host(), false);
+assert.equal(fs.existsSync(path.join(owned.root, "events")), false);
 assert.equal(host().phase, "active");
 assert.equal(fs.existsSync(path.join(owned.root, ".coordinator-owned")), false);
 assert.equal("hostPaths" in host(), false);
@@ -159,9 +171,9 @@ const rejectOperation = (name) => () => {
   throw Error("unexpected_probe_operation: " + name);
 };
 let checkpointError;
-const displaced = path.join(root, "probe-management-before-replacement");
+const displaced = path.join(root, "probe-tmp-before-replacement");
 const displacedHost = path.join(root, "probe-host-before-cleanup");
-const managementPath = owned.directories.management;
+const temporaryPath = owned.root;
 const readProbeFile = () => JSON.parse(readFile(stateFile, "utf8"));
 const previousBytes = readFile(stateFile);
 const previous = JSON.parse(previousBytes);
@@ -173,8 +185,6 @@ const cleanupPublicationModes = new Set([
 ]);
 const cleanupIdentityModes = new Map([
   ["probe_cleanup_root_replaced", owned.root],
-  ["probe_cleanup_child_replaced", path.join(owned.root, "workspace")],
-  ["probe_cleanup_unknown_child", path.join(owned.root, "unknown-child")],
 ]);
 const publicationFault = cleanupPublicationModes.has(scenario);
 const changedIdentity = cleanupIdentityModes.get(scenario);
@@ -213,7 +223,7 @@ if (scenario === "probe_reentry") {
     hostOperations.acquireWorkHostRecoveryGeneration(repository, id, input.recordingCurrent, "isolation_probe");
   const foreign = recoveryId === "host-operation.OP-999999"
     ? "host-operation.OP-999998" : "host-operation.OP-999999";
-  const borrow = hostOperations.borrowHostRecoveryManagementDirectory;
+  const borrow = hostOperations.borrowHostRecoveryOwner;
   const open = fs.openSync.bind(fs);
   let unreadableReads = 0;
   const denyRead = mock.method(fs, "openSync", (file, ...args) => {
@@ -245,7 +255,7 @@ if (scenario === "probe_reentry") {
     assert.equal(hostOperations.releaseHostOperationRecoveryGeneration(proxy), false);
     assert.equal(borrow(foreign, first), null);
     assert.equal(hostOperations.recoverOwnedHostDirectories(foreign, first).outcome.status, "blocked");
-    assert.equal(before?.directory, managementPath);
+    assert.ok(before);
     assert.equal(before.assertCurrent(), true);
   } finally {
     assert.equal(await hostOperations.releaseHostOperationRecoveryGeneration(first), true);
@@ -256,22 +266,22 @@ if (scenario === "probe_reentry") {
   assert.ok(second);
   try {
     const current = borrow(recoveryId, second);
-    assert.equal(current?.directory, managementPath);
+    assert.ok(current);
     assert.equal(current.assertCurrent(), true);
-    const initial = filesystemIdentity(managementPath);
-    rename(managementPath, displaced);
+    const initial = filesystemIdentity(temporaryPath);
+    rename(temporaryPath, displaced);
     try {
-      mkdir(managementPath);
+      mkdir(temporaryPath);
       try {
         assert.equal(current.assertCurrent(), false);
         assert.equal(borrow(recoveryId, second), null);
         assert.deepEqual(filesystemIdentity(displaced).slice(0, 2), initial.slice(0, 2));
         assert.deepEqual(readFile(stateFile), previousBytes);
       } finally {
-        fs.rmdirSync(managementPath);
+        fs.rmdirSync(temporaryPath);
       }
     } finally {
-      rename(displaced, managementPath);
+      rename(displaced, temporaryPath);
     }
     assert.equal(current.assertCurrent(), true);
   } finally {
@@ -280,14 +290,22 @@ if (scenario === "probe_reentry") {
   assert.deepEqual(readFile(stateFile), previousBytes);
   assert.equal(before.assertCurrent(), false);
 }
-const injected = mock.module(executorUrl, { namedExports: {
-  createExecutor: rejectOperation("createExecutor"),
-  inspectResources: rejectOperation("inspectResources"),
+const isolationUrl = ${JSON.stringify(modules.isolation)};
+const isolation = await import(isolationUrl);
+const environmentFixture = mock.module(isolationUrl, { namedExports: {
+  ...isolation,
   restartDockerEnvironment: rejectOperation("restartDockerEnvironment"),
   startDockerEnvironment: rejectOperation("startDockerEnvironment"),
+} });
+const { acquireProviderHomeLock, readProviderHomeLockRequest } = await import(executorUrl);
+const injected = mock.module(executorUrl, { namedExports: {
+  acquireProviderHomeLock,
+  readProviderHomeLockRequest,
+  createExecutor: rejectOperation("createExecutor"),
+  inspectResources: rejectOperation("inspectResources"),
   cleanupResources(target, _settings, callbacks) {
     try {
-      assert.equal(target?.managementDirectory, managementPath);
+      assert.equal("managementDirectory" in target, false);
       assert.deepEqual(target.resources, receipt);
     } catch {
       return rejectOperation("cleanupResources")();
@@ -295,8 +313,8 @@ const injected = mock.module(executorUrl, { namedExports: {
     notifications++;
     return { cancel: async () => {}, completion: (async () => {
       callbacks.onCleanupSubmitting();
-      if (scenario === "probe_reentry_replaced_management") {
-        rename(managementPath, displaced); mkdir(managementPath);
+      if (scenario === "probe_reentry_replaced_tmp") {
+        rename(temporaryPath, displaced); mkdir(temporaryPath);
         faultObserved = true;
       }
       if (scenario === "probe_reentry_changed_record") {
@@ -326,13 +344,11 @@ const injected = mock.module(executorUrl, { namedExports: {
         beforeCleanup = readFile(stateFile);
         assert.equal(JSON.parse(beforeCleanup).record.cleanup, "not_requested");
         if (changedIdentity) {
-          if (scenario !== "probe_cleanup_unknown_child") {
-            const original = path.join(root, "host-before-identity-change");
-            const identityBeforeMove = filesystemIdentity(changedIdentity);
-            rename(changedIdentity, original);
-            assert.deepEqual(filesystemIdentity(original), identityBeforeMove);
-            checkedDirectories.set(original, identityBeforeMove);
-          }
+          const original = path.join(root, "host-before-identity-change");
+          const identityBeforeMove = filesystemIdentity(changedIdentity);
+          rename(changedIdentity, original);
+          assert.deepEqual(filesystemIdentity(original), identityBeforeMove);
+          checkedDirectories.set(original, identityBeforeMove);
           mkdir(changedIdentity);
           checkedDirectories.set(changedIdentity, filesystemIdentity(changedIdentity));
           faultObserved = true;
@@ -416,7 +432,7 @@ if (publicationFault || changedIdentity) {
 }
 try {
   const { recoverExecution } = await import(${JSON.stringify(modules.coordinator)});
-  const recover = () => recoverExecution({ recoveryId }, { rootCapability: repository }, new AbortController().signal);
+  const recover = () => recoverExecution({ recoveryId }, { environment: repository }, new AbortController().signal);
   const result = await (async () => {
     if (!authorizationLost) return recover();
     const { recoverDockerIsolationProbe } = await import(${JSON.stringify(modules.environment)});
@@ -428,7 +444,7 @@ try {
       purpose: borrowed.purpose,
       revalidate: () => recoveryAuthorized && borrowed.revalidate(),
     });
-    const stopped = await recoverDockerIsolationProbe(recoveryId, sameRepository);
+    const stopped = await recoverDockerIsolationProbe(recoveryId, sameRepository, undefined, isolationSettings);
     assert.deepEqual(readWorkHostRecovery(hostOperations.recoveryStorageInput(sameRepository), recoveryId), {
       status: "unconfirmed", lockReleased: false,
     });
@@ -500,7 +516,7 @@ try {
     assert.equal(await hostOperations.releaseHostOperationRecoveryGeneration(next), true);
   } else {
     assert.equal(notifications, ["probe_reentry_missing_receipt", "probe_reentry_live_owner"].includes(scenario) ? 0 : 1);
-    assert.equal(faultObserved, ["probe_reentry_save_refused", "probe_reentry_replaced_management", "probe_reentry_changed_record"].includes(scenario));
+    assert.equal(faultObserved, ["probe_reentry_save_refused", "probe_reentry_replaced_tmp", "probe_reentry_changed_record"].includes(scenario));
     assert.equal(savedBeforeCleanup, false);
     assert.equal(result.status, "blocked", JSON.stringify(result));
     assert.equal(result.recoveryId, recoveryId);
@@ -530,13 +546,14 @@ try {
       assert.equal(candidate.record.resources.checkpoints[0].observation, "absent");
     }
     assert.ok(fs.lstatSync(owned.root).isDirectory());
-    if (scenario === "probe_reentry_replaced_management") assert.ok(fs.lstatSync(displaced).isDirectory());
+    if (scenario === "probe_reentry_replaced_tmp") assert.ok(fs.lstatSync(displaced).isDirectory());
   }
   assert.deepEqual(unexpectedOperations, []);
 } finally {
-  if (fs.existsSync(displaced)) { fs.rmdirSync(managementPath); rename(displaced, managementPath); }
+  if (fs.existsSync(displaced)) { fs.rmdirSync(temporaryPath); rename(displaced, temporaryPath); }
   if (fs.existsSync(displacedHost)) rename(displacedHost, owned.root);
   injected.restore();
+  environmentFixture.restore();
   mock.restoreAll(); syncBuiltinESMExports();
 }
 process.stdout.write(JSON.stringify({ scenario, absentBeforeCleanup, complete: true }));
@@ -563,15 +580,13 @@ const probeScenarios = [
   "probe_reentry_process_unknown",
   "probe_reentry_cleanup_unknown",
   "probe_reentry_save_refused",
-  "probe_reentry_replaced_management",
+  "probe_reentry_replaced_tmp",
   "probe_reentry_changed_record",
   "probe_cleanup_intent_refused",
   "probe_cleanup_intent_response_lost",
   "probe_cleanup_intent_authorization_lost",
   "probe_cleanup_identity_unknown_after_intent",
   "probe_cleanup_root_replaced",
-  "probe_cleanup_child_replaced",
-  "probe_cleanup_unknown_child",
 ] as const;
 const absentBeforeCleanupScenarios = [
   "probe_cleanup_intent_refused",
@@ -583,12 +598,10 @@ for (const [scenario, absence] of [
   ...absentBeforeCleanupScenarios.map((scenario) => [scenario, true] as const),
 ]) {
   const label = absence ? `${scenario} (Root不在)` : scenario;
-  test(`Host Windows: EM Host記録と実体の閉包: ${label}`, (sub) => {
+  test(`Host Process: EM Host記録と実体の閉包: ${label}`, (sub) => {
     const directory = createRepositoryTestDirectory("host-probe-recovery-");
-    let completed = false;
-    sub.after(() => {
-      if (completed) directory.cleanup();
-    });
+    // 子は同期実行で終了済みのため、成否にかかわらず今回の試験Rootを回収する。
+    sub.after(() => directory.cleanup());
     const result = spawnSync(
       process.execPath,
       [
@@ -609,7 +622,6 @@ for (const [scenario, absence] of [
       absentBeforeCleanup: absence,
       complete: true,
     });
-    completed = true;
   });
 }
 
@@ -629,7 +641,7 @@ test("分割Probeは作成したHostと同じ回復参照を返す", {
   const { input, parent } = createHostNamespaceFixture(t);
   const seen = new Set<string>();
   for (let attempt = 0; attempt < 2; attempt++) {
-    const owned = createDoctorIsolationOperation(input.root);
+    const owned = createDoctorIsolationOperation(testEnvironmentOf(input.root));
     try {
       const recoveryId = getOwnedHostRecoveryId(owned);
       assert.equal(owned.hostRecoveryId, recoveryId);
@@ -651,17 +663,61 @@ test("分割Probeは作成したHostと同じ回復参照を返す", {
   }
 });
 
+/**
+ * 一時領域の親が差し替えられた場合に、その下の`ENOENT`で清掃を確定しないことを確認する。
+ * @trace ERB-IT-003
+ * @precondition 試験が作成したRepositoryで診断Hostを作り、一時領域を消してから親（`.crdd-tmp/tmp`）を別のディレクトリへのリンクに差し替える。
+ * @stimulus 同じHostの清掃を呼ぶ。次に親を元のディレクトリへ戻して、同じHostの清掃を再び呼ぶ。
+ * @observation 清掃の成否と、Host記録の段階・清掃状態・回復参照。
+ * @oracle 親がリンクの間は終端にせず、同じ回復参照の記録を残す。親が正規で一時領域が確かにない場合だけ終端する。
+ * @cleanup 差し替えたリンクとリンク先を外し、試験領域を片付ける。
+ * @boundary Coordinator→既存Node Owner→Node Filesystem。
+ */
+test("一時領域の親がリンクなら、その下の不存在で清掃を確定しない", {
+  timeout: 120_000,
+}, (t) => {
+  const { input, parent, root } = createHostNamespaceFixture(t);
+  const owned = createDoctorIsolationOperation(testEnvironmentOf(input.root));
+  const recoveryId = getOwnedHostRecoveryId(owned);
+  const record = () => {
+    const observed = readWorkHostRecovery(
+      prepareFixtureRecovery(input.root),
+      recoveryId,
+    );
+    assert.equal(observed.status, "recorded");
+    return observed.record;
+  };
+  fs.rmSync(owned.root, { recursive: true });
+  const foreign = path.join(root, "foreign-temporary-area");
+  const original = `${parent}.original`;
+  fs.mkdirSync(foreign);
+  fs.renameSync(parent, original);
+  fs.symlinkSync(foreign, parent, "junction");
+  try {
+    assert.throws(() => cleanupOwnedOperationDirectories(owned));
+    assert.notEqual(record().phase, "terminal");
+    assert.notEqual(record().cleanup, "confirmed");
+  } finally {
+    fs.unlinkSync(parent);
+    fs.renameSync(original, parent);
+    fs.rmdirSync(foreign);
+  }
+  cleanupOwnedOperationDirectories(owned);
+  assert.equal(record().phase, "terminal");
+  assert.equal(record().cleanup, "confirmed");
+});
+
 /** 作成途中の実体と操作別の確定記録・途中版を別々に観測する。 @trace ERB-IT-003 */
-test("Host Windows: 分割Hostの作成中断では元の回復参照と実体を保全する", async (t) => {
+test("Host Process: 分割Hostの作成中断では元の回復参照と実体を保全する", async (t) => {
   const workerPath = fileURLToPath(
     new URL("../fixtures/host-creation-interruption.ts", import.meta.url),
   );
-  for (const [mode, exit, children, confirmed, pending] of [
-    ["crash_after_root", 73, 0, null, false],
-    ["crash_after_child", 73, 1, 1, false],
-    ["root_receipt_refused", 0, 0, null, true],
-    ["child_receipt_refused", 0, 1, 0, true],
-    ["root_receipt_response_lost", 0, 0, 0, false],
+  // 一時領域の作成直後・記録の保存後・保存拒否・保存応答の喪失で止める。
+  for (const [mode, exit, confirmed, pending] of [
+    ["crash_after_root", 73, false, false],
+    ["crash_after_receipt", 73, true, false],
+    ["root_receipt_refused", 0, false, true],
+    ["root_receipt_response_lost", 0, true, false],
   ] as const) {
     await t.test(mode, (s) => {
       let finished = true;
@@ -684,10 +740,7 @@ test("Host Windows: 分割Hostの作成中断では元の回復参照と実体�
       const operationId = recoveryId.slice("host-operation.".length);
       const directory = path.join(parent, operationId);
       assert.deepEqual(fs.readdirSync(parent), [operationId]);
-      assert.deepEqual(
-        fs.readdirSync(directory),
-        children ? ["workspace"] : [],
-      );
+      assert.deepEqual(fs.readdirSync(directory), []);
       const identity = (target: string) => {
         const { dev, ino, birthtimeNs } = fs.lstatSync(target, {
           bigint: true,
@@ -698,10 +751,7 @@ test("Host Windows: 分割Hostの作成中断では元の回復参照と実体�
           birthtimeNs: String(birthtimeNs),
         };
       };
-      const rootIdentity = identity(directory);
-      const childIdentity = children
-        ? identity(path.join(directory, "workspace"))
-        : null;
+      const tmpIdentity = identity(directory);
       const recovery = path.join(root, ".crdd", "recovery");
       const name = hostRecoveryFixtureName(recoveryId, "repository");
       const file = path.join(recovery, name);
@@ -718,23 +768,12 @@ test("Host Windows: 分割Hostの作成中断では元の回復参照と実体�
       assert.equal(record.recoveryId, recoveryId);
       assert.equal(record.phase, "preparing");
       assert.equal(record.cleanup, "not_requested");
-      assert.deepEqual(
-        record.rootIdentity,
-        confirmed === null ? null : rootIdentity,
-      );
-      assert.deepEqual(
-        record.childIdentities,
-        confirmed === 1 ? { workspace: childIdentity } : {},
-      );
+      assert.deepEqual(record.tmpIdentity, confirmed ? tmpIdentity : null);
       const pendingBytes = pending ? fs.readFileSync(candidate) : null;
       if (pendingBytes) {
         const { record: next } = JSON.parse(pendingBytes.toString("utf8"));
         assert.equal(next.recoveryId, recoveryId);
-        assert.deepEqual(next.rootIdentity, rootIdentity);
-        assert.deepEqual(
-          next.childIdentities,
-          children ? { workspace: childIdentity } : {},
-        );
+        assert.deepEqual(next.tmpIdentity, tmpIdentity);
       }
       const lockDirectory = path.join(root, ".crdd", "lock");
       const hostKey = createHash("sha256")
@@ -745,7 +784,7 @@ test("Host Windows: 分割Hostの作成中断では元の回復参照と実体�
         `execution-model.host-record.${hostKey}.lock`,
       );
       const recordLockBytes =
-        mode === "crash_after_child" ? fs.readFileSync(recordLock) : null;
+        mode === "crash_after_receipt" ? fs.readFileSync(recordLock) : null;
       if (recordLockBytes) {
         assert.equal(
           JSON.parse(recordLockBytes.toString("utf8")).owner.processId,
@@ -777,7 +816,7 @@ test("Host Windows: 分割Hostの作成中断では元の回復参照と実体�
         );
         assert.equal(
           acquireWorkHostRecoveryGeneration(
-            input.root,
+            testEnvironmentOf(input.root),
             recoveryId,
             input.recordingCurrent,
             "isolation_probe",
@@ -791,12 +830,7 @@ test("Host Windows: 分割Hostの作成中断では元の回復参照と実体�
         assert.deepEqual(fs.readFileSync(candidate), pendingBytes);
       if (recordLockBytes)
         assert.deepEqual(fs.readFileSync(recordLock), recordLockBytes);
-      assert.deepEqual(identity(directory), rootIdentity);
-      if (children)
-        assert.deepEqual(
-          identity(path.join(directory, "workspace")),
-          childIdentity,
-        );
+      assert.deepEqual(identity(directory), tmpIdentity);
     });
   }
 });

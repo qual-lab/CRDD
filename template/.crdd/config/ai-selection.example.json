@@ -1,0 +1,16 @@
+{
+  "roleDefaults": {
+    "executor": {
+      "provider": "codex",
+      "model": "gpt-6.1-sol",
+      "effort": "medium"
+    },
+    "independent_reviewer": {
+      "provider": "claude",
+      "model": "claude-opus-5-5",
+      "effort": "medium"
+    }
+  },
+  "workTypes": {},
+  "overrides": {}
+}

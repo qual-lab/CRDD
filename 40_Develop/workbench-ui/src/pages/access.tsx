@@ -491,7 +491,7 @@ function AccountAccess({
                 )}
                 <ManagementPanel
                   key={`${formToken}:${managementRefresh}`}
-                  actionToken={formToken}
+                  formToken={formToken}
                   onSessionUsers={observeUsers}
                   onPermissions={observeManagement}
                   onSessionUnavailable={endManagementView}

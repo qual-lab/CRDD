@@ -6,30 +6,25 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { createHash } from "node:crypto";
-import {
-  configurationPaths,
-  readStableFileSnapshot,
-} from "../storage/store.ts";
+import { configurationPaths, readConfigurationFile } from "../storage/store.ts";
 import { inspectRepositoryManifest } from "./validation.ts";
 import type { RepositoryManifestReadResult } from "./types.ts";
 
 export const REPOSITORY_MANIFEST_RELATIVE_PATH =
   ".crdd/config/repository-manifest.json" as const;
-export const EXTERNAL_SEND_POLICY_RELATIVE_PATH =
-  ".crdd/config/external-send-policy.json" as const;
 
 /**
  * 固定Manifestだけを読み、真正不存在・不正内容・観測不能を分離する。
- * @responsibility 親とFileの前後実体、EOF、UTF-8、既存Schemaを確認する。
+ * @responsibility 親の前後実体を確認し、Fileは設定共通の読取り条件で読んで既存Schemaを確認する。
  * @trace ARCH-000011
  * @input repositoryRoot: 呼出し側が確認した絶対ディレクトリ。
- * @returns readyはManifestとUTF-8復号本文のSHA256、その他は閉じた停止理由。
+ * @returns readyはManifestと読み取ったbytesのSHA256、その他は閉じた停止理由。
  * @precondition 利用許可と処置直前の再確認は呼出し元が所有する。
  * @postcondition 同じ読取りの値とHashだけを返し、状態をcacheしない。
  * @effect 読取りdescriptorを開閉するだけ。Directory・File・Lockを作成しない。
- * @failure ENOENTだけmissing、途中変更・close失敗・観測不能はblocked。
- * @invariant 旧UTF-8置換読取り・JSON.parse・既存宣言検査の受理条件を維持する。
+ * @failure ENOENTだけmissing。空・不正UTF-8・重複key・Schema不正はinvalid、
+ *   hardlink・symlink・途中変更・close失敗・観測不能はunavailable。
+ * @invariant 正常UTF-8のManifestでは、Identityは従来の復号本文のSHA256と同じ値になる。
  * @security Path・生本文・例外・認可を結果へ含めない。
  * @concurrency 観測後の変更は利用側が同じ入口を再読取りして確認する。
  */
@@ -88,44 +83,14 @@ export function readRepositoryManifest(
       parents.push({ file, stat });
     }
     const file = path.join(paths.config, "repository-manifest.json");
-    let before: fs.BigIntStats;
-    try {
-      before = fs.lstatSync(file, { bigint: true });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT")
-        return absent(file);
-      throw error;
-    }
-    if (!before.isFile() || before.isSymbolicLink()) throw new Error("file");
-    if (before.size === 0n) {
-      unchanged();
-      return Object.freeze({
-        status: "blocked",
-        reason: "repository_manifest_invalid",
-      });
-    }
-    const snapshot = readStableFileSnapshot(file);
-    const after = fs.lstatSync(file, { bigint: true });
-    if (
-      !after.isFile() ||
-      after.isSymbolicLink() ||
-      before.dev !== after.dev ||
-      before.ino !== after.ino ||
-      before.birthtimeNs !== after.birthtimeNs ||
-      before.size !== after.size ||
-      before.mtimeNs !== after.mtimeNs ||
-      before.ctimeNs !== after.ctimeNs
-    )
-      throw new Error("changed");
+    const read = readConfigurationFile(file);
+    if (read.status === "missing") return absent(file);
+    if (read.status === "file_invalid" || read.status === "changed")
+      throw new Error("file");
     unchanged();
-    const source = snapshot.bytes.toString("utf8");
-    let manifest: ReturnType<typeof inspectRepositoryManifest> = null;
-    try {
-      manifest = inspectRepositoryManifest(JSON.parse(source));
-    } catch {
-      manifest = null;
-    }
-    if (!manifest)
+    const manifest =
+      read.status === "read" ? inspectRepositoryManifest(read.value) : null;
+    if (read.status !== "read" || !manifest)
       return Object.freeze({
         status: "blocked",
         reason: "repository_manifest_invalid",
@@ -133,7 +98,7 @@ export function readRepositoryManifest(
     return Object.freeze({
       status: "ready",
       manifest,
-      identity: createHash("sha256").update(source).digest("hex"),
+      identity: read.sha256,
     });
   } catch {
     return Object.freeze({

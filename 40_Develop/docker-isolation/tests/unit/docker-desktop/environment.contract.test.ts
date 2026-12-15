@@ -8,15 +8,13 @@
  * @packageDocumentation
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { stripTypeScriptTypes } from "node:module";
-import test, { mock } from "node:test";
-import { types } from "node:util";
-import { runInNewContext } from "node:vm";
-import {
-  captureIsolationSettings,
-  type IsolationSettings,
-} from "../../../src/docker-cli/environment.ts";
+import fs from "node:fs";
+import test, { mock, type TestContext } from "node:test";
+import type {
+  DirectoryResourceCleanupTarget,
+  DirectoryResourceInspectionTarget,
+} from "../../../src/cleanup/types.ts";
+import type { IsolationSettings } from "../../../src/docker-cli/environment.ts";
 import type { BackendState } from "../../../src/docker-desktop/backend.ts";
 import type { EngineObservation } from "../../../src/docker-desktop/engine.ts";
 import type {
@@ -30,8 +28,8 @@ import type {
 import type {
   DesktopCommandResult,
   EnvironmentStartRequest,
-  EnvironmentStartResult,
 } from "../../../src/docker-desktop/types.ts";
+import { createRepairMachineFixture } from "../../support/repair-machine.ts";
 
 const ISOLATION_SETTINGS = Object.freeze({
   windowsDirectory: "C:\\Windows",
@@ -41,6 +39,16 @@ const ISOLATION_SETTINGS = Object.freeze({
   }),
 });
 
+/** Windowsの分岐だけを選び、試験終了時に元の実行環境表示へ戻す。 */
+function selectWindowsFixture(t: TestContext) {
+  const platform = Object.getOwnPropertyDescriptor(process, "platform");
+  assert.ok(platform);
+  t.after(() => {
+    Object.defineProperty(process, "platform", platform);
+  });
+  Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+}
+
 /**
  * 固定一覧の実装を、元の子Processの代役で確認する。
  * @trace ERB-UT-023
@@ -48,26 +56,17 @@ const ISOLATION_SETTINGS = Object.freeze({
  * @stimulus 遅い一覧、期限、取消、終了不明とpipeの有無。
  * @observation 発行argv、待機上限、終了確認、pipeの観測回数。
  * @oracle 一覧の正しい応答と元子の終了が揃うまでreadyにしない。
- * @cleanup メモリだけ。
+ * @cleanup モジュールの代役とOS表示を復元する。
  */
-test("VMの起動確認は固定一覧だけを待ち、期限と元CLI終了を区別する", async () => {
-  const source = readFileSync(
-    new URL("../../../src/docker-desktop/engine.ts", import.meta.url),
-    "utf8",
-  );
-  const begin = source.indexOf("export async function observeDockerEngine(");
-  const end = source.indexOf("\n/**", begin);
-  assert.ok(begin > 0 && end > begin);
-  const body = stripTypeScriptTypes(source.slice(begin, end)).replace(
-    "export async",
-    "async",
-  );
+test("Dockerの起動観測は固定一覧だけを待ち、期限と元CLI終了を区別する", async (t) => {
   let current = true;
   let calls: string[] = [];
   let observedPipe = "absent";
   let close = true;
   let reply: Promise<unknown>;
+  let closing: Promise<unknown> | undefined;
   let now = 0;
+  let synchronousSpawns = 0;
   const ready = {
     status: 0,
     signal: null,
@@ -75,52 +74,86 @@ test("VMの起動確認は固定一覧だけを待ち、期限と元CLI終了を
     stderr: "",
     outputExceeded: false,
   };
-  const observe = runInNewContext(`${body};observeDockerEngine`, {
-    process: { platform: "win32" },
-    performance: { now: () => now },
-    observeTrustedDockerCli: () => ({ executablePath: "fixed-cli" }),
-    verifyTrustedDockerCliSnapshot: () => calls.push("snapshot"),
-    createDockerCliEnvironment: () => ({}),
-    startOwnedWindowsProcess: (
-      executable: string,
-      argv: string[],
-      _env: unknown,
-      stdin: unknown,
-    ) => {
-      assert.equal(executable, "fixed-cli");
-      assert.deepEqual(Array.from(argv), [
-        "--host",
-        "npipe:////./pipe/dockerDesktopLinuxEngine",
-        "container",
-        "ls",
-        "--quiet",
-        "--last",
-        "1",
-        "--no-trunc",
-      ]);
-      assert.equal(stdin, null);
-      calls.push("list");
-      return {
-        wait: (milliseconds: number) => {
-          calls.push(`wait:${milliseconds}`);
-          return reply;
-        },
-      };
+  const cli = Object.freeze({ executablePath: "C:\\fixture\\docker.exe" });
+  t.mock.module("node:child_process", {
+    namedExports: {
+      spawnSync: () => {
+        synchronousSpawns++;
+        throw new Error("固定一覧は同期診断を発行しない");
+      },
     },
-    finishOwnedProcess: async () => {
-      calls.push("close");
-      return { closed: close };
+  });
+  t.mock.module(import.meta.resolve("../../../src/docker-cli/trust.ts"), {
+    namedExports: {
+      observeTrustedDockerCli: () => cli,
+      verifyTrustedDockerCliSnapshot: (snapshot: unknown) => {
+        assert.equal(snapshot, cli);
+        calls.push("snapshot");
+      },
     },
-    observeDockerEnginePipe: () => {
-      calls.push("pipe");
-      return { state: observedPipe, cleanup: "confirmed" };
+  });
+  const child = {
+    wait: (milliseconds: number) => {
+      calls.push(`wait:${milliseconds}`);
+      return reply;
     },
-  }) as (
-    settings: IsolationSettings,
-    signal: AbortSignal,
-    remaining: () => number,
-    live: () => boolean,
-  ) => Promise<{ state: string; cleanup: string }>;
+  };
+  t.mock.module(import.meta.resolve("../../../src/process/start.ts"), {
+    namedExports: {
+      startOwnedProcess: (
+        executable: string,
+        argv: string[],
+        _env: unknown,
+        stdin: unknown,
+        options: { workingDirectory?: string } | undefined,
+      ) => {
+        assert.equal(executable, "C:\\fixture\\docker.exe");
+        assert.deepEqual(argv, [
+          "--host",
+          "npipe:////./pipe/dockerDesktopLinuxEngine",
+          "--config",
+          "C:\\fixture\\crdd-no-docker-config",
+          "container",
+          "ls",
+          "--quiet",
+          "--last",
+          "1",
+          "--no-trunc",
+        ]);
+        assert.equal(stdin, null);
+        assert.equal(options?.workingDirectory, "C:\\Windows\\System32");
+        calls.push("list");
+        return child;
+      },
+      finishOwnedProcess: async (received: unknown) => {
+        assert.equal(received, child);
+        calls.push("close");
+        await closing;
+        return { closed: close };
+      },
+    },
+  });
+  const moduleUrl = new URL(
+    "../../../src/docker-desktop/engine.ts?startup-observation",
+    import.meta.url,
+  );
+  const { observeDockerEngine } = (await import(
+    moduleUrl.href
+  )) as typeof import("../../../src/docker-desktop/engine.ts");
+  selectWindowsFixture(t);
+  t.mock.method(performance, "now", () => now);
+  t.mock.method(fs, "openSync", (file: fs.PathLike, flags: string) => {
+    assert.equal(file, "\\\\.\\pipe\\dockerDesktopLinuxEngine");
+    assert.equal(flags, "r+");
+    calls.push("pipe");
+    if (observedPipe === "absent")
+      throw Object.assign(new Error("absent"), { code: "ENOENT" });
+    return 41;
+  });
+  t.mock.method(fs, "closeSync", (handle: number) => {
+    assert.equal(handle, 41);
+    calls.push("close-pipe");
+  });
   const live = () => current;
   const defer = () => {
     let resolve!: (value: unknown) => void;
@@ -131,22 +164,38 @@ test("VMの起動確認は固定一覧だけを待ち、期限と元CLI終了を
   };
   let signal = new AbortController();
   const delayed = defer();
+  const closeGate = defer();
   reply = delayed.promise;
-  const pending = observe(
+  closing = closeGate.promise;
+  let finished = false;
+  const pending = observeDockerEngine(
     ISOLATION_SETTINGS,
     signal.signal,
     () => 90_000,
     live,
-  );
-  assert.deepEqual(calls, ["list", "wait:30000"]);
-  delayed.resolve(ready);
+  ).then((result) => {
+    finished = true;
+    return result;
+  });
+  try {
+    assert.deepEqual(calls, ["list", "wait:30000"]);
+    assert.equal(finished, false);
+    delayed.resolve(ready);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.deepEqual(calls, ["list", "wait:30000", "close"]);
+    assert.equal(finished, false);
+  } finally {
+    delayed.resolve(ready);
+    closeGate.resolve(undefined);
+    closing = undefined;
+  }
   assert.equal((await pending).state, "ready");
   assert.deepEqual(calls, ["list", "wait:30000", "close", "snapshot"]);
 
   calls = [];
   const expiredReply = defer();
   reply = expiredReply.promise;
-  const lateReady = observe(
+  const lateReady = observeDockerEngine(
     ISOLATION_SETTINGS,
     signal.signal,
     () => 60_000,
@@ -185,7 +234,7 @@ test("VMの起動確認は固定一覧だけを待ち、期限と元CLI終了を
     close = example.cleanup;
     observedPipe = example.observedPipe ?? "absent";
     reply = Promise.resolve(example.result);
-    const observation = await observe(
+    const observation = await observeDockerEngine(
       ISOLATION_SETTINGS,
       signal.signal,
       () => 5_000,
@@ -198,6 +247,10 @@ test("VMの起動確認は固定一覧だけを待ち、期限と元CLI終了を
     );
     assert.deepEqual(calls.slice(0, 3), ["list", "wait:5000", "close"]);
     assert.equal(calls.includes("pipe"), example.pipe);
+    assert.equal(
+      calls.includes("close-pipe"),
+      example.observedPipe === "present",
+    );
   }
 
   for (const cancel of [true, false]) {
@@ -205,7 +258,7 @@ test("VMの起動確認は固定一覧だけを待ち、期限と元CLI終了を
     signal = new AbortController();
     const late = defer();
     reply = late.promise;
-    const pending = observe(
+    const pending = observeDockerEngine(
       ISOLATION_SETTINGS,
       signal.signal,
       () => 90_000,
@@ -219,7 +272,7 @@ test("VMの起動確認は固定一覧だけを待ち、期限と元CLI終了を
   }
   calls = [];
   let remaining = 50;
-  const expiredBeforeSpawn = await observe(
+  const expiredBeforeSpawn = await observeDockerEngine(
     ISOLATION_SETTINGS,
     signal.signal,
     () => remaining,
@@ -230,32 +283,107 @@ test("VMの起動確認は固定一覧だけを待ち、期限と元CLI終了を
   );
   assert.equal(expiredBeforeSpawn.state, "timed_out");
   assert.deepEqual(calls, []);
+  assert.equal(synchronousSpawns, 0);
 });
 
 /**
  * @trace ERB-UT-023
- * @precondition 通常起動の実本文をメモリ内で実行する。時刻・Desktop・Engineは有限代役。
+ * @precondition 通常起動の入口へ時計・待機・Desktop・Engineの有限代役を接続する。
  * @stimulus 三値観測、一回起動、取消、失効、期限と終了失敗。
  * @observation 発行順、元Ownerのclose、終了値と後続Effect。
  * @oracle 停止確定時だけ一度start。不明・取消・終了未確認はreadyへ昇格しない。
- * @cleanup メモリのみ。実Process・Docker・Filesystem書込みなし。
+ * @cleanup モジュールの代役とOS表示を復元する。実Process・Filesystem書込みなし。
  */
-test("通常起動は停止確認・一回発行・Engine応答・終了を別々に保証する", async () => {
-  const source = readFileSync(
-    new URL("../../../src/docker-desktop/operations.ts", import.meta.url),
-    "utf8",
+test("通常起動は停止確認・一回発行・Engine応答・終了を別々に保証する", async (t) => {
+  type StartupBoundaries = {
+    acquire?: () => unknown;
+    observe: () => unknown;
+    now: () => number;
+    wait?: (signal: AbortSignal, milliseconds: number) => Promise<void>;
+  };
+  let boundaries: StartupBoundaries | null = null;
+  const unexpected: string[] = [];
+  const rejectUnexpectedEffect = (operation: string): never => {
+    unexpected.push(operation);
+    throw new Error(operation);
+  };
+  t.mock.module(import.meta.resolve("../../../src/docker-desktop/engine.ts"), {
+    namedExports: {
+      inspectDockerEngine: () => rejectUnexpectedEffect("起動中の受動診断"),
+      observeDockerEngine: async () => {
+        assert.ok(boundaries);
+        return boundaries.observe();
+      },
+    },
+  });
+  t.mock.module(import.meta.resolve("../../../src/docker-desktop/command.ts"), {
+    namedExports: {
+      acquireDesktopOperations: () => {
+        if (!boundaries?.acquire)
+          return rejectUnexpectedEffect("予定外のDesktop取得");
+        return boundaries.acquire();
+      },
+    },
+  });
+  t.mock.module(import.meta.resolve("../../../src/docker-desktop/backend.ts"), {
+    namedExports: {
+      observeBackendState: () =>
+        rejectUnexpectedEffect("通常起動からのBackend直接観測"),
+    },
+  });
+  t.mock.module(import.meta.resolve("../../../src/docker-desktop/restart.ts"), {
+    namedExports: {
+      restartDesktop: () => rejectUnexpectedEffect("通常起動からの再起動"),
+    },
+  });
+  t.mock.module(
+    import.meta.resolve("../../../src/docker-desktop/repair-session.ts"),
+    {
+      namedExports: {
+        runRepairSession: () => rejectUnexpectedEffect("通常起動からの修復"),
+      },
+    },
   );
-  const begin = source.indexOf("async function startDockerEnvironmentUsing(");
-  const end = source.indexOf("\n/**", begin);
-  assert.ok(begin > 0 && end > begin);
-  const body = stripTypeScriptTypes(source.slice(begin, end));
-  const run = runInNewContext(`${body};startDockerEnvironmentUsing`, {
-    types,
-    AbortSignal,
-  }) as (
+  t.mock.module("node:timers/promises", {
+    namedExports: {
+      setTimeout: async (
+        milliseconds: number,
+        value: unknown,
+        options: { signal: AbortSignal },
+      ) => {
+        assert.equal(value, undefined);
+        if (!boundaries?.wait)
+          return rejectUnexpectedEffect("予定外の再観測待機");
+        await boundaries.wait(options.signal, milliseconds);
+      },
+    },
+  });
+  const moduleUrl = new URL(
+    "../../../src/docker-desktop/operations.ts?startup-contract",
+    import.meta.url,
+  );
+  const { startDockerEnvironment } = (await import(
+    moduleUrl.href
+  )) as typeof import("../../../src/docker-desktop/operations.ts");
+  selectWindowsFixture(t);
+  t.mock.method(performance, "now", () => {
+    assert.ok(boundaries);
+    return boundaries.now();
+  });
+  const run = async (
     input: EnvironmentStartRequest,
-    dependencies: unknown,
-  ) => Promise<EnvironmentStartResult>;
+    value: StartupBoundaries,
+  ) => {
+    assert.equal(boundaries, null);
+    boundaries = value;
+    try {
+      return await startDockerEnvironment(input, ISOLATION_SETTINGS);
+    } finally {
+      boundaries = null;
+      // 本体は技術境界の例外を分類するため、禁止処置の未到達を外側で確認する。
+      assert.deepEqual(unexpected, []);
+    }
+  };
   let timeAtBoundary = 0;
   const expiredDuringCheck = await run(
     {
@@ -265,7 +393,10 @@ test("通常起動は停止確認・一回発行・Engine応答・終了を別�
         return true;
       },
     },
-    { observe: () => assert.fail("期限後の発行"), now: () => timeAtBoundary },
+    {
+      observe: () => rejectUnexpectedEffect("期限後のEngine観測"),
+      now: () => timeAtBoundary,
+    },
   );
   assert.equal(expiredDuringCheck.reason, "docker_environment_start_timeout");
   for (const ready of [true, false]) {
@@ -279,7 +410,7 @@ test("通常起動は停止確認・一回発行・Engine応答・終了を別�
       { signal: controller.signal, verifyBoundary: () => true },
       {
         observe: () => response,
-        acquire: () => assert.fail("VMの応答を待つ間はDesktopを起動しない"),
+        acquire: () => rejectUnexpectedEffect("Engine応答待機中のDesktop取得"),
         now: () => 0,
       },
     ).then((value) => {
@@ -311,10 +442,13 @@ test("通常起動は停止確認・一回発行・Engine応答・終了を別�
       acquisitionCleanup?: boolean;
       startCompleted?: boolean;
       closeThrows?: boolean;
+      unavailablePolls?: number;
     } = {},
   ) {
     const controller = new AbortController();
     const calls: string[] = [];
+    const waits: number[] = [];
+    const timeline: string[] = [];
     let observations = 0,
       time = 0,
       live = true;
@@ -323,12 +457,14 @@ test("通常起動は停止確認・一回発行・Engine応答・終了を別�
       {
         acquire: () => {
           calls.push("acquire");
+          timeline.push("acquire");
           return {
             cleanupConfirmed: options.acquisitionCleanup ?? true,
             operations: {
               verify: () => live,
               command: async (action: string) => {
                 calls.push(action);
+                timeline.push(action);
                 if (action === "start") {
                   if (options.revoke) live = false;
                   return {
@@ -348,6 +484,7 @@ test("通常起動は停止確認・一回発行・Engine応答・終了を別�
               },
               close: async () => {
                 calls.push("close");
+                timeline.push("close");
                 if (options.closeThrows) throw Error("close");
                 return options.close ?? true;
               },
@@ -356,11 +493,14 @@ test("通常起動は停止確認・一回発行・Engine応答・終了を別�
         },
         observe: () => {
           observations++;
+          timeline.push("observe");
           return {
             state:
               observations === 1
                 ? (options.initial ?? "known_unavailable")
-                : observations === 2 || options.timeout || options.abort
+                : observations <= 2 + (options.unavailablePolls ?? 0) ||
+                    options.timeout ||
+                    options.abort
                   ? "known_unavailable"
                   : "ready",
             cleanup:
@@ -369,13 +509,31 @@ test("通常起動は停止確認・一回発行・Engine応答・終了を別�
         },
         now: () => time,
         wait: async (_signal: AbortSignal, milliseconds: number) => {
+          waits.push(milliseconds);
+          timeline.push(`wait:${milliseconds}`);
           time += options.timeout ? 90_000 : milliseconds;
           if (options.abort) controller.abort();
         },
       },
     );
-    return { result, calls };
+    return { result, calls, waits, timeline };
   }
+  const delayedStartup = await scenario({ unavailablePolls: 2 });
+  assert.equal(delayedStartup.result.status, "ready");
+  assert.equal(delayedStartup.result.requestState, "issued");
+  assert.deepEqual(delayedStartup.timeline, [
+    "observe",
+    "acquire",
+    "status",
+    "observe",
+    "start",
+    "observe",
+    "wait:2000",
+    "observe",
+    "wait:2000",
+    "observe",
+    "close",
+  ]);
   for (const initial of ["ready", "known_unavailable", "unknown"] as const) {
     for (const status of ["running", "stopped", "unknown"] as const) {
       const { result, calls } = await scenario({ initial, status });
@@ -426,10 +584,15 @@ test("通常起動は停止確認・一回発行・Engine応答・終了を別�
     { abort: true },
     { revoke: true },
   ]) {
-    const { result, calls } = await scenario(options);
+    const { result, calls, waits } = await scenario(options);
     assert.equal(result.status, "blocked");
     assert.equal(calls.at(-1), "close");
     assert.equal(result.requestState, "issued");
+    if (options.timeout || options.abort) assert.deepEqual(waits, [2_000]);
+    if (options.timeout)
+      assert.equal(result.reason, "docker_environment_start_timeout");
+    if (options.abort)
+      assert.equal(result.reason, "docker_environment_start_cancelled");
     if (options.startCleanup === false || options.close === false)
       assert.equal(result.cleanupConfirmed, false);
   }
@@ -466,87 +629,138 @@ test("通常起動は停止確認・一回発行・Engine応答・終了を別�
 });
 
 /**
- * Desktopを選ばない共通設定から、修復の外部Effectが始まらないことを確認する。
+ * Desktop未設定の修復要求が、下位の操作資源を取得しないことを確認する。
  * @trace ERB-UT-023
- * @precondition 実Sourceの入口だけをメモリ内へ取り出す。
- * @stimulus Desktop設定なしの修復要求。
- * @observation 既存内部Runnerへの到達数と拒否理由。
- * @oracle 拒否はRunner・Artifact・Native取得より前。
- * @cleanup メモリだけ。実Process・Filesystem書込みなし。
+ * @precondition 実修復入口に取得の代役だけを接続する。
+ * @stimulus Desktop設定を含まない共通設定。
+ * @observation 拒否理由と取得の回数。
+ * @oracle 要求の処理・取得に入らず設定不足として拒否する。
+ * @cleanup モジュールの代役とOS表示を復元する。
  */
-test("Desktop未設定の修復は内部取得前に拒否する", async () => {
-  const source = readFileSync(
-    new URL("../../../src/docker-desktop/repair-session.ts", import.meta.url),
-    "utf8",
-  );
-  const begin = source.indexOf("export async function runRepairSession(");
-  const end = source.indexOf("\n/**", begin);
-  assert.ok(begin > 0 && end > begin);
-  const body = stripTypeScriptTypes(source.slice(begin, end)).replace(
-    "export async function",
-    "async function",
-  );
+test("Desktop未設定の修復は内部取得前に拒否する", async (t) => {
   let effects = 0;
-  const run = runInNewContext(`${body};runRepairSession`, {
-    captureIsolationSettings,
-    runRepairSessionWithDependencies: () => {
-      effects++;
-      throw Error("must not acquire");
-    },
-  }) as (input: unknown, settings: IsolationSettings) => Promise<unknown>;
-  await assert.rejects(
-    run(
-      {},
-      {
-        windowsDirectory: "C:\\Windows",
-        userHomeDirectory: "C:\\Users\\test",
+  t.mock.module(import.meta.resolve("../../../src/docker-desktop/command.ts"), {
+    namedExports: {
+      acquireDesktopOperations: () => {
+        effects++;
+        return { operations: null, cleanupConfirmed: true };
       },
-    ),
+    },
+  });
+  const moduleUrl = new URL(
+    "../../../src/docker-desktop/repair-session.ts?desktop-required",
+    import.meta.url,
+  );
+  const { runRepairSession } = (await import(
+    moduleUrl.href
+  )) as typeof import("../../../src/docker-desktop/repair-session.ts");
+  selectWindowsFixture(t);
+  const input: RepairInput = {
+    operationNonce: "a".repeat(64),
+    signal: new AbortController().signal,
+    resume: null,
+    canIssueEffect: () => true,
+    onPrepared: () => assert.fail("操作資源なしの準備通知"),
+    onCheckpoint: () => assert.fail("操作資源なしの保存通知"),
+  };
+  await assert.rejects(
+    runRepairSession(input, {
+      windowsDirectory: "C:\\Windows",
+      userHomeDirectory: "C:\\Users\\test",
+    }),
     /docker_desktop_settings_unavailable/u,
   );
   assert.equal(effects, 0);
+  const configured = await runRepairSession(input, ISOLATION_SETTINGS);
+  assert.equal(effects, 1);
+  assert.equal(configured.lifecycle?.failure, "operations_unavailable");
+  assert.equal(configured.lifecycle.cleanupConfirmed, true);
+  assert.equal(configured.finalCheckpointConfirmed, false);
 });
 
 /**
  * @trace ERB-UT-023
- * @precondition 公開資源入口の実本文をメモリで実行する。
+ * @precondition 公開資源入口のDirectory分岐だけを差し替える。
  * @stimulus Directory観測・回収に同じ設定を渡す。
- * @observation 下位へ届く入力と設定の参照。
- * @oracle 再入場にも設定が無変換で届く。実I/Oなし。
- * @cleanup メモリだけ。
+ * @observation 下位へ届く入力と設定の参照、元結果と元Promise。
+ * @oracle 観測・再入場の両方に設定が無変換で届く。
+ * @cleanup モジュールの代役を復元し、外部の領域は作らない。
  */
-test("Directoryの公開資源入口は明示Desktop設定を再入場へ搬送する", () => {
-  for (const [file, name, lower] of [
-    ["cleanup/resources.ts", "inspectIsolation", "observeRepairDirectories"],
-    ["execution/operations.ts", "cleanupIsolation", "cleanupRepairDirectory"],
-  ] as const) {
-    const source = readFileSync(
-      new URL(`../../../src/${file}`, import.meta.url),
-      "utf8",
-    );
-    const begin = source.indexOf(`export function ${name}(`);
-    const next = source.indexOf("\n/**", begin);
-    assert.ok(begin >= 0);
-    const body = stripTypeScriptTypes(
-      source.slice(begin, next < 0 ? undefined : next),
-    ).replaceAll("export function", "function");
-    const input = {};
-    const result = {};
-    let calls = 0;
-    const run = runInNewContext(`${body};${name}`, {
-      types: { isProxy: () => false },
-      [lower]: (received: unknown, settings: unknown) => {
-        calls++;
-        assert.equal(received, input);
-        assert.equal(settings, ISOLATION_SETTINGS);
-        return result;
+test("Directoryの公開資源入口は明示Desktop設定を再入場へ搬送する", async (t) => {
+  const { checkpoint, signal, canIssueEffect } = createRepairMachineFixture(
+    4,
+    true,
+  ).input;
+  const operationNonce = "a".repeat(64);
+  const inspection: DirectoryResourceInspectionTarget = {
+    kind: "docker_runtime_directory",
+    input: Object.freeze({
+      operationNonce,
+      checkpoint,
+      signal,
+      canObserve: () => true,
+    }),
+  };
+  const disposal: DirectoryResourceCleanupTarget = {
+    kind: "docker_runtime_directory",
+    input: Object.freeze({
+      operationNonce,
+      checkpoint,
+      signal,
+      purpose: "primary",
+      canIssueEffect,
+    }),
+  };
+  const observed = Object.freeze({
+    primary: null,
+    failed: null,
+    auxiliary: null,
+  });
+  const cleaned = Promise.resolve(
+    Object.freeze({ request: "not_issued", absence: "unknown" }),
+  );
+  const calls: Array<readonly [string, unknown, unknown]> = [];
+  t.mock.module(
+    import.meta.resolve("../../../src/docker-desktop/repair-session.ts"),
+    {
+      namedExports: {
+        observeRepairDirectories: (request: unknown, settings: unknown) => {
+          calls.push(["inspect", request, settings]);
+          return observed;
+        },
+        cleanupRepairDirectory: (request: unknown, settings: unknown) => {
+          calls.push(["cleanup", request, settings]);
+          return cleaned;
+        },
       },
-    }) as (request: unknown, settings: IsolationSettings) => unknown;
+    },
+  );
+  const inspectUrl = new URL(
+    "../../../src/cleanup/resources.ts?directory-dispatch",
+    import.meta.url,
+  );
+  const { inspectIsolation } = (await import(
+    inspectUrl.href
+  )) as typeof import("../../../src/cleanup/resources.ts");
+  const cleanupUrl = new URL(
+    "../../../src/execution/operations.ts?directory-dispatch",
+    import.meta.url,
+  );
+  const { cleanupIsolation } = (await import(
+    cleanupUrl.href
+  )) as typeof import("../../../src/execution/operations.ts");
+  assert.equal(inspectIsolation(inspection, ISOLATION_SETTINGS), observed);
+  assert.equal(cleanupIsolation(disposal, ISOLATION_SETTINGS), cleaned);
+  assert.deepEqual(
+    calls.map(([name]) => name),
+    ["inspect", "cleanup"],
+  );
+  for (const [name, received, settings] of calls) {
     assert.equal(
-      run({ kind: "docker_runtime_directory", input }, ISOLATION_SETTINGS),
-      result,
+      received,
+      name === "inspect" ? inspection.input : disposal.input,
     );
-    assert.equal(calls, 1);
+    assert.equal(settings, ISOLATION_SETTINGS);
   }
 });
 
@@ -555,69 +769,114 @@ test("Directoryの公開資源入口は明示Desktop設定を再入場へ搬送�
  * @trace ERB-UT-023
  * @precondition 下位入口はメモリ代役。Native・Dockerを起動しない。
  * @stimulus 受付後・Machine構築前に元設定を変更する。
- * @observation Machineへ渡ったコピーとPromiseの元結果。
+ * @observation 取得・Machineへ渡ったコピー、待機中の未発行と終了順。
  * @oracle 共通所在・Desktop所在と凍結状態は受付時のまま。実Desktop操作の成立を主張しない。
- * @cleanup メモリだけ。
+ * @cleanup モジュールの代役とOS表示を復元する。
  */
-test("Desktop操作は非同期待機前に共通所在とDesktop所在を固定する", async () => {
-  const source = readFileSync(
-    new URL("../../../src/docker-desktop/restart.ts", import.meta.url),
-    "utf8",
-  );
-  const begin = source.indexOf("export function restartDesktop(");
-  const end = source.indexOf("\n/**", begin);
-  assert.ok(begin > 0 && end > begin);
-  const body = stripTypeScriptTypes(source.slice(begin, end))
-    .replace("export function", "function")
-    .replaceAll("import.meta.url", JSON.stringify(import.meta.url));
+test("Desktop操作は非同期待機前に共通所在とDesktop所在を固定する", async (t) => {
   let release = () => {};
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
-  let received: IsolationSettings | null = null;
-  const result = Object.freeze({ marker: "synthetic" });
-  const restart = runInNewContext(`${body};restartDesktop`, {
-    process: { platform: "win32" },
-    captureIsolationSettings,
-    createDockerRestartMachine: (settings: IsolationSettings) => {
-      received = settings;
-      return {};
+  const received: IsolationSettings[] = [];
+  const calls: string[] = [];
+  const desktop = {
+    verify: () => true,
+    command: () => assert.fail("固定下位の代役を通さない操作"),
+    close: () => assert.fail("Machineの終了を飛ばさない"),
+  };
+  t.mock.module(import.meta.resolve("../../../src/docker-desktop/command.ts"), {
+    namedExports: {
+      acquireDesktopOperations: (settings: IsolationSettings) => {
+        received.push(settings);
+        calls.push("acquire");
+        return gate.then(() => ({
+          operations: desktop,
+          cleanupConfirmed: true,
+        }));
+      },
     },
-    restartDesktopForVerification: async (
-      _input: unknown,
-      dependencies: { createMachine: (...args: unknown[]) => unknown },
-    ) => {
-      await gate;
-      dependencies.createMachine({}, () => true, new AbortController().signal);
-      return result;
+  });
+  t.mock.module(
+    import.meta.resolve("../../../src/docker-desktop/restart-state.ts"),
+    {
+      namedExports: {
+        createDockerRestartMachine: (
+          settings: IsolationSettings,
+          owner: unknown,
+        ) => {
+          received.push(settings);
+          assert.equal(owner, desktop);
+          calls.push("machine");
+          return {
+            stop: async () => {
+              calls.push("stop");
+              return "stopped";
+            },
+            start: async () => {
+              calls.push("start");
+              return "ready";
+            },
+            release: async () => {
+              calls.push("release");
+              return true;
+            },
+            getEffectOutcomeUnknown: () => false,
+          };
+        },
+      },
     },
-  }) as (input: unknown, settings: IsolationSettings) => Promise<unknown>;
+  );
+  const moduleUrl = new URL(
+    "../../../src/docker-desktop/restart.ts?settings-snapshot",
+    import.meta.url,
+  );
+  const { restartDesktop } = (await import(
+    moduleUrl.href
+  )) as typeof import("../../../src/docker-desktop/restart.ts");
+  selectWindowsFixture(t);
   const settings = {
     windowsDirectory: "C:\\Windows",
     userHomeDirectory: "C:\\Users\\test",
     desktop: { userDataDirectory: "C:\\Users\\test\\AppData\\Local" },
   };
-  const pending = restart({}, settings);
-  settings.windowsDirectory = "Z:\\changed";
-  settings.userHomeDirectory = "Z:\\changed-home";
-  settings.desktop.userDataDirectory = "Z:\\changed-data";
-  release();
-  assert.equal(await pending, result);
-  assert.deepEqual(received, ISOLATION_SETTINGS);
-  assert.ok(Object.isFrozen(received));
-  assert.notEqual(received, settings);
-  assert.ok(Object.isFrozen((received as IsolationSettings | null)?.desktop));
+  const input = {
+    requestId: "a".repeat(64),
+    signal: new AbortController().signal,
+    verifyBoundary: () => true,
+    onRequesting: () => undefined,
+  };
   assert.throws(
     () =>
-      restart(
-        {},
-        {
-          windowsDirectory: "C:\\Windows",
-          userHomeDirectory: "C:\\Users\\test",
-        },
-      ),
+      restartDesktop(input, {
+        windowsDirectory: "C:\\Windows",
+        userHomeDirectory: "C:\\Users\\test",
+      }),
     /docker_desktop_settings_unavailable/u,
   );
+  assert.deepEqual(calls, []);
+  const pending = restartDesktop(input, settings);
+  try {
+    assert.deepEqual(calls, ["acquire"]);
+    settings.windowsDirectory = "Z:\\changed";
+    settings.userHomeDirectory = "Z:\\changed-home";
+    settings.desktop.userDataDirectory = "Z:\\changed-data";
+  } finally {
+    release();
+  }
+  const result = await pending;
+  assert.equal(result.status, "completed");
+  assert.equal(result.request, "confirmed");
+  assert.equal(result.cleanupConfirmed, true);
+  assert.deepEqual(calls, ["acquire", "machine", "stop", "start", "release"]);
+  assert.equal(received.length, 2);
+  assert.equal(received[0], received[1]);
+  for (const snapshot of received) {
+    assert.deepEqual(snapshot, ISOLATION_SETTINGS);
+    assert.ok(Object.isFrozen(snapshot));
+    assert.notEqual(snapshot, settings);
+    assert.ok(Object.isFrozen(snapshot.desktop));
+  }
 });
 
 /**

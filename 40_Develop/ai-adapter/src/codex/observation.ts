@@ -8,7 +8,6 @@
 
 import { snapshotPlainRecord } from "../provider/input.ts";
 
-/** error本文の語句観測。相互排他の原因分類ではない。 */
 /** Provider固有の明示契約。実装の返却値を型検査する。 */
 export type CodexExecutionObservationResult = Readonly<{
   [x: string]: unknown;

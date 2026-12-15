@@ -7,20 +7,16 @@
  */
 
 /**
- * v0.22の固定した四つの作業上の役割。
+ * v0.22の固定した二つの作業上の役割（Taskの編集と独立レビュー）。
  * @responsibility アクセス管理のロールとは異なるAIの担当を表す。
  * @trace ARCH-000004
- * @shape 四つのliteralの和。
+ * @shape 二つのliteralの和。
  * @invariant ユーザー定義の作業分類を役割へ昇格しない。
  * @boundary Repository設定とTask計画。
  * @security 権限・認証・Tool許可ではない。
  * @compatibility 新形式の固定集合。
  */
-export type AiSelectionRole =
-  | "coordinator"
-  | "executor"
-  | "independent_reviewer"
-  | "result_integration";
+export type AiSelectionRole = "executor" | "independent_reviewer";
 
 /**
  * Repositoryが希望する一つのModelとEffort。
@@ -39,18 +35,16 @@ export type AiSelectionChoice = Readonly<{
 }>;
 
 /**
- * 四役割の既定値と任意分類・分類別上書きを保持する。
+ * 二役割の既定値と任意分類・分類別上書きを保持する。
  * @responsibility Repositoryごとの希望を一つの設定正本へまとめる。
  * @trace ARCH-000004
- * @shape 固定契約、役割既定値、分類辞書、部分上書き辞書。
- * @invariant revisionはSchema版であり保存CAS世代ではない。
+ * @shape 役割既定値、分類辞書、部分上書き辞書。版の欄は持たない。
+ * @invariant 閉じたキー集合だけを受理し、版の欄や撤去した役割を含む旧形式は未知キーとして拒否する。
  * @boundary 設定保存と選定処理。
  * @security Authority・認証・外部送信同意を含めない。
  * @compatibility 旧Profile形式を含めない。
  */
 export type AiSelectionConfig = Readonly<{
-  contract: "crdd/ai-selection";
-  revision: 1;
   roleDefaults: Readonly<Record<AiSelectionRole, AiSelectionChoice>>;
   workTypes: Readonly<Record<string, Readonly<{ label: string }>>>;
   overrides: Readonly<

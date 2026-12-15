@@ -18,7 +18,7 @@ import type { TopicRecord } from "../topic/types.ts";
  * @trace ARCH-000006
  * @shape topicとmeetingの専用Applicationを持つ不変組。
  * @invariant 一つの共通CRUD実装を利用し、組自体は操作・保存・認可を追加しない。
- * @boundary Domain Model公開操作と利用側Compositionの型境界。
+ * @boundary 文書モデル公開操作と利用側Compositionの型境界。
  * @security Repository選定・認可は構成側が確認し、型からAuthorityを推定しない。
  * @compatibility 専用操作の結果契約を保持し、旧汎用操作への互換Aliasを提供しない。
  */
@@ -82,10 +82,10 @@ export type MeetingOutcomeTarget = Readonly<
 /**
  * Meeting Outcome処置の公開結果を定義する。
  *
- * @responsibility 完了とEffect 0拒否を理由、現在RecordおよびEffect件数と相関させる。
+ * @responsibility 完了とEffect 0拒否を理由および現在Recordと相関させる。
  * @trace ARCH-000006
- * @shape status、reason、record、filesystemEffectCountを持つ閉じた結果。
- * @invariant blocked結果のFilesystem Effect件数は0である。
+ * @shape status、reason、recordを持つ閉じた結果。
+ * @invariant blocked結果はFilesystemを変更していない。
  * @boundary Project Operation ApplicationとWorkbench／MCPの結果境界。
  * @security Filesystem Pathや非開示Relation内容を含めない。
  * @compatibility reason追加時は表示入口と契約試験を再評価する。
@@ -101,16 +101,15 @@ export type MeetingOutcomeCommandResult = Readonly<{
     | "meeting_outcome_target_project_mismatch"
     | "meeting_outcome_invalid";
   record: ProjectOperationRecord | null;
-  filesystemEffectCount: 0 | 1;
 }>;
 
 /**
  * Topic昇格接続の公開結果を定義する。
  *
- * @responsibility 完了とEffect 0拒否を理由、現在RecordおよびEffect件数と相関させる。
+ * @responsibility 完了とEffect 0拒否を理由および現在Recordと相関させる。
  * @trace ARCH-000006
- * @shape status、reason、record、filesystemEffectCountを持つ閉じた結果。
- * @invariant blocked結果のFilesystem Effect件数は0である。
+ * @shape status、reason、recordを持つ閉じた結果。
+ * @invariant blocked結果はFilesystemを変更していない。
  * @boundary Project Operation ApplicationとWorkbench／MCPの結果境界。
  * @security CHG本文やFilesystem Pathを含めない。
  * @compatibility reason追加時は全入口と契約試験を再評価する。
@@ -124,7 +123,6 @@ export type TopicPromotionCommandResult = Readonly<{
     | "topic_promotion_target_not_found"
     | "topic_promotion_invalid";
   record: ProjectOperationRecord | null;
-  filesystemEffectCount: 0 | 1;
 }>;
 
 /**
@@ -348,7 +346,6 @@ export type TopicMeetingWriteResult = Readonly<{
     | "record_relations_require_resolution";
   record: ProjectOperationRecord | null;
   relationPaths: readonly string[];
-  filesystemEffectCount: 0 | 1;
 }>;
 
 /**

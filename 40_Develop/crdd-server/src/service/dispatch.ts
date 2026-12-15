@@ -7,14 +7,18 @@
  * @concurrency 同じプロセスでは作業領域ごとに評価を一つだけ進める。プロセス間の排他は保存済みの実行枠に任せる。
  */
 
+import type { Writable } from "node:stream";
 import type { FilesystemStoreRoot } from "@qual-lab/crdd-access-management";
 import type {
+  CoordinatorDiagnosticReporter,
+  RepositoryEnvironment,
   WorkspaceEvaluation,
   WorkspaceRequesterAuthority,
-  WorkspaceRequesterUnit,
 } from "@qual-lab/crdd-coordinator";
+import type { IsolationSettings } from "@qual-lab/crdd-docker-isolation";
 import {
   listAuthorizedWorkspaces,
+  readWorkAttemptState,
   type WorkRequester,
   type WorkServerOwner,
 } from "@qual-lab/crdd-execution-model";
@@ -23,13 +27,14 @@ import {
   resolveVerifiedRepositoryRoot,
 } from "@qual-lab/crdd-version-control";
 import {
-  GitHostLinkRequired,
+  observeLocalWorkAccess,
   openSharedExecutionAccess,
-  type SharedAccessSession,
+  type SharedExecutionEnvironment,
 } from "../session/access.ts";
+import { recordWorkHistory, writeWorkHistoryDiagnostics } from "./history.ts";
+import { prepareEvaluationEnvironment } from "./repository.ts";
 import { observeDirectoryIdentity, observeLocalGitPrincipal } from "./scope.ts";
 import { startPeriodicTask } from "./timer.ts";
-import { observeLocalWorkAccess } from "./work-access.ts";
 
 /** 取り出し役が保存先と開始者の判定に使う、リポジトリの入口。 */
 export type WorkDispatchSource =
@@ -47,11 +52,13 @@ export type WorkDispatchTarget = Readonly<{
 /** 見回りが起こし直す候補。作業領域は保存先から列挙する。 */
 export type WorkDispatchRepository = Omit<WorkDispatchTarget, "workspaceId">;
 
-/** 起動済みの試行の取消先。開始者本人だけが取り消せる。 */
+/**
+ * 起動済みの試行の取消先。リポジトリの現在の書込み権限者が取り消せる（開始者本人に限らない）。
+ * 取消の照合は取消先の参照・保存先の実体・リポジトリID・要求者の現在の書込み権限で行う。
+ */
 export type WorkAttemptOwner = Readonly<{
   repositoryId: string;
   directory: string;
-  principalId: string;
   taskId: string;
   attemptId: string;
 }>;
@@ -66,6 +73,8 @@ type Evaluate =
 export type WorkDispatchDependencies = Readonly<{
   evaluate?: () => Promise<Evaluate>;
   createExecutionScope: SharedExecutionScopeFactory;
+  diagnosticOutput?: Writable;
+  isolationSettings?: IsolationSettings | null;
   /** 見回りの間隔。試験だけが短くする。 */
   sweepIntervalMs?: number;
 }>;
@@ -84,19 +93,6 @@ function cancellationKey(
   return JSON.stringify([identity, taskId, attemptId]);
 }
 
-/** 共有の資格を受け付けた単位（単発Task・Objective）と本人の組を表すキー。 */
-function sessionKey(
-  unit: WorkspaceRequesterUnit,
-  principalId: string,
-  accountBindingId: string,
-) {
-  const scope =
-    unit.kind === "task"
-      ? `task:${unit.taskId}`
-      : `objective:${unit.objectiveId}`;
-  return JSON.stringify([scope, principalId, accountBindingId]);
-}
-
 const denied = { status: "denied" } as const;
 const unknown = { status: "unknown" } as const;
 
@@ -109,6 +105,14 @@ export function createWorkDispatcher(dependencies: WorkDispatchDependencies) {
     dependencies.evaluate ??
     (async () =>
       (await import("@qual-lab/crdd-coordinator")).evaluateWorkspaceHead);
+  const output = dependencies.diagnosticOutput;
+  // 操作の履歴へ記録できなかった操作は、同じ診断出力へ書く。操作の結果は変えない。
+  const stopHistoryDiagnostics = output
+    ? writeWorkHistoryDiagnostics(output)
+    : undefined;
+  let diagnostics:
+    | Promise<CoordinatorDiagnosticReporter | undefined>
+    | undefined;
   const entries = new Map<
     string,
     {
@@ -127,16 +131,12 @@ export function createWorkDispatcher(dependencies: WorkDispatchDependencies) {
       cancel: () => boolean;
     }>
   >();
-  // 共有の開始者が受付・継続・判断の適用で示した資格を、その単位と本人ごとに一つ保持する。
-  // 同じ本人の別の単位の資格では代用しない。Serverの再起動で消え、本人を待たない。
-  const sessions = new Map<string, SharedAccessSession>();
-  const sessionIsUsable = (session: SharedAccessSession) =>
-    session.isCurrent?.() !== false && session.principal.expiresAt > Date.now();
   const shutdown = new AbortController();
   let closing: Promise<void> | undefined;
   let sweeping: ReturnType<typeof startPeriodicTask> | undefined;
   let listenerIsCurrent = () => true;
   let launchOwner: WorkServerOwner | undefined;
+  let sharedEnvironment: SharedExecutionEnvironment | undefined;
 
   function readerFor(target: WorkDispatchTarget, identity: string) {
     const { directory, source } = target;
@@ -156,19 +156,19 @@ export function createWorkDispatcher(dependencies: WorkDispatchDependencies) {
     target: WorkDispatchTarget,
     repository: Repository,
     ownerIsCurrent: () => boolean,
-    requester: WorkRequester | undefined,
+    requester: WorkRequester,
   ): WorkspaceRequesterAuthority {
-    // 開始者のない試行と、共有で開始した試行は、単体の本人として起動しない。
-    if (requester?.kind !== "local") return denied;
-    // 設定を読めない場合だけ判定不能。メールの未設定・形式不正・別のメールは本人ではないため失効にする。
+    // 共有で開始した試行は、単体の本人として起動しない。
+    if (requester.kind !== "local") return denied;
+    // 単体では、現在のGitのメールを読めることとリポジトリの一致だけを確かめる（開始者のメールとの一致は求めない）。
+    // メールを読めない（未設定・形式不正を含む）場合と対象を観測できない場合は判定不能とする。
     const principal = observeLocalGitPrincipal(repository);
-    if (principal.status !== "read") return unknown;
-    if (principal.principalId !== requester.principalId) return denied;
+    if (principal.status !== "read" || principal.principalId === null)
+      return unknown;
     const observed = observeLocalWorkAccess(repository, target.repositoryId);
     if (
       observed.status !== "ready" ||
-      observed.access.root.directory !== target.directory ||
-      observed.access.principalId !== requester.principalId
+      observed.access.root.directory !== target.directory
     )
       return unknown;
     const { access } = observed;
@@ -178,18 +178,19 @@ export function createWorkDispatcher(dependencies: WorkDispatchDependencies) {
       status: "allowed",
       access: {
         root: access.root,
-        principalId: access.principalId,
+        // 試行の名義は保存済みの開始者を維持する。現在のメールは判定にだけ使う。
+        principalId: requester.principalId,
         // 保存I/Oの各段は実体の識別とManifestだけを見る。Git配置の全走査は、
         // この判定と引渡し直前、各段の外部作用の前の確認に限る。
         revalidate: () => ownerIsCurrent() && unchanged(),
         ...(launchOwner && { launchOwner }),
       },
-      // 読み取れたメールが開始者と違う場合だけ失効。設定や対象を観測できない場合は判定不能。
+      // 引渡し直前も、メールを読めることと書込みの可否だけを確かめる。観測できなければ判定不能。
       confirmPrincipal: () => {
         try {
           const current = observeLocalGitPrincipal(repository);
-          if (current.status !== "read") return "unknown";
-          if (current.principalId !== requester.principalId) return false;
+          if (current.status !== "read" || current.principalId === null)
+            return "unknown";
           return ownerIsCurrent() && access.authorizeWorkWrite()
             ? true
             : "unknown";
@@ -204,85 +205,43 @@ export function createWorkDispatcher(dependencies: WorkDispatchDependencies) {
     target: WorkDispatchTarget,
     root: FilesystemStoreRoot,
     ownerIsCurrent: () => boolean,
-    requester: WorkRequester | undefined,
+    requester: WorkRequester,
     signal: AbortSignal,
-    unit: WorkspaceRequesterUnit,
   ): Promise<WorkspaceRequesterAuthority> {
-    if (requester?.kind !== "shared") return denied;
-    const key = sessionKey(
-      unit,
-      requester.principalId,
-      requester.accountBindingId,
-    );
-    const session = sessions.get(key);
-    // この単位で受け付けた本人の資格がなければ、ログアウト・期限切れ・再起動として失効にする。
-    if (!session || !sessionIsUsable(session)) {
-      if (session && sessions.get(key) === session) sessions.delete(key);
-      return denied;
-    }
-    let access: Awaited<ReturnType<typeof openSharedExecutionAccess>>;
-    let refused = false;
+    if (requester.kind !== "shared") return denied;
+    if (!sharedEnvironment || signal.aborted || !ownerIsCurrent())
+      return unknown;
+    let opened: ReturnType<typeof openSharedExecutionAccess>;
     try {
-      access = await openSharedExecutionAccess(
+      opened = openSharedExecutionAccess(
         root,
-        session,
-        target.repositoryId,
-        { projectId: null, permission: "write" },
-        signal,
-        undefined,
-        {
-          captureOriginConfiguration: true,
-          onRefused: () => {
-            refused = true;
-          },
-        },
+        requester,
+        target,
+        sharedEnvironment,
       );
-    } catch (error) {
-      if (!(error instanceof GitHostLinkRequired)) return unknown;
-      // 連携が必要と確定した拒否も、判定に使った資格を残さない。
-      if (sessions.get(key) === session) sessions.delete(key);
-      return denied;
-    }
-    // 権限・登録・連携の確定した拒否は失効、観測できなかった場合だけ判定不能にする。
-    if (!access) {
-      if (refused && sessions.get(key) === session) sessions.delete(key);
-      return refused ? denied : unknown;
-    }
-    const opened = access;
-    if (
-      opened.ownerRoot !== target.directory ||
-      opened.principalId !== requester.principalId
-    ) {
-      opened.close?.();
+    } catch {
       return unknown;
     }
-    if (opened.repositoryBindingId !== requester.repositoryBindingId) {
-      opened.close?.();
-      return denied;
-    }
+    if (opened.status !== "current")
+      return opened.status === "revoked" ? denied : unknown;
+    const access = opened.access;
     const watch = dependencies.createExecutionScope(
-      {
-        accessRoot: root,
-        observe: opened.observe,
-        refresh: opened.refresh,
-        revocationSignal: opened.revocationSignal,
-      },
+      { accessRoot: root, ...access },
       undefined,
       undefined,
       () => {},
     );
-    const release = async () => {
-      await watch.close();
-      opened.close?.();
-    };
     let observed: Awaited<ReturnType<typeof watch.refresh>>;
     try {
-      observed = watch.startWatching() ? await watch.refresh() : "unavailable";
+      observed = watch.startWatching()
+        ? await watch.refresh(signal)
+        : "unavailable";
     } catch {
       observed = "unavailable";
     }
-    if (observed !== "current") {
-      await release();
+    if (signal.aborted || !ownerIsCurrent() || observed !== "current") {
+      await watch.close();
+      if (signal.aborted || !ownerIsCurrent()) return unknown;
       return observed === "revoked" || observed === "target_changed"
         ? denied
         : unknown;
@@ -290,19 +249,17 @@ export function createWorkDispatcher(dependencies: WorkDispatchDependencies) {
     return {
       status: "allowed",
       access: {
-        root: { directory: opened.ownerRoot },
-        principalId: opened.principalId,
-        // 取消・Server終了は合図で伝え、権限は本人の資格・連携・対象・権限照会だけで判定する。
+        root: { directory: target.directory },
+        principalId: requester.principalId,
+        // 停止・取消の合図と、現在の本人紐付け・対象・権限の判定は分ける。
         revalidate: () =>
           ownerIsCurrent() &&
-          opened.authorizedAtAdmission() &&
-          opened.observe() === "current" &&
-          opened.observeCapturedTarget?.() === true &&
+          access.observe() === "current" &&
           watch.permissionIsCurrent(),
         ...(launchOwner && { launchOwner }),
       },
       signal: watch.signal,
-      release,
+      release: watch.close,
     };
   }
 
@@ -318,7 +275,6 @@ export function createWorkDispatcher(dependencies: WorkDispatchDependencies) {
       target: {
         repositoryId: entry.target.repositoryId,
         directory: entry.target.directory,
-        principalId: started.principalId,
         taskId: started.target.taskId,
         attemptId: started.target.attemptId,
       },
@@ -374,13 +330,40 @@ export function createWorkDispatcher(dependencies: WorkDispatchDependencies) {
         const { source } = target;
         const cancellation = new AbortController();
         const signal = AbortSignal.any([shutdown.signal, cancellation.signal]);
+        // 評価ごとに環境を組み立て直し、作業の保存領域を作り得るためローカル除外を登録する。
+        // Rootを検証できなくても評価は従来どおり進め、検証が要る段階でCoordinatorが止める。
+        // 除外を登録できなければ評価せず、次のきっかけと見回りに任せる。
+        let environment: RepositoryEnvironment;
+        try {
+          if (output) {
+            // 受動診断の初期化に失敗しても、試行の評価は続ける。
+            diagnostics ??= import("@qual-lab/crdd-coordinator")
+              .then(({ createCoordinatorDiagnosticSink }) =>
+                createCoordinatorDiagnosticSink(output),
+              )
+              .catch(() => undefined);
+          }
+          const reporter = diagnostics && (await diagnostics);
+          if (!current()) return;
+          // 除外の登録は、取り出し役の評価の権限（Listenerと保存先の実体が現在のもの）の間だけ書く。
+          environment = await prepareEvaluationEnvironment(
+            target.directory,
+            current,
+            dependencies.isolationSettings,
+            reporter?.sink,
+          );
+        } catch {
+          return;
+        }
+        if (!current()) return;
         let evaluated: WorkspaceEvaluation;
         try {
           evaluated = await evaluate(
             readerFor(target, entry.identity),
+            environment,
             target.workspaceId,
             signal,
-            (requester, authorizationSignal, unit) =>
+            (requester, authorizationSignal) =>
               source.kind === "local"
                 ? authorizeLocal(
                     target,
@@ -394,7 +377,6 @@ export function createWorkDispatcher(dependencies: WorkDispatchDependencies) {
                     ownerIsCurrent,
                     requester,
                     authorizationSignal,
-                    unit,
                   ),
             { stopSettlement: shutdown.signal },
           );
@@ -415,13 +397,89 @@ export function createWorkDispatcher(dependencies: WorkDispatchDependencies) {
           } finally {
             unbind();
           }
+          recordSettledAttempt(
+            target,
+            entry.identity,
+            evaluated.target,
+            evaluated.principalId,
+          );
           continue;
         }
         // 閉じた試行の次の項目を続けて評価する。待機・判定不能・失敗は次のきっかけに任せる。
-        if (evaluated.status === "closed") continue;
+        if (evaluated.status === "closed") {
+          // 起動前に失敗で閉じた試行は、自動の遷移として取り出し役の名義で記録する。
+          recordWorkHistory(
+            {
+              root: { directory: target.directory },
+              principalId: dispatcherPrincipal,
+            },
+            target.repositoryId,
+            "attempt.end",
+            "failed",
+            {
+              taskId: evaluated.taskId,
+              attemptId: evaluated.attemptId,
+              workspaceId: target.workspaceId,
+            },
+          );
+          continue;
+        }
+        if (evaluated.status === "ended")
+          recordWorkHistory(
+            {
+              root: { directory: target.directory },
+              principalId: dispatcherPrincipal,
+            },
+            target.repositoryId,
+            "objective.end",
+            "completed",
+            { objectiveId: evaluated.objectiveId },
+          );
         break;
       }
     }
+  }
+
+  /**
+   * 終端を保存した試行の結果を読み、開始者の名義で操作の履歴へ記録する。
+   * 結果を読めない場合は記録しない（照会・回復は試行の記録が所有する）。
+   */
+  function recordSettledAttempt(
+    target: WorkDispatchTarget,
+    identity: string,
+    attempt: Readonly<{ taskId: string; attemptId: string }>,
+    principalId: string,
+  ) {
+    let state: ReturnType<typeof readWorkAttemptState>;
+    try {
+      state = readWorkAttemptState(
+        readerFor(target, identity),
+        attempt.taskId,
+        attempt.attemptId,
+      );
+    } catch {
+      return;
+    }
+    if (state.status !== "available" || state.value.state !== "terminal")
+      return;
+    const outcome = "outcome" in state.value ? state.value.outcome : undefined;
+    if (
+      outcome !== "completed" &&
+      outcome !== "failed" &&
+      outcome !== "cancelled"
+    )
+      return;
+    recordWorkHistory(
+      { root: { directory: target.directory }, principalId },
+      target.repositoryId,
+      "attempt.end",
+      outcome,
+      {
+        taskId: attempt.taskId,
+        attemptId: attempt.attemptId,
+        workspaceId: target.workspaceId,
+      },
+    );
   }
 
   function wake(target: WorkDispatchTarget) {
@@ -483,15 +541,6 @@ export function createWorkDispatcher(dependencies: WorkDispatchDependencies) {
 
   return {
     wake,
-    /** 共有の受付で確認した本人の資格を、その本人の試行の判定に使えるよう保持する。 */
-    rememberRequester(
-      session: SharedAccessSession,
-      unit: WorkspaceRequesterUnit,
-    ) {
-      if (closing || !sessionIsUsable(session)) return;
-      const { userId, accountBindingId } = session.principal;
-      sessions.set(sessionKey(unit, userId, accountBindingId), session);
-    },
     /** 見回りで、待機行列を持ち得る全作業領域を起こし直す。 */
     startSweep(readRepositories: () => readonly WorkDispatchRepository[]) {
       if (closing || sweeping) return;
@@ -499,9 +548,6 @@ export function createWorkDispatcher(dependencies: WorkDispatchDependencies) {
         dependencies.sweepIntervalMs ?? 60_000,
         async (signal) => {
           if (!listenerIsCurrent()) return;
-          // 失効・期限切れの資格は参照されなくても見回りで捨てる。
-          for (const [key, session] of sessions)
-            if (!sessionIsUsable(session)) sessions.delete(key);
           for (const repository of readRepositories()) {
             if (signal.aborted) return;
             try {
@@ -534,7 +580,7 @@ export function createWorkDispatcher(dependencies: WorkDispatchDependencies) {
       revalidate: () => boolean,
       reference?: object,
     ) {
-      const { repositoryId, directory, principalId } = owner;
+      const { repositoryId, directory } = owner;
       const identity = observeDirectoryIdentity(directory);
       if (!identity) return null;
       const key = cancellationKey(identity, owner);
@@ -544,7 +590,6 @@ export function createWorkDispatcher(dependencies: WorkDispatchDependencies) {
         (reference !== undefined && run.reference !== reference) ||
         run.target.repositoryId !== repositoryId ||
         run.target.directory !== directory ||
-        run.target.principalId !== principalId ||
         !revalidate() ||
         observeDirectoryIdentity(directory) !== identity ||
         cancellations.get(key) !== run ||
@@ -553,9 +598,14 @@ export function createWorkDispatcher(dependencies: WorkDispatchDependencies) {
         return null;
       return run;
     },
-    bindListener(isCurrent: () => boolean, owner?: WorkServerOwner) {
+    bindListener(
+      isCurrent: () => boolean,
+      owner?: WorkServerOwner,
+      environment?: SharedExecutionEnvironment,
+    ) {
       listenerIsCurrent = isCurrent;
       launchOwner = owner;
+      sharedEnvironment = environment;
     },
     isListenerCurrent() {
       return listenerIsCurrent();
@@ -566,10 +616,19 @@ export function createWorkDispatcher(dependencies: WorkDispatchDependencies) {
         running ? [running] : [],
       );
       shutdown.abort();
-      closing = Promise.allSettled([sweeping?.close(), ...running]).then(() => {
-        sessions.clear();
-      });
+      closing = Promise.allSettled([sweeping?.close(), ...running]).then(
+        async () => {
+          (await diagnostics)?.dispose();
+        },
+      );
       return closing;
+    },
+    /**
+     * 操作の履歴の診断の購読を止める。要求の受付を閉じ、受け付けた追記を待ち終えた後に呼ぶ。
+     * 取り出し役の終了より後に確定した要求の記録失敗も、診断へ出すため。
+     */
+    stopHistoryDiagnostics() {
+      stopHistoryDiagnostics?.();
     },
   };
 }

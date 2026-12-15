@@ -65,6 +65,53 @@ test("元プロセスの消失とPID再利用を、別Hostや観測不能と区�
     assert.equal(classifyWorkProcess(expected, observed), "unconfirmed");
 });
 
+test("起動インスタンス形式は起動の違いを中断とし、同じ起動では相対tickを比べる", () => {
+  const boot = "0f8b6a52-3c1d-4e2f-9a7b-1c2d3e4f5a6b";
+  const expected = { pid: 42, host: "a".repeat(64), boot, started: "5" };
+  assert.equal(isWorkProcessIdentity(expected), true);
+  // 相対tickは起動識別と比べないため、起動識別より小さく見えても受け取る。
+  assert.equal(isWorkProcessIdentity({ ...expected, started: "1" }), true);
+  for (const invalid of [
+    { ...expected, boot: boot.toUpperCase() },
+    { ...expected, boot: `${boot}\n` },
+    { ...expected, boot: "not-a-boot" },
+    { ...expected, started: "0" },
+    { ...expected, started: null },
+  ])
+    assert.equal(isWorkProcessIdentity(invalid), false);
+  const otherBoot = "1f8b6a52-3c1d-4e2f-9a7b-1c2d3e4f5a6b";
+  assert.equal(classifyWorkProcess(expected, { ...expected }), "alive");
+  assert.equal(
+    classifyWorkProcess(expected, { ...expected, started: null }),
+    "interrupted",
+  );
+  assert.equal(
+    classifyWorkProcess(expected, { ...expected, started: "6" }),
+    "interrupted",
+  );
+  for (const started of ["1", "5", null])
+    assert.equal(
+      classifyWorkProcess(expected, { ...expected, boot: otherBoot, started }),
+      "interrupted",
+    );
+  for (const observed of [
+    null,
+    { ...expected, pid: 43, started: null },
+    { ...expected, host: "b".repeat(64), started: null },
+    { ...expected, started: "4" },
+    { ...expected, started: "0" },
+    { ...expected, boot: "100", started: null },
+    { ...expected, boot: boot.toUpperCase(), started: null },
+  ])
+    assert.equal(classifyWorkProcess(expected, observed), "unconfirmed");
+  // 数値形式の記録には、起動インスタンス形式の観測を当てはめない。
+  const numeric = { ...expected, boot: "100", started: "120" };
+  assert.equal(
+    classifyWorkProcess(numeric, { ...numeric, boot, started: null }),
+    "unconfirmed",
+  );
+});
+
 test("回収の照合はTask・Attempt・Workspace・起動世代の全項目が一致するときだけ成立する", () => {
   const original = {
     taskId: "Task-A",

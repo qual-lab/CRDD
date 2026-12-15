@@ -10,6 +10,7 @@ import type {
   WorkspaceEvaluation,
   WorkspaceRequesterAuthority,
 } from "../../src/index.ts";
+import { createTestRepositoryEnvironment } from "./repository-environment.ts";
 
 /** 試験がModuleの差替え後に読み込んだ評価関数を渡す。 */
 type Evaluate = typeof evaluateWorkspaceHead;
@@ -56,6 +57,7 @@ export async function driveWorkspace(
     ]);
     const evaluated = await evaluate(
       access,
+      createTestRepositoryEnvironment(access.root.directory),
       workspaceId,
       attemptSignal,
       authorize,

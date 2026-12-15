@@ -50,9 +50,9 @@
 
 ## 4. 完全結果
 
-- Checker JSON: [CHG-000010_Checker_Run_dbe718c.json](CHG-000010_Checker_Run_dbe718c.json)
+- Checker JSON: [旧参照][CHG-000010_Checker_Run_dbe718c.json](CHG-000010_Checker_Run_dbe718c.json)
 - Checker JSON SHA-256: `A21632A09CA52BD47A4E592FF805DD11EC1BA3123CDF27D165218DF8C311906A`
-- Test / Coverage TAP: [CHG-000010_Test_Run_dbe718c.tap](CHG-000010_Test_Run_dbe718c.tap)
+- Test / Coverage TAP: [旧参照][CHG-000010_Test_Run_dbe718c.tap](CHG-000010_Test_Run_dbe718c.tap)
 - Test / Coverage TAP SHA-256: `63251F8C9F291B19C268C6F5E211D56AF3493B00A05D62187411B10E0915F153`
 - TAPは生成内容を保持し、Git差分検査に不要な表末尾空白だけを削除した。試験結果、件数、時刻、網羅率または失敗情報は変更していない。
 

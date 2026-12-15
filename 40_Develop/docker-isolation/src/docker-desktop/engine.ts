@@ -8,6 +8,8 @@ import fs from "node:fs";
 import {
   type IsolationSettings,
   createDockerCliEnvironment,
+  dockerCliConfigPath,
+  dockerCliFixedDirectory,
 } from "../docker-cli/environment.ts";
 import {
   observeTrustedDockerCli,
@@ -17,7 +19,7 @@ import type { CommandExecution } from "../execution/result.ts";
 import {
   finishOwnedProcess,
   type OwnedCommandHandle,
-  startOwnedWindowsProcess,
+  startOwnedProcess,
 } from "../process/start.ts";
 
 /**
@@ -338,16 +340,20 @@ export function inspectDockerEngine(
       dockerHome: null,
     });
     if (!env) return Object.freeze({ state: "unknown", cleanup: "confirmed" });
+    const fixed = dockerCliFixedDirectory(env);
     const result = spawnSync(
       cli.executablePath,
       [
         "--host",
         "npipe:////./pipe/dockerDesktopLinuxEngine",
+        "--config",
+        dockerCliConfigPath(cli.executablePath),
         "version",
         "--format",
         "{{json .Server}}",
       ],
       {
+        cwd: fixed,
         env,
         shell: false,
         windowsHide: true,
@@ -399,14 +405,17 @@ export async function observeDockerEngine(
       dockerHome: null,
     });
     if (!env || signal.aborted || !current()) return unknown;
+    const fixed = dockerCliFixedDirectory(env);
     if (remaining() < 1) return { state: "timed_out", cleanup: "confirmed" };
     const probeDeadline = performance.now() + 30_000;
     signal.addEventListener("abort", cancel, { once: true });
-    child = startOwnedWindowsProcess(
+    child = startOwnedProcess(
       cli.executablePath,
       [
         "--host",
         "npipe:////./pipe/dockerDesktopLinuxEngine",
+        "--config",
+        dockerCliConfigPath(cli.executablePath),
         "container",
         "ls",
         "--quiet",
@@ -416,6 +425,7 @@ export async function observeDockerEngine(
       ],
       env,
       null,
+      { workingDirectory: fixed },
     );
     if (signal.aborted) cancel();
     const milliseconds = Math.floor(
@@ -480,30 +490,6 @@ export type DockerRepairEngineObservation = Readonly<{
 }>;
 
 /**
- * 許可済み修復操作の構成領域を用いてEngineを観測する。
- * @responsibility 固定修復用途のCLI構成、出所・前後同一性、状態と回収結果を所有する。
- * @trace ARCH-000008
- * @input configurationRoot: 上位が検証した操作の構成領域。
- * @returns DockerRepairEngineObservation。
- * @precondition 呼出し元は対象Rootの用途と現在の操作許可を確認している。
- * @postcondition 実体や構成が不明ならreadyを返さない。
- * @effect 固定Docker CLIの読取り要求と、必要な固定pipeのopen／closeだけを行う。
- * @failure Timeoutはtransient_unavailable、その他の不明はunknown。pipe close不明はcleanup unknown。
- * @invariant config／Homeは同一Root、上限4,096 bytes、期限5秒、任意argvやambient環境を受け取らない。
- * @boundary Docker CLI・固定Engine endpoint。実体情報・生出力は返さない。
- * @security 固定CLIの前後Identityを確認し、許可・修復Effect・Provider依頼を発行しない。
- * @concurrency 同期観測は1回で終了し、再試行の判断は呼出し元が所有する。
- */
-export function observeDockerRepairEngine(
-  configurationRoot: string,
-  settings: IsolationSettings,
-): DockerRepairEngineObservation {
-  return typeof configurationRoot === "string"
-    ? observeRepairEngineUsingConfiguration(settings, configurationRoot)
-    : Object.freeze({ state: "unknown", cleanup: "confirmed" });
-}
-
-/**
  * Desktop修復の読取りを固定endpoint・環境だけで行う。
  * @responsibility 旧RuntimeStateの構成領域を修復へ持ち込まない。
  * @trace ARCH-000008
@@ -521,48 +507,29 @@ export function observeDockerRepairEngine(
 export function observeDockerDesktopRepairEngine(
   settings: IsolationSettings,
 ): DockerRepairEngineObservation {
-  return observeRepairEngineUsingConfiguration(settings, null);
-}
-
-/**
- * 修復二用途の同じCLI観測を実行する。
- * @responsibility 明示構成の有無だけを変え、出所と分類を共用する。
- * @trace ARCH-000008
- * @input configurationRoot: 検証済み構成領域または内部固定null。
- * @returns Engine分類とcleanup。
- * @precondition 呼出しは用途固定wrapperだけ。
- * @postcondition 追加環境やendpointへfallbackしない。
- * @effect 固定CLI要求とpipe観測。
- * @failure 観測不能はunknown、pipe回収不明はcleanup unknown。
- * @invariant 要求の前後で同じ実行物を確認する。
- * @boundary 固定技術操作とDocker CLI。
- * @security ambient keyを追加しない。
- * @concurrency 5秒で一回終了。
- */
-function observeRepairEngineUsingConfiguration(
-  settings: IsolationSettings,
-  configurationRoot: string | null,
-): DockerRepairEngineObservation {
   if (process.platform !== "win32")
     return Object.freeze({ state: "unknown", cleanup: "confirmed" });
   try {
     const env = createDockerCliEnvironment(settings, {
-      dockerConfig: configurationRoot,
-      dockerHome: configurationRoot,
+      dockerConfig: null,
+      dockerHome: null,
     });
     if (!env) return Object.freeze({ state: "unknown", cleanup: "confirmed" });
+    const fixed = dockerCliFixedDirectory(env);
     const cli = observeTrustedDockerCli();
     const result = spawnSync(
       cli.executablePath,
       [
         "--host",
         "npipe:////./pipe/dockerDesktopLinuxEngine",
-        ...(configurationRoot === null ? [] : ["--config", configurationRoot]),
+        "--config",
+        dockerCliConfigPath(cli.executablePath),
         "version",
         "--format",
         "{{json .Server}}",
       ],
       {
+        cwd: fixed,
         env,
         shell: false,
         windowsHide: true,

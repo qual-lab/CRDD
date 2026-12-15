@@ -19,24 +19,16 @@ import { resolveModelSelection } from "../catalog/resolve.ts";
 import {
   planCodexAdviceCommand,
   planCodexIsolatedTask,
-  planCodexReadOnlyProbe,
-  describeCodexExecutionPlanContract,
   projectCodexExecutionBoundary,
-  type CodexExecutionDefinition,
   type CodexTaskPlanResult,
-  type CodexProbePlanResult,
 } from "../codex/plan.ts";
 
 import {
   planClaudeAdviceCommand,
   planClaudeIsolatedTask,
-  planClaudeReadOnlyProbe,
   buildClaudeExecutionArguments,
   planClaudeTaskTurnBudget,
-  describeClaudeExecutionPlanContract,
-  type ClaudeExecutionDefinition,
   type ClaudeTaskPlanResult,
-  type ClaudeProbePlanResult,
   type ClaudeTaskBudgetResult,
 } from "../claude/plan.ts";
 
@@ -65,9 +57,9 @@ export type ProviderModelSelection = Pick<
 >;
 
 /**
- * Workbench助言のProvider Command境界で使用するProviderAdvicePlanの構造を固定する。
+ * 下層の助言実行に使うProviderの起動計画を定義する。
  *
- * @responsibility Workbench助言のProvider Command境界が受け渡す値、状態および制約を一つの型契約として保持する。
+ * @responsibility 助言の起動構成と、入力の搬送・結果の受取り・ToolとSessionの制限を持つ。
  * @trace ARCH-000010
  * @shape 宣言されたPropertyだけを持つ閉じた型として扱う。
  * @invariant Identity、状態およびAuthorityを暗黙に読み替えない。
@@ -77,8 +69,6 @@ export type ProviderModelSelection = Pick<
  */
 
 export type ProviderAdvicePlan = Readonly<{
-  contract: typeof PROVIDER_ADVICE_COMMAND_CONTRACT;
-  contractRevision: typeof PROVIDER_ADVICE_COMMAND_CONTRACT_REVISION;
   provider: "codex" | "claude";
   command: string;
   argv: readonly string[];
@@ -94,19 +84,6 @@ export type ProviderAdvicePlan = Readonly<{
 }>;
 
 /**
- * Providerごとの固定実行定義を表す。
- * @responsibility 対応Providerの配布・制約記述を型付きで提供する。
- * @trace ARCH-000010
- * @shape Provider引数に対応する既存の不変定義。
- * @invariant 定義取得を現在の認証・実行成立とみなさない。
- * @boundary 共通APIと固定CLI定義。
- * @security 実行Authority・秘密値を含めない。
- * @compatibility 既存describe結果のfieldと値を維持する。
- */
-export type ProviderExecutionDefinition<P extends Provider = Provider> =
-  P extends "codex" ? CodexExecutionDefinition : ClaudeExecutionDefinition;
-
-/**
  * Provider実行の用途を表す。
  * @responsibility 用途・Providerの対応を型境界へ保持する。
  * @trace ARCH-000010
@@ -117,7 +94,7 @@ export type ProviderExecutionDefinition<P extends Provider = Provider> =
  * @compatibility 内部計画の既存引数・制約を維持する。
  */
 
-export type ProviderExecutionPurpose = "advice" | "task" | "probe";
+export type ProviderExecutionPurpose = "advice" | "task";
 
 /** 実行計画が確定した内容解析条件。利用側は再構築しない。 */
 export type ProviderResultContext = Readonly<{
@@ -148,7 +125,6 @@ type ProviderPlans = {
         identifierKind: "exact" | "alias";
         catalogIdentity: string;
       }>;
-    probe: Extract<CodexProbePlanResult, { status: "candidate" }>;
   };
   claude: {
     advice: ProviderAdvicePlan & Readonly<{ provider: "claude" }>;
@@ -158,7 +134,6 @@ type ProviderPlans = {
         identifierKind: "exact" | "alias";
         catalogIdentity: string;
       }>;
-    probe: Extract<ClaudeProbePlanResult, { status: "candidate" }>;
   };
 };
 
@@ -183,14 +158,12 @@ export type ExecutionRequest<
       modelSelection: ProviderModelSelection;
       allowedReferences: unknown;
     }>
-  : K extends "task"
-    ? Readonly<{
-        provider: P;
-        purpose: K;
-        input: unknown;
-        modelSelection: ProviderModelSelection;
-      }>
-    : Readonly<{ provider: P; purpose: K; input: unknown }>;
+  : Readonly<{
+      provider: P;
+      purpose: K;
+      input: unknown;
+      modelSelection: ProviderModelSelection;
+    }>;
 
 /**
  * Providerと用途で識別できる成功計画を表す。
@@ -266,16 +239,13 @@ export type ExecutionPlan<
  */
 export type ProviderPlanningReason =
   | Extract<
-      | CodexTaskPlanResult
-      | CodexProbePlanResult
-      | ClaudeTaskPlanResult
-      | ClaudeProbePlanResult,
+      CodexTaskPlanResult | ClaudeTaskPlanResult,
       { status: "blocked" }
     >["reason"]
   | "provider_execution_input_invalid"
   | "provider_execution_selection_mismatch"
   | "provider_environment_invalid"
-  | "workbench_ai_advice_references_invalid";
+  | "ai_adapter_advice_references_invalid";
 
 /**
  * Provider固有のTask範囲評価結果を表す。
@@ -296,38 +266,6 @@ export type ProviderTaskScopeResult<P extends Provider = Provider> =
           maximumTurns: null;
           hardMaximumTurns: null;
         }>);
-
-export const PROVIDER_ADVICE_COMMAND_CONTRACT =
-  "crdd-coordinator/workbench-ai-advice-provider-command";
-
-export const PROVIDER_ADVICE_COMMAND_CONTRACT_REVISION = 2;
-
-/**
- * Providerの固定実行条件を取得する。
- * @responsibility 固定Provider識別から対応する不変定義を選ぶ。
- * @trace ARCH-000010
- * @input provider: 対応する識別子。
- * @returns 固定配布・実行制約の定義。
- * @precondition 対応するProviderを指定する。
- * @postcondition 定義の内容や実資源を変更しない。
- * @effect N/A: 固定定義を返すだけ。
- * @failure 不明Providerは固定エラーで拒否する。
- * @invariant 不明ProviderをClaudeへ配送しない。
- * @boundary 利用側とProvider固有定義。
- * @security 認証値・起動許可を返さない。
- * @concurrency N/A: 同期で共有可変状態なし。
- */
-export function describeProviderExecution<P extends Provider>(
-  provider: P,
-): ProviderExecutionDefinition<P> {
-  if (provider !== "codex" && provider !== "claude")
-    throw new Error("provider_execution_provider_invalid");
-  return (
-    provider === "codex"
-      ? describeCodexExecutionPlanContract()
-      : describeClaudeExecutionPlanContract()
-  ) as ProviderExecutionDefinition<P>;
-}
 
 /**
  * Task範囲からProvider固有の予算条件を評価する。
@@ -404,8 +342,7 @@ export function planExecution(
     snapshotPlainRecord(
       request,
       new Set(["provider", "purpose", "input", "modelSelection"]),
-    ) ??
-    snapshotPlainRecord(request, new Set(["provider", "purpose", "input"]));
+    );
   const provider = snapshot?.provider;
   const reject = (reason: ProviderPlanningReason): ExecutionPlan =>
     Object.freeze({
@@ -445,24 +382,8 @@ export function planExecution(
     });
   };
   const purpose = snapshot.purpose;
-  if (purpose !== "advice" && purpose !== "task" && purpose !== "probe")
+  if (purpose !== "advice" && purpose !== "task")
     return reject("provider_execution_input_invalid");
-
-  if (purpose === "probe") {
-    if (
-      "modelSelection" in snapshot ||
-      "resultSchema" in snapshot ||
-      !("input" in snapshot)
-    )
-      return reject("provider_execution_input_invalid");
-    const generated =
-      provider === "codex"
-        ? planCodexReadOnlyProbe(snapshot.input, locations)
-        : planClaudeReadOnlyProbe(snapshot.input, locations);
-    return generated.status === "candidate"
-      ? complete(generated, Object.freeze({ provider, purpose: "probe" }))
-      : reject(generated.reason);
-  }
 
   const selection = snapshotPlainRecord(
     snapshot.modelSelection,
@@ -497,7 +418,7 @@ export function planExecution(
       return reject("provider_execution_input_invalid");
     const references = validateAdviceReferences(snapshot.allowedReferences);
     if (references.status !== "confirmed")
-      return reject("workbench_ai_advice_references_invalid");
+      return reject("ai_adapter_advice_references_invalid");
     const schema = describeAdviceResultSchema();
     const command =
       provider === "codex"
@@ -505,8 +426,6 @@ export function planExecution(
         : planClaudeAdviceCommand(chosen, schema, locations);
     return complete(
       Object.freeze({
-        contract: PROVIDER_ADVICE_COMMAND_CONTRACT,
-        contractRevision: PROVIDER_ADVICE_COMMAND_CONTRACT_REVISION,
         ...command,
         catalogIdentity: checked.value.catalogIdentity,
       }),

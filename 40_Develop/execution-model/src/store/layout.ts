@@ -17,6 +17,46 @@ export function executionStorageRoot(repositoryRoot: string): string {
   return path.join(repositoryRoot, ".crdd");
 }
 
+/**
+ * 操作の一時領域（使い捨ての`.crdd-tmp/tmp/<操作ID>`）の所在を組み立てる（物理確認は呼出し側）。
+ * 操作の技術記録が終端したかを見るときに、この所在の不存在を確かめる。
+ */
+export function operationTemporaryDirectory(
+  repositoryRoot: string,
+  operationId: string,
+): string {
+  return path.join(repositoryRoot, ".crdd-tmp", "tmp", operationId);
+}
+
+/** 実行モデルが`.crdd`直下に持つ領域。他のモデルの領域はここで組み立てない。 */
+export type ExecutionStorageArea =
+  | "works"
+  | "workspaces"
+  | "recovery"
+  | "history"
+  | "lock";
+
+/** 検証済みRepository Rootから実行モデルの領域の所在を組み立てる（物理確認は呼出し側）。 @trace ARCH-000008 */
+export function executionStorageArea(
+  repositoryRoot: string,
+  area: ExecutionStorageArea,
+): string {
+  return path.join(executionStorageRoot(repositoryRoot), area);
+}
+
+/** 検証済みRepository Rootを起点にTaskとObjectiveの正本の所在を組み立てる。 @trace ARCH-000008 */
+export function workDefinitionLocations(repositoryRoot: string) {
+  const works = executionStorageArea(repositoryRoot, "works");
+  const tasks = path.join(works, "tasks");
+  const objectives = path.join(works, "objectives");
+  return {
+    tasks,
+    objectives,
+    taskFile: (id: string) => path.join(tasks, `${id}.json`),
+    objectiveFile: (id: string) => path.join(objectives, `${id}.json`),
+  };
+}
+
 export function usableRecordId(value: unknown): value is string {
   return isResourceId(value) && !windowsReserved.test(value);
 }

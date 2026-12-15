@@ -140,7 +140,7 @@ test("Portfolioの順序・欠測・競合・完全性と入力不変を保つ",
   assert.equal(result.projects[0]?.sources[0]?.context, context);
   assert.equal(result.projects[0]?.sources[1]?.context, null);
   assert.equal(result.projects[0]?.sources[2]?.context, null);
-  assert.equal(result.retainedAsSourceOfTruth, false);
+  assert.deepEqual(Object.keys(result), ["projects"]);
   assert.deepEqual(
     result.projects[2]?.sources.map((source) => [
       source.state,
@@ -176,7 +176,6 @@ test("Portfolioの順序・欠測・競合・完全性と入力不変を保つ",
 test("明示空集合だけを空Portfolioとし集合欠落は補完しない", () => {
   assert.deepEqual(createPortfolioProjection([]), {
     projects: [],
-    retainedAsSourceOfTruth: false,
   });
   assert.throws(() =>
     createPortfolioProjection(

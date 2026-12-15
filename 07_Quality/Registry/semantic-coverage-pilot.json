@@ -1,31 +1,29 @@
 {
   "contract": "crdd/semantic-coverage-pilot-bundle",
-  "contractRevision": 0,
   "stability": "pilot",
   "semanticIrs": [
     {
       "contract": "crdd/semantic-ir-pilot",
-      "contractRevision": 0,
       "stability": "pilot",
       "subsystem": "coordinator",
       "sourceDocument": "06_Architecture/Details/coordinator/01_Architecture.md",
-      "sourceSha256": "f4cd045069476d8f10b6b87dec964cf15d7e7167e963422bf0a5e53843531294",
+      "sourceSha256": "809e72b2f5ec6f2e8e70fca1c08015b1527dd39671629be69717a52869cdafbf",
       "meanings": [
         {
           "semanticKey": "coordinator.candidate-review-boundary",
           "kind": "boundary",
-          "statement": "Providerの生結果を正本へ直接採用せず、隔離候補、Review、必要なRemediationおよびCandidate dispositionを経て利用側へ返す。",
+          "statement": "編集後のレビューには機密を遮蔽した読取り専用の投影を使う。元の試行のレビュー・是正・回収に結び付けて結果を返し、Providerの生結果だけで成功・正本採用を確定しない。",
           "archIds": [
             "ARCH-000015"
           ],
           "verification": "required",
-          "sourceSection": "## 10. Provider実行と候補",
+          "sourceSection": "## 分割保存の試行と回復",
           "notApplicableReason": null
         },
         {
           "semanticKey": "coordinator.cleanup-before-result",
           "kind": "resource",
-          "statement": "Process、stream、Container、network、Mount、lock、候補一時領域の終了後状態を確認し、cleanup未確認のまま完了結果を公開しない。",
+          "statement": "元の試行に結び付く子プロセス・ストリーム、Docker資源、マウント、Host領域、実行枠とProvider Homeの解放を確認する。回収を確認できなければ試行の完了を公開しない。",
           "archIds": [
             "ARCH-000004",
             "ARCH-000008"
@@ -48,7 +46,7 @@
         {
           "semanticKey": "coordinator.objective-lifecycle",
           "kind": "lifecycle",
-          "statement": "Task／Attemptを要求、許可、Provider実行、Review、候補、cleanup、結果公開へ進め、途中失敗を安全な停止または同じIdentityの回復義務へ収束させる。",
+          "statement": "Taskの試行を受付、認可、Provider実行、独立レビュー、回収、終端結果の公開へ進め、途中失敗は同じ対象の停止または回復として扱う。",
           "archIds": [
             "ARCH-000004"
           ],
@@ -59,7 +57,7 @@
         {
           "semanticKey": "coordinator.provider-effect-authority",
           "kind": "authority",
-          "statement": "外部送信同意、Task Authority、Provider Effectおよび候補採用を別の決定権限として扱い、必要なAuthorityが揃う前にProvider Effectを開始しない。",
+          "statement": "Task定義と改訂の固定・照合、Task Authority、Provider Effectおよび候補採用を区別し、必要なAuthorityが揃う前にProvider Effectを開始しない。",
           "archIds": [
             "ARCH-000004",
             "ARCH-000015"
@@ -96,14 +94,13 @@
     },
     {
       "contract": "crdd/semantic-ir-pilot",
-      "contractRevision": 0,
       "stability": "pilot",
-      "subsystem": "orchestrator",
+      "subsystem": "coordinator-task",
       "sourceDocument": "06_Architecture/Details/coordinator/04_Task_Detailed_Design.md",
-      "sourceSha256": "5be5e82821313eac6b52bd661fb923c5cade965c287e1feccae204e3a805b5a7",
+      "sourceSha256": "809a598da5880c3ea87084acbbe4ac5285bf56d617f38f163aeb85202216af9c",
       "meanings": [
         {
-          "semanticKey": "orchestrator.acceptance-decision-authority",
+          "semanticKey": "coordinator-task.acceptance-decision-authority",
           "kind": "authority",
           "statement": "Objectiveの成果受入、差戻し、判断待ちをProject運営者の明示判断として記録し、下位完了やProjectionから受入Authorityを生成しない。",
           "archIds": [
@@ -114,9 +111,9 @@
           "notApplicableReason": null
         },
         {
-          "semanticKey": "orchestrator.candidate-adoption",
+          "semanticKey": "coordinator-task.candidate-adoption",
           "kind": "authority",
-          "statement": "明示マージの認可、Workspaceの取込元コミット、Serverが確定した取込先と操作の相関を確認する。結果未確定は同じ操作の回復義務を保持し、Git処置なしとはみなさない。マージはPushを伴わない。",
+          "statement": "明示マージの認可、Workspaceの取込元コミット、Serverが確定した取込先と操作の相関を確認する。結果未確定はGitを再観測し、処置なしとはみなさない。マージはPushを伴わない。",
           "archIds": [
             "ARCH-000004"
           ],
@@ -125,7 +122,7 @@
           "notApplicableReason": null
         },
         {
-          "semanticKey": "orchestrator.durable-before-effect",
+          "semanticKey": "coordinator-task.durable-before-effect",
           "kind": "persistence",
           "statement": "Task Effectまたは判断適用の前に、Intent、Authority結合、Operation Identityおよび必要なRecovery情報を耐久化する。",
           "archIds": [
@@ -136,7 +133,7 @@
           "notApplicableReason": null
         },
         {
-          "semanticKey": "orchestrator.execution-intelligence-read-model",
+          "semanticKey": "coordinator-task.execution-intelligence-read-model",
           "kind": "projection",
           "statement": "Execution Intelligenceを読取り専用Portとして利用し、実行事実と評価候補をProjectのAuthorityや受入判断へ変換しない。",
           "archIds": [
@@ -147,9 +144,9 @@
           "notApplicableReason": null
         },
         {
-          "semanticKey": "orchestrator.objective-task-lifecycle",
+          "semanticKey": "coordinator-task.objective-task-lifecycle",
           "kind": "lifecycle",
-          "statement": "ObjectiveをTaskへ分解し、依存、実行、統合、受入、取消、判断待ちおよび回復をProject-levelの状態として管理する。",
+          "statement": "Objectiveの調停とTaskの試行を分け、依存を満たしたTaskを同じ作業領域で引き渡す。判断待ち・取消・回復は元の試行と調停に結び付ける。",
           "archIds": [
             "ARCH-000004"
           ],
@@ -158,7 +155,7 @@
           "notApplicableReason": null
         },
         {
-          "semanticKey": "orchestrator.queue-lease-lifecycle",
+          "semanticKey": "coordinator-task.queue-lease-lifecycle",
           "kind": "resource",
           "statement": "作業領域ごとのQueueと実行枠を元の試行・起動世代に結び付け、回収が不明なら再利用せず、別の作業領域は止めない。",
           "archIds": [
@@ -169,9 +166,9 @@
           "notApplicableReason": null
         },
         {
-          "semanticKey": "orchestrator.recovery-obligation",
+          "semanticKey": "coordinator-task.recovery-obligation",
           "kind": "recovery",
-          "statement": "Effectまたはcleanupが不明なTask／Decisionをexact Recovery Identityへ結び、同じ義務の解消または人間移送まで保持する。",
+          "statement": "処置や回収を確認できなければ元の技術回復参照または適用中の判断の処理IDを保持し、別の実行に付け替えない。",
           "archIds": [
             "ARCH-000004"
           ],
@@ -180,7 +177,7 @@
           "notApplicableReason": null
         },
         {
-          "semanticKey": "orchestrator.task-authority-narrowing",
+          "semanticKey": "coordinator-task.task-authority-narrowing",
           "kind": "authority",
           "statement": "リポジトリと作業領域、対象Taskと試行、Objective配下なら所属と調停の関係で実行権限を絞り、引渡し後に範囲を広げない。",
           "archIds": [
@@ -191,7 +188,7 @@
           "notApplicableReason": null
         },
         {
-          "semanticKey": "orchestrator.transport-neutral-application-contract",
+          "semanticKey": "coordinator-task.transport-neutral-application-contract",
           "kind": "boundary",
           "statement": "CLI、MCPその他のTransportがProject Authorityや成功意味を新設せず、Core所有の公開Application Contractを同じ意味で提供する。",
           "archIds": [
@@ -206,24 +203,191 @@
   ],
   "coverage": {
     "contract": "crdd/semantic-coverage-pilot",
-    "contractRevision": 0,
     "stability": "pilot",
     "meanings": [
+      {
+        "semanticKey": "coordinator-task.acceptance-decision-authority",
+        "archIds": [
+          "ARCH-000005"
+        ],
+        "implementationSymbolIds": [
+          "execution-model.source.src.work.decision"
+        ],
+        "implementationObservation": "observed",
+        "qualityLocalIds": [
+          "QA-000003/PRL-IT-008",
+          "QA-000003/PRL-ST-009",
+          "QA-000003/PRL-UT-007"
+        ],
+        "verificationMode": "automated",
+        "testSymbolIds": [
+          "crdd-server.test.system.parallel-work-attempts",
+          "execution-model.test.integration.work-admission"
+        ],
+        "testObservation": "observed"
+      },
+      {
+        "semanticKey": "coordinator-task.candidate-adoption",
+        "archIds": [
+          "ARCH-000004"
+        ],
+        "implementationSymbolIds": [
+          "crdd-server.workspace.operations"
+        ],
+        "implementationObservation": "observed",
+        "qualityLocalIds": [
+          "QA-000005/CPR-IT-006"
+        ],
+        "verificationMode": "automated",
+        "testSymbolIds": [
+          "crdd-server.test.integration.runtime-definition"
+        ],
+        "testObservation": "observed"
+      },
+      {
+        "semanticKey": "coordinator-task.durable-before-effect",
+        "archIds": [
+          "ARCH-000004"
+        ],
+        "implementationSymbolIds": [
+          "coordinator.workspace.execution-target"
+        ],
+        "implementationObservation": "observed",
+        "qualityLocalIds": [
+          "QA-000003/PRL-ST-004"
+        ],
+        "verificationMode": "automated",
+        "testSymbolIds": [
+          "crdd-server.test.system.parallel-work-attempts"
+        ],
+        "testObservation": "observed"
+      },
+      {
+        "semanticKey": "coordinator-task.execution-intelligence-read-model",
+        "archIds": [
+          "ARCH-000007"
+        ],
+        "implementationSymbolIds": [
+          "coordinator.execution-observation-port"
+        ],
+        "implementationObservation": "observed",
+        "qualityLocalIds": [
+          "QA-000004/PPR-UAT-008"
+        ],
+        "verificationMode": "manual",
+        "testSymbolIds": [],
+        "testObservation": "manual_pending"
+      },
+      {
+        "semanticKey": "coordinator-task.objective-task-lifecycle",
+        "archIds": [
+          "ARCH-000004"
+        ],
+        "implementationSymbolIds": [
+          "coordinator.workspace.execution-target"
+        ],
+        "implementationObservation": "observed",
+        "qualityLocalIds": [
+          "QA-000003/PRL-ST-001"
+        ],
+        "verificationMode": "automated",
+        "testSymbolIds": [
+          "crdd-server.test.system.parallel-work-attempts"
+        ],
+        "testObservation": "observed"
+      },
+      {
+        "semanticKey": "coordinator-task.queue-lease-lifecycle",
+        "archIds": [
+          "ARCH-000004"
+        ],
+        "implementationSymbolIds": [
+          "execution-model.source.src.work.handoff",
+          "execution-model.source.src.work.lifecycle"
+        ],
+        "implementationObservation": "observed",
+        "qualityLocalIds": [
+          "QA-000003/PRL-IT-011"
+        ],
+        "verificationMode": "automated",
+        "testSymbolIds": [
+          "coordinator.test.integration.docker-probe-completion",
+          "execution-model.test.integration.work-handoff"
+        ],
+        "testObservation": "observed"
+      },
+      {
+        "semanticKey": "coordinator-task.recovery-obligation",
+        "archIds": [
+          "ARCH-000004"
+        ],
+        "implementationSymbolIds": [
+          "coordinator.workspace.execution-target"
+        ],
+        "implementationObservation": "observed",
+        "qualityLocalIds": [
+          "QA-000003/PRL-ST-004"
+        ],
+        "verificationMode": "automated",
+        "testSymbolIds": [
+          "crdd-server.test.system.parallel-work-attempts"
+        ],
+        "testObservation": "observed"
+      },
+      {
+        "semanticKey": "coordinator-task.task-authority-narrowing",
+        "archIds": [
+          "ARCH-000004"
+        ],
+        "implementationSymbolIds": [
+          "coordinator.workspace.execution-target",
+          "execution-model.source.src.work.admission"
+        ],
+        "implementationObservation": "observed",
+        "qualityLocalIds": [
+          "QA-000003/PRL-IT-005"
+        ],
+        "verificationMode": "automated",
+        "testSymbolIds": [
+          "coordinator.test.integration.work-attempt-execution",
+          "coordinator.test.integration.workspace-evaluation"
+        ],
+        "testObservation": "observed"
+      },
+      {
+        "semanticKey": "coordinator-task.transport-neutral-application-contract",
+        "archIds": [
+          "ARCH-000012"
+        ],
+        "implementationSymbolIds": [
+          "coordinator.public-entry"
+        ],
+        "implementationObservation": "observed",
+        "qualityLocalIds": [
+          "QA-000003/PRL-IT-012"
+        ],
+        "verificationMode": "automated",
+        "testSymbolIds": [
+          "coordinator.test.integration.task-platform-independence"
+        ],
+        "testObservation": "observed"
+      },
       {
         "semanticKey": "coordinator.candidate-review-boundary",
         "archIds": [
           "ARCH-000015"
         ],
         "implementationSymbolIds": [
-          "coordinator.task-runtime"
+          "coordinator.work-review.rounds",
+          "coordinator.workspace.execution-target"
         ],
         "implementationObservation": "observed",
         "qualityLocalIds": [
-          "QA-000005/CPR-IT-001"
+          "QA-000006/ERB-IT-004"
         ],
         "verificationMode": "automated",
         "testSymbolIds": [
-          "coordinator.test.integration.coordinator-task-runtime"
+          "coordinator.test.integration.work-attempt-execution"
         ],
         "testObservation": "observed"
       },
@@ -235,7 +399,7 @@
         ],
         "implementationSymbolIds": [
           "coordinator.workspace.execution-target",
-          "execution-model.source.src.work.lifecycle"
+          "docker-isolation.source.src.security.docker.container.init.observation"
         ],
         "implementationObservation": "observed",
         "qualityLocalIds": [
@@ -243,8 +407,7 @@
         ],
         "verificationMode": "automated",
         "testSymbolIds": [
-          "coordinator.test.integration.work-attempt-execution",
-          "workbench-server.test.system.parallel-work-attempts"
+          "crdd-server.test.system.parallel-work-attempts"
         ],
         "testObservation": "observed"
       },
@@ -254,20 +417,15 @@
           "ARCH-000008"
         ],
         "implementationSymbolIds": [
-          "coordinator.workspace.execution-target",
-          "executor.source.attempt.execute"
+          "coordinator.workspace.execution-target"
         ],
         "implementationObservation": "observed",
         "qualityLocalIds": [
           "QA-000006/ERB-ST-005"
         ],
         "verificationMode": "automated",
-        "testSymbolIds": [
-          "executor.test.integration.task-summary-observation",
-          "workbench.test.integration.ai-verification",
-          "coordinator.test.integration.work-attempt-execution"
-        ],
-        "testObservation": "observed"
+        "testSymbolIds": [],
+        "testObservation": "unobserved"
       },
       {
         "semanticKey": "coordinator.objective-lifecycle",
@@ -275,9 +433,7 @@
           "ARCH-000004"
         ],
         "implementationSymbolIds": [
-          "coordinator.workspace.execution-target",
-          "execution-model.source.src.work.objective",
-          "execution-model.source.src.objective.control"
+          "coordinator.workspace.execution-target"
         ],
         "implementationObservation": "observed",
         "qualityLocalIds": [
@@ -285,7 +441,7 @@
         ],
         "verificationMode": "automated",
         "testSymbolIds": [
-          "workbench-server.test.system.parallel-work-attempts"
+          "crdd-server.test.system.parallel-work-attempts"
         ],
         "testObservation": "observed"
       },
@@ -323,10 +479,8 @@
           "QA-000006/ERB-IT-006"
         ],
         "verificationMode": "automated",
-        "testSymbolIds": [
-          "coordinator.test.integration.coordinator-task-runtime"
-        ],
-        "testObservation": "observed"
+        "testSymbolIds": [],
+        "testObservation": "unobserved"
       },
       {
         "semanticKey": "coordinator.recovery-obligation",
@@ -336,187 +490,16 @@
           "ARCH-000015"
         ],
         "implementationSymbolIds": [
-          "coordinator.workspace.execution-target",
-          "execution-model.source.src.work.lifecycle"
+          "coordinator.source.src.security.claude.subscription.authentication",
+          "docker-isolation.source.src.security.docker.container.init.observation"
         ],
         "implementationObservation": "observed",
         "qualityLocalIds": [
           "QA-000003/PRL-ST-004"
         ],
         "verificationMode": "automated",
-        "testSymbolIds": [
-          "coordinator.test.integration.work-attempt-execution",
-          "workbench.test.integration.workspace-attempt-run",
-          "coordinator.test.integration.work-attempt-execution"
-        ],
-        "testObservation": "observed"
-      },
-      {
-        "semanticKey": "orchestrator.acceptance-decision-authority",
-        "archIds": [
-          "ARCH-000005"
-        ],
-        "implementationSymbolIds": [
-          "execution-model.source.src.work.decision"
-        ],
-        "implementationObservation": "observed",
-        "qualityLocalIds": [
-          "QA-000003/PRL-IT-008",
-          "QA-000003/PRL-ST-009",
-          "QA-000003/PRL-UT-007"
-        ],
-        "verificationMode": "automated",
-        "testSymbolIds": [
-          "execution-model.test.integration.work-admission",
-          "workbench.test.integration.runtime-definition",
-          "workbench-server.test.system.parallel-work-attempts"
-        ],
-        "testObservation": "observed"
-      },
-      {
-        "semanticKey": "orchestrator.candidate-adoption",
-        "archIds": [
-          "ARCH-000004"
-        ],
-        "implementationSymbolIds": [
-          "orchestrator.workspace.operations"
-        ],
-        "implementationObservation": "observed",
-        "qualityLocalIds": [
-          "QA-000005/CPR-IT-006"
-        ],
-        "verificationMode": "automated",
-        "testSymbolIds": [
-          "workbench.test.integration.runtime-definition"
-        ],
-        "testObservation": "observed"
-      },
-      {
-        "semanticKey": "orchestrator.durable-before-effect",
-        "archIds": [
-          "ARCH-000004"
-        ],
-        "implementationSymbolIds": [
-          "coordinator.workspace.execution-target"
-        ],
-        "implementationObservation": "observed",
-        "qualityLocalIds": [
-          "QA-000003/PRL-ST-004"
-        ],
-        "verificationMode": "automated",
-        "testSymbolIds": [
-          "workbench-server.test.system.parallel-work-attempts"
-        ],
-        "testObservation": "observed"
-      },
-      {
-        "semanticKey": "orchestrator.execution-intelligence-read-model",
-        "archIds": [
-          "ARCH-000007"
-        ],
-        "implementationSymbolIds": [
-          "orchestrator.execution-observation-port"
-        ],
-        "implementationObservation": "observed",
-        "qualityLocalIds": [
-          "QA-000004/PPR-UAT-008"
-        ],
-        "verificationMode": "manual",
         "testSymbolIds": [],
-        "testObservation": "manual_pending"
-      },
-      {
-        "semanticKey": "orchestrator.objective-task-lifecycle",
-        "archIds": [
-          "ARCH-000004"
-        ],
-        "implementationSymbolIds": [
-          "coordinator.workspace.execution-target"
-        ],
-        "implementationObservation": "observed",
-        "qualityLocalIds": [
-          "QA-000003/PRL-ST-001"
-        ],
-        "verificationMode": "automated",
-        "testSymbolIds": [
-          "workbench-server.test.system.parallel-work-attempts"
-        ],
-        "testObservation": "observed"
-      },
-      {
-        "semanticKey": "orchestrator.queue-lease-lifecycle",
-        "archIds": [
-          "ARCH-000004"
-        ],
-        "implementationSymbolIds": [
-          "execution-model.source.src.work.handoff",
-          "execution-model.source.src.work.lifecycle"
-        ],
-        "implementationObservation": "observed",
-        "qualityLocalIds": [
-          "QA-000003/PRL-IT-011"
-        ],
-        "verificationMode": "automated",
-        "testSymbolIds": [
-          "coordinator.test.integration.docker-probe-completion",
-          "execution-model.test.integration.work-handoff"
-        ],
-        "testObservation": "observed"
-      },
-      {
-        "semanticKey": "orchestrator.recovery-obligation",
-        "archIds": [
-          "ARCH-000004"
-        ],
-        "implementationSymbolIds": [
-          "coordinator.workspace.execution-target"
-        ],
-        "implementationObservation": "observed",
-        "qualityLocalIds": [
-          "QA-000003/PRL-ST-004"
-        ],
-        "verificationMode": "automated",
-        "testSymbolIds": [
-          "workbench-server.test.system.parallel-work-attempts"
-        ],
-        "testObservation": "observed"
-      },
-      {
-        "semanticKey": "orchestrator.task-authority-narrowing",
-        "archIds": [
-          "ARCH-000004"
-        ],
-        "implementationSymbolIds": [
-          "coordinator.workspace.execution-target",
-          "execution-model.source.src.work.admission"
-        ],
-        "implementationObservation": "observed",
-        "qualityLocalIds": [
-          "QA-000003/PRL-IT-005"
-        ],
-        "verificationMode": "automated",
-        "testSymbolIds": [
-          "coordinator.test.integration.work-attempt-execution"
-        ],
-        "testObservation": "observed"
-      },
-      {
-        "semanticKey": "orchestrator.transport-neutral-application-contract",
-        "archIds": [
-          "ARCH-000012"
-        ],
-        "implementationSymbolIds": [
-          "orchestrator.public-api"
-        ],
-        "implementationObservation": "observed",
-        "qualityLocalIds": [
-          "QA-000003/PRL-IT-012"
-        ],
-        "verificationMode": "automated",
-        "testSymbolIds": [
-          "coordinator.test.integration.orchestrator-platform-independence"
-        ],
-        "testObservation": "observed"
+        "testObservation": "unobserved"
       }
     ]
   }

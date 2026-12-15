@@ -10,6 +10,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
@@ -21,12 +22,13 @@ import {
 import {
   registerRepositoryLocalIgnore,
   writeRepositoryLocalExclude,
-} from "../../src/repository/ignore.ts";
+} from "../../src/ignore.ts";
 import {
   readStableFileBytes,
   resolveRepositoryGitLayout,
-} from "../../src/repository/layout.ts";
-import { getRepository } from "../../src/repository/location.ts";
+} from "../../src/layout.ts";
+import { getRepository } from "../../src/location.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 /**
  * 全量Readerが期待byte数の後も明示的にEOFを確認する。
@@ -40,8 +42,7 @@ import { getRepository } from "../../src/repository/location.ts";
  * @boundary FileReader。Gitや外部Providerは起動しない。
  */
 test("通常FileReaderは全量後のEOFと短読拒否・closeを維持する", (t) => {
-  const root = createFixtureDirectory("vc-reader-eof-");
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const root = createFixtureDirectory(t, "vc-reader-eof-");
   const target = path.join(root, "source.txt");
   const bytes = Buffer.alloc(4097, 0x61);
   fs.writeFileSync(target, bytes);
@@ -86,17 +87,17 @@ test("通常FileReaderは全量後のEOFと短読拒否・closeを維持する",
  * 自己生成Git試験領域をRepository内だけに作成する。
  * @responsibility 既存Suiteの一時領域を用途限定tests Rootへ閉じる。
  * @trace RFD-IT-008
- * @precondition 呼出し元が自己生成Rootの終了清掃を登録する。
+ * @precondition 呼出し元の試験Contextへ終了清掃を登録する。
  * @stimulus 用途名を接頭辞として空Directoryを作る。
- * @observation 確定した専用Rootを返す。
- * @oracle OS一時領域・本体RepositoryへGit書込みしない。
- * @cleanup 呼出し元の既存after hookが専用Rootだけを回収する。
+ * @observation 実体を確認した`.crdd-tmp/tests`直下の専用Rootを返す。
+ * @oracle OS一時領域・本体RepositoryへGit書込みしない。リンク・観測不能では作成しない。
+ * @cleanup 登録したafter hookが作成時と同じ実体の専用Rootだけを回収する。
  * @boundary RFD-IT-008=Direct Boundary: 試験→Repository-local Filesystem
  */
-function createFixtureDirectory(prefix: string): string {
-  const root = path.resolve(import.meta.dirname, "../../../../.crdd/tests");
-  fs.mkdirSync(root, { recursive: true });
-  return fs.mkdtempSync(path.join(root, prefix));
+function createFixtureDirectory(t: test.TestContext, prefix: string): string {
+  const area = createRepositoryTestDirectory(prefix);
+  t.after(area.cleanup);
+  return area.path;
 }
 
 /**
@@ -111,13 +112,7 @@ function createFixtureDirectory(prefix: string): string {
  * @boundary RFD-IT-008=Direct Boundary: 試験→実Git／Filesystem
  */
 function observationRepository(t: test.TestContext) {
-  const testsRoot = path.resolve(
-    import.meta.dirname,
-    "../../../../.crdd/tests",
-  );
-  fs.mkdirSync(testsRoot, { recursive: true });
-  const root = fs.mkdtempSync(path.join(testsRoot, "vc-revision-observation-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const root = createFixtureDirectory(t, "vc-revision-observation-");
   git(root, ["init", "--initial-branch=main"]);
   fs.writeFileSync(path.join(root, "source.txt"), "synthetic\n");
   git(root, ["add", "--", "source.txt"]);
@@ -155,6 +150,7 @@ test("配布の標準除外は利用者区画の指定より優先する", (t) =
     ".crdd/works/tasks/sample.json",
     ".crdd/config/private.json",
     ".crdd/config/ai-selection.json",
+    ".crdd-tmp/tests/run/output.json",
     "ordinary.json",
   ];
   const result = git(root, [
@@ -173,6 +169,7 @@ test("配布の標準除外は利用者区画の指定より優先する", (t) =
       "/.crdd/*\t.crdd/works/tasks/sample.json",
       "/.crdd/config/*\t.crdd/config/private.json",
       "!/.crdd/config/ai-selection.json\t.crdd/config/ai-selection.json",
+      "/.crdd-tmp/\t.crdd-tmp/tests/run/output.json",
       "*.json\tordinary.json",
     ],
   );
@@ -223,9 +220,25 @@ test("作業領域の除外操作は利用者区画を編集し実Gitの根拠�
   assert.ok(standard.status === "available" && "ignored" in standard);
   assert.equal(standard.ignored, true);
   assert.equal(standard.match?.section, "standard");
-  assert.deepEqual(apply({ kind: "add", pattern: "!/.CRDD/state/" }), {
-    status: "blocked",
-    reason: "workspace_ignore_protected_path",
+  // `.git`・`.crdd`と同じく、使い捨ての`.crdd-tmp`を追跡対象へ戻す否定行も拒否する。
+  for (const pattern of [
+    "!/.CRDD/state/",
+    "!/.crdd-tmp/tests/",
+    "!/.CRDD-TMP/tmp/x",
+    "!.crdd-tmp/tests/",
+  ])
+    assert.deepEqual(apply({ kind: "add", pattern }), {
+      status: "blocked",
+      reason: "workspace_ignore_protected_path",
+    });
+  // 名前の一部だけが同じ別の領域は内部領域ではない。
+  assert.deepEqual(apply({ kind: "add", pattern: "!/.crdd-tmpx/keep" }), {
+    status: "completed",
+    changed: true,
+  });
+  assert.deepEqual(apply({ kind: "remove", pattern: "!/.crdd-tmpx/keep" }), {
+    status: "completed",
+    changed: true,
   });
   fs.writeFileSync(`${file}.lock`, "other writer");
   assert.deepEqual(apply({ kind: "add", pattern: "/temporary/" }), {
@@ -324,20 +337,25 @@ test("Git管理情報とignoreは旧容量超でも全文を観測する", (t) =
   );
   const entry = `${"segment/".repeat(150)}runtime/`;
   assert.equal(
-    registerRepositoryLocalIgnore(verified.capability, entry).status,
+    registerRepositoryLocalIgnore(verified.capability, entry, () => true)
+      .status,
     "registered",
   );
   assert.ok(
     fs
       .readFileSync(path.join(gitDirectory, "info", "exclude"), "utf8")
-      .endsWith(`${entry}\n`),
+      .endsWith(`/${entry}\n`),
   );
   const target = path.join(root, "large-reader.txt");
   const bytes = Buffer.alloc(4 * 1024 * 1024 + 1, 0x61);
   fs.writeFileSync(target, bytes);
   assert.deepEqual(readStableFileBytes(target).value, bytes);
   assert.throws(() =>
-    registerRepositoryLocalIgnore(verified.capability, "../outside"),
+    registerRepositoryLocalIgnore(
+      verified.capability,
+      "../outside",
+      () => true,
+    ),
   );
 });
 
@@ -373,6 +391,17 @@ test("Repository候補観測はHEADとTreeを結合し既存作業を変更し�
   const root = observationRepository(t);
   const before = readRepositorySnapshot(getRepository(root).capability);
   assert.ok(before);
+  assert.deepEqual(Object.keys(before).sort(), [
+    "objectFormat",
+    "observationComplete",
+    "repositoryForm",
+    "repositoryIdentity",
+    "repositoryInstanceIdentity",
+    "repositoryPathReported",
+    "revisionIdentity",
+    "snapshotIdentity",
+    "status",
+  ]);
   assert.equal(before.revisionIdentity, git(root, ["rev-parse", "HEAD"]));
   assert.equal(
     before.snapshotIdentity,
@@ -380,6 +409,23 @@ test("Repository候補観測はHEADとTreeを結合し既存作業を変更し�
   );
   assert.equal(before.repositoryForm, "primary");
   assert.equal(before.repositoryPathReported, false);
+  const hashDirectory = (domain: string, directory: string) => {
+    const { dev, ino, birthtimeNs } = fs.statSync(directory, { bigint: true });
+    return createHash("sha256")
+      .update([domain, dev, ino, birthtimeNs].join("\0"), "utf8")
+      .digest("hex");
+  };
+  for (const [domain, directory, observed] of [
+    [
+      "crdd-logical-repository",
+      path.join(root, ".git"),
+      before.repositoryIdentity,
+    ],
+    ["crdd-repository-instance", root, before.repositoryInstanceIdentity],
+  ] as const) {
+    assert.equal(observed, hashDirectory(domain, directory));
+    assert.notEqual(observed, hashDirectory(`${domain}-v1`, directory));
+  }
   fs.writeFileSync(path.join(root, "source.txt"), "staged\n");
   git(root, ["add", "--", "source.txt"]);
   fs.writeFileSync(path.join(root, "source.txt"), "dirty\n");
@@ -579,8 +625,7 @@ function git(root: string, commandArguments: readonly string[]): string {
  * @boundary RFD-IT-008=Direct Boundary: version-control Test Source→対象契約
  */
 function repository(t: test.TestContext): string {
-  const root = createFixtureDirectory("crdd-vc-revision-");
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const root = createFixtureDirectory(t, "crdd-vc-revision-");
   git(root, ["init"]);
   git(root, ["config", "user.name", "CRDD Test"]);
   git(root, ["config", "user.email", "test@example.invalid"]);
@@ -632,7 +677,11 @@ test("Repository-local ignore登録は原子的・冪等でreadbackされる", (
   const verified = getRepository(root);
   assert.equal(verified.status, "completed");
   if (verified.status !== "completed") return;
-  const first = registerRepositoryLocalIgnore(verified.capability, ".crdd/");
+  const first = registerRepositoryLocalIgnore(
+    verified.capability,
+    ".crdd/",
+    () => true,
+  );
   const exclude = path.join(root, ".git", "info", "exclude");
   const open = fs.openSync;
   let excludeOpens = 0;
@@ -646,13 +695,29 @@ test("Repository-local ignore登録は原子的・冪等でreadbackされる", (
   );
   let second: typeof first;
   try {
-    second = registerRepositoryLocalIgnore(verified.capability, ".crdd/");
+    second = registerRepositoryLocalIgnore(
+      verified.capability,
+      ".crdd/",
+      () => true,
+    );
   } finally {
     probe.mock.restore();
   }
   assert.equal(first.status, "registered");
   assert.equal(second.status, "registered");
   if (first.status !== "registered" || second.status !== "registered") return;
+  for (const result of [first, second])
+    assert.deepEqual(Object.keys(result).sort(), [
+      "afterContentIdentity",
+      "beforeContentIdentity",
+      "changed",
+      "cleanupConfirmed",
+      "effectConfirmation",
+      "effectIssued",
+      "registrationVerified",
+      "repositoryPathReported",
+      "status",
+    ]);
   assert.equal(first.changed, true);
   assert.equal(second.changed, false);
   assert.equal(excludeOpens, 1);
@@ -662,8 +727,196 @@ test("Repository-local ignore登録は原子的・冪等でreadbackされる", (
   assert.equal(second.beforeContentIdentity, second.afterContentIdentity);
   assert.match(
     fs.readFileSync(path.join(root, ".git", "info", "exclude"), "utf8"),
-    /^\.crdd\/$/mu,
+    /^\/\.crdd\/$/mu,
   );
+  // 前方が同じ`.crdd-tmp/`も別の行として追記し、既存の`/.crdd/`行を保持する。
+  const beforeTemporary = fs.readFileSync(exclude, "utf8");
+  const temporary = registerRepositoryLocalIgnore(
+    verified.capability,
+    ".crdd-tmp/",
+    () => true,
+  );
+  const temporaryAgain = registerRepositoryLocalIgnore(
+    verified.capability,
+    ".crdd-tmp/",
+    () => true,
+  );
+  assert.equal(temporary.status, "registered");
+  assert.equal(temporaryAgain.status, "registered");
+  if (
+    temporary.status !== "registered" ||
+    temporaryAgain.status !== "registered"
+  )
+    return;
+  assert.equal(temporary.changed, true);
+  assert.equal(temporaryAgain.changed, false);
+  const afterTemporary = fs.readFileSync(exclude, "utf8");
+  assert.equal(afterTemporary, `${beforeTemporary}/.crdd-tmp/\n`);
+  assert.equal(afterTemporary.match(/^\/\.crdd\/$/gmu)?.length, 1);
+  assert.equal(afterTemporary.match(/^\/\.crdd-tmp\/$/gmu)?.length, 1);
+});
+
+/**
+ * Repository-local ignoreはRoot直下だけに効く行を登録し、旧形式の行を保持するを検証する。
+ *
+ * @responsibility Repository-local ignoreがRoot固定の行を登録し、下位の同名Directoryを除外しないことの合否判定を所有する。
+ * @trace RFD-IT-008
+ * @precondition 自己生成したGit Repositoryの`info/exclude`に先頭`/`のない旧形式の`.crdd/`行だけを置く。
+ * @stimulus `.crdd/`と`.crdd-tmp/`を登録し、旧形式の行を外してRoot直下と下位の同名Directoryをgit check-ignoreで判定する。
+ * @observation 除外Fileの本文、登録結果のchanged、git check-ignoreの終了値。
+ * @oracle Root固定の行を追記して旧形式の行を保持し、再登録は変更せず、Root直下だけを除外する。
+ * @cleanup 既存after hookが今回Rootを回収する。
+ * @boundary RFD-IT-008=Direct Boundary: version-control Test Source→対象契約
+ */
+test("Repository-local ignoreはRoot直下だけに効く行を登録し、旧形式の行を保持する", (t) => {
+  const root = repository(t);
+  const exclude = path.join(root, ".git", "info", "exclude");
+  fs.writeFileSync(exclude, "# fixture\n.crdd/\n");
+  const verified = getRepository(root);
+  assert.equal(verified.status, "completed");
+  if (verified.status !== "completed") return;
+  const entries = [".crdd/", ".crdd-tmp/"];
+  const results = [
+    registerRepositoryLocalIgnore(verified.capability, entries, () => true),
+    registerRepositoryLocalIgnore(verified.capability, entries, () => true),
+  ];
+  assert.deepEqual(
+    results.map((result) =>
+      result.status === "registered" ? result.changed : result.status,
+    ),
+    [true, false],
+  );
+  assert.equal(
+    fs.readFileSync(exclude, "utf8"),
+    "# fixture\n.crdd/\n/.crdd/\n/.crdd-tmp/\n",
+  );
+  // 旧形式の行を外し、Root固定の行だけの判定を観測する。
+  fs.writeFileSync(exclude, "/.crdd/\n/.crdd-tmp/\n");
+  const ignored = (relativePath: string) => {
+    try {
+      execFileSync("git", ["-C", root, "check-ignore", "-q", relativePath], {
+        windowsHide: true,
+        stdio: "ignore",
+      });
+      return true;
+    } catch (error) {
+      if ((error as { status?: unknown }).status === 1) return false;
+      throw error;
+    }
+  };
+  assert.deepEqual(
+    [
+      ".crdd/x",
+      ".crdd-tmp/x",
+      "template/.crdd/x",
+      "template/.crdd-tmp/x",
+      "a/b/.crdd/x",
+    ].map(ignored),
+    [true, true, false, false, false],
+  );
+});
+
+/**
+ * 複数のローカル除外行を一度だけ確定し、置換直前の失効では一行も確定しない。
+ * @responsibility 既存行の保全、発行前拒否、部分登録を残さないことを同じGitで照合する。
+ * @trace RFD-IT-008
+ * @level IT
+ * @boundary 実Gitで初期化した合成Repositoryの除外Fileとローカルの認可代役。
+ */
+test("Repository-local ignoreの一括登録は置換直前の認可で両行を確定する", (t) => {
+  const root = repository(t);
+  const exclude = path.join(root, ".git", "info", "exclude");
+  const lock = path.join(root, ".git", "info", ".crdd-runtime-exclude.lock");
+  const before = "# fixture\n.crdd/\n";
+  fs.writeFileSync(exclude, before);
+  const verified = getRepository(root);
+  assert.equal(verified.status, "completed");
+  if (verified.status !== "completed") return;
+  const { capability } = verified;
+  const entries = [".crdd/", ".crdd-tmp/"];
+  const rename = fs.renameSync;
+  let replacements = 0;
+  t.mock.method(fs, "renameSync", (...args: Parameters<typeof rename>) => {
+    if (args[1] === exclude) replacements++;
+    return rename(...args);
+  });
+
+  let authorizedChecks = 0;
+  let stagedBeforeRefusal: string | undefined;
+  const rejected = registerRepositoryLocalIgnore(capability, entries, () => {
+    if (++authorizedChecks === 1) return true;
+    stagedBeforeRefusal = fs.readFileSync(lock, "utf8");
+    return false;
+  });
+  assert.equal(authorizedChecks, 2);
+  assert.equal(stagedBeforeRefusal, `${before}/.crdd/\n/.crdd-tmp/\n`);
+  assert.deepEqual(rejected, {
+    status: "blocked",
+    reason: "repository_local_ignore_update_blocked",
+    effectIssued: false,
+    effectConfirmation: "not_issued",
+    effectStateUnknown: false,
+    cleanupConfirmed: true,
+    retryAllowed: true,
+    recoveryReference: null,
+    repositoryPathReported: false,
+  });
+  assert.equal(replacements, 0);
+  assert.equal(fs.readFileSync(exclude, "utf8"), before);
+  assert.equal(fs.existsSync(lock), false);
+
+  const partial = `${before}/.crdd-tmp/\n`;
+  fs.writeFileSync(exclude, partial);
+  const registered = registerRepositoryLocalIgnore(
+    capability,
+    entries,
+    () => true,
+  );
+  assert.equal(registered.status, "registered");
+  if (registered.status !== "registered") return;
+  assert.equal(registered.changed, true);
+  assert.equal(registered.effectIssued, true);
+  assert.equal(registered.effectConfirmation, "confirmed");
+  assert.equal(replacements, 1);
+  assert.equal(fs.readFileSync(exclude, "utf8"), `${partial}/.crdd/\n`);
+
+  const again = registerRepositoryLocalIgnore(capability, entries, () => true);
+  assert.equal(again.status, "registered");
+  if (again.status !== "registered") return;
+  assert.equal(again.changed, false);
+  assert.equal(again.effectIssued, false);
+  assert.equal(replacements, 1);
+});
+
+/** 不正な一行があれば全件を発行前に拒否する。 @trace RFD-IT-008 */
+test("Repository-local ignoreの一括入力は認可前に全行を検査する", (t) => {
+  const root = repository(t);
+  const exclude = path.join(root, ".git", "info", "exclude");
+  const before = fs.readFileSync(exclude);
+  const verified = getRepository(root);
+  assert.equal(verified.status, "completed");
+  if (verified.status !== "completed") return;
+  let authorized = false;
+  let getterRead = false;
+  const accessor = [".crdd/"];
+  Object.defineProperty(accessor, "1", {
+    get: () => {
+      getterRead = true;
+      return ".crdd-tmp/";
+    },
+  });
+  for (const entries of [[".crdd/", "../bad"], [], accessor])
+    assert.throws(
+      () =>
+        registerRepositoryLocalIgnore(verified.capability, entries, () => {
+          authorized = true;
+          return true;
+        }),
+      /repository_local_ignore_entry_invalid/u,
+    );
+  assert.equal(authorized, false);
+  assert.equal(getterRead, false);
+  assert.deepEqual(fs.readFileSync(exclude), before);
 });
 
 /**
@@ -739,12 +992,22 @@ test("Repository-local ignoreは競合Writerを未変更として扱わない", 
   const verified = getRepository(root);
   assert.equal(verified.status, "completed");
   if (verified.status !== "completed") return;
-  const result = registerRepositoryLocalIgnore(verified.capability, ".crdd/");
-  assert.equal(result.status, "blocked");
-  if (result.status !== "blocked") return;
-  assert.equal(result.effectIssued, false);
-  assert.equal(result.effectConfirmation, "not_issued");
-  assert.equal(result.retryAllowed, true);
+  const result = registerRepositoryLocalIgnore(
+    verified.capability,
+    ".crdd/",
+    () => true,
+  );
+  assert.deepEqual(result, {
+    status: "blocked",
+    reason: "repository_local_ignore_update_blocked",
+    effectIssued: false,
+    effectConfirmation: "not_issued",
+    effectStateUnknown: false,
+    cleanupConfirmed: true,
+    retryAllowed: true,
+    recoveryReference: null,
+    repositoryPathReported: false,
+  });
   assert.equal(fs.readFileSync(lockPath, "utf8"), "other-writer\n");
 });
 
@@ -762,8 +1025,7 @@ test("Repository-local ignoreは競合Writerを未変更として扱わない", 
  */
 test("Repository-local ignoreは二つの実Process競合後も内容と再入場を保つ", async (t) => {
   const root = repository(t);
-  const exchange = createFixtureDirectory("crdd-vc-writers-");
-  t.after(() => fs.rmSync(exchange, { recursive: true, force: true }));
+  const exchange = createFixtureDirectory(t, "crdd-vc-writers-");
   const startPath = path.join(exchange, "start");
   const fixture = path.resolve(
     import.meta.dirname,
@@ -851,9 +1113,10 @@ test("Repository-local ignoreは二つの実Process競合後も内容と再入�
  * @boundary RFD-IT-008=Direct Boundary: version-control Test Source→対象契約
  */
 test("linked worktreeからのRepository-local ignoreは共有common directoryへ一度だけ登録する", (t) => {
-  const root = createFixtureDirectory("crdd-vc-linked-main-");
-  const linked = createFixtureDirectory("crdd-vc-linked-");
-  fs.rmSync(linked, { recursive: true });
+  const area = createRepositoryTestDirectory("crdd-vc-linked-");
+  const root = path.join(area.path, "main");
+  const linked = path.join(area.path, "linked");
+  fs.mkdirSync(root);
   git(root, ["init"]);
   git(root, ["config", "user.name", "CRDD Test"]);
   git(root, ["config", "user.email", "test@example.invalid"]);
@@ -864,19 +1127,22 @@ test("linked worktreeからのRepository-local ignoreは共有common directory�
     try {
       git(root, ["worktree", "remove", "--force", linked]);
     } catch {
-      // The outer temporary repository cleanup is the final fallback.
+      // 外側の試験Rootの清掃を最後の回収とする。
     }
-    fs.rmSync(linked, { recursive: true, force: true });
-    fs.rmSync(root, { recursive: true, force: true });
+    area.cleanup();
   });
   git(root, ["worktree", "add", "-b", "linked-ignore", linked]);
   const verified = getRepository(linked);
   assert.equal(verified.status, "completed");
   if (verified.status !== "completed") return;
-  const result = registerRepositoryLocalIgnore(verified.capability, ".crdd/");
+  const result = registerRepositoryLocalIgnore(
+    verified.capability,
+    ".crdd/",
+    () => true,
+  );
   assert.equal(result.status, "registered");
   assert.match(
     fs.readFileSync(path.join(root, ".git", "info", "exclude"), "utf8"),
-    /^\.crdd\/$/mu,
+    /^\/\.crdd\/$/mu,
   );
 });

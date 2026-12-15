@@ -8,7 +8,6 @@
  * @boundary 合成依存から本番判定への限定境界。実AI・Dockerの成立は主張しない。
  */
 import assert from "node:assert/strict";
-import path from "node:path";
 import test from "node:test";
 import {
   discoverSubmittedDockerResource,
@@ -21,7 +20,7 @@ const ISOLATION_SETTINGS = Object.freeze({
 });
 
 const ID = "a".repeat(64);
-const LABEL = "crdd.coordinator.runtime=0123456789abcdef";
+const LABEL = "crdd.executor.runtime=0123456789abcdef";
 const NAME = "crdd-codex-0123456789abcdef";
 
 /**
@@ -57,7 +56,7 @@ test("欠測IDの発見は構成差を識別不一致にしない", () => {
                 Name: `/${NAME}`,
                 Config: {
                   Image: "different-image",
-                  Labels: { "crdd.coordinator.runtime": "0123456789abcdef" },
+                  Labels: { "crdd.executor.runtime": "0123456789abcdef" },
                 },
               },
             ]),
@@ -203,7 +202,6 @@ test("共通観測は用途なしのSnapshotと明示候補だけを使用する
     controller = new AbortController();
     const id = ["present", "absent", "close_failed"].includes(mode) ? ID : null;
     const request: ResourceTarget<"snapshot"> = {
-      managementDirectory: path.resolve("synthetic-inspection"),
       resources: {
         resources: [
           {
@@ -331,7 +329,7 @@ test("既知実IDの観測は最小Identityを使い構成差を削除条件へ�
                 Cmd: ["different-command"],
                 Env: ["SECRET=value"],
                 Labels: {
-                  "crdd.coordinator.runtime":
+                  "crdd.executor.runtime":
                     mode === "wrong_label"
                       ? "ffffffffffffffff"
                       : "0123456789abcdef",

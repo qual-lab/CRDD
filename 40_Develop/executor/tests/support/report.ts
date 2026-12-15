@@ -483,7 +483,7 @@ function validPairEvidence(value: unknown) {
         "contentIdentity",
         "contentBytes",
       ]) &&
-      commitValue.schema === "crdd-coordinator-durable-json-commit/v1" &&
+      commitValue.schema === "crdd-coordinator-durable-json-commit" &&
       commitValue.logicalKey === evidence.logicalKey &&
       commitValue.contentHash === evidence.contentHash &&
       commitValue.contentIdentity === evidence.contentIdentity &&
@@ -514,7 +514,7 @@ function resumeDeleteAnchor(anchor: string) {
   const intent = readIntentAnchor(anchor);
   if (
     !exactKeys(intent, ["schema", "parentIdentity", "pair"]) ||
-    intent.schema !== "crdd-coordinator-durable-json-delete/v1" ||
+    intent.schema !== "crdd-coordinator-durable-json-delete" ||
     stableDirectoryIdentity(path.dirname(anchor)) !== intent.parentIdentity ||
     !validPairEvidence(intent.pair)
   )
@@ -651,7 +651,7 @@ export function writeReport(
   const content = writeAtomicFile(directory, target, serialized);
   const hash = createHash("sha256").update(serialized).digest("hex");
   const commitValue = Object.freeze({
-    schema: "crdd-coordinator-durable-json-commit/v1",
+    schema: "crdd-coordinator-durable-json-commit",
     logicalKey,
     contentHash: hash,
     contentIdentity: identityText(content.identity),
@@ -710,7 +710,7 @@ export function readReport(
       "contentIdentity",
       "contentBytes",
     ]) ||
-    commitValue.schema !== "crdd-coordinator-durable-json-commit/v1" ||
+    commitValue.schema !== "crdd-coordinator-durable-json-commit" ||
     commitValue.logicalKey !== expectedLogicalKey ||
     commitValue.contentHash !== hash ||
     commitValue.contentIdentity !== identityText(content.identity) ||
@@ -758,7 +758,7 @@ export function removeReport(
   writeIntentAnchor(
     anchor,
     Object.freeze({
-      schema: "crdd-coordinator-durable-json-delete/v1",
+      schema: "crdd-coordinator-durable-json-delete",
       parentIdentity: stableDirectoryIdentity(directory),
       pair: committedPairEvidence(source),
     }),

@@ -20,7 +20,7 @@ import { createMcpHttpRequestHandler } from "../../src/transport/mcp-http.ts";
 
 const ENDPOINT = "/mcp";
 const MCP_COORDINATOR_STREAMABLE_HTTP_CONTRACT =
-  "crdd-mcp/streamable-http-transport/v1" as const;
+  "crdd-mcp/streamable-http-transport" as const;
 
 type FixtureResolver = (
   token: string,

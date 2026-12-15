@@ -1,7 +1,7 @@
 /**
  * 要求のJSON構文と識別子の文字列形式を定義する。
  *
- * @responsibility JSONの重複キー・不正文法・末尾データを拒否し、受付・スキーマが共有する識別子の書式を所有する。
+ * @responsibility JSONの重複キー・不正文法・末尾データを拒否し、受付・スキーマが共有する識別子と作業領域の入力の書式を所有する。
  * @trace ARCH-000012
  * @boundary 未信頼入力の純粋な解析・書式確認。対象の実体・認可は確認しない。
  */
@@ -31,6 +31,57 @@ export const UUID_V4 = new RegExp(`^${UUID_V4_SOURCE}$`, "u");
 // 受付時の起動ID・作業領域IDは書式を確認し、バージョンまでは要求しない。
 export const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/u;
 export const GIT_OBJECT_ID = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
+
+/** 独立作業領域の作成は空白・制御文字を含まないブランチを指定する。 */
+export const WORKSPACE_BASE_BRANCH = /^[^\u0000-\u0020\u007f]+$/u;
+
+/** Gitに一つの安全なリポジトリ相対Pathを渡す。 */
+export const WORKSPACE_INDEX_PATH =
+  /^(?![-/]|[A-Za-z][A-Za-z0-9+.-]*:)(?![\s\S]*(?:^|\/)\.{1,2}(?:\/|$))[^/\\\u0000-\u001f\u007f]+(?:\/[^/\\\u0000-\u001f\u007f]+)*$(?![\s\S])/u;
+export const WORKSPACE_INDEX_PATH_MAX_LENGTH = 4096;
+
+/** HTTPとMCPがIndexを指定するコミット入力を共有する。 */
+export const WORKSPACE_COMMIT_MESSAGE =
+  /^(?=[\s\S]*\S)[^\u0000\u007f]+$(?![\s\S])/u;
+export const WORKSPACE_COMMIT_MESSAGE_MAX_LENGTH = 4096;
+
+/** 作業領域の差分の比較対象。 */
+export const WORKSPACE_DIFF_COMPARISONS = [
+  "working",
+  "committed",
+  "staging",
+] as const;
+export type WorkspaceDiffComparison =
+  (typeof WORKSPACE_DIFF_COMPARISONS)[number];
+
+export function isWorkspaceDiffComparison(
+  value: unknown,
+): value is WorkspaceDiffComparison {
+  return WORKSPACE_DIFF_COMPARISONS.some((comparison) => comparison === value);
+}
+
+/** Gitで単一のリポジトリ相対ファイルを選ぶ。ステージ比較ではリテラル名の角括弧も読める。 */
+export function isWorkspaceDiffPath(
+  value: unknown,
+  comparison: WorkspaceDiffComparison,
+): value is string {
+  return (
+    typeof value === "string" &&
+    value
+      .split("/")
+      .every(
+        (segment) =>
+          segment.length > 0 &&
+          segment !== "." &&
+          segment !== ".." &&
+          segment.trim() === segment &&
+          !/[. ]$/u.test(segment) &&
+          !/^\.(?:git|crdd)$/iu.test(segment) &&
+          !/[\\:\x00-\x1f\x7f*?]/u.test(segment) &&
+          (comparison === "staging" || !/[[\]]/u.test(segment)),
+      )
+  );
+}
 
 const JSON_WHITESPACE = new Set([" ", "\t", "\r", "\n"]);
 const HEX_DIGIT = /^[0-9a-f]$/iu;

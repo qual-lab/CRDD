@@ -91,11 +91,6 @@ export function mapRealityDomainIssueToCheckerFinding(
           "symbol-manifest-contract-invalid",
           "contract must be crdd/reality-symbol-manifest.",
         ];
-      case "manifest.revision.not-supported":
-        return [
-          "symbol-manifest-revision-invalid",
-          "contractRevision must be 1.",
-        ];
       case "manifest.subsystem.identity-shape":
         return [
           "symbol-manifest-subsystem-invalid",

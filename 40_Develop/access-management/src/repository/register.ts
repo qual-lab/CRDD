@@ -5,12 +5,8 @@
  * @trace ARCH-000013
  */
 
+import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
-import { readRepositoryManifest } from "@qual-lab/crdd-configuration-model";
-import {
-  createFilesystemRepositoryObservationPort,
-  parseRepositoryProjectContextMarkdown,
-} from "@qual-lab/crdd-document-model";
 import { projectManagementOperationResult } from "../authorization/management.ts";
 import {
   isUnexpiredAccountPrincipal,
@@ -40,18 +36,19 @@ import { deriveRepositoryBindingId } from "./binding.ts";
 import type {
   GitHostRepositoryReference,
   RepositoryManagementResult,
+  RepositoryManifestIdentity,
 } from "./types.ts";
 
 const ROOT_CODE_UNIT_LIMIT = 32_768;
 
 /**
- * 呼出し側が今回の登録に対して提供するディレクトリ観測。
- * @responsibility 検証済みの絶対パスとGitホスト参照、同じ対象を再確認する処理を受け取る。
+ * 呼出し側が登録候補のディレクトリを観測する。
+ * @responsibility 実ディレクトリ・外部ホストの識別子を、同じ観測としてAMへ渡す。Manifestは別の読取り関数で読む。
  * @trace ARCH-000013
- * @shape 絶対Pathの同期観測。観測不能時はnull。
- * @invariant 現在の登録状態や権限は渡さない。任意の巡回用照合値は認可に使わない。
- * @boundary 信頼した同Processの呼出し側から登録処理への一要求限定接続。
- * @security 通信入力からコールバックを選ばない。
+ * @shape 正規ディレクトリ、再確認、外部ホストの識別子、作業観測の紐付け。
+ * @invariant 再確認は、観測した実ディレクトリと外部ホストの識別子がその後も同じことを返す。
+ * @boundary 信頼した同Processの呼出し側のRepository観測・設定読取りとAMの登録照合。現在の登録状態や権限は渡さず、任意の巡回用照合値は認可に使わない。
+ * @security 通信入力からコールバックを選ばない。Path・生本文・例外をAMの結果へ透過しない。
  * @compatibility 保存形式と公開通信契約には含めない。
  */
 type ObserveRegistrationDirectory = (directory: string) => Readonly<{
@@ -60,6 +57,20 @@ type ObserveRegistrationDirectory = (directory: string) => Readonly<{
   hostedRepository: GitHostRepositoryReference;
   workObservationBinding?: string;
 }> | null;
+
+/**
+ * 呼出し側が登録RootのManifestを読み、検査した宣言を返す。
+ * @responsibility 共有アクセスの照合と同じ形でManifestの読取りを呼出し側へ委ねる。
+ * @trace ARCH-000013
+ * @shape 登録Rootを受け、宣言またはnullを返す。
+ * @invariant 欠測・不正・観測不能はnull。呼出しごとに現在のManifestを読む。
+ * @boundary 信頼した同Processの呼出し側の設定読取りとAMの登録照合。
+ * @security Path・生本文・例外をAMの結果へ透過しない。
+ * @compatibility 保存形式と公開通信契約には含めない。
+ */
+type ReadRegistrationManifest = (
+  repositoryRoot: string,
+) => RepositoryManifestIdentity | null;
 
 function acceptsRegistrationDirectory(value: unknown): value is string {
   return (
@@ -90,6 +101,7 @@ type RepositoryRegistrationChange =
       repositoryId: unknown;
       repositoryRoot: unknown;
       observeDirectory: ObserveRegistrationDirectory;
+      readManifest: ReadRegistrationManifest;
     }
   | { operation: "unregisterRepository"; repositoryId: unknown };
 
@@ -120,6 +132,7 @@ function acceptsRepositoryRegistrationChange(
     return (
       !existing &&
       typeof change.observeDirectory === "function" &&
+      typeof change.readManifest === "function" &&
       acceptsRegistrationDirectory(change.repositoryRoot)
     );
   return change.operation === "unregisterRepository" && existing;
@@ -188,16 +201,16 @@ export function checkSharedRepositoryRegistration(
 }
 
 /**
- * 登録RootのCanonical Identityと表示投影を照合する。
- * @responsibility 呼出し側が確認した絶対ディレクトリと固定文書を登録に対応付ける。
+ * 登録RootのCanonical IdentityとManifestの宣言を照合する。
+ * @responsibility 呼出し側が確認した絶対ディレクトリとManifestのRepository IDを登録に対応付ける。
  * @trace ARCH-000013
- * @input 検査済み登録IDと絶対Root。固定manifestとPROJECT_CONTEXTを通常Fileとして観測する。
+ * @input 検査済み登録IDと絶対Root、呼出し側のディレクトリ観測とManifestの読取り。
  * @returns 登録tupleまたはnull。
  * @precondition 保存Ownerが同じ現在改訂を使い、外部観測前に認可する。
  * @postcondition 入力状態と対象Repository本文を変更しない。
- * @effect 呼出し側のディレクトリ観測と固定manifest／PROJECT_CONTEXTの読取りだけ。
+ * @effect 呼出し側のディレクトリ観測（Manifestの読取りを含む）と再確認だけ。
  * @failure 不正・欠測・観測不能は拒否し、例外を成功へ変えない。
- * @invariant 登録、公開設定、内容認可、実アクセスを同一視しない。
+ * @invariant 登録、公開設定、内容認可、実アクセスを同一視しない。文書の整合はCheckerが確認する。
  * @boundary 認可済み登録要求とRepository観測。
  * @security 秘密・内部Pathを公開結果へ透過しない。
  * @concurrency 同期Lock区間で使い、観測後の永久保証を主張しない。
@@ -206,7 +219,11 @@ function observeRegistration(
   repositoryId: string,
   repositoryRoot: string,
   observeDirectory: ObserveRegistrationDirectory,
-): AccessManagementState["registeredRepositories"][number] | null {
+  readManifest: ReadRegistrationManifest,
+): Omit<
+  AccessManagementState["registeredRepositories"][number],
+  "repositoryRegistrationId"
+> | null {
   const location = observeDirectory(repositoryRoot);
   if (!location) return null;
   const hostedRepository = captureGitHostReference(location.hostedRepository);
@@ -218,28 +235,9 @@ function observeRegistration(
   )
     return null;
   const root = location.directory;
-  const observer = createFilesystemRepositoryObservationPort(root);
-  const manifestRead = readRepositoryManifest(root);
-  const contextFile = observer.observeFile("PROJECT_CONTEXT.md");
-  if (manifestRead.status !== "ready" || contextFile.status !== "resolved")
-    return null;
-  const manifest = manifestRead.manifest;
-  if (manifest.repositoryId !== repositoryId) return null;
-  const contextIntake = parseRepositoryProjectContextMarkdown(
-    contextFile.source,
-  );
-  const context = contextIntake.result;
-  if (context === null)
-    throw new Error(
-      contextIntake.issues.find(
-        (issue) =>
-          issue.kind === "artifact.project-context.projection-model-invalid",
-      )?.reason ?? "project_context_scene_invalid",
-    );
+  // Manifestがあり読めて、その宣言が要求のIDと一致することだけを確認する。文書の整合はCheckerが確認する。
   if (
-    context.projectId !== manifest.projectId ||
-    context.repositoryId !== manifest.repositoryId ||
-    context.repositoryRole !== manifest.repositoryRole ||
+    readManifest(root)?.repositoryId !== repositoryId ||
     !location.isCurrent()
   )
     return null;
@@ -260,7 +258,7 @@ function observeRegistration(
  * @returns 所有済み候補またはnull。
  * @precondition 保存Ownerが同じ現在改訂を使い、外部観測前に認可する。
  * @postcondition 入力状態と対象Repository本文を変更しない。
- * @effect 登録だけ固定File観測。解除はメモリ処理だけ。
+ * @effect 登録だけ呼出し側のディレクトリ・Manifest観測。解除はメモリ処理だけ。
  * @failure 不正・欠測・観測不能は拒否し、例外を成功へ変えない。
  * @invariant 登録、公開設定、内容認可、実アクセスを同一視しない。
  * @boundary 操作固有意味と保存Owner。
@@ -282,6 +280,7 @@ function prepareRepositoryRegistrationChange(
       id,
       change.repositoryRoot as string,
       change.observeDirectory,
+      change.readManifest,
     );
     if (!registration) return null;
     if (
@@ -290,7 +289,10 @@ function prepareRepositoryRegistrationChange(
       )
     )
       return null;
-    next.registeredRepositories.push(registration);
+    next.registeredRepositories.push({
+      ...registration,
+      repositoryRegistrationId: randomUUID(),
+    });
   } else {
     next.registeredRepositories = next.registeredRepositories.filter(
       (item) => item.repositoryId !== id,
@@ -307,7 +309,7 @@ function prepareRepositoryRegistrationChange(
  * @returns 非秘密の対象・改訂・出版／清掃結果、または非開示拒否。
  * @precondition 完了初期化の用途限定Rootを使う内部Consumer。
  * @postcondition 対象登録以外とRepository本体を保持する。
- * @effect 既存Lock、登録時固定File観測、既存pending／replace／current出版。
+ * @effect 既存Lock、登録時の呼出し側のディレクトリ・Manifest観測、既存pending／replace／current出版。
  * @failure 認可前は固定拒否、認可後は今回の最初の失敗を返す。
  * @invariant 登録は公開ではなく、解除はTask取消ではない。
  * @boundary 通常接続管理と既存保存Owner。
@@ -435,11 +437,11 @@ function executeRepositoryRegistration(
  * 現在manager／administratorがRepositoryを登録する。
  * @responsibility Canonical Identityと検証Rootを登録するが公開しない。
  * @trace ARCH-000013
- * @input Root、確認済みアカウント主体、期待改訂、受付UUID、Repository ID、絶対パス、呼出し側のディレクトリ観測。
+ * @input Root、確認済みアカウント主体、期待改訂、受付UUID、Repository ID、絶対パス、呼出し側のディレクトリ観測とManifestの読取り。
  * @returns 非秘密の対象・改訂・出版／清掃結果、または非開示拒否。
  * @precondition 完了初期化の用途限定Rootを使う内部Consumer。
  * @postcondition 対象登録以外とRepository本体を保持する。
- * @effect 認可後の固定File読取りと既存保存。
+ * @effect 認可後の呼出し側のディレクトリ・Manifest観測と既存保存。
  * @failure 認可前は固定拒否、認可後は今回の最初の失敗を返す。
  * @invariant 登録は公開ではなく、解除はTask取消ではない。
  * @boundary 通常接続管理と既存保存Owner。
@@ -454,6 +456,7 @@ export function saveRepositoryRegistration(
   repositoryId: unknown,
   repositoryRoot: unknown,
   observeDirectory: ObserveRegistrationDirectory,
+  readManifest: ReadRegistrationManifest,
 ): RepositoryManagementResult {
   return executeRepositoryRegistration(
     root,
@@ -465,6 +468,7 @@ export function saveRepositoryRegistration(
       repositoryId,
       repositoryRoot,
       observeDirectory,
+      readManifest,
     },
   );
 }
@@ -504,11 +508,11 @@ export function saveRepositoryRemoval(
  * 現在manager／administratorがRepositoryを登録する。
  * @responsibility Canonical Identityと検証Rootを登録するが公開しない。
  * @trace ARCH-000013
- * @input Root、確認済みアカウント主体、期待改訂、受付UUID、Repository ID、絶対パス、呼出し側のディレクトリ観測。
+ * @input Root、確認済みアカウント主体、期待改訂、受付UUID、Repository ID、絶対パス、呼出し側のディレクトリ観測とManifestの読取り。
  * @returns 非秘密の対象・改訂・出版／清掃結果、または非開示拒否。
  * @precondition 完了初期化の用途限定Rootを使う内部Consumer。
  * @postcondition 対象登録以外とRepository本体を保持する。
- * @effect 認可後の固定File読取りと既存保存。
+ * @effect 認可後の呼出し側のディレクトリ・Manifest観測と既存保存。
  * @failure 認可前は固定拒否、認可後は今回の最初の失敗を返す。
  * @invariant 登録は公開ではなく、解除はTask取消ではない。
  * @boundary 通常接続管理と既存保存Owner。
@@ -523,6 +527,7 @@ export function registerRepository(
   repositoryId: unknown,
   repositoryRoot: unknown,
   observeDirectory: ObserveRegistrationDirectory,
+  readManifest: ReadRegistrationManifest,
 ): ManagementOperationOutcome {
   return projectManagementOperationResult(
     saveRepositoryRegistration(
@@ -533,6 +538,7 @@ export function registerRepository(
       repositoryId,
       repositoryRoot,
       observeDirectory,
+      readManifest,
     ),
   );
 }

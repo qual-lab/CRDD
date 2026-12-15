@@ -1,5 +1,7 @@
 # UI Detail
 
+最終更新日: 2026-12-15
+
 成果物種別: UI Detail統合投影
 状態: Canonical（20 UI Definitionから20 SCR／PRTへの現在の設計対応を全数確認済み。Architecture／Quality／Source・実画面・全体Readyの成立を意味しない）
 維持責任者: Qual-Lab
@@ -43,7 +45,7 @@ Architecture／Quality
 | `UI-000013` | 導入判断の根拠と公式識別 | Applicable／Covered | [configuration-trust](Areas/configuration-trust/area.md) | [SCR-000013／PRT-000013](Areas/configuration-trust/SCR-000013/screen.md) | Canonical Definitionから導出 |
 | `UI-000014` | 成立済み能力と利用側の確認 | Applicable／Covered | [governance](Areas/governance/area.md) | [SCR-000014／PRT-000014](Areas/governance/SCR-000014/screen.md) | Canonical Definitionから導出 |
 | `UI-000015` | 監査・変更・試験・品質の追跡 | Applicable／Covered | [governance](Areas/governance/area.md) | [SCR-000015／PRT-000015](Areas/governance/SCR-000015/screen.md) | Canonical Definitionから導出 |
-| `UI-000016` | 外部送信の同意・持帰り・採否 | Applicable／Covered | [operation](Areas/operation/area.md) | [SCR-000016／PRT-000016](Areas/operation/SCR-000016/screen.md) | Canonical Definitionから導出 |
+| `UI-000016` | 外部送信の許可・持帰り・採否 | Applicable／Covered | [operation](Areas/operation/area.md) | [SCR-000016／PRT-000016](Areas/operation/SCR-000016/screen.md) | Canonical Definitionから導出 |
 | `UI-000017` | 過去情報と現在有効な意図の選択 | Applicable／Covered | [project-context](Areas/project-context/area.md) | [SCR-000017／PRT-000017](Areas/project-context/SCR-000017/screen.md) | Canonical Definitionから導出 |
 | `UI-000018` | 文書の物語・構造・図のNavigation | Applicable／Covered | [project-context](Areas/project-context/area.md) | [SCR-000018／PRT-000018](Areas/project-context/SCR-000018/screen.md) | Canonical Definitionから導出 |
 | `UI-000019` | 公式素材の由来・権利・用途確認 | Applicable／Covered | [project-context](Areas/project-context/area.md) | [SCR-000019／PRT-000019](Areas/project-context/SCR-000019/screen.md) | Canonical Definitionから導出 |
@@ -70,7 +72,7 @@ CMPは全件で理由付き未発行である。20 Logical Screenの意味順序
 | [SCR-000013](Areas/configuration-trust/SCR-000013/screen.md) | 導入判断の根拠と公式識別 | configuration-trust | [UI-000013](../Definitions/UI-000013/ui_definition.md) | PRT-000013 | Canonical |
 | [SCR-000014](Areas/governance/SCR-000014/screen.md) | 成立済み能力と利用側の確認 | governance | [UI-000014](../Definitions/UI-000014/ui_definition.md) | PRT-000014 | Canonical |
 | [SCR-000015](Areas/governance/SCR-000015/screen.md) | 監査・変更・試験・品質の追跡 | governance | [UI-000015](../Definitions/UI-000015/ui_definition.md) | PRT-000015 | Canonical |
-| [SCR-000016](Areas/operation/SCR-000016/screen.md) | 外部送信の同意・持帰り・採否 | operation | [UI-000016](../Definitions/UI-000016/ui_definition.md) | PRT-000016 | Canonical |
+| [SCR-000016](Areas/operation/SCR-000016/screen.md) | 外部送信の許可・持帰り・採否 | operation | [UI-000016](../Definitions/UI-000016/ui_definition.md) | PRT-000016 | Canonical |
 | [SCR-000017](Areas/project-context/SCR-000017/screen.md) | 過去情報と現在有効な意図の選択 | project-context | [UI-000017](../Definitions/UI-000017/ui_definition.md) | PRT-000017 | Canonical |
 | [SCR-000018](Areas/project-context/SCR-000018/screen.md) | 文書の物語・構造・図のNavigation | project-context | [UI-000018](../Definitions/UI-000018/ui_definition.md) | PRT-000018 | Canonical |
 | [SCR-000019](Areas/project-context/SCR-000019/screen.md) | 公式素材の由来・権利・用途確認 | project-context | [UI-000019](../Definitions/UI-000019/ui_definition.md) | PRT-000019 | Canonical |

@@ -634,7 +634,8 @@ export function inspectDocumentRelations(
     case "project_context_identity": {
       const identity = request.context.manifestIdentity,
         manifest = request.manifest;
-      return manifest.schema !== "crdd/repository-manifest/v2" ||
+      // 版の欄を含む旧形式のManifestは一致として扱わない。
+      return Object.hasOwn(manifest, "schema") ||
         identity.projectId !== manifest.projectId ||
         identity.repositoryId !== manifest.repositoryId ||
         identity.repositoryRole !== manifest.repositoryRole

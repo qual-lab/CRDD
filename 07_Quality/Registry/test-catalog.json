@@ -1,6 +1,5 @@
 {
   "contract": "crdd/test-catalog",
-  "contractRevision": 11,
   "levels": [
     "unit",
     "integration",
@@ -242,7 +241,10 @@
     }
   ],
   "environments": ["fixed_system_runtime", "local_component_boundary", "node_process"],
-  "executionProfiles": ["restricted_process", "windows_process_control"],
+  "executionProfiles": [
+    "host_process",
+    "windows_only"
+  ],
   "sharedRuntimePaths": ["biome.json", ".node-version", ".nvmrc"],
   "integrationBlocks": [
     {
@@ -263,11 +265,13 @@
       "testIds": [
         "executor:integration:public-boundary",
         "executor:integration:provider-home-boundary",
-        "executor:integration:attempt-host",
-        "executor:integration:provider-real-cli",
+        "coordinator:integration:attempt-host",
+        "coordinator:integration:provider-real-cli",
         "executor:unit:observation",
         "coordinator:unit:attempt-preparation",
-        "coordinator:integration:docker-process-controller"
+        "executor:integration:attempt-cancellation",
+        "executor:unit:notifications",
+        "executor:unit:attempt-common"
       ],
       "postconditions": [
         "synchronous_save_before_effect",
@@ -296,6 +300,7 @@
         "docker-isolation:integration:command-runtime",
         "docker-isolation:integration:resource-recovery",
         "docker-isolation:integration:recovery-executor",
+        "docker-isolation:integration:docker-host",
         "coordinator:integration:docker-isolation-host"
       ],
       "postconditions": [
@@ -321,7 +326,7 @@
       "testIds": [
         "access-management:integration:state-file-store",
         "access-management:integration:host-entry",
-        "runtime-data:unit:path-resolver"
+        "access-management:unit:path-resolver"
       ],
       "postconditions": [
         "current_user_role_authorization",
@@ -346,9 +351,9 @@
       ],
       "lifecycleProfile": "read_only_boundary",
       "testIds": [
-        "ai-runtime:unit:profile-catalog",
-        "ai-runtime:integration:catalog-store",
-        "ai-runtime:integration:profile-consumers"
+        "ai-adapter:unit:profile-catalog",
+        "ai-adapter:integration:catalog-store",
+        "coordinator:integration:profile-consumers"
       ],
       "postconditions": [
         "technical_catalog_closed_set",
@@ -372,8 +377,8 @@
       "lifecycleProfile": "read_only_boundary",
       "testIds": [
         "document-model:unit:public-boundary",
-        "crdd-domain-library:unit:repository-observation",
-        "crdd-domain-library:integration:reality-repository"
+        "document-model:unit:repository-observation",
+        "document-model:integration:reality-repository"
       ],
       "postconditions": [
         "public_export_allowlist_exact",
@@ -398,7 +403,7 @@
       "lifecycleProfile": "durable_operation",
       "testIds": [
         "checker:unit:repository-semantic",
-        "semantic-coverage:integration:bundle-publisher",
+        "document-model:integration:bundle-publisher",
         "checker:integration:semantic-command"
       ],
       "postconditions": [
@@ -423,12 +428,12 @@
       ],
       "lifecycleProfile": "pure_component",
       "testIds": [
-        "project-operation:integration:project-projection",
-        "project-operation:integration:repository-project-context",
-        "project-operation:integration:topic-meeting-record",
-        "project-operation:integration:topic-meeting-repository",
-        "project-operation:integration:topic-meeting-application",
-        "project-operation:integration:candidate-adoption"
+        "document-model:integration:project-projection",
+        "document-model:integration:repository-project-context",
+        "document-model:integration:topic-meeting-record",
+        "document-model:integration:topic-meeting-repository",
+        "document-model:integration:topic-meeting-application",
+        "document-model:integration:candidate-adoption"
       ],
       "postconditions": [
         "partial_state_preserved",
@@ -573,8 +578,7 @@
       ],
       "lifecycleProfile": "durable_operation",
       "testIds": [
-        "execution-model:integration:split-host-record",
-        "runtime-data:integration:consumer-closure"
+        "execution-model:integration:split-host-record"
       ],
       "postconditions": [
         "repository_boundary_exact",
@@ -609,7 +613,7 @@
     {
       "id": "checker:test-catalog-plan",
       "owner": "checker",
-      "architectureAnchor": "06_Architecture/Details/verification-runner/01_Architecture.md#2026-10-19の責務移管",
+      "architectureAnchor": "06_Architecture/Details/verification-runner/01_Architecture.md#責務と配置",
       "responsibilities": [
         "test_catalog_inspection",
         "change_selection",
@@ -623,7 +627,7 @@
       "lifecycleProfile": "read_only_boundary",
       "testIds": [
         "checker:integration:test-catalog-plan",
-        "domain-model:unit:test-catalog"
+        "document-model:unit:test-catalog"
       ],
       "postconditions": [
         "test_process_not_started",
@@ -692,9 +696,9 @@
       ],
       "lifecycleProfile": "transport_session",
       "testIds": [
-        "workbench:integration:browser-connection",
-        "workbench:integration:browser-query",
-        "workbench:integration:topic-meeting-presentation"
+        "workbench-ui:integration:browser-connection",
+        "workbench-ui:integration:browser-query",
+        "workbench-ui:integration:topic-meeting-presentation"
       ],
       "postconditions": [
         "previous_connection_result_not_adopted",
@@ -722,8 +726,8 @@
       ],
       "lifecycleProfile": "read_only_boundary",
       "testIds": [
-        "workbench:integration:production-shell",
-        "workbench:integration:project-surface"
+        "crdd-server:integration:production-shell",
+        "crdd-server:integration:project-surface"
       ],
       "postconditions": [
         "repository_content_unchanged_without_explicit_write",
@@ -736,7 +740,7 @@
       ]
     },
     {
-      "id": "orchestrator:objective-task-lifecycle",
+      "id": "coordinator:objective-task-lifecycle",
       "owner": "coordinator",
       "architectureAnchor": "06_Architecture/Details/coordinator/03_Task_Architecture.md#6-状態authority資源",
       "responsibilities": [
@@ -752,8 +756,8 @@
       ],
       "lifecycleProfile": "durable_operation",
       "testIds": [
-        "coordinator:integration:repository-workspace-runtime",
-        "workbench:system:parallel-work-attempts",
+        "crdd-server:integration:repository-workspace-runtime",
+        "crdd-server:system:parallel-work-attempts",
         "coordinator:integration:work-attempt-execution",
         "execution-model:integration:work-admission"
       ],
@@ -764,7 +768,7 @@
       ]
     },
     {
-      "id": "orchestrator:decision-recovery",
+      "id": "coordinator:decision-recovery",
       "owner": "coordinator",
       "architectureAnchor": "06_Architecture/Details/coordinator/03_Task_Architecture.md#9-移行と検証",
       "responsibilities": [
@@ -784,8 +788,8 @@
       "testIds": [
         "execution-model:integration:work-admission",
         "execution-model:integration:work-handoff",
-        "workbench:integration:runtime-definition",
-        "workbench:system:parallel-work-attempts",
+        "crdd-server:integration:http-runtime-definition",
+        "crdd-server:system:parallel-work-attempts",
         "coordinator:integration:work-attempt-execution"
       ],
       "postconditions": [
@@ -811,7 +815,7 @@
       ],
       "lifecycleProfile": "external_effect_operation",
       "testIds": [
-        "coordinator:integration:task-cli-cancellation",
+        "crdd-server:integration:coordinator-management-cli",
         "coordinator:integration:work-attempt-execution"
       ],
       "postconditions": [
@@ -838,9 +842,9 @@
       ],
       "lifecycleProfile": "external_effect_operation",
       "testIds": [
-        "coordinator:unit:provider-task-structured-result",
+        "ai-adapter:unit:task-result",
         "coordinator:integration:work-attempt-execution",
-        "workbench:system:parallel-work-attempts"
+        "crdd-server:system:parallel-work-attempts"
       ],
       "postconditions": [
         "reviewer_resources_settled_or_recovery_reference_retained",
@@ -864,7 +868,7 @@
       ],
       "lifecycleProfile": "external_effect_operation",
       "testIds": [
-        "coordinator:integration:repository-workspace-runtime",
+        "crdd-server:integration:repository-workspace-runtime",
         "coordinator:integration:work-attempt-execution"
       ],
       "postconditions": [
@@ -891,12 +895,15 @@
       ],
       "lifecycleProfile": "external_effect_operation",
       "testIds": [
-        "coordinator:integration:docker-process-controller",
+        "executor:integration:attempt-cancellation",
+        "executor:unit:attempt-common",
         "coordinator:integration:docker-effect-runtime",
         "coordinator:integration:coordinator-state-runtime",
         "coordinator:integration:docker-probe-completion",
         "coordinator:integration:docker-restart-recovery-storage",
-        "coordinator:system:coordinator-docker-recovery-cli"
+        "coordinator:integration:coordinator-docker-recovery",
+        "crdd-server:system:coordinator-docker-recovery-cli",
+        "crdd-server:integration:coordinator-management-cli"
       ],
       "postconditions": [
         "owned_resources_absent_or_recovery_exact",
@@ -920,8 +927,7 @@
       "lifecycleProfile": "external_effect_operation",
       "testIds": [
         "coordinator:integration:split-docker-repair",
-        "coordinator:integration:split-repair-retention",
-        "coordinator:integration:docker-restart-real-observation"
+        "coordinator:integration:split-repair-retention"
       ],
       "postconditions": [
         "repair_checkpoint_durable",
@@ -993,19 +999,19 @@
       ],
       "externalBoundaries": [
         "mcp_request",
-        "orchestrator_public_contract",
+        "coordinator_public_contract",
         "project_context_read_model",
         "mcp_response"
       ],
       "lifecycleProfile": "pure_component",
       "testIds": [
-        "mcp:unit:project-context",
-        "mcp:integration:execution-tools",
-        "mcp:integration:access-capabilities",
-        "mcp:integration:runtime-activity-adapter",
-        "mcp:integration:transport-lifecycle",
-        "mcp:system:stdio",
-        "mcp:system:streamable-http"
+        "crdd-server:unit:project-context",
+        "crdd-server:integration:execution-tools",
+        "crdd-server:integration:access-capabilities",
+        "crdd-server:integration:runtime-activity-adapter",
+        "crdd-server:integration:transport-lifecycle",
+        "crdd-server:system:stdio",
+        "crdd-server:system:streamable-http"
       ],
       "postconditions": [
         "transport_does_not_issue_authority",
@@ -1029,11 +1035,11 @@
       ],
       "lifecycleProfile": "transport_session",
       "testIds": [
-        "mcp:integration:transport-lifecycle",
-        "mcp:integration:access-capabilities",
-        "mcp:integration:runtime-activity-adapter",
-        "mcp:system:stdio",
-        "mcp:system:streamable-http"
+        "crdd-server:integration:transport-lifecycle",
+        "crdd-server:integration:access-capabilities",
+        "crdd-server:integration:runtime-activity-adapter",
+        "crdd-server:system:stdio",
+        "crdd-server:system:streamable-http"
       ],
       "postconditions": [
         "tls_termination_contract_verified",
@@ -1081,12 +1087,12 @@
       ],
       "lifecycleProfile": "durable_operation",
       "testIds": [
-        "domain-model:integration:network-policy",
-        "runtime-data:integration:tool-runtime-config",
-        "coordinator:integration:ai-selection-store",
-        "domain-model:unit:ai-selection:validation",
-        "runtime-data:unit:contract",
-        "runtime-data:integration:repository-paths",
+        "configuration-model:integration:network-policy",
+        "configuration-model:integration:tool-runtime-config",
+        "configuration-model:integration:ai-selection-store",
+        "configuration-model:unit:ai-selection:validation",
+        "configuration-model:unit:contract",
+        "configuration-model:integration:repository-paths",
         "configuration-model:unit:public-boundary"
       ],
       "postconditions": [
@@ -1105,9 +1111,9 @@
         "workbench:production-shell"
       ],
       "testIds": [
-        "workbench:integration:browser-query",
-        "workbench:integration:production-shell",
-        "workbench:integration:http-transport"
+        "workbench-ui:integration:browser-query",
+        "crdd-server:integration:production-shell",
+        "crdd-server:integration:http-transport"
       ],
       "postconditions": [
         "browser_dependencies_separated",
@@ -1117,7 +1123,7 @@
     },
     {
       "id": "version-control:revision-to-fixed-snapshot",
-      "architectureAnchor": "06_Architecture/Details/version-control/01_Architecture.md#6-段階移行",
+      "architectureAnchor": "06_Architecture/Details/version-control/01_Architecture.md#6-利用側の接続順序",
       "blockPath": [
         "version-control:fixed-revision-and-ignore",
         "version-control:fixed-snapshot-read"
@@ -1132,16 +1138,16 @@
       ]
     },
     {
-      "id": "orchestrator:workspace-to-git",
+      "id": "coordinator:workspace-to-git",
       "architectureAnchor": "06_Architecture/Details/coordinator/04_Task_Detailed_Design.md#workspace接続の実装順序と移管先",
       "blockPath": [
-        "orchestrator:objective-task-lifecycle",
+        "coordinator:objective-task-lifecycle",
         "version-control:worktree-management"
       ],
       "testIds": [
-        "coordinator:integration:repository-workspace-runtime",
-        "workbench:integration:runtime-definition",
-        "workbench:system:parallel-work-attempts",
+        "crdd-server:integration:repository-workspace-runtime",
+        "crdd-server:integration:http-runtime-definition",
+        "crdd-server:system:parallel-work-attempts",
         "version-control:integration:worktree-management"
       ],
       "postconditions": [
@@ -1182,9 +1188,10 @@
         "docker-isolation:integration:command-runtime",
         "docker-isolation:integration:resource-recovery",
         "docker-isolation:integration:recovery-executor",
+        "docker-isolation:integration:docker-host",
         "coordinator:integration:docker-isolation-host",
         "coordinator:integration:docker-effect-runtime",
-        "coordinator:integration:docker-process-controller"
+        "executor:integration:attempt-cancellation"
       ],
       "postconditions": [
         "technical_result_preserved",
@@ -1201,7 +1208,7 @@
       ],
       "testIds": [
         "access-management:integration:state-file-store",
-        "mcp:integration:access-capabilities"
+        "crdd-server:integration:access-capabilities"
       ],
       "postconditions": [
         "current_authorization_before_content",
@@ -1217,8 +1224,8 @@
         "workbench:production-shell"
       ],
       "testIds": [
-        "ai-runtime:integration:profile-consumers",
-        "workbench:integration:production-shell"
+        "coordinator:integration:profile-consumers",
+        "crdd-server:integration:production-shell"
       ],
       "postconditions": [
         "technical_catalog_identity_shared",
@@ -1234,8 +1241,8 @@
         "semantic-coverage:meaning-to-bundle"
       ],
       "testIds": [
-        "crdd-domain-library:integration:reality-repository",
-        "semantic-coverage:integration:bundle-publisher"
+        "document-model:integration:reality-repository",
+        "document-model:integration:bundle-publisher"
       ],
       "postconditions": [
         "repository_observation_preserved",
@@ -1251,7 +1258,7 @@
         "checker:repository-verification"
       ],
       "testIds": [
-        "crdd-domain-library:integration:reality-repository",
+        "document-model:integration:reality-repository",
         "checker:integration:crdd-check"
       ],
       "postconditions": [
@@ -1268,8 +1275,8 @@
         "project-operation:projection-and-candidate"
       ],
       "testIds": [
-        "project-operation:integration:candidate-adoption",
-        "project-operation:integration:project-projection"
+        "document-model:integration:candidate-adoption",
+        "document-model:integration:project-projection"
       ],
       "postconditions": [
         "candidate_identity_preserved",
@@ -1279,7 +1286,7 @@
     },
     {
       "id": "version-control:observation-to-regression",
-      "architectureAnchor": "06_Architecture/Details/version-control/01_Architecture.md#6-段階移行",
+      "architectureAnchor": "06_Architecture/Details/version-control/01_Architecture.md#6-利用側の接続順序",
       "blockPath": [
         "version-control:repository-observation",
         "checker:test-catalog-plan"
@@ -1319,10 +1326,10 @@
         "workbench:production-shell"
       ],
       "testIds": [
-        "project-operation:integration:repository-project-context",
-        "workbench:integration:project-surface",
-        "workbench:integration:production-shell",
-        "workbench:integration:view-response"
+        "document-model:integration:repository-project-context",
+        "crdd-server:integration:project-surface",
+        "crdd-server:integration:production-shell",
+        "workbench-ui:integration:view-response"
       ],
       "postconditions": [
         "project_context_five_scenes_exact",
@@ -1339,7 +1346,7 @@
       ],
       "testIds": [
         "version-control:integration:change-publication",
-        "workbench:integration:production-shell"
+        "crdd-server:integration:production-shell"
       ],
       "postconditions": [
         "selected_changes_only",
@@ -1353,10 +1360,10 @@
       "blockPath": [
         "runtime-data:repository-storage",
         "execution-intelligence:durable-store",
-        "orchestrator:objective-task-lifecycle"
+        "coordinator:objective-task-lifecycle"
       ],
       "testIds": [
-        "domain-model:integration:runtime-repository",
+        "execution-model:integration:runtime-repository",
         "execution-intelligence:integration:store",
         "coordinator:integration:work-attempt-activity"
       ],
@@ -1385,15 +1392,15 @@
     },
     {
       "id": "runtime:objective-to-candidate",
-      "architectureAnchor": "06_Architecture/Details/coordinator/01_Architecture.md#14-orchestratorとの接続",
+      "architectureAnchor": "06_Architecture/Details/coordinator/01_Architecture.md#14-上位の利用側との接続",
       "blockPath": [
-        "orchestrator:objective-task-lifecycle",
+        "coordinator:objective-task-lifecycle",
         "coordinator:provider-task-lifecycle",
         "coordinator:workspace-execution"
       ],
       "testIds": [
         "coordinator:integration:work-attempt-execution",
-        "workbench:system:parallel-work-attempts"
+        "crdd-server:system:parallel-work-attempts"
       ],
       "postconditions": [
         "authority_narrowing_preserved",
@@ -1411,9 +1418,9 @@
       ],
       "testIds": [
         "coordinator:integration:work-attempt-execution",
-        "workbench:system:parallel-work-attempts",
-        "workbench-server:integration:ai-verification",
-        "workbench-server:integration:workspace-attempt-run"
+        "crdd-server:system:parallel-work-attempts",
+        "crdd-server:integration:ai-verification",
+        "crdd-server:integration:workspace-attempt-run"
       ],
       "postconditions": [
         "projection_and_attempt_identity_correlated",
@@ -1429,9 +1436,9 @@
         "mcp:transport-session"
       ],
       "testIds": [
-        "mcp:integration:transport-lifecycle",
-        "mcp:system:stdio",
-        "mcp:system:streamable-http"
+        "crdd-server:integration:transport-lifecycle",
+        "crdd-server:system:stdio",
+        "crdd-server:system:streamable-http"
       ],
       "postconditions": [
         "request_identity_preserved",
@@ -1443,14 +1450,14 @@
       "id": "runtime:attempt-to-durable-observation",
       "architectureAnchor": "06_Architecture/Details/execution-intelligence/01_Architecture.md#計測と状態",
       "blockPath": [
-        "orchestrator:objective-task-lifecycle",
+        "coordinator:objective-task-lifecycle",
         "execution-intelligence:event-publication",
         "execution-intelligence:durable-store"
       ],
       "testIds": [
         "coordinator:integration:work-attempt-activity",
         "execution-intelligence:integration:store",
-        "orchestrator:integration:runtime-activity"
+        "coordinator:integration:runtime-activity"
       ],
       "postconditions": [
         "task_result_unchanged_by_observation",
@@ -1462,14 +1469,15 @@
       "id": "runtime:decision-to-docker-recovery",
       "architectureAnchor": "06_Architecture/Details/coordinator/01_Architecture.md#11-取消と回復",
       "blockPath": [
-        "orchestrator:decision-recovery",
+        "coordinator:decision-recovery",
         "coordinator:docker-task-recovery",
         "coordinator:runtime-repair"
       ],
       "testIds": [
         "coordinator:integration:docker-probe-completion",
         "coordinator:integration:split-docker-repair",
-        "coordinator:integration:work-attempt-execution"
+        "coordinator:integration:work-attempt-execution",
+        "crdd-server:integration:coordinator-management-cli"
       ],
       "postconditions": [
         "exact_recovery_identity_preserved",
@@ -1499,7 +1507,7 @@
       "id": "coordinator:shared-scope-to-wx",
       "architectureAnchor": "06_Architecture/Details/lock/01_Architecture.md#責務と公開契約",
       "blockPath": [
-        "orchestrator:objective-task-lifecycle",
+        "coordinator:objective-task-lifecycle",
         "lock:cooperative-file"
       ],
       "testIds": [
@@ -1517,13 +1525,13 @@
       "architectureAnchor": "06_Architecture/Details/configuration-model/01_Architecture.md#3-consumerの投影",
       "blockPath": [
         "configuration-model:repository-configuration",
-        "orchestrator:objective-task-lifecycle",
+        "coordinator:objective-task-lifecycle",
         "workbench:production-shell"
       ],
       "testIds": [
-        "runtime-data:integration:repository-paths",
-        "coordinator:integration:external-send-policy-runtime",
-        "workbench:integration:production-shell"
+        "configuration-model:integration:repository-paths",
+        "coordinator:unit:network-policy-catalog",
+        "crdd-server:integration:production-shell"
       ],
       "postconditions": [
         "fixed_configuration_root_preserved",
@@ -1539,25 +1547,11 @@
       "consumerOwner": "workbench-ui",
       "consumerStatic": true,
       "testIds": [
-        "workbench:system:shared-access-browser",
-        "workbench:system:actual-browser-visual"
-      ]
-    },
-    {
-      "producerOwner": "executor",
-      "producerPaths": ["40_Develop/executor/src", "40_Develop/executor/tests/support/executor-test.ts"],
-      "consumerOwner": "crdd-server",
-      "consumerStatic": true,
-      "testIds": ["executor:integration:task-summary-observation"]
-    },
-    {
-      "producerOwner": "visual-preview",
-      "producerPaths": ["40_Develop/visual-preview/src"],
-      "consumerOwner": "workbench-ui",
-      "consumerStatic": true,
-      "testIds": [
-        "workbench:system:shared-access-browser",
-        "workbench:system:actual-browser-visual"
+        "workbench-ui:integration:browser-connection",
+        "workbench-ui:integration:browser-query",
+        "workbench-ui:integration:view-response",
+        "workbench-ui:system:shared-access-browser",
+        "workbench-ui:system:actual-browser-visual"
       ]
     },
     {
@@ -1568,7 +1562,7 @@
       "consumerOwner": "document-model",
       "consumerStatic": true,
       "testIds": [
-        "project-operation:integration:topic-meeting-repository"
+        "document-model:integration:topic-meeting-repository"
       ]
     },
     {
@@ -1579,7 +1573,8 @@
       "consumerOwner": "execution-model",
       "consumerStatic": true,
       "testIds": [
-        "domain-model:integration:runtime-kernel-lock"
+        "execution-model:integration:runtime-kernel-lock",
+        "execution-model:unit:work-history"
       ]
     },
     {
@@ -1616,17 +1611,6 @@
       ]
     },
     {
-      "producerOwner": "execution-model",
-      "producerPaths": [
-        "40_Develop/execution-model/src"
-      ],
-      "consumerOwner": "executor",
-      "consumerStatic": true,
-      "testIds": [
-        "executor:integration:public-boundary"
-      ]
-    },
-    {
       "producerOwner": "executor",
       "producerPaths": [
         "40_Develop/executor/src"
@@ -1634,7 +1618,6 @@
       "consumerOwner": "coordinator",
       "consumerStatic": true,
       "testIds": [
-        "coordinator:integration:docker-process-controller",
         "coordinator:integration:work-attempt-execution",
         "coordinator:integration:docker-recovery-owner-reentry"
       ]
@@ -1672,9 +1655,21 @@
       "testIds": [
         "coordinator:integration:docker-isolation-host",
         "coordinator:integration:docker-restart-runtime",
-        "coordinator:integration:docker-restart-real-observation",
         "coordinator:integration:split-docker-repair",
         "coordinator:integration:split-repair-retention"
+      ]
+    },
+    {
+      "producerOwner": "docker-isolation",
+      "producerPaths": [
+        "40_Develop/docker-isolation/src"
+      ],
+      "consumerOwner": "crdd-server",
+      "consumerStatic": true,
+      "testIds": [
+        "crdd-server:integration:coordinator-management-cli",
+        "crdd-server:integration:node-dependency-closure",
+        "crdd-server:system:coordinator-docker-recovery-cli"
       ]
     },
     {
@@ -1685,8 +1680,8 @@
       "consumerOwner": "crdd-server",
       "consumerStatic": true,
       "testIds": [
-        "mcp:unit:project-context",
-        "mcp:system:stdio"
+        "crdd-server:unit:project-context",
+        "crdd-server:system:stdio"
       ]
     },
     {
@@ -1697,8 +1692,9 @@
       "consumerOwner": "crdd-server",
       "consumerStatic": true,
       "testIds": [
-        "mcp:unit:project-context",
-        "mcp:system:stdio"
+        "crdd-server:unit:project-context",
+        "crdd-server:system:stdio",
+        "crdd-server:integration:work-history"
       ]
     },
     {
@@ -1709,7 +1705,7 @@
       "consumerOwner": "crdd-server",
       "consumerStatic": true,
       "testIds": [
-        "mcp:unit:project-context"
+        "crdd-server:unit:project-context"
       ]
     },
     {
@@ -1720,9 +1716,13 @@
       "consumerOwner": "crdd-server",
       "consumerStatic": true,
       "testIds": [
-        "mcp:integration:execution-tools",
-        "mcp:system:stdio",
-        "mcp:system:streamable-http"
+        "crdd-server:integration:execution-tools",
+        "crdd-server:system:stdio",
+        "crdd-server:system:streamable-http",
+        "crdd-server:integration:coordinator-management-cli",
+        "crdd-server:system:coordinator-docker-recovery-cli",
+        "crdd-server:system:coordinator-launch",
+        "crdd-server:integration:work-history"
       ]
     },
     {
@@ -1735,7 +1735,7 @@
       "consumerStatic": true,
       "testIds": [
         "coordinator:integration:work-attempt-activity",
-        "orchestrator:integration:runtime-activity"
+        "coordinator:integration:runtime-activity"
       ]
     },
     {
@@ -1760,32 +1760,8 @@
       "consumerOwner": "coordinator",
       "consumerStatic": true,
       "testIds": [
-        "coordinator:integration:external-send-policy-runtime",
         "coordinator:integration:work-attempt-activity",
         "coordinator:integration:work-attempt-execution"
-      ]
-    },
-    {
-      "producerOwner": "document-model",
-      "producerPaths": [
-        "40_Develop/document-model/src"
-      ],
-      "consumerOwner": "coordinator",
-      "consumerStatic": true,
-      "testIds": [
-        "coordinator:integration:external-send-policy-runtime"
-      ]
-    },
-    {
-      "producerOwner": "configuration-model",
-      "producerPaths": [
-        "40_Develop/configuration-model/src"
-      ],
-      "consumerOwner": "coordinator",
-      "consumerStatic": true,
-      "testIds": [
-        "coordinator:integration:external-send-policy-runtime",
-        "coordinator:integration:work-attempt-activity"
       ]
     },
     {
@@ -1797,7 +1773,7 @@
       "consumerStatic": true,
       "testIds": [
         "checker:unit:repository-semantic",
-        "semantic-coverage:unit:public-boundary",
+        "checker:unit:public-boundary",
         "checker:integration:semantic-command",
         "checker:integration:crdd-check",
         "checker:integration:test-catalog-plan",
@@ -1817,7 +1793,7 @@
       "consumerStatic": true,
       "testIds": [
         "checker:unit:repository-semantic",
-        "semantic-coverage:unit:public-boundary",
+        "checker:unit:public-boundary",
         "checker:integration:semantic-command",
         "checker:integration:crdd-check",
         "checker:integration:test-catalog-plan",
@@ -1834,40 +1810,7 @@
       "consumerOwner": "configuration-model",
       "consumerStatic": true,
       "testIds": [
-        "coordinator:integration:ai-selection-store"
-      ]
-    },
-    {
-      "producerOwner": "document-model",
-      "producerPaths": [
-        "40_Develop/document-model/src"
-      ],
-      "consumerOwner": "access-management",
-      "consumerStatic": true,
-      "testIds": [
-        "access-management:integration:repository-management"
-      ]
-    },
-    {
-      "producerOwner": "execution-model",
-      "producerPaths": [
-        "40_Develop/execution-model/src"
-      ],
-      "consumerOwner": "access-management",
-      "consumerStatic": true,
-      "testIds": [
-        "access-management:integration:repository-management"
-      ]
-    },
-    {
-      "producerOwner": "configuration-model",
-      "producerPaths": [
-        "40_Develop/configuration-model/src"
-      ],
-      "consumerOwner": "access-management",
-      "consumerStatic": true,
-      "testIds": [
-        "access-management:integration:repository-management"
+        "configuration-model:integration:ai-selection-store"
       ]
     },
     {
@@ -1878,8 +1821,8 @@
       "consumerOwner": "crdd-server",
       "consumerStatic": true,
       "testIds": [
-        "workbench:integration:project-surface",
-        "workbench:integration:artifact-http"
+        "crdd-server:integration:project-surface",
+        "crdd-server:integration:artifact-http"
       ]
     },
     {
@@ -1890,7 +1833,7 @@
       "consumerOwner": "crdd-server",
       "consumerStatic": true,
       "testIds": [
-        "workbench:integration:runtime-definition"
+        "crdd-server:integration:http-runtime-definition"
       ]
     },
     {
@@ -1901,7 +1844,8 @@
       "consumerOwner": "crdd-server",
       "consumerStatic": true,
       "testIds": [
-        "workbench:integration:production-shell"
+        "crdd-server:integration:production-shell",
+        "crdd-server:integration:work-history"
       ]
     },
     {
@@ -1912,29 +1856,138 @@
       "consumerOwner": "workbench-ui",
       "consumerStatic": true,
       "testIds": [
-        "workbench:integration:profile-presentation"
+        "workbench-ui:integration:profile-presentation"
+      ]
+    },
+    {
+      "producerOwner": "access-management",
+      "producerPaths": [
+        "40_Develop/access-management/src"
+      ],
+      "consumerOwner": "crdd-server",
+      "consumerStatic": true,
+      "testIds": [
+        "crdd-server:integration:access-capabilities",
+        "crdd-server:integration:management"
+      ]
+    },
+    {
+      "producerOwner": "ai-adapter",
+      "producerPaths": [
+        "40_Develop/ai-adapter/src"
+      ],
+      "consumerOwner": "coordinator",
+      "consumerStatic": true,
+      "testIds": [
+        "coordinator:integration:profile-consumers"
+      ]
+    },
+    {
+      "producerOwner": "ai-adapter",
+      "producerPaths": [
+        "40_Develop/ai-adapter/src"
+      ],
+      "consumerOwner": "crdd-server",
+      "consumerStatic": true,
+      "testIds": [
+        "crdd-server:integration:production-shell"
+      ]
+    },
+    {
+      "producerOwner": "ai-adapter",
+      "producerPaths": [
+        "40_Develop/ai-adapter/src"
+      ],
+      "consumerOwner": "workbench-ui",
+      "consumerStatic": true,
+      "testIds": [
+        "workbench-ui:integration:profile-presentation",
+        "workbench-ui:integration:view-response"
+      ]
+    },
+    {
+      "producerOwner": "document-model",
+      "producerPaths": [
+        "40_Develop/document-model/src"
+      ],
+      "consumerOwner": "workbench-ui",
+      "consumerStatic": true,
+      "testIds": [
+        "workbench-ui:integration:browser-runtime-closure",
+        "workbench-ui:integration:view-response"
+      ]
+    },
+    {
+      "producerOwner": "lock",
+      "producerPaths": [
+        "40_Develop/lock/src"
+      ],
+      "consumerOwner": "access-management",
+      "consumerStatic": true,
+      "testIds": [
+        "access-management:integration:filesystem-store-root"
+      ]
+    },
+    {
+      "producerOwner": "lock",
+      "producerPaths": [
+        "40_Develop/lock/src"
+      ],
+      "consumerOwner": "crdd-server",
+      "consumerStatic": true,
+      "testIds": [
+        "crdd-server:system:public-entry"
+      ]
+    },
+    {
+      "producerOwner": "lock",
+      "producerPaths": [
+        "40_Develop/lock/src"
+      ],
+      "consumerOwner": "docker-isolation",
+      "consumerStatic": true,
+      "testIds": [
+        "docker-isolation:integration:desktop-command"
+      ]
+    },
+    {
+      "producerOwner": "version-control",
+      "producerPaths": [
+        "40_Develop/version-control/src"
+      ],
+      "consumerOwner": "checker",
+      "consumerStatic": true,
+      "testIds": [
+        "checker:integration:test-catalog-plan",
+        "checker:integration:version-control-consumers"
+      ]
+    },
+    {
+      "producerOwner": "version-control",
+      "producerPaths": [
+        "40_Develop/version-control/src"
+      ],
+      "consumerOwner": "crdd-server",
+      "consumerStatic": true,
+      "testIds": [
+        "crdd-server:integration:repository-workspace-runtime",
+        "crdd-server:integration:repository-action-http",
+        "crdd-server:integration:work-history"
+      ]
+    },
+    {
+      "producerOwner": "version-control",
+      "producerPaths": [
+        "40_Develop/version-control/src"
+      ],
+      "consumerOwner": "workbench-ui",
+      "consumerStatic": true,
+      "testIds": [
+        "workbench-ui:integration:browser-connection"
       ]
     }
   ],
   "tests": [
-    {
-      "id": "coordinator:unit:authentication-management",
-      "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/unit/authentication-management.contract.test.ts",
-      "level": "unit",
-      "kind": "contract",
-      "semanticTags": [
-        "authentication",
-        "management"
-      ],
-      "environment": "node_process",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "original_empty_directory_only"
-      ],
-      "mandatoryByDefault": true
-    },
     {
       "id": "coordinator:unit:authentication-resource-record",
       "owner": "coordinator",
@@ -1954,24 +2007,6 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "docker-isolation:integration:cleanup-common",
-      "owner": "docker-isolation",
-      "path": "40_Develop/docker-isolation/tests/integration/cleanup-common.contract.test.ts",
-      "level": "integration",
-      "kind": "contract",
-      "semanticTags": [
-        "cleanup",
-        "lifecycle"
-      ],
-      "environment": "node_process",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "unknown_cleanup_not_success"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
       "id": "docker-isolation:unit:capabilities",
       "owner": "docker-isolation",
       "path": "40_Develop/docker-isolation/tests/unit/capabilities.contract.test.ts",
@@ -1986,6 +2021,26 @@
       "humanInput": false,
       "postconditions": [
         "configuration_read_effect_zero"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "docker-isolation:integration:image-recipe",
+      "owner": "docker-isolation",
+      "path": "40_Develop/docker-isolation/tests/integration/image-recipe.contract.test.ts",
+      "level": "integration",
+      "kind": "contract",
+      "semanticTags": [
+        "docker",
+        "isolation",
+        "configuration"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "boundary_result_observed",
+        "source_unchanged"
       ],
       "mandatoryByDefault": true
     },
@@ -2064,7 +2119,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:resource-book",
+      "id": "execution-model:unit:resource-book",
       "owner": "execution-model",
       "path": "40_Develop/execution-model/tests/unit/resource-book.contract.test.ts",
       "level": "unit",
@@ -2079,6 +2134,7 @@
       "humanInput": false,
       "postconditions": [
         "resource_checkpoint_correlation_preserved",
+        "docker_task_rejects_unwritten_values_and_prevents_execution_rollback",
         "next_resource_book_validated_once_with_transition",
         "docker_start_checks_current_host_home_and_repair",
         "split_home_reuse_requires_confirmed_cancel_cleanup"
@@ -2099,6 +2155,7 @@
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
+        "executor_failure_summary_is_held_only_for_completed_uncancelled_failed_reports",
         "primary_failure_preserved",
         "exact_cleanup_notification_is_consumed_once_and_only_original_completion_is_accepted"
       ],
@@ -2137,7 +2194,7 @@
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
-        "cleanup_unknown_preserved"
+        "invalid_request_effect_zero"
       ],
       "mandatoryByDefault": true
     },
@@ -2192,24 +2249,6 @@
       "humanInput": false,
       "postconditions": [
         "invalid_request_effect_zero"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "executor:unit:environment",
-      "owner": "executor",
-      "path": "40_Develop/executor/tests/unit/environment.contract.test.ts",
-      "level": "unit",
-      "kind": "contract",
-      "semanticTags": [
-        "environment",
-        "public-api"
-      ],
-      "environment": "node_process",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "environment_api_delegates_to_di"
       ],
       "mandatoryByDefault": true
     },
@@ -2356,28 +2395,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "docker-isolation:integration:probe-async",
-      "owner": "docker-isolation",
-      "path": "40_Develop/docker-isolation/tests/integration/probe-async.contract.test.ts",
-      "level": "integration",
-      "kind": "contract",
-      "semanticTags": [
-        "probe",
-        "process",
-        "cancellation"
-      ],
-      "environment": "node_process",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "primary_failure_preserved",
-        "process_join_confirmed",
-        "listeners_removed"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "mcp:integration:runtime-definition",
+      "id": "crdd-server:integration:mcp-runtime-definition",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/integration/execution-definition.contract.test.ts",
       "level": "integration",
@@ -2389,16 +2407,43 @@
         "cas"
       ],
       "environment": "local_component_boundary",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
         "workspace_discard_uses_captured_id_and_does_not_dispatch_on_cancelled_load",
+        "missing_static_workspace_dependency_does_not_open_listener",
+        "shared_git_refusal_closes_unread_request_without_body_reservation_or_dispatch",
         "input_hooks_not_executed",
         "rejection_preserves_state",
         "coordinator_not_loaded",
         "provider_effect_zero"
       ],
       "mandatoryByDefault": true
+    },
+    {
+      "id": "docker-isolation:unit:claude-bash-probe",
+      "owner": "docker-isolation",
+      "path": "40_Develop/docker-isolation/tests/unit/claude-bash-probe.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "claude-bash-isolation",
+        "synthetic-probe"
+      ],
+      "environment": "node_process",
+      "executionProfiles": [
+        "host_process"
+      ],
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "process_joined",
+        "no_docker_or_external_network_requested"
+      ],
+      "mandatoryByDefault": false
     },
     {
       "id": "docker-isolation:unit:network-proxy",
@@ -2412,6 +2457,9 @@
         "python-source"
       ],
       "environment": "node_process",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -2433,6 +2481,9 @@
         "synthetic-probe"
       ],
       "environment": "node_process",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -2442,7 +2493,28 @@
       "mandatoryByDefault": false
     },
     {
-      "id": "domain-model:integration:network-policy",
+      "id": "docker-isolation:integration:docker-host",
+      "owner": "docker-isolation",
+      "path": "40_Develop/docker-isolation/tests/integration/docker-host.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "docker",
+        "isolation",
+        "host",
+        "cleanup"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "boundary_result_observed",
+        "owned_resources_settled_or_reported"
+      ],
+      "mandatoryByDefault": false
+    },
+    {
+      "id": "configuration-model:integration:network-policy",
       "owner": "configuration-model",
       "path": "40_Develop/configuration-model/tests/integration/network-policy.integration.test.ts",
       "level": "integration",
@@ -2502,7 +2574,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "orchestrator:unit:task-requests",
+      "id": "coordinator:unit:task-requests",
       "owner": "coordinator",
       "path": "40_Develop/coordinator/tests/unit/task/requests.contract.test.ts",
       "level": "unit",
@@ -2520,25 +2592,27 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench-server:integration:execution-activity-source",
+      "id": "crdd-server:integration:execution-activity-source",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/integration/execution-activity-source.integration.test.ts",
       "level": "integration",
       "kind": "integration",
       "semanticTags": [
-        "execution-activity",
-        "source-connection"
+        "ai-history",
+        "public-root-connection",
+        "result-delivery"
       ],
       "environment": "local_component_boundary",
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
-        "coordinator_public_root_source_connection"
+        "reader_calls_coordinator_public_root_list_and_detail_once",
+        "reader_result_carries_public_root_result_with_repository_id"
       ],
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench-server:integration:ai-verification",
+      "id": "crdd-server:integration:ai-verification",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/integration/ai-verification.contract.test.ts",
       "level": "integration",
@@ -2547,10 +2621,13 @@
         "ai",
         "verification",
         "diagnostics",
-        "source-scope-v4",
+        "source-scope",
         "entry-module-resolution"
       ],
       "environment": "local_component_boundary",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -2568,7 +2645,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench-server:integration:workspace-attempt-run",
+      "id": "crdd-server:integration:workspace-attempt-run",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/integration/workspace-attempt-run.contract.test.ts",
       "level": "integration",
@@ -2649,8 +2726,7 @@
       ],
       "environment": "local_component_boundary",
       "executionProfiles": [
-        "restricted_process",
-        "windows_process_control"
+        "windows_only"
       ],
       "externalProviderEffect": false,
       "humanInput": false,
@@ -2658,6 +2734,25 @@
         "unknown_not_absent",
         "fixed_repair_targets",
         "filesystem_mock_restored"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "docker-isolation:integration:test-execution-profile",
+      "owner": "docker-isolation",
+      "path": "40_Develop/docker-isolation/tests/integration/test-execution-profile.contract.test.ts",
+      "level": "integration",
+      "kind": "contract",
+      "semanticTags": [
+        "execution",
+        "profile",
+        "docker"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "package_test_and_explicit_docker_entry_preserved"
       ],
       "mandatoryByDefault": true
     },
@@ -2696,6 +2791,9 @@
         "cleanup"
       ],
       "environment": "local_component_boundary",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -2717,6 +2815,9 @@
         "observation"
       ],
       "environment": "local_component_boundary",
+      "executionProfiles": [
+        "windows_only"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -2737,6 +2838,10 @@
         "boundary"
       ],
       "environment": "local_component_boundary",
+      "executionProfiles": [
+        "host_process",
+        "windows_only"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -2746,29 +2851,28 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "docker-isolation:integration:command-session",
+      "id": "docker-isolation:integration:docker-cli-invocation",
       "owner": "docker-isolation",
-      "path": "40_Develop/docker-isolation/tests/integration/command-session.contract.test.ts",
+      "path": "40_Develop/docker-isolation/tests/integration/docker-cli-invocation.contract.test.ts",
       "level": "integration",
       "kind": "contract",
       "semanticTags": [
         "docker",
-        "isolation",
-        "command-session",
-        "cancellation",
-        "cleanup"
+        "cli",
+        "configuration",
+        "working-directory"
       ],
-      "environment": "node_process",
+      "environment": "local_component_boundary",
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
-        "result_observed",
-        "source_unchanged"
+        "docker_cli_configuration_and_working_directory_are_explicit",
+        "docker_cli_invocation_source_inventory_matches"
       ],
       "mandatoryByDefault": true
     },
     {
-      "id": "docker-isolation:unit:command-plan",
+      "id": "executor:unit:command-plan",
       "owner": "executor",
       "path": "40_Develop/executor/tests/unit/execution/plan.contract.test.ts",
       "level": "unit",
@@ -2832,27 +2936,6 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "docker-isolation:integration:probe-lifecycle",
-      "owner": "docker-isolation",
-      "path": "40_Develop/docker-isolation/tests/integration/probe-lifecycle.contract.test.ts",
-      "level": "integration",
-      "kind": "contract",
-      "semanticTags": [
-        "docker",
-        "isolation",
-        "cancellation",
-        "recovery"
-      ],
-      "environment": "node_process",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "result_observed",
-        "source_unchanged"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
       "id": "coordinator:integration:docker-probe-completion",
       "owner": "coordinator",
       "path": "40_Develop/coordinator/tests/integration/docker-probe-completion.contract.test.ts",
@@ -2873,8 +2956,8 @@
       ],
       "environment": "node_process",
       "executionProfiles": [
-        "restricted_process",
-        "windows_process_control"
+        "host_process",
+        "windows_only"
       ],
       "externalProviderEffect": false,
       "humanInput": false,
@@ -2882,29 +2965,17 @@
         "result_observed",
         "public_recovery_read_keeps_missing_foreign_and_unobservable_records_distinct",
         "fixed_worker_records_split_host_intent_and_receipt_before_start",
-        "known_restart_result_preserves_checkpoint_through_original_technical_recovery",
-        "pending_restart_preserves_original_host_and_attempt_after_home_lock_release",
         "auth_only_absence_is_published_once_after_confirmed_restart_without_reissue",
         "discovered_auth_resource_is_removed_once_only_after_exact_receipt_publication",
         "auth_create_notification_matches_published_work_operation_and_exact_attempt",
         "auth_recovery_preserves_original_attempt_and_unrelated_host",
-        "physical_release_does_not_enable_same_home_until_durable_recovery",
         "released_host_start_proof_is_rejected_and_invalid_recovery_records_are_preserved",
-        "actual_owner_close_and_os_absence_required_before_explicit_lock_removal",
         "stopped_auth_owner_keeps_exact_intent_and_only_recovery_probes_absence",
         "lock_identity_or_last_read_mismatch_issues_no_fixture_unlink",
-        "same_attempt_interrupted_only_after_original_host_cleanup",
         "task_host_recovery_hands_off_confirmation_only_after_lock_release_and_current_authority",
-        "failed_host_cleanup_intent_keeps_original_host_and_writer",
-        "confirmed_host_cleanup_intent_reenters_after_exact_owner_exit",
-        "host_absence_without_terminal_is_not_promoted",
-        "docker_recovery_publishes_exact_host_then_docker_terminal_without_recurring_cleanup",
         "docker_terminal_recovery_preserves_closed_peer_and_refuses_open_foreign_or_pending_peer",
-        "host_only_explicit_recovery_publishes_exact_terminal_pending_without_recurring_cleanup",
-        "relocated_host_without_terminal_is_preserved_without_new_cleanup_or_publication",
         "unrelated_host_docker_records_home_and_workspace_locks_preserved",
         "failed_recovery_preserves_original_lock_files_and_does_not_publish_their_generations",
-        "terminal_recovery_replay_issues_no_write_or_host_mutation",
         "unobservable_terminal_after_rename_is_read_back_without_second_host_cleanup",
         "work_task_host_only_recovery_preserves_dispatch_and_refuses_uncertain_docker_intent",
         "work_docker_partial_acquisition_releases_only_owned_locks_and_preserves_exact_unknown_release",
@@ -2912,28 +2983,9 @@
         "work_task_recovery_does_not_block_or_rewrite_the_other_workspace_settlement",
         "work_task_host_recovery_preserves_publication_and_lock_evidence_across_authorization_loss",
         "docker_discovery_stale_readback_or_write_authority_loss_issues_no_resource_removal",
-        "docker_unissued_recovery_preserves_resource_book_and_issues_no_resource_cleanup",
-        "split_docker_recovery_does_not_read_or_change_history_or_retention_configuration",
-        "source_unchanged"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "docker-isolation:integration:probe-runtime",
-      "owner": "docker-isolation",
-      "path": "40_Develop/docker-isolation/tests/integration/fixed-probe.contract.test.ts",
-      "level": "integration",
-      "kind": "contract",
-      "semanticTags": [
-        "docker",
-        "isolation",
-        "probe-submission"
-      ],
-      "environment": "node_process",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "result_observed",
+        "physical_release_does_not_enable_same_home_until_durable_recovery",
+        "same_attempt_interrupted_only_after_original_host_cleanup",
+        "actual_owner_close_and_os_absence_required_before_explicit_lock_removal",
         "source_unchanged"
       ],
       "mandatoryByDefault": true
@@ -2971,26 +3023,6 @@
         "isolation",
         "probe-configuration",
         "probe-cleanup"
-      ],
-      "environment": "node_process",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "result_observed",
-        "source_unchanged"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "docker-isolation:unit:probe-result",
-      "owner": "docker-isolation",
-      "path": "40_Develop/docker-isolation/tests/unit/probe/result.contract.test.ts",
-      "level": "unit",
-      "kind": "contract",
-      "semanticTags": [
-        "docker",
-        "isolation",
-        "probe-result"
       ],
       "environment": "node_process",
       "externalProviderEffect": false,
@@ -3072,6 +3104,7 @@
         "isolation",
         "resource-recovery"
       ],
+      "executionProfiles": ["windows_only"],
       "environment": "local_component_boundary",
       "externalProviderEffect": false,
       "humanInput": false,
@@ -3093,6 +3126,9 @@
         "dependency"
       ],
       "environment": "local_component_boundary",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -3123,29 +3159,9 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "docker-isolation:integration:cli-config",
-      "owner": "docker-isolation",
-      "path": "40_Develop/docker-isolation/tests/integration/cli-config.contract.test.ts",
-      "level": "integration",
-      "kind": "contract",
-      "semanticTags": [
-        "docker",
-        "config",
-        "filesystem"
-      ],
-      "environment": "local_component_boundary",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "boundary_result_observed",
-        "owned_resources_settled_or_reported"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
       "id": "docker-isolation:integration:effect-cleanup",
-      "owner": "executor",
-      "path": "40_Develop/executor/tests/integration/effect-cleanup.contract.test.ts",
+      "owner": "docker-isolation",
+      "path": "40_Develop/docker-isolation/tests/integration/effect-cleanup.contract.test.ts",
       "level": "integration",
       "kind": "contract",
       "semanticTags": [
@@ -3197,17 +3213,13 @@
         "cleanup"
       ],
       "environment": "fixed_system_runtime",
-      "executionProfiles": [
-        "restricted_process",
-        "windows_process_control"
-      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
         "boundary_result_observed",
         "owned_resources_settled_or_reported"
       ],
-      "mandatoryByDefault": true
+      "mandatoryByDefault": false
     },
     {
       "id": "coordinator:integration:runtime-assets",
@@ -3230,30 +3242,31 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "mcp:integration:runtime-activity-adapter",
+      "id": "crdd-server:integration:runtime-activity-adapter",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/integration/execution-activity-adapter.contract.test.ts",
       "level": "integration",
       "kind": "contract",
       "semanticTags": [
-        "runtime-activity",
-        "reader-join",
+        "ai-history",
+        "mcp",
         "cancellation"
       ],
       "environment": "local_component_boundary",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
-        "prestart_cancel_reader_zero",
-        "started_reader_joined_before_cancel_response",
-        "coordinator_public_root_source_connection",
-        "standalone_activity_defaults_to_startup_repository",
-        "activity_result_correlates_with_repository"
+        "distributed_mcp_connects_through_integrated_server",
+        "invalid_query_rejected_before_reader",
+        "cancelled_request_rejected_before_reader"
       ],
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench:integration:public-origin",
+      "id": "crdd-server:integration:public-origin",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/integration/public-origin.contract.test.ts",
       "level": "integration",
@@ -3281,7 +3294,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench:system:public-entry",
+      "id": "crdd-server:system:public-entry",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/system/workbench-server-entry.integration.test.ts",
       "level": "system",
@@ -3333,7 +3346,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench:integration:browser-connection",
+      "id": "workbench-ui:integration:browser-connection",
       "owner": "workbench-ui",
       "path": "40_Develop/workbench-ui/tests/integration/browser-connection.contract.test.ts",
       "level": "integration",
@@ -3363,7 +3376,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench:integration:browser-query",
+      "id": "workbench-ui:integration:browser-query",
       "owner": "workbench-ui",
       "path": "40_Develop/workbench-ui/tests/integration/browser-query.contract.test.ts",
       "level": "integration",
@@ -3383,12 +3396,13 @@
         "global_fixture_restored",
         "query_and_mutation_cache_released",
         "automatic_retry_zero",
-        "unsupported_management_operation_not_dispatched"
+        "unsupported_management_operation_not_dispatched",
+        "execution_model_owns_operation_result_pairs_and_ui_checks_closed_value_sets"
       ],
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench:integration:management",
+      "id": "crdd-server:integration:management",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/integration/management.integration.test.ts",
       "level": "integration",
@@ -3462,26 +3476,13 @@
         "state-storage",
         "unknown-state-observation",
         "revision-conflict",
-        "bounded-input",
         "pending-reentry",
         "primary-failure",
         "process-loss",
-        "initial-correlation",
         "exclusive-create",
-        "account-binding-verification",
-        "current-user-role",
-        "secret-free-projection",
-        "current-access",
-        "target-specific-management-read",
         "user-role-management",
         "current-management-authorization",
-        "pre-generation-capacity",
-        "repository-registration",
-        "manifest-context-identity",
-        "metadata-only-unregistration",
-        "operation-local-admission",
-        "fresh-continuation-authority",
-        "stored-secret-not-replayed"
+        "secret-free-projection"
       ],
       "environment": "node_process",
       "externalProviderEffect": false,
@@ -3593,13 +3594,14 @@
       ],
       "environment": "local_component_boundary",
       "executionProfiles": [
-        "restricted_process"
+        "host_process"
       ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
         "same_verified_repository_is_forwarded_to_diagnosis_and_split_storage",
-        "admission_is_observed_only_after_the_original_diagnosis_completes"
+        "admission_is_observed_only_after_the_original_diagnosis_completes",
+        "first_public_module_import_does_not_observe_host_settings"
       ],
       "mandatoryByDefault": true
     },
@@ -3634,7 +3636,8 @@
       ],
       "environment": "local_component_boundary",
       "executionProfiles": [
-        "restricted_process"
+        "host_process",
+        "windows_only"
       ],
       "externalProviderEffect": false,
       "humanInput": false,
@@ -3642,6 +3645,8 @@
         "rejection_preserves_state",
         "split_host_intent_precedes_directories_and_retains_exact_recovery_identity",
         "split_host_intent_unwritten_does_not_publish_recovery_id_or_create_host",
+        "only_original_host_creation_error_retains_cause_and_creation_details",
+        "host_root_removal_precedes_generation_release_and_unconfirmed_release_preserves_generation",
         "unwritten_docker_start_keeps_the_host_when_lock_release_is_unconfirmed",
         "host_cleanup_failure_classification_does_not_evaluate_unknown_exception_properties",
         "host_cleanup_preserves_the_exact_docker_read_failure_for_authorized_recovery",
@@ -3666,7 +3671,8 @@
         "mount_refusal_before_effect_allows_retry_and_cleaned_host_cannot_reopen",
         "saved_docker_start_with_changed_target_does_not_bind_notifications_or_launch",
         "review_stage_binds_notifications_once_and_only_replays_the_original_release",
-        "split_work_task_plan_uses_canonical_policy_and_rejects_stale_or_secret_input",
+        "task_scope_mismatch_prevents_packet_issue_and_repository_revision_change_blocks_consumption_and_submission",
+        "recognized_secret_blocks_task_plan_without_docker_record",
         "split_work_docker_start_preserves_recovery_identity_on_home_failure",
         "split_work_docker_start_rejects_unverified_home_before_physical_lock",
         "split_docker_start_requires_live_host_and_blocks_cleanup_without_launch",
@@ -3681,7 +3687,9 @@
         "work_handoff_confirms_actual_direct_or_registered_isolation_before_claim",
         "work_handoff_rejects_unavailable_git_head_without_consuming_the_attempt",
         "work_handoff_reobserves_bound_execution_target_but_allows_confirmed_settlement_after_head_moves",
-        "owner_invalidation_observed"
+        "owner_invalidation_observed",
+        "review_continuation_resumed_by_other_applier_hands_off_same_attempt",
+        "review_limit_stop_apply_closes_group_once_as_failed"
       ],
       "mandatoryByDefault": true
     },
@@ -3696,9 +3704,6 @@
         "docker-restart"
       ],
       "environment": "local_component_boundary",
-      "executionProfiles": [
-        "restricted_process"
-      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -3727,8 +3732,8 @@
       ],
       "environment": "local_component_boundary",
       "executionProfiles": [
-        "restricted_process",
-        "windows_process_control"
+        "host_process",
+        "windows_only"
       ],
       "externalProviderEffect": false,
       "humanInput": false,
@@ -3761,8 +3766,7 @@
       ],
       "environment": "local_component_boundary",
       "executionProfiles": [
-        "restricted_process",
-        "windows_process_control"
+        "host_process"
       ],
       "externalProviderEffect": false,
       "humanInput": false,
@@ -3776,12 +3780,13 @@
         "probe_reentry_only_borrows_the_original_management_identity",
         "probe_cleanup_intent_unconfirmed_or_identity_changed_preserves_root_and_receipts",
         "probe_reentry_changed_record_refusal_releases_recovery_owner",
-        "probe_reentry_unconfirmed_completion_keeps_absence_receipt_root_and_recovery_reference"
+        "probe_reentry_unconfirmed_completion_keeps_absence_receipt_root_and_recovery_reference",
+        "host_cleanup_does_not_treat_absence_under_a_linked_temporary_parent_as_removed"
       ],
       "mandatoryByDefault": true
     },
     {
-      "id": "coordinator:unit:restart-checkpoint",
+      "id": "execution-model:unit:restart-checkpoint",
       "owner": "execution-model",
       "path": "40_Develop/execution-model/tests/unit/recovery/restart-checkpoint.contract.test.ts",
       "level": "unit",
@@ -3804,7 +3809,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "runtime-data:integration:tool-runtime-config",
+      "id": "configuration-model:integration:tool-runtime-config",
       "owner": "configuration-model",
       "path": "40_Develop/configuration-model/tests/integration/tool-settings.contract.test.ts",
       "level": "integration",
@@ -3822,12 +3827,14 @@
       "postconditions": [
         "absence_uses_declared_default",
         "invalid_configuration_blocks",
-        "read_only_configuration_observed"
+        "read_only_configuration_observed",
+        "technical_record_retention_days_is_required_when_file_exists_and_validated_like_history_retention",
+        "deeply_nested_configuration_rejected_without_exception"
       ],
       "mandatoryByDefault": true
     },
     {
-      "id": "ai-runtime:unit:profile-catalog",
+      "id": "ai-adapter:unit:profile-catalog",
       "owner": "ai-adapter",
       "path": "40_Develop/ai-adapter/tests/unit/catalog/validation.contract.test.ts",
       "level": "unit",
@@ -3849,7 +3856,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "coordinator:integration:ai-selection-store",
+      "id": "configuration-model:integration:ai-selection-store",
       "owner": "configuration-model",
       "path": "40_Develop/configuration-model/tests/integration/ai-selection-store.contract.test.ts",
       "level": "integration",
@@ -3868,12 +3875,13 @@
         "content_identity_cas",
         "prepared_configuration_storage_without_git",
         "publication_cleanup_distinguished",
-        "provider_effect_zero"
+        "provider_effect_zero",
+        "template_ai_selection_example_passes_current_validation"
       ],
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:ai-selection:validation",
+      "id": "configuration-model:unit:ai-selection:validation",
       "owner": "configuration-model",
       "path": "40_Develop/configuration-model/tests/unit/ai-selection/validation.contract.test.ts",
       "level": "unit",
@@ -3885,6 +3893,9 @@
         "core-independence"
       ],
       "environment": "node_process",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -3950,21 +3961,41 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "ai-adapter:unit:profile:resolver",
+      "id": "ai-adapter:unit:claude-plan",
       "owner": "ai-adapter",
-      "path": "40_Develop/ai-adapter/tests/unit/provider/model-id.contract.test.ts",
+      "path": "40_Develop/ai-adapter/tests/unit/claude/plan.contract.test.ts",
       "level": "unit",
       "kind": "contract",
       "semanticTags": [
-        "model-id",
-        "syntax",
-        "provider"
+        "claude",
+        "execution",
+        "plan"
       ],
       "environment": "node_process",
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
-        "model_id_validation_returns_unmodified_value_or_typed_rejection",
+        "result_observed",
+        "provider_effect_zero"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "ai-adapter:unit:codex-plan",
+      "owner": "ai-adapter",
+      "path": "40_Develop/ai-adapter/tests/unit/codex/plan.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "codex",
+        "execution",
+        "plan"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "result_observed",
         "provider_effect_zero"
       ],
       "mandatoryByDefault": true
@@ -3991,7 +4022,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "ai-runtime:integration:catalog-store",
+      "id": "ai-adapter:integration:catalog-store",
       "owner": "ai-adapter",
       "path": "40_Develop/ai-adapter/tests/integration/catalog-loading.contract.test.ts",
       "level": "integration",
@@ -4017,7 +4048,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "ai-runtime:integration:profile-consumers",
+      "id": "coordinator:integration:profile-consumers",
       "owner": "coordinator",
       "path": "40_Develop/coordinator/tests/integration/selection-consumers.contract.test.ts",
       "level": "integration",
@@ -4053,6 +4084,9 @@
         "node-loader"
       ],
       "environment": "node_process",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -4072,7 +4106,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:integration:project-portfolio",
+      "id": "document-model:integration:project-portfolio",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/integration/project-portfolio.contract.test.ts",
       "level": "integration",
@@ -4093,7 +4127,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:integration:project-context-read",
+      "id": "document-model:integration:project-context-read",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/integration/project-context-read.contract.test.ts",
       "level": "integration",
@@ -4136,7 +4170,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "crdd-domain-library:unit:public-boundary",
+      "id": "execution-model:unit:public-boundary",
       "owner": "execution-model",
       "path": "40_Develop/execution-model/tests/unit/public-boundary.contract.test.ts",
       "level": "unit",
@@ -4159,7 +4193,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "crdd-domain-library:integration:filesystem-store-root",
+      "id": "access-management:integration:filesystem-store-root",
       "owner": "access-management",
       "path": "40_Develop/access-management/tests/integration/filesystem-store-lock.contract.test.ts",
       "level": "integration",
@@ -4183,7 +4217,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "crdd-domain-library:integration:reality-repository",
+      "id": "document-model:integration:reality-repository",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/integration/reality-repository.integration.test.ts",
       "level": "integration",
@@ -4204,7 +4238,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "crdd-domain-library:integration:quality-change-control",
+      "id": "document-model:integration:quality-change-control",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/integration/quality-change-control.contract.test.ts",
       "level": "integration",
@@ -4227,7 +4261,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "crdd-domain-library:system:quality-change-control",
+      "id": "document-model:system:quality-change-control",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/system/quality-change-control.contract.test.ts",
       "level": "system",
@@ -4250,7 +4284,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "crdd-domain-library:unit:repository-observation",
+      "id": "document-model:unit:repository-observation",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/repository/filesystem-observer.contract.test.ts",
       "level": "unit",
@@ -4274,7 +4308,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "semantic-coverage:integration:bundle-publisher",
+      "id": "document-model:integration:bundle-publisher",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/integration/storage/semantic-store.integration.test.ts",
       "level": "integration",
@@ -4296,7 +4330,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "project-operation:integration:project-projection",
+      "id": "document-model:integration:project-projection",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/integration/project-projection.contract.test.ts",
       "level": "integration",
@@ -4317,7 +4351,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "project-operation:integration:candidate-adoption",
+      "id": "document-model:integration:candidate-adoption",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/integration/candidate-adoption.contract.test.ts",
       "level": "integration",
@@ -4339,7 +4373,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "project-operation:integration:repository-project-context",
+      "id": "document-model:integration:repository-project-context",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/integration/repository-project-context.contract.test.ts",
       "level": "integration",
@@ -4361,7 +4395,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "project-operation:integration:topic-meeting-record",
+      "id": "document-model:integration:topic-meeting-record",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/integration/topic-meeting-record.contract.test.ts",
       "level": "integration",
@@ -4384,7 +4418,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "project-operation:integration:topic-meeting-repository",
+      "id": "document-model:integration:topic-meeting-repository",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/integration/topic-meeting-repository.contract.test.ts",
       "level": "integration",
@@ -4401,6 +4435,9 @@
         "same-snapshot-readback"
       ],
       "environment": "local_component_boundary",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -4418,7 +4455,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "project-operation:integration:topic-meeting-application",
+      "id": "document-model:integration:topic-meeting-application",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/integration/topic-meeting-operations.contract.test.ts",
       "level": "integration",
@@ -4459,7 +4496,6 @@
         "version-control",
         "git-user",
         "principal",
-        "cli",
         "worktree"
       ],
       "environment": "node_process",
@@ -4485,6 +4521,9 @@
         "submodule"
       ],
       "environment": "node_process",
+      "executionProfiles": [
+        "windows_only"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -4575,7 +4614,7 @@
         "other_workspaces_preserved",
         "partial_failure_reentry",
         "selected_base_only",
-        "recorded_ref_and_temporary_index_cleanup",
+        "git_observation_unavailable_without_effect",
         "two_parent_merge",
         "no_duplicate_commit_merge",
         "registered_merge_rejects_wrong_commit_external_driver_branch_replacement_and_revocation_before_git_write",
@@ -4605,6 +4644,32 @@
         "direct_configuration_index_and_submodule_storage_unchanged",
         "foreign_child_and_provider_handoff_rejected",
         "interrupted_submodule_deinit_reenters_with_the_same_workspace"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "version-control:integration:submodule-change",
+      "owner": "version-control",
+      "path": "40_Develop/version-control/tests/integration/submodule-change.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "version-control",
+        "worktree",
+        "submodule",
+        "git-process-boundary"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "submodule_add_switch_remove_leaves_index_unchanged",
+        "owned_submodules_only_and_workspace_disposable",
+        "retrieval_limited_to_explicit_refs_and_allowed_transport",
+        "pull_rejected_when_viewed_head_changed",
+        "workspace_merge_uses_identity_and_keeps_uncommitted_changes",
+        "undeclared_submodules_retired_after_commit_merge_and_pull",
+        "network_replaced_by_local_bare"
       ],
       "mandatoryByDefault": true
     },
@@ -4688,6 +4753,9 @@
         "fixed-file-read"
       ],
       "environment": "node_process",
+      "executionProfiles": [
+        "windows_only"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -4715,12 +4783,14 @@
         "revision_identity_preserved",
         "ignore_content_identity_preserved",
         "distributed_gitignore_standard_rules_take_precedence",
-        "unknown_effect_not_reported_complete"
+        "unknown_effect_not_reported_complete",
+        "crdd_tmp_negation_is_rejected_as_protected_path",
+        "repository_local_ignore_root_anchored_legacy_line_preserved"
       ],
       "mandatoryByDefault": true
     },
     {
-      "id": "runtime-data:unit:contract",
+      "id": "configuration-model:unit:contract",
       "owner": "configuration-model",
       "path": "40_Develop/configuration-model/tests/unit/configuration/validate-declarations.contract.test.ts",
       "level": "unit",
@@ -4740,7 +4810,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "runtime-data:unit:path-resolver",
+      "id": "access-management:unit:path-resolver",
       "owner": "access-management",
       "path": "40_Develop/access-management/tests/unit/initialization/roots.contract.test.ts",
       "level": "unit",
@@ -4761,7 +4831,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "runtime-data:integration:repository-paths",
+      "id": "configuration-model:integration:repository-paths",
       "owner": "configuration-model",
       "path": "40_Develop/configuration-model/tests/integration/repository-storage-paths.integration.test.ts",
       "level": "integration",
@@ -4772,6 +4842,9 @@
         "path"
       ],
       "environment": "local_component_boundary",
+      "executionProfiles": [
+        "windows_only"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -4781,29 +4854,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "runtime-data:integration:consumer-closure",
-      "owner": "crdd-server",
-      "path": "40_Develop/crdd-server/tests/integration/storage-consumer-closure.integration.test.ts",
-      "level": "integration",
-      "kind": "contract",
-      "semanticTags": [
-        "runtime-data",
-        "consumer-closure",
-        "repository-root",
-        "signing"
-      ],
-      "environment": "local_component_boundary",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "consumer_set_exact",
-        "raw_root_not_reinterpreted",
-        "internal_resolver_not_exported"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "mcp:integration:transport-lifecycle",
+      "id": "crdd-server:integration:transport-lifecycle",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/integration/transport-lifecycle.contract.test.ts",
       "level": "integration",
@@ -4886,7 +4937,7 @@
       ],
       "environment": "local_component_boundary",
       "executionProfiles": [
-        "restricted_process"
+        "host_process"
       ],
       "externalProviderEffect": false,
       "humanInput": false,
@@ -4906,25 +4957,6 @@
         "claude",
         "execution",
         "plan"
-      ],
-      "environment": "local_component_boundary",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "boundary_result_observed",
-        "owned_resources_settled_or_reported"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "coordinator:integration:cli-options",
-      "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/integration/cli-options.contract.test.ts",
-      "level": "integration",
-      "kind": "contract",
-      "semanticTags": [
-        "cli",
-        "options"
       ],
       "environment": "local_component_boundary",
       "externalProviderEffect": false,
@@ -4963,14 +4995,20 @@
       "kind": "integration",
       "semanticTags": [
         "coordinator",
+        "codex",
         "claude",
+        "host",
         "delegation"
       ],
       "environment": "local_component_boundary",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
         "boundary_result_observed",
+        "purpose_mismatch_prevents_packet_issue_without_executor_or_isolation_requests",
         "owned_resources_settled_or_reported"
       ],
       "mandatoryByDefault": true
@@ -4983,7 +5021,6 @@
       "kind": "integration",
       "semanticTags": ["coordinator", "host", "cleanup"],
       "environment": "local_component_boundary",
-      "executionProfiles": ["restricted_process"],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -5003,7 +5040,8 @@
         "execution",
         "intelligence",
         "store",
-        "immutable"
+        "daily-file",
+        "retention"
       ],
       "environment": "local_component_boundary",
       "externalProviderEffect": false,
@@ -5011,7 +5049,11 @@
       "postconditions": [
         "boundary_result_observed",
         "settled_execution_is_published_once_without_an_intermediate_open_record",
-        "owned_resources_settled_or_reported"
+        "owned_resources_settled_or_reported",
+        "daily_file_append_without_rewrite",
+        "expired_day_file_removed_after_carryover",
+        "legacy_history_file_neither_read_nor_deleted",
+        "names_outside_own_naming_rule_do_not_block_storage"
       ],
       "mandatoryByDefault": true
     },
@@ -5032,7 +5074,8 @@
       "humanInput": false,
       "postconditions": [
         "group_state_independent",
-        "retained_references_preserved"
+        "retained_references_preserved",
+        "blocked_group_status_distinct_from_failed"
       ],
       "mandatoryByDefault": true
     },
@@ -5054,7 +5097,8 @@
       "postconditions": [
         "missingness_preserved",
         "units_separated",
-        "source_unchanged"
+        "source_unchanged",
+        "newest_first_cursor_preserved"
       ],
       "mandatoryByDefault": true
     },
@@ -5067,14 +5111,13 @@
       "semanticTags": [
         "development",
         "node-source-observation",
-        "source-snapshot-v4",
+        "source-snapshot",
         "read-only-cli",
         "git-provenance"
       ],
       "environment": "local_component_boundary",
       "executionProfiles": [
-        "restricted_process",
-        "windows_process_control"
+        "windows_only"
       ],
       "externalProviderEffect": false,
       "humanInput": false,
@@ -5097,8 +5140,7 @@
       ],
       "environment": "local_component_boundary",
       "executionProfiles": [
-        "restricted_process",
-        "windows_process_control"
+        "windows_only"
       ],
       "externalProviderEffect": false,
       "humanInput": false,
@@ -5124,7 +5166,7 @@
       ],
       "environment": "local_component_boundary",
       "executionProfiles": [
-        "restricted_process"
+        "host_process"
       ],
       "externalProviderEffect": false,
       "humanInput": false,
@@ -5148,8 +5190,7 @@
       ],
       "environment": "local_component_boundary",
       "executionProfiles": [
-        "restricted_process",
-        "windows_process_control"
+        "host_process"
       ],
       "externalProviderEffect": false,
       "humanInput": false,
@@ -5160,9 +5201,9 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "coordinator:integration:codex-executor-sandbox",
-      "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/integration/codex-executor-sandbox.integration.test.ts",
+      "id": "executor:integration:codex-executor-sandbox",
+      "owner": "executor",
+      "path": "40_Develop/executor/tests/integration/codex-executor-sandbox.integration.test.ts",
       "level": "integration",
       "kind": "integration",
       "semanticTags": [
@@ -5171,33 +5212,47 @@
         "sandbox"
       ],
       "environment": "fixed_system_runtime",
-      "executionProfiles": [
-        "restricted_process",
-        "windows_process_control"
-      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
         "boundary_result_observed",
         "owned_resources_settled_or_reported"
       ],
-      "mandatoryByDefault": true
+      "mandatoryByDefault": false
     },
     {
-      "id": "coordinator:integration:docker-process-controller",
+      "id": "coordinator:integration:lifecycle-notice-boundary",
       "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/integration/docker-process-controller.contract.test.ts",
+      "path": "40_Develop/coordinator/tests/integration/lifecycle-notice-boundary.contract.test.ts",
       "level": "integration",
       "kind": "contract",
       "semanticTags": [
-        "docker",
+        "lifecycle",
+        "notice",
+        "host-record"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "boundary_result_observed"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "executor:integration:attempt-cancellation",
+      "owner": "executor",
+      "path": "40_Develop/executor/tests/integration/attempt-cancellation.contract.test.ts",
+      "level": "integration",
+      "kind": "contract",
+      "semanticTags": [
         "process",
-        "controller"
+        "cancellation",
+        "resource-cleanup"
       ],
       "environment": "local_component_boundary",
       "executionProfiles": [
-        "restricted_process",
-        "windows_process_control"
+        "host_process"
       ],
       "externalProviderEffect": false,
       "humanInput": false,
@@ -5218,6 +5273,9 @@
         "report"
       ],
       "environment": "local_component_boundary",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -5227,47 +5285,6 @@
         "named_pair_removal_preserves_hardlink_alias_bytes",
         "hardlink_alias_absence_not_guaranteed",
         "incomplete_pair_not_completed"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "coordinator:integration:external-send-policy-runtime",
-      "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/integration/external-send-policy-binding.contract.test.ts",
-      "level": "integration",
-      "kind": "contract",
-      "semanticTags": [
-        "external",
-        "send",
-        "policy",
-        "runtime"
-      ],
-      "environment": "local_component_boundary",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "boundary_result_observed",
-        "owned_resources_settled_or_reported"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "coordinator:integration:git-object-reader-contract",
-      "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/integration/git-object-reader.contract.test.ts",
-      "level": "integration",
-      "kind": "contract",
-      "semanticTags": [
-        "git",
-        "object",
-        "reader"
-      ],
-      "environment": "local_component_boundary",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "boundary_result_observed",
-        "owned_resources_settled_or_reported"
       ],
       "mandatoryByDefault": true
     },
@@ -5292,7 +5309,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "coordinator:integration:orchestrator-platform-independence",
+      "id": "coordinator:integration:task-platform-independence",
       "owner": "coordinator",
       "path": "40_Develop/coordinator/tests/integration/task-platform-independence.contract.test.ts",
       "level": "integration",
@@ -5315,7 +5332,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "orchestrator:integration:public-operation",
+      "id": "coordinator:integration:public-operation",
       "owner": "coordinator",
       "path": "40_Develop/coordinator/tests/integration/activity-diagnostic.contract.test.ts",
       "level": "integration",
@@ -5353,26 +5370,6 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "coordinator:integration:repository-git-layout",
-      "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/integration/repository-git-layout.contract.test.ts",
-      "level": "integration",
-      "kind": "contract",
-      "semanticTags": [
-        "repository",
-        "git",
-        "layout"
-      ],
-      "environment": "local_component_boundary",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "boundary_result_observed",
-        "owned_resources_settled_or_reported"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
       "id": "coordinator:integration:repository-operation-runtime",
       "owner": "coordinator",
       "path": "40_Develop/coordinator/tests/integration/repository-operation.contract.test.ts",
@@ -5384,6 +5381,9 @@
         "runtime"
       ],
       "environment": "local_component_boundary",
+      "executionProfiles": [
+        "windows_only"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -5397,27 +5397,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "coordinator:integration:repository-root-resolution",
-      "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/integration/repository-root-resolution.contract.test.ts",
-      "level": "integration",
-      "kind": "contract",
-      "semanticTags": [
-        "repository",
-        "root",
-        "resolution"
-      ],
-      "environment": "local_component_boundary",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "boundary_result_observed",
-        "owned_resources_settled_or_reported"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "coordinator:integration:repository-workspace-runtime",
+      "id": "crdd-server:integration:repository-workspace-runtime",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/integration/workspace-operation.contract.test.ts",
       "level": "integration",
@@ -5427,7 +5407,9 @@
         "workspace",
         "git-selected-observation",
         "git-fixed-snapshot",
-        "runtime"
+        "runtime",
+        "storage",
+        "model-owner"
       ],
       "environment": "local_component_boundary",
       "externalProviderEffect": false,
@@ -5435,10 +5417,6 @@
       "postconditions": [
         "boundary_result_observed",
         "linked_checkout_does_not_require_owner_head",
-        "split_task_handoff_reuses_direct_and_isolation_trees_and_preserves_prior_edits",
-        "split_host_rejects_unowned_or_different_workspace_before_mounting",
-        "split_reviewer_uses_selected_tree_with_secret_masks_and_no_git_listing",
-        "split_reviewer_preserves_merge_markers_index_refs_and_worktree_on_host_cleanup",
         "work_dispatch_and_direct_git_writes_share_the_same_workspace_lock",
         "registered_workspace_merge_rejects_object_without_coercion_or_access",
         "merge_conflict_blocks_only_direct_handoff_and_preserves_attempt_until_git_is_clear",
@@ -5460,7 +5438,77 @@
         "isolation_discard_reentry_in_another_process_removes_only_the_pending_workspace_ref",
         "isolation_discard_failure_preserves_recovery_record_and_rejects_replaced_resources",
         "missing_recovery_area_prevents_attempt_redelivery_and_dispatch",
-        "owned_resources_settled_or_reported"
+        "owned_resources_settled_or_reported",
+        "owner_boundary_preserved",
+        "result_observed"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "coordinator:integration:runtime-data-protection",
+      "owner": "coordinator",
+      "path": "40_Develop/coordinator/tests/integration/repository-storage-protection.contract.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "storage",
+        "model-owner"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "owner_boundary_preserved",
+        "result_observed",
+        "unregistered_storage_areas_are_not_observed_or_created",
+        "work_host_cleanup_outcome_rejects_foreign_or_copied_evidence",
+        "retired_release_area_is_not_resolved"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "coordinator:integration:borrowed-workspace-review",
+      "owner": "coordinator",
+      "path": "40_Develop/coordinator/tests/integration/borrowed-workspace-review.contract.test.ts",
+      "level": "integration",
+      "kind": "contract",
+      "semanticTags": [
+        "workspace",
+        "borrowed-execution",
+        "reviewer"
+      ],
+      "environment": "local_component_boundary",
+      "executionProfiles": [
+        "windows_only"
+      ],
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "result_observed",
+        "split_task_handoff_reuses_direct_and_isolation_trees_and_preserves_prior_edits",
+        "split_host_rejects_unowned_or_different_workspace_before_mounting",
+        "split_reviewer_uses_selected_tree_with_secret_masks_and_no_git_listing",
+        "split_reviewer_preserves_merge_markers_index_refs_and_worktree_on_host_cleanup"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "coordinator:integration:workspace-merge-dispatch",
+      "owner": "coordinator",
+      "path": "40_Develop/coordinator/tests/integration/workspace-merge-dispatch.contract.test.ts",
+      "level": "integration",
+      "kind": "contract",
+      "semanticTags": [
+        "workspace",
+        "merge-conflict",
+        "dispatch"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "result_observed",
+        "merge_conflict_blocks_only_direct_handoff_and_preserves_attempt_until_git_is_clear"
       ],
       "mandatoryByDefault": true
     },
@@ -5477,25 +5525,9 @@
         "irreversible-poison"
       ],
       "environment": "local_component_boundary",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "boundary_result_observed",
-        "owned_resources_settled_or_reported"
+      "executionProfiles": [
+        "host_process"
       ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "coordinator:integration:task-cli-cancellation",
-      "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/integration/task-cli-cancellation.contract.test.ts",
-      "level": "integration",
-      "kind": "contract",
-      "semanticTags": [
-        "cli",
-        "cancellation"
-      ],
-      "environment": "local_component_boundary",
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -5518,97 +5550,40 @@
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
-        "boundary_result_observed",
-        "owned_resources_settled_or_reported"
+        "package_check_and_portable_entry_preserved"
       ],
-      "mandatoryByDefault": true,
-      "executionProfiles": [
-        "restricted_process",
-        "windows_process_control"
-      ]
+      "mandatoryByDefault": true
     },
     {
-      "id": "coordinator:system:coordinator-docker-recovery-cli",
+      "id": "coordinator:integration:coordinator-docker-recovery",
       "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/system/coordinator-docker-recovery-cli.integration.test.ts",
-      "level": "system",
-      "kind": "integration",
+      "path": "40_Develop/coordinator/tests/integration/coordinator-docker-recovery.contract.test.ts",
+      "level": "integration",
+      "kind": "contract",
       "semanticTags": [
         "coordinator",
         "docker",
         "recovery",
         "observation",
-        "host-record-observation",
-        "cli"
+        "host-record-observation"
       ],
-      "environment": "fixed_system_runtime",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "split_host_inspection_does_not_use_incomplete_current_records",
-        "split_docker_inspection_projects_the_validated_host_and_safe_summary",
-        "split_docker_inspection_and_recovery_preserve_orphan_records",
-        "recovery_inspection_distinguishes_empty_storage_from_pending_without_writing",
-        "split_docker_repair_inspection_checks_layout_and_reports_release_separately",
-        "inspection_failure_preserves_its_lock_generation_internally",
-        "inspection_cancellation_after_read_preserves_the_failed_release_only_on_the_original_result",
-        "public_result_observed",
-        "owned_resources_settled_or_reported"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "coordinator:system:coordinator-launch",
-      "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/system/coordinator-launch.contract.test.ts",
-      "level": "system",
-      "kind": "contract",
-      "semanticTags": [
-        "coordinator",
-        "launch"
-      ],
-      "environment": "fixed_system_runtime",
+      "environment": "local_component_boundary",
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
         "public_result_observed",
-        "owned_resources_settled_or_reported"
+        "recovery_reference_and_observation_preserved"
       ],
       "mandatoryByDefault": true
     },
     {
-      "id": "coordinator:system:dynamic-fake-provider-cancellation-verification",
+      "id": "coordinator:system:simulated-provider-failure-verification",
       "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/system/dynamic-fake-provider-cancellation-verification.contract.test.ts",
-      "executionProfiles": [
-        "restricted_process"
-      ],
+      "path": "40_Develop/coordinator/tests/system/simulated-provider-failure-verification.contract.test.ts",
       "level": "system",
       "kind": "contract",
       "semanticTags": [
-        "dynamic",
-        "fake",
-        "provider",
-        "cancellation",
-        "verification"
-      ],
-      "environment": "node_process",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "result_observed"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "coordinator:system:dynamic-fake-provider-failure-verification",
-      "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/system/dynamic-fake-provider-failure-verification.contract.test.ts",
-      "level": "system",
-      "kind": "contract",
-      "semanticTags": [
-        "dynamic",
-        "fake",
+        "simulated",
         "provider",
         "failure",
         "verification"
@@ -5643,7 +5618,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "mcp:system:stdio",
+      "id": "crdd-server:system:stdio",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/system/stdio-transport.integration.test.ts",
       "level": "system",
@@ -5672,7 +5647,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "mcp:integration:access-management-results",
+      "id": "crdd-server:integration:access-management-results",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/integration/access-management-results.integration.test.ts",
       "level": "integration",
@@ -5718,6 +5693,114 @@
         "account_binding_replacement_invalidates_old_session",
         "invitation_cleanup_interruption_preserved",
         "current_account_reads_state"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "crdd-server:integration:coordinator-management-cli",
+      "owner": "crdd-server",
+      "path": "40_Develop/crdd-server/tests/integration/coordinator-management-cli.contract.test.ts",
+      "level": "integration",
+      "kind": "contract",
+      "semanticTags": [
+        "cli",
+        "options",
+        "cancellation",
+        "recovery-projection"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "boundary_result_observed",
+        "owned_resources_settled_or_reported",
+        "cli_recovery_result_projected",
+        "server_management_capabilities_do_not_issue_authority",
+        "doctor_failure_render_discloses_only_classified_recovery_id"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "coordinator:integration:split-recovery-process",
+      "owner": "coordinator",
+      "path": "40_Develop/coordinator/tests/integration/split-recovery-process.contract.test.ts",
+      "level": "integration",
+      "kind": "contract",
+      "semanticTags": [
+        "docker-recovery",
+        "host-recovery",
+        "recovery-process"
+      ],
+      "environment": "node_process",
+      "executionProfiles": [
+        "host_process",
+        "windows_only"
+      ],
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "result_observed",
+        "known_restart_result_preserves_checkpoint_through_original_technical_recovery",
+        "pending_restart_preserves_original_host_and_attempt_after_home_lock_release",
+        "failed_host_cleanup_intent_keeps_original_host_and_writer",
+        "confirmed_host_cleanup_intent_reenters_after_exact_owner_exit",
+        "host_absence_without_terminal_is_not_promoted",
+        "docker_recovery_publishes_exact_host_then_docker_terminal_without_recurring_cleanup",
+        "host_only_explicit_recovery_publishes_exact_terminal_pending_without_recurring_cleanup",
+        "relocated_host_without_terminal_is_preserved_without_new_cleanup_or_publication",
+        "terminal_recovery_replay_issues_no_write_or_host_mutation",
+        "docker_unissued_recovery_preserves_resource_book_and_issues_no_resource_cleanup",
+        "split_docker_recovery_does_not_read_or_change_history_or_retention_configuration",
+        "doctor_initialization_failure_classified_only_for_original_error"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "crdd-server:system:coordinator-docker-recovery-cli",
+      "owner": "crdd-server",
+      "path": "40_Develop/crdd-server/tests/system/coordinator-docker-recovery-cli.integration.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "coordinator",
+        "docker",
+        "recovery",
+        "observation",
+        "host-record-observation",
+        "cli"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "split_host_inspection_does_not_use_incomplete_current_records",
+        "split_docker_inspection_projects_the_validated_host_and_safe_summary",
+        "split_docker_inspection_and_recovery_preserve_orphan_records",
+        "recovery_inspection_distinguishes_empty_storage_from_pending_without_writing",
+        "split_docker_repair_inspection_checks_layout_and_reports_release_separately",
+        "inspection_failure_preserves_its_lock_generation_internally",
+        "inspection_cancellation_after_read_preserves_the_failed_release_only_on_the_original_result",
+        "public_result_observed",
+        "owned_resources_settled_or_reported"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "crdd-server:system:coordinator-launch",
+      "owner": "crdd-server",
+      "path": "40_Develop/crdd-server/tests/system/coordinator-launch.contract.test.ts",
+      "level": "system",
+      "kind": "contract",
+      "semanticTags": [
+        "coordinator",
+        "launch"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "public_result_observed",
+        "owned_resources_settled_or_reported"
       ],
       "mandatoryByDefault": true
     },
@@ -5901,7 +5984,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "mcp:integration:access-capabilities",
+      "id": "crdd-server:integration:access-capabilities",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/integration/access-capabilities.integration.test.ts",
       "level": "integration",
@@ -6018,7 +6101,8 @@
         "shared_execution_ignores_unrelated_management_revision",
         "shared_execution_distinguishes_revocation_target_change_and_unknown",
         "shared_execution_reauthorization_denial_blocks_later_publication",
-        "shared_objective_auth_loss_cancels_only_affected_target"
+        "shared_objective_auth_loss_cancels_only_affected_target",
+        "shared_start_decision_and_dispatcher_settlement_recorded_in_operation_history"
       ],
       "mandatoryByDefault": true
     },
@@ -6032,17 +6116,14 @@
         "provider",
         "executor",
         "reviewer",
-        "lifecycle",
-        "coverage"
+        "plan"
       ],
       "environment": "fixed_system_runtime",
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
         "codex_and_claude_role_plans_closed",
-        "common_plan_rejects_unknown_provider_purpose_and_input_traps",
-        "common_result_preserves_purpose_limits_and_schema_owner",
-        "declared_lifecycle_cases_mapped_to_tests"
+        "common_plan_rejects_unknown_provider_purpose_and_input_traps"
       ],
       "mandatoryByDefault": true
     },
@@ -6059,6 +6140,9 @@
         "verification"
       ],
       "environment": "fixed_system_runtime",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -6082,6 +6166,9 @@
         "record"
       ],
       "environment": "fixed_system_runtime",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -6148,8 +6235,7 @@
       ],
       "environment": "local_component_boundary",
       "executionProfiles": [
-        "restricted_process",
-        "windows_process_control"
+        "host_process"
       ],
       "externalProviderEffect": false,
       "humanInput": false,
@@ -6194,7 +6280,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "coordinator:unit:claude-structured-result",
+      "id": "ai-adapter:unit:claude-structured-result",
       "owner": "ai-adapter",
       "path": "40_Develop/ai-adapter/tests/unit/claude/result.contract.test.ts",
       "level": "unit",
@@ -6233,7 +6319,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "coordinator:unit:codex-structured-result",
+      "id": "ai-adapter:unit:codex-structured-result",
       "owner": "ai-adapter",
       "path": "40_Develop/ai-adapter/tests/unit/codex/result.contract.test.ts",
       "level": "unit",
@@ -6247,29 +6333,6 @@
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
-        "result_observed"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "coordinator:unit:coordinator-operation-creation-internal",
-      "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/unit/execution/operation-creation.contract.test.ts",
-      "level": "unit",
-      "kind": "contract",
-      "semanticTags": [
-        "coordinator",
-        "operation",
-        "creation",
-        "internal",
-        "cleanup",
-        "lock"
-      ],
-      "environment": "node_process",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "only_original_host_creation_error_retains_cause_and_creation_details",
         "result_observed"
       ],
       "mandatoryByDefault": true
@@ -6294,7 +6357,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "mcp:system:streamable-http",
+      "id": "crdd-server:system:streamable-http",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/system/streamable-http-transport.integration.test.ts",
       "level": "system",
@@ -6332,7 +6395,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench:system:parallel-work-attempts",
+      "id": "crdd-server:system:parallel-work-attempts",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/system/work-attempt-parallel.integration.test.ts",
       "level": "system",
@@ -6349,8 +6412,7 @@
       ],
       "environment": "fixed_system_runtime",
       "executionProfiles": [
-        "restricted_process",
-        "windows_process_control"
+        "windows_only"
       ],
       "externalProviderEffect": false,
       "humanInput": false,
@@ -6379,37 +6441,34 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "orchestrator:integration:runtime-activity",
+      "id": "coordinator:integration:runtime-activity",
       "owner": "coordinator",
       "path": "40_Develop/coordinator/tests/integration/execution-activity.contract.test.ts",
       "level": "integration",
       "kind": "contract",
       "semanticTags": [
-        "orchestrator",
-        "runtime-activity",
-        "state",
-        "history",
-        "provenance",
-        "pagination"
+        "ai-history",
+        "attempt-group",
+        "stage",
+        "pagination",
+        "filter"
       ],
       "environment": "local_component_boundary",
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
-        "history_observation_is_independent_of_split_storage_preparation",
-        "project_source_cursor_correlation_preserved",
-        "observed_activity_is_not_rejected_due_to_source_or_event_count",
-        "closed_reason_and_event_order",
+        "stages_returned_newest_first_with_cursor",
+        "filters_by_status_provider_model_role_period",
+        "detail_returns_attempt_and_all_stages",
+        "invalid_query_cancellation_and_corruption_not_rounded_to_success",
         "legacy_binding_bytes_preserved",
-        "unknown_not_empty_success",
-        "cursor_survives_head_change_and_unborn_repository",
-        "cursor_rejected_for_changed_sources_or_unobservable_root",
-        "owned_fixture_absent"
+        "owned_fixture_absent",
+        "decision_cancellation_apply_closes_ai_history_group_once_as_cancelled"
       ],
       "mandatoryByDefault": true
     },
     {
-      "id": "orchestrator:integration:public-owner-boundary",
+      "id": "coordinator:integration:public-owner-boundary",
       "owner": "coordinator",
       "path": "40_Develop/coordinator/tests/integration/public-owner-boundary.contract.test.ts",
       "level": "integration",
@@ -6429,45 +6488,8 @@
         "cli_input_rejections_preserved",
         "one_shot_task_preserves_request_and_joins_owner",
         "source_symbol_paths_match_repository_sources",
-        "cli_stays_on_dispatch_side_of_execution_boundary"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "coordinator:unit:development-provider-measurement",
-      "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/unit/development-provider-measurement.contract.test.ts",
-      "level": "unit",
-      "kind": "contract",
-      "semanticTags": [
-        "development",
-        "provider",
-        "measurement"
-      ],
-      "environment": "node_process",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "result_observed"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "executor:unit:report",
-      "owner": "executor",
-      "path": "40_Develop/executor/tests/unit/report.contract.test.ts",
-      "level": "unit",
-      "kind": "contract",
-      "semanticTags": [
-        "verification",
-        "report"
-      ],
-      "environment": "node_process",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "result_observed",
-        "delete_pair_four_states_classified_without_effect"
+        "cli_stays_on_dispatch_side_of_execution_boundary",
+        "test_internal_cross_package_references_limited_to_real_environment_verifiers"
       ],
       "mandatoryByDefault": true
     },
@@ -6534,7 +6556,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "mcp:unit:project-context",
+      "id": "crdd-server:unit:project-context",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/unit/project-context-adapter.contract.test.ts",
       "level": "unit",
@@ -6632,7 +6654,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "mcp:integration:execution-tools",
+      "id": "crdd-server:integration:execution-tools",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/integration/mcp-protocol.contract.test.ts",
       "level": "integration",
@@ -6657,7 +6679,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "mcp:integration:topic-meeting",
+      "id": "crdd-server:integration:topic-meeting",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/integration/topic-meeting-adapter.contract.test.ts",
       "level": "integration",
@@ -6744,7 +6766,8 @@
       "postconditions": [
         "confirmed_attempt_recorded_once_with_original_ids",
         "unobserved_provider_facts_not_inferred",
-        "activity_storage_failure_preserves_original_recovery_reference"
+        "activity_storage_failure_preserves_original_recovery_reference",
+        "reported_provider_usage_recorded_only_for_readable_fields"
       ],
       "mandatoryByDefault": true
     },
@@ -6767,7 +6790,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "coordinator:unit:orchestrator-execution-host-adapter",
+      "id": "coordinator:unit:task-execution-host-adapter",
       "owner": "coordinator",
       "path": "40_Develop/coordinator/tests/unit/task-execution-host-adapter.contract.test.ts",
       "level": "unit",
@@ -6809,7 +6832,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "coordinator:unit:provider-billing-policy",
+      "id": "ai-adapter:unit:provider-billing-policy",
       "owner": "ai-adapter",
       "path": "40_Develop/ai-adapter/tests/unit/billing/policy.contract.test.ts",
       "level": "unit",
@@ -6865,15 +6888,15 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "coordinator:unit:provider-lifecycle",
+      "id": "coordinator:unit:provider-policy",
       "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/unit/execution/provider-lifecycle.contract.test.ts",
+      "path": "40_Develop/coordinator/tests/unit/execution/provider-policy.contract.test.ts",
       "level": "unit",
       "kind": "contract",
       "semanticTags": [
         "provider",
         "doctor-description",
-        "non-authoritative-probe"
+        "billing-and-dedicated-home-policy"
       ],
       "environment": "node_process",
       "externalProviderEffect": false,
@@ -6925,76 +6948,15 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "coordinator:unit:provider-task-structured-result",
-      "owner": "executor",
-      "path": "40_Develop/executor/tests/unit/attempt/task.contract.test.ts",
-      "level": "unit",
-      "kind": "contract",
-      "semanticTags": [
-        "provider",
-        "task",
-        "structured",
-        "result"
-      ],
-      "environment": "node_process",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "result_observed",
-        "original_object_only",
-        "single_use_preserved"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "coordinator:unit:release-identity-grammar",
-      "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/unit/release-identity-grammar.contract.test.ts",
-      "level": "unit",
-      "kind": "contract",
-      "semanticTags": [
-        "release",
-        "identity",
-        "grammar"
-      ],
-      "environment": "node_process",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "result_observed"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "coordinator:unit:secret-material-policy",
-      "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/unit/secret-material-policy.contract.test.ts",
+      "id": "execution-model:unit:secret-material-policy",
+      "owner": "execution-model",
+      "path": "40_Develop/execution-model/tests/unit/disclosure/secret-material-policy.contract.test.ts",
       "level": "unit",
       "kind": "contract",
       "semanticTags": [
         "secret",
         "material",
         "policy"
-      ],
-      "environment": "node_process",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "result_observed"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "coordinator:unit:verification-safety",
-      "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/unit/verification-safety.contract.test.ts",
-      "level": "unit",
-      "kind": "contract",
-      "semanticTags": [
-        "verification",
-        "runner",
-        "safety",
-        "observation"
       ],
       "environment": "node_process",
       "externalProviderEffect": false,
@@ -7016,6 +6978,9 @@
         "check"
       ],
       "environment": "node_process",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -7044,7 +7009,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:outcome",
+      "id": "document-model:unit:outcome",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/artifact/result.contract.test.ts",
       "level": "unit",
@@ -7077,6 +7042,9 @@
         "result-boundary"
       ],
       "environment": "node_process",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -7101,6 +7069,9 @@
         "authority"
       ],
       "environment": "node_process",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -7177,7 +7148,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench:integration:http-transport",
+      "id": "crdd-server:integration:http-transport",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/integration/workbench-http.contract.test.ts",
       "level": "integration",
@@ -7190,7 +7161,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench:integration:production-shell",
+      "id": "crdd-server:integration:production-shell",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/integration/workbench-server.contract.test.ts",
       "level": "integration",
@@ -7200,12 +7171,12 @@
         "localhost",
         "official-logo",
         "shared-operation-authentication",
-        "activity-direct-orchestrator-owner",
-        "activity-fixed-repository-identity",
-        "activity-cursor-no-legacy-fallback",
+        "ai-history-repository-scope",
+        "ai-history-fixed-repository-identity",
+        "ai-history-cursor-newest-first",
         "repository-ai-selection-management",
-        "runtime-activity-application-port",
-        "runtime-activity-repository-composition",
+        "ai-history-application-port",
+        "ai-history-repository-composition",
         "runtime-observation-state-separation",
         "owner-artifact-allowlist",
         "owner-artifact-repository-boundary",
@@ -7237,8 +7208,8 @@
         "repository_selection_cas_save",
         "ai_selection_head_omits_body_without_mutation",
         "git_ignore_unconfirmed_prevents_configuration_save",
-        "runtime_activity_current_projection_only",
-        "runtime_activity_current_revision_exact",
+        "ai_history_newest_first_with_cursor",
+        "ai_history_reported_tokens_and_duration_null_when_unobserved",
         "runtime_not_connected_absent_unknown_separated",
         "owner_artifact_catalog_only",
         "owner_artifact_traversal_effect_zero",
@@ -7261,7 +7232,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench:integration:topic-meeting-presentation",
+      "id": "workbench-ui:integration:topic-meeting-presentation",
       "owner": "workbench-ui",
       "path": "40_Develop/workbench-ui/tests/integration/topic-meeting-presentation.contract.test.ts",
       "level": "integration",
@@ -7274,9 +7245,6 @@
         "selected-repository"
       ],
       "environment": "fixed_system_runtime",
-      "executionProfiles": [
-        "restricted_process"
-      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -7290,7 +7258,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench:integration:artifact-presentation",
+      "id": "workbench-ui:integration:artifact-presentation",
       "owner": "workbench-ui",
       "path": "40_Develop/workbench-ui/tests/integration/artifact-presentation.contract.test.ts",
       "level": "integration",
@@ -7302,9 +7270,6 @@
         "repository-provenance"
       ],
       "environment": "fixed_system_runtime",
-      "executionProfiles": [
-        "restricted_process"
-      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -7315,17 +7280,21 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench:integration:view-response",
+      "id": "workbench-ui:integration:view-response",
       "owner": "workbench-ui",
       "path": "40_Develop/workbench-ui/tests/integration/view-response.contract.test.ts",
       "level": "integration",
       "kind": "contract",
-      "semanticTags": ["workbench", "closed-model", "view-response"],
+      "semanticTags": [
+        "workbench",
+        "closed-model",
+        "view-response"
+      ],
       "environment": "fixed_system_runtime",
-      "executionProfiles": ["restricted_process"],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
+        "executor_reported_failure_reason_is_accepted_and_its_text_only_in_individual_attempt",
         "objective_pause_reason_is_accepted_only_for_lapsed_pause",
         "invalid_view_rejected_before_rendering",
         "the_interruption_projection_excludes_execution_actions_and_private_owner_fields",
@@ -7333,12 +7302,13 @@
         "workbench_composes_model_catalog_and_network_hosts_from_ai_selection_resource",
         "view_states_and_correlations_preserved",
         "normal_and_invitation_login_render_names_and_routes_for_each_provider",
-        "waiting_attempt_accepts_only_derived_waiting_reasons_and_cancel"
+        "waiting_attempt_accepts_only_derived_waiting_reasons_and_cancel",
+        "ai_history_reported_tokens_and_duration_accept_only_null_or_nonnegative_integers"
       ],
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench:integration:repository-action",
+      "id": "crdd-server:integration:repository-action",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/integration/repository-action.contract.test.ts",
       "level": "integration",
@@ -7350,9 +7320,6 @@
         "effect-correlation"
       ],
       "environment": "fixed_system_runtime",
-      "executionProfiles": [
-        "restricted_process"
-      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -7367,7 +7334,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench:integration:repository-action-http",
+      "id": "crdd-server:integration:repository-action-http",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/integration/repository-action.integration.test.ts",
       "level": "integration",
@@ -7380,9 +7347,6 @@
         "local-git-remote"
       ],
       "environment": "fixed_system_runtime",
-      "executionProfiles": [
-        "restricted_process"
-      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -7400,7 +7364,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench:integration:artifact-http",
+      "id": "crdd-server:integration:artifact-http",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/integration/artifact.integration.test.ts",
       "level": "integration",
@@ -7413,9 +7377,6 @@
         "reader-join"
       ],
       "environment": "fixed_system_runtime",
-      "executionProfiles": [
-        "restricted_process"
-      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -7433,7 +7394,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench:integration:profile-presentation",
+      "id": "workbench-ui:integration:profile-presentation",
       "owner": "workbench-ui",
       "path": "40_Develop/workbench-ui/tests/integration/ai-selection-presentation.contract.test.ts",
       "level": "integration",
@@ -7446,9 +7407,6 @@
         "save-result"
       ],
       "environment": "fixed_system_runtime",
-      "executionProfiles": [
-        "restricted_process"
-      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -7460,7 +7418,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench:system:shared-access-browser",
+      "id": "workbench-ui:system:shared-access-browser",
       "owner": "workbench-ui",
       "path": "40_Develop/workbench-ui/tests/system/shared-access-browser.contract.test.ts",
       "level": "system",
@@ -7489,9 +7447,6 @@
         "cleanup"
       ],
       "environment": "fixed_system_runtime",
-      "executionProfiles": [
-        "restricted_process"
-      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -7563,7 +7518,7 @@
       "mandatoryByDefault": false
     },
     {
-      "id": "workbench:system:actual-browser-visual",
+      "id": "workbench-ui:system:actual-browser-visual",
       "owner": "workbench-ui",
       "path": "40_Develop/workbench-ui/tests/system/workbench-visual.integration.test.ts",
       "level": "system",
@@ -7579,9 +7534,6 @@
         "cleanup"
       ],
       "environment": "fixed_system_runtime",
-      "executionProfiles": [
-        "restricted_process"
-      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -7601,7 +7553,7 @@
       "mandatoryByDefault": false
     },
     {
-      "id": "coordinator:unit:workbench-ai-advice-provider-command",
+      "id": "coordinator:unit:provider-advice-command",
       "owner": "coordinator",
       "path": "40_Develop/coordinator/tests/unit/provider-advice-command.contract.test.ts",
       "level": "unit",
@@ -7660,7 +7612,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench:integration:node-dependency-closure",
+      "id": "crdd-server:integration:node-dependency-closure",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/integration/workbench-node-dependency-closure.contract.test.ts",
       "level": "integration",
@@ -7683,7 +7635,30 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench:integration:project-surface",
+      "id": "workbench-ui:integration:browser-runtime-closure",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/integration/browser-runtime-closure.contract.test.ts",
+      "level": "integration",
+      "kind": "contract",
+      "semanticTags": [
+        "workbench",
+        "browser-client",
+        "dependency-closure",
+        "distribution-shell"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "browser_runtime_reads_only_ui_and_record_identity",
+        "distribution_matches_git_index",
+        "distribution_assumes_server_fixed_routes",
+        "source_unchanged"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "crdd-server:integration:project-surface",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/integration/project-surface.contract.test.ts",
       "level": "integration",
@@ -7739,6 +7714,9 @@
         "authority"
       ],
       "environment": "fixed_system_runtime",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -7748,7 +7726,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:test-catalog",
+      "id": "document-model:unit:test-catalog",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/test-catalog/inspect.contract.test.ts",
       "level": "unit",
@@ -7824,7 +7802,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "semantic-coverage:unit:public-boundary",
+      "id": "checker:unit:public-boundary",
       "owner": "checker",
       "path": "40_Develop/checker/tests/unit/semantic/public-boundary.contract.test.ts",
       "level": "unit",
@@ -7889,9 +7867,9 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "coordinator:integration:docker-restart-real-observation",
-      "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/integration/docker-restart-real-observation.integration.test.ts",
+      "id": "docker-isolation:integration:docker-restart-real-observation",
+      "owner": "docker-isolation",
+      "path": "40_Develop/docker-isolation/tests/integration/docker-restart-real-observation.integration.test.ts",
       "level": "integration",
       "kind": "contract",
       "semanticTags": [
@@ -7947,6 +7925,9 @@
         "cleanup_failure"
       ],
       "environment": "local_component_boundary",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -8039,7 +8020,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "docker-isolation:unit:repair-checkpoint",
+      "id": "execution-model:unit:repair-checkpoint",
       "owner": "execution-model",
       "path": "40_Develop/execution-model/tests/unit/recovery/repair-state.contract.test.ts",
       "level": "unit",
@@ -8066,7 +8047,6 @@
       "kind": "contract",
       "semanticTags": ["coordinator", "repair", "state"],
       "environment": "local_component_boundary",
-      "executionProfiles": ["restricted_process"],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -8077,7 +8057,7 @@
         "split_repair_distinguishes_cleanup_unknown_first_failure_and_early_or_late_cancellation",
         "split_repair_revoked_after_issue_and_late_notification_cannot_write",
         "split_repair_preserves_confirmed_observation_across_head_change",
-        "split_retention_pending_resumes_the_original_receipt_without_reinspection",
+        "split_retention_pending_derives_the_original_deadline_without_reinspection",
         "fresh_repair_initializes_split_storage_and_git_ignore_before_execution",
         "repair_does_not_issue_or_publish_a_recovery_reference_without_a_record",
         "repair_initialization_refuses_concurrent_recovery_records_and_preserves_unconfirmed_lock_reference"
@@ -8092,12 +8072,11 @@
       "kind": "contract",
       "semanticTags": ["coordinator", "repair", "state"],
       "environment": "local_component_boundary",
-      "executionProfiles": ["restricted_process"],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
         "refused_disposal_decision_does_not_remove_retained_directory",
-        "same_repair_id_records_the_same_directory_and_seven_day_review_deadline",
+        "same_repair_id_retains_the_directory_and_derives_the_seven_day_deadline",
         "completed_repair_replays_without_technical_calls_or_writes"
       ],
       "mandatoryByDefault": true
@@ -8109,28 +8088,11 @@
       "level": "integration",
       "kind": "contract",
       "semanticTags": [
-        "state-storage",
-        "revision-conflict",
-        "bounded-input",
-        "pending-reentry",
-        "primary-failure",
-        "process-loss",
-        "initial-correlation",
-        "exclusive-create",
-        "account-binding-verification",
         "current-user-role",
-        "secret-free-projection",
+        "account-binding-verification",
         "current-access",
-        "target-specific-management-read",
-        "user-role-management",
-        "current-management-authorization",
-        "pre-generation-capacity",
-        "repository-registration",
-        "manifest-context-identity",
-        "metadata-only-unregistration",
-        "operation-local-admission",
-        "fresh-continuation-authority",
-        "stored-secret-not-replayed"
+        "secret-free-projection",
+        "pending-reentry"
       ],
       "environment": "node_process",
       "externalProviderEffect": false,
@@ -8152,29 +8114,12 @@
       "level": "integration",
       "kind": "contract",
       "semanticTags": [
-        "state-storage",
-        "revision-conflict",
-        "bounded-input",
-        "pending-reentry",
-        "primary-failure",
-        "process-loss",
-        "initial-correlation",
-        "exclusive-create",
-        "account-binding-verification",
-        "current-user-role",
-        "secret-free-projection",
-        "current-access",
         "target-specific-management-read",
         "retired-management-read-kinds",
         "user-role-management",
         "current-management-authorization",
-        "pre-generation-capacity",
-        "repository-registration",
-        "manifest-context-identity",
-        "metadata-only-unregistration",
-        "operation-local-admission",
-        "fresh-continuation-authority",
-        "stored-secret-not-replayed"
+        "secret-free-projection",
+        "pending-reentry"
       ],
       "environment": "node_process",
       "externalProviderEffect": false,
@@ -8197,30 +8142,14 @@
       "kind": "contract",
       "semanticTags": [
         "registration-directory-observation-after-authorization",
-        "state-storage",
-        "revision-conflict",
-        "bounded-input",
-        "pending-reentry",
-        "primary-failure",
-        "process-loss",
-        "initial-correlation",
-        "exclusive-create",
-        "account-binding-verification",
-        "current-user-role",
-        "secret-free-projection",
-        "current-access",
-        "hosted-account-and-repository-binding",
-        "target-specific-management-read",
-        "hosted-collection-fail-closed",
-        "user-role-management",
-        "current-management-authorization",
-        "pre-generation-capacity",
         "repository-registration",
         "manifest-context-identity",
         "metadata-only-unregistration",
-        "operation-local-admission",
+        "hosted-account-and-repository-binding",
+        "hosted-collection-fail-closed",
         "fresh-continuation-authority",
-        "stored-secret-not-replayed"
+        "current-user-role",
+        "pending-reentry"
       ],
       "environment": "node_process",
       "externalProviderEffect": false,
@@ -8264,7 +8193,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:semantic-coverage",
+      "id": "document-model:unit:semantic-coverage",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/semantic/coverage.contract.test.ts",
       "level": "unit",
@@ -8296,6 +8225,9 @@
         "publication"
       ],
       "environment": "node_process",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -8342,7 +8274,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:artifact-anchors",
+      "id": "document-model:unit:artifact-anchors",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/artifact/anchors.contract.test.ts",
       "level": "unit",
@@ -8362,7 +8294,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:artifact-markdown",
+      "id": "document-model:unit:artifact-markdown",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/artifact/markdown.contract.test.ts",
       "level": "unit",
@@ -8382,7 +8314,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:artifact-links",
+      "id": "document-model:unit:artifact-links",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/artifact/links.contract.test.ts",
       "level": "unit",
@@ -8402,7 +8334,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:artifact-ux-inputs",
+      "id": "document-model:unit:artifact-ux-inputs",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/ux/inputs.contract.test.ts",
       "level": "unit",
@@ -8422,7 +8354,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:artifact-quality-state",
+      "id": "document-model:unit:artifact-quality-state",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/quality/state.contract.test.ts",
       "level": "unit",
@@ -8443,7 +8375,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:artifact-checklist",
+      "id": "document-model:unit:artifact-checklist",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/artifact/checklist.contract.test.ts",
       "level": "unit",
@@ -8462,7 +8394,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:artifact-phase-diagrams",
+      "id": "document-model:unit:artifact-phase-diagrams",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/artifact/phase-diagrams.contract.test.ts",
       "level": "unit",
@@ -8492,6 +8424,9 @@
         "dispatch"
       ],
       "environment": "node_process",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -8521,7 +8456,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:project-context-inspection",
+      "id": "document-model:unit:project-context-inspection",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/project-context/inspect.contract.test.ts",
       "level": "unit",
@@ -8577,7 +8512,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:artifact-inspection",
+      "id": "document-model:unit:artifact-inspection",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/artifact/inspect.contract.test.ts",
       "level": "unit",
@@ -8598,7 +8533,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:artifact-ux-handoff",
+      "id": "document-model:unit:artifact-ux-handoff",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/ux/handoff.contract.test.ts",
       "level": "unit",
@@ -8617,7 +8552,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:artifact-ia",
+      "id": "document-model:unit:artifact-ia",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/ia/validation.contract.test.ts",
       "level": "unit",
@@ -8657,7 +8592,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:artifact-ui",
+      "id": "document-model:unit:artifact-ui",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/ui/validation.contract.test.ts",
       "level": "unit",
@@ -8735,7 +8670,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:reality-catalog",
+      "id": "document-model:unit:reality-catalog",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/reality-traceability/catalog.contract.test.ts",
       "level": "unit",
@@ -8754,7 +8689,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:artifact-change",
+      "id": "document-model:unit:artifact-change",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/change/parse.contract.test.ts",
       "level": "unit",
@@ -8794,7 +8729,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:artifact-ux",
+      "id": "document-model:unit:artifact-ux",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/ux/validation.contract.test.ts",
       "level": "unit",
@@ -8814,7 +8749,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:artifact-discovery",
+      "id": "document-model:unit:artifact-discovery",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/discovery/validation.contract.test.ts",
       "level": "unit",
@@ -8834,7 +8769,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:artifact-spec",
+      "id": "document-model:unit:artifact-spec",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/spec/validation.contract.test.ts",
       "level": "unit",
@@ -8875,7 +8810,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:artifact-architecture",
+      "id": "document-model:unit:artifact-architecture",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/architecture/validation.contract.test.ts",
       "level": "unit",
@@ -8895,7 +8830,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:artifact-quality-definition",
+      "id": "document-model:unit:artifact-quality-definition",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/quality/definition.contract.test.ts",
       "level": "unit",
@@ -8934,7 +8869,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:artifact-quality-analysis",
+      "id": "document-model:unit:artifact-quality-analysis",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/quality/analysis.contract.test.ts",
       "level": "unit",
@@ -8976,7 +8911,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:artifact-document",
+      "id": "document-model:unit:artifact-document",
       "owner": "document-model",
       "path": "40_Develop/document-model/tests/unit/artifact/document.contract.test.ts",
       "level": "unit",
@@ -9061,7 +8996,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:integration:runtime-repository",
+      "id": "execution-model:integration:runtime-repository",
       "owner": "execution-model",
       "path": "40_Develop/execution-model/tests/integration/storage-repository.contract.test.ts",
       "level": "integration",
@@ -9139,11 +9074,14 @@
       "id": "execution-model:integration:work-handoff",
       "owner": "execution-model",
       "path": "40_Develop/execution-model/tests/integration/work-handoff.contract.test.ts",
-      "executionProfiles": ["restricted_process"],
       "level": "integration",
       "kind": "contract",
       "semanticTags": ["work-handoff", "workspace-queue", "storage"],
       "environment": "local_component_boundary",
+      "executionProfiles": [
+        "host_process",
+        "windows_only"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -9152,6 +9090,7 @@
         "queued_unlaunched_attempt_continued_by_another_user_records_the_continuing_requester",
         "handoff_does_not_launch_when_the_evaluated_requester_differs_from_the_stored_one",
         "returning_the_first_task_to_idle_drops_the_pause_reason",
+        "idle_release_flag_is_true_after_prelaunch_failure_and_cleared_on_restart",
         "closing_for_lapse_writes_nothing_when_the_requester_changed_since_evaluation",
         "releasing_a_stranded_paused_objective_drops_the_pause_reason",
         "dispatch_head_and_waiting_reason_are_derived_from_queue_slot_and_owner_without_writes",
@@ -9174,6 +9113,7 @@
         "targeted_handoff_hides_other_attempt_recovery_reference",
         "handoff_exposes_recovery_id_only_for_the_matching_committed_or_pending_record",
         "worktree_checked_under_dispatch_lock_and_authorization_loss_prevents_handoff",
+        "authorization_loss_during_worktree_check_preserves_task_and_queue_before_handoff",
         "objective_handoff_revoked_during_queue_wait_preserves_only_exact_attempt_recovery",
         "queue_removal_keeps_original_attempt_when_execution_slot_becomes_unobservable",
         "queue_removal_does_not_acquire_again_when_deadline_expires_during_revalidation",
@@ -9222,7 +9162,6 @@
       "id": "execution-model:integration:split-host-record",
       "owner": "execution-model",
       "path": "40_Develop/execution-model/tests/integration/split-host-record.contract.test.ts",
-      "executionProfiles": ["restricted_process"],
       "level": "integration",
       "kind": "contract",
       "semanticTags": ["host-recovery", "storage"],
@@ -9245,11 +9184,13 @@
       "id": "execution-model:integration:docker-home",
       "owner": "execution-model",
       "path": "40_Develop/execution-model/tests/integration/docker-home.contract.test.ts",
-      "executionProfiles": ["restricted_process"],
       "level": "integration",
       "kind": "contract",
       "semanticTags": ["docker-recovery", "storage"],
       "environment": "local_component_boundary",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -9278,6 +9219,7 @@
         "docker_recovery_read_retains_original_lock_without_disclosing_an_unobserved_record",
         "docker_cleanup_evidence_preserves_original_record_hash",
         "ordinary_checkpoint_cannot_invent_outcome_or_lease_release",
+        "provider_submission_marks_all_three_effects_unknown_and_lifecycle_is_rejected",
         "stopped_execution_cannot_record_new_resource_intent",
         "interrupted_checkpoint_preserves_both_original_and_pending",
         "docker_settlement_requires_exact_home_release_and_host_receipts",
@@ -9286,7 +9228,8 @@
         "docker_settlement_revalidates_captured_observation_across_publication",
         "recovered_docker_attempt_records_completion_only_after_confirmed_dispatch_release",
         "retirement_waits_fourteen_days_and_preserves_unresolved_work_or_changed_records",
-        "partial_docker_retirement_reenters_and_preserves_exact_unconfirmed_release"
+        "partial_docker_retirement_reenters_and_preserves_exact_unconfirmed_release",
+        "technical_retirement_does_not_treat_absence_under_a_linked_temporary_parent_as_cleanup"
       ],
       "mandatoryByDefault": true
     },
@@ -9294,7 +9237,6 @@
       "id": "execution-model:integration:split-repair-completion",
       "owner": "execution-model",
       "path": "40_Develop/execution-model/tests/integration/split-repair-completion.contract.test.ts",
-      "executionProfiles": ["restricted_process"],
       "level": "integration",
       "kind": "contract",
       "semanticTags": ["docker-recovery", "storage"],
@@ -9303,6 +9245,7 @@
       "humanInput": false,
       "postconditions": [
         "repair_completion_uses_technical_results_not_history",
+        "repair_rejects_non_repair_failure_stages_and_preserves_legacy_retention",
         "malformed_completed_repair_is_not_reported_or_rewritten_as_complete",
         "repair_session_requires_explicit_begin_and_current_version",
         "unfinished_disposal_and_cancelled_repair_do_not_release_docker_admission",
@@ -9311,7 +9254,9 @@
         "repair_rollover_retains_exact_completed_recovery_reference_and_nonce",
         "repair_rollover_does_not_publish_an_unwritten_or_foreign_record_reference",
         "repair_rollover_rejects_a_matching_archive_that_is_a_different_file",
-        "repair_requires_a_valid_transition_and_matching_write_before_identifying_pending"
+        "repair_requires_a_valid_transition_and_matching_write_before_identifying_pending",
+        "completed_repair_archive_is_retired_only_after_configured_days_from_completion_and_reads_missing",
+        "expired_repair_archive_sharing_the_current_nonce_or_with_an_unattributable_current_record_is_retained"
       ],
       "mandatoryByDefault": true
     },
@@ -9319,7 +9264,6 @@
       "id": "execution-model:integration:work-identity-cutover",
       "owner": "execution-model",
       "path": "40_Develop/execution-model/tests/integration/work-identity-cutover.contract.test.ts",
-      "executionProfiles": ["restricted_process"],
       "level": "integration",
       "kind": "contract",
       "semanticTags": ["definition-identity", "recovery", "storage"],
@@ -9337,9 +9281,6 @@
       "id": "execution-model:integration:work-admission",
       "owner": "execution-model",
       "path": "40_Develop/execution-model/tests/integration/work-admission.contract.test.ts",
-      "executionProfiles": [
-        "restricted_process"
-      ],
       "level": "integration",
       "kind": "contract",
       "semanticTags": [
@@ -9348,11 +9289,15 @@
         "storage"
       ],
       "environment": "local_component_boundary",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
         "malformed_requester_is_rejected_before_lock_or_save",
         "objective_and_member_task_share_admission_lock",
+        "legacy_objective_release_is_rejected_without_rewrite",
         "objective_deletion_keeps_external_dependents_and_includes_unlisted_members",
         "interrupted_objective_deletion_reserves_ids_and_resumes_only_original_files",
         "work_definition_pages_skip_unpublished_creations_without_hiding_corrupt_published_rows",
@@ -9403,30 +9348,13 @@
         "unrelated_task_admission_not_blocked",
         "same_attempt_queue_registration_is_idempotent",
         "cross_process_admission_does_not_duplicate_work",
-        "objective_acceptance_rejects_foreign_evidence_and_is_idempotent_after_publication_uncertainty"
+        "objective_acceptance_rejects_foreign_evidence_and_is_idempotent_after_publication_uncertainty",
+        "template_placeholder_only_areas_are_prepared_and_do_not_block_listing_or_saving"
       ],
       "mandatoryByDefault": true
     },
     {
-      "id": "version-control:integration:repository-storage-identity",
-      "owner": "version-control",
-      "path": "40_Develop/version-control/tests/integration/repository-storage-identity.integration.test.ts",
-      "level": "integration",
-      "kind": "integration",
-      "semanticTags": [
-        "repository-storage-identity"
-      ],
-      "environment": "local_component_boundary",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "result_observed",
-        "owned_resources_settled_or_reported"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "workbench-server:integration:ai-verification-client",
+      "id": "crdd-server:integration:ai-verification-client",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/integration/ai-verification-client.contract.test.ts",
       "level": "integration",
@@ -9435,6 +9363,9 @@
         "ai-verification-client"
       ],
       "environment": "local_component_boundary",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -9463,9 +9394,9 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench-server:integration:workspace-task-diagnostic",
-      "owner": "crdd-server",
-      "path": "40_Develop/crdd-server/tests/integration/workspace-task-diagnostic.contract.test.ts",
+      "id": "coordinator:integration:workspace-task-diagnostic",
+      "owner": "coordinator",
+      "path": "40_Develop/coordinator/tests/integration/workspace-task-diagnostic.contract.test.ts",
       "level": "integration",
       "kind": "contract",
       "semanticTags": [
@@ -9482,7 +9413,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:integration:runtime-kernel-lock",
+      "id": "execution-model:integration:runtime-kernel-lock",
       "owner": "execution-model",
       "path": "40_Develop/execution-model/tests/integration/state-lock.contract.test.ts",
       "level": "integration",
@@ -9493,7 +9424,7 @@
       ],
       "environment": "local_component_boundary",
       "executionProfiles": [
-        "restricted_process"
+        "host_process"
       ],
       "externalProviderEffect": false,
       "humanInput": false,
@@ -9507,7 +9438,6 @@
       "id": "execution-model:integration:docker-repair-validation",
       "owner": "execution-model",
       "path": "40_Develop/execution-model/tests/integration/docker-repair-validation.contract.test.ts",
-      "executionProfiles": ["restricted_process"],
       "level": "integration",
       "kind": "contract",
       "semanticTags": ["repair", "validation"],
@@ -9534,7 +9464,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench:integration:work-maintenance",
+      "id": "crdd-server:integration:work-maintenance",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/integration/cycle.contract.test.ts",
       "level": "integration",
@@ -9548,12 +9478,13 @@
         "shutdown_revokes_technical_retention_and_joins_without_rescheduling",
         "technical_retention_does_not_reuse_revoked_repository_registration",
         "unconfirmed_retention_lock_is_reported_without_disclosing_identity",
-        "retention_and_observation_failures_do_not_stop_independent_work_or_the_next_cycle"
+        "retention_and_observation_failures_do_not_stop_independent_work_or_the_next_cycle",
+        "technical_retention_days_are_read_from_repository_configuration_on_every_cycle"
       ],
       "mandatoryByDefault": true
     },
     {
-      "id": "workbench:integration:runtime-definition",
+      "id": "crdd-server:integration:http-runtime-definition",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/integration/http-execution-definition.contract.test.ts",
       "level": "integration",
@@ -9566,9 +9497,13 @@
         "storage"
       ],
       "environment": "local_component_boundary",
+      "executionProfiles": [
+        "windows_only"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
+        "executor_reported_failure_reason_and_screened_details_are_projected_alike_in_rest_and_mcp",
         "execution_definition_rest_target_and_method_bound",
         "work_definition_deletion_uses_same_target_and_conflict_rules_in_rest_and_mcp",
         "local_work_definition_rejects_changed_manifest_and_recognized_secret",
@@ -9634,13 +9569,13 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "executor:unit:controller-result",
+      "id": "executor:unit:attempt-result",
       "owner": "executor",
-      "path": "40_Develop/executor/tests/unit/controller.contract.test.ts",
+      "path": "40_Develop/executor/tests/unit/attempt-result.contract.test.ts",
       "level": "unit",
       "kind": "contract",
       "semanticTags": [
-        "controller",
+        "attempt",
         "cleanup",
         "result"
       ],
@@ -9655,23 +9590,30 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:task-result",
+      "id": "ai-adapter:unit:task-result",
       "owner": "ai-adapter",
       "path": "40_Develop/ai-adapter/tests/unit/provider/task-result.contract.test.ts",
       "level": "unit",
       "kind": "contract",
       "semanticTags": [
         "task",
-        "result"
+        "result",
+        "provider",
+        "structured"
       ],
       "environment": "node_process",
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
+        "executor_failure_report_is_confirmed_with_reason_only_in_explicit_execution_result",
         "closed_result_validated",
         "verified_review_summary_is_only_in_explicit_execution_result",
         "out_of_scope_rejected",
-        "raw_output_not_reported"
+        "raw_output_not_reported",
+        "result_observed",
+        "original_object_only",
+        "single_use_preserved",
+        "reported_usage_observed_only_for_readable_fields"
       ],
       "mandatoryByDefault": true
     },
@@ -9690,41 +9632,44 @@
       "humanInput": false,
       "postconditions": [
         "closed_result_validated",
+        "start_based_deadline_wait_and_notice_follow_start_confirmation",
+        "start_failure_keeps_handle_acquisition_and_response_observation_distinct",
         "auth_only_unreceipted_cleanup_reads_without_removal_and_closes_config",
+        "cleanup_unknown_preserved",
         "out_of_scope_rejected"
       ],
       "mandatoryByDefault": true
     },
     {
-      "id": "domain-model:unit:advice-result",
+      "id": "docker-isolation:integration:create-receipt",
+      "owner": "docker-isolation",
+      "path": "40_Develop/docker-isolation/tests/integration/create-receipt.contract.test.ts",
+      "level": "integration",
+      "kind": "contract",
+      "semanticTags": [
+        "execution",
+        "receipt"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "receipt_identity_preserved_before_validation",
+        "invalid_receipt_not_inferred",
+        "cleanup_observation_correlated"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "ai-adapter:unit:advice-result",
       "owner": "ai-adapter",
       "path": "40_Develop/ai-adapter/tests/unit/provider/advice-result.contract.test.ts",
       "level": "unit",
       "kind": "contract",
       "semanticTags": [
         "advice",
-        "result"
-      ],
-      "environment": "node_process",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "closed_result_validated",
-        "out_of_scope_rejected",
-        "raw_output_not_reported"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "executor:unit:advice-result",
-      "owner": "executor",
-      "path": "40_Develop/executor/tests/unit/attempt/advice.contract.test.ts",
-      "level": "unit",
-      "kind": "contract",
-      "semanticTags": [
-        "provider",
-        "advice",
-        "result"
+        "result",
+        "provider"
       ],
       "environment": "node_process",
       "externalProviderEffect": false,
@@ -9753,6 +9698,30 @@
       "postconditions": [
         "closed_result_validated",
         "raw_output_not_reported"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "executor:unit:task-summary-delivery",
+      "owner": "executor",
+      "path": "40_Develop/executor/tests/unit/task-summary-delivery.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "provider",
+        "summary",
+        "result"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "provider_output_delivered_unchanged",
+        "normalized_result_returned",
+        "unobserved_provider_start_and_rejected_start_notice_are_distinguished",
+        "review_failure_and_cleanup_distinguished",
+        "cleanup_mismatch_or_unobserved_completion_does_not_release_home",
+        "registered_cleanup_notification_failure_keeps_confirmed_home_release_without_publishing_content"
       ],
       "mandatoryByDefault": true
     },
@@ -9849,6 +9818,9 @@
         "fixture-storage"
       ],
       "environment": "node_process",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -9893,7 +9865,6 @@
       "kind": "contract",
       "semanticTags": ["work-dispatch", "authorization", "objective-coordination"],
       "environment": "local_component_boundary",
-      "executionProfiles": ["restricted_process"],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -9918,7 +9889,6 @@
       "kind": "contract",
       "semanticTags": ["work-decision", "authorization", "secret-handling"],
       "environment": "local_component_boundary",
-      "executionProfiles": ["restricted_process"],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -9935,10 +9905,13 @@
       "kind": "contract",
       "semanticTags": ["work-attempt", "cancellation", "docker-isolation", "settlement"],
       "environment": "local_component_boundary",
-      "executionProfiles": ["restricted_process", "windows_process_control"],
+      "executionProfiles": [
+        "windows_only"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
+        "executor_reported_failure_stops_without_review_and_discloses_screened_reason_only_to_authorized_detail",
         "windows_process_observation_distinguishes_live_creation_and_confirmed_absence",
         "work_stage_notice_uses_exact_attempt_round_and_omits_provider_text",
         "server_interruption_recovers_original_host_and_home_locks_before_publishing_interrupted",
@@ -9964,6 +9937,7 @@
         "work_attempt_revocation_preserves_cleanup_without_result_disclosure",
         "desktop_startup_runs_before_principal_recheck_and_host_creation",
         "prehandoff_principal_lapse_closes_without_docker_and_retained_access_loss_stays_accepted",
+        "handoff_access_revoked_returns_not_authorized_without_docker_or_launch_generation",
         "posthandoff_unconfirmable_requester_or_target_closes_as_unobservable_unless_a_lapse_is_confirmed",
         "prehandoff_unobservable_principal_stays_accepted_without_docker",
         "posthandoff_settings_failure_with_lost_access_is_saved_as_unobservable_without_returning_a_result",
@@ -10008,7 +9982,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "executor:integration:attempt-host",
+      "id": "coordinator:integration:attempt-host",
       "owner": "coordinator",
       "path": "40_Develop/coordinator/tests/integration/provider-attempt-host.contract.test.ts",
       "level": "integration",
@@ -10020,6 +9994,9 @@
         "storage"
       ],
       "environment": "node_process",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -10032,7 +10009,7 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "executor:integration:provider-real-cli",
+      "id": "coordinator:integration:provider-real-cli",
       "owner": "coordinator",
       "path": "40_Develop/coordinator/tests/integration/provider-real-cli.contract.test.ts",
       "level": "integration",
@@ -10044,6 +10021,9 @@
         "cleanup"
       ],
       "environment": "node_process",
+      "executionProfiles": [
+        "host_process"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -10053,28 +10033,6 @@
         "child_close_required",
         "unknown_root_retained",
         "synthetic_fixture_removed"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "executor:integration:task-summary-observation",
-      "owner": "crdd-server",
-      "path": "40_Develop/crdd-server/tests/integration/diagnostic/task-summary-observation.contract.test.ts",
-      "level": "integration",
-      "kind": "contract",
-      "semanticTags": [
-        "summary",
-        "observation",
-        "privacy",
-        "module"
-      ],
-      "environment": "node_process",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "original_result_preserved",
-        "unsafe_summary_not_displayed",
-        "child_close_required"
       ],
       "mandatoryByDefault": true
     },
@@ -10115,6 +10073,9 @@
         "lock"
       ],
       "environment": "node_process",
+      "executionProfiles": [
+        "windows_only"
+      ],
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
@@ -10138,27 +10099,6 @@
       "postconditions": [
         "owner_boundary_preserved",
         "result_observed"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "coordinator:integration:runtime-data-protection",
-      "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/integration/repository-storage-protection.contract.test.ts",
-      "level": "integration",
-      "kind": "integration",
-      "semanticTags": [
-        "storage",
-        "model-owner"
-      ],
-      "environment": "local_component_boundary",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "owner_boundary_preserved",
-        "result_observed",
-        "unregistered_storage_areas_are_not_observed_or_created",
-        "work_host_cleanup_outcome_rejects_foreign_or_copied_evidence"
       ],
       "mandatoryByDefault": true
     },
@@ -10223,28 +10163,6 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "executor:integration:fixed-runtime",
-      "owner": "executor",
-      "path": "40_Develop/executor/tests/integration/fixed-execution.contract.test.ts",
-      "level": "integration",
-      "kind": "contract",
-      "semanticTags": [
-        "fixed-configuration",
-        "legacy-oracle",
-        "receipt",
-        "cleanup"
-      ],
-      "environment": "node_process",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "fixed_configuration_preserved",
-        "receipt_unknown_not_absence",
-        "cleanup_owner_correlated"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
       "id": "checker:integration:version-control-consumers",
       "owner": "checker",
       "path": "40_Develop/checker/tests/integration/version-control-consumers.integration.test.ts",
@@ -10259,9 +10177,8 @@
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
-        "duplicate_owner_absent",
-        "consumer_symbols_match_declared_usage",
-        "checker_uses_public_version_control_contract"
+        "checker_uses_public_version_control_contract",
+        "distributed_entry_connected_to_checker_bin"
       ],
       "mandatoryByDefault": true
     },
@@ -10357,6 +10274,94 @@
       "postconditions": [
         "request_method_and_path_remain_bound",
         "invalid_path_argument_rejected"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "coordinator:integration:work-objective-control",
+      "owner": "coordinator",
+      "path": "40_Develop/coordinator/tests/integration/work-objective-control.contract.test.ts",
+      "level": "integration",
+      "kind": "contract",
+      "semanticTags": [
+        "objective",
+        "control",
+        "secret"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "boundary_result_observed",
+        "objective_progress_secret_title_closed_as_storage_unavailable",
+        "objective_end_saved_only_when_ended",
+        "objective_pause_saved_only_when_saved",
+        "objective_resume_reaching_end_is_unconfirmed"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "crdd-server:integration:test-execution-profile",
+      "owner": "crdd-server",
+      "path": "40_Develop/crdd-server/tests/integration/test-execution-profile.contract.test.ts",
+      "level": "integration",
+      "kind": "contract",
+      "semanticTags": [
+        "execution-profile",
+        "regression"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "package_default_entry_preserves_unit_integration_and_system_scope"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "execution-model:unit:work-history",
+      "owner": "execution-model",
+      "path": "40_Develop/execution-model/tests/unit/history/crud.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "work-history",
+        "append",
+        "retention",
+        "cursor"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "daily_file_append_observed",
+        "expired_day_file_removed",
+        "newest_first_cursor_preserved",
+        "owned_fixture_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "crdd-server:integration:work-history",
+      "owner": "crdd-server",
+      "path": "40_Develop/crdd-server/tests/integration/work-history.contract.test.ts",
+      "level": "integration",
+      "kind": "contract",
+      "semanticTags": [
+        "work-history",
+        "rest",
+        "mcp",
+        "authorization"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "confirmed_operations_recorded",
+        "outcome_classification_observed",
+        "rest_and_mcp_return_same_page",
+        "read_authorization_preserved",
+        "owned_fixture_absent"
       ],
       "mandatoryByDefault": true
     }

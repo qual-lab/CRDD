@@ -1,6 +1,6 @@
 # CHG-000009 修正後固定版の機械確認記録
 
-対象変更: [CHG-000009](../CHG-000009_Communication_and_Context_Dependency.md)
+対象変更: [旧参照][CHG-000009](../CHG-000009_Communication_and_Context_Dependency.md)
 
 ## 結論
 
@@ -52,7 +52,7 @@
 
 ## 完全結果
 
-- [Checker完全結果](CHG-000009_Checker_Run_41bfa5f.json)
+- [旧参照][Checker完全結果](CHG-000009_Checker_Run_41bfa5f.json)
 - 出力SHA-256: `40794D416519DA1C2D95F22E0FF1028ECF2A8E24D99DF487CBE7DE0D0D9B2C56`
 - 発見ファイル: 95件
 - Markdown: 72件中72件

@@ -1,16 +1,14 @@
 # Checkerを実行して結果を読む
 
-## 3モデル分離の現在境界 — 2026-11-12
-
-旧domain-modelのSourceは[文書モデル](../06_Architecture/Details/document-model/01_Architecture.md)・[実行モデル](../06_Architecture/Details/execution-model/01_Architecture.md)・[構成モデル](../06_Architecture/Details/configuration-model/01_Architecture.md)へ分離する。型を含むモデル間直接依存は0とし、既存Consumerが必要な値を明示投影する。保存Path・Schema・Lock・CAS・既存の失敗／回復契約は変更しない。旧Domain表記は内容に応じてこの3 Ownerへ対応し、共通Packageや互換Facadeを意味しない。移管は限定確認中であり、全体回帰・実AI・Docker・過去保持物の操作を今回の確認へ含めない。
+状態: 現行の操作手順
+担当責任者: Qual-Lab
+最終更新日: 2026-12-14
 
 ## 現行検査と移行の境界
 
 Checkerは現在のCRDD仕様を検査する。旧形式からの調査・移行は、フロントAIが[保守の移行条件](../19_Maintenance.md#34-essential-correction-and-compatibility-boundary)に従って実施する。旧形式の棚卸し・自動変換・互換受付をCheckerへ恒久保持しない。
 
 フロントAIは旧成果物の意味と新Owner、利用側、停止・復旧条件を確認して移行し、その後に現在仕様のCheckerを実行する。Checker成功を旧成果物の移行完了証明にはしない。過去Evidenceは当時の記録として維持する。
-
-公式リポジトリの試験台帳は改訂10から11へ同時に更新する。改訂10の互換読込みや自動移行はない。標準導入時にこの台帳を配布・必須化していなかった採用先に、一律の移行作業は発生しない。独自に改訂10の台帳を運用している場合だけ、所有者・実行条件・共有パスを改訂11で宣言し直すか、任意の機械照合を外す。
 
 ## 試験台帳と回帰計画
 
@@ -22,19 +20,17 @@ node 40_Develop/checker/bin/checker.ts --test-catalog --root . --base main
 node 40_Develop/checker/bin/checker.ts --test-catalog --root . --changed 40_Develop/document-model/src/test-catalog/inspect.ts --levels unit,integration,system
 ```
 
-`--changed`、`--base`、`--all`は互いに排他的である。引数不正64、台帳不整合1、Root・読取り・差分観測不能2、台帳検査／計画成功0を返す。成功0は試験Passではなく、常に試験未起動として扱う。手動UAT、外部AI、Windows固有Process制御、高負荷の必要条件を計画から確認し、実行許可がない操作は実行しない。PT／LTは全条件があっても計画のみである。
+`--changed`、`--base`、`--all` は互いに排他的である。引数不正は64、台帳不整合は1、台帳検査・計画成功は0。検証済みRootや差分を観測できない、計画用の変更集合が空、高負荷条件が不足などの場合は2となるため、理由を確認する。成功0は試験Passではなく、常に試験未起動として扱う。手動UAT、外部AI、Windows固有Process制御、高負荷の必要条件を計画から確認し、実行許可がない操作は実行しない。PT／LTは全条件があっても計画のみである。
 
 フロントAI／人間は計画の段階順に実施し、先行失敗時は後続を止め、実施済みと未実施を既存QAへ記録する。Checkerはこの起動・停止・結果収集を自動化しない。適用先は言語や環境に合う実行手段を使う。
 
-試験台帳の形式は改訂11とする。[ひな型](../template/07_Quality/Registry/test-catalog.json)と[スキーマ](../template/tools/schemas/test-catalog-schema.json)を参照する。所有者のルート、実行環境、実行プロファイル、共有設定は台帳で宣言する。正規化したパスが共有設定または台帳そのものであれば、指定された試験段階の全件を選ぶ。台帳に未使用の実行環境がある場合の警告は、試験未起動や台帳不整合とは区別する。改訂10を互換読込みしない。
+試験台帳は[ひな型](../template/07_Quality/Registry/test-catalog.json)と[スキーマ](../template/tools/schemas/test-catalog-schema.json)に従う。所有者のルート、実行環境、実行プロファイル、共有設定は台帳で宣言する。正規化したパスが共有設定または台帳そのものであれば、指定された試験段階の全件を選ぶ。台帳に未使用の実行環境がある場合の警告は、試験未起動や台帳不整合とは区別する。独自の台帳を使う場合は、項目・実行条件・共有パスを現行形式で宣言し直す。Checkerは旧台帳を読み替えない。
+
+実行プロファイルの `windows_only` はWindows専用、`host_process` はOSを限定しない実プロセス試験を表す。回帰計画に `windows_only` の段階がある場合は、対応するプロファイルの試験だけをその段階に表示する。計画と実行の責務は[試験の選定・計画と実施の設計](../06_Architecture/Details/verification-runner/01_Architecture.md)を参照する。
 
 試験を追加・変更する所有者は、台帳と専用の実行段階を一緒に更新する。例えば、Windows固有の実プロセス制御を必要とする試験は、実行プロファイルを明示し、公式台帳と実行段階の接続を検証する。Checkerはソース本文から実行条件を推定しない。
 
-CRDD公式Repositoryの開発に限り、各Packageの`npm run check`、`npm run test:run`等を使う。Owner全試験は選択範囲より広いため未許可試験を含めないことを確認する。Coordinator／Docker Isolationの通常とHost Windows入口を分ける。Platform AccessのRust確認は同Packageの`rust:check`、`test:rust:unit`、`test:rust:integration`に移した固定toolchain・明示targetを使う。WorkbenchのSTは`test:system`を通常ITと区別する。Checkerへ移した計画理解UATは人間参加のままで、自動Passにしない。npm成功や手動UATのskipを全体QA成立へ読み替えない。
-
-状態: 現行の操作手順
-担当責任者: Qual-Lab
-最終更新日: 2026-08-31
+CRDD公式リポジトリの開発では、各パッケージの `npm run check` と試験入口を使う。一括入口は計画の選択範囲より広いため、未許可の試験を起動しないことを確認する。通常試験、`test:host`、`test:windows`、`test:docker-host` は、各パッケージの `package.json` で用途を確認して使い分ける。実Dockerは通常の一括入口に含めない。人間の入力が必要な受入試験は、実施しなかった場合に成功として数えない。
 
 ## 通常の全体確認
 
@@ -64,7 +60,7 @@ foreach ($package in @('lock', 'version-control', 'configuration-model', 'docume
 CRDD自身のCoordinatorと調停を、意味カバレッジの対応表を持つ品質定義と照合する例を示す。これは適用先製品の既定対象ではない。
 
 ```powershell
-$semanticInputs = @('--architecture', 'coordinator=06_Architecture/Details/coordinator/01_Architecture.md', '--architecture', 'orchestrator=06_Architecture/Details/coordinator/04_Task_Detailed_Design.md')
+$semanticInputs = @('--architecture', 'coordinator=06_Architecture/Details/coordinator/01_Architecture.md', '--architecture', 'coordinator-task=06_Architecture/Details/coordinator/04_Task_Detailed_Design.md')
 $qualityIds = @('QA-000003', 'QA-000004', 'QA-000005', 'QA-000006')
 foreach ($id in $qualityIds) { $semanticInputs += @('--quality', "07_Quality/Definitions/$id/quality_definition.md") }
 node 40_Develop/checker/bin/checker.ts --semantic --root . @semanticInputs
@@ -91,16 +87,18 @@ node 40_Develop/checker/bin/checker.ts --semantic --root . @semanticInputs
 
 Gitを使えずFilesystem探索へ移った場合は理由と除外を読む。Root外、symbolic link／junction、Gitlinkまたは除外された対象を、リンク先が存在するだけで確認済みにしない。
 
-通常のChange記録とWork Lifecycle Evidence内部のリンクはCheckerで検査する。本文を変更できない固定履歴の参照は、CRDD Official Current Profileが承認済み移行表を使って機械的に解決する。固定原文Identity、過去Git object、移行表およびRelease主張の真正性は、Checkerではなく対象を固定した独立監査で確認する。固定履歴の扱いを現行正本、案内、ひな型または改変可能なChange／Evidenceのリンク切れへ流用しない。
+通常の変更記録と作業の検証記録のリンクはCheckerで検査する。[文書化で認めた過去記録の参照](../03_Documentation.md#編集可能な過去記録の旧参照)は、配置・構文などの適用条件を確認するが、過去のファイルやアンカーの存在までは確認せず `unchecked` に表示する。固定した原文や過去のGitオブジェクトと、リリース主張との照合は、対象を固定した独立確認で行う。過去記録の扱いを現行正本・案内・ひな型のリンク切れに流用しない。
 
 ## 開発試験は別の操作
 
-`40_Develop/checker`の型・命名・契約試験は通常Checkerとは別で、一時fixtureと子Processを使う。一時物はRepository-local `.crdd/tests/checker/<run-id>/`等の実行単位で所有し、子Processへ渡す場合もそのRunだけへ限定して終了後の不存在を確認する。OS全体の環境変数を変更しない。詳細は[設計](../06_Architecture/Details/checker/01_Architecture.md)と[コーディング規約](../06_Architecture/99_Coding_Standards.md)。
+`40_Develop/checker`の型・命名・契約試験は通常Checkerとは別で、一時fixtureと子Processを使う。一時物はRepository-local `.crdd-tmp/tests/checker/<run-id>/`等の実行単位で所有し、子Processへ渡す場合もそのRunだけへ限定して終了後の不存在を確認する。OS全体の環境変数を変更しない。詳細は[設計](../06_Architecture/Details/checker/01_Architecture.md)と[コーディング規約](../06_Architecture/99_Coding_Standards.md)。
 
-通常の全回帰は次の単一入口を使う。
+Checkerパッケージの通常回帰は、次の入口で静的検査、リポジトリ全体の文書検査、通常試験を順に実行する。先行する検査が失敗した場合は後続へ進まない。
 
 ```powershell
 npm test --prefix 40_Develop/checker
 ```
 
-この入口は`format:check`、`typecheck`、`lint`、Repository全体Checker、Checker試験本体の順にFail Fastで実行する。前段が失敗した場合、後段の試験本体は開始しない。`format:check`が失敗した場合だけ、差分を確認して`npm run format --prefix 40_Develop/checker`を明示実行し、同じ全回帰入口を最初から再実行する。原因確認のため`test:run`を直接使う場合は、同じ固定改訂版で静的段階が成功済みであることを前提とし、その結果だけを全回帰完了としない。
+`test:host` は通常入口に含まれない。`npm run test:all --prefix 40_Develop/checker` は静的検査、通常試験、Host試験を実行するが、リポジトリ全体の文書検査は含まない。利用した入口と実施範囲を区別して記録する。
+
+書式違反を直す場合は差分を確認してから明示的に整形し、同じ入口で確認し直す。原因確認のため `test:run` を直接使う場合は、同じ固定改訂版で静的検査が成功していることを確認する。この結果だけで、静的検査・文書検査・Host試験を含む回帰の完了としない。

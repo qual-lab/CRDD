@@ -5,6 +5,8 @@
  * @trace ERB-UT-023
  * @trace ERB-UT-016
  * @trace ERB-UT-032
+ * @trace RCM-UT-016
+ * @trace ERB-IT-004
  * @level UT
  * @scope 合成値のみ。AI・Docker・保存なし。
  */
@@ -17,8 +19,14 @@ import {
   parseProviderResult,
   planExecution,
 } from "../../../src/index.ts";
-import { parseTaskContent } from "../../../src/provider/result.ts";
+import {
+  type ProviderEnvelopeInput,
+  extractProviderResult,
+  parseExecutionContent,
+  parseTaskContent,
+} from "../../../src/provider/result.ts";
 import { inspectTaskResultContent } from "../../../src/provider/task-result.ts";
+import { evaluateProviderAuthentication } from "../../../src/authentication/result.ts";
 import { evaluateProviderTaskScope } from "../../../src/provider/plan.ts";
 
 /**
@@ -93,18 +101,14 @@ test("Reviewerは役割だけで読取りWorkspaceを調べるCLI計画を得る
       JSON.stringify(parsed.normalizedResult).includes(summary),
       false,
     );
-    const retained = parseProviderResult(review, output, "with_review_summary");
+    const retained = parseProviderResult(review, output, "with_summary");
     assert.equal(retained.status, "confirmed");
     const { reviewSummary, ...rest } = retained;
     assert.equal(reviewSummary, summary);
     assert.deepEqual(rest, parsed);
     for (const rejected of [
-      parseProviderResult(executor, output, "with_review_summary"),
-      parseProviderResult(
-        review,
-        { ...output, exitCode: 1 },
-        "with_review_summary",
-      ),
+      parseProviderResult(executor, output, "with_summary"),
+      parseProviderResult(review, { ...output, exitCode: 1 }, "with_summary"),
     ]) {
       assert.equal(rejected.status, "blocked");
       assert.equal(Object.hasOwn(rejected, "reviewSummary"), false);
@@ -133,6 +137,20 @@ test("Reviewerは役割だけで読取りWorkspaceを調べるCLI計画を得る
       assert.match(filesystem, /":root"="deny"/u);
       assert.match(filesystem, /":workspace_roots"=\{"\."="read"\}/u);
       assert.match(filesystem, /"\/provider-home"="deny"/u);
+      // 操作の一時領域/tmpは、Reviewerのコマンドからも読み書きでき、TMPDIRも同じ場所にする。
+      for (const plan of [review.plan, executor.plan]) {
+        assert.ok(
+          plan.argv.some(
+            (value) =>
+              value.startsWith("permissions.") &&
+              value.endsWith(',"/tmp"="write"}'),
+          ),
+        );
+        assert.equal(
+          plan.argv.includes('shell_environment_policy.set={TMPDIR="/tmp"}'),
+          true,
+        );
+      }
       assert.equal(
         argv.includes(
           "permissions.crdd-workspace-reviewer.network.enabled=false",
@@ -265,6 +283,121 @@ test("Claudeは旧件数でなくTurn予算と安全整数で作業量を評価�
       .status,
     "blocked",
   );
+});
+
+/**
+ * 実行役は完了できなかったことを失敗として報告でき、理由の本文は明示した処理へだけ渡す。
+ * @responsibility 実行役の失敗報告の受理、本文の分離、不正な状態の拒否を両Providerで確認する。
+ * @trace ERB-UT-023
+ * @precondition 合成の計画と結果だけを使う。
+ * @stimulus 両Providerの実行役計画へ、失敗・完了・未知の状態の結果を渡す。
+ * @observation 正規化結果、要約の有無と固定拒否。
+ * @oracle 失敗はstatus failedとして受理し、理由の本文は要約の明示指定がある場合だけ返す。完了・拒否には付けない。
+ * @cleanup N/A: 外部Effectなし。
+ * @boundary Provider応答→共通Task内容。実AI・保存は対象外。
+ */
+test("実行役の失敗報告は理由の本文を通常の結果から外して受理する", () => {
+  const reason = "Synthetic failure: the shell sandbox could not start.";
+  for (const provider of ["codex", "claude"] as const) {
+    const executor = planExecution({
+      provider,
+      purpose: "task",
+      modelSelection: {
+        provider,
+        modelIdentifier: provider === "codex" ? "gpt-5.5" : "opus",
+        identifierKind: provider === "codex" ? "exact" : "alias",
+        reasoningEffort: "low",
+      },
+      input: {
+        provider,
+        mode: "isolated_task",
+        effort: "low",
+        taskRole: "executor",
+        ...(provider === "claude"
+          ? {
+              taskWorkload: {
+                readPathCount: 0,
+                allowedPathCount: 1,
+                acceptanceCriterionCount: 1,
+                remediationFindingCount: 0,
+              },
+            }
+          : {}),
+      },
+    });
+    assert.equal(executor.status, "ready");
+    const output = (content: object) => ({
+      exitCode: 0,
+      stderr: "",
+      stdout:
+        provider === "claude"
+          ? JSON.stringify({
+              type: "result",
+              subtype: "success",
+              is_error: false,
+              num_turns: 1,
+              total_cost_usd: 0,
+              result: "",
+              structured_output: content,
+            })
+          : JSON.stringify(content),
+    });
+    const failed = output({
+      status: "failed",
+      summary: reason,
+      changedPaths: [],
+      verification: [],
+    });
+    const parsed = parseProviderResult(executor, failed);
+    assert.equal(parsed.status, "confirmed");
+    assert.deepEqual(parsed.normalizedResult, {
+      status: "failed",
+      changedPaths: [],
+      verificationCount: 0,
+    });
+    assert.equal(JSON.stringify(parsed).includes(reason), false);
+    const retained = parseProviderResult(executor, failed, "with_summary");
+    assert.equal(retained.status, "confirmed");
+    const { failureSummary, ...rest } = retained as typeof retained & {
+      failureSummary?: string;
+    };
+    assert.equal(failureSummary, reason);
+    assert.equal(Object.hasOwn(retained, "reviewSummary"), false);
+    assert.deepEqual(rest, parsed);
+    const completed = parseProviderResult(
+      executor,
+      output({
+        status: "completed",
+        summary: reason,
+        changedPaths: [],
+        verification: [],
+      }),
+      "with_summary",
+    );
+    assert.equal(completed.status, "confirmed");
+    assert.equal(Object.hasOwn(completed, "failureSummary"), false);
+    assert.equal(JSON.stringify(completed).includes(reason), false);
+    for (const status of ["partial", "FAILED", null]) {
+      const rejected: Readonly<{ status: string }> = parseProviderResult(
+        executor,
+        output({ status, summary: reason, changedPaths: [], verification: [] }),
+        "with_summary",
+      );
+      assert.equal(rejected.status, "blocked");
+      assert.equal(JSON.stringify(rejected).includes(reason), false);
+    }
+    const blankReason = parseProviderResult(
+      executor,
+      output({
+        status: "failed",
+        summary: " ",
+        changedPaths: [],
+        verification: [],
+      }),
+      "with_summary",
+    );
+    assert.equal(blankReason.status, "blocked");
+  }
 });
 
 /**
@@ -869,5 +1002,1648 @@ test("共通解析は認証の終了不明と正規未ログインを区別す�
       exitCode: 1,
     }).status,
     "unconfirmed",
+  );
+});
+
+// 以下は旧executor:unit:provider-task-structured-resultから移管した、Task応答の正規化・分類の試験。
+/** Docker配置の固定値をAI Adapterの計画入力として写した試験値。配置の正本はDocker Isolationが所有する。 */
+const CLAUDE_PRIMARY_EXECUTION_LOCATIONS = Object.freeze({
+  commandPath: "/opt/crdd/providers/claude/2.1.332/claude",
+  workingDirectory: "/work",
+  providerHomeDirectory: "/provider-home",
+  executorSchemaPath: "/etc/crdd/codex-executor-result-schema.json",
+  reviewerSchemaPath: "/etc/crdd/codex-reviewer-result-schema.json",
+  taskSettingsPath: "/etc/crdd/claude-task-settings.json",
+  managedSettingsPath: "/etc/claude-code/managed-settings.json",
+});
+
+const EXECUTOR = JSON.stringify({
+  status: "completed",
+  summary: "Updated the isolated fixture.",
+  changedPaths: ["fixture.txt"],
+  verification: ["Reviewed the resulting file."],
+});
+
+const TASK_WORKLOAD = Object.freeze({
+  readPathCount: 1,
+  allowedPathCount: 1,
+  acceptanceCriterionCount: 1,
+  remediationFindingCount: 0,
+});
+
+const REVIEWER = JSON.stringify({
+  decision: "changes_requested",
+  summary: "One issue remains.",
+  findings: [
+    {
+      severity: "medium",
+      path: "fixture.txt",
+      category: "acceptance_criterion_not_met",
+      criterionNumber: 1,
+      message: "Clarify the value.",
+    },
+  ],
+});
+
+const parseTaskExecutionContent = (
+  provider: unknown,
+  taskRole: unknown,
+  selectedEffort: unknown,
+  raw: unknown,
+  taskWorkload?: unknown,
+) =>
+  parseExecutionContent({
+    provider: provider as "codex" | "claude",
+    purpose: "task",
+    taskRole,
+    selectedEffort,
+    raw,
+    taskWorkload,
+  });
+
+/**
+ * normalizeFixtureTaskResultのTest準備責務を実行する。
+ *
+ * @responsibility normalizeFixtureTaskResultがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
+ * @trace RCM-UT-016
+ * @precondition 呼出し元Test Caseが必要な入力を渡す。
+ * @stimulus normalizeFixtureTaskResultを呼び出す。
+ * @observation 返却値、生成fixtureまたは観測値を取得する。
+ * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
+ * @boundary RCM-UT-016=Direct Boundary: Executor Test Source→対象契約
+ */
+function normalizeFixtureTaskResult(
+  provider: unknown,
+  role: unknown,
+  effort: unknown,
+  raw: unknown,
+  workload: unknown = TASK_WORKLOAD,
+) {
+  return parseTaskExecutionContent(provider, role, effort, raw, workload);
+}
+
+/**
+ * claudeのTest準備責務を実行する。
+ *
+ * @responsibility claudeがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
+ * @trace RCM-UT-016
+ * @precondition 呼出し元Test Caseが必要な入力を渡す。
+ * @stimulus claudeを呼び出す。
+ * @observation 返却値、生成fixtureまたは観測値を取得する。
+ * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
+ * @boundary RCM-UT-016=Direct Boundary: Executor Test Source→対象契約
+ */
+function claude(structuredOutput: unknown, overrides = {}) {
+  return JSON.stringify({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    num_turns: 3,
+    total_cost_usd: 0.12,
+    structured_output: structuredOutput,
+    ...overrides,
+  });
+}
+
+/**
+ * claudeReviewerのTest準備責務を実行する。
+ *
+ * @responsibility claudeReviewerがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
+ * @trace RCM-UT-016
+ * @precondition 呼出し元Test Caseが必要な入力を渡す。
+ * @stimulus claudeReviewerを呼び出す。
+ * @observation 返却値、生成fixtureまたは観測値を取得する。
+ * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
+ * @boundary RCM-UT-016=Direct Boundary: Executor Test Source→対象契約
+ */
+function claudeReviewer(result: unknown, overrides = {}) {
+  return JSON.stringify({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    num_turns: 3,
+    total_cost_usd: 0.12,
+    result: typeof result === "string" ? result : JSON.stringify(result),
+    ...overrides,
+  });
+}
+
+/**
+ * Codex ExecutorとClaude Reviewerのexact Resultを正規化するを検証する。
+ *
+ * @responsibility Codex ExecutorとClaude Reviewerのexact Resultを正規化するの合否判定を所有する。
+ * @trace RCM-UT-016
+ * @precondition Test Fileが構築するfixtureと入力を使用する。
+ * @stimulus Codex ExecutorとClaude Reviewerのexact Resultを正規化するの対象操作を実行する。
+ * @observation 結果、状態、Effectおよび終了後条件を観測する。
+ * @oracle Test本文のassertionが期待条件を満たす。
+ * @cleanup Test本文または登録済みhookが作成資源を清掃する。
+ * @boundary RCM-UT-016=Direct Boundary: Executor Test Source→対象契約
+ */
+test("Codex ExecutorとClaude Reviewerのexact Resultを正規化する", () => {
+  const codex = normalizeFixtureTaskResult(
+    "codex",
+    "executor",
+    "low",
+    EXECUTOR,
+  );
+  assert.equal(codex.status, "confirmed");
+  assert.deepEqual(codex.normalizedResult, {
+    status: "completed",
+    changedPaths: ["fixture.txt"],
+    verificationCount: 1,
+  });
+  const claudeResult = normalizeFixtureTaskResult(
+    "claude",
+    "reviewer",
+    "medium",
+    claudeReviewer(JSON.parse(REVIEWER)),
+  );
+  assert.equal(claudeResult.status, "confirmed");
+  const normalized = claudeResult.normalizedResult;
+  assert.ok(normalized && "decision" in normalized);
+  assert.equal(normalized.decision, "changes_requested");
+  assert.equal(normalized.findingCount, 1);
+  assert.deepEqual(normalized.findingDiagnostics, [
+    {
+      severity: "medium",
+      path: "fixture.txt",
+      category: "acceptance_criterion_not_met",
+      criterionNumber: 1,
+    },
+  ]);
+  assert.equal("remediationCapability" in normalized, false);
+  assert.deepEqual(claudeResult.providerTurnObservation, {
+    provider: "claude",
+    taskRole: "reviewer",
+    requestedMaximumTurns: 5,
+    providerReportedTurns: 3,
+  });
+  assert.equal(claudeResult.untrustedProviderTextReported, false);
+  assert.equal(claudeResult.credentialAbsenceVerified, false);
+});
+
+/**
+ * Providerが報告した使用量を、読めた項目だけ観測値として返す。
+ *
+ * @responsibility 使用量の読取りが受理条件を変えず、欠落・型違い・負数を未観測にすることを検証する。
+ * @trace RCM-UT-016
+ * @precondition Claude結果EnvelopeとCodex JSONLの合成出力だけを使う。
+ * @stimulus usage・費用・所要時間の正常値、欠落、型違い、負数、非整数を含む出力を解析する。
+ * @observation providerUsageObservationの有無と各項目、内容の受理結果。
+ * @oracle 正しい値だけが同じ数値で入り、それ以外はnull。全項目が読めなければ観測自体がない。Codexの費用・所要時間は常にnull。
+ * @cleanup N/A: 純粋値のみ。
+ * @boundary 実CLIの出力形式の変化は対象外。
+ */
+test("Provider報告の使用量は読めた項目だけを観測値にし、受理条件を変えない", () => {
+  const usageOf = (result: ReturnType<typeof normalizeFixtureTaskResult>) =>
+    "providerUsageObservation" in result
+      ? result.providerUsageObservation
+      : undefined;
+  const full = normalizeFixtureTaskResult(
+    "claude",
+    "executor",
+    "low",
+    claude(JSON.parse(EXECUTOR), {
+      duration_api_ms: 4321,
+      usage: {
+        input_tokens: 120,
+        output_tokens: 45,
+        cache_read_input_tokens: 3000,
+        cache_creation_input_tokens: 600,
+        service_tier: "standard",
+      },
+    }),
+  );
+  assert.equal(full.status, "confirmed");
+  assert.deepEqual(usageOf(full), {
+    provider: "claude",
+    source: "claude_result_envelope",
+    inputTokens: 120,
+    outputTokens: 45,
+    cacheReadTokens: 3000,
+    cacheWriteTokens: 600,
+    costUsd: 0.12,
+    providerDurationMs: 4321,
+  });
+  const reviewer = normalizeFixtureTaskResult(
+    "claude",
+    "reviewer",
+    "medium",
+    claudeReviewer(JSON.parse(REVIEWER), {
+      usage: { input_tokens: 7, output_tokens: 8 },
+    }),
+  );
+  assert.equal(reviewer.status, "confirmed");
+  assert.deepEqual(usageOf(reviewer), {
+    provider: "claude",
+    source: "claude_result_envelope",
+    inputTokens: 7,
+    outputTokens: 8,
+    cacheReadTokens: null,
+    cacheWriteTokens: null,
+    costUsd: 0.12,
+    providerDurationMs: null,
+  });
+  const invalid = normalizeFixtureTaskResult(
+    "claude",
+    "executor",
+    "low",
+    claude(JSON.parse(EXECUTOR), {
+      total_cost_usd: 0,
+      duration_api_ms: -1,
+      usage: {
+        input_tokens: "120",
+        output_tokens: -1,
+        cache_read_input_tokens: 1.5,
+        cache_creation_input_tokens: null,
+      },
+    }),
+  );
+  assert.equal(invalid.status, "confirmed");
+  assert.deepEqual(usageOf(invalid), {
+    provider: "claude",
+    source: "claude_result_envelope",
+    inputTokens: null,
+    outputTokens: null,
+    cacheReadTokens: null,
+    cacheWriteTokens: null,
+    costUsd: 0,
+    providerDurationMs: null,
+  });
+  const notRecord = normalizeFixtureTaskResult(
+    "claude",
+    "executor",
+    "low",
+    claude(JSON.parse(EXECUTOR), { usage: [1, 2] }),
+  );
+  assert.equal(usageOf(notRecord)?.inputTokens, null);
+  // 費用は既存どおり受理条件であり、使用量の読取りで緩めない。
+  const missingCost = normalizeFixtureTaskResult(
+    "claude",
+    "executor",
+    "low",
+    claude(JSON.parse(EXECUTOR), {
+      total_cost_usd: undefined,
+      usage: { input_tokens: 1, output_tokens: 1 },
+    }),
+  );
+  assert.equal(missingCost.status, "blocked");
+  assert.equal(usageOf(missingCost), undefined);
+
+  const codex = (turnCompleted: Record<string, unknown>) =>
+    normalizeFixtureTaskResult(
+      "codex",
+      "executor",
+      "low",
+      [
+        JSON.stringify({ type: "thread.started", thread_id: "thread" }),
+        JSON.stringify({ type: "turn.started" }),
+        JSON.stringify({
+          type: "item.completed",
+          item: { id: "item-1", type: "agent_message", text: EXECUTOR },
+        }),
+        JSON.stringify({ type: "turn.completed", ...turnCompleted }),
+      ].join("\n"),
+    );
+  const codexFull = codex({
+    usage: { input_tokens: 2400, cached_input_tokens: 2000, output_tokens: 90 },
+  });
+  assert.equal(codexFull.status, "confirmed");
+  assert.deepEqual(usageOf(codexFull), {
+    provider: "codex",
+    source: "codex_turn_completed_usage",
+    inputTokens: 2400,
+    outputTokens: 90,
+    cacheReadTokens: 2000,
+    cacheWriteTokens: null,
+    costUsd: null,
+    providerDurationMs: null,
+  });
+  const codexMissing = codex({});
+  assert.equal(codexMissing.status, "confirmed");
+  assert.equal(usageOf(codexMissing), undefined);
+  const codexInvalid = codex({
+    usage: { input_tokens: -5, cached_input_tokens: "1", output_tokens: 2.5 },
+  });
+  assert.equal(codexInvalid.status, "confirmed");
+  assert.equal(usageOf(codexInvalid), undefined);
+});
+
+/**
+ * Codex JSONLは本文を公開せずTool種別と終了状態だけを投影するを検証する。
+ *
+ * @responsibility Codex JSONLは本文を公開せずTool種別と終了状態だけを投影するの合否判定を所有する。
+ * @trace RCM-UT-016
+ * @precondition Test Fileが構築するfixtureと入力を使用する。
+ * @stimulus Codex JSONLは本文を公開せずTool種別と終了状態だけを投影するの対象操作を実行する。
+ * @observation 結果、状態、Effectおよび終了後条件を観測する。
+ * @oracle Test本文のassertionが期待条件を満たす。
+ * @cleanup Test本文または登録済みhookが作成資源を清掃する。
+ * @boundary RCM-UT-016=Direct Boundary: Executor Test Source→対象契約
+ */
+test("Codex JSONLは本文を公開せずTool種別と終了状態だけを投影する", () => {
+  const raw = [
+    JSON.stringify({ type: "thread.started", thread_id: "thread" }),
+    JSON.stringify({ type: "turn.started" }),
+    JSON.stringify({
+      type: "item.started",
+      item: { id: "item-1", type: "command_execution", status: "in_progress" },
+    }),
+    JSON.stringify({
+      type: "item.completed",
+      item: {
+        id: "item-1",
+        type: "command_execution",
+        status: "completed",
+        exit_code: 0,
+      },
+    }),
+    JSON.stringify({
+      type: "item.started",
+      item: { id: "item-2", type: "file_change", status: "in_progress" },
+    }),
+    JSON.stringify({
+      type: "item.completed",
+      item: { id: "item-2", type: "file_change", status: "declined" },
+    }),
+    JSON.stringify({
+      type: "item.completed",
+      item: { id: "item-3", type: "agent_message", text: EXECUTOR },
+    }),
+    JSON.stringify({ type: "turn.completed" }),
+  ].join("\n");
+  const result = normalizeFixtureTaskResult("codex", "executor", "low", raw);
+  assert.equal(result.status, "confirmed");
+  assert.deepEqual(
+    "providerExecutionObservation" in result
+      ? result.providerExecutionObservation
+      : null,
+    {
+      transport: "fixed_cli_jsonl_v0_164_0",
+      turnCompleted: true,
+      itemErrorCount: 0,
+      itemErrorCodeModeCount: 0,
+      itemErrorKnownWarningTextCount: 0,
+      itemErrorHostMentionCount: 0,
+      itemErrorSpawnMentionCount: 0,
+      itemErrorProtocolMentionCount: 0,
+      itemErrorConnectionMentionCount: 0,
+      itemErrorToolMentionCount: 0,
+      itemErrorPermissionMentionCount: 0,
+      itemErrorMissingPathMentionCount: 0,
+      itemErrorTimeoutMentionCount: 0,
+      itemErrorUnclassifiedCount: 0,
+      commandExecutionStartedCount: 1,
+      commandExecutionCompletedCount: 1,
+      commandExecutionFailedCount: 0,
+      commandExecutionDeclinedCount: 0,
+      commandExecutionExitCode0Count: 1,
+      commandExecutionExitCode1Count: 0,
+      commandExecutionExitCode126Count: 0,
+      commandExecutionExitCode127Count: 0,
+      commandExecutionOtherNonzeroExitCodeCount: 0,
+      commandExecutionMissingExitCodeCount: 0,
+      commandFamilyPythonCount: 0,
+      commandFamilyPosixTextCount: 0,
+      commandFamilyGitCount: 0,
+      commandFamilyApplyPatchCount: 0,
+      commandFailurePermissionCount: 0,
+      commandFailureReadOnlyFilesystemCount: 0,
+      commandFailureMissingPathCount: 0,
+      commandFailureCommandNotFoundCount: 0,
+      commandFailureSyntaxCount: 0,
+      commandFailureSandboxCount: 0,
+      commandFailureUnclassifiedCount: 0,
+      fileChangeStartedCount: 1,
+      fileChangeCompletedCount: 0,
+      fileChangeFailedCount: 0,
+      fileChangeDeclinedCount: 1,
+      rawEventReported: false,
+      commandReported: false,
+      pathReported: false,
+      providerTextReported: false,
+    },
+  );
+});
+
+/**
+ * Codex JSONLのCommand終了codeは本文なしの閉じた区分へ集計するを検証する。
+ *
+ * @responsibility Codex JSONLのCommand終了codeは本文なしの閉じた区分へ集計するの合否判定を所有する。
+ * @trace RCM-UT-016
+ * @precondition Test Fileが構築するfixtureと入力を使用する。
+ * @stimulus Codex JSONLのCommand終了codeは本文なしの閉じた区分へ集計するの対象操作を実行する。
+ * @observation 結果、状態、Effectおよび終了後条件を観測する。
+ * @oracle Test本文のassertionが期待条件を満たす。
+ * @cleanup Test本文または登録済みhookが作成資源を清掃する。
+ * @boundary RCM-UT-016=Direct Boundary: Executor Test Source→対象契約
+ */
+test("Codex JSONLのCommand終了codeは本文なしの閉じた区分へ集計する", () => {
+  const commands = [0, 1, 126, 127, 42, null].flatMap((exitCode, index) => [
+    JSON.stringify({
+      type: "item.started",
+      item: {
+        id: `command-${index}`,
+        type: "command_execution",
+        status: "in_progress",
+      },
+    }),
+    JSON.stringify({
+      type: "item.completed",
+      item: {
+        id: `command-${index}`,
+        type: "command_execution",
+        status: exitCode === 0 ? "completed" : "failed",
+        ...(exitCode === null ? {} : { exit_code: exitCode }),
+      },
+    }),
+  ]);
+  const raw = [
+    JSON.stringify({ type: "thread.started", thread_id: "thread" }),
+    JSON.stringify({ type: "turn.started" }),
+    ...commands,
+    JSON.stringify({
+      type: "item.completed",
+      item: { id: "message", type: "agent_message", text: EXECUTOR },
+    }),
+    JSON.stringify({ type: "turn.completed" }),
+  ].join("\n");
+
+  const result = normalizeFixtureTaskResult("codex", "executor", "low", raw);
+  assert.equal(result.status, "confirmed");
+  assert.deepEqual(
+    "providerExecutionObservation" in result
+      ? result.providerExecutionObservation
+      : null,
+    {
+      transport: "fixed_cli_jsonl_v0_164_0",
+      turnCompleted: true,
+      itemErrorCount: 0,
+      itemErrorCodeModeCount: 0,
+      itemErrorKnownWarningTextCount: 0,
+      itemErrorHostMentionCount: 0,
+      itemErrorSpawnMentionCount: 0,
+      itemErrorProtocolMentionCount: 0,
+      itemErrorConnectionMentionCount: 0,
+      itemErrorToolMentionCount: 0,
+      itemErrorPermissionMentionCount: 0,
+      itemErrorMissingPathMentionCount: 0,
+      itemErrorTimeoutMentionCount: 0,
+      itemErrorUnclassifiedCount: 0,
+      commandExecutionStartedCount: 6,
+      commandExecutionCompletedCount: 1,
+      commandExecutionFailedCount: 5,
+      commandExecutionDeclinedCount: 0,
+      commandExecutionExitCode0Count: 1,
+      commandExecutionExitCode1Count: 1,
+      commandExecutionExitCode126Count: 1,
+      commandExecutionExitCode127Count: 1,
+      commandExecutionOtherNonzeroExitCodeCount: 1,
+      commandExecutionMissingExitCodeCount: 1,
+      commandFamilyPythonCount: 0,
+      commandFamilyPosixTextCount: 0,
+      commandFamilyGitCount: 0,
+      commandFamilyApplyPatchCount: 0,
+      commandFailurePermissionCount: 0,
+      commandFailureReadOnlyFilesystemCount: 0,
+      commandFailureMissingPathCount: 0,
+      commandFailureCommandNotFoundCount: 0,
+      commandFailureSyntaxCount: 0,
+      commandFailureSandboxCount: 0,
+      commandFailureUnclassifiedCount: 5,
+      fileChangeStartedCount: 0,
+      fileChangeCompletedCount: 0,
+      fileChangeFailedCount: 0,
+      fileChangeDeclinedCount: 0,
+      rawEventReported: false,
+      commandReported: false,
+      pathReported: false,
+      providerTextReported: false,
+    },
+  );
+});
+
+/**
+ * Codex JSONLは生Commandと出力を公開せずTool系統と失敗理由だけを分類するを検証する。
+ *
+ * @responsibility Codex JSONLは生Commandと出力を公開せずTool系統と失敗理由だけを分類するの合否判定を所有する。
+ * @trace RCM-UT-016
+ * @precondition Test Fileが構築するfixtureと入力を使用する。
+ * @stimulus Codex JSONLは生Commandと出力を公開せずTool系統と失敗理由だけを分類するの対象操作を実行する。
+ * @observation 結果、状態、Effectおよび終了後条件を観測する。
+ * @oracle Test本文のassertionが期待条件を満たす。
+ * @cleanup Test本文または登録済みhookが作成資源を清掃する。
+ * @boundary RCM-UT-016=Direct Boundary: Executor Test Source→対象契約
+ */
+test("Codex JSONLは生Commandと出力を公開せずTool系統と失敗理由だけを分類する", () => {
+  const commands = [
+    {
+      id: "python",
+      command: "python3 -c '<untrusted>'",
+      aggregated_output: "Permission denied: <secret path>",
+    },
+    {
+      id: "text",
+      command: "sed -i '<untrusted>' <secret path>",
+      aggregated_output: "Read-only file system",
+    },
+    {
+      id: "git",
+      command: "git status",
+      aggregated_output: "git: command not found",
+    },
+    {
+      id: "patch",
+      command: "apply_patch < <secret path>",
+      aggregated_output: "apply_patch: not found",
+    },
+  ].flatMap((item) => [
+    JSON.stringify({
+      type: "item.started",
+      item: { id: item.id, type: "command_execution", status: "in_progress" },
+    }),
+    JSON.stringify({
+      type: "item.completed",
+      item: {
+        ...item,
+        type: "command_execution",
+        status: "failed",
+        exit_code: 1,
+      },
+    }),
+  ]);
+  const raw = [
+    JSON.stringify({ type: "thread.started", thread_id: "thread" }),
+    JSON.stringify({ type: "turn.started" }),
+    ...commands,
+    JSON.stringify({
+      type: "item.completed",
+      item: { id: "message", type: "agent_message", text: EXECUTOR },
+    }),
+    JSON.stringify({ type: "turn.completed" }),
+  ].join("\n");
+
+  const result = normalizeFixtureTaskResult("codex", "executor", "low", raw);
+  const observation =
+    "providerExecutionObservation" in result
+      ? result.providerExecutionObservation
+      : null;
+  assert.equal(observation?.commandFamilyPythonCount, 1);
+  assert.equal(observation?.commandFamilyPosixTextCount, 1);
+  assert.equal(observation?.commandFamilyGitCount, 1);
+  assert.equal(observation?.commandFamilyApplyPatchCount, 1);
+  assert.equal(observation?.commandFailurePermissionCount, 1);
+  assert.equal(observation?.commandFailureReadOnlyFilesystemCount, 1);
+  assert.equal(observation?.commandFailureCommandNotFoundCount, 2);
+  assert.equal(observation?.commandFailureUnclassifiedCount, 0);
+  assert.equal(observation?.commandReported, false);
+  assert.equal(observation?.pathReported, false);
+  assert.equal(observation?.providerTextReported, false);
+  assert.equal(JSON.stringify(observation).includes("<secret path>"), false);
+});
+
+/**
+ * Reviewer decisionとfinding件数の矛盾、余分field、path traversalを拒否するを検証する。
+ *
+ * @responsibility Reviewer decisionとfinding件数の矛盾、余分field、path traversalを拒否するの合否判定を所有する。
+ * @trace RCM-UT-016
+ * @precondition Test Fileが構築するfixtureと入力を使用する。
+ * @stimulus Reviewer decisionとfinding件数の矛盾、余分field、path traversalを拒否するの対象操作を実行する。
+ * @observation 結果、状態、Effectおよび終了後条件を観測する。
+ * @oracle Test本文のassertionが期待条件を満たす。
+ * @cleanup Test本文または登録済みhookが作成資源を清掃する。
+ * @boundary RCM-UT-016=Direct Boundary: Executor Test Source→対象契約
+ */
+test("Reviewer decisionとfinding件数の矛盾、余分field、path traversalを拒否する", () => {
+  for (const value of [
+    {
+      decision: "approved",
+      summary: "ok",
+      findings: [
+        {
+          severity: "low",
+          path: "a",
+          category: "implementation_defect",
+          criterionNumber: 1,
+          message: "x",
+        },
+      ],
+    },
+    { decision: "changes_requested", summary: "bad", findings: [] },
+    { decision: "approved", summary: "ok", findings: [], extra: true },
+    {
+      decision: "changes_requested",
+      summary: "bad",
+      findings: [
+        {
+          severity: "high",
+          path: "../auth.json",
+          category: "security_or_authority_defect",
+          criterionNumber: 1,
+          message: "x",
+        },
+      ],
+    },
+    {
+      decision: "changes_requested",
+      summary: "bad",
+      findings: [
+        {
+          severity: "high",
+          path: "fixture.txt",
+          category: "unknown",
+          criterionNumber: 1,
+          message: "x",
+        },
+      ],
+    },
+    {
+      decision: "changes_requested",
+      summary: "bad",
+      findings: [
+        {
+          severity: "high",
+          path: "fixture.txt",
+          category: "acceptance_criterion_not_met",
+          criterionNumber: 0,
+          message: "x",
+        },
+      ],
+    },
+  ] as const) {
+    const result = normalizeFixtureTaskResult(
+      "codex",
+      "reviewer",
+      "medium",
+      JSON.stringify(value),
+    );
+    assert.equal(result.status, "blocked");
+    assert.match(
+      result.reason,
+      /^provider_task_reviewer_(?:shape|keys|decision|summary|findings|finding)_/u,
+    );
+  }
+});
+
+/**
+ * Claude Reviewer本文と既知の終了EnvelopeをCRDD側で分類するを検証する。
+ *
+ * @responsibility Claude Reviewer本文と既知の終了EnvelopeをCRDD側で分類するの合否判定を所有する。
+ * @trace RCM-UT-016
+ * @precondition Test Fileが構築するfixtureと入力を使用する。
+ * @stimulus Claude Reviewer本文と既知の終了EnvelopeをCRDD側で分類するの対象操作を実行する。
+ * @observation 結果、状態、Effectおよび終了後条件を観測する。
+ * @oracle Test本文のassertionが期待条件を満たす。
+ * @cleanup Test本文または登録済みhookが作成資源を清掃する。
+ * @boundary RCM-UT-016=Direct Boundary: Executor Test Source→対象契約
+ */
+test("Claude Reviewer本文と既知の終了EnvelopeをCRDD側で分類する", () => {
+  const invalidDocument = normalizeFixtureTaskResult(
+    "claude",
+    "reviewer",
+    "medium",
+    claudeReviewer("```json\n{}\n```"),
+  );
+  assert.equal(invalidDocument.status, "blocked");
+  assert.equal(invalidDocument.reason, "provider_task_result_json_invalid");
+
+  for (const [subtype, reason] of [
+    ["error_max_turns", "provider_turn_limit_exceeded"],
+    [
+      "error_max_structured_output_retries",
+      "provider_structured_output_retry_exhausted",
+    ],
+  ] as const) {
+    const result = normalizeFixtureTaskResult(
+      "claude",
+      "reviewer",
+      "medium",
+      JSON.stringify({ type: "result", subtype }),
+    );
+    assert.equal(result.status, "blocked");
+    assert.equal(result.reason, reason);
+    assert.equal(result.rawOutputReported, false);
+  }
+});
+
+/**
+ * Claude Envelope拒否を値の非公開と受理条件を維持して分類するを検証する。
+ *
+ * @responsibility Claude Envelope拒否を値の非公開と受理条件を維持して分類するの合否判定を所有する。
+ * @trace RCM-UT-016
+ * @precondition Test Fileが構築するfixtureと入力を使用する。
+ * @stimulus Claude Envelope拒否を値の非公開と受理条件を維持して分類するの対象操作を実行する。
+ * @observation 結果、状態、Effectおよび終了後条件を観測する。
+ * @oracle Test本文のassertionが期待条件を満たす。
+ * @cleanup Test本文または登録済みhookが作成資源を清掃する。
+ * @boundary RCM-UT-016=Direct Boundary: Executor Test Source→対象契約
+ */
+test("Claude Envelope拒否を値の非公開と受理条件を維持して分類する", () => {
+  const cases = [
+    [
+      { type: "untrusted-value" },
+      "provider_task_result_envelope_status_invalid",
+    ],
+    [{ subtype: "unknown" }, "provider_task_result_envelope_status_invalid"],
+    [{ is_error: true }, "provider_task_result_envelope_status_invalid"],
+    ...[undefined, null, "3", 0, -1, 1.5].map((turnCount) => [
+      { num_turns: turnCount },
+      "provider_task_result_turn_count_invalid",
+    ]),
+    [
+      { num_turns: Number.MAX_SAFE_INTEGER + 1 },
+      "provider_task_result_turn_count_invalid",
+    ],
+    ...[undefined, null, "0", -1].map((totalCostUsd) => [
+      { total_cost_usd: totalCostUsd },
+      "provider_task_result_cost_metadata_invalid",
+    ]),
+    [{ result: undefined }, "provider_task_reviewer_result_transport_invalid"],
+    [{ result: {} }, "provider_task_reviewer_result_transport_invalid"],
+  ] as const;
+  for (const [overrides, reason] of cases) {
+    const result = normalizeFixtureTaskResult(
+      "claude",
+      "reviewer",
+      "medium",
+      claudeReviewer(JSON.parse(REVIEWER), overrides),
+    );
+    assert.equal(result.status, "blocked");
+    assert.equal(result.reason, reason);
+    assert.equal(result.normalizedResult, null);
+    assert.ok("rawOutputReported" in result);
+    assert.equal(result.rawOutputReported, false);
+    assert.equal(JSON.stringify(result).includes("untrusted-value"), false);
+  }
+});
+
+/**
+ * Provider Result拒否はrawを出さず固定理由で意味分類するを検証する。
+ *
+ * @responsibility Provider Result拒否はrawを出さず固定理由で意味分類するの合否判定を所有する。
+ * @trace RCM-UT-016
+ * @precondition Test Fileが構築するfixtureと入力を使用する。
+ * @stimulus Provider Result拒否はrawを出さず固定理由で意味分類するの対象操作を実行する。
+ * @observation 結果、状態、Effectおよび終了後条件を観測する。
+ * @oracle Test本文のassertionが期待条件を満たす。
+ * @cleanup Test本文または登録済みhookが作成資源を清掃する。
+ * @boundary RCM-UT-016=Direct Boundary: Executor Test Source→対象契約
+ */
+test("Provider Result拒否はrawを出さず固定理由で意味分類する", () => {
+  const cases = [
+    ["not-json", "provider_task_result_json_invalid"],
+    [
+      JSON.stringify({
+        decision: "approved",
+        summary: "ok",
+        findings: [],
+        extra: true,
+      }),
+      "provider_task_reviewer_keys_invalid",
+    ],
+    [
+      JSON.stringify({
+        decision: "changes_requested",
+        summary: "bad",
+        findings: [],
+      }),
+      "provider_task_reviewer_decision_inconsistent",
+    ],
+  ] as const;
+  for (const [raw, expectedReason] of cases) {
+    const result = normalizeFixtureTaskResult(
+      "codex",
+      "reviewer",
+      "medium",
+      raw,
+    );
+    assert.equal(result.status, "blocked");
+    assert.equal(result.reason, expectedReason);
+    assert.equal(result.normalizedResult, null);
+    assert.equal(result.rawOutputReported, false);
+  }
+});
+
+/**
+ * Codexの重複Pathを拒否し、正当な結果を旧容量・件数上限だけで拒否しない。
+ *
+ * @responsibility 結果の内容検証と、撤去済みの容量・件数制約を区別する。
+ * @trace RCM-UT-016
+ * @precondition Test Fileが構築するfixtureと入力を使用する。
+ * @stimulus 大小文字だけ異なる重複Path、旧上限を超える要約と行・Path・指摘一覧を渡す。
+ * @observation 結果、状態、Effectおよび終了後条件を観測する。
+ * @oracle Test本文のassertionが期待条件を満たす。
+ * @cleanup Test本文または登録済みhookが作成資源を清掃する。
+ * @boundary RCM-UT-016=Direct Boundary: Executor Test Source→対象契約
+ */
+test("Codexは重複Pathを拒否し旧容量・件数上限を超える妥当な結果を受け付ける", () => {
+  const duplicate = normalizeFixtureTaskResult(
+    "codex",
+    "executor",
+    "low",
+    JSON.stringify({
+      status: "completed",
+      summary: "ok",
+      changedPaths: ["fixture.txt", "FIXTURE.TXT"],
+      verification: [],
+    }),
+  );
+  assert.equal(duplicate.status, "blocked");
+  assert.equal(duplicate.reason, "provider_task_executor_shape_invalid");
+  const executorCases = [
+    {
+      status: "completed",
+      summary: "x".repeat(8_193),
+      changedPaths: [],
+      verification: [],
+    },
+    {
+      status: "completed",
+      summary: "ok",
+      changedPaths: Array.from(
+        { length: 1_001 },
+        (_value, index) => `${index}.txt`,
+      ),
+      verification: [],
+    },
+    {
+      status: "completed",
+      summary: "ok",
+      changedPaths: [],
+      verification: Array.from({ length: 33 }, () => "checked"),
+    },
+  ];
+  for (const value of executorCases) {
+    const result = normalizeFixtureTaskResult(
+      "codex",
+      "executor",
+      "low",
+      JSON.stringify(value),
+    );
+    assert.equal(result.status, "confirmed");
+    assert.deepEqual(result.normalizedResult, {
+      status: value.status,
+      changedPaths: value.changedPaths,
+      verificationCount: value.verification.length,
+    });
+  }
+
+  const reviewer = {
+    decision: "changes_requested",
+    summary: "issue",
+    findings: Array.from({ length: 65 }, () => ({
+      severity: "low",
+      path: "fixture.txt",
+      category: "implementation_defect",
+      criterionNumber: 1,
+      message: "x",
+    })),
+  };
+  const result = normalizeFixtureTaskResult(
+    "codex",
+    "reviewer",
+    "medium",
+    JSON.stringify(reviewer),
+  );
+  assert.equal(result.status, "confirmed");
+  const normalized = result.normalizedResult;
+  assert.ok(normalized && "findingCount" in normalized);
+  assert.equal(normalized.decision, reviewer.decision);
+  assert.equal(normalized.findingCount, reviewer.findings.length);
+  assert.equal(normalized.findingDiagnostics.length, reviewer.findings.length);
+});
+
+/**
+ * Reviewerの外形拒否は本文を出さず構造条件ごとに分類するを検証する。
+ *
+ * @responsibility Reviewerの外形拒否は本文を出さず構造条件ごとに分類するの合否判定を所有する。
+ * @trace RCM-UT-016
+ * @precondition Test Fileが構築するfixtureと入力を使用する。
+ * @stimulus Reviewerの外形拒否は本文を出さず構造条件ごとに分類するの対象操作を実行する。
+ * @observation 結果、状態、Effectおよび終了後条件を観測する。
+ * @oracle Test本文のassertionが期待条件を満たす。
+ * @cleanup Test本文または登録済みhookが作成資源を清掃する。
+ * @boundary RCM-UT-016=Direct Boundary: Executor Test Source→対象契約
+ */
+test("Reviewerの外形拒否は本文を出さず構造条件ごとに分類する", () => {
+  const cases = [
+    [
+      { decision: "approved|changes_requested", summary: "ok", findings: [] },
+      "provider_task_reviewer_decision_invalid",
+    ],
+    [
+      { decision: "approved", summary: "", findings: [] },
+      "provider_task_reviewer_summary_invalid",
+    ],
+    [
+      { decision: "approved", summary: "ok", findings: "none" },
+      "provider_task_reviewer_findings_invalid",
+    ],
+  ] as const;
+  for (const [value, reason] of cases) {
+    const result = normalizeFixtureTaskResult(
+      "codex",
+      "reviewer",
+      "medium",
+      JSON.stringify(value),
+    );
+    assert.equal(result.status, "blocked");
+    assert.equal(result.reason, reason);
+    assert.equal(result.normalizedResult, null);
+    assert.equal(result.rawOutputReported, false);
+    assert.equal(result.untrustedProviderTextReported, false);
+  }
+});
+
+/**
+ * ClaudeのCLI計画上限と報告metadataを比較せず受理するを検証する。
+ *
+ * @responsibility ClaudeのCLI計画上限と報告metadataを比較せず受理するの合否判定を所有する。
+ * @trace RCM-UT-016
+ * @precondition Test Fileが構築するfixtureと入力を使用する。
+ * @stimulus ClaudeのCLI計画上限と報告metadataを比較せず受理するの対象操作を実行する。
+ * @observation 結果、状態、Effectおよび終了後条件を観測する。
+ * @oracle Test本文のassertionが期待条件を満たす。
+ * @cleanup Test本文または登録済みhookが作成資源を清掃する。
+ * @boundary RCM-UT-016=Direct Boundary: Executor Test Source→対象契約
+ */
+test("ClaudeのCLI計画上限と報告metadataを比較せず受理する", () => {
+  const expectedLimits = {
+    executor: { low: 8, medium: 8, high: 8 },
+    reviewer: { low: 5, medium: 5, high: 5 },
+  };
+  for (const taskRole of ["executor", "reviewer"] as const) {
+    for (const effort of ["low", "medium", "high"] as const) {
+      const plan =
+        planExecution(
+          {
+            provider: "claude",
+            purpose: "task",
+            modelSelection: {
+              provider: "claude",
+              modelIdentifier: "opus",
+              identifierKind: "alias",
+              reasoningEffort: effort,
+            },
+            input: {
+              provider: "claude",
+              mode: "isolated_task",
+              taskRole,
+              effort,
+              taskWorkload: TASK_WORKLOAD,
+            },
+          },
+          CLAUDE_PRIMARY_EXECUTION_LOCATIONS,
+        ).plan ?? assert.fail("provider_execution_plan_not_ready");
+      assert.equal(plan.status, "candidate");
+      if (plan.status !== "candidate") throw new Error("plan_not_candidate");
+      const limit = expectedLimits[taskRole][effort];
+      assert.equal(plan.maximumTurns, limit);
+      assert.equal(
+        plan.argv[plan.argv.indexOf("--max-turns") + 1],
+        String(limit),
+      );
+      assert.equal(plan.hardMaximumTurns, 16);
+      assert.equal(
+        plan.hardMaximumTurnsBasis,
+        "validated_task_scope_planning_cap_not_result_acceptance",
+      );
+      for (const turns of [
+        -1,
+        0,
+        1,
+        1.5,
+        limit - 1,
+        limit,
+        limit + 1,
+        16,
+        17,
+        Number.MAX_SAFE_INTEGER,
+        Number.MAX_SAFE_INTEGER + 1,
+      ]) {
+        const raw =
+          taskRole === "executor"
+            ? claude(JSON.parse(EXECUTOR), { num_turns: turns })
+            : claudeReviewer(JSON.parse(REVIEWER), { num_turns: turns });
+        const result = normalizeFixtureTaskResult(
+          "claude",
+          taskRole,
+          effort,
+          raw,
+        );
+        assert.equal(
+          result.status,
+          Number.isSafeInteger(turns) && turns >= 1 ? "confirmed" : "blocked",
+          `${taskRole}/${effort}/${turns}`,
+        );
+        if (result.status === "confirmed") {
+          assert.deepEqual(
+            "providerTurnObservation" in result
+              ? result.providerTurnObservation
+              : null,
+            {
+              provider: "claude",
+              taskRole,
+              requestedMaximumTurns: limit,
+              providerReportedTurns: turns,
+            },
+          );
+        }
+      }
+    }
+  }
+});
+
+/**
+ * 作業量の有限見積りは全推論で一致し、報告回数とCLI上限を比較しないを検証する。
+ *
+ * @responsibility 作業量の有限見積りは全推論で一致し、報告回数とCLI上限を比較しないの合否判定を所有する。
+ * @trace RCM-UT-016
+ * @precondition Test Fileが構築するfixtureと入力を使用する。
+ * @stimulus 作業量の有限見積りは全推論で一致し、報告回数とCLI上限を比較しないの対象操作を実行する。
+ * @observation 結果、状態、Effectおよび終了後条件を観測する。
+ * @oracle Test本文のassertionが期待条件を満たす。
+ * @cleanup Test本文または登録済みhookが作成資源を清掃する。
+ * @boundary RCM-UT-016=Direct Boundary: Executor Test Source→対象契約
+ */
+test("作業量の有限見積りは全推論で一致し、報告回数とCLI上限を比較しない", () => {
+  for (const [
+    readPathCount,
+    allowedPathCount,
+    acceptanceCriterionCount,
+    remediationFindingCount,
+    expected,
+  ] of [
+    [6, 1, 4, 0, 10],
+    [12, 1, 4, 0, 16],
+    [6, 1, 5, 0, 11],
+    [6, 1, 4, 5, 12],
+  ] as const) {
+    const workload = {
+      readPathCount,
+      allowedPathCount,
+      acceptanceCriterionCount,
+      remediationFindingCount,
+    };
+    for (const effort of ["low", "medium", "high"] as const) {
+      const plan =
+        planExecution(
+          {
+            provider: "claude",
+            purpose: "task",
+            modelSelection: {
+              provider: "claude",
+              modelIdentifier: "opus",
+              identifierKind: "alias",
+              reasoningEffort: effort,
+            },
+            input: {
+              provider: "claude",
+              mode: "isolated_task",
+              taskRole: "reviewer",
+              effort,
+              taskWorkload: workload,
+            },
+          },
+          CLAUDE_PRIMARY_EXECUTION_LOCATIONS,
+        ).plan ?? assert.fail("provider_execution_plan_not_ready");
+      assert.equal(plan.status, "candidate");
+      if (plan.status !== "candidate") throw new Error("plan_invalid");
+      assert.equal(plan.maximumTurns, expected);
+      assert.equal(
+        plan.argv[plan.argv.indexOf("--max-turns") + 1],
+        String(expected),
+      );
+      for (const turns of [expected, expected + 1, 16, 17]) {
+        assert.equal(
+          normalizeFixtureTaskResult(
+            "claude",
+            "reviewer",
+            effort,
+            claudeReviewer(JSON.parse(REVIEWER), { num_turns: turns }),
+            workload,
+          ).status,
+          "confirmed",
+        );
+      }
+    }
+  }
+});
+
+/**
+ * 不明または予算超過の作業量を旧固定値へfallbackしないを検証する。
+ *
+ * @responsibility 不明または予算超過の作業量を旧固定値へfallbackしないの合否判定を所有する。
+ * @trace RCM-UT-016
+ * @precondition Test Fileが構築するfixtureと入力を使用する。
+ * @stimulus 不明または予算超過の作業量を旧固定値へfallbackしないの対象操作を実行する。
+ * @observation 結果、状態、Effectおよび終了後条件を観測する。
+ * @oracle Test本文のassertionが期待条件を満たす。
+ * @cleanup Test本文または登録済みhookが作成資源を清掃する。
+ * @boundary RCM-UT-016=Direct Boundary: Executor Test Source→対象契約
+ */
+test("不明または予算超過の作業量を旧固定値へfallbackしない", () => {
+  for (const workload of [
+    undefined,
+    null,
+    {},
+    { ...TASK_WORKLOAD, extra: 1 },
+    ...[-1, 1.5, NaN, Infinity].map((readPathCount) => ({
+      ...TASK_WORKLOAD,
+      readPathCount,
+    })),
+    { ...TASK_WORKLOAD, remediationFindingCount: -1 },
+    { ...TASK_WORKLOAD, readPathCount: 65 },
+  ]) {
+    assert.equal(
+      evaluateProviderTaskScope("claude", "reviewer", workload).status,
+      "blocked",
+    );
+    assert.equal(
+      parseTaskExecutionContent(
+        "claude",
+        "reviewer",
+        "medium",
+        claudeReviewer(JSON.parse(REVIEWER)),
+        workload,
+      ).status,
+      "blocked",
+    );
+  }
+  let trapCount = 0;
+  for (const workload of [
+    new Proxy(TASK_WORKLOAD, {
+      ownKeys() {
+        trapCount++;
+        return [];
+      },
+    }),
+    {
+      ...TASK_WORKLOAD,
+      get readPathCount() {
+        trapCount++;
+        return 1;
+      },
+    },
+  ]) {
+    assert.equal(
+      evaluateProviderTaskScope("claude", "reviewer", workload).status,
+      "blocked",
+    );
+  }
+  assert.equal(trapCount, 0);
+  for (const workload of [
+    { ...TASK_WORKLOAD, readPathCount: 0 },
+    { ...TASK_WORKLOAD, acceptanceCriterionCount: 17 },
+    { ...TASK_WORKLOAD, readPathCount: 12 },
+  ]) {
+    assert.equal(
+      evaluateProviderTaskScope("claude", "reviewer", workload).status,
+      "candidate",
+    );
+    assert.equal(
+      parseTaskExecutionContent(
+        "claude",
+        "reviewer",
+        "medium",
+        claudeReviewer(JSON.parse(REVIEWER)),
+        workload,
+      ).status,
+      "confirmed",
+    );
+  }
+  const split = evaluateProviderTaskScope("claude", "reviewer", {
+    ...TASK_WORKLOAD,
+    readPathCount: 13,
+  });
+  assert.equal(split.status, "blocked");
+  if (split.status === "blocked")
+    assert.equal(split.reason, "claude_task_workload_split_required");
+});
+
+/**
+ * Claude不正Turn metadata、不正cost、重複JSON key、複数documentと巨大出力を拒否するを検証する。
+ *
+ * @responsibility Claude不正Turn metadata、不正cost、重複JSON key、複数documentと巨大出力を拒否するの合否判定を所有する。
+ * @trace RCM-UT-016
+ * @precondition Test Fileが構築するfixtureと入力を使用する。
+ * @stimulus Claude不正Turn metadata、不正cost、重複JSON key、複数documentと巨大出力を拒否するの対象操作を実行する。
+ * @observation 結果、状態、Effectおよび終了後条件を観測する。
+ * @oracle Test本文のassertionが期待条件を満たす。
+ * @cleanup Test本文または登録済みhookが作成資源を清掃する。
+ * @boundary RCM-UT-016=Direct Boundary: Executor Test Source→対象契約
+ */
+test("Claude不正Turn metadata、不正cost、重複JSON key、複数documentと巨大出力を拒否する", () => {
+  assert.equal(
+    normalizeFixtureTaskResult(
+      "claude",
+      "executor",
+      "high",
+      claude(JSON.parse(EXECUTOR), { num_turns: Number.MAX_SAFE_INTEGER + 1 }),
+    ).status,
+    "blocked",
+  );
+  for (const totalCostUsd of [-0.01, Number.POSITIVE_INFINITY, Number.NaN]) {
+    assert.equal(
+      normalizeFixtureTaskResult(
+        "claude",
+        "executor",
+        "high",
+        claude(JSON.parse(EXECUTOR), { total_cost_usd: totalCostUsd }),
+      ).status,
+      "blocked",
+    );
+  }
+  assert.equal(
+    normalizeFixtureTaskResult(
+      "codex",
+      "executor",
+      "low",
+      '{"status":"completed","status":"completed","summary":"x","changedPaths":[],"verification":[]}',
+    ).status,
+    "blocked",
+  );
+  assert.equal(
+    normalizeFixtureTaskResult("codex", "executor", "low", `${EXECUTOR}\n{}`)
+      .status,
+    "blocked",
+  );
+  assert.equal(
+    normalizeFixtureTaskResult("codex", "executor", "low", "x".repeat(65_537))
+      .status,
+    "blocked",
+  );
+});
+
+/**
+ * SubscriptionのAPI相当costは課金Authorityへ昇格せず有限非負なら受理するを検証する。
+ *
+ * @responsibility SubscriptionのAPI相当costは課金Authorityへ昇格せず有限非負なら受理するの合否判定を所有する。
+ * @trace RCM-UT-016
+ * @precondition Test Fileが構築するfixtureと入力を使用する。
+ * @stimulus SubscriptionのAPI相当costは課金Authorityへ昇格せず有限非負なら受理するの対象操作を実行する。
+ * @observation 結果、状態、Effectおよび終了後条件を観測する。
+ * @oracle Test本文のassertionが期待条件を満たす。
+ * @cleanup Test本文または登録済みhookが作成資源を清掃する。
+ * @boundary RCM-UT-016=Direct Boundary: Executor Test Source→対象契約
+ */
+test("SubscriptionのAPI相当costは課金Authorityへ昇格せず有限非負なら受理する", () => {
+  assert.equal(
+    normalizeFixtureTaskResult(
+      "claude",
+      "executor",
+      "low",
+      claude(JSON.parse(EXECUTOR), { total_cost_usd: 0.21 }),
+    ).status,
+    "confirmed",
+  );
+  assert.equal(
+    normalizeFixtureTaskResult(
+      "claude",
+      "executor",
+      "medium",
+      claude(JSON.parse(EXECUTOR), { total_cost_usd: 0.36 }),
+    ).status,
+    "confirmed",
+  );
+});
+
+/**
+ * 公開契約は両Provider、両Role、上限とraw非公開を固定するを検証する。
+ *
+ * @responsibility 公開契約は両Provider、両Role、上限とraw非公開を固定するの合否判定を所有する。
+ * @trace RCM-UT-016
+ * @precondition Test Fileが構築するfixtureと入力を使用する。
+ * @stimulus 公開契約は両Provider、両Role、上限とraw非公開を固定するの対象操作を実行する。
+ * @observation 結果、状態、Effectおよび終了後条件を観測する。
+ * @oracle Test本文のassertionが期待条件を満たす。
+ * @cleanup Test本文または登録済みhookが作成資源を清掃する。
+ * @boundary RCM-UT-016=Direct Boundary: Executor Test Source→対象契約
+ */
+test("公開契約は両Provider、両Role、上限とraw非公開を固定する", () => {
+  for (const provider of ["codex", "claude"] as const) {
+    for (const role of ["executor", "reviewer"] as const) {
+      const result = parseTaskExecutionContent(
+        provider,
+        role,
+        "medium",
+        "x".repeat(65_537),
+        TASK_WORKLOAD,
+      );
+      assert.equal(result.status, "blocked");
+      assert.equal(result.normalizedResult, null);
+    }
+  }
+  assert.equal(
+    parseTaskExecutionContent(
+      "codex",
+      "invalid",
+      "medium",
+      EXECUTOR,
+      TASK_WORKLOAD,
+    ).status,
+    "blocked",
+  );
+});
+
+/**
+ * 真正レビューが発行した限定是正Capabilityを同じModuleで一回だけ消費する。
+ * @responsibility コピー・別object・再消費による所見再送を拒否する。
+ * @trace RCM-UT-016
+ * @precondition 合成Reviewer Envelopeと一件の所見。
+ * @stimulus 原Capability、コピー、別object、消費済みを渡す。
+ * @observation findingsとnull、元結果とHashの保全。
+ * @oracle 原本一回だけ成功し、他はnull。
+ * @cleanup N/A: WeakMapと合成値だけ。
+ * @boundary Executorの公開正規化と私有の一回使用証拠。
+ */
+test("検査済み所見は内部搬送へ分離しExecutor自身は是正許可を発行しない", () => {
+  const result = normalizeFixtureTaskResult(
+    "claude",
+    "reviewer",
+    "medium",
+    claudeReviewer(REVIEWER),
+  );
+  assert.equal(result.status, "confirmed");
+  const normalized = result.normalizedResult;
+  assert.ok(normalized);
+  assert.equal("remediationCapability" in normalized, false);
+  assert.ok("reviewFindings" in result && Array.isArray(result.reviewFindings));
+  assert.equal(result.reviewFindings.length, 1);
+  assert.equal(Object.isFrozen(result.reviewFindings), true);
+});
+
+// 以下はcoordinator:integration:provider-execution-boundary-matrixから移管した、AI Adapter自身の結果抽出・作業量評価の試験。
+
+/**
+ * 共通結果入口で用途と上位Schemaの判断を分け、旧容量上限を適用しない。
+ * @responsibility 不正入力を拒否し、解析成功を上位Schema成立へ読み替えない。
+ * @trace ERB-IT-004
+ * @precondition 合成JSONだけを使う。
+ * @stimulus 正常JSON、旧上限を超える妥当なTask入力、用途不一致を渡す。
+ * @observation 解析結果・固定理由・生出力非公開。
+ * @oracle 用途別の受理条件を緩めず、不正値から結果を生成しない。
+ * @cleanup N/A: 純粋解析だけを行う。
+ * @boundary 共通解析→Coordinatorの結果Schema検証。
+ */
+test("共通結果APIは用途と上位Schema判断を区別し旧容量上限を使わない", () => {
+  let trapCount = 0;
+  const input = {
+    provider: "codex",
+    purpose: "task",
+    taskRole: "executor",
+    raw: '{"status":true}',
+  } as const;
+  const parsed = extractProviderResult(input);
+  assert.equal(parsed.status, "confirmed");
+  assert.deepEqual(parsed.value, { status: true });
+  assert.equal(parsed.error, null);
+  assert.equal(parsed.rawOutputReported, false);
+  const large = extractProviderResult({
+    ...input,
+    raw: " ".repeat(65_537) + input.raw,
+  });
+  assert.equal(large.status, "confirmed");
+  assert.deepEqual(large.value, parsed.value);
+  assert.equal(large.rawOutputReported, false);
+  for (const candidate of [
+    null,
+    {},
+    { ...input, provider: "unknown" },
+    { ...input, purpose: "unknown" },
+    { ...input, purpose: "advice" },
+    { ...input, taskRole: "unknown" },
+    Object.defineProperty({ ...input }, "raw", {
+      get: () => {
+        trapCount++;
+        return input.raw;
+      },
+    }),
+    new Proxy(input, {
+      ownKeys: () => {
+        trapCount++;
+        return [];
+      },
+    }),
+  ]) {
+    const result = extractProviderResult(
+      candidate as unknown as ProviderEnvelopeInput,
+    );
+    assert.equal(result.status, "blocked");
+    assert.equal(result.value, null);
+    assert.ok(result.error);
+    assert.equal(result.rawOutputReported, false);
+  }
+  assert.equal(trapCount, 0);
+});
+
+/**
+ * 作業量評価は不明なProviderとRoleを拒否する。
+ * @responsibility Coordinator試験から移管した不明値の拒否をAI Adapterで確認する。
+ * @trace ERB-IT-004
+ * @precondition 合成の空作業量だけを使う。
+ * @stimulus 不明Providerと不明Roleを渡す。
+ * @observation 判定状態。
+ * @oracle 未知値を既定Provider・Roleへ暗黙配送しない。
+ * @cleanup N/A: 外部資源を作らない。
+ * @boundary 作業量評価の入口。
+ */
+test("作業量評価は不明なProviderとRoleを拒否する", () => {
+  assert.equal(
+    evaluateProviderTaskScope("unknown" as "codex", "executor", {}).status,
+    "blocked",
+  );
+  assert.equal(
+    evaluateProviderTaskScope("codex", "unknown", {}).status,
+    "blocked",
+  );
+});
+
+// 以下はcoordinator:unit:provider-authenticationから移管した、AI Adapter自身の認証出力判定の試験。
+
+/**
+ * 分離したClaude認証判定が四つの成立条件を保持することを検証する。
+ *
+ * @responsibility Provider固有の出力解釈を実行・回収の成功条件と混同しない。
+ * @trace ERB-UT-016
+ * @precondition 入力は未信頼なProbe出力文字列である。
+ * @stimulus 正常値、各Propertyの不一致、欠落および不正JSONを渡す。
+ * @observation 固定四条件の一致時だけtrueとなることを観測する。
+ * @oracle 部分成立、別認証方式、別Offeringおよび解析不能を受理しない。
+ * @cleanup N/A: 純粋判定だけを呼び外部資源を作成しない。
+ * @boundary ERB-UT-016=Direct Boundary: AI AdapterのProbe判定。
+ */
+test("認証Probe判定は四条件の完全一致だけを受理する", () => {
+  const confirmed = {
+    loggedIn: true,
+    authMethod: "claude.ai",
+    apiProvider: "firstParty",
+    subscriptionType: "max",
+  };
+  assert.equal(
+    evaluateProviderAuthentication(
+      "claude",
+      "claude_max",
+      JSON.stringify(confirmed),
+      "",
+      "login",
+    ).status,
+    "confirmed",
+  );
+  for (const [key, value] of Object.entries(confirmed)) {
+    const missing = { ...confirmed } as Record<string, unknown>;
+    delete missing[key];
+    assert.notEqual(
+      evaluateProviderAuthentication(
+        "claude",
+        "claude_max",
+        JSON.stringify(missing),
+        "",
+        "login",
+      ).status,
+      "confirmed",
+    );
+    assert.notEqual(
+      evaluateProviderAuthentication(
+        "claude",
+        "claude_max",
+        JSON.stringify({
+          ...confirmed,
+          [key]: typeof value === "boolean" ? false : "other",
+        }),
+        "",
+        "login",
+      ).status,
+      "confirmed",
+    );
+  }
+  for (const invalid of ["", "not-json", "null", "[]", "{}"]) {
+    assert.equal(
+      evaluateProviderAuthentication(
+        "claude",
+        "claude_max",
+        invalid,
+        "",
+        "login",
+      ).status,
+      "unknown",
+    );
+  }
+  assert.equal(
+    evaluateProviderAuthentication(
+      "claude",
+      "claude_max",
+      JSON.stringify({ loggedIn: false }),
+      "",
+      "login",
+    ).status,
+    "unconfirmed",
+  );
+  assert.equal(
+    evaluateProviderAuthentication(
+      "claude",
+      "chatgpt_subscription_oauth",
+      JSON.stringify(confirmed),
+      "",
+      "login",
+    ).status,
+    "unknown",
+  );
+  assert.equal(
+    evaluateProviderAuthentication(
+      "claude",
+      "claude_max",
+      JSON.stringify(confirmed),
+      "",
+      "execution",
+    ).status,
+    "unknown",
+  );
+  assert.equal(
+    evaluateProviderAuthentication(
+      "claude",
+      "claude_max",
+      JSON.stringify({ ...confirmed, forcedLoginMethod: "claudeai" }),
+      "",
+      "execution",
+    ).status,
+    "confirmed",
+  );
+  assert.equal(
+    evaluateProviderAuthentication(
+      "claude",
+      "claude_max",
+      '{"loggedIn":true,"loggedIn":false}',
+      "",
+      "login",
+    ).status,
+    "unknown",
+  );
+});
+
+/**
+ * Provider別の正規出力を同じ認証三値へ変換する。
+ * @responsibility 未認証と未知出力を分け、生出力や認証方式を他Providerへ流用しない。
+ * @trace ERB-UT-016
+ * @precondition 合成文字列だけを使う。
+ * @stimulus 正規出力、改行、既知警告、未知stderr、混在・重複・別認証方式を与える。
+ * @observation 共通のstatusとreasonだけを読む。
+ * @oracle 正規否定だけがunconfirmed、未知・混在出力はunknown。
+ * @cleanup N/A: 純粋変換。
+ * @boundary ERB-UT-016=Unit: AI Adapterの認証出力変換。
+ */
+test("認証出力はProvider差を共通三値へ閉じ、未知出力を未認証に丸めない", () => {
+  const warning =
+    "WARNING: proceeding, even though we could not create PATH aliases: Read-only file system (os error 30)";
+  for (const [stdout, stderr, expected] of [
+    ["", "Logged in using ChatGPT\n", "confirmed"],
+    ["", "Not logged in\n", "unconfirmed"],
+    ["", "Not logged in\r\n", "unconfirmed"],
+    ["Not logged in\n", "", "unknown"],
+    ["Not logged in\n", `${warning}\n`, "unknown"],
+    ["", `${warning}\nNot logged in\n`, "unconfirmed"],
+    ["", "Not logged in\nunknown warning\n", "unknown"],
+    ["Not logged in", "unknown error", "unknown"],
+    ["Not logged in", "Not logged in", "unknown"],
+    ["", "Logged in using an API key", "unknown"],
+    ["", "Error: Not logged in", "unknown"],
+    ["", "Not logged in\0", "unknown"],
+    ["", "Not logged in\r", "unknown"],
+    ["", "Not logged in\n\n", "unknown"],
+  ] as const) {
+    const result = evaluateProviderAuthentication(
+      "codex",
+      "chatgpt_subscription_oauth",
+      stdout,
+      stderr,
+    );
+    assert.equal(result.status, expected);
+    if (expected === "unconfirmed")
+      assert.equal(result.reason, "subscription_auth_not_logged_in");
+  }
+  for (const [stdout, stderr, expected] of [
+    ['{"loggedIn":false}', "", "unconfirmed"],
+    ['{"loggedIn":false}', "unknown error", "unknown"],
+    ['{"loggedIn":true,"loggedIn":false}', "", "unknown"],
+    ["Not logged in", "", "unknown"],
+  ] as const) {
+    const result = evaluateProviderAuthentication(
+      "claude",
+      "claude_max",
+      stdout,
+      stderr,
+    );
+    assert.equal(result.status, expected);
+    if (expected === "unconfirmed")
+      assert.equal(result.reason, "subscription_auth_not_logged_in");
+  }
+  assert.equal(
+    evaluateProviderAuthentication("codex", "claude_max", "", "Not logged in")
+      .status,
+    "unknown",
   );
 });

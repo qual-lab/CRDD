@@ -8,7 +8,7 @@
 
 - 固定Commit: `fbd07dea70f9eaaa432a1adb75cc0118cb03f6be`
 - 固定Tree: `f51c14ba703ef72157e0d663381ce752ea9cc521`
-- 対象変更: [CHG-000057](../../90_Release/Changes/CHG-000057_Minimum_AI_Native_Project_Runtime.md)
+- 対象変更: [旧参照][CHG-000057](../../90_Release/Changes/CHG-000057_Minimum_AI_Native_Project_Runtime.md)
 - 対象範囲: Project Runtimeの状態、Queue、Task開始、取消、親Process喪失、型付きRecovery、公開結果、MCP境界およびDocker Recovery settlement
 
 ## 結論

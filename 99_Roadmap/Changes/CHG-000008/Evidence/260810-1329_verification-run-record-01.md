@@ -4,7 +4,7 @@
 
 この記録は監査履歴として保持する。Checkerが未追跡の`CRDD_Introduction.pptx`も発見していたため、固定Treeと実行対象が一致していなかった。本文中の「Checkerの入力ではない」という当時の判断は誤りであり、現在の解消判定またはRelease Handoffには使用しない。後続の固定コミット`f5208227332ddda9d7ad4bca56e4e543abacf0b0`を、未追跡物のない分離worktreeで再検証した。
 
-対象変更: [CHG-000008](../CHG-000008_Convergent_Remediation_and_Evidence_Identity.md)
+対象変更: [旧参照][CHG-000008](../CHG-000008_Convergent_Remediation_and_Evidence_Identity.md)
 
 ## 結論
 
@@ -57,7 +57,7 @@
 
 ## 完全結果
 
-- [Checker完全結果](CHG-000008_Checker_Run_f7ff579.json)
+- [旧参照][Checker完全結果](CHG-000008_Checker_Run_f7ff579.json)
 - 出力SHA-256: `FF47450115A443C7C95EA5D62E77B4DECDB25AC4338EA22958092C6F2662AE30`
 - Markdown: 62件中62件
 - ローカルリンク: 1,256件

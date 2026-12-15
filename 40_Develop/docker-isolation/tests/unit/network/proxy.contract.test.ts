@@ -4,29 +4,30 @@
  * @responsibility TypeScriptとPythonの正規形・Hash・閉入力を照合する。
  * @trace ERB-UT-023
  * @level UT
- * @scope 明示指定されたPythonでSourceを読み込む局所反証。
- * @boundary 外部通信・Docker・認証なし。Python未指定では明示skipする。
+ * @scope ホスト段階でPythonからSourceを読み込む局所反証。
+ * @boundary 外部通信・Docker・認証なし。Pythonが見つからない場合は未実施とする。
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import test from "node:test";
 import { prepareDockerNetworkPolicy } from "../../../src/network/policy.ts";
+import { resolveHostTestPython } from "../../support/host-python.ts";
 
 /**
  * npm Registry相当の24 DNS応答を通信なしで検証する。
  * @responsibility 応答件数と全IPの公開性検査を別条件として反証する。
  * @trace ERB-UT-023
- * @precondition 明示Pythonと実Proxy Sourceを使いDNSだけ有限代役へ差替える。
+ * @precondition ローカルPythonと実Proxy Sourceを使いDNSだけ有限代役へ差替える。
  * @stimulus 観測した12 IPv4＋12 IPv6、32件境界、33件、末尾private IP。
  * @observation 実resolve関数の返却数と固定拒否理由。
  * @oracle 正常24／32件を受理し、上限超過と一件でも非公開IPなら拒否。
  * @cleanup 子Processをjoin。外部通信・Bytecode生成なし。
  * @boundary DNS応答代役と本番Proxy判定。実DockerのDNS観測とは区別する。
  */
-test("Proxyは公開DNS24件を受理し件数超過とprivate混入を拒否する", {
-  skip: !process.env.CRDD_NETWORK_POLICY_PYTHON,
-}, () => {
+test("Host Process: Proxyは公開DNS24件を受理し件数超過とprivate混入を拒否する", (context) => {
+  const python = resolveHostTestPython();
+  if (!python) return context.skip("Python が見つからないため未実施");
   const source = path.resolve(
     import.meta.dirname,
     "../../../src/network/provider-egress-proxy.py",
@@ -86,17 +87,13 @@ assert created[0].timeouts == [15] and connected.timeouts == [10, None] and cloc
 connected.close()
 print('proxy_dns_boundaries_ok')
 `;
-  const result = spawnSync(
-    process.env.CRDD_NETWORK_POLICY_PYTHON ?? "",
-    ["-I", "-B", "-c", program, source],
-    {
-      env: { SystemRoot: process.env.SystemRoot, CRDD_PROXY_PROFILE: "codex" },
-      encoding: "utf8",
-      windowsHide: true,
-      timeout: 10000,
-      maxBuffer: 16384,
-    },
-  );
+  const result = spawnSync(python, ["-I", "-B", "-c", program, source], {
+    env: { SystemRoot: process.env.SystemRoot, CRDD_PROXY_PROFILE: "codex" },
+    encoding: "utf8",
+    windowsHide: true,
+    timeout: 10000,
+    maxBuffer: 16384,
+  });
   assert.equal(result.error, undefined);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout.trim(), "proxy_dns_boundaries_ok");
@@ -106,18 +103,16 @@ print('proxy_dns_boundaries_ok')
  * 同じ意味Hashを持つ正規形だけをPython側でも受理する。
  * @responsibility 配置Sourceの実関数を呼び、模倣した判定で代替しない。
  * @trace ERB-UT-023
- * @precondition CRDD_NETWORK_POLICY_PYTHONに利用可能なPythonを明示する。
+ * @precondition ローカルPythonを利用できる。
  * @stimulus 両Provider・Hash差・Host差・重複Key・構造差を渡す。
  * @observation 固定結果の真偽値とProcess終了を取得する。
  * @oracle 正規形だけ受理し、設定不正は固定Hostへfallbackしない。
  * @cleanup Processを同期joinしBytecodeを生成しない。
  * @boundary 自己生成値と既存Source、外部通信0。
  */
-test("Python Proxyは同じ正規形とHashを受理し不正設定を起動前に拒否する", {
-  skip: process.env.CRDD_NETWORK_POLICY_PYTHON
-    ? false
-    : "明示Pythonを用いる限定確認で実施",
-}, () => {
+test("Host Process: Python Proxyは同じ正規形とHashを受理し不正設定を起動前に拒否する", (context) => {
+  const python = resolveHostTestPython();
+  if (!python) return context.skip("Python が見つからないため未実施");
   const policies = ["codex", "claude"].map((provider) => {
     const ready = prepareDockerNetworkPolicy(provider, [
       "registry.npmjs.org",
@@ -143,8 +138,8 @@ for policy in policies:
  accepted.append(True)
  for host in ('127.1','2130706433','0x7f000001','0x08080808','0177.0.0.1','1.2.3','123.example','1password.example'):
   changed=dict(policy,allowedHosts=sorted(set(policy['allowedHosts']+[host])))
-  payload=json.dumps([1,'repository_ai_execution',policy['provider'],changed['allowedHosts'],443,'CONNECT'],separators=(',',':'))
-  changed['policyHash']=hashlib.sha256(b'crdd-docker-network-policy-v1\\0'+payload.encode('ascii')).hexdigest()
+  payload=json.dumps(['repository_ai_execution',policy['provider'],changed['allowedHosts'],443,'CONNECT'],separators=(',',':'))
+  changed['policyHash']=hashlib.sha256(b'crdd-docker-network-policy\\0'+payload.encode('ascii')).hexdigest()
   try:
    module['read_network_policy'](json.dumps(changed),policy['provider'])
    assert host in ('123.example','1password.example')
@@ -169,22 +164,18 @@ assert invalid['NETWORK_POLICY_VALID'] is False and not invalid['ALLOWED_HOSTNAM
 assert invalid['main']()==2
 print(json.dumps({'accepted':accepted,'invalidRejected':True}))
 `;
-  const result = spawnSync(
-    process.env.CRDD_NETWORK_POLICY_PYTHON as string,
-    ["-I", "-B", "-c", program, source],
-    {
-      input: JSON.stringify(policies),
-      encoding: "utf8",
-      timeout: 10_000,
-      maxBuffer: 16_384,
-      windowsHide: true,
-      env: {
-        SystemRoot: process.env.SystemRoot,
-        CRDD_PROXY_PROFILE: "codex",
-        CRDD_PROXY_NETWORK_POLICY: undefined,
-      },
+  const result = spawnSync(python, ["-I", "-B", "-c", program, source], {
+    input: JSON.stringify(policies),
+    encoding: "utf8",
+    timeout: 10_000,
+    maxBuffer: 16_384,
+    windowsHide: true,
+    env: {
+      SystemRoot: process.env.SystemRoot,
+      CRDD_PROXY_PROFILE: "codex",
+      CRDD_PROXY_NETWORK_POLICY: undefined,
     },
-  );
+  });
   assert.equal(result.error, undefined);
   assert.equal(result.status, 0, result.stderr);
   const lines = result.stdout.trim().split(/\r?\n/u);

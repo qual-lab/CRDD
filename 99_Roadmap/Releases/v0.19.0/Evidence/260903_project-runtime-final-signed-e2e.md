@@ -35,7 +35,7 @@ v0.19.0の固定Runtimeは、署名済みRecovery Matrix、4経路、認証済�
 | Repository Checker | Error 0、Warning 0 |
 | 最終独立監査 | Critical 0、Major 0、Minor 0 |
 
-機械可読な閉集合結果と再識別用ハッシュは、同名の[JSON記録](2026-09-03_Project_Runtime_Final_Signed_E2E.json)に保持する。元のRuntime記録そのものはGit管理外であり、Provider出力、確認値、秘密情報、Host絶対PathまたはRecovery Authorityを本記録へ転記していない。
+機械可読な閉集合結果と再識別用ハッシュは、同名の[旧参照][JSON記録](2026-09-03_Project_Runtime_Final_Signed_E2E.json)に保持する。元のRuntime記録そのものはGit管理外であり、Provider出力、確認値、秘密情報、Host絶対PathまたはRecovery Authorityを本記録へ転記していない。
 
 ## 未評価範囲
 

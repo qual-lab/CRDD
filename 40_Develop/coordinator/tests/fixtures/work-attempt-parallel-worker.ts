@@ -9,11 +9,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { installWorkAttemptIsolationFixture } from "../support/work-attempt-isolation.ts";
+import { createTestRepositoryEnvironment } from "../support/repository-environment.ts";
 
 const [root, workspaceId, taskId, attemptId, pauseRole] = process.argv.slice(2);
 const fixtureParent = path.resolve(
   import.meta.dirname,
-  "../../../../.crdd/tests",
+  "../../../../.crdd-tmp/tests",
 );
 assert.ok(
   process.send &&
@@ -76,6 +77,7 @@ try {
   };
   const started = await evaluateWorkspaceHead(
     access,
+    createTestRepositoryEnvironment(access.root.directory),
     workspaceId,
     controller.signal,
     () => ({ status: "allowed", access }),

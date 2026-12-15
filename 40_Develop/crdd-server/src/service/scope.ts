@@ -57,26 +57,6 @@ export function observeLocalGitPrincipal(
     : { status: "unknown" };
 }
 
-/** 単体のWorkspace操作を起動対象と現在のManifestへ結び付ける。 @trace ARCH-000012 ARCH-000017 */
-export function resolveLocalWorkspaceAccess(
-  repositoryRoot: string,
-  repositoryId: string,
-  signal: AbortSignal,
-) {
-  const verified = getRepository(repositoryRoot);
-  if (verified.status !== "completed") return null;
-  const binding = readLocalManifestBinding(repositoryRoot, repositoryId);
-  if (binding.status !== "ready") return null;
-  return {
-    ownerRoot: repositoryRoot,
-    projectId: binding.manifest.projectId,
-    authorize: () =>
-      !signal.aborted &&
-      resolveVerifiedRepositoryRoot(verified.capability) === repositoryRoot &&
-      binding.isCurrent(),
-  };
-}
-
 /** 起動先の対象を確定し、後段が同じManifestかを再確認できるようにする。 */
 export function readLocalManifestBinding(
   root: string,
@@ -153,7 +133,7 @@ export function deriveWorkObservationBinding(
   origin: string,
 ) {
   return createHash("sha256")
-    .update("crdd-work-observation/v1\0")
+    .update("crdd-work-observation\0")
     .update(JSON.stringify([storageBinding, origin]))
     .digest("hex");
 }
@@ -226,8 +206,10 @@ export function createSharedWorkObservationScope(
 ): WorkObservationScope {
   return () => {
     if (!serverIsCurrent()) return null;
-    const admitted = readRegisteredWorkObservationTargets(accessRoot);
-    if (!admitted) return null;
+    const read = readRegisteredWorkObservationTargets(accessRoot);
+    // 観測不能・変化はこの巡回を止める。本人を持たないため失効はない。
+    if (read.status !== "completed") return null;
+    const admitted = read.value;
     const isCurrent = () => serverIsCurrent() && admitted.isCurrent();
     const targets: WorkObservationTarget[] = [];
     for (const {
@@ -304,8 +286,8 @@ export function createSharedWorkDispatchRepositories(
   return () => {
     if (!serverIsCurrent()) return [];
     const registered = readRegisteredWorkDispatchTargets(accessRoot);
-    if (!registered) return [];
-    return registered.targets.flatMap(({ repositoryId, directory }) => {
+    if (registered.status !== "completed") return [];
+    return registered.value.targets.flatMap(({ repositoryId, directory }) => {
       if (!repositoryScope(directory)) return [];
       try {
         const repository = getRepository(directory, "placement");

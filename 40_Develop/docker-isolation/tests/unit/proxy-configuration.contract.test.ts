@@ -40,7 +40,7 @@ function request(
     kind: "container",
     key: "client",
     name: "crdd-codex-0123456789abcdef",
-    ownershipLabel: "crdd.coordinator.runtime=0123456789abcdef",
+    ownershipLabel: "crdd.executor.runtime=0123456789abcdef",
     image: assets.fixedImageDigest,
     argv: ["synthetic"],
     environment: { HOME: "/provider-home" },
@@ -57,7 +57,6 @@ function request(
     seccomp: null,
   };
   return {
-    managementDirectory: "C:\\fixture\\management",
     proxy: {
       resource: "proxy",
       clients: ["client"],
@@ -147,10 +146,9 @@ test("通信構成は同じ入力からPolicyとProxy環境を生成し後発変
   );
   const allowed = ["auth.openai.com", "chatgpt.com", "registry.npmjs.org"];
   const hash = createHash("sha256")
-    .update("crdd-docker-network-policy-v1\0")
+    .update("crdd-docker-network-policy\0")
     .update(
       JSON.stringify([
-        1,
         "repository_ai_execution",
         "codex",
         allowed,
@@ -291,7 +289,6 @@ test("固定Image制約はCatalogで一致し未知Imageと条件差を拒否す
     assert.equal(Object.isFrozen(profile), true);
     assert.equal(Object.isFrozen(profile.entrypoints), true);
     const input: IsolationRequest = {
-      managementDirectory: original.managementDirectory,
       resources: [{ ...client, ...row, network: null }],
       steps: [
         {

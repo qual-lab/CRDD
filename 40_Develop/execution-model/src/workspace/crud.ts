@@ -34,6 +34,7 @@ import {
 } from "../store/lock.ts";
 import {
   directoryIdentity,
+  isWorkRecordFileName,
   observeWorkPreparationDirectories,
   observeWorkRecords,
   observeWorkStorageArea,
@@ -378,6 +379,7 @@ export function readWorkspaceObjectiveOwner(
     | Readonly<{ id: string; paused: boolean; first: QueueItem }>
     | undefined;
   for (const file of fs.readdirSync(store.objectives)) {
+    if (!isWorkRecordFileName(file)) continue;
     if (file.endsWith(".json.pending")) {
       const id = path.basename(file, ".json.pending");
       if (!usableRecordId(id)) throw new Error("objective_record_unconfirmed");
@@ -554,8 +556,10 @@ function writeInWorkspace<T>(
   authorized: () => boolean,
   mutate: (isCurrent: () => boolean) => T,
   preparedStoreIsCurrent?: () => boolean,
+  includeRegistration = false,
 ): WorkspaceWriteOutcome<T> {
   let lock: Lock | undefined;
+  let registrationLock: Lock | undefined;
   let started = false;
   let publishable: (() => boolean) | undefined;
   let deferredReferences: readonly LockReference[] = [];
@@ -596,31 +600,66 @@ function writeInWorkspace<T>(
         return store.check() ? busy("workspace_busy") : failed();
       }
       lock = acquired.lock;
+      if (includeRegistration) {
+        // 実行枠→登録の順で取り、Isolationの作成・破棄と排他する。待たない。
+        const registration = acquireWorkScopeLock(
+          store,
+          "workspace-registration",
+          "repository",
+        );
+        if (registration.status !== "acquired") {
+          const finished = finishWorkLock(lock);
+          lock = undefined;
+          const contended = isWorkLockContention(registration);
+          // 実行枠の解放と登録の取得のどちらも確かめられない場合は、両方の参照を返す（R5）。
+          const references = [
+            ...(finished.status !== "released" ? [finished.reference] : []),
+            ...(!contended && registration.reference
+              ? [registration.reference]
+              : []),
+          ];
+          if (finished.status !== "released" || !contended)
+            return unconfirmedWorkspaceWrite(started, [
+              ...references,
+              ...deferredReferences,
+            ]);
+          if (authorized() !== true) return blocked("not_authorized");
+          return store.check() ? busy("workspace_busy") : failed();
+        }
+        registrationLock = registration.lock;
+      }
       storageCurrent = preparedStoreIsCurrent
         ? () => store.check() && preparedStoreIsCurrent()
         : store.check;
     }
     publishable = () => current() && storageCurrent();
+    const held = () =>
+      (!lock || lock.assertLive()) &&
+      (!registrationLock || registrationLock.assertLive());
     if (!current()) result = blocked("not_authorized");
-    else if (!storageCurrent() || (lock && !lock.assertLive()))
-      result = failed();
+    else if (!storageCurrent() || !held()) result = failed();
     else {
       started = true;
-      const value = mutate(
-        () => publishable?.() === true && (!lock || lock.assertLive()),
-      );
-      result =
-        publishable() && (!lock || lock.assertLive()) ? done(value) : failed();
+      const value = mutate(() => publishable?.() === true && held());
+      result = publishable() && held() ? done(value) : failed();
     }
   } catch (error) {
     if (error instanceof WorkspaceMutationLockUnconfirmed)
       deferredReferences = error.references;
     result = failed();
   }
-  if (lock) {
-    const finished = finishWorkLock(lock);
-    if (finished.status !== "released") return failed(finished.reference);
+  // 登録→実行枠の順に解放を試み、解放を確かめられなかった全てのロックの参照を返す（R5）。
+  const unreleased: LockReference[] = [];
+  for (const held of [registrationLock, lock]) {
+    if (!held) continue;
+    const finished = finishWorkLock(held);
+    if (finished.status !== "released") unreleased.push(finished.reference);
   }
+  if (unreleased.length > 0)
+    return unconfirmedWorkspaceWrite(started, [
+      ...unreleased,
+      ...deferredReferences,
+    ]);
   if (result.status === "done") {
     try {
       if (!publishable?.()) return failed();
@@ -637,9 +676,23 @@ export function runAuthorizedWorkWorkspaceMutation<T>(
   workspaceId: string,
   authorized: () => boolean,
   mutate: (isCurrent: () => boolean) => T,
+  options?: Readonly<{
+    /**
+     * 実行枠に続けて、Isolationの作成・破棄と同じ登録の排他（workspace-registration）も待たずに取る。
+     * Directの手元のコピー（子の管理領域）を変える操作が使う。保存の準備前は登録が起こり得ないため取らない。
+     */
+    includeRegistration?: boolean;
+  }>,
 ): WorkspaceMutation<T> {
   return toPublicWorkspaceMutation(
-    writeInWorkspace(directory, workspaceId, authorized, mutate),
+    writeInWorkspace(
+      directory,
+      workspaceId,
+      authorized,
+      mutate,
+      undefined,
+      options?.includeRegistration === true,
+    ),
   );
 }
 
@@ -854,7 +907,7 @@ function workspaceHasUnfinishedWork(
     [
       store.tasks,
       (file: string, id: string) =>
-        loadTask(file, id, true).task.attempts.some(
+        loadTask(file, id, "include_deleting").task.attempts.some(
           (a) => a.workspaceId === workspaceId && isIncompleteTaskAttempt(a),
         ),
     ],
@@ -871,6 +924,7 @@ function workspaceHasUnfinishedWork(
     ],
   ] as const) {
     for (const name of fs.readdirSync(directory)) {
+      if (!isWorkRecordFileName(name)) continue;
       const pending = name.endsWith(".json.pending");
       const suffix = pending ? ".json.pending" : ".json";
       const id = path.basename(name, suffix);
@@ -1160,7 +1214,7 @@ export function registerWaitingAttempt(
       !absent(`${file}.pending`)
     )
       throw new Error("work_or_queue_pending");
-    const current = loadTask(file, item.taskId).task.attempts.find(
+    const current = loadTask(file, item.taskId, store).task.attempts.find(
       (a) => a.id === item.attemptId,
     );
     if (

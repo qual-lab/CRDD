@@ -11,14 +11,15 @@ import fs from "node:fs";
 import test from "node:test";
 import { readCurrentAccess } from "../../../src/authorization/current.ts";
 import { readManagementState } from "../../../src/authorization/management.ts";
-import { readHostInitializationState } from "../../../src/initialization/state.ts";
 import {
   registerRepository,
   registerUser,
   unregisterRepository,
+  updateGitHubAccountLink,
   updateUserName,
   updateUserRole,
 } from "../../../src/index.ts";
+import { readHostInitializationState } from "../../../src/initialization/state.ts";
 import { parseAccessManagementState } from "../../../src/storage/parse.ts";
 import {
   ordinaryChange,
@@ -27,15 +28,96 @@ import {
 } from "../../../src/storage/store.ts";
 import {
   acceptInvitation,
+  linkAccountFromHost,
   readAccount,
   readAdministratorFromHost,
-  linkAccountFromHost,
 } from "../../../src/user/account-link.ts";
 import {
   renewInvitation,
   saveUserRegistration,
 } from "../../../src/user/crud.ts";
 import { managementFixture } from "../storage/fixture.ts";
+
+test("GitHub連携は確認済みの本人と安定IDを保存し、未確定の解除を成功にしない", (t) => {
+  const { root, principals } = managementFixture(t);
+  const actor = principals.developer;
+  const link = (accountId: string) =>
+    updateGitHubAccountLink(
+      root,
+      actor,
+      { kind: "link", accountId, reserve: () => true },
+      () => true,
+    );
+  const before = readCurrent(root).bytes;
+  assert.equal(
+    updateGitHubAccountLink(
+      root,
+      actor,
+      {
+        kind: "link",
+        accountId: "51",
+        reserve: () => false,
+      },
+      () => true,
+    ).status,
+    "rejected",
+  );
+  assert.equal(link("access-token-not-an-id").status, "rejected");
+  assert.equal(
+    updateGitHubAccountLink(
+      root,
+      actor,
+      { kind: "link", accountId: "51", reserve: () => true },
+      () => false,
+    ).status,
+    "rejected",
+  );
+  assert.deepEqual(readCurrent(root).bytes, before);
+  const one = link("51");
+  const other = link("52");
+  assert.equal(one.status, "completed");
+  assert.equal(other.status, "completed");
+  assert.deepEqual(link("51"), one);
+  assert.notEqual(one.gitHubBindingId, other.gitHubBindingId);
+  const storedAccounts = () =>
+    readCurrent(root).state.users.find(({ userId }) => userId === actor.userId)
+      ?.accountLinks?.[0]?.gitHubAccounts;
+  const unlink = (principal = actor) =>
+    updateGitHubAccountLink(
+      root,
+      principal,
+      { kind: "unlink", gitHubBindingId: one.gitHubBindingId },
+      () => true,
+    );
+  assert.equal(unlink(principals.manager).status, "completed");
+  assert.deepEqual(storedAccounts(), [
+    { accountId: "51", gitHubBindingId: one.gitHubBindingId },
+    { accountId: "52", gitHubBindingId: other.gitHubBindingId },
+  ]);
+  const original = fs.renameSync;
+  const rename = t.mock.method(
+    fs,
+    "renameSync",
+    (...args: Parameters<typeof original>) => {
+      if (String(args[1]).endsWith("access-management.json"))
+        throw new Error("synthetic_unpublished");
+      return original(...args);
+    },
+  );
+  try {
+    assert.equal(unlink().status, "unavailable");
+    assert.equal(storedAccounts()?.length, 2);
+  } finally {
+    rename.mock.restore();
+  }
+  assert.equal(unlink().status, "completed");
+  assert.deepEqual(storedAccounts(), [
+    { accountId: "52", gitHubBindingId: other.gitHubBindingId },
+  ]);
+  const relinked = link("51");
+  assert.equal(relinked.status, "completed");
+  assert.notEqual(relinked.gitHubBindingId, one.gitHubBindingId);
+});
 
 test("公開読取りは本人を保存から照合し、文字列の主体では保存領域を開かない", (t) => {
   const { root, state } = managementFixture(t);
@@ -155,6 +237,7 @@ test("公開管理書込みは不正な主体を保存先を開く前に拒否�
       "repository.fixture",
       root.root,
       () => assert.fail("unauthorized_directory_observation"),
+      () => assert.fail("unauthorized_manifest_read"),
     ),
     unregisterRepository(root, key, revision, operation, "repository.fixture"),
   ];

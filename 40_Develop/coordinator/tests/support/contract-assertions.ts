@@ -80,9 +80,9 @@ export function restartRequestIdFixture(
   scopeSha256: string,
 ): string {
   return createHash("sha256")
+    .update("crdd-execution-model/docker-restart-request\0", "utf8")
     .update(
       JSON.stringify({
-        schema: "crdd-coordinator/docker-restart-request/v1",
         purpose: "docker_restart",
         repositoryBinding,
         identitySha256,

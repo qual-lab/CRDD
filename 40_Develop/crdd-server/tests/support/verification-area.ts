@@ -82,13 +82,16 @@ function resolveRepositoryRuntimeDataPathsFromValidatedRoot(
   )
     return null;
   const root = path.join(repositoryRoot, ".crdd");
+  // 試験の入出力と一時物は使い捨ての`.crdd-tmp`へ置き、`.crdd`の下に作らない。
+  const scratchRoot = path.join(repositoryRoot, ".crdd-tmp");
   return Object.freeze({
     repositoryRoot,
     root,
+    scratchRoot,
     config: path.join(root, "config"),
     workspaces: path.join(root, "workspaces"),
-    tests: path.join(root, "tests"),
-    temporary: path.join(root, "tmp"),
+    tests: path.join(scratchRoot, "tests"),
+    temporary: path.join(scratchRoot, "tmp"),
     locks: path.join(root, "lock"),
   });
 }
@@ -115,8 +118,16 @@ export function resolveRepositoryRuntimeDataPaths(capability: Repository) {
   const resolved =
     resolveRepositoryRuntimeDataPathsFromValidatedRoot(repositoryRoot);
   if (!resolved) return null;
-  const { root: internalRoot, ...publicPaths } = resolved;
-  if (path.dirname(internalRoot) !== resolved.repositoryRoot) return null;
+  const {
+    root: internalRoot,
+    scratchRoot: internalScratchRoot,
+    ...publicPaths
+  } = resolved;
+  if (
+    path.dirname(internalRoot) !== resolved.repositoryRoot ||
+    path.dirname(internalScratchRoot) !== resolved.repositoryRoot
+  )
+    return null;
   return Object.freeze(publicPaths);
 }
 
@@ -146,7 +157,7 @@ export function resolveRepositoryRuntimeDataPathsForInternalUse(
 }
 
 /**
- * private Rootと名前付き領域の既存境界をOwner内で観測する。
+ * 使い捨てRoot（`.crdd-tmp`）と名前付き領域の既存境界をOwner内で観測する。
  * @responsibility 利用側によるParent Rootの復元を不要にし、真正不存在と観測障害を分ける。
  * @trace ARCH-000011
  * @input capability: 検証済みRepository Root能力、area: 宣言済み領域名。
@@ -174,7 +185,8 @@ export function observeRepositoryRuntimeDataArea(
       });
     const directory = paths.tests;
     const identities: string[] = [];
-    for (const target of [paths.root, directory]) {
+    // 試験領域の親は使い捨ての`.crdd-tmp`であり、その実体と試験領域の境界を観測する。
+    for (const target of [paths.scratchRoot, directory]) {
       let metadata: fs.BigIntStats;
       try {
         metadata = fs.lstatSync(target, { bigint: true });

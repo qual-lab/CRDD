@@ -4,10 +4,9 @@
   "title": "CRDD Semantic Coverage Pilot Bundle",
   "type": "object",
   "additionalProperties": false,
-  "required": ["contract", "contractRevision", "stability", "semanticIrs", "coverage"],
+  "required": ["contract", "stability", "semanticIrs", "coverage"],
   "properties": {
     "contract": { "const": "crdd/semantic-coverage-pilot-bundle" },
-    "contractRevision": { "const": 0 },
     "stability": { "const": "pilot" },
     "semanticIrs": {
       "type": "array",
@@ -20,10 +19,9 @@
     "semanticIr": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["contract", "contractRevision", "stability", "subsystem", "sourceDocument", "sourceSha256", "meanings"],
+      "required": ["contract", "stability", "subsystem", "sourceDocument", "sourceSha256", "meanings"],
       "properties": {
         "contract": { "const": "crdd/semantic-ir-pilot" },
-        "contractRevision": { "const": 0 },
         "stability": { "const": "pilot" },
         "subsystem": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
         "sourceDocument": { "type": "string", "minLength": 1 },
@@ -48,10 +46,9 @@
     "coverage": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["contract", "contractRevision", "stability", "meanings"],
+      "required": ["contract", "stability", "meanings"],
       "properties": {
         "contract": { "const": "crdd/semantic-coverage-pilot" },
-        "contractRevision": { "const": 0 },
         "stability": { "const": "pilot" },
         "meanings": {
           "type": "array",

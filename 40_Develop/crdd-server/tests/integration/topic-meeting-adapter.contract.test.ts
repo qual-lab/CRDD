@@ -1,8 +1,8 @@
 /**
- * mcp:integration:topic-meetingの検証範囲を定義する。
+ * crdd-server:integration:topic-meetingの検証範囲を定義する。
  *
  * @packageDocumentation
- * @responsibility mcp:integration:topic-meetingが宣言する検証責務と終了後条件を所有する。
+ * @responsibility crdd-server:integration:topic-meetingが宣言する検証責務と終了後条件を所有する。
  * @trace CPR-IT-010
  * @trace CPR-IT-012
  * @trace RFD-IT-013
@@ -12,14 +12,7 @@
  * @boundary CPR-IT-012=Direct Boundary: MCP Tool Call→Domain保存故障の公開応答
  */
 import assert from "node:assert/strict";
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import {
@@ -28,7 +21,6 @@ import {
   readTopicMeetingList,
   type TopicMeetingAccess,
 } from "@qual-lab/crdd-document-model";
-import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
 import {
   readRecordWrite,
   topicMeetingToolNames,
@@ -40,6 +32,7 @@ import {
   MCP_COORDINATOR_PROTOCOL_VERSION,
   mcpToolErrorText,
 } from "../fixtures/sdk-request.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 const META = Object.freeze({
   "io.modelcontextprotocol/protocolVersion": MCP_COORDINATOR_PROTOCOL_VERSION,
@@ -354,7 +347,6 @@ test("全Topic／Meeting Toolは完全入力検査後だけRepositoryを解決�
     projectContext: {
       readPortfolio: async () => ({
         projects: [],
-        retainedAsSourceOfTruth: false as const,
       }),
     },
     recordOperations: () => {
@@ -419,7 +411,6 @@ test("全Topic／Meeting Toolは完全入力検査後だけRepositoryを解決�
       projectContext: {
         readPortfolio: async () => ({
           projects: [],
-          retainedAsSourceOfTruth: false as const,
         }),
       },
       topicMeetingRepositoryResolver: () => {
@@ -517,7 +508,8 @@ test("全Topic／Meeting Toolは完全入力検査後だけRepositoryを解決�
         assert.equal(mcpToolErrorText(fromOwner), "Tool execution failed");
       }
       // 実際のDocument Modelの一覧入力拒否は、同じ文言の内部例外と区別する。
-      const fixture = createRecordFixture("mcp-record-list-owner-");
+      const fixtureArea = createRecordFixture("mcp-record-list-owner-");
+      const fixture = fixtureArea.path;
       try {
         const kind = name === "crdd.list_topics" ? "topic" : "meeting";
         const owner =
@@ -530,7 +522,7 @@ test("全Topic／Meeting Toolは完全入力検査後だけRepositoryを解決�
         });
         assert.equal(mcpToolErrorText(result), "Invalid arguments");
       } finally {
-        rmSync(fixture, { recursive: true, force: true });
+        fixtureArea.cleanup();
       }
       // 旧容量境界は入力不正ではない。認可済み対象の解決まで進む。
       const beforeLongQuery = resolutions;
@@ -568,20 +560,12 @@ test("全Topic／Meeting Toolは完全入力検査後だけRepositoryを解決�
   }
 });
 
-/** 検証済みRepository内に現在の試験だけが所有する記録領域を作る。 @trace CPR-IT-012 */
-function createRecordFixture(prefix: string): string {
-  const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
-    import.meta.dirname,
-  );
-  const testArea = path.join(repositoryRoot, ".crdd", "tests");
-  for (const directory of [path.join(repositoryRoot, ".crdd"), testArea]) {
-    if (existsSync(directory)) {
-      const entry = lstatSync(directory);
-      assert.equal(entry.isSymbolicLink(), false);
-      assert.equal(entry.isDirectory(), true);
-    } else mkdirSync(directory);
-  }
-  return mkdtempSync(path.join(testArea, prefix));
+/**
+ * 検証済みRepository内に現在の試験だけが所有する記録領域を作る。
+ * 作成と清掃は同じ試験補助が確認した実体に限る。 @trace CPR-IT-012
+ */
+function createRecordFixture(prefix: string) {
+  return createRepositoryTestDirectory(prefix);
 }
 
 /**
@@ -597,7 +581,8 @@ function createRecordFixture(prefix: string): string {
  * @boundary MCP Tool Call→Domain操作→Repository保存のDirect Boundary。
  */
 test("MCPは入力拒否と保存中の内部故障を区別する", async () => {
-  const root = createRecordFixture("mcp-record-failure-");
+  const area = createRecordFixture("mcp-record-failure-");
+  const root = area.path;
   try {
     const topics = createTopicOperations(root);
     const meetings = createMeetingOperations(root);
@@ -607,7 +592,6 @@ test("MCPは入力拒否と保存中の内部故障を区別する", async () =>
         readPortfolio: async () =>
           Object.freeze({
             projects: Object.freeze([]),
-            retainedAsSourceOfTruth: false,
           }),
       },
       topicMeeting: {
@@ -805,7 +789,7 @@ test("MCPは入力拒否と保存中の内部故障を区別する", async () =>
       }
     }
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    area.cleanup();
   }
 });
 
@@ -905,7 +889,8 @@ function meeting() {
  * @boundary CPR-IT-010=Direct Boundary: mcp Test Source→対象契約
  */
 test("MCPからTopicを登録・一覧・取得・更新する", async () => {
-  const root = createRecordFixture("crdd-mcp-topic-");
+  const area = createRecordFixture("crdd-mcp-topic-");
+  const root = area.path;
   try {
     const topicMeeting = Object.freeze({
       topic: createTopicOperations(root),
@@ -916,7 +901,6 @@ test("MCPからTopicを登録・一覧・取得・更新する", async () => {
         readPortfolio: async () =>
           Object.freeze({
             projects: Object.freeze([]),
-            retainedAsSourceOfTruth: false,
           }),
       },
       topicMeeting,
@@ -949,7 +933,7 @@ test("MCPからTopicを登録・一覧・取得・更新する", async () => {
     );
     assert.equal(result(updated).result.isError, false);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    area.cleanup();
   }
 });
 
@@ -966,7 +950,8 @@ test("MCPからTopicを登録・一覧・取得・更新する", async () => {
  * @boundary CPR-IT-010=Direct Boundary: mcp Test Source→対象契約
  */
 test("MCPからMeeting Outcomeを処置してCloseする", async () => {
-  const root = createRecordFixture("crdd-mcp-meeting-outcome-");
+  const area = createRecordFixture("crdd-mcp-meeting-outcome-");
+  const root = area.path;
   try {
     const topicMeeting = Object.freeze({
       topic: createTopicOperations(root),
@@ -993,7 +978,6 @@ test("MCPからMeeting Outcomeを処置してCloseする", async () => {
           readPortfolio: async () =>
             Object.freeze({
               projects: Object.freeze([]),
-              retainedAsSourceOfTruth: false,
             }),
         },
         topicMeeting,
@@ -1002,7 +986,7 @@ test("MCPからMeeting Outcomeを処置してCloseする", async () => {
     assert.equal(result(response).result.isError, false);
     assert.equal(topicMeeting.meeting.get("MTG-000042")?.state, "closed");
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    area.cleanup();
   }
 });
 
@@ -1019,7 +1003,8 @@ test("MCPからMeeting Outcomeを処置してCloseする", async () => {
  * @boundary CPR-IT-010=Direct Boundary: mcp Test Source→対象契約
  */
 test("MCPからTopicを実在CHGへ昇格接続する", async () => {
-  const root = createRecordFixture("crdd-mcp-topic-promote-");
+  const area = createRecordFixture("crdd-mcp-topic-promote-");
+  const root = area.path;
   try {
     const topicMeeting = Object.freeze({
       topic: createTopicOperations(root),
@@ -1051,7 +1036,6 @@ test("MCPからTopicを実在CHGへ昇格接続する", async () => {
           readPortfolio: async () =>
             Object.freeze({
               projects: Object.freeze([]),
-              retainedAsSourceOfTruth: false,
             }),
         },
         topicMeeting,
@@ -1060,6 +1044,6 @@ test("MCPからTopicを実在CHGへ昇格接続する", async () => {
     assert.equal(result(response).result.isError, false);
     assert.equal(topicMeeting.topic.get("TOPIC-000042")?.state, "promoted");
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    area.cleanup();
   }
 });

@@ -1,8 +1,8 @@
 /**
- * Workbench助言用ProviderコマンドのRepository非共有境界を検証する。
+ * 下層の助言実行でProviderコマンドにRepositoryを渡さないことを検証する。
  *
  * @packageDocumentation
- * @responsibility Codex／ClaudeのCommand改訂2、Modelとalias種別・Catalog Identity、Schemaの安全な固定、標準入力・Toolなし・Sessionなしを検証する。
+ * @responsibility Codex／Claudeの起動計画、Modelとalias種別・Catalog Identity、Schemaの安全な固定、標準入力・Toolなし・Sessionなしを検証する。
  * @trace ERB-UT-023
  * @level UT
  * @scope coordinator、contract、node_process
@@ -11,19 +11,11 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { describeAdviceResultSchema } from "../../../ai-adapter/src/provider/advice-result.ts";
 import {
   planExecution,
   type ExecutionRequest,
 } from "@qual-lab/crdd-ai-adapter";
-import buildInputs from "../../../docker-isolation/images/build-inputs.json" with {
-  type: "json",
-};
-import {
-  describeDockerProviderAssets,
-  describeDockerProviderExecutionLocations,
-} from "../../../docker-isolation/src/image/assets.ts";
-import { codexAdviceProviderInitRequired } from "../../../docker-isolation/tests/support/cleanup.ts";
+import { describeIsolationConfiguration } from "@qual-lab/crdd-docker-isolation";
 
 /**
  * 新しい選定と結果Schemaを副作用なしで計画へ固定する。
@@ -31,7 +23,7 @@ import { codexAdviceProviderInitRequired } from "../../../docker-isolation/tests
  * @trace ERB-UT-023
  * @precondition 採用済みModelと合成Schemaだけを使用する。
  * @stimulus 種別不一致、旧入力、Proxy、Getter、toJSON、循環、非JSON値を渡す。
- * @observation 契約改訂2、Catalog Identity、blockedとhook回数。
+ * @observation 公開計画の項目集合、Catalog Identity、blockedとhook回数。
  * @oracle 無効入力は代替計画なし、hook実行0。
  * @cleanup N/A: 外部資源なし。
  * @boundary AI Adapterの公開計画受付。
@@ -82,7 +74,24 @@ test("選定種別を保持し実行可能な結果Schemaと旧入力を拒否�
     };
     const ready = planExecution(request);
     assert.equal(ready.status, "ready");
-    assert.equal(ready.plan?.contractRevision, 2);
+    assert.deepEqual(Object.keys(ready.plan).sort(), [
+      "allowedReferences",
+      "argv",
+      "boundary",
+      "catalogIdentity",
+      "command",
+      "environment",
+      "identifierKind",
+      "modelIdentifier",
+      "promptTransport",
+      "provider",
+      "purpose",
+      "reasoningEffort",
+      "resultContext",
+      "resultTransport",
+      "sessionPersistenceAllowed",
+      "toolsAllowed",
+    ]);
     assert.equal(ready.plan?.identifierKind, modelSelection.identifierKind);
     assert.match(ready.plan?.catalogIdentity ?? "", /^[a-f0-9]{64}$/u);
     for (const resultSchema of [
@@ -159,63 +168,19 @@ test("Codex助言をToolなし・Repository非共有の標準入力計画へ固�
         },
         allowedReferences: ["synthetic-reference"],
       },
-      describeDockerProviderExecutionLocations("codex", "alternate"),
+      describeIsolationConfiguration("codex").locations.alternate,
     ).plan ?? assert.fail("provider_execution_plan_not_ready");
 
   assert.equal(plan.provider, "codex");
   assert.equal(plan.modelIdentifier, "gpt-5.6-sol");
-  const distribution = {
-    ...buildInputs.codex.identity,
-    ...buildInputs.codex.adviceIdentity,
-    ...describeDockerProviderAssets("codex").alternateIdentity,
-  };
-  assert.equal(distribution.officialCliUnmodified, true);
-  assert.equal(
-    distribution.binarySha256,
-    "b93f6811d3f653f0fb83be4050d857fb9abbb111dfa2ce160563327daff7f306",
-  );
-  assert.equal("startupPatchSha256" in distribution, false);
-  const normal = describeDockerProviderAssets("codex").identity;
-  assert.equal(plan.command, distribution.executablePath);
-  assert.equal(
-    "binarySha256" in describeDockerProviderAssets("codex").alternateIdentity,
-    false,
-  );
+  // 助言用配布物の固定値（公式CLI無改変・binary Hash・別Image digest）と
+  // 助言Init要否の有限Oracleは、Docker Isolationの所有物として
+  // docker-isolation/tests/unit/capabilities.contract.test.ts「Codex助言用の配布物は公式CLIを無改変で使い別Imageへ固定する」で検証する。
+  const assets = describeIsolationConfiguration("codex").assets;
+  const normal = assets.identity;
+  assert.equal(plan.command, assets.alternateIdentity.executablePath);
+  assert.equal("binarySha256" in assets.alternateIdentity, false);
   assert.equal(plan.command, normal.executablePath);
-  assert.notEqual(
-    distribution.fixedImageDigest,
-    describeDockerProviderAssets("codex").fixedImageDigest,
-  );
-  assert.equal(
-    codexAdviceProviderInitRequired(
-      "workbench_advice",
-      distribution.fixedImageDigest,
-    ),
-    true,
-  );
-  for (const mode of ["boolean_probe", "isolated_task", "unknown"]) {
-    assert.equal(
-      codexAdviceProviderInitRequired(mode, distribution.fixedImageDigest),
-      false,
-    );
-  }
-  assert.equal(
-    codexAdviceProviderInitRequired(
-      "workbench_advice",
-      "sha256:843db607376a454cb7c901e76d4da1d168d6e384912366448df3363b42624d36",
-    ),
-    true,
-  );
-  for (const image of [
-    describeDockerProviderAssets("codex").fixedImageDigest,
-    null,
-    `sha256:${"0".repeat(64)}`,
-  ]) {
-    assert.equal(
-      codexAdviceProviderInitRequired("workbench_advice", image),
-      false,
-    );
-  }
   assert.equal(plan.argv.includes("features.code_mode=true"), true);
   assert.equal(
     plan.argv.filter(
@@ -274,7 +239,7 @@ test("Claude助言をSchema付き・Toolなしの標準入力計画へ固定す�
         },
         allowedReferences: ["synthetic-reference"],
       },
-      describeDockerProviderExecutionLocations("claude", "primary"),
+      describeIsolationConfiguration("claude").locations.primary,
     ).plan ?? assert.fail("provider_execution_plan_not_ready");
 
   assert.equal(plan.provider, "claude");
@@ -291,10 +256,8 @@ test("Claude助言をSchema付き・Toolなしの標準入力計画へ固定す�
     false,
   );
   assert.equal(plan.argv.includes("--json-schema"), true);
-  assert.deepEqual(
-    JSON.parse(plan.argv[plan.argv.indexOf("--json-schema") + 1] ?? "null"),
-    describeAdviceResultSchema(),
-  );
+  // --json-schemaの値と助言結果Schemaのexact一致はAI Adapterの所有物として
+  // ai-adapter/tests/unit/provider/advice-result.contract.test.ts「Claude助言計画は助言結果Schemaだけを渡す」で検証する。
   const callerSchema = Object.freeze({ type: "string", maxLength: 17 });
   const callerPlan = planExecution({
     provider: "claude",
@@ -345,7 +308,7 @@ test("ProviderコマンドにPrompt本文やWorkspace Pathを埋め込まない"
         },
         allowedReferences: ["synthetic-reference"],
       },
-      describeDockerProviderExecutionLocations("codex", "alternate"),
+      describeIsolationConfiguration("codex").locations.alternate,
     ).plan ?? assert.fail("provider_execution_plan_not_ready"),
     planExecution(
       {
@@ -359,7 +322,7 @@ test("ProviderコマンドにPrompt本文やWorkspace Pathを埋め込まない"
         },
         allowedReferences: ["synthetic-reference"],
       },
-      describeDockerProviderExecutionLocations("claude", "primary"),
+      describeIsolationConfiguration("claude").locations.primary,
     ).plan ?? assert.fail("provider_execution_plan_not_ready"),
   ]) {
     const commandLine = [plan.command, ...plan.argv].join(" ");

@@ -1,8 +1,8 @@
 /**
- * mcp:system:streamable-httpの検証範囲を定義する。
+ * crdd-server:system:streamable-httpの検証範囲を定義する。
  *
  * @packageDocumentation
- * @responsibility mcp:system:streamable-httpが所有する検証責務を実行する。
+ * @responsibility crdd-server:system:streamable-httpが所有する検証責務を実行する。
  * @trace EST-ST-003
  * @level ST
  * @scope mcp、project、runtime、http、transport
@@ -24,7 +24,7 @@ import {
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
 import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
-import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 import {
   closeRejectedSharedBody,
   matchesPublicDeploymentHeaders,
@@ -47,6 +47,7 @@ import {
   syntheticSharedEnvironment,
 } from "../support/access-store.ts";
 import { asMcpFixtureFactory } from "../support/mcp-factory.ts";
+import { testWorkbenchAssetEnvironment } from "../support/workbench-assets.ts";
 
 const TOKEN = "local-development-token-0123456789abcdef";
 const META = Object.freeze({
@@ -72,7 +73,7 @@ test("公式SDK ClientはHTTPのdiscover・一覧・実行と未登録Toolの拒
       projectContext: {
         readPortfolio: async () => {
           reads += 1;
-          return { projects: [], retainedAsSourceOfTruth: false };
+          return { projects: [] };
         },
       },
     }),
@@ -208,11 +209,15 @@ test("共有HTTPの接続案内は認証後に公開Toolと送信の流れを返
     assert.ok(instructions);
     assert.match(instructions, /対象の repositoryId を明示/u);
     assert.match(instructions, /本人の資格で登録済みの送信先へ送ります/u);
-    assert.doesNotMatch(instructions, /送信はWorkbenchで本人が行います/u);
+    assert.doesNotMatch(instructions, /本人に送信先を確認してから/u);
     const listing = await client.listTools();
     const advisedTools: readonly string[] =
       instructions.match(/crdd\.[a-z_]+/gu) ?? [];
     assert.ok(advisedTools.includes("crdd.push_workspace"));
+    assert.equal(
+      advisedTools.includes("crdd.get_current_access"),
+      listing.tools.some((tool) => tool.name === "crdd.get_current_access"),
+    );
     assert.ok(advisedTools.includes("crdd.get_decision"));
     assert.ok(advisedTools.includes("crdd.list_decisions"));
     assert.ok(!advisedTools.includes("crdd.request_decision"));
@@ -243,9 +248,9 @@ test("共有MCP設定Readerは当該Repositoryの閉設定だけを受理する"
   const root = resolveVerifiedRepositoryRootFromWorkingDirectory(
     import.meta.dirname,
   );
-  const parent = path.join(root, ".crdd", "tests");
-  fs.mkdirSync(parent, { recursive: true });
-  const fixture = fs.mkdtempSync(path.join(parent, "mcp-config-"));
+  const parent = path.join(root, ".crdd-tmp", "tests");
+  const area = createRepositoryTestDirectory("mcp-config-");
+  const fixture = area.path;
   assert.equal(path.dirname(fixture), parent);
   try {
     assert.equal(
@@ -407,8 +412,7 @@ test("共有MCP設定Readerは当該Repositoryの閉設定だけを受理する"
       /mcp_server_configuration_invalid/u,
     );
   } finally {
-    fs.rmSync(fixture, { recursive: true, force: true });
-    assert.equal(fs.existsSync(fixture), false);
+    area.cleanup();
   }
 });
 
@@ -563,7 +567,7 @@ function startPortfolioHttp(
         readPortfolio: async (_target, signal) => {
           assert.ok(signal);
           await onRead(signal);
-          return { projects: [], retainedAsSourceOfTruth: false };
+          return { projects: [] };
         },
       },
     }),
@@ -746,6 +750,7 @@ test("単体の公開入口はHTTP APIを開始し、HTTPではMCPを公開し�
     ["--import", hook, entry, "--port", "0"],
     {
       cwd: path.dirname(entry),
+      env: { ...process.env, ...testWorkbenchAssetEnvironment },
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     },
@@ -755,7 +760,7 @@ test("単体の公開入口はHTTP APIを開始し、HTTPではMCPを公開し�
     const health = await fetch(`http://127.0.0.1:${port}/health`);
     assert.equal(health.status, 200);
     assert.deepEqual(await health.json(), {
-      contract: "crdd/server/health/v1",
+      contract: "crdd/server/health",
       status: "ready",
       mode: "repository",
     });
@@ -806,7 +811,7 @@ test("共有Serverの配布入口は未設定Rootと不正TransportをEffect前�
   );
   const missing = path.resolve(
     import.meta.dirname,
-    "../../../../.crdd/tests",
+    "../../../../.crdd-tmp/tests",
     `mcp-launch-missing-${randomUUID()}`,
   );
   assert.equal(fs.existsSync(missing), false);
@@ -853,23 +858,17 @@ test("共有Serverの配布入口は既存Rootの未設定と不正材料を変�
   const repository = resolveVerifiedRepositoryRootFromWorkingDirectory(
     path.resolve(import.meta.dirname, "../../../.."),
   );
-  const parent = path.join(repository, ".crdd", "tests");
-  fs.mkdirSync(parent, { recursive: true });
-  assert.equal(fs.realpathSync.native(parent), parent);
+  // 共有Rootの指定値だけに使う。作成は試験補助が実体を確認してから行う。
+  const parent = path.join(repository, ".crdd-tmp", "tests");
   const entry = fileURLToPath(
     new URL("../../../../template/tools/crdd-server.ts", import.meta.url),
   );
   const oauth = syntheticSharedEnvironment(parent);
   for (const mode of ["fresh", "corrupt", "pending", "replace"] as const) {
-    const directory = fs.mkdtempSync(
-      path.join(parent, "mcp-launch-invalid-state-"),
-    );
-    t.after(() => {
-      assert.equal(path.dirname(directory), parent);
-      assert.equal(fs.lstatSync(directory).isSymbolicLink(), false);
-      fs.rmSync(directory, { recursive: true });
-      assert.equal(fs.existsSync(directory), false);
-    });
+    const area = createRepositoryTestDirectory("mcp-launch-invalid-state-");
+    const directory = area.path;
+    assert.equal(path.dirname(directory), parent);
+    t.after(() => area.cleanup());
     const { directory: root } = prepareAccessStore(directory);
     if (mode !== "fresh") {
       const name =

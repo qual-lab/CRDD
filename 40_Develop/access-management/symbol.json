@@ -1,6 +1,5 @@
 {
   "contract": "crdd/reality-symbol-manifest",
-  "contractRevision": 1,
   "subsystem": "access-management",
   "symbols": [
     {
@@ -20,6 +19,14 @@
       ]
     },
     {
+      "symbolId": "access-management.github-account-link",
+      "kind": "file",
+      "path": "src/user/github-account.ts",
+      "archIds": [
+        "ARCH-000013"
+      ]
+    },
+    {
       "symbolId": "access-management.test.integration.account-link",
       "kind": "test-suite",
       "path": "tests/integration/user/account-link.contract.test.ts",
@@ -30,7 +37,8 @@
         "RFD-IT-032"
       ],
       "verifies": [
-        "access-management.account-link"
+        "access-management.account-link",
+        "access-management.github-account-link"
       ]
     },
     {
@@ -415,7 +423,7 @@
       ]
     },
     {
-      "symbolId": "crdd-domain-library.test.integration.filesystem-store-root",
+      "symbolId": "access-management.test.integration.filesystem-store-root",
       "kind": "test-suite",
       "path": "tests/integration/filesystem-store-lock.contract.test.ts",
       "qaIds": [
@@ -426,12 +434,12 @@
       ],
       "verifies": [
         "access-management.public-api",
-        "domain-model.filesystem-store-root",
+        "access-management.filesystem-store-root",
         "access-management.storage-lock"
       ]
     },
     {
-      "symbolId": "domain-model.filesystem-store-root",
+      "symbolId": "access-management.filesystem-store-root",
       "kind": "file",
       "path": "src/initialization/root.ts",
       "archIds": [
@@ -439,7 +447,7 @@
       ]
     },
     {
-      "symbolId": "runtime-data.test.unit.path-resolver",
+      "symbolId": "access-management.test.unit.path-resolver",
       "kind": "test-suite",
       "path": "tests/unit/initialization/roots.contract.test.ts",
       "qaIds": [
@@ -450,7 +458,7 @@
       ],
       "verifies": [
         "access-management.initialization-host-root",
-        "runtime-data.source.src.core.runtime.data.contract"
+        "configuration-model.source.src.core.runtime.data.contract"
       ]
     }
   ]

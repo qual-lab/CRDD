@@ -13,11 +13,12 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { runTestCatalog } from "../../../src/index.ts";
+import { runTestCatalog } from "../../../src/cli/test-catalog.ts";
 import {
   getRepository,
   readWorkingChanges,
 } from "@qual-lab/crdd-version-control";
+import { createRepositoryTestDirectory } from "../../support/repository-test-directory.ts";
 
 const root = path.resolve(import.meta.dirname, "../../../../..");
 const cli = path.join(root, "40_Develop/checker/bin/checker.ts");
@@ -55,7 +56,7 @@ function invoke(args: readonly string[]) {
  * @cleanup 生成物なし、CLI終了確認。
  * @boundary Related 2 Blocks: Checker→Domain→台帳／Source読取り。
  */
-test("公開台帳入口は検査と選択を返すが試験を起動しない", () => {
+test("Host Process: 公開台帳入口は検査と選択を返すが試験を起動しない", () => {
   const inspection = invoke([]);
   assert.equal(inspection.status, 0, inspection.stderr + inspection.stdout);
   assert.equal(JSON.parse(inspection.stdout).status, "valid");
@@ -89,7 +90,7 @@ test("公開台帳入口は検査と選択を返すが試験を起動しない",
  * @cleanup N/A: 作成なし。
  * @boundary Direct Boundary: 公開API→入力検査。
  */
-test("台帳入口は不正引数と未検証Rootを拒否する", () => {
+test("Host Process: 台帳入口は不正引数と未検証Rootを拒否する", () => {
   for (const args of [
     ["--unknown"],
     ["--levels", "unknown"],
@@ -105,7 +106,7 @@ test("台帳入口は不正引数と未検証Rootを拒否する", () => {
   }
   const missing = invoke([
     "--root",
-    path.join(root, ".crdd/tests/not-created-catalog-root"),
+    path.join(root, ".crdd-tmp/tests/not-created-catalog-root"),
   ]);
   assert.equal(missing.status, 2);
   assert.match(missing.stderr, /repository_root_unverified/);
@@ -122,7 +123,7 @@ test("台帳入口は不正引数と未検証Rootを拒否する", () => {
  * @cleanup 同期CLIをjoinする。
  * @boundary Direct Boundary: 公開要求→Domain条件検査。
  */
-test("高負荷計画の必須条件不足を固定結果で返す", () => {
+test("Host Process: 高負荷計画の必須条件不足を固定結果で返す", () => {
   const result = invoke(["--all", "--levels", "longevity"]);
   assert.equal(result.status, 2);
   const value = JSON.parse(result.stdout);
@@ -143,7 +144,7 @@ test("高負荷計画の必須条件不足を固定結果で返す", () => {
  * @cleanup CLI終了、生成物なし。
  * @boundary Related 2 Blocks: 公開CLI→Domain計画。
  */
-test("全体計画は人間確認と専用実行条件を保持する", () => {
+test("Host Process: 全体計画は人間確認と専用実行条件を保持する", () => {
   const result = invoke([
     "--all",
     "--levels",
@@ -194,12 +195,10 @@ test("全体計画は人間確認と専用実行条件を保持する", () => {
  * @cleanup 自己生成Rootだけを削除し不存在確認。
  * @boundary Related 2 Blocks: Checker→Version Control→実Git。
  */
-test("公開計画はGit変更集合の全成分を保持する", () => {
-  const parent = path.join(root, ".crdd/tests");
-  fs.mkdirSync(parent, { recursive: true });
-  assert.equal(fs.lstatSync(path.join(root, ".crdd")).isSymbolicLink(), false);
-  assert.equal(fs.lstatSync(parent).isSymbolicLink(), false);
-  const fixture = fs.mkdtempSync(path.join(parent, "catalog-git-"));
+test("Host Process: 公開計画はGit変更集合の全成分を保持する", () => {
+  // 試験領域は実体を確かめた`.crdd-tmp/tests`の直下にだけ作り、同じ実体だけを片付ける。
+  const area = createRepositoryTestDirectory("catalog-git-");
+  const fixture = area.path;
   try {
     execFileSync("git", ["init", "--quiet", fixture], { windowsHide: true });
     // 現行台帳を検査可能なRootとして本体のbase観測を別途確認する。合成GitはVC入力の反証に限定する。
@@ -274,11 +273,6 @@ test("公開計画はGit変更集合の全成分を保持する", () => {
     assert.equal(JSON.parse(output).effectIssued, false);
     assert.deepEqual(JSON.parse(output).changedPaths, expectedPaths);
   } finally {
-    assert.equal(
-      path.dirname(fs.realpathSync.native(fixture)),
-      fs.realpathSync.native(parent),
-    );
-    fs.rmSync(fixture, { recursive: true, force: true });
-    assert.equal(fs.existsSync(fixture), false);
+    area.cleanup();
   }
 });

@@ -22,16 +22,16 @@ import type {
   ResourceCleanupResult,
 } from "../cleanup/types.ts";
 import {
-  createDockerCliConfig,
   observeDockerDirectoryIdentity,
   observeDockerEmptyMountIdentity,
   observeDockerProtectedMountIdentity,
-  verifyDockerCliConfig,
 } from "../docker-cli/config.ts";
 import {
   type IsolationSettings,
   captureIsolationSettings,
   createDockerProcessEnvironment,
+  dockerCliConfigPath,
+  dockerCliFixedDirectory,
 } from "../docker-cli/environment.ts";
 import {
   type DockerCliTrustSnapshot,
@@ -44,13 +44,15 @@ import {
 } from "../docker-desktop/repair-session.ts";
 import {
   type OwnedCommandHandle,
-  startOwnedWindowsProcess,
+  startOwnedProcess,
 } from "../process/start.ts";
 import {
   captureIsolationCleanupRequest,
   captureIsolationRequest,
   classifyWorkspaceNestedMounts,
   containerCreation,
+  describeWorkspaceMaskTargets,
+  isBindMount,
   inspectIsolationResourceConfiguration,
   plannedResourceSnapshot,
 } from "./preparation.ts";
@@ -80,11 +82,7 @@ const ENGINE = "npipe:////./pipe/dockerDesktopLinuxEngine";
 const TERMINATION_GRACE_MS = 5_000;
 
 /** 固定用途とReviewerの覆いで異なるMount元の条件を区別する。 */
-type MountSourceKind =
-  | "directory"
-  | "protected"
-  | "emptyFile"
-  | "emptyDirectory";
+type MountSourceKind = "directory" | "protected" | "emptyFile";
 
 /** 固定用途の実体検査を広げず、Reviewerの覆いにだけ空条件を適用する。 */
 function observeMountSource(source: string, kind: MountSourceKind): string {
@@ -95,33 +93,23 @@ function observeMountSource(source: string, kind: MountSourceKind): string {
       return observeDockerProtectedMountIdentity(source);
     case "emptyFile":
       return observeDockerEmptyMountIdentity(source, "file");
-    case "emptyDirectory":
-      return observeDockerEmptyMountIdentity(source, "directory");
   }
 }
 
-/** 元ツリーにマスク先を作らず、既存の同種・非Link実体だけを受け付ける。 */
+/**
+ * 元ツリーに覆い先を作らず、既存の同種・非Link実体だけを受け付ける。
+ * フォルダの覆い先はフォルダ、ファイルの覆い先はファイルのままであることを確認する。
+ */
 function verifyWorkspaceNestedMountTargets(
   resource: Extract<
     IsolationRequest["resources"][number],
     { kind: "container" }
   >,
-  managementDirectory: string,
 ) {
-  const types = classifyWorkspaceNestedMounts(resource, managementDirectory);
-  const workspace = resource.mounts.find(({ target }) => target === "/work");
-  if (!workspace) return types;
-  for (const [mountTarget, mount] of types) {
-    if (mount.kind !== "mask") continue;
-    const relative = mountTarget.slice("/work/".length).split("/");
-    const target = path.join(workspace.source, ...relative);
-    if (
-      !observeDockerProtectedMountIdentity(target).startsWith(
-        `${mount.entryKind}:`,
-      )
-    )
+  const types = classifyWorkspaceNestedMounts(resource);
+  for (const { hostPath, kind } of describeWorkspaceMaskTargets(resource))
+    if (!observeDockerProtectedMountIdentity(hostPath).startsWith(`${kind}:`))
       throw Error("docker_isolation_reviewer_mask_target_invalid");
-  }
   return types;
 }
 
@@ -152,7 +140,6 @@ class IsolationPreparation implements PreparedIsolation {
         value as IsolationCleanupRequest,
       );
       this.request = Object.freeze({
-        managementDirectory: cleanup.managementDirectory,
         resources: [],
         steps: [],
         cleanupOrder: cleanup.cleanupOrder,
@@ -177,31 +164,26 @@ class IsolationPreparation implements PreparedIsolation {
         .isDirectory()
     )
       throw Error("docker_effect_working_directory_unavailable");
-    const locations = new Map<string, MountSourceKind>([
-      [request.managementDirectory, "directory"],
-    ]);
+    const locations = new Map<string, MountSourceKind>();
     for (const resource of request.resources) {
       if (resource.kind === "container") {
-        const nested = verifyWorkspaceNestedMountTargets(
-          resource,
-          request.managementDirectory,
-        );
+        const nested = verifyWorkspaceNestedMountTargets(resource);
         for (const mount of resource.mounts) {
+          // 空tmpfsはHost所在を持たないため、実体照合の対象にしない。
+          if (!isBindMount(mount)) continue;
           const entry = nested.get(mount.target);
-          const kind =
-            entry?.kind === "mask"
-              ? entry.entryKind === "file"
-                ? "emptyFile"
-                : "emptyDirectory"
-              : mount.target === "/work/.git" && mount.readOnly
+          const kind: MountSourceKind =
+            entry?.kind === "emptyFile"
+              ? "emptyFile"
+              : entry?.kind === "selfFile" ||
+                  (mount.target === "/work/.git" && mount.readOnly)
                 ? "protected"
                 : "directory";
           const previous = locations.get(mount.source);
           if (
             previous &&
             previous !== kind &&
-            ([previous, kind].includes("emptyFile") ||
-              [previous, kind].includes("emptyDirectory"))
+            [previous, kind].includes("emptyFile")
           )
             throw Error("docker_isolation_reviewer_mask_conflicting_source");
           locations.set(
@@ -256,14 +238,12 @@ class IsolationPreparation implements PreparedIsolation {
       { kind: "container" }
     >,
   ): void {
-    const types = verifyWorkspaceNestedMountTargets(
-      resource,
-      this.request.managementDirectory,
-    );
+    const types = verifyWorkspaceNestedMountTargets(resource);
     if (types.size === 0) return;
     const sources = new Set(
       resource.mounts
-        .filter(({ target }) => types.has(target))
+        .filter((mount) => types.has(mount.target))
+        .filter(isBindMount)
         .map(({ source }) => source),
     );
     for (const { path, kind, identity } of this.directories)
@@ -404,8 +384,6 @@ function runIsolation(
     notified = false,
     terminated = true;
   let active: OwnedCommandHandle | null = null;
-  let config: Readonly<{ directory: string; identity: string }> | null = null;
-  let configStarted = false;
   let observedElapsedMs = 0;
   let observedErrorCode: "ETIMEDOUT" | "ENOBUFS" | "PROCESS_FAILURE" | null =
     null;
@@ -483,12 +461,6 @@ function runIsolation(
     }
   }
 
-  /** 各要求直前に元CLI・Directory・自作configを再確認する。 */
-  function verify(): void {
-    owner.verify();
-    if (config) verifyDockerCliConfig(config.directory, config.identity);
-  }
-
   function verifyCleanupOwner(): void {
     if (
       owner.cleanupOnly &&
@@ -512,12 +484,9 @@ function runIsolation(
   ): Promise<CommandObservation | null> {
     if (!terminated)
       throw Error("docker_isolation_process_termination_unconfirmed");
-    verify();
-    const executionConfig = config;
-    if (!executionConfig) throw Error("docker_isolation_config_missing");
+    owner.verify();
     if (cancelled && (!cleaning || owner.cleanupOnly)) return null;
-    const systemRoot = owner.environment.SystemRoot;
-    if (!systemRoot) throw Error("docker_effect_working_directory_unavailable");
+    const workingDirectory = dockerCliFixedDirectory(owner.environment);
     verifyCleanupOwner();
     if (createdResourceKey) update(createdResourceKey, null, "unknown");
     const startedAt = performance.now();
@@ -525,13 +494,19 @@ function runIsolation(
     commandHandleObtained = false;
     responseObserved = false;
     exceptionCode = null;
-    const handle = startOwnedWindowsProcess(
+    const handle = startOwnedProcess(
       DOCKER_EXECUTABLE,
-      ["--host", ENGINE, "--config", executionConfig.directory, ...argv],
+      [
+        "--host",
+        ENGINE,
+        "--config",
+        dockerCliConfigPath(DOCKER_EXECUTABLE),
+        ...argv,
+      ],
       owner.environment,
       stdin,
       {
-        workingDirectory: path.win32.join(systemRoot, "System32"),
+        workingDirectory,
         interactive,
         stdoutLimitBytes,
         stderrLimitBytes,
@@ -951,37 +926,12 @@ function runIsolation(
         Object.freeze([...observations]),
       ]);
     } catch {
-      /* 必要通知のFailureを保持し、自作configの終了確認は続ける。 */
-    }
-    let configCleanupConfirmed = !configStarted;
-    if (
-      config &&
-      terminated &&
-      (owner.cleanupOnly ||
-        observations.every((r) => r.observation !== "unknown"))
-    ) {
-      try {
-        verify();
-        if (fs.readdirSync(config.directory).length !== 0)
-          throw Error("docker_isolation_config_nonempty");
-        fs.rmdirSync(config.directory);
-        try {
-          fs.lstatSync(config.directory);
-          configCleanupConfirmed = false;
-        } catch (error) {
-          configCleanupConfirmed =
-            (error as NodeJS.ErrnoException)?.code === "ENOENT";
-        }
-      } catch {
-        configCleanupConfirmed = false;
-      }
+      /* 必要通知のFailureは元の結果に保持する。 */
     }
     return Object.freeze({
       confirmed:
-        terminated &&
-        configCleanupConfirmed &&
-        observations.every((r) => r.observation !== "unknown"),
-      configCleanupConfirmed,
+        terminated && observations.every((r) => r.observation !== "unknown"),
+      configCleanupConfirmed: true,
       observations: Object.freeze(observations),
     });
   }
@@ -989,15 +939,13 @@ function runIsolation(
   const completion = Promise.resolve().then(
     async (): Promise<IsolationExecutionResult> => {
       try {
-        verify();
+        owner.verify();
         if (
           !cancelled &&
           (input.steps.length > 0 ||
             snapshot.resources.some((r) => r.request !== "not_issued"))
         ) {
           verifyCleanupOwner();
-          configStarted = true;
-          config = createDockerCliConfig(input.managementDirectory);
           const engine = await command(
             ["version", "--format", "{{.Server.Os}}"],
             input.setupTimeoutMs,
@@ -1177,7 +1125,7 @@ function runIsolation(
       } catch {
         outcome = Object.freeze({
           confirmed: false,
-          configCleanupConfirmed: false,
+          configCleanupConfirmed: true,
           observations: Object.freeze([]),
         });
       }

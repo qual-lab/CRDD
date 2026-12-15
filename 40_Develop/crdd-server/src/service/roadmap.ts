@@ -20,17 +20,20 @@ import {
 import {
   BrowserPrincipalRejected,
   GitHostLinkRequired,
+  observeLocalContentAccess,
   resolveSharedDevelopmentAccess,
   type SharedAccessSession,
 } from "../session/access.ts";
-import {
-  parseProjectContextDocument,
-  readVerifiedOwnerArtifact,
-} from "./project-context.ts";
-import { observeDirectoryIdentity, readLocalManifestBinding } from "./scope.ts";
+import { readVerifiedOwnerArtifact } from "./project-context.ts";
+import { observeDirectoryIdentity } from "./scope.ts";
 
 export type MilestoneRepositoryScope =
-  | Readonly<{ kind: "local"; directory: string; rootIsCurrent: () => boolean }>
+  | Readonly<{
+      kind: "local";
+      directory: string;
+      repository: Repository | null;
+      rootIsCurrent: () => boolean;
+    }>
   | Readonly<{
       kind: "shared";
       root: FilesystemStoreRoot;
@@ -134,7 +137,29 @@ async function readRepositoryMilestoneRoadmap(
   }
 }
 
-/** 認可済みリポジトリの版一覧または指定版を、REST・MCP共通の結果にする。 */
+/**
+ * 現在の版のリリース計画。版はマイルストーンのIDと一致するため、計画の側には持たない。
+ * @trace ARCH-000005
+ */
+export type MilestoneReleasePlan = Omit<
+  RepositoryReleaseProjection,
+  "targetVersion"
+>;
+
+/** 現在の版を指す計画だけを、対象の版を除いて返す。未構成・不正・別の版を指す計画はnull。 */
+function readMilestoneReleasePlan(
+  plan: ReleaseProjectionObservation | null,
+  milestoneId: string,
+): MilestoneReleasePlan | null {
+  if (plan?.projection?.targetVersion !== milestoneId) return null;
+  const { targetVersion: _targetVersion, ...releasePlan } = plan.projection;
+  return releasePlan;
+}
+
+/**
+ * 認可済みリポジトリの版一覧または指定版を、REST・MCP共通の結果にする。
+ * currentの指定では対象が常に現在の版のため、stateを返さない。
+ */
 async function readRepositoryMilestoneView(
   repositoryRoot: string,
   repositoryId: string,
@@ -162,6 +187,14 @@ async function readRepositoryMilestoneView(
   if (!milestone)
     return { status: "missing", reason: "milestone_not_found" } as const;
   const current = id === currentMilestoneId;
+  const releasePlan = current
+    ? readMilestoneReleasePlan(plan, milestone.milestoneId)
+    : null;
+  if (milestoneId === "current")
+    return {
+      status: "available",
+      value: { repositoryId, milestone, releasePlan },
+    } as const;
   return {
     status: "available",
     value: {
@@ -172,7 +205,7 @@ async function readRepositoryMilestoneView(
         : plan?.projection?.publishedBaseline === id
           ? "published_baseline"
           : "unspecified",
-      plan: current && plan?.projection?.targetVersion === id ? plan : null,
+      releasePlan,
     },
   } as const;
 }
@@ -188,6 +221,7 @@ export function bindLocalMilestoneRepository(
   return {
     kind: "local",
     directory,
+    repository,
     rootIsCurrent: () =>
       identity !== null &&
       repository !== null &&
@@ -215,45 +249,27 @@ export async function readRepositoryMilestones(
   try {
     assertActive();
     if (scope.kind === "local") {
-      const { directory } = scope;
+      const { directory, repository } = scope;
+      if (!repository || !scope.rootIsCurrent()) return unavailable;
+      const access = observeLocalContentAccess(
+        repository,
+        repositoryId,
+        signal,
+      );
+      if (access.status === "denied") return denied;
+      if (access.status !== "ready" || access.ownerRoot !== directory)
+        return unavailable;
       const assertReadable = () => {
         assertActive();
-        if (!scope.rootIsCurrent()) throw new Error("milestone_unavailable");
-      };
-      assertReadable();
-      const binding = readLocalManifestBinding(directory, repositoryId);
-      if (binding.status === "target_mismatch") return denied;
-      if (binding.status !== "ready" && binding.status !== "missing")
-        return unavailable;
-      const observeFallbackId = async () =>
-        parseProjectContextDocument(
-          await readVerifiedOwnerArtifact(
-            directory,
-            "PROJECT_CONTEXT.md",
-            assertReadable,
-          ),
-        ).repositoryId;
-      if (
-        binding.status === "missing" &&
-        (await observeFallbackId()) !== repositoryId
-      )
-        return denied;
-      const assertCurrent = async () => {
-        assertReadable();
-        if (
-          binding.status === "missing" &&
-          (await observeFallbackId()) !== repositoryId
-        )
-          throw new BrowserPrincipalRejected();
-        assertReadable();
-        if (!binding.isCurrent()) throw new Error("milestone_unavailable");
+        if (!scope.rootIsCurrent() || !access.authorize())
+          throw new Error("milestone_unavailable");
       };
       return await readRepositoryMilestoneView(
         directory,
         repositoryId,
         milestoneId,
         assertReadable,
-        assertCurrent,
+        assertReadable,
       );
     }
     const access = await resolveSharedDevelopmentAccess(

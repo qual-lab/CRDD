@@ -1,6 +1,8 @@
 /**
  * 異なる作業領域の試行が公開HTTPから独立して進むことを確認する。
- * @responsibility 公開HTTPから複数の作業領域を実行し、一方の失敗や取消が他方に伝播しないことを確認する。
+ * @responsibility 公開HTTPから始めた別作業領域の実行が互いに独立し、同じ調停の二Taskは同じ領域で依存順に進むことを確認する。
+ * @trace PRL-ST-001
+ * @trace PRL-ST-003
  * @trace PRL-ST-004
  * @trace PRL-ST-009
  * @level ST
@@ -15,12 +17,12 @@ import test, { type TestContext } from "node:test";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { waitForWorkTimer } from "@qual-lab/crdd-execution-model";
 import { fileURLToPath } from "node:url";
-import { parseExecutionActivityObservation } from "@qual-lab/crdd-coordinator";
+import type { AiHistoryPage } from "@qual-lab/crdd-coordinator";
 import { getRepository } from "@qual-lab/crdd-version-control";
-import { selectionConfig } from "../../../coordinator/tests/fixtures/ai-selection.ts";
-import type { WorkAttemptFixtureStage } from "../../../coordinator/tests/support/work-attempt-isolation.ts";
-import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
-import { activityReadOperation } from "../../src/transport/catalog.ts";
+import { selectionConfig } from "../support/ai-selection.ts";
+import type { WorkAttemptFixtureStage } from "../support/work-attempt-isolation.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
+import { aiHistoryOperations } from "../../src/transport/catalog.ts";
 import type { McpResponse } from "../../src/transport/mcp.ts";
 import {
   invokeMcpRequest,
@@ -34,6 +36,11 @@ type Event =
   | Readonly<{ kind: "mcp-result"; response: McpResponse }>
   | Readonly<{ kind: "objective-sequence-edited" }>
   | Readonly<{ kind: "objective-sequence-check-failed"; message: string }>
+  | Readonly<{
+      kind: "cleanup-held";
+      terminationRequests: number;
+      resourcesRemaining: number;
+    }>
   | Readonly<{
       kind: "before-effect";
       stages: readonly string[];
@@ -60,6 +67,7 @@ function startServer(
     | "before-effect"
     | "recovery-origin"
     | "recovery-observer"
+    | "hold-review-cleanup"
     | "objective-sequence"
     | "merge-conflict"
     | "admit-only"
@@ -117,6 +125,7 @@ function startServer(
   const send = (
     message:
       | "release"
+      | "release-cleanup"
       | "stop"
       | "recover"
       | Readonly<{ kind: "mcp"; frame: object }>
@@ -180,7 +189,6 @@ function startServer(
 }
 
 const repositoryId = "repository.parallel-fixture";
-const policyFile = ".crdd/config/external-send-policy.json";
 
 function setProvider(directory: string, provider: "codex" | "claude") {
   const config = selectionConfig();
@@ -233,32 +241,9 @@ function setupRepository(directory: string, mixedProviders = false) {
   fs.writeFileSync(
     path.join(config, "repository-manifest.json"),
     JSON.stringify({
-      schema: "crdd/repository-manifest/v2",
       repositoryId,
       projectId: "project.parallel-fixture",
-      displayName: "並列試行の試験",
       repositoryRole: "development",
-      capabilities: ["domain-model", "mcp-server"],
-      contextSurfaces: ["crdd-context"],
-      externalSendPolicy: "config/external-send-policy.json",
-    }),
-  );
-  const policy = JSON.parse(
-    fs.readFileSync(
-      new URL(
-        "../../../../template/.crdd/config/external-send-policy.example.json",
-        import.meta.url,
-      ),
-      "utf8",
-    ),
-  );
-  fs.writeFileSync(
-    path.join(directory, policyFile),
-    JSON.stringify({
-      ...policy,
-      enabled: true,
-      policyId: "server-parallel-fixture",
-      informationClassification: "public",
     }),
   );
   if (mixedProviders) {
@@ -286,7 +271,7 @@ function setupRepository(directory: string, mixedProviders = false) {
         )
         .join(""),
   );
-  git("add", "--force", "--", policyFile, "sample.txt", "PROJECT_CONTEXT.md");
+  git("add", "--force", "--", "sample.txt", "PROJECT_CONTEXT.md");
   git("commit", "--quiet", "-m", "fixture");
   return git("rev-parse", "HEAD");
 }
@@ -304,23 +289,36 @@ function publicApi(address: string) {
         cause,
       });
     });
+  const session = () =>
+    fetch(`${address}/api/session`, {
+      signal: AbortSignal.timeout(20_000),
+      redirect: "error",
+    });
   return {
     get: (resource: string) => request(resource),
-    session: () =>
-      fetch(`${address}/api/session`, {
-        signal: AbortSignal.timeout(20_000),
-        redirect: "error",
-      }),
-    post: (resource: string, body: object, actionToken?: string) =>
-      request(resource, {
+    session,
+    async post(resource: string, body: object, actionToken?: string) {
+      if (actionToken === undefined) {
+        const response = await session();
+        assert.equal(response.status, 200);
+        const state: { actionToken?: unknown } = await response.json();
+        assert.ok(
+          typeof state.actionToken === "string" &&
+            /^[A-Za-z0-9_-]{43}$/u.test(state.actionToken),
+          "the current server did not issue an action token",
+        );
+        actionToken = state.actionToken;
+      }
+      return request(resource, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Origin: address,
-          ...(actionToken && { "x-crdd-action-token": actionToken }),
+          "x-crdd-action-token": actionToken,
         },
         body: JSON.stringify(body),
-      }),
+      });
+    },
   };
 }
 
@@ -351,7 +349,7 @@ const options = {
 /** 競合したDirectを、公開操作と通常の単発試行だけで確定する。 @trace PRL-ST-004 */
 for (const surface of ["REST", "MCP stdio"] as const) {
   test(
-    `${surface}のマージ競合を単発Task・ステージ・コミットで解消する`,
+    `Windows Only: ${surface}のマージ競合を単発Task・ステージ・コミットで解消する`,
     options,
     async (t) => {
       const fixture = createRepositoryTestDirectory("server-work-parallel-");
@@ -453,11 +451,12 @@ for (const surface of ["REST", "MCP stdio"] as const) {
         );
         return status >= 400 ? result.details : result;
       };
+      // パスの作業領域（direct）が取り込み先、sourceWorkspaceIdが取り込み元。
       const merge = await perform(
-        `workspaces/${workspaceId}/merge`,
+        "workspaces/direct/merge",
         "merge_workspace",
-        { sourceCommit: sourceHead },
-        { workspaceId },
+        { sourceWorkspaceId: workspaceId, sourceCommit: sourceHead },
+        { workspaceId: "direct" },
         409,
       );
       assert.equal(merge.reason, "commit_merge_conflict");
@@ -679,7 +678,7 @@ async function exerciseParallel(
     : startServer(
         directory,
         "reviewer",
-        mode === "owner_loss" ? "recovery-origin" : undefined,
+        mode === "owner_loss" ? "recovery-origin" : "hold-review-cleanup",
       );
   children.push(left);
   const right = startServer(
@@ -782,6 +781,7 @@ async function exerciseParallel(
   const beforeSecond = facts(second);
   assert.ok(fs.existsSync(first.files.lease));
   let assertFirstAfterRecovery: (() => void) | undefined;
+  let firstCancellationRecords: ReturnType<typeof snapshotRecovery> = [];
   if (mode === "cancel") {
     const stop = await a.post(`${first.resource}/cancel`, {});
     assert.equal(stop.status, 202);
@@ -791,6 +791,40 @@ async function exerciseParallel(
       taskId: first.taskId,
       attemptId: first.attemptId,
     });
+    // 取消受付とは別に、Provider子の停止一回と資源削除の応答待ちを観測する。
+    const held = await left.waitFor("cleanup-held");
+    assert.equal(held.terminationRequests, 1);
+    assert.ok(held.resourcesRemaining > 0);
+    const pending = await first.state();
+    assert.equal(pending.state, "dispatching");
+    assert.equal(Object.hasOwn(pending, "outcome"), false);
+    assert.ok(fs.existsSync(first.files.lease));
+    firstCancellationRecords = snapshotRecovery(area, first.attemptId);
+    const pendingStages = firstCancellationRecords.map(({ name, bytes }) => {
+      const saved = JSON.parse(bytes.toString("utf8"));
+      if (name.startsWith("host-operation.")) {
+        assert.equal(saved.record.phase, "active");
+        assert.equal(saved.record.cleanup, "not_requested");
+        return "host";
+      }
+      const { executionSelection } = JSON.parse(saved.operation.identityJson);
+      if (executionSelection.role === "independent_reviewer") {
+        assert.equal(saved.operation.phase, "executing");
+        assert.equal(saved.operation.lease, "held");
+        assert.equal(saved.operation.outcome, null);
+      } else if (executionSelection.role === "executor") {
+        // 先行段のHome解放は、試行全体のHost回収やDocker終端ではない。
+        assert.equal(saved.operation.phase, "settling");
+        assert.equal(saved.operation.lease, "released");
+      }
+      return executionSelection.role;
+    });
+    assert.deepEqual(pendingStages.sort(), [
+      "executor",
+      "host",
+      "independent_reviewer",
+    ]);
+    await left.send("release-cleanup");
     await left.send("release");
   } else {
     const [task] = facts(first);
@@ -930,7 +964,25 @@ async function exerciseParallel(
     assert.equal(saved.attempts[0].id, attempt.attemptId);
     assert.equal(saved.attempts[0].outcome, expected);
   };
-  if (mode === "cancel") await finished(first, "cancelled");
+  if (mode === "cancel") {
+    await finished(first, "cancelled");
+    const settled = snapshotRecovery(area, first.attemptId);
+    assert.deepEqual(
+      settled.map(({ name }) => name),
+      firstCancellationRecords.map(({ name }) => name),
+    );
+    for (const { name, bytes } of settled) {
+      const saved = JSON.parse(bytes.toString("utf8"));
+      if (name.startsWith("host-operation.")) {
+        assert.equal(saved.record.phase, "terminal");
+        assert.equal(saved.record.cleanup, "confirmed");
+      } else {
+        assert.equal(saved.operation.phase, "terminal");
+        assert.equal(saved.operation.lease, "released");
+        assert.equal(saved.operation.outcome.cleanupConfirmed, true);
+      }
+    }
+  }
   assert.equal((await second.state()).state, "dispatching");
   assert.deepEqual(facts(second), beforeSecond);
   await right.send("release");
@@ -960,7 +1012,7 @@ async function exerciseParallel(
 
 /** 登録から正しいWorktreeを解決できない場合は公開受付で開始を拒否する。 @trace PRL-IT-012 */
 test(
-  "登録の作業ツリーに別実体・別ブランチ・Gitロックがあれば試行を受け付けない",
+  "Windows Only: 登録の作業ツリーに別実体・別ブランチ・Gitロックがあれば試行を受け付けない",
   options,
   async (t) => {
     const fixture = createRepositoryTestDirectory("server-work-parallel-");
@@ -991,7 +1043,11 @@ test(
         fs.readFileSync(path.join(area, "works", "tasks", `${taskId}.json`)),
         fs.readFileSync(path.join(spaces, workspaceId, "queue.json")),
       ]),
-      locks: fs.readdirSync(path.join(area, "lock")).sort(),
+      // 作業領域の登録応答後に動く履歴Writerは、試行受付とは独立に排他を解放する。
+      locks: fs
+        .readdirSync(path.join(area, "lock"))
+        .filter((name) => name !== "execution-model.history.lock")
+        .sort(),
       recovery: fs.existsSync(path.join(area, "recovery"))
         ? fs.readdirSync(path.join(area, "recovery")).sort()
         : null,
@@ -1079,31 +1135,35 @@ test(
   },
 );
 
-/** 片側の取消と、別試行の確定を公開操作だけで進める。 @trace PRL-IT-012 */
+/** 公開取消の受付、元の子の停止、資源の回収後の結果確定を区別する。 @trace PRL-ST-003 */
 test(
-  "公開HTTPの別Isolationは並行し、片側の取消で他方の実行枠を失わない",
+  "Windows Only: 公開HTTPの別Isolationは並行し、片側の取消で他方の実行枠を失わない",
   options,
   (t) => exerciseParallel(t, "cancel"),
 );
 
 /** 元Serverの待受喪失を検出しても、発行済み資源の回収が不明なら別試行だけを完了する。 @trace PRL-IT-012 */
 test(
-  "片側Serverの強制終了後に発行済み資源の回収を証明できなくても、他方は完了する",
+  "Windows Only: 片側Serverの強制終了後に発行済み資源の回収を証明できなくても、他方は完了する",
   options,
   (t) => exerciseParallel(t, "owner_loss"),
 );
 
 /** 発行前のServer喪失では元の未発行を照合し、中断を確定して別試行も完了する。 @trace PRL-IT-012 */
 test(
-  "初回の外部処置を発行する前にServerが止まれば同じ試行を中断確定し、別Workspaceは完了する",
+  "Windows Only: 初回の外部処置を発行する前にServerが止まれば同じ試行を中断確定し、別Workspaceは完了する",
   options,
   (t) => exerciseParallel(t, "unissued_owner_loss"),
 );
 
-/** Objectiveの二Taskを同じ作業領域で完了し、成果受入をGit操作と分離する。 @trace PRL-IT-012 */
+/**
+ * Objectiveの二Taskを同じ作業領域で完了し、成果受入をGit操作と分離する。
+ * @trace PRL-ST-001
+ * @trace PRL-IT-012
+ */
 for (const mode of ["direct", "isolated"] as const) {
   test(
-    `Objectiveの二Taskは同じ${mode}で前の編集を引き継ぎ、自動でコミットやマージをしない`,
+    `Windows Only: Objectiveの二Taskは同じ${mode}で前の編集を引き継ぎ、自動でコミットやマージをしない`,
     options,
     async (t) => {
       const fixture = createRepositoryTestDirectory("server-work-parallel-");
@@ -1286,6 +1346,20 @@ for (const mode of ["direct", "isolated"] as const) {
         path.join(place, "queue.json"),
       ];
       const beforeAcceptance = records.map((file) => fs.readFileSync(file));
+      const query = new URLSearchParams({
+        targetKind: "objective",
+        targetId: objectiveId,
+        status: "applied",
+      });
+      const readApplied = async () => {
+        const response = await api.get(`decisions?${query}`);
+        const page = await response.json();
+        assert.equal(response.status, 200, JSON.stringify(page));
+        assert.equal(page.continuation, null);
+        assert.ok(Array.isArray(page.decisions));
+        return page.decisions;
+      };
+      assert.deepEqual(await readApplied(), []);
       const session = await api.session();
       assert.equal(session.status, 200);
       const { actionToken } = await session.json();
@@ -1322,6 +1396,7 @@ for (const mode of ["direct", "isolated"] as const) {
       const observed = await api.get(action);
       assert.equal(observed.status, 200);
       assert.deepEqual(await observed.json(), applied);
+      assert.deepEqual(await readApplied(), [applied]);
       assert.deepEqual(
         records.map((file) => fs.readFileSync(file)),
         beforeAcceptance,
@@ -1350,7 +1425,7 @@ for (const mode of ["direct", "isolated"] as const) {
               id: 1,
               method: "tools/call",
               params: {
-                name: activityReadOperation.tool,
+                name: aiHistoryOperations.list.tool,
                 arguments: {
                   limit: 5,
                   ...(requestedRepositoryId && {
@@ -1365,7 +1440,7 @@ for (const mode of ["direct", "isolated"] as const) {
               },
             },
             {
-              executionActivity: {
+              aiHistory: {
                 repository: { scope: "local", repositoryRoot: root },
               },
             },
@@ -1378,26 +1453,27 @@ for (const mode of ["direct", "isolated"] as const) {
             assert.equal(result.isError, true);
             assert.deepEqual(result.structuredContent, {
               status: "unavailable",
-              reason: "execution_activity_unavailable",
+              reason: "ai_history_unavailable",
             });
             continue;
           }
           assert.notEqual(result.isError, true);
-          const activity = parseExecutionActivityObservation(
-            result.structuredContent,
+          const activity = result.structuredContent as AiHistoryPage & {
+            repositoryId: string;
+          };
+          assert.equal(activity.repositoryId, repositoryId);
+          assert.ok(
+            activity.stages.every(({ status }) => status === "completed"),
           );
-          assert.equal(activity?.eventState, "observed");
-          assert.equal(activity.projectId, "project.parallel-fixture");
-          assert.deepEqual(activity.sources, [{ repositoryId }]);
           assert.deepEqual(
-            activity.events
-              .map(({ taskId, attemptId, objectiveId, status }) => ({
-                taskId,
-                attemptId,
-                objectiveId,
-                status,
-              }))
-              .sort((a, b) => a.taskId.localeCompare(b.taskId)),
+            [
+              ...new Map(
+                activity.stages.map(({ taskId, attemptId, objectiveId }) => [
+                  attemptId,
+                  { taskId, attemptId, objectiveId, status: "completed" },
+                ]),
+              ).values(),
+            ].sort((a, b) => a.taskId.localeCompare(b.taskId)),
             [
               {
                 taskId: ids[0],
@@ -1438,7 +1514,7 @@ for (const mode of ["direct", "isolated"] as const) {
 
 /** 編集・別Providerの独立レビュー・回収と、同じ認証領域の再利用を観測する。 @trace PRL-IT-012 */
 test(
-  "公開HTTPの同じ分割試行でCodexの編集をClaudeが読み取り専用で確認する",
+  "Windows Only: 公開HTTPの同じ分割試行でCodexの編集をClaudeが読み取り専用で確認する",
   options,
   async (t) => {
     const began = performance.now();
@@ -1835,7 +1911,7 @@ async function waitForOutcomes(
 }
 
 test(
-  "Serverの再起動後に、保存済みの待機中の試行とObjectiveの後続を起動する",
+  "Windows Only: Serverの再起動後に、保存済みの待機中の試行とObjectiveの後続を起動する",
   options,
   async (t) => {
     const { start, connect, readTaskAttempts } = prepareDispatchFixture(t);
@@ -1900,7 +1976,7 @@ test(
 );
 
 test(
-  "別のServerが実行枠を手放すと、もう一方が見回りの間隔内に後続を一度だけ起動する",
+  "Windows Only: 別のServerが実行枠を手放すと、もう一方が見回りの間隔内に後続を一度だけ起動する",
   options,
   async (t) => {
     const { start, connect, readTaskAttempts } = prepareDispatchFixture(t);

@@ -14,7 +14,7 @@
 
 Status: Candidate (v0.22 responsibility reorganization)
 Owner: Qual-Lab
-Last Updated: 2026-10-11
+Last Updated: 2026-12-15
 
 旧固定版の履歴: 固定8管理分担、登録解除・通常鍵3分岐の前回限定レビューは履歴として保持する。今回は承認済み初回Host設定をARCH-000013とAccess Management詳細から横断モデル・Workbench／MCP詳細へ候補伝播する。今回の固定12文書は契約・品質の限定独立再レビュー済み・全重大度の残指摘0で、前回Passを流用していない。Quality・Source・具体API／物理保存・本番接続は未完了。Architecture Ready・QA Handoff・実装／実E2E成立は主張しない。
 
@@ -49,7 +49,7 @@ Projectの入力から状態、実行、観測、投影および候補採用ま�
 
   ┌─────────────────────────────────────────────┐
   │ D. 外部情報                                 │
-  │ 同意・最小化 → 外部送信 → 候補隔離 → 人間採用│
+  │ 認可・最小化 → 外部送信 → 候補隔離 → 人間採用│
   └─────────────────────────────────────────────┘
 ```
 
@@ -150,7 +150,7 @@ Projectの入力から状態、実行、観測、投影および候補採用ま�
 ### 2.5 D — 外部情報の送信・候補採用
 
 ```text
-(P6: 送信同意の確認・情報最小化)
+(P6: 依頼前の人間の許可、送信先・範囲・認可の確認、情報の最小化)
         │
         │ {approved-external} Request
         ▼
@@ -273,13 +273,13 @@ Workbenchの外部ログイン／共有MCPのOAuth
 │ S10: not_authorized │
 │ 送信Authorityなし   │
 └──────────┬──────────┘
-           │ 同意範囲が一致
-           │ 送信Authorityを発行
+           │ 依頼前に人間が許可し、送信先・範囲が一致
+           │ 当該依頼の認可を確認
            ▼
 ┌─────────────────────┐
 │ S11: authorized     │
 └──────────┬──────────┘
-           │ Authority有効
+           │ 送信直前に当該依頼の認可を再確認
            │ 情報を最小化して送信
            ▼
 ┌─────────────────────┐
@@ -313,9 +313,9 @@ Workbenchの外部ログイン／共有MCPのOAuth
 | 現在状態 | 契機 | 事前条件 | 処置 | Effect | 次状態 | 失敗時 | cleanup・Recovery | 終了後観測 |
 |---|---|---|---|---|---|---|---|---|
 | 開始 | lifecycle開始 | 未送信 | 未許可状態を確定 | 外部Effect 0 | not_authorized | 同じ | 非該当。Effect未発行 | 送信Authorityなし |
-| not_authorized | 同意確認 | 許可範囲一致 | 送信Authority発行 | 外部Effect 0 | authorized | 不明ならnot_authorized | 非該当。Effect未発行 | Authorityの範囲・期限 |
+| not_authorized | 送信条件の確認 | 依頼前に人間が許可し、送信先・範囲が一致 | 当該依頼の認可を確認 | 外部Effect 0 | authorized | 不成立・不明ならnot_authorized | 非該当。Effect未発行 | 依頼と送信範囲 |
 | not_authorized | 送信要求 | 未許可または不明 | 拒否 | 外部Effect 0 | not_authorized | 同じ | 非該当。Effect未発行 | 送信0 |
-| authorized | 送信要求 | Authority有効 | 許可情報を最小化して送信 | 外部送信 | sent | 結果不明なら回復義務を判定 | Request Identityを保持 | 送信受付と完了を分離 |
+| authorized | 送信要求 | 送信直前に当該依頼の認可を再確認できた | 許可情報を最小化して送信 | 外部送信 | sent | 結果不明なら回復義務を判定 | 元の依頼・試行・送信範囲を保持 | 送信受付と完了を分離 |
 | sent | 結果受領 | Provider応答を観測 | returned状態を保持 | 正本Effect 0 | returned | 応答不明ならsentまたは回復義務 | Request Identityを保持 | 受領と候補化を分離 |
 | returned | 依頼Identity照合 | exact | 未信頼候補を隔離 | 正本Effect 0 | candidate | 相関不能ならreturned | 隔離Ownerが保持 | 未信頼状態を保持 |
 | returned | 候補化 | Identity missingまたはambiguous | 拒否し隔離 | 正本Effect 0 | returned | 同じ | 人間採用経路へ渡さない | 候補・採用Authorityなし |
@@ -417,7 +417,7 @@ Relationはアクセス権や採用Authorityを自動生成しない。`Project 
 | Recovery | 最初の残存可能性から再入場までexact Identity | 新しい／拡大Authorityへの置換 |
 | Projection | Source、Revision／Version、Observed At、Coverage | partialをcomplete、unknownを正常へ変換 |
 | Acceptance Decision | 対象Objective、調停とTask試行の根拠、現在の受入条件、回答者と適用結果 | 投影からの意図しない書込み、Task完了からの受入推定、Git・ロードマップの書換え |
-| External Result | Request、Consent Scope、Provider Result、Candidate | returnedをadoptedへ自動昇格 |
+| External Result | Request、当該依頼の送信範囲、Provider Result、Candidate | returnedをadoptedへ自動昇格 |
 | Historical Context | Source、Occurred At、Applicable Revision、Currentness | historicalをcurrentへ自動採用 |
 | 接続認可 | 現在の外部紐付けと内部利用者、登録済みリポジトリ、本人のGitホスト実効権限 | 表示名・管理ロール・登録だけから内容権限を推定すること |
 | 新規発行／独立失効 | 発行は既存対象userId、独立失効はexact資格IdentityとuserIdへの結合。操作別結果 | 旧資格の自動失効、失効対象の拡大、独立失効による新発行・Secret、交換Recoveryの生成 |

@@ -120,7 +120,7 @@ export function readWorkInterruptionTarget(
         (settled && !absent(`${file}.pending`))
       )
         return null;
-      const saved = loadTask(file, launch.taskId).task.attempts.find(
+      const saved = loadTask(file, launch.taskId, store).task.attempts.find(
         (entry) =>
           entry.id === launch.attemptId &&
           entry.workspaceId === launch.workspaceId &&
@@ -173,10 +173,10 @@ export function readWorkInterruptionTarget(
       if (!previous || !canResumeWorkResourceOwner(pass, previous)) return null;
       let beforeIdentity: string | undefined;
       let pendingIdentity: string | undefined;
-      const base = loadTask(file, launch.taskId, false, (identity) => {
+      const base = loadTask(file, launch.taskId, store, (identity) => {
         beforeIdentity = identity;
       });
-      const candidate = loadTask(pending, launch.taskId, false, (identity) => {
+      const candidate = loadTask(pending, launch.taskId, store, (identity) => {
         pendingIdentity = identity;
       });
       const saved = findSavedWorkLaunch(base.task.attempts, launch);
@@ -311,7 +311,7 @@ export function readWorkInterruptionTarget(
       if (!allowedRequest(request, recoveryId)) return unavailable;
       const ownerName = workOwnerLockName(
         launch.taskId,
-        loadTask(file, launch.taskId).task.objectiveId,
+        loadTask(file, launch.taskId, store).task.objectiveId,
       );
       const guarded = withWorkScope(store, technicalGuard, (held) => {
         if (!held() || !isCurrent()) return null;
@@ -356,7 +356,7 @@ export function readWorkInterruptionTarget(
             };
             if (expected && captured.directory !== expected.directory)
               return null;
-            const { task, bytes } = loadTask(file, launch.taskId);
+            const { task, bytes } = loadTask(file, launch.taskId, store);
             const attempt = read();
             if (
               !attempt ||
@@ -692,7 +692,7 @@ export function reconcileInterruptedWorkLaunch(
     const file = store.taskFile(launch.taskId);
     const pendingFile = `${file}.pending`;
     const publicationPending = !absent(pendingFile);
-    const initialTask = loadTask(file, launch.taskId).task;
+    const initialTask = loadTask(file, launch.taskId, store).task;
     const initialDispatch = initialTask.attempts.find(
       (entry) =>
         entry.id === launch.attemptId &&
@@ -713,7 +713,7 @@ export function reconcileInterruptedWorkLaunch(
           let { task, bytes } = loadTask(
             file,
             launch.taskId,
-            false,
+            store,
             (identity) => {
               currentIdentity = identity;
             },
@@ -762,7 +762,7 @@ export function reconcileInterruptedWorkLaunch(
             const pending = loadTask(
               pendingFile,
               launch.taskId,
-              false,
+              store,
               (identity) => {
                 pendingIdentity = identity;
               },
@@ -861,7 +861,7 @@ export function reconcileInterruptedWorkLaunch(
               if (!saved) throw Error("work_interruption_source_unconfirmed");
               task = replaceInterruptedAttempt(task, saved, after);
               publish(file, bytes, task, permitted);
-              ({ bytes } = loadTask(file, launch.taskId));
+              ({ bytes } = loadTask(file, launch.taskId, store));
               saved = after;
             } catch (error) {
               // 途中版や帰還不明では他のWriterに委ねず、元の短期ロックを保全する。
@@ -1041,7 +1041,11 @@ export function reconcileInterruptedWorkLaunch(
                     !absent(`${file}.pending`)
                   )
                     return false;
-                  const now = loadTask(file, launch.taskId).task.attempts.find(
+                  const now = loadTask(
+                    file,
+                    launch.taskId,
+                    store,
+                  ).task.attempts.find(
                     (entry) => entry.id === launch.attemptId,
                   );
                   return (

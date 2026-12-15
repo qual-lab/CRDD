@@ -76,7 +76,7 @@
 - [旧参照][`40_Develop/semantic-coverage/bin/compile-semantic-coverage-pilot.ts`](../../../40_Develop/semantic-coverage/bin/compile-semantic-coverage-pilot.ts)
 - [旧参照][`40_Develop/checker/src/application/checker-command.ts`](../../../40_Develop/checker/src/application/checker-command.ts)
 - [旧参照][`40_Develop/checker/src/profiles/current-profile.ts`](../../../40_Develop/checker/src/profiles/current-profile.ts)
-- [`40_Develop/checker/src/index.ts`](../../../40_Develop/checker/src/index.ts)
+- [旧参照][`40_Develop/checker/src/index.ts`](../../../40_Develop/checker/src/index.ts)
 - [旧参照][`40_Develop/checker/src/adapters/artifact-relation.ts`](../../../40_Develop/checker/src/adapters/artifact-relation.ts)
 - [旧参照][`40_Develop/checker/src/adapters/reality-test-catalog.ts`](../../../40_Develop/checker/src/adapters/reality-test-catalog.ts)
 - [旧参照][`40_Develop/checker/src/adapters/reality-traceability.ts`](../../../40_Develop/checker/src/adapters/reality-traceability.ts)
@@ -137,7 +137,7 @@
 - [旧参照][`40_Develop/coordinator/tests/integration/docker-desktop-repair-continuation-store.contract.test.ts`](../../../40_Develop/coordinator/tests/integration/docker-desktop-repair-continuation-store.contract.test.ts)
 - [旧参照][`40_Develop/coordinator/tests/integration/docker-desktop-runtime-repair.contract.test.ts`](../../../40_Develop/coordinator/tests/integration/docker-desktop-runtime-repair.contract.test.ts)
 - [旧参照][`40_Develop/coordinator/tests/integration/sign-release-manifest.contract.test.ts`](../../../40_Develop/coordinator/tests/integration/sign-release-manifest.contract.test.ts)
-- [`40_Develop/coordinator/tests/system/coordinator-docker-recovery-cli.integration.test.ts`](../../../40_Develop/coordinator/tests/system/coordinator-docker-recovery-cli.integration.test.ts)
+- [旧参照][`40_Develop/coordinator/tests/system/coordinator-docker-recovery-cli.integration.test.ts`](../../../40_Develop/coordinator/tests/system/coordinator-docker-recovery-cli.integration.test.ts)
 - `40_Develop/version-control/scripts/generate-checker-runtime.ts`（削除）
 - `40_Develop/version-control/src/distribution/checker-version-control-runtime.ts` → [旧参照][`40_Develop/version-control/src/git/checker-repository-observation-adapter.ts`](../../../40_Develop/version-control/src/git/checker-repository-observation-adapter.ts)
 - `template/tools/internal/reality-traceability/repository-regular-file-observer.ts` → [旧参照][`40_Develop/crdd-domain-library/src/repository-observation/filesystem-repository-observer.ts`](../../../40_Develop/crdd-domain-library/src/repository-observation/filesystem-repository-observer.ts)

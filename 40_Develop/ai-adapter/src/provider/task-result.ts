@@ -5,11 +5,14 @@
  * @trace ARCH-000015
  */
 
-import { createHash } from "node:crypto";
-
 import { types } from "node:util";
 
-import { snapshotPlainArray, snapshotPlainRecord } from "./input.ts";
+import {
+  hasExactKeys,
+  snapshotPlainArray,
+  snapshotPlainRecord,
+  validString,
+} from "./input.ts";
 
 /**
  * 内容検査を通ったレビュー所見を表す。
@@ -31,7 +34,6 @@ export type TaskReviewFinding = Readonly<{
     | "security_or_authority_defect";
   criterionNumber: number;
   message: string;
-  messageSha256: string;
 }>;
 
 /**
@@ -42,7 +44,8 @@ export type TaskReviewFinding = Readonly<{
  */
 export type TaskResult =
   | Readonly<{
-      status: "completed";
+      /** failedは、AIが作業を完了できなかったと報告したことを表す。理由の本文は含めない。 */
+      status: "completed" | "failed";
       changedPaths: readonly string[];
       verificationCount: number;
     }>
@@ -82,52 +85,6 @@ const FINDING_CATEGORIES = new Set([
   "verification_defect",
   "security_or_authority_defect",
 ]);
-
-/**
- * 閉じた内容Objectのキー集合を確認する。
- * @responsibility Task内容の固定条件を検査する。
- * @trace ARCH-000015
- * @input 検査済みplain Objectと許可Key。
- * @returns 適合する場合だけtrue。
- * @precondition 入力の動的Propertyは呼出し境界で拒否済み。
- * @postcondition 入力を変更しない。
- * @effect N/A: 値検査だけ。
- * @failure キー数又は存在差はfalse。
- * @invariant 内容の正しさや実行許可を推測しない。
- * @boundary AI Adapterの内容検査内部。
- * @security 秘密不存在の証明ではない。
- * @concurrency N/A: 共有状態なし。
- */
-function exactKeys(value: Record<string, unknown>, keys: readonly string[]) {
-  const actual = Object.keys(value);
-  return (
-    actual.length === keys.length && keys.every((key) => actual.includes(key))
-  );
-}
-
-/**
- * 内容として扱える有限文字列を確認する。
- * @responsibility Task内容の固定条件を検査する。
- * @trace ARCH-000015
- * @input 未検査値。
- * @returns 適合する場合だけtrue。
- * @precondition 入力の動的Propertyは呼出し境界で拒否済み。
- * @postcondition 入力を変更しない。
- * @effect N/A: 値検査だけ。
- * @failure 空・NUL・周辺空白はfalse。
- * @invariant 内容の正しさや実行許可を推測しない。
- * @boundary AI Adapterの内容検査内部。
- * @security 秘密不存在の証明ではない。
- * @concurrency N/A: 共有状態なし。
- */
-function validString(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    value.trim() === value &&
-    value.length > 0 &&
-    !value.includes("\0")
-  );
-}
 
 /**
  * 記録かを判定する。
@@ -208,11 +165,12 @@ function rejected(reason: ResultMismatchReason) {
 /**
  * 実行役の結果を検査し、変更パスと検証件数を投影する。
  *
- * @responsibility 完了結果の必須項目、検証項目と変更パスの値・重複を検査する。
+ * @responsibility 完了・失敗の報告の必須項目、検証項目と変更パスの値・重複を検査する。
  * @trace ARCH-000015
- * @returns 検査済みの完了結果。説明本文は返さない。
+ * @returns 検査済みの結果。完了の説明本文は返さない。失敗の報告では、要約を理由の本文として内部搬送用に分けて返す。
  * @effect N/A: 取得済みの値だけを検査する。
  * @failure 形・状態・パス・検証項目が不正なら固定理由で拒否する。
+ * @security 失敗理由はAI由来の未信頼本文であり、機密検査と開示の判断は利用側が行う。
  */
 function inspectExecutorTaskContent(value: Record<string, unknown>) {
   const paths = snapshotPlainArray(value.changedPaths, Number.MAX_SAFE_INTEGER);
@@ -226,8 +184,13 @@ function inspectExecutorTaskContent(value: Record<string, unknown>) {
     verification: verification.status === "ok" ? verification.value : null,
   };
   if (
-    !exactKeys(value, ["status", "summary", "changedPaths", "verification"]) ||
-    value.status !== "completed" ||
+    !hasExactKeys(value, [
+      "status",
+      "summary",
+      "changedPaths",
+      "verification",
+    ]) ||
+    (value.status !== "completed" && value.status !== "failed") ||
     !validString(value.summary) ||
     !Array.isArray(value.changedPaths) ||
     !value.changedPaths.every(validPath) ||
@@ -238,9 +201,11 @@ function inspectExecutorTaskContent(value: Record<string, unknown>) {
   ) {
     return rejected("provider_task_executor_shape_invalid");
   }
+  const status = value.status as "completed" | "failed";
   return Object.freeze({
+    ...(status === "failed" && { failureSummary: value.summary as string }),
     normalizedResult: Object.freeze({
-      status: "completed" as const,
+      status,
       changedPaths: Object.freeze([...(value.changedPaths as string[])]),
       verificationCount: value.verification.length,
     }),
@@ -263,7 +228,7 @@ function inspectReviewerTaskContent(value: Record<string, unknown>) {
     ...value,
     findings: snapshot.status === "ok" ? snapshot.value : null,
   };
-  if (!exactKeys(value, ["decision", "summary", "findings"]))
+  if (!hasExactKeys(value, ["decision", "summary", "findings"]))
     return rejected("provider_task_reviewer_keys_invalid");
   if (value.decision !== "approved" && value.decision !== "changes_requested")
     return rejected("provider_task_reviewer_decision_invalid");
@@ -278,7 +243,7 @@ function inspectReviewerTaskContent(value: Record<string, unknown>) {
     );
     if (
       !isRecord(finding) ||
-      !exactKeys(finding, [
+      !hasExactKeys(finding, [
         "severity",
         "path",
         "category",
@@ -312,10 +277,6 @@ function inspectReviewerTaskContent(value: Record<string, unknown>) {
         | "security_or_authority_defect",
       criterionNumber: finding.criterionNumber as number,
       message: finding.message as string,
-      messageSha256: createHash("sha256")
-        .update("crdd-review-finding-message-v1\0")
-        .update(finding.message as string, "utf8")
-        .digest("hex"),
     });
   });
   if (findings.some((finding) => finding === null))
@@ -332,13 +293,12 @@ function inspectReviewerTaskContent(value: Record<string, unknown>) {
       findingCount: findings.length,
       findingDiagnostics: Object.freeze(
         (findings as NonNullable<(typeof findings)[number]>[]).map(
-          ({ severity, path, category, criterionNumber, messageSha256 }) =>
+          ({ severity, path, category, criterionNumber }) =>
             Object.freeze({
               severity,
               path,
               category,
               criterionNumber,
-              messageSha256,
             }),
         ),
       ),
@@ -352,7 +312,7 @@ function inspectReviewerTaskContent(value: Record<string, unknown>) {
  * @responsibility 編集内容・レビュー所見の閉形式と相関を所有する。
  * @trace ARCH-000015
  * @input value: Envelope解析済み値、role: executor又はreviewer。
- * @returns 検査済み内容と内部所見、又は内容なしの固定理由。
+ * @returns 検査済み内容と内部所見・失敗理由、又は内容なしの固定理由。
  * @precondition Envelopeの妥当性はAI Adapterが別途検査する。
  * @postcondition 生Envelopeや実行許可を生成しない。
  * @effect N/A: 値検査と非秘密Hash計算のみ。

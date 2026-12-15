@@ -3,16 +3,14 @@
  * @responsibility 旧Command Adapterを介さず開始・取消・通知・元Snapshot・終了不明を反証する。
  * @trace ERB-UT-016
  * @level UT
- * @scope 共通DIの有限CLI・Process・Directory代役。実AI・Docker・認証値を使用しない。
+ * @scope 共通DI公開入口の有限代役。実AI・Docker・認証値を使用しない。DIの検査・回収の成立はDocker Isolationの試験が所有する。
  * @packageDocumentation
  * @boundary 合成依存から本番判定への限定境界。実AI・Dockerの成立は主張しない。
  */
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import * as timers from "node:timers/promises";
-import { createIsolationFixture } from "../../../docker-isolation/tests/support/isolation.ts";
-import { captureIsolationRequest } from "../../../docker-isolation/src/execution/preparation.ts";
-import type { IsolationRequest } from "@qual-lab/crdd-docker-isolation";
+import { createIsolationDouble } from "../support/isolation-double.ts";
 
 /**
  * 実認証構成を実共通DIへ接続し、外部Processの端だけを有限化する。
@@ -30,11 +28,10 @@ async function fixture(
   provider: "codex" | "claude",
   action: "status" | "login" = "status",
 ) {
-  const f = await createIsolationFixture(t);
+  const f = createIsolationDouble();
   const original = await import("@qual-lab/crdd-docker-isolation");
-  f.observation = {
+  f.state.scenario.observation = {
     status: 0,
-    signal: null,
     stdout:
       provider === "claude"
         ? JSON.stringify({
@@ -46,22 +43,12 @@ async function fixture(
           })
         : "",
     stderr: provider === "codex" ? "Logged in using ChatGPT" : "",
-    outputExceeded: false,
   };
   t.mock.module("@qual-lab/crdd-docker-isolation", {
     namedExports: {
       ...original,
-      prepareIsolation: (request: IsolationRequest) => {
-        f.useRequest(captureIsolationRequest(request), provider);
-        return f.api.prepareIsolation(
-          request,
-          Object.freeze({
-            windowsDirectory: "C:\\Windows",
-            userHomeDirectory: "C:\\Users\\test",
-          }),
-        );
-      },
-      executeIsolation: f.api.executeIsolation,
+      prepareIsolation: f.prepareIsolation,
+      executeIsolation: f.executeIsolation,
     },
   });
   const {
@@ -81,7 +68,6 @@ async function fixture(
       suffix: "a".repeat(16),
       proxyToken: action === "login" ? "b".repeat(64) : null,
     },
-    f.request.managementDirectory,
     Object.freeze({
       windowsDirectory: "C:\\Windows",
       userHomeDirectory: "C:\\Users\\test",
@@ -136,7 +122,9 @@ test("認証の四構成は元Snapshot・通知順序・共通Cleanupを維持�
           result.resourceSnapshot?.resources.length,
           action === "login" ? 5 : 1,
         );
-        assert.equal(f.ids.size, 0);
+        assert.equal(f.state.prepareCalls, 1);
+        assert.equal(f.state.executeCalls, 1);
+        assert.deepEqual(f.state.notificationFailures, []);
         assert.equal(executor.start({}).status, "blocked");
         assert.equal((await executor.cancel()).status, "blocked");
       });
@@ -162,7 +150,8 @@ test("認証は開始前取消と外部事前中断でProcess要求0を維持す
       else await executor.cancel();
       const started = executor.start(external ? { signal: signal.signal } : {});
       assert.equal(started.status, "blocked");
-      assert.equal(f.calls.length, 0);
+      assert.equal(f.state.prepareCalls, 0);
+      assert.equal(f.state.executeCalls, 0);
       assert.equal(executor.start({}).status, "blocked");
     });
 });
@@ -197,8 +186,7 @@ test("認証のReceipt通知拒否は次Effectを止め元実IDと技術回収�
       (r) => r.identity.dockerId !== null,
     ),
   );
-  assert.equal(f.startedCalls, 0);
-  assert.equal(f.ids.size, 0);
+  assert.deepEqual(f.state.notificationFailures, ["onCreated"]);
 });
 
 /**
@@ -238,11 +226,8 @@ test("認証の発行前通知はthrow・Reject・非voidで次Effectへ進ま�
       assert.ok(started.status === "started");
       const result = await started.completion;
       assert.equal(result.status, "blocked");
-      assert.equal(f.ids.size, 0);
-      assert.equal(
-        f.calls.some((argv) => argv.includes("create")),
-        false,
-      );
+      assert.deepEqual(f.state.notificationFailures, ["onSubmitting"]);
+      assert.equal(f.state.creates, 0);
       await Promise.resolve();
     });
 });
@@ -260,7 +245,7 @@ test("認証の発行前通知はthrow・Reject・非voidで次Effectへ進ま�
  */
 test("認証はconfig終了不明でも元Receipt通知失敗とIDを保持する", async (t) => {
   const { f, executor } = await fixture(t, "claude");
-  f.configObservation = "EACCES";
+  f.state.scenario.configCleanup = false;
   const started = executor.start({
     callbacks: {
       onResourceCreated: () => {
@@ -299,13 +284,13 @@ test("認証の実行中取消は終了確認と未確認を分ける", async (t
   for (const termination of [false, true])
     await t.test(String(termination), async (t) => {
       const { f, executor } = await fixture(t, "codex");
-      f.pendingRun = true;
-      f.processTermination = termination;
+      f.state.scenario.pendingRun = true;
+      f.state.scenario.processTermination = termination;
       const started = executor.start({});
       assert.ok(started.status === "started");
-      for (let i = 0; i < 30 && f.startedCalls === 0; i++)
+      for (let i = 0; i < 30 && f.state.runsStarted === 0; i++)
         await timers.setImmediate();
-      assert.ok(f.startedCalls > 0);
+      assert.ok(f.state.runsStarted > 0);
       const cancelled = await executor.cancel();
       const result = await started.completion;
       assert.equal(cancelled.status, "requested");
@@ -319,6 +304,5 @@ test("認証の実行中取消は終了確認と未確認を分ける", async (t
       );
       assert.equal(result.processCompletionConfirmed, termination);
       assert.equal(result.cleanupConfirmed, termination);
-      assert.equal(f.ids.size === 0, termination);
     });
 });

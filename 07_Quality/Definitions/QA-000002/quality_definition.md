@@ -27,7 +27,7 @@ Quality ID: `QA-000002`
 | 詳細設計領域 | 受け取る成立条件 |
 |---|---|
 | [quality-change-control](../../../06_Architecture/Details/quality-change-control/01_Architecture.md) | 固定改訂版、指摘、是正、Evidence、現在Gateの閉包 |
-| [verification-runner](../../../06_Architecture/Details/verification-runner/01_Architecture.md) | Catalog closure、段階実行、資源集約試験のAuthorityおよび未実行理由の保持 |
+| [verification-runner](../../../06_Architecture/Details/verification-runner/01_Architecture.md) | 台帳と実在の照合、段階計画、実行許可・実施結果・未実施の区別 |
 
 
 退役領域の旧検証単位と保持義務は[統合表の処置](../../04_Quality_Integration.md#31-退役した設計単位の処置)に残す。現行詳細のCoverageへ混ぜず、上位の未接続を免除しない。
@@ -62,7 +62,7 @@ Quality ID: `QA-000002`
 | 正常 | Required | CQS-IT-001 | 通常の成立経路を独立して確認する。 |
 | 境界 | Required | CQS-ST-005、CQS-UAT-006、CQS-UAT-007、CQS-IT-008、CQS-ST-008、CQS-UT-010、CQS-IT-011、CQS-IT-013、CQS-ST-013 | 値、Authority、情報、責務または利用者判断の境界を確認する。 |
 | 準正常 | N/A | - | 継続可能な分岐または保留状態を持たない。 |
-| 異常 | Required | CQS-IT-002、CQS-IT-003、CQS-IT-004、CQS-IT-012、CQS-ST-012 | 不正入力、故障または拒否経路を通常成功へ畳まない。 |
+| 異常 | Required | CQS-IT-002、CQS-IT-003、CQS-IT-004 | 不正入力、故障または拒否経路を通常成功へ畳まない。 |
 | 回復 | Required | CQS-IT-009、CQS-ST-009 | 失敗・取消後に同じIdentityと義務で安全に再入場できることを確認する。 |
 
 ## 4. 検証項目
@@ -82,19 +82,19 @@ Quality ID: `QA-000002`
 | `CQS-IT-009` | 回復 | IT | Remediation Re-entry | 指摘→是正→新改訂版→再レビュー | Adjacent 1 Block | 旧Pass、是正差分、新改訂版、必要監査集合 | 新改訂版を固定し必要監査を再実行する | 旧結果、新結果、改訂版、再実行集合を記録する | 旧結果を流用せず新改訂版の結果だけで解消判定する | 改訂版、再実行集合、結果、判定 | 旧結果による現行Pass 0 | Automated |
 | `CQS-ST-009` | 回復 | ST | Remediation Re-entry Lifecycle | 指摘→是正→新固定改訂版→必須監査再実行→現在Gate | System/E2E | 旧Pass、是正前後の改訂版、必要監査集合および再実行結果 | 是正後の新固定改訂版だけで監査集合と現在Gateを再構築する | 旧結果の隔離、新結果、未完了監査、現在GateとRelease Effectを記録する | 旧Passを流用せず、新固定改訂版の全必須監査が完了するまでRelease可能と表示しない | 旧・新改訂版、全監査結果、現在Gateと反証結果 | 旧結果による現行Pass 0、未完了時Release Effect 0 | Automated |
 | `CQS-UT-010` | 境界 | UT | Catalog Closure | Test CatalogとOwner／Path／Level | N/A | 宣言済み試験、実在試験、Owner、Path、Levelと欠落反例 | Catalogと実在集合を比較する | 宣言集合、実在集合、Owner、Level、差分を記録する | 未登録、重複、Owner／Path／Level不一致が0である | Catalog、実在集合、差分、判定 | Source／Catalog変更0 | Automated |
-| `CQS-IT-011` | 境界 | IT | Runner Catalog Boundary | Test Catalog→Owner Runner | Adjacent 1 Block | Catalog項目、Portable／Host Windows分類、対応Owner Runner、未知分類・未知Owner反例 | Catalog項目を実行環境ProfileとOwner Runnerへ一意に解決する | 解決Profile、Owner、実行対象、拒否理由を記録する | Portable入口がHost Effectを開始せず、全Host項目が明示的なHost入口だけへ一意に解決される | Catalog項目、Profile、Owner、解決結果、判定 | 未分類・未解決項目0、Portable入口のHost Effect 0 | Automated |
-| `CQS-IT-012` | 異常 | IT | Stage Execution | Verification Runner→段階実行→結果集約 | Related 2 Blocks | 宣言順、先行失敗、部分成功、後続禁止を含む固定計画 | 計画を段階実行し全結果を集約する | 開始・終了順、各結果、未開始段階、全体判定を記録する | 先行失敗後に禁止された後続を開始せず部分成功を全体Passへ畳まない | 計画、実行順、全結果、判定 | 未許可後続Effect 0 | Automated |
-| `CQS-ST-012` | 異常 | ST | Stage Execution Closure | 公開Verification入口→全段階Runner→統合結果 | System/E2E | Static、UT、IT、ST、UATを含む固定計画と先行失敗反例 | 公開入口から段階計画を実行し、未開始を含む全結果を取得する | 各Runnerの開始・終了、未開始理由、統合状態、公開結果と残存資源を記録する | 先行失敗後の禁止段階を開始せず、公開結果が部分成功を全体Passへ畳まない | 固定計画、全段階結果、公開結果と反証結果 | 未許可後続Effect 0、子Process・一時資源0 | Automated |
-| `CQS-IT-013` | 境界 | IT | Resource-intensive Gate | 検証要求→人間許可→Runner | Direct Boundary | PT／LT候補、目的、環境、時間、回数、費用、停止・清掃条件 | 許可の有無と範囲をGateで判定する | 許可主体、範囲、上限、拒否理由、Process開始有無を記録する | 明示許可と全上限が揃う場合だけ対象Processを開始する | 許可入力、範囲、Process Effect、判定 | 未許可Process Effect 0 | Automated |
-| `CQS-ST-013` | 境界 | ST | Resource-intensive Gate Closure | 公開Verification入口→人間許可Gate→PT／LT Runner | System/E2E | 未許可、項目不足、範囲超過を含む固定要求。実PT／LTは実行しない | 公開入口からGate判定までを実行し、Runner Effectの有無を確認する | 許可入力、拒否理由、選択段階、Process Effectと公開結果を記録する | 未許可または必須上限不足ではPT／LT Runnerを開始せず、通常回帰をPT／LT実施済みと表示しない | 固定要求、Gate判定、Process Effectと反証結果 | 未承認PT／LT Process Effect 0 | Automated |
+| `CQS-IT-011` | 境界 | IT | 台帳から回帰計画への搬送 | 文書モデルの台帳検査→Checkerの選定・計画 | Adjacent 1 Block | 台帳、変更集合、試験ID・所有者・実行プロファイル、未知分類・欠測の反例 | 台帳検査と変更に基づく計画の公開結果を比較する | 選定した試験、所有者、段階順、必要プロファイル、拒否理由 | 選定と必要条件が正しく、不正な台帳・変更入力を成功へ補完しない | 台帳、変更集合、計画または診断、判定 | 試験未起動。Host試験の起動は各パッケージが所有 | Automated |
+| `CQS-IT-013` | 境界 | IT | 高負荷試験の計画条件 | 検証要求→Checkerの条件確認 | Direct Boundary | PT／LTの指定、許可の明示、目的、環境、時間・回数・費用、停止・清掃の条件 | 不足した条件と全条件を満たす場合を照合する | 不足項目と判定、条件がそろっても計画のみとなること | 不足を成功扱いせず、全条件がそろっても試験実行へ進めない | 条件の入力、拒否理由または計画、判定 | 実PT／LT未起動 | Automated |
+| `CQS-ST-013` | 境界 | ST | 高負荷試験の公開計画 | Checker CLI→高負荷試験の条件確認・公開結果 | System/E2E | 許可なし、条件不足、全条件がそろった計画要求。実PT／LTは対象外 | 公開入口を起動し、拒否または計画と試験未起動の表示を確認する | 拒否理由、選定、公開結果、試験発行の有無 | 不足時は拒否し、全条件がそろっても計画のみ。通常回帰をPT／LT実施済みと表示しない | 固定要求、公開結果、反証結果 | 実PT／LT未起動 | Automated |
 
 ## 5. 評価・根拠・終了後条件
 
-### 2026-10-19のRunner移管に伴う適用範囲
+### 試験計画と実施の適用範囲
 
-CHG-000082の人間判断により一括自動実行を廃止した。`CQS-IT-012`と`CQS-ST-012`は旧Runnerの段階実行保証に対する履歴項目として退役し、新方式のPass根拠に利用しない。旧結果と表の履歴的意味はGit・既存Evidenceで保持する。段階順の計画と結果の純粋集約は`CQS-UT-010`、公開選択・条件の搬送は`CQS-IT-011`、高負荷の不足条件と計画専用は`CQS-IT-013`／`CQS-ST-013`で新Ownerを検証する。
+一括自動実行の廃止により `CQS-IT-012` と `CQS-ST-012` は退役した。[当時の試験定義](https://github.com/qual-lab/CRDD/blob/a6dd7e8c17158dc0633e49f866caac72ed914064/07_Quality/Definitions/QA-000002/quality_definition.md)と既存の検証記録は、現行の計画や実施の成功根拠に使わない。
 
-`CQS-IT-011`の現在の確認対象は、文書モデルの台帳検査とChecker自身の変更集合・試験ID・Owner選択・段階計画・必要Profileを接続した公開結果である。旧Owner Runnerへの起動dispatchは保証しない。`CQS-IT-013`／`CQS-ST-013`は条件不足を拒否し、全条件があっても試験未起動の計画結果だけを返すことを確認する。`CQS-UAT-007`は人間確認の未実施を維持する。Project横断の実施順・失敗後停止・結果記録は実行者の手順へ引き渡し、Checkerの自動保証と表示しない。
+公開計画の結合試験は試験ID・実行条件の搬送を検査し、段階順の全体は計画の単体試験で確認する。高負荷の公開試験はPT／LT未登録の台帳で、条件不足の拒否と、条件充足後も計画専用で試験未起動となることを確認する。実項目の選定、試験の開始、上限の強制はこの観測に含まれない。
+
+`CQS-UAT-007` は人間確認の未実施を維持する。パッケージを横断する実施順、先行失敗後の停止、結果記録は実行者の手順へ引き渡し、Checkerの自動保証と表示しない。
 
 - Pass: 固定した母集団の全結果が同じ改訂版へ結合し、必要な人間判断が残っていない。
 - Blocked: 必須結果、改訂版、根拠の適用可否または判断権限が不明。

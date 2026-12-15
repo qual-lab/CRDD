@@ -16,7 +16,7 @@ Architecture ID: `ARCH-000007`
 | 所有しない責務 | 実行記録の生成・永続化、Task状態の更新、Provider実行、評価の自動採用、故障修復 |
 | 主な外部境界 | 既存の実行記録Source、読取りPort、利用側 |
 
-Execution IntelligenceのReaderはARCH-000018のWriterと分離する。Coordinatorの単一実行観測とOrchestratorの上位Attempt観測をSourceの責務として区別し、AI Adapterが共通記録を二重生成しない。通常履歴は設定された保持期間で整理できるため、欠測を「過去に実行されなかった」へ変換しない。正式Evidenceの保持と通常履歴の保持を同一視しない。
+Execution IntelligenceのReaderはARCH-000018のWriterと分離する。Coordinatorが作成する試行単位（Group）と各段（Execution）の観測をSourceの責務として区別し、AI Adapterが共通記録を二重生成しない。通常履歴は設定された保持期間で整理できるため、欠測を「過去に実行されなかった」へ変換しない。正式Evidenceの保持と通常履歴の保持を同一視しない。
 
 ## 2. UI観点の入力
 

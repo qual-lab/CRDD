@@ -242,7 +242,9 @@ export function validateGroup(value: ExecutionGroup): void {
   assertRecordFields(c, ["endedAt", "status"]);
   if (
     instant(c.endedAt) < start ||
-    !["completed", "failed", "cancelled"].includes(c.status as string)
+    !["completed", "failed", "blocked", "cancelled"].includes(
+      c.status as string,
+    )
   )
     throw Error("group_completion_invalid");
 }

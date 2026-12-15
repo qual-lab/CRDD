@@ -20,13 +20,17 @@ import path from "node:path";
 import test from "node:test";
 import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
 import { prepareAccessStore } from "../support/access-store.ts";
-import { deriveRepositoryBindingId } from "../../../access-management/src/repository/binding.ts";
-import type { AccessManagementState } from "../../../access-management/src/storage/types.ts";
+import {
+  deriveRepositoryBindingId,
+  type AccessManagementState,
+} from "../support/access-state.ts";
 import {
   prepareSharedSignIn,
   startSharedFixture,
   testIssuer,
 } from "../support/shared-sign-in.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
+import { testWorkbenchAssets } from "../support/workbench-assets.ts";
 
 /**
  * 同名本文の選択、閉Queryと読取り後の失効／取消を反証する。
@@ -46,16 +50,14 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
   const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
     import.meta.dirname,
   );
-  const testRoot = path.join(repositoryRoot, ".crdd", "tests");
-  fs.mkdirSync(testRoot, { recursive: true });
-  const fixture = fs.mkdtempSync(path.join(testRoot, "workbench-artifact-"));
+  const testRoot = path.join(repositoryRoot, ".crdd-tmp", "tests");
+  const area = createRepositoryTestDirectory("workbench-artifact-");
+  const fixture = area.path;
   assert.equal(path.dirname(fixture), testRoot);
   let handle: Awaited<ReturnType<typeof startSharedFixture>>;
   t.after(async () => {
     await handle?.close();
-    assert.equal(path.dirname(fixture), testRoot);
-    fs.rmSync(fixture, { recursive: true, force: true });
-    assert.equal(fs.existsSync(fixture), false);
+    area.cleanup();
   });
   const { root, directory: access } = prepareAccessStore(fixture);
   const userId = randomUUID(),
@@ -67,7 +69,6 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
   ] as const;
   const state: AccessManagementState = {
     contract: "crdd-access-management/state",
-    schemaRevision: 5,
     revision: 2,
     operationId: randomUUID(),
     users: [
@@ -117,14 +118,9 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
     fs.writeFileSync(
       path.join(target, ".crdd", "config", "repository-manifest.json"),
       JSON.stringify({
-        schema: "crdd/repository-manifest/v2",
         projectId: "project.fixture",
         repositoryId,
-        displayName: "試験",
         repositoryRole: "development",
-        capabilities: [],
-        contextSurfaces: [],
-        externalSendPolicy: null,
       }),
     );
     fs.writeFileSync(
@@ -159,6 +155,7 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
     state.registeredRepositories.push({
       repositoryId,
       repositoryRoot: target,
+      repositoryRegistrationId: randomUUID(),
       repositoryBindingId: deriveRepositoryBindingId(repositoryId, target),
       hostedRepository: {
         provider: "github",
@@ -172,6 +169,7 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
   fs.writeFileSync(current, JSON.stringify(state));
   const session = await prepareSharedSignIn(t, [subject], gitRepositories);
   handle = await startSharedFixture({
+    workbenchAssets: testWorkbenchAssets,
     workingDirectory: repositoryRoot,
     sharedAccessRoot: root,
     ...session.options,
@@ -194,6 +192,7 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
       : `/api/repositories/${id}/artifacts?${new URLSearchParams({ path: identity })}`;
   try {
     const headers = { cookie: await session.signIn(handle.baseUrl, subject) };
+    const linkedStateBytes = fs.readFileSync(current, "utf8");
     const contextUrl = `${handle.baseUrl}/api/session`;
     const originalFetch = globalThis.fetch;
     let requestsToGitHost = 0;
@@ -229,7 +228,7 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
         assert.deepEqual(await unavailable.json(), {
           error: "session_unavailable",
         });
-        const altered = structuredClone(state);
+        const altered = JSON.parse(linkedStateBytes) as AccessManagementState;
         altered.revision++;
         const binding = altered.users[0]?.accountLinks?.[0];
         assert.ok(binding);
@@ -239,7 +238,7 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
         assert.equal(revoked.status, 401);
         assert.equal((await revoked.json()).error, "login_required");
       } finally {
-        fs.writeFileSync(current, JSON.stringify(state));
+        fs.writeFileSync(current, linkedStateBytes);
       }
       assert.equal(requestsToGitHost, 0);
     } finally {
@@ -360,15 +359,20 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
     const statusProjection = await statusResponse.json();
     assert.deepEqual(Object.keys(statusProjection).sort(), [
       "milestone",
-      "plan",
+      "releasePlan",
       "repositoryId",
-      "state",
     ]);
     assert.equal(statusProjection.repositoryId, "repo.a");
-    assert.equal(statusProjection.state, "current");
     assert.equal(statusProjection.milestone.milestoneId, "v2.0.0");
-    assert.equal(statusProjection.plan.state, "available");
-    assert.equal(statusProjection.plan.projection.targetVersion, "v2.0.0");
+    assert.equal(
+      Object.hasOwn(statusProjection.releasePlan, "targetVersion"),
+      false,
+    );
+    const explicitCurrent = await (
+      await fetch(`${milestoneUrl}/v2.0.0`, { headers })
+    ).json();
+    assert.equal(explicitCurrent.state, "current");
+    assert.deepEqual(explicitCurrent.releasePlan, statusProjection.releasePlan);
     for (const [path, status] of [
       [milestoneUrl, 200],
       [statusUrl, 200],
@@ -396,8 +400,7 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
         foundations: "作業定義",
         outOfScope: "自動開始",
       },
-      state: "current",
-      plan: null,
+      releasePlan: null,
     });
     assert.equal((await fetch(statusUrl)).status, 401);
     const fixtureFetch = globalThis.fetch;
@@ -565,6 +568,7 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
     }
     {
       const target = path.join(fixture, "a", "99_Roadmap", "01_Roadmap.md");
+      const registeredState = fs.readFileSync(current, "utf8");
       const originalOpen = fs.promises.open;
       let catalogOpened = false;
       let bodyReads = 0;
@@ -586,7 +590,9 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
           if (
             path.resolve(String(args[0])).toLowerCase() === target.toLowerCase()
           ) {
-            const altered = structuredClone(state);
+            const altered = JSON.parse(
+              registeredState,
+            ) as AccessManagementState;
             altered.revision++;
             altered.registeredRepositories =
               altered.registeredRepositories.filter(
@@ -605,14 +611,14 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
             query("repo.a", "/owner-artifact", "99_Roadmap/01_Roadmap.md"),
           { headers },
         );
+        assert.equal(catalogOpened, true, "catalog_fixture_must_revoke_access");
         assert.equal(response.status, 403);
-        assert.equal(catalogOpened, true);
         assert.equal(bodyReads, 0);
       } finally {
         catalog.mock.restore();
         body.mock.restore();
         syncBuiltinESMExports();
-        fs.writeFileSync(current, JSON.stringify(state));
+        fs.writeFileSync(current, registeredState);
       }
     }
     const file = path.join(
@@ -685,6 +691,7 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
       "registration",
       "manifest",
     ] as const) {
+      const registeredState = fs.readFileSync(current, "utf8");
       let entered!: () => void, release!: () => void;
       const started = new Promise<void>((resolve) => {
           entered = resolve;
@@ -725,10 +732,10 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
         await started;
         if (change === "manifest") {
           const altered = JSON.parse(oldManifest);
-          altered.displayName = "変更中";
+          altered.repositoryRole = "changing";
           fs.writeFileSync(manifest, JSON.stringify(altered));
         } else {
-          const altered = structuredClone(state);
+          const altered = JSON.parse(registeredState) as AccessManagementState;
           altered.revision++;
           if (change === "account-link") {
             const actor = altered.users[0];
@@ -750,9 +757,11 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
         release();
         hold.mock.restore();
         syncBuiltinESMExports();
-        fs.writeFileSync(current, JSON.stringify(state));
+        fs.writeFileSync(current, registeredState);
         fs.writeFileSync(manifest, oldManifest);
       }
+      if (change === "account-link")
+        headers.cookie = await session.signIn(handle.baseUrl, subject);
     }
     let entered!: () => void, release!: () => void, closed!: () => void;
     const started = new Promise<void>((resolve) => {

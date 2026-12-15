@@ -1,5 +1,5 @@
 /**
- * workbench:integration:project-surfaceの検証範囲を定義する。
+ * crdd-server:integration:project-surfaceの検証範囲を定義する。
  *
  * @packageDocumentation
  * @responsibility Workbenchが共通Project Context Readerを利用し、未構成Capabilityを0件へ畳まないことを検証する。
@@ -11,7 +11,7 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import test from "node:test";
@@ -27,8 +27,10 @@ import {
   readLocalProjectContextDocument,
   readOwnerArtifact,
 } from "../../src/service/project-context.ts";
-import { createLocalRecordOperations } from "../../src/service/record-access.ts";
+import { createLocalRecordOperations } from "../../src/session/access.ts";
 import { readRepositoryReleaseProjection } from "../../src/service/roadmap.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
+import { initializeLocalFixtureGit } from "../support/workbench-repository.ts";
 
 const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
   import.meta.dirname,
@@ -131,9 +133,8 @@ test("共通Project Contextと専用一覧は未構成Capabilityを明示する"
  * @boundary 実FilesystemからOwner Catalog／本文API。
  */
 test("Owner文書は旧容量境界を超えて見出しと本文を返し終了条件を守る", async (t) => {
-  const parent = path.join(repositoryRoot, ".crdd", "tests");
-  await mkdir(parent, { recursive: true });
-  const fixtureRoot = await mkdtemp(path.join(parent, "owner-header-"));
+  const area = createRepositoryTestDirectory("owner-header-");
+  const fixtureRoot = area.path;
   const root = path.join(fixtureRoot, "repository");
   let relative = "case.md";
   let file = path.join(root, relative);
@@ -330,10 +331,7 @@ test("Owner文書は旧容量境界を超えて見出しと本文を返し終了
   } finally {
     mocked.mock.restore();
     syncBuiltinESMExports();
-    assert.equal(path.dirname(fixtureRoot), parent);
-    assert.equal(await fs.promises.realpath(fixtureRoot), fixtureRoot);
-    await rm(fixtureRoot, { recursive: true, force: true });
-    assert.equal(fs.existsSync(fixtureRoot), false);
+    area.cleanup();
   }
 });
 
@@ -350,12 +348,10 @@ test("Owner文書は旧容量境界を超えて見出しと本文を返し終了
  * @boundary CPR-IT-008=Direct Boundary: workbench Test Source→対象契約
  */
 test("TopicとMeetingの正本を検証済み一覧へ投影する", async () => {
-  const testRoot = path.join(repositoryRoot, ".crdd", "tests");
-  await mkdir(testRoot, { recursive: true });
-  const fixtureRoot = await mkdtemp(
-    path.join(testRoot, "workbench-project-surface-"),
-  );
+  const area = createRepositoryTestDirectory("workbench-project-surface-");
+  const fixtureRoot = area.path;
   try {
+    initializeLocalFixtureGit(fixtureRoot);
     const completeContext = await readFile(
       path.join(repositoryRoot, "PROJECT_CONTEXT.md"),
       "utf8",
@@ -378,14 +374,9 @@ test("TopicとMeetingの正本を検証済み一覧へ投影する", async () =>
     await writeFile(
       path.join(configDirectory, "repository-manifest.json"),
       JSON.stringify({
-        schema: "crdd/repository-manifest/v2",
         projectId: intake.result.projectId,
         repositoryId: intake.result.repositoryId,
         repositoryRole: intake.result.repositoryRole,
-        displayName: "記録一覧の試験",
-        capabilities: [],
-        contextSurfaces: [],
-        externalSendPolicy: null,
       }),
       "utf8",
     );
@@ -450,6 +441,6 @@ test("TopicとMeetingの正本を検証済み一覧へ投影する", async () =>
       surface,
     );
   } finally {
-    await rm(fixtureRoot, { recursive: true, force: true });
+    area.cleanup();
   }
 });

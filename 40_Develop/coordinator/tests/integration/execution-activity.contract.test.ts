@@ -1,57 +1,62 @@
 /**
- * 実保存からの活動投影と出所・継続位置を検証する。
+ * 実保存からのAI履歴（試行と各段）の投影・並び・続きの位置・絞り込みを検証する。
  * @packageDocumentation
- * @responsibility 模擬Readerを使わずEI履歴の読取りと旧状態保存への非依存を検証する。
+ * @responsibility 模擬Readerを使わずEIの日ごとFileから一リポジトリのAI履歴を読むことを検証する。
  * @trace PPR-IT-012
  * @level IT
- * @scope Coordinator活動Owner、実Filesystem、Git、EI
- * @boundary PPR-IT-012=Adjacent 1 Block: 実Store Reader→活動投影。
+ * @scope Coordinator履歴Owner、実Filesystem、Git、EI
+ * @boundary PPR-IT-012=Adjacent 1 Block: 実Store Reader→AI履歴投影。
  */
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import type { Execution } from "@qual-lab/crdd-execution-intelligence";
-import { getRepository } from "@qual-lab/crdd-version-control";
-import { queryActivity } from "../../src/index.ts";
+import {
+  admitAuthorizedWorkAttempt,
+  createAuthorizedWorkDefinition,
+  prepareAuthorizedWorkHandoff,
+} from "@qual-lab/crdd-execution-model";
+import {
+  closeWorkAttemptAiHistory,
+  executeRepositoryWorkDecision,
+  getAiHistory,
+  listAiHistory,
+} from "../../src/index.ts";
+import { prepareWorkAttemptAiHistory } from "../../src/lifecycle/environment.ts";
 import {
   ensureRepositoryExecutionDataArea,
-  prepareExecutionStorageIgnore,
   requireReadyRepositoryExecutionDataArea,
 } from "../../src/lifecycle/host.ts";
 import { deriveCoordinatorRepositoryBindingId } from "../../src/lifecycle/validation.ts";
-import {
-  activityId,
-  storeFixtureExecution,
-} from "../fixtures/execution-intelligence.ts";
+import { storeFixtureAttempt } from "../fixtures/execution-intelligence.ts";
+import { getTestRepository } from "../support/git-repository.ts";
 import { prepareFixtureWorkStorage } from "../support/work-storage-fixture.ts";
-
-const projectId = "project-a";
+import {
+  createTestRepositoryEnvironmentFrom,
+  testEnvironmentOf,
+} from "../support/repository-environment.ts";
 
 /**
  * 実Git Repositoryを今回試験領域へ作る。
  * @responsibility 既存Root検証と試験終了後の清掃を一つのFixtureへ閉じる。
  * @trace PPR-IT-012
- * @precondition 検証済みRepository内の自己生成Fixtureだけを使用する。
- * @stimulus 対象操作へ固定入力と境界反例を渡す。
- * @observation 状態・履歴・出所・継続位置と終了後条件を取得する。
- * @oracle 本文のassertionで不明・競合・不存在の区別を確認する。
  * @cleanup 登録済みhookで今回Fixtureを削除し不存在を確認する。
- * @boundary PPR-IT-012=Adjacent 1 Block: 実Store Reader→活動投影。
  */
-function repository(t: test.TestContext, repositoryId: string, commit = true) {
+function repository(t: test.TestContext) {
   const base = path.resolve(import.meta.dirname, "../../../..");
-  const checked = getRepository(base);
+  const checked = getTestRepository(base);
   assert.equal(checked.status, "completed");
   if (checked.status !== "completed") throw new Error("fixture_root_invalid");
   const area = requireReadyRepositoryExecutionDataArea(
-    ensureRepositoryExecutionDataArea(checked.capability, "tests"),
+    ensureRepositoryExecutionDataArea(
+      testEnvironmentOf(checked.capability),
+      "tests",
+    ),
     "fixture_area_invalid",
   );
-  const root = fs.mkdtempSync(path.join(area.directory, "runtime-activity-"));
+  const root = fs.mkdtempSync(path.join(area.directory, "ai-history-"));
   t.after(() => {
     assert.ok(
       path.resolve(root).startsWith(path.resolve(area.directory) + path.sep),
@@ -60,566 +65,559 @@ function repository(t: test.TestContext, repositoryId: string, commit = true) {
     assert.equal(fs.existsSync(root), false);
   });
   execFileSync("git", ["init", "--quiet", root], { windowsHide: true });
-  if (commit)
-    execFileSync(
-      "git",
-      [
-        "-C",
-        root,
-        "-c",
-        "user.name=Activity Fixture",
-        "-c",
-        "user.email=activity@example.invalid",
-        "commit",
-        "--allow-empty",
-        "--quiet",
-        "-m",
-        "fixture",
-      ],
-      { windowsHide: true },
-    );
-  const verification = getRepository(root);
+  const verification = getTestRepository(root);
   assert.equal(verification.status, "completed");
   if (verification.status !== "completed")
     throw new Error("fixture_root_invalid");
-  const input: ActivityRepository = Object.freeze({
-    projectId,
-    repositoryId,
-    root: verification.capability,
-  });
   return {
     root,
-    input,
-    revision: commit
-      ? execFileSync("git", ["-C", root, "rev-parse", "HEAD"], {
-          encoding: "utf8",
-          windowsHide: true,
-        }).trim()
-      : null,
+    capability: verification.capability,
+    environment: testEnvironmentOf(verification.capability),
   };
 }
 
-/**
- * 非秘密Eventを実Storeへ記録する。
- * @responsibility EI正本の既存WriterでProject絞込み・出所反例を準備する。
- * @trace PPR-IT-012
- * @precondition 検証済みRepository内の自己生成Fixtureだけを使用する。
- * @stimulus 対象操作へ固定入力と境界反例を渡す。
- * @observation 状態・履歴・出所・継続位置と終了後条件を取得する。
- * @oracle 本文のassertionで不明・競合・不存在の区別を確認する。
- * @cleanup 登録済みhookで今回Fixtureを削除し不存在を確認する。
- * @boundary PPR-IT-012=Adjacent 1 Block: 実Store Reader→活動投影。
- */
-function event(
-  root: string,
-  taskId: string,
-  occurredAt: string,
-  project = projectId,
-) {
-  const value = {
-    executionId: `execution-${
-      {
-        projectId: project,
-        milestoneId: "milestone-a",
-        objectiveId: "objective-a",
-        taskId,
-        attemptId: `attempt-${taskId}`,
-        operationId: `operation-${taskId}`,
-      }.operationId
-    }`,
-    application: "CRDD",
-    operation: "task_attempt",
-    startedAt: occurredAt,
-    metadata: {
-      projectId: project,
-      milestoneId: "milestone-a",
-      objectiveId: "objective-a",
-      taskId,
-      attemptId: `attempt-${taskId}`,
-      operationId: `operation-${taskId}`,
-    },
-    state: "closed",
-    completion: {
-      endedAt: occurredAt,
-      elapsedMs: {
-        state: "not_observed",
-        reason: "fixture_duration_not_observed",
-      },
-      outcome: {
-        status: {
-          status: "completed",
-          reason: "task_completed",
-          effectState: "settled",
-          cleanupConfirmed: true,
-          manualRecoveryRequired: false,
-          processRestartRequired: false,
-        }.status,
-        reason: {
-          status: "completed",
-          reason: "task_completed",
-          effectState: "settled",
-          cleanupConfirmed: true,
-          manualRecoveryRequired: false,
-          processRestartRequired: false,
-        }.reason,
-      },
-      diagnostic: {
-        cleanupConfirmed: {
-          status: "completed",
-          reason: "task_completed",
-          effectState: "settled",
-          cleanupConfirmed: true,
-          manualRecoveryRequired: false,
-          processRestartRequired: false,
-        }.cleanupConfirmed,
-        manualRecoveryRequired: {
-          status: "completed",
-          reason: "task_completed",
-          effectState: "settled",
-          cleanupConfirmed: true,
-          manualRecoveryRequired: false,
-          processRestartRequired: false,
-        }.manualRecoveryRequired,
-      },
-      retention: "standard",
-    },
-  } as Execution;
-  const verified = getRepository(root);
-  assert.equal(verified.status, "completed");
-  if (verified.status !== "completed")
-    throw new Error("fixture_ei_root_invalid");
-  assert.equal(
-    storeFixtureExecution(verified.capability, value).status,
-    "completed",
-  );
-  return value;
-}
-
-/**
- * 不存在・一現在Owner・競合を実保存から区別する。
- * @responsibility 同じSnapshotの投影と全Sourceの現在状態判定を確認する。
- * @trace PPR-IT-012
- * @precondition 検証済みRepository内の自己生成Fixtureだけを使用する。
- * @stimulus 対象操作へ固定入力と境界反例を渡す。
- * @observation 状態・履歴・出所・継続位置と終了後条件を取得する。
- * @oracle 本文のassertionで不明・競合・不存在の区別を確認する。
- * @cleanup 登録済みhookで今回Fixtureを削除し不存在を確認する。
- * @boundary PPR-IT-012=Adjacent 1 Block: 実Store Reader→活動投影。
- */
-test("AI成功後のTask清掃失敗を活動の成功へ読み替えない", async (t) => {
-  const a = repository(t, "repo-final");
-  const verified = getRepository(a.root);
-  if (verified.status !== "completed")
-    throw Error("fixture_repository_invalid");
-  storeFixtureExecution(verified.capability, {
-    executionId: "execution-final-cleanup",
-    application: "CRDD",
-    operation: "task_attempt",
-    startedAt: "2026-11-11T00:00:00.000Z",
-    metadata: {
-      projectId,
-      objectiveId: "objective-a",
-      taskId: "task-a",
-      attemptId: "attempt-a",
-    },
-    state: "closed",
-    completion: {
-      endedAt: "2026-11-11T00:00:01.000Z",
-      elapsedMs: { state: "observed", value: 1000, source: "fixture" },
-      outcome: { status: "completed", reason: "provider_completed" },
-      diagnostic: {
-        taskStatus: "blocked",
-        taskReason: "host_cleanup_failed",
-        cleanupConfirmed: false,
-        manualRecoveryRequired: true,
-      },
-      retention: "unresolved",
-    },
-  });
-  const observed = await queryActivity({
-    projectId,
-    repositories: [a.input],
-    limit: 10,
-  });
-  assert.equal(observed.events.length, 1);
-  assert.equal(observed.events[0]?.status, "blocked");
-  assert.equal(observed.events[0]?.reason, "host_cleanup_failed");
-  assert.equal(observed.events[0]?.cleanupConfirmed, false);
-  assert.equal(observed.events[0]?.manualRecoveryRequired, true);
+const stage = (
+  role: "executor" | "reviewer",
+  round: number,
+  startedAt: string,
+  extra: Partial<
+    Parameters<typeof storeFixtureAttempt>[1]["stages"][number]
+  > = {},
+) => ({
+  role,
+  round,
+  startedAt,
+  end: {
+    endedAt: startedAt,
+    elapsedMs: 1200,
+    status: "completed" as const,
+  },
+  ...extra,
 });
 
-/**
- * 全Source履歴を合成してからページ上限を適用する。
- * @responsibility 出所・時刻順・異Project非透過・Cursor相関を確認する。
+/** 二試行・四段を置き、一覧の順序・続きの位置・投影の値を確認する。
  * @trace PPR-IT-012
- * @precondition 検証済みRepository内の自己生成Fixtureだけを使用する。
- * @stimulus 対象操作へ固定入力と境界反例を渡す。
- * @observation 状態・履歴・出所・継続位置と終了後条件を取得する。
- * @oracle 本文のassertionで不明・競合・不存在の区別を確認する。
- * @cleanup 登録済みhookで今回Fixtureを削除し不存在を確認する。
- * @boundary PPR-IT-012=Adjacent 1 Block: 実Store Reader→活動投影。
  */
-test("実履歴は集合変更を拒否しHEAD変更後も全体ページングする", async (t) => {
-  const a = repository(t, "repo-a"),
-    b = repository(t, "repo-b");
-  event(a.root, "task-old", "2026-10-12T00:00:01.000Z");
-  event(b.root, "task-new", "2026-10-12T00:00:03.000Z");
-  event(a.root, "task-other", "2026-10-12T00:00:04.000Z", "other-project");
-  const request = { projectId, repositories: [b.input, a.input], limit: 1 };
-  const first = await queryActivity(request);
-  assert.equal(first.events.length, 1);
-  assert.equal(first.events[0]?.repositoryId, "repo-b");
-  assert.ok(first.eventContinuation);
-  const second = await queryActivity({
-    ...request,
-    cursor: first.eventContinuation,
-  });
-  assert.equal(second.events[0]?.taskId, "task-old");
-  assert.equal(second.eventContinuation, null);
-  await assert.rejects(
-    queryActivity({
-      ...request,
-      repositories: [a.input],
-      cursor: first.eventContinuation,
-    }),
-    /runtime_activity_cursor_invalid/,
-  );
-  execFileSync(
-    "git",
-    [
-      "-C",
-      b.root,
-      "-c",
-      "user.name=Activity Fixture",
-      "-c",
-      "user.email=activity@example.invalid",
-      "commit",
-      "--allow-empty",
-      "--quiet",
-      "-m",
-      "next",
+test("AI履歴は段を新しい順に返し、続きの位置から欠落・重複なく辿れる", (t) => {
+  const a = repository(t);
+  storeFixtureAttempt(a.capability, {
+    attemptId: "attempt-1",
+    taskId: "task-1",
+    objectiveId: "objective-1",
+    startedAt: "2026-10-12T00:00:00.000Z",
+    end: { endedAt: "2026-10-12T00:10:00.000Z", status: "completed" },
+    stages: [
+      stage("executor", 0, "2026-10-12T00:01:00.000Z"),
+      stage("reviewer", 0, "2026-10-12T00:02:00.000Z", {
+        provider: "claude",
+        model: "claude-opus",
+        reasoningEffort: "high",
+      }),
+      stage("executor", 1, "2026-10-12T00:03:00.000Z", {
+        end: {
+          endedAt: "2026-10-12T00:04:00.000Z",
+          elapsedMs: 60000,
+          status: "blocked",
+          failureCategory: "provider_process_exit_nonzero",
+        },
+      }),
     ],
-    { windowsHide: true },
-  );
-  const afterCommit = await queryActivity({
-    ...request,
-    cursor: first.eventContinuation,
   });
-  assert.deepEqual(afterCommit.events, second.events);
-  const firstEvent = first.events[0];
-  assert.ok(firstEvent);
-  const previousCursor = Buffer.from(
-    JSON.stringify([
-      firstEvent.occurredAt,
-      firstEvent.eventId,
-      createHash("sha256")
-        .update(JSON.stringify([projectId, first.sources]))
-        .digest("hex"),
-    ]),
-    "utf8",
-  ).toString("base64url");
-  await assert.rejects(
-    queryActivity({ ...request, cursor: previousCursor }),
-    /runtime_activity_cursor_invalid/,
-  );
-  await assert.rejects(
-    queryActivity({
-      ...request,
-      repositories: [{ ...b.input, root: {} as typeof b.input.root }, a.input],
-      cursor: first.eventContinuation,
-    }),
-    /runtime_activity_cursor_invalid/,
-  );
-  assert.ok(parseExecutionActivityObservation(first));
-  assert.equal(
-    parseExecutionActivityObservation({ ...first, extra: "forbidden" }),
-    null,
-  );
-});
-
-/**
- * 一履歴の観測不能と重複Eventを部分成功にしない。
- * @responsibility 現在状態とEvent不成立を独立に保持する。
- * @trace PPR-IT-012
- * @precondition 検証済みRepository内の自己生成Fixtureだけを使用する。
- * @stimulus 対象操作へ固定入力と境界反例を渡す。
- * @observation 状態・履歴・出所・継続位置と終了後条件を取得する。
- * @oracle 本文のassertionで不明・競合・不存在の区別を確認する。
- * @cleanup 登録済みhookで今回Fixtureを削除し不存在を確認する。
- * @boundary PPR-IT-012=Adjacent 1 Block: 実Store Reader→活動投影。
- */
-test("履歴の重複と破損を観測不能として扱う", async (t) => {
-  const a = repository(t, "repo-a"),
-    b = repository(t, "repo-b");
-  event(a.root, "task-same", "2026-10-12T00:00:01.000Z");
-  event(b.root, "task-same", "2026-10-12T00:00:01.000Z");
-  let result = await queryActivity({
-    projectId,
-    repositories: [a.input, b.input],
-    limit: 20,
+  storeFixtureAttempt(a.capability, {
+    attemptId: "attempt-2",
+    taskId: "task-2",
+    objectiveId: null,
+    startedAt: "2026-10-13T00:00:00.000Z",
+    stages: [
+      { role: "executor", round: 0, startedAt: "2026-10-13T00:01:00.000Z" },
+    ],
   });
-  assert.equal(result.eventState, "unknown");
-  assert.equal(result.events.length, 0);
-  fs.writeFileSync(
-    path.join(b.root, ".crdd", "execution-intelligence", "history.jsonl"),
-    "broken\n",
-  );
-  result = await queryActivity({
-    projectId,
-    repositories: [a.input, b.input],
-    limit: 20,
+  const seen: string[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < 5; page++) {
+    const result = listAiHistory(a.environment, {
+      limit: 3,
+      ...(cursor && { cursor }),
+    });
+    seen.push(...result.stages.map((s) => s.stageId));
+    if (result.nextCursor === null) break;
+    cursor = result.nextCursor;
+  }
+  assert.deepEqual(seen, [
+    "attempt-2.executor.0",
+    "attempt-1.executor.1",
+    "attempt-1.reviewer.0",
+    "attempt-1.executor.0",
+  ]);
+  const first = listAiHistory(a.environment, { limit: 2 });
+  assert.notEqual(first.nextCursor, null);
+  assert.deepEqual(first.stages[0], {
+    stageId: "attempt-2.executor.0",
+    attemptId: "attempt-2",
+    taskId: "task-2",
+    objectiveId: null,
+    role: "executor",
+    round: 0,
+    provider: "codex",
+    model: "fixture-model",
+    reasoningEffort: "medium",
+    startedAt: "2026-10-13T00:01:00.000Z",
+    endedAt: null,
+    elapsedMs: null,
+    status: "open",
+    failureCategory: null,
+    inputTokens: null,
+    outputTokens: null,
+    cacheReadTokens: null,
+    cacheWriteTokens: null,
+    providerDurationMs: null,
+    cost: null,
   });
-  assert.equal(result.eventState, "unknown");
-  assert.equal(result.events.length, 0);
-});
-
-test("分割保存の整備中でも履歴は独立して観測できる", async (t) => {
-  const a = repository(t, "repo-split-activity");
   assert.deepEqual(
-    prepareFixtureWorkStorage(
-      {
-        root: { directory: a.root },
-        principalId: "principal-a",
-        revalidate: () => true,
-      },
-      () => prepareExecutionStorageIgnore(a.input.root),
+    {
+      status: first.stages[1]?.status,
+      failureCategory: first.stages[1]?.failureCategory,
+      elapsedMs: first.stages[1]?.elapsedMs,
+    },
+    {
+      status: "blocked",
+      failureCategory: "provider_process_exit_nonzero",
+      elapsedMs: 60000,
+    },
+  );
+});
+
+/** 状態・Provider・Model・役割・期間で絞り込み、条件外を含めないことを確認する。
+ * @trace PPR-IT-012
+ */
+test("AI履歴は状態・Provider・Model・役割・期間で絞り込む", (t) => {
+  const a = repository(t);
+  storeFixtureAttempt(a.capability, {
+    attemptId: "attempt-1",
+    taskId: "task-1",
+    objectiveId: null,
+    startedAt: "2026-10-12T00:00:00.000Z",
+    stages: [
+      stage("executor", 0, "2026-10-12T00:01:00.000Z"),
+      stage("reviewer", 0, "2026-10-12T00:02:00.000Z", {
+        provider: "claude",
+        model: "claude-opus",
+      }),
+      stage("executor", 1, "2026-10-14T00:03:00.000Z", {
+        end: {
+          endedAt: "2026-10-14T00:04:00.000Z",
+          elapsedMs: 1,
+          status: "cancelled",
+        },
+      }),
+    ],
+  });
+  const ids = (query: Parameters<typeof listAiHistory>[1]) =>
+    listAiHistory(a.environment, query).stages.map((s) => s.stageId);
+  assert.deepEqual(ids({ limit: 10, role: "reviewer" }), [
+    "attempt-1.reviewer.0",
+  ]);
+  assert.deepEqual(ids({ limit: 10, provider: "claude" }), [
+    "attempt-1.reviewer.0",
+  ]);
+  assert.deepEqual(ids({ limit: 10, model: "fixture-model" }), [
+    "attempt-1.executor.1",
+    "attempt-1.executor.0",
+  ]);
+  assert.deepEqual(ids({ limit: 10, status: "cancelled" }), [
+    "attempt-1.executor.1",
+  ]);
+  assert.deepEqual(
+    ids({
+      limit: 10,
+      from: "2026-10-12T00:00:00.000Z",
+      to: "2026-10-13T00:00:00.000Z",
+    }),
+    ["attempt-1.reviewer.0", "attempt-1.executor.0"],
+  );
+  assert.deepEqual(ids({ limit: 10, from: "2026-10-13T00:00:00.000Z" }), [
+    "attempt-1.executor.1",
+  ]);
+});
+
+/** 一試行の詳細はGroupと全段（古い順）を返し、記録が無ければnullとする。
+ * @trace PPR-IT-012
+ */
+test("AI履歴の詳細は試行と全段を返し、無い試行はnull", (t) => {
+  const a = repository(t);
+  assert.equal(getAiHistory(a.environment, "attempt-1"), null);
+  assert.deepEqual(listAiHistory(a.environment, { limit: 10 }), {
+    stages: [],
+    nextCursor: null,
+  });
+  storeFixtureAttempt(a.capability, {
+    attemptId: "attempt-1",
+    taskId: "task-1",
+    objectiveId: "objective-1",
+    startedAt: "2026-10-12T00:00:00.000Z",
+    end: { endedAt: "2026-10-12T00:10:00.000Z", status: "failed" },
+    stages: Array.from({ length: 105 }, (_, round) =>
+      stage(
+        "executor",
+        round,
+        new Date(Date.parse("2026-10-12T00:01:00.000Z") + round).toISOString(),
+      ),
     ),
-    { status: "ready" },
-  );
-  event(a.root, "task-1", "2026-10-12T00:00:01.000Z");
-  const request = { projectId, repositories: [a.input], limit: 20 };
-  const confirmed = await queryActivity(request);
-  assert.equal(confirmed.eventState, "observed");
+  });
+  const detail = getAiHistory(a.environment, "attempt-1");
+  assert.ok(detail);
   assert.deepEqual(
-    confirmed.events.map(({ taskId }) => taskId),
-    ["task-1"],
+    {
+      attemptId: detail.attemptId,
+      taskId: detail.taskId,
+      objectiveId: detail.objectiveId,
+      startedAt: detail.startedAt,
+      endedAt: detail.endedAt,
+      status: detail.status,
+    },
+    {
+      attemptId: "attempt-1",
+      taskId: "task-1",
+      objectiveId: "objective-1",
+      startedAt: "2026-10-12T00:00:00.000Z",
+      endedAt: "2026-10-12T00:10:00.000Z",
+      status: "failed",
+    },
   );
-  const direct = path.join(a.root, ".crdd", "workspaces", "direct");
-  fs.renameSync(direct, `${direct}.pending`);
-  const pending = await queryActivity(request);
-  assert.equal(pending.eventState, "observed");
-  assert.deepEqual(pending.events, confirmed.events);
+  assert.equal(detail.stages.length, 105);
+  assert.equal(detail.stages[0]?.round, 0);
+  assert.equal(detail.stages.at(-1)?.round, 104);
+  assert.equal(getAiHistory(a.environment, "attempt-other"), null);
 });
 
-/**
- * 改訂不明でも既存履歴をページ送りできる。
- * @responsibility 履歴の継続条件を現在HEADと混同しない。
+/** 不正な条件・取消・破損を、全件取得や空結果へ丸めないことを確認する。
  * @trace PPR-IT-012
- * @precondition 検証済みRepository内の自己生成Fixtureだけを使用する。
- * @stimulus 対象操作へ固定入力と境界反例を渡す。
- * @observation 状態・履歴・出所・継続位置と終了後条件を取得する。
- * @oracle 本文のassertionで不明・競合・不存在の区別を確認する。
- * @cleanup 登録済みhookで今回Fixtureを削除し不存在を確認する。
- * @boundary PPR-IT-012=Adjacent 1 Block: 実Store Reader→活動投影。
  */
-test("HEADがなくても履歴をページ送りする", async (t) => {
-  const a = repository(t, "repo-a", false);
-  event(a.root, "task-1", "2026-10-12T00:00:01.000Z");
-  event(a.root, "task-2", "2026-10-12T00:00:02.000Z");
-  const request = { projectId, repositories: [a.input], limit: 1 };
-  const result = await queryActivity(request);
-  assert.deepEqual(result.sources, [{ repositoryId: a.input.repositoryId }]);
-  assert.equal(result.eventState, "observed");
-  assert.equal(result.events.length, 1);
-  assert.ok(result.eventContinuation);
-  const next = await queryActivity({
-    ...request,
-    cursor: result.eventContinuation,
+test("AI履歴の不正な条件・取消・破損を正常な結果へ丸めない", (t) => {
+  const a = repository(t);
+  storeFixtureAttempt(a.capability, {
+    attemptId: "attempt-1",
+    taskId: "task-1",
+    objectiveId: null,
+    startedAt: "2026-10-12T00:00:00.000Z",
+    stages: [],
   });
-  assert.equal(next.events[0]?.taskId, "task-1");
-  assert.equal(next.eventContinuation, null);
-});
-
-/**
- * 入力拒否・開始前取消を実Readerの前で止める。
- * @responsibility 空集合、余分認可field、異Project、偽Rootと取消を拒否する。
- * @trace PPR-IT-012
- * @precondition 検証済みRepository内の自己生成Fixtureだけを使用する。
- * @stimulus 対象操作へ固定入力と境界反例を渡す。
- * @observation 状態・履歴・出所・継続位置と終了後条件を取得する。
- * @oracle 本文のassertionで不明・競合・不存在の区別を確認する。
- * @cleanup 登録済みhookで今回Fixtureを削除し不存在を確認する。
- * @boundary PPR-IT-012=Adjacent 1 Block: 実Store Reader→活動投影。
- */
-test("入力境界と開始前取消は内容読取りへ進まない", async (t) => {
-  const a = repository(t, "repo-a");
-  const request = { projectId, repositories: [a.input], limit: 20 };
-  await assert.rejects(
-    queryActivity({ ...request, repositories: [] }),
-    /input_invalid/,
+  for (const query of [
+    { limit: 0 },
+    { limit: 101 },
+    { limit: 1, cursor: "!" },
+    { limit: 1, cursor: "e30" },
+    { limit: 1, role: "coordinator" },
+    { limit: 1, status: "done" },
+    { limit: 1, from: "yesterday" },
+    {
+      limit: 1,
+      from: "2026-10-13T00:00:00.000Z",
+      to: "2026-10-12T00:00:00.000Z",
+    },
+    { limit: 1, projectId: "other" },
+  ]) {
+    assert.throws(
+      () =>
+        listAiHistory(
+          a.environment,
+          query as Parameters<typeof listAiHistory>[1],
+        ),
+      /ai_history_query_invalid/u,
+    );
+  }
+  assert.throws(
+    () => getAiHistory(a.environment, "../attempt"),
+    /ai_history_query_invalid/u,
   );
-  await assert.rejects(
-    queryActivity({
-      ...request,
-      repositories: [a.input, a.input],
-    }),
-    /input_invalid/,
-  );
-  await assert.rejects(
-    queryActivity({
-      ...request,
-      repositories: [{ ...a.input, projectId: "foreign" }],
-    }),
-    /input_invalid/,
-  );
-  await assert.rejects(
-    queryActivity({
-      ...request,
-      bindingId: "am-binding",
-    } as typeof request),
-    /input_invalid/,
-  );
-  const fake = await queryActivity({
-    ...request,
-    repositories: [{ ...a.input, root: { contract: a.input.root.contract } }],
-  });
-  assert.equal(fake.eventState, "unknown");
-  assert.equal(fake.events.length, 0);
   const controller = new AbortController();
   controller.abort();
-  let reads = 0;
-  const original = fs.lstatSync;
-  const descriptor = Object.getOwnPropertyDescriptor(fs, "lstatSync");
-  assert.ok(descriptor);
-  Object.defineProperty(fs, "lstatSync", {
-    ...descriptor,
-    value: (...args: Parameters<typeof fs.lstatSync>) => {
-      reads++;
-      return original(...args);
-    },
-  });
-  try {
-    await assert.rejects(
-      queryActivity(request, controller.signal),
-      /runtime_activity_cancelled/,
-    );
-    assert.equal(reads, 0);
-  } finally {
-    Object.defineProperty(fs, "lstatSync", descriptor);
-  }
+  assert.throws(
+    () => listAiHistory(a.environment, { limit: 1 }, controller.signal),
+    /ai_history_cancelled/u,
+  );
+  const directory = path.join(a.root, ".crdd", "execution-intelligence");
+  fs.writeFileSync(
+    path.join(directory, `${new Date().toISOString().slice(0, 10)}.jsonl`),
+    "broken\n",
+    { flag: "a" },
+  );
+  assert.throws(
+    () => listAiHistory(a.environment, { limit: 1 }),
+    /ai_history_unavailable/u,
+  );
 });
 
 /**
- * 公開結果の共同不変条件を独立に反証する。
- * @responsibility Project・Source・Owner・Event・Cursor・理由を単独変更して拒否を確認する。
+ * 試行のGroupは作成の一時失敗の後も段の前に同じ開始時刻で作り直し、再開では既存のGroupを使い、
+ * どの経路で終端しても一度だけ閉じる（中断はblocked）。
  * @trace PPR-IT-012
- * @precondition 実保存から得た正常観測を基準とする。
- * @stimulus 共同fieldを一つずつ不整合にする。
- * @observation Parser結果、getter呼出し数と固定Binding値。
- * @oracle 不整合はnull、正常値は受理し、旧Bindingのbyteを維持する。
- * @cleanup 登録済みhookで所有Fixtureを削除し不存在を確認する。
- * @boundary PPR-IT-012=Adjacent 1 Block: 公開値検査と活動Reader。
  */
-test("公開活動結果はProject・Source・Event・Cursor相関を閉じる", async (t) => {
-  const a = repository(t, "repo-a"),
-    b = repository(t, "repo-b");
-  event(a.root, "task-1", "2026-10-12T00:00:01.000Z");
-  event(a.root, "task-2", "2026-10-12T00:00:02.000Z");
-  const result = await queryActivity({
-    projectId,
-    repositories: [a.input, b.input],
-    limit: 20,
-  });
-  assert.equal(result.projectId, projectId);
-  assert.ok(parseExecutionActivityObservation(result));
-  const first = result.events[0],
-    last = result.events.at(-1);
+test("試行のGroupは作成失敗の後に作り直し、再開で再利用し、終端の経路で一度だけ閉じる", (t) => {
+  const a = repository(t);
+  fs.mkdirSync(path.join(a.root, ".crdd", "config"), { recursive: true });
+  fs.writeFileSync(
+    path.join(a.root, ".crdd", "config", "repository-manifest.json"),
+    `${JSON.stringify({ projectId: "fixture-project" })}\n`,
+  );
+  const directory = path.join(a.root, ".crdd", "execution-intelligence");
+  const attempt = {
+    taskId: "task-1",
+    attemptId: "attempt-1",
+    objectiveId: null,
+  };
+  const selection = {
+    provider: "codex",
+    modelIdentifier: "fixture-model",
+    reasoningEffort: "medium",
+    workType: null,
+  };
+  // 最初のGroupの追記だけを失敗させる。
+  const open = fs.openSync;
+  let appends = 0;
+  const fault = t.mock.method(
+    fs,
+    "openSync",
+    (...args: Parameters<typeof open>) => {
+      if (
+        path.dirname(String(args[0])) === directory &&
+        args[1] !== "r" &&
+        ++appends === 1
+      )
+        throw Error("fixture_group_append_failed");
+      return open(...args);
+    },
+  );
+  const first = prepareWorkAttemptAiHistory(a.environment, attempt);
   assert.ok(first);
-  assert.ok(last);
-  const hash = createHash("sha256")
-    .update(
-      JSON.stringify([
-        projectId,
-        result.sources.map((source) => source.repositoryId),
-      ]),
-    )
-    .digest("hex");
-  const cursor = Buffer.from(
-    JSON.stringify([last.occurredAt, last.eventId, hash]),
-    "utf8",
-  ).toString("base64url");
-  assert.ok(
-    parseExecutionActivityObservation({ ...result, eventContinuation: cursor }),
+  assert.equal(appends, 1);
+  assert.equal(getAiHistory(a.environment, attempt.attemptId), null);
+  fault.mock.restore();
+  const endFirst = first.startStage({
+    role: "executor",
+    round: 0,
+    selection,
+  } as Parameters<typeof first.startStage>[0]);
+  endFirst({ status: "completed" } as Parameters<typeof endFirst>[0]);
+  const created = getAiHistory(a.environment, attempt.attemptId);
+  assert.ok(created);
+  assert.equal(created.status, "open");
+  assert.equal(created.stages.length, 1);
+  // 一時停止からの再開は同じGroupと開始時刻を使い、記録の衝突を起こさない。
+  const resumed = prepareWorkAttemptAiHistory(a.environment, attempt);
+  assert.ok(resumed);
+  const endSecond = resumed.startStage({
+    role: "executor",
+    round: 1,
+    selection,
+  } as Parameters<typeof resumed.startStage>[0]);
+  endSecond({ status: "completed" } as Parameters<typeof endSecond>[0]);
+  const continued = getAiHistory(a.environment, attempt.attemptId);
+  assert.ok(continued);
+  assert.equal(continued.startedAt, created.startedAt);
+  assert.equal(continued.status, "open");
+  assert.equal(continued.stages.length, 2);
+  // 実行中でない経路（一時停止中の取消・回復での確定など）からも閉じる。中断はblockedとして記録する。
+  closeWorkAttemptAiHistory(a.environment, attempt.attemptId, "interrupted");
+  const closed = getAiHistory(a.environment, attempt.attemptId);
+  assert.ok(closed);
+  assert.equal(closed.status, "blocked");
+  assert.ok(closed.endedAt && closed.endedAt >= closed.startedAt);
+  const day = fs.readdirSync(directory);
+  const bytes = day.map((name) => fs.readFileSync(path.join(directory, name)));
+  // 閉じた後の別の経路からの終了は記録を変えない。
+  closeWorkAttemptAiHistory(a.environment, attempt.attemptId, "cancelled");
+  resumed.complete("completed");
+  assert.deepEqual(
+    day.map((name) => fs.readFileSync(path.join(directory, name))),
+    bytes,
   );
-  const invalid: unknown[] = [
-    { ...result, projectId: "foreign-project", eventContinuation: cursor },
-    { ...result, projectId: undefined },
-    { ...result, sources: [...result.sources, result.sources[0]] },
-    { ...result, sources: [...result.sources].reverse() },
-    { ...result, events: [{ ...first, repositoryId: "outside" }] },
-    { ...result, events: [first, first] },
-    { ...result, events: [...result.events].reverse() },
+  // AIの段を一度も記録していない試行には、Groupを作らない。
+  closeWorkAttemptAiHistory(a.environment, "attempt-unknown", "failed");
+  assert.equal(getAiHistory(a.environment, "attempt-unknown"), null);
+});
+
+/**
+ * 停止した試行の継続判断で取消を適用すると、判断の適用経路からAI履歴のGroupを一度だけcancelledで閉じる。
+ * レビュー上限で停止した試行の取消（failed）は、上限停止を作る保存試験（coordinator-state-storage）で確認する。
+ * @responsibility 公開の判断入口がAI履歴のGroupを閉じ、再適用や別の終了経路で記録を変えないことを確認する。
+ * @trace PPR-IT-012
+ * @precondition 実保存の単発Taskを一時停止させ、AIの段を一つ記録したGroupを開く。
+ * @stimulus 継続判断を要求し、取消を回答して、元Repositoryと適用者を渡して適用する。同じ適用を繰り返す。
+ * @observation AI履歴の試行の状態と、日ごとFileのbyte。
+ * @oracle 一回目の適用でcancelledになり、再適用・別経路の終了ではbyteが変わらない。
+ * @cleanup 登録済みhookで今回Fixtureを削除する。
+ * @boundary 公開の判断入口→実行モデルの判断適用→AI履歴の終了。
+ */
+test("継続判断の取消を適用すると、AI履歴のGroupを一度だけcancelledで閉じる", async (t) => {
+  const a = repository(t);
+  fs.mkdirSync(path.join(a.root, ".crdd", "config"), { recursive: true });
+  fs.writeFileSync(
+    path.join(a.root, ".crdd", "config", "repository-manifest.json"),
+    `${JSON.stringify({ projectId: "fixture-project" })}\n`,
+  );
+  const access = {
+    root: { directory: a.root },
+    principalId: "fixture-starter",
+    revalidate: () => true,
+  };
+  assert.equal(prepareFixtureWorkStorage(access).status, "ready");
+  const task = createAuthorizedWorkDefinition(
+    access,
     {
-      ...result,
-      eventState: "unknown",
-      eventReason: "runtime_activity_events_unknown",
+      kind: "task",
+      title: "取消の判断を確認するTask",
+      objectiveId: null,
+      definition: {
+        instruction: "合成試験",
+        acceptanceCriteria: ["確認"],
+        allowedPaths: ["result.txt"],
+        readPaths: [],
+      },
     },
+    () => true,
+  );
+  assert.equal(task.status, "created");
+  const admitted = admitAuthorizedWorkAttempt(
+    access,
     {
-      ...result,
-      eventState: "unknown",
-      eventReason: "runtime_activity_events_unknown",
-      events: [],
-      eventContinuation: cursor,
+      requester: { kind: "local", principalId: access.principalId },
+      kind: "task",
+      taskId: task.id,
+      workspaceId: "direct",
     },
-    { ...result, events: [], eventContinuation: cursor },
-    { ...result, eventReason: "wrong_reason" },
-    { ...result, events: [{ ...first, reason: "a".repeat(513) }] },
-    {
-      ...result,
-      events: [
-        { ...first, occurredAt: `2026-10-12T00:00:00Z${" ".repeat(45)}` },
-      ],
+    () => true,
+  );
+  assert.equal(admitted.status, "queued");
+  const basis = { taskId: task.id, attemptId: admitted.attemptId };
+  const launch = await prepareAuthorizedWorkHandoff(
+    { ...access, confirmWorkspace: () => true },
+    "direct",
+    basis,
+  );
+  assert.equal(launch.status, "prepared");
+  const history = prepareWorkAttemptAiHistory(a.environment, {
+    ...basis,
+    objectiveId: null,
+  });
+  assert.ok(history);
+  const endStage = history.startStage({
+    role: "executor",
+    round: 0,
+    selection: {
+      provider: "codex",
+      modelIdentifier: "fixture-model",
+      reasoningEffort: "medium",
+      workType: null,
     },
-    {
-      ...result,
-      eventContinuation: Buffer.from(
-        JSON.stringify([last.occurredAt, last.eventId, "0".repeat(64)]),
-      ).toString("base64url"),
-    },
-    {
-      ...result,
-      eventContinuation: Buffer.from(
-        JSON.stringify([first.occurredAt, first.eventId, hash]),
-      ).toString("base64url"),
-    },
-    new Proxy(result, {}),
-    { ...result, sources: new Proxy([...result.sources], {}) },
-  ];
-  for (const [index, value] of invalid.entries())
-    assert.equal(
-      parseExecutionActivityObservation(value),
-      null,
-      `反例${index}`,
-    );
-  let reads = 0;
-  const accessor = Object.defineProperty({ ...result }, "eventReason", {
-    enumerable: true,
-    get: () => {
-      reads++;
-      return result.eventReason;
+  } as Parameters<typeof history.startStage>[0]);
+  endStage({ status: "completed" } as Parameters<typeof endStage>[0]);
+  assert.equal(
+    launch.settle({ cleanup: "confirmed", outcome: "paused" }).status,
+    "settled",
+  );
+  assert.equal(getAiHistory(a.environment, basis.attemptId)?.status, "open");
+  const requested = executeRepositoryWorkDecision(access, {
+    kind: "request",
+    input: {
+      kind: "continuation",
+      target: { kind: "task", id: task.id },
+      basis,
+      question: "試行を続けるか",
     },
   });
-  assert.equal(parseExecutionActivityObservation(accessor), null);
-  assert.equal(reads, 0);
-  assert.ok(
-    parseExecutionActivityObservation({
-      ...result,
-      events: [{ ...first, reason: "a".repeat(512) }],
-      eventContinuation: null,
-    }),
+  assert.ok("decision" in requested, JSON.stringify(requested));
+  const id = requested.decision.id;
+  assert.equal(
+    executeRepositoryWorkDecision(access, {
+      kind: "answer",
+      id,
+      input: { selectedOption: "cancel", comment: null },
+    }).status,
+    "saved",
   );
+  const owner = {
+    canQueue: false,
+    onQueued: () => assert.fail("取消で試行を起動してはならない"),
+    requester: { kind: "local", principalId: access.principalId },
+    environment: a.environment,
+  } as const;
+  const applied = executeRepositoryWorkDecision(
+    access,
+    { kind: "apply", id },
+    owner,
+  );
+  assert.equal(applied.status, "applied", JSON.stringify(applied));
+  const closed = getAiHistory(a.environment, basis.attemptId);
+  assert.ok(closed);
+  assert.equal(closed.status, "cancelled");
+  assert.ok(closed.endedAt && closed.endedAt >= closed.startedAt);
+  const directory = path.join(a.root, ".crdd", "execution-intelligence");
+  const day = fs.readdirSync(directory);
+  const bytes = day.map((name) => fs.readFileSync(path.join(directory, name)));
+  // 同じ適用の再送と、別の経路からの終了は記録を変えない。
+  assert.equal(
+    executeRepositoryWorkDecision(access, { kind: "apply", id }, owner).status,
+    "applied",
+  );
+  closeWorkAttemptAiHistory(a.environment, basis.attemptId, "failed");
+  history.complete("completed");
+  assert.deepEqual(
+    day.map((name) => fs.readFileSync(path.join(directory, name))),
+    bytes,
+  );
+});
+
+/** 履歴のない試行を閉じても保存領域を作らず、無効な領域も変更しない。 @trace PPR-IT-012 */
+test("AI履歴の終了は、存在しない保存先を初期化しない", (t) => {
+  const fixture = repository(t);
+  const diagnostics: unknown[] = [];
+  const environment = createTestRepositoryEnvironmentFrom(
+    fixture.capability,
+    fixture.root,
+    {
+      diagnostics: {
+        lifecycle: async () => assert.fail("unexpected_lifecycle_notice"),
+        activity: async (observation) => {
+          diagnostics.push(observation);
+        },
+      },
+    },
+  );
+  const config = path.join(fixture.root, ".crdd", "config");
+  const directory = path.join(fixture.root, ".crdd", "execution-intelligence");
+  fs.mkdirSync(config, { recursive: true });
+  fs.writeFileSync(
+    path.join(config, "repository-manifest.json"),
+    `${JSON.stringify({ projectId: "fixture-project" })}\n`,
+  );
+  assert.throws(() => fs.lstatSync(directory), { code: "ENOENT" });
+  closeWorkAttemptAiHistory(environment, "never-started", "cancelled");
+  assert.throws(() => fs.lstatSync(directory), { code: "ENOENT" });
+  assert.deepEqual(diagnostics, []);
+
+  fs.writeFileSync(directory, "unavailable-directory-fixture", { flag: "wx" });
+  closeWorkAttemptAiHistory(environment, "never-started", "cancelled");
+  assert.equal(fs.lstatSync(directory).isFile(), true);
+  assert.equal(
+    fs.readFileSync(directory, "utf8"),
+    "unavailable-directory-fixture",
+  );
+  assert.deepEqual(diagnostics, [
+    {
+      status: "unknown",
+      reason: "split_work_activity_recording_unavailable",
+      recordId: "never-started",
+      effectState: "unknown",
+      cleanupConfirmed: false,
+    },
+  ]);
 });
 
 /**
  * 保存Bindingの既知byte互換を確認する。
  * @responsibility 期待値を新helperから生成せず固定Goldenと照合する。
  * @trace PPR-IT-012
- * @precondition 実保存から得た正常観測を基準とする。
- * @stimulus 共同fieldを一つずつ不整合にする。
- * @observation Parser結果、getter呼出し数と固定Binding値。
- * @oracle 不整合はnull、正常値は受理し、旧Bindingのbyteを維持する。
- * @cleanup 登録済みhookで所有Fixtureを削除し不存在を確認する。
- * @boundary PPR-IT-012=Adjacent 1 Block: 公開値検査と活動Reader。
  */
 test("保存Bindingは既存の固定byte契約を維持する", () => {
   assert.equal(
@@ -627,120 +625,3 @@ test("保存Bindingは既存の固定byte契約を維持する", () => {
     "binding-d5a79868193da147c72219dac4a616eb24f197c3",
   );
 });
-
-/**
- * offset付き時刻を実時刻順で比較し継続する。
- * @responsibility 同じinstant比較規則を並び順・Validator・Cursorへ接続する。
- * @trace PPR-IT-012
- * @precondition EIが受理するoffset付き日時を実Storeへ保存する。
- * @stimulus 文字列順と実時刻順が逆転する二Eventをlimit1で二Page取得する。
- * @observation Event順序・継続位置・ID集合とValidator結果。
- * @oracle 新旧を実時刻で判定し欠落・重複なし、同instantはID降順となる。
- * @cleanup 登録済みhookで所有Fixtureを削除し不存在を確認する。
- * @boundary PPR-IT-012=Adjacent 1 Block: EI実履歴→活動投影と継続。
- */
-test("offset日時も実時刻順で並び同じ境界から継続する", async (t) => {
-  const a = repository(t, "repo-a");
-  const older = event(a.root, "task-offset-old", "2026-10-12T01:00:00+02:00");
-  const newer = event(a.root, "task-utc-new", "2026-10-12T00:30:00Z");
-  const request = { projectId, repositories: [a.input], limit: 1 };
-  const first = await queryActivity(request);
-  assert.equal(first.events[0]?.eventId, activityId(newer.executionId));
-  assert.ok(first.eventContinuation);
-  const second = await queryActivity({
-    ...request,
-    cursor: first.eventContinuation,
-  });
-  assert.equal(second.events[0]?.eventId, activityId(older.executionId));
-  assert.equal(second.eventContinuation, null);
-  assert.equal(
-    new Set([...first.events, ...second.events].map((item) => item.eventId))
-      .size,
-    2,
-  );
-  const whole = await queryActivity({ ...request, limit: 20 });
-  assert.ok(parseExecutionActivityObservation(whole));
-  assert.equal(
-    parseExecutionActivityObservation({
-      ...whole,
-      events: [...whole.events].reverse(),
-    }),
-    null,
-  );
-  const equivalent = event(
-    a.root,
-    "task-offset-equal",
-    "2026-10-12T01:30:00+01:00",
-  );
-  const all = await queryActivity({ ...request, limit: 20 });
-  assert.deepEqual(
-    all.events.slice(0, 2).map((item) => item.eventId),
-    [activityId(newer.executionId), activityId(equivalent.executionId)]
-      .sort()
-      .reverse(),
-  );
-  assert.equal(all.events[2]?.eventId, activityId(older.executionId));
-  assert.ok(parseExecutionActivityObservation(all));
-});
-
-/**
- * 取得済み活動観測を量だけで欠測へ変えない。
- * @trace PPR-IT-012
- * @precondition 10001出所と単発記録、51履歴eventの合成値を使う。
- * @stimulus 完全集合と重複・不明参照・閉Schema違反を渡す。
- * @observation 保持された件数と不正時のnull。
- * @oracle 観測済み内容の量とSchema・Identity相関を区別する。
- * @cleanup N/A: 純粋値だけ。
- */
-test("活動結果は10001出所と51件の履歴を保持する", () => {
-  const sources = Array.from({ length: 10001 }, (_, index) => ({
-    repositoryId: `repo-${index.toString().padStart(5, "0")}`,
-  }));
-  const events = Array.from({ length: 51 }, (_, index) => ({
-    repositoryId: sources[0]?.repositoryId,
-    eventId: `execution-${(50 - index).toString(16).padStart(64, "0")}`,
-    occurredAt: "2026-11-12T00:00:00.000Z",
-    objectiveId: "objective-a",
-    taskId: "task-a",
-    attemptId: "attempt-a",
-    status: "unknown",
-    reason: "unknown",
-    cleanupConfirmed: false,
-    manualRecoveryRequired: true,
-  }));
-  const raw = {
-    projectId: "project-a",
-    sources,
-    eventState: "observed",
-    eventReason: "runtime_activity_events_observed",
-    events,
-    eventContinuation: null,
-  };
-  const observed = parseExecutionActivityObservation(raw);
-  assert.equal(observed?.sources.length, 10001);
-  assert.equal(observed?.events.length, 51);
-  assert.equal(
-    parseExecutionActivityObservation({
-      ...raw,
-      sources: [...sources, sources[0]],
-    }),
-    null,
-  );
-  assert.equal(
-    parseExecutionActivityObservation({
-      ...raw,
-      events: [...events, events[0]],
-    }),
-    null,
-  );
-  assert.equal(
-    parseExecutionActivityObservation({
-      ...raw,
-      events: [{ ...events[0], repositoryId: "missing" }],
-    }),
-    null,
-  );
-});
-
-import { parseExecutionActivityObservation } from "../../src/lifecycle/query.ts";
-import type { ActivityRepository } from "../../src/lifecycle/types.ts";

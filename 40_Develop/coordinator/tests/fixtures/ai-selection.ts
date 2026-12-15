@@ -4,27 +4,78 @@
  * @trace RCM-UT-001
  * @boundary 試験用の純粋値。設定保存・認証・AI・Dockerを呼ばない。
  */
+
+import { resolveModelSelection } from "@qual-lab/crdd-ai-adapter";
+import type { ExecutionSelection } from "@qual-lab/crdd-execution-model";
+import { issueRepositoryEnvironment } from "../../src/lifecycle/capability.ts";
 import {
   type ExecutionSelectionResult,
   resolveCheckedExecutionSelection,
-  resolveTaskExecutionSelections,
+  resolveRepositoryTaskSelections,
 } from "../../src/lifecycle/selection.ts";
-import type { ExecutionSelection } from "@qual-lab/crdd-execution-model";
-import { getModelCatalog } from "@qual-lab/crdd-ai-adapter";
-import {
-  type AiSelectionChoice,
-  validateAiSelectionConfig,
-} from "@qual-lab/crdd-configuration-model";
+import type {
+  AiSelectionChoice,
+  AiSelectionRead,
+  AiSelectionSnapshot,
+} from "../../src/lifecycle/types.ts";
+import { checkTestAiSelectionConfig } from "../support/ai-selection-config.ts";
 
-/** 合成設定を正式な設定検査へ通し、本番選定が受け取る断面を作る。 @trace RCM-UT-001 */
+/** 合成設定を試験用の設定検査へ通し、本番選定が受け取る断面を作る。 @trace RCM-UT-001 */
 export function resolveFixtureExecutionSelection(
   config: unknown,
   request: unknown,
 ): ExecutionSelectionResult {
-  const checked = validateAiSelectionConfig(config, getModelCatalog().catalog);
+  const checked = checkTestAiSelectionConfig(config);
   return checked.status === "valid"
     ? resolveCheckedExecutionSelection(checked.value, request)
     : Object.freeze({ status: "blocked", value: null, reason: checked.reason });
+}
+
+const FIXTURE_ROOT = "fixture-repository";
+
+/**
+ * 試行の受付と同じ入口で、合成のリポジトリ環境から二役を選定する。
+ * @responsibility 本番の選定入口へ、Rootと設定読取りだけを持つ環境を渡す。
+ * @trace RCM-UT-001
+ * @input read: 設定読取りの結果またはその都度の読取り。observeRoot: 現在Rootの観測（既定は固定Root）。
+ * @returns 本番の選定入口の結果。
+ * @boundary 環境の参照表→試行の二役選定。保存・AI・Dockerなし。
+ */
+export function resolveFixtureTaskSelections(
+  read: AiSelectionRead | ((root: string | null) => AiSelectionRead),
+  request: Readonly<{ workType?: string; choice?: unknown }>,
+  observeRoot: () => string | null = () => FIXTURE_ROOT,
+) {
+  const unused = () => {
+    throw Error("fixture_operation_unused");
+  };
+  // Host所在を渡さないため取込み関数は呼ばれない。実行モデルの代役と衝突しないよう参照表を直接使う。
+  const environment = issueRepositoryEnvironment(
+    {
+      directory: FIXTURE_ROOT,
+      observeRoot,
+      observePlacement: unused,
+      readRevision: unused,
+      readSnapshot: unused,
+      readLocation: unused,
+      workspaceTreeDirectory: unused,
+      assessWorkspace: unused,
+      readManifest: unused,
+      readNetworkPolicy: unused,
+      readAiSelection: typeof read === "function" ? read : () => read,
+      readExecutionIntelligenceConfig: unused,
+      readCoordinatorConfig: unused,
+    },
+    unused,
+  );
+  return resolveRepositoryTaskSelections(environment, FIXTURE_ROOT, request);
+}
+
+/** 検査済みの設定断面を、利用可能な設定読取りの結果として渡す。 @trace RCM-UT-001 */
+export function availableAiSelection(
+  snapshot: AiSelectionSnapshot,
+): AiSelectionRead {
+  return Object.freeze({ status: "available", snapshot, reason: null });
 }
 
 /**
@@ -51,7 +102,7 @@ export function attemptSelection(value: ExecutionSelection) {
 }
 
 /**
- * 四役割と分類の試験専用設定を返す。
+ * 二役割と分類の試験専用設定を返す。
  * @responsibility 既存Profile IDからの互換変換を作らない。
  * @trace RCM-UT-001
  * @precondition 本体設定へ保存しない。
@@ -62,11 +113,6 @@ export function attemptSelection(value: ExecutionSelection) {
  * @boundary 合成設定。
  */
 export function selectionConfig() {
-  const integration = {
-    provider: "codex",
-    model: "gpt-5.6-sol",
-    effort: "medium",
-  } as const;
   const executor = {
     provider: "codex",
     model: "gpt-5.5",
@@ -78,13 +124,9 @@ export function selectionConfig() {
     effort: "high",
   } as const;
   return {
-    contract: "crdd/ai-selection",
-    revision: 1,
     roleDefaults: {
-      coordinator: integration,
       executor,
       independent_reviewer: reviewer,
-      result_integration: integration,
     },
     workTypes: { coding: { label: "コード" } },
     overrides: {},
@@ -106,16 +148,23 @@ export function executionSelection(
   role: ExecutionSelection["role"] = "executor",
   choice?: AiSelectionChoice,
 ) {
+  // 相談は設定の役割を持たない。編集担当の選定を、相談の技術用途で解き直して合成する。
   const result = resolveFixtureExecutionSelection(selectionConfig(), {
-    role: role === "advice" ? "result_integration" : role,
+    role: role === "advice" ? "executor" : role,
     workType: null,
     ...(choice ? { choice } : {}),
   });
   if (!result.value) throw Error("fixture_execution_selection_invalid");
-  // 廃止前の保存・回復を扱うfixtureだけで旧役割を合成する。設定の入力には使わない。
-  return role === "advice"
-    ? Object.freeze({ ...result.value, role })
-    : result.value;
+  if (role !== "advice") return result.value;
+  const advice = resolveModelSelection({
+    provider: result.value.provider,
+    modelIdentifier: result.value.modelIdentifier,
+    reasoningEffort: result.value.reasoningEffort,
+    purpose: "advice",
+  });
+  if (advice.status !== "resolved")
+    throw Error("fixture_execution_selection_invalid");
+  return Object.freeze({ ...result.value, ...advice.value, role });
 }
 
 /**
@@ -148,9 +197,13 @@ export function taskExecutionSelections(
             },
           },
         };
-  const result = resolveTaskExecutionSelections(selectedConfig, {
-    workType: null,
-  });
+  const checked = checkTestAiSelectionConfig(selectedConfig);
+  if (checked.status !== "valid")
+    throw Error("fixture_task_selections_invalid");
+  const result = resolveFixtureTaskSelections(
+    availableAiSelection(checked.value),
+    {},
+  );
   if (!result.value) throw Error("fixture_task_selections_invalid");
   return result.value;
 }

@@ -212,6 +212,7 @@ function WorkDefinitionBodyFields({
 
 export function WorkDefinitionControls({
   repositoryId,
+  actionToken,
   browserSession,
   generation,
   detail,
@@ -220,6 +221,7 @@ export function WorkDefinitionControls({
   onDelete,
 }: Readonly<{
   repositoryId: string;
+  actionToken: string;
   browserSession: boolean;
   generation: number;
   detail: WorkDefinitionDetail | null | undefined;
@@ -257,6 +259,7 @@ export function WorkDefinitionControls({
       detail.kind,
       detail.id,
       change,
+      actionToken,
       controller.signal,
       browserSession,
     ).catch(() => "unknown" as const);

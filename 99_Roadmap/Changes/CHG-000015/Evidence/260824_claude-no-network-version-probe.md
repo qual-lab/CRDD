@@ -1,6 +1,6 @@
 # CHG-000037 Claude無通信Version Probe実行記録
 
-- 対象変更: [`CHG-000037`](../CHG-000037_Claude_No_Network_Version_Probe.md)
+- 対象変更: [旧参照][`CHG-000037`](../CHG-000037_Claude_No_Network_Version_Probe.md)
 - 記録種別: `external_distribution_and_no_network_process_verification`
 - 実行日: 2026-08-24（Asia/Tokyo）
 - 状態: 実Claude Code binaryの外部送信なしversion probe成功。Provider request、認証、GateまたはReleaseの成立記録ではない。

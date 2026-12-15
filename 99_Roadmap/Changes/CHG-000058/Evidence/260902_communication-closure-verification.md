@@ -9,7 +9,7 @@
 - 公開済み基準: `v0.18.1`
 - 初回固定改訂版: `1a9dc0f8c82ed485ec24551e43f380fc52e9b30f`
 - 監査是正後の固定改訂版: `3d446c4793f30e44c3c02be34bc5567f89813d07`
-- 対象変更: [CHG-000058](../../90_Release/Changes/CHG-000058_Reasoning_Context_and_Design_Intent.md)
+- 対象変更: [旧参照][CHG-000058](../../90_Release/Changes/CHG-000058_Reasoning_Context_and_Design_Intent.md)
 - 対象範囲: Communicationの認知意図、選択推論との責務境界、Issue #30の6候補、利用側ひな型、AI入口、品質保証、監査、README、CHANGELOGおよびロードマップ
 
 ## 機械確認
@@ -45,4 +45,4 @@ Git管理外のファイルは確認対象外である。Checker合格を専門�
 
 Communicationのv0.19固定候補は、規範、利用側伝播、代表境界、検証設計および独立確認についてClosure条件を満たした。これはv0.19のRelease、実運用上の有用性、外部公開またはProject Runtimeの完成を意味しない。
 
-Issue #30は2026-09-02の再取得時点でOpen、コメント0件だった。6候補の責務分類と終了理由を[CHG-000058 §9](../../90_Release/Changes/CHG-000058_Reasoning_Context_and_Design_Intent.md#9-communication固定候補とissue-30の責務別再評価)へ確定し、固定改訂版とClosure記録を[公開コメント](https://github.com/qual-lab/CRDD/issues/30#issuecomment-5497944493)へ記録した後、同Issueを対応完了としてクローズした。
+Issue #30は2026-09-02の再取得時点でOpen、コメント0件だった。6候補の責務分類と終了理由を[旧参照][CHG-000058 §9](../../90_Release/Changes/CHG-000058_Reasoning_Context_and_Design_Intent.md#9-communication固定候補とissue-30の責務別再評価)へ確定し、固定改訂版とClosure記録を[公開コメント](https://github.com/qual-lab/CRDD/issues/30#issuecomment-5497944493)へ記録した後、同Issueを対応完了としてクローズした。

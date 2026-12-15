@@ -19,8 +19,8 @@ import type { MeetingOperations } from "./types.ts";
  * @postcondition 操作対象種別はmeetingに固定され、反対種別の専用操作は存在しない。
  * @effect 生成時は既存Rootを確認し、書込みは個別CRUD呼出し時だけ発行する。
  * @failure Root不正は生成時に拒否し、操作時の競合・不正入力は共通実体の結果を保持する。
- * @invariant 改訂確認、Relation評価、削除確認およびFilesystem Effect件数を変更しない。
- * @boundary Meeting公開面とDomain Model共通保存実装の境界。
+ * @invariant 改訂確認、Relation評価および削除確認を変更しない。
+ * @boundary Meeting公開面と文書モデル共通保存実装の境界。
  * @security 外部Repositoryへの権限を生成せず、公開結果へRootやPathを露出しない。
  * @concurrency 共通Repository実装の改訂照合と保存排他に従う。
  */

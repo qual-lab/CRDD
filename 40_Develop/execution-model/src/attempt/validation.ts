@@ -15,7 +15,6 @@ import {
   isPrincipalId,
   isRecord,
   isResourceId,
-  isSha256Hex,
   snapshotPlainArray,
   snapshotStateRecord,
 } from "../store/value.ts";
@@ -28,6 +27,7 @@ import {
 import type {
   WorkAttempt,
   WorkAttemptReview,
+  WorkExecutorFailure,
   WorkRequester,
   WorkReviewDetails,
   WorkReviewFinding,
@@ -72,14 +72,12 @@ const workReviewFindingFields = new Set([
   "category",
   "criterionNumber",
   "message",
-  "messageSha256",
 ]);
 
 function captureWorkReviewFinding(value: unknown): WorkReviewFinding | null {
   const finding = snapshotStateRecord(value, workReviewFindingFields);
   if (!finding) return null;
-  const { severity, path, category, criterionNumber, message, messageSha256 } =
-    finding;
+  const { severity, path, category, criterionNumber, message } = finding;
   if (
     (severity !== "critical" &&
       severity !== "high" &&
@@ -97,11 +95,10 @@ function captureWorkReviewFinding(value: unknown): WorkReviewFinding | null {
     criterionNumber < 1 ||
     typeof message !== "string" ||
     message.trim() === "" ||
-    /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(message) ||
-    !isSha256Hex(messageSha256)
+    /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(message)
   )
     return null;
-  return { severity, path, category, criterionNumber, message, messageSha256 };
+  return { severity, path, category, criterionNumber, message };
 }
 
 export function captureWorkReviewFindings(value: unknown) {
@@ -143,6 +140,29 @@ export function captureWorkReviewDetails(
 /** 真正な完了と保存候補を照合する。技術記録や公開結果には持ち出さない。 */
 export function workReviewDetailsDigest(details: WorkReviewDetails) {
   return createHash("sha256").update(encodeStateValue(details)).digest("hex");
+}
+
+const workExecutorFailureFields = new Set(["summary"]);
+
+/** 実行役の失敗の報告を読む。本文は空白・制御文字を拒否し、本文なしの報告も受け付ける。 */
+export function captureWorkExecutorFailure(
+  value: unknown,
+): WorkExecutorFailure | null {
+  if (snapshotStateRecord(value, new Set<string>())) return {};
+  const record = snapshotStateRecord(value, workExecutorFailureFields);
+  if (
+    !record ||
+    typeof record.summary !== "string" ||
+    record.summary.trim() === "" ||
+    /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(record.summary)
+  )
+    return null;
+  return { summary: record.summary };
+}
+
+/** 真正な完了と保存候補の失敗の報告を照合する。技術記録や公開結果には持ち出さない。 */
+export function workExecutorFailureDigest(failure: WorkExecutorFailure) {
+  return createHash("sha256").update(encodeStateValue(failure)).digest("hex");
 }
 
 const workReviewWaitFields = new Set([
@@ -266,17 +286,26 @@ export function projectTerminalWorkFailure(
 /** 保存側の継続情報を含めない終端結果。 */
 export type TerminalWorkReview = {
   review?: WorkAttemptReview;
-  reason?: "independent_review_not_approved";
+  reason?: "independent_review_not_approved" | "executor_reported_failure";
 };
 
-/** 公開結果は停止理由と要約だけ。元判断との再照合情報は保存側に残す。 */
+/**
+ * 公開結果は停止理由と要約だけ。元判断との再照合情報は保存側に残す。
+ * 実行役が失敗を報告した試行は、レビューに進まずに止まった理由として示す。理由の本文は含めない。
+ */
 export function projectTerminalWorkReview(
-  attempt: Pick<WorkAttempt, "review" | "reviewStop" | "reviewRejected">,
+  attempt: Pick<
+    WorkAttempt,
+    "review" | "reviewStop" | "reviewRejected" | "executorFailure"
+  >,
 ): TerminalWorkReview {
   return {
     ...(attempt.review && { review: attempt.review }),
     ...((attempt.reviewStop || attempt.reviewRejected) && {
       reason: "independent_review_not_approved" as const,
+    }),
+    ...(attempt.executorFailure && {
+      reason: "executor_reported_failure" as const,
     }),
   };
 }
@@ -307,7 +336,9 @@ const sharedRequesterFields = new Set([
   "kind",
   "principalId",
   "accountBindingId",
+  "gitHubBindingId",
   "repositoryBindingId",
+  "repositoryRegistrationId",
 ]);
 
 /** 開始者の形を項目まで固定して読む。資格情報や表示名は受け付けない。 */
@@ -322,21 +353,25 @@ export function captureWorkRequester(value: unknown): WorkRequester | null {
     shared?.kind !== "shared" ||
     !isPrincipalId(shared.principalId) ||
     !isResourceId(shared.accountBindingId) ||
-    !isResourceId(shared.repositoryBindingId)
+    !isResourceId(shared.gitHubBindingId) ||
+    !isResourceId(shared.repositoryBindingId) ||
+    !isWorkUuid(shared.repositoryRegistrationId)
   )
     return null;
   return Object.freeze({
     kind: "shared",
     principalId: shared.principalId,
     accountBindingId: shared.accountBindingId,
+    gitHubBindingId: shared.gitHubBindingId,
     repositoryBindingId: shared.repositoryBindingId,
+    repositoryRegistrationId: shared.repositoryRegistrationId,
   });
 }
 
 export function isAttempt(value: unknown): value is WorkAttempt {
   if (!isRecord(value)) return false;
-  if (value.requester !== undefined && !captureWorkRequester(value.requester))
-    return false;
+  // v0.22は未リリースのため、開始者のない記録は受け付けない。
+  if (!captureWorkRequester(value.requester)) return false;
   const review =
     value.review === undefined
       ? undefined
@@ -349,6 +384,10 @@ export function isAttempt(value: unknown): value is WorkAttempt {
     value.reviewResume === undefined
       ? undefined
       : captureWorkReviewResume(value.reviewResume);
+  const executorFailure =
+    value.executorFailure === undefined
+      ? undefined
+      : captureWorkExecutorFailure(value.executorFailure);
   return (
     isResourceId(value.id) &&
     isWorkspaceId(value.workspaceId) &&
@@ -386,6 +425,15 @@ export function isAttempt(value: unknown): value is WorkAttempt {
         value.state === "terminal" &&
         value.outcome === "failed" &&
         review?.decision === "changes_requested")) &&
+    (executorFailure === undefined ||
+      (executorFailure !== null &&
+        value.state === "terminal" &&
+        value.outcome === "failed" &&
+        isResourceId(value.launchGeneration) &&
+        value.reviewDetails === undefined &&
+        value.reviewStop === undefined &&
+        value.reviewRejected === undefined &&
+        value.failureReason === undefined)) &&
     (value.launchProcess === undefined ||
       (isResourceId(value.launchGeneration) &&
         isWorkProcessIdentity(value.launchProcess))) &&

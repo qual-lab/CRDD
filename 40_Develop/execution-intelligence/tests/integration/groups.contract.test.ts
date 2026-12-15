@@ -15,11 +15,14 @@ import {
   createExecution,
   completeExecution,
   getGroup,
-  getExecution,
   summarizeExecutions,
-  listGroups,
 } from "../../src/index.ts";
-import { fixture, startedAt, completion } from "../fixtures/store.ts";
+import {
+  completion,
+  fixture,
+  readExecution,
+  startedAt,
+} from "../fixtures/store.ts";
 
 /** Groupなし・未知Group・終了Groupを対照し、許可された参照だけ保存されることを確認する。
  * @trace ERP-IT-006
@@ -53,6 +56,10 @@ for (const mode of ["open", "unresolved", "unknown", "standard"] as const) {
    */
   test(`終了Groupの期限超過時も${mode}子との参照条件を守る`, (t) => {
     const s = { ...fixture(t), retentionDays: 1 };
+    // 子とGroupの行を過去の日Fileへ書き、期限切れの日Fileとして整理させる。
+    const past = t.mock.method(Date, "now", () =>
+      Date.parse("2026-01-01T12:00:00.000Z"),
+    );
     createGroup(s, { groupId: "g", startedAt });
     createExecution(s, { executionId: "child", groupId: "g", startedAt });
     if (mode !== "open")
@@ -71,6 +78,7 @@ for (const mode of ["open", "unresolved", "unknown", "standard"] as const) {
       }).status,
       "completed",
     );
+    past.mock.restore();
     assert.equal(
       createExecution(s, {
         executionId: "fresh",
@@ -79,7 +87,7 @@ for (const mode of ["open", "unresolved", "unknown", "standard"] as const) {
       "completed",
     );
     const group = getGroup(s, "g"),
-      child = getExecution(s, "child");
+      child = readExecution(s, "child");
     assert.equal(group.status, "completed");
     assert.equal(child.status, "completed");
     if (group.status === "completed" && child.status === "completed") {
@@ -95,10 +103,10 @@ for (const mode of ["open", "unresolved", "unknown", "standard"] as const) {
     }
   });
 }
-/** 同内容再送と異内容競合、一覧拒否を対照し、既存内容の不変性を確認する。
+/** 同内容再送と異内容競合を対照し、既存内容の不変性を確認する。
  * @trace ERP-IT-006
  */
-test("Groupの再送は同一内容だけを許可し、一覧の失敗条件を維持", (t) => {
+test("Groupの再送は同一内容だけを許可し、異なる内容を拒否する", (t) => {
   const s = fixture(t),
     g = { groupId: "g", startedAt };
   createGroup(s, g);
@@ -114,7 +122,37 @@ test("Groupの再送は同一内容だけを許可し、一覧の失敗条件を
     completeGroup(s, "g", { ...end, status: "failed" }).reason,
     "record_completion_conflict",
   );
-  const list = listGroups(s);
-  assert.equal(list.status, "completed");
-  if (list.status === "completed") assert.equal(list.value.total, 1);
+  const saved = getGroup(s, "g");
+  assert.equal(saved.status, "completed");
+  if (saved.status === "completed")
+    assert.equal(saved.value?.completion?.status, "completed");
+});
+/** 判断待ち等で止まった試行のGroupをblockedで閉じ、失敗と区別して保存することを確認する。
+ * @trace ERP-IT-006
+ */
+test("Groupはblockedで終了でき、失敗と区別して保存する", (t) => {
+  const s = fixture(t);
+  const endedAt = completion().endedAt;
+  createGroup(s, { groupId: "stopped", startedAt });
+  createGroup(s, { groupId: "broken", startedAt });
+  assert.equal(
+    completeGroup(s, "stopped", { endedAt, status: "blocked" }).status,
+    "completed",
+  );
+  assert.equal(
+    completeGroup(s, "broken", { endedAt, status: "failed" }).status,
+    "completed",
+  );
+  const stopped = getGroup(s, "stopped");
+  assert.equal(stopped.status, "completed");
+  if (stopped.status === "completed")
+    assert.equal(stopped.value?.completion?.status, "blocked");
+  const broken = getGroup(s, "broken");
+  assert.equal(broken.status, "completed");
+  if (broken.status === "completed")
+    assert.equal(broken.value?.completion?.status, "failed");
+  assert.equal(
+    completeGroup(s, "stopped", { endedAt, status: "failed" }).reason,
+    "record_completion_conflict",
+  );
 });

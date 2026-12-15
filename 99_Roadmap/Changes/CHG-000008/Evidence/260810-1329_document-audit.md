@@ -1,6 +1,6 @@
 # CHG-000008 文書監査記録
 
-対象変更: [CHG-000008](../CHG-000008_Convergent_Remediation_and_Evidence_Identity.md)
+対象変更: [旧参照][CHG-000008](../CHG-000008_Convergent_Remediation_and_Evidence_Identity.md)
 
 ## 最終結果
 
@@ -14,7 +14,7 @@
 - Commit: `f5208227332ddda9d7ad4bca56e4e543abacf0b0`
 - Root Tree: `33d9a8b5d96ec4f3b431dcd165c3fb946ecb751d`
 - Base: `00e791d4897897c4f49ba0c07d0f7e9d2536df4e`
-- 共通Evidence: [固定後検証実行記録](CHG-000008_Verification_Run_Record_f520822.md)、[Checker完全結果](CHG-000008_Checker_Run_f520822.json)
+- 共通Evidence: [旧参照][固定後検証実行記録](CHG-000008_Verification_Run_Record_f520822.md)、[旧参照][Checker完全結果](CHG-000008_Checker_Run_f520822.json)
 
 ## Finding履歴
 

@@ -13,18 +13,19 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 import {
   inspectDocumentRelations,
   observeRealitySymbolRepository,
   parseArtifact,
 } from "@qual-lab/crdd-document-model";
 import { getRepository } from "@qual-lab/crdd-version-control";
-import { runChecker, runSemanticCoverage } from "../../src/index.ts";
+import { runChecker } from "../../src/cli/document.ts";
+import { runSemanticCoverage } from "../../src/cli/semantic.ts";
 import { inspectRealityRepository } from "../../src/repository/reality.ts";
 import { mapArtifactDomainIssueToCheckerFinding } from "../../src/report/convert.ts";
 import { mapRealityDomainIssueToCheckerFinding } from "../../src/report/reality.ts";
 import { mapSemanticDomainIssueToDiagnostic } from "../../src/report/semantic.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 /**
  * Repository内の専用Git試験領域を構築して回収する。
@@ -39,13 +40,9 @@ import { mapSemanticDomainIssueToDiagnostic } from "../../src/report/semantic.ts
  * @boundary RCM-IT-011=Direct Boundary: 試験→Git初期化・Filesystem。
  */
 function withRepository(runOperation: (root: string) => void): void {
-  const repository = path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "../../../..",
-  );
-  const parent = path.join(repository, ".crdd", "tests");
-  fs.mkdirSync(parent, { recursive: true });
-  const root = fs.mkdtempSync(path.join(parent, "domain-results-"));
+  // 試験領域は実体を確かめた`.crdd-tmp/tests`の直下にだけ作り、同じ実体だけを片付ける。
+  const area = createRepositoryTestDirectory("domain-results-");
+  const root = area.path;
   try {
     execFileSync("git", ["init", "--quiet", root], { windowsHide: true });
     for (const folder of [
@@ -63,9 +60,7 @@ function withRepository(runOperation: (root: string) => void): void {
       fs.mkdirSync(path.join(root, folder));
     runOperation(root);
   } finally {
-    assert.equal(path.dirname(root), parent);
-    fs.rmSync(root, { recursive: true, force: true });
-    assert.equal(fs.existsSync(root), false);
+    area.cleanup();
   }
 }
 
@@ -178,7 +173,7 @@ test("本番の三診断変換は未知Issueを成功へ丸めない", () => {
  * @cleanup 専用RootはwithRepositoryが回収する。
  * @boundary RCM-IT-011=Related 2 Blocks: 公開API→本番検査→実Filesystem。
  */
-test("文書不備とSemantic欠測は公開診断・終了値に届く", () => {
+test("Host Process: 文書不備とSemantic欠測は公開診断・終了値に届く", () => {
   withRepository((root) => {
     const source = "# Sample\n\n[missing](missing.md)\n";
     fs.writeFileSync(path.join(root, "sample.md"), source);
@@ -257,7 +252,7 @@ test("文書不備とSemantic欠測は公開診断・終了値に届く", () => 
  * @cleanup 専用RootはwithRepositoryが回収する。
  * @boundary RCM-IT-011=Related 2 Blocks: 実観測→Domain Issue→本番Rule→公開API。
  */
-test("Realityの実Source欠測は公開診断と終了1へ届く", () => {
+test("Host Process: Realityの実Source欠測は公開診断と終了1へ届く", () => {
   withRepository((root) => {
     fs.rmdirSync(path.join(root, "40_Develop"));
     for (const folder of [
@@ -278,7 +273,6 @@ test("Realityの実Source欠測は公開診断と終了1へ届く", () => {
       path.join(root, "07_Quality/Registry/test-catalog.json"),
       JSON.stringify({
         contract: "crdd/test-catalog",
-        contractRevision: 11,
         levels: [
           "unit",
           "integration",
@@ -345,7 +339,6 @@ test("Realityの実Source欠測は公開診断と終了1へ届く", () => {
       path.join(root, "packages/sample/symbol.json"),
       JSON.stringify({
         contract: "crdd/reality-symbol-manifest",
-        contractRevision: 1,
         subsystem: "sample",
         symbols: [
           {
@@ -479,7 +472,7 @@ test("Realityの実Source欠測は公開診断と終了1へ届く", () => {
   });
 });
 
-test("台帳の不存在だけを実装照合の適用外にする", () => {
+test("Host Process: 台帳の不存在だけを実装照合の適用外にする", () => {
   withRepository((root) => {
     const findings: string[] = [];
     const inspect = () =>

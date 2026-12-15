@@ -51,7 +51,7 @@ function fixture(t: TestContext) {
   const expected: DockerContainerConfigurationExpectation = {
     id: "a".repeat(64),
     name: "crdd-coordinator-probe-probe-123",
-    ownershipLabel: "crdd.coordinator.probe=probe-123",
+    ownershipLabel: "crdd.executor.probe=probe-123",
     image:
       "python@sha256:d67a7b66b989ad6b6d6b10d428dcc5e0bfc3e5f88906e67d490c4d3daac57047",
     user: "65532:65532",
@@ -73,7 +73,7 @@ function fixture(t: TestContext) {
     Id: expected.id,
     Name: "/crdd-coordinator-probe-probe-123",
     Config: {
-      Labels: { "crdd.coordinator.probe": "probe-123" },
+      Labels: { "crdd.executor.probe": "probe-123" },
       Image:
         "python@sha256:d67a7b66b989ad6b6d6b10d428dcc5e0bfc3e5f88906e67d490c4d3daac57047",
       User: "65532:65532",
@@ -138,7 +138,7 @@ test("共通Container照合は完全Command・所有・隔離条件を保持す�
       v.Name = "/other";
     },
     (v) => {
-      v.Config.Labels["crdd.coordinator.probe"] = "other";
+      v.Config.Labels["crdd.executor.probe"] = "other";
     },
     (v) => {
       v.Config.Image = "other";
@@ -272,21 +272,23 @@ test("共通Container回収は実ID・三軸・現在Ownerを保持する", (t) 
   let fault = "";
   let inspected: unknown = { ...f.inspect, State: { Running: true } };
   const binding = {
-    verifyCli: () => "fixture",
-    environment: () => Object.freeze({}),
+    verifyCli: () => "C:\\fixture\\docker.exe",
+    environment: () => Object.freeze({ SystemRoot: "C:\\Windows" }),
   };
   t.mock.method(
     childProcess,
     "spawnSync",
     (_exe: unknown, args: unknown, options: unknown) => {
-      assert.equal(_exe, "fixture");
+      assert.equal(_exe, "C:\\fixture\\docker.exe");
       assert.ok(Array.isArray(args));
       const argv = args as string[];
-      assert.deepEqual(argv.slice(0, 2), [
-        "-H",
+      assert.deepEqual(argv.slice(0, 4), [
+        "--host",
         "npipe:////./pipe/dockerDesktopLinuxEngine",
+        "--config",
+        "C:\\fixture\\crdd-no-docker-config",
       ]);
-      const request = argv.slice(2),
+      const request = argv.slice(4),
         filter = request.at(-1) ?? "";
       const purpose =
         request[1] === "inspect"
@@ -436,7 +438,7 @@ test("共通Container観測は大きな有効JSONと出力回収失敗を区別�
       Object.defineProperty(mutable.commands[0], "1", { value: "changed" });
       return "fixture";
     },
-    environment: () => Object.freeze({}),
+    environment: () => Object.freeze({ SystemRoot: "C:\\Windows" }),
   };
   t.mock.method(childProcess, "spawnSync", () => {
     calls++;

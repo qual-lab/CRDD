@@ -11,26 +11,19 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
-import { fileURLToPath } from "node:url";
 import * as publicApi from "../../src/index.ts";
 import {
   createFilesystemStoreRoot,
   resolveFilesystemStorePath,
 } from "../../src/initialization/root.ts";
 import { withFilesystemStoreLock } from "../../src/storage/lock.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 function fixture(t: TestContext) {
-  const repository = fileURLToPath(new URL("../../../../", import.meta.url));
-  const parent = path.join(repository, ".crdd", "tests");
-  fs.mkdirSync(parent, { recursive: true });
-  assert.equal(fs.realpathSync.native(parent), parent);
-  const directory = fs.mkdtempSync(path.join(parent, "store-wx-"));
-  t.after(() => {
-    assert.equal(fs.realpathSync.native(directory), directory);
-    assert.equal(path.dirname(directory), parent);
-    fs.rmSync(directory, { recursive: true });
-    assert.equal(fs.existsSync(directory), false);
-  });
+  // 試験領域は実体を確かめた`.crdd-tmp/tests`の直下にだけ作り、同じ実体だけを片付ける。
+  const area = createRepositoryTestDirectory("store-wx-");
+  const directory = area.path;
+  t.after(area.cleanup);
   const root = createFilesystemStoreRoot(directory);
   assert.ok(root);
   return { directory, root };

@@ -7,8 +7,8 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isBranchName } from "../../src/git/read.ts";
-import { validateRelativePath } from "../../src/repository/files.ts";
+import { isBranchName } from "../../src/read.ts";
+import { validateRelativePath } from "../../src/files.ts";
 
 test("通常のブランチ名と不正な構成要素を区別する", () => {
   for (const branch of [

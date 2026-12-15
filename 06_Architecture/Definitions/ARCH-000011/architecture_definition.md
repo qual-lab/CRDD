@@ -13,12 +13,12 @@ temporary／durable／recovery_required／cleanup／unknownを用途別に分け
 
 | 区分 | 内容 |
 |---|---|
-| 状態Owner | 各Runtimeの業務状態Owner。共通配置・保存部品はDomain Model |
+| 状態Owner | 各Runtimeの業務状態Owner。保存配置・保存処理は文書・実行・構成の各モデルと各保存Ownerが自身で所有する |
 | 所有する責務 | Repository-local .crddとOS管理Runtime Rootの用途、Owner、耐久性、保持、清掃 |
 | 所有しない責務 | 各Toolの業務データ意味、任意Pathへの書込み、由来不明残存の削除 |
 | 主な外部境界 | Filesystem、Repository Root、OS-managed Runtime Root |
 
-文書・実行・構成の3モデルと各保存Ownerが、必要なRepository観測・固定保存・設定処理を自身の内部で所有する。モデル間の型・実装依存は置かず、共通Packageや汎用Helperの公開配布は追加しない。`runtime-data`を汎用の親フォルダまたは全状態のOwnerとして残さない。Coordinator現在状態、OrchestratorのTask／受付世代、Execution Intelligence履歴、候補本体、認証・署名はそれぞれの意味・保護・保持契約を維持する。共通保存部品が各Ownerの業務状態やAuthorityを再定義しない。
+文書・実行・構成の3モデルと各保存Ownerが、必要なRepository観測・固定保存・設定処理を自身の内部で所有する。モデル間の型・実装依存は置かず、共通Packageや汎用Helperの公開配布は追加しない。`runtime-data`を汎用の親フォルダまたは全状態のOwnerとして残さない。Coordinator現在状態、実行モデルが保存するObjective／Task・試行、Execution Intelligence履歴、候補本体、認証・署名はそれぞれの意味・保護・保持契約を維持する。共通保存部品が各Ownerの業務状態やAuthorityを再定義しない。
 
 通常の現在状態は解決済み項目を除く閉集合、通常履歴は時刻付きで保持期間に従う循環記録、正式Evidenceは所有成果物へ残す検証根拠として分ける。保存確定途中の短命ファイルと処理の作業本体も用途を区別する。旧形式の整理はFront AIの移行手順へ渡し、Runtimeへ永久互換Readerや旧形式復活のFallbackを追加しない。
 
@@ -109,7 +109,7 @@ Detailは第2・3節のDefinition入力を置き換えず、その意味を実�
 
 | 基準版Capability | 旧Owner／現行照合先 | 新Owner | 保持状態 | Evidence | Gap／移行 |
 |---|---|---|---|---|---|
-| v0.20.1の.crdd利用とRecovery Store | 各Tool Writer／Runtime Data path resolver | Runtime Data Contract | 保持・再編 | [runtime-data:integration:repository-paths](../../../07_Quality/Registry/test-catalog.json)、[runtime-data:integration:temporary-operation-lifecycle](../../../07_Quality/Registry/test-catalog.json) | 全Writer移行は未完了 |
+| v0.20.1の.crdd利用とRecovery Store | 各Tool Writer／Runtime Data path resolver | Runtime Data Contract | 保持・再編 | [configuration-model:integration:repository-paths](../../../07_Quality/Registry/test-catalog.json)。旧 `runtime-data:integration:temporary-operation-lifecycle` はRuntime Dataパッケージの撤去で台帳から外れたため根拠に含めない | 全Writer移行は未完了 |
 
 現行設計はこの比較だけに使い、UI／SPECにない望ましい意味を補わない。新規責務は基準版能力や実装Evidenceが存在するように表示しない。
 

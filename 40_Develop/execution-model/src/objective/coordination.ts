@@ -477,7 +477,7 @@ function publishObjectiveAttempt(
   check: () => boolean,
   publication: WorkPublication,
   beforePublication: (item: QueueItem) => void,
-  requester: WorkRequester | undefined,
+  requester: WorkRequester,
 ): WorkSelection {
   const item = { taskId: next.task.id, attemptId: randomUUID() };
   publication.write(
@@ -1147,6 +1147,8 @@ function selectObjectiveResume(
       return blocked("attempt_not_retryable");
     const task = tasks.find(({ loaded }) => loaded.task.id === previous.taskId);
     if (!task || !check()) throw Error("objective_unconfirmed");
+    // 継続判断の適用者を、停止した試行（起動済みを含む）と以後の試行の開始者にする。
+    const nextRequester = requester ?? objective.requester;
     // 同じ調停のTaskを待機へ戻してから調停を開く。途中で停止しても別試行は作らない。
     publication.write(
       store.taskFile(previous.taskId),
@@ -1154,7 +1156,12 @@ function selectObjectiveResume(
       {
         ...task.loaded.task,
         attempts: task.loaded.task.attempts.map((attempt) =>
-          attempt === tailAttempt ? resumeWorkAttempt(attempt) : attempt,
+          attempt === tailAttempt
+            ? {
+                ...resumeWorkAttempt(attempt),
+                ...(requester && { requester }),
+              }
+            : attempt,
         ),
       },
       check,
@@ -1163,7 +1170,11 @@ function selectObjectiveResume(
     publication.write(
       file,
       bytes,
-      { ...withoutPauseReason(objective), state: "running" },
+      {
+        ...withoutPauseReason(objective),
+        state: "running",
+        requester: nextRequester,
+      },
       check,
       () => beforePublication("running"),
     );
@@ -1199,7 +1210,6 @@ function selectObjectiveResume(
     // 先の受付がTask保存だけで止まった場合も、同じ試行を待機列へ搬送する。
     // 一度も起動していない試行に限り、継続した利用者を開始者として保存し直す。
     if (
-      nextRequester !== undefined &&
       JSON.stringify(nextRequester) !== JSON.stringify(tailAttempt.requester)
     ) {
       const task = tasks.find(
@@ -1224,7 +1234,6 @@ function selectObjectiveResume(
     result = done({ kind: "selected", item: previous });
   }
   const requesterChanged =
-    nextRequester !== undefined &&
     JSON.stringify(nextRequester) !== JSON.stringify(objective.requester);
   if (objective.state === "paused" || requesterChanged) {
     publication.write(
@@ -1233,7 +1242,7 @@ function selectObjectiveResume(
       {
         ...withoutPauseReason(objective),
         state: "running",
-        ...(nextRequester && { requester: nextRequester }),
+        requester: nextRequester,
       },
       check,
       () => beforePublication("running"),

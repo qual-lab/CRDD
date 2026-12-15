@@ -22,7 +22,6 @@ import {
 import {
   loadObjective,
   rejectTaskStartInObjective,
-  type ObjectiveCoordination,
 } from "../objective/record.ts";
 import {
   captureWorkWriteRecovery,
@@ -61,12 +60,7 @@ import {
   withWorkWorkspaceAdmission,
 } from "../workspace/crud.ts";
 import { type QueueItem, sameWorkItem } from "../workspace/identity.ts";
-import {
-  cancelWaitingWork,
-  continueWorkAttempt,
-  redeliverAcceptedWork,
-  type WorkAttemptUncertainty,
-} from "./delivery.ts";
+import { cancelWaitingWork, type WorkAttemptUncertainty } from "./delivery.ts";
 import { createAcceptedWorkAttempt } from "./transition.ts";
 import type { WorkRequester } from "./types.ts";
 import { captureWorkRequester } from "./validation.ts";
@@ -202,13 +196,16 @@ export function admitStoredWork(
 
 /** 外部依存は論理所有権の取得前に確認し、後続の調停中は待ち直さない。 @trace ARCH-000008 */
 function externalDependenciesReady(
-  store: Pick<ReturnType<typeof observeWorkStore>, "taskFile">,
+  store: Pick<
+    ReturnType<typeof observeWorkStore>,
+    "taskFile" | "objectiveFile"
+  >,
   objective: WorkGraph,
 ) {
   for (const taskId of listExternalWorkDependencies(objective)) {
     const file = store.taskFile(taskId);
     if (!absent(`${file}.pending`)) throw new Error("dependency_pending");
-    const latest = loadTask(file, taskId).task.attempts.at(-1);
+    const latest = loadTask(file, taskId, store).task.attempts.at(-1);
     if (latest?.state !== "terminal" || latest.outcome !== "completed")
       return false;
   }
@@ -250,7 +247,7 @@ function admitWorkspaceAttempt(
 
     const membership =
       input.kind === "task"
-        ? loadTask(taskFile(input.taskId), input.taskId).task.objectiveId
+        ? loadTask(taskFile(input.taskId), input.taskId, store).task.objectiveId
         : input.objectiveId;
     if (input.kind === "task" && input.standaloneOnly && membership !== null)
       return blocked("task_in_use");
@@ -323,7 +320,7 @@ function admitWorkspaceAttempt(
           throw new Error("work_pending");
         const { task, bytes } =
           indexed?.tasks.find(({ task }) => task.id === taskId) ??
-          loadTask(taskFile(taskId), taskId);
+          loadTask(taskFile(taskId), taskId, store);
         if (task.objectiveId !== membership) workFailure = "membership_changed";
         else {
           const active = findIncompleteTaskAttempt(task);
@@ -395,7 +392,7 @@ function admitWorkspaceAttempt(
                 )
                   workFailure = "dependencies_pending";
                 if (!workFailure) {
-                  // 開始前へ戻した時の直前の開始対象は、新しい開始で消す。
+                  // 開始前へ戻したときの解放済みの印は、新しい開始で消す。
                   const { released: _released, ...current } =
                     objective as typeof objective & { released?: unknown };
                   publication.write(
@@ -743,52 +740,5 @@ export function admitAuthorizedWorkAttempt(
     result,
     source,
     "attempt",
-  );
-}
-
-/** 停止確認済み又は待機中の同じ調停試行だけを元のQueueに戻す。 @trace ARCH-000008 */
-export function resumeAuthorizedWorkObjectiveAttempt(
-  access: unknown,
-  input: ObjectiveCoordination,
-  item: QueueItem,
-  expectedLaunchGeneration?: string,
-) {
-  const { objectiveId, workspaceId } = input;
-  const coordination = { objectiveId, workspaceId, first: { ...input.first } };
-  const { taskId, attemptId } = item;
-  const authority = observeWorkDefinitionRepository(access);
-  if (!authority)
-    return { status: "blocked", reason: "not_authorized" } as const;
-  return writeAuthorizedAttempt(
-    authority,
-    taskId,
-    attemptId,
-    workspaceId,
-    (store, check) =>
-      continueWorkAttempt(
-        store,
-        { taskId, attemptId, workspaceId },
-        check,
-        coordination,
-        expectedLaunchGeneration,
-      ),
-  );
-}
-
-/** 初回の搬送だけを同じAttemptでやり直す。Taskの更新や実行先の起動はしない。 @trace ARCH-000008 */
-export function redeliverAuthorizedWorkAttempt(
-  access: unknown,
-  input: QueueItem & Readonly<{ workspaceId: string }>,
-) {
-  const target = { ...input };
-  const authority = observeWorkDefinitionRepository(access);
-  if (!authority)
-    return { status: "blocked", reason: "not_authorized" } as const;
-  return writeAuthorizedAttempt(
-    authority,
-    target.taskId,
-    target.attemptId,
-    target.workspaceId,
-    (store, check) => redeliverAcceptedWork(store, target, check),
   );
 }

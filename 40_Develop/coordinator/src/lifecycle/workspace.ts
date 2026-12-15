@@ -4,14 +4,15 @@
  * @trace ARCH-000004, ARCH-000005
  */
 import { isDeepStrictEqual } from "node:util";
-import { readCoordinatorConfig } from "@qual-lab/crdd-configuration-model";
+import { startDockerEnvironment } from "@qual-lab/crdd-docker-isolation";
 import {
   advanceAuthorizedWorkObjective,
+  containsRecognizedSecretMaterial,
+  containsRecognizedSecretText,
   type ExecutionSelection,
   isStorageContention,
   isWorkAttemptWaitingReason,
   prepareAuthorizedWorkHandoff,
-  type WorkAttemptWaitingReason,
   publishPausedWorkReviewDecision,
   readAuthorizedWorkObjectiveContinuation,
   readWorkDispatchHead,
@@ -20,39 +21,34 @@ import {
   setAuthorizedWorkObjectivePaused,
   type TaskExecutionSelections,
   type WorkAttemptCompletion,
+  type WorkAttemptWaitingReason,
   type WorkHandoffAccess,
   type WorkObjectiveTarget,
   type WorkRequester,
 } from "@qual-lab/crdd-execution-model";
-import {
-  type AttemptTerminalObservation,
-  type CompletionResult,
-  type Executor,
-  type ExecutorCallbacks,
-  type StartResult,
-  startDockerEnvironment,
-  type WorkspaceSubmoduleMount,
+import type {
+  AttemptTerminalObservation,
+  CompletionResult,
+  Executor,
+  ExecutorCallbacks,
+  StartResult,
+  WorkspaceSubmoduleMount,
 } from "@qual-lab/crdd-executor";
 import {
-  getRepository,
-  assessWorkspacePlacement,
-  resolveVerifiedRepositoryRoot,
-} from "@qual-lab/crdd-version-control";
+  observeEnvironmentRoot,
+  readRepositoryEnvironment,
+} from "./capability.ts";
 import {
-  createLifecycleNoticeReporter,
+  closeWorkAttemptAiHistory,
   getIsolationSettings,
-  inspectWindowsProviderHomeCandidate,
-  prepareWorkAttemptActivityRecording,
+  inspectProviderHomeCandidate,
+  prepareWorkAttemptAiHistory,
   registerTaskRemediation,
   registerWorkDockerStart,
 } from "./environment.ts";
 import { captureExecutionProcess } from "./execution-process.ts";
 import {
-  resolveExternalSendPolicy,
-  verifyExternalSendPolicy,
-} from "./external-send-policy.ts";
-import {
-  bindWorkExternalSendPolicySource,
+  bindWorkRepositorySource,
   captureExecutionDirectory,
   classifyOwnedOperationDirectoryCreationFailure,
   cleanupOwnedOperationDirectories,
@@ -72,9 +68,11 @@ import {
   prepareWorkDockerSettlement,
   prepareWorkExecutionMount,
   readOwnedHostOnlyCleanupReceipt,
+  readWorkExecutorFailure,
   readWorkReviewDetails,
   verifyOwnedOperationCleanupOutcome,
   verifyOwnedOperationManagementCapability,
+  verifyRepositoryBindingCapability,
   verifyWorkDockerResourcesClosed,
 } from "./host.ts";
 import { retryTerminalSave, TERMINAL_READBACK } from "./retry.ts";
@@ -84,10 +82,13 @@ import {
   resolveRepositoryTaskSelections,
   revokeProviderTaskPacket,
 } from "./selection.ts";
-import type { BorrowedExecutionTarget, ProviderHome } from "./types.ts";
+import type {
+  BorrowedExecutionTarget,
+  CoordinatorDiagnosticSink,
+  ProviderHome,
+  RepositoryEnvironment,
+} from "./types.ts";
 import {
-  containsRecognizedSecretMaterial,
-  containsRecognizedSecretText,
   coordinatorTaskPublicReasons,
   createTaskStageDiagnostic,
   readExecutionCancellation,
@@ -102,7 +103,6 @@ import {
 } from "./work-review.ts";
 
 const dockerResourceNotificationKeys = new Set(["snapshot", "cleanup"]);
-const writeWorkLifecycleNotice = createLifecycleNoticeReporter(process.stderr);
 const reviewDiagnosticCategories = [
   "acceptance_criterion_not_met",
   "implementation_defect",
@@ -112,12 +112,17 @@ const reviewDiagnosticCategories = [
 
 /** 同じ試行の解放済み段階から、本文を含まない受動診断だけを通知する。 @trace ERB-IT-021 */
 function reportWorkStage(
+  diagnostics: CoordinatorDiagnosticSink | undefined,
   provider: ExecutionSelection["provider"],
   attemptId: string,
   stage: WorkReviewStage,
   completion: CompletionResult<"attempt">,
 ) {
-  if (completion.status !== "completed" || completion.cancellationRequested)
+  if (
+    !diagnostics ||
+    completion.status !== "completed" ||
+    completion.cancellationRequested
+  )
     return;
   try {
     const result = completion.normalizedResult;
@@ -149,15 +154,17 @@ function reportWorkStage(
           },
     );
     if (!diagnostic) return;
-    void writeWorkLifecycleNotice({
-      event: "coordinator_task_stage_observed",
-      provider,
-      taskRole: diagnostic.taskRole,
-      operationId: completion.operationId,
-      taskAttempt: stage.round,
-      recoveryCorrelationId: attemptId,
-      diagnostic,
-    }).catch(() => {});
+    void diagnostics
+      .lifecycle({
+        event: "coordinator_task_stage_observed",
+        provider,
+        taskRole: diagnostic.taskRole,
+        operationId: completion.operationId,
+        taskAttempt: stage.round,
+        recoveryCorrelationId: attemptId,
+        diagnostic,
+      })
+      .catch(() => {});
   } catch {
     // 通知の失敗を保存結果、取消や回収に伝えない。
   }
@@ -170,7 +177,7 @@ type CompletedObjectiveAttempt = Readonly<{
 
 type WorkHostBinding = Readonly<{
   signal: AbortSignal;
-  repository: NonNullable<ReturnType<typeof getRepository>["capability"]>;
+  repository: RepositoryEnvironment;
 }>;
 type WorkExecutionMount = NonNullable<
   ReturnType<typeof prepareWorkExecutionMount>
@@ -326,6 +333,7 @@ async function closeUnlaunchedWorkAttempt(
 /** 同じWorkspace実行枠の中で実Worktreeを確認してから元のAttemptを取り出す。 @trace ARCH-000005 */
 export async function prepareWorkspaceWorkAttempt(
   access: Omit<WorkHandoffAccess, "confirmWorkspace">,
+  environment: RepositoryEnvironment,
   workspaceId: string,
   requestedAttempt?: Parameters<typeof prepareAuthorizedWorkHandoff>[2],
   requiredOrigin?: WorkObjectiveTarget | "standalone",
@@ -338,6 +346,12 @@ export async function prepareWorkspaceWorkAttempt(
 ) {
   const directory = access.root.directory;
   const revalidate = access.revalidate;
+  const repositoryEnvironment = readRepositoryEnvironment(environment);
+  // 受け取った環境は同じ作業ディレクトリから組み立てたものだけを使う。
+  const assessWorkspace = (purpose: "coordination" | "standalone_task") =>
+    repositoryEnvironment?.directory === directory
+      ? repositoryEnvironment.assessWorkspace(workspaceId, purpose)
+      : ({ status: "blocked", reason: "workspace_unavailable" } as const);
   let repositoryCurrent: (() => boolean) | null = null;
   let workspaceCurrent: (() => boolean) | undefined;
   let executionTarget: (() => BorrowedExecutionTarget | null) | undefined;
@@ -358,11 +372,7 @@ export async function prepareWorkspaceWorkAttempt(
           requiredOrigin === "standalone" ? "standalone_task" : "coordination";
         // 待機で解消しない配置の理由は、指定の試行を失敗で閉じる理由として返す。
         const refuse = (reason: string) => ({ refused: reason }) as const;
-        const assessed = assessWorkspacePlacement(
-          directory,
-          workspaceId,
-          purpose,
-        );
+        const assessed = assessWorkspace(purpose);
         if (assessed.status === "blocked") return refuse(assessed.reason);
         const observed = assessed.placement;
         repositoryCurrent = captureExecutionDirectory(directory);
@@ -393,7 +403,12 @@ export async function prepareWorkspaceWorkAttempt(
         });
         executionTarget = () =>
           canStillLaunch()
-            ? inspectBorrowedExecutionTarget(directory, target, placement)
+            ? inspectBorrowedExecutionTarget(
+                environment,
+                directory,
+                target,
+                placement,
+              )
             : null;
         return mergeConflictPaths ? "standalone_only" : true;
       },
@@ -452,6 +467,9 @@ export async function prepareWorkspaceWorkAttempt(
       Parameters<NonNullable<typeof hostCleanup>["settleReviewedDocker"]>[4]
     >;
     reviewRejected?: true;
+    executorFailure?: NonNullable<
+      Parameters<NonNullable<typeof hostCleanup>["settleReviewedDocker"]>[6]
+    >;
   }>;
   const finishWithoutDocker = async (
     save: () => ReturnType<NonNullable<typeof hostCleanup>["settleBeforeHost"]>,
@@ -519,10 +537,11 @@ export async function prepareWorkspaceWorkAttempt(
   let workSettlementContended = false;
   let latestReview: ReviewedSettlement["review"];
   let latestReviewDetails: ReviewedSettlement["details"];
+  // 最後に解放した編集段で実行役が報告した失敗。レビュー段を解放すると現在の結果ではなくなる。
+  let latestExecutorFailure: ReviewedSettlement["executorFailure"];
   let stageSelections: TaskExecutionSelections | undefined;
-  let recordTerminalActivity: ReturnType<
-    typeof prepareWorkAttemptActivityRecording
-  > = null;
+  // 試行をAI履歴のGroup、各段を実行として記録する。記録の失敗は試行を変えない。
+  let aiHistory: ReturnType<typeof prepareWorkAttemptAiHistory> | undefined;
   const stageInvalid = { status: "blocked", reason: "stage_invalid" } as const;
   /** 新たに起動する直前の観測。終端保存は同じ実行枠を使い、Gitの変更とは分ける。 */
   const observeExecutionTarget = (): BorrowedExecutionTarget | null => {
@@ -539,7 +558,7 @@ export async function prepareWorkspaceWorkAttempt(
       const exactRepository = readHostBinding(readRunForRecovery())?.repository;
       return (
         !!exactRepository &&
-        resolveVerifiedRepositoryRoot(exactRepository) === directory &&
+        observeEnvironmentRoot(exactRepository) === directory &&
         !!repositoryCurrent?.() &&
         revalidate() &&
         repositoryCurrent()
@@ -718,9 +737,7 @@ export async function prepareWorkspaceWorkAttempt(
    */
   const classifyTargetFailure = () => {
     try {
-      const assessed = assessWorkspacePlacement(
-        directory,
-        workspaceId,
+      const assessed = assessWorkspace(
         requiredOrigin === "standalone" ? "standalone_task" : "coordination",
       );
       return assessed.status === "blocked"
@@ -772,9 +789,8 @@ export async function prepareWorkspaceWorkAttempt(
             status: "blocked",
             reason: "work_execution_target_unavailable",
           } as const;
-        const repository = getRepository(directory);
         if (
-          repository.status !== "completed" ||
+          observeEnvironmentRoot(environment) !== directory ||
           !hostCleanup?.isCurrent() ||
           !handoff.launch.assertLive() ||
           signal.aborted ||
@@ -784,11 +800,11 @@ export async function prepareWorkspaceWorkAttempt(
             status: "blocked",
             reason: "work_execution_target_unavailable",
           } as const;
-        const binding = { repository: repository.capability, signal };
+        const binding = { repository: environment, signal };
         attemptRun = { kind: "host_requested", binding, recoveryId: null };
         try {
           const owned = createOwnedOperationDirectories({
-            root: repository.capability,
+            root: environment,
             purpose: "task",
             workAttempt: {
               ...handoff.item,
@@ -1081,6 +1097,7 @@ export async function prepareWorkspaceWorkAttempt(
               reviewed.pause,
               reviewed.details,
               reviewed.reviewRejected,
+              reviewed.executorFailure,
             )
           : hostCleanup.settleDocker(resources.terminal);
         workSettlementContended = terminal.contended;
@@ -1105,9 +1122,7 @@ export async function prepareWorkspaceWorkAttempt(
             outcome === "failed" ||
             outcome === "cancelled"
           )
-            recordTerminalActivity?.(
-              outcome === "blocked" ? "failed" : outcome,
-            );
+            aiHistory?.complete(outcome);
           if (
             reviewed?.outcome === "completed" &&
             typeof requiredOrigin === "object"
@@ -1250,7 +1265,7 @@ export async function prepareWorkspaceWorkAttempt(
     finishDocker,
     ...preparedAttempt
   } = operation;
-  /** 元の保存定義・送信方針・マウントから編集段の技術計画を作って開始記録だけを保存する。 */
+  /** 元の保存定義・Repository結合・マウントから編集段の技術計画を作って開始記録だけを保存する。 */
   const prepareTaskDocker = async (
     selection: ExecutionSelection,
     providerHome: ProviderHome,
@@ -1333,10 +1348,8 @@ export async function prepareWorkspaceWorkAttempt(
     let sendCurrent: () => boolean;
     let withheldFileCount = 0;
     try {
-      const source = bindWorkExternalSendPolicySource(managementCapability);
+      const source = bindWorkRepositorySource(managementCapability);
       if (!source) return blocked;
-      const policy = resolveExternalSendPolicy(managementCapability, source);
-      if (policy?.status !== "resolved") return blocked;
       const provider = selection.provider;
       const definition = handoff.definition;
       const reviewerReadProjection =
@@ -1383,7 +1396,6 @@ export async function prepareWorkspaceWorkAttempt(
         provider,
         role,
         stage?.round ?? 0,
-        policy.capability,
         remediation,
         selection,
         {
@@ -1396,26 +1408,30 @@ export async function prepareWorkspaceWorkAttempt(
         },
       );
       if (packet?.status !== "issued") return blocked;
-      plan = prepareProviderAttempt(provider, {
-        purpose: "task",
-        managementCapability,
-        mountCapability,
-        providerHome,
-        taskAttempt: stage?.round ?? 0,
-        recoveryCorrelationId: stage ? handoff.item.attemptId : null,
-        consumer: "coordinator",
-        packetCapability: packet.useCapability,
-        packetRef: packet.taskPacketRef,
-      });
+      plan = prepareProviderAttempt(
+        provider,
+        {
+          purpose: "task",
+          managementCapability,
+          mountCapability,
+          providerHome,
+          taskAttempt: stage?.round ?? 0,
+          recoveryCorrelationId: stage ? handoff.item.attemptId : null,
+          consumer: "coordinator",
+          packetCapability: packet.useCapability,
+          packetRef: packet.taskPacketRef,
+        },
+        readRepositoryEnvironment(environment)?.isolationSettings,
+      );
       if (plan.status !== "prepared")
         return { ...blocked, reason: plan.reason };
       sendCurrent = () =>
         !hostSignal?.aborted &&
         handoff.launch.assertLive() &&
-        !!verifyExternalSendPolicy(
-          policy.capability,
-          managementCapability,
+        !!verifyRepositoryBindingCapability(
           source,
+          managementCapability,
+          "external_send",
         );
     } catch {
       return blocked;
@@ -1461,7 +1477,7 @@ export async function prepareWorkspaceWorkAttempt(
             stage: { role, round: stage.round, withheldFileCount },
           }),
           homeCurrent: () => {
-            const observed = inspectWindowsProviderHomeCandidate(provider);
+            const observed = inspectProviderHomeCandidate(provider);
             const home = observed.providerHome;
             return (
               observed.status === "candidate" &&
@@ -1667,6 +1683,10 @@ export async function prepareWorkspaceWorkAttempt(
               latestReviewDetails =
                 readWorkReviewDetails(result, after) ?? undefined;
             }
+            latestExecutorFailure =
+              stagePlan.role === "executor"
+                ? (readWorkExecutorFailure(result, after) ?? undefined)
+                : undefined;
             const reference = Object.freeze({});
             changeDockerStage({
               ...current,
@@ -1708,10 +1728,17 @@ export async function prepareWorkspaceWorkAttempt(
       outcome: ReviewedSettlement["outcome"],
       roundLimit?: number,
       reviewRejected?: true,
+      executorReportedFailure?: true,
     ) {
       const released = readReleasedStage(readRunForRecovery());
       if (
         released?.reference !== reference ||
+        (executorReportedFailure &&
+          (outcome !== "failed" ||
+            roundLimit !== undefined ||
+            reviewRejected ||
+            released.role !== "executor" ||
+            !latestExecutorFailure)) ||
         (outcome === "paused") !== (roundLimit !== undefined) ||
         (outcome === "completed" &&
           (!released.reviewed || latestReview?.decision !== "approved")) ||
@@ -1767,6 +1794,8 @@ export async function prepareWorkspaceWorkAttempt(
         ...(latestReviewDetails && { details: latestReviewDetails }),
         ...(pause && { pause }),
         ...(reviewRejected && { reviewRejected }),
+        ...(executorReportedFailure &&
+          latestExecutorFailure && { executorFailure: latestExecutorFailure }),
       });
       if (settled.status !== "settled" || settled.state !== "paused")
         return settled;
@@ -1835,18 +1864,15 @@ export async function prepareWorkspaceWorkAttempt(
       const managementCapability = mount.managementCapability;
       const recoveryId = saved.record.operation.recoveryId;
       const exactRepository = binding?.repository;
+      const diagnostics =
+        readRepositoryEnvironment(exactRepository)?.diagnostics;
       if (exactRepository && requiredOrigin !== undefined) {
-        recordTerminalActivity = prepareWorkAttemptActivityRecording(
-          exactRepository,
-          {
-            operationId: prepared.operationId,
-            ...handoff.item,
-            objectiveId:
-              requiredOrigin === "standalone"
-                ? null
-                : requiredOrigin.objectiveId,
-          },
-        );
+        aiHistory ??= prepareWorkAttemptAiHistory(exactRepository, {
+          taskId: handoff.item.taskId,
+          attemptId: handoff.item.attemptId,
+          objectiveId:
+            requiredOrigin === "standalone" ? null : requiredOrigin.objectiveId,
+        });
       }
       const reference = Object.freeze({
         recoveryId,
@@ -1902,11 +1928,17 @@ export async function prepareWorkspaceWorkAttempt(
               )
                 return;
               // 旧実行と同じ非機密の技術診断。応答や保存・回収の確定には使わない。
-              void writeWorkLifecycleNotice({
-                ...notice,
-                taskAttempt: stage.round,
-                recoveryCorrelationId: handoff.item.attemptId,
-              }).catch(() => {});
+              try {
+                void diagnostics
+                  ?.lifecycle({
+                    ...notice,
+                    taskAttempt: stage.round,
+                    recoveryCorrelationId: handoff.item.attemptId,
+                  })
+                  .catch(() => {});
+              } catch {
+                // 利用側の通知失敗で試行を変更しない。
+              }
             },
           } satisfies ExecutorCallbacks<"attempt">),
         });
@@ -1917,7 +1949,7 @@ export async function prepareWorkspaceWorkAttempt(
         signal.removeEventListener("abort", cancel);
         if (
           started?.reason ===
-          "docker_process_controller_home_lock_descriptor_close_unconfirmed"
+          "executor_provider_home_lock_descriptor_close_unconfirmed"
         )
           poisonExecutionProcessAfterCleanupUnknown();
         return blocked(started?.reason ?? "work_docker_start_unconfirmed");
@@ -1926,6 +1958,21 @@ export async function prepareWorkspaceWorkAttempt(
       if (bound.kind === "notifications_bound")
         changeDockerStage({ ...bound, kind: "executing" });
       executionControl = { kind: "running", started };
+      const historyStage = prepared.stage;
+      const historySelection =
+        historyStage &&
+        stageSelections?.[
+          historyStage.role === "reviewer" ? "reviewer" : "executor"
+        ];
+      const endHistoryStage =
+        historyStage && historySelection
+          ? aiHistory?.startStage({
+              role: historyStage.role,
+              round: historyStage.round,
+              selection: historySelection,
+            })
+          : undefined;
+      let stageFinishedAt: number | undefined;
       if (signal.aborted) cancel();
       const { finish } = notifications;
       type Settlement =
@@ -1958,12 +2005,21 @@ export async function prepareWorkspaceWorkAttempt(
                 settled.reason === "work_docker_terminal_unconfirmed"
               ? { kind: "docker_terminal", save: () => saveTerminal(result) }
               : undefined;
+        if (settled.status === "stage_released")
+          endHistoryStage?.({
+            status: result.status,
+            reason: result.reason,
+            manualRecoveryRequired: result.manualRecoveryRequired,
+            finishedAt: stageFinishedAt,
+            usage: result.providerUsageObservation,
+          });
         return settled.status === "stage_released"
           ? { ...settled, result }
           : settled;
       };
       const completion = started.completion
         .finally(() => {
+          stageFinishedAt = performance.now();
           executionControl = { kind: "ended" };
           signal.removeEventListener("abort", cancel);
         })
@@ -2087,7 +2143,8 @@ export type WorkspaceEvaluation =
   | Readonly<{ status: "deferred" }>
   /** Objectiveの次の試行を待機行列へ積んだ、または途中停止を開始前へ戻した。続けて評価する。 */
   | Readonly<{ status: "advanced" }>
-  | Readonly<{ status: "ended" }>
+  /** 調停の末尾で終了した。終了したObjectiveを返す。 */
+  | Readonly<{ status: "ended"; objectiveId: string }>
   | WorkspaceHeadClosed
   | Exclude<WorkAttemptStartResult, { status: "started" }>
   | (Extract<WorkAttemptStartResult, { status: "started" }> &
@@ -2102,10 +2159,11 @@ export type WorkspaceEvaluation =
  */
 export async function evaluateWorkspaceHead(
   reader: Omit<WorkHandoffAccess, "confirmWorkspace">,
+  environment: RepositoryEnvironment,
   workspaceId: string,
   signal: AbortSignal,
   authorize: (
-    requester: WorkRequester | undefined,
+    requester: WorkRequester,
     signal: AbortSignal,
     unit: WorkspaceRequesterUnit,
   ) => WorkspaceRequesterAuthority | Promise<WorkspaceRequesterAuthority>,
@@ -2167,7 +2225,6 @@ export async function evaluateWorkspaceHead(
       if (judged.status === "denied") {
         // 失効した開始者では後続を作らず、理由付きで一時停止にする。本人が継続すれば続きから進む。
         const requester = head.requester;
-        if (!requester) return { status: "deferred" };
         // 後続を作る場面でだけ止める。末尾が成功で終わっていなければ記録を変えない。
         const tail = await retryCoordinationContention(
           () =>
@@ -2229,7 +2286,8 @@ export async function evaluateWorkspaceHead(
         scope,
       );
       if (next.status === "queued") return { status: "advanced" };
-      if (next.status === "ended") return { status: "ended" };
+      if (next.status === "ended")
+        return { status: "ended", objectiveId: head.coordination.objectiveId };
       if (next.status === "unconfirmed")
         return {
           status: "unconfirmed",
@@ -2256,14 +2314,12 @@ export async function evaluateWorkspaceHead(
     };
     if (judged.status === "unknown") return { status: "deferred" };
     if (judged.status === "denied") {
-      // 失効の終了は開始者の名義で記録する。開始者のない旧形式だけは読取りの名義を使う。
-      const requester = head.requester;
-      const closer = requester
-        ? { ...reader, principalId: requester.principalId }
-        : reader;
+      // 失効の終了は開始者の名義で記録する。
+      const closer = { ...reader, principalId: head.requester.principalId };
       const closed = await dispatchWorkspaceHead(
         closer,
-        { ...target, expectedRequester: head.requester ?? null },
+        environment,
+        { ...target, expectedRequester: head.requester },
         signal,
         {
           ...checks,
@@ -2275,7 +2331,8 @@ export async function evaluateWorkspaceHead(
     }
     const started = await dispatchWorkspaceHead(
       judged.access,
-      { ...target, expectedRequester: head.requester ?? null },
+      environment,
+      { ...target, expectedRequester: head.requester },
       judged.signal ? AbortSignal.any([signal, judged.signal]) : signal,
       {
         ...checks,
@@ -2307,13 +2364,19 @@ export type WorkspaceHead = WorkAttemptTarget &
     origin: WorkObjectiveTarget | "standalone";
     previousLaunchGeneration?: string;
     reviewDecisionId?: string;
-    /** 評価時に読んだ開始者（開始者のない旧形式は `null`）。起動の引渡しで保存済みの値と照合する。 */
-    expectedRequester?: WorkRequester | null;
+    /** 評価時に読んだ開始者。起動の引渡しで保存済みの値と照合する。 */
+    expectedRequester?: WorkRequester;
   }>;
 
 /** 起動せず閉じた結果。閉じられなかった場合は試行を受付済みのまま残す。 */
 export type WorkspaceHeadClosed =
-  | Readonly<{ status: "closed"; failureReason: string }>
+  /** 閉じた試行を、操作の履歴などの利用側が同じIDで扱えるよう返す。 */
+  | Readonly<{
+      status: "closed";
+      failureReason: string;
+      taskId: string;
+      attemptId: string;
+    }>
   | Readonly<{ status: "blocked"; reason: string }>
   | Readonly<{ status: "unconfirmed"; recoveryId?: string }>;
 
@@ -2325,6 +2388,7 @@ export type WorkspaceHeadClosed =
  */
 export async function dispatchWorkspaceHead(
   access: Omit<WorkHandoffAccess, "confirmWorkspace">,
+  environment: RepositoryEnvironment,
   head: WorkspaceHead,
   signal: AbortSignal,
   checks?: WorkAttemptStartChecks & Readonly<{ lapsedReason?: string }>,
@@ -2337,7 +2401,7 @@ export async function dispatchWorkspaceHead(
     previousLaunchGeneration: head.previousLaunchGeneration,
     reviewDecisionId: head.reviewDecisionId,
     ...(head.expectedRequester !== undefined && {
-      expectedRequester: head.expectedRequester ?? undefined,
+      expectedRequester: head.expectedRequester,
     }),
   };
   if (checks?.lapsedReason !== undefined) {
@@ -2355,7 +2419,7 @@ export async function dispatchWorkspaceHead(
           signal,
           head.previousLaunchGeneration,
           head.reviewDecisionId,
-          head.expectedRequester ?? undefined,
+          head.expectedRequester,
         ),
       signal,
     );
@@ -2371,8 +2435,16 @@ export async function dispatchWorkspaceHead(
       closed.status === "blocked" &&
       "failureReason" in closed &&
       typeof closed.failureReason === "string"
-    )
-      return { status: "closed", failureReason: closed.failureReason };
+    ) {
+      // 一時停止から再開を待っていた試行では、開いたままのAI履歴のGroupも失敗で閉じる。
+      closeWorkAttemptAiHistory(environment, attemptId, "failed");
+      return {
+        status: "closed",
+        failureReason: closed.failureReason,
+        taskId,
+        attemptId,
+      };
+    }
     return {
       status: "blocked",
       reason:
@@ -2382,6 +2454,7 @@ export async function dispatchWorkspaceHead(
   let closedReason: string | undefined;
   const started = await startVerifiedWorkspaceWorkAttempt(
     access,
+    environment,
     target,
     signal,
     objective,
@@ -2393,13 +2466,17 @@ export async function dispatchWorkspaceHead(
     },
   );
   // 起動前に失敗終端を保存できた試行は、閉じた結果として次の先頭の評価へ進める。
-  return started.status !== "started" && closedReason !== undefined
-    ? { status: "closed", failureReason: closedReason }
-    : started;
+  if (started.status !== "started" && closedReason !== undefined) {
+    // 起動前の失敗でも、再開前から開いていたAI履歴のGroupを失敗で閉じる。
+    closeWorkAttemptAiHistory(environment, attemptId, "failed");
+    return { status: "closed", failureReason: closedReason, taskId, attemptId };
+  }
+  return started;
 }
 
 async function startVerifiedWorkspaceWorkAttempt(
   access: Omit<WorkHandoffAccess, "confirmWorkspace">,
+  environment: RepositoryEnvironment,
   target: WorkAttemptTarget,
   signal: AbortSignal,
   requiredObjective?: WorkObjectiveTarget,
@@ -2447,13 +2524,11 @@ async function startVerifiedWorkspaceWorkAttempt(
   // 解放を確認できないプロセスでは新しい実行だけを止める。元の清掃・回復は止めない。
   if (isExecutionProcessPoisoned()) return unavailable;
   const observeHomes = (selections: TaskExecutionSelections) => {
-    const executor = inspectWindowsProviderHomeCandidate(
-      selections.executor.provider,
-    );
+    const executor = inspectProviderHomeCandidate(selections.executor.provider);
     const reviewer =
       selections.reviewer.provider === selections.executor.provider
         ? executor
-        : inspectWindowsProviderHomeCandidate(selections.reviewer.provider);
+        : inspectProviderHomeCandidate(selections.reviewer.provider);
     return executor.status === "candidate" &&
       executor.providerHome &&
       reviewer.status === "candidate" &&
@@ -2462,8 +2537,17 @@ async function startVerifiedWorkspaceWorkAttempt(
       : null;
   };
   const initialPlan = () => {
-    const config = readCoordinatorConfig(directory);
-    const selected = resolveRepositoryTaskSelections(directory, {});
+    const config = readRepositoryEnvironment(
+      environment,
+    )?.readCoordinatorConfig(directory) ?? {
+      status: "blocked" as const,
+      reason: "tool_runtime_config_invalid" as const,
+    };
+    const selected = resolveRepositoryTaskSelections(
+      environment,
+      directory,
+      {},
+    );
     if (config.status !== "ready" || selected.status !== "resolved")
       return null;
     const selections = selected.value;
@@ -2498,6 +2582,7 @@ async function startVerifiedWorkspaceWorkAttempt(
       ? unavailable
       : prepareWorkspaceWorkAttempt(
           exactAccess,
+          environment,
           workspaceId,
           { taskId, attemptId },
           requiredObjective ?? "standalone",
@@ -2639,7 +2724,9 @@ async function startVerifiedWorkspaceWorkAttempt(
       !signal.aborted;
     let settings: ReturnType<typeof getIsolationSettings>;
     try {
-      settings = getIsolationSettings();
+      settings = getIsolationSettings(
+        readRepositoryEnvironment(environment)?.isolationSettings,
+      );
     } catch {
       // 設定を取得できなければDocker側へは一度も発行していない。
       return revalidate()
@@ -2767,6 +2854,7 @@ async function startVerifiedWorkspaceWorkAttempt(
           };
         if (!signal.aborted)
           reportWorkStage(
+            readRepositoryEnvironment(environment)?.diagnostics,
             selections[stage.role].provider,
             attempt.item.attemptId,
             stage,
@@ -2777,6 +2865,14 @@ async function startVerifiedWorkspaceWorkAttempt(
             ? readWorkReviewSummary(result.result, stage.round)
             : undefined;
         const { status } = result.result;
+        const content = result.result.normalizedResult;
+        // 実行役が完了できなかったと報告した編集段は、レビューへ進めずに止める。
+        const executorFailed =
+          stage.role === "executor" &&
+          status === "completed" &&
+          !!content &&
+          "changedPaths" in content &&
+          content.status === "failed";
         return {
           status: "released" as const,
           reference: result.reference,
@@ -2787,6 +2883,7 @@ async function startVerifiedWorkspaceWorkAttempt(
           withheldFileCount:
             "withheldFileCount" in prepared ? prepared.withheldFileCount : 0,
           ...(review && { review }),
+          ...(executorFailed && { executorFailed: true as const }),
         };
       });
       return { status: "started", completion } as const;
@@ -2805,13 +2902,20 @@ async function startVerifiedWorkspaceWorkAttempt(
       allowance,
       signal,
       startStage,
-      async (reference, outcome, roundLimit, reviewRejected) => {
+      async (
+        reference,
+        outcome,
+        roundLimit,
+        reviewRejected,
+        executorReportedFailure,
+      ) => {
         const finish = () =>
           attempt.finishReviewedTask(
             reference,
             outcome,
             roundLimit,
             reviewRejected,
+            executorReportedFailure,
           );
         // 全段階の終端を同じ完了通知・清掃結果で読み戻す。再起動や再清掃はしない。
         const observed = await retryWhile(

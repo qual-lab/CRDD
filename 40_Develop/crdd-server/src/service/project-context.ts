@@ -9,10 +9,7 @@
 import type { Stats } from "node:fs";
 import { lstat, open, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
-import type {
-  AuthorizedRepository,
-  FilesystemStoreRoot,
-} from "@qual-lab/crdd-access-management";
+import type { FilesystemStoreRoot } from "@qual-lab/crdd-access-management";
 import {
   createPortfolioProjection,
   type PortfolioProjection,
@@ -24,6 +21,7 @@ import {
 import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
 import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
 import {
+  type AuthorizedRepository,
   observeAuthorizedManifest,
   resolveSharedRepositories,
   type SharedAccessSession,
@@ -93,12 +91,9 @@ export async function readLocalProjectPortfolio(
 }
 
 type ProjectListResponse = Readonly<{
-  retainedAsSourceOfTruth: false;
   projects: readonly Readonly<{
     projectId: string;
     state: PortfolioProjection["projects"][number]["state"];
-    sourceCount: number;
-    repositoryIds: readonly string[];
     sources: readonly Readonly<
       Pick<ProjectContextSource, "repositoryId" | "state">
     >[];
@@ -117,12 +112,9 @@ export function summarizeProjectPortfolio(
   portfolio: PortfolioProjection,
 ): ProjectListResponse {
   return {
-    retainedAsSourceOfTruth: false as const,
     projects: portfolio.projects.map(({ projectId, state, sources }) => ({
       projectId,
       state,
-      sourceCount: sources.length,
-      repositoryIds: sources.map(({ repositoryId }) => repositoryId),
       sources: sources.map(({ repositoryId, state }) => ({
         repositoryId,
         state,
@@ -827,10 +819,10 @@ export function createPortfolioPage(
  * @invariant viewはproject-detailである。
  * @boundary Federated PortfolioとProject Detail ScreenのJSON境界。
  * @security Principalに開示されたProject値だけを含む。
- * @compatibility contract `crdd/workbench/view/v1`のproject-detail variantである。
+ * @compatibility contract `crdd/workbench/view`のproject-detail variantである。
  */
 export type ProjectDetailResponse = Readonly<{
-  contract: "crdd/workbench/view/v1";
+  contract: "crdd/workbench/view";
   view: "project-detail";
   project: PortfolioProjection["projects"][number];
 }>;
@@ -847,7 +839,7 @@ export type ProjectDetailResponse = Readonly<{
  * @compatibility Client Model revision 1のartifact variant。
  */
 export type ArtifactViewResponse = Readonly<{
-  contract: "crdd/workbench/view/v1";
+  contract: "crdd/workbench/view";
   view: "artifact";
   repositoryId: string;
   selectedRepositoryId: string | null;

@@ -12,49 +12,18 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { createFilesystemRepositoryObservationPortWithOperations } from "../../../src/repository/filesystem-observer.ts";
+import { createFilesystemRepositoryObservationPortFromRoot } from "../../../src/repository/filesystem-observer.ts";
 import { createRepositoryTestDirectory } from "../../support/repository-test-directory.ts";
 
-const openedPaths = new Map<number, string>();
-const actualOperations = {
-  lstat: (targetPath: string) => fs.lstatSync(targetPath),
-  stat: (targetPath: string) => fs.statSync(targetPath),
-  realpath: (targetPath: string) => fs.realpathSync.native(targetPath),
-  readdir: (targetPath: string) =>
-    fs.readdirSync(targetPath, { withFileTypes: true }),
-  open: (targetPath: string) => {
-    const descriptor = fs.openSync(targetPath, "r");
-    openedPaths.set(descriptor, fs.realpathSync.native(targetPath));
-    return descriptor;
-  },
-  openedPath: (descriptor: number, _requestedPath: string) =>
-    openedPaths.get(descriptor) ?? null,
-  fstat: (descriptor: number) => fs.fstatSync(descriptor),
-  read: (descriptor: number) => fs.readFileSync(descriptor, "utf8"),
-  close: (descriptor: number) => {
-    openedPaths.delete(descriptor);
-    fs.closeSync(descriptor);
-  },
-};
-
 /**
- * rootBindingのTest準備責務を実行する。
- *
- * @responsibility rootBindingがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
+ * 自己生成Rootの実Pathで観測操作を作る。
  * @trace PPR-UT-011
- * @precondition 呼出し元Test Caseが必要な入力を渡す。
- * @stimulus rootBindingを呼び出す。
- * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
- * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-011=Direct Boundary: document-model Test Source→対象契約
  */
-function rootBinding(root: string) {
-  return {
-    absolutePath: root,
-    canonicalPath: root,
-    pathFlavor: path.sep === "\\" ? ("win32" as const) : ("posix" as const),
-  };
+function portFor(root: string) {
+  return createFilesystemRepositoryObservationPortFromRoot(
+    fs.realpathSync.native(root),
+  );
 }
 
 /**
@@ -63,27 +32,17 @@ function rootBinding(root: string) {
  * @responsibility Repository外PathをFilesystem観測前に拒否するの合否判定を所有する。
  * @trace PPR-UT-011
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Repository外PathをFilesystem観測前に拒否するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
+ * @stimulus 正規化されていない相対Path・絶対Pathを観測する。
+ * @observation 結果とlstatの呼出しPathを観測する。
+ * @oracle すべてinvalidで、Filesystemを観測しない。
+ * @cleanup 自己生成Rootを清掃する。
  * @boundary PPR-UT-011=Direct Boundary: document-model Test Source→対象契約
  */
-test("Repository外PathをFilesystem観測前に拒否する", () => {
+test("Repository外PathをFilesystem観測前に拒否する", (t) => {
   const ownedRoot = createRepositoryTestDirectory("crdd-repository-root-");
-  const root = ownedRoot.path;
-  const observedPaths: string[] = [];
   try {
-    const port = createFilesystemRepositoryObservationPortWithOperations(
-      rootBinding(root),
-      {
-        ...actualOperations,
-        lstat: (targetPath) => {
-          observedPaths.push(targetPath);
-          return fs.lstatSync(targetPath);
-        },
-      },
-    );
+    const port = portFor(ownedRoot.path);
+    const lstat = t.mock.method(fs, "lstatSync");
     for (const unsafePath of [
       "",
       ".",
@@ -95,183 +54,90 @@ test("Repository外PathをFilesystem観測前に拒否する", () => {
       "/outside.txt",
       "\\\\server\\share\\outside.txt",
     ]) {
-      const result = port.observeFile(unsafePath);
-      assert.equal(result.status, "invalid", unsafePath);
+      assert.equal(port.observeFile(unsafePath).status, "invalid", unsafePath);
+      assert.equal(
+        port.observeDirectory(unsafePath).status,
+        "invalid",
+        unsafePath,
+      );
     }
-    assert.deepEqual(observedPaths, [root]);
+    assert.equal(lstat.mock.callCount(), 0);
   } finally {
     ownedRoot.cleanup();
   }
 });
 
 /**
- * 中間linkと観測途中の変化をinvalidとunobservableへ分けるを検証する。
+ * 途中・末尾のリンクと種別違いをinvalidにし、Root外を読まないを検証する。
  *
- * @responsibility 中間linkと観測途中の変化をinvalidとunobservableへ分けるの合否判定を所有する。
+ * @responsibility 区切りごとのlstatでリンク（junctionを含む）と種別違いを拒否する合否判定を所有する。
  * @trace PPR-UT-011
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 中間linkと観測途中の変化をinvalidとunobservableへ分けるの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
+ * @precondition Root外を指すjunction（Windows）またはDirectoryのsymlinkを作る。
+ * @stimulus リンク経由のFile、リンク自身のDirectory、種別の違う対象を観測する。
+ * @observation 各結果の状態を観測する。
+ * @oracle すべてinvalidで、Root外の内容を返さない。
+ * @cleanup 自己生成Rootと外側Rootを清掃する。
  * @boundary PPR-UT-011=Direct Boundary: document-model Test Source→対象契約
  */
-test("中間linkと観測途中の変化をinvalidとunobservableへ分ける", () => {
+test("途中・末尾のリンクと種別違いをinvalidにし、Root外を読まない", () => {
   const ownedRoot = createRepositoryTestDirectory("crdd-repository-root-");
-  const root = ownedRoot.path;
+  const ownedOutside = createRepositoryTestDirectory("crdd-outside-root-");
   try {
-    const linkedPort = createFilesystemRepositoryObservationPortWithOperations(
-      rootBinding(root),
-      {
-        ...actualOperations,
-        lstat: (targetPath) => {
-          if (targetPath === root) return fs.lstatSync(root);
-          return {
-            isSymbolicLink: () => true,
-            isDirectory: () => false,
-            isFile: () => false,
-          } as fs.Stats;
-        },
-        realpath: (targetPath) => fs.realpathSync.native(targetPath),
-        read: () => {
-          throw new Error("linked target must not be read");
-        },
-      },
+    const root = ownedRoot.path;
+    fs.writeFileSync(path.join(ownedOutside.path, "outside.txt"), "outside");
+    fs.mkdirSync(path.join(root, "folder"));
+    fs.writeFileSync(path.join(root, "folder", "file.txt"), "inside");
+    fs.symlinkSync(
+      ownedOutside.path,
+      path.join(root, "linked"),
+      process.platform === "win32" ? "junction" : "dir",
     );
-    assert.equal(linkedPort.observeFile("linked/file.txt").status, "invalid");
-
-    const changedPort = createFilesystemRepositoryObservationPortWithOperations(
-      rootBinding(root),
-      {
-        ...actualOperations,
-        lstat: (targetPath) =>
-          targetPath === root
-            ? fs.lstatSync(root)
-            : ({
-                isSymbolicLink: () => false,
-                isDirectory: () => false,
-                isFile: () => true,
-              } as fs.Stats),
-        realpath: (targetPath) => {
-          if (targetPath === root) return fs.realpathSync.native(root);
-          throw new Error("target changed before canonical observation");
-        },
-        read: () => {
-          throw new Error("changed target must not be read");
-        },
-      },
+    const port = portFor(root);
+    assert.equal(port.observeFile("linked/outside.txt").status, "invalid");
+    assert.equal(port.observeDirectory("linked").status, "invalid");
+    assert.equal(port.observeFile("folder").status, "invalid");
+    assert.equal(port.observeDirectory("folder/file.txt").status, "invalid");
+    assert.equal(port.observeFile("folder/file.txt/x").status, "invalid");
+    const resolved = port.observeFile("folder/file.txt");
+    assert.equal(resolved.status, "resolved");
+    if (resolved.status !== "resolved") return;
+    assert.equal(resolved.source, "inside");
+    assert.equal(
+      resolved.targetPath,
+      path.join(fs.realpathSync.native(root), "folder", "file.txt"),
     );
-    assert.equal(changedPort.observeFile("changed.txt").status, "unobservable");
   } finally {
     ownedRoot.cleanup();
+    ownedOutside.cleanup();
   }
 });
 
 /**
- * 観測不能なRepository Rootを不存在へ畳まないを検証する。
+ * 観測できないPathを不存在や成功へ畳まないを検証する。
  *
- * @responsibility 観測不能なRepository Rootを不存在へ畳まないの合否判定を所有する。
+ * @responsibility 欠測・観測失敗をunobservableとして返す合否判定を所有する。
  * @trace PPR-UT-011
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 観測不能なRepository Rootを不存在へ畳まないの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
+ * @precondition 自己生成Rootを使う。
+ * @stimulus 存在しないPathと、lstatが失敗するPathを観測する。
+ * @observation 結果の状態を観測する。
+ * @oracle unobservableを返し、例外を外へ出さない。
+ * @cleanup 自己生成Rootを清掃する。
  * @boundary PPR-UT-011=Direct Boundary: document-model Test Source→対象契約
  */
-test("観測不能なRepository Rootを不存在へ畳まない", () => {
-  const root = "C:\\fixture\\unobservable-root";
-  const port = createFilesystemRepositoryObservationPortWithOperations(
-    rootBinding(root),
-    {
-      ...actualOperations,
-      lstat: () => {
-        throw new Error("root observation failed");
-      },
-      realpath: () => {
-        throw new Error("realpath must not run");
-      },
-      read: () => {
-        throw new Error("readFile must not run");
-      },
-    },
-  );
-  assert.equal(port.observeDirectory("40_Develop").status, "unobservable");
-});
-
-/**
- * OS別に相対Rootと異なるFlavorのRoot BindingをFilesystem観測前に拒否するを検証する。
- *
- * @responsibility OS別に相対Rootと異なるFlavorのRoot BindingをFilesystem観測前に拒否するの合否判定を所有する。
- * @trace PPR-UT-011
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus OS別に相対Rootと異なるFlavorのRoot BindingをFilesystem観測前に拒否するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary PPR-UT-011=Direct Boundary: document-model Test Source→対象契約
- */
-test("OS別に相対Rootと異なるFlavorのRoot BindingをFilesystem観測前に拒否する", () => {
-  for (const [candidate, pathFlavor] of [
-    ["relative-root", "win32"],
-    ["\\root-relative", "win32"],
-    ["/root-relative", "win32"],
-    ["C:\\repository", "posix"],
-    ["\\\\server\\share\\repository", "posix"],
-  ] as const) {
-    let observationCount = 0;
-    const port = createFilesystemRepositoryObservationPortWithOperations(
-      { absolutePath: candidate, canonicalPath: candidate, pathFlavor },
-      {
-        ...actualOperations,
-        lstat: () => {
-          observationCount += 1;
-          throw new Error("invalid binding must not be observed");
-        },
-      },
-    );
-    assert.equal(port.observeDirectory("40_Develop").status, "invalid");
-    assert.equal(observationCount, 0);
+test("観測できないPathを不存在や成功へ畳まない", (t) => {
+  const ownedRoot = createRepositoryTestDirectory("crdd-repository-root-");
+  try {
+    const port = portFor(ownedRoot.path);
+    assert.equal(port.observeFile("missing.txt").status, "unobservable");
+    assert.equal(port.observeDirectory("missing").status, "unobservable");
+    t.mock.method(fs, "lstatSync", () => {
+      throw new Error("observation failed");
+    });
+    assert.equal(port.observeDirectory("40_Develop").status, "unobservable");
+  } finally {
+    t.mock.restoreAll();
+    ownedRoot.cleanup();
   }
-});
-
-/**
- * Repository Root自身のlinkまたはjunctionを拒否するを検証する。
- *
- * @responsibility Repository Root自身のlinkまたはjunctionを拒否するの合否判定を所有する。
- * @trace PPR-UT-011
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Repository Root自身のlinkまたはjunctionを拒否するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary PPR-UT-011=Direct Boundary: document-model Test Source→対象契約
- */
-test("Repository Root自身のlinkまたはjunctionを拒否する", () => {
-  const root = "C:\\fixture\\repository-link";
-  const observedPaths: string[] = [];
-  const port = createFilesystemRepositoryObservationPortWithOperations(
-    rootBinding(root),
-    {
-      ...actualOperations,
-      lstat: (targetPath) => {
-        observedPaths.push(targetPath);
-        return {
-          isSymbolicLink: () => true,
-          isDirectory: () => false,
-        } as fs.Stats;
-      },
-      realpath: () => {
-        throw new Error("realpath must not run for a linked root");
-      },
-      read: () => {
-        throw new Error("readFile must not run for a linked root");
-      },
-    },
-  );
-  const result = port.observeDirectory("40_Develop");
-  assert.equal(result.status, "invalid");
-  assert.deepEqual(observedPaths, [root]);
 });
 
 /**
@@ -300,10 +166,7 @@ test("Directory列挙は名前順とEntry種別を固定しlinkを通常Director
       path.join(root, "entries", "c-link"),
       process.platform === "win32" ? "junction" : "dir",
     );
-    const observed = createFilesystemRepositoryObservationPortWithOperations(
-      rootBinding(root),
-      actualOperations,
-    ).observeDirectory("entries");
+    const observed = portFor(root).observeDirectory("entries");
     assert.equal(observed.status, "resolved");
     if (observed.status !== "resolved") return;
     assert.deepEqual(observed.entries, [
@@ -318,99 +181,37 @@ test("Directory列挙は名前順とEntry種別を固定しlinkを通常Director
 });
 
 /**
- * 差替えで別File Handleを取得しても読まずにcloseするを検証する。
+ * lstatの後に別のFileへ差し替えられたら読まずにcloseするを検証する。
  *
- * @responsibility 差替えで別File Handleを取得しても読まずにcloseするの合否判定を所有する。
+ * @responsibility 開いたFileとlstatしたFileの実体が違えば読まない合否判定を所有する。
  * @trace PPR-UT-011
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 差替えで別File Handleを取得しても読まずにcloseするの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
+ * @precondition Root内とRoot外に通常Fileを作る。
+ * @stimulus openを差し替え、Root外のFileを開かせる。
+ * @observation 結果、読取り回数、close回数を観測する。
+ * @oracle invalidで、読まずに一回closeする。
+ * @cleanup 自己生成Rootと外側Rootを清掃する。
  * @boundary PPR-UT-011=Direct Boundary: document-model Test Source→対象契約
  */
-test("差替えで別File Handleを取得しても読まずにcloseする", () => {
+test("lstatの後に別のFileへ差し替えられたら読まずにcloseする", (t) => {
   const ownedRoot = createRepositoryTestDirectory("crdd-repository-root-");
-  const root = ownedRoot.path;
   const ownedOutside = createRepositoryTestDirectory("crdd-outside-root-");
-  const outside = ownedOutside.path;
-  const insidePath = path.join(root, "inside.txt");
-  const outsidePath = path.join(outside, "outside.txt");
-  fs.writeFileSync(insidePath, "inside", "utf8");
-  fs.writeFileSync(outsidePath, "outside", "utf8");
-  let readCount = 0;
-  let closeCount = 0;
   try {
-    const port = createFilesystemRepositoryObservationPortWithOperations(
-      rootBinding(root),
-      {
-        ...actualOperations,
-        open: () => {
-          const descriptor = fs.openSync(outsidePath, "r");
-          openedPaths.set(descriptor, outsidePath);
-          return descriptor;
-        },
-        openedPath: (descriptor) => openedPaths.get(descriptor) ?? null,
-        read: (descriptor) => {
-          readCount += 1;
-          return fs.readFileSync(descriptor, "utf8");
-        },
-        close: (descriptor) => {
-          closeCount += 1;
-          openedPaths.delete(descriptor);
-          fs.closeSync(descriptor);
-        },
-      },
+    fs.writeFileSync(path.join(ownedRoot.path, "inside.txt"), "inside");
+    const outsidePath = path.join(ownedOutside.path, "outside.txt");
+    fs.writeFileSync(outsidePath, "outside");
+    const port = portFor(ownedRoot.path);
+    const open = fs.openSync;
+    t.mock.method(fs, "openSync", (_target: fs.PathLike, flags: number) =>
+      open(outsidePath, flags),
     );
+    const read = t.mock.method(fs, "readFileSync");
+    const close = t.mock.method(fs, "closeSync");
     assert.equal(port.observeFile("inside.txt").status, "invalid");
-    assert.equal(readCount, 0);
-    assert.equal(closeCount, 1);
+    assert.equal(read.mock.callCount(), 0);
+    assert.equal(close.mock.callCount(), 1);
   } finally {
+    t.mock.restoreAll();
     ownedRoot.cleanup();
     ownedOutside.cleanup();
-  }
-});
-
-/**
- * PlatformがOpened Handleの所在を証明できなければ読まずにcloseするを検証する。
- *
- * @responsibility PlatformがOpened Handleの所在を証明できなければ読まずにcloseするの合否判定を所有する。
- * @trace PPR-UT-011
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus PlatformがOpened Handleの所在を証明できなければ読まずにcloseするの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary PPR-UT-011=Direct Boundary: document-model Test Source→対象契約
- */
-test("PlatformがOpened Handleの所在を証明できなければ読まずにcloseする", () => {
-  const ownedRoot = createRepositoryTestDirectory("crdd-repository-root-");
-  const root = ownedRoot.path;
-  const target = path.join(root, "target.txt");
-  fs.writeFileSync(target, "target", "utf8");
-  let readCount = 0;
-  let closeCount = 0;
-  try {
-    const port = createFilesystemRepositoryObservationPortWithOperations(
-      rootBinding(root),
-      {
-        ...actualOperations,
-        openedPath: () => null,
-        read: () => {
-          readCount += 1;
-          return "unexpected";
-        },
-        close: (descriptor) => {
-          closeCount += 1;
-          openedPaths.delete(descriptor);
-          fs.closeSync(descriptor);
-        },
-      },
-    );
-    assert.equal(port.observeFile("target.txt").status, "unobservable");
-    assert.equal(readCount, 0);
-    assert.equal(closeCount, 1);
-  } finally {
-    ownedRoot.cleanup();
   }
 });

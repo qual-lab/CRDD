@@ -9,9 +9,7 @@
  * @boundary PRL-UT-014=N/A: Coordinator Application Portは外部実行境界を持たない。
  */
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import test from "node:test";
-import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
 import {
   createExecutionProcessRecoveryIdentity,
   getExecutionProcessInstanceIdentity,
@@ -75,18 +73,19 @@ test("相関IDと内容Hashは元の区切り・順序・桁数を維持する",
 });
 
 /**
- * Process世代と回復参照の照合・停止Ownerへの直接接続を検証する。
+ * Process世代と回復参照の照合を検証する。
  *
- * @responsibility 元のProcess世代と相関を保ち、停止通知を既存Ownerへ一回渡す。
+ * @responsibility 元のProcess世代と相関を保つ。
  * @trace PRL-UT-014
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 実Identity生成と照合を行い、実停止処理を独立した状態で呼ぶ。
+ * @stimulus 実Identity生成と照合を行う。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PRL-UT-014=Direct Boundary: coordinator Test Source→対象契約
  */
-test("同じProcess世代の回復照合と既存停止Ownerへの直接接続を維持する", () => {
+// 停止状態の不可逆な遷移は、別Processで実Moduleを読むexecution-process-safetyの試験が確認する。
+test("同じProcess世代の回復照合を維持する", () => {
   const recoveryId = createExecutionProcessRecoveryIdentity(
     "attempt-12345678",
     "operation-12345678",
@@ -103,21 +102,4 @@ test("同じProcess世代の回復照合と既存停止Ownerへの直接接続�
       recoveryId,
     },
   );
-
-  const source = fs.readFileSync(
-    new URL("../../src/lifecycle/host.ts", import.meta.url),
-    "utf8",
-  );
-  const state = new Function(
-    `${sourceDeclaration(source, "processCleanupUnknown")}
-    ${sourceDeclaration(source, "poisonExecutionProcessAfterCleanupUnknown")}
-    ${sourceDeclaration(source, "isExecutionProcessPoisoned")}
-    return { poisonExecutionProcessAfterCleanupUnknown, isExecutionProcessPoisoned };`,
-  )() as {
-    poisonExecutionProcessAfterCleanupUnknown(): void;
-    isExecutionProcessPoisoned(): boolean;
-  };
-  assert.equal(state.isExecutionProcessPoisoned(), false);
-  state.poisonExecutionProcessAfterCleanupUnknown();
-  assert.equal(state.isExecutionProcessPoisoned(), true);
 });

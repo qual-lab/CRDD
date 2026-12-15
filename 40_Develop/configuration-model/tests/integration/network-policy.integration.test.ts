@@ -75,7 +75,6 @@ test("追加通信設定は現在Repositoryだけを読み不在と明示空を�
     source: "default",
     sourceFileHash: null,
     policy: {
-      version: 1,
       allowedHosts: [
         "registry.npmjs.org",
         "pypi.org",
@@ -86,7 +85,7 @@ test("追加通信設定は現在Repositoryだけを読み不在と明示空を�
   assert.equal(fs.existsSync(path.join(a.root, ".crdd")), false);
   fs.mkdirSync(a.config, { recursive: true });
   assert.deepEqual(readNetworkPolicy(a.root), initial);
-  const text = '{"version":1,"allowedHosts":["a.example"]}';
+  const text = '{"allowedHosts":["a.example"]}';
   fs.writeFileSync(a.file, text);
   const first = readNetworkPolicy(a.root);
   assert.equal(first.status, "ready");
@@ -101,7 +100,7 @@ test("追加通信設定は現在Repositoryだけを読み不在と明示空を�
       Object.isFrozen(first.policy) &&
       Object.isFrozen(first.policy.allowedHosts),
   );
-  fs.writeFileSync(a.file, '{"version":1,"allowedHosts":[]}');
+  fs.writeFileSync(a.file, '{"allowedHosts":[]}');
   const empty = readNetworkPolicy(a.root);
   assert.equal(empty.status, "ready");
   if (empty.status !== "ready") assert.fail();
@@ -131,13 +130,14 @@ test("不正設定は重複key・型・UTF-8・容量を既定値へ畳まず拒
     "null",
     "[]",
     "{}",
-    '{"version":2,"allowedHosts":[]}',
-    '{"version":1,"allowedHosts":[],"extra":true}',
-    '{"version":1,"version":1,"allowedHosts":[]}',
-    '{"version":1,"\\u0076ersion":1,"allowedHosts":[]}',
-    '{"version":1,"allowedHosts":[1]}',
-    JSON.stringify({ version: 1, allowedHosts: new Array(33).fill("a") }),
-    JSON.stringify({ version: 1, allowedHosts: ["a".repeat(254)] }),
+    // 版の欄を含む旧形式は未知キーとして拒否し、自動変換しない。
+    '{"version":1,"allowedHosts":[]}',
+    '{"allowedHosts":[],"extra":true}',
+    '{"allowedHosts":[],"allowedHosts":[]}',
+    '{"allowedHosts":[],"\\u0061llowedHosts":[]}',
+    '{"allowedHosts":[1]}',
+    JSON.stringify({ allowedHosts: new Array(33).fill("a") }),
+    JSON.stringify({ allowedHosts: ["a".repeat(254)] }),
     " ".repeat(16_385),
     Buffer.from([0xff, 0xfe]),
   ];
@@ -153,13 +153,10 @@ test("不正設定は重複key・型・UTF-8・容量を既定値へ畳まず拒
     ["a".repeat(253)],
     ['a"b', "a\\b", "{}[]", ":"],
   ]) {
-    fs.writeFileSync(
-      fixture.file,
-      JSON.stringify({ version: 1, allowedHosts: hosts }),
-    );
+    fs.writeFileSync(fixture.file, JSON.stringify({ allowedHosts: hosts }));
     assert.equal(readNetworkPolicy(fixture.root).status, "ready");
   }
-  const valid = '{"version":1,"allowedHosts":[]}';
+  const valid = '{"allowedHosts":[]}';
   for (const bytes of [16_384, 16_385]) {
     fs.writeFileSync(
       fixture.file,
@@ -190,7 +187,7 @@ test("観測不能・File以外・hardlink・前後Identity差は設定値を返
   };
   assert.deepEqual(readNetworkPolicy(fixture.root), unavailable);
   fs.rmdirSync(fixture.file);
-  fs.writeFileSync(fixture.file, '{"version":1,"allowedHosts":[]}');
+  fs.writeFileSync(fixture.file, '{"allowedHosts":[]}');
   const link = path.join(fixture.root, "linked.json");
   fs.linkSync(fixture.file, link);
   assert.deepEqual(readNetworkPolicy(fixture.root), unavailable);
@@ -241,7 +238,7 @@ test("観測不能・File以外・hardlink・前後Identity差は設定値を返
 test("read故障でもdescriptorを閉じ、不在からの出現競合を拒否する", (t) => {
   const fixture = createNetworkPolicyFixture(t);
   fs.mkdirSync(fixture.config, { recursive: true });
-  fs.writeFileSync(fixture.file, '{"version":1,"allowedHosts":[]}');
+  fs.writeFileSync(fixture.file, '{"allowedHosts":[]}');
   const originalOpen = fs.openSync;
   const originalRead = fs.readSync;
   const originalClose = fs.closeSync;
@@ -278,7 +275,7 @@ test("read故障でもdescriptorを閉じ、不在からの出現競合を拒否
   let reads = 0;
   const observation = t.mock.method(fs, "lstatSync", (...args: unknown[]) => {
     if (String(args[0]) === fixture.file && ++reads === 2)
-      fs.writeFileSync(fixture.file, '{"version":1,"allowedHosts":[]}');
+      fs.writeFileSync(fixture.file, '{"allowedHosts":[]}');
     return Reflect.apply(original, fs, args);
   });
   try {

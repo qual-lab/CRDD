@@ -60,7 +60,7 @@ export function withConfigurationLock<T>(
     "configuration-model.ai-selection.lock",
   );
   const identity = createHash("sha256")
-    .update("crdd-filesystem-store-lock-v2\0")
+    .update("crdd-filesystem-store-lock\0")
     .update(root)
     .update("\0")
     .update(lockRelativePath)

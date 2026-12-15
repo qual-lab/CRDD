@@ -1,12 +1,12 @@
 /**
- * 旧attachと所有Processの終端反例を試験側に保持する。
+ * 固定Worker回復Matrixの取消用attachを保持する。
  * @responsibility 有限試験の待機・取消・終了観測を接続し製品入口へ公開しない。
  * @trace ARCH-000008
  */
 
 import type { CommandExecution } from "../../src/execution/result.ts";
 import { captureDockerProcessEnvironment } from "../../src/process/environment.ts";
-import { startOwnedWindowsProcess } from "../../src/process/start.ts";
+import { startOwnedProcess } from "../../src/process/start.ts";
 
 /**
  * 診断attachの実行／終了観測Handle。
@@ -28,23 +28,6 @@ export type DockerAttachedProcess = Readonly<{
 }>;
 
 /**
- * 固定単一Processだけに元PIDの観測値を付与する返却型。
- * @responsibility 他のfixtureへ汎用stdoutやPID操作を公開しない。
- * @trace ARCH-000008
- * @shape 共通Handleとready_process限定の単一PID getter。
- * @invariant PIDは観測専用で処置入力ではない。
- * @boundary 固定fixtureと試験Consumer。
- * @security 任意Script・argv・PIDを入力にしない。
- * @compatibility 既存三scenarioのHandle形状を維持する。
- */
-type AttachFixtureHandle<Scenario extends string> = DockerAttachedProcess &
-  (Scenario extends "ready_process"
-    ? Readonly<{
-        observedProcessIds: () => readonly [number] | null;
-      }>
-    : object);
-
-/**
  * 固定呼出しから渡されたProcessを共通Ownerで監視する。
  * @responsibility 出力prefixの観測と終了後joinを共通Process実装へ接続する。
  * @trace ARCH-000008
@@ -53,7 +36,7 @@ type AttachFixtureHandle<Scenario extends string> = DockerAttachedProcess &
  * @precondition この内部関数をPackage外へ公開しない。
  * @postcondition errorだけからclose成立を返さない。
  * @effect 固定Processを開始し、取消時に元Process停止する。
- * @failure 出力超過・観測の不正返却・close不明は成功にしない。
+ * @failure 出力超過とclose不明は成功にしない。
  * @invariant actual spawnと元Process停止は共通Ownerだけが実行する。
  * @boundary 固定実行構成とWindows所有Process。
  * @security 捕捉出力は64KiB以内、Repository環境を継承しない。
@@ -64,7 +47,6 @@ function startAttached(
   argv: readonly string[],
   environment: Readonly<Record<string, string>>,
   readyPrefix: string,
-  observeFixtureOutput?: (value: Buffer) => void,
 ): DockerAttachedProcess {
   let settleReady: (value: boolean) => void = () => undefined;
   const ready = new Promise<boolean>((resolve) => {
@@ -72,12 +54,10 @@ function startAttached(
   });
   let prefix = Buffer.alloc(0);
   let termination: Promise<CommandExecution | null> | null = null;
-  const handle = startOwnedWindowsProcess(executable, argv, environment, null, {
+  const handle = startOwnedProcess(executable, argv, environment, null, {
     stdoutLimitBytes: 64 * 1024,
     stderrLimitBytes: 64 * 1024,
     observeStdout: (value) => {
-      const observed: unknown = observeFixtureOutput?.(value);
-      if (observed !== undefined) return observed;
       if (prefix.byteLength >= Buffer.byteLength(readyPrefix)) return;
       prefix = Buffer.concat([prefix, value]).subarray(
         0,
@@ -159,90 +139,4 @@ export function startDockerProbeAttachedProcess(
     environment,
     readyPrefix,
   );
-}
-
-/**
- * 三つの固定故障fixtureだけを所有Processへ発行する。
- * @responsibility ready待機と出力超過の試験を任意Script実行から分離する。
- * @trace ARCH-000008
- * @input scenario: 固定三故障。environment: 上位の最小環境。
- * @returns 共通Ownerのattach観測Handle。
- * @precondition 実Docker／Provider成功の根拠として使用しない。
- * @postcondition fixtureの単一子Processを同じHandleで所有する。
- * @effect 固定Node Scriptを一つ起動する。
- * @failure 未知scenarioは開始前拒否、close不明は完了しない。
- * @invariant Script本文をCallerから受け取らない。
- * @boundary 固定試験Node子Processと下位Owner。
- * @security RepositoryのScript・環境を継承しない。
- * @concurrency 通常attachと同じready／close／元Process停止を使用する。
- */
-export function startOwnedAttachTerminationFixture<
-  Scenario extends
-    | "never_ready"
-    | "ready_then_never_complete"
-    | "output_overflow"
-    | "ready_process",
->(
-  scenario: Scenario,
-  environment: Readonly<Record<string, string>>,
-): AttachFixtureHandle<Scenario> {
-  const sources = {
-    never_ready: "setInterval(() => undefined, 1000);",
-    ready_then_never_complete:
-      'process.stdout.write("crdd-owned-attach-ready\\n"); setInterval(() => undefined, 1000);',
-    output_overflow:
-      'process.stdout.write("x".repeat(65537)); setInterval(() => undefined, 1000);',
-    ready_process: String.raw`process.stdout.write("crdd-owned-attach-ready\n"+JSON.stringify([process.pid])+"\n");setInterval(()=>undefined,1000);setTimeout(()=>process.exit(99),30000);`,
-  };
-  if (!Object.hasOwn(sources, scenario))
-    throw new Error("docker_attach_fixture_scenario_invalid");
-  let observation = Buffer.alloc(0);
-  let invalid = false;
-  let observed: readonly [number] | null = null;
-  const handle = startAttached(
-    process.execPath,
-    ["-e", sources[scenario]],
-    captureDockerProcessEnvironment(environment),
-    "crdd-owned-attach-ready\n",
-    scenario === "ready_process"
-      ? (value) => {
-          if (invalid) return;
-          observation = Buffer.concat([observation, value]);
-          if (observation.byteLength > 256) {
-            invalid = true;
-            observed = null;
-            return;
-          }
-          const lines = observation.toString("utf8").split("\n");
-          if (lines.length < 3) return;
-          if (
-            lines.length !== 3 ||
-            lines[0] !== "crdd-owned-attach-ready" ||
-            lines[2] !== ""
-          ) {
-            invalid = true;
-            observed = null;
-            return;
-          }
-          try {
-            const ids: unknown = JSON.parse(lines[1] ?? "");
-            if (
-              !Array.isArray(ids) ||
-              ids.length !== 1 ||
-              !ids.every((id) => Number.isSafeInteger(id) && id > 0)
-            )
-              throw new Error("fixture_pid_tuple_invalid");
-            observed = Object.freeze([ids[0]]) as readonly [number];
-          } catch {
-            invalid = true;
-            observed = null;
-          }
-        }
-      : undefined,
-  );
-  return Object.freeze(
-    scenario === "ready_process"
-      ? { ...handle, observedProcessIds: () => observed }
-      : handle,
-  ) as AttachFixtureHandle<Scenario>;
 }

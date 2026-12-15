@@ -1,6 +1,6 @@
 # README是正による実務自己適用の初回結果
 
-対象変更: [CHG-000015](../CHG-000015_Coordinator_Runtime_1_0.md)
+対象変更: [旧参照][CHG-000015](../CHG-000015_Coordinator_Runtime_1_0.md)
 実測日: 2026-08-30（Asia/Tokyo）
 状態: 候補の独立レビュー・反映・破棄まで完了。Runtime全体の最終監査・Release判断は未完了。
 
@@ -14,11 +14,11 @@ Runtime READMEに残る古い現在状態を同期する実務Taskを、署名�
 
 - 対象Repository: qual-lab/CRDD、Object Format: SHA-1。
 - 対象Commit: `00db0fce1d58f83e407c27f70e2ae4aa2a15ca67`、Tree: `93c333e5d2597eb19dfd77a7fa390430aab13717`。両Taskの開始前と候補反映前にworktree cleanを確認した。
-- Runtime: [署名済みa619545](CHG-000015_Signed_E2E_a619545.md)、Release Sequence `2026083005`。対象RepositoryとRuntimeのCommitを区別し、Runtimeを再署名・改変していない。
+- Runtime: [旧参照][署名済みa619545](CHG-000015_Signed_E2E_a619545.md)、Release Sequence `2026083005`。対象RepositoryとRuntimeのCommitを区別し、Runtimeを再署名・改変していない。
 - 実行: 検証済み`C:\Program Files\nodejs\node.exe`（24.19.0）から固定配布物の`tools/coordinator/bin/coordinator.ts task --request-stdin --json`を`cwd=C:\project\CRDD`、`shell:false`で起動し、固定request JSONのUTF-8 byteをstdinへ渡した。PowerShellのtext pipelineや秘密値は使用しない。
-- 読取り投影: `tools/coordinator/README.md`と[4経路・復旧実測文書](CHG-000015_Signed_E2E_a619545.md)の2文書。変更候補はREADMEだけ。Task指示、候補差分の送信を含めてユーザー承認済み。既存Subscription、API key／従量課金fallbackなし。
+- 読取り投影: `tools/coordinator/README.md`と[旧参照][4経路・復旧実測文書](CHG-000015_Signed_E2E_a619545.md)の2文書。変更候補はREADMEだけ。Task指示、候補差分の送信を含めてユーザー承認済み。既存Subscription、API key／従量課金fallbackなし。
 - Git外の結果影響入力: 上記署名配布物、同manifestに固定されたNative成果物・Docker image、既存専用Provider Homeと同意状態。Credentialを記録・送信投影へ含めない。
-- [全request・公開結果・選定ログ・計時・破棄結果](CHG-000015_Readme_Dogfooding_00db0fc.json)のSHA-256: `4b837f1bb16adb3823b0a418109b5d56396331f1b2949946be0eab33e28044ec`。個別原出力のHashも同JSONへ保持した。生Provider出力ではなくRuntimeの公開結果である。
+- [旧参照][全request・公開結果・選定ログ・計時・破棄結果](CHG-000015_Readme_Dogfooding_00db0fc.json)のSHA-256: `4b837f1bb16adb3823b0a418109b5d56396331f1b2949946be0eab33e28044ec`。個別原出力のHashも同JSONへ保持した。生Provider出力ではなくRuntimeの公開結果である。
 - 反映した候補: 166,319 bytes、SHA-256 `b37c7b9573d6ea47b38531f2ea939c800014ea7511058bed7476c1d8d3033cd1`。export時のHash、byte長と反映後byte列の完全一致を確認。元READMEの77、79、359行だけが変わり、行数は404のまま。
 - 元のrequest、stdout／stderr、計時、exportはRepository rootのignored `.crdd/dogfooding`に保存した。候補本文は現在READMEと同一のため、全文をEvidenceへ重複追加しない。実行用ローカル補助Scriptは配布Runtimeや検証対象ではない。
 
@@ -54,4 +54,4 @@ Codexの実効モデルは固定Linux Runtimeでの既定モデル互換性制�
 | 親の承認範囲の過剰細分化 | Runtimeは同意再利用済み。既存承認の照合を先に行う運用へ是正 | 親Coordinatorが同じ目的・分類・送信先・権限内で不要な再確認をしない。境界拡大は引き続き確認する |
 | 現在状態の表示がREADME内で重複する | 冒頭更新だけでは後段が古くなる。今回3か所を根拠への参照へ是正 | 文書入口の最終水平確認で重複する現在状態を点検する。過去EvidenceやComponent固有制限は一括改稿しない |
 
-これらは[有用性評価](../../../01_Discovery/01_CRDD_Product_Discovery.md#runtime-utility-evaluation)とCHG-000015で追跡する。今回の指示具体化を一般規範の追加、承認境界の拡大、上限緩和または高価なモデルへの昇格理由にしない。Runtime内の独立レビューは今回の局所差分を対象とし、Repository全体の最終Document／Gap／Architecture／Security監査を代替しない。
+これらは[旧参照][有用性評価](../../../01_Discovery/01_CRDD_Product_Discovery.md#runtime-utility-evaluation)とCHG-000015で追跡する。今回の指示具体化を一般規範の追加、承認境界の拡大、上限緩和または高価なモデルへの昇格理由にしない。Runtime内の独立レビューは今回の局所差分を対象とし、Repository全体の最終Document／Gap／Architecture／Security監査を代替しない。

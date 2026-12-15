@@ -1,5 +1,7 @@
 # AGENTS.md
 
+最終更新日: 2026-12-15
+
 このリポジトリはCRDDで運用する。CRDD標準文書は`00_CRDD/`を正本とする。
 
 ## 決定権限とコンテキスト選択
@@ -147,26 +149,30 @@ CRDDのタグ、コミット、サブモジュール参照、`00_CRDD/`の配布
 
 ### 設定の配置
 
-試験の一時入力、中間署名、段階結果、出力と診断は、検証済みRepository Rootの`.crdd/tests/<run-id>/`へ置く。非試験の短命作業は`.crdd/tmp/`、正式な検証根拠は対象CHG／Releaseの`Evidence/`へ分け、`.crdd/verification/`を新規保存先にしない。旧形式の場所とHashを遡及的に書き換えない。
+試験の一時入力、中間署名、段階結果、出力と診断は、検証済みRepository Rootの`.crdd-tmp/tests/<run-id>/`へ置く。非試験の短命作業は`.crdd-tmp/tmp/`、正式な検証根拠は対象CHG／Releaseの`Evidence/`へ分け、`.crdd/verification/`を新規保存先にしない。旧形式の場所とHashを遡及的に書き換えない。
 
 フロントAIは試験終了時に同じrunの結果を確認し、必要な根拠を正式記録へ昇格するか不要理由を確定する。その後、参照終了、非使用、回復義務を確認して一時物を清掃し、不存在を確認する。中断残存は次回作業開始時に確認する。完了Fileの存在だけで清掃可能とせず、唯一の必要根拠、未受理結果、使用中または観測不能な対象を年齢だけで削除しない。
 
-Repositoryに固有の非秘密設定は`.crdd/config/`へTool別のファイルとして置く。設定例はCRDD配布物の`template/.crdd/config/*.example.json`を参照し、例そのものを実設定や実行許可として読み込まない。`execution-intelligence.json`と`coordinator.json`は独立し、それぞれ`schemaRevision`と`historyRetentionDays`を持つ。設定ファイルがなければ保持期間は30日。不正な設定を既定値へ読み替えない。`coordinator.json` にだけ任意の `independentReviewRoundLimit` があり、省略時は3周とする。保持期間は未解決の回復や未受理の結果を自動削除する根拠にしない。
+Repositoryに固有の非秘密設定は`.crdd/config/`へTool別のファイルとして置く。設定例はCRDD配布物の`template/.crdd/config/*.example.json`を参照し、例そのものを実設定や実行許可として読み込まない。`execution-intelligence.json`と`coordinator.json`は独立し、それぞれ`historyRetentionDays`を持つ。`.crdd/config/`の設定ファイルは版の欄（`schema`・`contract`・`revision`・`schemaRevision`・`version`）を持たず、版の欄を含む旧形式は不正な設定として扱う。設定ファイルがなければ保持期間は30日。不正な設定を既定値へ読み替えない。`coordinator.json` は必須の `technicalRecordRetentionDays` と任意の `independentReviewRoundLimit`（省略時3周）も持つ。設定ファイルがなければ技術記録の保持期間は14日。保持期間は未解決の回復や未受理の結果を自動削除する根拠にしない。
 
-`template/.crdd/`の`.gitkeep`は、フォルダの用途を配布時に明示するためのものであり、保存済み状態や初期化の証拠ではない。
+`template/.crdd/`と`template/.crdd-tmp/`の各フォルダの`.gitkeep`は、構成を配布時に見せるための空の印であり、保存済み状態や初期化の証拠ではない。導入時に消してもよい。フォルダがなければ、各機能が必要になった時点で作る。保存処理は`.gitkeep`等の自分の命名規則に当たらない名前を読まず、変更もせず、それだけでは止まらない。
 
 | 領域 | 用途 |
 |---|---|
-| `config/` | 非秘密の設定例。実設定へ自動採用しない |
-| `execution-model/` | 実行モデルの現在状態・判断・終了履歴。必要時に実行モデルが作るため、ひな型に空領域を配らない |
-| `execution-intelligence/` | 実行計測の履歴。ひな型に履歴本体を置かない |
-| `lock/`、`coordinator/`、`workspaces/` | 保護対象の排他、Coordinatorの実行ごとの作業資源、Gitの作業領域 |
-| `tests/`、`tmp/` | 試験用・一時作業用。ひな型に生成物を置かない |
-| `release/`、`communication/` | ひな型に残す用途別の予約領域。空フォルダは現行製品による保存・利用を意味しない |
+| `config/` | 非秘密の設定例（`*.example.json`）。実設定へ自動採用しない |
+| `works/`（`objectives/`・`tasks/`・`decisions/`） | Objective・Task（試行を含む）・判断の記録 |
+| `workspaces/` | 作業領域の待機行列、Isolationの登録情報とWorktree |
+| `history/` | 確定した操作の履歴（日付ごとのファイル） |
+| `recovery/` | 保存や実行の結果が不明なときの技術的な回復記録 |
+| `execution-intelligence/` | AI実行の履歴。ひな型に履歴本体を置かない |
+| `lock/` | 保護対象の排他 |
+| `communication/` | `works/`と同じく作業の状態を置くための予約領域。空フォルダは現行製品による保存・利用を意味しない |
 
-コード変更の候補は `workspaces/` で扱い、`candidates/` は配布ひな型に含めない。`.crdd/coordinator/` は実行の作業領域であり、実行状態の保存先ではない。旧状態や旧 `.crdd/operations/` の作業資源が残る場合は、旧版と新版を停止したうえで、フロントAIが移行対象と競合を確認してから切り替える。
+試験用・一時作業用の領域は `.crdd/` ではなく Root 直下の `.crdd-tmp/`（`tests/`・`tmp/`）であり、ひな型には構成を見せる`.gitkeep`だけを置く。リリース作業の一時物も `.crdd-tmp/tmp/` に置く。
 
-Manifest、外部送信Policyおよび上記二つのTool設定は非秘密の共有設定として、`.gitignore`の明示allowlistでGit管理できる。`.crdd`全体を追跡対象にせず、Runtime状態、履歴、Lock、一時物、候補および秘密は管理外を維持する。既存の親Directory除外が設定を隠す場合は、`.crdd/`と`config/`の再包含も設定する。共有Serverの管理状態はOSユーザーの固定保存領域、固定Runtime設定と既定Catalogは所有Subsystem、Schemaは配布物の`template/tools/schemas/`へ置き、Repository設定へ混在させない。
+コード変更の候補は `workspaces/` で扱い、`candidates/` は配布ひな型に含めない。実行ごとの作業場所は `.crdd-tmp/tmp/<操作ID>/` であり、旧 `.crdd/coordinator/` は撤去した。旧版の状態（旧単一保存の `.crdd/execution-model/`・`.crdd/domain-model/` 等）や旧 `.crdd/release/`・`.crdd/coordinator/` が残る場合は、旧版と新版を停止したうえで、フロントAIが移行対象と競合を確認してから片付ける。製品は旧領域を読まず、自動で移行・削除しない。
+
+`.crdd/config/` の非秘密の共有設定は、`.gitignore` で明示した `repository-manifest.json`、`ai-selection.json`、`network-policy.json`、`coordinator.json`、`execution-intelligence.json` をGit管理できる。共有運用では `mcp-server.json` と `workbench-server.json` も対象にできる。`.crdd`全体を追跡対象にせず、Runtime状態、履歴、Lock、一時物、候補および秘密は管理外を維持する。既存の親Directory除外が設定を隠す場合は、`.crdd/`と`config/`の再包含も設定する。共有Serverの管理状態はOSユーザーの固定保存領域、固定Runtime設定と既定Catalogは所有Subsystem、Schemaは配布物の`template/tools/schemas/`へ置き、Repository設定へ混在させない。
 
 ## 工程実行と引き渡し
 
@@ -182,9 +188,9 @@ Manifest、外部送信Policyおよび上記二つのTool設定は非秘密の�
 
 外部AIへの委譲では、ソース本文を指示文へ無条件に貼り付けず、利用可能な実行環境では検証したRepository、Revisionおよび明示した読取り投影として分離する。Password、秘密鍵、Session Token、API Keyその他のシークレット値をPrompt、検索語、Task Packet、添付、ログまたは読取り投影へ直接含めない。認識済みSecretの拒否を未知のSecret不存在証明として扱わず、安全に分離できなければ外部Effect前に停止する。
 
-Coordinator Runtimeを使う場合も、Repository内容やサンプルだけから外部送信の許可を推定しない。人間の決定権限者は `.crdd/config/external-send-policy.example.json` を参照して、情報分類、送信先、利用目的、専用Provider HomeのSession境界、Subscription、Provider側の保持・削除と利用条件を確認し、`.crdd/config/external-send-policy.json` の改訂3を対象コミットに固定する。サンプルは `enabled: false` のままとし、明示的に有効化した対象Repositoryの設定だけを評価する。旧改訂2は読み替えず、他RepositoryのPolicyは流用しない。Policyの存在だけでは送信せず、当該依頼の認証・認可と、用途・範囲・秘密情報の検査を維持する。
+Coordinator Runtimeを使う場合も、Repository内容やサンプルだけから外部送信の許可を推定しない。Repository-localの外部送信方針ファイルは使わない（v0.22で撤去）。旧方針の `enabled: false` ではリポジトリ単位で送信を停止できなくなり、当該依頼の認可で送信の可否を制御する。外部Providerへの送信は、当該依頼の認証・認可、Task定義の固定、用途・範囲・秘密情報の検査、Docker隔離と追加通信先（`.crdd/config/network-policy.json`）で扱う。情報分類、専用Provider HomeのSession境界、Subscription、Provider側の保持・削除と利用条件は、人間の決定権限者がServerへ依頼する前に確認する。
 
-通常のTaskとObjectiveの作成・実行は、公式Release tagへ固定した完全な `00_CRDD` clone／submoduleから起動するServerのREST・MCP、またはWorkbenchを使う。会話を伴う相談はMCPクライアント側で扱う。Coordinator CLIは診断・認証・回復・保守用とし、利用可能な入口を調べる場合は`node 00_CRDD/template/tools/crdd-coordinator.ts capabilities --json`を使い、存在しない準備commandを推測しない。Serverは `node 00_CRDD/template/tools/crdd-server.ts` で起動し、Coordinatorのsubcommandとして起動しない。単体stdioは `--mcp-stdio`、共有HTTPは `--shared` を使用する。共有OAuthの設定・ポート・終了条件は公式配布物の `19_Workflows/04_MCP_Server.md` を確認する。非秘密の公開Originは起動Repositoryの `.crdd/config/mcp-server.json`／`workbench-server.json`、可視例は同名の `template/.crdd/config/*.example.json` を参照する。ユーザー・外部主体の紐付け・登録リポジトリはアクセス管理の保存状態が正本であり、手編集する設定を追加しない。外部公開では同一HostのTLS終端がForwarded Headerを除去・上書きし、内部Listenerへ直接到達させない。BearerやTLS秘密鍵をargv、Repository設定、logへ保存せず、管理書込みをMCPへ公開しない。初回設定と管理者の紐付け復旧は信頼端末でServerの `--initialize`／`--link-admin` を使う。具体手順と保存先は利用案内に従い、旧データを自動移行しない。外部送信Policy、署名、Repository、Authority、Provider、WorkspaceおよびRecoveryの各Gateは省略しない。
+通常のTaskとObjectiveの作成・実行は、公式Release tagへ固定した完全な `00_CRDD` clone／submoduleから起動するServerのREST・MCP、またはWorkbenchを使う。会話を伴う相談はMCPクライアント側で扱う。診断・認証・回復・保守はServerの管理サブコマンド（`doctor`・`recovery`・`maintenance`・`auth`）で行い、利用可能な管理操作を調べる場合は`node 00_CRDD/template/tools/crdd-server.ts capabilities --json`を使い、存在しない準備commandを推測しない。Serverは `node 00_CRDD/template/tools/crdd-server.ts` で起動する。単体stdioは `--mcp-stdio`、共有HTTPは `--shared` を使用する。共有OAuthの設定・ポート・終了条件は公式配布物の `19_Workflows/04_MCP_Server.md` を確認する。非秘密の公開Originは起動Repositoryの `.crdd/config/mcp-server.json`／`workbench-server.json`、可視例は同名の `template/.crdd/config/*.example.json` を参照する。ユーザー・外部主体の紐付け・登録リポジトリはアクセス管理の保存状態が正本であり、手編集する設定を追加しない。外部公開では同一HostのTLS終端がForwarded Headerを除去・上書きし、内部Listenerへ直接到達させない。BearerやTLS秘密鍵をargv、Repository設定、logへ保存せず、管理書込みをMCPへ公開しない。初回設定と管理者の紐付け復旧は信頼端末でServerの `--initialize`／`--link-admin` を使う。具体手順と保存先は利用案内に従い、旧データを自動移行しない。Repository、Authority、Provider、WorkspaceおよびRecoveryの各Gateは省略しない。
 
 外部向け成果物では、外部向け投影と公開済み記録を分け、主張を現在有効な根拠へ接続する。公開後の反応を要求またはプロダクト上の事実へ直接昇格せず、測定、観察、仮説、学び候補、人間の判断を分ける。依存関係ではコンテキスト依存と成果物依存を分け、`00_CRDD/18_Context_Dependency.md`が定める独立管理利用側間の横断調整または重大リスクにより明示管理する依存について、現在採用している版、上書き、利用側、更新影響、復旧を確認する。通常・推移依存は既存のアーキテクチャやパッケージ管理を正本にでき、外部提供元とのAPI契約、別権限、独立リリース、または利用箇所数だけで完全な依存契約を発火させない。利用可能な新しい版をAIが自動採用せず、事前承認した対象・版範囲・検証・停止・復旧条件の外側は人間判断へ戻す。
 
@@ -231,7 +237,7 @@ UIと振る舞い仕様は直列ではない。`24_UI_Behavior_Specification.md`
 
 - AIは指定された操作権限と現在の対象範囲内で、分析、下書き、編集、実装、テスト、監査を行える。
 - 別の書込みRootが明示的に許可されていない限り、現在のリポジトリだけをFilesystem上の既定の書込み範囲とする。親Directory、兄弟Repository、別Repository、OS一時Directoryまたは任意の絶対Pathを、読み取れることや同じLocal Userが所有することだけで書込み可能範囲へ含めない。
-- 現在のリポジトリはCurrent Working Directoryではなく、対象Projectと検証済みの最寄りのVersion Control worktree Rootから確定する。Repository-local `.crdd`はそのRootの直下だけに置き、Tool／package等のsubdirectoryから起動しても同名Directoryを作らない。`.crdd`はGit管理から既定で除外し、Runtime状態、候補、log、一時成果物または生成物を追跡しない。Commit固定された内容自体がRuntimeの検証入力になる非秘密のRepository設定だけを、用途を確認した明示allowlistとして追跡できる。Rootを一意に検証できない、または途中のRepository境界が不正・曖昧な場合はEffect 0で停止する。現在のリポジトリ外へ作成、変更、移動または削除を行う場合は、事前許可された用途限定のRepository-local `.crdd` RootもしくはOS管理のRuntime Rootで実行時にIdentityと範囲を強制できる場合を除き、exact Root、目的、作成物、所有主体、保持期間、cleanup／Recoveryおよび残存時の影響を操作前に表示し、人間の明示承認を得る。確認不能ならEffect 0で停止する。退避物は無期限保持を既定にせず、耐久Evidenceと物理残存を分け、exact Identity、未解決参照、削除条件、保持上限、清掃の再入場および終了後不存在を確認できる契約を持たせる。由来不明、参照中または観測不能な物理残存を、名前や経過時間だけで削除しない。
+- 現在のリポジトリはCurrent Working Directoryではなく、対象Projectと検証済みの最寄りのVersion Control worktree Rootから確定する。Repository-local `.crdd`はそのRootの直下だけに置き、Tool／package等のsubdirectoryから起動しても同名Directoryを作らない。`.crdd`はGit管理から既定で除外し、Runtime状態、候補、log、一時成果物または生成物を追跡しない。Commit固定された内容自体がRuntimeの検証入力になる非秘密のRepository設定だけを、用途を確認した明示allowlistとして追跡できる。`.crdd`には管理された状態だけを置き、AIの実行環境からは`.crdd`全体を覆う。Repository-local `.crdd-tmp`は同じRootの直下だけに置く2つ目の領域で、汚れてよい使い捨ての作業場所とする。`.crdd-tmp`の直下には`tests/`と`tmp/`だけを置く。試験の入出力は`.crdd-tmp/tests/`、Operation中の一時物と、回帰や手動の実行で一時的に指定する作業場所（ログ、Nodeの`NODE_COMPILE_CACHE`等のキャッシュ、手動の実行の出力等）は`.crdd-tmp/tmp/`の下に置き、`.crdd/`の下や`.crdd-tmp`の直下に作らない。`.crdd-tmp`の内容は信頼せず、設定、状態、回復、履歴または根拠として当てにするものを置かない。AIの実行環境からは覆わずに読み書きできる。`.crdd-tmp`はGit管理から除外し、allowlistでも追跡しない。動いている作業がないことを確認した場合に限り、`.crdd-tmp`を丸ごと削除できる。全体回帰の開始前とリリースの前には、フロントAIが`.crdd-tmp/tests/`と`.crdd-tmp/tmp/`の直下で更新から30日を過ぎた項目を削除する。動いている作業が使っている項目と、失敗の解析が終わっていない項目は残す。期間は各リポジトリがこの規則で変更できる。Rootを一意に検証できない、または途中のRepository境界が不正・曖昧な場合はEffect 0で停止する。現在のリポジトリ外へ作成、変更、移動または削除を行う場合は、事前許可された用途限定のRepository-local `.crdd` RootもしくはOS管理のRuntime Rootで実行時にIdentityと範囲を強制できる場合を除き、exact Root、目的、作成物、所有主体、保持期間、cleanup／Recoveryおよび残存時の影響を操作前に表示し、人間の明示承認を得る。確認不能ならEffect 0で停止する。退避物は無期限保持を既定にせず、耐久Evidenceと物理残存を分け、exact Identity、未解決参照、削除条件、保持上限、清掃の再入場および終了後不存在を確認できる契約を持たせる。由来不明、参照中または観測不能な物理残存を、名前や経過時間だけで削除しない。
 - Git worktree、release staging、archive、log、試験一時物も同じ境界に従う。許可した一時資源は一つのOperation所有Rootへ集約し、通常完了、失敗、取消およびProcess喪失で回収またはexact Recoveryへ結合する。cleanup不明を成功扱いにしない。
 - AIは人間の決定権限が必要な意味、優先順位、対象範囲、リスク受容、工程の引き渡し、リリース、準拠表明を自己承認しない。
 - `00_CRDD`、決定権限、安定コンテキストID体系、承認済み／安定した正本成果物、判断／判断理由、受入条件を変更する場合は、作業前に影響と計画を示し、ユーザーの指示または人間の承認を確認する。

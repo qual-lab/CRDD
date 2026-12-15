@@ -13,7 +13,6 @@ import { parseDockerTaskRecoveryId } from "@qual-lab/crdd-execution-model";
 import {
   isTaskStageRound,
   type ProviderBoundaryDiagnosticNotice,
-  parseUnambiguousJsonDocument,
 } from "../../src/lifecycle/validation.ts";
 import {
   hasValidSettlementFailure,
@@ -58,7 +57,12 @@ export function parseWorkspaceDiagnosticJson(raw: string) {
       depth--;
     }
   }
-  return parseUnambiguousJsonDocument(raw);
+  // 診断は製品の通知だけを読む。曖昧なJSONの拒否規則は入力の受付側が所有する。
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return null;
+  }
 }
 
 /**

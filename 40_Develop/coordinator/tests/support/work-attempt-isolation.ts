@@ -1,7 +1,7 @@
 /**
  * 分割試行の技術境界にだけ有限の代役を接続する。
  * @trace ERB-IT-004
- * @boundary 試験所有の子Process。Coordinator、保存およびGitは本物を使う。
+ * @boundary Docker Isolationは公開入口の代役。Coordinator、保存およびGitは本物を使う。
  */
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
@@ -9,7 +9,10 @@ import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { mock } from "node:test";
 import type { IsolationRequest } from "@qual-lab/crdd-docker-isolation";
-import { createIsolationFixture } from "../../../docker-isolation/tests/support/isolation.ts";
+import {
+  createIsolationLifecycleDouble,
+  type IsolationDoubleCall,
+} from "./isolation-lifecycle-double.ts";
 
 export type WorkAttemptFixtureStage = Readonly<{
   role: "editor" | "reviewer";
@@ -63,7 +66,7 @@ export async function installWorkAttemptIsolationFixture({
   );
   syncBuiltinESMExports();
 
-  const fixture = await createIsolationFixture({ mock });
+  const fixture = createIsolationLifecycleDouble();
   const di = await import("@qual-lab/crdd-docker-isolation");
   const stages: string[] = [];
   const priorResourceCounts: number[] = [];
@@ -89,35 +92,7 @@ export async function installWorkAttemptIsolationFixture({
         settings: Parameters<typeof di.prepareIsolation>[1],
       ) => {
         priorResourceCounts.push(fixture.ids.size);
-        if (reviewResult) {
-          const masks = new Map<string, string>();
-          for (const resource of request.resources) {
-            if (resource.kind !== "container") continue;
-            const workspace = resource.mounts.find(
-              ({ target }) => target === "/work",
-            );
-            if (!workspace?.readOnly) continue;
-            for (const { source, target } of resource.mounts) {
-              if (
-                path.basename(path.dirname(source)) !== "reviewer-masks" ||
-                !target.startsWith("/work/")
-              )
-                continue;
-              const kind = path.basename(source);
-              assert.ok(kind === "file" || kind === "directory");
-              const relative = target.slice("/work/".length).split("/");
-              assert.ok(
-                relative.every((part) => part && part !== "." && part !== ".."),
-              );
-              masks.set(
-                path.join(workspace.source, ...relative),
-                `${kind}:observed`,
-              );
-            }
-          }
-          fixture.reviewerMaskTargets = masks;
-        }
-        return fixture.prepareProviderRequest(request, settings);
+        return fixture.exports.prepareIsolation(request, settings);
       },
       executeIsolation: pauseBeforeEffect
         ? () => {
@@ -134,31 +109,37 @@ export async function installWorkAttemptIsolationFixture({
               completion: new Promise<never>(() => {}),
             };
           }
-        : fixture.api.executeIsolation,
+        : fixture.exports.executeIsolation,
+      cleanupIsolation: fixture.exports.cleanupIsolation,
+      inspectIsolation: fixture.exports.inspectIsolation,
     },
   });
 
   function providerRole(
-    argv: readonly string[],
+    call: IsolationDoubleCall,
   ): WorkAttemptFixtureStage | null {
-    const providerContainer = fixture.request.resources.findIndex(
-      (resource) => resource.key === "create_provider",
-    );
     if (
-      providerContainer < 0 ||
-      argv[0] !== "start" ||
-      !argv.includes("--attach") ||
-      argv.at(-1) !== String(providerContainer + 1).repeat(64)
+      call.action !== "run" ||
+      call.resource !== "create_provider" ||
+      call.mode === "detached"
     )
       return null;
-    const resource = fixture.request.resources[providerContainer];
+    const resource = fixture.request.resources.find(
+      ({ key }) => key === "create_provider",
+    );
     assert.ok(resource?.kind === "container");
     const workspace = resource.mounts.find(({ target }) => target === "/work");
     const home = resource.mounts.find(
       ({ target }) => target === "/provider-home",
     );
     const provider = fixture.request.proxy?.profile;
-    assert.ok(workspace && home && provider);
+    assert.ok(
+      workspace &&
+        !("kind" in workspace) &&
+        home &&
+        !("kind" in home) &&
+        provider,
+    );
     return {
       role: workspace.readOnly ? "reviewer" : "editor",
       provider,
@@ -166,12 +147,12 @@ export async function installWorkAttemptIsolationFixture({
       home: path.basename(home.source),
     };
   }
-  fixture.waitGate = async (argv) => {
-    const activity = providerRole(argv);
+  fixture.waitGate = async (call) => {
+    const activity = providerRole(call);
     if (activity) await waitForStage(activity);
   };
-  fixture.observationFilter = (argv, result) => {
-    const activity = providerRole(argv);
+  fixture.observationFilter = (call, result) => {
+    const activity = providerRole(call);
     if (!activity || !result) return result;
     stages.push(`${activity.role}:${activity.provider}`);
     const edited = {

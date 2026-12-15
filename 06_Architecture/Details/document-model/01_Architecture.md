@@ -5,7 +5,20 @@
 
 ## 基本設計との関係
 
-文書の読取り・探索・Semantic成果物の保存は、呼出し側が選定した既存の絶対Directoryを受け取る。文書モデルはGitやVCの型に依存せず、パス越境、リンク、ファイル実体、本文と文書内Identityを検査する。検査対象Repositoryの選定と、必要なGit観測はCheckerなどの呼出し側が所有する。
+文書の読取り・探索・Semantic成果物の保存は、呼出し側が選定した既存の絶対Directoryを受け取る。文書モデルはGitやVCの型に依存せず、パス越境、リンク、ファイル実体、本文と文書内Identityを検査する。Repositoryの観測（`repository/filesystem-observer.ts`）は、実Pathで非リンクのDirectoryと確認したRootの内側だけを読む。相対Pathの区切りごとにlstatし、途中・末尾のリンク（junctionを含む）と種別の違う対象を拒否する。Fileは、`O_NOFOLLOW`があるOS（Linux・macOS）では末尾のリンクを辿らずに開く。Windowsには`O_NOFOLLOW`がないため通常の方法で開き、開いた実体がlstatと同じ実体（dev・ino）で通常Fileであることを確かめて、lstat後の差替えやリンク先を読まない。どのOSでも、開いた後と読み終えた後のsize・mtimeが同じこと（読取り中に変化していないこと）を確かめてから本文を返す。検査対象Repositoryの選定と、必要なGit観測はCheckerなどの呼出し側が所有する。
+
+<a id="observer-accepted-limits"></a>
+観測層は「Rootの外を読まない（読む実体はRoot実体の内側）・通常Fileだけを読む・リンク／junctionを辿らない」の保証に絞った簡潔な実装とし、次の保証は持たない（利用者が受容した限界）。
+
+| 持たない保証 | 理由・代わりに残す確認 |
+|---|---|
+| 開いたハンドルの所在をOSごとに証明する | 所在はRootからの区切りごとのlstatとdev・inoの一致で確かめる |
+| 観測のたびにRootの実Path（realpath）を求め直す | Rootが実Pathで非リンクのDirectoryであることは観測の作成時に確かめる |
+| lstatと開いた実体のmode・size・mtimeの一致 | 開いた実体はdev・inoと通常Fileであることで照合し、読取り中の変化は開いた後のsize・mtimeで確かめる |
+| 試験用にFilesystem操作を差し替える口 | 実Filesystemだけで観測する |
+| 対象Pathの正規化のやり直し | 受け付ける相対Pathを正規化済みの形（`/`区切り、`.`・`..`・絶対・ドライブ指定なし）に限る |
+
+macOSでも同じ条件で読取りを行う。
 
 | Architecture定義 | この領域が具体化する責務 | Relation状態 |
 |---|---|---|
@@ -70,7 +83,7 @@ Coveredは局所責務の設計接続を表し、ARCH全体や実動作の合格
 取得済み本文から型付きモデルと局所Issueを返し、複数モデルの関係を評価する。活動保存は現在改訂と取消を照合し、自分の保存だけを所有する。 不正入力・競合は後続Effectを開始せず、Effect後の不明は元の相関と残存を保持する。通常の読取りを暗黙更新へ変換せず、現在の保存形式・公開集合・期限・安全判定は変更しない。
 状態: 実装・限定検証・独立再レビュー済（全体回帰未実施。統合判断とは別）
 担当責任者: Qual-Lab
-最終更新日: 2026-11-16
+最終更新日: 2026-12-14
 
 <a id="model-boundary"></a>
 ## 1. 責務と依存
@@ -277,7 +290,7 @@ Quality分析結果のhasCoverageSectionsは、渡された各分析モデルの
 
 実装追跡の関係図は、文書モデルの `createDomainRealitySymbolGraph` が観測済みManifest・実在ID／試験台帳・前提Issueから組み立てる。Checkerは観測と診断への接続を担う。Semantic CoverageはIR・Quality関係・Symbolモデルを使い、品質Gateは固定改訂版・必須確認集合・同版の確認結果を使う。これらへ本文を直接読む入口を足さず、記載上のReady／PASSからverifiedや実装済みを発行しない。
 
-試験台帳の改訂11は、所有者ルート・実行環境・実行プロファイル等を宣言から受け取る。実装追跡のリポジトリ観測は受理した台帳と同じ所有者集合を使い、各ルートの `symbol.json` の `subsystem` と所有者IDを照合する。試験のパスは所有者のルートと宣言済みパスから組み立てる。試験ランナーの意味や開発言語を推定しない。Gitインデックスの観測と未登録警告の配送はチェッカーの責務とする。
+試験台帳・`symbol.json`・意味照合のファイルは版の欄（旧`contractRevision`）を持たず、欄の残るファイルは閉じたキー集合の検査で不正になる（D-R8。自動移行はない）。試験台帳は、所有者ルート・実行環境・実行プロファイル等を宣言から受け取る。実装追跡のリポジトリ観測は受理した台帳と同じ所有者集合を使い、各ルートの `symbol.json` の `subsystem` と所有者IDを照合する。試験のパスは所有者のルートと宣言済みパスから組み立てる。試験ランナーの意味や開発言語を推定しない。Gitインデックスの観測と未登録警告の配送はチェッカーの責務とする。
 
 ### Architecture分析・定義の内容モデル
 
@@ -466,7 +479,7 @@ parseChangeIndexはChangeIndexに全指定コメント区画と出典を保持�
 
 ### READMEの完成受付とStable比較
 
-release/parse.tsのparseReadmeはReadmeと局所IssueをParseResultで返す。原文・Artifact・全表・raw行・Fence外行、先頭Headerの採用値と位置、raw先頭20行、Candidate／Released Baselineの出現、二言語節を保持する。BOM・Fence・Anchor・太字行を旧どおり扱い、最初の意味行で版を採用できなくても後続行を探さない。版欠測だけでは新しいIssueを作らず、completeは内容捕捉の完了であり公開版への適合ではない。
+roadmap/parse.tsのparseReadmeはReadmeと局所IssueをParseResultで返す。原文・Artifact・全表・raw行・Fence外行、先頭Headerの採用値と位置、raw先頭20行、Candidate／Released Baselineの出現、二言語節を保持する。BOM・Fence・Anchor・太字行を旧どおり扱い、最初の意味行で版を採用できなくても後続行を探さない。版欠測だけでは新しいIssueを作らず、completeは内容捕捉の完了であり公開版への適合ではない。
 
 Stable版との比較はReleaseのinspectReleaseConsistency（stable_readme）が所有する。全文のliteralな版表示比較と、モデルへ捕捉したraw先頭20行のCandidate残留を従来順で検査する。Headerの採用版を全文表示の代用にせず、期待値に改行が含まれる場合も元のsubstring比較を維持する。旧parseReadmeVersion／inspectStableReadmeの本体とRoot公開は撤去し、互換Wrapperは残さない。通常版比較とStable比較で行われる別readは統合しない。正本文書familyと集合比較は後述の専用完成受付へ接続する。
 
@@ -484,7 +497,7 @@ parseCanonicalDocumentはCRDD正本文書群の共通Headerと全文をCanonical
 
 inspectReleaseDocumentsはParse結果列から非null版だけのSetと件数、全文書のCandidate相関、Baseline、Stable観測候補版を一度導出する。二つの独立した手製DTOを受け取らず、全版不一致→文書順のCandidate外Baseline不備→Candidate相関の旧診断順を維持する。Candidateの局所Issueは単純連結せず、モデル値から集合文脈の診断へ再構成し、件数・順序・集合値を維持する。Stable候補は文書数・Stable宣言・版集合の純粋条件だけを示す。候補があっても状態不整合は残り、公開・品質・認可は成立しない。
 
-Stableの集合状態はReleaseのinspectReleaseConsistency（stable_canonical_documents）、限定取得したMarkdownのCandidate／Ready／ReleasedとTag観測の比較はstable_release_documentへ接続する。16行観測はその断面だけをモデル化し、全本文へ補完しない。Candidate三形式の文法優先順、rawの対象版substring、Path条件、Tag未確認をnullのまま扱う条件を維持する。official／scope、Git観測と処置はCheckerに残し、別read・短絡・診断位置順・versioned_documents_checkedを変えない。旧五公開・本体・互換Wrapperは撤去し、release/validation.tsは完成Parseの内部条件・版集合・Stable観測比較を所有する。
+Stableの集合状態はReleaseのinspectReleaseConsistency（stable_canonical_documents）、限定取得したMarkdownのCandidate／Ready／ReleasedとTag観測の比較はstable_release_documentへ接続する。16行観測はその断面だけをモデル化し、全本文へ補完しない。Candidate三形式の文法優先順、rawの対象版substring、Path条件、Tag未確認をnullのまま扱う条件を維持する。official／scope、Git観測と処置はCheckerに残し、別read・短絡・診断位置順・versioned_documents_checkedを変えない。旧五公開・本体・互換Wrapperは撤去し、roadmap/validation.tsは完成Parseの内部条件・版集合・Stable観測比較を所有する。
 
 <a id="public-api"></a>
 Releaseの版・Baseline・Stable条件はRelease自身が所有する。inspectReleaseDocumentsは既存のParse結果列から集合候補と診断を返し、inspectReleaseConsistencyは正本文書集合・個別文書の取得断面・README・CHANGELOGと観測済み版／Tagを比較する。Stable四kindはSemanticのDispatcherから撤去し、ReleaseからSemanticやParseへ戻る依存を設けない。Rootは宣言元から直接公開し、旧転送Wrapperは残さない。Checkerの別read・16行断面・原文substring・Tag未確認null・短絡と診断順は維持する。Release・Quality、Architectureの八比較とUI／SPECの各四比較、UXの四比較とIAの五比較はそれぞれのOwnerへ移管済みである。先行棚卸しの工程移管候補27判定は各Ownerへ移管し、その時点でSemanticには真の工程横断10判定を残した。今回、Architecture検証単位とQuality統合の被覆を追加し、現行は11判定となる。
@@ -495,16 +508,16 @@ Releaseの版・Baseline・Stable条件はRelease自身が所有する。inspect
 
 publishSemanticCoverageは検証済みRepositoryを受け、Bundle構築後に既存Writerを一回呼ぶ。不要なPublisher Factory・Port型・転送処理は撤去し、WriterのPath・Link・原子的置換・失敗時保全と内部の故障Hookを維持する。Topic／Meetingの生成入口はRootと期待Projectだけを受け、保存契約注入Overloadは撤去する。故障注入は既存activity/operations.tsのOwner試験へ閉じ、本番Root経路の種別限定・改訂・期待Project検査を別に確認する。
 
-parseRealityTestCatalogは取得済みJSON本文から三文字列field・Path重複を照合する限定投影であり、台帳の受理には使わない。現在のリポジトリ観測は改訂11の台帳を一度受理し、所有者の実装探索と試験の対応付けに同じ結果を使う。前提不成立時はGraphを発行しない。parseMarkdownLinkReferenceとMarkdownLinkReferenceは、現在参照と固定Git履歴のraw値を一回Decodeして失敗を保持する独立値契約として残す。Filesystem／Git解決はCheckerに残し、解析を複製しない。
+parseRealityTestCatalogは取得済みJSON本文から三文字列field・Path重複を照合する限定投影であり、台帳の受理には使わない。現在のリポジトリ観測は台帳を一度受理し、所有者の実装探索と試験の対応付けに同じ結果を使う。前提不成立時はGraphを発行しない。parseMarkdownLinkReferenceとMarkdownLinkReferenceは、現在参照と固定Git履歴のraw値を一回Decodeして失敗を保持する独立値契約として残す。Filesystem／Git解決はCheckerに残し、解析を複製しない。
 
-[Rootの宣言](../../../40_Develop/document-model/src/index.ts)は明示公開226項目（値102・型124）を持つ。値には定数・Parser・検査を含み、226個の操作を意味しない。現在の集合は[公開契約試験](../../../40_Develop/document-model/tests/unit/public-boundary.contract.test.ts)の固定期待値と照合する。[分離途中の棚卸し](../../../99_Roadmap/Changes/CHG-000082/domain-model-three-package-plan.md#document-public-inventory)は調査時点の履歴である。文書単位のParse・モデルと、実利用または独立した完成契約を残し、内部構文Helperと部分更新はRootへ出さない。文書の保存・照会・連合操作や共通技術受付までParseだけへ押し込まず、未接続Capabilityの本番利用を主張しない。
+[Rootの宣言](../../../40_Develop/document-model/src/index.ts)は明示公開231項目（値106・型125）を持つ。値には定数・Parser・検査を含み、231個の操作を意味しない。現在の集合は[公開契約試験](../../../40_Develop/document-model/tests/unit/public-boundary.contract.test.ts)の固定期待値と照合する。[分離途中の棚卸し](../../../99_Roadmap/Changes/CHG-000082/domain-model-three-package-plan.md#document-public-inventory)は調査時点の履歴である。文書単位のParse・モデルと、実利用または独立した完成契約を残し、内部構文Helperと部分更新はRootへ出さない。文書の保存・照会・連合操作や共通技術受付までParseだけへ押し込まず、未接続Capabilityの本番利用を主張しない。
 
 公開内部化候補六項目は、Publisher Factory／Port型とTopicMeetingRepositoryの三公開を撤去し、Reality Catalogの限定受付とMarkdown参照受付・型の三項目を独立入力境界として維持した。前者は完成出版とRoot指定CRUDへ統合し、後者は異なる観測や全Schema走査への置換・Checkerでの解析複製を避ける。今回の分類と選択的整理は完了したが、参照数や公開数だけから全将来用途に対する最小性は主張しない。
 
 | Source | 所有する契約 |
 |---|---|
 | artifact/ | 共通Markdown・成果物構造・診断・Graph・Schema・内部Checklist構文エンジン。工程固有Checklist定義は工程Ownerが所有する |
-| discovery/、ux/、ia/、spec/、ui/、architecture/、quality/、change/、release/ | 工程文書の解析・局所検査。UX専用の入力参照型はux/types.tsが所有する |
+| discovery/、ux/、ia/、spec/、ui/、architecture/、quality/、change/、roadmap/、communication/ | 工程文書の解析・局所検査。UX専用の入力参照型はux/types.tsが所有する。roadmap/はREADME・正本文書・CHANGELOGの版の解析と整合、communication/は外部コミュニケーション文書の解析を所有する |
 | activity/、topic/、meeting/ | 活動正本のCRUD・一覧・Relation・処置 |
 | project-context/ | 正本文書の3期待Identity照合、Source・Portfolio投影 |
 | semantic/、reality-traceability/ | IR・Coverage・Symbol宣言と観測 |
@@ -579,7 +592,7 @@ Topicは22_Topics、Meetingは23_Meetingsの既存正本、Project ContextはPRO
 <a id="verification"></a>
 ## 5. 検証と未確認
 
-公開集合・文書解析・三Identity・活動CRUD・Semantic出版・Repository境界と異常系を既存試験へ対応付ける。試験Rootは検証済みRepository直下の今回専用.crdd/testsへ限定し、同実体の清掃と不存在を確認する。
+公開集合・文書解析・三Identity・活動CRUD・Semantic出版・Repository境界と異常系を既存試験へ対応付ける。試験Rootは検証済みRepository直下の今回専用.crdd-tmp/testsへ限定し、同実体の清掃と不存在を確認する。
 
 移管後の限定回帰・独立レビュー結果は[変更計画](../../../99_Roadmap/Changes/CHG-000082/domain-model-three-package-plan.md)で更新する。Source配置や単独型検査をもって全Consumer接続・同等保証・全体完成としない。全体回帰・実AI・Docker・過去保持物の操作は今回実施しない。
 

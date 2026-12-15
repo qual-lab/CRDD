@@ -1,5 +1,5 @@
 /**
- * mcp:unit:project-contextの検証範囲を定義する。
+ * crdd-server:unit:project-contextの検証範囲を定義する。
  *
  * @packageDocumentation
  * @responsibility Repository単体とFederationのProject Context MCP契約を検証する。
@@ -169,7 +169,6 @@ function portfolio(): PortfolioProjection {
         ]),
       }),
     ]),
-    retainedAsSourceOfTruth: false,
   });
 }
 
@@ -181,7 +180,7 @@ function portfolio(): PortfolioProjection {
  * @precondition 許可済みPortfolio Fixtureを使用する。
  * @stimulus crdd.get_project_contextを呼び出す。
  * @observation structuredContent内のProjectとSource Contextを取得する。
- * @oracle 五場面、Source状態および非正本宣言が入力どおり保持される。
+ * @oracle 五場面とSource状態が入力どおり保持され、応答は状態とProjectだけを持つ。
  * @cleanup N/A: 外部資源を作成しない。
  * @boundary PPR-UT-006=Direct Boundary: mcp Test Source→対象契約
  */
@@ -203,7 +202,6 @@ test("Project Context MCP preserves the five canonical scenes", async () => {
   const content = response.result as {
     structuredContent: {
       project: PortfolioProjection["projects"][number];
-      retainedAsSourceOfTruth: boolean;
     };
   };
   assert.equal(content.structuredContent.project.projectId, "PRJ-001");
@@ -213,7 +211,10 @@ test("Project Context MCP preserves the five canonical scenes", async () => {
     ),
     ["current", "risk", "decision", "reason", "next"],
   );
-  assert.equal(content.structuredContent.retainedAsSourceOfTruth, false);
+  assert.deepEqual(Object.keys(content.structuredContent).sort(), [
+    "project",
+    "status",
+  ]);
 });
 
 /**
@@ -242,15 +243,11 @@ test("Project Context MCP lists only the supplied portfolio", async () => {
     {
       projectId: "PRJ-001",
       state: "complete",
-      sourceCount: 1,
-      repositoryIds: ["PRJ-001-DEV"],
       sources: [{ repositoryId: "PRJ-001-DEV", state: "complete" }],
     },
     {
       projectId: "PRJ-002",
       state: "partial",
-      sourceCount: 1,
-      repositoryIds: ["PRJ-002-DEV"],
       sources: [{ repositoryId: "PRJ-002-DEV", state: "missing" }],
     },
   ]);

@@ -1,6 +1,6 @@
 /**
  * 指定されたSnapshotの技術観測を一つの同期Ownerへ集約する。
- * @responsibility 実ID照合・明示探索・不存在・自作config終了だけを所有する。
+ * @responsibility 実ID照合・明示探索・不存在だけを所有する。
  * @trace ARCH-000008
  */
 import type { IsolationSettings } from "../docker-cli/environment.ts";
@@ -31,8 +31,8 @@ import type {
  * @trace ARCH-000008
  * @input request: 元資源と明示探索候補。options: 取消と不明時の観測打切り条件。
  * @returns 実際に観測できたSnapshotと存在三値、config終了確認。
- * @effect 有界Docker読取りと自作configの取得・終了。
- * @failure 不明・取消・config終了失敗はblocked。未要求はDocker要求0。
+ * @effect 固定CLIで有界Docker読取りを行う。設定用Directoryは作らない。
+ * @failure 不明・取消はblocked。未要求はDocker要求0。
  * @invariant 入力の予定構成を観測済みSnapshotとしてコピーしない。削除しない。
  */
 export function inspectIsolation(
@@ -100,7 +100,6 @@ export function inspectIsolation(
       )
     ) {
       const created = createTrustedDockerRecoveryExecutor(settings, {
-        managementDirectory: input.managementDirectory,
         ...(signal ? { signal } : {}),
         ...(isCurrent && { isCurrent }),
       });

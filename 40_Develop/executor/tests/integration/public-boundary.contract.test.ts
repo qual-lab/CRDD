@@ -8,23 +8,14 @@
  * @scope Source、新品子Processと自己生成のRepository-local試験領域。Docker・AI・既存保存領域は利用しない。
  * @boundary Executor公開RootとCoordinatorの依存方向。
  */
-import {
-  type DockerCommandExecutionClassification,
-  classifyDockerCommandExecution,
-} from "../../../docker-isolation/src/execution/result.ts";
-import type { DockerCommandSession } from "../../../docker-isolation/tests/support/session.ts";
-import { createDockerIsolationRuntime } from "../support/isolation-execution.ts";
-
-const ISOLATION_SETTINGS = Object.freeze({
-  windowsDirectory: "C:\\Windows",
-  userHomeDirectory: "C:\\Users\\test",
-});
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { verifyStandaloneProviderAttempt } from "../system/manual/verify-provider-attempt.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 /**
  * 技術試験領域の失敗観測はモデル保存例外へ依存しない。
@@ -37,7 +28,7 @@ import { verifyStandaloneProviderAttempt } from "../system/manual/verify-provide
  * @cleanup 子Process終了のみ。Filesystem上の試験物は作らない。
  * @boundary 技術補助と単独検証入口の読込み。モデル記録／CLI搬送は別の接続検証で確認する。
  */
-test("単独検証のimportは上位Package・VC・Effectを必要としない", () => {
+test("Host Process: 単独検証のimportは上位Package・VC・Effectを必要としない", () => {
   const child = spawnSync(
     process.execPath,
     [
@@ -77,47 +68,55 @@ test("単独検証のimportは上位Package・VC・Effectを必要としない",
  * @trace ERB-IT-002
  * @trace ERB-IT-004
  * @precondition 現在のSourceとNodeだけを使用する。
- * @stimulus Coordinator解決を拒否し、無効な準備参照を候補Runtimeへ渡す。
- * @observation 子Process終了値、公開名、開始・取消結果と依存呼出し数。
- * @oracle 生の依存を呼ばずblockedとなり、Map・任意実装Factoryを公開しない。
+ * @stimulus Coordinator解決を拒否してRootと単段検証器を読み込む。
+ * @observation 子Process終了値、公開値・公開型の集合とimport時のEffect数。
+ * @oracle 公開集合が閉集合と完全一致し、import時にEffectを発行しない。
  * @cleanup 子Processの同期終了を確認する。外部試験物は生成しない。
  * @boundary 独立Libraryの公開Root。正常実行の成立は別の有限Controller結合試験で確認する。
  */
-test("ExecutorはCoordinator非存在でロードでき、不正な開始をEffectなしで拒否する", () => {
+test("Host Process: ExecutorはCoordinator非存在でロードでき、公開集合は閉集合と一致する", () => {
   const publicSource = fs.readFileSync(
     new URL("../../src/index.ts", import.meta.url),
     "utf8",
   );
-  assert.doesNotMatch(publicSource, /\b(?:AttemptPlan|AttemptReference)\b/);
-  assert.match(publicSource, /\bExecutorRequest\b/);
   const publicTypes = [
     ...publicSource.matchAll(/export type\s*\{([^}]+)\}/g),
   ].flatMap((match) => (match[1] ?? "").split(",").map((name) => name.trim()));
-  for (const removed of [
-    "DockerDockerRepairInput",
-    "DockerDockerRepairResult",
-    "DockerRuntimeRestartInput",
-    "DockerRuntimeRestartResult",
-    "RepairInput",
-    "RepairResult",
-    "RestartInput",
-    "RestartResult",
-    "CancelInput",
-  ])
-    assert.equal(publicTypes.includes(removed), false, removed);
-  for (const retained of [
-    "DockerEnvironmentRestartEvent",
-    "DockerEnvironmentResult",
-    "RecordProjection",
-    "AttemptCancelInput",
-    "CancelArguments",
-  ])
-    assert.equal(publicTypes.includes(retained), true, retained);
+  // 公開型は閉集合として完全一致で固定する。
+  assert.deepEqual(
+    publicTypes.filter(Boolean).sort(),
+    [
+      "AttemptCancelInput",
+      "AttemptDiagnosticNotice",
+      "AttemptFailureReason",
+      "AttemptResultReason",
+      "AttemptTerminalObservation",
+      "AuthenticationOptions",
+      "CancelArguments",
+      "CancelResult",
+      "CompletionResult",
+      "Executor",
+      "ExecutorCallbacks",
+      "ExecutorRequest",
+      "IsolationProbeFacts",
+      "IsolationProbeOptions",
+      "PrimaryFailureDiagnostic",
+      "ProcessStartedNotice",
+      "RecordProjection",
+      "ResourceCleanupCallbacks",
+      "ResourceCleanupResult",
+      "ResourceInspection",
+      "ResourceSnapshot",
+      "ResourceTarget",
+      "StartInput",
+      "StartResult",
+      "WorkspaceSubmoduleMount",
+    ].sort(),
+  );
   const executionSource = fs.readFileSync(
     new URL("../../src/lifecycle/attempt.ts", import.meta.url),
     "utf8",
   );
-  assert.doesNotMatch(executionSource, /reportPassiveBoundaryDiagnostic/);
   const functionPositions = [
     "export async function cancel(",
     "export function abandon(",
@@ -131,17 +130,9 @@ test("ExecutorはCoordinator非存在でロードでき、不正な開始をEffe
         (i === 0 || position > (functionPositions[i - 1] ?? Infinity)),
     ),
   );
-  assert.equal(
-    fs.existsSync(new URL("../../src/attempt/preparation.ts", import.meta.url)),
-    false,
-  );
   assert.match(
     publicSource,
     /export type \{[^}]*\bExecutorCallbacks\b[^}]*\} from "\.\/lifecycle\/types\.ts"/,
-  );
-  assert.equal(
-    fs.existsSync(new URL("../../src/result/", import.meta.url)),
-    false,
   );
   assert.deepEqual(
     fs.readdirSync(new URL("../../src/lifecycle/", import.meta.url)).sort(),
@@ -154,10 +145,6 @@ test("ExecutorはCoordinator非存在でロードでき、不正な開始をEffe
       "types.ts",
     ],
   );
-  assert.doesNotMatch(
-    publicSource,
-    /\b(?:AdviceInput|TaskInput|AdvicePacket|TaskPacket|AdviceResultItem)\b/,
-  );
   const root = new URL("../../src/index.ts", import.meta.url).href;
   const verification = new URL(
     "../system/manual/verify-provider-attempt.ts",
@@ -166,50 +153,26 @@ test("ExecutorはCoordinator非存在でロードでき、不正な開始をEffe
   const script = `
     import assert from 'node:assert/strict';
     import {registerHooks} from 'node:module';
-    let blockDomain=true;
+    // 解決先はNode builtinと、Executor自身・宣言済み依存の閉集合だけに限る。
+    const allowed=['/executor/','/ai-adapter/','/docker-isolation/','/lock/'];
     registerHooks({resolve(s,c,n){
       const resolved=n(s,c);
-      if(resolved.url.includes('/coordinator/'))throw Error('coordinator_unavailable');
-      if(blockDomain&&['domain','document','execution','configuration'].some(name=>resolved.url.includes('/'+name+'-model/')))throw Error('domain_unavailable');
+      if(!resolved.url.startsWith('node:')&&!allowed.some(part=>resolved.url.includes('/40_Develop'+part)))throw Error('dependency_outside_closed_set');
       return resolved;
     }});
     const api=await import(${JSON.stringify(root)});
-    const isolation=await import(${JSON.stringify(new URL("../../src/lifecycle/attempt.ts", import.meta.url).href)});
-    assert.equal('describeIsolationContract' in isolation,false);
-    assert.equal('isPlanValid' in isolation,false);
-    assert.equal('providerBoundaryConfiguration' in isolation,false);
     assert.deepEqual(Object.keys(api).sort(), [
+      "acquireProviderHomeLock",
       "createExecutor",
-      "inspectDockerEnvironment",
-      "restartDockerEnvironment",
-      "startDockerEnvironment",
       "inspectResources",
       "cleanupResources",
+      "readReleasedAttemptFailureSummary",
       "readReleasedAttemptReviewSummary",
       "verifyAttemptHomeRelease",
       "verifyAttemptResourcesClosed",
+      "readProviderHomeLockRequest",
       "verifyReleasedAttemptCompletion",
     ].sort());
-    for(const name of ["inspectAttemptObservation", "normalizeTaskResult", "normalizeAdviceResult", "describeAdviceResultSchema",
-      "consumeTaskRemediation", "hashAdviceCommand", "bindAdviceCommand", "prepareAdviceCommand", "PreparedAdviceCommand",
-      "createProviderExecutor", "ProviderExecutorHost", "ownDataValue",
-      "buildProviderDockerExecutionPlan", "prepareAttempt", "validatePlan", "planIdentity",
-      "resolveIsolationCommandInput", "isAttemptPlanValid", "createConfigurationNotice", "PURPOSES", "SETUP_COMMAND_FAILURE_REASONS",
-      "ATTEMPT_OBSERVATION_KEYS", "ADVICE_INPUT_CONTRACT", "ADVICE_INPUT_CONTRACT_REVISION",
-      "captureAllowedReferences", "inspectAttemptSelection", "parseModelSelection", "copyPlainDataRecord", "readOwnDataProperty", "ATTEMPT_COMPLETION_REASONS",
-      "ADVICE_RESULT_CONTRACT", "ADVICE_RESULT_CONTRACT_REVISION"])
-      assert.equal(name in api,false,name);
-    for(const name of ['createProviderObservationOwner','createProviderAttemptRuntime','registerSubmission','registerTerminal'])
-      assert.equal(name in api,false,name);
-    let calls=0;
-    const dependencies=new Proxy({}, {get(){return ()=>{calls++;throw Error('unexpected_effect');};}});
-    const testing=await import(${JSON.stringify(new URL("../support/executor-test.ts", import.meta.url).href)});
-    const runtime=testing.createExecutorTestCandidate(dependencies);
-    assert.equal(runtime.start(null,null).status,'blocked');
-    assert.equal((await runtime.cancel(null,null)).status,'blocked');
-    assert.equal(calls,0);
-    for (const name of ['verifyProviderSubmissionNotice','verifyUnissuedNotice','borrowTerminalObservations'])
-      assert.equal(name in runtime,false,name);
     // 名前付き領域APIの依存Sourceを先にロードし、以下ではTool自体のimport Effectを検査する。
     await import(${JSON.stringify(new URL("../support/repository-test-directory.ts", import.meta.url).href)});
     const {default:fs}=await import('node:fs');
@@ -267,99 +230,192 @@ test("ExecutorはCoordinator非存在でロードでき、不正な開始をEffe
 
 /**
  * Coordinatorなしの単段開始から終了相関までを反証する。
- * @responsibility 局所候補Oracleの正常・取消・不明を確認し、本番Factoryの成立根拠と区別する。
+ * @responsibility 公開Executorの正常・取消・清掃不明と通知失敗を有限の隔離代役で確認する。
  * @trace ERB-IT-002
  * @trace ERB-IT-004
  * @precondition 新品子ProcessでCoordinatorの解決を禁止する。
- * @stimulus 局所候補で正常、wait中取消、清掃不明、同期通知保存例外を実行する。
+ * @stimulus 正常、待機中の取消、清掃不明、発行前通知の失敗をExecutorに与える。
  * @observation 九purposeの順序、開始・wait・終了回数、元通知と終端相関。
  * @oracle 取消はjoinと清掃まで未完了、不明はexact回復参照保持。一回消費・別管理参照の取消拒否・終了後取消拒否を確認する。
  * @cleanup 全completionと子Process終了後、自己生成Rootを確認・通常削除して不存在を確認する。
- * @boundary 候補生涯・試験fixtureの排他とイベントcommit。本番Host/Home排他・保存、実Dockerは未検証。
+ * @boundary 公開Executor・試験用のHome排他と報告保存。実運用のHome、Host保存、実Dockerは使わない。
  */
-test("Executorの局所候補Oracleは四つの終了条件と元Ownerを維持する", () => {
+test("Host Process: 公開Executorは四つの終了条件と元Ownerを維持する", () => {
   verifyStandaloneProviderAttempt();
 });
 
 /**
- * 型だけの公開追加と元の入力拒否・分類を照合する。
- * @responsibility 構成の必須／任意と、未観測結果のkey不在を保持する。
+ * Executor Sourceの依存を宣言済みの閉集合へ限る。
+ * @responsibility 同Package・Node builtin・package.jsonの宣言済み依存以外のimportをSource本文から反証する。
  * @trace ERB-IT-004
- * @precondition 外部操作は開始しない。
- * @stimulus 正常構成、欠測、余剰、Proxyと期限超過を渡す。
- * @observation 型負例、既存例外と分類のexact key。
- * @oracle 型の明示化はRuntime公開・拒否規則を変更しない。
- * @cleanup N/A: Factory構成と純粋判定のみ。
+ * @precondition Executor自身のSourceとpackage.jsonだけを読む。
+ * @stimulus src配下の全TypeScript Fileのimport指定子を照合する。
+ * @observation import指定子。
+ * @oracle 全指定子が相対Path・`node:`・宣言済み依存のいずれかに一致し、相対Pathはsrc配下に留まる。
+ * @cleanup N/A: Source読取りのみ。
+ * @boundary Source依存の契約。動的資源不存在の証明には使わない。
  */
-test("隔離の明示契約は必須構成と未観測分類を保持する", async () => {
-  type RuntimeOptions = Parameters<typeof createDockerIsolationRuntime>[0];
-  const options: RuntimeOptions = {
-    settings: ISOLATION_SETTINGS,
-    paths: { tmp: "synthetic", management: "synthetic" },
-  };
-  // @ts-expect-error 所在借用は必須。
-  const missing: RuntimeOptions = {};
-  const extra: RuntimeOptions = {
-    ...options,
-    // @ts-expect-error 生Process実装を本番構成へ注入しない。
-    startProcess: () => null,
-  };
-  const runtime = createDockerIsolationRuntime(options);
-  const normalRelease: Extract<
-    ReturnType<typeof runtime.acquireHomeLease>,
-    { status: "acquired" }
-  >["lock"]["release"] = () => true;
-  assert.equal(normalRelease(), true);
-  // @ts-expect-error Homeの解放契約からLock File保持を指示できない。
-  normalRelease(true);
+test("Executor Sourceは同Package・Node builtin・宣言済み依存だけを参照する", () => {
+  const root = new URL("../../src/", import.meta.url);
+  const dependencies = new Set(
+    Object.keys(
+      (
+        JSON.parse(
+          fs.readFileSync(
+            new URL("../../package.json", import.meta.url),
+            "utf8",
+          ),
+        ) as { dependencies: Record<string, string> }
+      ).dependencies,
+    ),
+  );
+  const sourceRoot = fileURLToPath(root);
+  let files = 0;
+  for (const entry of fs.readdirSync(root, { recursive: true })) {
+    if (!String(entry).endsWith(".ts")) continue;
+    files += 1;
+    const file = path.join(sourceRoot, String(entry));
+    const source = fs.readFileSync(file, "utf8");
+    for (const match of source.matchAll(
+      /(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']/gu,
+    )) {
+      const specifier = match[1] ?? "";
+      if (specifier.startsWith(".")) {
+        const relative = path.relative(
+          sourceRoot,
+          path.resolve(path.dirname(file), specifier),
+        );
+        assert.ok(
+          !relative.startsWith("..") && !path.isAbsolute(relative),
+          `${entry}: ${specifier}`,
+        );
+      } else
+        assert.ok(
+          specifier.startsWith("node:") || dependencies.has(specifier),
+          `${entry}: ${specifier}`,
+        );
+    }
+  }
+  assert.ok(files > 0);
+});
+
+/** 単段検証補助は公開入口だけを実行経路とし、管理情報は現存Sourceへ接続する。 @trace ERB-IT-004 */
+test("単段検証補助とSymbol管理情報は現行Executor Sourceへ接続する", () => {
+  const fixture = fs.readFileSync(
+    new URL("../support/task-trial.ts", import.meta.url),
+    "utf8",
+  );
   assert.deepEqual(
-    Object.keys(runtime).sort(),
+    [...fixture.matchAll(/from ["']([^"']+)["']/gu)].map((match) => match[1]),
     [
-      "acquireHomeLease",
-      "startCommand",
-      "startExecution",
-      "cleanupOwnedResources",
-      "verifyCleanupOutcome",
-    ].sort(),
+      "node:crypto",
+      "node:fs",
+      "node:path",
+      "@qual-lab/crdd-ai-adapter",
+      "@qual-lab/crdd-docker-isolation",
+      "../../src/index.ts",
+    ],
   );
-  assert.throws(() => createDockerIsolationRuntime(missing), /input_invalid/);
-  assert.throws(() => createDockerIsolationRuntime(extra), /input_invalid/);
-  assert.throws(
-    () => createDockerIsolationRuntime(new Proxy(options, {})),
-    /input_invalid/,
-  );
-  const deadline: DockerCommandExecutionClassification =
-    classifyDockerCommandExecution(null);
-  assert.deepEqual(deadline, { category: "deadline_exceeded" });
-  assert.deepEqual(
-    classifyDockerCommandExecution({
-      status: 0,
-      signal: null,
-      stdout: "x",
-      stderr: "",
-      outputExceeded: false,
-    }),
-    { category: "completed", stdoutBytes: 1, stderrBytes: 0 },
-  );
-  const session: DockerCommandSession = {
-    cancel: async () => ({
-      cancellationRequested: true,
-      processTerminationObserved: false,
-    }),
-    completion: new Promise(() => {}),
-  };
-  // @ts-expect-error 試験表示は通常Sessionの契約に含めない。
-  const candidateFlag = session.productionAuthority;
-  assert.equal(Object.hasOwn(session, "productionAuthority"), false);
-  const namespace = await import("@qual-lab/crdd-docker-isolation");
-  for (const name of [
-    "DockerIsolationRuntimeOptions",
-    "DockerIsolationRuntime",
-    "DockerCommandSession",
-    "DockerCommandSessionResult",
-    "DockerCommandExecutionClassification",
-    "DockerProcessExitStatusClass",
-  ])
-    assert.equal(Object.hasOwn(namespace, name), false, name);
-  void candidateFlag;
+  const root = new URL("../../", import.meta.url);
+  const manifest = JSON.parse(
+    fs.readFileSync(new URL("symbol.json", root), "utf8"),
+  ) as { symbols: { symbolId: string; path: string }[] };
+  const ids = new Set<string>();
+  for (const symbol of manifest.symbols) {
+    assert.equal(ids.has(symbol.symbolId), false, symbol.symbolId);
+    ids.add(symbol.symbolId);
+    assert.equal(
+      fs.statSync(new URL(symbol.path, root)).isFile(),
+      true,
+      `executor:${symbol.symbolId}`,
+    );
+  }
+});
+
+/**
+ * 固定Taskの構築と合成FileのOracleを外部実行なしで検査する。
+ * @responsibility 両Provider三用途と未知File・内容差・実体差の保持を反証する。
+ * @trace ERB-IT-002
+ * @trace ERB-IT-004
+ * @effect 新品のRepository-local合成領域だけ。
+ * @boundary Docker・Native・認証・外部AIは使用しない。
+ */
+test("固定Task試験は両Providerの計画と実Fileの相関を検査する", async () => {
+  const api = await import("../support/task-trial.ts");
+  for (const provider of ["codex", "claude"] as const)
+    for (const mode of ["edit", "review", "cancel"] as const) {
+      const spec = api.describeTaskTrial(provider, mode);
+      const directory = createRepositoryTestDirectory("task-oracle-");
+      const root = directory.path;
+      const home = {
+        provider,
+        providerHomeIdentityHash: "a".repeat(64),
+        stableLogicalHomeBindingHash: "d".repeat(64),
+      };
+      const request = api.buildTaskTrialRequest(
+        spec,
+        root,
+        home,
+        "C:\\synthetic-home-not-used",
+      );
+      assert.equal(request.purpose, "task");
+      assert.equal(request.purpose === "task" && request.input, spec.prompt);
+      const executor = (await import("../../src/index.ts")).createExecutor(
+        request,
+        {
+          ...{
+            paths: {
+              tmp: path.join(root, "tmp"),
+            },
+          },
+          settings: Object.freeze({
+            windowsDirectory: "C:\\Windows",
+            userHomeDirectory: "C:\\Users\\test",
+          }),
+        },
+      );
+      assert.ok(executor);
+      const plan = executor.recordProjection;
+      assert.equal(
+        plan.workspaceMountMode,
+        mode === "review" ? "read_only" : "read_write",
+      );
+      assert.equal(
+        request.purpose === "task" && request.taskRole,
+        mode === "review" ? "reviewer" : "executor",
+      );
+      const receipt = api.createTaskTrialFixture(root, mode);
+      const source = path.join(root, "work", "source.txt");
+      if (mode === "edit") fs.writeFileSync(source, api.TASK_TRIAL_TEXT);
+      const normalized =
+        mode === "review"
+          ? { decision: "approved", findingCount: 0 }
+          : { status: "completed", changedPaths: ["source.txt"] };
+      if (mode !== "cancel")
+        assert.equal(
+          api.verifyTaskTrialResult(root, mode, receipt, normalized),
+          true,
+        );
+      assert.equal(
+        api.inspectTaskTrialFixture(root, mode, {
+          ...receipt,
+          rootIdentity: "0:0:0",
+        }),
+        false,
+      );
+      fs.writeFileSync(source, "partial");
+      assert.equal(api.inspectTaskTrialFixture(root, mode, receipt), false);
+      assert.equal(api.cleanupTaskTrialFixture(root, mode, receipt), false);
+      fs.writeFileSync(
+        source,
+        mode === "cancel" ? "BASE\n" : api.TASK_TRIAL_TEXT,
+      );
+      const unknown = path.join(root, "work", "unknown.txt");
+      fs.writeFileSync(unknown, "synthetic");
+      assert.equal(api.cleanupTaskTrialFixture(root, mode, receipt), false);
+      fs.unlinkSync(unknown);
+      assert.equal(api.cleanupTaskTrialFixture(root, mode, receipt), true);
+      assert.deepEqual(fs.readdirSync(root), []);
+      directory.cleanup();
+    }
 });

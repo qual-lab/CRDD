@@ -11,51 +11,64 @@ export {
   readCommitDiff,
   readCommitMergeBase,
   readWorkspaceStagingDiff,
-} from "./repository/changes.ts";
-export { commitChanges } from "./repository/commit.ts";
+} from "./diff.ts";
+export { commitChanges } from "./commit.ts";
 export {
   readRepositoryEntries,
   readRepositorySubmodules,
-} from "./repository/discovery.ts";
+  type UncommittedSubmodule,
+} from "./read.ts";
 export {
   readCommitFile,
   readFile,
   readTree,
   readWorktreeFileContents,
-} from "./repository/files.ts";
-export { registerRepositoryLocalIgnore } from "./repository/ignore.ts";
+} from "./files.ts";
+export {
+  accessWorkspaceIgnore,
+  registerRepositoryLocalIgnore,
+  type WorkspaceIgnoreRequest,
+  type WorkspaceIgnoreResult,
+} from "./ignore.ts";
 export {
   getRepository,
   getRepositoryFromWorkingDirectory,
   resolveVerifiedRepositoryRoot,
   resolveVerifiedRepositoryRootFromWorkingDirectory,
-} from "./repository/location.ts";
+} from "./location.ts";
 export {
-  mergeRegisteredWorkspaceCommit,
-  observeGitMergeState,
+  mergeWorkspaceCommit,
   readPrimaryMergeTarget,
-} from "./repository/merge.ts";
-export {
-  readWorktreeCreationSource,
-  removeReference,
-} from "./repository/reference.ts";
+  type WorkspaceMergeRequest,
+} from "./merge.ts";
+export { readWorktreeCreationSource } from "./reference.ts";
 export {
   pushAuthorizedWorkspaceRevision,
   pushRepositoryRevision,
+} from "./push.ts";
+export {
   readOriginHttpsRemote,
   readRemoteTarget,
-} from "./repository/remote.ts";
-export type {
-  FixedRevisionIdentity,
-  RepositoryRevisionObservation,
-} from "./repository/revision.ts";
+} from "./remote.ts";
 export {
-  readRepositoryFormat,
+  fetchWorkspaceUpstream,
+  type GitRetrievalCredential,
+  type RetrievalBlockReason,
+  type RetrievalFailure,
+  type SubmoduleRetrievalResult,
+  type WorkspaceFetchResult,
+} from "./fetch.ts";
+export {
+  pullWorkspaceUpstream,
+  type WorkspacePullResult,
+} from "./pull.ts";
+export {
+  type FixedRevisionIdentity,
+  type RepositoryRevisionObservation,
   readRepositoryLocation,
   readRepositoryRevision,
   readRepositorySnapshot,
-  readRepositoryStorageIdentity,
-} from "./repository/revision.ts";
+} from "./revision.ts";
 export type {
   ChangesCommitRequest,
   ChangesResult,
@@ -63,14 +76,12 @@ export type {
   CommitDiffRequest,
   CommitFile,
   CommitFileReadRequest,
+  CommitFileReadResult,
   CommitSelection,
-  CommitTemporary,
   WorkspaceStagingDiff,
   FileReadRequest,
   GitUserResult,
   PathsRequest,
-  ReferenceRemoveRequest,
-  ReferenceResult,
   RemoteTarget,
   Repository,
   RepositoryPushRequest,
@@ -79,36 +90,39 @@ export type {
   WorkingChanges,
   WorkingFile,
   WorkspaceMergeResult,
+  WorktreeCreateRequest,
+  WorktreeRemoveRequest,
   WorktreeResult,
   WorktreeTarget,
-} from "./repository/types.ts";
-export { readGitUser } from "./repository/user.ts";
+} from "./types.ts";
+export { isCommitIdentity, readGitUser } from "./user.ts";
 export {
   readWorkingChanges,
   stagePaths,
   unstagePaths,
-} from "./repository/working-directory.ts";
+} from "./stage.ts";
 export {
   getWorktree,
   workspaceWorktreeTarget,
-} from "./repository/worktree-target.ts";
-export { createWorktree, removeWorktree } from "./worktree/crud.ts";
+} from "./worktree.ts";
+export { createWorktree, removeWorktree } from "./checkout.ts";
 export {
   assessWorkspacePlacement,
   expandWorkspaceSubmoduleAt,
   listWorkspaceSubmodules,
-  observeWorkspacePlacement,
   type WorkspaceSubmoduleState,
   type WorkspacePlacement,
   type WorkspacePlacementRefusal,
   type WorkspaceSubmoduleBlock,
-} from "./worktree/placement.ts";
+} from "./placement.ts";
 export {
-  accessWorkspaceIgnore,
-  type WorkspaceIgnoreRequest,
-  type WorkspaceIgnoreResult,
-} from "./worktree/ignore.ts";
-export type {
-  WorktreeCreateRequest,
-  WorktreeRemoveRequest,
-} from "./worktree/types.ts";
+  addWorkspaceSubmodule,
+  fetchWorkspaceSubmodule,
+  removeWorkspaceSubmodule,
+  type RetiredSubmodule,
+  type RetiredSubmoduleResult,
+  type SubmoduleChangeBlockReason,
+  type SubmoduleChangeResult,
+  type SubmoduleConflictDetails,
+  updateWorkspaceSubmodule,
+} from "./submodule.ts";

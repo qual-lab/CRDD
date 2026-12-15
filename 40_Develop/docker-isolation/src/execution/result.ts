@@ -23,6 +23,8 @@ export type IsolationCommandResult = Readonly<{
 
 export const STDOUT_LIMIT_BYTES = 1_048_576;
 export const STDERR_LIMIT_BYTES = 262_144;
+/** 子Processごとに指定できるstderr上限の最大値。既定値`STDERR_LIMIT_BYTES`とは別に、stdoutの最大値と同じ値を許す。 */
+export const STDERR_MAXIMUM_LIMIT_BYTES = 1_048_576;
 
 /**
  * 子Processの完了時に得られた共通観測値。

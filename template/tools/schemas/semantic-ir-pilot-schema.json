@@ -6,7 +6,6 @@
   "additionalProperties": false,
   "required": [
     "contract",
-    "contractRevision",
     "stability",
     "subsystem",
     "sourceDocument",
@@ -15,7 +14,6 @@
   ],
   "properties": {
     "contract": { "const": "crdd/semantic-ir-pilot" },
-    "contractRevision": { "const": 0 },
     "stability": { "const": "pilot" },
     "subsystem": {
       "type": "string",

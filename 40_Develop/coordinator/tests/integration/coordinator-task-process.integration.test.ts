@@ -13,9 +13,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 import {
-  captureOwnedOperationCleanupVerification,
   getOwnedHostRecoveryId,
   readOwnedHostOnlyCleanupReceipt,
   verifyOwnedOperationCleanupOutcome,
@@ -70,9 +69,6 @@ test("Host清掃結果はOwner失効後も元操作だけへ結合する", async
     managementCapability: management,
     finish: finishFirst,
   } = await startFixtureTaskHost(host.path, "first-cleanup", onExit);
-  const verifyCleanup = captureOwnedOperationCleanupVerification(management);
-  assert.ok(verifyCleanup);
-  assert.equal(verifyCleanup({}), null);
   const recoveryId = getOwnedHostRecoveryId(first);
   assert.match(recoveryId, /^host-operation\.OP-[0-9]{6,}$/u);
   const lockFile = path.join(
@@ -91,9 +87,6 @@ test("Host清掃結果はOwner失効後も元操作だけへ結合する", async
   const secondOutcome = finishSecond();
   assert.throws(() => fs.lstatSync(lockFile), { code: "ENOENT" });
   assert.throws(() => verifyOwnedOperationManagementCapability(management));
-  assert.equal(captureOwnedOperationCleanupVerification(management), null);
-  assert.equal(verifyCleanup(firstOutcome), "completed");
-  assert.equal(verifyCleanup(secondOutcome), null);
   assert.equal(
     verifyOwnedOperationCleanupOutcome(firstOutcome, first),
     "completed",
@@ -112,7 +105,6 @@ test("Host清掃結果はOwner失効後も元操作だけへ結合する", async
     {},
     Object.getOwnPropertyDescriptors(firstOutcome),
   );
-  assert.equal(verifyCleanup(copied), null);
   assert.equal(verifyOwnedOperationCleanupOutcome(copied, first), null);
   assert.ok(readOwnedHostOnlyCleanupReceipt(firstOutcome, first));
   assert.equal(readOwnedHostOnlyCleanupReceipt(secondOutcome, first), null);
@@ -123,7 +115,6 @@ test("Host清掃結果はOwner失効後も元操作だけへ結合する", async
     getOwnPropertyDescriptor: () =>
       assert.fail("清掃結果のProxyの記述子を評価しない"),
   });
-  assert.equal(verifyCleanup(wrapped), null);
   assert.equal(verifyOwnedOperationCleanupOutcome(wrapped, first), null);
   assert.equal(readOwnedHostOnlyCleanupReceipt(wrapped, first), null);
   assert.equal(Object.isFrozen(firstOutcome), true);

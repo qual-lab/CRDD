@@ -46,7 +46,6 @@ test("範囲パターンはファイル名に含まれる記号をパターン�
         subsystemRoot: "packages/sample",
         manifest: {
           contract: "crdd/reality-symbol-manifest",
-          contractRevision: 1,
           subsystem: "sample",
           symbols: [],
         },
@@ -151,7 +150,7 @@ test("Realityの構造観測はSource本文を解析せず実行状態を推定�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Subsystem-local symbol.jsonからGlobal Symbol Graphを構築するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 現Repositoryの検証とManifest発見が成功して発見findingは空、発見したsubsystemは40_Develop直下のDirectory名と一致し、構築したGraphはfindingなしでchecker.document-commandのARCH-000001関係、QA-000001関係、二つの検証Test等の既知関係を持ち、coordinator.native-runtime-traceを含まない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-017=Direct Boundary: checker Test Source→対象契約
  */
@@ -185,7 +184,7 @@ test("Subsystem-local symbol.jsonからGlobal Symbol Graphを構築する", () =
   assert.ok(
     built.graph.symbolsByArchId
       .get("ARCH-000001")
-      ?.some(({ symbol }) => symbol.symbolId === "checker.public-entry"),
+      ?.some(({ symbol }) => symbol.symbolId === "checker.document-command"),
   );
   assert.ok(
     built.graph.symbolsByQaId
@@ -197,11 +196,12 @@ test("Subsystem-local symbol.jsonからGlobal Symbol Graphを構築する", () =
   );
   assert.deepEqual(
     built.graph.testsByImplementationId
-      .get("checker.public-entry")
-      ?.map(({ symbol }) => symbol.symbolId),
+      .get("checker.document-command")
+      ?.map(({ symbol }) => symbol.symbolId)
+      .sort(),
     [
-      "checker.test.integration.tools-naming",
       "checker.test.integration.domain-results",
+      "checker.test.integration.tools-naming",
     ],
   );
   assert.ok(
@@ -220,18 +220,17 @@ test("Subsystem-local symbol.jsonからGlobal Symbol Graphを構築する", () =
   );
   assert.ok(
     built.graph.testsByImplementationId
-      .get("domain-model.semantic-relations")
+      .get("document-model.semantic-relations")
       ?.some(
         ({ symbol }) => symbol.symbolId === "checker.test.unit.quality-state",
       ),
   );
   assert.ok(
     built.graph.testsByImplementationId
-      .get("coordinator.test.support.controller-session-fixture")
+      .get("executor.test.fixture.owned-process-and-host-completion")
       ?.some(
         ({ symbol }) =>
-          symbol.symbolId ===
-          "coordinator.test.integration.docker-process-controller",
+          symbol.symbolId === "executor.test.integration.attempt-cancellation",
       ),
   );
 });
@@ -244,7 +243,7 @@ test("Subsystem-local symbol.jsonからGlobal Symbol Graphを構築する", () =
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Symbol Manifestは未知Property・危険Path・Test relation欠落を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 未知Property・Root外Path・Quality関係欠落のManifestでは"symbol-manifest-path-invalid"・"symbol-manifest-property-unknown"・"symbol-manifest-test-relation-missing"の三診断を返し、manifestはnullになる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-017=Direct Boundary: checker Test Source→対象契約
  */
@@ -252,7 +251,6 @@ test("Symbol Manifestは未知Property・危険Path・Test relation欠落を拒�
   const validation = parseManifestForTest(
     {
       contract: "crdd/reality-symbol-manifest",
-      contractRevision: 1,
       subsystem: "sample",
       unexpected: true,
       symbols: [
@@ -325,7 +323,6 @@ test("検証Toolは所有PathとQuality関係を要求し実装へ誤分類し�
       parseManifestForTest(
         {
           contract: "crdd/reality-symbol-manifest",
-          contractRevision: 1,
           subsystem: "sample",
           symbols: [{ ...tool, ...change }],
         },
@@ -342,7 +339,6 @@ test("検証Toolは所有PathとQuality関係を要求し実装へ誤分類し�
       parseManifestForTest(
         {
           contract: "crdd/reality-symbol-manifest",
-          contractRevision: 1,
           subsystem: "sample",
           symbols: [missing],
         },
@@ -393,7 +389,6 @@ test("検証Toolへの検証辺は実装Coverageを生成しない", () => {
     const validated = parseManifestForTest(
       {
         contract: "crdd/reality-symbol-manifest",
-        contractRevision: 1,
         subsystem: "sample",
         symbols: [
           {
@@ -473,7 +468,6 @@ test("検証Toolの注釈もQualityへ拘束し欠測を拒否する", () => {
           manifestPath: "40_Develop/sample/symbol.json",
           manifestSource: JSON.stringify({
             contract: "crdd/reality-symbol-manifest",
-            contractRevision: 1,
             subsystem: "sample",
             symbols: [
               {
@@ -533,7 +527,6 @@ test("環境試験は明示と空実装関係を要求し通常試験を免除�
     const result = parseManifestForTest(
       {
         contract: "crdd/reality-symbol-manifest",
-        contractRevision: 1,
         subsystem: "sample",
         symbols: [{ ...symbol, ...change }],
       },
@@ -548,7 +541,6 @@ test("環境試験は明示と空実装関係を要求し通常試験を免除�
     parseManifestForTest(
       {
         contract: "crdd/reality-symbol-manifest",
-        contractRevision: 1,
         subsystem: "sample",
         symbols: [missingRelation],
       },
@@ -566,7 +558,7 @@ test("環境試験は明示と空実装関係を要求し通常試験を免除�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Implementation SymbolへQualityとverifiesの責務を混在させないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Implementation SymbolにqaIds・localTestIds・verifiesを持たせると"symbol-manifest-implementation-relation-invalid"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-017=Direct Boundary: checker Test Source→対象契約
  */
@@ -574,7 +566,6 @@ test("Implementation SymbolへQualityとverifiesの責務を混在させない",
   const validation = parseManifestForTest(
     {
       contract: "crdd/reality-symbol-manifest",
-      contractRevision: 1,
       subsystem: "sample",
       symbols: [
         {
@@ -605,7 +596,7 @@ test("Implementation SymbolへQualityとverifiesの責務を混在させない",
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Global Symbol Graphは重複・未知Canonical ID・未解決verifiesを拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 重複Symbol・未知ARCH／QA・未解決verifiesを含む入力では"reality-symbol-architecture-id-unknown"・"reality-symbol-id-duplicate"・"reality-symbol-quality-id-unknown"・"reality-symbol-verifies-target-missing"の四種の診断を返し、graphはnullになる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-017=Direct Boundary: checker Test Source→対象契約
  */
@@ -615,7 +606,6 @@ test("Global Symbol Graphは重複・未知Canonical ID・未解決verifiesを�
     subsystemRoot: "packages/sample",
     manifest: {
       contract: "crdd/reality-symbol-manifest",
-      contractRevision: 1,
       subsystem: "sample",
       symbols: [
         {
@@ -683,7 +673,7 @@ test("Global Symbol Graphは重複・未知Canonical ID・未解決verifiesを�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Global Symbol GraphはQA定義に存在しないLocal Test IDを拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle QA定義にないLocal Test IDを持つTest Symbolでは診断が"reality-symbol-local-test-id-unknown"の一件だけで、graphはnullになる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-017=Direct Boundary: checker Test Source→対象契約
  */
@@ -693,7 +683,6 @@ test("Global Symbol GraphはQA定義に存在しないLocal Test IDを拒否す�
     subsystemRoot: "packages/sample",
     manifest: {
       contract: "crdd/reality-symbol-manifest",
-      contractRevision: 1,
       subsystem: "sample",
       symbols: [
         {
@@ -745,7 +734,7 @@ test("Global Symbol GraphはQA定義に存在しないLocal Test IDを拒否す�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 共通JSON SchemaはManifestとSymbolの閉じたContractを公開するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle reality-symbol-schema.jsonはManifestとSymbolともadditionalPropertiesがfalseで、必須Propertyがそれぞれcontract・subsystem・symbolsとsymbolId・kind・pathであり、path patternは"src/index.ts"を受理し上位参照・"./"・バックスラッシュ・絶対Pathの六例を拒否する。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-017=Direct Boundary: checker Test Source→対象契約
  */
@@ -773,12 +762,7 @@ test("共通JSON SchemaはManifestとSymbolの閉じたContractを公開する",
     };
   };
   assert.equal(schema.additionalProperties, false);
-  assert.deepEqual(schema.required, [
-    "contract",
-    "contractRevision",
-    "subsystem",
-    "symbols",
-  ]);
+  assert.deepEqual(schema.required, ["contract", "subsystem", "symbols"]);
   assert.equal(schema.$defs.symbol.additionalProperties, false);
   assert.deepEqual(schema.$defs.symbol.required, ["symbolId", "kind", "path"]);
   const pathPattern = new RegExp(
@@ -805,7 +789,7 @@ test("共通JSON SchemaはManifestとSymbolの閉じたContractを公開する",
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Test SymbolはTest Catalogのexact pathとownerへ閉じるの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Test CatalogにPath登録がない場合は"reality-symbol-test-catalog-registration-missing"、ownerが異なる登録の場合は"reality-symbol-test-catalog-owner-mismatch"の診断がそれぞれ一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-017=Direct Boundary: checker Test Source→対象契約
  */
@@ -815,7 +799,6 @@ test("Test SymbolはTest Catalogのexact pathとownerへ閉じる", () => {
     subsystemRoot: "packages/sample",
     manifest: {
       contract: "crdd/reality-symbol-manifest",
-      contractRevision: 1,
       subsystem: "sample",
       symbols: [
         {
@@ -874,7 +857,7 @@ test("Test SymbolはTest Catalogのexact pathとownerへ閉じる", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Global Symbol GraphはDiscoveryまたはCatalog Findingがあれば部分発行しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Discovery失敗のfindingを渡した場合も、Test Catalogがnullで観測不能findingを渡した場合も、graphはnullになる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-017=Direct Boundary: checker Test Source→対象契約
  */
@@ -884,7 +867,6 @@ test("Global Symbol GraphはDiscoveryまたはCatalog Findingがあれば部分�
     subsystemRoot: "packages/sample",
     manifest: {
       contract: "crdd/reality-symbol-manifest",
-      contractRevision: 1,
       subsystem: "sample",
       symbols: [
         {
@@ -942,7 +924,7 @@ test("Global Symbol GraphはDiscoveryまたはCatalog Findingがあれば部分�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Test Catalog Adapterは同一Pathの重複登録を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 同一Pathを二件登録したCatalogでは診断が"reality-symbol-test-catalog-path-duplicate"の一件だけで、testsByPathはnullになる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-017=Direct Boundary: checker Test Source→対象契約
  */
@@ -980,7 +962,7 @@ test("Test Catalog Adapterは同一Pathの重複登録を拒否する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Test Catalogはlink境界を越えて読まないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Catalog Fileの観測がlink境界でinvalidの場合、診断は"reality-symbol-test-catalog-boundary-invalid"の一件だけになる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-017=Direct Boundary: checker Test Source→対象契約
  */

@@ -11,8 +11,18 @@ import type {
 } from "@qual-lab/crdd-coordinator";
 import type { WorkDecisionResume } from "@qual-lab/crdd-execution-model";
 import { type WorkAttemptRuns, workDispatchSource } from "./attempt.ts";
+import {
+  classifyWorkHistoryOutcome,
+  isUnissuedWorkOperation,
+  recordWorkHistory,
+} from "./history.ts";
+import { prepareRepositoryEnvironment } from "./repository.ts";
 import { observeDirectoryIdentity } from "./scope.ts";
-import type { WorkRequestScope, ResolvedWorkAccess } from "./work-access.ts";
+import { readRecoveryReference } from "./workspace.ts";
+import type {
+  WorkRequestScope,
+  ResolvedWorkAccess,
+} from "../session/access.ts";
 
 type CaptureDecisionObservation = NonNullable<
   NonNullable<
@@ -38,24 +48,38 @@ export async function executeWorkDecisionOperation(
   const current = read ? access.authorizeWorkRead : access.authorizeWorkWrite;
   const denied = { status: "blocked", reason: "not_authorized" } as const;
   if (!current()) return denied;
+  if (operation.kind === "apply" && !access.requester) return denied;
   const { executeRepositoryWorkDecision } = await import(
     "@qual-lab/crdd-coordinator"
   );
+  // 継続判断の取消を適用すると試行が終端するため、そのAI履歴のGroupを閉じる元Repositoryを渡す。
+  // 読取りだけの環境で、ローカル除外を登録しない。組み立てられなくても判断の適用は妨げない。
+  const environment =
+    operation.kind === "apply"
+      ? (
+          await prepareRepositoryEnvironment(
+            access.root.directory,
+            "read",
+          ).catch(() => null)
+        )?.environment
+      : undefined;
   if (!current()) return denied;
   const result = executeRepositoryWorkDecision(
     { root: access.root, principalId: access.principalId, revalidate: current },
     operation,
     {
-      canQueue: onResumeQueued !== undefined,
+      canQueue: onResumeQueued !== undefined && !access.workDispatchUnavailable,
       onQueued: (receipt) => onResumeQueued?.(receipt),
       ...(captureObservation && { captureObservation }),
+      // 適用者は認可済みの本人。再開では試行の開始者をこの適用者へ置き換える（D-R7）。
+      ...(access.requester && { requester: access.requester }),
+      ...(environment && { environment }),
     },
   );
-  return current()
-    ? result
-    : read
-      ? denied
-      : ({ status: "unconfirmed" } as const);
+  if (current()) return result;
+  // 処置しなかったことが確定した場合は、失効後に詳細も未確認の履歴も残さない。
+  if (read || isUnissuedWorkOperation(result)) return denied;
+  return unconfirmed;
 }
 
 /** 新しく確定した再開は待機行列へ戻るため、取り出し役へ評価のきっかけを届ける。 @trace ARCH-000012 */
@@ -79,23 +103,12 @@ export async function executeServerWorkDecision(
   const sameDirectory = () =>
     identity !== null && observeDirectoryIdentity(directory) === identity;
   const queued: WorkDecisionResume[] = [];
-  // 判断の回答者は試行の開始者本人であり、共有では再開の判定に本人の資格を使う。
-  // 待機行列への公開と同じ同期区間で、再開した試行の単位にだけ記憶する。
-  const onQueued = (receipt: WorkDecisionResume) => {
-    queued.push(receipt);
-    if (scope.kind === "shared")
-      runs.rememberRequester(
-        scope.session,
-        receipt.coordination
-          ? { kind: "objective", objectiveId: receipt.coordination.objectiveId }
-          : { kind: "task", taskId: receipt.taskId },
-      );
-  };
+  // 適用者はリポジトリの書込み権限者で、再開した試行の開始者は適用者へ置き換わる（D-R7）。
   let storageIsCurrent: (() => boolean) | undefined;
   const result = await executeWorkDecisionOperation(
     access,
     operation,
-    identity === null ? undefined : onQueued,
+    identity === null ? undefined : (receipt) => queued.push(receipt),
     (check, checkRecovery) => {
       storageIsCurrent = check;
       captureObservation?.(check, checkRecovery);
@@ -147,18 +160,21 @@ export async function prepareWorkDecisionReply(
       observeRecovery = checkRecovery;
     },
   );
+  recordDecisionHistory(access, repositoryId, operation, result);
   return () => {
     if (
       (result.status === "applied" || result.status === "unconfirmed") &&
       storageIsCurrent?.() === false
     )
       return unconfirmed;
-    if (
-      result.status === "unconfirmed" &&
-      "recoveryId" in result &&
-      typeof result.recoveryId === "string"
-    ) {
-      const observed = observeRecovery?.(result.recoveryId);
+    const recoveryId =
+      result.status === "unconfirmed"
+        ? readRecoveryReference(result)
+        : undefined;
+    if (result.status === "unconfirmed" && "recoveryId" in result) {
+      // 空や形の違う回復参照は、現在の記録と照合せず公開しない。
+      const observed =
+        recoveryId === undefined ? undefined : observeRecovery?.(recoveryId);
       if (observed === "hidden") return unconfirmed;
       if (observed === "current") return result;
       const { recoveryId: _recoveryId, ...onlyKnown } = result;
@@ -166,4 +182,37 @@ export async function prepareWorkDecisionReply(
     }
     return result;
   };
+}
+
+/** 判断の要求・回答・適用・閉鎖の確定後に、操作の履歴へ分類値とIDだけを記録する。 @trace ARCH-000008 */
+function recordDecisionHistory(
+  access: ResolvedWorkAccess,
+  repositoryId: string,
+  operation: WorkDecisionOperation,
+  result: Readonly<{ status: string; reason?: unknown }>,
+) {
+  if (operation.kind === "list" || operation.kind === "read") return;
+  const saved =
+    "decision" in result &&
+    result.decision &&
+    typeof result.decision === "object" &&
+    "id" in result.decision &&
+    typeof result.decision.id === "string"
+      ? result.decision.id
+      : undefined;
+  const reported =
+    "decisionId" in result && typeof result.decisionId === "string"
+      ? result.decisionId
+      : undefined;
+  const decisionId =
+    operation.kind === "request" ? (saved ?? reported) : operation.id;
+  recordWorkHistory(
+    access,
+    repositoryId,
+    operation.kind === "request"
+      ? "decision.request"
+      : `decision.${operation.kind}`,
+    classifyWorkHistoryOutcome(result, ["created", "saved", "applied"]),
+    decisionId === undefined ? {} : { decisionId },
+  );
 }

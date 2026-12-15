@@ -5,12 +5,13 @@
  * @trace ERB-IT-003
  * @trace ERB-IT-014
  * @level IT
- * @boundary 現行の公開入口・分割保存・代役Executor。実Dockerは起動しない。
+ * @boundary 現行の公開入口・分割保存・Docker IsolationとExecutorの代役。実Dockerは起動しない。
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test, { after, before, mock } from "node:test";
+import type { DockerEnvironmentRestartEvent } from "@qual-lab/crdd-docker-isolation";
 import {
   inspectWorkDockerRestartScope,
   observeWorkHostRecord,
@@ -19,12 +20,14 @@ import {
   registerDockerOperation,
   saveWorkDockerRestartCheckpoint,
 } from "@qual-lab/crdd-execution-model";
-import type { DockerEnvironmentRestartEvent } from "@qual-lab/crdd-executor";
+import {
+  acquireProviderHomeLock,
+  readProviderHomeLockRequest,
+} from "@qual-lab/crdd-executor";
 import { observeLockGeneration } from "@qual-lab/crdd-lock";
-import { createResourceOperationFixture } from "../../../execution-model/tests/support/resource-operation.ts";
+import { createResourceOperationFixture } from "../support/resource-operation.ts";
 import {
   acquireHostOperationLock,
-  acquireProviderHomeLock,
   cleanupOwnedOperationDirectories,
   createOwnedOperationDirectories,
   verifyOwnedOperationCleanupOutcome,
@@ -35,10 +38,11 @@ import {
   useFixtureProviderHomeDirectory,
 } from "../support/recovery-repository.ts";
 import { prepareFixtureWorkStorage } from "../support/work-storage-fixture.ts";
+import { testEnvironmentOf } from "../support/repository-environment.ts";
 
 let environment: typeof import("../../src/lifecycle/environment.ts");
 const attempts: string[] = [];
-let restoreExecutor: (() => void) | undefined;
+let restoreSubstitutes: (() => void) | undefined;
 let restartFixture:
   | ((request: {
       mode: string;
@@ -57,16 +61,12 @@ before(async () => {
     attempts.push(operation);
     throw Error("unexpected_restart_fixture_effect");
   };
-  const substitute = mock.module(
-    import.meta.resolve("@qual-lab/crdd-executor"),
+  const isolation = await import("@qual-lab/crdd-docker-isolation");
+  const environmentSubstitute = mock.module(
+    import.meta.resolve("@qual-lab/crdd-docker-isolation"),
     {
       namedExports: {
-        cleanupResources: forbidden("cleanupResources"),
-        createExecutor: forbidden("createExecutor"),
-        inspectResources: forbidden("inspectResources"),
-        readReleasedAttemptReviewSummary: forbidden(
-          "readReleasedAttemptReviewSummary",
-        ),
+        ...isolation,
         restartDockerEnvironment: (
           request: Parameters<NonNullable<typeof restartFixture>>[0],
         ) =>
@@ -74,6 +74,24 @@ before(async () => {
             ? restartFixture(request)
             : forbidden("restartDockerEnvironment")(),
         startDockerEnvironment: forbidden("startDockerEnvironment"),
+      },
+    },
+  );
+  const executorSubstitute = mock.module(
+    import.meta.resolve("@qual-lab/crdd-executor"),
+    {
+      namedExports: {
+        cleanupResources: forbidden("cleanupResources"),
+        createExecutor: forbidden("createExecutor"),
+        inspectResources: forbidden("inspectResources"),
+        acquireProviderHomeLock,
+        readProviderHomeLockRequest,
+        readReleasedAttemptFailureSummary: forbidden(
+          "readReleasedAttemptFailureSummary",
+        ),
+        readReleasedAttemptReviewSummary: forbidden(
+          "readReleasedAttemptReviewSummary",
+        ),
         verifyAttemptHomeRelease: forbidden("verifyAttemptHomeRelease"),
         verifyAttemptResourcesClosed: forbidden("verifyAttemptResourcesClosed"),
         verifyReleasedAttemptCompletion: forbidden(
@@ -82,11 +100,14 @@ before(async () => {
       },
     },
   );
-  restoreExecutor = () => substitute.restore();
+  restoreSubstitutes = () => {
+    executorSubstitute.restore();
+    environmentSubstitute.restore();
+  };
   environment = await import("../../src/lifecycle/environment.ts");
 });
 
-after(() => restoreExecutor?.());
+after(() => restoreSubstitutes?.());
 
 test("回復記録がなければ回復と再起動は何も発行しない", async (t) => {
   const { recoverExecution, restartDockerForRecovery } = await import(
@@ -108,7 +129,7 @@ test("回復記録がなければ回復と再起動は何も発行しない", as
         );
       const before = listing();
       const effects = attempts.length;
-      const context = { rootCapability: input.root };
+      const context = { environment: testEnvironmentOf(input.root) };
       const { signal } = new AbortController();
       const taskId = createResourceOperationFixture().recoveryId;
       for (const recoveryId of [taskId, "host-operation.OP-123456"]) {
@@ -210,6 +231,7 @@ test("分割保存の再起動入口は実記録を発行前に確定し、再�
                 workspaceId,
                 launchGeneration,
                 origin: "task",
+                requester: { kind: "local", principalId: "fixture" },
                 state: "dispatching",
               },
             ],
@@ -230,14 +252,7 @@ test("分割保存の再起動入口は実記録を発行前に確定し、再�
           createdAt: "2026-12-01T00:00:00.000Z",
           cleanup: "not_requested",
         } as const;
-        const childNames = {
-          events: "events",
-          management: "management",
-          projection: "projection",
-          providerHome: "provider-home",
-          tmp: "tmp",
-          workspace: "workspace",
-        };
+        // 操作の作業場所は使い捨ての`.crdd-tmp/tmp/<操作ID>`だけ。
         const hostDirectory = path.join(parent, operationId);
         const observeIdentity = (directory: string) => {
           const { dev, ino, birthtimeNs } = fs.lstatSync(directory, {
@@ -252,32 +267,17 @@ test("分割保存の再起動入口は実記録を発行前に確定し、再�
         if (mode === "two-scope-members") {
           fs.mkdirSync(parent, { recursive: true });
           fs.mkdirSync(hostDirectory);
-          hostFiles.set(operationId, [hostDirectory]);
+          const marker = path.join(hostDirectory, "fixture.txt");
+          fs.writeFileSync(marker, `${operationId}/tmp\n`, { flag: "wx" });
+          hostFiles.set(operationId, [hostDirectory, marker]);
         }
         const host = {
           ...hostFields,
           phase: "active",
-          rootIdentity:
+          tmpIdentity:
             mode === "two-scope-members"
               ? observeIdentity(hostDirectory)
               : { birthtimeNs: "3", dev: "1", ino: "2" },
-          childIdentities: Object.fromEntries(
-            Object.entries(childNames).map(([key, name], index) => {
-              if (mode !== "two-scope-members")
-                return [
-                  key,
-                  { birthtimeNs: "4", dev: "1", ino: String(index + 3) },
-                ];
-              const child = path.join(hostDirectory, name);
-              fs.mkdirSync(child);
-              const marker = path.join(child, "fixture.txt");
-              fs.writeFileSync(marker, `${operationId}/${name}\n`, {
-                flag: "wx",
-              });
-              hostFiles.get(operationId)?.push(child, marker);
-              return [key, observeIdentity(child)];
-            }),
-          ),
         };
         writeFixtureRecord(
           path.join(
@@ -318,7 +318,7 @@ test("分割保存の再起動入口は実記録を発行前に確定し、再�
         recoveryCorrelationId: "task-operation-b",
         stableLogicalHomeBindingHash: "e".repeat(64),
         providerHomeIdentityHash: "9".repeat(64),
-        ownershipLabel: "crdd.coordinator.runtime=0123456789abcdee",
+        ownershipLabel: "crdd.executor.runtime=0123456789abcdee",
       };
       const otherToken =
         mode === "two-scope-members" ? register(otherIdentity) : null;
@@ -329,7 +329,11 @@ test("分割保存の再起動入口は実記録を発行前に確定し、再�
           : []),
       ];
       const acquireScopeLocks = expectedScope.flatMap(({ entry }) => [
-        () => acquireHostOperationLock(repository, entry.operationId),
+        () =>
+          acquireHostOperationLock(
+            testEnvironmentOf(repository),
+            entry.operationId,
+          ),
         () =>
           acquireProviderHomeLock(
             entry.stableLogicalHomeBindingHash,
@@ -369,6 +373,7 @@ test("分割保存の再起動入口は実記録を発行前に確定し、再�
         mode === "success"
           ? createOwnedOperationDirectories({
               ...input,
+              root: testEnvironmentOf(input.root),
             })
           : null;
       const siblingFiles = (() => {
@@ -443,7 +448,7 @@ test("分割保存の再起動入口は実記録を発行前に確定し、再�
       const execute = (signal = new AbortController().signal) =>
         restartDockerForRecovery(
           { recoveryId: token },
-          { rootCapability: repository },
+          { environment: testEnvironmentOf(repository) },
           signal,
         );
       const cancellation = new AbortController();

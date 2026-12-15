@@ -14,7 +14,7 @@
 
 Status: Candidate (v0.22 responsibility reorganization)
 Owner: Qual-Lab
-Last Updated: 2026-10-11
+Last Updated: 2026-12-15
 
 旧固定版の履歴: 固定8管理分担、登録解除・通常鍵3分岐の前回限定レビューは履歴として保持する。今回は承認済み初回Host設定をARCH-000013とAccess Management詳細から横断モデル・Workbench／MCP詳細へ候補伝播する。今回の固定12文書は契約・品質の限定独立再レビュー済み・全重大度の残指摘0で、前回Passを流用していない。Quality・Source・具体API／物理保存・本番接続は未完了。Architecture Ready・QA Handoff・実装／実E2E成立は主張しない。
 
@@ -119,8 +119,10 @@ Serverの管理者CLIが外部本人確認を行い、アクセス管理には�
 
 ### 外部送信と候補採用
 
+依頼前に人間が送信を許可し、送信直前に送信先・範囲の一致と当該依頼の認可を確認する。
+
 ```text
-内部候補  →  同意範囲確認  →  最小化送信  →  外部結果
+内部候補  →  送信条件確認  →  最小化送信  →  外部結果
    │              │                              │
    │              └ invalid / unknown → Effect 0 │
    │                                             ▼
@@ -143,7 +145,7 @@ Serverの管理者CLIが外部本人確認を行い、アクセス管理には�
 | Repository Binding | Binding Resolver | 検証済みVersion Control Port | Runtime、Tool | Path文字列からの再構成 |
 | Runtime Data Metadata | Runtime Data Contract | 各Ownerの限定Writer | Recovery、Cleanup | Tool固有Top-levelの無秩序追加 |
 | 実行事実読取りProjection | 既存の実行事実Source | 現在責務の外側 | 実行記録読取りProjection | Projectionによる事実生成・保存、既存事実の再解釈 |
-| External Candidate | External Information Boundary | Result Receiver | Human Decision、所有正本Adapter | 送信同意からの自動採用 |
+| External Candidate | External Information Boundary | Result Receiver | Human Decision、所有正本Adapter | 送信許可からの自動採用 |
 | Trust Evaluation | 既存の確認Ownerと導入責任者 | 現在の確認結果と公開文書 | 独立評価ConsumerやPolicy APIの実装待ちは設けず、人間の導入判断へ案内する | Qual-Lab署名だけの一括信頼 |
 | Quality State | Quality Center | 各検証結果の統合 | Release判断、Human | 単一試験からの全体Pass |
 

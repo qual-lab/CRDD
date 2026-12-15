@@ -7,9 +7,9 @@
 
 | 確認 | 結果 | 固定記録 | SHA-256 |
 |---|---|---|---|
-| Agent／Architecture／Security Review | `Pass` | [`CHG-000015_Agent_Security_Review_fdab769.md`](CHG-000015_Agent_Security_Review_fdab769.md) | `3B5136596C07B9CB34C801F8C7522D1B5A5EC97ACED97A150B26040D1C5BC362` |
-| Document Audit | `Pass` | [`CHG-000015_Document_Audit_fdab769.md`](CHG-000015_Document_Audit_fdab769.md) | `0DB7A000F618D6930686976CEEF0BB7A2A20CAB7C387658CB717468DA161CABA` |
-| Gap／Impact＋Conformance Audit | `Pass` | [`CHG-000015_Gap_Conformance_Audit_fdab769.md`](CHG-000015_Gap_Conformance_Audit_fdab769.md) | `86536720B5490097F7E2996C9EC9F1F7317AC2A99D4CBF2B72E92034230CA2B2` |
+| Agent／Architecture／Security Review | `Pass` | [旧参照][`CHG-000015_Agent_Security_Review_fdab769.md`](CHG-000015_Agent_Security_Review_fdab769.md) | `3B5136596C07B9CB34C801F8C7522D1B5A5EC97ACED97A150B26040D1C5BC362` |
+| Document Audit | `Pass` | [旧参照][`CHG-000015_Document_Audit_fdab769.md`](CHG-000015_Document_Audit_fdab769.md) | `0DB7A000F618D6930686976CEEF0BB7A2A20CAB7C387658CB717468DA161CABA` |
+| Gap／Impact＋Conformance Audit | `Pass` | [旧参照][`CHG-000015_Gap_Conformance_Audit_fdab769.md`](CHG-000015_Gap_Conformance_Audit_fdab769.md) | `86536720B5490097F7E2996C9EC9F1F7317AC2A99D4CBF2B72E92034230CA2B2` |
 
 ## 独立確認済み範囲
 

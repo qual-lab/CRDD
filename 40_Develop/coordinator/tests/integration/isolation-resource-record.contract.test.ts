@@ -8,14 +8,14 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { captureIsolationRequest } from "../../../docker-isolation/src/execution/preparation.ts";
 import type { IsolationRequest } from "@qual-lab/crdd-docker-isolation";
-import { createIsolationFixture } from "../../../docker-isolation/tests/support/isolation.ts";
 import {
   applyResourceCleanup,
   applyResourceEvent,
   type OperationResources,
 } from "@qual-lab/crdd-execution-model";
+import { describeDockerProviderAssets } from "../support/isolation-configuration.ts";
+import { createIsolationLifecycleDouble } from "../support/isolation-lifecycle-double.ts";
 
 const ISOLATION_SETTINGS = Object.freeze({
   windowsDirectory: "C:\\Windows",
@@ -23,31 +23,85 @@ const ISOLATION_SETTINGS = Object.freeze({
 });
 
 /**
- * 作成Receiptを構成検査より先に記録し、失敗・取消でも同じIDを回収まで保持する。
- * @responsibility 作成応答・構成確認・保存・技術回収を別の事実として確認する。
+ * 単一Containerの作成・実行・回収だけを持つ公開要求。
+ * @responsibility 資源記録の接続確認に必要な最小の公開要求を固定する。
  * @trace ERB-IT-004
- * @precondition 実DI共通Ownerと有限CLI／FS代役、純粋Domainだけを使用する。
- * @stimulus 正常、構成・Identity・Image・JSON拒否、通知拒否、応答後取消、不正ID。
- * @observation 通知時点のinspect数、保存ID、後続run、回収後Book。
- * @oracle 完全IDを検査前に通知し、検査拒否を成功にせず、Receipt済みBookは回収結果に接続できる。
- * @cleanup 同じ模擬資源の回収完了を待ち代役を復元する。
+ */
+const SINGLE_CONTAINER_REQUEST: IsolationRequest = {
+  resources: [
+    {
+      kind: "container",
+      key: "container",
+      name: "crdd-codex-0123456789abcdef",
+      ownershipLabel: "crdd.executor.runtime=0123456789abcdef",
+      image: describeDockerProviderAssets("codex").fixedImageDigest,
+      argv: ["synthetic"],
+      environment: { TOKEN: "synthetic-secret" },
+      mounts: [],
+      network: null,
+      networkAlias: null,
+      user: "65534:65534",
+      workingDirectory: null,
+      entrypoint: null,
+      tmpfsBytes: null,
+      interactive: false,
+      tty: false,
+      init: false,
+      seccomp: null,
+    },
+  ],
+  steps: [
+    {
+      key: "create",
+      action: "create",
+      resource: "container",
+      timeoutMs: 10_000,
+    },
+    {
+      key: "run",
+      action: "run",
+      resource: "container",
+      mode: "captured",
+      stdin: null,
+      timeoutMs: 300_000,
+      stdoutLimitBytes: 1_048_576,
+      stderrLimitBytes: 1_048_576,
+      acceptedExitCodes: [0],
+      deadlineOrigin: "started",
+    },
+  ],
+  cleanupOrder: ["container"],
+  setupTimeoutMs: 10_000,
+  unreceiptedAbsence: "retain",
+  verifyLabelAbsence: false,
+};
+
+/**
+ * 作成Receiptを構成検査より先に記録し、失敗・取消でも同じIDを回収まで保持する。
+ * @responsibility DIの公開通知が渡すSnapshotを、EMの資源記録が作成・受領・再発見・回収として受理することを確認する。
+ * @trace ERB-IT-004
+ * @precondition DI公開入口の代役と純粋Domainだけを使用する。作成応答の解析・構成拒否の種類はDocker Isolationの試験が所有する。
+ * @stimulus 正常、受領後の構成拒否、通知拒否、応答後取消、作成応答のID欠測。
+ * @observation 受領通知時点の構成検査数、保存ID、後続run、回収後Book。
+ * @oracle 完全IDを検査前に記録し、検査拒否を成功にせず、Receipt済みBookは回収結果に接続できる。
+ * @cleanup 同じ模擬資源の回収完了を待つ。
  * @boundary 実Docker・AI・保持物は使用しない。物理耐久性の証明ではない。
  */
 test("作成Receiptは構成検査前に確定し拒否・取消後も回収記録へ接続する", async (t) => {
   for (const mode of [
     "normal",
     "configuration",
-    "identity",
-    "image",
-    "json",
     "receipt_throw",
     "receipt_reject",
     "cancel",
     "invalid_id",
   ] as const)
-    await t.test(mode, async (t) => {
-      const f = await createIsolationFixture(t);
-      const prepared = f.api.prepareIsolation(f.request, ISOLATION_SETTINGS);
+    await t.test(mode, async () => {
+      const f = createIsolationLifecycleDouble();
+      const prepared = f.exports.prepareIsolation(
+        SINGLE_CONTAINER_REQUEST,
+        ISOLATION_SETTINGS,
+      );
       assert.ok(prepared);
       const cleanup = {
         cleanupOrder: f.request.cleanupOrder,
@@ -57,25 +111,18 @@ test("作成Receiptは構成検査前に確定し拒否・取消後も回収記�
       };
       let book: OperationResources | null = null;
       let receipts = 0,
-        mutated = false;
-      f.observationFilter = (argv, result) => {
-        if (!result) return result;
-        if (mode === "invalid_id" && argv.includes("create"))
-          return { ...result, stdout: "invalid-id\n" };
-        if (mutated || !argv.includes("inspect")) return result;
-        const image = argv.includes("image");
-        if (mode === "image" ? !image : image) return result;
-        if (!["configuration", "identity", "image", "json"].includes(mode))
-          return result;
-        mutated = true;
-        if (mode === "json") return { ...result, stdout: "{" };
-        const data = JSON.parse(result.stdout);
-        if (mode === "configuration") data[0].HostConfig.ReadonlyRootfs = false;
-        if (mode === "identity") data[0].Name = "/different";
-        if (mode === "image") data[0].Id = `sha256:${"f".repeat(64)}`;
-        return { ...result, stdout: JSON.stringify(data) };
+        inspections = 0;
+      f.inspectionFailure = () => {
+        inspections++;
+        return mode === "configuration"
+          ? "docker_isolation_root_readonly_mismatch"
+          : null;
       };
-      const execution = f.api.executeIsolation(prepared, {
+      f.observationFilter = (call, result) =>
+        mode === "invalid_id" && call.action === "create" && result
+          ? { ...result, stdout: "invalid-id\n" }
+          : result;
+      const execution = f.exports.executeIsolation(prepared, {
         onSubmitting: (step) => {
           if (step.action !== "create") return;
           book = applyResourceEvent(book, {
@@ -92,10 +139,12 @@ test("作成Receiptは構成検査前に確定し拒否・取消後も回収記�
         },
         onCreated: (_step, snapshot) => {
           receipts++;
-          assert.equal(f.calls.filter((a) => a.includes("inspect")).length, 0);
+          assert.equal(inspections, 0);
+          const created = f.calls.find((call) => call.action === "create");
+          assert.match(created?.dockerId ?? "", /^[0-9a-f]{64}$/u);
           assert.equal(
             snapshot.resources[0]?.identity.dockerId,
-            "a".repeat(64),
+            created?.dockerId,
           );
           if (mode === "receipt_throw") throw Error("synthetic_save_failure");
           if (mode === "receipt_reject")
@@ -128,7 +177,7 @@ test("作成Receiptは構成検査前に確定し拒否・取消後も回収記�
       const result = await execution.completion;
       assert.equal(receipts, mode === "invalid_id" ? 0 : 1);
       assert.equal(
-        f.calls.some((a) => a[0] === "start"),
+        f.calls.some((call) => call.action === "run"),
         mode === "normal",
       );
       assert.equal(
@@ -138,7 +187,7 @@ test("作成Receiptは構成検査前に確定し拒否・取消後も回収記�
       assert.equal(result.cancellationRequested, mode === "cancel");
       assert.equal(result.cleanup.confirmed, true);
       assert.equal(f.ids.size, 0);
-      if (!["invalid_id", "receipt_throw", "receipt_reject"].includes(mode)) {
+      if (!["receipt_throw", "receipt_reject"].includes(mode)) {
         assert.ok(book);
         const closed = applyResourceCleanup(
           book,
@@ -165,8 +214,8 @@ test("作成Receiptは構成検査前に確定し拒否・取消後も回収記�
  * @cleanup 登録した代役を復元し、所有するPromiseと新品試験資源の終了を確認する。
  * @boundary ERB-IT-004=Direct Boundary: 明示したSource接続と有限技術境界。実AI・Dockerの成立を主張しない。
  */
-test("両Providerの通常Attemptは実Executorから実DIの共通Ownerと有限CLIへ接続する", async (t) => {
-  const f = await createIsolationFixture(t);
+test("両Providerの通常Attemptは実ExecutorからDI公開入口の共通Ownerへ接続する", async (t) => {
+  const f = createIsolationLifecycleDouble();
   const di = await import("@qual-lab/crdd-docker-isolation");
   let selected: "codex" | "claude" = "codex",
     released = 0;
@@ -189,10 +238,12 @@ test("両Providerの通常Attemptは実Executorから実DIの共通Ownerと有�
     namedExports: {
       ...di,
       prepareIsolation: (request: IsolationRequest) => {
-        f.useRequest(captureIsolationRequest(request), selected);
-        return f.api.prepareIsolation(request, ISOLATION_SETTINGS);
+        assert.equal(request.proxy?.profile, selected);
+        return f.exports.prepareIsolation(request, ISOLATION_SETTINGS);
       },
-      executeIsolation: f.api.executeIsolation,
+      executeIsolation: f.exports.executeIsolation,
+      cleanupIsolation: f.exports.cleanupIsolation,
+      inspectIsolation: f.exports.inspectIsolation,
     },
   });
   const { createExecutor }: typeof import("@qual-lab/crdd-executor") =
@@ -214,25 +265,22 @@ test("両Providerの通常Attemptは実Executorから実DIの共通Ownerと有�
         released = 0;
         const callOffset = f.calls.length;
         let book: OperationResources | null = null;
-        let mutated = false,
-          closed = false;
+        let closed = false;
         let diagnostic:
           | import("@qual-lab/crdd-executor").PrimaryFailureDiagnostic
           | null = null;
-        f.observationFilter = (argv, result) => {
+        // 最初に作成されたContainerの受領後検査だけを拒否する。
+        let rejected = false;
+        f.inspectionFailure = (resource) => {
           if (
             mode !== "configuration_failure" ||
-            mutated ||
-            !result ||
-            !argv.includes("inspect") ||
-            argv.includes("image")
+            rejected ||
+            f.request.resources.find(({ key }) => key === resource)?.kind !==
+              "container"
           )
-            return result;
-          const data = JSON.parse(result.stdout);
-          if (!data[0]?.HostConfig) return result;
-          mutated = true;
-          data[0].HostConfig.ReadonlyRootfs = false;
-          return { ...result, stdout: JSON.stringify(data) };
+            return null;
+          rejected = true;
+          return "docker_isolation_root_readonly_mismatch";
         };
         const target = {
           provider,
@@ -242,10 +290,7 @@ test("両Providerの通常Attemptは実Executorから実DIの共通Ownerと有�
           providerHomeSourcePath: "C:\\fixture\\home",
           providerHomeIdentityHash: "a".repeat(64),
           stableLogicalHomeBindingHash: "d".repeat(64),
-          workspaceProtection: {
-            gitSourcePath: "C:\\fixture\\git-reference",
-            internalSourcePath: "C:\\fixture\\internal",
-          },
+          workspaceProtection: { gitKind: "directory" as const },
         };
         const executor =
           provider === "codex"
@@ -269,14 +314,13 @@ test("両Providerの通常Attemptは実Executorから実DIの共通Ownerと有�
                   settings: ISOLATION_SETTINGS,
                   paths: {
                     tmp: target.temporarySourcePath,
-                    management: "C:\\fixture\\management",
                   },
                 },
               )
             : createExecutor(
                 {
                   kind: "attempt",
-                  purpose: "probe",
+                  purpose: "task",
                   target,
                   selection: {
                     provider,
@@ -285,12 +329,20 @@ test("両Providerの通常Attemptは実Executorから実DIの共通Ownerと有�
                     reasoningEffort: "low",
                     purpose: "task",
                   },
+                  input: "synthetic task input",
+                  taskRole: "executor",
+                  additionalHosts: [],
+                  taskWorkload: {
+                    readPathCount: 1,
+                    allowedPathCount: 1,
+                    acceptanceCriterionCount: 1,
+                    remediationFindingCount: 0,
+                  },
                 },
                 {
                   ...{
                     paths: {
                       tmp: target.temporarySourcePath,
-                      management: "C:\\fixture\\management",
                     },
                   },
                   settings: Object.freeze({
@@ -397,7 +449,7 @@ test("両Providerの通常Attemptは実Executorから実DIの共通Ownerと有�
             "docker_isolation_root_readonly_mismatch",
           );
           assert.equal(
-            f.calls.slice(callOffset).some((argv) => argv[0] === "start"),
+            f.calls.slice(callOffset).some((call) => call.action === "run"),
             false,
           );
         }
@@ -409,16 +461,20 @@ test("両Providerの通常Attemptは実Executorから実DIの共通Ownerと有�
         );
         if (provider === "codex" && mode === "normal") {
           assert.ok(f.inputBodies.includes("synthetic task input"));
+          const provider = f.request.resources.find(
+            ({ key }) => key === "create_provider",
+          );
+          assert.ok(provider?.kind === "container");
+          // フォルダのGitは空の読取り専用tmpfsで覆うよう要求され、検査はDocker Isolationの試験が所有する。
           assert.ok(
-            f.protectedIdentities.includes(
-              target.workspaceProtection.gitSourcePath,
+            provider.mounts.some(
+              (mount) =>
+                "kind" in mount &&
+                mount.kind === "tmpfs" &&
+                mount.target === "/work/.git",
             ),
           );
-          assert.ok(
-            f.calls.some((argv) =>
-              argv.some((value) => value.includes("seccomp=")),
-            ),
-          );
+          assert.notEqual(provider.seccomp, null);
         }
       });
 });

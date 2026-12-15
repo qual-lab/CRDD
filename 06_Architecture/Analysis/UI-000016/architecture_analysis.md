@@ -1,12 +1,14 @@
 # UI-000016のArchitecture分析
 
+最終更新日: 2026-12-15
+
 成果物種別: Architecture分析（UI観点）
 分析単位: `UI-000016`
 状態: Canonical
 
 ## 1. 正式入力
 
-- UI定義: [UI-000016 外部送信の同意・持帰り・採否](../../../04_UI/Definitions/UI-000016/ui_definition.md)
+- UI定義: [UI-000016 外部送信の許可・持帰り・採否](../../../04_UI/Definitions/UI-000016/ui_definition.md)
 
 このUI定義だけを正式入力とする。反対観点、上流工程、現行Architectureまたは実装から不足する意味を補わない。
 
@@ -33,17 +35,17 @@
 
 | UX分析 | 利用者が得たい結果 | 対応するIA分析 | UIで成立させる対応 |
 |---|---|---|---|
-| [UX-000024](../../../04_UI/Analysis/UX-000024/ui_analysis.md) | 不要情報を漏らさず人間判断を保って外部連携できる | [IA-000014](../../../04_UI/Analysis/IA-000014/ui_analysis.md) | 送信先（Destination）、目的（Purpose）、情報分類（Information Classification）、同意（Consent）、送信する最小情報、作業（Task）、持帰り結果（Returned Result）、候補（Candidate）、判断（Decision）を見分ける。状態は「未許可（not_authorized）／許可済み（authorized）／送信済み（sent）／返却済み（returned）／候補（candidate）／採用（adopted）」。採用／却下／保留は既存の判断（Decision）へ返る結果値として認識し、却下／保留をCandidate状態へ追加しない。導線は「送信候補→境界確認→送信する最小情報→送信→出所付き結果→採否」 |
-| [UX-000024](../../../04_UI/Analysis/UX-000024/ui_analysis.md) | 不要情報を漏らさず人間判断を保って外部連携できる | [IA-000017](../../../04_UI/Analysis/IA-000017/ui_analysis.md) | 送信先（Destination）、目的（Purpose）、情報分類（Information Classification）、同意（Consent）、送信する最小情報、作業（Task）、持帰り結果（Returned Result）、候補（Candidate）、判断（Decision）を見分ける。状態は「未許可（not_authorized）／許可済み（authorized）／送信済み（sent）／返却済み（returned）／候補（candidate）／採用（adopted）」。採用／却下／保留は既存の判断（Decision）へ返る結果値として認識し、却下／保留をCandidate状態へ追加しない。導線は「送信候補→境界確認→送信する最小情報→送信→出所付き結果→採否」 |
+| [UX-000024](../../../04_UI/Analysis/UX-000024/ui_analysis.md) | 不要情報を漏らさず人間判断を保って外部連携できる | [IA-000014](../../../04_UI/Analysis/IA-000014/ui_analysis.md) | 送信先（Destination）、目的（Purpose）、情報分類（Information Classification）、送信許可（Human Authorization）、送信する最小情報、作業（Task）、持帰り結果（Returned Result）、候補（Candidate）、判断（Decision）を見分ける。状態は「未許可（not_authorized）／許可済み（authorized）／送信済み（sent）／返却済み（returned）／候補（candidate）／採用（adopted）」。採用／却下／保留は既存の判断（Decision）へ返る結果値として認識し、却下／保留をCandidate状態へ追加しない。導線は「送信候補→境界確認→送信する最小情報→送信→出所付き結果→採否」 |
+| [UX-000024](../../../04_UI/Analysis/UX-000024/ui_analysis.md) | 不要情報を漏らさず人間判断を保って外部連携できる | [IA-000017](../../../04_UI/Analysis/IA-000017/ui_analysis.md) | 送信先（Destination）、目的（Purpose）、情報分類（Information Classification）、送信許可（Human Authorization）、送信する最小情報、作業（Task）、持帰り結果（Returned Result）、候補（Candidate）、判断（Decision）を見分ける。状態は「未許可（not_authorized）／許可済み（authorized）／送信済み（sent）／返却済み（returned）／候補（candidate）／採用（adopted）」。採用／却下／保留は既存の判断（Decision）へ返る結果値として認識し、却下／保留をCandidate状態へ追加しない。導線は「送信候補→境界確認→送信する最小情報→送信→出所付き結果→採否」 |
 
 UIはUX側の目的だけでも、IA側の対象一覧だけでも成立しない。各行の利用者成果を、対応する情報・状態・関係・導線で判断可能にした時だけ、このUIの意味が成立する。
 
 ### 表示面と情報の優先順位
 
 ```text
-外部送信の同意・持帰り・採否
+外部送信の許可・持帰り・採否
         ↓
-仕事用情報一式（Context Package）／情報源参照（Source Reference）／選択理由（Selection Reason）／作業（Task）／引き渡し（Handoff）／結果（Result）／判断（Decision）／送信先（Destination）／目的（Purpose）／情報分類（Information Classification）／同意（Consent）／送信情報（Outbound Package）／持帰り候補（Returned Candidate）
+仕事用情報一式（Context Package）／情報源参照（Source Reference）／選択理由（Selection Reason）／作業（Task）／引き渡し（Handoff）／結果（Result）／判断（Decision）／送信先（Destination）／目的（Purpose）／情報分類（Information Classification）／送信許可（Human Authorization）／送信情報（Outbound Package）／持帰り候補（Returned Candidate）
         ↓
 現在状態・不足・制限
         ↓
@@ -62,7 +64,7 @@ UIはUX側の目的だけでも、IA側の対象一覧だけでも成立しな�
 | IA-000017 | 送信先（Destination） | 情報の送信先 | 提供先の識別子（Provider／Service Identity） |
 | IA-000017 | 目的（Purpose） | 許可する操作目的 | 目的識別子（Purpose Identity） |
 | IA-000017 | 情報分類（Information Classification） | 送る情報の分類 | Policyに基づく値 |
-| IA-000017 | 同意（Consent） | 主体が許可した範囲 | 送信先（Destination）＋目的（Purpose）＋Scope＋Time |
+| IA-000017 | 送信許可（Human Authorization） | 依頼前に人間がその依頼に限って送信を許可した範囲 | 依頼＋送信先＋目的＋情報範囲 |
 | IA-000017 | 送信情報（Outbound Package） | 実際に送る最小情報 | 情報源参照（Source Reference）集合 |
 | IA-000017 | 持帰り候補（Returned Candidate） | 出所付きの戻り結果 | Task＋送信先（Destination） |
 
@@ -70,11 +72,13 @@ UIはUX側の目的だけでも、IA側の対象一覧だけでも成立しな�
 
 ### 操作とFeedback
 
-主要な操作・判断: 同意する／送信を止める／候補を採用・却下・保留する。
+主要な操作・判断: 依頼前に今回の送信を許可する／送信を止める／候補を採用・却下・保留する。
+
+人間が依頼前に送信先・目的・情報範囲を確認し、その依頼の送信を許可する。許可がない場合や、送信直前に当該依頼の認可を確認できない場合は送信しない。結果の受領と候補の採用は別に示す。
 
 | UX分析 | 利用者が行う判断・行動 | 重要な場面 | 必要なFeedback | 避ける失敗 |
 |---|---|---|---|---|
-| UX-000024 | 送信範囲と内部へ戻す際の昇格条件を理解する | 外部作用（Effect）の前、要求受理後にEffect成立を観測できない時、Effect成立後に結果搬送が失敗した時、結果昇格時 | 同意、要求受理、Effect不明、Effect成立、Effect成立・結果不明、結果観測、投影、採用、却下および保留を分離する。Effect不明では成立を推測せず同じ送信依頼を再観測し、Effect成立・結果不明では成立済みEffectを保持して結果搬送または再観測へ戻す。どちらも同じEffectを自動再送しない。却下・保留では所有正本を変更せず、同じ候補と出所へ戻る | 接続済みを包括許可とする、Effect不明またはEffect成立・結果不明を未送信と誤認して二重送信する、外部反応や依存新版を要求・因果・方針へ自動昇格する |
+| UX-000024 | 送信範囲と内部へ戻す際の昇格条件を理解する | 外部作用（Effect）の前、要求受理後にEffect成立を観測できない時、Effect成立後に結果搬送が失敗した時、結果昇格時 | 送信許可、要求受理、Effect不明、Effect成立、Effect成立・結果不明、結果観測、投影、採用、却下および保留を分離する。Effect不明では成立を推測せず同じ送信依頼を再観測し、Effect成立・結果不明では成立済みEffectを保持して結果搬送または再観測へ戻す。どちらも同じEffectを自動再送しない。却下・保留では所有正本を変更せず、同じ候補と出所へ戻る | 接続済みを包括許可とする、Effect不明またはEffect成立・結果不明を未送信と誤認して二重送信する、外部反応や依存新版を要求・因果・方針へ自動昇格する |
 
 UI部品や通信方式はここで固定しない。各UX行のFeedbackを、IAの状態・導線と対応付けて表示する。
 
@@ -89,7 +93,7 @@ UI部品や通信方式はここで固定しない。各UX行のFeedbackを、IA
 
 ### 視覚表現とアクセシビリティ
 
-- 「仕事用情報一式（Context Package）、情報源参照（Source Reference）、選択理由（Selection Reason）、作業（Task）、引き渡し（Handoff）、結果（Result）、判断（Decision）、送信先（Destination）、目的（Purpose）、情報分類（Information Classification）、同意（Consent）、送信情報（Outbound Package）、持帰り候補（Returned Candidate）」を、色だけでなく表示名、状態語、順序でも見分けられるようにする。
+- 「仕事用情報一式（Context Package）、情報源参照（Source Reference）、選択理由（Selection Reason）、作業（Task）、引き渡し（Handoff）、結果（Result）、判断（Decision）、送信先（Destination）、目的（Purpose）、情報分類（Information Classification）、送信許可（Human Authorization）、送信情報（Outbound Package）、持帰り候補（Returned Candidate）」を、色だけでなく表示名、状態語、順序でも見分けられるようにする。
 - 結論、重大な不足、主要操作、根拠、詳細の順を視覚順と読上げ順で一致させる。
 - CLI、MCP、Workbenchで同じ意味の状態と次の導線を対応付ける。
 - キーボード操作と文字表示だけでも、上表の判断・根拠・戻り先へ到達できるようにする。
@@ -106,8 +110,8 @@ UI部品や通信方式はここで固定しない。各UX行のFeedbackを、IA
 
 | UX | IA | UIで観測可能にすべき操作・Feedback | SPEC側で未確定の振る舞い |
 |---|---|---|---|
-| UX-000024 | IA-000014 | 同意、要求、受理、Effect不明、Effect成立、Effect成立・結果不明、結果観測、投影を状態・観測Feedbackとして分離する。採用は所有正本への反映結果、却下・保留は同じ候補へ結合した判断（Decision）の結果値として示す | IA-000014が示す状態・関係を入力条件、成功・停止条件へ接続する。要求受理後のEffect不明では成立を推測せず同じ依頼を再観測し、Effect成立・結果不明では成立済みEffectを保持して結果搬送または再観測へ戻り、どちらも自動再送しない。却下・保留では所有正本を変更しない結果を確定する |
-| UX-000024 | IA-000017 | 同意、要求、受理、Effect不明、Effect成立、Effect成立・結果不明、結果観測、投影を状態・観測Feedbackとして分離する。採用は所有正本への反映結果、却下・保留は同じ候補へ結合した判断（Decision）の結果値として示す | IA-000017が示す状態・関係を入力条件、成功・停止条件へ接続する。接続済みを包括許可にせず、二つの不明状態を未送信へ畳まず、外部反応を要求・因果・方針へ自動昇格しない。却下・保留では所有正本を変更しない結果を確定する |
+| UX-000024 | IA-000014 | 送信許可、要求、受理、Effect不明、Effect成立、Effect成立・結果不明、結果観測、投影を状態・観測Feedbackとして分離する。採用は所有正本への反映結果、却下・保留は同じ候補へ結合した判断（Decision）の結果値として示す | IA-000014が示す状態・関係を入力条件、成功・停止条件へ接続する。要求受理後のEffect不明では成立を推測せず同じ依頼を再観測し、Effect成立・結果不明では成立済みEffectを保持して結果搬送または再観測へ戻り、どちらも自動再送しない。却下・保留では所有正本を変更しない結果を確定する |
+| UX-000024 | IA-000017 | 送信許可、要求、受理、Effect不明、Effect成立、Effect成立・結果不明、結果観測、投影を状態・観測Feedbackとして分離する。採用は所有正本への反映結果、却下・保留は同じ候補へ結合した判断（Decision）の結果値として示す | IA-000017が示す状態・関係を入力条件、成功・停止条件へ接続する。接続済みを包括許可にせず、二つの不明状態を未送信へ畳まず、外部反応を要求・因果・方針へ自動昇格しない。却下・保留では所有正本を変更しない結果を確定する |
 
 SPECはこの表の結論を転記せず、UX観点とIA観点を別々に分析する。UIの操作に対応する発火条件・結果がない、またはSPECの結果を利用者が認識できない場合は対応レビューを通過しない。
 
@@ -181,7 +185,7 @@ IA固有の追加人間判断はない。これは入力UXの未確認事項が�
 
 | 責務候補 | 状態Owner | 決定権限 | Effect／非該当 | 主な失敗境界 |
 |---|---|---|---|---|
-| [外部送信・結果帰還・候補採用のArchitecture定義](../../Definitions/ARCH-000015/architecture_definition.md) | External Information Boundary | UI契約はAuthorityを発行しない。利用者操作: 同意する／送信を止める／候補を採用・却下・保留する。 | UI契約はEffectを定義しない。状態・導線: 未許可（not_authorized）／許可済み（authorized）／要求済み（requested）／受理済み（accepted）／Effect不明（effect_unknown）／Effect成立（effect_established）／Effect成立・結果不明（effect_established_result_unknown）／送信済み（sent）／返却済み（returned）／候補（candidate）／採用（adopted） / 送信候補→境界確認→最小情報→要求→受理→Effect不明なら成立を推測せず同じ依頼を再観測／Effect成立なら結果観測／Effect成立・結果不明なら成立済みEffectを保持して結果搬送または再観測→出所付き結果→採否。採用は候補が所有正本へ反映された状態、却下・保留は同じ候補と出所へ結合した判断（Decision）の結果値として示し、Candidate状態へ追加しない。自動再送は行わない / ；未許可（not_authorized）／許可済み（authorized）／要求済み（requested）／受理済み（accepted）／Effect不明（effect_unknown）／Effect成立（effect_established）／Effect成立・結果不明（effect_established_result_unknown）／送信済み（sent）／返却済み（returned）／候補（candidate）／採用（adopted） / 送信候補→境界確認→最小情報→要求→受理→Effect不明なら成立を推測せず同じ依頼を再観測／Effect成立なら結果観測／Effect成立・結果不明なら成立済みEffectを保持して結果搬送または再観測→出所付き結果→採否。採用は候補が所有正本へ反映された状態、却下・保留は同じ候補と出所へ結合した判断（Decision）の結果値として示し、Candidate状態へ追加しない。自動再送は行わない /  | 接続済みを包括許可とする、Effect不明またはEffect成立・結果不明を未送信と誤認して二重送信する、外部反応や依存新版を要求・因果・方針へ自動昇格する |
+| [外部送信・結果帰還・候補採用のArchitecture定義](../../Definitions/ARCH-000015/architecture_definition.md) | External Information Boundary | UI契約はAuthorityを発行しない。利用者操作: 依頼前に今回の送信を許可する／送信を止める／候補を採用・却下・保留する。 | UI契約はEffectを定義しない。状態・導線: 未許可（not_authorized）／許可済み（authorized）／要求済み（requested）／受理済み（accepted）／Effect不明（effect_unknown）／Effect成立（effect_established）／Effect成立・結果不明（effect_established_result_unknown）／送信済み（sent）／返却済み（returned）／候補（candidate）／採用（adopted） / 送信候補→境界確認→最小情報→要求→受理→Effect不明なら成立を推測せず同じ依頼を再観測／Effect成立なら結果観測／Effect成立・結果不明なら成立済みEffectを保持して結果搬送または再観測→出所付き結果→採否。採用は候補が所有正本へ反映された状態、却下・保留は同じ候補と出所へ結合した判断（Decision）の結果値として示し、Candidate状態へ追加しない。自動再送は行わない / ；未許可（not_authorized）／許可済み（authorized）／要求済み（requested）／受理済み（accepted）／Effect不明（effect_unknown）／Effect成立（effect_established）／Effect成立・結果不明（effect_established_result_unknown）／送信済み（sent）／返却済み（returned）／候補（candidate）／採用（adopted） / 送信候補→境界確認→最小情報→要求→受理→Effect不明なら成立を推測せず同じ依頼を再観測／Effect成立なら結果観測／Effect成立・結果不明なら成立済みEffectを保持して結果搬送または再観測→出所付き結果→採否。採用は候補が所有正本へ反映された状態、却下・保留は同じ候補と出所へ結合した判断（Decision）の結果値として示し、Candidate状態へ追加しない。自動再送は行わない /  | 接続済みを包括許可とする、Effect不明またはEffect成立・結果不明を未送信と誤認して二重送信する、外部反応や依存新版を要求・因果・方針へ自動昇格する |
 
 ### 観点別評価
 

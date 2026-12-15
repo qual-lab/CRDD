@@ -5,7 +5,6 @@
   "additionalProperties": false,
   "required": [
     "contract",
-    "contractRevision",
     "levels",
     "regressionIsSelection",
     "resourceIntensiveLevels",
@@ -21,9 +20,6 @@
   "properties": {
     "contract": {
       "const": "crdd/test-catalog"
-    },
-    "contractRevision": {
-      "const": 11
     },
     "levels": {
       "const": [

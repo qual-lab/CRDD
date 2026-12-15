@@ -49,7 +49,6 @@ export type SemanticCoverageGraph = Readonly<{
  */
 export type SemanticCoverageProjection = Readonly<{
   contract: "crdd/semantic-coverage-pilot";
-  contractRevision: 0;
   stability: "pilot";
   meanings: readonly Readonly<{
     semanticKey: string;
@@ -76,7 +75,6 @@ export type SemanticCoverageProjection = Readonly<{
  */
 export type SemanticCoverageBundle = Readonly<{
   contract: "crdd/semantic-coverage-pilot-bundle";
-  contractRevision: 0;
   stability: "pilot";
   semanticIrs: readonly SemanticIr[];
   coverage: SemanticCoverageProjection;
@@ -117,7 +115,6 @@ export function createSemanticBundle(
 ): SemanticCoverageBundle {
   return {
     contract: "crdd/semantic-coverage-pilot-bundle",
-    contractRevision: 0,
     stability: "pilot",
     semanticIrs: [...semanticIrs].sort((left, right) =>
       left.subsystem.localeCompare(right.subsystem),
@@ -167,7 +164,6 @@ function projectSemanticCoverage(
 ): SemanticCoverageProjection {
   return {
     contract: "crdd/semantic-coverage-pilot",
-    contractRevision: 0,
     stability: "pilot",
     meanings: [...graph.meaningsByKey.values()]
       .sort((left, right) => left.semanticKey.localeCompare(right.semanticKey))

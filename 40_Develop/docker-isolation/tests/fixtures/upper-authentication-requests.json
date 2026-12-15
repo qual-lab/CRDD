@@ -1,0 +1,555 @@
+{
+  "codex/status": {
+    "resources": [
+      {
+        "kind": "container",
+        "key": "probe",
+        "name": "crdd-auth-aaaaaaaaaaaaaaaa",
+        "ownershipLabel": "crdd.executor.authentication=aaaaaaaaaaaaaaaa",
+        "image": "sha256:488da14eb89a3ef587556f34ca6559d05f4f6abc5417689de236b20680dcdbb0",
+        "argv": [
+          "login",
+          "status"
+        ],
+        "environment": {
+          "HOME": "/provider-home",
+          "CODEX_HOME": "/provider-home"
+        },
+        "mounts": [
+          {
+            "source": "C:\\fixture\\home",
+            "target": "/provider-home",
+            "readOnly": true
+          }
+        ],
+        "network": null,
+        "networkAlias": null,
+        "user": "65534:65534",
+        "workingDirectory": null,
+        "entrypoint": null,
+        "tmpfsBytes": null,
+        "interactive": false,
+        "tty": false,
+        "init": false,
+        "seccomp": null
+      }
+    ],
+    "steps": [
+      {
+        "key": "create_probe",
+        "action": "create",
+        "resource": "probe",
+        "timeoutMs": 30000
+      },
+      {
+        "key": "start_probe_attached",
+        "action": "run",
+        "resource": "probe",
+        "mode": "captured",
+        "stdin": null,
+        "timeoutMs": 30000,
+        "stdoutLimitBytes": 1048576,
+        "stderrLimitBytes": 1048576,
+        "acceptedExitCodes": [
+          0,
+          1
+        ],
+        "deadlineOrigin": "request"
+      }
+    ],
+    "cleanupOrder": [
+      "probe"
+    ],
+    "setupTimeoutMs": 30000,
+    "unreceiptedAbsence": "observe",
+    "verifyLabelAbsence": false
+  },
+  "codex/login": {
+    "proxy": {
+      "resource": "proxy",
+      "clients": [
+        "login"
+      ],
+      "profile": "codex",
+      "token": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "additionalHosts": null,
+      "environmentMode": "https"
+    },
+    "resources": [
+      {
+        "kind": "network",
+        "key": "internal_network",
+        "name": "crdd-internal-aaaaaaaaaaaaaaaa",
+        "ownershipLabel": "crdd.executor.authentication=aaaaaaaaaaaaaaaa",
+        "internal": true
+      },
+      {
+        "kind": "network",
+        "key": "egress_network",
+        "name": "crdd-egress-aaaaaaaaaaaaaaaa",
+        "ownershipLabel": "crdd.executor.authentication=aaaaaaaaaaaaaaaa",
+        "internal": false
+      },
+      {
+        "kind": "container",
+        "key": "proxy",
+        "name": "crdd-proxy-aaaaaaaaaaaaaaaa",
+        "ownershipLabel": "crdd.executor.authentication=aaaaaaaaaaaaaaaa",
+        "image": "sha256:a43346cba61256663476196c0caee3977485666f7b2d955c562a20412b9ddd37",
+        "argv": [],
+        "environment": {},
+        "mounts": [],
+        "network": "internal_network",
+        "networkAlias": "proxy",
+        "user": "65534:65534",
+        "workingDirectory": null,
+        "entrypoint": null,
+        "tmpfsBytes": 16777216,
+        "interactive": false,
+        "tty": false,
+        "init": false,
+        "seccomp": null
+      },
+      {
+        "kind": "container",
+        "key": "login",
+        "name": "crdd-codex-aaaaaaaaaaaaaaaa",
+        "ownershipLabel": "crdd.executor.authentication=aaaaaaaaaaaaaaaa",
+        "image": "sha256:488da14eb89a3ef587556f34ca6559d05f4f6abc5417689de236b20680dcdbb0",
+        "argv": [
+          "login",
+          "--device-auth"
+        ],
+        "environment": {
+          "HOME": "/provider-home",
+          "CODEX_HOME": "/provider-home",
+          "TMPDIR": "/tmp"
+        },
+        "mounts": [
+          {
+            "source": "C:\\fixture\\home",
+            "target": "/provider-home",
+            "readOnly": false
+          }
+        ],
+        "network": "internal_network",
+        "networkAlias": null,
+        "user": "65534:65534",
+        "workingDirectory": "/work",
+        "entrypoint": null,
+        "tmpfsBytes": 33554432,
+        "interactive": true,
+        "tty": true,
+        "init": false,
+        "seccomp": null
+      },
+      {
+        "kind": "container",
+        "key": "probe",
+        "name": "crdd-auth-aaaaaaaaaaaaaaaa",
+        "ownershipLabel": "crdd.executor.authentication=aaaaaaaaaaaaaaaa",
+        "image": "sha256:488da14eb89a3ef587556f34ca6559d05f4f6abc5417689de236b20680dcdbb0",
+        "argv": [
+          "login",
+          "status"
+        ],
+        "environment": {
+          "HOME": "/provider-home",
+          "CODEX_HOME": "/provider-home"
+        },
+        "mounts": [
+          {
+            "source": "C:\\fixture\\home",
+            "target": "/provider-home",
+            "readOnly": true
+          }
+        ],
+        "network": null,
+        "networkAlias": null,
+        "user": "65534:65534",
+        "workingDirectory": null,
+        "entrypoint": null,
+        "tmpfsBytes": null,
+        "interactive": false,
+        "tty": false,
+        "init": false,
+        "seccomp": null
+      }
+    ],
+    "steps": [
+      {
+        "key": "create_internal_network",
+        "action": "create",
+        "resource": "internal_network",
+        "timeoutMs": 30000
+      },
+      {
+        "key": "create_egress_network",
+        "action": "create",
+        "resource": "egress_network",
+        "timeoutMs": 30000
+      },
+      {
+        "key": "create_proxy",
+        "action": "create",
+        "resource": "proxy",
+        "timeoutMs": 30000
+      },
+      {
+        "key": "connect_proxy_egress",
+        "action": "connect",
+        "resource": "proxy",
+        "network": "egress_network",
+        "timeoutMs": 30000
+      },
+      {
+        "key": "start_proxy",
+        "action": "run",
+        "resource": "proxy",
+        "mode": "detached",
+        "stdin": null,
+        "timeoutMs": 30000,
+        "stdoutLimitBytes": 1048576,
+        "stderrLimitBytes": 1048576,
+        "acceptedExitCodes": [
+          0
+        ],
+        "deadlineOrigin": "request"
+      },
+      {
+        "key": "create_login",
+        "action": "create",
+        "resource": "login",
+        "timeoutMs": 30000
+      },
+      {
+        "key": "start_login_attached",
+        "action": "run",
+        "resource": "login",
+        "mode": "interactive",
+        "stdin": null,
+        "timeoutMs": null,
+        "stdoutLimitBytes": 1048576,
+        "stderrLimitBytes": 1048576,
+        "acceptedExitCodes": [
+          0
+        ],
+        "deadlineOrigin": "request"
+      },
+      {
+        "key": "create_probe",
+        "action": "create",
+        "resource": "probe",
+        "timeoutMs": 30000
+      },
+      {
+        "key": "start_probe_attached",
+        "action": "run",
+        "resource": "probe",
+        "mode": "captured",
+        "stdin": null,
+        "timeoutMs": 30000,
+        "stdoutLimitBytes": 1048576,
+        "stderrLimitBytes": 1048576,
+        "acceptedExitCodes": [
+          0
+        ],
+        "deadlineOrigin": "request"
+      }
+    ],
+    "cleanupOrder": [
+      "probe",
+      "login",
+      "proxy",
+      "internal_network",
+      "egress_network"
+    ],
+    "setupTimeoutMs": 30000,
+    "unreceiptedAbsence": "observe",
+    "verifyLabelAbsence": false
+  },
+  "claude/status": {
+    "resources": [
+      {
+        "kind": "container",
+        "key": "probe",
+        "name": "crdd-auth-aaaaaaaaaaaaaaaa",
+        "ownershipLabel": "crdd.executor.authentication=aaaaaaaaaaaaaaaa",
+        "image": "sha256:e7f545542781ae10b7700e9222fb937300852d3e926dc4f9319ee0aa968cfcfc",
+        "argv": [
+          "auth",
+          "status",
+          "--json"
+        ],
+        "environment": {
+          "HOME": "/provider-home",
+          "DISABLE_AUTOUPDATER": "1",
+          "DISABLE_UPDATES": "1",
+          "DISABLE_TELEMETRY": "1",
+          "DISABLE_ERROR_REPORTING": "1",
+          "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+        },
+        "mounts": [
+          {
+            "source": "C:\\fixture\\home",
+            "target": "/provider-home",
+            "readOnly": true
+          }
+        ],
+        "network": null,
+        "networkAlias": null,
+        "user": "65534:65534",
+        "workingDirectory": null,
+        "entrypoint": null,
+        "tmpfsBytes": null,
+        "interactive": false,
+        "tty": false,
+        "init": false,
+        "seccomp": null
+      }
+    ],
+    "steps": [
+      {
+        "key": "create_probe",
+        "action": "create",
+        "resource": "probe",
+        "timeoutMs": 30000
+      },
+      {
+        "key": "start_probe_attached",
+        "action": "run",
+        "resource": "probe",
+        "mode": "captured",
+        "stdin": null,
+        "timeoutMs": 30000,
+        "stdoutLimitBytes": 1048576,
+        "stderrLimitBytes": 1048576,
+        "acceptedExitCodes": [
+          0,
+          1
+        ],
+        "deadlineOrigin": "request"
+      }
+    ],
+    "cleanupOrder": [
+      "probe"
+    ],
+    "setupTimeoutMs": 30000,
+    "unreceiptedAbsence": "observe",
+    "verifyLabelAbsence": false
+  },
+  "claude/login": {
+    "proxy": {
+      "resource": "proxy",
+      "clients": [
+        "login"
+      ],
+      "profile": "claude",
+      "token": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "additionalHosts": null,
+      "environmentMode": "https"
+    },
+    "resources": [
+      {
+        "kind": "network",
+        "key": "internal_network",
+        "name": "crdd-internal-aaaaaaaaaaaaaaaa",
+        "ownershipLabel": "crdd.executor.authentication=aaaaaaaaaaaaaaaa",
+        "internal": true
+      },
+      {
+        "kind": "network",
+        "key": "egress_network",
+        "name": "crdd-egress-aaaaaaaaaaaaaaaa",
+        "ownershipLabel": "crdd.executor.authentication=aaaaaaaaaaaaaaaa",
+        "internal": false
+      },
+      {
+        "kind": "container",
+        "key": "proxy",
+        "name": "crdd-proxy-aaaaaaaaaaaaaaaa",
+        "ownershipLabel": "crdd.executor.authentication=aaaaaaaaaaaaaaaa",
+        "image": "sha256:a43346cba61256663476196c0caee3977485666f7b2d955c562a20412b9ddd37",
+        "argv": [],
+        "environment": {},
+        "mounts": [],
+        "network": "internal_network",
+        "networkAlias": "proxy",
+        "user": "65534:65534",
+        "workingDirectory": null,
+        "entrypoint": null,
+        "tmpfsBytes": 16777216,
+        "interactive": false,
+        "tty": false,
+        "init": false,
+        "seccomp": null
+      },
+      {
+        "kind": "container",
+        "key": "login",
+        "name": "crdd-claude-aaaaaaaaaaaaaaaa",
+        "ownershipLabel": "crdd.executor.authentication=aaaaaaaaaaaaaaaa",
+        "image": "sha256:e7f545542781ae10b7700e9222fb937300852d3e926dc4f9319ee0aa968cfcfc",
+        "argv": [
+          "auth",
+          "login",
+          "--claudeai"
+        ],
+        "environment": {
+          "HOME": "/provider-home",
+          "DISABLE_AUTOUPDATER": "1",
+          "DISABLE_UPDATES": "1",
+          "DISABLE_TELEMETRY": "1",
+          "DISABLE_ERROR_REPORTING": "1",
+          "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+          "TMPDIR": "/tmp"
+        },
+        "mounts": [
+          {
+            "source": "C:\\fixture\\home",
+            "target": "/provider-home",
+            "readOnly": false
+          }
+        ],
+        "network": "internal_network",
+        "networkAlias": null,
+        "user": "65534:65534",
+        "workingDirectory": "/work",
+        "entrypoint": null,
+        "tmpfsBytes": 33554432,
+        "interactive": true,
+        "tty": true,
+        "init": false,
+        "seccomp": null
+      },
+      {
+        "kind": "container",
+        "key": "probe",
+        "name": "crdd-auth-aaaaaaaaaaaaaaaa",
+        "ownershipLabel": "crdd.executor.authentication=aaaaaaaaaaaaaaaa",
+        "image": "sha256:e7f545542781ae10b7700e9222fb937300852d3e926dc4f9319ee0aa968cfcfc",
+        "argv": [
+          "auth",
+          "status",
+          "--json"
+        ],
+        "environment": {
+          "HOME": "/provider-home",
+          "DISABLE_AUTOUPDATER": "1",
+          "DISABLE_UPDATES": "1",
+          "DISABLE_TELEMETRY": "1",
+          "DISABLE_ERROR_REPORTING": "1",
+          "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+        },
+        "mounts": [
+          {
+            "source": "C:\\fixture\\home",
+            "target": "/provider-home",
+            "readOnly": true
+          }
+        ],
+        "network": null,
+        "networkAlias": null,
+        "user": "65534:65534",
+        "workingDirectory": null,
+        "entrypoint": null,
+        "tmpfsBytes": null,
+        "interactive": false,
+        "tty": false,
+        "init": false,
+        "seccomp": null
+      }
+    ],
+    "steps": [
+      {
+        "key": "create_internal_network",
+        "action": "create",
+        "resource": "internal_network",
+        "timeoutMs": 30000
+      },
+      {
+        "key": "create_egress_network",
+        "action": "create",
+        "resource": "egress_network",
+        "timeoutMs": 30000
+      },
+      {
+        "key": "create_proxy",
+        "action": "create",
+        "resource": "proxy",
+        "timeoutMs": 30000
+      },
+      {
+        "key": "connect_proxy_egress",
+        "action": "connect",
+        "resource": "proxy",
+        "network": "egress_network",
+        "timeoutMs": 30000
+      },
+      {
+        "key": "start_proxy",
+        "action": "run",
+        "resource": "proxy",
+        "mode": "detached",
+        "stdin": null,
+        "timeoutMs": 30000,
+        "stdoutLimitBytes": 1048576,
+        "stderrLimitBytes": 1048576,
+        "acceptedExitCodes": [
+          0
+        ],
+        "deadlineOrigin": "request"
+      },
+      {
+        "key": "create_login",
+        "action": "create",
+        "resource": "login",
+        "timeoutMs": 30000
+      },
+      {
+        "key": "start_login_attached",
+        "action": "run",
+        "resource": "login",
+        "mode": "interactive",
+        "stdin": null,
+        "timeoutMs": null,
+        "stdoutLimitBytes": 1048576,
+        "stderrLimitBytes": 1048576,
+        "acceptedExitCodes": [
+          0
+        ],
+        "deadlineOrigin": "request"
+      },
+      {
+        "key": "create_probe",
+        "action": "create",
+        "resource": "probe",
+        "timeoutMs": 30000
+      },
+      {
+        "key": "start_probe_attached",
+        "action": "run",
+        "resource": "probe",
+        "mode": "captured",
+        "stdin": null,
+        "timeoutMs": 30000,
+        "stdoutLimitBytes": 1048576,
+        "stderrLimitBytes": 1048576,
+        "acceptedExitCodes": [
+          0
+        ],
+        "deadlineOrigin": "request"
+      }
+    ],
+    "cleanupOrder": [
+      "probe",
+      "login",
+      "proxy",
+      "internal_network",
+      "egress_network"
+    ],
+    "setupTimeoutMs": 30000,
+    "unreceiptedAbsence": "observe",
+    "verifyLabelAbsence": false
+  }
+}

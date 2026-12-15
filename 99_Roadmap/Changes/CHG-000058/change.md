@@ -67,7 +67,7 @@
 - [`27_Architecture.md`](<../../../27_Architecture.md>)
 - [`28_Implementation.md`](<../../../28_Implementation.md>)
 - [`29_Verification.md`](<../../../29_Verification.md>)
-- [`40_Develop/coordinator/bin/coordinator.ts`](<../../../40_Develop/coordinator/bin/coordinator.ts>)
+- [旧参照][`40_Develop/coordinator/bin/coordinator.ts`](<../../../40_Develop/coordinator/bin/coordinator.ts>)
 - `40_Develop/coordinator/runtime/project-runtime-design-traceability.json`（削除または旧Path）
 - [旧参照][`40_Develop/coordinator/src/core/project-runtime-design-traceability.ts`](<../../../40_Develop/coordinator/src/core/project-runtime-design-traceability.ts>)
 - [旧参照][`40_Develop/coordinator/src/security/claude-docker-runtime-adapter.ts`](<../../../40_Develop/coordinator/src/security/claude-docker-runtime-adapter.ts>)

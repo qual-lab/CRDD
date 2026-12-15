@@ -54,7 +54,7 @@
 
 さらに同じ署名版の`inspectRuntimeOwnedDockerTaskRecoveryState`を新しい読取り専用入口から実行し、exit 0、`completed`／`docker_task_runtime_state_clean`、手動回復不要、Docker回復IDなし、active bindingなしを確認した。今回の公開結果には`effectStateUnknown`が出力されていないため、`false`という実測値へ補完しない。具体的な対象資源の不存在観測と、未出力フィールドは別の事実である。
 
-同版の先行試行`public-cancellation-4f10201.result.json`は、signalが遅くTaskが通常完了したため、取消成功には数えない。発行された候補は正規の`candidate discard`で破棄済みと親が確認した。旧45ea2acの取消失敗と正規回復は[以前の結果](2026-08-31_Coordinator_Closure_Verification.md#public-task-cancellation-observation)に保持する。
+同版の先行試行`public-cancellation-4f10201.result.json`は、signalが遅くTaskが通常完了したため、取消成功には数えない。発行された候補は正規の`candidate discard`で破棄済みと親が確認した。旧45ea2acの取消失敗と正規回復は[旧参照][以前の結果](2026-08-31_Coordinator_Closure_Verification.md#public-task-cancellation-observation)に保持する。
 
 ## 根拠の再識別
 
@@ -80,7 +80,7 @@
 - 45ea2acの実務・是正1往復は当該旧版の結果として保持し、新版で再実行したとは記載しない。
 - 今回差分の限定独立確認は完了した。Runtime全体・工程強化・v0.18の完成評価、統合、Releaseは未完了。実測成功だけで採用・準拠・公開判断へ進めない。
 
-現在状態は[Quality Center](../01_Quality_Center.md)、変更と残件は[CHG-000015](../../90_Release/Changes/CHG-000015_Coordinator_Runtime_1_0.md#完成監査後の限定是正)と[CHG-000017](../../90_Release/Changes/CHG-000017_Tools_Coding_Standards.md#完成監査の現在表示と検証記録の是正)へ接続する。
+現在状態は[旧参照][Quality Center](../01_Quality_Center.md)、変更と残件は[旧参照][CHG-000015](../../90_Release/Changes/CHG-000015_Coordinator_Runtime_1_0.md#完成監査後の限定是正)と[旧参照][CHG-000017](../../90_Release/Changes/CHG-000017_Tools_Coding_Standards.md#完成監査の現在表示と検証記録の是正)へ接続する。
 
 ## 今回差分の独立確認
 
@@ -123,7 +123,7 @@
 
 4経路・復旧では開始／結果／完了の識別情報と結果Hashを照合した。保存要約の`null`／`unknown`は元結果にない値を補完しないための表示であり、各途中状態の成功を意味しない。実取消もProvider内部の準備完了、全取消タイミング、全Providerへの保証ではなく、公開結果にない`effectStateUnknown`を`false`へ補完しない。旧版の実務有用性を再測定したものでもない。
 
-今回閉じたのは変更後固定版の正式実測である。実装・試験の独立確認は[完成確認記録](2026-09-01_Coordinator_Completion_Review.md)を参照し、本追記と現在案内の限定独立確認は完了した。全体完成評価、統合・リリースは別に扱う。生記録・Host label・認証情報は公開文書へ転載しない。
+今回閉じたのは変更後固定版の正式実測である。実装・試験の独立確認は[旧参照][完成確認記録](2026-09-01_Coordinator_Completion_Review.md)を参照し、本追記と現在案内の限定独立確認は完了した。全体完成評価、統合・リリースは別に扱う。生記録・Host label・認証情報は公開文書へ転載しない。
 
 ### 再実測記録の限定確認
 

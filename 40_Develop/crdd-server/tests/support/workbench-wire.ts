@@ -12,6 +12,11 @@ import type {
   ManagementView,
 } from "../../src/session/access.ts";
 
+/** HTTPのcamelCase操作IDに対応する既存のMCP名を照合用に組み立てる。 @trace ERB-IT-021 */
+export function expectedMcpToolName(operationId: string): string {
+  return `crdd.${operationId.replace(/[A-Z]/gu, (letter) => `_${letter.toLowerCase()}`)}`;
+}
+
 /** 管理Wireの公開Identityを、操作で指定した値又は固定文法と照合する。 @trace ERB-IT-021 */
 function assertManagementId(value: unknown, kind: "repository" | "uuid"): void {
   assert.equal(typeof value, "string");
@@ -75,15 +80,7 @@ export function assertManagementResponse(
       const target = "repositoryId" in value ? "repositoryId" : "userId";
       assert.equal(
         keySets,
-        [
-          "status",
-          "operationId",
-          "revision",
-          "expectedRevision",
-          "publication",
-          "cleanupConfirmed",
-          target,
-        ]
+        ["status", "operationId", "revision", "expectedRevision", target]
           .sort()
           .join(","),
       );
@@ -93,8 +90,6 @@ export function assertManagementResponse(
           Number(value.expectedRevision) > 0,
       );
       assert.equal(value.revision, Number(value.expectedRevision) + 1);
-      assert.ok("publication" in value && value.publication === "confirmed");
-      assert.ok("cleanupConfirmed" in value && value.cleanupConfirmed === true);
       const result = value as Record<string, unknown>;
       assertManagementId(result.operationId, "uuid");
       if (target === "repositoryId")

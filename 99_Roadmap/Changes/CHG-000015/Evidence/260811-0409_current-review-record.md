@@ -2,7 +2,7 @@
 
 ## 現在状態
 
-- 変更トレース: [`CHG-000015`](../CHG-000015_Coordinator_Runtime_1_0.md)
+- 変更トレース: [旧参照][`CHG-000015`](../CHG-000015_Coordinator_Runtime_1_0.md)
 - 固定本文の状態: `Draft`／初回実装Gate（固定時点の履歴）
 - 現在の処置: passive preflightと安全な一時領域cleanupの独立確認完了
 - Runtime状態: `Implementation Candidate`
@@ -24,9 +24,9 @@
 
 | Evidence | SHA-256 | 用途 |
 |---|---|---|
-| [`CHG-000015_Agent_Security_Review_0e63c80.md`](CHG-000015_Agent_Security_Review_0e63c80.md) | `CCAD692A7D9E07C8913B9026F214272EE6B03B7969CCF4FFCC3E77D39831310B` | Agent／Architecture／Security Review |
-| [`CHG-000015_Document_Audit_0e63c80.md`](CHG-000015_Document_Audit_0e63c80.md) | `220A23509233903ED409759EE963D4CA0B5CB5E24C6BBF819809728F3A35AF85` | Document Audit |
-| [`CHG-000015_Gap_Conformance_Audit_0e63c80.md`](CHG-000015_Gap_Conformance_Audit_0e63c80.md) | `91C83AE2AA495FE7B05CC6176238B50CE4A43361818857ABC596B9C42610C0D1` | Gap／Impact＋Conformance境界監査 |
+| [旧参照][`CHG-000015_Agent_Security_Review_0e63c80.md`](CHG-000015_Agent_Security_Review_0e63c80.md) | `CCAD692A7D9E07C8913B9026F214272EE6B03B7969CCF4FFCC3E77D39831310B` | Agent／Architecture／Security Review |
+| [旧参照][`CHG-000015_Document_Audit_0e63c80.md`](CHG-000015_Document_Audit_0e63c80.md) | `220A23509233903ED409759EE963D4CA0B5CB5E24C6BBF819809728F3A35AF85` | Document Audit |
+| [旧参照][`CHG-000015_Gap_Conformance_Audit_0e63c80.md`](CHG-000015_Gap_Conformance_Audit_0e63c80.md) | `91C83AE2AA495FE7B05CC6176238B50CE4A43361818857ABC596B9C42610C0D1` | Gap／Impact＋Conformance境界監査 |
 
 ## 統合結果
 

@@ -1,8 +1,8 @@
 # CHG-000036 署名済みAppContainer往復検証記録（f5f25179）
 
-- 対象変更: [`CHG-000036`](../CHG-000036_AppContainer_Provision_Worker_Candidate.md)
+- 対象変更: [旧参照][`CHG-000036`](../CHG-000036_AppContainer_Provision_Worker_Candidate.md)
 - 記録種別: `implementation_and_verification_run`
-- 直前の記録: [`38f6a310`記録](CHG-000036_Verification_Run_Record_38f6a310.md)
+- 直前の記録: [旧参照][`38f6a310`記録](CHG-000036_Verification_Run_Record_38f6a310.md)
 - 実行日: 2026-08-24（Asia/Tokyo）
 - 固定Git commit: `f5f251794f00ff85fdee098203bf8744a8a67983`
 - 固定Git tree: `9d99d2a20f9f381120c638dad9074a08bb55e3cc`

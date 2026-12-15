@@ -16,7 +16,6 @@ import {
 import {
   absent,
   encodeRecord,
-  finishMatchingWorkPublication,
   publish,
   sameWorkFile,
   workFileIdentity,
@@ -32,13 +31,14 @@ import {
 } from "../store/lock.ts";
 import {
   canPrepareWorkMaintenanceStorage,
-  confirmWorkFormat,
   directoryIdentity,
-  isWorkCutoverUnconfirmed,
+  isStoragePlaceholder,
+  isUnpreparedWorks,
+  isWorkStorageUnconfirmed,
   observePreparedWorkStore,
   observeWorkPreparationDirectories,
-  workFormat,
-  workFormatName,
+  readStorageNames,
+  readWorkRecordDirectories,
 } from "../store/observation.ts";
 import {
   type Blocked,
@@ -108,12 +108,11 @@ function workspacePreparationHasOnly(
   workspaces: string,
   expected: "direct" | "direct.pending",
 ) {
-  return fs.readdirSync(workspaces).every((name) => {
-    if (name === expected) return true;
-    if (name !== ".gitkeep") return false;
-    const marker = fs.lstatSync(path.join(workspaces, name));
-    return marker.isFile() && marker.nlink === 1 && marker.size === 0;
-  });
+  return fs
+    .readdirSync(workspaces)
+    .every(
+      (name) => name === expected || isStoragePlaceholder(workspaces, name),
+    );
 }
 
 /** 初回作成は空の準備途中だけを補完する。作業・途中版・観測不能を空とみなさない。 */
@@ -122,7 +121,6 @@ function canPrepareFirstWorkWrite(
   works: string,
   workspaces: string,
   direct: string,
-  allowFormatCandidate = false,
 ) {
   try {
     if (!absent(area)) directoryIdentity(area);
@@ -130,7 +128,7 @@ function canPrepareFirstWorkWrite(
     if (!absent(recovery)) {
       directoryIdentity(recovery);
       if (
-        fs.readdirSync(recovery).some((name) => {
+        readStorageNames(recovery).some((name) => {
           if (!name.startsWith("work-write.")) return true;
           const owners = readWriteRecoveryRecordName(name);
           return !!owners.taskId || !!owners.objectiveId || owners.pending;
@@ -138,24 +136,7 @@ function canPrepareFirstWorkWrite(
       )
         return false;
     }
-    const workDirectories = new Set(["tasks", "objectives", "decisions"]);
-    if (!absent(works)) {
-      directoryIdentity(works);
-      for (const entry of fs.readdirSync(works)) {
-        if (entry === workFormatName) {
-          confirmWorkFormat(works);
-          continue;
-        }
-        if (allowFormatCandidate && entry === `${workFormatName}.pending`) {
-          if (!absent(path.join(works, workFormatName))) return false;
-          continue;
-        }
-        if (!workDirectories.has(entry)) return false;
-        const directory = path.join(works, entry);
-        directoryIdentity(directory);
-        if (fs.readdirSync(directory).length !== 0) return false;
-      }
-    }
+    if (!absent(works) && !isUnpreparedWorks(area)) return false;
     if (!absent(workspaces)) {
       directoryIdentity(workspaces);
       if (!workspacePreparationHasOnly(workspaces, "direct")) return false;
@@ -171,42 +152,6 @@ function canPrepareFirstWorkWrite(
   } catch {
     return false;
   }
-}
-
-/** 初回にだけ生じる標準形式の途中版を、通常受付と分けて明示回復する。 */
-function observeInitialFormatPublication(
-  area: string,
-  works: string,
-  workspaces: string,
-  direct: string,
-) {
-  const file = path.join(works, workFormatName);
-  const pending = `${file}.pending`;
-  if (absent(pending) || !absent(file)) return null;
-  const markIdentity = workFileIdentity(pending);
-  const identities = [area, works].map(directoryIdentity);
-  const optional = [workspaces, path.join(area, "recovery")].map(
-    (item) => [item, absent(item) ? null : directoryIdentity(item)] as const,
-  );
-  const canFinish = () =>
-    directoryIdentity(area) === identities[0] &&
-    directoryIdentity(works) === identities[1] &&
-    optional.every(([item, identity]) =>
-      identity === null ? absent(item) : directoryIdentity(item) === identity,
-    ) &&
-    absent(direct) &&
-    absent(`${direct}.pending`) &&
-    fs
-      .readdirSync(works)
-      .every(
-        (name) =>
-          name === workFormatName || name === `${workFormatName}.pending`,
-      ) &&
-    canPrepareFirstWorkWrite(area, works, workspaces, direct, true);
-  return canFinish() &&
-    sameWorkFile(pending, markIdentity, encodeRecord(workFormat))
-    ? { file, markIdentity, canFinish }
-    : null;
 }
 
 /**
@@ -240,25 +185,24 @@ export function prepareWorkStorage(
       confirmFirstPlacement?.(false) === false)
   )
     return blocked("storage_unavailable");
-  let formatPublication: ReturnType<typeof observeInitialFormatPublication> =
-    null;
-  if (mode === "recover_direct") {
+  const recoverQueue = mode === "recover_direct";
+  if (recoverQueue) {
     try {
-      for (const directory of [area, path.join(area, "lock"), works])
-        directoryIdentity(directory);
-      formatPublication = observeInitialFormatPublication(
+      for (const directory of [
         area,
+        path.join(area, "lock"),
         works,
         workspaces,
-        direct,
-      );
-      if (!formatPublication) {
-        directoryIdentity(workspaces);
-        directoryIdentity(pending);
-        confirmWorkFormat(works);
-        if (isWorkCutoverUnconfirmed(root) || !absent(direct))
-          return blocked("storage_unavailable");
-      }
+        pending,
+      ])
+        directoryIdentity(directory);
+      // 空の印以外の未知の名前が`works/`に残る場合も、初回の途中とはみなさない。
+      if (
+        isWorkStorageUnconfirmed(root) ||
+        !absent(direct) ||
+        !isUnpreparedWorks(area)
+      )
+        return blocked("storage_unavailable");
     } catch {
       return blocked("storage_unavailable");
     }
@@ -304,16 +248,22 @@ export function prepareWorkStorage(
         confirmFirstPlacement?.(true) === false)
     )
       throw new Error("work_storage_already_used");
-    const recoverQueue = mode === "recover_direct" && !formatPublication;
     if (
       recoverQueue &&
       (absent(works) ||
         !absent(direct) ||
         absent(pending) ||
-        isWorkCutoverUnconfirmed(root))
+        isWorkStorageUnconfirmed(root) ||
+        !isUnpreparedWorks(area))
     )
       throw new Error("work_direct_queue_unconfirmed");
-    if (mode !== "recover_direct" && absent(works)) {
+    // ひな型の空の子領域・印だけの`works/`も、未作成と同じく初回の準備を行う。
+    if (
+      mode !== "recover_direct" &&
+      isUnpreparedWorks(area) &&
+      absent(direct) &&
+      absent(pending)
+    ) {
       if (prepareDirectory) {
         const placement =
           mode === "first_write"
@@ -329,43 +279,19 @@ export function prepareWorkStorage(
           throw new Error("work_storage_ownership_unconfirmed");
       }
       assertCurrent();
-      effectIssued = true;
-      fs.mkdirSync(works, { mode: 0o700 });
+      if (absent(works)) {
+        effectIssued = true;
+        fs.mkdirSync(works, { mode: 0o700 });
+      }
     }
     const ownership = directoryIdentity(works);
-    const formatFile = path.join(works, workFormatName);
-    if (formatPublication) {
-      const format = formatPublication;
-      finishMatchingWorkPublication(
-        format.file,
-        null,
-        workFormat,
-        () => {
-          assertCurrent();
-          return format.canFinish();
-        },
-        () => {
-          effectIssued = true;
-        },
-        { before: null, pending: format.markIdentity },
-      );
-    } else if (mode !== "recover_direct" && absent(formatFile)) {
-      const canPublish = () => {
-        assertCurrent();
-        return directoryIdentity(works) === ownership;
-      };
-      effectIssued = true;
-      publish(formatFile, null, workFormat, canPublish);
-    }
-    confirmWorkFormat(works);
+    readWorkRecordDirectories(works);
     if (absent(direct)) {
       assertCurrent();
       const tasks = path.join(works, "tasks");
-      const objectives = path.join(works, "objectives");
-      const decisions = path.join(works, "decisions");
       if (!recoverQueue && !absent(tasks)) {
         directoryIdentity(tasks);
-        if (fs.readdirSync(tasks).length !== 0)
+        if (readStorageNames(tasks).length !== 0)
           throw new Error("work_direct_queue_unconfirmed");
       }
       if (!recoverQueue && absent(workspaces)) {
@@ -381,47 +307,64 @@ export function prepareWorkStorage(
         fs.mkdirSync(pending, { mode: 0o700 });
       }
       const preparedDirect = directoryIdentity(pending);
+      // 回復では定義の子領域を作らない。ひな型の空の子領域（空の印だけ）は同じ実体のまま許す。
+      const templateDefinitions = new Map(
+        (recoverQueue ? readWorkRecordDirectories(works) : []).map(
+          (directory) => [directory, directoryIdentity(directory)] as const,
+        ),
+      );
       const check = () => {
         assertCurrent();
+        const definitions = readWorkRecordDirectories(works);
         return (
           directoryIdentity(works) === ownership &&
           directoryIdentity(workspaces) === parent &&
           directoryIdentity(pending) === preparedDirect &&
+          workspacePreparationHasOnly(workspaces, "direct.pending") &&
           absent(direct) &&
           (!recoverQueue ||
-            (absent(tasks) &&
-              absent(objectives) &&
-              absent(decisions) &&
+            (isUnpreparedWorks(area) &&
+              definitions.length === templateDefinitions.size &&
+              definitions.every(
+                (directory) =>
+                  templateDefinitions.get(directory) ===
+                    directoryIdentity(directory) &&
+                  readStorageNames(directory).length === 0,
+              ) &&
+              !isWorkStorageUnconfirmed(root) &&
               (recoveryIdentity === null
                 ? absent(recovery)
                 : directoryIdentity(recovery) === recoveryIdentity)))
         );
       };
       const queue = path.join(pending, "queue.json");
-      if (recoverQueue) {
-        const version = workFileIdentity(queue);
-        const empty = encodeRecord([]);
-        const contents = fs.readdirSync(pending);
-        if (
-          !workspacePreparationHasOnly(workspaces, "direct.pending") ||
-          contents.length !== 1 ||
-          contents[0] !== "queue.json" ||
-          !sameWorkFile(queue, version, empty) ||
-          !check()
-        )
-          throw new Error("work_direct_queue_unconfirmed");
-        effectIssued = true;
-        fs.renameSync(pending, direct);
-        if (
-          directoryIdentity(direct) !== preparedDirect ||
-          !sameWorkFile(path.join(direct, "queue.json"), version, empty)
-        )
-          throw new Error("work_direct_queue_unconfirmed");
-      } else {
-        publish(queue, null, [], check);
-        if (!check()) throw new Error("work_direct_queue_unconfirmed");
-        fs.renameSync(pending, direct);
-      }
+      let queueIdentity: string | undefined;
+      if (recoverQueue) queueIdentity = workFileIdentity(queue);
+      else
+        publish(queue, null, [], check, undefined, (identity) => {
+          queueIdentity = identity;
+        });
+      const empty = encodeRecord([]);
+      const containsOnlyQueue = (directory: string) => {
+        const contents = fs.readdirSync(directory);
+        return contents.length === 1 && contents[0] === "queue.json";
+      };
+      if (
+        !queueIdentity ||
+        !check() ||
+        !containsOnlyQueue(pending) ||
+        !sameWorkFile(queue, queueIdentity, empty)
+      )
+        throw new Error("work_direct_queue_unconfirmed");
+      effectIssued = true;
+      fs.renameSync(pending, direct);
+      if (
+        directoryIdentity(direct) !== preparedDirect ||
+        !containsOnlyQueue(direct) ||
+        !workspacePreparationHasOnly(workspaces, "direct") ||
+        !sameWorkFile(path.join(direct, "queue.json"), queueIdentity, empty)
+      )
+        throw new Error("work_direct_queue_unconfirmed");
     }
     if (mode === "recover_direct" && !effectIssued)
       throw new Error("work_direct_queue_unconfirmed");
@@ -457,7 +400,7 @@ export function prepareWorkStorage(
         ([directory, identity]) => directoryIdentity(directory) === identity,
       );
     if (matchesPreparedDirectories()) {
-      confirmWorkFormat(works);
+      readWorkRecordDirectories(works);
       if (capturePreparedStore) {
         const store = observePreparedWorkStore(root);
         assertCurrent();
@@ -541,9 +484,12 @@ export function isEmptyUnpreparedWorkStorage(area: string) {
   const recovery = path.join(area, "recovery");
   const locks = path.join(area, "lock");
   if (
-    !absent(works) ||
+    !isUnpreparedWorks(area) ||
     !absent(direct) ||
-    !absent(recovery) ||
+    !(
+      absent(recovery) ||
+      (!!directoryIdentity(recovery) && readStorageNames(recovery).length === 0)
+    ) ||
     !canPrepareFirstWorkWrite(area, works, workspaces, direct)
   )
     return false;

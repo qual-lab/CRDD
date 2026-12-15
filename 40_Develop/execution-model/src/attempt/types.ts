@@ -12,7 +12,7 @@ import type {
 
 /**
  * 試行を開始した利用者。引渡しと起動直前に、この利用者が今も書込み可能かを判定する。
- * 共有では、本人の利用者IDに加え、アカウントの紐付けとリポジトリ登録を記録する。
+ * 共有では、本人の利用者IDに加え、元のGitHub連携と受付時のリポジトリ登録の世代を記録する。
  * 資格情報は含めない。
  */
 export type WorkRequester =
@@ -21,7 +21,9 @@ export type WorkRequester =
       kind: "shared";
       principalId: string;
       accountBindingId: string;
+      gitHubBindingId: string;
       repositoryBindingId: string;
+      repositoryRegistrationId: string;
     }>;
 
 /** 試行の独立レビューを、指摘の本文や実行権限を含めず記録する。 */
@@ -41,13 +43,19 @@ export type WorkReviewFinding = Readonly<{
     | "security_or_authority_defect";
   criterionNumber: number;
   message: string;
-  messageSha256: string;
 }>;
 
 export type WorkReviewDetails = Readonly<{
   summary: string;
   findings: readonly WorkReviewFinding[];
 }>;
+
+/**
+ * 実行役のAIが作業を完了できなかったと報告した事実。
+ * summaryは機密検査を通ったAI由来の理由の本文で、検査を通らなかった場合は持たない。
+ * 認可済みの個別照会だけに返し、指示や実行権限としては扱わない。
+ */
+export type WorkExecutorFailure = Readonly<{ summary?: string }>;
 
 export type WorkReviewWait = Readonly<{
   decisionId: string;
@@ -88,8 +96,8 @@ export type WorkTechnicalLock = Readonly<{
 export type WorkAttempt = Readonly<{
   id: string;
   workspaceId: string;
-  /** 開始者。記録がない試行は旧形式として扱い、取り出しで失効として閉じる。 */
-  requester?: WorkRequester;
+  /** 開始者。起動直前にこの本人の現在の権限を確かめる。 */
+  requester: WorkRequester;
   state: "accepted" | "dispatching" | "paused" | "terminal";
   launchGeneration?: string;
   launchProcess?: WorkProcessIdentity;
@@ -117,6 +125,8 @@ export type WorkAttempt = Readonly<{
   reviewStop?: WorkReviewStop;
   reviewRejected?: true;
   reviewResume?: WorkReviewResume;
+  /** 実行役が失敗を報告して止まった試行。terminal／failedだけに付く。 */
+  executorFailure?: WorkExecutorFailure;
   /**
    * 起動できなかった、又は起動直前に止まった理由のコード。terminal／failedだけに付く。
    * 語彙は利用側が所有し、ここでは形式だけを保証する。

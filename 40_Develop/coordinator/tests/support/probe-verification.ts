@@ -27,18 +27,51 @@ import {
   getOwnedHostRecoveryId,
 } from "../../src/lifecycle/host.ts";
 
+/** コンテナ回収が照合する三つの識別値。 @trace ARCH-000008 */
+interface ProbeCleanupIdentity {
+  readonly id: string;
+  readonly name: string;
+  readonly ownershipLabel: string;
+}
+
+/** 手動検証器が使用するDocker操作。保存とHostの清掃は含めない。 @trace ARCH-000008 */
+export interface ProbeVerificationDockerOperations {
+  readonly createDockerProbeRuntimeBinding: typeof createDockerProbeRuntimeBinding;
+  readonly observeDockerProbeEngine: typeof observeDockerProbeEngine;
+  readonly createDockerProbeContainer: typeof createDockerProbeContainer;
+  readonly runDockerProbeCancellation: typeof runDockerProbeCancellation;
+  readonly startDockerProbeResidue: typeof startDockerProbeResidue;
+  readonly describeDockerProbeConfiguration: (
+    ...input: Parameters<typeof describeDockerProbeConfiguration>
+  ) => ProbeCleanupIdentity;
+  readonly cleanupDockerContainer: (
+    binding: ReturnType<typeof createDockerProbeRuntimeBinding>,
+    configuration: ProbeCleanupIdentity,
+  ) => Readonly<{ confirmed: boolean; reason: string }>;
+}
+
+const dockerProbeOperations: ProbeVerificationDockerOperations = {
+  createDockerProbeRuntimeBinding,
+  observeDockerProbeEngine,
+  createDockerProbeContainer,
+  runDockerProbeCancellation,
+  startDockerProbeResidue,
+  describeDockerProbeConfiguration,
+  cleanupDockerContainer,
+};
+
 /**
- * docker-isolationで使用するDynamic Fake Provider Recoverable Residue 結果の値契約を定義する。
+ * docker-isolationで使用する模擬Providerの回収対象作成結果の値契約を定義する。
  *
- * @responsibility Dynamic Fake Provider Recoverable Residue 結果のProperty、Identity、状態制約を型境界として所有する。
+ * @responsibility 模擬Providerの回収対象作成結果のProperty、Identity、状態制約を型境界として所有する。
  * @trace ARCH-000008
- * @shape DynamicFakeProviderRecoverableResidueResultが表すProperty、識別子およびRelationを型として固定する。
- * @invariant DynamicFakeProviderRecoverableResidueResultで宣言した値と責務の対応を維持する。
- * @boundary N/A: DynamicFakeProviderRecoverableResidueResultの宣言は外部境界を開かない。
- * @security DynamicFakeProviderRecoverableResidueResultはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @compatibility DynamicFakeProviderRecoverableResidueResultの利用側は宣言済みPropertyと型制約だけへ依存する。
+ * @shape SimulatedProviderRecoverableResidueResultが表すProperty、識別子およびRelationを型として固定する。
+ * @invariant SimulatedProviderRecoverableResidueResultで宣言した値と責務の対応を維持する。
+ * @boundary N/A: SimulatedProviderRecoverableResidueResultの宣言は外部境界を開かない。
+ * @security SimulatedProviderRecoverableResidueResultはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
+ * @compatibility SimulatedProviderRecoverableResidueResultの利用側は宣言済みPropertyと型制約だけへ依存する。
  */
-export type DynamicFakeProviderRecoverableResidueResult = Readonly<{
+export type SimulatedProviderRecoverableResidueResult = Readonly<{
   status: "ready" | "blocked";
   reason: string;
   recoveryId: string | null;
@@ -53,17 +86,17 @@ export type DynamicFakeProviderRecoverableResidueResult = Readonly<{
 }>;
 
 /**
- * docker-isolationで使用するDynamic Fake Provider Cancellation 結果の値契約を定義する。
+ * docker-isolationで使用する模擬Providerの取消結果の値契約を定義する。
  *
- * @responsibility Dynamic Fake Provider Cancellation 結果のProperty、Identity、状態制約を型境界として所有する。
+ * @responsibility 模擬Providerの取消結果のProperty、Identity、状態制約を型境界として所有する。
  * @trace ARCH-000008
- * @shape DynamicFakeProviderCancellationResultが表すProperty、識別子およびRelationを型として固定する。
- * @invariant DynamicFakeProviderCancellationResultで宣言した値と責務の対応を維持する。
- * @boundary N/A: DynamicFakeProviderCancellationResultの宣言は外部境界を開かない。
- * @security DynamicFakeProviderCancellationResultはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @compatibility DynamicFakeProviderCancellationResultの利用側は宣言済みPropertyと型制約だけへ依存する。
+ * @shape SimulatedProviderCancellationResultが表すProperty、識別子およびRelationを型として固定する。
+ * @invariant SimulatedProviderCancellationResultで宣言した値と責務の対応を維持する。
+ * @boundary N/A: SimulatedProviderCancellationResultの宣言は外部境界を開かない。
+ * @security SimulatedProviderCancellationResultはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
+ * @compatibility SimulatedProviderCancellationResultの利用側は宣言済みPropertyと型制約だけへ依存する。
  */
-export type DynamicFakeProviderCancellationResult = Readonly<{
+export type SimulatedProviderCancellationResult = Readonly<{
   status: "verified" | "candidate" | "blocked";
   reason: string;
   cancellationRequested: boolean;
@@ -188,7 +221,7 @@ function isolationProbeErrorMessage(error: unknown): string | null {
  * @responsibility cancellation Blockedの導出に必要な入力、判定規則、返却結果の境界を所有する。
  * @trace ARCH-000008
  * @input reason: string
- * @returns DynamicFakeProviderCancellationResultを返す。
+ * @returns SimulatedProviderCancellationResultを返す。
  * @precondition 「reason: string」がcancellationBlockedの入力契約を満たす。
  * @postcondition cancellationBlockedの責務を完了した結果だけを返す。
  * @effect N/A: cancellationBlockedは入力と局所値だけを扱い、外部または共有Effectを発行しない。
@@ -200,7 +233,7 @@ function isolationProbeErrorMessage(error: unknown): string | null {
  */
 function cancellationBlocked(
   reason: string,
-): DynamicFakeProviderCancellationResult {
+): SimulatedProviderCancellationResult {
   return Object.freeze({
     status: "blocked",
     reason,
@@ -253,11 +286,11 @@ function normalizeCancellationFailure(error: unknown): string {
     "docker_cli_untrusted",
     "docker_container_identity_unknown",
     "docker_container_security_profile_mismatch",
-    "dynamic_fake_provider_cancellation_ready_unconfirmed",
-    "dynamic_fake_provider_cancellation_not_requested",
-    "dynamic_fake_provider_cancellation_grace_exceeded",
-    "dynamic_fake_provider_cancellation_acknowledgement_invalid",
-    "dynamic_fake_provider_cancellation_termination_invalid",
+    "simulated_provider_cancellation_ready_unconfirmed",
+    "simulated_provider_cancellation_not_requested",
+    "simulated_provider_cancellation_grace_exceeded",
+    "simulated_provider_cancellation_acknowledgement_invalid",
+    "simulated_provider_cancellation_termination_invalid",
     "owned_operation_mount_identity_required",
     "owned_operation_mount_capability_required",
     "owned_operation_mount_replaced",
@@ -265,7 +298,7 @@ function normalizeCancellationFailure(error: unknown): string {
   const message = isolationProbeErrorMessage(error);
   return message && known.has(message)
     ? message
-    : "dynamic_fake_provider_cancellation_verification_failed";
+    : "simulated_provider_cancellation_verification_failed";
 }
 
 /**
@@ -308,20 +341,17 @@ function normalizeFailure(
  */
 function createProbeRecording(owned: unknown) {
   const probe = bindOwnedIsolationProbe(owned);
-  const { mounts } = probe.read();
+  // 記録の初回観測に失敗した場合は、記録の準備前として扱う（Host清掃へ進まない）。
+  probe.read();
   let submitted = false;
   const save = (
     event: "submission" | "receipt",
     target: ResourceTarget<"snapshot">,
   ) => {
     const current = probe.read();
-    if (
-      target.managementDirectory !== current.mounts.management ||
-      target.unreceiptedAbsence !== "retain"
-    )
+    if (target.unreceiptedAbsence !== "retain")
       throw Error("docker_probe_recovery_boundary_failed");
     const {
-      managementDirectory: _directory,
       resources: snapshot,
       previouslyAbsent: _absent,
       ...cleanup
@@ -340,7 +370,6 @@ function createProbeRecording(owned: unknown) {
     current: () => probe.read().mounts,
     submitted: () => submitted,
     notifications: {
-      managementDirectory: mounts.management,
       onSubmitting: (target: ResourceTarget<"snapshot">) => {
         save("submission", target);
         submitted = true;
@@ -387,27 +416,30 @@ function saveProbeAbsence(
  * @trace ERB-IT-004
  * @effect 明示的な試験実行時だけDocker・EM・自己所有Hostへ作用する。
  */
-export async function runDynamicFakeProviderCancellationVerification(
+export async function runSimulatedProviderCancellationVerification(
   owned: unknown,
-): Promise<DynamicFakeProviderCancellationResult> {
+  docker = dockerProbeOperations,
+): Promise<SimulatedProviderCancellationResult> {
   const probeId = randomUUID(),
     recoveryId = getOwnedHostRecoveryId(owned);
-  const recording = createProbeRecording(owned);
-  let base = {
+  let base: SimulatedProviderCancellationResult = {
     ...cancellationBlocked(
-      "dynamic_fake_provider_cancellation_verification_failed",
+      "simulated_provider_cancellation_verification_failed",
     ),
     retainOperationDirectories: true,
     recoveryId,
     manualRecoveryRequired: true,
-  } as DynamicFakeProviderCancellationResult;
+    cleanup: "unconfirmed",
+  };
+  let recording: ReturnType<typeof createProbeRecording> | undefined;
   let creationAttempted = false;
   try {
+    recording = createProbeRecording(owned);
     const mounts = recording.current();
-    const cli = createDockerProbeRuntimeBinding(mounts.management, mounts);
-    if (!observeDockerProbeEngine(cli))
+    const cli = docker.createDockerProbeRuntimeBinding(mounts);
+    if (!docker.observeDockerProbeEngine(cli))
       throw Error("docker_backend_platform_unsupported");
-    const created = createDockerProbeContainer(
+    const created = docker.createDockerProbeContainer(
       cli,
       "cancellation",
       probeId,
@@ -417,7 +449,7 @@ export async function runDynamicFakeProviderCancellationVerification(
     creationAttempted = recording.submitted();
     if (created.status !== "confirmed")
       throw Error("docker_container_identity_unknown");
-    const facts = await runDockerProbeCancellation(
+    const facts = await docker.runDockerProbeCancellation(
       cli,
       { id: created.id, probeId },
       recording.current(),
@@ -432,11 +464,11 @@ export async function runDynamicFakeProviderCancellationVerification(
         facts.attachProcessTerminationRequestCount,
     };
     if (!facts.attachProcessTerminationObserved)
-      throw Error("dynamic_fake_provider_attach_termination_unconfirmed");
+      throw Error("simulated_provider_attach_termination_unconfirmed");
     const currentMounts = recording.current();
-    const cleanup = cleanupDockerContainer(
+    const cleanup = docker.cleanupDockerContainer(
       cli,
-      describeDockerProbeConfiguration(
+      docker.describeDockerProbeConfiguration(
         "cancellation",
         { id: created.id, probeId },
         currentMounts,
@@ -457,7 +489,7 @@ export async function runDynamicFakeProviderCancellationVerification(
       ...base,
       status: verified ? "verified" : "blocked",
       reason: verified
-        ? "dynamic_fake_provider_cancellation_verified"
+        ? "simulated_provider_cancellation_verified"
         : facts.reason,
       containerAbsenceVerified: true,
       hostCleanupVerified: true,
@@ -472,7 +504,7 @@ export async function runDynamicFakeProviderCancellationVerification(
       status: "blocked",
       reason: normalizeCancellationFailure(error),
     };
-    if (!recording.submitted()) {
+    if (recording?.submitted() === false) {
       try {
         cleanupOwnedOperationDirectories(owned);
         base = {
@@ -491,7 +523,7 @@ export async function runDynamicFakeProviderCancellationVerification(
   return Object.freeze({
     ...base,
     diagnosticDockerContainerEffectIssued:
-      creationAttempted || recording.submitted(),
+      creationAttempted || recording?.submitted() === true,
     diagnosticFilesystemEffectIssued: true,
   });
 }
@@ -502,18 +534,19 @@ export async function runDynamicFakeProviderCancellationVerification(
  * @trace ERB-IT-004
  * @effect 明示的な試験実行時だけ固定Containerを作成・開始する。自動回収しない。
  */
-export function createDynamicFakeProviderRecoverableResidue(
+export function createSimulatedProviderRecoverableResidue(
   owned: unknown,
-): DynamicFakeProviderRecoverableResidueResult {
+  docker = dockerProbeOperations,
+): SimulatedProviderRecoverableResidueResult {
   const probeId = randomUUID(),
     recoveryId = getOwnedHostRecoveryId(owned);
   const recording = createProbeRecording(owned);
   try {
     const mounts = recording.current();
-    const cli = createDockerProbeRuntimeBinding(mounts.management, mounts);
-    if (!observeDockerProbeEngine(cli))
+    const cli = docker.createDockerProbeRuntimeBinding(mounts);
+    if (!docker.observeDockerProbeEngine(cli))
       throw Error("docker_backend_platform_unsupported");
-    const created = createDockerProbeContainer(
+    const created = docker.createDockerProbeContainer(
       cli,
       "cancellation",
       probeId,
@@ -522,14 +555,14 @@ export function createDynamicFakeProviderRecoverableResidue(
     );
     if (created.status !== "confirmed")
       throw Error("docker_container_identity_unknown");
-    startDockerProbeResidue(
+    docker.startDockerProbeResidue(
       cli,
       { id: created.id, probeId },
       recording.current(),
     );
     return Object.freeze({
       status: "ready",
-      reason: "dynamic_fake_provider_recoverable_residue_ready",
+      reason: "simulated_provider_recoverable_residue_ready",
       recoveryId,
       manualRecoveryRequired: true,
       containerRunning: true,
@@ -554,7 +587,7 @@ export function createDynamicFakeProviderRecoverableResidue(
       status: "blocked",
       reason: normalizeFailure(
         error,
-        "dynamic_fake_provider_recoverable_residue_failed",
+        "simulated_provider_recoverable_residue_failed",
       ),
       recoveryId: retained ? recoveryId : null,
       manualRecoveryRequired: retained,

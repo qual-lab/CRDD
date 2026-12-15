@@ -98,30 +98,51 @@ export function applyRecord(
 }
 
 /**
- * 未完了・unknown・未解決と参照Groupを保護し、専有集合の期限整理を行う。
- * @precondition 検査済み集合と保存Ownerが一度確定した期限を受ける。同じLock区間でのみ使う。
- * @effect 渡された集合だけを変更する。File削除やGroupの子の終了確定は行わない。
+ * 期限切れの日Fileに最新行がある記録のうち、残す必要があるものを選ぶ。
+ * 未完了・未解決・unknownの実行と、未完了又は残る実行から参照されるGroupを繰り越す。
+ * @precondition 同じLock区間で読んだ最新集合と、各記録の最新行の日を受ける。
+ * @returns 当日の日Fileへ再掲する行（今回書く記録自身は含めない）。
+ * @effect なし。File削除やGroupの子の終了確定は行わない。
  */
-export function retainRecords(
+export function selectCarriedRecords(
   records: Records,
+  latestDay: ReadonlyMap<string, string>,
+  expired: ReadonlySet<string>,
   kind: "execution" | "group",
   id: string,
-  cutoff: number,
-): void {
-  records.executions = records.executions.filter(
-    (e) =>
+): (
+  | { kind: "execution"; value: Execution }
+  | { kind: "group"; value: ExecutionGroup }
+)[] {
+  const isExpired = (key: string) => {
+    const day = latestDay.get(key);
+    return day !== undefined && expired.has(day);
+  };
+  const carried: (
+    | { kind: "execution"; value: Execution }
+    | { kind: "group"; value: ExecutionGroup }
+  )[] = [];
+  const surviving = new Set<string | undefined>();
+  for (const e of records.executions) {
+    const written = kind === "execution" && e.executionId === id;
+    if (written || !isExpired(`execution:${e.executionId}`)) {
+      surviving.add(e.groupId);
+      continue;
+    }
+    if (
       e.completion === null ||
-      e.completion?.retention === "unresolved" ||
-      e.completion?.outcome.status === "unknown" ||
-      Date.parse(e.completion.endedAt) >= cutoff ||
-      (kind === "execution" && e.executionId === id),
-  );
-  const referenced = new Set(records.executions.map((e) => e.groupId));
-  records.groups = records.groups.filter(
-    (g) =>
-      g.completion === null ||
-      referenced.has(g.groupId) ||
-      Date.parse(g.completion.endedAt) >= cutoff ||
-      (kind === "group" && g.groupId === id),
-  );
+      e.completion.retention === "unresolved" ||
+      e.completion.outcome.status === "unknown"
+    ) {
+      carried.push({ kind: "execution", value: e });
+      surviving.add(e.groupId);
+    }
+  }
+  for (const g of records.groups) {
+    if (kind === "group" && g.groupId === id) continue;
+    if (!isExpired(`group:${g.groupId}`)) continue;
+    if (g.completion === null || surviving.has(g.groupId))
+      carried.unshift({ kind: "group", value: g });
+  }
+  return carried;
 }

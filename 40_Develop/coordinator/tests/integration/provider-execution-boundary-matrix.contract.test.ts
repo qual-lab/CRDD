@@ -1,30 +1,21 @@
 /**
- * 実行役・レビュー役の提供元との接続を、ケース表と実際の判定で照合する。
+ * 実行役・レビュー役の提供元の計画を公開APIから確認する。
  *
  * @packageDocumentation
- * @responsibility 提供元の応答を観測した結果と、その結果で実行・停止を選ぶ境界の対応を確認する。
+ * @responsibility 提供元・用途・選定の不一致を拒否し、両提供元の役割別の計画を固定する。
  * @trace ERB-IT-004
  * @trace PRL-IT-005
  * @level IT
- * @scope provider、executor、reviewer、lifecycle、coverage
- * @boundary ERB-IT-004=Direct Boundary: Observer→Effect Gate / PRL-IT-005=Related 2 Blocks: Task State→Authority Gate→Runtime
+ * @scope provider、executor、reviewer、plan
+ * @boundary 公開計画APIとDocker隔離の配置記述。実行・取消・回収や保存は別試験。
  */
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
 import test from "node:test";
-import {
-  type ProviderEnvelopeInput,
-  extractProviderResult,
-} from "../../../ai-adapter/tests/support/ai-adapter-test.ts";
-import { evaluateProviderTaskScope } from "../../../ai-adapter/src/provider/plan.ts";
 import {
   type ExecutionRequest,
   planExecution,
 } from "@qual-lab/crdd-ai-adapter";
-import { describeDockerProviderExecutionLocations } from "../../../docker-isolation/src/image/assets.ts";
-
-const repositoryRoot = path.resolve(import.meta.dirname, "../..");
+import { describeIsolationConfiguration } from "@qual-lab/crdd-docker-isolation";
 
 /**
  * 共通計画入口の不正入力をEffect前に拒否する。
@@ -122,76 +113,8 @@ test("共通計画APIは用途・Provider・選定の不一致と入力Trapを�
       assert.equal(result.plan, null);
     }
   }
-  assert.equal(
-    evaluateProviderTaskScope("unknown" as "codex", "executor", {}).status,
-    "blocked",
-  );
-  assert.equal(
-    evaluateProviderTaskScope("codex", "unknown", {}).status,
-    "blocked",
-  );
-});
-
-/**
- * 共通結果入口で用途と上位Schemaの判断を分け、旧容量上限を適用しない。
- * @responsibility 不正入力を拒否し、解析成功を上位Schema成立へ読み替えない。
- * @trace ERB-IT-004
- * @precondition 合成JSONだけを使う。
- * @stimulus 正常JSON、旧上限を超える妥当なTask入力、用途不一致を渡す。
- * @observation 解析結果・固定理由・生出力非公開。
- * @oracle 用途別の受理条件を緩めず、不正値から結果を生成しない。
- * @cleanup N/A: 純粋解析だけを行う。
- * @boundary 共通解析→Coordinatorの結果Schema検証。
- */
-test("共通結果APIは用途と上位Schema判断を区別し旧容量上限を使わない", () => {
-  let trapCount = 0;
-  const input = {
-    provider: "codex",
-    purpose: "task",
-    taskRole: "executor",
-    raw: '{"status":true}',
-  } as const;
-  const parsed = extractProviderResult(input);
-  assert.equal(parsed.status, "confirmed");
-  assert.deepEqual(parsed.value, { status: true });
-  assert.equal(parsed.error, null);
-  assert.equal(parsed.rawOutputReported, false);
-  const large = extractProviderResult({
-    ...input,
-    raw: " ".repeat(65_537) + input.raw,
-  });
-  assert.equal(large.status, "confirmed");
-  assert.deepEqual(large.value, parsed.value);
-  assert.equal(large.rawOutputReported, false);
-  for (const candidate of [
-    null,
-    {},
-    { ...input, provider: "unknown" },
-    { ...input, purpose: "unknown" },
-    { ...input, purpose: "advice" },
-    { ...input, taskRole: "unknown" },
-    Object.defineProperty({ ...input }, "raw", {
-      get: () => {
-        trapCount++;
-        return input.raw;
-      },
-    }),
-    new Proxy(input, {
-      ownKeys: () => {
-        trapCount++;
-        return [];
-      },
-    }),
-  ]) {
-    const result = extractProviderResult(
-      candidate as unknown as ProviderEnvelopeInput,
-    );
-    assert.equal(result.status, "blocked");
-    assert.equal(result.value, null);
-    assert.ok(result.error);
-    assert.equal(result.rawOutputReported, false);
-  }
-  assert.equal(trapCount, 0);
+  // 作業量評価の不明Provider・Role拒否はAI Adapterの所有物であり、
+  // ai-adapter/tests/unit/provider/task-result.contract.test.ts「作業量評価は不明なProviderとRoleを拒否する」で検証する。
 });
 
 const PLAN_CASES = Object.freeze([
@@ -201,95 +124,17 @@ const PLAN_CASES = Object.freeze([
   Object.freeze({ provider: "claude", role: "reviewer" }),
 ] as const);
 
-const splitAttemptLifecycle = Object.freeze({
-  file: "tests/integration/work-attempt-execution.contract.test.ts",
-  title: "Host Windows: 分割Taskの起動・取消・回収と終端保存を確認する",
-});
-const LIFECYCLE_CASES = Object.freeze([
-  Object.freeze({
-    id: "provider_start_sync_failure",
-    file: "tests/integration/docker-process-controller.contract.test.ts",
-    title: "Provider commandの同期起動失敗を実Process開始として公開しない",
-  }),
-  Object.freeze({
-    id: "provider_start_async_failure",
-    file: "tests/integration/docker-process-controller.contract.test.ts",
-    title:
-      "Provider commandの非同期起動失敗も開始観測とProvider Effectへ昇格しない",
-  }),
-  Object.freeze({
-    id: "provider_nonzero_exit",
-    file: "tests/integration/docker-process-controller.contract.test.ts",
-    title:
-      "Provider非ゼロ終了は生出力を返さず既知の運用原因だけを閉集合へ分類する",
-  }),
-  Object.freeze({
-    id: "provider_timeout",
-    file: "tests/integration/docker-process-controller.contract.test.ts",
-    title: "provider timeoutは終了要求後もcleanupを必須にする",
-  }),
-  Object.freeze({
-    id: "provider_cancel",
-    file: "tests/integration/docker-process-controller.contract.test.ts",
-    title: "取消はactive processへ一度だけ伝えcleanup後にcancelledになる",
-  }),
-  Object.freeze({
-    id: "cleanup_unknown",
-    file: "tests/integration/docker-process-controller.contract.test.ts",
-    title: "cleanup不明なら成功出力を破棄しmanual Recoveryへ閉じる",
-  }),
-  Object.freeze({
-    id: "malformed_result",
-    file: "tests/integration/docker-process-controller.contract.test.ts",
-    title: "Provider Result不正時もcleanupし正規化Resultを公開しない",
-  }),
-  Object.freeze({
-    id: "role_specific_result",
-    file: "tests/integration/docker-process-controller.contract.test.ts",
-    title: "隔離TaskのRole別Resultだけをcleanup後に公開する",
-  }),
-  Object.freeze({
-    id: "executor_reported_paths_diagnostic",
-    ...splitAttemptLifecycle,
-    modes: [
-      "review_phases",
-      "review_terminal_retry",
-      "review_provider_handoff",
-    ],
-  }),
-  Object.freeze({
-    id: "operation_cleanup_unknown",
-    ...splitAttemptLifecycle,
-    modes: ["cancel_cleanup_unknown", "process_cleanup_unknown"],
-  }),
-  Object.freeze({
-    id: "reviewer_projection_failure",
-    ...splitAttemptLifecycle,
-    modes: ["review_secret_name", "rereview_secret_name"],
-  }),
-  Object.freeze({
-    id: "review_remediation",
-    ...splitAttemptLifecycle,
-    modes: ["review_phases"],
-  }),
-  Object.freeze({
-    id: "provider_process_and_resource_settlement",
-    file: "tests/integration/docker-process-controller.contract.test.ts",
-    title: "固定command planを完了後に全resource不存在とlease解放へ閉じる",
-  }),
-]);
-
 /**
- * Codex／ClaudeのExecutor・Reviewer計画を同じProvider境界Matrixで固定するを検証する。
+ * CodexとClaudeの実行役・レビュー役それぞれの公開計画を確認する。
  *
- * @responsibility Codex／ClaudeのExecutor・Reviewer計画を同じProvider境界Matrixで固定するの合否判定を所有する。
+ * @responsibility 作業内容の入力経路、役割別の操作と提供元の認証領域を守る計画を確認する。
  * @trace PRL-IT-005
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Codex／ClaudeのExecutor・Reviewer計画を同じProvider境界Matrixで固定するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary PRL-IT-005=Direct Boundary: coordinator Test Source→対象契約
+ * @precondition Docker隔離の公開APIから各提供元の配置を取得する。
+ * @stimulus 合成の作業・レビュー要求を両提供元の公開計画APIに渡す。
+ * @observation 計画の状態、引数、入力搬送、役割別の実行条件。
+ * @oracle 作業指示を引数へ載せず、各役割の読取り・書込みと隔離の条件を満たす計画を返す。
+ * @cleanup N/A: 計画の組み立てだけで外部資源を作成しない。
+ * @boundary 提供元の計画とDocker隔離の固定配置の接続。実行・回収は対象外。
  */
 test("Codex／ClaudeのExecutor・Reviewer計画を同じProvider境界Matrixで固定する", () => {
   assert.equal(PLAN_CASES.length, 4);
@@ -313,7 +158,7 @@ test("Codex／ClaudeのExecutor・Reviewer計画を同じProvider境界Matrixで
                 taskRole: item.role,
               },
             },
-            describeDockerProviderExecutionLocations("codex", "primary"),
+            describeIsolationConfiguration("codex").locations.primary,
           ).plan ?? assert.fail("provider_execution_plan_not_ready"))
         : (planExecution(
             {
@@ -338,7 +183,7 @@ test("Codex／ClaudeのExecutor・Reviewer計画を同じProvider境界Matrixで
                 },
               },
             },
-            describeDockerProviderExecutionLocations("claude", "primary"),
+            describeIsolationConfiguration("claude").locations.primary,
           ).plan ?? assert.fail("provider_execution_plan_not_ready"))
     ) as Readonly<Record<string, unknown>>;
     const argv = plan.argv as readonly string[];
@@ -380,42 +225,6 @@ test("Codex／ClaudeのExecutor・Reviewer計画を同じProvider境界Matrixで
       assert.equal(
         (plan.environment as Record<string, string>).CLAUDE_CODE_SHELL_PREFIX,
         "/opt/crdd/sandbox/claude-shell",
-      );
-    }
-  }
-});
-
-/**
- * Provider境界の正常・拒否・異常・回収caseを実在試験へ全数対応させるを検証する。
- *
- * @responsibility Provider境界の正常・拒否・異常・回収caseを実在試験へ全数対応させるの合否判定を所有する。
- * @trace ERB-IT-004
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Provider境界の正常・拒否・異常・回収caseを実在試験へ全数対応させるの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary ERB-IT-004=Direct Boundary: coordinator Test Source→対象契約
- */
-test("Provider境界の正常・拒否・異常・回収caseを実在試験へ全数対応させる", () => {
-  assert.equal(
-    new Set(LIFECYCLE_CASES.map((item) => item.id)).size,
-    LIFECYCLE_CASES.length,
-  );
-  for (const item of LIFECYCLE_CASES) {
-    const source = fs.readFileSync(
-      path.join(repositoryRoot, item.file),
-      "utf8",
-    );
-    assert.match(source, new RegExp(`test\\(\\"${item.title}`));
-    if ("modes" in item) {
-      const modes = source.match(
-        /for \(const mode of \[([\s\S]*?)\] as const\) \{\s*await t\.test\(mode,/gu,
-      );
-      assert.ok(
-        modes?.some((list) =>
-          item.modes.every((mode) => list.includes(`"${mode}"`)),
-        ),
       );
     }
   }

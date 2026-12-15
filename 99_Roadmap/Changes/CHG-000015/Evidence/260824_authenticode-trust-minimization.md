@@ -1,6 +1,6 @@
 # CHG-000036 Authenticode Trust Store最小化実測
 
-- 対象変更: [`CHG-000036`](../CHG-000036_AppContainer_Provision_Worker_Candidate.md)
+- 対象変更: [旧参照][`CHG-000036`](../CHG-000036_AppContainer_Provision_Worker_Candidate.md)
 - 実行日: 2026-08-24（Asia/Tokyo）
 - 対象: Current User限定の一時self-signed end-entity Code Signing証明書
 - 結論: 対象Windows環境のWin32 Authenticode経路では`CurrentUser\TrustedPeople + CurrentUser\TrustedPublisher`は`CurrentUser\Root + CurrentUser\TrustedPublisher`を代替しなかった。Rootを一般規則へ昇格せず、証明書chain形態ごとにchain Trustとpublisher Trustを分離する。

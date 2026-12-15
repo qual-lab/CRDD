@@ -15,11 +15,11 @@ import {
   prepareAuthorizedWorkHandoff,
   registerAuthorizedWorkDecision,
 } from "@qual-lab/crdd-execution-model";
-import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 import { prepareFixtureWorkStorage } from "../support/work-storage-fixture.ts";
 
 /** 共通判断の入口で合成の機密マーカーを拒否し、公開結果を絞る。 @trace ERB-IT-004 */
-test("Workの判断は機密を保存せず、本人にのみ操作結果を返す", async (t) => {
+test("Workの判断は機密を保存せず、照会は他の利用者にも開き、適用は適用者の名義で行う", async (t) => {
   const { executeRepositoryWorkDecision } = await import("../../src/index.ts");
   const { path: root, cleanup } =
     createRepositoryTestDirectory("work-decision-");
@@ -29,6 +29,12 @@ test("Workの判断は機密を保存せず、本人にのみ操作結果を返�
     principalId: "fixture",
     revalidate: () => true,
   };
+  /** 適用者。Serverは認可済みの本人からこの形を組み立てて渡す。 */
+  const owner = {
+    canQueue: false,
+    onQueued: () => {},
+    requester: { kind: "local", principalId: access.principalId },
+  } as const;
   assert.equal(prepareFixtureWorkStorage(access).status, "ready");
   const workspaceId = "direct";
   const task = createAuthorizedWorkDefinition(
@@ -131,8 +137,28 @@ test("Workの判断は機密を保存せず、本人にのみ操作結果を返�
     path.join(root, ".crdd", "workspaces", workspaceId, "queue.json"),
   ];
   const unchanged = files.map((file) => fs.readFileSync(file));
+  // 適用者が無い・本人と異なる適用は、内容を確かめる前に拒否する。
   assert.deepEqual(
     executeRepositoryWorkDecision(access, { kind: "apply", id: priorId }),
+    { status: "blocked", reason: "invalid_input" },
+  );
+  assert.deepEqual(
+    executeRepositoryWorkDecision(
+      access,
+      { kind: "apply", id: priorId },
+      {
+        ...owner,
+        requester: { kind: "local", principalId: "another" },
+      },
+    ),
+    { status: "blocked", reason: "not_authorized" },
+  );
+  assert.deepEqual(
+    executeRepositoryWorkDecision(
+      access,
+      { kind: "apply", id: priorId },
+      owner,
+    ),
     denied,
   );
   assert.deepEqual(
@@ -155,12 +181,13 @@ test("Workの判断は機密を保存せず、本人にのみ操作結果を返�
     "target",
   ]);
   const id = created.decision.id;
+  // 判断の照会は判断を求めた本人に限らない（D-R7）。開示の判定と機密検査は同じ射影を使う。
   assert.deepEqual(
     executeRepositoryWorkDecision(
       { ...access, principalId: "another" },
       { kind: "read", id },
     ),
-    { status: "missing" },
+    { status: "available", decision: created.decision },
   );
   const stored = path.join(decisions, `${id}.json`);
   const before = fs.readFileSync(stored);
@@ -218,7 +245,11 @@ test("Workの判断は機密を保存せず、本人にのみ操作結果を返�
       },
     };
     assert.deepEqual(
-      executeRepositoryWorkDecision(decisionAccess, { kind: "apply", id }),
+      executeRepositoryWorkDecision(
+        decisionAccess,
+        { kind: "apply", id },
+        owner,
+      ),
       { status: "blocked", reason: "storage_unavailable" },
     );
     assert.equal(replaced, true);
@@ -237,11 +268,22 @@ test("Workの判断は機密を保存せず、本人にのみ操作結果を返�
       fs.renameSync(parked, decisions);
     }
   }
-  const applied = executeRepositoryWorkDecision(access, { kind: "apply", id });
+  // 判断を求めた本人以外の書込み権限者が適用する。適用者は公開の射影に含めない。
+  const another = { ...access, principalId: "another" };
+  const anotherOwner = {
+    ...owner,
+    requester: { kind: "local", principalId: "another" },
+  } as const;
+  const applied = executeRepositoryWorkDecision(
+    another,
+    { kind: "apply", id },
+    anotherOwner,
+  );
   assert.ok("decision" in applied && applied.decision.status === "applied");
   assert.equal(Object.hasOwn(applied.decision, "applicationId"), false);
+  assert.equal(Object.hasOwn(applied.decision, "appliedBy"), false);
   assert.deepEqual(
-    executeRepositoryWorkDecision(access, { kind: "apply", id }),
+    executeRepositoryWorkDecision(access, { kind: "apply", id }, owner),
     applied,
   );
 });

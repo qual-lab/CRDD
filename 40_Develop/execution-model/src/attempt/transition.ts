@@ -14,6 +14,7 @@ import type {
   WorkAttempt,
   WorkAttemptOutcome,
   WorkAttemptReview,
+  WorkExecutorFailure,
   WorkRequester,
   WorkReviewDetails,
   WorkReviewResume,
@@ -21,19 +22,30 @@ import type {
   WorkReviewWait,
 } from "./types.ts";
 
-export type SavedDeliveryMode = "resume" | "redeliver" | "continue";
-
 const positiveTicks = /^[1-9][0-9]{0,18}$/u;
+const bootInstance =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
 export function isWorkProcessTick(value: string) {
   return positiveTicks.test(value);
 }
 
-/** 観測不能・別Hostと、同じHostでの元プロセスの消失を区別する。 */
+/** 起動インスタンス形式（小文字UUID）の起動識別。OS名ではなく値の形式で判定する。 */
+export function isWorkProcessBootInstance(value: string) {
+  return bootInstance.test(value);
+}
+
+/**
+ * 観測不能・別Hostと、同じHostでの元プロセスの消失を区別する。
+ * 数値形式の起動時刻は従来の規則で比べる。起動インスタンス形式では、起動が違えば
+ * 元プロセスは残らず、同じ起動では起動後の相対tickを比べる。
+ */
 export function classifyWorkProcess(
   expected: WorkProcessIdentity,
   observed: WorkProcessObservation | null,
 ) {
+  if (!isWorkProcessTick(expected.boot))
+    return classifyBootInstanceProcess(expected, observed);
   if (
     !observed ||
     observed.pid !== expected.pid ||
@@ -55,6 +67,27 @@ export function classifyWorkProcess(
     : "unconfirmed";
 }
 
+function classifyBootInstanceProcess(
+  expected: WorkProcessIdentity,
+  observed: WorkProcessObservation | null,
+) {
+  if (
+    !observed ||
+    observed.pid !== expected.pid ||
+    observed.host !== expected.host ||
+    !isWorkProcessBootInstance(expected.boot) ||
+    !isWorkProcessBootInstance(observed.boot)
+  )
+    return "unconfirmed";
+  if (observed.boot !== expected.boot) return "interrupted";
+  if (observed.started === null) return "interrupted";
+  if (!isWorkProcessTick(observed.started)) return "unconfirmed";
+  if (observed.started === expected.started) return "alive";
+  return BigInt(observed.started) > BigInt(expected.started)
+    ? "interrupted"
+    : "unconfirmed";
+}
+
 /** 照合済みTaskにある元の引渡し世代だけを取り出す。 */
 export function findSavedWorkLaunch(
   attempts: readonly WorkAttempt[],
@@ -68,23 +101,10 @@ export function findSavedWorkLaunch(
   );
 }
 
-export function isInitialDelivery(
-  attempt: WorkAttempt,
-  mode: SavedDeliveryMode,
-) {
-  return (
-    mode === "redeliver" ||
-    (mode === "continue" && attempt.launchGeneration === undefined)
-  );
-}
-
 /** 正本の試行を再搬送できる保存状態か判定する。排他や作業領域の再確認は処置時に行う。 @trace ARCH-000008 */
-export function canDeliverSavedWorkAttempt(
-  attempt: WorkAttempt,
-  mode: SavedDeliveryMode,
-): boolean {
-  return isInitialDelivery(attempt, mode)
-    ? attempt.launchGeneration === undefined && attempt.state === "accepted"
+export function canDeliverSavedWorkAttempt(attempt: WorkAttempt): boolean {
+  return attempt.launchGeneration === undefined
+    ? attempt.state === "accepted"
     : Boolean(attempt.launchGeneration) &&
         (attempt.state === "paused" || attempt.state === "accepted");
 }
@@ -103,7 +123,7 @@ export function canCancelSavedWorkAttempt(
 export function createAcceptedWorkAttempt(
   id: string,
   workspaceId: string,
-  requester: WorkRequester | undefined,
+  requester: WorkRequester,
   coordination?: QueueItem,
   predecessor?: QueueItem,
 ): WorkAttempt {
@@ -112,7 +132,7 @@ export function createAcceptedWorkAttempt(
     return {
       id,
       workspaceId,
-      ...(requester && { requester }),
+      requester,
       origin: "objective",
       coordination,
       predecessor,
@@ -121,7 +141,7 @@ export function createAcceptedWorkAttempt(
   return {
     id,
     workspaceId,
-    ...(requester && { requester }),
+    requester,
     state: "accepted",
     ...(coordination
       ? { origin: "objective", coordination }
@@ -162,6 +182,7 @@ type WorkAttemptSettlement =
       reviewDetails?: WorkReviewDetails;
       reviewRejected?: true;
       failureReason?: string;
+      executorFailure?: WorkExecutorFailure;
     }>;
 
 export function settleWorkAttempt(
@@ -191,6 +212,10 @@ export function settleWorkAttempt(
         ...(settlement.reviewRejected && {
           reviewRejected: settlement.reviewRejected,
         }),
+        ...(settlement.outcome === "failed" &&
+          settlement.executorFailure && {
+            executorFailure: settlement.executorFailure,
+          }),
       };
 }
 

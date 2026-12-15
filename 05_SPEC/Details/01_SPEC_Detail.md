@@ -1,5 +1,7 @@
 # SPEC Detail
 
+最終更新日: 2026-12-15
+
 成果物種別: SPEC Detail統合投影
 状態: Canonical（30 SPEC Definitionから30 BHVへの現在の設計対応を全数確認済み。Architecture／Quality／Source・実画面・全体Readyの成立を意味しない）
 維持責任者: Qual-Lab
@@ -46,7 +48,7 @@ Canonical化した30件のSPEC Definitionを、SPEC Detail契約へ全件移行�
 | `SPEC-000018` | 導入判断の根拠を区別して確認する | Applicable／Covered | [BHV-000018](BHV-000018/behavior.md) | Canonical Definitionから導出 |
 | `SPEC-000019` | 責務変更後の利用側閉包を検証する | Applicable／Covered | [BHV-000019](BHV-000019/behavior.md) | Canonical Definitionから導出 |
 | `SPEC-000020` | 変更・監査・試験・品質の閉包を評価する | Applicable／Covered | [BHV-000020](BHV-000020/behavior.md) | Canonical Definitionから導出 |
-| `SPEC-000021` | 外部送信の同意範囲を検証して送信する | Applicable／Covered | [BHV-000021](BHV-000021/behavior.md) | Canonical Definitionから導出 |
+| `SPEC-000021` | 送信先・範囲・認可を確認して外部へ送信する | Applicable／Covered | [BHV-000021](BHV-000021/behavior.md) | Canonical Definitionから導出 |
 | `SPEC-000022` | 過去情報と現在有効な意図を区別して解決する | Applicable／Covered | [BHV-000022](BHV-000022/behavior.md) | Canonical Definitionから導出 |
 | `SPEC-000023` | 文書の物語・構造・図と工程引継ぎを検査する | Applicable／Covered | [BHV-000023](BHV-000023/behavior.md) | Canonical Definitionから導出 |
 | `SPEC-000024` | 公式素材の由来・権利・用途を確認する | Applicable／Covered | [BHV-000024](BHV-000024/behavior.md) | Canonical Definitionから導出 |
@@ -81,7 +83,7 @@ Canonical化した30件のSPEC Definitionを、SPEC Detail契約へ全件移行�
 | [BHV-000018](BHV-000018/behavior.md) | 導入判断の根拠を区別して確認する | [SPEC-000018](../Definitions/SPEC-000018/spec_definition.md) | Covered |
 | [BHV-000019](BHV-000019/behavior.md) | 責務変更後の利用側閉包を検証する | [SPEC-000019](../Definitions/SPEC-000019/spec_definition.md) | Covered |
 | [BHV-000020](BHV-000020/behavior.md) | 変更・監査・試験・品質の閉包を評価する | [SPEC-000020](../Definitions/SPEC-000020/spec_definition.md) | Covered |
-| [BHV-000021](BHV-000021/behavior.md) | 外部送信の同意範囲を検証して送信する | [SPEC-000021](../Definitions/SPEC-000021/spec_definition.md) | Covered |
+| [BHV-000021](BHV-000021/behavior.md) | 送信先・範囲・認可を確認して外部へ送信する | [SPEC-000021](../Definitions/SPEC-000021/spec_definition.md) | Covered |
 | [BHV-000022](BHV-000022/behavior.md) | 過去情報と現在有効な意図を区別して解決する | [SPEC-000022](../Definitions/SPEC-000022/spec_definition.md) | Covered |
 | [BHV-000023](BHV-000023/behavior.md) | 文書の物語・構造・図と工程引継ぎを検査する | [SPEC-000023](../Definitions/SPEC-000023/spec_definition.md) | Covered |
 | [BHV-000024](BHV-000024/behavior.md) | 公式素材の由来・権利・用途を確認する | [SPEC-000024](../Definitions/SPEC-000024/spec_definition.md) | Covered |

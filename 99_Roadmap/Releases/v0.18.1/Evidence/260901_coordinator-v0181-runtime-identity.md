@@ -2,7 +2,7 @@
 
 状態: 現行署名Identityの実測完了、最終独立確認待ち
 実行日: 2026-09-01（2026-09-02に独立確認結果を反映）
-対象変更: [CHG-000056](../../90_Release/Changes/CHG-000056_Coordinator_Adoption_Interface_Correction.md)
+対象変更: [旧参照][CHG-000056](../../90_Release/Changes/CHG-000056_Coordinator_Adoption_Interface_Correction.md)
 
 ## 結論
 

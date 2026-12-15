@@ -153,8 +153,6 @@ export function projectManagementOperationResult(
       ...("userId" in result
         ? { userId: result.userId }
         : { repositoryId: result.repositoryId }),
-      publication: result.publication,
-      cleanupConfirmed: result.cleanupConfirmed,
     };
   }
   if (result.reason === "management_operation_rejected")

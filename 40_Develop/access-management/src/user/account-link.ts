@@ -33,6 +33,18 @@ function sameIdentity(a: AccountIdentity, b: AccountIdentity) {
   return a.issuer === b.issuer && a.subject === b.subject;
 }
 
+/** 同じ利用者に現在残っている本人の紐付けを選ぶ。 */
+export function findAccountLink(
+  state: AccessManagementState,
+  binding: AccountBinding,
+) {
+  return state.users
+    .find((user) => user.userId === binding.userId)
+    ?.accountLinks?.find(
+      (link) => link.accountBindingId === binding.accountBindingId,
+    );
+}
+
 /**
  * 検証済みの外部本人確認で、事前登録済みの招待を一度だけ引き受ける。
  * @precondition OIDC応答、招待の要求相関、トークンからの照合値はServerで確定済み。
@@ -124,11 +136,7 @@ export function resolveAccountBinding(
   state: AccessManagementState,
   binding: AccountBinding,
 ) {
-  const current = state.users
-    .find((user) => user.userId === binding.userId)
-    ?.accountLinks?.find(
-      (link) => link.accountBindingId === binding.accountBindingId,
-    );
+  const current = findAccountLink(state, binding);
   return current ? resolveAccount(state, current, binding) : null;
 }
 

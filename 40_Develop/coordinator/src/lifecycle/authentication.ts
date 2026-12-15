@@ -13,9 +13,11 @@ import {
   getAuthenticationDefinition,
   type Provider,
 } from "@qual-lab/crdd-ai-adapter";
-import type {
-  IsolationCallbacks,
-  IsolationExecution,
+import {
+  captureIsolationSettings,
+  type IsolationCallbacks,
+  type IsolationExecution,
+  type IsolationSettings,
 } from "@qual-lab/crdd-docker-isolation";
 import {
   applyResourceCleanup,
@@ -24,6 +26,7 @@ import {
   validateResourceBook,
 } from "@qual-lab/crdd-execution-model";
 import {
+  acquireProviderHomeLock,
   type AuthenticationOptions,
   cleanupResources,
   createExecutor,
@@ -37,17 +40,15 @@ import type { LockResult } from "@qual-lab/crdd-lock";
 import { createCapabilityKind } from "./capability.ts";
 import {
   getIsolationSettings,
-  inspectWindowsProviderHomeCandidate,
+  inspectProviderHomeCandidate,
 } from "./environment.ts";
-import {
-  acquireProviderHomeLock,
-  poisonExecutionProcessAfterCleanupUnknown,
-} from "./host.ts";
+import { poisonExecutionProcessAfterCleanupUnknown } from "./host.ts";
 import { readExecutionCancellation, snapshotJsonValue } from "./validation.ts";
-export const PROVIDER_AUTHENTICATION_CONTRACT =
-  "crdd-coordinator/provider-authentication";
 
-export const PROVIDER_AUTHENTICATION_CONTRACT_REVISION = 1;
+/** Provider Homeと認証記録のPath文法。Windows・Linux以外ではHome候補自体を作らない。 */
+function hostPath() {
+  return process.platform === "win32" ? path.win32 : path.posix;
+}
 
 export const PROVIDER_AUTHENTICATION_INPUT_NOTICE =
   "PowerShellにコード貼付けを求められた場合、貼付けた文字は画面に表示されません。一度だけ貼り付けてEnterを押し、結果が出るまで再入力しないでください。";
@@ -63,18 +64,12 @@ export const PROVIDER_AUTHENTICATION_INPUT_NOTICE =
  * @compatibility 保存SchemaとLock解放条件を維持する。
  */
 type Dependencies = Readonly<{
+  isolationSettings?: IsolationSettings | null;
   randomHex: (bytes: number) => string;
   createAuthentication: (
     request: ExecutorRequest<"authentication">,
     options: AuthenticationOptions,
   ) => Executor<"authentication"> | null;
-  createManagementDirectory: (
-    record: AuthenticationRecoveryRecord,
-    directory: string,
-  ) => AuthenticationManagementDirectory | null;
-  removeManagementDirectory: (
-    directory: AuthenticationManagementDirectory,
-  ) => boolean;
   cleanupAuthentication: (
     target: ResourceTarget<"snapshot">,
     callbacks: IsolationCallbacks,
@@ -108,133 +103,11 @@ type Dependencies = Readonly<{
   ) => Readonly<{ resources: OperationResources | null }> | null;
 }>;
 
-/** 同じHome Lock下で自作した管理Directoryの短命実体。保存・権限ではない。 */
-type AuthenticationManagementDirectory = Readonly<{
-  directory: string;
-  assertCurrent(): boolean;
-}>;
-
-/**
- * 既存Recovery親に、この入場専用の子だけをexclusive作成する。
- * @responsibility 記録受付前の書込みと由来不明の既存領域の採用を避ける。
- * @trace ARCH-000010
- * @input record: 同じHomeと完全Hashから構築した元記録。directory: 同じFactoryに渡した今回専用Path。
- * @returns 自作した元実体。既存・Link・観測不能はnull。
- * @effect 上位管理領域の固定子Directoryを一つ作成する。
- * @invariant 既存の管理領域を使用・削除せず、同じ記録の世代数を96未満に抑えてから新規取得する。
- */
-function createAuthenticationManagementDirectory(
-  record: AuthenticationRecoveryRecord,
-  directory: string,
-): AuthenticationManagementDirectory | null {
-  try {
-    const parent = path.win32.dirname(record.recordPath);
-    const recordName = path.win32.basename(record.recordPath);
-    const prefix = recordName.replace(/\.json$/u, ".management-");
-    const name = path.win32.basename(directory);
-    if (
-      prefix === recordName ||
-      path.win32.dirname(directory) !== parent ||
-      !name.startsWith(prefix) ||
-      !/^[a-f0-9]{32}$/u.test(name.slice(prefix.length)) ||
-      fs.realpathSync(parent) !== parent
-    )
-      return null;
-    const parentMetadata = fs.lstatSync(parent, { bigint: true });
-    if (!parentMetadata.isDirectory() || parentMetadata.isSymbolicLink())
-      return null;
-    const parentIdentity = `${parentMetadata.dev}:${parentMetadata.ino}:${parentMetadata.birthtimeNs}`;
-    const sameParent = () => {
-      const current = fs.lstatSync(parent, { bigint: true });
-      return (
-        current.isDirectory() &&
-        !current.isSymbolicLink() &&
-        fs.realpathSync(parent) === parent &&
-        `${current.dev}:${current.ino}:${current.birthtimeNs}` ===
-          parentIdentity
-      );
-    };
-    if (
-      fs
-        .readdirSync(parent)
-        .filter((entry) => entry.toLowerCase().startsWith(prefix)).length >=
-        96 ||
-      !sameParent()
-    )
-      return null;
-    fs.mkdirSync(directory, { recursive: false, mode: 0o700 });
-    const metadata = fs.lstatSync(directory, { bigint: true });
-    if (
-      fs.realpathSync(directory) !== directory ||
-      !metadata.isDirectory() ||
-      metadata.isSymbolicLink() ||
-      metadata.dev <= 0n ||
-      metadata.ino <= 0n ||
-      metadata.birthtimeNs <= 0n ||
-      !sameParent()
-    )
-      return null;
-    const identity = `${metadata.dev}:${metadata.ino}:${metadata.birthtimeNs}`;
-    return Object.freeze({
-      directory,
-      assertCurrent() {
-        try {
-          const current = fs.lstatSync(directory, { bigint: true });
-          return (
-            current.isDirectory() &&
-            !current.isSymbolicLink() &&
-            fs.realpathSync(directory) === directory &&
-            `${current.dev}:${current.ino}:${current.birthtimeNs}` ===
-              identity &&
-            sameParent()
-          );
-        } catch {
-          return false;
-        }
-      },
-    });
-  } catch {
-    return null;
-  }
-}
-
-/**
- * 自作した同じ空の管理実体だけを非recursiveに終了する。
- * @responsibility DI回収成功と上位Directory終了を別に確認する。
- * @trace ARCH-000010
- * @input owned: 同Processで自作を観測した元Directory。
- * @returns 元実体・空・削除後不存在を確認できた場合だけtrue。
- * @effect 元の空Directory一つのrmdir。
- * @failure 不明・残存・差替えはfalse。別領域を削除しない。
- */
-function removeAuthenticationManagementDirectory(
-  owned: AuthenticationManagementDirectory,
-): boolean {
-  try {
-    if (
-      !owned.assertCurrent() ||
-      fs.readdirSync(owned.directory).length !== 0 ||
-      !owned.assertCurrent()
-    )
-      return false;
-    fs.rmdirSync(owned.directory);
-    try {
-      fs.lstatSync(owned.directory);
-      return false;
-    } catch (error) {
-      return (error as NodeJS.ErrnoException).code === "ENOENT";
-    }
-  } catch {
-    return false;
-  }
-}
-
 const authenticationPreparations =
   createCapabilityKind<
     Readonly<{
       executor: Executor<"authentication">;
       request: ExecutorRequest<"authentication">;
-      managementDirectory: string;
     }>
   >();
 
@@ -244,15 +117,13 @@ const authenticationPreparations =
  * @responsibility exact Recovery Identity、資源集合およびCommand状態の値境界を所有する。
  * @trace ARCH-000010
  * @trace ARCH-000015
- * @shape revision 1の固定識別子、状態、操作別資源の実IDおよび記録Pathからなる読取り専用値である。
+ * @shape 回復参照、Homeの同一性、状態、操作別資源の実IDおよび記録Pathからなる読取り専用値である。
  * @invariant 秘密値、CredentialおよびProvider生出力を含まない。
  * @boundary 再認証LifecycleとOS管理Recovery Storeの境界。
  * @security 回復に必要な最小Identityだけを耐久化する。
- * @compatibility 旧revisionは自動清掃せず停止する。移行はフロントAIの確認手順で扱う。
+ * @compatibility この記録にない項目を持つ旧形式は自動清掃せず停止する。切替は手順書に従う。
  */
 export type AuthenticationRecoveryRecord = Readonly<{
-  contract: "crdd-coordinator/provider-authentication-recovery";
-  contractRevision: 3;
   provider: "codex" | "claude";
   action: "status" | "login";
   recoveryId: string;
@@ -292,14 +163,16 @@ export function createProviderAuthenticationRecoveryRecord(
   if (
     authenticationPreparations.read(plan) === undefined ||
     !/^[a-f0-9]{64}$/u.test(stableLogicalHomeBindingHash) ||
-    path.win32.basename(providerHomeSourcePath).toLowerCase() !==
-      plan.provider ||
-    path.win32.basename(path.win32.dirname(providerHomeSourcePath)) !==
+    // Windowsは既存の大小文字を同一視する比較、Linuxは完全一致で比べる。
+    (process.platform === "win32"
+      ? hostPath().basename(providerHomeSourcePath).toLowerCase()
+      : hostPath().basename(providerHomeSourcePath)) !== plan.provider ||
+    hostPath().basename(hostPath().dirname(providerHomeSourcePath)) !==
       "ProviderHomes"
   )
     return null;
   const suffix = stableLogicalHomeBindingHash.slice(0, 16);
-  if (plan.ownershipLabel !== `crdd.coordinator.authentication=${suffix}`)
+  if (plan.ownershipLabel !== `crdd.executor.authentication=${suffix}`)
     return null;
   const recordPath = authenticationRecoveryRecordPath(
     providerHomeSourcePath,
@@ -307,8 +180,6 @@ export function createProviderAuthenticationRecoveryRecord(
     stableLogicalHomeBindingHash,
   );
   return Object.freeze({
-    contract: "crdd-coordinator/provider-authentication-recovery",
-    contractRevision: 3,
     provider: plan.provider,
     action: plan.action,
     recoveryId: `provider-auth.${plan.provider}.${plan.action}.${stableLogicalHomeBindingHash}`,
@@ -323,14 +194,14 @@ export function createProviderAuthenticationRecoveryRecord(
   });
 }
 
-/** @trace ARCH-000010 認証記録と管理領域の同じRecovery親を導出する。 */
+/** @trace ARCH-000010 認証記録のRecovery親と記録Pathを導出する。 */
 function authenticationRecoveryRecordPath(
   home: string,
   provider: Provider,
   homeHash: string,
 ) {
-  return path.win32.join(
-    path.win32.dirname(path.win32.dirname(home)),
+  return hostPath().join(
+    hostPath().dirname(hostPath().dirname(home)),
     "Recovery",
     "provider-authentication",
     `${provider}.${homeHash}.json`,
@@ -340,7 +211,7 @@ function authenticationRecoveryRecordPath(
 /**
  * 保存済み回復記録が期待するIdentityと同じか判定する。
  *
- * @responsibility 未信頼JSONを現行のrevision 3の回復記録へ照合する。
+ * @responsibility 未信頼JSONの項目集合、認証操作と回復対象を期待する記録へ照合する。
  * @trace ARCH-000010
  * @trace ARCH-000015
  * @input value: 未信頼の保存値、expected: 現在の期待回復記録
@@ -362,7 +233,7 @@ function sameRecoveryRecord(
   const record = value as Record<string, unknown>;
   if (
     Object.keys(record).sort().join(",") !==
-    "action,commandPurpose,commandState,contract,contractRevision,ownershipLabel,provider,recoveryId,resources,stableLogicalHomeBindingHash,state,suffix"
+    "action,commandPurpose,commandState,ownershipLabel,provider,recoveryId,resources,stableLogicalHomeBindingHash,state,suffix"
   )
     return false;
   const isCommandStateValid =
@@ -371,8 +242,6 @@ function sameRecoveryRecord(
       typeof record.commandPurpose === "string" &&
       /^[a-z][a-z0-9_]{1,63}$/u.test(record.commandPurpose));
   return (
-    record.contract === expected.contract &&
-    record.contractRevision === expected.contractRevision &&
     record.provider === expected.provider &&
     record.action === expected.action &&
     record.recoveryId === expected.recoveryId &&
@@ -414,7 +283,7 @@ export function beginProviderAuthenticationRecovery(
 ): ReturnType<Dependencies["beginRecovery"]> {
   try {
     const temporary = `${record.recordPath}.pending`;
-    const recoveryDirectory = path.win32.dirname(record.recordPath);
+    const recoveryDirectory = hostPath().dirname(record.recordPath);
     let metadata: fs.Stats | undefined;
     try {
       metadata = fs.lstatSync(recoveryDirectory);
@@ -426,31 +295,17 @@ export function beginProviderAuthenticationRecovery(
       if (!metadata.isDirectory() || metadata.isSymbolicLink())
         return "unknown";
       const allowed = new Set([
-        path.win32.basename(record.recordPath),
-        path.win32.basename(temporary),
+        hostPath().basename(record.recordPath),
+        hostPath().basename(temporary),
       ]);
-      const managementName = path.win32
-        .basename(record.recordPath)
-        .replace(/\.json$/u, ".management");
+      // 旧版の管理領域（`.management-<nonce>`）も含め、記録・途中版以外の同Provider項目は認識せず停止する。
       if (
         fs.readdirSync(recoveryDirectory).some((name) => {
           const normalized = name.toLowerCase();
-          if (
-            !normalized.startsWith(`${record.provider}.`) ||
-            allowed.has(normalized)
-          )
-            return false;
-          if (
-            normalized !== managementName &&
-            (!normalized.startsWith(`${managementName}-`) ||
-              !/^[a-f0-9]{32}$/u.test(
-                normalized.slice(managementName.length + 1),
-              ))
-          )
-            return true;
-          // 同じ記録の管理領域は記録ではない。実体の種別だけを確認し、中には入らない。
-          const entry = fs.lstatSync(path.win32.join(recoveryDirectory, name));
-          return !entry.isDirectory() || entry.isSymbolicLink();
+          return (
+            normalized.startsWith(`${record.provider}.`) &&
+            !allowed.has(normalized)
+          );
         })
       )
         return "unknown";
@@ -481,7 +336,7 @@ export function beginProviderAuthenticationRecovery(
       }
       if (existing.commandState !== "idle") return "unknown";
     }
-    fs.mkdirSync(path.win32.dirname(record.recordPath), { recursive: true });
+    fs.mkdirSync(hostPath().dirname(record.recordPath), { recursive: true });
     const payload = `${JSON.stringify({
       ...record,
       recordPath: undefined,
@@ -759,7 +614,7 @@ export function settleProviderAuthenticationRecovery(
  * 認証の上位保存とHome排他を構成する。
  * @responsibility Docker構成・実行・回収をExecutorへ委譲する。
  * @trace ARCH-000010
- * @input N/A: 既存の固定保存APIへ接続する。
+ * @input isolationSettings: 呼出し側が初期化した隔離設定。準備と回収で同じ固定値を使い、欠測は補わない。
  * @returns 認証受付と保存の依存。
  * @precondition Home選定と操作許可は呼出し元が確定する。
  * @postcondition 構成だけではDocker操作しない。
@@ -770,15 +625,23 @@ export function settleProviderAuthenticationRecovery(
  * @security 生のCLI出力やProxy tokenを通知しない。
  * @concurrency 既存Home排他を維持する。
  */
-export function createProviderAuthenticationDependencies(): Dependencies {
+export function createProviderAuthenticationDependencies(
+  isolationSettings?: IsolationSettings | null,
+): Dependencies {
+  let settings: IsolationSettings | null = null;
+  try {
+    if (isolationSettings)
+      settings = captureIsolationSettings(isolationSettings);
+  } catch {
+    // 不成立の設定を後から補わない。既存の準備拒否を使う。
+  }
   return Object.freeze({
+    isolationSettings: settings,
     randomHex: (bytes) => randomBytes(bytes).toString("hex"),
     createAuthentication: createExecutor,
-    createManagementDirectory: createAuthenticationManagementDirectory,
-    removeManagementDirectory: removeAuthenticationManagementDirectory,
     cleanupAuthentication: (target, callbacks) =>
-      cleanupResources(target, getIsolationSettings(), callbacks),
-    acquireProviderHomeLock: acquireProviderHomeLock,
+      cleanupResources(target, getIsolationSettings(settings), callbacks),
+    acquireProviderHomeLock,
     beginRecovery: beginProviderAuthenticationRecovery,
     setRecoveryCommandState: setProviderAuthenticationRecoveryCommandState,
     completeRecovery: settleProviderAuthenticationRecovery,
@@ -809,7 +672,7 @@ export function prepareProviderAuthentication(
   suffix: string,
   proxyToken: string | null,
   prepare: Dependencies["createAuthentication"] = createExecutor,
-  managementDirectory: string,
+  isolationSettings?: IsolationSettings | null,
 ): RecordProjection<"authentication"> | null {
   const request: ExecutorRequest<"authentication"> = {
     kind: "authentication",
@@ -820,15 +683,13 @@ export function prepareProviderAuthentication(
     proxyToken,
   };
   const authentication = prepare(request, {
-    managementDirectory,
-    settings: getIsolationSettings(),
+    settings: getIsolationSettings(isolationSettings),
   });
   if (!authentication) return null;
   const projection = authentication.recordProjection;
   authenticationPreparations.issue(projection, {
     executor: authentication,
     request,
-    managementDirectory,
   });
   return projection;
 }
@@ -959,7 +820,6 @@ async function cleanAuthenticationResources(
   const target = {
     ...book.cleanup,
     resources: material.snapshot,
-    managementDirectory: authentication.managementDirectory,
     previouslyAbsent: book.checkpoints
       .filter((item) => item.observation === "absent")
       .map((item) => item.key),
@@ -1047,13 +907,14 @@ async function cleanAuthenticationResources(
  * @security OAuth対話はTTYへ直接接続し、生出力、token、URLまたはPathを結果へ保存しない。
  * @concurrency Docker資源をOperation固有suffixで分離し、終了時にexact nameだけを清掃する。
  */
-export async function authenticateProvider(
+export async function runProviderHomeAuthentication(
   provider: Provider,
   action: "status" | "login",
   providerHomeSourcePath: string,
   stableLogicalHomeBindingHash: string,
   dependencies?: Dependencies,
   signal?: AbortSignal,
+  isolationSettings?: IsolationSettings | null,
 ) {
   if (
     (provider !== "codex" && provider !== "claude") ||
@@ -1083,7 +944,8 @@ export async function authenticateProvider(
   let activeDependencies: Dependencies;
   try {
     activeDependencies =
-      dependencies ?? createProviderAuthenticationDependencies();
+      dependencies ??
+      createProviderAuthenticationDependencies(isolationSettings);
   } catch {
     return Object.freeze({
       status: "blocked",
@@ -1125,15 +987,9 @@ export async function authenticateProvider(
   const suffix = stableLogicalHomeBindingHash.slice(0, 16);
   let plan: RecordProjection<"authentication"> | null = null;
   let recovery: AuthenticationRecoveryRecord | null = null;
-  let managementDirectory: string;
   try {
     const proxyToken =
       action === "login" ? activeDependencies.randomHex(32) : null;
-    managementDirectory = authenticationRecoveryRecordPath(
-      providerHomeSourcePath,
-      provider,
-      stableLogicalHomeBindingHash,
-    ).replace(/\.json$/u, `.management-${randomBytes(16).toString("hex")}`);
     plan = prepareProviderAuthentication(
       provider,
       action,
@@ -1141,7 +997,7 @@ export async function authenticateProvider(
       suffix,
       proxyToken,
       activeDependencies.createAuthentication,
-      managementDirectory,
+      activeDependencies.isolationSettings,
     );
     recovery = plan
       ? createProviderAuthenticationRecoveryRecord(
@@ -1210,52 +1066,21 @@ export async function authenticateProvider(
       effectStateUnknown: true,
     });
   }
-  const management = providerHomeLock.assertLive()
-    ? activeDependencies.createManagementDirectory(
-        recovery,
-        managementDirectory,
-      )
-    : null;
-  if (!management || management.directory !== managementDirectory) {
-    providerHomeLock.release();
-    return Object.freeze({
-      status: "blocked",
-      reason: "provider_authentication_management_directory_unconfirmed",
-      cleanupConfirmed: false,
-      providerEffectIssued: false,
-      recoveryId: recovery.recoveryId,
-      manualRecoveryRequired: true,
-      effectStateUnknown: false,
-    });
-  }
-  const closeManagement = () => {
-    try {
-      return (
-        providerHomeLock.assertLive() &&
-        activeDependencies.removeManagementDirectory(management)
-      );
-    } catch {
-      return false;
-    }
-  };
-  const managementCurrent = () =>
-    providerHomeLock.assertLive() && management.assertCurrent();
+  const lockCurrent = () => providerHomeLock.assertLive();
   if (recoveryState === "existing_idle") {
     const recoveryCleanupConfirmed = await cleanAuthenticationResources(
       plan,
       activeDependencies,
-      managementCurrent,
+      lockCurrent,
       recovery,
     );
     if (
       !recoveryCleanupConfirmed.confirmed ||
-      !managementCurrent() ||
+      !lockCurrent() ||
       !activeDependencies.completeRecovery(recovery)
     ) {
-      if (recoveryCleanupConfirmed.processCompletionConfirmed) {
-        closeManagement();
+      if (recoveryCleanupConfirmed.processCompletionConfirmed)
         providerHomeLock.release();
-      }
       return Object.freeze({
         status: "blocked",
         reason: "provider_authentication_recovery_unconfirmed",
@@ -1266,11 +1091,10 @@ export async function authenticateProvider(
         effectStateUnknown: true,
       });
     }
-    recoveryState = managementCurrent()
+    recoveryState = lockCurrent()
       ? activeDependencies.beginRecovery(recovery)
       : "unknown";
     if (recoveryState !== "created") {
-      closeManagement();
       providerHomeLock.release();
       return Object.freeze({
         status: "blocked",
@@ -1290,18 +1114,18 @@ export async function authenticateProvider(
     providerEffectIssued = false;
   let processCompletionUnknown = authentication === undefined;
   let cleanup = { confirmed: false, processCompletionConfirmed: false };
-  if (authentication && managementCurrent()) {
+  if (authentication && lockCurrent()) {
     try {
       const started = authentication.executor.start({
         ...(signal ? { signal } : {}),
         callbacks: authenticationCallbacks(
           recovery,
           activeDependencies,
-          managementCurrent,
+          lockCurrent,
         ),
       });
       if (started.status !== "started") {
-        // 開始拒否はDI Effectより前であり、取得済み管理領域の終了を妨げない。
+        // 開始拒否はDI Effectより前であり、記録の確定を妨げない。
         reason = started.reason;
         processCompletionUnknown = false;
         cleanup = { confirmed: true, processCompletionConfirmed: true };
@@ -1309,7 +1133,7 @@ export async function authenticateProvider(
         const result = await started.completion;
         const resourcesSaved =
           result.resourceSnapshot === null ||
-          (managementCurrent() &&
+          (lockCurrent() &&
             activeDependencies.recordResource(recovery, {
               event: "cleanup",
               snapshot: result.resourceSnapshot,
@@ -1330,16 +1154,11 @@ export async function authenticateProvider(
       reason = "provider_authentication_process_completion_unconfirmed";
     }
   } else if (authentication) {
-    reason = "provider_authentication_management_directory_unconfirmed";
+    reason = "provider_authentication_provider_home_lock_lost";
     cleanup = { confirmed: false, processCompletionConfirmed: true };
   }
   processCompletionUnknown ||= !cleanup.processCompletionConfirmed;
   let cleanupConfirmed = cleanup.confirmed;
-  if (cleanupConfirmed && !processCompletionUnknown) {
-    cleanupConfirmed = closeManagement();
-    if (!cleanupConfirmed && reason === "provider_authentication_completed")
-      reason = "provider_authentication_management_cleanup_unconfirmed";
-  }
   const isLockLiveAfterCleanup = providerHomeLock.assertLive();
   if (!isLockLiveAfterCleanup)
     reason = "provider_authentication_provider_home_lock_lost";
@@ -1359,8 +1178,6 @@ export async function authenticateProvider(
     (authenticationConfirmed ||
       (action === "status" && authenticationStatus === "unconfirmed"));
   return Object.freeze({
-    contract: PROVIDER_AUTHENTICATION_CONTRACT,
-    contractRevision: PROVIDER_AUTHENTICATION_CONTRACT_REVISION,
     status: completed ? "completed" : "blocked",
     reason: completed
       ? authenticationConfirmed
@@ -1482,15 +1299,6 @@ export type AuthenticationResult =
     }>
   | Readonly<{
       status: "blocked";
-      reason: "provider_authentication_management_directory_unconfirmed";
-      cleanupConfirmed: false;
-      providerEffectIssued: false;
-      recoveryId: string;
-      manualRecoveryRequired: true;
-      effectStateUnknown: false;
-    }>
-  | Readonly<{
-      status: "blocked";
       reason: "provider_authentication_recovery_unconfirmed";
       cleanupConfirmed: false;
       providerEffectIssued: false;
@@ -1508,8 +1316,6 @@ export type AuthenticationResult =
       effectStateUnknown: false;
     }>
   | Readonly<{
-      contract: "crdd-coordinator/provider-authentication";
-      contractRevision: 1;
       status: "blocked" | "completed";
       reason: string;
       provider: Provider;
@@ -1559,6 +1365,7 @@ export async function runProviderAuthenticationRequest(
   action: "status" | "login",
   request: AuthenticationRequest,
   signal?: AbortSignal,
+  isolationSettings?: IsolationSettings | null,
 ): Promise<AuthenticationResult> {
   const descriptors =
     request &&
@@ -1606,7 +1413,7 @@ export async function runProviderAuthenticationRequest(
       manualRecoveryRequired: false,
       providerEffectIssued: false,
     });
-  const observed = inspectWindowsProviderHomeCandidate(provider);
+  const observed = inspectProviderHomeCandidate(provider);
   if (observed.status !== "candidate")
     return Object.freeze({
       status: "blocked",
@@ -1621,12 +1428,13 @@ export async function runProviderAuthenticationRequest(
       providerEffectIssued: false,
     });
   const home = observed.providerHome;
-  return authenticateProvider(
+  return runProviderHomeAuthentication(
     provider,
     action,
     home.providerHomeSourcePath,
     home.stableLogicalHomeBindingHash,
     undefined,
     signal,
+    isolationSettings,
   );
 }

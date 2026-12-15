@@ -36,7 +36,7 @@ test("成果物のREST応答は選択対象と一致した場合だけ画面モ�
     { kind: "owner" },
     { identity: "CHG-000302" },
     { scope: "unknown" },
-    { contract: "crdd/workbench/view/v1" },
+    { contract: "crdd/workbench/view" },
   ])
     assert.throws(() => read({ ...resource, ...mismatch }));
 });
@@ -55,7 +55,7 @@ test("成果物のREST応答は選択対象と一致した場合だけ画面モ�
  */
 test("artifact Modelは出所・kindを検査し原文を容量で拒否しない", () => {
   const valid = {
-    contract: "crdd/workbench/view/v1",
+    contract: "crdd/workbench/view",
     view: "artifact",
     repositoryId: "repo.a",
     selectedRepositoryId: "repo.a",

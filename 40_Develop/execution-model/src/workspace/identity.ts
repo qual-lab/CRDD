@@ -6,9 +6,10 @@
  */
 import {
   classifyWorkProcess,
+  isWorkProcessBootInstance,
   isWorkProcessTick,
 } from "../attempt/transition.ts";
-import { usableRecordId } from "../store/layout.ts";
+import { isWorkUuid, usableRecordId } from "../store/layout.ts";
 import { isRecord, isResourceId } from "../store/value.ts";
 
 export type QueueItem = Readonly<{ taskId: string; attemptId: string }>;
@@ -19,7 +20,9 @@ export type WorkLaunchIdentity = QueueItem &
 export type WorkProcessIdentity = Readonly<{
   pid: number;
   host: string;
+  /** 数値形式（Windowsの起動時刻tick）または起動インスタンス形式（LinuxのUUID）。 */
   boot: string;
+  /** 数値形式では絶対tick、起動インスタンス形式では起動後の相対tick。 */
   started: string;
 }>;
 
@@ -39,9 +42,7 @@ export function isWorkServerOwner(value: unknown): value is WorkServerOwner {
     isRecord(value) &&
     Object.keys(value).length === 4 &&
     isResourceId(value.instanceId) &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(
-      value.instanceId,
-    ) &&
+    isWorkUuid(value.instanceId) &&
     typeof value.hostId === "string" &&
     hostHash.test(value.hostId) &&
     (value.address === "127.0.0.1" || value.address === "0.0.0.0") &&
@@ -99,10 +100,12 @@ export function isWorkProcessIdentity(
     typeof entry.host === "string" &&
     hostHash.test(entry.host) &&
     typeof entry.boot === "string" &&
-    isWorkProcessTick(entry.boot) &&
     typeof entry.started === "string" &&
     isWorkProcessTick(entry.started) &&
-    BigInt(entry.started) >= BigInt(entry.boot)
+    // 開始が起動以後であることは、同じ時刻軸の数値形式だけで確認できる。
+    (isWorkProcessTick(entry.boot)
+      ? BigInt(entry.started) >= BigInt(entry.boot)
+      : isWorkProcessBootInstance(entry.boot))
   );
 }
 

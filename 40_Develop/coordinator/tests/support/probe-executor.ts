@@ -1,61 +1,30 @@
 /**
- * Probe上位の実本文を現Executor通知と実資源更新へ接続する。
+ * Probeの本番入口を現Executor通知と実資源更新へ接続する。
  * @packageDocumentation
  * @responsibility 各Case独立のBookと通知列を持ち、旧Token・私有Mapを再構成しない。
  * @trace ERB-IT-004
  * @level IT
- * @scope メモリ内の上位本文とEM資源規則。実保存・Docker・AIは実行しない。
+ * @scope 本番のProbeとメモリ内のHost記録、実行モデルの資源規則。実Docker・AIは使わない。
  * @boundary Coordinator通知受付→EM値更新。技術終了は有限Executor代役。
  */
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import { runInThisContext } from "node:vm";
-import {
-  applyResourceCleanup,
-  applyResourceEvent,
-  type OperationResources,
-} from "@qual-lab/crdd-execution-model";
+import { mock } from "node:test";
+import type { OperationResources } from "@qual-lab/crdd-execution-model";
 import type {
   Executor,
   ExecutorRequest,
   IsolationProbeOptions,
 } from "@qual-lab/crdd-executor";
-import { createResourceBookFixture } from "../../../execution-model/tests/support/resource-operation.ts";
-import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
-import { observeExecutionCompletion } from "../../src/lifecycle/environment.ts";
-
-const source = fs.readFileSync(
-  new URL("../../src/lifecycle/environment.ts", import.meta.url),
-  "utf8",
-);
-const body = [
-  "isObject",
-  "ownValue",
-  "dynamicFakeLifecycleBlocked",
-  "projectProbeExecutionFacts",
-  "classifyDockerProbeFailure",
-  "isolationProbeBlocked",
-  "finishPreSubmissionCleanup",
-  "runDockerIsolationProbe",
-]
-  .map((name) => sourceDeclaration(source, name))
-  .join("\n");
+import { createResourceBookFixture } from "./resource-operation.ts";
 
 type ProbeFactory = (
   request: ExecutorRequest<"isolation_probe">,
   options: IsolationProbeOptions,
 ) => Executor<"isolation_probe"> | null;
-type ProbeResult = {
-  status: string;
-  reason: string;
-  recoveryId: string | null;
-  hostCleanupCompleted: boolean;
-  retainOperationDirectories: boolean;
-  fakeProviderLifecycle: Record<string, unknown>;
-};
+let nextProbeFixture = 0;
 
 /**
- * 不変Sourceのみ再利用し、Book・Owner・故障・要求列はCaseごとに生成する。
+ * 実際の入口を読み込み、記録・Owner・故障・要求列は試験ごとに生成する。
  * @responsibility 現通知による順序と停止を捕捉し、合成結果を実資源不存在の証拠にしない。
  * @trace ERB-IT-004
  * @precondition 外部Effectを発行しない有限Factoryを渡す。
@@ -63,27 +32,25 @@ type ProbeResult = {
  * @observation 同期通知、実資源Book、Host処置回数と返却値。
  * @oracle 通知保存に失敗したら後続Effectを発行しない。
  * @cleanup メモリのみ。未完了Promiseは呼出し側が必ず完了させる。
- * @boundary 実上位本文と有限Executor。保存の耐久性は別の実保存試験で確認する。
+ * @boundary 本番の入口と有限Executor。保存の耐久性は別の実保存試験で確認する。
  */
-export function createProbeExecutionFixture(
+export async function createProbeExecutionFixture(
   failAt: "submission" | "receipt" | "cleanup" | "host" | null = null,
 ) {
   let book: OperationResources | null = null;
   const events: string[] = [];
   const owned = {};
-  const mounts = Object.freeze({
-    management: "management",
-    workspace: "workspace",
-    providerHome: "home",
-    tmp: "tmp",
-  });
+  const mounts = Object.freeze({ tmp: "tmp" });
   const planned = createResourceBookFixture(
-    "crdd.coordinator.runtime=0123456789abcdef",
+    "crdd.executor.runtime=0123456789abcdef",
     "planned",
     ["probe"],
   );
   const cleanup = { ...planned.cleanup, unreceiptedAbsence: "retain" as const };
-  const settings = Object.freeze({});
+  const settings = Object.freeze({
+    windowsDirectory: "C:\\Windows",
+    userHomeDirectory: "C:\\Users\\test",
+  });
   const record = (next: OperationResources) => {
     const checkpoint = next.checkpoints[0];
     assert.ok(checkpoint);
@@ -99,18 +66,7 @@ export function createProbeExecutionFixture(
     if (failAt === stage) throw Error("fixture_save_refused");
     book = next;
   };
-  const bind = runInThisContext(
-    "(dependencies)=>{const {randomUUID,getOwnedHostRecoveryId,bindOwnedIsolationProbe,canDiscloseWorkProbeRecovery,getIsolationSettings,applyResourceEvent,applyResourceCleanup,cleanupOwnedOperationDirectories,observeExecutionCompletion}=dependencies;\n" +
-      body +
-      "\nreturn runDockerIsolationProbe;}",
-  );
-  const run = bind({
-    observeExecutionCompletion,
-    Object,
-    Error,
-    Number,
-    Promise,
-    randomUUID: () => "12345678-1234-4234-8234-123456789abc",
+  const hostOperations = {
     getOwnedHostRecoveryId: (value: unknown) => {
       assert.equal(value, owned);
       return "host-operation.OP-123456";
@@ -127,19 +83,33 @@ export function createProbeExecutionFixture(
         record,
       };
     },
-    getIsolationSettings: () => settings,
-    applyResourceEvent,
-    applyResourceCleanup,
     cleanupOwnedOperationDirectories: (value: unknown) => {
       assert.equal(value, owned);
       events.push("host");
       if (failAt === "host") throw Error("fixture_host_failed");
     },
-  }) as (
-    owned: object,
-    signal: AbortSignal | undefined,
-    factory: ProbeFactory,
-  ) => Promise<ProbeResult>;
+  };
+  const hostUrl = new URL("../../src/lifecycle/host.ts", import.meta.url);
+  const host = (await import(
+    hostUrl.href
+  )) as typeof import("../../src/lifecycle/host.ts");
+  const environment = new URL(
+    "../../src/lifecycle/environment.ts",
+    import.meta.url,
+  );
+  nextProbeFixture++;
+  environment.searchParams.set("probe-fixture", String(nextProbeFixture));
+  const substitute = mock.module(hostUrl.href, {
+    namedExports: { ...host, ...hostOperations },
+  });
+  let run: typeof import("../../src/lifecycle/environment.ts").runDockerIsolationProbe;
+  try {
+    ({ runDockerIsolationProbe: run } = (await import(
+      environment.href
+    )) as typeof import("../../src/lifecycle/environment.ts"));
+  } finally {
+    substitute.restore();
+  }
   return {
     events,
     mounts,
@@ -148,7 +118,6 @@ export function createProbeExecutionFixture(
     cleanup,
     target(snapshot = planned.snapshot) {
       return {
-        managementDirectory: mounts.management,
         resources: snapshot,
         previouslyAbsent: [],
         ...cleanup,
@@ -156,6 +125,6 @@ export function createProbeExecutionFixture(
     },
     book: () => book,
     run: (factory: ProbeFactory, signal?: AbortSignal) =>
-      run(owned, signal, factory),
+      run(owned, signal, factory, settings),
   };
 }

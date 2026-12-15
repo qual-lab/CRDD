@@ -22,9 +22,7 @@ const ISOLATION_SETTINGS = Object.freeze({
 const purpose = process.argv[2];
 const scenario = process.argv[3];
 const injectCloseMismatch = process.argv[4] === "wrong-close";
-assert.ok(
-  purpose === "runtime" || purpose === "repair" || purpose === "desktop_repair",
-);
+assert.ok(purpose === "runtime" || purpose === "desktop_repair");
 assert.ok(
   [
     "ready",
@@ -45,8 +43,9 @@ if (scenario === "unsupported")
 const environment = Object.freeze({
   DOCKER_CONFIG: "fixture",
   HOME: "fixture",
+  SystemRoot: "C:\\Windows",
 });
-const configurationRoot = "C:\\fixture\\configuration";
+const fixedDirectory = "C:\\Windows\\System32";
 const snapshot = Object.freeze({ executablePath: "C:\\fixture\\docker.exe" });
 const requests: { executable: unknown; argv: unknown; options: unknown }[] = [];
 const environments: unknown[] = [];
@@ -141,14 +140,9 @@ const dockerInternalOperations = await import(
 const observed =
   purpose === "runtime"
     ? dockerInternalOperations.inspectDockerEngine(ISOLATION_SETTINGS)
-    : purpose === "repair"
-      ? dockerInternalOperations.observeDockerRepairEngine(
-          configurationRoot,
-          ISOLATION_SETTINGS,
-        )
-      : (
-          await import("../../src/docker-desktop/engine.ts")
-        ).observeDockerDesktopRepairEngine(ISOLATION_SETTINGS);
+    : dockerInternalOperations.observeDockerDesktopRepairEngine(
+        ISOLATION_SETTINGS,
+      );
 assert.equal("observeDockerDesktopRepairEngine" in api, false);
 const preRejected = ["environment", "publisher-before", "unsupported"].includes(
   String(scenario),
@@ -160,12 +154,14 @@ if (requests.length)
     argv: [
       "--host",
       "npipe:////./pipe/dockerDesktopLinuxEngine",
-      ...(purpose === "repair" ? ["--config", configurationRoot] : []),
+      "--config",
+      "C:\\fixture\\crdd-no-docker-config",
       "version",
       "--format",
       "{{json .Server}}",
     ],
     options: {
+      cwd: fixedDirectory,
       env: environment,
       shell: false,
       windowsHide: true,
@@ -177,8 +173,8 @@ if (requests.length)
 if (environments.length)
   assert.deepEqual(environments, [
     {
-      dockerConfig: purpose === "repair" ? configurationRoot : null,
-      dockerHome: purpose === "repair" ? configurationRoot : null,
+      dockerConfig: null,
+      dockerHome: null,
     },
   ]);
 assert.equal(

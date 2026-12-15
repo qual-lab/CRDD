@@ -10,8 +10,6 @@ const LOCAL_EMAIL_PREFIX = "local.email.";
 
 export const RESOURCE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 
-export const REVISION = /^[0-9a-f]{40,64}$/u;
-
 /**
  * nullable Idを決定する。
  *

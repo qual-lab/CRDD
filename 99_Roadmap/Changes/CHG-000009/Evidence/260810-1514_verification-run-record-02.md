@@ -41,7 +41,7 @@ Git Tree、分離worktree内の通常ファイルおよびChecker discoveryの�
 
 ## 完全結果
 
-- JSON: [`CHG-000009_Checker_Run_660e524.json`](CHG-000009_Checker_Run_660e524.json)
+- JSON: [旧参照][`CHG-000009_Checker_Run_660e524.json`](CHG-000009_Checker_Run_660e524.json)
 - 発見ファイル: 95件
 - Markdown発見／確認: 72件／72件
 - ローカルリンク: 1,379件

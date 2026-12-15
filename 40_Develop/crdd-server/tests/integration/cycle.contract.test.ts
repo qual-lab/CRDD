@@ -4,16 +4,26 @@
  * @responsibility Serverの巡回Ownerを検証し、削除判定そのものは実行モデルの試験に委ねる。
  * @trace PRL-IT-013
  * @level IT
- * @scope 対象選定、時刻、処置と終了の各接続。Repositoryや実行環境は開かない。
+ * @scope 対象選定、時刻、処置と終了の各接続。起動時の中断回収の接続だけは自己生成Repositoryで起動し、実行モデルとCoordinatorの公開入口を代役にする。
  * @boundary 本番の見回りサービスと合成の時刻・登録・整理通知。
  */
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import { type AddressInfo, createServer } from "node:net";
+import path from "node:path";
 import test from "node:test";
+import * as timers from "node:timers/promises";
 import { waitForWorkTimer } from "@qual-lab/crdd-execution-model";
 import { startWorkCycle } from "../../src/service/cycle.ts";
+import { contentFixture } from "../support/access-state.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
+import { testWorkbenchAssets } from "../support/workbench-assets.ts";
+import { prepareFixtureWorkStorage } from "../support/work-storage.ts";
 
 type Retire = NonNullable<Parameters<typeof startWorkCycle>[1]["retire"]>;
-type Target = Parameters<Retire>[0];
+type Target = Omit<Parameters<Retire>[0], "retentionDays">;
 
 function completed(): Awaited<ReturnType<Retire>> {
   return { status: "completed", retired: 0, unresolvedLocks: [] };
@@ -192,6 +202,70 @@ test("整理は巡回ごとに現在の登録を読み直し、巡回中に失�
   }
 });
 
+/**
+ * 見回りが技術記録の保持日数を対象ごとの設定から巡回のたびに読み、整理へ渡すことを確認する。
+ * @trace PRL-IT-013
+ * @precondition 自己生成リポジトリの `.crdd/config/coordinator.json` を書き換える。整理は代役にする。
+ * @stimulus 設定なし、指定値、変更後の値、不正な値、保持日数の欠けた設定、設定を読めない対象で巡回させる。
+ * @observation 整理へ渡した対象ごとの保持日数。
+ * @oracle 設定なしは14日、指定値と変更後の値はその値、不正・欠落・読めない対象はnull。起動時の値を使い回さない。
+ * @cleanup 見回りを閉じ、自己生成リポジトリを回収する。
+ * @boundary Serverの見回り→構成モデルの設定Reader。削除の判定は実行モデルの試験が所有する。
+ */
+test("整理は対象ごとの技術記録の保持日数を巡回のたびに設定から読んで渡す", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const repository = createRepositoryTestDirectory("cycle-retention-days-");
+  t.after(() => repository.cleanup());
+  const config = path.join(repository.path, ".crdd", "config");
+  const file = path.join(config, "coordinator.json");
+  const received: [string, number | null][] = [];
+  const cycle = startWorkCycle(
+    () => ({
+      targets: [
+        { directory: repository.path, binding: "local", isCurrent: () => true },
+        syntheticTarget("unreadable"),
+      ],
+      isCurrent: () => true,
+    }),
+    {
+      intervalMs: 10,
+      async retire({ binding, retentionDays }) {
+        received.push([binding, retentionDays]);
+        return completed();
+      },
+    },
+  );
+  let started = false;
+  const round = async (prepare: () => void) => {
+    prepare();
+    // 前回の巡回が終わってから次の周期を予約する。
+    await waitForWorkTimer("next_turn");
+    t.mock.timers.tick(started ? 10 : 0);
+    started = true;
+    await waitForWorkTimer("next_turn");
+    return received.splice(0);
+  };
+  try {
+    assert.deepEqual(await round(() => {}), [
+      ["local", 14],
+      ["unreadable", null],
+    ]);
+    fs.mkdirSync(config, { recursive: true });
+    for (const [body, expected] of [
+      [{ historyRetentionDays: 30, technicalRecordRetentionDays: 3 }, 3],
+      [{ historyRetentionDays: 30, technicalRecordRetentionDays: 21 }, 21],
+      [{ historyRetentionDays: 30, technicalRecordRetentionDays: 0 }, null],
+      [{ historyRetentionDays: 30 }, null],
+    ] as const)
+      assert.deepEqual(
+        (await round(() => fs.writeFileSync(file, JSON.stringify(body))))[0],
+        ["local", expected],
+      );
+  } finally {
+    await cycle.close();
+  }
+});
+
 test("整理ロックの不明は固定の運用警告だけを出し、別のリポジトリを妨げない", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const warning = t.mock.method(process, "emitWarning", () => {});
@@ -298,5 +372,147 @@ test("整理と観測の失敗は別の処置を止めず、次回も一巡だ�
     ]);
   } finally {
     await cycle.close();
+  }
+});
+
+/**
+ * 起動したServerの見回りが、中断した別Serverの試行の技術資源をCoordinatorの回収入口へ渡し、その結果で確定する。
+ * @trace PRL-IT-013
+ * @precondition 自己生成Repositoryに空の分割保存を準備する。実行モデルの中断候補の読取り・確定とCoordinatorの回収は公開入口の代役にする。
+ * @stimulus 接続拒否となる元Serverを持つ候補を一件返し、Serverを起動する。
+ * @observation 代役への呼出し順と引数（同じ候補・同じ回収対象・回収結果）。
+ * @oracle 起動直後の見回りが元Serverの中断を観測し、回収対象を回収入口へ一回渡し、その結果を添えて同じ候補を確定する。
+ * @cleanup Serverを閉じ、差し替えを戻す。自己生成Repositoryは試験の後片付けで削除する。
+ * @boundary Serverの起動・見回り→実行モデルとCoordinatorの公開入口。回収そのものの成立はCoordinatorの試験が所有する。
+ */
+test("起動したServerの見回りは中断した別Serverの試行をCoordinatorの回収入口へ渡して確定する", async (t) => {
+  const { target } = contentFixture(t);
+  const directory = target.directory;
+  for (const args of [
+    ["init", "--quiet", "--template="],
+    ["config", "user.email", "test@example.invalid"],
+  ])
+    execFileSync("git", ["-C", directory, ...args], { windowsHide: true });
+  const exclude = path.join(directory, ".git", "info", "exclude");
+  fs.mkdirSync(path.dirname(exclude), { recursive: true });
+  fs.writeFileSync(exclude, ".crdd/\n");
+  assert.equal(
+    prepareFixtureWorkStorage({
+      root: { directory },
+      revalidate: () => true,
+    }).status,
+    "ready",
+  );
+  // 元Serverの待受は閉じた番号にし、接続拒否として中断を観測させる。
+  const closed = createServer();
+  await new Promise<void>((resolve) =>
+    closed.listen(0, "127.0.0.1", () => resolve()),
+  );
+  const closedPort = (closed.address() as AddressInfo).port;
+  await new Promise<void>((resolve) => closed.close(() => resolve()));
+  const hostId = "a".repeat(64);
+  const candidate = {
+    storageBinding: "fixture-binding",
+    taskId: "fixture-task",
+    attemptId: "fixture-attempt",
+    workspaceId: "direct",
+    launchGeneration: "fixture-generation",
+    owner: {
+      instanceId: randomUUID(),
+      hostId,
+      address: "127.0.0.1",
+      port: closedPort,
+    },
+    recoveryStarted: false,
+  };
+  const resources = { directory, fixture: "interruption-target" };
+  const evidence = { fixture: "recovery-evidence" };
+  const calls: unknown[][] = [];
+  let recovered = false;
+  const modelUrl = import.meta.resolve("@qual-lab/crdd-execution-model");
+  const model: typeof import("@qual-lab/crdd-execution-model") = await import(
+    modelUrl
+  );
+  const coordinatorUrl = import.meta.resolve("@qual-lab/crdd-coordinator");
+  const coordinator: typeof import("@qual-lab/crdd-coordinator") = await import(
+    coordinatorUrl
+  );
+  const cycleUrl = new URL("../../src/service/cycle.ts", import.meta.url).href;
+  const cycle: typeof import("../../src/service/cycle.ts") = await import(
+    cycleUrl
+  );
+  const replacements = [
+    t.mock.module(modelUrl, {
+      namedExports: {
+        ...model,
+        async *scanOwnedWorkLaunches() {
+          if (!recovered) yield candidate;
+        },
+        reconcileInterruptedWorkLaunch: (...args: unknown[]) => {
+          calls.push(["reconcile", ...args]);
+          return calls.length === 1 ? "needs_resources" : "settled";
+        },
+        readWorkInterruptionTarget: (...args: unknown[]) => {
+          calls.push(["target", ...args]);
+          return resources;
+        },
+      },
+    }),
+    t.mock.module(coordinatorUrl, {
+      namedExports: {
+        ...coordinator,
+        recoverInterruptedWorkResources: async (...args: unknown[]) => {
+          calls.push(["recover", ...args]);
+          recovered = true;
+          return evidence;
+        },
+      },
+    }),
+    t.mock.module(cycleUrl, {
+      namedExports: { ...cycle, captureWorkServerHost: async () => hostId },
+    }),
+  ];
+  try {
+    const { startWorkbench } = await import(
+      new URL("../../src/app.ts?startup-recovery", import.meta.url).href
+    );
+    const { createWorkAttemptRuns } = await import(
+      "../../src/service/attempt.ts"
+    );
+    const server = await startWorkbench(
+      { workbenchAssets: testWorkbenchAssets, workingDirectory: directory },
+      createWorkAttemptRuns(),
+    );
+    try {
+      for (let wait = 0; calls.length < 4 && wait < 200; wait++)
+        await timers.setTimeout(25);
+    } finally {
+      await server.close();
+    }
+    assert.deepEqual(
+      calls.map(([name]) => name),
+      ["reconcile", "target", "recover", "reconcile"],
+    );
+    const [first, read, recover, settle] = calls;
+    const pass = first?.[1] as Readonly<{
+      directory: string;
+      owner: { instanceId: string; hostId: string; port: number };
+    }>;
+    assert.equal(pass.directory, directory);
+    assert.equal(pass.owner.hostId, hostId);
+    assert.notEqual(pass.owner.instanceId, candidate.owner.instanceId);
+    assert.equal(pass.owner.port, Number(new URL(server.baseUrl).port));
+    // 元Serverの中断を観測したうえで、同じ候補の資源回収を求める。
+    assert.deepEqual(first?.slice(2), [candidate, true, undefined, true]);
+    assert.equal(read?.[1], pass);
+    assert.equal(read?.[2], candidate);
+    assert.equal(recover?.[1], resources);
+    assert.ok(recover?.[2] && typeof recover[2] === "object");
+    assert.ok(recover?.[3] instanceof AbortSignal);
+    // 回収入口の結果を添えて、同じ候補を確定する。
+    assert.equal(settle?.[1], pass);
+    assert.deepEqual(settle?.slice(2), [candidate, false, evidence]);
+  } finally {
+    for (const replacement of replacements) replacement.restore();
   }
 });

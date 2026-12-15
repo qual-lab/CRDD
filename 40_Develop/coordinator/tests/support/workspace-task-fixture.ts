@@ -8,22 +8,16 @@
 import { createHash, randomUUID } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync, rmdirSync } from "node:fs";
 import path from "node:path";
-import {
-  createWorktree,
-  getRepository,
-  readFile,
-  removeWorktree,
-} from "@qual-lab/crdd-version-control";
 import { resolveRepositoryExecutionDataPaths } from "../../src/lifecycle/host.ts";
 import type { BorrowedExecutionTarget } from "../../src/lifecycle/types.ts";
-
-/** 自己生成した試験用Worktreeの配置。 @trace ARCH-000009 */
-function workspaceWorktreeTarget(workspaceId: string) {
-  return {
-    relativePath: `.crdd/workspaces/${workspaceId}/worktree`,
-    branch: `crdd/workspace/${workspaceId}`,
-  };
-}
+import {
+  createTestWorktree,
+  getTestRepository,
+  readTestWorkingFile,
+  removeTestWorktree,
+  testWorkspaceWorktreeTarget,
+} from "./git-repository.ts";
+import { testEnvironmentOf } from "./repository-environment.ts";
 
 /** 一回の検証Toolが所有する作成結果。新しい永続台帳ではない。 */
 export type VerificationWorkspacePreparation = Readonly<{
@@ -39,7 +33,7 @@ export type VerificationWorkspacePreparation = Readonly<{
  * @trace ARCH-000009
  * @input 所属Root、固定Base Commit。
  * @returns 解決済み対象と作成・不存在確認の状態。
- * @effect VC標準APIによる専用WorktreeとBranchの作成。
+ * @effect Git CLIによる専用WorktreeとBranchの作成。
  * @failure 失敗時は対象UUIDを保持し、再作成しない。
  * @invariant CoordinatorへWorkspace管理を渡さない。
  */
@@ -48,10 +42,12 @@ export function prepareVerificationWorkspace(
   baseCommit: string,
 ): VerificationWorkspacePreparation {
   const workspaceId = randomUUID();
-  const verified = getRepository(root);
+  const verified = getTestRepository(root);
   if (verified.status !== "completed")
     throw new Error("verification_workspace_root_invalid");
-  const paths = resolveRepositoryExecutionDataPaths(verified.capability);
+  const paths = resolveRepositoryExecutionDataPaths(
+    testEnvironmentOf(verified.capability),
+  );
   if (!paths) throw new Error("verification_workspace_root_invalid");
   const target = Object.freeze({
     workspaceId,
@@ -60,8 +56,8 @@ export function prepareVerificationWorkspace(
     baseCommit,
     head: baseCommit,
   });
-  const created = createWorktree(verified.capability, {
-    ...workspaceWorktreeTarget(workspaceId),
+  const created = createTestWorktree(verified.capability, {
+    ...testWorkspaceWorktreeTarget(workspaceId),
     baseCommit,
   });
   return {
@@ -78,7 +74,7 @@ export function prepareVerificationWorkspace(
  * @trace ARCH-000009
  * @input 上位で作った対象、固定相対Path、Taskの変更観測。
  * @returns 内容を含むTool内部の短命な観測。公開結果へ本文を渡さない。
- * @effect 既存VCによるGit読取りと固定File読取り。
+ * @effect Git管理情報の読取りと固定File読取り。
  * @failure link・差替え・別HEAD・欠測はthrow。
  * @invariant この観測だけで採用・回収成功を判断しない。
  */
@@ -89,13 +85,13 @@ export function readVerificationWorkspaceOutput(
 ) {
   if (target.workspaceId === null || target.baseCommit === null)
     throw new Error("verification_workspace_target_invalid");
-  const verified = getRepository(target.ownerRepositoryRoot);
+  const verified = getTestRepository(target.ownerRepositoryRoot);
   if (verified.status !== "completed")
     throw new Error("verification_workspace_root_invalid");
-  const working = getRepository(target.executionTree);
+  const working = getTestRepository(target.executionTree);
   if (working.status !== "completed")
     throw Error("verification_workspace_target_invalid");
-  const observed = readFile(working.capability, {
+  const observed = readTestWorkingFile(target.executionTree, {
     baseCommit: target.baseCommit,
     path: relativePath,
   });
@@ -142,7 +138,7 @@ export function readVerificationWorkspaceOutput(
  * @trace ARCH-000009
  * @input 元対象と同Taskの確定結果。
  * @returns Git登録・専用Branch・Directoryの終了確認、又は保持。
- * @effect 成立条件を満たす場合だけ既存VCの明示破棄を一回呼ぶ。
+ * @effect 成立条件を満たす場合だけGit CLIの明示破棄を一回呼ぶ。
  * @failure Task終了又は対象が不明なら処置しない。
  * @invariant 借用対象の回収をCoordinatorへ持たせない。
  */
@@ -173,11 +169,11 @@ export function closeVerificationWorkspace(
       .canonicalRepositoryChanged !== false
   )
     return Object.freeze({ status: "retained", cleanupConfirmed: false });
-  const verified = getRepository(target.ownerRepositoryRoot);
+  const verified = getTestRepository(target.ownerRepositoryRoot);
   if (verified.status !== "completed")
     return Object.freeze({ status: "retained", cleanupConfirmed: false });
-  const worktree = workspaceWorktreeTarget(target.workspaceId);
-  const closed = removeWorktree(verified.capability, {
+  const worktree = testWorkspaceWorktreeTarget(target.workspaceId);
+  const closed = removeTestWorktree(verified.capability, {
     ...worktree,
     expectedHead: target.head,
     discardChanges: true,

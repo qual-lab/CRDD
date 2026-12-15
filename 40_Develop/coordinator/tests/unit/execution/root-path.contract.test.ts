@@ -9,10 +9,7 @@
  * @boundary RFD-UT-006=N/A: Project・Repository・Binding・Grant・Exposure・改訂版要否の判定規則は外部実行境界を持たない。
  */
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import test from "node:test";
-import { compileFunction } from "node:vm";
-import { sourceDeclaration } from "../../../../execution-model/tests/support/source-declaration.ts";
 
 import {
   isSupportedPosixAbsolutePathCandidate,
@@ -71,53 +68,30 @@ test("Windows absolute Pathの保守的字句subsetをOS非依存に判定する
 });
 
 /**
- * 予約名比較用の限定大文字写像を全件固定するを検証する。
+ * 予約名の比較は限定大文字写像で畳み、写像外の文字を予約名へ変えない。
  *
- * @responsibility 予約名比較用の限定大文字写像を全件固定するの合否判定を所有する。
+ * @responsibility 公開のPath判定で、特殊な小文字を使った予約名の拒否と、写像外の文字の受理を確認する。
  * @trace RFD-UT-006
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 予約名比較用の限定大文字写像を全件固定するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary RFD-UT-006=Direct Boundary: coordinator Test Source→対象契約
+ * @precondition 公開のWindows Path判定だけを使う。
+ * @stimulus 予約名を写像対象の文字（ı・K）と写像外の合成文字で綴ったPathを渡す。
+ * @observation 判定結果。
+ * @oracle 写像で予約名になるものは拒否し、写像外の文字を含む名前は受理する。
+ * @cleanup N/A: 値の判定だけ。
+ * @boundary RFD-UT-006=Direct Boundary: 公開のPath判定→予約名比較。
  */
-test("予約名比較用の限定大文字写像を全件固定する", () => {
-  const source = fs.readFileSync(
-    new URL("../../../src/lifecycle/environment.ts", import.meta.url),
-    "utf8",
-  );
-  const uppercase = compileFunction(
-    `${[
-      "RESERVED_NAME_SPECIAL_UPPERCASE_MAPPINGS",
-      "reservedNameSpecialUppercaseMapping",
-      "reservedNameLimitedUppercase",
-    ]
-      .map((name) => sourceDeclaration(source, name))
-      .join("\n")}
-    return reservedNameLimitedUppercase;`,
-  )() as (value: string) => string;
-  assert.deepEqual(
-    Array.from("abcdefghijklmnopqrstuvwxyz", uppercase),
-    Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
-  );
-  for (const [from, to] of [
-    ["ß", "SS"],
-    ["ı", "I"],
-    ["ſ", "S"],
-    ["K", "K"],
-    ["ﬀ", "FF"],
-    ["ﬁ", "FI"],
-    ["ﬂ", "FL"],
-    ["ﬃ", "FFI"],
-    ["ﬄ", "FFL"],
-    ["ﬅ", "ST"],
-    ["ﬆ", "ST"],
-  ] as const) {
-    assert.equal(uppercase(from), to);
-  }
-  assert.equal(uppercase("é"), "é");
-  assert.equal(uppercase("e\u0301"), "E\u0301");
+test("予約名の比較は限定大文字写像で畳み写像外の文字を予約名へ変えない", () => {
+  for (const reserved of ["conıN$", "cloc\u212a$", "ClOc\u212A$.log", "nul"])
+    assert.equal(
+      isSupportedWindowsAbsolutePathCandidate(`C:\\ProgramData\\${reserved}`),
+      false,
+      reserved,
+    );
+  for (const allowed of ["coné", "nue\u0301", "cloc\u212b$", "conſole"])
+    assert.equal(
+      isSupportedWindowsAbsolutePathCandidate(`C:\\ProgramData\\${allowed}`),
+      true,
+      allowed,
+    );
 });
 
 /**

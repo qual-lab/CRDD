@@ -11,16 +11,16 @@
  */
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import fs from "node:fs";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
+import { promisify } from "node:util";
 import {
   initializeAdministratorFromHost,
-  readExistingHostRoot,
-  readFilesystemStoreDirectory,
   readAccount,
   readCurrentAccess,
+  readExistingHostRoot,
+  readFilesystemStoreDirectory,
   readHostInitializationState,
   resolveHostRootInput,
 } from "../../../src/index.ts";
@@ -30,6 +30,7 @@ import {
   resolveHostStoragePaths,
 } from "../../../src/initialization/root.ts";
 import { readCurrent } from "../../../src/storage/store.ts";
+import { createRepositoryTestDirectory } from "../../support/repository-test-directory.ts";
 
 /**
  * Repository markerのDirectoryとworktree File両形態を検査する。
@@ -54,7 +55,7 @@ function assertRepositoryMarker(markerPath: string): void {
  * @trace RFD-IT-024
  * @trace RFD-IT-025
  * @precondition WindowsまたはLinuxでRepository実Rootを確認する。
- * @stimulus .crdd/tests配下に一回性Directoryと模擬Host baseを作る。
+ * @stimulus .crdd-tmp/tests配下に一回性Directoryと模擬Host baseを作る。
  * @observation realpathと親包含、生成済みPathを確認する。
  * @oracle 実AppData／Homeへの書込み0。
  * @cleanup exact試験Rootのみ削除し不存在を確認する。
@@ -65,12 +66,10 @@ function fixture(t: TestContext) {
   assert.equal(fs.lstatSync(repository).isDirectory(), true);
   assert.equal(fs.realpathSync.native(repository), repository);
   assertRepositoryMarker(path.join(repository, ".git"));
-  const parent = path.join(repository, ".crdd", "tests");
-  fs.mkdirSync(parent, { recursive: true });
-  assert.equal(fs.realpathSync.native(parent), parent);
-  const directory = fs.mkdtempSync(
-    path.join(parent, "access-management-host-"),
-  );
+  // 試験領域は実体を確かめた`.crdd-tmp/tests`の直下にだけ作り、同じ実体だけを片付ける。
+  const area = createRepositoryTestDirectory("access-management-host-");
+  t.after(area.cleanup);
+  const directory = area.path;
   const base = path.join(directory, "host");
   fs.mkdirSync(base);
   const input: HostStorageRootInput =
@@ -86,12 +85,6 @@ function fixture(t: TestContext) {
         };
   const resolved = resolveHostStoragePaths(input);
   assert.ok(resolved);
-  t.after(() => {
-    assert.equal(path.dirname(directory), parent);
-    assert.equal(fs.lstatSync(directory).isSymbolicLink(), false);
-    fs.rmSync(directory, { recursive: true });
-    assert.equal(fs.existsSync(directory), false);
-  });
   const environment =
     process.platform === "win32"
       ? { LOCALAPPDATA: base }
@@ -248,7 +241,7 @@ test("Googleで初回管理者を設定すると鍵を作らず、同じ本人�
   assert.ok(root);
   const saved = readCurrent(root);
   assert.equal(saved.state.revision, 1);
-  assert.equal(saved.state.schemaRevision, 5);
+  assert.equal(Object.hasOwn(saved.state, "schemaRevision"), false);
   assert.equal(saved.state.users.length, 1);
   assert.deepEqual(saved.state.initialization, {
     stage: "completed",

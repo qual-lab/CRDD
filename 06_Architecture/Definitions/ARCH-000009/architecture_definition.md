@@ -18,7 +18,7 @@ verified／unverified／ambiguous／unavailableを分け、local／cross-source�
 | 所有しない責務 | 通常作業全体へCommitを要求すること、Force Push、Rebase、Remote設定管理、Tool選択、業務Workspace寿命・採用判断、一般Runtime Data清掃 |
 | 主な外部境界 | Version Control、Filesystem、Repository Manifest |
 
-Version Controlは検証済みRoot／Revision型と明示Git操作のOwnerを維持する。Domain ModelはRoot観測・Repository CRUD・保存に必要な公開契約を利用できるが、Commit／Pushを自動発行しない。Workbench Serverが利用者の明示Git操作、Orchestratorが候補採用の整合を扱い、Coordinatorの読取りSnapshotを業務CRUDのOwnerへ拡張しない。Root型をDomain側へ移してVersion Controlから逆依存させる配置にしない。
+Version Controlは検証済みRoot／Revision型と明示Git操作のOwnerを維持する。文書・実行・構成の3モデルは呼出し側が確定したDirectoryを受け取り、Commit／Pushを自動発行しない。文書モデルと実行モデルはVersion Controlに依存しない。Workbench Serverが利用者の明示Git操作を扱う。作業領域どうしのマージはVersion Controlの明示操作、成果受入はObjectiveに対する判断として分け、Coordinatorの読取りSnapshotを業務CRUDのOwnerへ拡張しない。Root型を各モデル側へ移してVersion Controlから逆依存させる配置にしない。
 
 ## 2. UI観点の入力
 

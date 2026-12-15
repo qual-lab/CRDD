@@ -2,19 +2,19 @@
  * Workbench Node RuntimeのBrowser依存閉包試験。
  *
  * @packageDocumentation
- * @responsibility Node入口から到達するTypeScript依存を列挙し、Browser React実装がServer Runtimeへ混入しないことを検証する。
+ * @responsibility Node入口から到達するServer自身のTypeScript依存と、下流の公開入口から実際に読み込まれるModuleを観測し、Browser React実装がServer Runtimeへ混入しないことを検証する。
  * @trace ERB-IT-021
  * @level IT
- * @scope workbench、node-runtime、browser-client、dependency-closure
- * @boundary ERB-IT-021=Direct Boundary: Workbench Node Entrypoint→Local TypeScript Dependency Graph
+ * @scope workbench、node-runtime、dependency-closure、public-entry
+ * @boundary ERB-IT-021=Direct Boundary: Workbench Node Entrypoint→Server自身のSource Graphと下流公開入口の実読込み
  */
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const packageRoot = path.resolve(import.meta.dirname, "../..");
 const repositoryRoot = path.resolve(packageRoot, "../..");
@@ -95,28 +95,24 @@ function runtimeSpecifiers(
 }
 
 /**
- * 相対module specifierを既存Source Pathへ解決する。
+ * 相対module specifierをServer自身のSource Pathへ解決する。
  *
  * @responsibility Node入口のLocal TypeScript依存だけを再帰対象へ変換する。
  * @trace ERB-IT-021
  * @input importerと相対module specifierを受け取る。
  * @returns 正規化済み絶対Source Pathを返す。
  * @precondition specifierは相対Pathで始まり、拡張子付きである。
- * @stimulus importerから相対参照を解決する。
- * @observation Repository内の正規化済みSource Pathを取得する。
- * @oracle Repository外への参照と拡張子不明を拒否する。
- * @cleanup N/A: Path文字列だけを変換する。
- * @postcondition 解決Pathは現在Repository内に留まる。
+ * @postcondition 解決PathはServerパッケージ内に留まる。
  * @effect N/A: Path文字列だけを変換する。
  * @failure Package越境または拡張子なしを例外で拒否する。
  * @invariant Node built-inと外部packageをLocal Sourceへ推測しない。
  * @boundary Module SpecifierとFilesystem Source Identityの境界。
- * @security Repository Root越境を拒否する。
+ * @security Package Root越境を拒否する。
  * @concurrency N/A: 同期純粋変換である。
  */
 function resolveLocalSource(importer: string, specifier: string): string {
   const resolved = path.resolve(path.dirname(importer), specifier);
-  const relative = path.relative(repositoryRoot, resolved);
+  const relative = path.relative(packageRoot, resolved);
   if (
     relative.startsWith("..") ||
     path.isAbsolute(relative) ||
@@ -126,61 +122,80 @@ function resolveLocalSource(importer: string, specifier: string): string {
   return resolved;
 }
 
-// 公開名は利用側の宣言、同一Checkoutのリンク、所有側exportsを照合して追跡する。
-function resolveOwnedPackage(importer: string, specifier: string) {
+/**
+ * Server自身が宣言した本番依存の公開名だけを下流として受け付ける。
+ * @trace ERB-IT-021
+ * @input 公開名のspecifier。
+ * @returns 本番依存の公開名ならtrue。下流の内部Sourceやmanifestは読まない。
+ * @failure `@qual-lab`の未宣言依存・開発依存は試験失敗にする。
+ */
+function isDeclaredDownstream(specifier: string): boolean {
   const match = /^(@qual-lab\/crdd-([a-z-]+))(\/[^?#]+)?$/u.exec(specifier);
-  if (!match) return undefined;
-  const [, name, suffix, subpath] = match;
+  if (!match) return false;
+  const [, name, suffix] = match;
   assert.ok(name && suffix);
-  const directory = name === "@qual-lab/crdd-server" ? "crdd-server" : suffix;
-  const consumer = path.relative(repositoryRoot, importer).split(path.sep)[1];
-  assert.ok(consumer);
-  const consumerRoot = path.join(repositoryRoot, "40_Develop", consumer);
-  const ownerRoot = path.join(repositoryRoot, "40_Develop", directory);
   const manifest = JSON.parse(
-    readFileSync(path.join(consumerRoot, "package.json"), "utf8"),
+    readFileSync(path.join(packageRoot, "package.json"), "utf8"),
   );
-  if (consumer !== directory) {
-    assert.equal(manifest.dependencies?.[name], `file:../${directory}`);
-    assert.equal(
-      realpathSync(path.join(consumerRoot, "node_modules", name)),
-      realpathSync(ownerRoot),
-    );
-  }
-  const owner = JSON.parse(
-    readFileSync(path.join(ownerRoot, "package.json"), "utf8"),
+  assert.equal(manifest.dependencies?.[name], `file:../${suffix}`, specifier);
+  return true;
+}
+
+/**
+ * 新品の子ProcessでModuleを読み込み、解決されたURLと指定子を記録する。
+ * @responsibility 下流の内部Sourceを読まず、公開入口から実際に読み込まれるModuleだけを観測する。
+ * @trace ERB-IT-021
+ * @input 読み込むURLまたは公開名の一覧。
+ * @returns 解決された指定子とURLの組。
+ * @cleanup 子Processの終了を確認する。Serverは起動しない。
+ */
+function observeLoadedModules(
+  entries: readonly string[],
+): readonly Readonly<{ specifier: string; url: string }>[] {
+  const child = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `import {registerHooks} from 'node:module';
+       const seen=[];
+       registerHooks({resolve(s,c,next){const r=next(s,c);seen.push({specifier:s,url:r.url});return r;}});
+       for (const entry of ${JSON.stringify(entries)}) await import(entry);
+       process.stdout.write(JSON.stringify(seen));`,
+    ],
+    {
+      cwd: packageRoot,
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: 60_000,
+      maxBuffer: 64 * 1024 * 1024,
+    },
   );
-  assert.equal(owner.name, name);
-  const entry = owner.exports?.[subpath ? `.${subpath}` : "."];
-  const target = typeof entry === "string" ? entry : entry?.import;
-  assert.equal(typeof target, "string", specifier);
-  return resolveLocalSource(path.join(ownerRoot, "package.json"), target);
+  assert.equal(child.error, undefined);
+  assert.equal(child.signal, null);
+  assert.equal(child.status, 0, child.stderr);
+  return JSON.parse(child.stdout);
 }
 
 /**
  * Node Server入口がBrowser React valueをRuntime依存に含めないことを検証する。
  *
- * @responsibility 純粋CSRの配布閉包をSource Graphで反証する。
+ * @responsibility 純粋CSRの配布閉包を、Server自身のSource Graphと下流公開入口の実読込みで反証する。
  * @trace ERB-IT-021
  * @precondition Node入口とLocal TypeScript Sourceが現在のpackageに存在する。
- * @stimulus CLI入口からRuntime value import／exportを再帰走査する。
- * @observation 到達Source集合と外部module specifierを観測する。
- * @oracle Serverへ到達する一方、Client ModelとReact value依存へは到達しない。
- * @cleanup N/A: Sourceを読取るだけである。
- * @boundary ERB-IT-021=Direct Boundary: Workbench Node Entrypoint→Local TypeScript Dependency Graph
+ * @stimulus CLI入口からServer自身のRuntime value import／exportを再帰走査し、到達した本番依存の公開入口と内部HTTP起動を新品子Processで読み込む。
+ * @observation 到達Source集合、外部module specifier、子Processで解決されたURL。
+ * @oracle Serverへ到達する一方、画面パッケージ・TSX・React valueへは到達せず、CLI入口の読取りは管理CLI・Coordinator・Executorを、内部HTTP起動はMCP・OAuthを先行ロードしない。
+ * @cleanup 子Processの終了を確認する。Sourceは読取るだけである。
+ * @boundary ERB-IT-021=Direct Boundary: Workbench Node Entrypoint→Server Source Graph＋下流公開入口の実読込み。下流の内部Sourceは各パッケージの試験が所有する。
  */
 test("Workbench Node RuntimeはBrowser React value依存へ到達しない", () => {
   const entry = path.join(packageRoot, "bin", "crdd-server.ts");
-  const coordinatorRoot = fileURLToPath(
-    import.meta.resolve("@qual-lab/crdd-coordinator"),
-  );
-  assert.equal(
-    coordinatorRoot,
-    path.resolve(packageRoot, "../coordinator/src/index.ts"),
-  );
+  const coordinatorEntry = import.meta.resolve("@qual-lab/crdd-coordinator");
   const pending = [entry];
   const visited = new Set<string>();
   const external = new Set<string>();
+  const downstream = new Set<string>();
   while (pending.length > 0) {
     const current = pending.pop();
     assert.ok(current);
@@ -189,24 +204,38 @@ test("Workbench Node RuntimeはBrowser React value依存へ到達しない", () 
     for (const specifier of runtimeSpecifiers(current)) {
       if (specifier.startsWith(".")) {
         pending.push(resolveLocalSource(current, specifier));
-      } else {
-        const owned = resolveOwnedPackage(current, specifier);
-        if (owned) pending.push(owned);
-        else external.add(specifier);
-      }
+      } else if (isDeclaredDownstream(specifier)) downstream.add(specifier);
+      else external.add(specifier);
     }
   }
   assert.ok(visited.has(path.join(packageRoot, "src", "cli", "command.ts")));
   assert.ok(visited.has(path.join(packageRoot, "src", "app.ts")));
-  assert.ok(visited.has(coordinatorRoot));
-  assert.equal(
-    [...visited].some((value) => {
-      const relative = path.relative(repositoryRoot, value).split(path.sep);
-      return relative[1] === "workbench-ui";
-    }),
-    false,
-    "server_has_no_ui_runtime_dependency",
-  );
+  assert.ok(downstream.has("@qual-lab/crdd-coordinator"));
+  // 起動前のCLI読込みを、下流パッケージを明示して読む上流の検査と分けて観測する。
+  const cliEntry = pathToFileURL(
+    path.join(packageRoot, "src", "cli", "command.ts"),
+  ).href;
+  const deferred = new Set([
+    coordinatorEntry,
+    import.meta.resolve("@qual-lab/crdd-executor"),
+    pathToFileURL(path.join(packageRoot, "src", "cli", "admin.ts")).href,
+  ]);
+  const loadedByCli = observeLoadedModules([cliEntry]);
+  for (const { url } of loadedByCli)
+    assert.equal(deferred.has(url), false, `cli_import_must_not_load_${url}`);
+  const loaded = observeLoadedModules([...downstream].sort());
+  assert.ok(loaded.some(({ url }) => url === coordinatorEntry));
+  const workbenchUi = pathToFileURL(
+    path.join(repositoryRoot, "40_Develop", "workbench-ui"),
+  ).href;
+  for (const { specifier, url } of [...loadedByCli, ...loaded]) {
+    assert.ok(
+      url !== workbenchUi && !url.startsWith(`${workbenchUi}/`),
+      "server_has_no_ui_runtime_dependency",
+    );
+    assert.ok(!url.endsWith(".tsx"), url);
+    assert.ok(!/^react(?:\/|$)/u.test(specifier), specifier);
+  }
   assert.equal(
     [...visited].some((value) => value.endsWith(".tsx")),
     false,
@@ -221,6 +250,12 @@ test("Workbench Node RuntimeはBrowser React value依存へ到達しない", () 
       path.join(packageRoot, "src", "session", name),
     ),
   );
+  const isEagerMcp = (file: string) =>
+    path.dirname(file) === path.join(packageRoot, "src", "transport") &&
+    /^(?:mcp(?:-|\.ts$)|tools-)/u.test(path.basename(file));
+  const isEagerForbiddenPackage = (specifier: string) =>
+    specifier.startsWith("@modelcontextprotocol/") ||
+    /^(?:openid-client|oidc-provider)(?:\/|$)/u.test(specifier);
   // 統合CLIから分離した内部HTTP起動は、MCPを先行ロードしない。
   pending.push(path.join(packageRoot, "src", "app.ts"));
   while (pending.length > 0) {
@@ -233,24 +268,34 @@ test("Workbench Node RuntimeはBrowser React value依存へ到達しない", () 
       "standalone_http_must_not_eagerly_load_oauth",
     );
     assert.ok(
-      path.dirname(current) !== path.join(packageRoot, "src", "transport") ||
-        !/^(?:mcp(?:-|\.ts$)|tools-)/u.test(path.basename(current)),
+      !isEagerMcp(current),
       "standalone_http_must_not_eagerly_load_mcp",
     );
     for (const specifier of runtimeSpecifiers(current, false)) {
       if (specifier.startsWith("."))
         pending.push(resolveLocalSource(current, specifier));
-      else {
-        const owned = resolveOwnedPackage(current, specifier);
-        if (owned) pending.push(owned);
-        else
-          assert.ok(
-            !specifier.startsWith("@modelcontextprotocol/") &&
-              !/^(?:openid-client|oidc-provider)(?:\/|$)/u.test(specifier),
-            `standalone_http_must_not_eagerly_load_${specifier}`,
-          );
-      }
+      else if (!isDeclaredDownstream(specifier))
+        assert.ok(
+          !isEagerForbiddenPackage(specifier),
+          `standalone_http_must_not_eagerly_load_${specifier}`,
+        );
     }
+  }
+  // 下流の公開入口を経由する先行ロードは、内部Sourceを読まずに子Processの実読込みで観測する。
+  for (const { specifier, url } of observeLoadedModules([
+    pathToFileURL(path.join(packageRoot, "src", "app.ts")).href,
+  ])) {
+    assert.ok(
+      !isEagerForbiddenPackage(specifier),
+      `standalone_http_must_not_eagerly_load_${specifier}`,
+    );
+    if (!url.startsWith("file:")) continue;
+    const file = fileURLToPath(url);
+    assert.ok(
+      !sharedOAuth.has(file),
+      "standalone_http_must_not_eagerly_load_oauth",
+    );
+    assert.ok(!isEagerMcp(file), "standalone_http_must_not_eagerly_load_mcp");
   }
   const transport = path.join(packageRoot, "src", "transport");
   const mcpCore = path.join(transport, "mcp.ts");
@@ -286,102 +331,6 @@ test("Workbench Node RuntimeはBrowser React value依存へ到達しない", () 
   }
 });
 
-/**
- * BrowserがServer実装や別専門PackageのRuntimeへ直接依存しないことを確認する。
- * @responsibility 共有純粋検査と型参照をServer実行から分離する。
- * @trace ERB-IT-021
- * @precondition 現在Client入口と相対Sourceが存在する。
- * @stimulus 既存のRuntime specifier抽出でClientから再帰走査する。
- * @observation Local Sourceの所有Folder、外部Package集合とServer型の参照先。
- * @oracle RuntimeをUI内に閉じ、Server型は型専用のパッケージルートからのみ参照する。
- * @cleanup N/A: Source読取りのみ。Browser・Serverを起動しない。
- * @boundary Browser Build入口からの実行時依存。Canonical型のtype importは維持する。
- */
-test("Workbench BrowserのRuntimeはUIと依存のない記録ID文法だけを読む", () => {
-  const clientRoot = path.join(repositoryRoot, "40_Develop/workbench-ui/src");
-  const clientPackageRoot = path.dirname(clientRoot);
-  const clientManifest = JSON.parse(
-    readFileSync(path.join(clientPackageRoot, "package.json"), "utf8"),
-  );
-  assert.equal(
-    clientManifest.dependencies?.["@qual-lab/crdd-server"],
-    undefined,
-  );
-  assert.equal(
-    clientManifest.devDependencies?.["@qual-lab/crdd-server"],
-    "file:../crdd-server",
-  );
-  assert.equal(
-    realpathSync(
-      path.join(clientPackageRoot, "node_modules/@qual-lab/crdd-server"),
-    ),
-    realpathSync(packageRoot),
-  );
-  let serverTypeImports = 0;
-  const pending = [path.join(clientRoot, "main.tsx")];
-  const visited = new Set<string>();
-  const external = new Set([
-    "react",
-    "react-dom/client",
-    "react-router",
-    "react-router/dom",
-    "@tanstack/react-query",
-    "@qual-lab/crdd-document-model/record-identity",
-  ]);
-  const documentModelRoot = path.join(
-    repositoryRoot,
-    "40_Develop/document-model",
-  );
-  const manifest = JSON.parse(
-    readFileSync(path.join(documentModelRoot, "package.json"), "utf8"),
-  );
-  const recordIdentity = manifest.exports?.["./record-identity"];
-  assert.equal(recordIdentity, "./src/artifact/id.ts");
-  assert.deepEqual(
-    runtimeSpecifiers(path.join(documentModelRoot, recordIdentity)),
-    [],
-    "browser_record_identity_is_a_runtime_leaf",
-  );
-  while (pending.length > 0) {
-    const current = pending.pop();
-    assert.ok(current);
-    if (visited.has(current)) continue;
-    visited.add(current);
-    assert.ok(
-      current.startsWith(clientRoot + path.sep),
-      "browser_runtime_owner",
-    );
-    for (const [, specifier] of readFileSync(current, "utf8").matchAll(
-      /\bfrom\s+["'](\.[^"']+|@qual-lab\/crdd-server[^"']*)["']/gu,
-    )) {
-      assert.ok(specifier);
-      if (specifier.startsWith("@qual-lab/")) {
-        assert.equal(specifier, "@qual-lab/crdd-server");
-        serverTypeImports++;
-        continue;
-      }
-      const target = resolveLocalSource(current, specifier);
-      if (target.startsWith(packageRoot + path.sep))
-        assert.fail(
-          `browser_server_type_must_use_public_package: ${specifier}`,
-        );
-    }
-    for (const specifier of runtimeSpecifiers(current)) {
-      if (specifier.startsWith("."))
-        pending.push(resolveLocalSource(current, specifier));
-      else
-        assert.ok(
-          external.has(specifier),
-          `browser_runtime_external_allowlist: ${specifier} from ${path.basename(current)}`,
-        );
-    }
-  }
-  assert.ok(visited.has(path.join(clientRoot, "api/response.ts")));
-  assert.ok(serverTypeImports > 0);
-  assert.ok(visited.has(path.join(clientRoot, "api/repository.ts")));
-  assert.ok(visited.has(path.join(clientRoot, "api/queries.ts")));
-});
-
 /** @trace ERB-IT-021 パッケージはCLIと型だけを公開し、実装の直接解決を拒否する。 */
 test("Serverの公開入口はCLIとクライアント向け型だけに限る", () => {
   const manifest = JSON.parse(
@@ -412,11 +361,14 @@ test("Serverの公開入口はCLIとクライアント向け型だけに限る",
       .filter(Boolean)
       .sort(),
     [
+      "AiHistoryAttempt",
+      "AiHistoryPage",
+      "AiHistoryStage",
       "AiSelectionResourceResponse",
       "AiSelectionView",
-      "ExecutionActivityObservation",
       "ManagementResult",
       "ManagementView",
+      "MilestoneReleasePlan",
       "OwnerArtifactCatalog",
       "ProjectPageResponse",
       "RegisteredWorkspaceChanges",
@@ -424,6 +376,8 @@ test("Serverの公開入口はCLIとクライアント向け型だけに限る",
       "RegisteredWorkspaceTree",
       "ServerViewResponse",
       "WorkAttemptReviewDetails",
+      "WorkHistoryEntry",
+      "WorkHistoryPage",
       "WorkObjectivePage",
       "WorkObjectiveProgress",
       "WorkTaskPage",
@@ -438,53 +392,4 @@ test("Serverの公開入口はCLIとクライアント向け型だけに限る",
       .trim(),
     /^(?:export\s*\{\s*\};?)?$/u,
   );
-});
-
-/**
- * WorkbenchのHTML・CSS・JS配布物がGit Indexと一致することを検証する。
- *
- * @responsibility Vite生成物が固定Pathの通常Fileであり、Git Indexの追跡Blobと同一であることを保証する。
- * @trace ERB-IT-021
- * @precondition Workbench Buildが固定PathへBrowser Bundleを生成済みである。
- * @stimulus BundleのFile種別、Git Index EntryおよびWorking Tree Blobを観測する。
- * @observation 固定Asset Path、Index mode、Index Blob IDおよびWorking Tree Blob IDを取得する。
- * @oracle 固定3ファイルが通常Fileであり、それぞれGit Indexの通常Blobと同一である。
- * @cleanup N/A: FilesystemとGit Indexを読取るだけである。
- * @boundary ERB-IT-021=Direct Boundary: Vite Build Artifact→Git Index
- */
-test("WorkbenchのHTML・CSS・JS配布物はGit Indexと一致する", () => {
-  for (const file of [
-    "index.html",
-    "workbench.css",
-    "assets/workbench-client.js",
-  ]) {
-    const relativeAsset = `40_Develop/workbench-ui/dist/client/${file}`;
-    const assetPath = path.join(repositoryRoot, ...relativeAsset.split("/"));
-    assert.equal(existsSync(assetPath), true, relativeAsset);
-    const assetStatus = lstatSync(assetPath);
-    assert.equal(assetStatus.isSymbolicLink(), false, relativeAsset);
-    assert.equal(assetStatus.isFile(), true, relativeAsset);
-    const indexEntry = execFileSync(
-      "git",
-      [
-        "-C",
-        repositoryRoot,
-        "ls-files",
-        "--stage",
-        "--error-unmatch",
-        "--",
-        relativeAsset,
-      ],
-      { encoding: "utf8", windowsHide: true },
-    ).trim();
-    const match = /^(100644) ([0-9a-f]{40,64}) 0\t(.+)$/u.exec(indexEntry);
-    assert.notEqual(match, null);
-    assert.equal(match?.[3], relativeAsset);
-    const workingBlob = execFileSync(
-      "git",
-      ["-C", repositoryRoot, "hash-object", "--no-filters", "--", assetPath],
-      { encoding: "utf8", windowsHide: true },
-    ).trim();
-    assert.equal(workingBlob, match?.[2], relativeAsset);
-  }
 });

@@ -12,8 +12,10 @@ import { findSavedWorkLaunch } from "../attempt/transition.ts";
 import type { WorkAttemptReview } from "../attempt/types.ts";
 import {
   captureWorkAttemptReview,
+  captureWorkExecutorFailure,
   captureWorkReviewDetails,
   captureWorkReviewFindings,
+  workExecutorFailureDigest,
   workReviewDetailsDigest,
   workReviewFindingsDigest,
 } from "../attempt/validation.ts";
@@ -28,7 +30,10 @@ import {
   trackWorkPublication,
   workFileIdentity,
 } from "../store/codec.ts";
-import { executionStorageRoot } from "../store/layout.ts";
+import {
+  executionStorageRoot,
+  workDefinitionLocations,
+} from "../store/layout.ts";
 import {
   acquireWorkLock,
   captureExecutionCleanupVerification,
@@ -46,6 +51,7 @@ import {
   observeWorkRecoveryDispatch,
   observeWorkStorageArea,
   observeWorkTechnicalRecoveryLayout,
+  operationTemporaryAbsent,
 } from "../store/observation.ts";
 import {
   type PublicationState,
@@ -189,12 +195,7 @@ type ObservedEntry = Readonly<{
   hostVersion?: RecordVersion;
 }>;
 export type DockerOperationCheckpoint = Readonly<{
-  kind:
-    | "resource"
-    | "resource_observation"
-    | "cleanup"
-    | "lifecycle"
-    | "provider_submitting";
+  kind: "resource" | "resource_observation" | "cleanup" | "provider_submitting";
   value: unknown;
 }>;
 type DockerHomeCheckpoint =
@@ -292,6 +293,9 @@ type DockerTerminalReceipt = Readonly<{
   review: WorkAttemptReview | null;
   reviewFindingsHash: string | null;
   reviewDetailsHash: string | null;
+  /** 編集段で実行役が失敗を報告した場合だけtrue。レビュー段は常にfalse。 */
+  executorFailed: boolean;
+  executorFailureHash: string | null;
   docker: Readonly<{ recoveryId: string; payloadSha256: string }>;
 }>;
 
@@ -391,6 +395,8 @@ export function resolveWorkReviewClosure(
   let reviewFindingsHash: string | null = null;
   let reviewDetailsHash: string | null = null;
   let lastWasCompletedReview = false;
+  let executorFailed = false;
+  let executorFailureHash: string | null = null;
   for (const [index, value] of saved.entries()) {
     const proof = SavedDockerTerminal.read(value);
     if (
@@ -406,6 +412,9 @@ export function resolveWorkReviewClosure(
     const reviewStage = index % 2 === 1;
     // 次の編集段階を証明できた時点で前回の本文は現在の結果ではない。
     if (!reviewStage) reviewDetailsHash = null;
+    // 実行役の失敗の報告は、最後の段階が編集段の場合だけ現在の結果として扱う。
+    executorFailed = !reviewStage && proof.executorFailed;
+    executorFailureHash = executorFailed ? proof.executorFailureHash : null;
     lastWasCompletedReview = reviewStage && proof.review !== null;
     if (lastWasCompletedReview) {
       review = proof.review;
@@ -427,6 +436,8 @@ export function resolveWorkReviewClosure(
         reviewFindingsHash,
         reviewDetailsHash,
         lastWasCompletedReview,
+        executorFailed,
+        executorFailureHash,
       }
     : null;
 }
@@ -895,18 +906,14 @@ function readBoundDockerStages(
   operationId: string,
   mode: "recover" | "settle" | "read_closed" = "recover",
 ) {
-  const file = path.join(
-    executionStorageRoot(repository.repositoryRoot),
-    "works",
-    "tasks",
-    `${attempt.taskId}.json`,
-  );
+  const locations = workDefinitionLocations(repository.repositoryRoot);
+  const file = locations.taskFile(attempt.taskId);
   try {
     const pending = `${file}.pending`;
     if (!repository.revalidate() || (mode === "recover" && !absent(pending)))
       return null;
     const saved = findSavedWorkLaunch(
-      loadTask(file, attempt.taskId).task.attempts,
+      loadTask(file, attempt.taskId, locations).task.attempts,
       attempt,
     );
     if (
@@ -1309,7 +1316,7 @@ export function observeWorkAttemptResources(
       if (
         saved.record.phase !== "terminal" ||
         saved.record.cleanup !== "confirmed" ||
-        !absent(path.join(root, "coordinator", host.operationId))
+        !operationTemporaryAbsent(repositoryRoot, host.operationId)
       )
         return "open";
       relatedHosts.add(host.operationId);
@@ -1926,22 +1933,6 @@ function prepareCheckpoint(
       next = { ...operation, resources: updated.resources };
       break;
     }
-    case "lifecycle": {
-      const update = snapshotStateRecord(
-        request.value,
-        new Set(["phase", "lease", "execution", "primaryFailure", "outcome"]),
-      );
-      // 物理解放と結果は専用Ownerが証明する。通常更新では新たに確定しない。
-      if (
-        !update ||
-        update.phase === "terminal" ||
-        (update.lease === "released" && operation.lease !== "released") ||
-        encodeStateValue(update.outcome) !== encodeStateValue(operation.outcome)
-      )
-        return null;
-      next = { ...operation, ...update };
-      break;
-    }
     case "provider_submitting": {
       if (
         request.value !== null ||
@@ -1955,18 +1946,9 @@ function prepareCheckpoint(
         ...operation,
         execution: {
           ...execution,
-          providerStart:
-            execution.providerStart === "not_started"
-              ? "unknown"
-              : execution.providerStart,
-          externalSend:
-            execution.externalSend === "not_issued"
-              ? "unknown"
-              : execution.externalSend,
-          sharedWrite:
-            execution.sharedWrite === "not_issued"
-              ? "unknown"
-              : execution.sharedWrite,
+          providerStart: "unknown",
+          externalSend: "unknown",
+          sharedWrite: "unknown",
         },
       };
       break;
@@ -2074,6 +2056,8 @@ function accessDockerHome(
         review: WorkAttemptReview | null;
         reviewFindingsHash: string | null;
         reviewDetailsHash: string | null;
+        executorFailed: boolean;
+        executorFailureHash: string | null;
       }
     | undefined;
   const purpose =
@@ -2552,6 +2536,8 @@ function accessDockerHome(
       null;
     let terminalReviewFindingsHash: string | null = null;
     let terminalReviewDetailsHash: string | null = null;
+    let terminalExecutorFailed = false;
+    let terminalExecutorFailureHash: string | null = null;
     const { owner } = step;
     const phase = owner.phase;
     if (step.kind === "home-release") {
@@ -2644,7 +2630,15 @@ function accessDockerHome(
           )
         )
           return null;
-        const { reviewFindings, reviewDetails, ...verified } = result;
+        const {
+          reviewFindings,
+          reviewDetails,
+          executorFailure: reportedFailure,
+          ...verified
+        } = result;
+        const failure = verified.executorFailed
+          ? captureWorkExecutorFailure(reportedFailure)
+          : null;
         const findings =
           verified.review?.decision === "changes_requested"
             ? captureWorkReviewFindings(reviewFindings)
@@ -2665,6 +2659,9 @@ function accessDockerHome(
               workReviewFindingsDigest(details.findings) === findingsHash)
               ? workReviewDetailsDigest(details)
               : null,
+          executorFailureHash: failure
+            ? workExecutorFailureDigest(failure)
+            : null,
         };
       };
       const observation = completed();
@@ -2702,6 +2699,8 @@ function accessDockerHome(
       terminalReview = result.review;
       terminalReviewFindingsHash = result.reviewFindingsHash;
       terminalReviewDetailsHash = result.reviewDetailsHash;
+      terminalExecutorFailed = result.executorFailed;
+      terminalExecutorFailureHash = result.executorFailureHash;
       verifyEvidence = () => encodeStateValue(completed()) === stamp;
       candidate = {
         ...operation,
@@ -2739,6 +2738,12 @@ function accessDockerHome(
           reviewDetailsHash:
             stage !== null && stage % 2n === 1n
               ? terminalReviewDetailsHash
+              : null,
+          executorFailed:
+            stage !== null && stage % 2n === 0n && terminalExecutorFailed,
+          executorFailureHash:
+            stage !== null && stage % 2n === 0n
+              ? terminalExecutorFailureHash
               : null,
           review:
             stage !== null && stage % 2n === 1n && terminalReview
@@ -3515,9 +3520,9 @@ function observeRestartCandidates(
     return restartScopeConflict;
   members.sort((a, b) => a.recoveryId.localeCompare(b.recoveryId));
   const scopeSha256 = createHash("sha256")
+    .update("crdd-execution-model/docker-restart-scope\0")
     .update(
       JSON.stringify({
-        schema: "crdd-coordinator/docker-restart-scope/v2",
         repositoryBinding: area.binding,
         identities: members.map(
           ({ recoveryId, identitySha256, home, host }) => ({
@@ -4852,7 +4857,6 @@ export function saveDockerOperationCheckpoint(
     case "resource":
     case "resource_observation":
     case "cleanup":
-    case "lifecycle":
     case "provider_submitting":
       return saveDockerCheckpoint(access, recoveryId, inputVersion, {
         kind: input.kind,

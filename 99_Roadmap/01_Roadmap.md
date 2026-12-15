@@ -2,7 +2,7 @@
 
 Status: Non-normative Open Work Registry
 Owner: Qual-Lab
-Last Updated: 2026-12-03
+Last Updated: 2026-12-15
 Related:
 - [CRDD標準自身のDiscovery](../01_Discovery/01_Product_Discovery.md)
 - [Product候補登録](../01_Discovery/02_Product_Candidates.md)
@@ -45,13 +45,14 @@ v0.22では、Objective・Task・試行による作業管理、DirectとIsolatio
 |---|---|---|---|---|
 | v0.22 分割保存への統一と旧経路の撤去 | Adopted | In Progress | [CHG-000082](Changes/CHG-000082/change.md)、[保存設計](../06_Architecture/Details/execution-model/03_Repository_Storage.md) | 実行・回復・照会を分割保存へ統一し、旧保存と旧実行経路を撤去する |
 | v0.22 独立レビューと是正の周回 | Adopted | In Progress | [CHG-000082](Changes/CHG-000082/change.md)、[Task Architecture](../06_Architecture/Details/coordinator/03_Task_Architecture.md) | 編集→独立レビュー→是正→再レビューを上限まで繰り返し、上限では継続を判断する。最後のレビューの要約と指摘を試行の結果に残す。段階ごとの取消・中断・回収を閉じる |
-| v0.22 作業領域へのリポジトリ規則の受け渡しとサブモジュール | Adopted | In Progress | [CHG-000082](Changes/CHG-000082/change.md) | AIに作業領域直下の`AGENTS.md`を読ませる。サブモジュールをgitlinkどおりに展開し、追加・削除・版の切替えを公開操作から行えるようにする |
-| v0.22 作業領域間の取り込みとリモートの取得 | Adopted | Planned | [CHG-000082](Changes/CHG-000082/change.md) | 任意の作業領域のコミットを別のIsolationへ取り込み、リモートからのfetch・pullを行えるようにする |
+| v0.22 作業領域へのリポジトリ規則の受け渡しとサブモジュール | Adopted | In Progress | [CHG-000082](Changes/CHG-000082/change.md) | AIに作業領域直下の`AGENTS.md`を読ませる。サブモジュールをgitlinkどおりに展開し、追加・削除・版の切替えを公開操作から行えるようにする。段階8（D8）はVC・Server・MCP・Workbenchの実装と限定回帰まで進め、独立レビュー後の是正中。Workbenchの実ブラウザー試験・是正後の再レビュー・実通信の確認が残る |
+| v0.22 作業領域間の取り込みとリモートの取得 | Adopted | In Progress | [CHG-000082](Changes/CHG-000082/change.md) | 任意の作業領域のコミットを別の作業領域へ取り込み、リモートからのfetch・pullを行えるようにする。段階9（D7）はVC・Server・MCP・Workbenchの実装と限定回帰まで進め、独立レビュー後の是正中。Workbenchの実ブラウザー試験・是正後の再レビュー・実通信の確認が残る |
 | v0.22 マージ競合の単発Taskでの解消 | Adopted | In Progress | [CHG-000082](Changes/CHG-000082/change.md) | 競合中の作業領域で単発Taskを受け付け、AIに競合を解消させる。公開操作だけの通し試験を行う |
 | v0.22 試行の状態と操作の案内 | Adopted | In Progress | [CHG-000082](Changes/CHG-000082/change.md) | 一時的な混雑と状態による競合を区別して返す。その時点で受け付ける操作を照会結果に含める。中断した試行を確定し、期限を過ぎた技術記録を定期的に片付ける |
-| v0.22 待機中の試行の自動実行（取り出し役） | Adopted | In Progress | [再設計の計画](Changes/CHG-000082/work-dispatch-redesign-plan.md)、[CHG-000082](Changes/CHG-000082/change.md) | 受け付けた試行をServerの作業領域ごとの取り出し役が順に起動する。開始者を試行に保存し、起動直前にその開始者の現在の権限を判定する。判定不能なら据え置き、失効なら起動前に終結させる（Objectiveの後続は理由付きで一時停止）。共有の資格は受付の単位と本人ごとに保持する。Serverの再起動後も起動時と見回りで取り出す。状態の変化を画面とチャットAIへ通知する仕組みはv0.23で扱う |
+| v0.22 待機中の試行の自動実行（取り出し役） | Adopted | In Progress | [再設計の計画](Changes/CHG-000082/work-dispatch-redesign-plan.md)、[CHG-000082](Changes/CHG-000082/change.md) | 受け付けた試行をServerの作業領域ごとの取り出し役が順に起動する。開始者を試行に保存し、起動直前にその開始者の現在の権限を判定する。判定不能なら据え置き、失効なら起動前に終結させる（Objectiveの後続は理由付きで一時停止）。共有ではアクセス管理の現在の状態とGitHub Appによる書込み権限の照会で判定し、資格をメモリに保持しない。Serverの再起動後も起動時と見回りで取り出す。状態の変化を画面とチャットAIへ通知する仕組みはv0.23で扱う |
 | v0.22 MCPの接続時の案内 | Adopted | 実装済み — Release Gate待ち | [MCP Server設計](../06_Architecture/Details/mcp-server/01_Architecture.md) | 単体stdio・共有HTTPの接続応答に作業管理、試行、レビュー後の判断、Git操作の案内を含める。公式SDKでの取得は確認済み。個別のチャットクライアントでの表示は未確認 |
 | v0.22 Claude実行役のコマンド実行 | Adopted | In Progress | [AI Adapter設計](../06_Architecture/Details/ai-adapter/01_Architecture.md)、[D11の最新診断](Changes/CHG-000082/Evidence/261204_claude-bash-isolation.md#d11-api-classification-2026-12-06) | 実行役向けの隔離シェルを固定Imageに組み込み、外部通信なしの実Docker・合成検証まで確認した。実Claudeの最新診断はBash起動前に失敗し、原因の内訳と引継ぎは未確認 |
+| v0.22 旧名のDocker資源・記録の棚卸しと片付け | Adopted | Planned | [是正の範囲と判断](Changes/CHG-000082/change.md#rereview-remediation)、[再レビュー第2回の判断](Changes/CHG-000082/change.md#rereview2-real-verification)、[切替対応表](Changes/CHG-000082/Evidence/261213_review-identifier-map.md) | 新版は旧ラベル（`crdd.coordinator.runtime`・`crdd.coordinator.authentication`）の資源と旧契約名・旧ハッシュ区切りの記録を認識しない。旧ラベルの実Docker資源（コンテナ7・ネットワーク4、いずれも未起動・接続0）は2026-12-14に利用者の判断（H5）で削除した。旧契約名の記録の棚卸しが残る。担当：Qual-Lab。再評価契機：新版を実環境で起動する前。親が一覧を示し、利用者の許可を得て旧版の手順で回収する |
 | v0.22 全体回帰・正式な品質の再評価・実環境確認 | Adopted | Planned | [Quality Center](../07_Quality/01_Quality_Center.md)、[CHG-000080](Changes/CHG-000080/change.md) | 全体回帰と独立レビューを行い、正式な品質項目を現在のコードで再評価する。v0.21で未観測の22件も、観測する・対象外にする・v0.22の項目へ置き換えるのいずれかに仕分ける。実Docker・実AIでの確認は人間の許可を得て行う |
 
 #### 実装済み・Release Gate待ち
@@ -82,14 +83,16 @@ v0.22では、Objective・Task・試行による作業管理、DirectとIsolatio
 | v0.23 試行の状態変化の画面・チャットAIへの通知 | Adopted | Planned | [Operation健全性と人間接続](../05_Autonomous_Operation.md#operation-health-and-human-interface) | 試行・Objectiveの状態の変化を、照会し直さなくてもWorkbenchとチャットAIへ届ける。待機中の試行の自動実行はv0.22へ移した（取り出し役）。保存・排他・重複防止・再入場はv0.22の分割保存を使う |
 | v0.23 ログイン状態の維持 | Adopted | Planned | [外部ログインと現在権限による共有利用](../01_Discovery/Definitions/REQ-000041/requirement.md) | 共有MCPのOAuthに更新用トークンを加え、Gitホスト連携も自動で更新する。ログアウト・権限喪失・連携解除では無効にする。フロントAIの定期実行から無人で共有MCPを使えるようにする |
 | v0.23 受け付ける操作の案内の拡張と担当者 | Adopted | Planned | [計画判断の履歴](#3-計画判断の履歴) | 受け付ける操作の案内を作業領域と判断へ広げる。Objective・Taskに担当者を持たせ、一覧で絞り込めるようにする |
-| v0.23 試行の連鎖中の同期観測の費用削減 | 候補 | Planned | [v0.22の計測と処置](Changes/CHG-000082/work-dispatch-redesign-plan.md) | 試行の連鎖中、同期のファイル観測（Git配置の全走査、実パス解決、Host側の実行先・送信方針の確認）で、一回の評価の間はServerの応答が最長約28秒止まる（v0.22では評価の間で制御を返し、評価をまたぐ停止はなくした）。Version ControlのGit配置の読取りに、ファイルの識別付きの内容キャッシュを置く案のほか、観測の非同期化・別プロセス化も比較する。毎回新しく観測するという設計上の約束を変える案は、採否を人間が判断する |
+| v0.23 試行の連鎖中の同期観測の費用削減 | 候補 | Planned | [v0.22の計測と処置](Changes/CHG-000082/work-dispatch-redesign-plan.md) | v0.22の計測時は、試行の連鎖中の同期ファイル観測（Git配置の全走査、実パス解決、Host側の実行先と旧送信方針の確認）により、一回の評価でServerの応答が最長約28秒止まった（v0.22では評価の間で制御を返し、評価をまたぐ停止はなくした）。旧送信方針の読取りは撤去済み。Version ControlのGit配置の読取りに、ファイルの識別付きの内容キャッシュを置く案のほか、観測の非同期化・別プロセス化も比較する。毎回新しく観測するという設計上の約束を変える案は、採否を人間が判断する |
 | v0.23 v0.22からの再検討事項 | 候補 | Planned | [判断と対象範囲](Changes/CHG-000082/change.md#v022残件の判断--2026-11-28) | 管理セッション開始時の再認証（D-20）、Coordinator分割の全段階（D-40）、共有アクセスとRESTの構造・用語・共通処理の再整理を検討する。候補の記録であり、実装方式の採用ではない |
+| v0.23 巨大ファイル・巨大関数の分割（B3） | Adopted | Planned | [是正の範囲と判断](Changes/CHG-000082/change.md#rereview-remediation) | v0.22ではCoordinatorとServerのソースのファイル構成・ファイル名を変えず、巨大関数も分解せずに是正した。対応する試験ファイルの分割も同時に扱う。担当：Qual-Lab。再評価契機：v0.23の着手時に、分割の単位と試験の所有を計画する |
+| v0.23以降 CRDDのSkill／Plugin配布 | Adopted | Planned | [計画判断の履歴](#3-計画判断の履歴) | CRDDの規範文書とひな型をClaude Code・Codex・ChatGPTのSkill／Pluginとして配布する。Coworkは対象外。CHG-000082に混ぜず新しいCHGで扱い、Plugin版はリリース版に固定する。配布方法（リリース時に規範文書とtemplateをSkillフォルダへ生成コピーし、元ファイルのHashで正本との同一性を確認して配布用リポジトリで公開する案）は未決。担当：Qual-Lab。再評価契機：v0.22のリリース後 |
 
 ### 1.3. v0.24以降 — 常設運用と複数Server
 
 | 作業 | 判断状態 | 対応状態 | 情報源 | 次の処置／再評価契機 |
 |---|---|---|---|---|
-| Linux配布と共有Serverの常設運用 | Adopted | Planned | [Remote Contextの探索](../01_Discovery/Analysis/EXP-000022/exploration.md) | Remote MCPの意味契約を作り直さず、Linux配布、Service起動・停止、設定、更新、Health、障害回復および本番同等E2Eを固定する。Windows前提の処理の扱いを決める |
+| Linux配布と共有Serverの常設運用 | Adopted | Planned | [Remote Contextの探索](../01_Discovery/Analysis/EXP-000022/exploration.md) | Remote MCPの意味契約を作り直さず、Linux配布、Service起動・停止、設定、更新、Health、障害回復および本番同等E2Eを固定する。Windows前提の処理の扱いを決める（一部をv0.22へ前倒し済み。[H12](Changes/CHG-000082/change.md#独立レビュー後の人間の判断2026-12-11)） |
 | 複数Serverでの構成 | Adopted | Planned | [計画判断の履歴](#3-計画判断の履歴) | 状態を持たないServer、共有ストレージおよび排他の差し替えで、複数のServerから同じ保存領域を扱う |
 | CRDD自身の残件をCRDDで管理・実行する運用 | Adopted | Planned | [計画判断の履歴](#3-計画判断の履歴) | 残件の群をObjective、個々の作業をTaskとしてMCP・REST越しに管理し、Task実行で解決する |
 
@@ -168,6 +171,11 @@ v0.24- 共有ServerをLinuxへ常設し、複数Serverへ広げる
 | 2026-12-03 | 旧Runtime Traceability Projectionの移行を、移行も作り直しもしない退役へ変えた。試行の段階ごとの経路は設計書と品質定義・試験の関係で追跡する。v0.21で未観測の品質項目22件は、v0.22の正式な品質の再評価で項目ごとに処置する | [v0.22 完成させる残作業](#完成させる残作業) |
 | 2026-12-10 | 試行の連鎖中にServerの応答が止まる件で、v0.22では取り出し役の再確認と起動中の確認の読み直しを減らした（連鎖中のイベントループの最長停止 約42〜47秒（初回計測）→約41秒→約28秒。いずれも評価の間で制御を返す前の計測）。評価の間では制御を返し、残る一回の評価内の停止は残存リスクとして受容した。残る同期観測の費用削減は、採否を保留したままv0.23へ持ち越した | [v0.23 同期観測の費用削減](#12-v0230--workbenchの使い勝手と共同作業の仕上げ) |
 | 2026-12-10 | 待機中の試行の自動実行（取り出し役）をv0.23からv0.22へ移した。v0.22の再設計で実装したため。状態の変化を画面・チャットAIへ届ける通知はv0.23に残す | [v0.22 待機中の試行の自動実行](#11-v0220--作業の実行と共同作業を一通り動かす)、[v0.23 状態変化の通知](#12-v0230--workbenchの使い勝手と共同作業の仕上げ) |
+| 2026-12-13 | v0.22の全体独立レビュー後の是正で、Coordinatorのソース・試験の分割（B3）、JSON解析の共通パッケージ、Workbenchでの操作の履歴の表示、旧形式の記録の片付け、AI履歴の使用量の意味と残ったGroupをv0.23へ送った。旧名のDocker資源・記録の片付けは、新版を実環境で起動する前の人間判断としてv0.22に残した。Coordinator設計文書の日付付き経過節の整理は、当初は次版へ送る予定だったが、利用者の判断（D-R5）でv0.22で行う | [v0.22](#11-v0220--作業の実行と共同作業を一通り動かす)、[v0.23](#12-v0230--workbenchの使い勝手と共同作業の仕上げ)、[是正の範囲と判断](Changes/CHG-000082/change.md#rereview-remediation) |
+| 2026-12-14 | 利用者の判断で、Workbenchでの操作の履歴の表示（EMの操作の履歴とEIのAI履歴の両方をWorkbenchで確認できるようにする）と、Claudeの使用量の意味の確認（公式の説明と、この後の実AIの手動検証で確かめる）をv0.22へ戻した。B3はCoordinatorとServerのソース自体の分割であり、試験ファイルの分割はそれに伴うものとして記述を改めた。使用量は、同日の実AIの手動検証で各段の報告値を記録できることを確認した（各API応答の合計と最終値の照合は未実施） | [v0.22](#11-v0220--作業の実行と共同作業を一通り動かす)、[是正の範囲と判断](Changes/CHG-000082/change.md#rereview-remediation) |
+| 2026-12-14 | 利用者の判断（H4・H5）で、v0.23の残件としていた旧実行知の `history.jsonl`（33件）を変換せず削除し、v0.22の残件としていた旧ラベルのDocker資源（コンテナ7・ネットワーク4）を削除した。`.crdd/tests` の残骸の片付けはv0.23に、旧契約名の記録の棚卸しはv0.22に残す | [v0.22](#11-v0220--作業の実行と共同作業を一通り動かす)、[v0.23](#12-v0230--workbenchの使い勝手と共同作業の仕上げ)、[再レビュー第2回の判断](Changes/CHG-000082/change.md#rereview2-real-verification) |
+| 2026-12-14 | v0.23の候補3件を閉じた。JSON解析の共通パッケージは、現状の分量（写しは約300行の関数1つ）では独立したパッケージにする理由がないため、需要が出た時に検討する。開いたまま残ったAI履歴のGroupは、是正前に記録したリポジトリごとの懸念であり、このリポジトリでは旧形式のAI履歴を削除したため残っていない（利用者の判断）。旧形式の記録の片付けは、利用者の許可を得て `.crdd-tmp/tests`（旧 `.crdd/tests` の残骸）と `.crdd-tmp/tmp` を削除し、R1の証拠だけを残して完了した | [v0.23](#12-v0230--workbenchの使い勝手と共同作業の仕上げ)、[再レビュー第2回の判断](Changes/CHG-000082/change.md#rereview2-real-verification) |
+| 2026-12-14 | 2026-12-04の利用者判断でv0.23以降へ持ち越したSkill／Plugin配布が計画に載っていなかったため、v0.23以降の行として追加した。v0.22には含めない | [v0.23](#12-v0230--workbenchの使い勝手と共同作業の仕上げ) |
 
 計画変更時は、変更理由、影響する利用側・完成条件、追加・除外・保留の処置および変更トレースを示し、過去の判断を遡及上書きしない。活動中の課題、仮説、価値および採用境界は[個別探索分析](../01_Discovery/Analysis)と[統合Discovery](../01_Discovery/01_Product_Discovery.md)、未成熟な候補は[Product候補登録](../01_Discovery/02_Product_Candidates.md)が所有する。Roadmapは具体的なSchema、Path、契約または実装順序を定義しない。
 

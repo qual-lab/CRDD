@@ -30,13 +30,7 @@ export type DockerProbeCommand =
   | Readonly<{ purpose: "version" }>
   | Readonly<{ purpose: "create_prepared"; container: IsolationContainer }>
   | Readonly<{
-      purpose:
-        | "inspect"
-        | "list_id"
-        | "remove"
-        | "start"
-        | "start_attached"
-        | "terminate";
+      purpose: "inspect" | "list_id" | "remove" | "start" | "terminate";
       containerId: string;
     }>
   | Readonly<{ purpose: "list_name"; probeId: string }>
@@ -46,8 +40,6 @@ export type DockerProbeCommand =
       probeId: string;
       source: string;
       mounts: Readonly<{
-        workspace: string;
-        providerHome: string;
         tmp: string;
       }>;
     }>;
@@ -67,7 +59,7 @@ export type DockerProbeCommand =
  * @security shell・追加Mount・特権・Networkを入力から選択できない。
  * @concurrency 入力を同じ呼出しで固定し後発変更を搬送しない。
  */
-export function planDockerProbeCommand(
+function planDockerProbeCommand(
   command: DockerProbeCommand,
 ): readonly string[] {
   if (
@@ -103,7 +95,6 @@ export function planDockerProbeCommand(
     args = ["version", "--format", "{{.Server.Os}}"];
   else if (command.purpose === "create_prepared") {
     const input = captureIsolationRequest({
-      managementDirectory: command.container.mounts[0]?.source ?? "",
       resources: [command.container],
       steps: [
         {
@@ -124,7 +115,7 @@ export function planDockerProbeCommand(
       resource.key !== "probe" ||
       !resource.name.startsWith("crdd-coordinator-probe-") ||
       resource.ownershipLabel !==
-        `crdd.coordinator.probe=${resource.name.slice("crdd-coordinator-probe-".length)}`
+        `crdd.executor.probe=${resource.name.slice("crdd-coordinator-probe-".length)}`
     )
       throw Error("docker_probe_identity_invalid");
     args = [...containerCreation(resource, null)];
@@ -163,7 +154,7 @@ export function planDockerProbeCommand(
         Reflect.ownKeys(mountInput).some(
           (key) =>
             typeof key !== "string" ||
-            !["workspace", "providerHome", "tmp"].includes(key) ||
+            key !== "tmp" ||
             !(
               "value" in
               (Object.getOwnPropertyDescriptor(mountInput, key) ?? {})
@@ -177,11 +168,7 @@ export function planDockerProbeCommand(
         command.source.includes("\0")
       )
         throw new Error("docker_probe_payload_invalid");
-      const mounts = [
-        [command.mounts.workspace, "/operation/workspace"],
-        [command.mounts.providerHome, "/operation/provider-home"],
-        [command.mounts.tmp, "/operation/tmp"],
-      ] as const;
+      const mounts = [[command.mounts.tmp, "/operation/tmp"]] as const;
       for (const [source] of mounts)
         if (
           typeof source !== "string" ||
@@ -201,9 +188,8 @@ export function planDockerProbeCommand(
         "--cap-drop=ALL",
         "--security-opt=no-new-privileges",
         "--user=65532:65532",
-        "--workdir=/operation/workspace",
         "--env",
-        "HOME=/operation/provider-home",
+        "HOME=/operation/tmp",
         "--env",
         "TMPDIR=/operation/tmp",
         ...mounts.flatMap(([source, destination]) => [
@@ -243,9 +229,6 @@ export function planDockerProbeCommand(
         break;
       case "start":
         args = ["start", command.containerId];
-        break;
-      case "start_attached":
-        args = ["start", "--attach", command.containerId];
         break;
       case "terminate":
         args = [
@@ -306,7 +289,7 @@ export function describeDockerProbeResource(probeId: string) {
   return Object.freeze({
     ...describeIsolationConfiguration(),
     name: `crdd-coordinator-probe-${probeId}`,
-    label: `crdd.coordinator.probe=${probeId}`,
-    labelName: "crdd.coordinator.probe",
+    label: `crdd.executor.probe=${probeId}`,
+    labelName: "crdd.executor.probe",
   });
 }

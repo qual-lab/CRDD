@@ -10,17 +10,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
-import {
-  copyFile,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { copyFile, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 const repositoryRoot = realpathSync.native(
   path.resolve(import.meta.dirname, "../../../.."),
 );
@@ -225,7 +219,7 @@ test("応答内容は全拒否理由と基準版のSchemaを維持する", async
   assert.deepEqual(
     [...adviceReasons].sort(),
     ["input", "schema", "identity", "items"]
-      .map((n) => `workbench_ai_advice_result_${n}_invalid`)
+      .map((n) => `ai_adapter_advice_result_${n}_invalid`)
       .sort(),
   );
   const schema = api.describeAdviceResultSchema();
@@ -280,9 +274,9 @@ test("公開RootはDomain Modelを解決できなくても利用できる", () =
  * @boundary RCM-IT-005=Direct Boundary: bundled Catalog→Node JSON loader→Schema validator。
  */
 test("同梱JSONの欠落・構文不正・Schema不正はModule起動を停止する", async () => {
-  const testsRoot = path.join(repositoryRoot, ".crdd", "tests");
-  await mkdir(testsRoot, { recursive: true });
-  const fixture = await mkdtemp(path.join(testsRoot, "ai-model-catalog-"));
+  // 試験領域は実体を確かめた`.crdd-tmp/tests`の直下にだけ作り、同じ実体だけを片付ける。
+  const area = createRepositoryTestDirectory("ai-model-catalog-");
+  const fixture = area.path;
   const sourceRoot = path.resolve(import.meta.dirname, "../../src/catalog");
   try {
     const source = await readFile(
@@ -290,13 +284,17 @@ test("同梱JSONの欠落・構文不正・Schema不正はModule起動を停止�
       "utf8",
     );
     const projectDependencies = (input: string) => {
-      for (const owner of [
-        "domain-model",
-        "document-model",
-        "execution-model",
-        "configuration-model",
-      ])
-        assert.equal(input.includes(owner), false);
+      // 複製するSourceの依存は宣言した閉集合だけに限る。
+      const allowed = new Set([
+        "node:crypto",
+        "./model-catalog.json",
+        "./types.ts",
+        "./validation.ts",
+        "../provider/types.ts",
+        "../provider/input.ts",
+      ]);
+      for (const match of input.matchAll(/\bfrom\s*"([^"]+)"/gu))
+        assert.equal(allowed.has(match[1] ?? ""), true, match[1]);
       let projected = input;
       for (const name of ["types.ts", "input.ts"]) {
         const dependency = JSON.stringify(`../provider/${name}`);
@@ -381,6 +379,6 @@ test("同梱JSONの欠落・構文不正・Schema不正はModule起動を停止�
       }
     }
   } finally {
-    await rm(fixture, { recursive: true, force: true });
+    area.cleanup();
   }
 });

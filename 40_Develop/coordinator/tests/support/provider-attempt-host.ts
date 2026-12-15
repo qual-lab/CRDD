@@ -17,11 +17,9 @@ import {
   applyResourceEvent,
   type OperationResources,
 } from "@qual-lab/crdd-execution-model";
-import { observeProviderHome } from "../../../executor/tests/support/provider-home.ts";
-import {
-  readReport,
-  writeReport,
-} from "../../../executor/tests/support/report.ts";
+import { getTestRepository } from "./git-repository.ts";
+import { observeProviderHome } from "./provider-home.ts";
+import { readReport, writeReport } from "./report.ts";
 import { observeRepositoryRuntimeDataArea } from "./verification-area.ts";
 import {
   type AttemptDiagnosticNotice,
@@ -31,7 +29,6 @@ import {
   type ExecutorCallbacks,
   type ExecutorRequest,
 } from "@qual-lab/crdd-executor";
-import { getRepository } from "@qual-lab/crdd-version-control";
 
 /** 単段試験の親子で同じ新規試験Rootを照合する。製品の採番には使わない。 */
 export function providerTrialRecoveryId(root: string) {
@@ -49,7 +46,7 @@ export function createStandaloneProviderAttemptHost(
   const repository = fs.realpathSync(
     fileURLToPath(new URL("../../../../", import.meta.url)),
   );
-  const verified = getRepository(repository);
+  const verified = getTestRepository(repository);
   if (verified.status !== "completed") throw Error(verified.reason);
   const area = observeRepositoryRuntimeDataArea(verified.capability, "tests");
   if (area.status !== "ready") throw Error(area.reason);
@@ -78,7 +75,6 @@ export function createStandaloneProviderAttemptHost(
     settings,
     paths: {
       tmp: path.join(root, "tmp"),
-      management: path.join(root, "management"),
     },
   });
   if (!runtime) throw Error("standalone_host_plan_or_lease_invalid");

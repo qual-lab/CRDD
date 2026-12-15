@@ -19,6 +19,6 @@ Runtime architecture README 189-208行の正常・準正常・異常設計期待
 
 ## 親による追加確認と是正
 
-独立レビュー済み候補には、固定Workerの試験を契約投影だけと断定する表現があったため、上表を「今回読んだ要約からは範囲を確定できない」へ訂正した。元候補は[実行記録](CHG-000055_Focused_Dogfooding_588f04f.json)に保持する。この追記と訂正はRuntime内レビュー後の親による変更であり、最終独立監査は未完了である。
+独立レビュー済み候補には、固定Workerの試験を契約投影だけと断定する表現があったため、上表を「今回読んだ要約からは範囲を確定できない」へ訂正した。元候補は[旧参照][実行記録](CHG-000055_Focused_Dogfooding_588f04f.json)に保持する。この追記と訂正はRuntime内レビュー後の親による変更であり、最終独立監査は未完了である。
 
-親は追加で[固定版の復旧結果](CHG-000015_Signed_Recovery_Matrix_a619545.json)とCommit `a619545ff7f30f3ec65efa134994abc0f825421a`の`tools/coordinator/scripts/verify-signed-recovery-matrix.ts`にある`verifyParentLossThenRecover`の実装を確認した。同実装は実子Processを開始し、`taskkill`後の終了を観測してfresh recoveryを行う。結果も`childProcessTerminationObserved: true`を保持する。固定Workerであることは実Process観測がないことを意味しない。一方、実Providerの親Process喪失を測定した根拠ではない。説明契約だけを検査する試験と、署名済み実行入口を区別するよう、参照元Architectureの曖昧な一文も是正した。
+親は追加で[旧参照][固定版の復旧結果](CHG-000015_Signed_Recovery_Matrix_a619545.json)とCommit `a619545ff7f30f3ec65efa134994abc0f825421a`の`tools/coordinator/scripts/verify-signed-recovery-matrix.ts`にある`verifyParentLossThenRecover`の実装を確認した。同実装は実子Processを開始し、`taskkill`後の終了を観測してfresh recoveryを行う。結果も`childProcessTerminationObserved: true`を保持する。固定Workerであることは実Process観測がないことを意味しない。一方、実Providerの親Process喪失を測定した根拠ではない。説明契約だけを検査する試験と、署名済み実行入口を区別するよう、参照元Architectureの曖昧な一文も是正した。

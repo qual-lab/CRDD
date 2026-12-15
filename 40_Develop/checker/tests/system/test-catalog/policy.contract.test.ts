@@ -3,10 +3,9 @@
  * @packageDocumentation
  * @responsibility 計画専用の境界と未充足条件を確認する。
  * @trace CQS-ST-013
- * @trace ERB-ST-015
  * @level ST
  * @scope catalog、resource-intensive、effect-zero
- * @boundary CQS-ST-013=System/E2E: 公開CLI→Domain条件検査。 / ERB-ST-015=System/E2E: 公開CLIの試験未起動結果。
+ * @boundary CQS-ST-013=System/E2E: 公開CLI→高負荷試験の計画条件の検査。
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -21,7 +20,6 @@ const cli = path.join(root, "40_Develop/checker/bin/checker.ts");
  * 高負荷要求の未許可と上限充足を公開入口から確認する。
  * @responsibility 全条件があっても計画だけと表示する。
  * @trace CQS-ST-013
- * @trace ERB-ST-015
  * @precondition 現行台帳と固定要求だけを使用。
  * @stimulus 許可条件なし／全条件ありで計画要求。
  * @observation JSON、終了値、未実行表示。
@@ -29,7 +27,7 @@ const cli = path.join(root, "40_Develop/checker/bin/checker.ts");
  * @cleanup 同期CLI子をjoin、試験Processは未起動。
  * @boundary System/E2E: CLI→Domain条件評価。
  */
-test("高負荷試験は条件充足後も計画だけで実行済みにならない", () => {
+test("Host Process: 高負荷試験は条件充足後も計画だけで実行済みにならない", () => {
   const args = [cli, "--test-catalog", "--all", "--levels", "performance"];
   const denied = spawnSync(process.execPath, args, {
     cwd: root,
@@ -74,23 +72,23 @@ test("高負荷試験は条件充足後も計画だけで実行済みになら�
 
 /**
  * 検査入口に実行用依存が再導入されていないことを確認する。
- * @responsibility コマンド生成・試験起動Frameworkへの逆戻りを検出する。
- * @trace ERB-ST-015
+ * @responsibility 計画のCLIに直接の子プロセス起動や実行コマンドの生成がないことを補助確認する。
+ * @trace CQS-ST-013
  * @precondition 現行公開入口のSource。
  * @stimulus 実行依存を検索する。
  * @observation importと実行関数。
- * @oracle 子Process・npm／Cargoコマンド・実行Callbackなし。
+ * @oracle 子Processとnpm／Cargoコマンドへの直接依存なし。
  * @cleanup N/A: 読取りだけ。
- * @boundary Direct Boundary: 公開計画実装の依存閉包。
+ * @boundary Direct Boundary: 計画のCLI実装だけを静的に確認する。
  */
-test("計画入口はnpmと試験起動処理へ依存しない", () => {
+test("計画CLIに子プロセス起動と実行コマンドの直接記述がない", () => {
   const source = fs.readFileSync(
     path.join(root, "40_Develop/checker/src/cli/test-catalog.ts"),
     "utf8",
   );
   assert.doesNotMatch(
     source,
-    /from ["']node:child_process|spawnSync\(|execFileSync\(|executeRegressionStages|createRegressionStageExecutor/u,
+    /from ["']node:child_process|spawnSync\(|execFileSync\(/u,
   );
   assert.doesNotMatch(source, /["'](?:npm|cargo|npm\.cmd)["']/u);
 });

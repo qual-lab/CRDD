@@ -8,10 +8,11 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { Writable } from "node:stream";
 import test, { type TestContext } from "node:test";
 import type { FilesystemStoreRoot } from "@qual-lab/crdd-access-management";
 import type { WorkspaceEvaluation } from "@qual-lab/crdd-coordinator";
-import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 import {
   createWorkDispatcher,
   type WorkDispatchDependencies,
@@ -38,7 +39,11 @@ async function until(condition: () => boolean) {
   assert.fail("condition_not_reached");
 }
 
-function fixture(t: TestContext, evaluate: Evaluate) {
+function fixture(
+  t: TestContext,
+  evaluate: Evaluate,
+  diagnosticOutput?: Writable,
+) {
   const { path: directory, cleanup } =
     createRepositoryTestDirectory("work-dispatch-");
   t.after(cleanup);
@@ -52,6 +57,7 @@ function fixture(t: TestContext, evaluate: Evaluate) {
     },
     // 共有の判定は代役の評価が呼ばないため、監視の生成に到達しない。
     createExecutionScope: () => assert.fail("scope_created"),
+    ...(diagnosticOutput && { diagnosticOutput }),
   });
   t.after(() => dispatcher.close());
   const target = (workspaceId: string): WorkDispatchTarget => ({
@@ -71,6 +77,36 @@ const waiting = {
   reason: "workspace_busy",
 } as unknown as WorkspaceEvaluation;
 const closed = { status: "closed" } as unknown as WorkspaceEvaluation;
+
+/** 任意の診断の出力先を取り出し役で共有し、停止で監視を手放す。 @trace PRL-UT-016 */
+test("明示した試行診断の監視を共有し、取り出し役の終了で解除する", async (t) => {
+  const output = new Writable({
+    write(_chunk, _encoding, callback) {
+      callback();
+    },
+  });
+  t.after(() => output.destroy());
+  let calls = 0;
+  const { dispatcher, target } = fixture(
+    t,
+    async () => {
+      calls++;
+      return waiting;
+    },
+    output,
+  );
+  assert.equal(output.listenerCount("error"), 0);
+  assert.equal(output.listenerCount("close"), 0);
+  assert.equal(dispatcher.wake(target("direct")), true);
+  assert.equal(dispatcher.wake(target("second")), true);
+  await until(() => calls === 2);
+  assert.equal(output.listenerCount("error"), 1);
+  assert.equal(output.listenerCount("close"), 1);
+  await dispatcher.close();
+  assert.equal(output.listenerCount("error"), 0);
+  assert.equal(output.listenerCount("close"), 0);
+  assert.equal(output.destroyed, false);
+});
 
 test("同じ作業領域の評価は重ねず、評価中のきっかけは一回の再評価へまとめる", async (t) => {
   const gates: ReturnType<typeof deferred<WorkspaceEvaluation>>[] = [];
@@ -104,6 +140,7 @@ test("別の作業領域の評価は待たずに進む", async (t) => {
   const blocked = deferred<WorkspaceEvaluation>();
   const { dispatcher, target } = fixture(t, (async (
     _reader: unknown,
+    _environment: unknown,
     workspaceId: string,
   ) => {
     seen.push(workspaceId);
@@ -240,13 +277,14 @@ test("起こした後で対象の実体が変わった場合は再実行を繰�
   }
 });
 
-test("起動した試行だけを取消先として保持し、本人の取消は評価の合図へ届き、終了後は外す", async (t) => {
+test("起動した試行だけを取消先として保持し、開始者本人に限らない取消は評価の合図へ届き、終了後は外す", async (t) => {
   const completion = deferred<{ status: "settled" }>();
   let launchSignal: AbortSignal | undefined;
   let calls = 0;
   const item = { taskId: "task-one", attemptId: "attempt-one" };
   const { dispatcher, target, directory } = fixture(t, (async (
     _reader: unknown,
+    _environment: unknown,
     _workspaceId: string,
     signal: AbortSignal,
   ) => {
@@ -264,15 +302,19 @@ test("起動した試行だけを取消先として保持し、本人の取消�
   assert.equal(dispatcher.capture("repository-one", item), null);
   dispatcher.wake(target("direct"));
   await until(() => dispatcher.capture("repository-one", item) !== null);
-  const owner = {
-    repositoryId: "repository-one",
-    directory,
-    principalId: "owner-one",
-    ...item,
-  };
+  // 取消先は要求者の本人を持たない。開始者（owner-one）以外の書込み権限者も同じ取消先へ届く。
+  const owner = { repositoryId: "repository-one", directory, ...item };
+  assert.equal("principalId" in owner, false);
   assert.equal(
     dispatcher.matchCancellation(
-      { ...owner, principalId: "someone-else" },
+      { ...owner, repositoryId: "repository-other" },
+      () => true,
+    ),
+    null,
+  );
+  assert.equal(
+    dispatcher.matchCancellation(
+      { ...owner, directory: `${directory}-other` },
       () => true,
     ),
     null,
@@ -307,6 +349,7 @@ test("終了後はきっかけを受けず、実行中の評価の終わりを�
   let shutdownSignal: AbortSignal | undefined;
   const { dispatcher, target } = fixture(t, (async (
     _reader: unknown,
+    _environment: unknown,
     _workspaceId: string,
     signal: AbortSignal,
   ) => {

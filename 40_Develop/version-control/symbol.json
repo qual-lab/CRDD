@@ -1,6 +1,5 @@
 {
   "contract": "crdd/reality-symbol-manifest",
-  "contractRevision": 1,
   "subsystem": "version-control",
   "symbols": [
     {
@@ -19,13 +18,12 @@
       ]
     },
     {"symbolId":"version-control.test.integration.git-user","kind":"test-suite","path":"tests/integration/git-user.integration.test.ts","qaIds":["QA-000003","QA-000007"],"localTestIds":["RFD-IT-001","PRL-IT-012"],"verifies":["version-control.repository.user"]},
-    {"symbolId":"version-control.repository.user","kind":"file","path":"src/repository/user.ts","archIds":["ARCH-000002"]},
-    {"symbolId":"version-control.bin","kind":"file","path":"bin/version-control.ts","archIds":["ARCH-000002"]},
-    {"symbolId":"version-control.worktree.types","kind":"file","path":"src/worktree/types.ts","archIds":["ARCH-000009"]},
+    {"symbolId":"version-control.repository.user","kind":"file","path":"src/user.ts","archIds":["ARCH-000002","ARCH-000009"]},
+    {"symbolId":"version-control.worktree.types","kind":"file","path":"src/types.ts","archIds":["ARCH-000009"]},
     {
       "symbolId": "version-control.repository.reference",
       "kind": "file",
-      "path": "src/repository/reference.ts",
+      "path": "src/reference.ts",
       "archIds": [
         "ARCH-000009"
       ]
@@ -33,7 +31,7 @@
     {
       "symbolId": "version-control.repository.types",
       "kind": "file",
-      "path": "src/repository/types.ts",
+      "path": "src/types.ts",
       "archIds": [
         "ARCH-000002",
         "ARCH-000009"
@@ -42,7 +40,7 @@
     {
       "symbolId": "version-control.repository.working-directory",
       "kind": "file",
-      "path": "src/repository/working-directory.ts",
+      "path": "src/stage.ts",
       "archIds": [
         "ARCH-000009"
       ]
@@ -50,7 +48,7 @@
     {
       "symbolId": "version-control.repository.commit",
       "kind": "file",
-      "path": "src/repository/commit.ts",
+      "path": "src/commit.ts",
       "archIds": [
         "ARCH-000009"
       ]
@@ -58,7 +56,15 @@
     {
       "symbolId": "version-control.repository.remote",
       "kind": "file",
-      "path": "src/repository/remote.ts",
+      "path": "src/remote.ts",
+      "archIds": [
+        "ARCH-000009"
+      ]
+    },
+    {
+      "symbolId": "version-control.repository.push",
+      "kind": "file",
+      "path": "src/push.ts",
       "archIds": [
         "ARCH-000009"
       ]
@@ -66,7 +72,7 @@
     {
       "symbolId": "version-control.git.execute",
       "kind": "file",
-      "path": "src/git/execute.ts",
+      "path": "src/execute.ts",
       "archIds": [
         "ARCH-000002",
         "ARCH-000009"
@@ -92,7 +98,7 @@
     {
       "symbolId": "version-control.git-worktree-management",
       "kind": "file",
-      "path": "src/worktree/crud.ts",
+      "path": "src/checkout.ts",
       "archIds": [
         "ARCH-000009"
       ]
@@ -100,25 +106,25 @@
     {
       "symbolId": "version-control.worktree-target",
       "kind": "file",
-      "path": "src/repository/worktree-target.ts",
+      "path": "src/worktree.ts",
       "archIds": ["ARCH-000009"]
     },
     {
       "symbolId": "version-control.workspace-ignore",
       "kind": "file",
-      "path": "src/worktree/ignore.ts",
+      "path": "src/ignore.ts",
       "archIds": ["ARCH-000009"]
     },
     {
       "symbolId": "version-control.workspace-placement",
       "kind": "file",
-      "path": "src/worktree/placement.ts",
+      "path": "src/placement.ts",
       "archIds": ["ARCH-000009"]
     },
     {
       "symbolId": "version-control.repository.submodule",
       "kind": "file",
-      "path": "src/repository/submodule.ts",
+      "path": "src/read.ts",
       "archIds": ["ARCH-000002", "ARCH-000009"]
     },
     {
@@ -138,8 +144,50 @@
     {
       "symbolId": "version-control.worktree.submodule",
       "kind": "file",
-      "path": "src/worktree/submodule.ts",
+      "path": "src/checkout.ts",
       "archIds": ["ARCH-000009"]
+    },
+    {
+      "symbolId": "version-control.repository.fetch",
+      "kind": "file",
+      "path": "src/fetch.ts",
+      "archIds": ["ARCH-000009"]
+    },
+    {
+      "symbolId": "version-control.repository.pull",
+      "kind": "file",
+      "path": "src/pull.ts",
+      "archIds": ["ARCH-000009"]
+    },
+    {
+      "symbolId": "version-control.worktree.declaration",
+      "kind": "file",
+      "path": "src/read.ts",
+      "archIds": ["ARCH-000009"]
+    },
+    {
+      "symbolId": "version-control.worktree.submodule-change",
+      "kind": "file",
+      "path": "src/submodule.ts",
+      "archIds": ["ARCH-000009"]
+    },
+    {
+      "symbolId": "version-control.test.integration.submodule-change",
+      "kind": "test-suite",
+      "path": "tests/integration/submodule-change.integration.test.ts",
+      "qaIds": ["QA-000007"],
+      "localTestIds": ["RFD-IT-014", "RFD-IT-029"],
+      "verifies": [
+        "version-control.repository.working-directory",
+        "version-control.repository.fetch",
+        "version-control.repository.pull",
+        "version-control.repository.user",
+        "version-control.repository.remote",
+        "version-control.worktree.declaration",
+        "version-control.worktree.submodule-change",
+        "version-control.worktree.submodule",
+        "version-control.git-worktree-management"
+      ]
     },
     {
       "symbolId": "version-control.test.integration.worktree-management",
@@ -156,13 +204,14 @@
         "version-control.worktree-target",
         "version-control.workspace-placement",
         "version-control.repository.commit",
-        "version-control.repository.merge"
+        "version-control.repository.merge",
+        "version-control.repository.reference"
       ]
     },
     {
       "symbolId": "version-control.git-read-command",
       "kind": "file",
-      "path": "src/git/read.ts",
+      "path": "src/read.ts",
       "archIds": [
         "ARCH-000002",
         "ARCH-000009"
@@ -202,7 +251,7 @@
     {
       "symbolId": "version-control.repository.files",
       "kind": "file",
-      "path": "src/repository/files.ts",
+      "path": "src/files.ts",
       "archIds": [
         "ARCH-000002",
         "ARCH-000009"
@@ -221,13 +270,15 @@
       "verifies": [
         "version-control.repository.working-directory",
         "version-control.repository.commit",
-        "version-control.repository.remote"
+        "version-control.repository.user",
+        "version-control.repository.remote",
+        "version-control.repository.push"
       ]
     },
     {
       "symbolId": "version-control.repository.discovery",
       "kind": "module",
-      "path": "src/repository/discovery.ts",
+      "path": "src/read.ts",
       "archIds": [
         "ARCH-000002",
         "ARCH-000009",
@@ -341,7 +392,7 @@
     {
       "symbolId": "version-control.source.src.git.object.reader",
       "kind": "file",
-      "path": "src/git/objects.ts",
+      "path": "src/objects.ts",
       "archIds": [
         "ARCH-000002"
       ]
@@ -349,7 +400,7 @@
     {
       "symbolId": "version-control.source.src.git.repository.layout",
       "kind": "file",
-      "path": "src/repository/layout.ts",
+      "path": "src/layout.ts",
       "archIds": [
         "ARCH-000002"
       ]
@@ -357,7 +408,7 @@
     {
       "symbolId": "version-control.source.src.repository.location",
       "kind": "file",
-      "path": "src/repository/location.ts",
+      "path": "src/location.ts",
       "archIds": [
         "ARCH-000002"
       ]
@@ -375,7 +426,7 @@
     {
       "symbolId": "version-control.source.src.fixed.revision",
       "kind": "file",
-      "path": "src/repository/revision.ts",
+      "path": "src/revision.ts",
       "archIds": [
         "ARCH-000002"
       ]
@@ -383,7 +434,7 @@
     {
       "symbolId": "version-control.source.src.repository.local.ignore",
       "kind": "file",
-      "path": "src/repository/ignore.ts",
+      "path": "src/ignore.ts",
       "archIds": [
         "ARCH-000002"
       ]
@@ -391,7 +442,7 @@
     {
       "symbolId": "version-control.repository.merge",
       "kind": "file",
-      "path": "src/repository/merge.ts",
+      "path": "src/merge.ts",
       "archIds": [
         "ARCH-000002",
         "ARCH-000009"
@@ -400,12 +451,11 @@
     {
       "symbolId": "version-control.repository.changes",
       "kind": "file",
-      "path": "src/repository/changes.ts",
+      "path": "src/diff.ts",
       "archIds": [
         "ARCH-000002",
         "ARCH-000009"
       ]
-    },
-    {"symbolId":"version-control.test.integration.repository-storage-identity","kind":"test-suite","path":"tests/integration/repository-storage-identity.integration.test.ts","qaIds":["QA-000007"],"localTestIds":["RFD-IT-001","RFD-IT-002"],"verifies":["version-control.source.src.repository.location","version-control.source.src.fixed.revision"]}
+    }
   ]
 }

@@ -2,7 +2,7 @@
 
 ## 現在状態
 
-- 変更トレース: [`CHG-000010`](../CHG-000010_First_Pass_Convergence.md)
+- 変更トレース: [旧参照][`CHG-000010`](../CHG-000010_First_Pass_Convergence.md)
 - 固定本文の状態: `Ready for Verification`（固定時点の履歴）
 - 現在の処置: `Released`
 - 対象Release: `v0.16.0`
@@ -28,12 +28,12 @@
 
 | Evidence | SHA-256 | 用途 |
 | --- | --- | --- |
-| [`CHG-000010_Checker_Run_f35dc1c.json`](CHG-000010_Checker_Run_f35dc1c.json) | `F5C77F8D6B0887EE9AF570D46EB33ADA69A44C62A3C2F5D27B2FF648FD3A9DFB` | Checker完全結果 |
-| [`CHG-000010_Test_Run_f35dc1c.tap`](CHG-000010_Test_Run_f35dc1c.tap) | `B83E7FCE1BEE0292FBB23A8B36CF8B81380E2C68E7218FD13A9271397E1A049C` | 139回帰試験と網羅率の完全結果 |
-| [`CHG-000010_Verification_Run_Record_f35dc1c.md`](CHG-000010_Verification_Run_Record_f35dc1c.md) | `D3EB552C87C7487B54E9CFE53F19C82F3D8CCF19F5474C824A831954F170D3F9` | 対象同一性、実行条件、母集団、結果 |
-| [`CHG-000010_Agent_Review_f35dc1c.md`](CHG-000010_Agent_Review_f35dc1c.md) | `291138FF7870DDCBFB736E46CA60740FE7E4792BFAA3FAED9A34746E5AF54A83` | エージェント運用独立レビュー |
-| [`CHG-000010_Document_Audit_f35dc1c.md`](CHG-000010_Document_Audit_f35dc1c.md) | `E1074877A690FA7980D08EC637690A40B1D28740A30BE6F44DF4E79D5B29DC71` | 文書監査 |
-| [`CHG-000010_Gap_Conformance_Audit_f35dc1c.md`](CHG-000010_Gap_Conformance_Audit_f35dc1c.md) | `5121550800170821F83042C89E7A42381D422B3FABB3F54B1520937D5F93C0C3` | 不足／影響および準拠影響監査 |
+| [旧参照][`CHG-000010_Checker_Run_f35dc1c.json`](CHG-000010_Checker_Run_f35dc1c.json) | `F5C77F8D6B0887EE9AF570D46EB33ADA69A44C62A3C2F5D27B2FF648FD3A9DFB` | Checker完全結果 |
+| [旧参照][`CHG-000010_Test_Run_f35dc1c.tap`](CHG-000010_Test_Run_f35dc1c.tap) | `B83E7FCE1BEE0292FBB23A8B36CF8B81380E2C68E7218FD13A9271397E1A049C` | 139回帰試験と網羅率の完全結果 |
+| [旧参照][`CHG-000010_Verification_Run_Record_f35dc1c.md`](CHG-000010_Verification_Run_Record_f35dc1c.md) | `D3EB552C87C7487B54E9CFE53F19C82F3D8CCF19F5474C824A831954F170D3F9` | 対象同一性、実行条件、母集団、結果 |
+| [旧参照][`CHG-000010_Agent_Review_f35dc1c.md`](CHG-000010_Agent_Review_f35dc1c.md) | `291138FF7870DDCBFB736E46CA60740FE7E4792BFAA3FAED9A34746E5AF54A83` | エージェント運用独立レビュー |
+| [旧参照][`CHG-000010_Document_Audit_f35dc1c.md`](CHG-000010_Document_Audit_f35dc1c.md) | `E1074877A690FA7980D08EC637690A40B1D28740A30BE6F44DF4E79D5B29DC71` | 文書監査 |
+| [旧参照][`CHG-000010_Gap_Conformance_Audit_f35dc1c.md`](CHG-000010_Gap_Conformance_Audit_f35dc1c.md) | `5121550800170821F83042C89E7A42381D422B3FABB3F54B1520937D5F93C0C3` | 不足／影響および準拠影響監査 |
 
 ## 統合結果
 

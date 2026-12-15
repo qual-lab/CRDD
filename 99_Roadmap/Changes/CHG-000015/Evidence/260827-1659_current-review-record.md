@@ -8,11 +8,11 @@
 
 | 確認 | 結果 | 固定記録 |
 |---|---|---|
-| Docker正式署名Recovery実測 | `Blocked` | [`CHG-000015_Verification_Run_Record_1531092.md`](CHG-000015_Verification_Run_Record_1531092.md) |
-| Agent／Architecture／Security Review | `Pass` | [`CHG-000015_Agent_Security_Review_abb6845.md`](CHG-000015_Agent_Security_Review_abb6845.md) |
-| Test／UX Review | `Pass` | [`CHG-000015_Test_UX_Review_abb6845.md`](CHG-000015_Test_UX_Review_abb6845.md) |
-| Document Audit | `Pass` | [`CHG-000015_Document_Audit_abb6845.md`](CHG-000015_Document_Audit_abb6845.md) |
-| Gap／Impact＋Conformance Audit | `Pass` | [`CHG-000015_Gap_Conformance_Audit_abb6845.md`](CHG-000015_Gap_Conformance_Audit_abb6845.md) |
+| Docker正式署名Recovery実測 | `Blocked` | [旧参照][`CHG-000015_Verification_Run_Record_1531092.md`](CHG-000015_Verification_Run_Record_1531092.md) |
+| Agent／Architecture／Security Review | `Pass` | [旧参照][`CHG-000015_Agent_Security_Review_abb6845.md`](CHG-000015_Agent_Security_Review_abb6845.md) |
+| Test／UX Review | `Pass` | [旧参照][`CHG-000015_Test_UX_Review_abb6845.md`](CHG-000015_Test_UX_Review_abb6845.md) |
+| Document Audit | `Pass` | [旧参照][`CHG-000015_Document_Audit_abb6845.md`](CHG-000015_Document_Audit_abb6845.md) |
+| Gap／Impact＋Conformance Audit | `Pass` | [旧参照][`CHG-000015_Gap_Conformance_Audit_abb6845.md`](CHG-000015_Gap_Conformance_Audit_abb6845.md) |
 
 ## 確認済み範囲
 

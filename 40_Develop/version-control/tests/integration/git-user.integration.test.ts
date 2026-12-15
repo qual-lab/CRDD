@@ -1,37 +1,27 @@
 /**
- * Gitユーザー設定の実Git・公開bin境界を検証する。
+ * Gitユーザー設定の実Git境界を検証する。
  * @responsibility Gitのincludeと主要・追加Worktreeで実効の本人を読み、欠測を別の値で補わないことを確認する。
  * @trace RFD-IT-001
  * @trace PRL-IT-012
  * @level IT
- * @scope Repository設定、Main/Linked、CLI
- * @boundary 実GitとNode子Process。外部通信・AI・Dockerなし。
+ * @scope Repository設定、Main/Linked
+ * @boundary 実Git。外部通信・AI・Dockerなし。
  */
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { getRepository, readGitUser } from "../../src/index.ts";
-
-const testsRoot = path.resolve(import.meta.dirname, "../../../../.crdd/tests");
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 /** 自己生成したGit Repositoryだけを操作し、終了後に回収する。 */
 function fixture(t: test.TestContext) {
-  const repositoryRoot = path.resolve(testsRoot, "../..");
+  const repositoryRoot = path.resolve(import.meta.dirname, "../../../..");
   assert.equal(getRepository(repositoryRoot).status, "completed");
-  assert.equal(fs.realpathSync.native(repositoryRoot), repositoryRoot);
-  for (const directory of [path.dirname(testsRoot), testsRoot]) {
-    if (!fs.existsSync(directory)) fs.mkdirSync(directory);
-    assert.equal(fs.lstatSync(directory).isSymbolicLink(), false);
-    assert.equal(fs.realpathSync.native(directory), directory);
-  }
-  const root = fs.mkdtempSync(path.join(testsRoot, "git-user-"));
-  t.after(() => {
-    assert.equal(path.dirname(root), testsRoot);
-    fs.rmSync(root, { recursive: true, force: true });
-    assert.equal(fs.existsSync(root), false);
-  });
+  const area = createRepositoryTestDirectory("git-user-");
+  const root = area.path;
+  t.after(area.cleanup);
   const git = (...args: string[]) =>
     execFileSync("git", ["-C", root, ...args], {
       encoding: "utf8",
@@ -134,28 +124,4 @@ test("includeとMain/Linkedの実効設定を同じAPIで読む", (t) => {
       else process.env[name] = previous[index];
     }
   }
-});
-
-test("binは対象RepositoryのJSONだけを返し、不正引数ではGitを読まない", (t) => {
-  const f = fixture(t);
-  const bin = path.resolve(import.meta.dirname, "../../bin/version-control.ts");
-  const result = spawnSync(process.execPath, [bin, "read-git-user", "--json"], {
-    cwd: f.root,
-    encoding: "utf8",
-    timeout: 15000,
-    windowsHide: true,
-  });
-  assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout), readGitUser(f.repository));
-  const invalid = spawnSync(process.execPath, [bin, "--arbitrary-command"], {
-    cwd: f.root,
-    encoding: "utf8",
-    timeout: 15000,
-    windowsHide: true,
-  });
-  assert.equal(invalid.status, 64);
-  assert.deepEqual(JSON.parse(invalid.stdout), {
-    status: "blocked",
-    reason: "version_control_arguments_invalid",
-  });
 });

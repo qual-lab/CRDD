@@ -62,8 +62,6 @@ export type DockerProviderAssetMap = {
       identity: Readonly<{
         executablePath: string;
         exactVersion: string;
-        executorSeccompProfileSha256: string;
-        executorSeccompProfileBytes: number;
       }>;
       alternateIdentity: Readonly<{
         exactVersion: string;
@@ -91,37 +89,10 @@ export type DockerExecutionLocations = Readonly<{
   commandPath: string;
   workingDirectory: "/work";
   providerHomeDirectory: "/provider-home";
-  resultSchemaPath: string;
   executorSchemaPath: string;
   reviewerSchemaPath: string;
   taskSettingsPath: string;
   managedSettingsPath: string;
-}>;
-
-/**
- * 固定Proxyの技術構成を表す。
- * @responsibility Image・port・固定Hostと二Network条件を搬送する。
- * @trace ARCH-000008
- * @shape Provider、固定Proxy、内部Networkと直接外部通信禁止。
- * @invariant 実効追加Hostは一回のPolicyにだけ属する。
- * @boundary 静的構成と実行時Proxyの技術強制。
- * @security この値だけで接続やDNS安全性を肯定しない。
- * @compatibility 既存Topologyの値と強制条件を維持する。
- */
-export type DockerProxyTopology = Readonly<{
-  provider: "codex" | "claude";
-  proxyProfile: "codex" | "claude";
-  containerPort: 8080;
-  imageDigest: string;
-  allowedHostnames: readonly string[];
-  providerNetwork: "operation_internal";
-  providerNetworkInternal: true;
-  providerDirectExternalNetwork: false;
-  proxyNetworks: readonly string[];
-  dockerSocketMounted: false;
-  hostNetworkModeAllowed: false;
-  localFallbackAllowed: false;
-  enforcement: "fixed_digest_proxy_runtime_validation_required";
 }>;
 
 /**
@@ -134,7 +105,11 @@ export type DockerProxyTopology = Readonly<{
  * @security 通信許可・Authorityを発行しない。
  * @compatibility 既存Policyの返却値を再構成しない。
  */
-type IsolationConfigurationDetails = Readonly<{ proxy: DockerProxyAssets }>;
+type IsolationConfigurationDetails = Readonly<{
+  proxy: DockerProxyAssets;
+  /** Task実行役が共用する固定Seccomp Profileの同一性（Codex・Claude共通）。 */
+  taskSeccompProfile: Readonly<{ sha256: string; bytes: number }>;
+}>;
 
 /**
  * 実在する配置差と識別子の対応を表す。

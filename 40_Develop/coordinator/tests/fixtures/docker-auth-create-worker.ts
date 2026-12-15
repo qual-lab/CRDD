@@ -5,41 +5,40 @@
  * @boundary 専用試験Root、親のIPC、固定の認証コンテナ一件だけ。Providerは起動しない。
  */
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { prepareIsolation } from "@qual-lab/crdd-docker-isolation";
-import { resolveVerifiedRepositoryRoot } from "@qual-lab/crdd-version-control";
-import { observeDockerRecoveryConfigIdentity } from "../../../docker-isolation/src/cleanup/execute.ts";
 import {
-  observeTrustedDockerCli,
-  verifyTrustedDockerCliSnapshot,
-} from "../../../docker-isolation/src/docker-cli/trust.ts";
-import { containerCreation } from "../../../docker-isolation/src/execution/preparation.ts";
-import { DIAGNOSTIC_IMAGE } from "../../../docker-isolation/src/image/assets.ts";
-import {
-  getIsolationSettings,
-  PROVIDER_HOME_ROOT_SEGMENTS,
-} from "../../src/lifecycle/environment.ts";
+  describeIsolationConfiguration,
+  prepareIsolation,
+} from "@qual-lab/crdd-docker-isolation";
+import { acquireProviderHomeLock } from "@qual-lab/crdd-executor";
+import { PROVIDER_HOME_ROOT_SEGMENTS } from "../../src/lifecycle/environment.ts";
 import { captureExecutionProcess } from "../../src/lifecycle/execution-process.ts";
 import {
-  acquireProviderHomeLock,
   borrowCoordinatorRecoveryRepository,
   getOwnedHostRecoveryId,
   persistWorkDockerCheckpoint,
   registerWorkHostDockerIntent,
   confirmWorkDockerStartRecord,
 } from "../../src/lifecycle/host.ts";
+import { openObservationDockerCli } from "../support/docker-observation-cli.ts";
+import { resolveTestRepositoryRoot } from "../support/git-repository.ts";
 import { startFixtureTaskHost } from "../support/task-host-fixture.ts";
+import {
+  requireTestIsolationSettings,
+  testEnvironmentOf,
+} from "../support/repository-environment.ts";
 import { executionSelection } from "./ai-selection.ts";
 import {
   observeWorkAuthCreateIntent,
   prepareAuthCreateRequest,
   prepareWorkAuthCreateSubmission,
 } from "./docker-auth-create-closure-verifier.ts";
+
+const DIAGNOSTIC_IMAGE = describeIsolationConfiguration().image;
 
 assert.deepEqual(process.argv.slice(2), ["--approved-work-auth-create"]);
 assert.ok(
@@ -53,7 +52,7 @@ const distribution = fs.realpathSync.native(
 );
 const expectedRoot = path.join(
   distribution,
-  ".crdd",
+  ".crdd-tmp",
   "tests",
   "auth-create-closure",
 );
@@ -74,10 +73,12 @@ const { owned, repository, handoff } = await startFixtureTaskHost(
   captureExecutionProcess,
 );
 const { taskId } = handoff.item;
-assert.equal(resolveVerifiedRepositoryRoot(repository), root);
+assert.equal(resolveTestRepositoryRoot(repository), root);
 assert.ok(owned.directories);
 const directories = owned.directories;
-const emptyHome = directories.providerHome;
+// 空のHomeは同じ操作の一時領域の中に作り、一時領域ごと回収される。
+const emptyHome = path.join(directories.tmp, "empty-home");
+fs.mkdirSync(emptyHome);
 /** マウント元は元Hostの同じ空の通常ディレクトリに限る。 @trace PRL-IT-013 */
 function observeEmptyHome() {
   const identity = () => {
@@ -92,14 +93,17 @@ function observeEmptyHome() {
   return before;
 }
 const emptyHomeIdentity = observeEmptyHome();
-const access = borrowCoordinatorRecoveryRepository(repository, root);
+const access = borrowCoordinatorRecoveryRepository(
+  testEnvironmentOf(repository),
+  root,
+);
 assert.ok(access);
 const hostRecoveryId = getOwnedHostRecoveryId(owned);
 assert.ok(hostRecoveryId);
 const suffix = randomBytes(8).toString("hex");
 const homeBinding = randomBytes(32).toString("hex");
 const name = "crdd-auth-" + suffix;
-const label = "crdd.coordinator.runtime=" + suffix;
+const label = "crdd.executor.runtime=" + suffix;
 const homeDir = path.join(profile, ...PROVIDER_HOME_ROOT_SEGMENTS);
 fs.mkdirSync(homeDir, { recursive: true });
 assert.equal(fs.realpathSync.native(homeDir), homeDir);
@@ -110,7 +114,6 @@ const started = await registerWorkHostDockerIntent(
   owned,
   ({ operationId, repositoryBinding }) =>
     JSON.stringify({
-      schema: "crdd-coordinator/operation-identity/v6",
       operationNonce: randomUUID(),
       provider: "codex",
       consumer: "coordinator",
@@ -132,12 +135,8 @@ const started = await registerWorkHostDockerIntent(
 );
 assert.equal(started?.status, "saved");
 assert.equal(started.version.revision, 1);
-const { resource, request } = prepareAuthCreateRequest(
-  directories,
-  name,
-  label,
-);
-assert.ok(prepareIsolation(request, getIsolationSettings()));
+const { request } = prepareAuthCreateRequest(emptyHome, name, label);
+assert.ok(prepareIsolation(request, requireTestIsolationSettings()));
 const intent = persistWorkDockerCheckpoint(
   owned,
   started,
@@ -165,7 +164,7 @@ const readIntent = () => observeWorkAuthCreateIntent(access, authority);
 
 /** 発行前後の同一版と生存中の元所有権。 @trace PRL-IT-013 */
 function verifyIntent() {
-  assert.equal(resolveVerifiedRepositoryRoot(repository), root);
+  assert.equal(resolveTestRepositoryRoot(repository), root);
   assert.equal(handoff.launch.assertLive(), true);
   assert.equal(lock.assertLive(), true);
   assert.equal(confirmWorkDockerStartRecord(owned, intent).status, "confirmed");
@@ -197,15 +196,19 @@ assert.deepEqual(await permission, [
 ]);
 verifyIntent();
 
-const config = path.join(directories.management, "auth-create-config");
+const config = path.join(directories.tmp, "auth-create-config");
 fs.mkdirSync(config);
-const configIdentity = observeDockerRecoveryConfigIdentity(config);
-const trust = observeTrustedDockerCli();
-const fixedExecutable =
-  "C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe";
-assert.equal(trust.executablePath, fixedExecutable);
-const argv = containerCreation(resource, null);
-assert.deepEqual(argv, [
+const cli = openObservationDockerCli(
+  config,
+  process.env.SystemRoot ?? "C:\\Windows",
+);
+assert.equal(
+  cli.executablePath,
+  "C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe",
+);
+// 本番の要求からこのargvへの変換は、Docker Isolationの試験
+// 「認証作成の単一Container要求は固定のcreate argvだけへ変換する」が同じ要求形で確認する。
+const argv = [
   "create",
   "--pull=never",
   "--network",
@@ -222,43 +225,20 @@ assert.deepEqual(argv, [
   "HOME=/provider-home",
   "--mount",
   "type=bind,src=" +
-    directories.providerHome +
+    emptyHome +
     ",dst=/provider-home,bind-propagation=rprivate,readonly",
   DIAGNOSTIC_IMAGE,
   "python",
   "-c",
   "pass",
-]);
+];
 
 /** 同じOwnerと一時設定だけで固定CLIを呼ぶ。 @trace PRL-IT-013 */
 function runDocker(args: readonly string[]) {
   assert.equal(process.connected, true);
-  assert.equal(observeDockerRecoveryConfigIdentity(config), configIdentity);
-  assert.equal(verifyTrustedDockerCliSnapshot(trust), fixedExecutable);
+  cli.verify();
   verifyIntent();
-  const result = spawnSync(
-    fixedExecutable,
-    [
-      "--host",
-      "npipe:////./pipe/dockerDesktopLinuxEngine",
-      "--config",
-      config,
-      ...args,
-    ],
-    {
-      shell: false,
-      windowsHide: true,
-      encoding: "utf8",
-      env: { SystemRoot: process.env.SystemRoot ?? "C:\\Windows" },
-      timeout: 10_000,
-      maxBuffer: 1_048_576,
-    },
-  );
-  assert.equal(result.error, undefined);
-  assert.equal(result.signal, null);
-  assert.equal(result.status, 0);
-  assert.equal(result.stderr, "");
-  return result;
+  return cli.run(args);
 }
 
 const image = runDocker([

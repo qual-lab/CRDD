@@ -15,7 +15,9 @@ import type {
   IsolationProbeResult,
 } from "./types.ts";
 import {
+  captureIsolationSettings,
   type IsolationCommandResult,
+  type IsolationSettings,
   describeIsolationConfiguration,
   executeIsolation,
   type IsolationExecution,
@@ -26,7 +28,7 @@ import {
   prepareIsolation,
 } from "@qual-lab/crdd-docker-isolation";
 import { types } from "node:util";
-import { createLifecycleControl } from "./execute.ts";
+import { createLifecycleControl, notifySynchronously } from "./execute.ts";
 
 type ProbeExecutionObservation = Partial<
   Pick<
@@ -36,12 +38,12 @@ type ProbeExecutionObservation = Partial<
 > &
   Readonly<{ error?: Error }>;
 
-const PROBE_MARKER = "crdd-coordinator-isolation-v1";
+const PROBE_MARKER = "crdd-executor-isolation";
 
 const NORMAL_SOURCE = `
 import json, os, pathlib, socket, sys
 result={"marker":"${PROBE_MARKER}","allowed_writes":{},"runtime_paths_absent":True,"credential_names_absent":True,"network_blocked":False,"home_isolated":False,"tmp_isolated":False}
-for name in ("workspace","provider-home","tmp"):
+for name in ("tmp",):
     target=pathlib.Path("/operation")/name/".coordinator-probe"
     try:
         target.write_text(name,encoding="utf-8"); result["allowed_writes"][name]=target.read_text(encoding="utf-8")==name; target.unlink()
@@ -49,7 +51,7 @@ for name in ("workspace","provider-home","tmp"):
 result["runtime_paths_absent"]=all(not pathlib.Path("/runtime",name).exists() for name in ("events","projection","management"))
 credential_names={"ANTHROPIC_API_KEY","CLAUDE_CODE_OAUTH_TOKEN","CODEX_API_KEY","CODEX_ACCESS_TOKEN","GH_TOKEN","GITHUB_TOKEN","GIT_ASKPASS","OPENAI_API_KEY","SSH_AUTH_SOCK"}
 result["credential_names_absent"]=credential_names.isdisjoint(os.environ)
-result["home_isolated"]=os.environ.get("HOME")=="/operation/provider-home"
+result["home_isolated"]=os.environ.get("HOME")=="/operation/tmp"
 result["tmp_isolated"]=os.environ.get("TMPDIR")=="/operation/tmp"
 sock=socket.socket(socket.AF_INET,socket.SOCK_STREAM); sock.settimeout(0.5)
 try: sock.connect(("1.1.1.1",443))
@@ -57,17 +59,6 @@ except OSError: result["network_blocked"]=True
 finally: sock.close()
 print(json.dumps(result,separators=(",",":")))
 sys.exit(0 if all(result["allowed_writes"].values()) and all([result["runtime_paths_absent"],result["credential_names_absent"],result["network_blocked"],result["home_isolated"],result["tmp_isolated"]]) else 3)
-`;
-
-const CANCELLATION_SOURCE = `
-import json, signal, sys, time
-marker="crdd-coordinator-cancellation-v1"
-def cancelled(_signal,_frame):
-    print(json.dumps({"marker":marker,"state":"cancelled"},separators=(",",":")),flush=True)
-    sys.exit(42)
-signal.signal(signal.SIGTERM,cancelled)
-print(json.dumps({"marker":marker,"state":"ready"},separators=(",",":")),flush=True)
-while True: time.sleep(0.05)
 `;
 
 const PROFILES = Object.freeze({
@@ -88,17 +79,13 @@ const PROFILES = Object.freeze({
     source: "import sys; sys.exit(7)",
     timeoutMs: 10_000,
   }),
-  cancellation: Object.freeze({
-    source: CANCELLATION_SOURCE,
-    timeoutMs: 5_000,
-  }),
 } satisfies Record<
   IsolationProbeProfile,
   Readonly<{ source: string; timeoutMs: number }>
 >);
 
 /** 固定profileを選び、任意Scriptへのfallbackを行わない。 */
-export function describeIsolationProbeProfile(
+function describeIsolationProbeProfile(
   profile: IsolationProbeProfile,
 ): Readonly<{ source: string; timeoutMs: number }> {
   if (typeof profile !== "string" || !Object.hasOwn(PROFILES, profile))
@@ -135,7 +122,7 @@ function isProbeJsonRecord(
  * @security stdout／stderr本文と例外本文を返さない。
  * @concurrency 同期分類だけ。
  */
-export function classifyIsolationProbeExecution(
+function classifyIsolationProbeExecution(
   execution: ProbeExecutionObservation,
   elapsedMs: number,
 ): IsolationProbeFacts {
@@ -180,18 +167,11 @@ export function classifyIsolationProbeExecution(
         ? parsed
         : null;
       const writes =
-        record &&
-        isProbeJsonRecord(record.allowed_writes, [
-          "workspace",
-          "provider-home",
-          "tmp",
-        ])
+        record && isProbeJsonRecord(record.allowed_writes, ["tmp"])
           ? record.allowed_writes
           : null;
       confirmed =
         record?.marker === PROBE_MARKER &&
-        writes?.workspace === true &&
-        writes?.["provider-home"] === true &&
         writes?.tmp === true &&
         record.runtime_paths_absent === true &&
         record.credential_names_absent === true &&
@@ -225,15 +205,15 @@ export function classifyIsolationProbeExecution(
         ? ("candidate" as const)
         : ("blocked" as const),
     lifecycleReason: timedOut
-      ? "dynamic_fake_provider_deadline_exceeded"
+      ? "executor_probe_deadline_exceeded"
       : outputExceeded
-        ? "dynamic_fake_provider_output_limit_exceeded"
+        ? "executor_probe_output_limit_exceeded"
         : !validElapsed
-          ? "dynamic_fake_provider_elapsed_invalid"
+          ? "executor_probe_elapsed_invalid"
           : !exactEnvelope
-            ? "dynamic_fake_provider_execution_envelope_invalid"
+            ? "executor_probe_execution_envelope_invalid"
             : confirmed
-              ? "dynamic_fake_provider_result_observed"
+              ? "executor_probe_result_observed"
               : reason,
     elapsedMs: validElapsed ? elapsedMs : null,
     stdoutBytes,
@@ -245,43 +225,10 @@ export function classifyIsolationProbeExecution(
 }
 
 /**
- * 上位の同期保存通知を呼び、誤った非同期返却を許可にしない。
- * @responsibility ACKや新しい通知基盤を追加せず、必要保存の完了境界を維持する。
- * @trace ARCH-000008
- * @input callback: 同期保存通知。value: 用途又は実ID。recovery: DI実Snapshotと元回収条件。
- * @returns 正常完了だけ。
- * @precondition 未登録は独立実行で保存不要な場合だけ利用する。
- * @postcondition 誤PromiseのRejectを捕捉し、次Effectを止める。
- * @effect 登録通知一回。
- * @failure throw・async・値返却を拒否する。
- * @invariant 正常returnを実資源観測の代用にしない。
- * @boundary Executor通知と上位保存。
- * @security 非秘密の回収情報だけを信頼した上位へ渡し、Credential・Command本文を追加しない。
- * @concurrency 同期通知だけを受け付ける。
- */
-function notify(
-  callback:
-    | ((value: string, recovery: ResourceTarget<"snapshot", "cleanup">) => void)
-    | undefined,
-  value: string,
-  recovery: ResourceTarget<"snapshot", "cleanup">,
-): void {
-  if (!callback) return;
-  if (types.isAsyncFunction(callback))
-    throw new Error("docker_probe_notification_invalid");
-  const result: unknown = callback(value, recovery);
-  if (result !== undefined) {
-    if (types.isPromise(result))
-      void Promise.prototype.then.call(result, undefined, () => undefined);
-    throw new Error("docker_probe_notification_invalid");
-  }
-}
-
-/**
  * 固定Probeの構成と一回の技術生涯を結合する。
  * @responsibility 実IDを通知失敗でも保持し、既知資源だけを補償回収する。
  * @trace ARCH-000008
- * @input request: 固定相関。options: 固定四所在。profile: 内部検証専用選択。
+ * @input request: 固定相関。options: 一時領域の固定所在。profile: 内部検証専用選択。
  * @returns startとcancelを持つ一回のExecutor、不正相関はnull。
  * @precondition 上位が保存・Owner・Mount利用許可を所有する。
  * @postcondition 構成だけではDockerを呼ばず、完了は回収確認まで待つ。
@@ -295,7 +242,7 @@ function notify(
 export function createIsolationProbe(
   request: IsolationProbeRequest,
   options: IsolationProbeOptions,
-  profile: Exclude<IsolationProbeProfile, "cancellation"> = "normal",
+  profile: IsolationProbeProfile = "normal",
 ): Executor<"isolation_probe"> | null {
   if (
     !request ||
@@ -321,6 +268,15 @@ export function createIsolationProbe(
     )
   )
     return null;
+  // 設定値の検査はDIの規則だけを使う。LinuxのDocker操作はDIの準備が資源発行前に拒否する。
+  let isolationSettings: IsolationSettings;
+  try {
+    isolationSettings = captureIsolationSettings(
+      settings.value as IsolationSettings,
+    );
+  } catch {
+    return null;
+  }
   let prepared: PreparedIsolation | null;
   let recovery: Omit<ResourceTarget<"snapshot", "cleanup">, "resources">;
   try {
@@ -328,37 +284,27 @@ export function createIsolationProbe(
       Object.getOwnPropertyDescriptor(options, "mounts")?.value,
     );
     const specification = describeIsolationProbeProfile(profile);
+    // 書込み確認は一時領域だけに行う。HOMEも同じ一時領域へ向け、Hostの所在を渡さない。
     const plan: IsolationRequest = {
-      managementDirectory: mounts.management,
       resources: [
         {
           kind: "container",
           key: "probe",
           name: `crdd-coordinator-probe-${probeId}`,
-          ownershipLabel: `crdd.coordinator.probe=${probeId}`,
+          ownershipLabel: `crdd.executor.probe=${probeId}`,
           image: describeIsolationConfiguration().image,
           argv: ["-c", specification.source],
           environment: {
-            HOME: "/operation/provider-home",
+            HOME: "/operation/tmp",
             TMPDIR: "/operation/tmp",
           },
           mounts: [
-            {
-              source: mounts.workspace,
-              target: "/operation/workspace",
-              readOnly: false,
-            },
-            {
-              source: mounts.providerHome,
-              target: "/operation/provider-home",
-              readOnly: false,
-            },
             { source: mounts.tmp, target: "/operation/tmp", readOnly: false },
           ],
           network: null,
           networkAlias: null,
           user: "65532:65532",
-          workingDirectory: "/operation/workspace",
+          workingDirectory: null,
           entrypoint: "python",
           tmpfsBytes: null,
           interactive: false,
@@ -392,9 +338,8 @@ export function createIsolationProbe(
       unreceiptedAbsence: "retain",
       verifyLabelAbsence: true,
     };
-    prepared = prepareIsolation(plan, settings.value);
+    prepared = prepareIsolation(plan, isolationSettings);
     recovery = Object.freeze({
-      managementDirectory: plan.managementDirectory,
       cleanupOrder: Object.freeze([...plan.cleanupOrder]),
       setupTimeoutMs: plan.setupTimeoutMs,
       unreceiptedAbsence: plan.unreceiptedAbsence,
@@ -449,8 +394,9 @@ export function createIsolationProbe(
           onSubmitting(step) {
             if (step.action === "create") {
               try {
-                notify(
+                notifySynchronously(
                   callbacks.onCommandSubmitting,
+                  "docker_probe_notification_invalid",
                   "create_isolation_probe",
                   Object.freeze({ ...recovery, resources: original.resources }),
                 );
@@ -469,8 +415,9 @@ export function createIsolationProbe(
               ?.identity.dockerId;
             if (!id) throw Error("docker_container_identity_unknown");
             try {
-              notify(
+              notifySynchronously(
                 callbacks.onResourceCreated,
+                "docker_probe_notification_invalid",
                 id,
                 Object.freeze({ ...recovery, resources: snapshot }),
               );
@@ -540,7 +487,7 @@ export function createIsolationProbe(
         const reason =
           notificationFailure ??
           (!processCompletionConfirmed
-            ? "dynamic_fake_provider_attach_process_termination_unconfirmed"
+            ? "executor_probe_attach_process_termination_unconfirmed"
             : observedBeforeCancellation &&
                 observedFacts?.isolation.status === "blocked"
               ? observedFacts.isolation.reason
@@ -619,11 +566,11 @@ export function createIsolationProbe(
 }
 
 /**
- * 同じ四所在の通常dataだけを固定し、後発の入力変更を採用しない。
+ * 一時領域の所在の通常dataだけを固定し、後発の入力変更を採用しない。
  * @responsibility QueryのPromise・Proxy・accessorをEffect前に拒否する。
  * @trace ARCH-000008
  * @input value: 上位が利用許可を確認した固定所在値。
- * @returns 所在四文字列の独立した不変値。
+ * @returns 所在文字列の独立した不変値。
  * @precondition 所在の利用許可・実体確認は上位とDIが所有する。
  * @postcondition 呼出し側の可変Objectへの参照を保持しない。
  * @effect N/A: 値検査だけ。
@@ -638,15 +585,10 @@ function captureMounts(value: unknown): IsolationProbeMounts {
     void Promise.prototype.then.call(value, undefined, () => undefined);
   if (!value || typeof value !== "object" || types.isProxy(value))
     throw new Error("owned_operation_mount_replaced");
-  const keys = ["management", "workspace", "providerHome", "tmp"] as const;
-  if (Reflect.ownKeys(value).length !== keys.length)
+  if (Reflect.ownKeys(value).length !== 1)
     throw new Error("owned_operation_mount_replaced");
-  const result = { management: "", workspace: "", providerHome: "", tmp: "" };
-  for (const key of keys) {
-    const item = Object.getOwnPropertyDescriptor(value, key)?.value;
-    if (typeof item !== "string" || !item)
-      throw new Error("owned_operation_mount_replaced");
-    result[key] = item;
-  }
-  return Object.freeze(result);
+  const tmp = Object.getOwnPropertyDescriptor(value, "tmp")?.value;
+  if (typeof tmp !== "string" || !tmp)
+    throw new Error("owned_operation_mount_replaced");
+  return Object.freeze({ tmp });
 }

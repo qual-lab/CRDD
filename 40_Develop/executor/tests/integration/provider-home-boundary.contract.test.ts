@@ -113,7 +113,7 @@ test("Home事前確認は元Lockの終了と未知の保持を区別する", () 
             const data=JSON.parse(fs.readFileSync(file,'utf8'));
             assert.deepEqual(Object.keys(data).sort(),['contract','observationMatched','phase','provider','reviewAfter','runId']);
             assert.equal(data.runId,runId);assert.equal(data.provider,provider);
-            assert.equal(data.contract,'crdd/executor/home-boundary-test/v1');
+            assert.equal(data.contract,'crdd/executor/home-boundary-test');
           }
         }
         // No real helper or OS lock was issued: these are this case's synthetic Files only.

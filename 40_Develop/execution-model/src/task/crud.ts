@@ -112,7 +112,7 @@ export function listAuthorizedWorkTasks(
       limit,
       cursor,
       (file, id) => {
-        const { task } = loadTask(file, id, true);
+        const { task } = loadTask(file, id, "include_deleting");
         if (milestoneId !== undefined) {
           const owner = task.objectiveId;
           if (owner !== null && !objectiveMilestones.has(owner)) {
@@ -329,7 +329,7 @@ export function saveNewTaskDefinition(
       const dependencyFile = store.taskFile(dependency);
       if (existingRecordStatus(dependencyFile) !== "present")
         return membershipUnconfirmed;
-      loadTask(dependencyFile, dependency);
+      loadTask(dependencyFile, dependency, store);
     }
     const graph = captureWorkGraph(
       [...owner.objective.taskIds, id],
@@ -360,7 +360,7 @@ export function updateTaskDefinition(
 ): DefinitionWriteOutcome<"updated"> {
   const invalid = blocked("invalid_input");
   const prohibited = blocked("definition_not_permitted");
-  const { bytes, task } = loadTask(file, id);
+  const { bytes, task } = loadTask(file, id, store);
   const refusal = rejectTaskDefinitionChange(
     store,
     task,
@@ -474,7 +474,8 @@ export function observeTaskDefinitionDeletion(
   if (status === "missing" && objectiveId === null)
     return done({ kind: "missing" } as const);
   const identity = status === "present" ? workFileIdentity(file) : null;
-  const record = status === "present" ? loadTask(file, id, true) : null;
+  const record =
+    status === "present" ? loadTask(file, id, "include_deleting") : null;
   if (record && record.task.objectiveId !== objectiveId)
     return definitionUnavailable;
   const ownerFile =

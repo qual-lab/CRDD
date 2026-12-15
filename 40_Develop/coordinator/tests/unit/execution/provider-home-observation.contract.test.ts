@@ -10,13 +10,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  describeProviderHomeWindowsAdapterContract,
-  inspectWindowsProviderHomeCandidate,
+  describeProviderHomeObservationPolicy,
+  inspectProviderHomeCandidate,
 } from "../../../src/lifecycle/environment.ts";
 
 test("Provider HomeのNode契約はNative・OS主体・ACL検証を成功扱いしない", () => {
-  const contract = describeProviderHomeWindowsAdapterContract();
-  assert.equal(contract.contractRevision, 10);
+  const contract = describeProviderHomeObservationPolicy();
+  assert.deepEqual(contract.platforms, ["windows", "linux"]);
+  assert.equal(contract.linuxVerified, false);
+  assert.equal(contract.unsupportedPlatform, "blocked");
   assert.equal(contract.locationSource, "upper_configuration");
   assert.equal(
     contract.observation,
@@ -26,7 +28,7 @@ test("Provider HomeのNode契約はNative・OS主体・ACL検証を成功扱い�
   assert.equal(contract.osPrincipalVerification, false);
   assert.equal(contract.processEffectIssued, false);
   assert.equal(contract.credentialContentRead, false);
-  const invalid = inspectWindowsProviderHomeCandidate("other");
+  const invalid = inspectProviderHomeCandidate("other");
   assert.equal(invalid.status, "blocked");
   for (const key of [
     "helperSpawnAttempts",

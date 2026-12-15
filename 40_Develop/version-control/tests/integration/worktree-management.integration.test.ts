@@ -9,372 +9,176 @@
  */
 import assert from "node:assert/strict";
 import childProcess, { execFileSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
-import { stripTypeScriptTypes, syncBuiltinESMExports } from "node:module";
+import { syncBuiltinESMExports } from "node:module";
 import { devNull } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { types } from "node:util";
-import { runInNewContext } from "node:vm";
-import {
-  isFunctionDeclaration,
-  isVariableStatement,
-} from "typescript/unstable/ast";
-import { createVirtualFileSystem } from "typescript/unstable/fs";
-import { API } from "typescript/unstable/sync";
 import {
   commitChanges,
   createWorktree,
   getRepository,
   getWorktree,
-  mergeRegisteredWorkspaceCommit,
-  observeGitMergeState,
-  observeWorkspacePlacement,
+  mergeWorkspaceCommit,
   readPrimaryMergeTarget,
-  readRepositoryRevision,
   readWorktreeCreationSource,
-  removeReference,
   removeWorktree,
   stagePaths,
 } from "../../src/index.ts";
+import { inspectGitRepositoryLayout } from "../../src/layout.ts";
+import { assessWorkspacePlacement } from "../../src/placement.ts";
+import { observeWorkspaceMerge } from "../../src/worktree.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
-const declarations = new Map<string, ReadonlyMap<string, string>>();
+/** 本番の入口で配置を判定し、使える場合の配置だけを取り出す。拒否はnull。 */
+function readyPlacement(...input: Parameters<typeof assessWorkspacePlacement>) {
+  const assessed = assessWorkspacePlacement(...input);
+  return assessed.status === "ready" ? assessed.placement : null;
+}
 
-/**
- * 実Sourceの名前付き宣言を型とexportを除いて返す。
- * @responsibility 欠測・重複を拒否し、後続宣言を誤って試験本文へ含めない。
- * @trace RFD-IT-029
- * @precondition 現行Source本文と実在するtop-level宣言名を渡す。
- * @stimulus 構文木から同名宣言を選択する。
- * @observation JavaScriptの単一宣言本文を返す。
- * @oracle File構造の変更で別の関数やexportを取り込まない。
- * @cleanup APIとSnapshotを同じ呼出しで閉じる。Cacheは試験Process内だけ。
- * @boundary Source文字列の局所解析。
- */
-function sourceDeclaration(source: string, name: string): string {
-  let indexed = declarations.get(source);
-  if (!indexed) {
-    const root = path
-      .resolve(process.cwd(), ".source-declaration-test")
-      .replaceAll("\\", "/");
-    const file = `${root}/source.ts`;
-    const config = `${root}/tsconfig.json`;
-    const api = new API({
-      cwd: root,
-      fs: createVirtualFileSystem({
-        [config]: JSON.stringify({
-          files: [file],
-          compilerOptions: { noLib: true, noResolve: true, noEmit: true },
-        }),
-        [file]: source,
-      }),
-    });
-    const snapshot = api.updateSnapshot({ openProjects: [config] });
-    try {
-      const project = snapshot.getProject(config);
-      assert.ok(project);
-      const parsed = project.program.getSourceFile(file);
-      assert.ok(parsed);
-      assert.equal(project.program.getSyntacticDiagnostics(file).length, 0);
-      const result = new Map<string, string>();
-      for (const statement of parsed.statements) {
-        // overloadの型宣言は実行本文ではない。複数の実装宣言は引き続き拒否する。
-        if (isFunctionDeclaration(statement) && !statement.body) continue;
-        const names = isVariableStatement(statement)
-          ? statement.declarationList.declarations.map((declaration) =>
-              declaration.name.getText(),
-            )
-          : "name" in statement && statement.name
-            ? [(statement.name as { getText(): string }).getText()]
-            : [];
-        for (const declarationName of names) {
-          assert.equal(result.has(declarationName), false, declarationName);
-          result.set(
-            declarationName,
-            stripTypeScriptTypes(statement.getText()).replace(/^export\s+/, ""),
-          );
-        }
-      }
-      indexed = result;
-      declarations.set(source, indexed);
-    } finally {
-      snapshot.dispose();
-      api.close();
-    }
-  }
-  const result = indexed.get(name);
-  assert.notEqual(result, undefined, `source declaration missing: ${name}`);
-  return result as string;
+/** 旧来の「Isolationから正本へ」の取り込みを、一般化した取り込みの入力で呼ぶ。 */
+function mergeIntoDirect(
+  repository: Parameters<typeof mergeWorkspaceCommit>[0],
+  sourceWorkspaceId: string,
+  sourceCommit: string,
+  authorize: () => boolean,
+) {
+  return mergeWorkspaceCommit(
+    repository,
+    {
+      workspaceId: "direct",
+      sourceWorkspaceId,
+      sourceCommit,
+      identity: { name: "Fixture", email: "fixture@example.invalid" },
+    },
+    authorize,
+  );
 }
 
 const repository = path.resolve(
   fileURLToPath(new URL("../../../..", import.meta.url)),
 );
-const testsRoot = path.join(repository, ".crdd", "tests");
+const testsRoot = path.join(repository, ".crdd-tmp", "tests");
 const empty = process.platform === "win32" ? "NUL" : devNull;
 
 /**
- * 走査件数とRoot全長だけを境界確認の失敗へ変えない。
+ * 作業ツリーの明示破棄は走査件数だけを理由に拒否しない。
  * @trace RFD-IT-029
- * @precondition 既存私有宣言を有限のFilesystem観測へ接続する。
- * @stimulus 100001通常項目、入れ子Gitと4097文字超Root・制御文字を与える。
- * @observation 通常集合の全走査と不正文法／入れ子の拒否。
- * @oracle 量ではなく文法・対象境界で停止する。
- * @cleanup N/A: VM値だけ。実Filesystem操作は発行しない。
+ * @precondition 自己生成したGit作業ツリーを使い、通常ファイルの一覧だけを合成する。
+ * @oracle 通常ファイルは100001件を走査して対象の作業ツリーとブランチだけを除く。
+ * @cleanup 既存のfixtureが今回の試験Rootを片付ける。
  */
-test("Worktree安全走査は100001項目を量だけで拒否しない", () => {
-  const source = fs.readFileSync(
-    new URL("../../src/worktree/crud.ts", import.meta.url),
-    "utf8",
-  );
-  const entries = Array.from({ length: 100001 }, (_, index) => ({
-    name: `file-${index}`,
-    isSymbolicLink: () => false,
-    isDirectory: () => false,
-  }));
-  const scan = runInNewContext(
-    sourceDeclaration(source, "rejectNestedRepositories") +
-      "\nrejectNestedRepositories",
-    { path, fs: { readdirSync: () => entries } },
-  );
-  const context = {
-    target: "fixture",
-    run: () => ({ status: 0, stdout: "", stderr: "" }),
-  };
-  assert.doesNotThrow(() => scan(context));
-  const nested = runInNewContext(
-    sourceDeclaration(source, "rejectNestedRepositories") +
-      "\nrejectNestedRepositories",
-    {
-      path,
-      fs: {
-        readdirSync: (current: string) =>
-          current === "fixture"
-            ? [
-                {
-                  name: "nested",
-                  isSymbolicLink: () => false,
-                  isDirectory: () => true,
-                },
-              ]
-            : [
-                {
-                  name: ".git",
-                  isSymbolicLink: () => false,
-                  isDirectory: () => false,
-                },
-              ],
-      },
-    },
-  );
-  assert.throws(() => nested(context), /nested_repository_unsupported/u);
-  const layoutSource = fs.readFileSync(
-    new URL("../../src/repository/layout.ts", import.meta.url),
-    "utf8",
-  );
-  const readRoot = runInNewContext(
-    sourceDeclaration(layoutSource, "readExactRepositoryRoot") +
-      "\nreadExactRepositoryRoot",
-    { path, types },
-  );
-  const root = path.resolve(`/${"segment/".repeat(600)}`);
-  assert.ok(root.length > 4096);
-  const input = Object.assign(Object.create(null), { repositoryRoot: root });
-  assert.equal(readRoot(input), root);
-  assert.equal(
-    readRoot(
-      Object.assign(Object.create(null), { repositoryRoot: `${root}\0` }),
-    ),
-    null,
-  );
-});
-
-/** 記録済みの一時Indexは同じ実体だけを回収する。 @trace RFD-IT-029 */
-test("記録済み一時Indexは同じ実体だけを回収する", (t) => {
+test("Worktree安全走査は100001項目を量だけで拒否しない", (t) => {
   const f = fixture(t);
-  const temporaryDirectory = ".crdd/commit-area";
-  const directory = path.join(f.root, temporaryDirectory);
-  fs.mkdirSync(directory, { recursive: true });
-  const name = "refs/heads/commit-index-test";
-  const retry = (value: { relativePath: string; identity: string }) =>
-    removeReference(f.capability, {
-      name,
-      expectedCommitId: f.base,
-      temporaryIndex: { directory: temporaryDirectory, value },
-    });
-  const recorded = (basename: string) => {
-    const child = path.join(directory, basename);
-    fs.mkdirSync(child);
-    fs.writeFileSync(path.join(child, "index"), "synthetic old index");
-    const info = fs.lstatSync(child);
-    return {
-      relativePath: `${temporaryDirectory}/${basename}`,
-      identity: createHash("sha256")
-        .update(JSON.stringify([info.dev, info.ino, info.birthtimeMs]))
-        .digest("hex"),
-    };
-  };
-  const old = recorded("candidate-index-Ab12cD");
-  const previous = recorded("commit-index-Ab12cD");
-  const sibling = recorded("candidate-index-1234567");
-  const newLookalike = recorded("commit-index-Ab12");
-  git(f.root, ["update-ref", name, f.base]);
-  const previousResult = retry(previous);
-  assert.equal(previousResult.status, "completed", previousResult.reason);
-  assert.equal(previousResult.cleanupConfirmed, true);
-  assert.equal(fs.existsSync(path.join(f.root, previous.relativePath)), false);
-  git(f.root, ["update-ref", name, f.base]);
-  for (const invalidOid of [null, "not-an-oid"]) {
-    assert.throws(
-      () =>
-        removeReference(f.capability, {
-          name,
-          expectedCommitId: invalidOid as string,
-          temporaryIndex: { directory: temporaryDirectory, value: old },
-        }),
-      /reference_input_invalid/u,
-    );
-    assert.ok(fs.existsSync(path.join(f.root, old.relativePath)));
-    assert.equal(git(f.root, ["rev-parse", name]), f.base);
-  }
-  for (const invalid of [
-    sibling,
-    newLookalike,
-    { ...old, identity: "0".repeat(64) },
-  ]) {
-    const stopped = retry(invalid);
-    assert.equal(stopped.status, "blocked");
-    assert.equal(stopped.reason, "reference_temporary_cleanup_unconfirmed");
-    assert.equal(stopped.cleanupConfirmed, false);
-    assert.equal(stopped.effectIssued, false);
-    assert.equal(git(f.root, ["rev-parse", name]), f.base);
-    assert.ok(fs.existsSync(path.join(f.root, invalid.relativePath)));
-  }
-  const resolved = retry(old);
-  assert.equal(resolved.status, "completed", resolved.reason);
-  assert.equal(resolved.cleanupConfirmed, true);
-  assert.equal(resolved.present, false);
-  assert.deepEqual(
-    fs.readdirSync(directory).sort(),
-    [sibling, newLookalike]
-      .map((value) => path.posix.basename(value.relativePath))
-      .sort(),
+  const id = randomUUID();
+  const target = workspaceWorktreeTarget(id);
+  const directory = f.target(id);
+  assert.equal(
+    createWorktree(f.capability, {
+      isCurrent: () => true,
+      ...target,
+      baseCommit: f.base,
+    }).status,
+    "completed",
   );
+
+  const request = {
+    ...target,
+    expectedHead: f.base,
+    discardChanges: true,
+    isCurrent: () => true,
+  };
+
+  const count = 100_001;
+  let checked = 0;
+  const entries = Array.from({ length: count }, (_, index) => ({
+    name: `fixture-file-${index}`,
+    isSymbolicLink: () => false,
+    isDirectory: () => {
+      checked += 1;
+      return false;
+    },
+  }));
+  const read = fs.readdirSync;
+  const listing = t.mock.method(fs, "readdirSync", (...args: unknown[]) => {
+    const actual: unknown = Reflect.apply(read, fs, args);
+    if (
+      args[0] !== directory ||
+      !args[1] ||
+      typeof args[1] !== "object" ||
+      !("withFileTypes" in args[1]) ||
+      args[1].withFileTypes !== true
+    )
+      return actual;
+    assert.ok(Array.isArray(actual));
+    return [...actual, ...entries];
+  });
+
+  let removed: ReturnType<typeof removeWorktree>;
+  try {
+    removed = removeWorktree(f.capability, request);
+  } finally {
+    listing.mock.restore();
+  }
+  assert.equal(checked, count);
+  assert.equal(removed.status, "completed");
+  assert.equal(removed.worktreeRemoved, true);
+  assert.equal(removed.branchRemoved, true);
+  assert.equal(fs.existsSync(directory), false);
+  assert.equal(getWorktree(f.capability, target).observation?.branchHead, null);
+  assert.equal(git(f.root, ["rev-parse", "HEAD"]), f.base);
 });
 
 /**
- * 上位が選んだRefだけをCAS作成・削除し、別OID・Symbolic Ref・使用中Branchを拒否する。
- * @responsibility Ref操作がWorkspaceやCandidateの名前を生成しないことを実Gitで確認する。
+ * リポジトリの公開受付で長さによる拒否と形式不正を区別する。
  * @trace RFD-IT-029
- * @precondition 自己生成Repositoryと確認済みCommit。
- * @stimulus 作成・同値再入場・別OID・別名参照・使用中・削除・不存在再入場。
- * @observation 元Ref／Commit、HEADと各Effect結果。
- * @oracle 期待値不一致では更新せず、削除後は明示不存在、ObjectとHEADは不変。
- * @cleanup 元fixture全体を通常のafterで回収する。
- * @boundary Repository-local実Gitのみ。送信・Provider・Dockerなし。
+ * @precondition 4096文字を超える自己生成候補を使い、OSのパス長制約には依存しない。
+ * @oracle 長い候補は同じパスをFilesystemに問い合わせ、制御文字を含む候補は問い合わせない。
+ * @cleanup メモリ内の観測だけを復元し、候補のディレクトリは作らない。
  */
-test("Referenceは上位指定名と期待OIDを保持し別対象と使用中Branchを処置しない", (t) => {
-  const f = fixture(t);
-  const name = `refs/heads/synthetic-held/${randomUUID()}`;
-  git(f.root, ["update-ref", name, f.base]);
-  const changed = removeReference(f.capability, {
-    name,
-    expectedCommitId: "0".repeat(f.base.length),
-  });
-  assert.equal(changed.reason, "reference_commit_changed");
-  assert.equal(changed.effectIssued, false);
-  const alias = `refs/heads/synthetic-alias/${randomUUID()}`;
-  const danglingTarget = `refs/heads/synthetic-missing/${randomUUID()}`;
-  const absentTarget = readRepositoryRevision(f.capability, {
-    reference: danglingTarget,
-  });
-  assert.equal(absentTarget.status, "completed");
-  assert.equal(absentTarget.present, false);
-  git(f.root, ["symbolic-ref", alias, danglingTarget]);
-  const dangling = readRepositoryRevision(f.capability, { reference: alias });
-  assert.equal(dangling.status, "blocked");
-  assert.equal(dangling.reason, "reference_not_direct");
-  const refused = removeReference(f.capability, {
-    name: alias,
-    expectedCommitId: f.base,
-  });
-  assert.equal(refused.reason, "reference_not_direct");
-  assert.equal(refused.effectIssued, false);
-  assert.equal(git(f.root, ["symbolic-ref", alias]), danglingTarget);
-  git(f.root, ["symbolic-ref", alias, name]);
-  assert.equal(
-    removeReference(f.capability, { name: alias, expectedCommitId: f.base })
-      .reason,
-    "reference_not_direct",
+test("リポジトリ受付は長い絶対パスを観測し制御文字を観測前に拒否する", (t) => {
+  const root = path.join(
+    testsRoot,
+    `path-validation/fixture/${"segment/".repeat(600)}missing`,
   );
-  assert.equal(git(f.root, ["rev-parse", name]), f.base);
-  git(f.root, ["symbolic-ref", "--delete", alias]);
-  const active = removeReference(f.capability, {
-    name: "refs/heads/main",
-    expectedCommitId: f.base,
+  assert.ok(root.length > 4096);
+  const paths: unknown[] = [];
+  const stat = t.mock.method(fs, "lstatSync", (candidate: unknown) => {
+    paths.push(candidate);
+    throw Object.assign(new Error("fixture_root_missing"), { code: "ENOENT" });
   });
-  assert.equal(active.reason, "reference_checked_out");
-  assert.equal(active.effectIssued, false);
-  const removed = removeReference(f.capability, {
-    name,
-    expectedCommitId: f.base,
-  });
-  assert.equal(removed.status, "completed", removed.reason);
-  assert.equal(removed.present, false);
-  assert.equal(removed.effectConfirmed, true);
-  const absent = removeReference(f.capability, {
-    name,
-    expectedCommitId: f.base,
-  });
-  assert.equal(absent.status, "completed");
-  assert.equal(absent.present, false);
-  assert.equal(absent.effectIssued, false);
-  assert.equal(git(f.root, ["cat-file", "-t", f.base]), "commit");
-  assert.equal(git(f.root, ["rev-parse", "HEAD"]), f.base);
-  assert.throws(
-    () =>
-      removeReference(f.capability, {
-        name: "../outside",
-        expectedCommitId: f.base,
-      }),
-    /reference_input_invalid/u,
-  );
-  const linked = path.join(f.root, "linked-ref-observation");
-  git(f.root, ["worktree", "add", "--detach", linked, f.base]);
-  const verifiedLinked = getRepository(linked);
-  assert.equal(verifiedLinked.status, "completed");
-  if (verifiedLinked.status !== "completed")
-    throw Error("linked_fixture_invalid");
-  const original = childProcess.spawnSync;
-  let commands = 0;
-  childProcess.spawnSync = (() => {
-    commands++;
-    throw Error("unexpected_git_command");
-  }) as typeof childProcess.spawnSync;
-  syncBuiltinESMExports();
   try {
-    for (const privateName of [
-      "refs/worktree/held",
-      "refs/bisect/held",
-      "refs/rewritten/held",
-    ]) {
-      assert.throws(
-        () =>
-          removeReference(verifiedLinked.capability, {
-            name: privateName,
-            expectedCommitId: f.base,
-          }),
-        /reference_input_invalid/u,
-      );
-    }
-    assert.equal(commands, 0);
+    assert.equal(getRepository(root).reason, "repository_root_invalid");
+    assert.ok(paths.length > 0);
+    assert.deepEqual([...new Set(paths)], [root]);
+    paths.length = 0;
+    assert.equal(
+      inspectGitRepositoryLayout(
+        Object.assign(Object.create(null), { repositoryRoot: root }),
+      ).reason,
+      "repository_worktree_required",
+    );
+    assert.deepEqual(paths, [root]);
+    paths.length = 0;
+    assert.equal(getRepository(`${root}\0`).reason, "repository_root_invalid");
+    assert.equal(
+      inspectGitRepositoryLayout(
+        Object.assign(Object.create(null), { repositoryRoot: `${root}\0` }),
+      ).reason,
+      "repository_git_layout_input_invalid",
+    );
+    assert.deepEqual(paths, []);
   } finally {
-    childProcess.spawnSync = original;
-    syncBuiltinESMExports();
+    stat.mock.restore();
   }
-  git(f.root, ["worktree", "remove", linked]);
+});
+
+/** Git起動の失敗を未発行の観測不能として返す。 @trace RFD-IT-029 */
+test("Git起動に失敗したWorktree観測はEffectなしの観測不能を返す", (t) => {
+  const f = fixture(t);
+  const original = childProcess.spawnSync;
   childProcess.spawnSync = (() => ({
     error: Object.assign(new Error("synthetic spawn failure"), {
       code: "ENOENT",
@@ -442,7 +246,7 @@ function git(root: string, args: string[], hooks = false) {
  * 固定Root内に合成Repositoryと回収hookを用意する。
  * @responsibility 全生成物をRepository-localへ閉じる。
  * @trace RFD-IT-029
- * @precondition testsRootは実Directoryである。
+ * @precondition 試験ディレクトリ補助が`.crdd-tmp/tests`の実体を確認できる。
  * @stimulus 最小Commitとignoreを生成。
  * @observation Base Commitと検証済みRoot。
  * @oracle 検証成功、試験終了後Root不存在。
@@ -450,13 +254,9 @@ function git(root: string, args: string[], hooks = false) {
  * @boundary 本体Git・認証・Dockerには触れない。
  */
 function fixture(t: TestContext) {
-  assert.equal(fs.lstatSync(testsRoot).isSymbolicLink(), false);
-  assert.equal(fs.realpathSync.native(testsRoot), testsRoot);
-  const root = fs.mkdtempSync(path.join(testsRoot, "worktree-management-"));
-  t.after(() => {
-    fs.rmSync(root, { recursive: true, force: true });
-    assert.equal(fs.existsSync(root), false);
-  });
+  const area = createRepositoryTestDirectory("worktree-management-");
+  const root = area.path;
+  t.after(area.cleanup);
   git(root, ["init", "--initial-branch=main", "--template="]);
   git(root, ["config", "user.name", "Synthetic Test"]);
   git(root, ["config", "user.email", "test@example.invalid"]);
@@ -493,24 +293,25 @@ test("Workspace配置は専用WorktreeのGitロックとHEAD変更を実行時�
   const workspaceId = randomUUID();
   const target = workspaceWorktreeTarget(workspaceId);
   assert.equal(
-    createWorktree(f.capability, { ...target, baseCommit: f.base }).status,
+    createWorktree(f.capability, {
+      isCurrent: () => true,
+      ...target,
+      baseCommit: f.base,
+    }).status,
     "completed",
   );
   const directory = f.target(workspaceId);
-  const observed = observeWorkspacePlacement(f.root, workspaceId);
+  const observed = readyPlacement(f.root, workspaceId);
   assert.equal(observed?.placement.directory, directory);
   assert.equal(observed?.placement.head, f.base);
   assert.equal(observed?.canStillLaunch(), true);
-  assert.equal(observeWorkspacePlacement(directory, "direct"), null);
+  assert.equal(readyPlacement(directory, "direct"), null);
 
   git(f.root, ["worktree", "lock", directory]);
-  assert.equal(observeWorkspacePlacement(f.root, workspaceId), null);
+  assert.equal(readyPlacement(f.root, workspaceId), null);
   assert.equal(observed?.directoryIsCurrent(), true);
   assert.equal(observed?.canStillLaunch(), false);
-  assert.equal(
-    observeWorkspacePlacement(f.root, "direct")?.placement.head,
-    f.base,
-  );
+  assert.equal(readyPlacement(f.root, "direct")?.placement.head, f.base);
   git(f.root, ["worktree", "unlock", directory]);
 
   git(directory, ["commit", "--allow-empty", "-m", "advance workspace"]);
@@ -518,10 +319,7 @@ test("Workspace配置は専用WorktreeのGitロックとHEAD変更を実行時�
   assert.notEqual(nextHead, f.base);
   assert.equal(observed?.directoryIsCurrent(), true);
   assert.equal(observed?.canStillLaunch(), false);
-  assert.equal(
-    observeWorkspacePlacement(f.root, workspaceId)?.placement.head,
-    nextHead,
-  );
+  assert.equal(readyPlacement(f.root, workspaceId)?.placement.head, nextHead);
 });
 
 /**
@@ -543,6 +341,7 @@ test("dirty共有Treeから独立作成し、明示破棄でWorktreeと未mergeB
   git(f.root, ["add", "source.txt"]);
   const originalIndex = fs.readFileSync(path.join(f.root, ".git", "index"));
   const created = createWorktree(f.capability, {
+    isCurrent: () => true,
     ...workspaceWorktreeTarget(first),
     baseCommit: f.base,
   });
@@ -576,6 +375,7 @@ test("dirty共有Treeから独立作成し、明示破棄でWorktreeと未mergeB
   let other: ReturnType<typeof createWorktree>;
   try {
     other = createWorktree(linked.capability, {
+      isCurrent: () => true,
       ...workspaceWorktreeTarget(second),
       baseCommit: f.base,
     });
@@ -621,6 +421,7 @@ test("dirty共有Treeから独立作成し、明示破棄でWorktreeと未mergeB
   let disposed: ReturnType<typeof removeWorktree>;
   try {
     const denied = removeWorktree(f.capability, {
+      isCurrent: () => true,
       ...workspaceWorktreeTarget(first),
       expectedHead: head,
     });
@@ -629,6 +430,7 @@ test("dirty共有Treeから独立作成し、明示破棄でWorktreeと未mergeB
     assert.equal(statusReads, 1);
     statusReads = 0;
     disposed = removeWorktree(linked.capability, {
+      isCurrent: () => true,
       ...workspaceWorktreeTarget(first),
       expectedHead: head,
       discardChanges: true,
@@ -650,6 +452,7 @@ test("dirty共有Treeから独立作成し、明示破棄でWorktreeと未mergeB
   );
   assert.equal(
     removeWorktree(f.capability, {
+      isCurrent: () => true,
       ...workspaceWorktreeTarget(first),
       expectedHead: head,
     }).status,
@@ -672,6 +475,7 @@ test("dirty共有Treeから独立作成し、明示破棄でWorktreeと未mergeB
   assert.equal(git(f.root, ["cat-file", "-t", head]), "commit");
   assert.equal(
     removeWorktree(f.capability, {
+      isCurrent: () => true,
       ...workspaceWorktreeTarget(second),
       expectedHead: f.base,
     }).status,
@@ -695,6 +499,7 @@ test("採用取込後は成果をmainへ残し専用資源だけ削除する", (
   const id = randomUUID();
   assert.equal(
     createWorktree(f.capability, {
+      isCurrent: () => true,
       ...workspaceWorktreeTarget(id),
       baseCommit: f.base,
     }).status,
@@ -708,6 +513,7 @@ test("採用取込後は成果をmainへ残し専用資源だけ削除する", (
   const record = path.join(path.dirname(f.target(id)), "merge-result.md");
   fs.writeFileSync(record, "synthetic adoption record\n");
   const result = removeWorktree(f.capability, {
+    isCurrent: () => true,
     ...workspaceWorktreeTarget(id),
     expectedHead: head,
   });
@@ -737,6 +543,7 @@ test("衝突・lock・別HEAD・入れ子Gitは明示破棄でも拒否する", 
   const id = randomUUID();
   assert.equal(
     createWorktree(f.capability, {
+      isCurrent: () => true,
       ...workspaceWorktreeTarget("../main"),
       baseCommit: f.base,
     }).reason,
@@ -744,6 +551,7 @@ test("衝突・lock・別HEAD・入れ子Gitは明示破棄でも拒否する", 
   );
   assert.equal(
     createWorktree(f.capability, {
+      isCurrent: () => true,
       ...workspaceWorktreeTarget(id),
       baseCommit: "main",
     }).effectIssued,
@@ -751,6 +559,7 @@ test("衝突・lock・別HEAD・入れ子Gitは明示破棄でも拒否する", 
   );
   assert.equal(
     createWorktree(f.capability, {
+      isCurrent: () => true,
       ...workspaceWorktreeTarget(id),
       baseCommit: f.base,
     }).status,
@@ -758,6 +567,7 @@ test("衝突・lock・別HEAD・入れ子Gitは明示破棄でも拒否する", 
   );
   assert.equal(
     createWorktree(f.capability, {
+      isCurrent: () => true,
       ...workspaceWorktreeTarget(id),
       baseCommit: f.base,
     }).reason,
@@ -765,6 +575,7 @@ test("衝突・lock・別HEAD・入れ子Gitは明示破棄でも拒否する", 
   );
   assert.equal(
     removeWorktree(f.capability, {
+      isCurrent: () => true,
       ...workspaceWorktreeTarget(id),
       expectedHead: "0".repeat(40),
       discardChanges: true,
@@ -774,6 +585,7 @@ test("衝突・lock・別HEAD・入れ子Gitは明示破棄でも拒否する", 
   git(f.root, ["worktree", "lock", f.target(id)]);
   assert.equal(
     removeWorktree(f.capability, {
+      isCurrent: () => true,
       ...workspaceWorktreeTarget(id),
       expectedHead: f.base,
       discardChanges: true,
@@ -783,15 +595,44 @@ test("衝突・lock・別HEAD・入れ子Gitは明示破棄でも拒否する", 
   git(f.root, ["worktree", "unlock", f.target(id)]);
   const nested = path.join(f.target(id), "nested");
   fs.mkdirSync(nested);
-  git(nested, ["init", "--template="]);
-  assert.equal(
-    removeWorktree(f.capability, {
+  const marker = path.join(nested, ".git");
+  const separate = path.join(f.root, ".crdd", "nested-git-dir");
+  for (const storage of ["directory", "gitfile"] as const) {
+    git(nested, [
+      "init",
+      "--template=",
+      ...(storage === "gitfile" ? ["--separate-git-dir", separate] : []),
+    ]);
+    const markerMode = fs.lstatSync(marker);
+    const gitfile = storage === "gitfile" ? fs.readFileSync(marker) : null;
+    assert.equal(markerMode.isFile(), storage === "gitfile");
+    assert.equal(markerMode.isDirectory(), storage === "directory");
+    const nestedHead = path.join(
+      storage === "gitfile" ? separate : marker,
+      "HEAD",
+    );
+    const before = fs.readFileSync(nestedHead);
+    const nestedRefusal = removeWorktree(f.capability, {
+      isCurrent: () => true,
       ...workspaceWorktreeTarget(id),
       expectedHead: f.base,
       discardChanges: true,
-    }).reason,
-    "worktree_nested_repository_unsupported",
-  );
+    });
+    assert.equal(
+      nestedRefusal.reason,
+      "worktree_nested_repository_unsupported",
+    );
+    assert.equal(nestedRefusal.effectIssued, false);
+    assert.deepEqual(fs.readFileSync(nestedHead), before);
+    assert.equal(fs.lstatSync(marker).mode, markerMode.mode);
+    if (gitfile) assert.deepEqual(fs.readFileSync(marker), gitfile);
+    const observed = getWorktree(
+      f.capability,
+      workspaceWorktreeTarget(id),
+    ).observation;
+    assert.equal(observed?.registered, true);
+    assert.equal(observed?.branchHead, f.base);
+  }
   fs.rmSync(nested, { recursive: true, force: true });
   git(f.target(id), [
     "update-index",
@@ -801,6 +642,7 @@ test("衝突・lock・別HEAD・入れ子Gitは明示破棄でも拒否する", 
   ]);
   assert.equal(
     removeWorktree(f.capability, {
+      isCurrent: () => true,
       ...workspaceWorktreeTarget(id),
       expectedHead: f.base,
     }).reason,
@@ -811,6 +653,7 @@ test("衝突・lock・別HEAD・入れ子Gitは明示破棄でも拒否する", 
   git(f.root, ["worktree", "move", f.target(id), moved]);
   assert.equal(
     removeWorktree(f.capability, {
+      isCurrent: () => true,
       ...workspaceWorktreeTarget(id),
       expectedHead: f.base,
       discardChanges: true,
@@ -820,6 +663,7 @@ test("衝突・lock・別HEAD・入れ子Gitは明示破棄でも拒否する", 
   git(f.root, ["worktree", "move", moved, f.target(id)]);
   assert.equal(
     removeWorktree(f.capability, {
+      isCurrent: () => true,
       ...workspaceWorktreeTarget(id),
       expectedHead: f.base,
       discardChanges: true,
@@ -829,13 +673,18 @@ test("衝突・lock・別HEAD・入れ子Gitは明示破棄でも拒否する", 
   assert.equal(git(f.root, ["branch", "--show-current"]), "main");
   const reassigned = workspaceWorktreeTarget(randomUUID());
   assert.equal(
-    createWorktree(f.capability, { ...reassigned, baseCommit: f.base }).status,
+    createWorktree(f.capability, {
+      isCurrent: () => true,
+      ...reassigned,
+      baseCommit: f.base,
+    }).status,
     "completed",
   );
   const from = path.join(f.root, reassigned.relativePath);
   const to = path.join(path.dirname(from), "other-worktree");
   git(f.root, ["worktree", "move", from, to]);
   const refused = removeWorktree(f.capability, {
+    isCurrent: () => true,
     ...reassigned,
     expectedHead: f.base,
     discardChanges: true,
@@ -883,6 +732,7 @@ test("作成後の登録を読戻せなければ実作成が済んでも成功�
   syncBuiltinESMExports();
   try {
     const outcome = createWorktree(f.capability, {
+      isCurrent: () => true,
       ...target,
       baseCommit: f.base,
     });
@@ -896,6 +746,7 @@ test("作成後の登録を読戻せなければ実作成が済んでも成功�
   }
   assert.equal(getWorktree(f.capability, target).observation?.head, f.base);
   const removed = removeWorktree(f.capability, {
+    isCurrent: () => true,
     ...target,
     expectedHead: f.base,
   });
@@ -940,6 +791,7 @@ test("部分作成とWorktree削除後のBranch失敗は同じ対象で収束す
   }) as typeof childProcess.spawnSync;
   syncBuiltinESMExports();
   const created = createWorktree(f.capability, {
+    isCurrent: () => true,
     ...workspaceWorktreeTarget(id),
     baseCommit: f.base,
   });
@@ -969,6 +821,7 @@ test("部分作成とWorktree削除後のBranch失敗は同じ対象で収束す
   }) as typeof childProcess.spawnSync;
   syncBuiltinESMExports();
   const disposed = removeWorktree(f.capability, {
+    isCurrent: () => true,
     ...workspaceWorktreeTarget(id),
     expectedHead: f.base,
   });
@@ -988,6 +841,7 @@ test("部分作成とWorktree削除後のBranch失敗は同じ対象で収束す
     dirty: null,
   });
   const retried = removeWorktree(f.capability, {
+    isCurrent: () => true,
     ...workspaceWorktreeTarget(id),
     expectedHead: f.base,
   });
@@ -1023,6 +877,7 @@ test("checkout hookを抑止しclean・smudge・process設定を拒否する", (
   const id = randomUUID();
   assert.equal(
     createWorktree(f.capability, {
+      isCurrent: () => true,
       ...workspaceWorktreeTarget(id),
       baseCommit: f.base,
     }).status,
@@ -1031,6 +886,7 @@ test("checkout hookを抑止しclean・smudge・process設定を拒否する", (
   assert.equal(fs.existsSync(marker), false);
   assert.equal(
     removeWorktree(f.capability, {
+      isCurrent: () => true,
       ...workspaceWorktreeTarget(id),
       expectedHead: f.base,
     }).status,
@@ -1039,6 +895,7 @@ test("checkout hookを抑止しclean・smudge・process設定を拒否する", (
   for (const type of ["clean", "smudge", "process"]) {
     git(f.root, ["config", `filter.synthetic.${type}`, "must-not-execute"]);
     const result = createWorktree(f.capability, {
+      isCurrent: () => true,
       ...workspaceWorktreeTarget(randomUUID()),
       baseCommit: f.base,
     });
@@ -1070,6 +927,7 @@ test("checkout hookを抑止しclean・smudge・process設定を拒否する", (
   assert.equal(fs.existsSync(filterMarker), true);
   fs.unlinkSync(filterMarker);
   const rejected = createWorktree(f.capability, {
+    isCurrent: () => true,
     ...workspaceWorktreeTarget(randomUUID()),
     baseCommit: current,
   });
@@ -1103,6 +961,7 @@ test("祖先linkと既存Branchを上書きしない", (t) => {
     process.platform === "win32" ? "junction" : "dir",
   );
   const linked = createWorktree(f.capability, {
+    isCurrent: () => true,
     ...workspaceWorktreeTarget(id),
     baseCommit: f.base,
   });
@@ -1113,6 +972,7 @@ test("祖先linkと既存Branchを上書きしない", (t) => {
   git(f.root, ["branch", `crdd/workspace/${id}`, f.base]);
   assert.equal(
     createWorktree(f.capability, {
+      isCurrent: () => true,
       ...workspaceWorktreeTarget(id),
       baseCommit: f.base,
     }).reason,
@@ -1120,6 +980,7 @@ test("祖先linkと既存Branchを上書きしない", (t) => {
   );
   assert.equal(
     removeWorktree(f.capability, {
+      isCurrent: () => true,
       ...workspaceWorktreeTarget(id),
       expectedHead: f.base,
     }).status,
@@ -1135,6 +996,7 @@ test("作成前の同名Refは間接参照も衝突とし観測不能も停止�
   const missing = "refs/heads/missing-destination";
   git(f.root, ["symbolic-ref", name, missing]);
   const collision = createWorktree(f.capability, {
+    isCurrent: () => true,
     ...target,
     baseCommit: f.base,
   });
@@ -1164,6 +1026,7 @@ test("作成前の同名Refは間接参照も衝突とし観測不能も停止�
   syncBuiltinESMExports();
   try {
     const unavailable = createWorktree(f.capability, {
+      isCurrent: () => true,
       ...target,
       baseCommit: f.base,
     });
@@ -1184,6 +1047,7 @@ test("Worktree作成は別OIDや別Repositoryの確認済み基準を使わな�
   assert.ok(checked);
   git(f.root, ["config", "filter.fixture.smudge", "unused-fixture-filter"]);
   const stale = createWorktree(f.capability, {
+    isCurrent: () => true,
     ...target,
     baseCommit: f.base,
     observedBase: checked,
@@ -1222,13 +1086,19 @@ test("Worktree作成は別OIDや別Repositoryの確認済み基準を使わな�
     f.base,
   );
   for (const result of [
-    createWorktree(f.capability, { ...target, baseCommit: tree }),
     createWorktree(f.capability, {
+      isCurrent: () => true,
+      ...target,
+      baseCommit: tree,
+    }),
+    createWorktree(f.capability, {
+      isCurrent: () => true,
       ...target,
       baseCommit: otherCommit,
       observedBase: checked,
     }),
     createWorktree(another.capability, {
+      isCurrent: () => true,
       ...target,
       baseCommit: f.base,
       observedBase: checked,
@@ -1269,6 +1139,7 @@ test("空のgitlink先は廃棄でき、内容・ignored・直前変更の保護
   git(f.root, ["commit", "-m", "gitlink base"]);
   const gitlinkBase = git(f.root, ["rev-parse", "HEAD"]);
   const created = createWorktree(f.capability, {
+    isCurrent: () => true,
     ...moduleTarget,
     baseCommit: gitlinkBase,
   });
@@ -1279,6 +1150,7 @@ test("空のgitlink先は廃棄でき、内容・ignored・直前変更の保護
   const content = path.join(module, "local.txt");
   fs.writeFileSync(content, "keep local content\n");
   const rejectedModuleDiscard = removeWorktree(f.capability, {
+    isCurrent: () => true,
     ...moduleTarget,
     expectedHead: gitlinkBase,
     discardChanges: true,
@@ -1295,6 +1167,7 @@ test("空のgitlink先は廃棄でき、内容・ignored・直前変更の保護
   fs.mkdirSync(modules);
   git(path.dirname(module), ["update-index", "--force-remove", "module"]);
   const rejectedAdmin = removeWorktree(f.capability, {
+    isCurrent: () => true,
     ...moduleTarget,
     expectedHead: gitlinkBase,
     discardChanges: true,
@@ -1321,6 +1194,7 @@ test("空のgitlink先は廃棄でき、内容・ignored・直前変更の保護
   }) as typeof realpath);
   try {
     const refusedUnknown = removeWorktree(f.capability, {
+      isCurrent: () => true,
       ...moduleTarget,
       expectedHead: gitlinkBase,
       discardChanges: true,
@@ -1332,6 +1206,7 @@ test("空のgitlink先は廃棄でき、内容・ignored・直前変更の保護
     unavailable.mock.restore();
   }
   const disposedModule = removeWorktree(f.capability, {
+    isCurrent: () => true,
     ...moduleTarget,
     expectedHead: gitlinkBase,
   });
@@ -1346,19 +1221,24 @@ test("空のgitlink先は廃棄でき、内容・ignored・直前変更の保護
   const absentId = randomUUID();
   const absentTarget = workspaceWorktreeTarget(absentId);
   assert.equal(
-    createWorktree(f.capability, { ...absentTarget, baseCommit: gitlinkBase })
-      .status,
+    createWorktree(f.capability, {
+      isCurrent: () => true,
+      ...absentTarget,
+      baseCommit: gitlinkBase,
+    }).status,
     "completed",
   );
   const absentPath = path.join(f.target(absentId), "module");
   if (fs.existsSync(absentPath)) fs.rmdirSync(absentPath);
   const refusedAbsent = removeWorktree(f.capability, {
+    isCurrent: () => true,
     ...absentTarget,
     expectedHead: gitlinkBase,
   });
   assert.equal(refusedAbsent.reason, "worktree_changes_not_discarded");
   assert.equal(refusedAbsent.effectIssued, false);
   const disposedAbsent = removeWorktree(f.capability, {
+    isCurrent: () => true,
     ...absentTarget,
     expectedHead: gitlinkBase,
     discardChanges: true,
@@ -1371,6 +1251,7 @@ test("空のgitlink先は廃棄でき、内容・ignored・直前変更の保護
   const id = randomUUID();
   assert.equal(
     createWorktree(f.capability, {
+      isCurrent: () => true,
       ...workspaceWorktreeTarget(id),
       baseCommit: f.base,
     }).status,
@@ -1379,6 +1260,7 @@ test("空のgitlink先は廃棄でき、内容・ignored・直前変更の保護
   const ignored = path.join(f.target(id), "ignored.txt");
   fs.writeFileSync(ignored, "keep until explicit discard\n");
   const refused = removeWorktree(f.capability, {
+    isCurrent: () => true,
     ...workspaceWorktreeTarget(id),
     expectedHead: f.base,
   });
@@ -1411,6 +1293,7 @@ test("空のgitlink先は廃棄でき、内容・ignored・直前変更の保護
   }) as typeof childProcess.spawnSync;
   syncBuiltinESMExports();
   const late = removeWorktree(f.capability, {
+    isCurrent: () => true,
     ...workspaceWorktreeTarget(id),
     expectedHead: f.base,
   });
@@ -1428,6 +1311,7 @@ test("空のgitlink先は廃棄でき、内容・ignored・直前変更の保護
   );
   assert.equal(
     removeWorktree(f.capability, {
+      isCurrent: () => true,
       ...workspaceWorktreeTarget(id),
       expectedHead: f.base,
       discardChanges: true,
@@ -1487,6 +1371,7 @@ test("Worktreeは用途名なしのPathとBranchでMain／Linkedを共通観測�
     recursive: true,
   });
   const created = createWorktree(f.capability, {
+    isCurrent: () => true,
     ...target,
     baseCommit: f.base,
   });
@@ -1527,6 +1412,7 @@ test("Worktreeは用途名なしのPathとBranchでMain／Linkedを共通観測�
     fs.unlinkSync(untracked);
   }
   const mainRemoval = removeWorktree(f.capability, {
+    isCurrent: () => true,
     relativePath: ".",
     branch: "main",
     expectedHead: f.base,
@@ -1534,6 +1420,7 @@ test("Worktreeは用途名なしのPathとBranchでMain／Linkedを共通観測�
   assert.equal(mainRemoval.status, "blocked");
   assert.equal(mainRemoval.effectIssued, false);
   const removed = removeWorktree(linked.capability, {
+    isCurrent: () => true,
     ...target,
     expectedHead: f.base,
   });
@@ -1561,8 +1448,9 @@ test("Worktreeは用途名なしのPathとBranchでMain／Linkedを共通観測�
  */
 test("getWorktreeはMain外の正規Linkedと未Commitを原本から観測する", (t) => {
   const f = fixture(t);
-  const sibling = `${f.root}-linked`;
-  t.after(() => fs.rmSync(sibling, { recursive: true, force: true }));
+  const siblingArea = createRepositoryTestDirectory("worktree-linked-");
+  t.after(siblingArea.cleanup);
+  const sibling = path.join(siblingArea.path, "linked");
   git(f.root, ["worktree", "add", "--detach", sibling, f.base]);
   const linked = getRepository(sibling);
   assert.equal(linked.status, "completed");
@@ -1570,8 +1458,9 @@ test("getWorktreeはMain外の正規Linkedと未Commitを原本から観測す�
   const observed = getWorktree(linked.capability);
   assert.equal(observed.status, "completed", observed.reason);
   assert.equal(observed.observation?.head, f.base);
-  const unborn = fs.mkdtempSync(path.join(testsRoot, "worktree-unborn-"));
-  t.after(() => fs.rmSync(unborn, { recursive: true, force: true }));
+  const unbornArea = createRepositoryTestDirectory("worktree-unborn-");
+  t.after(unbornArea.cleanup);
+  const unborn = unbornArea.path;
   git(unborn, ["init", "--initial-branch=main", "--template="]);
   const root = getRepository(unborn);
   assert.equal(root.status, "completed");
@@ -1599,14 +1488,18 @@ test("MERGE_MSGの競合一覧が16 KiBを超えてもGitの競合を識別す�
   const base = commit(f.root, "base for conflict");
   const workspaceId = randomUUID();
   const target = workspaceWorktreeTarget(workspaceId);
-  const created = createWorktree(f.capability, { ...target, baseCommit: base });
+  const created = createWorktree(f.capability, {
+    isCurrent: () => true,
+    ...target,
+    baseCommit: base,
+  });
   assert.equal(created.status, "completed", created.reason);
   const sourceCommit = commit(
     path.join(f.root, target.relativePath),
     "source conflict",
   );
   const expectedHead = commit(f.root, "primary conflict");
-  const outcome = mergeRegisteredWorkspaceCommit(
+  const outcome = mergeIntoDirect(
     f.capability,
     workspaceId,
     sourceCommit,
@@ -1627,6 +1520,7 @@ test("通常のステージとコミットでDirectのマージ競合を解消�
   const workspaceId = randomUUID();
   const target = workspaceWorktreeTarget(workspaceId);
   const created = createWorktree(f.capability, {
+    isCurrent: () => true,
     ...target,
     baseCommit: f.base,
   });
@@ -1643,47 +1537,43 @@ test("通常のステージとコミットでDirectのマージ競合を解消�
   );
   const expectedHead = commitBranch(f.root, "target");
   const merge = () =>
-    mergeRegisteredWorkspaceCommit(
-      f.capability,
-      workspaceId,
-      sourceCommit,
-      () => true,
-    );
+    mergeIntoDirect(f.capability, workspaceId, sourceCommit, () => true);
   assert.deepEqual(merge(), {
     status: "blocked",
     reason: "commit_merge_conflict",
   });
-  assert.equal(observeGitMergeState(f.capability), "in_progress");
+  assert.equal(observeWorkspaceMerge(f.capability).status, "in_progress");
   assert.equal(git(f.root, ["rev-parse", "MERGE_HEAD"]), sourceCommit);
   assert.match(git(f.root, ["ls-files", "--unmerged"]), /\tsource\.txt/u);
-  assert.equal(observeWorkspacePlacement(f.root, "direct"), null);
-  const placement = observeWorkspacePlacement(
-    f.root,
-    "direct",
-    "standalone_task",
-  );
+  assert.equal(readyPlacement(f.root, "direct"), null);
+  const placement = readyPlacement(f.root, "direct", "standalone_task");
   assert.ok(placement);
   assert.deepEqual(placement.mergeConflictPaths, ["source.txt"]);
   assert.equal(placement.canStillAdmit(), true);
   assert.equal(placement.canStillLaunch(), true);
   fs.writeFileSync(path.join(f.root, "source.txt"), "resolved\n");
-  const staged = stagePaths(f.capability, { paths: ["source.txt"] });
+  const staged = stagePaths(
+    f.capability,
+    { paths: ["source.txt"] },
+    { authorize: () => true, containsSecret: () => false },
+  );
   assert.equal(staged.status, "completed", staged.reason);
   assert.equal(git(f.root, ["ls-files", "--unmerged"]), "");
   assert.equal(placement.canStillAdmit(), false);
   assert.equal(placement.canStillLaunch(), false);
-  assert.equal(
-    observeWorkspacePlacement(f.root, "direct", "standalone_task"),
-    null,
+  assert.equal(readyPlacement(f.root, "direct", "standalone_task"), null);
+  const commit = commitChanges(
+    f.capability,
+    { message: "resolve merge" },
+    () => true,
   );
-  const commit = commitChanges(f.capability, { message: "resolve merge" });
   assert.equal(commit.status, "completed", commit.reason);
   assert.equal(
     git(f.root, ["show", "-s", "--format=%P"]),
     `${expectedHead} ${sourceCommit}`,
   );
   assert.equal(git(f.root, ["show", "HEAD:source.txt"]), "resolved");
-  assert.equal(observeGitMergeState(f.capability), "clear");
+  assert.equal(observeWorkspaceMerge(f.capability).status, "clear");
   const resolvedHead = git(f.root, ["rev-parse", "HEAD"]);
   assert.deepEqual(merge(), {
     status: "already_integrated",
@@ -1699,6 +1589,7 @@ test("Isolationの競合はその作業領域の単発Taskだけに見える", (
   const target = workspaceWorktreeTarget(workspaceId);
   const isolated = path.join(f.root, target.relativePath);
   const created = createWorktree(f.capability, {
+    isCurrent: () => true,
     ...target,
     baseCommit: f.base,
   });
@@ -1715,34 +1606,32 @@ test("Isolationの競合はその作業領域の単発Taskだけに見える", (
   assert.throws(() => git(isolated, ["merge", "--no-edit", primary]), {
     status: 1,
   });
-  assert.equal(
-    observeWorkspacePlacement(f.root, "direct")?.mergeConflictPaths,
-    null,
-  );
-  assert.equal(observeWorkspacePlacement(f.root, workspaceId), null);
-  const placement = observeWorkspacePlacement(
-    f.root,
-    workspaceId,
-    "standalone_task",
-  );
+  assert.equal(readyPlacement(f.root, "direct")?.mergeConflictPaths, null);
+  assert.equal(readyPlacement(f.root, workspaceId), null);
+  const placement = readyPlacement(f.root, workspaceId, "standalone_task");
   assert.ok(placement);
   assert.deepEqual(placement.mergeConflictPaths, ["source.txt"]);
   assert.equal(placement.canStillLaunch(), true);
   fs.writeFileSync(path.join(isolated, "source.txt"), "resolved\n");
   assert.equal(
-    stagePaths(f.capability, { workspaceId, paths: ["source.txt"] }).status,
+    stagePaths(
+      f.capability,
+      { workspaceId, paths: ["source.txt"] },
+      { authorize: () => true, containsSecret: () => false },
+    ).status,
     "completed",
   );
   assert.equal(placement.canStillLaunch(), false);
-  const committed = commitChanges(f.capability, {
-    workspaceId,
-    message: "resolve merge",
-  });
-  assert.equal(committed.status, "completed", committed.reason);
-  assert.equal(
-    observeWorkspacePlacement(f.root, workspaceId)?.mergeConflictPaths,
-    null,
+  const committed = commitChanges(
+    f.capability,
+    {
+      workspaceId,
+      message: "resolve merge",
+    },
+    () => true,
   );
+  assert.equal(committed.status, "completed", committed.reason);
+  assert.equal(readyPlacement(f.root, workspaceId)?.mergeConflictPaths, null);
   assert.equal(git(f.root, ["rev-parse", "HEAD"]), primary);
 });
 
@@ -1752,6 +1641,7 @@ test("通常のWorkspaceマージは正本と取込元を照合し、別対象�
   const workspaceId = randomUUID();
   const target = workspaceWorktreeTarget(workspaceId);
   const created = createWorktree(f.capability, {
+    isCurrent: () => true,
     ...target,
     baseCommit: f.base,
   });
@@ -1764,12 +1654,7 @@ test("通常のWorkspaceマージは正本と取込元を照合し、別対象�
   const sourceCommit = git(tree, ["rev-parse", "HEAD"]);
   fs.writeFileSync(source, "unstaged must stay out\n");
   const merge = (commit = sourceCommit, authorize = () => true) =>
-    mergeRegisteredWorkspaceCommit(
-      f.capability,
-      workspaceId,
-      commit,
-      authorize,
-    );
+    mergeIntoDirect(f.capability, workspaceId, commit, authorize);
   const mainIndex = path.join(f.root, ".git", "index");
   const initialIndex = fs.readFileSync(mainIndex);
   git(f.root, ["branch", "same-head", f.base]);
@@ -1904,6 +1789,7 @@ test("WorkspaceマージはLinkedを正本として扱わない", (t) => {
   const workspaceId = randomUUID();
   const worktree = workspaceWorktreeTarget(workspaceId);
   const created = createWorktree(f.capability, {
+    isCurrent: () => true,
     ...worktree,
     baseCommit: f.base,
   });
@@ -1913,12 +1799,7 @@ test("WorkspaceマージはLinkedを正本として扱わない", (t) => {
   assert.ok(linked.capability);
   const mainIndex = fs.readFileSync(path.join(f.root, ".git", "index"));
   assert.deepEqual(
-    mergeRegisteredWorkspaceCommit(
-      linked.capability,
-      workspaceId,
-      f.base,
-      () => true,
-    ),
+    mergeIntoDirect(linked.capability, workspaceId, f.base, () => true),
     { status: "unconfirmed", reason: "commit_merge_outcome_unknown" },
   );
   assert.equal(git(f.root, ["rev-parse", "HEAD"]), f.base);

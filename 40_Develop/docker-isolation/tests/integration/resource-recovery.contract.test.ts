@@ -19,7 +19,191 @@ import {
   observeExpectedDockerResource,
   observeSubmittedDockerResourceAbsent,
 } from "../../src/cleanup/resource.ts";
-import type { DockerResourceExpectation } from "../../src/cleanup/types.ts";
+import type {
+  ContainerResourceTarget,
+  DockerResourceExpectation,
+} from "../../src/cleanup/types.ts";
+
+/**
+ * 単一Containerの三軸確認と取消を、本番の同期入口から確認する。
+ * @responsibility 観測不能を不存在にせず、取消後のCLI要求を止める。
+ * @trace ERB-IT-004
+ * @precondition Windowsの固定CLI照合と子プロセス発行だけを有限代役にする。
+ * @stimulus 三軸不存在・一致・別Label・削除・発行前取消・inspect後取消。
+ * @observation CLI引数と環境、処置結果、元実IDの確認順。
+ * @oracle 不存在ならinspectなし、観測不能と取消では削除0。
+ * @cleanup N/A: Filesystem資源を作成しない。
+ * @boundary 本番の資源入口から固定CLIの有限応答まで。実Dockerを起動しない。
+ */
+test("Windows Only: Containerの三軸不存在と取消後のCLI未発行を区別する", {
+  skip: process.platform !== "win32",
+}, async (t) => {
+  const controller = new AbortController();
+  const id = "a".repeat(64);
+  const target: ContainerResourceTarget = {
+    kind: "container",
+    configuration: { id, name: "crdd-test", ownershipLabel: "crdd.test=case" },
+  };
+  const settings = {
+    windowsDirectory: "C:\\Windows",
+    userHomeDirectory: "C:\\Users\\test",
+  };
+  const cli = "C:\\fixture\\docker.exe";
+  const snapshot = Object.freeze({ executablePath: cli });
+  const engine = [
+    "--host",
+    "npipe:////./pipe/dockerDesktopLinuxEngine",
+    "--config",
+    "C:\\fixture\\crdd-no-docker-config",
+  ];
+  const absence = [`id=${id}`, "name=^/crdd-test$", "label=crdd.test=case"].map(
+    (filter) => [
+      ...engine,
+      "container",
+      "ls",
+      "--all",
+      "--quiet",
+      "--no-trunc",
+      "--filter",
+      filter,
+    ],
+  );
+  const inspect = [...engine, "container", "inspect", id];
+  const remove = [...engine, "container", "rm", "--force", id];
+  const events: unknown[][] = [];
+  function assertRequests(...requests: string[][]): void {
+    const observed = events.splice(0);
+    assert.equal(observed.length, requests.length * 2);
+    for (const [index, argv] of requests.entries()) {
+      const verification = observed[index * 2];
+      assert.equal(verification?.[0], "verify");
+      assert.equal(verification?.[1], snapshot);
+      assert.deepEqual(observed[index * 2 + 1], [
+        "spawn",
+        cli,
+        argv,
+        "C:\\Windows\\System32",
+        false,
+        undefined,
+        "",
+      ]);
+    }
+  }
+  let observeCount = 0;
+  let present = false;
+  let foreignLabel = false;
+  let cancelAfterInspect = false;
+  let rejectSnapshot = false;
+  t.mock.module(import.meta.resolve("../../src/docker-cli/trust.ts"), {
+    namedExports: {
+      observeTrustedDockerCli: () => {
+        observeCount++;
+        return snapshot;
+      },
+      verifyTrustedDockerCliSnapshot: (value: unknown) => {
+        events.push(["verify", value]);
+        if (rejectSnapshot) throw Error("fixture_cli_changed");
+        return cli;
+      },
+    },
+  });
+  t.mock.module("node:child_process", {
+    namedExports: {
+      spawnSync: (
+        executable: string,
+        argv: string[],
+        options: { cwd: string; shell: boolean; env: Record<string, string> },
+      ) => {
+        events.push([
+          "spawn",
+          executable,
+          argv,
+          options.cwd,
+          options.shell,
+          options.env.DOCKER_CONFIG,
+          options.env.HOME,
+        ]);
+        switch (argv[5]) {
+          case "ls":
+            return commandResult(present ? `${id}\n` : "");
+          case "inspect":
+            if (cancelAfterInspect) controller.abort();
+            return commandResult(
+              JSON.stringify([
+                {
+                  Id: id,
+                  Name: "/crdd-test",
+                  Config: {
+                    Labels: { "crdd.test": foreignLabel ? "other" : "case" },
+                  },
+                  State: { Running: true },
+                },
+              ]),
+            );
+          case "rm":
+            present = false;
+            return commandResult();
+          default:
+            throw Error("unexpected_docker_recovery_command");
+        }
+      },
+    },
+  });
+  const api = await import("../../src/cleanup/container.ts");
+
+  assert.deepEqual(api.inspectContainerResources(target, settings), {
+    observation: "absent",
+    runningConfirmed: false,
+    snapshot: null,
+  });
+  assertRequests(...absence);
+  present = true;
+  const observed = api.inspectContainerResources(target, settings);
+  assert.equal(observed.observation, "present");
+  assert.equal(observed.runningConfirmed, true);
+  assert.ok(observed.snapshot);
+  assertRequests(...absence, inspect);
+  foreignLabel = true;
+  assert.deepEqual(api.inspectContainerResources(target, settings), {
+    observation: "unknown",
+    runningConfirmed: false,
+    snapshot: null,
+  });
+  assertRequests(...absence, inspect);
+  assert.equal(
+    api.cleanupContainerResources(target, settings).confirmed,
+    false,
+  );
+  assertRequests(inspect);
+  foreignLabel = false;
+  assert.equal(api.cleanupContainerResources(target, settings).confirmed, true);
+  assertRequests(inspect, remove, ...absence);
+  present = true;
+  cancelAfterInspect = true;
+  const cancelled = { ...target, signal: controller.signal };
+  assert.deepEqual(api.cleanupContainerResources(cancelled, settings), {
+    confirmed: false,
+    reason: "docker_resource_cleanup_cancelled",
+  });
+  assertRequests(inspect);
+  const lastObservation = observeCount;
+  assert.throws(() => api.inspectContainerResources(cancelled, settings), {
+    name: "AbortError",
+  });
+  assert.throws(() => api.cleanupContainerResources(cancelled, settings), {
+    name: "AbortError",
+  });
+  assert.equal(observeCount, lastObservation);
+  assertRequests();
+
+  rejectSnapshot = true;
+  assert.throws(() => api.inspectContainerResources(target, settings), {
+    message: "docker_cli_untrusted",
+  });
+  assert.equal(events.length, 1);
+  assert.equal(events[0]?.[0], "verify");
+  assert.equal(events[0]?.[1], snapshot);
+});
 
 /** @trace ERB-IT-004 回収済みinspectは大きさでなく終了とJSONの形を検査する。 */
 test("回収済みの大きいinspect応答も単一のJSON実体なら解析できる", () => {
@@ -257,7 +441,7 @@ function networkExpectation(): DockerResourceExpectation {
     kind: "network",
     dockerId: "a".repeat(64),
     expectedName: `crdd-internal-${"1".repeat(16)}`,
-    ownershipLabel: `crdd.coordinator.runtime=${"2".repeat(16)}`,
+    ownershipLabel: `crdd.executor.runtime=${"2".repeat(16)}`,
     expectedImage: null,
     shouldBeInternal: true,
     expectedNetworks: [],
@@ -361,7 +545,7 @@ test("構成確認済みIDを発見しても削除は発行しない", () => {
             {
               Id: expectation.dockerId,
               Name: expectation.expectedName,
-              Labels: { "crdd.coordinator.runtime": "2".repeat(16) },
+              Labels: { "crdd.executor.runtime": "2".repeat(16) },
               Driver: "bridge",
               Scope: "local",
               Internal: true,
@@ -464,7 +648,7 @@ function exactContainerRunner(overrides: Record<string, unknown> = {}) {
     Config: Object.freeze({
       User: "65534:65534",
       Image: `sha256:${"b".repeat(64)}`,
-      Labels: Object.freeze({ "crdd.coordinator.runtime": "0123456789abcdef" }),
+      Labels: Object.freeze({ "crdd.executor.runtime": "0123456789abcdef" }),
     }),
     HostConfig: Object.freeze({
       Init: null,
@@ -551,7 +735,7 @@ function exactProxyRunner(networkNames: readonly string[]) {
       User: "65534:65534",
       Image: `sha256:${"b".repeat(64)}`,
       Labels: Object.freeze({
-        "crdd.coordinator.runtime": "0123456789abcdef",
+        "crdd.executor.runtime": "0123456789abcdef",
       }),
     }),
     HostConfig: Object.freeze({
@@ -596,7 +780,7 @@ function exactAuthRunner(networkNames: readonly string[] = ["none"]) {
       User: "65534:65534",
       Image: `sha256:${"a".repeat(64)}`,
       Labels: Object.freeze({
-        "crdd.coordinator.runtime": "0123456789abcdef",
+        "crdd.executor.runtime": "0123456789abcdef",
       }),
     }),
     HostConfig: Object.freeze({
@@ -654,7 +838,7 @@ test("Docker資源回収はexact IDと元名・所有Labelを照合して削除�
       kind: "container",
       dockerId: fixture.dockerId,
       expectedName: "crdd-codex-0123456789abcdef",
-      ownershipLabel: "crdd.coordinator.runtime=0123456789abcdef",
+      ownershipLabel: "crdd.executor.runtime=0123456789abcdef",
       expectedImage: `sha256:${"b".repeat(64)}`,
       shouldBeInternal: null,
       expectedNetworks: Object.freeze(["crdd-internal-0123456789abcdef"]),
@@ -692,7 +876,7 @@ test("Docker資源回収はreplacement構成を削除せずEvidenceを保持す�
       kind: "container",
       dockerId: fixture.dockerId,
       expectedName: "crdd-codex-0123456789abcdef",
-      ownershipLabel: "crdd.coordinator.runtime=0123456789abcdef",
+      ownershipLabel: "crdd.executor.runtime=0123456789abcdef",
       expectedImage: `sha256:${"b".repeat(64)}`,
       shouldBeInternal: null,
       expectedNetworks: Object.freeze(["crdd-internal-0123456789abcdef"]),
@@ -748,7 +932,7 @@ test("exact RecoveryはInit差で拒否せず読取り専用診断は従来条�
         kind: "container",
         dockerId: fixture.dockerId,
         expectedName: "crdd-codex-0123456789abcdef",
-        ownershipLabel: "crdd.coordinator.runtime=0123456789abcdef",
+        ownershipLabel: "crdd.executor.runtime=0123456789abcdef",
         expectedImage: image,
         shouldBeInternal: null,
         expectedNetworks: Object.freeze(["crdd-internal-0123456789abcdef"]),
@@ -810,9 +994,7 @@ test("Proxyと認証Probeのexact RecoveryはInit差と所有Label差を区別�
         if (init === undefined) delete configuration.HostConfig.Init;
         else configuration.HostConfig.Init = init;
         if (hasWrongIdentity)
-          configuration.Config.Labels["crdd.coordinator.runtime"] = "f".repeat(
-            16,
-          );
+          configuration.Config.Labels["crdd.executor.runtime"] = "f".repeat(16);
         const fixture = exactContainerRunner(configuration);
         const isExpected = !hasWrongIdentity;
         assert.equal(
@@ -820,7 +1002,7 @@ test("Proxyと認証Probeのexact RecoveryはInit差と所有Label差を区別�
             kind: "container",
             dockerId: fixture.dockerId,
             expectedName: seed.Name.slice(1),
-            ownershipLabel: "crdd.coordinator.runtime=0123456789abcdef",
+            ownershipLabel: "crdd.executor.runtime=0123456789abcdef",
             expectedImage: seed.Config.Image,
             shouldBeInternal: null,
             expectedNetworks: networks,
@@ -884,7 +1066,7 @@ test("Docker資源回収はreceipt前crashの二軸不存在をsettlement証明�
     {
       kind: "container",
       expectedName: "crdd-auth-0123456789abcdef",
-      ownershipLabel: "crdd.coordinator.runtime=0123456789abcdef",
+      ownershipLabel: "crdd.executor.runtime=0123456789abcdef",
     },
   );
   assert.equal(result, null);
@@ -894,9 +1076,7 @@ test("Docker資源回収はreceipt前crashの二軸不存在をsettlement証明�
     true,
   );
   assert.equal(
-    observedCalls[1]?.includes(
-      "label=crdd.coordinator.runtime=0123456789abcdef",
-    ),
+    observedCalls[1]?.includes("label=crdd.executor.runtime=0123456789abcdef"),
     true,
   );
 });
@@ -919,7 +1099,7 @@ test("Docker資源回収はreceipt前crashの同一owned resourceを削除前に
     discoverSubmittedDockerResource(fixture.runDockerCommand, {
       kind: "container",
       expectedName: "crdd-codex-0123456789abcdef",
-      ownershipLabel: "crdd.coordinator.runtime=0123456789abcdef",
+      ownershipLabel: "crdd.executor.runtime=0123456789abcdef",
     }),
     fixture.dockerId,
   );
@@ -944,7 +1124,7 @@ test("資源発見はNetwork構成差ではなく実ID・名前・所有Labelを
     discoverSubmittedDockerResource(accepted.runDockerCommand, {
       kind: "container",
       expectedName: "crdd-auth-0123456789abcdef",
-      ownershipLabel: "crdd.coordinator.runtime=0123456789abcdef",
+      ownershipLabel: "crdd.executor.runtime=0123456789abcdef",
     }),
     accepted.dockerId,
   );
@@ -956,7 +1136,7 @@ test("資源発見はNetwork構成差ではなく実ID・名前・所有Labelを
       discoverSubmittedDockerResource(rejected.runDockerCommand, {
         kind: "container",
         expectedName: "crdd-auth-0123456789abcdef",
-        ownershipLabel: "crdd.coordinator.runtime=0123456789abcdef",
+        ownershipLabel: "crdd.executor.runtime=0123456789abcdef",
       }),
       rejected.dockerId,
     );
@@ -983,7 +1163,7 @@ test("Docker資源回収はreceipt前proxyのinternal-only構成を削除前にe
     discoverSubmittedDockerResource(fixture.runDockerCommand, {
       kind: "container",
       expectedName: "crdd-proxy-0123456789abcdef",
-      ownershipLabel: "crdd.coordinator.runtime=0123456789abcdef",
+      ownershipLabel: "crdd.executor.runtime=0123456789abcdef",
     }),
     fixture.dockerId,
   );
@@ -1019,7 +1199,7 @@ test("Docker資源回収はreceipt前crashのforeign／ambiguous resourceを採�
         {
           kind: "container",
           expectedName: "crdd-codex-0123456789abcdef",
-          ownershipLabel: "crdd.coordinator.runtime=0123456789abcdef",
+          ownershipLabel: "crdd.executor.runtime=0123456789abcdef",
         },
       ),
       null,
@@ -1051,7 +1231,7 @@ test("Docker資源回収は発見IDがinspect前に消えた場合も完了へ�
       {
         kind: "container",
         expectedName: "crdd-codex-0123456789abcdef",
-        ownershipLabel: "crdd.coordinator.runtime=0123456789abcdef",
+        ownershipLabel: "crdd.executor.runtime=0123456789abcdef",
       },
     ),
     null,
@@ -1115,7 +1295,7 @@ test("Docker資源回収はreceipt前照会の失敗・signal・stderr・不正I
         {
           kind: "container",
           expectedName: "crdd-codex-0123456789abcdef",
-          ownershipLabel: "crdd.coordinator.runtime=0123456789abcdef",
+          ownershipLabel: "crdd.executor.runtime=0123456789abcdef",
         },
       ),
       null,

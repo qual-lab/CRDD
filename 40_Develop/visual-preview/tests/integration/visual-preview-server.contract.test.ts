@@ -13,12 +13,12 @@ import fs from "node:fs";
 import { request } from "node:http";
 import path from "node:path";
 import test from "node:test";
-import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createConnection } from "node:net";
 
 import { createVerificationTemporaryDirectory } from "../../src/browser/temporary.ts";
 import { observeLocalListener, startVisualPreview } from "../../src/index.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 const repositoryRoot = path.resolve(import.meta.dirname, "../../../..");
 
@@ -28,10 +28,10 @@ const repositoryRoot = path.resolve(import.meta.dirname, "../../../..");
  * @responsibility 通常File、DirectoryおよびLink反例を同じRepository境界へ決定論的に用意する。
  * @trace ERB-IT-018
  * @precondition Repository Rootが検証済みである。
- * @stimulus `.crdd/tests`配下へ一意な実行単位のFixtureを作成する。
+ * @stimulus 実体を確認した`.crdd-tmp/tests`直下へ一意な実行単位のFixtureを作成する。
  * @observation 作成したRepository相対Root、内容の再照合および清掃操作を返す。
  * @oracle 呼出し側が配信・拒否・清掃条件を判定できる。
- * @cleanup 返却したcleanupが検証済みRepository内のFixture全体を削除し、ENOENTを直接確認する。
+ * @cleanup 返却したcleanupが作成時と同じ実体のFixture全体を削除し、ENOENTを直接確認する。
  * @boundary ERB-IT-018=Direct Boundary: visual-preview Test Source→対象契約
  */
 function createFixture(): Readonly<{
@@ -39,9 +39,9 @@ function createFixture(): Readonly<{
   assertUnchanged: () => void;
   cleanup: () => void;
 }> {
-  const relativeRoot = `.crdd/tests/visual-preview-${randomUUID()}`;
-  const absoluteRoot = path.join(repositoryRoot, ...relativeRoot.split("/"));
-  fs.mkdirSync(path.join(absoluteRoot, "assets"), { recursive: true });
+  const area = createRepositoryTestDirectory("visual-preview-");
+  const absoluteRoot = area.path;
+  fs.mkdirSync(path.join(absoluteRoot, "assets"));
   fs.writeFileSync(
     path.join(absoluteRoot, "index.html"),
     "<!doctype html><title>Visual Preview Fixture</title>",
@@ -106,9 +106,9 @@ function createFixture(): Readonly<{
       const relative = path.relative(repositoryRoot, absoluteRoot);
       assert.equal(relative.startsWith(`..${path.sep}`), false);
       assert.equal(path.isAbsolute(relative), false);
-      assert.equal(relative.split(path.sep)[0], ".crdd");
+      assert.equal(relative.split(path.sep)[0], ".crdd-tmp");
       assert.equal(fs.lstatSync(absoluteRoot).isSymbolicLink(), false);
-      fs.rmSync(absoluteRoot, { recursive: true, force: false });
+      area.cleanup();
       assert.throws(
         () => fs.lstatSync(absoluteRoot),
         (error: unknown) =>
@@ -134,6 +134,7 @@ async function requestRaw(
   baseUrl: string,
   requestPath: string,
   method = "GET",
+  hostHeader?: string,
 ): Promise<
   Readonly<{
     status: number;
@@ -149,6 +150,7 @@ async function requestRaw(
         port: url.port,
         method,
         path: requestPath,
+        ...(hostHeader === undefined ? {} : { headers: { host: hostHeader } }),
       },
       (incoming) => {
         const chunks: Buffer[] = [];
@@ -206,12 +208,74 @@ test("通常FileだけをGET／HEADで配信し共通Security Headerを返す", 
       "/.well-known/crdd-visual-preview-health",
     );
     assert.deepEqual(JSON.parse(health.body), {
-      contract: "crdd/visual-preview/v1",
+      contract: "crdd/visual-preview",
       status: "ready",
       host: "127.0.0.1",
       readOnly: true,
     });
     assert.doesNotMatch(health.body, /CRDD|test-tmp|visual-preview-/u);
+  } finally {
+    await handle.close();
+    fixture.assertUnchanged();
+    fixture.cleanup();
+  }
+});
+
+/**
+ * 待受Addressと一致しないHost Headerを421で拒否することを検証する。
+ *
+ * @responsibility DNS Rebinding対策として、Host Header照合の許可・拒否の合否判定を所有する。
+ * @trace ERB-IT-018
+ * @precondition Repository内FixtureとPreviewが起動済みである。
+ * @stimulus 許可名（127.0.0.1／localhostと実Port、大文字差）と、別名・別Port・Port欠落のHost Headerで要求する。
+ * @observation StatusとResponse本文を観測する。
+ * @oracle 許可名は200、それ以外はFile内容を返さず421とmisdirected_requestを返す。Healthも同じ照合に従う。
+ * @cleanup Handleを閉じ、Fixtureを削除する。
+ * @boundary ERB-IT-018=Direct Boundary: visual-preview Test Source→対象契約
+ */
+test("待受Addressと一致しないHost Headerを421で拒否する", async () => {
+  const fixture = createFixture();
+  const handle = await startVisualPreview({
+    rootDirectory: fixture.absoluteRoot,
+  });
+  try {
+    const port = new URL(handle.baseUrl).port;
+    for (const allowed of [
+      `127.0.0.1:${port}`,
+      `localhost:${port}`,
+      `LocalHost:${port}`,
+    ]) {
+      const result = await requestRaw(
+        handle.baseUrl,
+        "/index.html",
+        "GET",
+        allowed,
+      );
+      assert.equal(result.status, 200, allowed);
+    }
+    for (const rejected of [
+      `attacker.example:${port}`,
+      `127.0.0.1.nip.io:${port}`,
+      "127.0.0.1",
+      "localhost",
+      `127.0.0.1:${Number(port) === 65535 ? 1 : Number(port) + 1}`,
+      `[::1]:${port}`,
+    ]) {
+      for (const requestPath of [
+        "/index.html",
+        "/.well-known/crdd-visual-preview-health",
+      ]) {
+        const result = await requestRaw(
+          handle.baseUrl,
+          requestPath,
+          "GET",
+          rejected,
+        );
+        assert.equal(result.status, 421, `${rejected} ${requestPath}`);
+        assert.equal(result.body, "misdirected_request\n");
+        assert.doesNotMatch(result.body, /Visual Preview Fixture|ready/u);
+      }
+    }
   } finally {
     await handle.close();
     fixture.assertUnchanged();

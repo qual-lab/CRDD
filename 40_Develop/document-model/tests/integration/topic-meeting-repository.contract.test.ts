@@ -82,10 +82,9 @@ test("期待Projectを両種別の保存・読取り・Relationへ拘束する",
     () => createTopicMeetingRepository("Z:/not-a-root", "BAD ID"),
     /project_operation_expected_project_invalid/u,
   );
-  const verified = path.resolve(import.meta.dirname, "../../../..");
-  const parent = path.join(verified, ".crdd", "tests");
-  fs.mkdirSync(parent, { recursive: true });
-  const root = fs.mkdtempSync(path.join(parent, "topic-meeting-project-"));
+  // 試験領域は実体を確かめた`.crdd-tmp/tests`の直下にだけ作り、同じ実体だけを片付ける。
+  const area = createRepositoryTestDirectory("topic-meeting-project-");
+  const root = area.path;
   const projectId = "qual-lab.crdd";
   try {
     const repository = createTopicMeetingRepository(root, projectId);
@@ -162,7 +161,6 @@ test("期待Projectを両種別の保存・読取り・Relationへ拘束する",
         id,
       });
       assert.equal(deleted.status, "completed");
-      assert.equal(deleted.filesystemEffectCount, 1);
       assert.equal(fs.existsSync(path.dirname(target)), false);
       assert.equal(repository.create(kind, valid(1)).status, "completed");
       assert.equal(
@@ -220,12 +218,10 @@ test("期待Projectを両種別の保存・読取り・Relationへ拘束する",
         id,
       });
       assert.equal(closed.status, "completed");
-      assert.equal(closed.filesystemEffectCount, 1);
       assert.equal(fs.existsSync(path.dirname(target)), false);
     }
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-    assert.equal(fs.existsSync(root), false);
+    area.cleanup();
   }
 });
 
@@ -242,7 +238,7 @@ test("期待Projectを両種別の保存・読取り・Relationへ拘束する",
  */
 test("保存先の親linkと観測不能を全操作で拒否する", (t) => {
   const verified = path.resolve(import.meta.dirname, "../../../..");
-  const parent = path.join(verified, ".crdd", "tests");
+  const parent = path.join(verified, ".crdd-tmp", "tests");
   for (const directory of [path.dirname(parent), parent]) {
     try {
       const metadata = fs.lstatSync(directory);
@@ -370,7 +366,7 @@ test("保存先の親linkと観測不能を全操作で拒否する", (t) => {
  */
 test("CHG親とmkdir競合後のlinkを拒否する", (t) => {
   const verified = path.resolve(import.meta.dirname, "../../../..");
-  const parent = path.join(verified, ".crdd", "tests");
+  const parent = path.join(verified, ".crdd-tmp", "tests");
   assert.ok(
     fs.lstatSync(parent).isDirectory() &&
       !fs.lstatSync(parent).isSymbolicLink(),
@@ -505,7 +501,7 @@ test("CHG親とmkdir競合後のlinkを拒否する", (t) => {
  */
 test("部分書込みの失敗は所有tmpだけを回収し正本を保持する", (t) => {
   const verified = path.resolve(import.meta.dirname, "../../../..");
-  const parent = path.join(verified, ".crdd", "tests");
+  const parent = path.join(verified, ".crdd-tmp", "tests");
   for (const directory of [path.dirname(parent), parent]) {
     try {
       const stat = fs.lstatSync(directory);
@@ -792,9 +788,9 @@ Project ID: \`PRJ-001\`
  * @cleanup releaseを試み、所有子をjoinしてから自己生成Rootを回収する。
  * @boundary 取得順を固定した協調Writer競合。異常死・同時open勝者・親差替え・電源断は対象外。
  */
-test("TopicとMeetingの協調Writer競合とLock解放後の再利用を実Processで確認する", async () => {
+test("Host Process: TopicとMeetingの協調Writer競合とLock解放後の再利用を実Processで確認する", async () => {
   const verified = path.resolve(import.meta.dirname, "../../../..");
-  const parent = path.join(verified, ".crdd", "tests");
+  const parent = path.join(verified, ".crdd-tmp", "tests");
   for (const directory of [path.dirname(parent), parent]) {
     try {
       const metadata = fs.lstatSync(directory);
@@ -951,7 +947,6 @@ fs.writeFileSync(result, JSON.stringify(outcome), { flag: "wx" });
           const outcome = JSON.parse(fs.readFileSync(result, "utf8"));
           assert.equal(outcome.status, "blocked");
           assert.equal(outcome.reason, "record_revision_conflict");
-          assert.equal(outcome.filesystemEffectCount, 0);
           assert.equal(children[0]?.closed, false);
           assert.equal(fs.readFileSync(file, "utf8"), initial);
           assert.equal(repository.get(kind, id)?.revision, 1);
@@ -977,7 +972,6 @@ fs.writeFileSync(result, JSON.stringify(outcome), { flag: "wx" });
       assert.equal(accepted.status, "completed");
       assert.equal(accepted.reason, "record_updated");
       assert.equal(accepted.record.revision, 2);
-      assert.equal(accepted.filesystemEffectCount, 1);
       assert.equal(fs.readFileSync(file, "utf8"), next);
       assert.equal(repository.get(kind, id)?.revision, 2);
       assert.throws(() => fs.lstatSync(lock), { code: "ENOENT" });
@@ -1045,7 +1039,7 @@ fs.writeFileSync(result, JSON.stringify(outcome), { flag: "wx" });
  */
 test("TopicとMeetingの登録・編集・削除・一覧・取得を同じ契約で処理する", () => {
   const verified = path.resolve(import.meta.dirname, "../../../..");
-  const parent = path.join(verified, ".crdd", "tests");
+  const parent = path.join(verified, ".crdd-tmp", "tests");
   for (const directory of [path.dirname(parent), parent]) {
     try {
       const metadata = fs.lstatSync(directory);
@@ -1080,21 +1074,17 @@ test("TopicとMeetingの登録・編集・削除・一覧・取得を同じ契�
       assert.equal(fs.readFileSync(file, "utf8"), initial);
       const duplicate = repository.create(kind, initial);
       assert.equal(duplicate.reason, "record_already_exists");
-      assert.equal(duplicate.filesystemEffectCount, 0);
       const updated = repository.update(kind, id, 1, next);
       assert.equal(updated.status, "completed");
       assert.equal(updated.reason, "record_updated");
-      assert.equal(updated.filesystemEffectCount, 1);
       assert.equal(repository.get(kind, id)?.revision, 2);
       assert.equal(fs.readFileSync(file, "utf8"), next);
       const conflicted = repository.update(kind, id, 1, `${next}\n`);
       assert.equal(conflicted.reason, "record_revision_conflict");
-      assert.equal(conflicted.filesystemEffectCount, 0);
       assert.equal(fs.readFileSync(file, "utf8"), next);
       assert.equal(repository.get(kind, id)?.revision, 2);
       const deleted = repository.delete({ kind, id });
       assert.equal(deleted.reason, "record_deleted");
-      assert.equal(deleted.filesystemEffectCount, 1);
       assert.equal(repository.get(kind, id), null);
       assert.equal(repository.list(kind).records.length, 0);
       assert.throws(() => fs.lstatSync(path.dirname(file)), { code: "ENOENT" });
@@ -1145,7 +1135,6 @@ test("他の記録からの参照が解消するまで物理削除しない", ()
       id: "TOPIC-000042",
     });
     assert.equal(blocked.reason, "record_relations_require_resolution");
-    assert.equal(blocked.filesystemEffectCount, 0);
 
     rmSync(path.join(root, "23_Meetings"), { recursive: true });
     const deleted = repository.delete({
@@ -1173,7 +1162,7 @@ test("他の記録からの参照が解消するまで物理削除しない", ()
  */
 test("保存とcleanupの失敗を上書きせず実改訂と照合する", (t) => {
   const verified = path.resolve(import.meta.dirname, "../../../..");
-  const parent = path.join(verified, ".crdd", "tests");
+  const parent = path.join(verified, ".crdd-tmp", "tests");
   for (const directory of [path.dirname(parent), parent]) {
     try {
       const stat = fs.lstatSync(directory);
@@ -1356,7 +1345,7 @@ test("保存とcleanupの失敗を上書きせず実改訂と照合する", (t) 
  */
 test("登録・更新はLock内の同一読戻しを確認し保存後失敗を隠さない", (t) => {
   const verified = path.resolve(import.meta.dirname, "../../../..");
-  const parent = path.join(verified, ".crdd", "tests");
+  const parent = path.join(verified, ".crdd-tmp", "tests");
   for (const directory of [path.dirname(parent), parent]) {
     try {
       const stat = fs.lstatSync(directory);

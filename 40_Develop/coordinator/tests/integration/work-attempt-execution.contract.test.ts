@@ -5,8 +5,10 @@
  * @trace ERB-IT-001
  * @trace ERB-IT-002
  * @trace ERB-IT-004
+ * @trace EST-IT-004
  * @level IT
  * @boundary Git、Work記録、Host、Executor、DIは実実装。実Docker・実AIは使わない。
+ * @boundary EST-IT-004=Related 2 Blocks: 引渡し時の認可→試行の起動→Docker要求
  */
 import assert from "node:assert/strict";
 import childProcess, { execFileSync } from "node:child_process";
@@ -18,18 +20,16 @@ import path from "node:path";
 import { Writable } from "node:stream";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { readCoordinatorConfig } from "@qual-lab/crdd-configuration-model";
 import type { IsolationRequest } from "@qual-lab/crdd-docker-isolation";
 import {
   admitAuthorizedWorkAttempt,
-  advanceAuthorizedWorkObjective,
   createAuthorizedWorkDefinition,
   createAuthorizedWorkWorkspace,
   prepareAuthorizedWorkHandoff,
   prepareAuthorizedWorkObjectiveResume,
-  readWorkAttemptState,
-  readWorkAttemptDetail,
   readExecutionStorageBinding,
+  readWorkAttemptDetail,
+  readWorkAttemptState,
   readWorkInterruptionTarget,
   readWorkWriteRecovery,
   reconcileInterruptedWorkLaunch,
@@ -41,17 +41,6 @@ import {
 } from "@qual-lab/crdd-execution-model";
 import type { Executor } from "@qual-lab/crdd-executor";
 import { acquireLock } from "@qual-lab/crdd-lock";
-import {
-  commitChanges,
-  createWorktree,
-  getRepository,
-  stagePaths,
-  workspaceWorktreeTarget,
-} from "@qual-lab/crdd-version-control";
-import { captureIsolationRequest } from "../../../docker-isolation/src/execution/preparation.ts";
-import { startOwnedWindowsProcess } from "../../../docker-isolation/src/process/start.ts";
-import { createIsolationFixture } from "../../../docker-isolation/tests/support/isolation.ts";
-import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
 import type { RecoveryResult } from "../../src/index.ts";
 import {
   captureExecutionProcess,
@@ -65,10 +54,28 @@ import {
   runWorkReview,
 } from "../../src/lifecycle/work-review.ts";
 import { workWriteRecoveryFixtureName } from "../support/contract-assertions.ts";
+import {
+  createTestWorktree,
+  getTestRepository,
+  testWorkspaceWorktreeTarget,
+} from "../support/git-repository.ts";
+import {
+  createIsolationLifecycleDouble,
+  type IsolationDoubleCall,
+  type IsolationDoubleObservation,
+  type IsolationDoubleProcess,
+} from "../support/isolation-lifecycle-double.ts";
 import { useFixtureProviderHomeDirectory } from "../support/recovery-repository.ts";
+import {
+  createTestRepositoryEnvironment,
+  registerTestRepositoryIgnore,
+  testEnvironmentOf,
+  testRepositoryConfigurationReaders,
+} from "../support/repository-environment.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 import { observeWorkAttemptStart } from "../support/work-attempt-boundary-observation.ts";
-import { driveWorkspace } from "../support/workspace-dispatch-driver.ts";
 import { prepareFixtureWorkStorage } from "../support/work-storage-fixture.ts";
+import { driveWorkspace } from "../support/workspace-dispatch-driver.ts";
 
 type ParallelWorkerEvent =
   | Readonly<{
@@ -287,10 +294,64 @@ test("独立レビューの段階駆動は回収確定・取消・上限を区�
   }
 });
 
+/** 実行役の失敗の報告は是正・レビューへ進めず、同じ試行を失敗で閉じる。 @trace ERB-IT-004 */
+test("実行役が失敗を報告した段はレビューへ進まず試行を失敗で止める", async (t) => {
+  for (const round of [0, 1]) {
+    await t.test(`${round}周目`, async () => {
+      const seen: string[] = [];
+      const settled: unknown[][] = [];
+      const launch = (stage: {
+        role: "executor" | "reviewer";
+        round: number;
+      }) => {
+        seen.push(`${stage.role}-${stage.round}`);
+        const reference = Object.freeze({});
+        const completion = Promise.resolve({
+          status: "released" as const,
+          reference,
+          outcome: "completed" as const,
+          withheldFileCount: 0,
+          ...(stage.role === "executor" &&
+            stage.round === round && { executorFailed: true as const }),
+          ...(stage.role === "reviewer" && {
+            review: {
+              decision: "changes_requested" as const,
+              findingCount: 1,
+              roundCount: stage.round,
+            },
+          }),
+        });
+        return { status: "started" as const, completion };
+      };
+      const first = { role: "executor", round: 0 } as const;
+      const running = runWorkReview(
+        first,
+        launch(first),
+        { roundLimit: 3, stopAfterRound: 3 },
+        new AbortController().signal,
+        launch,
+        (...args) => {
+          settled.push(args.slice(1));
+          return args[1];
+        },
+      );
+      assert.equal(await running.completion, "failed");
+      assert.deepEqual(
+        seen,
+        round === 0
+          ? ["executor-0"]
+          : ["executor-0", "reviewer-0", "executor-1"],
+      );
+      assert.deepEqual(settled, [["failed", undefined, undefined, true]]);
+    });
+  }
+});
+
 /** 設定を試行の周回に適用する値契約。起動、停止、判断保存の成功とは扱わない。 @trace ERB-IT-004 */
 test("独立レビューは最初を0周とし、上限時だけ判断を求めて同じ幅を追加する", (t) => {
   const directory = createRepositoryTestDirectory("work-review-rounds-");
   t.after(() => directory.cleanup());
+  const { readCoordinatorConfig } = testRepositoryConfigurationReaders();
   const initial = readCoordinatorConfig(directory.path);
   assert.equal(initial.status, "ready");
   const defaults = beginWorkReview(initial.config);
@@ -353,9 +414,9 @@ test("独立レビューは最初を0周とし、上限時だけ判断を求め�
   fs.writeFileSync(
     path.join(config, "coordinator.json"),
     JSON.stringify({
-      schemaRevision: 1,
       historyRetentionDays: 30,
       independentReviewRoundLimit: 2,
+      technicalRecordRetentionDays: 14,
     }),
   );
   const configured = readCoordinatorConfig(directory.path);
@@ -404,7 +465,7 @@ test("別プロセスの同時観測は2件までで、同じPIDは合流し失�
   assert.deepEqual(await Promise.all([third, fourth]), [null, null]);
 });
 
-test("Host Windows: 元プロセスの生成時刻と終了後の不在を区別する", {
+test("Windows Only: 元プロセスの生成時刻と終了後の不在を区別する", {
   skip: process.platform !== "win32",
 }, async () => {
   const owner = await captureExecutionProcess();
@@ -445,6 +506,58 @@ test("Host Windows: 元プロセスの生成時刻と終了後の不在を区別
   }
 });
 
+/**
+ * 取消試験のProvider実行だけを固定のNode試験子へ置き換える。
+ * @responsibility 代役の実行手順へ実子の出力・終了・停止を渡し、停止はSIGKILLの一回だけにする。
+ * @trace ERB-IT-004
+ */
+function startFixtureProviderProcess(
+  root: string,
+  script: string,
+  observeStdout: (chunk: string) => void,
+): IsolationDoubleProcess {
+  const child = childProcess.spawn(process.execPath, ["-e", script], {
+    cwd: root,
+    shell: false,
+    env: { SystemRoot: process.env.SystemRoot ?? "C:\\Windows" },
+    windowsHide: true,
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  let output = "";
+  let ended = false;
+  child.stdout?.on("data", (chunk: Buffer) => {
+    output += chunk.toString("utf8");
+    observeStdout(chunk.toString("utf8"));
+  });
+  const completion = new Promise<IsolationDoubleObservation | null>(
+    (resolve) => {
+      child.once("close", (code, signal) => {
+        ended = true;
+        resolve(
+          signal
+            ? null
+            : {
+                status: code,
+                signal: null,
+                stdout: output,
+                stderr: "",
+                outputExceeded: false,
+              },
+        );
+      });
+    },
+  );
+  return Object.freeze({
+    closed: () => ended,
+    completion,
+    terminate: async () => {
+      if (!ended) child.kill("SIGKILL");
+      await completion;
+      return ended;
+    },
+  });
+}
+
 function signalGate() {
   let release!: () => void;
   const promise = new Promise<void>((resolve) => {
@@ -475,376 +588,14 @@ async function captureExitedFixtureProcess() {
   }
 }
 
-/** 元のObjective終端回復を公開CLIの別Processから照会する。 @trace ERB-IT-004 */
-test("回復CLIは最後のAttemptではなく元のObjectiveの終端を照会する", async (t) => {
-  const { path: root, cleanup } = createRepositoryTestDirectory(
-    "objective-end-recovery-",
-  );
-  t.after(cleanup);
-  const emptyConfig = path.join(root, ".fixture-gitconfig");
-  fs.writeFileSync(emptyConfig, "");
-  const env = {
-    ...Object.fromEntries(
-      Object.entries(process.env).filter(([name]) => !/^git_/iu.test(name)),
-    ),
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_CONFIG_GLOBAL: emptyConfig,
-  };
-  execFileSync("git", ["init", "--quiet", "--template="], {
-    cwd: root,
-    env,
-    windowsHide: true,
-  });
-  let current = true;
-  const access = {
-    root: { directory: root },
-    principalId: "fixture",
-    revalidate: () => current,
-  };
-  assert.equal(prepareFixtureWorkStorage(access).status, "ready");
-  const workspaceId = "direct";
-  const objectiveCreated = createAuthorizedWorkDefinition(
-    access,
-    {
-      kind: "objective",
-      title: "確認するObjective",
-      definition: { purpose: "確認", acceptanceCriteria: ["確認"] },
-    },
-    () => true,
-  );
-  assert.equal(objectiveCreated.status, "created");
-  const objectiveId = objectiveCreated.id;
-  const taskCreated = createAuthorizedWorkDefinition(
-    access,
-    {
-      kind: "task",
-      title: "確認するTask",
-      objectiveId,
-      definition: {
-        instruction: "合成試験",
-        acceptanceCriteria: ["確認"],
-        allowedPaths: ["result.txt"],
-        readPaths: [],
-      },
-    },
-    () => true,
-  );
-  assert.equal(taskCreated.status, "created");
-  const taskId = taskCreated.id;
-  const admitted = admitAuthorizedWorkAttempt(
-    access,
-    {
-      requester: { kind: "local", principalId: access.principalId },
-      kind: "objective",
-      objectiveId,
-      workspaceId,
-    },
-    () => true,
-  );
-  assert.equal(admitted.status, "queued");
-  const first = { taskId, attemptId: admitted.attemptId };
-  const handoff = await prepareAuthorizedWorkHandoff(
-    { ...access, confirmWorkspace: () => true },
-    workspaceId,
-    first,
-  );
-  assert.equal(handoff.status, "prepared");
-  assert.equal(
-    handoff.settle({ cleanup: "confirmed", outcome: "completed" }).status,
-    "settled",
-  );
-  const area = path.join(root, ".crdd");
-  const remove = fs.rmSync;
-  const fault = t.mock.method(
-    fs,
-    "rmSync",
-    (...args: Parameters<typeof remove>) => {
-      remove(...args);
-      if (
-        typeof args[0] === "string" &&
-        path.dirname(args[0]) === path.join(area, "lock") &&
-        path.basename(args[0]).startsWith("execution-model.dispatch.")
-      )
-        current = false;
-    },
-  );
-  try {
-    assert.deepEqual(
-      advanceAuthorizedWorkObjective(
-        access,
-        { objectiveId, workspaceId, first },
-        { ...first, launchGeneration: handoff.launch.reference.generation },
-      ),
-      { status: "unconfirmed" },
-    );
-  } finally {
-    fault.mock.restore();
-  }
-  const directory = path.join(area, "recovery");
-  const files = fs.readdirSync(directory);
-  assert.equal(files.length, 1);
-  const [file] = files;
-  assert.ok(file);
-  const digest = /^work-write\.o-.*\.([a-f0-9]{64})\.json$/u.exec(file)?.[1];
-  assert.ok(digest);
-  const id = `work-write.${digest}`;
-  const before = fs.readFileSync(path.join(directory, file));
-  const cli = fileURLToPath(
-    new URL("../../bin/coordinator.ts", import.meta.url),
-  );
-  const observation = childProcess.spawnSync(
-    process.execPath,
-    [cli, "recovery", "inspect", id, "--json"],
-    { cwd: root, env, encoding: "utf8", windowsHide: true, timeout: 20_000 },
-  );
-  assert.equal(observation.status, 0, observation.stderr);
-  const result = JSON.parse(observation.stdout);
-  assert.equal(result.observationState, "recorded");
-  assert.deepEqual(result.record, {
-    kind: "work_write",
-    lockCount: 0,
-    gitIgnoreRecoveryRequired: false,
-    objectiveControl: { objectiveId, workspaceId, intendedState: "ended" },
-  });
-  assert.deepEqual(fs.readFileSync(path.join(directory, file)), before);
-});
-
-/** 初回の形式識別子を、同じ既存の回復CLIで確定する。 @trace ERB-IT-004 */
-test("別プロセスの回復CLIは初回の形式識別子の途中版からDirectを準備する", (t) => {
-  const { path: root, cleanup } = createRepositoryTestDirectory(
-    "direct-format-recovery-",
-  );
-  t.after(cleanup);
-  execFileSync("git", ["init", "--quiet", "--template="], {
-    cwd: root,
-    windowsHide: true,
-  });
-  const authority = {
-    root: { directory: root },
-    principalId: "fixture",
-    revalidate: () => true,
-  };
-  const area = path.join(root, ".crdd");
-  const format = path.join(area, "works", "format.json");
-  const candidate = `${format}.pending`;
-  const rename = fs.renameSync;
-  const failure = t.mock.method(
-    fs,
-    "renameSync",
-    (...args: Parameters<typeof rename>) => {
-      if (args[0] === candidate && args[1] === format)
-        throw Error("fixture_initial_format_unconfirmed");
-      return rename(...args);
-    },
-  );
-  try {
-    assert.equal(prepareFixtureWorkStorage(authority).status, "unconfirmed");
-  } finally {
-    failure.mock.restore();
-  }
-  const contents = fs.readFileSync(candidate);
-  const cli = fileURLToPath(
-    new URL("../../bin/coordinator.ts", import.meta.url),
-  );
-  const finish = () =>
-    childProcess.spawnSync(
-      process.execPath,
-      [cli, "recovery", "finish-direct-initialization", "--json"],
-      {
-        cwd: root,
-        encoding: "utf8",
-        windowsHide: true,
-        timeout: 20_000,
-      },
-    );
-  const unknown = path.join(area, "works", "unknown");
-  fs.writeFileSync(unknown, "preserve");
-  assert.equal(finish().status, 2);
-  assert.equal(fs.readFileSync(unknown, "utf8"), "preserve");
-  assert.deepEqual(fs.readFileSync(candidate), contents);
-  fs.unlinkSync(unknown);
-  const recovered = finish();
-  assert.equal(recovered.status, 0, recovered.stderr || recovered.stdout);
-  assert.equal(JSON.parse(recovered.stdout).status, "recovered");
-  assert.equal(fs.existsSync(candidate), false);
-  assert.deepEqual(fs.readFileSync(format), contents);
-  const queue = path.join(area, "workspaces", "direct", "queue.json");
-  assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), []);
-  assert.equal(finish().status, 2);
-  assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), []);
-});
-
-/** 別Processで既に書かれたDirectの空Queueだけを回復する。 @trace ERB-IT-004 */
-test("別プロセスの回復CLIは内容が確定したDirectの初期化だけを完了する", (t) => {
-  const { path: root, cleanup } = createRepositoryTestDirectory(
-    "direct-init-recovery-",
-  );
-  t.after(cleanup);
-  execFileSync("git", ["init", "--quiet", "--template="], {
-    cwd: root,
-    windowsHide: true,
-  });
-  const area = path.join(root, ".crdd");
-  const cli = fileURLToPath(
-    new URL("../../bin/coordinator.ts", import.meta.url),
-  );
-  const finish = (cwd = root, preload: readonly string[] = []) =>
-    childProcess.spawnSync(
-      process.execPath,
-      [...preload, cli, "recovery", "finish-direct-initialization", "--json"],
-      { cwd, encoding: "utf8", windowsHide: true, timeout: 20_000 },
-    );
-  assert.equal(finish().status, 2);
-  assert.equal(fs.existsSync(area), false);
-  fs.mkdirSync(area, { recursive: true });
-  assert.equal(finish().status, 2);
-  assert.deepEqual(fs.readdirSync(area), []);
-  const direct = path.join(area, "workspaces", "direct");
-  const pending = `${direct}.pending`;
-  const authority = {
-    root: { directory: root },
-    principalId: "fixture",
-    revalidate: () => true,
-  };
-  const rename = fs.renameSync;
-  const failure = t.mock.method(
-    fs,
-    "renameSync",
-    (...[from, to]: Parameters<typeof rename>) => {
-      if (from === pending && to === direct)
-        throw Error("test_directory_publication_interrupted");
-      return rename(from, to);
-    },
-  );
-  try {
-    assert.equal(prepareFixtureWorkStorage(authority).status, "unconfirmed");
-  } finally {
-    failure.mock.restore();
-  }
-  assert.notEqual(prepareFixtureWorkStorage(authority).status, "ready");
-  const pendingQueue = path.join(pending, "queue.json");
-  const bytes = fs.readFileSync(pendingQueue);
-  const lockDirectory = path.join(area, "lock");
-  const held = acquireLock({
-    directory: lockDirectory,
-    name: "execution-model.state.lock",
-    identity: "direct-initialization-fixture",
-  });
-  assert.equal(held.status, "acquired");
-  try {
-    assert.equal(finish().status, 2);
-    assert.equal(held.lock.assertLive(), true);
-    assert.equal(fs.existsSync(direct), false);
-    assert.deepEqual(fs.readFileSync(pendingQueue), bytes);
-  } finally {
-    assert.equal(held.lock.release(), true);
-  }
-  const extra = path.join(pending, "unknown");
-  fs.writeFileSync(extra, "preserve");
-  const refused = finish();
-  assert.equal(refused.status, 2, refused.stderr);
-  assert.equal(JSON.parse(refused.stdout).status, "blocked");
-  assert.equal(fs.readFileSync(extra, "utf8"), "preserve");
-  assert.equal(fs.existsSync(direct), false);
-  assert.deepEqual(fs.readFileSync(pendingQueue), bytes);
-  const lockFile = path.join(lockDirectory, "execution-model.state.lock");
-  const refuseRelease = `import fs from "node:fs";
-    const rm = fs.rmSync;
-    fs.rmSync = (target, ...args) => {
-      if (target === ${JSON.stringify(lockFile)}) throw Error("fixture release interruption");
-      return rm(target, ...args);
-    };`;
-  const uncertain = finish(root, [
-    "--import",
-    `data:text/javascript,${encodeURIComponent(refuseRelease)}`,
-  ]);
-  assert.equal(uncertain.status, 2, uncertain.stderr);
-  const retained = fs.readFileSync(lockFile);
-  assert.deepEqual(JSON.parse(uncertain.stdout), {
-    contract: "crdd-coordinator/direct-initialization-recovery/v1",
-    status: "unconfirmed",
-    reason: "direct_initialization_unconfirmed",
-    lockGeneration: JSON.parse(retained.toString()).generation,
-    cliCleanupConfirmed: true,
-  });
-  assert.equal(finish().status, 2);
-  assert.deepEqual(fs.readFileSync(lockFile), retained);
-  assert.deepEqual(fs.readFileSync(pendingQueue), bytes);
-  fs.unlinkSync(lockFile);
-  fs.unlinkSync(extra);
-
-  const recovery = path.join(area, "recovery");
-  fs.writeFileSync(recovery, "preserve unexpected data");
-  assert.equal(finish().status, 2);
-  assert.equal(fs.readFileSync(recovery, "utf8"), "preserve unexpected data");
-  assert.equal(fs.existsSync(direct), false);
-  fs.unlinkSync(recovery);
-
-  for (const name of ["tasks", "objectives"]) {
-    const published = path.join(area, "works", name);
-    fs.mkdirSync(published);
-    try {
-      assert.equal(finish().status, 2);
-      assert.deepEqual(fs.readdirSync(published), []);
-      assert.equal(fs.existsSync(direct), false);
-      assert.deepEqual(fs.readFileSync(pendingQueue), bytes);
-    } finally {
-      fs.rmdirSync(published);
-    }
-  }
-
-  const recovered = finish();
-  assert.equal(recovered.status, 0, recovered.stderr || recovered.stdout);
-  assert.deepEqual(JSON.parse(recovered.stdout), {
-    contract: "crdd-coordinator/direct-initialization-recovery/v1",
-    status: "recovered",
-    reason: "direct_initialization_recovered",
-    cliCleanupConfirmed: true,
-  });
-  assert.equal(fs.existsSync(pending), false);
-  const queue = path.join(direct, "queue.json");
-  assert.deepEqual(fs.readFileSync(queue), bytes);
-  assert.equal(prepareFixtureWorkStorage(authority).status, "ready");
-  assert.equal(finish().status, 2);
-  assert.deepEqual(fs.readFileSync(queue), bytes);
-
-  const git = (...args: string[]) =>
-    execFileSync("git", args, { cwd: root, windowsHide: true, stdio: "pipe" });
-  git(
-    "-c",
-    "user.name=CRDD Test",
-    "-c",
-    "user.email=test@example.invalid",
-    "commit",
-    "--quiet",
-    "--allow-empty",
-    "-m",
-    "linked fixture",
-  );
-  const linked = path.join(root, "linked");
-  git("worktree", "add", "--quiet", "--detach", linked);
-  const linkedArea = path.join(linked, ".crdd");
-  const linkedPending = path.join(linkedArea, "workspaces", "direct.pending");
-  for (const directory of [
-    linkedPending,
-    path.join(linkedArea, "works"),
-    path.join(linkedArea, "lock"),
-  ])
-    fs.mkdirSync(directory, { recursive: true });
-  fs.writeFileSync(path.join(linkedPending, "queue.json"), bytes);
-  const linkedResult = finish(linked);
-  assert.equal(linkedResult.status, 2, linkedResult.stderr);
-  assert.equal(JSON.parse(linkedResult.stdout).status, "blocked");
-  assert.deepEqual(fs.readdirSync(path.dirname(linkedPending)), [
-    "direct.pending",
-  ]);
-  assert.deepEqual(
-    fs.readFileSync(path.join(linkedPending, "queue.json")),
-    bytes,
-  );
-});
-
-test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確認する", {
+/**
+ * 分割試行の起動と終端を検証する。
+ * @responsibility 引渡し時の認可、編集と独立レビューの起動・再実行、取消、資源回収と試行の終端保存を確認する。
+ * @trace PRL-IT-005
+ * @trace EST-IT-004
+ * @boundary EST-IT-004=Related 2 Blocks: 引渡し時の認可→試行の起動→Docker要求。handoff_access_revokedでは起動せず受付状態を保つ。
+ */
+test("Windows Only: 分割Taskの起動・取消・回収と終端保存を確認する", {
   skip: process.platform !== "win32",
 }, async (t) => {
   // 製品側の実プロセスは合成リポジトリのGitだけに限る。取消試験でだけ固定のNode試験子を一件許す。
@@ -881,8 +632,8 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
         };
         child.once("close", (code, signal) => {
           fixtureClose = { code, signal };
-          removalCallsAtFixtureClose = f.calls.filter((argv) =>
-            argv.includes("rm"),
+          removalCallsAtFixtureClose = f.calls.filter(
+            (call) => call.action === "remove",
           ).length;
         });
         return child;
@@ -913,7 +664,7 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
     for (const guard of processGuards) guard.mock.restore();
     syncBuiltinESMExports();
   });
-  const f = await createIsolationFixture(t);
+  const f = createIsolationLifecycleDouble();
   let observeIsolationInput:
     | ((request: IsolationRequest, previousResourceCount: number) => void)
     | undefined;
@@ -937,17 +688,17 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
         request: IsolationRequest,
         settings: Parameters<typeof di.prepareIsolation>[1],
       ) => {
-        const captured = captureIsolationRequest(request);
         try {
-          observeIsolationInput?.(captured, f.ids.size);
+          observeIsolationInput?.(request, f.ids.size);
         } catch (error) {
           isolationObservationError = error;
           throw error;
         }
-        f.useRequest(captured, captured.proxy?.profile ?? "claude");
-        return f.api.prepareIsolation(request, settings);
+        return f.exports.prepareIsolation(request, settings);
       },
-      executeIsolation: f.api.executeIsolation,
+      executeIsolation: f.exports.executeIsolation,
+      cleanupIsolation: f.exports.cleanupIsolation,
+      inspectIsolation: f.exports.inspectIsolation,
     },
   });
   // 元の取消は実行し、Coordinatorへ返す応答だけを保留できるようにする。
@@ -1010,60 +761,22 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
     {
       namedExports: {
         ...environment,
-        getIsolationSettings() {
-          if (startupSettingsUnavailable) {
-            beforeSettingsFailure?.();
-            throw Error("isolation_settings_unavailable");
-          }
-          return environment.getIsolationSettings();
+        getIsolationSettings(
+          settings: Parameters<typeof environment.getIsolationSettings>[0],
+        ) {
+          if (startupSettingsUnavailable) beforeSettingsFailure?.();
+          return environment.getIsolationSettings(settings);
         },
       },
     },
   );
-  const {
-    evaluateWorkspaceHead,
-    executeRepositoryWorkDecision,
-    queryActivity,
-  } = await import("../../src/index.ts");
+  const { evaluateWorkspaceHead, executeRepositoryWorkDecision, getAiHistory } =
+    await import("../../src/index.ts");
   const { dispatchWorkspaceHead, prepareWorkspaceWorkAttempt } = await import(
     "../../src/lifecycle/workspace.ts"
   );
-  // 単発Taskの先頭だけを起動する。取り出し役の評価と同じ起動経路を使う。
-  const startWorkspaceWorkAttempt = (
-    access: Parameters<typeof dispatchWorkspaceHead>[0],
-    target: { taskId: string; attemptId: string; workspaceId: string },
-    signal: AbortSignal,
-    checks?: Parameters<typeof dispatchWorkspaceHead>[3],
-  ) =>
-    // 判断の適用が戻した試行の起動世代と判断IDは、製品の先頭読取りと同じく先頭に載せる。
-    dispatchWorkspaceHead(
-      access,
-      {
-        ...target,
-        origin: "standalone",
-        ...(checks?.previousLaunchGeneration !== undefined && {
-          previousLaunchGeneration: checks.previousLaunchGeneration,
-        }),
-        ...(checks?.reviewDecisionId !== undefined && {
-          reviewDecisionId: checks.reviewDecisionId,
-        }),
-      },
-      signal,
-      checks,
-    );
-  const { bindCliCancellationSignals } = await import(
-    "../../src/cli/command.ts"
-  );
-  const { prepareExecutionStorageIgnore } = await import(
-    "../../src/lifecycle/host.ts"
-  );
-  const {
-    inspectWindowsProviderHomeCandidate,
-    providerHomesDirectoryCandidate,
-  } = await import("../../src/lifecycle/environment.ts");
-  const { EXTERNAL_SEND_POLICY_FILE } = await import(
-    "../../src/lifecycle/external-send-policy.ts"
-  );
+  const { inspectProviderHomeCandidate, providerHomesDirectoryCandidate } =
+    await import("../../src/lifecycle/environment.ts");
   for (const mode of [
     "cancel",
     "revoked",
@@ -1090,8 +803,11 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
     "rereview_secret_name",
     "review_cleanup_unknown",
     "review_home_replaced",
-    "send_policy_unavailable",
+    "network_policy_unavailable",
+    "network_policy_versioned",
     "review_phases",
+    "executor_reported_failure",
+    "executor_reported_failure_secret",
     "review_resume",
     "review_stop",
     "docker_start_refused",
@@ -1172,6 +888,13 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
           done();
         },
       });
+      const diagnosticOutput = new Writable({
+        write(_chunk, _encoding, done) {
+          done();
+        },
+      });
+      const diagnostics =
+        environment.createCoordinatorDiagnosticSink(diagnosticOutput);
       const diagnosticCollector =
         mode === "review_provider_handoff" ||
         mode === "review_phases" ||
@@ -1180,6 +903,8 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
           : null;
       caseContext.after(() => {
         diagnosticCollector?.finish(null, []);
+        diagnostics.dispose();
+        diagnosticOutput.destroy();
         diagnosticStream.destroy();
       });
       if (
@@ -1189,10 +914,10 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
         mode === "cancel_receipt_late" ||
         mode === "cancel_cleanup_unknown"
       ) {
-        const write = process.stderr.write;
+        const write = diagnosticOutput.write;
         const prefix = "[Coordinator lifecycle] ";
         caseContext.mock.method(
-          process.stderr,
+          diagnosticOutput,
           "write",
           (...args: Parameters<typeof write>) => {
             const [chunk] = args;
@@ -1234,10 +959,39 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
               if (typeof callback === "function") callback();
               return true;
             }
-            return Reflect.apply(write, process.stderr, args);
+            return Reflect.apply(write, diagnosticOutput, args);
           },
         );
       }
+      // 取り出し役の評価と同じ起動経路へ、この試験だけの出力先を渡す。
+      const startWorkspaceWorkAttempt = (
+        access: Parameters<typeof dispatchWorkspaceHead>[0],
+        target: { taskId: string; attemptId: string; workspaceId: string },
+        signal: AbortSignal,
+        checks?: Parameters<typeof dispatchWorkspaceHead>[4],
+      ) =>
+        // 判断の適用が戻した試行の起動世代と判断IDは、製品の先頭読取りと同じく先頭に載せる。
+        dispatchWorkspaceHead(
+          access,
+          createTestRepositoryEnvironment(access.root.directory, {
+            operations: {
+              diagnostics: diagnostics.sink,
+              ...(startupSettingsUnavailable && { isolationSettings: null }),
+            },
+          }),
+          {
+            ...target,
+            origin: "standalone",
+            ...(checks?.previousLaunchGeneration !== undefined && {
+              previousLaunchGeneration: checks.previousLaunchGeneration,
+            }),
+            ...(checks?.reviewDecisionId !== undefined && {
+              reviewDecisionId: checks.reviewDecisionId,
+            }),
+          },
+          signal,
+          checks,
+        );
       const diagnosticIdentity = ({
         identity,
         operation,
@@ -1327,7 +1081,7 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
         path.join(root, ".git", "info", "exclude"),
         "# fixture\n",
       );
-      const repo = getRepository(root);
+      const repo = getTestRepository(root);
       assert.equal(repo.status, "completed");
       let authorized = true;
       const cancelling = mode === "cancel" || mode === "revoked";
@@ -1338,42 +1092,47 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
       };
       assert.equal(
         prepareFixtureWorkStorage(access, () =>
-          prepareExecutionStorageIgnore(repo.capability),
+          registerTestRepositoryIgnore(repo.capability),
         ).status,
         "ready",
       );
-      const file = path.join(root, EXTERNAL_SEND_POLICY_FILE);
-      const example = JSON.parse(
-        fs.readFileSync(
-          new URL(
-            "../../../../template/.crdd/config/external-send-policy.example.json",
-            import.meta.url,
-          ),
-          "utf8",
-        ),
+      const networkPolicyUnavailable =
+        mode === "network_policy_unavailable" ||
+        mode === "network_policy_versioned";
+      const policyFile = path.join(
+        root,
+        ".crdd",
+        "config",
+        "network-policy.json",
       );
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(
-        file,
-        JSON.stringify({
-          ...example,
-          enabled: mode !== "send_policy_unavailable",
-          policyId: "fixture",
-          informationClassification: "public",
-        }),
-      );
-      git("add", "-f", "--", EXTERNAL_SEND_POLICY_FILE);
+      if (networkPolicyUnavailable || mode === "merge_conflict") {
+        fs.mkdirSync(path.dirname(policyFile), { recursive: true });
+        const allowedHosts = ["docs.example.org", "packages.example.org"];
+        const policy =
+          mode === "network_policy_unavailable"
+            ? {}
+            : mode === "network_policy_versioned"
+              ? { version: 1, allowedHosts }
+              : { allowedHosts };
+        fs.writeFileSync(policyFile, JSON.stringify(policy));
+      }
       const reviewDecision = mode === "review_resume" || mode === "review_stop";
       const providerHandoff = mode === "review_provider_handoff";
       const reviewCleanupUnknown = mode === "review_cleanup_unknown";
       const reviewHomeReplaced = mode === "review_home_replaced";
       const distinctReviewProvider = reviewHomeReplaced || providerHandoff;
-      const sendPolicyUnavailable = mode === "send_policy_unavailable";
       const secretContent =
         mode === "review_secret_content" || mode === "rereview_secret_content";
       const secretName =
         mode === "review_secret_name" || mode === "rereview_secret_name";
       const reviewSecret = secretContent || secretName;
+      const executorReportedFailure =
+        mode === "executor_reported_failure" ||
+        mode === "executor_reported_failure_secret";
+      const executorFailureSummary =
+        mode === "executor_reported_failure_secret"
+          ? "sandbox failed OPENAI_API_KEY=synthetic-fixture-value"
+          : "bwrap could not start, no command ran";
       const afterCorrection =
         mode === "rereview_secret_content" || mode === "rereview_secret_name";
       const protectedFile = secretName
@@ -1399,6 +1158,7 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
         "-c",
         "user.email=fixture@example.test",
         "commit",
+        "--allow-empty",
         "-qm",
         "fixture",
       );
@@ -1473,6 +1233,7 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
       assert.deepEqual(
         await prepareWorkspaceWorkAttempt(
           access,
+          createTestRepositoryEnvironment(access.root.directory),
           "direct",
           {
             taskId,
@@ -1484,25 +1245,23 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
       );
       assert.deepEqual(fs.readdirSync(path.join(area, "lock")), []);
       assert.equal(f.calls.length, 0);
-      const isProvider = (argv: readonly string[]) =>
-        argv[0] === "start" &&
-        argv.includes("--attach") &&
-        argv.at(-1) ===
-          String(
-            f.request.resources.findIndex(
-              (resource) => resource.key === "create_provider",
-            ) + 1,
-          ).repeat(64);
+      const isProvider = (call: IsolationDoubleCall) =>
+        call.action === "run" &&
+        call.resource === "create_provider" &&
+        call.mode !== "detached";
       const providerStages: string[] = [];
       let reviews = 0;
-      const filter: typeof f.observationFilter = (argv, result) => {
-        if (!result || !isProvider(argv)) return result;
+      const filter: typeof f.observationFilter = (call, result) => {
+        if (!result || !isProvider(call)) return result;
         const reviewer = f.request.resources.some(
           (resource) =>
             resource.kind === "container" &&
             resource.key === "create_provider" &&
             resource.mounts.some(
-              (mount) => mount.target === "/work" && mount.readOnly,
+              (mount) =>
+                mount.target === "/work" &&
+                !("kind" in mount) &&
+                mount.readOnly,
             ),
         );
         providerStages.push(reviewer ? "review" : "edit");
@@ -1512,6 +1271,8 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
           fs.writeFileSync(path.join(root, protectedFile), protectedContent);
         if (mode === "merge_conflict" && !reviewer) {
           fs.writeFileSync(path.join(root, "sample.txt"), "resolved\n");
+          // 編集段の発行後に管理者が追加先を空にすると、次の確認段から反映される。
+          fs.writeFileSync(policyFile, JSON.stringify({ allowedHosts: [] }));
         }
         if (distinctReviewProvider && !reviewer) {
           assert.equal(f.request.proxy?.profile, "codex");
@@ -1567,15 +1328,22 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
             : { decision: "approved", summary: "最終所見だけ", findings: [] }
           : mode === "invalid_result" || mode === "objective_failed"
             ? { status: true }
-            : {
-                status: "completed",
-                summary: "Synthetic result",
-                changedPaths:
-                  mode === "merge_conflict" || mode === "review_phases"
-                    ? ["sample.txt"]
-                    : [],
-                verification: [],
-              };
+            : executorReportedFailure
+              ? {
+                  status: "failed",
+                  summary: executorFailureSummary,
+                  changedPaths: [],
+                  verification: [],
+                }
+              : {
+                  status: "completed",
+                  summary: "Synthetic result",
+                  changedPaths:
+                    mode === "merge_conflict" || mode === "review_phases"
+                      ? ["sample.txt"]
+                      : [],
+                  verification: [],
+                };
         return {
           ...result,
           stdout: `${JSON.stringify({ type: "result", subtype: "success", is_error: false, num_turns: 1, total_cost_usd: 0, ...(reviewer ? { result: JSON.stringify(structured) } : { structured_output: structured }) })}\n`,
@@ -1610,9 +1378,10 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
         mode === "merge_conflict" ||
         distinctReviewProvider ||
         reviewCleanupUnknown ||
-        sendPolicyUnavailable ||
+        networkPolicyUnavailable ||
         reviewSecret ||
         mode === "review_phases" ||
+        executorReportedFailure ||
         reviewDecision ||
         refuseDockerStart ||
         publicCancellation ||
@@ -1626,6 +1395,7 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
         objectiveId
       ) {
         const config = selectionConfig();
+        fs.mkdirSync(path.join(area, "config"), { recursive: true });
         fs.writeFileSync(
           path.join(area, "config", "ai-selection.json"),
           JSON.stringify({
@@ -1652,14 +1422,9 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
           fs.writeFileSync(
             path.join(area, "config", "repository-manifest.json"),
             JSON.stringify({
-              schema: "crdd/repository-manifest/v2",
               projectId: "project.fixture",
               repositoryId: "repository.fixture",
-              displayName: "Fixture repository",
               repositoryRole: "development",
-              capabilities: ["domain-model", "mcp-server"],
-              contextSurfaces: ["crdd-context"],
-              externalSendPolicy: null,
             }),
           );
         }
@@ -1678,7 +1443,7 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
           controller: string;
           workspaceReadOnly: boolean;
           providerHome: string;
-          managementDirectory: string;
+          temporaryDirectory: string;
         }> = [];
         if (providerHandoff) {
           fs.mkdirSync(path.join(homes, "codex"));
@@ -1697,7 +1462,17 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
             const providerHome = container.mounts.find(
               ({ target }) => target === "/provider-home",
             );
-            assert.ok(workspace && providerHome);
+            const temporary = container.mounts.find(
+              ({ target }) => target === "/tmp",
+            );
+            assert.ok(
+              workspace &&
+                !("kind" in workspace) &&
+                providerHome &&
+                !("kind" in providerHome) &&
+                temporary &&
+                !("kind" in temporary),
+            );
             const model = container.argv.indexOf("--model");
             assert.ok(model >= 0);
             if (provider === "codex") {
@@ -1721,7 +1496,7 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
               controller: container.name,
               workspaceReadOnly: workspace.readOnly,
               providerHome: path.basename(providerHome.source),
-              managementDirectory: request.managementDirectory,
+              temporaryDirectory: temporary.source,
             });
           };
           caseContext.after(() => {
@@ -1732,7 +1507,7 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
         if (
           reviewCleanupUnknown ||
           reviewHomeReplaced ||
-          sendPolicyUnavailable
+          networkPolicyUnavailable
         ) {
           let editorBeforeReview:
             | ReturnType<typeof readDockerStages>[number]
@@ -1740,26 +1515,25 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
           let reviewerResource: string | undefined;
           let refusedCleanup = 0;
           let replacedHome = false;
-          f.observationFilter = (argv, result) => {
+          f.observationFilter = (call, result) => {
             if (
               reviewCleanupUnknown &&
               reviewerResource &&
-              argv[0] === "container" &&
-              argv[1] === "rm" &&
-              argv.at(-1) === reviewerResource &&
+              call.action === "remove" &&
+              call.dockerId === reviewerResource &&
               result
             ) {
-              f.ids.add(reviewerResource);
+              // 代役Dockerの削除応答だけを失敗にし、元の資源を残す。
               refusedCleanup++;
               return { ...result, status: 1 };
             }
-            if (isProvider(argv)) {
+            if (isProvider(call)) {
               if (providerStages.length === 1) {
                 editorBeforeReview = readDockerStages().find(
                   ({ identity }) =>
                     identity.executionSelection.role === "executor",
                 );
-                reviewerResource = argv.at(-1);
+                reviewerResource = call.dockerId ?? undefined;
               }
               if (reviewHomeReplaced && providerStages.length === 0) {
                 const reviewerHome = path.join(homes, "claude");
@@ -1771,7 +1545,7 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
                 replacedHome = true;
               }
             }
-            return filter(argv, result);
+            return filter(call, result);
           };
           try {
             const started = await startWorkspaceWorkAttempt(
@@ -1779,8 +1553,8 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
               { taskId, attemptId: admission.attemptId, workspaceId: "direct" },
               new AbortController().signal,
             );
-            if (sendPolicyUnavailable) {
-              // 送信方針を読めない試行は起動せず失敗で閉じ、閉じた結果として返す。
+            if (networkPolicyUnavailable) {
+              // 追加通信先を読めない試行は起動せず失敗で閉じ、閉じた結果として返す。
               assert.equal(started.status, "closed", JSON.stringify(started));
               assert.deepEqual(f.calls, []);
               assert.deepEqual(readDockerStages(), []);
@@ -1861,6 +1635,10 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
           }
           return;
         }
+        /**
+         * 初回・是正後のレビューで遮蔽と起動前拒否を区別し、同じ試行の結果を確認する。
+         * @trace ERB-IT-004
+         */
         if (reviewSecret) {
           let masked = false;
           observeIsolationInput = (request) => {
@@ -1872,7 +1650,10 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
             assert.ok(container?.kind === "container");
             if (
               !container.mounts.some(
-                (mount) => mount.target === "/work" && mount.readOnly,
+                (mount) =>
+                  mount.target === "/work" &&
+                  !("kind" in mount) &&
+                  mount.readOnly,
               )
             )
               return;
@@ -1890,12 +1671,11 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
             const mask = container.mounts.find(
               (mount) => mount.target === `/work/${protectedFile}`,
             );
-            assert.ok(mask?.readOnly);
+            assert.ok(mask && !("kind" in mask) && mask.readOnly);
             assert.equal(fs.readFileSync(mask.source, "utf8"), "");
             const original = path.join(root, protectedFile);
             assert.ok(fs.lstatSync(original).isFile());
             assert.equal(fs.readFileSync(original, "utf8"), protectedContent);
-            f.reviewerMaskTargets = new Map([[original, "file:observed"]]);
             masked = true;
           };
           f.observationFilter = filter;
@@ -1933,6 +1713,14 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
               ...(masked ? ["review"] : []),
             ]);
             assert.equal(readDockerStages().length, providerStages.length);
+            const providerCalls = f.calls.filter(isProvider);
+            assert.equal(providerCalls.length, providerStages.length);
+            for (const { stdin } of providerCalls) {
+              assert.ok(
+                typeof stdin === "string" && stdin.trim().length > 0,
+                "起動したProviderの入力を観測できること",
+              );
+            }
             for (const input of f.inputBodies) {
               assert.ok(!input?.includes("synthetic-fixture-value"));
               assert.ok(!input?.includes("abcdefghijklmnopqrstuvwx"));
@@ -1975,7 +1763,6 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
             assert.deepEqual(fs.readdirSync(path.join(area, "lock")), []);
           } finally {
             f.observationFilter = null;
-            f.reviewerMaskTargets = new Map();
             observeIsolationInput = undefined;
             isolationObservationError = undefined;
           }
@@ -1994,7 +1781,7 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
           const cleanupUnknown = mode === "cancel_cleanup_unknown";
           const rejectReceipt = mode === "cancel_receipt_rejected";
           const ownedProcess: {
-            handle: ReturnType<typeof startOwnedWindowsProcess> | null;
+            handle: IsolationDoubleProcess | null;
           } = { handle: null };
           holdCancelReceipt = async () => {
             cancellationCalls++;
@@ -2011,62 +1798,43 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
             fixtureKillRequests = 0;
             removalCallsAtFixtureClose = null;
             let stdout = "";
-            f.startFixtureProcess = (argv) => {
-              if (!isProvider(argv)) return null;
+            f.startProcess = (call) => {
+              if (!isProvider(call)) return null;
               assert.equal(ownedProcess.handle, null);
-              ownedProcess.handle = startOwnedWindowsProcess(
-                process.execPath,
-                ["-e", fixtureScript],
-                { SystemRoot: process.env.SystemRoot ?? "C:\\Windows" },
-                null,
-                {
-                  workingDirectory: root,
-                  observeStdout: (chunk) => {
-                    stdout += chunk.toString("utf8");
-                    if (stdout === childReadyMessage) providerRunning.release();
-                  },
+              ownedProcess.handle = startFixtureProviderProcess(
+                root,
+                fixtureScript,
+                (chunk) => {
+                  stdout += chunk;
+                  if (stdout === childReadyMessage) providerRunning.release();
                 },
               );
               return ownedProcess.handle;
             };
           } else {
-            f.waitGate = async (argv) => {
-              if (!isProvider(argv)) return;
+            f.waitGate = async (call) => {
+              if (!isProvider(call)) return;
               providerRunning.release();
               await releaseProvider.promise;
             };
             f.processTermination = false;
-            f.terminationFilter = (argv) => !isProvider(argv);
+            f.terminationFilter = (call) => !isProvider(call);
           }
-          f.observationFilter = (argv, result) => {
+          f.observationFilter = (call, result) => {
             if (
               cleanupUnknown &&
               providerResourceId &&
-              argv[0] === "container" &&
-              argv[1] === "rm" &&
-              argv.at(-1) === providerResourceId &&
+              call.action === "remove" &&
+              call.dockerId === providerResourceId &&
               result
             ) {
               // 代役Dockerに元の資源が残った失敗応答を作る。実Boxには触れない。
-              f.ids.add(providerResourceId);
               cleanupRefusals++;
               return { ...result, status: 1 };
             }
-            return filter(argv, result);
+            return filter(call, result);
           };
-          const cliSignals = ["SIGINT", "SIGTERM"] as const;
-          const listenerCounts = cliSignals.map((signal) =>
-            process.listenerCount(signal),
-          );
-          const binding = bindCliCancellationSignals(async () =>
-            controller.abort(),
-          );
           try {
-            assert.equal(binding.status, "bound");
-            assert.deepEqual(
-              cliSignals.map((signal) => process.listenerCount(signal)),
-              listenerCounts.map((count) => count + 1),
-            );
             const started = await startWorkspaceWorkAttempt(
               access,
               { taskId, attemptId: admission.attemptId, workspaceId: "direct" },
@@ -2083,7 +1851,8 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
             ]);
             const [stage] = readDockerStages();
             assert.ok(stage);
-            providerResourceId = f.calls.find(isProvider)?.at(-1);
+            providerResourceId =
+              f.calls.find(isProvider)?.dockerId ?? undefined;
             assert.ok(providerResourceId);
             const hostFile = path.join(
               recoveryDirectory,
@@ -2099,10 +1868,9 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
               assert.equal(ownedProcess.handle?.closed(), false);
               assert.equal(fixtureClose, null);
             }
-            // CLIが登録した関数を呼ぶ。試験プロセスへOS Signalは送らない。
-            binding.listener();
-            binding.listener();
-            assert.equal(binding.cancellation.observerCount(), 1);
+            // 公開取消を重ねて要求する。管理CLIの信号処理はcrdd-serverの試験で確認する。
+            controller.abort();
+            controller.abort();
             assert.equal(cancellationCalls, 1);
             if (rejectReceipt) {
               releaseReceipt.release();
@@ -2126,7 +1894,7 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
               assert.deepEqual(fixtureClose, { code: null, signal: "SIGKILL" });
               assert.equal(fixtureKillRequests, 1);
               assert.equal(removalCallsAtFixtureClose, 0);
-              assert.ok(f.calls.some((argv) => argv.includes("rm")));
+              assert.ok(f.calls.some((call) => call.action === "remove"));
             }
             const host = readHost();
             assert.deepEqual(host.attempt, originalHost.attempt);
@@ -2156,10 +1924,9 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
               if (!closed) {
                 assert.equal(
                   f.calls.some(
-                    (argv) =>
-                      argv[0] === "container" &&
-                      argv[1] === "rm" &&
-                      argv.at(-1) === providerResourceId,
+                    (call) =>
+                      call.action === "remove" &&
+                      call.dockerId === providerResourceId,
                   ),
                   false,
                 );
@@ -2199,22 +1966,16 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
           } finally {
             releaseProvider.release();
             releaseReceipt.release();
-            f.startFixtureProcess = null;
+            f.startProcess = null;
             allowFixtureProcessAt = null;
             holdCancelReceipt = undefined;
             f.waitGate = null;
             f.observationFilter = null;
             f.terminationFilter = null;
             f.processTermination = true;
-            const signalRelease = binding.unbind();
             const processToClose = ownedProcess.handle;
             if (processToClose && !processToClose.closed())
-              assert.equal(await processToClose.terminateAndWait(5_000), true);
-            assert.equal(signalRelease.status, "released");
-            assert.deepEqual(
-              cliSignals.map((signal) => process.listenerCount(signal)),
-              listenerCounts,
-            );
+              assert.equal(await processToClose.terminate(), true);
           }
           return;
         }
@@ -2335,6 +2096,8 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
               assert.deepEqual(result, {
                 status: "closed",
                 failureReason: "start_authorization_unobservable",
+                taskId,
+                attemptId: target.attemptId,
               });
               assert.deepEqual(calls.slice(-2), [
                 "startup_resolved",
@@ -2380,6 +2143,8 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
                               : mode === "desktop_observation_timeout"
                                 ? "docker_environment_start_timeout"
                                 : "docker_environment_start_observation_unknown",
+                        taskId,
+                        attemptId: target.attemptId,
                       },
               );
               beforeHost();
@@ -2494,9 +2259,9 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
           fs.writeFileSync(
             settings,
             JSON.stringify({
-              schemaRevision: 1,
               historyRetentionDays: 30,
               independentReviewRoundLimit: 1,
+              technicalRecordRetentionDays: 14,
             }),
           );
           const signal = new AbortController().signal;
@@ -2537,6 +2302,7 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
             {
               canQueue: true,
               onQueued: (receipt) => queued.push(receipt),
+              requester: { kind: "local", principalId: access.principalId },
             },
           );
           assert.equal(applied.status, "applied", JSON.stringify(applied));
@@ -2549,9 +2315,9 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
             fs.writeFileSync(
               settings,
               JSON.stringify({
-                schemaRevision: 1,
                 historyRetentionDays: 30,
                 independentReviewRoundLimit: 4,
+                technicalRecordRetentionDays: 14,
               }),
             );
             const resumed = await startWorkspaceWorkAttempt(
@@ -2607,6 +2373,74 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
           assert.deepEqual(fs.readdirSync(path.join(area, "lock")), []);
           return;
         }
+        if (executorReportedFailure) {
+          // 実行役が完了できなかったと報告した段は、レビューを起動せずに試行を失敗で閉じる。
+          const start = await startWorkspaceWorkAttempt(
+            access,
+            target,
+            new AbortController().signal,
+          );
+          assert.equal(start.status, "started", JSON.stringify(start));
+          assert.deepEqual(await start.completion, { status: "settled" });
+          assert.deepEqual(providerStages, ["edit"]);
+          assert.equal(f.ids.size, 0);
+          assert.deepEqual(fs.readdirSync(path.join(area, "lock")), []);
+          assert.equal(readDockerStages().length, 1);
+          const taskFile = path.join(area, "works", "tasks", `${taskId}.json`);
+          const [saved] = JSON.parse(
+            fs.readFileSync(taskFile, "utf8"),
+          ).attempts;
+          assert.equal(saved.state, "terminal");
+          assert.equal(saved.outcome, "failed");
+          const secretSummary = mode === "executor_reported_failure_secret";
+          // 機密を含む理由は保存しない。報告の事実だけを残す。
+          assert.deepEqual(
+            saved.executorFailure,
+            secretSummary ? {} : { summary: executorFailureSummary },
+          );
+          for (const key of [
+            "review",
+            "reviewDetails",
+            "reviewStop",
+            "reviewRejected",
+            "failureReason",
+          ])
+            assert.equal(Object.hasOwn(saved, key), false, key);
+          const status = readWorkAttemptState(
+            access,
+            taskId,
+            admission.attemptId,
+          );
+          assert.equal(status.status, "available");
+          assert.equal(
+            (status.value as { reason?: string }).reason,
+            "executor_reported_failure",
+          );
+          assert.equal(
+            JSON.stringify(status).includes(executorFailureSummary),
+            false,
+          );
+          const detail = readWorkAttemptDetail(
+            access,
+            taskId,
+            admission.attemptId,
+          );
+          assert.equal(detail.status, "available");
+          assert.deepEqual(
+            (detail.value as { executorFailureDetails?: unknown })
+              .executorFailureDetails,
+            secretSummary ? undefined : { summary: executorFailureSummary },
+          );
+          assert.deepEqual(
+            readWorkAttemptDetail(
+              { ...access, revalidate: () => false },
+              taskId,
+              admission.attemptId,
+            ),
+            { status: "blocked", reason: "not_authorized" },
+          );
+          return;
+        }
         if (
           providerHandoff ||
           mode === "review_phases" ||
@@ -2643,7 +2477,7 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
               providerStages,
               phases,
               settlementReasons,
-              effects: f.calls.map((argv) => argv[0]),
+              effects: f.calls.map((call) => call.action),
             }),
           );
           assert.equal(start.isCancellable(), false);
@@ -2755,20 +2589,18 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
             );
             const operationId: unknown = stages[0]?.identity.operationId;
             assert.ok(typeof operationId === "string");
-            for (const { managementDirectory } of handoffInputs) {
+            // 段ごとの一時領域は同じ操作の`.crdd-tmp/tmp/<操作ID>`に限り、終了後は残らない。
+            for (const { temporaryDirectory } of handoffInputs) {
               assert.equal(
-                path
-                  .relative(
-                    path.join(area, "coordinator", operationId),
-                    managementDirectory,
-                  )
-                  .startsWith(".."),
-                false,
+                temporaryDirectory,
+                path.join(root, ".crdd-tmp", "tmp", operationId),
               );
-              assert.equal(fs.existsSync(managementDirectory), false);
+              assert.equal(fs.existsSync(temporaryDirectory), false);
             }
             assert.equal(
-              fs.existsSync(path.join(area, "coordinator", operationId)),
+              fs.existsSync(
+                path.join(path.dirname(area), ".crdd-tmp", "tmp", operationId),
+              ),
               false,
             );
             const detail = readWorkAttemptDetail(
@@ -2810,6 +2642,15 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
               "edit",
               "review",
             ]);
+            const prompts = f.inputBodies.filter((body) =>
+              body?.includes("Additional hosts"),
+            );
+            assert.equal(prompts.length, 6);
+            for (const prompt of prompts)
+              assert.match(
+                prompt ?? "",
+                /Additional hosts .*: registry\.npmjs\.org, pypi\.org, files\.pythonhosted\.org\./u,
+              );
             assert.ok(f.inputBodies.some((body) => body?.includes("指摘 1")));
             assert.ok(f.inputBodies.some((body) => body?.includes("指摘 2")));
             assert.equal(stageFrames.length, 6);
@@ -2854,6 +2695,11 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
               body?.includes("This workspace has a Git merge in progress"),
             );
             assert.equal(prompts.length, 2);
+            assert.match(
+              prompts[0] ?? "",
+              /Additional hosts .*: docs\.example\.org, packages\.example\.org\./u,
+            );
+            assert.match(prompts[1] ?? "", /Additional hosts .*: \./u);
             assert.ok(
               prompts.every((prompt) => prompt?.includes('["sample.txt"]')),
             );
@@ -2869,15 +2715,8 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
               fs.readFileSync(path.join(root, "sample.txt"), "utf8"),
               "resolved\n",
             );
-            assert.equal(
-              stagePaths(repo.capability, { paths: ["sample.txt"] }).status,
-              "completed",
-            );
-            assert.equal(
-              commitChanges(repo.capability, { message: "resolve merge" })
-                .status,
-              "completed",
-            );
+            git("add", "--", "sample.txt");
+            git("commit", "-q", "--no-edit", "-m", "resolve merge");
             assert.equal(
               git("show", "-s", "--format=%P").toString().trim().split(" ")
                 .length,
@@ -2999,6 +2838,7 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
                   directory: root,
                   binding: host.binding,
                   isCurrent: access.revalidate,
+                  retentionDays: 14,
                 },
                 now,
               );
@@ -3177,8 +3017,8 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
           const other = processCleanupUnknown
             ? (() => {
                 const workspaceId = randomUUID();
-                const needs = workspaceWorktreeTarget(workspaceId);
-                const repository = getRepository(root);
+                const needs = testWorkspaceWorktreeTarget(workspaceId);
+                const repository = getTestRepository(root);
                 assert.equal(repository.status, "completed");
                 const baseCommit = execFileSync("git", ["rev-parse", "HEAD"], {
                   cwd: root,
@@ -3190,7 +3030,7 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
                   "separate-workspace",
                   access.revalidate,
                   () =>
-                    createWorktree(repository.capability, {
+                    createTestWorktree(repository.capability, {
                       ...needs,
                       baseCommit,
                     }),
@@ -3419,6 +3259,7 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
           try {
             const prepared = await prepareWorkspaceWorkAttempt(
               access,
+              createTestRepositoryEnvironment(access.root.directory),
               "direct",
               { taskId, attemptId: admission.attemptId },
               "standalone",
@@ -3614,6 +3455,8 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
                   ? {
                       status: "closed",
                       failureReason: "start_authorization_lapsed",
+                      taskId,
+                      attemptId: admission.attemptId,
                     }
                   : { status: "blocked", reason: "not_authorized" },
               );
@@ -3733,6 +3576,7 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
             if (mode === "objective_decision_resumed") {
               const original = await prepareWorkspaceWorkAttempt(
                 access,
+                createTestRepositoryEnvironment(access.root.directory),
                 "direct",
                 coordination.first,
               );
@@ -3776,6 +3620,10 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
                 canQueue: true,
                 onQueued: (receipt: WorkDecisionResume) =>
                   scheduled.push(receipt),
+                requester: {
+                  kind: "local",
+                  principalId: access.principalId,
+                } as const,
               };
               const applied = executeRepositoryWorkDecision(
                 access,
@@ -3802,7 +3650,10 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
                   "direct",
                   signal,
                 ),
-                { status: "ended" },
+                {
+                  status: "ended",
+                  objectiveId,
+                },
               );
               const resumed = read("tasks", taskId).attempts;
               assert.equal(resumed.length, 1);
@@ -3822,6 +3673,7 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
             if (mode === "objective_continued") {
               const original = await prepareWorkspaceWorkAttempt(
                 access,
+                createTestRepositoryEnvironment(access.root.directory),
                 "direct",
                 coordination.first,
               );
@@ -3888,7 +3740,10 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
                     },
                   ),
                 ),
-                { status: "ended" },
+                {
+                  status: "ended",
+                  objectiveId,
+                },
               );
               assert.deepEqual(read("tasks", taskId), before);
               const following = read("tasks", later).attempts;
@@ -3950,9 +3805,9 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
               mode === "objective_cancelled" ||
               mode === "objective_aborted"
             ) {
-              f.waitGate = async (argv) => {
+              f.waitGate = async (call) => {
                 if (
-                  isProvider(argv) &&
+                  isProvider(call) &&
                   read("tasks", gatedTask).attempts[0]?.state === "dispatching"
                 ) {
                   taskStarted.release();
@@ -4103,7 +3958,10 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
               assert.equal(await releaseContention, true);
               assert.deepEqual(
                 coordinated,
-                { status: "ended" },
+                {
+                  status: "ended",
+                  objectiveId,
+                },
                 JSON.stringify({
                   first: first.state,
                   outcome: first.outcome,
@@ -4244,7 +4102,10 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
                     },
                   ),
                 ),
-                { status: "ended" },
+                {
+                  status: "ended",
+                  objectiveId,
+                },
               );
               assert.deepEqual(read("tasks", taskId).attempts, [first]);
               const attempts = read("tasks", later).attempts;
@@ -4312,9 +4173,29 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
         const originalRemove = fs.rmSync;
         const originalRename = fs.renameSync;
         const activityDirectory = path.join(area, "execution-intelligence");
-        const activityHistory = path.join(activityDirectory, "history.jsonl");
-        let rejectedActivityRows: readonly { value: { state: string } }[] = [];
-        let activityPublicationAttempts = 0;
+        let activityAppendAttempts = 0;
+        // AI履歴の日ごとFileへの最初の追記（試行のGroup）だけを失敗させ、試行の結果が変わらず、
+        // 後続の段の前にGroupを作り直して記録が続くことを確かめる。
+        const originalOpen = fs.openSync;
+        caseContext.mock.method(
+          fs,
+          "openSync",
+          (...args: Parameters<typeof originalOpen>) => {
+            if (
+              mode === "orchestrated" &&
+              path.dirname(String(args[0])) === activityDirectory &&
+              /^\d{4}-\d\d-\d\d\.jsonl$/u.test(
+                path.basename(String(args[0])),
+              ) &&
+              args[1] !== "r"
+            ) {
+              activityAppendAttempts++;
+              if (activityAppendAttempts === 1)
+                throw Error("fixture_split_activity_append_failed");
+            }
+            return originalOpen(...args);
+          },
+        );
         let technicalPublications = 0;
         let technicalPublicationsAtTerminal: number | undefined;
         const terminalPublications = new Map<string, number>();
@@ -4322,15 +4203,6 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
           fs,
           "renameSync",
           (...args: Parameters<typeof originalRename>) => {
-            if (mode === "orchestrated" && args[1] === activityHistory) {
-              activityPublicationAttempts++;
-              rejectedActivityRows = fs
-                .readFileSync(args[0], "utf8")
-                .trimEnd()
-                .split("\n")
-                .map((line) => JSON.parse(line));
-              throw Error("fixture_split_activity_publication_failed");
-            }
             const result = originalRename(...args);
             const destination = args[1];
             if (
@@ -4373,7 +4245,8 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
           (...args: Parameters<typeof originalRemove>) => {
             if (
               typeof args[0] === "string" &&
-              path.dirname(args[0]) === path.join(area, "coordinator")
+              path.dirname(args[0]) ===
+                path.join(path.dirname(area), ".crdd-tmp", "tmp")
             )
               hostCleanupCalls++;
             if (
@@ -4713,44 +4586,67 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
             if (mode === "orchestrated") {
               assert.deepEqual(Reflect.ownKeys(completed), ["status"]);
               assert.equal(Object.isFrozen(completed), true);
-              assert.equal(activityPublicationAttempts, 1);
-              assert.deepEqual(
-                rejectedActivityRows.map((row) => row.value.state),
-                ["closed"],
+              // 最初の試行Groupの追記の失敗は試行を止めない。段の開始の前に同じ開始時刻でGroupを
+              // 冪等に作り直すため、以後の段と試行の終端も記録される。
+              assert.ok(activityAppendAttempts > 1);
+              const history = getAiHistory(
+                testEnvironmentOf(repo.capability),
+                admission.attemptId,
               );
-              assert.deepEqual(fs.readdirSync(activityDirectory), []);
+              assert.ok(history);
+              assert.equal(history.status, "completed");
+              assert.deepEqual(
+                history.stages.map(({ role, status }) => ({ role, status })),
+                [
+                  { role: "executor", status: "completed" },
+                  { role: "reviewer", status: "completed" },
+                ],
+              );
             }
             if (mode === "settlement_contention") {
               assert.equal(hostCleanupCalls, 1);
-              const activity = await queryActivity({
-                projectId: "project.fixture",
-                repositories: [
-                  {
-                    projectId: "project.fixture",
-                    repositoryId: "repository.fixture",
-                    root: repo.capability,
-                  },
-                ],
-                limit: 20,
-              });
-              assert.equal(activity.eventState, "observed");
+              const history = getAiHistory(
+                testEnvironmentOf(repo.capability),
+                admission.attemptId,
+              );
+              assert.ok(history);
               assert.deepEqual(
-                activity.events.map(
-                  ({ occurredAt: _at, eventId: _id, ...event }) => event,
-                ),
+                {
+                  taskId: history.taskId,
+                  objectiveId: history.objectiveId,
+                  status: history.status,
+                },
+                { taskId, objectiveId: null, status: "completed" },
+              );
+              assert.deepEqual(
+                history.stages.map(({ role, round, status }) => ({
+                  role,
+                  round,
+                  status,
+                })),
                 [
-                  {
-                    repositoryId: "repository.fixture",
-                    objectiveId: null,
-                    taskId,
-                    attemptId: admission.attemptId,
-                    status: "completed",
-                    reason: "work_attempt_completed",
-                    cleanupConfirmed: true,
-                    manualRecoveryRequired: false,
-                  },
+                  { role: "executor", round: 0, status: "completed" },
+                  { role: "reviewer", round: 0, status: "completed" },
                 ],
               );
+              for (const stage of history.stages) {
+                assert.equal(typeof stage.elapsedMs, "number");
+                assert.equal(stage.inputTokens, null);
+                // 費用はProviderが報告した段だけ記録する（代役のClaudeは0 USDを報告する）。
+                assert.deepEqual(
+                  stage.cost,
+                  stage.provider === "claude"
+                    ? {
+                        kind: "currency",
+                        amount: 0,
+                        unit: "USD",
+                        source: "reported",
+                      }
+                    : null,
+                );
+                assert.notEqual(stage.provider, null);
+                assert.notEqual(stage.model, null);
+              }
               const stages = readDockerStages();
               assert.equal(stages.length, 2);
               const recordsBefore = fs
@@ -4760,23 +4656,20 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
                   const file = path.join(recoveryDirectory, name);
                   return { file, contents: fs.readFileSync(file) };
                 });
-              const cli = fileURLToPath(
-                new URL("../../bin/coordinator.ts", import.meta.url),
+              // 別プロセスから正式な回復APIを呼ぶ。管理CLIの表示と終了値はcrdd-serverの試験で確認する。
+              const recoveryProcess = fileURLToPath(
+                new URL("../fixtures/recovery-api-process.ts", import.meta.url),
               );
               const invokeRecovery = (
                 action: "inspect" | "resume",
                 id: string,
               ) =>
-                spawnSync(
-                  process.execPath,
-                  [cli, "recovery", action, id, "--json"],
-                  {
-                    cwd: root,
-                    encoding: "utf8",
-                    windowsHide: true,
-                    timeout: 20_000,
-                  },
-                );
+                spawnSync(process.execPath, [recoveryProcess, action, id], {
+                  cwd: root,
+                  encoding: "utf8",
+                  windowsHide: true,
+                  timeout: 20_000,
+                });
               const taskFile = path.join(
                 area,
                 "works",
@@ -4828,7 +4721,7 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
                 const refused = invokeRecovery("resume", operation.recoveryId);
                 assert.equal(
                   refused.status,
-                  2,
+                  0,
                   refused.stdout || refused.stderr,
                 );
                 assert.equal(
@@ -4886,6 +4779,7 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
         : undefined;
       const attempt = await prepareWorkspaceWorkAttempt(
         access,
+        createTestRepositoryEnvironment(access.root.directory),
         "direct",
         { taskId, attemptId: admission.attemptId },
         undefined,
@@ -4972,7 +4866,8 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
           (...args: Parameters<typeof mkdir>) => {
             if (
               typeof args[0] === "string" &&
-              path.dirname(args[0]) === path.join(area, "coordinator") &&
+              path.dirname(args[0]) ===
+                path.join(path.dirname(area), ".crdd-tmp", "tmp") &&
               path.basename(args[0]).startsWith("OP-")
             )
               throw Error("fixture_host_creation_failed");
@@ -5089,7 +4984,7 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
       const homes = providerHomesDirectoryCandidate();
       assert.ok(homes);
       fs.mkdirSync(path.join(homes, "claude"));
-      const observed = inspectWindowsProviderHomeCandidate("claude");
+      const observed = inspectProviderHomeCandidate("claude");
       assert.equal(observed.status, "candidate");
       assert.ok(observed.providerHome);
       const prepared = await attempt.prepareTaskDocker(
@@ -5172,8 +5067,8 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
 
       const providerStarted = signalGate();
       const letProviderReturn = signalGate();
-      f.waitGate = async (argv) => {
-        if (cancelling && isProvider(argv)) {
+      f.waitGate = async (call) => {
+        if (cancelling && isProvider(call)) {
           providerStarted.release();
           await letProviderReturn.promise;
         }
@@ -5208,7 +5103,7 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
             providerStarted.promise,
             started.completion.then((result) => {
               throw Error(
-                `terminated before running: ${JSON.stringify({ result, calls: f.calls.map((argv) => argv.slice(0, 2)), phase: readDocker().phase })}`,
+                `terminated before running: ${JSON.stringify({ result, calls: f.calls.map(({ action, key }) => [action, key]), phase: readDocker().phase })}`,
               );
             }),
           ]);
@@ -5340,22 +5235,15 @@ test("Host Windows: 分割Taskの起動・取消・回収と終端保存を確�
     });
     // 起動制限は親で維持する。検証に使わないGitの戻り値や子Processは次のケースへ保持しない。
     for (const guard of processGuards) guard.mock.resetCalls();
-    f.resetFilesystemMockCalls();
   }
 });
 
 /** 別実行枠と同じHomeの排他を、二つの現行Coordinatorで区別する。 @trace ERB-IT-004 */
-test("分割試行の別Workspaceは片方の取消・失効・故障・Process喪失から独立する", {
+test("Windows Only: 分割試行の別Workspaceは片方の取消・失効・故障・Process喪失から独立する", {
   skip: process.platform !== "win32",
   timeout: 480_000,
 }, async (t) => {
-  const { EXTERNAL_SEND_POLICY_FILE } = await import(
-    "../../src/lifecycle/external-send-policy.ts"
-  );
   const { selectionConfig } = await import("../fixtures/ai-selection.ts");
-  const { prepareExecutionStorageIgnore } = await import(
-    "../../src/lifecycle/host.ts"
-  );
   const { providerHomesDirectoryCandidate } = await import(
     "../../src/lifecycle/environment.ts"
   );
@@ -5410,7 +5298,7 @@ test("分割試行の別Workspaceは片方の取消・失効・故障・Process�
       git("init", "--quiet", "--template=");
       fs.mkdirSync(path.join(root, ".git", "info"), { recursive: true });
       fs.writeFileSync(path.join(root, ".git", "info", "exclude"), "");
-      const repo = getRepository(root);
+      const repo = getTestRepository(root);
       assert.equal(repo.status, "completed");
       const authority = {
         root: { directory: root },
@@ -5419,37 +5307,17 @@ test("分割試行の別Workspaceは片方の取消・失効・故障・Process�
       };
       assert.equal(
         prepareFixtureWorkStorage(authority, () =>
-          prepareExecutionStorageIgnore(repo.capability),
+          registerTestRepositoryIgnore(repo.capability),
         ).status,
         "ready",
       );
-      const policy = JSON.parse(
-        fs.readFileSync(
-          new URL(
-            "../../../../template/.crdd/config/external-send-policy.example.json",
-            import.meta.url,
-          ),
-          "utf8",
-        ),
-      );
-      fs.mkdirSync(path.dirname(path.join(root, EXTERNAL_SEND_POLICY_FILE)), {
-        recursive: true,
-      });
-      fs.writeFileSync(
-        path.join(root, EXTERNAL_SEND_POLICY_FILE),
-        JSON.stringify({
-          ...policy,
-          enabled: true,
-          policyId: "fixture",
-          informationClassification: "public",
-        }),
-      );
       fs.writeFileSync(path.join(root, "sample.txt"), "synthetic\n");
-      git("add", "--force", "--", EXTERNAL_SEND_POLICY_FILE, "sample.txt");
+      git("add", "--force", "--", "sample.txt");
       git("commit", "--quiet", "-m", "fixture");
       const base = git("rev-parse", "HEAD").toString("ascii").trim();
       const config = selectionConfig();
       const selectionFile = path.join(area, "config", "ai-selection.json");
+      fs.mkdirSync(path.dirname(selectionFile), { recursive: true });
       fs.writeFileSync(
         selectionFile,
         JSON.stringify({
@@ -5471,14 +5339,17 @@ test("分割試行の別Workspaceは片方の取消・失効・故障・Process�
         fs.mkdirSync(path.join(homes, name));
       const prepare = (name: string) => {
         const workspaceId = randomUUID();
-        const target = workspaceWorktreeTarget(workspaceId);
+        const target = testWorkspaceWorktreeTarget(workspaceId);
         const created = createAuthorizedWorkWorkspace(
           root,
           workspaceId,
           name,
           authority.revalidate,
           () =>
-            createWorktree(repo.capability, { ...target, baseCommit: base }),
+            createTestWorktree(repo.capability, {
+              ...target,
+              baseCommit: base,
+            }),
         );
         assert.equal(created.status, "completed", JSON.stringify(created));
         const definition = {
@@ -5621,6 +5492,7 @@ test("分割試行の別Workspaceは片方の取消・失効・故障・Process�
         );
         const duplicateB = await prepareWorkspaceWorkAttempt(
           authority,
+          createTestRepositoryEnvironment(authority.root.directory),
           taskB.workspaceId,
           { taskId: taskB.taskId, attemptId: taskB.attemptId },
           "standalone",
@@ -5730,7 +5602,7 @@ for (const { withHome, resumeProof } of [
   { withHome: false, resumeProof: true },
   { withHome: true, resumeProof: true },
 ])
-  test(`中断回収は元の長期${withHome ? "HostとHome" : "Host"}ロックごと自動で回収してから試行を確定する${resumeProof ? "（取得証跡の再入場）" : ""}`, {
+  test(`${withHome ? "Windows Only: " : ""}中断回収は元の長期${withHome ? "HostとHome" : "Host"}ロックごと自動で回収してから試行を確定する${resumeProof ? "（取得証跡の再入場）" : ""}`, {
     skip: withHome && process.platform !== "win32",
   }, async (t) => {
     const { providerHomesDirectoryCandidate, recoverInterruptedWorkResources } =
@@ -5800,11 +5672,11 @@ for (const { withHome, resumeProof } of [
     assert.equal(handoff.status, "prepared");
     t.after(() => handoff.settle({ cleanup: "unconfirmed" }));
     const binding = handoff.bindCleanup(() => true);
-    const location = getRepository(root);
+    const location = getTestRepository(root);
     assert.equal(location.status, "completed");
     assert.ok(binding);
     const owned = createOwnedOperationDirectories({
-      root: location.capability,
+      root: testEnvironmentOf(location.capability),
       purpose: "task",
       workAttempt: {
         ...handoff.item,
@@ -5835,7 +5707,6 @@ for (const { withHome, resumeProof } of [
       assert.ok(homeDirectory);
       const home = "c".repeat(64);
       const identity = {
-        schema: "crdd-coordinator/operation-identity/v6",
         operationNonce: randomUUID(),
         provider: "claude",
         consumer: "coordinator",
@@ -5857,7 +5728,7 @@ for (const { withHome, resumeProof } of [
         stableLogicalHomeBindingHash: home,
         providerHomeIdentityHash: "d".repeat(64),
         repositoryBinding: storage,
-        ownershipLabel: "crdd.coordinator.runtime=0123456789abcdef",
+        ownershipLabel: "crdd.executor.runtime=0123456789abcdef",
         operationMode: "isolated_task",
         workspaceMountMode: "read_write",
       };
@@ -5934,7 +5805,11 @@ for (const { withHome, resumeProof } of [
       );
       try {
         assert.equal(
-          await recoverInterruptedWorkResources(target, signal),
+          await recoverInterruptedWorkResources(
+            target,
+            createTestRepositoryEnvironment(root),
+            signal,
+          ),
           null,
         );
       } finally {
@@ -5988,7 +5863,11 @@ for (const { withHome, resumeProof } of [
       try {
         fs.writeFileSync(retained, lock);
         assert.equal(
-          await recoverInterruptedWorkResources(interrupted, signal),
+          await recoverInterruptedWorkResources(
+            interrupted,
+            createTestRepositoryEnvironment(root),
+            signal,
+          ),
           null,
         );
         assert.deepEqual(fs.readFileSync(recordFile), before);
@@ -5999,7 +5878,11 @@ for (const { withHome, resumeProof } of [
         fs.renameSync(moved, retained);
       }
       assert.equal(
-        await recoverInterruptedWorkResources(interrupted, signal),
+        await recoverInterruptedWorkResources(
+          interrupted,
+          createTestRepositoryEnvironment(root),
+          signal,
+        ),
         null,
       );
       assert.equal(fs.existsSync(pending), false);
@@ -6020,30 +5903,11 @@ for (const { withHome, resumeProof } of [
       target = readWorkInterruptionTarget(pass, launch);
       assert.ok(target && !target.pendingTechnicalLock);
     }
-    // 同じHostに前担当の同期観測用configや元の実行の固定名configが残る間、
-    // Rootと長期札を保全する。見回りは残存configを削除しない。
-    for (const name of [
-      "docker-recovery-config-prior-worker",
-      "docker-cli-config",
-    ]) {
-      const priorCommandConfig = path.join(owned.root, "management", name);
-      const beforeConfigCleared = fs.readFileSync(recordFile);
-      fs.mkdirSync(priorCommandConfig);
-      try {
-        assert.equal(
-          await recoverInterruptedWorkResources(target, signal),
-          null,
-        );
-        assert.equal(fs.existsSync(priorCommandConfig), true, name);
-        assert.equal(fs.existsSync(owned.root), true, name);
-        assert.equal(fs.existsSync(hostLock), true, name);
-        if (homeLock) assert.equal(fs.existsSync(homeLock), true, name);
-        assert.deepEqual(fs.readFileSync(recordFile), beforeConfigCleared);
-      } finally {
-        fs.rmdirSync(priorCommandConfig);
-      }
-    }
-    const evidence = await recoverInterruptedWorkResources(target, signal);
+    const evidence = await recoverInterruptedWorkResources(
+      target,
+      createTestRepositoryEnvironment(root),
+      signal,
+    );
     assert.ok(evidence);
     assert.equal(fs.existsSync(owned.root), false);
     assert.equal(fs.existsSync(hostLock), false);
@@ -6189,7 +6053,7 @@ for (const { withHome, resumeProof } of [
       const resume = () =>
         recoverExecution(
           { recoveryId },
-          { rootCapability: location.capability },
+          { environment: testEnvironmentOf(location.capability) },
           signal,
         );
       const hostParent = path.dirname(owned.root);
@@ -6197,7 +6061,9 @@ for (const { withHome, resumeProof } of [
       const open = fs.openSync;
       for (const withPending of [true, false]) {
         if (!withPending) fs.renameSync(pending, `${pending}.fixture-original`);
+        // 一時領域が消えた場合は消去済みとして扱うため、別の実体へ差し替えて確認不能にする。
         fs.renameSync(hostParent, parkedParent);
+        fs.mkdirSync(owned.root, { recursive: true });
         const lockWrites = t.mock.method(
           fs,
           "openSync",
@@ -6235,6 +6101,8 @@ for (const { withHome, resumeProof } of [
             assert.deepEqual(fs.readFileSync(pending), candidate);
         } finally {
           lockWrites.mock.restore();
+          fs.rmdirSync(owned.root);
+          fs.rmdirSync(hostParent);
           fs.renameSync(parkedParent, hostParent);
           if (!withPending)
             fs.renameSync(`${pending}.fixture-original`, pending);
@@ -6285,7 +6153,7 @@ for (const { withHome, resumeProof } of [
       if (withHome) {
         const wrongReference = await recoverExecution(
           { recoveryId: owned.hostRecoveryId },
-          { rootCapability: location.capability },
+          { environment: testEnvironmentOf(location.capability) },
           signal,
         );
         assert.equal(
@@ -6321,7 +6189,7 @@ for (const { withHome, resumeProof } of [
       const recoveryId = target.dockerStages.at(-1) ?? owned.hostRecoveryId;
       const prior = await recoverExecution(
         { recoveryId },
-        { rootCapability: location.capability },
+        { environment: testEnvironmentOf(location.capability) },
         signal,
       );
       assert.equal(prior.status, "recovered", JSON.stringify(prior));
@@ -6345,7 +6213,7 @@ for (const { withHome, resumeProof } of [
       const resume = (): Promise<RecoveryResult> =>
         recoverExecution(
           { recoveryId },
-          { rootCapability: location.capability },
+          { environment: testEnvironmentOf(location.capability) },
           signal,
         );
       // 技術回復済みだが旧実行枠しか知らない版を、停止下の明示処置後の状態へ戻す。
@@ -6450,7 +6318,12 @@ for (const { withHome, resumeProof } of [
       fs.writeFileSync(recordFile, beforeManualTrials);
       fs.writeFileSync(completion, completionBytes);
     }
-    const sweep = { directory: root, binding: storage, isCurrent: () => true };
+    const sweep = {
+      directory: root,
+      binding: storage,
+      isCurrent: () => true,
+      retentionDays: 14,
+    };
     const expires = completedAt + 14 * 24 * 60 * 60 * 1000;
     await retireCompletedWorkRecords(sweep, expires - 1);
     assert.equal(fs.existsSync(completion), true);

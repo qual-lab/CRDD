@@ -25,12 +25,6 @@ const fixtureCatalog = {
   models: [
     {
       provider: "codex",
-      modelIdentifier: "gpt-5.6-sol",
-      supportedEfforts: ["medium"],
-      supportedPurposes: ["advice"],
-    },
-    {
-      provider: "codex",
       modelIdentifier: "gpt-5.5",
       supportedEfforts: ["medium"],
       supportedPurposes: ["task"],
@@ -43,23 +37,18 @@ const fixtureCatalog = {
  * @responsibility 実設定や認証情報を利用しない。
  * @trace RCM-IT-005
  * @precondition 保存契約に必要な用途別の合成Catalogを使う。
- * @stimulus 五役割へ用途に合う合成値を配置する。
+ * @stimulus 二役割へ用途に合う合成値を配置する。
  * @observation 独立した設定値。
  * @oracle 作業分類は任意に追加できる。
  * @cleanup N/A: 局所値。
  * @boundary 合成値とStore。
  */
 function config() {
-  const advice = { provider: "codex", model: "gpt-5.6-sol", effort: "medium" };
   const task = { provider: "codex", model: "gpt-5.5", effort: "medium" };
   return {
-    contract: "crdd/ai-selection",
-    revision: 1,
     roleDefaults: {
-      coordinator: { ...advice },
       executor: { ...task },
       independent_reviewer: { ...task },
-      result_integration: { ...advice },
     },
     workTypes: { coding: { label: "コード" } },
     overrides: {},
@@ -253,7 +242,7 @@ test("不正UTF-8・重複JSON・項目の欠落・hardlinkを拒否し大容量
   fs.mkdirSync(f.directory, { recursive: true });
   for (const bytes of [
     Buffer.from([0xff]),
-    Buffer.from('{"revision":1,"revision":1}'),
+    Buffer.from('{"workTypes":{},"workTypes":{}}'),
     Buffer.from('{"schemaRevision":1}'),
     Buffer.alloc(LEGACY_SELECTION_BYTES + 1, 32),
   ]) {
@@ -759,4 +748,50 @@ test("不正な保存受付はhookも認可も実行しない", (t) => {
   assert.equal(hooks, 0);
   assert.equal(authorizations, 0);
   assert.equal(fs.existsSync(path.join(f.root, ".crdd")), false);
+});
+
+/**
+ * 導入ひな型の例が、現行の閉形式と二役割の用途対応に通ることを確認する。
+ * @responsibility 例の形と役割の用途（実行・レビューはtask）を固定する。
+ * @trace RCM-IT-005
+ * @precondition 例が参照するModelだけを持つ合成Catalogを使う。実Catalogの対応は別に確認する。
+ * @stimulus template/.crdd/config/ai-selection.example.jsonを読み検査する。
+ * @observation 検査結果と正規化値。
+ * @oracle validとなり、資格情報等の未知fieldを持たない。
+ * @cleanup N/A: 読取りだけ。
+ * @boundary ひな型Fileと値検査。
+ */
+test("導入ひな型のAI選択設定の例は現行の検査に通る", () => {
+  const example = JSON.parse(
+    fs.readFileSync(
+      new URL(
+        "../../../../template/.crdd/config/ai-selection.example.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+  const catalog = {
+    models: [
+      {
+        provider: "codex",
+        modelIdentifier: "gpt-6.1-sol",
+        supportedEfforts: ["medium"],
+        supportedPurposes: ["task"],
+      },
+      {
+        provider: "claude",
+        modelIdentifier: "claude-opus-5-5",
+        supportedEfforts: ["medium"],
+        supportedPurposes: ["task"],
+      },
+    ],
+  } as const satisfies AiSelectionCatalog;
+  const checked = validateAiSelectionConfig(example, catalog);
+  assert.equal(checked.status, "valid");
+  assert.deepEqual(Object.keys(example).sort(), [
+    "overrides",
+    "roleDefaults",
+    "workTypes",
+  ]);
 });

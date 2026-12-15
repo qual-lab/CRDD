@@ -1,5 +1,5 @@
 /**
- * workbench:system:actual-browser-visualの検証範囲を定義する。
+ * workbench-ui:system:actual-browser-visualの検証範囲を定義する。
  *
  * @packageDocumentation
  * @responsibility Workbench Production Serverの15 Logical ScreenをDesktop／Tablet／Mobileと100%／200%／400%で実Browser検証する。
@@ -9,28 +9,96 @@
  * @boundary ERB-ST-022=System/E2E: Workbench Production Server→専用Chrome Profile→Rendered DOM→全資源終了
  */
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import {
-  copyFile,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
+import { fileURLToPath } from "node:url";
 import {
   observeLocalListener,
   verifyLocalWebApplicationVisual,
 } from "@qual-lab/crdd-visual-preview";
-// 同一プロセスに起動する明示システム試験だけの接続。製品の公開入口ではない。
-import { startWorkbench } from "../../../crdd-server/src/app.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
-const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
-  import.meta.dirname,
+/** 画面Packageの所在。CRDD Repositoryの`40_Develop/workbench-ui`に置かれる。 */
+const packageRoot = path.resolve(import.meta.dirname, "../..");
+const repositoryRoot = path.resolve(packageRoot, "../..");
+
+/** 実Browser試験はこの画面Packageの生成済み配布物と公式ロゴを、起動側の入力としてServerへ渡す。 */
+const productionWorkbenchAssets = Object.freeze({
+  clientDirectory: path.join(packageRoot, "dist", "client"),
+  logoFile: path.join(
+    repositoryRoot,
+    "04_UI",
+    "assets",
+    "brand",
+    "crdd-brand-icon-512x512.jpg",
+  ),
+});
+
+/** 公開されたServer CLIの実行入口。src内部を読まず、package exportsの`./cli`だけを使う。 */
+const serverCli = fileURLToPath(
+  import.meta.resolve("@qual-lab/crdd-server/cli"),
 );
+
+/**
+ * 公開CLIで単体Serverを子Processとして起動し、表示されたURLを返す。
+ *
+ * @responsibility 画面配布物とロゴの所在を環境変数で渡し、`--mcp-stdio`の標準入力終了で通常終了できるServerを起動する。
+ * @trace ERB-ST-022
+ * @input cwdに隔離Repository。
+ * @returns 子Process、URLおよび通常終了を待つclose。
+ * @failure 起動URLを観測できない、または起動前に終了した場合は送出する。
+ * @cleanup closeは標準入力を閉じ、子Processの終了を待つ。
+ * @security 外部通信を行わず、127.0.0.1だけで待ち受ける。
+ */
+async function startPublicServer(cwd: string): Promise<{
+  child: ChildProcess;
+  baseUrl: string;
+  close: () => Promise<number | null>;
+}> {
+  const child = spawn(
+    process.execPath,
+    [serverCli, "--mcp-stdio", "--port", "0"],
+    {
+      cwd,
+      env: {
+        ...process.env,
+        CRDD_WORKBENCH_CLIENT_DIRECTORY:
+          productionWorkbenchAssets.clientDirectory,
+        CRDD_WORKBENCH_LOGO_FILE: productionWorkbenchAssets.logoFile,
+      },
+      stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
+    },
+  );
+  const exited = once(child, "exit") as Promise<[number | null]>;
+  let diagnostic = "";
+  const baseUrl = await new Promise<string>((resolve, reject) => {
+    child.stderr?.setEncoding("utf8");
+    child.stderr?.on("data", (chunk: string) => {
+      diagnostic += chunk;
+      const matched = /CRDD Server: (http:\/\/127\.0\.0\.1:[0-9]+)\/?/u.exec(
+        diagnostic,
+      );
+      if (matched?.[1]) resolve(matched[1]);
+    });
+    child.once("error", reject);
+    void exited.then(() =>
+      reject(new Error("workbench_visual_server_exited_before_listening")),
+    );
+  });
+  return {
+    child,
+    baseUrl,
+    async close() {
+      child.stdin?.end();
+      const [code] = await exited;
+      return code;
+    },
+  };
+}
 
 /**
  * Visual System fixture内でGit Commandを実行する。
@@ -39,7 +107,7 @@ const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
  * @trace ERB-ST-022
  * @input cwdに隔離Repository、argsに固定Git引数を受け取る。
  * @returns UTF-8 stdoutを返す。
- * @precondition cwdはRepository-local `.crdd/tests`配下の隔離Fixtureである。
+ * @precondition cwdはRepository-local `.crdd-tmp/tests`配下の隔離Fixtureである。
  * @postcondition 子Processを残さない。
  * @effect Fixture Repositoryだけを読取り、初期化時だけIndexを更新する。
  * @failure 非0終了をSystem Test失敗として送出する。
@@ -114,21 +182,19 @@ function meetingFixture(): string {
  * @responsibility Screen Target、Direction A、公式Logo、Responsive、Zoom、Focus、Overflowおよび終了後資源の最終合否を所有する。
  * @trace ERB-ST-022
  * @precondition `CRDD_WORKBENCH_VISUAL_E2E=1`で明示実行し、対応済みChromeを利用できる。
- * @stimulus Workbench Production Serverを起動し、3 Page×3 Profile×3 Zoomを専用Browser Profileで表示する。
+ * @stimulus 公開CLIでWorkbench Production Serverを起動し、3 Page×3 Profile×3 Zoomを専用Browser Profileで表示する。
  * @observation 15 Target、Viewport、DPR、文字、操作対象、画像、Overflow、Focus順、Process、終了所要時間、Profile、ListenerおよびGit状態を観測する。
  * @oracle 全Targetが可視で、閾値違反と資源残存がなく、RepositoryのCanonical状態を変更しない。
- * @cleanup Workbench Listener、Browser Process Tree、専用Profileおよび隔離Fixtureを削除する。
+ * @cleanup 公開CLIのServer子Process、Workbench Listener、Browser Process Tree、専用Profileおよび隔離Fixtureを削除する。
  * @boundary ERB-ST-022=Direct Boundary: workbench Test Source→対象契約
  */
 test("Workbenchの概要・Project・Topic・Meetingを全表示Profileと実Browser Zoomで確認する", {
   skip: process.env.CRDD_WORKBENCH_VISUAL_E2E !== "1",
 }, async (context) => {
-  const testRoot = path.join(repositoryRoot, ".crdd", "tests");
-  await mkdir(testRoot, { recursive: true });
-  const fixture = await mkdtemp(
-    path.join(testRoot, "workbench-visual-system-"),
-  );
-  let handle: Awaited<ReturnType<typeof startWorkbench>> | null = null;
+  const area = createRepositoryTestDirectory("workbench-visual-system-");
+  const fixture = area.path;
+  let handle: Awaited<ReturnType<typeof startPublicServer>> | null = null;
+  let serverExitCode: number | null | undefined;
   let listenerPort = 0;
   let result: Awaited<
     ReturnType<typeof verifyLocalWebApplicationVisual>
@@ -217,26 +283,19 @@ test("Workbenchの概要・Project・Topic・Meetingを全表示Profileと実Bro
     await writeFile(
       path.join(config, "repository-manifest.json"),
       JSON.stringify({
-        schema: "crdd/repository-manifest/v2",
         projectId,
         repositoryId,
         repositoryRole,
-        displayName: "Workbench visual fixture",
-        capabilities: [],
-        contextSurfaces: [],
-        externalSendPolicy: null,
       }),
       "utf8",
     );
-    await writeFile(path.join(fixture, ".gitignore"), "/.crdd/\n");
+    await writeFile(path.join(fixture, ".gitignore"), "/.crdd/\n/.crdd-tmp/\n");
     git(fixture, "add", ".");
 
     beforeStatus = git(fixture, "status", "--short");
-    handle = await startWorkbench({
-      workingDirectory: fixture,
-    });
+    handle = await startPublicServer(fixture);
     listenerPort = Number(new URL(handle.baseUrl).port);
-    const temporaryDirectory = path.join(fixture, ".crdd", "tmp");
+    const temporaryDirectory = path.join(fixture, ".crdd-tmp", "tmp");
     await mkdir(temporaryDirectory, { recursive: true });
     result = await verifyLocalWebApplicationVisual({
       temporaryDirectory,
@@ -295,12 +354,13 @@ test("Workbenchの概要・Project・Topic・Meetingを全表示Profileと実Bro
     });
     afterStatus = git(fixture, "status", "--short");
   } finally {
-    await handle?.close();
+    if (handle) serverExitCode = await handle.close();
     listenerState = await observeLocalListener(listenerPort);
-    await rm(fixture, { recursive: true, force: true });
+    area.cleanup();
   }
 
   assert.ok(result !== null);
+  assert.equal(serverExitCode, 0);
   assert.equal(listenerState, "absent");
   assert.equal(afterStatus, beforeStatus);
   assert.equal(result.measurements.length, 36);
@@ -351,7 +411,7 @@ test("Workbenchの概要・Project・Topic・Meetingを全表示Profileと実Bro
   assert.equal(result.temporaryRootRemoved, true);
   context.diagnostic(
     JSON.stringify({
-      contract: "crdd/workbench-visual-cleanup-timing/v1",
+      contract: "crdd/workbench-visual-cleanup-timing",
       maximumBrowserShutdownElapsedMilliseconds: Math.max(
         ...result.measurements.map(
           (measurement) => measurement.browserShutdownElapsedMilliseconds,

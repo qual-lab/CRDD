@@ -572,7 +572,6 @@ export function createTopicMeetingOperations(
                 ? updated.reason
                 : ("topic_promotion_invalid" as const))),
         record: updated.record,
-        filesystemEffectCount: updated.filesystemEffectCount,
       });
     },
     treatMeetingOutcome: (input) => {
@@ -646,7 +645,6 @@ export function createTopicMeetingOperations(
                 ? updated.reason
                 : ("meeting_outcome_invalid" as const))),
         record: updated.record,
-        filesystemEffectCount: updated.filesystemEffectCount,
       });
     },
   });

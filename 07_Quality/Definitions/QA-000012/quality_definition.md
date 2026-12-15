@@ -1,5 +1,7 @@
 # QA-000012 実行記録の公開と再利用の検証定義
 
+最終更新日: 2026-12-15
+
 ## 試行の終端と活動記録の分離
 
 現行の活動記録は確定したTask試行を単位とし、Objective開始時にGroupを作らない。記録や診断の失敗を試行や回復の結果へ持ち込まない。汎用のExecutionGroupの保存・照会は実行知パッケージで確認し、CoordinatorによるGroup開始を検証対象にしない。
@@ -16,12 +18,12 @@
 
 ## v0.22の記録モデルと限定検証 — 2026-11-11
 
-採用済みの[EI再構成](../../../06_Architecture/Details/execution-intelligence/01_Architecture.md#v022採用済み再構成--executionとexecutiongroup)に合わせ、現行の局所検証はアプリケーション非依存のExecution／ExecutionGroupを対象とする。正式Source由来のLocal ItemとST／UAT義務は維持し、現EIでの実装・評価がない項目を、別の局所成功で合格へ置換しない。旧永続履歴はフロントAIが別途移行し、本変更の試験で操作しない。
+採用済みの[EI再構成](../../../06_Architecture/Details/execution-intelligence/01_Architecture.md#executionとexecutiongroup)に合わせ、現行の局所検証はアプリケーション非依存のExecution／ExecutionGroupを対象とする。正式Source由来のLocal ItemとST／UAT義務は維持し、現EIでの実装・評価がない項目を、別の局所成功で合格へ置換しない。旧永続履歴は当初フロントAIが別途移行する予定だったが、利用者の判断（H4、2026-12-14）で変換せず削除した。移行の検証義務は残らず、本変更の試験でも操作しない。
 
 | 項目 | 現在の検証義務 | 主な確認先 |
 |---|---|---|
 | `ERP-IT-001`／`ERP-IT-002`／`ERP-IT-003` | 同じIDの開始・終了・同内容再送と異内容競合、複数Process、途中出版・解放不明を区別。未知残存は保全 | EI `execution-intelligence-store.contract.test.ts` |
-| `ERP-IT-005`／`ERP-UT-006` | 旧形式・混在・不正shape・accessor・Proxy・File実体差を拒否し、旧容量・総件数上限を超える有効履歴を受理。新9操作だけを公開 | EI保存試験・`execution-intelligence.contract.test.ts` |
+| `ERP-IT-005`／`ERP-UT-006` | 旧形式・混在・不正shape・accessor・Proxy・File実体差を拒否し、旧容量・総件数上限を超える有効履歴を受理。7操作だけを公開 | EI保存試験・`execution-intelligence.contract.test.ts` |
 | `ERP-IT-006` | Group終了が子を終了・成功化せず、未完了・未解決の子と参照Groupを期限整理から保護 | EI `groups.contract.test.ts` |
 | `ERP-IT-007` | 完全一致検索・期間・ページ境界、全対象集計、未観測／非該当／取得済み0、通貨／Credit／報告額／推定額を分離 | EI `query-summary.contract.test.ts` |
 | `ERP-IT-008` | 分割試行の終端を同じ試行IDで一度だけ記録し、保存先の失敗と元の回復参照を内部診断へ渡す | Coordinator `work-attempt-activity.contract.test.ts`。公開投影と試行への非干渉は分割試行の結合試験でも確認する |
@@ -126,7 +128,7 @@ Source Definition由来の検証義務を維持し、Detailは具体的な観測
 
 ## 現行保存契約と上位義務の評価境界
 
-情報源は[現行EI詳細設計](../../../06_Architecture/Details/execution-intelligence/01_Architecture.md#v022採用済み再構成--executionとexecutiongroup)。検証はExecution／Group、v3 JSONL、明示Storeを対象とし、旧Recorder・Task専用Event・Repository能力の試験成功を継承しない。過去のv2方式と件数は[基準版監査](../../../06_Architecture/Details/execution-intelligence/02_Current_Implementation_Reality_Audit.md)と当時Evidenceに保全する。
+情報源は[現行EI詳細設計](../../../06_Architecture/Details/execution-intelligence/01_Architecture.md#executionとexecutiongroup)。検証はExecution／Group、v3 JSONL、明示Storeを対象とし、旧Recorder・Task専用Event・Repository能力の試験成功を継承しない。過去のv2方式と件数は[基準版監査](../../../06_Architecture/Details/execution-intelligence/02_Current_Implementation_Reality_Audit.md)と当時Evidenceに保全する。
 
 入力固定・構造検査はrecord/validation.ts、遷移・Group参照・保持はrecord/operations.ts、物理保存・排他・終了はstorageが担当する。分離後もfresh履歴の遷移・保持判定を同じLock内で実行する。旧形式の取得前拒否と取得後の競合検査は別の保証として試験する。
 

@@ -7,12 +7,96 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { realpathSync, statSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
 const execute = promisify(execFile);
 const machineGuid = /^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$/u;
 const ticks = /^[1-9][0-9]{0,18}$/u;
+const linuxBootInstance =
+  /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\n?$/u;
+const linuxMachineId = /^[0-9a-f]{32}$/iu;
+
+/** Linuxの起動ごとの識別子（小文字UUID）だけを受け取り、他の表記へ補完しない。 */
+export function parseLinuxBootInstance(text: string) {
+  const boot = linuxBootInstance.exec(text)?.[1];
+  return boot && !/^[0-]+$/u.test(boot) ? boot : null;
+}
+
+/** crdd-serverの元Server照合と同じ式で、machine-idからホスト照合値を導出する。 */
+export function parseLinuxMachineHost(text: string) {
+  const id = text.trim();
+  return linuxMachineId.test(id) && !/^0+$/u.test(id)
+    ? createHash("sha256").update(`linux:${id.toLowerCase()}`).digest("hex")
+    : null;
+}
+
+/** /proc/<pid>/statの22番目（起動後の相対tick）を、名前欄の括弧に影響されずに読む。 */
+export function parseLinuxProcessStarted(pid: number, text: string) {
+  const end = text.lastIndexOf(")");
+  if (!text.startsWith(`${pid} (`) || end < 0) return null;
+  const rest = text.slice(end + 1).replace(/\n$/u, "");
+  if (!rest.startsWith(" ")) return null;
+  // 3番目（状態）から数え、22番目の開始時刻を取り出す。
+  const started = rest.slice(1).split(" ")[22 - 3];
+  return started && ticks.test(started) ? started : null;
+}
+
+/** Linuxの観測元。試験では文字列の代役に置き換え、OSへ要求しない。 */
+export type LinuxProcessSource = Readonly<{
+  readFile(file: string): Promise<string>;
+  probe(pid: number): void;
+}>;
+
+const linuxProcessSource: LinuxProcessSource = {
+  readFile: (file) => readFile(file, "utf8"),
+  probe: (pid) => process.kill(pid, 0),
+};
+
+const errorCode = (error: unknown) =>
+  error instanceof Error && "code" in error ? error.code : undefined;
+
+/**
+ * Linuxでは起動インスタンスと起動後の相対tickを返す。Linux実機での動作は未検証。
+ * statの不在とSignal 0のESRCHが揃う場合だけ消失とし、それ以外は観測不能にする。
+ */
+export async function readLinuxExecutionProcess(
+  pid: number,
+  source: LinuxProcessSource = linuxProcessSource,
+) {
+  if (!Number.isSafeInteger(pid) || pid <= 0 || pid > 0x7fffffff) return null;
+  try {
+    const host = parseLinuxMachineHost(
+      await source.readFile("/etc/machine-id"),
+    );
+    const boot = parseLinuxBootInstance(
+      await source.readFile("/proc/sys/kernel/random/boot_id"),
+    );
+    if (!host || !boot) return null;
+    let started: string | null;
+    try {
+      started = parseLinuxProcessStarted(
+        pid,
+        await source.readFile(`/proc/${pid}/stat`),
+      );
+      if (started === null) return null;
+    } catch (error) {
+      if (errorCode(error) !== "ENOENT") return null;
+      try {
+        // statの欠測だけでは、消失とアクセス不能を区別しない。
+        source.probe(pid);
+        return null;
+      } catch (probeError) {
+        if (errorCode(probeError) !== "ESRCH") return null;
+      }
+      started = null;
+    }
+    return { pid, host, boot, started };
+  } catch {
+    return null;
+  }
+}
 
 function readWindowsSystemDirectory() {
   // Node自身が読み込んだWindows基幹DLLを使い、環境変数や対象Repoを探索しない。
@@ -52,7 +136,8 @@ async function readExecutionProcess(pid: number) {
     pid <= 0 ||
     pid > 0x7fffffff
   )
-    return null;
+    // Linux以外の非対応OSは観測不能として閉じる。
+    return process.platform === "linux" ? readLinuxExecutionProcess(pid) : null;
   try {
     const system = readWindowsSystemDirectory();
     if (!system) return null;

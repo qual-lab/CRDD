@@ -1,5 +1,7 @@
 # IA-000014のSPEC分析
 
+最終更新日: 2026-12-15
+
 成果物種別: SPEC分析（IA観点）
 分析単位: `IA-000014`
 状態: 分析済み
@@ -18,7 +20,7 @@ UX、UIまたはREQを直接読んで不足を補完しない。この分析はI
 |---|---|---|---|---|
 | [UX-000019](../../../03_IA/Analysis/UX-000019/ia_analysis.md) | 外部へ渡す情報の所有者／別Agentやツールへ仕事を渡す時、または結果を受け取る時 | 仕事用情報一式（Context Package）、情報源（Source）、改訂版（Revision）、選択理由（Selection Reason）、作業（Task）、引き渡し（Handoff）、結果（Result）、判断（Decision） | 準備済み（prepared）／送信済み（sent）／受領済み（received）／返却済み（returned）／停止（blocked） | 情報源→選択→仕事用情報一式（Context Package）→Task→結果（Result）→元の仕事 |
 | [UX-000021](../../../03_IA/Analysis/UX-000021/ia_analysis.md) | プロジェクト運営者／PM／応答喪失後に再接続する時 | 依頼識別子（Request Identity）、試行（Attempt）、接続中の作業単位（Session）、現在有効な利用許可（Current Grant）、結果（Result）、回復義務（Recovery Obligation） | 進行中（active）／切断（disconnected）／結果取得可能（result_available）／回復必要（recovery_required）／確定済み（settled） | 再接続→同じ依頼（Request）→現在権限→状態・結果→回復義務 |
-| [UX-000024](../../../03_IA/Analysis/UX-000024/ia_analysis.md) | 外部へ渡す情報の所有者／外部AI・検索・公開Communication・管理対象依存を利用する時 | 送信先（Destination）、目的（Purpose）、情報分類（Information Classification）、同意（Consent）、送信する最小情報、作業（Task）、持帰り結果（Returned Result）、候補（Candidate）、判断（Decision） | 未許可（not_authorized）／許可済み（authorized）／送信済み（sent）／返却済み（returned）／候補（candidate）／採用（adopted） | 送信候補→境界確認→送信する最小情報→送信→出所付き結果→採否 |
+| [UX-000024](../../../03_IA/Analysis/UX-000024/ia_analysis.md) | 外部へ渡す情報の所有者／外部AI・検索・公開Communication・管理対象依存を利用する時 | 送信先（Destination）、目的（Purpose）、情報分類（Information Classification）、送信許可（Human Authorization）、送信する最小情報、作業（Task）、持帰り結果（Returned Result）、候補（Candidate）、判断（Decision） | 未許可（not_authorized）／許可済み（authorized）／送信済み（sent）／返却済み（returned）／候補（candidate）／採用（adopted） | 送信候補→境界確認→送信する最小情報→送信→出所付き結果→採否 |
 
 この表は入力UXごとの意味保持先である。共有定義へ統合しても、各行の対象・状態・導線を共通語だけへ丸めない。
 
@@ -64,7 +66,7 @@ UX、UIまたはREQを直接読んで不足を補完しない。この分析はI
 
 - 外部へ渡す情報の所有者: 別Agentやツールへ仕事を渡す時、または結果を受け取る時に「必要な情報だけを出所付きで渡す」ために必要な判断を行う。システムは「全量投入・秘密情報混入・古い仮説の現在値化」を避けられるよう、情報源・改訂版・選択理由を保持する。
 - プロジェクト運営者／PM: 応答喪失後に再接続する時に「切断後に同じ依頼へ戻る」ために必要な判断を行う。システムは「Timeoutを未実行とみなし新規外部作用（Effect）を起こす」を避けられるよう、同一識別情報の照会を再実行より先に示す。
-- 外部へ渡す情報の所有者: 外部AI・検索・公開Communication・管理対象依存を利用する時に「送信範囲と内部へ戻す際の昇格条件を理解する」ために必要な判断を行う。システムは「接続済みを包括許可とし、外部反応や依存新版を要求・因果・方針へ自動昇格する」を避けられるよう、同意・投影・採用を分離する。
+- 外部へ渡す情報の所有者: 外部AI・検索・公開Communication・管理対象依存を利用する時に「送信範囲と内部へ戻す際の昇格条件を理解する」ために必要な判断を行う。システムは「接続済みを包括許可とし、外部反応や依存新版を要求・因果・方針へ自動昇格する」を避けられるよう、依頼ごとの送信許可・投影・採用を分離する。
 
 各利用場面の導線は「利用場面」の対応表を正とする。結果なし、判断待ち、失敗、状態不明の場合も、根拠または安全な戻り先へ接続する。
 

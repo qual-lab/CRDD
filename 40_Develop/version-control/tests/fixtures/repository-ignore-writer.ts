@@ -1,7 +1,7 @@
 import fs from "node:fs";
 
-import { resolveRepositoryGitLayout } from "../../src/repository/layout.ts";
-import { writeRepositoryLocalExclude } from "../../src/repository/ignore.ts";
+import { resolveRepositoryGitLayout } from "../../src/layout.ts";
+import { writeRepositoryLocalExclude } from "../../src/ignore.ts";
 
 const [repositoryRoot, entry, readyPath, startPath, resultPath] =
   process.argv.slice(2);

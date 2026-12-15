@@ -12,10 +12,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { getBillingPolicy } from "../../../src/index.ts";
-import {
-  PROVIDER_BILLING_POLICY_CONTRACT,
-  PROVIDER_BILLING_POLICY_CONTRACT_REVISION,
-} from "../../../src/billing/policy.ts";
 
 /**
  * 標準ProfileはSubscriptionだけを許し有料APIへfallbackしないを検証する。
@@ -31,11 +27,22 @@ import {
  */
 test("標準ProfileはSubscriptionだけを許し有料APIへfallbackしない", () => {
   const contract = getBillingPolicy();
-  assert.equal(contract.contract, PROVIDER_BILLING_POLICY_CONTRACT);
-  assert.equal(
-    contract.contractRevision,
-    PROVIDER_BILLING_POLICY_CONTRACT_REVISION,
-  );
+  assert.deepEqual(Object.keys(contract).sort(), [
+    "additionalCreditPurchaseAllowed",
+    "apiKeyConfigurationSurface",
+    "automaticPlanSwitchAllowed",
+    "defaultPaidApiDisposition",
+    "defaultProfile",
+    "futurePaidApiRequirements",
+    "implicitFallbackAllowed",
+    "paidApiCapability",
+    "paidApiIsSubscriptionActivationBlocker",
+    "quotaExhaustionFallbackAllowed",
+    "subscriptionCredentialReuseForPaidApiAllowed",
+    "userConfigurationAloneIssuesExecutionAuthority",
+    "userConfigurationEffect",
+    "userConfigurationRequired",
+  ]);
   assert.equal(contract.defaultProfile, "subscription_only");
   assert.equal(
     contract.defaultPaidApiDisposition,

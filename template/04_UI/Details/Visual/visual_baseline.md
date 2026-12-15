@@ -120,7 +120,7 @@ Breakpointごとに`直前／一致／直後`、各Layout区間に少なくと�
 
 Screenshotだけを唯一の正本にしない。
 
-実Browser Zoomを自動観測する場合は、`node 00_CRDD/template/tools/crdd-visual-preview.ts verify-zoom --root <起動Directory相対のVisual Root> --temporary-directory <準備済み一時Directory> --documents <HTML相対Path一覧> --zooms 1,2,4 --width 1280 --height 960`を使用できる。一時Directoryは呼出し側で用意する。技術結果とHuman Direction Decisionを分け、専用Profile、Browser ProcessおよびPreview Listenerのcleanup結果もEvidenceへ含める。
+実Browser Zoomを自動観測する場合は、`node 00_CRDD/template/tools/crdd-visual-preview.ts verify-zoom --root <起動Directory相対のVisual Root> --documents <HTML相対Path一覧> --zooms 1,2,4 --width 1280 --height 960`を使用できる。一時領域は、省略時は起動Directoryの最寄りのRepository Root直下の`.crdd-tmp/tmp`を使い、`--temporary-directory <Root相対Path>`で明示もできる。絶対Path・Root外は起動前に拒否する。技術結果とHuman Direction Decisionを分け、専用Profile、Browser ProcessおよびPreview Listenerのcleanup結果もEvidenceへ含める。
 
 ## 7. Secondary Screenでの検証
 

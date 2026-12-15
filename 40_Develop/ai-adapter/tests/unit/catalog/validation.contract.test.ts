@@ -32,6 +32,14 @@ test("技術カタログは新形式の一意な閉集合だけをSnapshotする
   const result = validateAiModelCatalog(source);
   assert.equal(result.status, "valid");
   assert.deepEqual(result.value, source);
+  assert.equal(
+    validateAiModelCatalog({
+      contract: "crdd/ai-model-catalog",
+      contractRevision: 1,
+      models: source.models,
+    }).status,
+    "blocked",
+  );
   const sourceModel = source.models[0];
   assert.ok(sourceModel);
   sourceModel.supportedEfforts.push("max");
@@ -59,6 +67,10 @@ test("技術カタログは新形式の一意な閉集合だけをSnapshotする
     [{ ...first, supportedEfforts: ["medium", "medium"] }],
     [{ ...first, identifierKind: "auto" }],
     [{ ...first, compatibilityReason: "try_another_model" }],
+    [{ ...first, executionFeatures: ["unknown_feature"] }],
+    [{ ...first, executionFeatures: ["codex_code_mode", "codex_code_mode"] }],
+    [{ ...first, provider: "claude", executionFeatures: ["codex_code_mode"] }],
+    [{ ...first, executionFeatures: undefined }],
   ]) {
     assert.equal(
       validateAiModelCatalog({ ...modelCatalogData, models }).status,

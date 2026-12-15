@@ -40,7 +40,7 @@ export function observeProviderHome(provider: string, home: string) {
     const parent = path.win32.dirname(home);
     const binding = (kind: string) =>
       createHash("sha256")
-        .update("crdd-provider-home-resource-v2\0")
+        .update("crdd-provider-home-resource\0")
         .update(kind)
         .update("\0")
         .update(path.win32.join(parent, kind).toLowerCase())
@@ -71,7 +71,7 @@ export function observeProviderHome(provider: string, home: string) {
       status: "candidate" as const,
       provider: provider as "codex" | "claude",
       providerHomeIdentityHash: createHash("sha256")
-        .update("crdd-provider-home-node-identity-v1\0")
+        .update("crdd-provider-home-node-identity\0")
         .update(provider)
         .update("\0")
         .update(String(first.dev))

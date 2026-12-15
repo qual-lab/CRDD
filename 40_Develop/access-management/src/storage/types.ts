@@ -52,11 +52,10 @@ type InitializationRecord = {
  * @invariant 現在参照は実在し、各IDは一意。通常Receiptと一般履歴は含まない。
  * @boundary 保存内部。返却値を公開DTOとして使用しない。
  * @security 認証の秘密値を保持しない。
- * @compatibility crdd-access-management/state、schemaRevision 5。旧内容・公開範囲は保持しない。
+ * @compatibility 版欄を持たない。旧形式を読み替えず、状態の改訂は比較更新に使う。
  */
 export type AccessManagementState = {
   contract: "crdd-access-management/state";
-  schemaRevision: 5;
   revision: number;
   operationId: string;
   users: {
@@ -67,6 +66,7 @@ export type AccessManagementState = {
       issuer: string;
       subject: string;
       accountBindingId: string;
+      gitHubAccounts?: { accountId: string; gitHubBindingId: string }[];
     }[];
     invitation?: { email: string; digest: string; expiresAt: number };
   }[];
@@ -74,6 +74,7 @@ export type AccessManagementState = {
     repositoryId: string;
     repositoryRoot: string;
     repositoryBindingId: string;
+    repositoryRegistrationId: string;
     hostedRepository: GitHostRepositoryReference;
     workObservationBinding?: string;
   }[];

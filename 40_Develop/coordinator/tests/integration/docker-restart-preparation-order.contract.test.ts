@@ -10,29 +10,22 @@
  */
 
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import test from "node:test";
-import { isDeepStrictEqual } from "node:util";
-import { runInThisContext } from "node:vm";
-import {
-  type ExecutionOperationRecord,
-  parseDockerTaskRecoveryId,
-} from "@qual-lab/crdd-execution-model";
-import { createResourceBookFixture } from "../../../execution-model/tests/support/resource-operation.ts";
-import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
-import { createCapabilityKind } from "../../src/lifecycle/capability.ts";
+import type { DockerEnvironmentResult } from "@qual-lab/crdd-docker-isolation";
+import type * as executionModel from "@qual-lab/crdd-execution-model";
 import {
   persistDockerRestartCheckpoint,
   prepareDockerRestart,
   releaseDockerRestartPreparation,
   verifyDockerRestartPreparation,
 } from "../../src/lifecycle/environment.ts";
-import { restartRequestIdFixture } from "../support/contract-assertions.ts";
+import {
+  createDockerRestartFixture,
+  publicationFaults,
+} from "../support/docker-restart-fixture.ts";
 
 type DockerRestartCheckpoint = NonNullable<
-  ExecutionOperationRecord["dockerRestart"]
+  executionModel.ExecutionOperationRecord["dockerRestart"]
 >;
 
 /**
@@ -70,299 +63,6 @@ test("restart preparation rejects arbitrary capability and invalid task before p
     assert.equal(result.reason, "docker_restart_id_invalid");
 });
 
-const source = fs.readFileSync(
-  new URL("../../src/lifecycle/environment.ts", import.meta.url),
-  "utf8",
-);
-const body = [
-  "prepareDockerRestart",
-  "verifyDockerRestartPreparation",
-  "persistDockerRestartCheckpoint",
-  "releaseDockerRestartPreparation",
-  "finalizeDockerRestartPreparation",
-]
-  .map((name) => sourceDeclaration(source, name))
-  .join("\n");
-const publicationFaults = [
-  "publication_unconfirmed",
-  "lock_unconfirmed",
-  "authorization_changed",
-  "publication_then_revoked",
-] as const;
-/**
- * 再起動の現在Scopeと独立した資源・Host・排他を用意する。
- * @responsibility 不変Sourceだけを共有し、各条件のMap・Owner・保存候補は分離する。
- * @trace ERB-IT-014
- * @boundary 再起動準備と有限Reader・Lock・Writer。実Dockerは使用しない。
- */
-function fixture() {
-  const first = "a".repeat(64),
-    second = "b".repeat(64);
-  const token = "docker-task.00000000-0000-4000-8000-aaaaaaaaaaaa";
-  const secondToken = "docker-task.00000000-0000-4000-8000-bbbbbbbbbbbb";
-  const root = Object.freeze({});
-  const acquired: string[] = [],
-    released: string[] = [],
-    events: string[] = [];
-  let reads = 0,
-    writes = 0,
-    rootValid = true,
-    ownerLive = true;
-  let changeAtRead = false;
-  let interruptedPublication = false;
-  const resumedPublications: string[] = [];
-  let writerFault: (typeof publicationFaults)[number] | null = null;
-  const writeFailure = () => {
-    if (writerFault === "publication_then_revoked") {
-      rootValid = false;
-      return { status: "unconfirmed", reason: "publication_unconfirmed" };
-    }
-    return { status: "unconfirmed", reason: writerFault };
-  };
-  let acquireFault: string | null = null,
-    releaseFault: "false" | "throw" | null = null;
-  let initializationFailure: { id: string; descriptorClosed: boolean } | null =
-    null;
-  const operation = (
-    recoveryId: string,
-    operationId: string,
-    nonce: string,
-  ) => ({
-    kind: "docker_task" as const,
-    recoveryId,
-    identitySha256: nonce,
-    identityJson: JSON.stringify({
-      operationId,
-      stableLogicalHomeBindingHash: nonce,
-    }),
-    phase: "executing",
-    outcome: null as Readonly<{ cleanupConfirmed: boolean }> | null,
-    lease: "held",
-    execution: {
-      ownerEffect: "active",
-      providerStart: "not_started",
-      externalSend: "not_issued",
-      sharedWrite: "not_issued",
-    },
-    resources: createResourceBookFixture(
-      `crdd.coordinator.runtime=${nonce.slice(0, 16)}`,
-    ),
-    primaryFailure: null,
-    dockerRestart: null as DockerRestartCheckpoint | null,
-  });
-  const tasks = [
-    operation(token, "OP-123456", first),
-    operation(secondToken, "OP-123457", second),
-  ];
-  const hosts = tasks.map((value) => ({
-    kind: "host_operation" as const,
-    operationId: JSON.parse(value.identityJson).operationId as string,
-    cleanup: "not_requested",
-  }));
-  let revision = 1;
-  let operations = tasks;
-  const repository = Object.defineProperty(
-    {
-      repositoryRoot: path.resolve("fixture-root"),
-      repositoryBinding: "c".repeat(64),
-      revalidate: () => rootValid,
-    },
-    "root",
-    { value: root },
-  );
-  const acquire = (id: string) => {
-    acquired.push(id);
-    if (initializationFailure?.id === id)
-      return {
-        status: "blocked",
-        reason: "lock_initialization_failed",
-        cleanupConfirmed: false,
-        descriptorClosed: initializationFailure.descriptorClosed,
-      };
-    if (acquireFault === id) throw Error("private acquisition detail");
-    return {
-      status: "acquired",
-      lock: {
-        assertLive: () => ownerLive,
-        release: () => {
-          released.push(id);
-          if (releaseFault === "throw" && released.length === 1)
-            throw Error("private release detail");
-          return !(releaseFault === "false" && released.length === 1);
-        },
-      },
-    };
-  };
-  const currentScope = (id: string) => {
-    const members = operations.flatMap((value, index) => {
-      const parsed = parseDockerTaskRecoveryId(value.recoveryId);
-      if (!parsed) throw new Error("fixture_recovery_id");
-      if (
-        value.phase === "terminal" &&
-        value.outcome?.cleanupConfirmed === true &&
-        hosts[index]?.cleanup === "confirmed" &&
-        value.lease === "released" &&
-        value.execution.ownerEffect === "disabled"
-      )
-        return [];
-      return [
-        {
-          recoveryId: value.recoveryId,
-          identitySha256: value.identitySha256,
-          home: JSON.parse(value.identityJson)
-            .stableLogicalHomeBindingHash as string,
-          host: JSON.parse(value.identityJson).operationId as string,
-          version: { revision, payloadSha256: "0".repeat(64) },
-          hostVersion: { revision: 1, payloadSha256: "1".repeat(64) },
-        },
-      ];
-    });
-    const target = members.find((member) => member.recoveryId === id);
-    if (!target)
-      return { status: "blocked", reason: "scope_conflict" } as const;
-    const scopeSha256 = createHash("sha256")
-      .update(
-        JSON.stringify(
-          members.map(({ recoveryId, identitySha256, home, host }) => ({
-            recoveryId,
-            identitySha256,
-            home,
-            host,
-          })),
-        ),
-      )
-      .digest("hex");
-    return {
-      status: "observed" as const,
-      requestId: restartRequestIdFixture(
-        repository.repositoryBinding,
-        target.identitySha256,
-        id,
-        scopeSha256,
-      ),
-      scopeSha256,
-      members,
-      unresolved: false,
-      checkpoint:
-        operations.find((value) => value.recoveryId === id)?.dockerRestart ??
-        null,
-    };
-  };
-  const context = {
-    Buffer,
-    path,
-    Object,
-    Error,
-    Map,
-    createHash,
-    isDeepStrictEqual,
-    parseDockerTaskRecoveryId,
-    dockerRecoveryPreparations: createCapabilityKind(),
-    normalizeDockerRestartScope: (values: string[]) =>
-      Object.freeze([...new Set(values)].sort()),
-    borrowCoordinatorRecoveryRepository: (candidate: unknown) =>
-      candidate === root && rootValid ? repository : null,
-    providerHomesDirectoryCandidate: () => path.resolve("ProviderHomes"),
-    poisonExecutionProcessAfterCleanupUnknown: () =>
-      events.push("process-poisoned"),
-    acquireHostOperationLock: (candidate: unknown, id: string) => {
-      assert.equal(candidate, root);
-      return acquire(`host:${id}`);
-    },
-    acquireProviderHomeLock: (home: string) => acquire(`home:${home}`),
-    recoveryStorageInput: (root: unknown) => root,
-    observeWorkMaintenanceStorage: () => "work",
-    inspectWorkDockerRestartScope: (
-      _root: unknown,
-      id: string,
-      mode?: "prepare",
-    ) => {
-      reads++;
-      if (changeAtRead && reads >= 2) revision++;
-      if (interruptedPublication && mode === "prepare")
-        return { status: "recovery_required" };
-      return currentScope(id);
-    },
-    resumeWorkDockerRestartCheckpoint: (
-      storage: unknown,
-      id: string,
-      ownerCurrent: () => boolean,
-    ) => {
-      assert.equal(storage, repository);
-      assert.equal(id, token);
-      assert.equal(ownerCurrent(), true);
-      resumedPublications.push(id);
-      return writeFailure();
-    },
-    saveWorkDockerRestartCheckpoint: (
-      _repository: unknown,
-      id: string,
-      before: ReturnType<typeof currentScope>,
-      next: DockerRestartCheckpoint,
-      assertOwner: () => boolean,
-    ) => {
-      if (!assertOwner()) return { status: "blocked" };
-      const actual = currentScope(id);
-      if (!isDeepStrictEqual(before, actual)) return { status: "blocked" };
-      writes++;
-      if (writerFault) return writeFailure();
-      const checkpoint = structuredClone(next);
-      operations = operations.map((value) =>
-        value.recoveryId === id
-          ? { ...value, dockerRestart: checkpoint }
-          : value,
-      );
-      revision++;
-      return { status: "saved", checkpoint, scope: currentScope(id) };
-    },
-  };
-  const api = runInThisContext(
-    `(dependencies)=>{const {${Object.keys(context).join(",")}}=dependencies;\n${body}\nreturn {prepare:prepareDockerRestart,verify:verifyDockerRestartPreparation,persist:persistDockerRestartCheckpoint,release:releaseDockerRestartPreparation,finalize:finalizeDockerRestartPreparation};}`,
-  )(context);
-  return {
-    api,
-    root,
-    token,
-    secondToken,
-    acquired,
-    released,
-    events,
-    resumedPublications,
-    repository,
-    hosts,
-    get operations() {
-      return operations;
-    },
-    get writes() {
-      return writes;
-    },
-    set rootValid(value: boolean) {
-      rootValid = value;
-    },
-    set ownerLive(value: boolean) {
-      ownerLive = value;
-    },
-    set changeAtRead(value: boolean) {
-      changeAtRead = value;
-    },
-    set interruptedPublication(value: boolean) {
-      interruptedPublication = value;
-    },
-    set writerFault(value: typeof writerFault) {
-      writerFault = value;
-    },
-    set releaseFault(value: typeof releaseFault) {
-      releaseFault = value;
-    },
-    set initializationFailure(value: typeof initializationFailure) {
-      initializationFailure = value;
-    },
-    set acquireFault(value: string | null) {
-      acquireFault = value;
-    },
-  };
-}
-
 /**
  * 複数操作の全Scopeを決定的順序で取得し逆順に解放する。
  * @responsibility 現準備Ownerの対象・元版・排他・失敗相関を反証する。
@@ -374,19 +74,33 @@ function fixture() {
  * @cleanup 合成境界のみ。実Docker・外部AI・FilesystemのEffectなし。
  * @boundary ERB-IT-014=Related 2 Blocks: 本番準備→状態・排他Adapter。
  */
-test("現在Scopeの複数Ownerは決定的順序で取得し逆順解放する", () => {
-  const f = fixture(),
-    prepared = f.api.prepare(f.token, f.root);
+test("現在Scopeの複数Ownerは決定的順序で取得し逆順解放する", async (t) => {
+  const f = await createDockerRestartFixture(t, { reverseLockOrder: true });
+  const scope = f.currentScope(f.token);
+  assert.equal(scope.status, "observed");
+  const expected = [
+    "host:OP-123456",
+    "host:OP-123457",
+    `home:${"a".repeat(64)}`,
+    `home:${"b".repeat(64)}`,
+  ];
+  assert.deepEqual(
+    scope.members.map((member) => member.host),
+    ["OP-123457", "OP-123456"],
+  );
+  assert.deepEqual(
+    scope.members.map((member) => member.home),
+    ["b".repeat(64), "a".repeat(64)],
+  );
+  const prepared = f.api.prepare(f.token, f.root);
   assert.equal(prepared.status, "prepared");
   assert.equal(prepared.alreadyRequested, false);
-  assert.equal(f.acquired.length, 4);
-  assert.ok(f.acquired.slice(0, 2).every((id) => id.startsWith("host:")));
-  assert.ok(f.acquired.slice(2).every((id) => id.startsWith("home:")));
+  assert.deepEqual(f.acquired, expected);
   assert.equal(f.writes, 0);
   assert.equal(f.api.verify(prepared.capability), true);
   assert.equal(f.api.verify({ ...prepared.capability }), false);
   assert.equal(f.api.release(prepared.capability), true);
-  assert.deepEqual(f.released, [...f.acquired].reverse());
+  assert.deepEqual(f.released, [...expected].reverse());
   assert.equal(f.api.verify(prepared.capability), false);
   assert.equal(f.api.release(prepared.capability), false);
 });
@@ -401,9 +115,9 @@ test("現在Scopeの複数Ownerは決定的順序で取得し逆順解放する"
  * @cleanup 合成境界のみ。実Docker・外部AI・FilesystemのEffectなし。
  * @boundary ERB-IT-014=Related 2 Blocks: 本番準備→状態・排他Adapter。
  */
-test("不正Rootと別対象は現在準備の取得前に止まる", () => {
+test("不正Rootと別対象は現在準備の取得前に止まる", async (t) => {
   for (const fault of ["root", "target", "invalid"]) {
-    const f = fixture();
+    const f = await createDockerRestartFixture(t);
     const result = f.api.prepare(
       fault === "target"
         ? "docker-task.00000000-0000-4000-8000-dddddddddddd"
@@ -438,10 +152,10 @@ test("不正Rootと別対象は現在準備の取得前に止まる", () => {
  * @cleanup 合成境界のみ。実Host・Docker・FilesystemのEffectなし。
  * @boundary ERB-IT-014=Related 2 Blocks: 準備Owner→排他取得・解放。
  */
-test("後段取得失敗は成功済み排他だけを逆順に全解放する", () => {
+test("後段取得失敗は成功済み排他だけを逆順に全解放する", async (t) => {
   for (const failed of ["host:OP-123457", `home:${"a".repeat(64)}`]) {
     for (const cleanup of [null, "false", "throw"] as const) {
-      const f = fixture();
+      const f = await createDockerRestartFixture(t);
       f.acquireFault = failed;
       f.releaseFault = cleanup;
       const result = f.api.prepare(f.token, f.root);
@@ -472,7 +186,7 @@ test("後段取得失敗は成功済み排他だけを逆順に全解放する",
  * @cleanup 合成境界のみ。実Docker・FilesystemへのEffectなし。
  * @boundary ERB-IT-014=Related 2 Blocks: 解放済み同Owner→終端Writer。
  */
-test("解放済みOwnerは同要求の終端だけを一度確定する", () => {
+test("解放済みOwnerは同要求の終端だけを一度確定する", async (t) => {
   for (const fault of [
     "normal",
     "false",
@@ -482,9 +196,10 @@ test("解放済みOwnerは同要求の終端だけを一度確定する", () => 
     "publication_unconfirmed",
     "publication_then_revoked",
   ] as const) {
-    const f = fixture(),
+    const f = await createDockerRestartFixture(t),
       p = f.api.prepare(f.token, f.root);
-    const initial = {
+    assert.equal(p.status, "prepared");
+    const initial: DockerRestartCheckpoint = {
       requestId: p.requestId,
       scopeSha256: p.scopeSha256,
       request: "not_issued",
@@ -508,12 +223,14 @@ test("解放済みOwnerは同要求の終端だけを一度確定する", () => 
       }),
       true,
     );
-    const technical = {
+    const technical: DockerEnvironmentResult<"restart"> = {
       requestId: p.requestId,
       status: "completed",
       reason: "docker_restart_settled",
       request: "confirmed",
       primaryFailure: null,
+      stopFailure: null,
+      startFailure: null,
       cleanupFailure: null,
       cleanupConfirmed: true,
       restartCompleted: true,
@@ -532,10 +249,8 @@ test("解放済みOwnerは同要求の終端だけを一度確定する", () => 
     const finalized = f.api.finalize(p.capability, technical);
     const target = f.operations[0];
     assert.ok(target?.kind === "docker_task");
-    const checkpoint = target.dockerRestart as unknown as {
-      cleanup: string;
-      result: { status: string } | null;
-    };
+    const checkpoint = target.dockerRestart;
+    assert.ok(checkpoint);
     if (fault !== "normal" && fault !== "false" && fault !== "throw") {
       assert.equal(finalized.status, "blocked");
       assert.equal(finalized.snapshotConfirmed, false);
@@ -577,8 +292,8 @@ test("解放済みOwnerは同要求の終端だけを一度確定する", () => 
  * @cleanup 合成境界のみ。実Docker・外部AI・FilesystemのEffectなし。
  * @boundary ERB-IT-014=Related 2 Blocks: 本番準備→状態・排他Adapter。
  */
-test("清掃済み別操作は再起動Scopeの完全一致を妨げない", () => {
-  const f = fixture(),
+test("清掃済み別操作は再起動Scopeの完全一致を妨げない", async (t) => {
+  const f = await createDockerRestartFixture(t),
     closed = f.operations[1];
   assert.ok(closed?.kind === "docker_task");
   Object.assign(closed, {
@@ -608,8 +323,8 @@ test("清掃済み別操作は再起動Scopeの完全一致を妨げない", () 
  * @cleanup 合成境界のみ。実Docker・外部AI・FilesystemのEffectなし。
  * @boundary ERB-IT-014=Related 2 Blocks: 本番準備→状態・排他Adapter。
  */
-test("元版変化後の解放falseでも一次失敗と全解放を保持する", () => {
-  const f = fixture();
+test("元版変化後の解放falseでも一次失敗と全解放を保持する", async (t) => {
+  const f = await createDockerRestartFixture(t);
   f.changeAtRead = true;
   f.releaseFault = "false";
   const result = f.api.prepare(f.token, f.root);
@@ -631,8 +346,8 @@ test("元版変化後の解放falseでも一次失敗と全解放を保持する
  * @cleanup 合成境界のみ。実Docker・外部AI・FilesystemのEffectなし。
  * @boundary ERB-IT-014=Related 2 Blocks: 本番準備→状態・排他Adapter。
  */
-test("元版変化後の解放throwでも一次失敗と全解放を保持する", () => {
-  const f = fixture();
+test("元版変化後の解放throwでも一次失敗と全解放を保持する", async (t) => {
+  const f = await createDockerRestartFixture(t);
   f.changeAtRead = true;
   f.releaseFault = "throw";
   const result = f.api.prepare(f.token, f.root);
@@ -655,14 +370,27 @@ test("元版変化後の解放throwでも一次失敗と全解放を保持する
  * @cleanup 合成境界のみ。実Docker・外部AI・FilesystemのEffectなし。
  * @boundary ERB-IT-014=Related 2 Blocks: 本番準備→状態・排他Adapter。
  */
-test("準備後の失効と元版差替えは保存前に拒否する", () => {
+test("準備後の失効と元版差替えは保存前に拒否する", async (t) => {
   for (const fault of ["owner", "revision"]) {
-    const f = fixture(),
+    const f = await createDockerRestartFixture(t),
       prepared = f.api.prepare(f.token, f.root);
+    assert.equal(prepared.status, "prepared");
     if (fault === "owner") f.ownerLive = false;
     else f.changeAtRead = true;
+    const before = structuredClone(f.operations);
     assert.equal(f.api.verify(prepared.capability), false);
+    assert.equal(
+      f.api.persist(prepared.capability, {
+        requestId: prepared.requestId,
+        scopeSha256: prepared.scopeSha256,
+        request: "not_issued",
+        cleanup: "not_required",
+        result: null,
+      }),
+      false,
+    );
     assert.equal(f.writes, 0);
+    assert.deepEqual(f.operations, before);
     f.api.release(prepared.capability);
   }
 });
@@ -677,11 +405,12 @@ test("準備後の失効と元版差替えは保存前に拒否する", () => {
  * @cleanup 合成境界のみ。実Docker・外部AI・FilesystemのEffectなし。
  * @boundary ERB-IT-014=Related 2 Blocks: 本番準備→状態・排他Adapter。
  */
-test("要求保存は同じ対象slotだけ更新し不明後に再発行しない", () => {
-  const f = fixture(),
+test("要求保存は同じ対象slotだけ更新し不明後に再発行しない", async (t) => {
+  const f = await createDockerRestartFixture(t),
     prepared = f.api.prepare(f.token, f.root);
+  assert.equal(prepared.status, "prepared");
   const otherBefore = JSON.stringify(f.operations[1]);
-  const value = {
+  const value: DockerRestartCheckpoint = {
     requestId: prepared.requestId,
     scopeSha256: prepared.scopeSha256,
     request: "not_issued",
@@ -700,8 +429,9 @@ test("要求保存は同じ対象slotだけ更新し不明後に再発行しな�
   assert.equal(f.api.release(prepared.capability), true);
 
   for (const fault of publicationFaults) {
-    const candidate = fixture();
+    const candidate = await createDockerRestartFixture(t);
     const p = candidate.api.prepare(candidate.token, candidate.root);
+    assert.equal(p.status, "prepared");
     const initial = {
       ...value,
       requestId: p.requestId,
@@ -709,7 +439,11 @@ test("要求保存は同じ対象slotだけ更新し不明後に再発行しな�
     };
     assert.equal(candidate.api.persist(p.capability, initial), true);
     const before = structuredClone(candidate.operations);
-    const checkpoint = { ...initial, request: "unknown", cleanup: "pending" };
+    const checkpoint: DockerRestartCheckpoint = {
+      ...initial,
+      request: "unknown",
+      cleanup: "pending",
+    };
     const writes = candidate.writes;
     candidate.writerFault = fault;
     assert.equal(candidate.api.persist(p.capability, checkpoint), false);
@@ -727,9 +461,9 @@ test("要求保存は同じ対象slotだけ更新し不明後に再発行しな�
 });
 
 /** 途中版の再確定が不明なら取得・発行へ進まず、後片付け結果だけを区別する。 @trace ERB-IT-014 */
-test("再起動途中版の再確定は保存だけが未確認の場合と失効・短期ロック不明を分ける", () => {
+test("再起動途中版の再確定は保存だけが未確認の場合と失効・短期ロック不明を分ける", async (t) => {
   for (const fault of publicationFaults) {
-    const f = fixture();
+    const f = await createDockerRestartFixture(t);
     f.interruptedPublication = true;
     f.writerFault = fault;
     const before = structuredClone(f.operations);
@@ -742,7 +476,7 @@ test("再起動途中版の再確定は保存だけが未確認の場合と失�
       result.cleanupFailure,
       cleanupConfirmed ? null : "docker_restart_cleanup_unconfirmed",
     );
-    assert.equal(result.capability, undefined);
+    assert.equal("capability" in result, false);
     assert.deepEqual(f.resumedPublications, [f.token]);
     assert.deepEqual(f.acquired, []);
     assert.deepEqual(f.released, []);
@@ -752,9 +486,9 @@ test("再起動途中版の再確定は保存だけが未確認の場合と失�
 });
 
 /** 後段の新規Lock残存を先行Lockの解放成功で消さない。 @trace ERB-IT-014 */
-test("再起動準備の後段初期化失敗は先行解放と未回収・Process停止を分離する", () => {
+test("再起動準備の後段初期化失敗は先行解放と未回収・Process停止を分離する", async (t) => {
   for (const descriptorClosed of [true, false]) {
-    const f = fixture();
+    const f = await createDockerRestartFixture(t);
     f.initializationFailure = {
       id: `home:${"b".repeat(64)}`,
       descriptorClosed,

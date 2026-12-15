@@ -1,22 +1,26 @@
 /**
- * RESTとMCPを既存のアクセス管理へ接続する。
+ * RESTとMCPを既存のアクセス管理へ接続し、確認済みのリポジトリと主体を実行操作へ結び付ける。
  * @packageDocumentation
- * @responsibility アクセス管理操作と現在許可されたRepositoryの実体を接続する。認可の判断・保存はAccess Managementが所有する。
+ * @responsibility アクセス管理操作と現在許可されたRepositoryの実体を接続する。実行操作に共通の保存先と主体を、単体ではManifestとGitのメール、共有では要求ごとの認可から解決する。Topic・Meetingの記録操作も同じ許可集合に結び、書込み前後の再確認と書込み後の不明を区別する。認可の判断・保存はAccess Managementが、処置自体は各操作が所有する。
+ * @trace ARCH-000006
  * @trace ARCH-000012
  * @trace ARCH-000013
  * @trace ARCH-000017
- * @boundary 通信受付の当該要求とAccess Management・Version Control。
+ * @boundary 通信受付の当該要求とAccess Management・Version Control・Document ModelのTopic／Meeting操作。
  */
 import { createHash, randomBytes } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import {
+  type AuthorizedRepository as AccessAuthorizedRepository,
   type AccountAccessPrincipal,
-  type AuthorizedRepository,
   type CurrentAccessOutcome,
   checkSharedRepositoryRegistration,
   type FilesystemStoreRoot,
   type ManagementOperationOutcome,
   type ManagementReadOutcome,
   observeSharedExecutionBinding,
+  observeSharedGitHubExecutionTarget,
   readCurrentAccess,
   readSharedAccessCandidates,
   registerRepository,
@@ -29,23 +33,61 @@ import {
   updateUserName,
   updateUserRole,
 } from "@qual-lab/crdd-access-management";
-import { readRepositoryManifest } from "@qual-lab/crdd-configuration-model";
-import { readExecutionStorageBinding } from "@qual-lab/crdd-execution-model";
 import {
+  type RepositoryManifest,
+  readRepositoryManifest,
+} from "@qual-lab/crdd-configuration-model";
+import {
+  createMeetingOperations,
+  createTopicOperations,
+  federateTopicMeetingRelations,
+  type MeetingOutcomeCommandResult,
+  type ProjectOperationRecord,
+  type ProjectOperationRecordKind,
+  readTopicMeetingList,
+  type TopicMeetingAccess,
+  type TopicMeetingListQuery,
+  type TopicMeetingListReadResult,
+  type TopicMeetingRelation,
+  type TopicMeetingWriteResult,
+  type TopicPromotionCommandResult,
+} from "@qual-lab/crdd-document-model";
+import {
+  ExecutionStorageBlockedError,
+  readExecutionStorageBinding,
+  type WorkRequester,
+  waitForWorkTimer,
+} from "@qual-lab/crdd-execution-model";
+import {
+  type GitRetrievalCredential,
   getRepository,
+  type Repository,
   readOriginHttpsRemote,
+  registerRepositoryLocalIgnore,
+  resolveVerifiedRepositoryRoot,
 } from "@qual-lab/crdd-version-control";
 import type {
   GitHostCommitIdentity,
   GitHostRuntime,
   ReadGitHost,
 } from "../git-host/host.ts";
-import { UUID_V4_SOURCE } from "../transport/parse-json.ts";
+import {
+  executeMeetingAction,
+  type MeetingTreatment,
+} from "../service/meeting.ts";
 import {
   deriveWorkObservationBinding,
+  observeDirectoryIdentity,
+  observeLocalGitPrincipal,
   type RepositoryScope,
   readDirectoryIdentity,
+  readLocalManifestBinding,
 } from "../service/scope.ts";
+import {
+  executeTopicAction,
+  type TopicPromotionAction,
+} from "../service/topic.ts";
+import { UUID_V4_SOURCE } from "../transport/parse-json.ts";
 import type { PublicLoginProvider } from "./login.ts";
 
 const accountSubject = new RegExp(
@@ -73,18 +115,11 @@ export type SharedAccessSession = Readonly<{
   readHostToken: (host: string) => string | null;
   readHostCommitIdentity?: (host: string) => GitHostCommitIdentity | null;
   readHostReference?: (host: string) => string | null;
+  readExecutionBindingId?: (host: string) => string | null;
   isCurrent?: () => boolean;
   observeClient?: (
     signal: AbortSignal,
   ) => Promise<"current" | "revoked" | "unavailable">;
-  openExecution?: (host: string) => SharedExecutionClientAccess | null;
-}>;
-
-export type SharedExecutionClientAccess = Readonly<{
-  accountId: string;
-  observePermission: NonNullable<GitHostRuntime["observePermission"]>;
-  close?: () => void;
-  revocationSignal?: AbortSignal;
 }>;
 
 /** 認可済みの共有Git送信にだけ渡せる、要求内で有効な本人資格。 */
@@ -109,11 +144,9 @@ export function createSharedAccessSession(
     readReference: (host: string) => string | null | undefined;
     readToken: ReadBoundHostValue<string | null>;
     readCommitIdentity?: ReadBoundHostValue<GitHostCommitIdentity | null>;
-    open?: ReadBoundHostValue<SharedExecutionClientAccess | null>;
   },
 ): SharedAccessSession {
-  const { readReference, readToken, readCommitIdentity, open, ...session } =
-    context;
+  const { readReference, readToken, readCommitIdentity, ...session } = context;
   const currentReference = (host: string) =>
     session.isCurrent() ? readReference(host) : null;
   return {
@@ -121,6 +154,12 @@ export function createSharedAccessSession(
     readHostToken(host) {
       const reference = currentReference(host);
       return reference ? readToken(host, reference) : null;
+    },
+    readExecutionBindingId(host) {
+      const reference = currentReference(host);
+      return reference && readToken(host, reference) !== null
+        ? reference
+        : null;
     },
     ...(readCommitIdentity && {
       readHostCommitIdentity(host: string) {
@@ -136,13 +175,20 @@ export function createSharedAccessSession(
           : null;
       },
     }),
-    ...(open && {
-      openExecution(host: string) {
-        const reference = currentReference(host);
-        return reference ? open(host, reference) : null;
-      },
-    }),
   };
+}
+
+/**
+ * 共有アクセスで確定した対象。Manifestは設定モデルで読み・検査した宣言。
+ * @trace ARCH-000013
+ */
+export type AuthorizedRepository =
+  AccessAuthorizedRepository<RepositoryManifest>;
+
+/** 登録Rootの現在のManifestを読み、宣言だけを返す。読めない・不正ならnull。 */
+function readRegisteredManifest(root: string): RepositoryManifest | null {
+  const read = readRepositoryManifest(root);
+  return read.status === "ready" ? read.manifest : null;
 }
 
 /** 受付時のManifestと比較し、差し替えと観測不能を区別する。 */
@@ -160,7 +206,7 @@ export function observeAuthorizedManifest(
 function observeSharedRepositoryDirectory(
   root: string,
   host: GitHostRuntime,
-  expectedName: string,
+  expectedName: string | null,
   repositoryScope: RepositoryScope,
   captureOriginConfiguration: boolean,
   readAdmittedOrigin?: () => string | null,
@@ -178,11 +224,17 @@ function observeSharedRepositoryDirectory(
     const remote = readOriginHttpsRemote(location.capability);
     return remote && sameDirectory() ? remote : null;
   };
+  const matchesOrigin = (address: string) => {
+    const name = host.readRepositoryName(address);
+    return (
+      sameDirectory() &&
+      name !== null &&
+      (expectedName === null || name === expectedName)
+    );
+  };
   const readOrigin = () => {
     const remote = readConfiguredOrigin();
-    return remote && host.readRepositoryName(remote) === expectedName
-      ? remote
-      : null;
+    return remote && matchesOrigin(remote) ? remote : null;
   };
   const captureOrigin = () =>
     captureOriginConfiguration && repositoryScope(root)
@@ -200,8 +252,6 @@ function observeSharedRepositoryDirectory(
             readAdmittedOrigin() === admittedAddress,
         }
       : captureOrigin();
-  const matchesOrigin = (address: string) =>
-    sameDirectory() && host.readRepositoryName(address) === expectedName;
   const matched = captured
     ? matchesOrigin(captured.address)
     : readOrigin() !== null;
@@ -218,6 +268,19 @@ function observeSharedRepositoryDirectory(
         bindCapturedOrigin() {
           const snapshot = captured;
           return () => readCaptured(snapshot);
+        },
+        observeCapturedOrigin(expected: string) {
+          // 呼出し側が保存ロックの外にいるときだけ、失効した観測を実Gitで取り直す。
+          const current = readCaptured(captured);
+          if (current)
+            return current === expected ? "current" : "target_changed";
+          if (!sameDirectory()) return "unavailable";
+          const next = captureOrigin();
+          const observed = readCaptured(next);
+          if (!observed) return "unavailable";
+          if (observed !== expected) return "target_changed";
+          captured = next;
+          return "current";
         },
         recheckOrigin() {
           if (captured?.configurationIsCurrent() === true)
@@ -327,13 +390,14 @@ export async function resolveSharedRepositories(
   const expiresAt = performance.now() + observationTimeMs;
   const observationTimeout = AbortSignal.timeout(observationTimeMs);
   const deadline = AbortSignal.any([signal, observationTimeout]);
-  const before = readSharedAccessCandidates(root, session.principal);
-  if (before.status === "unavailable" || deadline.aborted)
+  const read = readSharedAccessCandidates(root, session.principal);
+  if (read.status === "unavailable" || deadline.aborted)
     throw new Error("hosted_repository_access_unavailable");
-  if (before.status === "revoked") {
+  if (read.status === "revoked") {
     if (options?.rejectRevokedPrincipal) throw new BrowserPrincipalRejected();
     return null;
   }
+  const before = read.value;
   // 同期GitやAMの確認中はabort通知が遅れるため、経過時刻も確認する。
   const requestObservationIsCurrent = () =>
     !observationTimeout.aborted && performance.now() < expiresAt;
@@ -370,14 +434,14 @@ export async function resolveSharedRepositories(
     if (fresh.status === "revoked" && options?.rejectRevokedPrincipal)
       throw new BrowserPrincipalRejected();
     return (
-      fresh.status === "current" &&
+      fresh.status === "completed" &&
       (targetOnly
         ? JSON.stringify(
-            fresh.candidates.find(
+            fresh.value.candidates.find(
               (entry) => entry.repositoryId === repositoryId,
             ),
           ) === expected
-        : fresh.managementRevision === before.managementRevision) &&
+        : fresh.value.managementRevision === before.managementRevision) &&
       sessionCurrent()
     );
   };
@@ -454,12 +518,15 @@ export async function resolveSharedRepositories(
     candidates: checked,
     ...(targetOnly && { allowUnrelatedRevision: true as const }),
   };
-  const directories = resolveSharedAccessDirectories(
+  const resolved = resolveSharedAccessDirectories(
     root,
     session.principal,
     verified,
   );
-  if (!directories) throw new Error("hosted_repository_access_unavailable");
+  // 失効・変化・観測不能のいずれも、外部照会済みの結果を公開しない。
+  if (resolved.status !== "completed")
+    throw new Error("hosted_repository_access_unavailable");
+  const directories = resolved.value;
   const local = new Map<
     string,
     NonNullable<ReturnType<typeof observeSharedRepositoryDirectory>>
@@ -490,14 +557,19 @@ export async function resolveSharedRepositories(
   if (!inScope.length) return null;
   if (!sessionCurrent())
     throw new Error("hosted_repository_access_unavailable");
-  const access = resolveSharedAccessCollection(root, session.principal, {
-    ...verified,
-    candidates: inScope,
-  });
+  const access = resolveSharedAccessCollection(
+    root,
+    session.principal,
+    {
+      ...verified,
+      candidates: inScope,
+    },
+    readRegisteredManifest,
+  );
   if (access.status !== "completed" || !sessionCurrent())
     throw new Error("hosted_repository_access_unavailable");
   return {
-    repositories: access.repositories,
+    repositories: access.value.repositories,
     hostCredentialIsCurrent,
     signal: deadline,
     requestObservationIsCurrent,
@@ -557,6 +629,7 @@ export async function resolveSharedDevelopmentAccess(
     admittedRepository?: SharedRepositoryAccess;
     admitPublication?: true;
     admitCommit?: true;
+    admitRetrieval?: true;
   }>,
 ) {
   const current = () => !signal.aborted && session.isCurrent?.() !== false;
@@ -597,24 +670,72 @@ export async function resolveSharedDevelopmentAccess(
       ? hosted.readAuthorizedOrigin(selected)
       : null;
   const host = selected.hostedRepository.host;
+  const hostRuntime = session.readGitHost(host);
+  const retrievalAddress =
+    write && options?.admitRetrieval
+      ? hosted.readAuthorizedOrigin(selected)
+      : null;
+  const gitHost = retrievalAddress ? hostRuntime : undefined;
+  // 連携済みホストの厳密なHTTPS URL（ポート・利用者情報・クエリ・断片なし）だけを受ける。
+  const acceptsAddress = (address: string) => {
+    if (typeof address !== "string" || !gitHost) return false;
+    const url = URL.parse(address);
+    return (
+      url?.protocol === "https:" &&
+      url.hostname === host &&
+      url.port === "" &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash &&
+      url.href === address &&
+      typeof gitHost.readRepositoryName(address) === "string"
+    );
+  };
+  const observeBinding = bindSharedExecutionTarget(
+    root,
+    session.principal,
+    repositoryId,
+    selected,
+    () => hosted.sameDirectory(selected),
+  );
   return {
     ownerRoot: selected.root,
     repositoryBindingId: selected.repositoryBindingId,
+    repositoryRegistrationId: selected.repositoryRegistrationId,
     gitHostRepositoryIdentity: JSON.stringify(selected.hostedRepository),
     projectId: selected.manifest.projectId,
     canWrite: hosted.canWrite(repositoryId),
+    workDispatchUnavailable:
+      !hostRuntime?.observePermission ||
+      !hostRuntime.acceptsReference(selected.hostedRepository),
+    gitHubBindingId: hosted.hostCredentialIsCurrent(host)
+      ? (session.readExecutionBindingId?.(host) ?? null)
+      : null,
     readAdmittedOrigin: hosted.bindCapturedOrigin?.(selected),
-    observeBinding: bindSharedExecutionTarget(
-      root,
-      session.principal,
-      repositoryId,
-      selected,
-      () => hosted.sameDirectory(selected),
-    ),
+    observeBinding,
     authorize,
+    observeWriteAccess: (): WriteAccessObservation =>
+      authorize() ? "ready" : observeSharedWriteRefusal({ observeBinding }),
     commitIdentity:
       write && options?.admitCommit && hosted.hostCredentialIsCurrent(host)
         ? (session.readHostCommitIdentity?.(host) ?? null)
+        : null,
+    retrieval:
+      retrievalAddress && gitHost
+        ? ({
+            kind: "shared",
+            address: retrievalAddress,
+            acceptsAddress,
+            // 取得のたびに、宛先・現在の認可・連携の資格を確かめてから本人のトークンを返す。
+            readAccessToken: (requested: string) =>
+              acceptsAddress(requested) &&
+              current() &&
+              authorize() &&
+              hosted.hostCredentialIsCurrent(host)
+                ? session.readHostToken(host)
+                : null,
+          } satisfies GitRetrievalCredential)
         : null,
     publication: address
       ? {
@@ -646,12 +767,14 @@ function bindSharedExecutionTarget(
   return () => {
     try {
       const eligibility = observeSharedExecutionBinding(root, principal);
-      if (eligibility.status !== "current") return eligibility.status;
-      const candidate = eligibility.candidates.find(
+      if (eligibility.status !== "completed") return eligibility.status;
+      const candidate = eligibility.value.candidates.find(
         (entry) => entry.repositoryId === repositoryId,
       );
       if (!candidate) return "revoked";
       return candidate.repositoryBindingId === selected.repositoryBindingId &&
+        candidate.repositoryRegistrationId ===
+          selected.repositoryRegistrationId &&
         JSON.stringify(candidate.hostedRepository) === binding &&
         sameDirectory()
         ? "current"
@@ -662,215 +785,137 @@ function bindSharedExecutionTarget(
   };
 }
 
-/** 開始時の対象を固定し、後続の各外部照会を元の連携と実体に結び付ける。 @trace ARCH-000012 */
-export interface SharedExecutionAccess {
-  readonly ownerRoot: string;
-  readonly projectId: string;
-  readonly repositoryBindingId: string;
-  readonly gitHostRepositoryIdentity: string;
-  readonly principalId: string;
-  readonly host: string;
-  readonly observeBinding: () => SharedExecutionObservation;
-  readonly authorizedAtAdmission: () => boolean;
-  readonly authorizeRequest: () => boolean;
-  readonly requestObservationIsCurrent: () => boolean;
-  readonly observe: () => SharedExecutionObservation;
-  readonly observeTarget: () => boolean;
-  readonly observeCapturedTarget?: () => boolean;
-  readonly refresh: (
-    signal: AbortSignal,
-  ) => Promise<SharedExecutionObservation>;
-  readonly close: (() => void) | undefined;
-  readonly revocationSignal: AbortSignal | undefined;
-}
-
 /** 本文の受信と配送の間で別の登録先や実体へ読み替えないための結び付け。 */
-export type SharedRepositoryTarget = Pick<
-  SharedExecutionAccess,
-  | "ownerRoot"
-  | "projectId"
-  | "repositoryBindingId"
-  | "gitHostRepositoryIdentity"
->;
+export type SharedRepositoryTarget = Readonly<{
+  ownerRoot: string;
+  projectId: string;
+  repositoryBindingId: string;
+  gitHostRepositoryIdentity: string;
+}>;
 
-/** 今回選択した共有対象を、同じ登録・外部参照・ローカル実体・Projectに限定する。 */
-export function matchesSharedRepositoryTarget(
-  expected: SharedRepositoryTarget,
-  observed: SharedRepositoryTarget,
-): boolean {
-  return (
-    expected.ownerRoot === observed.ownerRoot &&
-    expected.projectId === observed.projectId &&
-    expected.repositoryBindingId === observed.repositoryBindingId &&
-    expected.gitHostRepositoryIdentity === observed.gitHostRepositoryIdentity
-  );
-}
+/** 共有Serverが保持する接続先設定。対話資格を持たない。 */
+export type SharedExecutionEnvironment = Readonly<{
+  readGitHost: ReadGitHost;
+  repositoryScope: RepositoryScope;
+}>;
+
+/** 受付済み試行を元のGitHub連携と現在の対象に結び付ける監視。 */
+export type SharedExecutionAccess = Readonly<{
+  observe: () => SharedExecutionObservation;
+  refresh: (signal: AbortSignal) => Promise<SharedExecutionObservation>;
+}>;
 
 /** 開始済みの実行へ、本人の対話資格とは別の監視を渡す。 @trace ARCH-000012 */
-export async function openSharedExecutionAccess(
+export function openSharedExecutionAccess(
   root: FilesystemStoreRoot,
-  session: SharedAccessSession,
-  repositoryId: string,
+  requester: Extract<WorkRequester, { kind: "shared" }>,
   {
-    projectId,
-    permission,
-  }: Readonly<{
-    projectId: string | null;
-    permission: "read" | "write";
-  }>,
-  signal: AbortSignal,
-  admittedRepository?: SharedRepositoryAccess,
-  options?: Readonly<{
-    captureOriginConfiguration: true;
-    readAdmittedOrigin?: () => string | null;
-    /** 本人・権限・登録・連携を確認したうえでの拒否でnullを返す時に呼ぶ。観測できない場合は呼ばない。 */
-    onRefused?: () => void;
-  }>,
-): Promise<SharedExecutionAccess | null> {
-  const { onRefused, ...resolution } = options ?? {};
-  const refuse = () => {
-    onRefused?.();
-    return null;
-  };
-  if ((permission !== "read" && permission !== "write") || signal.aborted)
-    return null;
-  if (session.isCurrent?.() === false) return refuse();
-  const initial =
-    admittedRepository ??
-    (await resolveSharedRepositories(
-      root,
-      session,
-      signal,
-      repositoryId,
-      permission,
-      { allowUnrelatedRevision: true, ...resolution },
-    ));
-  // 観測できない場合は例外になる。nullは本人の失効・連携なし・権限なしの確定した結果。
-  if (!initial) return refuse();
-  const selected = initial.repositories[0];
-  if (
-    selected?.repositoryId !== repositoryId ||
-    (permission === "write" && !initial.canWrite(repositoryId)) ||
-    (projectId !== null && selected.manifest.projectId !== projectId)
-  )
-    return refuse();
-  const captured = () => initial.readCapturedOrigin?.(selected) ?? null;
-  const readAuthorizedOrigin = options
-    ? captured
-    : () => initial.readAuthorizedOrigin(selected);
-  const address = initial.signal.aborted ? null : readAuthorizedOrigin();
-  if (!address) return null;
-  const host = selected.hostedRepository;
-  const gitHost = session.readGitHost(host.host);
-  if (!gitHost?.acceptsReference(host)) return refuse();
-  const binding = JSON.stringify(host);
-  const admittedManifest = JSON.stringify(selected.manifest);
-  const authorizedAtAdmission = () =>
-    session.isCurrent?.() !== false &&
-    session.principal.expiresAt > Date.now() &&
-    initial.hostCredentialIsCurrent(host.host);
-  if (
-    session.isCurrent?.() === false ||
-    session.principal.expiresAt <= Date.now()
-  )
-    return refuse();
-  // 連携のトークンだけが入れ替わった場合は、確定した拒否ではなく判定不能として扱う。
-  if (!authorizedAtAdmission()) return null;
-  const client = session.openExecution?.(host.host);
-  if (!client) return null;
-  const observeBinding = bindSharedExecutionTarget(
-    root,
-    session.principal,
     repositoryId,
-    selected,
-    () => initial.sameDirectory(selected),
+    directory,
+  }: Readonly<{ repositoryId: string; directory: string }>,
+  { readGitHost, repositoryScope }: SharedExecutionEnvironment,
+):
+  | { status: "current"; access: SharedExecutionAccess }
+  | { status: "revoked" | "unavailable" } {
+  const unavailable = { status: "unavailable" } as const;
+  const read = () =>
+    observeSharedGitHubExecutionTarget(
+      root,
+      {
+        userId: requester.principalId,
+        accountBindingId: requester.accountBindingId,
+        gitHubBindingId: requester.gitHubBindingId,
+      },
+      repositoryId,
+    );
+  const initial = read();
+  if (initial.status !== "completed") return initial;
+  const {
+    accountId,
+    hostedRepository: reference,
+    repositoryBindingId,
+    repositoryRegistrationId,
+    repositoryRoot,
+  } = initial.value;
+  // 同じRepository IDとRootでも、登録解除後に作り直された権限は旧試行に使わない。
+  if (
+    repositoryBindingId !== requester.repositoryBindingId ||
+    repositoryRegistrationId !== requester.repositoryRegistrationId
+  )
+    return { status: "revoked" };
+  if (repositoryRoot !== directory || !repositoryScope(directory))
+    return unavailable;
+  const host = readGitHost(reference.host);
+  const observePermission = host?.observePermission;
+  if (!host?.acceptsReference(reference) || !observePermission)
+    return unavailable;
+  const location = observeSharedRepositoryDirectory(
+    directory,
+    host,
+    null,
+    repositoryScope,
+    true,
   );
-  const observe = (): SharedExecutionObservation => {
-    if (client.revocationSignal?.aborted) return "revoked";
-    const current = observeBinding();
-    return client.revocationSignal?.aborted ? "revoked" : current;
-  };
-  const observeAdmittedOrigin = (
-    readOrigin: () => string | null,
+  const origin = location?.readCapturedOrigin();
+  const manifest = readRegisteredManifest(directory);
+  const repositoryName = origin && host.readRepositoryName(origin);
+  if (
+    !location ||
+    !origin ||
+    !repositoryName ||
+    manifest?.repositoryId !== repositoryId
+  )
+    return unavailable;
+  const manifestIdentity = JSON.stringify(manifest);
+  const target = { root: directory, manifest };
+  const referenceIdentity = JSON.stringify(reference);
+  const observeTarget = (
+    refreshOrigin: boolean,
   ): SharedExecutionObservation => {
-    const manifest = observeAuthorizedManifest(selected, admittedManifest);
-    if (manifest !== "current") return manifest;
-    const origin = readOrigin();
-    if (!origin) return "unavailable";
-    return origin === address ? "current" : "target_changed";
-  };
-  const readConfiguredOrigin = options
-    ? captured
-    : () => initial.readConfiguredOrigin(selected);
-  const authorizeRequest = () => {
     try {
+      const current = read();
+      if (current.status !== "completed") return current.status;
       if (
-        !authorizedAtAdmission() ||
-        initial.signal.aborted ||
-        observe() !== "current"
+        current.value.accountId !== accountId ||
+        current.value.repositoryRoot !== directory ||
+        current.value.repositoryBindingId !== repositoryBindingId ||
+        current.value.repositoryRegistrationId !== repositoryRegistrationId ||
+        JSON.stringify(current.value.hostedRepository) !== referenceIdentity
       )
-        return false;
-      return observeAdmittedOrigin(readAuthorizedOrigin) === "current";
+        return "target_changed";
+      if (refreshOrigin) {
+        const originStatus = location.observeCapturedOrigin(origin);
+        if (originStatus !== "current") return originStatus;
+      } else if (location.readCapturedOrigin() !== origin) return "unavailable";
+      return observeAuthorizedManifest(target, manifestIdentity);
     } catch {
-      return false;
+      return "unavailable";
     }
   };
+  const observe = () => observeTarget(false);
   const refresh = async (
     scope: AbortSignal,
   ): Promise<SharedExecutionObservation> => {
     try {
       if (scope.aborted) return "unavailable";
-      const before = observe();
+      const before = observeTarget(true);
       if (before !== "current") return before;
-      const observed = await client.observePermission({
-        reference: host,
-        accountId: client.accountId,
+      const observed = await observePermission({
+        reference,
+        accountId,
         signal: scope,
       });
       if (scope.aborted) return "unavailable";
-      const after = observe();
+      const after = observeTarget(true);
       if (after !== "current") return after;
       if (observed === "unavailable") return "unavailable";
-      if (
-        observed.permission !== "write" &&
-        !(permission === "read" && observed.permission === "read")
-      )
-        return "revoked";
-      const target = observeAdmittedOrigin(readConfiguredOrigin);
-      if (target !== "current") return target;
-      if (gitHost.readRepositoryName(address) !== observed.repositoryName)
-        return "target_changed";
-      return observe();
+      if (observed.repositoryName !== repositoryName) return "target_changed";
+      return observed.permission === "write" ? "current" : "revoked";
     } catch {
       return "unavailable";
     }
   };
-  const observeTarget = () => {
-    try {
-      if (observe() !== "current") return false;
-      return observeAdmittedOrigin(readConfiguredOrigin) === "current";
-    } catch {
-      return false;
-    }
-  };
-  return {
-    ownerRoot: selected.root,
-    projectId: selected.manifest.projectId,
-    repositoryBindingId: selected.repositoryBindingId,
-    gitHostRepositoryIdentity: binding,
-    principalId: session.principal.userId,
-    observeBinding,
-    authorizedAtAdmission,
-    authorizeRequest,
-    requestObservationIsCurrent: initial.requestObservationIsCurrent,
-    observe,
-    observeTarget,
-    ...(options && { observeCapturedTarget: observeTarget }),
-    host: host.host,
-    refresh,
-    close: client.close,
-    revocationSignal: client.revocationSignal,
-  };
+  return { status: "current", access: { observe, refresh } };
 }
 
 /** 共有Repositoryを、現在の管理主体自身に許可されたホストの対象へ結ぶ。 */
@@ -949,6 +994,11 @@ export async function registerSharedRepository(
           readOriginHttpsRemote(repository.capability) === remote,
       };
     },
+    // 登録はManifestがあり読めて、そのIDが要求と一致することだけをAMが確認する。文書の整合はCheckerが確認する。
+    (candidate) =>
+      candidate === directory && repositoryScope(directory)
+        ? readRegisteredManifest(directory)
+        : null,
   );
 }
 
@@ -1077,26 +1127,6 @@ export function executeManagementOperation(
 }
 
 /**
- * 現在の接続と公開可能な表示情報を接続画面へ投影する。
- * @responsibility 観測済みの認証状態と公開可能な表示情報を追加I/Oなしで形にする。
- * @trace ARCH-000012
- * @boundary 渡された接続に限定。資格や認可結果を公開しない。
- */
-export function createAccessViewResponse(
-  actionToken: string,
-  authenticated: boolean,
-  loginProviders?: readonly PublicLoginProvider[],
-): AccessViewResponse {
-  return Object.freeze({
-    contract: "crdd/workbench/view/v1",
-    view: "access",
-    actionToken,
-    authenticated,
-    ...(loginProviders && { loginProviders }),
-  });
-}
-
-/**
  * 共有モードの接続と管理だけを表示するModel。
  * @responsibility 未認証や内容未選択を架空のRepository主画面へ変換しない。
  * @trace ARCH-000012
@@ -1105,12 +1135,771 @@ export function createAccessViewResponse(
  * @invariant 認証済みかはauthenticatedで判定し、内容認可は一覧APIで別に判定する。
  * @boundary Workbench接続用JSONとCSR画面。
  * @security 入力済み鍵、Host Root、Verifierを保持しない。
- * @compatibility 現行client-model/v1内の追加variant。
+ * @compatibility contract `crdd/workbench/view`内の追加variant。
  */
 export type AccessViewResponse = Readonly<{
-  contract: "crdd/workbench/view/v1";
+  contract: "crdd/workbench/view";
   view: "access";
   actionToken: string;
   authenticated: boolean;
   loginProviders?: readonly PublicLoginProvider[];
 }>;
+
+/** 照合済みの保存先と主体、および初回保存の準備。 @trace ARCH-000012 */
+type WorkStorageTarget = Readonly<{
+  root: Readonly<{ directory: string }>;
+  principalId: string;
+  prepareDirectory: () => boolean;
+}>;
+
+/** HTTPのURLにないプロジェクトを、照合済みManifestから搬送する。 @trace ARCH-000012 */
+export type ResolvedWorkAccess = WorkStorageTarget &
+  Readonly<{
+    projectId: string;
+    /** 受付で試行とObjectiveに保存する開始者。 */
+    requester?: WorkRequester;
+    /** 共有対象の実行監視が未構成。対話の読み書き権限には使わない。 */
+    workDispatchUnavailable?: true;
+    sharedTarget?: SharedRepositoryTarget;
+    readAdmittedOrigin?: () => string | null;
+    publication?: SharedPublicationCredential | null;
+    /** 共有の取得（fetch・pull・子の取得）に使う本人の資格。単体では使わない。 */
+    retrieval?: GitRetrievalCredential | null;
+    commitIdentity?: GitHostCommitIdentity | null;
+    localTargetIsCurrent?: () => boolean;
+    /**
+     * 確認済みのルート・`.git`の実体とManifestが変わっていないことだけを見る軽い確認。
+     * Git配置の全走査はしない。保存I/Oの各段で使い、境界では `localTargetIsCurrent` を使う。
+     */
+    localTargetIsUnchanged?: () => boolean;
+    authorizeWorkWrite: () => boolean;
+    /** 受付時の対象または主体を明示的に否定できた場合だけ拒否とする。 */
+    observeWriteAccess?: () => WriteAccessObservation;
+    authorizeWorkRead: () => boolean;
+    canOfferWorkActions: () => boolean;
+  }>;
+
+/** 書込み再確認で、確定した拒否と確認できなかった状態を区別する。 */
+type WriteAccessObservation = "ready" | "denied" | "unavailable";
+
+/** 同じ対象と主体を解決するための入口情報。 @trace ARCH-000012 */
+export type WorkRequestScope =
+  | Readonly<{ kind: "local"; repository: Repository }>
+  | Readonly<{
+      kind: "shared";
+      root: FilesystemStoreRoot;
+      session: SharedAccessSession;
+    }>;
+
+/**
+ * 確定した保存先とサーバー所有の初回準備を定義操作へ渡す。
+ * @trace ARCH-000012
+ * @precondition 呼出し元が同じRepositoryの認可と正規ディレクトリを確認する。
+ */
+export function createWorkStorageTarget(
+  repository: Repository,
+  directory: string,
+  principalId: string,
+  authorize: () => boolean,
+): WorkStorageTarget {
+  return {
+    root: { directory },
+    principalId,
+    prepareDirectory: () =>
+      prepareRepositoryWorkDirectory(repository, authorize),
+  };
+}
+
+/**
+ * 管理された`.crdd/`と使い捨ての`.crdd-tmp/`を、この順にRepository Root直下だけに効く行（`/.crdd/`・`/.crdd-tmp/`）としてGitのローカル除外へ登録する。下位の同名Directory（例: `template/.crdd/`）は除外しない。
+ * @responsibility Serverが除外登録するRepository直下の領域を一か所で決め、一括登録をVersion Controlの既存操作へ委ねる。
+ * @trace ARCH-000012
+ * @input authorize: 要求者の現在の書込み可否。除外Fileの置換直前にもVersion Controlが確かめる。
+ * @returns 両方の行を対象とする一回の登録結果。
+ * @effect `.git/info/exclude`へRoot固定の行が未登録のときだけ追記する。既存行（先頭`/`のない旧形式の行を含む）は保持し、同じ行は重複させない。
+ * @failure 発行前拒否・発行後不明・回復参照は、一括登録の結果をそのまま返す。
+ * @concurrency 新しい排他を追加しない。両行をVersion Controlの既存排他で一度に確定する。
+ */
+export function registerRepositoryRuntimeIgnore(
+  repository: Repository,
+  authorize: () => boolean,
+) {
+  return registerRepositoryLocalIgnore(
+    repository,
+    [".crdd/", ".crdd-tmp/"],
+    authorize,
+  );
+}
+
+/**
+ * 初回の定義作成と作業領域登録で使う、同じローカルGit除外の準備。
+ * authorizeは要求者の現在の書込み可否で、除外Fileの書込み直前にVersion Controlが確かめる。
+ * @trace ARCH-000012
+ */
+export function prepareRepositoryWorkDirectory(
+  repository: Repository,
+  authorize: () => boolean,
+) {
+  const ignore = registerRepositoryRuntimeIgnore(repository, authorize);
+  if (ignore.status !== "registered")
+    throw new ExecutionStorageBlockedError({
+      ...ignore,
+      reason: "repository_runtime_data_ignore_registration_blocked",
+    });
+  return true;
+}
+
+/** `.git` の実体（ディレクトリまたはworktreeのファイル）を識別する。リンクと観測不能はnull。 */
+function observeGitEntryIdentity(root: string): string | null {
+  try {
+    const entry = fs.lstatSync(path.join(root, ".git"), { bigint: true });
+    if (entry.isSymbolicLink() || !(entry.isDirectory() || entry.isFile()))
+      return null;
+    return [
+      entry.isDirectory() ? "directory" : "file",
+      entry.dev,
+      entry.ino,
+      entry.birthtimeNs,
+    ].join(":");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 単体で作業領域を使えない理由。ManifestとGitのメールは、CRDDを使う前に利用者が整える。
+ * @trace ARCH-000012
+ */
+export type LocalWorkAccessDenial =
+  | "repository_manifest_missing"
+  | "git_principal_unavailable";
+
+/** 観測不能と、別の対象または認証できない本人をHTTPで区別する。 */
+export function observeLocalWorkAccess(
+  repository: Repository,
+  repositoryId: string | undefined,
+  signal?: AbortSignal,
+  options?: Readonly<{ distinguishUnobservableGitPrincipal: true }>,
+):
+  | { status: "ready"; repositoryId: string; access: ResolvedWorkAccess }
+  | { status: "denied"; reason?: LocalWorkAccessDenial }
+  | { status: "unavailable" } {
+  if (signal?.aborted) return { status: "denied" };
+  const root = resolveVerifiedRepositoryRoot(repository);
+  if (!root) return { status: "unavailable" };
+  const initial = readLocalManifestBinding(root, repositoryId);
+  if (initial.status === "missing")
+    return { status: "denied", reason: "repository_manifest_missing" };
+  if (initial.status !== "ready")
+    return { status: initial.status === "blocked" ? "unavailable" : "denied" };
+  const principal = observeLocalGitPrincipal(repository);
+  if (
+    principal.status === "unknown" &&
+    options?.distinguishUnobservableGitPrincipal
+  )
+    return { status: "unavailable" };
+  const principalId =
+    principal.status === "read" ? principal.principalId : null;
+  if (!principalId)
+    return { status: "denied", reason: "git_principal_unavailable" };
+  const { projectId } = initial.manifest;
+  const localTargetIsCurrent = () =>
+    resolveVerifiedRepositoryRoot(repository) === root && initial.isCurrent();
+  // 識別を確認済みのルートに結び付ける。取れなければ軽い確認は常に失敗する。
+  const rootIdentity = observeDirectoryIdentity(root);
+  const gitIdentity = observeGitEntryIdentity(root);
+  const localTargetIsUnchanged = () =>
+    rootIdentity !== null &&
+    gitIdentity !== null &&
+    observeDirectoryIdentity(root) === rootIdentity &&
+    observeGitEntryIdentity(root) === gitIdentity &&
+    initial.isCurrent();
+  const current = () => !signal?.aborted && localTargetIsCurrent();
+  return {
+    status: "ready",
+    repositoryId: initial.manifest.repositoryId,
+    access: {
+      ...createWorkStorageTarget(repository, root, principalId, current),
+      projectId,
+      requester: { kind: "local", principalId },
+      localTargetIsCurrent,
+      localTargetIsUnchanged,
+      authorizeWorkWrite: current,
+      observeWriteAccess: () => (current() ? "ready" : "unavailable"),
+      authorizeWorkRead: current,
+      canOfferWorkActions: current,
+    },
+  };
+}
+
+/** 単体の活動・マイルストーン・記録を、同じManifestとGitの本人へ結び付ける。 @trace ARCH-000012 */
+export function observeLocalContentAccess(
+  repository: Repository,
+  repositoryId: string | undefined,
+  signal: AbortSignal,
+) {
+  const observed = observeLocalWorkAccess(repository, repositoryId, signal, {
+    distinguishUnobservableGitPrincipal: true,
+  });
+  if (observed.status !== "ready") return observed;
+  const { access } = observed;
+  if (!access.authorizeWorkRead() || access.localTargetIsUnchanged?.() !== true)
+    return { status: "unavailable" } as const;
+  const observeWriteAccess = (): WriteAccessObservation => {
+    if (!access.authorizeWorkRead()) return "unavailable";
+    const principal = observeLocalGitPrincipal(repository);
+    if (
+      principal.status === "unknown" ||
+      access.localTargetIsUnchanged?.() !== true ||
+      signal.aborted
+    )
+      return "unavailable";
+    return principal.principalId === access.principalId ? "ready" : "denied";
+  };
+  return {
+    status: "ready",
+    ownerRoot: access.root.directory,
+    repositoryId: observed.repositoryId,
+    projectId: access.projectId,
+    observeWriteAccess,
+    authorize: () => observeWriteAccess() === "ready",
+  } as const;
+}
+
+/**
+ * 共有で要求ごとに受け入れる本人の資格。送信（push）・名義（commit。マージ・プルの名義を含む）・取得（retrieval）。
+ * @trace ARCH-000012
+ */
+export type WorkGitAction = "push" | "commit" | "retrieval";
+
+/** 外部権限の照会は保存ロックの前に完了する。 @trace ARCH-000012 */
+export async function resolveSharedWorkAccess(
+  root: FilesystemStoreRoot,
+  session: SharedAccessSession,
+  repositoryId: string,
+  write: boolean,
+  signal: AbortSignal,
+  gitActions: readonly WorkGitAction[] = [],
+): Promise<ResolvedWorkAccess | null> {
+  const push = gitActions.includes("push");
+  const commit = gitActions.includes("commit");
+  const retrieval = gitActions.includes("retrieval");
+  const access = await resolveSharedDevelopmentAccess(
+    root,
+    session,
+    repositoryId,
+    write,
+    signal,
+    {
+      reuseOriginConfiguration: true,
+      ...(push && { admitPublication: true }),
+      ...(commit && { admitCommit: true }),
+      ...(retrieval && { admitRetrieval: true }),
+    },
+  );
+  if (!access || signal.aborted) return null;
+  const repository = getRepository(access.ownerRoot);
+  if (repository.status !== "completed")
+    throw new Error("execution_definition_repository_unavailable");
+  const current = () =>
+    !signal.aborted &&
+    resolveVerifiedRepositoryRoot(repository.capability) === access.ownerRoot &&
+    access.authorize();
+  return {
+    ...createWorkStorageTarget(
+      repository.capability,
+      access.ownerRoot,
+      session.principal.userId,
+      current,
+    ),
+    projectId: access.projectId,
+    ...(access.workDispatchUnavailable && {
+      workDispatchUnavailable: true as const,
+    }),
+    ...(access.gitHubBindingId && {
+      requester: {
+        kind: "shared" as const,
+        principalId: session.principal.userId,
+        accountBindingId: session.principal.accountBindingId,
+        gitHubBindingId: access.gitHubBindingId,
+        repositoryBindingId: access.repositoryBindingId,
+        repositoryRegistrationId: access.repositoryRegistrationId,
+      },
+    }),
+    ...(push && { publication: access.publication }),
+    ...(commit && { commitIdentity: access.commitIdentity }),
+    ...(retrieval && { retrieval: access.retrieval }),
+    ...(access.readAdmittedOrigin && {
+      readAdmittedOrigin: access.readAdmittedOrigin,
+    }),
+    sharedTarget: {
+      ownerRoot: access.ownerRoot,
+      projectId: access.projectId,
+      repositoryBindingId: access.repositoryBindingId,
+      gitHostRepositoryIdentity: access.gitHostRepositoryIdentity,
+    },
+    authorizeWorkWrite: () => write && current(),
+    observeWriteAccess: () =>
+      !write
+        ? "denied"
+        : current()
+          ? "ready"
+          : observeSharedWriteRefusal(access),
+    authorizeWorkRead: () => !write && current(),
+    // Read requests may display a capability without acquiring write authority.
+    canOfferWorkActions: () => access.canWrite && current(),
+  };
+}
+
+/**
+ * ローカルの状態または共有のGitホスト照会から、現在の要求の権限を評価する。
+ * 許可・拒否・観測不能を分け、Gitホスト未連携は専用の例外を伝播する。
+ * 取消は入口と返す権限の再確認に使う。許可だけで対象を変更しない。
+ * @trace ARCH-000012
+ */
+export async function evaluateWorkRequestPermission(
+  scope: WorkRequestScope,
+  repositoryId: string,
+  write: boolean,
+  signal: AbortSignal,
+  gitActions: readonly WorkGitAction[] = [],
+  listenerIsCurrent?: () => boolean,
+) {
+  const bindListener = (access: ResolvedWorkAccess): ResolvedWorkAccess =>
+    listenerIsCurrent
+      ? {
+          ...access,
+          authorizeWorkWrite: () =>
+            listenerIsCurrent() && access.authorizeWorkWrite(),
+          observeWriteAccess: () =>
+            listenerIsCurrent()
+              ? (access.observeWriteAccess?.() ?? "unavailable")
+              : "unavailable",
+          authorizeWorkRead: () =>
+            listenerIsCurrent() && access.authorizeWorkRead(),
+          canOfferWorkActions: () =>
+            listenerIsCurrent() && access.canOfferWorkActions(),
+        }
+      : access;
+  if (listenerIsCurrent && !listenerIsCurrent())
+    return { status: "denied", reason: undefined } as const;
+  if (scope.kind === "local") {
+    const observed = observeLocalWorkAccess(
+      scope.repository,
+      repositoryId,
+      signal,
+    );
+    return observed.status === "ready"
+      ? { ...observed, access: bindListener(observed.access) }
+      : observed;
+  }
+  try {
+    const access = await resolveSharedWorkAccess(
+      scope.root,
+      scope.session,
+      repositoryId,
+      write,
+      signal,
+      gitActions,
+    );
+    return access
+      ? ({ status: "ready", access: bindListener(access) } as const)
+      : ({ status: "denied", reason: undefined } as const);
+  } catch (error) {
+    if (error instanceof GitHostLinkRequired) throw error;
+    return { status: "unavailable" } as const;
+  }
+}
+
+/** TopicとMeetingが共用する種別確定済みの書込み入力。 @trace ARCH-000006 */
+export type RecordWriteCommand =
+  | Readonly<{
+      operation: "create";
+      input: Parameters<TopicMeetingAccess["topic"]["create"]>[0];
+    }>
+  | Readonly<{
+      operation: "update";
+      input: Parameters<TopicMeetingAccess["topic"]["update"]>[0];
+    }>
+  | Readonly<{
+      operation: "delete";
+      input: Parameters<TopicMeetingAccess["topic"]["delete"]>[0];
+    }>;
+
+export type RecordAction =
+  | { kind: ProjectOperationRecordKind; command: RecordWriteCommand }
+  | { kind: "topic"; command: TopicPromotionAction }
+  | { kind: "meeting"; command: MeetingTreatment };
+type RecordReadAccess = Readonly<{
+  access: TopicMeetingAccess;
+  repositoryId: string;
+  writable: boolean;
+  verify?: () => void;
+  repositoryOnly?: true;
+}>;
+
+type RecordWriteResult =
+  | TopicMeetingWriteResult
+  | TopicPromotionCommandResult
+  | MeetingOutcomeCommandResult
+  | {
+      status: "unavailable";
+      reason: "record_publication_unconfirmed";
+      effectState: "unknown";
+    }
+  | null;
+
+/** 通信が渡す一覧の対象、ページと絞込み。 */
+type RecordListInput = {
+  kind: ProjectOperationRecordKind;
+  cursor?: string;
+  limit?: number;
+  query?: TopicMeetingListQuery;
+};
+
+/** 通信から使う、対象決定済みの記録操作。 @trace ARCH-000012 */
+export interface RecordOperations {
+  write(action: RecordAction): Promise<RecordWriteResult>;
+  list(input: RecordListInput): Promise<TopicMeetingListReadResult>;
+  get(
+    kind: ProjectOperationRecordKind,
+    id: string,
+    includeAccess?: boolean,
+  ): Promise<RecordReadResult | null>;
+}
+
+interface RecordReadResult {
+  readonly status: "completed" | "not_found";
+  readonly record: ProjectOperationRecord | null;
+  readonly markdown: string | null;
+  readonly relations: readonly TopicMeetingRelation[];
+  readonly repositoryId?: string;
+  readonly writable?: boolean;
+  readonly relationScope?: "repository";
+}
+
+function verifySharedRecordAccess(
+  hosted: SharedRepositoryAccess,
+  selected: AuthorizedRepository,
+) {
+  if (observeAuthorizedManifest(selected) !== "current")
+    throw new Error("topic_meeting_access_unavailable");
+  hosted.assertCurrent([selected]);
+}
+
+function createRecordOperations(
+  signal: AbortSignal,
+  prepare: (
+    detail: boolean,
+  ) => RecordReadAccess | null | Promise<RecordReadAccess | null>,
+  write: RecordOperations["write"],
+): RecordOperations {
+  return {
+    write,
+    async list(input: RecordListInput) {
+      let verify: (() => void) | undefined;
+      const result = await readTopicMeetingList(
+        input,
+        {
+          resolve: async () => {
+            const chosen = await prepare(false);
+            verify = chosen?.verify;
+            return chosen?.access ?? null;
+          },
+        },
+        signal,
+      );
+      if (result.status === "complete") verify?.();
+      return result;
+    },
+    async get(
+      kind: ProjectOperationRecordKind,
+      id: string,
+      includeAccess = false,
+    ) {
+      const chosen = await prepare(includeAccess);
+      if (!chosen || signal.aborted) return null;
+      const observed = chosen.access[kind].getDocumentWithRelations(id);
+      const document = observed?.document;
+      const result = {
+        status: document ? ("completed" as const) : ("not_found" as const),
+        record: document?.record ?? null,
+        markdown: document?.markdown ?? null,
+        relations: observed?.relations ?? [],
+        ...(includeAccess && {
+          repositoryId: chosen.repositoryId,
+          writable: chosen.writable,
+        }),
+        ...(chosen.repositoryOnly
+          ? { relationScope: "repository" as const }
+          : {}),
+      };
+      chosen.verify?.();
+      return result;
+    },
+  };
+}
+
+/** 固定する記録の書込み先と、受付時の認可を照合し直す入口。 @trace ARCH-000012 */
+export type RecordWriteAccess = Readonly<{
+  ownerRoot: string;
+  projectId: string;
+  authorize(): boolean;
+  observeWriteAccess(): WriteAccessObservation;
+}>;
+
+function observeSharedWriteRefusal(access: {
+  observeBinding(): SharedExecutionObservation;
+}): WriteAccessObservation {
+  const binding = access.observeBinding();
+  return binding === "revoked" ? "denied" : "unavailable";
+}
+
+/** 起動リポジトリのManifestと本人を一要求に固定する。 @trace ARCH-000012 */
+export function resolveLocalRecordAccess(
+  root: string,
+  repositoryId: string | undefined,
+  signal: AbortSignal,
+) {
+  if (signal.aborted) return { status: "denied" } as const;
+  const verified = getRepository(root);
+  if (verified.status !== "completed")
+    return { status: "unavailable" } as const;
+  const access = observeLocalContentAccess(
+    verified.capability,
+    repositoryId,
+    signal,
+  );
+  return access.status === "ready" && access.ownerRoot !== root
+    ? ({ status: "unavailable" } as const)
+    : access;
+}
+
+function verifyRecordWriteAccess(
+  access: RecordWriteAccess,
+  signal: AbortSignal,
+) {
+  if (signal.aborted || !access.authorize())
+    throw new Error("topic_meeting_access_unavailable");
+}
+
+/** 起動リポジトリの既存文書操作だけに接続する。 @trace ARCH-000012 */
+export function createLocalRecordOperations(
+  root: string,
+  repositoryId: string | undefined,
+  signal: AbortSignal,
+  admittedWrite?: RecordWriteAccess,
+): RecordOperations {
+  const resolve = () => {
+    const access = resolveLocalRecordAccess(root, repositoryId, signal);
+    return access.status === "ready" ? access : null;
+  };
+  return createRecordOperations(
+    signal,
+    () => {
+      const selected = resolve();
+      return (
+        selected && {
+          access: {
+            topic: createTopicOperations(root, selected.projectId),
+            meeting: createMeetingOperations(root, selected.projectId),
+          },
+          verify: () => verifyRecordWriteAccess(selected, signal),
+          repositoryId: selected.repositoryId,
+          writable: true,
+        }
+      );
+    },
+    async (action) => {
+      const selected = admittedWrite ?? resolve();
+      return selected
+        ? writeVerifiedRecord(
+            root,
+            selected.projectId,
+            () => verifyRecordWriteAccess(selected, signal),
+            action,
+          )
+        : null;
+    },
+  );
+}
+
+/** 指定した共有Repositoryの記録操作を、読み書き別の認可に結び付ける。 */
+export function createSharedRecordOperations(
+  root: FilesystemStoreRoot,
+  session: SharedAccessSession,
+  repositoryId: string,
+  signal: AbortSignal,
+  admittedWrite?: RecordWriteAccess,
+): RecordOperations {
+  const prepare = async () => {
+    const hosted = await resolveSharedRepositories(
+      root,
+      session,
+      signal,
+      repositoryId,
+    );
+    if (signal.aborted) return null;
+    const selected = hosted?.repositories[0];
+    if (!hosted || !selected) return null;
+    hosted.assertDirectory(selected);
+    const access = resolveTopicMeetingAccess(
+      [selected],
+      repositoryId,
+      hosted.signal,
+      "topic_meeting_access_unavailable",
+    );
+    return access
+      ? {
+          access,
+          repositoryId,
+          writable: hosted.canWrite(repositoryId),
+          repositoryOnly: true as const,
+          verify: () => verifySharedRecordAccess(hosted, selected),
+        }
+      : null;
+  };
+  return createRecordOperations(signal, prepare, (action) => {
+    if (!admittedWrite)
+      return executeSharedRecordWrite(
+        root,
+        session,
+        repositoryId,
+        signal,
+        action,
+      );
+    return writeVerifiedRecord(
+      admittedWrite.ownerRoot,
+      admittedWrite.projectId,
+      () => verifyRecordWriteAccess(admittedWrite, signal),
+      action,
+    );
+  });
+}
+
+/**
+ * 今回の許可集合から指定先のTopic／Meeting操作を構成する。
+ * @responsibility Relationと保存Ownerを同じ認可集合へ結合する。
+ * @trace ARCH-000006
+ * @trace ARCH-000012
+ * @trace ARCH-000013
+ * @input 今回AM確認済み集合、明示ID、所有Signal、既存入口の固定拒否理由。
+ * @returns 指定先のDomain操作またはnull。
+ * @precondition 各入口が現在の許可集合を得て、用途固有の最終確認を行う。
+ * @postcondition Relationは同Projectの今回許可対象だけ。
+ * @effect 検証済みRootから既存Domain操作を構成する。
+ * @failure 取消・Root不明は固定例外。
+ * @invariant 操作構成を次要求の認可証明として保持しない。
+ * @boundary 今回のAM集合と既存Domain操作。
+ * @security Root・資格を公開結果へ渡さない。
+ * @concurrency AMを再取得せず同じ短命集合を使う。
+ */
+export function resolveTopicMeetingAccess(
+  repositories: readonly Pick<
+    AuthorizedRepository,
+    "repositoryId" | "manifest" | "root"
+  >[],
+  repositoryId: string,
+  signal: AbortSignal,
+  unavailableReason:
+    | "workbench_local_records_unavailable"
+    | "topic_meeting_access_unavailable",
+): TopicMeetingAccess | null {
+  const selected = repositories.find(
+    (entry) => entry.repositoryId === repositoryId,
+  );
+  if (!selected) return null;
+  const sources = repositories
+    .filter((entry) => entry.manifest.projectId === selected.manifest.projectId)
+    .map((entry) => {
+      if (signal.aborted) throw new Error(unavailableReason);
+      return {
+        repositoryId: entry.repositoryId,
+        projectId: entry.manifest.projectId,
+        application: {
+          topic: createTopicOperations(entry.root, entry.manifest.projectId),
+          meeting: createMeetingOperations(
+            entry.root,
+            entry.manifest.projectId,
+          ),
+        },
+      };
+    });
+  if (signal.aborted) throw new Error(unavailableReason);
+  return federateTopicMeetingRelations(repositoryId, sources);
+}
+
+/** 正式な文書操作への一度の配送。 */
+export function executeRecordWrite(
+  access: TopicMeetingAccess,
+  { kind, command }: RecordAction,
+) {
+  if (command.operation === "promote")
+    return executeTopicAction(access.topic, command);
+  if (command.operation === "treat-outcome")
+    return executeMeetingAction(access.meeting, command);
+  return kind === "topic"
+    ? executeTopicAction(access.topic, command)
+    : executeMeetingAction(access.meeting, command);
+}
+
+/** 外部照会はLock外。Lock内で行うのはローカルの現在確認だけ。 */
+async function executeSharedRecordWrite(
+  root: FilesystemStoreRoot,
+  session: SharedAccessSession,
+  repositoryId: string,
+  signal: AbortSignal,
+  action: RecordAction,
+) {
+  const hosted = await resolveSharedRepositories(
+    root,
+    session,
+    signal,
+    repositoryId,
+    "write",
+  );
+  if (signal.aborted) return null;
+  const selected = hosted?.repositories[0];
+  if (!hosted || !selected) return null;
+  const verify = () => verifySharedRecordAccess(hosted, selected);
+  hosted.assertDirectory(selected);
+  return writeVerifiedRecord(
+    selected.root,
+    selected.manifest.projectId,
+    verify,
+    action,
+  );
+}
+
+async function writeVerifiedRecord(
+  root: string,
+  projectId: string,
+  verify: () => void,
+  action: RecordAction,
+) {
+  let publicationAttempted = false;
+  const beforeWrite = (phase: "stage" | "publish") => {
+    verify();
+    if (phase === "publish") publicationAttempted = true;
+  };
+  try {
+    const access = {
+      topic: createTopicOperations(root, projectId, beforeWrite),
+      meeting: createMeetingOperations(root, projectId, beforeWrite),
+    };
+    const result = executeRecordWrite(access, action);
+    // 同期保存中に到着した切断を受け、現在の認可を再照合してから結果を公開する。
+    if (publicationAttempted) await waitForWorkTimer(0);
+    verify();
+    return result;
+  } catch (error) {
+    if (!publicationAttempted && !(error instanceof AggregateError))
+      throw error;
+    // Effect発行後は、認可を失っても無保存や巻戻しとは扱わない。
+    return {
+      status: "unavailable" as const,
+      reason: "record_publication_unconfirmed" as const,
+      effectState: "unknown" as const,
+    };
+  }
+}

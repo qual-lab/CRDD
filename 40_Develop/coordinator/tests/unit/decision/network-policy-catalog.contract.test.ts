@@ -1,60 +1,61 @@
 /**
- * Repository追加通信先の開始時捕捉とTask内固定を確認する。
- * @responsibility Domain読取りと技術Policy構成を分離し、上位にDI正本を複製しない。
+ * Repository追加通信先の読取りごとの値の固定を確認する。
+ * @responsibility 環境が渡す設定読取りと技術Policy構成を分離し、上位にDI正本を複製しない。
  * @trace ERB-UT-023
  * @level UT
- * @scope 対象ディレクトリ選択と設定Readerだけ有限化。実AI・Docker・保存操作なし。
+ * @scope 対象ディレクトリ選択と環境の設定読取りだけ有限化。実AI・Docker・保存操作なし。
  * @boundary この試験は通信強制やHost名の技術検査を主張しない。
  * @packageDocumentation
  */
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import test from "node:test";
-import * as domain from "@qual-lab/crdd-configuration-model";
-import * as versionControl from "@qual-lab/crdd-version-control";
+import { createRepositoryEnvironment } from "../../../src/lifecycle/environment.ts";
 
 /**
- * 開始時に追加Hostを一回捕捉し、変更は次Taskから適用する。
- * @responsibility Domain由来の設定を再利用や旧値fallbackへ変換しない。
+ * 取得済みの追加通信先を保持し、次の読取りで変更を反映する。
+ * @responsibility 環境から読んだ設定を再利用や旧値fallbackへ変換しない。
  * @trace ERB-UT-023
  * @precondition Readerは合成Rootだけを受け付ける。
  * @stimulus 元配列の後発変更、次の読取り、読取り失敗。
  * @observation Reader回数、元Snapshotと更新後Snapshot。
  * @oracle 不変配列・次回更新・読取り失敗の明示拒否。
- * @cleanup Module代役を試験終了時に解除する。
+ * @cleanup N/A: 局所値だけ。
  * @boundary Process内の値搬送。通信制限はDI試験が所有する。
  */
-test("Taskの追加Hostは開始時に捕捉し次Taskだけが変更を採用する", async (t) => {
-  const root = Object.freeze({
-    fixture: "selected_repository",
-  }) as unknown as versionControl.Repository;
+test("追加通信先は読取りごとに固定し次の読取りで変更を反映する", async () => {
   const directory = "selected-repository-directory";
   const hosts = ["pypi.org", "registry.npmjs.org"];
   let unavailable = false,
-    reads = 0;
-  t.mock.module("@qual-lab/crdd-version-control", {
-    namedExports: {
-      ...versionControl,
-      resolveVerifiedRepositoryRoot(current: unknown) {
-        assert.equal(current, root);
-        return directory;
-      },
+    reads = 0,
+    observations = 0;
+  // 対象ディレクトリの選択だけを有限化した環境。Rootは呼出しごとに観測する。
+  const unused = () => assert.fail("unused_repository_operation");
+  const root = createRepositoryEnvironment({
+    directory,
+    observeRoot: () => {
+      observations++;
+      return directory;
     },
-  });
-  t.mock.module("@qual-lab/crdd-configuration-model", {
-    namedExports: {
-      ...domain,
-      readNetworkPolicy(current: unknown) {
-        reads++;
-        assert.equal(current, directory);
-        return unavailable
-          ? { status: "blocked", reason: "synthetic_read_unavailable" }
-          : { status: "ready", policy: { version: 1, allowedHosts: hosts } };
-      },
+    observePlacement: unused,
+    readRevision: unused,
+    readSnapshot: unused,
+    readLocation: unused,
+    workspaceTreeDirectory: unused,
+    assessWorkspace: unused,
+    readManifest: unused,
+    readNetworkPolicy(current: unknown) {
+      reads++;
+      assert.equal(current, directory);
+      return unavailable
+        ? { status: "blocked", reason: "synthetic_read_unavailable" }
+        : { status: "ready", allowedHosts: hosts };
     },
-  });
+    readAiSelection: unused,
+    readExecutionIntelligenceConfig: unused,
+    readCoordinatorConfig: unused,
+  } as unknown as Parameters<typeof createRepositoryEnvironment>[0]);
   const { readRepositoryNetworkHosts } = await import(
-    "../../../src/lifecycle/external-send-policy.ts"
+    "../../../src/lifecycle/selection.ts"
   );
   const first = readRepositoryNetworkHosts(root);
   assert.equal(first.status, "ready");
@@ -74,14 +75,5 @@ test("Taskの追加Hostは開始時に捕捉し次Taskだけが変更を採用�
     reason: "synthetic_read_unavailable",
   });
   assert.equal(reads, 3);
-  assert.doesNotMatch(
-    fs.readFileSync(
-      new URL(
-        "../../../src/lifecycle/external-send-policy.ts",
-        import.meta.url,
-      ),
-      "utf8",
-    ),
-    /docker-isolation/u,
-  );
+  assert.equal(observations, 3);
 });

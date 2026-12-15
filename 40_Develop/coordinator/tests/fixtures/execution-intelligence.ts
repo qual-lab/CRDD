@@ -1,50 +1,139 @@
 /**
- * 活動表示用の合成実行をEI公開操作で保存する。
+ * AI履歴の試験用に、Coordinatorが記録する形の試行と段をEI公開操作で保存する。
  * @packageDocumentation
- * @responsibility Activity IDと明示Task診断を試験入力へ結合し、実AI観測や新しい認可を生成しない。
+ * @responsibility 固定の時刻・分類値で試行（Group）と段（実行）を作り、実AI観測や新しい認可を生成しない。
  * @trace PPR-IT-012
  * @level IT
- * @scope Coordinator／Workbench／MCPが所有する新品Repositoryの履歴。
+ * @scope Coordinatorが所有する新品Repositoryの履歴。
  * @boundary 親試験が確定したRootへだけ保存し、その親の終了hookが資源を回収する。
  */
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import {
-  createExecution,
   completeExecution,
-  type Execution,
+  completeGroup,
+  createExecution,
+  createGroup,
 } from "@qual-lab/crdd-execution-intelligence";
-import type { Repository } from "@qual-lab/crdd-version-control";
 import { getExecutionIntelligenceStore } from "../../src/lifecycle/host.ts";
-/** 外部Activity契約の固定IDを、EIの不透明IDから独立に算出する。
+import type { TestRepository } from "../support/git-repository.ts";
+import { testEnvironmentOf } from "../support/repository-environment.ts";
+
+/** 合成の段。未指定の終了は開いたままの段として残す。 */
+export type FixtureStage = Readonly<{
+  role: "executor" | "reviewer";
+  round: number;
+  provider?: string;
+  model?: string;
+  reasoningEffort?: string;
+  startedAt: string;
+  end?: Readonly<{
+    endedAt: string;
+    elapsedMs: number;
+    status: "completed" | "blocked" | "cancelled";
+    failureCategory?: string;
+  }>;
+}>;
+
+/** 合成の試行。未指定の終了は開いたままの試行として残す。 */
+export type FixtureAttempt = Readonly<{
+  projectId?: string;
+  attemptId: string;
+  taskId: string;
+  objectiveId: string | null;
+  startedAt: string;
+  end?: Readonly<{
+    endedAt: string;
+    status: "completed" | "failed" | "cancelled";
+  }>;
+  stages: readonly FixtureStage[];
+}>;
+
+/**
+ * 親の新品Repositoryへ試行と段を保存し、拒否をfixture失敗として返す。
  * @trace PPR-IT-012
  */
-export function activityId(executionId: string): string {
-  return `execution-${createHash("sha256").update(executionId).digest("hex")}`;
-}
-/** 親の新品Repositoryに合成実行と最終Task診断を保存し、拒否をfixture失敗として返す。
- * @trace PPR-IT-012
- */
-export function storeFixtureExecution(
-  repository: Repository,
-  value: Execution,
+export function storeFixtureAttempt(
+  repository: TestRepository,
+  attempt: FixtureAttempt,
 ) {
-  const resolved = getExecutionIntelligenceStore(repository, true);
+  const resolved = getExecutionIntelligenceStore(
+    testEnvironmentOf(repository),
+    true,
+  );
   assert.ok(resolved);
   // 固定日時の表示fixtureを、実行日の保持期限に依存させない。
   const store = { ...resolved, retentionDays: 36500 };
-  const { state: _state, completion, ...input } = value;
-  const created = createExecution(store, input);
-  assert.equal(created.status, "completed", JSON.stringify(created));
-  if (!completion) return created;
-  const saved = completeExecution(store, value.executionId, {
-    ...completion,
-    diagnostic: {
-      taskStatus: completion.outcome.status,
-      taskReason: completion.outcome.reason ?? "fixture_task_completed",
-      ...completion.diagnostic,
-    },
-  });
-  assert.equal(saved.status, "completed", JSON.stringify(saved));
-  return saved;
+  const context = {
+    projectId: attempt.projectId ?? "project-a",
+    objectiveId: attempt.objectiveId,
+    taskId: attempt.taskId,
+    attemptId: attempt.attemptId,
+  };
+  const check = (result: { status: string }) =>
+    assert.equal(result.status, "completed", JSON.stringify(result));
+  check(
+    createGroup(store, {
+      groupId: attempt.attemptId,
+      startedAt: attempt.startedAt,
+      application: "CRDD",
+      operation: "task_attempt",
+      metadata: context,
+    }),
+  );
+  for (const stage of attempt.stages) {
+    const executionId = `${attempt.attemptId}.${stage.role}.${stage.round}`;
+    check(
+      createExecution(store, {
+        executionId,
+        groupId: attempt.attemptId,
+        startedAt: stage.startedAt,
+        application: "CRDD",
+        operation: "task_stage",
+        role: stage.role,
+        metadata: { ...context, round: stage.round },
+        configuration: {
+          provider: {
+            state: "observed",
+            value: stage.provider ?? "codex",
+            source: "execution_selection",
+          },
+          model: {
+            state: "observed",
+            value: stage.model ?? "fixture-model",
+            source: "execution_selection",
+          },
+          reasoningEffort: {
+            state: "observed",
+            value: stage.reasoningEffort ?? "medium",
+            source: "execution_selection",
+          },
+        },
+      }),
+    );
+    if (stage.end)
+      check(
+        completeExecution(store, executionId, {
+          endedAt: stage.end.endedAt,
+          elapsedMs: {
+            state: "observed",
+            value: stage.end.elapsedMs,
+            source: "fixture",
+          },
+          usage: {
+            inputTokens: {
+              state: "not_observed",
+              reason: "provider_usage_not_reported",
+            },
+          },
+          outcome: {
+            status: stage.end.status,
+            ...(stage.end.failureCategory && {
+              failureCategory: stage.end.failureCategory,
+            }),
+          },
+          retention: "standard",
+        }),
+      );
+  }
+  if (attempt.end) check(completeGroup(store, attempt.attemptId, attempt.end));
 }

@@ -99,34 +99,6 @@ function isRepairLocalAppDataPath(value: unknown): value is string {
 }
 
 /**
- * 任意Pathではなく固定修復用途から退避対象を導出する。
- * @responsibility localAppData・操作ID・Identityを一回捕捉し、固定直下だけを選ぶ。
- * @trace ARCH-000008
- * @input localAppData、operationId、expectedIdentity、purpose: 修復Ownerの固定値。
- * @returns 固定source／targetと捕捉済みIdentity、またはnull。
- * @precondition 意図保存・排他・実効Rootの確認は上位Ownerが保持する。
- * @postcondition Proxy／Accessorを実行せず、任意basenameや別親へ移動しない。
- * @effect N/A: 値の検査・固定Path導出のみ。
- * @failure 非Windows、不正文法、余分keyや不正Identityはnull。
- * @invariant 捕捉したIdentity自体は処置許可を発行しない。
- * @boundary 内部修復入力と固定Filesystem対象。
- * @security Root公開APIへ追加せず、上位記録・署名型へ依存しない。
- * @concurrency 値を捕捉後に実Filesystemを別途前後確認する。
- */
-function repairDirectoryTargets(
-  localAppData: unknown,
-  operationId: unknown,
-  expectedIdentity: unknown,
-  purpose: "initial_run" | "failed_launch_run" | "secrets_engine",
-) {
-  const paths = repairDirectoryPaths(localAppData, operationId, purpose);
-  const identity = paths
-    ? captureRepairDirectoryIdentity(expectedIdentity)
-    : null;
-  return paths && identity ? Object.freeze({ ...paths, identity }) : null;
-}
-
-/**
  * 退避対象の期待実体をown dataから捕捉する。
  * @responsibility 既存退避と固定退避で同じ入力検査を使う。
  * @trace ARCH-000008
@@ -293,7 +265,7 @@ export function observeRepairDirectoryTargets(
     );
     if (!after || !sameDirectoryIdentity(before, after)) return null;
     const directoryId = hashDirectoryIdentifier(
-      "crdd/docker-desktop-repair-directory/v1",
+      "crdd/docker-desktop-repair-directory",
       {
         operationNonce,
       },
@@ -547,7 +519,12 @@ function observeRepairDirectory(target: string) {
  * @concurrency 親と元実体・退避先不存在を直前に再観測する。
  */
 function retainRepairDirectory(
-  targets: ReturnType<typeof repairDirectoryTargets>,
+  targets: Readonly<{
+    source: string;
+    target: string;
+    parent: string;
+    identity: DirectoryIdentity;
+  }>,
   initialRun: boolean,
 ): RepairDirectoryRetention {
   const unknown = Object.freeze({
@@ -555,7 +532,6 @@ function retainRepairDirectory(
     confirmation: "unknown",
     staleState: "unknown",
   } as const);
-  if (!targets) return unknown;
   try {
     const before = observeRepairDirectory(targets.source);
     if (
@@ -621,74 +597,6 @@ function retainRepairDirectory(
   }
 }
 
-/**
- * 初回Docker run Directoryを固定名へ退避する。
- * @responsibility 任意Pathを受けず、同一退避先既存時だけ未発行retainedを維持する。
- * @trace ARCH-000008
- * @input localAppData、operationId、expectedIdentity: 修復Ownerの固定値。
- * @returns 発行・確認・保持の観測。
- * @precondition 上位の意図保存・実効排他・取消確認が成立している。
- * @postcondition 保持物を削除せず、修復完了を返さない。
- * @effect 固定runから同親の固定退避名へのrenameのみ。
- * @failure 不正入力・観測不明はunknown。
- * @invariant 元不存在を既退避成功へ昇格しない。
- * @boundary 内部修復compositionとDirectory操作。
- * @security 公開Rootからは提供しない用途限定処理。
- * @concurrency 直前・直後の実体を照合する。
- */
-export function retainDockerDesktopRepairRunDirectory(
-  localAppData: unknown,
-  operationId: unknown,
-  expectedIdentity: unknown,
-): RepairDirectoryRetention {
-  return retainRepairDirectory(
-    repairDirectoryTargets(
-      localAppData,
-      operationId,
-      expectedIdentity,
-      "initial_run",
-    ),
-    true,
-  );
-}
-
-/**
- * 失敗起動後のrunまたはSecrets Engineを固定名へ退避する。
- * @responsibility 閉じた二用途を固定Pathへ変換し、初回の既退避分類を流用しない。
- * @trace ARCH-000008
- * @input localAppData、operationId、purpose、expectedIdentity: 同じ修復の固定入力。
- * @returns 発行・確認・保持の観測。
- * @precondition 上位が同じ修復の先行退避と意図保存・境界・取消を確認している。
- * @postcondition 退避先既存は同一実体でもunknownのまま返す。
- * @effect 固定二用途のうち一Directoryのrenameのみ。
- * @failure 用途外・不正入力・観測不明はunknown。
- * @invariant 別操作の退避物を採用・削除しない。
- * @boundary 内部修復compositionとDirectory操作。
- * @security 任意source／target・削除を提供しない。
- * @concurrency 前後実体を照合し、保存は上位Ownerに委ねる。
- */
-export function retainDockerDesktopRepairContinuationDirectory(
-  localAppData: unknown,
-  operationId: unknown,
-  purpose: "failed_launch_run" | "secrets_engine",
-  expectedIdentity: unknown,
-): RepairDirectoryRetention {
-  if (purpose !== "failed_launch_run" && purpose !== "secrets_engine")
-    return Object.freeze({
-      issued: null,
-      confirmation: "unknown",
-      staleState: "unknown",
-    });
-  return retainRepairDirectory(
-    repairDirectoryTargets(
-      localAppData,
-      operationId,
-      expectedIdentity,
-      purpose,
-    ),
-    false,
-  );
-}
 const knownSocketErrorCodes = Object.freeze(
   new Set(["EACCES", "EBUSY", "EPERM"]),
 );

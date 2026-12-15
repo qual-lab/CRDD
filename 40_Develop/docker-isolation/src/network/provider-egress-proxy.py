@@ -37,13 +37,12 @@ def read_network_policy(raw, profile):
         raise ValueError("policy_size")
     policy = json.loads(raw, object_pairs_hook=unique_object)
     if not isinstance(policy, dict) or set(policy) != {
-        "contractRevision", "purpose", "provider", "allowedHosts",
+        "purpose", "provider", "allowedHosts",
         "allowedPort", "allowedMethod", "policyHash",
     }:
         raise ValueError("policy_shape")
     hosts = policy["allowedHosts"]
-    if (type(policy["contractRevision"]) is not int or policy["contractRevision"] != 1
-            or policy["purpose"] != "repository_ai_execution"
+    if (policy["purpose"] != "repository_ai_execution"
             or policy["provider"] != profile
             or type(policy["allowedPort"]) is not int or policy["allowedPort"] != 443
             or policy["allowedMethod"] != "CONNECT"
@@ -62,8 +61,8 @@ def read_network_policy(raw, profile):
     fixed = PROFILE_ALLOWED_HOSTNAMES.get(profile)
     if fixed is None or hosts != sorted(set(hosts)) or not fixed.issubset(hosts) or len(set(hosts) - fixed) > 32:
         raise ValueError("policy_hosts")
-    payload = json.dumps([1, "repository_ai_execution", profile, hosts, 443, "CONNECT"], separators=(",", ":"))
-    expected = hashlib.sha256(b"crdd-docker-network-policy-v1\0" + payload.encode("ascii")).hexdigest()
+    payload = json.dumps(["repository_ai_execution", profile, hosts, 443, "CONNECT"], separators=(",", ":"))
+    expected = hashlib.sha256(b"crdd-docker-network-policy\0" + payload.encode("ascii")).hexdigest()
     if not isinstance(policy["policyHash"], str) or not hmac.compare_digest(policy["policyHash"], expected):
         raise ValueError("policy_hash")
     return frozenset(hosts), expected

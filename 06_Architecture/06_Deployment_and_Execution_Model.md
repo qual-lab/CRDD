@@ -12,7 +12,7 @@
 
 Status: Candidate (v0.22 responsibility reorganization)
 Owner: Qual-Lab
-Last Updated: 2026-10-11
+Last Updated: 2026-12-15
 
 旧固定版の履歴: 固定8管理分担、登録解除・通常鍵3分岐の前回限定レビューは履歴として保持する。今回は承認済み初回Host設定をARCH-000013とAccess Management詳細から横断モデル・Workbench／MCP詳細へ候補伝播する。今回の固定12文書は契約・品質の限定独立再レビュー済み・全重大度の残指摘0で、前回Passを流用していない。Quality・Source・具体API／物理保存・本番接続は未完了。Architecture Ready・QA Handoff・実装／実E2E成立は主張しない。
 
@@ -93,7 +93,7 @@ Canonical責務を実行時に分離する論理単位、Resource、並行性お
 | 初回Host設定 | 検証済みの外部主体、確定した管理領域 | 信頼端末での明示操作と未初期化確認 | 既存・不明な状態を上書きせず、保存を確定できたときだけ完了とする。 |
 | 新規資格発行Operation | 既存対象userId、発行・記録・提示結果 | 操作／対象userId／同一Process Workbenchの現行administrator | 操作administrator画面へ一度提示し、本人受領は観測しない。旧失効0・交換Recoveryなし。提示失敗だけで確定発行を不明化しない |
 | 独立失効Operation | exact対象資格IdentityとuserIdへの結合、失効結果 | 操作／資格Identity／同一Process Workbenchの現行administrator | 確定した失効資格の後続要求を拒否、不明は既知状態と確認先を返す。範囲拡大・新発行・Secret・交換再入場0、Task取消非証明 |
-| External Information Request | consent scope、payload、returned candidate | Request Identity | 候補隔離または採否への引渡し |
+| External Information Request | 当該依頼の認可・送信範囲、payload、returned candidate | Request Identity | 候補隔離または採否への引渡し |
 | Runtime Data Operation | lease、lock、temporary artifact | Owner／Repository Root | publish、cleanupまたはRecovery記録 |
 | Verification Run | fixed revision、test resource、evidence | Run／test class | 全対象終了、未実施範囲の記録 |
 

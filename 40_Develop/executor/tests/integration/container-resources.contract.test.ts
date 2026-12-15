@@ -27,7 +27,7 @@ test("既存資源APIは単一Containerを用途判断なしで観測・回収�
   const configuration = Object.freeze({
     id: "a".repeat(64),
     name: "crdd-coordinator-probe-fixture",
-    ownershipLabel: "crdd.coordinator.probe=fixture",
+    ownershipLabel: "crdd.executor.probe=fixture",
   });
   const controller = new AbortController();
   let absent = false,
@@ -42,7 +42,6 @@ test("既存資源APIは単一Containerを用途判断なしで観測・回収�
         ...isolation,
         inspectIsolation: (target: ResourceTarget<"container">) => {
           target.signal?.throwIfAborted();
-          assert.equal(target.managementDirectory, "management");
           assert.equal(target.configuration, configuration);
           checks++;
           calls.push("inspect");
@@ -69,7 +68,6 @@ test("既存資源APIは単一Containerを用途判断なしで観測・回収�
     const target: ResourceTarget<"container"> = {
       kind: "container",
       configuration,
-      managementDirectory: "management",
       signal: controller.signal,
     };
     assert.deepEqual(

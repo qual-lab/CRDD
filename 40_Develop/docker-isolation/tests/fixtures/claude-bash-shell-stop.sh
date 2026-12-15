@@ -32,7 +32,7 @@ for i in $(seq 1 30); do [ "$(count_sleep)" = 2 ] && break; sleep 0.1; done
 check parent-kill-children-started "$(count_sleep)" 2
 kill -KILL "$parent"
 check parent-kill-children-reclaimed "$(wait_zero)" 0
-# 親を止める経路では受渡し口が残り得る。数だけ記録する（コンテナ削除で消える）。
-echo "INFO channel-left=$(ls -d /tmp/crdd-cwd.* 2>/dev/null | wc -l)"
+# 親を止める経路では記録の一時Fileが残り得る。数だけ記録する（操作の一時領域と一緒に消える）。
+echo "INFO staging-left=$(ls -d /tmp/claude-*-cwd.* 2>/dev/null | wc -l)"
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]

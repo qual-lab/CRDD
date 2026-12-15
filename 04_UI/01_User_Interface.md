@@ -1,5 +1,7 @@
 # ユーザーインターフェース
 
+最終更新日: 2026-12-15
+
 状態: 更新候補（2026-10-12の鍵提示方式をUI／SPEC Detailまで伝播・限定再レビュー済み（鍵提示方式伝播差分、全重大度0）。旧限定Pass／Hashは履歴。Architecture／Quality／Source・実画面・全体Readyは未成立）
 担当責任者: Qual-Lab
 対象版: v0.22.0候補（公開基準版: v0.21.0）
@@ -52,7 +54,7 @@ REQ
 | [UI-000013](Definitions/UI-000013/ui_definition.md) | 導入判断の根拠と公式識別 | `UX-000020`、`UX-000031` | `IA-000015` |
 | [UI-000014](Definitions/UI-000014/ui_definition.md) | 成立済み能力と利用側の確認 | `UX-000007` | `IA-000005` |
 | [UI-000015](Definitions/UI-000015/ui_definition.md) | 監査・変更・試験・品質の追跡 | `UX-000023`、`UX-000026`、`UX-000029` | `IA-000016` |
-| [UI-000016](Definitions/UI-000016/ui_definition.md) | 外部送信の同意・持帰り・採否 | `UX-000024` | `IA-000014`、`IA-000017` |
+| [UI-000016](Definitions/UI-000016/ui_definition.md) | 外部送信の許可・持帰り・採否 | `UX-000024` | `IA-000014`、`IA-000017` |
 | [UI-000017](Definitions/UI-000017/ui_definition.md) | 過去情報と現在有効な意図の選択 | `UX-000025` | `IA-000021` |
 | [UI-000018](Definitions/UI-000018/ui_definition.md) | 文書の物語・構造・図のNavigation | `UX-000027`、`UX-000028` | `IA-000018` |
 | [UI-000019](Definitions/UI-000019/ui_definition.md) | 公式素材の由来・権利・用途確認 | `UX-000030` | `IA-000019` |

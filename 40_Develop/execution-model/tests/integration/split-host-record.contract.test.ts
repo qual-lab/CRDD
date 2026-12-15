@@ -89,8 +89,7 @@ function intent(operationId: string) {
     resources: null,
     createdAt: "2026-12-01T00:00:00.000Z",
     phase: "preparing",
-    rootIdentity: null,
-    childIdentities: {},
+    tmpIdentity: null,
     cleanup: "not_requested",
   } as const;
 }

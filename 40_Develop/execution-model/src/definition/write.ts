@@ -24,7 +24,10 @@ import {
   scopeName,
   type WorkRecordAuthority,
 } from "../store/lock.ts";
-import type { WorkRecordLocations } from "../store/observation.ts";
+import {
+  isWorkRecordFileName,
+  type WorkRecordLocations,
+} from "../store/observation.ts";
 import {
   blocked,
   busy,
@@ -242,6 +245,8 @@ export function referencesDefinition(
 ): boolean {
   const seen = new Set<string>();
   for (const name of fs.readdirSync(directory)) {
+    // 記録の名前に当たらない項目（空の印等）は参照の対象ではない。
+    if (!isWorkRecordFileName(name)) continue;
     // 削除中の印の確認は、確定済みのObjectiveだけに依存する。未確定の版では削除を始めない。
     if (
       committedOnly &&

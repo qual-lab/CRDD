@@ -20,15 +20,16 @@ import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
-import { deflateSync } from "node:zlib";
+import { observeExecutionProcess } from "@qual-lab/crdd-coordinator";
 import {
   admitAuthorizedWorkAttempt,
-  cancelAuthorizedWorkAttempt,
   answerAuthorizedWorkDecision,
   applyAuthorizedWorkDecision,
+  cancelAuthorizedWorkAttempt,
   closeAuthorizedWorkDecision,
   createAuthorizedWorkDefinition,
   listAuthorizedWorkspaces,
+  prepareAuthorizedWorkHandoff,
   readWorkAttemptState,
   readWorkWriteRecovery,
   registerAuthorizedWorkDecision,
@@ -37,70 +38,108 @@ import {
 import { acquireLock } from "@qual-lab/crdd-lock";
 import {
   getRepository,
-  readFile,
-  readRepositoryEntries,
   workspaceWorktreeTarget,
 } from "@qual-lab/crdd-version-control";
+import { executeWorkAttemptOperation } from "../../src/service/attempt.ts";
 import {
-  bindWorkExternalSendPolicySource,
-  inspectBorrowedExecutionTarget,
-  isExecutionRelativePath,
-  prepareExecutionStorageIgnore,
-  prepareReviewerWorkspace,
-  prepareWorkExecutionMount,
-  readBorrowedExecutionBinding,
-  readExecutionFile,
-  readOwnedReviewerWorkspace,
-  verifyOwnedOperationManagementMountBinding,
-} from "../../../coordinator/src/lifecycle/host.ts";
-import { verifyProviderOperationMount } from "../../../coordinator/src/lifecycle/selection.ts";
-import { prepareWorkspaceWorkAttempt } from "../../../coordinator/src/lifecycle/workspace.ts";
+  executeWorkspaceGitOperation,
+  readWorkspaceGitRequest,
+} from "../../src/service/git.ts";
 import {
-  openFixtureTaskHost,
-  startFixtureTaskHost,
-} from "../../../coordinator/tests/support/task-host-fixture.ts";
-import {
-  closeVerificationWorkspace,
-  prepareVerificationWorkspace,
-  readVerificationWorkspaceOutput,
-} from "../../../coordinator/tests/support/workspace-task-fixture.ts";
-import {
-  createRepositoryTestDirectory,
-  prepareFixtureRecovery,
-} from "../../../execution-model/tests/support/repository-test-directory.ts";
-import { executeWorkAttemptOperation } from "../../src/service/attempt-operation.ts";
-import { createWorkStorageTarget } from "../../src/service/work-access.ts";
-import { executeRepositoryAction } from "../../src/service/repository.ts";
+  executeRepositoryAction,
+  projectRepositoryActionResult,
+} from "../../src/service/repository.ts";
+import { executeWorkspaceSubmodules } from "../../src/service/submodule.ts";
 import {
   createWorkspace,
   deleteWorkspace,
   executeWorkspaceRegistrationMutation,
-  executeWorkspaceSubmodules,
 } from "../../src/service/workspace.ts";
+import { createWorkStorageTarget } from "../../src/session/access.ts";
 import { handleRepositoryAction } from "../../src/transport/http.ts";
 import { classifyRepositoryActionFailure } from "../../src/transport/outcome.ts";
+import {
+  registerTestRepositoryIgnore,
+  workspaceSecrets,
+} from "../support/repository-environment.ts";
+import {
+  createRepositoryTestDirectory,
+  prepareFixtureRecovery,
+} from "../support/repository-test-directory.ts";
 import { prepareFixtureWorkStorage } from "../support/work-storage.ts";
+
+/** 試験Process自身の起動Identityを、Coordinatorの公開観測から読む。 @trace PRL-IT-012 */
+async function captureOwnProcess() {
+  const observed = await observeExecutionProcess(process.pid);
+  return observed && observed.started !== null
+    ? { ...observed, started: observed.started }
+    : null;
+}
+
+/**
+ * 受付済みの先頭を実行枠へ引き渡した状態を作る。
+ * 作業領域の配置判定（競合中の扱いを含む）はCoordinatorの試験が所有するため、ここでは使用可能として扱う。
+ * @trace PRL-IT-013
+ */
+function prepareExecutionSlot(
+  access: Readonly<{
+    root: Readonly<{ directory: string }>;
+    principalId: string;
+    revalidate: () => boolean;
+  }>,
+  workspaceId: string,
+  requestedAttempt?: Parameters<typeof prepareAuthorizedWorkHandoff>[2],
+  requiredOrigin?: Parameters<typeof prepareAuthorizedWorkHandoff>[3],
+) {
+  return prepareAuthorizedWorkHandoff(
+    {
+      root: access.root,
+      principalId: access.principalId,
+      revalidate: access.revalidate,
+      confirmWorkspace: () => true,
+      captureLaunchProcess: captureOwnProcess,
+    },
+    workspaceId,
+    requestedAttempt,
+    requiredOrigin,
+  );
+}
 
 /** 現行マージが未検証値を文字列化せず、認可やGit操作の前に拒否する。 @trace PRL-IT-013 */
 test("登録済みWorkspaceのマージは入力を文字列化しない", () => {
   const convert = () => assert.fail("source commit must not be coerced");
-  for (const sourceCommit of [
+  for (const value of [
     { toString: convert, valueOf: convert, [Symbol.toPrimitive]: convert },
     new Proxy({}, { get: convert }),
   ]) {
-    assert.deepEqual(
-      executeWorkspaceRegistrationMutation(
-        {
-          root: { directory: "" },
-          principalId: "fixture",
-          authorizeWorkWrite: () => assert.fail("invalid input reached access"),
-        },
-        "00000000-0000-4000-8000-000000000001",
-        { kind: "merge", sourceCommit: sourceCommit as unknown as string },
-      ),
-      { status: "blocked", reason: "invalid_input" },
-    );
+    for (const input of [
+      { sourceWorkspaceId: "direct", sourceCommit: value },
+      { sourceWorkspaceId: value, sourceCommit: "a".repeat(40) },
+    ])
+      assert.equal(
+        readWorkspaceGitRequest(workspaceSecrets, "merge", input),
+        null,
+      );
   }
+  // 同じ作業領域どうしは、認可やGit操作の前に拒否する。
+  assert.deepEqual(
+    executeWorkspaceGitOperation(
+      workspaceSecrets,
+      {
+        root: { directory: "" },
+        principalId: "fixture",
+        authorizeWorkWrite: () => assert.fail("invalid input reached access"),
+      },
+      "direct",
+      {
+        kind: "merge",
+        sourceWorkspaceId: "direct",
+        sourceCommit: "a".repeat(40),
+      },
+      { kind: "local" },
+    ),
+    { status: "blocked", reason: "invalid_input" },
+  );
 });
 
 function lockGeneration(file: string): string {
@@ -141,7 +180,7 @@ function splitWorkspaceFixture(
   if (prepareStorage)
     assert.equal(
       prepareFixtureWorkStorage(authority, () =>
-        prepareExecutionStorageIgnore(repository.capability),
+        registerTestRepositoryIgnore(repository.capability),
       ).status,
       "ready",
     );
@@ -223,11 +262,16 @@ test("子の一覧と手動の展開はDirectとIsolationで同じ状態と結�
     principalId: authority.principalId,
     authorizeWorkRead: () => readable,
     authorizeWorkWrite: authority.revalidate,
-  } as unknown as Parameters<typeof executeWorkspaceSubmodules>[0];
+  } as unknown as Parameters<typeof executeWorkspaceSubmodules>[1];
   const states = (workspaceId: string) => {
-    const listed = executeWorkspaceSubmodules(access, workspaceId, {
-      kind: "list",
-    });
+    const listed = executeWorkspaceSubmodules(
+      workspaceSecrets,
+      access,
+      workspaceId,
+      {
+        kind: "list",
+      },
+    );
     assert.equal(listed.status, "available", JSON.stringify(listed));
     return (
       listed as Extract<typeof listed, { status: "available" }>
@@ -239,7 +283,7 @@ test("子の一覧と手動の展開はDirectとIsolationで同じ状態と結�
     }));
   };
   const expand = (workspaceId: string, childPath = "deps/lib") =>
-    executeWorkspaceSubmodules(access, workspaceId, {
+    executeWorkspaceSubmodules(workspaceSecrets, access, workspaceId, {
       kind: "expand",
       path: childPath,
     });
@@ -270,10 +314,15 @@ test("子の一覧と手動の展開はDirectとIsolationで同じ状態と結�
 
   // Isolation: 作成時に手元から展開し、版違いを同じ操作でそろえる。
   const workspaceId = randomUUID();
-  const created = executeWorkspaceRegistrationMutation(access, workspaceId, {
-    kind: "create",
-    fields: { ...input, baseCommit: git("rev-parse", "HEAD") },
-  });
+  const created = executeWorkspaceRegistrationMutation(
+    workspaceSecrets,
+    access,
+    workspaceId,
+    {
+      kind: "create",
+      fields: { ...input, baseCommit: git("rev-parse", "HEAD") },
+    },
+  );
   assert.equal(created.status, "created", JSON.stringify(created));
   const isolationChild = path.join(
     root,
@@ -301,12 +350,584 @@ test("子の一覧と手動の展開はDirectとIsolationで同じ状態と結�
     });
     assert.deepEqual(expand(id, "deps/none"), { status: "missing" });
     readable = false;
-    assert.deepEqual(executeWorkspaceSubmodules(access, id, { kind: "list" }), {
-      status: "blocked",
-      reason: "workspace_submodule_not_authorized",
-    });
+    assert.deepEqual(
+      executeWorkspaceSubmodules(workspaceSecrets, access, id, {
+        kind: "list",
+      }),
+      {
+        status: "blocked",
+        reason: "workspace_submodule_not_authorized",
+      },
+    );
     readable = true;
   }
+});
+
+/**
+ * 作業領域どうしの取り込みは、DirectとIsolationのどちらも取り込み先にし、実行枠を待たずに取る。
+ * @trace RFD-IT-029 PRL-IT-013
+ * @boundary 実Gitの作業領域。通信しない。
+ */
+test("作業領域どうしの取り込みはDirectとIsolationを区別せず、使用中は待たずに止める", (t) => {
+  const { root, git, authority, input } = splitWorkspaceFixture(
+    t,
+    "work-merge-between-",
+  );
+  // マージの名義は単体ではローカルのGit設定を使う。
+  git("config", "user.name", "Fixture");
+  git("config", "user.email", "fixture@example.test");
+  const access = {
+    root: authority.root,
+    principalId: authority.principalId,
+    authorizeWorkWrite: authority.revalidate,
+  };
+  const create = (workspaceId: string) => {
+    const created = executeWorkspaceRegistrationMutation(
+      workspaceSecrets,
+      access as Parameters<typeof executeWorkspaceRegistrationMutation>[1],
+      workspaceId,
+      { kind: "create", fields: input },
+    );
+    assert.equal(created.status, "created", JSON.stringify(created));
+    return path.join(root, workspaceWorktreeTarget(workspaceId).relativePath);
+  };
+  const [first, second] = [randomUUID(), randomUUID()];
+  const firstTree = create(first);
+  const secondTree = create(second);
+  const treeGit = (directory: string, ...args: string[]) =>
+    fixtureGit(directory, args);
+  fs.writeFileSync(path.join(firstTree, "first.txt"), "first\n");
+  treeGit(firstTree, "add", "--", "first.txt");
+  treeGit(firstTree, "commit", "-qm", "first change");
+  const firstHead = treeGit(firstTree, "rev-parse", "HEAD");
+  const merge = (
+    target: string,
+    sourceWorkspaceId: string,
+    sourceCommit: string,
+  ) =>
+    executeWorkspaceGitOperation(
+      workspaceSecrets,
+      access,
+      target,
+      { kind: "merge", sourceWorkspaceId, sourceCommit },
+      { kind: "local" },
+    );
+
+  // 取り込み元か取り込み先のどちらかの実行枠が使用中なら、待たずに止めて何も変えない。
+  const secondBefore = treeGit(secondTree, "rev-parse", "HEAD");
+  for (const busy of [first, second])
+    assert.deepEqual(
+      runAuthorizedWorkWorkspaceMutation(
+        root,
+        busy,
+        () => true,
+        () => merge(second, first, firstHead),
+      ),
+      {
+        status: "completed",
+        value: { status: "blocked", reason: "workspace_busy" },
+      },
+    );
+  assert.equal(treeGit(secondTree, "rev-parse", "HEAD"), secondBefore);
+
+  // Isolationどうし。取り込み先はパスの作業領域。
+  const settled: string[][] = [];
+  const intoSecond = executeWorkspaceGitOperation(
+    workspaceSecrets,
+    access,
+    second,
+    { kind: "merge", sourceWorkspaceId: first, sourceCommit: firstHead },
+    { kind: "local" },
+    (ids) => settled.push([...ids]),
+  );
+  assert.equal(intoSecond.status, "merged", JSON.stringify(intoSecond));
+  assert.deepEqual(intoSecond, {
+    status: "merged",
+    workspaceId: second,
+    head: treeGit(secondTree, "rev-parse", "HEAD"),
+    sourceWorkspaceId: first,
+    sourceCommit: firstHead,
+  });
+  // 処置した両方の作業領域を、取り出し役のきっかけとして知らせる。
+  assert.deepEqual(settled, [[first, second].sort()]);
+  assert.equal(git("rev-parse", "HEAD"), input.baseCommit);
+
+  // IsolationからDirectへ。
+  const secondHead = treeGit(secondTree, "rev-parse", "HEAD");
+  // Directが取り込み先なら、Directの手元のコピーを消し得るため登録の排他も待たずに取る（H1）。
+  // 登録が使用中（Isolationの作成・破棄と同じ排他）なら何も変えずに止める。
+  assert.deepEqual(
+    runAuthorizedWorkWorkspaceMutation(
+      root,
+      first,
+      () => true,
+      () => merge("direct", second, secondHead),
+      { includeRegistration: true },
+    ),
+    {
+      status: "completed",
+      value: { status: "blocked", reason: "workspace_busy" },
+    },
+  );
+  assert.equal(git("rev-parse", "HEAD"), input.baseCommit);
+  const intoDirect = merge("direct", second, secondHead);
+  assert.equal(intoDirect.status, "merged", JSON.stringify(intoDirect));
+  assert.equal(git("rev-parse", "HEAD"), (intoDirect as { head: string }).head);
+  assert.equal(fs.existsSync(path.join(root, "first.txt")), true);
+
+  // DirectからIsolationへ（逆向き）。既に取り込み済みなら同じ形で返す。
+  fs.writeFileSync(path.join(root, "direct.txt"), "direct\n");
+  git("add", "--", "direct.txt");
+  git("commit", "-qm", "direct change");
+  const directHead = git("rev-parse", "HEAD");
+  assert.deepEqual(merge(first, "direct", directHead), {
+    status: "merged",
+    workspaceId: first,
+    head: treeGit(firstTree, "rev-parse", "HEAD"),
+    sourceWorkspaceId: "direct",
+    sourceCommit: directHead,
+  });
+  assert.deepEqual(merge(first, "direct", directHead), {
+    status: "already_integrated",
+    workspaceId: first,
+    head: treeGit(firstTree, "rev-parse", "HEAD"),
+    sourceWorkspaceId: "direct",
+    sourceCommit: directHead,
+  });
+
+  // 取り込み元の先端が違う・取り込み元がない・同じ作業領域は、取り込まない。
+  assert.deepEqual(merge("direct", first, input.baseCommit), {
+    status: "blocked",
+    reason: "commit_merge_source_changed",
+  });
+  assert.deepEqual(merge("direct", randomUUID(), firstHead), {
+    status: "blocked",
+    reason: "workspace_missing",
+  });
+  assert.deepEqual(merge(first, first, firstHead), {
+    status: "blocked",
+    reason: "invalid_input",
+  });
+  assert.equal(git("rev-parse", "HEAD"), directHead);
+  // 書込み権限を失っていれば、作業領域を観測する前に拒否する。
+  assert.deepEqual(
+    executeWorkspaceGitOperation(
+      workspaceSecrets,
+      { ...access, authorizeWorkWrite: () => false },
+      "direct",
+      { kind: "merge", sourceWorkspaceId: first, sourceCommit: firstHead },
+      { kind: "local" },
+    ),
+    { status: "blocked", reason: "not_authorized" },
+  );
+  // 共有で名義を確認できなければ、マージしない。
+  assert.deepEqual(
+    executeWorkspaceGitOperation(
+      workspaceSecrets,
+      access,
+      "direct",
+      { kind: "merge", sourceWorkspaceId: first, sourceCommit: firstHead },
+      { kind: "shared", retrieval: null, identity: null },
+    ),
+    { status: "blocked", reason: "git_commit_identity_unavailable" },
+  );
+});
+
+/**
+ * 上流の取得・プルと子の操作は、通信できない条件では何も取得・変更しない。
+ * @trace RFD-IT-029 RFD-IT-013
+ * @boundary 実Gitの親子リポジトリ。外部と通信しない。
+ */
+test("上流の取得・プル・子の操作は条件を満たさなければ通信も変更もしない", (t) => {
+  const { root, git, authority, input } = splitWorkspaceFixture(
+    t,
+    "work-retrieval-",
+  );
+  git("config", "user.name", "Fixture");
+  git("config", "user.email", "fixture@example.test");
+  const access = {
+    root: authority.root,
+    principalId: authority.principalId,
+    authorizeWorkWrite: authority.revalidate,
+  };
+  const workspaceId = randomUUID();
+  const created = executeWorkspaceRegistrationMutation(
+    workspaceSecrets,
+    access as Parameters<typeof executeWorkspaceRegistrationMutation>[1],
+    workspaceId,
+    { kind: "create", fields: input },
+  );
+  assert.equal(created.status, "created", JSON.stringify(created));
+  const run = (
+    id: string,
+    request: Parameters<typeof executeWorkspaceGitOperation>[3],
+    credentials: Parameters<typeof executeWorkspaceGitOperation>[4] = {
+      kind: "local",
+    },
+  ) =>
+    executeWorkspaceGitOperation(
+      workspaceSecrets,
+      access,
+      id,
+      request,
+      credentials,
+    );
+  const head = git("rev-parse", "HEAD");
+  // 子の取得はプロセスを起動するため、起動の有無で通信の不発を確かめる。
+  for (const id of ["direct", workspaceId]) {
+    // 上流が設定されていなければ取得しない。
+    assert.deepEqual(run(id, { kind: "fetch" }), {
+      status: "blocked",
+      reason: "retrieval_upstream_not_configured",
+    });
+    assert.deepEqual(run(id, { kind: "pull", revisionIdentity: head }), {
+      status: "blocked",
+      reason: "retrieval_upstream_not_configured",
+    });
+    // 共有で本人の取得資格がなければ、作業領域を観測する前に拒否する。
+    assert.deepEqual(
+      run(
+        id,
+        { kind: "fetch" },
+        { kind: "shared", retrieval: null, identity: null },
+      ),
+      { status: "blocked", reason: "retrieval_not_authorized" },
+    );
+    // ローカルのファイルを取得先にする子は追加しない。
+    assert.deepEqual(
+      run(id, {
+        kind: "add_submodule",
+        path: "deps/lib",
+        url: `file:///${root.replaceAll("\\", "/")}/elsewhere`,
+        revision: "main",
+      }),
+      { status: "blocked", reason: "workspace_submodule_invalid_input" },
+    );
+    // 存在しない子は外せない。
+    assert.deepEqual(run(id, { kind: "remove_submodule", path: "deps/none" }), {
+      status: "blocked",
+      reason: "workspace_submodule_not_found",
+    });
+  }
+  assert.equal(git("rev-parse", "HEAD"), head);
+  assert.equal(fs.existsSync(path.join(root, ".gitmodules")), false);
+  assert.equal(fs.existsSync(path.join(root, "deps")), false);
+  // 子を外す要求はpathだけを受け付ける（片付けの操作は撤去した、H1）。
+  assert.equal(
+    readWorkspaceGitRequest(workspaceSecrets, "remove_submodule", {
+      name: "deps/lib",
+      confirm: true,
+    }),
+    null,
+  );
+  assert.equal(
+    readWorkspaceGitRequest(workspaceSecrets, "remove_submodule", {
+      path: "deps/lib",
+      name: "deps/lib",
+    }),
+    null,
+  );
+  assert.deepEqual(
+    readWorkspaceGitRequest(workspaceSecrets, "remove_submodule", {
+      path: "deps/lib",
+    }),
+    { kind: "remove_submodule", path: "deps/lib" },
+  );
+  // 既知の機密を含む入力は受け付けない。
+  assert.equal(
+    readWorkspaceGitRequest(workspaceSecrets, "add_submodule", {
+      path: "deps/lib",
+      url: `https://github.com/example/${["sk", "-", "a".repeat(24)].join("")}`,
+      revision: "main",
+    }),
+    null,
+  );
+});
+
+/**
+ * 子の版の切替え・外し・取得を手元のコピーとDirectの実行枠に結び付ける。
+ * @trace RFD-IT-029 RFD-IT-013 PRL-IT-013
+ * @boundary 実Gitの親子リポジトリ。外部と通信しない（手元に版がある切替えだけを成功させる）。
+ */
+test("子の版の切替え・外しは親をステージせず、Directが使用中ならIsolationでも待たずに止める", async (t) => {
+  const { root, git, authority, input } = splitWorkspaceFixture(
+    t,
+    "work-submodule-change-",
+  );
+  git("config", "user.name", "Fixture");
+  git("config", "user.email", "fixture@example.test");
+  const childGit = (directory: string, ...args: string[]) =>
+    execFileSync(
+      "git",
+      [
+        "-C",
+        directory,
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.test",
+        "-c",
+        "commit.gpgSign=false",
+        "-c",
+        "core.autocrlf=false",
+        ...args,
+      ],
+      { encoding: "utf8", windowsHide: true },
+    ).trim();
+  const upstream = path.join(root, "fixture-child");
+  fs.mkdirSync(upstream);
+  childGit(upstream, "init", "--quiet");
+  fs.writeFileSync(path.join(upstream, "pinned.txt"), "pinned\n");
+  childGit(upstream, "add", "--", "pinned.txt");
+  childGit(upstream, "commit", "--quiet", "-m", "Pinned child");
+  const pinned = childGit(upstream, "rev-parse", "HEAD");
+  fs.writeFileSync(path.join(upstream, "pinned.txt"), "newer\n");
+  childGit(upstream, "commit", "--quiet", "-am", "Newer child");
+  const newer = childGit(upstream, "rev-parse", "HEAD");
+  fs.appendFileSync(
+    path.join(root, ".git", "info", "exclude"),
+    "fixture-child/\n",
+  );
+  git(
+    "-c",
+    "protocol.file.allow=always",
+    "submodule",
+    "add",
+    "--quiet",
+    "--",
+    upstream,
+    "deps/lib",
+  );
+  const directChild = path.join(root, "deps", "lib");
+  childGit(directChild, "checkout", "--detach", "--quiet", pinned);
+  // 子の取得先は、通信しない試験でも受け付けられる形（HTTPS）で宣言する。手元に版があれば取得しない。
+  git(
+    "config",
+    "--file",
+    ".gitmodules",
+    "submodule.deps/lib.url",
+    "https://github.com/example/lib",
+  );
+  git("add", "--", ".gitmodules", "deps/lib");
+  git("commit", "-qm", "add child");
+  const access = {
+    root: authority.root,
+    principalId: authority.principalId,
+    authorizeWorkRead: () => true,
+    authorizeWorkWrite: authority.revalidate,
+  };
+  const workspaceId = randomUUID();
+  const created = executeWorkspaceRegistrationMutation(
+    workspaceSecrets,
+    access as unknown as Parameters<
+      typeof executeWorkspaceRegistrationMutation
+    >[1],
+    workspaceId,
+    {
+      kind: "create",
+      fields: { ...input, baseCommit: git("rev-parse", "HEAD") },
+    },
+  );
+  assert.equal(created.status, "created", JSON.stringify(created));
+  const run = (
+    id: string,
+    request: Parameters<typeof executeWorkspaceGitOperation>[3],
+  ) =>
+    executeWorkspaceGitOperation(workspaceSecrets, access, id, request, {
+      kind: "local",
+    });
+  const index = fs.readFileSync(path.join(root, ".git", "index"));
+
+  // Isolationの子の操作もDirectの手元のコピーを使うため、Directの実行枠が使用中なら止める。
+  assert.deepEqual(
+    runAuthorizedWorkWorkspaceMutation(
+      root,
+      "direct",
+      () => true,
+      () =>
+        run(workspaceId, {
+          kind: "update_submodule",
+          path: "deps/lib",
+          revision: newer,
+        }),
+    ),
+    {
+      status: "completed",
+      value: { status: "blocked", reason: "workspace_busy" },
+    },
+  );
+
+  // 手元にある版へは通信せずに切り替え、親のインデックスは変えない。
+  assert.deepEqual(
+    run("direct", {
+      kind: "update_submodule",
+      path: "deps/lib",
+      revision: newer,
+    }),
+    {
+      status: "completed",
+      workspaceId: "direct",
+      path: "deps/lib",
+      head: newer,
+    },
+  );
+  assert.equal(childGit(directChild, "rev-parse", "HEAD"), newer);
+  assert.deepEqual(fs.readFileSync(path.join(root, ".git", "index")), index);
+  const listed = executeWorkspaceSubmodules(
+    workspaceSecrets,
+    access as unknown as Parameters<typeof executeWorkspaceSubmodules>[1],
+    "direct",
+    { kind: "list" },
+  ) as Readonly<Record<string, unknown>>;
+  assert.equal(listed.status, "available");
+  assert.deepEqual(listed.uncommitted, []);
+  assert.equal(Object.hasOwn(listed, "cleanupCandidates"), false);
+
+  // Directの子を外すとDirectの手元のコピーも消えるため、Isolationの作成・破棄と同じ登録の排他も待たずに取る（H1）。
+  // 登録が使用中なら何も変えずに止める。
+  const directAdmin = path.join(root, ".git", "modules", "deps", "lib");
+  assert.equal(fs.existsSync(directAdmin), true);
+  assert.deepEqual(
+    runAuthorizedWorkWorkspaceMutation(
+      root,
+      workspaceId,
+      () => true,
+      () => run("direct", { kind: "remove_submodule", path: "deps/lib" }),
+      { includeRegistration: true },
+    ),
+    {
+      status: "completed",
+      value: { status: "blocked", reason: "workspace_busy" },
+    },
+  );
+  assert.equal(fs.existsSync(directChild), true);
+  assert.equal(fs.existsSync(directAdmin), true);
+
+  // 子を外すと作業ツリー・手元のコピー・.gitmodulesから消え、未コミットの削除として一覧に出る。
+  const removed = run("direct", { kind: "remove_submodule", path: "deps/lib" });
+  assert.deepEqual(removed, {
+    status: "completed",
+    workspaceId: "direct",
+    path: "deps/lib",
+    head: newer,
+  });
+  const after = executeWorkspaceSubmodules(
+    workspaceSecrets,
+    access as unknown as Parameters<typeof executeWorkspaceSubmodules>[1],
+    "direct",
+    { kind: "list" },
+  ) as Readonly<Record<string, unknown>>;
+  assert.equal(after.status, "available");
+  assert.deepEqual(after.uncommitted, [
+    { path: "deps/lib", name: "deps/lib", change: "deleted" },
+  ]);
+  // 外しても親のステージは変えない（利用者が通常の操作でステージ・コミットする）。
+  assert.deepEqual(fs.readFileSync(path.join(root, ".git", "index")), index);
+  assert.equal(fs.existsSync(directChild), false);
+  assert.equal(fs.existsSync(directAdmin), false);
+  // 未コミットの子の削除がある間は、単発Taskの受付を同じ理由で止める（Q9）。
+  const repository = getRepository(root);
+  assert.equal(repository.status, "completed");
+  const workAccess = {
+    ...createWorkStorageTarget(
+      repository.capability,
+      root,
+      "fixture",
+      () => true,
+    ),
+    projectId: "fixture",
+    requester: { kind: "local", principalId: "fixture" } as const,
+    authorizeWorkRead: () => true,
+    authorizeWorkWrite: () => true,
+    canOfferWorkActions: () => true,
+  };
+  const task = createAuthorizedWorkDefinition(
+    { ...workAccess, revalidate: () => true },
+    {
+      kind: "task",
+      title: "未コミットの子がある作業領域",
+      objectiveId: null,
+      definition: {
+        instruction: "有限の試験",
+        acceptanceCriteria: ["完了"],
+        allowedPaths: ["example.txt"],
+        readPaths: [],
+      },
+    },
+    () => true,
+  );
+  assert.equal(task.status, "created");
+  assert.deepEqual(
+    await executeWorkAttemptOperation(workAccess, {
+      kind: "admit",
+      input: {
+        kind: "task",
+        taskId: (task as { id: string }).id,
+        workspaceId: "direct",
+      },
+    }),
+    { status: "blocked", reason: "workspace_submodule_uncommitted" },
+  );
+
+  // 子の削除をステージしてDirectでコミットする。Directのコミットも登録の排他を待たずに取る（H8）。
+  git("add", "--", ".gitmodules");
+  git("rm", "--cached", "-q", "--", "deps/lib");
+  const directRepository = getRepository(root);
+  assert.equal(directRepository.status, "completed");
+  if (directRepository.status !== "completed") return;
+  const commit = () =>
+    executeRepositoryAction(
+      directRepository.capability,
+      {
+        operation: "create_commit",
+        workspaceId: "direct",
+        message: "Remove child",
+      },
+      () => true,
+      authority.principalId,
+    );
+  const beforeCommit = git("rev-parse", "HEAD");
+  const busyCommit = runAuthorizedWorkWorkspaceMutation(
+    root,
+    workspaceId,
+    () => true,
+    commit,
+    { includeRegistration: true },
+  );
+  assert.equal(busyCommit.status, "completed");
+  assert.equal(
+    (busyCommit as { value: { reason: string } }).value.reason,
+    "workspace_busy",
+  );
+  assert.equal(git("rev-parse", "HEAD"), beforeCommit);
+  // コミットで宣言から外れた子を、閉じた形で結果に写す（作業ツリーの残りと手元のコピーは既にない）。
+  const committed = projectRepositoryActionResult(
+    {
+      operation: "create_commit",
+      workspaceId: "direct",
+      message: "Remove child",
+    },
+    commit(),
+  );
+  assert.equal(committed.status, "completed", JSON.stringify(committed));
+  assert.deepEqual(committed.retiredSubmodules, [
+    { name: "deps/lib", path: "deps/lib", result: "removed" },
+  ]);
+  const directHead = git("rev-parse", "HEAD");
+
+  // 取り込みで宣言が消えたIsolationの子も、取り込み先の作業領域で処置して結果に返す（H1）。
+  const merged = executeWorkspaceGitOperation(
+    workspaceSecrets,
+    access,
+    workspaceId,
+    { kind: "merge", sourceWorkspaceId: "direct", sourceCommit: directHead },
+    { kind: "local" },
+  );
+  assert.equal(merged.status, "merged", JSON.stringify(merged));
+  assert.deepEqual(
+    (merged as { retiredSubmodules?: unknown }).retiredSubmodules,
+    [{ name: "deps/lib", path: "deps/lib", result: "removed" }],
+  );
 });
 
 /** 作業領域の排他と共有Git登録の排他を、実Gitの書込み直前で確認する。 @trace PRL-IT-013 */
@@ -326,17 +947,17 @@ test("作成・破棄は対象だけを占有し、別の作業領域は共有Gi
     authorizeWorkWrite: authority.revalidate,
   };
   const create = (id: string) =>
-    executeWorkspaceRegistrationMutation(access, id, {
+    executeWorkspaceRegistrationMutation(workspaceSecrets, access, id, {
       kind: "create",
       fields: input,
     });
   const rename = (id: string, name: string) =>
-    executeWorkspaceRegistrationMutation(access, id, {
+    executeWorkspaceRegistrationMutation(workspaceSecrets, access, id, {
       kind: "update",
       fields: { name },
     });
   const discard = (id: string) =>
-    executeWorkspaceRegistrationMutation(access, id, {
+    executeWorkspaceRegistrationMutation(workspaceSecrets, access, id, {
       kind: "delete",
       fields: {},
     });
@@ -480,16 +1101,26 @@ test("作業領域の登録は選択したブランチだけを使い、正本�
     baseCommit: string;
     acceptUncommittedChangesExcluded?: boolean;
   }) =>
-    executeWorkspaceRegistrationMutation(access, workspaceId, {
-      kind: "create",
-      fields: { name: input.name, baseBranch: "other", ...fields },
-    });
+    executeWorkspaceRegistrationMutation(
+      workspaceSecrets,
+      access,
+      workspaceId,
+      {
+        kind: "create",
+        fields: { name: input.name, baseBranch: "other", ...fields },
+      },
+    );
   const tree = path.join(root, target.relativePath);
   assert.deepEqual(
-    executeWorkspaceRegistrationMutation(access, "../invalid", {
-      kind: "create",
-      fields: input,
-    }),
+    executeWorkspaceRegistrationMutation(
+      workspaceSecrets,
+      access,
+      "../invalid",
+      {
+        kind: "create",
+        fields: input,
+      },
+    ),
     { status: "blocked", reason: "invalid_input" },
   );
   assert.deepEqual(create({ baseCommit: direct }), {
@@ -618,6 +1249,7 @@ test("分割保存のWorkspace破棄はGit観測中に認可を失うと変更�
   try {
     assert.deepEqual(
       executeWorkspaceRegistrationMutation(
+        workspaceSecrets,
         {
           root: authority.root,
           principalId: authority.principalId,
@@ -697,6 +1329,7 @@ test("Workspace作成後にGit登録と実行枠の解放がともに不明な�
   const result = (() => {
     try {
       return executeWorkspaceRegistrationMutation(
+        workspaceSecrets,
         {
           root: authority.root,
           principalId: authority.principalId,
@@ -781,6 +1414,7 @@ test("Workspaceの名前確定後に登録ロックを失うとGit作成とQueue
   syncBuiltinESMExports();
   try {
     const result = executeWorkspaceRegistrationMutation(
+      workspaceSecrets,
       {
         root: authority.root,
         principalId: authority.principalId,
@@ -882,6 +1516,7 @@ test("初回準備のロック解放が不明ならWorkspaceのGit作成を発�
       syncBuiltinESMExports();
       try {
         const result = executeWorkspaceRegistrationMutation(
+          workspaceSecrets,
           {
             root: authority.root,
             principalId: authority.principalId,
@@ -952,10 +1587,15 @@ test("Workspace破棄のGit書込み直前に登録ロックを失うと残っ�
         authorizeWorkWrite: authority.revalidate,
       };
       const discard = () =>
-        executeWorkspaceRegistrationMutation(access, workspaceId, {
-          kind: "delete",
-          fields: {},
-        });
+        executeWorkspaceRegistrationMutation(
+          workspaceSecrets,
+          access,
+          workspaceId,
+          {
+            kind: "delete",
+            fields: {},
+          },
+        );
       const spawn = childProcess.spawnSync;
       let lostLock: string | undefined;
       let removeCalls = 0;
@@ -1404,11 +2044,12 @@ test("作成途中の独立作業領域は対象を確認できた場合だけ�
       }
       git("worktree", "add", tree, brokenTarget.branch);
     }
+    const coordinatorEntry = import.meta.resolve("@qual-lab/crdd-coordinator");
     const child = execFileSync(
       process.execPath,
       [
         "-e",
-        `import(${JSON.stringify(workspaceModule.href)}).then(({executeWorkspaceRegistrationMutation})=>process.stdout.write(JSON.stringify(executeWorkspaceRegistrationMutation({root:{directory:process.argv[1]},principalId:'workspace-reentry-fixture',authorizeWorkWrite:()=>true}, process.argv[2], {kind:'delete',fields:{}}))));`,
+        `Promise.all([import(${JSON.stringify(workspaceModule.href)}), import(${JSON.stringify(coordinatorEntry)})]).then(([{executeWorkspaceRegistrationMutation}, secrets])=>process.stdout.write(JSON.stringify(executeWorkspaceRegistrationMutation(secrets, {root:{directory:process.argv[1]},principalId:'workspace-reentry-fixture',authorizeWorkWrite:()=>true}, process.argv[2], {kind:'delete',fields:{}}))));`,
         root,
         broken,
       ],
@@ -1445,6 +2086,7 @@ test("分割保存のIsolation作成はGit確定後にだけ専用Queueを公開
   let permissionChecks = 0;
   assert.deepEqual(
     executeWorkspaceRegistrationMutation(
+      workspaceSecrets,
       {
         root: { directory: root },
         principalId: "operator",
@@ -1560,7 +2202,7 @@ test("分割保存のIsolation作成はGit確定後にだけ専用Queueを公開
       "queued",
     );
     assert.notEqual(
-      (await prepareWorkspaceWorkAttempt(authority, id)).status,
+      (await prepareExecutionSlot(authority, id)).status,
       "prepared",
     );
     assert.equal(fs.readFileSync(queue, "utf8"), queueBeforeRecoveryLoss);
@@ -1568,12 +2210,8 @@ test("分割保存のIsolation作成はGit確定後にだけ専用Queueを公開
   } finally {
     fs.renameSync(`${recoveryEntries}.retained`, recoveryEntries);
   }
-  const handoff = await prepareWorkspaceWorkAttempt(authority, id);
+  const handoff = await prepareExecutionSlot(authority, id);
   assert.equal(handoff.status, "prepared");
-  assert.equal(
-    handoff.observeExecutionTarget()?.executionTree,
-    path.join(root, target.relativePath),
-  );
   assert.deepEqual(deleteWorkspace(root, id, authority.revalidate), {
     status: "blocked",
     reason: "workspace_busy",
@@ -1613,7 +2251,12 @@ test("分割保存のIsolation作成はGit確定後にだけ専用Queueを公開
     "saved",
   );
   assert.equal(
-    applyAuthorizedWorkDecision(authority, decisionId, () => true).status,
+    applyAuthorizedWorkDecision(
+      authority,
+      decisionId,
+      { kind: "local", principalId: authority.principalId },
+      () => true,
+    ).status,
     "applied",
   );
   assert.equal(
@@ -1626,7 +2269,7 @@ test("分割保存のIsolation作成はGit確定後にだけ専用Queueを公開
     ).status,
     "saved",
   );
-  const resumed = await prepareWorkspaceWorkAttempt(authority, id);
+  const resumed = await prepareExecutionSlot(authority, id);
   assert.equal(resumed.status, "prepared");
   assert.equal(
     (await resumed.settle({ cleanup: "confirmed", outcome: "completed" }))
@@ -1681,6 +2324,7 @@ test("分割保存のIsolation作成はGit確定後にだけ専用Queueを公開
   const unconfirmed = (() => {
     try {
       return executeWorkspaceRegistrationMutation(
+        workspaceSecrets,
         {
           root: authority.root,
           principalId: authority.principalId,
@@ -1998,10 +2642,7 @@ test("分割保存のIsolation作成はGit確定後にだけ専用Queueを公開
     ).status,
     "queued",
   );
-  const lastAttempt = await prepareWorkspaceWorkAttempt(
-    authority,
-    coordinating,
-  );
+  const lastAttempt = await prepareExecutionSlot(authority, coordinating);
   assert.equal(lastAttempt.status, "prepared");
   assert.equal(lastAttempt.item.taskId, firstTaskId);
   assert.equal(
@@ -2214,7 +2855,7 @@ test("受付中にマージ競合が始まってもObjectiveは動かず、通�
   assert.equal(repo.status, "completed");
   const allowed = () => true;
   const access = {
-    ...createWorkStorageTarget(repo.capability, root, "fixture"),
+    ...createWorkStorageTarget(repo.capability, root, "fixture", allowed),
     root: { directory: root },
     revalidate: allowed,
     projectId: "fixture",
@@ -2232,6 +2873,7 @@ test("受付中にマージ競合が始まってもObjectiveは動かず、通�
   for (const workspaceId of [source, independent]) {
     assert.deepEqual(
       executeWorkspaceRegistrationMutation(
+        workspaceSecrets,
         {
           root: { directory: root },
           principalId: "operator",
@@ -2292,7 +2934,7 @@ test("受付中にマージ競合が始まってもObjectiveは動かず、通�
     "paused-direct",
     "direct",
   );
-  const active = await prepareWorkspaceWorkAttempt(access, "direct");
+  const active = await prepareExecutionSlot(access, "direct");
   assert.equal(active.status, "prepared");
   assert.equal(active.item.attemptId, pausedId);
   assert.equal(
@@ -2389,24 +3031,22 @@ test("受付中にマージ競合が始まってもObjectiveは動かず、通�
   const next = await admit(newDirect, "direct");
   assert.equal(next.status, "queued");
   assert.equal((await admit(newIsolation, independent)).status, "queued");
-  assert.deepEqual(await prepareWorkspaceWorkAttempt(access, "direct"), {
-    status: "blocked",
-    reason: "workspace_unavailable",
-  });
+  // 競合中のDirectを調停として引き渡さない判定はCoordinatorの試験が所有する
+  // （coordinator/tests/integration/workspace-merge-dispatch.contract.test.ts）。
   assert.deepEqual(
     readWorkAttemptState(access, directTaskId, directId),
     before,
   );
   assert.equal(git(root, "rev-parse", "HEAD"), primaryHead);
   assert.equal(git(root, "rev-parse", "MERGE_HEAD"), sourceCommit);
-  const other = await prepareWorkspaceWorkAttempt(access, independent);
+  const other = await prepareExecutionSlot(access, independent);
   assert.equal(other.status, "prepared");
   assert.equal(other.item.attemptId, independentId);
   assert.equal(
     (await other.settle({ cleanup: "confirmed", outcome: "completed" })).status,
     "settled",
   );
-  const direct = await prepareWorkspaceWorkAttempt(
+  const direct = await prepareExecutionSlot(
     access,
     "direct",
     { taskId: directTaskId, attemptId: directId },
@@ -2451,7 +3091,7 @@ for (const action of ["admit", "resumeObjective"] as const) {
         assert.equal(repo.status, "completed");
         const allowed = authority.revalidate;
         const access = {
-          ...createWorkStorageTarget(repo.capability, root, "fixture"),
+          ...createWorkStorageTarget(repo.capability, root, "fixture", allowed),
           ...authority,
           projectId: "fixture",
           requester: {
@@ -2503,7 +3143,7 @@ for (const action of ["admit", "resumeObjective"] as const) {
             (await executeWorkAttemptOperation(access, admission)).status,
             "queued",
           );
-          const existing = await prepareWorkspaceWorkAttempt(access, "direct");
+          const existing = await prepareExecutionSlot(access, "direct");
           assert.equal(existing.status, "prepared");
           assert.equal(
             (
@@ -2747,14 +3387,9 @@ test("分割保存のDirect実行とGit書込みは同じ実行枠で相互に�
   fs.writeFileSync(
     path.join(root, ".crdd", "config", "repository-manifest.json"),
     JSON.stringify({
-      schema: "crdd/repository-manifest/v2",
       projectId: "project.fixture",
       repositoryId: "repo-a",
-      displayName: "自己生成",
       repositoryRole: "development",
-      capabilities: [],
-      contextSurfaces: [],
-      externalSendPolicy: null,
     }),
   );
   const repo = getRepository(root);
@@ -2766,7 +3401,7 @@ test("分割保存のDirect実行とGit書込みは同じ実行枠で相互に�
   };
   assert.equal(
     prepareFixtureWorkStorage(authority, () =>
-      prepareExecutionStorageIgnore(repo.capability),
+      registerTestRepositoryIgnore(repo.capability),
     ).status,
     "ready",
   );
@@ -2805,7 +3440,7 @@ test("分割保存のDirect実行とGit書込みは同じ実行枠で相互に�
     paths: ["example.txt"],
   } as const;
   fs.writeFileSync(path.join(root, "example.txt"), "work\n");
-  const run = await prepareWorkspaceWorkAttempt(authority, "direct");
+  const run = await prepareExecutionSlot(authority, "direct");
   assert.equal(run.status, "prepared");
   const denied = executeRepositoryAction(
     repo.capability,
@@ -2932,7 +3567,7 @@ test("分割保存のDirect実行とGit書込みは同じ実行枠で相互に�
   const held = acquireLock({ directory: lockDirectory, name, identity });
   assert.equal(held.status, "acquired");
   try {
-    assert.deepEqual(await prepareWorkspaceWorkAttempt(authority, "direct"), {
+    assert.deepEqual(await prepareExecutionSlot(authority, "direct"), {
       status: "blocked",
       reason: "workspace_busy",
     });
@@ -3045,1254 +3680,6 @@ test("分割保存のDirect実行とGit書込みは同じ実行枠で相互に�
 });
 
 /**
- * 検証Toolが作成・成果確認・終了を所有し、Coordinatorへ管理を渡さない。
- * @responsibility 実Gitの借用対象と自己生成物の回収条件を照合する。
- * @trace RFD-IT-013
- * @precondition Repository-localの合成Gitと固定Base。
- * @stimulus Toolの正式関数で作成・編集・実Byte観測・未確認終了拒否・確認後終了。
- * @observation Git登録、実File、本文Hash、所有Rootのdirty。
- * @oracle Task回収不明では保持し、確認後に専用WorktreeとBranchだけを除去する。
- * @cleanup このCaseが作成したRepository-local Rootだけを回収する。
- * @boundary 実Git／Filesystem。Provider・Docker・認証は使用しない。
- */
-test("検証ToolのWorktreeは実Byteを読み取消終了不明では保持し確定後だけ閉じる", (t) => {
-  const parent = path.resolve(import.meta.dirname, "../../../../.crdd/tests");
-  fs.mkdirSync(parent, { recursive: true });
-  const root = fs.mkdtempSync(path.join(parent, "verification-worktree-"));
-  t.after(() => {
-    assert.equal(path.dirname(path.resolve(root)), parent);
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-  /**
-   * 自己生成Workspace試験だけへ中立環境のGit要求を発行する。
-   * @responsibility 自己生成Workspace試験だけへ中立環境のGit要求を発行する。
-   * @trace RFD-IT-013
-   * @precondition 検証済みfixture Rootと固定argv。
-   * @stimulus hooks・署名・親GIT環境を無効にして有限時間でGitを呼ぶ。
-   * @observation 終了値とstdout、実HEAD・Index。
-   * @oracle 正常終了だけ返し本体Gitへ要求を配送しない。
-   * @cleanup Caseのfinallyで借用Treeと自己生成Rootを確認後に回収する。
-   * @boundary 通信なし実Git。ProviderやDockerは使用しない。
-   */
-  const git = (args: string[]) =>
-    execFileSync(
-      "git",
-      [
-        "-C",
-        root,
-        "-c",
-        `core.hooksPath=${os.devNull}`,
-        "-c",
-        "commit.gpgSign=false",
-        ...args,
-      ],
-      {
-        encoding: "utf8",
-        windowsHide: true,
-        timeout: 10000,
-        env: {
-          ...Object.fromEntries(
-            Object.entries(process.env).filter(([k]) => !/^GIT_/iu.test(k)),
-          ),
-          GIT_CONFIG_GLOBAL: process.platform === "win32" ? "NUL" : os.devNull,
-          GIT_CONFIG_SYSTEM: process.platform === "win32" ? "NUL" : os.devNull,
-        },
-      },
-    ).trim();
-  // 一覧は親Repository内のscopeも読めるが、操作Rootはexact検証を要求する。
-  assert.equal(getRepository(root).status, "blocked");
-  git(["init", "--initial-branch=main", "--template="]);
-  fs.writeFileSync(path.join(root, ".gitignore"), ".crdd/\nignored/\n");
-  fs.mkdirSync(path.join(root, "ignored"));
-  fs.writeFileSync(path.join(root, "ignored", "tracked.txt"), "tracked\n");
-  fs.writeFileSync(path.join(root, "ignored", "untracked.txt"), "private\n");
-  fs.writeFileSync(path.join(root, "deleted.txt"), "deleted\n");
-  fs.writeFileSync(path.join(root, "source.txt"), "base\n");
-  git(["add", "source.txt", ".gitignore", "deleted.txt"]);
-  git(["add", "-f", "ignored/tracked.txt"]);
-  git([
-    "-c",
-    "user.name=Fixture",
-    "-c",
-    "user.email=fixture@example.invalid",
-    "commit",
-    "-m",
-    "base",
-  ]);
-  const base = git(["rev-parse", "HEAD"]);
-  // Gitの列挙対象だけを読み、無視された内部状態には触れない。
-  const index = fs.readFileSync(path.join(root, ".git", "index"));
-  fs.mkdirSync(path.join(root, ".crdd"));
-  fs.writeFileSync(path.join(root, ".crdd", "state.json"), "private");
-  fs.writeFileSync(path.join(root, "source.txt"), "dirty\n");
-  fs.writeFileSync(path.join(root, "untracked.txt"), "new\n");
-  fs.unlinkSync(path.join(root, "deleted.txt"));
-  const firstObservation = readRepositoryEntries(root);
-  assert.equal(
-    firstObservation.status,
-    "completed",
-    firstObservation.status === "unavailable"
-      ? firstObservation.reason
-      : undefined,
-  );
-  const first = firstObservation.entries;
-  const rootCapability = getRepository(root);
-  assert.equal(rootCapability.status, "completed");
-  assert.ok(rootCapability.capability);
-  const deleted = readFile(rootCapability.capability, { path: "deleted.txt" });
-  assert.equal(deleted.content, null);
-  assert.deepEqual(deleted.selection, {
-    path: "deleted.txt",
-    blobId: null,
-    mode: null,
-  });
-  assert.ok(
-    first.some((entry) => entry.relativePath === "ignored/tracked.txt"),
-  );
-  assert.equal(
-    first.some((entry) => entry.relativePath === "ignored/untracked.txt"),
-    false,
-  );
-  assert.equal(
-    first.some((entry) => entry.relativePath === "deleted.txt"),
-    true,
-  );
-  assert.equal(
-    first.some((entry) => entry.relativePath.startsWith(".git/")),
-    false,
-  );
-  assert.equal(
-    first.some((entry) => entry.relativePath.startsWith(".crdd/")),
-    false,
-  );
-  assert.ok(first.some((entry) => entry.relativePath === "untracked.txt"));
-  const read = readExecutionFile(path.join(root, "source.txt"));
-  assert.equal(read.content.toString(), "dirty\n");
-  assert.equal(read.byteLength, 6);
-  fs.rmSync(path.join(root, "untracked.txt"));
-  assert.equal(
-    readRepositoryEntries(root).entries.some(
-      (entry) => entry.relativePath === "untracked.txt",
-    ),
-    false,
-  );
-  assert.equal(isExecutionRelativePath("../outside"), false);
-  assert.equal(isExecutionRelativePath(".git/index"), false);
-  assert.equal(git(["rev-parse", "HEAD"]), base);
-  assert.deepEqual(fs.readFileSync(path.join(root, ".git", "index")), index);
-  fs.unlinkSync(path.join(root, ".crdd", "state.json"));
-  fs.rmdirSync(path.join(root, ".crdd"));
-  fs.writeFileSync(path.join(root, "source.txt"), "base\n");
-
-  fs.writeFileSync(path.join(root, "source.txt"), "human dirty\n");
-  const prepared = prepareVerificationWorkspace(root, base);
-  assert.equal(prepared.prepared, true);
-  const target = prepared.target;
-  assert.equal(
-    fs.readFileSync(path.join(target.executionTree, "source.txt"), "utf8"),
-    "base\n",
-  );
-  const bytes = Buffer.from("result\n");
-  fs.writeFileSync(path.join(target.executionTree, "source.txt"), bytes);
-  const result = {
-    status: "completed",
-    cleanupConfirmed: true,
-    manualRecoveryRequired: false,
-    canonicalRepositoryChanged: false,
-    processRestartRequired: false,
-    hostRecoveryId: null,
-    dockerRecoveryId: null,
-    dockerRecoveryIds: [],
-    workspaceResult: {
-      workspaceId: target.workspaceId,
-      changedPaths: ["source.txt"],
-      workspaceDeletionIssued: false,
-      canonicalRepositoryChanged: false,
-    },
-  };
-  const observed = readVerificationWorkspaceOutput(
-    target,
-    "source.txt",
-    result,
-  );
-  assert.equal(observed.workspaceId, target.workspaceId);
-  assert.equal(
-    observed.sha256,
-    createHash("sha256").update(bytes).digest("hex"),
-  );
-  assert.equal(observed.byteLength, bytes.length);
-  assert.deepEqual(Buffer.from(observed.contentBase64, "base64"), bytes);
-  assert.deepEqual(
-    closeVerificationWorkspace(target, { ...result, cleanupConfirmed: false }),
-    { status: "retained", cleanupConfirmed: false },
-  );
-  for (const invalid of [
-    { ...result, status: "running" },
-    { ...result, processTerminationObserved: false },
-    { ...result, canonicalRepositoryChanged: true },
-    { ...result, processRestartRequired: true },
-    { ...result, manualRecoveryRequired: true },
-    { ...result, hostRecoveryId: "host.pending" },
-    { ...result, dockerRecoveryId: "docker.pending" },
-    { ...result, dockerRecoveryIds: ["docker.pending"] },
-    { ...result, workspaceResult: null },
-    {
-      ...result,
-      workspaceResult: { ...result.workspaceResult, workspaceId: randomUUID() },
-    },
-    {
-      ...result,
-      workspaceResult: {
-        ...result.workspaceResult,
-        workspaceDeletionIssued: true,
-      },
-    },
-  ]) {
-    assert.deepEqual(closeVerificationWorkspace(target, invalid), {
-      status: "retained",
-      cleanupConfirmed: false,
-    });
-    assert.equal(fs.existsSync(target.executionTree), true);
-    assert.equal(
-      git(["worktree", "list", "--porcelain"])
-        .split("\n")
-        .filter((l) => l.startsWith("worktree ")).length,
-      2,
-    );
-  }
-  assert.equal(fs.existsSync(target.executionTree), true);
-  assert.deepEqual(closeVerificationWorkspace(target, result), {
-    status: "discarded",
-    cleanupConfirmed: true,
-  });
-  assert.equal(fs.existsSync(target.executionTree), false);
-  assert.equal(
-    git(["worktree", "list", "--porcelain"])
-      .split("\n")
-      .filter((l) => l.startsWith("worktree ")).length,
-    1,
-  );
-  assert.equal(git(["branch", "--list", "crdd/workspace/*"]), "");
-  assert.equal(
-    fs.readFileSync(path.join(root, "source.txt"), "utf8"),
-    "human dirty\n",
-  );
-  assert.equal(git(["rev-parse", "HEAD"]), base);
-});
-
-/**
- * DirectとIsolatedの実Treeを複製せず借用する。
- * @responsibility dirty基準、保護領域除外、清掃と寿命分離を確認する。
- * @trace RFD-IT-013
- * @trace PRL-IT-013
- * @precondition Repository-localの自己生成Gitと元Operation。
- * @stimulus 二Taskで同Treeの一つの追跡ファイルを編集し、capture／verify後に一時物だけ回収する。
- * @observation 変更Path、開始基準、元Tree・Git・内部状態。
- * @oracle 既存dirtyは今回変更でなく、Tree／Branchを保持する。
- * @cleanup 自己生成Repositoryと既存Operationを回収する。
- * @boundary 実Git／FS。Provider・Docker・Bundle保存は使わない。
- */
-test("借用Workspaceは開始時dirtyを保持し二Task後も同Treeを残す", async (t) => {
-  const { path: root, cleanup } = createRepositoryTestDirectory(
-    "borrowed-workspace-",
-  );
-  const cleanupOperations: (() => void)[] = [];
-  t.after(() => {
-    for (const finish of cleanupOperations.reverse()) finish();
-    cleanup();
-  });
-  /**
-   * 自己生成Workspace試験だけへ中立環境のGit要求を発行する。
-   * @responsibility 自己生成Workspace試験だけへ中立環境のGit要求を発行する。
-   * @trace RFD-IT-013
-   * @trace PRL-IT-013
-   * @precondition 検証済みfixture Rootと固定argv。
-   * @stimulus hooks・署名・親GIT環境を無効にして有限時間でGitを呼ぶ。
-   * @observation 終了値とstdout、実HEAD・Index。
-   * @oracle 正常終了だけ返し本体Gitへ要求を配送しない。
-   * @cleanup Caseのfinallyで借用Treeと自己生成Rootを確認後に回収する。
-   * @boundary 通信なし実Git。ProviderやDockerは使用しない。
-   */
-  const git = (args: string[]) =>
-    execFileSync(
-      "git",
-      [
-        "-C",
-        root,
-        "-c",
-        `core.hooksPath=${os.devNull}`,
-        "-c",
-        "commit.gpgSign=false",
-        ...args,
-      ],
-      {
-        encoding: "utf8",
-        windowsHide: true,
-        timeout: 10000,
-        env: {
-          ...Object.fromEntries(
-            Object.entries(process.env).filter(([key]) => !/^GIT_/iu.test(key)),
-          ),
-          GIT_CONFIG_GLOBAL: process.platform === "win32" ? "NUL" : os.devNull,
-          GIT_CONFIG_SYSTEM: process.platform === "win32" ? "NUL" : os.devNull,
-        },
-      },
-    ).trim();
-  git(["init", "--initial-branch=main", "--template="]);
-  fs.mkdirSync(path.join(root, ".git", "info"));
-  fs.writeFileSync(path.join(root, ".git", "info", "exclude"), "");
-  git(["config", "user.name", "Borrowed Test"]);
-  git(["config", "user.email", "test@example.invalid"]);
-  fs.writeFileSync(path.join(root, ".gitignore"), ".crdd/\n.env\n");
-  fs.writeFileSync(path.join(root, "source.txt"), "base\n");
-  git(["add", "."]);
-  git(["commit", "-m", "base"]);
-  const base = git(["rev-parse", "HEAD"]);
-  const uuid = registerFixtureWorkspace(root, base, cleanupOperations);
-  fs.writeFileSync(path.join(root, "source.txt"), "shared dirty\n");
-  for (const workspaceId of [null, uuid]) {
-    const tree = workspaceId
-      ? path.join(root, ".crdd", "workspaces", uuid, "worktree")
-      : root;
-    if (workspaceId)
-      fs.writeFileSync(path.join(tree, "source.txt"), "prior task\n");
-    const target = {
-      workspaceId,
-      ownerRepositoryRoot: root,
-      executionTree: tree,
-      baseCommit: workspaceId ? base : null,
-      head: workspaceId ? base : null,
-    };
-    const observedTarget = inspectBorrowedExecutionTarget(root, target);
-    assert.deepEqual(observedTarget, target);
-    assert.notEqual(observedTarget, target);
-    assert.ok(Object.isFrozen(observedTarget));
-    assert.ok(
-      inspectBorrowedExecutionTarget(root, {
-        ...target,
-        workspaceId: "upper-correlation-only",
-      }),
-    );
-    assert.equal(
-      inspectBorrowedExecutionTarget(root, { ...target, head: "f".repeat(40) }),
-      null,
-    );
-    assert.equal(
-      inspectBorrowedExecutionTarget(root, {
-        ...target,
-        ownerRepositoryRoot: `${tree}-other`,
-      }),
-      null,
-    );
-    if (workspaceId) {
-      assert.equal(
-        inspectBorrowedExecutionTarget(root, { ...target, head: null }),
-        null,
-      );
-      const ownerRef = path.join(root, ".git", "refs", "heads", "main");
-      const ownerHead = fs.readFileSync(ownerRef);
-      fs.unlinkSync(ownerRef);
-      try {
-        assert.ok(inspectBorrowedExecutionTarget(root, target));
-        // 実行先は指定フォルダとして扱い、HEADのCommit実在を条件にしない。
-        assert.ok(
-          inspectBorrowedExecutionTarget(root, {
-            ...target,
-            workspaceId: null,
-            executionTree: root,
-            baseCommit: null,
-            head: null,
-          }),
-        );
-      } finally {
-        fs.writeFileSync(ownerRef, ownerHead);
-      }
-    }
-    const internal = path.join(tree, ".crdd");
-    fs.mkdirSync(internal, { recursive: true });
-    fs.writeFileSync(path.join(internal, "state.json"), "not an input\n");
-    fs.writeFileSync(path.join(tree, ".env"), "synthetic-development-value\n");
-    const gitFile = workspaceId
-      ? path.join(tree, ".git")
-      : path.join(tree, ".git", "HEAD");
-    const beforeGit = fs.readFileSync(gitFile);
-    const canonicalSource = path.join(root, "source.txt");
-    const beforeCanonicalSource = fs.readFileSync(canonicalSource);
-    for (let turn = 0; turn < 2; turn++) {
-      const current = await startFixtureTaskHost(
-        root,
-        `borrowed-${workspaceId ?? "direct"}-${turn}`,
-        cleanupOperations,
-        {
-          instruction: "元の作業ツリーだけを編集する",
-          acceptanceCriteria: ["元の作業領域を試行後も保つ"],
-          allowedPaths: ["source.txt"],
-          readPaths: ["source.txt"],
-        },
-        workspaceId ?? "direct",
-      );
-      try {
-        assert.equal(
-          readBorrowedExecutionBinding(current.managementCapability)?.target
-            .executionTree,
-          tree,
-        );
-        const providerBinding = verifyProviderOperationMount(
-          current.managementCapability,
-          current.mountCapability,
-        );
-        assert.equal(providerBinding.mounts.workspace, tree);
-        assert.ok("workspaceProtection" in providerBinding);
-        assert.equal(
-          fs.readFileSync(
-            path.join(providerBinding.mounts.workspace, "source.txt"),
-            "utf8",
-          ),
-          turn === 1
-            ? "turn-0\n"
-            : workspaceId
-              ? "prior task\n"
-              : "shared dirty\n",
-        );
-        fs.writeFileSync(path.join(tree, "source.txt"), `turn-${turn}\n`);
-        fs.writeFileSync(path.join(internal, "state.json"), `state-${turn}\n`);
-      } finally {
-        current.finish();
-      }
-      assert.equal(
-        fs.readFileSync(path.join(tree, "source.txt"), "utf8"),
-        `turn-${turn}\n`,
-      );
-      assert.deepEqual(fs.readFileSync(gitFile), beforeGit);
-      if (workspaceId)
-        assert.deepEqual(
-          fs.readFileSync(canonicalSource),
-          beforeCanonicalSource,
-        );
-    }
-    if (workspaceId)
-      assert.equal(
-        git(["rev-parse", `refs/heads/crdd/workspace/${uuid}`]),
-        base,
-      );
-  }
-});
-
-/**
- * writeObjectのTest準備責務を実行する。
- *
- * @responsibility writeObjectがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
- * @trace RFD-IT-013
- * @precondition 呼出し元Test Caseが必要な入力を渡す。
- * @stimulus writeObjectを呼び出す。
- * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
- * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
- * @boundary RFD-IT-013=Direct Boundary: coordinator Test Source→対象契約
- */
-function writeObject(
-  commonDirectory: string,
-  objectType: string,
-  bytes: Buffer,
-) {
-  const framed = Buffer.concat([
-    Buffer.from(`${objectType} ${bytes.byteLength}\0`),
-    bytes,
-  ]);
-  const objectId = createHash("sha1").update(framed).digest("hex");
-  const target = path.join(
-    commonDirectory,
-    "objects",
-    objectId.slice(0, 2),
-    objectId.slice(2),
-  );
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.writeFileSync(target, deflateSync(framed));
-  return objectId;
-}
-
-/**
- * treeEntryのTest準備責務を実行する。
- *
- * @responsibility treeEntryがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
- * @trace RFD-IT-013
- * @precondition 呼出し元Test Caseが必要な入力を渡す。
- * @stimulus treeEntryを呼び出す。
- * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
- * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
- * @boundary RFD-IT-013=Direct Boundary: coordinator Test Source→対象契約
- */
-function treeEntry(mode: string, name: string, objectId: string) {
-  return Buffer.concat([
-    Buffer.from(`${mode} ${name}\0`),
-    Buffer.from(objectId, "hex"),
-  ]);
-}
-
-/**
- * repositoryのTest準備責務を実行する。
- *
- * @responsibility repositoryがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
- * @trace RFD-IT-013
- * @precondition 呼出し元Test Caseが必要な入力を渡す。
- * @stimulus repositoryを呼び出す。
- * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
- * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
- * @boundary RFD-IT-013=Direct Boundary: coordinator Test Source→対象契約
- */
-function repository(t: TestContext) {
-  const root = fs.mkdtempSync(
-    path.resolve(
-      import.meta.dirname,
-      "../../../../.crdd/tests/crdd-workspace-repository-",
-    ),
-  );
-  const cleanupOperations: Array<() => void> = [];
-  const rootIdentity = fs.lstatSync(root, { bigint: true });
-  const commonDirectory = path.join(root, ".git");
-  fs.mkdirSync(path.join(commonDirectory, "info"), { recursive: true });
-  fs.writeFileSync(path.join(commonDirectory, "info", "exclude"), ".crdd/\n");
-  fs.mkdirSync(path.join(commonDirectory, "refs", "heads"), {
-    recursive: true,
-  });
-  fs.writeFileSync(
-    path.join(commonDirectory, "HEAD"),
-    "ref: refs/heads/main\n",
-  );
-  fs.writeFileSync(
-    path.join(commonDirectory, "config"),
-    "[core]\n\trepositoryformatversion = 0\n\tbare = false\n[user]\n\tname = Fixture\n\temail = fixture@example.invalid\n",
-  );
-  const readmeId = writeObject(commonDirectory, "blob", Buffer.from("base\n"));
-  const sourceId = writeObject(
-    commonDirectory,
-    "blob",
-    Buffer.from("export const value = 1;\n"),
-  );
-  const sourceTreeId = writeObject(
-    commonDirectory,
-    "tree",
-    treeEntry("100644", "index.ts", sourceId),
-  );
-  const rootTreeId = writeObject(
-    commonDirectory,
-    "tree",
-    Buffer.concat([
-      treeEntry("100644", "README.md", readmeId),
-      treeEntry("40000", "src", sourceTreeId),
-    ]),
-  );
-  const commitId = writeObject(
-    commonDirectory,
-    "commit",
-    Buffer.from(
-      `tree ${rootTreeId}\nauthor Fixture <fixture@example.invalid> 0 +0000\ncommitter Fixture <fixture@example.invalid> 0 +0000\n\nfixture\n`,
-    ),
-  );
-  fs.writeFileSync(
-    path.join(commonDirectory, "refs", "heads", "main"),
-    `${commitId}\n`,
-  );
-  t.after(() => {
-    const failures: unknown[] = [];
-    for (const cleanup of [...cleanupOperations].reverse()) {
-      try {
-        cleanup();
-      } catch (error) {
-        failures.push(error);
-      }
-    }
-    if (failures.length)
-      throw new AggregateError(failures, "fixture_host_cleanup_unconfirmed");
-    const currentIdentity = fs.lstatSync(root, { bigint: true });
-    assert.equal(currentIdentity.isDirectory(), true);
-    assert.equal(currentIdentity.isSymbolicLink(), false);
-    assert.equal(currentIdentity.dev, rootIdentity.dev);
-    assert.equal(currentIdentity.ino, rootIdentity.ino);
-    assert.equal(currentIdentity.birthtimeNs, rootIdentity.birthtimeNs);
-    assert.equal(fs.realpathSync.native(root), root);
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-  return Object.freeze({ root, commonDirectory, commitId, cleanupOperations });
-}
-
-/**
- * snapshotRepositoryFilesのTest準備責務を実行する。
- *
- * @responsibility snapshotRepositoryFilesがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
- * @trace RFD-IT-013
- * @precondition 呼出し元Test Caseが必要な入力を渡す。
- * @stimulus snapshotRepositoryFilesを呼び出す。
- * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
- * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
- * @boundary RFD-IT-013=Direct Boundary: coordinator Test Source→対象契約
- */
-function snapshotRepositoryFiles(root: string) {
-  return fs
-    .readdirSync(root, { recursive: true, encoding: "utf8" })
-    .sort()
-    .filter(
-      (relativePath) =>
-        relativePath !== ".crdd" &&
-        !relativePath.startsWith(`.crdd${path.sep}`) &&
-        !relativePath.startsWith(path.join(".git", "objects") + path.sep) &&
-        !relativePath.startsWith(
-          path.join(".git", "refs", "heads", "crdd", "operation") + path.sep,
-        ) &&
-        !relativePath.startsWith(
-          path.join(".git", "logs", "refs", "heads", "crdd", "operation") +
-            path.sep,
-        ) &&
-        fs.lstatSync(path.join(root, relativePath)).isFile(),
-    )
-    .map((relativePath) => ({
-      relativePath,
-      sha256: createHash("sha256")
-        .update(fs.readFileSync(path.join(root, relativePath)))
-        .digest("hex"),
-    }));
-}
-
-/** 借用済みTreeのReviewer準備にはGit一覧を要求しない。 @trace RFD-IT-013 */
-test("Reviewerの準備はGitを起動せず借用済みWorkspaceだけを使う", async (t) => {
-  const runtime = await startReviewerFixture(repository(t));
-  const binding = runtime.policySource;
-  const original = childProcess.spawnSync;
-  const calls: string[] = [];
-  const git = t.mock.method(
-    childProcess,
-    "spawnSync",
-    (...args: Parameters<typeof original>) => {
-      if (/^git(?:\.exe)?$/iu.test(path.basename(String(args[0]))))
-        calls.push(String(args[0]));
-      return original(...args);
-    },
-  );
-  syncBuiltinESMExports();
-  try {
-    const prepared = prepareReviewerWorkspace(
-      binding,
-      runtime.managementCapability,
-      runtime.mountCapability,
-    );
-    assert.equal(prepared?.workspaceReview, true);
-    assert.deepEqual(calls, []);
-  } finally {
-    git.mock.restore();
-    syncBuiltinESMExports();
-  }
-});
-
-/** 実マージの競合をレビュー準備・Host回収で変更しない。 @trace RFD-IT-013 */
-test("競合中のDirectとIsolationはレビュー準備と回収でGitの状態を変えない", async (t) => {
-  for (const mode of ["direct", "isolation"] as const) {
-    await t.test(mode, async (t) => {
-      const { root, commitId, cleanupOperations } = repository(t);
-      const git = (directory: string, ...args: string[]) =>
-        fixtureGit(directory, args);
-      git(root, "read-tree", "HEAD");
-      git(root, "checkout-index", "--all");
-      const file = "README.md";
-      const commit = (directory: string, value: string) => {
-        fs.writeFileSync(path.join(directory, file), `${value}\n`);
-        git(directory, "add", "--", file);
-        git(directory, "commit", "--quiet", "-m", value);
-        return git(directory, "rev-parse", "HEAD");
-      };
-      git(root, "switch", "-qc", "incoming");
-      const incoming = commit(root, "incoming");
-      git(root, "switch", "--quiet", "main");
-
-      const located = getRepository(root);
-      assert.equal(located.status, "completed");
-      const allowed = () => true;
-      const access = {
-        ...createWorkStorageTarget(located.capability, root, "fixture"),
-        root: { directory: root },
-        revalidate: allowed,
-        projectId: "fixture",
-        requester: { kind: "local", principalId: "fixture" } as const,
-        authorizeWorkRead: allowed,
-        authorizeWorkWrite: allowed,
-        canOfferWorkActions: allowed,
-      };
-      assert.equal(
-        prepareFixtureWorkStorage(access, access.prepareDirectory).status,
-        "ready",
-      );
-      const workspaceId =
-        mode === "direct"
-          ? "direct"
-          : registerFixtureWorkspace(root, commitId, cleanupOperations);
-      const tree =
-        mode === "direct"
-          ? root
-          : path.join(root, workspaceWorktreeTarget(workspaceId).relativePath);
-      const head = commit(tree, "workspace");
-      assert.throws(() => git(tree, "merge", "--no-edit", incoming), {
-        status: 1,
-      });
-      const gitFile = (name: string) =>
-        git(tree, "rev-parse", "--path-format=absolute", "--git-path", name);
-      const gitPaths = [
-        gitFile("index"),
-        gitFile("MERGE_HEAD"),
-        path.join(tree, file),
-      ];
-      const before = gitPaths.map((name) => fs.readFileSync(name));
-      assert.equal(before[1]?.toString("utf8").trim(), incoming);
-      assert.match(before[2]?.toString("utf8") ?? "", /^<<<<<<< /mu);
-      const unmerged = git(tree, "ls-files", "--unmerged");
-      assert.equal(unmerged.split("\n").length, 3);
-      assert.ok(unmerged.split("\n").every((row) => row.endsWith(`\t${file}`)));
-      const beforeRefs = git(
-        root,
-        "for-each-ref",
-        "--format=%(refname) %(objectname)",
-      );
-      const verifyUnchanged = () => {
-        assert.deepEqual(
-          gitPaths.map((name) => fs.readFileSync(name)),
-          before,
-        );
-        assert.equal(git(tree, "rev-parse", "HEAD"), head);
-        assert.equal(git(tree, "ls-files", "--unmerged"), unmerged);
-        assert.equal(
-          git(root, "for-each-ref", "--format=%(refname) %(objectname)"),
-          beforeRefs,
-        );
-      };
-
-      const task = createAuthorizedWorkDefinition(
-        access,
-        {
-          kind: "task",
-          title: "競合を解消するTask",
-          objectiveId: null,
-          definition: {
-            instruction: "競合を解消する",
-            acceptanceCriteria: ["競合を確認した"],
-            allowedPaths: [file],
-            readPaths: [],
-          },
-        },
-        allowed,
-      );
-      assert.equal(task.status, "created");
-      const taskId = task.id;
-      let settled = false;
-      cleanupOperations.push(() =>
-        assert.ok(settled, "終端とGitの保全が未確認のため試験領域を保持する"),
-      );
-      const admitted = await executeWorkAttemptOperation(access, {
-        kind: "admit",
-        input: { kind: "task", taskId, workspaceId },
-      });
-      assert.equal(admitted.status, "queued");
-      const prepared = await prepareWorkspaceWorkAttempt(
-        access,
-        workspaceId,
-        {
-          taskId,
-          attemptId: admitted.attemptId,
-        },
-        "standalone",
-      );
-      assert.equal(prepared.status, "prepared");
-      const signal = new AbortController().signal;
-      let hostPath: string | undefined;
-      try {
-        const opened = prepared.openHost(signal);
-        assert.equal(opened.status, "opened");
-        assert.ok(opened.recoveryId);
-        assert.match(opened.recoveryId, /^host-operation\.OP-[0-9]+$/u);
-        hostPath = path.join(
-          root,
-          ".crdd",
-          "coordinator",
-          opened.recoveryId.slice("host-operation.".length),
-        );
-        assert.ok(fs.lstatSync(hostPath).isDirectory());
-        assert.equal(prepared.observeHostRecoveryId(), opened.recoveryId);
-        const mount = prepared.prepareExecutionMount();
-        assert.equal(mount.status, "prepared");
-        const source = bindWorkExternalSendPolicySource(
-          mount.managementCapability,
-        );
-        assert.ok(source);
-        const projection = prepareReviewerWorkspace(
-          source,
-          mount.managementCapability,
-          mount.mountCapability,
-        );
-        assert.equal(projection?.workspaceReview, true);
-        const borrowed = readOwnedReviewerWorkspace(
-          mount.managementCapability,
-          projection.candidateSnapshotId,
-        );
-        assert.equal(borrowed?.directory, tree);
-        verifyUnchanged();
-      } finally {
-        const ended = await prepared.settle({
-          cleanup: "confirmed",
-          outcome: "cancelled",
-        });
-        assert.equal(ended.status, "settled");
-        const { directory, name } = prepared.launch.reference;
-        assert.throws(() => fs.lstatSync(path.join(directory, name)), {
-          code: "ENOENT",
-        });
-      }
-      assert.ok(hostPath);
-      const removedHost = hostPath;
-      assert.throws(() => fs.lstatSync(removedHost), { code: "ENOENT" });
-      verifyUnchanged();
-      settled = true;
-    });
-  }
-});
-
-/** 検証用のIsolationを、製品のWorkspace登録で作る。 @trace RFD-IT-013 */
-function registerFixtureWorkspace(
-  root: string,
-  baseCommit: string,
-  onExit: (() => void)[],
-) {
-  const workspaceId = randomUUID();
-  let confirmed = false;
-  onExit.push(() =>
-    assert.ok(
-      confirmed,
-      `fixture_workspace_creation_unconfirmed: ${workspaceId}`,
-    ),
-  );
-  const created = createWorkspace(
-    root,
-    {
-      workspaceId,
-      name: "試験用の作業領域",
-      baseBranch: "main",
-      baseCommit,
-      acceptUncommittedChangesExcluded: true,
-    },
-    () => true,
-    "test-owner",
-  );
-  assert.equal(created.status, "completed", JSON.stringify(created, null, 2));
-  assert.equal(created.value.status, "observed");
-  assert.equal(created.value.git.status, "completed");
-  confirmed = true;
-  return workspaceId;
-}
-
-/** 現行のTask受付とHost準備から、選択済みの借用Treeを渡す。 @trace RFD-IT-013 */
-async function startReviewerFixture(
-  fixture: ReturnType<typeof repository>,
-  definition?: Parameters<typeof startFixtureTaskHost>[3],
-) {
-  const { root, commitId, cleanupOperations } = fixture;
-  const workspaceId = registerFixtureWorkspace(
-    root,
-    commitId,
-    cleanupOperations,
-  );
-  const beforeBorrowing = snapshotRepositoryFiles(root);
-  const host = await startFixtureTaskHost(
-    root,
-    "review-fixture",
-    cleanupOperations,
-    definition,
-    workspaceId,
-  );
-  const policySource = bindWorkExternalSendPolicySource(
-    host.managementCapability,
-  );
-  assert.ok(policySource);
-  const borrowed = readBorrowedExecutionBinding(host.managementCapability);
-  assert.ok(borrowed);
-  const workspace = borrowed.target.executionTree;
-  assert.equal(
-    workspace,
-    path.join(root, workspaceWorktreeTarget(workspaceId).relativePath),
-  );
-  assert.deepEqual(snapshotRepositoryFiles(root), beforeBorrowing);
-  return { ...host, policySource, workspace };
-}
-
-/** 大きいファイルがある借用Treeを本文コピーなしで引き渡す。 @trace RFD-IT-013 */
-test("1MiB超のFileも本文を複製せず借用済みWorkspaceでレビューする", async (t) => {
-  const source = repository(t);
-  const runtime = await startReviewerFixture(source);
-  const beforeFiles = snapshotRepositoryFiles(source.root);
-  const relative = "src/large.txt";
-  const content = "a".repeat(1024 * 1024 + 1);
-  fs.writeFileSync(path.join(runtime.workspace, relative), content);
-  const { projection: projectionDirectory } =
-    verifyOwnedOperationManagementMountBinding(
-      runtime.managementCapability,
-      runtime.mountCapability,
-    ).mounts;
-  const projectionBefore = fs.readdirSync(projectionDirectory).sort();
-  const projection = prepareReviewerWorkspace(
-    runtime.policySource,
-    runtime.managementCapability,
-    runtime.mountCapability,
-  );
-  assert.ok(projection?.workspaceReview);
-  assert.deepEqual(projection.files, []);
-  assert.equal(projection.totalBytes, 0);
-  assert.deepEqual(
-    fs.readdirSync(projectionDirectory).sort(),
-    projectionBefore,
-  );
-  const owned = readOwnedReviewerWorkspace(
-    runtime.managementCapability,
-    projection.candidateSnapshotId,
-  );
-  assert.equal(owned?.directory, runtime.workspace);
-  assert.equal(
-    fs.readFileSync(path.join(runtime.workspace, relative), "utf8"),
-    content,
-  );
-  assert.deepEqual(snapshotRepositoryFiles(source.root), beforeFiles);
-});
-
-/** 実行の個別入力にない通常ファイルも選択済みTree内のレビュー対象になる。 @trace RFD-IT-013 */
-test("Reviewerの対象は実行の個別入力ではなく選択済みWorkspace全体", async (t) => {
-  const source = repository(t);
-  const runtime = await startReviewerFixture(source, {
-    instruction: "対象のソースを確認する",
-    acceptanceCriteria: ["作業領域のソースを確認した"],
-    readPaths: ["src/index.ts"],
-    allowedPaths: ["src/index.ts"],
-  });
-  const binding = runtime.policySource;
-  const before = snapshotRepositoryFiles(source.root);
-  fs.writeFileSync(path.join(runtime.workspace, "notes.txt"), "review context");
-  fs.writeFileSync(path.join(runtime.workspace, "src", "index.ts"), "inside");
-  const projection = prepareReviewerWorkspace(
-    binding,
-    runtime.managementCapability,
-    runtime.mountCapability,
-  );
-  assert.ok(projection?.workspaceReview);
-  const owned = readOwnedReviewerWorkspace(
-    runtime.managementCapability,
-    projection.candidateSnapshotId,
-  );
-  assert.ok(owned);
-  assert.equal(owned.directory, runtime.workspace);
-  assert.equal(
-    fs.readFileSync(path.join(owned.directory, "notes.txt"), "utf8"),
-    "review context",
-  );
-  assert.ok(
-    !owned.masks.some(({ relativePath }) => relativePath === "notes.txt"),
-  );
-  assert.deepEqual(snapshotRepositoryFiles(source.root), before);
-});
-
-for (const [scenario, label] of [
-  ["depth", "70段・全Path長1024byte超"],
-  ["file_size", "単一File64MiB超"],
-  ["junction", "junction entry"],
-] as const) {
-  /**
-   * 大きい正常値は候補化し、junctionは拒否して元Repositoryを保持する。
-   *
-   * @responsibility 容量・深さとLink境界を混同せず、借用対象を変更・清掃しない。
-   * @trace RFD-IT-013
-   * @precondition Test Fileが構築するfixtureと入力を使用する。
-   * @stimulus 深い長Path、旧64MiB超の実File、junctionを個別に構築する。
-   * @observation 結果、状態、Effectおよび終了後条件を観測する。
-   * @oracle Test本文のassertionが期待条件を満たす。
-   * @cleanup Test本文または登録済みhookが作成資源を清掃する。
-   * @boundary RFD-IT-013=Direct Boundary: coordinator Test Source→対象契約
-   */
-  test(`実行後workspaceの${label}は構造条件だけで判定し元Repositoryを保持する`, async (t) => {
-    if (scenario === "junction" && process.platform !== "win32") {
-      t.skip("Windows junction boundary only");
-      return;
-    }
-    const source = repository(t);
-    const runtime = await startReviewerFixture(source);
-    const beforeFiles = snapshotRepositoryFiles(source.root);
-    const workspaceIdentity = fs.lstatSync(runtime.workspace, { bigint: true });
-    const linkPath = path.join(runtime.workspace, "src", "linked");
-    let linkCreated = false;
-    try {
-      if (scenario === "depth") {
-        let directory = runtime.workspace;
-        for (let depth = 0; depth < 70; depth += 1) {
-          directory = path.join(
-            directory,
-            `depth-${String(depth).padStart(3, "0")}-segment`,
-          );
-          fs.mkdirSync(directory);
-        }
-        const relativePath = path
-          .relative(runtime.workspace, path.join(directory, "deep.txt"))
-          .split(path.sep)
-          .join("/");
-        assert.ok(Buffer.byteLength(relativePath) > 1024);
-        assert.equal(isExecutionRelativePath(relativePath), true);
-        fs.writeFileSync(path.join(directory, "deep.txt"), "deep\n");
-      } else if (scenario === "file_size") {
-        const oversizedFile = path.join(runtime.workspace, "src", "large.bin");
-        const descriptor = fs.openSync(oversizedFile, "wx");
-        try {
-          fs.ftruncateSync(descriptor, 64 * 1024 * 1024 + 1);
-        } finally {
-          fs.closeSync(descriptor);
-        }
-        assert.equal(fs.statSync(oversizedFile).size, 64 * 1024 * 1024 + 1);
-        const read = readExecutionFile(oversizedFile);
-        assert.equal(read.content.length, 64 * 1024 * 1024 + 1);
-        assert.equal(
-          read.sha256,
-          createHash("sha256").update(read.content).digest("hex"),
-        );
-      } else {
-        const target = path.join(runtime.workspace, "src");
-        fs.symlinkSync(target, linkPath, "junction");
-        linkCreated = true;
-        assert.equal(fs.lstatSync(linkPath).isSymbolicLink(), true);
-      }
-      const captured = prepareReviewerWorkspace(
-        runtime.policySource,
-        runtime.managementCapability,
-        runtime.mountCapability,
-      );
-      assert.equal(
-        captured?.status ?? null,
-        scenario === "junction" ? null : "projected",
-      );
-      assert.deepEqual(snapshotRepositoryFiles(source.root), beforeFiles);
-      const currentIdentity = fs.lstatSync(runtime.workspace, { bigint: true });
-      assert.equal(currentIdentity.dev, workspaceIdentity.dev);
-      assert.equal(currentIdentity.ino, workspaceIdentity.ino);
-      assert.equal(currentIdentity.birthtimeNs, workspaceIdentity.birthtimeNs);
-    } finally {
-      if (linkCreated) {
-        assert.equal(fs.lstatSync(linkPath).isSymbolicLink(), true);
-        fs.unlinkSync(linkPath);
-      }
-    }
-  });
-}
-
-/**
- * 偽の権限、別の作業領域、動的な読取りパスを、現行の試行に結び付けない。
- *
- * @responsibility Task定義の入力検査と、未結合Hostの借用先検査を区別する。
- * @trace RFD-IT-013
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 不正入力を個別に拒否し、本物のHostと対象で成功する対照を取る。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary RFD-IT-013=Direct Boundary: coordinator Test Source→対象契約
- */
-test("偽Capability・別Workspace・動的readPathsをFilesystem Effectへ昇格しない", async (t) => {
-  const source = repository(t);
-  const { root, commitId, cleanupOperations } = source;
-  const workspaceId = registerFixtureWorkspace(
-    root,
-    commitId,
-    cleanupOperations,
-  );
-  const definition = {
-    instruction: "許可されたソースだけを参照する",
-    acceptanceCriteria: ["別の作業領域を使わない"],
-    allowedPaths: ["src/index.ts"],
-    readPaths: ["src/index.ts"],
-  };
-  let trapCalls = 0;
-  const rejectProxyTrap = () => {
-    trapCalls++;
-    throw Error("must not run any Proxy trap");
-  };
-  const readPaths = new Proxy(definition.readPaths, {
-    get: rejectProxyTrap,
-    getOwnPropertyDescriptor: rejectProxyTrap,
-    ownKeys: rejectProxyTrap,
-  });
-  const storage = path.join(root, ".crdd");
-  const beforeDefinition = fs.readdirSync(storage, { recursive: true }).sort();
-  assert.deepEqual(
-    createAuthorizedWorkDefinition(
-      {
-        root: { directory: root },
-        principalId: "test-owner",
-        revalidate: () => true,
-      },
-      {
-        kind: "task",
-        title: "不正なパス入力を拒否するTask",
-        objectiveId: null,
-        definition: { ...definition, readPaths },
-      },
-      () => assert.fail("invalid Task reached authorization"),
-      () => assert.fail("invalid Task reached storage preparation"),
-    ),
-    { status: "blocked", reason: "invalid_input" },
-  );
-  assert.equal(trapCalls, 0);
-  assert.deepEqual(
-    fs.readdirSync(storage, { recursive: true }).sort(),
-    beforeDefinition,
-  );
-  const { owned, head } = await openFixtureTaskHost(
-    root,
-    "protective-mount",
-    cleanupOperations,
-    definition,
-    workspaceId,
-  );
-  const target = {
-    workspaceId,
-    ownerRepositoryRoot: root,
-    executionTree: path.join(
-      root,
-      workspaceWorktreeTarget(workspaceId).relativePath,
-    ),
-    baseCommit: head,
-    head,
-  };
-  const projection = path.join(owned.root, "projection");
-  const beforeProjection = fs.readdirSync(projection);
-  const beforeTree = snapshotRepositoryFiles(target.executionTree);
-  let fakeRevalidations = 0;
-  assert.equal(
-    prepareWorkExecutionMount({ ...owned }, target, () => {
-      fakeRevalidations++;
-      return target;
-    }),
-    null,
-  );
-  assert.equal(fakeRevalidations, 0);
-  const other = { ...target, workspaceId: "direct", executionTree: root };
-  assert.equal(
-    prepareWorkExecutionMount(owned, other, () => other),
-    null,
-  );
-  assert.equal(
-    prepareWorkExecutionMount(owned, target, () => ({
-      ...target,
-      head: "f".repeat(40),
-    })),
-    null,
-  );
-  assert.deepEqual(fs.readdirSync(projection), beforeProjection);
-  assert.deepEqual(snapshotRepositoryFiles(target.executionTree), beforeTree);
-  const mounted = prepareWorkExecutionMount(owned, target, () => target);
-  assert.ok(mounted);
-  assert.deepEqual(
-    readBorrowedExecutionBinding(mounted.managementCapability)?.target,
-    target,
-  );
-});
-
-/** 借用Treeの機密はコピーせずパスを遮蔽し、機密を含む名前は拒否する。 @trace RFD-IT-013 */
-test("Reviewerは機密ファイル・ディレクトリを覆い、機密値を含む名前は拒否する", async (t) => {
-  for (const scenario of [
-    "path",
-    "directory",
-    "secret-name",
-    "content",
-  ] as const) {
-    const source = repository(t);
-    const runtime = await startReviewerFixture(source);
-    const relativePath =
-      scenario === "path"
-        ? ".env"
-        : scenario === "directory"
-          ? "src/.env.local"
-          : scenario === "secret-name"
-            ? "src/session_token=abcdefghijklmnopqrstuvwx"
-            : "src/index.ts";
-    const target = path.join(runtime.workspace, relativePath);
-    if (scenario === "directory") {
-      fs.mkdirSync(target);
-      fs.writeFileSync(path.join(target, "private.txt"), "ordinary\n");
-    } else {
-      fs.writeFileSync(
-        target,
-        scenario === "content"
-          ? "OPENAI_API_KEY=synthetic-fixture-value\n"
-          : "ordinary\n",
-      );
-    }
-    const projection = prepareReviewerWorkspace(
-      runtime.policySource,
-      runtime.managementCapability,
-      runtime.mountCapability,
-    );
-    if (scenario === "secret-name") {
-      assert.equal(projection, null);
-    } else {
-      assert.ok(projection?.workspaceReview);
-      assert.deepEqual(projection.files, []);
-      assert.equal(projection.withheldFileCount, 1, scenario);
-      const owned = readOwnedReviewerWorkspace(
-        runtime.managementCapability,
-        projection.candidateSnapshotId,
-      );
-      assert.ok(owned);
-      assert.ok(
-        owned.masks.some(
-          (mask) =>
-            mask.relativePath === relativePath &&
-            mask.kind === (scenario === "directory" ? "directory" : "file"),
-        ),
-      );
-    }
-    assert.ok(fs.existsSync(target));
-  }
-});
-
-/** 遮蔽と作業ツリーの相関を確認し、再準備後に旧根拠で開かない。 @trace RFD-IT-013 */
-test("ReviewerのWorkspaceは候補に結び付き再準備後に旧候補では開けない", async (t) => {
-  const source = repository(t);
-  const runtime = await startReviewerFixture(source);
-  const target = path.join(runtime.workspace, "README.md");
-  fs.writeFileSync(target, "candidate\n");
-  const prepare = () =>
-    prepareReviewerWorkspace(
-      runtime.policySource,
-      runtime.managementCapability,
-      runtime.mountCapability,
-    );
-  const projected = prepare();
-  assert.ok(projected?.workspaceReview);
-  const owned = readOwnedReviewerWorkspace(
-    runtime.managementCapability,
-    projected.candidateSnapshotId,
-  );
-  assert.equal(owned?.directory, runtime.workspace);
-  assert.equal(
-    readOwnedReviewerWorkspace({}, projected.candidateSnapshotId),
-    null,
-  );
-  fs.writeFileSync(target, "replaced\n");
-  const next = prepare();
-  assert.ok(next?.workspaceReview);
-  assert.notEqual(next.candidateSnapshotId, projected.candidateSnapshotId);
-  assert.deepEqual(next.files, []);
-  assert.equal(fs.readFileSync(target, "utf8"), "replaced\n");
-  assert.equal(
-    readOwnedReviewerWorkspace(
-      runtime.managementCapability,
-      projected.candidateSnapshotId,
-    ),
-    null,
-  );
-});
-
-/**
  * 親削除後の読取り失敗を存在確認済みへ補完しない。
  * @responsibility 技術回収成立と上位親Directoryの観測不明を分離する。
  * @trace RFD-IT-013
@@ -4321,6 +3708,7 @@ test("Workspace親の削除後観測不明は未確認のまま保存へ返す",
   assert.equal(created.value.git.status, "completed");
   const discard = () =>
     executeWorkspaceRegistrationMutation(
+      workspaceSecrets,
       {
         root: authority.root,
         principalId: authority.principalId,

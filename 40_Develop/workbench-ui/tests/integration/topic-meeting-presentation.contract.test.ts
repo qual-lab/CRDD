@@ -91,7 +91,6 @@ test("異なる対象・不明な保存と確定した競合拒否を区別す�
     reason: "record_updated",
     record: { topicId: "TOPIC-000001" },
     relationPaths: [],
-    filesystemEffectCount: 1,
   };
   assert.equal(
     inspectRecordResponse(form, completed, 200, 200).status,
@@ -113,7 +112,6 @@ test("異なる対象・不明な保存と確定した競合拒否を区別す�
     status: "blocked",
     reason: "record_revision_conflict",
     record: null,
-    filesystemEffectCount: 0,
   };
   assert.equal(
     inspectRecordResponse(form, conflict, 409, 200).status,
@@ -161,18 +159,18 @@ test("内容Formはboolean一件と選択Repositoryを維持する", () => {
 });
 
 /**
- * 成功・拒否を送信操作とEffectへ結合する。
+ * 成功・拒否を送信操作へ結合する。
  * @responsibility 外形だけ正しい虚偽成功や別操作を拒否する。
  * @trace CPR-IT-010
  * @trace CPR-IT-012
  * @precondition 一回送信したFormの非秘密値。
- * @stimulus 全操作の正規成功と矛盾する理由・種別・Effect・余剰field。
+ * @stimulus 全操作の正規成功と矛盾する理由・種別・余剰field。
  * @observation 結果受理または固定拒否。
- * @oracle completedは対応理由とEffect1、blockedは対応理由とEffect0。
+ * @oracle completed・blockedはそれぞれ対応する理由だけを受理する。
  * @cleanup N/A: メモリ内検査のみ。
  * @boundary 保存の実成立はServer結合試験が担当する。
  */
-test("内容結果は五fieldと操作・種別・Effectを相関検査する", () => {
+test("内容結果は四fieldと操作・種別を相関検査する", () => {
   for (const [operation, kind, reason] of [
     ["create", "topic", "record_created"],
     ["update", "meeting", "record_updated"],
@@ -191,7 +189,6 @@ test("内容結果は五fieldと操作・種別・Effectを相関検査する", 
       reason,
       recordKind: kind,
       relationPaths: [],
-      filesystemEffectCount: 1,
     };
     assert.equal(
       inspectTopicMeetingActionResult(form, valid).status,
@@ -201,7 +198,6 @@ test("内容結果は五fieldと操作・種別・Effectを相関検査する", 
       { root: "hidden" },
       { recordKind: kind === "topic" ? "meeting" : "topic" },
       { reason: "unknown" },
-      { filesystemEffectCount: 0 },
       { status: "unknown" },
     ])
       assert.throws(() =>
@@ -212,7 +208,6 @@ test("内容結果は五fieldと操作・種別・Effectを相関検査する", 
         ...valid,
         status: "blocked",
         reason: "record_revision_conflict",
-        filesystemEffectCount: 0,
       };
       assert.equal(
         inspectTopicMeetingActionResult(form, blocked).status,
@@ -221,7 +216,7 @@ test("内容結果は五fieldと操作・種別・Effectを相関検査する", 
       assert.throws(() =>
         inspectTopicMeetingActionResult(form, {
           ...blocked,
-          filesystemEffectCount: 1,
+          reason: "record_created",
         }),
       );
     }
@@ -242,7 +237,6 @@ test("内容結果は五fieldと操作・種別・Effectを相関検査する", 
       ...valid,
       status: "blocked",
       reason: "record_revision_conflict",
-      filesystemEffectCount: 0,
       relationPaths: ["unexpected"],
     };
     assert.throws(() =>

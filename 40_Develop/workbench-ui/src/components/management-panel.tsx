@@ -13,7 +13,7 @@ import {
   type ReactElement,
   type FormEvent,
 } from "react";
-import { WorkbenchPanel, ActionTokenInput, EmptyState } from "./elements.ts";
+import { WorkbenchPanel, EmptyState } from "./elements.ts";
 import {
   readOperationResponse,
   validateManagementResponse,
@@ -39,7 +39,7 @@ const ROLE_LABELS = {
  * 同改訂を偽らず、現在管理対象と操作結果を表示する。
  * @responsibility 同Hostの七保存と全Role本人表示を閉JSONへ接続する。
  * @trace ARCH-000013
- * @input 同Origin Action Tokenと画面全体の再観測callback。
+ * @input 管理セッションのフォームトークンと画面全体の再観測callback。
  * @returns 管理Panel。
  * @precondition backendが現在AM認可と入力境界を確認する。
  * @postcondition 保存後fresh、拒否／不明で旧管理投影を再使用しない。
@@ -51,12 +51,12 @@ const ROLE_LABELS = {
  * @concurrency 二重送信をrefで拒否、Unmount時に所有fetchを取消する。
  */
 export function ManagementPanel({
-  actionToken,
+  formToken,
   onSessionUsers,
   onPermissions,
   onSessionUnavailable,
 }: {
-  actionToken: string;
+  formToken: string;
   onSessionUsers?: (result: WorkbenchManagementUsers) => void;
   onPermissions?: (permissions: ManagementPermissions) => void;
   onSessionUnavailable?: (
@@ -97,7 +97,7 @@ export function ManagementPanel({
    */
   const refreshManagement = useCallback(
     async (signal: AbortSignal, resultNotice?: string): Promise<void> => {
-      if (!actionToken) throw new Error("management_unavailable");
+      if (!formToken) throw new Error("management_unavailable");
       setData({});
       setUsersView(null);
       setPermissions(null);
@@ -116,7 +116,7 @@ export function ManagementPanel({
           !value ||
           typeof value !== "object" ||
           !("formToken" in value) ||
-          value.formToken !== actionToken
+          value.formToken !== formToken
         )
           throw new Error("management_unavailable");
         if (view === "users") {
@@ -150,7 +150,7 @@ export function ManagementPanel({
       if (currentPermissions) onPermissions?.(currentPermissions);
       setPage(0);
     },
-    [actionToken, onSessionUnavailable, onSessionUsers, onPermissions],
+    [formToken, onSessionUnavailable, onSessionUsers, onPermissions],
   );
 
   useEffect(() => {
@@ -197,7 +197,7 @@ export function ManagementPanel({
       if (typeof value !== "string") return;
       body.append(key, value);
     }
-    body.set("operationId", crypto.randomUUID());
+    const operationId = crypto.randomUUID();
     pending.current = true;
     setBusy(true);
     setNotice("操作を処理しています。");
@@ -209,6 +209,7 @@ export function ManagementPanel({
     try {
       const response = await requestSessionManagementChange(
         body,
+        { operationId, formToken },
         active.signal,
       );
       if (active.signal.aborted) return;
@@ -224,10 +225,7 @@ export function ManagementPanel({
         result.reason === "management_revision_conflict";
       if (conflict !== (response.status === 409))
         throw new Error("management_unavailable");
-      if (
-        "operationId" in result &&
-        result.operationId !== body.get("operationId")
-      )
+      if ("operationId" in result && result.operationId !== operationId)
         throw new Error("management_unavailable");
       resultNotice =
         result.status === "completed"
@@ -318,7 +316,6 @@ export function ManagementPanel({
                               void submitManagement(event);
                             }}
                           >
-                            <ActionTokenInput value={actionToken} />
                             <input
                               type="hidden"
                               name="operation"
@@ -349,7 +346,6 @@ export function ManagementPanel({
                               void submitManagement(event);
                             }}
                           >
-                            <ActionTokenInput value={actionToken} />
                             <input
                               type="hidden"
                               name="operation"
@@ -426,7 +422,6 @@ export function ManagementPanel({
                             void submitManagement(event);
                           }}
                         >
-                          <ActionTokenInput value={actionToken} />
                           <input
                             type="hidden"
                             name="operation"

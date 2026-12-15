@@ -4,11 +4,7 @@
 詳細設計領域: lock
 状態: Candidate（協調する単一Hostの契約。全体QA・実運用切替の成立とは分ける）
 Owner: Qual-Lab
-Last Updated: 2026-11-11
-
-### 未完了操作の終了処理 — 2026-11-10
-
-`release()`は従来どおり元取得の実体・世代を照合してFileを削除する。`release(true)`は同じ取得を一回終端化し、descriptorを閉じたうえでLock Fileを保全する。元実体不一致・close失敗はfalse、再解放はfalse、終了後の`assertLive()`もfalseとする。保全の成功はFile不存在や対象操作のcleanup成功ではない。残存Fileによる再取得拒否と、全利用Process停止下での明示回復は従来どおり維持する。正規Callerは保持中のFileを置換・清掃せず、非協調Processとの最終照合後の置換競合は保証対象外である。
+Last Updated: 2026-12-15
 
 ## 基本設計との関係
 
@@ -47,7 +43,7 @@ Coveredは上記の局所責務の設計接続を表す。各ARCH全体の完成
 | Resource Lifecycle | PASS | descriptorと元Fileの終了を分け、close不明時は削除しない | [失敗と回復](#失敗と回復) |
 | External Boundary | PASS | Filesystem要求の発行と不存在確認を区別する | [状態と順序](#状態と順序) |
 | State／Consistency | PASS | Lock保持と業務CAS・保存確定を相互代替しない | [責務](#責務と公開契約) |
-| Failure／Recovery | PASS | 不明時は保全し、Primitive自身は回復しない。一般処置は停止下、既存長期Leaseは専用Ownerプロトコルで同期する | [失敗と回復](#失敗と回復) |
+| Failure／Recovery | PASS | 不明時は保全し、Primitive自身は回復しない。一般処置は停止下。試行の長期ロックは対象を照合できる場合に限り実行モデルが引き継ぐ | [失敗と回復](#失敗と回復) |
 | Observability | PASS | 元世代参照とcleanupConfirmed／descriptorClosedを保持する | [状態と順序](#状態と順序) |
 | Security／Trust | PASS | 任意Path清掃・自動回復・認可の発行を提供しない | [信頼境界](#信頼境界と運用制約) |
 
@@ -58,7 +54,7 @@ Coveredは上記の局所責務の設計接続を表す。各ARCH全体の完成
 
 ## 責務と公開契約
 
-`acquireLock({ directory, name, identity })`は、Ownerが確定した既存Directory内の固定Fileをwx作成する。Directory探索・作成、PID生存判断、残存削除、Recovery実施判断は行わない。公開型は`LockRequest`、`LockReference`、`Lock`、`LockResult`。参照は非Authorityで、取得前のOwner／Generationと取得後のFile／親Directoryの実Identityを結ぶ。
+`acquireLock({ directory, name, identity })`は、Ownerが確定した既存Directory内の固定Fileをwx作成する。`directory`は正規の絶対Pathとし、実体の正規Pathと大文字小文字まで一致しなければ拒否する。Windowsでも大文字小文字を区別したまま照合する（安全側）。表記の正規化は呼出し側の責務である。Directory探索・作成、PID生存判断、残存削除、Recovery実施判断は行わない。公開型は`LockRequest`、`LockReference`、`Lock`、`LockResult`。参照は非Authorityで、取得前のOwner／Generationと取得後のFile／親Directoryの実Identityを結ぶ。
 
 `observeLockGeneration`は同じ固定名とIdentityに対し、記録された世代、観測時点の不存在、観測不能を区別する読取り専用の操作である。記録を取得・更新・削除せず、世代の観測を所有権や解放完了の証明に使わない。
 
@@ -68,20 +64,25 @@ Coveredは上記の局所責務の設計接続を表す。各ARCH全体の完成
 
 `lock.assertLive()`と一回限りの`lock.release()`は、Lock Identity・Owner・GenerationのRecord、保持descriptor、PathのFile実体と親Directoryを照合する。不一致・不明なら削除しない。close失敗も削除せず、正常解放後の正当な次世代を再削除しない。
 
+Recordは版を持たない形式名`crdd-lock`、Identity、Owner、Generationの一行JSONである。旧形式（`crdd-lock/v1`）のFileは他の未知の形式と同じく観測不能として扱い、変換・削除・奪取をせず、残存Fileとして同じ名前の再取得を拒否する。
+
+未完了の操作を終える場合は次のとおりとする。`release()`は従来どおり元取得の実体・世代を照合してFileを削除する。`release(true)`は同じ取得を一回終端化し、descriptorを閉じたうえでLock Fileを保全する。元実体不一致・close失敗はfalse、再解放はfalse、終了後の`assertLive()`もfalseとする。保全の成功はFile不存在や対象操作のcleanup成功ではない。残存Fileによる再取得拒否と、全利用Process停止下での明示回復は従来どおり維持する。正規Callerは保持中のFileを置換・清掃せず、非協調Processとの最終照合後の置換競合は保証対象外である。
+
 排他作成には読書き可能な`wx+`を使う。保持中は親Directoryの通常型と実体IDを一回の観測で照合し、Pathとdescriptorが同じFileを指すことを確認してから、取得済みdescriptorで先頭からRecordを照合する。PathのFile確認後に非協調ProcessがPathを差し替える競合は保証対象外である。解放時はdescriptorを閉じた後にPathからRecordまで改めて照合し、保持中の結果で代用しない。
 
 ## 接続する保護対象
 
 | 保護対象 | 所在・IdentityのOwner | wxの所在 |
 |---|---|---|
-| Domain汎用Store／AM | 各Store Owner | 検証済みStoreの固定Lock。現行値の確認から保存・読戻しと終了処置まで |
+| AM状態 | Access Management | 検証済みStoreの固定Lock。現行値の確認から保存・読戻しと終了処置まで |
 | 分割保存の初回準備・初回準備の明示回復 | 実行モデル | Repository内`.crdd/lock/execution-model.state.lock`。Directの初期配置・待ち行列・保存領域を確定する短期区間。通常の読取り・更新・技術回復は対象別の排他を使う |
-| Provider Home | Executorが所有する共有Homeの所在・安定Home Binding | 既存ProviderHomes親Directoryの`executor.provider-home.<binding>.lock`。Repository横断で共通。Home使用前から技術終了条件の確認まで、不明なら解放成功にしない |
+| Provider Home | Executorが所有する共有Homeの所在・安定Home Binding | 既存ProviderHomes親Directoryの`executor.provider-home.<binding>.lock`。Repository横断で共通。Home使用前から技術終了条件の確認まで、不明なら解放成功にしない。親はWindowsでは`LOCALAPPDATA`、Linux（未検証）では`XDG_STATE_HOME`または`$HOME/.local/state`の配下。Windowsの名前・Bindingは変えない |
 | Host操作の作成・回復 | Coordinator | Repository内`.crdd/lock/coordinator.host-operation.<operationId>.lock`。同じ操作の作成と回復で同じ名前を使い、子Root清掃後まで保持 |
-| EI履歴Writer | Execution Intelligence | 既存履歴Directoryの`execution-intelligence.history.lock`。pending検査から保存・pending終了処置まで保持 |
+| EI履歴Writer | Execution Intelligence | 既存履歴Directoryの`execution-intelligence.history.lock`。日ごとFileの読取り・記録の照合から、当日Fileへの追記・保持日数を過ぎた日Fileの削除まで保持。取得できなければ待たずに記録しない |
+| 操作の履歴Writer | 実行モデル | Repository内`.crdd/lock/execution-model.history.lock`。当日Fileへの一行追記と保持日数を過ぎた日Fileの削除の間だけ保持。競合は短い間隔で取り直し、待つ間ずっと同じ取得が残る場合は競合（`history_contended`）と区別して`history_lock_retained`で記録しない。残存は自動で解除せず、全利用者停止下の明示回復の対象とする |
 | Topic／Meeting | Document Model | `.crdd/lock/document-model.<topic|meeting>.<id>.lock`。改訂確認から保存／削除・読戻しまで保持 |
 
-EI、Topic／MeetingとCoordinator長期Leaseも同じ`acquireLock`を利用する。別のFile排他方式・PID判定だけの自動奪取を持たない。各OwnerにはScope、保持区間、保存・世代・一次失敗と終了不明の合成を残す。固定名は既存の有効ID域を維持するため大文字・先頭dot・途中の連続dotを許す。単一ASCII basenameの255文字上限、`.lock`終端、先頭の二連dot・区切り文字拒否と固定親境界を維持する。
+AI履歴、Topic／Meeting、Host操作、Provider Homeも同じ`acquireLock`を利用する。別のFile排他方式・PID判定だけの自動奪取を持たない。各OwnerにはScope、保持区間、保存・世代・一次失敗と終了不明の合成を残す。固定名は既存の有効ID域を維持するため大文字・先頭dot・途中の連続dotを許す。単一ASCII basenameの255文字上限、`.lock`終端、先頭の二連dot・区切り文字拒否と固定親境界を維持する。
 
 旧署名Temporary Operationの`.operations`排他・業務文書・staging公開と再入場APIは、a04ecb703で本番Callerが撤去された後の未接続機能として退役する。以前のwx移管・専用検証はその当時の成立記録であり、現在の共通Lock Consumer一覧へ含めない。既存の未知・由来不明残存物は今回操作せず、共通Lockによる新たな自動回復・移行を追加しない。
 
@@ -91,7 +92,7 @@ EI、Topic／MeetingとCoordinator長期Leaseも同じ`acquireLock`を利用す�
 
 | Source | 責務 |
 |---|---|
-| `src/index.ts` | 上記1関数と4型の公開 |
+| `src/index.ts` | `acquireLock`・`observeLockGeneration`・`releaseRetainedLockGeneration`の3関数と4型の公開 |
 | `src/types.ts` | 入力、取得参照、保持handle、取得結果 |
 | `src/operations.ts` | wx取得、元世代の保持確認、一回解放 |
 
@@ -102,13 +103,14 @@ Repository内は`.crdd/lock/<責務パッケージ名>.<保護対象>.lock`へ�
 | 責務Owner・保護対象 | 名前・所在 |
 |---|---|
 | 実行モデルの初回準備 | `.crdd/lock/execution-model.state.lock`（識別値 `current-state:<binding>` は維持） |
+| 実行モデルの操作の履歴 | `.crdd/lock/execution-model.history.lock`（識別値 `history:<binding>`） |
 | 構成モデルのAI選定 | `.crdd/lock/configuration-model.ai-selection.lock` |
 | 文書モデルのTopic／Meeting | `.crdd/lock/document-model.<topic|meeting>.<id>.lock` |
-| Coordinatorの長期Lease | `.crdd/lock/coordinator.lease.<identity>.lock` |
 | EI履歴・AM状態 | Repository非依存の明示Store内で`execution-intelligence.history.lock`・`access-management.state.lock` |
 | 共有Home | 現在の共有Home親内で`executor.provider-home.<binding>.lock`。Coordinatorも同名を使用 |
 | Host操作の作成・回復 | `.crdd/lock/coordinator.host-operation.<operationId>.lock` |
-| 元の技術札の解放 | `.crdd/lock/execution-model.technical-lock.<scope hash>.lock`。試行とTaskの組。通常解放と同じ札を引き継ぐ回収側の照合・解放に限る |
+| 実行モデルの対象別の排他 | `.crdd/lock/execution-model.<種別>.<対象IDの小文字のSHA-256>.lock`。種別は `objective`・`task`・`work-topology`・`queue`・`dispatch`・`workspace-admission`・`workspace-registration`・`technical-retention`・`technical-lock`・`host-record`・`docker-admission`・`docker-home`。大文字小文字だけが異なるIDにも同じ物理Fileを割り当てる |
+| 元の技術札の解放 | 上記の `technical-lock` 種別。試行とTaskの組。通常解放と同じ札を引き継ぐ回収側の照合・解放に限る |
 | Desktop | 現在の共有設定基点で`docker-isolation.desktop.lock` |
 
 共通Lockは親ディレクトリを探索・作成せず、各Ownerが検証した既存の親を受け取る。明示StoreやRepository横断資源のRootをRepositoryから推測しない。旧名と新名の並走は相互排他しないため、保護対象ごとに全利用者を停止して一括切替する。
@@ -142,7 +144,7 @@ AppDataの旧`RuntimeState`共有排他は撤去した。通常のタスク回�
 | close失敗 | 元Fileは削除せずfalse／descriptor終了不明を保持 | 未知descriptorを再closeしない |
 | 元File・Record・親の不一致 | 保持を肯定せず、解放時もPathを削除しない | 同名の別世代を自己資源として扱わない |
 | 削除失敗・事後観測不能 | release=false。Ownerが業務結果と別に回復必要を保持 | 削除要求の成功を不存在確認へ読み替えない |
-| Crash残存 | 再取得はEEXIST。一般処置は全利用者停止下。長期Leaseは下記の既存Ownerプロトコルで同じ保存排他を保持する | Owner PID不在だけで回復許可を生成しない |
+| Crash残存 | 再取得はEEXIST。一般処置は全利用者停止下。試行の長期ロックの例外は下記の分割保存を参照 | Owner PID不在だけで回復許可を生成しない |
 
 ## Implementation Structure
 
@@ -171,8 +173,6 @@ Source接続と過去の検証結果は[変更トレース](../../../99_Roadmap/
 ## 信頼境界と運用制約
 
 全Consumer・Recovery・清掃Toolが共通の協調プロトコルを守り、保持中に置換・奪取しないことが前提である。wxは作成の排他性を提供するが、最終所有確認とPath指定削除は原子的な条件付き操作ではない。非協調Processによる最終照合後の置換は保証しない。共通Lock自体のRecovery APIは提供せず、一般の明示処置は全関係Processを停止し再起動も防止した状態に限定する。
-
-Coordinatorの長期Leaseは既存の用途固定回復を維持する。Ownerの明示不在だけで削除せず、取得前不存在を確認したIntent・同一世代・Queue・終了証拠をDomainのfresh値へ全照合し、同じ短期保存Lock内で元File処置・明示不存在・保存まで行う。新取得も同じDomain排他と未完了Intentを確認するため、正規の二回復者・新Ownerをその区間で競合させない。これは共有Home等への一般的な自動Recoveryの追加ではない。条件と検証は[Coordinator長期Lease](../coordinator/01_Architecture.md#long-lease-common-lock)が所有する。
 
 単一Host・ローカルFilesystemの保証であり、ネットワーク共有・複数Hostへ拡張しない。Crash後の通常再取得は残存Fileで拒否する。Server所有の試行で元の取得を照合できる長期ロックだけは、[分割保存の中断回収](../execution-model/03_Repository_Storage.md)の手順により引き継ぐ。短期ロック、`shared-server.lock`、旧記録や観測不能はこの例外に含めない。PIDや時刻を削除許可へ昇格しない。保存CAS、Home排他の取得区間、Effect前記録とDIの終了確認は各Ownerに残す。
 

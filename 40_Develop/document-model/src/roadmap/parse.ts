@@ -8,6 +8,7 @@ import {
   captureDocumentTableRows,
   parseMarkdownFences,
   readCanonicalDocumentHeader,
+  toDisplayText,
 } from "../artifact/markdown.ts";
 import { parseMarkdownArtifact } from "../artifact/parse-markdown.ts";
 import type {
@@ -436,29 +437,6 @@ type MarkdownTable = Readonly<{
   columns: readonly string[];
   rows: readonly (readonly string[])[];
 }>;
-
-/**
- * Markdown Inline記法を表示文字へ限定変換する。
- *
- * @responsibility CodeとLinkの表示名だけを残し、URLと実行可能Markupを除外する。
- * @trace ARCH-000005
- * @input valueに一つのMarkdown Cellを受け取る。
- * @returns 表示用Textを返す。
- * @precondition valueは一つの表Cellである。
- * @postcondition Link URLとBacktickを結果へ残さない。
- * @effect N/A: 文字列を変換するだけである。
- * @failure N/A: 未知記法はTextとして保持する。
- * @invariant 表示文字の順序を変えない。
- * @boundary Markdown CellとConsumer表示Textの境界。
- * @security Link先やHTMLを評価しない。
- * @concurrency N/A: 同期的な純粋変換である。
- */
-function toDisplayText(value: string): string {
-  return value
-    .replace(/\[([^\]]+)\]\([^)]*\)/gu, "$1")
-    .replace(/`([^`]+)`/gu, "$1")
-    .trim();
-}
 
 function readSectionLines(
   lines: readonly string[],

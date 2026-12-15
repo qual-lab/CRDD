@@ -15,35 +15,35 @@ import crypto, { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { parseRepositoryProjectContextMarkdown } from "@qual-lab/crdd-document-model";
 import { readCurrentAccessState } from "../../../src/authorization/current.ts";
 import {
+  readHostInitializationState,
   readRegisteredWorkDispatchTargets,
   readRegisteredWorkObservationTargets,
   readSharedAccessCandidates,
   resolveSharedAccessCollection,
   resolveSharedAccessDirectories,
-  readHostInitializationState,
   unregisterRepository,
 } from "../../../src/index.ts";
+import { deriveRepositoryBindingId } from "../../../src/repository/binding.ts";
 import {
   checkSharedRepositoryRegistration,
   saveRepositoryRegistration,
   saveRepositoryRemoval,
 } from "../../../src/repository/register.ts";
-import { deriveRepositoryBindingId } from "../../../src/repository/binding.ts";
 import { parseAccessManagementState } from "../../../src/storage/parse.ts";
 import { PENDING, readCurrent } from "../../../src/storage/store.ts";
 import {
-  bytes,
   attachGitHostConnectedContentFixture,
+  bytes,
   contentFixture,
   hostedContentFixture,
   managementFixture,
   observeFixtureDirectory,
   prepare,
-  saveUserRegistrationFixture,
+  readFixtureManifest,
   repositoryFixture,
+  saveUserRegistrationFixture,
 } from "../storage/fixture.ts";
 
 test("取り出し役の起こし直しは作業観測の紐付けがない登録も含み、途中保存では読まない", (t) => {
@@ -53,8 +53,10 @@ test("取り出し役の起こし直しは作業観測の紐付けがない登�
   const registered = state.registeredRepositories[0];
   assert.ok(registered);
   assert.equal(registered.workObservationBinding, undefined);
-  const current = readRegisteredWorkDispatchTargets(fixture.root);
-  assert.ok(current);
+  const read = readRegisteredWorkDispatchTargets(fixture.root);
+  assert.equal(read.status, "completed");
+  if (read.status !== "completed") assert.fail("missing dispatch targets");
+  const current = read.value;
   assert.deepEqual(current.targets, [
     {
       repositoryId: registered.repositoryId,
@@ -64,7 +66,10 @@ test("取り出し役の起こし直しは作業観測の紐付けがない登�
   const pending = path.join(fixture.directory, PENDING);
   fs.writeFileSync(pending, "{}");
   assert.equal(current.isCurrent(), false);
-  assert.equal(readRegisteredWorkDispatchTargets(fixture.root), null);
+  assert.deepEqual(readRegisteredWorkDispatchTargets(fixture.root), {
+    status: "unavailable",
+    reason: "repository_access_observation_unknown",
+  });
   fs.unlinkSync(pending);
   assert.ok(fs.existsSync(currentFile));
 });
@@ -75,13 +80,14 @@ test("共有巡回は登録時の照合値を持つ確定状態だけを使い�
   const { state } = readCurrent(fixture.root);
   const registered = state.registeredRepositories[0];
   assert.ok(registered);
-  assert.deepEqual(
-    readRegisteredWorkObservationTargets(fixture.root)?.targets,
-    [],
-  );
+  const observe = () => {
+    const read = readRegisteredWorkObservationTargets(fixture.root);
+    return read.status === "completed" ? read.value : null;
+  };
+  assert.deepEqual(observe()?.targets, []);
   registered.workObservationBinding = "a".repeat(64);
   fs.writeFileSync(currentFile, bytes(state));
-  const current = readRegisteredWorkObservationTargets(fixture.root);
+  const current = observe();
   assert.ok(current);
   assert.deepEqual(current.targets, [
     {
@@ -93,13 +99,13 @@ test("共有巡回は登録時の照合値を持つ確定状態だけを使い�
   const pending = path.join(fixture.directory, PENDING);
   fs.writeFileSync(pending, "{}");
   assert.equal(current.isCurrent(), false);
-  assert.equal(readRegisteredWorkObservationTargets(fixture.root), null);
+  assert.deepEqual(readRegisteredWorkObservationTargets(fixture.root), {
+    status: "unavailable",
+    reason: "repository_access_observation_unknown",
+  });
   fs.unlinkSync(pending);
   assert.equal(current.isCurrent(), false);
-  assert.equal(
-    readRegisteredWorkObservationTargets(fixture.root)?.isCurrent(),
-    true,
-  );
+  assert.equal(observe()?.isCurrent(), true);
 });
 
 /** 実保存ロックの競合を、本人の権限不足や改訂差に変換しない。 @trace RFD-IT-013 */
@@ -172,6 +178,7 @@ test("Gitホスト結合の確定は現在の本人と対象の登録を照合�
       {
         repositoryId: "missing-host",
         repositoryRoot: registration.repositoryRoot,
+        repositoryRegistrationId: crypto.randomUUID(),
         repositoryBindingId: deriveRepositoryBindingId(
           "missing-host",
           registration.repositoryRoot,
@@ -189,13 +196,15 @@ test("Gitホスト結合の確定は現在の本人と対象の登録を照合�
   assert.deepEqual(fs.readdirSync(f.directory), ["access-management.json"]);
 
   save();
-  const read = readSharedAccessCandidates(f.root, principal);
-  assert.equal(read.status, "current");
-  if (read.status !== "current") assert.fail("missing valid principal");
+  const candidates = readSharedAccessCandidates(f.root, principal);
+  assert.equal(candidates.status, "completed");
+  if (candidates.status !== "completed") assert.fail("missing valid principal");
+  const read = candidates.value;
   assert.deepEqual(read.candidates, [
     {
       repositoryId: registration.repositoryId,
       repositoryBindingId: registration.repositoryBindingId,
+      repositoryRegistrationId: registration.repositoryRegistrationId,
       hostedRepository: registration.hostedRepository,
     },
   ]);
@@ -208,23 +217,40 @@ test("Gitホスト結合の確定は現在の本人と対象の登録を照合�
     candidates: read.candidates,
     allowUnrelatedRevision: true as const,
   };
-  assert.deepEqual(resolveSharedAccessDirectories(f.root, principal, checked), [
-    {
-      repositoryId: registration.repositoryId,
-      root: registration.repositoryRoot,
-    },
-  ]);
-  const resolved = resolveSharedAccessCollection(f.root, principal, checked);
+  assert.deepEqual(resolveSharedAccessDirectories(f.root, principal, checked), {
+    status: "completed",
+    value: [
+      {
+        repositoryId: registration.repositoryId,
+        root: registration.repositoryRoot,
+      },
+    ],
+  });
+  const resolved = resolveSharedAccessCollection(
+    f.root,
+    principal,
+    checked,
+    readFixtureManifest,
+  );
   assert.equal(resolved.status, "completed");
   if (resolved.status !== "completed")
     assert.fail("missing verified repository");
-  assert.equal("workspaceIds" in (resolved.repositories[0] ?? {}), false);
+  assert.equal(
+    resolved.value.repositories[0]?.repositoryRegistrationId,
+    registration.repositoryRegistrationId,
+  );
+  assert.equal("workspaceIds" in (resolved.value.repositories[0] ?? {}), false);
 
   user.role = "manager";
   state.revision++;
   save();
   assert.equal(
-    resolveSharedAccessCollection(f.root, principal, checked).status,
+    resolveSharedAccessCollection(
+      f.root,
+      principal,
+      checked,
+      readFixtureManifest,
+    ).status,
     "completed",
   );
   const previous = registration.hostedRepository;
@@ -236,15 +262,26 @@ test("Gitホスト結合の確定は現在の本人と対象の登録を照合�
     registration.hostedRepository = changed;
     state.revision++;
     save();
-    assert.equal(
+    assert.deepEqual(
       resolveSharedAccessDirectories(f.root, principal, checked),
-      null,
+      { status: "unavailable", reason: "repository_access_changed" },
     );
   }
   link.accountBindingId = crypto.randomUUID();
   state.revision++;
   save();
   assert.deepEqual(readSharedAccessCandidates(f.root, principal), {
+    status: "revoked",
+  });
+  // 保存途中の材料がある間は、失効した本人でも失効を確定させず観測不能とする。
+  const pending = path.join(f.directory, PENDING);
+  fs.writeFileSync(pending, "{}");
+  assert.deepEqual(resolveSharedAccessDirectories(f.root, principal, checked), {
+    status: "unavailable",
+    reason: "repository_access_observation_unknown",
+  });
+  fs.unlinkSync(pending);
+  assert.deepEqual(resolveSharedAccessDirectories(f.root, principal, checked), {
     status: "revoked",
   });
 });
@@ -258,10 +295,6 @@ test("Gitホスト認可の観測不能は空・部分成功にせず、期限�
     sibling.manifestPath,
     JSON.stringify({ ...sibling.manifest, repositoryId: siblingId }),
   );
-  fs.writeFileSync(
-    path.join(sibling.directory, "PROJECT_CONTEXT.md"),
-    sibling.context.replaceAll("repository.fixture", siblingId),
-  );
   assert.equal(
     saveRepositoryRegistration(
       f.root,
@@ -271,6 +304,7 @@ test("Gitホスト認可の観測不能は空・部分成功にせず、期限�
       siblingId,
       sibling.directory,
       observeFixtureDirectory,
+      readFixtureManifest,
     ).status,
     "completed",
   );
@@ -284,21 +318,27 @@ test("Gitホスト認可の観測不能は空・部分成功にせず、期限�
     repositoryId: "93",
   };
   fs.writeFileSync(f.currentPath, bytes(state));
-  const read = readSharedAccessCandidates(f.root, f.principal);
-  assert.equal(read.status, "current");
-  if (read.status !== "current")
+  const candidates = readSharedAccessCandidates(f.root, f.principal);
+  assert.equal(candidates.status, "completed");
+  if (candidates.status !== "completed")
     assert.fail("hosted registration fixture unavailable");
+  const read = candidates.value;
   const checked = {
     managementRevision: read.managementRevision,
     candidates: [...read.candidates].reverse(),
   };
   const resolve = () =>
-    resolveSharedAccessCollection(f.root, f.principal, checked);
+    resolveSharedAccessCollection(
+      f.root,
+      f.principal,
+      checked,
+      readFixtureManifest,
+    );
   const complete = resolve();
   assert.equal(complete.status, "completed");
   if (complete.status !== "completed") assert.fail();
   assert.deepEqual(
-    complete.repositories.map((entry) => entry.repositoryId),
+    complete.value.repositories.map((entry) => entry.repositoryId),
     [f.candidate.repositoryId, siblingId],
   );
   const siblingManifest = fs.readFileSync(sibling.manifestPath);
@@ -327,22 +367,32 @@ test("Gitホスト認可の観測不能は空・部分成功にせず、期限�
     assert.equal(manifestReads, 2);
     manifestReads = 0;
     const expired = { ...f.principal, expiresAt: Date.now() - 1 };
-    assert.deepEqual(resolveSharedAccessCollection(f.root, expired, checked), {
-      status: "unavailable",
-      reason: "repository_access_rejected",
-    });
     assert.deepEqual(
-      resolveSharedAccessCollection(f.root, f.principal, {
-        ...checked,
-        candidates: [f.candidate, f.candidate],
-      }),
-      { status: "unavailable", reason: "repository_access_rejected" },
+      resolveSharedAccessCollection(
+        f.root,
+        expired,
+        checked,
+        readFixtureManifest,
+      ),
+      { status: "revoked" },
+    );
+    assert.deepEqual(
+      resolveSharedAccessCollection(
+        f.root,
+        f.principal,
+        {
+          ...checked,
+          candidates: [f.candidate, f.candidate],
+        },
+        readFixtureManifest,
+      ),
+      { status: "unavailable", reason: "repository_access_changed" },
     );
     const pending = path.join(f.directory, "access-management.pending.json");
     fs.writeFileSync(pending, "unknown-material");
     assert.deepEqual(resolve(), {
       status: "unavailable",
-      reason: "repository_access_rejected",
+      reason: "repository_access_observation_unknown",
     });
     assert.equal(fs.readFileSync(pending, "utf8"), "unknown-material");
     fs.rmSync(pending);
@@ -389,6 +439,7 @@ test("本人権限は現在のRoleに対応する管理候補を返す", (t) => 
     f.state.registeredRepositories.push({
       repositoryId: id,
       repositoryRoot: root,
+      repositoryRegistrationId: crypto.randomUUID(),
       hostedRepository: observeFixtureDirectory(root).hostedRepository,
       repositoryBindingId: `binding-${createHash("sha256").update(`${id}\n${normalized}`).digest("hex").slice(0, 32)}`,
     });
@@ -499,6 +550,7 @@ test("旧容量上限を超えるUser登録を保存し再読取りできる", (
   const repository = {
     repositoryId: "capacity-fixture",
     repositoryRoot: `${path.parse(f.directory).root.replaceAll("\\", "/")}x`,
+    repositoryRegistrationId: crypto.randomUUID(),
     repositoryBindingId: `binding-${"0".repeat(32)}`,
     hostedRepository: observeFixtureDirectory(f.directory).hostedRepository,
   };
@@ -564,40 +616,6 @@ test("旧容量上限を超えるUser登録を保存し再読取りできる", (
 test("Repository登録と公開は独立し旧Root不成立でも解除できる", (t) => {
   const f = managementFixture(t),
     target = repositoryFixture(t);
-  const fullContext = fs
-    .readFileSync(
-      new URL("../../../../../PROJECT_CONTEXT.md", import.meta.url),
-      "utf8",
-    )
-    .replace(
-      /^Project ID:.*$/mu,
-      `Project ID: \`${target.manifest.projectId}\``,
-    )
-    .replace(
-      /^Repository ID:.*$/mu,
-      `Repository ID: \`${target.manifest.repositoryId}\``,
-    )
-    .replace(
-      /^Repository Role:.*$/mu,
-      `Repository Role: \`${target.manifest.repositoryRole}\``,
-    );
-  assert.equal(
-    parseRepositoryProjectContextMarkdown(fullContext).status,
-    "complete",
-  );
-  const partialContext = fullContext.replace(/^- \[x\]/mu, "- [ ]");
-  const intake = parseRepositoryProjectContextMarkdown(partialContext);
-  assert.equal(intake.status, "partial");
-  assert.ok(intake.result);
-  assert.ok(
-    intake.issues.every(
-      (issue) => issue.reason === "project-context-projection-contract-invalid",
-    ),
-  );
-  fs.writeFileSync(
-    path.join(target.directory, "PROJECT_CONTEXT.md"),
-    partialContext,
-  );
   const before = structuredClone(f.state);
   /**
    * 登録と公開設定の別操作に固定UUIDを割り当てる。
@@ -643,6 +661,7 @@ test("Repository登録と公開は独立し旧Root不成立でも解除できる
           >,
         },
       }),
+      readFixtureManifest,
     );
     assert.equal(rejected.status, "unavailable");
     assert.equal(rejected.reason, "management_operation_unavailable");
@@ -658,18 +677,12 @@ test("Repository登録と公開は独立し旧Root不成立でも解除できる
     target.manifest.repositoryId,
     target.directory,
     observeFixtureDirectory,
+    readFixtureManifest,
   );
   assert.equal(registered.status, "completed");
-  assert.equal(
-    fs.readFileSync(path.join(target.directory, "PROJECT_CONTEXT.md"), "utf8"),
-    partialContext,
-  );
   let current = readCurrent(f.root).state;
   assert.equal(current.registeredRepositories.length, 1);
   assert.deepEqual(current.users, before.users);
-  const contextBefore = fs.readFileSync(
-    path.join(target.directory, "PROJECT_CONTEXT.md"),
-  );
   const manifestBefore = fs.readFileSync(target.manifestPath);
   const heldDirectory = `${target.directory}-held`;
   fs.renameSync(target.directory, heldDirectory);
@@ -691,10 +704,6 @@ test("Repository登録と公開は独立し旧Root不成立でも解除できる
   assert.deepEqual(current.registeredRepositories, []);
   assert.deepEqual(current.users, before.users);
   assert.deepEqual(current.initialization, before.initialization);
-  assert.deepEqual(
-    fs.readFileSync(path.join(target.directory, "PROJECT_CONTEXT.md")),
-    contextBefore,
-  );
   assert.deepEqual(fs.readFileSync(target.manifestPath), manifestBefore);
   assert.deepEqual(fs.readdirSync(f.directory), ["access-management.json"]);
 });
@@ -704,9 +713,9 @@ test("Repository登録と公開は独立し旧Root不成立でも解除できる
  * @responsibility 不許可・競合・不正対象の拒否が外部観測を発火しない。
  * @trace RFD-IT-002
  * @precondition Repository-localな自己生成Storeと内容ディレクトリ。
- * @stimulus 誤鍵・developer・改訂競合・不正ID、正本と表示の不一致を要求する。
+ * @stimulus 誤鍵・developer・改訂競合・不正ID、Manifest欠測と、Project IDの不一致を要求する。
  * @observation 完全byte・相関結果・対象外情報と実Filesystemを確認する。
- * @oracle 認可前は観測0・保存0、認可後Identity不正も保存0。
+ * @oracle 認可前は観測0・保存0、認可後のID不一致・Manifest欠測も保存0。ID一致ならProject IDの差では拒否しない。
  * @cleanup Fixtureが自己生成Rootを削除し不存在を確認する。
  * @boundary Package公開管理入口と内容ディレクトリのFilesystem。
  */
@@ -716,18 +725,18 @@ test("登録は認可前にRootを観測せずIdentity差を保存しない", (t
   const currentPath = path.join(f.directory, "access-management.json");
   const before = fs.readFileSync(currentPath);
   const operationId = "00000000-0000-4000-8000-000000000090";
-  const originalStat = fs.lstatSync;
+  const originalOpen = fs.openSync;
   let observed = 0;
   let directoryRequests = 0;
   const observeDirectory = (directory: string) => {
     directoryRequests++;
     return observeFixtureDirectory(directory);
   };
-  Object.defineProperty(fs, "lstatSync", {
-    value: ((...args: Parameters<typeof fs.lstatSync>) => {
+  Object.defineProperty(fs, "openSync", {
+    value: ((...args: Parameters<typeof fs.openSync>) => {
       if (String(args[0]).startsWith(target.directory)) observed++;
-      return originalStat(...args);
-    }) as typeof fs.lstatSync,
+      return originalOpen(...args);
+    }) as typeof fs.openSync,
     configurable: true,
     writable: true,
   });
@@ -747,6 +756,7 @@ test("登録は認可前にRootを観測せずIdentity差を保存しない", (t
           id,
           target.directory,
           observeDirectory,
+          readFixtureManifest,
         ),
         { status: "unavailable", reason: "management_operation_rejected" },
       );
@@ -763,6 +773,7 @@ test("登録は認可前にRootを観測せずIdentity差を保存しない", (t
         target.manifest.repositoryId,
         `${target.directory}/${"x".repeat(32_769)}`,
         observeDirectory,
+        readFixtureManifest,
       ),
       {
         status: "unavailable",
@@ -780,6 +791,7 @@ test("登録は認可前にRootを観測せずIdentity差を保存しない", (t
         target.manifest.repositoryId,
         target.directory,
         observeDirectory,
+        readFixtureManifest,
       ).status,
       "completed",
     );
@@ -787,36 +799,15 @@ test("登録は認可前にRootを観測せずIdentity差を保存しない", (t
     assert.equal(directoryRequests, 1);
     fs.writeFileSync(currentPath, before);
   } finally {
-    Object.defineProperty(fs, "lstatSync", {
-      value: originalStat,
+    Object.defineProperty(fs, "openSync", {
+      value: originalOpen,
       configurable: true,
       writable: true,
     });
   }
-  for (const variant of [
-    "id",
-    "manifest",
-    "context",
-    "unavailable",
-    "changed",
-  ]) {
-    fs.writeFileSync(
-      target.manifestPath,
-      JSON.stringify(
-        variant === "manifest"
-          ? { ...target.manifest, projectId: "other.project" }
-          : target.manifest,
-      ),
-    );
-    fs.writeFileSync(
-      path.join(target.directory, "PROJECT_CONTEXT.md"),
-      variant === "context"
-        ? target.context.replace(
-            "Repository Role: development",
-            "Repository Role: management",
-          )
-        : target.context,
-    );
+  for (const variant of ["id", "missing", "unavailable", "changed"]) {
+    if (variant === "missing") fs.rmSync(target.manifestPath);
+    else fs.writeFileSync(target.manifestPath, JSON.stringify(target.manifest));
     const result = saveRepositoryRegistration(
       f.root,
       f.principals.manager,
@@ -831,30 +822,49 @@ test("登録は認可前にRootを観測せずIdentity差を保存しない", (t
               ...observeFixtureDirectory(directory),
               isCurrent: () => variant !== "changed",
             },
+      readFixtureManifest,
     );
     assert.equal(result.status, "unavailable");
     assert.deepEqual(fs.readFileSync(currentPath), before);
     assert.deepEqual(fs.readdirSync(f.directory), ["access-management.json"]);
   }
+  // Manifestの宣言IDが一致すれば、Project IDの差では拒否しない。
+  fs.writeFileSync(
+    target.manifestPath,
+    JSON.stringify({ ...target.manifest, projectId: "other.project" }),
+  );
+  assert.equal(
+    saveRepositoryRegistration(
+      f.root,
+      f.principals.manager,
+      2,
+      operationId,
+      target.manifest.repositoryId,
+      target.directory,
+      observeFixtureDirectory,
+      readFixtureManifest,
+    ).status,
+    "completed",
+  );
+  fs.writeFileSync(currentPath, before);
 });
 
 /**
- * 登録固定Fileの旧容量上限撤去とdescriptor解放を確認する。
- * @responsibility 容量と不正内容を区別し、通常の設定増加で登録を拒否しない。
+ * 登録はManifestの宣言だけを照合することを確認する。
+ * @responsibility 呼出し側がManifestを読めない場合だけ拒否する。
  * @trace RFD-IT-002
- * @precondition 非秘密の自己生成Storeと内容ディレクトリ。
- * @stimulus 各固定Fileの1MiB超の不正例と、有効Schema／Contextを1MiB超へ拡大した正常例を比較する。
+ * @precondition 非秘密の自己生成Storeと内容ディレクトリ。呼出し側の代役が固定Manifestを読む。
+ * @stimulus 1MiB超の不正Manifestと、1MiB超の空白を含む有効Manifestを比較する。
  * @observation current完全byte、pending／replace、登録後の現在アクセス・集合再観測、開閉descriptor件数。
- * @oracle 不正内容はpublication not_attempted・保存0、旧上限超過の正常例は登録成功。
+ * @oracle 不正Manifestはpublication not_attempted・保存0、有効Manifestは登録成功。
  * @cleanup 観測関数を復元しFixtureが自己生成Rootを削除する。
- * @boundary AM公開登録とDomainの実File観測。
+ * @boundary AM公開登録と呼出し側代役のManifest観測。
  */
-test("登録固定Fileは旧1MiB超も内容を検査し開閉の一致を守る", (t) => {
+test("登録はManifestの宣言だけを照合する", (t) => {
   const f = managementFixture(t),
     target = repositoryFixture(t);
   const currentPath = path.join(f.directory, "access-management.json");
   const before = fs.readFileSync(currentPath);
-  const contextPath = path.join(target.directory, "PROJECT_CONTEXT.md");
   const op = "00000000-0000-4000-8000-000000000090";
   const originalOpen = fs.openSync,
     originalClose = fs.closeSync;
@@ -878,9 +888,8 @@ test("登録固定Fileは旧1MiB超も内容を検査し開閉の一致を守る
     if (live.delete(fd)) closed++;
   };
   try {
-    for (const file of [target.manifestPath, contextPath]) {
+    for (const file of [target.manifestPath]) {
       fs.writeFileSync(target.manifestPath, JSON.stringify(target.manifest));
-      fs.writeFileSync(contextPath, target.context);
       fs.writeFileSync(file, "x".repeat(1_048_577));
       const result = saveRepositoryRegistration(
         f.root,
@@ -890,6 +899,7 @@ test("登録固定Fileは旧1MiB超も内容を検査し開閉の一致を守る
         target.manifest.repositoryId,
         target.directory,
         observeFixtureDirectory,
+        readFixtureManifest,
       );
       assert.equal(result.status, "unavailable");
       if (
@@ -907,7 +917,6 @@ test("登録固定Fileは旧1MiB超も内容を検査し開閉の一致を守る
       target.manifestPath,
       JSON.stringify(target.manifest) + " ".repeat(1_048_577),
     );
-    fs.writeFileSync(contextPath, target.context + " ".repeat(1_048_577));
     assert.equal(
       saveRepositoryRegistration(
         f.root,
@@ -917,20 +926,26 @@ test("登録固定Fileは旧1MiB超も内容を検査し開閉の一致を守る
         target.manifest.repositoryId,
         target.directory,
         observeFixtureDirectory,
+        readFixtureManifest,
       ).status,
       "completed",
     );
     assert.ok(opened > 0);
     const { principal, candidate, state } =
       attachGitHostConnectedContentFixture(f);
-    const collection = resolveSharedAccessCollection(f.root, principal, {
-      managementRevision: state.revision,
-      candidates: [candidate],
-    });
+    const collection = resolveSharedAccessCollection(
+      f.root,
+      principal,
+      {
+        managementRevision: state.revision,
+        candidates: [candidate],
+      },
+      readFixtureManifest,
+    );
     assert.equal(collection.status, "completed");
     if (collection.status !== "completed") throw Error("collection_failed");
     assert.ok(
-      collection.repositories.some(
+      collection.value.repositories.some(
         (entry) => entry.repositoryId === target.manifest.repositoryId,
       ),
     );
@@ -972,6 +987,7 @@ test("登録解除の拒否と出版後清掃不明を区別する", (t) => {
       id,
       target.directory,
       observeFixtureDirectory,
+      readFixtureManifest,
     ).status,
     "completed",
   );
@@ -997,6 +1013,7 @@ test("登録解除の拒否と出版後清掃不明を区別する", (t) => {
       id,
       target.directory,
       observeFixtureDirectory,
+      readFixtureManifest,
     ),
     { status: "unavailable", reason: "management_operation_rejected" },
   );
@@ -1058,6 +1075,7 @@ test("登録解除の拒否と出版後清掃不明を区別する", (t) => {
           id,
           target.directory,
           observeFixtureDirectory,
+          readFixtureManifest,
         ),
         revision === 3
           ? {
@@ -1087,6 +1105,7 @@ test("登録解除の拒否と出版後清掃不明を区別する", (t) => {
       id,
       target.directory,
       observeFixtureDirectory,
+      readFixtureManifest,
     );
     assert.equal(settled.status, "unavailable");
     if (
@@ -1115,6 +1134,7 @@ test("登録解除の拒否と出版後清掃不明を区別する", (t) => {
         directoryRequests++;
         return observeFixtureDirectory(directory);
       },
+      readFixtureManifest,
     );
     if (
       registration.status !== "unavailable" ||

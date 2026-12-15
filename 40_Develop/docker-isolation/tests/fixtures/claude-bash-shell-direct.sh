@@ -1,6 +1,6 @@
 #!/bin/bash
 # 固定版Claude Imageの隔離シェルをAIなしで直接呼び、作業Directoryの受渡しと拒否、
-# 特殊Fileの作成拒否を確認する。製品からは呼ばない。
+# /tmpの共有、特殊Fileの作成拒否を確認する。製品からは呼ばない。
 # 実行条件は本番Taskと同じ非root・固定Seccomp・/work等のtmpfsとする（QA-000006 ERB-ST-042）。
 set -u
 S=/opt/crdd/sandbox/claude-shell
@@ -51,12 +51,20 @@ check forged-two-lines-rejected "$(state /tmp/claude-v-cwd)" absent
 # 受渡し記録Fileそのものがsymlinkの場合。
 $S 'ln -s /etc/passwd /tmp/x; rm -f /tmp/claude-t7-cwd; ln -s /tmp/x /tmp/claude-t7-cwd; true; pwd -P >| /tmp/claude-t7-cwd' 2>/dev/null
 check cwd-file-symlink-rejected "$(state /tmp/claude-t7-cwd)" absent
-# 受渡し口へ隔離内から直接symlinkを置いた場合（外側の! -L判定の確認）。
+# 隔離内から記録の位置へ直接symlinkを置いた場合（外側の! -L判定の確認）。
 # 対照として、リンク先の内容は受理されうる値にする。
 printf '/work/sub\n' > /work/cwd-value
 rm -f /tmp/claude-v-cwd
-$S 'ln -s /work/cwd-value /tmp/.crdd-cwd/cwd; exit 0; pwd -P >| /tmp/claude-v-cwd' >/dev/null 2>&1
-check channel-symlink-rejected "$(state /tmp/claude-v-cwd)" absent
+$S 'ln -s /work/cwd-value /tmp/claude-v-cwd; exit 0; pwd -P >| /tmp/claude-v-cwd' >/dev/null 2>&1
+check record-symlink-rejected "$(state /tmp/claude-v-cwd)" absent
+check record-symlink-target-kept "$(cat /work/cwd-value)" /work/sub
+# 隔離内から記録の位置へDirectoryを置いた場合も記録を残さない。
+$S 'mkdir -p /tmp/claude-v-cwd/x; exit 0; pwd -P >| /tmp/claude-v-cwd' >/dev/null 2>&1
+check record-directory-rejected "$(state /tmp/claude-v-cwd)" absent
+# 前の記録を使い回さない（隔離内で書かなければ記録は残らない）。
+printf '/work/sub\n' > /tmp/claude-s-cwd
+$S 'exit 0; pwd -P >| /tmp/claude-s-cwd' >/dev/null 2>&1
+check stale-record-removed "$(state /tmp/claude-s-cwd)" absent
 # NULを含む値は、NULを捨てた結果だけで判定し、警告を出さない。
 forge nul '%s\0' /work/sub
 check nul-dropped-accepted "$(cat /tmp/claude-v-cwd 2>/dev/null)" /work/sub
@@ -64,9 +72,15 @@ check nul-no-warning "$(cat /tmp/forge-nul.err)" ""
 
 # 置き換え実行（hook等の形）と、隔離内の見え方。
 check plain-command "$($S 'echo hi')" hi
-check outer-tmp-hidden "$($S 'ls -A /tmp; pwd -P >| /tmp/claude-t9-cwd' | tr '\n' ' ')" ".crdd-cwd "
+# /tmpは本体と隔離内で同じ実体を共有し、TMPDIRも同じ場所を指す。
+printf 'outer\n' > /tmp/outer-marker
+check outer-tmp-shared "$($S 'cat /tmp/outer-marker; pwd -P >| /tmp/claude-t9-cwd')" outer
+$S 'printf inner > "$TMPDIR/inner-marker"' >/dev/null 2>&1
+check inner-tmp-shared "$(cat /tmp/inner-marker 2>/dev/null)" inner
+check mktemp-in-tmp "$($S 'f=$(mktemp) && dirname "$f"')" /tmp
+check python-tempdir "$($S 'python3 -c "import tempfile; print(tempfile.gettempdir())"')" /tmp
 check provider-home-hidden "$($S 'ls -A /provider-home | wc -l; pwd -P >| /tmp/claude-t10-cwd')" 0
-check channel-cleaned "$(ls -d /tmp/crdd-cwd.* 2>/dev/null | wc -l)" 0
+check staging-cleaned "$(ls -d /tmp/claude-*-cwd.* 2>/dev/null | wc -l)" 0
 
 # 引数の形: 再起動用の2引数以外は実行しない。
 $S 'echo a' 'echo b' >/dev/null 2>&1

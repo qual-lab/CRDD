@@ -27,7 +27,7 @@ import {
 const googlePaths = clientLoginPaths("google");
 const gitConnectionPaths = gitHostConnectionPaths("github");
 
-test("共有接続は受付で確定したホスト連携だけを使い、実行監視に対話用資格を要求しない", () => {
+test("共有接続は現在の対話資格に結び付いた連携IDだけを受付に渡す", () => {
   const host = "git.example.test";
   const binding = {
     userId: "00000000-0000-4000-8000-000000000001",
@@ -38,7 +38,6 @@ test("共有接続は受付で確定したホスト連携だけを使い、実�
     let reference: string | null = "admitted";
     let token: string | null = "fixture";
     let tokenReads = 0;
-    let observeStarts = 0;
     const session = createSharedAccessSession({
       principal: { kind: "account", ...binding, expiresAt: Date.now() + 1000 },
       repositoryScope: () => false,
@@ -52,15 +51,6 @@ test("共有接続は受付で確定したホスト連携だけを使い、実�
         tokenReads++;
         return token;
       },
-      open(requested, selected) {
-        assert.equal(requested, host);
-        assert.equal(selected, "admitted");
-        observeStarts++;
-        return {
-          accountId: "fixture-account",
-          observePermission: async () => "unavailable",
-        };
-      },
     });
     assert.equal(session.readHostToken(host), "fixture");
     assert.equal(tokenReads, 1);
@@ -70,20 +60,18 @@ test("共有接続は受付で確定したホスト連携だけを使い、実�
       browser ? "admitted" : undefined,
     );
     assert.equal(tokenReads, browser ? 2 : 1);
+    assert.equal(session.readExecutionBindingId?.(host), "admitted");
     token = null;
-    const beforeOpen = tokenReads;
-    assert.equal(session.openExecution?.(host)?.accountId, "fixture-account");
-    assert.equal(tokenReads, beforeOpen);
-    assert.equal(observeStarts, 1);
+    assert.equal(session.readExecutionBindingId?.(host), null);
+    const reads = tokenReads;
     reference = null;
-    assert.equal(session.openExecution?.(host), null);
+    assert.equal(session.readExecutionBindingId?.(host), null);
     assert.equal(session.readHostToken(host), null);
     reference = "admitted";
     isCurrent = false;
-    assert.equal(session.openExecution?.(host), null);
+    assert.equal(session.readExecutionBindingId?.(host), null);
     assert.equal(session.readHostToken(host), null);
-    assert.equal(observeStarts, 1);
-    assert.equal(tokenReads, beforeOpen);
+    assert.equal(tokenReads, reads);
   }
 });
 
@@ -214,7 +202,8 @@ test("HTTPSのセッションCookieはHost限定で、提供元の相関と不�
     session.split(";", 1)[0],
   );
   assert.equal(recovered.status, 200);
-  assert.equal((await recovered.json()).username, "本人");
+  // 本人の名前は返さず、セッションの復元だけを確認する。
+  assert.equal(Object.hasOwn(await recovered.json(), "username"), false);
   assert.equal(accountReads.length, 2);
 
   const other = await call(
@@ -348,19 +337,11 @@ test("本人ごとの上限と全体の上限でブラウザーセッション�
     await response.arrayBuffer();
   }
   const existing = await session(other);
-  const developerManagement = {
-    openSession: false,
-    registerRoles: [],
-    registerRepository: false,
-    unregisterRepository: false,
-  };
+  // 本人の名前・権限は返さず、/api/access/meで取得する。
   assert.deepEqual(await existing.json(), {
     mode: "shared",
     actionToken: "a".repeat(43),
     loginProviders: [{ id: "google", displayName: "Google" }],
-    username: "B",
-    role: "developer",
-    management: developerManagement,
   });
   // OAuthが進行している間に、Aの4件・Bともう1人で全体の6枠を埋める。
   await signIn("test-0");
@@ -676,7 +657,7 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
       projectContext: fallback,
       repository: fallback,
       aiSelection: fallback,
-      executionActivity: fallback,
+      aiHistory: fallback,
     } satisfies Parameters<typeof createApiApplication>[0];
     const withoutGit = createApiApplication(handlers, null);
     server.on("request", withoutGit);
@@ -850,17 +831,10 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
     const user = await request(sessionPath, {
       headers: { cookie: requestCookie },
     });
+    assert.equal(user.status, 200);
     assert.deepEqual(await user.json(), {
       mode: "shared",
       ...sessionDisplay,
-      username: "利用者",
-      role: "administrator",
-      management: {
-        openSession: true,
-        registerRoles: ["developer", "manager", "administrator"],
-        registerRepository: true,
-        unregisterRepository: true,
-      },
     });
     const { connection, callback: gitCallback } = gitConnectionPaths;
     const sameSite = { origin: origin.origin, cookie: requestCookie };
@@ -1052,9 +1026,6 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
       { connected: true },
     );
     assert.ok(linkReference);
-    const monitored = links.open(linkReference, account);
-    assert.ok(monitored);
-    t.after(monitored.close);
     const observingClock = Date.now();
     const advanceGitHost = t.mock.method(
       Date,
@@ -1068,7 +1039,6 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
         ).json(),
         { connected: false },
       );
-      assert.equal(monitored.revocationSignal.aborted, false);
     } finally {
       advanceGitHost.mock.restore();
     }
@@ -1077,8 +1047,6 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
         .status,
       200,
     );
-    assert.equal(monitored.revocationSignal.aborted, true);
-    monitored.close();
     githubLifetimeMs = 60 * 60_000;
     assert.ok(linkReference);
     assert.equal(links.read(linkReference, account), null);
@@ -1171,14 +1139,6 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
       {
         mode: "shared",
         ...sessionDisplay,
-        username: "利用者",
-        role: "developer",
-        management: {
-          openSession: false,
-          registerRoles: [],
-          registerRepository: false,
-          unregisterRepository: false,
-        },
       },
     );
     assert.equal(
@@ -1284,9 +1244,6 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
     );
     assert.ok(linkReference);
     const logoutReference = linkReference;
-    const running = links.open(logoutReference, account);
-    assert.ok(running);
-    t.after(running.close);
     assert.equal(logoutReference, retainedReference);
     for (let generation = 0; generation < 200; generation++) {
       assert.equal(
@@ -1301,7 +1258,6 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
       );
       assert.equal(linkReference, retainedReference);
     }
-    assert.equal(running.revocationSignal.aborted, false);
     await begin();
     const otherBrowser = await request(callback, { headers: callbackHeaders });
     const pendingCookie = otherBrowser.headers
@@ -1369,8 +1325,6 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
     assert.deepEqual(invalidatedAccounts, [account.userId]);
     assert.equal(links.read(logoutReference, account), null);
     assert.equal(links.read(retainedReference, account), null);
-    assert.equal(running.accountId, "29");
-    assert.equal(running.revocationSignal.aborted, false);
     assert.equal(
       (
         await request(`${gitCallback}?state=synthetic`, {
@@ -1379,7 +1333,7 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
       ).status,
       403,
     );
-    assert.equal(
+    assert.notEqual(
       links.save(account, {
         accountId: "29",
         accessToken: "after_explicit_relink",

@@ -1,11 +1,12 @@
 /**
- * 起動プロセスの環境から、共有ログインと外部Git接続の設定だけを受け付ける。
- * @responsibility 共有起動に必要な環境変数の組合せを検査し、認証・接続設定を組み立てる。
+ * 起動プロセスの環境から、共有ログイン・外部Git接続の設定と画面配布物の所在だけを受け付ける。
+ * @responsibility 共有起動に必要な環境変数の組合せを検査し、認証・接続設定を組み立てる。起動側が渡した画面配布物の所在を受け取る。
  * @trace ARCH-000012
  * @security 秘密は起動プロセスへ渡し、Repository設定・診断へ複製しない。
  */
 import { gitHostConfigurationFailure } from "../git-host/host.ts";
 import { createPrivateKey, randomBytes } from "node:crypto";
+import path from "node:path";
 import {
   ConfiguredGitHosts,
   isGitHostCredentialEnvironment,
@@ -16,6 +17,7 @@ import {
   type LoginProviderConfiguration,
   loginProviderRegistry,
 } from "../session/login-providers.ts";
+import type { WorkbenchAssetLocation } from "../transport/http.ts";
 import { parseUnambiguousJsonDocument } from "../transport/parse-json.ts";
 import {
   defaultSharedSessionLimits,
@@ -260,4 +262,31 @@ export function consumeOAuthEnvironment(
   } finally {
     clearOAuthEnvironment(environment);
   }
+}
+
+/**
+ * 起動側が渡した画面配布物とロゴの所在を受け取り、子プロセスより先に環境から除く。
+ * @responsibility 所在を推測・補完せず、両方の絶対パスが揃う場合だけ返す。
+ * @trace ARCH-000012
+ * @input 起動プロセスの環境。CRDD_WORKBENCH_CLIENT_DIRECTORYとCRDD_WORKBENCH_LOGO_FILE。
+ * @returns 所在。欠落・空・相対パスならundefined。
+ * @postcondition 両変数を環境から除く。
+ * @effect 引数の環境オブジェクトから2項目を削除する。
+ * @security 要求や設定ファイルから所在を作らない。
+ */
+export function consumeWorkbenchAssetEnvironment(
+  environment: NodeJS.ProcessEnv,
+): WorkbenchAssetLocation | undefined {
+  const clientDirectory = environment.CRDD_WORKBENCH_CLIENT_DIRECTORY;
+  const logoFile = environment.CRDD_WORKBENCH_LOGO_FILE;
+  delete environment.CRDD_WORKBENCH_CLIENT_DIRECTORY;
+  delete environment.CRDD_WORKBENCH_LOGO_FILE;
+  if (
+    !clientDirectory ||
+    !logoFile ||
+    !path.isAbsolute(clientDirectory) ||
+    !path.isAbsolute(logoFile)
+  )
+    return undefined;
+  return { clientDirectory, logoFile };
 }

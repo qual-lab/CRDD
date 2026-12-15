@@ -4,6 +4,7 @@
  * @responsibility 起動Directory相対の配信先とPortを受け付け、開始・停止結果を構造化表示する。
  * @trace ARCH-000003
  */
+import fs from "node:fs";
 import path from "node:path";
 import { startVisualPreview, verifyBrowserZoom } from "../index.ts";
 
@@ -23,6 +24,89 @@ function resolveCommandRoot(relativeRoot: string): string {
   )
     throw new Error("visual_preview_root_invalid");
   return root;
+}
+
+/**
+ * 起動Directoryから最寄りのVersion Control worktree Rootを検証して確定する。
+ *
+ * @responsibility CLIが書込む一時領域の基準を、Current Working DirectoryではなくRepository Rootへ固定する。
+ * @trace ARCH-000003
+ * @input N/A: process.cwdを起点にする。
+ * @returns Linkを経由しない実Directoryである最寄りworktree RootのAbsolute Pathを返す。
+ * @precondition 起動DirectoryがRepository内にある。
+ * @postcondition Filesystemを変更せず、検証済みRootだけを返す。
+ * @effect Filesystem Metadataを読取る。
+ * @failure Rootが見つからない、`.git`がLinkまたは想定外の種別、起動DirectoryがLinkを経由する場合はErrorを投げる。
+ * @invariant 親Directory、兄弟Repositoryまたは任意の絶対Pathを書込み基準にしない。
+ * @boundary 起動DirectoryとRepository Filesystemの境界。
+ * @security 途中のRepository境界が不正・曖昧な場合は一時領域を作らず停止する。
+ * @concurrency N/A: 起動時の同期処理である。
+ */
+function resolveRepositoryRoot(): string {
+  let current: string;
+  try {
+    const cwd = path.resolve(process.cwd());
+    current = fs.realpathSync.native(cwd);
+    if (path.relative(current, cwd) !== "")
+      throw new Error("visual_repository_root_invalid");
+  } catch {
+    throw new Error("visual_repository_root_invalid");
+  }
+  for (;;) {
+    let marker: fs.Stats | undefined;
+    try {
+      marker = fs.lstatSync(path.join(current, ".git"));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+        throw new Error("visual_repository_root_invalid");
+    }
+    if (marker !== undefined) {
+      if (marker.isSymbolicLink() || !(marker.isDirectory() || marker.isFile()))
+        throw new Error("visual_repository_root_invalid");
+      return current;
+    }
+    const parent = path.dirname(current);
+    if (parent === current) throw new Error("visual_repository_root_invalid");
+    current = parent;
+  }
+}
+
+/**
+ * Zoom検証の一時領域をRepository Root内へ限定して解決する。
+ *
+ * @responsibility 省略時はRoot直下の`.crdd-tmp/tmp`、明示時はRoot相対PathだけをRoot内で受け付ける。
+ * @trace ARCH-000003
+ * @input relativeDirectoryに`--temporary-directory`の値（任意）を受け取る。
+ * @returns Repository Root内の一時領域のAbsolute Pathを返す。
+ * @precondition resolveRepositoryRootでRootを確定できる。
+ * @postcondition Filesystemを変更しない。Directoryの実在・非Linkは作業物作成時に検証する。
+ * @effect Filesystem Metadataを読取る。
+ * @failure 絶対Path、制御文字、Root外またはRoot自身を指す値はErrorを投げる。
+ * @invariant Current Working Directory基準の解決とRepository外への書込みを許可しない。
+ * @boundary CLI ArgumentとRepository書込み範囲の境界。
+ * @security Repository外の一時Directoryを作業物の親にしない。
+ * @concurrency N/A: 起動時の同期処理である。
+ */
+function resolveTemporaryDirectory(
+  relativeDirectory: string | undefined,
+): string {
+  const root = resolveRepositoryRoot();
+  if (relativeDirectory === undefined)
+    return path.join(root, ".crdd-tmp", "tmp");
+  const candidate = path.resolve(root, relativeDirectory);
+  const relative = path.relative(root, candidate);
+  if (
+    !relativeDirectory ||
+    path.isAbsolute(relativeDirectory) ||
+    /^[a-zA-Z]:/u.test(relativeDirectory) ||
+    /[\u0000-\u001f\u007f]/u.test(relativeDirectory) ||
+    !relative ||
+    relative === ".." ||
+    relative.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relative)
+  )
+    throw new Error("visual_temporary_directory_invalid");
+  return candidate;
 }
 
 /**
@@ -92,7 +176,7 @@ function parseList(value: string, reason: string): readonly string[] {
  * @trace ARCH-000003
  * @input argumentValuesに`verify-zoom`後のCLI引数を受け取る。
  * @returns 検証とcleanup完了時に解決するPromiseを返す。
- * @precondition `--root`、`--documents`、`--zooms`は単一値Optionとして指定する。
+ * @precondition `--root`、`--documents`、`--zooms`は単一値Optionとして指定する。`--temporary-directory`は最寄りworktree Root相対で、省略時はRoot直下の`.crdd-tmp/tmp`とする。
  * @postcondition 成功・不適合をJSONで一回出力し、不適合時は終了値2を設定する。
  * @effect localhost Preview、専用Browser ProfileおよびHeadless Chromeを一時的に使用する。
  * @failure 入力・起動・観測失敗は呼出し側へErrorを返す。
@@ -129,8 +213,8 @@ async function runZoomVerification(
   const browserExecutablePath = readOption(argumentValues, "--browser");
   const result = await verifyBrowserZoom({
     rootDirectory: resolveCommandRoot(rootRelativePath),
-    temporaryDirectory: path.resolve(
-      readOption(argumentValues, "--temporary-directory") ?? ".crdd/tmp",
+    temporaryDirectory: resolveTemporaryDirectory(
+      readOption(argumentValues, "--temporary-directory"),
     ),
     documentPaths: parseList(documentValue, "visual_zoom_documents_invalid"),
     zoomFactors: zoomValues,

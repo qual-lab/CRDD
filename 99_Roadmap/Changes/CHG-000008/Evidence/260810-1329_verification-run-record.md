@@ -1,6 +1,6 @@
 # CHG-000008 固定後検証実行記録
 
-対象変更: [CHG-000008](../CHG-000008_Convergent_Remediation_and_Evidence_Identity.md)
+対象変更: [旧参照][CHG-000008](../CHG-000008_Convergent_Remediation_and_Evidence_Identity.md)
 
 ## 結論
 
@@ -59,7 +59,7 @@
 
 ## 完全結果
 
-- [Checker完全結果](CHG-000008_Checker_Run_f520822.json)
+- [旧参照][Checker完全結果](CHG-000008_Checker_Run_f520822.json)
 - 出力SHA-256: `A061620469F0F04263526478D41407506C00F145D432439B231CDCF3EC0FB029`
 - 発見ファイル: 83件
 - Markdown: 62件中62件

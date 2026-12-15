@@ -79,7 +79,6 @@ export function initializeAdministratorFromHost(
       const userId = randomUUID();
       const state: AccessManagementState = {
         contract: "crdd-access-management/state",
-        schemaRevision: 5,
         revision: 1,
         operationId: attemptId,
         users: [

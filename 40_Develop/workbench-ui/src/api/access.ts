@@ -268,8 +268,12 @@ export function registerAccess(
     method: route.method,
     cache: "no-store",
     signal,
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...data, ...envelope }),
+    headers: {
+      "Content-Type": "application/json",
+      "X-CRDD-Form-Token": envelope.formToken,
+      "X-CRDD-Operation-Id": envelope.operationId,
+    },
+    body: JSON.stringify(data),
   });
 }
 

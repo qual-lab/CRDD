@@ -3,7 +3,6 @@
   "version": "0.0.0-development",
   "private": true,
   "type": "module",
-  "bin": { "crdd-version-control": "./bin/version-control.ts" },
   "exports": {
     ".": "./src/index.ts"
   },
@@ -12,8 +11,9 @@
     "format:check": "biome format .",
     "lint": "biome lint . --error-on-warnings",
     "test": "npm run check && npm run test:run",
-    "test:run": "node --test --test-concurrency=1 ./tests/integration/*.test.ts \"./tests/unit/**/*.test.ts\"",
-    "test:coverage": "node --experimental-test-coverage --test-coverage-include=\"src/**/*.ts\" --test --test-concurrency=1 \"./tests/unit/**/*.test.ts\"",
+    "test:run": "node --test --test-concurrency=1 \"--test-skip-pattern=^(Windows Only:|Host Process:|Docker explicit:)\" ./tests/integration/*.test.ts \"./tests/unit/**/*.test.ts\"",
+    "test:windows": "node --test --test-concurrency=1 \"--test-name-pattern=^Windows Only:\" ./tests/integration/fixed-snapshot.integration.test.ts ./tests/integration/repository-location.integration.test.ts",
+    "test:coverage": "node --experimental-test-coverage --test-coverage-include=\"src/**/*.ts\" --test --test-concurrency=1 \"--test-skip-pattern=^(Windows Only:|Host Process:|Docker explicit:)\" \"./tests/unit/**/*.test.ts\"",
     "typecheck": "tsc -p ./tsconfig.json"
   },
   "engines": {

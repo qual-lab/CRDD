@@ -7,6 +7,15 @@
 import type { ResourceSnapshot } from "../cleanup/types.ts";
 import type { CommandObservation, IsolationCommandResult } from "./result.ts";
 
+/**
+ * Containerへ渡す一つのMount。
+ * 通常はHost所在の読取り専用又は書込み可能なbind。`tmpfs`は中身が空に見える読取り専用の
+ * Docker標準tmpfsで、フォルダを覆う場合だけ使う。Host側に覆い用の実体を作らない。
+ */
+export type IsolationMount =
+  | Readonly<{ source: string; target: string; readOnly: boolean }>
+  | Readonly<{ kind: "tmpfs"; target: string }>;
+
 /** 固定セキュリティ条件へ与えるContainer構成。Docker flagは受け取らない。 */
 export type IsolationContainer = Readonly<{
   kind: "container";
@@ -16,15 +25,11 @@ export type IsolationContainer = Readonly<{
   image: string;
   argv: readonly string[];
   environment: Readonly<Record<string, string>>;
-  mounts: readonly Readonly<{
-    source: string;
-    target: string;
-    readOnly: boolean;
-  }>[];
+  mounts: readonly IsolationMount[];
   network: string | null;
   networkAlias: "proxy" | null;
   user: "65532:65532" | "65534:65534";
-  workingDirectory: "/work" | "/operation/workspace" | null;
+  workingDirectory: "/work" | null;
   entrypoint: "python" | null;
   tmpfsBytes: 16777216 | 33554432 | null;
   interactive: boolean;
@@ -34,7 +39,7 @@ export type IsolationContainer = Readonly<{
 }>;
 
 /** 固定bridgeの内部又は外向きNetwork。 */
-export type IsolationNetwork = Readonly<{
+type IsolationNetwork = Readonly<{
   kind: "network";
   key: string;
   name: string;
@@ -80,7 +85,6 @@ export type IsolationRequest = Readonly<{
     additionalHosts: readonly string[] | null;
     environmentMode: "https" | "uppercase" | "all";
   }>;
-  managementDirectory: string;
   resources: readonly (IsolationContainer | IsolationNetwork)[];
   steps: readonly IsolationStep[];
   cleanupOrder: readonly string[];
@@ -91,7 +95,6 @@ export type IsolationRequest = Readonly<{
 
 /** 元Snapshotの識別値を同じDI回収Ownerへ渡す。実行構成は削除条件にしない。 */
 export type IsolationCleanupRequest = Readonly<{
-  managementDirectory: string;
   resources: ResourceSnapshot;
   cleanupOrder: readonly string[];
   setupTimeoutMs: number;

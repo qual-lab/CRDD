@@ -27,11 +27,6 @@ import {
  * @boundary 保存やCoordinatorの選定を利用しないBrowser入力。
  */
 function selectionConfig() {
-  const advice = {
-    provider: "codex",
-    model: "gpt-5.6-sol",
-    effort: "medium",
-  } as const;
   const task = {
     provider: "codex",
     model: "gpt-5.5",
@@ -43,13 +38,9 @@ function selectionConfig() {
     effort: "high",
   } as const;
   return {
-    contract: "crdd/ai-selection",
-    revision: 1,
     roleDefaults: {
-      coordinator: advice,
       executor: task,
       independent_reviewer: reviewer,
-      result_integration: advice,
     },
     workTypes: { coding: { label: "コード" } },
     overrides: {},
@@ -58,7 +49,7 @@ function selectionConfig() {
 
 /**
  * 設定Snapshotと不正外形を分離する。
- * @responsibility 四役割・分類・Identityの描画対象を反証する。
+ * @responsibility 二役割・分類・Identityの描画対象を反証する。
  * @trace RCM-IT-005
  * @trace EST-IT-002
  * @precondition 純粋な合成設定。
@@ -76,6 +67,17 @@ test("AI設定Snapshotは閉形式と未設定・拒否を区別する", () => {
     { ...valid, identity: "" },
     { revision: 0, catalog: {} },
     { ...valid, config: { ...valid.config, roleDefaults: {} } },
+    {
+      ...valid,
+      config: {
+        ...valid.config,
+        roleDefaults: {
+          ...valid.config.roleDefaults,
+          coordinator: valid.config.roleDefaults.executor,
+          result_integration: valid.config.roleDefaults.executor,
+        },
+      },
+    },
     { ...valid, config: { ...valid.config, overrides: { unknown: {} } } },
   ])
     assert.throws(() => validateAiSelectionSnapshot(value));
@@ -185,7 +187,7 @@ test("AI設定GETは未設定・設定不正を扱い、観測不能を成功に
   let body: unknown;
   const catalog = {
     identity: "fixture",
-    catalog: { contract: "crdd/ai-model-catalog", models: [] },
+    catalog: { models: [] },
   };
   const resource = (selection: unknown) => ({
     selection,

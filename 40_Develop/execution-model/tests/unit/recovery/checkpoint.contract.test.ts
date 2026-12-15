@@ -34,25 +34,13 @@ test("Host保存候補は一つのIntentからReceiptと回収終端へ進む", 
     resources: null,
     createdAt: "2026-11-19T00:00:00.000Z",
     phase: "preparing",
-    rootIdentity: null,
-    childIdentities: {},
+    tmpIdentity: null,
     cleanup: "not_requested",
   };
   const identity = { dev: "1", ino: "2", birthtimeNs: "3" };
-  const root = { ...intent, rootIdentity: identity };
-  const partial = { ...root, childIdentities: { workspace: identity } };
-  const active: HostOperationRecord = {
-    ...root,
-    phase: "active",
-    childIdentities: {
-      workspace: identity,
-      providerHome: identity,
-      tmp: identity,
-      events: identity,
-      projection: identity,
-      management: identity,
-    },
-  };
+  // 操作の作業場所は一時領域だけで、作成後にその実体を一度だけ記録する。
+  const receipt = { ...intent, tmpIdentity: identity };
+  const active: HostOperationRecord = { ...receipt, phase: "active" };
   const pending: HostOperationRecord = { ...active, cleanup: "pending" };
   const unknown: HostOperationRecord = { ...pending, cleanup: "unknown" };
   const terminal: HostOperationRecord = {
@@ -62,9 +50,8 @@ test("Host保存候補は一つのIntentからReceiptと回収終端へ進む", 
   };
   for (const [before, after] of [
     [null, intent],
-    [intent, root],
-    [root, partial],
-    [partial, active],
+    [intent, receipt],
+    [receipt, active],
     [active, pending],
     [pending, unknown],
     [unknown, pending],
@@ -83,21 +70,11 @@ test("Host保存候補は一つのIntentからReceiptと回収終端へ進む", 
   for (const [before, after] of [
     [null, active],
     [null, terminal],
-    [partial, { ...partial, phase: "active" }],
-    [active, root],
-    [active, { ...active, rootIdentity: null }],
-    [active, { ...active, rootIdentity: { ...identity, ino: "4" } }],
-    [active, { ...active, childIdentities: {} }],
-    [
-      active,
-      {
-        ...active,
-        childIdentities: {
-          ...active.childIdentities,
-          workspace: { ...identity, ino: "4" },
-        },
-      },
-    ],
+    [null, receipt],
+    [intent, { ...intent, phase: "active" }],
+    [active, receipt],
+    [active, { ...active, tmpIdentity: null }],
+    [active, { ...active, tmpIdentity: { ...identity, ino: "4" } }],
     [pending, active],
     [terminal, pending],
     [active, { ...active, phase: "terminal" }],
@@ -116,13 +93,25 @@ test("Host保存候補は一つのIntentからReceiptと回収終端へ進む", 
     assert.equal(validHostOperationTransition(before, after), false);
   const captured = decodeHostOperation(active);
   assert.ok(captured);
+  // 旧形式（操作Rootと子領域の実体を持つ記録）は変換せず、確認不能として拒否する。
+  const { tmpIdentity: _tmp, ...withoutTmp } = active;
+  for (const legacy of [
+    { ...active, rootIdentity: identity },
+    { ...active, childIdentities: { tmp: identity } },
+    {
+      ...withoutTmp,
+      rootIdentity: identity,
+      childIdentities: { tmp: identity },
+    },
+    withoutTmp,
+  ])
+    assert.equal(decodeHostOperation(legacy), null);
   assert.notEqual(captured, active);
-  assert.notEqual(captured.rootIdentity, identity);
-  assert.notEqual(captured.childIdentities.workspace, identity);
+  assert.notEqual(captured.tmpIdentity, identity);
   assert.equal(Object.isFrozen(captured), true);
-  assert.equal(Object.isFrozen(captured.childIdentities.workspace), true);
+  assert.equal(Object.isFrozen(captured.tmpIdentity), true);
   identity.ino = "9";
-  assert.equal(captured.rootIdentity?.ino, "2");
+  assert.equal(captured.tmpIdentity?.ino, "2");
 });
 
 /**
@@ -144,8 +133,7 @@ test("Host保存候補は余剰欄と不正な入力を拒否する", () => {
     resources: null,
     createdAt: "2026-11-19T00:00:00.000Z",
     phase: "preparing",
-    rootIdentity: null,
-    childIdentities: {},
+    tmpIdentity: null,
     cleanup: "not_requested",
   };
   let executed = 0;

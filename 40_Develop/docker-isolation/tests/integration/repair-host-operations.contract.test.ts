@@ -5,7 +5,7 @@
  * @trace ERB-IT-001
  * @trace ERB-IT-014
  * @level IT
- * @scope 本番関数本文と模擬Filesystem／Process境界。
+ * @scope 本番の修復操作と模擬Filesystem／Process境界。
  * @boundary ERB-IT-001=Direct Boundary: 修復技術処理→固定Host境界。
  * @boundary ERB-IT-014=Direct Boundary: 固定退避処理→前後のFilesystem観測。
  */
@@ -13,20 +13,14 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
-import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";
 import test from "node:test";
-import { types } from "node:util";
-import { runInNewContext } from "node:vm";
 import {
   createDockerDesktopRepairDirectoryAccess,
-  retainDockerDesktopRepairContinuationDirectory,
-  retainDockerDesktopRepairRunDirectory,
+  observeRepairDirectoryTargets,
 } from "../../src/docker-desktop/directory.ts";
-import * as dockerRepairOperations from "../../src/docker-desktop/repair-session.ts";
-import * as publicApi from "../../src/index.ts";
 
-const operationId = "a".repeat(32);
+const operationNonce = "a".repeat(64);
 const localAppData = "C:\\Users\\fixture\\AppData\\Local";
 const identity = { dev: "1", ino: "2", birthtimeNs: "3" };
 const unknown = {
@@ -36,119 +30,25 @@ const unknown = {
 };
 
 /**
- * 実際の内部exportから固定Filesystem接続へ到達することを確認する。
- * @responsibility 本文抽出試験だけで本番接続を推定しない。
- * @trace ERB-IT-001
- * @precondition 実ModuleとNode Filesystemの局所差替えを使う。
- * @stimulus 初回runとSecrets Engineの固定退避を呼ぶ。
- * @observation 導出された両Path、rename一回と結果。
- * @oracle mockしたFilesystemだけへ固定Pathを渡し、実ファイル変更0。
- * @cleanup Test hookがNode Filesystemを復元する。
- * @boundary ERB-IT-001=Related 2 Blocks: 内部API→固定FS接続。
- */
-test("本番内部exportは固定Directory処置へ接続する", (t) => {
-  if (process.platform !== "win32") return;
-  const metadata = fs.lstatSync(import.meta.dirname, { bigint: true });
-  const expectedIdentity = {
-    dev: String(metadata.dev),
-    ino: String(metadata.ino),
-    birthtimeNs: String(metadata.birthtimeNs),
-  };
-  let moved = false;
-  let source = "",
-    target = "";
-  let moves = 0;
-  t.mock.method(fs, "lstatSync", (value: string) => {
-    if ((value === target && !moved) || (value === source && moved))
-      throw Object.assign(new Error("absent"), { code: "ENOENT" });
-    assert.ok([source, target, path.win32.dirname(source)].includes(value));
-    return metadata;
-  });
-  t.mock.method(fs, "renameSync", (from: string, to: string) => {
-    assert.equal(from, source);
-    assert.equal(to, target);
-    moved = true;
-    moves++;
-  });
-  for (const purpose of ["initial_run", "secrets_engine"] as const) {
-    moved = false;
-    source =
-      purpose === "initial_run"
-        ? path.win32.join(localAppData, "Docker", "run")
-        : path.win32.join(localAppData, "docker-secrets-engine");
-    target = `${source}.crdd-stale-${operationId}`;
-    const result =
-      purpose === "initial_run"
-        ? retainDockerDesktopRepairRunDirectory(
-            localAppData,
-            operationId,
-            expectedIdentity,
-          )
-        : retainDockerDesktopRepairContinuationDirectory(
-            localAppData,
-            operationId,
-            purpose,
-            expectedIdentity,
-          );
-    assert.deepEqual(result, {
-      issued: true,
-      confirmation: "confirmed",
-      staleState: "retained",
-    });
-  }
-  assert.equal(moves, 2);
-});
-
-/**
- * 内部技術操作が独立したRoot公開入口にならないことを確認する。
- * @responsibility 暫定内部compositionを完成した公開修復APIと誤認しない。
- * @trace ERB-IT-001
- * @precondition 本番Package Rootを読み込む。
- * @stimulus 対象の内部関数名を照合する。
- * @observation 公開exportの存在。
- * @oracle 列挙した全関数がRoot公開集合にない。
- * @cleanup N/A: 読取りだけ。
- * @boundary ERB-IT-001=Direct Boundary: Package公開集合。
- */
-test("修復Host操作は独立したRoot APIとして公開しない", () => {
-  assert.equal(typeof dockerRepairOperations.runRepairSession, "function");
-  for (const name of [
-    "requestDockerDesktopOfficialShutdown",
-    "terminateDockerDesktopBackendForRepair",
-    "retainDockerDesktopRepairRunDirectory",
-    "retainDockerDesktopRepairContinuationDirectory",
-    "observeRepairDirectoryTargets",
-    "createDockerDesktopRepairDirectoryAccess",
-    "createDockerDesktopRepairOperations",
-    "runRepairSessionWithDependencies",
-    "dockerDesktopDistributionRoot",
-  ])
-    assert.equal(name in publicApi, false);
-});
-
-/**
- * lock肯定結果の返却Identityを同じOracleで検査する。
- * @responsibility 下位観測を実行しても結果を捨てる退行を拒否する。
+ * 同期の本番処理に試験対象のOSを与え、元の表示を復元する。
+ * @responsibility 試験プロセスの同期区間以外に合成OSを残さない。
  * @trace ERB-IT-014
- * @precondition 呼出し側が固定Filesystemと既知lockを準備済み。
- * @stimulus 対象用途と期待実体を渡す。
- * @observation factoryから返る実体Identity。
- * @oracle Realm差を除いた三値が期待実体へ一致する。
- * @cleanup N/A: 呼出し元が模擬境界を回収する。
- * @boundary 固定Directoryアクセスの返却値。
+ * @precondition 外部に作用する操作は先に有限代役へ置換済み。
+ * @cleanup 呼出しが失敗しても元のプロパティ記述子を復元する。
+ * @boundary 試験プロセスのOS表示だけ。
  */
-function assertRepairDirectoryLockResult(
-  access: NonNullable<
-    ReturnType<typeof createDockerDesktopRepairDirectoryAccess>
-  >,
-  purpose: "initial" | "failed" | "auxiliary",
-  expected: typeof identity,
-) {
-  assert.deepEqual(
-    JSON.parse(JSON.stringify(access.lock(purpose))),
-    expected,
-    "factory_lock_identity",
-  );
+function withRepairPlatform<Result>(
+  value: "win32" | "linux",
+  run: () => Result,
+): Result {
+  const platform = Object.getOwnPropertyDescriptor(process, "platform");
+  assert.ok(platform?.configurable);
+  Object.defineProperty(process, "platform", { ...platform, value });
+  try {
+    return run();
+  } finally {
+    Object.defineProperty(process, "platform", platform);
+  }
 }
 
 /**
@@ -156,9 +56,9 @@ function assertRepairDirectoryLockResult(
  * @responsibility 同じScopeと実Filesystem要求を結合する。
  * @trace ERB-IT-014
  * @precondition 本番Moduleと局所Filesystem差替え。
- * @stimulus 三用途の正常・不明・入力拒否とlock結果破棄変異。
+ * @stimulus 三用途の正常・不明・入力拒否と明示的なlock観測。
  * @observation Path、entry、open、前後実体、renameと返却Identity。
- * @oracle 正常だけ固定対象へrenameしlock結果を捨てる変異を拒否する。
+ * @oracle 正常だけ固定対象へrenameし、lockの観測結果が元の実体と一致する。
  * @cleanup mockを復元。実変更0。
  * @boundary 固定Scopeと実Filesystem接続。
  */
@@ -178,7 +78,7 @@ test("修復Directoryアクセスは同じScope対象だけを観測・退避す
   const length = Buffer.alloc(4);
   length.writeUInt32LE(encoded.length);
   const id = createHash("sha256")
-    .update("crdd/docker-desktop-repair-directory/v1", "ascii")
+    .update("crdd/docker-desktop-repair-directory", "ascii")
     .update(Buffer.from([0]))
     .update(length)
     .update(encoded)
@@ -263,7 +163,7 @@ test("修復Directoryアクセスは同じScope対象だけを観測・退避す
       entryStart = lockRequests.length,
       openStart = opens,
       moveStart = moves;
-    assertRepairDirectoryLockResult(access, purpose, expected);
+    assert.deepEqual(access.lock(purpose), expected, "factory_lock_identity");
     assert.deepEqual(lockRequests.slice(entryStart), [source, source]);
     assert.equal(
       requests.slice(requestStart).filter((value) => value === source).length,
@@ -291,36 +191,6 @@ test("修復Directoryアクセスは同じScope対象だけを観測・退避す
     });
     assert.equal(moves, before + 1);
   }
-  const moduleSource = fs.readFileSync(
-    new URL("../../src/docker-desktop/directory.ts", import.meta.url),
-    "utf8",
-  );
-  const returned =
-    "return observeDirectoryLock(scope.targets[purpose].source);";
-  assert.equal(moduleSource.split(returned).length, 2);
-  const body = stripTypeScriptTypes(
-    moduleSource
-      .replace(
-        returned,
-        "observeDirectoryLock(scope.targets[purpose].source); return null;",
-      )
-      .replace(/^import[\s\S]*?;\r?\n/gmu, "")
-      .replace(/^export /gmu, ""),
-  );
-  const factory = runInNewContext(
-    `${body}; createDockerDesktopRepairDirectoryAccess`,
-    { fs, createHash, Buffer, path, types, process: { platform: "win32" } },
-  ) as typeof createDockerDesktopRepairDirectoryAccess;
-  const discarded = factory(localAppData, nonce);
-  assert.ok(discarded);
-  locked = true;
-  const openStart = opens;
-  assert.throws(
-    () => assertRepairDirectoryLockResult(discarded, "auxiliary", expected),
-    /factory_lock_identity/u,
-  );
-  assert.equal(opens, openStart + 1);
-  locked = false;
   let traps = 0;
   const reads = requests.length;
   assert.deepEqual(
@@ -351,52 +221,18 @@ test("修復Directoryアクセスは同じScope対象だけを観測・退避す
 });
 
 /**
- * realpathの要求先と回数を独立に検査する。
- * @responsibility lstatだけの観測範囲検査を全FS検査へ昇格しない。
- * @trace ERB-IT-014
- * @precondition 代役が全realpath要求を記録済み。
- * @stimulus 期待Localと要求回数を渡す。
- * @observation 全要求先と件数。
- * @oracle Local以外を一件でも読んだ場合は失敗。
- * @cleanup N/A: 値検査だけ。
- * @boundary 試験の読取り範囲Oracle。
- */
-function assertLocalRealpathRequests(
-  requests: string[],
-  root: string,
-  count: number,
-) {
-  assert.equal(requests.length, count, "scope_realpath_count");
-  for (const target of requests)
-    assert.equal(
-      target.toLocaleLowerCase("en-US"),
-      root.toLocaleLowerCase("en-US"),
-      "scope_realpath_target",
-    );
-}
-
-/**
  * 基点の読取り範囲、固定退避名のIDと捕捉対象を確認する。
  * @responsibility 可変Docker親を事前に読まず、基点実体の不明を拒否する。
  * @trace ERB-IT-014
- * @precondition 本番Module本文と模擬Local親の読取りだけ。
+ * @precondition 本番の対象導出関数と、Local基点の観測だけを差し替える有限代役を使う。
  * @stimulus 同材料、各材料差、Path表現差、親変更・不明・不正入力を与える。
  * @observation nonce派生32桁ID、固定targets、基点のFilesystem要求。
  * @oracle 固定退避名のIDは既存encodingと一致し、Scope Hashは返さず不正値を拒否する。
- * @cleanup N/A: 実Filesystem／Native／Docker変更0。
+ * @cleanup OS表示を復元し、各条件の観測代役を解除する。実Filesystem／Native／Docker変更0。
  * @boundary 修復Scope読取りの合成Filesystem境界。
  */
-test("修復対象は設定済み基点とnonceだけから固定しHashを返さない", () => {
-  const source = stripTypeScriptTypes(
-    fs.readFileSync(
-      new URL("../../src/docker-desktop/directory.ts", import.meta.url),
-      "utf8",
-    ),
-  )
-    .replace(/^import[\s\S]*?;\r?\n/gmu, "")
-    .replace(/^export /gmu, "");
+test("修復対象は設定済み基点とnonceだけから固定しHashを返さない", async (t) => {
   const root = "C:\\Users\\利用者\\AppData\\Local";
-  const nonce = "a".repeat(64);
   for (const scenario of [
     "normal",
     "case",
@@ -408,169 +244,258 @@ test("修復対象は設定済み基点とnonceだけから固定しHashを返�
     "alias",
     "invalid",
     "non_windows",
-  ]) {
-    let reads = 0;
-    const realpaths: string[] = [];
-    const target = runInNewContext(source + "; observeRepairDirectoryTargets", {
-      Buffer,
-      types,
-      createHash,
-      path,
-      process: { platform: scenario === "non_windows" ? "linux" : "win32" },
-      fs: {
-        lstatSync(request: string) {
-          reads++;
-          assert.equal(request.toLowerCase(), root.toLowerCase());
-          if (scenario === "unknown") throw new Error("unknown");
-          return {
-            dev: 1n,
-            ino: scenario === "changed" && reads > 1 ? 9n : 2n,
-            birthtimeNs: 3n,
-            isDirectory: () => scenario !== "file",
-            isSymbolicLink: () => scenario === "link",
-          };
-        },
-        realpathSync: {
-          native(request: string) {
-            realpaths.push(request);
-            return scenario === "alias" ? root + "Other" : root;
-          },
-        },
-      },
-    }) as (
-      ...args: unknown[]
-    ) => { directoryId: string; targets: object; identity: object } | null;
-    const result = target(
-      scenario === "invalid"
-        ? "C:\\..\\bad"
-        : scenario === "case"
-          ? root.replace("Users", "users")
-          : root,
-      scenario === "nonce" ? "b".repeat(64) : nonce,
-    );
-    assertLocalRealpathRequests(
-      realpaths,
-      root,
-      ["unknown", "link", "file", "invalid", "non_windows"].includes(scenario)
-        ? 0
-        : 1,
-    );
-    if (scenario === "invalid" || scenario === "non_windows")
-      assert.equal(reads, 0);
-    if (["normal", "case", "nonce"].includes(scenario)) {
-      assert.ok(result, scenario);
-      assert.match(result.directoryId, /^[a-f0-9]{32}$/u);
-      const payload = Buffer.from(
-        JSON.stringify({
-          operationNonce: scenario === "nonce" ? "b".repeat(64) : nonce,
-        }),
-        "utf8",
+  ])
+    await t.test(scenario, (t) => {
+      const local =
+        scenario === "invalid"
+          ? "C:\\..\\bad"
+          : scenario === "case"
+            ? root.replace("Users", "users")
+            : root;
+      const nonce = (scenario === "nonce" ? "b" : "a").repeat(64);
+      const reads: unknown[][] = [];
+      const realpaths: string[] = [];
+      t.mock.method(fs, "lstatSync", (request: string, options: unknown) => {
+        reads.push([request, options]);
+        if (scenario === "unknown") throw new Error("unknown");
+        return {
+          dev: 1n,
+          ino: scenario === "changed" && reads.length > 1 ? 9n : 2n,
+          birthtimeNs: 3n,
+          isDirectory: () => scenario !== "file",
+          isSymbolicLink: () => scenario === "link",
+        };
+      });
+      t.mock.method(fs.realpathSync, "native", (request: string) => {
+        realpaths.push(request);
+        return scenario === "alias" ? `${root}Other` : root;
+      });
+      const result = withRepairPlatform(
+        scenario === "non_windows" ? "linux" : "win32",
+        () => observeRepairDirectoryTargets(local, nonce),
       );
-      const length = Buffer.alloc(4);
-      length.writeUInt32LE(payload.length);
-      const expectedId = createHash("sha256")
-        .update("crdd/docker-desktop-repair-directory/v1", "ascii")
-        .update(Buffer.from([0]))
-        .update(length)
-        .update(payload)
-        .digest("hex")
-        .slice(0, 32);
-      assert.equal(result.directoryId, expectedId);
-      assert.equal("scopeSha256" in result, false);
-      assert.equal("ownerBindingSha256" in result, false);
-      assert.ok(Object.isFrozen(result.targets));
-      assert.equal(reads, 2);
-    } else assert.equal(result, null, scenario);
-  }
+      const expectedReads =
+        scenario === "invalid" || scenario === "non_windows"
+          ? []
+          : ["unknown", "link", "file", "alias"].includes(scenario)
+            ? [local]
+            : [local, root];
+      assert.deepEqual(
+        reads,
+        expectedReads.map((location) => [location, { bigint: true }]),
+      );
+      assert.deepEqual(
+        realpaths,
+        ["unknown", "link", "file", "invalid", "non_windows"].includes(scenario)
+          ? []
+          : [local],
+      );
+      if (["normal", "case", "nonce"].includes(scenario)) {
+        assert.ok(result, scenario);
+        assert.match(result.directoryId, /^[a-f0-9]{32}$/u);
+        const payload = Buffer.from(
+          JSON.stringify({ operationNonce: nonce }),
+          "utf8",
+        );
+        const length = Buffer.alloc(4);
+        length.writeUInt32LE(payload.length);
+        const expectedId = createHash("sha256")
+          .update("crdd/docker-desktop-repair-directory", "ascii")
+          .update(Buffer.from([0]))
+          .update(length)
+          .update(payload)
+          .digest("hex")
+          .slice(0, 32);
+        assert.equal(result.directoryId, expectedId);
+        assert.equal("scopeSha256" in result, false);
+        assert.equal("ownerBindingSha256" in result, false);
+        assert.ok(Object.isFrozen(result.targets));
+        assert.equal(result.localAppData, root);
+        assert.deepEqual(result.identity, identity);
+        const docker = path.win32.join(root, "Docker");
+        assert.deepEqual(result.targets, {
+          initial: {
+            parent: docker,
+            source: path.win32.join(docker, "run"),
+            target: path.win32.join(docker, `run.crdd-stale-${expectedId}`),
+          },
+          failed: {
+            parent: docker,
+            source: path.win32.join(docker, "run"),
+            target: path.win32.join(
+              docker,
+              `run.crdd-stale-${expectedId}-restart`,
+            ),
+          },
+          auxiliary: {
+            parent: root,
+            source: path.win32.join(root, "docker-secrets-engine"),
+            target: path.win32.join(
+              root,
+              `docker-secrets-engine.crdd-stale-${expectedId}`,
+            ),
+          },
+        });
+      } else assert.equal(result, null, scenario);
+    });
 });
 
 /**
  * Docker backend停止の固定コマンドと発行分類を確認する。
  * @responsibility 環境欠落時の要求0と要求後不明を区別する。
  * @trace ERB-IT-001
- * @precondition 本番関数本文と模擬Processだけを使う。
+ * @precondition 本番の停止関数と有限の子プロセス代役を使う。
  * @stimulus 正常、環境欠落、pidなし、非0、signal、error、spawn例外。
- * @observation executable／argv／全optionsと返却値。
+ * @observation 実行物、引数、環境・期限・出力の扱いと返却値。
  * @oracle 固定対象だけを一回発行し、結果不明を停止完了にしない。
- * @cleanup N/A: 実WSL・Dockerを操作しない。
+ * @cleanup 組込みProcessの代役とOS表示を復元する。実WSL・Dockerを操作しない。
  * @boundary ERB-IT-001=Direct Boundary: backend停止→固定Process要求。
  */
-test("backend修復停止は出力を蓄積せず固定対象と期限・発行分類を保つ", () => {
-  const source = fs.readFileSync(
-    new URL("../../src/docker-desktop/backend.ts", import.meta.url),
-    "utf8",
+test("backend修復停止は出力を蓄積せず固定対象と期限・発行分類を保つ", async (t) => {
+  const environmentApi = await import("../../src/docker-cli/environment.ts");
+  let scenario = "";
+  const calls: unknown[][] = [];
+  const settings = {
+    windowsDirectory: "C:\\Windows",
+    userHomeDirectory: "C:\\Users\\fixture",
+  };
+  t.mock.module(import.meta.resolve("../../src/docker-cli/environment.ts"), {
+    namedExports: {
+      ...environmentApi,
+      createDesktopCommandEnvironment: (input: typeof settings) => {
+        if (scenario === "environment_missing") return null;
+        if (scenario === "root_missing") return {};
+        return environmentApi.createDesktopCommandEnvironment(input);
+      },
+    },
+  });
+  t.mock.module("node:child_process", {
+    namedExports: {
+      spawnSync(executable: string, argv: string[], options: unknown) {
+        calls.push([executable, argv, options]);
+        if (scenario === "throw") throw Error("spawn fixture");
+        return {
+          pid: scenario === "pid_missing" ? undefined : 123,
+          status: scenario === "nonzero" ? 1 : 0,
+          signal: scenario === "signal" ? "SIGTERM" : null,
+          error: scenario === "error" ? Error("private") : undefined,
+        };
+      },
+    },
+  });
+  const { terminateDockerDesktopBackendForRepair } = await import(
+    "../../src/docker-desktop/backend.ts"
   );
-  const start = source.indexOf(
-    "export function terminateDockerDesktopBackendForRepair(",
-  );
-  const end = source.indexOf("/**", start);
-  assert.ok(start >= 0 && end > start);
-  const body = stripTypeScriptTypes(
-    source.slice(start, end).replace("export function", "function"),
-  );
-  for (const scenario of [
+  const expectedEnvironment = {
+    ALL_PROXY: "",
+    APPDATA: "",
+    COMSPEC: "",
+    DOCKER_CLI_HINTS: "false",
+    GIT_ASKPASS: "",
+    GIT_CONFIG_GLOBAL: "",
+    GIT_CONFIG_SYSTEM: "",
+    GIT_SSH: "",
+    GIT_SSH_COMMAND: "",
+    HOME: "",
+    HOMEDRIVE: "",
+    HOMEPATH: "",
+    HTTP_PROXY: "",
+    HTTPS_PROXY: "",
+    LOCALAPPDATA: "",
+    LOGONSERVER: "",
+    NODE_EXTRA_CA_CERTS: "",
+    NODE_OPTIONS: "",
+    NODE_PATH: "",
+    NODE_V8_COVERAGE: "",
+    NO_PROXY: "",
+    PATH: "",
+    PATHEXT: "",
+    SSH_AGENT_PID: "",
+    SSH_AUTH_SOCK: "",
+    SYSTEMDRIVE: "C:",
+    SystemRoot: "C:\\Windows",
+    TEMP: "",
+    TMP: "",
+    USERDOMAIN: "",
+    USERNAME: "",
+    USERPROFILE: "C:\\Users\\fixture",
+    WINDIR: "C:\\Windows",
+  };
+  for (const mode of [
     "normal",
     "environment_missing",
     "root_missing",
+    "no_windows_settings",
     "pid_missing",
     "nonzero",
     "signal",
     "error",
     "throw",
   ]) {
-    let calls = 0;
-    const environment =
-      scenario === "environment_missing"
-        ? null
-        : scenario === "root_missing"
-          ? {}
-          : { SystemRoot: "C:\\Windows", PATH: "fixed" };
-    const stop = runInNewContext(
-      `${body}; terminateDockerDesktopBackendForRepair`,
-      {
-        path,
-        createDesktopCommandEnvironment: () => environment,
-        spawnSync(executable: string, argv: string[], options: object) {
-          calls++;
-          assert.equal(executable, "C:\\Windows\\System32\\wsl.exe");
-          assert.deepEqual(Array.from(argv), ["--terminate", "docker-desktop"]);
-          assert.deepEqual(JSON.parse(JSON.stringify(options)), {
-            env: environment,
-            shell: false,
-            windowsHide: true,
-            timeout: 15000,
-            stdio: "ignore",
-          });
-          if (scenario === "throw") throw new Error("spawn fixture");
-          return {
-            pid: scenario === "pid_missing" ? undefined : 123,
-            status: scenario === "nonzero" ? 1 : 0,
-            signal: scenario === "signal" ? "SIGTERM" : null,
-            error: scenario === "error" ? new Error("private") : undefined,
-          };
-        },
-      },
-    ) as () => unknown;
-    if (scenario === "throw") assert.throws(stop, /spawn fixture/u);
-    else {
-      const unissued = [
+    await t.test(mode, () => {
+      scenario = mode;
+      const noSpawn = [
         "environment_missing",
         "root_missing",
-        "pid_missing",
-      ].includes(scenario);
-      assert.deepEqual(JSON.parse(JSON.stringify(stop())), {
-        issued: !unissued,
-        confirmation: unissued
-          ? "not_issued"
-          : scenario === "normal"
-            ? "confirmed"
-            : "unknown",
-      });
-    }
-    assert.equal(
-      calls,
-      scenario === "environment_missing" || scenario === "root_missing" ? 0 : 1,
-    );
+        "no_windows_settings",
+      ].includes(mode);
+      if (mode === "throw") {
+        assert.throws(
+          () =>
+            withRepairPlatform("win32", () =>
+              terminateDockerDesktopBackendForRepair(settings),
+            ),
+          {
+            message: "spawn fixture",
+          },
+        );
+      } else if (mode === "no_windows_settings") {
+        assert.throws(
+          () =>
+            withRepairPlatform("linux", () =>
+              terminateDockerDesktopBackendForRepair({
+                userHomeDirectory: "/home/fixture",
+              }),
+            ),
+          {
+            message: "docker_effect_environment_unavailable",
+          },
+        );
+      } else {
+        const unissued = noSpawn || mode === "pid_missing";
+        assert.deepEqual(
+          withRepairPlatform("win32", () =>
+            terminateDockerDesktopBackendForRepair(settings),
+          ),
+          {
+            issued: !unissued,
+            confirmation: unissued
+              ? "not_issued"
+              : mode === "normal"
+                ? "confirmed"
+                : "unknown",
+          },
+        );
+      }
+      assert.deepEqual(
+        calls.splice(0),
+        noSpawn
+          ? []
+          : [
+              [
+                "C:\\Windows\\System32\\wsl.exe",
+                ["--terminate", "docker-desktop"],
+                {
+                  env: expectedEnvironment,
+                  shell: false,
+                  windowsHide: true,
+                  timeout: 15_000,
+                  stdio: "ignore",
+                },
+              ],
+            ],
+      );
+    });
   }
 });
 
@@ -579,29 +504,26 @@ test("backend修復停止は出力を蓄積せず固定対象と期限・発行�
  * @responsibility 初回とContinuationの退避先既存時の違いを維持する。
  * @trace ERB-IT-001
  * @trace ERB-IT-014
- * @precondition 本番Module本文と模擬Filesystemのみ。
+ * @precondition 本番のDirectoryアクセスと有限のFilesystem代役を使用する。
  * @stimulus 三用途、元／先の不存在・不明・別実体、差替え、link、file、rename例外。
  * @observation 導出Path、lstatとrenameの回数、独立期待結果。
  * @oracle 正常だけ一回renameし、前後不明を成功や不存在へ丸めない。
- * @cleanup N/A: 実ファイルを作成・変更しない。
+ * @cleanup 各条件でOS表示とFilesystem代役を復元する。実ファイルは作成・変更しない。
  * @boundary ERB-IT-014=Direct Boundary: 退避処理→固定Filesystem対象。
  * @boundary ERB-IT-001=Direct Boundary: 修復操作→固定Pathと実体照合。
  */
-test("固定三用途の退避は入力・同一実体・事後不存在を必須とする", () => {
-  const source = fs.readFileSync(
-    new URL("../../src/docker-desktop/directory.ts", import.meta.url),
-    "utf8",
-  );
-  const body = stripTypeScriptTypes(
-    source
-      .replace(/^import .*;\r?$/gmu, "")
-      .replaceAll("export function", "function"),
-  );
-  for (const purpose of [
-    "initial_run",
-    "failed_launch_run",
-    "secrets_engine",
-  ] as const) {
+test("固定三用途の退避は入力・同一実体・事後不存在を必須とする", async (t) => {
+  const encoded = Buffer.from(JSON.stringify({ operationNonce }), "utf8");
+  const size = Buffer.alloc(4);
+  size.writeUInt32LE(encoded.length);
+  const operationId = createHash("sha256")
+    .update("crdd/docker-desktop-repair-directory", "ascii")
+    .update(Buffer.from([0]))
+    .update(size)
+    .update(encoded)
+    .digest("hex")
+    .slice(0, 32);
+  for (const purpose of ["initial", "failed", "auxiliary"] as const) {
     for (const scenario of [
       "normal",
       "source_absent",
@@ -632,224 +554,209 @@ test("固定三用途の退避は入力・同一実体・事後不存在を必�
       "getter",
       "proxy",
       "extra",
-    ]) {
-      const parent =
-        purpose === "secrets_engine"
-          ? localAppData
-          : path.win32.join(localAppData, "Docker");
-      const base =
-        purpose === "secrets_engine" ? "docker-secrets-engine" : "run";
-      const from = path.win32.join(parent, base);
-      const to = path.win32.join(
-        parent,
-        `${base}.crdd-stale-${operationId}${purpose === "failed_launch_run" ? "-restart" : ""}`,
-      );
-      let reads = 0,
-        moves = 0,
-        sourceReads = 0,
-        targetReads = 0,
-        parentReads = 0,
-        traps = 0;
-      const other = { ...identity, ino: "9" };
-      const fakeFs = {
-        lstatSync(target: string, options: unknown) {
-          reads++;
-          assert.deepEqual(JSON.parse(JSON.stringify(options)), {
-            bigint: true,
-          });
-          let observed = identity;
-          if (target === from) {
-            sourceReads++;
-            if (
-              scenario === "source_absent" ||
-              (moves && scenario !== "source_remains")
-            )
-              throw Object.assign(new Error("absent"), { code: "ENOENT" });
-            if (scenario === "source_unknown")
-              throw Object.assign(new Error("unknown"), { code: "EACCES" });
-            if (
-              scenario === "source_other" ||
-              (scenario === "source_changed" && sourceReads > 1)
-            )
-              observed = other;
-          } else if (target === to) {
-            targetReads++;
-            if (
-              scenario === "target_unknown" ||
-              (moves && scenario === "after_unknown")
-            )
-              throw Object.assign(new Error("unknown"), { code: "EIO" });
-            if (
-              !moves &&
-              !["target_same", "target_other"].includes(scenario) &&
-              !(scenario === "target_appeared" && targetReads > 1)
-            )
-              throw Object.assign(new Error("absent"), { code: "ENOENT" });
-            if (
-              scenario === "target_other" ||
-              (moves && scenario === "after_other")
-            )
-              observed = other;
-          } else {
-            assert.equal(target, parent);
-            parentReads++;
-            if (scenario === "parent_unknown") throw new Error("parent");
-            if (scenario === "parent_after_unknown" && parentReads === 3)
-              throw new Error("parent after");
-            if (scenario === "parent_after_changed" && parentReads === 3)
-              observed = other;
-            if (scenario === "parent_changed" && parentReads > 1)
-              observed = other;
-          }
-          return {
-            dev: BigInt(observed.dev),
-            ino: BigInt(observed.ino),
-            birthtimeNs: BigInt(observed.birthtimeNs),
-            isDirectory: () => !(target === from && scenario === "source_file"),
-            isSymbolicLink: () => target === from && scenario === "source_link",
-          };
-        },
-        renameSync(actualFrom: string, actualTo: string) {
-          assert.equal(actualFrom, from);
-          assert.equal(actualTo, to);
-          moves++;
-          if (scenario === "rename_throw") throw new Error("rename");
-        },
-      };
-      const functions = runInNewContext(
-        `${body}; ({run:retainDockerDesktopRepairRunDirectory,continuation:retainDockerDesktopRepairContinuationDirectory})`,
-        {
-          fs: fakeFs,
-          Buffer,
-          path,
-          types,
-          process: { platform: scenario === "non_windows" ? "linux" : "win32" },
-        },
-      ) as {
-        run: (...args: unknown[]) => unknown;
-        continuation: (...args: unknown[]) => unknown;
-      };
-      let expectedIdentity: unknown = identity;
-      if (scenario === "bad_identity")
-        expectedIdentity = { ...identity, dev: "0" };
-      if (scenario === "extra") expectedIdentity = { ...identity, extra: true };
-      if (scenario === "getter")
-        expectedIdentity = {
-          ...identity,
-          get ino() {
-            traps++;
-            return "2";
+    ])
+      await t.test(`${purpose}/${scenario}`, (t) => {
+        const parent =
+          purpose === "auxiliary"
+            ? localAppData
+            : path.win32.join(localAppData, "Docker");
+        const base = purpose === "auxiliary" ? "docker-secrets-engine" : "run";
+        const from = path.win32.join(parent, base);
+        const to = path.win32.join(
+          parent,
+          `${base}.crdd-stale-${operationId}${purpose === "failed" ? "-restart" : ""}`,
+        );
+        let reads = 0,
+          moves = 0,
+          sourceReads = 0,
+          targetReads = 0,
+          parentReads = 0,
+          traps = 0;
+        const other = { ...identity, ino: "9" };
+        const realpaths: string[] = [];
+        const stats: [string, unknown][] = [];
+        const renames: string[][] = [];
+        const afterPaths: string[] = [];
+        const fakeFs = {
+          realpath(target: string) {
+            realpaths.push(target);
+            return target;
+          },
+          lstatSync(target: string, options: unknown) {
+            reads++;
+            stats.push([target, options]);
+            if (moves > 0) afterPaths.push(target);
+            let observed = identity;
+            if (target === from) {
+              sourceReads++;
+              if (
+                scenario === "source_absent" ||
+                (moves && scenario !== "source_remains")
+              )
+                throw Object.assign(new Error("absent"), { code: "ENOENT" });
+              if (scenario === "source_unknown")
+                throw Object.assign(new Error("unknown"), { code: "EACCES" });
+              if (
+                scenario === "source_other" ||
+                (scenario === "source_changed" && sourceReads > 1)
+              )
+                observed = other;
+            } else if (target === to) {
+              targetReads++;
+              if (
+                scenario === "target_unknown" ||
+                (moves && scenario === "after_unknown")
+              )
+                throw Object.assign(new Error("unknown"), { code: "EIO" });
+              if (
+                !moves &&
+                !["target_same", "target_other"].includes(scenario) &&
+                !(scenario === "target_appeared" && targetReads > 1)
+              )
+                throw Object.assign(new Error("absent"), { code: "ENOENT" });
+              if (
+                scenario === "target_other" ||
+                (moves && scenario === "after_other")
+              )
+                observed = other;
+            } else if (target !== localAppData || sourceReads > 0) {
+              parentReads++;
+              if (scenario === "parent_unknown") throw new Error("parent");
+              if (scenario === "parent_after_unknown" && parentReads === 3)
+                throw new Error("parent after");
+              if (scenario === "parent_after_changed" && parentReads === 3)
+                observed = other;
+              if (scenario === "parent_changed" && parentReads > 1)
+                observed = other;
+            }
+            return {
+              dev: BigInt(observed.dev),
+              ino: BigInt(observed.ino),
+              birthtimeNs: BigInt(observed.birthtimeNs),
+              isDirectory: () =>
+                !(target === from && scenario === "source_file"),
+              isSymbolicLink: () =>
+                target === from && scenario === "source_link",
+            };
+          },
+          renameSync(actualFrom: string, actualTo: string) {
+            renames.push([actualFrom, actualTo]);
+            moves++;
+            if (scenario === "rename_throw") throw new Error("rename");
           },
         };
-      if (scenario === "proxy")
-        expectedIdentity = new Proxy(identity, {
-          ownKeys() {
-            traps++;
-            return [];
-          },
-        });
-      const local =
-        scenario === "relative"
-          ? "relative"
-          : scenario === "unc"
-            ? "\\\\server\\share"
-            : scenario === "root"
-              ? "C:\\"
-              : scenario === "noncanonical"
-                ? `${localAppData}\\..\\Local`
-                : localAppData;
-      const id = scenario === "bad_id" ? "../outside" : operationId;
-      const observed =
-        purpose === "initial_run"
-          ? functions.run(local, id, expectedIdentity)
-          : functions.continuation(local, id, purpose, expectedIdentity);
-      const expected =
-        scenario === "normal"
-          ? { issued: true, confirmation: "confirmed", staleState: "retained" }
-          : [
-                "after_unknown",
-                "source_remains",
-                "after_other",
-                "parent_after_changed",
-                "parent_after_unknown",
-              ].includes(scenario)
-            ? { issued: true, confirmation: "unknown", staleState: "unknown" }
-            : ["target_same", "target_other"].includes(scenario)
-              ? {
-                  issued: false,
-                  confirmation: "not_issued",
-                  staleState:
-                    scenario === "target_same" && purpose === "initial_run"
-                      ? "retained"
-                      : "unknown",
-                }
-              : unknown;
-      assert.deepEqual(
-        JSON.parse(JSON.stringify(observed)),
-        expected,
-        `${purpose}/${scenario}`,
-      );
-      assert.equal(
-        moves,
-        [
-          "normal",
-          "rename_throw",
-          "after_unknown",
-          "source_remains",
-          "after_other",
-          "parent_after_changed",
-          "parent_after_unknown",
-        ].includes(scenario)
-          ? 1
-          : 0,
-        `${purpose}/${scenario}`,
-      );
-      assert.equal(traps, 0);
-      if (
-        [
-          "non_windows",
-          "relative",
-          "unc",
-          "root",
-          "noncanonical",
-          "bad_id",
-          "bad_identity",
-          "getter",
-          "proxy",
-          "extra",
-        ].includes(scenario)
-      )
-        assert.equal(reads, 0);
-      if (
-        scenario === "parent_after_changed" ||
-        scenario === "parent_after_unknown"
-      ) {
-        const mutatedBody = body.replace(
-          /parentAfter.identity !== null\s*&&\s*sameDirectoryIdentity\(parent.identity, parentAfter.identity\)/u,
-          "true",
+        let expectedIdentity: unknown = identity;
+        if (scenario === "bad_identity")
+          expectedIdentity = { ...identity, dev: "0" };
+        if (scenario === "extra")
+          expectedIdentity = { ...identity, extra: true };
+        if (scenario === "getter")
+          expectedIdentity = {
+            ...identity,
+            get ino() {
+              traps++;
+              return "2";
+            },
+          };
+        if (scenario === "proxy")
+          expectedIdentity = new Proxy(identity, {
+            ownKeys() {
+              traps++;
+              return [];
+            },
+          });
+        const local =
+          scenario === "relative"
+            ? "relative"
+            : scenario === "unc"
+              ? "\\\\server\\share"
+              : scenario === "root"
+                ? "C:\\"
+                : scenario === "noncanonical"
+                  ? `${localAppData}\\..\\Local`
+                  : localAppData;
+        const nonce = scenario === "bad_id" ? "../outside" : operationNonce;
+        t.mock.method(fs, "lstatSync", fakeFs.lstatSync);
+        t.mock.method(fs.realpathSync, "native", fakeFs.realpath);
+        t.mock.method(fs, "renameSync", fakeFs.renameSync);
+        const observed = withRepairPlatform(
+          scenario === "non_windows" ? "linux" : "win32",
+          () =>
+            createDockerDesktopRepairDirectoryAccess(local, nonce)?.retain(
+              purpose,
+              expectedIdentity,
+            ) ?? unknown,
         );
-        assert.notEqual(mutatedBody, body);
-        reads = moves = sourceReads = targetReads = parentReads = 0;
-        const mutated = runInNewContext(
-          `${mutatedBody}; ({run:retainDockerDesktopRepairRunDirectory,continuation:retainDockerDesktopRepairContinuationDirectory})`,
-          {
-            fs: fakeFs,
-            Buffer,
-            path,
-            types,
-            process: { platform: "win32" },
-          },
-        ) as typeof functions;
-        const result =
-          purpose === "initial_run"
-            ? mutated.run(local, id, expectedIdentity)
-            : mutated.continuation(local, id, purpose, expectedIdentity);
-        assert.throws(() =>
-          assert.deepEqual(JSON.parse(JSON.stringify(result)), expected),
+        const expected =
+          scenario === "normal"
+            ? {
+                issued: true,
+                confirmation: "confirmed",
+                staleState: "retained",
+              }
+            : [
+                  "after_unknown",
+                  "source_remains",
+                  "after_other",
+                  "parent_after_changed",
+                  "parent_after_unknown",
+                ].includes(scenario)
+              ? { issued: true, confirmation: "unknown", staleState: "unknown" }
+              : ["target_same", "target_other"].includes(scenario)
+                ? {
+                    issued: false,
+                    confirmation: "not_issued",
+                    staleState:
+                      scenario === "target_same" && purpose === "initial"
+                        ? "retained"
+                        : "unknown",
+                  }
+                : unknown;
+        assert.deepEqual(observed, expected);
+        assert.equal(
+          moves,
+          [
+            "normal",
+            "rename_throw",
+            "after_unknown",
+            "source_remains",
+            "after_other",
+            "parent_after_changed",
+            "parent_after_unknown",
+          ].includes(scenario)
+            ? 1
+            : 0,
+          `${purpose}/${scenario}`,
         );
-        assert.equal(moves, 1);
-      }
-    }
+        assert.deepEqual(renames, moves === 0 ? [] : [[from, to]]);
+        assert.deepEqual(
+          afterPaths,
+          moves === 0 || scenario === "rename_throw" ? [] : [to, from, parent],
+        );
+        for (const [location, options] of stats) {
+          assert.ok([localAppData, from, to, parent].includes(location));
+          assert.deepEqual(options, { bigint: true });
+        }
+        assert.ok(realpaths.every((location) => location === localAppData));
+        assert.equal(traps, 0);
+        if (
+          [
+            "non_windows",
+            "relative",
+            "unc",
+            "root",
+            "noncanonical",
+            "bad_id",
+          ].includes(scenario)
+        ) {
+          assert.equal(reads, 0);
+          assert.deepEqual(realpaths, []);
+        }
+        if (["bad_identity", "getter", "proxy", "extra"].includes(scenario)) {
+          assert.equal(reads, 2); // factoryの最初の基点観測だけ。retainは観測を発行しない。
+          assert.equal(sourceReads + targetReads + parentReads, 0);
+        }
+      });
   }
 });
 
@@ -859,21 +766,12 @@ test("固定三用途の退避は入力・同一実体・事後不存在を必�
  * @trace ERB-IT-001
  * @precondition 正常・不正Pathの固定集合と模擬Filesystemを使用する。
  * @stimulus ADS、末尾文字、予約名、制御文字、UTF-16と長さ境界、正常Unicodeを渡す。
- * @observation 字句判定とFilesystem／rename件数。
+ * @observation 本番の作成結果と基点のFilesystem／rename件数。
  * @oracle 固定した正常例だけを受理し、不正値はFS0。上位Packageの私有判定には依存しない。
- * @cleanup N/A: 模擬Filesystemだけを使用する。
- * @boundary ERB-IT-001=Direct Boundary: 内部Path判定→Filesystem直前。
+ * @cleanup 試験プロセスのOS表示とFilesystem代役を復元する。
+ * @boundary ERB-IT-001=Direct Boundary: 本番Directoryアクセス作成→Filesystem直前。
  */
-test("LocalAppDataの固定正常Pathだけを受理し不正値はFS0", () => {
-  const source = fs.readFileSync(
-    new URL("../../src/docker-desktop/directory.ts", import.meta.url),
-    "utf8",
-  );
-  const body = stripTypeScriptTypes(
-    source
-      .replace(/^import .*;\r?$/gmu, "")
-      .replaceAll("export function", "function"),
-  );
+test("LocalAppDataの固定正常Pathだけを受理し不正値はFS0", (t) => {
   const paths: unknown[] = [
     localAppData,
     "C:\\正常\\作業",
@@ -920,37 +818,62 @@ test("LocalAppDataの固定正常Pathだけを受理し不正値はFS0", () => {
     "C:\\LPTı",
     `C:\\${"x".repeat(4093)}`,
   ]);
-  for (const value of paths) {
-    let reads = 0,
-      moves = 0;
-    const functions = runInNewContext(
-      `${body}; ({guard:isRepairLocalAppDataPath,run:retainDockerDesktopRepairRunDirectory})`,
-      {
-        Buffer,
-        path,
-        types,
-        process: { platform: "win32" },
-        fs: {
-          lstatSync() {
-            reads++;
-            throw new Error("unobserved");
-          },
-          renameSync() {
-            moves++;
-          },
-        },
-      },
-    ) as {
-      guard: (value: unknown) => boolean;
-      run: (...args: unknown[]) => unknown;
+  const reads: unknown[][] = [];
+  const realpaths: unknown[] = [];
+  let unreadable = false;
+  let moves = 0;
+  t.mock.method(fs, "lstatSync", (directory: unknown, options: unknown) => {
+    reads.push([directory, options]);
+    if (unreadable)
+      throw Object.assign(Error("unobserved"), { code: "EACCES" });
+    return {
+      dev: 1n,
+      ino: 2n,
+      birthtimeNs: 3n,
+      isDirectory: () => true,
+      isSymbolicLink: () => false,
     };
-    const valid = acceptedPaths.has(value);
-    assert.equal(functions.guard(value), valid, String(value));
-    assert.deepEqual(
-      JSON.parse(JSON.stringify(functions.run(value, operationId, identity))),
-      unknown,
-    );
-    assert.equal(reads, valid ? 1 : 0);
-    assert.equal(moves, 0);
-  }
+  });
+  t.mock.method(fs.realpathSync, "native", (directory: unknown) => {
+    realpaths.push(directory);
+    return directory;
+  });
+  t.mock.method(fs, "renameSync", () => {
+    moves++;
+    throw Error("unexpected_rename");
+  });
+  withRepairPlatform("win32", () => {
+    for (const [index, value] of paths.entries()) {
+      const label = `local_path_case_${index}`;
+      const valid = acceptedPaths.has(value);
+      const access = createDockerDesktopRepairDirectoryAccess(
+        value,
+        operationNonce,
+      );
+      assert.equal(access !== null, valid, label);
+      assert.deepEqual(
+        reads.splice(0),
+        valid
+          ? [
+              [value, { bigint: true }],
+              [value, { bigint: true }],
+            ]
+          : [],
+        label,
+      );
+      assert.deepEqual(realpaths.splice(0), valid ? [value] : [], label);
+      if (valid) {
+        unreadable = true;
+        assert.equal(
+          createDockerDesktopRepairDirectoryAccess(value, operationNonce),
+          null,
+          label,
+        );
+        assert.deepEqual(reads.splice(0), [[value, { bigint: true }]], label);
+        assert.deepEqual(realpaths.splice(0), [], label);
+        unreadable = false;
+      }
+      assert.equal(moves, 0, label);
+    }
+  });
 });

@@ -11,6 +11,7 @@ import {
   createFilesystemRepositoryObservationPort,
   observeDocumentRoot,
 } from "../repository/create-observer.ts";
+import { isContained } from "../repository/filesystem-observer.ts";
 
 /**
  * Filesystemへ公開するBundle本文とRepository相対Pathを表す。
@@ -59,32 +60,6 @@ export type SemanticBundlePublishReceipt = Readonly<{
 export type SemanticBundleWriterHooks = Readonly<{
   beforePublish?: (temporaryPath: string, targetPath: string) => void;
 }>;
-
-/**
- * 対象Pathが検証済みRootの内側か判定する。
- *
- * @responsibility Repository外への公開をPath境界で拒否する。
- * @trace ARCH-000008
- * @input root: string、target: string
- * @returns booleanを返す。
- * @precondition root: string、target: stringがisContainedの入力契約を満たす。
- * @postcondition isContainedの責務を完了した結果だけを返す。
- * @effect N/A: isContainedは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: isContainedは独自の失敗分岐を所有しない。
- * @invariant isContainedは入力から導いた結果以外の共有状態を変更しない。
- * @boundary Repository Filesystemの包含境界。
- * @security N/A: isContainedはAuthority、秘密値または信頼判断を扱わない。
- * @concurrency N/A: isContainedは共有非同期状態を持たない同期処理である。
- */
-function isContained(root: string, target: string): boolean {
-  const relativePath = path.relative(root, target);
-  return (
-    relativePath === "" ||
-    (relativePath !== ".." &&
-      !relativePath.startsWith(`..${path.sep}`) &&
-      !path.isAbsolute(relativePath))
-  );
-}
 
 /**
  * BundleをRepository内へStageし検証後に原子的公開する。

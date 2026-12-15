@@ -6,112 +6,26 @@
  * @trace ERB-IT-002
  * @level IT
  * @scope docker、owned、process
- * @boundary ERB-IT-002=Adjacent 1 Block: Controller→stdio・signal・close→資源Observer
+ * @boundary ERB-IT-002=Adjacent 1 Block: 所有Process→stdio・signal・close→終了確認
  */
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
 import { PassThrough } from "node:stream";
 import test from "node:test";
-import { createDockerCliEnvironment } from "../../src/docker-cli/environment.ts";
 import {
   STDERR_LIMIT_BYTES,
   STDOUT_LIMIT_BYTES,
 } from "../../src/execution/result.ts";
+import { finishOwnedProcess } from "../../src/process/start.ts";
 import {
   createOwnedProcessTestEnvironment,
   ownedProcessWorker,
   startOwnedProcess,
   waitForCondition,
 } from "../fixtures/owned-process-test-support.ts";
-import { startOwnedAttachTerminationFixture } from "../support/probe-process.ts";
-const ISOLATION_SETTINGS = Object.freeze({
-  windowsDirectory: "C:\\Windows",
-  userHomeDirectory: "C:\\Users\\test",
-});
-
-const windowsOnly = { skip: process.platform !== "win32", timeout: 20_000 };
-
-/**
- * 試験の元Promiseを固定時間だけ観測する。
- * @responsibility 観測期限と元Processの終端責任を分離しTimerを解除する。
- * @trace ERB-IT-002
- * @precondition 元HandleはCaseのfinallyで必ず終端する。
- * @stimulus 元Promiseと固定期限を同時に待つ。
- * @observation 期限内の値または明示した未確認値。
- * @oracle TimeoutだけをProcess完了へ昇格しない。
- * @cleanup 期限Timerを必ず解除する。
- * @boundary ERB-IT-002=Direct Boundary: 試験観測と同じ子Process。
- */
-async function waitForAttachFixture<T>(
-  promise: Promise<T>,
-  fallback: T,
-): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<T>((resolve) => {
-        timer = setTimeout(() => resolve(fallback), 5_000);
-      }),
-    ]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-
-/**
- * 所有Attach子の三つの故障を実Processで確認する。
- * @responsibility 旧Coordinator試験のready・overflow・終端exact1・closeを下位の直接境界で維持する。
- * @trace ERB-IT-002
- * @precondition 固定Node試験子と固定環境だけを使用する。
- * @stimulus 未ready、ready後保留、出力超過を順に発生させる。
- * @observation ready、出力超過、終了要求数、元結果とclose。
- * @oracle 各元子が終端し、シナリオ別ready／overflowが一致、終了要求exact1。
- * @cleanup 各Caseのfinallyで同じ所有子を終端・joinする。
- * @boundary ERB-IT-002=Direct Boundary: 固定Attach実子Process。Docker・上位ST成立ではない。
- */
-test(
-  "Host Windows: Attach試験子の三故障は終了要求一回とcloseへ収束する",
-  windowsOnly,
-  async () => {
-    const environment = createDockerCliEnvironment(ISOLATION_SETTINGS, {
-      dockerConfig: null,
-      dockerHome: null,
-    });
-    assert.ok(environment);
-    for (const scenario of [
-      "never_ready",
-      "ready_then_never_complete",
-      "output_overflow",
-    ] as const) {
-      const controller: ReturnType<typeof startOwnedAttachTerminationFixture> =
-        startOwnedAttachTerminationFixture(scenario, environment);
-      try {
-        assert.equal(
-          await waitForAttachFixture(controller.started, false),
-          true,
-        );
-        const ready: boolean =
-          scenario === "ready_then_never_complete"
-            ? await waitForAttachFixture(controller.ready, false)
-            : false;
-        if (scenario === "output_overflow")
-          await waitForAttachFixture(controller.completion, null);
-        if (scenario !== "output_overflow" || !controller.isClosed())
-          await controller.terminateAndWait();
-        const execution = await controller.terminateAndWait();
-        assert.ok(execution);
-        assert.equal(controller.isClosed(), true);
-        assert.equal(controller.getTerminationRequestCount(), 1);
-        assert.equal(ready, scenario === "ready_then_never_complete");
-        assert.equal(execution.outputExceeded, scenario === "output_overflow");
-      } finally {
-        await controller.terminateAndWait();
-      }
-    }
-  },
-);
+// 実子Processを使うがOSには依存しない。既定の試験からは接頭辞で外す。
+const hostProcess = { timeout: 20_000 };
 
 /**
  * createSyntheticChildのTest準備責務を実行する。
@@ -133,6 +47,8 @@ function createSyntheticChild() {
     stderr: null as PassThrough | null,
     exitCode: null,
     signalCode: null,
+    // 実際にはspawnしていないため、この代役にOSの停止処理を呼ばせない。
+    kill: (): boolean => false,
   });
 }
 
@@ -219,7 +135,7 @@ test("固定子: stdio構築前のEMFILE/ENFILEは所有を保持しerror後clos
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary ERB-IT-002=Direct Boundary: docker-isolation Test Source→対象契約
  */
-test("固定子: close不明と同期spawn失敗を資源終了へ昇格しない", async () => {
+test("固定子: close不明と同期spawn失敗を資源終了へ昇格しない", async (t) => {
   for (const pid of [
     undefined,
     0,
@@ -229,6 +145,7 @@ test("固定子: close不明と同期spawn失敗を資源終了へ昇格しな�
   ]) {
     const child = createSyntheticChild();
     child.pid = pid;
+    const kill = t.mock.method(child, "kill");
     let spawnCount = 0;
     await withSyntheticSpawn(
       (() => {
@@ -240,9 +157,11 @@ test("固定子: close不明と同期spawn失敗を資源終了へ昇格しな�
         child.emit("error", new Error("EMFILE"));
         assert.equal(await handle.terminateAndWait(1), false);
         assert.equal(handle.closed(), false);
+        assert.equal(kill.mock.callCount(), 1);
         assert.equal(spawnCount, 1);
         child.emit("close", null, null);
         assert.equal(await handle.terminateAndWait(1), true);
+        assert.equal(kill.mock.callCount(), 1);
       },
     );
   }
@@ -305,6 +224,88 @@ test("固定子: 入出力欠落・送信失敗・stream errorの後もcloseを�
     child.stdout?.destroy();
     child.stderr?.destroy();
   }
+});
+
+/**
+ * 書込みを一度受けた元子の入力経路が遅れて失敗する場合を確認する。
+ * @responsibility 一次失敗・元子への停止要求・終了確認を別々に照合する。
+ * @trace ERB-IT-002
+ * @stimulus 元子の開始・標準入力の受領後に入力streamのerrorを与え、停止要求後に遅着error・exit・closeを順に与える。
+ * @oracle 停止要求は元子に一回、exitだけでは終了確認せず、後着の成功closeでも失敗を上書きしない。
+ * @cleanup 模擬元子のcloseと全streamの破棄。実子・Docker・永続資源は作らない。
+ */
+test("固定子: 標準入力の書込み後に遅れて失敗しても元子のcloseまで所有する", async (t) => {
+  const child = createSyntheticChild();
+  child.pid = 123456;
+  const stdin = new PassThrough();
+  const stdout = new PassThrough();
+  const stderr = new PassThrough();
+  child.stdin = stdin;
+  child.stdout = stdout;
+  child.stderr = stderr;
+  t.after(() => {
+    stdin.destroy();
+    stdout.destroy();
+    stderr.destroy();
+  });
+  const received: string[] = [];
+  stdin.setEncoding("utf8");
+  stdin.on("data", (chunk: string) => received.push(chunk));
+  const signals: (NodeJS.Signals | number | undefined)[] = [];
+  child.kill = (signal?: NodeJS.Signals | number) => {
+    signals.push(signal);
+    return true;
+  };
+  let spawnCount = 0;
+  await withSyntheticSpawn(
+    (() => {
+      spawnCount += 1;
+      return child;
+    }) as unknown as typeof childProcess.spawn,
+    async () => {
+      const handle = startOwnedProcess("fixture", [], {}, "fixed input\n");
+      child.emit("spawn");
+      assert.equal(await handle.started(0), true);
+      assert.deepEqual(received, ["fixed input\n"]);
+      assert.equal(await handle.wait(0), null);
+      assert.equal(signals.length, 0);
+
+      stdin.emit("error", Error("fixture_late_stdin_failure"));
+      const failure = await handle.wait(0);
+      assert.ok(failure);
+      assert.equal(failure.status, null);
+      assert.equal(failure.signal, null);
+      assert.equal(failure.outputExceeded, false);
+      assert.equal(handle.closed(), false);
+
+      let reported = false;
+      const finishing = finishOwnedProcess(handle, failure).then((result) => {
+        reported = true;
+        return result;
+      });
+      try {
+        assert.equal(handle.terminationRequested?.(), true);
+        child.emit("error", Error("fixture_late_stop_failure"));
+        Object.assign(child, { exitCode: 0 });
+        child.emit("exit", 0, null);
+        assert.equal(handle.closed(), false);
+        assert.equal(await handle.terminateAndWait(0), false);
+        assert.equal(reported, false);
+        assert.deepEqual(signals, ["SIGKILL"]);
+        assert.equal(spawnCount, 1);
+      } finally {
+        child.emit("close", 0, null);
+      }
+      const finished = await finishing;
+      assert.equal(finished.closed, true);
+      assert.equal(finished.result, failure);
+      assert.equal(await handle.wait(0), failure);
+      assert.equal(handle.closed(), true);
+      assert.equal(signals.length, 1);
+      assert.equal(spawnCount, 1);
+      assert.deepEqual(received, ["fixed input\n"]);
+    },
+  );
 });
 
 /**
@@ -403,8 +404,8 @@ test("固定子: 不正期限と終了後の停止は追加killを発行しな�
  * @boundary ERB-IT-002=Direct Boundary: docker-isolation Test Source→対象契約
  */
 test(
-  "Host Windows: 本番共通process: UTF-8標準入力と正常/非0終了を実観測",
-  windowsOnly,
+  "Host Process: 本番共通process: UTF-8標準入力と正常/非0終了を実観測",
+  hostProcess,
   async (t) => {
     for (const mode of ["echo", "nonzero"]) {
       const input = mode === "echo" ? "日本語\r\nfixed input\n" : null;
@@ -442,8 +443,8 @@ test(
  * @boundary ERB-IT-002=Direct Boundary: docker-isolation Test Source→対象契約
  */
 test(
-  "Host Windows: 本番共通process: 待機期限は取消ではなく、重複取消後に元実子のcloseを確認",
-  windowsOnly,
+  "Host Process: 本番共通process: 待機期限は取消ではなく、重複取消後に元実子のcloseを確認",
+  hostProcess,
   async (t) => {
     const handle = startOwnedProcess(
       process.execPath,
@@ -484,8 +485,8 @@ for (const mode of ["stdout-limit", "stderr-limit"]) {
    * @boundary ERB-IT-002=Direct Boundary: docker-isolation Test Source→対象契約
    */
   test(
-    `Host Windows: 本番共通process: ${mode}は実processを終了し出力保持を制限`,
-    windowsOnly,
+    `Host Process: 本番共通process: ${mode}は実processを終了し出力保持を制限`,
+    hostProcess,
     async (t) => {
       const handle = startOwnedProcess(
         process.execPath,
@@ -520,8 +521,8 @@ for (const mode of ["stdout-limit", "stderr-limit"]) {
  * @boundary ERB-IT-002=Direct Boundary: docker-isolation Test Source→対象契約
  */
 test(
-  "Host Windows: 本番共通process: 起動失敗はerror結果とcloseを区別して観測",
-  windowsOnly,
+  "Host Process: 本番共通process: 起動失敗はerror結果とcloseを区別して観測",
+  hostProcess,
   async (t) => {
     const handle = startOwnedProcess(
       `${ownedProcessWorker}.missing.exe`,

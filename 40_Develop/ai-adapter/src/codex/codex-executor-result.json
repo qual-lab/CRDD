@@ -1,7 +1,11 @@
 {
   "type": "object",
   "properties": {
-    "status": { "type": "string", "const": "completed" },
+    "status": {
+      "type": "string",
+      "enum": ["completed", "failed"],
+      "description": "completed when the task was done. failed when it could not be done, for example because a required tool or command could not run; summary then states the reason."
+    },
     "summary": { "type": "string", "minLength": 1 },
     "changedPaths": {
       "type": "array",

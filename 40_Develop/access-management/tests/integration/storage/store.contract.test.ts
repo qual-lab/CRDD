@@ -926,6 +926,40 @@ test("next一致は既知出版を保持して清掃する", (t) => {
   );
 });
 
+/** 現在の状態本文が正規でも、旧形式の途中版・対応する入替材料を処置しない。 @trace RFD-IT-021 */
+test("途中版だけに旧版欄が残っていたら、現在の状態とすべての材料を保持する", (t) => {
+  const f = fixture(t);
+  const next = structuredClone(f.state);
+  next.revision++;
+  next.operationId = "00000000-0000-4000-8000-000000000008";
+  prepare(f, next);
+  const pending = path.join(f.directory, "access-management.pending.json");
+  const materials = fs.readdirSync(f.directory).sort();
+  assert.deepEqual(materials, [
+    "access-management.json",
+    "access-management.pending.json",
+    "access-management.replace.json",
+  ]);
+  fs.writeFileSync(
+    pending,
+    bytes({
+      ...JSON.parse(fs.readFileSync(pending, "utf8")),
+      schemaRevision: 5,
+    }),
+  );
+  const snapshot = () =>
+    materials.map((name) => fs.readFileSync(path.join(f.directory, name)));
+  const before = snapshot();
+  assert.equal(readHostInitializationState(f.root).status, "unknown");
+  const result = renameAdministrator(f, f.state.revision);
+  assert.equal(result.status, "unavailable");
+  assert.equal(result.reason, "management_operation_unavailable");
+  assert.equal(result.primaryFailure, "state_store_pending_failed");
+  assert.equal(result.publication, "not_attempted");
+  assert.deepEqual(fs.readdirSync(f.directory).sort(), materials);
+  assert.deepEqual(snapshot(), before);
+});
+
 /**
  * 破損・孤立材料・current欠測を停止する。
  * @responsibility 名前だけの清掃と未初期化推定を拒否する。

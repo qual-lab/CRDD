@@ -10,15 +10,12 @@
  */
 
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import fs from "node:fs";
-import { stripTypeScriptTypes } from "node:module";
 import test from "node:test";
-import { compileFunction } from "node:vm";
 import {
   applyResourceCleanup,
   applyResourceEvent,
   canRegisterDockerOperation,
+  canUpdateDockerOperation,
   prepareDockerOperationRecord,
 } from "../../src/recovery/transition.ts";
 import type {
@@ -34,15 +31,30 @@ import {
   validateResourceBookTransition,
 } from "../../src/recovery/validation.ts";
 import {
-  encodeStateValue,
-  hasExecutionStateRecordKeys,
-  isSha256Hex,
-} from "../../src/store/value.ts";
-import {
   createResourceBookFixture,
   createResourceOperationFixture,
 } from "../support/resource-operation.ts";
-import { sourceDeclaration } from "../support/source-declaration.ts";
+
+test("送信の不確実性と実行権限の停止を巻き戻せない", () => {
+  const { operation } = createResourceOperationFixture();
+  for (const field of [
+    "providerStart",
+    "externalSend",
+    "sharedWrite",
+  ] as const) {
+    const submitted = {
+      ...operation,
+      execution: { ...operation.execution, [field]: "unknown" },
+    };
+    assert.equal(canUpdateDockerOperation(operation, submitted), true);
+    assert.equal(canUpdateDockerOperation(submitted, operation), false);
+  }
+  const stopped = {
+    ...operation,
+    execution: { ...operation.execution, ownerEffect: "disabled" as const },
+  };
+  assert.equal(canUpdateDockerOperation(stopped, operation), false);
+});
 
 test("Docker開始の値判定はHost・同じHome・修復状態を照合する", () => {
   const { binding, host, operation, identity, ownershipLabel } =
@@ -346,8 +358,8 @@ test("未開始失敗は元失敗を保持して技術資源だけを終結で�
   const fixture = createResourceOperationFixture();
   const failure: NonNullable<ExecutionOperationRecord["primaryFailure"]> = {
     purpose: null,
-    stage: "command_restriction",
-    reason: "docker_process_controller_execution_restricted",
+    stage: "plan_validation",
+    reason: "executor_attempt_plan_invalid",
     exceptionCode: null,
     commandHandleObtained: false,
     responseObserved: false,
@@ -355,27 +367,16 @@ test("未開始失敗は元失敗を保持して技術資源だけを終結で�
   };
   const startFailures = (
     [
-      ["docker_process_controller_plan_invalid", "plan_validation"],
-      ["docker_process_controller_recovery_unavailable", "home_lock"],
-      [
-        "docker_process_controller_home_lock_initialization_failed",
-        "home_lock",
-      ],
-      [
-        "docker_process_controller_home_lock_descriptor_close_unconfirmed",
-        "home_lock",
-      ],
+      ["executor_attempt_plan_invalid", "plan_validation"],
+      ["executor_provider_home_lock_unavailable", "home_lock"],
+      ["executor_provider_home_lock_initialization_failed", "home_lock"],
+      ["executor_provider_home_lock_descriptor_close_unconfirmed", "home_lock"],
     ] as const
   ).flatMap(([reason, stage]) => [
     { ...failure, reason, stage },
     { ...failure, reason, stage, commandObservation: null },
   ]);
-  const cases = [
-    null,
-    failure,
-    { ...failure, commandObservation: null },
-    ...startFailures,
-  ];
+  const cases = [null, ...startFailures];
   for (const lease of ["held", "released"] as const) {
     for (const primaryFailure of cases) {
       const operation: ExecutionOperationRecord = {
@@ -386,7 +387,7 @@ test("未開始失敗は元失敗を保持して技術資源だけを終結で�
         primaryFailure,
       };
       assert.equal(areTaskResourcesSettled(operation), true);
-      if (primaryFailure && primaryFailure.stage !== "command_restriction") {
+      if (primaryFailure) {
         const saved = operation;
         const decodeOperation = (value: unknown) =>
           inspectDockerOperationRecord(
@@ -395,15 +396,25 @@ test("未開始失敗は元失敗を保持して技術資源だけを終結で�
             () => fixture.host,
           );
         assert.ok(decodeOperation(saved));
+        assert.equal(
+          decodeOperation({ ...saved, primaryFailure: null, lease: "unknown" }),
+          null,
+        );
         for (const execution of [
           { ...saved.execution, providerStart: "started" },
-          { ...saved.execution, providerStart: "unknown" },
           { ...saved.execution, externalSend: "issued" },
-          { ...saved.execution, externalSend: "unknown" },
           { ...saved.execution, sharedWrite: "possible" },
+          { ...saved.execution, ownerEffect: "unknown" },
+        ])
+          assert.equal(
+            decodeOperation({ ...saved, execution, primaryFailure: null }),
+            null,
+          );
+        for (const execution of [
+          { ...saved.execution, providerStart: "unknown" },
+          { ...saved.execution, externalSend: "unknown" },
           { ...saved.execution, sharedWrite: "unknown" },
           { ...saved.execution, ownerEffect: "active" },
-          { ...saved.execution, ownerEffect: "unknown" },
         ]) {
           assert.equal(decodeOperation({ ...saved, execution }), null);
           assert.ok(
@@ -451,9 +462,9 @@ test("未開始失敗は元失敗を保持して技術資源だけを終結で�
           {
             status: "blocked",
             reason:
-              primaryFailure.reason === "docker_process_controller_plan_invalid"
-                ? "docker_process_controller_recovery_unavailable"
-                : "docker_process_controller_plan_invalid",
+              primaryFailure.reason === "executor_attempt_plan_invalid"
+                ? "executor_provider_home_lock_unavailable"
+                : "executor_attempt_plan_invalid",
             cleanupConfirmed: false,
           },
         ])
@@ -461,18 +472,9 @@ test("未開始失敗は元失敗を保持して技術資源だけを終結で�
       }
       const denied: readonly ExecutionOperationRecord[] = [
         { ...operation, phase: "executing" },
-        { ...operation, lease: "unknown" },
         {
           ...operation,
           execution: { ...operation.execution, ownerEffect: "active" },
-        },
-        {
-          ...operation,
-          execution: { ...operation.execution, ownerEffect: "unknown" },
-        },
-        {
-          ...operation,
-          execution: { ...operation.execution, providerStart: "started" },
         },
         {
           ...operation,
@@ -480,15 +482,7 @@ test("未開始失敗は元失敗を保持して技術資源だけを終結で�
         },
         {
           ...operation,
-          execution: { ...operation.execution, externalSend: "issued" },
-        },
-        {
-          ...operation,
           execution: { ...operation.execution, externalSend: "unknown" },
-        },
-        {
-          ...operation,
-          execution: { ...operation.execution, sharedWrite: "possible" },
         },
         {
           ...operation,
@@ -544,85 +538,60 @@ const CLEANUP = {
  * @trace ERB-UT-023
  * @precondition 実検査と製品の更新・遷移宣言を使う。
  * @stimulus Intent・回収観測、不正次値、不正previousを与える。
- * @observation 検査回数と更新／拒否結果。
- * @oracle 正常更新はpreviousと次値の二検査。不正形状はnullで保存しない。
+ * @observation 元と次の実記録の外形を読んだ回数、更新／拒否結果。
+ * @oracle 初回の元がnullなら次値一回。回収更新は元と次の外形を各一回だけ読む。不正形状はnullで保存しない。
  * @cleanup メモリ内だけ。Docker・Filesystem Effectなし。
  * @boundary 未信頼資源通知と保存値の更新。
  */
-test("資源更新は次Bookの検査を遷移と一体で一回だけ行う", () => {
-  const source = fs.readFileSync(
-    new URL("../../src/recovery/transition.ts", import.meta.url),
-    "utf8",
-  );
-  const validation = fs.readFileSync(
-    new URL("../../src/recovery/validation.ts", import.meta.url),
-    "utf8",
-  );
-  const body = [
-    "applyResourceEvent",
-    "applyResourceCleanup",
-    "validateResourceBookTransition",
-  ]
-    .map((name) =>
-      stripTypeScriptTypes(
-        sourceDeclaration(
-          name === "validateResourceBookTransition" ? validation : source,
-          name,
-        ),
-      ),
-    )
-    .join("\n");
-  let validations = 0;
-  const update = compileFunction(
-    `${body}\nreturn { applyResourceEvent, applyResourceCleanup };`,
-    [
-      "validateResourceBook",
-      "encodeStateValue",
-      "hasExecutionStateRecordKeys",
-      "isSha256Hex",
-      "createHash",
-    ],
-  )(
-    (value: unknown) => {
-      validations += 1;
-      return validateResourceBook(value);
-    },
-    encodeStateValue,
-    hasExecutionStateRecordKeys,
-    isSha256Hex,
-    createHash,
-  ) as {
-    applyResourceEvent: typeof applyResourceEvent;
-    applyResourceCleanup: typeof applyResourceCleanup;
-  };
+test("資源更新は次Bookの検査を遷移と一体で一回だけ行う", (t) => {
   const event = {
     event: "submission",
     key: "first",
     snapshot: snapshot(),
     cleanup: CLEANUP,
   };
-  const book = update.applyResourceEvent(null, event);
-  assert.deepEqual(book, initial());
-  assert.ok(book);
-  assert.equal(validations, 2);
-  validations = 0;
   const observed = [
     { key: "first", observation: "absent" },
     { key: "second", observation: "not_requested" },
   ];
-  assert.deepEqual(
-    update.applyResourceCleanup(book, snapshot(), observed, EVIDENCE),
-    applyResourceCleanup(book, snapshot(), observed, EVIDENCE),
-  );
-  assert.equal(validations, 2);
-  assert.equal(
-    update.applyResourceEvent(null, { ...event, cleanup: {} }),
-    null,
-  );
-  assert.equal(
-    update.applyResourceEvent({} as OperationResources, event),
-    null,
-  );
+  const keyReads: object[] = [];
+  const objectKeys = Object.keys;
+  const keys = t.mock.method(Object, "keys", (value: object) => {
+    const result = objectKeys(value);
+    if (
+      result.length === 3 &&
+      result.includes("snapshot") &&
+      result.includes("checkpoints") &&
+      result.includes("cleanup")
+    )
+      keyReads.push(value);
+    return result;
+  });
+  // 本番の同期入口をそのまま呼び、資源記録の外形を読んだ実体だけを集める。
+  const result = (() => {
+    try {
+      const created = applyResourceEvent(null, event);
+      const creationReads = keyReads.splice(0);
+      const cleaned =
+        created === null
+          ? null
+          : applyResourceCleanup(created, snapshot(), observed, EVIDENCE);
+      return { created, creationReads, cleaned };
+    } finally {
+      keys.mock.restore();
+    }
+  })();
+  assert.deepEqual(result.created, initial());
+  assert.ok(result.cleaned);
+  assert.equal(result.cleaned.checkpoints[0]?.observation, "absent");
+  assert.equal(result.cleaned.checkpoints[1]?.observation, "unobserved");
+  assert.equal(result.creationReads.length, 1); // 初回の元値はnull。
+  assert.equal(result.creationReads[0], result.created);
+  assert.equal(keyReads.length, 2);
+  assert.equal(keyReads[0], result.created);
+  assert.equal(keyReads[1], result.cleaned);
+  assert.equal(applyResourceEvent(null, { ...event, cleanup: {} }), null);
+  assert.equal(applyResourceEvent({} as OperationResources, event), null);
   assert.equal(validateResourceBookTransition(null, { invalid: true }), false);
 });
 
@@ -741,7 +710,7 @@ function initial(): OperationResources {
 
 test("操作の識別情報は同じ操作と保存先に対応する場合だけ受理する", () => {
   const { identity, binding } = createResourceOperationFixture();
-  assert.equal(identity.schema, "crdd-coordinator/operation-identity/v6");
+  assert.equal(Object.hasOwn(identity, "schema"), false);
   assert.equal(
     validateOperationIdentity(identity, identity.operationNonce, binding),
     true,

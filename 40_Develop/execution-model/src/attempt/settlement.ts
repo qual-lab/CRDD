@@ -73,12 +73,15 @@ import {
   settleWorkAttempt,
 } from "./transition.ts";
 import type {
+  WorkAttemptOutcome,
   WorkAttemptReview,
+  WorkExecutorFailure,
   WorkReviewDetails,
   WorkReviewWait,
 } from "./types.ts";
 import {
   captureWorkAttemptReview,
+  captureWorkExecutorFailure,
   captureWorkReviewDetails,
   captureWorkReviewWait,
   isWorkFailureReason,
@@ -86,11 +89,24 @@ import {
 
 type Store = ReturnType<typeof observeWorkStore>;
 
+/**
+ * 回復で同じ試行の終端を確定した後に、上位が付随記録（AI履歴のGroupの終了など）を閉じるための通知。
+ * 終端の保存と公開の確認が済んだ後に一度だけ呼ぶ。通知の失敗は回復の結果を変えない。
+ */
+export type WorkRecoverySettledNotice = (
+  settled: Readonly<{
+    taskId: string;
+    attemptId: string;
+    outcome: WorkAttemptOutcome;
+  }>,
+) => void;
+
 /** 終端と清掃が保存済みの元Attemptだけを確定する。Docker要求や新しい起動は行わない。 @trace ARCH-000008 */
 export function settleWorkDockerRecovery(
   access: unknown,
   recoveryId: string,
   mayWrite: () => boolean,
+  onSettled?: WorkRecoverySettledNotice,
 ) {
   let terminal: ReturnType<typeof readWorkDockerTerminal>;
   try {
@@ -113,7 +129,7 @@ export function settleWorkDockerRecovery(
     };
   }
   return toPublicRecoverySettlement(
-    settleObservedWorkAttempt(terminal, mayWrite),
+    settleObservedWorkAttempt(terminal, mayWrite, onSettled),
   );
 }
 
@@ -215,7 +231,7 @@ function readInterruptedWorkPublication(access: unknown, recoveryId: string) {
   const store = observeWorkStore(repositoryRoot, attempt.workspaceId);
   if (store.binding !== repositoryBinding || !store.check()) return unavailable;
   const file = store.taskFile(attempt.taskId);
-  const { task, bytes } = loadTask(file, attempt.taskId);
+  const { task, bytes } = loadTask(file, attempt.taskId, store);
   const saved = findSavedWorkLaunch(task.attempts, attempt);
   const stages = saved?.launchDockerStages;
   const completion = readWorkInterruptionCompletion(
@@ -255,7 +271,7 @@ function readInterruptedWorkPublication(access: unknown, recoveryId: string) {
   });
   const pending = `${file}.pending`;
   const checkTerminal = () => {
-    const current = loadTask(file, attempt.taskId).bytes;
+    const current = loadTask(file, attempt.taskId, store).bytes;
     const isCurrent = () => store.check() && repository.revalidate();
     return (
       (current.equals(bytes) || current.equals(candidate)) &&
@@ -314,12 +330,14 @@ export async function settleInterruptedWorkAttemptRecovery(
     observeHostAbsence,
     hostRecovery,
     publicationOnly,
+    onSettled,
   }: Readonly<{
     mayWrite: () => boolean;
     observeProcess: (pid: number) => Promise<WorkProcessObservation | null>;
     observeHostAbsence: (operationId: string) => string | null;
     hostRecovery?: WorkHostRecoveryProof;
     publicationOnly?: true;
+    onSettled?: WorkRecoverySettledNotice;
   }>,
 ) {
   let unavailable = workDockerOutcomeUnavailable as
@@ -347,7 +365,7 @@ export async function settleInterruptedWorkAttemptRecovery(
       return unavailable;
     const file = store.taskFile(attempt.taskId);
     const value = findSavedWorkLaunch(
-      loadTask(file, attempt.taskId).task.attempts,
+      loadTask(file, attempt.taskId, store).task.attempts,
       attempt,
     );
     const expected = value?.launchProcess;
@@ -393,6 +411,7 @@ export async function settleInterruptedWorkAttemptRecovery(
             observeHostAbsence(observed.operationId) === hostBoundary,
         },
         mayWrite,
+        onSettled,
       ),
     );
     return publicationOnly &&
@@ -410,6 +429,7 @@ function settleObservedWorkAttempt(
     | ReturnType<typeof readWorkDockerTerminal>
     | ObservedWorkInterruption,
   mayWrite: () => boolean,
+  onSettled?: WorkRecoverySettledNotice,
 ): RecoverySettlement {
   const unavailable = blocked("work_docker_terminal_unconfirmed");
   let result: RecoverySettlement = unavailable;
@@ -419,6 +439,7 @@ function settleObservedWorkAttempt(
   let confirmPublication: (() => boolean) | undefined;
   let mayDiscloseRecovery: (() => boolean) | undefined;
   let completed: (() => void) | undefined;
+  let settledAttempt: Parameters<WorkRecoverySettledNotice>[0] | undefined;
   let recoverySource: WorkWriteRecoverySource | undefined;
   let item: Readonly<QueueItem & { workspaceId: string }> | undefined;
   let workRecovery: ObservedWorkWriteRecovery | undefined;
@@ -479,7 +500,7 @@ function settleObservedWorkAttempt(
     if (!current() || !mayWrite())
       throw new Error("work_recovery_current_unconfirmed");
     const file = store.taskFile(taskId);
-    const membership = loadTask(file, taskId).task.objectiveId;
+    const membership = loadTask(file, taskId, store).task.objectiveId;
     const acquired = acquireWorkOwnerLock(store, taskId, membership);
     if (acquired.status !== "acquired") {
       if (isWorkLockContention(acquired))
@@ -506,7 +527,7 @@ function settleObservedWorkAttempt(
       const { task, bytes } = loadTask(
         file,
         taskId,
-        false,
+        store,
         interruption
           ? (identity) => {
               currentIdentity = identity;
@@ -670,6 +691,7 @@ function settleObservedWorkAttempt(
       )
         throw new Error("work_recovery_outcome_mismatch");
       result = done("recovered");
+      settledAttempt = { taskId, attemptId, outcome };
       if (terminal.scope === "attempt")
         completed = () =>
           recordTechnicalCompletion(
@@ -718,7 +740,15 @@ function settleObservedWorkAttempt(
       return retain();
     }
   }
-  if (result.status === "done") completed?.();
+  if (result.status === "done") {
+    completed?.();
+    if (settledAttempt)
+      try {
+        onSettled?.(settledAttempt);
+      } catch {
+        // 付随記録の失敗は、確定済みの回復の結果を変えない。
+      }
+  }
   return result;
 }
 
@@ -733,6 +763,8 @@ export type WorkSettlementInput =
       reviewWait?: WorkReviewWait;
       /** 起動前・起動直前に止まった理由。outcomeがfailedのときだけ保存する。 */
       failureReason?: string;
+      /** 実行役が失敗を報告して止まった試行。outcomeがfailedのときだけ保存する。 */
+      executorFailure?: WorkExecutorFailure;
     }>;
 
 type WorkSettlementFailure = Unconfirmed<
@@ -825,7 +857,16 @@ export function bindWorkSettlement(
       const reviewDetails =
         settlement.reviewDetails &&
         captureWorkReviewDetails(settlement.reviewDetails);
+      const executorFailure =
+        settlement.executorFailure &&
+        captureWorkExecutorFailure(settlement.executorFailure);
       if (
+        (settlement.executorFailure !== undefined &&
+          (!executorFailure ||
+            outcome !== "failed" ||
+            settlement.reviewDetails !== undefined ||
+            settlement.reviewRejected !== undefined ||
+            settlement.failureReason !== undefined)) ||
         (settlement.reviewRejected !== undefined &&
           (settlement.reviewRejected !== true ||
             outcome !== "failed" ||
@@ -847,7 +888,7 @@ export function bindWorkSettlement(
       )
         return failure();
       const file = store.taskFile(item.taskId);
-      const membership = loadTask(file, item.taskId).task.objectiveId;
+      const membership = loadTask(file, item.taskId, store).task.objectiveId;
       if (!confirmCurrent() || !store.check() || !lease.assertLive())
         return failure();
       const state = outcome === "paused" ? "paused" : "terminal";
@@ -862,7 +903,7 @@ export function bindWorkSettlement(
             assertLive();
           if (!check() || !absent(`${file}.pending`))
             throw new Error("work_settlement_unconfirmed");
-          const { task, bytes } = loadTask(file, item.taskId);
+          const { task, bytes } = loadTask(file, item.taskId, store);
           const current = task.attempts.find((a) => a.id === item.attemptId);
           if (
             task.objectiveId !== membership ||
@@ -893,8 +934,8 @@ export function bindWorkSettlement(
               objective.first.taskId === item.taskId
             ) {
               const {
-                workspaceId: releasedWorkspace,
-                first,
+                workspaceId: _workspaceId,
+                first: _first,
                 state: _state,
                 ...rest
               } = objective;
@@ -905,7 +946,7 @@ export function bindWorkSettlement(
                   {
                     ...withoutPauseReason(rest),
                     state: "idle",
-                    released: { workspaceId: releasedWorkspace, first },
+                    released: true,
                   },
                   check,
                 );
@@ -954,6 +995,7 @@ export function bindWorkSettlement(
                   ...(settlement.failureReason !== undefined && {
                     failureReason: settlement.failureReason,
                   }),
+                  ...(executorFailure && { executorFailure }),
                 },
           );
           publication.write(

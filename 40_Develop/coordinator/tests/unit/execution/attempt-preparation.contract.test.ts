@@ -9,11 +9,14 @@
  * @boundary Coordinatorの準備OwnerとExecutorへの入力捕捉。
  */
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import test from "node:test";
-import { validateAdviceReferences } from "../../../../ai-adapter/src/provider/advice-result.ts";
-import { parseModelSelection } from "../../../../executor/src/lifecycle/attempt.ts";
-import type { DockerIsolationRuntimeOptions } from "../../../../executor/src/lifecycle/types.ts";
-import { attemptPlan } from "../../../../executor/tests/fixtures/attempt-plan.ts";
+import type {
+  createExecutor,
+  Executor,
+  ExecutorRequest,
+  RecordProjection,
+} from "@qual-lab/crdd-executor";
 import {
   capturePreparationInput,
   createPreparationFailure,
@@ -22,13 +25,63 @@ import type {
   PreparationFailure,
   PreparationResult,
   PreparedAttemptPlan,
-  RecoveryPlan,
 } from "../../../src/lifecycle/types.ts";
-import {
-  type AttemptPreparation,
-  createAttemptPreparation,
-} from "../../fixtures/attempt-preparation.ts";
 import { executionSelection } from "../../fixtures/ai-selection.ts";
+
+/**
+ * 公開createExecutorのAttempt overloadが受ける構成。
+ * @responsibility Executorの公開関数型から、Attempt用の構成型だけを取り出す。
+ * @trace ERB-UT-023
+ * @shape paths・settingsを持つ実行構成。
+ * @invariant 下位の内部型を直接参照しない。
+ * @boundary Executorの公開入口の型。
+ */
+type DockerIsolationRuntimeOptions = typeof createExecutor extends {
+  (
+    request: ExecutorRequest<"attempt">,
+    options: infer Options,
+    random?: Readonly<{ randomBytes: (size: number) => Buffer }>,
+  ): Executor<"attempt"> | null;
+  (...args: never[]): unknown;
+  (...args: never[]): unknown;
+}
+  ? Options
+  : never;
+
+/**
+ * 準備計画の共有項目を固定する合成値。
+ * @responsibility 実Path・Image・認証情報を使用しない共有項目だけを試験へ渡す。
+ * @trace ERB-UT-023
+ * @boundary 値だけの合成。実Command成立は主張しない。
+ */
+const SHARED_PLAN_RECORD = Object.freeze({
+  provider: "claude" as const,
+  operationId: "OP-123456",
+  executionSelection: Object.freeze({
+    provider: "claude" as const,
+    modelIdentifier: "opus",
+    identifierKind: "alias" as const,
+    reasoningEffort: "low" as const,
+    purpose: "task" as const,
+  }),
+  providerHomeSourcePath: "C:/synthetic-not-accessed/home",
+  providerHomeIdentityHash: "a".repeat(64),
+  stableLogicalHomeBindingHash: "d".repeat(64),
+  authContainerName: "crdd-auth-0101010101010101",
+  providerContainerName: "crdd-claude-0101010101010101",
+  proxyContainerName: "crdd-proxy-0101010101010101",
+  internalNetworkName: "crdd-internal-0101010101010101",
+  egressNetworkName: "crdd-egress-0101010101010101",
+  ownershipLabel: "crdd.executor.runtime=0101010101010101",
+  providerImageDigest: `sha256:${"1".repeat(64)}`,
+  proxyImageDigest: `sha256:${"2".repeat(64)}`,
+  subscriptionOffering: "claude_max" as const,
+  operationMode: "isolated_task" as const,
+  taskRole: "executor" as const,
+  workspaceSourcePath: null,
+  workspaceMountMode: "read_write" as const,
+  additionalHosts: null,
+});
 
 /**
  * 構成と準備結果の明示型が元の値契約を保持することを確認する。
@@ -52,20 +105,13 @@ import { executionSelection } from "../../fixtures/ai-selection.ts";
  * @boundary ERB-UT-023=N/A: 型・合成値・有限依存の検査。実AI・Docker・保存なし。
  */
 test("準備計画は共有項目を再利用しProvider相関と段階差を維持する", () => {
-  const {
-    commands: _commands,
-    providerInput: _input,
-    isolationRequest: _request,
-    providerPlan: _providerPlan,
-    ...record
-  } = attemptPlan();
-  void [_commands, _input, _request, _providerPlan];
+  const record = SHARED_PLAN_RECORD;
   const codex: PreparedAttemptPlan<"codex"> = {
     ...record,
     temporarySourcePath: "synthetic",
     workspaceSourcePath: "synthetic",
     executor: {} as never,
-    consumer: "coordinator_cli",
+    consumer: "coordinator",
     executionSelection: executionSelection(),
     taskAttempt: 0,
     taskPacketRef: null,
@@ -73,10 +119,7 @@ test("準備計画は共有項目を再利用しProvider相関と段階差を維
     provider: "codex",
     subscriptionOffering: "chatgpt_subscription_oauth",
     recoveryCorrelationId: null,
-    workspaceProtection: {
-      gitSourcePath: "synthetic",
-      internalSourcePath: "synthetic",
-    },
+    workspaceProtection: { gitKind: "directory" },
   };
   const claude: PreparedAttemptPlan<"claude"> = {
     ...codex,
@@ -84,7 +127,12 @@ test("準備計画は共有項目を再利用しProvider相関と段階差を維
     subscriptionOffering: "claude_max",
     taskWorkload: null,
   };
-  const execution: RecoveryPlan = codex;
+  const execution: RecordProjection<"attempt"> = codex;
+  const legacyMode: PreparedAttemptPlan<"codex"> = {
+    ...codex,
+    // @ts-expect-error 準備済みTask計画に下位の読み取りモードを混ぜない。
+    operationMode: "workbench_advice",
+  };
   const mismatch: PreparedAttemptPlan<"codex"> = {
     ...codex,
     // @ts-expect-error Codexの購読種別を他Providerへ替えない。
@@ -136,12 +184,16 @@ test("準備計画は共有項目を再利用しProvider相関と段階差を維
     workspaceSourcePath: true,
     workspaceProtection: true,
     reviewerMasks: true,
+    reviewerFileMaskSourcePath: true,
     workspaceSubmodules: true,
     workspaceMountMode: true,
   };
   // このExecutor計画には、レビュー用の遮蔽もサブモジュールもない。
   const executorKeys = Reflect.ownKeys(expectedKeys).filter(
-    (key) => key !== "reviewerMasks" && key !== "workspaceSubmodules",
+    (key) =>
+      key !== "reviewerMasks" &&
+      key !== "reviewerFileMaskSourcePath" &&
+      key !== "workspaceSubmodules",
   );
   assert.deepEqual(Reflect.ownKeys(codex).sort(), [...executorKeys].sort());
   assert.deepEqual(
@@ -150,6 +202,7 @@ test("準備計画は共有項目を再利用しProvider相関と段階差を維
   );
   void [
     execution,
+    legacyMode,
     mismatch,
     extraWorkload,
     invalidCommand,
@@ -170,7 +223,7 @@ test("準備計画は共有項目を再利用しProvider相関と段階差を維
  */
 test("明示した構成・準備型は既存必須項目と拒否値を保持する", () => {
   const paths: Pick<DockerIsolationRuntimeOptions, "paths"> = {
-    paths: { tmp: "synthetic", management: "synthetic" },
+    paths: { tmp: "synthetic" },
   };
   // @ts-expect-error 所在借用は必須。
   const missing: Pick<DockerIsolationRuntimeOptions, "paths"> = {};
@@ -197,18 +250,56 @@ test("明示した構成・準備型は既存必須項目と拒否値を保持�
     Reflect.ownKeys(failure).sort(),
     ["status", "reason", ...nullKeys, ...falseKeys].sort(),
   );
-  for (const provider of ["codex", "claude"] as const) {
-    // 無効入力の拒否はHostの値を読まずに確定する。
-    const owner: AttemptPreparation = createAttemptPreparation(
-      provider,
-      {} as never,
-    );
-    assert.equal(owner.productionAuthority, false);
-    const result = owner.prepare({} as never);
-    assert.equal(result.status, "blocked");
-  }
+  assert.equal(capturePreparationInput({}), null);
   void [paths, missing, prepared, invalid];
 });
+
+/**
+ * 実際の準備関数のHost照合と乱数取得だけを、呼出しを記録する拒否へ接続する。
+ * @trace ERB-UT-023
+ * @effect 代役の記録だけ。実Host・資源・乱数は使わない。
+ */
+async function observePreparationBoundaries(t: test.TestContext) {
+  const host = await import("../../../src/lifecycle/host.ts");
+  const calls: Array<readonly [string, ...unknown[]]> = [];
+  const hostMock = t.mock.module(
+    import.meta.resolve("../../../src/lifecycle/host.ts"),
+    {
+      namedExports: {
+        ...host,
+        verifyOwnedOperationManagementMountBinding: (
+          management: unknown,
+          mount: unknown,
+        ) => {
+          calls.push(["host", management, mount]);
+          throw Error("fixture_unavailable");
+        },
+      },
+    },
+  );
+  const cryptoMock = t.mock.module("node:crypto", {
+    namedExports: {
+      ...crypto,
+      randomBytes: (size: number) => {
+        calls.push(["entropy", size]);
+        throw Error("unexpected_plan_entropy");
+      },
+    },
+  });
+  try {
+    const selection: typeof import("../../../src/lifecycle/selection.ts") =
+      await import(
+        new URL(
+          `../../../src/lifecycle/selection.ts?preparation-observer=${encodeURIComponent(t.name)}`,
+          import.meta.url,
+        ).href
+      );
+    return { prepare: selection.prepareProviderAttempt, calls };
+  } finally {
+    cryptoMock.restore();
+    hostMock.restore();
+  }
+}
 
 /**
  * 回復参照の準備判定をOperation観測より前に行う。
@@ -220,15 +311,8 @@ test("明示した構成・準備型は既存必須項目と拒否値を保持�
  * @cleanup N/A: メモリ内のみ。
  * @boundary Provider準備とHost照合の順序。
  */
-test("準備は不正な回復参照をHost照合前に拒否し参照なしの扱いを維持する", () => {
-  let verified = 0;
-  const owner = createAttemptPreparation("codex", {
-    verifyOperationMount: () => {
-      verified++;
-      throw new Error("fixture_unavailable");
-    },
-    randomBytes: () => assert.fail("Host照合失敗後に乱数を取得しない"),
-  });
+test("準備は不正な回復参照をHost照合前に拒否し参照なしの扱いを維持する", async (t) => {
+  const { prepare, calls } = await observePreparationBoundaries(t);
   const input = {
     purpose: "task" as const,
     managementCapability: {},
@@ -242,7 +326,7 @@ test("準備は不正な回復参照をHost照合前に拒否し参照なしの�
     packetCapability: {},
     packetRef: "TASKPKT-00112233445566778899AABBCCDDEEFF",
     taskAttempt: 0 as const,
-    consumer: "coordinator_cli" as const,
+    consumer: "coordinator" as const,
   };
   for (const [recoveryCorrelationId, reason, count] of [
     [
@@ -253,47 +337,38 @@ test("準備は不正な回復参照をHost照合前に拒否し参照なしの�
     [null, "codex_docker_runtime_task_preparation_failed_closed", 1],
     [undefined, "codex_docker_runtime_task_preparation_failed_closed", 2],
   ] as const) {
-    const prepared = owner.prepare({
+    const captured = capturePreparationInput({
       ...input,
-      recoveryCorrelationId: recoveryCorrelationId as string | null,
+      recoveryCorrelationId,
     });
+    assert.ok(captured);
+    const prepared = prepare("codex", captured);
     assert.equal(prepared.reason, reason);
     assert.equal(prepared.providerRequestIssued, false);
-    assert.equal(verified, count);
+    assert.equal(prepared.plan, null);
+    assert.deepEqual(
+      calls,
+      Array.from({ length: count }, () => [
+        "host",
+        input.managementCapability,
+        input.mountCapability,
+      ]),
+    );
   }
 });
 
 /**
- * 参照欠測時にTask／AdviceをProbeへ置き換えない。
+ * 参照欠測時にTaskを別用途へ置き換えない。
  * @trace ERB-UT-023
  * @precondition 両Providerの合成選定と呼出し回数を記録する代役を使う。
- * @stimulus Task参照欠測、Adviceの両方又は片側欠測、明示Probeを渡す。
- * @observation 理由、Host観測・指示消費・計画用乱数の取得回数。
+ * @stimulus Task参照欠測、明示Probeを渡す。
+ * @observation 準備・入力捕捉の拒否、Host観測・計画用乱数の取得回数。
  * @oracle 欠測と旧Probeのいずれでもすべて0回。
  * @cleanup N/A: メモリのみ。
  */
-test("Taskの指示欠測はProbeに変換せず準備前に拒否する", () => {
+test("Taskの指示欠測はProbeに変換せず準備前に拒否する", async (t) => {
+  const { prepare, calls } = await observePreparationBoundaries(t);
   for (const provider of ["codex", "claude"] as const) {
-    const calls: string[] = [];
-    const owner = createAttemptPreparation(provider, {
-      verifyOperationMount: () => {
-        calls.push("host");
-        throw Error("fixture_unavailable");
-      },
-      consumeTaskPacket: () => {
-        calls.push("task");
-        return null;
-      },
-      randomBytes: () => {
-        calls.push("plan");
-        return Buffer.alloc(0);
-      },
-    });
-    const selection = executionSelection("executor", {
-      provider,
-      model: provider === "codex" ? "gpt-5.5" : "opus",
-      effort: "medium",
-    });
     const common = {
       managementCapability: {},
       mountCapability: {},
@@ -304,16 +379,18 @@ test("Taskの指示欠測はProbeに変換せず準備前に拒否する", () =>
         stableLogicalHomeBindingHash: "b".repeat(64),
       },
       taskAttempt: 0 as const,
-      consumer: "workbench",
+      consumer: "coordinator",
       recoveryCorrelationId: null,
     };
     for (const missing of [null, undefined]) {
-      const task = owner.prepare({
+      const captured = capturePreparationInput({
         ...common,
         purpose: "task",
         packetRef: "TASKPKT-00112233445566778899AABBCCDDEEFF",
         packetCapability: missing,
       });
+      assert.ok(captured);
+      const task = prepare(provider, captured);
       assert.equal(task.status, "blocked");
       assert.equal(
         task.reason,
@@ -323,22 +400,23 @@ test("Taskの指示欠測はProbeに変換せず準備前に拒否する", () =>
       assert.equal(task.providerRequestIssued, false);
     }
     assert.deepEqual(calls, []);
-    const probe = owner.prepare({
+    const taskInput = {
       ...common,
-      purpose: "probe",
-      executionSelection: selection,
-    } as never);
-    assert.equal(
-      probe.reason,
-      `${provider}_docker_runtime_input_mode_ambiguous`,
-    );
+      purpose: "task",
+      packetCapability: {},
+      packetRef: "TASKPKT-00112233445566778899AABBCCDDEEFF",
+    };
+    assert.ok(capturePreparationInput(taskInput));
+    const probe = capturePreparationInput({ ...taskInput, purpose: "probe" });
+    assert.equal(probe, null);
     assert.deepEqual(calls, []);
   }
 });
 
 /**
- * 用途限定の捕捉と六技術項目を動的値から分離する。
- * @responsibility Domain非依存化で拒否条件を欠落させない。
+ * 用途限定の準備入力の捕捉を動的値から分離する。
+ * @responsibility Domain非依存化で拒否条件を欠落させない。選定値の捕捉はExecutorの
+ * executor/tests/unit/attempt/validation.contract.test.ts「用途限定入力は動的値・完全選定・欠測を拒否し技術五項目だけを固定する」が同じ反例で保証する。
  * @trace ERB-UT-023
  * @precondition 合成値のみ。
  * @stimulus 各field欠測・余剰・prototype・getter・Proxy・疎配列を渡す。
@@ -347,15 +425,8 @@ test("Taskの指示欠測はProbeに変換せず準備前に拒否する", () =>
  * @cleanup N/A: 外部資源なし。
  * @boundary 上位Hostと準備・開始の局所値。
  */
-test("用途限定入力は動的値・完全選定・欠測を拒否し技術五項目だけを固定する", () => {
+test("用途限定の準備入力は動的値・欠測・余剰を拒否する", () => {
   let calls = 0;
-  const selection = {
-    provider: "codex",
-    modelIdentifier: "gpt-6.1-sol",
-    identifierKind: "exact",
-    reasoningEffort: "medium",
-    purpose: "task",
-  };
   const input = {
     purpose: "task",
     managementCapability: {},
@@ -370,112 +441,41 @@ test("用途限定入力は動的値・完全選定・欠測を拒否し技術�
     packetRef: "TASKPKT-00112233445566778899AABBCCDDEEFF",
     taskAttempt: 0,
     recoveryCorrelationId: null,
-    consumer: "coordinator_cli",
+    consumer: "coordinator",
   };
-  for (const [base, inspect] of [
-    [selection, parseModelSelection],
-    [input, capturePreparationInput],
-  ] as const) {
-    assert.ok(inspect(base));
-    for (const key of Object.keys(base)) {
-      const missing: Record<string, unknown> = { ...base };
-      delete missing[key];
-      assert.equal(inspect(missing), null);
-      const dynamic = Object.defineProperty({ ...base }, key, {
-        get() {
-          calls++;
-          return "injected";
-        },
-        enumerable: true,
-      });
-      assert.equal(inspect(dynamic), null);
-      const hidden = Object.defineProperty({ ...base }, key, {
-        value: "injected",
-        enumerable: false,
-      });
-      assert.equal(inspect(hidden), null);
-    }
-    for (const bad of [
-      { ...base, extra: true },
-      { ...base, [Symbol("x")]: true },
-      Object.assign(Object.create({ inherited: true }), base),
-      new Proxy(base, {
-        ownKeys() {
-          calls++;
-          throw Error("must_not_read");
-        },
-      }),
-    ])
-      assert.equal(inspect(bad), null);
+  assert.ok(capturePreparationInput(input));
+  for (const key of Object.keys(input)) {
+    const missing: Record<string, unknown> = { ...input };
+    delete missing[key];
+    assert.equal(capturePreparationInput(missing), null);
+    const dynamic = Object.defineProperty({ ...input }, key, {
+      get() {
+        calls++;
+        return "injected";
+      },
+      enumerable: true,
+    });
+    assert.equal(capturePreparationInput(dynamic), null);
+    const hidden = Object.defineProperty({ ...input }, key, {
+      value: "injected",
+      enumerable: false,
+    });
+    assert.equal(capturePreparationInput(hidden), null);
   }
-  for (const key of Object.keys(selection))
-    for (const bad of [null, "", {}, [], true])
-      assert.equal(parseModelSelection({ ...selection, [key]: bad }), null);
-  assert.equal(parseModelSelection({ ...selection, role: "executor" }), null);
-  assert.equal(
-    parseModelSelection({ ...selection, catalogIdentity: "a".repeat(64) }),
-    null,
-  );
-  assert.equal(
-    parseModelSelection({ ...selection, configIdentity: "b".repeat(64) }),
-    null,
-  );
-  const captured = parseModelSelection(selection);
-  assert.ok(captured && Object.isFrozen(captured));
-  assert.notEqual(captured, selection);
-  assert.deepEqual(
-    Reflect.ownKeys(captured).sort(),
-    Reflect.ownKeys(selection).sort(),
-  );
-  assert.equal(
-    parseModelSelection({ ...selection, identifierKind: "alias" }),
-    null,
-  );
-  assert.equal(
-    parseModelSelection({
-      ...selection,
-      provider: "claude",
-      modelIdentifier: "opus",
-      identifierKind: "alias",
-      reasoningEffort: "max",
-    }),
-    null,
-  );
-  const references = ["synthetic"];
-  const parsedReferences = validateAdviceReferences(references);
-  assert.equal(parsedReferences.status, "confirmed");
-  const fixed = parsedReferences.references;
-  references.push("later");
-  assert.deepEqual(fixed, ["synthetic"]);
-  assert.ok(Object.isFrozen(fixed));
-  const longReference = "x".repeat(513);
-  const longReferences = validateAdviceReferences([longReference]);
-  assert.equal(longReferences.status, "confirmed");
-  assert.deepEqual(longReferences.references, [longReference]);
-  const sparse = new Array(1);
-  const dynamic = Object.defineProperty(["synthetic"], "0", {
-    get() {
-      calls++;
-      return "injected";
-    },
-    enumerable: true,
-  });
   for (const bad of [
-    [],
-    sparse,
-    dynamic,
-    ["x", "x"],
-    [""],
-    ["x\0"],
-    new Array(257).fill("x"),
-    Object.assign(["x"], { extra: true }),
-    new Proxy(["x"], {
+    { ...input, extra: true },
+    { ...input, [Symbol("x")]: true },
+    Object.assign(Object.create({ inherited: true }), input),
+    new Proxy(input, {
       ownKeys() {
         calls++;
         throw Error("must_not_read");
       },
     }),
   ])
-    assert.equal(validateAdviceReferences(bad).status, "blocked");
+    assert.equal(capturePreparationInput(bad), null);
+  // 助言の許可参照の受理・拒否・元配列からの分離は、AI Adapterの
+  // ai-adapter/tests/unit/provider/advice-result.contract.test.ts
+  // 「助言の許可参照は一つの内容規則で検査され元配列から分離される」が同じ反例で保証する。
   assert.equal(calls, 0);
 });

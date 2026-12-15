@@ -20,12 +20,12 @@ Windows、Node.js 24.19.0、固定されたローカル依存を使用した。�
 |---|---|---|
 | Coordinator全試験 | 1,410/1,410、失敗0、108,396.7089 ms | `40_Develop/coordinator`で`node --test ./tests/*.test.ts`。実装・試験は文書是正後も不変 |
 | Checker全試験 | 207/207、失敗・取消・skip 0、173,865.6239 ms | `40_Develop/checker`で`node ./test-runner.ts`。13案内の限定置換検証も含む |
-| 新配置の開発E2E | 239/239 | [対象の集合ハッシュ・条件・限界](2026-08-31_Tool_Layout_Development_E2E.md)を参照。Coordinator全試験との重複を加算しない |
+| 新配置の開発E2E | 239/239 | [旧参照][対象の集合ハッシュ・条件・限界](2026-08-31_Tool_Layout_Development_E2E.md)を参照。Coordinator全試験との重複を加算しない |
 | Rustプラットフォームアクセス | 上位試験33成功・2 ignored、終了コード0 | 固定toolchainで`cargo test --frozen --offline --all-features --target x86_64-pc-windows-msvc`。下記の再構築条件を使用 |
 | Coordinator型・静的確認 | 終了コード0 | `tsc -p tsconfig.strict.json`、`tsc -p tsconfig.tests.json`、`biome lint ../.. --error-on-warnings`、`biome format ../..`。自動修正なし |
 | 初回レビュー前の全体文書Checker | エラー0・警告0 | rootで`node 40_Develop/checker/crdd-check.ts --json --summary`。固定履歴24/24、旧対象の物理残存0・index残存0 |
 
-Rustでは移設した既存キャッシュに旧絶対Pathが残り、CLI試験がPath不存在で一度失敗した。この失敗は合格件数へ含めない。`40_Develop/platform-access/target/`内の新しい実行専用Directoryを`CARGO_TARGET_DIR`へ指定し、固定toolchain `1.94.1-x86_64-pc-windows-msvc`でオフライン再構築して成功した。既存キャッシュや署名配布物は削除していない。[再実行手順](../../19_Workflows/01_Coordinator_Runtime.md)へ同条件を反映した。
+Rustでは移設した既存キャッシュに旧絶対Pathが残り、CLI試験がPath不存在で一度失敗した。この失敗は合格件数へ含めない。`40_Develop/platform-access/target/`内の新しい実行専用Directoryを`CARGO_TARGET_DIR`へ指定し、固定toolchain `1.94.1-x86_64-pc-windows-msvc`でオフライン再構築して成功した。既存キャッシュや署名配布物は削除していない。[旧参照][再実行手順](../../19_Workflows/01_Coordinator_Runtime.md)へ同条件を反映した。
 
 ignoredの内訳は、CurrentUser Registryを書き換える`lowbox_registry_effect_restores_exact_prestate`と、親試験が別Processで起動する`launcher_child_context_probe`である。前者は未実施。後者の子実行は成功したが、上位33件へ二重加算していない。
 
@@ -80,7 +80,7 @@ Node v24.19.0、対象Rootは`C:\project\CRDD`。子Processの一時物は既存
 
 ## 品質文書の固定命名の是正
 
-先行する設計文書改名の後、人間が品質規則自体の変更を承認した。公式と配布ひな型の品質3文書を番号付きへ揃え、品質規則・Overview・Skill例・配布AI入口・各工程ひな型・現行参照・Checker fixture・v0.18の英日移行説明を同期した。対象と移行・競合時の停止・切戻しは[同じCHGの移行節](../../90_Release/Changes/CHG-000017_Tools_Coding_Standards.md#quality-document-naming)に記録する。日付付き結果名と結果ひな型は変えていない。
+先行する設計文書改名の後、人間が品質規則自体の変更を承認した。公式と配布ひな型の品質3文書を番号付きへ揃え、品質規則・Overview・Skill例・配布AI入口・各工程ひな型・現行参照・Checker fixture・v0.18の英日移行説明を同期した。対象と移行・競合時の停止・切戻しは[旧参照][同じCHGの移行節](../../90_Release/Changes/CHG-000017_Tools_Coding_Standards.md#quality-document-naming)に記録する。日付付き結果名と結果ひな型は変えていない。
 
 保守用契約試験は、固定構成の順序・責務表、公式とひな型のファイル実在・旧名不存在、配布AI入口を照合する。旧名、片側欠落、旧名残存、順序不一致、責務表不一致、AI入口の追従漏れの負例も同じ検査へ渡す。配布Checker本体の判定を追加せず、任意名の品質文書に対する既存の内容検査を維持する。
 
@@ -94,7 +94,7 @@ Node v24.19.0、対象Rootは`C:\project\CRDD`。子Processの一時物は既存
 
 基準HEAD `08cdd26cc93f06aaf9592f1f36ad3a5a49d84ded`に対する未コミット差分を対象に、端末参照媒体の規則・ひな型・実行方法、表示と品質記録の現在状態を同期した。人間はWindows Terminal／PowerShellの日本語表示、キーボード、折返し、拡大を確認対象とし、読み上げを未評価とする方針を承認した。これは確認範囲の承認であって、実端末の合格ではない。
 
-新しい[端末確認プログラム](../../40_Develop/coordinator/tests/fixtures/terminal-interaction-probe.ts)は現行の端末取得・writer・readerを使い、外部送信・実行許可・秘密入力を行わない。契約試験は正常入力、不一致、時間切れ、取消、完了との競合、reader／表示／回収失敗、不正引数、端末取得不可、保留readerの終了待ちを確認する。自動取消は入力待ちの取消であり、Ctrl+Cのキー搬送や実Taskの回収を検証したものではない。
+新しい[旧参照][端末確認プログラム](../../40_Develop/coordinator/tests/fixtures/terminal-interaction-probe.ts)は現行の端末取得・writer・readerを使い、外部送信・実行許可・秘密入力を行わない。契約試験は正常入力、不一致、時間切れ、取消、完了との競合、reader／表示／回収失敗、不正引数、端末取得不可、保留readerの終了待ちを確認する。自動取消は入力待ちの取消であり、Ctrl+Cのキー搬送や実Taskの回収を検証したものではない。
 
 | 確認 | 実結果 | 限界 |
 |---|---|---|
@@ -170,4 +170,4 @@ native・表示・Checker本文の限定再確認は完了し、指摘は解消�
 
 一方、配置移行後の正式配布・実Provider E2E、Runtime全体の完成監査、実Provider取消・是正の未証明範囲は未完了。UX／IA／UIのTool工程全体整備も本移管だけで完了とはしない。確認者が今回評価していない範囲へPassを拡張しない。
 
-担当はQual-Labと親Coordinator。配置・工程整備は[CHG-000017](../../90_Release/Changes/CHG-000017_Tools_Coding_Standards.md#9-内部ツールの工程別配置への移行)、Runtime完成は[CHG-000015](../../90_Release/Changes/CHG-000015_Coordinator_Runtime_1_0.md)で追跡する。2026-09-01に工程整備・完成監査と候補内容の採用を終えたため、完了したロードマップ項目への案内を[現在の採用・引渡し記録](../../90_Release/Changes/CHG-000014_V018_Architecture_Candidate_Integration.md#candidate-adoption-20260901)へ切り替えた。本書の過去の測定結果は変更しない。main統合・リリース判断は未実施である。
+担当はQual-Labと親Coordinator。配置・工程整備は[旧参照][CHG-000017](../../90_Release/Changes/CHG-000017_Tools_Coding_Standards.md#9-内部ツールの工程別配置への移行)、Runtime完成は[旧参照][CHG-000015](../../90_Release/Changes/CHG-000015_Coordinator_Runtime_1_0.md)で追跡する。2026-09-01に工程整備・完成監査と候補内容の採用を終えたため、完了したロードマップ項目への案内を[旧参照][現在の採用・引渡し記録](../../90_Release/Changes/CHG-000014_V018_Architecture_Candidate_Integration.md#candidate-adoption-20260901)へ切り替えた。本書の過去の測定結果は変更しない。main統合・リリース判断は未実施である。

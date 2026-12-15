@@ -9,10 +9,10 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  type Repository,
-  registerRepositoryLocalIgnore,
-  resolveVerifiedRepositoryRoot,
-} from "@qual-lab/crdd-version-control";
+  registerTestRepositoryLocalIgnore,
+  resolveTestRepositoryRoot,
+  type TestRepository,
+} from "./git-repository.ts";
 
 const REPOSITORY_AREAS = Object.freeze(["tests"] as const);
 const AREA_PATH_KEYS = Object.freeze({ tests: "tests" } as const);
@@ -24,7 +24,8 @@ function resolveRepositoryRuntimeDataPathsFromValidatedRoot(
     path.resolve(repositoryRoot) !== repositoryRoot
   )
     return null;
-  const root = path.join(repositoryRoot, ".crdd");
+  // 試験の入出力は使い捨ての`.crdd-tmp`へ置き、`.crdd`の下に作らない。
+  const root = path.join(repositoryRoot, ".crdd-tmp");
   return Object.freeze({
     repositoryRoot,
     root,
@@ -82,9 +83,9 @@ export type RepositoryRuntimeDataAreaObservation =
  *
  * @responsibility Repository Runtime Data Paths For Internal Useの候補集合、解決規則、曖昧時の拒否境界を所有する。
  * @trace ARCH-000011
- * @input capability: Repository
+ * @input capability: TestRepository
  * @returns resolveRepositoryRuntimeDataPathsForInternalUseの計算結果を返す。
- * @precondition 「capability: Repository」がresolveRepositoryRuntimeDataPathsForInternalUseの入力契約を満たす。
+ * @precondition 「capability: TestRepository」がresolveRepositoryRuntimeDataPathsForInternalUseの入力契約を満たす。
  * @postcondition resolveRepositoryRuntimeDataPathsForInternalUseの責務を完了した結果だけを返す。
  * @effect N/A: resolveRepositoryRuntimeDataPathsForInternalUseは入力と局所値だけを扱い、外部または共有Effectを発行しない。
  * @failure N/A: resolveRepositoryRuntimeDataPathsForInternalUseは独自の失敗分岐を所有しない。
@@ -94,16 +95,16 @@ export type RepositoryRuntimeDataAreaObservation =
  * @concurrency N/A: resolveRepositoryRuntimeDataPathsForInternalUseは共有非同期状態を持たない同期処理である。
  */
 export function resolveRepositoryRuntimeDataPathsForInternalUse(
-  capability: Repository,
+  capability: TestRepository,
 ) {
-  const repositoryRoot = resolveVerifiedRepositoryRoot(capability);
+  const repositoryRoot = resolveTestRepositoryRoot(capability);
   return repositoryRoot === null
     ? null
     : resolveRepositoryRuntimeDataPathsFromValidatedRoot(repositoryRoot);
 }
 
 /**
- * private Rootと名前付き領域の既存境界をOwner内で観測する。
+ * 使い捨てRoot（`.crdd-tmp`）と名前付き領域の既存境界をOwner内で観測する。
  * @responsibility 利用側によるParent Rootの復元を不要にし、真正不存在と観測障害を分ける。
  * @trace ARCH-000011
  * @input capability: 検証済みRepository Root能力、area: 宣言済み領域名。
@@ -118,7 +119,7 @@ export function resolveRepositoryRuntimeDataPathsForInternalUse(
  * @concurrency 開始・終了の不透明Identity比較で境界置換を検出できる。将来の状態を保証しない。
  */
 export function observeRepositoryRuntimeDataArea(
-  capability: Repository,
+  capability: TestRepository,
   area: RepositoryRuntimeArea,
 ): RepositoryRuntimeDataAreaObservation {
   try {
@@ -217,28 +218,27 @@ function ensureCanonicalDirectory(target: string): void {
 
 /**
  * 宣言済みRuntime領域を、ローカル除外の確定後だけ作成する。
- * @responsibility VCの完成した登録結果を受け、保存領域の判断と失敗情報を保持する。
+ * @responsibility 試験Repositoryのローカル除外の登録結果を受け、保存領域の判断と失敗情報を保持する。
  * @trace ARCH-000011
  * @effect 除外登録後に既存のRepository内領域を作成する。
  * @failure 除外のEffect不明・回収不明はblockedのまま返し、領域を作らない。
  */
 export function ensureRepositoryRuntimeDataArea(
-  capability: Repository,
+  capability: TestRepository,
   area: RepositoryRuntimeArea,
 ) {
   const paths = resolveRepositoryRuntimeDataPathsForInternalUse(capability);
   if (!paths || !REPOSITORY_AREAS.includes(area)) return null;
-  const ignore = registerRepositoryLocalIgnore(capability, ".crdd/");
-  if (ignore.status !== "registered")
+  if (!registerTestRepositoryLocalIgnore(paths.repositoryRoot))
     return Object.freeze({
       status: "blocked" as const,
       reason: "repository_runtime_data_ignore_registration_blocked" as const,
-      effectIssued: ignore.effectIssued,
-      effectStateUnknown: ignore.effectStateUnknown,
-      effectConfirmation: ignore.effectConfirmation,
-      cleanupConfirmed: ignore.cleanupConfirmed,
-      retryAllowed: ignore.retryAllowed,
-      recoveryReference: ignore.recoveryReference,
+      effectIssued: false,
+      effectStateUnknown: false,
+      effectConfirmation: "not_issued" as const,
+      cleanupConfirmed: true,
+      retryAllowed: true,
+      recoveryReference: null,
       repositoryPathReported: false as const,
     });
   ensureCanonicalDirectory(paths.root);

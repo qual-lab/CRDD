@@ -14,6 +14,7 @@ import type {
   DocumentIssue,
   ParseResult,
 } from "../artifact/types.ts";
+import { toDisplayText } from "../artifact/markdown.ts";
 import { parseMarkdownArtifact } from "../artifact/parse-markdown.ts";
 import type {
   RepositoryProjectContext,
@@ -37,29 +38,6 @@ const SCENE_DEFINITIONS = Object.freeze([
   }),
   Object.freeze({ key: "next", heading: "## 5. 次に何をすべきか" }),
 ] as const);
-
-/**
- * MarkdownのInline装飾を表示用Textへ限定変換する。
- *
- * @responsibility CodeとLinkの表示文字だけを残し、Consumerへ実行可能なMarkupを渡さない。
- * @trace ARCH-000005
- * @input valueに一つのMarkdown Cellまたは段落を受け取る。
- * @returns Inline Code記号を除きLinkを表示名へ変えたTextを返す。
- * @precondition valueはRepository Project Contextから切り出した一行である。
- * @postcondition Markdown Link URLとBacktickを結果へ残さない。
- * @effect N/A: 文字列を変換するだけである。
- * @failure N/A: 未知のInline記法はTextとして保持する。
- * @invariant 表示文字の順序を変えない。
- * @boundary Markdown Reader内部とConsumer表示Textの境界。
- * @security Link先やHTMLを評価・取得しない。
- * @concurrency N/A: 同期的な純粋変換である。
- */
-function toDisplayText(value: string): string {
-  return value
-    .replace(/\[([^\]]+)\]\([^)]*\)/gu, "$1")
-    .replace(/`([^`]+)`/gu, "$1")
-    .trim();
-}
 
 /**
  * 固定場面内の最初のMarkdown表を解析する。

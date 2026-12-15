@@ -25,7 +25,6 @@ import {
   type FilesystemStoreRoot,
   readCurrentAccess,
 } from "@qual-lab/crdd-access-management";
-import type { ExecutionActivityObservation } from "@qual-lab/crdd-coordinator";
 import {
   type PortfolioProjection,
   readTopicMeetingList,
@@ -33,36 +32,31 @@ import {
   type TopicMeetingListQuery,
 } from "@qual-lab/crdd-document-model";
 import { getRepository } from "@qual-lab/crdd-version-control";
+import { type AiHistorySource, readAiHistory } from "../service/activity.ts";
 import {
-  type ExecutionActivitySource,
-  readExecutionActivity,
-} from "../service/activity.ts";
-import {
+  isWorkAttemptRead,
   prepareWorkAttemptReply,
+  type WorkAttemptOperation,
   type WorkAttemptRuns,
 } from "../service/attempt.ts";
+import { runRecordedRepositoryAction } from "../service/history.ts";
 import { prepareWorkDefinitionReply } from "../service/definition.ts";
 import { prepareWorkDecisionReply } from "../service/decision.ts";
 import { readServerTransportConfiguration } from "../service/configuration.ts";
 import {
-  isWorkAttemptRead,
-  type WorkAttemptOperation,
-} from "../service/attempt-operation.ts";
+  executeWorkspaceGitOperation,
+  readWorkspaceGitRequest,
+  type WorkspaceGitRequest,
+} from "../service/git.ts";
 import {
-  type ResolvedWorkAccess,
-  evaluateWorkRequestPermission,
-} from "../service/work-access.ts";
-import { RESOURCE_ID_SOURCE } from "./parse-json.ts";
+  RESOURCE_ID_SOURCE,
+  type WorkspaceDiffComparison,
+} from "./parse-json.ts";
 import {
   type ProjectContextTarget,
   readSharedProjectPortfolio,
   summarizeProjectPortfolio,
 } from "../service/project-context.ts";
-import {
-  createSharedRecordOperations,
-  executeRecordWrite,
-  type RecordOperations,
-} from "../service/record-access.ts";
 import {
   executePublicRepositoryAction,
   projectRepositoryActionResult,
@@ -75,18 +69,31 @@ import {
   type MilestoneRepositoryScope,
   readRepositoryMilestones,
 } from "../service/roadmap.ts";
-import type { WorkspaceDiffComparison } from "../service/workspace-request.ts";
+import { executeWorkspaceSubmodules } from "../service/submodule.ts";
+import {
+  canPublishWorkspaceRegistrationResult,
+  executeRegisteredWorkspaceIgnore,
+  executeWorkspaceRegistrationMutation,
+  readRegisteredWorkspace,
+  wakeWorkspaceDispatchers,
+  workspaceSecretInspection,
+} from "../service/workspace.ts";
 import {
   createSharedAccessSession,
+  createSharedRecordOperations,
+  evaluateWorkRequestPermission,
+  executeRecordWrite,
   GitHostLinkRequired,
+  type RecordOperations,
   readMcpAccountSubject,
+  type ResolvedWorkAccess,
   type SharedAccessSession,
 } from "../session/access.ts";
 import type { McpTokenVerifier } from "../session/mcp-oauth.ts";
 import {
-  activityReadOperation,
+  aiHistoryOperations,
+  aiHistoryTools,
   currentAccessOperation,
-  executionActivityTools,
   lookupExecutionTool,
   MCP_CURRENT_ACCESS_TOOL,
   milestoneTools,
@@ -113,6 +120,7 @@ import {
   projectWorkAttemptOutcome,
   projectWorkDecisionOutcome,
   projectWorkDefinitionOutcome,
+  projectWorkspaceGitOutcome,
 } from "./outcome.ts";
 
 /** 現在の同意とその連携参照を観測する。発行側の保存型は公開しない。 */
@@ -278,7 +286,7 @@ export type McpWorkAttempts = Readonly<{
 export type McpServerDependencies = Readonly<{
   verifiedSubject?: string;
   projectContext?: McpProjectContextDependencies;
-  executionActivity?: ExecutionActivityReader;
+  aiHistory?: AiHistoryReader;
   accessManagement?: McpAccessManagementContext;
   topicMeeting?:
     | TopicMeetingAccess
@@ -323,11 +331,6 @@ type McpSharedAccess = Readonly<
       reference: string,
       binding: Pick<AccountAccessPrincipal, "userId" | "accountBindingId">,
     ) => import("../git-host/host.ts").GitHostCommitIdentity | null;
-    open?: (
-      host: string,
-      reference: string,
-      binding: { userId: string; accountBindingId: string },
-    ) => import("../session/access.ts").SharedExecutionClientAccess | null;
   }
 >;
 
@@ -352,34 +355,21 @@ type McpProjectContextDependencies = Readonly<{
 }>;
 
 /**
- * 認可適用済みの活動読取り依存を定義する。
+ * 認可適用済みのAI履歴読取り依存を定義する。
  *
  * @responsibility MCPがRepository探索と認可を再実装しない読取り境界を固定する。
  * @trace ARCH-000005
  * @trace ARCH-000012
- * @shape 注入Readerの戻り値は未検証の観測、または非開示null。
- * @invariant Reader完了を待ち、nullとunknownを混同しない。
- * @boundary MCP入力とCoordinator活動Ownerの境界。
+ * @shape 本番の配置と、要求全体の取消Signal。
+ * @invariant Reader完了を待ち、nullと観測不能を混同しない。
+ * @boundary MCP入力とCoordinator履歴Ownerの境界。
  * @security 許可集合外のRepositoryを参照しない依存だけを渡す。
- * @compatibility 本番ReaderはCoordinatorの観測型を直接利用する。
+ * @compatibility 旧活動照会（crdd.get_execution_activity）は撤去済み。
  */
-type ExecutionActivityInput = Readonly<{
-  repositoryId?: string;
-  cursor?: string;
-  limit?: number;
+type AiHistoryReader = Readonly<{
+  repository: AiHistorySource;
+  signal?: AbortSignal;
 }>;
-
-type ExecutionActivityReader =
-  | Readonly<{
-      repository: ExecutionActivitySource;
-      signal?: AbortSignal;
-    }>
-  | Readonly<{
-      read(
-        query: ExecutionActivityInput & { readonly limit: number },
-        signal: AbortSignal,
-      ): Promise<unknown>;
-    }>;
 
 /**
  * 当該要求だけに結合した管理Context。
@@ -412,6 +402,11 @@ const id = { type: "string", pattern: `^${RESOURCE_ID_SOURCE}$` };
 const workspaceUnconfirmed = {
   status: "unconfirmed",
   reason: "workspace_unavailable",
+} as const;
+
+const invalidWorkToolRequest = {
+  status: "blocked",
+  reason: "invalid_request",
 } as const;
 
 const executionAndWorkspaceToolDefinitions = [
@@ -456,7 +451,10 @@ const mcpToolCatalog = {
             ...definition,
             options: {
               ...definition.options,
-              ...workspaceOperations.push.localMcp,
+              description: workspaceOperations.push.localMcp.description,
+              inputSchema: compileMcpInputSchema(
+                workspaceOperations.push.localMcp.inputSchema,
+              ),
             },
           },
     ),
@@ -465,9 +463,9 @@ const mcpToolCatalog = {
     shared: compileMcpToolRegistrations(projectContextTools(true)),
     single: compileMcpToolRegistrations(projectContextTools(false)),
   },
-  activity: {
-    shared: compileMcpToolRegistrations(executionActivityTools(true)),
-    single: compileMcpToolRegistrations(executionActivityTools(false)),
+  aiHistory: {
+    shared: compileMcpToolRegistrations(aiHistoryTools(true)),
+    single: compileMcpToolRegistrations(aiHistoryTools(false)),
   },
   records: {
     required: compileMcpToolRegistrations(topicMeetingTools("required")),
@@ -980,10 +978,26 @@ export async function dispatchWorkAttemptTool(
   const workspaceMutation =
     workspaceTool === "create" ||
     workspaceTool === "delete" ||
-    workspaceTool === "merge" ||
     workspaceTool === "update"
       ? workspaceTool
       : null;
+  // 取り込み・取得・プル・子の追加・切替え・削除・取得は、RESTと同じServerの操作へ渡す。
+  const workspaceGit: WorkspaceGitRequest["kind"] | null =
+    workspaceTool === "merge"
+      ? "merge"
+      : workspaceTool === "fetch"
+        ? "fetch"
+        : workspaceTool === "pull"
+          ? "pull"
+          : workspaceTool === "submoduleAdd"
+            ? "add_submodule"
+            : workspaceTool === "submoduleUpdate"
+              ? "update_submodule"
+              : workspaceTool === "submoduleFetch"
+                ? "fetch_submodule"
+                : workspaceTool === "submoduleDelete"
+                  ? "remove_submodule"
+                  : null;
   const registrationRead =
     workspaceTool === "get"
       ? "details"
@@ -1016,7 +1030,7 @@ export async function dispatchWorkAttemptTool(
   const commitOperation = workspaceTool === "commit";
   const sharedPush =
     workspaceTool === "push" && dependencies.repository.kind === "shared";
-  const pushConfirmation =
+  const localPush =
     workspaceTool === "push" && dependencies.repository.kind === "local";
   const gitOperation = commitOperation || sharedPush || indexOperation !== null;
   if (
@@ -1026,7 +1040,8 @@ export async function dispatchWorkAttemptTool(
     !ignoreOperation &&
     !submoduleOperation &&
     !gitOperation &&
-    !pushConfirmation &&
+    !localPush &&
+    !workspaceGit &&
     !definitionTool &&
     !decisionRead &&
     !decisionWrite &&
@@ -1047,7 +1062,6 @@ export async function dispatchWorkAttemptTool(
     milestoneId,
     baseBranch,
     baseCommit,
-    sourceCommit,
     acceptUncommittedChangesExcluded,
     name,
     path,
@@ -1065,7 +1079,6 @@ export async function dispatchWorkAttemptTool(
     milestoneId?: string;
     baseBranch?: string;
     baseCommit?: string;
-    sourceCommit: string;
     acceptUncommittedChangesExcluded?: boolean;
     name?: string;
     path: string;
@@ -1093,7 +1106,8 @@ export async function dispatchWorkAttemptTool(
   const { runs, repository } = dependencies;
   const read =
     decisionWrite ||
-    pushConfirmation ||
+    localPush ||
+    workspaceGit ||
     ignoreOperation === "add" ||
     ignoreOperation === "remove" ||
     submoduleOperation === "expand"
@@ -1128,7 +1142,15 @@ export async function dispatchWorkAttemptTool(
             repositoryId,
             !read,
             signal,
-            sharedPush ? "push" : commitOperation ? "commit" : undefined,
+            sharedPush
+              ? ["push"]
+              : commitOperation || workspaceGit === "merge"
+                ? ["commit"]
+                : workspaceGit === "pull"
+                  ? ["retrieval", "commit"]
+                  : workspaceGit && workspaceGit !== "remove_submodule"
+                    ? ["retrieval"]
+                    : [],
             () => dependencies.runs?.isListenerCurrent?.() ?? true,
           )
         : ({
@@ -1142,6 +1164,8 @@ export async function dispatchWorkAttemptTool(
           workspaceMutation ||
             registrationRead ||
             gitOperation ||
+            workspaceGit ||
+            localPush ||
             ignoreOperation ||
             submoduleOperation
             ? workspaceUnconfirmed
@@ -1166,6 +1190,8 @@ export async function dispatchWorkAttemptTool(
         (!workspaceMutation &&
           !registrationRead &&
           !gitOperation &&
+          !workspaceGit &&
+          !localPush &&
           !ignoreOperation &&
           !submoduleOperation) ||
         signal.aborted
@@ -1181,9 +1207,7 @@ export async function dispatchWorkAttemptTool(
         !(read ? access.authorizeWorkRead() : access.authorizeWorkWrite())
       )
         return completeWorkTool(call, unavailable, true);
-      const { executeRegisteredWorkspaceIgnore } = await import(
-        "../service/workspace.ts"
-      );
+      const secrets = workspaceSecretInspection;
       if (signal.aborted)
         return protocolError(call.id, -32800, "Request cancelled");
       const request =
@@ -1196,6 +1220,7 @@ export async function dispatchWorkAttemptTool(
                 pattern: toolArguments.pattern as string,
               } as const);
       const result = executeRegisteredWorkspaceIgnore(
+        secrets,
         access,
         workspaceId,
         request,
@@ -1212,12 +1237,11 @@ export async function dispatchWorkAttemptTool(
         !(read ? access.authorizeWorkRead() : access.authorizeWorkWrite())
       )
         return completeWorkTool(call, unavailable, true);
-      const { executeWorkspaceSubmodules } = await import(
-        "../service/workspace.ts"
-      );
+      const secrets = workspaceSecretInspection;
       if (signal.aborted)
         return protocolError(call.id, -32800, "Request cancelled");
       const result = executeWorkspaceSubmodules(
+        secrets,
         access,
         workspaceId,
         submoduleOperation === "list"
@@ -1230,14 +1254,14 @@ export async function dispatchWorkAttemptTool(
         result.status !== "available" && result.status !== "completed",
       );
     }
-    if (pushConfirmation) {
+    if (localPush) {
       if (!access?.authorizeWorkWrite())
         return completeWorkTool(call, unavailable, true);
-      const { readRegisteredWorkspace, canPublishWorkspaceRegistrationResult } =
-        await import("../service/workspace.ts");
+      const secrets = workspaceSecretInspection;
       if (signal.aborted)
         return protocolError(call.id, -32800, "Request cancelled");
       const result = readRegisteredWorkspace(
+        secrets,
         access,
         repositoryId,
         workspaceId,
@@ -1250,9 +1274,9 @@ export async function dispatchWorkAttemptTool(
         return completeWorkTool(call, workspaceUnconfirmed, true);
       if (result.status !== "available")
         return completeWorkTool(call, result, true);
-      if (!("kind" in result.value) || result.value.kind !== "status")
+      if (!("publicationTarget" in result.value))
         return completeWorkTool(call, workspaceUnconfirmed, true);
-      const { publicationTarget } = result.value.worktree;
+      const { publicationTarget } = result.value;
       if (
         publicationTarget.status !== "available" ||
         publicationTarget.destinationIdentity === null ||
@@ -1270,19 +1294,104 @@ export async function dispatchWorkAttemptTool(
           { status: "blocked", reason: "publication_revision_changed" },
           true,
         );
-      return completeWorkTool(
-        call,
-        {
-          status: "blocked",
-          reason: "publication_human_confirmation_required",
-          repositoryId,
-          workspaceId,
-          destination: publicationTarget.destination,
-          branch: publicationTarget.branch,
-          revisionIdentity: publicationTarget.revisionIdentity,
-        },
-        true,
+      // 単体のMCPは1回の呼出しで同名の上流へ送る（H7）。送信を依頼した呼出し元の要求を、
+      // VCの送信要求（humanConfirmed）として渡す。送信先は作業領域の上流に固定する。
+      const { destination, branch, revisionIdentity } = publicationTarget;
+      if (destination === null || branch === null || revisionIdentity === null)
+        return completeWorkTool(
+          call,
+          { status: "blocked", reason: "publication_target_unavailable" },
+          true,
+        );
+      const pushRequest = Object.freeze({
+        operation: "push_commit",
+        workspaceId,
+        destination,
+        destinationIdentity: publicationTarget.destinationIdentity,
+        branch,
+        revisionIdentity,
+        humanConfirmed: true,
+      } as const);
+      const pushUnconfirmed = {
+        status: "unknown",
+        reason: "repository_action_outcome_unconfirmed",
+      };
+      const pushTarget = getRepository(access.root.directory);
+      if (pushTarget.status !== "completed")
+        return completeWorkTool(call, pushUnconfirmed, true);
+      try {
+        const pushed = projectRepositoryActionResult(
+          pushRequest,
+          await runRecordedRepositoryAction(
+            access,
+            repositoryId,
+            pushRequest,
+            () =>
+              executePublicRepositoryAction(
+                pushTarget.capability,
+                pushRequest,
+                () => !signal.aborted && access.authorizeWorkWrite(),
+                access.principalId,
+              ),
+          ),
+        );
+        if (signal.aborted)
+          return protocolError(call.id, -32800, "Request cancelled");
+        return access.authorizeWorkWrite()
+          ? completeWorkTool(call, pushed, pushed.status !== "completed")
+          : completeWorkTool(call, pushUnconfirmed, true);
+      } catch {
+        return completeWorkTool(call, pushUnconfirmed, true);
+      }
+    }
+    if (workspaceGit) {
+      if (!access?.authorizeWorkWrite() || !scope)
+        return completeWorkTool(call, unavailable, true);
+      const {
+        repositoryId: _repositoryId,
+        workspaceId: _workspaceId,
+        ...gitInput
+      } = toolArguments;
+      const secrets = workspaceSecretInspection;
+      if (signal.aborted)
+        return protocolError(call.id, -32800, "Request cancelled");
+      const gitRequest = readWorkspaceGitRequest(
+        secrets,
+        workspaceGit,
+        gitInput,
       );
+      if (!gitRequest)
+        return completeWorkTool(call, invalidWorkToolRequest, true);
+      const resolved = access;
+      const gitResult = executeWorkspaceGitOperation(
+        secrets,
+        {
+          root: resolved.root,
+          principalId: resolved.principalId,
+          authorizeWorkWrite: () =>
+            !signal.aborted && resolved.authorizeWorkWrite(),
+        },
+        workspaceId,
+        gitRequest,
+        scope.kind === "shared"
+          ? {
+              kind: "shared",
+              retrieval: resolved.retrieval ?? null,
+              identity: resolved.commitIdentity ?? null,
+            }
+          : { kind: "local" },
+        wakeWorkspaceDispatchers(
+          runs,
+          scope,
+          repositoryId,
+          resolved.root.directory,
+        ),
+        repositoryId,
+      );
+      if (signal.aborted)
+        return protocolError(call.id, -32800, "Request cancelled");
+      const gitOutcome = projectWorkspaceGitOutcome(gitResult);
+      return completeWorkTool(call, gitOutcome.value, gitOutcome.toolError);
     }
     if (gitOperation) {
       if (!access?.authorizeWorkWrite())
@@ -1295,11 +1404,7 @@ export async function dispatchWorkAttemptTool(
               toolArguments.revisionIdentity,
             )
           : readWorkspaceCommitAction(workspaceId, toolArguments.message);
-      if (!request)
-        return protocolComplete(call.id, {
-          content: [{ type: "text", text: "Invalid arguments" }],
-          isError: true,
-        });
+      if (!request) return completeWorkTool(call, invalidWorkToolRequest, true);
       const unconfirmed = {
         status: "unknown",
         reason: "repository_action_outcome_unconfirmed",
@@ -1310,13 +1415,15 @@ export async function dispatchWorkAttemptTool(
       try {
         const result = projectRepositoryActionResult(
           request,
-          await executePublicRepositoryAction(
-            target.capability,
-            request,
-            () => !signal.aborted && access.authorizeWorkWrite(),
-            access.principalId,
-            access.publication,
-            access.commitIdentity,
+          await runRecordedRepositoryAction(access, repositoryId, request, () =>
+            executePublicRepositoryAction(
+              target.capability,
+              request,
+              () => !signal.aborted && access.authorizeWorkWrite(),
+              access.principalId,
+              access.publication,
+              access.commitIdentity,
+            ),
           ),
         );
         if (signal.aborted)
@@ -1354,11 +1461,7 @@ export async function dispatchWorkAttemptTool(
             ? ({ kind: "read", id: decisionId } as const)
             : null;
       if (!operation)
-        return completeWorkTool(
-          call,
-          { status: "blocked", reason: "invalid_input" },
-          true,
-        );
+        return completeWorkTool(call, invalidWorkToolRequest, true);
       const publish = await prepareWorkDecisionReply(
         scope,
         runs,
@@ -1380,11 +1483,11 @@ export async function dispatchWorkAttemptTool(
     if (registrationRead) {
       if (!access?.authorizeWorkRead())
         return completeWorkTool(call, unavailable, true);
-      const { readRegisteredWorkspace, canPublishWorkspaceRegistrationResult } =
-        await import("../service/workspace.ts");
+      const secrets = workspaceSecretInspection;
       if (signal.aborted)
         return protocolError(call.id, -32800, "Request cancelled");
       const result = readRegisteredWorkspace(
+        secrets,
         access,
         repositoryId,
         workspaceId,
@@ -1409,34 +1512,31 @@ export async function dispatchWorkAttemptTool(
     if (workspaceMutation) {
       if (!access?.authorizeWorkWrite())
         return completeWorkTool(call, unavailable, true);
-      const {
-        executeWorkspaceRegistrationMutation,
-        canPublishWorkspaceRegistrationResult,
-      } = await import("../service/workspace.ts");
+      const secrets = workspaceSecretInspection;
       if (signal.aborted)
         return protocolError(call.id, -32800, "Request cancelled");
-      const result =
-        workspaceMutation === "merge"
-          ? executeWorkspaceRegistrationMutation(access, workspaceId, {
-              kind: "merge",
-              sourceCommit,
-            })
-          : executeWorkspaceRegistrationMutation(access, workspaceId, {
-              kind: workspaceMutation,
-              fields:
-                workspaceMutation === "create"
-                  ? {
-                      name,
-                      baseBranch,
-                      baseCommit,
-                      ...(acceptUncommittedChangesExcluded !== undefined && {
-                        acceptUncommittedChangesExcluded,
-                      }),
-                    }
-                  : workspaceMutation === "update"
-                    ? { name }
-                    : {},
-            });
+      const result = executeWorkspaceRegistrationMutation(
+        secrets,
+        access,
+        workspaceId,
+        {
+          kind: workspaceMutation,
+          fields:
+            workspaceMutation === "create"
+              ? {
+                  name,
+                  baseBranch,
+                  baseCommit,
+                  ...(acceptUncommittedChangesExcluded !== undefined && {
+                    acceptUncommittedChangesExcluded,
+                  }),
+                }
+              : workspaceMutation === "update"
+                ? { name }
+                : {},
+        },
+        repositoryId,
+      );
       if (signal.aborted)
         return protocolError(call.id, -32800, "Request cancelled");
       if (!canPublishWorkspaceRegistrationResult(access, "write", result))
@@ -1489,7 +1589,8 @@ export async function dispatchWorkAttemptTool(
     const list =
       definitionTool === undefined ||
       definitionTool === "listTasks" ||
-      definitionTool === "listObjectives";
+      definitionTool === "listObjectives" ||
+      definitionTool === "listHistory";
     if (!list && !authorize()) return completeWorkTool(call, unavailable, true);
     let definitionOperation: Parameters<typeof prepareWorkDefinitionReply>[1];
     if (
@@ -1537,6 +1638,12 @@ export async function dispatchWorkAttemptTool(
         definitionTool === "getTask"
           ? { kind: "read", resource: "task", id: taskId }
           : { kind: "read", resource: "objective", id: objectiveId };
+    } else if (definitionTool === "listHistory") {
+      definitionOperation = {
+        kind: "listHistory",
+        limit: limit ?? readPageDefault,
+        ...(cursor !== undefined && { cursor }),
+      };
     } else {
       definitionOperation = {
         kind:
@@ -1545,7 +1652,7 @@ export async function dispatchWorkAttemptTool(
             : definitionTool === "listObjectives"
               ? "list"
               : "listWorkspaces",
-        limit: limit ?? 20,
+        limit: limit ?? readPageDefault,
         ...(cursor !== undefined && { cursor }),
         ...(milestoneId !== undefined && { milestoneId }),
       };
@@ -1575,6 +1682,7 @@ export async function dispatchWorkAttemptTool(
 /** 構成済みの操作だけを案内し、リポジトリや利用者の情報は参照しない。 @trace ARCH-000012 */
 function mcpConnectionInstructions(
   mode: McpWorkAttempts["repository"]["kind"] | undefined,
+  currentAccess = false,
 ): string {
   const introduction =
     "最初にツール一覧を取得し、依頼された操作と現在の権限を確かめてください。この案内は実行の許可を与えません。";
@@ -1586,17 +1694,20 @@ function mcpConnectionInstructions(
   return [
     introduction,
     mode === "shared"
-      ? "共有では対象の repositoryId を明示し、Gitホスト連携が必要と返った場合は本人に再連携を案内してください。"
+      ? `共有では対象の repositoryId を明示し、Gitホスト連携が必要と返った場合は本人に再連携を案内してください。${currentAccess ? `共有でだけ使える ${MCP_CURRENT_ACCESS_TOOL} で、現在の本人・権限・Gitホスト連携を確認できます（単体にはありません）。` : ""}`
       : "単体ではサーバーを起動したリポジトリだけを扱います。作業系のツールにはその repositoryId を指定してください。",
     `作業: ${work.listObjectives.tool}／${work.listTasks.tool} で既存の作業を確認し、必要なら ${work.createObjective.tool}／${work.createTask.tool} で登録します。実行先は ${workspace.list.tool} から選び、通常の作業ツリーは direct を指定します。`,
     `Taskを作成した応答がなければ、自動で再送せず、${work.listTasks.tool} で登録を確認してください。登録済みなら元のTaskを使い、未登録と確認できた場合だけ作り直してください。`,
     `試行: 単発Taskは ${attempt.start.tool}、Objectiveの調停は ${attempt.startObjective.tool} で受け付けます。受付は完了ではありません。単発は試行IDを使う ${attempt.read.tool}、Objectiveは ${attempt.progress.tool} で確認します。応答が不明で試行IDがなければ同じTaskを ${attempt.latest.tool} で照会できますが、最新結果だけで今回の受付を断定したり自動で再送したりしないでください。`,
     `独立レビュー: 是正できる指摘は試行内で是正・再レビューします。継続判断で止まったら ${decision.readDecision.tool} で既存の判断を読みます。判断IDが不明なら ${decision.listDecisions.tool} をTaskで絞り、試行と判断の状態を照合します。本人の回答は ${decision.answerDecision.tool} に渡してから ${decision.applyDecision.tool} で適用します。回答だけでは再開しません。`,
-    `Git: ${workspace.changes.tool}／${workspace.diff.tool} で変更を確認します。依頼に含まれるパスだけを ${workspace.stage.tool} でステージし、${workspace.commit.tool} はステージ済みの内容だけをコミットします。${workspace.merge.tool} は指定コミットを取り込み、競合時は作業ツリーに残して止まります。競合の解消には通常の単発Taskを使い、解消後にステージとコミットでマージを完了します。`,
-    `子（サブモジュール）: ${workspace.submodules.tool} で状態を確認します。未展開・取得待ちの子があるとTaskは始まりません。${workspace.submoduleExpand.tool} は手元のコピーから記録された版へ展開するだけで、ステージ・コミットはしません。`,
+    `Git: ${workspace.changes.tool}／${workspace.diff.tool} で変更を確認します。依頼に含まれるパスだけを ${workspace.stage.tool} でステージし、${workspace.commit.tool} はステージ済みの内容だけをコミットします。`,
+    `取り込み: ${workspace.merge.tool} は workspaceId を取り込み先、sourceWorkspaceId を取り込み元として、sourceCommit（取り込み元の先端）を通常のマージで取り込みます。Direct（direct）とIsolationのどちらも指定でき、同じ作業領域どうしは指定できません。競合時は取り込み先の作業ツリーに残して止まります。競合の解消には取り込み先での通常の単発Taskを使い、解消後にステージとコミットでマージを完了します。取り込み・プル・コミットで宣言から外れた子は、結果の retiredSubmodules に処置（removed・kept_uncommitted・kept_in_use・kept_unobservable・kept_unauthorized・removal_unconfirmed）を返します。kept_unauthorized は削除の直前に認可を確認できず、子を残した結果です。`,
+    `上流: ${workspace.fetch.tool} は作業領域のブランチと同名の上流ブランチだけを取得し、作業ツリーを変えません。${workspace.pull.tool} は取得したコミットを同じ通常のマージで取り込み、revisionIdentity に見ていた作業領域のHEADを指定します。結果は ${workspace.merge.tool} と同じ形です。どちらも外部と通信するため、依頼されたときだけ使い、失敗しても自動で再送しないでください。`,
+    `子（サブモジュール）: ${workspace.submodules.tool} で状態と未コミットの子の追加削除（uncommitted）を確認します。未展開・取得待ちの子、または未コミットの子の追加・削除があるとTaskは始まりません。版が手元になければ ${workspace.submoduleFetch.tool} で取得し、${workspace.submoduleExpand.tool} で記録された版へ展開します。${workspace.submoduleAdd.tool}（追加）・${workspace.submoduleUpdate.tool}（版の切替え）・${workspace.submoduleDelete.tool}（path で外す。作業ツリーの子と手元のコピーも消え、送っていないコミットも失われ得る。変更のある子は外さない）はステージ・コミットしません。`,
+    `子の版を切り替えた後: 親で子のパスを ${workspace.stage.tool} でステージし ${workspace.commit.tool} でコミットします。親側に手直しが必要なら、同じ作業領域で通常の単発Task（追従Task）を作って実行します。`,
     mode === "shared"
-      ? `送信: ${workspace.push.tool} は、現在の本人の資格で登録済みの送信先へ送ります。試行の完了やマージだけを根拠に送信しないでください。`
-      : `送信: ${workspace.push.tool} は送信対象の確認を案内するだけです。送信はWorkbenchで本人が行います。`,
+      ? `送信: ${workspace.push.tool} は、現在の本人の資格で登録済みの送信先へ送ります。試行の完了やマージだけを根拠に送信しないでください。取得・プル・子の取得も本人の資格で連携済みのホストからだけ行います。`
+      : `送信: ${workspace.push.tool} は1回の呼出しで、作業領域の上流（ローカルブランチと同名の上流ブランチ）へ送信します。送信先はこの上流に固定です。本人から送信を依頼されたときだけ使い、試行の完了やマージだけを根拠に送信しないでください。revisionIdentity が現在の作業領域のHEADと違えば送信しません。取得・送信はローカルのGit設定（SSH鍵など）を使い、入力を求めずに失敗します。`,
   ].join("\n");
 }
 
@@ -1621,7 +1732,7 @@ export function createMcpServerFactory(
   const {
     projectContext,
     accessManagement,
-    executionActivity,
+    aiHistory,
     topicMeeting,
     topicMeetingRepositoryResolver,
     recordOperations,
@@ -1632,7 +1743,10 @@ export function createMcpServerFactory(
     workAttempts?.repository.kind === "local"
       ? bindLocalMilestoneRepository(workAttempts.repository.directory)
       : workAttempts?.repository;
-  const instructions = mcpConnectionInstructions(workAttempts?.repository.kind);
+  const instructions = mcpConnectionInstructions(
+    workAttempts?.repository.kind,
+    Boolean(accessManagement),
+  );
   return {
     async createServer(request, signal, observe) {
       const isDiscovery = request.method === "server/discover";
@@ -1701,17 +1815,14 @@ export function createMcpServerFactory(
             dispatchCurrentAccessTool(call, accessManagement, current),
         });
       }
-      if (executionActivity)
+      if (aiHistory)
         bindings.push({
           definitions:
-            mcpToolCatalog.activity[
-              "repository" in executionActivity &&
-              executionActivity.repository.scope === "shared"
-                ? "shared"
-                : "single"
+            mcpToolCatalog.aiHistory[
+              aiHistory.repository.scope === "shared" ? "shared" : "single"
             ],
           invoke: (call, current) =>
-            dispatchActivityTool(call, executionActivity, current),
+            dispatchAiHistoryTool(call, aiHistory, current),
         });
       if (recordOperations || topicMeetingRepositoryResolver || topicMeeting)
         bindings.push({
@@ -1900,10 +2011,6 @@ function configureMcpAccount(
       readCommitIdentity: (host, reference) =>
         hostAccess?.readCommitIdentity?.(host, reference, principal) ?? null,
       observeClient,
-      ...(hostAccess?.open && {
-        open: (host, reference) =>
-          hostAccess.open?.(host, reference, principal) ?? null,
-      }),
     }),
     subject,
     workAttemptRuns,
@@ -1973,7 +2080,7 @@ function createSharedMcpSource(
         accessManagement: { root, principal, isCurrent },
         recordOperations: (repositoryId, current) =>
           createSharedRecordOperations(root, hosted, repositoryId, current),
-        executionActivity: {
+        aiHistory: {
           repository: { scope: "shared", credentials: { root, hosted } },
           signal,
         },
@@ -2104,90 +2211,71 @@ async function dispatchProjectTool(
     structuredContent: Object.freeze({
       status: "completed",
       project,
-      retainedAsSourceOfTruth: false,
     }),
     isError: false,
   });
 }
 
-async function dispatchActivityTool(
+/**
+ * AI履歴の一覧・詳細を、HTTPと同じ認可・Readerで返す。
+ * @trace ARCH-000012
+ * @failure 条件の不正はInvalid params、観測不能は内部エラー、対象・認可・記録が無ければ非開示の結果。
+ * @security 分類済みの値・ID・数値だけを返す。
+ */
+async function dispatchAiHistoryTool(
   params: McpToolCall,
-  dependencies: ExecutionActivityReader,
+  dependencies: AiHistoryReader,
   signal: AbortSignal,
 ): Promise<McpResponse> {
-  const args = params.arguments as ExecutionActivityInput;
-  if ("repository" in dependencies && dependencies.signal !== undefined)
+  const args = params.arguments as Readonly<Record<string, unknown>>;
+  if (dependencies.signal !== undefined)
     signal = AbortSignal.any([signal, dependencies.signal]);
   if (signal.aborted)
     return protocolError(params.id, -32800, "Request cancelled");
-  const requestedRepositoryId = args.repositoryId;
-  const page = {
-    limit: args.limit ?? readPageDefault,
-    ...(args.cursor === undefined ? {} : { cursor: args.cursor }),
-  };
-  let observation: unknown;
-  let ownedObservation: ExecutionActivityObservation | null;
+  const { repositoryId, attemptId, limit, ...filters } = args;
+  const isList = params.name === aiHistoryOperations.list.tool;
+  let observation: Awaited<ReturnType<typeof readAiHistory>>;
   try {
-    if ("repository" in dependencies) {
-      ownedObservation = await readExecutionActivity(
-        requestedRepositoryId,
-        page,
-        dependencies.repository,
-        signal,
-      );
-      observation = ownedObservation;
-    } else {
-      // 注入Readerの戻り値はCoordinatorで検証済みとは限らない。公開前にこの境界で一度だけ検査する。
-      const { parseExecutionActivityObservation } = await import(
-        "@qual-lab/crdd-coordinator"
-      );
-      if (signal.aborted)
-        return protocolError(params.id, -32800, "Request cancelled");
-      observation = await dependencies.read(
-        requestedRepositoryId === undefined
-          ? page
-          : { ...page, repositoryId: requestedRepositoryId },
-        signal,
-      );
-      if (signal.aborted)
-        return protocolError(params.id, -32800, "Request cancelled");
-      ownedObservation =
-        observation === null
-          ? null
-          : parseExecutionActivityObservation(observation);
-    }
+    observation = await readAiHistory(
+      repositoryId as string | undefined,
+      isList
+        ? {
+            kind: "list",
+            query: {
+              ...filters,
+              limit: (limit as number | undefined) ?? readPageDefault,
+            },
+          }
+        : { kind: "read", attemptId: attemptId as string },
+      dependencies.repository,
+      signal,
+    );
   } catch (error) {
     if (error instanceof GitHostLinkRequired) throw error;
-    return signal.aborted
-      ? protocolError(params.id, -32800, "Request cancelled")
-      : protocolError(params.id, -32603, "Execution activity unavailable");
+    if (signal.aborted)
+      return protocolError(params.id, -32800, "Request cancelled");
+    return error instanceof Error &&
+      error.message === "ai_history_query_invalid"
+      ? protocolError(params.id, -32602, "Invalid params")
+      : protocolError(params.id, -32603, "AI history unavailable");
   }
   if (signal.aborted)
     return protocolError(params.id, -32800, "Request cancelled");
-  if (
-    observation !== null &&
-    (ownedObservation === null ||
-      (!("repository" in dependencies) &&
-        requestedRepositoryId !== undefined &&
-        (ownedObservation.sources.length !== 1 ||
-          ownedObservation.sources[0]?.repositoryId !== requestedRepositoryId)))
-  )
-    return protocolError(params.id, -32603, "Execution activity unavailable");
   return protocolComplete(params.id, {
     content: Object.freeze([
       Object.freeze({
         type: "text",
         text:
           observation === null
-            ? "対象リポジトリの実行状況は現在の接続から取得できません。"
-            : "実行状況を取得しました。",
+            ? "対象のAI履歴は現在の接続から取得できません。"
+            : "AI履歴を取得しました。",
       }),
     ]),
     structuredContent:
-      ownedObservation ??
+      observation ??
       Object.freeze({
         status: "unavailable",
-        reason: activityReadOperation.failures.missing.reason,
+        reason: aiHistoryOperations.list.failures.missing.reason,
       }),
     isError: observation === null,
   });

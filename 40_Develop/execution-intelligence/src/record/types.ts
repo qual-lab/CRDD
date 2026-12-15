@@ -79,7 +79,7 @@ export type GroupCreateInput = Context &
 /** Group自身の終端。子Executionを自動終了させる指示ではない。 */
 export type GroupCompleteInput = Readonly<{
   endedAt: string;
-  status: "completed" | "failed" | "cancelled";
+  status: "completed" | "failed" | "blocked" | "cancelled";
 }>;
 /** Group自身の終了観測。closedでも子Executionの完了・成功を保証しない。 */
 export type ExecutionGroup = GroupCreateInput &
@@ -87,25 +87,28 @@ export type ExecutionGroup = GroupCreateInput &
     state: "open" | "closed";
     completion: GroupCompleteInput | null;
   }>;
-/** 実行集合の完全一致条件と開始時刻の半開区間。ページ指定は集計母集合を狭めない。 */
+/**
+ * 実行集合の完全一致条件と開始時刻の半開区間。結果は開始時刻の新しい順。
+ * cursorは前頁の`nextCursor`で、その位置より前（古い側）から続ける。ページ指定は集計母集合を狭めない。
+ */
 export type ExecutionQuery = Context &
   Readonly<{
     groupId?: string;
     provider?: string;
     model?: string;
+    reasoningEffort?: string;
     status?: "open" | ExecutionCompleteInput["outcome"]["status"];
     period?: Readonly<{ fromInclusive: string; toExclusive: string }>;
     limit?: number;
-    offset?: number;
+    cursor?: string;
   }>;
-/** Group自身の属性・状態による検索条件。子の状態からGroup状態を推定しない。 */
-export type GroupQuery = Context &
-  Readonly<{
-    status?: "open" | GroupCompleteInput["status"];
-    period?: Readonly<{ fromInclusive: string; toExclusive: string }>;
-    limit?: number;
-    offset?: number;
-  }>;
+/**
+ * 一頁の結果。`total`は絞り込み後の全件数、`nextCursor`は続きがある場合だけ非null。
+ * limitで切った残りを黙って捨てず、続きの有無を必ず返す。
+ */
+export type Page<K extends string, T> = Readonly<
+  Record<K, readonly T[]> & { total: number; nextCursor: string | null }
+>;
 /** 検索母集合の事実集計。成功率の分母、欠測、非該当、費用単位・出所を分離する。 */
 export type ExecutionSummary = Readonly<{
   executionCount: number;

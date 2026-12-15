@@ -483,8 +483,7 @@ export function validHostOperationTransition(
   if (before === null)
     return (
       next.phase === "preparing" &&
-      next.rootIdentity === null &&
-      Object.keys(next.childIdentities).length === 0 &&
+      next.tmpIdentity === null &&
       next.resources === null &&
       next.cleanup === "not_requested"
     );
@@ -508,17 +507,9 @@ export function validHostOperationTransition(
       encodeStateValue(prior) !== encodeStateValue(next)
     ) &&
     !(prior.phase === "active" && next.phase === "preparing") &&
-    (prior.rootIdentity === null ||
-      encodeStateValue(prior.rootIdentity) ===
-        encodeStateValue(next.rootIdentity)) &&
-    Object.entries(prior.childIdentities).every(
-      ([name, identity]) =>
-        Object.hasOwn(next.childIdentities, name) &&
-        encodeStateValue(identity) ===
-          encodeStateValue(
-            next.childIdentities[name as keyof typeof next.childIdentities],
-          ),
-    ) &&
+    (prior.tmpIdentity === null ||
+      encodeStateValue(prior.tmpIdentity) ===
+        encodeStateValue(next.tmpIdentity)) &&
     !(prior.cleanup !== "not_requested" && next.cleanup === "not_requested")
   );
 }
@@ -751,24 +742,22 @@ export function canUpdateDockerOperation(
       (prior.outcome.cleanupConfirmed && !operation.outcome.cleanupConfirmed))
   )
     return false;
-  for (const [field, known] of [
-    ["providerStart", "started"],
-    ["externalSend", "issued"],
-    ["sharedWrite", "possible"],
-    ["ownerEffect", "disabled"],
+  for (const field of [
+    "providerStart",
+    "externalSend",
+    "sharedWrite",
   ] as const) {
     if (
-      prior.execution[field] === known &&
-      operation.execution[field] !== known
-    )
-      return false;
-    if (
       prior.execution[field] === "unknown" &&
-      operation.execution[field] !== "unknown" &&
-      operation.execution[field] !== known
+      operation.execution[field] !== "unknown"
     )
       return false;
   }
+  if (
+    prior.execution.ownerEffect === "disabled" &&
+    operation.execution.ownerEffect !== "disabled"
+  )
+    return false;
   if (prior.lease === "released" && operation.lease !== "released")
     return false;
   return true;

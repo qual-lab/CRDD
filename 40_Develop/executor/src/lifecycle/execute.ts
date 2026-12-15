@@ -4,6 +4,7 @@
  * @trace ARCH-000008
  * @boundary Operation固有の許可確認とProcess取消接続。
  */
+import { types } from "node:util";
 import type { IsolationExecution } from "@qual-lab/crdd-docker-isolation";
 import type { CancelResult, LifecycleControl } from "./types.ts";
 
@@ -118,4 +119,35 @@ export function createLifecycleControl(): LifecycleControl {
     },
     finish,
   });
+}
+
+/**
+ * 上位の必須通知を同期で一回呼び、正常returnだけを受理する。
+ * @responsibility 認証・固定Probeが共有する同期通知の受理条件を一箇所で所有する。
+ * @trace ARCH-000008
+ * @input notify: 登録済み通知又は未登録。failureCode: 用途ごとの既存の拒否理由。arguments_: 通知へ渡す非秘密値。
+ * @returns N/A: 正常完了だけを表す。
+ * @precondition 上位が必要な保存を通知の正常return前に完了する。
+ * @effect 登録済み通知のみ。
+ * @failure async関数・値返却・Promiseは`failureCode`で例外とし、既知PromiseのRejectは消費する。throwはそのまま伝える。
+ * @invariant 正常returnを実資源観測や保存成功の代用にしない。
+ * @concurrency 同期直列で一回呼ぶ。
+ */
+export function notifySynchronously(
+  notify: ((...args: never[]) => void) | undefined,
+  failureCode: string,
+  ...arguments_: unknown[]
+): void {
+  if (!notify) return;
+  if (types.isAsyncFunction(notify)) throw Error(failureCode);
+  const result: unknown = Reflect.apply(notify, undefined, arguments_);
+  if (result !== undefined) {
+    if (types.isPromise(result))
+      void Promise.prototype.then.call(
+        result,
+        () => undefined,
+        () => undefined,
+      );
+    throw Error(failureCode);
+  }
 }

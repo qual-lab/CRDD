@@ -18,7 +18,7 @@ Project／Portfolioの状態を根拠と不完全性付きで読む責務と、O
 
 責務全体を一つの書込み可能なComponentとして扱わない。公開Portは次の二つに分ける。
 
-実装では読取り投影・Source解決をDomain Modelの用途別APIへ、Objectiveの明示判断記録をOrchestratorへ割り当てる。同じ利用者入口やPackage編成でも読取りと書込みの契約を分け、投影の参照・Task完了から受入判断を生成しない。以下のPortは交換契約の区分であり、新しい汎用Port Frameworkの導入を要求しない。
+実装では読取り投影・Source解決を文書モデル・実行モデル・構成モデルの用途別APIへ、Objectiveの明示判断記録をCoordinatorへ割り当てる。同じ利用者入口やPackage編成でも読取りと書込みの契約を分け、投影の参照・Task完了から受入判断を生成しない。以下のPortは交換契約の区分であり、新しい汎用Port Frameworkの導入を要求しない。
 
 | Port | Owner | 許可する処置 | 禁止する処置 |
 |---|---|---|---|

@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { dockerProcessControllerPublicCompletionReasons } from "../../src/index.ts";
+import { workAttemptExecutionFailureReasons } from "../../src/index.ts";
 
 const workOperationModules = [
   "attempt/continuation",
@@ -40,7 +40,7 @@ const workOperationModules = [
  * @cleanup 子の終了を確認する。一時物なし。
  * @boundary 値検査とModule解決のみ。認証や保存成功の証明ではない。
  */
-test("主体・記録値・相対パスは現在の値検査を使う", () => {
+test("Host Process: 主体・記録値・相対パスは現在の値検査を使う", () => {
   const value = new URL("../../src/store/value.ts", import.meta.url).href;
   const repository = new URL("../../src/store/layout.ts", import.meta.url).href;
   const code = `import assert from "node:assert/strict";
@@ -55,7 +55,9 @@ const api=await import(${JSON.stringify(value)});
 const repository=await import(${JSON.stringify(repository)});
 assert.equal(api.createLocalPrincipalId("Alice+dev@Example.invalid"),"local.email.Alice+dev@Example.invalid");
 assert.equal(api.isPrincipalId("local.email.Alice+dev@Example.invalid"),true);
+assert.equal(api.isPrincipalId("local.email.a@b"),true);
 assert.equal(api.isPrincipalId("operator-a"),true);
+assert.equal(api.isPrincipalId("e909d4c0-3fbb-42c5-8877-e35f9f73f617"),true);
 assert.equal(api.isPrincipalId("local.email.invalid"),false);
 assert.equal(api.isPrincipalId("a@b"),false);
 assert.equal(api.createLocalPrincipalId(null),null);
@@ -98,12 +100,12 @@ console.log("PURE_PRINCIPAL");`;
  * @cleanup spawnSyncの正常終了を確認する。永続資源なし。
  * @boundary 保存・外部AI・Dockerは起動しない。
  */
-test("Domain保存契約はAI Adapterを解決せず同じ拒否理由を保持する", () => {
+test("Host Process: Domain保存契約はAI Adapterを解決せず同じ拒否理由を保持する", () => {
   const entry = new URL("../../src/index.ts", import.meta.url).href;
   const source = `import { registerHooks } from 'node:module';
     registerHooks({resolve(s,c,next){const r=next(s,c);if(['/ai-adapter/','/docker-isolation/'].some(name=>r.url.includes(name)))throw Error('technical_package_forbidden');return r;}});
     const api=await import(${JSON.stringify(entry)});
-    console.log(JSON.stringify(api.dockerProcessControllerPublicCompletionReasons));`;
+    console.log(JSON.stringify(api.workAttemptExecutionFailureReasons));`;
   const result = spawnSync(
     process.execPath,
     ["--input-type=module", "-e", source],
@@ -114,37 +116,8 @@ test("Domain保存契約はAI Adapterを解決せず同じ拒否理由を保持�
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(
     JSON.parse(result.stdout),
-    dockerProcessControllerPublicCompletionReasons,
+    workAttemptExecutionFailureReasons,
   );
-});
-
-/**
- * DIなしでEM自身をロードする旧相互独立試験のモデル側を保持する。
- * @responsibility 下位Packageの試験から上位Rootの起動を取り除く。
- * @trace ERB-IT-014
- * @precondition 新品NodeのModule解決だけを使用する。
- * @stimulus Docker Isolationの読込みを拒否しEM公開Rootを起動する。
- * @observation 子のerror・signal・exit・固定marker。
- * @oracle 元の四観測が成立し、保存やParserを呼ばない。
- * @cleanup 子Processの正常終了を確認する。試験一時物なし。
- * @boundary 純粋なModuleロードであり保存耐久性の証明ではない。
- */
-test("EMはDocker Isolationなしで公開Rootを開始する", () => {
-  const target = new URL("../../src/index.ts", import.meta.url).href;
-  const code = `import {registerHooks} from "node:module";
- const blocked=["docker-isolation"];
- registerHooks({resolve(s,c,next){const r=next(s,c);if(blocked.some(name=>r.url.includes("/"+name+"/")))throw Error("owner_forbidden");return r;}});
- await import(${JSON.stringify(target)});
- console.log("OWNER_INDEPENDENT");`;
-  const result = spawnSync(
-    process.execPath,
-    ["--input-type=module", "-e", code],
-    { encoding: "utf8", timeout: 15000, windowsHide: true },
-  );
-  assert.equal(result.error, undefined);
-  assert.equal(result.signal, null);
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout.trim(), "OWNER_INDEPENDENT");
 });
 
 /**
@@ -158,7 +131,7 @@ test("EMはDocker Isolationなしで公開Rootを開始する", () => {
  * @cleanup 子Processの正常終了を確認する。一時File・実資源は作らない。
  * @boundary Module解決と純粋な値操作。保存・Docker・外部AIは対象外。
  */
-test("資源の純粋操作はState候補と保存層を解決しない", () => {
+test("Host Process: 資源の純粋操作はState候補と保存層を解決しない", () => {
   const entry = new URL("../../src/recovery/transition.ts", import.meta.url)
     .href;
   const validation = new URL(
@@ -211,7 +184,7 @@ console.log("PURE_RESOURCES");`;
 });
 
 /** 試行の値遷移は保存を読み込まず、既存の本文と判断待ちの区別を維持する。 @trace RCM-IT-005 */
-test("試行の状態遷移は保存を読み込まず、同じ出版候補を組み立てる", () => {
+test("Host Process: 試行の状態遷移は保存を読み込まず、同じ出版候補を組み立てる", () => {
   const entry = new URL("../../src/attempt/transition.ts", import.meta.url)
     .href;
   const code = `import assert from "node:assert/strict";
@@ -265,7 +238,7 @@ console.log("PURE_ATTEMPT");`;
 });
 
 /** 回復側だけを新品のNodeで読み、定義更新や調停に依存しないことを確認する。 @trace RCM-IT-005 */
-test("技術回復と書込み回復は定義更新・調停を読み込まない", () => {
+test("Host Process: 技術回復と書込み回復は定義更新・調停を読み込まない", () => {
   const root = new URL("../../src/", import.meta.url);
   const entries = [
     "docker-home",
@@ -302,7 +275,7 @@ console.log("RECOVERY_INDEPENDENT");`;
 });
 
 /** 保存先の物理観測は、作業記録の内容やWorkspaceの操作を読み込まない。 @trace RCM-IT-005 */
-test("保存先の観測はObjective・Task・試行・Workspaceの処理を読み込まない", () => {
+test("Host Process: 保存先の観測はObjective・Task・試行・Workspaceの処理を読み込まない", () => {
   const entry = new URL("../../src/store/observation.ts", import.meta.url).href;
   const source = `import assert from "node:assert/strict";
 import { registerHooks } from "node:module";

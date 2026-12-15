@@ -11,23 +11,16 @@ import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import test from "node:test";
 
-import type {
-  RepairInput,
-  RepairResult,
-} from "../../../docker-isolation/src/docker-desktop/repair-session.ts";
-import type { RestartInput } from "../../../docker-isolation/src/docker-desktop/restart.ts";
 import type { DockerIsolationRuntimeOptions } from "../../src/lifecycle/types.ts";
 import {
   type AttemptCancelInput,
   type CancelArguments,
   type CompletionResult,
   createExecutor,
-  type DockerEnvironmentRequest,
   type Executor,
   type ExecutorCallbacks,
   type ExecutorRequest,
   type RecordProjection,
-  restartDockerEnvironment,
   type StartInput,
   type StartResult,
 } from "../../src/index.ts";
@@ -72,7 +65,6 @@ test("公開型の既定Unionと用途別取消は入出力の相関を維持す
     probeInput: StartInput<"isolation_probe">,
     cancelInput: AttemptCancelInput,
     options: DockerIsolationRuntimeOptions,
-    environment: DockerEnvironmentRequest,
   ) {
     // @ts-expect-error 用途未確定のUnionへ任意用途の開始入力を渡せない。
     executor.start(input);
@@ -120,7 +112,6 @@ test("公開型の既定Unionと用途別取消は入出力の相関を維持す
       const execution: Executor<"authentication"> | null = createExecutor(
         request,
         {
-          ...{ managementDirectory: "C:\\synthetic\\management" },
           settings: Object.freeze({
             windowsDirectory: "C:\\Windows",
             userHomeDirectory: "C:\\Users\\test",
@@ -129,7 +120,7 @@ test("公開型の既定Unionと用途別取消は入出力の相関を維持す
       );
       // @ts-expect-error 認証要求をAttempt用Overloadへ渡せない。
       createExecutor(request, {
-        ...options,
+        paths: { tmp: "C:\\synthetic\\tmp" },
         settings: Object.freeze({
           windowsDirectory: "C:\\Windows",
           userHomeDirectory: "C:\\Users\\test",
@@ -148,21 +139,6 @@ test("公開型の既定Unionと用途別取消は入出力の相関を維持す
     // @ts-expect-error Probeには記録投影を定義しない。
     const noProjection: RecordProjection<"isolation_probe"> = projection;
     void noProjection;
-    if (environment.mode === "restart") {
-      const original: RestartInput = environment.input;
-      void original;
-    } else {
-      const original: RepairInput = environment.input;
-      const pending: Promise<RepairResult> = restartDockerEnvironment(
-        environment,
-        Object.freeze({
-          windowsDirectory: "C:\\Windows",
-          userHomeDirectory: "C:\\Users\\test",
-        }),
-      );
-      void original;
-      void pending;
-    }
     void callbacks;
     void args;
   }
@@ -296,9 +272,6 @@ test("公開Factoryはkindの未知・欠測・矛盾を別用途へ配送しな
   ])
     assert.equal(
       createExecutor(request as never, {
-        ...{
-          managementDirectory: "C:\\synthetic\\management",
-        },
         settings: Object.freeze({
           windowsDirectory: "C:\\Windows",
           userHomeDirectory: "C:\\Users\\test",
@@ -559,13 +532,7 @@ test("Attemptの欠測・accessor・内側Proxyは乱数取得前に非評価で
       ...base,
       target: {
         ...target,
-        workspaceProtection: accessor(
-          {
-            gitSourcePath: "C:/fixture/git",
-            internalSourcePath: "C:/fixture/internal",
-          },
-          "gitSourcePath",
-        ),
+        workspaceProtection: accessor({ gitKind: "directory" }, "gitKind"),
       },
     },
     accessor(base, "purpose"),
@@ -578,7 +545,6 @@ test("Attemptの欠測・accessor・内側Proxyは乱数取得前に非評価で
           ...{
             paths: {
               tmp: "C:/fixture/tmp",
-              management: "C:/fixture/management",
             },
           },
           settings: Object.freeze({

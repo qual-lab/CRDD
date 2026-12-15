@@ -16,7 +16,7 @@ import { devNull } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { runGitReadCommand } from "../../src/git/read.ts";
+import { runGitReadCommand, readRepositoryEntries } from "../../src/read.ts";
 import {
   type ChangesCommitRequest,
   type ChangesResult,
@@ -30,21 +30,17 @@ import {
   unstagePaths,
   type WorkingFile,
 } from "../../src/index.ts";
-import { readWorkspaceStagingDiff } from "../../src/repository/changes.ts";
-import { readRepositoryEntries } from "../../src/repository/discovery.ts";
+import { readWorkspaceStagingDiff } from "../../src/diff.ts";
 import {
   getRepository,
   getRepositoryFromWorkingDirectory,
-} from "../../src/repository/location.ts";
-import {
-  readWorkingChanges,
-  stagePaths,
-} from "../../src/repository/working-directory.ts";
+} from "../../src/location.ts";
+import { readWorkingChanges, stagePaths } from "../../src/stage.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 const repository = path.resolve(
   fileURLToPath(new URL("../../../..", import.meta.url)),
 );
-const testsRoot = path.join(repository, ".crdd", "tests");
 const emptyConfig = process.platform === "win32" ? "NUL" : devNull;
 
 /**
@@ -59,14 +55,9 @@ const emptyConfig = process.platform === "win32" ? "NUL" : devNull;
  * @boundary 実Gitと通常File。Git ObjectとHTTP・MCPの容量契約は扱わない。
  */
 test("現在Fileと差分表示は旧容量上限だけで拒否・切詰めしない", (t) => {
-  fs.mkdirSync(testsRoot, { recursive: true });
-  const root = fs.mkdtempSync(path.join(testsRoot, "vc-display-capacity-"));
-  t.after(() => {
-    assert.equal(path.dirname(root), testsRoot);
-    assert.equal(fs.realpathSync.native(root), root);
-    fs.rmSync(root, { recursive: true, force: true });
-    assert.equal(fs.existsSync(root), false);
-  });
+  const area = createRepositoryTestDirectory("vc-display-capacity-");
+  const root = area.path;
+  t.after(area.cleanup);
   git(root, ["init", "--initial-branch=main", "--template="]);
   git(root, ["config", "user.name", "CRDD Test"]);
   git(root, ["config", "user.email", "test@example.invalid"]);
@@ -242,13 +233,13 @@ test("現在Fileと差分表示は旧容量上限だけで拒否・切詰めし�
  * @boundary ローカル実Gitと試験内FS故障だけを使う。
  */
 test("省略Baseの安定読取りと未対応Object形式の入口拒否を維持する", (t) => {
-  fs.mkdirSync(testsRoot, { recursive: true });
-  const fixture = fs.mkdtempSync(path.join(testsRoot, "vc-file-base-"));
+  const area = createRepositoryTestDirectory("vc-file-base-");
+  const fixture = area.path;
   const original = childProcess.spawnSync;
   t.after(() => {
     childProcess.spawnSync = original;
     syncBuiltinESMExports();
-    fs.rmSync(fixture, { recursive: true, force: true });
+    area.cleanup();
   });
   for (const format of ["sha1", "sha256"] as const) {
     const root = path.join(fixture, format);
@@ -331,9 +322,9 @@ test("省略Baseの安定読取りと未対応Object形式の入口拒否を維�
  * @boundary 外部AI・Docker・既存保持物を使わないローカル実Git。
  */
 test("公開File読取りとIndex操作はMain／Linkedで同じ契約を守る", (t) => {
-  fs.mkdirSync(testsRoot, { recursive: true });
-  const fixture = fs.mkdtempSync(path.join(testsRoot, "vc-main-linked-"));
-  t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
+  const area = createRepositoryTestDirectory("vc-main-linked-");
+  const fixture = area.path;
+  t.after(area.cleanup);
   const main = path.join(fixture, "main");
   const linked = path.join(fixture, "linked");
   fs.mkdirSync(main);
@@ -400,13 +391,22 @@ test("公開File読取りとIndex操作はMain／Linkedで同じ契約を守る"
       /repository_file_input_invalid/u,
     );
     const paths: PathsRequest = { paths: ["same.txt"] };
-    const unstaged: ChangesResult = unstagePaths(capability, paths);
+    const unstaged: ChangesResult = unstagePaths(capability, paths, () => true);
     assert.equal(unstaged.status, "completed");
     assert.equal(git(root, ["diff", "--cached", "--name-only"]), "");
-    assert.equal(stagePaths(capability, paths).status, "completed");
+    assert.equal(
+      stagePaths(capability, paths, {
+        authorize: () => true,
+        containsSecret: () => false,
+      }).status,
+      "completed",
+    );
     assert.equal(git(root, ["show", ":same.txt"]), `${label} working`);
     const commit: ChangesCommitRequest = { message: `${label} local` };
-    assert.equal(commitChanges(capability, commit).status, "completed");
+    assert.equal(
+      commitChanges(capability, commit, () => true).status,
+      "completed",
+    );
     assert.notEqual(git(root, ["rev-parse", "HEAD"]), head);
     assert.deepEqual(
       [
@@ -590,14 +590,14 @@ test("公開File読取りとIndex操作はMain／Linkedで同じ契約を守る"
 
 /** Root不成立ではGitを発行せず、正常な子Directoryは同じRootで読む。 */
 test("DiscoveryはRoot拒否後に生Pathへfallbackしない", (t) => {
-  fs.mkdirSync(testsRoot, { recursive: true });
-  const fixture = fs.mkdtempSync(path.join(testsRoot, "discovery-boundary-"));
+  const area = createRepositoryTestDirectory("discovery-boundary-");
+  const fixture = area.path;
   fs.writeFileSync(path.join(fixture, ".git"), "gitdir: missing\n");
   const originalSpawn = childProcess.spawnSync;
   t.after(() => {
     childProcess.spawnSync = originalSpawn;
     syncBuiltinESMExports();
-    fs.rmSync(fixture, { recursive: true, force: true });
+    area.cleanup();
   });
   let calls = 0;
   childProcess.spawnSync = (() => {
@@ -639,6 +639,104 @@ test("DiscoveryはRoot拒否後に生Pathへfallbackしない", (t) => {
     assert.equal(observed.status, "completed");
     assert.deepEqual(observed.trackedFilePaths, ["inside.txt", relativePath]);
   }
+});
+
+/**
+ * Gitの一覧と削除済みFileの読取りは、無視・内部領域を含めずHEADとIndexを変えない。
+ * @responsibility 実Gitの一覧・読取りとRepository状態の不変を照合する。
+ * @trace RFD-IT-005
+ * @trace RFD-IT-008
+ * @precondition Repository-localの合成Gitと固定Base。
+ * @stimulus 追跡・無視・削除・未追跡と内部領域を作り、一覧と削除済みFileを読む。
+ * @observation 一覧の対象、削除済みFileの選択、HEADとIndex。
+ * @oracle 無視・Git・内部領域を一覧に含めず、HEADとIndexを変えない。
+ * @cleanup このCaseが作成したRepository-local Rootだけを回収する。
+ * @boundary 実Git／Filesystem。Provider・Docker・認証は使用しない。Serverの公開経路での一覧・読取りはServerの試験が所有する。
+ */
+test("Gitの一覧と削除済みFileの読取りは無視・内部領域を含めずHEADとIndexを変えない", (t) => {
+  const area = createRepositoryTestDirectory("verification-worktree-");
+  const root = area.path;
+  t.after(area.cleanup);
+  const runGit = (args: string[]) => git(root, args);
+  // 一覧は親Repository内のscopeも読めるが、操作Rootはexact検証を要求する。
+  assert.equal(getRepository(root).status, "blocked");
+  runGit(["init", "--initial-branch=main", "--template="]);
+  fs.writeFileSync(path.join(root, ".gitignore"), ".crdd/\nignored/\n");
+  fs.mkdirSync(path.join(root, "ignored"));
+  fs.writeFileSync(path.join(root, "ignored", "tracked.txt"), "tracked\n");
+  fs.writeFileSync(path.join(root, "ignored", "untracked.txt"), "private\n");
+  fs.writeFileSync(path.join(root, "deleted.txt"), "deleted\n");
+  fs.writeFileSync(path.join(root, "source.txt"), "base\n");
+  runGit(["add", "source.txt", ".gitignore", "deleted.txt"]);
+  runGit(["add", "-f", "ignored/tracked.txt"]);
+  runGit([
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=fixture@example.invalid",
+    "commit",
+    "-m",
+    "base",
+  ]);
+  const base = runGit(["rev-parse", "HEAD"]);
+  // Gitの列挙対象だけを読み、無視された内部状態には触れない。
+  const index = fs.readFileSync(path.join(root, ".git", "index"));
+  fs.mkdirSync(path.join(root, ".crdd"));
+  fs.writeFileSync(path.join(root, ".crdd", "state.json"), "private");
+  fs.writeFileSync(path.join(root, "source.txt"), "dirty\n");
+  fs.writeFileSync(path.join(root, "untracked.txt"), "new\n");
+  fs.unlinkSync(path.join(root, "deleted.txt"));
+  const firstObservation = readRepositoryEntries(root);
+  assert.equal(
+    firstObservation.status,
+    "completed",
+    firstObservation.status === "unavailable"
+      ? firstObservation.reason
+      : undefined,
+  );
+  const first = firstObservation.entries;
+  const rootCapability = getRepository(root);
+  assert.equal(rootCapability.status, "completed");
+  assert.ok(rootCapability.capability);
+  const deleted = readFile(rootCapability.capability, { path: "deleted.txt" });
+  assert.equal(deleted.content, null);
+  assert.deepEqual(deleted.selection, {
+    path: "deleted.txt",
+    blobId: null,
+    mode: null,
+  });
+  assert.ok(
+    first.some((entry) => entry.relativePath === "ignored/tracked.txt"),
+  );
+  assert.equal(
+    first.some((entry) => entry.relativePath === "ignored/untracked.txt"),
+    false,
+  );
+  assert.equal(
+    first.some((entry) => entry.relativePath === "deleted.txt"),
+    true,
+  );
+  assert.equal(
+    first.some((entry) => entry.relativePath.startsWith(".git/")),
+    false,
+  );
+  assert.equal(
+    first.some((entry) => entry.relativePath.startsWith(".crdd/")),
+    false,
+  );
+  assert.ok(first.some((entry) => entry.relativePath === "untracked.txt"));
+  fs.rmSync(path.join(root, "untracked.txt"));
+  assert.equal(
+    readRepositoryEntries(root).entries.some(
+      (entry) => entry.relativePath === "untracked.txt",
+    ),
+    false,
+  );
+  assert.equal(runGit(["rev-parse", "HEAD"]), base);
+  assert.deepEqual(fs.readFileSync(path.join(root, ".git", "index")), index);
+  fs.unlinkSync(path.join(root, ".crdd", "state.json"));
+  fs.rmdirSync(path.join(root, ".crdd"));
+  fs.writeFileSync(path.join(root, "source.txt"), "base\n");
 });
 
 /** 合成Rootを公開取得入口で確認し、試験用の読取り対象を得る。 */
@@ -701,10 +799,9 @@ function git(root: string, args: string[]) {
  * @boundary ローカル実Gitのみ。外部送信・本体Git更新はない。
  */
 test("Git読取りは外部処理・親対象注入を避けliteral Pathとindexを保つ", (t) => {
-  assert.equal(fs.lstatSync(testsRoot).isSymbolicLink(), false);
-  assert.equal(fs.realpathSync.native(testsRoot), testsRoot);
-  const root = fs.mkdtempSync(path.join(testsRoot, "git-read-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const area = createRepositoryTestDirectory("git-read-");
+  const root = area.path;
+  t.after(area.cleanup);
   const work = path.join(root, "work");
   const other = path.join(root, "other");
   fs.mkdirSync(work);
@@ -1031,7 +1128,8 @@ test("外部filterの設定あり・観測不能ではdiffを発行しない", (
  * @boundary ローカル実Git。実AI・Docker・外部Remoteなし。
  */
 test("Stageは同じ設定範囲の外部FilterをEffect前に拒否する", (t) => {
-  const root = fs.mkdtempSync(path.join(testsRoot, "git-stage-filter-"));
+  const area = createRepositoryTestDirectory("git-stage-filter-");
+  const root = area.path;
   const work = path.join(root, "work");
   const home = path.join(root, "home");
   fs.mkdirSync(work);
@@ -1050,7 +1148,7 @@ test("Stageは同じ設定範囲の外部FilterをEffect前に拒否する", (t)
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
-    fs.rmSync(root, { recursive: true, force: true });
+    area.cleanup();
   });
   process.env.HOME = home;
   process.env.USERPROFILE = home;
@@ -1111,18 +1209,21 @@ test("Stageは同じ設定範囲の外部FilterをEffect前に拒否する", (t)
         `[filter "stage"]\n clean = ${JSON.stringify(command)}\n`,
       );
     else git(work, ["config", key, command]);
-    const rejected = stagePaths(capability, {
-      paths:
-        scope === "directory"
-          ? ["sub"]
-          : scope === "mixed"
-            ? ["source.txt", ".gitattributes"]
-            : ["source.txt"],
-    });
+    const rejected = stagePaths(
+      capability,
+      {
+        paths:
+          scope === "directory"
+            ? ["sub"]
+            : scope === "mixed"
+              ? ["source.txt", ".gitattributes"]
+              : ["source.txt"],
+      },
+      { authorize: () => true, containsSecret: () => false },
+    );
     assert.equal(rejected.status, "blocked");
     assert.equal(rejected.reason, "prepare_external_filter_unavailable");
     assert.equal(rejected.effectIssued, false);
-    assert.equal(rejected.effectConfirmed, false);
     assert.equal(fs.existsSync(marker), false);
     assert.deepEqual(fs.readFileSync(path.join(work, ".git", "index")), before);
     assert.equal(addCalls, 0);
@@ -1131,7 +1232,11 @@ test("Stageは同じ設定範囲の外部FilterをEffect前に拒否する", (t)
   }
   fs.writeFileSync(path.join(work, ".gitattributes"), "*.txt filter=stage\n");
   git(work, ["config", "filter.lfs.clean", command]);
-  const completed = stagePaths(capability, { paths: ["source.txt"] });
+  const completed = stagePaths(
+    capability,
+    { paths: ["source.txt"] },
+    { authorize: () => true, containsSecret: () => false },
+  );
   assert.equal(completed.status, "completed");
   assert.equal(addCalls, 1);
   assert.equal(git(work, ["show", ":source.txt"]), "selected");
@@ -1189,6 +1294,17 @@ test("Stageの観測不能と期限切れはaddを発行しない", (t) => {
       options: unknown,
     ) => {
       const argv = args as readonly string[];
+      // 子（gitlink）の扱いを決めるIndexの観測。gitlinkのないIndexとして返し、期限の進みに含めない。
+      if (argv.includes("ls-files") && argv.includes("--stage"))
+        return {
+          status: 0,
+          error: undefined,
+          signal: null,
+          stdout: Buffer.alloc(0),
+          stderr: Buffer.alloc(0),
+          output: [],
+          pid: 0,
+        };
       const operation = argv.includes("config")
         ? "config"
         : argv.includes("ls-files")
@@ -1206,12 +1322,17 @@ test("Stageの観測不能と期限切れはaddを発行しない", (t) => {
       assert.equal(opts.env.GIT_CONFIG_GLOBAL, undefined);
       assert.equal(opts.env.GIT_CONFIG_SYSTEM, undefined);
       assert.equal(opts.maxBuffer, Infinity);
-      assert.equal(opts.timeout, operation === "config" ? 30_000 : 29_000);
-      now =
-        variant === "expired" ||
-        (variant === "attr_expired" && operation === "attributes")
-          ? 30_001
-          : 1000;
+      // ステージのFile一覧は、子の扱いを決めるため期限の開始直後にも読む（残り時間を渡す）。
+      if (operation === "files")
+        assert.ok([29_000, 30_000].includes(opts.timeout));
+      else assert.equal(opts.timeout, operation === "config" ? 30_000 : 29_000);
+      // 外部フィルターの確認より前に読むFile一覧（子の扱いの判定）では、経過時間を進めない。
+      if (operation !== "files" || calls.includes("config"))
+        now =
+          variant === "expired" ||
+          (variant === "attr_expired" && operation === "attributes")
+            ? 30_001
+            : 1000;
       let stdout = Buffer.alloc(0),
         status = 0;
       if (operation === "config") {
@@ -1255,7 +1376,11 @@ test("Stageの観測不能と期限切れはaddを発行しない", (t) => {
       };
     }) as unknown as typeof childProcess.spawnSync;
     syncBuiltinESMExports();
-    const result = stagePaths(capability, { paths: ["synthetic.txt"] });
+    const result = stagePaths(
+      capability,
+      { paths: ["synthetic.txt"] },
+      { authorize: () => true, containsSecret: () => false },
+    );
     const accepted = variant === "absent" || variant === "not_applied";
     assert.equal(
       calls.filter((value) => value === "add").length,

@@ -10,22 +10,19 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import fs from "node:fs";
-import { stripTypeScriptTypes } from "node:module";
 import test from "node:test";
-import { runInNewContext } from "node:vm";
 import {
   validateDockerRestartCheckpointTransition,
   validHostOperationTransition,
 } from "../../../src/recovery/transition.ts";
 import {
+  areTaskResourcesSettled,
   createDockerRestartRequestId,
   decodeDockerRestartCheckpoint,
   decodeHostOperation,
   isDockerRestartCheckpointSettled,
 } from "../../../src/recovery/validation.ts";
 import { createResourceOperationFixture } from "../../support/resource-operation.ts";
-import { sourceDeclaration } from "../../support/source-declaration.ts";
 
 const repositoryBinding = "a".repeat(64);
 const identitySha256 = "b".repeat(64);
@@ -59,9 +56,9 @@ const initial = {
  */
 test("再起動要求Hashは元操作・Repository・Scopeへ固定する", () => {
   const expected = createHash("sha256")
+    .update("crdd-execution-model/docker-restart-request\0", "utf8")
     .update(
       JSON.stringify({
-        schema: "crdd-coordinator/docker-restart-request/v1",
         purpose: "docker_restart",
         repositoryBinding,
         identitySha256,
@@ -408,43 +405,58 @@ test("再起動の未発行・発行済み既知失敗をunknownと分けて終�
 });
 
 /**
- * Effect不明の拒否を省略した本文を同じ終了Oracleで検出する。
- * @responsibility 型や理由だけの肯定対照で安全条件の欠落を見逃さない。
+ * 再起動の効果が不明な間は、回収を確認しても資源の終結を認めない。
+ * @responsibility 記録を読めることと技術資源を終結できることを区別する。
  * @trace PRL-UT-006
- * @precondition 本番判定の一意な関数本文と実decoderを使う。
- * @stimulus Effect不明拒否の一節だけをメモリ内で除去する。
- * @observation 元判定falseと変異判定true。
- * @oracle 同じ不成立期待値が変異本文を拒否する。
- * @cleanup N/A: Sourceや外部状態を変更しない。
- * @boundary 純粋な判定の感度。実資源の保証ではない。
+ * @precondition 正規の操作と再起動要求を使い、再起動以外の終了条件を満たす。
+ * @stimulus 結果の効果が不明かどうかだけを変える。
+ * @observation 両記録の復号と、再起動および資源の終結判定。
+ * @oracle 両方とも復号できるが、効果が既知のときだけ両判定が成立する。
+ * @cleanup N/A: メモリ内の記録だけを扱う。
+ * @boundary 実行モデルの純粋判定。実資源の回収や排他の解放は扱わない。
  */
-test("再起動終了判定はEffect不明条件の省略を検出する", () => {
-  const source = fs.readFileSync(
-    new URL("../../../src/recovery/validation.ts", import.meta.url),
-    "utf8",
+test("再起動の効果が不明なら回収確認後も資源の終結を拒否する", () => {
+  const { binding, operation } = createResourceOperationFixture();
+  const requestId = createDockerRestartRequestId(
+    binding,
+    operation.identitySha256,
+    operation.recoveryId,
+    scopeSha256,
   );
-  const body = sourceDeclaration(source, "isDockerRestartCheckpointSettled");
-  const guard = " ||\n    checkpoint.result.effectOutcomeUnknown !== false";
-  assert.equal(body.split(guard).length, 2);
-  const changed = stripTypeScriptTypes(body.replace(guard, ""));
-  const mutant = runInNewContext(
-    `${changed}; isDockerRestartCheckpointSettled`,
-    { decodeDockerRestartCheckpoint },
-  ) as typeof isDockerRestartCheckpointSettled;
-  const value = {
-    ...initial,
+  assert.ok(requestId);
+  const known = {
+    requestId,
+    scopeSha256,
     request: "unknown",
     cleanup: "confirmed",
     result: {
       status: "blocked",
       reason: "docker_restart_stop_unconfirmed",
       request: "not_issued",
-      effectOutcomeUnknown: true,
+      effectOutcomeUnknown: false,
     },
+  } as const;
+  const unknown = {
+    ...known,
+    result: { ...known.result, effectOutcomeUnknown: true },
   };
-  assert.equal(isDockerRestartCheckpointSettled(value), false);
-  assert.equal(mutant(value), true);
-  assert.throws(() => assert.equal(mutant(value), false));
+  const settling = {
+    ...operation,
+    phase: "settling" as const,
+    execution: { ...operation.execution, ownerEffect: "disabled" as const },
+  };
+  assert.deepEqual(decodeDockerRestartCheckpoint(known), known);
+  assert.deepEqual(decodeDockerRestartCheckpoint(unknown), unknown);
+  assert.equal(isDockerRestartCheckpointSettled(known), true);
+  assert.equal(isDockerRestartCheckpointSettled(unknown), false);
+  assert.equal(
+    areTaskResourcesSettled({ ...settling, dockerRestart: known }),
+    true,
+  );
+  assert.equal(
+    areTaskResourcesSettled({ ...settling, dockerRestart: unknown }),
+    false,
+  );
 });
 
 /**
@@ -471,8 +483,7 @@ test("Hostの回収遷移は同じ操作とReceiptを保持する", () => {
   assert.equal(validHostOperationTransition(pending, terminal), true);
   assert.equal(validHostOperationTransition(terminal, terminal), true);
   assert.deepEqual(decodeHostOperation(pending), pending);
-  assert.deepEqual(terminal.rootIdentity, host.rootIdentity);
-  assert.deepEqual(terminal.childIdentities, host.childIdentities);
+  assert.deepEqual(terminal.tmpIdentity, host.tmpIdentity);
   assert.equal(terminal.recoveryId, host.recoveryId);
 });
 
@@ -489,7 +500,7 @@ test("Hostの回収遷移は同じ操作とReceiptを保持する", () => {
  */
 test("Hostは別操作・偽状態・Receipt差と余剰欄を拒否する", () => {
   const { host } = createResourceOperationFixture();
-  assert.ok(host?.rootIdentity);
+  assert.ok(host?.tmpIdentity);
   for (const changed of [
     {
       ...host,
@@ -498,8 +509,8 @@ test("Hostは別操作・偽状態・Receipt差と余剰欄を拒否する", () 
     },
     { ...host, recoveryId: "host-operation.OP-999999" },
     { ...host, phase: "preparing" },
-    { ...host, rootIdentity: { ...host.rootIdentity, ino: "999999" } },
-    { ...host, childIdentities: {} },
+    { ...host, tmpIdentity: { ...host.tmpIdentity, ino: "999999" } },
+    { ...host, tmpIdentity: null },
     { ...host, extra: true },
   ]) {
     const captured = decodeHostOperation(changed);

@@ -1,5 +1,5 @@
 /**
- * Task・助言・ProbeのProvider出力を共通結果へ抽出する。
+ * Task・助言のProvider出力を共通結果へ抽出する。
  *
  * @responsibility 用途ごとの容量・Envelope・拒否順序を区別し、生出力を公開しない。
  * @trace ARCH-000015
@@ -11,12 +11,10 @@ import {
   evaluateProviderAuthentication,
   type ProviderAuthenticationResult,
 } from "../authentication/result.ts";
-import { parseClaudeProbeResult } from "../claude/result.ts";
 import {
   type CodexExecutionObservationResult,
   inspectCodexExecutionObservation,
 } from "../codex/observation.ts";
-import { parseCodexProbeResult } from "../codex/result.ts";
 import { type AdviceResult, parseAdviceResult } from "./advice-result.ts";
 import {
   classifyProviderNonzeroExit,
@@ -35,7 +33,11 @@ import {
   type TaskResult,
   type TaskReviewFinding,
 } from "./task-result.ts";
-import type { Provider, TurnCountDiagnostic } from "./types.ts";
+import type {
+  Provider,
+  ProviderUsageObservation,
+  TurnCountDiagnostic,
+} from "./types.ts";
 
 /**
  * 用途別の結果解析入力を表す。
@@ -48,7 +50,6 @@ import type { Provider, TurnCountDiagnostic } from "./types.ts";
  * @compatibility Task／助言のEnvelope・Schema境界を維持し、報告回数を要求上限と比較しない。
  */
 export type ProviderEnvelopeInput =
-  | Readonly<{ provider: Provider; purpose: "probe"; raw: unknown }>
   | Readonly<{ provider: Provider; purpose: "advice"; raw: unknown }>
   | Readonly<{
       provider: Provider;
@@ -91,21 +92,18 @@ export type ProviderEnvelopeReason =
  * @compatibility 既存の観測値・判定順序を維持する。
  */
 export type ProviderEnvelopeResult<
-  K extends "advice" | "task" | "probe" = "advice" | "task" | "probe",
+  K extends "advice" | "task" = "advice" | "task",
 > = Readonly<
   {
     providerReportedTurns: number | null;
     codexExecutionObservation: CodexExecutionObservationResult;
     rawOutputReported: false;
     turnCountDiagnostic?: TurnCountDiagnostic;
+    providerUsageObservation?: ProviderUsageObservation;
   } & (
     | {
         status: "confirmed";
-        value: K extends "advice"
-          ? string
-          : K extends "probe"
-            ? Readonly<{ status: true }>
-            : unknown;
+        value: K extends "advice" ? string : unknown;
         error: null;
       }
     | {
@@ -125,7 +123,6 @@ export type ProviderEnvelopeResult<
  * @invariant 保存・実行・清掃のAuthorityを含めない。
  */
 export type ProviderResultInput =
-  | Readonly<{ provider: Provider; purpose: "probe"; raw: unknown }>
   | Readonly<{
       provider: Provider;
       purpose: "task";
@@ -151,6 +148,7 @@ export type ProviderResultParseResult<
   {
     providerExecutionObservation?: NonNullable<CodexExecutionObservationResult>;
     providerTurnObservation?: Readonly<Record<string, unknown>>;
+    providerUsageObservation?: ProviderUsageObservation;
     turnCountDiagnostic?: TurnCountDiagnostic;
     claudeFailureOutput?: ProviderExitClassification["claudeFailureOutput"];
     reviewFindings?: readonly TaskReviewFinding[] | null;
@@ -160,11 +158,7 @@ export type ProviderResultParseResult<
   } & (
     | {
         status: "confirmed";
-        normalizedResult: K extends "task"
-          ? TaskResult
-          : K extends "advice"
-            ? AdviceResult
-            : Readonly<{ status: true }>;
+        normalizedResult: K extends "task" ? TaskResult : AdviceResult;
       }
     | {
         status: "blocked";
@@ -174,12 +168,12 @@ export type ProviderResultParseResult<
   )
 >;
 
-// 要約はExecutorが処置に使う検査済み本文で、通常の解析結果には含まれない。
-type ParsedExecutionWithReview<
+// レビューの要約と実行役の失敗理由は、Executorが処置に使う検査済み本文で、通常の解析結果には含まれない。
+type ParsedExecutionWithSummary<
   K extends ProviderResultInput["purpose"] = ProviderResultInput["purpose"],
 > =
   | (Extract<ProviderResultParseResult<K>, { status: "confirmed" }> &
-      Readonly<{ reviewSummary?: string }>)
+      Readonly<{ reviewSummary?: string; failureSummary?: string }>)
   | Extract<ProviderResultParseResult<K>, { status: "blocked" }>;
 
 type ProviderProcessObservation = Readonly<{
@@ -195,7 +189,6 @@ type ProviderProcessObservation = Readonly<{
 interface ExecutionResults {
   task: ProviderResultParseResult<"task">;
   advice: ProviderResultParseResult<"advice">;
-  probe: ProviderResultParseResult<"probe">;
   authentication: ProviderAuthenticationResult;
 }
 
@@ -208,16 +201,16 @@ export type ExecutionResult<
 export type ProviderResultReason = string;
 
 export const PROVIDER_ADVICE_OUTPUT_REASONS = Object.freeze([
-  "workbench_ai_provider_output_invalid",
-  "workbench_ai_codex_output_invalid",
-  "workbench_ai_codex_completion_invalid",
-  "workbench_ai_codex_tool_event_forbidden",
-  "workbench_ai_codex_final_message_invalid",
-  "workbench_ai_claude_envelope_invalid",
-  "workbench_ai_claude_completion_invalid",
-  "workbench_ai_claude_turn_count_invalid",
-  "workbench_ai_claude_metadata_invalid",
-  "workbench_ai_claude_structured_output_invalid",
+  "ai_adapter_advice_provider_output_invalid",
+  "ai_adapter_advice_codex_output_invalid",
+  "ai_adapter_advice_codex_completion_invalid",
+  "ai_adapter_advice_codex_tool_event_forbidden",
+  "ai_adapter_advice_codex_final_message_invalid",
+  "ai_adapter_advice_claude_envelope_invalid",
+  "ai_adapter_advice_claude_completion_invalid",
+  "ai_adapter_advice_claude_turn_count_invalid",
+  "ai_adapter_advice_claude_metadata_invalid",
+  "ai_adapter_advice_claude_structured_output_invalid",
 ] as const);
 
 /**
@@ -267,23 +260,12 @@ export function extractProviderResult<const I extends ProviderEnvelopeInput>(
   let providerReportedTurns: number | null = null;
   let turnCountDiagnostic: TurnCountDiagnostic | undefined;
   let codexExecutionObservation: CodexExecutionObservationResult = null;
+  let providerUsageObservation: ProviderUsageObservation | null = null;
   if (
     (provider !== "codex" && provider !== "claude") ||
-    (purpose !== "advice" && purpose !== "task" && purpose !== "probe")
+    (purpose !== "advice" && purpose !== "task")
   ) {
     reason = "provider_result_input_invalid";
-  } else if (purpose === "probe") {
-    if ("taskRole" in snapshot) reason = "provider_result_input_invalid";
-    else {
-      const parsed =
-        provider === "codex"
-          ? parseCodexProbeResult(input.raw)
-          : parseClaudeProbeResult(input.raw);
-      if (parsed.status === "confirmed") value = parsed.normalizedResult;
-      else
-        reason =
-          "reason" in parsed ? parsed.reason : "provider_result_input_invalid";
-    }
   } else if (purpose === "advice") {
     if ("taskRole" in snapshot)
       return Object.freeze({
@@ -297,10 +279,7 @@ export function extractProviderResult<const I extends ProviderEnvelopeInput>(
         codexExecutionObservation: null,
         rawOutputReported: false,
       });
-    const extracted = extractWorkbenchAiAdviceProviderOutput(
-      provider,
-      input.raw,
-    );
+    const extracted = extractAdviceProviderOutput(provider, input.raw);
     reason = extracted.reason;
     value = extracted.adviceJson;
     turnCountDiagnostic =
@@ -328,6 +307,10 @@ export function extractProviderResult<const I extends ProviderEnvelopeInput>(
       "codexExecutionObservation" in extracted
         ? (extracted.codexExecutionObservation ?? null)
         : null;
+    providerUsageObservation =
+      "providerUsageObservation" in extracted
+        ? (extracted.providerUsageObservation ?? null)
+        : null;
     if (value === null && reason === null)
       reason = "provider_task_result_json_invalid";
   }
@@ -336,6 +319,7 @@ export function extractProviderResult<const I extends ProviderEnvelopeInput>(
     codexExecutionObservation,
     rawOutputReported: false as const,
     ...(turnCountDiagnostic === undefined ? {} : { turnCountDiagnostic }),
+    ...(providerUsageObservation === null ? {} : { providerUsageObservation }),
   };
   return (
     reason === null
@@ -432,6 +416,9 @@ export function parseTaskContent(
         ...("reviewSummary" in result && {
           reviewSummary: result.reviewSummary,
         }),
+        ...("failureSummary" in result && {
+          failureSummary: result.failureSummary,
+        }),
         normalizedResult: result.normalizedResult,
         ...(provider === "codex" &&
         "codexExecutionObservation" in extracted &&
@@ -452,6 +439,9 @@ export function parseTaskContent(
               }),
             }
           : {}),
+        ...(extracted.providerUsageObservation === undefined
+          ? {}
+          : { providerUsageObservation: extracted.providerUsageObservation }),
         rawOutputReported: false,
         untrustedProviderTextReported: false,
         credentialAbsenceVerified: false,
@@ -496,7 +486,8 @@ export function parseAdviceContent(
     : Object.freeze({
         status: "blocked" as const,
         reason:
-          extracted.error?.reason ?? "workbench_ai_provider_output_invalid",
+          extracted.error?.reason ??
+          "ai_adapter_advice_provider_output_invalid",
         normalizedResult: null,
         ...(extracted.turnCountDiagnostic === undefined
           ? {}
@@ -509,17 +500,17 @@ export function parseAdviceContent(
  * @responsibility Provider固有の解析を内部で完了し、生出力を返さない。
  * @trace ARCH-000010
  * @trace ARCH-000015
- * @input 元の実行計画又は認証定義、終了値と出力、必要な場合のみレビュー要約の明示指定。
- * @returns 検査済み内容、分類済み失敗、又は認証の三値。要約は明示指定のある成功レビューだけに含める。
+ * @input 元の実行計画又は認証定義、終了値と出力、必要な場合のみ要約の明示指定。
+ * @returns 検査済み内容、分類済み失敗、又は認証の三値。要約は明示指定のある場合だけ、成功したレビューの要約と、実行役が報告した失敗の理由に含める。
  * @effect N/A: 値の解析だけ。
  * @invariant 内容解析からProcess終了・取消・Cleanup成立を推定しない。
- * @security 実行役・助言・Probe・認証・拒否にはレビュー要約を含めない。上位の公開可否の検査とは独立する。
+ * @security 実行役の完了・助言・認証・拒否には要約を含めない。上位の公開可否の検査とは独立する。
  */
 export function parseProviderResult<K extends ProviderExecutionPurpose>(
   plan: ExecutionPlan<Provider, K>,
   observation: ProviderProcessObservation,
-  detail: "with_review_summary",
-): ParsedExecutionWithReview<K>;
+  detail: "with_summary",
+): ParsedExecutionWithSummary<K>;
 
 export function parseProviderResult<K extends ProviderExecutionPurpose>(
   plan: ExecutionPlan<Provider, K>,
@@ -534,8 +525,8 @@ export function parseProviderResult(
 export function parseProviderResult(
   plan: ExecutionPlan | AuthenticationDefinition,
   observation: ProviderProcessObservation,
-  detail?: "with_review_summary",
-): ParsedExecutionWithReview | ProviderAuthenticationResult {
+  detail?: "with_summary",
+): ParsedExecutionWithSummary | ProviderAuthenticationResult {
   const blocked = Object.freeze({
     status: "blocked" as const,
     reason: "provider_result_input_invalid" as const,
@@ -657,11 +648,9 @@ export function parseProviderResult(
     });
   }
   const keys =
-    purpose === "probe"
-      ? ["provider", "purpose"]
-      : purpose === "advice"
-        ? ["provider", "purpose", "allowedReferences"]
-        : ["provider", "purpose", "taskRole", "selectedEffort"];
+    purpose === "advice"
+      ? ["provider", "purpose", "allowedReferences"]
+      : ["provider", "purpose", "taskRole", "selectedEffort"];
   const captured = snapshotPlainRecord(context, new Set(keys));
   if (!captured) return blocked;
   const parsed = inspectExecutionContent({
@@ -671,9 +660,9 @@ export function parseProviderResult(
       : {}),
     raw: output.stdout,
   } as ProviderResultInput);
-  return detail === "with_review_summary"
+  return detail === "with_summary"
     ? parsed
-    : projectProviderResultWithoutReviewSummary(parsed);
+    : projectProviderResultWithoutSummary(parsed);
 }
 
 /** Provider応答を用途別に解析し、曖昧・不正内容を部分成功として返さない。 */
@@ -684,26 +673,34 @@ export function parseExecutionContent<const I extends ProviderResultInput>(
 export function parseExecutionContent(
   candidate: ProviderResultInput,
 ): ProviderResultParseResult {
-  return projectProviderResultWithoutReviewSummary(
+  return projectProviderResultWithoutSummary(
     inspectExecutionContent(candidate),
   );
 }
 
 /**
- * 通常の返却からレビュー要約だけを外す。要約を持たない結果はそのまま返す。
+ * 通常の返却からレビュー要約と失敗理由の本文だけを外す。本文を持たない結果はそのまま返す。
  * 内容の再検査や上位利用側での公開可否は扱わない。
  */
-function projectProviderResultWithoutReviewSummary(
-  result: ParsedExecutionWithReview,
+function projectProviderResultWithoutSummary(
+  result: ParsedExecutionWithSummary,
 ): ProviderResultParseResult {
-  if (!("reviewSummary" in result)) return result;
-  const { reviewSummary: _summary, ...observation } = result;
+  if (!("reviewSummary" in result) && !("failureSummary" in result))
+    return result;
+  const {
+    reviewSummary: _summary,
+    failureSummary: _failure,
+    ...observation
+  } = result as ParsedExecutionWithSummary & {
+    reviewSummary?: string;
+    failureSummary?: string;
+  };
   return Object.freeze(observation);
 }
 
 function inspectExecutionContent(
   candidate: ProviderResultInput,
-): ParsedExecutionWithReview {
+): ParsedExecutionWithSummary {
   const input =
     snapshotPlainRecord(candidate, new Set(["provider", "purpose", "raw"])) ??
     snapshotPlainRecord(
@@ -748,7 +745,7 @@ function inspectExecutionContent(
     if (typeof input.raw !== "string")
       return Object.freeze({
         status: "blocked" as const,
-        reason: "workbench_ai_provider_output_invalid",
+        reason: "ai_adapter_advice_provider_output_invalid",
         normalizedResult: null,
       });
     return parseAdviceContent(
@@ -756,23 +753,6 @@ function inspectExecutionContent(
       input.raw,
       input.allowedReferences as readonly string[],
     );
-  }
-  if (input.purpose === "probe" && Object.keys(input).length === 3) {
-    const parsed = extractProviderResult({
-      provider,
-      purpose: "probe",
-      raw: input.raw,
-    });
-    return parsed.status === "confirmed"
-      ? Object.freeze({
-          status: "confirmed" as const,
-          normalizedResult: parsed.value,
-        })
-      : Object.freeze({
-          status: "blocked" as const,
-          reason: parsed.error.reason,
-          normalizedResult: null,
-        });
   }
   return Object.freeze({
     status: "blocked" as const,
@@ -804,6 +784,83 @@ function isTaskEnvelopeRecord(
 }
 
 /**
+ * Providerが結果出力で報告した使用量を読む。
+ *
+ * @responsibility 報告された項目のうち、型と値域を満たすものだけを観測値にする。
+ * @trace ARCH-000015
+ * @input provider: 出力元、source: Codexのturn.completedイベント又はClaudeの結果Envelope。
+ * @returns 一つ以上の項目を読めた場合の使用量、読めない場合はnull。
+ * @precondition sourceは受理条件を検査する抽出処理が選んだ単一のイベント又はEnvelopeである。
+ * @postcondition 欠落・型違い・負数・非整数の項目はnullとし、推定値や0で埋めない。
+ * @effect N/A: 解析済みJSON値を読むだけである。
+ * @failure 使用量の不正は結果の受理を変えず、該当項目を未観測にする。
+ * @invariant Provider間で値を換算しない。Codexは費用・所要時間を報告しないためnullとする。
+ * @boundary Provider出力の抽出と上位の実行記録。
+ * @security 数値以外を複製しない。
+ * @concurrency N/A: 共有状態を持たない同期処理である。
+ */
+function readProviderUsage(
+  provider: "codex" | "claude",
+  source: unknown,
+): ProviderUsageObservation | null {
+  if (!isTaskEnvelopeRecord(source)) return null;
+  const own = (record: Record<string, unknown>, key: string): unknown =>
+    Object.hasOwn(record, key) ? record[key] : undefined;
+  const usage = own(source, "usage");
+  const tokens = isTaskEnvelopeRecord(usage) ? usage : {};
+  const count = (key: string) => {
+    const value = own(tokens, key);
+    return typeof value === "number" &&
+      Number.isSafeInteger(value) &&
+      value >= 0
+      ? value
+      : null;
+  };
+  const cost = own(source, "total_cost_usd");
+  const duration = own(source, "duration_api_ms");
+  const observation: ProviderUsageObservation =
+    provider === "codex"
+      ? {
+          provider,
+          source: "codex_turn_completed_usage",
+          inputTokens: count("input_tokens"),
+          outputTokens: count("output_tokens"),
+          cacheReadTokens: count("cached_input_tokens"),
+          cacheWriteTokens: count("cache_write_input_tokens"),
+          costUsd: null,
+          providerDurationMs: null,
+        }
+      : {
+          provider,
+          source: "claude_result_envelope",
+          inputTokens: count("input_tokens"),
+          outputTokens: count("output_tokens"),
+          cacheReadTokens: count("cache_read_input_tokens"),
+          cacheWriteTokens: count("cache_creation_input_tokens"),
+          costUsd:
+            typeof cost === "number" && Number.isFinite(cost) && cost >= 0
+              ? cost
+              : null,
+          providerDurationMs:
+            typeof duration === "number" &&
+            Number.isSafeInteger(duration) &&
+            duration >= 0
+              ? duration
+              : null,
+        };
+  return [
+    observation.inputTokens,
+    observation.outputTokens,
+    observation.cacheReadTokens,
+    observation.cacheWriteTokens,
+    observation.costUsd,
+    observation.providerDurationMs,
+  ].every((value) => value === null)
+    ? null
+    : Object.freeze(observation);
+}
+
+/**
  * 固定CLIのTask Envelopeから共通判定用の値と実行観測を抽出する。
  *
  * @responsibility Codex JSONLとClaude Resultの搬送形式・Turns・Usageを解釈し、Task採否を行わない。
@@ -826,6 +883,7 @@ function extractProviderTaskEnvelope(
 ) {
   let parsed = parseUnambiguousJsonDocument(raw);
   let codexExecutionObservation: CodexExecutionObservationResult = null;
+  let codexUsage: ProviderUsageObservation | null = null;
   if (provider === "codex" && parsed === null) {
     const events = raw
       .split(/\r?\n/u)
@@ -964,6 +1022,10 @@ function extractProviderTaskEnvelope(
       /^Under-development features enabled: [a-z][a-z0-9_]*(?:, [a-z][a-z0-9_]*)*\. Under-development features are incomplete and may behave unpredictably\. To suppress this warning, set `suppress_unstable_features_warning = true` in .+\.$/u,
       /^Code Mode is enabled in configuration, but model `[a-z0-9][a-z0-9._-]{0,127}` does not advertise Code Mode support\. This may degrade model performance\. Disable `features\.code_mode` and `features\.code_mode_only`, or select a model whose metadata enables Code Mode\.$/u,
     ];
+    codexUsage = readProviderUsage(
+      "codex",
+      records.find((event) => event.type === "turn.completed"),
+    );
     codexExecutionObservation = Object.freeze({
       transport: "fixed_cli_jsonl_v0_164_0",
       turnCompleted: true,
@@ -1066,6 +1128,7 @@ function extractProviderTaskEnvelope(
       reason: null,
       providerReportedTurns: null,
       codexExecutionObservation,
+      providerUsageObservation: codexUsage,
     });
   if (!isTaskEnvelopeRecord(parsed))
     return Object.freeze({
@@ -1113,11 +1176,13 @@ function extractProviderTaskEnvelope(
       reason: "provider_task_result_cost_metadata_invalid" as const,
     });
   }
+  const claudeUsage = readProviderUsage("claude", parsed);
   if (taskRole === "executor")
     return Object.freeze({
       value: parsed.structured_output,
       reason: null,
       providerReportedTurns: numberOfTurns,
+      providerUsageObservation: claudeUsage,
     });
   if (typeof parsed.result !== "string")
     return Object.freeze({
@@ -1128,6 +1193,7 @@ function extractProviderTaskEnvelope(
   return Object.freeze({
     value: reviewerValue,
     providerReportedTurns: numberOfTurns,
+    providerUsageObservation: claudeUsage,
     reason:
       reviewerValue === null
         ? ("provider_task_result_json_invalid" as const)
@@ -1151,12 +1217,12 @@ function extractProviderTaskEnvelope(
  * @security Session、Cost、Token、Command、Pathおよび生Provider出力を返さない。
  * @concurrency N/A: 共有状態を持たない同期処理である。
  */
-function extractWorkbenchAiAdviceProviderOutput(
+function extractAdviceProviderOutput(
   provider: "codex" | "claude",
   raw: unknown,
 ) {
   if (typeof raw !== "string" || raw.length === 0)
-    return blocked("workbench_ai_provider_output_invalid");
+    return blocked("ai_adapter_advice_provider_output_invalid");
   return provider === "codex" ? extractCodex(raw) : extractClaude(raw);
 }
 
@@ -1178,10 +1244,11 @@ function extractWorkbenchAiAdviceProviderOutput(
  */
 function extractCodex(raw: string) {
   const lines = raw.split(/\r?\n/u).filter((line) => line.length > 0);
-  if (lines.length === 0) return blocked("workbench_ai_codex_output_invalid");
+  if (lines.length === 0)
+    return blocked("ai_adapter_advice_codex_output_invalid");
   const events = lines.map((line) => parseUnambiguousJsonDocument(line));
   if (events.some((event) => !isAdviceEnvelopeRecord(event)))
-    return blocked("workbench_ai_codex_output_invalid");
+    return blocked("ai_adapter_advice_codex_output_invalid");
   const records = events as Record<string, unknown>[];
   if (
     records.filter((event) => event.type === "turn.completed").length !== 1 ||
@@ -1189,7 +1256,7 @@ function extractCodex(raw: string) {
       (event) => event.type === "turn.failed" || event.type === "error",
     )
   )
-    return blocked("workbench_ai_codex_completion_invalid");
+    return blocked("ai_adapter_advice_codex_completion_invalid");
 
   const itemEvents = records.filter(
     (event) => typeof event.type === "string" && event.type.startsWith("item."),
@@ -1213,7 +1280,7 @@ function extractCodex(raw: string) {
         ].includes(event.item.type as string),
     )
   )
-    return blocked("workbench_ai_codex_tool_event_forbidden");
+    return blocked("ai_adapter_advice_codex_tool_event_forbidden");
   if (
     itemEvents.some(
       (event) =>
@@ -1222,7 +1289,7 @@ function extractCodex(raw: string) {
         typeof (event.item as Record<string, unknown>).text !== "string",
     )
   )
-    return blocked("workbench_ai_codex_final_message_invalid");
+    return blocked("ai_adapter_advice_codex_final_message_invalid");
   const messages = itemEvents.filter(
     (event) =>
       event.type === "item.completed" &&
@@ -1230,10 +1297,10 @@ function extractCodex(raw: string) {
       typeof (event.item as Record<string, unknown>).text === "string",
   );
   if (messages.length !== 1)
-    return blocked("workbench_ai_codex_final_message_invalid");
+    return blocked("ai_adapter_advice_codex_final_message_invalid");
   const message = messages[0];
   if (!message || !isAdviceEnvelopeRecord(message.item))
-    return blocked("workbench_ai_codex_final_message_invalid");
+    return blocked("ai_adapter_advice_codex_final_message_invalid");
   return confirmed(message.item.text as string);
 }
 
@@ -1256,20 +1323,20 @@ function extractCodex(raw: string) {
 function extractClaude(raw: string) {
   const envelope = parseUnambiguousJsonDocument(raw);
   if (!isAdviceEnvelopeRecord(envelope))
-    return blocked("workbench_ai_claude_envelope_invalid");
+    return blocked("ai_adapter_advice_claude_envelope_invalid");
   if (
     envelope.type !== "result" ||
     envelope.subtype !== "success" ||
     envelope.is_error !== false
   )
-    return blocked("workbench_ai_claude_completion_invalid");
+    return blocked("ai_adapter_advice_claude_completion_invalid");
   if (
     typeof envelope.num_turns !== "number" ||
     !Number.isSafeInteger(envelope.num_turns) ||
     envelope.num_turns < 1
   )
     return blocked(
-      "workbench_ai_claude_turn_count_invalid",
+      "ai_adapter_advice_claude_turn_count_invalid",
       Object.freeze({
         valueType: !Object.hasOwn(envelope, "num_turns")
           ? "missing"
@@ -1290,9 +1357,9 @@ function extractClaude(raw: string) {
     !Number.isFinite(envelope.total_cost_usd) ||
     envelope.total_cost_usd < 0
   )
-    return blocked("workbench_ai_claude_metadata_invalid");
+    return blocked("ai_adapter_advice_claude_metadata_invalid");
   if (!isAdviceEnvelopeRecord(envelope.structured_output))
-    return blocked("workbench_ai_claude_structured_output_invalid");
+    return blocked("ai_adapter_advice_claude_structured_output_invalid");
   return confirmed(JSON.stringify(envelope.structured_output));
 }
 

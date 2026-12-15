@@ -12,7 +12,7 @@
 
 CLIは`bin/visual-preview.ts`から自Packageの`src/cli/command.ts`だけへ接続する。受付は引数解析・用途選択・serve時のsignal収束を実装し、単なる転送ではない。Programmatic ConsumerがないためRoot公開へ追加せず、bin限定の内部接続として検証する。通常の公開五操作はRootからのみ利用する。
 
-配信先とブラウザー検証用の一時領域は呼出し側が用意する。Visual PreviewはGit管理情報を探索せず、除外設定や作業親Directoryを作成しない。配信は指定Directory内の読取りに、検証時の書込みは指定一時領域に作成した専用の子Directoryに限定する。一時領域の親は検証中に第三者が置換しない管理下のDirectoryとする。観測できた実体差は回収成功にせず、別のDirectoryを削除しない。
+配信先とブラウザー検証用の一時領域は呼出し側が用意する。Libraryは指定された絶対Pathの一時領域を使い、Git管理情報を探索しない。CLIのZoom検証だけは、起動Directoryから最寄りのVersion Control worktree Root（`.git`がLinkでないDirectoryまたはFile）を確定し、一時領域を省略時はRoot直下の`.crdd-tmp/tmp`、明示時はRoot相対Pathとして解決する。絶対Path、Root外、Root自身およびRootを確定できない場合は`visual_temporary_directory_invalid`／`visual_repository_root_invalid`で起動前に停止する。いずれも除外設定や作業親Directoryを作成しない。配信は指定Directory内の読取りに、検証時の書込みは指定一時領域に作成した専用の子Directoryに限定する。一時領域の親は検証中に第三者が置換しない管理下のDirectoryとする。観測できた実体差は回収成功にせず、別のDirectoryを削除しない。
 
 ## 基本設計との関係
 
@@ -109,8 +109,8 @@ template/tools/
 | Interface | Input | Output | 所有しないもの |
 |---|---|---|---|
 | Library | 配信先の絶対Directory `rootDirectory`、任意Port | localhost URL、Health URL、close | 配信対象の選定、Evidence、外部公開 |
-| CLI | 起動Directory相対の `--root`、`--port`。Zoom時は `--temporary-directory`（省略時は既存の `.crdd/tmp`） | ready／closed／blockedのJSON、Zoom結果 | Git Root探索、作業親Directoryの準備、Absolute Path表示 |
-| HTTP | GET／HEADとRoot内File Path | Fileまたは固定拒否結果 | POST、一覧、CORS、Credential |
+| CLI | 起動Directory相対の `--root`、`--port`。Zoom時は `--temporary-directory`（最寄りworktree Root相対。省略時はRoot直下の既存の `.crdd-tmp/tmp`。絶対Path・Root外は拒否） | ready／closed／blockedのJSON、Zoom結果 | 作業親Directoryの準備、Root外への書込み、Absolute Path表示 |
+| HTTP | GET／HEADとRoot内File Path。Host Headerは`127.0.0.1:<port>`または`localhost:<port>` | Fileまたは固定拒否結果（Host不一致は421） | POST、一覧、CORS、Credential、別名Host |
 | Health | 固定Path | Contract、ready、host、read-only | Root Path、Repository Identity |
 | Zoom検証 | 配信先、既存一時領域 `temporaryDirectory`、HTML一覧、倍率一覧、Window寸法、任意Chrome Path | 実倍率、実効Viewport、画像、文字・操作対象・Overflow・Focus、終了経路、限定Fallback、終了所要時間および資源別cleanupの構造化結果 | Human Direction、通常Browser Profile、Browser拡張、外部Network |
 | 起動済みlocalhost Application検証 | 既存一時領域 `temporaryDirectory`、loopback HTTPのBase URL、画面Target、表示Profile、倍率、任意Chrome Path | Target別の実倍率、実効Viewport、画像、文字・操作対象・Overflow・Focus、終了経路、限定Fallback、終了所要時間およびBrowser資源cleanupの構造化結果 | Application Serverの起動・停止、外部URL、通常Browser Profile、外部Network |
@@ -183,6 +183,7 @@ CLIはSIGINT／SIGTERMの競合を一回のcloseへ畳む。Library Handleのclo
 ## 6. Security Boundary
 
 - Hostは`127.0.0.1`固定とし、設定で外部Addressへ変更できない。
+- DNS Rebinding対策として、要求のHost Headerを待受Portを含む`127.0.0.1:<port>`／`localhost:<port>`（大文字小文字は区別しない）と照合し、欠落・別名・別Portは本文を返さず421 `misdirected_request`で拒否する。Healthも同じ照合に従う。
 - Preview Rootは呼出し側が指定した既存の絶対Directoryに限定し、Link経由の配信を拒否する。
 - Rootおよび要求Path内のSymbolic Link／Junctionを追跡しない。
 - 通常Fileだけを返し、Directory一覧や暗黙のIndex解決を行わない。

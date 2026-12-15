@@ -14,9 +14,10 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-import { readWorkspaceStagingDiff } from "../../src/repository/changes.ts";
-import { readTree, validateRelativePath } from "../../src/repository/files.ts";
-import { getRepository } from "../../src/repository/location.ts";
+import { readWorkspaceStagingDiff } from "../../src/diff.ts";
+import { readTree, validateRelativePath } from "../../src/files.ts";
+import { getRepository } from "../../src/location.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 /**
  * Test Repositoryへ固定Git Commandを実行する。
@@ -50,10 +51,9 @@ function git(root: string, gitArguments: readonly string[]): string {
  * @boundary RFD-IT-008=Direct Boundary: version-control Test Source→対象契約
  */
 test("Repository Treeを遅延展開し選択Fileの差分を区分して読む", (t) => {
-  const parent = path.resolve(import.meta.dirname, "../../../../.crdd/tests");
-  fs.mkdirSync(parent, { recursive: true });
-  const root = fs.mkdtempSync(path.join(parent, "crdd-vc-tree-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const area = createRepositoryTestDirectory("crdd-vc-tree-");
+  const root = area.path;
+  t.after(area.cleanup);
   git(root, ["init"]);
   git(root, ["config", "user.name", "CRDD Test"]);
   git(root, ["config", "user.email", "test@example.invalid"]);

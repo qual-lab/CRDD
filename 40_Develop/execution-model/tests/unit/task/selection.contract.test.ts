@@ -109,14 +109,16 @@ test("保存選定の不足・過剰・相関不正はhookを実行せず拒否�
   ])
     assert.equal(inspectExecutionSelection(invalid), null);
   assert.equal(hooks, 0);
-  for (const role of ["coordinator", "advice", "result_integration"] as const) {
-    const current = { ...value, role, purpose: "advice" as const };
-    assert.ok(inspectExecutionSelection(current));
-    assert.equal(
-      inspectExecutionSelection({ ...current, purpose: "task" }),
-      null,
-    );
-  }
+  const advice = { ...value, role: "advice", purpose: "advice" } as const;
+  assert.ok(inspectExecutionSelection(advice));
+  assert.equal(inspectExecutionSelection({ ...advice, purpose: "task" }), null);
+  // 撤去した調停・結果統合の役割は、どちらの用途でも受理しない。
+  for (const role of ["coordinator", "result_integration"])
+    for (const purpose of ["advice", "task"])
+      assert.equal(
+        inspectExecutionSelection({ ...value, role, purpose }),
+        null,
+      );
 });
 
 /**

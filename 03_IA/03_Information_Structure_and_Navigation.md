@@ -2,7 +2,7 @@
 
 状態: v0.22.0更新候補（公開済みの基準版: v0.21.0）
 担当責任者: Qual-Lab
-最終更新日: 2026-10-12
+最終更新日: 2026-12-15
 
 ## 1. 導線の原則
 
@@ -86,7 +86,7 @@ Primary、Secondary、Referenceは情報上の優先度であり、画面の位�
 | [IA-000014](Definitions/IA-000014/ia_definition.md) | 適用 | TaskからContext Package・Source Reference・Selection Reason・Handoff・Result・Decisionへ往復できるようにする |
 | [IA-000015](Definitions/IA-000015/ia_definition.md) | 適用 | DistributionからConformance・Integrity・Publisher・Quality Claimを確認し、既存根拠と未確認範囲を確認し、人間の導入判断へ進む |
 | [IA-000016](Definitions/IA-000016/ia_definition.md) | 適用 | Roadmap ItemからChange・Changed File・Revisionへ進み、Finding・Remediation・Test Layer・Evidence・Quality Stateを同じRevisionで辿る |
-| [IA-000017](Definitions/IA-000017/ia_definition.md) | 適用 | Destination・Purpose・ClassificationからConsentとOutbound Packageへ進み、結果はReturned Candidateとして採否へ戻す |
+| [IA-000017](Definitions/IA-000017/ia_definition.md) | 適用 | 送信先・目的・情報分類から依頼ごとの送信許可と送信情報へ進み、結果は持帰り候補として採否へ戻す |
 | [IA-000018](Definitions/IA-000018/ia_definition.md) | 適用 | 物語で全体を理解し、構造化詳細と図へ進み、判断と引継ぎ義務へ辿る |
 | [IA-000019](Definitions/IA-000019/ia_definition.md) | 適用 | AssetからProvenance・Rights Statement・Allowed Useへ進み、Derivativeから元素材へ戻る |
 | [IA-000020](Definitions/IA-000020/ia_definition.md) | 適用 | Runtimeから故障Boundaryへ絞り込み、利用可能CapabilityとRecovery Pathへ進む |

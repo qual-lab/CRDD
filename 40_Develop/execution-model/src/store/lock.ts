@@ -25,7 +25,7 @@ import {
   type Unconfirmed,
   unconfirmed,
 } from "./outcome.ts";
-import type { RecordVersion } from "./value.ts";
+import { isPrincipalId, type RecordVersion } from "./value.ts";
 
 export const workPreparationLockName = "execution-model.state.lock";
 
@@ -188,7 +188,7 @@ function observeStorageBinding(
         return null;
     }
     return createHash("sha256")
-      .update("crdd-execution-storage-directory/v1\0")
+      .update("crdd-execution-storage-directory\0")
       .update(
         JSON.stringify([
           directory,
@@ -315,9 +315,10 @@ export function observeWorkDefinitionRepository(
   const root = data(input, "root") as StorageRootInput;
   const principalId = data(input, "principalId");
   const check = data(input, "revalidate");
+  // 主体の形式は観測時に一度だけ確かめ、利用側で同じ検査を重ねない。
   if (
-    typeof principalId !== "string" ||
-    !principalId ||
+    !isPrincipalId(principalId) ||
+    typeof check !== "function" ||
     synchronous(check) !== true
   )
     return null;
@@ -354,7 +355,8 @@ export function observeOperationRepository(access: unknown) {
     data(context, "purpose") !== "execution" ||
     typeof operationId !== "string" ||
     !operationId ||
-    typeof revalidate !== "function"
+    typeof revalidate !== "function" ||
+    synchronous(revalidate) !== true
   )
     return null;
   const repository = observeExecutionStorageRepository(root);
@@ -387,11 +389,14 @@ function captureRecoveryRepository(input: unknown) {
   if (data(input, "purpose") !== "recovery") return null;
   const directory = data(data(input, "root"), "directory");
   const current = data(input, "revalidate");
-  if (typeof directory !== "string" || typeof current !== "function")
+  if (
+    typeof directory !== "string" ||
+    typeof current !== "function" ||
+    synchronous(current) !== true
+  )
     return null;
   const storage = observeExecutionStorageRepository({ directory });
-  if (!storage || synchronous(current) !== true) return null;
-  return { storage, current };
+  return storage ? { storage, current } : null;
 }
 
 /** 分割保存の回復用に、保存先の実体と元の同期認可だけを捕捉する。 @trace ARCH-000008 */
@@ -429,7 +434,8 @@ export function observeExecutionSettlementRepository(access: unknown) {
     data(access, "purpose") !== "settlement" ||
     typeof operationId !== "string" ||
     !operationId ||
-    typeof revalidate !== "function"
+    typeof revalidate !== "function" ||
+    synchronous(revalidate) !== true
   )
     return null;
   const repository = observeExecutionStorageRepository(root);
@@ -545,8 +551,11 @@ function observeExecutionCompletionForStorage(
   const normalized = data(result, "normalizedResult");
   const decision = data(normalized, "decision");
   const findingCount = data(normalized, "findingCount");
-  const { reviewDetails, ...technicalObservation } =
-    observation as typeof observation & { reviewDetails?: unknown };
+  const { reviewDetails, executorFailure, ...technicalObservation } =
+    observation as typeof observation & {
+      reviewDetails?: unknown;
+      executorFailure?: unknown;
+    };
   return {
     observation: technicalObservation,
     outcome: { status, reason, cleanupConfirmed: true },
@@ -561,6 +570,10 @@ function observeExecutionCompletionForStorage(
         : null,
     reviewFindings: data(result, "reviewFindings"),
     reviewDetails,
+    // 編集段の内容で実行役が失敗を報告した場合だけ、元の報告を照合の対象にする。
+    executorFailed:
+      status === "completed" && data(normalized, "status") === "failed",
+    executorFailure,
   } as const;
 }
 
@@ -639,7 +652,11 @@ export function observeHostRecordingRepository(
 ) {
   const root = data(access, "root") as StorageRootInput;
   const revalidate = data(access, "revalidate");
-  if (synchronous(revalidate, "operation.record", target) !== true) return null;
+  if (
+    typeof revalidate !== "function" ||
+    synchronous(revalidate, "operation.record", target) !== true
+  )
+    return null;
   const repository = observeExecutionStorageRepository(root);
   return repository
     ? Object.freeze({

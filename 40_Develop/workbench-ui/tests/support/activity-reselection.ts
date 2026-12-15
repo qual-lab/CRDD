@@ -251,7 +251,6 @@ window.fetch = async (input, options) => {
           workspaceId: id,
           head,
           baseCommit,
-          primaryHead: "c".repeat(40),
           committedPaths: ["committed.txt"],
           stagedPaths: [],
           workingPaths: ["dirty.txt", "moved.txt"],
@@ -475,23 +474,50 @@ window.fetch = async (input, options) => {
           },
     );
   }
-  if (kind === "activity") {
+  if (kind === "ai-history") {
     historyReads++;
     return Response.json({
-      projectId,
-      sources: [{ repositoryId }],
-      eventState: "observed",
-      eventReason: "runtime_activity_events_observed",
-      eventContinuation: "older",
-      events: [
+      repositoryId,
+      nextCursor: "older",
+      stages: [
         {
-          repositoryId,
-          eventId: "history-event",
-          objectiveId: a,
+          stageId: "history-attempt.executor.0",
+          attemptId: "history-attempt",
           taskId: "history-task",
-          occurredAt: "2026-12-01",
+          objectiveId: a,
+          role: "executor",
+          round: 0,
+          provider: "codex",
+          model: "history-model",
+          reasoningEffort: "medium",
+          startedAt: "2026-12-01T00:00:00.000Z",
+          endedAt: "2026-12-01T00:00:01.000Z",
+          elapsedMs: 1000,
           status: "completed",
-          reason: "履歴記録",
+          failureCategory: null,
+          inputTokens: null,
+          outputTokens: null,
+          cacheReadTokens: null,
+          cacheWriteTokens: null,
+          providerDurationMs: null,
+          cost: null,
+        },
+      ],
+    });
+  }
+  if (kind === "history") {
+    if (repositoryId === "repository-alt")
+      return new Response(null, { status: 503 });
+    return Response.json({
+      continuation: "2026-12-01.23",
+      entries: [
+        {
+          entryId: "2dd6f239-c725-4dc4-aa45-98975e0bfb27",
+          occurredAt: "2026-12-01T00:00:00.000Z",
+          principalId: "history-operator",
+          operation: "git.pull",
+          outcome: "conflicted",
+          target: { repositoryId, workspaceId: "direct" },
         },
       ],
     });
@@ -568,9 +594,11 @@ const render = (
       createElement(RepositoryExecutionActivity, {
         repositoryId,
         projectId,
+        actionToken: "a".repeat(43),
         refresh,
         browserSession: true,
         cursor: "",
+        workHistoryCursor: "",
         historyRefresh: "",
         canWrite,
       }),
@@ -611,7 +639,9 @@ async function exercise() {
   render("1");
   await until(
     () =>
-      !!container.querySelector(`option[value="${a}"]`) && includes("履歴記録"),
+      !!container.querySelector(`option[value="${a}"]`) &&
+      includes("history-model") &&
+      includes("history-operator"),
     "objective-page",
   );
   for (const id of [a, b]) {
@@ -666,9 +696,22 @@ async function exercise() {
   candidates = null;
   render("3");
   await until(() => includes("保存先が未準備か、現在確認できません"));
-  const historyIndependent = includes("履歴記録") && historyReads === 1;
+  const originalHistoryVisible =
+    includes("history-model") &&
+    includes("history-operator") &&
+    historyReads === 1 &&
+    container
+      .querySelector('#work-history a[href*="workHistoryCursor="]')
+      ?.textContent?.includes("次の操作の履歴") === true;
   render("4", "repository-alt");
-  await until(() => includes("登録済みの実行目標はありません。"));
+  await until(
+    () =>
+      includes("登録済みの実行目標はありません。") &&
+      includes("操作の履歴を確認できません。") &&
+      includes("history-model"),
+  );
+  const historyIndependent =
+    originalHistoryVisible && !includes("history-operator");
   const emptyDistinct = !includes("現在確認できません");
   operating = true;
   candidates = [b];
@@ -932,6 +975,7 @@ async function exercise() {
       root.render(
         createElement(StandaloneTaskActivity, {
           repositoryId: "repository-a",
+          actionToken: "a".repeat(43),
           browserSession: true,
           refresh: "",
           canWrite,

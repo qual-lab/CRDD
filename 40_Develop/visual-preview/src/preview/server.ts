@@ -12,7 +12,7 @@ import path from "node:path";
 
 const HOST = "127.0.0.1" as const;
 const HEALTH_PATH = "/.well-known/crdd-visual-preview-health" as const;
-const CONTRACT = "crdd/visual-preview/v1" as const;
+const CONTRACT = "crdd/visual-preview" as const;
 
 const contentTypes = new Map<string, string>([
   [".css", "text/css; charset=utf-8"],
@@ -57,7 +57,7 @@ export type VisualPreviewRequest = Readonly<{
  * @invariant 絶対Path、Repository Identityまたは外部Bind情報を含まない。
  * @boundary Visual PreviewからCLI・検証Consumerへの結果境界。
  * @security closeは当該Handleが所有するListenerとConnectionだけを終了する。
- * @compatibility contractはv1として固定する。
+ * @compatibility contractは版を持たない固定値とする。
  */
 export type VisualPreviewHandle = Readonly<{
   contract: typeof CONTRACT;
@@ -170,6 +170,30 @@ function respond(
   response.statusCode = statusCode;
   response.setHeader("Content-Type", contentType);
   response.end(body);
+}
+
+/**
+ * 要求のHost Headerが当該Listenerを指すかを判定する。
+ *
+ * @responsibility DNS Rebindingによる別名経由の読取りを拒否するため、Host Headerを待受Addressの許可名と照合する。
+ * @trace ARCH-000003
+ * @input hostHeaderに要求のHost Header、allowedHostsに待受Portを含む許可名集合を受け取る。
+ * @returns 許可名と一致すればtrue、欠落・重複・不一致ならfalseを返す。
+ * @precondition allowedHostsはListener開始後の実Portから作られている。
+ * @postcondition 入力を変更せず判定結果だけを返す。
+ * @effect N/A: 局所文字列だけを比較する。
+ * @failure 欠落・不正はfalseへ閉じる。
+ * @invariant `127.0.0.1:<port>`と`localhost:<port>`以外を許可しない。
+ * @boundary HTTP Request HeaderとListener Identityの境界。
+ * @security 攻撃者が制御する名前を127.0.0.1へ解決させた要求を拒否する。
+ * @concurrency N/A: 共有状態を持たない同期処理である。
+ */
+function hostIsAllowed(
+  hostHeader: string | undefined,
+  allowedHosts: ReadonlySet<string>,
+): boolean {
+  if (typeof hostHeader !== "string") return false;
+  return allowedHosts.has(hostHeader.toLocaleLowerCase("en-US"));
 }
 
 /**
@@ -298,7 +322,7 @@ function resolvePreviewRoot(rootDirectory: string): string {
  * @failure Root不正、Bind失敗または観測不能時はErrorを返し、未所有資源を残さない。
  * @invariant 外部Bind、書込み、Directory一覧、Root越境およびLink追跡を行わない。
  * @boundary Node HTTP Listenerと指定Directoryの直接境界。
- * @security hostは127.0.0.1固定であり、CORSやCredential受付を提供しない。
+ * @security hostは127.0.0.1固定であり、CORSやCredential受付を提供しない。Host Headerが`127.0.0.1:<port>`または`localhost:<port>`でない要求は421で拒否する。
  * @concurrency 複数要求は独立処理し、closeが所有Connectionを終了する。
  */
 export async function startVisualPreview(
@@ -309,8 +333,13 @@ export async function startVisualPreview(
     throw new Error("visual_preview_port_invalid");
   const previewRoot = resolvePreviewRoot(request.rootDirectory);
   const connections = new Set<Socket>();
+  let allowedHosts: ReadonlySet<string> = new Set();
   const server = createServer(async (incoming, response) => {
     try {
+      if (!hostIsAllowed(incoming.headers.host, allowedHosts)) {
+        respond(response, 421, "misdirected_request\n");
+        return;
+      }
       const method = incoming.method ?? "";
       if (method !== "GET" && method !== "HEAD") {
         response.setHeader("Allow", "GET, HEAD");
@@ -393,6 +422,10 @@ export async function startVisualPreview(
     server.close();
     throw new Error("visual_preview_address_unavailable");
   }
+  allowedHosts = new Set([
+    `${HOST}:${address.port}`,
+    `localhost:${address.port}`,
+  ]);
   const baseUrl = `http://${HOST}:${address.port}`;
   let closed = false;
   return Object.freeze({

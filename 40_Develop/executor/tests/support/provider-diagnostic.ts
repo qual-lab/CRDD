@@ -148,7 +148,7 @@ export function isPrimaryFailureDiagnostic(value: unknown): boolean {
     (!hasTurnCountDiagnostic ||
       (record.purpose === "start_provider_attached" &&
         record.stage === "provider_result_normalization" &&
-        record.reason === "workbench_ai_claude_turn_count_invalid" &&
+        record.reason === "ai_adapter_advice_claude_turn_count_invalid" &&
         record.responseObserved === true &&
         observation?.exitCode === 0 &&
         turnCount != null &&

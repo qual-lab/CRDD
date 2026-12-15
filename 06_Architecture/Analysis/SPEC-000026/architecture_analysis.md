@@ -1,5 +1,7 @@
 # SPEC-000026のArchitecture分析
 
+最終更新日: 2026-12-15
+
 成果物種別: Architecture分析（SPEC観点）
 分析単位: `SPEC-000026`
 状態: Canonical
@@ -27,7 +29,7 @@
 | IA分析 | 保持する情報構造 |
 |---|---|
 | [IA-000014](../../../05_SPEC/Analysis/IA-000014/spec_analysis.md) | 受け渡す情報・Task・結果・帰還 |
-| [IA-000017](../../../05_SPEC/Analysis/IA-000017/spec_analysis.md) | 外部送信先・目的・分類・同意・候補 |
+| [IA-000017](../../../05_SPEC/Analysis/IA-000017/spec_analysis.md) | 外部送信先・目的・分類・許可・候補 |
 
 ### 両観点の統合判断
 
