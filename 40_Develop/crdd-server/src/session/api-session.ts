@@ -5,9 +5,9 @@
  * @boundary HTTP専用。MCP資格・管理書込みの許可は発行しない。
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import {
-  type AccountBinding,
-  describeManagementPermissions,
+import type {
+  AccountBinding,
+  FilesystemStoreRoot,
 } from "@qual-lab/crdd-access-management";
 import {
   type GitHostLinkFlow,
@@ -150,6 +150,7 @@ export function createClientSessionHandler(
   repositoryScope: import("../service/scope.ts").RepositoryScope = () => false,
   isAdditionalReturnPath: (path: string) => boolean = () => false,
   sessionLimits?: import("./session.ts").SharedSessionLimits,
+  accessRoot?: FilesystemStoreRoot,
 ) {
   const providers = new Map(Object.entries(logins));
   const gitHosts = new Map(gitHostOptions?.map((host) => [host.host, host]));
@@ -168,17 +169,15 @@ export function createClientSessionHandler(
     invalidateMcpAccount,
     readGitHost,
     repositoryScope,
+    ...(accessRoot && { accessRoot }),
     ...(sessionLimits && { limits: sessionLimits }),
     gitHosts: new Map(
-      [...gitHosts].map(([name, { linkFlow, ...host }]) => [
+      [...gitHosts].map(([name, { linkFlow, host, links }]) => [
         name,
         {
-          host: host.host,
-          links: host.links,
+          host,
+          links,
           cancelPending: (id: string) => linkFlow.cancel(id),
-          ...(host.observePermission && {
-            observePermission: host.observePermission,
-          }),
         },
       ]),
     ),
@@ -357,7 +356,9 @@ export function createClientSessionHandler(
         signal,
       );
       if (signal.aborted || response.destroyed) return;
-      if (!account.save(gitHost.host, approved)) return reject(response, 403);
+      const saved = account.save(gitHost.host, approved);
+      if (saved !== true)
+        return reject(response, saved === "unavailable" ? 503 : 403);
       return redirect(response, "/");
     }
     if (url.pathname !== paths.connection) return reject(response, 405);
@@ -369,6 +370,7 @@ export function createClientSessionHandler(
     if (method === "DELETE") {
       const result = await account.disconnect(gitHost.host);
       if (signal.aborted || response.destroyed) return;
+      if (result === "unavailable") return reject(response, 503);
       if (result === "unconfirmed")
         return reject(response, 502, "git_host_revocation_unconfirmed");
       if (result === "absent")
@@ -516,12 +518,8 @@ export function createClientSessionHandler(
     const entry = { mode: "shared" as const, ...display };
     if (current.status === "rejected")
       return reply(401, { error: "login_required", details: entry });
-    return reply(200, {
-      ...entry,
-      username: current.account.username,
-      role: current.account.role,
-      management: describeManagementPermissions(current.account.role),
-    });
+    // 本人の名前・権限は管理の現在照会（/api/access/me）が所有し、ここでは返さない。
+    return reply(200, entry);
   };
   return Object.freeze({
     handle,

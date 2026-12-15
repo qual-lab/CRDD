@@ -2,7 +2,7 @@
 
 状態: v0.22.0更新候補（公開済みの基準版: v0.21.0）
 担当責任者: Qual-Lab
-最終更新日: 2026-10-12
+最終更新日: 2026-12-15
 工程規則: [IA](../23_IA.md)
 
 ## 1. 何を分かりやすくするか
@@ -62,7 +62,7 @@ UXごとのIA分析
 | [IA-000014](Definitions/IA-000014/ia_definition.md) | 受け渡す情報・Task・結果・帰還 | `UX-000019`、`UX-000021`、`UX-000024` |
 | [IA-000015](Definitions/IA-000015/ia_definition.md) | 準拠・改ざん有無・配布者・導入判断の基準 | `UX-000020`、`UX-000031` |
 | [IA-000016](Definitions/IA-000016/ia_definition.md) | 変更・指摘・是正・試験・品質 | `UX-000023`、`UX-000026`、`UX-000029` |
-| [IA-000017](Definitions/IA-000017/ia_definition.md) | 外部送信先・目的・分類・同意・候補 | `UX-000024` |
+| [IA-000017](Definitions/IA-000017/ia_definition.md) | 外部送信先・目的・分類・許可・候補 | `UX-000024` |
 | [IA-000018](Definitions/IA-000018/ia_definition.md) | 物語・構造・図・引き渡す意図 | `UX-000027`、`UX-000028` |
 | [IA-000019](Definitions/IA-000019/ia_definition.md) | 公式素材・由来・権利・用途 | `UX-000030` |
 | [IA-000020](Definitions/IA-000020/ia_definition.md) | 実行基盤の故障箇所と利用可能範囲 | `UX-000008` |

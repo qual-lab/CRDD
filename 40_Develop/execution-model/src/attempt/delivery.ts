@@ -51,11 +51,10 @@ import {
   canCancelSavedWorkAttempt,
   cancelWorkAttempt,
   canDeliverSavedWorkAttempt,
-  isInitialDelivery,
   resumeWorkAttempt,
-  type SavedDeliveryMode,
   stopWorkAttemptReview,
 } from "./transition.ts";
+import type { WorkRequester } from "./types.ts";
 
 type Store = ReturnType<typeof observeWorkStore>;
 type WorkPublication = ReturnType<typeof trackWorkPublication>;
@@ -81,49 +80,13 @@ type DeliveryWrite<T, R extends string> = (
   publication: WorkPublication,
 ) => DeliveryOutcome<T, R>;
 
-/** 停止確認済みの同じAttemptを再受付する。新しいAttemptや起動権限を作らない。 @trace ARCH-000008 */
-export function resumePausedWork(
-  store: Store,
-  input: QueueItem & Readonly<{ workspaceId: string }>,
-  revalidate: () => boolean,
-) {
-  return deliverSavedAttempt(store, input, revalidate, "resume");
-}
-
-/** 保存済みで未引渡しのAttemptだけを元のQueueへ登録する。 @trace ARCH-000008 */
-export function redeliverAcceptedWork(
-  store: Store,
-  input: QueueItem & Readonly<{ workspaceId: string }>,
-  revalidate: () => boolean,
-) {
-  return deliverSavedAttempt(store, input, revalidate, "redeliver");
-}
-
 /** 停止済みの再開と、保存済み待機の再搬送を同じ排他内で選ぶ。 @trace ARCH-000008 */
 export function continueWorkAttempt(
   store: Store,
   input: QueueItem & Readonly<{ workspaceId: string }>,
   revalidate: () => boolean,
-  objective?: ObjectiveCoordination,
   expectedLaunchGeneration?: string,
-) {
-  return deliverSavedAttempt(
-    store,
-    input,
-    revalidate,
-    "continue",
-    objective,
-    expectedLaunchGeneration,
-  );
-}
-
-function deliverSavedAttempt(
-  store: Store,
-  input: QueueItem & Readonly<{ workspaceId: string }>,
-  revalidate: () => boolean,
-  mode: SavedDeliveryMode,
-  objective?: ObjectiveCoordination,
-  expectedLaunchGeneration?: string,
+  requester?: WorkRequester,
 ) {
   return withWorkspaceAttempt(
     store,
@@ -135,9 +98,8 @@ function deliverSavedAttempt(
         input,
         check,
         publication,
-        mode,
-        objective,
         expectedLaunchGeneration,
+        requester,
       ),
   );
 }
@@ -266,7 +228,7 @@ export function cancelWaitingWork(
           absent(file)
         )
           return blocked("attempt_missing");
-        const membership = loadTask(file, taskId).task.objectiveId;
+        const membership = loadTask(file, taskId, store).task.objectiveId;
         if (!current()) throw Error("work_cancel_unconfirmed");
         const acquired = acquireWorkOwnerLock(store, taskId, membership);
         if (acquired.status !== "acquired")
@@ -288,7 +250,7 @@ export function cancelWaitingWork(
             cancelUnpublishedWorkMember(store, membership, check);
           if (!check() || !absent(`${file}.pending`))
             throw Error("work_cancel_unconfirmed");
-          const { task, bytes } = loadTask(file, taskId);
+          const { task, bytes } = loadTask(file, taskId, store);
           const attempt = task.attempts.find((entry) => entry.id === attemptId);
           const coordination =
             expectedObjective ??
@@ -310,7 +272,7 @@ export function cancelWaitingWork(
               task,
               attemptId,
               attempt.reviewResume.wait.decisionId,
-              attempt.reviewResume.wait.respondentPrincipalId,
+              attempt.requester.principalId,
               check,
             )
           )
@@ -424,7 +386,7 @@ export function stopWorkReview(
         );
       if (!current()) return unavailable();
       if (absent(file)) return absent(pending) ? wrong : unavailable();
-      const membership = loadTask(file, taskId).task.objectiveId;
+      const membership = loadTask(file, taskId, store).task.objectiveId;
       const scoped = withWorkScope(
         store,
         workOwnerLockName(taskId, membership),
@@ -433,7 +395,7 @@ export function stopWorkReview(
           if (!check()) return unavailable();
           if (membership !== null)
             cancelUnpublishedWorkMember(store, membership, check);
-          const checkedTask = loadTask(file, taskId);
+          const checkedTask = loadTask(file, taskId, store);
           const { task, bytes } = checkedTask;
           const attempt = task.attempts.find(({ id }) => id === attemptId);
           if (
@@ -470,9 +432,11 @@ export function stopWorkReview(
           let stoppedAt: string;
           const replay = !absent(pending);
           if (replay) {
-            const pendingAttempt = loadTask(pending, taskId).task.attempts.find(
-              ({ id }) => id === attemptId,
-            );
+            const pendingAttempt = loadTask(
+              pending,
+              taskId,
+              store,
+            ).task.attempts.find(({ id }) => id === attemptId);
             if (pendingAttempt?.reviewStop?.decisionId !== basis.decisionId)
               return unavailable();
             stoppedAt = pendingAttempt.reviewStop.stoppedAt;
@@ -548,6 +512,8 @@ export function resumeWorkReview(
   basis: Readonly<{
     decisionId: string;
     respondentPrincipalId: string;
+    /** 適用者。停止した試行（起動済み）の開始者をこの本人へ置き換える。 */
+    requester: WorkRequester;
     launchGeneration: string;
     coordination?: ObjectiveCoordination;
   }>,
@@ -572,7 +538,7 @@ export function resumeWorkReview(
       const pending = `${file}.pending`;
       if (!current()) return unavailable();
       if (absent(file)) return absent(pending) ? wrong : unavailable();
-      const membership = loadTask(file, taskId).task.objectiveId;
+      const membership = loadTask(file, taskId, store).task.objectiveId;
       const scoped = withWorkScope(
         store,
         workOwnerLockName(taskId, membership),
@@ -581,7 +547,7 @@ export function resumeWorkReview(
           if (!check()) return unavailable();
           if (membership !== null)
             cancelUnpublishedWorkMember(store, membership, check);
-          let checked = loadTask(file, taskId);
+          let checked = loadTask(file, taskId, store);
           const attempt = checked.task.attempts.find(
             ({ id }) => id === attemptId,
           );
@@ -625,7 +591,7 @@ export function resumeWorkReview(
             if (absent(pending))
               publication.write(file, checked.bytes, next, check);
             else publication.finish(file, checked.bytes, next, check);
-            checked = loadTask(file, taskId);
+            checked = loadTask(file, taskId, store);
           };
           if (attempt.state === "paused") {
             if (!attempt.reviewWait || !initialRecoveryClear(attempt))
@@ -641,13 +607,14 @@ export function resumeWorkReview(
               )
             )
               return wrong;
-            publishTask(
-              resumeWorkAttempt(attempt, {
+            publishTask({
+              ...resumeWorkAttempt(attempt, {
                 wait,
                 previousLaunchGeneration: basis.launchGeneration,
                 ready: !target,
               }),
-            );
+              requester: basis.requester,
+            });
           } else if (attempt.state !== "accepted" || !attempt.reviewResume)
             return wrong;
           const prepared = checked.task.attempts.find(
@@ -755,26 +722,21 @@ function deliverWorkspaceAttempt(
   input: QueueItem & Readonly<{ workspaceId: string }>,
   revalidate: () => boolean,
   publication: WorkPublication,
-  mode: SavedDeliveryMode,
-  expectedObjective?: ObjectiveCoordination,
   expectedLaunchGeneration?: string,
+  /** 継続判断の適用者。停止した試行（起動済みを含む）の開始者をこの本人へ置き換える。 */
+  requester?: WorkRequester,
 ) {
   const { taskId, attemptId, workspaceId } = input;
   const item = { taskId, attemptId };
   const target = { ...item, workspaceId };
-  const wrongState =
-    mode === "continue"
-      ? "attempt_not_resumable"
-      : mode === "resume"
-        ? "attempt_not_paused"
-        : "attempt_not_accepted";
+  const wrongState = "attempt_not_resumable";
   let publicationAttempted = false;
   let unreleased: LockReference | undefined;
   try {
     if (absent(store.queueFile) || !absent(`${store.queueFile}.pending`))
       return blocked("storage_unavailable");
     const file = store.taskFile(taskId);
-    const membership = loadTask(file, taskId).task.objectiveId;
+    const membership = loadTask(file, taskId, store).task.objectiveId;
     if (!revalidate() || !store.check()) return blocked("storage_unavailable");
     const acquired = acquireWorkOwnerLock(store, taskId, membership);
     if (acquired.status !== "acquired")
@@ -789,8 +751,6 @@ function deliverWorkspaceAttempt(
     const { lock } = acquired;
     let refusal:
       | "membership_changed"
-      | "attempt_not_paused"
-      | "attempt_not_accepted"
       | "attempt_not_resumable"
       | "objective_inactive"
       | null = null;
@@ -803,18 +763,11 @@ function deliverWorkspaceAttempt(
         cancelUnpublishedWorkMember(store, membership, check);
       if (!check() || !absent(`${file}.pending`))
         throw new Error("work_resume_unconfirmed");
-      const { task, bytes } = loadTask(file, taskId);
+      const { task, bytes } = loadTask(file, taskId, store);
       const attempt = task.attempts.find((a) => a.id === attemptId);
       if (task.objectiveId !== membership) refusal = "membership_changed";
-      else if (
-        mode === "continue" &&
-        (expectedObjective
-          ? membership !== expectedObjective.objectiveId ||
-            workspaceId !== expectedObjective.workspaceId ||
-            attempt?.origin !== "objective" ||
-            !sameWorkItem(attempt.coordination, expectedObjective.first)
-          : attempt?.origin === "objective")
-      )
+      // 調停の試行は調停の継続だけが再搬送し、ここでは扱わない。
+      else if (attempt?.origin === "objective")
         refusal = "attempt_not_resumable";
       else if (
         !attempt ||
@@ -824,7 +777,7 @@ function deliverWorkspaceAttempt(
         (expectedLaunchGeneration !== undefined &&
           (attempt.launchGeneration !== expectedLaunchGeneration ||
             attempt.state !== "paused")) ||
-        !canDeliverSavedWorkAttempt(attempt, mode)
+        !canDeliverSavedWorkAttempt(attempt)
       )
         refusal = wrongState;
       else {
@@ -833,25 +786,9 @@ function deliverWorkspaceAttempt(
           if (!absent(`${objectiveFile}.pending`))
             throw new Error("objective_pending");
           const { objective } = loadObjective(objectiveFile, membership);
-          if (attempt.origin === "objective")
-            readIndexedWorkGraph(store, objective);
           if (!objective.taskIds.includes(taskId))
             refusal = "membership_changed";
-          else if (expectedObjective && objective.state !== "running")
-            refusal = "objective_inactive";
-          else if (
-            attempt.origin === "objective"
-              ? (objective.state !== "running" &&
-                  objective.state !== "paused" &&
-                  !(
-                    isInitialDelivery(attempt, mode) &&
-                    objective.state === "waiting" &&
-                    sameWorkItem(objective.first, item)
-                  )) ||
-                objective.workspaceId !== workspaceId ||
-                !sameWorkItem(objective.first, attempt.coordination)
-              : objective.state !== "idle" && objective.state !== "ended"
-          )
+          else if (objective.state !== "idle" && objective.state !== "ended")
             refusal = "objective_inactive";
         } else if (attempt.origin !== "task") refusal = "membership_changed";
         if (!refusal) {
@@ -865,7 +802,12 @@ function deliverWorkspaceAttempt(
               {
                 ...task,
                 attempts: task.attempts.map((a) =>
-                  a === attempt ? resumeWorkAttempt(attempt) : a,
+                  a === attempt
+                    ? {
+                        ...resumeWorkAttempt(attempt),
+                        ...(requester && { requester }),
+                      }
+                    : a,
                 ),
               },
               check,

@@ -20,6 +20,7 @@ import {
 } from "../store/codec.ts";
 import {
   executionStorageRoot,
+  workDefinitionLocations,
   isWorkspaceId,
   isWorkUuid,
 } from "../store/layout.ts";
@@ -761,14 +762,10 @@ function accessHostRecord(
 }
 
 function readOriginalWorkLaunch(root: string, owner: WorkLaunchIdentity) {
-  const file = path.join(
-    executionStorageRoot(root),
-    "works",
-    "tasks",
-    `${owner.taskId}.json`,
-  );
+  const locations = workDefinitionLocations(root);
+  const file = locations.taskFile(owner.taskId);
   if (!absent(`${file}.pending`)) return null;
-  const { task } = loadTask(file, owner.taskId);
+  const { task } = loadTask(file, owner.taskId, locations);
   if (!absent(`${file}.pending`)) return null;
   const attempt = task.attempts.find(
     (attempt) =>

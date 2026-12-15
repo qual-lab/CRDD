@@ -189,8 +189,7 @@ export function inspectDocumentRepository(
     ).result;
   }
 
-  const { resolveLocalTarget, resolveLinkWithFixedHistory } =
-    createDocumentReferenceReader(root, repositoryMode, add);
+  const { resolveLocalTarget } = createDocumentReferenceReader(root);
 
   const discovery = observeProjectFiles(
     {
@@ -370,7 +369,11 @@ export function inspectDocumentRepository(
       path: relative(source),
       content: read(source),
     }).result.links) {
-      const record = resolveLinkWithFixedHistory(source, link.target);
+      const record: LinkRecord = {
+        source,
+        raw: link.target,
+        ...resolveLocalTarget(source, link.target),
+      };
       if (link.historical === null) {
         linkRecords.push(record);
         continue;
@@ -378,9 +381,7 @@ export function inspectDocumentRepository(
       linkRecords.push({
         ...record,
         historicalAnnotation:
-          link.historical === "declared" && !record.fixedHistoricalReference
-            ? "accepted"
-            : "invalid",
+          link.historical === "declared" ? "accepted" : "invalid",
       });
     }
   }

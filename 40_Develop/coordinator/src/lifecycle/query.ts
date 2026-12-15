@@ -1,5 +1,5 @@
 /**
- * 回復記録と実行活動の読取り専用照会を所有する。
+ * 回復記録とAI履歴の読取り専用照会を所有する。
  *
  * @responsibility 認可を確認した対象を回復記録または独立した履歴の読取りへ接続する。
  * @trace ARCH-000004
@@ -7,10 +7,10 @@
  * @trace ARCH-000008
  */
 
-import { createHash } from "node:crypto";
 import { types } from "node:util";
 import {
   type Execution,
+  getGroup,
   listExecutions,
 } from "@qual-lab/crdd-execution-intelligence";
 import {
@@ -22,22 +22,21 @@ import {
   readWorkHostRecovery,
   readWorkWriteRecovery,
 } from "@qual-lab/crdd-execution-model";
-import { resolveVerifiedRepositoryRoot } from "@qual-lab/crdd-version-control";
+import { observeEnvironmentRoot } from "./capability.ts";
 import {
   borrowCoordinatorRecoveryRepository,
   getExecutionIntelligenceStore,
   recoveryStorageInput,
 } from "./host.ts";
 import type {
-  ActivityRepository,
-  ActivitySource,
-  ExecutionActivityEvent,
-  ExecutionActivityObservation,
-  ExecutionActivityRequest,
+  AiHistoryAttempt,
+  AiHistoryPage,
+  AiHistoryQuery,
+  AiHistoryStage,
+  RepositoryEnvironment,
 } from "./types.ts";
 import {
   readExecutionCancellation,
-  snapshotPlainArray,
   snapshotPlainRecord,
 } from "./validation.ts";
 
@@ -74,7 +73,6 @@ type RecoveryReadRetention = Pick<
 
 /** 現在の保存記録の照会結果。実資源の存在確認や回復完了とは独立する。 */
 export type RecoveryObservation = {
-  readonly contract: "crdd-coordinator/recovery-observation/v2";
   readonly status: "blocked" | "completed";
   readonly reason: string;
   readonly recoveryId: string;
@@ -125,7 +123,7 @@ export type RecoveryObservation = {
           cleanupConfirmed: boolean;
         }> | null;
         kind: "docker_task";
-        lease: "held" | "released" | "unknown";
+        lease: "held" | "released";
         attempt?: { taskId: string; attemptId: string; workspaceId: string };
         hostCleanup: "confirmed" | "not_requested" | "pending" | "unknown";
         resources:
@@ -281,7 +279,7 @@ function projectRecoveryRecord(
  * 元の回復参照に一致する現在の保存記録だけを照会する。
  * @responsibility 不一致、観測不能、保存時点の観測を分離する。
  * @trace ARCH-000008
- * @input exact回復ID、現在RepositoryのCapability、取消Signal。
+ * @input exact回復ID、現在Repositoryのリポジトリ環境、取消Signal。
  * @returns recorded／not_recorded／unknown。Docker資源の現在状態は観測しない。
  * @precondition 信頼した入口が現在Repositoryの読取りを許可している。
  * @postcondition 照会から回復・再起動・初期化・清掃を発行しない。
@@ -338,7 +336,6 @@ export function readRecordedRecovery(
     dispatch?: DockerTaskObservation["dispatch"],
   ) => {
     const observation = {
-      contract: "crdd-coordinator/recovery-observation/v2" as const,
       status:
         observationState === "unknown"
           ? ("blocked" as const)
@@ -508,582 +505,289 @@ export function readRecordedRecovery(
   }
 }
 
-/**
- * 今回要求をI/O前に固定する。
- * @responsibility 未知fieldと不正対象を拒否しRoot能力を複製しない。
- * @trace ARCH-000004
- * @input 未信頼の要求。
- * @returns 検査済み要求。
- * @precondition 呼出側が今回要求の内容認可を済ませた同ProcessのConsumerである。
- * @postcondition 観測不能を成功へ変換せず、確認した出所だけを保持する。
- * @effect N/A: 値検査だけ。
- * @failure 不正・重複ID・異Project・空集合は固定例外。
- * @invariant 初期化・Task実行・回復・認可発行を行わない。
- * @boundary 実保存Ownerと活動読取りConsumer。
- * @security 資格、内部Pathと保存Bindingを公開しない。
- * @concurrency 一要求の観測だけを返し、共有Cacheや固定Snapshotを作らない。
- */
-function inspectActivityRequest(
-  input: ExecutionActivityRequest,
-): ExecutionActivityRequest {
-  if (!input || typeof input !== "object" || types.isProxy(input))
-    throw new Error("runtime_activity_input_invalid");
-  const record = snapshotPlainRecord(
-    input,
-    new Set(
-      Object.hasOwn(input, "cursor")
-        ? ["projectId", "repositories", "limit", "cursor"]
-        : ["projectId", "repositories", "limit"],
-    ),
-  );
-  const entries = snapshotPlainArray(record?.repositories, 10000);
-  if (
-    !record ||
-    typeof record.projectId !== "string" ||
-    !isResourceId(record.projectId) ||
-    !Number.isInteger(record.limit) ||
-    Number(record.limit) < 1 ||
-    Number(record.limit) > 50 ||
-    entries.status !== "ok" ||
-    entries.value.length === 0 ||
-    (Object.hasOwn(record, "cursor") &&
-      (typeof record.cursor !== "string" ||
-        !/^[A-Za-z0-9_-]{1,1024}$/u.test(record.cursor)))
-  )
-    throw new Error("runtime_activity_input_invalid");
-  const repositories: ActivityRepository[] = [];
-  const ids = new Set<string>();
-  for (const raw of entries.value) {
-    const entry = snapshotPlainRecord(
-      raw,
-      new Set(["projectId", "repositoryId", "root"]),
-    );
-    if (
-      !entry ||
-      entry.projectId !== record.projectId ||
-      typeof entry.repositoryId !== "string" ||
-      !isResourceId(entry.repositoryId) ||
-      ids.has(entry.repositoryId) ||
-      !entry.root ||
-      typeof entry.root !== "object" ||
-      types.isProxy(entry.root)
-    )
-      throw new Error("runtime_activity_input_invalid");
-    ids.add(entry.repositoryId);
-    repositories.push(
-      Object.freeze({
-        projectId: record.projectId,
-        repositoryId: entry.repositoryId,
-        root: entry.root as ActivityRepository["root"],
-      }),
-    );
-  }
-  repositories.sort((a, b) =>
-    a.repositoryId < b.repositoryId
-      ? -1
-      : a.repositoryId > b.repositoryId
-        ? 1
-        : 0,
-  );
-  return Object.freeze({
-    projectId: record.projectId,
-    repositories: Object.freeze(repositories),
-    limit: Number(record.limit),
-    ...(typeof record.cursor === "string" ? { cursor: record.cursor } : {}),
-  });
-}
+const AI_HISTORY_EARLIEST = "0001-01-01T00:00:00.000Z";
+const AI_HISTORY_LATEST = "9999-12-31T23:59:59.999Z";
+const CODE = /^[a-z][a-z0-9_]{0,127}$/u;
+const LABEL = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,255}$/u;
 
-/**
- * 実Eventを非秘密の活動要約へ投影する。
- * @responsibility 既存Workbench投影を活動Ownerへ移す。
- * @trace ARCH-000004
- * @input 検査済みEventと認可済みRepository ID。
- * @returns 固定Event要約。
- * @precondition 呼出側が今回要求の内容認可を済ませた同ProcessのConsumerである。
- * @postcondition 観測不能を成功へ変換せず、確認した出所だけを保持する。
- * @effect N/A: メモリ投影だけ。
- * @failure 対象、観測、終端情報の不整合では固定例外。読取り側はその活動一覧を観測不能として返す。
- * @invariant 初期化・Task実行・回復・認可発行を行わない。
- * @boundary 実保存Ownerと活動読取りConsumer。
- * @security 資格、内部Pathと保存Bindingを公開しない。
- * @concurrency 一要求の観測だけを返し、共有Cacheや固定Snapshotを作らない。
- */
-function projectActivityEvent(
-  event: Execution,
-  repositoryId: string,
-): ExecutionActivityEvent {
-  const metadata = event.metadata;
-  if (
-    !metadata ||
-    (metadata.objectiveId !== null &&
-      (typeof metadata.objectiveId !== "string" ||
-        !isResourceId(metadata.objectiveId))) ||
-    ["taskId", "attemptId"].some(
-      (k) =>
-        typeof metadata[k] !== "string" || !isResourceId(metadata[k] as string),
-    )
-  )
-    throw Error("activity_execution_context_invalid");
-  const completion = event.completion;
-  if (
-    completion &&
-    (typeof completion.diagnostic?.cleanupConfirmed !== "boolean" ||
-      typeof completion.diagnostic?.manualRecoveryRequired !== "boolean")
-  )
-    throw Error("activity_execution_observation_invalid");
-  const taskStatus = completion?.diagnostic?.taskStatus;
-  const taskReason = completion?.diagnostic?.taskReason;
-  if (
-    completion &&
-    (typeof taskStatus !== "string" ||
-      !["completed", "blocked", "cancelled", "unknown"].includes(taskStatus) ||
-      typeof taskReason !== "string" ||
-      taskReason.length === 0)
-  )
-    throw Error("activity_task_settlement_not_observed");
-  return Object.freeze({
-    repositoryId,
-    eventId: `execution-${createHash("sha256").update(event.executionId).digest("hex")}`,
-    occurredAt: completion?.endedAt ?? event.startedAt,
-    objectiveId: metadata.objectiveId,
-    taskId: metadata.taskId as string,
-    attemptId: metadata.attemptId as string,
-    status:
-      (taskStatus as
-        | "completed"
-        | "blocked"
-        | "cancelled"
-        | "unknown"
-        | undefined) ?? "unknown",
-    reason:
-      typeof taskReason === "string"
-        ? taskReason
-        : "execution_completion_not_observed",
-    cleanupConfirmed: completion?.diagnostic?.cleanupConfirmed === true,
-    manualRecoveryRequired:
-      completion?.diagnostic?.manualRecoveryRequired === true,
-  });
+function observedText(value: unknown): string | null {
+  if (!value || typeof value !== "object") return null;
+  const observation = value as { state?: unknown; value?: unknown };
+  return observation.state === "observed" &&
+    typeof observation.value === "string" &&
+    LABEL.test(observation.value)
+    ? observation.value
+    : null;
 }
-
-/** 履歴はSnapshotとは別の正本から読む。旧状態や現在HEADの版を条件にしない。 */
-function readActivityEvents(
-  repository: ActivityRepository,
-  projectId: string,
-): readonly ExecutionActivityEvent[] | null {
-  try {
-    const store = getExecutionIntelligenceStore(repository.root, false);
-    if (!store) return [];
-    const history = listExecutions(store, {
-      application: "CRDD",
-      operation: "task_attempt",
-      metadata: { projectId },
-      limit: 10_000,
-    });
-    return history.status === "completed"
-      ? history.value.executions.map((event) =>
-          projectActivityEvent(event, repository.repositoryId),
-        )
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * 認可済みRepositoryの活動を実保存から読む。
- * @responsibility 既存EI履歴を全対象から読み、現在の試行状態は専用照会に委ねる。
- * @trace ARCH-000004
- * @input 内容認可済み短命要求と任意の取消Signal。
- * @returns 閉じた活動観測。
- * @precondition 呼出側が今回要求の内容認可を済ませた同ProcessのConsumerである。
- * @postcondition 観測不能を成功へ変換せず、確認した出所だけを保持する。
- * @effect Root・配置・履歴の読取り。旧状態の読取りや保存・初期化なし。
- * @failure 開始前取消・入力・Cursor不正は例外。観測不能・競合は独立したunknown。
- * @invariant 初期化・Task実行・回復・認可発行を行わない。
- * @boundary 実保存Ownerと活動読取りConsumer。
- * @security 資格、内部Pathと保存Bindingを公開しない。
- * @concurrency 一要求の観測だけを返し、共有Cacheや固定Snapshotを作らない。
- */
-export async function queryActivity(
-  input: ExecutionActivityRequest,
-  signal?: AbortSignal,
-): Promise<ExecutionActivityObservation> {
-  if (signal?.aborted) throw new Error("runtime_activity_cancelled");
-  const request = inspectActivityRequest(input);
-  const targets = request.repositories.map((repository) => ({
-    repository,
-    root: resolveVerifiedRepositoryRoot(repository.root),
-  }));
-  if (request.cursor !== undefined && targets.some(({ root }) => root === null))
-    throw new Error("runtime_activity_cursor_invalid");
-  const sourceHash = deriveActivitySourceCorrelation(
-    request.projectId,
-    request.repositories,
-  );
-  const cursor = decodeActivityCursor(request.cursor, sourceHash);
-  const sources: ActivitySource[] = [];
-  let eventUnknown = false;
-  const events: ExecutionActivityEvent[] = [];
-  for (const { repository, root } of targets) {
-    sources.push({ repositoryId: repository.repositoryId });
-    if (root === null) {
-      eventUnknown = true;
-      continue;
-    }
-    const history = readActivityEvents(repository, request.projectId);
-    if (history === null) eventUnknown = true;
-    else for (const event of history) events.push(event);
-  }
-  if (new Set(events.map((event) => event.eventId)).size !== events.length)
-    eventUnknown = true;
-  const sorted = events.sort(compareActivityEventPositions);
-  const after =
-    cursor === null
-      ? sorted
-      : sorted.filter(
-          (event) =>
-            compareActivityEventPositions(event, {
-              occurredAt: cursor[0],
-              eventId: cursor[1],
-            }) > 0,
-        );
-  const page = eventUnknown ? [] : after.slice(0, request.limit);
-  const last = page.at(-1);
-  const result = parseExecutionActivityObservation({
-    projectId: request.projectId,
-    sources,
-    eventState: eventUnknown ? "unknown" : "observed",
-    eventReason: eventUnknown
-      ? "runtime_activity_events_unknown"
-      : "runtime_activity_events_observed",
-    events: page,
-    eventContinuation:
-      !eventUnknown && after.length > page.length && last
-        ? encodeActivityCursor(last, sourceHash)
-        : null,
-  });
-  if (result === null) throw new Error("runtime_activity_result_invalid");
-  return result;
-}
-
-/**
- * Projectと正規Sourceの相関Hashを導出する。
- * @responsibility 同じ認可済み対象集合のIDを一つに結合する。
- * @trace ARCH-000004
- * @input Project IDとRepository ID昇順のSource。
- * @returns 64桁のSHA-256相関値。
- * @precondition 同じ要求の検査済みProjectと正規Source集合を使う。
- * @postcondition 出所・ページ境界を推測せず結合する。
- * @effect N/A: 同期値計算だけ。
- * @failure 不正入力は呼出側の境界検査で拒否する。
- * @invariant Cursorを認可や保存Snapshotにしない。
- * @boundary 活動Readerと結果Validatorの内部共用。
- * @security Root・Path・資格を符号化しない。
- * @concurrency N/A: 局所値だけ。
- */
-export function deriveActivitySourceCorrelation(
-  projectId: string,
-  sources: readonly Pick<ActivitySource, "repositoryId">[],
-): string {
-  return createHash("sha256")
-    .update(
-      JSON.stringify([
-        projectId,
-        sources.map(({ repositoryId }) => repositoryId),
-      ]),
-    )
-    .digest("hex");
-}
-
-/**
- * 継続位置とSource相関を検査する。
- * @responsibility Source相関を認可へ変換せず不正・変更を明示拒否する。
- * @trace ARCH-000004
- * @input Cursor候補と今回の相関Hash。
- * @returns 時刻とEvent ID、または未指定のnull。
- * @precondition 呼出側が今回要求の内容認可を済ませた同ProcessのConsumerである。
- * @postcondition 観測不能を成功へ変換せず、確認した出所だけを保持する。
- * @effect N/A: 値解析だけ。
- * @failure 不正Cursor・Source不一致は固定例外。
- * @invariant 初期化・Task実行・回復・認可発行を行わない。
- * @boundary 実保存Ownerと活動読取りConsumer。
- * @security 資格、内部Pathと保存Bindingを公開しない。
- * @concurrency 一要求の観測だけを返し、共有Cacheや固定Snapshotを作らない。
- */
-export function decodeActivityCursor(
-  cursor: string | undefined,
-  sourceHash: string,
-): readonly [string, string] | null {
-  if (cursor === undefined) return null;
-  if (typeof cursor !== "string" || !/^[A-Za-z0-9_-]{1,1024}$/u.test(cursor))
-    throw new Error("runtime_activity_cursor_invalid");
-  let raw: unknown;
-  try {
-    raw = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
-  } catch {
-    throw new Error("runtime_activity_cursor_invalid");
-  }
-  const parsed = snapshotPlainArray(raw, 3);
-  if (
-    parsed.status !== "ok" ||
-    parsed.value.length !== 3 ||
-    typeof parsed.value[0] !== "string" ||
-    parsed.value[0].length === 0 ||
-    parsed.value[0].length > 64 ||
-    !Number.isFinite(Date.parse(parsed.value[0])) ||
-    typeof parsed.value[1] !== "string" ||
-    !/^execution-[0-9a-f]{64}$/u.test(parsed.value[1]) ||
-    parsed.value[2] !== sourceHash
-  )
-    throw new Error("runtime_activity_cursor_invalid");
-  return Object.freeze([parsed.value[0], parsed.value[1]]);
-}
-
-/**
- * 返却Page末尾を継続位置へ符号化する。
- * @responsibility 公開済み時刻・IDとSource相関を同じCursorへ閉じる。
- * @trace ARCH-000004
- * @input Page末尾Eventと同要求のSource Hash。
- * @returns URL安全な3要素Cursor。
- * @precondition 同じ要求の検査済みProjectと正規Source集合を使う。
- * @postcondition 出所・ページ境界を推測せず結合する。
- * @effect N/A: 同期値計算だけ。
- * @failure 不正入力は呼出側の境界検査で拒否する。
- * @invariant Cursorを認可や保存Snapshotにしない。
- * @boundary 活動Readerと結果Validatorの内部共用。
- * @security Root・Path・資格を符号化しない。
- * @concurrency N/A: 局所値だけ。
- */
-export function encodeActivityCursor(
-  event: Pick<ExecutionActivityEvent, "occurredAt" | "eventId">,
-  sourceHash: string,
-): string {
-  return Buffer.from(
-    JSON.stringify([event.occurredAt, event.eventId, sourceHash]),
-    "utf8",
-  ).toString("base64url");
-}
-
-/**
- * 活動位置を実時刻とEvent IDの降順で比較する。
- * @responsibility 表示順・ページ境界・Validatorへ同じ比較規則を提供する。
- * @trace ARCH-000004
- * @trace ARCH-000007
- * @input 検査済みの日時文字列とEvent IDを持つ二位置。
- * @returns leftが先なら負、同instant・同IDなら0、後なら正。
- * @precondition 両日時はDate.parse可能で、Event IDは既存形式である。
- * @postcondition 同instantの場合だけIDを第2キーにする。
- * @effect N/A: 同期値計算だけ。
- * @failure N/A: 検査済みprimitiveを比較する。
- * @invariant 元日時の文字列とEI保存値を変更しない。
- * @boundary 活動Reader・Cursor・Validatorの内部共用。
- * @security Path・資格・Authorityを扱わない。
- * @concurrency N/A: 局所値だけ。
- */
-export function compareActivityEventPositions(
-  left: Pick<ExecutionActivityEvent, "occurredAt" | "eventId">,
-  right: Pick<ExecutionActivityEvent, "occurredAt" | "eventId">,
-): number {
-  const time = Date.parse(right.occurredAt) - Date.parse(left.occurredAt);
-  return (
-    time ||
-    (left.eventId < right.eventId ? 1 : left.eventId > right.eventId ? -1 : 0)
-  );
-}
-
-/**
- * 活動観測を所有済みの固定結果へ変換する。
- *
- * @responsibility Reader由来の参照を公開せず、許可した値だけを取得して固定する。
- * @trace ARCH-000004
- * @trace ARCH-000007
- * @input value: 未信頼の活動観測。
- * @returns 所有済みの固定観測、契約不正ならnull。
- * @precondition 入力の型・Property取得・列挙を信頼しない。
- * @postcondition 入力の後続変更は返却結果へ影響しない。
- * @effect N/A: Proxyとaccessorを実行せず値を取得する。
- * @failure 不正Property、状態相関、列挙語彙または観測型はnull。
- * @invariant unknownを空成功へ変更しない。
- * @boundary Reader出力とHTTP／MCP公開結果の境界。
- * @security 余剰Property、Proxy、accessorと暗黙文字列化を拒否する。
- * @concurrency 同期取得した所有Snapshotだけを公開する。
- */
-export function parseExecutionActivityObservation(
-  value: unknown,
-): ExecutionActivityObservation | null {
-  const record = snapshotPlainRecord(
-    value,
-    new Set([
-      "projectId",
-      "eventState",
-      "eventReason",
-      "events",
-      "eventContinuation",
-      "sources",
-    ]),
-  );
-  if (
-    !record ||
-    typeof record.projectId !== "string" ||
-    !isResourceId(record.projectId) ||
-    (record.eventState !== "observed" && record.eventState !== "unknown") ||
-    record.eventReason !== `runtime_activity_events_${record.eventState}` ||
-    (record.eventContinuation !== null &&
-      (typeof record.eventContinuation !== "string" ||
-        !/^[A-Za-z0-9_-]{1,1024}$/u.test(record.eventContinuation))) ||
-    (record.eventState === "unknown" && record.eventContinuation !== null)
-  )
-    return null;
-  const sources = parseActivitySources(record.sources);
-  if (sources === null) return null;
-  const sourceIds = new Set(sources.map((source) => source.repositoryId));
-  const rawEvents = snapshotPlainArray(record.events, Number.MAX_SAFE_INTEGER);
-  if (rawEvents.status !== "ok") return null;
-  if (record.eventState === "unknown" && rawEvents.value.length !== 0)
-    return null;
-  const events: ExecutionActivityEvent[] = [];
-  const eventIds = new Set<string>();
-  for (const raw of rawEvents.value) {
-    const event = parseExecutionEvent(raw);
-    if (
-      event === null ||
-      !sourceIds.has(event.repositoryId) ||
-      eventIds.has(event.eventId)
-    )
-      return null;
-    const previous = events.at(-1);
-    if (previous && compareActivityEventPositions(previous, event) > 0)
-      return null;
-    eventIds.add(event.eventId);
-    events.push(event);
-  }
-  if (record.eventContinuation !== null) {
-    const last = events.at(-1);
-    if (last === undefined) return null;
-    try {
-      const correlation = deriveActivitySourceCorrelation(
-        record.projectId,
-        sources,
-      );
-      const decoded = decodeActivityCursor(
-        record.eventContinuation,
-        correlation,
-      );
-      if (
-        decoded === null ||
-        decoded[0] !== last.occurredAt ||
-        decoded[1] !== last.eventId ||
-        record.eventContinuation !== encodeActivityCursor(last, correlation)
-      )
-        return null;
-    } catch {
-      return null;
-    }
-  }
-  return Object.freeze({
-    projectId: record.projectId,
-    sources,
-    eventState: record.eventState,
-    eventReason: record.eventReason,
-    events: Object.freeze(events),
-    eventContinuation: record.eventContinuation,
-  });
-}
-
-/**
- * Runtime Event要約を所有済みの固定値へ変換する。
- *
- * @responsibility Event要約のProperty、Identity、時刻、状態および真偽値を閉じたSchemaで検査する。
- * @trace ARCH-000004
- * @trace ARCH-000007
- * @input valueにEvent要約候補を受け取る。
- * @returns 適合する場合は所有済みの固定Event要約、不正ならnull。
- * @precondition valueを信頼済みObjectと仮定しない。
- * @postcondition 余剰Propertyのない安全なEvent要約だけを受理する。
- * @effect N/A: 値を観測するだけである。
- * @failure 不正値はnullで拒否する。
- * @invariant Event時刻と結果を補正しない。
- * @boundary Remote JSONとCoordinator Event投影の境界。
- * @security 任意Objectまたは生Provider情報を透過しない。
- * @concurrency N/A: 共有状態を持たない同期処理である。
- */
-function parseExecutionEvent(value: unknown): ExecutionActivityEvent | null {
-  const record = snapshotPlainRecord(
-    value,
-    new Set([
-      "repositoryId",
-      "eventId",
-      "occurredAt",
-      "objectiveId",
-      "taskId",
-      "attemptId",
-      "status",
-      "reason",
-      "cleanupConfirmed",
-      "manualRecoveryRequired",
-    ]),
-  );
-  if (!record) return null;
-  const valid =
-    typeof record.repositoryId === "string" &&
-    isResourceId(record.repositoryId) &&
-    typeof record.eventId === "string" &&
-    /^execution-[0-9a-f]{64}$/u.test(record.eventId) &&
-    typeof record.occurredAt === "string" &&
-    record.occurredAt.length > 0 &&
-    record.occurredAt.length <= 64 &&
-    Number.isFinite(Date.parse(record.occurredAt)) &&
-    (record.objectiveId === null ||
-      (typeof record.objectiveId === "string" &&
-        isResourceId(record.objectiveId))) &&
-    ["taskId", "attemptId"].every(
-      (key) =>
-        typeof record[key] === "string" && isResourceId(record[key] as string),
-    ) &&
-    typeof record.status === "string" &&
-    ["completed", "blocked", "cancelled", "unknown"].includes(record.status) &&
-    typeof record.reason === "string" &&
-    record.reason.length > 0 &&
-    record.reason.length <= 512 &&
-    typeof record.cleanupConfirmed === "boolean" &&
-    typeof record.manualRecoveryRequired === "boolean";
-  return valid
-    ? (Object.freeze({ ...record }) as ExecutionActivityEvent)
+function observedCount(value: unknown): number | null {
+  if (!value || typeof value !== "object") return null;
+  const observation = value as { state?: unknown; value?: unknown };
+  return observation.state === "observed" &&
+    typeof observation.value === "number" &&
+    Number.isSafeInteger(observation.value) &&
+    observation.value >= 0
+    ? observation.value
     : null;
 }
 
 /**
- * 観測出所を正規の所有配列へ固定する。
- * @responsibility 一意なRepository ID順とGit改訂の既知・不明を検査する。
+ * EIの実行一件をAI履歴の一段へ投影する。分類済みの値・ID・数値以外を捨てる。
  * @trace ARCH-000004
- * @input 未信頼のSource配列。
- * @returns 検査済みSource配列またはnull。
- * @precondition N/A: 任意値を検査する。
- * @postcondition 入力の後続変更が返却値へ影響しない。
- * @effect N/A: 同期値検査のみ。
- * @failure 重複・順序差・余分Property・不正改訂はnull。
- * @invariant null改訂を既知値へ補完しない。
- * @boundary Reader出力と公開観測。
- * @security Root・Path・資格を受理しない。
- * @concurrency N/A: 局所値のみ。
+ * @failure Coordinatorが記録した形でない場合は例外。読取り側は観測不能として返す。
+ * @security 自由記述の診断・理由文・Path・資格を返さない。
  */
-function parseActivitySources(
-  value: unknown,
-): readonly ActivitySource[] | null {
-  const raw = snapshotPlainArray(value, Number.MAX_SAFE_INTEGER);
-  if (raw.status !== "ok" || raw.value.length === 0) return null;
-  const sources: ActivitySource[] = [];
-  for (const entry of raw.value) {
-    const previous = sources.at(-1);
-    const source = snapshotPlainRecord(entry, new Set(["repositoryId"]));
-    if (
-      !source ||
-      typeof source.repositoryId !== "string" ||
-      !isResourceId(source.repositoryId) ||
-      (previous !== undefined && previous.repositoryId >= source.repositoryId)
-    )
-      return null;
-    sources.push(Object.freeze({ repositoryId: source.repositoryId }));
+function projectAiHistoryStage(execution: Execution): AiHistoryStage {
+  const metadata = execution.metadata;
+  const role = execution.role;
+  if (
+    !metadata ||
+    (role !== "executor" && role !== "reviewer") ||
+    typeof metadata.attemptId !== "string" ||
+    !isResourceId(metadata.attemptId) ||
+    execution.groupId !== metadata.attemptId ||
+    typeof metadata.taskId !== "string" ||
+    !isResourceId(metadata.taskId) ||
+    (metadata.objectiveId !== null &&
+      (typeof metadata.objectiveId !== "string" ||
+        !isResourceId(metadata.objectiveId))) ||
+    typeof metadata.round !== "number" ||
+    !Number.isSafeInteger(metadata.round) ||
+    metadata.round < 0
+  )
+    throw new Error("ai_history_record_invalid");
+  const completion = execution.completion;
+  const cost = completion?.usage?.cost;
+  const failureCategory = completion?.outcome.failureCategory;
+  return Object.freeze({
+    stageId: execution.executionId,
+    attemptId: metadata.attemptId,
+    taskId: metadata.taskId,
+    objectiveId: metadata.objectiveId,
+    role,
+    round: metadata.round,
+    provider: observedText(execution.configuration?.provider),
+    model: observedText(execution.configuration?.model),
+    reasoningEffort: observedText(execution.configuration?.reasoningEffort),
+    startedAt: execution.startedAt,
+    endedAt: completion?.endedAt ?? null,
+    elapsedMs: observedCount(completion?.elapsedMs),
+    status: completion ? completion.outcome.status : "open",
+    failureCategory:
+      typeof failureCategory === "string" && CODE.test(failureCategory)
+        ? failureCategory
+        : null,
+    inputTokens: observedCount(completion?.usage?.inputTokens),
+    outputTokens: observedCount(completion?.usage?.outputTokens),
+    cacheReadTokens: observedCount(completion?.usage?.cacheReadTokens),
+    cacheWriteTokens: observedCount(completion?.usage?.cacheWriteTokens),
+    providerDurationMs: observedCount(completion?.providerDurationMs),
+    cost:
+      cost?.state === "observed" && LABEL.test(cost.value.unit)
+        ? Object.freeze({
+            amount: cost.value.amount,
+            unit: cost.value.unit,
+            kind: cost.value.kind,
+            source: cost.value.source,
+          })
+        : null,
+  });
+}
+
+/** 取消を確認し、Rootと記録先を観測する。記録先が未作成なら`null`。 */
+function readAiHistoryStore(
+  repository: RepositoryEnvironment,
+  signal: AbortSignal | undefined,
+) {
+  const cancellation = readExecutionCancellation(signal);
+  if (cancellation === null)
+    throw new Error("coordinator_execution_signal_invalid");
+  if (cancellation) throw new Error("ai_history_cancelled");
+  if (observeEnvironmentRoot(repository) === null)
+    throw new Error("ai_history_unavailable");
+  try {
+    return getExecutionIntelligenceStore(repository, false);
+  } catch {
+    throw new Error("ai_history_unavailable");
   }
-  return Object.freeze(sources);
+}
+
+/** 一覧の条件をI/O前に固定する。未知の項目・不正な値は拒否し、全件へ広げない。 */
+function inspectAiHistoryQuery(input: AiHistoryQuery): AiHistoryQuery {
+  if (!input || typeof input !== "object" || types.isProxy(input))
+    throw new Error("ai_history_query_invalid");
+  const keys = [
+    "limit",
+    "cursor",
+    "status",
+    "provider",
+    "model",
+    "role",
+    "from",
+    "to",
+  ];
+  const record = snapshotPlainRecord(
+    input,
+    new Set(keys.filter((key) => Object.hasOwn(input, key))),
+  );
+  const text = (value: unknown) =>
+    value === undefined || (typeof value === "string" && LABEL.test(value));
+  const time = (value: unknown) =>
+    value === undefined ||
+    (typeof value === "string" &&
+      /^\d{4}-\d\d-\d\dT/u.test(value) &&
+      Number.isFinite(Date.parse(value)));
+  if (
+    !record ||
+    !Number.isSafeInteger(record.limit) ||
+    Number(record.limit) < 1 ||
+    Number(record.limit) > 100 ||
+    !(
+      record.cursor === undefined ||
+      (typeof record.cursor === "string" &&
+        /^[A-Za-z0-9_-]{1,1024}$/u.test(record.cursor))
+    ) ||
+    !(
+      record.status === undefined ||
+      [
+        "open",
+        "completed",
+        "failed",
+        "blocked",
+        "cancelled",
+        "unknown",
+      ].includes(record.status as string)
+    ) ||
+    !(
+      record.role === undefined ||
+      record.role === "executor" ||
+      record.role === "reviewer"
+    ) ||
+    !text(record.provider) ||
+    !text(record.model) ||
+    !time(record.from) ||
+    !time(record.to) ||
+    (record.from !== undefined &&
+      record.to !== undefined &&
+      Date.parse(record.from as string) >= Date.parse(record.to as string))
+  )
+    throw new Error("ai_history_query_invalid");
+  return record as AiHistoryQuery;
+}
+
+/**
+ * 一リポジトリのAI履歴（AIの各段）を新しい順に一頁読む。
+ * @responsibility EIの記録を分類済みの値へ投影し、続きの位置を返す。
+ * @trace ARCH-000004
+ * @trace ARCH-000007
+ * @input 呼出側が現在の読取り認可を確認したリポジトリ環境と一覧の条件。
+ * @returns 一頁と続きの位置。記録先が未作成なら空の一頁。
+ * @precondition 呼出側が今回要求の内容認可を済ませた同ProcessのConsumerである。
+ * @effect 記録の読取りだけ。保存領域を作らず、記録を変更しない。
+ * @failure 条件・cursorの不正は`ai_history_query_invalid`、取消は`ai_history_cancelled`、観測不能は`ai_history_unavailable`。
+ * @invariant 複数リポジトリを合成しない。記録された情報は現在の実行を許可しない。
+ * @security 自由記述の診断・Path・資格を返さない。
+ * @concurrency 一要求の観測だけを返し、共有Cacheを作らない。
+ */
+export function listAiHistory(
+  repository: RepositoryEnvironment,
+  input: AiHistoryQuery,
+  signal?: AbortSignal,
+): AiHistoryPage {
+  const query = inspectAiHistoryQuery(input);
+  const store = readAiHistoryStore(repository, signal);
+  if (!store) return Object.freeze({ stages: [], nextCursor: null });
+  const found = listExecutions(store, {
+    application: "CRDD",
+    operation: "task_stage",
+    limit: query.limit,
+    ...(query.cursor !== undefined && { cursor: query.cursor }),
+    ...(query.status !== undefined && { status: query.status }),
+    ...(query.provider !== undefined && { provider: query.provider }),
+    ...(query.model !== undefined && { model: query.model }),
+    ...(query.role !== undefined && { role: query.role }),
+    ...((query.from !== undefined || query.to !== undefined) && {
+      period: {
+        fromInclusive: query.from ?? AI_HISTORY_EARLIEST,
+        toExclusive: query.to ?? AI_HISTORY_LATEST,
+      },
+    }),
+  });
+  if (found.status !== "completed")
+    throw new Error(
+      found.reason === "query_invalid"
+        ? "ai_history_query_invalid"
+        : "ai_history_unavailable",
+    );
+  try {
+    return Object.freeze({
+      stages: Object.freeze(found.value.executions.map(projectAiHistoryStage)),
+      nextCursor: found.value.nextCursor,
+    });
+  } catch {
+    throw new Error("ai_history_unavailable");
+  }
+}
+
+/**
+ * 一試行のAI履歴（Groupと全段）を読む。
+ * @trace ARCH-000004
+ * @trace ARCH-000007
+ * @returns 記録が無ければnull。段は開始時刻の古い順。
+ * @effect 記録の読取りだけ。
+ * @failure IDの不正は`ai_history_query_invalid`、観測不能は`ai_history_unavailable`。
+ * @security 分類済みの値・ID・数値だけを返す。
+ */
+export function getAiHistory(
+  repository: RepositoryEnvironment,
+  attemptId: string,
+  signal?: AbortSignal,
+): AiHistoryAttempt | null {
+  if (typeof attemptId !== "string" || !isResourceId(attemptId))
+    throw new Error("ai_history_query_invalid");
+  const store = readAiHistoryStore(repository, signal);
+  if (!store) return null;
+  const group = getGroup(store, attemptId);
+  if (group.status !== "completed") throw new Error("ai_history_unavailable");
+  if (group.value === null) return null;
+  const stages: AiHistoryStage[] = [];
+  let cursor: string | null = null;
+  try {
+    const metadata = group.value.metadata;
+    if (
+      group.value.application !== "CRDD" ||
+      group.value.operation !== "task_attempt" ||
+      !metadata ||
+      metadata.attemptId !== attemptId ||
+      typeof metadata.taskId !== "string" ||
+      !isResourceId(metadata.taskId) ||
+      (metadata.objectiveId !== null &&
+        (typeof metadata.objectiveId !== "string" ||
+          !isResourceId(metadata.objectiveId)))
+    )
+      throw new Error("ai_history_record_invalid");
+    do {
+      const page = listExecutions(store, {
+        groupId: attemptId,
+        application: "CRDD",
+        operation: "task_stage",
+        limit: 100,
+        ...(cursor !== null && { cursor }),
+      });
+      if (page.status !== "completed")
+        throw new Error("ai_history_unavailable");
+      stages.push(...page.value.executions.map(projectAiHistoryStage));
+      cursor = page.value.nextCursor;
+    } while (cursor !== null);
+    return Object.freeze({
+      attemptId,
+      taskId: metadata.taskId,
+      objectiveId: metadata.objectiveId,
+      startedAt: group.value.startedAt,
+      endedAt: group.value.completion?.endedAt ?? null,
+      status: group.value.completion?.status ?? "open",
+      stages: Object.freeze(stages.reverse()),
+    });
+  } catch {
+    throw new Error("ai_history_unavailable");
+  }
 }

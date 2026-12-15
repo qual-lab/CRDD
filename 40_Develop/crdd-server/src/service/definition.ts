@@ -6,14 +6,18 @@
  */
 
 import {
-  listAuthorizedWorkObjectives,
-  listAuthorizedWorkTasks,
   listAuthorizedWorkspaces,
+  type WorkHistoryOperation,
 } from "@qual-lab/crdd-execution-model";
 import { canCancelActiveAttempt, type WorkAttemptRuns } from "./attempt.ts";
+import {
+  classifyWorkHistoryOutcome,
+  listRepositoryWorkHistory,
+  recordWorkHistory,
+} from "./history.ts";
 import { prepareObjectiveDetailReply } from "./objective.ts";
 import { confirmTaskDefinitionActions } from "./task.ts";
-import type { ResolvedWorkAccess } from "./work-access.ts";
+import type { ResolvedWorkAccess } from "../session/access.ts";
 
 /** 分割Workの定義操作を同じ認可で扱う。旧領域へフォールバックしない。 @trace ARCH-000012 */
 export async function executeWorkDefinitionOperation(
@@ -28,6 +32,7 @@ export async function executeWorkDefinitionOperation(
         milestoneId?: string;
       }
     | { kind: "listWorkspaces"; limit: number; cursor?: string }
+    | { kind: "listHistory"; limit: number; cursor?: string }
     | { kind: "read"; resource: "task" | "objective"; id: string }
     | { kind: "delete"; resource: "task" | "objective"; id: string }
     | {
@@ -47,46 +52,31 @@ export async function executeWorkDefinitionOperation(
       operation.kind === "read" ||
       operation.kind === "list" ||
       operation.kind === "listTasks" ||
-      operation.kind === "listWorkspaces"
+      operation.kind === "listWorkspaces" ||
+      operation.kind === "listHistory"
         ? access.authorizeWorkRead
         : access.authorizeWorkWrite,
   };
-  if (operation.kind === "list") {
-    const { containsRecognizedSecretText } = await import(
-      "@qual-lab/crdd-coordinator"
-    );
-    const result = listAuthorizedWorkObjectives(
-      authority,
-      operation,
-      access.canOfferWorkActions,
-    );
-    return result.status === "available" &&
-      result.value.objectives.some(({ title }) =>
-        containsRecognizedSecretText(title),
-      )
-      ? ({ status: "blocked", reason: "storage_unavailable" } as const)
-      : result;
-  }
-  if (operation.kind === "listTasks") {
-    const { containsRecognizedSecretText } = await import(
-      "@qual-lab/crdd-coordinator"
-    );
-    const result = listAuthorizedWorkTasks(authority, operation);
-    return result.status === "available" &&
-      result.value.tasks.some(({ title }) =>
-        containsRecognizedSecretText(title),
-      )
-      ? ({ status: "blocked", reason: "storage_unavailable" } as const)
-      : result;
-  }
   if (operation.kind === "listWorkspaces")
     return listAuthorizedWorkspaces(authority, operation);
+  if (operation.kind === "listHistory")
+    return listRepositoryWorkHistory(authority, operation);
   const {
     deleteRepositoryWorkDefinition,
     createRepositoryWorkDefinition,
     getRepositoryWorkDefinition,
+    listRepositoryWorkObjectives,
+    listRepositoryWorkTasks,
     updateRepositoryWorkDefinition,
   } = await import("@qual-lab/crdd-coordinator");
+  if (operation.kind === "list")
+    return listRepositoryWorkObjectives(
+      authority,
+      operation,
+      access.canOfferWorkActions,
+    );
+  if (operation.kind === "listTasks")
+    return listRepositoryWorkTasks(authority, operation);
   if (operation.kind === "delete")
     return deleteRepositoryWorkDefinition(
       authority,
@@ -129,13 +119,64 @@ export function prepareWorkDefinitionReply(
       runs !== undefined,
       (pair) => canCancelActiveAttempt(access, repositoryId, runs, pair),
     );
-  return prepareDefinitionRecordReply(access, operation, runs);
+  return prepareDefinitionRecordReply(access, operation, runs, repositoryId);
+}
+
+/** 作成・更新・削除の確定後に、操作の履歴へ分類値とIDだけを記録する。 @trace ARCH-000008 */
+function recordDefinitionHistory(
+  access: ResolvedWorkAccess,
+  repositoryId: string,
+  operation: Parameters<typeof executeWorkDefinitionOperation>[1],
+  result: Readonly<{ status: string; reason?: unknown }>,
+) {
+  if (
+    operation.kind !== "create" &&
+    operation.kind !== "update" &&
+    operation.kind !== "delete"
+  )
+    return;
+  const requested =
+    operation.kind === "create"
+      ? operation.definition &&
+        typeof operation.definition === "object" &&
+        Object.getOwnPropertyDescriptor(operation.definition, "kind")?.value
+      : operation.resource;
+  if (requested !== "task" && requested !== "objective") return;
+  const id =
+    operation.kind === "create"
+      ? "id" in result && typeof result.id === "string"
+        ? result.id
+        : undefined
+      : operation.id;
+  const titleOnly =
+    operation.kind === "update" &&
+    !!operation.definition &&
+    typeof operation.definition === "object" &&
+    Object.keys(operation.definition).join(",") === "title";
+  const action =
+    operation.kind === "update"
+      ? titleOnly
+        ? "rename"
+        : "update"
+      : operation.kind;
+  recordWorkHistory(
+    access,
+    repositoryId,
+    `${requested}.${action}` as WorkHistoryOperation,
+    classifyWorkHistoryOutcome(result, ["created", "updated", "deleted"]),
+    id === undefined
+      ? {}
+      : requested === "task"
+        ? { taskId: id }
+        : { objectiveId: id },
+  );
 }
 
 async function prepareDefinitionRecordReply(
   access: ResolvedWorkAccess,
   operation: Parameters<typeof executeWorkDefinitionOperation>[1],
   runs: WorkAttemptRuns | undefined,
+  repositoryId: string,
 ) {
   const taskRead = operation.kind === "read" && operation.resource === "task";
   const result = await executeWorkDefinitionOperation(
@@ -144,6 +185,7 @@ async function prepareDefinitionRecordReply(
     taskRead ? access.canOfferWorkActions : undefined,
     runs !== undefined,
   );
+  recordDefinitionHistory(access, repositoryId, operation, result);
   const includesDeletion =
     operation.kind === "list" &&
     result.status === "available" &&
@@ -161,6 +203,7 @@ async function prepareDefinitionRecordReply(
       const value = confirmTaskDefinitionActions(
         result.value,
         access.canOfferWorkActions,
+        access.workDispatchUnavailable !== true,
       );
       if (value !== result.value)
         return { status: "available", value } as const;

@@ -13,11 +13,15 @@ import {
   completeExecution,
   createExecution,
   type ExecutionQuery,
-  getExecution,
   listExecutions,
   summarizeExecutions,
 } from "../../src/index.ts";
-import { completion, fixture, startedAt } from "../fixtures/store.ts";
+import {
+  completion,
+  fixture,
+  readExecution,
+  startedAt,
+} from "../fixtures/store.ts";
 
 /**
  * 長い本文と大きいMetadataを保存・再読・検索で同じ契約へ接続する。
@@ -46,7 +50,7 @@ test("長い記録とMetadataは保存後も全量検索できる", (t) => {
     }).status,
     "completed",
   );
-  const observed = getExecution(s, "large-record");
+  const observed = readExecution(s, "large-record");
   assert.equal(observed.status, "completed");
   if (observed.status === "completed") {
     assert.equal(observed.value?.application, application);
@@ -128,6 +132,41 @@ test("外部Context・Providerで絞り込み、Summaryはページに限定し�
     assert.equal(summary.value.measurements.providerDurationMs?.total, null);
   }
 });
+/** 新しい順の一頁と続きの位置を辿り、全件を重複・欠落なく返すことを確認する。
+ * @trace ERP-IT-007
+ */
+test("一覧は新しい順で、続きの位置から古い側を返す", (t) => {
+  const s = fixture(t);
+  const times = ["01", "03", "02", "03", "05"];
+  times.forEach((hour, i) => {
+    createExecution(s, {
+      executionId: `e${i}`,
+      startedAt: `2026-01-01T${hour}:00:00.000Z`,
+      role: i % 2 ? "reviewer" : "executor",
+    });
+  });
+  const seen: string[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < 5; page++) {
+    const r = listExecutions(s, { limit: 2, ...(cursor && { cursor }) });
+    assert.equal(r.status, "completed");
+    if (r.status !== "completed") throw Error("history_read_failed");
+    assert.equal(r.value.total, 5);
+    seen.push(...r.value.executions.map((e) => e.executionId));
+    if (r.value.nextCursor === null) break;
+    cursor = r.value.nextCursor;
+  }
+  assert.deepEqual(seen, ["e4", "e3", "e1", "e2", "e0"]);
+  const reviewers = listExecutions(s, { role: "reviewer" });
+  assert.equal(reviewers.status, "completed");
+  if (reviewers.status === "completed") {
+    assert.deepEqual(
+      reviewers.value.executions.map((e) => e.executionId),
+      ["e3", "e1"],
+    );
+    assert.equal(reviewers.value.nextCursor, null);
+  }
+});
 /** 異なる単位・費用種別・出所の値を保存し、別集計になることを確認する。
  * @trace ERP-IT-007
  */
@@ -162,7 +201,9 @@ test("通貨・Credit・報告額・推定額を混ぜない", (t) => {
 });
 for (const query of [
   { limit: 0 },
-  { offset: -1 },
+  { offset: 0 },
+  { cursor: "!" },
+  { cursor: "e30" },
   { period: { fromInclusive: "invalid", toExclusive: "invalid" } },
   { period: null },
   { period: { fromInclusive: 2020, toExclusive: 2021 } },

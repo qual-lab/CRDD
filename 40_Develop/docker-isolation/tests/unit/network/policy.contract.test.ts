@@ -9,10 +9,7 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  parseDockerNetworkPolicy,
-  prepareDockerNetworkPolicy,
-} from "../../../src/network/policy.ts";
+import { prepareDockerNetworkPolicy } from "../../../src/network/policy.ts";
 
 /**
  * 同じ実効集合のHashとProvider別固定Hostを検証する。
@@ -65,6 +62,7 @@ test("実効通信条件はProvider固定集合と追加集合へ結合し深く
     prepareDockerNetworkPolicy("codex", ["CHATGPT.COM"]),
     prepareDockerNetworkPolicy("codex", []),
   );
+  assert.equal(prepareDockerNetworkPolicy("codex", []).status, "ready");
 });
 
 /**
@@ -176,53 +174,4 @@ test("不正配列をgetterやProxyの実行なしで拒否する", () => {
     assert.equal(prepareDockerNetworkPolicy("codex", input).status, "blocked");
   assert.equal(effects, 0);
   assert.equal(prepareDockerNetworkPolicy("unknown", []).status, "blocked");
-});
-
-/**
- * 搬送された通信設定の閉構造・意味Hash・固定集合を再照合する。
- * @responsibility コピーされた値を認可として信頼せず正規形へ固定する。
- * @trace ERB-UT-023
- * @precondition 合成のHostだけを構成する。
- * @stimulus Provider・Hash・集合・余剰値・getterを変更する。
- * @observation 受理値の深い凍結、nullとgetter呼出し0。
- * @oracle 全項目一致だけを受理し元値を保持しない。
- * @cleanup N/A: 資源なし。
- * @boundary 純粋な値の再検査。
- */
-test("搬送設定は正規形とHashを再照合し入力参照を保持しない", () => {
-  const ready = prepareDockerNetworkPolicy("codex", ["pypi.org"]);
-  if (ready.status !== "ready") assert.fail();
-  const value = {
-    ...ready.policy,
-    allowedHosts: [...ready.policy.allowedHosts],
-  };
-  const parsed = parseDockerNetworkPolicy(value);
-  assert.deepEqual(parsed, value);
-  assert.notEqual(parsed, value);
-  assert.ok(Object.isFrozen(parsed) && Object.isFrozen(parsed.allowedHosts));
-  let effects = 0;
-  const getter = { ...value };
-  Object.defineProperty(getter, "allowedHosts", {
-    get() {
-      effects++;
-      return [];
-    },
-  });
-  for (const invalid of [
-    null,
-    {},
-    { ...value, extra: true },
-    { ...value, provider: "claude" },
-    { ...value, policyHash: "a".repeat(64) },
-    { ...value, allowedPort: 80 },
-    { ...value, allowedHosts: ["pypi.org"] },
-    { ...value, allowedHosts: [...value.allowedHosts].reverse() },
-    { ...value, allowedHosts: [...value.allowedHosts, "pypi.org"] },
-    getter,
-    new Proxy(value, {}),
-  ])
-    assert.equal(parseDockerNetworkPolicy(invalid), null);
-  assert.equal(effects, 0);
-  value.allowedHosts.push("changed.example");
-  assert.equal(parsed.allowedHosts.includes("changed.example"), false);
 });

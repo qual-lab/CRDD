@@ -12,7 +12,7 @@
 - 実行開始: `2026-08-10T05:57:29.287Z`
 - 記録終了: `2026-08-10T05:57:42.6580612Z`
 - Exit Code: `0`
-- 完全Result: [CHG-000009_Checker_Run_27e04f0.json](CHG-000009_Checker_Run_27e04f0.json)
+- 完全Result: [旧参照][CHG-000009_Checker_Run_27e04f0.json](CHG-000009_Checker_Run_27e04f0.json)
 
 ## 対象同一性
 

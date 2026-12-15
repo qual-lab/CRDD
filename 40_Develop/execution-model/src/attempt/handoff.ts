@@ -7,7 +7,6 @@
 
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
-import path from "node:path";
 import type { Lock, LockReference, LockResult } from "@qual-lab/crdd-lock";
 import { hasAppliedWorkReviewResume } from "../decision/crud.ts";
 import { cancelUnpublishedWorkMember } from "../objective/member-creation.ts";
@@ -33,11 +32,8 @@ import {
   type ObservedWorkWriteRecovery,
 } from "../recovery/work-write.ts";
 import { absent, publish } from "../store/codec.ts";
-import {
-  executionStorageRoot,
-  isWorkspaceId,
-  usableRecordId,
-} from "../store/layout.ts";
+import { isWorkspaceId, usableRecordId } from "../store/layout.ts";
+import { operationTemporaryAbsent } from "../store/observation.ts";
 import {
   acquireWorkLock,
   finishWorkLock,
@@ -83,6 +79,7 @@ import {
 import type {
   WorkAttempt,
   WorkAttemptReview,
+  WorkExecutorFailure,
   WorkRequester,
   WorkReviewDetails,
   WorkReviewResume,
@@ -90,10 +87,12 @@ import type {
 } from "./types.ts";
 import {
   captureWorkAttemptReview,
+  captureWorkExecutorFailure,
   captureWorkReviewDetails,
   captureWorkReviewWait,
   isWorkDockerStageReference,
   isWorkFailureReason,
+  workExecutorFailureDigest,
   workReviewDetailsDigest,
   workReviewFindingsDigest,
 } from "./validation.ts";
@@ -221,6 +220,7 @@ type Handoff =
           pause?: WorkReviewPause,
           details?: WorkReviewDetails,
           reviewRejected?: true,
+          executorFailure?: WorkExecutorFailure,
         ) => WorkSettlementObservation;
       }> | null;
       settle: SettleHandoff;
@@ -375,7 +375,11 @@ export function deriveWorkAttemptWaitingReason(
     if (owner?.paused) return "objective_paused";
     let busy = false;
     for (const item of readQueue(store.queueFile).queue) {
-      const { task } = loadTask(store.taskFile(item.taskId), item.taskId);
+      const { task } = loadTask(
+        store.taskFile(item.taskId),
+        item.taskId,
+        store,
+      );
       const candidate = task.attempts.find(({ id }) => id === item.attemptId);
       if (!candidate || candidate.workspaceId !== attempt.workspaceId)
         return undefined;
@@ -442,8 +446,8 @@ function releaseStrandedWorkOwner(
       )
         return;
       const {
-        workspaceId: releasedWorkspace,
-        first,
+        workspaceId: _workspaceId,
+        first: _first,
         state: _state,
         ...rest
       } = objective;
@@ -455,7 +459,7 @@ function releaseStrandedWorkOwner(
           {
             ...withoutPauseReason(rest),
             state: "idle",
-            released: { workspaceId: releasedWorkspace, first },
+            released: true,
           },
           check,
         );
@@ -482,8 +486,8 @@ export type WorkDispatchHead =
   | Readonly<{
       status: "head";
       item: QueueItem;
-      /** 保存済みの開始者。切替前の記録では存在しない。 */
-      requester?: WorkRequester;
+      /** 保存済みの開始者。 */
+      requester: WorkRequester;
       origin: WorkObjectiveTarget | "standalone";
       previousLaunchGeneration?: string;
       reviewDecisionId?: string;
@@ -495,7 +499,8 @@ export type WorkDispatchHead =
         workspaceId: string;
         first: QueueItem;
       }>;
-      requester?: WorkRequester;
+      /** Objectiveの保存済みの開始者。 */
+      requester: WorkRequester;
     }>
   /** 先頭の起動前の失敗を保存した後、開始前へ戻す書込みが中断したObjective。 */
   | Readonly<{
@@ -561,7 +566,11 @@ export function readWorkDispatchHead(
     if (observation.status !== "missing") return unavailable;
     let dispatching = false;
     for (const item of readQueue(store.queueFile).queue) {
-      const { task } = loadTask(store.taskFile(item.taskId), item.taskId);
+      const { task } = loadTask(
+        store.taskFile(item.taskId),
+        item.taskId,
+        store,
+      );
       const attempt = task.attempts.find(({ id }) => id === item.attemptId);
       if (!attempt || attempt.workspaceId !== workspaceId) return unavailable;
       if (attempt.state === "dispatching") {
@@ -582,7 +591,7 @@ export function readWorkDispatchHead(
       return {
         status: "head",
         item: { taskId: item.taskId, attemptId: item.attemptId },
-        ...(attempt.requester && { requester: attempt.requester }),
+        requester: attempt.requester,
         origin:
           attempt.origin === "objective" && task.objectiveId !== null
             ? {
@@ -607,7 +616,8 @@ export function readWorkDispatchHead(
       store.objectiveFile(owner.id),
       owner.id,
     ).objective;
-    if (!authority.revalidate()) return unavailable;
+    if (objective.state === "idle" || !authority.revalidate())
+      return unavailable;
     return {
       status: "continue",
       coordination: {
@@ -615,7 +625,7 @@ export function readWorkDispatchHead(
         workspaceId,
         first: { ...owner.first },
       },
-      ...(objective.requester && { requester: objective.requester }),
+      requester: objective.requester,
     };
   } catch {
     return unavailable;
@@ -633,7 +643,7 @@ function nextWaitingTask(
   if (!store.canUseRegistration())
     throw new Error("workspace_registration_unconfirmed");
   for (const item of readQueue(store.queueFile).queue) {
-    const { task } = loadTask(store.taskFile(item.taskId), item.taskId);
+    const { task } = loadTask(store.taskFile(item.taskId), item.taskId, store);
     const attempt = task.attempts.find(
       (candidate) => candidate.id === item.attemptId,
     );
@@ -710,7 +720,7 @@ function claim(
     const file = store.taskFile(item.taskId);
     if (!check() || !absent(`${file}.pending`))
       throw new Error("workspace_work_unconfirmed");
-    const { task, bytes } = loadTask(file, item.taskId);
+    const { task, bytes } = loadTask(file, item.taskId, store);
     const attempt = task.attempts.find(
       (current) => current.id === item.attemptId,
     );
@@ -742,7 +752,7 @@ function claim(
       return "different_generation" as const;
     if (
       expectedRequester !== undefined &&
-      JSON.stringify(attempt.requester ?? null) !== expectedRequester
+      JSON.stringify(attempt.requester) !== expectedRequester
     )
       return "different_generation" as const;
     const resume = attempt.reviewResume;
@@ -836,8 +846,8 @@ function claim(
         if (objective.state !== "waiting")
           throw new Error("workspace_owner_unconfirmed");
         const {
-          workspaceId: releasedWorkspace,
-          first,
+          workspaceId: _workspaceId,
+          first: _first,
           state: _state,
           ...rest
         } = objective;
@@ -847,7 +857,7 @@ function claim(
           {
             ...rest,
             state: "idle",
-            released: { workspaceId: releasedWorkspace, first },
+            released: true,
           },
           check,
         );
@@ -1247,7 +1257,7 @@ export async function prepareAuthorizedWorkHandoff(
         else {
           const taskFile = store.taskFile(selectedItem.taskId);
           const readOriginalLaunch = () => {
-            const { task } = loadTask(taskFile, selectedItem.taskId);
+            const { task } = loadTask(taskFile, selectedItem.taskId, store);
             const saved = task.attempts.find(
               (entry) => entry.id === selectedItem.attemptId,
             );
@@ -1286,11 +1296,7 @@ export async function prepareAuthorizedWorkHandoff(
               const objectiveFile =
                 first.objectiveId === null
                   ? null
-                  : path.join(
-                      path.dirname(path.dirname(taskFile)),
-                      "objectives",
-                      `${first.objectiveId}.json`,
-                    );
+                  : store.objectiveFile(first.objectiveId);
               const objectiveKey =
                 objectiveFile === null
                   ? null
@@ -1334,7 +1340,11 @@ export async function prepareAuthorizedWorkHandoff(
               (held, retain) => {
                 const check = () => held() && mayWrite();
                 if (!check() || !absent(`${taskFile}.pending`)) return false;
-                const { task, bytes } = loadTask(taskFile, selectedItem.taskId);
+                const { task, bytes } = loadTask(
+                  taskFile,
+                  selectedItem.taskId,
+                  store,
+                );
                 const saved = task.attempts.find(
                   (entry) => entry.id === selectedItem.attemptId,
                 );
@@ -1754,12 +1764,9 @@ export async function prepareAuthorizedWorkHandoff(
                     );
                   const hostAbsent = () =>
                     targetIsCurrent() &&
-                    absent(
-                      path.join(
-                        executionStorageRoot(authority.repositoryRoot),
-                        "coordinator",
-                        operationId,
-                      ),
+                    operationTemporaryAbsent(
+                      authority.repositoryRoot,
+                      operationId,
                     );
                   return rememberCompletion(
                     settle(
@@ -1797,6 +1804,7 @@ export async function prepareAuthorizedWorkHandoff(
                   pause?: WorkReviewPause,
                   details?: WorkReviewDetails,
                   reviewRejected?: true,
+                  executorFailure?: WorkExecutorFailure,
                 ) => {
                   if (!boundHostOperation || !isCurrent())
                     return deniedSettlement;
@@ -1814,7 +1822,19 @@ export async function prepareAuthorizedWorkHandoff(
                   if (!closure) return deniedSettlement;
                   const review = summary && captureWorkAttemptReview(summary);
                   const body = details && captureWorkReviewDetails(details);
+                  const failure =
+                    executorFailure &&
+                    captureWorkExecutorFailure(executorFailure);
                   if (
+                    // 実行役の失敗は、最後の段階が同じ報告を持つ編集段であることを技術記録と照合する。
+                    (executorFailure !== undefined &&
+                      (!failure ||
+                        outcome !== "failed" ||
+                        details !== undefined ||
+                        reviewRejected !== undefined ||
+                        !closure.executorFailed ||
+                        workExecutorFailureDigest(failure) !==
+                          closure.executorFailureHash)) ||
                     (outcome === "paused") !== (pause !== undefined) ||
                     (summary !== undefined && !review) ||
                     review?.roundCount !== closure.review?.roundCount ||
@@ -1870,6 +1890,7 @@ export async function prepareAuthorizedWorkHandoff(
                       ...(outcome !== "paused" &&
                         body && { reviewDetails: body }),
                       ...(reviewRejected && { reviewRejected }),
+                      ...(failure && { executorFailure: failure }),
                     },
                     () => targetIsCurrent() && closure.check(),
                   );
@@ -1886,6 +1907,7 @@ export async function prepareAuthorizedWorkHandoff(
             settle: (input) =>
               input.cleanup === "confirmed" &&
               (Object.hasOwn(input, "reviewDetails") ||
+                Object.hasOwn(input, "executorFailure") ||
                 Object.hasOwn(input, "reviewRejected") ||
                 Object.hasOwn(input, "reviewWait"))
                 ? deniedSettlement.result

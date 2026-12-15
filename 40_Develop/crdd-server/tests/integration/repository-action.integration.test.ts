@@ -21,13 +21,15 @@ import {
   getRepository,
   resolveVerifiedRepositoryRootFromWorkingDirectory,
 } from "@qual-lab/crdd-version-control";
-import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
 import { startWorkbench } from "../../src/app.ts";
-import {
-  observeLocalWorkAccess,
-  resolveLocalWorkAccess,
-} from "../../src/service/work-access.ts";
 import { readRegisteredWorkspace } from "../../src/service/workspace.ts";
+import { observeLocalWorkAccess } from "../../src/session/access.ts";
+import {
+  readyLocalWorkAccess,
+  workspaceSecrets,
+} from "../support/repository-environment.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
+import { testWorkbenchAssets } from "../support/workbench-assets.ts";
 
 /**
  * Directの一覧・差分も登録済みの作業領域と同じ読取り経路を使う。
@@ -69,14 +71,9 @@ test("Directの一覧・差分は保存先の準備前も共通の読取り経�
         fs.writeFileSync(
           path.join(config, "repository-manifest.json"),
           JSON.stringify({
-            schema: "crdd/repository-manifest/v2",
             projectId: "project.fixture",
             repositoryId: "repository.fixture",
-            displayName: "合成",
             repositoryRole: "development",
-            capabilities: ["domain-model", "mcp-server"],
-            contextSurfaces: ["crdd-context"],
-            externalSendPolicy: null,
           }),
         );
       } else {
@@ -105,7 +102,7 @@ test("Directの一覧・差分は保存先の準備前も共通の読取り経�
     assert.equal(repository.status, "completed");
     if (repository.status !== "completed")
       throw new Error("fixture_repository_invalid");
-    const access = resolveLocalWorkAccess(
+    const access = readyLocalWorkAccess(
       repository.capability,
       "repository.fixture",
     );
@@ -127,7 +124,7 @@ test("Directの一覧・差分は保存先の準備前も共通の読取り経�
       fs.writeFileSync(file, "{");
       try {
         assert.equal(
-          resolveLocalWorkAccess(repository.capability, "repository.fixture"),
+          readyLocalWorkAccess(repository.capability, "repository.fixture"),
           null,
         );
         assert.equal(
@@ -139,8 +136,14 @@ test("Directの一覧・差分は保存先の準備前も共通の読取り経�
         fs.writeFileSync(file, saved);
       }
     }
-    const read = (request: Parameters<typeof readRegisteredWorkspace>[3]) =>
-      readRegisteredWorkspace(access, "repository.fixture", "direct", request);
+    const read = (request: Parameters<typeof readRegisteredWorkspace>[4]) =>
+      readRegisteredWorkspace(
+        workspaceSecrets,
+        access,
+        "repository.fixture",
+        "direct",
+        request,
+      );
     for (const [request, kind] of [
       [{ kind: "tree", directory: "" }, "tree"],
       [{ kind: "diff", comparison: "staging", path: "change.txt" }, "diff"],
@@ -280,18 +283,14 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
   const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
     import.meta.dirname,
   );
-  const testRoot = path.join(repositoryRoot, ".crdd", "tests");
-  fs.mkdirSync(testRoot, { recursive: true });
-  const fixture = fs.mkdtempSync(
-    path.join(testRoot, "workbench-repository-action-"),
-  );
+  const testRoot = path.join(repositoryRoot, ".crdd-tmp", "tests");
+  const area = createRepositoryTestDirectory("workbench-repository-action-");
+  const fixture = area.path;
   assert.equal(path.dirname(fixture), testRoot);
   let closeServer: (() => Promise<void>) | undefined;
   t.after(async () => {
     await closeServer?.();
-    assert.equal(path.dirname(fixture), testRoot);
-    fs.rmSync(fixture, { recursive: true, force: true });
-    assert.equal(fs.existsSync(fixture), false);
+    area.cleanup();
   });
   const originalSpawn = childProcess.spawnSync;
   const roots = [path.join(fixture, "a"), path.join(fixture, "b")];
@@ -352,14 +351,9 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
     fs.writeFileSync(
       path.join(root, ".crdd", "config", "repository-manifest.json"),
       JSON.stringify({
-        schema: "crdd/repository-manifest/v2",
         projectId: "project.fixture",
         repositoryId,
-        displayName: "自己生成",
         repositoryRole: "development",
-        capabilities: [],
-        contextSurfaces: [],
-        externalSendPolicy: null,
       }),
     );
   }
@@ -373,12 +367,22 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
   const oldHeadB = run(b, ["rev-parse", "HEAD"]);
   fs.writeFileSync(path.join(a, "work.txt"), "a-only\n");
   fs.writeFileSync(path.join(b, "work.txt"), "b-only\n");
-  const handle = await startWorkbench({ workingDirectory: b });
+  const handle = await startWorkbench({
+    workbenchAssets: testWorkbenchAssets,
+    workingDirectory: b,
+  });
   closeServer = handle.close;
   let mutationCalls = 0,
     injectProcessFailure = false;
   let replaceDestinationAtPush: string | null = null;
   let submittingMarker: string | null = null;
+  const manifestFile = path.join(
+    b,
+    ".crdd",
+    "config",
+    "repository-manifest.json",
+  );
+  let invalidateManifestAfterStage = false;
   const spy = t.mock.method(
     childProcess,
     "spawnSync",
@@ -417,8 +421,13 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
       ) {
         const replacement = replaceDestinationAtPush;
         replaceDestinationAtPush = null;
+        // 確かめた送信先は、一回の起動だけの名前でGitの設定として渡る（順序は問わない）。
         assert.ok(
-          options.env?.GIT_CONFIG_VALUE_0?.startsWith("crdd-confirmed://"),
+          Object.entries(options.env ?? {}).some(
+            ([key, value]) =>
+              key.startsWith("GIT_CONFIG_VALUE_") &&
+              String(value).startsWith("crdd-confirmed://"),
+          ),
         );
         run(b, ["remote", "set-url", "origin", replacement]);
         run(b, [
@@ -443,7 +452,18 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
           signal: null,
           error: new Error("injected_process_failure"),
         };
-      return originalSpawn(command, args, options);
+      const result = originalSpawn(command, args, options);
+      if (
+        mutation &&
+        args[commandIndex] === "add" &&
+        result.status === 0 &&
+        invalidateManifestAfterStage
+      ) {
+        invalidateManifestAfterStage = false;
+        // Gitと実行枠の処置が戻った後、RESTの公開前にだけ認可を失わせる。
+        setTimeout(() => fs.writeFileSync(manifestFile, "invalid fixture"), 0);
+      }
+      return result;
     },
   );
   syncBuiltinESMExports();
@@ -518,13 +538,17 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
       form("prepare", { path: "../outside" }),
       form("prepare", { path: "--all" }),
       form("prepare", { path: "work.txt", force: "true" }),
-    ])
-      assert.equal((await send(bad)).status, 400);
+    ]) {
+      const invalid = await send(bad);
+      assert.equal(invalid.status, 400);
+      assert.deepEqual(await invalid.json(), { error: "invalid_request" });
+    }
+    // 未登録の対象への書込みは、権限のない書込みと同じく404で存在を開示しない。
     for (const repositoryId of ["repo.unknown", "repo.0"])
       assert.equal(
         (await send(form("prepare", { path: "work.txt", repositoryId })))
           .status,
-        403,
+        404,
       );
     const duplicate = form("prepare", { path: "work.txt" });
     duplicate.append("path", "work.txt");
@@ -547,12 +571,47 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
       );
       const saved = fs.readFileSync(manifestFile);
       fs.rmSync(manifestFile);
+      // 取得・プル・子の追加・切替え・取得も同じ前提で、本文を読む前に拒否する（何も通信しない）。
+      const gitWrite = (resource: string, body: object, method = "POST") =>
+        fetch(
+          `${handle.baseUrl}/api/repositories/repo.1/workspaces/direct/${resource}`,
+          {
+            method,
+            headers: {
+              origin: handle.baseUrl,
+              "content-type": "application/json",
+              "x-crdd-action-token": model.actionToken,
+            },
+            body: JSON.stringify(body),
+          },
+        );
+      const gitWrites = [
+        ["fetch", {}],
+        ["pull", { revisionIdentity: "a".repeat(40) }],
+        [
+          "submodules",
+          {
+            path: "deps/lib",
+            url: "https://github.com/example/lib",
+            revision: "main",
+          },
+        ],
+        ["submodules?path=deps%2Flib", { revision: "main" }, "PATCH"],
+        ["submodules/fetch", { path: "deps/lib" }],
+      ] as const;
       try {
         const denied = await send(form("prepare", { path: "work.txt" }));
         assert.equal(denied.status, 403);
         assert.deepEqual(await denied.json(), {
           error: "repository_manifest_missing",
         });
+        for (const [resource, body, method] of gitWrites) {
+          const rejected = await gitWrite(resource, body, method);
+          assert.equal(rejected.status, 403, resource);
+          assert.deepEqual(await rejected.json(), {
+            error: "repository_manifest_missing",
+          });
+        }
       } finally {
         fs.writeFileSync(manifestFile, saved);
       }
@@ -562,8 +621,18 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
         const unknown = await send(form("prepare", { path: "work.txt" }));
         assert.equal(unknown.status, 503);
         assert.deepEqual(await unknown.json(), {
-          error: "execution_definition_unavailable",
+          error: "workspace_unavailable",
         });
+        for (const [resource, body] of [
+          ["fetch", {}],
+          ["ignore", { pattern: "/fixture.txt" }],
+        ] as const) {
+          const refused = await gitWrite(resource, body);
+          assert.equal(refused.status, 503, resource);
+          assert.deepEqual(await refused.json(), {
+            error: "workspace_unavailable",
+          });
+        }
       } finally {
         fs.writeFileSync(manifestFile, saved);
       }
@@ -587,6 +656,13 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
         assert.deepEqual(await noEmail.json(), {
           error: "git_principal_unavailable",
         });
+        for (const [resource, body, method] of gitWrites) {
+          const rejected = await gitWrite(resource, body, method);
+          assert.equal(rejected.status, 403, resource);
+          assert.deepEqual(await rejected.json(), {
+            error: "git_principal_unavailable",
+          });
+        }
       } finally {
         for (const [key, value] of Object.entries(savedHome))
           if (value === undefined) delete process.env[key];
@@ -608,7 +684,6 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
     assert.equal(filterError, "repository_action_outcome_unconfirmed");
     assert.equal(filterResult.reason, "prepare_external_filter_unavailable");
     assert.equal(filterResult.effectIssued, false);
-    assert.equal(filterResult.effectConfirmed, false);
     assert.equal(mutationCalls, 0);
     assert.deepEqual(
       fs.readFileSync(path.join(b, ".git", "index")),
@@ -637,8 +712,7 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
     const status = await fetch(
       `${handle.baseUrl}/api/repositories/repo.1/workspaces/direct/status`,
     );
-    const { destinationIdentity } = (await status.json()).worktree
-      .publicationTarget;
+    const { destinationIdentity } = (await status.json()).publicationTarget;
     for (const fields of [
       {
         destination: "origin",
@@ -720,7 +794,6 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
     assert.equal(blockedError, "repository_action_rejected");
     assert.equal(blocked.status, "blocked");
     assert.equal(blocked.effectIssued, true);
-    assert.equal(blocked.effectConfirmed, false);
     injectProcessFailure = true;
     response = await send(form("unprepare", { path: "work.txt" }));
     assert.equal(response.status, 503);
@@ -728,8 +801,19 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
     assert.equal(unknownError, "repository_action_outcome_unconfirmed");
     assert.equal(unknown.status, "unknown");
     assert.equal(unknown.reason, "repository_effect_unknown");
-    assert.equal(unknown.automaticRetryIssued, false);
     injectProcessFailure = false;
+    const manifestBefore = fs.readFileSync(manifestFile);
+    const beforeDeniedPublication = mutationCalls;
+    fs.writeFileSync(path.join(b, "work.txt"), "staged-but-not-disclosed\n");
+    invalidateManifestAfterStage = true;
+    response = await send(form("prepare", { path: "work.txt" }));
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), {
+      error: "repository_action_outcome_unconfirmed",
+    });
+    assert.equal(mutationCalls, beforeDeniedPublication + 1);
+    assert.equal(run(b, ["show", ":work.txt"]), "staged-but-not-disclosed");
+    fs.writeFileSync(manifestFile, manifestBefore);
     fs.writeFileSync(path.join(b, "work.txt"), "pending-before-client-cut\n");
     assert.equal(
       (await send(form("prepare", { path: "work.txt" }))).status,
@@ -772,7 +856,7 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
       function (this: ServerResponse, ...args: Parameters<typeof originalEnd>) {
         if (
           this === cutResponse &&
-          this.statusCode === 200 &&
+          this.statusCode === 201 &&
           args[0] !== undefined
         )
           successBodies++;

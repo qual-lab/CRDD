@@ -2,7 +2,7 @@
   "proxy": {
     "baseImage": "python@sha256:d67a7b66b989ad6b6d6b10d428dcc5e0bfc3e5f88906e67d490c4d3daac57047",
     "sourcePath": "40_Develop/docker-isolation/src/network/provider-egress-proxy.py",
-    "sourceSha256": "a27b81eb548ce2211094dc120c19fb0b819e1ee6b03dcfbb74a6e4b9b2a6c728",
+    "sourceSha256": "8c2e829390c8580f5d08485b685cebad3a971ee70bcfe08d68fb300b4d7ac14a",
     "buildDefinition": "40_Develop/docker-isolation/images/provider-egress-proxy.Dockerfile",
     "buildDefinitionSha256": "717bd0f9ceafd496fd20400fa8a59cd2c913f09a400a1cc8ff5011a8d8c7efa1",
     "builderVersion": "0.37.1",
@@ -36,15 +36,14 @@
       "bwrapSigstoreBundleSha256": "b570206b836642f7299e9735792452de8eb162a155f942e0c839899dd38d6aba",
       "bwrapSigstoreIdentity": "https://github.com/openai/codex/.github/workflows/rust-release.yml@refs/tags/rust-v0.164.0",
       "bwrapSigstoreIssuer": "https://token.actions.githubusercontent.com",
-      "executorSeccompProfilePath": "40_Develop/docker-isolation/src/execution/codex-executor-seccomp.json",
+      "executorSeccompProfilePath": "40_Develop/docker-isolation/src/execution/provider-task-seccomp.json",
       "executorSeccompBaselineCommit": "c3065211177705ada59a9ccf8b5c182f286f8c97",
       "executorSeccompBaselineSha256": "536529b665dd0972c37bfb569f5d4ac8a53592e7b00752bc39ff063ca9864c74",
-      "fixedImageBytes": 709806252,
-      "executorSchemaSha256": "0fdac2f68b6270b604c795adcd30f48965fc46be85605d478076fccc6204388d",
-      "resultSchemaSha256": "e6a10c7bb431bf4841aebc32f60da169f6f33e81bdf34f92be3aba034c722312",
+      "fixedImageBytes": 709789251,
+      "executorSchemaSha256": "1dc5da72ab7eedae6ef54a3e853082ca1ecd42ccee9e4b13f72cd3a6cc236627",
       "reviewerSchemaSha256": "673413342fcc405ed2db11553b28d97c659358717c6e8fbd16ab1cece09c1abd",
       "imageBuildDefinition": "40_Develop/docker-isolation/images/codex-provider.Dockerfile",
-      "imageBuildDefinitionSha256": "79273184577a14d046588cd13adf76318d776a86d9fae81cd342e26c19b8fd6f",
+      "imageBuildDefinitionSha256": "ed290d8af00080da08ea57fa3015df63a74fc2541453b9b00a5fbc654dccfe31",
       "releaseUrl": "https://github.com/openai/codex/releases/tag/rust-v0.164.0"
     },
     "adviceIdentity": {
@@ -63,10 +62,10 @@
     "managedSettingsSha256": "313704cade3eac3d236b499049ab532e9cc6dc53ea90acaa9804622fcb1a70e4",
     "taskSettingsSha256": "a848d11b9a0d1576c241ce9b093b3a951c0cbd91f99444e3e88297b3ab690183",
     "bashIsolationHookSha256": "0c851ccb9550bad1e89dc48f5a455ecc2c3f30e358a9beb6770076961caffb4b",
-    "bashIsolationShellSha256": "39ba71773641cd147becb196b600a4a1e008f5f1116f7cb16de5d05818739e13",
+    "bashIsolationShellSha256": "e02f9cd90a4d14793c33c0bf2196897135b60b118c655cb2e345c7696a506bff",
     "bashIsolationShellPath": "/opt/crdd/sandbox/claude-shell",
     "bwrapBinaryPath": "/opt/crdd/sandbox/bwrap",
     "bwrapBinarySha256": "3a81c19ad10a70436529c58e77898e2a447abe80167f813fc20ec34bd9eafdeb",
-    "fixedImageBytes": 767874921
+    "fixedImageBytes": 767874996
   }
 }

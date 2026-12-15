@@ -1,12 +1,12 @@
 /**
- * coordinator:integration:git-object-reader-integrationの検証範囲を定義する。
+ * 分割試行が借用する固定改訂と作業領域の分離を検証する。
  *
  * @packageDocumentation
- * @responsibility coordinator:integration:git-object-reader-integrationが所有する検証責務を実行する。
+ * @responsibility 分割試行の送信元参照が同じRepositoryの固定改訂へ結び付き、作業領域とHostの作業用領域を変更しないことを確認する。
  * @trace RFD-IT-012
  * @level IT
  * @scope git、object、reader
- * @boundary RFD-IT-012=Direct Boundary: 検証済みRoot→Repository Observation Port→regular file／directory
+ * @boundary RFD-IT-012=Direct Boundary: 検証済みRoot→Repository Observation Port→regular file／directory。Git Object Reader自体の試験はversion-controlが所有する。
  */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -14,163 +14,15 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { deflateSync } from "node:zlib";
+import { containsRecognizedSecretMaterial } from "@qual-lab/crdd-execution-model";
 import {
-  readCommitFile,
-  readRepositorySnapshot,
-} from "@qual-lab/crdd-version-control";
-import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
-import {
-  inspectGitCommitTree,
-  readGitCommitFile,
-} from "../../../version-control/src/git/objects.ts";
-import { resolveRepositoryGitLayout } from "../../../version-control/src/repository/layout.ts";
-import { getRepository } from "../../../version-control/src/repository/location.ts";
-import {
-  bindWorkExternalSendPolicySource,
+  bindWorkRepositorySource,
   borrowRepositorySource,
   verifyOwnedOperationManagementMountBinding,
 } from "../../src/lifecycle/host.ts";
-import { containsRecognizedSecretMaterial } from "../../src/lifecycle/validation.ts";
-import {
-  createGitPackedObjectFixture,
-  mutateGitPackedObjectFixture,
-} from "../fixtures/git-packed-object-fixture.ts";
+import { readTestCommittedFile } from "../support/git-repository.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 import { startFixtureTaskHost } from "../support/task-host-fixture.ts";
-
-for (const kind of ["base", "ofs", "ref"] as const) {
-  /**
-   * Git生成pack-only ${kind}はCommitとFileの読取りで完全bytesを復元するを検証する。
-   *
-   * @responsibility Git生成pack-only ${kind}はCommitとFileの読取りで完全bytesを復元するの合否判定を所有する。
-   * @trace RFD-IT-012
-   * @precondition Test Fileが構築するfixtureと入力を使用する。
-   * @stimulus Git生成pack-only ${kind}はCommitとFileの読取りで完全bytesを復元するの対象操作を実行する。
-   * @observation 結果、状態、Effectおよび終了後条件を観測する。
-   * @oracle Test本文のassertionが期待条件を満たす。
-   * @cleanup Test本文または登録済みhookが作成資源を清掃する。
-   * @boundary RFD-IT-012=Direct Boundary: coordinator Test Source→対象契約
-   */
-  test(`Git生成pack-only ${kind}はCommitとFileの読取りで完全bytesを復元する`, {
-    skip: process.platform !== "win32",
-  }, (t) => {
-    const fixture = createGitPackedObjectFixture(kind);
-    t.after(() => fixture.dispose());
-    const { commonDirectory, revision, tree } = fixture;
-    assert.deepEqual(inspectGitCommitTree({ commonDirectory, revision }), {
-      status: "candidate",
-      commit: revision,
-      tree,
-      externalGitCliUsed: false,
-      repositoryPathReported: false,
-    });
-    for (const file of fixture.files) {
-      const read = readGitCommitFile({
-        commonDirectory,
-        revision,
-        relativePath: file.name,
-      });
-      assert.equal(read?.status, "read");
-      assert.equal(read?.relativePath, file.name);
-      assert.equal(read?.mode, file.mode);
-      assert.deepEqual(read?.bytes, file.bytes);
-      assert.equal(
-        read?.sha256,
-        createHash("sha256").update(file.bytes).digest("hex"),
-      );
-      assert.equal(
-        createHash("sha1")
-          .update(`blob ${file.bytes.length}\0`)
-          .update(read?.bytes ?? Buffer.alloc(0))
-          .digest("hex"),
-        file.id,
-      );
-    }
-  });
-}
-
-for (const mutation of [
-  "index-checksum",
-  "pack-checksum",
-  "reference",
-  "offset",
-  "integer",
-  "base-size",
-  "copy",
-  "result-size",
-  "object-id",
-] as const) {
-  /**
-   * Git pack破損 ${mutation}はObject読取りで拒否するを検証する。
-   *
-   * @responsibility Git pack破損 ${mutation}はObject読取りで拒否するの合否判定を所有する。
-   * @trace RFD-IT-012
-   * @precondition Test Fileが構築するfixtureと入力を使用する。
-   * @stimulus Git pack破損 ${mutation}はObject読取りで拒否するの対象操作を実行する。
-   * @observation 結果、状態、Effectおよび終了後条件を観測する。
-   * @oracle Test本文のassertionが期待条件を満たす。
-   * @cleanup Test本文または登録済みhookが作成資源を清掃する。
-   * @boundary RFD-IT-012=Direct Boundary: coordinator Test Source→対象契約
-   */
-  test(`Git pack破損 ${mutation}はObject読取りで拒否する`, {
-    skip: process.platform !== "win32",
-  }, (t) => {
-    const fixture = createGitPackedObjectFixture(
-      mutation === "offset" ? "ofs" : "ref",
-    );
-    t.after(() => fixture.dispose());
-    const { commonDirectory, revision } = fixture;
-    const request = {
-      commonDirectory,
-      revision,
-      relativePath: fixture.selected.name,
-    };
-    assert.deepEqual(readGitCommitFile(request)?.bytes, fixture.selected.bytes);
-    mutateGitPackedObjectFixture(fixture, mutation);
-    const inspection = inspectGitCommitTree({
-      commonDirectory,
-      revision,
-    });
-    if (mutation === "index-checksum" || mutation === "pack-checksum") {
-      assert.equal(inspection, null);
-    } else {
-      assert.equal(inspection?.status, "candidate");
-      assert.equal(inspection?.tree, fixture.tree);
-    }
-    assert.equal(readGitCommitFile(request), null);
-  });
-}
-
-/**
- * Repository-owned Git readerは外部Git CLIなしでCommitとTreeを照合するを検証する。
- *
- * @responsibility Repository-owned Git readerは外部Git CLIなしでCommitとTreeを照合するの合否判定を所有する。
- * @trace RFD-IT-012
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Repository-owned Git readerは外部Git CLIなしでCommitとTreeを照合するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary RFD-IT-012=Direct Boundary: coordinator Test Source→対象契約
- */
-test("Repository-owned Git readerは外部Git CLIなしでCommitとTreeを照合する", () => {
-  const repositoryRoot = path.resolve(import.meta.dirname, "../../../..");
-  const layout = resolveRepositoryGitLayout(repositoryRoot);
-  const repository = readRepositorySnapshot(
-    getRepository(repositoryRoot).capability,
-  );
-  assert.equal(repository?.status, "observed");
-  assert.equal(repository?.repositoryPathReported, false);
-  assert.equal(repository?.repositoryForm, "primary");
-  const exact = inspectGitCommitTree({
-    commonDirectory: layout.commonDirectory.realPath,
-    revision: repository?.revisionIdentity,
-  });
-  assert.equal(exact?.status, "candidate");
-  assert.equal(exact?.commit, repository?.revisionIdentity);
-  assert.equal(exact?.tree, repository?.snapshotIdentity);
-  assert.equal(exact?.externalGitCliUsed, false);
-  assert.equal(exact?.repositoryPathReported, false);
-});
 
 /** 同じ試行から固定Commitを読み、作業領域にもHostの作業用領域にも書き込まない。 @trace RFD-IT-012 */
 test("分割試行は同じRepositoryの固定本文を読み作業領域を変更しない", async (t) => {
@@ -228,7 +80,7 @@ test("分割試行は同じRepositoryの固定本文を読み作業領域を変�
 
   const host = await startFixtureTaskHost(root, "git-reader", onExit);
   const { managementCapability, mountCapability } = host;
-  const reference = bindWorkExternalSendPolicySource(managementCapability);
+  const reference = bindWorkRepositorySource(managementCapability);
   assert.ok(reference);
   const binding = verifyOwnedOperationManagementMountBinding(
     managementCapability,
@@ -248,28 +100,22 @@ test("分割試行は同じRepositoryの固定本文を読み作業領域を変�
     borrowRepositorySource({}, managementCapability, "external_send"),
     null,
   );
-  const before = fs.readdirSync(binding.mounts.workspace).sort();
+  const before = fs.readdirSync(binding.mounts.tmp).sort();
   const workBefore = fs.readdirSync(root).sort();
-  const read = readCommitFile(host.repository, {
-    commit: source.revision,
-    path: "README.md",
-  });
+  // 固定Commitの読取り自体はversion-controlの試験が所有する。ここでは同じ改訂を試験用のGit CLIで読む。
+  const read = readTestCommittedFile(root, source.revision, "README.md");
   assert.ok(read);
-  assert.equal(read.revisionIdentity, revision);
-  assert.deepEqual(read.bytes, expected);
+  assert.deepEqual(Buffer.from(read.bytes), expected);
   assert.equal(
     containsRecognizedSecretMaterial("README.md", read.bytes),
     false,
   );
-  assert.deepEqual(fs.readdirSync(binding.mounts.workspace).sort(), before);
+  assert.deepEqual(fs.readdirSync(binding.mounts.tmp).sort(), before);
   assert.deepEqual(fs.readdirSync(root).sort(), workBefore);
   assert.deepEqual(fs.readFileSync(workingFile), working);
+  assert.equal(fs.existsSync(path.join(binding.mounts.tmp, ".git")), false);
   assert.equal(
-    fs.existsSync(path.join(binding.mounts.workspace, ".git")),
-    false,
-  );
-  assert.equal(
-    fs.existsSync(path.join(binding.mounts.workspace, "README.md")),
+    fs.existsSync(path.join(binding.mounts.tmp, "README.md")),
     false,
   );
   try {

@@ -13,6 +13,7 @@
       "40_Develop/*/tests/**/*.tsx",
       "template/tools/**/*.{ts,mjs,cjs}",
       "!!.crdd",
+      "!!.crdd-tmp",
       "!!40_Develop/**/.crdd",
       "!!template/tools/**/.crdd"
     ]

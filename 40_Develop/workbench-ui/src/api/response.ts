@@ -17,7 +17,6 @@ import type {
   FederatedProjectProjection,
   RepositoryMilestone,
   RepositoryProjectContext,
-  RepositoryReleaseProjection,
   TopicMeetingListQuery,
   TopicMeetingPage,
 } from "@qual-lab/crdd-document-model";
@@ -25,15 +24,18 @@ import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity"
 import type {
   AiSelectionResourceResponse,
   AiSelectionView,
-  ExecutionActivityObservation,
+  AiHistoryPage,
   ManagementResult,
   ManagementView,
+  MilestoneReleasePlan,
   OwnerArtifactCatalog,
   ProjectPageResponse,
   RegisteredWorkspaceChanges,
   RegisteredWorkspaceDiff,
   ServerViewResponse,
   WorkAttemptReviewDetails,
+  WorkHistoryEntry,
+  WorkHistoryPage,
   WorkObjectivePage,
   WorkObjectiveProgress,
   WorkspaceGitStatus,
@@ -136,8 +138,8 @@ export function validateRegisteredWorkspaceChanges(
     value.kind !== "changes" ||
     value.workspaceId !== workspaceId ||
     Object.keys(value).sort().join(",") !==
-      "baseCommit,committedPaths,head,kind,primaryHead,stagedPaths,untrackedPaths,workingPaths,workspaceId" ||
-    ![value.baseCommit, value.head, value.primaryHead].every(
+      "baseCommit,committedPaths,head,kind,stagedPaths,untrackedPaths,workingPaths,workspaceId" ||
+    ![value.baseCommit, value.head].every(
       (oid) => typeof oid === "string" && GIT_OBJECT_ID.test(oid),
     ) ||
     ![
@@ -388,13 +390,18 @@ function isTerminalWorkAttempt(
   )
     return false;
   const hasReason = Object.hasOwn(value, "reason");
+  // 起動後の停止理由は、起動前の failureReason とは同時に持たない（保存側と同じ排他）。
   if (
     hasReason &&
-    (value.reason !== "independent_review_not_approved" ||
-      value.outcome !== "failed")
+    ((value.reason !== "independent_review_not_approved" &&
+      value.reason !== "executor_reported_failure") ||
+      value.outcome !== "failed" ||
+      Object.hasOwn(value, "failureReason"))
   )
     return false;
-  if (!Object.hasOwn(value, "review")) return !hasReason;
+  // 実行役の失敗の報告は、最初の編集段ならレビューを持たない。
+  if (!Object.hasOwn(value, "review"))
+    return !hasReason || value.reason === "executor_reported_failure";
   const review = value.review;
   return (
     isRecord(review) &&
@@ -411,6 +418,16 @@ function isTerminalWorkAttempt(
       ? review.findingCount === 0
       : review.decision === "changes_requested" &&
         value.outcome !== "completed")
+  );
+}
+
+/** 終端の個別照会でだけ、実行役が報告した失敗の理由を受理する。 */
+function isWorkAttemptExecutorFailureDetails(value: unknown) {
+  return (
+    isRecord(value) &&
+    Object.keys(value).length === 1 &&
+    typeof value.summary === "string" &&
+    value.summary.trim() !== ""
   );
 }
 
@@ -458,14 +475,20 @@ export function validateWorkTaskAttempt(value: unknown, taskId: string) {
           value,
           Object.hasOwn(value, "reviewDetails")
             ? "attemptId,availableActions,outcome,reviewDetails,state,taskId,workspaceId"
-            : "attemptId,availableActions,outcome,state,taskId,workspaceId",
+            : Object.hasOwn(value, "executorFailureDetails")
+              ? "attemptId,availableActions,executorFailureDetails,outcome,state,taskId,workspaceId"
+              : "attemptId,availableActions,outcome,state,taskId,workspaceId",
         ) ||
         (Object.hasOwn(value, "reviewDetails") &&
           (!isRecord(value.review) ||
+            value.reason === "executor_reported_failure" ||
             !isWorkAttemptReviewDetails(
               value.reviewDetails,
               value.review.findingCount,
-            )))
+            ))) ||
+        (Object.hasOwn(value, "executorFailureDetails") &&
+          (value.reason !== "executor_reported_failure" ||
+            !isWorkAttemptExecutorFailureDetails(value.executorFailureDetails)))
       : Object.hasOwn(value, "executionObservation")
         ? !isInterruptedWorkAttempt(value) ||
           value.availableActions.length !== 0 ||
@@ -487,6 +510,7 @@ export function validateWorkTaskAttempt(value: unknown, taskId: string) {
     workspaceId: string;
     availableActions: readonly "cancel"[];
     reviewDetails?: WorkAttemptReviewDetails;
+    executorFailureDetails?: Readonly<{ summary: string }>;
   };
 }
 
@@ -733,7 +757,7 @@ export type {
 } from "@qual-lab/crdd-server";
 
 type MainViewContext = Readonly<{
-  contract: "crdd/workbench/view/v1";
+  contract: "crdd/workbench/view";
   view: "main";
   actionToken: string;
   projectData: Readonly<{ context: RepositoryProjectContext }>;
@@ -760,7 +784,7 @@ export type CurrentMilestoneObservation =
   | Readonly<{
       state: "available";
       milestone: RepositoryMilestone;
-      releasePlan: RepositoryReleaseProjection | null;
+      releasePlan: MilestoneReleasePlan | null;
     }>
   | Readonly<{ state: "not_configured" | "unknown" }>;
 
@@ -772,7 +796,7 @@ export type MainViewResponse = Omit<MainViewContext, "projectData"> & {
     ownerArtifacts: OwnerArtifactCatalog;
     currentMilestone: CurrentMilestoneObservation;
     repository:
-      | WorkspaceGitStatus
+      | RepositoryWorktreeView
       | Readonly<{
           state: "unknown";
           reason: "observation_failed";
@@ -860,23 +884,37 @@ export type RecordActionView = Readonly<{
   relationPaths: readonly string[];
   recordKind: "topic" | "meeting" | null;
 }>;
-/** 作業ツリー状態を、選択したリポジトリの応答だけに結び付ける。 @trace ARCH-000012 */
+/** 画面が保持する、観測できた作業ツリーの状態。観測できなかった場合と区別する。 */
+type RepositoryWorktreeView = Readonly<{
+  state: "available";
+  reason: null;
+  changeSet: WorkspaceGitStatus["changeSet"];
+  publicationTarget: WorkspaceGitStatus["publicationTarget"];
+}>;
+
+/** 作業ツリー状態を、選択したリポジトリと作業領域の応答だけに結び付ける。 @trace ARCH-000012 */
 export function validateWorkspaceGitStatus(
   value: unknown,
   repositoryId: string,
   workspaceId: string,
-): WorkspaceGitStatus {
+): RepositoryWorktreeView {
   if (
     !isRecord(value) ||
+    Object.keys(value).sort().join(",") !==
+      "changeSet,publicationTarget,repositoryId,workspaceId" ||
     value.repositoryId !== repositoryId ||
-    value.workspaceId !== workspaceId ||
-    value.kind !== "status" ||
-    !isRecord(value.worktree) ||
-    value.worktree.state !== "available" ||
-    !isRepositoryWorktreeObservation(value.worktree)
+    value.workspaceId !== workspaceId
   )
     throw new Error("workbench_repository_observation_unavailable");
-  return value.worktree as WorkspaceGitStatus;
+  const view = {
+    state: "available",
+    reason: null,
+    changeSet: value.changeSet,
+    publicationTarget: value.publicationTarget,
+  };
+  if (!isRepositoryWorktreeObservation(view))
+    throw new Error("workbench_repository_observation_unavailable");
+  return view as RepositoryWorktreeView;
 }
 
 function isOwnerArtifactCatalog(value: unknown): value is OwnerArtifactCatalog {
@@ -924,23 +962,18 @@ export function validateCurrentMilestone(
 ): CurrentMilestoneObservation {
   if (
     !isRecord(value) ||
+    Object.keys(value).sort().join(",") !==
+      "milestone,releasePlan,repositoryId" ||
     value.repositoryId !== repositoryId ||
-    value.state !== "current" ||
-    !isRepositoryMilestone(value.milestone)
+    !isRepositoryMilestone(value.milestone) ||
+    (value.releasePlan !== null && !isReleasePlan(value.releasePlan))
   )
     throw new Error("workbench_current_milestone_unavailable");
-  const { milestone, plan } = value;
-  if (plan === null)
-    return { state: "available", milestone, releasePlan: null };
-  if (
-    !isRecord(plan) ||
-    plan.state !== "available" ||
-    plan.reason !== null ||
-    !isReleaseProjection(plan.projection) ||
-    plan.projection.targetVersion !== milestone.milestoneId
-  )
-    throw new Error("workbench_current_milestone_unavailable");
-  return { state: "available", milestone, releasePlan: plan.projection };
+  return {
+    state: "available",
+    milestone: value.milestone,
+    releasePlan: value.releasePlan,
+  };
 }
 
 function isRepositoryMilestone(value: unknown): value is RepositoryMilestone {
@@ -953,13 +986,11 @@ function isRepositoryMilestone(value: unknown): value is RepositoryMilestone {
   );
 }
 
-function isReleaseProjection(
-  value: unknown,
-): value is RepositoryReleaseProjection {
+function isReleasePlan(value: unknown): value is MilestoneReleasePlan {
   return (
     isRecord(value) &&
+    !Object.hasOwn(value, "targetVersion") &&
     typeof value.publishedBaseline === "string" &&
-    typeof value.targetVersion === "string" &&
     isNullableString(value.targetReleaseDate) &&
     typeof value.workState === "string" &&
     typeof value.releaseDecision === "string" &&
@@ -991,9 +1022,7 @@ function isCurrentMilestoneObservation(
     isRecord(value) &&
     (value.state === "available"
       ? isRepositoryMilestone(value.milestone) &&
-        (value.releasePlan === null ||
-          (isReleaseProjection(value.releasePlan) &&
-            value.releasePlan.targetVersion === value.milestone.milestoneId))
+        (value.releasePlan === null || isReleasePlan(value.releasePlan))
       : value.state === "not_configured" || value.state === "unknown")
   );
 }
@@ -1011,14 +1040,17 @@ function isRepositoryWorktreeObservation(value: unknown): boolean {
     value.state === "available" &&
     reason === null &&
     isRecord(changeSet) &&
-    changeSet.contract === "crdd-version-control/local-change-set/v1" &&
-    changeSet.contractRevision === 1 &&
+    Object.keys(changeSet).length === 4 &&
+    [
+      "revisionChanges",
+      "preparedChanges",
+      "workingChanges",
+      "unregisteredPaths",
+    ].every((key) => Object.hasOwn(changeSet, key)) &&
     isStringArray(changeSet.revisionChanges) &&
     isStringArray(changeSet.preparedChanges) &&
     isStringArray(changeSet.workingChanges) &&
     isStringArray(changeSet.unregisteredPaths) &&
-    changeSet.observationComplete === true &&
-    changeSet.repositoryPathReported === false &&
     isRecord(publicationTarget) &&
     ["available", "not_configured", "unknown"].includes(
       String(publicationTarget.status),
@@ -1051,7 +1083,7 @@ function isRepositoryWorktreeObservation(value: unknown): boolean {
  * @concurrency N/A: 同期純粋処理である。
  */
 export function validateViewResponse(value: unknown): ViewResponse {
-  if (!isRecord(value) || value.contract !== "crdd/workbench/view/v1")
+  if (!isRecord(value) || value.contract !== "crdd/workbench/view")
     throw new Error("workbench_client_model_invalid");
   if (value.view === "access") {
     const loginProviders = value.loginProviders;
@@ -1119,8 +1151,7 @@ export function validateProjectPage(
   if (
     !isRecord(value) ||
     Object.keys(value).sort().join(",") !==
-      "cursorInvalid,nextCursor,projects,retainedAsSourceOfTruth" ||
-    value.retainedAsSourceOfTruth !== false ||
+      "cursorInvalid,nextCursor,projects" ||
     !isNullableString(value.nextCursor) ||
     typeof value.cursorInvalid !== "boolean" ||
     !Array.isArray(value.projects) ||
@@ -1128,34 +1159,32 @@ export function validateProjectPage(
     !value.projects.every((project: unknown) => {
       if (
         !isRecord(project) ||
-        Object.keys(project).sort().join(",") !==
-          "projectId,repositoryIds,sourceCount,sources,state" ||
+        Object.keys(project).sort().join(",") !== "projectId,sources,state" ||
         typeof project.projectId !== "string" ||
         !RESOURCE_ID.test(project.projectId) ||
         typeof project.state !== "string" ||
         !["complete", "partial", "conflicting"].includes(project.state) ||
         !Array.isArray(project.sources) ||
-        !Array.isArray(project.repositoryIds) ||
-        project.sources.length === 0 ||
-        project.sourceCount !== project.sources.length ||
-        project.repositoryIds.length !== project.sources.length
+        project.sources.length === 0
       )
         return false;
-      const repositoryIds = project.repositoryIds;
       const validSources = project.sources.every(
-        (source: unknown, index: number) =>
+        (source: unknown) =>
           isRecord(source) &&
           Object.keys(source).sort().join(",") === "repositoryId,state" &&
           typeof source.repositoryId === "string" &&
           RESOURCE_ID.test(source.repositoryId) &&
-          source.repositoryId === repositoryIds[index] &&
           (repositoryId === null || source.repositoryId === repositoryId) &&
           typeof source.state === "string" &&
           ["complete", "missing", "unavailable", "conflicting"].includes(
             source.state,
           ),
       );
-      if (!validSources || !unique(repositoryIds)) return false;
+      if (
+        !validSources ||
+        !unique(project.sources.map(({ repositoryId }) => repositoryId))
+      )
+        return false;
       const states = project.sources.map(({ state }) => state);
       return (
         project.state ===
@@ -1190,7 +1219,7 @@ export function validateRecordResource(
   )
     throw new Error("workbench_client_model_unavailable");
   return validateViewResponse({
-    contract: "crdd/workbench/view/v1",
+    contract: "crdd/workbench/view",
     view: "record-detail",
     repositoryId: value.relationScope === "repository" ? repositoryId : null,
     operationRepositoryId: repositoryId,
@@ -1249,20 +1278,11 @@ export function validateWorkbenchSession(
     };
   if (
     value.mode !== "shared" ||
-    Object.keys(value).sort().join(",") !==
-      (status === 200
-        ? "actionToken,loginProviders,management,mode,role,username"
-        : "actionToken,loginProviders,mode") ||
-    (status === 200 &&
-      (typeof value.username !== "string" ||
-        !["administrator", "manager", "developer"].includes(
-          String(value.role),
-        ) ||
-        !isRecord(value.management)))
+    Object.keys(value).sort().join(",") !== "actionToken,loginProviders,mode"
   )
     throw new Error("workbench_session_invalid");
   const access = validateViewResponse({
-    contract: "crdd/workbench/view/v1",
+    contract: "crdd/workbench/view",
     view: "access",
     actionToken: value.actionToken,
     loginProviders: value.loginProviders,
@@ -1290,7 +1310,7 @@ export function validateArtifactResource(
   )
     throw new Error("workbench_client_model_unavailable");
   return validateArtifactResponse({
-    contract: "crdd/workbench/view/v1",
+    contract: "crdd/workbench/view",
     view: "artifact",
     repositoryId,
     selectedRepositoryId: value.scope === "shared" ? repositoryId : null,
@@ -1319,7 +1339,7 @@ function validateArtifactResponse(value: unknown): ArtifactViewResponse {
     !isRecord(value) ||
     Object.keys(value).sort().join(",") !==
       "artifact,contract,repositoryId,selectedRepositoryId,view" ||
-    value.contract !== "crdd/workbench/view/v1" ||
+    value.contract !== "crdd/workbench/view" ||
     value.view !== "artifact" ||
     typeof value.repositoryId !== "string" ||
     !RESOURCE_ID.test(value.repositoryId) ||
@@ -1371,50 +1391,201 @@ function isNullableString(value: unknown): value is string | null {
   return value === null || typeof value === "string";
 }
 
-/** 専用APIの読取り結果を、選択したProjectとRepositoryに照合する。 */
-export function validateExecutionActivity(
+/** AI履歴の一段が持つ項目。Serverの公開契約と同じ閉じた集合。 */
+const aiHistoryStageKeys = [
+  "attemptId",
+  "cacheReadTokens",
+  "cacheWriteTokens",
+  "cost",
+  "elapsedMs",
+  "endedAt",
+  "failureCategory",
+  "inputTokens",
+  "model",
+  "objectiveId",
+  "outputTokens",
+  "provider",
+  "providerDurationMs",
+  "reasoningEffort",
+  "role",
+  "round",
+  "stageId",
+  "startedAt",
+  "status",
+  "taskId",
+].join(",");
+const aiHistoryStageStatuses: readonly unknown[] = [
+  "open",
+  "completed",
+  "failed",
+  "blocked",
+  "cancelled",
+  "unknown",
+];
+/** 一頁の上限。Serverの一覧の上限（limitの最大値）と同じ。 */
+const historyPageLimit = 50;
+
+/** 表示する操作の名前。公開値が増えたときは表示契約も追従させる。 */
+export const workHistoryOperationLabels = {
+  "task.create": "Taskの作成",
+  "task.rename": "Taskの改名",
+  "task.update": "Taskの定義変更",
+  "task.delete": "Taskの削除",
+  "objective.create": "Objectiveの作成",
+  "objective.rename": "Objectiveの改名",
+  "objective.update": "Objectiveの定義変更",
+  "objective.delete": "Objectiveの削除",
+  "objective.start": "調停の開始",
+  "objective.pause": "調停の一時停止",
+  "objective.resume": "調停の継続",
+  "objective.end": "調停の終了",
+  "attempt.start": "試行の開始",
+  "attempt.cancel": "試行の取消",
+  "attempt.end": "試行の終了",
+  "decision.request": "判断の依頼",
+  "decision.answer": "判断への回答",
+  "decision.apply": "判断の適用",
+  "decision.close": "判断の終了",
+  "workspace.create": "作業領域の作成",
+  "workspace.rename": "作業領域の改名",
+  "workspace.merge": "作業領域の取り込み",
+  "workspace.delete": "作業領域の削除",
+  "git.stage": "ステージ",
+  "git.unstage": "ステージ解除",
+  "git.commit": "コミット",
+  "git.fetch": "フェッチ",
+  "git.pull": "プル",
+  "git.push": "プッシュ",
+  "submodule.add": "サブモジュールの追加",
+  "submodule.update": "サブモジュールの版変更",
+  "submodule.remove": "サブモジュールの削除",
+  "submodule.fetch": "サブモジュールの取得",
+} as const satisfies Record<WorkHistoryEntry["operation"], string>;
+
+/** 操作の結果はAIの各段の実行状態とは別に表示する。 */
+export const workHistoryOutcomeLabels = {
+  completed: "完了",
+  rejected: "拒否",
+  conflicted: "競合",
+  unconfirmed: "結果不明",
+  failed: "失敗",
+  cancelled: "取消",
+} as const satisfies Record<WorkHistoryEntry["outcome"], string>;
+
+/** 操作の履歴は選択したリポジトリ、公開された分類値、対象IDだけを受理する。 */
+export function validateWorkHistoryPage(
   value: unknown,
-  projectId: string,
   repositoryId: string,
-): ExecutionActivityObservation {
-  const ownsRows = (items: unknown) =>
-    Array.isArray(items) &&
-    items.every(
-      (row: unknown) => isRecord(row) && row.repositoryId === repositoryId,
-    );
-  const invalid = () => new Error("workbench_activity_response_invalid");
+): WorkHistoryPage {
+  const isUuid = (id: unknown) => typeof id === "string" && UUID_V4.test(id);
+  const isTarget = (target: unknown) =>
+    isRecord(target) &&
+    target.repositoryId === repositoryId &&
+    Object.entries(target).every(([key, id]) => {
+      switch (key) {
+        case "repositoryId":
+          return id === repositoryId;
+        case "objectiveId":
+        case "taskId":
+        case "attemptId":
+        case "decisionId":
+          return isUuid(id);
+        case "workspaceId":
+        case "sourceWorkspaceId":
+          return isWorkWorkspaceId(id);
+        default:
+          return false;
+      }
+    });
   if (
     !isRecord(value) ||
-    value.projectId !== projectId ||
-    (value.eventState !== "observed" && value.eventState !== "unknown") ||
-    value.eventReason !== `runtime_activity_events_${value.eventState}` ||
-    !isNullableString(value.eventContinuation) ||
-    !ownsRows(value.sources) ||
-    !Array.isArray(value.sources) ||
-    value.sources.length !== 1 ||
-    !Array.isArray(value.events) ||
-    !ownsRows(value.events) ||
-    value.events.length > 20
+    Object.keys(value).sort().join(",") !== "continuation,entries" ||
+    (value.continuation !== null &&
+      (typeof value.continuation !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}\.(0|[1-9]\d{0,14})$/u.test(value.continuation))) ||
+    !Array.isArray(value.entries) ||
+    value.entries.length > historyPageLimit ||
+    (value.entries.length === 0 && value.continuation !== null) ||
+    !value.entries.every(
+      (entry: unknown) =>
+        isRecord(entry) &&
+        Object.keys(entry).sort().join(",") ===
+          "entryId,occurredAt,operation,outcome,principalId,target" &&
+        isUuid(entry.entryId) &&
+        typeof entry.occurredAt === "string" &&
+        Number.isFinite(Date.parse(entry.occurredAt)) &&
+        new Date(entry.occurredAt).toISOString() === entry.occurredAt &&
+        typeof entry.principalId === "string" &&
+        entry.principalId.length > 0 &&
+        typeof entry.operation === "string" &&
+        Object.hasOwn(workHistoryOperationLabels, entry.operation) &&
+        typeof entry.outcome === "string" &&
+        Object.hasOwn(workHistoryOutcomeLabels, entry.outcome) &&
+        isTarget(entry.target),
+    )
   )
-    throw invalid();
+    throw new Error("workbench_work_history_response_invalid");
+  return value as WorkHistoryPage;
+}
+
+/**
+ * AI履歴の一覧を、選択したリポジトリに照合する。分類値・ID・数値だけを受理する。
+ * 頁・段・費用の項目は閉じた集合で検査し、余剰の項目や欠測を拒否する。
+ */
+export function validateAiHistoryPage(
+  value: unknown,
+  repositoryId: string,
+): AiHistoryPage {
+  const invalid = () => new Error("workbench_activity_response_invalid");
+  const count = (field: unknown) =>
+    field === null || (Number.isSafeInteger(field) && (field as number) >= 0);
+  const validCost = (cost: unknown) =>
+    cost === null ||
+    (isRecord(cost) &&
+      Object.keys(cost).sort().join(",") === "amount,kind,source,unit" &&
+      typeof cost.amount === "number" &&
+      Number.isFinite(cost.amount) &&
+      cost.amount >= 0 &&
+      typeof cost.unit === "string" &&
+      cost.unit.length > 0 &&
+      (cost.kind === "currency" || cost.kind === "credit") &&
+      (cost.source === "reported" || cost.source === "estimated"));
   if (
-    (value.eventState === "unknown" &&
-      (value.events.length > 0 || value.eventContinuation !== null)) ||
-    !value.events.every(
-      (event) =>
-        typeof event.eventId === "string" &&
-        typeof event.occurredAt === "string" &&
-        typeof event.status === "string" &&
-        ["completed", "blocked", "cancelled", "unknown"].includes(
-          event.status,
-        ) &&
-        typeof event.reason === "string" &&
-        (event.objectiveId === null || typeof event.objectiveId === "string") &&
-        typeof event.taskId === "string",
+    !isRecord(value) ||
+    Object.keys(value).sort().join(",") !== "nextCursor,repositoryId,stages" ||
+    value.repositoryId !== repositoryId ||
+    !isNullableString(value.nextCursor) ||
+    !Array.isArray(value.stages) ||
+    value.stages.length > historyPageLimit ||
+    !value.stages.every(
+      (stage: unknown) =>
+        isRecord(stage) &&
+        Object.keys(stage).sort().join(",") === aiHistoryStageKeys &&
+        typeof stage.stageId === "string" &&
+        typeof stage.attemptId === "string" &&
+        typeof stage.taskId === "string" &&
+        isNullableString(stage.objectiveId) &&
+        (stage.role === "executor" || stage.role === "reviewer") &&
+        Number.isSafeInteger(stage.round) &&
+        (stage.round as number) >= 0 &&
+        isNullableString(stage.provider) &&
+        isNullableString(stage.model) &&
+        isNullableString(stage.reasoningEffort) &&
+        typeof stage.startedAt === "string" &&
+        isNullableString(stage.endedAt) &&
+        count(stage.elapsedMs) &&
+        aiHistoryStageStatuses.includes(stage.status) &&
+        isNullableString(stage.failureCategory) &&
+        count(stage.inputTokens) &&
+        count(stage.outputTokens) &&
+        count(stage.cacheReadTokens) &&
+        count(stage.cacheWriteTokens) &&
+        count(stage.providerDurationMs) &&
+        validCost(stage.cost),
     )
   )
     throw invalid();
-  return value as ExecutionActivityObservation;
+  return value as AiHistoryPage;
 }
 
 /**
@@ -1711,7 +1882,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * @input JSON由来の未知値。
  * @returns 設定Snapshot又は固定例外。
  * @precondition HTTP成功をCallerが確認済み。
- * @postcondition 四役割・分類辞書の描画が可能。
+ * @postcondition 二役割・分類辞書の描画が可能。
  * @effect N/A: メモリ値だけ。
  * @failure 不正外形を未設定へ変えない。
  * @invariant Serverの技術Catalog照合・認可を代替しない。
@@ -1722,12 +1893,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function validateAiSelectionSnapshot(
   value: unknown,
 ): AiSelectionSnapshot {
-  const roles = [
-    "coordinator",
-    "executor",
-    "independent_reviewer",
-    "result_integration",
-  ];
+  const roles = ["executor", "independent_reviewer"];
   const choice = (v: unknown) =>
     isRecord(v) &&
     Object.keys(v).sort().join(",") === "effort,model,provider" &&
@@ -1745,9 +1911,7 @@ export function validateAiSelectionSnapshot(
   const config = value.config;
   if (
     Object.keys(config).sort().join(",") !==
-      "contract,overrides,revision,roleDefaults,workTypes" ||
-    config.contract !== "crdd/ai-selection" ||
-    config.revision !== 1 ||
+      "overrides,roleDefaults,workTypes" ||
     !isRecord(config.roleDefaults) ||
     Object.keys(config.roleDefaults).sort().join(",") !==
       roles.toSorted().join(",") ||
@@ -2096,7 +2260,8 @@ function isWorkbenchModelCatalog(value: unknown): boolean {
     isRecord(value) &&
     typeof value.identity === "string" &&
     isRecord(value.catalog) &&
-    value.catalog.contract === "crdd/ai-model-catalog" &&
+    Object.hasOwn(value.catalog, "models") &&
+    Object.keys(value.catalog).length === 1 &&
     Array.isArray(value.catalog.models) &&
     value.catalog.models.every(
       (model) =>
@@ -2285,18 +2450,15 @@ export function validateManagementResponse(
           result.reason === "management_revision_conflict");
     else if (result.status === "completed")
       valid =
-        ((keys ===
-          "cleanupConfirmed,expectedRevision,operationId,publication,revision,status,userId" &&
+        ((keys === "expectedRevision,operationId,revision,status,userId" &&
           (result.userId === null || isManagementUserId(result.userId))) ||
           (keys ===
-            "cleanupConfirmed,expectedRevision,operationId,publication,repositoryId,revision,status" &&
+            "expectedRevision,operationId,repositoryId,revision,status" &&
             isManagementRepositoryId(result.repositoryId))) &&
         isManagementUserId(result.operationId) &&
         isManagementRevision(result.expectedRevision) &&
         isManagementRevision(result.revision) &&
-        result.revision === Number(result.expectedRevision) + 1 &&
-        result.publication === "confirmed" &&
-        result.cleanupConfirmed === true;
+        result.revision === Number(result.expectedRevision) + 1;
     else if (result.status === "unavailable")
       valid =
         keys ===

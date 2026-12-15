@@ -13,7 +13,7 @@
  * @trace CPR-ST-005
  * @level ST
  * @scope 合成外部ログイン、共有管理、自己生成RepositoryのGET遷移とRoot相関、内容保存・Git操作、Repository別AI設定の管理Role・保存結果・応答喪失・fresh GET・取消、native操作非横取り、pagehide取消と同じCookieセッションでの再開、秘密非保持、所有資源回収。
- * @boundary Workbench本番Server→本番Bundle→専用Browser→AM保存Owner。成果物原文は同じ選択Rootに相関し、文字列表示・履歴移動・遅延拒否・再読込後の再接続を観測する。
+ * @boundary 公開CLI入口から同じProcessで起動したWorkbench本番Server→本番Bundle→専用Browser→AM保存Owner。成果物原文は同じ選択Rootに相関し、文字列表示・履歴移動・遅延拒否・再読込後の再接続を観測する。
  */
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
@@ -22,8 +22,8 @@ import fs, { existsSync } from "node:fs";
 import {
   lstat,
   mkdir,
-  mkdtemp,
   readFile,
+  realpath,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -40,19 +40,37 @@ import {
   observeLocalListener,
 } from "@qual-lab/crdd-visual-preview";
 import { build } from "vite";
-import { selectionConfig } from "../../../coordinator/tests/fixtures/ai-selection.ts";
-// Serverの読取りを同一プロセスで観測する明示システム試験だけの接続。
-import { startWorkbench } from "../../../crdd-server/src/app.ts";
-import { ConfiguredGitHosts } from "../../../crdd-server/src/git-host/configuration.ts";
-import { prepareSharedAccessBrowserFixture } from "../../../crdd-server/tests/support/shared-access-browser.ts";
+import { selectionConfig } from "../support/ai-selection.ts";
+// Serverは公開CLI入口から同じProcessで起動し、外部応答の代役と読取り観測を共有する。
+import {
+  prepareSharedAccessBrowserFixture,
+  startServerFromCli,
+} from "../support/shared-access-server.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
   import.meta.dirname,
 );
 
+/** 画面Packageの所在。実Browserで配信する生成済み配布物はここから読む。 */
+const workbenchUiRoot = path.join(repositoryRoot, "40_Develop", "workbench-ui");
+
+/** 実Browser試験は生成済みの本番配布物と公式ロゴを起動側の入力として渡す。 */
+const productionWorkbenchAssets = Object.freeze({
+  clientDirectory: path.join(workbenchUiRoot, "dist", "client"),
+  logoFile: path.join(
+    repositoryRoot,
+    "04_UI",
+    "assets",
+    "brand",
+    "crdd-brand-icon-512x512.jpg",
+  ),
+});
+
 const googleIssuer = "https://accounts.google.com";
 const browserLoginSubject = "workbench-browser-test-user";
-const browserLoginClient = "workbench-browser-test-client";
+const browserLoginClient =
+  "workbench-browser-test-client.apps.googleusercontent.com";
 const browserGitHubToken = "ghu_browser_fixture";
 const browserGitRepositories = {
   unavailable: { id: 91, full_name: "browser-fixture/unavailable" },
@@ -60,28 +78,13 @@ const browserGitRepositories = {
   latest: { id: 93, full_name: "browser-fixture/latest" },
 } as const;
 
-/** 共有Serverの起動要件を満たす試験専用のOAuth設定。 */
-function createBrowserOAuthFixture() {
-  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  return {
-    clients: [
-      {
-        id: "browser-test-mcp-client",
-        redirects: ["http://127.0.0.1:18443/callback"],
-      },
-    ],
-    verifier: {
-      id: "crdd-mcp-verifier",
-      secret: "synthetic-test-only-verifier-secret-32-bytes",
-    },
-    cookieKeys: ["synthetic-test-only-cookie-key-32-bytes"],
-    jwks: {
-      keys: [
-        { ...privateKey.export({ format: "jwk" }), alg: "RS256", use: "sig" },
-      ],
-    },
-  };
-}
+/** 共有Serverの起動要件を満たす試験専用のMCP OAuthクライアント。 */
+const browserMcpClients = [
+  {
+    id: "browser-test-mcp-client",
+    redirects: ["http://127.0.0.1:18443/callback"],
+  },
+] as const;
 
 /** 外部応答だけを合成し、本人確認・連携・Cookie発行はWorkbenchの実入口を使う。 */
 async function prepareBrowserLogin(t: test.TestContext, gitHost = false) {
@@ -269,7 +272,7 @@ async function prepareBrowserLogin(t: test.TestContext, gitHost = false) {
 
 /** @trace ERB-ST-022 旧い応答と選択消失を区別する実DOMの対照。 */
 test("Workbenchは実行目標の進捗を古い選択や別リポジトリから返さない", {
-  skip: process.env.CRDD_WORKBENCH_ACTIVITY_BROWSER !== "1",
+  skip: Boolean(process.env.CRDD_WORKBENCH_BROWSER_CASE),
 }, async () => {
   assert.ok(repositoryRoot);
   const executable = [
@@ -282,8 +285,8 @@ test("Workbenchは実行目標の進捗を古い選択や別リポジトリか�
     )
     .find(existsSync);
   assert.ok(executable, "activity_browser_chrome_unavailable");
-  const testRoot = await prepareSharedAccessBrowserTestRoot(repositoryRoot);
-  const directory = await mkdtemp(path.join(testRoot, "activity-browser-"));
+  const area = createRepositoryTestDirectory("activity-browser-");
+  const directory = area.path;
   const page = path.join(directory, "index.html");
   const profile = path.join(directory, "profile");
   let child: ChildProcess | undefined;
@@ -314,7 +317,7 @@ test("Workbenchは実行目標の進捗を古い選択や別リポジトリか�
     );
     await build({
       configFile: false,
-      root: path.resolve(import.meta.dirname, "../.."),
+      root: workbenchUiRoot,
       oxc: { jsx: { runtime: "automatic" } },
       define: { "process.env.NODE_ENV": JSON.stringify("production") },
       logLevel: "error",
@@ -322,9 +325,11 @@ test("Workbenchは実行目標の進捗を古い選択や別リポジトリか�
         outDir: directory,
         emptyOutDir: false,
         lib: {
-          entry: path.resolve(
-            import.meta.dirname,
-            "../support/activity-reselection.ts",
+          entry: path.join(
+            workbenchUiRoot,
+            "tests",
+            "support",
+            "activity-reselection.ts",
           ),
           name: "ActivityFixture",
           formats: ["iife"],
@@ -439,26 +444,25 @@ test("Workbenchは実行目標の進捗を古い選択や別リポジトリか�
         await new Promise<void>((resolve, reject) => {
           preview.close((error) => (error ? reject(error) : resolve()));
         });
-      assert.equal(path.dirname(directory), testRoot);
-      await rm(directory, { recursive: true });
+      area.cleanup();
     }
   }
 });
 
 /**
  * 試験内の固定Rootを先行試験なしで準備する。
- * @responsibility `.crdd/tests`の欠測親を含めて作成する。
+ * @responsibility `.crdd-tmp/tests`の欠測親を一段ずつ作成し、各段の実体を確認する。
  * @trace RFD-ST-016
- * @input 検証済みRepository RootまたはRepository-localの自己生成反証Root。
- * @returns 入力Root直下のexact `.crdd/tests` Path。
+ * @input Repository-localの自己生成反証Root。
+ * @returns 入力Root直下のexact `.crdd-tmp/tests` Path。
  * @precondition Rootは当該試験の許可範囲で、外部入力を受け取らない。
  * @postcondition 固定Rootが存在し、共有Rootの削除・改名を行わない。
  * @effect 固定Directoryのmkdirだけ。
- * @failure 作成不能は例外で停止し、別Rootへfallbackしない。
+ * @failure 作成不能・リンク・実Pathの不一致は例外で停止し、リンク先へ作成せず別Rootへfallbackしない。
  * @invariant 本helperはRoot IdentityやFilesystem Authorityを発行しない。
  * @boundary 試験の開始準備とRepository-local Filesystem。
  * @security OS一時領域・Host管理領域を使用しない。
- * @concurrency 既存Directoryは再利用し、各modeの専用Directoryはmkdtempで分離する。
+ * @concurrency 既存Directoryは再利用する。各modeの専用Directoryは試験ディレクトリ補助で分離する。
  * @stimulus 許可済みRoot直下の固定tests Directoryを作成する。
  * @observation 返却Pathと固定Directoryの存在。
  * @oracle 入力Rootの外へfallbackせず既存共有領域を削除しない。
@@ -467,8 +471,29 @@ test("Workbenchは実行目標の進捗を古い選択や別リポジトリか�
 async function prepareSharedAccessBrowserTestRoot(
   root: string,
 ): Promise<string> {
-  const testRoot = path.join(root, ".crdd", "tests");
-  await mkdir(testRoot, { recursive: true });
+  const scratchRoot = path.join(root, ".crdd-tmp");
+  const testRoot = path.join(scratchRoot, "tests");
+  for (const [index, directory] of [root, scratchRoot, testRoot].entries()) {
+    try {
+      await lstat(directory);
+    } catch (error) {
+      if (
+        index === 0 ||
+        !(error instanceof Error) ||
+        !("code" in error) ||
+        error.code !== "ENOENT"
+      )
+        throw error;
+      await mkdir(directory);
+    }
+    const entry = await lstat(directory);
+    if (
+      !entry.isDirectory() ||
+      entry.isSymbolicLink() ||
+      (await realpath(directory)) !== directory
+    )
+      throw new Error("shared_access_browser_test_root_invalid");
+  }
   return testRoot;
 }
 
@@ -1019,10 +1044,10 @@ function managementBrowserExpression(): string {
         if(injected){
           const scenario=injected;injected=null;
           if(scenario==='disconnect')return Promise.reject(new Error('synthetic_response_loss'));
-          const body=JSON.parse(init.body);
+          const operationId=new Headers(init?.headers).get('X-CRDD-Operation-Id');
           const result=scenario==='rejected'||scenario==='conflict'
             ? {status:'rejected',reason:scenario==='conflict'?'management_revision_conflict':'management_request_rejected'}
-            : {status:'unavailable',reason:'management_operation_unavailable',operationId:body.operationId,expectedRevision:1,observedRevision:scenario==='cleanup'?2:null,publication:scenario==='cleanup'?'confirmed':'unconfirmed',cleanupConfirmed:false,primaryFailure:scenario==='cleanup'?'cleanup_failed':'publication_failed'};
+            : {status:'unavailable',reason:'management_operation_unavailable',operationId,expectedRevision:1,observedRevision:scenario==='cleanup'?2:null,publication:scenario==='cleanup'?'confirmed':'unconfirmed',cleanupConfirmed:false,primaryFailure:scenario==='cleanup'?'cleanup_failed':'publication_failed'};
           const statusCode=scenario==='rejected'?403:scenario==='conflict'?409:503;
           const error=scenario==='rejected'?'management_write_rejected':scenario==='conflict'?'management_revision_conflict':'management_result_unavailable';
           return Promise.resolve(new Response(JSON.stringify({error,details:result}),{status:statusCode,headers:{'content-type':'application/json'}}));
@@ -1082,7 +1107,7 @@ function managementBrowserExpression(): string {
  * @trace EST-ST-013
  * @precondition 対応ChromeとBuild済み本番Bundleを使用する。
  * @stimulus 自己生成AM状態へ重複submit・失敗・reload、IDなし既知link／GET検索・戻る、外部／download／別tab／修飾click／POST、遅延GETと接続中の合成pagehide／pageshowを適用する。RecordではDetail保存成功／競合後のGET故障・明示再取得と、POST応答保留中のRepository切替を適用する。 Gitでは二重送信、確認なし／確認付きPush、処置後GET故障、不正応答、GET再取得と対象切替を適用する。
- * AI設定ではmanager／developer、四役割の標準入力、分類・上書きの追加／改名／削除、未設定からの明示編集、CAS二重submit、応答喪失、保存後GET故障、保留GET中の対象切替を適用する。
+ * AI設定ではmanager／developer、二役割の標準入力、分類・上書きの追加／改名／削除、未設定からの明示編集、二重送信防止、応答喪失、保存後GET故障、保留GET中の対象切替を検証する。
  * Portfolioでは二本文の一方欠測・他方Identity競合、競合本文復元、全本文復元とreloadを実施する。
  * @observation boolean/counter、選択ID・defaultPrevented・Model取得件数・取消Signal・再開Header有無、非秘密保存状態、Browser/Listener/Profile終了だけ取得する。Recordでは旧Detail本文／Formの有無、known completed／blocked通知、再取得前後のPOST数、保留POSTのSignalと新選択の維持を観測する。 GitではPOST件数、要求専用結果、非選択Root HEAD、local Remote Revisionと取消Signalを観測する。
  * AI設定のPUT数・通知・取消Signal・現在設定、標準入力と同じJSON draft、未設定時の空Modelを観測する。
@@ -1098,21 +1123,18 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
   // 既存全体263秒＋追加Git単独49秒を包含する親試験だけの上限。個別待機は不変更。
   timeout: 420_000,
 }, async (t) => {
-  const testRoot = await prepareSharedAccessBrowserTestRoot(repositoryRoot);
   await t.test("欠測親から固定試験Rootを独立準備する", async () => {
-    const fresh = await mkdtemp(
-      path.join(testRoot, "workbench-browser-bootstrap-"),
-    );
+    const area = createRepositoryTestDirectory("workbench-browser-bootstrap-");
+    const fresh = area.path;
     try {
-      await assert.rejects(lstat(path.join(fresh, ".crdd")), {
+      await assert.rejects(lstat(path.join(fresh, ".crdd-tmp")), {
         code: "ENOENT",
       });
       const prepared = await prepareSharedAccessBrowserTestRoot(fresh);
-      assert.equal(prepared, path.join(fresh, ".crdd", "tests"));
+      assert.equal(prepared, path.join(fresh, ".crdd-tmp", "tests"));
       assert.equal((await lstat(prepared)).isDirectory(), true);
     } finally {
-      assert.equal(path.dirname(fresh), testRoot);
-      await rm(fresh, { recursive: true });
+      area.cleanup();
       await assert.rejects(lstat(fresh), { code: "ENOENT" });
     }
   });
@@ -1144,9 +1166,10 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
     (mode) => !requestedCase || mode === requestedCase,
   ))
     await t.test(mode, async (context) => {
-      const directory = await mkdtemp(
-        path.join(testRoot, "workbench-shared-access-browser-"),
+      const area = createRepositoryTestDirectory(
+        "workbench-shared-access-browser-",
       );
+      const directory = area.path;
       const profile = path.join(directory, "chrome");
       const access = path.join(directory, "access");
       await mkdir(profile);
@@ -1204,14 +1227,9 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           await writeFile(
             path.join(target, ".crdd", "config", "repository-manifest.json"),
             JSON.stringify({
-              schema: "crdd/repository-manifest/v2",
               projectId: "project.fixture",
               repositoryId: id,
-              displayName: "試験",
               repositoryRole: "development",
-              capabilities: [],
-              contextSurfaces: [],
-              externalSendPolicy: null,
             }),
           );
           await writeFile(
@@ -1360,28 +1378,28 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
       const workingDirectory = standaloneGit
         ? path.join(directory, "next")
         : repositoryRoot;
-      const handle = browserLogin
-        ? await accessFixture.start(
-            {
-              workingDirectory,
+      if (browserLogin)
+        await accessFixture.initialize({
+          issuer: googleIssuer,
+          subject: browserLoginSubject,
+        });
+      const handle = await startServerFromCli(
+        workingDirectory,
+        productionWorkbenchAssets,
+        browserLogin
+          ? {
               port: browserLogin.port,
-              loginProviders: browserLogin.loginProviders,
+              hostEnvironment: accessFixture.hostEnvironment,
+              google: browserLogin.loginProviders.google,
+              gitHub: {
+                clientId: "synthetic-browser-git",
+                clientSecret: "synthetic-browser-git-secret",
+              },
               sharedRepositoryRoots: [directory],
-              gitHosts: new ConfiguredGitHosts([
-                {
-                  provider: "github",
-                  host: "github.com",
-                  providerData: {
-                    clientId: "synthetic-browser-git",
-                    clientSecret: "synthetic-browser-git-secret",
-                  },
-                },
-              ]),
-              mcpOAuth: createBrowserOAuthFixture(),
-            },
-            { issuer: googleIssuer, subject: browserLoginSubject },
-          )
-        : await startWorkbench({ workingDirectory });
+              mcpClients: browserMcpClients,
+            }
+          : undefined,
+      );
       let endpoint: Awaited<ReturnType<typeof readBrowserEndpoint>> | null =
         null;
       const child = spawn(
@@ -1449,14 +1467,15 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
         } catch {
           failures.push("devtools_observation");
         } finally {
-          if (path.dirname(directory) !== testRoot)
-            failures.push("directory_scope_invalid");
-          else {
-            try {
-              await rm(directory, { recursive: true });
-            } catch {
-              failures.push("directory_removal");
-            }
+          try {
+            area.cleanup();
+          } catch (error) {
+            failures.push(
+              error instanceof Error &&
+                error.message === "testing_directory_identity_changed"
+                ? "directory_scope_invalid"
+                : "directory_removal",
+            );
           }
           try {
             await lstat(directory);
@@ -1571,12 +1590,11 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           assert.equal(view.status, 200);
           const overview = await view.json();
           assert.equal(overview.mode, "shared");
-          assert.ok(overview.username);
           assert.deepEqual(
             Object.keys(overview)
               .filter((key) => key !== "loginProviders")
               .sort(),
-            ["actionToken", "management", "mode", "role", "username"],
+            ["actionToken", "mode"],
             "登録前は公開ログイン情報と接続状態だけを返す",
           );
           const selected = await fetch(
@@ -2000,7 +2018,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
             if (new URL(input instanceof Request?input.url:String(input),location.href).pathname!==expectedPath || (init?.method??(input instanceof Request?input.method:'GET'))!=='POST') return original(input,init);
             fixture.calls++;
             return Promise.resolve(fixture.calls===1
-              ? Response.json({error:'workspace_conflict',details:{status:'blocked',reason:'coordinator_lease_unavailable',effectIssued:false,effectConfirmed:false,revisionIdentity:null,automaticRetryIssued:false,forcePublicationIssued:false}},{status:409})
+              ? Response.json({error:'workspace_conflict',details:{status:'blocked',reason:'workspace_busy',effectIssued:false,revisionIdentity:null}},{status:409})
               : Response.json({error:'workspace_unavailable'},{status:503}));
           };
         })()`);
@@ -2052,12 +2070,12 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
         );
         await waitForBrowserCondition(
           pageUrl,
-          `(${action("表示中のコミットを正本へマージ")})?.disabled===false`,
+          `(${action("取り込む")})?.disabled===false`,
         );
-        await press("表示中のコミットを正本へマージ");
+        await press("取り込む");
         await waitForBrowserCondition(
           pageUrl,
-          `document.querySelector('${panel} [role=status]')?.textContent.includes('正本へマージしました')`,
+          `document.querySelector('${panel} [role=status]')?.textContent.includes('取り込み先へ取り込みました')`,
         );
         assert.equal(git(root, ["rev-parse", "HEAD"]), source);
         assert.equal(
@@ -3338,7 +3356,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
               if(route==='/api/repositories/repository.next/topics/TOPIC-000103' && (options?.method??'GET')==='GET' && failRead){failedReads++;throw new Error('fixture_read_failure');}
               const isRecordWrite=/^\\/api\\/repositories\\/[^/]+\\/(topics|meetings)(\\/|$)/.test(route) && ['POST','PATCH','DELETE','PUT'].includes(options?.method);
               if(isRecordWrite) posts++;
-              if(isRecordWrite && rejectNextWrite) {rejectNextWrite=false; return new Response(JSON.stringify({error:'record_write_conflict',details:{status:'blocked',reason:'record_revision_conflict',record:{topicId:'TOPIC-000103'},relationPaths:[],filesystemEffectCount:0}}),{status:409,headers:{'content-type':'application/json'}});}
+              if(isRecordWrite && rejectNextWrite) {rejectNextWrite=false; return new Response(JSON.stringify({error:'record_write_conflict',details:{status:'blocked',reason:'record_revision_conflict',record:{topicId:'TOPIC-000103'},relationPaths:[]}}),{status:409,headers:{'content-type':'application/json'}});}
               const response=await originalFetch(input,options);
               if(isRecordWrite && holdPost) {lateSignal=options.signal;return new Promise(resolve=>{releaseLate=()=>resolve(response);});}
               return response;
@@ -3577,9 +3595,9 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
                */
               const change=async(element,value)=>{Object.getOwnPropertyDescriptor(element instanceof HTMLSelectElement?HTMLSelectElement.prototype:HTMLInputElement.prototype,'value').set.call(element,value);element.dispatchEvent(new Event(element instanceof HTMLSelectElement?'change':'input',{bubbles:true}));await new Promise(resolve=>requestAnimationFrame(resolve));};
               await change(panel().querySelector('[aria-label="coding 表示名"]'),'browser-saved');
-              await change(panel().querySelector('[aria-label="result_integration Provider default"]'),'claude');
-              await change(panel().querySelector('[aria-label="result_integration Model default"]'),'opus');
-              await change(panel().querySelector('[aria-label="result_integration Effort default"]'),'high');
+              await change(panel().querySelector('[aria-label="independent_reviewer Provider default"]'),'claude');
+              await change(panel().querySelector('[aria-label="independent_reviewer Model default"]'),'opus');
+              await change(panel().querySelector('[aria-label="independent_reviewer Effort default"]'),'high');
               await change(panel().querySelector('[aria-label="新しい分類ID"]'),'translation');
               await change(panel().querySelector('[aria-label="新しい分類の表示名"]'),'翻訳');
               [...panel().querySelectorAll('button')].find(button=>button.textContent==='作業分類を追加').click();
@@ -3591,7 +3609,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
               await change(panel().querySelector('[aria-label="executor Model translation"]'),'opus');
               await change(panel().querySelector('[aria-label="executor Effort translation"]'),'medium');
               const changed=JSON.parse(panel().querySelector('textarea').value);
-              const controlsEdited=changed.roleDefaults.result_integration.model==='opus'&&changed.roleDefaults.result_integration.effort==='high'&&changed.workTypes.coding.label==='browser-saved'&&changed.overrides.executor.translation.model==='opus';
+              const controlsEdited=changed.roleDefaults.independent_reviewer.model==='opus'&&changed.roleDefaults.independent_reviewer.effort==='high'&&changed.workTypes.coding.label==='browser-saved'&&changed.overrides.executor.translation.model==='opus';
               [...translation.querySelectorAll('button')].find(button=>button.textContent==='executor の上書きを削除').click();
               await wait(()=>!panel().querySelector('[aria-label="executor Model translation"]'));
               [...translation.querySelectorAll('button')].find(button=>button.textContent==='分類と上書きを削除').click();
@@ -3741,7 +3759,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
                 reads++;
                 if(reject)return new Response(null,{status:401});
                 if(reads===1)return new Response(null,{status:503});
-                if(disconnected)return Response.json({retainedAsSourceOfTruth:false,projects:[],nextCursor:null,cursorInvalid:false});
+                if(disconnected)return Response.json({projects:[],nextCursor:null,cursorInvalid:false});
               }
               if(url.pathname.startsWith('/api/session/git/')&&options?.method==='DELETE'){
                 await new Promise(resolve=>{releaseDisconnect=resolve;});

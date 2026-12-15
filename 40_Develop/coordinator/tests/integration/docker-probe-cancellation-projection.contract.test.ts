@@ -4,34 +4,16 @@
  * @responsibility 現行の通知二段階、実ID、終端観測と公開結果の相関を確認する。
  * @trace ERB-IT-004
  * @level IT
- * @scope 実試験Callerの関数本文と、DI・保存・物理処置の有限代役。
+ * @scope 手動検証器の公開関数と、DI・保存・物理処置の有限代役。
  * @boundary メモリ内の接続確認。実Docker・実AIは使わない。
  */
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import path from "node:path";
-import test from "node:test";
-import { runInNewContext } from "node:vm";
-import { classifyDockerProbeCancellation } from "../../../docker-isolation/tests/support/probe-result.ts";
-import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
-
-const source = fs.readFileSync(
-  new URL("../support/probe-verification.ts", import.meta.url),
-  "utf8",
-);
-const helpers = [
-  "isolationProbeIsObject",
-  "isolationProbeOwnValue",
-  "ownString",
-  "isolationProbeErrorMessage",
-  "cancellationBlocked",
-  "normalizeCancellationFailure",
-  "normalizeFailure",
-  "createProbeRecording",
-  "saveProbeAbsence",
-]
-  .map((name) => sourceDeclaration(source, name))
-  .join("\n");
+import test, { type TestContext } from "node:test";
+import * as executionModel from "@qual-lab/crdd-execution-model";
+import type { ResourceTarget } from "@qual-lab/crdd-executor";
+import type { ProbeVerificationDockerOperations } from "../support/probe-verification.ts";
+import { createResourceBookFixture } from "../support/resource-operation.ts";
 
 const scenarioKinds = [
   "success",
@@ -42,98 +24,111 @@ const scenarioKinds = [
   "cleanup-failed",
   "wrong-absence-id",
   "run-throw",
+  "record-observation-failed",
   "save-id-failed",
   "save-submission-failed",
   "compound",
   "compound-cleanup",
   "start-failed",
+  "wrong-receipt-id",
+  "changed-start-mounts",
 ] as const;
 type Scenario = (typeof scenarioKinds)[number];
-type Result = Readonly<{
-  status: string;
-  reason: string;
-  recoveryId: string | null;
-  containerAbsenceVerified?: boolean;
-  hostCleanupVerified?: boolean;
-  retainOperationDirectories?: boolean;
-  attachProcessTerminationObserved?: boolean;
-  cancellationAcknowledged?: boolean;
-  processTerminationObserved?: boolean;
-  graceElapsedMs?: number | null;
-  diagnosticDockerContainerEffectIssued: boolean;
-  containerRunning?: boolean;
-  runtimeAuthorityIssued: boolean;
-  operationCapabilityIssued: boolean;
-  realProviderReadiness: boolean;
-}>;
+type ProbeVerification = typeof import("../support/probe-verification.ts");
 
 /**
  * 旧Registryではなく現行通知を起点に同じIDで保存・起動・回収を試験する。
  * @trace ERB-IT-004
- * @precondition 実Caller本文と合成されたDI通知のみを使う。
+ * @precondition 現行の手動検証器と合成された技術通知を使い、実Dockerへ接続しない。
  * @stimulus 各段階で単発の故障、対象差又は部分完了を注入する。
  * @oracle 記録された順序と元の対象が一致した場合だけ成功を許す。
- * @cleanup メモリだけを使う。
+ * @cleanup 元のモジュールを逆順に復元する。メモリ以外の資源を使わない。
  * @boundary DI代役の内側では実資源を生成しない。
  */
-function probeFixture(
+async function runProbeFixture<T>(
+  t: TestContext,
   scenario: Scenario,
-  entry: string,
-  body = sourceDeclaration(source, entry),
+  entry: "cancellation" | "residue",
+  run: (
+    verification: ProbeVerification,
+    owned: object,
+    docker: ProbeVerificationDockerOperations,
+  ) => T,
 ) {
   const calls: string[] = [];
-  const id = "a".repeat(64),
-    otherId = "b".repeat(64);
-  const probeId = "probe-123";
+  const id = "a".repeat(64);
+  const otherId = "b".repeat(64);
+  let probeId: string | undefined;
   const recoveryId = "host-operation.OP-123456";
-  const owner = {},
-    cli = {};
-  const yes = Object.freeze({ id, probeId });
-  const mounts = Object.freeze({
-    workspace: path.resolve("fixture/workspace"),
-    providerHome: path.resolve("fixture/home"),
-    tmp: path.resolve("fixture/tmp"),
-    management: path.resolve("fixture/management"),
+  const owner = Object.freeze({});
+  const unused = () => assert.fail("この有限試験では呼ばない");
+  const cli = Object.freeze({ verifyCli: unused, environment: unused });
+  const mounts = Object.freeze({ tmp: path.resolve("fixture/tmp") });
+  const changedMounts = { ...mounts, tmp: path.resolve("fixture/changed-tmp") };
+  const planned = createResourceBookFixture("crdd.probe=fixture", "planned", [
+    "probe",
+  ]);
+  const cleanup = { ...planned.cleanup, unreceiptedAbsence: "retain" as const };
+  const originalHash = "c".repeat(64);
+  const snapshot = (
+    dockerId: string | null,
+  ): ResourceTarget<"snapshot">["resources"] => ({
+    resources: planned.snapshot.resources.map((resource) => ({
+      ...resource,
+      request: dockerId === null ? "not_issued" : "issued",
+      identity: { ...resource.identity, dockerId },
+    })),
   });
-  const snapshot = (dockerId: string | null) => ({
-    resources: [{ key: "probe", identity: { dockerId } }],
-  });
-  const target = (dockerId: string | null) => ({
-    managementDirectory: mounts.management,
-    unreceiptedAbsence: "retain",
+  const target = (dockerId: string | null): ResourceTarget<"snapshot"> => ({
+    ...cleanup,
     resources: snapshot(dockerId),
     previouslyAbsent: [],
   });
-  let book: { snapshot: ReturnType<typeof snapshot> } | null = null;
+  let book: executionModel.OperationResources | null = null;
   let cleaned = false;
+  const startRequests: Array<[unknown, unknown, unknown]> = [];
+  let cleanupConfiguration:
+    | ReturnType<
+        ProbeVerificationDockerOperations["describeDockerProbeConfiguration"]
+      >
+    | undefined;
   const checkTarget = (
     binding: unknown,
     identity: unknown,
     actualMounts: unknown,
   ) => {
     assert.equal(binding, cli);
-    assert.deepEqual(JSON.parse(JSON.stringify(identity)), yes);
+    assert.deepEqual(identity, { id, probeId });
     assert.equal(actualMounts, mounts);
   };
-  const run = runInNewContext(`${helpers}\n${body}\n${entry}`, {
-    Error,
-    randomUUID: () => probeId,
+  const dependencies = {
     getOwnedHostRecoveryId: (value: unknown) => {
       assert.equal(value, owner);
       return recoveryId;
     },
     bindOwnedIsolationProbe: (value: unknown) => {
       assert.equal(value, owner);
+      if (scenario === "record-observation-failed") {
+        return {
+          read: () => {
+            throw Error("owned_operation_mount_replaced");
+          },
+        };
+      }
       return {
         read: () => ({
-          mounts,
+          mounts:
+            scenario === "changed-start-mounts" &&
+            book?.checkpoints[0]?.receiptSource
+              ? changedMounts
+              : mounts,
           record: {
             resources:
-              cleaned && scenario === "wrong-absence-id"
-                ? { snapshot: snapshot(otherId) }
+              cleaned && scenario === "wrong-absence-id" && book
+                ? { ...book, snapshot: snapshot(otherId) }
                 : book,
           },
-          payloadSha256: "state-hash",
+          payloadSha256: originalHash,
         }),
         record: (next: NonNullable<typeof book>) => {
           book = next;
@@ -141,8 +136,7 @@ function probeFixture(
         },
       };
     },
-    createDockerProbeRuntimeBinding: (dir: unknown, actual: unknown) => {
-      assert.equal(dir, mounts.management);
+    createDockerProbeRuntimeBinding: (actual: unknown) => {
       assert.equal(actual, mounts);
       return cli;
     },
@@ -156,24 +150,29 @@ function probeFixture(
       profile: string,
       actualProbeId: string,
       actualMounts: unknown,
-      notices: {
-        managementDirectory: string;
-        onSubmitting: (value: object) => void;
-        onCreated: (id: string, value: object) => void;
-      },
+      notices?: Parameters<
+        ProbeVerificationDockerOperations["createDockerProbeContainer"]
+      >[4],
     ) => {
       assert.equal(binding, cli);
       assert.equal(profile, "cancellation");
-      assert.equal(actualProbeId, probeId);
+      assert.match(
+        actualProbeId,
+        /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u,
+      );
+      probeId = actualProbeId;
       assert.equal(actualMounts, mounts);
-      assert.equal(notices.managementDirectory, mounts.management);
+      assert.ok(notices);
       notices.onSubmitting(target(null));
       calls.push("create");
-      notices.onCreated(id, target(id));
-      return { status: "confirmed", id };
+      notices.onCreated(
+        scenario === "wrong-receipt-id" ? otherId : id,
+        target(id),
+      );
+      return { status: "confirmed" as const, id };
     },
     applyResourceEvent: (
-      actual: unknown,
+      actual: executionModel.OperationResources | null,
       event: {
         event: string;
         key: string;
@@ -194,25 +193,31 @@ function probeFixture(
         assert.deepEqual(event.snapshot, snapshot(id));
         if (scenario === "save-id-failed") return null;
       }
-      return { snapshot: event.snapshot };
+      return executionModel.applyResourceEvent(actual, event);
     },
     applyResourceCleanup: (
-      value: unknown,
+      value: executionModel.OperationResources,
       actual: unknown,
       observations: unknown,
-      correlation: unknown,
+      correlation: Readonly<{
+        recoveryId: string;
+        previousPayloadSha256: string;
+      }>,
     ) => {
+      calls.push("save-absence");
       assert.equal(value, book);
       assert.equal(actual, book?.snapshot);
-      assert.deepEqual(JSON.parse(JSON.stringify(observations)), [
-        { key: "probe", observation: "absent" },
-      ]);
-      assert.deepEqual(JSON.parse(JSON.stringify(correlation)), {
+      assert.deepEqual(observations, [{ key: "probe", observation: "absent" }]);
+      assert.deepEqual(correlation, {
         recoveryId,
-        previousPayloadSha256: "state-hash",
+        previousPayloadSha256: originalHash,
       });
-      calls.push("save-absence");
-      return { snapshot: actual };
+      return executionModel.applyResourceCleanup(
+        value,
+        actual,
+        observations,
+        correlation,
+      );
     },
     runDockerProbeCancellation: async (
       ...args: [unknown, unknown, unknown]
@@ -221,26 +226,32 @@ function probeFixture(
       calls.push("run");
       if (scenario === "run-throw")
         throw Error("owned_operation_mount_replaced");
-      const exact = classifyDockerProbeCancellation(
-        {
-          status: 42,
-          signal: null,
-          stdout:
-            '{"marker":"crdd-coordinator-cancellation-v1","state":"ready"}\n{"marker":"crdd-coordinator-cancellation-v1","state":"cancelled"}\n',
-          stderr: "",
-        },
-        11,
-        true,
-      );
+      // 下位の取消分類が固定の正常応答（終了値42・猶予11ms・ready／cancelled二行）に
+      // 対して返す候補の値。分類自体はDocker Isolationの試験が所有する。
+      const exact = Object.freeze({
+        status: "candidate" as const,
+        reason: "simulated_provider_cancellation_candidate",
+        cancellationRequested: true,
+        cancellationSignalRequested: "SIGTERM" as const,
+        readyObserved: true,
+        cancellationAcknowledged: true,
+        processTerminationObserved: true,
+        graceElapsedMs: 11,
+        stdoutBytes: 128,
+        stderrBytes: 0,
+        exitCode: 42,
+        signal: null,
+      });
       const compound =
         scenario === "compound" || scenario === "compound-cleanup";
       const blocked = scenario === "candidate-blocked" || compound;
       return {
         observation: exact,
-        status: blocked ? "blocked" : "candidate",
+        status: blocked ? ("blocked" as const) : ("candidate" as const),
         reason: blocked
-          ? "dynamic_fake_provider_cancellation_acknowledgement_invalid"
+          ? ("simulated_provider_cancellation_acknowledgement_invalid" as const)
           : exact.reason,
+        primaryFailure: null,
         postRunMountVerified: scenario !== "post-missing" && !compound,
         attachProcessTerminationObserved:
           scenario !== "attach-missing" && !compound,
@@ -254,14 +265,21 @@ function probeFixture(
     ) => {
       assert.equal(profile, "cancellation");
       checkTarget(cli, identity, actualMounts);
-      return yes;
+      assert.ok(probeId);
+      cleanupConfiguration = {
+        id,
+        name: `crdd-coordinator-probe-${probeId}`,
+        ownershipLabel: `crdd.executor.probe=${probeId}`,
+      };
+      return cleanupConfiguration;
     },
     cleanupDockerContainer: (binding: unknown, configuration: unknown) => {
       assert.equal(binding, cli);
-      assert.equal(configuration, yes);
+      assert.ok(cleanupConfiguration);
+      assert.equal(configuration, cleanupConfiguration);
       calls.push("cleanup");
       if (scenario === "cleanup-failed" || scenario === "compound-cleanup")
-        return { confirmed: false };
+        return { confirmed: false, reason: "fixture_cleanup_unconfirmed" };
       cleaned = true;
       return { confirmed: true, reason: "docker_probe_absence_confirmed" };
     },
@@ -272,12 +290,57 @@ function probeFixture(
         throw Error("synthetic host cleanup failure");
     },
     startDockerProbeResidue: (...args: [unknown, unknown, unknown]) => {
+      calls.push("start-request");
+      startRequests.push(args);
+      if (args[2] === changedMounts)
+        throw Error("owned_operation_mount_replaced");
       checkTarget(...args);
       calls.push("start");
       if (scenario === "start-failed") throw Error("synthetic start failure");
+      return { runningConfirmed: true as const };
     },
-  }) as (value: object) => Result | Promise<Result>;
-  return { calls, recoveryId, run: () => run(owner) };
+  };
+  const mocks: ReturnType<typeof t.mock.module>[] = [];
+  try {
+    mocks.push(
+      t.mock.module(
+        new URL("../../src/lifecycle/host.ts", import.meta.url).href,
+        {
+          namedExports: {
+            bindOwnedIsolationProbe: dependencies.bindOwnedIsolationProbe,
+            cleanupOwnedOperationDirectories:
+              dependencies.cleanupOwnedOperationDirectories,
+            getOwnedHostRecoveryId: dependencies.getOwnedHostRecoveryId,
+          },
+        },
+      ),
+    );
+    mocks.push(
+      t.mock.module("@qual-lab/crdd-execution-model", {
+        namedExports: {
+          ...executionModel,
+          applyResourceEvent: dependencies.applyResourceEvent,
+          applyResourceCleanup: dependencies.applyResourceCleanup,
+        },
+      }),
+    );
+    const module = new URL("../support/probe-verification.ts", import.meta.url);
+    module.searchParams.set("test", `${entry}-${scenario}`);
+    const verification = (await import(module.href)) as ProbeVerification;
+    const result = await run(verification, owner, dependencies);
+    return {
+      calls,
+      recoveryId,
+      result,
+      startRequests,
+      binding: cli,
+      identity: { id, probeId },
+      mounts,
+      changedMounts,
+    };
+  } finally {
+    for (const substitute of mocks.reverse()) substitute.restore();
+  }
 }
 
 const recorded = [
@@ -295,7 +358,7 @@ const released = ["run", "cleanup", "save-absence", "persist", "host-cleanup"];
  * @trace ERB-IT-004
  * @oracle 終端不明・実ID不一致・作成後のReceipt保存失敗ではHostを清掃しない。作成前の保存失敗ではDockerへ要求せず、自己所有Hostだけを清掃する。
  */
-test("取消事実は二保存・同対象absence・全終了条件を満たしてだけ公開verifiedになる", async () => {
+test("取消事実は二保存・同対象absence・全終了条件を満たしてだけ公開verifiedになる", async (t) => {
   const expected = {
     success: released,
     "candidate-blocked": released,
@@ -309,11 +372,17 @@ test("取消事実は二保存・同対象absence・全終了条件を満たし�
     "compound-cleanup": ["run"],
   } as const;
   for (const [scenario, tail] of Object.entries(expected)) {
-    const f = probeFixture(
+    const f = await runProbeFixture(
+      t,
       scenario as Scenario,
-      "runDynamicFakeProviderCancellationVerification",
+      "cancellation",
+      (verification, owned, docker) =>
+        verification.runSimulatedProviderCancellationVerification(
+          owned,
+          docker,
+        ),
     );
-    const result = await f.run();
+    const { result } = f;
     assert.deepEqual(f.calls, [...recorded, ...tail], scenario);
     assert.equal(
       result.status,
@@ -325,14 +394,12 @@ test("取消事実は二保存・同対象absence・全終了条件を満たし�
     assert.equal(result.hostCleanupVerified, clean, scenario);
     assert.equal(result.containerAbsenceVerified, clean, scenario);
     assert.equal(result.retainOperationDirectories, !clean, scenario);
+    assert.equal(result.cleanup, clean ? "confirmed" : "unconfirmed", scenario);
     assert.equal(result.runtimeAuthorityIssued, false);
     assert.equal(result.operationCapabilityIssued, false);
     assert.equal(result.realProviderReadiness, false);
     if (scenario === "success") {
-      assert.equal(
-        result.reason,
-        "dynamic_fake_provider_cancellation_verified",
-      );
+      assert.equal(result.reason, "simulated_provider_cancellation_verified");
       assert.equal(result.graceElapsedMs, 11);
       assert.equal(result.cancellationAcknowledged, true);
       assert.equal(result.processTerminationObserved, true);
@@ -346,11 +413,25 @@ test("取消事実は二保存・同対象absence・全終了条件を満たし�
     if (scenario === "candidate-blocked")
       assert.equal(
         result.reason,
-        "dynamic_fake_provider_cancellation_acknowledgement_invalid",
+        "simulated_provider_cancellation_acknowledgement_invalid",
       );
     if (scenario === "run-throw")
       assert.equal(result.reason, "owned_operation_mount_replaced");
   }
+  const unavailable = await runProbeFixture(
+    t,
+    "record-observation-failed",
+    "cancellation",
+    (verification, owned, docker) =>
+      verification.runSimulatedProviderCancellationVerification(owned, docker),
+  );
+  assert.deepEqual(unavailable.calls, []);
+  assert.equal(unavailable.result.status, "blocked");
+  assert.equal(unavailable.result.recoveryId, unavailable.recoveryId);
+  assert.equal(unavailable.result.manualRecoveryRequired, true);
+  assert.equal(unavailable.result.retainOperationDirectories, true);
+  assert.equal(unavailable.result.cleanup, "unconfirmed");
+  assert.equal(unavailable.result.diagnosticDockerContainerEffectIssued, false);
   for (const [scenario, calls, effect] of [
     [
       "save-submission-failed",
@@ -359,15 +440,22 @@ test("取消事実は二保存・同対象absence・全終了条件を満たし�
     ],
     ["save-id-failed", recorded.slice(0, -1), true],
   ] as const) {
-    const f = probeFixture(
+    const f = await runProbeFixture(
+      t,
       scenario,
-      "runDynamicFakeProviderCancellationVerification",
+      "cancellation",
+      (verification, owned, docker) =>
+        verification.runSimulatedProviderCancellationVerification(
+          owned,
+          docker,
+        ),
     );
-    const result = await f.run();
+    const { result } = f;
     assert.deepEqual(f.calls, calls);
     assert.equal(result.status, "blocked");
     assert.equal(result.diagnosticDockerContainerEffectIssued, effect);
     assert.equal(result.recoveryId, effect ? f.recoveryId : null);
+    assert.equal(result.cleanup, effect ? "unconfirmed" : "confirmed");
   }
 });
 
@@ -376,34 +464,54 @@ test("取消事実は二保存・同対象absence・全終了条件を満たし�
  * @trace ERB-IT-004
  * @oracle 保存拒否で起動せず、開始失敗では元の回復参照を保持する。
  */
-test("稼働残存の上位Callerは二保存後の同対象を下位へ渡してreadyを返す", async () => {
-  const entry = "createDynamicFakeProviderRecoverableResidue";
+test("稼働残存の上位Callerは二保存後の同対象を下位へ渡してreadyを返す", async (t) => {
   for (const [scenario, calls, effect] of [
-    ["success", [...recorded, "start"], true],
+    ["success", [...recorded, "start-request", "start"], true],
     [
       "save-submission-failed",
       ["engine", "save-submission", "host-cleanup"],
       false,
     ],
     ["save-id-failed", recorded.slice(0, -1), true],
-    ["start-failed", [...recorded, "start"], true],
+    ["wrong-receipt-id", recorded.slice(0, -2), true],
+    ["changed-start-mounts", [...recorded, "start-request"], true],
+    ["start-failed", [...recorded, "start-request", "start"], true],
   ] as const) {
-    const f = probeFixture(scenario, entry);
-    const result = await f.run();
-    assert.deepEqual(f.calls, calls);
-    assert.equal(result.status, scenario === "success" ? "ready" : "blocked");
-    assert.equal(result.containerRunning, scenario === "success");
-    assert.equal(result.diagnosticDockerContainerEffectIssued, effect);
-    assert.equal(result.recoveryId, effect ? f.recoveryId : null);
-  }
-  const body = sourceDeclaration(source, entry);
-  for (const [needle, replacement] of [
-    ["{ id: created.id, probeId }", "{ id: 'wrong', probeId }"],
-    ["recording.current(),", "{ tmp: 'other' },"],
-  ] as const) {
-    // 別実IDを渡す変異はreadyを成立させない。mountの等価性も代役入口で固定する。
-    assert.equal(body.split(needle).length, 2);
-    const f = probeFixture("success", entry, body.replace(needle, replacement));
-    assert.equal((await f.run()).status, "blocked");
+    const f = await runProbeFixture(
+      t,
+      scenario,
+      "residue",
+      (verification, owned, docker) =>
+        verification.createSimulatedProviderRecoverableResidue(owned, docker),
+    );
+    const { result } = f;
+    assert.deepEqual(f.calls, calls, scenario);
+    assert.equal(
+      result.status,
+      scenario === "success" ? "ready" : "blocked",
+      scenario,
+    );
+    assert.equal(result.containerRunning, scenario === "success", scenario);
+    assert.equal(
+      result.diagnosticDockerContainerEffectIssued,
+      effect,
+      scenario,
+    );
+    assert.equal(result.recoveryId, effect ? f.recoveryId : null, scenario);
+    assert.equal(result.manualRecoveryRequired, effect, scenario);
+    if (f.calls.includes("start-request")) {
+      assert.equal(f.startRequests.length, 1, scenario);
+      const request = f.startRequests[0];
+      assert.ok(request);
+      assert.equal(request[0], f.binding, scenario);
+      assert.deepEqual(request[1], f.identity, scenario);
+      assert.equal(
+        request[2],
+        scenario === "changed-start-mounts" ? f.changedMounts : f.mounts,
+        scenario,
+      );
+    } else assert.equal(f.startRequests.length, 0, scenario);
+    if (scenario === "changed-start-mounts")
+      assert.equal(result.reason, "owned_operation_mount_replaced");
   }
 });

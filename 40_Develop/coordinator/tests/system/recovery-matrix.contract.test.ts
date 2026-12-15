@@ -11,19 +11,23 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
-import fs from "node:fs";
-import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { runInNewContext } from "node:vm";
 
 import {
+  CHILD_READY_CONTRACT,
+  createRecoveryMatrixChildEnvironment,
   describeRecoveryMatrixContract,
   RECOVERY_MATRIX_CONTRACT,
   RECOVERY_MATRIX_CONTRACT_REVISION,
+  runRecoveryMatrixResidueChild,
+  runRecoveryMatrixVerification,
+  verifyCleanupUnknownThenRecover,
+  verifyParentLossThenRecover,
 } from "./manual/verify-recovery-matrix.ts";
+import { projectVerificationResult } from "../support/verification-result-record.ts";
 
 /**
  * 固定Worker回復Matrixは通常Task入力へFault注入面を追加しないことを検証する。
@@ -66,71 +70,35 @@ test("固定Worker回復Matrixは通常Task入力へFault注入面を追加し�
 });
 
 /**
- * 回復試験の実本文が署名資格なしで同じ七形へ進むことを確認する。
- * @responsibility Node拒否、実行順序と回復失敗の公開結果を独立した期待値で照合する。
+ * 固定の回復検証の開始条件と七形の完了報告を確認する。
  * @trace PRL-ST-004
- * @precondition 実Script本文と既存固定シナリオを読み取れる。
- * @stimulus 対応／未対応Node、回復失敗、一般例外、Node判定の省略と後置を与える。
- * @observation 呼出し順序、結果field、exact回復IDを観測する。
- * @oracle 未対応時のEffectは0、対応時は七形、失敗は非成功のままIDを保持する。
- * @cleanup N/A: VM内の模擬シナリオだけで、実Docker／Host資源を作らない。
- * @boundary Script入口→既存シナリオの呼出し。実シナリオの成立とは区別する。
+ * @precondition 現行の検証関数へ有限のシナリオを渡す。
+ * @stimulus 対応・未対応Node、元参照付きの回復失敗、自由記述の例外を与える。
+ * @observation 実行順、公開結果、元の回復参照。
+ * @oracle 未対応Nodeでは処置を始めず、失敗後の処置を発行しない。
+ * @cleanup メモリ内の子代役だけ。実Docker・Hostの作業領域を作らない。
  */
-test("回復Matrixは署名資格を要求せずNode境界と七形を保持する", async () => {
-  const source = fs.readFileSync(
-    new URL("./manual/verify-recovery-matrix.ts", import.meta.url),
-    "utf8",
-  );
-  assert.doesNotMatch(
-    source,
-    /package-verification\.ts|issueVerifiedCoordinatorPackageCapability|qualLabManifestCryptographicMatch|verifySignedPackagePrerequisite/u,
-  );
-  const classBody = source.slice(
-    source.indexOf("class RecoveryMatrixFailure"),
-    source.indexOf("\n/**", source.indexOf("class RecoveryMatrixFailure")),
-  );
-  const blockedBody = source.slice(
-    source.indexOf("function blocked("),
-    source.indexOf("\n/**", source.indexOf("function blocked(")),
-  );
-  const start = source.indexOf(
-    "export async function runRecoveryMatrixVerification()",
-  );
-  const body = source
-    .slice(start, source.indexOf("\n/**", start))
-    .replace("export ", "");
-  const nodeCheck =
-    '  if (!isSupportedNodeRuntime(process.versions.node))\n    return blocked("signed_recovery_matrix_node_version_unsupported");\n';
-  assert.equal(body.split(nodeCheck).length, 2);
-  /**
-   * 実本文を閉じた模擬環境で評価する。
-   * @responsibility 呼出し母集団と公開結果を実際のScript本文へ結合する。
-   * @trace PRL-ST-004
-   * @precondition 本文のNode判定位置を一意に確認済み。
-   * @stimulus 対応状態と失敗形を固定する。
-   * @observation シナリオ呼出し順序と結果を返す。
-   * @oracle 実外部Effectを使わず本文の条件を観測する。
-   * @cleanup N/A: VM局所値のみ。
-   * @boundary VM内のScript本文と固定模擬依存。
-   */
-  const evaluate = async (
-    candidate: string,
-    supported: boolean,
-    failure: "none" | "recovery" | "general" = "none",
-  ) => {
+test("回復MatrixはNodeの事前確認、七形の実行順、失敗時の元参照を保つ", async () => {
+  const recoveryId = "docker-task.00000000-0000-4000-8000-aaaaaaaaaaaa";
+  const summary = {
+    status: "verified",
+    reason: "fixed",
+    cleanup: "confirmed",
+    residualOperationDirectory: false,
+  } as const;
+  for (const mode of [
+    "unsupported",
+    "completed",
+    "recovery_failure",
+    "other_failure",
+  ] as const) {
     const events: string[] = [];
-    let injected: unknown;
-    const context = {
-      RECOVERY_MATRIX_CONTRACT,
-      RECOVERY_MATRIX_CONTRACT_REVISION,
-      MINIMUM_COORDINATOR_NODE_VERSION: "24.12.0",
-      process: { versions: { node: "24.19.0" } },
-      isSupportedNodeRuntime: (version: string) => {
-        assert.equal(version, "24.19.0");
+    const result = await runRecoveryMatrixVerification({
+      readNodeVersion: () => {
         events.push("node");
-        return supported;
+        return mode === "unsupported" ? "24.11.9" : "24.12.0";
       },
-      verifyDynamicFakeProviderFailures: () => {
+      verifyFailures: async () => {
         events.push("failures");
         return {
           scenarios: [
@@ -140,53 +108,69 @@ test("回復Matrixは署名資格を要求せずNode境界と七形を保持す�
             "invalid_output",
           ].map((scenario) => ({
             scenario,
-            status: "verified",
-            reason: "fixed",
-            cleanup: true,
-            residualOperationDirectory: false,
+            ...summary,
+            internalDetail: "PRIVATE",
           })),
         };
       },
-      verifyDynamicFakeProviderCancellation: async () => {
+      verifyCancellation: async () => {
         events.push("cancel");
-        return {
-          status: "verified",
-          reason: "fixed",
-          cleanup: true,
-          residualOperationDirectory: false,
-        };
+        return { ...summary, internalDetail: "PRIVATE" };
       },
-      verifyCleanupUnknownThenRecover: async () => {
+      verifyCleanup: async () => {
         events.push("cleanup");
-        if (injected) throw injected;
-        return { scenario: "cleanup_observation_unknown_then_recover" };
+        if (mode === "other_failure") throw new Error("not a public reason");
+        if (mode !== "recovery_failure")
+          return { scenario: "cleanup_observation_unknown_then_recover" };
+
+        const stdout = new PassThrough();
+        const child = Object.assign(new EventEmitter(), {
+          pid: 1,
+          stdout,
+          exitCode: null as number | null,
+          signalCode: null,
+          kill: () => assert.fail("完了した子を停止しない"),
+        });
+        try {
+          return await verifyCleanupUnknownThenRecover({
+            readEnvironment: () => ({}),
+            startChild: () => {
+              queueMicrotask(() => {
+                stdout.write(
+                  `${JSON.stringify({
+                    contract: CHILD_READY_CONTRACT,
+                    status: "ready",
+                    recoveryId,
+                    manualRecoveryRequired: true,
+                  })}\n`,
+                );
+                queueMicrotask(() => {
+                  child.exitCode = 0;
+                  child.emit("close");
+                });
+              });
+              return child as unknown as ChildProcess;
+            },
+            recover: async (requested, signal) => {
+              events.push("recover");
+              assert.equal(requested, recoveryId);
+              assert.equal(signal.aborted, false);
+              assert.equal(child.exitCode, 0);
+              throw new Error("fixed_recovery_failed");
+            },
+            readyTimeoutMs: 10_000,
+            closeTimeoutMs: 10_000,
+          });
+        } finally {
+          stdout.destroy();
+        }
       },
-      verifyParentLossThenRecover: async () => {
+      verifyParentLoss: async () => {
         events.push("parent");
         return { scenario: "parent_process_loss_then_fresh_recovery" };
       },
-    };
-    const compiled = stripTypeScriptTypes(
-      `${classBody}\n${blockedBody}\n${candidate}\n({ run: runRecoveryMatrixVerification, Failure: RecoveryMatrixFailure });`,
-    );
-    const actual = runInNewContext(compiled, context) as {
-      run: () => Promise<Record<string, unknown>>;
-      Failure: new (reason: string, id: string, manual: boolean) => Error;
-    };
-    const id = "docker-task.00000000-0000-4000-8000-aaaaaaaaaaaa";
-    if (failure === "recovery")
-      injected = new actual.Failure("fixed_recovery_failed", id, true);
-    if (failure === "general") injected = new Error("not a public reason");
-    const result = JSON.parse(JSON.stringify(await actual.run()));
-    if (!supported) {
-      assert.deepEqual(events, ["node"]);
-      assert.equal(result.status, "blocked");
-      assert.equal(
-        result.reason,
-        "signed_recovery_matrix_node_version_unsupported",
-      );
-      assert.equal(result.cleanupConfirmed, false);
-    } else if (failure === "none") {
+    });
+    if (mode === "completed") {
       assert.deepEqual(events, [
         "node",
         "failures",
@@ -195,11 +179,16 @@ test("回復Matrixは署名資格を要求せずNode境界と七形を保持す�
         "parent",
       ]);
       assert.equal(result.status, "completed");
+      assert.equal(
+        result.contract,
+        "crdd-coordinator/signed-recovery-matrix-verification",
+      );
       assert.equal(result.contractRevision, 3);
       assert.equal(result.packageVerification, "not_required");
       assert.equal(result.signatureRequired, false);
+      assert.equal(result.cleanupConfirmed, true);
       assert.deepEqual(
-        result.scenarios.map((item: { scenario: string }) => item.scenario),
+        result.scenarios.map((item) => item.scenario),
         [
           "nonzero_exit",
           "timeout",
@@ -210,208 +199,387 @@ test("回復Matrixは署名資格を要求せずNode境界と七形を保持す�
           "parent_process_loss_then_fresh_recovery",
         ],
       );
-    } else {
-      assert.deepEqual(events, ["node", "failures", "cancel", "cleanup"]);
-      assert.deepEqual(result, {
-        contract: RECOVERY_MATRIX_CONTRACT,
-        contractRevision: 3,
-        status: "blocked",
-        reason:
-          failure === "recovery"
+      assert.doesNotMatch(JSON.stringify(result), /PRIVATE/u);
+      continue;
+    }
+    assert.deepEqual(
+      events,
+      mode === "unsupported"
+        ? ["node"]
+        : [
+            "node",
+            "failures",
+            "cancel",
+            "cleanup",
+            ...(mode === "recovery_failure" ? ["recover"] : []),
+          ],
+    );
+    const recoveryFailure = mode === "recovery_failure";
+    assert.deepEqual(result, {
+      contract: RECOVERY_MATRIX_CONTRACT,
+      contractRevision: RECOVERY_MATRIX_CONTRACT_REVISION,
+      status: "blocked",
+      reason:
+        mode === "unsupported"
+          ? "signed_recovery_matrix_node_version_unsupported"
+          : recoveryFailure
             ? "fixed_recovery_failed"
             : "signed_recovery_matrix_failed_closed",
-        cleanupConfirmed: false,
-        manualRecoveryRequired: failure === "recovery",
-        rawProviderOutputReported: false,
-        hostPathReported: false,
-        credentialReported: false,
-        ...(failure === "recovery"
-          ? {
-              recoveryId: id,
-              childProcessTerminationObserved: null,
-              childProcessStopFailure: null,
-            }
-          : {}),
-      });
-    }
-  };
-  await evaluate(body, false);
-  await evaluate(body, true);
-  await evaluate(body, true, "recovery");
-  await evaluate(body, true, "general");
-  await assert.rejects(
-    evaluate(body.replace(nodeCheck, ""), false),
-    assert.AssertionError,
-  );
-  await assert.rejects(
-    evaluate(
-      body
-        .replace(nodeCheck, "")
-        .replace(
-          "    const failures = verifyDynamicFakeProviderFailures();",
-          `    const failures = verifyDynamicFakeProviderFailures();\n${nodeCheck}`,
-        ),
-      false,
-    ),
-    assert.AssertionError,
-  );
+      cleanupConfirmed: false,
+      manualRecoveryRequired: recoveryFailure,
+      rawProviderOutputReported: false,
+      hostPathReported: false,
+      credentialReported: false,
+      ...(recoveryFailure
+        ? {
+            recoveryId,
+            childProcessTerminationObserved: true,
+            childProcessStopFailure: null,
+          }
+        : {}),
+    });
+  }
 });
 
 /**
- * 回復試験の両子モードでRoot生成前のNode拒否を確認する。
- * @responsibility 子入口の判定順序と署名なしの既存残存生成への接続を照合する。
+ * 回復検証の子が、Node確認と資源準備の両方を通ってから待機することを確認する。
  * @trace PRL-ST-004
- * @precondition 実Script本文を読み取れる。
- * @stimulus 両モードの対応／未対応Nodeと判定省略・Root後への後置を与える。
- * @observation 判定・Root・残存生成・出力・待機の順序を観測する。
- * @oracle 未対応ではRoot生成0、対応時だけ既存処理へ到達する。
- * @cleanup N/A: 子Processや実Rootは作らずVM内で待機を代役にする。
- * @boundary 内部子入口→Rootと残存生成。実回復の成功は主張しない。
+ * @precondition 現行の子の実行関数へ有限の残存生成・出力・停止待機を接続する。
+ * @stimulus 未対応Node、資源準備の失敗、資源準備の成功を二つの待機モードに渡す。
+ * @observation 資源作成・出力・終了指定・停止待機の順と元の参照。
+ * @oracle 未対応では資源生成なし、準備の失敗では停止を待たない。
+ * @cleanup 実子・実Docker・実ファイルは作成しない。
  */
-test("回復Matrixの両子モードはRoot生成前にNodeを拒否する", async () => {
-  const source = fs.readFileSync(
-    new URL("./manual/verify-recovery-matrix.ts", import.meta.url),
-    "utf8",
-  );
-  const start = source.indexOf("async function runInternalResidueChild(");
-  const body = source.slice(start, source.indexOf("\n/**", start));
-  const checkStart = body.indexOf("  if (!isSupportedNodeRuntime(");
-  const repositoryStart = body.indexOf("  const location =");
-  const rootStart = body.indexOf(
-    "  const owned = createDoctorIsolationOperation(",
-  );
-  assert.ok(repositoryStart > checkStart && rootStart > repositoryStart);
-  assert.ok(checkStart > 0 && rootStart > checkStart);
-  const check = body.slice(checkStart, repositoryStart);
-  /**
-   * 実子入口を固定した局所環境で照合する。
-   * @responsibility 判定前Effectの有無と二モードの待機差を観測する。
-   * @trace PRL-ST-004
-   * @precondition Node判定範囲とRoot生成点が一意。
-   * @stimulus 本文候補、対応状態と子モードを渡す。
-   * @observation 呼出し順序、出力と終了code。
-   * @oracle 未対応でRoot0、対応でRootと残存生成が各一回。
-   * @cleanup N/A: VM局所値のみ。
-   * @boundary 実本文→模擬Root／残存生成。
-   */
-  const evaluate = async (
-    candidate: string,
-    supported: boolean,
-    wait: boolean,
-  ) => {
-    const events: string[] = [];
-    let output = "";
-    const owned = Object.freeze({ root: "owned-test-root" });
-    const repository = Object.freeze({});
-    const childProcess = {
-      versions: { node: "24.19.0" },
-      cwd: () => "fixture-directory",
-      exitCode: undefined as number | undefined,
-      stdout: {
-        write: (value: string) => {
-          events.push("output");
-          output += value;
-        },
-      },
-    };
-    const compiled = stripTypeScriptTypes(
-      `${candidate}\nrunInternalResidueChild;`,
-    );
-    const run = runInNewContext(compiled, {
-      process: childProcess,
-      CHILD_READY_CONTRACT:
-        "crdd-coordinator/signed-recovery-matrix-parent-loss-child",
-      isSupportedNodeRuntime: (version: string) => {
-        assert.equal(version, "24.19.0");
-        events.push("node");
-        return supported;
-      },
-      getRepositoryFromWorkingDirectory: (directory: string) => {
-        assert.equal(directory, "fixture-directory");
-        events.push("repository");
-        return { status: "completed", capability: repository };
-      },
-      resolveVerifiedRepositoryRoot: (capability: unknown) => {
-        assert.equal(capability, repository);
-        events.push("resolve");
-        return "fixture-directory";
-      },
-      createDoctorIsolationOperation: (root: unknown) => {
-        assert.equal(root, repository);
-        events.push("root");
-        return owned;
-      },
-      createDynamicFakeProviderRecoverableResidue: (value: unknown) => {
-        assert.equal(value, owned);
-        events.push("residue");
-        return {
-          status: "ready",
-          reason: "fixed",
-          recoveryId: "exact-test-id",
-          manualRecoveryRequired: true,
-        };
-      },
-      setInterval: () => {
-        events.push("wait");
-        throw new Error("fixed_wait_boundary");
-      },
-    }) as (wait: boolean) => Promise<void>;
-    if (supported && wait)
-      await assert.rejects(run(wait), /fixed_wait_boundary/u);
-    else {
-      let failure: unknown;
-      try {
-        await run(wait);
-      } catch (error) {
-        failure = error;
-      }
-      assert.equal(failure, undefined);
-    }
-    const result = JSON.parse(output);
-    if (!supported) {
-      assert.deepEqual(events, ["node", "output"]);
-      assert.deepEqual(result, {
-        contract: "crdd-coordinator/signed-recovery-matrix-parent-loss-child",
-        status: "blocked",
-        reason: "signed_recovery_matrix_node_version_unsupported",
+test("回復Matrixの両子モードはNode確認前に資源を作らず、応答後だけ停止を待つ", async () => {
+  for (const wait of [false, true]) {
+    for (const mode of ["unsupported", "blocked", "ready"] as const) {
+      const events: string[] = [];
+      const output: unknown[] = [];
+      let exitCode: number | undefined;
+      let rejectStop: ((error: Error) => void) | undefined;
+      const stop = new Promise<never>((_resolve, reject) => {
+        rejectStop = reject;
       });
-      assert.equal(childProcess.exitCode, 2);
-    } else {
-      assert.deepEqual(events, [
-        "node",
-        "repository",
-        "resolve",
-        "root",
-        "residue",
-        "output",
-        ...(wait ? ["wait"] : []),
-      ]);
-      assert.equal(childProcess.exitCode, undefined);
-      assert.deepEqual(result, {
-        contract: "crdd-coordinator/signed-recovery-matrix-parent-loss-child",
-        status: "ready",
+      const residue = {
+        status: mode === "ready" ? "ready" : "blocked",
         reason: "fixed",
-        recoveryId: "exact-test-id",
+        recoveryId: "docker-task.00000000-0000-4000-8000-aaaaaaaaaaaa",
         operationRoot: "owned-test-root",
         manualRecoveryRequired: true,
+      } as const;
+      const running = runRecoveryMatrixResidueChild(wait, {
+        readNodeVersion: () => {
+          events.push("node");
+          return mode === "unsupported" ? "24.11.9" : "24.12.0";
+        },
+        createResidue: () => {
+          events.push("residue");
+          return residue;
+        },
+        write: (line) => {
+          events.push("output");
+          output.push(JSON.parse(line));
+        },
+        setExitCode: (code) => {
+          events.push("block");
+          assert.equal(exitCode, undefined);
+          exitCode = code;
+        },
+        waitForStop: () => {
+          events.push("wait");
+          return stop;
+        },
       });
+      if (mode === "ready" && wait) {
+        let settled = false;
+        const settlement = running.then(
+          () => {
+            settled = true;
+          },
+          () => {
+            settled = true;
+          },
+        );
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        assert.equal(settled, false);
+        assert.ok(rejectStop);
+        rejectStop(Error("fixed_wait_boundary"));
+        await assert.rejects(running, /fixed_wait_boundary/u);
+        await settlement;
+      } else await running;
+      assert.equal(exitCode, mode === "ready" ? undefined : 2);
+      assert.deepEqual(events, [
+        "node",
+        ...(mode === "unsupported" ? [] : ["residue"]),
+        "output",
+        ...(mode !== "ready" ? ["block"] : wait ? ["wait"] : []),
+      ]);
+      assert.deepEqual(output, [
+        mode === "unsupported"
+          ? {
+              contract: CHILD_READY_CONTRACT,
+              status: "blocked",
+              reason: "signed_recovery_matrix_node_version_unsupported",
+            }
+          : { contract: CHILD_READY_CONTRACT, ...residue },
+      ]);
     }
+  }
+});
+
+/**
+ * 現行の検証用資源作成・取消・再入場が、同じ確認済みリポジトリ環境を下位へ渡す。
+ * @trace PRL-ST-004
+ * @precondition リポジトリ観測・資源作成・公開回復は有限代役。検証器の実関数を使う。
+ * @oracle 対象不明では未発行。取消検証が不成立なら次のシナリオを起動せず、残存時は元の回復参照を最終報告と記録に保持する。
+ */
+test("回復Matrixは確認済みのリポジトリに残存作成・取消・元の回復参照を結び付ける", async (t) => {
+  const repositoryModule = await import("../support/git-repository.ts");
+  const environmentModule = await import(
+    "../support/repository-environment.ts"
+  );
+  const probeModule = await import("../support/probe-verification.ts");
+  const lifecycleModule = await import("../../src/lifecycle/environment.ts");
+  const hostModule = await import("../../src/lifecycle/host.ts");
+  const apiModule = await import("../../src/api.ts");
+  const directory = process.cwd();
+  const repository = Object.freeze({});
+  const environment = Object.freeze({});
+  const owned = Object.freeze({ root: "synthetic-owned-root" });
+  const recoveryId = "docker-task.00000000-0000-4000-8000-aaaaaaaaaaaa";
+  const cancellationRecoveryId = "host-operation.OP-123456";
+  const signal = new AbortController().signal;
+  const events: string[] = [];
+  let repositoryFound = true;
+  let rootVerified = true;
+  let cancellationNeedsRecovery = false;
+  let canDiscloseCancellationRecovery = true;
+  let cancellationInitializationFailed = false;
+  const initializationError = Error("PRIVATE-INITIALIZATION-REASON");
+  const recovered = {
+    status: "recovered",
+    hostCleanupCompleted: true,
+    recoveryId: null,
   };
-  for (const wait of [false, true]) {
-    await evaluate(body, false, wait);
-    await evaluate(body, true, wait);
-    await assert.rejects(
-      evaluate(body.replace(check, ""), false, wait),
-      assert.AssertionError,
+  const mocks = [
+    t.mock.module(import.meta.resolve("../support/git-repository.ts"), {
+      namedExports: {
+        ...repositoryModule,
+        getTestRepositoryFromWorkingDirectory: (candidate: unknown) => {
+          events.push("repository");
+          assert.equal(candidate, directory);
+          return repositoryFound
+            ? { status: "completed", capability: repository }
+            : { status: "blocked" };
+        },
+        resolveTestRepositoryRoot: (candidate: unknown) => {
+          events.push("root");
+          assert.equal(candidate, repository);
+          return rootVerified ? directory : null;
+        },
+      },
+    }),
+    t.mock.module(import.meta.resolve("../support/repository-environment.ts"), {
+      namedExports: {
+        ...environmentModule,
+        testEnvironmentOf: (candidate: unknown) => {
+          events.push("environment");
+          assert.equal(candidate, repository);
+          return environment;
+        },
+      },
+    }),
+    t.mock.module(import.meta.resolve("../../src/lifecycle/environment.ts"), {
+      namedExports: {
+        ...lifecycleModule,
+        createDoctorIsolationOperation: (candidate: unknown) => {
+          events.push("owned");
+          assert.equal(candidate, environment);
+          if (cancellationInitializationFailed) throw initializationError;
+          return owned;
+        },
+        classifyDoctorOperationInitializationFailure: (error: unknown) => {
+          events.push("initialization-failed");
+          assert.equal(error, initializationError);
+          return {
+            reason: "doctor_operation_initialization_cleanup_unknown",
+            hostRecoveryId: canDiscloseCancellationRecovery
+              ? cancellationRecoveryId
+              : null,
+            manualRecoveryRequired: true,
+          };
+        },
+      },
+    }),
+    t.mock.module(import.meta.resolve("../../src/lifecycle/host.ts"), {
+      namedExports: {
+        ...hostModule,
+        canDiscloseWorkProbeRecovery: (candidate: unknown) => {
+          events.push("disclosure");
+          assert.equal(candidate, owned);
+          return canDiscloseCancellationRecovery;
+        },
+      },
+    }),
+    t.mock.module(import.meta.resolve("../support/probe-verification.ts"), {
+      namedExports: {
+        ...probeModule,
+        runSimulatedProviderCancellationVerification: async (
+          candidate: unknown,
+        ) => {
+          events.push("cancel");
+          assert.equal(candidate, owned);
+          return {
+            status: "blocked",
+            reason: "PRIVATE-CANCELLATION-REASON",
+            recoveryId: cancellationNeedsRecovery
+              ? cancellationRecoveryId
+              : null,
+            manualRecoveryRequired: cancellationNeedsRecovery,
+          };
+        },
+        createSimulatedProviderRecoverableResidue: (candidate: unknown) => {
+          events.push("residue");
+          assert.equal(candidate, owned);
+          return {
+            status: "ready",
+            reason: "synthetic",
+            recoveryId,
+            manualRecoveryRequired: true,
+          };
+        },
+      },
+    }),
+    t.mock.module(import.meta.resolve("../../src/api.ts"), {
+      namedExports: {
+        ...apiModule,
+        recoverExecution: async (
+          request: unknown,
+          context: unknown,
+          incoming: unknown,
+        ) => {
+          events.push("recover");
+          assert.deepEqual(request, { recoveryId });
+          assert.deepEqual(context, { environment });
+          assert.equal(
+            (context as { environment: unknown }).environment,
+            environment,
+          );
+          assert.equal(incoming, signal);
+          return recovered;
+        },
+      },
+    }),
+  ];
+  let matrix: typeof import("./manual/verify-recovery-matrix.ts");
+  let cancellation: typeof import("./manual/verify-simulated-provider-cancellation.ts");
+  try {
+    matrix = await import(
+      new URL(
+        "./manual/verify-recovery-matrix.ts?recovery-repository",
+        import.meta.url,
+      ).href
     );
-    const residueStart = body.indexOf("  const residue =", rootStart);
-    assert.ok(residueStart > rootStart);
-    const moved =
-      body.slice(0, checkStart) +
-      body.slice(repositoryStart, residueStart) +
-      check +
-      body.slice(residueStart);
-    await assert.rejects(evaluate(moved, false, wait), assert.AssertionError);
+    cancellation = await import(
+      new URL(
+        "./manual/verify-simulated-provider-cancellation.ts?recovery-repository",
+        import.meta.url,
+      ).href
+    );
+  } finally {
+    for (const mock of mocks.reverse()) mock.restore();
+  }
+  for (const unavailable of ["repository", "root"] as const) {
+    repositoryFound = unavailable !== "repository";
+    rootVerified = false;
+    const expected =
+      unavailable === "repository" ? ["repository"] : ["repository", "root"];
+    assert.throws(
+      () => matrix.createRecoveryMatrixResidue(),
+      /repository_identity_unavailable/u,
+    );
+    assert.deepEqual(events.splice(0), expected);
+    await assert.rejects(
+      matrix.recoverMatrixTarget(recoveryId, signal),
+      (error) =>
+        error instanceof Error &&
+        error.message === "repository_identity_unavailable" &&
+        "recoveryId" in error &&
+        error.recoveryId === recoveryId,
+    );
+    assert.deepEqual(events.splice(0), expected);
+  }
+  repositoryFound = true;
+  rootVerified = true;
+  assert.deepEqual(matrix.createRecoveryMatrixResidue(), {
+    status: "ready",
+    reason: "synthetic",
+    recoveryId,
+    manualRecoveryRequired: true,
+    operationRoot: owned.root,
+  });
+  assert.deepEqual(events.splice(0), [
+    "repository",
+    "root",
+    "environment",
+    "owned",
+    "residue",
+  ]);
+  assert.equal(await matrix.recoverMatrixTarget(recoveryId, signal), recovered);
+  assert.deepEqual(events.splice(0), [
+    "repository",
+    "root",
+    "environment",
+    "recover",
+  ]);
+
+  for (const [needsRecovery, canDisclose, initializationFailed] of [
+    [false, false, false],
+    [true, true, false],
+    [true, false, false],
+    [true, true, true],
+    [true, false, true],
+  ] as const) {
+    cancellationNeedsRecovery = needsRecovery;
+    canDiscloseCancellationRecovery = canDisclose;
+    cancellationInitializationFailed = initializationFailed;
+    const expectedRecoveryId =
+      needsRecovery && canDisclose ? cancellationRecoveryId : null;
+    const result = await runRecoveryMatrixVerification({
+      readNodeVersion: () => "24.12.0",
+      verifyFailures: async () => ({ scenarios: [] }),
+      verifyCancellation: cancellation.verifySimulatedProviderCancellation,
+      verifyCleanup: async () =>
+        assert.fail("取消不成立後に清掃シナリオを起動しない"),
+      verifyParentLoss: async () =>
+        assert.fail("取消不成立後に親喪失シナリオを起動しない"),
+    });
+    assert.deepEqual(events.splice(0), [
+      "repository",
+      "root",
+      "environment",
+      "owned",
+      ...(initializationFailed
+        ? ["initialization-failed"]
+        : ["cancel", ...(needsRecovery ? ["disclosure"] : [])]),
+    ]);
+    assert.deepEqual(result, {
+      contract: RECOVERY_MATRIX_CONTRACT,
+      contractRevision: RECOVERY_MATRIX_CONTRACT_REVISION,
+      status: "blocked",
+      reason: "simulated_provider_cancellation_verification_failed",
+      cleanupConfirmed: false,
+      manualRecoveryRequired: needsRecovery,
+      recoveryId: expectedRecoveryId,
+      rawProviderOutputReported: false,
+      hostPathReported: false,
+      credentialReported: false,
+    });
+    const recorded = projectVerificationResult(result);
+    assert.equal(recorded.reason, result.reason);
+    assert.equal(recorded.recoveryId, expectedRecoveryId);
+    assert.equal(recorded.manualRecoveryRequired, needsRecovery);
+    assert.equal(recorded.recoveryFieldsComplete, true);
   }
 });
 
@@ -427,7 +595,7 @@ test("回復Matrixの両子モードはRoot生成前にNodeを拒否する", asy
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PRL-ST-004=Direct Boundary: coordinator Test Source→対象契約
  */
-test("公開CLIは引数なし以外を固定JSONでEffect前に拒否する", () => {
+test("Host Process: 公開CLIは引数なし以外を固定JSONでEffect前に拒否する", () => {
   const result = spawnSync(
     process.execPath,
     [
@@ -457,25 +625,14 @@ test("公開CLIは引数なし以外を固定JSONでEffect前に拒否する", (
 /**
  * 回復MatrixのNode子環境をPAや実Matrixから独立して確認する。
  * @trace PRL-ST-004
- * @precondition 実Helper本文だけをメモリ上の所在へ接続する。
+ * @precondition 現行の環境組立てへ有限のHost観測を接続する。
  * @stimulus 所在・観測の欠測、非対応OS、必要所在と中立化値を与える。
  * @observation null、限定envと有界Node子の選択済み環境だけ。
  * @oracle 親PATH・Proxy・任意Node設定を継承せず、coverage出力も抑止する。
  * @cleanup 子の同期終了を確認。File・Native・AI・Docker・保持物は操作しない。
  * @boundary Helperの値契約と固定Node子のenv搬送だけ。実回復成立を主張しない。
  */
-test("回復Matrixの固定Node子は必要所在だけを搬送しWindowsの暗黙補完を中立化する", () => {
-  const source = fs.readFileSync(
-    new URL("./manual/verify-recovery-matrix.ts", import.meta.url),
-    "utf8",
-  );
-  const begin = source.indexOf(
-    "function createRecoveryMatrixChildEnvironment(",
-  );
-  const end = source.indexOf("\n/**", begin);
-  assert.ok(begin > 0 && end > begin);
-  assert.equal(source.includes("createChildProcessEnvironment"), false);
-  const body = stripTypeScriptTypes(source.slice(begin, end));
+test("Host Process: 回復Matrixの固定Node子は必要所在だけを搬送しWindowsの暗黙補完を中立化する", () => {
   const windowsDirectory = process.env.SystemRoot ?? "C:\\Windows";
   const profile = "C:\\Users\\fixture";
   const temporary = path.win32.join(profile, "AppData", "Local", "Temp");
@@ -508,27 +665,27 @@ test("回復Matrixの固定Node子は必要所在だけを搬送しWindowsの暗
     "root",
     "platform",
   ]) {
-    const create = runInNewContext(`(${body})`, {
-      process: { platform: mode === "platform" ? "linux" : "win32" },
-      path: path.win32,
-      getIsolationSettings: () => {
-        if (mode === "settings") throw Error("unavailable");
-        return { windowsDirectory };
-      },
-      os: {
-        userInfo: () => {
+    const observed: string[] = [];
+    const environment = createRecoveryMatrixChildEnvironment(
+      mode === "platform" ? "linux" : "win32",
+      {
+        windowsDirectory: () => {
+          observed.push("settings");
+          if (mode === "settings") throw Error("unavailable");
+          return windowsDirectory;
+        },
+        homeDirectory: () => {
+          observed.push("home");
           if (mode === "user") throw Error("unavailable");
-          return { homedir: profile };
+          return profile;
         },
-      },
-      fs: {
-        realpathSync: {
-          native: (value: string) => {
-            if (mode === "realpath") throw Error("unavailable");
-            return mode === "root" ? "C:\\" : value;
-          },
+        realpath: (value) => {
+          observed.push(value);
+          if (mode === "realpath") throw Error("unavailable");
+          return mode === "root" && value === temporary ? "C:\\" : value;
         },
-        lstatSync: () => {
+        kind: (directory) => {
+          observed.push(directory);
           if (mode === "stat") throw Error("unavailable");
           return {
             isDirectory: () => mode !== "file",
@@ -536,8 +693,21 @@ test("回復Matrixの固定Node子は必要所在だけを搬送しWindowsの暗
           };
         },
       },
-    }) as () => NodeJS.ProcessEnv | null;
-    const environment = create();
+    );
+    assert.deepEqual(
+      observed,
+      mode === "platform"
+        ? []
+        : mode === "settings"
+          ? ["settings"]
+          : mode === "user"
+            ? ["settings", "home"]
+            : mode === "realpath"
+              ? ["settings", "home", profile]
+              : mode === "root"
+                ? ["settings", "home", profile, temporary, "C:\\"]
+                : ["settings", "home", profile, temporary, temporary],
+    );
     if (mode !== "normal") {
       assert.equal(environment, null, mode);
       continue;
@@ -580,9 +750,9 @@ test("回復Matrixの固定Node子は必要所在だけを搬送しWindowsの暗
 });
 
 /**
- * 回復Matrixの親だけの停止を実本文で反証する。
+ * 回復Matrixの元の子の停止と、同じ回復参照での再入場を確認する。
  * @trace PRL-ST-004
- * @precondition Script本文を模擬ChildProcessへ接続する。
+ * @precondition 現行の親喪失の検証関数を子プロセス代役と有限の回復先へ接続する。
  * @stimulus kill受理・拒否・例外、close欠落、別Signal。
  * @observation 停止回数、回復呼出回数と元Recovery ID。
  * @oracle 正常closeだけ回復へ進み、不成立は元IDを保持して停止する。
@@ -590,37 +760,15 @@ test("回復Matrixの固定Node子は必要所在だけを搬送しWindowsの暗
  * @boundary 回復検証Scriptの親停止Gate。
  */
 test("回復Matrixは親kill失敗・close欠落で回復を発行せず元IDを保持する", async () => {
-  const source = fs.readFileSync(
-    new URL("./manual/verify-recovery-matrix.ts", import.meta.url),
-    "utf8",
-  );
-  const start = source.indexOf("async function verifyParentLossThenRecover(");
-  const end = source.indexOf("\n/**", start);
-  assert.ok(start > 0 && end > start);
-  const body = stripTypeScriptTypes(source.slice(start, end)).replaceAll(
-    "import.meta.url",
-    '"file:///fixed-script"',
-  );
-  const helperStart = source.indexOf("function waitForChildClose(");
-  const helperEnd = source.indexOf("\n/**", helperStart);
-  const failureStart = source.indexOf("async function finishFailedChild(");
-  const failureEnd = source.indexOf("\n/**", failureStart);
-  const helpers = stripTypeScriptTypes(
-    source.slice(helperStart, helperEnd) +
-      source.slice(failureStart, failureEnd),
-  );
-  class FixtureFailure extends Error {
-    readonly recoveryId: string | null;
-    constructor(message: string, recoveryId: string | null = null) {
-      super(message);
-      this.recoveryId = recoveryId;
-    }
-  }
+  const recoveryId = "docker-task.00000000-0000-4000-8000-aaaaaaaaaaaa";
   for (const mode of ["normal", "false", "throw", "no_close", "wrong_signal"]) {
     let kills = 0,
       recoveries = 0;
+    let closed = false;
+    const stdout = new PassThrough();
     const child = Object.assign(new EventEmitter(), {
       pid: 12345,
+      stdout,
       exitCode: null,
       signalCode: null as NodeJS.Signals | null,
       kill: (signal: string) => {
@@ -631,57 +779,56 @@ test("回復Matrixは親kill失敗・close欠落で回復を発行せず元IDを
         if (mode !== "no_close")
           queueMicrotask(() => {
             child.signalCode = mode === "wrong_signal" ? "SIGTERM" : "SIGKILL";
+            closed = true;
             child.emit("close");
           });
         return true;
       },
     });
-    const invoke = runInNewContext(
-      `${helpers};${body};verifyParentLossThenRecover`,
-      {
-        AbortController,
-        createRecoveryMatrixChildEnvironment: () => ({}),
-        spawn: () => child,
-        process: { execPath: "fixed-node", cwd: () => "fixed-root" },
-        fileURLToPath: () => "fixed-script",
-        INTERNAL_CHILD_ARGUMENT: "fixed-child",
-        CHILD_READY_CONTRACT: "fixed-ready",
-        CHILD_EXIT_TIMEOUT_MS: 5,
-        setTimeout,
-        clearTimeout,
-        RecoveryMatrixFailure: FixtureFailure,
-        waitForChildReady: async () => ({
-          contract: "fixed-ready",
-          status: "ready",
-          recoveryId: "fixed-recovery",
-          manualRecoveryRequired: true,
-          operationRoot: "fixed-root",
-        }),
-        getRepositoryFromWorkingDirectory: () => ({
-          status: "completed",
-          capability: "fixed-repository",
-        }),
-        resolveVerifiedRepositoryRoot: () => "fixed-root",
-        recoverExecution: (
-          request: { recoveryId: string },
-          access: { rootCapability: string },
-          signal: AbortSignal,
-        ) => {
-          assert.deepEqual({ ...request }, { recoveryId: "fixed-recovery" });
-          assert.deepEqual(
-            { ...access },
-            { rootCapability: "fixed-repository" },
-          );
-          assert.equal(signal.aborted, false);
-          recoveries++;
-          return {};
-        },
-        recoveryCompleted: () => true,
-      },
-    ) as () => Promise<unknown>;
+    const environment = {};
+    const expectedEntry = fileURLToPath(
+      new URL("./manual/verify-recovery-matrix.ts", import.meta.url),
+    );
     let error: unknown;
     try {
-      await invoke();
+      await verifyParentLossThenRecover({
+        readEnvironment: () => environment,
+        startChild: (executable, args, options) => {
+          assert.equal(executable, process.execPath);
+          assert.deepEqual(args, [
+            expectedEntry,
+            "--internal-parent-loss-child",
+          ]);
+          assert.equal(options.env, environment);
+          assert.equal(options.shell, false);
+          assert.deepEqual(options.stdio, ["ignore", "pipe", "pipe"]);
+          queueMicrotask(() =>
+            stdout.write(
+              `${JSON.stringify({
+                contract: CHILD_READY_CONTRACT,
+                status: "ready",
+                recoveryId,
+                manualRecoveryRequired: true,
+              })}\n`,
+            ),
+          );
+          return child as unknown as ChildProcess;
+        },
+        // ここでは実Docker・保存へ進めない。渡された参照とclose観測だけを記録する。
+        recover: async (requested, signal) => {
+          recoveries++;
+          assert.equal(requested, recoveryId);
+          assert.equal(signal.aborted, false);
+          assert.equal(closed, true);
+          return {
+            status: "recovered",
+            hostCleanupCompleted: true,
+            recoveryId: null,
+          };
+        },
+        readyTimeoutMs: 10_000,
+        closeTimeoutMs: 5,
+      });
     } catch (failure) {
       error = failure;
     }
@@ -689,15 +836,24 @@ test("回復Matrixは親kill失敗・close欠落で回復を発行せず元IDを
     assert.equal(recoveries, mode === "normal" ? 1 : 0, mode);
     if (mode === "normal") assert.equal(error, undefined);
     else {
-      assert.ok(error instanceof FixtureFailure);
-      assert.equal(error.recoveryId, "fixed-recovery");
+      assert.ok(error instanceof Error && "recoveryId" in error);
+      assert.equal(error.recoveryId, recoveryId);
+      assert.equal(
+        error.message,
+        mode === "false" || mode === "throw"
+          ? "signed_recovery_matrix_parent_child_kill_failed"
+          : "signed_recovery_matrix_parent_child_exit_unconfirmed",
+      );
     }
-    child.emit("close");
+    assert.equal(child.listenerCount("close"), 0);
+    assert.equal(child.listenerCount("error"), 0);
+    assert.equal(stdout.listenerCount("data"), 0);
+    stdout.destroy();
   }
 });
 
 /**
- * 両固定子のready前失敗を、実待機・清掃本文と有限イベントで反証する。
+ * 両固定子のready前の失敗を、現行の待機・清掃関数と有限イベントで確認する。
  * @trace PRL-ST-004
  * @precondition 子ProcessはEventEmitter、I/Oはメモリstream。
  * @stimulus timeout、不正JSON／契約、早期exit、error、停止拒否／throw、close遅延／欠落。
@@ -706,32 +862,10 @@ test("回復Matrixは親kill失敗・close欠落で回復を発行せず元IDを
  * @cleanup 実Process・Filesystem・Docker資源は作らない。全購読・timerを解除。
  */
 test("回復Matrixの両子はready前失敗でも停止後closeを確認し一次理由を保持する", async () => {
-  const source = fs.readFileSync(
-    new URL("./manual/verify-recovery-matrix.ts", import.meta.url),
-    "utf8",
-  );
-  const declaration = (name: string) => {
-    const start = source.indexOf(name);
-    const end = source.indexOf("\n/**", start);
-    assert.ok(start > 0 && end > start, name);
-    return stripTypeScriptTypes(source.slice(start, end)).replaceAll(
-      "import.meta.url",
-      '"file:///fixed-script"',
-    );
-  };
-  const shared = [
-    "class RecoveryMatrixFailure",
-    "function waitForChildReady(",
-    "function waitForChildClose(",
-    "async function finishFailedChild(",
-  ]
-    .map(declaration)
-    .join("\n");
-  for (const name of [
-    "verifyParentLossThenRecover",
-    "verifyCleanupUnknownThenRecover",
+  for (const verify of [
+    verifyParentLossThenRecover,
+    verifyCleanupUnknownThenRecover,
   ]) {
-    const body = declaration(`async function ${name}(`);
     for (const mode of [
       "timeout",
       "json",
@@ -745,7 +879,13 @@ test("回復Matrixの両子はready前失敗でも停止後closeを確認し一�
       "exit_without_close",
       "late_error",
       "recovery_throw",
+      "ready_exit_without_close",
     ]) {
+      if (
+        mode === "ready_exit_without_close" &&
+        verify !== verifyCleanupUnknownThenRecover
+      )
+        continue;
       let kills = 0,
         recoveries = 0;
       const stdout = new PassThrough();
@@ -773,74 +913,71 @@ test("回復Matrixの両子はready前失敗でも停止後closeを確認し一�
         },
       });
       const ready = {
-        contract: "fixed-ready",
+        contract: CHILD_READY_CONTRACT,
         status: "ready",
         recoveryId: "fixed-recovery",
         manualRecoveryRequired: true,
         operationRoot: "fixed-root",
       };
-      const invoke = runInNewContext(`${shared};${body};${name}`, {
-        Error,
-        AbortController,
-        setTimeout,
-        clearTimeout,
-        CHILD_READY_TIMEOUT_MS: 5,
-        CHILD_EXIT_TIMEOUT_MS: 5,
-        CHILD_READY_CONTRACT: "fixed-ready",
-        INTERNAL_CHILD_ARGUMENT: "fixed-child",
-        INTERNAL_CLEANUP_UNKNOWN_CHILD_ARGUMENT: "fixed-cleanup-child",
-        createRecoveryMatrixChildEnvironment: () => ({}),
-        process: { execPath: "fixed-node", cwd: () => "fixed-root" },
-        fileURLToPath: () => "fixed-script",
-        spawn: () => {
-          queueMicrotask(() => {
-            if (mode === "early_close") {
-              child.emit("close");
-            } else if (mode === "early_exit") {
-              child.exitCode = 1;
-              child.emit("exit");
-              queueMicrotask(() => child.emit("close"));
-            } else if (mode === "error") {
-              child.emit("error", Error("synthetic_spawn_failed"));
-              queueMicrotask(() => child.emit("close"));
-            } else if (mode === "json") stdout.emit("data", "{invalid\n");
-            else if (mode === "contract")
-              stdout.emit(
-                "data",
-                `${JSON.stringify({ ...ready, contract: "other" })}\n`,
-              );
-            else if (mode === "recovery_throw") {
-              stdout.emit("data", `${JSON.stringify(ready)}\n`);
-              if (name === "verifyCleanupUnknownThenRecover")
-                queueMicrotask(() => {
-                  child.exitCode = 0;
-                  child.emit("close");
-                });
-            }
-          });
-          return child;
-        },
-        getRepositoryFromWorkingDirectory: () => ({
-          status: "completed",
-          capability: "fixed-repository",
-        }),
-        resolveVerifiedRepositoryRoot: () => "fixed-root",
-        recoverExecution: (
-          request: { recoveryId: string },
-          access: { rootCapability: string },
-          signal: AbortSignal,
-        ) => {
-          assert.deepEqual({ ...request }, { recoveryId: "fixed-recovery" });
-          assert.deepEqual(
-            { ...access },
-            { rootCapability: "fixed-repository" },
-          );
-          assert.equal(signal.aborted, false);
-          recoveries++;
-          throw Error("synthetic_recovery_failed");
-        },
-        recoveryCompleted: () => false,
-      }) as () => Promise<unknown>;
+      const invoke = () =>
+        verify({
+          readyTimeoutMs: 5,
+          closeTimeoutMs: 5,
+          readEnvironment: () => ({}),
+          startChild: (executable, args, options) => {
+            assert.equal(executable, process.execPath);
+            assert.deepEqual(args, [
+              fileURLToPath(
+                new URL("./manual/verify-recovery-matrix.ts", import.meta.url),
+              ),
+              verify === verifyParentLossThenRecover
+                ? "--internal-parent-loss-child"
+                : "--internal-cleanup-unknown-child",
+            ]);
+            assert.equal(options.cwd, process.cwd());
+            assert.equal(options.shell, false);
+            queueMicrotask(() => {
+              if (mode === "early_close") {
+                child.emit("close");
+              } else if (mode === "early_exit") {
+                child.exitCode = 1;
+                child.emit("exit");
+                queueMicrotask(() => child.emit("close"));
+              } else if (mode === "error") {
+                child.emit("error", Error("synthetic_spawn_failed"));
+                queueMicrotask(() => child.emit("close"));
+              } else if (mode === "json") stdout.emit("data", "{invalid\n");
+              else if (mode === "contract")
+                stdout.emit(
+                  "data",
+                  `${JSON.stringify({ ...ready, contract: "other" })}\n`,
+                );
+              else if (
+                mode === "recovery_throw" ||
+                mode === "ready_exit_without_close"
+              ) {
+                stdout.emit("data", `${JSON.stringify(ready)}\n`);
+                if (verify === verifyCleanupUnknownThenRecover)
+                  queueMicrotask(() => {
+                    child.exitCode = 0;
+                    child.emit("exit");
+                    if (mode === "recovery_throw") child.emit("close");
+                  });
+              }
+            });
+            return child as unknown as ChildProcess;
+          },
+          recover: async (recoveryId, signal) => {
+            recoveries++;
+            assert.equal(recoveryId, ready.recoveryId);
+            assert.equal(signal.aborted, false);
+            assert.equal(
+              child.exitCode === 0 || child.signalCode === "SIGKILL",
+              true,
+            );
+            throw Error("synthetic_recovery_failed");
+          },
+        });
       let error:
         | {
             message: string;
@@ -855,18 +992,22 @@ test("回復Matrixの両子はready前失敗でも停止後closeを確認し一�
       } catch (caught) {
         error = caught as typeof error;
       }
-      assert.ok(error, `${name}:${mode}`);
+      assert.ok(error, `${verify.name}:${mode}`);
       assert.equal(error.manualRecoveryRequired, true);
       assert.equal(
         error.recoveryId,
-        mode === "recovery_throw" ? "fixed-recovery" : null,
+        mode === "recovery_throw" || mode === "ready_exit_without_close"
+          ? "fixed-recovery"
+          : null,
       );
       assert.equal(recoveries, mode === "recovery_throw" ? 1 : 0);
       assert.equal(
         kills,
-        ["early_exit", "early_close"].includes(mode) ||
+        ["early_exit", "early_close", "ready_exit_without_close"].includes(
+          mode,
+        ) ||
           (mode === "recovery_throw" &&
-            name === "verifyCleanupUnknownThenRecover")
+            verify === verifyCleanupUnknownThenRecover)
           ? 0
           : 1,
       );
@@ -877,13 +1018,18 @@ test("回復Matrixの両子はready前失敗でも停止後closeを確認し一�
           "kill_throw",
           "no_close",
           "exit_without_close",
+          "ready_exit_without_close",
         ].includes(mode),
       );
       assert.equal(
         error.childProcessStopFailure,
         ["kill_false", "kill_throw"].includes(mode)
           ? "stop_request_failed"
-          : ["no_close", "exit_without_close"].includes(mode)
+          : [
+                "no_close",
+                "exit_without_close",
+                "ready_exit_without_close",
+              ].includes(mode)
             ? "close_unconfirmed"
             : null,
       );
@@ -915,10 +1061,16 @@ test("回復Matrixの両子はready前失敗でも停止後closeを確認し一�
         assert.equal(error.message, "synthetic_spawn_failed");
       if (mode === "recovery_throw")
         assert.equal(error.message, "synthetic_recovery_failed");
+      if (mode === "ready_exit_without_close")
+        assert.equal(
+          error.message,
+          "signed_recovery_matrix_cleanup_child_exit_unconfirmed",
+        );
       assert.equal(child.listenerCount("close"), 0);
       assert.equal(child.listenerCount("error"), 0);
       assert.equal(child.listenerCount("exit"), 0);
       assert.equal(stdout.listenerCount("data"), 0);
+      stdout.destroy();
     }
   }
 });
@@ -931,71 +1083,44 @@ test("回復Matrixの両子はready前失敗でも停止後closeを確認し一�
  * @oracle Recoveryを発行せず、実子のclose後にだけ失敗が返る。
  * @cleanup 元子はclose確認済み。File・Native・Docker資源なし。
  */
-test("回復Matrixのready前拒否は固定Node実子のcloseを待って返る", async () => {
-  const source = fs.readFileSync(
-    new URL("./manual/verify-recovery-matrix.ts", import.meta.url),
-    "utf8",
-  );
-  const declaration = (name: string) => {
-    const start = source.indexOf(name);
-    const end = source.indexOf("\n/**", start);
-    assert.ok(start > 0 && end > start);
-    return stripTypeScriptTypes(source.slice(start, end)).replaceAll(
-      "import.meta.url",
-      '"file:///fixed-script"',
-    );
-  };
-  const shared = [
-    "class RecoveryMatrixFailure",
-    "function waitForChildReady(",
-    "function waitForChildClose(",
-    "async function finishFailedChild(",
-  ]
-    .map(declaration)
-    .join("\n");
-  for (const name of [
-    "verifyParentLossThenRecover",
-    "verifyCleanupUnknownThenRecover",
+test("Host Process: 回復Matrixのready前拒否は固定Node実子のcloseを待って返る", async () => {
+  for (const verify of [
+    verifyParentLossThenRecover,
+    verifyCleanupUnknownThenRecover,
   ]) {
-    let child: ChildProcess | null = null;
+    const children: ChildProcess[] = [];
     let closed = false;
-    const invoke = runInNewContext(
-      `${shared};${declaration(`async function ${name}(`)};${name}`,
-      {
-        Error,
-        setTimeout,
-        clearTimeout,
-        CHILD_READY_TIMEOUT_MS: 60000,
-        CHILD_EXIT_TIMEOUT_MS: 10000,
-        CHILD_READY_CONTRACT: "fixed-ready",
-        INTERNAL_CHILD_ARGUMENT: "fixed-child",
-        INTERNAL_CLEANUP_UNKNOWN_CHILD_ARGUMENT: "fixed-cleanup-child",
-        process: { execPath: process.execPath, cwd: () => process.cwd() },
-        fileURLToPath: () => "fixed-script",
-        createRecoveryMatrixChildEnvironment: () => ({
+    let recoveries = 0;
+    const invoke = () =>
+      verify({
+        readEnvironment: () => ({
           SystemRoot: process.env.SystemRoot,
           WINDIR: process.env.SystemRoot,
           NODE_V8_COVERAGE: "",
         }),
-        spawn: (_exe: string, _args: string[], options: object) => {
-          child = spawn(
-            process.execPath,
+        readyTimeoutMs: 60_000,
+        closeTimeoutMs: 10_000,
+        startChild: (executable, _args, options) => {
+          assert.equal(executable, process.execPath);
+          const child = spawn(
+            executable,
             [
               "-e",
               'process.stdout.write("{invalid\\n");setTimeout(()=>{},2000);',
             ],
             options,
           );
+          children.push(child);
           child.once("close", () => {
             closed = true;
           });
           return child;
         },
-        recoverDockerIsolationProbe: () => {
+        recover: async () => {
+          recoveries++;
           throw Error("must_not_recover");
         },
-      },
-    ) as () => Promise<unknown>;
+      });
     await assert.rejects(invoke(), (error: unknown) => {
       assert.ok(error instanceof Error);
       assert.equal(
@@ -1009,10 +1134,15 @@ test("回復Matrixのready前拒否は固定Node実子のcloseを待って返る
       );
       return true;
     });
-    assert.ok(closed);
+    assert.equal(closed, true);
+    assert.equal(recoveries, 0);
+    assert.equal(children.length, 1);
+    const child = children[0];
     assert.ok(child);
-    assert.equal((child as ChildProcess).signalCode, "SIGKILL");
-    assert.equal((child as ChildProcess).listenerCount("close"), 0);
-    assert.equal((child as ChildProcess).listenerCount("error"), 0);
+    assert.equal(child.signalCode, "SIGKILL");
+    assert.equal(child.listenerCount("close"), 0);
+    assert.equal(child.listenerCount("error"), 0);
+    assert.equal(child.listenerCount("exit"), 0);
+    assert.equal(child.stdout?.listenerCount("data"), 0);
   }
 });

@@ -17,7 +17,7 @@ import * as preview from "../../src/index.ts";
  * 不正なCLI入力をBrowserやListener開始前に拒否する。
  * @responsibility 公開CLIの終了1と単一の機密を含まないJSONを維持する。
  * @trace ERB-IT-018
- * @precondition 未知Option、重複Option、値欠落を合成する。
+ * @precondition 未知Option、重複Option、値欠落、Repository Root外または絶対Pathの一時領域を合成する。
  * @stimulus 実CLIを各入力で一回ずつ起動する。
  * @observation 終了値、stdout、stderrを取得する。
  * @oracle stdoutは空、stderrは期待reasonの単一JSON、終了値は1。
@@ -32,6 +32,25 @@ test("CLIは不正入力を起動前に単一の公開結果で拒否する", ()
     [["--root", "../outside"], "visual_preview_root_invalid"],
     [["verify-zoom", "--unknown", "x"], "visual_zoom_option_unknown"],
     [["verify-zoom"], "visual_zoom_required_option_missing"],
+    ...[
+      process.platform === "win32" ? "C:\\outside-temporary" : "/tmp",
+      "../outside-temporary",
+      ".",
+    ].map(
+      (temporaryDirectory) =>
+        [
+          [
+            "verify-zoom",
+            "--root",
+            "a",
+            "--documents",
+            "index.html",
+            "--temporary-directory",
+            temporaryDirectory,
+          ],
+          "visual_temporary_directory_invalid",
+        ] as const,
+    ),
   ] as const) {
     const result = spawnSync(
       process.execPath,
@@ -45,7 +64,7 @@ test("CLIは不正入力を起動前に単一の公開結果で拒否する", ()
     assert.equal(result.status, 1);
     assert.equal(result.stdout, "");
     assert.deepEqual(JSON.parse(result.stderr), {
-      contract: "crdd/visual-preview/v1",
+      contract: "crdd/visual-preview",
       status: "blocked",
       reason,
     });

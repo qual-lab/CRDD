@@ -738,7 +738,6 @@ test("Reality Traceabilityの宣言済み操作をRootから利用する", () =>
 test("Reality DiscoveryはRepository観測済みSnapshotだけからManifestを構成する", () => {
   const manifest = {
     contract: "crdd/reality-symbol-manifest",
-    contractRevision: 1,
     subsystem: "sample",
     symbols: [
       {
@@ -780,7 +779,6 @@ test("Reality DiscoveryはRepository観測済みSnapshotだけからManifestを�
 test("Reality Annotationは公開Discovery経由で検証しinternalを公開しない", () => {
   const manifest = {
     contract: "crdd/reality-symbol-manifest",
-    contractRevision: 1,
     subsystem: "sample",
     symbols: [
       {
@@ -857,7 +855,6 @@ test("Reality Domain IssueはChecker語彙と絶対Pathを公開しない", () =
   const invalidContract = domainLibrary.parseRealitySymbolManifest(
     {
       contract: "wrong",
-      contractRevision: 1,
       subsystem: "fixture",
       symbols: [],
     },

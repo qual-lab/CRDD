@@ -5,7 +5,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { configurationPaths } from "../storage/store.ts";
+import { configurationPaths, readConfigurationFile } from "../storage/store.ts";
 
 import type {
   CoordinatorConfig,
@@ -14,29 +14,28 @@ import type {
   ToolSettingsReadResult,
 } from "./types.ts";
 import {
-  readHistoryRetentionDays,
   readIndependentReviewRoundLimit,
+  readRetentionDays,
   readSettingsRecord,
 } from "./validation.ts";
 
-const historyKeys = ["schemaRevision", "historyRetentionDays"] as const;
+const historyKeys = ["historyRetentionDays"] as const;
 const defaultHistorySettings = Object.freeze({
-  schemaRevision: 1 as const,
   historyRetentionDays: 30,
 });
 const reviewRoundLimitKey = "independentReviewRoundLimit";
+const technicalRetentionKey = "technicalRecordRetentionDays";
 const defaultCoordinatorSettings: CoordinatorConfig = Object.freeze({
   ...defaultHistorySettings,
   [reviewRoundLimitKey]: 3,
+  [technicalRetentionKey]: 14,
 });
 
 function captureHistorySettings(
   value: Record<string, unknown>,
 ): HistoryRetentionSettings {
-  if (value.schemaRevision !== 1) throw new Error("revision");
   return {
-    schemaRevision: 1,
-    historyRetentionDays: readHistoryRetentionDays(value.historyRetentionDays),
+    historyRetentionDays: readRetentionDays(value.historyRetentionDays),
   };
 }
 
@@ -47,9 +46,9 @@ function captureHistorySettings(
  * @input 呼出し側が確認した絶対ディレクトリと固定ツール名。
  * @returns 既定値または検証済み設定、あるいはblocked。
  * @precondition 設定を利用する履歴所有者が自身の排他を保持する。
- * @postcondition 存在するFileと親Directoryの同一性を再確認する。
- * @effect Fileの読取りhandleをfinallyで閉じる。作成・変更は行わない。
- * @failure Root不正、未知値、alias、置換、観測不能ではblocked。
+ * @postcondition 親Directoryの同一性を再確認し、Fileは設定共通の読取り条件で読む。
+ * @effect Fileの読取りhandleを閉じる。作成・変更は行わない。
+ * @failure Root不正、空、不正UTF-8、重複key、未知値、alias、置換、観測不能ではblocked。
  * @invariant 期間設定は削除許可や未解決義務の解除ではない。
  * @boundary 検証済みRepositoryのconfig領域。
  * @security symbolic link、hard link、Root越境を拒否する。
@@ -87,45 +86,10 @@ function readToolSettings<Config>(
     const file = path.join(paths.config, `${tool}.json`);
     let config: Config;
     let source: "default" | "file" = "default";
-    let before: fs.Stats | null = null;
-    if (!isAbsent) {
-      try {
-        before = fs.lstatSync(file);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      }
-    }
-    if (before) {
-      if (!before.isFile() || before.isSymbolicLink() || before.nlink !== 1)
-        throw new Error("file");
-      const fd = fs.openSync(file, "r");
-      try {
-        const opened = fs.fstatSync(fd);
-        if (
-          opened.ino !== before.ino ||
-          opened.dev !== before.dev ||
-          opened.nlink !== 1
-        )
-          throw new Error("identity");
-        const parsed: unknown = JSON.parse(fs.readFileSync(fd, "utf8"));
-        config = Object.freeze(capture(parsed));
-        const after = fs.lstatSync(file);
-        const end = fs.fstatSync(fd);
-        for (const stat of [after, end])
-          if (
-            !stat.isFile() ||
-            stat.isSymbolicLink() ||
-            stat.nlink !== 1 ||
-            stat.ino !== before.ino ||
-            stat.dev !== before.dev ||
-            stat.size !== before.size ||
-            stat.mtimeMs !== before.mtimeMs ||
-            stat.ctimeMs !== before.ctimeMs
-          )
-            throw new Error("changed");
-      } finally {
-        fs.closeSync(fd);
-      }
+    const read = isAbsent ? null : readConfigurationFile(file);
+    if (read && read.status !== "missing") {
+      if (read.status !== "read") throw new Error("file");
+      config = Object.freeze(capture(read.value));
       source = "file";
     } else {
       config = defaults;
@@ -185,8 +149,8 @@ export function readExecutionIntelligenceConfig(
 }
 
 /**
- * Coordinator独自の履歴保持と独立レビューの設定を読む。
- * @responsibility 読取り時に任意の周回上限を既定値へ解決する。
+ * Coordinator独自の履歴保持、技術記録の保持と独立レビューの設定を読む。
+ * @responsibility 読取り時に任意の周回上限と技術記録の保持日数を既定値へ解決する。
  * @trace ARCH-000011
  * @input repositoryRoot: 検証済みRepository Root。
  * @returns 自Toolの設定Snapshotまたはblocked。
@@ -207,14 +171,20 @@ export function readCoordinatorConfig(
     "coordinator",
     defaultCoordinatorSettings,
     (parsed) => {
-      const value = readSettingsRecord(parsed, historyKeys, [
-        reviewRoundLimitKey,
-      ]);
+      const value = readSettingsRecord(
+        parsed,
+        [...historyKeys, technicalRetentionKey],
+        [reviewRoundLimitKey],
+      );
       return {
         ...captureHistorySettings(value),
         [reviewRoundLimitKey]: Object.hasOwn(value, reviewRoundLimitKey)
           ? readIndependentReviewRoundLimit(value[reviewRoundLimitKey])
           : defaultCoordinatorSettings[reviewRoundLimitKey],
+        // 操作の履歴と同じく、設定ファイルがあれば必須とし、同じ日数の規則で読む。
+        [technicalRetentionKey]: readRetentionDays(
+          value[technicalRetentionKey],
+        ),
       };
     },
   );

@@ -10,8 +10,14 @@ export function confirmTaskDefinitionActions<
   Value extends {
     availableActions?: readonly ("start" | "rename" | "update" | "delete")[];
   },
->(value: Value, canOfferActions: () => boolean) {
-  return canOfferActions()
-    ? value
-    : { ...value, availableActions: [] as const };
+>(value: Value, canOfferActions: () => boolean, dispatchAvailable: boolean) {
+  if (!canOfferActions()) return { ...value, availableActions: [] as const };
+  if (dispatchAvailable || !value.availableActions?.includes("start"))
+    return value;
+  return {
+    ...value,
+    availableActions: value.availableActions.filter(
+      (action) => action !== "start",
+    ),
+  };
 }

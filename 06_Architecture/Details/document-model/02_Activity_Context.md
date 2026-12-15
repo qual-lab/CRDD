@@ -77,7 +77,7 @@ Relation状態は、この領域が担当する責務断面に対する状態で
 | `src/quality/parse.ts` | Covered | Quality Centerの完成Parse `parseQualityCenter` が、固定表示表を `result.currentProjection` に保持する | 表の欠測と品質状態・Checklistの局所診断は同じ原文から得るが、成立判定は独立する |
 
 担当責任者: Qual-Lab
-最終更新日: 2026-09-12
+最終更新日: 2026-12-15
 関連変更: [CHG-000082](../../../99_Roadmap/Changes/CHG-000082/change.md)。過去の活動Context導入は[CHG-000067](../../../99_Roadmap/Changes/CHG-000067/change.md)を参照する。
 
 ## 1. 対象と結論
@@ -173,7 +173,7 @@ Logical Project: PRJ-001
 | 同じProject内で複数Repositoryが同じ責務をCanonical Ownerとして宣言する | 明示した分割規則がなければ`conflicting`として扱い、自動選択しない |
 | 同じ責務を分割所有する必要がある | Artifact IDのnamespace、partitionまたは対象範囲を別契約で明示する。Pathや検索順で所有者を決めない |
 
-Repository Manifestの既存`capabilities`はTool／Runtime Capabilityを表す。Context Responsibilityと混同せず、責務の宣言と操作許可を分ける。Serverは責務宣言だけでRepositoryを許可せず、共有時は現在の登録と本人のGitホスト実効権限を確認する。ドキュメントモデルは認可済み入力の投影を担う。独立したTrust Policy Frameworkは今回の採用範囲に含めない。
+Repository Manifestは`projectId`・`repositoryId`・`repositoryRole`だけを持つ（v0.22で`capabilities`等の欄を撤去）。Context Responsibilityの宣言と操作許可を分ける。Serverは責務宣言だけでRepositoryを許可せず、共有時は現在の登録と本人のGitホスト実効権限を確認する。ドキュメントモデルは認可済み入力の投影を担う。独立したTrust Policy Frameworkは今回の採用範囲に含めない。
 
 
 Repository名またはDirectory名は人間向け表示であり、Project IDまたはRepository IDの代用にしない。`PRJ-001-MGMT`、`PRJ-001-DEV`等の命名は利用者向けの例として使用できるが、共有Serverは名前のprefix／suffixからProject Relation、責務またはAuthorityを推定しない。
@@ -440,7 +440,7 @@ Repository
 Human／AI／CLI／MCP
           │
           ▼
- Domain Modelの用途別公開入口
+ 文書モデルの用途別公開入口
           │
           ▼
  Topic／Meeting・Context操作

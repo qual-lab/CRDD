@@ -295,7 +295,7 @@ async function* scanWorkLaunches<T extends { storageIsCurrent: () => boolean }>(
       try {
         const file = store.taskFile(taskId);
         if (!includePending && !absent(`${file}.pending`)) continue;
-        const { task } = loadTask(file, taskId);
+        const { task } = loadTask(file, taskId, store);
         const active = task.attempts.find(
           ({ state, interruption }) =>
             state === "dispatching" || interruption?.phase === "release_ready",

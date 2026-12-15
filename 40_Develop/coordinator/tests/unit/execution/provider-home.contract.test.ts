@@ -11,11 +11,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  describeProviderHomeContract,
-  PROVIDER_HOME_CONTRACT,
-  PROVIDER_HOME_CONTRACT_REVISION,
-} from "../../../src/lifecycle/environment.ts";
+import { describeProviderHomePolicy } from "../../../src/lifecycle/environment.ts";
 
 /**
  * 専用Provider Homeはlocal userとProvider単位の固定方針を持つを検証する。
@@ -30,9 +26,7 @@ import {
  * @boundary AIT-UT-005=Direct Boundary: coordinator Test Source→対象契約
  */
 test("専用Provider Homeはlocal userとProvider単位の固定方針を持つ", () => {
-  const contract = describeProviderHomeContract();
-  assert.equal(contract.contract, PROVIDER_HOME_CONTRACT);
-  assert.equal(contract.contractRevision, PROVIDER_HOME_CONTRACT_REVISION);
+  const contract = describeProviderHomePolicy();
   assert.equal(contract.scope, "canonical_provider_home_resource");
   assert.deepEqual(contract.providers, ["codex", "claude"]);
   assert.equal(contract.persistentAcrossOperations, true);
@@ -62,7 +56,7 @@ test("専用Provider Homeはlocal userとProvider単位の固定方針を持つ"
  * @boundary AIT-UT-005=Direct Boundary: coordinator Test Source→対象契約
  */
 test("Home契約は未実装の保護・認証を成立扱いしない", () => {
-  const contract = describeProviderHomeContract();
+  const contract = describeProviderHomePolicy();
   assert.equal(Object.hasOwn(contract, "layoutCandidateInputSource"), false);
   assert.equal(
     contract.requiredEffectRootSource,
@@ -74,9 +68,8 @@ test("Home契約は未実装の保護・認証を成立扱いしない", () => {
     "node_physical_directory_observation_no_acl_verification",
   );
   assert.equal(contract.selectedLocalUserBinder, "not_performed");
-  assert.equal(contract.windowsAdapter.nativePolicyVerification, false);
-  assert.equal(contract.windowsAdapter.processEffectIssued, false);
-  assert.equal(contract.authSessionProbe, "not_implemented");
+  assert.equal(contract.adapter.nativePolicyVerification, false);
+  assert.equal(contract.adapter.processEffectIssued, false);
   assert.equal(contract.callerPathConfersAuthority, false);
   assert.equal(contract.filesystemEffectIssued, false);
   assert.equal(contract.runtimeAuthorityIssued, false);

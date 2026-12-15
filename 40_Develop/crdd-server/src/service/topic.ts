@@ -9,7 +9,7 @@
 import type { TopicMeetingAccess } from "@qual-lab/crdd-document-model";
 import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
 import { hasExactRequestFields } from "../transport/parse-json.ts";
-import type { RecordWriteCommand } from "./record-access.ts";
+import type { RecordWriteCommand } from "../session/access.ts";
 
 export type TopicPromotionAction = Readonly<{
   operation: "promote";

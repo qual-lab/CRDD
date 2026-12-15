@@ -76,7 +76,6 @@ export type RealitySymbol = Readonly<{
  */
 export type RealitySymbolManifest = Readonly<{
   contract: "crdd/reality-symbol-manifest";
-  contractRevision: 1;
   subsystem: string;
   symbols: readonly RealitySymbol[];
 }>;
@@ -263,12 +262,7 @@ export function parseRealitySymbolManifest(
     };
 
   const issues: DocumentIssue[] = [];
-  const allowedRootKeys = new Set([
-    "contract",
-    "contractRevision",
-    "subsystem",
-    "symbols",
-  ]);
+  const allowedRootKeys = new Set(["contract", "subsystem", "symbols"]);
   for (const key of Object.keys(value))
     if (!allowedRootKeys.has(key))
       issues.push(
@@ -282,7 +276,6 @@ export function parseRealitySymbolManifest(
       );
 
   const isContractValid = value.contract === "crdd/reality-symbol-manifest";
-  const isRevisionValid = value.contractRevision === 1;
   const subsystem = typeof value.subsystem === "string" ? value.subsystem : "";
   const isSubsystemValid = SUBSYSTEM_PATTERN.test(subsystem);
   const rawSymbols = Array.isArray(value.symbols) ? value.symbols : [];
@@ -293,16 +286,6 @@ export function parseRealitySymbolManifest(
         manifestPath,
         manifestPath,
         "manifest_contract_not_supported",
-        {},
-      ),
-    );
-  if (!isRevisionValid)
-    issues.push(
-      createRealityDomainIssue(
-        "manifest.revision.not-supported",
-        manifestPath,
-        manifestPath,
-        "manifest_revision_not_supported",
         {},
       ),
     );
@@ -554,13 +537,9 @@ export function parseRealitySymbolManifest(
   return {
     status: issues.length === 0 ? "complete" : "invalid",
     result:
-      issues.length === 0 &&
-      isContractValid &&
-      isRevisionValid &&
-      isSubsystemValid
+      issues.length === 0 && isContractValid && isSubsystemValid
         ? {
             contract: "crdd/reality-symbol-manifest",
-            contractRevision: 1,
             subsystem,
             symbols,
           }

@@ -1,10 +1,10 @@
 /**
- * 試験計画と観測済み結果の純粋な集約を確認する。
+ * 回帰計画の段階順・実施条件と変更パスの検査を確認する。
  * @packageDocumentation
- * @responsibility 実行Callbackなしで順序・条件・結果の区別を検査する。
+ * @responsibility 選定済み試験から実施条件を失わず計画を組み立て、不正な入力パスを拒否することを確認する。
  * @trace CQS-UT-010
  * @level UT
- * @scope catalog、plan、result
+ * @scope 段階計画、変更パス
  * @boundary CQS-UT-010=N/A: 固定入力の同期計算のみ。
  */
 import assert from "node:assert/strict";
@@ -32,33 +32,33 @@ test("計画は段階順と人間確認を保ち起動機構を必要としな�
         owner: "checker",
         level: "integration",
         path: "sample.ts",
-        executionProfiles: ["windows_process_control"],
+        executionProfiles: ["windows_only"],
       },
       {
         owner: "checker",
         level: "system",
         path: "system.ts",
-        executionProfiles: ["windows_process_control"],
+        executionProfiles: ["windows_only"],
       },
       {
         owner: "checker",
         level: "system",
         path: "manual-system.ts",
         humanInput: true,
-        executionProfiles: ["windows_process_control"],
+        executionProfiles: ["windows_only"],
       },
       {
         owner: "checker",
         level: "acceptance",
         path: "human.ts",
         humanInput: true,
-        executionProfiles: ["windows_process_control"],
+        executionProfiles: ["windows_only"],
       },
       {
         owner: "checker",
         level: "performance",
         path: "load.ts",
-        executionProfiles: ["windows_process_control"],
+        executionProfiles: ["windows_only"],
       },
     ],
     ["sample.ts"],
@@ -66,17 +66,10 @@ test("計画は段階順と人間確認を保ち起動機構を必要としな�
   );
   assert.deepEqual(
     plan.map((entry) => entry.stage),
-    [
-      "static",
-      "unit",
-      "integration",
-      "windows_process_control",
-      "system",
-      "acceptance",
-    ],
+    ["static", "unit", "integration", "windows_only", "system", "acceptance"],
   );
   assert.deepEqual(
-    plan.find((entry) => entry.stage === "windows_process_control")?.selected,
+    plan.find((entry) => entry.stage === "windows_only")?.selected,
     ["sample.ts", "system.ts"],
   );
   assert.deepEqual(plan.find((entry) => entry.stage === "system")?.selected, [

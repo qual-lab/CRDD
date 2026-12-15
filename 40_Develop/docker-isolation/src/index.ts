@@ -17,14 +17,12 @@ export type {
   ResourceSnapshot,
   ResourceTarget,
 } from "./cleanup/types.ts";
-export {
-  observeDockerCommandConfigsAbsent,
-  removeStoppedDockerCliConfig,
-} from "./docker-cli/config.ts";
 export type { IsolationSettings } from "./docker-cli/environment.ts";
-export { initializeIsolation } from "./docker-cli/environment.ts";
 export {
-  inspectDockerEnvironment,
+  captureIsolationSettings,
+  initializeIsolation,
+} from "./docker-cli/environment.ts";
+export {
   restartDockerEnvironment,
   startDockerEnvironment,
 } from "./docker-desktop/operations.ts";
@@ -32,7 +30,6 @@ export type { DockerEnvironmentRestartEvent } from "./docker-desktop/restart.ts"
 export type {
   DockerEnvironmentRequest,
   DockerEnvironmentResult,
-  DockerEnvironmentStatus,
   EnvironmentStartRequest,
   EnvironmentStartResult,
 } from "./docker-desktop/types.ts";

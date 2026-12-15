@@ -2,12 +2,13 @@
 
 状態: Candidate（v0.22.0の二Surface構成。全体検証は未完了）
 担当責任者: Qual-Lab
+最終更新日: 2026-12-15
 
 ## 目的と責務
 
 本書は、CRDD配布物からWorkbench・HTTP API・MCPを起動し、共有利用の初期設定、利用者登録、ログインおよび復旧を行う手順を所有する。通信・認可・終了の契約は[MCP Transportアーキテクチャ](../06_Architecture/Details/mcp-server/01_Architecture.md)を参照する。
 
-MCPはCoordinatorのsubcommandではない。OrchestratorやPlatform Accessには独立した利用者向けProcess入口がないため、MCPと同じ形のWorkflowを機械的に追加しない。
+MCPはCoordinatorのsubcommandではない。Coordinatorの利用者向けProcess入口は[管理CLI](01_Coordinator_Runtime.md)だけであり、Taskの作成・実行はWorkbench・HTTP API・MCPから同じServerへ接続する。Executor・Docker隔離などの下位パッケージには独立した利用者向けProcess入口がないため、MCPと同じ形のWorkflowを機械的に追加しない。
 
 ## 公開入口
 
@@ -26,6 +27,8 @@ MCPはCoordinatorのsubcommandではない。OrchestratorやPlatform Accessに�
 
 パッケージから起動する場合も `@qual-lab/crdd-server/cli` が指す既存binを使う。ルートはTypeScriptの応答型専用で、ServerのHTTP・MCPを利用する場合は起動後の通信入口へ接続する。旧パッケージサブパス `./api`・`./mcp` の撤去は、HTTPの `/api/...` やMCPの `/mcp` を廃止するものではない。
 
+配布入口は同じ版の画面配布物（`40_Develop/workbench-ui/dist/client`）とロゴの所在を、環境変数 `CRDD_WORKBENCH_CLIENT_DIRECTORY` と `CRDD_WORKBENCH_LOGO_FILE` で既存binへ渡す。binを直接起動する場合はこの2項目を絶対Pathで指定する。欠けている、または絶対Pathでない場合、Serverは待受を開始せず終了値2で停止する。
+
 Serverの準備には `lock`、`ai-adapter`、`version-control`、`configuration-model`、`document-model`、`execution-model`、`execution-intelligence`、`docker-isolation`、`executor`、`access-management`、`coordinator`、`crdd-server` を含める。Workbenchのビルド・試験を行う場合は `visual-preview` と `workbench-ui` も対象にする。固定チェックアウトを指す `template/tools/crdd-server.ts` の起動先は変えない。
 
 単体は信頼できる個人PC向けで、同じPC上の別ユーザーを分離する保証はない。単体では `--mcp-stdio`、共有ではOAuthで認証するHTTPをMCPの入口とする。どちらもObjective実行・判断送信・実行状態照会は通常のToolとして利用できる。単体は起動Repository、共有は指定した `repositoryId` と開発権限に結び付ける。起動や一覧取得だけで実行Ownerを開始しない。旧MCP単独コマンド・旧フラグの互換入口は設けない。
@@ -42,9 +45,11 @@ Workbenchは403の二つの理由を作業領域パネルに表示する。503�
 
 単体stdio・共有HTTPのどちらも、公式SDKが対応する `server/discover` 方式を使う。v0.22で採用しているSDKのこの方式での対応版は `2026-07-28`。版の判定はSDKに委ね、旧方式の `initialize` は受け付けない。クライアントにサーバー名が表示されるだけでは接続成立ではないため、ツール一覧まで取得できることを確認する。固定版SDKと実クライアントの確認範囲は[接続確認の記録](../99_Roadmap/Changes/CHG-000082/Evidence/261127_mcp-client-connection.md)を参照する。
 
-接続応答の `instructions` には、作業を選び、試行を開始して結果を照会する流れと、レビューで停止した場合の継続判断、Git操作の順序、子（サブモジュール）の確認と展開を含める。この案内が接続先の画面や会話に表示されるかはクライアントによる。案内だけでは権限や実行が発生しないため、実際に使える操作はツール一覧と各操作の結果を確認する。
+接続応答の `instructions` には、作業を選び、試行を開始して結果を照会する流れと、レビューで停止した場合の継続判断、Git操作の順序、作業領域どうしの取り込みと上流の取得・プル、子（サブモジュール）の確認・取得・展開・追加・版の切替え・外す、子の版を切り替えた後の手順、送信の流れを含める。共有でアクセス管理が構成されている場合だけ、現在の本人・権限・Gitホスト連携を確認する `crdd.get_current_access` も案内する（単体にはないため案内しない）。この案内が接続先の画面や会話に表示されるかはクライアントによる。案内だけでは権限や実行が発生しないため、実際に使える操作はツール一覧と各操作の結果を確認する。
 
 Codexでこの版が試験機能になっている場合、利用者の `~/.codex/config.toml` の `[features]` に `mcp_2026_07_28 = true` を指定してCodexを再起動する。単体stdioでは、さらに対象サーバーの `[mcp_servers.<名前>.env]` に `CODEX_MCP_PROTOCOL_VERSION = "2026-07-28"` を指定する。この環境変数はCodexがstdioのプロトコルを選ぶ目印であり、共有HTTPの資格やCRDD Serverの起動設定ではない。
+
+<a id="shared-server-startup"></a>
 
 ## 共有モードの初期設定と起動
 
@@ -58,7 +63,7 @@ MCPとWorkbenchは独立した公開契約であり、一つの待受でも資�
 WindowsでGit操作を行うには、Git for WindowsをホストのProgram Filesの標準位置へインストールする。作業ツリーやPATHに置いたGit、ポータブル版へは代替しない。この条件は単体でも共有でも同じ。
 3. 初回管理者は起動URLをブラウザーで開き、「Googleでログイン」から紐付けたアカウントでログインする。初期設定の状態が不明なら、表示された状態を確認し、保存物を消す・上書きする・初期化し直す操作は行わない。
 
-Gitホストへの参照が欠けたリポジトリ登録が保存されている場合は、保存形式が改訂5でも共有Serverは起動しない。欠けた登録を読み飛ばしたり自動補完したりしない。管理者の紐付け直しでは修復できないため、保存物を保全して運用担当者に確認する。単体モードはこの登録を使わない。
+Gitホストへの参照や登録世代が欠けたリポジトリ登録、または版欄を含む旧形式が残っていれば、共有Serverは起動しない。欠けた登録を読み飛ばしたり自動補完したりしない。管理者の紐付け直しでは修復できないため、保存物を保全して運用担当者に確認する。単体モードはこの登録を使わない。
 
 共有時は公開Originの両設定を同じHTTPS Originにするか、両方とも省略する。違う値や一方だけの指定では起動しない。省略時のループバックHTTPでは、ブラウザーのCookieを同じ端末の別ポートから隔離できないため、端末の利用者とローカルサービスを信頼できる検証だけに使う。共有運用ではHTTPSの公開Originとリバースプロキシを使う。`--shared` は `--docs`・`--mcp-stdio` と併用できない。どのモードでもServer自身をLANやインターネットへ直接公開しない。
 
@@ -106,7 +111,7 @@ GitHub Appは、組織が所有する非公開AppをServerごとに一つ登録�
 ]
 ```
 
-GitHub Appには共有Originの `/api/session/git/github/callback` を登録する。GitHub固有の環境変数名は `providerData` に置く。共有Objectiveを実行する場合は、指定した環境変数に同じGitHub AppのRSA秘密鍵をPEMで渡す。実行監視を使わない構成では `privateKeyEnv` を省略できる。その構成では共有Objectiveの開始・再開を許可しない。任意指定の `apiBase` はGitHubでは既定の `https://api.github.com` のみ受理する。資格用の環境変数名は `CRDD_GITHUB_` または `CRDD_GIT_HOST_` で始まる大文字に限る。未設定・空一覧・重複・未対応ホストを受け付けず、旧形式への読み替えは行わない。変更は再起動で反映する。Gitホスト一覧を `.crdd/config` や起動オプションへ重複設定せず、秘密をRepository設定・CLI引数・ログへ書かない。
+GitHub Appには共有Originの `/api/session/git/github/callback` を登録する。GitHub固有の環境変数名は `providerData` に置く。共有Objectiveを実行する場合は、指定した環境変数に同じGitHub AppのRSA秘密鍵をPEMで渡す。実行監視を使わない構成では `privateKeyEnv` を省略できる。その構成では、単発Taskの試行開始・Objectiveの開始と継続・試行を再開する判断の適用を `attempt_dispatch_unavailable` で拒否する。待機行列には追加しない。試行の取消や停止、定義と結果の照会、Git操作には実行監視の秘密鍵を要求しない。任意指定の `apiBase` はGitHubでは既定の `https://api.github.com` のみ受理する。資格用の環境変数名は `CRDD_GITHUB_` または `CRDD_GIT_HOST_` で始まる大文字に限る。未設定・空一覧・重複・未対応ホストを受け付けず、旧形式への読み替えは行わない。変更は再起動で反映する。Gitホスト一覧を `.crdd/config` や起動オプションへ重複設定せず、秘密をRepository設定・CLI引数・ログへ書かない。
 
 公開HTTPS Originを指定する場合は、同じ値を起動リポジトリの`.crdd/config/mcp-server.json`と`.crdd/config/workbench-server.json`の両方へ設定する。ポートはCLI引数で指定する。[MCP設定例](../template/.crdd/config/mcp-server.example.json)と[Workbench設定例](../template/.crdd/config/workbench-server.example.json)は同じ例示用Originを使用し、実設定として自動採用しない。利用者、外部ログインとの紐付け、登録済みリポジトリはアクセス管理の状態が正本であり、手編集する設定を別に作らない。保存境界と移行は[Access Management設計](../06_Architecture/Details/access-management/02_Management_State_and_API.md)を参照する。
 
@@ -114,11 +119,19 @@ GitHub Appには共有Originの `/api/session/git/github/callback` を登録す�
 
 外部TLS終端はクライアント由来の転送ヘッダーを除去し、`x-forwarded-proto=https`と期待する`x-forwarded-host`を設定して公開Hostを保持する。内部の待受への直接到達は運用側で禁止する。WorkbenchとMCPは同じ公開Originを使い、MCPのプロトコル要求は `/mcp` に送る。HTTPのServerは標準入力の終了で停止しない。BearerやTLS秘密鍵をリポジトリ設定・起動引数・ログへ保存しない。旧設定の移行・清掃はフロントAIがOwner停止・明示対応・読戻しを確認して実施し、Serverに旧形式の代替処理を追加しない。
 
+<a id="shared-access-storage-cutover"></a>
+
+### 旧形式の共有アクセス管理からの切替
+
+共有アクセス管理の状態本体と途中版から、保存形式の版欄を撤去した。旧形式の調整・読取り・削除は新版のServerや初回設定コマンドでは行わない。
+
+1. 対象OSユーザーの共有Serverと管理コマンドを止める。処置対象はリポジトリ内の `.crdd` ではなく、[共有ServerのOSユーザー保存領域](#shared-server-startup)にあるアクセス管理の状態。回復やロックが残っている場合は、当時の版で同じ保存と取得先を照合して処置する。名前だけから停止や回復済みとは判断しない。
+2. 対象を確認して管理者の許可を得たうえで、`access-management.json` と、存在を確認した `access-management.pending.json`・`access-management.replace.json` を一組として退避する。他の設定や資格、対象を確認できないファイルは移さない。
+3. 同じOSユーザーで[初回設定](#google-host-setup)を行い、必要な管理者・利用者、アカウント紐付け、リポジトリを登録し直す。旧版の紐付けや登録の識別子は引き継がず、それに結び付く旧試行の認可は復活しない。
+
 <a id="google-host-setup"></a>
 
 ### Googleで初回設定・復旧
-
-v0.22の開発中に作成した改訂4の共有アクセス管理状態は読み込まないため、初回設定からやり直す。旧データを作成済みの場合は、共有Serverを停止し、上記のOSユーザーの保存領域を管理者が退避してから、同じユーザーで初回設定を行う。管理者・利用者・Repository登録は引き継がれないため、必要なものを再登録する。Serverや初回設定コマンドが旧データを削除・上書きすることはない。
 
 1. Host操作に使うGoogleクライアントに `http://127.0.0.1:<固定ポート>/api/session/host-admin/callback` を登録する。Hostの対話端末に `CRDD_GOOGLE_CLIENT_ID` と `CRDD_GOOGLE_CLIENT_SECRET` を設定する。この操作にはMCPのクライアント一覧・署名鍵は不要。
 2. `crdd-server` を、新規Hostでは `--initialize`、初期設定済みHostでは対象の管理者UUIDを指定して `--link-admin` で実行する。どちらも `--provider google` と登録した固定ポートを指定し、`--shared`・`--mcp-stdio`・`--docs` とは併用しない。端末のURLを同じPCのブラウザーで開く。
@@ -141,11 +154,26 @@ GitHub連携を有効にした場合、Googleでログイン後にWorkbenchの�
 
 共有モードでリポジトリを登録するには、管理担当者本人がGoogleでログインしてGitHubを連携し、「管理セッションを開始」から「共有リポジトリを登録」を使う。起動元ではなく、登録対象のServer上の絶対パスと、対象の設定にあるリポジトリIDを入力する。対象のローカルGit設定に単一のHTTPS `origin` が必要で、本人とGitHub Appの両方に登録先を読める権限がなければ登録しない。登録時にGitHubを照会するが、クローンや内容のアップロードは行わない。
 
-Project一覧は `GET /api/projects` または `crdd.list_projects`、Project Contextの詳細は `GET /api/repositories/{repositoryId}/context` または `crdd.get_project_context` から取得する。一覧の `repositoryIds` から、現在許可されている詳細の対象を選ぶ。単体の対象は起動リポジトリだけで、Manifestに対象を照合してから本文を読む。共有の詳細ツールには `repositoryId` と `projectId` の両方を渡す。同一Projectでも、詳細には指定リポジトリの情報だけを返す。共有モードでは対象への本人の読み取り権限と、GitHub固有の追加条件であるAppの権限を確認する。
+Project一覧は `GET /api/projects` または `crdd.list_projects`、Project Contextの詳細は `GET /api/repositories/{repositoryId}/context` または `crdd.get_project_context` から取得する。一覧の `sources` の `repositoryId` から、現在許可されている詳細の対象を選ぶ。単体の対象は起動リポジトリだけで、Manifestに対象を照合してから本文を読む。共有の詳細ツールには `repositoryId` と `projectId` の両方を渡す。同一Projectでも、詳細には指定リポジトリの情報だけを返す。共有モードでは対象への本人の読み取り権限と、GitHub固有の追加条件であるAppの権限を確認する。
 
 Topic・Meetingの一覧と詳細には、同じRepository配下の `GET …/topics`、`GET …/topics/{topicId}`、`GET …/meetings`、`GET …/meetings/{meetingId}`、または対応する `crdd.list_topics`、`crdd.get_topic`、`crdd.list_meetings`、`crdd.get_meeting` を使う。共有MCPでは `repositoryId`、詳細には記録の `id` を指定する。単体MCPは起動リポジトリを使う。詳細に `relationScope: "repository"` がある場合、関連情報はそのリポジトリ内に限られ、同じProjectの別リポジトリを探索していない。
 
-実行履歴は `GET /api/repositories/{repositoryId}/activity` または `crdd.get_execution_activity` で、リポジトリ一件分を取得する。共有MCPでは `repositoryId` が必須。単体MCPでは省略でき、指定する場合は起動リポジトリに限る。ページ指定は `cursor` と `limit`。MCPの活動照会に `projectId` は渡さない。応答は履歴イベント、出所、観測結果と継続位置を返し、現在のObjective・試行の状態はそれぞれの照会で取得する。
+AI履歴は、リポジトリ一件分のAI実行の各段（編集・レビュー・是正の各周）を取得する。
+
+| 用途 | REST | MCP | 入力 |
+|---|---|---|---|
+| 一覧（新しい順） | `GET /api/repositories/{repositoryId}/ai-history` | `crdd.list_ai_history` | `limit`（1〜50、既定20）、`cursor`（前頁の `nextCursor`）、`status`、`provider`、`model`、`role`（`executor`・`reviewer`）、`from`・`to`（開始時刻の範囲） |
+| 一試行の詳細 | `GET /api/repositories/{repositoryId}/ai-history/{attemptId}` | `crdd.get_ai_history` | `attemptId` |
+
+共有MCPでは `repositoryId` が必須。単体MCPでは省略でき、指定する場合は起動リポジトリに限る。続きがあるかどうかは `nextCursor` が `null` かどうかで判る。各段は役割・Provider・Model・推論量・経過時間・状態・失敗の分類と、Providerが結果出力で報告した入力・出力・キャッシュ読取り・キャッシュ書込みのトークン数（`inputTokens`・`outputTokens`・`cacheReadTokens`・`cacheWriteTokens`）、Provider側の所要時間（`providerDurationMs`）、費用（`cost`）を返す。報告されない項目は `null` で、推定値や0で補わない。Codexは費用と所要時間を報告しないため常に `null`。集計の入口はない。現在のObjective・試行の状態はそれぞれの照会で取得する。旧 `/activity` と `crdd.get_execution_activity` は撤去した。
+
+操作の履歴は、リポジトリ一件で確定した操作（定義・試行・調停・判断・作業領域・Git・子の操作）の記録を新しい順に取得する。
+
+| 用途 | REST | MCP | 入力 |
+|---|---|---|---|
+| 一覧（新しい順） | `GET /api/repositories/{repositoryId}/history` | `crdd.list_history` | `limit`（1〜50）、`cursor`（前頁の `continuation`） |
+
+共有MCPでは `repositoryId` が必須で、単体MCPでは省略できる。各行は時刻・操作した主体ID・操作・結果（`completed`・`rejected`・`conflicted`・`unconfirmed`・`failed`・`cancelled`）・対象のIDだけで、本文・パスは含めない。`conflicted` は取り込みの競合を取り込み先の作業ツリーに残したことを示す。リポジトリの読取り権限者には、他の利用者の操作の行も返す。保持日数は `coordinator.json` の `historyRetentionDays`。
 
 ファイルツリーは `GET /api/repositories/{repositoryId}/workspaces/{workspaceId}/tree` または `crdd.get_workspace_tree` で取得する。対象には `direct` または登録済みのIsolationのIDを指定する。`directory` を省略するとルート直下を取得し、ページ送りには応答の `nextCursor` を `cursor` として渡す。
 
@@ -153,9 +181,19 @@ Topic・Meetingの一覧と詳細には、同じRepository配下の `GET …/top
 
 除外された未追跡ファイルの名前を確認するには、ツリーに HTTP の `ignored=true` または MCP の `ignored: true` を指定する。除外ファイルの本文は対象外のままである。
 
-作業領域直下の `.gitignore` の利用者区画は `GET・POST・DELETE …/ignore`（追加・削除の本文は `{"pattern":"…"}`）または `crdd.list_workspace_ignores`、`crdd.add_workspace_ignore`、`crdd.remove_workspace_ignore` で扱う。`GET …/ignore/check?path=…` または `crdd.check_workspace_ignore` はGitが選んだ規則と親フォルダーによる除外の有無を返す。設定ファイルに独自の容量上限は設けない。区画の印がないファイルには自動で変更を加えない。
+作業領域直下の `.gitignore` の利用者区画は `GET …/ignore` で一覧し、`POST …/ignore` と本文 `{"pattern":"…"}` で追加する。削除は本文なしの `DELETE …/ignore?path=…` とし、`path` に削除するパターンをURLエンコードして指定する。対応するMCPは `crdd.list_workspace_ignores`、`crdd.add_workspace_ignore`、`crdd.remove_workspace_ignore`（追加と削除はどちらも `pattern`）を使う。`GET …/ignore/check?path=…` または `crdd.check_workspace_ignore` はGitが選んだ規則と親フォルダーによる除外の有無を返す。設定ファイルに独自の容量上限は設けない。区画の印がないファイルには自動で変更を加えない。
 
-子（サブモジュール）は、`GET …/workspaces/{workspaceId}/submodules` または `crdd.list_workspace_submodules` で一覧する。子ごとに相対パス、gitlink、子のHEAD（ない場合はnull）、状態（`expanded`・`different`・`unexpanded`・`fetch_required`）を返す。`POST …/submodules/expand`（本文は `{"path":"<子の相対パス>"}` だけ）または `crdd.expand_workspace_submodule` は、指定した子1件を手元のコピーから記録された版へ展開する。通信・ステージ・コミットはしない。DirectとIsolationで同じ状態と結果を返す。未展開・取得待ちの子があるとTaskは始まらない。子の規則と対処は[Coordinatorの実行手順](01_Coordinator_Runtime.md)を参照する。
+子（サブモジュール）は、`GET …/workspaces/{workspaceId}/submodules` または `crdd.list_workspace_submodules` で一覧する。子ごとに相対パス、gitlink、子のHEAD（ない場合はnull）、状態（`expanded`・`different`・`unexpanded`・`fetch_required`）を返す。一覧の全体には、未コミットの子の追加・削除（`uncommitted`）も返す。DirectとIsolationで同じ状態と結果を返す。未展開・取得待ちの子、または未コミットの子の追加・削除があるとTaskは始まらない。子の規則と対処は[Coordinatorの実行手順](01_Coordinator_Runtime.md)を参照する。
+
+| 操作 | REST（`…/workspaces/{workspaceId}` 配下） | MCP | 外部通信 |
+|---|---|---|---|
+| 記録された版へ展開（手元のコピーから） | `POST /submodules/expand` `{"path":"…"}` | `crdd.expand_workspace_submodule` | なし |
+| 記録された版をリモートから取得 | `POST /submodules/fetch` `{"path":"…"}` | `crdd.fetch_workspace_submodule` | あり |
+| 追加 | `POST /submodules` `{"path":"…","url":"…","revision":"…","name":"…"}`（`name` は省略可） | `crdd.add_workspace_submodule` | あり |
+| 版の切替え | `PATCH /submodules?path=…`、本文 `{"revision":"…"}` | `crdd.update_workspace_submodule`（`path` と `revision`） | 版が手元になければあり |
+| 外す（子の作業ツリーと手元のコピーを消す） | `DELETE /submodules?path=…`（本文なし） | `crdd.delete_workspace_submodule`（`path`） | なし |
+
+どの操作もステージ・コミットしない。版は完全なコミットIDかリモートのブランチ名で指定し、ブランチ名は確定したコミットIDを応答の `head` で返す。未コミットの変更がある子は外さない。外すと、子の作業ツリー（子の中の無視されたファイルを含む）とその作業領域の手元のコピーが消え、子の手元のコピーにだけある送っていないコミットも失われる。親のIndexは変わらないので、gitlinkの削除はステージで確定する。途中で止まっても同じ要求で続きから行える。既存の子（中断で残ったものを含む）と名前・パスが同じか包含する子は追加できず、409 `workspace_submodule_conflict` で衝突した子を返す。子を追加・外す・版の切替えをした後は、親で子のパスをステージしてコミットする（ステージは子の中身を読まず、子のHEADをgitlinkとして登録する）。親側に手直しが必要なら、同じ作業領域で通常の単発Taskを作って実行する。子のURLは、共有では連携済みホストのHTTPS URLと、originを基準に同じホストへ解決される相対URLだけ、単体ではhttps・ssh・相対URLだけを受け付ける。
 
 ステージでは、選択範囲の本文に既知の機密情報があれば、固定の理由と対象ファイルを返して全件を未ステージのままにする。これは標準除外への補助であり、未知の形式の検出や、CRDD外でステージされた内容の再検査は行わない。
 
@@ -165,7 +203,7 @@ Topic・Meetingの一覧と詳細には、同じRepository配下の `GET …/top
 
 保存先は指定されたリポジトリの作業ツリー。削除時の参照確認もそのリポジトリ内に限り、Gitのコミットやpushは行わない。結果を確認できない場合は、権限を回復して現在の記録を取り直し、未保存と決めつけて再送しない。Gitホスト連携を必須とする登録先について、本人資格でのGitリモート操作はまだ接続していない。
 
-作業領域（Workspace）には、現在の作業ツリーを使う通常作業（Direct）と、専用ブランチとWorktreeを使う独立作業（Isolation）がある。分割保存では、登録済みの作業領域から開始時に実行先を選ぶ。独立作業領域の作成・削除・差分・マージは、下記の `workspaces` と対応するMCPツールを使う。共有時は本人の実効権限を確認し、GitHubの場合はAppにも対応する権限が必要。結果が不明な場合は同じ要求を自動再送しない。
+作業領域（Workspace）には、現在の作業ツリーを使う通常作業（Direct）と、専用ブランチとWorktreeを使う独立作業（Isolation）がある。分割保存では、登録済みの作業領域から開始時に実行先を選ぶ。独立作業領域の作成・削除・差分と、作業領域どうしの取り込みは、下記の `workspaces` と対応するMCPツールを使う。共有時は本人の実効権限を確認し、GitHubの場合はAppにも対応する権限が必要。結果が不明な場合は同じ要求を自動再送しない。
 
 DirectまたはIsolationの変更を選んでステージするには、作業領域の `/staging` に `{ "path": "…" }` をPOSTするか、`crdd.stage_workspace_files` にリポジトリ・作業領域ID・相対パスを渡す。解除は本文なしの `DELETE …/staging?path=…` または `crdd.unstage_workspace_files` を使う。どちらも選んだ作業領域のインデックスだけを変える。
 
@@ -179,9 +217,11 @@ DirectまたはIsolationの変更を選んでステージするには、作業�
 
 Gitホストを有効にしない構成では、Googleが設定済みでも共有サーバーは起動しない。[共有OAuthの起動設定](#shared-oauth-startup)に従って対応ホストを有効にし、リポジトリを登録する担当者本人がアカウントを連携する。
 
-Workbenchは `GET /api/session` と選択リポジトリの `/context`・各専用リソースから主画面を構成する。Project・Topic・Meetingなどの一覧だけが必要な場合は、各リソースのHTTP APIまたは対応するMCPツールを利用する。取り込む変更は通常のステージとコミットで確定し、コミットIDを指定して正本へマージする。旧候補の保存形式や専用操作は提供しない。
+Workbenchは `GET /api/session` と選択リポジトリの `/context`・各専用リソースから主画面を構成する。Project・Topic・Meetingなどの一覧だけが必要な場合は、各リソースのHTTP APIまたは対応するMCPツールを利用する。取り込む変更は通常のステージとコミットで確定し、取り込み先の作業領域の `POST …/workspaces/{workspaceId}/merge` に本文 `{"sourceWorkspaceId":"…","sourceCommit":"…"}` を送るか、`crdd.merge_workspace` に `workspaceId`（取り込み先）・`sourceWorkspaceId`（取り込み元）・`sourceCommit` を渡して取り込む。DirectとIsolationのどちらも取り込み先・取り込み元にできる。競合は取り込み先の作業ツリーに残る。未コミットの変更とぶつかる場合は何も変えずに409 `commit_merge_worktree_changes` で止まるので、変更をコミットするか退避してから取り込み直す。旧候補の保存形式や専用操作は提供しない。
 
-コミットは、単体・共有ともに対象リポジトリ配下の `POST /workspaces/{workspaceId}/commits` または `crdd.commit_workspace` を使う。DirectにもIsolationにも対応し、選んだ作業領域のステージ済み変更だけをコミットする。
+上流の変更は、`POST …/fetch`（本文 `{}`）または `crdd.fetch_workspace` で、作業領域のブランチと同名の上流ブランチだけを取得する。作業ツリーは変えない。取り込むには `POST …/pull`（本文 `{"revisionIdentity":"<見ていたHEAD>"}`）または `crdd.pull_workspace` を使う。取得したコミットを取り込みと同じ通常のマージで取り込み、結果も同じ形で返す。上流がなければ409 `retrieval_upstream_not_configured`、見ていたHEADが変わっていれば409 `commit_merge_target_changed` で止まる。プルで版が変わった子は、マージ前に記録どおりの版だった子だけを、同じ資格で取得してから新しい版へそろえ、できなかった子を `staleSubmodules` で返す。取り込み・プルで子の宣言が消えた場合は、その子の作業ツリーに残ったディレクトリと手元のコピーを同じ操作の中で消し、処置を `retiredSubmodules`（子ごとの `name`・`path`・`result`）で返す。未コミットの変更がある子などは消さずに `kept_*` の結果で返す。競合で止まった場合は消さず、競合を解決した後のコミット（`crdd.commit_workspace` 等）で同じように整理する。CRDDの外でコミットした場合は整理されない。取得の期限は1回ごとに120秒で、その間はServerの応答が止まる。どちらも外部と通信するため、失敗しても自動で再送しない。共有では、取得・プルにもGitホストでの本人の書込み権限が必要で、読取り権限だけでは使えない。
+
+コミットは、単体・共有ともに対象リポジトリ配下の `POST /workspaces/{workspaceId}/commits` または `crdd.commit_workspace` を使う。DirectにもIsolationにも対応し、選んだ作業領域のステージ済み変更だけをコミットする。コミットで子の宣言が消えた場合は、取り込みと同じ条件で子の残りと手元のコピーを整理し、`retiredSubmodules` で返す。削除直前に認可を確認できなければ子を残し、結果を公開できる場合は `kept_unauthorized` で示す。コミット自体は巻き戻さない。
 
 共有でGitHub連携と書込み権限が有効でも本人のコミット名義を確認できない場合は、`git_commit_identity_unavailable` を返す。コミットは実行されず、ステージ済みの変更はそのまま残る。
 
@@ -191,7 +231,16 @@ MCPでは同意時のGitホスト連携を使う。未連携のまま同意し�
 
 共有では、`POST /workspaces/{workspaceId}/push` または `crdd.push_workspace` にコミットID（`revisionIdentity`）を指定すると、その呼出しで登録済みのHTTPS `origin` へ通常のpushを一度行う。本人が連携したGitHub資格と、本人およびGitHub Appの書込み権限が必要。DirectでもIsolationでも、上流ブランチ名がローカルブランチ名と同じ場合だけ送信する。Isolationでは専用ブランチと同名の上流を設定する。送信結果が不明な場合は自動で送り直さない。
 
-単体では、Workbenchの `POST /workspaces/{workspaceId}/push` で送信する。Directも同じ作業領域パネルから送信でき、上流ブランチ名がローカルブランチ名と同じ場合に限る。送信先が変わった場合は、`destinationIdentity` と対象を取得し直し、人がもう一度確認する。単体の `crdd.push_workspace` は確認対象を案内するだけで、Gitへの送信は行わない。
+単体では、Workbenchの `POST /workspaces/{workspaceId}/push` でも、MCPの `crdd.push_workspace` でも送信できる。どちらも上流ブランチ名がローカルブランチ名と同じ場合に限る。MCPでは、リポジトリ・作業領域・コミット（`revisionIdentity`）を指定した1回の呼出しで、作業領域の上流（同名の上流ブランチ）へ送信する。送信先を確認する手順はないため、送信を依頼されたときだけ使う。見ていたコミットが変わっていれば `publication_revision_changed`、上流がない・ブランチ名が違う場合は `publication_target_unavailable` で送信しない。Workbenchの単体送信は従来どおり送信先を確認してから送る。
+
+単体の送信・取得・子の取得は、ローカルのGit設定（SSH鍵・資格ヘルパー等）を使い、入力を求めずに失敗する。パスフレーズの入力や初回のホスト確認を待たず、ホストの自動承認もしない。
+
+| 返る理由 | 対処 |
+|---|---|
+| `remote_host_unverified`（422） | 手元の端末で一度 `ssh -T <ホスト>` などで接続し、ホスト鍵を確認して `known_hosts` に登録してから操作し直す |
+| `remote_authentication_failed`（422） | パスフレーズ付きの鍵を `ssh-agent` に登録する（`ssh-add`）か、鍵の登録先を確かめてから操作し直す |
+
+`core.sshCommand` を設定している場合は、`ssh`・`plink` の指定なら入力を求めない指定が足される。それ以外のコマンドを指定している場合は、そのコマンド自身が入力を求めない設定にしておく。
 
 Objectiveの進行状況は `crdd.get_objective_progress`、個別の試行は `crdd.get_work_attempt` または `crdd.get_latest_work_attempt` で取得する。HTTPでは、リポジトリ配下の `/objectives/{objectiveId}/progress`、`/tasks/{taskId}/attempts/{attemptId}`、`/tasks/{taskId}/attempts/latest` を使う。照会では実行を開始しない。
 
@@ -217,7 +266,7 @@ Objectiveの削除には所属Taskとその試行も含まれる。応答が不�
 
 | 時点 | 確認 |
 |---|---|
-| 実行前 | Node、配布Identity、Repository Binding、外部送信Policy、認証情報および対象portの成立 |
+| 実行前 | Node、配布Identity、Repository Binding、認証情報および対象portの成立 |
 | 実行中 | request identity、認証、Origin、容量、切断、取消および閉じた結果 |
 | 終了時 | listener、socket、受信途中Request、実行中Applicationおよび取消処理のjoin |
 | 観測不能 | 成功や不存在へ補正せず、MCP結果またはRuntimeのRecovery契約に従う |
@@ -249,7 +298,7 @@ OpenAPIからクライアントを生成している場合、操作IDの統一�
 
 分割保存のTaskを実行するには `POST /api/repositories/{repositoryId}/tasks/{taskId}/attempts` に `{"workspaceId":"direct"}` または独立作業のWorkspace IDを送る。202と `Location` は待機行列への登録を示し、実行完了ではない。状態は `Location` のGETで確認する。受付応答を受け取れなかった場合は、開始を自動再送せず `GET …/attempts/latest` で同じTaskの最後の試行を確認する。この照会は、どの要求でその試行が作られたかまでは証明しない。`accepted` はTask側の保存状態で、実行開始を保証しない。
 
-受付済みの待機試行は、Serverの作業領域ごとの取り出し役が起動する。Serverの再起動後も起動時と定期の見回りで取り出すため、同じTaskの `POST …/attempts` を呼び直す必要はない。ただし共有では、開始者の資格を受付の単位（単発Task、またはObjective）と本人ごとにServerのメモリ上にだけ保持するため、再起動・ログアウト・期限切れの後は失効として扱う。MCPのトークンを取り消した場合はMCPで受け付けた単位だけが、ブラウザーの期限切れではブラウザーで受け付けた単位だけが失効する。明示ログアウトは両方を失効させる。同じTaskに未完了の試行がある間の開始は409の `task_in_use` となる。止まった試行を開始し直すには、取り消してから新しい試行を開始する。開始者の権限が失効していれば、その試行は起動前に `start_authorization_lapsed` で終わる。権限を判定できない間は、その試行を据え置いて後続へ進まない。引渡しの後、起動を確定する前に開始者または作業領域・権限を再確認できなかった場合は `start_authorization_unobservable` で終わる。この場合は呼出元へ結果を返さず、同じ作業領域の次の試行は次のきっかけか見回り（前の巡回の終了から1分後）で取り出す。Objectiveの後続を作る段階で失効していれば、後続を作らずにObjectiveを一時停止にし、進捗の `pauseReason` に `start_authorization_lapsed` を返す。本人が `crdd.resume_objective` で継続すれば続きから進み、続けない場合は明示終了で作業領域を解放する。
+受付済みの待機試行は、Serverの作業領域ごとの取り出し役が起動する。Serverの再起動後も起動時と定期の見回りで取り出すため、同じTaskの `POST …/attempts` を呼び直す必要はない。共有では、受付時に記録した本人・GitHub連携・対象について、アクセス管理とGitHub Appで現在の書込み権限を確認する。ログアウト、MCPのトークンの取消、対話資格の期限切れは新しい要求を止めるが、受付済みの試行はそれだけでは失効しない。元のGitHub連携またはリポジトリ登録を明示解除すると旧試行の権限は失効し、再連携・再登録しても自動で読み替えない。ログアウトやServer再起動でセッションに元の連携への参照がない場合は、同じGitHubアカウントに再連携してから明示解除する。同じTaskに未完了の試行がある間の開始は409の `task_in_use` となる。止まった試行を開始し直すには、取り消してから新しい試行を開始する。開始者の権限が失効していれば、その試行は起動前に `start_authorization_lapsed` で終わる。権限を判定できない間は、その試行を据え置いて後続へ進まない。引渡しの後、起動を確定する前に開始者または作業領域・権限を再確認できなかった場合は `start_authorization_unobservable` で終わる。この場合は呼出元へ結果を返さず、同じ作業領域の次の試行は次のきっかけか見回り（前の巡回の終了から1分後）で取り出す。Objectiveの後続を作る段階で失効していれば、後続を作らずにObjectiveを一時停止にし、進捗の `pauseReason` に `start_authorization_lapsed` を返す。本人が `crdd.resume_objective` で継続すれば続きから進み、続けない場合は明示終了で作業領域を解放する。
 
 試行やObjective進捗の照会で `executionObservation: "interrupted"` が返った場合、元の実行プロセスの消失を確認できたが、試行の終了や資源の回収は未確認である。再送・再起動で解消しようとせず、回復の確認に進む。
 
@@ -275,7 +324,7 @@ MCPでは同じ作成入力に `repositoryId` を加えて `crdd.create_workspac
 
 Workbenchでは「作業領域」を使います。作成時は基点を確認し、削除時は対象と未コミット変更が消えることを確認します。結果が不明な場合、画面は一覧を読み直し、操作を自動再送しません。削除の結果が不明な場合は、同じ対象の削除を手動で再試行できます。
 
-作業領域の変更は、`GET /api/repositories/{repositoryId}/workspaces/{workspaceId}/changes` または `crdd.list_workspace_changes` で確認できます。ファイル差分は同じ作業領域の `/diff` または `crdd.get_workspace_diff` に `path` と比較方法を指定します。`staging` はステージ済みと未ステージを分けて返し、`working` は現在のコミットから見た未コミット変更の正味を返します。どちらもDirect・Isolationで利用でき、未追跡ファイルの本文は返しません。`committed` はIsolationのコミット済み差分で、正本にだけ追加した変更は混ざりません。Workbenchでは「作業領域」で差分を確認し、表示中のコミットを正本へマージできます。HTTPでは同じ作業領域の `/merge` に `sourceCommit` をPOSTし、MCPでは `crdd.merge_workspace` にリポジトリ、Workspace、`sourceCommit` を指定します。
+作業領域の変更は、`GET /api/repositories/{repositoryId}/workspaces/{workspaceId}/changes` または `crdd.list_workspace_changes` で確認できます。ファイル差分は同じ作業領域の `/diff` または `crdd.get_workspace_diff` に `path` と比較方法を指定します。`staging` はステージ済みと未ステージを分けて返し、`working` は現在のコミットから見た未コミット変更の正味を返します。どちらもDirect・Isolationで利用でき、未追跡ファイルの本文は返しません。`committed` はIsolationのコミット済み差分で、正本にだけ追加した変更は混ざりません。Workbenchでは「作業領域」で差分を確認し、表示中のコミットを別の作業領域（DirectとIsolationのどちらも）へ取り込めます。HTTPでは取り込み先の `/merge` に `{"sourceWorkspaceId":"…","sourceCommit":"…"}` をPOSTし、MCPでは `crdd.merge_workspace` に `workspaceId`（取り込み先）・`sourceWorkspaceId`・`sourceCommit` を指定します。
 
 競合はマージ先の作業ツリーに残ります。手作業、またはObjectiveに属さない通常の単発Taskで解消してください。単発Taskの起動時に専用モードは不要です。解消したファイルを通常どおりステージし、コミットするとマージが完了します。試行だけではコミットされません。
 
@@ -299,7 +348,7 @@ Objectiveの調停は `POST /api/repositories/{repositoryId}/objectives/{objecti
 
 ### HTTP APIとMCP stdioの性能計測
 
-`40_Develop/crdd-server` で `npm run benchmark -- 3` を実行する。反復回数は1〜10、既定は3。Workbenchの配布物がない場合は先に `npm run build:ui` を実行する。出力には、最初のObjectiveの作成と、その1件が入った一覧の取得について、時間（最小／中央値／最大）とGit起動回数が含まれる。単体CLIと合成リポジトリだけを使用し、共有OAuthや外部Gitホストの待ち時間は含まない。[計測境界](../06_Architecture/Details/workbench-server/01_Architecture.md#http-apiとmcp-stdioの開発計測)も参照する。
+`40_Develop/crdd-server` で `npm run benchmark -- 3` を実行する。反復回数は1〜10、既定は3。Workbenchの配布物がない場合は先に `40_Develop/workbench-ui` で `npm run build` を実行する。計測は配布入口（`template/tools/crdd-server.ts`）から起動し、配布物とロゴの所在は計測側で決めない。`CRDD_WORKBENCH_CLIENT_DIRECTORY`・`CRDD_WORKBENCH_LOGO_FILE` を指定した場合はその所在を、未指定なら配布入口の既定を使う。出力には、最初のObjectiveの作成と、その1件が入った一覧の取得について、時間（最小／中央値／最大）とGit起動回数が含まれる。単体CLIと合成リポジトリだけを使用し、共有OAuthや外部Gitホストの待ち時間は含まない。[計測境界](../06_Architecture/Details/workbench-server/01_Architecture.md#http-apiとmcp-stdioの開発計測)も参照する。
 
 ### 公式MCP Inspector
 

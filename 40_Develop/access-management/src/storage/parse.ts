@@ -16,6 +16,15 @@ export const UUID_V4 =
 
 export const RESOURCE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 
+/** GitHubが付与した正の数値IDの正規表現。ログイン名や資格は受け付けない。 */
+export function isGitHubAccountId(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^[1-9][0-9]{0,15}$/u.test(value) &&
+    Number.isSafeInteger(Number(value))
+  );
+}
+
 /** 検証済み外部主体IDの保存形式。本人性は判定しない。 @trace ARCH-000013 */
 export function isAccountSubject(value: unknown): value is string {
   return typeof value === "string" && /^[!-~]{1,255}$/u.test(value);
@@ -188,7 +197,6 @@ export function parseAccessManagementState(
   try {
     const state = requireClosedRecord(JSON.parse(text), [
       "contract",
-      "schemaRevision",
       "revision",
       "operationId",
       "users",
@@ -197,7 +205,6 @@ export function parseAccessManagementState(
     ]);
     if (
       state.contract !== "crdd-access-management/state" ||
-      state.schemaRevision !== 5 ||
       !Number.isSafeInteger(state.revision) ||
       (state.revision as number) < 1 ||
       typeof state.operationId !== "string" ||
@@ -209,6 +216,7 @@ export function parseAccessManagementState(
     const users = new Map<string, Record<string, unknown>>();
     const accountIdentities = new Set<string>();
     const accountBindingIds = new Set<string>();
+    const gitHubBindingIds = new Set<string>();
     const invitationDigests = new Set<string>();
     for (const value of state.users as unknown[]) {
       const hasLinks =
@@ -244,10 +252,17 @@ export function parseAccessManagementState(
           throw new Error("invalid");
         const issuers = new Set<string>();
         for (const link of user.accountLinks) {
-          const { issuer, subject, accountBindingId } = requireClosedRecord(
-            link,
-            ["issuer", "subject", "accountBindingId"],
-          );
+          const hasGitHubAccounts =
+            link !== null &&
+            typeof link === "object" &&
+            Object.hasOwn(link, "gitHubAccounts");
+          const { issuer, subject, accountBindingId, gitHubAccounts } =
+            requireClosedRecord(link, [
+              "issuer",
+              "subject",
+              "accountBindingId",
+              ...(hasGitHubAccounts ? ["gitHubAccounts"] : []),
+            ]);
           if (
             !isAccountIssuer(issuer) ||
             !isAccountSubject(subject) ||
@@ -262,6 +277,27 @@ export function parseAccessManagementState(
           issuers.add(issuer);
           accountIdentities.add(identity);
           accountBindingIds.add(accountBindingId);
+          if (hasGitHubAccounts) {
+            if (!Array.isArray(gitHubAccounts) || gitHubAccounts.length === 0)
+              throw new Error("invalid");
+            const accountIds = new Set<string>();
+            for (const value of gitHubAccounts) {
+              const { accountId, gitHubBindingId } = requireClosedRecord(
+                value,
+                ["accountId", "gitHubBindingId"],
+              );
+              if (
+                !isGitHubAccountId(accountId) ||
+                typeof gitHubBindingId !== "string" ||
+                !UUID_V4.test(gitHubBindingId) ||
+                accountIds.has(accountId) ||
+                gitHubBindingIds.has(gitHubBindingId)
+              )
+                throw new Error("invalid");
+              accountIds.add(accountId);
+              gitHubBindingIds.add(gitHubBindingId);
+            }
+          }
         }
       }
       if (hasInvitation) {
@@ -285,11 +321,13 @@ export function parseAccessManagementState(
     }
     const repositories = new Set<string>();
     const repositoryBindingIds = new Set<string>();
+    const repositoryRegistrationIds = new Set<string>();
     for (const value of state.registeredRepositories as unknown[]) {
       const repository = requireClosedRecord(value, [
         "repositoryId",
         "repositoryRoot",
         "repositoryBindingId",
+        "repositoryRegistrationId",
         "hostedRepository",
         ...(value !== null &&
         typeof value === "object" &&
@@ -297,7 +335,7 @@ export function parseAccessManagementState(
           ? ["workObservationBinding"]
           : []),
       ]);
-      const { repositoryBindingId } = repository;
+      const { repositoryBindingId, repositoryRegistrationId } = repository;
       if (
         typeof repository.repositoryId !== "string" ||
         !RESOURCE_ID.test(repository.repositoryId) ||
@@ -307,11 +345,15 @@ export function parseAccessManagementState(
         /[\p{Cc}\p{Cs}]/u.test(repository.repositoryRoot) ||
         typeof repositoryBindingId !== "string" ||
         !/^binding-[0-9a-f]{32}$/.test(repositoryBindingId) ||
-        repositoryBindingIds.has(repositoryBindingId)
+        repositoryBindingIds.has(repositoryBindingId) ||
+        typeof repositoryRegistrationId !== "string" ||
+        !UUID_V4.test(repositoryRegistrationId) ||
+        repositoryRegistrationIds.has(repositoryRegistrationId)
       )
         throw new Error("invalid");
       repositories.add(repository.repositoryId);
       repositoryBindingIds.add(repositoryBindingId);
+      repositoryRegistrationIds.add(repositoryRegistrationId);
       const expectedBinding = deriveRepositoryBindingId(
         repository.repositoryId,
         repository.repositoryRoot,

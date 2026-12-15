@@ -35,6 +35,7 @@ import {
   resumeWorkReview,
   stopWorkReview,
 } from "./delivery.ts";
+import { captureWorkRequester } from "./validation.ts";
 
 /** 元の試行へ引き渡す内部受付結果。レビュー継続だけは同じ未引渡しを再通知できる。 @trace ARCH-000008 */
 export type WorkDecisionResume = QueueItem &
@@ -45,10 +46,19 @@ export type WorkDecisionResume = QueueItem &
     coordination?: ObjectiveCoordination;
   }>;
 
-/** 同じ判断保存先で種別を確かめ、元の成果受入または停止した試行だけを処置する。 @trace ARCH-000008 */
+/**
+ * 同じ判断保存先で種別を確かめ、元の成果受入または停止した試行だけを処置する。
+ * 適用はリポジトリの書込み権限者が行え、判断を求めた本人に限らない（D-R7）。
+ * @trace ARCH-000008
+ * @input requester: 適用者。上位が認可済みの本人から組み立てた開始者の形（単体はkind・principalId、
+ *   共有は加えてaccountBindingId・repositoryBindingId）。authorityの本人と一致しなければ拒否する。
+ *   再開では試行（起動済みを含む）の開始者をこの適用者へ置き換え、以後の起動・権限判定に使う。
+ *   適用中の判断を再入場する場合は、最初に適用を始めた適用者（記録済みのappliedBy）を使う。
+ */
 export function applyAuthorizedWorkDecision(
   access: unknown,
   id: unknown,
+  requester: unknown,
   permitsDecision: (decision: WorkDecision) => boolean,
   resumeOwner?: Readonly<{
     canQueue: boolean;
@@ -64,6 +74,10 @@ export function applyAuthorizedWorkDecision(
     return { status: "blocked", reason: "not_authorized" } as const;
   if (!isWorkDecisionId(id))
     return { status: "blocked", reason: "invalid_input" } as const;
+  const applier = captureWorkRequester(requester);
+  if (!applier) return { status: "blocked", reason: "invalid_input" } as const;
+  if (applier.principalId !== authority.principalId)
+    return { status: "blocked", reason: "not_authorized" } as const;
   const binding = bindDecisionRecords(authority);
   if (!binding)
     return { status: "blocked", reason: "storage_unavailable" } as const;
@@ -123,7 +137,7 @@ export function applyAuthorizedWorkDecision(
   const initial = readBoundDecisionForApplication(scope, id);
   if (initial.status !== "available") return initial;
   if (initial.decision.kind === "acceptance")
-    return applyWorkAcceptanceDecision(scope, id, permitsDecision);
+    return applyWorkAcceptanceDecision(scope, id, permitsDecision, applier);
   let reviewRecovery: ObservedWorkWriteRecovery | undefined;
   const preserveReviewLock = (
     reference: LockReference,
@@ -151,6 +165,7 @@ export function applyAuthorizedWorkDecision(
     scope,
     id,
     permitsDecision,
+    applier,
     resumeOwner?.canQueue,
     preserveReviewLock,
   );
@@ -169,8 +184,10 @@ export function applyAuthorizedWorkDecision(
     decision: WorkDecision & { status: "applying" | "applied" },
   ) => {
     const basis = decision.continuation;
+    const appliedBy = decision.appliedBy;
     if (
       !basis?.reviewLimit ||
+      !appliedBy ||
       decision.answer.selectedOption !== "resume" ||
       decision.applicationId !== decision.id ||
       workspace?.workspaceId !== basis.workspaceId
@@ -194,6 +211,7 @@ export function applyAuthorizedWorkDecision(
           {
             decisionId: decision.id,
             respondentPrincipalId: decision.respondentPrincipalId,
+            requester: appliedBy,
             launchGeneration: basis.launchGeneration,
             ...(coordination && { coordination }),
           },
@@ -295,8 +313,10 @@ export function applyAuthorizedWorkDecision(
           applicationId: decision.applicationId,
         } as const)
       : hiddenResult;
+  const appliedBy = decision.appliedBy;
   if (
     !basis ||
+    !appliedBy ||
     workspace?.workspaceId !== basis.workspaceId ||
     (option !== "resume" && option !== "cancel") ||
     (basis.reviewLimit && decision.applicationId !== decision.id) ||
@@ -341,6 +361,7 @@ export function applyAuthorizedWorkDecision(
               capture,
               false,
               basis.launchGeneration,
+              appliedBy,
             ),
           decision.applicationId,
           bound,
@@ -356,8 +377,8 @@ export function applyAuthorizedWorkDecision(
                 store,
                 input,
                 check,
-                undefined,
                 basis.launchGeneration,
+                appliedBy,
               ),
             decision.applicationId,
             "attempt",

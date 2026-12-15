@@ -1,120 +1,86 @@
 /**
- * 認証の元Snapshot・Intent・Receipt保存を有限Filesystemで反証する。
+ * 認証の元Snapshot・Intent・Receiptの保存を有限のファイル操作で確かめる。
  * @responsibility 通知正常終了より前の保存読戻しと未要求窓の区別を確認する。
  * @trace ERB-UT-016
  * @level UT
- * @scope Source宣言とメモリ内保存。実AI・Docker・Directory操作はない。
+ * @scope 本番の認証構成と実行モデルの資源記録を使い、保存だけをメモリで代用する。
  * @packageDocumentation
- * @boundary 合成依存から本番判定への限定境界。実AI・Dockerの成立は主張しない。
+ * @boundary 実AI・Docker・ファイルの書換えは行わない。
  */
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import fs from "node:fs";
-import { isDeepStrictEqual } from "node:util";
-import test from "node:test";
-import { runInNewContext } from "node:vm";
-import {
-  applyResourceCleanup,
-  applyResourceEvent,
-  type OperationResources,
-  validateResourceBook,
-} from "@qual-lab/crdd-execution-model";
-import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
-import { snapshotJsonValue } from "../../src/lifecycle/validation.ts";
+import path from "node:path";
+import test, { type TestContext } from "node:test";
+import * as executionModel from "@qual-lab/crdd-execution-model";
+import type { AuthenticationRecoveryRecord } from "../../src/lifecycle/authentication.ts";
 
 /**
- * 認証記録の実宣言へ保存代役だけを接続する。
- * @responsibility このSuiteの合成依存と初期入力を構築する
+ * 実関数へ同じ対象の合成保存を接続し、未信頼通知の下流への到達も数える。
+ * @responsibility 試験外のファイルを処置せず、実行モデルの値更新をそのまま呼ぶ。
  * @trace ERB-UT-016
- * @precondition Source宣言とメモリ内保存。実AI・Docker・Directory操作はない。
- * @stimulus このSuiteの合成依存と初期入力を構築する。
- * @observation 構築した候補、有限応答または検出した例外。
- * @oracle 呼出し元の対照試験へ固定入力・観測を渡し、実処理の成功を捏造しない。
- * @cleanup 実資源の所有は呼出し元Caseに残し、構築した合成値自体に解放処理はない。
- * @boundary 合成依存から本番判定への限定境界。実AI・Dockerの成立は主張しない。
  */
-function fixture() {
-  const source = fs.readFileSync(
-    new URL("../../src/lifecycle/authentication.ts", import.meta.url),
-    "utf8",
-  );
+async function fixture(t: TestContext, name: string) {
+  const homeHash = "a".repeat(64);
+  const suffix = homeHash.slice(0, 16);
   const expected = {
-    contract: "provider-authentication",
-    contractRevision: 2,
     provider: "codex",
     action: "status",
-    recoveryId: "provider-auth.codex.status.fixture",
-    stableLogicalHomeBindingHash: "a".repeat(64),
-    suffix: "a".repeat(16),
-    ownershipLabel: "crdd.owner=fixture",
+    recoveryId: `provider-auth.codex.status.${homeHash}`,
+    stableLogicalHomeBindingHash: homeHash,
+    suffix,
+    ownershipLabel: `crdd.executor.authentication=${suffix}`,
     resources: null,
     state: "active",
     commandState: "idle",
     commandPurpose: null,
+  } as const;
+  const record: AuthenticationRecoveryRecord = {
+    ...expected,
+    recordPath: path.resolve(
+      "synthetic-auth-runtime",
+      `codex.${homeHash}.json`,
+    ),
   };
-  let saved = JSON.stringify(expected),
-    writes = 0,
-    failRead = false;
-  let resourceCalls = 0;
+  let saved = JSON.stringify(expected);
+  let failRead = false;
   let tamper: null | ((value: Record<string, unknown>) => unknown) = null;
-  const names = [
-    "sameRecoveryRecord",
-    "setProviderAuthenticationRecoveryCommandState",
-    "recordProviderAuthenticationResource",
-    "readProviderAuthenticationResources",
-  ];
-  const api = runInNewContext(
-    names.map((n) => sourceDeclaration(source, n)).join("\n") +
-      ";({set:setProviderAuthenticationRecoveryCommandState,record:recordProviderAuthenticationResource,read:readProviderAuthenticationResources})",
-    {
-      Object,
-      JSON,
-      createHash,
-      validateResourceBook,
-      snapshotJsonValue,
-      isDeepStrictEqual,
-      applyResourceEvent: (
-        before: OperationResources | null,
-        event: unknown,
-      ) => {
-        resourceCalls++;
-        return applyResourceEvent(before, JSON.parse(JSON.stringify(event)));
-      },
-      applyResourceCleanup: (
-        ...args: Parameters<typeof applyResourceCleanup>
-      ) => {
-        resourceCalls++;
-        return applyResourceCleanup(...args);
-      },
-      fs: {
-        readFileSync: () => {
-          if (failRead) throw Error("unavailable");
-          return saved;
-        },
-        writeFileSync: (
-          _path: string,
-          bytes: string,
-          options: { flush: boolean },
-        ) => {
-          assert.equal(options.flush, true);
-          writes++;
-          saved = tamper ? JSON.stringify(tamper(JSON.parse(bytes))) : bytes;
-        },
-      },
+  const applyResourceEvent = t.mock.fn(executionModel.applyResourceEvent);
+  const applyResourceCleanup = t.mock.fn(executionModel.applyResourceCleanup);
+  const resources = t.mock.module("@qual-lab/crdd-execution-model", {
+    namedExports: {
+      ...executionModel,
+      applyResourceEvent,
+      applyResourceCleanup,
     },
-  ) as {
-    set(
-      record: unknown,
-      state: string,
-      purpose: string | null,
-      resources?: unknown,
-      key?: string,
-    ): boolean;
-    record(record: unknown, event: unknown): boolean;
-    read(
-      record: unknown,
-    ): Readonly<{ resources: OperationResources | null }> | null;
-  };
+  });
+  t.after(() => resources.restore());
+  const module = new URL(
+    "../../src/lifecycle/authentication.ts",
+    import.meta.url,
+  );
+  module.searchParams.set("record-test", name);
+  const { createProviderAuthenticationDependencies } = (await import(
+    module.href
+  )) as typeof import("../../src/lifecycle/authentication.ts");
+  t.mock.method(fs, "readFileSync", (file: string, encoding: string) => {
+    assert.equal(file, record.recordPath);
+    assert.equal(encoding, "utf8");
+    if (failRead) throw Error("unavailable");
+    return saved;
+  });
+  const write = t.mock.method(
+    fs,
+    "writeFileSync",
+    (
+      file: string,
+      bytes: string,
+      options: { flush: boolean; encoding: string },
+    ) => {
+      assert.equal(file, record.recordPath);
+      assert.deepEqual(options, { encoding: "utf8", flush: true });
+      saved = tamper ? JSON.stringify(tamper(JSON.parse(bytes))) : bytes;
+    },
+  );
   const material = {
     snapshot: {
       resources: [
@@ -146,14 +112,24 @@ function fixture() {
     },
   };
   return {
-    api,
+    api: createProviderAuthenticationDependencies(null),
     material,
-    record: { ...expected, recordPath: "finite-record" },
+    record,
     state: () => JSON.parse(saved),
-    writes: () => writes,
-    resourceCalls: () => resourceCalls,
+    writes: () => write.mock.callCount(),
+    resourceCalls: () =>
+      applyResourceEvent.mock.callCount() +
+      applyResourceCleanup.mock.callCount(),
     tamper(value: typeof tamper) {
       tamper = value;
+    },
+    reset() {
+      saved = JSON.stringify(expected);
+      failRead = false;
+      tamper = null;
+      write.mock.resetCalls();
+      applyResourceEvent.mock.resetCalls();
+      applyResourceCleanup.mock.resetCalls();
     },
     failRead() {
       failRead = true;
@@ -172,7 +148,8 @@ function fixture() {
  * @cleanup 外部資源なし。
  * @boundary 論理的な記録接続。実認証やDocker成立は示さない。
  */
-test("認証の不正入力は資源値操作と保存の前に拒否する", () => {
+test("認証の不正入力は資源値操作と保存の前に拒否する", async (t) => {
+  const f = await fixture(t, "invalid");
   let traps = 0;
   const getter = Object.defineProperty({}, "snapshot", {
     get() {
@@ -197,23 +174,49 @@ test("認証の不正入力は資源値操作と保存の前に拒否する", ()
   };
   const cycle: unknown[] = [];
   cycle.push(cycle);
-  for (const input of [
-    getter,
-    proxy,
-    toJSON,
-    { [Symbol("field")]: 1 },
-    cycle,
-  ]) {
-    const f = fixture(),
-      before = f.state();
+  const hostile = [getter, proxy, toJSON, { [Symbol("field")]: 1 }, cycle];
+  for (const input of hostile) {
+    const before = f.state();
     assert.equal(
-      f.api.set(f.record, "in_flight", "create_probe", input, "probe"),
+      f.api.setRecoveryCommandState(
+        f.record,
+        "in_flight",
+        "create_probe",
+        input,
+        "probe",
+      ),
       false,
     );
-    assert.equal(f.api.record(f.record, input), false);
     assert.equal(f.writes(), 0);
     assert.equal(f.resourceCalls(), 0);
     assert.deepEqual(f.state(), before);
+  }
+  assert.equal(
+    f.api.setRecoveryCommandState(
+      f.record,
+      "in_flight",
+      "create_probe",
+      f.material,
+      "probe",
+    ),
+    true,
+  );
+  assert.equal(f.writes(), 1);
+  assert.equal(f.resourceCalls(), 1);
+  const beforeReceipt = f.state();
+  for (const snapshot of hostile) {
+    assert.equal(
+      f.api.recordResource(f.record, {
+        event: "receipt",
+        key: "probe",
+        cleanup: f.material.cleanup,
+        snapshot,
+      }),
+      false,
+    );
+    assert.equal(f.writes(), 1);
+    assert.equal(f.resourceCalls(), 1);
+    assert.deepEqual(f.state(), beforeReceipt);
   }
   assert.equal(traps, 0);
 });
@@ -222,21 +225,22 @@ test("認証の不正入力は資源値操作と保存の前に拒否する", ()
  * 認証は初回Intentと元Snapshotの保存読戻しが一致した時だけ通知を完了する。
  * @responsibility 認証は初回Intentと元Snapshotの保存読戻しが一致した時だけ通知を完了する
  * @trace ERB-UT-016
- * @precondition Source宣言とメモリ内保存。実AI・Docker・Directory操作はない。
+ * @precondition 本番関数とメモリ内の同じ保存記録を使う。
  * @stimulus 認証は初回Intentと元Snapshotの保存読戻しが一致した時だけ通知を完了するの対照入力・故障条件を与える。
  * @observation 返却値・例外と、このCaseが捕捉する要求／通知の記録。
  * @oracle 認証は初回Intentと元Snapshotの保存読戻しが一致した時だけ通知を完了するという条件をassertionで判定する。
  * @cleanup このCaseのmock／hookで今回取得した資源を終了する。合成値だけのCaseは解放不要。
  * @boundary 合成依存から本番判定への限定境界。実AI・Dockerの成立は主張しない。
  */
-test("認証は初回Intentと元Snapshotの保存読戻しが一致した時だけ通知を完了する", () => {
+test("認証は初回Intentと元Snapshotの保存読戻しが一致した時だけ通知を完了する", async (t) => {
+  const f = await fixture(t, "readback");
   for (const tamper of [
     null,
     (v: Record<string, unknown>) => ({ ...v, resources: null }),
   ]) {
-    const f = fixture();
+    f.reset();
     f.tamper(tamper);
-    const accepted = f.api.set(
+    const accepted = f.api.setRecoveryCommandState(
       f.record,
       "in_flight",
       "create_probe",
@@ -245,6 +249,7 @@ test("認証は初回Intentと元Snapshotの保存読戻しが一致した時だ
     );
     assert.equal(accepted, tamper === null);
     assert.equal(f.writes(), 1);
+    assert.equal(f.resourceCalls(), 1);
     if (accepted)
       assert.equal(
         f.state().resources.checkpoints[0].submission,
@@ -257,17 +262,23 @@ test("認証は初回Intentと元Snapshotの保存読戻しが一致した時だ
  * 認証のReceiptは同じIntentへだけ保存し、終端結果から実IDを補完しない。
  * @responsibility 認証のReceiptは同じIntentへだけ保存し、終端結果から実IDを補完しない
  * @trace ERB-UT-016
- * @precondition Source宣言とメモリ内保存。実AI・Docker・Directory操作はない。
+ * @precondition 本番関数とメモリ内の同じ保存記録を使う。
  * @stimulus 認証のReceiptは同じIntentへだけ保存し、終端結果から実IDを補完しないの対照入力・故障条件を与える。
  * @observation 返却値・例外と、このCaseが捕捉する要求／通知の記録。
  * @oracle 認証のReceiptは同じIntentへだけ保存し、終端結果から実IDを補完しないという条件をassertionで判定する。
  * @cleanup このCaseのmock／hookで今回取得した資源を終了する。合成値だけのCaseは解放不要。
  * @boundary 合成依存から本番判定への限定境界。実AI・Dockerの成立は主張しない。
  */
-test("認証のReceiptは同じIntentへだけ保存し、終端結果から実IDを補完しない", () => {
-  const f = fixture();
+test("認証のReceiptは同じIntentへだけ保存し、終端結果から実IDを補完しない", async (t) => {
+  const f = await fixture(t, "receipt");
   assert.equal(
-    f.api.set(f.record, "in_flight", "create_probe", f.material, "probe"),
+    f.api.setRecoveryCommandState(
+      f.record,
+      "in_flight",
+      "create_probe",
+      f.material,
+      "probe",
+    ),
     true,
   );
   const snapshot = structuredClone(f.material.snapshot);
@@ -282,8 +293,25 @@ test("認証のReceiptは同じIntentへだけ保存し、終端結果から実I
       },
     ],
   };
+  const receipt = {
+    ...f.material,
+    snapshot: receiptSnapshot,
+    event: "receipt",
+    key: "probe",
+  };
+  const beforeReceipt = f.state();
   assert.equal(
-    f.api.record(f.record, {
+    f.api.recordResource(f.record, {
+      ...receipt,
+      key: "other",
+    }),
+    false,
+  );
+  assert.equal(f.writes(), 1);
+  assert.equal(f.resourceCalls(), 1);
+  assert.deepEqual(f.state(), beforeReceipt);
+  assert.equal(
+    f.api.recordResource(f.record, {
       event: "cleanup",
       snapshot: receiptSnapshot,
       observations: [{ key: "probe", observation: "absent" }],
@@ -291,17 +319,16 @@ test("認証のReceiptは同じIntentへだけ保存し、終端結果から実I
     false,
   );
   assert.equal(
-    f.api.record(f.record, {
-      ...f.material,
-      snapshot: receiptSnapshot,
-      event: "receipt",
-      key: "probe",
+    f.api.recordResource(f.record, {
+      ...receipt,
     }),
     true,
   );
-  assert.equal(f.api.set(f.record, "idle", null), true);
+  assert.equal(f.resourceCalls(), 3);
+  assert.equal(f.writes(), 2);
+  assert.equal(f.api.setRecoveryCommandState(f.record, "idle", null), true);
   assert.equal(
-    f.api.record(f.record, {
+    f.api.recordResource(f.record, {
       event: "cleanup",
       snapshot: receiptSnapshot,
       observations: [{ key: "probe", observation: "absent" }],
@@ -315,32 +342,105 @@ test("認証のReceiptは同じIntentへだけ保存し、終端結果から実I
 });
 
 /**
+ * 正常なReceiptの書込みと、同じ受領内容の読戻し確定を分ける。
+ * @responsibility 別の正規実IDを同じ記録へ混ぜても通知を成功にしない。
+ * @trace ERB-UT-016
+ */
+test("認証のReceiptは書込み後の実ID差替えで確定しない", async (t) => {
+  const f = await fixture(t, "receipt-readback");
+  assert.equal(
+    f.api.setRecoveryCommandState(
+      f.record,
+      "in_flight",
+      "create_probe",
+      f.material,
+      "probe",
+    ),
+    true,
+  );
+  const [resource] = f.material.snapshot.resources;
+  assert.ok(resource);
+  const requestedId = "b".repeat(64);
+  const readBackId = "c".repeat(64);
+  f.tamper((value) => {
+    const book = value.resources as executionModel.OperationResources;
+    assert.ok(executionModel.validateResourceBook(book));
+    assert.equal(book.snapshot.resources[0]?.identity.dockerId, requestedId);
+    const altered = {
+      ...book,
+      snapshot: {
+        ...book.snapshot,
+        resources: book.snapshot.resources.map((resource) => ({
+          ...resource,
+          identity: { ...resource.identity, dockerId: readBackId },
+        })),
+      },
+    };
+    assert.ok(executionModel.validateResourceBook(altered));
+    return { ...value, resources: altered };
+  });
+  assert.equal(
+    f.api.recordResource(f.record, {
+      event: "receipt",
+      key: "probe",
+      cleanup: f.material.cleanup,
+      snapshot: {
+        resources: [
+          {
+            ...resource,
+            request: "issued",
+            identity: { ...resource.identity, dockerId: requestedId },
+          },
+        ],
+      },
+    }),
+    false,
+  );
+  assert.equal(f.writes(), 2);
+  assert.equal(f.resourceCalls(), 2);
+  const saved = f.state();
+  assert.equal(saved.recoveryId, f.record.recoveryId);
+  assert.equal(saved.commandState, "in_flight");
+  assert.equal(saved.commandPurpose, "create_probe");
+  assert.equal(
+    saved.resources.snapshot.resources[0].identity.dockerId,
+    readBackId,
+  );
+});
+
+/**
  * 認証の未要求を確認した読取りと観測不能・未終了Intentを区別する。
  * @responsibility 認証の未要求を確認した読取りと観測不能・未終了Intentを区別する
  * @trace ERB-UT-016
- * @precondition Source宣言とメモリ内保存。実AI・Docker・Directory操作はない。
+ * @precondition 本番関数とメモリ内の同じ保存記録を使う。
  * @stimulus 認証の未要求を確認した読取りと観測不能・未終了Intentを区別するの対照入力・故障条件を与える。
  * @observation 返却値・例外と、このCaseが捕捉する要求／通知の記録。
  * @oracle 認証の未要求を確認した読取りと観測不能・未終了Intentを区別するという条件をassertionで判定する。
  * @cleanup このCaseのmock／hookで今回取得した資源を終了する。合成値だけのCaseは解放不要。
  * @boundary 合成依存から本番判定への限定境界。実AI・Dockerの成立は主張しない。
  */
-test("認証の未要求を確認した読取りと観測不能・未終了Intentを区別する", () => {
-  const f = fixture();
-  const observed = f.api.read(f.record);
+test("認証の未要求を確認した読取りと観測不能・未終了Intentを区別する", async (t) => {
+  const f = await fixture(t, "pending");
+  const observed = f.api.readResources(f.record);
   assert.ok(observed);
   assert.equal(observed.resources, null);
   assert.equal(
-    f.api.set(f.record, "in_flight", "create_probe", f.material, "probe"),
+    f.api.setRecoveryCommandState(
+      f.record,
+      "in_flight",
+      "create_probe",
+      f.material,
+      "probe",
+    ),
     true,
   );
   assert.equal(
-    f.api.read(f.record),
+    f.api.readResources(f.record),
     null,
     "未終了Intentを未要求窓へ変換しない",
   );
-  const unavailable = fixture();
-  unavailable.failRead();
-  assert.equal(unavailable.api.read(unavailable.record), null);
-  assert.equal(unavailable.writes(), 0);
+  f.reset();
+  f.failRead();
+  assert.equal(f.api.readResources(f.record), null);
+  assert.equal(f.writes(), 0);
 });

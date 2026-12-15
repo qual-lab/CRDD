@@ -53,10 +53,6 @@ import {
   parseUxIndex,
   parseUxPersonas,
 } from "@qual-lab/crdd-document-model";
-import {
-  captureArchitectureDetailTemplate,
-  captureArchitectureDocument,
-} from "../../../../document-model/src/architecture/parse.ts";
 import { createFindingCollector } from "../../../src/report/collect.ts";
 import {
   mapArchitectureDomainIssueToFinding,
@@ -628,8 +624,8 @@ test("Architecture本文の実Issueは六分類の旧診断へ届く", () => {
       true,
       "definition",
     ).issues,
-    ...captureArchitectureDetailTemplate(artifact, "definition").issues,
-    ...captureArchitectureDetailTemplate(artifact, "area").issues,
+    ...architectureDetailTemplateIssues(artifact, "definition"),
+    ...architectureDetailTemplateIssues(artifact, "area"),
     ...parseArchitectureIndex(artifact).issues,
     ...observeArchitectureCrossFixture(
       parseArchitectureCrossModel(
@@ -1473,10 +1469,19 @@ function architectureChecklistFixture(
   kind: "analysis_ui" | "analysis_spec" | "definition" | "detail",
   failure: unknown,
 ) {
-  const expected = captureArchitectureDocument(
-    { path: "checklist.md", content: "" },
-    { kind, mode: "evaluated" },
-  ).checklistContract.expectedItems;
+  const empty = { path: "checklist.md", content: "" };
+  const contract = (
+    kind === "analysis_ui"
+      ? parseArchitectureAnalysis(empty, "UI", "UI-000001")
+      : kind === "analysis_spec"
+        ? parseArchitectureAnalysis(empty, "SPEC", "SPEC-000001")
+        : kind === "definition"
+          ? parseArchitectureDefinition(empty, "ARCH-000001")
+          : parseArchitectureDetail(empty, "core")
+  ).result.checklistContract;
+  assert.equal(contract.kind, kind);
+  assert.equal(contract.mode, "evaluated");
+  const expected = contract.expectedItems;
   return {
     path: "checklist.md",
     content: failure
@@ -1484,6 +1489,33 @@ function architectureChecklistFixture(
       : `## Checklist\n${expected.map((item) => `- [x] ${item}`).join("\n")}`,
   };
 }
+/**
+ * 公開Parseのひな型検査から詳細設計の配置契約Issueだけを取り出す試験準備。
+ * Checklist断面は満たした入力を渡し、本文側の配置契約だけを観測する。
+ * @trace RCM-UT-002
+ */
+function architectureDetailTemplateIssues(
+  artifact: { path: string; content: string },
+  kind: "definition" | "area",
+): readonly DocumentIssue[] {
+  const reason =
+    kind === "definition"
+      ? "detail-relation-contract-missing"
+      : "detail-owner-mapping-missing";
+  const checklistKind =
+    kind === "definition" ? "definition_template" : "detail_template";
+  const parsed =
+    kind === "definition"
+      ? parseArchitectureDefinition(artifact, "ARCH-000001", {
+          mode: "template",
+        })
+      : parseArchitectureDetail(artifact, "core", { mode: "template" });
+  assert.equal(parsed.result.checklistContract.kind, checklistKind);
+  return parsed.issues.filter(
+    (issue) => issue.kind === `artifact.architecture.${reason}`,
+  );
+}
+
 /** 局所ParseとReady横断比較を一回ずつ行う試験専用の観測。@trace RCM-UT-002 */
 function observeArchitectureFixture<
   T extends {
@@ -1492,7 +1524,7 @@ function observeArchitectureFixture<
       source: { path: string };
       checklistContract: { failure: unknown };
     };
-    issues: readonly import("../../../../document-model/src/artifact/types.ts").DocumentIssue[];
+    issues: readonly DocumentIssue[];
   },
 >(
   parsed: T,

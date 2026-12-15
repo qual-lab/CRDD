@@ -10,11 +10,11 @@
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { stripTypeScriptTypes } from "node:module";
 import test from "node:test";
-import { runInNewContext } from "node:vm";
-import * as dockerDirectoryOperations from "../../src/docker-desktop/directory.ts";
-import { observeDirectoryLockWithDependencies } from "../../src/docker-desktop/directory.ts";
+import {
+  observeDirectoryLock,
+  observeDirectoryLockWithDependencies,
+} from "../../src/docker-desktop/directory.ts";
 import * as publicApi from "../../src/index.ts";
 
 const RUN_IDENTITY = Object.freeze({ dev: "1", ino: "2", birthtimeNs: "3" });
@@ -35,10 +35,7 @@ test("内部Directory観測は固定FSを使いRootへ公開しない", (t) => {
   assert.equal("observeDirectoryLockWithDependencies" in publicApi, false);
   assert.equal("awaitDockerRepairEngineUsing" in publicApi, false);
   if (process.platform !== "win32") {
-    assert.equal(
-      dockerDirectoryOperations.observeDirectoryLock("C:\\Docker\\run"),
-      null,
-    );
+    assert.equal(observeDirectoryLock("C:\\Docker\\run"), null);
     return;
   }
   const observed = fs.lstatSync(import.meta.dirname, { bigint: true });
@@ -70,29 +67,19 @@ test("内部Directory観測は固定FSを使いRootへ公開しない", (t) => {
     closes++;
     throw Object.assign(new Error("fixture"), { code: errorCode });
   });
-  assert.deepEqual(
-    dockerDirectoryOperations.observeDirectoryLock("C:\\Docker\\run"),
-    {
-      dev: String(observed.dev),
-      ino: String(observed.ino),
-      birthtimeNs: String(observed.birthtimeNs),
-    },
-  );
+  assert.deepEqual(observeDirectoryLock("C:\\Docker\\run"), {
+    dev: String(observed.dev),
+    ino: String(observed.ino),
+    birthtimeNs: String(observed.birthtimeNs),
+  });
   mode = "unknown";
-  assert.equal(
-    dockerDirectoryOperations.observeDirectoryLock("C:\\Docker\\run"),
-    null,
-  );
+  assert.equal(observeDirectoryLock("C:\\Docker\\run"), null);
   mode = "close_failure";
   for (const code of ["EIO", "EACCES", "EBUSY", "EPERM"]) {
     errorCode = code;
     const beforeOpen = opens,
       beforeClose = closes;
-    assert.equal(
-      dockerDirectoryOperations.observeDirectoryLock("C:\\Docker\\run"),
-      null,
-      code,
-    );
+    assert.equal(observeDirectoryLock("C:\\Docker\\run"), null, code);
     assert.equal(opens - beforeOpen, 1, code);
     assert.equal(closes - beforeClose, 1, code);
   }
@@ -101,10 +88,7 @@ test("内部Directory観測は固定FSを使いRootへ公開しない", (t) => {
     errorCode = code;
     const beforeOpen = opens,
       beforeClose = closes;
-    assert.ok(
-      dockerDirectoryOperations.observeDirectoryLock("C:\\Docker\\run"),
-      code,
-    );
+    assert.ok(observeDirectoryLock("C:\\Docker\\run"), code);
     assert.equal(opens - beforeOpen, 1, code);
     assert.equal(closes - beforeClose, 0, code);
   }
@@ -114,43 +98,36 @@ test("内部Directory観測は固定FSを使いRootへ公開しない", (t) => {
  * 未対応環境の本番wrapperがFSへ到達しないことを確認する。
  * @responsibility OS差を上位へ戻さず下位入口で拒否する。
  * @trace ERB-IT-001
- * @precondition 本番wrapper本文を独立VMで実行する。
- * @stimulus Linuxと未知OSを与え、FSと内部観測を監視する。
+ * @precondition 本番の固定FS接続と、試験Process内だけのOS表示の差替えを使う。
+ * @stimulus Linuxと未知OSを与え、下位のFS処置を監視する。
  * @observation null結果と全呼出し件数。
- * @oracle lstat・readdir・open・close・内部観測がすべて0。
- * @cleanup N/A: VM内だけで実FS操作0。
- * @boundary ERB-IT-001=Related 2 Blocks: 公開wrapper→環境判定→観測。
+ * @oracle lstat・readdir・open・closeがすべて0。
+ * @cleanup OS表示とFS代役を復元し、実FS処置は発行しない。
+ * @boundary ERB-IT-001=Related 2 Blocks: 内部の本番入口→環境判定→観測。
  */
-test("未対応OSではDirectory観測のFS要求を発行しない", () => {
-  const source = fs.readFileSync(
-    new URL("../../src/docker-desktop/directory.ts", import.meta.url),
-    "utf8",
-  );
-  const begin = source.indexOf("export function observeDirectoryLock(");
-  assert.ok(begin >= 0);
-  const body = stripTypeScriptTypes(
-    source.slice(begin).replace("export function", "function"),
-  );
-  for (const platform of ["linux", "unknown"]) {
-    let calls = 0;
-    const run = runInNewContext(`${body}; observeDirectoryLock`, {
-      process: { platform },
-      fs: new Proxy(
-        {},
-        {
-          get() {
-            calls++;
-            throw new Error("unexpected_fs");
-          },
-        },
-      ),
-      observeDirectoryLockWithDependencies: () => {
-        calls++;
-        throw new Error("unexpected_observation");
-      },
-    }) as (directory: string) => unknown;
-    assert.equal(run("C:\\Docker\\run"), null);
-    assert.equal(calls, 0);
+test("未対応OSではDirectory観測のFS要求を発行しない", (t) => {
+  const platform = Object.getOwnPropertyDescriptor(process, "platform");
+  assert.ok(platform?.configurable);
+  const touched: string[] = [];
+  for (const method of [
+    "lstatSync",
+    "readdirSync",
+    "openSync",
+    "closeSync",
+  ] as const) {
+    t.mock.method(fs, method, () => {
+      touched.push(method);
+      throw new Error("unexpected_fs");
+    });
+  }
+  try {
+    for (const value of ["linux", "unknown"]) {
+      Object.defineProperty(process, "platform", { ...platform, value });
+      assert.equal(observeDirectoryLock("C:\\Docker\\run"), null, value);
+      assert.deepEqual(touched, [], value);
+    }
+  } finally {
+    Object.defineProperty(process, "platform", platform);
   }
 });
 

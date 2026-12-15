@@ -5,9 +5,10 @@
  * @trace ARCH-000008
  * @boundary Repository Rootと読取り利用側の境界。
  */
-import path from "node:path";
+
 import fs from "node:fs";
-import { createFilesystemRepositoryObservationPortFromRootBinding } from "./filesystem-observer.ts";
+import path from "node:path";
+import { createFilesystemRepositoryObservationPortFromRoot } from "./filesystem-observer.ts";
 import type { RepositoryObservationPort } from "./types.ts";
 
 /** 呼出し側が選択した絶対Directoryの実体を観測する。 @trace ARCH-000009 */
@@ -65,9 +66,5 @@ export function createFilesystemRepositoryObservationPort(
         reason: "document root directory is unavailable",
       }),
     };
-  return createFilesystemRepositoryObservationPortFromRootBinding({
-    absolutePath: root,
-    canonicalPath: root,
-    pathFlavor: path.sep === "\\" ? "win32" : "posix",
-  });
+  return createFilesystemRepositoryObservationPortFromRoot(root);
 }

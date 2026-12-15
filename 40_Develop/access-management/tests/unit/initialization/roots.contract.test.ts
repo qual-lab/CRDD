@@ -1,8 +1,8 @@
 /**
- * runtime-data:unit:path-resolverの検証範囲を定義する。
+ * access-management:unit:path-resolverの検証範囲を定義する。
  *
  * @packageDocumentation
- * @responsibility runtime-data:unit:path-resolverが所有する検証責務を実行する。
+ * @responsibility access-management:unit:path-resolverが所有する検証責務を実行する。
  * @trace RDL-UT-005
  * @level UT
  * @scope runtime-data、windows、linux、path

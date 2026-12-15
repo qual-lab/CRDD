@@ -14,7 +14,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { requestRecordMutation } from "../api/mutations.ts";
+import { readWorkbenchConnectionGeneration } from "../api/connection.ts";
+import {
+  readRepositoryActionToken,
+  requestRecordMutation,
+} from "../api/mutations.ts";
 import {
   createRecordRequest,
   createTopicMeetingActionBody,
@@ -46,10 +50,12 @@ import { GitHostConnectionLink } from "./connection.tsx";
  */
 export function RecordOperationPanel({
   repositoryId,
+  actionToken,
   children,
   refresh,
 }: {
   repositoryId: string;
+  actionToken?: string;
   children: ReactNode;
   refresh: (
     signal: AbortSignal,
@@ -120,7 +126,14 @@ export function RecordOperationPanel({
       return;
     }
     const expected = ++generation.current;
+    const connection = readWorkbenchConnectionGeneration();
     const owned = new AbortController();
+    const ownsSubmission = () =>
+      mounted.current &&
+      !owned.signal.aborted &&
+      generation.current === expected;
+    const isCurrentSubmission = () =>
+      ownsSubmission() && connection === readWorkbenchConnectionGeneration();
     controller.current?.abort();
     controller.current = owned;
     pending.current = true;
@@ -130,17 +143,33 @@ export function RecordOperationPanel({
     setLinkRequired(false);
     let known: RecordActionView | null = null;
     try {
-      const response = await requestRecordMutation(request, owned.signal);
+      const token =
+        actionToken ??
+        (await readRepositoryActionToken(repositoryId, owned.signal).catch(
+          () => null,
+        ));
+      if (!isCurrentSubmission()) return;
+      if (!token) {
+        setNotice("操作トークンを確認できないため、変更は送信していません。");
+        return;
+      }
+      const response = await requestRecordMutation(
+        request,
+        token,
+        owned.signal,
+      );
+      if (!isCurrentSubmission()) return;
       if (response.status === 403 && (await isGitHostLinkRequired(response))) {
-        if (
-          mounted.current &&
-          !owned.signal.aborted &&
-          generation.current === expected
-        ) {
+        if (isCurrentSubmission()) {
           setCurrent(false);
           setLinkRequired(true);
           setNotice("GitHubが未連携のため、変更は実行していません。");
         }
+        return;
+      }
+      if (response.status === 404) {
+        setNotice("対象が見つからないか、現在は変更できません。");
+        setCurrent(false);
         return;
       }
       if (response.status !== request.success && response.status !== 409)
@@ -151,20 +180,10 @@ export function RecordOperationPanel({
         response.status,
         request.success,
       );
-      if (
-        !mounted.current ||
-        owned.signal.aborted ||
-        generation.current !== expected
-      )
-        return;
+      if (!isCurrentSubmission()) return;
       setResult(known);
       await refresh(owned.signal, known);
-      if (
-        !mounted.current ||
-        owned.signal.aborted ||
-        generation.current !== expected
-      )
-        return;
+      if (!isCurrentSubmission()) return;
       setCurrent(true);
       setNotice(
         known.status === "completed"
@@ -172,11 +191,7 @@ export function RecordOperationPanel({
           : "変更は拒否されました。現在の内容を取得しました。",
       );
     } catch {
-      if (
-        mounted.current &&
-        !owned.signal.aborted &&
-        generation.current === expected
-      ) {
+      if (isCurrentSubmission()) {
         setCurrent(false);
         setNotice(
           known?.status === "completed"
@@ -187,11 +202,7 @@ export function RecordOperationPanel({
         );
       }
     } finally {
-      if (
-        mounted.current &&
-        !owned.signal.aborted &&
-        generation.current === expected
-      ) {
+      if (ownsSubmission()) {
         pending.current = false;
         setBusy(false);
       }

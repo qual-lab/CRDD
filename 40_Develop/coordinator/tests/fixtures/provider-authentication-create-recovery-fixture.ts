@@ -3,32 +3,36 @@
  * @responsibility 本番認証構成のcreate/connectだけを使い、元IDの再入場回収を親へ渡す。
  * @trace ERB-IT-017
  * @level IT
- * @scope 明示選択されたWindows Process Gate専用。通常の認証E2Eではない。
+ * @scope `Docker explicit:` の認証再入場Case専用。通常の認証E2Eではない。
+ * @boundary 認証の隔離要求はExecutorの公開入口から公開準備入口の捕捉で取得し、作成はDocker Isolationの公開入口で行う。
  */
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  prepareIsolation,
-  executeIsolation,
-  type ResourceSnapshot,
-} from "@qual-lab/crdd-docker-isolation";
-import {
-  authenticationResourceFixture,
-  prepareAuthenticationProjection,
-} from "../support/authentication.ts";
-import {
+import type { ResourceSnapshot } from "@qual-lab/crdd-docker-isolation";
+import { installAuthenticationIsolationDouble } from "../support/authentication-isolation.ts";
+
+// 実作成には差替え前のDocker Isolation公開入口を使い、認証要求の捕捉だけを代役に通す。
+const { prepareIsolation, executeIsolation } = await import(
+  "@qual-lab/crdd-docker-isolation"
+);
+await installAuthenticationIsolationDouble();
+const { authenticationResourceFixture, prepareAuthenticationProjection } =
+  await import("../support/authentication.ts");
+const {
   createProviderAuthenticationDependencies,
   createProviderAuthenticationRecoveryRecord,
-} from "../../src/lifecycle/authentication.ts";
-import { getIsolationSettings } from "../../src/lifecycle/environment.ts";
+} = await import("../../src/lifecycle/authentication.ts");
+const { requireTestIsolationSettings } = await import(
+  "../support/repository-environment.ts"
+);
 
 const [directory, hash] = process.argv.slice(2);
 assert.ok(directory && hash && /^[a-f0-9]{64}$/u.test(hash));
 const repository = fileURLToPath(new URL("../../../../", import.meta.url)),
-  parent = fs.realpathSync(path.join(repository, ".crdd", "tests"));
+  parent = fs.realpathSync(path.join(repository, ".crdd-tmp", "tests"));
 assert.equal(path.dirname(fs.realpathSync(directory)), parent);
 assert.ok(path.basename(directory).startsWith("claude-authentication-record-"));
 const home = path.join(directory, "ProviderHomes", "claude"),
@@ -47,29 +51,24 @@ const record = createProviderAuthenticationRecoveryRecord(
   projection,
 );
 assert.ok(record);
-const deps = createProviderAuthenticationDependencies(),
+const settings = requireTestIsolationSettings();
+const deps = createProviderAuthenticationDependencies(settings),
   acquisition = deps.acquireProviderHomeLock(hash, path.dirname(home));
 assert.ok(acquisition.status === "acquired");
 const lock = acquisition.lock;
 assert.equal(deps.beginRecovery(record), "created");
-const management = record.recordPath.replace(
-  /\.json$/u,
-  `.management-${"a".repeat(32)}`,
-);
-assert.ok(deps.createManagementDirectory(record, management));
 const material = authenticationResourceFixture(
   "claude",
   "login",
   home,
   hash.slice(0, 16),
   token,
-  management,
 );
 const input = {
   ...material.request,
   steps: material.request.steps.filter((step) => step.action !== "run"),
 };
-const prepared = prepareIsolation(input, getIsolationSettings());
+const prepared = prepareIsolation(input, settings);
 assert.ok(prepared);
 let snapshot: ResourceSnapshot = prepared.resources;
 const last = input.steps.at(-1);

@@ -24,34 +24,41 @@ import { registerHooks, syncBuiltinESMExports } from "node:module";
 import { createConnection } from "node:net";
 import path from "node:path";
 import test from "node:test";
-import { waitForWorkTimer } from "@qual-lab/crdd-execution-model";
 import {
   readAccount,
   registerRepository,
   resolveSharedAccessCollection,
 } from "@qual-lab/crdd-access-management";
 import { readRepositoryManifest } from "@qual-lab/crdd-configuration-model";
-import type { ExecutionActivityObservation } from "@qual-lab/crdd-coordinator";
+import type { AiHistoryPage } from "@qual-lab/crdd-coordinator";
 import {
   createPortfolioProjection,
   type ProjectContextSource,
   readRepositoryProjectContext,
 } from "@qual-lab/crdd-document-model";
+import { waitForWorkTimer } from "@qual-lab/crdd-execution-model";
 import { getRepository } from "@qual-lab/crdd-version-control";
-import { deriveRepositoryBindingId } from "../../../access-management/src/repository/binding.ts";
-import type { AccessManagementState } from "../../../access-management/src/storage/types.ts";
-import { hostedContentFixture } from "../../../access-management/tests/integration/storage/fixture.ts";
-import { selectionConfig } from "../../../coordinator/tests/fixtures/ai-selection.ts";
-import { storeFixtureExecution } from "../../../coordinator/tests/fixtures/execution-intelligence.ts";
 import { startWorkbench } from "../../src/app.ts";
-import { resolveTopicMeetingAccess } from "../../src/service/record-access.ts";
+import { resolveTopicMeetingAccess } from "../../src/session/access.ts";
+import {
+  type AccessManagementState,
+  deriveRepositoryBindingId,
+  hostedContentFixture,
+} from "../support/access-state.ts";
 import { prepareAccessStore } from "../support/access-store.ts";
+import { selectionConfig } from "../support/ai-selection.ts";
+import { storeFixtureAttempt } from "../support/execution-history.ts";
 import { startManagementHttpFixture } from "../support/management-http.ts";
-import { observeRegistrationDirectory } from "../support/repository-registration.ts";
+import {
+  observeRegistrationDirectory,
+  readRegistrationManifest,
+} from "../support/repository-registration.ts";
 import {
   prepareSharedSignIn,
   startSharedFixture,
 } from "../support/shared-sign-in.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
+import { testWorkbenchAssets } from "../support/workbench-assets.ts";
 import { assertManagementResponse } from "../support/workbench-wire.ts";
 
 /**
@@ -80,65 +87,45 @@ async function assertLoopbackClosed(baseUrl: string) {
 }
 
 /**
- * 自己生成Repositoryへ非秘密の活動履歴を準備する。
- * @responsibility 実EI Writerの履歴からProject絞込みとページングを反証する。
+ * 自己生成Repositoryへ非秘密のAI履歴を準備する。
+ * @responsibility Coordinatorの記録と同じ形の履歴からリポジトリの分離とページングを反証する。
  * @trace EST-IT-014
  * @precondition 親Caseが作成・回収するRootだけを使用する。
- * @stimulus 実行しない模擬Attemptの識別子と現在時刻を既存Writerへ渡す。
- * @observation Writer結果と後続Workbench公開Event。
+ * @stimulus 実行しない模擬試行の識別子と現在時刻を履歴へ追記する。
+ * @observation 追記結果と後続Workbench公開のAI履歴。
  * @oracle Provider未観測・非秘密の記録だけを準備し、実AI実行の根拠にしない。
  * @cleanup 親CaseがServer close後に自己生成Rootを削除する。
- * @boundary EI実保存と認可済み活動取得。
+ * @boundary 履歴の保存と認可済みAI履歴の取得。
  */
 function recordFixtureActivity(
   root: string,
   projectId: string,
   taskId: string,
 ) {
+  const now = new Date().toISOString();
   const value = {
-    executionId: `execution-${
+    projectId,
+    attemptId: `attempt.${taskId}`,
+    taskId,
+    objectiveId: "objective.fixture",
+    startedAt: now,
+    end: { endedAt: now, status: "completed" },
+    stages: [
       {
-        projectId,
-        milestoneId: "milestone.fixture",
-        objectiveId: "objective.fixture",
-        taskId,
-        attemptId: `attempt.${taskId}`,
-        operationId: `operation.${taskId}`,
-      }.operationId
-    }`,
-    application: "CRDD",
-    operation: "task_attempt",
-    startedAt: new Date().toISOString(),
-    metadata: {
-      projectId,
-      milestoneId: "milestone.fixture",
-      objectiveId: "objective.fixture",
-      taskId,
-      attemptId: `attempt.${taskId}`,
-      operationId: `operation.${taskId}`,
-    },
-    state: "closed",
-    completion: {
-      endedAt: new Date().toISOString(),
-      elapsedMs: {
-        state: "not_observed",
-        reason: "fixture_duration_not_observed",
+        role: "executor",
+        round: 0,
+        provider: "codex",
+        model: "fixture-model",
+        reasoningEffort: "medium",
+        startedAt: now,
+        end: { endedAt: now, elapsedMs: 0, status: "completed" },
       },
-      outcome: {
-        status: "completed",
-        reason: "fixture_task_completed",
-      },
-      diagnostic: {
-        cleanupConfirmed: true,
-        manualRecoveryRequired: false,
-      },
-      retention: "standard",
-    },
-  } satisfies Parameters<typeof storeFixtureExecution>[1];
+    ],
+  } satisfies Parameters<typeof storeFixtureAttempt>[1];
   const verified = getRepository(root);
   assert.ok(verified.status === "completed");
   assert.equal(
-    storeFixtureExecution(verified.capability, value).status,
+    storeFixtureAttempt(verified.capability, value).status,
     "completed",
   );
   return value;
@@ -158,7 +145,7 @@ function recordFixtureActivity(
  * @postcondition Content-Length分のBodyを送らず、操作を完結しない。
  * @effect 同Originの部分POST一回。
  * @failure write失敗は試験失敗。自動再送しない。
- * @invariant 資格・Action Token・有効操作を本文へ入れない。
+ * @invariant フォームトークンと操作IDはヘッダーへ入れ、不完全な本文は保存しない。
  * @boundary 実HTTPのBody待機と利用側の切断。
  * @security 自己生成loopback以外へ接続しない。
  * @concurrency callerがcloseを待ち、必要時にServerもcloseする。
@@ -166,6 +153,7 @@ function recordFixtureActivity(
 async function openIncompleteManagementBody({
   baseUrl,
   cookie,
+  formToken,
 }: Awaited<
   ReturnType<typeof startManagementHttpFixture>
 >): Promise<http.ClientRequest> {
@@ -176,6 +164,8 @@ async function openIncompleteManagementBody({
       cookie,
       "content-type": "application/json",
       "content-length": "1024",
+      "X-CRDD-Form-Token": formToken,
+      "X-CRDD-Operation-Id": randomUUID(),
     },
   });
   request.on("error", () => {});
@@ -211,9 +201,8 @@ for (const mode of ["local", "shared"] as const) {
    */
   test(`Workbench通常管理 ${mode}の実保存と閉結果`, async (t) => {
     const repository = path.resolve(import.meta.dirname, "../../../..");
-    const base = path.join(repository, ".crdd", "tests");
-    fs.mkdirSync(base, { recursive: true });
-    const owned = fs.mkdtempSync(path.join(base, "workbench-management-"));
+    const area = createRepositoryTestDirectory("workbench-management-");
+    const owned = area.path;
     const closeErrors: unknown[] = [];
     t.after(() => {
       if (closeErrors.length)
@@ -221,10 +210,7 @@ for (const mode of ["local", "shared"] as const) {
           closeErrors,
           "record_fixture_close_unconfirmed",
         );
-      assert.equal(path.dirname(owned), base);
-      assert.equal(fs.realpathSync.native(owned), owned);
-      fs.rmSync(owned, { recursive: true });
-      assert.equal(fs.existsSync(owned), false);
+      area.cleanup();
     });
     const { root, directory: store } = prepareAccessStore(owned);
     const userId = randomUUID(),
@@ -234,7 +220,6 @@ for (const mode of ["local", "shared"] as const) {
     const accountBinding = { userId, accountBindingId: randomUUID() };
     const state: AccessManagementState = {
       contract: "crdd-access-management/state",
-      schemaRevision: 5,
       revision: 1,
       operationId,
       users: [
@@ -268,14 +253,9 @@ for (const mode of ["local", "shared"] as const) {
     fs.writeFileSync(
       path.join(target, ".crdd", "config", "repository-manifest.json"),
       JSON.stringify({
-        schema: "crdd/repository-manifest/v2",
         projectId: "project.fixture",
         repositoryId: "repository.fixture",
-        displayName: "試験",
         repositoryRole: "development",
-        capabilities: [],
-        contextSurfaces: [],
-        externalSendPolicy: null,
       }),
     );
     fs.writeFileSync(
@@ -321,6 +301,7 @@ for (const mode of ["local", "shared"] as const) {
       fs.writeFileSync(path.join(startup, "PROJECT_CONTEXT.md"), forbiddenBody);
       const before = fs.readFileSync(current);
       const local = await startSharedFixture({
+        workbenchAssets: testWorkbenchAssets,
         workingDirectory: startup,
         sharedAccessRoot: root,
       });
@@ -439,6 +420,7 @@ for (const mode of ["local", "shared"] as const) {
         : undefined;
     if (signIn) configureRemote(target, hostRepositories[0]);
     const handle = await (signIn ? startSharedFixture : startWorkbench)({
+      workbenchAssets: testWorkbenchAssets,
       workingDirectory: repository,
       ...(signIn && {
         ...signIn.options,
@@ -509,6 +491,7 @@ for (const mode of ["local", "shared"] as const) {
         scopedSelection.registeredRepositories.push({
           repositoryId: "repository.fixture",
           repositoryRoot: target,
+          repositoryRegistrationId: randomUUID(),
           repositoryBindingId: deriveRepositoryBindingId(
             "repository.fixture",
             target,
@@ -624,8 +607,8 @@ for (const mode of ["local", "shared"] as const) {
         (JSON.parse(fs.readFileSync(current, "utf8")) as AccessManagementState)
           .revision;
       const managementFields = () => ({
-        formToken: managementServer.formToken,
-        operationId: randomUUID(),
+        "X-CRDD-Form-Token": managementServer.formToken,
+        "X-CRDD-Operation-Id": randomUUID(),
       });
       const sendManagement = (
         method: string,
@@ -642,6 +625,7 @@ for (const mode of ["local", "shared"] as const) {
               ? {}
               : { "content-type": "application/json" }),
             origin: managementServer.baseUrl,
+            ...managementFields(),
             ...overrides,
           },
         });
@@ -654,10 +638,7 @@ for (const mode of ["local", "shared"] as const) {
         sendManagement(
           "POST",
           "/api/users",
-          JSON.stringify({
-            ...managementFields(),
-            ...invitation,
-          }),
+          JSON.stringify(invitation),
           overrides,
         );
 
@@ -673,29 +654,25 @@ for (const mode of ["local", "shared"] as const) {
       const wrongOrigin = await invite({ origin: "https://invalid.example" });
       assert.equal(wrongOrigin.status, 403);
       await wrongOrigin.arrayBuffer();
-      for (const [body, status] of [
+      for (const [body, status, headers] of [
+        [JSON.stringify(invitation), 401, { "X-CRDD-Form-Token": "invalid" }],
+        [JSON.stringify({ ...invitation, unknownField: true }), 400, {}],
         [
           JSON.stringify({
-            ...managementFields(),
             ...invitation,
-            formToken: "invalid",
-          }),
-          401,
-        ],
-        [
-          JSON.stringify({
-            ...managementFields(),
-            ...invitation,
-            unknownField: true,
+            formToken: managementServer.formToken,
+            operationId: randomUUID(),
           }),
           400,
+          {},
         ],
         [
-          `${JSON.stringify({ ...managementFields(), ...invitation }).slice(0, -1)},"username":"duplicate"}`,
+          `${JSON.stringify(invitation).slice(0, -1)},"username":"duplicate"}`,
           400,
+          {},
         ],
       ] as const) {
-        const reply = await sendManagement("POST", "/api/users", body);
+        const reply = await sendManagement("POST", "/api/users", body, headers);
         assert.equal(reply.status, status);
         await reply.arrayBuffer();
         assert.deepEqual(fs.readFileSync(current), beforeInvalid);
@@ -723,7 +700,7 @@ for (const mode of ["local", "shared"] as const) {
         const result = await sendManagement(
           method,
           route,
-          JSON.stringify({ ...managementFields(), ...fields }),
+          JSON.stringify(fields),
         );
         assert.equal(result.status, 200);
         assert.equal(
@@ -749,6 +726,7 @@ for (const mode of ["local", "shared"] as const) {
             const observed = observeRegistrationDirectory(directory);
             return observed && { ...observed, hostedRepository: hosted(92) };
           },
+          readRegistrationManifest,
         );
       const registrationBefore = fs.readFileSync(current);
       const gitDirectory = path.join(target, ".git");
@@ -809,13 +787,21 @@ for (const mode of ["local", "shared"] as const) {
         if (mode === "shared") {
           const linked = structuredClone(projectionState);
           fs.writeFileSync(current, JSON.stringify(linked));
-          recordHandle = await startWorkbench({ workingDirectory: target });
+          recordHandle = await startWorkbench({
+            workbenchAssets: testWorkbenchAssets,
+            workingDirectory: target,
+          });
           const recordBase = recordHandle.baseUrl;
+          const { actionToken } = await (
+            await fetch(`${recordBase}/api/session`)
+          ).json();
+          assert.match(actionToken, /^[A-Za-z0-9_-]{43}$/u);
           const repositoryPath = "/api/repositories/repository.fixture";
           const topicPath = `${repositoryPath}/topics`;
           const actionHeaders = {
             origin: recordBase,
             "content-type": "application/json",
+            "x-crdd-action-token": actionToken,
           };
           const writeRecord = (target: string, method: string, body?: object) =>
             fetch(`${recordBase}${target}`, {
@@ -863,7 +849,6 @@ for (const mode of ["local", "shared"] as const) {
               markdown: savedMarkdown,
             });
             assert.equal(created.status, 201, `record_create_${kind}`);
-            assert.equal((await created.json()).filesystemEffectCount, 1);
             assert.equal(
               records[kind].getDocument(id)?.markdown,
               savedMarkdown,
@@ -882,14 +867,12 @@ for (const mode of ["local", "shared"] as const) {
               markdown: revised,
             });
             assert.equal(updated.status, 200);
-            assert.equal((await updated.json()).filesystemEffectCount, 1);
             assert.equal(records[kind].getDocument(id)?.markdown, revised);
             const denied = await writeRecord(item, "DELETE", {});
             assert.equal(denied.status, 400);
             assert.equal(records[kind].getDocument(id)?.markdown, revised);
             const deleted = await writeRecord(item, "DELETE");
             assert.equal(deleted.status, 200);
-            assert.equal((await deleted.json()).filesystemEffectCount, 1);
             assert.equal(records[kind].getDocument(id), null);
           }
           const outcomeInput = {
@@ -1051,7 +1034,7 @@ for (const mode of ["local", "shared"] as const) {
                   recordManifest,
                   JSON.stringify({
                     ...manifest,
-                    displayName: "変更された試験対象",
+                    repositoryRole: "changed-target",
                   }),
                 );
               },
@@ -1064,8 +1047,7 @@ for (const mode of ["local", "shared"] as const) {
                     method: "POST",
                     agent: false,
                     headers: {
-                      origin: recordBase,
-                      "content-type": "application/json",
+                      ...actionHeaders,
                       "content-length": Buffer.byteLength(data),
                     },
                   });
@@ -1085,7 +1067,6 @@ for (const mode of ["local", "shared"] as const) {
                 });
                 if (failure === "normal") {
                   assert.equal(reply.status, 201);
-                  assert.equal((await reply.json()).filesystemEffectCount, 1);
                 } else {
                   assert.equal(reply.status, 503, failure);
                   assert.deepEqual(await reply.json(), {
@@ -1181,7 +1162,6 @@ for (const mode of ["local", "shared"] as const) {
           );
           const promoted = await writeRecord(promotionTarget, "POST", promote);
           assert.equal(promoted.status, 200);
-          assert.equal((await promoted.json()).filesystemEffectCount, 1);
           assert.equal(
             records.topic.getDocument("TOPIC-000099")?.record.state,
             "promoted",
@@ -1242,7 +1222,7 @@ for (const mode of ["local", "shared"] as const) {
                 recordManifest,
                 JSON.stringify({
                   ...manifest,
-                  displayName: "成果処置後に変更された試験対象",
+                  repositoryRole: "changed-target",
                 }),
               );
             },
@@ -1405,6 +1385,7 @@ for (const mode of ["local", "shared"] as const) {
           scoped.registeredRepositories.push({
             repositoryId: "repository.sibling",
             repositoryRoot: sibling,
+            repositoryRegistrationId: randomUUID(),
             repositoryBindingId: deriveRepositoryBindingId(
               "repository.sibling",
               sibling,
@@ -1440,6 +1421,7 @@ for (const mode of ["local", "shared"] as const) {
           scoped.registeredRepositories.push({
             repositoryId: "repository.foreign",
             repositoryRoot: foreign,
+            repositoryRegistrationId: randomUUID(),
             repositoryBindingId: deriveRepositoryBindingId(
               "repository.foreign",
               foreign,
@@ -1511,7 +1493,6 @@ for (const mode of ["local", "shared"] as const) {
               markdown: siblingMarkdown,
             });
             assert.equal(reply.status, 201);
-            assert.equal((await reply.json()).filesystemEffectCount, 1);
             assert.equal(siblingWrites, 1);
             assert.equal(
               fs.readFileSync(siblingRecordFile, "utf8"),
@@ -1533,46 +1514,45 @@ for (const mode of ["local", "shared"] as const) {
             syncBuiltinESMExports();
             fs.writeFileSync(current, siblingState);
           }
-          const activityPath = "/api/repositories/repository.fixture/activity";
+          const activityPath =
+            "/api/repositories/repository.fixture/ai-history";
           const readActivity = async (query = "") => {
             const reply = await fetchWorkbench(
               `${handle.baseUrl}${activityPath}${query}`,
             );
             assert.equal(reply.status, 200);
-            return (await reply.json()) as ExecutionActivityObservation;
+            return (await reply.json()) as AiHistoryPage & {
+              repositoryId: string;
+            };
           };
           const activity = await readActivity();
-          assert.deepEqual(activity.sources, [
-            { repositoryId: "repository.fixture" },
-          ]);
-          assert.equal(activity.eventState, "observed");
-          assert.equal(activity.events.length, 20);
+          assert.equal(activity.repositoryId, "repository.fixture");
+          assert.equal(activity.stages.length, 20);
           assert.ok(
-            activity.events.every(
+            activity.stages.every(
               (entry) =>
-                entry.repositoryId === "repository.fixture" &&
                 entry.taskId !== "task.foreign" &&
                 entry.taskId !== "task.sibling",
             ),
           );
           for (const parity of [0, 1])
             assert.ok(
-              activity.events.some(
+              activity.stages.some(
                 (entry) =>
                   Number(entry.taskId.split("-").at(-1)) % 2 === parity,
               ),
             );
-          const cursor = activity.eventContinuation;
+          const cursor = activity.nextCursor;
           assert.ok(cursor);
           const continuation = await readActivity(
             `?cursor=${encodeURIComponent(cursor)}`,
           );
-          assert.equal(continuation.events.length, 5);
-          assert.equal(continuation.eventContinuation, null);
+          assert.equal(continuation.stages.length, 5);
+          assert.equal(continuation.nextCursor, null);
           assert.deepEqual(
             [
               ...new Set(
-                [...activity.events, ...continuation.events].map(
+                [...activity.stages, ...continuation.stages].map(
                   (entry) => entry.taskId,
                 ),
               ),
@@ -1585,23 +1565,34 @@ for (const mode of ["local", "shared"] as const) {
           const invalidCursor = await fetchWorkbench(
             `${handle.baseUrl}${activityPath}?cursor=invalid`,
           );
-          assert.equal(invalidCursor.status, 503);
+          assert.equal(invalidCursor.status, 400);
           assert.deepEqual(await invalidCursor.json(), {
-            error: "execution_activity_unavailable",
+            error: "invalid_request",
           });
-          const historyPath = path.join(
+          const historyDirectory = path.join(
             target,
             ".crdd",
             "execution-intelligence",
-            "history.jsonl",
+          );
+          const historyFiles = fs
+            .readdirSync(historyDirectory)
+            .filter((name) => /^\d{4}-\d\d-\d\d\.jsonl$/u.test(name));
+          assert.equal(historyFiles.length, 1);
+          const historyPath = path.join(
+            historyDirectory,
+            String(historyFiles[0]),
           );
           const savedHistory = fs.readFileSync(historyPath);
           try {
+            // 破損した履歴を空の結果へ丸めず、観測不能として返す。
             fs.writeFileSync(historyPath, "invalid-history\n");
-            const unknown = await readActivity();
-            assert.deepEqual(unknown.sources, activity.sources);
-            assert.equal(unknown.eventState, "unknown");
-            assert.equal(unknown.events.length, 0);
+            const unknown = await fetchWorkbench(
+              `${handle.baseUrl}${activityPath}`,
+            );
+            assert.equal(unknown.status, 503);
+            assert.deepEqual(await unknown.json(), {
+              error: "ai_history_unavailable",
+            });
           } finally {
             fs.writeFileSync(historyPath, savedHistory);
           }
@@ -1622,16 +1613,12 @@ for (const mode of ["local", "shared"] as const) {
               "openSync",
               (...args: Parameters<typeof fs.openSync>) => {
                 const name = String(args[0]);
-                const isHistory = [target, sibling].some(
-                  (directory) =>
-                    name ===
-                    path.join(
-                      directory,
-                      ".crdd",
-                      "execution-intelligence",
-                      "history.jsonl",
-                    ),
-                );
+                const isHistory =
+                  [target, sibling].some(
+                    (directory) =>
+                      path.dirname(name) ===
+                      path.join(directory, ".crdd", "execution-intelligence"),
+                  ) && /^\d{4}-\d\d-\d\d\.jsonl$/u.test(path.basename(name));
                 const descriptor = originalOpen(...args);
                 if (isHistory) {
                   historyHandles.set(descriptor, name);
@@ -1668,7 +1655,7 @@ for (const mode of ["local", "shared"] as const) {
                       ) {
                         cancelled = true;
                         client.request?.destroy();
-                        const source = `await new Promise(resolve => setTimeout(resolve, 25)); export const queryActivity = globalThis[${JSON.stringify(beforeReader)}];`;
+                        const source = `await new Promise(resolve => setTimeout(resolve, 25)); export const getAiHistory = globalThis[${JSON.stringify(beforeReader)}]; export const listAiHistory = getAiHistory;`;
                         return {
                           url: `data:text/javascript,${encodeURIComponent(source)}`,
                           shortCircuit: true,
@@ -1746,45 +1733,42 @@ for (const mode of ["local", "shared"] as const) {
               publication.mock.restore();
               syncBuiltinESMExports();
             }
-            const next = await new Promise<ExecutionActivityObservation>(
-              (resolve, reject) => {
-                const request = http.request(
-                  `${handle.baseUrl}${selectedUrl}`,
-                  {
-                    agent: false,
-                    headers: { cookie: cookie ?? "" },
-                  },
-                  (response) => {
-                    const chunks: Buffer[] = [];
-                    response.on("data", (chunk: Buffer) => chunks.push(chunk));
-                    response.once("error", reject);
-                    response.once("end", () => {
-                      try {
-                        assert.equal(
-                          response.statusCode,
-                          200,
-                          `activity_next_after_${cancelStage}`,
-                        );
-                        resolve(
-                          JSON.parse(Buffer.concat(chunks).toString("utf8")),
-                        );
-                      } catch (error) {
-                        reject(error);
-                      }
-                    });
-                  },
-                );
-                request.once("error", reject);
-                request.setTimeout(5000, () =>
-                  request.destroy(
-                    new Error(`activity_next_after_${cancelStage}_timeout`),
-                  ),
-                );
-                request.end();
-              },
-            );
-            assert.equal(next.eventState, "observed");
-            assert.equal(next.events.length, 20);
+            const next = await new Promise<AiHistoryPage>((resolve, reject) => {
+              const request = http.request(
+                `${handle.baseUrl}${selectedUrl}`,
+                {
+                  agent: false,
+                  headers: { cookie: cookie ?? "" },
+                },
+                (response) => {
+                  const chunks: Buffer[] = [];
+                  response.on("data", (chunk: Buffer) => chunks.push(chunk));
+                  response.once("error", reject);
+                  response.once("end", () => {
+                    try {
+                      assert.equal(
+                        response.statusCode,
+                        200,
+                        `activity_next_after_${cancelStage}`,
+                      );
+                      resolve(
+                        JSON.parse(Buffer.concat(chunks).toString("utf8")),
+                      );
+                    } catch (error) {
+                      reject(error);
+                    }
+                  });
+                },
+              );
+              request.once("error", reject);
+              request.setTimeout(5000, () =>
+                request.destroy(
+                  new Error(`activity_next_after_${cancelStage}_timeout`),
+                ),
+              );
+              request.end();
+            });
+            assert.equal(next.stages.length, 20);
           }
           for (const directory of [target, sibling, foreign])
             assert.equal(
@@ -1820,7 +1804,7 @@ for (const mode of ["local", "shared"] as const) {
                         manifestPath,
                         JSON.stringify({
                           ...JSON.parse(originalManifest),
-                          displayName: "変更後",
+                          repositoryRole: "changed-target",
                         }),
                       );
                     else {
@@ -2034,15 +2018,10 @@ for (const mode of ["local", "shared"] as const) {
             ),
           ]);
         }
-        const removal = managementFields();
         const removed = await sendManagement(
           "DELETE",
           "/api/repositories/repository.fixture",
           undefined,
-          {
-            "X-CRDD-Operation-Id": removal.operationId,
-            "X-CRDD-Action-Token": removal.formToken,
-          },
         );
         assert.equal(removed.status, 200);
         assert.equal(
@@ -2158,15 +2137,20 @@ test("許可集合の実本文と本文版を中立Sourceへ渡す", (t) => {
   try {
     for (const allowed of [true, false]) {
       opened = 0;
-      const collection = resolveSharedAccessCollection(f.root, f.principal, {
-        managementRevision: f.state.revision,
-        candidates: allowed ? [f.candidate] : [],
-      });
+      const collection = resolveSharedAccessCollection(
+        f.root,
+        f.principal,
+        {
+          managementRevision: f.state.revision,
+          candidates: allowed ? [f.candidate] : [],
+        },
+        readRegistrationManifest,
+      );
       assert.equal(collection.status, "completed");
       if (collection.status !== "completed")
         throw new Error("collection unavailable");
       const sources: ProjectContextSource[] = [];
-      for (const repository of collection.repositories) {
+      for (const repository of collection.value.repositories) {
         const read = readRepositoryProjectContext(repository.root, {
           projectId: repository.manifest.projectId,
           repositoryId: repository.manifest.repositoryId,
@@ -2201,19 +2185,24 @@ test("許可集合の実本文と本文版を中立Sourceへ渡す", (t) => {
         );
         assert.notEqual(
           sources[0]?.revision,
-          String(collection.managementRevision),
+          String(collection.value.managementRevision),
         );
       } else assert.deepEqual(portfolio.projects, []);
     }
     fs.rmSync(target);
-    const collection = resolveSharedAccessCollection(f.root, f.principal, {
-      managementRevision: f.state.revision,
-      candidates: [f.candidate],
-    });
+    const collection = resolveSharedAccessCollection(
+      f.root,
+      f.principal,
+      {
+        managementRevision: f.state.revision,
+        candidates: [f.candidate],
+      },
+      readRegistrationManifest,
+    );
     assert.equal(collection.status, "completed");
     if (collection.status !== "completed")
       throw new Error("collection unavailable");
-    const repository = collection.repositories[0];
+    const repository = collection.value.repositories[0];
     assert.ok(repository);
     const read = readRepositoryProjectContext(repository.root, {
       projectId: repository.manifest.projectId,

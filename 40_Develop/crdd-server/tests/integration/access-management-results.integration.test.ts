@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 for (const mode of ["normal", "before-mock-failure", "timeout"]) {
   /**
@@ -29,14 +30,12 @@ for (const mode of ["normal", "before-mock-failure", "timeout"]) {
    * @boundary 試験用合成Producer→MCP読取り／Workbench管理HTTP。実保存成立を主張しない。
    */
   test(`管理結果fixture ${mode}の結果と所有Root回収を確認する`, () => {
-    const base = fileURLToPath(
-      new URL("../../../../.crdd/tests", import.meta.url),
+    const ownedArea = createRepositoryTestDirectory("mcp-management-results-");
+    const owned = ownedArea.path;
+    const sentinelArea = createRepositoryTestDirectory(
+      "mcp-management-sentinel-",
     );
-    fs.mkdirSync(base, { recursive: true });
-    const owned = fs.mkdtempSync(path.join(base, "mcp-management-results-"));
-    const sentinel = fs.mkdtempSync(
-      path.join(base, "mcp-management-sentinel-"),
-    );
+    const sentinel = sentinelArea.path;
     const sentinelFile = path.join(sentinel, "untouched.txt");
     fs.writeFileSync(sentinelFile, "unchanged");
     try {
@@ -81,17 +80,10 @@ for (const mode of ["normal", "before-mock-failure", "timeout"]) {
       }
     } finally {
       // spawnSync帰還は子Process終端後。共有baseやprefix集合を削除しない。
-      assert.equal(path.dirname(owned), path.resolve(base));
-      assert.equal(fs.realpathSync.native(owned), owned);
-      assert.ok(path.basename(owned).startsWith("mcp-management-results-"));
-      fs.rmSync(owned, { recursive: true, force: true });
-      assert.equal(fs.existsSync(owned), false);
+      // 作成時に確認した同じ実体だけを回収する。
+      ownedArea.cleanup();
       assert.equal(fs.readFileSync(sentinelFile, "utf8"), "unchanged");
-      assert.equal(path.dirname(sentinel), path.resolve(base));
-      assert.equal(fs.realpathSync.native(sentinel), sentinel);
-      assert.ok(path.basename(sentinel).startsWith("mcp-management-sentinel-"));
-      fs.rmSync(sentinel, { recursive: true, force: true });
-      assert.equal(fs.existsSync(sentinel), false);
+      sentinelArea.cleanup();
     }
   });
 }

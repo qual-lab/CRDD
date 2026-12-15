@@ -5,7 +5,7 @@
  * @trace ARCH-000015
  */
 
-import { snapshotPlainArray } from "./input.ts";
+import { snapshotPlainArray, validString } from "./input.ts";
 import { parseUnambiguousJsonDocument } from "./json.ts";
 
 /**
@@ -72,7 +72,7 @@ export type AdviceReferencesResult =
     }>
   | Readonly<{
       status: "blocked";
-      reason: "workbench_ai_advice_result_input_invalid";
+      reason: "ai_adapter_advice_result_input_invalid";
       references: null;
     }>;
 
@@ -106,30 +106,6 @@ const adviceResultSchema = Object.freeze({
 });
 
 /**
- * 助言項目に使用できる有限の文字列か判定する。
- * @responsibility 空値・周辺空白・NULを拒否する。
- * @trace ARCH-000015
- * @input value: 未検査値。
- * @returns 条件を満たす文字列だけtrue。
- * @precondition 未検査値を受け取り拒否できる。
- * @postcondition 入力を変更しない。
- * @effect N/A: 同期の値検査のみ。
- * @failure 不適合値はfalse。
- * @invariant 文字列の意味上の正しさを推定しない。
- * @boundary AI Adapterの内容検査内部。
- * @security 秘密不存在やアクセス許可を証明しない。
- * @concurrency N/A: 共有状態なし。
- */
-function validString(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    value.trim() === value &&
-    value.length > 0 &&
-    !value.includes("\0")
-  );
-}
-
-/**
  * 生Provider出力を読取り助言結果へ正規化する。
  *
  * @responsibility 曖昧でない単一JSONと許可済み参照集合だけを受理する。
@@ -153,13 +129,13 @@ export function parseAdviceResult(
   const allowed =
     references.status === "confirmed" ? new Set(references.references) : null;
   if (typeof raw !== "string" || allowed === null)
-    return adviceResultRejected("workbench_ai_advice_result_input_invalid");
+    return adviceResultRejected("ai_adapter_advice_result_input_invalid");
 
   const value = parseUnambiguousJsonDocument(raw);
   if (!isExactRecord(value, resultKeys))
-    return adviceResultRejected("workbench_ai_advice_result_schema_invalid");
+    return adviceResultRejected("ai_adapter_advice_result_schema_invalid");
   if (value.status !== "completed")
-    return adviceResultRejected("workbench_ai_advice_result_identity_invalid");
+    return adviceResultRejected("ai_adapter_advice_result_identity_invalid");
 
   const facts = inspectItems(value.facts, allowed);
   const sharedAnalysis = inspectItems(value.sharedAnalysis, allowed);
@@ -179,7 +155,7 @@ export function parseAdviceResult(
       nextOptions.length ===
       0
   )
-    return adviceResultRejected("workbench_ai_advice_result_items_invalid");
+    return adviceResultRejected("ai_adapter_advice_result_items_invalid");
 
   return Object.freeze({
     status: "confirmed" as const,
@@ -194,30 +170,6 @@ export function parseAdviceResult(
     }) satisfies AdviceResult,
     rawOutputReported: false as const,
   }) satisfies NormalizedProviderResult<AdviceResult>;
-}
-
-/**
- * 公開結果契約を返す。
- *
- * @responsibility Provider Adapterが固定すべき内容検査と非公開条件を宣言する。
- * @trace ARCH-000015
- * @input N/A: 実行時引数を受け取らない。
- * @returns 読取り助言結果の固定契約。
- * @precondition N/A: 定数だけを参照する。
- * @postcondition 実装と試験が同じ内容検査境界を参照できる。
- * @effect N/A: 固定値を返すだけである。
- * @failure N/A: 失敗分岐を持たない。
- * @invariant 生Provider出力を公開しない。
- * @boundary N/A: 契約説明で外部境界を開かない。
- * @security rawOutputReportedは常にfalseである。
- * @concurrency N/A: 共有状態を持たない同期処理である。
- */
-export function describeAdviceResultContract() {
-  return Object.freeze({
-    duplicateKeysAllowed: false,
-    outOfProjectionReferencesAllowed: false,
-    rawOutputReported: false,
-  });
 }
 
 /**
@@ -246,7 +198,7 @@ export function validateAdviceReferences(
   )
     return Object.freeze({
       status: "blocked",
-      reason: "workbench_ai_advice_result_input_invalid",
+      reason: "ai_adapter_advice_result_input_invalid",
       references: null,
     });
   return Object.freeze({ status: "confirmed", reason: null, references });

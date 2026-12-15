@@ -5,8 +5,8 @@
  * @trace ERB-IT-001
  * @trace ERB-IT-002
  * @level IT
- * @scope 明示承認後だけ。二つの直列場面、同時Container二件・Network二件まで。
- * @boundary 実Dockerと公開Package Registry。認証・Repository本文・外部AIなし。
+ * @scope ローカルPythonの結果分類と、明示承認後だけ実施する二つの直列場面。
+ * @boundary ローカルPythonでは通信なし。明示試験は実Dockerと公開Package Registryを使うが、認証・Repository本文・外部AIは使わない。
  */
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
@@ -22,6 +22,7 @@ import {
   verifyTrustedDockerCliSnapshot,
 } from "../../src/docker-cli/trust.ts";
 import { prepareDockerNetworkPolicy } from "../../src/network/policy.ts";
+import { resolveHostTestPython } from "../support/host-python.ts";
 import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 const ISOLATION_SETTINGS = Object.freeze({
@@ -224,18 +225,18 @@ test("限定Clientの失敗診断は段階と固定理由だけを保持する",
  * Python Clientの失敗診断をProcess内代役で反証する。
  * @responsibility pipの自由なstderrを保持せず型だけから固定分類する。
  * @trace ERB-IT-002
- * @precondition 明示Pythonを使用する。未指定はskip。
+ * @precondition ローカルPythonを使用する。Pythonが見つからない場合は未実施とする。
  * @stimulus 実Clientのsubprocess.runだけを固定例外へ差替える。
  * @observation 固定一行JSONと終了値。
  * @oracle 生stderr非保持、install_failedと終了7が残る。
  * @cleanup 子ProcessをjoinしBytecode・File・Networkを作らない。
  * @boundary 実Python Client本文と局所代役。実pip成立とは区別する。
  */
-test("Python Clientはstderrを保持せず固定失敗を返す", {
-  skip: !process.env.CRDD_NETWORK_POLICY_PYTHON,
-}, () => {
+test("Host Process: Python Clientはstderrを保持せず固定失敗を返す", (context) => {
+  const python = resolveHostTestPython();
+  if (!python) return context.skip("Python が見つからないため未実施");
   const result = spawnSync(
-    process.env.CRDD_NETWORK_POLICY_PYTHON ?? "",
+    python,
     [
       "-I",
       "-B",

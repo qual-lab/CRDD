@@ -6,7 +6,7 @@
 
 ## 結論
 
-検証完了後の2026-09-01、人間が[候補内容と移行方針を採用](../../90_Release/Changes/CHG-000014_V018_Architecture_Candidate_Integration.md#candidate-adoption-20260901)し、その後PR #32の統合とタグ・公開を承認した。[公開準備計画](../../90_Release/Changes/CHG-000014_V018_Architecture_Candidate_Integration.md#release-preparation-20260901)に従い、現在は期限なし配布契約とCheckerの追加差分を準備ブランチで確認している。以下の旧固定版の完成評価を追加差分へ流用せず、各確認時点での判断待ちも履歴として保持する。
+検証完了後の2026-09-01、人間が[旧参照][候補内容と移行方針を採用](../../90_Release/Changes/CHG-000014_V018_Architecture_Candidate_Integration.md#candidate-adoption-20260901)し、その後PR #32の統合とタグ・公開を承認した。[旧参照][公開準備計画](../../90_Release/Changes/CHG-000014_V018_Architecture_Candidate_Integration.md#release-preparation-20260901)に従い、現在は期限なし配布契約とCheckerの追加差分を準備ブランチで確認している。以下の旧固定版の完成評価を追加差分へ流用せず、各確認時点での判断待ちも履歴として保持する。
 
 固定版`147fb29`の[完成評価](#completion-assessment-147fb29)を3系統で完了した。その版では追加の実装必須事項は検出されず、アーキテクチャ／安全性と文書／不足影響／準拠はPass。試験／利用体験に残ったWindows Terminalの未確認も[追加確認](#windows-terminal-verification)で解消した。これは公開準備の追加差分の完成や最終リリース判断を代替しない。以下の初回監査と是正履歴はそのまま保持する。
 
@@ -41,7 +41,7 @@ SEC-02の対象は`external-send-consent:revoke`、`signed-recovery-matrix:verif
 
 ## 分岐網羅率の再測定
 
-機械記録は[同日の集計JSON](2026-09-01_Coordinator_Coverage.json)。Node.js `24.19.0`、Windows、対象packageは`40_Develop/coordinator`。`--experimental-test-coverage`と`src/**`、`bin/**`、`scripts/**`の包含条件で全`tests/*.test.ts`を実行し、TAPとLCOVを同時に保存した。試験一時物はRepository直下の`.crdd/test-tmp`へ限定した。実Provider、公式署名鍵、Docker修復は使用していない。
+機械記録は[旧参照][同日の集計JSON](2026-09-01_Coordinator_Coverage.json)。Node.js `24.19.0`、Windows、対象packageは`40_Develop/coordinator`。`--experimental-test-coverage`と`src/**`、`bin/**`、`scripts/**`の包含条件で全`tests/*.test.ts`を実行し、TAPとLCOVを同時に保存した。試験一時物はRepository直下の`.crdd/test-tmp`へ限定した。実Provider、公式署名鍵、Docker修復は使用していない。
 
 | 観測 | 結果 |
 |---|---|
@@ -141,7 +141,7 @@ Task2件・Controller2件は是正後に通常権限で5反復し、20/20成功�
 
 前節の是正をCommit `43086fd`へ記録・pushした後、productionは変更せず、同じTEST-01の不足へ試験を追加した。上記の「次は」「未実施」はそれぞれの確認時点の記述として保持し、以下を追加根拠とする。
 
-Gitの[結合試験](../../40_Develop/coordinator/tests/integration/git-object-reader.integration.test.ts)と[生成fixture](../../40_Develop/coordinator/tests/fixtures/git-packed-object-fixture.ts)では、Windowsの固定実行ファイルにあるGit 2.54.0を用い、通常object、OFS_DELTA、REF_DELTAを生成した。対象blobの形式・参照先を検査し、packだけの領域から公開3関数でCommit／Tree、内容byte、hash、mode、指定Pathだけの復元を確認した。外側checksum2種と、内側の参照・offset・整数・base長・copy・結果長・object IDの7種を壊した拒否を合わせ、既存2件を含む14/14成功、失敗・取消・skip 0、6,094.4611msだった。Gitはfixture生成に限り、本番の外部Git非使用は変更していない。他OS、別Git版、全pack形式・全サイズの網羅は主張しない。
+Gitの[旧参照][結合試験](../../40_Develop/coordinator/tests/integration/git-object-reader.integration.test.ts)と[旧参照][生成fixture](../../40_Develop/coordinator/tests/fixtures/git-packed-object-fixture.ts)では、Windowsの固定実行ファイルにあるGit 2.54.0を用い、通常object、OFS_DELTA、REF_DELTAを生成した。対象blobの形式・参照先を検査し、packだけの領域から公開3関数でCommit／Tree、内容byte、hash、mode、指定Pathだけの復元を確認した。外側checksum2種と、内側の参照・offset・整数・base長・copy・結果長・object IDの7種を壊した拒否を合わせ、既存2件を含む14/14成功、失敗・取消・skip 0、6,094.4611msだった。Gitはfixture生成に限り、本番の外部Git非使用は変更していない。他OS、別Git版、全pack形式・全サイズの網羅は主張しない。
 
 Node.js `24.19.0`で同試験だけにcoverageを付け、`git-object-reader.ts`の到達は144／219分岐、約65.75%だった。全体試験の率との比較値ではない。先の未到達3関数へ到達し、内側の拒否も243行の実行回数2、249・289・296・443・495・128行のthrow側分岐回数2を観測した。集計LCOVであり、一つの試験へ一意に帰属する通知履歴とは扱わない。外側checksumを整合した変異と合わせて、公開関数が`null`を返したことだけに依存しない根拠とする。
 
@@ -150,7 +150,7 @@ Node.js `24.19.0`で同試験だけにcoverageを付け、`git-object-reader.ts`
 - Git結合試験SHA-256: `4a8f5401bc2782e9df9721af42258a0a07d5c2c0a992bc034d587f37951bdf71`
 - Git生成fixture SHA-256: `b540488e2133c716abd53347b74fa61ed3af7cf3cfa6f51becae98cfaae55e0e`
 
-[Lock契約試験](../../40_Develop/coordinator/tests/integration/candidate-store-kernel-lock.contract.test.ts)は既存Supervisor factoryを使う3件を追加し、3/3成功、失敗・取消・skip 0、571.5483msだった。不正root／nonce／timingの17ケースでfactory呼出し0、上下限の正常2ケースを確認した。3段階のsend同期例外では操作失敗を返し、通知・失効・単一終了処理による回収確認が成立した。登録済みlistenerの例外でも後続listener、failureDetected／loss、失効が成立した。解除済みlistenerと終了後の通知も確認した。実Worker／OS競合の再現とは区別する。同ファイルSHA-256は`dc4152f1b50f5c3e4c2e61caf33839cd374891bd795f55b28a5829dc80134916`。
+[旧参照][Lock契約試験](../../40_Develop/coordinator/tests/integration/candidate-store-kernel-lock.contract.test.ts)は既存Supervisor factoryを使う3件を追加し、3/3成功、失敗・取消・skip 0、571.5483msだった。不正root／nonce／timingの17ケースでfactory呼出し0、上下限の正常2ケースを確認した。3段階のsend同期例外では操作失敗を返し、通知・失効・単一終了処理による回収確認が成立した。登録済みlistenerの例外でも後続listener、failureDetected／loss、失効が成立した。解除済みlistenerと終了後の通知も確認した。実Worker／OS競合の再現とは区別する。同ファイルSHA-256は`dc4152f1b50f5c3e4c2e61caf33839cd374891bd795f55b28a5829dc80134916`。
 
 生成物はRepository直下の`.crdd/test-tmp`に限り、Git fixtureの生成途中失敗と通常終了で同じ所有Rootを回収する。追加確認後の`git-packed-*`残存なしを確認した。いずれも実Provider、署名鍵、Docker修復を使わず、型検査と整形確認も成功した。生ログは生成物としてGit管理せず、上記hashと試験sourceから再識別・再実行できるようにする。
 
@@ -220,7 +220,7 @@ Wegenerは読み取り専用で、Checker／Coordinator／platform-access／配�
 
 旧124ファイルのうち、GitとLock以外の優先13ファイルをRussell、残る109ファイルをWegenerが既存試験・利用側と照合した。109ファイルの分類は、重点6、既存優先対象への隣接3、CLI等18、表示・入力・取消9、OS・資源17、Provider・Task20、Trust・Root36である。これは旧1,232未到達分岐をすべて個別実証した意味ではない。候補専用のTrust-floor／StoredLocatorと、通常のLocal Personal権限経路、未実装blocked固定のActive-pointer入口を分けた。Native helperは別名の`docker-desktop-repair-policy.contract.test.ts`に実子・終了・protocol異常試験があり、source名だけによる試験不存在の推定を訂正した。
 
-具体的に不足していた条件は、[検証設計](../03_Verification_Design.md#読取りと権限再確認の境界)へ接続して既存試験に追加した。
+具体的に不足していた条件は、[旧参照][検証設計](../03_Verification_Design.md#読取りと権限再確認の境界)へ接続して既存試験に追加した。
 
 | 境界 | 追加根拠と限界 |
 |---|---|
@@ -322,9 +322,9 @@ Darwinはtrace CLIと親追加4試験、doctor／workspaceの計7ファイルを
 
 全体再試験後のChecker契約試験では207/208成功、1件失敗だった。原因は追加したLock試験の変数名`NativeWorker`と`data`が既存命名規則に適合しないことであり、試験内で`nativeWorker`と`workerPayload`へ変更した。意味・本番コードは変更していない。是正後のLock全25件と命名7件は32/32成功、32,153.8304ms、exit 0。上記のTAP／LCOVは改名前の測定として保持する。
 
-担当責任者はQual-Lab。今回の未到達評価・追加試験と記録2点の独立再確認を完了し、署名版`48515eb`で変更後の正式実測も成立した。[Runtime完成](../../90_Release/Changes/CHG-000015_Coordinator_Runtime_1_0.md)と[Tool・品質記録の是正](../../90_Release/Changes/CHG-000017_Tools_Coding_Standards.md)の同じ未リリース変更で、結果記録の限定確認を完了し、全体完成評価を追跡する。現在の完成判断に必要な事項を次版へ保留せず、分類・移行の最終採用と統合・リリースは人間の判断へ残す。
+担当責任者はQual-Lab。今回の未到達評価・追加試験と記録2点の独立再確認を完了し、署名版`48515eb`で変更後の正式実測も成立した。[旧参照][Runtime完成](../../90_Release/Changes/CHG-000015_Coordinator_Runtime_1_0.md)と[旧参照][Tool・品質記録の是正](../../90_Release/Changes/CHG-000017_Tools_Coding_Standards.md)の同じ未リリース変更で、結果記録の限定確認を完了し、全体完成評価を追跡する。現在の完成判断に必要な事項を次版へ保留せず、分類・移行の最終採用と統合・リリースは人間の判断へ残す。
 
-[署名版48515ebの再実測](2026-09-01_Coordinator_Signed_E2E.md#signed-e2e-48515eb)で4経路4/4、固定Workerの復旧7シナリオ、実Task取消と通常回収を確認した。4f10201と旧45ea2acの実務・是正結果は各版に限定して保持し、過去の実測版を書き換えない。これ以降の結果・現在案内の同期は文書だけの変更であり、Runtimeの実行契約・署名配布物・測定値を変えない。記録更新のための再署名・Provider再実行は行わない。
+[旧参照][署名版48515ebの再実測](2026-09-01_Coordinator_Signed_E2E.md#signed-e2e-48515eb)で4経路4/4、固定Workerの復旧7シナリオ、実Task取消と通常回収を確認した。4f10201と旧45ea2acの実務・是正結果は各版に限定して保持し、過去の実測版を書き換えない。これ以降の結果・現在案内の同期は文書だけの変更であり、Runtimeの実行契約・署名配布物・測定値を変えない。記録更新のための再署名・Provider再実行は行わない。
 
 <a id="completion-assessment-147fb29"></a>
 
@@ -348,11 +348,11 @@ Darwinはtrace CLIと親追加4試験、doctor／workspaceの計7ファイルを
 
 | 事項 | 不足・影響 | 次の処置 |
 |---|---|---|
-| WT-SCOPE-01：端末の対象と実測範囲 | [UI §4](../../04_UI/01_User_Interface.md#4-現行表示の参照と表現方針)と検証設計はWindows Terminal／PowerShellを対象とするが、実測は`WT_SESSION=false`のPowerShell。PowerShell限定へ変更した明確な人間判断はなく、Windows Terminalを確認済みとはできない | Qual-LabがWindows Terminalで指定項目を追加確認するか、現在の対象を確認済みPowerShellへ限定するかを判断する。前者は端末観測結果、後者は明示した対象範囲と影響を現在の品質状態へ接続する。未処置のまま全体完成へ昇格しない |
+| WT-SCOPE-01：端末の対象と実測範囲 | [旧参照][UI §4](../../04_UI/01_User_Interface.md#4-現行表示の参照と表現方針)と検証設計はWindows Terminal／PowerShellを対象とするが、実測は`WT_SESSION=false`のPowerShell。PowerShell限定へ変更した明確な人間判断はなく、Windows Terminalを確認済みとはできない | Qual-LabがWindows Terminalで指定項目を追加確認するか、現在の対象を確認済みPowerShellへ限定するかを判断する。前者は端末観測結果、後者は明示した対象範囲と影響を現在の品質状態へ接続する。未処置のまま全体完成へ昇格しない |
 | 候補の採用・分類・移行・統合 | 7意図の完成評価と、最終的に採用することは別。特にCHG-000055の規範候補・移行必要の評価案は人間による最終採用前 | 端末の処置後、対象固定版と7意図の分類・条件付き移行を示してQual-Labの判断へ渡す。独立に保留できる意図を不可分な一択にせず、Stable化・統合を先取りしない |
 | リリースと未完了作業の整理 | 完成評価は公開許可ではない。長期研究、自律Operation、Issue #30、統合・Releaseの未処置部分は残る | 必要な採用判断後、完了根拠をCHGへ接続して完了部分だけロードマップから除く。最終Releaseは統合後Identityと必要な確認を対象に別途判断する |
 
-Windows Terminalの扱いは既存対象の未確認であり、新しい実装要望ではない。読み上げは承認済みの未評価範囲として維持する。全OS・全取消タイミング・全Desktop修復操作、悪意ある同一ユーザーへの完全耐性、初見理解時間、人間の実作業時間、利用枠分散や直接実行に対する総合優位を今回のPassから主張しない。有用性の限界は[既存の集約評価](../../90_Release/Changes/CHG-000055_CRDD_Long_Term_Evolution_Roadmap.md#26-実務評価と最終確認への引渡し)を維持する。
+Windows Terminalの扱いは既存対象の未確認であり、新しい実装要望ではない。読み上げは承認済みの未評価範囲として維持する。全OS・全取消タイミング・全Desktop修復操作、悪意ある同一ユーザーへの完全耐性、初見理解時間、人間の実作業時間、利用枠分散や直接実行に対する総合優位を今回のPassから主張しない。有用性の限界は[旧参照][既存の集約評価](../../90_Release/Changes/CHG-000055_CRDD_Long_Term_Evolution_Roadmap.md#26-実務評価と最終確認への引渡し)を維持する。
 
 今回の完成確認記録、Quality Center、ロードマップの3文書を同期した差分はWegenerが限定再確認し、Pass・追加指摘0だった。共通Checkerは2026-08-31T17:53:42.753Z、389文書・2,737リンク・925アンカー・固定履歴24、エラー0・警告0、exit 0。担当別判定の記録一致、WT-SCOPE-01と人間判断の分離、旧根拠の保持を確認した結果であり、端末未確認や全体条件付き判定を解消したものではない。
 
@@ -374,7 +374,7 @@ Windows Terminalの扱いは既存対象の未確認であり、新しい実装�
 
 生記録はRepository-localの`.crdd/test-tmp/windows-terminal-check-e2507818135f43db875b9756cc22501e.log`、SHA-256 `8ec08ce73f9917bb8bd63a4bee71b0748faf82dd6747ddad1dfed6c9afc5627c`。起動scriptは`.crdd/test-tmp/windows-terminal-check-147fb29.ps1`、SHA-256 `9a12f412ba2c69df9fae6d935db180174f81f59527ed1e1dfa7870a9f4655ea2`。表示例は`.crdd/test-tmp/terminal-display-reference.ts`、SHA-256 `7d56a7b4d05b08f79f4fddcdf294ec92c457b6cc71431c051fba66ba9f94970d`。起動script名の旧短縮Commitは実行対象の同定に使わず、上記対象Commitと実装差分を用いる。
 
-Transcriptには文字の重複、行の折返し、表示例の未収録があり、画面の完全記録とは扱わない。4件のJSON結果と終了コードは実行結果、人間の回答は表示の観測として分離する。実TaskのCtrl+Cと通常回収は[署名版48515ebの実測](2026-09-01_Coordinator_Signed_E2E.md#signed-e2e-48515eb)を別根拠とする。
+Transcriptには文字の重複、行の折返し、表示例の未収録があり、画面の完全記録とは扱わない。4件のJSON結果と終了コードは実行結果、人間の回答は表示の観測として分離する。実TaskのCtrl+Cと通常回収は[旧参照][署名版48515ebの実測](2026-09-01_Coordinator_Signed_E2E.md#signed-e2e-48515eb)を別根拠とする。
 
 Darwinが実ログのHash、実行環境、4結果、使用する入出力関数、実装差分と人間の回答を独立確認し、追加確認を限定Passとした。これによりWT-SCOPE-01を解消と判定する。追加実装、再署名、再実測は不要。読み上げ、全環境・全取消時点、総合的な有用性の未実証は既存の限界として維持する。残るのは7変更意図の内容採用・分類・移行、工程移行・統合、最終リリースの人間判断であり、確認結果から自動承認しない。
 
@@ -384,7 +384,7 @@ Darwinが実ログのHash、実行環境、4結果、使用する入出力関数
 
 ## 公開準備の追加差分の検証
 
-基準Commitは`6a4f09d7623f49118650cbae79d6bd1c41f37a16`、Treeは`850527920cbb29704f4b189544963f68dff885e3`。準備ブランチで、期限なしmanifest revision 3、期限付きrevision 2の読取り互換、公開案内、およびCheckerの表示解析を確認する。対象の検証義務は[検証設計](../03_Verification_Design.md)を参照する。以下は開発確認であり、公式鍵、実Providerまたは実Docker操作は使用していない。
+基準Commitは`6a4f09d7623f49118650cbae79d6bd1c41f37a16`、Treeは`850527920cbb29704f4b189544963f68dff885e3`。準備ブランチで、期限なしmanifest revision 3、期限付きrevision 2の読取り互換、公開案内、およびCheckerの表示解析を確認する。対象の検証義務は[旧参照][検証設計](../03_Verification_Design.md)を参照する。以下は開発確認であり、公式鍵、実Providerまたは実Docker操作は使用していない。
 
 ### Runtimeの開発確認
 
@@ -442,4 +442,4 @@ Checkerは旧新・英日・7分類ごとに28試験を追加し、それぞれ�
 
 ### 残る確認
 
-最終統合版の正式署名、4経路・復旧・公開Task入口および配布ZIPの確認は、本節の開発試験・独立確認とは別に完了を判定する。担当責任者はQual-Lab、追跡先は[公開準備計画](../../90_Release/Changes/CHG-000014_V018_Architecture_Candidate_Integration.md#release-preparation-20260901)。これらが未完了の間は追加差分をRelease可能としない。
+最終統合版の正式署名、4経路・復旧・公開Task入口および配布ZIPの確認は、本節の開発試験・独立確認とは別に完了を判定する。担当責任者はQual-Lab、追跡先は[旧参照][公開準備計画](../../90_Release/Changes/CHG-000014_V018_Architecture_Candidate_Integration.md#release-preparation-20260901)。これらが未完了の間は追加差分をRelease可能としない。

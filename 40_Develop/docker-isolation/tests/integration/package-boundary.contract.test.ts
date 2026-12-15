@@ -35,34 +35,26 @@ const ISOLATION_SETTINGS = Object.freeze({
 const sourceRoot = path.resolve(import.meta.dirname, "../../src");
 
 /**
- * 上位Packageを解決できない新品ProcessでDIの独立ロードを確認する。
- * @responsibility 間接実行時依存と永続APIの再流入を反証する。
+ * DI自身と宣言済み依存だけを解決できる新品ProcessでDIの独立ロードを確認する。
+ * @responsibility 間接実行時依存の再流入を許可集合の外側として反証する。
  * @trace ERB-IT-014
- * @precondition 子ProcessはModule読込みと公開境界確認だけを行う。
- * @stimulus 上位モデル・Executor・Coordinator・Workbench・MCPを解決拒否する。
+ * @precondition 子ProcessはModule読込みだけを行う。
+ * @stimulus DIのPackage Root、共通LockのPackage Root、Node builtin以外への解決を拒否する。
  * @observation 終了値と固定marker。
- * @oracle DI公開Rootが開始でき、記録保存APIと業務Parserを公開しない。
+ * @oracle 許可集合だけでDI公開Rootの読込みが完了する。
  * @cleanup 子Processの正常close。生成物なし。
  * @boundary 実Docker・保存・実AIは実行しない。
  */
-test("DIは上位Packageなしで公開Rootを開始する", () => {
+test("Host Process: DIは自身と宣言済み依存だけで公開Rootを開始する", () => {
   const target = path.join(sourceRoot, "index.ts");
-  const blocked = [
-    "domain-model",
-    "document-model",
-    "execution-model",
-    "configuration-model",
-    "coordinator",
-    "executor",
-    "workbench-ui",
-    "crdd-server",
+  const allowed = [
+    `${pathToFileURL(path.resolve(sourceRoot, "..")).href}/`,
+    `${pathToFileURL(path.resolve(sourceRoot, "../../lock")).href}/`,
   ];
   const code = `import {registerHooks} from "node:module";
- const blocked=${JSON.stringify(blocked)};
- registerHooks({resolve(s,c,next){const r=next(s,c);if(blocked.some(name=>r.url.includes("/"+name+"/")))throw Error("owner_forbidden");return r;}});
- const api=await import(${JSON.stringify(pathToFileURL(target).href)});
- if("writeDockerProbeRecoveryRecord" in api || "loadDockerProbeRecoveryRecord" in api)throw Error("persistence_exposed");
- if(Object.hasOwn(api,"parseDockerTaskRecoveryId"))throw Error("business_parser_exposed");
+ const allowed=${JSON.stringify(allowed)};
+ registerHooks({resolve(s,c,next){const r=next(s,c);if(r.url.startsWith("file:")&&!allowed.some(root=>r.url.toLowerCase().startsWith(root.toLowerCase())))throw Error("owner_forbidden:"+r.url);return r;}});
+ await import(${JSON.stringify(pathToFileURL(target).href)});
  console.log("OWNER_INDEPENDENT");`;
   const result = spawnSync(
     process.execPath,
@@ -78,7 +70,7 @@ test("DIは上位Packageなしで公開Rootを開始する", () => {
 /**
  * 現在の限定構文から読める依存先を配置契約へ照合する。
  *
- * @responsibility 上位・PA内部・未知bare依存を拒否し未評価のdynamic式を見逃さない。
+ * @responsibility 許可集合外の依存・未知bare依存を拒否し未評価のdynamic式を見逃さない。
  * @trace ERB-IT-004
  * @precondition fileは固定Sourceまたはメモリ内負例の所在である。
  * @stimulus literalのimport／再exportとdynamic importを読み取る。
@@ -151,13 +143,13 @@ test("隔離Sourceは同Packageと宣言済みPackage RootとNode builtinだけ�
  * @responsibility type-onlyや再exportを名前だけで許可しない。
  * @trace ERB-IT-004
  * @precondition メモリ内Sourceだけを使う。
- * @stimulus 正常四形と上位・PA内部・未知module・非literalを渡す。
+ * @stimulus 正常五形と上位・他Package内部・未知module・非literalを渡す。
  * @observation 正常の受理と各反例の指定理由による拒否。
  * @oracle 全反例が例外を起こし現在Sourceへの判定と同じ関数を使用する。
  * @cleanup N/A: メモリ内だけ。
  * @boundary import先の配置検査。実Moduleの安全性は主張しない。
  */
-test("逆依存・PA内部参照・未知module・非literalの取りこぼしを拒否する", () => {
+test("逆依存・他Package内部参照・未知module・非literalの取りこぼしを拒否する", () => {
   const file = path.join(sourceRoot, "index.ts");
   for (const text of [
     'import fs from "node:fs";',
@@ -175,19 +167,7 @@ test("逆依存・PA内部参照・未知module・非literalの取りこぼし�
       ),
     /dependency_outside_owner/u,
   );
-  for (const owner of [
-    "executor",
-    "coordinator",
-    "domain-model",
-    "document-model",
-    "execution-model",
-    "configuration-model",
-    "orchestrator",
-    "ai-adapter",
-    "workbench-ui",
-    "crdd-server",
-    "platform-access",
-  ]) {
+  for (const owner of ["executor", "coordinator", "ai-adapter"]) {
     const target = `../../${owner}/src/index.ts`;
     for (const text of [
       `import type { Value } from "${target}";`,
@@ -199,11 +179,7 @@ test("逆依存・PA内部参照・未知module・非literalの取りこぼし�
         /dependency_outside_owner/u,
       );
   }
-  for (const specifier of [
-    "../../platform-access/src/process/environment.ts",
-    "../../execution-model/src/recovery/validation.ts",
-    "../../../../outside.ts",
-  ])
+  for (const specifier of ["../../lock/src/index.ts", "../../../../outside.ts"])
     assert.throws(
       () =>
         assertDependencyBoundary(file, `import { Value } from "${specifier}";`),
@@ -235,94 +211,37 @@ test("逆依存・PA内部参照・未知module・非literalの取りこぼし�
 });
 
 /**
- * 必要な技術入口がPackage Rootに実公開されていることを確認する。
- *
- * @responsibility Source中の同名文字列だけで公開成立としない。
+ * Package Rootの実行時公開集合を閉集合として確認する。
+ * @responsibility Source中の同名文字列だけで公開成立とせず、未宣言の内部入口の再流入も許さない。
  * @trace ERB-IT-004
  * @precondition 現行RootのES Moduleを読み込む。
- * @stimulus 上位が使う実行・認証・回収・attach入口を取得する。
- * @observation 各exportが実関数である。
- * @oracle API欠測を配置検査の成功で補完しない。
+ * @stimulus Rootの全exportを取得する。
+ * @observation export名の集合と各値の型。
+ * @oracle 公開集合が固定の技術入口と完全一致し、すべて実関数である。
  * @cleanup N/A: 関数は呼び出さず外部Effectを発行しない。
  * @boundary 公開APIの存在だけで実Dockerの成立は主張しない。
  */
-test("必要な隔離技術APIは公開し内部生成Primitiveは公開しない", async () => {
-  assert.equal(fs.existsSync(path.join(sourceRoot, "configuration.ts")), false);
-  for (const file of fs.globSync("**/*.ts", { cwd: sourceRoot })) {
-    assert.doesNotMatch(
-      fs.readFileSync(path.join(sourceRoot, file), "utf8"),
-      /^(?:export )?(?:async )?function\s+\w*(?:DockerRuntime|dockerRuntime)\w*\b/gmu,
-      file,
-    );
-  }
+test("隔離Package Rootは固定の技術入口だけを公開する", async () => {
   const namespace = await import("../../src/index.ts");
-  for (const name of [
-    "observeBackendState",
-    "observeDockerEngine",
-    "inspectDockerEngine",
-    "restartDesktop",
-    "restartDesktopForVerification",
-    "runRepairSession",
-    "runRepairSessionWithDependencies",
-    "executeRepairSteps",
-    "cleanupRepairDirectory",
-    "observeRepairDirectories",
-    "observeDirectoryLock",
-    "observeDirectoryLockWithDependencies",
-    "describeDockerArtifactTrustContract",
-    "decodeRepairCheckpoint",
-    "decodeRepairDisposalCheckpoint",
-    "isRepairCheckpointSettled",
-    "isRepairDisposalSettled",
-    "decodeRepairRetentionTargets",
-    "prepareRepairSessionCheckpoint",
-    "createRepairDisposalCheckpoint",
-    "validateRepairDisposalTransition",
-    "validateRepairSessionCheckpoint",
-    "validateRepairCheckpointTransition",
-  ] as const) {
-    assert.equal(Object.hasOwn(namespace, name), false, name);
-  }
-  for (const name of [
-    "prepareIsolation",
-    "executeIsolation",
-    "cleanupIsolation",
-    "inspectIsolation",
-    "describeIsolationConfiguration",
+  const expected = [
     "buildWorkspaceSubmoduleMountPair",
-    "observeDockerCommandConfigsAbsent",
-    "removeStoppedDockerCliConfig",
-  ] as const)
-    assert.equal(typeof namespace[name], "function", name);
-  for (const name of [
-    "createDockerIsolationRuntime",
-    "createDockerAuthenticationRuntimeFactory",
-    "createDockerProbeContainer",
-    "runDockerProbeAsync",
-    "runDockerProbeCancellation",
-    "startDockerProbeResidue",
-    "observeExpectedDockerResource",
-    "discoverSubmittedDockerResource",
-    "observeSubmittedDockerResourceAbsent",
-    "startOwnedWindowsProcess",
-    "createDockerIsolationRuntimeCandidate",
-    "createDockerAuthenticationRuntimeUsing",
-    "createDockerAuthenticationRuntime",
-    "startDockerProbeAttachedProcess",
-    "describeDockerProviderAssets",
-    "describeDockerProviderExecutionLocations",
-    "describeDockerProxyTopology",
-    "prepareDockerNetworkPolicy",
-    "startOwnedAttachTerminationFixture",
-    "executeDockerProbeCommand",
-    "planDockerProbeCommand",
-    "classifyDockerProbeExecution",
-    "classifyDockerProbeCancellation",
-    "normalizeContainerCreation",
-    "normalizeContainerAbsence",
-    "cleanupResourceSet",
-  ])
-    assert.equal(Object.hasOwn(namespace, name), false, name);
+    "captureIsolationSettings",
+    "cleanupIsolation",
+    "describeIsolationConfiguration",
+    "executeIsolation",
+    "initializeIsolation",
+    "inspectIsolation",
+    "prepareIsolation",
+    "restartDockerEnvironment",
+    "startDockerEnvironment",
+  ];
+  assert.deepEqual(Object.keys(namespace).sort(), expected);
+  for (const name of expected)
+    assert.equal(
+      typeof (namespace as Record<string, unknown>)[name],
+      "function",
+      name,
+    );
 });
 
 /**
@@ -331,8 +250,8 @@ test("必要な隔離技術APIは公開し内部生成Primitiveは公開しな�
  * @trace ERB-IT-004
  * @precondition 公開Rootの純粋記述だけを使用する。
  * @stimulus 合成相関IDを渡す。
- * @observation Image・名前・Label・Engine・profileと旧型公開の不在を読む。
- * @oracle 固定期待値と一致し、旧試験型を製品Rootに残さない。
+ * @observation Image・Engine・profileを読む。
+ * @oracle 固定期待値と一致する。
  * @cleanup N/A: 外部資源を作らない。
  * @boundary 実Docker・AIを呼び出さない。
  */
@@ -350,8 +269,6 @@ test("固定Probe記述は共通Image正本へ移しても公開値を維持す�
       networkMode: "none",
     },
   });
-  const source = fs.readFileSync(path.join(sourceRoot, "index.ts"), "utf8");
-  assert.doesNotMatch(source, /\bDockerIsolationRuntime(?:Plan)?\b/u);
 });
 
 /**
@@ -420,4 +337,49 @@ test("共通公開型はmode・資源・操作と戻り値の対応を維持す�
     ];
   };
   assert.equal(typeof verify, "function");
+});
+
+/**
+ * 隔離SourceにShell依存のJSON搬送を導入せず、子Processを起動するSourceを固定集合へ閉じる。
+ * @responsibility Coordinatorの横断棚卸しから移管した、DI Source自身の禁止パターンとchild_process利用箇所を確認する。
+ * @trace ERB-IT-004
+ * @precondition 現在の`src/`配下のTypeScriptだけを読む。
+ * @stimulus 全Sourceの本文を禁止パターンと`node:child_process`のimportで走査する。
+ * @observation 一致したFileと禁止パターン、`node:child_process`を読み込むSource一覧。
+ * @oracle 禁止パターンに一致せず、`node:child_process`を読み込むSourceが固定の6Fileに一致する。
+ * @cleanup N/A: 読取りだけ。
+ * @boundary 型専用importも含むSource棚卸しであり、実Process発行・Authorityの証明ではない。
+ */
+test("隔離SourceはShell依存のJSON搬送を持たず子Process起動を固定箇所へ閉じる", () => {
+  const forbiddenPatterns = [
+    /StandardInputEncoding/u,
+    /Start-Process/u,
+    /ConvertTo-Json/u,
+    /shell\s*:\s*true/u,
+  ];
+  const files = fs
+    .readdirSync(sourceRoot, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".ts"))
+    .map((entry) => path.join(entry.parentPath, entry.name));
+  const childProcessImportSources: string[] = [];
+  for (const file of files) {
+    const source = fs.readFileSync(file, "utf8");
+    for (const pattern of forbiddenPatterns)
+      assert.equal(pattern.test(source), false, `${file}: ${pattern.source}`);
+    if (source.includes('from "node:child_process"'))
+      childProcessImportSources.push(
+        path.relative(sourceRoot, file).replaceAll("\\", "/"),
+      );
+  }
+  assert.deepEqual(
+    childProcessImportSources.sort(),
+    [
+      "cleanup/container.ts",
+      "cleanup/execute.ts",
+      "docker-desktop/backend.ts",
+      "docker-desktop/engine.ts",
+      "docker-desktop/restart-state.ts",
+      "process/start.ts",
+    ].sort(),
+  );
 });

@@ -13,14 +13,12 @@ import {
   getModelCatalog,
   type ModelSelection,
   planExecution,
-  type TurnCountDiagnostic,
 } from "@qual-lab/crdd-ai-adapter";
 import {
   describeIsolationConfiguration,
   type ResourceSnapshot,
 } from "@qual-lab/crdd-docker-isolation";
 import type {
-  ExecutionOperationRecord,
   ExecutionSelection,
   OperationResources,
 } from "@qual-lab/crdd-execution-model";
@@ -103,33 +101,21 @@ test("技術選定・Snapshot・診断はEM保存契約と双方向で適合す�
       ModelSelection
     >,
     SameContract<OperationResources["snapshot"], ResourceSnapshot>,
-    SameContract<
-      NonNullable<
-        NonNullable<
-          ExecutionOperationRecord["primaryFailure"]
-        >["turnCountDiagnostic"]
-      >,
-      TurnCountDiagnostic
-    >,
-  ] = [true, true, true];
-  assert.deepEqual(compatible, [true, true, true]);
+  ] = [true, true];
+  assert.deepEqual(compatible, [true, true]);
   const incompatible: readonly [
     SameContract<ModelSelection, Omit<ModelSelection, "reasoningEffort">>,
     SameContract<ResourceSnapshot, Readonly<{ resources: readonly unknown[] }>>,
-    SameContract<
-      TurnCountDiagnostic,
-      Readonly<{ valueType: string; numberText?: string | null }>
-    >,
     SameContract<{ value: string }, Readonly<{ value: string }>>,
-  ] = [false, false, false, false];
-  assert.deepEqual(incompatible, [false, false, false, false]);
+  ] = [false, false, false];
+  assert.deepEqual(incompatible, [false, false, false]);
 });
 
 /**
- * 両Providerの助言選定を同じ技術Identityの計画へ渡す。
+ * 両Providerの選定を同じ技術Identityの計画へ渡す。
  * @responsibility 役割設定を技術Catalogへ逆流させずaliasを維持する。
  * @trace RCM-IT-005
- * @precondition 同梱Catalogの助言対応Modelと合成Repository設定だけを使う。
+ * @precondition 同梱CatalogのTask・助言の両方に対応するModelと合成Repository設定だけを使う。
  * @stimulus 明示したProviderごとに設定を解決しProvider計画を作る。
  * @observation 完全選定、Catalog Identity、計画のModel・Effort。
  * @oracle 選定と計画が一致し、未設定を既定Profileで補完しない。
@@ -140,24 +126,20 @@ test("技術Catalogの明示選定をProvider計画へ無変換で搬送する",
   for (const provider of ["codex", "claude"] as const) {
     const choice = {
       provider,
-      model: provider === "codex" ? "gpt-5.6-sol" : "opus",
+      model: provider === "codex" ? "gpt-6.1-sol" : "opus",
       effort: "high",
     };
     const task = { provider: "codex", model: "gpt-5.5", effort: "medium" };
     const config = {
-      contract: "crdd/ai-selection",
-      revision: 1,
       roleDefaults: {
-        coordinator: choice,
         executor: task,
-        independent_reviewer: task,
-        result_integration: choice,
+        independent_reviewer: choice,
       },
       workTypes: {},
       overrides: {},
     };
     const resolved = resolveFixtureExecutionSelection(config, {
-      role: "result_integration",
+      role: "independent_reviewer",
       workType: null,
     });
     assert.equal(resolved.status, "resolved");
@@ -185,7 +167,7 @@ test("技術Catalogの明示選定をProvider計画へ無変換で搬送する",
     );
     assert.equal(
       resolveFixtureExecutionSelection(null, {
-        role: "result_integration",
+        role: "independent_reviewer",
         workType: null,
       }).status,
       "blocked",
@@ -198,7 +180,7 @@ test("技術Catalogの明示選定をProvider計画へ無変換で搬送する",
  * @responsibility exact Modelとmedium、両役割のCode Mode条件を検証する。
  * @trace RCM-IT-005
  * @precondition 新Model二件が同梱Catalogにあり、配置は固定構成Ownerから取得する。
- * @stimulus 四役割を選定し、Task計画と不正選定を生成する。
+ * @stimulus 二役割を選定し、Task計画と不正選定を生成する。
  * @observation Model・Effort・argv・拒否理由と不変の権限制限。
  * @oracle Modelを旧版へ補完せず、reviewerのread-only／never／network／Code Mode Host条件と不正選定の起動前拒否を維持する。
  * @cleanup N/A: 値検査だけで外部実行・保存なし。
@@ -212,23 +194,14 @@ test("新Model設定はmediumを維持しCodexの両役割と保護条件へ接�
     effort: "medium",
   };
   const config = {
-    contract: "crdd/ai-selection",
-    revision: 1,
     roleDefaults: {
-      coordinator: codex,
       executor: codex,
       independent_reviewer: claude,
-      result_integration: codex,
     },
     workTypes: {},
     overrides: {},
   };
-  for (const role of [
-    "coordinator",
-    "executor",
-    "independent_reviewer",
-    "result_integration",
-  ] as const) {
+  for (const role of ["executor", "independent_reviewer"] as const) {
     const result = resolveFixtureExecutionSelection(config, {
       role,
       workType: null,
@@ -307,7 +280,8 @@ test("新Model設定はmediumを維持しCodexの両役割と保護条件へ接�
   for (const expected of [
     "features.code_mode_only=true",
     "features.code_mode_host={enabled=true,disable_in_process_fallback=true}",
-    `permissions.crdd-workspace-reviewer.filesystem={":root"="deny",":minimal"="read",":workspace_roots"={"."="read"},"${commandPath}"="read","/provider-home"="deny"}`,
+    `permissions.crdd-workspace-reviewer.filesystem={":root"="deny",":minimal"="read",":workspace_roots"={"."="read"},"${commandPath}"="read","/provider-home"="deny","/tmp"="write"}`,
+    'shell_environment_policy.set={TMPDIR="/tmp"}',
   ])
     assert.ok(reviewer.plan.argv.includes(expected));
   assert.equal(

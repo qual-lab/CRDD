@@ -25,7 +25,7 @@ import {
   isGitHostLinkRequired,
   validateArtifactResource,
   validateCurrentMilestone,
-  validateExecutionActivity,
+  validateAiHistoryPage,
   validateMilestoneIds,
   validateOwnerArtifactCatalog,
   validateProjectPage,
@@ -36,6 +36,7 @@ import {
   validateViewResponse,
   validateWorkDefinitionDetail,
   validateWorkbenchSession,
+  validateWorkHistoryPage,
   validateWorkObjectivePage,
   validateWorkObjectiveProgress,
   validateWorkspaceGitStatus,
@@ -54,6 +55,7 @@ export function readWorkbenchDisplayQuery(search: string) {
   return {
     document: query.get("documentQuery") ?? "",
     activityCursor: query.get("activityCursor") ?? "",
+    workHistoryCursor: query.get("workHistoryCursor") ?? "",
     portfolio: {
       query: query.get("portfolioQuery") ?? "",
       state: query.get("portfolioState") ?? "",
@@ -148,13 +150,27 @@ export type WorkspaceSubmoduleRow = Readonly<{
   state: "expanded" | "different" | "unexpanded" | "fetch_required";
 }>;
 
+/** 未コミットの子の追加（added）・削除（deleted）。 @trace ARCH-000012 */
+export type WorkspaceSubmoduleUncommitted = Readonly<{
+  path: string;
+  name: string | null;
+  change: "added" | "deleted";
+}>;
+
+/** 子の一覧。行の状態に加え、未コミットの追加・削除を持つ。 @trace ARCH-000012 */
+export type WorkspaceSubmodules = Readonly<{
+  head: string;
+  submodules: readonly WorkspaceSubmoduleRow[];
+  uncommitted: readonly WorkspaceSubmoduleUncommitted[];
+}>;
+
 /** 選択した作業領域の子の一覧を読む。 @trace ARCH-000012 */
 export async function readWorkspaceSubmodules(
   repositoryId: string,
   workspaceId: string,
   signal: AbortSignal,
   browserSession: boolean,
-): Promise<readonly WorkspaceSubmoduleRow[]> {
+): Promise<WorkspaceSubmodules> {
   const path = workbenchPath(
     [
       "GET",
@@ -166,19 +182,37 @@ export async function readWorkspaceSubmodules(
   if (!response.ok || signal.aborted)
     throw new Error("workbench_workspace_submodules_unavailable");
   const value: unknown = await response.json();
+  if (signal.aborted || !validWorkspaceSubmodules(value))
+    throw new Error("workbench_workspace_submodules_unavailable");
+  return {
+    head: value.head,
+    submodules: value.submodules,
+    uncommitted: value.uncommitted,
+  };
+}
+
+/** 子の一覧の応答を閉じた形で検査する。行の状態は既存の4値に限る。 @trace ARCH-000012 */
+export function validWorkspaceSubmodules(
+  value: unknown,
+): value is WorkspaceSubmodules & { status: "available" } {
   const record = (item: unknown): item is Record<string, unknown> =>
     typeof item === "object" && item !== null && !Array.isArray(item);
-  if (
-    signal.aborted ||
-    !record(value) ||
-    value.status !== "available" ||
-    !Array.isArray(value.submodules) ||
-    !value.submodules.every(
+  const keys = (item: Record<string, unknown>) =>
+    Object.keys(item).sort().join(",");
+  const relative = (item: unknown): item is string =>
+    typeof item === "string" && item.length > 0;
+  return (
+    record(value) &&
+    keys(value) === "head,status,submodules,uncommitted" &&
+    value.status === "available" &&
+    typeof value.head === "string" &&
+    GIT_OBJECT_ID.test(value.head) &&
+    Array.isArray(value.submodules) &&
+    value.submodules.every(
       (row: unknown) =>
         record(row) &&
-        Object.keys(row).sort().join(",") === "gitlink,head,path,state" &&
-        typeof row.path === "string" &&
-        row.path.length > 0 &&
+        keys(row) === "gitlink,head,path,state" &&
+        relative(row.path) &&
         typeof row.gitlink === "string" &&
         GIT_OBJECT_ID.test(row.gitlink) &&
         (row.head === null ||
@@ -187,10 +221,17 @@ export async function readWorkspaceSubmodules(
           row.state === "different" ||
           row.state === "unexpanded" ||
           row.state === "fetch_required"),
+    ) &&
+    Array.isArray(value.uncommitted) &&
+    value.uncommitted.every(
+      (row: unknown) =>
+        record(row) &&
+        keys(row) === "change,name,path" &&
+        relative(row.path) &&
+        (row.name === null || relative(row.name)) &&
+        (row.change === "added" || row.change === "deleted"),
     )
-  )
-    throw new Error("workbench_workspace_submodules_unavailable");
-  return value.submodules as WorkspaceSubmoduleRow[];
+  );
 }
 
 export async function readWorkspaceChanges(
@@ -395,27 +436,40 @@ export async function readWorkObjectiveProgress(
   return validateWorkObjectiveProgress(await response.json(), objectiveId);
 }
 
-/** 現在のリポジトリの活動だけを専用APIで読む。 */
-export async function readExecutionActivityPage(
+/** 現在のリポジトリのAI履歴（各段）だけを専用APIで新しい順に読む。 */
+export async function readAiHistoryPage(
   repositoryId: string,
-  projectId: string,
   cursor: string,
   signal: AbortSignal,
   browserSession: boolean,
 ) {
   const path = workbenchPath(
-    ["GET", "/api/repositories/:repositoryId/activity"],
+    ["GET", "/api/repositories/:repositoryId/ai-history"],
     { repositoryId },
   );
   const url = cursor ? `${path}?${new URLSearchParams({ cursor })}` : path;
   const response = await requestWorkbench(url, { signal }, browserSession);
   if (!response.ok || signal.aborted)
     throw new Error("workbench_activity_response_unavailable");
-  return validateExecutionActivity(
-    await response.json(),
-    projectId,
-    repositoryId,
+  return validateAiHistoryPage(await response.json(), repositoryId);
+}
+
+/** リポジトリの操作の履歴をAI履歴と独立した継続位置で読む。 */
+export async function readWorkHistoryPage(
+  repositoryId: string,
+  cursor: string,
+  signal: AbortSignal,
+  browserSession: boolean,
+) {
+  const path = workbenchPath(
+    ["GET", "/api/repositories/:repositoryId/history"],
+    { repositoryId },
   );
+  const url = cursor ? `${path}?${new URLSearchParams({ cursor })}` : path;
+  const response = await requestWorkbench(url, { signal }, browserSession);
+  if (!response.ok || signal.aborted)
+    throw new Error("workbench_work_history_response_unavailable");
+  return validateWorkHistoryPage(await response.json(), repositoryId);
 }
 
 async function readRecordCollectionPage(
@@ -819,7 +873,7 @@ export async function readViewResponse(
       )
         throw new Error("workbench_client_model_unavailable");
       return {
-        contract: "crdd/workbench/view/v1",
+        contract: "crdd/workbench/view",
         view: "project-detail",
         project,
       };
@@ -911,7 +965,7 @@ export async function readViewResponse(
     ]);
     if (signal.aborted) throw new Error("workbench_client_model_unavailable");
     return validateViewResponse({
-      contract: "crdd/workbench/view/v1",
+      contract: "crdd/workbench/view",
       view: "main",
       actionToken:
         entry.mode === "single" ? entry.actionToken : entry.access.actionToken,

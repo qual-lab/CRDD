@@ -16,15 +16,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import type { AttemptDiagnosticNotice } from "@qual-lab/crdd-executor";
-import {
-  readReport,
-  removeReport,
-  writeReport,
-} from "../../../../executor/tests/support/report.ts";
 import type {
   TaskFixtureReceipt,
   TrialMode,
 } from "../../../../executor/tests/support/task-trial.ts";
+import { readReport, removeReport, writeReport } from "../../support/report.ts";
 
 type TrialResult = Readonly<{
   mode: TrialMode;
@@ -88,14 +84,12 @@ const {
   observeRepositoryRuntimeDataArea,
 } = await import("../../support/verification-area.ts");
 const {
-  getRepositoryFromWorkingDirectory,
-  getRepository,
-  resolveVerifiedRepositoryRoot,
-} = await import("@qual-lab/crdd-version-control");
+  getTestRepositoryFromWorkingDirectory,
+  getTestRepository,
+  resolveTestRepositoryRoot,
+} = await import("../../support/git-repository.ts");
 
-const { observeProviderHome } = await import(
-  "../../../../executor/tests/support/provider-home.ts"
-);
+const { observeProviderHome } = await import("../../support/provider-home.ts");
 
 const { isPrimaryFailureDiagnostic } = await import(
   "../../../../executor/tests/support/provider-diagnostic.ts"
@@ -159,7 +153,7 @@ export function describeStandaloneProviderTrial(
   });
   if (selected.status !== "resolved") throw Error("trial_model_unavailable");
   return Object.freeze({
-    contract: "crdd/executor/standalone-trial/v2",
+    contract: "crdd/executor/standalone-trial",
     mode: "advice" as const,
     provider,
     model,
@@ -281,7 +275,7 @@ export async function runStandaloneProviderTrial(
   const repository = fs.realpathSync(
     fileURLToPath(new URL("../../../../../", import.meta.url)),
   );
-  const verified = getRepository(repository);
+  const verified = getTestRepository(repository);
   if (verified.status !== "completed") throw Error(verified.reason);
   const area = observeRepositoryRuntimeDataArea(verified.capability, "tests");
   if (area.status !== "ready") throw Error(area.reason);
@@ -355,7 +349,6 @@ export async function runStandaloneProviderTrial(
     recoveryId = host.recoveryId;
     await onRecovery(recoveryId);
     fs.mkdirSync(path.join(root, "tmp"));
-    fs.mkdirSync(path.join(root, "management"));
     await new Promise<void>((resolve) => setImmediate(resolve));
     if (signal.aborted)
       throw Error("trial_cancelled_or_lease_lost_before_start");
@@ -533,16 +526,7 @@ function isTrialDiagnostic(value: unknown): boolean {
   );
 }
 
-/**
- * 子の有限結果を閉じた非秘密形式として確認する。
- * @responsibility 例外本文や生出力を親の結果へ混入させない。
- * @trace ERB-IT-004
- * @input IPC値。
- * @returns 正規結果かnull。
- * @effect N/A: 値検査だけ。
- * @failure 欠落・余分field・不正値を拒否。
- * @boundary 子Processから親の表示・清掃判断。
- */
+/** 手動検証のモードを確認し、省略時は助言として扱う。 @trace ERB-IT-004 */
 function parseMode(value: unknown): TrialMode {
   if (value === undefined) return "advice";
   if (
@@ -571,7 +555,17 @@ function validFixtureReceipt(value: unknown): value is TaskFixtureReceipt {
   );
 }
 
-function trialResult(
+/**
+ * 子の有限結果を閉じた非秘密形式として確認する。
+ * @responsibility 例外本文や生出力を親の結果へ混入させない。
+ * @trace ERB-IT-004
+ * @input IPC値と実行した検証モード。
+ * @returns 正規結果かnull。
+ * @effect N/A: 値検査だけ。
+ * @failure 欠落・余分field・不正値を拒否。
+ * @boundary 子Processから親の表示・清掃判断。
+ */
+export function parseStandaloneTrialResult(
   value: unknown,
   mode: TrialMode = "advice",
 ): TrialResult | null {
@@ -765,7 +759,7 @@ export function cleanupStandaloneTrialRoot(
     const repository = fs.realpathSync(
       fileURLToPath(new URL("../../../../../", import.meta.url)),
     );
-    const verified = getRepository(repository);
+    const verified = getTestRepository(repository);
     if (verified.status !== "completed") return false;
     const area = observeRepositoryRuntimeDataArea(verified.capability, "tests");
     if (area.status !== "ready") return false;
@@ -788,13 +782,12 @@ export function cleanupStandaloneTrialRoot(
       ...files,
       ...files.map((name) => `${name}.crdd-commit.json`),
       "tmp",
-      "management",
       ...(mode === "advice" ? [] : ["work"]),
     ]);
     if (
       !files.length ||
       files.length > 100 ||
-      names.length !== files.length * 2 + 2 + (mode === "advice" ? 0 : 1) ||
+      names.length !== files.length * 2 + 1 + (mode === "advice" ? 0 : 1) ||
       names.some((name) => !allowed.has(name))
     )
       return false;
@@ -893,7 +886,7 @@ export function cleanupStandaloneTrialRoot(
         for (const resource of book.snapshot.resources) {
           const label = resource.identity.ownershipLabel;
           if (
-            !/^crdd\.coordinator\.runtime=[a-f0-9]{16}$/u.test(label) ||
+            !/^crdd\.executor\.runtime=[a-f0-9]{16}$/u.test(label) ||
             (ownershipLabel !== null && label !== ownershipLabel) ||
             !Object.hasOwn(names, resource.key) ||
             !/^crdd-[a-z]+-[a-f0-9]{16}$/u.test(resource.identity.name) ||
@@ -988,11 +981,9 @@ export function cleanupStandaloneTrialRoot(
     )
       return false;
     const directoryIdentities = new Map<string, string>();
-    for (const name of ["tmp", "management"]) {
+    for (const name of ["tmp"]) {
       const target = path.join(root, name);
       directoryIdentities.set(name, rootIdentity(target));
-      if (name === "management" && fs.readdirSync(target).length !== 0)
-        return false;
     }
     const temporaryRoot = path.join(root, "tmp");
     const metadataLimit = 10_000;
@@ -1133,7 +1124,7 @@ export function cleanupStandaloneTrialRoot(
       remainingRootNames.delete(name);
       remainingRootNames.delete(`${name}.crdd-commit.json`);
     }
-    for (const name of ["tmp", "management"]) {
+    for (const name of ["tmp"]) {
       verifyRootInventory();
       if (
         rootIdentity(root) !== identity ||
@@ -1187,7 +1178,7 @@ export async function runStandaloneProviderTrialCli(args: readonly string[]) {
   const repository = fs.realpathSync(
     fileURLToPath(new URL("../../../../../", import.meta.url)),
   );
-  const verified = getRepository(repository);
+  const verified = getTestRepository(repository);
   if (verified.status !== "completed") throw Error(verified.reason);
   const preparation = ensureRepositoryRuntimeDataArea(
     verified.capability,
@@ -1206,12 +1197,12 @@ export async function runStandaloneProviderTrialCli(args: readonly string[]) {
   const abort = () => cancellation.abort();
   process.once("SIGINT", abort);
   try {
-    const scriptRepository = getRepositoryFromWorkingDirectory(
+    const scriptRepository = getTestRepositoryFromWorkingDirectory(
       path.dirname(script),
     );
     const scriptRoot =
       scriptRepository.status === "completed"
-        ? resolveVerifiedRepositoryRoot(scriptRepository.capability)
+        ? resolveTestRepositoryRoot(scriptRepository.capability)
         : null;
     if (
       scriptRoot === null ||
@@ -1384,7 +1375,7 @@ export async function runStandaloneProviderTrialCli(args: readonly string[]) {
           identity !== null &&
           resultCount++ === 0
         ) {
-          result = trialResult(v.result, mode);
+          result = parseStandaloneTrialResult(v.result, mode);
           if (
             !result ||
             (knownRecoveryId === null
@@ -1467,7 +1458,7 @@ export async function runStandaloneProviderTrialCli(args: readonly string[]) {
       try {
         if (rootIdentity(root) !== identity) throw Error("trial_root_changed");
         const value = {
-          contract: "crdd/executor/trial-outcome/v2",
+          contract: "crdd/executor/trial-outcome",
           provider: spec.provider,
           runId,
           reviewAfter,

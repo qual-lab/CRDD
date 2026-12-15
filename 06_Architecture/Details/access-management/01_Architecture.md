@@ -4,19 +4,19 @@
 
 要求内の内容認可結果はAM内部のRepositoryContentAccessが所有し、EM型をimportしない。七操作・Targetの二項目・readonly・検証済みRepositoryと既存の五許可／二拒否を維持する。新型はRootへ再exportせず、変換を挟まない構造適合をWorkbenchの実AM→EM保存試験で双方向に確認する。
 
-実Writer初期化・Plan保存と、実本文ReaderからPortfolioへの接続試験はWorkbenchの既存ITが所有する。AM自身は認証・現在版・取消・解放不明の拒否を検証する。登録時のPROJECT_CONTEXTとManifestの三Identity照合は現役の登録条件であり、DM Parser／Filesystem ObserverとCM Manifestへの実依存は維持する。EM型への結合と、この登録保証に必要な依存を混同しない。
+実Writer初期化・Plan保存と、実本文ReaderからPortfolioへの接続試験はWorkbenchの既存ITが所有する。AM自身は認証・現在版・取消・解放不明の拒否を検証する。登録の条件は「Manifestがあり読めて、そのRepository IDが要求のIDと一致すること」だけである（判断H13）。Manifestの読取り・検査はServerが構成モデルで行い、AMは呼出し側の観測が返す宣言のIDを照合する。PROJECT_CONTEXT.mdの解析とProject ID・Repository Roleとの照合は登録条件から外した（文書の整合はCheckerの責務）。AMの本番依存はlockだけであり、構成モデル・文書モデルへ依存しない。
 
 ## 3モデル分離への接続 — 2026-11-12
 
 当時の配置・公開数・保存領域の比較であり、現行の公開契約は[公開境界](#public-surface-closure)を参照する。
 
-AMの公開集合は30関数・27型（FilesystemStoreRootの正本移管による1型追加）とする。AMのFilesystemStoreRoot・Host Root初期化・管理状態の所在はAM自身が正本となる。MCP／WorkbenchはAMの型を参照し、旧DMの汎用Root Factory／Lock Helperを経由しない。構成モデルの私有config Rootとは交換しない。認証・認可・Lock・元失敗情報は不変更で、Project Contextを読むConsumerはManifest全文でなく文書モデルへ3期待Identityを投影する。
+当時のAMの公開集合は30関数・27型（FilesystemStoreRootの正本移管による1型追加を含む）だった。`AuthorizedRepository`・`RepositoryAccessCollectionResult`は、呼出し側が読んだManifestの型を型引数で受け取る。AMのFilesystemStoreRoot・Host Root初期化・管理状態の所在はAM自身が正本となる。MCP／WorkbenchはAMの型を参照し、旧DMの汎用Root Factory／Lock Helperを経由しない。構成モデルの私有config Rootとは交換しない。認証・認可・Lock・元失敗情報は不変更で、Project Contextを読むConsumerはManifest全文でなく文書モデルへ3期待Identityを投影する。
 
 移管後の限定回帰・独立確認は実施中であり、全体回帰・実AI・Docker・過去保持物の操作を今回の確認へ含めない。保存Schema・Path・Lock・既存の公開失敗情報を変更したとは扱わない。
 
 ## 内部保存容量制限の撤去 — 2026-11-12
 
-管理状態の正本・pending・replaceの16／17MiB固定上限と、User・Role・資格発行・交換・初期化の容量予約を撤去した。登録時のmanifest／PROJECT_CONTEXTの1MiB上限も撤去する。容量だけによる拒否理由を残さず、元操作・現在認可・Schema・Revision・Hash・Lock・実体・保存／読戻し・Secret提示の条件は維持する。HTTP・MCP・CLIの受信上限は今回変更しない。通常の蓄積を異常にせず、OS／Node.jsのメモリ不足やI/O失敗を成功に読み替えない。詳細は[管理状態とAPI](02_Management_State_and_API.md)を正本とする。
+管理状態の正本・pending・replaceの16／17MiB固定上限と、User・Role・資格発行・交換・初期化の容量予約を撤去した。登録時のmanifest／PROJECT_CONTEXTの1MiB上限も撤去した（現在、AMは登録時に固定Fileを読まない）。容量だけによる拒否理由を残さず、元操作・現在認可・Schema・Revision・Hash・Lock・実体・保存／読戻し・Secret提示の条件は維持する。HTTP・MCP・CLIの受信上限は今回変更しない。通常の蓄積を異常にせず、OS／Node.jsのメモリ不足やI/O失敗を成功に読み替えない。詳細は[管理状態とAPI](02_Management_State_and_API.md)を正本とする。
 
 <a id="public-surface-closure"></a>
 
@@ -66,12 +66,14 @@ Role形式検査は既存permission/validationの`isAccessRole`を共用し、au
 | `checkSharedRepositoryRegistration` | 外部照会前のServer内部向け事前判定。非秘密の可否・改訂競合のみを返し、許可でも保存時の再認可と改訂照合を省略しない。同改訂の準備時に限り既存の短命材料を確認・清掃する |
 | `readCurrentAccess`、`readManagementState` | `CurrentAccessOutcome`／`ManagementReadOutcome`。種類外情報・内部Bindingを除外 |
 | `evaluateManagementPermission` | 固定Role分担と操作別の管理可否 |
-| `readSharedAccessCandidates`、`resolveSharedAccessDirectories`、`resolveSharedAccessCollection` | 本人と登録の照合、Gitホストで確認済みの対象のディレクトリと集合。外部DTOではない |
+| `readSharedAccessCandidates`、`resolveSharedAccessDirectories`、`resolveSharedAccessCollection` | 本人と登録の照合、Gitホストで確認済みの対象のディレクトリと集合。外部DTOではない。結果は[読取り結果の三形](02_Management_State_and_API.md#repository-read-result)にそろえる |
 | `onAccessStatePublication` | 同じProcess・同じ保存ルートで管理状態の置換を試みたあと、現在認可を再照合する合図を同期の購読者へ渡す。保存成功・認可・取消完了を示さず、保存内容や資格を搬送しない |
-
-購読表は、呼び出し側から渡された同じ保存ルートのオブジェクトを鍵にする。弱参照を使い、購読表が呼び出し側のルートの寿命を延ばさないようにする。パス名が同じ別のオブジェクトとは購読を共有しない。
 | `observeSharedExecutionBinding` | 開始済み実行の元の本人紐付けと登録を照合する。新しい要求の受付や本文の公開には使わない |
 | `initializeAdministratorFromHost`、`readHostInitializationState`、`resolveHostRootInput`、`readExistingHostRoot` | 外部本人確認による管理者設定と通常の保存先検証を分離する |
+| `observeSharedGitHubExecutionTarget` | 受付済みの試行が固定した元のGitHub連携とリポジトリ登録を、現在の管理状態で観測する。新しい要求の受付や本文の公開には使わない |
+| `updateGitHubAccountLink` | OAuthで確認済みのGitHubアカウントIDと連携IDを保存・解除する。トークンは受け取らない |
+
+購読表は、呼び出し側から渡された同じ保存ルートのオブジェクトを鍵にする。弱参照を使い、購読表が呼び出し側のルートの寿命を延ばさないようにする。パス名が同じ別のオブジェクトとは購読を共有しない。
 
 これは未ReleaseのPackage内部APIの破壊的整理を含むため、旧内部SymbolのRoot importを利用側・試験で同時に変更する。通信／保存Schemaの移行とは区別し、互換aliasを新設しない。Source移管の回帰結果と初回実Host／人間UATの未完了は別に追跡する。
 

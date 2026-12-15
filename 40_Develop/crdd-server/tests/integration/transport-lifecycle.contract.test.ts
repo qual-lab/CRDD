@@ -1,8 +1,8 @@
 /**
- * mcp:integration:transport-lifecycleの検証範囲を定義する。
+ * crdd-server:integration:transport-lifecycleの検証範囲を定義する。
  *
  * @packageDocumentation
- * @responsibility mcp:integration:transport-lifecycleが所有する検証責務を実行する。
+ * @responsibility crdd-server:integration:transport-lifecycleが所有する検証責務を実行する。
  * @trace EST-IT-001
  * @trace EST-IT-002
  * @level IT
@@ -177,7 +177,7 @@ test("SDK stdioは入力拒否とFactory失敗を改行終端し次要求を維�
     projectContext: {
       readPortfolio: async () => {
         reads += 1;
-        return { projects: [], retainedAsSourceOfTruth: false };
+        return { projects: [] };
       },
     },
   });

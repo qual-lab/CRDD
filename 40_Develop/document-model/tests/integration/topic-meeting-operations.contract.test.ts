@@ -1,8 +1,8 @@
 /**
- * project-operation:integration:topic-meeting-applicationの検証範囲を定義する。
+ * document-model:integration:topic-meeting-applicationの検証範囲を定義する。
  *
  * @packageDocumentation
- * @responsibility project-operation:integration:topic-meeting-applicationが宣言する検証責務と終了後条件を所有する。
+ * @responsibility document-model:integration:topic-meeting-applicationが宣言する検証責務と終了後条件を所有する。
  * @trace CPR-IT-010
  * @trace CPR-IT-011
  * @level IT
@@ -207,7 +207,7 @@ test("同Project Relationは集合整合と一意Ownerを保つ", () => {
  */
 test("公開CRUDは生成した種別だけを操作する", () => {
   const verified = path.resolve(import.meta.dirname, "../../../..");
-  const parent = path.join(verified, ".crdd", "tests");
+  const parent = path.join(verified, ".crdd-tmp", "tests");
   for (const directory of [path.dirname(parent), parent]) {
     try {
       const metadata = lstatSync(directory);
@@ -286,7 +286,6 @@ test("公開CRUDは生成した種別だけを操作する", () => {
       });
       assert.equal(updated.status, "completed");
       assert.equal(updated.reason, "record_updated");
-      assert.equal(updated.filesystemEffectCount, 1);
       assert.equal(operations.get(id)?.revision, 2);
       assert.equal(readFileSync(file, "utf8"), next);
       const conflict = operations.update({
@@ -296,7 +295,6 @@ test("公開CRUDは生成した種別だけを操作する", () => {
       });
       assert.equal(conflict.status, "blocked");
       assert.equal(conflict.reason, "record_revision_conflict");
-      assert.equal(conflict.filesystemEffectCount, 0);
       assert.equal(readFileSync(file, "utf8"), next);
       assert.equal(operations.get(id)?.revision, 2);
       const deletion = operations.inspectDeletion(id);
@@ -305,7 +303,6 @@ test("公開CRUDは生成した種別だけを操作する", () => {
       const deleted = operations.delete({ id });
       assert.equal(deleted.status, "completed");
       assert.equal(deleted.reason, "record_deleted");
-      assert.equal(deleted.filesystemEffectCount, 1);
       assert.equal(operations.get(id), null);
       assert.equal(operations.list({}).records.length, 0);
       assert.throws(() => lstatSync(path.dirname(file)), { code: "ENOENT" });
@@ -707,7 +704,6 @@ test("Topicを実在CHGへ昇格し状態・Relation・改訂を同時更新す�
     });
     assert.equal(missing.status, "blocked");
     assert.equal(missing.reason, "topic_promotion_target_not_found");
-    assert.equal(missing.filesystemEffectCount, 0);
 
     const changeDirectory = path.join(
       root,
@@ -766,8 +762,8 @@ test("Topicを実在CHGへ昇格し状態・Relation・改訂を同時更新す�
  */
 test("Topic／Meetingの更新前・更新後例外を入力不正やEffect 0へ丸めない", () => {
   const repositoryRoot = path.resolve(import.meta.dirname, "../../../..");
-  const testArea = path.join(repositoryRoot, ".crdd", "tests");
-  for (const directory of [path.join(repositoryRoot, ".crdd"), testArea]) {
+  const testArea = path.join(repositoryRoot, ".crdd-tmp", "tests");
+  for (const directory of [path.join(repositoryRoot, ".crdd-tmp"), testArea]) {
     if (existsSync(directory)) {
       const entry = lstatSync(directory);
       assert.equal(entry.isSymbolicLink(), false);
@@ -848,20 +844,12 @@ test("Topic／Meetingの更新前・更新後例外を入力不正やEffect 0へ
         outcomeId: "OUT-999",
       });
       assert.deepEqual(
-        [
-          invalidPromotion.status,
-          invalidPromotion.reason,
-          invalidPromotion.filesystemEffectCount,
-        ],
-        ["blocked", "topic_promotion_invalid", 0],
+        [invalidPromotion.status, invalidPromotion.reason],
+        ["blocked", "topic_promotion_invalid"],
       );
       assert.deepEqual(
-        [
-          invalidOutcome.status,
-          invalidOutcome.reason,
-          invalidOutcome.filesystemEffectCount,
-        ],
-        ["blocked", "meeting_outcome_invalid", 0],
+        [invalidOutcome.status, invalidOutcome.reason],
+        ["blocked", "meeting_outcome_invalid"],
       );
       assert.equal(updateCalls, 0);
       assert.throws(
@@ -985,8 +973,8 @@ test("Outcome移管先不存在と未処置Outcomeを残すCloseをEffect 0で�
       closeMeeting: false,
     });
     assert.deepEqual(
-      [absent.status, absent.reason, absent.filesystemEffectCount],
-      ["blocked", "meeting_outcome_target_not_found", 0],
+      [absent.status, absent.reason],
+      ["blocked", "meeting_outcome_target_not_found"],
     );
     const prematureClose = application.treatMeetingOutcome({
       meetingId: "MTG-000001",
@@ -1002,12 +990,8 @@ test("Outcome移管先不存在と未処置Outcomeを残すCloseをEffect 0で�
       closeMeeting: true,
     });
     assert.deepEqual(
-      [
-        prematureClose.status,
-        prematureClose.reason,
-        prematureClose.filesystemEffectCount,
-      ],
-      ["blocked", "meeting_outcome_invalid", 0],
+      [prematureClose.status, prematureClose.reason],
+      ["blocked", "meeting_outcome_invalid"],
     );
     assert.equal(application.get("meeting", "MTG-000001")?.revision, 1);
 

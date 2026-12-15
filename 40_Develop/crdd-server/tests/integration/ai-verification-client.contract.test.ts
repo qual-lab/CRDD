@@ -9,17 +9,12 @@
  */
 import assert from "node:assert/strict";
 import childProcess, { spawn } from "node:child_process";
-import { EventEmitter } from "node:events";
-import fs from "node:fs";
+import { EventEmitter, once } from "node:events";
 import { createServer } from "node:http";
-import { stripTypeScriptTypes, syncBuiltinESMExports } from "node:module";
-import path from "node:path";
+import { syncBuiltinESMExports } from "node:module";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { runInNewContext } from "node:vm";
-import { parseUnambiguousJsonDocument } from "../../src/transport/parse-json.ts";
 import {
-  isVerificationAttemptRead,
   isVerificationAttemptWrite,
   isVerificationWorkspaceRead,
   projectVerificationTransportFailure,
@@ -39,7 +34,7 @@ import { createReadonlyVerificationTiming } from "../support/readonly-request-ti
  * @observation 返却値・例外と、このCaseが捕捉する要求／通知の記録。
  * @boundary 有限Process代役と実HTTP子。Provider・Docker・Repository操作なし。
  */
-test("IPC子は不正入力でもchannelを残さず終了する", async () => {
+test("Host Process: IPC子は不正入力でもchannelを残さず終了する", async () => {
   const repo = "/api/repositories/repository.fixture";
   const workspace = `${repo}/workspaces/84accd64-9b4a-4c35-9b0e-c21a662c5912`;
   assert.equal(isVerificationWorkspaceRead(`${workspace}/diff`), true);
@@ -154,105 +149,178 @@ test("IPC子は不正入力でもchannelを残さず終了する", async () => {
  * @trace ERB-IT-021
  * @stimulus 二件通知、受領前disconnect、型不正、JSON拒否、HTTP例外。
  * @oracle HTTP最大一回、元の固定結果と終了値、message/disconnect listener零。
- * @cleanup VMのPromiseをjoinする。実Processなし。
+ * @cleanup 専用子のexit・両パイプclose・IPC切断と合成Serverの終了を確認する。
  * @responsibility IPC子は二件目を実行せず拒否経路でも購読を解除する
  * @precondition 固定子の起動失敗、pipe、上限、終了値、期限、実loopback通信。
  * @observation 返却値・例外と、このCaseが捕捉する要求／通知の記録。
- * @boundary 有限Process代役と実HTTP子。Provider・Docker・Repository操作なし。
+ * @boundary 実IPC子と合成loopback。Provider・Docker・Repository操作なし。
  */
-test("IPC子は二件目を実行せず拒否経路でも購読を解除する", async () => {
-  const source = fs.readFileSync(
+test("Host Process: IPC子は二件目を実行せず拒否経路でも購読を解除する", async () => {
+  const client = fileURLToPath(
     new URL("../support/ai-verification-client.ts", import.meta.url),
-    "utf8",
   );
-  const body = stripTypeScriptTypes(
-    `(async()=>{${source.slice(source.indexOf("let startedAt ="))}})()`,
+  const observation = new URL(
+    "../fixtures/ai-verification-client-observation.ts",
+    import.meta.url,
   );
-  for (const scenario of [
-    "double",
-    "disconnect",
-    "invalid-type",
-    "invalid-json",
-    "http-failure",
-  ]) {
-    let requests = 0;
-    let disconnects = 0;
-    const output: string[] = [];
-    const subscriptions = new Map<string, unknown>();
-    let subscribed = 0;
-    const fake = Object.assign(new EventEmitter(), {
-      connected: true,
-      send: () => true,
-      stdout: { write: (text: string) => output.push(text) },
-      exitCode: 0,
-      disconnect: () => {},
+  let requests = 0;
+  let dropConnection = false;
+  const server = createServer((_request, response) => {
+    requests++;
+    if (dropConnection) response.destroy();
+    else response.end("synthetic");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address === "object");
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+    const input = JSON.stringify({
+      baseUrl,
+      route: "/api/session",
+      write: null,
     });
-    fake.disconnect = () => {
-      disconnects++;
-      fake.connected = false;
-      fake.emit("disconnect");
-    };
-    const execution = runInNewContext(body, {
-      Buffer,
-      Date,
-      Error,
-      URL,
-      process: fake,
-      parseUnambiguousJsonDocument,
-      projectVerificationTransportFailure,
-      isVerificationWorkspaceRead,
-      isVerificationAttemptRead,
-      isVerificationAttemptWrite,
-      subscribe: (name: string, callback: unknown) => {
-        assert.ok(
-          ["undici:request:create", "undici:client:sendHeaders"].includes(name),
+    for (const scenario of [
+      "double",
+      "disconnect",
+      "invalid-type",
+      "invalid-json",
+      "http-failure",
+    ]) {
+      const previousRequests = requests;
+      dropConnection = scenario === "http-failure";
+      const child = spawn(
+        process.execPath,
+        ["--import", observation.href, client],
+        {
+          env: {},
+          windowsHide: true,
+          stdio: ["ignore", "pipe", "pipe", "ipc"],
+        },
+      );
+      assert.ok(child.stdout && child.stderr);
+      let output = "";
+      let diagnostics = "";
+      let disconnects = 0;
+      child.stdout.on("data", (chunk) => {
+        output += chunk;
+      });
+      child.stderr.on("data", (chunk) => {
+        diagnostics += chunk;
+      });
+      child.on("disconnect", () => {
+        disconnects++;
+      });
+      // 親が先にIPCを切るケースでは、WindowsでChildProcess自身のcloseが
+      // 届かないことがある。exit・各パイプclose・IPC切断を個別に確認する。
+      const options = { signal: AbortSignal.timeout(7_000) };
+      const retired = Promise.all([
+        once(child, "exit", options),
+        once(child.stdout, "close", options),
+        once(child.stderr, "close", options),
+        once(child, "disconnect", options),
+      ]);
+      const closed =
+        scenario === "disconnect" ? null : once(child, "close", options);
+      const completion = Promise.all([retired, closed]);
+      void completion.catch(() => {});
+      const observationDeadline = once(options.signal, "abort").then(() => {
+        throw Error(`verification_client_observation_expired:${scenario}`);
+      });
+      void observationDeadline.catch(() => {});
+      const readiness = Promise.race([
+        once(child, "message", options),
+        retired.then(() => {
+          throw Error("verification_client_closed_before_waiting");
+        }),
+      ]);
+      let deadlineExpired = false;
+      const deadline = setTimeout(() => {
+        deadlineExpired = true;
+        child.kill();
+      }, 5_000);
+      try {
+        const [ready] = await readiness;
+        assert.equal(ready, "client_waiting", scenario);
+        const send = (message: string | Record<string, unknown>) =>
+          new Promise<void>((resolve, reject) => {
+            child.send(message, (error) => (error ? reject(error) : resolve()));
+          });
+        let sent: Promise<unknown> | undefined;
+        if (scenario === "disconnect") child.disconnect();
+        else if (scenario === "double") {
+          sent = Promise.all([send(input), send(input)]);
+        } else {
+          sent = send(
+            scenario === "invalid-type"
+              ? {}
+              : scenario === "invalid-json"
+                ? '{"route":"a","route":"b"}'
+                : input,
+          );
+        }
+        const [[[[code, signal]], close]] = await Promise.race([
+          Promise.all([completion, sent]),
+          observationDeadline,
+        ]);
+        const dispatched = scenario === "double" || scenario === "http-failure";
+        assert.equal(deadlineExpired, false, scenario);
+        assert.equal(requests - previousRequests, dispatched ? 1 : 0, scenario);
+        assert.deepEqual(
+          { code, signal },
+          {
+            code:
+              scenario === "double" ? 0 : scenario === "http-failure" ? 2 : 1,
+            signal: null,
+          },
+          scenario,
         );
-        assert.equal(subscriptions.has(name), false);
-        subscriptions.set(name, callback);
-        subscribed++;
-      },
-      unsubscribe: (name: string, callback: unknown) => {
-        if (subscriptions.has(name))
-          assert.equal(subscriptions.get(name), callback);
-        subscriptions.delete(name);
-      },
-      requestBounded: async () => {
-        requests++;
-        if (scenario === "http-failure") throw Error("synthetic-secret");
-        return { status: 200, location: null, body: "synthetic" };
-      },
-    });
-    if (scenario === "disconnect") fake.disconnect();
-    else {
-      const message =
-        scenario === "invalid-type"
-          ? {}
-          : scenario === "invalid-json"
-            ? '{"route":"a","route":"b"}'
-            : JSON.stringify({
-                baseUrl: "http://127.0.0.1:12345",
-                route: "/api/session",
-                write: null,
-              });
-      fake.emit("message", message);
-      if (scenario === "double") fake.emit("message", message);
+        if (close !== null) assert.deepEqual(close, [code, signal], scenario);
+        assert.equal(disconnects, 1, scenario);
+        assert.equal(child.connected, false, scenario);
+        assert.deepEqual(
+          JSON.parse(diagnostics),
+          {
+            subscriptions: dispatched ? [1, 1] : [0, 0],
+            unexpectedSubscriptions: 0,
+            mismatchedUnsubscriptions: 0,
+            activeSubscriptions: 0,
+            activeChannels: 0,
+            messageListeners: 0,
+            disconnectListeners: 0,
+            connected: false,
+          },
+          scenario,
+        );
+        const frame = JSON.parse(output);
+        if (scenario === "double") {
+          assert.equal(frame.status, 200);
+          assert.equal(frame.body, "synthetic");
+          assert.equal(frame.failure, null);
+        } else {
+          assert.equal(frame.status, null);
+          assert.equal(frame.body, null);
+          if (scenario === "http-failure") {
+            assert.equal(
+              frame.failure?.reason,
+              "workbench_verification_transport_failed",
+            );
+            assert.equal(frame.failure?.failureClass, "headers_unobserved");
+          } else assert.equal(frame.failure, null);
+        }
+      } finally {
+        try {
+          if (child.connected) child.disconnect();
+          await retired;
+        } finally {
+          clearTimeout(deadline);
+        }
+      }
     }
-    await execution;
-    assert.equal(
-      requests,
-      ["double", "http-failure"].includes(scenario) ? 1 : 0,
-    );
-    assert.equal(output.length, 1);
-    assert.equal(output[0]?.includes("synthetic-secret"), false);
-    assert.equal(fake.exitCode, scenario === "double" ? 0 : 1);
-    assert.equal(fake.connected, false);
-    assert.equal(disconnects, 1);
-    assert.equal(fake.listenerCount("message"), 0);
-    assert.equal(fake.listenerCount("disconnect"), 0);
-    assert.equal(subscriptions.size, 0);
-    assert.equal(
-      subscribed,
-      ["double", "http-failure"].includes(scenario) ? 2 : 0,
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
     );
   }
 });
@@ -268,7 +336,7 @@ test("IPC子は二件目を実行せず拒否経路でも購読を解除する",
  * @observation 返却値・例外と、このCaseが捕捉する要求／通知の記録。
  * @oracle HTTP送出時計はServer受信前のevent loop待ちを区別するという条件をassertionで判定する。
  */
-test("HTTP送出時計はServer受信前のevent loop待ちを区別する", async () => {
+test("Host Process: HTTP送出時計はServer受信前のevent loop待ちを区別する", async () => {
   const server = createServer((_request, response) =>
     response.end("synthetic"),
   );
@@ -327,7 +395,7 @@ test("HTTP送出時計はServer受信前のevent loop待ちを区別する", asy
  * @observation 返却値・例外と、このCaseが捕捉する要求／通知の記録。
  * @boundary 有限Process代役と実HTTP子。Provider・Docker・Repository操作なし。
  */
-test("IPC入力は親22秒停止中にも子のHTTP完了を妨げない", async () => {
+test("Host Process: IPC入力は親22秒停止中にも子のHTTP完了を妨げない", async () => {
   const original = childProcess.spawn;
   const server = original(
     process.execPath,
@@ -403,29 +471,19 @@ test("IPC入力は親22秒停止中にも子のHTTP完了を妨げない", async
 });
 
 /**
- * 正式親処理を有限Processで駆動し、成功値と終了条件の反例を確認する。
+ * 正式な親関数を呼び、有限の子Processで成功値と終了条件の反例を確認する。
  * @trace ERB-IT-021
  * @precondition 固定spawnとTimerだけ代役にし、正式の解析・診断を使用する。
  * @stimulus 正常、終了値不一致、重複key、過大出力、pipe故障、close欠測。
  * @observation 子への入力、kill回数、close待機、返却又は固定失敗。
  * @oracle closeなしの成功0、kill最大1、秘密本文・stderrの診断流出0。
- * @cleanup 全有限TimerとPromiseを完了し実Processを作らない。
+ * @cleanup 全有限TimerとPromiseを完了し、置換したNodeの関数を各ケースで復元する。実Processは作らない。
  * @responsibility HTTP子は結果frameと実closeを共同確認し異常を有限分類する
  * @boundary 有限Process代役と実HTTP子。Provider・Docker・Repository操作なし。
  */
 test("HTTP子は結果frameと実closeを共同確認し異常を有限分類する", async () => {
-  const source = fs.readFileSync(
-    new URL("../support/ai-verification-http.ts", import.meta.url),
-    "utf8",
-  );
-  const start = source.indexOf("export async function requestInChild(");
-  const end = source.indexOf("\n/**", start);
-  assert.ok(start > 0 && end > start);
-  const body = stripTypeScriptTypes(
-    source
-      .slice(start, end)
-      .replace("export async", "async")
-      .replaceAll("import.meta.dirname", '"fixed-script-directory"'),
+  const clientScript = fileURLToPath(
+    new URL("../support/ai-verification-client.ts", import.meta.url),
   );
   const scenarios = [
     "success",
@@ -495,7 +553,7 @@ test("HTTP子は結果frameと実closeを共同確認し異常を有限分類す
     const scheduledDeadlines: number[] = [];
     let kills = 0;
     let input = "";
-    let spawned = 0;
+    const invocations: Parameters<typeof spawn>[] = [];
     child.kill = () => {
       kills++;
       if (scenario === "late-close")
@@ -527,58 +585,38 @@ test("HTTP子は結果frameと実closeを共同確認し異常を有限分類す
         completedAt: 3,
       },
     };
-    const invoke = runInNewContext(`${body}\nrequestInChild`, {
-      URL,
-      Buffer,
-      Error,
-      path,
-      process: { execPath: "fixed-node" },
-      CLIENT_PROCESS_TIMEOUT_MS: 20_000,
-      isVerificationWorkspaceRead,
-      isVerificationAttemptRead,
-      isVerificationAttemptWrite,
-      CLIENT_PROCESS_CLOSE_TIMEOUT_MS: 2_000,
-      CLIENT_OUTPUT_MAX_BYTES: 6 * 1024 * 1024 + 4096,
-      parseUnambiguousJsonDocument,
-      projectVerificationTransportFailure,
-      Date: scenario === "parent-clock-behind" ? { now: () => 2 } : Date,
-      setTimeout: (callback: () => void, ms: number) => {
+    const originalSpawn = childProcess.spawn;
+    const originalSetTimeout = globalThis.setTimeout;
+    const originalClearTimeout = globalThis.clearTimeout;
+    const originalNow = Date.now;
+    let rejectFixture!: (reason: unknown) => void;
+    const fixtureFailure = new Promise<never>((_, reject) => {
+      rejectFixture = reject;
+    });
+    const fixtureDeadline = originalSetTimeout(
+      () => rejectFixture(new Error(`fixture_parent_unsettled:${scenario}`)),
+      2_000,
+    );
+    try {
+      if (scenario === "parent-clock-behind") Date.now = () => 2;
+      globalThis.setTimeout = ((callback: () => void, ms: number) => {
         scheduledDeadlines.push(ms);
         timers.set(ms, () => {
           timers.delete(ms);
           callback();
         });
         return ms;
-      },
-      clearTimeout: (id: number) => timers.delete(id),
-      spawn: (
-        exe: string,
-        args: string[],
-        options: {
-          env: object;
-          shell: boolean;
-          windowsHide: boolean;
-          stdio: string[];
-        },
-      ) => {
-        spawned++;
-        assert.equal(exe, "fixed-node");
-        assert.ok(args[0]);
-        assert.equal(path.basename(args[0]), "ai-verification-client.ts");
-        assert.equal(JSON.stringify(options.env), "{}");
-        assert.equal(options.shell, false);
-        assert.equal(options.windowsHide, true);
-        assert.deepEqual(Array.from(options.stdio), [
-          "ignore",
-          "pipe",
-          "pipe",
-          "ipc",
-        ]);
+      }) as unknown as typeof setTimeout;
+      globalThis.clearTimeout = (id) => {
+        if (typeof id === "number") timers.delete(id);
+      };
+      childProcess.spawn = ((...args: Parameters<typeof spawn>) => {
+        invocations.push(args);
         if (scenario === "spawn-throw") throw Error("synthetic-secret");
         child.send = (value: string, callback) => {
           input = value;
           if (scenario === "send-throw") throw Error("synthetic-secret");
-          queueMicrotask(() => {
+          const deliver = () => {
             if (scenario === "late-callback-error") {
               child.stdout.emit("data", Buffer.from(JSON.stringify(frame)));
               child.emit("close", 0, null);
@@ -690,144 +728,171 @@ test("HTTP子は結果frameと実closeを共同確認し異常を有限分類す
                   scenario === "signal" ? "SIGTERM" : null,
                 );
             }
+          };
+          queueMicrotask(() => {
+            try {
+              deliver();
+            } catch (error) {
+              rejectFixture(error);
+            }
           });
           return scenario !== "backpressure";
         };
         return child;
-      },
-    }) as typeof requestInChild;
-    const operation = invoke(
-      "http://127.0.0.1:1234/",
-      route,
-      isVerificationAttemptWrite(route)
-        ? { actionToken: "synthetic-token", body: {} }
-        : undefined,
-      (timing) => {
-        observations.push({ timing, closed: closeObserved });
-        throw Error("clock-only");
-      },
-    );
-    let settled = 0;
-    void operation.then(
-      () => {
-        settled++;
-      },
-      () => {
-        settled++;
-      },
-    );
-    if (scenario === "deferred-close") {
-      try {
-        await new Promise<void>((resolve) => setImmediate(resolve));
-        assert.equal(frameDelivered, true);
-        assert.equal(closeObserved, false);
-        assert.equal(settled, 0);
-        assert.equal(observations.length, 0);
-        assert.ok(deferred.close);
-      } finally {
-        deferred.close?.();
-      }
-    }
-    assert.equal(
-      scheduledDeadlines.includes(
-        isVerificationWorkspaceRead(route) ? 65_000 : 20_000,
-      ),
-      scenario !== "spawn-throw",
-    );
-    if (
-      [
-        "success",
-        "parent-clock-behind",
-        "deferred-close",
-        "late-close",
-        "backpressure",
-        "late-callback-error",
-      ].includes(scenario)
-    )
-      assert.equal((await operation).status, 202);
-    else
-      await assert.rejects(operation, (error: unknown) => {
-        assert.ok(error instanceof Error);
-        assert.equal(
-          error.message,
-          scenario === "failure-two"
-            ? "workbench_verification_transport_failed"
-            : scenario === "cleanup-unknown" ||
-                scenario === "late-close-unknown"
-              ? "workbench_verification_client_process_cleanup_unknown"
-              : "workbench_verification_client_process_failed",
-        );
-        assert.equal(
-          JSON.stringify(projectVerificationTransportFailure(error)).includes(
-            "synthetic-secret",
-          ),
-          false,
-        );
-        const diagnostic = projectVerificationTransportFailure(error);
-        if (scenario !== "failure-two") {
-          assert.ok(diagnostic?.clientProcess, scenario);
-          assert.equal(
-            diagnostic.clientProcess.terminationRequested,
-            kills > 0,
-            scenario,
-          );
-        }
-        if (scenario === "stderr-warning") {
-          assert.equal(diagnostic?.clientProcess?.stage, "stderr");
-          assert.equal(diagnostic?.clientProcess?.exitCode, 0);
-          assert.equal(diagnostic?.clientProcess?.stderrBytes, 16);
-          assert.equal(diagnostic?.clientProcess?.signal, null);
-        }
-        if (scenario === "late-close-unknown") {
-          assert.equal(closeObserved, false);
-          assert.equal(kills, 1);
-          assert.equal(diagnostic?.clientProcess?.stage, "deadline");
-          const beforeClose = JSON.stringify(diagnostic);
-          child.emit("close", null, "SIGKILL");
-          assert.equal(
-            JSON.stringify(projectVerificationTransportFailure(error)),
-            beforeClose,
-          );
-          assert.equal(observations.length, 0);
-        }
-        return true;
-      });
-    assert.equal(spawned, 1);
-    if (scenario === "parent-clock-behind" || scenario === "deferred-close") {
-      assert.equal(settled, 1);
-      assert.equal(observations.length, 1);
-      assert.equal(observations[0]?.closed, true);
-      assert.equal(observations[0]?.timing.completedAt, 3);
-      if (scenario === "parent-clock-behind") {
-        assert.equal(observations[0]?.timing.closedAt, 2);
-        const timing = createReadonlyVerificationTiming();
-        try {
-          timing.client(observations[0].timing);
-          if (isVerificationWorkspaceRead(route)) {
-            // 読取りsummaryの対象外経路を新たに収集しない。
-            assert.deepEqual(timing.snapshot().clients, []);
-          } else {
-            assert.equal(timing.snapshot().clients[0]?.closedAt, 2);
-            assert.equal(timing.snapshot().clients[0]?.completedAt, 3);
-          }
-        } finally {
-          timing.dispose();
-        }
-      }
-      child.emit("close", 0, null);
-      await new Promise<void>((resolve) => setImmediate(resolve));
-      assert.equal(settled, 1);
-      assert.equal(observations.length, 1);
-    }
-    assert.ok(kills <= 1);
-    assert.equal(timers.size, 0, scenario);
-    if (input)
-      assert.deepEqual(
-        JSON.parse(input).write,
+      }) as unknown as typeof spawn;
+      syncBuiltinESMExports();
+      const request = requestInChild(
+        "http://127.0.0.1:1234/",
+        route,
         isVerificationAttemptWrite(route)
           ? { actionToken: "synthetic-token", body: {} }
-          : null,
+          : undefined,
+        (timing) => {
+          observations.push({ timing, closed: closeObserved });
+          throw Error("clock-only");
+        },
       );
+      const operation = Promise.race([request, fixtureFailure]);
+      let settled = 0;
+      void operation.then(
+        () => {
+          settled++;
+        },
+        () => {
+          settled++;
+        },
+      );
+      if (scenario === "deferred-close") {
+        try {
+          await new Promise<void>((resolve) => setImmediate(resolve));
+          assert.equal(frameDelivered, true);
+          assert.equal(closeObserved, false);
+          assert.equal(settled, 0);
+          assert.equal(observations.length, 0);
+          assert.ok(deferred.close);
+        } finally {
+          deferred.close?.();
+        }
+      }
+      assert.equal(
+        scheduledDeadlines.includes(
+          isVerificationWorkspaceRead(route) ? 65_000 : 20_000,
+        ),
+        scenario !== "spawn-throw",
+      );
+      if (
+        [
+          "success",
+          "parent-clock-behind",
+          "deferred-close",
+          "late-close",
+          "backpressure",
+          "late-callback-error",
+        ].includes(scenario)
+      )
+        assert.equal((await operation).status, 202);
+      else
+        await assert.rejects(operation, (error: unknown) => {
+          assert.ok(error instanceof Error);
+          assert.equal(
+            error.message,
+            scenario === "failure-two"
+              ? "workbench_verification_transport_failed"
+              : scenario === "cleanup-unknown" ||
+                  scenario === "late-close-unknown"
+                ? "workbench_verification_client_process_cleanup_unknown"
+                : "workbench_verification_client_process_failed",
+          );
+          assert.equal(
+            JSON.stringify(projectVerificationTransportFailure(error)).includes(
+              "synthetic-secret",
+            ),
+            false,
+          );
+          const diagnostic = projectVerificationTransportFailure(error);
+          if (scenario !== "failure-two") {
+            assert.ok(diagnostic?.clientProcess, scenario);
+            assert.equal(
+              diagnostic.clientProcess.terminationRequested,
+              kills > 0,
+              scenario,
+            );
+          }
+          if (scenario === "stderr-warning") {
+            assert.equal(diagnostic?.clientProcess?.stage, "stderr");
+            assert.equal(diagnostic?.clientProcess?.exitCode, 0);
+            assert.equal(diagnostic?.clientProcess?.stderrBytes, 16);
+            assert.equal(diagnostic?.clientProcess?.signal, null);
+          }
+          if (scenario === "late-close-unknown") {
+            assert.equal(closeObserved, false);
+            assert.equal(kills, 1);
+            assert.equal(diagnostic?.clientProcess?.stage, "deadline");
+            const beforeClose = JSON.stringify(diagnostic);
+            child.emit("close", null, "SIGKILL");
+            assert.equal(
+              JSON.stringify(projectVerificationTransportFailure(error)),
+              beforeClose,
+            );
+            assert.equal(observations.length, 0);
+          }
+          return true;
+        });
+      assert.deepEqual(invocations, [
+        [
+          process.execPath,
+          [clientScript],
+          {
+            env: {},
+            shell: false,
+            windowsHide: true,
+            stdio: ["ignore", "pipe", "pipe", "ipc"],
+          },
+        ],
+      ]);
+      if (scenario === "parent-clock-behind" || scenario === "deferred-close") {
+        assert.equal(settled, 1);
+        assert.equal(observations.length, 1);
+        assert.equal(observations[0]?.closed, true);
+        assert.equal(observations[0]?.timing.completedAt, 3);
+        if (scenario === "parent-clock-behind") {
+          assert.equal(observations[0]?.timing.closedAt, 2);
+          const timing = createReadonlyVerificationTiming();
+          try {
+            timing.client(observations[0].timing);
+            if (isVerificationWorkspaceRead(route)) {
+              // 読取りsummaryの対象外経路を新たに収集しない。
+              assert.deepEqual(timing.snapshot().clients, []);
+            } else {
+              assert.equal(timing.snapshot().clients[0]?.closedAt, 2);
+              assert.equal(timing.snapshot().clients[0]?.completedAt, 3);
+            }
+          } finally {
+            timing.dispose();
+          }
+        }
+        child.emit("close", 0, null);
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        assert.equal(settled, 1);
+        assert.equal(observations.length, 1);
+      }
+      assert.ok(kills <= 1);
+      assert.equal(timers.size, 0, scenario);
+      if (input)
+        assert.deepEqual(
+          JSON.parse(input).write,
+          isVerificationAttemptWrite(route)
+            ? { actionToken: "synthetic-token", body: {} }
+            : null,
+        );
+    } finally {
+      originalClearTimeout(fixtureDeadline);
+      childProcess.spawn = originalSpawn;
+      syncBuiltinESMExports();
+      globalThis.setTimeout = originalSetTimeout;
+      globalThis.clearTimeout = originalClearTimeout;
+      Date.now = originalNow;
+    }
   }
 });
 
@@ -842,7 +907,7 @@ test("HTTP子は結果frameと実closeを共同確認し異常を有限分類す
  * @responsibility 実HTTP子は通常・切断・15秒期限を区別して終了する
  * @boundary 有限Process代役と実HTTP子。Provider・Docker・Repository操作なし。
  */
-test("実HTTP子は通常・切断・15秒期限を区別して終了する", async () => {
+test("Host Process: 実HTTP子は通常・切断・15秒期限を区別して終了する", async () => {
   let mode = "normal";
   let requests = 0;
   let slowResponse: ReturnType<typeof setTimeout> | undefined;

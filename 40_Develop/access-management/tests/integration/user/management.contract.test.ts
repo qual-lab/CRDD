@@ -112,6 +112,7 @@ test("管理readは利用者と登録済みリポジトリの現在一覧だけ�
     f.state.registeredRepositories.push({
       repositoryId: id,
       repositoryRoot: root,
+      repositoryRegistrationId: crypto.randomUUID(),
       hostedRepository: observeFixtureDirectory(root).hostedRepository,
       repositoryBindingId: `binding-${createHash("sha256").update(`${id}\n${normalized}`).digest("hex").slice(0, 32)}`,
     });

@@ -14,6 +14,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { readStableFileSnapshot } from "../../src/storage/store.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 /**
  * temporaryFileのTest準備責務を実行する。
@@ -28,12 +29,14 @@ import { readStableFileSnapshot } from "../../src/storage/store.ts";
  * @boundary RDL-IT-001=Direct Boundary: configuration-model Test Source→対象契約
  */
 function temporaryFile(bytes: Buffer) {
-  const base = path.resolve(import.meta.dirname, "../../../../.crdd");
-  fs.mkdirSync(base, { recursive: true });
-  const root = fs.mkdtempSync(path.join(base, "crdd-file-snapshot-"));
+  // 試験領域は実体を確かめた`.crdd-tmp/tests`の直下にだけ作り、同じ実体だけを片付ける。
+  // 親の差替え（`root`の改名）も試験領域の中で起きるよう、Fileは一段下に置く。
+  const area = createRepositoryTestDirectory("crdd-file-snapshot-");
+  const root = path.join(area.path, "parent");
+  fs.mkdirSync(root);
   const file = path.join(root, "artifact.exe");
   fs.writeFileSync(file, bytes);
-  return { root, file };
+  return { root, file, cleanup: area.cleanup };
 }
 
 /**
@@ -57,8 +60,8 @@ test("file snapshotは旧容量境界を超える内容も同一fdから読む",
     assert.equal(snapshot.identity.size, 4096n);
     assert.equal(readStableFileSnapshot(oversized.file).bytes.length, 4097);
   } finally {
-    fs.rmSync(exact.root, { recursive: true, force: true });
-    fs.rmSync(oversized.root, { recursive: true, force: true });
+    exact.cleanup();
+    oversized.cleanup();
   }
 });
 
@@ -108,7 +111,7 @@ test("file snapshotは読取り中growthとtruncateを拒否する", () => {
       );
     } finally {
       fs.readSync = originalReadSync;
-      fs.rmSync(value.root, { recursive: true, force: true });
+      value.cleanup();
     }
   }
 });
@@ -166,8 +169,7 @@ test("file snapshotは同長leaf replacementとparent replacementを拒否する
       );
     } finally {
       fs.readSync = originalReadSync;
-      fs.rmSync(value.root, { recursive: true, force: true });
-      fs.rmSync(`${value.root}.old`, { recursive: true, force: true });
+      value.cleanup();
     }
   }
 });

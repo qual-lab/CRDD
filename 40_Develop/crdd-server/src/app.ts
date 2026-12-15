@@ -13,7 +13,7 @@
  * @trace ARCH-000015
  * @trace ARCH-000017
  * @boundary CLI配下の内部起動とloopback HTTP・既存専門Ownerの構成境界。
- * @effect localhost Listenerを開始・終了し、承認済みBrand Assetを読取る。
+ * @effect localhost Listenerを開始・終了し、起動側が所在を渡した画面配布物とBrand Assetを読取る。
  * @security 外部Bind、任意Filesystem参照、Force Pushおよび未確認公開を許可せず、Credential管理は検証済み管理Contextの注入時だけ許可する。
  */
 
@@ -25,6 +25,7 @@ import type {
   ServerResponse,
 } from "node:http";
 import path from "node:path";
+import { Writable } from "node:stream";
 import {
   acceptInvitation,
   type FilesystemStoreRoot,
@@ -37,14 +38,13 @@ import {
   getRepository,
   resolveVerifiedRepositoryRootFromWorkingDirectory,
 } from "@qual-lab/crdd-version-control";
+import { ConfiguredGitHosts } from "./git-host/configuration.ts";
 import {
   createGitHostConnections,
   type GitHostRuntime,
   gitHostConfigurationFailure,
-  openGitHostExecutionAccess,
   type ReadGitHost,
 } from "./git-host/host.ts";
-import { ConfiguredGitHosts } from "./git-host/configuration.ts";
 import {
   createWorkAttemptRuns,
   type WorkAttemptRuns,
@@ -54,7 +54,8 @@ import {
   captureWorkServerHost,
   identifyWorkServer,
   observeWorkServerOwner,
-} from "./service/attempt-owner.ts";
+} from "./service/cycle.ts";
+import { waitForWorkHistory } from "./service/history.ts";
 import { readLocalProjectContextDocument } from "./service/project-context.ts";
 import {
   createLocalWorkDispatchRepositories,
@@ -64,17 +65,18 @@ import {
   createSharedWorkObservationScope,
   type RepositoryScope,
 } from "./service/scope.ts";
+import { readMcpAccountSubject } from "./session/access.ts";
 import {
   type ClientSessionAccess,
   createClientSessionHandler,
 } from "./session/api-session.ts";
-import { configureLoginProviders } from "./session/login-providers.ts";
 import {
   type ConfiguredLoginProvider,
   createLogin,
   loginFailure,
   type PublicLoginProvider,
 } from "./session/login.ts";
+import { configureLoginProviders } from "./session/login-providers.ts";
 import type {
   EmbeddedMcpOAuthOptions,
   InspectMcpToken,
@@ -91,7 +93,7 @@ import {
   createApiApplication,
   createApiServer,
   createArtifactResourceHandler,
-  createExecutionActivityHandler,
+  createAiHistoryHandler,
   createExecutionDefinitionHandler,
   createJsonReply,
   createManagementSessionHandler,
@@ -109,12 +111,14 @@ import {
   type ReserveSharedBody,
   serveWorkbenchAsset,
   setResponseHeaders,
+  type WorkbenchAssetLocation,
   type WorkbenchHandle,
   type WorkbenchStartRequest,
 } from "./transport/http.ts";
+import { createOpenApiDocumentation } from "./transport/openapi.ts";
 
 const HOST = "127.0.0.1";
-const CONTRACT: WorkbenchHandle["contract"] = "crdd/workbench/v1";
+const CONTRACT: WorkbenchHandle["contract"] = "crdd/workbench";
 
 /** HTTP前段から個別処理へ渡す、要求内だけの接続情報。 */
 interface PreparedRequest {
@@ -141,7 +145,7 @@ type ServerShutdownHooks = Readonly<{
  *
  * @responsibility 固定表示Route、公式ロゴ、Token付きRepository操作および任意構成のCredential管理だけを127.0.0.1へ公開し、ListenerとConnectionの終了を所有する。
  * @trace ARCH-000012
- * @input requestにRepository内の作業Directoryと任意Portを受け取る。
+ * @input requestにRepository内の作業Directory、起動側が渡す画面配布物・ロゴの所在、任意Portを受け取る。
  * @returns 起動URL、Health URLおよび冪等な終了操作を持つHandleを返す。
  * @precondition workingDirectoryから検証済みRepository Rootを一意に解決できる。
  * @postcondition 成功時はloopback Listenerが一つ存在し、close後は所有Connectionを含めて終了する。
@@ -154,7 +158,11 @@ type ServerShutdownHooks = Readonly<{
  */
 export async function startWorkbench(
   request: WorkbenchStartRequest,
-  workAttemptRuns = createWorkAttemptRuns(),
+  workAttemptRuns = createWorkAttemptRuns({
+    ...(request.diagnosticOutput && {
+      diagnosticOutput: request.diagnosticOutput,
+    }),
+  }),
   shutdownHooks?: ServerShutdownHooks,
 ): Promise<WorkbenchHandle> {
   if (request.sharedAccessRoot !== undefined)
@@ -195,7 +203,9 @@ export async function startCrddServer(
     throw gitHostConfigurationFailure("git_hosts_configuration_required");
   return startOwnedHttpServer(
     http,
-    createWorkAttemptRuns(),
+    createWorkAttemptRuns({
+      ...(http.diagnosticOutput && { diagnosticOutput: http.diagnosticOutput }),
+    }),
     mcpOAuth,
     shutdownHooks,
   );
@@ -276,6 +286,8 @@ function inspectStartup(
 ) {
   const allowedStartFields = new Set([
     "workingDirectory",
+    "workbenchAssets",
+    "diagnosticOutput",
     "publicOrigin",
     "port",
     "apiDocumentation",
@@ -286,8 +298,24 @@ function inspectStartup(
     "sharedRepositoryRoots",
     "sharedSessionLimits",
   ]);
-  if (Object.keys(request).some((field) => !allowedStartFields.has(field)))
+  if (
+    Object.keys(request).some((field) => !allowedStartFields.has(field)) ||
+    (request.diagnosticOutput !== undefined &&
+      !(request.diagnosticOutput instanceof Writable))
+  )
     throw new Error("workbench_configuration_invalid");
+  // 画面の配布物とロゴの所在は起動側が絶対パスで渡す。Serverは推測・補完しない。
+  const assets: unknown = request.workbenchAssets;
+  if (
+    typeof assets !== "object" ||
+    assets === null ||
+    Object.keys(assets).length !== 2 ||
+    !["clientDirectory", "logoFile"].every((field) => {
+      const value: unknown = Reflect.get(assets, field);
+      return typeof value === "string" && path.isAbsolute(value);
+    })
+  )
+    throw new Error("workbench_asset_location_unavailable");
   const publicOrigin = inspectServerPublicOrigin(
     request.publicOrigin,
     "workbench",
@@ -348,22 +376,11 @@ function inspectStartup(
   };
 }
 
-/** 固定の配布物を読む。欠落時は待受を開始しない。 @trace ARCH-000012 */
-async function readWorkbenchAssets() {
-  const logoPath = new URL(
-    "../../../04_UI/assets/brand/crdd-brand-icon-512x512.jpg",
-    import.meta.url,
-  );
-  const logo = await readFile(logoPath).catch(() => null);
+/** 起動側が渡した所在の配布物を読む。欠落時は待受を開始しない。 @trace ARCH-000012 */
+async function readWorkbenchAssets(location: WorkbenchAssetLocation) {
+  const logo = await readFile(location.logoFile).catch(() => null);
   if (logo === null) throw new Error("workbench_official_logo_unavailable");
-  const clientDistribution = path.join(
-    import.meta.dirname,
-    "..",
-    "..",
-    "workbench-ui",
-    "dist",
-    "client",
-  );
+  const clientDistribution = location.clientDirectory;
   const assets = await Promise.all([
     readFile(path.join(clientDistribution, "index.html")),
     readFile(path.join(clientDistribution, "workbench.css")),
@@ -397,7 +414,7 @@ async function startHttpServer(
     readGitHost,
     repositoryRoot,
   } = inspectStartup(request, mcpOAuth);
-  const assets = await readWorkbenchAssets();
+  const assets = await readWorkbenchAssets(request.workbenchAssets);
   const verification = getRepository(repositoryRoot);
   if (verification.status !== "completed")
     throw new Error("workbench_repository_root_invalid");
@@ -531,34 +548,16 @@ async function startHttpServer(
     };
   };
   /**
-   * 既存の起動Ownerと当該要求を単体表示受付へ接続する。
-   * @responsibility 起動済みの同じOwner・設定・表示状態を渡し、入力や状態を複製しない。
-   * @trace ARCH-000012
-   * @input 共通前段を終えた当該要求。
-   * @returns 表示受付の終了を待つPromise。
-   * @precondition HTTP Ownerが同じ要求の取消と終了を追跡している。
-   * @postcondition 受付が既存表示値を同じ参照から読む。
-   * @effect 既存表示受付を一回呼ぶ。
-   * @failure 既存受付の例外を外側HTTP Ownerへ伝播する。
-   * @invariant Owner・Session・設定を新設せず、Root公開APIを増やさない。
-   * @boundary 起動Compositionと単体表示受付。
-   * @security 資格・認可を新しい共有状態へ保存しない。
-   * @concurrency 同じ要求Promiseで表示受付の終了を待つ。
-   */
-  /**
-   * 表示・観測と静的配信、未知入力の固定処置を実行する。
-   * @responsibility 移管済み操作を二重実行せず、表示・観測と固定拒否を維持する。
+   * API以外の未登録経路で、Workbenchの静的配信か404を返す。
+   * @responsibility 登録済みの操作を実行せず、配布物の配信と未知Pathの固定拒否だけを行う。
    * @trace ARCH-000012
    * @input 当該要求の前段を完了した入力Context。
-   * @returns 表示・観測と応答の終了を待つPromise。
-   * @precondition 接続専用操作・共有GET等で応答済みの場合は呼ばれない。
-   * @postcondition 現行の表示・観測と未知Method／Pathの拒否を保持する。
-   * @effect 表示用Readerと既存AI Ownerの観測、GET通知の消費、HTTP応答が発生し得る。
-   * @failure 表示・観測の既存拒否を維持し、外側が予期しない例外を固定500へ変換する。
-   * @invariant fallbackの存在をRoute移行完了とは表示しない。
-   * @boundary Workbench受付と表示GET／HEAD・静的配信・固定拒否。
+   * @returns 応答の終了を待つPromise。
+   * @precondition 登録済みの経路と未登録のAPIはExpressの照合で処置済み。
+   * @postcondition 配布物の応答、または404（HEADは本文なし）。
+   * @effect HTTP応答だけ。
+   * @invariant API以外の未登録経路だけを受け、操作を実行しない。
    * @security 前段の当該要求資格だけを使用し、起動Rootへ暗黙に権限を補完しない。
-   * @concurrency 同じ要求SignalとOwner joinを継続し、遅延応答を現在の成功へ変換しない。
    */
   const handleFallback = async (context: PreparedRequest): Promise<void> => {
     const { response, method } = context;
@@ -633,6 +632,7 @@ async function startHttpServer(
           localRepositoryId: initialProjectContext?.repositoryId,
           capability: verification.capability,
           reserveSharedBody,
+          workAttemptRuns,
         }),
       ),
       ...shared?.routes,
@@ -651,9 +651,9 @@ async function startHttpServer(
       topicMeeting: transport.handleRequest(
         createTopicMeetingHandler({
           getOrigin,
+          actionToken,
           repositoryRoot,
           accessRoot,
-          localContext: initialProjectContext,
           readSession: readSharedSession,
           reserveSharedBody,
         }),
@@ -678,8 +678,8 @@ async function startHttpServer(
           readSession: readSharedSession,
         }),
       ),
-      executionActivity: transport.handleRequest(
-        createExecutionActivityHandler({
+      aiHistory: transport.handleRequest(
+        createAiHistoryHandler({
           getOrigin,
           repositoryRoot,
           accessRoot,
@@ -694,9 +694,7 @@ async function startHttpServer(
   );
   const documentation =
     request.apiDocumentation === true
-      ? await (
-          await import("./transport/openapi.ts")
-        ).createOpenApiDocumentation()
+      ? await createOpenApiDocumentation()
       : undefined;
   let draining = false;
   server.on("request", (incoming, response) => {
@@ -762,6 +760,9 @@ async function startHttpServer(
         attemptsClosed,
         stdioClosed,
       ]);
+      // 受け付けた要求がすべて終わった後に操作の履歴の追記を待ち、その後に記録失敗の診断の購読を止める。
+      await waitForWorkHistory();
+      workAttemptRuns.stopHistoryDiagnostics?.();
       closingListener = true;
       if (server.listening || !listenerLost) await transport.close();
       if (listenerLost) throw Error("workbench_listener_lost");
@@ -784,7 +785,10 @@ async function startHttpServer(
   server.on("error", stopAfterListenerLoss);
   server.on("close", stopAfterListenerLoss);
   const launchOwner = identifyWorkServer(hostId, address);
-  workAttemptRuns.bindListener?.(listenerIsCurrent, launchOwner);
+  workAttemptRuns.bindListener?.(listenerIsCurrent, launchOwner, {
+    readGitHost,
+    repositoryScope,
+  });
   shutdownHooks?.bindListener?.(listenerIsCurrent);
   // 保存の整理を許すのは起動済みServerだけ。要求や観測スコープ自体には許可を持たせない。
   if (readMaintenanceScope)
@@ -817,12 +821,11 @@ async function startHttpServer(
               ),
           },
         }),
-        ...(process.platform === "win32" && {
-          observe: async (pid) =>
-            (
-              await import("@qual-lab/crdd-coordinator")
-            ).observeExecutionProcess(pid),
-        }),
+        // 観測できないOSではnullを返し、中断を確定しない。
+        observe: async (pid) =>
+          (await import("@qual-lab/crdd-coordinator")).observeExecutionProcess(
+            pid,
+          ),
       },
     );
   return Object.freeze({
@@ -879,6 +882,7 @@ async function createSharedTransport({
     | import("./session/session.ts").SharedSessionLimits
     | undefined;
 }>): Promise<SharedTransport> {
+  // 単体HTTPの起動では共有OAuthのモジュールと依存を読み込まない。
   const [
     {
       createMcpIntrospection,
@@ -891,11 +895,9 @@ async function createSharedTransport({
       verifyMcpBearer,
     },
     { createMcpOAuthStore },
-    { readMcpAccountSubject },
   ] = await Promise.all([
     import("./session/mcp-oauth.ts"),
     import("./session/mcp-oauth-store.ts"),
-    import("./session/access.ts"),
   ]);
   const gitHostingEnabled = gitRuntimes.length > 0;
   const oauthState = createMcpOAuthStore();
@@ -913,14 +915,7 @@ async function createSharedTransport({
     ),
   );
   const gitHostSessions = gitRuntimes.map(
-    ({
-      id,
-      host,
-      displayName,
-      createLinkFlow,
-      revokeUserToken,
-      observePermission,
-    }) => ({
+    ({ id, host, displayName, createLinkFlow, revokeUserToken }) => ({
       host,
       id,
       displayName,
@@ -931,7 +926,6 @@ async function createSharedTransport({
         () => oauthState.collectGrantHostReferences(host),
         revokeUserToken,
       ),
-      ...(observePermission && { observePermission }),
     }),
   );
   const gitHostsByName = new Map(
@@ -954,6 +948,7 @@ async function createSharedTransport({
     repositoryScope,
     isMcpBrowserReturnPath,
     sessionLimits,
+    accessRoot,
   );
   const routes = {
     clientSession: transport.handleRequest(browser.handle),
@@ -970,6 +965,7 @@ async function createSharedTransport({
           browser.readSharedAccessSession(incoming)?.principal ?? null,
         (incoming) => browser.readCurrent(incoming, false),
         repositoryScope,
+        reserveSharedBody,
       ),
     ),
     ...(gitHostingEnabled && {
@@ -977,6 +973,7 @@ async function createSharedTransport({
     }),
   };
   transport.server.once("close", browser.close);
+  // 共有の搬送だけを接続し、単体HTTPをMCP SDKの読込みに結び付けない。
   const [{ createOAuthMcpAccess }, { createMcpHttpRequestHandler }] =
     await Promise.all([
       import("./transport/mcp.ts"),
@@ -1035,12 +1032,6 @@ async function createSharedTransport({
             gitHostsByName
               .get(host)
               ?.links.readCommitIdentity(reference, binding) ?? null,
-          open: (host, reference, binding) =>
-            openGitHostExecutionAccess(
-              gitHostsByName.get(host),
-              reference,
-              binding,
-            ),
         }
       : undefined,
     workAttemptRuns,

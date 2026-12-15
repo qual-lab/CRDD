@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
-import type { ResolvedWorkAccess } from "../../src/service/work-access.ts";
+import type { ResolvedWorkAccess } from "../../src/session/access.ts";
 
 test("手動検証の分割試行は同じ完了を待ち、不明を再起動しない", async (t) => {
   const target = {
@@ -53,10 +53,18 @@ test("手動検証の分割試行は同じ完了を待ち、不明を再起動�
   const completion = new Promise<{ status: "settled" }>((resolve) => {
     finish = () => resolve({ status: "settled" });
   });
+  // 環境は代役の照会へ渡すだけで、この試験では使わない。
+  const environment = Object.freeze({});
+  t.mock.module("../support/repository-environment.ts", {
+    namedExports: {
+      createObservedTestRepositoryEnvironment: () => environment,
+    },
+  });
   t.mock.module("@qual-lab/crdd-coordinator", {
     namedExports: {
       evaluateWorkspaceHead(
         reader: { root: unknown; principalId: string },
+        repositoryEnvironment: unknown,
         workspaceId: string,
         signal: AbortSignal,
         authorize: (
@@ -71,6 +79,7 @@ test("手動検証の分割試行は同じ完了を待ち、不明を再起動�
         calls.push("start");
         assert.equal(reader.root, access.root);
         assert.equal(reader.principalId, access.principalId);
+        assert.equal(repositoryEnvironment, environment);
         assert.equal(workspaceId, target.workspaceId);
         assert.equal(signal.aborted, false);
         const judged = authorize(undefined, signal);

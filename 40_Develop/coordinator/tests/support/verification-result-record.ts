@@ -1,32 +1,48 @@
 /**
- * verification-result-recordに属する責務をまとめる。
+ * 手動検証結果を検査し、リポジトリ内の記録へ保存する。
  *
- * @responsibility ownValueを中心とする実装、型および境界を同じModuleで所有する。
+ * @responsibility 公開結果の分類、回復参照と試験記録の対応、保存と再観測の照合を所有する。
  * @trace ARCH-000003
  */
 import {
-  RepositoryDataBlockedError,
   ensureRepositoryExecutionDataArea,
   requireReadyRepositoryExecutionDataArea,
-  TESTS_RELATIVE_PATH,
 } from "../../src/lifecycle/host.ts";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { types } from "node:util";
-import { ExecutionStorageBlockedError } from "@qual-lab/crdd-execution-model";
 import {
-  getRepository,
-  readRepositorySnapshot,
-  resolveVerifiedRepositoryRootFromWorkingDirectory,
-} from "@qual-lab/crdd-version-control";
+  ExecutionStorageBlockedError,
+  parseDockerTaskRecoveryId,
+} from "@qual-lab/crdd-execution-model";
 import { isSupportedNodeRuntime } from "../../src/lifecycle/environment.ts";
 import {
   coordinatorTaskPublicReasons,
   snapshotPlainArray,
 } from "../../src/lifecycle/validation.ts";
 import { SIGNED_GENERAL_TASK_PUBLIC_REASONS } from "./verification-result-reasons.ts";
-import { isCanonicalVerificationRecoveryId } from "./verification-safety.ts";
+import {
+  findTestRepositoryRoot,
+  getTestRepository,
+  readTestRepositorySnapshot,
+} from "./git-repository.ts";
+import { testEnvironmentOf } from "./repository-environment.ts";
+
+/** 手動検証の結果に残せる、現在の種類に合う正規の回復参照を判定する。 @trace ARCH-000014 */
+export function isCanonicalVerificationRecoveryId(
+  value: unknown,
+  kind: "host" | "docker",
+): value is string {
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= 1024 &&
+    (kind === "host"
+      ? /^host-operation\.OP-[0-9]{6,}$/u.test(value)
+      : parseDockerTaskRecoveryId(value) !== null)
+  );
+}
 
 const CONTRACT = "crdd-coordinator/local-verification-record";
 const CONTRACT_REVISION = 6;
@@ -42,7 +58,11 @@ const reasons = new Set([
   "docker_isolation_probe_output_too_large",
   "docker_isolation_probe_invalid_output",
   "docker_isolation_probe_failed",
-  "dynamic_fake_provider_cancellation_verified",
+  "executor_probe_deadline_exceeded",
+  "executor_probe_output_limit_exceeded",
+  "executor_probe_execution_envelope_invalid",
+  "simulated_provider_cancellation_verified",
+  "simulated_provider_cancellation_verification_failed",
   "cleanup_observation_intentionally_withheld",
 ]);
 const STATUSES = new Set(["completed", "blocked", "verified"]);
@@ -102,8 +122,8 @@ const recoveryPairs = [
  *
  * @responsibility own Valueの導出に必要な入力、判定規則、返却結果の境界を所有する。
  * @trace ARCH-000003
- * @input record: unknown、key: string
- * @returns unknownを返す。
+ * @input record: 検証結果、key: 所有Propertyの名前、unobservable: 観測不能を区別する任意の印。
+ * @returns 通常のデータ値。不在はundefined、読み取れない入力は指定された印を返す。
  * @precondition 「record: unknown、key: string」がownValueの入力契約を満たす。
  * @postcondition ownValueの責務を完了した結果だけを返す。
  * @effect N/A: ownValueは入力と局所値だけを扱い、外部または共有Effectを発行しない。
@@ -113,22 +133,27 @@ const recoveryPairs = [
  * @security N/A: ownValueはAuthority、秘密値または信頼判断を扱わない。
  * @concurrency N/A: ownValueは共有非同期状態を持たない同期処理である。
  */
-function ownValue(record: unknown, key: string): unknown {
+function ownValue(
+  record: unknown,
+  key: string,
+  unobservable?: symbol,
+): unknown {
   if (
     !record ||
     typeof record !== "object" ||
     Array.isArray(record) ||
     types.isProxy(record)
   )
-    return undefined;
+    return unobservable;
   const prototype = Object.getPrototypeOf(record);
-  if (prototype !== Object.prototype && prototype !== null) return undefined;
+  if (prototype !== Object.prototype && prototype !== null) return unobservable;
   const descriptor = Object.getOwnPropertyDescriptor(record, key);
-  return descriptor &&
-    Object.hasOwn(descriptor, "value") &&
-    descriptor.enumerable
-    ? descriptor.value
-    : undefined;
+  if (!descriptor) return undefined;
+  return Object.hasOwn(descriptor, "value") && descriptor.enumerable
+    ? descriptor.value === undefined
+      ? unobservable
+      : descriptor.value
+    : unobservable;
 }
 
 /**
@@ -206,15 +231,6 @@ export function projectVerificationResult(
     "verification_workspace_retained"
       ? "verification_workspace_retained"
       : null;
-  const sourceScope = ownValue(value, "sourceScope");
-  summary.sourceScope =
-    sourceScope === "crdd-development-source-snapshot/v2" ||
-    sourceScope === "crdd-development-source-snapshot/v3" ||
-    sourceScope === "crdd-development-source-snapshot/v4" ||
-    sourceScope === "crdd-development-source-snapshot/v5" ||
-    sourceScope === "crdd-development-source-snapshot/v6"
-      ? sourceScope
-      : null;
   summary.sourceObservationStatus = known(
     ownValue(value, "sourceObservationStatus"),
     new Set(["matched", "changed", "unavailable"]),
@@ -264,25 +280,35 @@ export function projectVerificationResult(
       typeof observed === "string" && pattern.test(observed) ? observed : null;
   }
   let recoveryFieldsComplete = true;
+  const unobservable = Symbol("verification_recovery_field_unobservable");
   for (const [single, plural, kind] of recoveryPairs) {
-    const id = ownValue(value, single);
-    const ids = snapshotPlainArray<unknown>(
-      ownValue(value, plural),
-      Number.MAX_SAFE_INTEGER,
-    );
+    const id = ownValue(value, single, unobservable);
+    const rawIds = ownValue(value, plural, unobservable);
+    const ids = snapshotPlainArray<unknown>(rawIds, Number.MAX_SAFE_INTEGER);
     const collected = new Set<string>();
     if (isCanonicalVerificationRecoveryId(id, kind)) collected.add(id);
     else if (id !== null && id !== undefined) recoveryFieldsComplete = false;
     if (ids.status === "ok") {
+      const pluralIds = new Set<string>();
       for (const item of ids.value) {
-        if (isCanonicalVerificationRecoveryId(item, kind)) collected.add(item);
-        else recoveryFieldsComplete = false;
+        if (isCanonicalVerificationRecoveryId(item, kind)) {
+          if (pluralIds.has(item)) recoveryFieldsComplete = false;
+          pluralIds.add(item);
+          collected.add(item);
+        } else recoveryFieldsComplete = false;
       }
-    } else if (ownValue(value, plural) !== undefined)
-      recoveryFieldsComplete = false;
+      // 片方だけを返せる。両方を返す場合、単数は一件のときだけ同じ参照を持つ。
+      if (
+        id !== undefined &&
+        (pluralIds.size === 1
+          ? !isCanonicalVerificationRecoveryId(id, kind) || !pluralIds.has(id)
+          : id !== null)
+      )
+        recoveryFieldsComplete = false;
+    } else if (rawIds !== undefined) recoveryFieldsComplete = false;
     summary[plural] = [...collected];
   }
-  const recoveryId = ownValue(value, "recoveryId");
+  const recoveryId = ownValue(value, "recoveryId", unobservable);
   summary.recoveryId =
     isCanonicalVerificationRecoveryId(recoveryId, "docker") ||
     isCanonicalVerificationRecoveryId(recoveryId, "host")
@@ -499,19 +525,18 @@ export async function runRecordedVerification<T, E>(
       (kind !== "recovery" && kind !== "reviewer-boundary")
     )
       throw new Error("verification_record_input_invalid");
-    const root =
-      resolveVerifiedRepositoryRootFromWorkingDirectory(workingDirectory);
-    const verifiedRuntimeRoot = getRepository(root);
+    const root = findTestRepositoryRoot(workingDirectory);
+    const verifiedRuntimeRoot = getTestRepository(root);
     if (verifiedRuntimeRoot.status !== "completed")
       throw new Error("verification_record_runtime_path_invalid");
     const verificationArea = requireReadyRepositoryExecutionDataArea(
       ensureRepositoryExecutionDataArea(
-        verifiedRuntimeRoot.capability,
+        testEnvironmentOf(verifiedRuntimeRoot.capability),
         "tests",
       ),
       "verification_record_runtime_path_invalid",
     );
-    const revision = readRepositorySnapshot(getRepository(root).capability);
+    const revision = readTestRepositorySnapshot(root);
     if (!revision) throw new Error("verification_record_revision_unavailable");
     directories = [
       observeDirectory(root),
@@ -543,8 +568,7 @@ export async function runRecordedVerification<T, E>(
       executionOutcome: "not_started" as const,
       recordingOutcome: "start_failed" as const,
       exitCode: 2,
-      ...(error instanceof ExecutionStorageBlockedError ||
-      error instanceof RepositoryDataBlockedError
+      ...(error instanceof ExecutionStorageBlockedError
         ? {
             reason: error.reason,
             effectIssued: error.effectIssued,
@@ -629,5 +653,5 @@ export function displayVerificationRecording(
         : "最終結果を保存できませんでした。以下の実行結果を保持してください。保存失敗から実行結果や回復状態を推定しないでください。";
   process.stderr.write(`${message}\n`);
   if (outcome.recordId)
-    process.stderr.write(`記録: ${TESTS_RELATIVE_PATH}/${outcome.recordId}/\n`);
+    process.stderr.write(`記録: .crdd-tmp/tests/${outcome.recordId}/\n`);
 }

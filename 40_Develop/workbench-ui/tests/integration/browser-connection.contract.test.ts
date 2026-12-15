@@ -23,12 +23,20 @@ import {
   requestWorkbench,
 } from "../../src/api/connection.ts";
 import {
+  readRepositoryActionToken,
+  requestRecordMutation,
   requestWorkDefinitionChange,
   requestWorkExecutionAction,
   requestWorkspaceAction,
+  requestWorkspaceGitOperation,
+  requestWorkspaceSubmoduleExpand,
+  type WorkspaceGitOperation,
+  workspaceGitBlockedReasons,
 } from "../../src/api/mutations.ts";
 import { workbenchPath, workbenchRequest } from "../../src/api/path.ts";
 import { readViewResponse } from "../../src/api/view.ts";
+
+const fixtureActionToken = "a".repeat(43);
 
 test("改名と本文編集は同じPATCHへそれぞれの項目だけを一度送る", async (t) => {
   const savedLocation = Object.getOwnPropertyDescriptor(globalThis, "location");
@@ -47,7 +55,12 @@ test("改名と本文編集は同じPATCHへそれぞれの項目だけを一度
     "fetch",
     (input: string | URL, options: RequestInit) => {
       const route = new URL(input).pathname;
-      requests.push([route, options.method, JSON.parse(String(options.body))]);
+      requests.push([
+        route,
+        options.method,
+        new Headers(options.headers).get("x-crdd-action-token"),
+        JSON.parse(String(options.body)),
+      ]);
       return Promise.resolve(Response.json({ id: route.split("/").at(-1) }));
     },
   );
@@ -58,6 +71,7 @@ test("改名と本文編集は同じPATCHへそれぞれの項目だけを一度
       "task",
       "task-a",
       { action: "rename", title: "表示名" },
+      fixtureActionToken,
       signal,
       false,
     ),
@@ -69,16 +83,23 @@ test("改名と本文編集は同じPATCHへそれぞれの項目だけを一度
       "task",
       "task-a",
       { action: "update", definition: { instruction: "編集の指示" } },
+      fixtureActionToken,
       signal,
       false,
     ),
     "saved",
   );
   assert.deepEqual(requests, [
-    ["/api/repositories/repo.a/tasks/task-a", "PATCH", { title: "表示名" }],
     [
       "/api/repositories/repo.a/tasks/task-a",
       "PATCH",
+      fixtureActionToken,
+      { title: "表示名" },
+    ],
+    [
+      "/api/repositories/repo.a/tasks/task-a",
+      "PATCH",
+      fixtureActionToken,
       { definition: { instruction: "編集の指示" } },
     ],
   ]);
@@ -91,17 +112,165 @@ function sharedSessionResponse(authenticated: boolean) {
     loginProviders: [{ id: "google", displayName: "Google" }],
   };
   return authenticated
-    ? Response.json({
-        ...entry,
-        username: "fixture",
-        role: "developer",
-        management: {},
-      })
+    ? Response.json(entry)
     : Response.json(
         { error: "login_required", details: entry },
         { status: 401 },
       );
 }
+
+test("記録・作業領域の書込みは操作トークンだけをヘッダーへ渡し、欠けていれば送らない", async (t) => {
+  withLocation(t);
+  const signal = new AbortController().signal;
+  const path = "/api/repositories/repo.a/topics/TOP-000001";
+  const deletion = { path, method: "DELETE", success: 200 } as const;
+  const requests: unknown[] = [];
+  const sent = t.mock.method(
+    globalThis,
+    "fetch",
+    (input: string | URL, options: RequestInit) => {
+      const url = new URL(input);
+      const headers = new Headers(options.headers);
+      requests.push([
+        url.pathname + url.search,
+        options.method,
+        headers.get("x-crdd-action-token"),
+        headers.get("content-type"),
+        options.body === undefined
+          ? undefined
+          : JSON.parse(String(options.body)),
+      ]);
+      return Promise.resolve(
+        Response.json({ status: "completed", path: "deps/a" }),
+      );
+    },
+  );
+  assert.throws(() => requestRecordMutation(deletion, "", signal), {
+    message: "workbench_action_token_unavailable",
+  });
+  assert.equal(
+    await requestWorkspaceSubmoduleExpand(
+      "repo.a",
+      "direct",
+      "deps/a",
+      "invalid",
+      signal,
+      true,
+    ),
+    "rejected",
+  );
+  assert.deepEqual(
+    await requestWorkspaceAction(
+      "repo.a",
+      { kind: "update", workspaceId: "direct", name: "新しい名前" },
+      "",
+      signal,
+      true,
+    ),
+    { status: "rejected" },
+  );
+  assert.equal(
+    await requestWorkExecutionAction(
+      "repo.a",
+      { kind: "startTask", taskId: "task-a", workspaceId: "direct" },
+      "",
+      signal,
+      true,
+    ),
+    "rejected",
+  );
+  assert.equal(
+    await requestWorkDefinitionChange(
+      "repo.a",
+      "task",
+      "task-a",
+      { action: "delete" },
+      "",
+      signal,
+      true,
+    ),
+    "rejected",
+  );
+  assert.equal(sent.mock.callCount(), 0);
+
+  await requestRecordMutation(deletion, fixtureActionToken, signal);
+  await requestRecordMutation(
+    { ...deletion, method: "PATCH", body: { markdown: "本文" } },
+    fixtureActionToken,
+    signal,
+  );
+  assert.equal(
+    await requestWorkspaceSubmoduleExpand(
+      "repo.a",
+      "direct",
+      "deps/a",
+      fixtureActionToken,
+      signal,
+      true,
+    ),
+    "expanded",
+  );
+  assert.deepEqual(requests, [
+    [path, "DELETE", fixtureActionToken, null, undefined],
+    [
+      path,
+      "PATCH",
+      fixtureActionToken,
+      "application/json",
+      { markdown: "本文" },
+    ],
+    [
+      "/api/repositories/repo.a/workspaces/direct/submodules/expand",
+      "POST",
+      fixtureActionToken,
+      "application/json",
+      { path: "deps/a" },
+    ],
+  ]);
+});
+
+test("記録の送信前にセッションを確認し、未ログイン・別の単体リポジトリにはトークンを渡さない", async (t) => {
+  withLocation(t);
+  const signal = new AbortController().signal;
+  const responses = [
+    sharedSessionResponse(true),
+    sharedSessionResponse(false),
+    Response.json({
+      mode: "single",
+      repositoryId: "repo.b",
+      actionToken: fixtureActionToken,
+      recordActionsConfigured: true,
+      repositoryActions: [],
+    }),
+  ];
+  const requested = t.mock.method(
+    globalThis,
+    "fetch",
+    (input: string | URL, options: RequestInit) => {
+      assert.equal(new URL(input).pathname, "/api/session");
+      assert.equal(options.method, undefined);
+      assert.equal(
+        new Headers(options.headers).has("x-crdd-action-token"),
+        false,
+      );
+      assert.equal(options.credentials, "same-origin");
+      const response = responses.shift();
+      assert.ok(response);
+      return Promise.resolve(response);
+    },
+  );
+  assert.equal(
+    await readRepositoryActionToken("repo.a", signal),
+    fixtureActionToken,
+  );
+  assert.equal(await readRepositoryActionToken("repo.a", signal), null);
+  assert.equal(await readRepositoryActionToken("repo.a", signal), null);
+  assert.equal(
+    await readRepositoryActionToken("repo.a", AbortSignal.abort()),
+    null,
+  );
+  assert.equal(requested.mock.callCount(), 3);
+});
 
 // 実行せず型検査だけで、契約にない組合せを反証する。
 const invalidRouteExamples = () => {
@@ -346,8 +515,7 @@ test("接続・管理操作は一度だけ正しいパスとJSONを送る", asyn
   const original = globalThis.fetch;
   const signal = new AbortController().signal;
   const calls: unknown[] = [];
-  const revision = {
-    expectedRevision: 7,
+  const operation = {
     operationId: "op",
     formToken: "token",
   };
@@ -360,6 +528,10 @@ test("接続・管理操作は一度だけ正しいパスとJSONを送る", asyn
         "application/json",
       );
       assert.equal(init?.cache, "no-store");
+      const headers = new Headers(init?.headers);
+      assert.equal(headers.get("X-CRDD-Form-Token"), operation.formToken);
+      assert.equal(headers.get("X-CRDD-Operation-Id"), operation.operationId);
+      assert.equal(headers.has("X-CRDD-Action-Token"), false);
     }
     calls.push([path, init?.method ?? "GET", body]);
     return new Response(null, { status: 204 });
@@ -373,12 +545,12 @@ test("接続・管理操作は一度だけ正しいパスとJSONを送る", asyn
       await requestManagementView(view, signal);
     await registerAccess(
       { kind: "repository", repositoryId: "repo", directory: "sample" },
-      revision,
+      operation,
       signal,
     );
     await registerAccess(
       { kind: "invitation", userId: "user-1", email: "member@example.invalid" },
-      revision,
+      operation,
       signal,
     );
     await registerAccess(
@@ -388,7 +560,7 @@ test("接続・管理操作は一度だけ正しいパスとJSONを送る", asyn
         email: "member@example.invalid",
         role: "developer",
       },
-      revision,
+      operation,
       signal,
     );
     assert.deepEqual(calls, [
@@ -402,12 +574,12 @@ test("接続・管理操作は一度だけ正しいパスとJSONを送る", asyn
       [
         "/api/repositories",
         "POST",
-        { repositoryId: "repo", directory: "sample", ...revision },
+        { repositoryId: "repo", directory: "sample" },
       ],
       [
         "/api/users/user-1/invitations",
         "POST",
-        { email: "member@example.invalid", ...revision },
+        { email: "member@example.invalid" },
       ],
       [
         "/api/users",
@@ -416,7 +588,6 @@ test("接続・管理操作は一度だけ正しいパスとJSONを送る", asyn
           username: "member",
           email: "member@example.invalid",
           role: "developer",
-          ...revision,
         },
       ],
     ]);
@@ -501,7 +672,12 @@ test("中断したObjectiveの削除は明示操作で同じ本文なしDELETE�
     globalThis,
     "fetch",
     (url: string | URL, options: RequestInit) => {
-      requests.push([new URL(url).pathname, options.method, options.body]);
+      requests.push([
+        new URL(url).pathname,
+        options.method,
+        new Headers(options.headers).get("x-crdd-action-token"),
+        options.body,
+      ]);
       return Promise.resolve(
         requests.length === 1
           ? Response.json(
@@ -520,6 +696,7 @@ test("中断したObjectiveの削除は明示操作で同じ本文なしDELETE�
     await requestWorkExecutionAction(
       "repo.a",
       { kind: "deleteObjective", objectiveId: "objective-a" },
+      fixtureActionToken,
       signal,
       false,
     ),
@@ -533,14 +710,25 @@ test("中断したObjectiveの削除は明示操作で同じ本文なしDELETE�
         kind: "deleteObjective",
         objectiveId: "objective-a",
       },
+      fixtureActionToken,
       signal,
       false,
     ),
     "deleted",
   );
   assert.deepEqual(requests, [
-    ["/api/repositories/repo.a/objectives/objective-a", "DELETE", undefined],
-    ["/api/repositories/repo.a/objectives/objective-a", "DELETE", undefined],
+    [
+      "/api/repositories/repo.a/objectives/objective-a",
+      "DELETE",
+      fixtureActionToken,
+      undefined,
+    ],
+    [
+      "/api/repositories/repo.a/objectives/objective-a",
+      "DELETE",
+      fixtureActionToken,
+      undefined,
+    ],
   ]);
   t.mock.restoreAll();
   const contention = {
@@ -562,6 +750,7 @@ test("中断したObjectiveの削除は明示操作で同じ本文なしDELETE�
       await requestWorkExecutionAction(
         "repo.a",
         { kind: "deleteObjective", objectiveId: "objective-a" },
+        fixtureActionToken,
         signal,
         false,
       ),
@@ -573,6 +762,7 @@ test("中断したObjectiveの削除は明示操作で同じ本文なしDELETE�
     await requestWorkspaceAction(
       "repo.a",
       { kind: "delete", workspaceId: "00000000-0000-4000-8000-000000000001" },
+      fixtureActionToken,
       signal,
       false,
     ),
@@ -583,6 +773,7 @@ test("中断したObjectiveの削除は明示操作で同じ本文なしDELETE�
   const notReady = [
     "workspace_submodule_fetch_required",
     "workspace_submodule_unexpanded",
+    "workspace_submodule_uncommitted",
     // 廃止した理由は既知の案内にせず、従来の拒否として扱う。
     "workspace_submodule_head_missing",
     "workspace_unavailable",
@@ -611,6 +802,7 @@ test("中断したObjectiveの削除は明示操作で同じ本文なしDELETE�
           taskId: "task-a",
           workspaceId: "direct",
         },
+        fixtureActionToken,
         signal,
         false,
       ),
@@ -622,7 +814,7 @@ test("中断したObjectiveの削除は明示操作で同じ本文なしDELETE�
   assert.equal(fetchBusy.mock.callCount(), 3);
 });
 
-test("登録済みWorkspaceのマージは別対象・欠測・余剰の完了応答を採用しない", async (t) => {
+function withLocation(t: { after: (fn: () => void) => void }) {
   const savedLocation = Object.getOwnPropertyDescriptor(globalThis, "location");
   Object.defineProperty(globalThis, "location", {
     configurable: true,
@@ -633,19 +825,27 @@ test("登録済みWorkspaceのマージは別対象・欠測・余剰の完了�
       Object.defineProperty(globalThis, "location", savedLocation);
     else Reflect.deleteProperty(globalThis, "location");
   });
+}
+
+test("作業領域どうしの取り込みは取り込み先のパスへ送り、別対象・欠測・余剰の完了応答を採用しない", async (t) => {
+  withLocation(t);
   const workspaceId = "00000000-0000-4000-8000-000000000001";
   const sourceCommit = "a".repeat(40);
   const complete = {
     status: "merged",
-    workspaceId,
-    sourceCommit,
+    workspaceId: "direct",
     head: "b".repeat(40),
+    sourceWorkspaceId: workspaceId,
+    sourceCommit,
   };
   const responses = [
     { ...complete, head: undefined },
     { ...complete, head: "failed" },
     { ...complete, sourceCommit: "c".repeat(40) },
+    { ...complete, sourceWorkspaceId: "direct" },
+    { ...complete, workspaceId },
     { ...complete, extra: true },
+    { ...complete, sourceWorkspaceId: undefined },
     // 未更新の子の一覧は、マージ完了時に空でない文字列配列としてだけ受ける。
     { ...complete, staleSubmodules: [] },
     { ...complete, staleSubmodules: [1] },
@@ -654,18 +854,52 @@ test("登録済みWorkspaceのマージは別対象・欠測・余剰の完了�
       status: "already_integrated",
       staleSubmodules: ["deps/lib"],
     },
+    // 宣言から外れた子の処置は、マージ完了時に閉じた形の1件以上の配列としてだけ受ける。
+    { ...complete, retiredSubmodules: [] },
+    {
+      ...complete,
+      retiredSubmodules: [
+        { name: "deps/old", path: "deps/old", result: "deleted" },
+      ],
+    },
+    {
+      ...complete,
+      retiredSubmodules: [
+        { name: "deps/old", path: "deps/old", result: "removed", extra: 1 },
+      ],
+    },
+    {
+      ...complete,
+      status: "already_integrated",
+      retiredSubmodules: [
+        { name: "deps/old", path: "deps/old", result: "removed" },
+      ],
+    },
     { ...complete, staleSubmodules: ["deps/lib"] },
+    { ...complete, status: "already_integrated" },
     complete,
+    {
+      ...complete,
+      retiredSubmodules: [
+        { name: "deps/old", path: "deps/old", result: "removed" },
+      ],
+    },
   ];
   const requests: unknown[] = [];
   t.mock.method(
     globalThis,
     "fetch",
-    (_input: string | URL, options: RequestInit) => {
-      requests.push(JSON.parse(String(options.body)));
+    (input: string | URL, options: RequestInit) => {
+      requests.push([
+        String(input),
+        options.method,
+        new Headers(options.headers).get("x-crdd-action-token"),
+        JSON.parse(String(options.body)),
+      ]);
       return Promise.resolve(Response.json(responses.shift()));
     },
   );
+  const head = "b".repeat(40);
   const unknown = { status: "unknown" };
   for (const expected of [
     unknown,
@@ -675,17 +909,40 @@ test("登録済みWorkspaceのマージは別対象・欠測・余剰の完了�
     unknown,
     unknown,
     unknown,
-    { status: "merged", staleSubmodules: ["deps/lib"] },
-    { status: "merged", staleSubmodules: [] },
+    unknown,
+    unknown,
+    unknown,
+    unknown,
+    unknown,
+    unknown,
+    unknown,
+    {
+      status: "merged",
+      head,
+      staleSubmodules: ["deps/lib"],
+      retiredSubmodules: [],
+    },
+    { status: "already_integrated", head },
+    { status: "merged", head, staleSubmodules: [], retiredSubmodules: [] },
+    {
+      status: "merged",
+      head,
+      staleSubmodules: [],
+      retiredSubmodules: [
+        { name: "deps/old", path: "deps/old", result: "removed" },
+      ],
+    },
   ]) {
     assert.deepEqual(
-      await requestWorkspaceAction(
+      await requestWorkspaceGitOperation(
         "repo.a",
         {
           kind: "merge",
-          workspaceId,
+          workspaceId: "direct",
+          sourceWorkspaceId: workspaceId,
           sourceCommit,
         },
+        "token-a",
         new AbortController().signal,
         false,
       ),
@@ -694,8 +951,532 @@ test("登録済みWorkspaceのマージは別対象・欠測・余剰の完了�
   }
   assert.deepEqual(
     requests,
-    Array.from({ length: 9 }, () => ({ sourceCommit })),
+    Array.from({ length: 18 }, () => [
+      "http://127.0.0.1:12345/api/repositories/repo.a/workspaces/direct/merge",
+      "POST",
+      "token-a",
+      { sourceWorkspaceId: workspaceId, sourceCommit },
+    ]),
   );
+  // 同じ作業領域・不正なコミットは送らない。
+  for (const operation of [
+    {
+      kind: "merge",
+      workspaceId,
+      sourceWorkspaceId: workspaceId,
+      sourceCommit,
+    },
+    {
+      kind: "merge",
+      workspaceId: "direct",
+      sourceWorkspaceId: workspaceId,
+      sourceCommit: "HEAD",
+    },
+    { kind: "pull", workspaceId: "direct", revisionIdentity: "main" },
+  ] as const)
+    assert.deepEqual(
+      await requestWorkspaceGitOperation(
+        "repo.a",
+        operation,
+        "token-a",
+        new AbortController().signal,
+        false,
+      ),
+      { status: "rejected" },
+    );
+  assert.equal(requests.length, 18);
+});
+
+test("取得・プル・子の操作は公開経路と本文を一度だけ送り、操作ごとの完了形だけを受ける", async (t) => {
+  withLocation(t);
+  const workspaceId = "00000000-0000-4000-8000-000000000002";
+  const base = `http://127.0.0.1:12345/api/repositories/repo.a/workspaces/${workspaceId}`;
+  const head = "d".repeat(40);
+  const cases: readonly (readonly [
+    WorkspaceGitOperation,
+    string,
+    string,
+    unknown,
+    readonly unknown[],
+    unknown,
+  ])[] = [
+    [
+      { kind: "fetch", workspaceId },
+      "POST",
+      `${base}/fetch`,
+      {},
+      [
+        { status: "fetched", workspaceId, branch: "main" },
+        { status: "fetched", workspaceId, branch: "", revision: head },
+        {
+          status: "fetched",
+          workspaceId: "direct",
+          branch: "main",
+          revision: head,
+        },
+      ],
+      { status: "fetched", workspaceId, branch: "main", revision: head },
+    ],
+    [
+      { kind: "pull", workspaceId, revisionIdentity: head },
+      "POST",
+      `${base}/pull`,
+      { revisionIdentity: head },
+      [
+        // プルの応答に取り込み元は付かない。
+        {
+          status: "merged",
+          workspaceId,
+          head,
+          sourceWorkspaceId: "direct",
+          sourceCommit: head,
+        },
+        { status: "fetched", workspaceId, branch: "main", revision: head },
+      ],
+      { status: "merged", workspaceId, head, staleSubmodules: ["deps/a"] },
+    ],
+    [
+      {
+        kind: "addSubmodule",
+        workspaceId,
+        path: "deps/a",
+        url: "../a.git",
+        revision: "main",
+        name: "a",
+      },
+      "POST",
+      `${base}/submodules`,
+      { path: "deps/a", url: "../a.git", revision: "main", name: "a" },
+      [
+        { status: "completed", workspaceId, path: "deps/b", head },
+        { status: "completed", workspaceId, path: "deps/a", head: null },
+      ],
+      { status: "completed", workspaceId, path: "deps/a", head },
+    ],
+    [
+      {
+        kind: "addSubmodule",
+        workspaceId,
+        path: "deps/a",
+        url: "../a.git",
+        revision: head,
+      },
+      "POST",
+      `${base}/submodules`,
+      { path: "deps/a", url: "../a.git", revision: head },
+      [],
+      { status: "completed", workspaceId, path: "deps/a", head },
+    ],
+    [
+      {
+        kind: "updateSubmodule",
+        workspaceId,
+        path: "deps/a",
+        revision: "main",
+      },
+      "PATCH",
+      `${base}/submodules?path=deps%2Fa`,
+      { revision: "main" },
+      [{ status: "completed", workspaceId, path: "deps/a", head, extra: 1 }],
+      { status: "completed", workspaceId, path: "deps/a", head },
+    ],
+    [
+      { kind: "removeSubmodule", workspaceId, path: "deps/a" },
+      "DELETE",
+      `${base}/submodules?path=deps%2Fa`,
+      undefined,
+      [{ status: "completed", workspaceId, name: "deps/a" }],
+      { status: "completed", workspaceId, path: "deps/a", head: null },
+    ],
+    [
+      { kind: "fetchSubmodule", workspaceId, path: "deps/a" },
+      "POST",
+      `${base}/submodules/fetch`,
+      { path: "deps/a" },
+      [{ status: "completed", workspaceId, path: "deps/a", head: null }],
+      { status: "completed", workspaceId, path: "deps/a", head },
+    ],
+  ];
+  for (const [operation, method, url, body, invalid, valid] of cases) {
+    const requests: unknown[] = [];
+    const responses = [...invalid, valid];
+    t.mock.method(
+      globalThis,
+      "fetch",
+      (input: string | URL, options: RequestInit) => {
+        const headers = new Headers(options.headers);
+        requests.push([
+          String(input),
+          options.method,
+          headers.get("x-crdd-action-token"),
+          headers.get("content-type"),
+          options.body === undefined
+            ? undefined
+            : JSON.parse(String(options.body)),
+        ]);
+        return Promise.resolve(Response.json(responses.shift()));
+      },
+    );
+    for (const _ of invalid)
+      assert.deepEqual(
+        await requestWorkspaceGitOperation(
+          "repo.a",
+          operation,
+          "token-a",
+          new AbortController().signal,
+          true,
+        ),
+        { status: "unknown" },
+      );
+    const result = await requestWorkspaceGitOperation(
+      "repo.a",
+      operation,
+      "token-a",
+      new AbortController().signal,
+      true,
+    );
+    assert.notEqual(result.status, "unknown", operation.kind);
+    assert.deepEqual(
+      requests,
+      Array.from({ length: invalid.length + 1 }, () => [
+        url,
+        method,
+        "token-a",
+        body === undefined ? null : "application/json",
+        body,
+      ]),
+    );
+    t.mock.restoreAll();
+  }
+});
+
+/**
+ * Serverが理由を返す拒否のうち、Workbenchの理由表に載せない行（状態・エラーコード・理由の有無）。
+ * Serverの明示表との全キー一致はServer側の依存閉包試験が画面Sourceを読んで照合する。
+ */
+const untabledWorkspaceGitReasons: Readonly<
+  Record<
+    string,
+    Readonly<{
+      status: number;
+      error: string;
+      details: boolean;
+      expected: Readonly<Record<string, string>>;
+    }>
+  >
+> = {
+  invalid_input: {
+    status: 400,
+    error: "invalid_request",
+    details: false,
+    expected: { status: "rejected" },
+  },
+  not_authorized: {
+    status: 404,
+    error: "resource_not_found",
+    details: false,
+    expected: { status: "missing" },
+  },
+  workspace_missing: {
+    status: 404,
+    error: "resource_not_found",
+    details: false,
+    expected: { status: "missing" },
+  },
+  workspace_busy: {
+    status: 409,
+    error: "workspace_conflict",
+    details: true,
+    expected: { status: "busy" },
+  },
+  workspace_unavailable: {
+    status: 503,
+    error: "workspace_unavailable",
+    details: true,
+    expected: { status: "unavailable" },
+  },
+  retrieval_target_unavailable: {
+    status: 503,
+    error: "workspace_unavailable",
+    details: true,
+    expected: { status: "unavailable" },
+  },
+  git_commit_identity_unavailable: {
+    status: 403,
+    error: "git_commit_identity_unavailable",
+    details: false,
+    expected: { status: "blocked", reason: "git_commit_identity_unavailable" },
+  },
+};
+
+test("作業領域のGit操作の理由表の各行をServerの拒否本文の形で分類する", async (t) => {
+  withLocation(t);
+  // Serverの各理由を、Serverが返す本文のまま受け、Workbenchの分類を確かめる（F7）。
+  // ServerはGit理由表を公開入口で出さないため、表の照合は行わない。Server側の表はServerの試験、画面の分類はこの試験が所有する。
+  const rows = [
+    ...Object.entries(workspaceGitBlockedReasons).map(
+      ([reason, [status, error]]) => ({
+        reason,
+        status,
+        error,
+        details: true,
+        expected: { status: "blocked", reason } as Readonly<
+          Record<string, string>
+        >,
+      }),
+    ),
+    ...Object.entries(untabledWorkspaceGitReasons).map(([reason, row]) => ({
+      reason,
+      ...row,
+    })),
+  ];
+  for (const reason of Object.keys(untabledWorkspaceGitReasons))
+    assert.equal(
+      Object.hasOwn(workspaceGitBlockedReasons, reason),
+      false,
+      reason,
+    );
+  for (const failure of rows) {
+    const { reason } = failure;
+    const body = failure.details
+      ? { error: failure.error, details: { status: "blocked", reason } }
+      : { error: failure.error };
+    t.mock.method(globalThis, "fetch", () =>
+      Promise.resolve(Response.json(body, { status: failure.status })),
+    );
+    const result = await requestWorkspaceGitOperation(
+      "repo.a",
+      { kind: "fetch", workspaceId: "direct" },
+      "token-a",
+      new AbortController().signal,
+      false,
+    );
+    t.mock.restoreAll();
+    assert.deepEqual(result, failure.expected, reason);
+  }
+});
+
+test("作業領域のGit操作の拒否は状態・エラーコード・理由の組が表にある場合だけ理由として返す", async (t) => {
+  withLocation(t);
+  const blocked = (reason: string) => ({ status: "blocked", reason });
+  const rows: readonly (readonly [
+    number,
+    unknown,
+    unknown,
+    Record<string, string>?,
+  ])[] = [
+    [
+      422,
+      {
+        error: "remote_host_unverified",
+        details: blocked("remote_host_unverified"),
+      },
+      blocked("remote_host_unverified"),
+    ],
+    [
+      422,
+      {
+        error: "remote_authentication_failed",
+        details: blocked("remote_authentication_failed"),
+      },
+      blocked("remote_authentication_failed"),
+    ],
+    [
+      409,
+      {
+        error: "workspace_conflict",
+        details: blocked("commit_merge_worktree_changes"),
+      },
+      blocked("commit_merge_worktree_changes"),
+    ],
+    [
+      409,
+      {
+        error: "workspace_conflict",
+        details: blocked("commit_merge_conflict"),
+      },
+      blocked("commit_merge_conflict"),
+    ],
+    [
+      409,
+      {
+        error: "workspace_conflict",
+        details: blocked("retrieval_upstream_not_configured"),
+      },
+      blocked("retrieval_upstream_not_configured"),
+    ],
+    [
+      409,
+      {
+        error: "workspace_conflict",
+        details: blocked("workspace_submodule_changed"),
+      },
+      blocked("workspace_submodule_changed"),
+    ],
+    [
+      409,
+      {
+        error: "workspace_conflict",
+        details: {
+          ...blocked("workspace_submodule_conflict"),
+          details: { name: "deps/lib", path: null },
+        },
+      },
+      {
+        ...blocked("workspace_submodule_conflict"),
+        conflict: { name: "deps/lib", path: null },
+      },
+    ],
+    [
+      409,
+      {
+        error: "workspace_conflict",
+        details: {
+          ...blocked("workspace_submodule_conflict"),
+          details: { name: "deps/lib", path: "deps/lib", extra: 1 },
+        },
+      },
+      { status: "rejected" },
+    ],
+    [
+      409,
+      {
+        error: "workspace_conflict",
+        details: {
+          ...blocked("workspace_submodule_changed"),
+          details: { name: "deps/lib", path: null },
+        },
+      },
+      { status: "rejected" },
+    ],
+    [
+      422,
+      {
+        error: "repository_action_rejected",
+        details: blocked("retrieval_url_unsupported"),
+      },
+      blocked("retrieval_url_unsupported"),
+    ],
+    [
+      503,
+      {
+        error: "workspace_submodule_unconfirmed",
+        details: blocked("workspace_submodule_unconfirmed"),
+      },
+      blocked("workspace_submodule_unconfirmed"),
+    ],
+    [
+      404,
+      {
+        error: "resource_not_found",
+        details: blocked("workspace_submodule_not_found"),
+      },
+      blocked("workspace_submodule_not_found"),
+    ],
+    [
+      403,
+      { error: "git_commit_identity_unavailable" },
+      blocked("git_commit_identity_unavailable"),
+    ],
+    [
+      403,
+      { error: "git_host_link_required" },
+      { status: "git_host_link_required" },
+    ],
+    [
+      409,
+      { error: "workspace_conflict", details: blocked("workspace_busy") },
+      { status: "busy" },
+    ],
+    [
+      503,
+      { error: "lock_contended", details: blocked("lock_contended") },
+      { status: "busy" },
+      { "Retry-After": "1" },
+    ],
+    [404, { error: "resource_not_found" }, { status: "missing" }],
+    [503, { error: "workspace_unavailable" }, { status: "unavailable" }],
+    [
+      503,
+      { error: "workspace_unavailable", extra: true },
+      { status: "unknown" },
+    ],
+    [
+      503,
+      {
+        error: "workspace_unavailable",
+        details: blocked("retrieval_target_unavailable"),
+      },
+      { status: "unavailable" },
+    ],
+    [
+      503,
+      {
+        error: "workspace_outcome_unconfirmed",
+        details: { status: "unconfirmed", reason: "retrieval_outcome_unknown" },
+      },
+      { status: "unknown" },
+    ],
+    // 状態とエラーコードが表と違う組、表にない理由、余分な項目は既知の理由にしない。
+    [
+      409,
+      {
+        error: "repository_action_rejected",
+        details: blocked("remote_host_unverified"),
+      },
+      { status: "rejected" },
+    ],
+    [
+      422,
+      {
+        error: "workspace_conflict",
+        details: blocked("commit_merge_conflict"),
+      },
+      { status: "rejected" },
+    ],
+    [
+      409,
+      { error: "workspace_conflict", details: blocked("commit_merge_unknown") },
+      { status: "rejected" },
+    ],
+    [
+      409,
+      {
+        error: "workspace_conflict",
+        details: { ...blocked("commit_merge_conflict"), path: "x" },
+      },
+      { status: "rejected" },
+    ],
+    [
+      503,
+      {
+        error: "workspace_conflict",
+        details: blocked("commit_merge_conflict"),
+      },
+      { status: "unknown" },
+    ],
+    [400, { error: "invalid_request" }, { status: "rejected" }],
+  ];
+  let index = 0;
+  t.mock.method(globalThis, "fetch", () => {
+    const row = rows[index++];
+    assert.ok(row);
+    const [status, body, , headers] = row;
+    return Promise.resolve(
+      Response.json(body, { status, ...(headers && { headers }) }),
+    );
+  });
+  for (const [, , expected] of rows)
+    assert.deepEqual(
+      await requestWorkspaceGitOperation(
+        "repo.a",
+        { kind: "fetch", workspaceId: "direct" },
+        "token-a",
+        new AbortController().signal,
+        false,
+      ),
+      expected,
+    );
 });
 
 /**

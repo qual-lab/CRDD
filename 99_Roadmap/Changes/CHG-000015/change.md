@@ -224,12 +224,12 @@ Qual-Labの人間の決定権限者は、次を一つのRelease価値として�
 - [`40_Develop/checker/tests/support/fault-injector.ts`](<../../../40_Develop/checker/tests/support/fault-injector.ts>)
 - [`40_Develop/checker/package-lock.json`](<../../../40_Develop/checker/package-lock.json>)
 - [`40_Develop/checker/package.json`](<../../../40_Develop/checker/package.json>)
-- [`40_Develop/checker/tests/support/test-discovery.ts`](<../../../40_Develop/checker/tests/support/test-discovery.ts>)
-- [`40_Develop/checker/tests/test-runner.ts`](<../../../40_Develop/checker/tests/test-runner.ts>)
+- [旧参照][`40_Develop/checker/tests/support/test-discovery.ts`](<../../../40_Develop/checker/tests/support/test-discovery.ts>)
+- [旧参照][`40_Develop/checker/tests/test-runner.ts`](<../../../40_Develop/checker/tests/test-runner.ts>)
 - `40_Develop/checker/tools-naming.contract.test.ts`（削除または旧Path）
 - [`40_Develop/checker/tsconfig.json`](<../../../40_Develop/checker/tsconfig.json>)
 - [旧参照][`40_Develop/coordinator/.gitignore`](<../../../40_Develop/coordinator/.gitignore>)
-- [`40_Develop/coordinator/bin/coordinator.ts`](<../../../40_Develop/coordinator/bin/coordinator.ts>)
+- [旧参照][`40_Develop/coordinator/bin/coordinator.ts`](<../../../40_Develop/coordinator/bin/coordinator.ts>)
 - [旧参照][`40_Develop/coordinator/bin/launch.ts`](<../../../40_Develop/coordinator/bin/launch.ts>)
 - [`40_Develop/coordinator/package-lock.json`](<../../../40_Develop/coordinator/package-lock.json>)
 - [`40_Develop/coordinator/package.json`](<../../../40_Develop/coordinator/package.json>)
@@ -456,9 +456,9 @@ Qual-Labの人間の決定権限者は、次を一つのRelease価値として�
 - `40_Develop/coordinator/tests/external-send-grant-runtime.contract.test.ts`（削除または旧Path）
 - `40_Develop/coordinator/tests/external-send-policy-runtime.contract.test.ts`（削除または旧Path）
 - [旧参照][`40_Develop/coordinator/tests/fixtures/candidate-store-lock-owner.ts`](<../../../40_Develop/coordinator/tests/fixtures/candidate-store-lock-owner.ts>)
-- [`40_Develop/coordinator/tests/fixtures/coordinator-launch-terminal-probe.ts`](<../../../40_Develop/coordinator/tests/fixtures/coordinator-launch-terminal-probe.ts>)
+- [旧参照][`40_Develop/coordinator/tests/fixtures/coordinator-launch-terminal-probe.ts`](<../../../40_Develop/coordinator/tests/fixtures/coordinator-launch-terminal-probe.ts>)
 - [旧参照][`40_Develop/coordinator/tests/fixtures/docker-auth-probe-inspect-none.json`](<../../../40_Develop/coordinator/tests/fixtures/docker-auth-probe-inspect-none.json>)
-- [`40_Develop/coordinator/tests/fixtures/docker-owned-process-test-support.ts`](<../../../40_Develop/coordinator/tests/fixtures/docker-owned-process-test-support.ts>)
+- [旧参照][`40_Develop/coordinator/tests/fixtures/docker-owned-process-test-support.ts`](<../../../40_Develop/coordinator/tests/fixtures/docker-owned-process-test-support.ts>)
 - [旧参照][`40_Develop/coordinator/tests/fixtures/docker-owned-process-worker.ts`](<../../../40_Develop/coordinator/tests/fixtures/docker-owned-process-worker.ts>)
 - [旧参照][`40_Develop/coordinator/tests/fixtures/docker-recovery-lock-owner.ts`](<../../../40_Develop/coordinator/tests/fixtures/docker-recovery-lock-owner.ts>)
 - [`40_Develop/coordinator/tests/fixtures/interactive-console-lock-liveness.ts`](https://github.com/qual-lab/CRDD/blob/8640aff422042042fbe5adf71b8c192e167b11b0/40_Develop/coordinator/tests/fixtures/interactive-console-lock-liveness.ts)
@@ -469,7 +469,7 @@ Qual-Labの人間の決定権限者は、次を一つのRelease価値として�
 - [旧参照][`40_Develop/coordinator/tests/fixtures/runtime-process-poison-boundary.ts`](<../../../40_Develop/coordinator/tests/fixtures/runtime-process-poison-boundary.ts>)
 - [旧参照][`40_Develop/coordinator/tests/fixtures/signed-general-poison-probe.ts`](<../../../40_Develop/coordinator/tests/fixtures/signed-general-poison-probe.ts>)
 - `40_Develop/coordinator/tests/fixtures/signed-route-poison-probe.ts`（削除）
-- [`40_Develop/coordinator/tests/fixtures/task-cli-cancellation-strict-probe.ts`](<../../../40_Develop/coordinator/tests/fixtures/task-cli-cancellation-strict-probe.ts>)
+- [旧参照][`40_Develop/coordinator/tests/fixtures/task-cli-cancellation-strict-probe.ts`](<../../../40_Develop/coordinator/tests/fixtures/task-cli-cancellation-strict-probe.ts>)
 - [旧参照][`40_Develop/coordinator/tests/fixtures/task-controller-cancellation-fixture.ts`](<../../../40_Develop/coordinator/tests/fixtures/task-controller-cancellation-fixture.ts>)
 - [旧参照][`40_Develop/coordinator/tests/fixtures/windows-native-helper-environment-unavailable.ts`](<../../../40_Develop/coordinator/tests/fixtures/windows-native-helper-environment-unavailable.ts>)
 - [旧参照][`40_Develop/coordinator/tests/fixtures/windows-native-helper-profile-fault.ts`](<../../../40_Develop/coordinator/tests/fixtures/windows-native-helper-profile-fault.ts>)
@@ -1598,7 +1598,7 @@ bundled `bwrap`を含む固定署名版`16982db`ではforward経路が完了し�
 
 2026-08-30、人間の決定権限者は、未リリースSourceの不具合と正式発行元署名ではなく固定候補選択を信頼するリスクの説明を受け、この限定実測契約の追加を承認した。Subscriptionの少数回利用を再承認するものではなく、通常利用の署名要件を解除する承認でもない。担当は親Coordinator。承認した範囲内で、正本、全利用側、検証を同じCHGで実装する。
 
-基準`30442cc`から、[限定実測のArchitecture](../../../06_Architecture/Details/coordinator/01_Architecture.md#development-provider-measurement)とI/Oなしの制約を追加した。相互の2Taskを各一回、Taskごと4／総8 CLI呼出し、最大1時間、予約と起動直前消費の分離、不可逆な取消・失効、枠非返却を扱う。Taskの実行順序や資源台帳は複製しない。終了記録は既存処理の帳尻を記録するだけで、cleanupの実行許可・成功証明ではない。入力したIdentityや時計の真偽は接続側が確認する責務として残し、制約moduleは実行Authorityを発行しない。
+基準`30442cc`から、[当時の限定実測の設計](https://github.com/qual-lab/CRDD/blob/9bba770ddcb6df2b582d52c0f94f2212bc700cb4/tools/coordinator/architecture/README.md#development-provider-measurement)とI/Oなしの制約を追加した。相互の2Taskを各一回、Taskごと4／総8 CLI呼出し、最大1時間、予約と起動直前消費の分離、不可逆な取消・失効、枠非返却を扱う。Taskの実行順序や資源台帳は複製しない。終了記録は既存処理の帳尻を記録するだけで、cleanupの実行許可・成功証明ではない。入力したIdentityや時計の真偽は接続側が確認する責務として残し、制約moduleは実行Authorityを発行しない。
 
 残件は、固定候補と人間承認の実体検証、検証済みnative配布への明示結合、全利用側への伝播、起動直前と結果公開時の再検証、既存資源のcleanup／Recoveryとの結合である。全利用側が接続されるまでは実Provider比較を実行しない。通常署名入口、Docker修復、Release鍵、永続同意およびProvider起動処理は今回変更していない。最終固定版のArchitecture／Security、Test／UX、Document／Gap／Impact確認は接続後のE2Eと実務収束後に行い、制約単体の合格を完成監査へ代替しない。
 
@@ -1759,7 +1759,7 @@ TTL／Task全期間のキャッシュ、変更時刻だけの判定、署名・H
 
 前節の第一候補について、人間の一括実行承認を受け、既存CHG内の性能是正として実装する。対象は限定開発実測のsessionと二つのWindows Adapterだけである。通常署名CLI、native配布自体、外部送信許可、期限、呼出し上限、永続形式、Release判断は変更しない。着手前は親の全利用側照合と読み取り専用の独立確認を行い、検証削減の範囲と保持条件を確認した。これは完成後の監査ではなく、正式な独立レビュー・監査は実務収束後の一括確認へ接続する。
 
-採用した設計は[開発実測のArchitecture](../../../06_Architecture/Details/coordinator/01_Architecture.md#development-provider-measurement)を正本とする。新しい本番観測の検証結果を同じIdentity objectへ私有に結合し、Adapterの即時利用へ渡す。各借用の実体・許可確認、子Process前後のartifact検査、終了後の新規再観測を保持し、Adapterだけが重ねていた全体native検証1回を除く。許可範囲digestへ検証結果を混入させない。TTL／Task全期間cache、変更時刻だけの判定、署名・Hash検査の省略は不採用とした。OSの並行改変を完全排除する新しい保証や、検証結果を後続Taskへ持ち越すCapabilityは追加しない。
+採用した設計は[当時の限定実測の設計](https://github.com/qual-lab/CRDD/blob/799e36809668eb733b3a6763acf1dbfbbd6fb248/tools/coordinator/architecture/README.md#development-provider-measurement)に記録した。新しい本番観測の検証結果を同じIdentity objectへ私有に結合し、Adapterの即時利用へ渡す。各借用の実体・許可確認、子Process前後のartifact検査、終了後の新規再観測を保持し、Adapterだけが重ねていた全体native検証1回を除く。許可範囲digestへ検証結果を混入させない。TTL／Task全期間cache、変更時刻だけの判定、署名・Hash検査の省略は不採用とした。OSの並行改変を完全排除する新しい保証や、検証結果を後続Taskへ持ち越すCapabilityは追加しない。
 
 6利用形態×14条件の本番session→Adapter結合試験84件と、既存session契約試験19件、計103件が合格した。取消・期限切れ後の所有cleanup読取りは成立し、初期化と新規処理は拒否する。差替え・観測失敗・環境不成立・不正contextでは権限を返さず、起動後不一致は回収不明を維持する。試験はOS／Process観測を代替しているため、これだけで実測の成功・所要時間改善を主張しない。
 

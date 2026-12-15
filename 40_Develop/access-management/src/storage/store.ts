@@ -80,8 +80,7 @@ const HASH = /^[a-f0-9]{64}$/u;
  */
 type PendingPublication = {
   contract: "crdd-access-management/pending";
-  schemaRevision: 1;
-  kind: "management" | "account-invitation";
+  kind: "management" | "account-invitation" | "github-account";
   baseRevision: number;
   baseSha256: string;
   nextRevision: number;
@@ -89,6 +88,7 @@ type PendingPublication = {
   operationId: string;
   nextSnapshot: AccessManagementState;
   invitationUserId?: string;
+  accountBindingId?: string;
 };
 
 /**
@@ -352,7 +352,6 @@ function readPending(root: FilesystemStoreRoot) {
   );
   const keys = [
     "contract",
-    "schemaRevision",
     "kind",
     "baseRevision",
     "baseSha256",
@@ -369,6 +368,13 @@ function readPending(root: FilesystemStoreRoot) {
   )
     keys.push("invitationUserId");
   if (
+    raw &&
+    typeof raw === "object" &&
+    "kind" in raw &&
+    raw.kind === "github-account"
+  )
+    keys.push("accountBindingId");
+  if (
     raw === null ||
     typeof raw !== "object" ||
     Array.isArray(raw) ||
@@ -381,8 +387,7 @@ function readPending(root: FilesystemStoreRoot) {
   const parsed = parseAccessManagementState(nextBytes);
   if (
     p.contract !== "crdd-access-management/pending" ||
-    p.schemaRevision !== 1 ||
-    !["management", "account-invitation"].includes(p.kind) ||
+    !["management", "account-invitation", "github-account"].includes(p.kind) ||
     !Number.isSafeInteger(p.baseRevision) ||
     p.baseRevision < 1 ||
     !Number.isSafeInteger(p.nextRevision) ||
@@ -397,6 +402,14 @@ function readPending(root: FilesystemStoreRoot) {
         !UUID_V4.test(p.invitationUserId) ||
         !parsed.state.users.some(
           (user) => user.userId === p.invitationUserId,
+        ))) ||
+    (p.kind === "github-account" &&
+      (typeof p.accountBindingId !== "string" ||
+        !UUID_V4.test(p.accountBindingId) ||
+        !parsed.state.users.some((user) =>
+          user.accountLinks?.some(
+            (link) => link.accountBindingId === p.accountBindingId,
+          ),
         ))) ||
     parsed.state.revision !== p.nextRevision ||
     parsed.state.operationId !== p.operationId ||
@@ -470,7 +483,10 @@ export function ordinaryChange(
           return (
             old?.issuer === link.issuer &&
             old.subject === link.subject &&
-            old.accountBindingId === link.accountBindingId
+            old.accountBindingId === link.accountBindingId &&
+            serialize(old.gitHubAccounts ?? []).equals(
+              serialize(link.gitHubAccounts ?? []),
+            )
           );
         }) ??
           true) &&
@@ -523,6 +539,46 @@ export function invitationChange(
     if (previous.invitation) user.invitation = previous.invitation;
     else delete user.invitation;
   } else return false;
+  return serialize(base).equals(serialize(projected));
+}
+
+/** 途中版を捨てられるのは、確認済みの本人紐付けのGitHub連携を一つだけ追加・解除した場合。 */
+function gitHubAccountChange(
+  base: AccessManagementState,
+  next: AccessManagementState,
+  accountBindingId: string | undefined,
+): boolean {
+  if (!accountBindingId || base.initialization.stage !== "completed")
+    return false;
+  const findLink = (state: AccessManagementState) =>
+    state.users
+      .flatMap((user) => user.accountLinks ?? [])
+      .find((link) => link.accountBindingId === accountBindingId);
+  const original = findLink(base);
+  const projected = structuredClone(next);
+  const changed = findLink(projected);
+  if (!original || !changed) return false;
+  const before = original.gitHubAccounts ?? [];
+  const after = changed.gitHubAccounts ?? [];
+  const [shorter, longer] =
+    before.length < after.length ? [before, after] : [after, before];
+  if (
+    longer.length !== shorter.length + 1 ||
+    !serialize(shorter).equals(
+      serialize(
+        longer.filter((entry) =>
+          shorter.some(
+            (other) => entry.gitHubBindingId === other.gitHubBindingId,
+          ),
+        ),
+      ),
+    )
+  )
+    return false;
+  if (original.gitHubAccounts) changed.gitHubAccounts = original.gitHubAccounts;
+  else delete changed.gitHubAccounts;
+  projected.revision = base.revision;
+  projected.operationId = base.operationId;
   return serialize(base).equals(serialize(projected));
 }
 
@@ -588,6 +644,12 @@ export function settlePending(
             current.state,
             pending.nextSnapshot,
             pending.invitationUserId,
+          )) ||
+        (pending.kind === "github-account" &&
+          gitHubAccountChange(
+            current.state,
+            pending.nextSnapshot,
+            pending.accountBindingId,
           )))
     )
   )
@@ -619,7 +681,7 @@ export function publishState(
   current: ReturnType<typeof readCurrent>,
   next: AccessManagementState,
   kind: PendingPublication["kind"],
-  invitationUserId?: string,
+  targetId?: string,
 ): StateStoreResult<Readonly<{ revision: number; operationId: string }>> {
   let publication: "not_attempted" | "unconfirmed" | "confirmed" =
     "not_attempted";
@@ -631,7 +693,7 @@ export function publishState(
       current,
       next,
       kind,
-      invitationUserId,
+      targetId,
     );
     writeExclusive(root, PENDING, pendingBytes);
     if (!readPending(root).nextBytes.equals(nextBytes))
@@ -701,14 +763,18 @@ function preparePublicationBytes(
   current: ReturnType<typeof readCurrent>,
   next: AccessManagementState,
   kind: PendingPublication["kind"],
-  invitationUserId?: string,
+  targetId?: string,
 ): { nextBytes: Buffer; pendingBytes: Buffer } {
   const nextBytes = serialize(next);
   const pendingBytes = serialize({
     contract: "crdd-access-management/pending",
-    schemaRevision: 1,
     kind,
-    ...(invitationUserId ? { invitationUserId } : {}),
+    ...(kind === "account-invitation" && targetId
+      ? { invitationUserId: targetId }
+      : {}),
+    ...(kind === "github-account" && targetId
+      ? { accountBindingId: targetId }
+      : {}),
     baseRevision: current.state.revision,
     baseSha256: hash(current.bytes),
     nextRevision: next.revision,

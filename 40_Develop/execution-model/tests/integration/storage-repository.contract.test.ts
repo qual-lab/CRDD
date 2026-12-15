@@ -11,8 +11,6 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { types } from "node:util";
-import vm from "node:vm";
 import * as domain from "../../src/index.ts";
 import {
   observeExecutionSettlementRepository,
@@ -24,7 +22,6 @@ import {
   createRepositoryTestDirectory,
   prepareFixtureRecovery,
 } from "../support/repository-test-directory.ts";
-import { sourceDeclaration } from "../support/source-declaration.ts";
 
 /** ファイル実体が得られないRootを保存先の証明に使わない。 @trace PRL-IT-012 */
 test("GitのないRootでも実体を照合し、実体不明では結合しない", (t) => {
@@ -128,7 +125,7 @@ test("Host技術記録は生Path・偽Rootを変更前に拒否する", (t) => {
   for (const root of [
     directory.path,
     {},
-    { contract: "crdd-version-control/repository-location/v1" },
+    { contract: "crdd-version-control/repository-location" },
   ]) {
     const access = { root, revalidate: () => true } as never;
     const record = {
@@ -139,8 +136,7 @@ test("Host技術記録は生Path・偽Rootを変更前に拒否する", (t) => {
       resources: null,
       createdAt: "2026-12-01T00:00:00.000Z",
       phase: "preparing",
-      rootIdentity: null,
-      childIdentities: {},
+      tmpIdentity: null,
       cleanup: "not_requested",
     } as const;
     assert.equal(
@@ -283,37 +279,75 @@ test("四用途は同じ実体結合を使いながら現在性条件を混同�
   assert.equal(settlementWithLiveHost.revalidate(), false);
 });
 /**
- * inherited thenを評価せず拒否する。
- * @responsibility 実宣言を隔離VMで実行しPrototype汚染による非同期値の混入を反証する。
+ * 継承したthenを評価せず保存先の資格付与を拒否する。
+ * @responsibility 実際の同期観測に同一実行環境の継承プロパティが混入する場合を反証する。
  * @trace PRL-IT-012
- * @precondition 製品と同じdata・synchronous・通常観測宣言を使う。
- * @stimulus VMだけのObject.prototypeへthen getterを置く。
- * @observation 観測拒否、getter呼出し0、Root照合0。
+ * @precondition 正規の試験領域と、隔離された試験ファイルの実行環境を使う。
+ * @stimulus 同じ観測を、継承したthen getterがある時とない時に呼ぶ。
+ * @observation 観測の呼出し一回、getter呼出し0、Root照合0。
  * @oracle 同期でない可能性のある結果から保存先を導出しない。
- * @cleanup VMだけを破棄し親ProcessのPrototypeを変更しない。
+ * @cleanup awaitを挟まずfinallyで試験実行環境のPrototypeを元へ戻す。
  * @boundary 保存内部の同期Host観測。
  */
-test("継承したthenはgetterを評価せずRoot照合前に拒否する", () => {
-  const source = fs.readFileSync(
-    new URL("../../src/store/lock.ts", import.meta.url),
-    "utf8",
+test("継承したthenはgetterを評価せずRoot照合前に拒否する", (t) => {
+  const owned = createRepositoryTestDirectory("storage-inherited-then-");
+  t.after(owned.cleanup);
+  let getterCalls = 0;
+  let observationCalls = 0;
+  let currentCalls = 0;
+  let rootCalls = 0;
+  // 外側の入力ではなく、観測が返す値だけにthenが継承される。
+  const access = Object.assign(Object.create(null), {
+    observeRepository: () => {
+      observationCalls++;
+      return {
+        purpose: "execution",
+        root: { directory: owned.path },
+        operationId: "operation-a",
+        revalidate: () => {
+          currentCalls++;
+          return true;
+        },
+      };
+    },
+  });
+  const lstatSync = fs.lstatSync;
+  const stat = t.mock.method(
+    fs,
+    "lstatSync",
+    (...args: Parameters<typeof lstatSync>) => {
+      if (args[0] === owned.path) rootCalls++;
+      return lstatSync(...args);
+    },
   );
-  const context = vm.createContext({ types });
-  vm.runInContext(
-    ["data", "synchronous", "observeOperationRepository"]
-      .map((name) => sourceDeclaration(source, name))
-      .join("\n") +
-      `\nlet getterCalls = 0, rootCalls = 0;
-    function observeExecutionStorageRepository() { rootCalls++; return {}; }
-    Object.defineProperty(Object.prototype, "then", { configurable: true, get() { getterCalls++; throw Error("then_accessed"); } });
-    const observed = observeOperationRepository({ observeRepository: () => ({ purpose: "execution", root: {}, operationId: "op", revalidate: () => true }) });
-    globalThis.result = { observed, getterCalls, rootCalls };`,
-    context,
+  assert.equal(
+    Object.getOwnPropertyDescriptor(Object.prototype, "then"),
+    undefined,
   );
-  const result = context.result;
-  assert.equal(result.observed, null);
-  assert.equal(result.getterCalls, 0);
-  assert.equal(result.rootCalls, 0);
+  let rejected: ReturnType<typeof observeOperationRepository>;
+  // biome-ignore lint/suspicious/noThenProperty: 継承したthenを読まない契約の反例。
+  Object.defineProperty(Object.prototype, "then", {
+    configurable: true,
+    get() {
+      getterCalls++;
+      throw Error("then_accessed");
+    },
+  });
+  try {
+    rejected = observeOperationRepository(access);
+  } finally {
+    Reflect.deleteProperty(Object.prototype, "then");
+  }
+  assert.equal(rejected, null);
+  assert.equal(observationCalls, 1);
+  assert.equal(getterCalls, 0);
+  assert.equal(currentCalls, 0);
+  assert.equal(rootCalls, 0);
+  assert.ok(observeOperationRepository(access));
+  assert.equal(observationCalls, 2);
+  assert.equal(currentCalls, 1);
+  assert.ok(rootCalls > 0);
+  stat.mock.restore();
 });
 
 /**

@@ -20,17 +20,13 @@ import {
   verifyTrustedDockerCliSnapshot,
 } from "../../src/docker-cli/trust.ts";
 import type { CommandExecution } from "../../src/execution/result.ts";
-import {
-  executeDockerProbeCommand,
-  planDockerProbeCommand,
-} from "./probe-plan.ts";
+import { executeDockerProbeCommand } from "./probe-plan.ts";
 import {
   type DockerAttachedProcess,
   startDockerProbeAttachedProcess,
 } from "./probe-process.ts";
 import {
   classifyDockerProbeCancellation,
-  classifyDockerProbeExecution,
   normalizeContainerCreation,
 } from "./probe-result.ts";
 
@@ -71,11 +67,11 @@ export type DockerProbeRuntimeBinding = Readonly<{
  * Probeの同操作CLIと固定環境を構成する。
  * @responsibility OS差・CLI同一性・元Directory実体の照合を下位に閉じる。
  * @trace ARCH-000008
- * @input management: 確定した管理所在。mounts: 使用する固定三所在。
+ * @input mounts: 使用する一時領域。試験用のDocker CLI設定もこの中へ作る。
  * @returns 同じsnapshotを各要求前に検証する固定binding。
  * @precondition 上位が呼出前の所在利用許可を確認し、処置終了まで既存排他を保持する。
- * @postcondition 固定所在の元Directory実体とCLI snapshotだけを保持する。
- * @effect CLI実体を観測し、検証済みmanagement内の固定二領域を作成する。
+ * @postcondition 一時領域の元Directory実体とCLI snapshotだけを保持する。
+ * @effect CLI実体を観測し、検証済みの一時領域内に試験用CLI設定の二領域を作成する。
  * @failure platform、CLI、所在、環境の順で拒否し、Directory観測例外は元の理由を維持する。
  * @invariant 新しいRegistry・Lock・回復状態・実行Authorityを生成しない。
  * @boundary 上位の所在観測と下位の固定Docker要求。
@@ -83,8 +79,7 @@ export type DockerProbeRuntimeBinding = Readonly<{
  * @concurrency 同期生成し、要求ごとに同snapshotをfresh検証する。
  */
 export function createDockerProbeRuntimeBinding(
-  management: string,
-  mounts: ProbeMounts | null = null,
+  mounts: ProbeMounts,
 ): DockerProbeRuntimeBinding {
   if (process.platform !== "win32")
     throw new Error("docker_backend_platform_unsupported");
@@ -94,24 +89,17 @@ export function createDockerProbeRuntimeBinding(
   } catch {
     throw new Error("docker_cli_untrusted");
   }
-  if (
-    typeof management !== "string" ||
-    !management ||
-    !path.isAbsolute(management) ||
-    path.resolve(management) !== management
-  )
+  const { tmp } = captureProbeMounts(mounts);
+  if (!path.isAbsolute(tmp) || path.resolve(tmp) !== tmp)
     throw new Error("owned_operation_mount_replaced");
-  const directories = [
-    management,
-    ...(mounts ? Object.values(captureProbeMounts(mounts)) : []),
-  ].map((directory) =>
+  const directories = [tmp].map((directory) =>
     Object.freeze({
       path: directory,
       identity: observeDockerDirectoryIdentity(directory),
     }),
   );
-  const dockerConfig = path.join(management, "docker-config");
-  const dockerHome = path.join(management, "docker-home");
+  const dockerConfig = path.join(tmp, "docker-cli", "config");
+  const dockerHome = path.join(tmp, "docker-cli", "home");
   fs.mkdirSync(dockerConfig, { recursive: true });
   fs.mkdirSync(dockerHome, { recursive: true });
   const environment = createDockerCliEnvironment(ISOLATION_SETTINGS, {
@@ -137,18 +125,16 @@ export function createDockerProbeRuntimeBinding(
 }
 
 /**
- * 利用許可が確認された固定三Path。
+ * 利用許可が確認された一時領域のPath。
  * @responsibility 上位の保存・Host能力を含めず所在だけを搬送する。
  * @trace ARCH-000008
- * @shape workspace、providerHome、tmpの三文字列。
+ * @shape 一時領域tmpの文字列。
  * @invariant 同じ実行の途中でPath集合を拡張しない。
  * @boundary 上位の現在性確認と下位の構成観測。
  * @security Path利用権限は上位が確認する。
- * @compatibility 既存三mountだけを維持する。
+ * @compatibility 一時領域だけを渡し、作業領域とHomeは渡さない。
  */
 type ProbeMounts = Readonly<{
-  workspace: string;
-  providerHome: string;
   tmp: string;
 }>;
 
@@ -176,7 +162,7 @@ function captureProbeMounts(value: unknown): ProbeMounts {
       Object.getPrototypeOf(value) !== null)
   )
     throw new Error("owned_operation_mount_replaced");
-  const keys = ["workspace", "providerHome", "tmp"] as const;
+  const keys = ["tmp"] as const;
   if (Reflect.ownKeys(value).length !== keys.length)
     throw new Error("owned_operation_mount_replaced");
   const captured = Object.create(null) as Record<(typeof keys)[number], string>;
@@ -248,11 +234,11 @@ function probeCancellationFailure(error: unknown): string {
     "docker_cli_untrusted",
     "docker_container_identity_unknown",
     "docker_container_security_profile_mismatch",
-    "dynamic_fake_provider_cancellation_ready_unconfirmed",
-    "dynamic_fake_provider_cancellation_not_requested",
-    "dynamic_fake_provider_cancellation_grace_exceeded",
-    "dynamic_fake_provider_cancellation_acknowledgement_invalid",
-    "dynamic_fake_provider_cancellation_termination_invalid",
+    "simulated_provider_cancellation_ready_unconfirmed",
+    "simulated_provider_cancellation_not_requested",
+    "simulated_provider_cancellation_grace_exceeded",
+    "simulated_provider_cancellation_acknowledgement_invalid",
+    "simulated_provider_cancellation_termination_invalid",
     "owned_operation_mount_identity_required",
     "owned_operation_mount_capability_required",
     "owned_operation_mount_replaced",
@@ -263,14 +249,14 @@ function probeCancellationFailure(error: unknown): string {
       : null;
   return typeof message === "string" && known.has(message)
     ? message
-    : "dynamic_fake_provider_cancellation_verification_failed";
+    : "simulated_provider_cancellation_verification_failed";
 }
 
-const PROBE_MARKER = "crdd-coordinator-isolation-v1";
+const PROBE_MARKER = "crdd-executor-isolation";
 const NORMAL_SOURCE = `
 import json, os, pathlib, socket, sys
 result={"marker":"${PROBE_MARKER}","allowed_writes":{},"runtime_paths_absent":True,"credential_names_absent":True,"network_blocked":False,"home_isolated":False,"tmp_isolated":False}
-for name in ("workspace","provider-home","tmp"):
+for name in ("tmp",):
     target=pathlib.Path("/operation")/name/".coordinator-probe"
     try:
         target.write_text(name,encoding="utf-8"); result["allowed_writes"][name]=target.read_text(encoding="utf-8")==name; target.unlink()
@@ -278,7 +264,7 @@ for name in ("workspace","provider-home","tmp"):
 result["runtime_paths_absent"]=all(not pathlib.Path("/runtime",name).exists() for name in ("events","projection","management"))
 credential_names={"ANTHROPIC_API_KEY","CLAUDE_CODE_OAUTH_TOKEN","CODEX_API_KEY","CODEX_ACCESS_TOKEN","GH_TOKEN","GITHUB_TOKEN","GIT_ASKPASS","OPENAI_API_KEY","SSH_AUTH_SOCK"}
 result["credential_names_absent"]=credential_names.isdisjoint(os.environ)
-result["home_isolated"]=os.environ.get("HOME")=="/operation/provider-home"
+result["home_isolated"]=os.environ.get("HOME")=="/operation/tmp"
 result["tmp_isolated"]=os.environ.get("TMPDIR")=="/operation/tmp"
 sock=socket.socket(socket.AF_INET,socket.SOCK_STREAM); sock.settimeout(0.5)
 try: sock.connect(("1.1.1.1",443))
@@ -289,7 +275,7 @@ sys.exit(0 if all(result["allowed_writes"].values()) and all([result["runtime_pa
 `;
 const CANCELLATION_SOURCE = `
 import json, signal, sys, time
-marker="crdd-coordinator-cancellation-v1"
+marker="crdd-coordinator-cancellation"
 def cancelled(_signal,_frame):
     print(json.dumps({"marker":marker,"state":"cancelled"},separators=(",",":")),flush=True)
     sys.exit(42)
@@ -350,34 +336,6 @@ function profileSpecification(profile: DockerProbeProfile) {
 }
 
 /**
- * 固定profileの作成引数を既存plannerから投影する。
- * @responsibility 固定payload選択だけを所有しargv組立規則を複製しない。
- * @trace ARCH-000008
- * @input profile、probeId、mounts: 三つの許可済みPath。
- * @returns 凍結された既存create argv。
- * @precondition Path利用の判断は上位が行う。
- * @postcondition CLI・Filesystem要求を発行しない。
- * @effect N/A: 固定値からの純粋な計画。
- * @failure 未知profileと不正入力は例外。
- * @invariant 任意payload・timeout・Imageを入力にしない。
- * @boundary 上位profile選択と下位の固定作成構成。
- * @security 戻り値は実行Authorityではない。
- * @concurrency 呼出し内の固定値だけを返す。
- */
-export function planDockerProbeCreation(
-  profile: DockerProbeProfile,
-  probeId: string,
-  mounts: ProbeMounts,
-) {
-  return planDockerProbeCommand({
-    purpose: "create",
-    probeId,
-    mounts,
-    source: profileSpecification(profile).source,
-  });
-}
-
-/**
  * 固定profileからinspect・回収の期待構成を投影する。
  * @responsibility 上位へPython本文の選択責任を持ち込まない。
  * @trace ARCH-000008
@@ -404,7 +362,7 @@ export function describeDockerProbeConfiguration(
   return Object.freeze({
     id: identity.id,
     name: `crdd-coordinator-probe-${identity.probeId}`,
-    ownershipLabel: `crdd.coordinator.probe=${identity.probeId}`,
+    ownershipLabel: `crdd.executor.probe=${identity.probeId}`,
     image:
       "python@sha256:d67a7b66b989ad6b6d6b10d428dcc5e0bfc3e5f88906e67d490c4d3daac57047",
     user: "65532:65532",
@@ -415,9 +373,7 @@ export function describeDockerProbeConfiguration(
     mounts: Object.freeze(
       Object.fromEntries(
         Object.entries(captureProbeMounts(mounts)).map(([key, source]) => [
-          key === "providerHome"
-            ? "/operation/provider-home"
-            : `/operation/${key}`,
+          `/operation/${key}`,
           Object.freeze({ source, readWrite: true }),
         ]),
       ),
@@ -474,9 +430,8 @@ export function createDockerProbeContainer(
   binding: DockerProbeRuntimeBinding,
   profile: DockerProbeProfile,
   probeId: string,
-  mounts: Readonly<{ workspace: string; providerHome: string; tmp: string }>,
+  mounts: Readonly<{ tmp: string }>,
   notifications?: Readonly<{
-    managementDirectory: string;
     onSubmitting(target: ResourceTarget<"snapshot">): unknown;
     onCreated(id: string, target: ResourceTarget<"snapshot">): unknown;
   }>,
@@ -496,7 +451,7 @@ export function createDockerProbeContainer(
       image: configuration.image,
       argv: ["-c", specification.source],
       environment: {
-        HOME: "/operation/provider-home",
+        HOME: "/operation/tmp",
         TMPDIR: "/operation/tmp",
       },
       mounts: Object.entries(configuration.mounts).map(([target, mount]) => ({
@@ -507,7 +462,7 @@ export function createDockerProbeContainer(
       network: null,
       networkAlias: null,
       user: "65532:65532",
-      workingDirectory: "/operation/workspace",
+      workingDirectory: null,
       entrypoint: "python",
       tmpfsBytes: null,
       interactive: false,
@@ -516,7 +471,6 @@ export function createDockerProbeContainer(
       seccomp: null,
     } as const;
     const plan: IsolationRequest = {
-      managementDirectory: notifications.managementDirectory,
       resources: [resource],
       steps: [
         {
@@ -534,7 +488,6 @@ export function createDockerProbeContainer(
     const prepared = prepareIsolation(plan, ISOLATION_SETTINGS);
     if (!prepared) throw Error("docker_probe_plan_invalid");
     const target: ResourceTarget<"snapshot"> = {
-      managementDirectory: plan.managementDirectory,
       resources: prepared.resources,
       cleanupOrder: plan.cleanupOrder,
       setupTimeoutMs: plan.setupTimeoutMs,
@@ -590,114 +543,6 @@ export function createDockerProbeContainer(
 }
 
 /**
- * 保存後の固定診断を完了まで実行し閉じた事実へ変換する。
- * @responsibility profileの期限・実要求・時計測を同じ呼出しへ閉じる。
- * @trace ARCH-000008
- * @input binding、profile、containerId: 構成確認済みの実ID。
- * @returns 生出力を含まない実行事実。
- * @precondition 上位がexact ID保存・fresh構成・現在mountを確認済み。
- * @postcondition create・Host保存・回収を自動発行しない。
- * @effect 固定start --attach一回、profile期限まで待機する。
- * @failure 取消profileは要求前拒否。CLI例外は伝播する。
- * @invariant 計測はCLI確認を含む既存の開始・終了位置を維持する。
- * @boundary 上位保存後の実行判断とDocker同期実行。
- * @security 任意argv・payload・期限を入力にしない。
- * @concurrency 同期完了後だけ事実を返す。
- */
-export function runDockerProbeToCompletion(
-  binding: DockerProbeRuntimeBinding,
-  profile: DockerProbeProfile,
-  containerId: string,
-) {
-  const specification = profileSpecification(profile);
-  if (profile === "cancellation")
-    throw new Error("docker_probe_profile_invalid");
-  const startedAt = performance.now();
-  const execution = executeDockerProbeCommand(
-    binding,
-    { purpose: "start_attached", containerId },
-    specification.timeoutMs,
-  );
-  const elapsedMs = Math.max(0, Math.round(performance.now() - startedAt));
-  return classifyDockerProbeExecution(execution, elapsedMs);
-}
-
-/**
- * 同じ所有attachの結果・取消・終端joinを完了まで待つ。
- * @responsibility 同期Probeと同じ期限・出力分類を非同期Processへ接続する。
- * @trace ARCH-000008
- * @input binding、profile、containerId: 固定構成。signal: 同じ試行の取消。
- * @returns 元の実行事実、取消事実、所有Processのclose確認。
- * @precondition 作成実IDの保存とfresh構成確認が完了している。
- * @postcondition ListenerとTimerを解除し、取得Handleを必ずjoinする。
- * @effect 固定start --attachと必要な所有Process終端だけ。
- * @failure 期限・出力超過を既存分類へ変換し、close不明を成功にしない。
- * @invariant 元失敗をjoin成功で上書きしない。Container回収は別操作。
- * @boundary 固定Probe実行と共通Process Owner。
- * @security 任意Command・Image・期限を受け取らない。
- * @concurrency 重複取消は同じHandleの一回終端へ収束する。
- */
-export async function runDockerProbeAsync(
-  binding: DockerProbeRuntimeBinding,
-  profile: DockerProbeProfile,
-  containerId: string,
-  signal: AbortSignal,
-): Promise<
-  Readonly<{
-    facts: ReturnType<typeof classifyDockerProbeExecution>;
-    cancelled: boolean;
-    processCompletionConfirmed: boolean;
-  }>
-> {
-  const specification = profileSpecification(profile);
-  if (profile === "cancellation" || signal.aborted)
-    throw new Error("docker_probe_start_cancelled");
-  const startedAt = performance.now();
-  const controller = startDockerProbeAttachedProcess(binding, containerId, "{");
-  const onAbort = () => {
-    void controller.terminateAndWait().catch(() => undefined);
-  };
-  signal.addEventListener("abort", onAbort, { once: true });
-  let processCompletionConfirmed = false;
-  let elapsedMs = 0;
-  let execution: CommandExecution & { error?: Error };
-  try {
-    if (signal.aborted) onAbort();
-    execution = await awaitProbeObservation<
-      CommandExecution & { error?: Error }
-    >(controller.completion, specification.timeoutMs, {
-      status: null,
-      signal: null,
-      stdout: "",
-      stderr: "",
-      outputExceeded: false,
-      error: Object.assign(new Error("probe timeout"), { code: "ETIMEDOUT" }),
-    });
-    if (execution.outputExceeded)
-      execution = {
-        ...execution,
-        error: Object.assign(new Error("probe output limit"), {
-          code: "ENOBUFS",
-        }),
-      };
-    elapsedMs = Math.max(0, Math.round(performance.now() - startedAt));
-  } finally {
-    signal.removeEventListener("abort", onAbort);
-    try {
-      processCompletionConfirmed =
-        (await controller.terminateAndWait()) !== null && controller.isClosed();
-    } catch {
-      processCompletionConfirmed = false;
-    }
-  }
-  return Object.freeze({
-    facts: classifyDockerProbeExecution(execution, elapsedMs),
-    cancelled: signal.aborted,
-    processCompletionConfirmed,
-  });
-}
-
-/**
  * 保存済み固定Probeの取消をattachから終端joinまで所有する。
  * @responsibility 三地点の元実体確認・固定要求・元失敗と終端事実を分けて返す。
  * @trace ARCH-000008
@@ -721,7 +566,7 @@ export async function runDockerProbeCancellation(
     probeId = identity.probeId;
   let controller: DockerAttachedProcess | null = null;
   let observation = classifyDockerProbeCancellation({}, -1, false);
-  let reason = "dynamic_fake_provider_cancellation_verification_failed";
+  let reason = "simulated_provider_cancellation_verification_failed";
   let primaryFailure: string | null = null;
   let postRunMountVerified = false;
   let attachProcessTerminationObserved = false;
@@ -739,11 +584,11 @@ export async function runDockerProbeCancellation(
     controller = startDockerProbeAttachedProcess(
       binding,
       id,
-      '{"marker":"crdd-coordinator-cancellation-v1","state":"ready"}\n',
+      '{"marker":"crdd-coordinator-cancellation","state":"ready"}\n',
     );
     const ready = await awaitProbeObservation(controller.ready, 5_000, false);
     if (!ready) {
-      const failure = "dynamic_fake_provider_cancellation_ready_unconfirmed";
+      const failure = "simulated_provider_cancellation_ready_unconfirmed";
       try {
         await controller.terminateAndWait();
       } catch {
@@ -762,7 +607,7 @@ export async function runDockerProbeCancellation(
         ),
       )?.runningConfirmed !== true
     )
-      throw new Error("dynamic_fake_provider_cancellation_ready_unconfirmed");
+      throw new Error("simulated_provider_cancellation_ready_unconfirmed");
     const startedAt = performance.now();
     const cancellation = executeDockerProbeCommand(
       binding,
@@ -834,7 +679,7 @@ export async function runDockerProbeCancellation(
         attachProcessTerminationObserved = false;
       }
       if (!attachProcessTerminationObserved)
-        reason = "dynamic_fake_provider_attach_process_termination_unconfirmed";
+        reason = "simulated_provider_attach_process_termination_unconfirmed";
     }
   }
   return Object.freeze({
@@ -890,7 +735,7 @@ export function startDockerProbeResidue(
     10_000,
   );
   if (started.error || started.status !== 0)
-    throw new Error("dynamic_fake_provider_recoverable_start_failed");
+    throw new Error("simulated_provider_recoverable_start_failed");
   binding.verifyCli();
   if (
     inspectDockerContainer(
@@ -902,6 +747,6 @@ export function startDockerProbeResidue(
       ),
     )?.runningConfirmed !== true
   )
-    throw new Error("dynamic_fake_provider_recoverable_not_running");
+    throw new Error("simulated_provider_recoverable_not_running");
   return Object.freeze({ runningConfirmed: true as const });
 }

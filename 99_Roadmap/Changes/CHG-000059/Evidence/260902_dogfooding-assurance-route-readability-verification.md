@@ -6,7 +6,7 @@
 
 ## 対象
 
-- 対象変更: [CHG-000059](../../90_Release/Changes/CHG-000059_Dogfooding_Assurance_Route_and_Readability.md)
+- 対象変更: [旧参照][CHG-000059](../../90_Release/Changes/CHG-000059_Dogfooding_Assurance_Route_and_Readability.md)
 - 初回固定改訂版: `57f24d0`
 - 所有境界の初回是正後: `81a6b97`
 - 独立確認済みの固定改訂版: `008c583295831240fa01e5041d8411e26ecd0d4f`

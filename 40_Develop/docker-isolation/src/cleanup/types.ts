@@ -55,7 +55,7 @@ export type ResourceIdentity = Readonly<{
 }>;
 
 /** 非秘密の構成投影。環境値・Command引数は既定で非公開にする。 */
-export type ResourceConfiguration = Readonly<{
+type ResourceConfiguration = Readonly<{
   image: string | null;
   command: readonly string[] | null;
   environmentNames: readonly string[] | null;
@@ -122,7 +122,6 @@ export type ContainerResourceTarget = Readonly<{
         DockerContainerConfigurationExpectation,
         "id" | "name" | "ownershipLabel"
       >;
-  managementDirectory: string;
   signal?: AbortSignal;
 }>;
 

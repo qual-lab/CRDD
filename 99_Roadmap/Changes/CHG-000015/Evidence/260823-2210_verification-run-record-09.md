@@ -1,8 +1,8 @@
 # CHG-000036 正式署名AppContainer・ETW同時検証記録
 
-- 対象変更: [`CHG-000036`](../CHG-000036_AppContainer_Provision_Worker_Candidate.md)
+- 対象変更: [旧参照][`CHG-000036`](../CHG-000036_AppContainer_Provision_Worker_Candidate.md)
 - 記録種別: `implementation_and_verification_run`
-- 直前の記録: [`f5f25179`記録](CHG-000036_Verification_Run_Record_f5f25179.md)
+- 直前の記録: [旧参照][`f5f25179`記録](CHG-000036_Verification_Run_Record_f5f25179.md)
 - 実行日: 2026-08-24（Asia/Tokyo）
 - 固定Git commit: `afb6b70a040915e2826cb87b1ca7dd13f3bf1e95`
 - 固定Git tree: `4703f0919c5da2e9120e1fe50705a7eb0e326675`

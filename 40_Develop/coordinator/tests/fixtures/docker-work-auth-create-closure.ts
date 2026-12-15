@@ -20,27 +20,12 @@ import {
   waitForWorkTimer,
 } from "@qual-lab/crdd-execution-model";
 import { observeLockGeneration, type LockReference } from "@qual-lab/crdd-lock";
-import {
-  getRepository,
-  resolveVerifiedRepositoryRoot,
-  type Repository,
-} from "@qual-lab/crdd-version-control";
-import { observeDockerRecoveryConfigIdentity } from "../../../docker-isolation/src/cleanup/execute.ts";
-import { createDockerCliEnvironment } from "../../../docker-isolation/src/docker-cli/environment.ts";
-import {
-  observeTrustedDockerCli,
-  verifyTrustedDockerCliSnapshot,
-} from "../../../docker-isolation/src/docker-cli/trust.ts";
-import { DIAGNOSTIC_IMAGE } from "../../../docker-isolation/src/image/assets.ts";
+import { describeIsolationConfiguration } from "@qual-lab/crdd-docker-isolation";
 import { recoverExecution, restartDockerForRecovery } from "../../src/api.ts";
-import {
-  getIsolationSettings,
-  PROVIDER_HOME_ROOT_SEGMENTS,
-} from "../../src/lifecycle/environment.ts";
+import { PROVIDER_HOME_ROOT_SEGMENTS } from "../../src/lifecycle/environment.ts";
 import { observeExecutionProcess } from "../../src/lifecycle/execution-process.ts";
 import {
   borrowCoordinatorRecoveryRepository,
-  ensureRepositoryExecutionDataAreaFromWorkingDirectory,
   recoveryStorageInput,
   requireReadyRepositoryExecutionDataArea,
 } from "../../src/lifecycle/host.ts";
@@ -50,8 +35,20 @@ import {
   observeWorkAuthCreateIntent,
   projectAuthCreateDefaultBridge,
 } from "./docker-auth-create-closure-verifier.ts";
+import {
+  getTestRepository,
+  resolveTestRepositoryRoot,
+  type TestRepository,
+} from "../support/git-repository.ts";
+import {
+  requireTestIsolationSettings,
+  testEnvironmentOf,
+} from "../support/repository-environment.ts";
+import { openObservationDockerCli } from "../support/docker-observation-cli.ts";
+import { ensureTestExecutionDataArea } from "../support/execution-data-area.ts";
 
 const endpoint = "npipe:////./pipe/dockerDesktopLinuxEngine";
+const DIAGNOSTIC_IMAGE = describeIsolationConfiguration().image;
 const authKey = "create_subscription_auth_probe";
 const dockerIdPattern = /^[a-f0-9]{64}$/u;
 const outputContract = "crdd-coordinator/auth-create-closure-verification";
@@ -272,7 +269,7 @@ export function finishWorkAuthRoot<Observation>(
 /** 現行の通知、技術記録、生きた元プロセス、ロックを許可前に照合する。 @trace PRL-IT-013 */
 export async function observePendingWorkAuthCreate(
   root: string,
-  repository: Repository,
+  repository: TestRepository,
   pid: number,
   value: unknown,
 ) {
@@ -289,7 +286,10 @@ export async function observePendingWorkAuthCreate(
   assert.equal(packet.intentRevision, 2);
   const parsed = parseDockerTaskRecoveryId(packet.recoveryId);
   assert.ok(parsed);
-  const proof = borrowCoordinatorRecoveryRepository(repository, root);
+  const proof = borrowCoordinatorRecoveryRepository(
+    testEnvironmentOf(repository),
+    root,
+  );
   assert.ok(proof);
   const read = () => observeWorkAuthCreateIntent(proof, packet);
   const observed = read();
@@ -466,9 +466,9 @@ export function prepareWorkAuthFixtureRepository(root: string) {
     assert.equal(result.status, 0);
   };
   git(["init", "--quiet", "--template="]);
-  const verified = getRepository(root);
+  const verified = getTestRepository(root);
   assert.equal(verified.status, "completed");
-  assert.equal(resolveVerifiedRepositoryRoot(verified.capability), root);
+  assert.equal(resolveTestRepositoryRoot(verified.capability), root);
   assert.deepEqual(fileIdentity(root, true), identity);
   git([
     "-c",
@@ -499,17 +499,19 @@ export async function executeApprovedWorkAuthCreateClosure(
   const distribution = fs.realpathSync.native(
     fileURLToPath(new URL("../../../..", import.meta.url)),
   );
-  const outer = getRepository(distribution);
+  const outer = getTestRepository(distribution);
   assert.equal(outer.status, "completed");
-  assert.equal(resolveVerifiedRepositoryRoot(outer.capability), distribution);
+  assert.equal(resolveTestRepositoryRoot(outer.capability), distribution);
   const area = requireReadyRepositoryExecutionDataArea(
-    ensureRepositoryExecutionDataAreaFromWorkingDirectory(
-      distribution,
-      "tests",
-    ),
+    ensureTestExecutionDataArea(distribution, "tests"),
     "auth_create_closure",
   );
-  const root = path.join(distribution, ".crdd", "tests", "auth-create-closure");
+  const root = path.join(
+    distribution,
+    ".crdd-tmp",
+    "tests",
+    "auth-create-closure",
+  );
   assert.equal(path.dirname(root), area.directory);
   assert.equal(fs.realpathSync.native(area.directory), area.directory);
   assert.throws(() => fs.lstatSync(root), { code: "ENOENT" });
@@ -533,47 +535,21 @@ export async function executeApprovedWorkAuthCreateClosure(
   let restartStartFailure: string | null = null;
   try {
     const verified = prepareWorkAuthFixtureRepository(root);
-    const context = { rootCapability: verified.capability };
+    const context = { environment: testEnvironmentOf(verified.capability) };
     const checkRoot = () => {
       assert.equal(controller.signal.aborted, false);
-      assert.equal(resolveVerifiedRepositoryRoot(verified.capability), root);
+      assert.equal(resolveTestRepositoryRoot(verified.capability), root);
       assert.deepEqual(fileIdentity(root, true), rootIdentity);
     };
     checkRoot();
     const config = path.join(root, "docker-config");
     fs.mkdirSync(config);
-    const configIdentity = observeDockerRecoveryConfigIdentity(config);
-    const trust = observeTrustedDockerCli();
-    const selectedEnvironment = createDockerCliEnvironment(
-      getIsolationSettings(),
-      {
-        dockerConfig: null,
-        dockerHome: null,
-      },
-    );
-    assert.ok(selectedEnvironment);
-    const environment = selectedEnvironment;
+    const windowsDirectory = requireTestIsolationSettings().windowsDirectory;
+    assert.ok(windowsDirectory);
+    const trust = openObservationDockerCli(config, windowsDirectory);
     function runDocker(argv: readonly string[]) {
       checkRoot();
-      assert.equal(observeDockerRecoveryConfigIdentity(config), configIdentity);
-      const trusted = verifyTrustedDockerCliSnapshot(trust);
-      const result = spawnSync(
-        trusted,
-        ["--host", endpoint, "--config", config, ...argv],
-        {
-          shell: false,
-          windowsHide: true,
-          encoding: "utf8",
-          env: environment,
-          timeout: 10_000,
-          maxBuffer: 1_048_576,
-        },
-      );
-      assert.ifError(result.error);
-      assert.equal(result.signal, null);
-      assert.equal(result.status, 0);
-      assert.equal(result.stderr, "");
-      return result.stdout;
+      return trust.run(argv).stdout;
     }
     const inventory = (exclude?: string) => {
       const containers = lines(
@@ -966,7 +942,7 @@ export async function executeApprovedWorkAuthCreateClosure(
         assert.throws(
           () =>
             fs.lstatSync(
-              path.join(root, ".crdd", "coordinator", owner.operationId),
+              path.join(root, ".crdd-tmp", "tmp", owner.operationId),
             ),
           { code: "ENOENT" },
         );

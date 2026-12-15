@@ -310,7 +310,7 @@ Domain直接UTの独立確認: 読取り専用レビューの残指摘0。新設
 
 単一CLI受付の実装・確認: `cli/command.ts`へ既存振分けを移管し、`cli/types.ts`へ共有要求・終了型を移した。旧Profileの型宣言・互換exportを撤去し、三操作とRoot exportを実Ownerへ接続した。公開API集合とJSON shapeは変更しない。固定`eeb4b032e`の旧binと公開Process13入力（不明Root・不正引数・mode位置／反復／併用）を比較し、stdout・stderr・終了値が完全一致した。write flagを含む拒否CaseもRoot検証で停止し保存Effectはない。受付UT・Semantic／台帳IT計10件、文書実入口4件、公開集合／Header／QA5件、Symbol16件が成功し、試験親領域は回収・不存在確認済み。Checker静的三軸は成功、既存Coordinatorの57 infoは維持。独立確認者もProcess13入力・受付UT3件・空白検査を実行し、Source・規約の限定条件・Architecture・公開互換・品質接続の残指摘0を確認した。一時移管・比較helperを削除した。report分割・残る工程別検査・全体配置換えと全体回帰は未完了。Checkerに保存領域・履歴・新storageは作っていない。
 
-Checker自体の最終配置も整理対象とする。現行15Sourceは薄い入口の完成形ではなく、profiles/current.tsの受付・観測・判定・報告と旧Rule中継が残る。到達先Tree、現行Fileの処置、公開三操作と三型、binの操作一覧は[Checkerの構造・公開入口案](../../../06_Architecture/Details/checker/01_Architecture.md#移管後のsource構造と公開入口案--2026-10-19)を正本とする。意味判定の移管だけで完了とせず、その後にCLI／Repository観測／報告へ再配置し、Header・UT Owner／Path・公開操作のIT・Symbol／Catalogを同時追従する。公開APIの戻り値をレポート全体と誤記せず、既存JSON shape・診断・終了値を保持する。Source配置換えは未実施であり、空Folderや転送層は作らない。
+Checker自体の最終配置も整理対象とする。現行15Sourceは薄い入口の完成形ではなく、profiles/current.tsの受付・観測・判定・報告と旧Rule中継が残る。到達先Tree、現行Fileの処置、公開三操作と三型、binの操作一覧は[Checkerの構造・公開入口案](../../../06_Architecture/Details/checker/01_Architecture.md#2-実装正本と配布入口)を正本とする。意味判定の移管だけで完了とせず、その後にCLI／Repository観測／報告へ再配置し、Header・UT Owner／Path・公開操作のIT・Symbol／Catalogを同時追従する。公開APIの戻り値をレポート全体と誤記せず、既存JSON shape・診断・終了値を保持する。Source配置換えは未実施であり、空Folderや転送層は作らない。
 
 配置案の読取り専用独立確認では、CLI・観測・報告の分担と既存三操作の維持が整合した。文書診断四fieldと公開CheckerFindingのshape差、変換・表示の万能化回避、両mode同時指定の現行拒否64を資料へ反映した。新しい公開API体系・型付き全文レポート・bin subcommand体系は追加しない。これは配置案の確認であり、Source移管後の完成レビューや回帰の代替ではない。追加の人間判断はない。
 
@@ -753,7 +753,11 @@ Dockerログの固定分類では、16:40:44 JSTにrun内四socketとsecrets、1
 
 続く承認済み新品一回の限定試験は不合格。試験器SHA-256 `53682fb6abef305e35307613f330c23549bb059b456b645ba77cfcb331a9af6a`、`stage=restart`、line524の再起動前bridge ID固定比較で停止した。構成比較ではなくID比較であり、変更の原因と両IDは未確定。再起動要求0・回収呼出0・自動再試行なし・Provider要求なし。不明の限定終了へ未到達であり、通常回帰成功から補完しない。回復ID `docker-task.b712e61b439e7abdc2276bda341f57c3c01aec0b8c1ea6b4db8c7fe23f68daf1.bf44d8a1e176a15be3047495439e2321ff54d51cc4d49b5401537adf927528cc.2791b520f00675ec9fbe334b7603af3197b668879b0cad6e815bef1f3942ac6a` の正式APIでDocker／Host回収・Lock解放・履歴・操作除去を確認。比較用Siblingも全要求未発行を照合して正式回収した。専用Rootの操作／未解決／配送すべて0、二走査47entry一致、履歴SHA-256 `9e197126cbf9ab32ce86f88b72ad96ce17ab7a7a0cae51280a94a19de31271ff`、非使用・非reparse・exact Root確認後に削除し不存在確認済み。既存停止Container一件は維持した。今回の一回試験承認は使用済みで、未使用の再起動枠を追加試験へ流用しない。
 
+<a id="retired-task-cli-verification"></a>
+
 ### 現在の完成範囲と未接続の分類（2026-10-17）
+
+以下は当時の計画と実測の履歴である。ここにある旧Task CLIの取消・親プロセス喪失試験（030）は入口の廃止とともに退役した。当時の手順・条件や承認は現行版の実行指示・許可ではなく、当時の観測を現行Serverの取消・中断の合否へ移さない。現在の検証範囲は[退役した検証項目](../../../07_Quality/Definitions/QA-000006/quality_definition.md#退役した検証項目)と[共通実行の検証](../../../07_Quality/Definitions/QA-000003/quality_definition.md#共通実行ownerの配置追従)を参照する。
 
 DI詳細§5の完成条件に従い、実Provider全E2E・後続Coordinator／Orchestrator再編をDI Package完了へ無条件追加しない。先の残件説明でこれらをまとめた点を訂正し、未完了自体は保持する。
 

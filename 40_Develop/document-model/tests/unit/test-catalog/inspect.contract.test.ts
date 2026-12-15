@@ -39,7 +39,9 @@ test("台帳の所有者、範囲、環境を宣言に照らして検査する",
   const check = (change: object) =>
     inspectTestCatalog(repositoryRoot, { ...catalog, ...change });
   assert.ok(
-    check({ contractRevision: 10 }).failures.includes("contract_revision"),
+    check({ contractRevision: 12 }).failures.includes(
+      "root_unknown_key:contractRevision",
+    ),
   );
   assert.ok(
     check({ owners: [...catalog.owners, owner] }).failures.includes(
@@ -224,7 +226,7 @@ test("ブロック間結合は実在Sequence、二段以内の経路、IT、全b
         ...first,
         blockPath: [
           ...first.blockPath,
-          "orchestrator:objective-task-lifecycle",
+          "coordinator:objective-task-lifecycle",
           "mcp:transport-session",
         ],
       },

@@ -19,7 +19,10 @@ import {
   sameWorkFile,
   workFileIdentity,
 } from "../../src/store/codec.ts";
-import { executionStorageRoot } from "../../src/store/layout.ts";
+import {
+  executionStorageRoot,
+  operationTemporaryDirectory,
+} from "../../src/store/layout.ts";
 import { observeWorkRecoveryRepository } from "../../src/store/lock.ts";
 import {
   observeWorkRecords,
@@ -93,7 +96,7 @@ export function observeClosedWorkTrialRecords(
 
     const taskFile = store.taskFile(expected.taskId);
     const taskIdentity = workFileIdentity(taskFile);
-    const { task, bytes } = loadTask(taskFile, expected.taskId);
+    const { task, bytes } = loadTask(taskFile, expected.taskId, store);
     const [attempt] = task.attempts;
     const launch = attempt?.launchGeneration && {
       ...expected,
@@ -163,7 +166,7 @@ export function observeClosedWorkTrialRecords(
       current() &&
       absent(`${taskFile}.pending`) &&
       sameWorkFile(taskFile, taskIdentity, bytes) &&
-      absent(path.join(storage, "coordinator", terminal.operationId)) &&
+      absent(operationTemporaryDirectory(root, terminal.operationId)) &&
       completionCurrent() &&
       terminal.checkTerminal() &&
       onlyExpected(fs.readdirSync(recovery).sort())

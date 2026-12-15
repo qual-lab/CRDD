@@ -16,12 +16,13 @@
     "typecheck": "tsc -p ./tsconfig.json",
     "test": "npm run check && npm run test:run",
     "test:run": "node --test ./tests/integration/*.test.ts \"./tests/unit/**/*.test.ts\"",
-    "test:shared-access-browser": "node --test ./tests/system/shared-access-browser.contract.test.ts",
-    "test:visual": "node --test --test-concurrency=1 ./tests/system/workbench-visual.integration.test.ts",
+    "test:shared-access-browser": "npm run build && node --test ./tests/system/shared-access-browser.contract.test.ts",
+    "test:visual": "npm run build && node --test --test-concurrency=1 ./tests/system/workbench-visual.integration.test.ts",
     "test:coverage": "node --experimental-test-coverage --test-coverage-include=\"src/**/*.ts\" --test-coverage-include=\"src/**/*.tsx\" --test --test-concurrency=1 \"./tests/unit/**/*.test.ts\""
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.6",
+    "@qual-lab/crdd-access-management": "file:../access-management",
     "@qual-lab/crdd-ai-adapter": "file:../ai-adapter",
     "@qual-lab/crdd-configuration-model": "file:../configuration-model",
     "@qual-lab/crdd-document-model": "file:../document-model",

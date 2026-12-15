@@ -5,16 +5,15 @@
  */
 /**
  * Repositoryが宣言する非秘密の追加Hostを表す。
- * @responsibility 版と不変の文字列配列を定義し、通信許可を発行しない。
+ * @responsibility 不変の文字列配列を定義し、通信許可を発行しない。
  * @trace ARCH-000011
- * @shape version=1、allowedHosts。
+ * @shape allowedHostsだけ。版の欄は持たない。
  * @invariant 空配列は追加Hostなし。
  * @boundary 設定JSONと利用側。
  * @security この値は認可ではない。
- * @compatibility 既存Schemaを維持する。
+ * @compatibility 版の欄を含む旧形式は未知キーとして不正。
  */
 export type NetworkPolicy = Readonly<{
-  version: 1;
   allowedHosts: readonly string[];
 }>;
 

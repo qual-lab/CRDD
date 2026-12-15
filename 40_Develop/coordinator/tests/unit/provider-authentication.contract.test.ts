@@ -3,89 +3,116 @@
  * @responsibility 旧Command代役・Receipt補完を使わず、判断・保存と技術事実を接続する。
  * @trace ERB-UT-016
  * @level UT
- * @scope 実Coordinator／Executor／DIと有限外部CLI・メモリ記録。実Docker・AIは使わない。
+ * @scope 実Coordinator・Executorの公開入口、Docker Isolation公開入口の有限代役とメモリ記録。実Docker・AIは使わない。
  */
-import { isExecutionProcessPoisoned } from "../../src/lifecycle/host.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import fs from "node:fs";
-import { stripTypeScriptTypes } from "node:module";
-import { types } from "node:util";
-import { compileFunction } from "node:vm";
-import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
-import { createAuthenticationFixture } from "../support/authentication.ts";
-import {
-  authenticateProvider,
-  PROVIDER_AUTHENTICATION_INPUT_NOTICE,
-} from "../../src/lifecycle/authentication.ts";
-import {
-  // 内部実装のauthenticateProviderと、公開要求を受ける同名関数を区別する。
-  authenticateProvider as authenticateFromApi,
-  getAuthenticationStatus,
-} from "../../src/api.ts";
-import { evaluateProviderAuthentication } from "../../../ai-adapter/src/authentication/result.ts";
+import { installAuthenticationIsolationDouble } from "../support/authentication-isolation.ts";
+
+// Docker Isolationの公開入口を、CoordinatorとExecutorを読み込む前に有限代役へ差し替える。
+await installAuthenticationIsolationDouble();
+const { createAuthenticationFixture } = await import(
+  "../support/authentication.ts"
+);
+const { isExecutionProcessPoisoned } = await import(
+  "../../src/lifecycle/host.ts"
+);
+const { runProviderHomeAuthentication, PROVIDER_AUTHENTICATION_INPUT_NOTICE } =
+  await import("../../src/lifecycle/authentication.ts");
+// 公開要求を受けるauthenticateProviderは、内部のrunProviderHomeAuthenticationとは別に検査する。
+const { authenticateProvider: authenticateFromApi, getAuthenticationStatus } =
+  await import("../../src/api.ts");
 const STABLE_LOGICAL_HOME_BINDING_HASH = "a".repeat(64);
 
 /**
  * Home観測拒否を旧Helperの終了不明へ誤変換しない。
  * @responsibility 未開始の拒否と回収未確認を分離する。
  * @trace ERB-UT-016
- * @precondition 実受付宣言の観測境界だけを有限代役へ置換する。
+ * @precondition 本番の受付モジュールに有限のHome観測を接続する。
  * @stimulus 両Provider・status/loginへEffect 0、残存あり、不明の観測を渡す。
- * @observation 一次理由、清掃確認、回復分類と後続開始回数。
+ * @observation 一次理由、清掃確認、回復分類とHome実体・排他取得・隔離設定の到達数。
  * @oracle 明示的Effect 0だけcleanとし、不明を成功へ変換しない。
  * @cleanup メモリ内代役のみ。実Home・Docker・AIへ接続しない。
- * @boundary 実受付本文と観測結果搬送。実OS観測の検証ではない。
+ * @boundary 本番の受付と観測結果搬送。実OS観測の検証ではない。
  */
-test("認証入口はHome観測の実Effectと回復分類を保持する", async () => {
-  const source = fs.readFileSync(
-    new URL("../../src/lifecycle/authentication.ts", import.meta.url),
-    "utf8",
+test("認証入口はHome観測の実Effectと回復分類を保持する", async (t) => {
+  let processEffectIssued: boolean | undefined;
+  let manualRecoveryRequired = true;
+  const reason = "provider_home_node_observation_unavailable";
+  const readHome = t.mock.fn(() => assert.fail("拒否後にHomeを利用しない"));
+  const readIsolation = t.mock.fn(() => assert.fail("拒否後に隔離へ進まない"));
+  const acquireHome = t.mock.fn(() =>
+    assert.fail("拒否後にHome排他を取得しない"),
   );
-  const build = compileFunction(
-    `${stripTypeScriptTypes(
-      sourceDeclaration(source, "runProviderAuthenticationRequest"),
-    )};return runProviderAuthenticationRequest;`,
-    [
-      "types",
-      "readExecutionCancellation",
-      "inspectWindowsProviderHomeCandidate",
-      "authenticateProvider",
-    ],
+  const executor = await import("@qual-lab/crdd-executor");
+  const inspect = t.mock.fn((_provider: string) => ({
+    status: "blocked",
+    reason,
+    processEffectIssued,
+    manualRecoveryRequired,
+    get providerHome() {
+      return readHome();
+    },
+  }));
+  const environment = t.mock.module(
+    new URL("../../src/lifecycle/environment.ts", import.meta.url).href,
+    {
+      namedExports: {
+        inspectProviderHomeCandidate: inspect,
+        getIsolationSettings: readIsolation,
+      },
+    },
   );
-  for (const provider of ["codex", "claude"])
-    for (const action of ["status", "login"])
-      for (const processEffectIssued of [false, true, undefined]) {
-        let starts = 0;
-        const observed = {
-          status: "blocked",
-          reason: "provider_home_node_observation_unavailable",
-          processEffectIssued,
-          manualRecoveryRequired: processEffectIssued !== false,
-        };
-        const unexpected = () => {
-          starts++;
-          throw Error("unexpected_start");
-        };
-        const run = build(
-          types,
-          () => false,
-          () => observed,
-          unexpected,
-        );
-        const result = await run(action, { provider });
-        assert.equal(result.reason, observed.reason);
-        assert.equal(result.provider, provider);
-        assert.equal(result.action, action);
-        assert.equal(result.authenticationStatus, "unknown");
-        assert.equal(result.providerEffectIssued, false);
-        assert.equal(result.cleanupConfirmed, processEffectIssued === false);
-        assert.equal(
-          result.manualRecoveryRequired,
-          observed.manualRecoveryRequired,
-        );
-        assert.equal(starts, 0);
-      }
+  let executorMock: ReturnType<typeof t.mock.module> | undefined;
+  try {
+    executorMock = t.mock.module("@qual-lab/crdd-executor", {
+      namedExports: { ...executor, acquireProviderHomeLock: acquireHome },
+    });
+    const module = new URL(
+      "../../src/lifecycle/authentication.ts",
+      import.meta.url,
+    );
+    module.searchParams.set("test", "home-observation");
+    const { runProviderAuthenticationRequest } = (await import(
+      module.href
+    )) as typeof import("../../src/lifecycle/authentication.ts");
+    for (const provider of ["codex", "claude"] as const)
+      for (const action of ["status", "login"] as const)
+        for (const [effect, requiresRecovery] of [
+          [false, false],
+          [false, true],
+          [true, true],
+          [undefined, true],
+        ] as const) {
+          processEffectIssued = effect;
+          manualRecoveryRequired = requiresRecovery;
+          inspect.mock.resetCalls();
+          const result = await runProviderAuthenticationRequest(action, {
+            provider,
+          });
+          assert.equal(result.reason, reason);
+          assert.equal(result.provider, provider);
+          assert.equal(result.action, action);
+          assert.equal(result.authenticationStatus, "unknown");
+          assert.equal(result.providerEffectIssued, false);
+          assert.equal(
+            result.cleanupConfirmed,
+            effect === false && !requiresRecovery,
+          );
+          assert.equal(result.manualRecoveryRequired, requiresRecovery);
+          assert.equal(inspect.mock.callCount(), 1);
+          assert.deepEqual(inspect.mock.calls[0]?.arguments, [provider]);
+          assert.equal(readHome.mock.callCount(), 0);
+          assert.equal(acquireHome.mock.callCount(), 0);
+          assert.equal(readIsolation.mock.callCount(), 0);
+        }
+  } finally {
+    try {
+      executorMock?.restore();
+    } finally {
+      environment.restore();
+    }
+  }
 });
 
 /**
@@ -98,10 +125,9 @@ test("認証入口はHome観測の実Effectと回復分類を保持する", asyn
  * @oracle 呼出し側がfalseを処理しても試験自体の違反が残る。
  * @cleanup 有限DIのCompletionを待つ。実Docker・AIは使用しない。
  */
-test("認証fixtureは未回収での完了呼出しを終了時にも検出する", async (t) => {
+test("認証fixtureは未回収での完了呼出しを終了時にも検出する", async () => {
   const checks: Array<() => void> = [];
   const f = await createAuthenticationFixture({
-    mock: t.mock,
     after: (check) => {
       checks.push(check);
     },
@@ -140,6 +166,30 @@ test("上位認証は両Providerのstatus/loginでIntent・Receipt・最終保�
         const f = await createAuthenticationFixture(t, provider, action),
           result = await f.run();
         assert.equal(result.status, "completed", JSON.stringify(result));
+        assert.deepEqual(Object.keys(result).sort(), [
+          "action",
+          "authenticationConfirmed",
+          "authenticationStatus",
+          "cleanupConfirmed",
+          "credentialReported",
+          "effectStateUnknown",
+          "hostPathReported",
+          "humanInteractive",
+          "manualRecoveryRequired",
+          "offering",
+          "provider",
+          "providerEffectIssued",
+          "rawProviderOutputReported",
+          "reason",
+          "recoveryId",
+          "repositoryMounted",
+          "status",
+          "workspaceMounted",
+        ]);
+        assert.equal(result.provider, provider);
+        assert.equal(result.action, action);
+        assert.equal(result.authenticationStatus, "confirmed");
+        assert.equal(result.recoveryId, null);
         assert.equal(result.cleanupConfirmed, true);
         assert.equal(f.f.ids.size, 0);
         assert.equal(f.record?.state, "settled");
@@ -194,7 +244,7 @@ test("必須保存の各拒否を後続Effect又は保存成功へ変換しな�
           phase === "settle" ? () => false : f.dependencies.completeRecovery,
       };
       if (phase === "release") f.releaseConfirmed = false;
-      const result = await authenticateProvider(
+      const result = await runProviderHomeAuthentication(
         "claude",
         "login",
         f.home,
@@ -220,7 +270,7 @@ test("認証準備例外とHome競合は実行前に停止し解放不明も保�
     await t.test(mode, async (t) => {
       const f = await createAuthenticationFixture(t);
       if (mode === "release") f.releaseConfirmed = false;
-      const result = await authenticateProvider(
+      const result = await runProviderHomeAuthentication(
         "claude",
         "login",
         f.home,
@@ -260,7 +310,7 @@ test("認証は正規未ログイン・未知出力・回収不明を区別す�
       for (const mode of ["not_logged_in", "unknown", "cleanup"] as const)
         await t.test(`${provider}:${action}:${mode}`, async (t) => {
           const f = await createAuthenticationFixture(t, provider, action);
-          if (mode === "cleanup") f.f.configObservation = "EACCES";
+          if (mode === "cleanup") f.f.configCleanupConfirmed = false;
           else
             f.f.observation = {
               status: 0,
@@ -318,7 +368,7 @@ test("既存active記録は元回復参照を保持し不明読取りでfresh実
       });
       f.resetLease();
       const calls = f.f.calls.length;
-      const result = await authenticateProvider(
+      const result = await runProviderHomeAuthentication(
         "claude",
         "login",
         f.home,
@@ -338,7 +388,7 @@ test("既存active記録は元回復参照を保持し不明読取りでfresh実
     });
 });
 
-test("認証の清掃再入場は管理実体の失効・下位準備拒否を新規認証にしない", async (t) => {
+test("認証の清掃再入場はHome排他の失効・下位準備拒否を新規認証にしない", async (t) => {
   for (const mode of [
     "changed_during_read",
     "sync_refusal",
@@ -360,27 +410,22 @@ test("認証の清掃再入場は管理実体の失効・下位準備拒否を�
       const releaseCount = f.events.filter(
         (event) => event === "release",
       ).length;
-      let current = true,
-        admissions = 0,
+      let admissions = 0,
         dispatches = 0;
-      const result = await authenticateProvider(
+      const result = await runProviderHomeAuthentication(
         "claude",
         "login",
         f.home,
         f.hash,
         {
           ...f.dependencies,
-          createManagementDirectory: (_record, directory) => ({
-            directory,
-            assertCurrent: () => current,
-          }),
           beginRecovery: (record) => {
             admissions++;
             return f.dependencies.beginRecovery(record);
           },
           readResources: (record) => {
             const value = f.dependencies.readResources(record);
-            if (mode === "changed_during_read") current = false;
+            if (mode === "changed_during_read") f.live = false;
             return value;
           },
           cleanupAuthentication: (target, callbacks) => {
@@ -399,7 +444,7 @@ test("認証の清掃再入場は管理実体の失効・下位準備拒否を�
           },
           completeRecovery: (record) => {
             const complete = f.dependencies.completeRecovery(record);
-            if (mode === "changed_after_settle") current = false;
+            if (mode === "changed_after_settle") f.live = false;
             return complete;
           },
         },
@@ -432,36 +477,42 @@ test("技術Completion直前のHome Owner喪失は最終記録・settleを発行
   const f = await createAuthenticationFixture(t);
   let finalRecords = 0,
     settles = 0;
-  const result = await authenticateProvider("claude", "login", f.home, f.hash, {
-    ...f.dependencies,
-    createAuthentication: (request, options) => {
-      const executor = f.dependencies.createAuthentication(request, options);
-      assert.ok(executor);
-      return {
-        ...executor,
-        start(input) {
-          const started = executor.start(input);
-          if (started.status !== "started") return started;
-          return {
-            ...started,
-            completion: started.completion.then((value) => {
-              assert.equal(value.cleanupConfirmed, true);
-              f.live = false;
-              return value;
-            }),
-          };
-        },
-      };
+  const result = await runProviderHomeAuthentication(
+    "claude",
+    "login",
+    f.home,
+    f.hash,
+    {
+      ...f.dependencies,
+      createAuthentication: (request, options) => {
+        const executor = f.dependencies.createAuthentication(request, options);
+        assert.ok(executor);
+        return {
+          ...executor,
+          start(input) {
+            const started = executor.start(input);
+            if (started.status !== "started") return started;
+            return {
+              ...started,
+              completion: started.completion.then((value) => {
+                assert.equal(value.cleanupConfirmed, true);
+                f.live = false;
+                return value;
+              }),
+            };
+          },
+        };
+      },
+      recordResource: (record, event) => {
+        if ((event as { event: string }).event === "cleanup") finalRecords++;
+        return f.dependencies.recordResource(record, event);
+      },
+      completeRecovery: () => {
+        settles++;
+        return true;
+      },
     },
-    recordResource: (record, event) => {
-      if ((event as { event: string }).event === "cleanup") finalRecords++;
-      return f.dependencies.recordResource(record, event);
-    },
-    completeRecovery: () => {
-      settles++;
-      return true;
-    },
-  });
+  );
   assert.equal(result.status, "blocked");
   assert.ok("recoveryId" in result);
   assert.equal(result.recoveryId, f.record?.recoveryId);
@@ -484,7 +535,7 @@ test("通知中の上位Owner喪失後はidle・settledと後続実行へ進め�
         return saved;
       },
     };
-  const result = await authenticateProvider(
+  const result = await runProviderHomeAuthentication(
     "claude",
     "login",
     f.home,
@@ -580,7 +631,7 @@ test("正式認証APIは秘密Path・accessor・不正Providerと事前取消を
     );
   }
   for (const signal of invalidSignals) {
-    const result = await authenticateProvider(
+    const result = await runProviderHomeAuthentication(
       "codex",
       "status",
       "C:\\fixture\\ProviderHomes\\codex",
@@ -615,194 +666,11 @@ test("再認証は秘密codeの非表示と一回入力を事前案内する", (
   );
 });
 
-/**
- * 分離したClaude認証判定が四つの成立条件を保持することを検証する。
- *
- * @responsibility Provider固有の出力解釈を実行・回収の成功条件と混同しない。
- * @trace ERB-UT-016
- * @precondition 入力は未信頼なProbe出力文字列である。
- * @stimulus 正常値、各Propertyの不一致、欠落および不正JSONを渡す。
- * @observation 固定四条件の一致時だけtrueとなることを観測する。
- * @oracle 部分成立、別認証方式、別Offeringおよび解析不能を受理しない。
- * @cleanup N/A: 純粋判定だけを呼び外部資源を作成しない。
- * @boundary ERB-UT-016=Direct Boundary: Coordinator試験からAI AdapterのProbe判定。
- */
-test("認証Probe判定は四条件の完全一致だけを受理する", () => {
-  const confirmed = {
-    loggedIn: true,
-    authMethod: "claude.ai",
-    apiProvider: "firstParty",
-    subscriptionType: "max",
-  };
-  assert.equal(
-    evaluateProviderAuthentication(
-      "claude",
-      "claude_max",
-      JSON.stringify(confirmed),
-      "",
-      "login",
-    ).status,
-    "confirmed",
-  );
-  for (const [key, value] of Object.entries(confirmed)) {
-    const missing = { ...confirmed } as Record<string, unknown>;
-    delete missing[key];
-    assert.notEqual(
-      evaluateProviderAuthentication(
-        "claude",
-        "claude_max",
-        JSON.stringify(missing),
-        "",
-        "login",
-      ).status,
-      "confirmed",
-    );
-    assert.notEqual(
-      evaluateProviderAuthentication(
-        "claude",
-        "claude_max",
-        JSON.stringify({
-          ...confirmed,
-          [key]: typeof value === "boolean" ? false : "other",
-        }),
-        "",
-        "login",
-      ).status,
-      "confirmed",
-    );
-  }
-  for (const invalid of ["", "not-json", "null", "[]", "{}"]) {
-    assert.equal(
-      evaluateProviderAuthentication(
-        "claude",
-        "claude_max",
-        invalid,
-        "",
-        "login",
-      ).status,
-      "unknown",
-    );
-  }
-  assert.equal(
-    evaluateProviderAuthentication(
-      "claude",
-      "claude_max",
-      JSON.stringify({ loggedIn: false }),
-      "",
-      "login",
-    ).status,
-    "unconfirmed",
-  );
-  assert.equal(
-    evaluateProviderAuthentication(
-      "claude",
-      "chatgpt_subscription_oauth",
-      JSON.stringify(confirmed),
-      "",
-      "login",
-    ).status,
-    "unknown",
-  );
-  assert.equal(
-    evaluateProviderAuthentication(
-      "claude",
-      "claude_max",
-      JSON.stringify(confirmed),
-      "",
-      "execution",
-    ).status,
-    "unknown",
-  );
-  assert.equal(
-    evaluateProviderAuthentication(
-      "claude",
-      "claude_max",
-      JSON.stringify({ ...confirmed, forcedLoginMethod: "claudeai" }),
-      "",
-      "execution",
-    ).status,
-    "confirmed",
-  );
-  assert.equal(
-    evaluateProviderAuthentication(
-      "claude",
-      "claude_max",
-      '{"loggedIn":true,"loggedIn":false}',
-      "",
-      "login",
-    ).status,
-    "unknown",
-  );
-});
-
-/**
- * Provider別の正規出力を同じ認証三値へ変換する。
- * @responsibility 未認証と未知出力を分け、生出力や認証方式を他Providerへ流用しない。
- * @trace ERB-UT-016
- * @precondition 合成文字列だけを使う。
- * @stimulus 正規出力、改行、既知警告、未知stderr、混在・重複・別認証方式を与える。
- * @observation 共通のstatusとreasonだけを読む。
- * @oracle 正規否定だけがunconfirmed、未知・混在出力はunknown。
- * @cleanup N/A: 純粋変換。
- * @boundary ERB-UT-016=Unit: AI Adapterの認証出力変換。
- */
-test("認証出力はProvider差を共通三値へ閉じ、未知出力を未認証に丸めない", () => {
-  const warning =
-    "WARNING: proceeding, even though we could not create PATH aliases: Read-only file system (os error 30)";
-  for (const [stdout, stderr, expected] of [
-    ["", "Logged in using ChatGPT\n", "confirmed"],
-    ["", "Not logged in\n", "unconfirmed"],
-    ["", "Not logged in\r\n", "unconfirmed"],
-    ["Not logged in\n", "", "unknown"],
-    ["Not logged in\n", `${warning}\n`, "unknown"],
-    ["", `${warning}\nNot logged in\n`, "unconfirmed"],
-    ["", "Not logged in\nunknown warning\n", "unknown"],
-    ["Not logged in", "unknown error", "unknown"],
-    ["Not logged in", "Not logged in", "unknown"],
-    ["", "Logged in using an API key", "unknown"],
-    ["", "Error: Not logged in", "unknown"],
-    ["", "Not logged in\0", "unknown"],
-    ["", "Not logged in\r", "unknown"],
-    ["", "Not logged in\n\n", "unknown"],
-  ] as const) {
-    const result = evaluateProviderAuthentication(
-      "codex",
-      "chatgpt_subscription_oauth",
-      stdout,
-      stderr,
-    );
-    assert.equal(result.status, expected);
-    if (expected === "unconfirmed")
-      assert.equal(result.reason, "subscription_auth_not_logged_in");
-  }
-  for (const [stdout, stderr, expected] of [
-    ['{"loggedIn":false}', "", "unconfirmed"],
-    ['{"loggedIn":false}', "unknown error", "unknown"],
-    ['{"loggedIn":true,"loggedIn":false}', "", "unknown"],
-    ["Not logged in", "", "unknown"],
-  ] as const) {
-    const result = evaluateProviderAuthentication(
-      "claude",
-      "claude_max",
-      stdout,
-      stderr,
-    );
-    assert.equal(result.status, expected);
-    if (expected === "unconfirmed")
-      assert.equal(result.reason, "subscription_auth_not_logged_in");
-  }
-  assert.equal(
-    evaluateProviderAuthentication("codex", "claude_max", "", "Not logged in")
-      .status,
-    "unknown",
-  );
-});
-
 /** 取得初期化失敗はProvider前で停止し、fd不明だけ既存Process停止へ接続する。 @trace ERB-UT-016 */
 test("認証Home取得は競合・初期化残存・descriptor不明を区別する", async (t) => {
   const f = await createAuthenticationFixture(t);
   for (const mode of ["busy", "write", "close"] as const) {
-    const result = await authenticateProvider(
+    const result = await runProviderHomeAuthentication(
       "claude",
       "login",
       f.home,

@@ -72,6 +72,8 @@ class AttemptCleanupObservation {
 type ReleasedAttempt = Readonly<{
   observation: AttemptTerminalObservation;
   reviewSummary?: string;
+  /** 実行役が失敗を報告した場合の理由の本文。未信頼で、公開可否は上位が判定する。 */
+  failureSummary?: string;
 }>;
 
 /** Home解放を確認した元の完了結果にだけ内部情報を持たせる。 */
@@ -167,6 +169,7 @@ export function finalizeAttemptCompletion(
   result: AttemptCompletionResult,
   observation: AttemptTerminalObservation,
   reviewSummary?: string,
+  failureSummary?: string,
 ) {
   if (
     !ReleasedAttemptCompletion.read(result) &&
@@ -182,6 +185,12 @@ export function finalizeAttemptCompletion(
         !result.cancellationRequested &&
         result.normalizedResult &&
         "decision" in result.normalizedResult && { reviewSummary }),
+      ...(failureSummary !== undefined &&
+        result.status === "completed" &&
+        !result.cancellationRequested &&
+        result.normalizedResult &&
+        "status" in result.normalizedResult &&
+        result.normalizedResult.status === "failed" && { failureSummary }),
     });
   return result;
 }
@@ -203,6 +212,17 @@ export function readReleasedAttemptReviewSummary(
   const release = ReleasedAttemptCompletion.read(result);
   return release && release.observation === observation
     ? (release.reviewSummary ?? null)
+    : null;
+}
+
+/** 元の解放済みの実行役が報告した失敗の理由の本文。永続化や公開の許可は与えない。 */
+export function readReleasedAttemptFailureSummary(
+  result: unknown,
+  observation: unknown,
+) {
+  const release = ReleasedAttemptCompletion.read(result);
+  return release && release.observation === observation
+    ? (release.failureSummary ?? null)
     : null;
 }
 

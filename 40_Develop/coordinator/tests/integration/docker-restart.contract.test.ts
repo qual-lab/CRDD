@@ -6,7 +6,7 @@
  * @trace PRL-IT-013
  * @level IT
  * @scope 現在checkpoint、公開DI入力、通知保存と外側排他。
- * @boundary ERB-IT-014=Related 2 Blocks: 本番組立て→DI公開相当driverと実Machine。
+ * @boundary ERB-IT-014=Related 2 Blocks: 本番組立て→DI公開入口の代役。実driver・実Machineの結果はDocker Isolation試験が所有する。
  */
 
 import assert from "node:assert/strict";
@@ -14,15 +14,14 @@ import { spawnSync } from "node:child_process";
 
 import fs from "node:fs";
 import path from "node:path";
-import test from "node:test";
-import { runInNewContext } from "node:vm";
-import { restartDesktopForVerification } from "../../../docker-isolation/src/docker-desktop/restart.ts";
-import { createDockerRestartMachineForVerification } from "../../../docker-isolation/src/docker-desktop/restart-state.ts";
-import { createResourceOperationFixture } from "../../../execution-model/tests/support/resource-operation.ts";
-import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
-import { createCapabilityKind } from "../../src/lifecycle/capability.ts";
-import { executeDockerRestartForRecovery } from "../../src/lifecycle/environment.ts";
-import { restartRequestIdFixture } from "../support/contract-assertions.ts";
+import test, { type TestContext } from "node:test";
+import type {
+  DockerEnvironmentRequest,
+  DockerEnvironmentRestartEvent,
+  DockerEnvironmentResult,
+} from "@qual-lab/crdd-docker-isolation";
+import type { ExecutionOperationRecord } from "@qual-lab/crdd-execution-model";
+import { createDockerRestartFixture } from "../support/docker-restart-fixture.ts";
 
 /**
  * production facadeとpackage exportsはcaller Root／observer／runner seamを閉じるを検証する。
@@ -36,140 +35,24 @@ import { restartRequestIdFixture } from "../support/contract-assertions.ts";
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PRL-IT-013=Direct Boundary: coordinator Test Source→対象契約
  */
-test("production facadeとpackage exportsはcaller Root／observer／runner seamを閉じる", () => {
+test("Host Process: production facadeとpackage exportsはcaller Root／observer／runner seamを閉じる", () => {
   const packageJson = JSON.parse(
     fs.readFileSync(path.resolve("package.json"), "utf8"),
   );
+  // 管理CLIはcrdd-serverへ移したため、CLIのexportはない。
   assert.deepEqual(packageJson.exports, {
-    "./cli": "./bin/coordinator.ts",
     ".": "./src/index.ts",
   });
-  const hostFacade = fs.readFileSync(path.resolve("src/index.ts"), "utf8");
+  // Private Native接続の有無は公開結果から区別できないため、依存だけは静的に確認する。
   const composition = fs.readFileSync(
     path.resolve("src/lifecycle/environment.ts"),
     "utf8",
   );
-  const expectedOperations = [
-    "finalizeDockerRestartPreparation",
-    "persistDockerRestartCheckpoint",
-    "prepareDockerRestart",
-    "releaseDockerRestartPreparation",
-    "verifyDockerRestartPreparation",
-  ];
-  /**
-   * 現在の公開境界と再起動Callerの私有接続を検査する。
-   * @responsibility Rootへの準備操作再公開と下位private入口への依存を拒否する。
-   * @trace PRL-IT-013
-   * @precondition メモリ内のRootとCallerのSourceを受け取る。
-   * @stimulus 正常Sourceまたは単一境界を変異したSourceを照合する。
-   * @observation 公開名、固定import先とimport名集合を読む。
-   * @oracle 現在5操作は私有接続され、再起動だけはExecutorの正式窓口へ接続する。
-   * @cleanup N/A: Source読取りとメモリ評価のみ。
-   * @boundary PRL-IT-013=Direct Boundary: Package公開契約→現在再起動Caller
-   */
-  const assertCurrentRestartBoundary = (
-    rootSource: string,
-    callerSource: string,
-  ) => {
-    for (const symbol of expectedOperations)
-      assert.equal(rootSource.includes(symbol), false, symbol);
-    assert.doesNotMatch(rootSource, /WithObserver|WithRunner/u);
-    const restartOwnerExports = [
-      ...rootSource.matchAll(
-        /export\s+(?:type\s+)?\{([^{}]+)\}\s*from\s*["']\.\/(?:lifecycle\/environment|execution\/(?:recovery|runtime-restart))\.ts["']/gu,
-      ),
-    ];
-    for (const declaration of restartOwnerExports)
-      assert.doesNotMatch(declaration[1] ?? "", /RecoveryAcknowledgement/u);
-    assert.doesNotMatch(
-      rootSource,
-      /export\s*\*(?:\s+as\s+[A-Za-z_$][\w$]*)?\s+from\s*["']\.\/(?:lifecycle\/environment|execution\/recovery)\.ts["']/u,
-    );
-    for (const name of expectedOperations)
-      assert.match(
-        sourceDeclaration(callerSource, name),
-        new RegExp(`function ${name}\\(`, "u"),
-      );
-    assert.match(callerSource, /\brestartDockerEnvironment\b/u);
-    assert.doesNotMatch(callerSource, /\brestartDockerRuntime\b/u);
-    assert.match(
-      callerSource,
-      /import\s*\{[^}]*\brestartDockerEnvironment\b[^}]*\}\s*from ["']@qual-lab\/crdd-executor["']/u,
-    );
-    assert.match(callerSource, /\btype DockerEnvironmentRestartEvent\b/u);
-    assert.deepEqual(
-      [
-        ...new Set(
-          [
-            ...callerSource
-              .replace(
-                /import\s+type\s*\{[^}]*\}\s*from\s*["'][^"']+["'];?/gu,
-                "",
-              )
-              .matchAll(
-                /["'](\.\.\/\.\.\/\.\.\/docker-isolation\/src\/[^"']+)["']/gu,
-              ),
-          ]
-            .map((match) => match[1])
-            .filter(
-              (specifier) => specifier !== "@qual-lab/crdd-docker-isolation",
-            ),
-        ),
-      ],
-      [],
-    );
-    assert.match(
-      callerSource,
-      /import\s*\{[^}]*\btype RestartCheckpoint\b[^}]*\}\s*from ["']@qual-lab\/crdd-execution-model["']/u,
-    );
-    assert.doesNotMatch(
-      callerSource,
-      /docker-desktop|docker-recovery-runtime-internal\.ts|restart-record\.ts|restart-continuation-record\.ts|restart-handoff-record\.ts/u,
-    );
-  };
-  assertCurrentRestartBoundary(hostFacade, composition);
-  const missingPreparation = composition.replace(
-    "function prepareDockerRestart(",
-    "function missingDockerRestartPreparation(",
+  assert.match(
+    composition,
+    /import\s*\{[^}]*\brestartDockerEnvironment\b[^}]*\}\s*from ["']@qual-lab\/crdd-docker-isolation["']/u,
   );
-  assert.notEqual(missingPreparation, composition);
-  assert.throws(() =>
-    assertCurrentRestartBoundary(hostFacade, missingPreparation),
-  );
-  const privateDriver = composition.replace(
-    "@qual-lab/crdd-executor",
-    "../../../docker-isolation/src/docker-desktop/restart.ts",
-  );
-  assert.notEqual(privateDriver, composition);
-  assert.throws(() => assertCurrentRestartBoundary(hostFacade, privateDriver));
-  assert.throws(() =>
-    assertCurrentRestartBoundary(
-      `${hostFacade}\nexport { prepareDockerRestart } from "./lifecycle/environment.ts";`,
-      composition,
-    ),
-  );
-  for (const owner of ["recovery", "runtime-restart"]) {
-    assert.throws(() =>
-      assertCurrentRestartBoundary(
-        `${hostFacade}\nexport type { RecoveryAcknowledgement } from "./execution/${owner}.ts";`,
-        composition,
-      ),
-    );
-  }
-  for (const suffix of ["", " as privateRecovery"]) {
-    assert.throws(() =>
-      assertCurrentRestartBoundary(
-        `${hostFacade}\nexport *${suffix} from "./lifecycle/environment.ts";`,
-        composition,
-      ),
-    );
-  }
-  assert.throws(() =>
-    assertCurrentRestartBoundary(
-      hostFacade,
-      `${composition}\nimport "../../../docker-isolation/src/docker-desktop/restart.ts";`,
-    ),
-  );
+  assert.doesNotMatch(composition, /["'](?:\.\.\/)+docker-isolation\/src\//u);
   const blocked = spawnSync(
     process.execPath,
     [
@@ -183,302 +66,317 @@ test("production facadeとpackage exportsはcaller Root／observer／runner seam
   assert.match(blocked.stderr, /ERR_PACKAGE_PATH_NOT_EXPORTED/u);
 });
 
-const source = fs.readFileSync(
-  new URL("../../src/lifecycle/environment.ts", import.meta.url),
-  "utf8",
-);
-const body = sourceDeclaration(source, "executeDockerRestartForRecovery");
+/** Docker Isolationの公開再起動結果のうち、要求IDと配送状態を除く技術観測。 */
+type RestartObservationFields = Omit<
+  DockerEnvironmentResult<"restart">,
+  "requestId" | "delivery"
+>;
+
 /**
- * 本番組立てを実DI driverとMachineへ結合する。
+ * Docker Isolationの実Machine結合が返す公開結果の固定値。
+ * docker-isolation/tests/integration/desktop-restart.contract.test.ts
+ * 「実Machine結合の公開結果と通知列を固定する」が同じ値を実driver・実Machineで確認する。
+ */
+const SETTLED: RestartObservationFields = Object.freeze({
+  status: "completed",
+  reason: "docker_restart_settled",
+  request: "confirmed",
+  primaryFailure: null,
+  stopFailure: null,
+  startFailure: null,
+  cleanupFailure: null,
+  cleanupConfirmed: true,
+  restartCompleted: true,
+  effectOutcomeUnknown: false,
+  startupElapsedMs: 0,
+});
+const RESTART_OBSERVATIONS: Readonly<Record<string, RestartObservationFields>> =
+  Object.freeze({
+    record_refused: {
+      ...SETTLED,
+      status: "blocked",
+      reason: "docker_restart_record_unconfirmed",
+      request: "not_issued",
+      primaryFailure: "docker_restart_record_unconfirmed",
+      restartCompleted: false,
+      startupElapsedMs: null,
+    },
+    accepted_refused: {
+      ...SETTLED,
+      status: "blocked",
+      reason: "docker_restart_notification_unconfirmed",
+      request: "issued",
+      stopFailure: "boundary_unconfirmed",
+      restartCompleted: false,
+      effectOutcomeUnknown: true,
+      startupElapsedMs: null,
+    },
+    stop_unknown: {
+      ...SETTLED,
+      status: "blocked",
+      reason: "docker_restart_stop_unconfirmed",
+      request: "unknown",
+      primaryFailure: "docker_restart_stop_unconfirmed",
+      stopFailure: "stop_request_unconfirmed",
+      restartCompleted: false,
+      effectOutcomeUnknown: true,
+      startupElapsedMs: null,
+    },
+    cleanup_unknown: {
+      ...SETTLED,
+      status: "blocked",
+      reason: "docker_restart_cleanup_unconfirmed",
+      cleanupFailure: "docker_restart_cleanup_unconfirmed",
+      cleanupConfirmed: false,
+      restartCompleted: false,
+    },
+    cancel_after_stop: {
+      ...SETTLED,
+      status: "blocked",
+      reason: "docker_restart_cancelled",
+      request: "issued",
+      primaryFailure: "docker_restart_cancelled",
+      stopFailure: "boundary_unconfirmed",
+      restartCompleted: false,
+      effectOutcomeUnknown: true,
+      startupElapsedMs: null,
+    },
+    start_guard: {
+      ...SETTLED,
+      status: "blocked",
+      reason: "docker_restart_start_unconfirmed",
+      request: "issued",
+      primaryFailure: "docker_restart_start_unconfirmed",
+      startFailure: "desktop_status_unconfirmed",
+      restartCompleted: false,
+      startupElapsedMs: null,
+    },
+  });
+
+/**
+ * Docker Isolationの公開再起動入口の代役として、固定した操作順・通知・結果を再生する。
+ * @responsibility 上位の保存通知と境界確認の応答だけで分岐し、下位の技術結果はDocker Isolation試験と同じ固定値を返す。
+ * @trace ERB-IT-014
+ * @precondition 入力は本番組立てが渡す公開入力。故障名は下位の技術故障だけを選ぶ。
+ * @stimulus 要求前通知、境界確認、受付通知、終端通知を下位と同じ順で呼ぶ。
+ * @observation 呼出し列（取得・停止・起動・Desktop回収）と通知の成否。
+ * @oracle 通知の例外は下位と同じく固定の公開結果と配送不明へ変換し、上位へ再送出しない。
+ * @cleanup N/A: メモリ内の代役だけ。実Docker・Nativeへの要求なし。
+ * @boundary ERB-IT-014=Direct Boundary: Coordinator組立て→Docker Isolation公開入口の代役。
+ */
+async function replayRestart(
+  input: DockerEnvironmentRequest<"restart">["input"],
+  fault: string,
+  controller: AbortController,
+  calls: string[],
+): Promise<DockerEnvironmentResult<"restart">> {
+  assert.deepEqual(Object.keys(input).sort(), [
+    "onEvent",
+    "onRequesting",
+    "requestId",
+    "signal",
+    "verifyBoundary",
+  ]);
+  assert.equal(input.signal, controller.signal);
+  const observe = (name: string) =>
+    Object.freeze({
+      requestId: input.requestId,
+      ...(name === "settled" ? SETTLED : RESTART_OBSERVATIONS[name]),
+    }) as Omit<DockerEnvironmentResult<"restart">, "delivery">;
+  // 本番組立ては必ず通知先を渡す。欠落は試験失敗とする。
+  const onEvent = input.onEvent;
+  assert.ok(onEvent);
+  const notify = (event: DockerEnvironmentRestartEvent) => {
+    try {
+      onEvent(event);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const settle = (name: string): DockerEnvironmentResult<"restart"> => {
+    const observation = observe(name);
+    const delivered = notify({ event: "settled", observation });
+    return Object.freeze({
+      ...observation,
+      delivery: delivered ? "confirmed" : "unknown",
+    });
+  };
+  const accept = () =>
+    notify({
+      event: "request_accepted",
+      requestId: input.requestId,
+      request: "issued",
+    });
+  try {
+    await input.onRequesting();
+  } catch {
+    return settle("record_refused");
+  }
+  assert.equal(input.verifyBoundary(), true);
+  calls.push("acquire", "stop");
+  if (fault === "stop_unknown") {
+    calls.push("desktop_close");
+    return settle("stop_unknown");
+  }
+  if (fault === "cancel_after_stop") {
+    controller.abort();
+    calls.push("desktop_close");
+    assert.equal(accept(), true);
+    return settle("cancel_after_stop");
+  }
+  if (!accept()) {
+    // 受付通知を保存できなければ、上位の境界確認も拒否へ変わる。
+    assert.equal(input.verifyBoundary(), false);
+    calls.push("desktop_close");
+    return Object.freeze({
+      ...observe("accepted_refused"),
+      delivery: "unknown",
+    });
+  }
+  if (fault === "start_guard") {
+    calls.push("desktop_close");
+    return settle("start_guard");
+  }
+  calls.push("start", "desktop_close");
+  return settle(fault === "cleanup_unknown" ? "cleanup_unknown" : "settled");
+}
+
+/**
+ * 本番組立てをDocker Isolation公開再起動入口の代役へ結合する。
  * @responsibility 上位保存と下位固定処置の相関・失敗・終端を確認する。
  * @trace ERB-IT-014
- * @precondition 本番組立て本文と実DI driver／Machine、合成外部境界を使用する。
+ * @precondition 本番組立ての実モジュールと、Docker Isolation試験と同じ固定結果を返す公開入口の代役を使用する。
  * @stimulus 固定故障と現在要求記録を構成する。
  * @observation 保存順、Native要求、通知、一次／cleanupと外側解放。
  * @oracle 要求前checkpointがNative取得より先、同じrequestだけ保存。
  * @cleanup 合成Sessionと排他だけ。実Docker・外部AI・FilesystemのEffectなし。
- * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI実driver／Machine→合成Native。
+ * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI公開入口の代役（実driver／Machineの結果はDocker Isolation試験が所有）。
  */
-async function compose(fault: string = "normal") {
-  const calls: string[] = [],
-    capability = Object.freeze({}),
-    root = Object.freeze({});
+async function compose(t: TestContext, fault: string = "normal") {
+  const calls: string[] = [];
   const controller = new AbortController();
-  let checkpoint: unknown = null,
-    saves = 0,
-    permitted = true,
-    running = true,
-    ready = true;
-  let released = false;
-  let statusReads = 0;
-  const { binding, operation } = createResourceOperationFixture();
-  assert.ok(operation);
-  const recoveryId = operation.recoveryId;
-  const scopeSha256 = "b".repeat(64);
-  const requestId = restartRequestIdFixture(
-    binding,
-    operation.identitySha256,
-    recoveryId,
-    scopeSha256,
-  );
-  assert.ok(requestId);
-  const desktop = {
-    verify: () => true,
-    command: async (action: "status" | "stop" | "start") => {
-      if (action === "status")
-        return {
-          issued: true,
-          completed: true,
-          cleanupConfirmed: true,
-          status:
-            fault === "start_guard" && ++statusReads === 3
-              ? ("unknown" as const)
-              : running
-                ? ("running" as const)
-                : ("stopped" as const),
-        };
-      calls.push(action);
-      if (action === "stop") {
-        if (fault === "stop_unknown")
-          return {
-            issued: true,
-            completed: false,
-            cleanupConfirmed: true,
-            status: "unknown" as const,
-          };
-        running = false;
-        ready = false;
-        if (fault === "cancel_after_stop") controller.abort();
-      } else {
-        running = true;
-        ready = true;
+  type Checkpoint = NonNullable<ExecutionOperationRecord["dockerRestart"]>;
+  const checkpoints: Checkpoint[] = [];
+  const terminalWrites: Checkpoint[] = [];
+  const f = await createDockerRestartFixture(t, {
+    alreadyRequested: fault === "already_requested",
+    onPrepare: () => calls.push("prepare"),
+    onRelease: () => calls.push("lock_release"),
+    canSave: (checkpoint) => {
+      if (checkpoint.result) {
+        terminalWrites.push(checkpoint);
+        calls.push("finalize");
+        if (fault === "final_save") return false;
+        calls.push("final_save");
+        return true;
       }
-      return {
-        issued: true,
-        completed: true,
-        cleanupConfirmed: true,
-        status: "unknown" as const,
-      };
-    },
-    close: async () => {
-      calls.push("desktop_close");
-      return fault !== "cleanup_unknown";
-    },
-  };
-  const dependencies = {
-    platform: "win32",
-    acquire: async () => {
-      calls.push("acquire");
-      return { cleanupConfirmed: true, operations: desktop };
-    },
-    createMachine: (
-      _desktop: unknown,
-      boundary: () => boolean,
-      signal: AbortSignal,
-      onAccepted?: () => void,
-      onAttempted?: () => void,
-    ) =>
-      createDockerRestartMachineForVerification({
-        desktop,
-        boundary,
-        signal,
-        ...(onAccepted ? { onRequestAccepted: onAccepted } : {}),
-        ...(onAttempted ? { onRequestAttempted: onAttempted } : {}),
-        observeBackend: () => (running ? "running" : "stopped"),
-        observeEngine: () => (ready ? "ready" : "known_unavailable"),
-        containersAbsent: () => true,
-        now: () => 0,
-        wait: async () => {
-          throw new Error("unexpected wait");
-        },
-      }),
-    now: () => 0,
-  };
-  const context = {
-    dockerRecoveryPreparations: createCapabilityKind(),
-    getIsolationSettings: () =>
-      Object.freeze({
-        windowsDirectory: "C:\\Windows",
-        userHomeDirectory: "C:\\Users\\test",
-      }),
-    Object,
-    Error,
-    capability,
-    root,
-    controller,
-    prepareDockerRestart: () => {
-      calls.push("prepare");
-      return {
-        status: "prepared",
-        capability,
-        recoveryId,
-        requestId,
-        scopeSha256,
-        checkpointInitialized: false,
-        alreadyRequested: fault === "already_requested",
-      };
-    },
-    verifyDockerRestartPreparation: (owner: unknown) =>
-      owner === capability && permitted,
-    persistDockerRestartCheckpoint: (owner: unknown, value: unknown) => {
-      assert.equal(owner, capability);
-      saves++;
-      calls.push(`save:${saves}`);
-      const next = JSON.parse(JSON.stringify(value));
-      assert.ok(saves >= 1 && saves <= 4);
-      const request =
-        saves === 1
-          ? "not_issued"
-          : saves === 2
-            ? "unknown"
-            : saves === 3
-              ? fault === "stop_unknown"
-                ? "unknown"
-                : "issued"
-              : ["cancel_after_stop", "start_guard"].includes(fault)
-                ? "issued"
-                : "confirmed";
-      assert.deepEqual(next, {
-        requestId,
-        scopeSha256,
-        request,
-        cleanup: saves === 1 ? "not_required" : "pending",
-        result: null,
-      });
-
-      if (
-        (fault === "initial_save" && saves === 1) ||
-        (fault === "intent_save" && saves === 2) ||
-        (fault === "accepted_save" && saves === 3) ||
-        (fault === "terminal_save" && saves === 4)
-      ) {
-        permitted = false;
-        return false;
-      }
-      assert.equal(released, false);
-      checkpoint = next;
-      return true;
-    },
-    releaseDockerRestartPreparation: () => {
-      calls.push("lock_release");
-      released = true;
-      if (fault === "lock_throw") throw new Error("private lock detail");
-      return fault !== "lock_false";
-    },
-    finalizeDockerRestartPreparation: (
-      _owner: unknown,
-      result: Awaited<ReturnType<typeof restartDesktopForVerification>>,
-    ) => {
-      assert.equal(released, true);
-      calls.push("finalize");
-      if (!permitted || fault === "final_save")
-        return {
-          status: "blocked",
-          snapshotConfirmed: false,
-          lockReleased: true,
-        };
-      const cleanup =
-        result.cleanupConfirmed &&
-        fault !== "lock_false" &&
-        fault !== "lock_throw";
-      const next = JSON.parse(
-        JSON.stringify({
-          ...(checkpoint as object),
-          cleanup:
-            (checkpoint as { request: string }).request === "not_issued"
-              ? "not_required"
-              : cleanup
-                ? "confirmed"
-                : "unknown",
-          result: {
-            status:
-              result.status === "completed" && cleanup
-                ? "completed"
-                : "blocked",
-            reason: cleanup
-              ? result.reason
-              : "docker_restart_cleanup_unconfirmed",
-            request: result.request,
-            effectOutcomeUnknown: result.effectOutcomeUnknown,
-          },
-        }),
+      const count = checkpoints.push(checkpoint);
+      calls.push(`save:${count}`);
+      return (
+        fault !==
+        ["initial_save", "intent_save", "accepted_save", "terminal_save"][
+          count - 1
+        ]
       );
-      assert.equal(next.result.request, result.request);
-      assert.equal(
-        next.result.effectOutcomeUnknown,
-        result.effectOutcomeUnknown,
-      );
-      const expectedRequest =
-        fault === "stop_unknown"
-          ? "unknown"
-          : ["cancel_after_stop", "start_guard"].includes(fault)
-            ? "issued"
-            : "confirmed";
-      const confirmedCleanup = ![
-        "cleanup_unknown",
-        "lock_false",
-        "lock_throw",
-      ].includes(fault);
-      const expectedReason = !confirmedCleanup
-        ? "docker_restart_cleanup_unconfirmed"
-        : fault === "stop_unknown"
-          ? "docker_restart_stop_unconfirmed"
-          : fault === "cancel_after_stop"
-            ? "docker_restart_cancelled"
-            : fault === "start_guard"
-              ? "docker_restart_start_unconfirmed"
-              : "docker_restart_settled";
-      assert.deepEqual(next, {
-        requestId,
-        scopeSha256,
-        request: expectedRequest,
-        cleanup: confirmedCleanup ? "confirmed" : "unknown",
-        result: {
-          status:
-            expectedReason === "docker_restart_settled"
-              ? "completed"
-              : "blocked",
-          reason: expectedReason,
-          request: expectedRequest,
-          effectOutcomeUnknown: ["stop_unknown", "cancel_after_stop"].includes(
-            fault,
-          ),
-        },
-      });
-
-      checkpoint = next;
-      calls.push("final_save");
-      return {
-        status: "completed",
-        snapshotConfirmed: true,
-        lockReleased: true,
-      };
     },
-    restartDockerEnvironment: (request: {
-      mode: "restart";
-      input: Parameters<typeof restartDesktopForVerification>[0];
-    }) => {
+    restart: (request) => {
       calls.push("lower");
-      assert.equal(request.mode, "restart");
-      return restartDesktopForVerification(request.input, dependencies);
+      return replayRestart(request.input, fault, controller, calls);
     },
-  };
-  const run = runInNewContext(
-    `${body}\nexecuteDockerRestartForRecovery`,
-    context,
+  });
+  if (fault === "lock_false") f.releaseFault = "false";
+  if (fault === "lock_throw") f.releaseFault = "throw";
+  const scope = f.currentScope(f.token);
+  assert.equal(scope.status, "observed");
+  const result = await f.api.execute(f.token, controller.signal, f.root);
+  assert.ok(
+    "cleanupFailure" in result,
+    `この条件では保存先の再確認まで成立する: ${result.reason}`,
   );
-  const result = await run(recoveryId, controller.signal, root);
-  assert.equal(
-    saves,
+
+  const expectedStates = [
+    "not_issued",
+    "unknown",
+    fault === "stop_unknown" ? "unknown" : "issued",
+    fault === "cancel_after_stop" || fault === "start_guard"
+      ? "issued"
+      : "confirmed",
+  ] as const;
+  const requestedCount =
     fault === "already_requested"
       ? 0
       : fault === "initial_save"
         ? 1
         : fault === "intent_save"
           ? 2
-          : ["accepted_save", "stop_unknown"].includes(fault)
+          : fault === "accepted_save" || fault === "stop_unknown"
             ? 3
-            : 4,
+            : 4;
+  assert.deepEqual(
+    checkpoints,
+    expectedStates.slice(0, requestedCount).map((request, index) => ({
+      requestId: scope.requestId,
+      scopeSha256: scope.scopeSha256,
+      request,
+      cleanup: index === 0 ? "not_required" : "pending",
+      result: null,
+    })),
+    `${fault}: ${result.reason}; ${calls.join(" → ")}`,
+  );
+  assert.deepEqual(f.released, [...f.acquired].reverse());
+  const saveRefused = [
+    "initial_save",
+    "intent_save",
+    "accepted_save",
+    "terminal_save",
+  ].includes(fault);
+  assert.equal(
+    terminalWrites.length,
+    saveRefused || fault === "already_requested" ? 0 : 1,
+  );
+  const terminal = terminalWrites[0];
+  if (terminal) {
+    const request = expectedStates[requestedCount - 1];
+    const recovered = !["cleanup_unknown", "lock_false", "lock_throw"].includes(
+      fault,
+    );
+    const reason = !recovered
+      ? "docker_restart_cleanup_unconfirmed"
+      : fault === "stop_unknown"
+        ? "docker_restart_stop_unconfirmed"
+        : fault === "cancel_after_stop"
+          ? "docker_restart_cancelled"
+          : fault === "start_guard"
+            ? "docker_restart_start_unconfirmed"
+            : "docker_restart_settled";
+    assert.deepEqual(terminal, {
+      requestId: scope.requestId,
+      scopeSha256: scope.scopeSha256,
+      request,
+      cleanup: recovered ? "confirmed" : "unknown",
+      result: {
+        status: reason === "docker_restart_settled" ? "completed" : "blocked",
+        reason,
+        request,
+        effectOutcomeUnknown:
+          fault === "stop_unknown" || fault === "cancel_after_stop",
+      },
+    });
+    assert.ok(calls.indexOf("lock_release") < calls.indexOf("finalize"));
+  }
+  const checkpoint = f.operations[0]?.dockerRestart ?? null;
+  assert.deepEqual(
+    checkpoint,
+    fault === "already_requested"
+      ? scope.checkpoint
+      : fault === "initial_save"
+        ? null
+        : saveRefused
+          ? checkpoints.at(-2)
+          : fault === "final_save"
+            ? checkpoints.at(-1)
+            : terminal,
   );
   const after = [...calls];
   controller.abort();
@@ -490,15 +388,15 @@ async function compose(fault: string = "normal") {
  * 現在の保存確認後に一回だけ下位処置を開始する。
  * @responsibility 上位保存と下位固定処置の相関・失敗・終端を確認する。
  * @trace ERB-IT-014
- * @precondition 本番組立て本文と実DI driver／Machine、合成外部境界を使用する。
+ * @precondition 本番組立ての実モジュールと、Docker Isolation試験と同じ固定結果を返す公開入口の代役を使用する。
  * @stimulus 全境界を正常に終了する。
  * @observation 保存順、Native要求、通知、一次／cleanupと外側解放。
  * @oracle 初期→unknown保存後だけ取得・停止・起動、受付と終端保存、下位回収後外側解放。
  * @cleanup 合成Sessionと排他だけ。実Docker・外部AI・FilesystemのEffectなし。
- * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI実driver／Machine→合成Native。
+ * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI公開入口の代役（実driver／Machineの結果はDocker Isolation試験が所有）。
  */
-test("本番組立ては現在要求保存後だけDI固定操作へ委譲する", async () => {
-  const { result, calls, checkpoint } = await compose();
+test("本番組立ては再起動の意図を保存してから停止を発行する", async (t) => {
+  const { result, calls, checkpoint } = await compose(t);
   assert.equal(result.status, "completed");
   assert.equal(result.cleanupConfirmed, true);
   assert.equal(result.taskRecoveryCompleted, false);
@@ -519,22 +417,22 @@ test("本番組立ては現在要求保存後だけDI固定操作へ委譲する
     "finalize",
     "final_save",
   ]);
-  assert.equal((checkpoint as { request: string }).request, "confirmed");
-  assert.equal((checkpoint as { cleanup: string }).cleanup, "confirmed");
+  assert.equal(checkpoint?.request, "confirmed");
+  assert.equal(checkpoint?.cleanup, "confirmed");
 });
 /**
  * 保存不明後の追加Effectを拒否し元要求を保持する。
  * @responsibility 上位保存と下位固定処置の相関・失敗・終端を確認する。
  * @trace ERB-IT-014
- * @precondition 本番組立て本文と実DI driver／Machine、合成外部境界を使用する。
+ * @precondition 本番組立ての実モジュールと、Docker Isolation試験と同じ固定結果を返す公開入口の代役を使用する。
  * @stimulus initial_saveで保存確認を拒否する。
  * @observation 保存順、Native要求、通知、一次／cleanupと外側解放。
  * @oracle record_unconfirmed、元相関保持、回収一回、失敗後の要求を発行しない。
  * @cleanup 合成Sessionと排他だけ。実Docker・外部AI・FilesystemのEffectなし。
- * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI実driver／Machine→合成Native。
+ * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI公開入口の代役（実driver／Machineの結果はDocker Isolation試験が所有）。
  */
-test("本番組立てのinitial_save拒否で後続Effectを止める", async () => {
-  const { result, calls } = await compose("initial_save");
+test("本番組立てのinitial_save拒否で後続Effectを止める", async (t) => {
+  const { result, calls } = await compose(t, "initial_save");
   assert.equal(result.status, "blocked");
   assert.equal(result.reason, "docker_restart_record_unconfirmed");
   assert.equal(result.primaryFailure, "docker_restart_record_unconfirmed");
@@ -547,15 +445,15 @@ test("本番組立てのinitial_save拒否で後続Effectを止める", async ()
  * 保存不明後の追加Effectを拒否し元要求を保持する。
  * @responsibility 上位保存と下位固定処置の相関・失敗・終端を確認する。
  * @trace ERB-IT-014
- * @precondition 本番組立て本文と実DI driver／Machine、合成外部境界を使用する。
+ * @precondition 本番組立ての実モジュールと、Docker Isolation試験と同じ固定結果を返す公開入口の代役を使用する。
  * @stimulus intent_saveで保存確認を拒否する。
  * @observation 保存順、Native要求、通知、一次／cleanupと外側解放。
  * @oracle record_unconfirmed、元相関保持、回収一回、失敗後の要求を発行しない。
  * @cleanup 合成Sessionと排他だけ。実Docker・外部AI・FilesystemのEffectなし。
- * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI実driver／Machine→合成Native。
+ * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI公開入口の代役（実driver／Machineの結果はDocker Isolation試験が所有）。
  */
-test("本番組立てのintent_save拒否で後続Effectを止める", async () => {
-  const { result, calls } = await compose("intent_save");
+test("本番組立てのintent_save拒否で後続Effectを止める", async (t) => {
+  const { result, calls } = await compose(t, "intent_save");
   assert.equal(result.status, "blocked");
   assert.equal(result.reason, "docker_restart_record_unconfirmed");
   assert.equal(result.primaryFailure, "docker_restart_record_unconfirmed");
@@ -567,15 +465,15 @@ test("本番組立てのintent_save拒否で後続Effectを止める", async () 
  * 保存不明後の追加Effectを拒否し元要求を保持する。
  * @responsibility 上位保存と下位固定処置の相関・失敗・終端を確認する。
  * @trace ERB-IT-014
- * @precondition 本番組立て本文と実DI driver／Machine、合成外部境界を使用する。
+ * @precondition 本番組立ての実モジュールと、Docker Isolation試験と同じ固定結果を返す公開入口の代役を使用する。
  * @stimulus accepted_saveで保存確認を拒否する。
  * @observation 保存順、Native要求、通知、一次／cleanupと外側解放。
  * @oracle record_unconfirmed、元相関保持、回収一回、失敗後の要求を発行しない。
  * @cleanup 合成Sessionと排他だけ。実Docker・外部AI・FilesystemのEffectなし。
- * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI実driver／Machine→合成Native。
+ * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI公開入口の代役（実driver／Machineの結果はDocker Isolation試験が所有）。
  */
-test("本番組立てのaccepted_save拒否で後続Effectを止める", async () => {
-  const { result, calls } = await compose("accepted_save");
+test("本番組立てのaccepted_save拒否で後続Effectを止める", async (t) => {
+  const { result, calls } = await compose(t, "accepted_save");
   assert.equal(result.status, "blocked");
   assert.equal(result.reason, "docker_restart_record_unconfirmed");
   assert.equal(result.primaryFailure, "docker_restart_record_unconfirmed");
@@ -589,15 +487,15 @@ test("本番組立てのaccepted_save拒否で後続Effectを止める", async (
  * 保存不明後の追加Effectを拒否し元要求を保持する。
  * @responsibility 上位保存と下位固定処置の相関・失敗・終端を確認する。
  * @trace ERB-IT-014
- * @precondition 本番組立て本文と実DI driver／Machine、合成外部境界を使用する。
+ * @precondition 本番組立ての実モジュールと、Docker Isolation試験と同じ固定結果を返す公開入口の代役を使用する。
  * @stimulus terminal_saveで保存確認を拒否する。
  * @observation 保存順、Native要求、通知、一次／cleanupと外側解放。
  * @oracle record_unconfirmed、元相関保持、回収一回、失敗後の要求を発行しない。
  * @cleanup 合成Sessionと排他だけ。実Docker・外部AI・FilesystemのEffectなし。
- * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI実driver／Machine→合成Native。
+ * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI公開入口の代役（実driver／Machineの結果はDocker Isolation試験が所有）。
  */
-test("本番組立てのterminal_save拒否で後続Effectを止める", async () => {
-  const { result, calls } = await compose("terminal_save");
+test("本番組立てのterminal_save拒否で後続Effectを止める", async (t) => {
+  const { result, calls } = await compose(t, "terminal_save");
   assert.equal(result.status, "blocked");
   assert.equal(result.reason, "docker_restart_record_unconfirmed");
   assert.equal(result.primaryFailure, "docker_restart_record_unconfirmed");
@@ -611,20 +509,20 @@ test("本番組立てのterminal_save拒否で後続Effectを止める", async (
  * 外側解放後の終端保存拒否を処置成功へ畳まない。
  * @responsibility 回収済みの技術結果と耐久保存不明を分離する。
  * @trace ERB-IT-014
- * @precondition 本番組立てと実DI driver、合成Native・Writerを使用する。
+ * @precondition 本番組立てと、DI公開入口の代役・合成Writerを使用する。
  * @stimulus 外側解放後のfinal_saveだけを拒否する。
  * @observation 公開結果、保存checkpoint、要求と終端保存の発行数。
  * @oracle blocked、記録不明、cleanup確認を維持し、pendingと未確定結果を保持する。
  * @cleanup 合成Sessionのみ。実Docker・外部AIへのEffectなし。
  * @boundary ERB-IT-014=Related 2 Blocks: 同要求Owner→終端保存。
  */
-test("外側解放後の終端保存拒否はpendingを保持する", async () => {
-  const { result, calls, checkpoint } = await compose("final_save");
+test("外側解放後の終端保存拒否はpendingを保持する", async (t) => {
+  const { result, calls, checkpoint } = await compose(t, "final_save");
   assert.equal(result.status, "blocked");
   assert.equal(result.reason, "docker_restart_record_unconfirmed");
   assert.equal(result.cleanupConfirmed, true);
-  assert.equal((checkpoint as { cleanup: string }).cleanup, "pending");
-  assert.equal((checkpoint as { result: unknown }).result, null);
+  assert.equal(checkpoint?.cleanup, "pending");
+  assert.equal(checkpoint?.result, null);
   assert.equal(calls.filter((call) => call === "finalize").length, 1);
   assert.equal(calls.filter((call) => call === "start").length, 1);
 });
@@ -633,15 +531,15 @@ test("外側解放後の終端保存拒否はpendingを保持する", async () =
  * 下位一次失敗・回収不明と外側解放を区別する。
  * @responsibility 上位保存と下位固定処置の相関・失敗・終端を確認する。
  * @trace ERB-IT-014
- * @precondition 本番組立て本文と実DI driver／Machine、合成外部境界を使用する。
+ * @precondition 本番組立ての実モジュールと、Docker Isolation試験と同じ固定結果を返す公開入口の代役を使用する。
  * @stimulus stop_unknownを固定境界へ注入する。
  * @observation 保存順、Native要求、通知、一次／cleanupと外側解放。
  * @oracle blocked、一次理由を保持し、cleanup不明だけ別field、実処置二重発行0。
  * @cleanup 合成Sessionと排他だけ。実Docker・外部AI・FilesystemのEffectなし。
- * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI実driver／Machine→合成Native。
+ * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI公開入口の代役（実driver／Machineの結果はDocker Isolation試験が所有）。
  */
-test("本番組立てはstop_unknownの技術結果を上書きしない", async () => {
-  const { result, calls } = await compose("stop_unknown");
+test("本番組立てはstop_unknownの技術結果を上書きしない", async (t) => {
+  const { result, calls } = await compose(t, "stop_unknown");
   assert.equal(result.status, "blocked");
   assert.equal(result.primaryFailure, "docker_restart_stop_unconfirmed");
   assert.equal(result.cleanupConfirmed, true);
@@ -654,15 +552,15 @@ test("本番組立てはstop_unknownの技術結果を上書きしない", async
  * 下位一次失敗・回収不明と外側解放を区別する。
  * @responsibility 上位保存と下位固定処置の相関・失敗・終端を確認する。
  * @trace ERB-IT-014
- * @precondition 本番組立て本文と実DI driver／Machine、合成外部境界を使用する。
+ * @precondition 本番組立ての実モジュールと、Docker Isolation試験と同じ固定結果を返す公開入口の代役を使用する。
  * @stimulus cleanup_unknownを固定境界へ注入する。
  * @observation 保存順、Native要求、通知、一次／cleanupと外側解放。
  * @oracle blocked、一次理由を保持し、cleanup不明だけ別field、実処置二重発行0。
  * @cleanup 合成Sessionと排他だけ。実Docker・外部AI・FilesystemのEffectなし。
- * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI実driver／Machine→合成Native。
+ * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI公開入口の代役（実driver／Machineの結果はDocker Isolation試験が所有）。
  */
-test("本番組立てはcleanup_unknownの技術結果を上書きしない", async () => {
-  const { result, calls } = await compose("cleanup_unknown");
+test("本番組立てはcleanup_unknownの技術結果を上書きしない", async (t) => {
+  const { result, calls } = await compose(t, "cleanup_unknown");
   assert.equal(result.status, "blocked");
   assert.equal(result.primaryFailure, null);
   assert.equal(result.cleanupConfirmed, false);
@@ -674,15 +572,15 @@ test("本番組立てはcleanup_unknownの技術結果を上書きしない", as
  * 下位一次失敗・回収不明と外側解放を区別する。
  * @responsibility 上位保存と下位固定処置の相関・失敗・終端を確認する。
  * @trace ERB-IT-014
- * @precondition 本番組立て本文と実DI driver／Machine、合成外部境界を使用する。
+ * @precondition 本番組立ての実モジュールと、Docker Isolation試験と同じ固定結果を返す公開入口の代役を使用する。
  * @stimulus cancel_after_stopを固定境界へ注入する。
  * @observation 保存順、Native要求、通知、一次／cleanupと外側解放。
  * @oracle blocked、一次理由を保持し、cleanup不明だけ別field、実処置二重発行0。
  * @cleanup 合成Sessionと排他だけ。実Docker・外部AI・FilesystemのEffectなし。
- * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI実driver／Machine→合成Native。
+ * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI公開入口の代役（実driver／Machineの結果はDocker Isolation試験が所有）。
  */
-test("本番組立てはcancel_after_stopの技術結果を上書きしない", async () => {
-  const { result, calls } = await compose("cancel_after_stop");
+test("本番組立てはcancel_after_stopの技術結果を上書きしない", async (t) => {
+  const { result, calls } = await compose(t, "cancel_after_stop");
   assert.equal(result.status, "blocked");
   assert.equal(result.primaryFailure, "docker_restart_cancelled");
   assert.equal(result.cleanupConfirmed, true);
@@ -695,24 +593,21 @@ test("本番組立てはcancel_after_stopの技術結果を上書きしない", 
  * 下位一次失敗・回収不明と外側解放を区別する。
  * @responsibility 上位保存と下位固定処置の相関・失敗・終端を確認する。
  * @trace ERB-IT-014
- * @precondition 本番組立て本文と実DI driver／Machine、合成外部境界を使用する。
+ * @precondition 本番組立ての実モジュールと、Docker Isolation試験と同じ固定結果を返す公開入口の代役を使用する。
  * @stimulus lock_falseを固定境界へ注入する。
  * @observation 保存順、Native要求、通知、一次／cleanupと外側解放。
  * @oracle blocked、一次理由を保持し、cleanup不明だけ別field、実処置二重発行0。
  * @cleanup 合成Sessionと排他だけ。実Docker・外部AI・FilesystemのEffectなし。
- * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI実driver／Machine→合成Native。
+ * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI公開入口の代役（実driver／Machineの結果はDocker Isolation試験が所有）。
  */
-test("本番組立てはlock_falseの技術結果を上書きしない", async () => {
-  const { result, calls, checkpoint } = await compose("lock_false");
+test("本番組立てはlock_falseの技術結果を上書きしない", async (t) => {
+  const { result, calls, checkpoint } = await compose(t, "lock_false");
   assert.equal(result.status, "blocked");
   assert.equal(result.primaryFailure, null);
   assert.equal(result.cleanupConfirmed, false);
   assert.equal(result.cleanupFailure, "docker_restart_cleanup_unconfirmed");
-  assert.equal((checkpoint as { cleanup: string }).cleanup, "unknown");
-  assert.equal(
-    (checkpoint as { result: { status: string } }).result.status,
-    "blocked",
-  );
+  assert.equal(checkpoint?.cleanup, "unknown");
+  assert.equal(checkpoint?.result?.status, "blocked");
   assert.equal(calls.filter((call) => call === "desktop_close").length, 1);
   assert.equal(calls.filter((call) => call === "lock_release").length, 1);
 });
@@ -720,24 +615,21 @@ test("本番組立てはlock_falseの技術結果を上書きしない", async (
  * 下位一次失敗・回収不明と外側解放を区別する。
  * @responsibility 上位保存と下位固定処置の相関・失敗・終端を確認する。
  * @trace ERB-IT-014
- * @precondition 本番組立て本文と実DI driver／Machine、合成外部境界を使用する。
+ * @precondition 本番組立ての実モジュールと、Docker Isolation試験と同じ固定結果を返す公開入口の代役を使用する。
  * @stimulus lock_throwを固定境界へ注入する。
  * @observation 保存順、Native要求、通知、一次／cleanupと外側解放。
  * @oracle blocked、一次理由を保持し、cleanup不明だけ別field、実処置二重発行0。
  * @cleanup 合成Sessionと排他だけ。実Docker・外部AI・FilesystemのEffectなし。
- * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI実driver／Machine→合成Native。
+ * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI公開入口の代役（実driver／Machineの結果はDocker Isolation試験が所有）。
  */
-test("本番組立てはlock_throwの技術結果を上書きしない", async () => {
-  const { result, calls, checkpoint } = await compose("lock_throw");
+test("本番組立てはlock_throwの技術結果を上書きしない", async (t) => {
+  const { result, calls, checkpoint } = await compose(t, "lock_throw");
   assert.equal(result.status, "blocked");
   assert.equal(result.primaryFailure, null);
   assert.equal(result.cleanupConfirmed, false);
   assert.equal(result.cleanupFailure, "docker_restart_cleanup_unconfirmed");
-  assert.equal((checkpoint as { cleanup: string }).cleanup, "unknown");
-  assert.equal(
-    (checkpoint as { result: { status: string } }).result.status,
-    "blocked",
-  );
+  assert.equal(checkpoint?.cleanup, "unknown");
+  assert.equal(checkpoint?.result?.status, "blocked");
   assert.equal(calls.filter((call) => call === "desktop_close").length, 1);
   assert.equal(calls.filter((call) => call === "lock_release").length, 1);
 });
@@ -746,15 +638,15 @@ test("本番組立てはlock_throwの技術結果を上書きしない", async (
  * 保存済みの既要求を新しいNative要求へ変換しない。
  * @responsibility 上位保存と下位固定処置の相関・失敗・終端を確認する。
  * @trace ERB-IT-014
- * @precondition 本番組立て本文と実DI driver／Machine、合成外部境界を使用する。
+ * @precondition 本番組立ての実モジュールと、Docker Isolation試験と同じ固定結果を返す公開入口の代役を使用する。
  * @stimulus 同じ準備に既要求がある状態で呼ぶ。
  * @observation 保存順、Native要求、通知、一次／cleanupと外側解放。
  * @oracle 下位取得・保存・停止・開始0、外側排他だけ解放。
  * @cleanup 合成Sessionと排他だけ。実Docker・外部AI・FilesystemのEffectなし。
- * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI実driver／Machine→合成Native。
+ * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI公開入口の代役（実driver／Machineの結果はDocker Isolation試験が所有）。
  */
-test("既要求の再入場は旧phaseを再生せず処置0で止まる", async () => {
-  const { result, calls } = await compose("already_requested");
+test("既要求の再入場は旧phaseを再生せず処置0で止まる", async (t) => {
+  const { result, calls } = await compose(t, "already_requested");
   assert.equal(
     result.reason,
     "docker_restart_existing_attempt_requires_recovery",
@@ -767,45 +659,50 @@ test("既要求の再入場は旧phaseを再生せず処置0で止まる", async
  * 開始前取消と不正参照を準備前に拒否する。
  * @responsibility 上位保存と下位固定処置の相関・失敗・終端を確認する。
  * @trace ERB-IT-014
- * @precondition 本番組立て本文と実DI driver／Machine、合成外部境界を使用する。
+ * @precondition 本番組立ての実モジュールと、Docker Isolation試験と同じ固定結果を返す公開入口の代役を使用する。
  * @stimulus 取消Signalまたは不正回復参照を渡す。
  * @observation 保存順、Native要求、通知、一次／cleanupと外側解放。
  * @oracle cleanup不要、固定拒否、Native処置なし。
  * @cleanup 合成Sessionと排他だけ。実Docker・外部AI・FilesystemのEffectなし。
- * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI実driver／Machine→合成Native。
+ * @boundary ERB-IT-014=Related 2 Blocks: Coordinator組立て→DI公開入口の代役（実driver／Machineの結果はDocker Isolation試験が所有）。
  */
-test("公開組立ては開始前取消と不正参照を拒否する", async () => {
+test("公開組立ては開始前取消と不正参照を拒否する", async (t) => {
+  let preparations = 0;
+  const f = await createDockerRestartFixture(t, {
+    onPrepare: () => {
+      preparations++;
+    },
+  });
   const controller = new AbortController();
   controller.abort();
-  const cancelled = await executeDockerRestartForRecovery(
-    "invalid",
-    controller.signal,
-    {},
-  );
+  const cancelled = await f.api.execute(f.token, controller.signal, f.root);
   assert.equal(cancelled.reason, "docker_restart_cancelled");
   assert.equal(cancelled.cleanupConfirmed, true);
-  const invalid = await executeDockerRestartForRecovery(
+  const invalid = await f.api.execute(
     "invalid",
     new AbortController().signal,
-    {},
+    f.root,
   );
   assert.equal(invalid.reason, "docker_restart_id_invalid");
   assert.equal(invalid.cleanupConfirmed, true);
+  assert.equal(preparations, 0);
+  assert.deepEqual(f.acquired, []);
+  assert.equal(f.writes, 0);
 });
 
 /**
- * 起動前の拒否診断をDI実Machineから上位結果へ搬送する。
+ * 起動前の拒否診断をDI公開結果から上位結果へ搬送する。
  * @responsibility 停止失敗との混同や耐久checkpointへの詳細追加を防ぐ。
  * @trace ERB-IT-014
- * @precondition 本番組立て本文、実DI driverと合成Nativeを使用する。
+ * @precondition 本番組立ての実モジュールと、DI公開入口の代役を使用する。
  * @stimulus 停止確認後、起動前のClient観測だけを拒否する。
  * @observation 公開結果、要求列、保存checkpoint。
  * @oracle start未発行、固定start診断、stop診断null、既存checkpoint形を維持する。
  * @cleanup 合成境界のみ。実Docker・外部AIなし。
  * @boundary ERB-IT-014=CoordinatorからDIの結果搬送。
  */
-test("起動前拒否の診断を上位へ搬送し保存契約を増やさない", async () => {
-  const { result, calls, checkpoint } = await compose("start_guard");
+test("起動前拒否の診断を上位へ搬送し保存契約を増やさない", async (t) => {
+  const { result, calls, checkpoint } = await compose(t, "start_guard");
   assert.equal(result.status, "blocked");
   assert.equal(result.primaryFailure, "docker_restart_start_unconfirmed");
   assert.equal(result.startFailure, "desktop_status_unconfirmed");
@@ -813,5 +710,6 @@ test("起動前拒否の診断を上位へ搬送し保存契約を増やさな�
   assert.equal(result.effectOutcomeUnknown, false);
   assert.equal(result.cleanupConfirmed, true);
   assert.equal(calls.includes("start"), false);
-  assert.equal(Object.hasOwn(checkpoint as object, "startFailure"), false);
+  assert.ok(checkpoint);
+  assert.equal(Object.hasOwn(checkpoint, "startFailure"), false);
 });

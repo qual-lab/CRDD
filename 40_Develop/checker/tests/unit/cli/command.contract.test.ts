@@ -7,119 +7,105 @@
  * @trace RCM-UT-002
  * @level UT
  * @scope cli、command、dispatch
- * @boundary RCM-UT-001=N/A: 三操作を局所代役にした同期検査。 / RCM-UT-002=N/A: 固定Sourceの読取りと同期例外伝播。
+ * @boundary RCM-UT-001=N/A: 実受付の同期呼出し。 / RCM-UT-002=N/A: 同期例外伝播と、binを子Processで起動する接続確認。
  */
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { stripTypeScriptTypes } from "node:module";
 import test from "node:test";
-import vm from "node:vm";
+import { fileURLToPath } from "node:url";
 import { runCheckerCommand } from "../../../src/cli/command.ts";
-import type { CheckerRunRequest } from "../../../src/cli/types.ts";
 
 /**
- * 三モードの選択と引数搬送を検証する。
+ * 三モードの選択とmode flagの除去を公開受付の結果から検証する。
  *
- * @responsibility 旧binの優先順・反復flag除去・元配列不変を確認する。
+ * @responsibility 旧binの優先順・反復flag除去・元配列不変を、各実処理が返す拒否codeで確認する。
  * @trace RCM-UT-001
- * @precondition 固定Sourceの三操作importだけを局所代役にする。
- * @stimulus 通常・各mode・位置違い・反復・両指定を受付へ渡す。
- * @observation 選択先・引数・cwd・callback・返却値を取得する。
- * @oracle 一操作一回で、固定期待搬送と同じ結果になる。
- * @cleanup N/A: VM外の状態・外部資源を作成しない。
- * @boundary RCM-UT-001=N/A: Process内の同期代役である。
+ * @precondition 実在しないRootと、Root観測前または観測直後に拒否される入力だけを使う。
+ * @stimulus 通常・各mode・位置違い・反復・両指定を`runCheckerCommand`へ渡す。
+ * @observation 標準出力・エラー出力・終了値と、要求の引数配列を取得する。
+ * @oracle 選んだモード固有の拒否文言と終了値が一件だけ返る。mode flagが残ると別の拒否になるため、除去と優先順を区別できる。元配列は変わらない。
+ * @cleanup N/A: 実在しないRootだけを渡し、File・Processを作成しない。
+ * @boundary RCM-UT-001=N/A: Process内の同期呼出しである。
  */
 test("CLI受付は旧binの三モードとflag処理を維持する", () => {
-  const source = stripTypeScriptTypes(
-    fs.readFileSync(
-      new URL("../../../src/cli/command.ts", import.meta.url),
-      "utf8",
-    ),
+  const absentRoot = fileURLToPath(
+    new URL("./absent-checker-root/", import.meta.url),
   );
-  const body = source
-    .replace(/^import\s*\{[^}]+\}\s*from\s*"[^"]+";\s*$/gmu, "")
-    .replace("export function", "function");
-  assert.doesNotMatch(body, /^import\s/mu);
+  assert.equal(fs.existsSync(absentRoot), false);
   const cases = [
     {
-      arguments: ["--root", "."],
-      selected: "document",
-      forwarded: ["--root", "."],
+      arguments: ["--unexpected"],
+      exitCode: 2,
+      error: "Unknown option: --unexpected\n",
     },
     {
-      arguments: ["--semantic", "--write"],
-      selected: "semantic",
-      forwarded: ["--write"],
+      arguments: ["--semantic"],
+      exitCode: 64,
+      error: "semantic_architecture_required\n",
     },
     {
-      arguments: ["--root", ".", "--semantic"],
-      selected: "semantic",
-      forwarded: ["--root", "."],
+      arguments: ["--root", absentRoot, "--semantic"],
+      exitCode: 64,
+      error: "semantic_architecture_required\n",
     },
     {
       arguments: ["--semantic", "--semantic"],
-      selected: "semantic",
-      forwarded: [],
+      exitCode: 64,
+      error: "semantic_architecture_required\n",
     },
     {
-      arguments: ["--test-catalog", "--all"],
-      selected: "catalog",
-      forwarded: ["--all"],
+      arguments: [
+        "--semantic",
+        "--architecture",
+        "x=y.md",
+        "--root",
+        absentRoot,
+      ],
+      exitCode: 2,
+      error: "semantic_coverage_repository_root_unverified\n",
     },
     {
-      arguments: ["--test-catalog", "--test-catalog"],
-      selected: "catalog",
-      forwarded: [],
+      arguments: ["--test-catalog", "--root", absentRoot],
+      exitCode: 2,
+      error: "test_catalog_repository_root_unverified\n",
     },
     {
-      arguments: ["--semantic", "--test-catalog"],
-      selected: "catalog",
-      forwarded: ["--semantic"],
+      arguments: ["--test-catalog", "--test-catalog", "--root", absentRoot],
+      exitCode: 2,
+      error: "test_catalog_repository_root_unverified\n",
     },
     {
-      arguments: ["--test-catalog", "--semantic"],
-      selected: "catalog",
-      forwarded: ["--semantic"],
+      arguments: ["--semantic", "--test-catalog", "--root", absentRoot],
+      exitCode: 64,
+      error: "test_catalog_arguments_invalid\n",
+    },
+    {
+      arguments: ["--test-catalog", "--semantic", "--root", absentRoot],
+      exitCode: 64,
+      error: "test_catalog_arguments_invalid\n",
     },
   ];
   for (const entry of cases) {
-    const calls: { selected: string; request: CheckerRunRequest }[] = [];
-    const result = { exitCode: 17 };
-    const context = Object.fromEntries(
-      [
-        ["runChecker", "document"],
-        ["runSemanticCoverage", "semantic"],
-        ["runTestCatalog", "catalog"],
-      ].map(([name, selected]) => [
-        name,
-        (request: CheckerRunRequest) => {
-          calls.push({ selected: selected ?? "", request });
-          return result;
-        },
-      ]),
-    );
-    const runCommand = vm.runInNewContext(
-      `${body}\nrunCheckerCommand;`,
-      context,
-    ) as typeof runCheckerCommand;
-    const request = {
-      arguments: entry.arguments,
-      cwd: "synthetic",
-      writeOutput: (_value: string) => {},
-      writeError: (_value: string) => {},
-    };
-    const before = JSON.stringify(request.arguments);
-    assert.equal(runCommand(request), result);
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0]?.selected, entry.selected);
+    const commandArguments = Object.freeze([...entry.arguments]);
+    let output = "";
+    let error = "";
+    const result = runCheckerCommand({
+      arguments: commandArguments,
+      cwd: absentRoot,
+      writeOutput: (value) => {
+        output += value;
+      },
+      writeError: (value) => {
+        error += value;
+      },
+    });
     assert.deepEqual(
-      Array.from(calls[0]?.request.arguments ?? []),
-      entry.forwarded,
+      [result.exitCode, error, output],
+      [entry.exitCode, entry.error, ""],
+      entry.arguments.join(" "),
     );
-    assert.equal(calls[0]?.request.cwd, request.cwd);
-    assert.equal(calls[0]?.request.writeOutput, request.writeOutput);
-    assert.equal(calls[0]?.request.writeError, request.writeError);
-    assert.equal(JSON.stringify(request.arguments), before);
+    assert.deepEqual(commandArguments, entry.arguments);
   }
 });
 
@@ -169,37 +155,33 @@ test("CLI受付は既存の不正入力と出力例外を保持する", () => {
 });
 
 /**
- * Process接続と公開APIを単一受付から分離することを検証する。
+ * binがargv・標準出力・終了値を単一受付へ接続することを子Processで検証する。
  *
- * @responsibility binだけがProcessを接続し、内部受付をRootへ公開しないことを固定する。
+ * @responsibility Process接続をbinだけが持ち、受付の拒否を標準エラーと終了値へ変えずに搬送することを確認する。
  * @trace RCM-UT-002
- * @precondition 自Packageの固定入口Sourceを読む。
- * @stimulus 宣言とimport先を照合する。
- * @observation Process参照とRoot公開集合を取得する。
- * @oracle 受付内Process依存なし・binから単一受付・型の実Owner直接公開である。
- * @cleanup N/A: 同期読取りだけで終了する。
- * @boundary RCM-UT-002=N/A: 自PackageのSource構造を確認する。
+ * @precondition 自Packageの`bin/checker.ts`を同じNodeで起動できる。
+ * @stimulus Root観測前に拒否される引数で、binを子Processとして二回起動する。
+ * @observation 子Processの終了値・signal・標準出力・標準エラー。
+ * @oracle 文書検査は`Unknown option`で終了2、Semanticは`semantic_arguments_invalid`で終了64。標準出力は空で、signal終了はない。
+ * @cleanup spawnSyncの完了で子Processは終了済み。File・一時Directoryを作らない。
+ * @boundary RCM-UT-002=Direct Boundary: 子Process→bin→単一受付
  */
-test("CLI受付はProcessとRoot公開集合から独立する", () => {
-  const source = fs.readFileSync(
-    new URL("../../../src/cli/command.ts", import.meta.url),
-    "utf8",
-  );
-  const index = fs.readFileSync(
-    new URL("../../../src/index.ts", import.meta.url),
-    "utf8",
-  );
-  const bin = fs.readFileSync(
+test("Host Process: binは引数・標準エラー・終了値を単一受付へ接続する", () => {
+  const bin = fileURLToPath(
     new URL("../../../bin/checker.ts", import.meta.url),
-    "utf8",
   );
-  assert.doesNotMatch(source, /\bprocess\./u);
-  assert.doesNotMatch(index, /runCheckerCommand|cli\/command/u);
-  assert.match(
-    index,
-    /export type \{ CheckerResult, CheckerRunRequest \} from "\.\/cli\/types\.ts"/u,
-  );
-  assert.match(bin, /from "\.\.\/src\/cli\/command\.ts"/u);
-  assert.equal((bin.match(/runCheckerCommand\(/gu) ?? []).length, 1);
-  assert.doesNotMatch(bin, /--semantic|--test-catalog/u);
+  for (const [commandArguments, exitCode, error] of [
+    [["--unexpected"], 2, "Unknown option: --unexpected\n"],
+    [["--semantic", "--unexpected"], 64, "semantic_arguments_invalid\n"],
+  ] as const) {
+    const child = spawnSync(process.execPath, [bin, ...commandArguments], {
+      encoding: "utf8",
+      windowsHide: true,
+    });
+    assert.equal(child.error, undefined);
+    assert.deepEqual(
+      [child.status, child.signal, child.stdout, child.stderr],
+      [exitCode, null, "", error],
+    );
+  }
 });

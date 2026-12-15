@@ -16,19 +16,21 @@ export const DIAGNOSTIC_IMAGE =
 
 const PROXY = Object.freeze({
   imageDigest:
-    "sha256:4270d4dc5c3cddd9733712eb202309a51250b858a53e68882889edc88f413766",
+    "sha256:a43346cba61256663476196c0caee3977485666f7b2d955c562a20412b9ddd37",
   containerPort: 8080,
   runtimePullAllowed: false,
   autoUpdateAllowed: false,
+} as const);
+/** Task実行役が共用する固定Seccomp Profile（`src/execution/provider-task-seccomp.json`）の同一性。 */
+const TASK_SECCOMP_PROFILE = Object.freeze({
+  sha256: "72269c8e9f5ff07b88f2239dc864491d90560d39d49fecb18f3c36a33f1f3e45",
+  bytes: 16667,
 } as const);
 const CODEX = Object.freeze({
   proxy: PROXY,
   identity: {
     executablePath: "/opt/crdd/providers/codex/0.164.0/codex",
     exactVersion: "0.164.0",
-    executorSeccompProfileSha256:
-      "72269c8e9f5ff07b88f2239dc864491d90560d39d49fecb18f3c36a33f1f3e45",
-    executorSeccompProfileBytes: 16667,
   },
   alternateIdentity: {
     exactVersion: "0.164.0",
@@ -38,7 +40,7 @@ const CODEX = Object.freeze({
   },
   fixedDigestImageRequired: true,
   fixedImageDigest:
-    "sha256:9f585128d400a0537679df549c91917940880044588517c66943af915dec4349",
+    "sha256:488da14eb89a3ef587556f34ca6559d05f4f6abc5417689de236b20680dcdbb0",
   autoUpdateAllowed: false,
   runtimePullAllowed: false,
 } as const);
@@ -50,7 +52,7 @@ const CLAUDE = Object.freeze({
   },
   fixedDigestImageRequired: true,
   fixedImageDigest:
-    "sha256:c6cac085993bc874d7ff4f38d0952f723be11823b3b56e5a5cf03d244d3d5ee4",
+    "sha256:e7f545542781ae10b7700e9222fb937300852d3e926dc4f9319ee0aa968cfcfc",
   autoUpdateAllowed: false,
   runtimePullAllowed: false,
 } as const);
@@ -166,7 +168,6 @@ export function describeDockerProviderExecutionLocations(
         : CLAUDE.identity.executablePath,
     workingDirectory: "/work",
     providerHomeDirectory: "/provider-home",
-    resultSchemaPath: "/etc/crdd/codex-result-schema.json",
     executorSchemaPath: "/etc/crdd/codex-executor-result-schema.json",
     reviewerSchemaPath: "/etc/crdd/codex-reviewer-result-schema.json",
     taskSettingsPath: "/etc/crdd/claude-task-settings.json",
@@ -210,7 +211,10 @@ export function describeIsolationConfiguration(
   if (provider !== "codex" && provider !== "claude")
     throw Error("docker_isolation_configuration_invalid");
   const primary = describeDockerProviderExecutionLocations(provider, "primary");
-  const common = { proxy: describeDockerProviderAssets(provider).proxy };
+  const common = {
+    proxy: describeDockerProviderAssets(provider).proxy,
+    taskSeccompProfile: TASK_SECCOMP_PROFILE,
+  };
   return provider === "codex"
     ? Object.freeze({
         ...common,

@@ -1,6 +1,5 @@
 {
   "contract": "crdd/reality-symbol-manifest",
-  "contractRevision": 1,
   "subsystem": "executor",
   "symbols": [
     {
@@ -20,14 +19,6 @@
       ]
     },
     {
-      "symbolId": "executor.test.support.source-declaration",
-      "kind": "file",
-      "path": "tests/support/source-declaration.ts",
-      "archIds": [
-        "ARCH-000008"
-      ]
-    },
-    {
       "symbolId": "executor.test.support.repository-test-directory",
       "kind": "file",
       "path": "tests/support/repository-test-directory.ts",
@@ -41,20 +32,6 @@
       "path": "tests/support/report.ts",
       "archIds": [
         "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "executor.test.unit.report",
-      "kind": "test-suite",
-      "path": "tests/unit/report.contract.test.ts",
-      "qaIds": [
-        "QA-000008"
-      ],
-      "localTestIds": [
-        "RDL-UT-005"
-      ],
-      "verifies": [
-        "executor.verification.report"
       ]
     },
     {
@@ -176,14 +153,6 @@
       ]
     },
     {
-      "symbolId": "executor.test.support.result-validation",
-      "kind": "file",
-      "path": "tests/support/result-validation.ts",
-      "archIds": [
-        "ARCH-000008"
-      ]
-    },
-    {
       "symbolId": "executor.result.constants",
       "kind": "file",
       "path": "src/lifecycle/attempt.ts",
@@ -229,7 +198,21 @@
         "ERB-UT-023"
       ],
       "verifies": [
-        "coordinator.source.src.security.docker.process.controller"
+        "executor.source.src.lifecycle.attempt-control"
+      ]
+    },
+    {
+      "symbolId": "executor.test.unit.task-summary-delivery",
+      "kind": "test-suite",
+      "path": "tests/unit/task-summary-delivery.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-023"
+      ],
+      "verifies": [
+        "executor.source.attempt.execute"
       ]
     },
     {
@@ -242,7 +225,7 @@
       ]
     },
     {
-      "symbolId": "coordinator.execution.provider-result-reasons",
+      "symbolId": "executor.execution.provider-result-reasons",
       "kind": "file",
       "path": "src/lifecycle/attempt.ts",
       "archIds": [
@@ -250,7 +233,7 @@
       ]
     },
     {
-      "symbolId": "coordinator.execution.provider-observation",
+      "symbolId": "executor.execution.provider-observation",
       "kind": "file",
       "path": "src/lifecycle/types.ts",
       "archIds": [
@@ -258,7 +241,7 @@
       ]
     },
     {
-      "symbolId": "coordinator.provider.execution-plan",
+      "symbolId": "executor.provider.execution-plan",
       "kind": "file",
       "path": "src/lifecycle/attempt.ts",
       "archIds": [
@@ -266,7 +249,7 @@
       ]
     },
     {
-      "symbolId": "coordinator.source.src.security.docker.process.controller",
+      "symbolId": "executor.source.src.lifecycle.attempt-control",
       "kind": "file",
       "path": "src/lifecycle/attempt.ts",
       "archIds": [
@@ -274,7 +257,7 @@
       ]
     },
     {
-      "symbolId": "coordinator.source.src.security.docker.effect.runtime",
+      "symbolId": "executor.source.src.security.docker.effect.runtime",
       "kind": "file",
       "path": "src/lifecycle/attempt.ts",
       "archIds": [
@@ -282,7 +265,7 @@
       ]
     },
     {
-      "symbolId": "coordinator.source.src.security.workbench.ai.advice.result",
+      "symbolId": "executor.source.src.security.workbench.ai.advice.result",
       "kind": "file",
       "path": "src/lifecycle/attempt.ts",
       "archIds": [
@@ -290,7 +273,7 @@
       ]
     },
     {
-      "symbolId": "coordinator.source.src.security.provider.task.structured.result",
+      "symbolId": "executor.source.src.security.provider.task.structured.result",
       "kind": "file",
       "path": "src/lifecycle/attempt.ts",
       "archIds": [
@@ -373,8 +356,8 @@
         "ERB-UT-023"
       ],
       "verifies": [
-        "coordinator.execution.provider-observation",
-        "coordinator.source.src.security.docker.process.controller"
+        "executor.execution.provider-observation",
+        "executor.source.src.lifecycle.attempt-control"
       ]
     },
     {
@@ -391,32 +374,17 @@
       "verifies": [
         "executor.verification.provider-attempt",
         "executor.verification.test-area",
-        "coordinator.execution.provider-observation",
-        "coordinator.source.src.security.docker.process.controller",
-        "docker-isolation.test.support.execution",
+        "executor.verification.task-trial",
+        "executor.source.attempt.execute",
+        "executor.execution.provider-observation",
+        "executor.source.src.lifecycle.attempt-control",
         "docker-isolation.package-api"
       ]
     },
     {
-      "symbolId": "coordinator.test.unit.provider-task-structured-result",
+      "symbolId": "executor.test.unit.attempt-result",
       "kind": "test-suite",
-      "path": "tests/unit/attempt/task.contract.test.ts",
-      "qaIds": [
-        "QA-000001"
-      ],
-      "localTestIds": [
-        "RCM-UT-016"
-      ],
-      "verifies": [
-        "coordinator.source.src.security.claude.execution.plan",
-        "coordinator.source.src.security.provider.task.structured.result",
-        "ai-adapter.output.task-envelope"
-      ]
-    },
-    {
-      "symbolId": "executor.test.unit.advice-result",
-      "kind": "test-suite",
-      "path": "tests/unit/attempt/advice.contract.test.ts",
+      "path": "tests/unit/attempt-result.contract.test.ts",
       "qaIds": [
         "QA-000006"
       ],
@@ -424,21 +392,7 @@
         "ERB-UT-023"
       ],
       "verifies": [
-        "coordinator.source.src.security.workbench.ai.advice.result"
-      ]
-    },
-    {
-      "symbolId": "executor.test.unit.controller-result",
-      "kind": "test-suite",
-      "path": "tests/unit/controller.contract.test.ts",
-      "qaIds": [
-        "QA-000006"
-      ],
-      "localTestIds": [
-        "ERB-UT-023"
-      ],
-      "verifies": [
-        "coordinator.source.src.security.docker.process.controller"
+        "executor.source.src.lifecycle.attempt-control"
       ]
     },
     {
@@ -468,7 +422,7 @@
         "ERB-UT-023"
       ],
       "verifies": [
-        "coordinator.source.src.security.docker.process.controller"
+        "executor.source.src.lifecycle.attempt-control"
       ]
     },
     {
@@ -482,7 +436,7 @@
         "ERB-UT-023"
       ],
       "verifies": [
-        "coordinator.source.src.security.docker.process.controller"
+        "executor.source.src.lifecycle.attempt-control"
       ]
     },
     {
@@ -564,20 +518,6 @@
       ]
     },
     {
-      "symbolId": "executor.test.unit.environment",
-      "kind": "test-suite",
-      "path": "tests/unit/environment.contract.test.ts",
-      "qaIds": [
-        "QA-000006"
-      ],
-      "localTestIds": [
-        "ERB-UT-023"
-      ],
-      "verifies": [
-        "executor.source.index"
-      ]
-    },
-    {
       "symbolId": "executor.test.support.isolation-steps",
       "kind": "file",
       "path": "tests/support/isolation-steps.ts",
@@ -637,7 +577,7 @@
       ]
     },
     {
-      "symbolId": "docker-isolation.test.unit.command-plan",
+      "symbolId": "executor.test.unit.execution-plan",
       "kind": "test-suite",
       "path": "tests/unit/execution/plan.contract.test.ts",
       "qaIds": [
@@ -647,54 +587,54 @@
         "ERB-UT-023"
       ],
       "verifies": [
-        "executor.test.support.isolation-plan"
+        "executor.attempt.validation"
       ]
     },
     {
-      "symbolId": "docker-isolation.test.integration.effect-cleanup",
-      "kind": "test-suite",
-      "path": "tests/integration/effect-cleanup.contract.test.ts",
-      "qaIds": [
-        "QA-000006"
-      ],
-      "localTestIds": [
-        "ERB-IT-004"
-      ],
-      "verifies": [
-        "docker-isolation.test.support.execution",
-        "docker-isolation.cleanup.resource-configuration"
-      ]
-    },
-    {
-      "symbolId": "docker-isolation.test.support.execution",
+      "symbolId": "executor.test.support.isolation-double",
       "kind": "file",
-      "path": "tests/support/isolation-execution.ts",
+      "path": "tests/support/isolation-double.ts",
       "archIds": [
         "ARCH-000008"
       ]
     },
     {
-      "symbolId": "executor.test.support.isolation-plan",
+      "symbolId": "executor.test.fixture.owned-process-and-host-completion",
       "kind": "file",
-      "path": "tests/support/isolation-plan.ts",
+      "path": "tests/fixtures/docker-owned-process-test-support.ts",
       "archIds": [
-        "ARCH-000008"
+        "ARCH-000004"
       ]
     },
     {
-      "symbolId": "executor.test.integration.fixed-runtime",
+      "symbolId": "executor.test.integration.codex-executor-sandbox",
       "kind": "test-suite",
-      "path": "tests/integration/fixed-execution.contract.test.ts",
+      "path": "tests/integration/codex-executor-sandbox.integration.test.ts",
       "qaIds": [
         "QA-000006"
       ],
       "localTestIds": [
+        "ERB-IT-002",
+        "ERB-IT-031"
+      ],
+      "verifies": [
+        "docker-isolation.execution.cli-environment"
+      ]
+    },
+    {
+      "symbolId": "executor.test.integration.attempt-cancellation",
+      "kind": "test-suite",
+      "path": "tests/integration/attempt-cancellation.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-002",
         "ERB-IT-004"
       ],
       "verifies": [
-        "docker-isolation.test.support.execution",
-        "executor.test.support.isolation-plan",
-        "docker-isolation.execution.cli-config"
+        "executor.source.attempt.execute",
+        "executor.test.fixture.owned-process-and-host-completion"
       ]
     }
   ]

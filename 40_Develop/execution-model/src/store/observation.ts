@@ -7,8 +7,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { WorkLaunchIdentity } from "../workspace/identity.ts";
-import { absent, readWorkRecord, workFileIdentity } from "./codec.ts";
-import { executionStorageRoot } from "./layout.ts";
+import { absent, workFileIdentity } from "./codec.ts";
+import {
+  executionStorageRoot,
+  operationTemporaryDirectory,
+  workDefinitionLocations,
+} from "./layout.ts";
 import {
   observeWorkDispatchGeneration,
   observeWorkRecoveryRepository,
@@ -30,27 +34,101 @@ export function directoryIdentity(directory: string) {
   return `${current.dev}:${current.ino}:${current.birthtimeNs}`;
 }
 
-export const workFormatName = "format.json";
-export const workFormat = "uuid-title/v1";
+/**
+ * 操作の一時領域（`.crdd-tmp/tmp/<操作ID>`）が確かにないかを、親の実体と合わせて観測する。
+ * 親（`.crdd-tmp`・`.crdd-tmp/tmp`）がない場合は一時領域もないとする（丸ごと消せる使い捨ての領域）。
+ * 親がリンク・別種・正規でない場合と、観測の前後で親の実体が変わった場合は例外とし、
+ * 不正な親の下の`ENOENT`を不存在に畳まない。一時領域が残る場合はfalse（実体の照合は呼出し側）。
+ */
+export function operationTemporaryAbsent(
+  repositoryRoot: string,
+  operationId: string,
+): boolean {
+  const target = operationTemporaryDirectory(repositoryRoot, operationId);
+  const parents = [path.dirname(path.dirname(target)), path.dirname(target)];
+  const observeParents = () => {
+    const identities: string[] = [];
+    for (const parent of parents) {
+      if (absent(parent)) return null;
+      identities.push(directoryIdentity(parent));
+    }
+    return identities.join("\0");
+  };
+  const before = observeParents();
+  if (before === null) return true;
+  const missing = absent(target);
+  if (observeParents() !== before)
+    throw new Error("work_operation_temporary_unconfirmed");
+  return missing;
+}
 
-/** 旧版にもUUIDの名前は存在し得るため、配置を公開した版と区別する。 */
-export function confirmWorkFormat(works: string) {
-  const file = path.join(works, workFormatName);
-  if (!absent(`${file}.pending`) || readWorkRecord(file).value !== workFormat)
-    throw Error("work_storage_format_unconfirmed");
+const workRecordDirectoryNames = new Set(["tasks", "objectives", "decisions"]);
+
+/**
+ * 導入ひな型が置く空の印（`.gitkeep`）か。保存の記録ではないため、一覧と空判定の対象から外す。
+ * 通常File・単一リンク・空の実体だけを印とし、それ以外の`.gitkeep`は保存側の内容として扱う。
+ */
+export function isStoragePlaceholder(directory: string, name: string) {
+  if (name !== ".gitkeep") return false;
+  const marker = fs.lstatSync(path.join(directory, name));
+  return marker.isFile() && marker.nlink === 1 && marker.size === 0;
+}
+
+/** 空の印を除いた子の名前。 */
+export function readStorageNames(directory: string) {
+  return fs
+    .readdirSync(directory)
+    .filter((name) => !isStoragePlaceholder(directory, name));
+}
+
+/** 定義の記録・途中版の名前（`<id>.json`・`<id>.json.pending`）か。それ以外の名前は無関係として一覧しない。 */
+export function isWorkRecordFileName(name: string) {
+  const key = name.toLowerCase();
+  return key.endsWith(".json") || key.endsWith(".json.pending");
+}
+
+/**
+ * 正規の子領域だけを観測する。既知の名前に当たらない項目（空の印等）は読まず変更しない。
+ * 大文字小文字だけが違う既知の名前は、別名の疑いとして止める。
+ */
+export function readWorkRecordDirectories(works: string) {
+  directoryIdentity(works);
+  return fs.readdirSync(works).flatMap((name) => {
+    if (!workRecordDirectoryNames.has(name)) {
+      if (workRecordDirectoryNames.has(name.toLowerCase()))
+        throw Error("work_storage_layout_unconfirmed");
+      return [];
+    }
+    const directory = path.join(works, name);
+    directoryIdentity(directory);
+    return [directory];
+  });
+}
+
+/**
+ * `works/`が未作成か、ひな型どおり既知の子領域と空の印だけを持つか（記録・途中版がない）。
+ * Directの有無は呼出し側が確認する。
+ */
+export function isUnpreparedWorks(area: string) {
+  const works = path.join(area, "works");
+  if (absent(works)) return true;
+  // 一覧では読まない未知の名前も、未使用の判定では残存する内容として扱う。
+  return (
+    readWorkRecordDirectories(works).every(
+      (directory) => readStorageNames(directory).length === 0,
+    ) &&
+    readStorageNames(works).every((name) => workRecordDirectoryNames.has(name))
+  );
 }
 
 /** 台帳本文は読まず、既知の種類に所属不明の名前がないことを観測する。 */
-function confirmTechnicalRecordNames(
-  directory: string,
-  formatConfirmed: boolean,
-) {
+function confirmTechnicalRecordNames(directory: string, prepared: boolean) {
   for (const name of fs.readdirSync(directory)) {
     const prefix = name.toLowerCase();
     if (prefix.startsWith("host-operation.")) readHostRecordName(name);
     if (prefix.startsWith("docker-task.")) readDockerRecordName(name);
     if (prefix.startsWith("work-write.")) {
-      if (formatConfirmed) {
+      if (prepared) {
         const { taskId, objectiveId } = readWriteRecoveryRecordOwner(name);
         if (taskId || objectiveId) continue;
       }
@@ -59,34 +137,30 @@ function confirmTechnicalRecordNames(
   }
 }
 
-/** 形式不明の既存保存に、初回の形式識別子を付けてはならない。 */
-export function isWorkCutoverUnconfirmed(root: string) {
+/** 初回準備と既存の作業データを区別し、不明な配置は触らない。 */
+export function isWorkStorageUnconfirmed(root: string) {
   const area = executionStorageRoot(root);
   const works = path.join(area, "works");
   try {
-    let formatConfirmed = false;
+    let prepared = false;
     if (!absent(works)) {
-      directoryIdentity(works);
-      const marker = path.join(works, workFormatName);
-      if (!absent(marker) || !absent(`${marker}.pending`)) {
-        confirmWorkFormat(works);
-        formatConfirmed = true;
-      } else {
-        for (const name of ["tasks", "objectives", "decisions"]) {
-          const directory = path.join(works, name);
-          if (absent(directory)) continue;
-          directoryIdentity(directory);
-          if (fs.readdirSync(directory).length) return true;
-        }
-      }
+      const directories = readWorkRecordDirectories(works);
+      const direct = path.join(area, "workspaces", "direct");
+      prepared =
+        directories.includes(path.join(works, "tasks")) &&
+        directories.includes(path.join(works, "objectives")) &&
+        !absent(direct);
+      if (prepared) observeInitialDirectQueue(direct);
+      else if (directories.some((item) => readStorageNames(item).length > 0))
+        return true;
     }
     const recovery = path.join(area, "recovery");
     if (!absent(recovery)) {
       directoryIdentity(recovery);
-      confirmTechnicalRecordNames(recovery, formatConfirmed);
+      confirmTechnicalRecordNames(recovery, prepared);
       if (
-        !formatConfirmed &&
-        fs.readdirSync(recovery).some((name) => {
+        !prepared &&
+        readStorageNames(recovery).some((name) => {
           if (!name.startsWith("work-write.")) return true;
           const { taskId, objectiveId, pending } =
             readWriteRecoveryRecordName(name);
@@ -156,9 +230,15 @@ export function observeWorkStorageLayout(
         : "unknown";
     const identity = directoryIdentity(area);
     const works = path.join(area, "works");
-    if (!absent(works)) {
-      directoryIdentity(works);
-      confirmWorkFormat(works);
+    const direct = path.join(area, "workspaces", "direct");
+    // ひな型の空の子領域・印だけでDirectもなければ、未作成と同じく初回準備の前とみなす。
+    const unprepared = () =>
+      isUnpreparedWorks(area) && absent(direct) && absent(`${direct}.pending`);
+    if (!absent(works) && !unprepared()) {
+      readWorkRecordDirectories(works);
+      directoryIdentity(path.join(works, "tasks"));
+      directoryIdentity(path.join(works, "objectives"));
+      observeInitialDirectQueue(direct);
       const recovery = path.join(area, "recovery");
       directoryIdentity(recovery);
       confirmTechnicalRecordNames(recovery, true);
@@ -168,7 +248,7 @@ export function observeWorkStorageLayout(
     }
     return repository.revalidate() &&
       directoryIdentity(area) === identity &&
-      absent(works)
+      unprepared()
       ? "uninitialized"
       : "unknown";
   } catch {
@@ -223,20 +303,17 @@ export function canPrepareWorkMaintenanceStorage(
   const onlyPreparationFiles = (directory: string, mayContainLock: boolean) => {
     if (absent(directory)) return true;
     directoryIdentity(directory);
-    return fs.readdirSync(directory).every((entry) => {
-      if (mayContainLock && entry === workPreparationLockName) return true;
-      if (entry !== ".gitkeep") return false;
-      const marker = fs.lstatSync(path.join(directory, entry));
-      return marker.isFile() && marker.nlink === 1 && marker.size === 0;
-    });
+    return readStorageNames(directory).every(
+      (entry) => mayContainLock && entry === workPreparationLockName,
+    );
   };
   try {
     const initial = absent(area) ? null : directoryIdentity(area);
     return (
-      absent(path.join(area, "works")) &&
+      isUnpreparedWorks(area) &&
       (absent(recovery) ||
         (!!directoryIdentity(recovery) &&
-          fs.readdirSync(recovery).length === 0)) &&
+          readStorageNames(recovery).length === 0)) &&
       onlyPreparationFiles(path.join(area, "workspaces"), false) &&
       onlyPreparationFiles(path.join(area, "lock"), lockHeld) &&
       (initial === null ? absent(area) : directoryIdentity(area) === initial)
@@ -298,7 +375,7 @@ export function observeWorkStorageArea(
     ]),
   ];
   const identities = owned.map(directoryIdentity);
-  confirmWorkFormat(works);
+  readWorkRecordDirectories(works);
   const check = () =>
     readExecutionStorageBinding(root, binding) === binding &&
     owned.every(
@@ -324,23 +401,19 @@ export function observeWorkRecords(
   directories: readonly string[] = [],
 ): WorkRecordLocations {
   const candidate = executionStorageRoot(root);
-  const tasks = path.join(candidate, "works", "tasks");
-  const objectives = path.join(candidate, "works", "objectives");
+  const locations = workDefinitionLocations(root);
   const lockDirectory = path.join(candidate, "lock");
   return {
     ...observeWorkStorageArea(root, [
       candidate,
-      tasks,
-      objectives,
+      locations.tasks,
+      locations.objectives,
       lockDirectory,
       ...directories,
     ]),
     repositoryRoot: root,
     lockDirectory,
-    objectives,
-    tasks,
-    taskFile: (id: string) => path.join(tasks, `${id}.json`),
-    objectiveFile: (id: string) => path.join(objectives, `${id}.json`),
+    ...locations,
   };
 }
 
@@ -378,6 +451,14 @@ export function observeWorkRecoveryDispatch(
   }
 }
 
+function observeInitialDirectQueue(direct: string) {
+  if (!absent(`${direct}.pending`))
+    throw Error("work_direct_queue_unconfirmed");
+  const identity = directoryIdentity(direct);
+  workFileIdentity(path.join(direct, "queue.json"));
+  return identity;
+}
+
 /** Directの初回出版だけを確認する。通常のQueue本文や通常更新の途中版は読まない。 */
 export function observePreparedWorkStore(
   root: string,
@@ -387,16 +468,10 @@ export function observePreparedWorkStore(
   const workspaces = path.join(area, "workspaces");
   const store = observeWorkRecords(root, [workspaces, ...directories]);
   const direct = path.join(workspaces, "direct");
-  const observeDirect = () => {
-    if (!absent(`${direct}.pending`))
-      throw Error("work_direct_queue_unconfirmed");
-    const identity = directoryIdentity(direct);
-    workFileIdentity(path.join(direct, "queue.json"));
-    return identity;
-  };
+  const observeDirect = () => observeInitialDirectQueue(direct);
   const initial = observeDirect();
-  if (isWorkCutoverUnconfirmed(root))
-    throw Error("work_storage_format_unconfirmed");
+  if (isWorkStorageUnconfirmed(root))
+    throw Error("work_storage_layout_unconfirmed");
   return {
     ...store,
     directIsCurrent: () => {

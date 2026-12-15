@@ -2,7 +2,7 @@
 
 ## 現在状態
 
-- 変更トレース: [`CHG-000009`](../CHG-000009_Communication_and_Context_Dependency.md)
+- 変更トレース: [旧参照][`CHG-000009`](../CHG-000009_Communication_and_Context_Dependency.md)
 - 固定本文の状態: `Ready for Verification`（固定時点の履歴）
 - 現在の処置: `Released`
 - 対象Release: `v0.15.0`
@@ -27,11 +27,11 @@
 
 | Evidence | SHA-256 | 用途 |
 | --- | --- | --- |
-| [`CHG-000009_Checker_Run_660e524.json`](CHG-000009_Checker_Run_660e524.json) | `DCCB1929BCD6B6B4370D19A9335FC7E59CB257E2C6E8876A6E8AE882FBFFB74D` | Checker完全結果 |
-| [`CHG-000009_Verification_Run_Record_660e524.md`](CHG-000009_Verification_Run_Record_660e524.md) | `D820D9D85604D6F7A5D3516CCDB3883AAF45DA481FABB622AF254A929EB6ED94` | 対象同一性、実行条件、母集団、結果 |
-| [`CHG-000009_Agent_Review_660e524.md`](CHG-000009_Agent_Review_660e524.md) | `41A4EB1D4A11EBF55CDBD0C21085AB139C57576A132CFAD22749611AB7623B93` | エージェント運用独立レビュー |
-| [`CHG-000009_Document_Audit_660e524.md`](CHG-000009_Document_Audit_660e524.md) | `D2C812737C7C7F120B31FF64FE1AEF72A72E15B297D1073FAAE03D6FDBC98A98` | 文書監査 |
-| [`CHG-000009_Gap_Conformance_Audit_660e524.md`](CHG-000009_Gap_Conformance_Audit_660e524.md) | `61866EF3464ECDAA2D2C020437DAAC78A21AD31FA75A115A9D5E918D2939BC64` | Gap／Impactおよび準拠影響監査 |
+| [旧参照][`CHG-000009_Checker_Run_660e524.json`](CHG-000009_Checker_Run_660e524.json) | `DCCB1929BCD6B6B4370D19A9335FC7E59CB257E2C6E8876A6E8AE882FBFFB74D` | Checker完全結果 |
+| [旧参照][`CHG-000009_Verification_Run_Record_660e524.md`](CHG-000009_Verification_Run_Record_660e524.md) | `D820D9D85604D6F7A5D3516CCDB3883AAF45DA481FABB622AF254A929EB6ED94` | 対象同一性、実行条件、母集団、結果 |
+| [旧参照][`CHG-000009_Agent_Review_660e524.md`](CHG-000009_Agent_Review_660e524.md) | `41A4EB1D4A11EBF55CDBD0C21085AB139C57576A132CFAD22749611AB7623B93` | エージェント運用独立レビュー |
+| [旧参照][`CHG-000009_Document_Audit_660e524.md`](CHG-000009_Document_Audit_660e524.md) | `D2C812737C7C7F120B31FF64FE1AEF72A72E15B297D1073FAAE03D6FDBC98A98` | 文書監査 |
+| [旧参照][`CHG-000009_Gap_Conformance_Audit_660e524.md`](CHG-000009_Gap_Conformance_Audit_660e524.md) | `61866EF3464ECDAA2D2C020437DAAC78A21AD31FA75A115A9D5E918D2939BC64` | Gap／Impactおよび準拠影響監査 |
 
 ## 統合結果
 

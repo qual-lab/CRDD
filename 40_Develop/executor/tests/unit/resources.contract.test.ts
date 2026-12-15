@@ -10,22 +10,27 @@
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
 
-import type {
-  DirectoryCleanupResult,
-  DirectoryInspectionInput,
-  RepairDisposalInput,
-  RepairInput,
-  RepairResult,
-} from "../../../docker-isolation/src/docker-desktop/repair-session.ts";
-import type {
-  RepairCheckpoint,
-  RepairRetentionTargets,
-} from "../../../docker-isolation/src/docker-desktop/types.ts";
 import type { ResourceTarget } from "../../src/index.ts";
 import type {
   IsolationCallbacks,
   IsolationExecutionResult,
+  ResourceCleanupResult,
+  ResourceInspection,
+  ResourceTarget as IsolationResourceTarget,
 } from "@qual-lab/crdd-docker-isolation";
+
+/** Docker Isolationの公開型から導いた固定Directoryの入出力型。 */
+type DirectoryInspectionInput = IsolationResourceTarget<
+  "directory",
+  "inspect"
+>["input"];
+type RepairDisposalInput = IsolationResourceTarget<
+  "directory",
+  "cleanup"
+>["input"];
+type DirectoryCleanupResult = ResourceCleanupResult<"directory">;
+type RepairRetentionTargets = NonNullable<ResourceInspection<"directory">>;
+type RepairCheckpoint = DirectoryInspectionInput["checkpoint"];
 
 /**
  * 保存済みSnapshotを用途別の旧投影へ変換せず共通DIへ搬送する。
@@ -40,7 +45,6 @@ import type {
  */
 test("Snapshot入口は元DI入力・通知・取消とCompletionを直接搬送する", async (t) => {
   const target: ResourceTarget<"snapshot"> = {
-    managementDirectory: "C:\\synthetic\\management",
     resources: { resources: [] },
     cleanupOrder: [],
     setupTimeoutMs: 10000,
@@ -220,21 +224,21 @@ test("Snapshot入口は元DI入力・通知・取消とCompletionを直接搬送
 });
 
 /**
- * 旧用途別Targetを公開入口へ再導入しない。
- * @responsibility 古い投影・Receipt束をDI接続より前に拒否する。
+ * 公開入口は宣言した二種別（container・docker_runtime_directory）だけを受理する。
+ * @responsibility 宣言外の種別をDI接続より前に拒否する。
  * @trace ERB-UT-023
  * @boundary 値検査のみ。資源の取得・回収を実行しない。
  * @precondition DIを有限代役へ置換。実Docker・AI・Filesystem処置は行わない。
- * @stimulus 旧用途別Targetは技術要求前に拒否するの対照入力・故障条件を与える。
+ * @stimulus 宣言外の種別（別のDI資源種別・空・未知）を与える。
  * @observation 返却値・例外と、このCaseが捕捉する要求／通知の記録。
- * @oracle 旧用途別Targetは技術要求前に拒否するという条件をassertionで判定する。
+ * @oracle 全入力がDI接続前に`resource_target_invalid`で拒否される。
  * @cleanup このCaseのmock／hookで今回取得した資源を終了する。合成値だけのCaseは解放不要。
  */
-test("旧用途別Targetは技術要求前に拒否する", async () => {
+test("宣言外のTarget種別は技術要求前に拒否する", async () => {
   const { inspectResources, cleanupResources } = await import(
     "../../src/lifecycle/cleanup.ts"
   );
-  for (const kind of ["resource_set", "authentication", "attempt", "unknown"]) {
+  for (const kind of ["network", "", "unknown"]) {
     const target = { kind } as unknown as ResourceTarget;
     assert.throws(
       () =>
@@ -262,7 +266,7 @@ test("旧用途別Targetは技術要求前に拒否する", async () => {
 });
 
 /**
- * 固定Directoryの観測・回収と環境操作の薄い接続を検証する。
+ * 固定Directoryの観測・回収の薄い接続を検証する。
  * @responsibility 実在する下位操作へ元入力を渡す。
  * @trace ERB-UT-023
  * @precondition DIを有限代役へ置換する。
@@ -279,14 +283,6 @@ test("共通資源APIは固定DI入力と対象別の同期性を保持する", 
     request: "not_issued",
     absence: "unknown",
   });
-  const repairResult: RepairResult = Object.freeze({
-    preparation: "boundary_unavailable",
-    machine: null,
-    lifecycle: null,
-    checkpoint: null,
-    finalCheckpointConfirmed: false,
-  });
-  const repaired = Promise.resolve(repairResult);
   /**
    * 予定外の依存呼出しを例外として検出する。
    * @responsibility 予定外の依存呼出しを例外として検出する
@@ -324,18 +320,7 @@ test("共通資源APIは固定DI入力と対象別の同期性を保持する", 
         inspectDockerEngine: unexpected,
         observeDockerEngine: unexpected,
         restartDesktop: unexpected,
-        restartDockerEnvironment: (request: {
-          mode: string;
-          input: unknown;
-        }) => {
-          assert.equal(request.mode, "repair");
-          calls.push(request.input);
-          return repaired;
-        },
-        runRepairSession: (input: unknown) => {
-          calls.push(input);
-          return repaired;
-        },
+        restartDockerEnvironment: unexpected,
       },
     },
   );
@@ -346,9 +331,6 @@ test("共通資源APIは固定DI入力と対象別の同期性を保持する", 
         import.meta.url,
       ).href
     )) as typeof import("../../src/lifecycle/cleanup.ts");
-    const { restartDockerEnvironment } = (await import(
-      new URL("../../src/index.ts?directory-contract", import.meta.url).href
-    )) as typeof import("../../src/index.ts");
     const controller = new AbortController();
     const checkpoint: RepairCheckpoint = {
       actions: Object.fromEntries(
@@ -468,26 +450,6 @@ test("共通資源APIは固定DI入力と対象別の同期性を保持する", 
       ),
       (error) => error === failed,
     );
-    const request: RepairInput = Object.freeze({
-      operationNonce: inspect.operationNonce,
-      signal: controller.signal,
-      resume: null,
-      canIssueEffect: () => false,
-      onPrepared: unexpected,
-      onCheckpoint: unexpected,
-    });
-    assert.equal(
-      restartDockerEnvironment(
-        { mode: "repair", input: request },
-        Object.freeze({
-          windowsDirectory: "C:\\Windows",
-          userHomeDirectory: "C:\\Users\\test",
-        }),
-      ),
-      repaired,
-    );
-    assert.equal(calls.at(-1), request);
-    assert.equal(await repaired, repairResult);
     const before = calls.length;
     for (const kind of ["unknown", undefined]) {
       const bad = {

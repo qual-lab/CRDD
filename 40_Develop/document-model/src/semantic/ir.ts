@@ -43,7 +43,6 @@ export type SemanticIrMeaning = Readonly<{
  */
 export type SemanticIr = Readonly<{
   contract: "crdd/semantic-ir-pilot";
-  contractRevision: 0;
   stability: "pilot";
   subsystem: string;
   sourceDocument: string;
@@ -355,7 +354,6 @@ export function compileSemanticIr(
     status: "complete",
     result: {
       contract: "crdd/semantic-ir-pilot",
-      contractRevision: 0,
       stability: "pilot",
       subsystem,
       sourceDocument: sourceDocument.source.path,

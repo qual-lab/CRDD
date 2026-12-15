@@ -19,9 +19,10 @@ import {
   readAuthorizedWorkObjectiveProgress,
   setAuthorizedWorkObjectivePaused,
 } from "@qual-lab/crdd-execution-model";
-import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 import { evaluateWorkspaceHead } from "../../src/index.ts";
 import { prepareFixtureWorkStorage } from "../support/work-storage-fixture.ts";
+import { createObservedTestRepositoryEnvironment } from "../support/repository-environment.ts";
 
 const workspaceId = "direct";
 
@@ -71,6 +72,7 @@ test("先頭がなければ判定せず、空を返す", async (t) => {
   assert.deepEqual(
     await evaluateWorkspaceHead(
       access,
+      createObservedTestRepositoryEnvironment(access.root.directory),
       workspaceId,
       new AbortController().signal,
       unexpectedJudge,
@@ -96,6 +98,7 @@ test("開始者の判定が不能なら記録を変えずに据え置き、失�
   assert.deepEqual(
     await evaluateWorkspaceHead(
       access,
+      createObservedTestRepositoryEnvironment(access.root.directory),
       workspaceId,
       new AbortController().signal,
       (received, _signal, unit) => {
@@ -118,6 +121,7 @@ test("開始者の判定が不能なら記録を変えずに据え置き、失�
   assert.deepEqual(
     await evaluateWorkspaceHead(
       access,
+      createObservedTestRepositoryEnvironment(access.root.directory),
       workspaceId,
       new AbortController().signal,
       () => {
@@ -129,11 +133,18 @@ test("開始者の判定が不能なら記録を変えずに据え置き、失�
   assert.deepEqual(readJson("works", "tasks", `${taskId}.json`), taskBefore);
   const closed = await evaluateWorkspaceHead(
     access,
+    createObservedTestRepositoryEnvironment(access.root.directory),
     workspaceId,
     new AbortController().signal,
     () => ({ status: "denied" }),
   );
   assert.equal(closed.status, "closed");
+  // 閉じた試行のIDを、取り出し役が操作の履歴へ使える形で返す。
+  assert.ok(
+    closed.status === "closed" &&
+      closed.taskId === taskId &&
+      closed.attemptId === item.attemptId,
+  );
   const [attempt] = readJson("works", "tasks", `${taskId}.json`).attempts;
   assert.equal(attempt.id, item.attemptId);
   assert.equal(attempt.state, "terminal");
@@ -143,6 +154,7 @@ test("開始者の判定が不能なら記録を変えずに据え置き、失�
   assert.deepEqual(
     await evaluateWorkspaceHead(
       access,
+      createObservedTestRepositoryEnvironment(access.root.directory),
       workspaceId,
       new AbortController().signal,
       unexpectedJudge,
@@ -165,6 +177,7 @@ test("判定の間に開始者が付け替えられた試行は、前の開始�
   let changed: unknown;
   const result = await evaluateWorkspaceHead(
     access,
+    createObservedTestRepositoryEnvironment(access.root.directory),
     workspaceId,
     new AbortController().signal,
     () => {
@@ -185,6 +198,24 @@ test("判定の間に開始者が付け替えられた試行は、前の開始�
   assert.deepEqual(readJson("workspaces", workspaceId, "queue.json"), [
     { taskId, attemptId: admitted.attemptId },
   ]);
+  // 次の見回りは付け替え後の開始者を読み直し、その本人を判定して進める（取り残さない）。
+  const judged: unknown[] = [];
+  const next = await evaluateWorkspaceHead(
+    access,
+    createObservedTestRepositoryEnvironment(access.root.directory),
+    workspaceId,
+    new AbortController().signal,
+    (received) => {
+      judged.push(received);
+      return { status: "denied" };
+    },
+  );
+  assert.deepEqual(judged, [other]);
+  assert.equal(next.status, "closed");
+  const [attempt] = readJson("works", "tasks", `${taskId}.json`).attempts;
+  assert.equal(attempt.state, "terminal");
+  assert.equal(attempt.failureReason, "start_authorization_lapsed");
+  assert.deepEqual(readJson("workspaces", workspaceId, "queue.json"), []);
 });
 
 test("先頭の開始前への書込みだけが中断したObjectiveは、判定せずに開始前へ戻す", async (t) => {
@@ -235,6 +266,7 @@ test("先頭の開始前への書込みだけが中断したObjectiveは、判�
   assert.deepEqual(
     await evaluateWorkspaceHead(
       access,
+      createObservedTestRepositoryEnvironment(access.root.directory),
       workspaceId,
       new AbortController().signal,
       unexpectedJudge,
@@ -247,6 +279,7 @@ test("先頭の開始前への書込みだけが中断したObjectiveは、判�
   assert.deepEqual(
     await evaluateWorkspaceHead(
       access,
+      createObservedTestRepositoryEnvironment(access.root.directory),
       workspaceId,
       new AbortController().signal,
       unexpectedJudge,
@@ -283,6 +316,7 @@ test("後続を作る段階で開始者が失効していれば、理由付き�
   assert.deepEqual(
     await evaluateWorkspaceHead(
       access,
+      createObservedTestRepositoryEnvironment(access.root.directory),
       workspaceId,
       new AbortController().signal,
       (_received, _signal, unit) => {
@@ -307,6 +341,7 @@ test("後続を作る段階で開始者が失効していれば、理由付き�
   assert.deepEqual(
     await evaluateWorkspaceHead(
       access,
+      createObservedTestRepositoryEnvironment(access.root.directory),
       workspaceId,
       new AbortController().signal,
       () => ({ status: "unknown" }),
@@ -321,6 +356,7 @@ test("後続を作る段階で開始者が失効していれば、理由付き�
   assert.deepEqual(
     await evaluateWorkspaceHead(
       access,
+      createObservedTestRepositoryEnvironment(access.root.directory),
       workspaceId,
       new AbortController().signal,
       (received, _signal, unit) => {
@@ -346,6 +382,7 @@ test("後続を作る段階で開始者が失効していれば、理由付き�
   assert.deepEqual(
     await evaluateWorkspaceHead(
       access,
+      createObservedTestRepositoryEnvironment(access.root.directory),
       workspaceId,
       new AbortController().signal,
       unexpectedJudge,
@@ -438,6 +475,7 @@ test("末尾が成功で終わっていない調停は、開始者が失効し�
   const before = readJson("works", "objectives", `${objectiveId}.json`);
   const head = await evaluateWorkspaceHead(
     access,
+    createObservedTestRepositoryEnvironment(access.root.directory),
     workspaceId,
     new AbortController().signal,
     () => ({ status: "denied" }),
@@ -464,11 +502,17 @@ test("起動前に失敗終端を保存できた試行は閉じた結果を返�
   assert.deepEqual(
     await evaluateWorkspaceHead(
       access,
+      createObservedTestRepositoryEnvironment(access.root.directory),
       workspaceId,
       new AbortController().signal,
       () => ({ status: "allowed", access }),
     ),
-    { status: "closed", failureReason: "work_execution_plan_unavailable" },
+    {
+      status: "closed",
+      failureReason: "work_execution_plan_unavailable",
+      taskId: items[0]?.taskId,
+      attemptId: items[0]?.attemptId,
+    },
   );
   const [first] = readJson(
     "works",
@@ -496,6 +540,7 @@ test("取消済みの評価は先頭を読まず、判定もしない", async (t
   const before = readJson("works", "tasks", `${taskId}.json`);
   const result = await evaluateWorkspaceHead(
     access,
+    createObservedTestRepositoryEnvironment(access.root.directory),
     workspaceId,
     AbortSignal.abort(),
     unexpectedJudge,
@@ -545,6 +590,7 @@ test("待機件数が増えても、一回の評価の同期呼出しと再確�
     assert.deepEqual(
       await evaluateWorkspaceHead(
         counted,
+        createObservedTestRepositoryEnvironment(counted.root.directory),
         workspaceId,
         new AbortController().signal,
         () => ({ status: "unknown" }),

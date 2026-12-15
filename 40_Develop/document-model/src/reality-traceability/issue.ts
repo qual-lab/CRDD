@@ -39,7 +39,6 @@ export type RealityIssueDetails = Readonly<{
     property: string;
   };
   "manifest.contract.not-supported": Record<string, never>;
-  "manifest.revision.not-supported": Record<string, never>;
   "manifest.subsystem.identity-shape": Record<string, never>;
   "manifest.symbols.value-shape": Record<string, never>;
   "manifest.symbol.value-shape": Record<string, never>;

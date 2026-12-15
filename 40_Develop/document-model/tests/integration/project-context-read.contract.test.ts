@@ -17,12 +17,13 @@ import {
   createPortfolioProjection,
   readRepositoryProjectContext,
 } from "../../src/index.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 /**
  * 自己生成Git Repositoryと固定本文を用意する。
  * @responsibility 実Hostと分離した固定Identity・読取り入力を構築する。
  * @trace PPR-IT-019
- * @precondition Current Repositoryの.crdd/testsだけへ作成する。
+ * @precondition Current Repositoryの.crdd-tmp/testsだけへ作成する。
  * @stimulus 固有Directoryでgit initと固定本文生成を行う。
  * @observation Root検証・解析済みidentity・本文Pathを取得する。
  * @oracle 指定Directoryの本文と三Identityが一致する。
@@ -30,13 +31,13 @@ import {
  * @boundary Gitを初期化しない実Filesystem→Domain公開Reader。
  */
 function fixture(t: TestContext) {
-  const parent = path.resolve(import.meta.dirname, "../../../../.crdd/tests");
-  fs.mkdirSync(parent, { recursive: true });
-  const directory = fs.mkdtempSync(path.join(parent, "domain-context-read-"));
+  // 試験領域は実体を確かめた`.crdd-tmp/tests`の直下にだけ作り、同じ実体だけを片付ける。
+  const area = createRepositoryTestDirectory("domain-context-read-");
+  const directory = area.path;
+  // 片付けは実体の識別子を読むため、先にこの試験の差替えを戻す。
   t.after(() => {
-    assert.ok(directory.startsWith(`${parent}${path.sep}`));
-    fs.rmSync(directory, { recursive: true, force: true });
-    assert.equal(fs.existsSync(directory), false);
+    t.mock.restoreAll();
+    area.cleanup();
   });
   const identity = {
     projectId: "p-a",

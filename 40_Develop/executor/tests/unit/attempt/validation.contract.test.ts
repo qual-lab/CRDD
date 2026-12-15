@@ -1,7 +1,7 @@
 /**
- * 単発実行の技術理由集合と一次故障の固定診断を検査する。
+ * 単発実行の技術理由集合・一次故障の固定診断と選定値の捕捉を検査する。
  * @packageDocumentation
- * @responsibility 発行理由の一意性・用途対応、未知理由と不正な報告値の拒否を確認する。
+ * @responsibility 発行理由の一意性・用途対応、未知理由と不正な報告値・動的な選定値の拒否を確認する。
  * @trace ERB-UT-023
  * @level UT
  * @scope 固定理由・合成診断だけ。保存・回復処置は行わない。
@@ -10,15 +10,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { planExecution } from "@qual-lab/crdd-ai-adapter";
-import { classifyDockerCommandExecution } from "../../../../docker-isolation/src/execution/result.ts";
+import type { IsolationCommandResult } from "@qual-lab/crdd-docker-isolation";
 import { isPrimaryFailureDiagnostic } from "../../support/provider-diagnostic.ts";
 import {
   ATTEMPT_COMPLETION_REASONS,
   convertCommandResult,
   isAttemptFailureReason,
   PURPOSES,
+  parseModelSelection,
   SETUP_COMMAND_FAILURE_REASONS,
 } from "../../../src/lifecycle/attempt.ts";
+
+/** 非0終了の観測に対応するDocker Isolation公開分類の固定値。分類規則自体はDocker Isolationの試験が所有する。 */
+function nonzeroExitClassification(
+  observation: Readonly<{ stdout: string; stderr: string }>,
+): IsolationCommandResult["classification"] {
+  return Object.freeze({
+    category: "nonzero_exit" as const,
+    stdoutBytes: Buffer.byteLength(observation.stdout, "utf8"),
+    stderrBytes: Buffer.byteLength(observation.stderr, "utf8"),
+  });
+}
 
 test("Claude助言の非0終了だけに固定診断を搬送し自由文を拒否する", () => {
   const plan = planExecution({
@@ -45,7 +57,7 @@ test("Claude助言の非0終了だけに固定診断を搬送し自由文を拒�
     observation,
     purpose,
     "claude",
-    classifyDockerCommandExecution(observation),
+    nonzeroExitClassification(observation),
     plan,
   );
   assert.deepEqual(failure, {
@@ -58,14 +70,14 @@ test("Claude助言の非0終了だけに固定診断を搬送し自由文を拒�
       observation,
       purpose,
       "codex",
-      classifyDockerCommandExecution(observation),
+      nonzeroExitClassification(observation),
       plan,
     ),
     convertCommandResult(
       observation,
       "create_provider",
       "claude",
-      classifyDockerCommandExecution(observation),
+      nonzeroExitClassification(observation),
       plan,
     ),
   ])
@@ -118,7 +130,7 @@ test("ターン不正診断は上限比較ではなく報告値の形式条件�
   const diagnostic = {
     purpose: "start_provider_attached",
     stage: "provider_result_normalization",
-    reason: "workbench_ai_claude_turn_count_invalid",
+    reason: "ai_adapter_advice_claude_turn_count_invalid",
     exceptionCode: null,
     commandHandleObtained: true,
     responseObserved: true,
@@ -207,7 +219,7 @@ test("Setup失敗の変換はMap自身の用途だけを扱い未知・継承名
     stderr: "",
     outputExceeded: false,
   };
-  const classification = classifyDockerCommandExecution(observation);
+  const classification = nonzeroExitClassification(observation);
   for (const [purpose, reason] of Object.entries(SETUP_COMMAND_FAILURE_REASONS))
     assert.equal(
       convertCommandResult(observation, purpose, "claude", classification)
@@ -226,4 +238,91 @@ test("Setup失敗の変換はMap自身の用途だけを扱い未知・継承名
         .reason,
       "docker_setup_command_failed",
     );
+});
+
+/**
+ * 用途限定の選定値の捕捉を動的値から分離し技術五項目だけを固定する。
+ * @responsibility Domain非依存化で選定値の拒否条件を欠落させない。Coordinatorの準備入力捕捉は同名のCo試験が所有する。
+ * @trace ERB-UT-023
+ * @precondition 合成値のみ。
+ * @stimulus 各field欠測・余剰・prototype・getter・Proxy・不正値・完全選定の識別値・alias／max不許可の組合せを渡す。
+ * @observation null又は独立した凍結値、getter／trap零。
+ * @oracle 保存元情報を受けず、実行Propertyを評価しない。
+ * @cleanup N/A: 外部資源なし。
+ * @boundary ERB-UT-023=N/A: 合成値の検査。実AI・Docker・保存なし。
+ */
+test("用途限定入力は動的値・完全選定・欠測を拒否し技術五項目だけを固定する", () => {
+  let calls = 0;
+  const selection = {
+    provider: "codex",
+    modelIdentifier: "gpt-6.1-sol",
+    identifierKind: "exact",
+    reasoningEffort: "medium",
+    purpose: "task",
+  };
+  assert.ok(parseModelSelection(selection));
+  for (const key of Object.keys(selection)) {
+    const missing: Record<string, unknown> = { ...selection };
+    delete missing[key];
+    assert.equal(parseModelSelection(missing), null);
+    const dynamic = Object.defineProperty({ ...selection }, key, {
+      get() {
+        calls++;
+        return "injected";
+      },
+      enumerable: true,
+    });
+    assert.equal(parseModelSelection(dynamic), null);
+    const hidden = Object.defineProperty({ ...selection }, key, {
+      value: "injected",
+      enumerable: false,
+    });
+    assert.equal(parseModelSelection(hidden), null);
+  }
+  for (const bad of [
+    { ...selection, extra: true },
+    { ...selection, [Symbol("x")]: true },
+    Object.assign(Object.create({ inherited: true }), selection),
+    new Proxy(selection, {
+      ownKeys() {
+        calls++;
+        throw Error("must_not_read");
+      },
+    }),
+  ])
+    assert.equal(parseModelSelection(bad), null);
+  for (const key of Object.keys(selection))
+    for (const bad of [null, "", {}, [], true])
+      assert.equal(parseModelSelection({ ...selection, [key]: bad }), null);
+  assert.equal(parseModelSelection({ ...selection, role: "executor" }), null);
+  assert.equal(
+    parseModelSelection({ ...selection, catalogIdentity: "a".repeat(64) }),
+    null,
+  );
+  assert.equal(
+    parseModelSelection({ ...selection, configIdentity: "b".repeat(64) }),
+    null,
+  );
+  const captured = parseModelSelection(selection);
+  assert.ok(captured && Object.isFrozen(captured));
+  assert.notEqual(captured, selection);
+  assert.deepEqual(
+    Reflect.ownKeys(captured).sort(),
+    Reflect.ownKeys(selection).sort(),
+  );
+  assert.equal(
+    parseModelSelection({ ...selection, identifierKind: "alias" }),
+    null,
+  );
+  assert.equal(
+    parseModelSelection({
+      ...selection,
+      provider: "claude",
+      modelIdentifier: "opus",
+      identifierKind: "alias",
+      reasoningEffort: "max",
+    }),
+    null,
+  );
+  assert.equal(calls, 0);
 });

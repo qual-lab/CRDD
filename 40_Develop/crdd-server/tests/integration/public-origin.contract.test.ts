@@ -24,7 +24,9 @@ import {
   readWorkbenchServerConfiguration,
 } from "../../src/service/configuration.ts";
 import { prepareAccessStore } from "../support/access-store.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 import { startSharedFixture } from "../support/shared-sign-in.ts";
+import { testWorkbenchAssets } from "../support/workbench-assets.ts";
 
 const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
   import.meta.dirname,
@@ -42,9 +44,9 @@ const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
  * @boundary 設定Readerのみ。置換は終了境界への故障注入であり、実OS raceの再現ではない。CLI/TLS配置全体は別検証。
  */
 test("Workbench設定Readerは当該Repositoryの閉設定だけを受理する", async (t) => {
-  const parent = path.join(repositoryRoot, ".crdd", "tests");
-  fs.mkdirSync(parent, { recursive: true });
-  const fixture = fs.mkdtempSync(path.join(parent, "workbench-config-"));
+  const parent = path.join(repositoryRoot, ".crdd-tmp", "tests");
+  const area = createRepositoryTestDirectory("workbench-config-");
+  const fixture = area.path;
   assert.equal(path.dirname(fixture), parent);
   try {
     assert.equal(
@@ -236,8 +238,7 @@ test("Workbench設定Readerは当該Repositoryの閉設定だけを受理する"
       /workbench_server_configuration_invalid/u,
     );
   } finally {
-    fs.rmSync(fixture, { recursive: true, force: true });
-    assert.equal(fs.existsSync(fixture), false);
+    area.cleanup();
   }
 });
 
@@ -264,12 +265,17 @@ test("共有Workbenchは不正Originと認証Ownerなしを拒否する", async 
     "https://workbench.example\\path",
   ]) {
     await assert.rejects(
-      startWorkbench({ workingDirectory: repositoryRoot, publicOrigin }),
+      startWorkbench({
+        workbenchAssets: testWorkbenchAssets,
+        workingDirectory: repositoryRoot,
+        publicOrigin,
+      }),
       /workbench_public_origin_invalid/u,
     );
   }
   await assert.rejects(
     startWorkbench({
+      workbenchAssets: testWorkbenchAssets,
       workingDirectory: repositoryRoot,
       publicOrigin: "https://workbench.example",
     }),
@@ -290,11 +296,9 @@ test("共有Workbenchは不正Originと認証Ownerなしを拒否する", async 
  * @boundary Header契約のみ。実TLS通信やHost内攻撃防御の証明ではない。
  */
 test("共有WorkbenchはTLS配置拒否を認証前に行う", async () => {
-  const testRoot = path.join(repositoryRoot, ".crdd", "tests");
-  fs.mkdirSync(testRoot, { recursive: true });
-  const fixture = fs.mkdtempSync(
-    path.join(testRoot, "workbench-public-origin-"),
-  );
+  const testRoot = path.join(repositoryRoot, ".crdd-tmp", "tests");
+  const area = createRepositoryTestDirectory("workbench-public-origin-");
+  const fixture = area.path;
   assert.equal(path.dirname(fixture), testRoot);
   let handle: Awaited<ReturnType<typeof startWorkbench>> | undefined;
   const originalOpen = fs.openSync;
@@ -304,6 +308,7 @@ test("共有WorkbenchはTLS配置拒否を認証前に行う", async () => {
     const observationFile = path.join(fixture, "read-control");
     fs.writeFileSync(observationFile, "fixture");
     handle = await startSharedFixture({
+      workbenchAssets: testWorkbenchAssets,
       workingDirectory: repositoryRoot,
       sharedAccessRoot: root,
       publicOrigin: "https://workbench.example",
@@ -470,7 +475,6 @@ test("共有WorkbenchはTLS配置拒否を認証前に行う", async () => {
         fetch(handle.baseUrl, { signal: AbortSignal.timeout(2000) }),
       );
     }
-    fs.rmSync(fixture, { recursive: true, force: true });
-    assert.equal(fs.existsSync(fixture), false);
+    area.cleanup();
   }
 });

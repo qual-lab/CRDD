@@ -3,8 +3,8 @@
  * @responsibility 初期Intent・Receipt・元回復参照・Kernel Owner喪失の保存条件を維持する。
  * @trace ERB-IT-017
  * @level IT
- * @scope 通常Caseは新品Repository内の記録だけ。Windows Process Gateは明示選択時だけ。
- * @boundary 実Docker・実AIは使用しない。Process Gateは既存の明示入口で選択する。
+ * @scope 通常Caseは新品Repository内の記録だけ。実子Processを使うCaseは `Host Process:` として `test:host` だけで実行する。
+ * @boundary 実Docker・実AIは使用しない。Docker Isolationは公開入口の有限代役へ差し替える。
  */
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
@@ -13,25 +13,29 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
 import type { LockReference } from "@qual-lab/crdd-lock";
-import {
+import { installAuthenticationIsolationDouble } from "../support/authentication-isolation.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
+
+// Docker Isolationの公開入口を、CoordinatorとExecutorを読み込む前に有限代役へ差し替える。
+await installAuthenticationIsolationDouble();
+const {
   authenticationResourceFixture,
   createAuthenticationFixture,
   prepareAuthenticationProjection,
-} from "../support/authentication.ts";
-import { acquireProviderHomeLock } from "../../src/lifecycle/host.ts";
-import {
-  authenticateProvider,
+} = await import("../support/authentication.ts");
+const { acquireProviderHomeLock } = await import("@qual-lab/crdd-executor");
+const {
+  runProviderHomeAuthentication,
   beginProviderAuthenticationRecovery,
   createProviderAuthenticationRecoveryRecord,
   readProviderAuthenticationResources,
   recordProviderAuthenticationResource,
   setProviderAuthenticationRecoveryCommandState,
   settleProviderAuthenticationRecovery,
-} from "../../src/lifecycle/authentication.ts";
+} = await import("../../src/lifecycle/authentication.ts");
 
-test("認証は旧keyの別名記録と旧revisionを保全して新規Effect前に停止する", () => {
+test("認証は旧keyの別名記録と版欄付きの正本・途中版を保全して新規Effect前に停止する", () => {
   const root = createRepositoryTestDirectory("provider-auth-old-record-");
   try {
     const hash = "b".repeat(64);
@@ -62,19 +66,31 @@ test("認証は旧keyの別名記録と旧revisionを保全して新規Effect前
     );
     assert.equal(fs.existsSync(record.recordPath), false);
     fs.unlinkSync(`${old}.pending`);
-    fs.writeFileSync(
-      record.recordPath,
-      JSON.stringify({ ...record, contractRevision: 2 }),
-    );
-    const before = fs.readFileSync(record.recordPath, "utf8");
-    assert.equal(beginProviderAuthenticationRecovery(record), "unknown");
-    assert.equal(fs.readFileSync(record.recordPath, "utf8"), before);
+    const { recordPath, ...payload } = record;
+    const pending = `${recordPath}.pending`;
+    const oldContent = `${JSON.stringify({
+      contract: "crdd-coordinator/provider-authentication-recovery",
+      contractRevision: 3,
+      ...payload,
+    })}\n`;
+    for (const target of [recordPath, pending]) {
+      const untouched = target === recordPath ? pending : recordPath;
+      fs.writeFileSync(target, oldContent, { flag: "wx" });
+      assert.equal(beginProviderAuthenticationRecovery(record), "unknown");
+      assert.equal(fs.readFileSync(target, "utf8"), oldContent);
+      assert.throws(() => fs.lstatSync(untouched), { code: "ENOENT" });
+      fs.unlinkSync(target);
+    }
+    assert.equal(beginProviderAuthenticationRecovery(record), "created");
+    assert.deepEqual(JSON.parse(fs.readFileSync(recordPath, "utf8")), payload);
+    assert.equal(beginProviderAuthenticationRecovery(record), "existing_idle");
+    assert.throws(() => fs.lstatSync(pending), { code: "ENOENT" });
   } finally {
     root.cleanup();
   }
 });
 
-test("認証記録の再入場は同じ完全Hashの通常管理領域だけを別記録とみなさない", (t) => {
+test("認証記録の再入場は旧版の管理領域が残る場合に認識せず停止し中身を保全する", () => {
   const root = createRepositoryTestDirectory(
     "provider-auth-management-record-",
   );
@@ -94,105 +110,23 @@ test("認証記録の再入場は同じ完全Hashの通常管理領域だけを�
     assert.equal(beginProviderAuthenticationRecovery(record), "created");
     const original = fs.readFileSync(record.recordPath);
     const legacy = record.recordPath.replace(/\.json$/u, ".management");
-    const current = `${legacy}-${"a".repeat(32)}`;
-    fs.mkdirSync(legacy);
-    fs.mkdirSync(current);
-    const sentinel = path.join(current, "untouched");
-    fs.writeFileSync(sentinel, "existing management");
-    assert.equal(beginProviderAuthenticationRecovery(record), "existing_idle");
-    assert.deepEqual(fs.readFileSync(record.recordPath), original);
-    assert.equal(fs.readFileSync(sentinel, "utf8"), "existing management");
-
-    const validName = `${legacy}-${"c".repeat(32)}`;
-    fs.writeFileSync(validName, "not a directory");
-    assert.equal(beginProviderAuthenticationRecovery(record), "unknown");
-    fs.unlinkSync(validName);
-    fs.mkdirSync(validName);
-    const lstat = fs.lstatSync;
-    const pretendLink = t.mock.method(
-      fs,
-      "lstatSync",
-      (candidate: unknown, ...args: unknown[]) =>
-        candidate === validName
-          ? { isDirectory: () => true, isSymbolicLink: () => true }
-          : Reflect.apply(lstat, fs, [candidate, ...args]),
-    );
-    try {
-      assert.equal(beginProviderAuthenticationRecovery(record), "unknown");
-    } finally {
-      pretendLink.mock.restore();
-      fs.rmdirSync(validName);
-    }
-    for (const unexpected of [
+    // 現行は管理領域を作らない。旧版の残存は種別にかかわらず記録外の項目として停止する。
+    for (const leftover of [
+      legacy,
+      `${legacy}-${"a".repeat(32)}`,
       `${legacy}-malformed`,
-      path.join(path.dirname(legacy), `claude.${"d".repeat(64)}.management`),
     ]) {
-      fs.mkdirSync(unexpected);
+      fs.mkdirSync(leftover);
+      const sentinel = path.join(leftover, "untouched");
+      fs.writeFileSync(sentinel, "old management");
       assert.equal(beginProviderAuthenticationRecovery(record), "unknown");
-      fs.rmdirSync(unexpected);
+      assert.equal(fs.readFileSync(sentinel, "utf8"), "old management");
+      assert.deepEqual(fs.readFileSync(record.recordPath), original);
+      assert.equal(fs.existsSync(`${record.recordPath}.pending`), false);
+      fs.rmSync(leftover, { recursive: true });
     }
     assert.equal(beginProviderAuthenticationRecovery(record), "existing_idle");
     assert.deepEqual(fs.readFileSync(record.recordPath), original);
-    assert.equal(fs.readFileSync(sentinel, "utf8"), "existing management");
-  } finally {
-    root.cleanup();
-  }
-});
-
-test("認証記録探索で列挙後に管理領域が消えても初回不存在にせず元記録を保全する", (t) => {
-  const root = createRepositoryTestDirectory("provider-auth-management-race-");
-  try {
-    const hash = "b".repeat(64);
-    const home = path.join(root.path, "ProviderHomes", "claude");
-    const plan = prepareAuthenticationProjection(
-      "claude",
-      "status",
-      home,
-      hash.slice(0, 16),
-      null,
-    );
-    assert.ok(plan);
-    const record = createProviderAuthenticationRecoveryRecord(home, hash, plan);
-    assert.ok(record);
-    assert.equal(beginProviderAuthenticationRecovery(record), "created");
-    const original = fs.readFileSync(record.recordPath);
-    const parent = path.dirname(record.recordPath);
-    const child = record.recordPath.replace(/\.json$/u, ".management");
-    const other = path.join(parent, `claude.${"c".repeat(64)}.json`);
-    fs.mkdirSync(child);
-    fs.writeFileSync(other, "unresolved other record");
-    const readdir = fs.readdirSync;
-    const lstat = fs.lstatSync;
-    const order = t.mock.method(
-      fs,
-      "readdirSync",
-      (candidate: unknown, ...args: unknown[]) =>
-        candidate === parent
-          ? [
-              path.basename(child),
-              path.basename(other),
-              path.basename(record.recordPath),
-            ]
-          : Reflect.apply(readdir, fs, [candidate, ...args]),
-    );
-    const disappearance = t.mock.method(
-      fs,
-      "lstatSync",
-      (candidate: unknown, ...args: unknown[]) => {
-        if (candidate === child) fs.rmdirSync(child);
-        return Reflect.apply(lstat, fs, [candidate, ...args]);
-      },
-    );
-    try {
-      assert.equal(beginProviderAuthenticationRecovery(record), "unknown");
-    } finally {
-      disappearance.mock.restore();
-      order.mock.restore();
-    }
-    assert.equal(fs.existsSync(child), false);
-    assert.equal(fs.existsSync(`${record.recordPath}.pending`), false);
-    assert.deepEqual(fs.readFileSync(record.recordPath), original);
-    assert.equal(fs.readFileSync(other, "utf8"), "unresolved other record");
   } finally {
     root.cleanup();
   }
@@ -246,7 +180,6 @@ test("認証記録はactiveの操作を保持しsettled後だけ次操作へ切�
         home,
         suffix,
         null,
-        path.join(root.path, "management"),
       );
       assert.equal(
         setProviderAuthenticationRecoveryCommandState(
@@ -313,7 +246,6 @@ test("作成Receiptは同じIntentの元Snapshotに保存し別key・別ID・旧
       home,
       hash.slice(0, 16),
       "b".repeat(64),
-      path.join(root.path, "management"),
     );
     const frame = { snapshot: material.snapshot, cleanup: material.cleanup };
     const receipt = {
@@ -444,7 +376,7 @@ async function waitForFixtureExit(
   });
 }
 
-test("Windows Process Gate: 認証は初回Intent前のProcess喪失から同じ記録へ再入場する", async (t) => {
+test("Host Process: 認証は初回Intent前のProcess喪失から同じ記録へ再入場する", async (t) => {
   const root = createRepositoryTestDirectory("provider-auth-process-"),
     hash = randomBytes(32).toString("hex"),
     home = path.join(root.path, "ProviderHomes", "claude"),
@@ -482,7 +414,7 @@ test("Windows Process Gate: 認証は初回Intent前のProcess喪失から同じ
       inode: observed.ino.toString(),
     });
     const expectedLock = `${JSON.stringify({
-      schema: "crdd-lock/v1",
+      schema: "crdd-lock",
       identity,
       owner: receipt.owner,
       generation: receipt.generation,
@@ -527,7 +459,7 @@ test("Windows Process Gate: 認証は初回Intent前のProcess喪失から同じ
       readResources: readProviderAuthenticationResources,
       completeRecovery: settleProviderAuthenticationRecovery,
     };
-    const before = await authenticateProvider(
+    const before = await runProviderHomeAuthentication(
       "claude",
       "login",
       home,
@@ -562,7 +494,7 @@ test("Windows Process Gate: 認証は初回Intent前のProcess喪失から同じ
     assert.equal(fs.lstatSync(retired, { throwIfNoEntry: false }), undefined);
     fs.renameSync(lockPath, retired);
     assert.equal(fs.lstatSync(lockPath, { throwIfNoEntry: false }), undefined);
-    const result = await authenticateProvider(
+    const result = await runProviderHomeAuthentication(
       "claude",
       "login",
       home,
@@ -582,7 +514,7 @@ test("Windows Process Gate: 認証は初回Intent前のProcess喪失から同じ
   }
 });
 
-test("Windows Process Gate: 認証はCommand中のOwner喪失後にfresh Effectを発行しない", async (t) => {
+test("Host Process: 認証はCommand中のOwner喪失後にfresh Effectを発行しない", async (t) => {
   const root = createRepositoryTestDirectory("provider-auth-owner-"),
     hash = randomBytes(32).toString("hex"),
     home = path.join(root.path, "ProviderHomes", "claude"),
@@ -618,16 +550,22 @@ test("Windows Process Gate: 認証はCommand中のOwner喪失後にfresh Effect�
     child.stdin?.write("LOSE\n");
     await waitForFixtureEvent(() => output, "lock_lost");
     const f = await createAuthenticationFixture(t);
-    const result = await authenticateProvider("claude", "login", home, hash, {
-      ...f.dependencies,
-      randomHex: () => token,
-      acquireProviderHomeLock: acquireProviderHomeLock,
-      beginRecovery: beginProviderAuthenticationRecovery,
-      setRecoveryCommandState: setProviderAuthenticationRecoveryCommandState,
-      recordResource: recordProviderAuthenticationResource,
-      readResources: readProviderAuthenticationResources,
-      completeRecovery: settleProviderAuthenticationRecovery,
-    });
+    const result = await runProviderHomeAuthentication(
+      "claude",
+      "login",
+      home,
+      hash,
+      {
+        ...f.dependencies,
+        randomHex: () => token,
+        acquireProviderHomeLock: acquireProviderHomeLock,
+        beginRecovery: beginProviderAuthenticationRecovery,
+        setRecoveryCommandState: setProviderAuthenticationRecoveryCommandState,
+        recordResource: recordProviderAuthenticationResource,
+        readResources: readProviderAuthenticationResources,
+        completeRecovery: settleProviderAuthenticationRecovery,
+      },
+    );
     assert.equal(
       result.reason,
       "provider_authentication_prior_command_in_flight",

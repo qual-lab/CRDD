@@ -36,13 +36,15 @@ VCのGit管理FileReader二経路、local ignoreの解析・更新・再読取�
 
 ## Git Object取得の独自容量・展開制限撤去 — 2026-11-12
 
-既存RFD-IT-008／012で、固定File読取りの旧64KiB／64MiB超、70段Tree／OFS・REF Delta、別Pathで共有するsubtreeの正常取得を確認する。旧`maximumBytes`入力とReader契約の容量fieldは廃止し、未知field拒否・Accessor不実行を維持する。Hash／checksum／宣言サイズ・不正Delta命令／参照・Path／mode／Link・出力先・内容検査の負対照を維持し、OFS自己参照とREF循環を正常chainと対照化する。Treeの祖先循環は私有関数への局所入力で直接拒否を確認し、正Hashの実Object境界とは区別する。
+既存RFD-IT-008／012で、固定File読取りの旧64KiB／64MiB超、70段Tree／OFS・REF Delta、別Pathで共有するsubtreeの正常取得を確認する。旧`maximumBytes`入力とReader契約の容量fieldは廃止し、未知field拒否・Accessor不実行を維持する。Hash／checksum／宣言サイズ・不正Delta命令／参照・Path／mode／Link・出力先・内容検査の負対照を維持する。
+
+固定ファイル読取りの公開入口では、OFSのゼロ距離・途中で切れた距離とREFの自己参照を拒否し、同じPack内の正常なBlobは読めることを確認する。自己参照に差し替えたTreeは、参照するOIDと内容のHashが一致しないため、確定した不在ではなく読取り不能となる。私有関数への局所入力による試験は廃止し、祖先循環ガードそのもの、祖先集合の解放、距離読取りの内部エラー理由と読取り位置は公開試験の観測範囲に含めない。
 
 Runtime・OSのメモリ／Buffer／Stack限界は残り、致命的OOMやOSによる終了時に結果が返る保証はしない。Pack512MiB超・Index96MiB超の巨大実データは今回未実測とし、Source上の上限撤去と通常Pack回帰を区別する。既存Local Item・正式結果は増減せず、全体回帰・実AI・Docker・過去保持物は対象外。HTTP・MCP・CLI受信量と子Process出力・Timeoutは変更しない。
 
 ## 内部管理状態の固定容量制限撤去 — 2026-11-12
 
-既存RFD-UT-028／RFD-IT-021で、旧16MiBを超える有効JSONの解析・User登録・保存と再読取りを確認する。登録時はmanifestとPROJECT_CONTEXTが旧1MiBを超えても内容が有効なら登録でき、巨大な不正内容は拒否してdescriptorを閉じることをRFD-IT-002で対照する。登録後に公開範囲を設定し、同じ大容量manifestで現在アクセスと集合再観測も成立することを確認する。RFD-IT-017では大きな状態でも資格生成段階へ進むことと、乱数／KDF／衝突故障時の保存0・Secret返却0・失効事実保全を確認する。容量だけの拒否は撤去し、Schema・現在認可・改訂・元操作・Lock・実体・出版不明の条件は維持する。HTTP・MCP・CLI受信上限は今回対象外。既存項目と正式結果は増減せず、限定実測と全体QAを区別する。
+既存RFD-UT-028／RFD-IT-021で、旧16MiBを超える有効JSONの解析・User登録・保存と再読取りを確認する。登録時はmanifestが旧1MiBを超えても内容が有効なら登録でき、巨大な不正manifestは拒否してdescriptorを閉じることをRFD-IT-002で対照する。判断H13以降、manifestの読取りは呼出し側（Server）が行い、PROJECT_CONTEXTの内容（巨大・不正を含む）は登録条件にしないことも同じ試験で確認する。登録後に公開範囲を設定し、同じ大容量manifestで現在アクセスと集合再観測も成立することを確認する。RFD-IT-017では大きな状態でも資格生成段階へ進むことと、乱数／KDF／衝突故障時の保存0・Secret返却0・失効事実保全を確認する。容量だけの拒否は撤去し、Schema・現在認可・改訂・元操作・Lock・実体・出版不明の条件は維持する。HTTP・MCP・CLI受信上限は今回対象外。既存項目と正式結果は増減せず、限定実測と全体QAを区別する。
 
 ## AM公開集合の追従 — 2026-11-11
 
@@ -245,7 +247,7 @@ UTの外部境界はN/A（I/O前の純粋判定）、ITはDirect Boundary、ST�
 
 Google方式では、Hostの明示確認、管理者と本人紐付けの同時保存、鍵発行0を確認する。局所確認では `access-management:integration:host-entry` がAMの初回保存・本人照合・既存状態および途中材料の保全を検証する。`crdd-server:integration:host-admin` はServerが所有するHost CLIの引数の排他条件、非対話時の保存なし、旧鍵コマンドの拒否、合成応答による一時待受の終了を検証する。鍵方式のCLIを通す証拠は現行の公開境界の根拠にしない。実対話端末から保存と共有ログインまでを通す確認と、実Google接続は未評価。局所結果を `RFD-ST-026` または `RFD-UAT-027` 全体の合格にしない。
 
-管理状態の第4版は初回設定の途中段階を持たない。`access-management:integration:initialization-storage` は、現行状態に未知の項目がある場合に上書きせず、未確定材料も保持することを検証する。`access-management:integration:host-entry` は別プロセスの同時初期化で一件だけ保存され、読戻し不一致と保存後の排他解放不明では初回設定の完了を返さないことを検証する。この確認は合成環境のAM保存境界に限る。
+管理状態は初回設定の途中段階を持たない。`access-management:integration:state-file-store` は、現行状態に未知の項目がある場合に上書きせず、付随する保存材料も保持することを検証する（台帳から外れた旧 `access-management:integration:initialization-storage` の付替え先）。`access-management:integration:host-entry` は別プロセスの同時初期化で一件だけ保存され、読戻し不一致と保存後の排他解放不明では初回設定の完了を返さないことを検証する。この確認は合成環境のAM保存境界に限る。
 
 #### 外部ログインと共有認可の限定確認
 
@@ -293,7 +295,7 @@ TTY／HTTP／Browserの提示観測、保存・資源終了、ユーザー理解
 
 ### Workspaceの実Git Lifecycle
 
-導出元: Canonical ID `ARCH-000009`、Meaning／Obligation Key `version-control.git-workspace-lifecycle`、Source Model [Workspace詳細§5・§7](../../../06_Architecture/Details/coordinator/05_Workspace.md#5-状態競合終了条件)、Model Item「Git作成・Merge・終了」。Tree／Diffの読取りとは別の書込み境界である。作成・明示削除はVersion Controlの[作業ツリー管理](../../../40_Develop/version-control/src/worktree/crud.ts)、対象解決・観測は[作業ツリーの対象解決](../../../40_Develop/version-control/src/repository/worktree-target.ts)、マージは[通常マージ](../../../40_Develop/version-control/src/repository/merge.ts)、実Gitの部分検証は[作業ツリーの結合試験](../../../40_Develop/version-control/tests/integration/worktree-management.integration.test.ts)に接続する。上位入口を含む正式項目全体の評価はNot Runのままとする。UUIDと専用ブランチ／配置は作業領域の正本に従う。
+導出元: Canonical ID `ARCH-000009`、Meaning／Obligation Key `version-control.git-workspace-lifecycle`、Source Model [Workspace詳細§5・§7](../../../06_Architecture/Details/coordinator/05_Workspace.md#5-状態競合終了条件)、Model Item「Git作成・Merge・終了」。Tree／Diffの読取りとは別の書込み境界である。作成・明示削除はVersion Controlの[作業ツリー管理](../../../40_Develop/version-control/src/checkout.ts)、対象解決・観測は[作業ツリーの対象解決](../../../40_Develop/version-control/src/worktree.ts)、マージは[通常マージ](../../../40_Develop/version-control/src/merge.ts)、実Gitの部分検証は[作業ツリーの結合試験](../../../40_Develop/version-control/tests/integration/worktree-management.integration.test.ts)に接続する。上位入口を含む正式項目全体の評価はNot Runのままとする。UUIDと専用ブランチ／配置は作業領域の正本に従う。
 
 `RFD-IT-029`では、利用者が指定したIsolationを明示的に破棄し、専用作業ツリー・Git登録・専用ブランチを確認する。未コミット・未追跡・無視対象の変更も破棄範囲に含む。実行中、Gitのロック、対象不一致・観測不能では処置を発行しない。作業ツリーだけを削除したところでブランチ削除が失敗した場合は、同じ破棄で確認できた残りだけを処置する。既に取り込んだコミット、別作業領域、他の用途のファイルは保全する。採否記録・期限付き保留、利用者が送る期待HEADは条件としない。Commit Objectの即時消去は求めない。下位の実Git試験だけで公開操作を含む項目全体をPassとしない。
 
@@ -322,6 +324,49 @@ TTY／HTTP／Browserの提示観測、保存・資源終了、ユーザー理解
 
 これらの試験の結果はこの定義では評価しておらず、Passを記録しない。
 
+段階8・9の子の操作と作業領域どうしの取り込み・取得（[CHG-000082 段階8・段階9](../../../99_Roadmap/Changes/CHG-000082/change.md#段階8段階9サブモジュールの操作d8と作業領域どうしの取り込み取得d7)）は、次の項目へ接続する。観点は各試験が実際に確かめている範囲だけを書く。
+
+| 観点 | 接続する項目 | 対象試験 |
+| --- | --- | --- |
+| Directの子の追加・版の切替え・外すはIndexを変えない。追加中は一覧の `uncommitted` に出て配置の確認が `workspace_submodule_uncommitted` で止まり、ステージで子のHEADをgitlinkとして登録してコミットした後は開始できる。切替えは手元にある版を通信せずに使う。変更のある子は外さない。外すと子の作業ツリーと手元のコピーが消え、gitlinkの削除はステージで確定する | `RFD-IT-029` | `40_Develop/version-control/tests/integration/submodule-change.integration.test.ts`（Directの子の追加・切替え・削除） |
+| Isolationの子の追加は専用の管理領域で行い、Worktreeの `modules` を作らない。取得はDirectの手元のコピーへ書き、Directの作業ツリーには展開しない。外すと専用の管理領域と所有記録から消える。追加・外した子が残っても、所有の記録から作業領域を破棄できる（管理領域だけが残る子と展開中の子の混在を含む） | `RFD-IT-029` | 同上（Isolationの2件） |
+| 子の追加は名前・パスの包含と、残った手元のコピーとの包含を `workspace_submodule_conflict` で拒否して衝突先を返す。外すは中断しても同じ呼出しで続ける | `RFD-IT-029` | 同上（包含と衝突、外すの再試行） |
+| Isolationの記録の子のパスにある `.git` のない利用者の内容は破棄で触らない。Isolationで子のパスを移したコミットでは、旧パスに所有する子が残っていなければ記録のパスを移して展開する | `RFD-IT-029` | 同上（M1・R4の2件） |
+| 宣言を読めなくても子を含まないステージは続ける。未コミットの子の判定はファイル名の符号化に左右されず、起動直前にIndexのgitlinkを確かめ直す | `RFD-IT-029` | 同上（R1・R2・L6） |
+| コミット・取り込み・プルで宣言から外れた子は、条件を満たす子だけ作業ツリーの残りと手元のコピーを消して `retiredSubmodules` で返し、宣言名だけの変更は触らない。Direct・Isolationのどちらの取り込み先でも自分の手元のコピーを消す。プルは整理の後に、追従する子の手元にない版をローカルのbareリポジトリから取得してそろえる | `RFD-IT-029` | 同上（コミット・取り込み・プルの3件） |
+| 共有の子の取得は手元にある版なら通信路を開かず、使用中の資格の入替えは結果不明、手元のコピーの許可しない設定は拒否する | `RFD-IT-014` | 同上 |
+| 宣言のない埋め込みリポジトリはステージで `prepare_rejected` とし、Indexを変えない | `RFD-IT-029` | 同上 |
+| 上流の取得は明示refspecだけを取り、追跡参照を更新してHEADを変えず、`FETCH_HEAD` を書かない（`--no-tags`・`--no-recurse-submodules`・`--no-write-fetch-head`）。同名の上流がなければ `retrieval_upstream_not_configured`。プルは見ていたHEADが違えば `commit_merge_target_changed` で取り込まず、一致すれば取り込む（試験は早送りの取り込み） | `RFD-IT-029` | 同上 |
+| 取り込みは同じ作業領域どうしを拒否し、Isolation→Isolation、Direct→Isolation、Isolation→Directで名義付きのマージコミットを作る。未追跡のファイルとぶつかる取り込みは `commit_merge_worktree_changes` で止め、HEAD・Indexを変えない。取り込み元の先端が違えば取り込まない | `RFD-IT-029` | 同上 |
+| 単体の取得の通信は `GIT_ALLOW_PROTOCOL=https:ssh`・`GIT_PROTOCOL_FROM_USER=0`・`SSH_ASKPASS_REQUIRE=never`・`GCM_INTERACTIVE=never`・`GIT_TERMINAL_PROMPT=0`・`LC_ALL=C`・`GIT_ASKPASS`・`credential.interactive=false`・`core.sshCommand=ssh -o BatchMode=yes` で起動し、URLを起動引数に出さない | `RFD-IT-014` | 同上（Directの子の追加） |
+| 共有の子の取得は、連携済みホストのhttpsと同じホストへ解決される相対URLだけを本人トークンで取得し（`GIT_ALLOW_PROTOCOL=https`、トークンを起動引数に出さない）、他ホスト・file・sshを拒否する。既にある版は通信しない | `RFD-IT-014` | 同上（共有の子の取得） |
+| 子のURLの解決（共有の相対URL、ポート・利用者情報・file等の拒否、単体の絶対パスと基準のない相対URLの拒否）、`core.sshCommand` への入力抑止の付け方（未設定・ssh・plink・シェルの区切りを含む指定）、sshの既知の文言によるホスト未確認・認証失敗の分類と未知の文言 | `RFD-IT-014` | 同上（URL・ssh・分類） |
+| 単体pushの送信先の確認で `core.sshCommand` を観測する | `RFD-IT-014` | `40_Develop/version-control/tests/integration/change-publication.integration.test.ts` |
+| Serverの取り込みはDirectとIsolationを区別せず、取り込み元か取り込み先の実行枠が使用中なら待たずに止めて何も変えない。処置した両方の作業領域を取り出し役へ知らせる。同じ作業領域・取り込み元の先端の違い・取り込み元なしは取り込まない。書込み権限を失っていれば作業領域を観測する前に拒否し、共有で名義を確認できなければ取り込まない | `RFD-IT-029` | `40_Develop/crdd-server/tests/integration/workspace-operation.contract.test.ts`（作業領域どうしの取り込み） |
+| Serverの取得・プル・子の操作は、上流がない・共有の取得資格がない・file URL・存在しない子・既知の機密を含む入力で、通信も変更もしない | `RFD-IT-029`、`RFD-IT-013` | 同上（条件を満たさない取得・プル・子の操作） |
+| 単体の取得・プル・子の追加・切替え・取得は、ManifestまたはGitのメールがなければ403（`repository_manifest_missing`／`git_principal_unavailable`）で拒否する（試験は状態コードと理由だけを確かめ、本文の読取り順・通信の有無は確かめていない） | `RFD-IT-013` | `40_Develop/crdd-server/tests/integration/repository-action.integration.test.ts` |
+| 共有の取り込みは、連携した本人の名義を読めなければ403 `git_commit_identity_unavailable` でHEADを変えず、読めればRESTとMCPで同じく取り込む | `RFD-IT-013` | `40_Develop/crdd-server/tests/integration/access-capabilities.integration.test.ts`（WorkspaceはWorkbenchとMCPから同じ現在認可・実Gitへ接続する） |
+| 取り込み・取得・プル・子の操作の理由を明示表でHTTPへ分類し、表にない拒否と結果不明を503で返す。ホスト未確認・認証失敗は422 | `RFD-IT-029` | `40_Develop/crdd-server/tests/unit/api-outcome.contract.test.ts` |
+| Workbenchの取り込み先の選択、取得・プル、子の操作の画面 | `RFD-ST-015` | 未実施（実ブラウザー）。画面は実装済みで、実ブラウザー試験は別に接続する |
+
+実行枠と登録の排他の固定順（`execution-model` の `work-admission.contract.test.ts`、追跡 `PRL-IT-013`）と、Coordinatorの起動前の `workspace_submodule_uncommitted`（`coordinator-state-storage.contract.test.ts`、追跡 `ERB-IT-014`）は、それぞれの項目を所有する[QA-000003](../QA-000003/quality_definition.md)・[QA-000006](../QA-000006/quality_definition.md)へ接続し、この定義では重ねて接続しない。
+
+次は試験で確かめておらず、未評価とする。
+
+- 外部のGitホストからのプルでの子の自動取得（N3を含む。ローカルのbareリポジトリでの取得だけを確かめた）、取り込み先がIsolationの場合の子の追従
+- 共有の上流の取得・プルの本人トークンの扱い、実際のGitホストとの通信
+- 単体MCPのpushを1回の呼出しで送ること（判断H7。Tool一覧と説明の照合だけ）
+- 実際のsshによる入力抑止と失敗の分類（代役と文言の照合だけ）
+- 入れ子の実行枠・登録の排他の解放が不確定になった場合
+- 外す・取り込み・プル・コミットで、未コミットの変更がある子を残すこと（`kept_uncommitted`）と、その他の `kept_*`・`removal_unconfirmed` の返却。外したときに子の中の無視されたファイルも消えること（試験は子のディレクトリが消えたことだけを確かめている）
+- 競合で止まった取り込み・プルの後、競合を解決したコミットでの整理
+- 競合・Q9で止まった作業領域で、Objectiveの待機中の試行を失敗で閉じること（判断b）、Objectiveが保持する作業領域での受付（Q15）
+- マージのコミッターの名義（試験は作成者 `%an` だけを確かめている）
+- Workbenchの契約試験（`browser-connection.contract.test.ts`・`view-response.contract.test.ts`）の、この定義の項目への接続
+- Serverの取得の受付（他ホスト・ポート・利用者情報・クエリ・失効・資格が現在でない・Gitホストで未連携）でのRESTとMCPの一致
+
+これらの試験の結果はこの定義では評価しておらず、Passを記録しない。
+
 最新の[Access Management詳細](../../../06_Architecture/Details/access-management/01_Architecture.md)、[Workbench詳細](../../../06_Architecture/Details/workbench-server/01_Architecture.md)、[MCP詳細](../../../06_Architecture/Details/mcp-server/01_Architecture.md)、[文書モデルの詳細](../../../06_Architecture/Details/document-model/01_Architecture.md)から導出する。旧共有方式の詳細は比較用であり、最新契約の正本にしない。
 
 | 検証対象 | Local Item | 責務境界 |
@@ -332,7 +377,7 @@ TTY／HTTP／Browserの提示観測、保存・資源終了、ユーザー理解
 | 認可済み集約 | RFD-IT-019 | RFD-ST-010の目的限定Package／Provenanceとは別のOwner接続 |
 | 共有MCPの管理境界 | [EST-ST-015](../QA-000009/quality_definition.md) | OAuthと現在認可を確認し、管理書込み・内部管理状態・Host初期化は一覧にも呼出しにも出さない。 |
 
-活動照会もRFD-IT-013の認可済みリポジトリを対象にする。許可されていない場合は履歴を読まず、故障・不正結果・観測不能を正常な空結果にしない。Serverは許可されたProject・リポジトリ・検証済みRootだけをCoordinatorへ渡し、資格・ロール・管理改訂・紐付けは搬送しない。読取り前・公開前・次ページの各要求で現在の認可を確認する。対象集合の変更やRoot観測不能では継続を拒否し、GitのHEAD変更だけでは拒否しない。活動からTask・Objectiveの現在状態を読まない。実履歴と継続位置の契約は[QA-000004](../QA-000004/quality_definition.md#活動履歴の観測条件)、入口間の同等性と取消はQA-000009と接続する。公開HTTPのHost／Origin／TLSと非開示はRFD-ST-004、プロセス終了はEST-ST-013で別に確認し、代役だけでRFD-IT-013全体をPassとしない。
+AI履歴と操作の履歴の照会もRFD-IT-013の認可済みリポジトリを対象にする（旧活動照会は撤去した）。許可されていない場合は履歴を読まず、故障・不正結果・観測不能を正常な空結果にしない。Serverは許可されたProject・リポジトリ・検証済みRootだけをCoordinatorへ渡し、資格・ロール・管理改訂・紐付けは搬送しない。読取り前・公開前・次ページの各要求で現在の認可を確認する。対象集合の変更やRoot観測不能では継続を拒否し、GitのHEAD変更だけでは拒否しない。履歴からTask・Objectiveの現在状態を読まない。実履歴と継続位置の契約は[QA-000004](../QA-000004/quality_definition.md#活動履歴の観測条件)、入口間の同等性と取消はQA-000009と接続する。公開HTTPのHost／Origin／TLSと非開示はRFD-ST-004、プロセス終了はEST-ST-013で別に確認し、代役だけでRFD-IT-013全体をPassとしない。
 
 ### 最新契約の実行状態
 

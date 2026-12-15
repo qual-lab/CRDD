@@ -1,6 +1,6 @@
 # CHG-000008 現在の確認状態
 
-対象変更: [CHG-000008](../CHG-000008_Convergent_Remediation_and_Evidence_Identity.md)
+対象変更: [旧参照][CHG-000008](../CHG-000008_Convergent_Remediation_and_Evidence_Identity.md)
 
 ## 現在状態
 
@@ -21,18 +21,18 @@
 
 | Evidence | SHA-256 | 結果 |
 |---|---|---|
-| [検証実行記録](CHG-000008_Verification_Run_Record_f520822.md) | `46FC1610FB8785C784647F0CE9ED235F83C1F8462681F74C814329FDD479435D` | 固定Tree、分離worktree、Checker発見ファイル各83件、実行前後差分・未追跡0 |
-| [Checker完全結果](CHG-000008_Checker_Run_f520822.json) | `A061620469F0F04263526478D41407506C00F145D432439B231CDCF3EC0FB029` | Error 0、Warning 0 |
-| [エージェント運用・規範独立レビュー](CHG-000008_Agent_Review_f520822.md) | `13BE3F594DC2503AEBCDD46D96482CDC83F29A8654E3F3E01A7657AA1B26ACA9` | `Pass`、未解決Finding 0 |
-| [文書監査](CHG-000008_Document_Audit_f520822.md) | `6FE0AEF701C3C3093D5953409DDE296B865274208E917E10369E56CC2D575B55` | `DOC-014-E01`〜`E04`を履歴保持して解消、最終`Pass` |
-| [不足／影響・準拠影響監査](CHG-000008_Gap_Conformance_Audit_f520822.md) | `DF8404B6E7C38A26895A5F486D4CCD88392D6B2DDF89CAE99F6DB1C22890B304` | `Pass`、未解決Finding 0 |
+| [旧参照][検証実行記録](CHG-000008_Verification_Run_Record_f520822.md) | `46FC1610FB8785C784647F0CE9ED235F83C1F8462681F74C814329FDD479435D` | 固定Tree、分離worktree、Checker発見ファイル各83件、実行前後差分・未追跡0 |
+| [旧参照][Checker完全結果](CHG-000008_Checker_Run_f520822.json) | `A061620469F0F04263526478D41407506C00F145D432439B231CDCF3EC0FB029` | Error 0、Warning 0 |
+| [旧参照][エージェント運用・規範独立レビュー](CHG-000008_Agent_Review_f520822.md) | `13BE3F594DC2503AEBCDD46D96482CDC83F29A8654E3F3E01A7657AA1B26ACA9` | `Pass`、未解決Finding 0 |
+| [旧参照][文書監査](CHG-000008_Document_Audit_f520822.md) | `6FE0AEF701C3C3093D5953409DDE296B865274208E917E10369E56CC2D575B55` | `DOC-014-E01`〜`E04`を履歴保持して解消、最終`Pass` |
+| [旧参照][不足／影響・準拠影響監査](CHG-000008_Gap_Conformance_Audit_f520822.md) | `DF8404B6E7C38A26895A5F486D4CCD88392D6B2DDF89CAE99F6DB1C22890B304` | `Pass`、未解決Finding 0 |
 
 ## 無効化したEvidence
 
 | Evidence | SHA-256 | 無効化理由 |
 |---|---|---|
-| [旧検証実行記録](CHG-000008_Verification_Run_Record_f7ff579.md) | `D43547A6AE045832EEF5ADE0A94BFA08153B9E9B3C40D30080B5DED73696AF2D` | 未追跡PPTXがCheckerの発見集合へ入り、固定Tree 83件に対して84件を確認していた |
-| [旧Checker完全結果](CHG-000008_Checker_Run_f7ff579.json) | `FF47450115A443C7C95EA5D62E77B4DECDB25AC4338EA22958092C6F2662AE30` | 実行結果の履歴として保持するが、現在の解消判定には使用しない |
+| [旧参照][旧検証実行記録](CHG-000008_Verification_Run_Record_f7ff579.md) | `D43547A6AE045832EEF5ADE0A94BFA08153B9E9B3C40D30080B5DED73696AF2D` | 未追跡PPTXがCheckerの発見集合へ入り、固定Tree 83件に対して84件を確認していた |
+| [旧参照][旧Checker完全結果](CHG-000008_Checker_Run_f7ff579.json) | `FF47450115A443C7C95EA5D62E77B4DECDB25AC4338EA22958092C6F2662AE30` | 実行結果の履歴として保持するが、現在の解消判定には使用しない |
 
 コミット前の差分識別値`4408c77e250ba7421cfd7e830246533c7e77aa56`と、固定コミット`04b75dda75ffe1131d53f34a196f4c1e54e8d469`の確認結果も現在判定へ使用しない。前者は生成記録がなく再導出できず、後者は後続文書監査で規範内の競合が見つかったためである。
 

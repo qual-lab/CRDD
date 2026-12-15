@@ -1,8 +1,8 @@
 # CHG-000036 検証実行記録
 
-> 履歴状態: `Superseded`。これはtracked patch `87c35af6...`時点の過去記録であり、現状態の根拠には使用しない。現行記録は[`CHG-000036_Verification_Run_Record_current.md`](CHG-000036_Verification_Run_Record_current.md)である。
+> 履歴状態: `Superseded`。これはtracked patch `87c35af6...`時点の過去記録であり、現状態の根拠には使用しない。現行記録は[旧参照][`CHG-000036_Verification_Run_Record_current.md`](CHG-000036_Verification_Run_Record_current.md)である。
 
-- 対象変更: [`CHG-000036`](../CHG-000036_AppContainer_Provision_Worker_Candidate.md)
+- 対象変更: [旧参照][`CHG-000036`](../CHG-000036_AppContainer_Provision_Worker_Candidate.md)
 - 対象固定識別: HEAD `38f6a310ff6d00d9479674fe268985dbfc7dd443` + tracked patch Git blob `87c35af61ecf0ee2ae8894b173ae98b5810c7253` + `tools/platform-access/build.rs` SHA-256 `70c236fa3fb6387d457bebb7fa55decf91447564f5bb546adae0b44007f9c8e5` + CHG-000036 SHA-256 `a5a749807615403ea6e6fef99873c17f6ad286d837e2e0085d1fba7565ff447f`
 - 実行日: 2026-08-23
 - 実行環境: Windows NT 10.0.26200.0、PowerShell 7.6.4、Node.js 24.19.0（全試験・TypeScript coverage）、Rust/Cargo 1.94.1 `x86_64-pc-windows-msvc`

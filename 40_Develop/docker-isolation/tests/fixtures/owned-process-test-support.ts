@@ -10,7 +10,7 @@
  */
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { startOwnedWindowsProcess } from "../../src/process/start.ts";
+import { startOwnedProcess as startProductOwnedProcess } from "../../src/process/start.ts";
 
 /**
  * 下位Process Ownerを試験専用の起動記述へ結合する。
@@ -29,11 +29,11 @@ export function startOwnedProcess(
   environment: Readonly<Record<string, string>>,
   stdin: string | null,
 ) {
-  return startOwnedWindowsProcess(executable, argv, environment, stdin);
+  return startProductOwnedProcess(executable, argv, environment, stdin);
 }
 
 /**
- * 固定Process試験に必要な最小Windows環境を作る。
+ * 固定Process試験に必要な最小環境を作る（WindowsではSystemRootだけ）。
  * @responsibility 固定WorkerへSystemRootだけを渡し親環境を複製しない。
  * @trace ERB-IT-002
  * @precondition Windows実試験ではSystemRootが設定されている。
@@ -44,6 +44,8 @@ export function startOwnedProcess(
  * @boundary ITの固定WorkerとNode.js標準Process起動。
  */
 export function createOwnedProcessTestEnvironment() {
+  // Windows以外では固定Workerに親環境を渡さない。
+  if (process.platform !== "win32") return Object.freeze({});
   const systemRoot = process.env.SystemRoot;
   assert.ok(systemRoot);
   return Object.freeze({ SystemRoot: systemRoot });

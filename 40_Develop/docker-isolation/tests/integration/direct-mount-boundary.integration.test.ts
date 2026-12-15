@@ -24,7 +24,7 @@ const REPOSITORY = path.resolve(
 );
 const ROOT = path.join(
   REPOSITORY,
-  ".crdd",
+  ".crdd-tmp",
   "tests",
   "workspace-write-boundary",
 );

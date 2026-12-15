@@ -20,10 +20,15 @@ import {
   readWorkRecordWithIdentity,
   sameWorkFile,
 } from "../store/codec.ts";
-import { isWorkUuid, isWorkspaceId } from "../store/layout.ts";
+import {
+  executionStorageArea,
+  isWorkUuid,
+  isWorkspaceId,
+} from "../store/layout.ts";
 import { scopeName, workLockIdentity } from "../store/lock.ts";
 import {
   directoryIdentity,
+  isWorkRecordFileName,
   type WorkRecordLocations,
 } from "../store/observation.ts";
 import { readQueue } from "../workspace/queue.ts";
@@ -52,8 +57,7 @@ function memberDraft(
   if (!isWorkUuid(objectiveId) || !isWorkUuid(taskId))
     throw Error("member_creation_unconfirmed");
   return path.join(
-    path.dirname(store.lockDirectory),
-    "recovery",
+    executionStorageArea(store.repositoryRoot, "recovery"),
     `member-draft.${objectiveId}.${taskId}.json`,
   );
 }
@@ -128,6 +132,7 @@ function confirmNoPublishedReferences(
   const sameId = (id: string) => id.toLowerCase() === taskId;
   // 通常の新規依存・受付は公開済みTaskを要求する。この走査は既存の異常な参照の対照。
   for (const name of fs.readdirSync(store.objectives)) {
+    if (!isWorkRecordFileName(name)) continue;
     const id = name.replace(/\.json(?:\.pending)?$/u, "");
     if (!isWorkUuid(id)) throw Error("member_reference_unconfirmed");
     if (id === ownerId) continue;
@@ -144,7 +149,7 @@ function confirmNoPublishedReferences(
     )
       throw Error("member_reference_unconfirmed");
   }
-  const workspaces = path.join(path.dirname(store.lockDirectory), "workspaces");
+  const workspaces = executionStorageArea(store.repositoryRoot, "workspaces");
   directoryIdentity(workspaces);
   for (const workspace of fs.readdirSync(workspaces)) {
     if (!isWorkspaceId(workspace)) continue;

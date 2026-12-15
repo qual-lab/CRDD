@@ -7,17 +7,8 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
-export const dockerDesktopDistributionRoot = fileURLToPath(
-  new URL("../../../..", import.meta.url),
-);
-
-export const DOCKER_CLI_TRUST_CONTRACT = "crdd-coordinator/docker-cli-trust";
-export const DOCKER_CLI_TRUST_CONTRACT_REVISION = 2;
-
-export const DOCKER_CLI_ROOT =
-  "C:\\Program Files\\Docker\\Docker\\resources\\bin";
+const DOCKER_CLI_ROOT = "C:\\Program Files\\Docker\\Docker\\resources\\bin";
 export const DOCKER_CLI_EXECUTABLE = `${DOCKER_CLI_ROOT}\\docker.exe`;
 
 const DESKTOP_CLI_EXECUTABLE =
@@ -243,33 +234,4 @@ function verifyExecutable<E extends FixedExecutable>(
     throw new Error("docker_cli_replaced");
   }
   return executable;
-}
-
-/**
- * Docker Cli Trust 契約の公開契約を記述する。
- *
- * @responsibility Docker Cli Trust 契約の公開field、非公開境界、互換性を所有する。
- * @trace ARCH-000014
- * @input N/A: 実行時引数を受け取らない。
- * @returns describeDockerCliTrustContractの計算結果を返す。
- * @precondition 「N/A: 実行時引数を受け取らない。」がdescribeDockerCliTrustContractの入力契約を満たす。
- * @postcondition describeDockerCliTrustContractの責務を完了した結果だけを返す。
- * @effect N/A: describeDockerCliTrustContractは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: describeDockerCliTrustContractは独自の失敗分岐を所有しない。
- * @invariant describeDockerCliTrustContractは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: describeDockerCliTrustContractはProcess内の同一Subsystemで完結する。
- * @security describeDockerCliTrustContractはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: describeDockerCliTrustContractは共有非同期状態を持たない同期処理である。
- */
-export function describeDockerCliTrustContract() {
-  return Object.freeze({
-    contract: DOCKER_CLI_TRUST_CONTRACT,
-    contractRevision: DOCKER_CLI_TRUST_CONTRACT_REVISION,
-    absolutePath: DOCKER_CLI_EXECUTABLE,
-    pathLookupAllowed: false,
-    exactVersionRequired: false,
-    exactHashRequiredAcrossOperations: false,
-    sameIdentityAndHashRequiredWithinOperation: true,
-    unknownOrChangedIdentityEffect: "fail_closed_before_docker_effect",
-  });
 }

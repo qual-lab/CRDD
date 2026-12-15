@@ -18,7 +18,7 @@ import { prepareAccessStore } from "../support/access-store.ts";
 import { startManagementHttpFixture } from "../support/management-http.ts";
 
 const testBase = fileURLToPath(
-  new URL("../../../../.crdd/tests", import.meta.url),
+  new URL("../../../../.crdd-tmp/tests", import.meta.url),
 );
 const ownedRoot = process.argv[2];
 const mode = process.argv[3];
@@ -92,10 +92,10 @@ try {
         origin: http.baseUrl,
         cookie: http.cookie,
         "content-type": "application/json",
+        "X-CRDD-Form-Token": http.formToken,
+        "X-CRDD-Operation-Id": operationId,
       },
       body: JSON.stringify({
-        formToken: http.formToken,
-        operationId,
         username: "test",
       }),
     });

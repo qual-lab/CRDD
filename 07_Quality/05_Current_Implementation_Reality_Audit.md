@@ -1,5 +1,7 @@
 # 現行実装との照合
 
+最終更新日: 2026-12-15
+
 ## 現在の設計集合の再計数 — 2026-11-17
 
 2026-11-17時点の13定義の正式検証項目は191件だった。現行数は[設計集合](#設計集合)を参照する。独立Trust評価器・旧署名・素材専用Storeと既存確認の抽象的な重複だけの13項目を現行集合から撤去した。現在の具体的確認と素材文書による人間判断は維持し、撤去をPassに数えない。207件のうちPA専用のERB-UT-035／037／039を退役記録へ分離した。元のIDと定義はQA-000006の「退役した検証項目」に保持し、現在Required・実行集合・Coverage・Passへ混ぜない。HST-UT-001／ERB-UT-024の登録は維持する。設計集合の整理であり、試験削除・現在Pass追加・全体回帰成立ではない。
@@ -12,7 +14,7 @@
 
 2026-10-22のC物理統合では、旧OrchestratorのSource・試験・公開APIをCoordinatorへ移管した候補を検証中である。独立したOrchestrator Package行は過去の母集団を示し、現行物理Ownerは`40_Develop/coordinator`。正式199項目の再評価を実施した記録ではなく、移管・型検査から品質成立を推定しない。現在の対象と確認は[統合計画](../99_Roadmap/Changes/CHG-000082/coordinator-consolidation-plan.md#31-cの物理統合の着手前照合)へ接続する。
 
-B2の端末出力移管に伴う補助Unit項目`EST-UT-016`の追加を反映し、現在の設計集合は199項目とする。通常回帰の成功を正式項目全数の再評価へ換算せず、以下の198項目等の実測記録は当時の対象に限定する。
+B2の端末出力移管で補助Unit項目`EST-UT-016`を加えた時点の設計集合は199項目だった。通常回帰の成功を正式項目全数の再評価へ換算せず、以下の198項目等の実測記録は当時の対象に限定する。
 
 確定誤検知236件の検査側是正を局所・QA Header全数3/3、関係16/16、静的確認と限定独立確認で照合した。生診断1,836→1,600、追加0。Checker全回帰386件は385成功／既知1失敗（残1,600診断）で完走し、全体不合格を維持する。残1,600の是正、Browser再確認、正式QA再評価は未実施。Browserの再読込み境界不足は元generic失敗の原因確定と区別する。[今回の是正範囲](../99_Roadmap/Changes/CHG-000082/workspace-runtime-inventory.md#naming-false-positive-remediation)と[分類の根拠と限界](../99_Roadmap/Changes/CHG-000082/workspace-runtime-inventory.md#naming-browser-triage)を参照する。
 
@@ -37,7 +39,7 @@ Workspace方式のArchitecture／Quality反映後は13定義・198 Local Item。
 成果物種別: Quality現実照合
 状態: Blocked — Quality Design Review Pending
 進捗: 現行203項目の設計集合を同期。項目の適用整理・局所検証と正式評価を区別し、未観測・OPEN・正式Not Runを残す。全体の現実照合は確定しない
-現在範囲: 13の検証定義が所有する現行203 Local Item。退役した旧候補の保存検査とPA専用検査3件は履歴のみであり、正式項目の集計には含めない。日付付きの集計・18 Architecture詳細設計領域の照合は履歴として区別する
+現在範囲: 13の検証定義が所有する現行203 Local Item。退役した旧候補の保存検査、PA専用検査、旧Task CLIの取消・親喪失、一括試験実行の2項目は履歴のみであり、正式項目の集計には含めない。日付付きの集計・18 Architecture詳細設計領域の照合は履歴として区別する
 維持責任者: Qual-Lab
 
 
@@ -83,7 +85,7 @@ Workspace方式のArchitecture／Quality反映後は13定義・198 Local Item。
 
 ## 3. 照合方法
 
-実装・試験の機械照合は、[品質保証の宣言手順](../16_Quality_Assurance.md#実装試験を機械照合するための宣言)に従う。改訂11の試験台帳と所有者ルートの `symbol.json` の整合、Git追跡範囲での未登録、試験実行と検証項目の意味の照合は、別々に記録する。
+実装・試験の機械照合は、[品質保証の宣言手順](../16_Quality_Assurance.md#実装試験を機械照合するための宣言)に従う。試験台帳と所有者ルートの `symbol.json` の整合、Git追跡範囲での未登録、試験実行と検証項目の意味の照合は、別々に記録する。
 
 | 入力 | 照合する内容 | 禁止する推定 |
 |---|---|---|
@@ -97,10 +99,10 @@ Workspace方式のArchitecture／Quality反映後は13定義・198 Local Item。
 | 対象 | 状態 | 理由 | 次の処置 |
 |---|---|---|---|
 | 13検証目標のLocal Item | 現行203項目・再照合中 | 先行199件のMappingと172 Local Itemの固定は歴史的基準。現在は13定義の203項目を母集合にする | AM対象17義務の現在評価と残りの全体照合を分けて接続する |
-| 現行Source／Test | 全Subsystem初回照合済み | 18領域を実装所有、Symbol Relation、Test Catalog、局所試験、工程／統制所有へ分けた。実装を持つ12領域の静的確認は全てPassした。v0.22のWorkbench、Project Context MCPおよび結合経路を追加した後も、Verification Runnerは40 Pass・失敗0・条件付きSkip 1で閉じた | `Partial`のRelation不足と実装欠落を所有変更へ返す |
+| 現行Source／Test | 再照合中 | 先行固定版で18領域を初回照合した。旧一括実行の40件成功・失敗0・条件付き未実施1件は当時の結果で、現行の回帰計画や試験実施の根拠に使わない | `Partial`のRelation不足と実装欠落を所有変更へ返す |
 | 実行結果／Evidence | 全Subsystem局所実行済み | 12 TypeScript packageとPlatform Accessの局所試験を実行した。CoordinatorとCheckerではSandboxまたは命名規則に起因する不一致を分離した | 是正後の局所再実行と独立レビューを対象Commitへ結合する |
 
-以前のArchitecture限定Sliceで示した`Covered 4／Partial 6／Missing 1`は、17 ARCH-IDだけを入力にした暫定対応であり、現在の167件Canonical入力に対する品質状態ではない。現在判定へ使用しない。Local Itemは172件であり、Canonical入力件数と同一とは限らない。
+先行する17 ARCH-IDの限定照合で示した`Covered 4／Partial 6／Missing 1`と、当時のCanonical入力167件・Local Item 172件は、いずれも固定時点の記録である。現在の品質判定には使用せず、[設計集合](#設計集合)を参照する。
 
 ## 5. 旧検証設計から引き継ぐ未照合候補
 
@@ -132,6 +134,8 @@ v0.20.1の実行知はEvent生成、Repository-local Storeへの不変保存、�
 
 基準版の詳細根拠は[CHG-000062の検証結果](../99_Roadmap/Changes/CHG-000062/Evidence/260905_execution-intelligence-verification.md)から辿る。過去の合格をv0.21の合格へ流用せず、Capability、Owner、置換実装、利用側および必要な実境界検証を対応付ける。
 
+Providerが結果出力で報告したToken・費用・所要時間は、AI Adapter→Executor→Coordinator→実行知の順に搬送し、読めた項目だけを観測値として記録する（AIの結果の受理条件は変えない）。Codexは費用とAPI時間を報告しないため未観測とする。Claudeの報告値が試行全体か最後のターンの値かは未確定である。確認は代役の結果出力による限定試験までで、実Providerでの値の意味は未観測とする。
+
 ## 7. 完了条件
 
 - 全Local Itemが一つ以上のCanonical Source IDまたは横断Architecture成立条件へ接続されている。
@@ -141,35 +145,36 @@ v0.20.1の実行知はEvent生成、Repository-local Storeへの不変保存、�
 - PT／LTは人間が対象、環境、上限、費用、中止およびcleanupを明示した場合だけ実行する。
 - 現在の品質状態は本書の集計ではなく、Local Itemと最新EvidenceからQuality Centerへ投影する。
 
-## 8. Coordinator／Orchestrator Pilot
+## 8. Coordinatorの基本設計・Task詳細設計の意味照合
 
-照合開始の基準改訂版はCommit `3f2567bd54f00fe638bfc8ff9e7f3695fd8eba66`であり、現在の再照合候補はCommit `1973542`以後のTest Source Contract是正を含む。Canonical入力からSemantic Coverage Bundleを再生成し、Test Fileを一つの代表Local Itemへ縮約した誤りを解消した。FileはCase／Helper Relationの和集合、Caseは対応する1件、Helperは支援する1件以上を保持し、`symbol.json`だけが正方向Relationを所有する。旧Relationをそのまま戻さず、物理試験段階、個別Test責務、実装SymbolおよびLocal Itemが同時に一致するRelationだけを観測済みとした。
+照合開始の基準改訂版はCommit `3f2567bd54f00fe638bfc8ff9e7f3695fd8eba66`。Commit `1973542`以後の是正では、試験ファイルを単一の代表Local Itemへ縮約せず、試験ごとの対応を照合した。現行の表のRelation列は、正方向Relationを所有する `symbol.json` と品質定義を機械照合した結果である。試験段階と個別ケースの責務が合うか、対応する根拠があるかは「現在判定」で区別する。
 
 | 意味単位 | 実装Relation | Test Relation | 現在判定 |
 |---|---|---|---|
-| `coordinator.candidate-review-boundary` | observed | observed | `Covered Candidate`: 対応Source、Local ItemおよびRuntime契約試験を局所実行で確認 |
-| `coordinator.cleanup-before-result` | observed | observed | `Covered Candidate`: Windows Process取消2条件を通常ユーザー境界で局所実行し、終了後不存在を確認 |
-| `coordinator.external-boundary-diagnostics` | observed | observed | `Covered Candidate`: Native Trace契約試験を局所実行で確認 |
-| `coordinator.objective-lifecycle` | observed | observed | `Covered Candidate`: Task Runtime契約試験を局所実行で確認 |
+| `coordinator.candidate-review-boundary` | observed | observed | `Covered Candidate`: `ERB-IT-004` の有限結合試験で、初回・再レビューの機密本文の遮蔽、機密名による起動拒否、安全な所見の保存と終了後の資源を確認。候補保存、実Provider・実Dockerは含めない |
+| `coordinator.cleanup-before-result` | observed | observed | `Covered Candidate`: `PRL-ST-003` の公開HTTP試験で、取消受付、元のProvider代役への停止一回、資源の削除応答を保留した間の未終端表示と実行枠の保持を区別した。応答後に同じ試行が取消で確定し、同じHostとDocker二段の記録が終端になり、別試行も完了する。Docker・Providerは有限代役で、実コンテナやProviderプロセスの回収は未観測 |
+| `coordinator.external-boundary-diagnostics` | observed | unobserved | `Pending`: 段階診断の結合試験は相関・欠測・機密を搬送しないことを確認するが、`ERB-ST-005` の公開入口から同一Taskの正常・故障・終了後を一続きに観測する試験とは別である |
+| `coordinator.objective-lifecycle` | observed | observed | `Pending`: `PRL-ST-001` を二TaskのHTTP試験の個別記述に接続。正常な調停の対照を、異常時の停止・回復まで確認した結果には数えない |
 | `coordinator.provider-effect-authority` | observed | observed | `Covered Candidate`: Authority契約試験を局所実行で確認 |
-| `coordinator.provider-selection-boundary` | observed | observed | `Covered Candidate`: Model Selection契約試験を局所実行で確認 |
-| `coordinator.recovery-obligation` | observed | observed | `Covered Candidate`: Runtime契約試験とRecovery Matrix契約試験を局所実行で確認 |
-| `orchestrator.acceptance-decision-authority` | observed | observed | `Covered Candidate`: 分割保存の判断試験で、Taskの完了とObjectiveの成果受入を区別し、受入の根拠を同じ調停に結び付けることを確認 |
-| `orchestrator.durable-before-effect` | observed | observed | `Covered Candidate`: OrchestratorのEffect前耐久化を`PRL-ST-004`へ接続したSystem Test Relationで確認 |
-| `orchestrator.execution-intelligence-read-model` | observed | manual_pending | `Pending`: 読取りPortの実装Relationはあるが、利用者受入を所有する`PPR-UAT-008`は未実施でありUnit TestをUATへ昇格しない |
-| `orchestrator.objective-task-lifecycle` | observed | observed | `Covered Candidate`: Objective、State、Integrationの契約試験を局所実行で確認 |
-| `orchestrator.queue-lease-lifecycle` | observed | observed | `Covered Candidate`: 現行の引渡しと、別作業領域の終端をまたぐ回復を結合試験で観測 |
-| `orchestrator.recovery-obligation` | observed | observed | `Covered Candidate`: Orchestratorの同一Identity再入場を`PRL-ST-004`へ接続したSystem Test Relationで確認 |
-| `orchestrator.task-authority-narrowing` | observed | observed | `Covered Candidate`: Objective Intake契約試験を`PRL-IT-005`へ接続し局所実行で確認 |
-| `orchestrator.transport-neutral-application-contract` | observed | observed | `Covered Candidate`: Public Contract契約試験を局所実行で確認 |
+| `coordinator.provider-selection-boundary` | observed | unobserved | `Pending`: 合成設定から元の二役を選ぶ試験はあるが、`ERB-IT-006` が要求する現行設定の採用・保存と選定だけの場合の差を、同じ経路で照合していない |
+| `coordinator.recovery-obligation` | observed | unobserved | `Pending`: 公開の回復照会・再入場には、Docker記録だけが残る場合に元参照で止まる対照がある。`PRL-ST-004` が要求する、最初の不明応答から同じ耐久記録・明示再入場・終端まで通した根拠とは区別する |
+| `coordinator-task.acceptance-decision-authority` | observed | observed | `Covered Candidate`: 分割保存の判断試験で、Taskの完了とObjectiveの成果受入を区別し、受入の根拠を同じ調停に結び付けることを確認 |
+| `coordinator-task.candidate-adoption` | observed | observed | `Pending`: `CPR-IT-006` を指定コミットの明示マージ試験の個別記述に接続。解放不能時は両実行枠の元世代保全までを確認し、公開回復参照の返却・再入場や成果受入は確認しない |
+| `coordinator-task.durable-before-effect` | observed | observed | `Covered Candidate`: 試行・判断のEffect前耐久化を`PRL-ST-004`へ接続したSystem Test Relationで確認 |
+| `coordinator-task.execution-intelligence-read-model` | observed | manual_pending | `Pending`: 読取りPortの実装Relationはあるが、利用者受入を所有する`PPR-UAT-008`は未実施でありUnit TestをUATへ昇格しない |
+| `coordinator-task.objective-task-lifecycle` | observed | observed | `Pending`: `PRL-ST-001` の二Task試験を対応付けた。依存順に前Taskの編集を引き継ぐ。適用済み受入は明示判断の前に0件、後に1件となる。自動コミット・マージはせず、両方のHEAD、正本のIndex、作業領域の対象ファイルのステージ内容を変えない |
+| `coordinator-task.queue-lease-lifecycle` | observed | observed | `Covered Candidate`: 現行の引渡しと、別作業領域の終端をまたぐ回復を結合試験で観測 |
+| `coordinator-task.recovery-obligation` | observed | observed | `Covered Candidate`: 試行・適用中の判断の同一Identityへの再入場を`PRL-ST-004`へ接続したSystem Test Relationで確認 |
+| `coordinator-task.task-authority-narrowing` | observed | observed | `Covered Candidate`: Objective Intake契約試験を`PRL-IT-005`へ接続し局所実行で確認 |
+| `coordinator-task.transport-neutral-application-contract` | observed | observed | `Covered Candidate`: Public Contract契約試験を局所実行で確認 |
 
-`observed`はRelationの存在だけを示す。Source責務、反例、終了後条件、試験実行およびEvidenceが揃う前に`Covered`へ昇格しない。
+最新の[意味カバレッジ照合結果](Registry/semantic-coverage-pilot.json)で試験関係を観測できない3項目は、過去の局所実行を現行Relationの代わりにせず `Pending` とする。`observed`はRelationの存在だけを示す。Source責務、反例、終了後条件、試験実行およびEvidenceが揃う前に`Covered`へ昇格しない。
 
 ### 8.1 初回判定とRelation是正
 
 初回判定は`Covered 1／Partial 15／Missing 1`だった。途中のRelation是正では16件を観測済みとしたが、その後のTest Source全数移行でFile、Case、Helperを一つの代表Local Itemへ縮約し、成立済みRelationを失った。さらに旧Relationには物理Test段階とLocal Item段階の不一致が含まれていたため、旧集合をそのまま復元せず、197 Test Fileと2,125 Test Caseを責務別に再照合した。
 
-2026-10-07の採用範囲照合後、現行の意味集合は17件である。17件すべてが実装Relationを持ち、16件は自動Test Relation、1件は手動UATのmanual_pendingである。利用者Trust Policyの有効化・Provider起動接続は将来版のため、現行のRequired集合から除去した。これは実装追加やMissingの実証解消ではない。Relationの存在を実行・Passへ、Unit TestをUAT成立へ昇格しない。
+2026-10-07の採用範囲照合時点の記録では、照合対象は17件だった。17件すべてが実装Relationを持ち、16件は自動Test Relation、1件は手動UATの `manual_pending` とした。利用者Trust Policyの有効化・Provider起動接続は将来版のため、当時のRequired集合から除去した。これは実装追加やMissingの実証解消ではなかった。現在の対象・観測は上表を参照する。Relationの存在を実行・Passへ、Unit TestをUAT成立へ昇格しない。
 
 以前のTrust起動接続Missingは、上流の独立読取り評価から現行Coordinatorの起動接続義務へ拡張した範囲不整合だった。署名・完全性・起動時再検証は維持する。将来の独立Trust Policy候補、上流要求および過去の監査結果は、現行実装の不足一覧と分けて保持する。
 
@@ -219,7 +224,7 @@ Sandbox内ではProcess列挙が`Access denied`となり、取消試験も子Pro
 | Checker Repository検査 | 今回差分由来のFinding 0、1 expected error、0 warning | 現在のv0.22 Feature候補の固定Treeに対する同一検査結果。Error 1件は公開済みv0.21.0 tagと作業HEADの不一致であり、現行Repository構造、版移管およびRelation更新の破損ではない。実行ごとに変わるInventory件数は固定Treeから再現し、この総括へ複製しない。v0.22 Release候補固定後にtag identityを再評価する |
 | Checker全試験 | 375／375 Pass | Current Profile、工程契約、Source／Test Header、Symbol GraphおよびReality Relationを同じ候補で確認した |
 | Coordinator静的確認 | Format／Type／Lint／3 Traceability GateすべてPass | Runtime Capability Graph、Coordinator Runtime Traceability、Orchestrator Design Traceabilityを確認した |
-| Coordinator Windows Process Gate | 現在の未署名固定Treeでは未実施 | 以前のv0.22候補の7／8 Pass・1 Blockedとv0.21固定候補の8／8 Passは履歴Evidenceとして保持するが、現在Treeの成立根拠へ流用しない。再署名後の実境界Gateで再観測する |
+| Coordinator Windows Process Gate（当時の名称。H14で廃止し、現行は `Windows Only:` 試験） | 現在の未署名固定Treeでは未実施 | 以前のv0.22候補の7／8 Pass・1 Blockedとv0.21固定候補の8／8 Passは履歴Evidenceとして保持するが、現在Treeの成立根拠へ流用しない。再署名後の実境界Gateで再観測する |
 | Coordinator全回帰 | Production Selection契約是正後のPortable実行は2,117件中2,112 Pass、5 Explicit Skip、0 Fail。Selection対象試験35／35 Pass。独立レビュー・文書監査・Gap影響監査はFinding 0 | 5件のSkipはHostまたは人間入力を必要とする明示的な条件付き実行である。旧Manifest削除後に前提不成立となっていた署名拒否fixtureも現在のManifestでPassした。Commitと署名実境界は未完了のため、Quality Readyへは昇格しない |
 
 ## 11. 旧Runtime Traceability JSONの移行判定
@@ -237,7 +242,7 @@ v0.22では、[ロードマップの決定](../99_Roadmap/01_Roadmap.md#完成�
 
 2026-10-06にQA定義と全Subsystemのsymbol manifestを再集計し、13定義・176項目・Relationあり132項目・なし44項目を再確認した。未定義Local Item参照とSymbol ID重複は0。今回の②では保存切替、公開入口、Windows境界の局所根拠を追記したが、PRL-IT-005／012の全義務のPass件数は増やしていない。[最新の再集計と適用範囲](../99_Roadmap/Changes/CHG-000082/Evidence/261006_phase2-reality-audit.md)で試験件数と義務成立を分ける。全176項目の個別Evidence適用は引き続き未完了である。
 
-現行設計集合は13定義・172個の一意なLocal Itemである。以下の177項目時点のRelation観測は履歴であり、現行172項目への適用は未照合である。当時の現物の`symbol.json`から132件のRelationと45件のRelationなし集合を確認した。Relationは検証対象を示すだけで、単独では完成Evidenceではない。移管一覧46件は既観測12件に`RFD-ST-004`の[公開Gateway非開示根拠](../99_Roadmap/Changes/CHG-000082/Evidence/261002_shared-gateway-non-disclosure.md)を加え、13件観測済み・33件未観測とする。同じLocal ItemへのTest Symbol追加はRelationの一意件数を増やさない。 ④で追加したAIT-IT-015の19件の局所試験はSource上の接続であり、symbol manifestと実端末への接続は未評価としてRelationなし集合へ含める。
+以下は先行固定版のRelation観測である。設計集合に13定義・172個の一意なLocal Itemがあった時点と、177項目の当時の`symbol.json`に132件のRelation・45件のRelationなし集合を確認した時点を区別する。Relationは検証対象を示すだけで、単独では完成Evidenceではない。移管一覧46件は、既観測12件に`RFD-ST-004`の[公開Gateway非開示根拠](../99_Roadmap/Changes/CHG-000082/Evidence/261002_shared-gateway-non-disclosure.md)を加えた時点で、13件観測済み・33件未観測だった。同じLocal ItemへのTest Symbol追加はRelationの一意件数を増やさない。当時追加したAIT-IT-015の19件はSource上の接続であり、manifestと実端末への接続が未評価だったため、Relationなし集合とした。現行の件数と退役後の扱いは[設計集合](#設計集合)および§13を参照する。
 
 **全体の現在集計は再照合中（OPEN）。** 旧投影は119件観測済み・57件未観測としていたが、118件のRelation側完成根拠とRelationなし観測1件という内訳が現集合と一致しない。Relationなし集合には観測済みの`ERB-ST-019`と`RFD-ST-015`があり、既観測`PPR-IT-002`が非完成表に残り、未観測`PPR-ST-005`が同表から欠落していた。表の処置を是正するが、残りRelationの現行Evidence適用を全件再確認したとは扱わない。
 
@@ -277,9 +282,9 @@ v0.21の固定Baseline108件観測済み・22件未観測を履歴として維�
 | RDL | 1 | Manual 1 |
 | RFD | 7 | Automated 4、Hybrid 2、Manual 1 |
 
-上表の57件とAutomated 19件・Hybrid 18件・Manual 20件は**旧投影の内訳（現在への適用は再照合中）**であり、現在の未観測集合を確定した値ではない。新しい自動Testが同数必要という意味ではない。移管母集団の現在未観測は33件で、`PPR-UAT-020`と助言用起動Policy／Host／公開CLIの024〜030を含む。`ERB-IT-018`は固定根拠へ接続した。Hybridの自動部分だけを全体成立へ畳まず、人間・実境界の独立評価を維持する。領域別・実行形態別内訳は一意集合再照合後に更新する。
+上表の57件とAutomated 19件・Hybrid 18件・Manual 20件は旧投影の内訳であり、新しい自動試験の必要件数や現行未観測件数を示さない。別の移管時点の未観測33件には`PPR-UAT-020`と旧方式の024〜030を含んでいた。退役した7件を今の未観測に算入せず、§13で記録する。`ERB-IT-018`は固定根拠へ接続した。Hybridの自動部分だけを全体成立へ畳まず、人間・実境界の独立評価を維持する。現行の内訳は一意集合再照合後に更新する。
 
-今回の局所Closureでは、`AIT-ST-010`、`CQS-ST-013`、`RDL-ST-002`、`ERB-IT-012`、`CQS-ST-012`、`ERB-ST-015`、`RFD-IT-005`、`ERB-IT-008`、`ERB-UT-016`および`ERB-IT-017`を、それぞれの実境界と専用試験へ接続した。公式素材の判断完全性、Revision競合および収載Relationも、専用Packageの`OAG-IT-005`、`OAG-IT-006`、`OAG-IT-007`、`OAG-UT-008`へ接続した。旧版では`ERB-UT-023`に内蔵相談の振り分けも結び付けていた。その確認は履歴とし、現行のAI Adapter試験は読取り専用結果の検証だけに用いる。Workbenchでは`ERB-IT-021`をProduction Shell、`ERB-ST-022`を15画面×3表示Profile×3 Zoomの実Browser Visual Gate、`PPR-IT-002`を許可済みProject Context FederationとWorkbench表示、`PPR-IT-019`をProject Context Consumer Reader、`CPR-IT-008`をTopic／Meeting Record Reader、`RFD-IT-014`と`RFD-ST-015`をRepository変更公開の直接境界・実Browser・故障分類Evidenceへ接続した。`CPR-UT-009`の旧候補採否に関する記述は当時の履歴であり、現行マージの検証結果には含めない。一方、v0.21の`RCM-ST-012`と`ERB-ST-011`およびv0.22の未完了Capabilityは、Relationを保持したまま完成Evidenceへの算入を外した。skipされた`CQS-UAT-007`はRelationを持たないManual未観測である。移管母集団46件は、既観測12件にShared Gateway非開示境界の`RFD-ST-004`を加えて13件を観測済みとする。残る33件のRelationは現実記録として保持しても、新Capability全体のRelease Evidenceへは数えない。PT／LT実処理は人間の明示許可がないため実行していない。最終Source A `01eb00a63dcab09b4b32a41bf142bab70897cd8c`とmanifest carrier B `7362268eecbbc744fc08f809a3a0976fe16ac805`を固定し、同じRuntime Execution Identity `9850722655b50fcf3d9e70064801729280ab1d0202a6f0472af590535df26f54`でRecovery Matrix 7シナリオと署名4経路E2E 4／4を完了した。[最終署名Evidence](../99_Roadmap/Changes/CHG-000080/Evidence/260924-1930_signed-e2e.md)は`AIT-ST-010`と`ERB-IT-014`の限定範囲へ接続する。Docker Engine利用可能という非発火を`ERB-ST-009`／`ERB-ST-011`の修復完走へ、4経路成功を`RCM-ST-012`の実Consumer全数観測へ読み替えず、v0.21対象のHybrid 12件・Manual 10件を未観測として維持する。
+先行固定版の局所照合では、`AIT-ST-010`、`CQS-ST-013`、`RDL-ST-002`、`ERB-IT-012`、`CQS-ST-012`、`ERB-ST-015`、`RFD-IT-005`、`ERB-IT-008`、`ERB-UT-016`および`ERB-IT-017`を、それぞれの実境界と専用試験へ接続した。公式素材の判断完全性、Revision競合および収載Relationも、専用Packageの`OAG-IT-005`、`OAG-IT-006`、`OAG-IT-007`、`OAG-UT-008`へ接続した。旧版では`ERB-UT-023`に内蔵相談の振り分けも結び付けていた。その確認は履歴とし、現行のAI Adapter試験は読取り専用結果の検証だけに用いる。Workbenchでは`ERB-IT-021`をProduction Shell、`ERB-ST-022`を15画面×3表示Profile×3 Zoomの実Browser Visual Gate、`PPR-IT-002`を許可済みProject Context FederationとWorkbench表示、`PPR-IT-019`をProject Context Consumer Reader、`CPR-IT-008`をTopic／Meeting Record Reader、`RFD-IT-014`と`RFD-ST-015`をRepository変更公開の直接境界・実Browser・故障分類Evidenceへ接続した。`CPR-UT-009`の旧候補採否に関する記述は当時の履歴であり、現行マージの検証結果には含めない。一方、v0.21の`RCM-ST-012`と`ERB-ST-011`およびv0.22の未完了Capabilityは、Relationを保持したまま完成Evidenceへの算入を外した。skipされた`CQS-UAT-007`はRelationを持たないManual未観測である。移管母集団46件は、既観測12件にShared Gateway非開示境界の`RFD-ST-004`を加えた時点では13件観測済み・33件未観測だった。退役後の現行未観測件数ではなく、Relationや移管履歴を新Capability全体のRelease Evidenceに数えない。PT／LT実処理は人間の明示許可がないため実行していない。最終Source A `01eb00a63dcab09b4b32a41bf142bab70897cd8c`とmanifest carrier B `7362268eecbbc744fc08f809a3a0976fe16ac805`を固定し、同じRuntime Execution Identity `9850722655b50fcf3d9e70064801729280ab1d0202a6f0472af590535df26f54`でRecovery Matrix 7シナリオと署名4経路E2E 4／4を完了した。[最終署名Evidence](../99_Roadmap/Changes/CHG-000080/Evidence/260924-1930_signed-e2e.md)は`AIT-ST-010`と`ERB-IT-014`の限定範囲へ接続する。Docker Engine利用可能という非発火を`ERB-ST-009`／`ERB-ST-011`の修復完走へ、4経路成功を`RCM-ST-012`の実Consumer全数観測へ読み替えず、v0.21対象のHybrid 12件・Manual 10件を未観測として維持する。
 
 ### 12.1 初回のSubsystem別Snapshot
 
@@ -311,7 +316,7 @@ artifact-signingとofficial-asset-governanceは2026-10-19に廃止した。以�
 
 ### 12.2 v0.22 Shared Serverの実境界
 
-以下は169 Local Item時点の実装・観測記録の履歴である。現在の172件へ全体Closureを適用せず、個別義務の成立は§12と§13.1の現在根拠から判定する。
+以下は169 Local Item時点の実装・観測記録の履歴である。ここでの照合結果を[現行設計集合](#設計集合)へ一括適用せず、個別の成立は§12の根拠と§13の移管後の処置を分けて確認する。
 
 v0.22では、旧Snapshotで未完成としていたShared Serverについて、固定OS設定から検証済みRepositoryとWorkspace Exposureを構成し、外部TLS終端の後段にあるloopback GatewayからRESTとMCPを同じHTTPS Originへ投影する実装を追加した。現在CredentialのRequest単位検証、非開示、平文Origin拒否、Forwarded HeaderとBrowser Originの不一致拒否、親Process終了時のListener／Socket／Proxy Request回収を専用Integration／System試験で観測した。
 
@@ -323,15 +328,17 @@ v0.22では、旧Snapshotで未完成としていたShared Serverについて、
 | 公開証明書の発行・更新 | N/A | 配置先の外部TLS終端が所有し、共有CRDD Serverは証明書の発行・更新を所有しない |
 | 実Internet／LANへの公開Effect | OPEN | 本Repositoryの自動試験では外部Network Effectを発行しない。Release判断時に配置先固有の運用確認として扱う |
 
-この追加観測はShared Server能力の実装Closureを示す。ここでの169 Local Itemは当該観測時点の履歴母集合であり、現在の172件の算定には使わない。観測済み件数は最終Production Closureの固定改訂版で再集計する。外部公開を実施していないことを、公開配置そのものの実Evidenceへ読み替えない。
+この追加観測はShared Server能力の実装Closureを示す。ここでの169 Local Itemは当該観測時点の履歴母集合であり、現行設計集合の算定には使わない。観測済み件数は最終Production Closureの固定改訂版で再集計する。外部公開を実施していないことを、公開配置そのものの実Evidenceへ読み替えない。
 
 ## 13. 移管母集団の処置とRelease適用範囲
 
 ### 13.1 v0.22へ移管する46件
 
+46件の全数は[当時の固定照合](../99_Roadmap/Changes/CHG-000082/Evidence/261002_quality-item-reconciliation.md)を正本とする。以下は移管後の処置表であり、Local Item列の44種に加え、旧入口に結び付いた`ERB-UT-023`と`CPR-UT-009`の当時の扱いは処置欄に示す。`PPR-IT-002`は二つの関心に接続するが、全数では一件とする。
+
 | Capability | Local Item | v0.21での処置 | 再開版 |
 |---|---|---|---|
-| 助言専用の起動Policy／実Host／公開CLI | `ERB-IT-024`、`ERB-IT-025`、`ERB-IT-026`、`ERB-IT-027`、`ERB-IT-028`、`ERB-IT-029`、`ERB-ST-030` | v0.22のモデル／Host移行で追加した7義務。全て未観測として保持し、正常計算の個別実測を全体Passへ算入しない | v0.22 |
+| 助言専用の起動Policy／実Host／旧Task CLI | `ERB-IT-024`、`ERB-IT-025`、`ERB-IT-026`、`ERB-IT-027`、`ERB-IT-028`、`ERB-IT-029`、`ERB-ST-030` | モデル／Host移行で当時持ち越した7項目。改造CLI固有の6項目と[旧Task CLIの1項目](Definitions/QA-000006/quality_definition.md#退役した検証項目)はその後退役した。46件の移管履歴には残すが、現在の未観測件数・必須集合・成功根拠には加えない | 再開しない |
 | 利用者所有Trust | `AIT-UAT-006` | 未観測を保持しRelease対象外 | v0.22 |
 | 共有ServerのWorkspace／Repository境界 | `RFD-ST-003`、`RFD-ST-004`、`RFD-IT-009`、`RFD-ST-010`、`RFD-IT-011`、`RFD-ST-016` | `RFD-ST-004`の[旧Gatewayの非開示観測](../99_Roadmap/Changes/CHG-000082/Evidence/261002_shared-gateway-non-disclosure.md)は当時の記録として維持し、現行OAuth・Gitホスト認可のPassに加えない。`RFD-IT-009`、`RFD-IT-011`は局所Relationを保持し、`RFD-ST-003`、`RFD-ST-010`、`RFD-ST-016`は未観測 | v0.22 |
 | 共有Toolと未完了のランタイム間引継ぎ | `RCM-IT-010`、`ERB-IT-010`、`ERB-ST-013` | `RCM-IT-010`、`ERB-ST-013`は既存Capabilityの非後退Relationとして保持。`ERB-IT-010`は未観測 | v0.22 |
@@ -348,7 +355,7 @@ v0.22では、旧Snapshotで未完成としていたShared Serverについて、
 | Objectiveの成果受入の利用者検証 | `PRL-UAT-010` | Workbench操作は未接続。利用者検証は未観測 | v0.22 |
 | 複数Repository範囲 | `RFD-UAT-007` | 未観測を保持しRelease対象外 | v0.22 |
 
-移管はQuality Definitionまたは既存Relationの削除、適用除外、完成認定ではない。v0.22で対応Capabilityの実装、実境界および人間受入を一体で再開する。
+移管自体は、Quality Definitionまたは既存Relationの削除、適用除外、完成認定ではない。移管後に退役を確定した項目と、v0.22で再開する項目を区別する。
 
 ### 13.1.1 採用Scopeとの対応
 
@@ -396,7 +403,7 @@ Manual項目は、人間の理解・選択・判断そのものがOracleの一�
 | `CQS-UAT-007` | Release／品質判断権限者 | 変更意味から導出した回帰計画、実行結果、未実行理由 | 回帰計画理解UAT。skip試験をEvidenceへ数えない |
 | `ERB-UAT-007` | 外部Runtime利用者 | 正常・部分故障・利用不能・未知構成の診断結果 | 外部Runtime UAT |
 | `ERP-UAT-007` | 実行記録の利用者 | 実行基盤差、欠測、観測不能、観測時点の異なる記録 | 実行記録UAT |
-| `EST-UAT-006` | 外部送信を判断する利用者 | 送信先、目的、情報分類、同意範囲、部分結果 | 外部送信UAT |
+| `EST-UAT-006` | 外部送信を判断する利用者 | 送信先、目的、情報分類、当該依頼で認可された送信範囲、部分結果 | 外部送信UAT |
 | `PPR-UAT-008` | 実行知を判断する利用者 | 観測済み・未観測・不明・評価候補 | Execution Intelligence UAT |
 | `PPR-UAT-009` | 現行情報と履歴を選ぶ利用者 | current・historical・superseded・unknown | History UAT |
 | `RCM-UAT-006` | 標準Tool利用者 | fresh clone・submodule・版不一致・Runtime欠落・Manifest改ざん | Tool Discovery UAT |

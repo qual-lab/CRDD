@@ -208,3 +208,54 @@ export function snapshotPlainArray<T = unknown>(
     });
   }
 }
+
+/**
+ * 検査済みObjectのProperty名が許可集合と過不足なく一致するか確認する。
+ *
+ * @responsibility AI Adapter内の内容・設定検査で共有する閉形式の判定を所有する。
+ * @trace ARCH-000015
+ * @input value: 動的Propertyを拒否済みのplain Object、keys: 重複のない許可Key。
+ * @returns 不足・余分がない場合だけtrue。
+ * @precondition 入力の動的Propertyは呼出し境界で拒否済み。
+ * @postcondition 入力を変更しない。Property順序へ依存しない。
+ * @effect N/A: Property名を比較するだけ。
+ * @failure キー数又は存在差はfalse。
+ * @invariant 内容の正しさや実行許可を推測しない。
+ * @boundary AI Adapterの内容・設定検査内部。
+ * @security 未知Propertyを無視しない。
+ * @concurrency N/A: 共有状態なし。
+ */
+export function hasExactKeys(
+  value: Readonly<Record<string, unknown>>,
+  keys: readonly string[],
+): boolean {
+  const actual = Object.keys(value);
+  return (
+    actual.length === keys.length && keys.every((key) => actual.includes(key))
+  );
+}
+
+/**
+ * 内容として扱える文字列か確認する。
+ *
+ * @responsibility AI Adapter内の内容検査で共有する空値・周辺空白・NULの拒否を所有する。
+ * @trace ARCH-000015
+ * @input value: 未検査値。
+ * @returns 条件を満たす文字列だけtrue。
+ * @precondition 未検査値を受け取り拒否できる。
+ * @postcondition 入力を変更しない。
+ * @effect N/A: 同期の値検査のみ。
+ * @failure 不適合値はfalse。
+ * @invariant 文字列の意味上の正しさを推定しない。
+ * @boundary AI Adapterの内容検査内部。
+ * @security 秘密不存在やアクセス許可を証明しない。
+ * @concurrency N/A: 共有状態なし。
+ */
+export function validString(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.trim() === value &&
+    value.length > 0 &&
+    !value.includes("\0")
+  );
+}

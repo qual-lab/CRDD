@@ -370,7 +370,7 @@ Workbenchの固定候補通常結合回帰78件は全成功。確認checkboxのP
 
 ### 修正Imageと一回の実測
 
-利用者は修正Imageの一回Buildと限定試験・回収を明示承認した。既存固定PythonからPullなし・Build Networkなしで作成したProxyは`sha256:4270d4dc5c3cddd9733712eb202309a51250b858a53e68882889edc88f413766`、Source raw SHA-256は`a27b81eb548ce2211094dc120c19fb0b819e1ee6b03dcfbb74a6e4b9b2a6c728`。Node Imageは前回固定した同一実IDを使用し、取得・更新していない。
+利用者は修正Imageの一回Buildと限定試験・回収を明示承認した。既存固定PythonからPullなし・Build Networkなしで作成したProxyは`sha256:4270d4dc5c3cddd9733712eb202309a51250b858a53e68882889edc88f413766`、Source raw SHA-256は`a27b81eb548ce2211094dc120c19fb0b819e1ee6b03dcfbb74a6e4b9b2a6c728`。（いずれも当時の値。2026-12-14に版の撤去に伴いProxy Imageを作り直した。現行値は[変更記録](change.md#rereview2-real-verification)を参照）Node Imageは前回固定した同一実IDを使用し、取得・更新していない。
 
 一回の限定試験で次を確認した。実効Policy Hashは両場面とも`0e749a897760b0b846c61ce1e366fed2aa17669d975c6d75390158600acac532`。
 

@@ -13,11 +13,11 @@ import assert from "node:assert/strict";
 import childProcess, { execFileSync } from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { readWorkingChanges } from "../../src/repository/working-directory.ts";
-import { getRepository } from "../../src/repository/location.ts";
+import { readWorkingChanges } from "../../src/stage.ts";
+import { getRepository } from "../../src/location.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 /**
  * gitのTest準備責務を実行する。
@@ -52,8 +52,9 @@ function git(root: string, commandArguments: readonly string[]): string {
  * @boundary RFD-IT-008=Direct Boundary: version-control Test Source→対象契約
  */
 test("実RepositoryのRevision・準備・作業・未登録変更を分離して観測する", (t) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "crdd-vc-changes-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const area = createRepositoryTestDirectory("crdd-vc-changes-");
+  const root = area.path;
+  t.after(area.cleanup);
   git(root, ["init"]);
   git(root, ["config", "user.name", "CRDD Test"]);
   git(root, ["config", "user.email", "test@example.invalid"]);
@@ -75,16 +76,20 @@ test("実RepositoryのRevision・準備・作業・未登録変更を分離し�
   assert.equal(rootResult.status, "completed");
   if (rootResult.status !== "completed") return;
   const observed = readWorkingChanges(rootResult.capability, base);
-  assert.deepEqual(observed.revisionChanges, ["revision.txt"]);
-  assert.deepEqual(observed.preparedChanges, ["prepared.txt"]);
-  assert.deepEqual(observed.workingChanges, ["working.txt"]);
-  assert.deepEqual(observed.unregisteredPaths, ["unregistered.txt"]);
-  assert.deepEqual(observed.changedPaths, [
-    "prepared.txt",
-    "revision.txt",
-    "unregistered.txt",
-    "working.txt",
-  ]);
+  assert.deepEqual(observed, {
+    revisionChanges: ["revision.txt"],
+    preparedChanges: ["prepared.txt"],
+    workingChanges: ["working.txt"],
+    unregisteredPaths: ["unregistered.txt"],
+    changedPaths: [
+      "prepared.txt",
+      "revision.txt",
+      "unregistered.txt",
+      "working.txt",
+    ],
+    observationComplete: true,
+    repositoryPathReported: false,
+  });
   assert.equal(JSON.stringify(observed).includes(root), false);
 });
 
@@ -101,8 +106,9 @@ test("実RepositoryのRevision・準備・作業・未登録変更を分離し�
  * @boundary RFD-IT-005=Direct Boundary: version-control Test Source→対象契約
  */
 test("未Commit変更を完成したGit読取り操作で観測し原本以外を拒否する", (t) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "crdd-vc-port-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const area = createRepositoryTestDirectory("crdd-vc-port-");
+  const root = area.path;
+  t.after(area.cleanup);
   git(root, ["init"]);
   git(root, ["config", "user.name", "CRDD Test"]);
   git(root, ["config", "user.email", "test@example.invalid"]);
@@ -148,8 +154,9 @@ test("未Commit変更を完成したGit読取り操作で観測し原本以外�
  * @boundary RFD-IT-008=Direct Boundary: version-control Test Source→対象契約
  */
 test("四つの観測のどこで失敗しても部分的な変更集合を公開しない", (t) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "crdd-vc-failure-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const area = createRepositoryTestDirectory("crdd-vc-failure-");
+  const root = area.path;
+  t.after(area.cleanup);
   git(root, ["init"]);
   git(root, ["config", "user.name", "CRDD Test"]);
   git(root, ["config", "user.email", "test@example.invalid"]);
@@ -203,8 +210,9 @@ test("四つの観測のどこで失敗しても部分的な変更集合を公�
  * @boundary RFD-IT-008=Direct Boundary: version-control Test Source→対象契約
  */
 test("表現できないbackslashを含む名前を別Pathへ変換せず拒否する", (t) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "crdd-vc-verbatim-path-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const area = createRepositoryTestDirectory("crdd-vc-verbatim-path-");
+  const root = area.path;
+  t.after(area.cleanup);
   git(root, ["init"]);
   const verified = getRepository(root);
   assert.equal(verified.status, "completed");

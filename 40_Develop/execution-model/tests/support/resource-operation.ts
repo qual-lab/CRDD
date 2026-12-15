@@ -24,9 +24,9 @@ export function createSettledRestartFixture(
   const { repositoryBinding } = JSON.parse(operation.identityJson);
   // 公開結果を組み立て、製品内部の検証関数へ試験補助から依存しない。
   const requestId = createHash("sha256")
+    .update("crdd-execution-model/docker-restart-request\0", "utf8")
     .update(
       JSON.stringify({
-        schema: "crdd-coordinator/docker-restart-request/v1",
         purpose: "docker_restart",
         repositoryBinding,
         identitySha256: operation.identitySha256,
@@ -106,9 +106,8 @@ export function createResourceBookFixture(
 
 export function createResourceOperationFixture() {
   const binding = "a".repeat(64);
-  const ownershipLabel = "crdd.coordinator.runtime=0123456789abcdef";
+  const ownershipLabel = "crdd.executor.runtime=0123456789abcdef";
   const identity = {
-    schema: "crdd-coordinator/operation-identity/v6",
     operationNonce: "00000000-0000-4000-8000-bbbbbbbbbbbb",
     provider: "claude",
     consumer: "coordinator",
@@ -139,25 +138,12 @@ export function createResourceOperationFixture() {
   // 一つの既知入力だけを宣言する。任意Identityから保存候補を作るHelperではない。
   const identityJson = `${JSON.stringify(identity)}\n`;
   const identitySha256 =
-    "1fca7999c636088dc75b276f17483a7ec98fb3e1f8067c420620aa2010ea923b";
+    "895294933332e502bf68a82163a560d6ab7a79d419872ebb9e0729c12e42d204";
   assert.equal(
     createHash("sha256").update(identityJson).digest("hex"),
     identitySha256,
   );
   const host = {
-    childIdentities: Object.fromEntries(
-      [
-        "events",
-        "management",
-        "projection",
-        "providerHome",
-        "tmp",
-        "workspace",
-      ].map((key, index) => [
-        key,
-        { birthtimeNs: "4", dev: "1", ino: String(index + 3) },
-      ]),
-    ),
     cleanup: "not_requested",
     createdAt: "2026-08-25T00:00:00.000Z",
     kind: "host_operation",
@@ -166,7 +152,7 @@ export function createResourceOperationFixture() {
     purpose: "task",
     recoveryId: "host-operation.OP-123456",
     resources: null,
-    rootIdentity: { birthtimeNs: "3", dev: "1", ino: "2" },
+    tmpIdentity: { birthtimeNs: "4", dev: "1", ino: "6" },
   } as const;
   const operation = {
     dockerRestart: null,

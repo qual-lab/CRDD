@@ -98,6 +98,7 @@ export function bindIsolationSteps(
             "notification";
           let issued = false;
           let responseObserved = false;
+          let startUnconfirmed = false;
           try {
             await hooks.onSubmitting?.(step);
             if (cancelled) {
@@ -111,8 +112,11 @@ export function bindIsolationSteps(
             active = options.start(step);
             issued = true;
             if (step.key === "start_provider_attached") {
-              if ((await active.started?.()) === false)
+              stage = "wait";
+              if ((await active.started?.()) === false) {
+                startUnconfirmed = true;
                 throw Error("fixture_start_unconfirmed");
+              }
               stage = "notification";
               notification = "onStarted";
               hooks.onStarted?.(step);
@@ -172,7 +176,11 @@ export function bindIsolationSteps(
               stepKey: step.key,
               stage,
               notification,
-              kind: "threw",
+              kind: startUnconfirmed
+                ? "start_unconfirmed"
+                : stage === "start"
+                  ? "command_failed"
+                  : "threw",
               reason: "fixture_isolation_failed",
               exceptionCode: null,
               commandHandleObtained: issued,

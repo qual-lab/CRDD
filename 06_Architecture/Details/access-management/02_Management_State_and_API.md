@@ -9,13 +9,15 @@
 
 ### 現行の保存形式
 
-現在状態は `crdd-access-management/state` の `schemaRevision: 5` を受け付ける。初回は検証済みの外部アカウントを一人目の管理者に紐付け、完了した初回改訂を一度で保存する。旧鍵・交換記録・途中の初期化段階は保存しない。内容権限はGitホスト上での本人の実効権限で判断するため、旧ロール別内容範囲とリポジトリ公開範囲を保存しない。リポジトリの登録一覧は引き続き管理する。現行状態または未確定材料に旧形式・未定義項目がある場合は採用せず、保全して停止する。既存保存を自動変換・削除せず、初期化や再紐付けでも上書きしない。
+現在状態と未確定の出版材料は版欄を持たない。`revision` は保存内容の更新を照合する改訂番号であり、形式の版とは異なる。初回は検証済みの外部アカウントを一人目の管理者に紐付け、完了した初回改訂を一度で保存する。内容権限はGitホスト上での本人の実効権限で判断する。現行状態または未確定材料が現行の項目と一致しない場合は採用せず、保全して停止する。既存保存を自動変換・削除せず、初期化や再紐付けでも上書きしない。
 
 実行中の現在認可では、アクセス管理（AM）が最初の許可と同じ主体・登録先・文書契約かを、一回の取得結果で照合する。失効、対象変更、観測不能を区別する。長時間の監視だけは保存内容の変更有無を使い、変更なしを新規操作の許可に使わない。本人の現在の紐付けと権限を照合し、無関係な改訂差だけで拒まない。通信の取消とGitでの対象実体確認は利用側に残す。
 
 Gitホストへの登録参照は `{ provider, host, repositoryId, providerData }` の閉じた形式で保存する。`providerData` は提供元の非秘密の識別情報を表す短い文字列だけを保持する。AMは各値の形式と、再照合時にすべての項目が同じかを確認する。項目の順序は比較しない。提供元固有の意味と実効権限の観測はServerが所有する。旧形式を補完して読むことや自動移行は行わない。
 
-`users[].accountLinks[].accountBindingId` は外部アカウントの紐付けを示すUUIDで、`registeredRepositories[].repositoryBindingId` はRepository IDと登録Rootから導出した識別子である。保存・認可・利用側で同じ名称を使い、別の用途の値として照合する。改訂4の旧キー `bindingId` は受け付けず、自動移行・上書きは行わない。
+`users[].accountLinks[].accountBindingId` は外部アカウントの紐付けを示すUUIDで、`registeredRepositories[].repositoryBindingId` はRepository IDと登録Rootから導出した識別子である。保存・認可・利用側で同じ名称を使い、別の用途の値として照合する。登録の `repositoryRegistrationId` は登録保存ごとに採番するUUIDで、登録解除後の再登録には同じリポジトリでも新しい値を使う。アクセス管理と試行の元の登録を照合するためにだけ使い、管理一覧の `repositoryBindingId` は変えない。登録世代のない保存や改訂4の旧キー `bindingId` は受け付けず、自動移行・上書きは行わない。
+
+本人の紐付けの `gitHubAccounts` は、OAuthで確認済みのGitHubの安定した `accountId` と、個々の連携を識別する `gitHubBindingId` の組を持つ。本人の一つの紐付けの下に複数のアカウントを保持できる。同じアカウントの資格更新は同じ連携を使い、明示解除後の再連携には新しいIDを発行する。ログイン名・トークン・セッションは保存しない。受付済み実行の観測では、元の連携と対象の登録を同じ保存から照合する。管理一覧や対話の認可にはこの組を公開・利用しない。
 
 共有Serverの定期巡回用に、管理者による登録時に確認したディレクトリ実体とGitのOriginを結合したハッシュを `registeredRepositories[].workObservationBinding` に保存する。パスや接続先をこの項目に複製せず、利用者の認可や公開応答にも使わない。照合値がない既存登録は引き続き利用できるが、定期巡回の対象にしない。保存の途中材料を検出した場合や、巡回中に確定ファイルが変わった場合はその巡回を止める。
 
@@ -36,7 +38,7 @@ Gitホストへの登録参照は `{ provider, host, repositoryId, providerData 
 
 固定分担だけを判定する `evaluateManagementPermission` は、上表の7種別を受け付ける。短命な管理セッションの発行は現在のmanager／administratorだけに許し、発行後の個別操作を許可する根拠とはしない。結果は `allowed`／`denied`／`invalid`。認証、対象の存在、現在改訂、処置の成立は各操作が別に確認する。利用者登録では予定ロール、ロールや表示名の変更では現在の対象ロールを検査する。
 
-通常の管理書込みはWorkbenchの短命な管理セッションから行う。利用者は期待改訂を送らない。認可と対象を保存側で確認し、同期操作では保存ロック内の現在改訂を基準とする。Gitホストの照会を伴う登録では照会前にサーバーが確認した改訂を保存時に再照合する。成功結果や公開可能な保存失敗の詳細に含まれる `expectedRevision` は、このサーバー側の基準改訂を表す。
+通常の管理書込みはWorkbenchの短命な管理セッションから行う。フォームトークン、操作ID、本文受付の搬送条件は[Workbench ServerのHTTP契約](../workbench-server/01_Architecture.md)を参照する。利用者は期待改訂を送らない。認可と対象を保存側で確認し、同期操作では保存ロック内の現在改訂を基準とする。Gitホストの照会を伴う登録では照会前にサーバーが確認した改訂を保存時に再照合する。成功結果や公開可能な保存失敗の詳細に含まれる `expectedRevision` は、このサーバー側の基準改訂を表す。
 
 ### 初回設定と管理者復旧
 
@@ -70,7 +72,21 @@ Gitホストへの登録参照は `{ provider, host, repositoryId, providerData 
 
 ### 3.4 同じ要求の許可Repository集合
 
-`resolveSharedAccessCollection` は、外部照会済みの対象と現在登録のリポジトリID・Binding・Gitホスト側の識別子を照合する。同じ管理ロックの中で本人の紐付け、期限、管理改訂または照合対象、ディレクトリとManifestを確認する。すべての対象を確認でき、ロックを解放できた場合だけ、リポジトリID順に結果を返す。対象外の登録は読まない。期限切れ、重複・対象差、材料不明、対象観測不能、解放不明は空集合や部分成功へ変換しない。
+`resolveSharedAccessCollection` は、外部照会済みの対象と現在登録のリポジトリID・Binding・Gitホスト側の識別子を照合する。同じ管理ロックの中で本人の紐付け、期限、管理改訂または照合対象、ディレクトリとManifestを確認する。Manifestは呼出し側（Server）が渡す読取り関数で対象ごとに読み、宣言のRepository IDを登録と照合する。すべての対象を確認でき、ロックを解放できた場合だけ、リポジトリID順に結果を返す。対象外の登録は読まない。期限切れ、重複・対象差、材料不明、対象観測不能、解放不明は空集合や部分成功へ変換しない。
+
+<a id="repository-read-result"></a>
+登録・認可済み集合の読取り（`readSharedAccessCandidates`、`observeSharedExecutionBinding`、`readRegisteredWorkObservationTargets`、`readRegisteredWorkDispatchTargets`、`resolveSharedAccessDirectories`、`resolveSharedAccessCollection`）は、結果を次の三形にそろえる。`null`や理由のない失敗は返さない。
+
+| 結果 | 意味 |
+|---|---|
+| `{status: "completed", value}` | 現在の本人・管理改訂・登録で確認できた値 |
+| `{status: "revoked"}` | 本人の期限切れ・紐付けの失効、または管理状態が未初期化。本人を持たない巡回・取り出し用の読取りは返さない |
+| `{status: "unavailable", reason: "repository_access_changed"}` | 事前確認の後に管理改訂・登録・Gitホスト側の識別子・Manifestの宣言IDが変わった |
+| `{status: "unavailable", reason: "repository_access_observation_unknown"}` | 保存の途中、記録やManifestの欠測・読取り不能 |
+| `{status: "unavailable", reason: "repository_access_lock_unavailable"}` | 管理ロックを取得できない |
+| `{status: "unavailable", reason: "repository_access_release_unknown"}` | 管理ロックの解放を確認できない |
+
+保存の途中（pending・replaceの材料がある）は、管理状態から本人を解決する前に`repository_access_observation_unknown`とし、途中の状態から失効を確定させない（本人の資格自体の期限切れは管理状態を読まずに失効とする）。Manifestはどの照合でも呼出し側が渡す読取り関数で読む。登録（`registerRepository`）もディレクトリ観測とは別に読取り関数を受け取り、宣言のRepository IDが要求と一致することだけを確認する。Serverは失効を本人の失効として扱い、それ以外を既存の取得不能として扱う。公開する理由コードは増やさない。
 
 `managementRevision` は管理状態の改訂であり、本文の版ではない。返すパスや結び付けは信頼された利用側の同じ要求に限り、UIやMCPへ公開しない。開始済み実行は別の `observeSharedExecutionBinding` で元の本人と登録を照合し、新規要求の本人性や本文公開の判定には流用しない。
 

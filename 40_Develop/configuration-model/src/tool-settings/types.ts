@@ -7,23 +7,30 @@
  * 一つのツール所有者の期間設定を固定する。
  * @responsibility 非秘密の期間だけを収集する。
  * @trace ARCH-000011
- * @shape schemaRevisionとhistoryRetentionDays。
+ * @shape historyRetentionDays。版の欄は持たない。
  * @invariant 期間は正の安全な整数でミリ秒変換できる。
  * @boundary Repository設定。
  * @security AuthorityやPathを含めない。
  * @compatibility 設定File不存在だけ30日、存在するFileは全Property必須。
  */
 export type HistoryRetentionSettings = Readonly<{
-  schemaRevision: 1;
   historyRetentionDays: number;
 }>;
 
 /** Execution Intelligence独自の設定は保持日数だけを持つ。 @trace ARCH-000011 */
 export type ExecutionIntelligenceConfig = HistoryRetentionSettings;
 
-/** 履歴保持期間と、独立レビューで一度に許可する是正・再レビューの周回数。 @trace ARCH-000011 */
+/**
+ * 操作の履歴の保持期間、独立レビューで一度に許可する是正・再レビューの周回数、
+ * 終了が確定した技術記録の保持日数。
+ * @trace ARCH-000011
+ * @invariant 技術記録の保持日数は削除の許可ではなく、未確定の回復や未確認の実体を消す根拠にしない。
+ */
 export type CoordinatorConfig = HistoryRetentionSettings &
-  Readonly<{ independentReviewRoundLimit: number }>;
+  Readonly<{
+    independentReviewRoundLimit: number;
+    technicalRecordRetentionDays: number;
+  }>;
 
 /**
  * 設定の観測成功と停止を区別する。

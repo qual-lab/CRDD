@@ -13,7 +13,6 @@ import {
   createGitHostConnections,
   createGitHostRuntime,
   type GitHostProvider,
-  openGitHostExecutionAccess,
   defineGitHostProvider,
 } from "../../src/git-host/host.ts";
 import {
@@ -45,7 +44,7 @@ const observeGitHostRepositoryBinding = ({
 const readGitHostRepositoryName = (host: string, remote: string) =>
   host === fixtureHost.host ? fixtureHost.readRepositoryName(remote) : null;
 
-test("同じ資格の失効完了を待つ間も、ログアウトは実行を止めず再登録を拒否する", async () => {
+test("同じ対話資格の失効完了を待つ間は再登録を拒否し、外部失効を重ねない", async () => {
   let resolve!: (confirmed: boolean) => void;
   const promise = new Promise<boolean>((complete) => {
     resolve = complete;
@@ -63,21 +62,16 @@ test("同じ資格の失効完了を待つ間も、ログアウトは実行を�
   };
   const reference = links.save(owner, linked);
   assert.ok(reference);
-  const running = links.open(reference, owner);
-  assert.ok(running);
   try {
     const logout = links.signOut(owner.userId);
     assert.equal(links.read(reference, owner), null);
-    assert.equal(running.revocationSignal.aborted, false);
     assert.equal(links.save(owner, linked), null);
     const concurrentLogout = links.signOut(owner.userId);
     resolve(false);
     assert.equal(await logout, false);
     assert.equal(await concurrentLogout, false);
     assert.equal(observed, 1);
-    assert.equal(running.revocationSignal.aborted, false);
   } finally {
-    running.close();
     links.close();
   }
 });
@@ -338,43 +332,14 @@ test("インストール資格の監視はリポジトリと利用者の安定ID
     },
   );
   const abortedCaller = new AbortController();
-  const links = createGitHostConnections();
-  t.after(links.close);
-  const binding = {
-    userId: "user.fixture",
-    accountBindingId: "binding.fixture",
-  };
-  const reference = links.save(binding, {
-    accountId: target.accountId,
-    accessToken: "not-for-execution-monitoring",
-    expiresAt: Date.now() + 60_000,
+  const interrupted = observe({ ...target, signal: abortedCaller.signal });
+  const shared = observe(target);
+  abortedCaller.abort();
+  assert.equal(await interrupted, "unavailable");
+  assert.deepEqual(await shared, {
+    permission: "write",
+    repositoryName: "team/renamed",
   });
-  assert.ok(reference);
-  const connection = { links, observePermission: observe };
-  const first = openGitHostExecutionAccess(connection, reference, binding);
-  const second = openGitHostExecutionAccess(connection, reference, binding);
-  assert.ok(first && second && first !== second);
-  try {
-    const interrupted = first.observePermission({
-      ...target,
-      accountId: first.accountId,
-      signal: abortedCaller.signal,
-    });
-    const shared = second.observePermission({
-      ...target,
-      accountId: second.accountId,
-    });
-    abortedCaller.abort();
-    first.close();
-    assert.equal(await interrupted, "unavailable");
-    assert.deepEqual(await shared, {
-      permission: "write",
-      repositoryName: "team/renamed",
-    });
-  } finally {
-    first.close();
-    second.close();
-  }
   assert.equal(fetch.mock.callCount(), 5);
   assert.equal(nameReads, 1, "同じ対象の並行監視は1回の観測を共有する");
   permission = "read";
@@ -386,37 +351,23 @@ test("インストール資格の監視はリポジトリと利用者の安定ID
   assert.equal(notModified, 3);
   assert.equal(nameReads, 1, "次回の監視は利用者名だけを再利用する");
   const beforeConditional = fetch.mock.callCount();
-  const observers = [
-    openGitHostExecutionAccess(connection, reference, binding),
-    openGitHostExecutionAccess(connection, reference, binding),
-  ];
-  try {
-    const read = () =>
-      Promise.all(
-        observers.map((observer) => {
-          assert.ok(observer);
-          return observer.observePermission(target);
-        }),
-      );
-    const permissionResult = (permission: string) => ({
-      permission,
-      repositoryName: "team/renamed",
-    });
-    assert.deepEqual(await read(), [
-      permissionResult("read"),
-      permissionResult("read"),
-    ]);
-    assert.equal(permissionNotModified, 1);
-    assert.equal(fetch.mock.callCount() - beforeConditional, 3);
-    permission = "none";
-    assert.deepEqual(await read(), [
-      permissionResult("none"),
-      permissionResult("none"),
-    ]);
-    assert.equal(permissionNotModified, 1, "権限変更は304へ畳まない");
-  } finally {
-    for (const observer of observers) observer?.close?.();
-  }
+  const read = () => Promise.all([observe(target), observe(target)]);
+  const permissionResult = (value: string) => ({
+    permission: value,
+    repositoryName: "team/renamed",
+  });
+  assert.deepEqual(await read(), [
+    permissionResult("read"),
+    permissionResult("read"),
+  ]);
+  assert.equal(permissionNotModified, 1);
+  assert.equal(fetch.mock.callCount() - beforeConditional, 3);
+  permission = "none";
+  assert.deepEqual(await read(), [
+    permissionResult("none"),
+    permissionResult("none"),
+  ]);
+  assert.equal(permissionNotModified, 1, "権限変更は304へ畳まない");
   permission = "write";
   suppliedPermissionTag = "*";
   assert.deepEqual(await observe(target), {
@@ -738,15 +689,6 @@ test("Gitホスト資格は別の紐付け・参照・インスタンスでは�
   });
   assert.ok(reference);
   assert.equal(links.read(reference, owner), "synthetic_token");
-  assert.equal(links.readAccountId(reference, owner), "51");
-  assert.equal(
-    links.readAccountId(reference, { ...owner, userId: "other" }),
-    null,
-  );
-  assert.equal(
-    links.readAccountId(reference, { ...owner, accountBindingId: "other" }),
-    null,
-  );
   assert.equal(
     links.read(reference, { ...owner, accountBindingId: "other" }),
     null,
@@ -763,7 +705,6 @@ test("Gitホスト資格は別の紐付け・参照・インスタンスでは�
   assert.equal(links.read(expiring, owner), "another_token");
   t.mock.method(Date, "now", () => now + 60_001);
   assert.equal(links.read(expiring, owner), null);
-  assert.equal(links.readAccountId(expiring, owner), null);
   assert.equal(
     links.save(owner, {
       accountId: "51",
@@ -774,23 +715,25 @@ test("Gitホスト資格は別の紐付け・参照・インスタンスでは�
   );
 });
 
-test("同じGitホスト連携を200回更新しても別利用者と開始済み実行を妨げない", (t) => {
+test("同じGitホスト連携を200回更新しても別利用者を妨げず、永続IDで対話資格を再連携できる", (t) => {
   const links = createGitHostConnections();
   t.after(links.close);
   const owner = { userId: "user.fixture", accountBindingId: "binding.fixture" };
   const linked = { accountId: "51", expiresAt: Date.now() + 60_000 };
-  const first = links.save(owner, { ...linked, accessToken: "original" });
-  assert.ok(first);
-  const running = links.open(first, owner);
-  assert.ok(running);
-  t.after(running.close);
+  const durable = "00000000-0000-4000-8000-000000000001";
+  const first = links.save(
+    owner,
+    { ...linked, accessToken: "original" },
+    undefined,
+    (reserve) => (reserve(durable) ? durable : null),
+  );
+  assert.equal(first, durable);
   for (let index = 0; index < 200; index++)
     assert.equal(
       links.save(owner, { ...linked, accessToken: `token-${index}` }),
       first,
     );
   assert.equal(links.read(first, owner), "token-199");
-  assert.equal(running.revocationSignal.aborted, false);
   const other = { userId: "other", accountBindingId: owner.accountBindingId };
   const next = links.save(other, { ...linked, accessToken: "other" });
   assert.ok(next);
@@ -799,20 +742,23 @@ test("同じGitホスト連携を200回更新しても別利用者と開始済�
   assert.equal(links.read(next, other), "other");
   links.signOut(owner.userId);
   assert.equal(links.read(first, owner), null);
-  assert.equal(running.revocationSignal.aborted, false);
   assert.equal(
-    links.save(owner, { ...linked, accessToken: "reconnected" }),
+    links.save(
+      owner,
+      { ...linked, accessToken: "reconnected" },
+      undefined,
+      (reserve) => (reserve(durable) ? durable : null),
+    ),
     first,
   );
   links.disconnect(first, owner);
-  assert.equal(running.revocationSignal.aborted, true);
   assert.equal(links.read(first, owner), null);
   assert.notEqual(links.save(owner, { ...linked, accessToken: "new" }), first);
   links.close();
   assert.equal(links.read(next, other), null);
 });
 
-test("Gitホスト連携の容量整理はブラウザー・同意・実行が参照する記録を保全する", (t) => {
+test("Gitホスト対話資格の容量整理はブラウザー・同意が参照する記録を保全する", (t) => {
   const grantReferences = new Set<string>();
   const links = createGitHostConnections(() => grantReferences);
   t.after(links.close);
@@ -829,18 +775,11 @@ test("Gitホスト連携の容量整理はブラウザー・同意・実行が�
     );
   const browser = create("browser", "1");
   const grant = create("grant", "2");
-  const execution = create("execution", "3");
   const victim = create("victim", "4");
-  assert.ok(browser && grant && execution && victim);
+  assert.ok(browser && grant && victim);
   grantReferences.add(grant);
-  const running = links.open(execution, {
-    userId: "execution",
-    accountBindingId: "binding",
-  });
-  assert.ok(running);
-  t.after(running.close);
   const browserReferences = new Set([browser]);
-  for (let index = 4; index < 128; index++)
+  for (let index = 3; index < 128; index++)
     assert.ok(create(`other-${index}`, "5"));
   assert.ok(create("next", "6", browserReferences));
   const read = (id: string, userId: string) =>
@@ -848,7 +787,6 @@ test("Gitホスト連携の容量整理はブラウザー・同意・実行が�
   assert.equal(read(browser, "browser"), "1");
   assert.equal(read(grant, "grant"), "2");
   assert.equal(read(victim, "victim"), null);
-  assert.equal(running.revocationSignal.aborted, false);
 
   // 自分の上限に達しても、他利用者の空き枠を使ったり他人の連携を追い出したりしない。
   const own = new Set<string>();
@@ -866,62 +804,60 @@ test("Gitホスト連携の容量整理はブラウザー・同意・実行が�
   assert.equal(read(grant, "grant"), "2");
 });
 
-test("実行監視はGitホスト資格の期限切れと明示解除を区別する", (t) => {
+test("対話資格を確保できなければGitHub連携を保存せず、既存資格も追い出さない", (t) => {
   const links = createGitHostConnections();
   t.after(links.close);
-  const owner = { userId: "user.fixture", accountBindingId: "binding.fixture" };
   const now = Date.now();
-  const reference = links.save(owner, {
-    accountId: "51",
-    accessToken: "synthetic_token",
-    expiresAt: now + 60_000,
-  });
-  assert.ok(reference);
+  const owner = { userId: "user.fixture", accountBindingId: "binding.fixture" };
+  const references = new Set<string>();
+  for (let i = 1; i <= 8; i++) {
+    const reference = links.save(owner, {
+      accountId: String(i),
+      accessToken: `fixture-${i}`,
+      expiresAt: now + 60_000,
+    });
+    assert.ok(reference);
+    references.add(reference);
+  }
+  const next = {
+    accountId: "9",
+    accessToken: "next-fixture",
+    expiresAt: now + 1_000,
+  };
+  const gitHubBindingId = "00000000-0000-4000-8000-000000000001";
+  let requested = 0;
+  let published = 0;
+  const confirm = (reserve: (reference: string) => boolean) => {
+    requested++;
+    if (!reserve(gitHubBindingId)) return null;
+    published++;
+    return gitHubBindingId;
+  };
   assert.equal(
-    links.open(reference, { ...owner, accountBindingId: "other" }),
+    links.save(owner, next, () => references, confirm),
     null,
   );
-  const execution = links.open(reference, owner);
-  assert.ok(execution);
-  t.after(execution.close);
-  assert.equal(execution.accountId, "51");
-  t.mock.method(Date, "now", () => now + 61_000);
-  assert.equal(links.read(reference, owner), null);
-  assert.equal(execution.revocationSignal.aborted, false);
-  assert.equal(execution.accountId, "51");
-  links.disconnect(reference, owner);
-  assert.equal(execution.revocationSignal.aborted, true);
-});
-
-test("ログアウト後も元の本人・Gitアカウントを指定した明示解除は実行へ届く", async (t) => {
-  const links = createGitHostConnections(undefined, async () => true);
-  t.after(links.close);
-  const owner = { userId: "user.fixture", accountBindingId: "binding.fixture" };
-  const linked = {
-    accountId: "51",
-    accessToken: "fixture",
-    expiresAt: Date.now() + 60_000,
-  };
-  const first = links.save(owner, linked);
-  assert.ok(first);
-  const running = links.open(first, owner);
-  assert.ok(running);
-  t.after(running.close);
-  assert.equal(await links.signOut(owner.userId), true);
-  assert.equal(links.read(first, owner), null);
-  assert.equal(running.revocationSignal.aborted, false);
-  const other = links.save(owner, {
-    ...linked,
-    accountId: "fixture:other",
-    accessToken: "other",
-  });
-  assert.ok(other);
-  assert.equal(await links.disconnect(other, owner), "revoked");
-  assert.equal(running.revocationSignal.aborted, false);
-  const same = links.save(owner, { ...linked, accessToken: "renewed" });
-  assert.ok(same);
-  assert.equal(await links.disconnect(same, owner), "revoked");
-  assert.equal(running.revocationSignal.aborted, true);
+  assert.equal(requested, 0, "満杯なら永続保存に入らない");
+  let observedTime = now;
+  t.mock.method(Date, "now", () => observedTime);
+  assert.equal(
+    links.save(
+      owner,
+      next,
+      () => {
+        observedTime = now + 1_001;
+        return new Set();
+      },
+      confirm,
+    ),
+    null,
+  );
+  assert.equal(requested, 1);
+  assert.equal(published, 0, "容量確認中に期限が切れた資格で出版しない");
+  assert.deepEqual(
+    [...references].map((id) => links.read(id, owner)),
+    Array.from({ length: 8 }, (_, index) => `fixture-${index + 1}`),
+  );
 });
 
 test("registration binds the observed GitHub HTTPS remote to a numeric repository ID", async (t) => {

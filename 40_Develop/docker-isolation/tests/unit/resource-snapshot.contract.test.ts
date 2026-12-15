@@ -10,7 +10,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   observeDockerEmptyMountIdentity,
   observeDockerProtectedMountIdentity,
@@ -32,12 +31,13 @@ import {
   snapshotObservedDockerResource,
   observeExpectedDockerResource,
 } from "../../src/cleanup/resource.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 const EXPECTED = Object.freeze({
   kind: "container" as const,
   dockerId: "a".repeat(64),
   expectedName: "crdd-codex-0123456789abcdef",
-  ownershipLabel: "crdd.coordinator.runtime=0123456789abcdef",
+  ownershipLabel: "crdd.executor.runtime=0123456789abcdef",
 });
 
 /**
@@ -480,7 +480,7 @@ function observed() {
     Name: `/${EXPECTED.expectedName}`,
     Config: {
       Image: `sha256:${"b".repeat(64)}`,
-      Labels: { "crdd.coordinator.runtime": "0123456789abcdef" },
+      Labels: { "crdd.executor.runtime": "0123456789abcdef" },
       Cmd: ["run", "sensitive-command-value"],
       Env: ["TOKEN=sensitive-environment-value"],
     },
@@ -510,7 +510,7 @@ test("元Receipt照合はID・名前・所有Labelを比較し構成差を無視
   for (const replacement of [
     { ...value, Id: "c".repeat(64) },
     { ...value, Name: "/same-name-replacement" },
-    { ...value, Config: { Labels: { "crdd.coordinator.runtime": "foreign" } } },
+    { ...value, Config: { Labels: { "crdd.executor.runtime": "foreign" } } },
     { ...value, Config: null },
     null,
     [],
@@ -693,11 +693,8 @@ test("Snapshotは不正な構成配列をnullへ閉じ、有効な空配列と�
  * @boundary ERB-UT-023=Direct Boundary: 元実体観測とFilesystem metadata。
  */
 test("保護.gitの通常Fileは捕捉でき内容差・型差を区別する", () => {
-  const repository = fileURLToPath(new URL("../../../../", import.meta.url));
-  const parent = path.join(repository, ".crdd", "tests");
-  fs.mkdirSync(parent, { recursive: true });
-  const root = fs.mkdtempSync(path.join(parent, "di-protected-file-"));
-  assert.equal(path.dirname(root), parent);
+  const directory = createRepositoryTestDirectory("di-protected-file-");
+  const root = directory.path;
   const file = path.join(root, "git-reference");
   const child = path.join(file, "synthetic");
   try {
@@ -726,7 +723,7 @@ test("保護.gitの通常Fileは捕捉でき内容差・型差を区別する", 
       if (info.isDirectory() && !info.isSymbolicLink()) fs.rmdirSync(file);
       else if (info.isFile() && !info.isSymbolicLink()) fs.unlinkSync(file);
     }
-    fs.rmdirSync(root);
+    directory.cleanup();
   }
 });
 
@@ -746,7 +743,7 @@ test("資源観測collectorは同期throw・非同期Reject・非void返値を�
     kind: "network" as const,
     dockerId: "a".repeat(64),
     expectedName: "crdd-internal-0123456789abcdef",
-    ownershipLabel: "crdd.coordinator.runtime=0123456789abcdef",
+    ownershipLabel: "crdd.executor.runtime=0123456789abcdef",
     expectedImage: null,
     shouldBeInternal: true,
     expectedNetworks: [],
@@ -783,7 +780,7 @@ test("資源観測collectorは同期throw・非同期Reject・非void返値を�
               {
                 Id: expected.dockerId,
                 Name: expected.expectedName,
-                Labels: { "crdd.coordinator.runtime": "0123456789abcdef" },
+                Labels: { "crdd.executor.runtime": "0123456789abcdef" },
                 Driver: "bridge",
                 Scope: "local",
                 Internal: true,
@@ -922,7 +919,6 @@ test("技術構成は新用途Labelを受理し全不一致と別key結合を拒
   assert.ok(resources);
   const { dockerId: _id, ...configuration } = expected;
   const input = {
-    managementDirectory: path.resolve("synthetic-management"),
     resources,
     cleanupOrder: ["utility"],
     setupTimeoutMs: 1000,

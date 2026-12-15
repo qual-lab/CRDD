@@ -3,7 +3,7 @@
  * @responsibility 修復後の片付けが確定しない場合に、対象資源と元の回復IDを保つことを確認する。
  * @trace ERB-IT-014
  * @level IT
- * @boundary 実修復セッション・分割保存と自己生成の退避物。実Docker・外部通信・実AppDataは使わない。
+ * @boundary 修復セッションは公開入口の固定筋書き代役、分割保存と自己生成の退避物は実ファイル。修復Machineの遷移はDocker Isolationの試験が所有する。実Docker・外部通信・実AppDataは使わない。
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -13,13 +13,147 @@ import test from "node:test";
 import * as isolation from "@qual-lab/crdd-docker-isolation";
 import * as model from "@qual-lab/crdd-execution-model";
 import * as executor from "@qual-lab/crdd-executor";
-import { getRepository } from "@qual-lab/crdd-version-control";
-import {
-  type DirectoryInspectionInput,
-  runRepairSessionWithDependencies,
-} from "../../../docker-isolation/tests/support/repair-machine.ts";
-import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
+import { getTestRepository } from "../support/git-repository.ts";
 import { prepareFixtureWorkStorage } from "../support/work-storage-fixture.ts";
+import { testEnvironmentOf } from "../support/repository-environment.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
+
+type RepairRequest = isolation.DockerEnvironmentRequest<"repair">;
+type RepairCheckpoint = model.RepairCheckpoint;
+type DirectoryInspectionTarget = Extract<
+  executor.ResourceTarget,
+  { kind: "docker_runtime_directory"; input: { canObserve: unknown } }
+>;
+
+const repairActions = [
+  "stop_runtime",
+  "stop_backend",
+  "retain_runtime",
+  "start_runtime",
+  "stop_failed_runtime",
+  "retain_failed_runtime",
+  "retain_auxiliary_runtime",
+  "restart_runtime",
+] as const;
+
+/**
+ * 新規修復で旧Runtimeだけを退避する一回分の修復セッションを公開入口の固定筋書きで再生する。
+ * @responsibility 通知の順序と退避の実施時点だけを再現し、修復Machineの判定・遷移検査は再現しない。
+ * @trace ERB-IT-014
+ * @input input: Coordinatorが渡した修復入力。session: 観測・退避・開閉の試験側処置。
+ * @returns Docker Isolationの修復結果と同形の固定結果。
+ * @effect session.retainが行う自己生成Directoryの改名だけ。
+ * @failure 通知の拒否・実行許可の喪失は退避前に停止し、失敗結果を返す。
+ * @boundary 遷移の正しさはDocker Isolationのdesktop-repair試験が所有する。
+ */
+async function replayRetainOnlyRepair(
+  input: RepairRequest["input"],
+  session: Readonly<{
+    open: () => void;
+    close: () => void;
+    observe: (checkpoint: RepairCheckpoint) => RepairCheckpoint;
+    retain: () => void;
+  }>,
+): Promise<isolation.DockerEnvironmentResult<"repair">> {
+  const unobserved = { state: "unobserved", identity: null } as const;
+  const emptyDirectory = {
+    expected: null,
+    source: unobserved,
+    retained: unobserved,
+  } as const;
+  let checkpoint: RepairCheckpoint = {
+    actions: Object.fromEntries(
+      repairActions.map((name) => [
+        name,
+        { intent: "not_saved", request: "not_issued", result: "unobserved" },
+      ]),
+    ) as RepairCheckpoint["actions"],
+    directories: {
+      primary: emptyDirectory,
+      failed: emptyDirectory,
+      auxiliary: emptyDirectory,
+    },
+    engine: "unobserved",
+    stale: "unknown",
+    hostSafety: "unknown",
+    cleanup: "pending",
+    cleanupFailure: null,
+  };
+  const notify = (next: RepairCheckpoint) => {
+    checkpoint = next;
+    if (
+      input.canIssueEffect() !== true ||
+      input.onCheckpoint(next) !== undefined
+    )
+      throw Error("repair_checkpoint_unconfirmed");
+  };
+  const action = (
+    name: (typeof repairActions)[number],
+    value: RepairCheckpoint["actions"][(typeof repairActions)[number]],
+    observed = checkpoint,
+  ) => notify({ ...observed, actions: { ...observed.actions, [name]: value } });
+  const notRequired = {
+    intent: "not_saved",
+    request: "not_issued",
+    result: "not_required",
+  } as const;
+  let failure: "execution_failed" | null = null;
+  let completed = false;
+  session.open();
+  try {
+    if (
+      input.canIssueEffect() !== true ||
+      input.onPrepared(checkpoint) !== undefined
+    )
+      throw Error("repair_preparation_unconfirmed");
+    notify(session.observe(checkpoint));
+    action("stop_runtime", notRequired);
+    action("stop_backend", notRequired);
+    action("retain_runtime", {
+      intent: "saved",
+      request: "not_issued",
+      result: "unobserved",
+    });
+    if (input.canIssueEffect() !== true) throw Error("repair_effect_refused");
+    session.retain();
+    action(
+      "retain_runtime",
+      { intent: "saved", request: "issued", result: "unobserved" },
+      session.observe(checkpoint),
+    );
+    action("retain_runtime", {
+      intent: "saved",
+      request: "issued",
+      result: "confirmed",
+    });
+    for (const name of repairActions.slice(3)) action(name, notRequired);
+    completed = true;
+  } catch {
+    failure = "execution_failed";
+  } finally {
+    session.close();
+  }
+  return Object.freeze({
+    preparation: "prepared",
+    machine: completed
+      ? {
+          checkpoint,
+          checkpointNotificationCompleted: true,
+          status: "recovered",
+          reason: "docker_repair_recovered",
+          primaryFailure: null,
+          engineObservation: "ready",
+        }
+      : null,
+    checkpoint: { ...checkpoint, cleanup: "confirmed" },
+    finalCheckpointConfirmed: false,
+    lifecycle: {
+      failure,
+      cleanupConfirmed: true,
+      observationCleanupFailure: null,
+    },
+  }) as isolation.DockerEnvironmentResult<"repair">;
+}
 
 function directoryIdentity(directory: string) {
   const stat = fs.lstatSync(directory, { bigint: true });
@@ -43,9 +177,9 @@ test("自動破棄判断の保存失敗では退避物を残し、元の修復ID
     prepareFixtureWorkStorage({ root, revalidate: () => true }).status,
     "ready",
   );
-  const verified = getRepository(root.directory);
+  const verified = getTestRepository(root.directory);
   assert.ok(verified.status === "completed");
-  const context = { rootCapability: verified.capability };
+  const context = { environment: testEnvironmentOf(verified.capability) };
   const access = { root, purpose: "recovery", revalidate: () => true };
   const area = path.join(root.directory, ".crdd");
   const repairFile = path.join(area, "recovery", "docker-repair.json");
@@ -101,47 +235,23 @@ test("自動破棄判断の保存失敗では退避物を残し、元の修復ID
       hostSafety: "safe",
     };
   };
-  const runSession = (request: isolation.DockerEnvironmentRequest) => {
+  const runSession = (request: RepairRequest) => {
     calls.sessions++;
     assert.equal(request.mode, "repair");
     nonce = request.input.operationNonce;
-    return runRepairSessionWithDependencies(request.input, {
-      acquire: async () => {
+    return replayRetainOnlyRepair(request.input, {
+      open: () => {
         calls.acquisitions++;
-        return {
-          cleanupConfirmed: true,
-          operations: {
-            verify: () => true,
-            command: async () => {
-              throw Error("unexpected_fixture_docker_command");
-            },
-            close: async () => {
-              calls.closes++;
-              return true;
-            },
-          },
-        };
       },
-      prepare: async () => ({
-        cleanupFailure: () => null,
-        technical: {
-          observe: async (checkpoint) => observe(checkpoint),
-          precondition: async (action) =>
-            action === "retain_runtime" ? "proceed" : "not_required",
-          execute: async (action, checkpoint) => {
-            assert.equal(action, "retain_runtime");
-            calls.retained++;
-            fs.renameSync(source, retained);
-            assertRetained();
-            return {
-              issued: true,
-              confirmation: "confirmed",
-              observation: observe(checkpoint),
-            };
-          },
-          awaitEngine: async () => ({ state: "ready", continuation: null }),
-        },
-      }),
+      close: () => {
+        calls.closes++;
+      },
+      observe,
+      retain: () => {
+        calls.retained++;
+        fs.renameSync(source, retained);
+        assertRetained();
+      },
     });
   };
   const mocks = [
@@ -152,6 +262,8 @@ test("自動破棄判断の保存失敗では退避物を残し、元の修復ID
           windowsDirectory: "C:/Windows",
           userHomeDirectory: "C:/Users/test",
         }),
+        restartDockerEnvironment: runSession,
+        startDockerEnvironment: () => assert.fail("unexpected_docker_start"),
       },
     }),
     t.mock.module(import.meta.resolve("@qual-lab/crdd-execution-model"), {
@@ -174,11 +286,7 @@ test("自動破棄判断の保存失敗では退避物を残し、元の修復ID
     t.mock.module(import.meta.resolve("@qual-lab/crdd-executor"), {
       namedExports: {
         ...executor,
-        restartDockerEnvironment: runSession,
-        inspectResources: (target: {
-          kind: string;
-          input: DirectoryInspectionInput;
-        }) => {
+        inspectResources: (target: DirectoryInspectionTarget) => {
           calls.inspections++;
           assert.equal(target.kind, "docker_runtime_directory");
           assert.equal(target.input.operationNonce, nonce);
@@ -248,11 +356,11 @@ test("自動破棄判断の保存失敗では退避物を残し、元の修復ID
     failed: null,
     auxiliary: null,
   });
-  assert.equal(
-    Date.parse(receipt.reviewAfter) - Date.parse(receipt.decidedAt),
-    7 * 24 * 60 * 60 * 1000,
-  );
-  assert.equal(held.retentionReviewAfter, receipt.reviewAfter);
+  assert.equal(Object.hasOwn(receipt, "reviewAfter"), false);
+  const deadline = new Date(
+    Date.parse(receipt.decidedAt) + 7 * 24 * 60 * 60 * 1000,
+  ).toISOString();
+  assert.equal(held.retentionReviewAfter, deadline);
   assertRetained();
 
   const bytes = fs.readFileSync(repairFile);
@@ -262,7 +370,7 @@ test("自動破棄判断の保存失敗では退避物を残し、元の修復ID
     assert.equal(result.status, "observed");
     assert.equal(result.recoveryId, recoveryId);
     assert.equal(result.completionConfirmed, true);
-    assert.equal(result.retentionReviewAfter, receipt.reviewAfter);
+    assert.equal(result.retentionReviewAfter, deadline);
     assert.deepEqual(calls, settledCalls);
     assert.deepEqual(fs.readFileSync(repairFile), bytes);
     assertRetained();

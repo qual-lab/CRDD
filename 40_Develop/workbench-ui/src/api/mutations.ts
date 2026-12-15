@@ -9,7 +9,10 @@
 
 import type { WorkspacePlacementRefusal } from "@qual-lab/crdd-version-control";
 import { QueryClient } from "@tanstack/react-query";
-import { requestWorkbench } from "./connection.ts";
+import {
+  readWorkbenchConnectionGeneration,
+  requestWorkbench,
+} from "./connection.ts";
 import {
   GIT_OBJECT_ID,
   isWorkWorkspaceId,
@@ -18,10 +21,48 @@ import {
   workbenchRequest,
 } from "./path.ts";
 import type { RecordSubmission } from "./record.ts";
-import type { RepositorySubmission } from "./repository.ts";
-import { isGitHostLinkRequiredBody } from "./response.ts";
+import {
+  type RepositorySubmission,
+  type RetiredSubmodule,
+  readRetiredSubmodules,
+} from "./repository.ts";
+import {
+  isGitHostLinkRequiredBody,
+  validateWorkbenchSession,
+} from "./response.ts";
 
 const client = new QueryClient();
+
+/** 操作トークンは本文やURLに入れず、送信可能なヘッダーだけを組み立てる。 */
+function repositoryActionHeaders(actionToken: string, json: boolean) {
+  return /^[A-Za-z0-9_-]{43}$/u.test(actionToken)
+    ? {
+        "x-crdd-action-token": actionToken,
+        ...(json && { "content-type": "application/json" }),
+      }
+    : null;
+}
+
+/** 記録詳細の明示送信だけが、現在のセッションから操作トークンを得る。 */
+export async function readRepositoryActionToken(
+  repositoryId: string,
+  signal: AbortSignal,
+): Promise<string | null> {
+  if (!RESOURCE_ID.test(repositoryId) || signal.aborted) return null;
+  const generation = readWorkbenchConnectionGeneration();
+  const response = await requestWorkbench(
+    workbenchPath(["GET", "/api/session"]),
+    { signal },
+    true,
+  );
+  if (response.status !== 200) return null;
+  const session = validateWorkbenchSession(await response.json(), 200);
+  if (signal.aborted || readWorkbenchConnectionGeneration() !== generation)
+    return null;
+  if (session.mode === "single")
+    return session.repositoryId === repositoryId ? session.actionToken : null;
+  return session.access.authenticated ? session.access.actionToken : null;
+}
 
 /** 子の状態で受け付けられなかった理由。利用者が手元で直せるため個別に案内する。 */
 export type WorkspaceChildRefusal = Exclude<
@@ -31,6 +72,7 @@ export type WorkspaceChildRefusal = Exclude<
 const workspaceChildRefusals: Readonly<Record<WorkspaceChildRefusal, true>> = {
   workspace_submodule_fetch_required: true,
   workspace_submodule_unexpanded: true,
+  workspace_submodule_uncommitted: true,
 };
 
 /** 409の受付不可のうち、子の状態による理由だけを読む。それ以外はnull。 */
@@ -84,18 +126,20 @@ export type WorkspaceAction = Readonly<
     }
   | { kind: "delete"; workspaceId: string }
   | { kind: "update"; workspaceId: string; name: string }
-  | { kind: "merge"; workspaceId: string; sourceCommit: string }
 >;
 
-/** 作業領域を作成・更新・削除するか、指定コミットをマージする。 */
+/** 作業領域を作成・更新・削除する。取り込みは requestWorkspaceGitOperation で送る。 */
 export async function requestWorkspaceAction(
   repositoryId: string,
   action: WorkspaceAction,
+  actionToken: string,
   signal: AbortSignal,
   browserSession: boolean,
 ) {
   const { kind, workspaceId } = action;
+  const headers = repositoryActionHeaders(actionToken, kind !== "delete");
   if (
+    !headers ||
     !RESOURCE_ID.test(repositoryId) ||
     !isWorkWorkspaceId(workspaceId) ||
     (workspaceId === "direct" && kind !== "update")
@@ -107,37 +151,29 @@ export async function requestWorkspaceAction(
           ["POST", "/api/repositories/:repositoryId/workspaces"],
           { repositoryId },
         )
-      : kind === "merge"
+      : kind === "update"
         ? workbenchRequest(
             [
-              "POST",
-              "/api/repositories/:repositoryId/workspaces/:workspaceId/merge",
+              "PATCH",
+              "/api/repositories/:repositoryId/workspaces/:workspaceId",
             ],
             { repositoryId, workspaceId },
           )
-        : kind === "update"
-          ? workbenchRequest(
-              [
-                "PATCH",
-                "/api/repositories/:repositoryId/workspaces/:workspaceId",
-              ],
-              { repositoryId, workspaceId },
-            )
-          : workbenchRequest(
-              [
-                "DELETE",
-                "/api/repositories/:repositoryId/workspaces/:workspaceId",
-              ],
-              { repositoryId, workspaceId },
-            );
+        : workbenchRequest(
+            [
+              "DELETE",
+              "/api/repositories/:repositoryId/workspaces/:workspaceId",
+            ],
+            { repositoryId, workspaceId },
+          );
   try {
     const response = await runMutation(
       route.path,
       {
         method: route.method,
+        headers,
         signal,
         ...(kind === "create" && {
-          headers: { "content-type": "application/json" },
           body: JSON.stringify({
             workspaceId,
             name: action.name,
@@ -148,12 +184,7 @@ export async function requestWorkspaceAction(
             }),
           }),
         }),
-        ...(kind === "merge" && {
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ sourceCommit: action.sourceCommit }),
-        }),
         ...(kind === "update" && {
-          headers: { "content-type": "application/json" },
           body: JSON.stringify({ name: action.name }),
         }),
       },
@@ -174,32 +205,6 @@ export async function requestWorkspaceAction(
         Object.keys(value.workspace).sort().join(",") === "name,workspaceId"
       )
         return { status: "renamed" } as const;
-    } else if (response.status === 200 && kind === "merge") {
-      if (
-        (value?.status === "merged" ||
-          value?.status === "already_integrated") &&
-        value.workspaceId === workspaceId &&
-        value.sourceCommit === action.sourceCommit &&
-        typeof value.head === "string" &&
-        GIT_OBJECT_ID.test(value.head) &&
-        (value.staleSubmodules === undefined ||
-          (value.status === "merged" &&
-            Array.isArray(value.staleSubmodules) &&
-            value.staleSubmodules.length > 0 &&
-            value.staleSubmodules.every(
-              (entry: unknown) => typeof entry === "string",
-            ))) &&
-        Object.keys(value)
-          .filter((key) => key !== "staleSubmodules")
-          .sort()
-          .join(",") === "head,sourceCommit,status,workspaceId"
-      )
-        return value.status === "merged"
-          ? ({
-              status: "merged",
-              staleSubmodules: (value.staleSubmodules ?? []) as string[],
-            } as const)
-          : ({ status: "already_integrated" } as const);
     } else if (response.status === (kind === "create" ? 201 : 200)) {
       const status = kind === "create" ? "created" : "discarded";
       if (
@@ -216,15 +221,6 @@ export async function requestWorkspaceAction(
         value?.error === "resource_not_found"
       )
         return { status: "delete_target_missing" } as const;
-      if (
-        kind === "merge" &&
-        response.status === 409 &&
-        value?.error === "workspace_conflict" &&
-        value.details?.status === "blocked" &&
-        (value.details.reason === "commit_merge_conflict" ||
-          value.details.reason === "commit_merge_in_progress")
-      )
-        return { status: "merge_in_progress" } as const;
       if (
         kind === "create" &&
         !action.acceptUncommittedChangesExcluded &&
@@ -274,10 +270,13 @@ export async function requestWorkDefinitionChange(
   kind: "task" | "objective",
   id: string,
   change: WorkDefinitionChange,
+  actionToken: string,
   signal: AbortSignal,
   browserSession: boolean,
 ) {
   const method = change.action === "delete" ? "DELETE" : "PATCH";
+  const headers = repositoryActionHeaders(actionToken, method === "PATCH");
+  if (!headers) return "rejected";
   const route =
     kind === "task"
       ? workbenchRequest(
@@ -298,9 +297,9 @@ export async function requestWorkDefinitionChange(
     route.path,
     {
       method: route.method,
+      headers,
       signal,
       ...(payload && {
-        headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
       }),
     },
@@ -326,9 +325,15 @@ export async function requestWorkDefinitionChange(
 export async function requestWorkExecutionAction(
   repositoryId: string,
   action: WorkExecutionAction,
+  actionToken: string,
   signal: AbortSignal,
   browserSession: boolean,
 ) {
+  const headers = repositoryActionHeaders(
+    actionToken,
+    action.kind !== "deleteObjective",
+  );
+  if (!headers) return "rejected" as const;
   if (
     !RESOURCE_ID.test(repositoryId) ||
     ("objectiveId" in action
@@ -387,9 +392,9 @@ export async function requestWorkExecutionAction(
     route.path,
     {
       method: route.method,
+      headers,
       signal,
       ...(action.kind !== "deleteObjective" && {
-        headers: { "content-type": "application/json" },
         body: JSON.stringify(
           "workspaceId" in action ? { workspaceId: action.workspaceId } : {},
         ),
@@ -537,16 +542,22 @@ export function requestAiSelectionSave(
 /** 検査したTopic／Meetingの一件をリソース別HTTPへ送る。 @trace ARCH-000012 */
 export function requestRecordMutation(
   request: RecordSubmission,
+  actionToken: string,
   signal: AbortSignal,
 ) {
+  const headers = repositoryActionHeaders(
+    actionToken,
+    request.body !== undefined,
+  );
+  if (!headers) throw new Error("workbench_action_token_unavailable");
   return runMutation(
     request.path,
     {
       method: request.method,
+      headers,
       ...(request.body === undefined
         ? {}
         : {
-            headers: { "content-type": "application/json" },
             body: JSON.stringify(request.body),
           }),
       signal,
@@ -571,10 +582,16 @@ export async function requestWorkspaceSubmoduleExpand(
   repositoryId: string,
   workspaceId: string,
   path: string,
+  actionToken: string,
   signal: AbortSignal,
   browserSession: boolean,
 ): Promise<WorkspaceSubmoduleExpansion> {
-  if (!RESOURCE_ID.test(repositoryId) || !isWorkWorkspaceId(workspaceId))
+  const headers = repositoryActionHeaders(actionToken, true);
+  if (
+    !headers ||
+    !RESOURCE_ID.test(repositoryId) ||
+    !isWorkWorkspaceId(workspaceId)
+  )
     return "rejected";
   const route = workbenchRequest(
     [
@@ -589,7 +606,7 @@ export async function requestWorkspaceSubmoduleExpand(
       {
         method: route.method,
         signal,
-        headers: { "content-type": "application/json" },
+        headers,
         body: JSON.stringify({ path }),
       },
       browserSession,
@@ -624,6 +641,390 @@ export async function requestWorkspaceSubmoduleExpand(
   return "unknown";
 }
 
+/**
+ * 作業領域どうしの取り込み、上流の取得・プル、子（サブモジュール）の追加・切替え・外し・取得。
+ * workspaceIdはパスの作業領域（取り込み先・操作の対象）。
+ * @trace ARCH-000012
+ */
+export type WorkspaceGitOperation = Readonly<
+  | {
+      kind: "merge";
+      workspaceId: string;
+      sourceWorkspaceId: string;
+      sourceCommit: string;
+    }
+  | { kind: "fetch"; workspaceId: string }
+  | { kind: "pull"; workspaceId: string; revisionIdentity: string }
+  | {
+      kind: "addSubmodule";
+      workspaceId: string;
+      path: string;
+      url: string;
+      revision: string;
+      name?: string;
+    }
+  | {
+      kind: "updateSubmodule";
+      workspaceId: string;
+      path: string;
+      revision: string;
+    }
+  | { kind: "removeSubmodule"; workspaceId: string; path: string }
+  | { kind: "fetchSubmodule"; workspaceId: string; path: string }
+>;
+
+/**
+ * Serverが既知として返す拒否の理由と、その時のHTTPの状態・エラーコード（閉じた集合）。
+ * ここにない組合せは既知の拒否として扱わない。Serverの明示表との一致は試験で確かめる（F7）。
+ * @trace ARCH-000012
+ */
+export const workspaceGitBlockedReasons = {
+  commit_merge_input_invalid: [400, "invalid_request"],
+  retrieval_input_invalid: [400, "invalid_request"],
+  workspace_submodule_invalid_input: [400, "invalid_request"],
+  retrieval_not_authorized: [403, "retrieval_not_authorized"],
+  workspace_submodule_not_found: [404, "resource_not_found"],
+  commit_merge_source_changed: [409, "workspace_conflict"],
+  commit_merge_target_changed: [409, "workspace_conflict"],
+  commit_merge_in_progress: [409, "workspace_conflict"],
+  commit_merge_conflict: [409, "workspace_conflict"],
+  commit_merge_driver_unsupported: [409, "workspace_conflict"],
+  commit_merge_worktree_changes: [409, "workspace_conflict"],
+  retrieval_upstream_not_configured: [409, "workspace_conflict"],
+  workspace_submodule_conflict: [409, "workspace_conflict"],
+  workspace_submodule_changed: [409, "workspace_conflict"],
+  workspace_submodule_declaration_unsupported: [409, "workspace_conflict"],
+  retrieval_url_unsupported: [422, "repository_action_rejected"],
+  retrieval_revision_unavailable: [422, "repository_action_rejected"],
+  retrieval_rejected: [422, "repository_action_rejected"],
+  remote_host_unverified: [422, "remote_host_unverified"],
+  remote_authentication_failed: [422, "remote_authentication_failed"],
+  workspace_submodule_unconfirmed: [503, "workspace_submodule_unconfirmed"],
+} as const satisfies Readonly<Record<string, readonly [number, string]>>;
+
+/** 本文に理由を持たない既知の拒否。 */
+type WorkspaceGitBareReason = "git_commit_identity_unavailable";
+
+/** 利用者に理由ごとの対処を示す拒否。 @trace ARCH-000012 */
+export type WorkspaceGitBlockedReason =
+  | keyof typeof workspaceGitBlockedReasons
+  | WorkspaceGitBareReason;
+
+/** 衝突した既存の子（残骸を含む）。pathは宣言・記録にない手元のコピーだけの場合null。 @trace ARCH-000012 */
+export type WorkspaceSubmoduleConflict = Readonly<{
+  name: string;
+  path: string | null;
+}>;
+
+/** 操作の結果。成功は操作ごとの閉じた形だけを受け付ける。 @trace ARCH-000012 */
+export type WorkspaceGitOperationResult = Readonly<
+  | {
+      status: "merged";
+      head: string;
+      staleSubmodules: readonly string[];
+      retiredSubmodules: readonly RetiredSubmodule[];
+    }
+  | { status: "already_integrated"; head: string }
+  | { status: "fetched"; branch: string; revision: string }
+  | { status: "completed"; head: string | null }
+  | {
+      status: "blocked";
+      reason: WorkspaceGitBlockedReason;
+      conflict?: WorkspaceSubmoduleConflict;
+    }
+  | {
+      status:
+        | "git_host_link_required"
+        | "busy"
+        | "missing"
+        | "rejected"
+        | "unavailable"
+        | "unknown";
+    }
+>;
+
+/** 衝突した既存の子を閉じた形で読む。合わなければnull。 */
+function readSubmoduleConflict(
+  value: unknown,
+): WorkspaceSubmoduleConflict | null {
+  return isRecord(value) &&
+    sameKeys(value, ["name", "path"]) &&
+    typeof value.name === "string" &&
+    value.name !== "" &&
+    (value.path === null ||
+      (typeof value.path === "string" && value.path !== ""))
+    ? { name: value.name, path: value.path }
+    : null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function sameKeys(value: Record<string, unknown>, keys: readonly string[]) {
+  return Object.keys(value).sort().join(",") === [...keys].sort().join(",");
+}
+
+/** 完了の応答を、送った要求と照合して読む。合わなければnull。 */
+function readWorkspaceGitCompletion(
+  operation: WorkspaceGitOperation,
+  value: Record<string, unknown>,
+): WorkspaceGitOperationResult | null {
+  if (value.workspaceId !== operation.workspaceId) return null;
+  switch (operation.kind) {
+    case "merge":
+    case "pull": {
+      const source =
+        operation.kind === "merge" ? ["sourceCommit", "sourceWorkspaceId"] : [];
+      const stale = value.staleSubmodules;
+      const staleValid =
+        stale === undefined ||
+        (value.status === "merged" &&
+          Array.isArray(stale) &&
+          stale.length > 0 &&
+          stale.every((entry) => typeof entry === "string" && entry !== ""));
+      // 宣言から外れた子の処置は、取り込み・プルが完了した場合だけ閉じた形で受け付ける（H1）。
+      const retiredValue = value.retiredSubmodules;
+      const retired =
+        retiredValue === undefined ? [] : readRetiredSubmodules(retiredValue);
+      if (
+        (value.status !== "merged" && value.status !== "already_integrated") ||
+        typeof value.head !== "string" ||
+        !GIT_OBJECT_ID.test(value.head) ||
+        !staleValid ||
+        retired === null ||
+        (retiredValue !== undefined && value.status !== "merged") ||
+        !sameKeys(value, [
+          "head",
+          "status",
+          "workspaceId",
+          ...source,
+          ...(stale === undefined ? [] : ["staleSubmodules"]),
+          ...(retiredValue === undefined ? [] : ["retiredSubmodules"]),
+        ]) ||
+        (operation.kind === "merge" &&
+          (value.sourceWorkspaceId !== operation.sourceWorkspaceId ||
+            value.sourceCommit !== operation.sourceCommit))
+      )
+        return null;
+      return value.status === "merged"
+        ? {
+            status: "merged",
+            head: value.head,
+            staleSubmodules: (stale ?? []) as string[],
+            retiredSubmodules: retired,
+          }
+        : { status: "already_integrated", head: value.head };
+    }
+    case "fetch":
+      return value.status === "fetched" &&
+        sameKeys(value, ["branch", "revision", "status", "workspaceId"]) &&
+        typeof value.branch === "string" &&
+        value.branch !== "" &&
+        typeof value.revision === "string" &&
+        GIT_OBJECT_ID.test(value.revision)
+        ? { status: "fetched", branch: value.branch, revision: value.revision }
+        : null;
+    default:
+      return value.status === "completed" &&
+        sameKeys(value, ["head", "path", "status", "workspaceId"]) &&
+        value.path === operation.path &&
+        ((operation.kind === "removeSubmodule" && value.head === null) ||
+          (typeof value.head === "string" && GIT_OBJECT_ID.test(value.head)))
+        ? { status: "completed", head: value.head as string | null }
+        : null;
+  }
+}
+
+/** 拒否の応答を閉じた表で読む。表にない組合せは拒否（4xx）か結果不明（それ以外）。 */
+function readWorkspaceGitFailure(
+  response: Response,
+  value: unknown,
+): WorkspaceGitOperationResult {
+  const status = response.status;
+  if (isGitHostLinkRequiredBody(status, value))
+    return { status: "git_host_link_required" };
+  if (isTemporaryWorkContention(response, value)) return { status: "busy" };
+  if (isRecord(value) && typeof value.error === "string") {
+    const { error, details } = value;
+    if (!("details" in value)) {
+      if (status === 403 && error === "git_commit_identity_unavailable")
+        return { status: "blocked", reason: error };
+      if (status === 404 && error === "resource_not_found")
+        return { status: "missing" };
+      if (
+        status === 503 &&
+        error === "workspace_unavailable" &&
+        sameKeys(value, ["error"])
+      )
+        return { status: "unavailable" };
+    } else if (
+      isRecord(details) &&
+      sameKeys(value, ["details", "error"]) &&
+      typeof details.reason === "string" &&
+      (sameKeys(details, ["reason", "status"]) ||
+        (details.reason === "workspace_submodule_conflict" &&
+          sameKeys(details, ["details", "reason", "status"]) &&
+          readSubmoduleConflict(details.details) !== null))
+    ) {
+      const reason = details.reason;
+      const conflict =
+        "details" in details ? readSubmoduleConflict(details.details) : null;
+      if (
+        details.status === "blocked" &&
+        status === 409 &&
+        error === "workspace_conflict" &&
+        reason === "workspace_busy"
+      )
+        return { status: "busy" };
+      if (
+        details.status === "blocked" &&
+        Object.hasOwn(workspaceGitBlockedReasons, reason)
+      ) {
+        const [expectedStatus, expectedError] =
+          workspaceGitBlockedReasons[
+            reason as keyof typeof workspaceGitBlockedReasons
+          ];
+        if (status === expectedStatus && error === expectedError)
+          return {
+            status: "blocked",
+            reason: reason as keyof typeof workspaceGitBlockedReasons,
+            ...(conflict && { conflict }),
+          };
+      }
+      if (
+        status === 503 &&
+        error === "workspace_unavailable" &&
+        details.status === "blocked"
+      )
+        return { status: "unavailable" };
+    }
+  }
+  return status >= 400 && status < 500
+    ? { status: "rejected" }
+    : { status: "unknown" };
+}
+
+/**
+ * 作業領域のGit操作を一度だけ送り、応答を閉じた形で読む。自動で再送しない。
+ * @trace ARCH-000012
+ * @effect 取り込み・プルは取り込み先の作業ツリーとHEADを、取得は上流の追跡参照を、子の操作は子と`.gitmodules`を変え得る。ステージ・コミットはしない。
+ */
+export async function requestWorkspaceGitOperation(
+  repositoryId: string,
+  operation: WorkspaceGitOperation,
+  actionToken: string,
+  signal: AbortSignal,
+  browserSession: boolean,
+): Promise<WorkspaceGitOperationResult> {
+  const { workspaceId } = operation;
+  if (
+    !RESOURCE_ID.test(repositoryId) ||
+    !isWorkWorkspaceId(workspaceId) ||
+    (operation.kind === "merge" &&
+      (!isWorkWorkspaceId(operation.sourceWorkspaceId) ||
+        operation.sourceWorkspaceId === workspaceId ||
+        !GIT_OBJECT_ID.test(operation.sourceCommit))) ||
+    (operation.kind === "pull" &&
+      !GIT_OBJECT_ID.test(operation.revisionIdentity))
+  )
+    return { status: "rejected" };
+  const ids = { repositoryId, workspaceId };
+  const submodules =
+    "/api/repositories/:repositoryId/workspaces/:workspaceId/submodules";
+  const route =
+    operation.kind === "merge"
+      ? workbenchRequest(
+          [
+            "POST",
+            "/api/repositories/:repositoryId/workspaces/:workspaceId/merge",
+          ],
+          ids,
+        )
+      : operation.kind === "fetch"
+        ? workbenchRequest(
+            [
+              "POST",
+              "/api/repositories/:repositoryId/workspaces/:workspaceId/fetch",
+            ],
+            ids,
+          )
+        : operation.kind === "pull"
+          ? workbenchRequest(
+              [
+                "POST",
+                "/api/repositories/:repositoryId/workspaces/:workspaceId/pull",
+              ],
+              ids,
+            )
+          : operation.kind === "addSubmodule"
+            ? workbenchRequest(["POST", submodules], ids)
+            : operation.kind === "updateSubmodule"
+              ? workbenchRequest(["PATCH", submodules], ids)
+              : operation.kind === "fetchSubmodule"
+                ? workbenchRequest(
+                    [
+                      "POST",
+                      "/api/repositories/:repositoryId/workspaces/:workspaceId/submodules/fetch",
+                    ],
+                    ids,
+                  )
+                : workbenchRequest(["DELETE", submodules], ids);
+  const body =
+    operation.kind === "merge"
+      ? {
+          sourceWorkspaceId: operation.sourceWorkspaceId,
+          sourceCommit: operation.sourceCommit,
+        }
+      : operation.kind === "fetch"
+        ? {}
+        : operation.kind === "pull"
+          ? { revisionIdentity: operation.revisionIdentity }
+          : operation.kind === "addSubmodule"
+            ? {
+                path: operation.path,
+                url: operation.url,
+                revision: operation.revision,
+                ...(operation.name !== undefined && { name: operation.name }),
+              }
+            : operation.kind === "updateSubmodule"
+              ? { revision: operation.revision }
+              : operation.kind === "removeSubmodule"
+                ? undefined
+                : { path: operation.path };
+  const url =
+    operation.kind === "updateSubmodule" || operation.kind === "removeSubmodule"
+      ? `${route.path}?${new URLSearchParams({ path: operation.path })}`
+      : route.path;
+  try {
+    const response = await runMutation(
+      url,
+      {
+        method: route.method,
+        signal,
+        headers: {
+          ...(body !== undefined && { "content-type": "application/json" }),
+          "x-crdd-action-token": actionToken,
+        },
+        ...(body !== undefined && { body: JSON.stringify(body) }),
+      },
+      browserSession,
+    );
+    const value: unknown = await response.json().catch(() => null);
+    if (signal.aborted) return { status: "unknown" };
+    if (response.status === 200)
+      return (
+        (isRecord(value) && readWorkspaceGitCompletion(operation, value)) || {
+          status: "unknown",
+        }
+      );
+    return readWorkspaceGitFailure(response, value);
+  } catch {
+    // 通信が途切れても、書込みがなかったとは判定しない。
+  }
+  return { status: "unknown" };
+}
+
 async function runMutation(
   input: string,
   options: RequestInit,
@@ -654,6 +1055,7 @@ async function runMutation(
 /** 現在の管理セッションと非秘密入力だけを操作別HTTPへ送る。 */
 export function requestSessionManagementChange(
   form: URLSearchParams,
+  envelope: Readonly<{ operationId: string; formToken: string }>,
   signal: AbortSignal,
 ) {
   const userId = form.get("userId") ?? "";
@@ -687,24 +1089,14 @@ export function requestSessionManagementChange(
     cache: "no-store",
     redirect: "error",
     credentials: "same-origin",
-    ...(route.method === "DELETE"
-      ? {
-          headers: {
-            accept: "application/json",
-            "X-CRDD-Operation-Id": form.get("operationId") ?? "",
-            "X-CRDD-Action-Token": form.get("actionToken") ?? "",
-          },
-        }
-      : {
-          headers: {
-            "Content-Type": "application/json",
-            accept: "application/json",
-          },
-          body: JSON.stringify({
-            ...data,
-            operationId: form.get("operationId"),
-            formToken: form.get("actionToken"),
-          }),
-        }),
+    headers: {
+      accept: "application/json",
+      "X-CRDD-Operation-Id": envelope.operationId,
+      "X-CRDD-Form-Token": envelope.formToken,
+      ...(route.method === "DELETE"
+        ? {}
+        : { "Content-Type": "application/json" }),
+    },
+    ...(route.method === "DELETE" ? {} : { body: JSON.stringify(data) }),
   });
 }

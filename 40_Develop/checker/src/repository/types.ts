@@ -143,7 +143,4 @@ export type LinkRecord = LinkResolution &
     source: string;
     raw: string;
     historicalAnnotation?: "accepted" | "invalid";
-    fixedHistoricalReference: boolean;
-    historicalTargetExists: boolean;
-    historicalAnchorExists: boolean | null;
   }>;

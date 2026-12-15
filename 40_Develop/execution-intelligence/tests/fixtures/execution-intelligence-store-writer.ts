@@ -22,7 +22,7 @@ if (process.argv[3] === "hold") {
   setInterval(() => {}, 1000);
 } else {
   process.stdout.write(
-    JSON.stringify(
+    `${JSON.stringify(
       createExecution(
         { directory, retentionDays: 30 },
         {
@@ -31,6 +31,6 @@ if (process.argv[3] === "hold") {
           application: process.argv[3] ?? "app",
         },
       ),
-    ) + "\n",
+    )}\n`,
   );
 }

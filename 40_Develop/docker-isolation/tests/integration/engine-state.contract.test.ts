@@ -1,7 +1,7 @@
 /**
  * Engine状態分類とpipe観測の境界を確認する。
  * @packageDocumentation
- * @responsibility 旧三Caseの判定内容を維持してDocker技術Ownerへ接続する。
+ * @responsibility 稼働確認とDesktop修復の観測をDocker技術Ownerへ接続する。
  * @trace ERB-IT-001
  * @trace ERB-IT-014
  * @level IT
@@ -23,19 +23,19 @@ import {
 } from "../../src/docker-desktop/engine.ts";
 
 /**
- * 再起動・構成付き修復・Desktop修復の固定観測を確認する。
- * @responsibility 三用途の差と停止条件を各固定入口から反証する。
+ * 稼働確認とDesktop修復の固定観測を確認する。
+ * @responsibility 二用途の差と停止条件を各固定入口から反証する。
  * @trace ERB-IT-001
  * @trace ERB-IT-014
  * @precondition 別Nodeで実Process・Publisher・pipe境界を差し替える。
- * @stimulus 三用途へ正常・不存在・close故障・Timeout・Signal・構成不能・出所変化・未対応を与える。
- * @observation 固定argv・環境・容量・期限・要求件数と共通結果。
+ * @stimulus 二用途へ正常・不存在・close故障・Timeout・Signal・構成不能・出所変化・未対応を与える。
+ * @observation 固定argv（固定--config）・固定作業Directory・環境・容量・期限・要求件数と共通結果。
  * @oracle 開始前拒否は要求0、出所後変化はready禁止、明示不存在だけ既知未起動、close故障はcleanup unknown。
  * @cleanup 同期fixture子の終了を確認。実Docker・Provider・Host pipeは使用しない。
  * @boundary 公開Rootと合成外部境界。実環境の成立とは区別する。
  */
-test("Engine固定三用途は設定差と出所変化・回収不明を保持する", () => {
-  for (const purpose of ["runtime", "repair", "desktop_repair"])
+test("Host Process: Engineの稼働確認とDesktop修復は出所変化・回収不明を保持する", () => {
+  for (const purpose of ["runtime", "desktop_repair"])
     for (const scenario of [
       "ready",
       "absent",
@@ -72,7 +72,7 @@ test("Engine固定三用途は設定差と出所変化・回収不明を保持�
       assert.equal(result.status, 0, result.stderr);
       assert.equal(JSON.parse(result.stdout).realDockerIssued, false);
     }
-  for (const purpose of ["runtime", "repair", "desktop_repair"])
+  for (const purpose of ["runtime", "desktop_repair"])
     for (const scenario of ["present", "close-fault"]) {
       const rejected = spawnSync(
         process.execPath,

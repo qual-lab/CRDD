@@ -19,22 +19,15 @@ import {
   receiveHostLoginProof,
   runHostAdministratorCommand,
 } from "../../src/cli/admin.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 function createHostTestDirectory(t: TestContext): string {
   const repository = path.resolve(import.meta.dirname, "../../../..");
   assert.equal(fs.realpathSync.native(repository), repository);
   assert.ok(!fs.lstatSync(path.join(repository, ".git")).isSymbolicLink());
-  const parent = path.join(repository, ".crdd", "tests");
-  fs.mkdirSync(parent, { recursive: true });
-  assert.equal(fs.realpathSync.native(parent), parent);
-  const base = fs.mkdtempSync(path.join(parent, "host-admin-cli-"));
-  t.after(() => {
-    assert.equal(path.dirname(base), parent);
-    assert.equal(fs.realpathSync.native(base), base);
-    fs.rmSync(base, { recursive: true });
-    assert.equal(fs.existsSync(base), false);
-  });
-  return base;
+  const area = createRepositoryTestDirectory("host-admin-cli-");
+  t.after(() => area.cleanup());
+  return area.path;
 }
 
 test("Host管理CLIの引数拒否と非対話は保存領域と入出力を変更しない", async (t) => {

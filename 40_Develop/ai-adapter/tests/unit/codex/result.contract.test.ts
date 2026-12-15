@@ -17,32 +17,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 
-import {
-  describeCodexStructuredResultContract,
-  parseCodexProbeResult,
-} from "../../../src/codex/result.ts";
-
-/**
- * 共通入口が両ProviderのProbe解析を同じ結果で返す。
- * @responsibility ExecutorへProvider分岐を再定義させない。
- * @trace ERB-UT-032
- * @precondition 固定のboolean結果とClaude Envelopeのみ。
- * @stimulus 両Providerの正常値・不正値・用途違いを解析する。
- * @observation 成否・正規値・生出力の非公開。
- * @oracle 既存Provider別解析と同じ受理条件を使う。
- * @cleanup N/A: 外部資源なし。
- * @boundary 共通Provider解析入口。
- */
-/**
- * Codex観測の現行・旧診断と不正な動的入力を検査する。
- * @responsibility 旧field欠測を補完せず、未知値や生本文を観測へ昇格しない。
- * @trace ERB-IT-021
- * @precondition 公開Parserが生成した合成JSONL観測。
- * @stimulus 四世代の形、余分field、欠測、Proxy、getter、特殊prototype、数値境界。
- * @observation 凍結された観測又はnull、getter呼出し零。
- * @oracle 現行と既存旧形だけを受理し、部分追加と不正数値を拒否する。
- * @cleanup N/A: メモリ内の値のみ。
- */
 /**
  * 内部観測検査の不成立を内容成功へ丸めない。
  * @responsibility 公開Parserが未検査観測へfallbackしないことを反証する。
@@ -80,6 +54,16 @@ test("Codex観測の内部検査失敗は観測なしの成功へfallbackしな�
   });
 });
 
+/**
+ * Codex観測の現行・旧診断と不正な動的入力を検査する。
+ * @responsibility 旧field欠測を補完せず、未知値や生本文を観測へ昇格しない。
+ * @trace ERB-IT-021
+ * @precondition 公開Parserが生成した合成JSONL観測。
+ * @stimulus 四世代の形、余分field、欠測、Proxy、getter、特殊prototype、数値境界。
+ * @observation 凍結された観測又はnull、getter呼出し零。
+ * @oracle 現行と既存旧形だけを受理し、部分追加と不正数値を拒否する。
+ * @cleanup N/A: メモリ内の値のみ。
+ */
 test("Codex観測の検査Ownerは現行・旧形と動的入力の拒否を維持する", () => {
   const raw = [
     {
@@ -162,43 +146,6 @@ test("Codex観測の検査Ownerは現行・旧形と動的入力の拒否を維�
       assert.equal(inspectCodexExecutionObservation(partial), null);
   }
   assert.equal(calls, 0);
-});
-
-test("共通Probe解析はCodexとClaudeの差を吸収する", () => {
-  const output = {
-    codex: JSON.stringify({ status: true }),
-    claude: JSON.stringify({
-      type: "result",
-      subtype: "success",
-      is_error: false,
-      num_turns: 1,
-      total_cost_usd: 0,
-      structured_output: { status: true },
-    }),
-  };
-  for (const provider of ["codex", "claude"] as const) {
-    const parsed = extractProviderResult({
-      provider,
-      purpose: "probe",
-      raw: output[provider],
-    });
-    assert.equal(parsed.status, "confirmed");
-    assert.deepEqual(parsed.value, { status: true });
-    assert.equal(parsed.rawOutputReported, false);
-    assert.equal(
-      extractProviderResult({ provider, purpose: "probe", raw: "{}" }).status,
-      "blocked",
-    );
-    assert.equal(
-      extractProviderResult({
-        provider,
-        purpose: "probe",
-        raw: output[provider],
-        taskRole: "executor",
-      } as unknown as Parameters<typeof extractProviderResult>[0]).status,
-      "blocked",
-    );
-  }
 });
 
 /** 内部エラー、ツール未使用、コマンド失敗を件数だけで区別し、採否は変えない。
@@ -416,91 +363,152 @@ test("既知Warning文面は補助一致だけを返し未知のerrorを警告�
 });
 
 /**
- * Codexの単一exact Resultだけを正規化するを検証する。
- *
- * @responsibility Codexの単一exact Resultだけを正規化するの合否判定を所有する。
- * @trace ERB-UT-032
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Codexの単一exact Resultだけを正規化するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary ERB-UT-032=N/A: AI Adapter内の純粋解析・変換。
+ * 現行観測は新件数を必須とし、旧診断の欠測を零補完しない。
+ * @responsibility 内部エラー観測は版・欠測・部分集合相関を検査する
+ * @trace ERB-IT-021
+ * @precondition 合成JSONLと合成観測だけを使う。外部AIと実Dockerは使用しない。
+ * @stimulus 件数の組合せ、欠測、旧形、不正値を観測の検査へ渡す。
+ * @observation 検査の返却値。
+ * @oracle 版ごとの必須件数・部分集合の相関を満たす観測だけを受理する。
+ * @cleanup 合成値だけで解放する資源はない。
+ * @boundary ERB-UT-032=N/A: Provider観測の純粋検査であり外部実行境界を持たない。
  */
-test("Codexの単一exact Resultだけを正規化する", () => {
-  const result = parseCodexProbeResult('{"status":true}\n');
-  assert.equal(result.status, "confirmed");
-  assert.deepEqual(result.normalizedResult, { status: true });
-  assert.equal(result.rawOutputReported, false);
-});
+test("内部エラー観測は版・欠測・部分集合相関を検査する", () => {
+  const parsed = extractProviderResult({
+    provider: "codex",
+    purpose: "task",
+    taskRole: "executor",
+    raw: [
+      {
+        type: "item.completed",
+        item: {
+          type: "agent_message",
+          text: JSON.stringify({
+            status: "completed",
+            summary: "Synthetic fixture.",
+            changedPaths: [],
+            verification: [],
+          }),
+        },
+      },
+      { type: "turn.completed" },
+    ]
+      .map((item) => JSON.stringify(item))
+      .join("\n"),
+  });
+  assert.equal(parsed.status, "confirmed");
+  assert.ok(parsed.codexExecutionObservation);
+  const base: Record<string, unknown> = { ...parsed.codexExecutionObservation };
 
-/**
- * false・余分なkey・重複key・複数documentを拒否するを検証する。
- *
- * @responsibility false・余分なkey・重複key・複数documentを拒否するの合否判定を所有する。
- * @trace ERB-UT-032
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus false・余分なkey・重複key・複数documentを拒否するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary ERB-UT-032=N/A: AI Adapter内の純粋解析・変換。
- */
-test("false・余分なkey・重複key・複数documentを拒否する", () => {
-  for (const raw of [
-    '{"status":false}',
-    '{"status":true,"extra":true}',
-    '{"status":true,"status":false}',
-    '{"status":true}{"status":true}',
-    "not-json",
-  ]) {
-    assert.equal(parseCodexProbeResult(raw).status, "blocked");
+  for (const [total, code, valid] of [
+    [0, 1, false],
+    [1, 1, true],
+    [2, 1, true],
+  ] as const)
+    assert.equal(
+      inspectCodexExecutionObservation({
+        ...base,
+        itemErrorCount: total,
+        itemErrorCodeModeCount: code,
+        itemErrorUnclassifiedCount: total,
+      }) !== null,
+      valid,
+    );
+  const {
+    itemErrorCount: _total,
+    itemErrorCodeModeCount: _code,
+    ...missing
+  } = base;
+  assert.equal(inspectCodexExecutionObservation(missing), null);
+  const old: Record<string, unknown> = {
+    ...missing,
+    transport: "fixed_cli_jsonl_v0_149_1",
+  };
+  for (const key of Object.keys(old))
+    if (
+      key.endsWith("MentionCount") ||
+      key === "itemErrorUnclassifiedCount" ||
+      key === "itemErrorKnownWarningTextCount"
+    )
+      delete old[key];
+  assert.deepEqual(inspectCodexExecutionObservation(old), old);
+  assert.equal(
+    inspectCodexExecutionObservation({ ...old, itemErrorCount: 1 }),
+    null,
+  );
+  assert.equal(
+    inspectCodexExecutionObservation({ ...base, itemErrorCount: "private" }),
+    null,
+  );
+  for (const key of Object.keys(base).filter(
+    (name) =>
+      name.endsWith("MentionCount") || name === "itemErrorUnclassifiedCount",
+  )) {
+    for (const value of [
+      -1,
+      2,
+      0.5,
+      "DO_NOT_RETAIN",
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+    ])
+      assert.equal(
+        inspectCodexExecutionObservation({
+          ...base,
+          itemErrorCount: 1,
+          [key]: value,
+        }),
+        null,
+      );
+    const partial = { ...base };
+    delete partial[key];
+    assert.equal(inspectCodexExecutionObservation(partial), null);
   }
-});
-
-/**
- * 公開契約はraw出力非公開とbyte上限を固定するを検証する。
- *
- * @responsibility 公開契約はraw出力非公開とbyte上限を固定するの合否判定を所有する。
- * @trace ERB-UT-032
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 公開契約はraw出力非公開とbyte上限を固定するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary ERB-UT-032=N/A: AI Adapter内の純粋解析・変換。
- */
-test("公開契約はraw出力非公開とbyte上限を固定する", () => {
-  const contract = describeCodexStructuredResultContract();
-  assert.equal(contract.contractRevision, 1);
-  assert.equal(contract.duplicateKeysAllowed, false);
-  assert.equal(contract.maximumBytes, 16_384);
-  assert.equal(contract.rawOutputReported, false);
-});
-
-/**
- * Codex結果の16KiB境界を実入力で確認する。
- *
- * @responsibility 容量契約値の記述と実際の受理・拒否境界が一致することを検証する。
- * @trace ERB-UT-032
- * @precondition 単一exact結果へJSONとして有効なASCII空白を付加する。
- * @stimulus UTF-8で16,383、16,384、16,385 bytesの入力を渡す。
- * @observation 入力bytes数、status、正規化値と生出力非公開を観測する。
- * @oracle 上限以下は同じexact結果を受理し、上限超過は本文なしで拒否する。
- * @cleanup N/A: 純粋な文字列解析で外部資源を生成しない。
- * @boundary ERB-UT-032=N/A: AI Adapter内の純粋解析・変換。
- */
-test("Codex結果は16KiBを含む上限以下だけを受理する", () => {
-  const document = '{"status":true}';
-  for (const bytes of [16_383, 16_384, 16_385]) {
-    const input = document + " ".repeat(bytes - Buffer.byteLength(document));
-    assert.equal(Buffer.byteLength(input, "utf8"), bytes);
-    const result = parseCodexProbeResult(input);
-    assert.deepEqual(result, {
-      status: bytes <= 16_384 ? "confirmed" : "blocked",
-      normalizedResult: bytes <= 16_384 ? { status: true } : null,
-      rawOutputReported: false,
-    });
-    assert.equal("rawOutput" in result, false);
-  }
+  const previous = Object.fromEntries(
+    Object.entries(base).filter(
+      ([key]) =>
+        !key.endsWith("MentionCount") &&
+        key !== "itemErrorUnclassifiedCount" &&
+        key !== "itemErrorKnownWarningTextCount",
+    ),
+  );
+  const inspected = inspectCodexExecutionObservation(previous);
+  assert.deepEqual(inspected, previous);
+  assert.equal(
+    Object.hasOwn(inspected ?? {}, "itemErrorHostMentionCount"),
+    false,
+  );
+  const { itemErrorKnownWarningTextCount: _warning, ...previousMentions } =
+    base;
+  assert.deepEqual(
+    inspectCodexExecutionObservation(previousMentions),
+    previousMentions,
+  );
+  for (const value of [
+    -1,
+    2,
+    0.5,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    "private",
+  ])
+    assert.equal(
+      inspectCodexExecutionObservation({
+        ...base,
+        itemErrorCount: 1,
+        itemErrorUnclassifiedCount: 1,
+        itemErrorKnownWarningTextCount: value,
+      }),
+      null,
+    );
+  for (const invalid of [
+    { ...base, itemErrorCount: 1 },
+    {
+      ...base,
+      itemErrorCount: 1,
+      itemErrorUnclassifiedCount: 1,
+      itemErrorHostMentionCount: 1,
+    },
+  ])
+    assert.equal(inspectCodexExecutionObservation(invalid), null);
 });

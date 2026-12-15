@@ -19,7 +19,6 @@
   },
   "include": [
     "./bin/checker.ts",
-    "./src/index.ts",
     "./src/cli/**/*.ts",
     "./src/test-catalog/**/*.ts",
     "./tests/unit/test-catalog/**/*.ts",
@@ -37,9 +36,7 @@
     "./tests/integration/tools-naming.contract.test.ts",
     "./tests/integration/domain-results.integration.test.ts",
     "./tests/unit/report/quality-state.contract.test.ts",
-    "./tests/support/test-discovery.ts",
     "./tests/support/fault-injector.ts",
-    "./tests/test-runner.ts",
     "../../template/tools/crdd-check.ts",
     "./tests/integration/version-control-consumers.integration.test.ts"
   ]

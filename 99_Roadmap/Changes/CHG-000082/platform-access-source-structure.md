@@ -124,7 +124,7 @@ VC、DM、Coordinator製品・試験、Workbench、MCP製品・起動部の7構�
 
 人間が要求主体とOS実行主体の区別、入口での主体確定、Coordinatorによる伝播、CLIへのAM依存を追加しない方針を承認した。現在のOS由来ID・入口固定ラベルを独立したローカル要求主体の正本とみなさない。既存設定に独立した正本がないことをSourceと読み取り専用確認で照合した。OSからの自動生成は再結合、新しい永続プロフィールは仕組みの追加になるため先行実装しない。
 
-推奨は既存の起動設定による明示IDである。可読な`local.alice`等を各入口へ伝播し、未設定時は停止、変更時は別主体とする運用の採否を確認する。AMユーザーと別のID空間を使用し、IDの文字列を本人認証の証拠としない。現行の保存分離・既存記録の主体照合・Nativeの技術保護・wx排他は維持する。実AI・Docker・過去保持物は操作せず、前段の54件成功を新しい主体方式の検証成功へ読み替えない。[責務と未決事項](../../../06_Architecture/Details/coordinator/01_Architecture.md#要求主体とos実行主体の分離--2026-11-10)を参照する。
+推奨は既存の起動設定による明示IDである。可読な`local.alice`等を各入口へ伝播し、未設定時は停止、変更時は別主体とする運用の採否を確認する。AMユーザーと別のID空間を使用し、IDの文字列を本人認証の証拠としない。現行の保存分離・既存記録の主体照合・Nativeの技術保護・wx排他は維持する。実AI・Docker・過去保持物は操作せず、前段の54件成功を新しい主体方式の検証成功へ読み替えない。[責務と未決事項](../../../06_Architecture/Details/coordinator/01_Architecture.md#71-最小信頼境界)を参照する。
 
 ## 操作主体とRuntime State保存先の分離 — 2026-11-10
 
@@ -633,7 +633,7 @@ Aはローカルの協調運用を前提に処理を減らす候補であり、�
 
 | 境界 | 基準版の既存根拠 | 次の修正で反証すること |
 |---|---|---|
-| NamespaceとOperation生成 | PAの`host-record-namespace.contract.test.ts`、Rust `host_namespace.rs`、Coordinatorの`host-recovery-namespace.integration.test.ts`／`operation-creation.contract.test.ts` | Native拒否・部分作成・close不明、Native成功後のNode実体差、mkdir競合、Root生成失敗とrollback複合故障。合成値だけで保護済みとしない |
+| NamespaceとOperation生成 | PAの`host-record-namespace.contract.test.ts`、Rust `host_namespace.rs`、Coordinatorの`host-recovery-namespace.integration.test.ts`／`coordinator-state-storage.contract.test.ts` | Native拒否・部分作成・close不明、Native成功後のNode実体差、mkdir競合、Root生成失敗とrollback複合故障。Host作成失敗と世代ロック解放の確認は現行の分割保存の結合試験を使い、合成値だけで保護済みとしない |
 | Home／Runtime観測 | PAの`root-observation.contract.test.ts`／`filesystem/protection.contract.test.ts`、Coordinatorのauthority利用側 | 主体・元実体の不一致、不明、後発置換、Home排他Scope。Namespaceの許可を流用しない |
 | 所在・Entry・終了 | PAのSystem Directory／LocalAppData／Entry／child-tree既存試験、DIの処置Caller | 不明と不存在、環境差、reparse・別実体、元子closeと子孫終了の区別 |
 | Desktop／Artifact | PAの`desktop-helper.contract.test.ts`／`artifact-identity-observation.contract.test.ts`、DIの修復／再起動回帰 | Mutexの全Scope・Crash後意味、Helper生存中の保持、Job終了、Publisher／Artifact前後差、取消・終了不明。実修復は別許可 |

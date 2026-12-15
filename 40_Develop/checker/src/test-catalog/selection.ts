@@ -330,3 +330,67 @@ export function selectRegressionTests(
     left.path < right.path ? -1 : left.path > right.path ? 1 : 0,
   );
 }
+
+/**
+ * Owner Packageが本番で静的に依存するCRDD Package。
+ *
+ * @responsibility consumerBindingsと照合する本番依存の観測値を型として固定する。
+ * @trace ARCH-000003
+ * @shape Owner IDごとに、依存先Owner IDの集合または観測不能（null）を持つ。
+ * @invariant 依存先は台帳のOwnerへ解決できたCRDD Packageだけを含む。
+ * @boundary N/A: 型宣言は外部境界を開かない。
+ * @security N/A: Authority、秘密値または信頼判断を扱わない。
+ * @compatibility 呼出し側はOwner IDとnullの意味だけへ依存する。
+ */
+export type OwnerStaticDependencies = ReadonlyMap<
+  TestCatalogEntry["owner"],
+  ReadonlySet<TestCatalogEntry["owner"]> | null
+>;
+
+/**
+ * consumerBindingsとPackageの本番依存の集合一致を検査する。
+ *
+ * @responsibility 本番依存の組（依存先→利用側）と台帳のconsumerBindingsの組を双方向に照合する。
+ * @trace ARCH-000003
+ * @input catalog: 受付済みの台帳、dependencies: Ownerごとの本番依存（観測不能はnull）。
+ * @returns 並び順を固定した失敗理由。欠落・余分・観測不能を区別する。
+ * @precondition dependenciesは台帳の全Ownerを鍵に持つ。
+ * @postcondition 空配列のときだけ両集合が一致する。
+ * @effect N/A: 入力と局所値だけを扱う。
+ * @failure 観測不能のOwnerは一致扱いにせず consumer_binding_dependency_unobservable を返す。
+ * @invariant 同じ依存先→利用側の組を複数のbindingで登録しても一つの組として扱う。
+ * @boundary N/A: Process内の同一Subsystemで完結する。
+ * @security N/A: Authority、秘密値または信頼判断を扱わない。
+ * @concurrency N/A: 同期局所処理。
+ */
+export function inspectConsumerBindingDependencies(
+  catalog: TestCatalog,
+  dependencies: OwnerStaticDependencies,
+): readonly string[] {
+  const failures: string[] = [];
+  const declared = new Set(
+    catalog.consumerBindings.map(
+      (binding) => `${binding.producerOwner}->${binding.consumerOwner}`,
+    ),
+  );
+  const observed = new Set<string>();
+  const unobservable = new Set<string>();
+  for (const owner of catalog.owners) {
+    const producers = dependencies.get(owner.id);
+    if (producers === undefined || producers === null) {
+      unobservable.add(owner.id);
+      failures.push(`consumer_binding_dependency_unobservable:${owner.id}`);
+      continue;
+    }
+    for (const producer of producers) observed.add(`${producer}->${owner.id}`);
+  }
+  for (const pair of [...observed].sort())
+    if (!declared.has(pair)) failures.push(`consumer_binding_missing:${pair}`);
+  for (const pair of [...declared].sort())
+    if (
+      !observed.has(pair) &&
+      !unobservable.has(pair.slice(pair.indexOf("->") + 2))
+    )
+      failures.push(`consumer_binding_without_dependency:${pair}`);
+  return failures;
+}

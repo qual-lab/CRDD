@@ -1,8 +1,8 @@
 /**
- * runtime-data:unit:contractの検証範囲を定義する。
+ * configuration-model:unit:contractの検証範囲を定義する。
  *
  * @packageDocumentation
- * @responsibility runtime-data:unit:contractが所有する検証責務を実行する。
+ * @responsibility configuration-model:unit:contractが所有する検証責務を実行する。
  * @trace RCM-UT-002
  * @level UT
  * @scope runtime-data、manifest
@@ -27,48 +27,29 @@ import { inspectRepositoryManifest } from "../../../src/manifest/validation.ts";
  */
 test("Repository ManifestはIdentityと宣言だけを受理する", () => {
   const manifest = inspectRepositoryManifest({
-    schema: "crdd/repository-manifest/v2",
     projectId: "qual-lab.crdd",
     repositoryId: "qual-lab.crdd-standard",
-    displayName: "CRDD",
     repositoryRole: "crdd-standard",
-    capabilities: ["orchestrator", "coordinator"],
-    contextSurfaces: ["crdd-context"],
-    externalSendPolicy: "config/external-send-policy.json",
   });
-  assert.equal(manifest?.projectId, "qual-lab.crdd");
-  assert.equal(manifest?.repositoryId, "qual-lab.crdd-standard");
-  const capabilities = Array.from(
-    { length: 129 },
-    (_, index) => `capability-${index}`,
-  );
-  const large = {
-    ...manifest,
-    displayName: "表示名".repeat(161),
-    capabilities,
-    contextSurfaces: capabilities,
-  };
-  assert.equal(inspectRepositoryManifest(large)?.capabilities.length, 129);
-  assert.equal(
-    inspectRepositoryManifest(large)?.displayName,
-    large.displayName,
-  );
-  assert.equal(
-    inspectRepositoryManifest({
-      ...large,
-      capabilities: [...capabilities, capabilities[0]],
-    }),
-    null,
-  );
-  assert.equal(
-    inspectRepositoryManifest({
-      ...large,
-      capabilities: [...capabilities, "../bad"],
-    }),
-    null,
-  );
+  assert.deepEqual(manifest, {
+    projectId: "qual-lab.crdd",
+    repositoryId: "qual-lab.crdd-standard",
+    repositoryRole: "crdd-standard",
+  });
+  // 撤去した表示名・能力・文脈・送信方針の欄は、旧形式の未知欄として拒否する。
+  for (const removed of [
+    { displayName: "CRDD" },
+    { capabilities: ["coordinator"] },
+    { contextSurfaces: ["crdd-context"] },
+    { externalSendPolicy: "config/external-send-policy.json" },
+  ])
+    assert.equal(inspectRepositoryManifest({ ...manifest, ...removed }), null);
   assert.equal(
     inspectRepositoryManifest({ ...manifest, repositoryRoot: "C:\\secret" }),
+    null,
+  );
+  assert.equal(
+    inspectRepositoryManifest({ ...manifest, repositoryRole: "../bad" }),
     null,
   );
 });
@@ -76,12 +57,12 @@ test("Repository ManifestはIdentityと宣言だけを受理する", () => {
 /**
  * Repository ManifestはProject IDとRepository IDの混同を拒否することを検証する。
  *
- * @responsibility Manifest v2のIdentity分離とv1移行境界の合否判定を所有する。
+ * @responsibility ManifestのIdentity分離と、版の欄を含む旧形式の拒否の合否判定を所有する。
  * @trace RCM-UT-002
- * @precondition v1、Repository ID欠落および同値Identityの入力を使用する。
+ * @precondition 版の欄を含む旧形式、Repository ID欠落および同値Identityの入力を使用する。
  * @stimulus 各入力をinspectRepositoryManifestへ渡す。
  * @observation Manifestの受理または拒否結果を観測する。
- * @oracle v1、欠落および同値Identityをすべて拒否する。
+ * @oracle 版の欄を含む旧形式、欠落および同値Identityをすべて拒否する。
  * @cleanup N/A: 永続資源を作成しない。
  * @boundary RCM-UT-002=Direct Boundary: runtime-data Test Source→対象契約
  */
@@ -89,35 +70,24 @@ test("Repository ManifestはProject IDとRepository IDの混同を拒否する",
   const base = {
     projectId: "qual-lab.crdd",
     repositoryId: "qual-lab.crdd-standard",
-    displayName: "CRDD",
     repositoryRole: "crdd-standard",
-    capabilities: [],
-    contextSurfaces: ["crdd-context"],
-    externalSendPolicy: null,
   };
+  assert.notEqual(inspectRepositoryManifest(base), null);
+  for (const schema of [
+    "crdd/repository-manifest/v1",
+    "crdd/repository-manifest/v2",
+  ])
+    assert.equal(inspectRepositoryManifest({ ...base, schema }), null);
   assert.equal(
     inspectRepositoryManifest({
-      ...base,
-      schema: "crdd/repository-manifest/v1",
-    }),
-    null,
-  );
-  assert.equal(
-    inspectRepositoryManifest({
-      schema: "crdd/repository-manifest/v2",
       projectId: base.projectId,
-      displayName: base.displayName,
       repositoryRole: base.repositoryRole,
-      capabilities: base.capabilities,
-      contextSurfaces: base.contextSurfaces,
-      externalSendPolicy: base.externalSendPolicy,
     }),
     null,
   );
   assert.equal(
     inspectRepositoryManifest({
       ...base,
-      schema: "crdd/repository-manifest/v2",
       repositoryId: base.projectId,
     }),
     null,

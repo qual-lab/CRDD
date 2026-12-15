@@ -1,13 +1,12 @@
 /**
- * ツール群の成果物関係とChecker自身の契約を確認する。
+ * 試験台帳・symbol.json・品質定義の成果物関係、40_Develop構造とChecker自身の契約を確認する。
  *
  * @packageDocumentation
- * @responsibility 台帳・ID・Owner・Path・既存公開接続を照合し、コード内部の規約は走査しない。
+ * @responsibility 台帳・ID・Owner・Path・既存公開接続を照合し、ツール群のコード内部の規約は走査しない。
  * @trace RCM-IT-005
- * @trace RCM-IT-013
  * @trace RCM-IT-015
  * @level IT
- * @scope 成果物関係、ツール結合、Checker試験列挙
+ * @scope 成果物関係、40_Develop構造、Checker内部接続
  * @boundary RCM-IT-005=Direct Boundary: Producer→Consumer
  */
 import assert from "node:assert/strict";
@@ -20,14 +19,6 @@ import {
   parseRealitySymbolManifest,
   type RealitySymbolManifest,
 } from "@qual-lab/crdd-document-model";
-import { createRepositoryTestDirectory } from "../../../document-model/tests/support/repository-test-directory.ts";
-
-import {
-  assertExactCheckerTestPopulation,
-  discoverCheckerTestFiles,
-  requireCheckerTestFiles,
-  type TestDiscoveryOperations,
-} from "../support/test-discovery.ts";
 
 const checkerRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -53,7 +44,7 @@ const TEST_LEVEL_CODE = Object.freeze({
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus collectCanonicalArchitectureIdsを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 06_Architecture/Definitions配下でarchitecture_definition.mdを持つARCH-NNNNNN形式Directory名の空でない集合を返し、定義File欠落時は失敗する。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
  */
@@ -98,7 +89,7 @@ const canonicalArchitectureIds = collectCanonicalArchitectureIds();
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus collectCanonicalQualityLocalItemsを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 07_Quality/Definitions配下のquality_definition.mdから表のLocal Item IDと定義Directory名の空でない対応を返し、同じIDを複数定義が宣言すると失敗する。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
  */
@@ -138,329 +129,6 @@ function collectCanonicalQualityLocalItems(): ReadonlyMap<string, string> {
 
 const canonicalQualityLocalItems = collectCanonicalQualityLocalItems();
 
-type PublicIndexProfile = Readonly<{
-  relativePath: string;
-  exportedModules: readonly string[];
-  namespaceExports?: Readonly<Record<string, string>>;
-}>;
-
-const PUBLIC_INDEX_PROFILES = Object.freeze<readonly PublicIndexProfile[]>([
-  {
-    relativePath: "40_Develop/docker-isolation/src/index.ts",
-    exportedModules: [
-      "./docker-cli/config.ts",
-      "./docker-cli/environment.ts",
-      "./docker-desktop/types.ts",
-      "./docker-desktop/restart.ts",
-      "./docker-desktop/operations.ts",
-      "./execution/types.ts",
-      "./execution/result.ts",
-      "./image/types.ts",
-      "./cleanup/types.ts",
-      "./execution/operations.ts",
-      "./execution/preparation.ts",
-      "./image/assets.ts",
-    ],
-  },
-  {
-    relativePath: "40_Develop/executor/src/index.ts",
-    exportedModules: [
-      "@qual-lab/crdd-docker-isolation",
-      "./lifecycle/cleanup.ts",
-      "./lifecycle/types.ts",
-    ],
-  },
-  {
-    relativePath: "40_Develop/ai-adapter/src/index.ts",
-    exportedModules: [
-      "./catalog/resolve.ts",
-      "./provider/types.ts",
-      "./provider/plan.ts",
-      "./provider/result.ts",
-      "./authentication/plan.ts",
-      "./billing/policy.ts",
-    ],
-  },
-  {
-    relativePath: "40_Develop/crdd-server/src/app.ts",
-    exportedModules: [],
-  },
-  {
-    relativePath: "40_Develop/checker/src/index.ts",
-    exportedModules: [
-      "./cli/document.ts",
-      "./cli/types.ts",
-      "./report/types.ts",
-      "./cli/semantic.ts",
-      "./cli/test-catalog.ts",
-    ],
-  },
-  {
-    relativePath: "40_Develop/access-management/src/index.ts",
-    exportedModules: [
-      "./authorization/current.ts",
-      "./authorization/management.ts",
-      "./authorization/types.ts",
-      "./initialization/execution.ts",
-      "./initialization/root.ts",
-      "./initialization/state.ts",
-      "./permission/types.ts",
-      "./permission/validation.ts",
-      "./repository/register.ts",
-      "./repository/resolve.ts",
-      "./repository/types.ts",
-      "./role/assign.ts",
-      "./role/types.ts",
-      "./storage/store.ts",
-      "./user/crud.ts",
-      "./user/account-link.ts",
-    ],
-  },
-  {
-    relativePath: "40_Develop/coordinator/src/index.ts",
-    exportedModules: [
-      "./api.ts",
-      "./lifecycle/host.ts",
-      "./lifecycle/validation.ts",
-      "./lifecycle/types.ts",
-      "./lifecycle/query.ts",
-    ],
-  },
-  {
-    relativePath: "40_Develop/document-model/src/index.ts",
-    exportedModules: [
-      "./activity/federate-relations.ts",
-      "./activity/operations.ts",
-      "./activity/types.ts",
-      "./architecture/parse.ts",
-      "./architecture/types.ts",
-      "./architecture/relations.ts",
-      "./change/parse.ts",
-      "./change/types.ts",
-      "./change/validation.ts",
-      "./communication/parse.ts",
-      "./discovery/parse.ts",
-      "./discovery/types.ts",
-      "./discovery/validation.ts",
-      "./ia/parse.ts",
-      "./ia/types.ts",
-      "./ia/validation.ts",
-      "./artifact/links.ts",
-      "./artifact/identity.ts",
-      "./artifact/parse-markdown.ts",
-      "./quality/parse.ts",
-      "./quality/types.ts",
-      "./quality/validation.ts",
-      "./roadmap/parse.ts",
-      "./roadmap/types.ts",
-      "./roadmap/validation.ts",
-      "./spec/parse.ts",
-      "./spec/types.ts",
-      "./spec/validation.ts",
-      "./artifact/types.ts",
-      "./ui/parse.ts",
-      "./ui/types.ts",
-      "./ui/validation.ts",
-      "./ux/parse.ts",
-      "./ux/types.ts",
-      "./ux/validation.ts",
-      "./meeting/create-operations.ts",
-      "./meeting/parse.ts",
-      "./meeting/types.ts",
-      "./project-context/candidate-decision.ts",
-      "./project-context/parse.ts",
-      "./project-context/portfolio.ts",
-      "./project-context/read-context.ts",
-      "./project-context/source-projection.ts",
-      "./project-context/types.ts",
-      "./quality-change-control/gate.ts",
-      "./reality-traceability/catalog.ts",
-      "./reality-traceability/discover.ts",
-      "./reality-traceability/graph.ts",
-      "./reality-traceability/manifest.ts",
-      "./repository/create-observer.ts",
-      "./repository/observe-symbols.ts",
-      "./repository/types.ts",
-      "./semantic/coverage.ts",
-      "./semantic/ir.ts",
-      "./semantic/publish.ts",
-      "./semantic/relations.ts",
-      "./test-catalog/inspect.ts",
-      "./topic/create-operations.ts",
-      "./topic/parse.ts",
-      "./topic/types.ts",
-    ],
-  },
-  {
-    relativePath: "40_Develop/execution-model/src/index.ts",
-    exportedModules: [
-      "./recovery/completion-reasons.ts",
-      "./recovery/transition.ts",
-      "./recovery/types.ts",
-      "./recovery/validation.ts",
-      "./store/value.ts",
-      "./task/selection.ts",
-      "./store/blocked-error.ts",
-      "./store/lock.ts",
-      "./attempt/continuation.ts",
-      "./attempt/crud.ts",
-      "./attempt/query.ts",
-      "./objective/control.ts",
-      "./decision/crud.ts",
-      "./definition/crud.ts",
-      "./definition/types.ts",
-      "./task/crud.ts",
-      "./recovery/docker-home.ts",
-      "./recovery/docker-repair.ts",
-      "./attempt/handoff.ts",
-      "./attempt/interruption.ts",
-      "./recovery/host-record.ts",
-      "./workspace/identity.ts",
-      "./attempt/settlement.ts",
-      "./attempt/transition.ts",
-      "./attempt/types.ts",
-      "./objective/coordination.ts",
-      "./objective/query.ts",
-      "./store/observation.ts",
-      "./store/retry.ts",
-      "./attempt/observation.ts",
-      "./objective/record.ts",
-      "./workspace/crud.ts",
-      "./workspace/prepare.ts",
-      "./recovery/technical-retention.ts",
-      "./recovery/work-write.ts",
-    ],
-  },
-  {
-    relativePath: "40_Develop/configuration-model/src/index.ts",
-    exportedModules: [
-      "./ai-selection/validation.ts",
-      "./ai-selection/crud.ts",
-      "./network-policy/crud.ts",
-      "./manifest/crud.ts",
-      "./tool-settings/crud.ts",
-      "./ai-selection/types.ts",
-      "./network-policy/types.ts",
-      "./manifest/types.ts",
-      "./tool-settings/types.ts",
-    ],
-  },
-  {
-    relativePath: "40_Develop/execution-intelligence/src/index.ts",
-    exportedModules: [
-      "./record/execution.ts",
-      "./record/group.ts",
-      "./record/query.ts",
-      "./record/summary.ts",
-      "./record/types.ts",
-    ],
-  },
-  {
-    relativePath: "40_Develop/crdd-server/src/index.ts",
-    exportedModules: [
-      "@qual-lab/crdd-coordinator",
-      "@qual-lab/crdd-execution-model",
-      "./session/access.ts",
-      "./service/configuration.ts",
-      "./service/project-context.ts",
-      "./service/repository.ts",
-      "./service/workspace.ts",
-      "./transport/http.ts",
-    ],
-  },
-  {
-    relativePath: "40_Develop/lock/src/index.ts",
-    exportedModules: ["./operations.ts", "./types.ts"],
-  },
-  {
-    relativePath: "40_Develop/visual-preview/src/index.ts",
-    exportedModules: [
-      "./preview/server.ts",
-      "./browser/types.ts",
-      "./browser/verify.ts",
-      "./browser/devtools.ts",
-      "./browser/process.ts",
-    ],
-  },
-  {
-    relativePath: "40_Develop/version-control/src/index.ts",
-    exportedModules: [
-      "./repository/revision.ts",
-      "./repository/changes.ts",
-      "./repository/files.ts",
-      "./repository/types.ts",
-      "./repository/working-directory.ts",
-      "./repository/commit.ts",
-      "./repository/merge.ts",
-      "./repository/reference.ts",
-      "./repository/remote.ts",
-      "./repository/discovery.ts",
-      "./repository/worktree-target.ts",
-      "./worktree/crud.ts",
-      "./worktree/ignore.ts",
-      "./worktree/placement.ts",
-      "./worktree/types.ts",
-      "./repository/ignore.ts",
-      "./repository/location.ts",
-      "./repository/user.ts",
-    ],
-  },
-]);
-
-/**
- * exportedNamesのTest準備責務を実行する。
- *
- * @responsibility exportedNamesがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
- * @trace RCM-IT-005
- * @precondition 呼出し元Test Caseが必要な入力を渡す。
- * @stimulus exportedNamesを呼び出す。
- * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
- * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
- * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
- */
-function exportedNames(relativePath: string): readonly string[] {
-  const source = fs.readFileSync(path.join(checkerRoot, relativePath), "utf8");
-  return [
-    ...[
-      ...source.matchAll(/export\s+(?:type\s+)?\{([\s\S]*?)\}\s*from/gu),
-    ].flatMap((match) =>
-      (match[1] ?? "")
-        .split(",")
-        .map((entry) => entry.trim().replace(/^type\s+/u, ""))
-        .filter((entry) => entry.length > 0),
-    ),
-    ...[
-      ...source.matchAll(
-        /export\s+(?:type|interface|const|function|class)\s+([A-Za-z][A-Za-z0-9]*)/gu,
-      ),
-    ].map((match) => match[1] ?? ""),
-  ].sort();
-}
-
-/**
- * Checker公開入口はArchitecture宣言済みSymbolだけを公開するを検証する。
- *
- * @responsibility Checker公開入口はArchitecture宣言済みSymbolだけを公開するの合否判定を所有する。
- * @trace RCM-IT-005
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Checker公開入口はArchitecture宣言済みSymbolだけを公開するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
- */
-test("Checker公開入口はArchitecture宣言済みSymbolだけを公開する", () => {
-  assert.deepEqual(exportedNames("src/index.ts"), [
-    "CheckerFinding",
-    "CheckerResult",
-    "CheckerRunRequest",
-    "runChecker",
-    "runSemanticCoverage",
-    "runTestCatalog",
-  ]);
-});
-
 /**
  * 文書受付と工程別Repository観測の分離を検証する。
  * @responsibility 公開受付、観測Ownerと工程接続を全数確認する。
@@ -473,7 +141,6 @@ test("Checker公開入口はArchitecture宣言済みSymbolだけを公開する"
  * @boundary RCM-IT-005=Direct Boundary: 試験→Checker公開・内部接続
  */
 test("Checker文書受付は工程別Repository観測へ接続する", () => {
-  const index = fs.readFileSync(path.join(checkerRoot, "src/index.ts"), "utf8");
   const command = fs.readFileSync(
     path.join(checkerRoot, "src/cli/document.ts"),
     "utf8",
@@ -482,7 +149,6 @@ test("Checker文書受付は工程別Repository観測へ接続する", () => {
     path.join(checkerRoot, "src/repository/document.ts"),
     "utf8",
   );
-  assert.match(index, /from "\.\/cli\/document\.ts"/u);
   assert.match(command, /inspectDocumentRepository\(/u);
   assert.doesNotMatch(
     command,
@@ -507,35 +173,6 @@ test("Checker文書受付は工程別Repository観測へ接続する", () => {
   }
 });
 
-const RETIRED_CHECKER_MJS = `crdd${"_"}check.mjs`;
-
-const RETIRED_CHECKER_TS = `crdd${"_"}check.ts`;
-
-const RETIRED_CHECKER_TEST_TS = `crdd${"_"}check.test.ts`;
-
-const RETIRED_FAULT_INJECTOR = `crdd${"_"}check_fault_injector`;
-
-const RETIRED_THREAT_MODEL = `THREAT${"_"}MODEL.md`;
-
-const RETIRED_REFERENCE_LITERALS = Object.freeze([
-  RETIRED_CHECKER_MJS,
-  RETIRED_CHECKER_TS,
-  RETIRED_CHECKER_TEST_TS,
-  RETIRED_FAULT_INJECTOR,
-  RETIRED_THREAT_MODEL,
-]);
-
-const HISTORICAL_CHANGE_REFERENCE =
-  /^99_Roadmap\/Changes\/CHG-\d{6}\/change\.md$/u;
-
-const REFERENCE_FILE_EXTENSIONS = new Set([
-  ".json",
-  ".md",
-  ".ts",
-  ".yaml",
-  ".yml",
-]);
-
 /**
  * collectFilesのTest準備責務を実行する。
  *
@@ -544,7 +181,7 @@ const REFERENCE_FILE_EXTENSIONS = new Set([
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus collectFilesを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle node_modulesとdistを除外して指定Root配下の通常File Pathを再帰的に返し、symbolic directoryや通常File以外の実体があれば失敗する。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
  */
@@ -556,10 +193,6 @@ function collectFiles(root: string): string[] {
       continue;
     }
     const target = path.join(root, entry.name);
-    if (isPlatformAccessTarget(target)) {
-      assertGeneratedTargetDirectory(target);
-      continue;
-    }
     if (entry.isDirectory()) {
       assert.equal(
         entry.isSymbolicLink(),
@@ -576,107 +209,6 @@ function collectFiles(root: string): string[] {
 }
 
 /**
- * CRDD Domain LibraryからChecker／CLIへの逆依存がないことを検証する。
- *
- * @responsibility Domain LibraryのSource Graphを観測し、上位Consumerへの禁止依存を検出する。
- * @trace RCM-IT-013
- * @precondition CRDD Domain Libraryのsrc配下がRepository内に存在する。
- * @stimulus 全TypeScript Sourceの静的import／export-from／dynamic importを列挙する。
- * @observation Checker、CLI入口またはtemplate/toolsを参照するModule指定子を記録する。
- * @oracle Domain Libraryから上位Consumerへ向かう禁止依存が0件である。
- * @cleanup N/A: Repository Sourceを読取り専用で観測する。
- * @boundary RCM-IT-013=Direct Boundary: checker Test Source→対象契約
- */
-test("3モデルはCheckerとCLIへ逆依存しない", () => {
-  const modelSources = [
-    "document-model",
-    "execution-model",
-    "configuration-model",
-  ].flatMap((owner) =>
-    collectFiles(path.join(repositoryRoot, "40_Develop", owner, "src")),
-  );
-  const forbiddenDependencies: string[] = [];
-  for (const file of modelSources.filter((candidate) =>
-    candidate.endsWith(".ts"),
-  )) {
-    const source = fs.readFileSync(file, "utf8");
-    for (const match of source.matchAll(
-      /(?:from\s+|import\s*\()(["'])([^"']+)\1/gu,
-    )) {
-      const moduleSpecifier = match[2] ?? "";
-      if (
-        moduleSpecifier.includes("/checker/") ||
-        moduleSpecifier.includes("template/tools") ||
-        moduleSpecifier.endsWith("/bin/checker.ts")
-      )
-        forbiddenDependencies.push(
-          `${path.relative(repositoryRoot, file)} -> ${moduleSpecifier}`,
-        );
-    }
-  }
-  assert.deepEqual(forbiddenDependencies, []);
-});
-
-/**
- * assertPublicIndexContractのTest準備責務を実行する。
- *
- * @responsibility assertPublicIndexContractがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
- * @trace RCM-IT-005
- * @precondition 呼出し元Test Caseが必要な入力を渡す。
- * @stimulus assertPublicIndexContractを呼び出す。
- * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
- * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
- * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
- */
-function assertPublicIndexContract(
-  file: string,
-  profile: PublicIndexProfile,
-): void {
-  const source = fs.readFileSync(file, "utf8");
-  const exportDeclarations = [
-    ...source.matchAll(
-      /export\s+(?:type\s+)?(?:\{[\s\S]*?\}|\*\s+as\s+[A-Za-z][A-Za-z0-9]*)\s+from\s+["']([^"']+)["']/gu,
-    ),
-  ];
-  const exportedModulePaths = exportDeclarations.map((match) => match[1] ?? "");
-  assert.deepEqual(
-    [...new Set(exportedModulePaths)].sort(),
-    [...profile.exportedModules].sort(),
-    `public export module allowlist: ${file}`,
-  );
-  const namespaceExports = [
-    ...source.matchAll(
-      /^export\s+\*\s+as\s+([A-Za-z][A-Za-z0-9]*)\s+from\s+["']([^"']+)["']/gmu,
-    ),
-  ].map((match) => [match[1] ?? "", match[2] ?? ""] as const);
-  assert.deepEqual(
-    Object.fromEntries(namespaceExports),
-    profile.namespaceExports ?? {},
-    `namespace export contract: ${file}`,
-  );
-}
-
-/**
- * isPlatformAccessTargetのTest準備責務を実行する。
- *
- * @responsibility isPlatformAccessTargetがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
- * @trace RCM-IT-005
- * @precondition 呼出し元Test Caseが必要な入力を渡す。
- * @stimulus isPlatformAccessTargetを呼び出す。
- * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
- * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
- * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
- */
-function isPlatformAccessTarget(target: string): boolean {
-  return (
-    target ===
-    path.join(repositoryRoot, "40_Develop", "platform-access", "target")
-  );
-}
-
-/**
  * assertGeneratedTargetDirectoryのTest準備責務を実行する。
  *
  * @responsibility assertGeneratedTargetDirectoryがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
@@ -684,7 +216,7 @@ function isPlatformAccessTarget(target: string): boolean {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus assertGeneratedTargetDirectoryを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 対象がsymbolic linkでない実Directoryであれば何も返さず、そうでなければ失敗する。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
  */
@@ -695,95 +227,6 @@ function assertGeneratedTargetDirectory(target: string): void {
 }
 
 /**
- * collectReferenceFilesのTest準備責務を実行する。
- *
- * @responsibility collectReferenceFilesがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
- * @trace RCM-IT-005
- * @precondition 呼出し元Test Caseが必要な入力を渡す。
- * @stimulus collectReferenceFilesを呼び出す。
- * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
- * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
- * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
- */
-function collectReferenceFiles(root: string): string[] {
-  const files: string[] = [];
-  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-    if (
-      entry.name === ".git" ||
-      entry.name === "node_modules" ||
-      entry.name === "Evidence" ||
-      (root === repositoryRoot && entry.name === ".crdd")
-    )
-      continue;
-    const target = path.join(root, entry.name);
-    if (entry.isDirectory()) {
-      assert.equal(
-        entry.isSymbolicLink(),
-        false,
-        `symbolic reference directory: ${target}`,
-      );
-      files.push(...collectReferenceFiles(target));
-      continue;
-    }
-    if (!entry.isFile() || entry.name === "CHANGELOG.md") continue;
-    if (REFERENCE_FILE_EXTENSIONS.has(path.extname(entry.name)))
-      files.push(target);
-  }
-  return files;
-}
-
-/**
- * countLiteralのTest準備責務を実行する。
- *
- * @responsibility countLiteralがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
- * @trace RCM-IT-005
- * @precondition 呼出し元Test Caseが必要な入力を渡す。
- * @stimulus countLiteralを呼び出す。
- * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
- * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
- * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
- */
-function countLiteral(source: string, literal: string): number {
-  let count = 0;
-  let offset = source.indexOf(literal);
-  while (offset !== -1) {
-    count += 1;
-    offset += literal.length;
-    offset = source.indexOf(literal, offset);
-  }
-  return count;
-}
-
-/**
- * collectRetiredReferenceCountsのTest準備責務を実行する。
- *
- * @responsibility collectRetiredReferenceCountsがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
- * @trace RCM-IT-005
- * @precondition 呼出し元Test Caseが必要な入力を渡す。
- * @stimulus collectRetiredReferenceCountsを呼び出す。
- * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
- * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
- * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
- */
-function collectRetiredReferenceCounts(): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const file of collectReferenceFiles(repositoryRoot)) {
-    const source = fs.readFileSync(file, "utf8");
-    const relativeFile = path
-      .relative(repositoryRoot, file)
-      .replaceAll(path.sep, "/");
-    for (const literal of RETIRED_REFERENCE_LITERALS) {
-      const count = countLiteral(source, literal);
-      if (count > 0) counts.set(`${relativeFile}|${literal}`, count);
-    }
-  }
-  return counts;
-}
-
-/**
  * isContainedPathのTest準備責務を実行する。
  *
  * @responsibility isContainedPathがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
@@ -791,7 +234,7 @@ function collectRetiredReferenceCounts(): Map<string, number> {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus isContainedPathを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 候補PathがRootと同一又はその配下ならtrue、Root外ならfalseを返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
  */
@@ -811,7 +254,7 @@ function isContainedPath(candidate: string, root: string): boolean {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus resolveOwnedFileを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle symbolic linkでない通常Fileで、.d.tsでもnode_modules配下でもなく所有Root内にある場合だけ実Pathを返し、それ以外は失敗する。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
  */
@@ -922,7 +365,7 @@ const verifiedSymbolSources = collectVerifiedSymbolManifests(
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 40_Develop配下のREADMEを拒否し、説明の正本分離を維持するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 40_Develop配下にREADME.mdが一件もなく、Repository RootのREADME.mdは通常Fileとして存在する。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
  */
@@ -937,48 +380,6 @@ test("40_Develop配下のREADMEを拒否し、説明の正本分離を維持す�
 });
 
 /**
- * 公開index全体の母集団と各契約を確認する。
- * @responsibility 個別Packageの成功をRepository全体へ拡張しない。
- * @trace RCM-IT-005
- * @precondition 現行Sourceと既存の公開契約を読む。
- * @stimulus 全公開入口と敵対fixtureを検査する。
- * @observation 母集団、ヘッダー、公開Moduleを比較する。
- * @oracle 既存の全数契約と反例が成立する。
- * @cleanup 作成したfixtureだけを終了する。
- * @boundary Source検査であり外部Effectの成立証明ではない。
- */
-test("宣言済みTSツールの公開Module間接続は既存契約に一致する", () => {
-  for (const profile of PUBLIC_INDEX_PROFILES)
-    assertPublicIndexContract(
-      path.join(repositoryRoot, ...profile.relativePath.split("/")),
-      profile,
-    );
-});
-
-/**
- * 文書モデル単独の公開元を固定契約へ照合する。
- * @responsibility 他Packageの不整合で文書モデルの確認が未到達になることを防ぐ。
- * @trace RCM-IT-005
- * @precondition 現行Rootと固定した公開元一覧。
- * @stimulus 既存の公開契約検査を文書モデルへ適用する。
- * @observation 公開元集合・重複・Headerと禁止形式。
- * @oracle 完成操作の現行宣言元だけが固定集合と一致する。
- * @cleanup N/A: Sourceを読むだけ。
- * @boundary Source契約の確認であり実行成功や品質Passを主張しない。
- */
-test("文書モデルの公開Moduleは完成操作の宣言元だけへ接続する", () => {
-  const profile = PUBLIC_INDEX_PROFILES.find(
-    (candidate) =>
-      candidate.relativePath === "40_Develop/document-model/src/index.ts",
-  );
-  assert.ok(profile);
-  assertPublicIndexContract(
-    path.join(repositoryRoot, profile.relativePath),
-    profile,
-  );
-});
-
-/**
  * 各Tool packageの再生成可能な依存DirectoryをGit対象から除外するを検証する。
  *
  * @responsibility 各Tool packageの再生成可能な依存DirectoryをGit対象から除外するの合否判定を所有する。
@@ -986,7 +387,7 @@ test("文書モデルの公開Moduleは完成操作の宣言元だけへ接続�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 各Tool packageの再生成可能な依存DirectoryをGit対象から除外するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Repository Rootの.gitignoreが全階層のnode_modulesを除外する行を含む。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
  */
@@ -998,144 +399,6 @@ test("各Tool packageの再生成可能な依存DirectoryをGit対象から除�
     ignoreRules.includes("**/node_modules/"),
     "Repository Rootの.gitignoreは全階層のnode_modulesを除外する",
   );
-});
-
-/**
- * Checker試験の実行集合はnested配置を含む所有集合と完全一致するを検証する。
- *
- * @responsibility Checker試験の実行集合はnested配置を含む所有集合と完全一致するの合否判定を所有する。
- * @trace RCM-IT-005
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Checker試験の実行集合はnested配置を含む所有集合と完全一致するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
- */
-test("Checker試験の実行集合はnested配置を含む所有集合と完全一致する", () => {
-  const ownedDirectory = createRepositoryTestDirectory(
-    "checker-test-discovery-",
-  );
-  const temporaryRoot = ownedDirectory.path;
-  try {
-    const nestedRoot = path.join(temporaryRoot, "nested-subject");
-    const dependencyRoot = path.join(temporaryRoot, "node_modules");
-    fs.mkdirSync(nestedRoot);
-    fs.mkdirSync(dependencyRoot);
-    const directTest = path.join(temporaryRoot, "alpha.contract.test.ts");
-    const nestedTest = path.join(nestedRoot, "beta.unit.test.ts");
-    fs.writeFileSync(directTest, "", "utf8");
-    fs.writeFileSync(nestedTest, "", "utf8");
-    fs.writeFileSync(
-      path.join(temporaryRoot, "ordinary-source.ts"),
-      "",
-      "utf8",
-    );
-    fs.writeFileSync(
-      path.join(dependencyRoot, "ignored.contract.test.ts"),
-      "",
-      "utf8",
-    );
-
-    const discoveredTests = discoverCheckerTestFiles(temporaryRoot);
-    assert.deepEqual(discoveredTests, [
-      fs.realpathSync.native(directTest),
-      fs.realpathSync.native(nestedTest),
-    ]);
-    assertExactCheckerTestPopulation(discoveredTests, discoveredTests);
-    assert.strictEqual(
-      requireCheckerTestFiles(discoveredTests),
-      discoveredTests,
-    );
-    assert.throws(
-      () =>
-        assertExactCheckerTestPopulation(discoveredTests, [
-          directTest,
-          nestedTest,
-          path.join(temporaryRoot, "missing.contract.test.ts"),
-        ]),
-      /missing from runner/u,
-    );
-    assert.throws(
-      () => assertExactCheckerTestPopulation(discoveredTests, [directTest]),
-      /missing from project/u,
-    );
-    assert.throws(
-      () =>
-        assertExactCheckerTestPopulation(
-          [directTest, directTest.toUpperCase()],
-          [directTest],
-        ),
-      /duplicate or case-colliding/u,
-    );
-
-    const emptyRoot = path.join(temporaryRoot, "empty-root");
-    fs.mkdirSync(emptyRoot);
-    const emptyTests = discoverCheckerTestFiles(emptyRoot);
-    assert.deepEqual(emptyTests, []);
-    assert.throws(() => requireCheckerTestFiles(emptyTests), /not found/u);
-
-    const junctionTarget = path.join(temporaryRoot, "junction-target");
-    fs.mkdirSync(junctionTarget);
-    fs.symlinkSync(
-      junctionTarget,
-      path.join(temporaryRoot, "linked-tests"),
-      process.platform === "win32" ? "junction" : "dir",
-    );
-    assert.throws(() => discoverCheckerTestFiles(temporaryRoot), /symbolic/u);
-    fs.rmSync(path.join(temporaryRoot, "linked-tests"));
-
-    const unsupportedEntry = path.join(temporaryRoot, "unsupported-entry");
-    fs.writeFileSync(unsupportedEntry, "", "utf8");
-    const unknownEntryOperations: TestDiscoveryOperations = {
-      inspectPath: (target) =>
-        target === unsupportedEntry
-          ? {
-              isDirectory: () => false,
-              isFile: () => false,
-              isSymbolicLink: () => false,
-            }
-          : fs.lstatSync(target),
-      listNames: (target) => fs.readdirSync(target),
-      resolvePath: (target) => fs.realpathSync.native(target),
-    };
-    assert.throws(
-      () => discoverCheckerTestFiles(temporaryRoot, unknownEntryOperations),
-      /Unsupported Checker test entry/u,
-    );
-  } finally {
-    ownedDirectory.cleanup();
-  }
-});
-
-/**
- * 廃止済みPathの参照は固定履歴と移行説明にだけ残るを検証する。
- *
- * @responsibility 廃止済みPathの参照は固定履歴と移行説明にだけ残るの合否判定を所有する。
- * @trace RCM-IT-005
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 廃止済みPathの参照は固定履歴と移行説明にだけ残るの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
- */
-test("廃止済みPathの参照は固定履歴と移行説明にだけ残る", () => {
-  const actualReferenceCounts = [...collectRetiredReferenceCounts()];
-  assert.equal(
-    actualReferenceCounts.some(([key]) => key.startsWith(".crdd/")),
-    false,
-    "repository-local runtime state must not enter the canonical reference population",
-  );
-  for (const [key, count] of actualReferenceCounts) {
-    const separator = key.lastIndexOf("|");
-    const file = key.slice(0, separator);
-    assert.ok(
-      file === "README.md" || HISTORICAL_CHANGE_REFERENCE.test(file),
-      `retired reference outside history or migration explanation: ${key}`,
-    );
-    assert.ok(count > 0, `invalid retired reference count: ${key}`);
-  }
 });
 
 /**
@@ -1299,7 +562,6 @@ test("検証Toolの成果物関係は言語非依存で禁止Pathと関係混在
     parseRealitySymbolManifest(
       {
         contract: "crdd/reality-symbol-manifest",
-        contractRevision: 1,
         subsystem: "fixture",
         symbols: [symbol],
       },

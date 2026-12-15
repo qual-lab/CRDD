@@ -42,14 +42,11 @@ test("固定Probeは共通技術入口で構成・通知・取消・終了・回
   let intentSnapshot: ResourceSnapshot | null = null;
   let receiptSnapshot: ResourceSnapshot | null = null;
   const mounts = {
-    management: "management",
-    workspace: "workspace",
-    providerHome: "home",
     tmp: "tmp",
   };
   const goodOutput = JSON.stringify({
-    marker: "crdd-coordinator-isolation-v1",
-    allowed_writes: { workspace: true, "provider-home": true, tmp: true },
+    marker: "crdd-executor-isolation",
+    allowed_writes: { tmp: true },
     runtime_paths_absent: true,
     credential_names_absent: true,
     network_blocked: true,
@@ -101,31 +98,22 @@ test("固定Probeは共通技術入口で構成・通知・取消・終了・回
     namedExports: {
       ...original,
       prepareIsolation(request: IsolationRequest): PreparedIsolation | null {
-        assert.equal(request.managementDirectory, "management");
         assert.equal(request.resources.length, 1);
         const r = request.resources[0];
         assert.ok(r?.kind === "container");
         assert.equal(r.name, `crdd-coordinator-probe-${probeId}`);
-        assert.equal(r.ownershipLabel, `crdd.coordinator.probe=${probeId}`);
+        assert.equal(r.ownershipLabel, `crdd.executor.probe=${probeId}`);
         assert.equal(r.image, original.describeIsolationConfiguration().image);
         assert.equal(r.network, null);
         assert.equal(r.entrypoint, "python");
         assert.equal(r.user, "65532:65532");
+        // 書込み確認は一時領域だけ。作業領域とHomeは渡さず、HOMEも一時領域へ向ける。
         assert.deepEqual(r.mounts, [
-          {
-            source: "workspace",
-            target: "/operation/workspace",
-            readOnly: false,
-          },
-          {
-            source: "home",
-            target: "/operation/provider-home",
-            readOnly: false,
-          },
           { source: "tmp", target: "/operation/tmp", readOnly: false },
         ]);
+        assert.equal(r.workingDirectory, null);
         assert.deepEqual(r.environment, {
-          HOME: "/operation/provider-home",
+          HOME: "/operation/tmp",
           TMPDIR: "/operation/tmp",
         });
         assert.equal(r.argv[0], "-c");
@@ -307,7 +295,7 @@ test("固定Probeは共通技術入口で構成・通知・取消・終了・回
     cancelCalls = 0;
     const input = {
       ...mounts,
-      management: mode === "prepare_invalid" ? "" : mounts.management,
+      tmp: mode === "prepare_invalid" ? "" : mounts.tmp,
     };
     const executor = createExecutor(
       { kind: "isolation_probe", probeId },
@@ -326,7 +314,7 @@ test("固定Probeは共通技術入口で構成・通知・取消・終了・回
     }
     assert.ok(executor, mode);
     if (mode === "identity_changed") changed = true;
-    if (mode === "input_changed") input.workspace = "replacement";
+    if (mode === "input_changed") input.tmp = "replacement";
     cancel = () => executor.cancel();
     if (mode === "pre_cancel") await executor.cancel();
     const start = executor.start({
@@ -334,7 +322,6 @@ test("固定Probeは共通技術入口で構成・通知・取消・終了・回
         onCommandSubmitting: (purpose, recovery) => {
           assert.equal(purpose, "create_isolation_probe");
           assert.equal(recovery.resources, intentSnapshot);
-          assert.equal(recovery.managementDirectory, "management");
           assert.deepEqual(recovery.cleanupOrder, ["probe"]);
           assert.equal(recovery.setupTimeoutMs, 10_000);
           assert.equal(recovery.unreceiptedAbsence, "retain");
@@ -349,7 +336,6 @@ test("固定Probeは共通技術入口で構成・通知・取消・終了・回
           assert.equal(actual, id);
           assert.equal(recovery.resources, receiptSnapshot);
           assert.equal(recovery.resources.resources[0]?.identity.dockerId, id);
-          assert.equal(recovery.managementDirectory, "management");
           assert.deepEqual(recovery.cleanupOrder, ["probe"]);
           assert.equal(recovery.setupTimeoutMs, 10_000);
           assert.equal(recovery.unreceiptedAbsence, "retain");

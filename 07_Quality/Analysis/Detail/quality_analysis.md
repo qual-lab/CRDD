@@ -234,7 +234,7 @@ Docker環境観測の追加導出: `ARCH-000008`とDocker Isolation詳細設計�
 
 ## 修復Native相関の純粋検査接続 — 2026-10-16
 
-診断Probeの作成IDと三軸不存在の純粋分類は、`ARCH-000008`とDocker隔離詳細設計から`QA-000006`／`ERB-UT-038`へ導出する。固定ID、欠測、error、非0、UTF-8容量と各軸残存を値で反証する。Host遷移・保存、実Process・Docker回収は既存IT／STの責務のままであり、このUT成功へ統合しない。
+診断Probeの作成IDと三軸不存在の純粋分類を確認していた`QA-000006`／`ERB-UT-038`は退役した（D-R4）。分類関数は本番の経路になく試験用の代役にだけ残っていたためである。Probeの作成・観測・回収は`ERB-IT-004`、Host遷移・保存と実Process・Docker回収は既存IT／STの責務とする。
 
 修復の同利用者相関に関する追加導出（2026-10-16）：ARCH-000008の技術Owner結合から、QA-000006／ERB-UT-037へ同じ捕捉HashによるMutex名と固定H frameの純粋値検査を導く。Native実Processの取得・Artifact確認・Hの応答・異種／欠測／競合・joinは既存ERB-IT-001、保存Ownerとの結合はERB-IT-014とする。Hashやframe成功を認可、現在Mutex所有、実修復またはWriter成立へ読み替えない。
 

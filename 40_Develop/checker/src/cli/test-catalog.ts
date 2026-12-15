@@ -6,9 +6,11 @@
  * @effect GitとFilesystemの読取りだけ。試験の起動・保存は行わない。
  * @security 計画の成功を実行許可・試験合格へ読み替えない。
  */
+import fs from "node:fs";
 import path from "node:path";
 import {
   readTestCatalog,
+  type TestCatalog,
   type TestLevel,
   testLevels,
 } from "@qual-lab/crdd-document-model";
@@ -23,7 +25,9 @@ import {
   normalizeExplicitChangedPaths,
 } from "../test-catalog/plan.ts";
 import {
+  inspectConsumerBindingDependencies,
   inspectResourceIntensiveTestAuthority,
+  type OwnerStaticDependencies,
   selectRegressionStaticOwners,
   selectRegressionTests,
 } from "../test-catalog/selection.ts";
@@ -117,8 +121,15 @@ export function runTestCatalog(request: CheckerRunRequest): CheckerResult {
   let stage = "observation";
   try {
     const intake = readTestCatalog(root);
-    const { failures, warnings } = intake;
-    if (intake.status === "invalid") {
+    const { warnings } = intake;
+    const failures =
+      intake.status === "invalid"
+        ? intake.failures
+        : inspectConsumerBindingDependencies(
+            intake.catalog,
+            observeOwnerStaticDependencies(root, intake.catalog),
+          );
+    if (intake.status === "invalid" || failures.length > 0) {
       stage = "output";
       request.writeOutput(
         `${JSON.stringify({ status: "invalid", failures, warnings, effectIssued: false }, null, 2)}\n`,
@@ -174,7 +185,7 @@ export function runTestCatalog(request: CheckerRunRequest): CheckerResult {
       selectedTests,
     );
     const windowsRequired = selectedTests.some((entry) =>
-      entry.executionProfiles?.includes("windows_process_control"),
+      entry.executionProfiles?.includes("windows_only"),
     );
     const stages = buildRegressionStagePlan(
       selectedTests,
@@ -187,7 +198,6 @@ export function runTestCatalog(request: CheckerRunRequest): CheckerResult {
       `${JSON.stringify(
         {
           contract: "crdd/regression-test-plan",
-          contractRevision: 3,
           status: "planned",
           warnings,
           changedPaths: flags.has("--all") ? [] : paths,
@@ -229,6 +239,125 @@ export function runTestCatalog(request: CheckerRunRequest): CheckerResult {
     request.writeError(`test_catalog_${stage}_failed\n`);
     return { exitCode: 2 };
   }
+}
+
+/**
+ * 台帳の各OwnerがPackageの本番で静的に依存するCRDD Packageを観測する。
+ * @responsibility package.jsonの依存宣言と本番Sourceのimportから、consumerBindingsと照合する依存の組を作る。
+ * @trace ARCH-000003
+ * @input root: 検証済みRoot、catalog: 受付済みの台帳。
+ * @returns Ownerごとの依存先Owner。package.jsonを読めないOwnerはnull。
+ * @precondition 台帳のOwner Rootは受付時に安全なRepository相対Pathと確認済み。
+ * @postcondition dependenciesに宣言したCRDD Packageと、devDependenciesのうち本番Source（src・bin）がimportするCRDD Packageだけを含む。
+ * @effect package.jsonと本番Sourceの同期読取りだけ。書込みなし。
+ * @failure 読取り・解析できないOwnerはnullとして観測不能を返し、一致扱いにしない。
+ * @invariant 試験Source・試験専用の依存は本番依存へ含めない。
+ * @boundary RepositoryのFilesystem読取りと台帳検査の境界。
+ * @security Authorityを発行しない。
+ * @concurrency 一要求内の同期処理。
+ */
+function observeOwnerStaticDependencies(
+  root: string,
+  catalog: TestCatalog,
+): OwnerStaticDependencies {
+  const manifests = new Map<string, Record<string, unknown> | null>();
+  const ownerByPackage = new Map<string, string>();
+  for (const owner of catalog.owners) {
+    let manifest: Record<string, unknown> | null = null;
+    try {
+      const parsed: unknown = JSON.parse(
+        fs.readFileSync(path.join(root, owner.root, "package.json"), "utf8"),
+      );
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
+        manifest = parsed as Record<string, unknown>;
+    } catch {
+      manifest = null;
+    }
+    manifests.set(owner.id, manifest);
+    if (typeof manifest?.name === "string")
+      ownerByPackage.set(manifest.name, owner.id);
+  }
+  const packageNames = (value: unknown): string[] =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.keys(value)
+      : [];
+  const result = new Map<string, ReadonlySet<string> | null>();
+  for (const owner of catalog.owners) {
+    const manifest = manifests.get(owner.id) ?? null;
+    if (manifest === null) {
+      result.set(owner.id, null);
+      continue;
+    }
+    const producers = new Set<string>();
+    for (const name of packageNames(manifest.dependencies)) {
+      const producer = ownerByPackage.get(name);
+      if (producer !== undefined && producer !== owner.id)
+        producers.add(producer);
+    }
+    const devOnly = packageNames(manifest.devDependencies).filter(
+      (name) =>
+        ownerByPackage.has(name) &&
+        !producers.has(ownerByPackage.get(name) as string),
+    );
+    if (devOnly.length > 0) {
+      let imported: ReadonlySet<string> | null;
+      try {
+        imported = productionImports(path.join(root, owner.root));
+      } catch {
+        imported = null;
+      }
+      if (imported === null) {
+        result.set(owner.id, null);
+        continue;
+      }
+      for (const name of devOnly) {
+        const producer = ownerByPackage.get(name) as string;
+        if (imported.has(name) && producer !== owner.id)
+          producers.add(producer);
+      }
+    }
+    result.set(owner.id, producers);
+  }
+  return result;
+}
+
+/**
+ * Packageの本番Source（src・bin）が静的にimportするPackage名を集める。
+ * @responsibility 試験Sourceを除き、本番Sourceのimport指定子からPackage名だけを取り出す。
+ * @trace ARCH-000003
+ * @input packageRoot: Package Rootの絶対Path。
+ * @returns importされたPackage名（`@scope/name`まで）。
+ * @precondition packageRootは検証済みRoot配下である。
+ * @postcondition Linkは辿らず、通常FileとDirectoryだけを読む。
+ * @effect Filesystemの同期読取りだけ。
+ * @failure 読取り失敗は呼出し側へ例外で返す。
+ * @invariant node_modulesと試験Directoryを含めない。
+ * @boundary Filesystem読取り。
+ * @security Authorityを発行しない。
+ * @concurrency 同期処理。
+ */
+function productionImports(packageRoot: string): ReadonlySet<string> {
+  const names = new Set<string>();
+  const pattern =
+    /(?:\bfrom\s*|\bimport\s*\(?\s*)["'](@[a-z0-9-]+\/[a-z0-9-]+)(?:\/[^"']*)?["']/gu;
+  const visit = (directory: string): void => {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const target = path.join(directory, entry.name);
+      if (entry.isDirectory()) visit(target);
+      else if (
+        entry.isFile() &&
+        /\.(?:ts|tsx|mts|cts|js|mjs)$/u.test(entry.name)
+      )
+        for (const match of fs.readFileSync(target, "utf8").matchAll(pattern))
+          names.add(match[1] as string);
+    }
+  };
+  for (const directory of ["src", "bin"]) {
+    const target = path.join(packageRoot, directory);
+    const stat = fs.lstatSync(target, { throwIfNoEntry: false });
+    if (stat?.isDirectory()) visit(target);
+  }
+  return names;
 }
 
 /**

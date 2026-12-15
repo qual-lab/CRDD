@@ -10,10 +10,13 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { resumeWorkDockerRepair } from "../../src/recovery/docker-repair.ts";
+import { retireCompletedWorkRecords } from "../../src/recovery/technical-retention.ts";
 import {
   REPAIR_ACTIONS,
   REPAIR_DIRECTORIES,
 } from "../../src/recovery/validation.ts";
+import { encodeRecord } from "../../src/store/codec.ts";
+import { acquireWorkLock, scopeName } from "../../src/store/lock.ts";
 import {
   confirmRepairFixtureOwner,
   createRepairCompletionFixture,
@@ -36,13 +39,14 @@ function waitingForDisposition(t: test.TestContext) {
   return { f, observed, retention };
 }
 
-test("分割修復の保持判断は同じ三用途と正確な期限だけを一度保存する", (t) => {
+test("分割修復の保持判断は同じ三用途と判断時刻だけを一度保存する", (t) => {
   const { f, observed, retention } = waitingForDisposition(t);
   const original = fs.readFileSync(f.file);
   assert.notDeepEqual(retention.targets.primary, retention.targets.failed);
   for (const receipt of [
-    { ...retention, reviewAfter: "2026-10-24T00:00:00.001Z" },
-    { ...retention, reviewAfter: "2026-10-23T23:59:59.999Z" },
+    { ...retention, reviewAfter: "2026-10-24T00:00:00.000Z" },
+    { ...retention, decidedAt: "+275760-09-13T00:00:00.000Z" },
+    { ...retention, decidedAt: "2026-10-17" },
     { ...retention, targets: { primary: null, failed: null, auxiliary: null } },
     {
       ...retention,
@@ -82,6 +86,13 @@ test("分割修復の保持判断は同じ三用途と正確な期限だけを�
     retention,
   });
   const committed = fs.readFileSync(f.file);
+  const old = JSON.parse(committed.toString());
+  old.record.retention.reviewAfter = "2026-10-24T00:00:00.000Z";
+  f.write(f.file, old);
+  const unchanged = fs.readFileSync(f.file);
+  assert.equal(f.read().status, "unconfirmed");
+  assert.deepEqual(fs.readFileSync(f.file), unchanged);
+  fs.writeFileSync(f.file, committed);
   assert.equal(
     f.save(saved.version, { kind: "retention_handoff", receipt: retention })
       .status,
@@ -177,6 +188,16 @@ test("分割修復の後続清掃は元の失敗を保ち、回収の確認だ�
       cleanupConfirmed: false,
     },
   };
+  for (const stage of ["preparation", "checkpoint", "delivery"]) {
+    f.write(f.file, {
+      ...f.body,
+      record: {
+        ...failed,
+        primaryFailure: { ...failed.primaryFailure, stage },
+      },
+    });
+    assert.equal(f.read().status, "unconfirmed");
+  }
   f.write(f.file, { ...f.body, record: failed });
   const observed = f.read();
   assert.ok(observed.status === "observed");
@@ -442,11 +463,10 @@ test("中断した修復終端は同じ元版・本文・時刻の候補だけ�
       retention: {
         ...raw.record.retention,
         decidedAt: "2026-10-18T00:00:00.000Z",
-        reviewAfter: "2026-10-25T00:00:00.000Z",
       },
     },
   };
-  // 期限と判断時刻は相関しているため、変更後の値も正本としては復号できる。
+  // 別の判断時刻も単独では復号できるが、元版とは一致しない。
   fs.unlinkSync(f.pending);
   f.write(f.file, differentRetention);
   assert.equal(f.read().status, "observed");
@@ -636,6 +656,169 @@ test("別修復は完了した元記録を期限前でも無上書きで退避�
   fs.unlinkSync(f.file); // 退避記録だけ残った構成は、旧Snapshotの根拠にしない。
   assert.equal(f.publicRead().status, "unconfirmed");
   assert.deepEqual(fs.readFileSync(f.archive), old);
+  assert.deepEqual(fs.readdirSync(f.lock), []);
+});
+
+/**
+ * 完了した修復の退避記録を、上位が渡した保持日数で整理することを確認する。
+ * @trace PRL-IT-013
+ * @precondition 自己生成リポジトリで完了済みの修復を次の修復の開始で退避する。
+ * @stimulus 期間前・日数不明・受付ロックの競合・途中の退避（別名あり）・不正な隣接記録・期間到達で整理を呼ぶ。
+ * @observation 退避記録・現行記録・隣接記録の有無と本文、整理の結果、元の回復参照の照会結果、ロックの残存。
+ * @oracle 完了時刻から保持日数が経った、照合できる退避記録だけを消す。現行の修復と不正な記録は残し、
+ *   消した後の元の回復参照は不存在（missing）で閉じる。ロックを残さない。
+ * @cleanup 試験用リポジトリを回収する。
+ * @boundary 実行モデルの保存と同じ受付ロック。実Dockerや既存保持物を操作しない。
+ */
+test("完了した修復の退避記録は完了時刻から保持日数を過ぎた後だけ整理する", async (t) => {
+  const f = createRepairCompletionFixture(t, "retain");
+  const before = f.read();
+  assert.ok(before.status === "observed");
+  const completed = f.save(before.version);
+  assert.ok(completed.status === "saved" && completed.completedAt);
+  const other = f.newRepair("f".repeat(64));
+  assert.equal(other.create().status, "saved");
+  const archived = fs.readFileSync(f.archive);
+  const current = fs.readFileSync(f.file);
+  const retentionDays = 3;
+  const expires =
+    Date.parse(completed.completedAt) + retentionDays * 86_400_000;
+  const target = {
+    directory: f.access.root.directory,
+    binding: f.body.binding,
+    isCurrent: () => true,
+    retentionDays,
+  };
+  const sweep = (now: number, days: number | null = retentionDays) =>
+    retireCompletedWorkRecords({ ...target, retentionDays: days }, now);
+  const unrelated = path.join(
+    path.dirname(f.archive),
+    `docker-repair.${"a".repeat(64)}.json`,
+  );
+  const unrelatedBytes = encodeRecord({ binding: f.body.binding });
+  fs.writeFileSync(unrelated, unrelatedBytes);
+  const retainedAll = () => {
+    assert.deepEqual(fs.readFileSync(f.archive), archived);
+    assert.deepEqual(fs.readFileSync(f.file), current);
+    assert.deepEqual(fs.readFileSync(unrelated), unrelatedBytes);
+  };
+
+  assert.deepEqual(await sweep(expires - 1), {
+    status: "completed",
+    retired: 0,
+    unresolvedLocks: [],
+  });
+  retainedAll();
+  assert.deepEqual(await sweep(expires, null), {
+    status: "skipped",
+    retired: 0,
+    unresolvedLocks: [],
+  });
+  retainedAll();
+  // 日数が短いほど早く期限に達し、長い日数では残る。
+  assert.equal((await sweep(expires, retentionDays + 1)).retired, 0);
+  retainedAll();
+  const busy = acquireWorkLock(
+    { binding: f.body.binding, lockDirectory: f.lock },
+    scopeName("docker-admission", "repository"),
+  );
+  assert.equal(busy.status, "acquired");
+  try {
+    assert.equal((await sweep(expires)).retired, 0);
+    retainedAll();
+  } finally {
+    assert.equal(busy.lock.release(), true);
+  }
+  // 別名の付いた実体は途中の退避と区別できないため消さない。
+  const peer = `${f.archive}.fixture-peer`;
+  fs.linkSync(f.archive, peer);
+  try {
+    assert.equal((await sweep(expires)).retired, 0);
+    retainedAll();
+  } finally {
+    fs.unlinkSync(peer);
+  }
+
+  assert.deepEqual(await sweep(expires), {
+    status: "completed",
+    retired: 1,
+    unresolvedLocks: [],
+  });
+  assert.equal(fs.existsSync(f.archive), false);
+  assert.deepEqual(fs.readFileSync(f.file), current);
+  assert.deepEqual(fs.readFileSync(unrelated), unrelatedBytes);
+  // 元の回復参照は不存在で閉じ、現行の修復は変わらない。
+  assert.deepEqual(f.read(), { status: "missing" });
+  assert.deepEqual(f.publicRead(), { status: "missing" });
+  assert.deepEqual(
+    resumeWorkDockerRepair(f.access, f.id, confirmRepairFixtureOwner),
+    { status: "missing" },
+  );
+  assert.equal(other.observe().status, "recorded");
+  assert.equal((await sweep(expires + 1)).retired, 0);
+  assert.deepEqual(fs.readdirSync(f.lock), []);
+});
+
+/**
+ * 現行の修復記録と競合する退避記録、所属を照合できない退避記録を期限で消さないことを確認する。
+ * @trace PRL-IT-013
+ * @precondition 完了した修復の退避先を、退避の前に同じ本文の別実体として作り、現行記録と同じnonceの退避を残す。
+ * @stimulus 保持期間を過ぎた時刻で整理を呼ぶ。次に現行記録を外して照合できない途中版を置き、最後に途中版も外して呼ぶ。
+ * @observation 退避記録・現行記録の本文と有無、整理の結果、ロックの残存。
+ * @oracle 同じnonceの現行記録がある間と、現行記録・途中版を照合できない間は、退避記録を残してunconfirmedとする。
+ *   競合も所属不明もなくなった退避記録だけを期限後に消す。ロックを残さない。
+ * @cleanup 試験用リポジトリを回収する。
+ * @boundary 実行モデルの保存と同じ受付ロック。実Dockerや既存保持物を操作しない。
+ */
+test("現行記録と同じnonceの別実体や所属不明の退避記録は期限後も整理しない", async (t) => {
+  const f = createRepairCompletionFixture(t, "normal");
+  const initial = f.read();
+  assert.ok(initial.status === "observed");
+  const completed = f.save(initial.version);
+  assert.ok(completed.status === "saved" && completed.completedAt);
+  const original = fs.readFileSync(f.file);
+  // 退避の前に、同じnonce・同じ本文の別実体を退避名で置く（競合）。
+  fs.writeFileSync(f.archive, original, { flag: "wx" });
+  const retentionDays = 3;
+  const expires =
+    Date.parse(completed.completedAt) + retentionDays * 86_400_000;
+  const sweep = () =>
+    retireCompletedWorkRecords(
+      {
+        directory: f.access.root.directory,
+        binding: f.body.binding,
+        isCurrent: () => true,
+        retentionDays,
+      },
+      expires,
+    );
+  const retained = {
+    status: "unconfirmed",
+    retired: 0,
+    unresolvedLocks: [],
+  } as const;
+
+  assert.deepEqual(await sweep(), retained);
+  for (const name of [f.file, f.archive])
+    assert.deepEqual(fs.readFileSync(name), original);
+  assert.notEqual(
+    fs.lstatSync(f.file, { bigint: true }).ino,
+    fs.lstatSync(f.archive, { bigint: true }).ino,
+  );
+
+  // 現行記録がなくても、照合できない途中版が残る間は所属不明として残す。
+  fs.unlinkSync(f.file);
+  fs.writeFileSync(f.pending, "{", { flag: "wx" });
+  assert.deepEqual(await sweep(), retained);
+  assert.deepEqual(fs.readFileSync(f.archive), original);
+
+  fs.unlinkSync(f.pending);
+  assert.deepEqual(await sweep(), {
+    status: "completed",
+    retired: 1,
+    unresolvedLocks: [],
+  });
+  assert.equal(fs.existsSync(f.archive), false);
   assert.deepEqual(fs.readdirSync(f.lock), []);
 });
 

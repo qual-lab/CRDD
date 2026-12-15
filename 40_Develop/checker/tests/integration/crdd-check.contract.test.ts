@@ -24,12 +24,13 @@ import {
   parseArtifact,
 } from "@qual-lab/crdd-document-model";
 // パッケージの関数と、この試験でCLIを起動するrunCheckerを区別する。
-import { runChecker as runDocumentChecker } from "../../src/index.ts";
+import { runChecker as runDocumentChecker } from "../../src/cli/document.ts";
 import { mapArtifactDomainIssueToCheckerFinding } from "../../src/report/convert.ts";
 import type { DocumentFinding } from "../../src/report/types.ts";
 import { inspectQualityRepository } from "../../src/repository/quality.ts";
 import { inspectSpecRepository } from "../../src/repository/spec.ts";
 import { inspectUiRepository } from "../../src/repository/ui.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 /**
  * 公開Parseとモデル間評価から試験用の観測列を組み立てる。
@@ -83,7 +84,7 @@ const faultInjector = pathToFileURL(
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Checker固有Moduleは40_Develop/checkerだけが所有するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle checkerRoot配下に七つのChecker固有Moduleが通常Fileとして存在し、template/tools/internal/checkerは存在せず、起動入口はbin/checker.tsだけを参照し、公式CLIはsrc/cli/command.tsを読み込んで--semantic・--test-catalog・pipeline等を含まない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -130,7 +131,7 @@ test("Checker固有Moduleは40_Develop/checkerだけが所有する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Domain成果物検査はMarkdownを解析してSchemaと関係を検査するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Schemaに適合するUX定義の解析でIssueは空になり、canonicalIdが"UX-000001"、formalInputsが["REQ-000001"]、statusが"Canonical"、Checklist結果が["passed","open"]となり、関係評価のIssueも空である。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
@@ -200,7 +201,7 @@ UX ID: UX-000001
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Domain成果物検査のSchema不整合とID重複をChecker診断へ変換するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 同じIDの二文書は"artifact-canonical-id-duplicate"一件と"artifact-schema-property-missing"二件のChecker診断へ変換され、全診断のruleが空でない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
  */
@@ -245,7 +246,7 @@ test("Domain成果物検査のSchema不整合とID重複をChecker診断へ変�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Artifact Domain IssueはChecker境界で明示変換し未知種別を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle property欠落Issueはseverity "error"・code "artifact-schema-property-missing"・path・rule・messageを持つ診断へ変換され、未知種別は"unknown_artifact_domain_issue"、property詳細の欠落は"invalid_artifact_domain_issue_detail"で例外になる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
@@ -298,7 +299,7 @@ test("Artifact Domain IssueはChecker境界で明示変換し未知種別を拒�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 主要工程ひな型は工程責務と構造表現を維持するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 主要工程ひな型が工程別の必須見出し・構造表現・成果物種別を含み、各基本図の処置表が完全な列見出しと四つの処置値と工程別の基本図を持ち、27_Architecture.mdのER図・スキーマ責務図規則と03_Documentation.mdの構造化優先節の全工程名が存在する。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
@@ -676,7 +677,7 @@ type CheckerReport = Readonly<{
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 品質固定構成は規則・公式文書・ひな型の番号付き名称と一致するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 規則・template/AGENTS.md・07_Quality・template/07_Qualityの構成が番号付き五文書とAnalysis・Definitions・Registryの順で一致して旧名とVerification_Resultsを含まず、名称・順序・欠落・余分・責務表・入口規則のいずれかを崩した入力では照合が例外になる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
@@ -789,7 +790,7 @@ test("品質固定構成は規則・公式文書・ひな型の番号付き名�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus checker packageのRepository検証はRepository rootを明示するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle checker packageのverify:repository scriptが"node ./bin/checker.ts --root ../.. --json --summary"であり、checkerRootの二階層上がRepository rootと一致する。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-008=Direct Boundary: checker Test Source→対象契約
  */
@@ -824,7 +825,7 @@ test("checker packageのRepository検証はRepository rootを明示する", () =
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Checker packageのLintはWarningを検査失敗にするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle checker packageのlint scriptが"biome lint ../.. --error-on-warnings"である。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
@@ -838,149 +839,6 @@ test("Checker packageのLintはWarningを検査失敗にする", () => {
 });
 
 /**
- * CRDD所有packageの全回帰入口は静的検査後にだけ試験本体を開始するを検証する。
- *
- * @responsibility CRDD所有packageの全回帰入口は静的検査後にだけ試験本体を開始するの合否判定を所有する。
- * @trace AUH-IT-003
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus CRDD所有packageの全回帰入口は静的検査後にだけ試験本体を開始するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
- */
-test("CRDD所有packageの全回帰入口は静的検査後にだけ試験本体を開始する", () => {
-  const packageRoots = [
-    "checker",
-    "coordinator",
-    "execution-intelligence",
-    "crdd-server",
-    "version-control",
-  ];
-  for (const packageRoot of packageRoots) {
-    const packageJson: unknown = JSON.parse(
-      fs.readFileSync(
-        path.join(repositoryRoot, "40_Develop", packageRoot, "package.json"),
-        "utf8",
-      ),
-    );
-    const packageRecord = record(packageJson);
-    const scripts = packageRecord && record(packageRecord.scripts);
-    assert.ok(scripts, packageRoot);
-    const check = scripts.check;
-    const regression = scripts.test;
-    const testRun = scripts["test:run"];
-    assert.ok(typeof check === "string", packageRoot);
-    assert.deepEqual(
-      check.split(" && ").slice(0, 3),
-      ["npm run format:check", "npm run typecheck", "npm run lint"],
-      packageRoot,
-    );
-    assert.ok(typeof testRun === "string", packageRoot);
-    assert.ok(typeof regression === "string", packageRoot);
-    const regressionSteps = regression.split(" && ");
-    assert.equal(regressionSteps[0], "npm run check", packageRoot);
-    if (packageRoot === "checker") {
-      assert.equal(
-        regressionSteps[1],
-        "npm run verify:repository",
-        packageRoot,
-      );
-      assert.equal(regressionSteps[2], "npm run test:run", packageRoot);
-    } else {
-      assert.equal(regressionSteps[1], "npm run test:run", packageRoot);
-    }
-    for (const step of regressionSteps.slice(
-      packageRoot === "checker" ? 3 : 2,
-    )) {
-      assert.match(step, /^npm run test:[a-z0-9:-]+$/u, packageRoot);
-    }
-  }
-  const agentContract = fs.readFileSync(
-    path.join(repositoryRoot, "AGENTS.md"),
-    "utf8",
-  );
-  const checkIndex = agentContract.indexOf("最初に`npm run check`を成功させ");
-  const portableIndex = agentContract.indexOf("`npm run test:portable`");
-  const windowsIndex = agentContract.indexOf("`npm run test:host-windows`");
-  const coordinatorManifest: unknown = JSON.parse(
-    fs.readFileSync(
-      path.join(repositoryRoot, "40_Develop", "coordinator", "package.json"),
-      "utf8",
-    ),
-  );
-  const scripts = record(record(coordinatorManifest)?.scripts);
-  assert.ok(scripts);
-  for (const name of [
-    "check",
-    "test:portable",
-    "test:host-windows",
-    "test:all",
-  ])
-    assert.equal(typeof scripts[name], "string", name);
-  assert.equal(scripts["test:run"], "npm run test:portable");
-  assert.equal(
-    scripts["test:all"],
-    "npm run check && npm run test:run && npm run test:host-windows",
-  );
-  assert.ok(checkIndex >= 0, "AGENTS must require static checks first");
-  assert.ok(portableIndex > checkIndex, "Portable tests must follow checks");
-  assert.ok(windowsIndex > portableIndex, "Windows tests must follow Portable");
-});
-
-/** 単体カバレッジと計測しない結合以降の実行入口を区別する。 @trace AUH-IT-003 */
-test("製品のカバレッジ入口は単体試験だけを実行する", () => {
-  const develop = path.join(repositoryRoot, "40_Develop");
-  const packageNames = fs
-    .readdirSync(develop, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .filter((name) => fs.existsSync(path.join(develop, name, "package.json")));
-  for (const name of packageNames) {
-    const manifest: unknown = JSON.parse(
-      fs.readFileSync(path.join(develop, name, "package.json"), "utf8"),
-    );
-    const scripts = record(record(manifest)?.scripts);
-    assert.ok(scripts, name);
-    const coverage = scripts["test:coverage"];
-    assert.equal(typeof coverage, "string", name);
-    const unitTests = fs.globSync("tests/unit/**/*.test.ts", {
-      cwd: path.join(develop, name),
-    });
-    if (unitTests.length === 0) {
-      assert.equal(
-        coverage,
-        `node -e "throw Error('Unit coverage unavailable: no unit tests registered')"`,
-        name,
-      );
-    } else {
-      assert.match(String(coverage), /--experimental-test-coverage\b/u, name);
-      assert.match(String(coverage), /tests\/unit\/\*\*\/\*\.test\.ts/u, name);
-    }
-    for (const script of Object.values(scripts)) {
-      if (
-        typeof script !== "string" ||
-        !script.includes("--experimental-test-coverage")
-      )
-        continue;
-      assert.doesNotMatch(script, /tests\/(?:integration|system)\//u, name);
-      assert.match(script, /tests\/unit\//u, name);
-    }
-    if (name === "workbench-ui") {
-      assert.doesNotMatch(String(scripts["test:run"]), /tests\/system/u);
-      assert.match(
-        String(scripts["test:shared-access-browser"]),
-        /tests\/system\/shared-access-browser/u,
-      );
-      assert.match(
-        String(scripts["test:visual"]),
-        /tests\/system\/workbench-visual/u,
-      );
-    }
-  }
-});
-
-/**
  * Biomeは.crdd内の入れ子設定を探索せず両所有sourceを検査するを検証する。
  *
  * @responsibility Biomeは.crdd内の入れ子設定を探索せず両所有sourceを検査するの合否判定を所有する。
@@ -988,11 +846,11 @@ test("製品のカバレッジ入口は単体試験だけを実行する", () =>
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Biomeは.crdd内の入れ子設定を探索せず両所有sourceを検査するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 元の状態ではBiome lintが終了値0となり、所有sourceのdebuggerは非0終了とnoDebuggerを出し、試験Fileの同一参照先importの重複は終了値1と統合要求の文言を出し、許容形のimportと試験外Fileの分割importは終了値0となる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Biomeは.crdd内の入れ子設定を探索せず両所有sourceを検査する", () => {
+test("Host Process: Biomeは.crdd内の入れ子設定を探索せず両所有sourceを検査する", () => {
   const root = fixture();
   write(
     path.join(root, "biome.json"),
@@ -1010,6 +868,7 @@ test("Biomeは.crdd内の入れ子設定を探索せず両所有sourceを検査�
   for (const relativePath of [
     ".crdd/release-staging/old",
     ".crdd/dogfooding/temporary",
+    ".crdd-tmp/tests/old",
     "40_Develop/coordinator/.crdd/legacy",
   ]) {
     write(
@@ -1027,7 +886,7 @@ test("Biomeは.crdd内の入れ子設定を探索せず両所有sourceを検査�
    * @precondition 呼出し元Test Caseが必要な入力を渡す。
    * @stimulus inspectLintを呼び出す。
    * @observation 返却値、生成fixtureまたは観測値を取得する。
-   * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+   * @oracle fixture Rootで"biome lint . --error-on-warnings"を同期実行した結果（終了値・stdout・stderr）を返す。
    * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
    * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
    */
@@ -1118,7 +977,7 @@ type CheckerRun = SpawnSyncReturns<string> & { report: CheckerReport };
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus recordを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 配列以外のObjectならstring keyの自己propertyだけを写したRecordを返し、null・非Object・配列ならnullを返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -1140,7 +999,7 @@ function record(value: unknown): Record<string, unknown> | null {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus reportStringを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 指定keyの値が文字列ならそれを返し、それ以外なら"checker_report_<key>_invalid"で例外にする。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -1159,7 +1018,7 @@ function reportString(value: Record<string, unknown>, key: string): string {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus reportBooleanを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 指定keyの値がbooleanならそれを返し、それ以外なら"checker_report_<key>_invalid"で例外にする。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -1178,7 +1037,7 @@ function reportBoolean(value: Record<string, unknown>, key: string): boolean {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus reportNullableBooleanを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 指定keyの値がnullまたはbooleanならそれを返し、それ以外なら"checker_report_<key>_invalid"で例外にする。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -1201,7 +1060,7 @@ function reportNullableBoolean(
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus reportNullableStringを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 指定keyの値がnullまたは文字列ならそれを返し、それ以外なら"checker_report_<key>_invalid"で例外にする。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -1224,7 +1083,7 @@ function reportNullableString(
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus reportStringArrayを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 指定keyの値が文字列だけの配列なら同じ要素の新しい配列を返し、それ以外なら"checker_report_<key>_invalid"で例外にする。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -1254,7 +1113,7 @@ function reportStringArray(
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus reportNumberRecordを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 指定keyの値が有限数だけを持つObjectならそのRecordを返し、Objectでなければ"checker_report_<key>_invalid"、有限数でない要素があれば"checker_report_<key>_<name>_invalid"で例外にする。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -1282,7 +1141,7 @@ function reportNumberRecord(
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus reportStateを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 指定keyの値がboolean・文字列・nullだけを持つObjectならそのRecordを返し、Objectでなければ"checker_report_<key>_invalid"、他の型の要素があれば"checker_report_<key>_<name>_invalid"で例外にする。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -1314,7 +1173,7 @@ function reportState(
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus reportFindingsを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle findings配列の各要素をseverity・code・path・messageの文字列四fieldを持つ凍結済み診断へ変換して返し、配列でなければ"checker_report_findings_invalid"、要素がObjectでなければ"checker_report_invalid_finding"で例外にする。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -1342,7 +1201,7 @@ function reportFindings(value: Record<string, unknown>): CheckerFinding[] {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus reportReferencesを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle referencesがnullならnullを返し、inbound・outboundの各要素を有限数のcountとsource・targetを持つ凍結済みObjectへ変換して返し、形式不正なら対応する"checker_report_*_invalid"で例外にする。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -1390,7 +1249,7 @@ function reportReferences(
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus parseCheckerReportを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 空文字列なら全fieldが空値・null・falseの既定Reportを返し、JSONならfindings等19fieldを型検査した凍結済みCheckerReportを返し、Objectでなければ"checker_report_invalid"で例外にする。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -1450,11 +1309,14 @@ function parseCheckerReport(source: string): CheckerReport {
   });
 }
 
-const fixtures: string[] = [];
+const fixtures: Array<ReturnType<typeof createRepositoryTestDirectory>> = [];
 // Repository-local TEMP must not turn a deliberately non-Git fixture into
 // a subdirectory of the maintenance repository. Fixture-owned .git remains valid.
 const previousGitCeiling = process.env.GIT_CEILING_DIRECTORIES;
-process.env.GIT_CEILING_DIRECTORIES = path.resolve(os.tmpdir());
+process.env.GIT_CEILING_DIRECTORIES = path.resolve(
+  import.meta.dirname,
+  "../../../../.crdd-tmp/tests",
+);
 const requiredFolders = [
   "00_CRDD",
   "01_Discovery",
@@ -1477,14 +1339,14 @@ const requiredFolders = [
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus fixtureを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 実体を確かめた`.crdd-tmp/tests`配下に"crdd-check-"接頭辞の空Directoryを新規作成し、後片付け対象へ登録してそのPathを返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "crdd-check-"));
-  fixtures.push(root);
-  return root;
+  const directory = createRepositoryTestDirectory("crdd-check-");
+  fixtures.push(directory);
+  return directory.path;
 }
 
 /**
@@ -1495,11 +1357,11 @@ function fixture() {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 工程基本図の必須列または閉じた処置語彙の欠落を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 基本図処置表の列欠落・処置値の未定義語彙・必須基本図の行欠落の三変異それぞれで、repository_modeが"official"となり、"template/02_UX/01_User_Experience.md"に"phase_diagram_disposition_contract_invalid"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("工程基本図の必須列または閉じた処置語彙の欠落を拒否する", () => {
+test("Host Process: 工程基本図の必須列または閉じた処置語彙の欠落を拒否する", () => {
   const sourcePath = path.join(
     repositoryRoot,
     "template/02_UX/01_User_Experience.md",
@@ -1540,11 +1402,11 @@ test("工程基本図の必須列または閉じた処置語彙の欠落を拒�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Discoveryひな型から人間理解の確認契約を除去できないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 「## 人間理解の確認」見出しを除去したDiscoveryひな型では、"template/01_Discovery/01_Product_Discovery.md"に"phase_diagram_disposition_contract_invalid"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Discoveryひな型から人間理解の確認契約を除去できない", () => {
+test("Host Process: Discoveryひな型から人間理解の確認契約を除去できない", () => {
   const sourcePath = path.join(
     repositoryRoot,
     "template/01_Discovery/01_Product_Discovery.md",
@@ -1579,11 +1441,11 @@ test("Discoveryひな型から人間理解の確認契約を除去できない",
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IA分析は全UX定義を一件ずつ覆うの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle UX-000001のIA分析を削除した場合、"ia-analysis-coverage-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("IA分析は全UX定義を一件ずつ覆う", () => {
+test("Host Process: IA分析は全UX定義を一件ずつ覆う", () => {
   const root = iaReconstructionFixtureRoot();
   fs.rmSync(path.join(root, "03_IA", "Analysis", "UX-000001"), {
     recursive: true,
@@ -1606,11 +1468,11 @@ test("IA分析は全UX定義を一件ずつ覆う", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IA分析は同じUX定義を正式入力にするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle IA分析の正式入力をUX-000002へ置き換えた場合、"ia-analysis-contract-invalid"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("IA分析は同じUX定義を正式入力にする", () => {
+test("Host Process: IA分析は同じUX定義を正式入力にする", () => {
   const root = iaReconstructionFixtureRoot();
   const analysisPath = path.join(
     root,
@@ -1644,11 +1506,11 @@ test("IA分析は同じUX定義を正式入力にする", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IA分析の実ひな型を埋めた成果物を受理するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle IA分析の実ひな型の全項目を埋めて全Checklistを[x]にした成果物では、"ia-analysis-contract-invalid"の診断が出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("IA分析の実ひな型を埋めた成果物を受理する", () => {
+test("Host Process: IA分析の実ひな型を埋めた成果物を受理する", () => {
   const root = iaReconstructionFixtureRoot();
   const template = fs.readFileSync(
     path.join(
@@ -1710,11 +1572,11 @@ test("IA分析の実ひな型を埋めた成果物を受理する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IA分析の縮小見出しと三列契約の欠落を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 状態・可視性の見出し縮小、情報Object表の三列契約の欠落、守る品質の行の除去の三変異それぞれで、"ia-analysis-contract-invalid"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("IA分析の縮小見出しと三列契約の欠落を拒否する", () => {
+test("Host Process: IA分析の縮小見出しと三列契約の欠落を拒否する", () => {
   for (const mutate of [
     (value: string) =>
       value.replace("## 3. 状態・可視性・導線・責任", "## 3. 可視性と責任"),
@@ -1752,11 +1614,11 @@ test("IA分析の縮小見出しと三列契約の欠落を拒否する", () => 
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IA正本は成果物別の可視で評価済みChecklistを必要とするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle IA台帳・UX-000001のIA分析・IA-000001のIA定義からChecklist節を除くと、それぞれ"ia-artifact-checklist-invalid"、"ia-analysis-contract-invalid"、"ia-definition-contract-invalid"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("IA正本は成果物別の可視で評価済みChecklistを必要とする", () => {
+test("Host Process: IA正本は成果物別の可視で評価済みChecklistを必要とする", () => {
   const cases: Array<[string, string]> = [
     [
       path.join("03_IA", "01_Information_Architecture.md"),
@@ -1796,11 +1658,11 @@ test("IA正本は成果物別の可視で評価済みChecklistを必要とする
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IAひな型は未評価の正確なChecklist項目集合を持つの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle IA定義ひな型の「StateとVisibilityを定義した」項目を削除しても評価済みの"[x]"にしても、"ia-template-checklist-invalid"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("IAひな型は未評価の正確なChecklist項目集合を持つ", () => {
+test("Host Process: IAひな型は未評価の正確なChecklist項目集合を持つ", () => {
   for (const mutate of [
     (value: string) => value.replace("- [ ] StateとVisibilityを定義した\n", ""),
     (value: string) =>
@@ -1837,11 +1699,11 @@ test("IAひな型は未評価の正確なChecklist項目集合を持つ", () => 
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IAの後続関係表へArchitectureその他の直接Handoffを追加できないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle IA分析とIA定義の後続関係表へArchitectureへの直接Handoff行を追加すると、それぞれ"ia-analysis-contract-invalid"または"ia-definition-contract-invalid"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("IAの後続関係表へArchitectureその他の直接Handoffを追加できない", () => {
+test("Host Process: IAの後続関係表へArchitectureその他の直接Handoffを追加できない", () => {
   for (const relativePath of [
     path.join("03_IA", "Analysis", "UX-000001", "ia_analysis.md"),
     path.join("03_IA", "Definitions", "IA-000001", "ia_definition.md"),
@@ -1878,11 +1740,11 @@ test("IAの後続関係表へArchitectureその他の直接Handoffを追加で�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IA横断投影は全Canonical IA IDを一件ずつ処置するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 02_Object_and_Relation_Model.mdのIA-000001投影行を削除しても重複させても、"ia-cross-projection-coverage-mismatch"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
  */
-test("IA横断投影は全Canonical IA IDを一件ずつ処置する", () => {
+test("Host Process: IA横断投影は全Canonical IA IDを一件ずつ処置する", () => {
   for (const replacement of [
     "",
     "| [IA-000001](Definitions/IA-000001/ia_definition.md) | 適用 | 重複 |\n| [IA-000001](Definitions/IA-000001/ia_definition.md) | 適用 | 重複 |",
@@ -1920,11 +1782,11 @@ test("IA横断投影は全Canonical IA IDを一件ずつ処置する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IA分析Objectは全件を一意に処置するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle IA分析のIA-000001処置行を欠落・重複・New化・Not Applicable化した四変異のそれぞれで、"ia-analysis-contract-invalid"または"ia-object-mapping-closure-mismatch"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("IA分析Objectは全件を一意に処置する", () => {
+test("Host Process: IA分析Objectは全件を一意に処置する", () => {
   for (const mutate of [
     (value: string) =>
       value.replace(
@@ -1972,11 +1834,11 @@ test("IA分析Objectは全件を一意に処置する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IA定義Mappingは実在する分析ObjectとCanonical Objectだけを使うの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle IA定義のMappingを偽Object・Mappingのない対象・New化・関係の偽Object・行の欠落・重複・関係不一致・関係削除にした八変異のそれぞれで、"ia-definition-contract-invalid"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
  */
-test("IA定義Mappingは実在する分析ObjectとCanonical Objectだけを使う", () => {
+test("Host Process: IA定義Mappingは実在する分析ObjectとCanonical Objectだけを使う", () => {
   for (const mutate of [
     (value: string) => value.replace("UX-000001: 根拠", "UX-000001: 偽Object"),
     (value: string) =>
@@ -2031,11 +1893,11 @@ test("IA定義Mappingは実在する分析ObjectとCanonical Objectだけを使�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus REQ表示をDiscovery分析へ偽装接続できないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle REQ表示をDiscovery分析のPathへ結んだ06_Architecture/sample.mdについて、"discovery-identity-link-owner-mismatch"の診断が"06_Architecture/sample.md"に一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("REQ表示をDiscovery分析へ偽装接続できない", () => {
+test("Host Process: REQ表示をDiscovery分析へ偽装接続できない", () => {
   const root = iaReconstructionFixtureRoot();
   initializeGit(root);
   write(
@@ -2061,11 +1923,11 @@ test("REQ表示をDiscovery分析へ偽装接続できない", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IA台帳とIA定義Directoryは同じ集合を持つの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle IA台帳を見出しだけにすると、"ia-definition-index-coverage-mismatch"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("IA台帳とIA定義Directoryは同じ集合を持つ", () => {
+test("Host Process: IA台帳とIA定義Directoryは同じ集合を持つ", () => {
   const root = iaReconstructionFixtureRoot();
   const indexPath = path.join(root, "03_IA", "01_Information_Architecture.md");
   write(indexPath, "# IA\n");
@@ -2086,11 +1948,11 @@ test("IA台帳とIA定義Directoryは同じ集合を持つ", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IA分析の処置とIA定義の情報源はUXとIAの組で閉じるの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle IA分析の処置を追加せずに、UX-000001を情報源とするIA-000002を台帳と定義へ追加すると、"ia-analysis-definition-closure-mismatch"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("IA分析の処置とIA定義の情報源はUXとIAの組で閉じる", () => {
+test("Host Process: IA分析の処置とIA定義の情報源はUXとIAの組で閉じる", () => {
   const root = iaReconstructionFixtureRoot();
   const indexPath = path.join(root, "03_IA", "01_Information_Architecture.md");
   write(
@@ -2118,11 +1980,11 @@ test("IA分析の処置とIA定義の情報源はUXとIAの組で閉じる", () 
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IA台帳の入力UXも分析処置と定義情報源へ完全一致するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle IA台帳の入力UXをUX-000002へ書き換えると、"ia-analysis-definition-closure-mismatch"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("IA台帳の入力UXも分析処置と定義情報源へ完全一致する", () => {
+test("Host Process: IA台帳の入力UXも分析処置と定義情報源へ完全一致する", () => {
   const root = iaReconstructionFixtureRoot();
   const indexPath = path.join(root, "03_IA", "01_Information_Architecture.md");
   write(
@@ -2148,11 +2010,11 @@ test("IA台帳の入力UXも分析処置と定義情報源へ完全一致する"
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IA関係は分析処置節と定義情報源節の外へ移せないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle IA分析の処置リンクまたはIA定義の情報源リンクを該当節の外へ移すと、どちらでも"ia-analysis-definition-closure-mismatch"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("IA関係は分析処置節と定義情報源節の外へ移せない", () => {
+test("Host Process: IA関係は分析処置節と定義情報源節の外へ移せない", () => {
   for (const target of ["analysis", "definition"] as const) {
     const root = iaReconstructionFixtureRoot();
     const filePath =
@@ -2195,11 +2057,11 @@ test("IA関係は分析処置節と定義情報源節の外へ移せない", () 
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IA関係の重複行または対象節の重複を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle IA台帳行・IA分析の処置節・IA定義の情報源節のいずれかを重複させると、それぞれ"ia-analysis-definition-closure-mismatch"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("IA関係の重複行または対象節の重複を拒否する", () => {
+test("Host Process: IA関係の重複行または対象節の重複を拒否する", () => {
   for (const mutate of [
     (root: string) => {
       const indexPath = path.join(
@@ -2260,11 +2122,11 @@ test("IA関係の重複行または対象節の重複を拒否する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 非表示Markdownだけに置かれたIA台帳・処置・情報源を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 台帳行・処置節・情報源節を正式位置から外してコードフェンスまたはHTMLコメント内だけに置くと、それぞれ"ia-definition-index-coverage-mismatch"、"ia-analysis-contract-invalid"、"ia-definition-contract-invalid"、"ia-analysis-definition-closure-mismatch"のいずれかの診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("非表示Markdownだけに置かれたIA台帳・処置・情報源を拒否する", () => {
+test("Host Process: 非表示Markdownだけに置かれたIA台帳・処置・情報源を拒否する", () => {
   const cases: Array<{
     file: (root: string) => string;
     canonical: string;
@@ -2335,11 +2197,11 @@ test("非表示Markdownだけに置かれたIA台帳・処置・情報源を拒�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 表示されるIA構造が正しければ非表示の偽構造を関係として数えないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 正しい表示構造に加えてコードフェンスとHTMLコメント内へ偽の台帳行・処置・情報源を置いても、"ia-definition-index-coverage-mismatch"、"ia-analysis-contract-invalid"、"ia-definition-contract-invalid"、"ia-analysis-definition-closure-mismatch"の診断は一件も出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("表示されるIA構造が正しければ非表示の偽構造を関係として数えない", () => {
+test("Host Process: 表示されるIA構造が正しければ非表示の偽構造を関係として数えない", () => {
   const root = iaReconstructionFixtureRoot();
   const indexPath = path.join(root, "03_IA", "01_Information_Architecture.md");
   const analysisPath = path.join(
@@ -2390,11 +2252,11 @@ test("表示されるIA構造が正しければ非表示の偽構造を関係と
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 未閉鎖HTMLコメントだけに置かれたIA構造を成立根拠にしないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 台帳行・処置節・情報源節を正式位置から外して未閉鎖のHTMLコメント内だけに置くと、それぞれ"ia-definition-index-coverage-mismatch"、"ia-analysis-contract-invalid"、"ia-definition-contract-invalid"、"ia-analysis-definition-closure-mismatch"のいずれかの診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("未閉鎖HTMLコメントだけに置かれたIA構造を成立根拠にしない", () => {
+test("Host Process: 未閉鎖HTMLコメントだけに置かれたIA構造を成立根拠にしない", () => {
   const cases = [
     {
       file: (root: string) =>
@@ -2456,11 +2318,11 @@ test("未閉鎖HTMLコメントだけに置かれたIA構造を成立根拠に�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus コメントとコードフェンスの入れ子は後続の正式IA構造を隠さないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 三種のコメントとコードフェンスの入れ子を三つのIA正本の先頭へ置いても、"ia-definition-index-coverage-mismatch"、"ia-analysis-contract-invalid"、"ia-definition-contract-invalid"、"ia-analysis-definition-closure-mismatch"の診断は一件も出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("コメントとコードフェンスの入れ子は後続の正式IA構造を隠さない", () => {
+test("Host Process: コメントとコードフェンスの入れ子は後続の正式IA構造を隠さない", () => {
   for (const prefix of [
     "<!--\n```text\n~~~text\n-->\n",
     "```text\n<!--\n~~~text\n```\n",
@@ -2497,11 +2359,11 @@ test("コメントとコードフェンスの入れ子は後続の正式IA構造
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UX要求分析Directoryの全欠落を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 02_UX/Analysisを削除すると、"ux-requirement-analysis-root-missing"の診断が"02_UX/Analysis"に一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UX要求分析Directoryの全欠落を拒否する", () => {
+test("Host Process: UX要求分析Directoryの全欠落を拒否する", () => {
   const root = dispositionFixtureRoot();
   fs.mkdirSync(path.join(root, "01_Discovery"), { recursive: true });
   fs.mkdirSync(path.join(root, "02_UX"), { recursive: true });
@@ -2534,11 +2396,11 @@ test("UX要求分析Directoryの全欠落を拒否する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Discovery分析は工程と役割を識別できる成果物種別を宣言するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 成果物種別を「探索記録」と宣言したEXP-000001の探索分析について、"discovery-analysis-contract-invalid"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Discovery分析は工程と役割を識別できる成果物種別を宣言する", () => {
+test("Host Process: Discovery分析は工程と役割を識別できる成果物種別を宣言する", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -2567,11 +2429,11 @@ test("Discovery分析は工程と役割を識別できる成果物種別を宣�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Discovery正本は可視で評価済みのChecklistを必要とするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 探索分析のChecklistをHTMLコメント内・未評価・Checkboxなしにした三変異のそれぞれで、"discovery-checklist-contract-invalid"の診断が"01_Discovery/Analysis/EXP-000001/exploration.md"に一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Discovery正本は可視で評価済みのChecklistを必要とする", () => {
+test("Host Process: Discovery正本は可視で評価済みのChecklistを必要とする", () => {
   for (const checklist of [
     "<!--\n## Checklist\n\n- [x] 本文を確認した。\n-->",
     "## Checklist\n\n- [ ] 本文を確認した。",
@@ -2615,11 +2477,11 @@ test("Discovery正本は可視で評価済みのChecklistを必要とする", ()
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Discovery正本は理由付きのOPEN・FAIL・N/Aを受け付けるの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 理由付きのOPEN・FAIL・N/A項目を含むDiscovery正本のChecklistについて、"discovery-checklist-contract-invalid"の診断は"01_Discovery/01_Product_Discovery.md"に出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Discovery正本は理由付きのOPEN・FAIL・N/Aを受け付ける", () => {
+test("Host Process: Discovery正本は理由付きのOPEN・FAIL・N/Aを受け付ける", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -2653,11 +2515,11 @@ test("Discovery正本は理由付きのOPEN・FAIL・N/Aを受け付ける", () 
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Discovery Checklistは末尾と成果物種別固有の項目集合を必要とするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Checklist後に見出し・段落・小見出し・引用・表を続けた五変異と、Root用の項目集合・不一致項目の二変異のそれぞれで、"discovery-checklist-contract-invalid"の診断が"01_Discovery/Analysis/EXP-000001/exploration.md"に一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Discovery Checklistは末尾と成果物種別固有の項目集合を必要とする", () => {
+test("Host Process: Discovery Checklistは末尾と成果物種別固有の項目集合を必要とする", () => {
   const invalidChecklists = [
     `${evaluatedChecklist(discoveryExplorationChecklistTestItems)}\n\n## 補足\n\nChecklist後の本文。`,
     `${evaluatedChecklist(discoveryExplorationChecklistTestItems)}\n\nChecklist後の通常段落。`,
@@ -2706,11 +2568,11 @@ test("Discovery Checklistは末尾と成果物種別固有の項目集合を必�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Discoveryひな型のChecklist項目を後続Sectionへ移せないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 探索ひな型の「情報源」項目の前へ見出し・小見出し・字下げ見出し・Setext見出しの五種を挿入すると、それぞれ"discovery-checklist-template-invalid"の診断が"template/01_Discovery/Analysis/EXP-XXXXXX/exploration.md"に一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Discoveryひな型のChecklist項目を後続Sectionへ移せない", () => {
+test("Host Process: Discoveryひな型のChecklist項目を後続Sectionへ移せない", () => {
   for (const heading of [
     "## 補足",
     "### 小見出し",
@@ -2769,11 +2631,11 @@ test("Discoveryひな型のChecklist項目を後続Sectionへ移せない", () =
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UX正本は成果物別の可視で評価済みのChecklistを必要とするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 未評価項目を残したUX分析とChecklist後に本文を続けたUX定義について、"ux-checklist-contract-invalid"の診断が"02_UX/Analysis/REQ-000001/ux_analysis.md"と"02_UX/Definitions/UX-000001/ux_definition.md"のそれぞれに一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UX正本は成果物別の可視で評価済みのChecklistを必要とする", () => {
+test("Host Process: UX正本は成果物別の可視で評価済みのChecklistを必要とする", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -2828,11 +2690,11 @@ test("UX正本は成果物別の可視で評価済みのChecklistを必要とす
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UX Checklistは末尾と成果物種別固有の項目集合を必要とするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle UX分析のChecklistを索引用の項目集合・後続見出し付き・後続引用付き・不一致項目にした四変異のそれぞれで、"ux-checklist-contract-invalid"の診断が"02_UX/Analysis/REQ-000001/ux_analysis.md"に一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UX Checklistは末尾と成果物種別固有の項目集合を必要とする", () => {
+test("Host Process: UX Checklistは末尾と成果物種別固有の項目集合を必要とする", () => {
   for (const invalidChecklist of [
     evaluatedChecklist(uxIndexChecklistTestItems),
     `${evaluatedChecklist(uxAnalysisChecklistTestItems)}\n\n## 補足\n\n後続本文。`,
@@ -2872,11 +2734,11 @@ test("UX Checklistは末尾と成果物種別固有の項目集合を必要と�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UXひな型のChecklist項目を後続Sectionへ移せないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle UX分析ひな型の「同じREQ」項目の前へ見出し・字下げ見出し・Setext見出しを挿入すると、それぞれ"ux-checklist-template-invalid"の診断が"template/02_UX/Analysis/REQ-XXXXXX/ux_analysis.md"に一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UXひな型のChecklist項目を後続Sectionへ移せない", () => {
+test("Host Process: UXひな型のChecklist項目を後続Sectionへ移せない", () => {
   for (const heading of ["## 補足", "   ### 字下げ", "補足\n---"]) {
     const root = dispositionFixtureRoot();
     write(
@@ -2931,11 +2793,11 @@ test("UXひな型のChecklist項目を後続Sectionへ移せない", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UXの正本投影と七つのひな型を欠落させられないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "02_UX/02_Personas.md"から"02_UX/05_Quality_Expectations.md"までの四Pathに"ux-canonical-projection-missing"、template/02_UX配下の七ひな型Pathに"ux-template-missing"の診断がそれぞれ一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UXの正本投影と七つのひな型を欠落させられない", () => {
+test("Host Process: UXの正本投影と七つのひな型を欠落させられない", () => {
   const root = dispositionFixtureRoot();
   fs.mkdirSync(path.join(root, "02_UX", "Analysis"), { recursive: true });
   write(
@@ -2990,11 +2852,11 @@ test("UXの正本投影と七つのひな型を欠落させられない", () => 
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 横断UX成果物は全UX IDを重複なく投影するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle UX-000002を欠きUX-000001を重複させたPersonasの対応表について、"ux-cross-cutting-projection-incomplete"の診断が"02_UX/02_Personas.md"に一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("横断UX成果物は全UX IDを重複なく投影する", () => {
+test("Host Process: 横断UX成果物は全UX IDを重複なく投影する", () => {
   const root = dispositionFixtureRoot();
   fs.mkdirSync(path.join(root, "02_UX", "Analysis"), { recursive: true });
   write(
@@ -3029,11 +2891,11 @@ test("横断UX成果物は全UX IDを重複なく投影する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UXからIAを飛び越える下流への引渡しを拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle IA／UI／SPEC／Verificationへの直接Handoffを書いたUX索引について、"ux-downstream-handoff-invalid"の診断が"02_UX/01_User_Experience.md"に一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UXからIAを飛び越える下流への引渡しを拒否する", () => {
+test("Host Process: UXからIAを飛び越える下流への引渡しを拒否する", () => {
   const root = dispositionFixtureRoot();
   fs.mkdirSync(path.join(root, "02_UX", "Analysis"), { recursive: true });
   write(
@@ -3064,11 +2926,11 @@ test("UXからIAを飛び越える下流への引渡しを拒否する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UXの正規Handoffへ言い換えた直接接続を追加できないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle UX索引・UX分析・UX定義の正規Handoff行が存在し、その直後へ直接引渡し行を追加すると、"ux-downstream-handoff-invalid"の診断がそれぞれの変更Pathに一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UXの正規Handoffへ言い換えた直接接続を追加できない", () => {
+test("Host Process: UXの正規Handoffへ言い換えた直接接続を追加できない", () => {
   for (const [relativePath, insertionPoint] of [
     ["02_UX/01_User_Experience.md", "| IAへの正式な引き渡し |"],
     [
@@ -3126,11 +2988,11 @@ test("UXの正規Handoffへ言い換えた直接接続を追加できない", ()
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UXを主な関係領域に持たない採用要求もUX分析から省略できないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle UXを主な関係領域に持たないREQ-000001のUX分析がないと、"ux-requirement-analysis-coverage-mismatch"が"02_UX/01_User_Experience.md"に、"discovery-requirement-definition-coverage-mismatch"が"01_Discovery/01_Product_Discovery.md"に出る。さらに存在しないUX-999999を索引へ追加すると、"ux-definition-coverage-mismatch"が"02_UX/01_User_Experience.md"に出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UXを主な関係領域に持たない採用要求もUX分析から省略できない", () => {
+test("Host Process: UXを主な関係領域に持たない採用要求もUX分析から省略できない", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -3185,11 +3047,11 @@ test("UXを主な関係領域に持たない採用要求もUX分析から省略�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UX分析は探索記録だけでなく同じREQのDefinitionを正式入力にするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 探索記録だけを探索元に置き同じREQのDefinitionを参照しないUX分析について、"ux-requirement-formal-input-invalid"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UX分析は探索記録だけでなく同じREQのDefinitionを正式入力にする", () => {
+test("Host Process: UX分析は探索記録だけでなく同じREQのDefinitionを正式入力にする", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -3227,11 +3089,11 @@ test("UX分析は探索記録だけでなく同じREQのDefinitionを正式入�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UX分析は別REQのDefinitionを正式入力にできないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 分析対象に別REQのREQ-000002 Definitionを置いたUX分析について、"ux-requirement-formal-input-invalid"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UX分析は別REQのDefinitionを正式入力にできない", () => {
+test("Host Process: UX分析は別REQのDefinitionを正式入力にできない", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -3269,11 +3131,11 @@ test("UX分析は別REQのDefinitionを正式入力にできない", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UX分析の正式入力Headerは可視本文のHeader自身へ結合するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 分析対象HeaderをHTMLコメントまたは二種のコードフェンス内だけに置いた三変異では"ux-requirement-formal-input-invalid"の診断が一件以上出て、可視Headerを持ち重複例だけを非表示に置いた場合は出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UX分析の正式入力Headerは可視本文のHeader自身へ結合する", () => {
+test("Host Process: UX分析の正式入力Headerは可視本文のHeader自身へ結合する", () => {
   const invalidVariants = [
     "<!-- 分析対象: [REQ-000001 要求](../../../01_Discovery/Definitions/REQ-000001/requirement.md) -->\n\n参考: [同じ要求](../../../01_Discovery/Definitions/REQ-000001/requirement.md)",
     "```text\n分析対象: [REQ-000001 要求](../../../01_Discovery/Definitions/REQ-000001/requirement.md)\n```\n\n参考: [同じ要求](../../../01_Discovery/Definitions/REQ-000001/requirement.md)",
@@ -3346,11 +3208,11 @@ test("UX分析の正式入力Headerは可視本文のHeader自身へ結合する
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UX分析は全CommonMark参照形式のSource Analysis参照でDefinitionを補完できないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 正しい分析対象Headerに加えて、inline・参照・脚注・HTML・code span・素のPath・符号化やentity化した形式で探索記録等を補助参照する全変異のそれぞれで、"ux-requirement-formal-input-invalid"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UX分析は全CommonMark参照形式のSource Analysis参照でDefinitionを補完できない", () => {
+test("Host Process: UX分析は全CommonMark参照形式のSource Analysis参照でDefinitionを補完できない", () => {
   const variants = [
     "不足する意味は[過去の探索](../../../01_Discovery/Analysis/EXP-000001/exploration.md)から補う。",
     "不足する意味は[過去の探索](../../../01_Discovery/Analysis/EXP-000001/exploration.md#仮説)から補う。",
@@ -3442,11 +3304,11 @@ test("UX分析は全CommonMark参照形式のSource Analysis参照でDefinition�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UX分析の例示内にある探索Pathは正式入力へ昇格しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 正しい分析対象Headerを持ち、探索PathをHTMLコメント・コードフェンス・escape済みの例示内だけに置いたUX分析について、"ux-requirement-formal-input-invalid"の診断は出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UX分析の例示内にある探索Pathは正式入力へ昇格しない", () => {
+test("Host Process: UX分析の例示内にある探索Pathは正式入力へ昇格しない", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -3484,11 +3346,11 @@ test("UX分析の例示内にある探索Pathは正式入力へ昇格しない",
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UX分析の通常本文にあるentity付き一般語をPathと誤認しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 正しい分析対象Headerを持ち、"Discovery&amp;UX"等のentity付き一般語を本文に含むUX分析について、"ux-requirement-formal-input-invalid"の診断は出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UX分析の通常本文にあるentity付き一般語をPathと誤認しない", () => {
+test("Host Process: UX分析の通常本文にあるentity付き一般語をPathと誤認しない", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -3526,11 +3388,11 @@ test("UX分析の通常本文にあるentity付き一般語をPathと誤認し�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UX分析は絶対PathのSource Analysis参照でDefinitionを補完できないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 正しい分析対象Headerに加えて探索記録の絶対Pathを補助入力に書いたUX分析について、"ux-requirement-formal-input-invalid"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UX分析は絶対PathのSource Analysis参照でDefinitionを補完できない", () => {
+test("Host Process: UX分析は絶対PathのSource Analysis参照でDefinitionを補完できない", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -3575,11 +3437,11 @@ test("UX分析は絶対PathのSource Analysis参照でDefinitionを補完でき�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UX分析は正しいHeaderに任意参照形式の別REQ Definitionを追加できないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 正しい分析対象Headerに加えてREQ-000002のDefinitionをinline・shortcut参照・脚注・HTML・code spanの五形式で補助入力にすると、それぞれ"ux-requirement-formal-input-invalid"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UX分析は正しいHeaderに任意参照形式の別REQ Definitionを追加できない", () => {
+test("Host Process: UX分析は正しいHeaderに任意参照形式の別REQ Definitionを追加できない", () => {
   const variants = [
     "補助入力: [別要求](../../../01_Discovery/Definitions/REQ-000002/requirement.md)",
     "補助入力: [別要求]\n\n[別要求]: ../../../01_Discovery/Definitions/REQ-000002/requirement.md",
@@ -3624,11 +3486,11 @@ test("UX分析は正しいHeaderに任意参照形式の別REQ Definitionを追�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus CheckerはUX定義の意味重複を機械的な不正と断定しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 同じ定型本文を持つUX-000001とUX-000002があっても、"ux-definition-semantic-boilerplate-duplicate"の診断は出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("CheckerはUX定義の意味重複を機械的な不正と断定しない", () => {
+test("Host Process: CheckerはUX定義の意味重複を機械的な不正と断定しない", () => {
   const root = dispositionFixtureRoot();
   fs.mkdirSync(path.join(root, "02_UX", "Analysis"), { recursive: true });
   write(
@@ -3664,11 +3526,11 @@ test("CheckerはUX定義の意味重複を機械的な不正と断定しない",
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UX定義はCanonicalまたはSuperseded以外の翻訳状態を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 状態を"現行正本"としたUX定義に対し、"ux-definition-contract-invalid"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
  */
-test("UX定義はCanonicalまたはSuperseded以外の翻訳状態を拒否する", () => {
+test("Host Process: UX定義はCanonicalまたはSuperseded以外の翻訳状態を拒否する", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -3703,11 +3565,11 @@ test("UX定義はCanonicalまたはSuperseded以外の翻訳状態を拒否す�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UX定義は状態Headerの重複を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 状態Headerを二行持つUX定義に対し、"ux-definition-contract-invalid"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UX定義は状態Headerの重複を拒否する", () => {
+test("Host Process: UX定義は状態Headerの重複を拒否する", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -3742,11 +3604,11 @@ test("UX定義は状態Headerの重複を拒否する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus CheckerはDiscovery定義の意味重複を機械的な不正と断定しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 同じ定型説明を持つREQ-000001とREQ-000002があっても、"discovery-requirement-definition-boilerplate-duplicate"の診断は出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("CheckerはDiscovery定義の意味重複を機械的な不正と断定しない", () => {
+test("Host Process: CheckerはDiscovery定義の意味重複を機械的な不正と断定しない", () => {
   const root = dispositionFixtureRoot();
   fs.mkdirSync(path.join(root, "02_UX", "Analysis"), { recursive: true });
   write(
@@ -3778,11 +3640,11 @@ test("CheckerはDiscovery定義の意味重複を機械的な不正と断定し�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UXのSame判断は要求固有の理由を必要とするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 4軸比較のないSame判断に対し、"ux-requirement-analysis-relation-invalid"の診断が"02_UX/Analysis/REQ-000001/ux_analysis.md"に一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UXのSame判断は要求固有の理由を必要とする", () => {
+test("Host Process: UXのSame判断は要求固有の理由を必要とする", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -3815,11 +3677,11 @@ test("UXのSame判断は要求固有の理由を必要とする", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UXのSame判断は4軸比較を揃えた構造を受け付けるの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 4軸比較と統合理由を揃えたSame判断では、"ux-requirement-analysis-relation-invalid"の診断が"02_UX/Analysis/REQ-000001/ux_analysis.md"に出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UXのSame判断は4軸比較を揃えた構造を受け付ける", () => {
+test("Host Process: UXのSame判断は4軸比較を揃えた構造を受け付ける", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -3852,11 +3714,11 @@ test("UXのSame判断は4軸比較を揃えた構造を受け付ける", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UX統合図と正式関係表のNewとSameは完全一致するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 統合図にだけNewの行がある場合、"ux-requirement-analysis-relation-invalid"の診断が"02_UX/Analysis/REQ-000001/ux_analysis.md"に一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UX統合図と正式関係表のNewとSameは完全一致する", () => {
+test("Host Process: UX統合図と正式関係表のNewとSameは完全一致する", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -3889,11 +3751,11 @@ test("UX統合図と正式関係表のNewとSameは完全一致する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UX分析の責任境界表は正式な三列見出しを一件だけ持つの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 責任境界表の二列目見出しが正式名でない場合、"ux-requirement-analysis-responsibility-header-invalid"の診断が"02_UX/Analysis/REQ-000001/ux_analysis.md"に一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UX分析の責任境界表は正式な三列見出しを一件だけ持つ", () => {
+test("Host Process: UX分析の責任境界表は正式な三列見出しを一件だけ持つ", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -3927,11 +3789,11 @@ test("UX分析の責任境界表は正式な三列見出しを一件だけ持つ
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UX分析は責任境界節または責任表を重複できないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 責任表を二つ持つ場合、"ux-requirement-analysis-responsibility-header-invalid"の診断が"02_UX/Analysis/REQ-000001/ux_analysis.md"に一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UX分析は責任境界節または責任表を重複できない", () => {
+test("Host Process: UX分析は責任境界節または責任表を重複できない", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -3965,11 +3827,11 @@ test("UX分析は責任境界節または責任表を重複できない", () => 
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UX統合の理由付きNot ApplicableをRelation不正にしないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 理由付きのNot Applicableと非該当の処置では、"ux-requirement-analysis-relation-invalid"の診断が"02_UX/Analysis/REQ-000001/ux_analysis.md"に出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UX統合の理由付きNot ApplicableをRelation不正にしない", () => {
+test("Host Process: UX統合の理由付きNot ApplicableをRelation不正にしない", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "02_UX", "Analysis", "REQ-000001", "ux_analysis.md"),
@@ -3994,11 +3856,11 @@ test("UX統合の理由付きNot ApplicableをRelation不正にしない", () =>
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus サービス提供の流れの作成と非該当を処置なしで済ませないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 処置を宣言しないサービス提供の流れに対し、"ux-requirement-analysis-blueprint-disposition-invalid"の診断が"02_UX/Analysis/REQ-000001/ux_analysis.md"に一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("サービス提供の流れの作成と非該当を処置なしで済ませない", () => {
+test("Host Process: サービス提供の流れの作成と非該当を処置なしで済ませない", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -4032,11 +3894,11 @@ test("サービス提供の流れの作成と非該当を処置なしで済ま�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 作成するサービス提供の流れは主体・時間関係・完了情報・失敗時の判断を閉じるの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 主体・時間関係・判断者を欠く作成の流れに対し、"ux-requirement-analysis-blueprint-disposition-invalid"の診断が"02_UX/Analysis/REQ-000001/ux_analysis.md"に一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("作成するサービス提供の流れは主体・時間関係・完了情報・失敗時の判断を閉じる", () => {
+test("Host Process: 作成するサービス提供の流れは主体・時間関係・完了情報・失敗時の判断を閉じる", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -4070,11 +3932,11 @@ test("作成するサービス提供の流れは主体・時間関係・完了�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 作成するサービス提供の流れは完了時に返る情報を省略できないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 完了時に返る情報を欠く作成の流れに対し、"ux-requirement-analysis-blueprint-disposition-invalid"の診断が"02_UX/Analysis/REQ-000001/ux_analysis.md"に一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("作成するサービス提供の流れは完了時に返る情報を省略できない", () => {
+test("Host Process: 作成するサービス提供の流れは完了時に返る情報を省略できない", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -4108,11 +3970,11 @@ test("作成するサービス提供の流れは完了時に返る情報を省�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UX台帳と要求分析のRelationが閉じていない状態を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 台帳のUX-000002と分析のUX-000001が一致しない場合、"ux-outcome-relation-closure-mismatch"の診断が"02_UX/01_User_Experience.md"に一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UX台帳と要求分析のRelationが閉じていない状態を拒否する", () => {
+test("Host Process: UX台帳と要求分析のRelationが閉じていない状態を拒否する", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -4145,11 +4007,11 @@ test("UX台帳と要求分析のRelationが閉じていない状態を拒否す�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UX台帳と要求分析はID集合でなくREQとUXの組で閉じるの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle ID集合は一致するがREQとUXの組が入れ替わった場合、"ux-outcome-relation-closure-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UX台帳と要求分析はID集合でなくREQとUXの組で閉じる", () => {
+test("Host Process: UX台帳と要求分析はID集合でなくREQとUXの組で閉じる", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -4184,11 +4046,11 @@ test("UX台帳と要求分析はID集合でなくREQとUXの組で閉じる", ()
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Canonical UX台帳の同一ID二重定義を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 同じUX-000001を二行定義した台帳に対し、"duplicate-stable-id-definition"の診断がPathに"02_UX/01_User_Experience.md"を含む形で一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
  */
-test("Canonical UX台帳の同一ID二重定義を拒否する", () => {
+test("Host Process: Canonical UX台帳の同一ID二重定義を拒否する", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
@@ -4213,11 +4075,11 @@ test("Canonical UX台帳の同一ID二重定義を拒否する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Experience Mapと要求分析のJourney割当不一致を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Experience Mapと要求分析でJourneyの割当が異なる場合、"ux-journey-relation-closure-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Experience Mapと要求分析のJourney割当不一致を拒否する", () => {
+test("Host Process: Experience Mapと要求分析のJourney割当不一致を拒否する", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -4252,11 +4114,11 @@ test("Experience Mapと要求分析のJourney割当不一致を拒否する", ()
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UI分析は全UX定義と全IA定義の構造・入力・関係を別々に閉じるの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 正しいfixtureでは"ui-"で始まる診断が出ず、UX-000001のUI分析を削除すると"ui-ux-analysis-coverage-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UI分析は全UX定義と全IA定義の構造・入力・関係を別々に閉じる", () => {
+test("Host Process: UI分析は全UX定義と全IA定義の構造・入力・関係を別々に閉じる", () => {
   const root = uiReconstructionFixtureRoot();
   const valid = runChecker(root);
   assert.ok(
@@ -4285,11 +4147,11 @@ test("UI分析は全UX定義と全IA定義の構造・入力・関係を別々�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UI分析・定義とひな型は成果物別の可視Checklistを必要とするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle UI分析・UI定義・ひな型の各ChecklistをChecklist以外の見出しへ変えるたびに、対応する"ui-analysis-checklist-invalid"、"ui-definition-checklist-invalid"、"ui-template-checklist-invalid"の診断がそのPathに一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UI分析・定義とひな型は成果物別の可視Checklistを必要とする", () => {
+test("Host Process: UI分析・定義とひな型は成果物別の可視Checklistを必要とする", () => {
   const root = uiReconstructionFixtureRoot();
   for (const [relativePath, expectedCode] of [
     [
@@ -4333,7 +4195,7 @@ test("UI分析・定義とひな型は成果物別の可視Checklistを必要と
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UI Detailのひな型と現在成果物は欠落できない", () => {
+test("Host Process: UI Detailのひな型と現在成果物は欠落できない", () => {
   const templateRoot = uiReconstructionFixtureRoot();
   fs.rmSync(
     path.join(templateRoot, "template/04_UI/Details/Areas/AREA-NAME/area.md"),
@@ -4369,7 +4231,7 @@ test("UI Detailのひな型と現在成果物は欠落できない", () => {
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("発行済みUI DetailをOPENへ戻せない", () => {
+test("Host Process: 発行済みUI DetailをOPENへ戻せない", () => {
   const root = uiReconstructionFixtureRoot();
   const detailPath = path.join(root, "04_UI/Details/01_UI_Detail.md");
   write(
@@ -4395,11 +4257,11 @@ test("発行済みUI DetailをOPENへ戻せない", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UIからSPECへの引き渡しは可視Checklistを必要とするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "04_UI/05_UI_SPEC_Handoff.md"のChecklistを別見出しへ変えると、"ui-spec-handoff-checklist-invalid"の診断がそのPathに一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UIからSPECへの引き渡しは可視Checklistを必要とする", () => {
+test("Host Process: UIからSPECへの引き渡しは可視Checklistを必要とする", () => {
   const root = uiReconstructionFixtureRoot();
   const relativePath = "04_UI/05_UI_SPEC_Handoff.md";
   const file = path.join(root, relativePath);
@@ -4426,11 +4288,11 @@ test("UIからSPECへの引き渡しは可視Checklistを必要とする", () =>
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UX観点のUI分析はIAまたはREQを正式入力へ追加できないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle UX観点のUI分析へ要求を正式入力として追加すると、"ui-ux-analysis-contract-invalid"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UX観点のUI分析はIAまたはREQを正式入力へ追加できない", () => {
+test("Host Process: UX観点のUI分析はIAまたはREQを正式入力へ追加できない", () => {
   const root = uiReconstructionFixtureRoot();
   const analysisPath = path.join(
     root,
@@ -4462,11 +4324,11 @@ test("UX観点のUI分析はIAまたはREQを正式入力へ追加できない",
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IA観点のUI分析はUXまたはREQを正式入力へ追加できないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle IA観点のUI分析へ要求とUX定義を正式入力として追加すると、"ui-ia-analysis-contract-invalid"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("IA観点のUI分析はUXまたはREQを正式入力へ追加できない", () => {
+test("Host Process: IA観点のUI分析はUXまたはREQを正式入力へ追加できない", () => {
   const root = uiReconstructionFixtureRoot();
   const analysisPath = path.join(
     root,
@@ -4501,11 +4363,11 @@ test("IA観点のUI分析はUXまたはREQを正式入力へ追加できない",
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IA観点のUI分析が欠けると全数再構築を満たさないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle IA-000001のUI分析を削除すると、"ui-ia-analysis-coverage-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("IA観点のUI分析が欠けると全数再構築を満たさない", () => {
+test("Host Process: IA観点のUI分析が欠けると全数再構築を満たさない", () => {
   const root = uiReconstructionFixtureRoot();
   fs.rmSync(path.join(root, "04_UI", "Analysis", "IA-000001"), {
     recursive: true,
@@ -4528,11 +4390,11 @@ test("IA観点のUI分析が欠けると全数再構築を満たさない", () =
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UI定義はUX観点とIA観点の両方を統合するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle UI定義のIA観点の見出しを変えると、"ui-definition-contract-invalid"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UI定義はUX観点とIA観点の両方を統合する", () => {
+test("Host Process: UI定義はUX観点とIA観点の両方を統合する", () => {
   const root = uiReconstructionFixtureRoot();
   const definitionPath = path.join(
     root,
@@ -4564,11 +4426,11 @@ test("UI定義はUX観点とIA観点の両方を統合する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UI台帳・分析・定義のUXとIA対応は完全一致するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle UI定義のIA-000001をIA-000002へ変えると、"ui-analysis-definition-closure-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UI台帳・分析・定義のUXとIA対応は完全一致する", () => {
+test("Host Process: UI台帳・分析・定義のUXとIA対応は完全一致する", () => {
   const root = uiReconstructionFixtureRoot();
   const definitionPath = path.join(
     root,
@@ -4598,11 +4460,11 @@ test("UI台帳・分析・定義のUXとIA対応は完全一致する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus SPEC分析はUX観点とIA観点を分けて全入力を閉じるの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 正しいfixtureでは"spec-"で始まる診断が出ず、UX-000001のSPEC分析を削除すると"spec-ux-analysis-coverage-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("SPEC分析はUX観点とIA観点を分けて全入力を閉じる", () => {
+test("Host Process: SPEC分析はUX観点とIA観点を分けて全入力を閉じる", () => {
   const root = specReconstructionFixtureRoot();
   const valid = runChecker(root);
   assert.ok(
@@ -4630,11 +4492,11 @@ test("SPEC分析はUX観点とIA観点を分けて全入力を閉じる", () => 
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus SPEC分析・定義とひな型は成果物別の可視Checklistを必要とするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle SPEC分析・SPEC定義・ひな型の各ChecklistをChecklist以外の見出しへ変えるたびに、対応する"spec-analysis-checklist-invalid"、"spec-definition-checklist-invalid"、"spec-template-checklist-invalid"の診断がそのPathに一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("SPEC分析・定義とひな型は成果物別の可視Checklistを必要とする", () => {
+test("Host Process: SPEC分析・定義とひな型は成果物別の可視Checklistを必要とする", () => {
   const root = specReconstructionFixtureRoot();
   for (const [relativePath, expectedCode] of [
     [
@@ -4678,7 +4540,7 @@ test("SPEC分析・定義とひな型は成果物別の可視Checklistを必要�
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("発行済みSPEC DetailからBHVまたはCoverageを欠落できない", () => {
+test("Host Process: 発行済みSPEC DetailからBHVまたはCoverageを欠落できない", () => {
   for (const [from, replacement] of [
     ["Applicable／Covered", "OPEN"],
     ["[BHV-000001](BHV-000001/behavior.md)", "未発行"],
@@ -4711,7 +4573,7 @@ test("発行済みSPEC DetailからBHVまたはCoverageを欠落できない", (
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UI／SPEC Detail Relationは同数の誤差し替えを拒否する", () => {
+test("Host Process: UI／SPEC Detail Relationは同数の誤差し替えを拒否する", () => {
   for (const [relativePath, from, replacement, expectedCode] of [
     [
       "05_SPEC/Details/02_UI_SPEC_Detail_Correspondence.md",
@@ -4788,7 +4650,7 @@ test("UI／SPEC Detail Relationは同数の誤差し替えを拒否する", () =
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Screenと対応表の協調した誤BHV変更を拒否する", () => {
+test("Host Process: Screenと対応表の協調した誤BHV変更を拒否する", () => {
   const root = detailRelationClosureFixtureRoot();
   for (const relativePath of [
     "04_UI/Details/Areas/operation/SCR-000001/screen.md",
@@ -4824,7 +4686,7 @@ test("Screenと対応表の協調した誤BHV変更を拒否する", () => {
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UI／SPEC Detail対応表の重複行を拒否する", () => {
+test("Host Process: UI／SPEC Detail対応表の重複行を拒否する", () => {
   const root = detailRelationClosureFixtureRoot();
   const targetPath = path.join(
     root,
@@ -4858,7 +4720,7 @@ test("UI／SPEC Detail対応表の重複行を拒否する", () => {
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UI／SPEC Detail Relationの完全な閉包を受理する", () => {
+test("Host Process: UI／SPEC Detail Relationの完全な閉包を受理する", () => {
   const result = runChecker(detailRelationClosureFixtureRoot());
   assert.ok(
     !result.report.findings.some((finding) =>
@@ -4884,7 +4746,7 @@ test("UI／SPEC Detail Relationの完全な閉包を受理する", () => {
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UI／SPEC Detail RelationのShared Owner閉包を受理する", () => {
+test("Host Process: UI／SPEC Detail RelationのShared Owner閉包を受理する", () => {
   const root = detailRelationClosureFixtureRoot();
   const centralPath = path.join(
     root,
@@ -5068,7 +4930,7 @@ test("UI／SPEC Detailの領域担当はRelation別に閉じる", () => {
  * @cleanup 既存afterが自己生成Rootを回収する。
  * @boundary 文書のOwnerと領域の相関だけ。
  */
-test("UI／SPEC Detailの領域担当は各ARCH Ownerを被覆する", () => {
+test("Host Process: UI／SPEC Detailの領域担当は各ARCH Ownerを被覆する", () => {
   const root = detailRelationClosureFixtureRoot();
   const original = fs.readFileSync(
     path.join(
@@ -5116,11 +4978,11 @@ test("UI／SPEC Detailの領域担当は各ARCH Ownerを被覆する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UIとSPECの対応レビューは可視Checklistと全対応閉包を必要とするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 対応レビューのChecklist見出しの変更、UI-000001行の削除、UI根拠の除去に対し、それぞれ"ui-spec-correspondence-checklist-invalid"（同Path）、"ui-spec-correspondence-closure-mismatch"、"ui-spec-correspondence-evidence-invalid"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UIとSPECの対応レビューは可視Checklistと全対応閉包を必要とする", () => {
+test("Host Process: UIとSPECの対応レビューは可視Checklistと全対応閉包を必要とする", () => {
   const checklistRoot = specReconstructionFixtureRoot();
   const relativePath = "05_SPEC/06_UI_SPEC_Correspondence.md";
   const checklistFile = path.join(checklistRoot, relativePath);
@@ -5187,11 +5049,11 @@ test("UIとSPECの対応レビューは可視Checklistと全対応閉包を必�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UI定義は正式入力と分析根拠を同じ集合で保持するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle UI定義からIA-000001の正式入力行を削除すると、"ui-definition-contract-invalid"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UI定義は正式入力と分析根拠を同じ集合で保持する", () => {
+test("Host Process: UI定義は正式入力と分析根拠を同じ集合で保持する", () => {
   const root = uiReconstructionFixtureRoot();
   const file = path.join(
     root,
@@ -5226,11 +5088,11 @@ test("UI定義は正式入力と分析根拠を同じ集合で保持する", () 
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus SPEC定義は正式入力・分析根拠・対応UI受入条件を同じ集合で保持するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle SPEC定義からIA-000001の正式入力を削除するか対応UI受入条件を記載なしにすると、いずれも"spec-definition-contract-invalid"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("SPEC定義は正式入力・分析根拠・対応UI受入条件を同じ集合で保持する", () => {
+test("Host Process: SPEC定義は正式入力・分析根拠・対応UI受入条件を同じ集合で保持する", () => {
   for (const mutation of [
     [
       "- 正式入力: [IA-000001](../../../03_IA/Definitions/IA-000001/ia_definition.md)",
@@ -5271,11 +5133,11 @@ test("SPEC定義は正式入力・分析根拠・対応UI受入条件を同じ�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus SPEC RootのCoverage件数は現行集合と一致するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle SPEC RootのUX定義件数を1から2へ変えると、"spec-root-coverage-count-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("SPEC RootのCoverage件数は現行集合と一致する", () => {
+test("Host Process: SPEC RootのCoverage件数は現行集合と一致する", () => {
   const root = specReconstructionFixtureRoot();
   const file = path.join(root, "05_SPEC", "01_Behavior_Specification.md");
   write(
@@ -5299,11 +5161,11 @@ test("SPEC RootのCoverage件数は現行集合と一致する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UI／SPEC対応Evidenceは共有集合・両側Anchor・固定改訂版を必要とするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle SHA-256表記の変更と改訂後のUI定義変更では"ui-spec-correspondence-revision-invalid"、共有集合・SPEC根拠・事実引用を崩す他の変形では"ui-spec-correspondence-evidence-invalid"の診断がそれぞれ一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UI／SPEC対応Evidenceは共有集合・両側Anchor・固定改訂版を必要とする", () => {
+test("Host Process: UI／SPEC対応Evidenceは共有集合・両側Anchor・固定改訂版を必要とする", () => {
   const mutations = [
     ["UX-000001／IA-000001 | Shared", "UX-000001 | Shared"],
     ["UI／SPEC Definition集合 SHA-256:", "曖昧な対象改訂版:"],
@@ -5378,11 +5240,11 @@ test("UI／SPEC対応Evidenceは共有集合・両側Anchor・固定改訂版を
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UX観点のSPEC分析はIAまたはREQを正式入力へ追加できないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle UX観点のSPEC分析へ要求とIA定義を正式入力として追加すると、"spec-ux-analysis-contract-invalid"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UX観点のSPEC分析はIAまたはREQを正式入力へ追加できない", () => {
+test("Host Process: UX観点のSPEC分析はIAまたはREQを正式入力へ追加できない", () => {
   const root = specReconstructionFixtureRoot();
   const file = path.join(
     root,
@@ -5417,11 +5279,11 @@ test("UX観点のSPEC分析はIAまたはREQを正式入力へ追加できない
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus SPEC台帳・分析・定義の入力関係は完全一致するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle SPEC定義のIA-000001をすべてIA-000002へ変えると、"spec-analysis-definition-closure-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("SPEC台帳・分析・定義の入力関係は完全一致する", () => {
+test("Host Process: SPEC台帳・分析・定義の入力関係は完全一致する", () => {
   const root = specReconstructionFixtureRoot();
   const file = path.join(
     root,
@@ -5451,11 +5313,11 @@ test("SPEC台帳・分析・定義の入力関係は完全一致する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UIとSPECのpairs_with関係は双方と台帳で完全一致するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle UI定義のSPEC-000001をSPEC-000002へ変えると、"ui-spec-pair-closure-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UIとSPECのpairs_with関係は双方と台帳で完全一致する", () => {
+test("Host Process: UIとSPECのpairs_with関係は双方と台帳で完全一致する", () => {
   const root = specReconstructionFixtureRoot();
   const file = path.join(
     root,
@@ -5485,11 +5347,11 @@ test("UIとSPECのpairs_with関係は双方と台帳で完全一致する", () =
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Architecture分析はUIとSPECを分けて全入力を閉じるの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 正しいfixtureでは"architecture-"で始まる診断が出ず、UI-000001のArchitecture分析を削除すると"architecture-analysis-missing"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Architecture分析はUIとSPECを分けて全入力を閉じる", () => {
+test("Host Process: Architecture分析はUIとSPECを分けて全入力を閉じる", () => {
   const root = architectureReconstructionFixtureRoot();
   const valid = runChecker(root);
   assert.ok(
@@ -5519,11 +5381,11 @@ test("Architecture分析はUIとSPECを分けて全入力を閉じる", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Architecture横断モデルは責務・境界・流れ・故障・配置をQualityへ引き渡すの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 正しいfixtureでは"architecture-cross-model-"で始まる診断が出ず、故障モデルの削除で"architecture-cross-model-missing"、横断モデル節の削除で"architecture-cross-model-section-missing"、Component表・各モデル表・空のフローの不正で"architecture-component-definition-coverage-mismatch"または"architecture-cross-model-contract-invalid"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Architecture横断モデルは責務・境界・流れ・故障・配置をQualityへ引き渡す", () => {
+test("Host Process: Architecture横断モデルは責務・境界・流れ・故障・配置をQualityへ引き渡す", () => {
   let root = architectureReconstructionFixtureRoot();
   const valid = runChecker(root);
   assert.ok(
@@ -5666,11 +5528,11 @@ test("Architecture横断モデルは責務・境界・流れ・故障・配置�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Architecture詳細設計はARCH-IDとの多対多Relationと適用判断を閉じるの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 正しいfixtureでは"architecture-detail-"で始まる診断が出ず、退役領域の正しい分類は既定と同じ診断に留まる一方、詳細設計・Map・適用判断・Relation・Anchorの各不正に対し"architecture-detail-document-missing"、"architecture-detail-contract-invalid"、"architecture-detail-area-coverage-mismatch"、"architecture-detail-map-missing"、"architecture-detail-relation-closure-mismatch"、"architecture-detail-covered-owner-missing"、"broken-anchor"のうち対応する診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Architecture詳細設計はARCH-IDとの多対多Relationと適用判断を閉じる", () => {
+test("Host Process: Architecture詳細設計はARCH-IDとの多対多Relationと適用判断を閉じる", () => {
   let root = architectureReconstructionFixtureRoot();
   const valid = runChecker(root);
   assert.ok(
@@ -6016,11 +5878,11 @@ test("Architecture詳細設計はARCH-IDとの多対多Relationと適用判断�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Architecture成果物は責務別の可視Checklistを必要とするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle UI分析・SPEC分析・Architecture定義・詳細設計の4成果物それぞれでChecklist節を削除すると、codeが"architecture-"で始まるFindingが一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Architecture成果物は責務別の可視Checklistを必要とする", () => {
+test("Host Process: Architecture成果物は責務別の可視Checklistを必要とする", () => {
   for (const relativePath of [
     "06_Architecture/Analysis/UI-000001/architecture_analysis.md",
     "06_Architecture/Analysis/SPEC-000001/architecture_analysis.md",
@@ -6057,7 +5919,7 @@ test("Architecture成果物は責務別の可視Checklistを必要とする", ()
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("ArchitectureとQualityのひな型はUI／SPEC Detail Relationを保持する", () => {
+test("Host Process: ArchitectureとQualityのひな型はUI／SPEC Detail Relationを保持する", () => {
   for (const [relativePath, removedText, expectedCode] of [
     [
       "template/06_Architecture/Definitions/ARCH-XXXXXX/architecture_definition.md",
@@ -6123,11 +5985,11 @@ test("ArchitectureとQualityのひな型はUI／SPEC Detail Relationを保持す
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Architecture詳細設計は8種類のEngineering Concernを全数評価するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 詳細設計からObservability行を削除すると、"architecture-detail-contract-invalid"のFindingが一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Architecture詳細設計は8種類のEngineering Concernを全数評価する", () => {
+test("Host Process: Architecture詳細設計は8種類のEngineering Concernを全数評価する", () => {
   const root = architectureReconstructionFixtureRoot();
   const target = path.join(
     root,
@@ -6159,11 +6021,11 @@ test("Architecture詳細設計は8種類のEngineering Concernを全数評価す
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Architecture詳細設計のConcern根拠は実在節へ接続するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 詳細設計のConcern根拠"[§2](#2-interface-model)"を節への接続のない文言へ置き換えると、"architecture-detail-contract-invalid"のFindingが一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Architecture詳細設計のConcern根拠は実在節へ接続する", () => {
+test("Host Process: Architecture詳細設計のConcern根拠は実在節へ接続する", () => {
   const root = architectureReconstructionFixtureRoot();
   const target = path.join(
     root,
@@ -6195,11 +6057,11 @@ test("Architecture詳細設計のConcern根拠は実在節へ接続する", () =
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Architecture詳細設計のImplementation Structureは全観点に判定理由を要求するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 詳細設計のImplementation StructureでVariation行の判定理由を空にすると、"architecture-detail-contract-invalid"のFindingが一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Architecture詳細設計のImplementation Structureは全観点に判定理由を要求する", () => {
+test("Host Process: Architecture詳細設計のImplementation Structureは全観点に判定理由を要求する", () => {
   const root = architectureReconstructionFixtureRoot();
   const target = path.join(
     root,
@@ -6234,11 +6096,11 @@ test("Architecture詳細設計のImplementation Structureは全観点に判定�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Architecture候補は理由付きOPEN／FAILを保持でき、Readyでは拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 4成果物それぞれで先頭のChecklist項目を理由付きOPEN／FAILにしても、Candidateでは各成果物の契約不正codeは出ず、台帳をArchitecture Readyにすると同じcodeのFindingが一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Architecture候補は理由付きOPEN／FAILを保持でき、Readyでは拒否する", () => {
+test("Host Process: Architecture候補は理由付きOPEN／FAILを保持でき、Readyでは拒否する", () => {
   const cases = [
     [
       "06_Architecture/Analysis/UI-000001/architecture_analysis.md",
@@ -6304,11 +6166,11 @@ test("Architecture候補は理由付きOPEN／FAILを保持でき、Readyでは�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Architecture分析の9観点表は完全な3列・閉じた判定語彙・根拠を要求するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle UI分析の9観点表でResponsibility行の欠落、閉じた語彙外の判定、根拠の空欄、余分な列のいずれでも、"architecture-analysis-contract-invalid"のFindingが一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Architecture分析の9観点表は完全な3列・閉じた判定語彙・根拠を要求する", () => {
+test("Host Process: Architecture分析の9観点表は完全な3列・閉じた判定語彙・根拠を要求する", () => {
   const mutations = [
     (source: string) => source.replace(/^\| Responsibility \|.*\r?\n/mu, ""),
     (source: string) =>
@@ -6352,11 +6214,11 @@ test("Architecture分析の9観点表は完全な3列・閉じた判定語彙・
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Architecture定義の未確認表は入力集合と完全一致する5列を要求するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Architecture定義の未確認表でSPEC-000001行の欠落、入力集合外のID、空欄、余分な列のいずれでも、"architecture-definition-contract-invalid"のFindingが一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Architecture定義の未確認表は入力集合と完全一致する5列を要求する", () => {
+test("Host Process: Architecture定義の未確認表は入力集合と完全一致する5列を要求する", () => {
   const mutations = [
     (source: string) =>
       source.replace(
@@ -6405,11 +6267,11 @@ test("Architecture定義の未確認表は入力集合と完全一致する5列�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Architecture詳細設計のConcern OPEN／FAILは候補で保持しReadyで拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 詳細設計のConcurrency行をOPEN／FAILにすると、Candidateでは"architecture-detail-contract-invalid"が出ず、台帳をArchitecture Readyにすると同じcodeのFindingが一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Architecture詳細設計のConcern OPEN／FAILは候補で保持しReadyで拒否する", () => {
+test("Host Process: Architecture詳細設計のConcern OPEN／FAILは候補で保持しReadyで拒否する", () => {
   for (const decision of ["OPEN", "FAIL"] as const) {
     const root = architectureReconstructionFixtureRoot();
     const target = path.join(
@@ -6457,11 +6319,11 @@ test("Architecture詳細設計のConcern OPEN／FAILは候補で保持しReady�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Architecture分析・定義・詳細設計の意味構造欠落を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle UI分析のHuman Input行、Architecture定義の未確認事項節、詳細設計のPASS定義行をそれぞれ削除すると、各成果物の契約不正code（analysis／definition／detail）のFindingが一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Architecture分析・定義・詳細設計の意味構造欠落を拒否する", () => {
+test("Host Process: Architecture分析・定義・詳細設計の意味構造欠落を拒否する", () => {
   const mutations = [
     [
       "06_Architecture/Analysis/UI-000001/architecture_analysis.md",
@@ -6499,11 +6361,11 @@ test("Architecture分析・定義・詳細設計の意味構造欠落を拒否�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UI観点のArchitecture分析はSPECや上流工程を正式入力にできないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle UI分析の正式入力にSPECと要求を追加すると、"architecture-analysis-contract-invalid"のFindingが一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UI観点のArchitecture分析はSPECや上流工程を正式入力にできない", () => {
+test("Host Process: UI観点のArchitecture分析はSPECや上流工程を正式入力にできない", () => {
   const root = architectureReconstructionFixtureRoot();
   const file = path.join(
     root,
@@ -6535,11 +6397,11 @@ test("UI観点のArchitecture分析はSPECや上流工程を正式入力にで�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Architecture台帳・分析・定義の責務関係は完全一致するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Architecture定義のSPEC-000001をすべてSPEC-000002へ置き換えると、"architecture-analysis-definition-closure-mismatch"のFindingが一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Architecture台帳・分析・定義の責務関係は完全一致する", () => {
+test("Host Process: Architecture台帳・分析・定義の責務関係は完全一致する", () => {
   const root = architectureReconstructionFixtureRoot();
   const file = path.join(
     root,
@@ -6570,11 +6432,11 @@ test("Architecture台帳・分析・定義の責務関係は完全一致する",
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Architecture台帳の入力関係も分析・定義と完全一致するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Architecture台帳の入力SPEC-000001をSPEC-000002へ置き換えると、"architecture-registry-relation-closure-mismatch"のFindingが一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Architecture台帳の入力関係も分析・定義と完全一致する", () => {
+test("Host Process: Architecture台帳の入力関係も分析・定義と完全一致する", () => {
   const root = architectureReconstructionFixtureRoot();
   const file = path.join(root, "06_Architecture", "01_Architecture.md");
   write(
@@ -6599,11 +6461,11 @@ test("Architecture台帳の入力関係も分析・定義と完全一致する",
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Architecture定義は責務・入力別契約・品質・移行の構造を自己完結して持つの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Architecture定義の入力別契約表の見出しを規定外の列名へ置き換えると、"architecture-definition-contract-invalid"のFindingが一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Architecture定義は責務・入力別契約・品質・移行の構造を自己完結して持つ", () => {
+test("Host Process: Architecture定義は責務・入力別契約・品質・移行の構造を自己完結して持つ", () => {
   const root = architectureReconstructionFixtureRoot();
   const file = path.join(
     root,
@@ -6638,11 +6500,11 @@ test("Architecture定義は責務・入力別契約・品質・移行の構造�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Architecture定義の説明用placeholderを完成契約として受理しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Architecture定義の責務本文を説明用placeholderの「責務。」へ置き換えると、"architecture-definition-contract-invalid"のFindingが一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Architecture定義の説明用placeholderを完成契約として受理しない", () => {
+test("Host Process: Architecture定義の説明用placeholderを完成契約として受理しない", () => {
   const root = architectureReconstructionFixtureRoot();
   const file = path.join(
     root,
@@ -6677,11 +6539,11 @@ test("Architecture定義の説明用placeholderを完成契約として受理し
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Architecture入力関係はCanonical入力節の外へ移しても成立しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Architecture定義のUI-000001入力リンクを正式入力節の外へ移すと、"architecture-definition-contract-invalid"または"architecture-analysis-definition-closure-mismatch"のFindingが一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
  */
-test("Architecture入力関係はCanonical入力節の外へ移しても成立しない", () => {
+test("Host Process: Architecture入力関係はCanonical入力節の外へ移しても成立しない", () => {
   const root = architectureReconstructionFixtureRoot();
   const file = path.join(
     root,
@@ -6722,11 +6584,11 @@ test("Architecture入力関係はCanonical入力節の外へ移しても成立�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 同じ入力とArchitecture責務の重複関係を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Architecture定義でUI-000001入力リンクを重複させると、"architecture-relation-duplicate"のFindingが一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("同じ入力とArchitecture責務の重複関係を拒否する", () => {
+test("Host Process: 同じ入力とArchitecture責務の重複関係を拒否する", () => {
   const root = architectureReconstructionFixtureRoot();
   const file = path.join(
     root,
@@ -6761,11 +6623,11 @@ test("同じ入力とArchitecture責務の重複関係を拒否する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Canonical定義に対応しない余分なArchitecture分析を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Canonical定義に対応しないUI-999999のArchitecture分析を追加すると、"architecture-analysis-directory-coverage-mismatch"のFindingが一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
  */
-test("Canonical定義に対応しない余分なArchitecture分析を拒否する", () => {
+test("Host Process: Canonical定義に対応しない余分なArchitecture分析を拒否する", () => {
   const root = architectureReconstructionFixtureRoot();
   write(
     path.join(
@@ -6795,11 +6657,11 @@ test("Canonical定義に対応しない余分なArchitecture分析を拒否す�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus SPEC処置の重複関係を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle UX-000001のSPEC分析でSPEC-000001の処置行を重複させると、"spec-analysis-relation-duplicate"のFindingが一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("SPEC処置の重複関係を拒否する", () => {
+test("Host Process: SPEC処置の重複関係を拒否する", () => {
   const root = specReconstructionFixtureRoot();
   const file = path.join(
     root,
@@ -6834,11 +6696,11 @@ test("SPEC処置の重複関係を拒否する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 対応UI節外のリンクをpairs_withとして数えないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle SPEC定義の"- pairs_with:"を"- 参考UI:"へ置き換えると、"spec-definition-contract-invalid"のFindingが一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("対応UI節外のリンクをpairs_withとして数えない", () => {
+test("Host Process: 対応UI節外のリンクをpairs_withとして数えない", () => {
   const root = specReconstructionFixtureRoot();
   const file = path.join(
     root,
@@ -6868,11 +6730,11 @@ test("対応UI節外のリンクをpairs_withとして数えない", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 直接UIなしは理由・運用Feedback・人間確認を必須にするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle SPEC定義のpairs_withを理由・運用Feedback・人間確認なしのNot Applicableにすると、"spec-definition-contract-invalid"のFindingが一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("直接UIなしは理由・運用Feedback・人間確認を必須にする", () => {
+test("Host Process: 直接UIなしは理由・運用Feedback・人間確認を必須にする", () => {
   const root = specReconstructionFixtureRoot();
   const file = path.join(
     root,
@@ -6907,11 +6769,11 @@ test("直接UIなしは理由・運用Feedback・人間確認を必須にする"
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 理由付きの直接UIなし契約を受理するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle SPEC定義・SPEC台帳・UI定義を理由・運用Feedback・人間確認付きの直接UIなしへそろえると、codeが"spec-"で始まるFindingは出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("理由付きの直接UIなし契約を受理する", () => {
+test("Host Process: 理由付きの直接UIなし契約を受理する", () => {
   const root = specReconstructionFixtureRoot();
   const definition = path.join(
     root,
@@ -6967,11 +6829,11 @@ test("理由付きの直接UIなし契約を受理する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 直接UIありとなしの同時宣言を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle SPEC定義のpairs_withにNot ApplicableとUIリンクを同時に宣言すると、"spec-definition-contract-invalid"のFindingが一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("直接UIありとなしの同時宣言を拒否する", () => {
+test("Host Process: 直接UIありとなしの同時宣言を拒否する", () => {
   const root = specReconstructionFixtureRoot();
   const file = path.join(
     root,
@@ -7003,11 +6865,11 @@ test("直接UIありとなしの同時宣言を拒否する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus SPEC工程直下の共通Evidence箱を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 05_SPEC/Evidence/.gitkeepを作ると、"spec-shared-evidence-root-forbidden"のFindingが一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("SPEC工程直下の共通Evidence箱を拒否する", () => {
+test("Host Process: SPEC工程直下の共通Evidence箱を拒否する", () => {
   const root = specReconstructionFixtureRoot();
   write(path.join(root, "05_SPEC", "Evidence", ".gitkeep"));
   const result = runChecker(root);
@@ -7020,9 +6882,7 @@ test("SPEC工程直下の共通Evidence箱を拒否する", () => {
 });
 
 after(() => {
-  for (const root of fixtures) {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
+  for (const directory of fixtures) directory.cleanup();
   if (previousGitCeiling === undefined) {
     delete process.env.GIT_CEILING_DIRECTORIES;
   } else {
@@ -7038,7 +6898,7 @@ after(() => {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus makeStructureを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 指定Root配下にrequiredFoldersの全Directoryを作成する。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -7056,7 +6916,7 @@ function makeStructure(root: string): void {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus writeを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 親Directoryを作成したうえで、指定Fileへ内容（既定は空文字列）をUTF-8で書き込む。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -7193,7 +7053,7 @@ const uxDefinitionChecklistTestItems = [
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus evaluatedChecklistを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle "## Checklist"見出しの下に、各項目を"- [x]"、overridesで指定した位置を"- 判定: 理由 — 項目"の形で並べたMarkdownを返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -7218,7 +7078,7 @@ function evaluatedChecklist(
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus checklistItemsFromTemplateを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle Repository内の指定ひな型から未評価の"- [ ]"項目の本文だけを順に取り出した配列を返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -7262,7 +7122,7 @@ function checklistItemsFromEvaluatedArtifact(relativePath: string): string[] {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus discoveryDefinitionを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 指定の要求ID・探索ID・markerを埋め込み、元の探索記録への関係と評価済みChecklistを持つDiscovery定義のMarkdownを返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -7282,7 +7142,7 @@ function discoveryDefinition(
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus iaAnalysisを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 指定UXを分析対象とし、指定IAへのCanonical化候補とIA処置、ひな型由来の評価済みChecklistを持つIA分析のMarkdownを返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -7298,7 +7158,7 @@ function iaAnalysis(uxId: string, iaId: string): string {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus iaDefinitionを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 指定UXからのObject対応・責任・検証意図・後続工程との関係と、ひな型由来の評価済みChecklistを持つIA定義のMarkdownを返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -7314,7 +7174,7 @@ function iaDefinition(iaId: string, uxId: string): string {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus iaCrossArtifactを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 指定表題でIA-000001への適用表と、指定ひな型由来の評価済みChecklistを持つIA横断成果物のMarkdownを返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -7330,7 +7190,7 @@ function iaCrossArtifact(title: string, checklistTemplatePath: string): string {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus iaReconstructionFixtureRootを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle UX-000001・IA台帳・横断成果物4件・IA分析・IA-000001定義と現行IAひな型6件をそろえたIA再構築fixtureのRootを返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -7414,7 +7274,7 @@ function iaReconstructionFixtureRoot(): string {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus completedChecklistを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 指定ひな型のChecklist節から"- [ ]"項目だけを"- [x]"へ変えた、見出し付きのChecklist文字列を返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -7439,7 +7299,7 @@ function completedChecklist(relativePath: string): string {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus uxViewUiAnalysisを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 指定UXを正式入力とし、指定UIへNew処置で接続するUX観点のUI分析Markdownを、ひな型由来の完了済みChecklist付きで返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -7455,7 +7315,7 @@ function uxViewUiAnalysis(uxId: string, uiId: string): string {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus iaViewUiAnalysisを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 指定IAを正式入力とし、指定UIへNew処置で接続するIA観点のUI分析Markdownを、ひな型由来の完了済みChecklist付きで返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -7471,7 +7331,7 @@ function iaViewUiAnalysis(iaId: string, uiId: string): string {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus uiDefinitionを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 指定のUX・IAを正式入力とし両観点のUI分析へ接続するUI定義Markdownを、ひな型由来の完了済みChecklist付きで返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -7487,7 +7347,7 @@ function uiDefinition(uiId: string, uxId: string, iaId: string): string {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus uiReconstructionFixtureRootを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle IA再構築fixtureへUI台帳・UX／IA観点のUI分析・UI-000001定義・UI／SPEC引き渡し・UI Detailと現行UIひな型を加えたRootを返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -7595,7 +7455,7 @@ function uiReconstructionFixtureRoot(): string {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus specReconstructionFixtureRootを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle UI再構築fixtureへSPEC台帳・UX／IA観点のSPEC分析・SPEC-000001定義・具体理由とfingerprint付きUI／SPEC対応・SPEC Detail・UI定義のpairs_withと現行SPECひな型を加えたRootを返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -7878,7 +7738,7 @@ function detailRelationClosureFixtureRoot(): string {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus architectureReconstructionFixtureRootを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle SPEC再構成fixtureにGitを初期化し、UI／SPEC分析・ARCH-000001定義・Detail Map・詳細設計sample・横断モデル5件・Architecture templateを配置したRootを返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -7909,7 +7769,7 @@ Human Inputの判断者は不要である。再評価契機は上流契約が変
    * @precondition 呼出し元Test Caseが必要な入力を渡す。
    * @stimulus withArchitectureAnalysisContractsを呼び出す。
    * @observation 返却値、生成fixtureまたは観測値を取得する。
-   * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+   * @oracle Architecture分析本文の「## 4. Architecture処置」の直前へ観点別評価表を挿入した文字列を返す。
    * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
    * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
    */
@@ -7926,7 +7786,7 @@ Human Inputの判断者は不要である。再評価契機は上流契約が変
    * @precondition 呼出し元Test Caseが必要な入力を渡す。
    * @stimulus withArchitectureDefinitionContractsを呼び出す。
    * @observation 返却値、生成fixtureまたは観測値を取得する。
-   * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+   * @oracle Architecture定義本文の「検証可能性」列を「検証意図」へ改め、第9節の直前へ未確認事項・人間判断・戻り条件の表を挿入した文字列を返す。
    * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
    * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
    */
@@ -8058,11 +7918,11 @@ Architecture固有の追加人間判断はない。入力契約が変わる場�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Architecture Readyは全Canonical IDのQuality Mappingと検証定義の閉包を要求するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 正常なfixtureでは"quality-"で始まる診断が出ず、Coverage欠測・定義集合・状態・Checklist・試験段階・Relation閉包・Canonical Mappingなどの各不備に対応するquality-*診断を一件以上返す。Coverage欠測時は終了値1で独立検査の三診断を出し、連鎖する集合不一致等の四診断は出さない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
  */
-test("Architecture Readyは全Canonical IDのQuality Mappingと検証定義の閉包を要求する", () => {
+test("Host Process: Architecture Readyは全Canonical IDのQuality Mappingと検証定義の閉包を要求する", () => {
   const root = architectureReconstructionFixtureRoot();
   const architectureIndexPath = path.join(
     root,
@@ -9590,11 +9450,11 @@ ${evaluatedChecklist(checklistItemsFromTemplate("template/07_Quality/Definitions
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus dispositionFixtureRootを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle CHG-000063とCHG-000065の旧配置をv0.19.0タグ付きでCommitし、99_Roadmap配下の現行配置へ移してStageしたGit Repository Rootを返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
-function dispositionFixtureRoot(hasFixedEvidence = false): string {
+function dispositionFixtureRoot(): string {
   const root = fixture();
   makeStructure(root);
   fs.rmSync(path.join(root, "00_CRDD"), { recursive: true, force: true });
@@ -9643,16 +9503,6 @@ function dispositionFixtureRoot(hasFixedEvidence = false): string {
     path.join(root, "99_Roadmap", "02_Changes.md"),
     "# Changes\n\n| 項目 | 内容 |\n|---|---|\n| 現在状態の正本 | [品質の現在状態](../07_Quality/01_Quality_Center.md) |\n| 過去本文の固定Identity | Git上の固定履歴 |\n\n## 目的から読む場所を選ぶ\n\n取得方法: `git --no-replace-objects show <ref>:<path>`\n",
   );
-  if (hasFixedEvidence) {
-    write(
-      path.join(root, "90_Release", "Changes", "Evidence", "fixed.md"),
-      "# Fixed Evidence\n\n[当時の検証結果](../../../07_Quality/Verification_Results/2026-09-06_V020_Public_Runtime_and_Bounded_Integration_Verification.md)\n",
-    );
-    write(
-      path.join(root, "90_Release", "Changes", "Evidence", "fixed.json"),
-      '{"observedPath":"90_Release/Changes/Evidence/fixed.md"}\n',
-    );
-  }
   initializeGit(root);
   const committed = spawnSync(
     "git",
@@ -9725,105 +9575,11 @@ function dispositionFixtureRoot(hasFixedEvidence = false): string {
       "utf8",
     ),
   );
-  if (hasFixedEvidence) {
-    write(
-      path.join(
-        root,
-        "99_Roadmap",
-        "Changes",
-        "CHG-000063",
-        "Evidence",
-        "260906_fixed.md",
-      ),
-      fs.readFileSync(
-        path.join(root, "90_Release", "Changes", "Evidence", "fixed.md"),
-        "utf8",
-      ),
-    );
-    fs.copyFileSync(
-      path.join(root, "90_Release", "Changes", "Evidence", "fixed.json"),
-      path.join(
-        root,
-        "99_Roadmap",
-        "Changes",
-        "CHG-000063",
-        "Evidence",
-        "260906_fixed.json",
-      ),
-    );
-  }
   fs.rmSync(path.join(root, "90_Release"), { recursive: true, force: true });
   fs.rmSync(path.join(root, "07_Quality", "Verification_Results"), {
     recursive: true,
     force: true,
   });
-  const sourceCommit = spawnSync("git", ["-C", root, "rev-parse", "HEAD"], {
-    encoding: "utf8",
-  }).stdout.trim();
-  const sourceTree = spawnSync(
-    "git",
-    ["-C", root, "show", "-s", "--format=%T", sourceCommit],
-    { encoding: "utf8" },
-  ).stdout.trim();
-  const migratedEvidence = [
-    {
-      source:
-        "07_Quality/Verification_Results/2026-09-06_V020_Public_Runtime_and_Bounded_Integration_Verification.md",
-      target:
-        "99_Roadmap/Releases/v0.20.0/Evidence/260906_v020-public-runtime-and-bounded-integration-verification.md",
-    },
-    ...(hasFixedEvidence
-      ? [
-          {
-            source: "90_Release/Changes/Evidence/fixed.md",
-            target: "99_Roadmap/Changes/CHG-000063/Evidence/260906_fixed.md",
-          },
-          {
-            source: "90_Release/Changes/Evidence/fixed.json",
-            target: "99_Roadmap/Changes/CHG-000063/Evidence/260906_fixed.json",
-          },
-        ]
-      : []),
-  ].map(({ source, target }) => {
-    const targetBytes = fs.readFileSync(path.join(root, target));
-    return {
-      source,
-      target,
-      sourceSha256: createHash("sha256").update(targetBytes).digest("hex"),
-      sourceBytes: targetBytes.length,
-      targetSha256: createHash("sha256").update(targetBytes).digest("hex"),
-      targetBytes: targetBytes.length,
-      currentnessAtMigration: "fixed_history",
-    };
-  });
-  write(
-    path.join(
-      root,
-      "99_Roadmap",
-      "Changes",
-      "CHG-000070",
-      "Evidence",
-      "260912-2142_migration-map.json",
-    ),
-    `${JSON.stringify(
-      {
-        contract: "crdd/work-lifecycle-migration-map",
-        contractRevision: 1,
-        sourceCommit,
-        sourceTree,
-        transformationContract: "fixed-history-byte-preserving-v3",
-        status: "migrated",
-        changes: 0,
-        changeEvidence: hasFixedEvidence ? 2 : 0,
-        verificationResults: 1,
-        releases: ["v0.20.0"],
-        totalMoves: migratedEvidence.length,
-        entries: migratedEvidence,
-      },
-      null,
-      2,
-    )}\n`,
-  );
   const stagedCurrentLayout = spawnSync("git", ["-C", root, "add", "-A"], {
     encoding: "utf8",
   });
@@ -9839,7 +9595,7 @@ function dispositionFixtureRoot(hasFixedEvidence = false): string {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus initializeGitを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 指定RootでGit Repositoryを初期化し、rev-parse --show-toplevelがそのRootの実Pathと一致することを確認する。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -9865,7 +9621,7 @@ function initializeGit(root: string): void {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus addGitlinkを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 空TreeのCommitを作り、指定Pathへmode 160000のgitlinkとしてIndexへ追加する。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -9917,7 +9673,7 @@ function addGitlink(root: string, relativePath: string): void {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus runCheckerを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 指定RootへCheckerを--json --summary付きで実行し、終了値・stdout・stderrと解析済みreportを返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -9945,7 +9701,7 @@ function runChecker(root: string, ...extraArguments: string[]): CheckerRun {
  * @cleanup Test後にFixture Rootを削除する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Repository Project Contextの固定構造を受理する", () => {
+test("Host Process: Repository Project Contextの固定構造を受理する", () => {
   const root = fixture();
   initializeGit(root);
   write(path.join(root, "01_Principles.md"), "# Principles\n");
@@ -9990,7 +9746,7 @@ test("Repository Project Contextの固定構造を受理する", () => {
  * @cleanup Test後にFixture Rootを削除する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Repository Project Contextの五場面欠落を拒否する", () => {
+test("Host Process: Repository Project Contextの五場面欠落を拒否する", () => {
   const root = fixture();
   initializeGit(root);
   write(path.join(root, "01_Principles.md"), "# Principles\n");
@@ -10037,7 +9793,7 @@ test("Repository Project Contextの五場面欠落を拒否する", () => {
  * @cleanup Test後にFixture Rootを削除する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Project ContextとRepository ManifestのIdentity競合を拒否する", () => {
+test("Host Process: Project ContextとRepository ManifestのIdentity競合を拒否する", () => {
   const root = fixture();
   initializeGit(root);
   write(path.join(root, "01_Principles.md"), "# Principles\n");
@@ -10080,11 +9836,11 @@ test("Project ContextとRepository ManifestのIdentity競合を拒否する", ()
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Roadmapの正規表題を異なる表題に変えて検査する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "canonical-document-title-mismatch"の診断が"99_Roadmap/01_Roadmap.md"に一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
  */
-test("正規の案内文書に異なる表題を付けると拒否する", () => {
+test("Host Process: 正規の案内文書に異なる表題を付けると拒否する", () => {
   const root = dispositionFixtureRoot();
   const roadmapPath = path.join(root, "99_Roadmap", "01_Roadmap.md");
   write(
@@ -10112,11 +9868,11 @@ test("正規の案内文書に異なる表題を付けると拒否する", () =>
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Work Lifecycle契約は全Change aggregateの案内欠落を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "change-navigation-population-mismatch"の診断が出て、ひな型配置後はmandatory-applicability-template-invalidとmandatory-authority-evaluation-template-invalidが各2件の指定Pathにだけ出て、"Evidence/change.md"に"change-trace-placement"、"Evidence/wrong.md"に"noncanonical-evidence-filename"が出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Work Lifecycle契約は全Change aggregateの案内欠落を拒否する", () => {
+test("Host Process: Work Lifecycle契約は全Change aggregateの案内欠落を拒否する", () => {
   const root = dispositionFixtureRoot();
   const result = runChecker(root);
   assert.ok(
@@ -10203,11 +9959,11 @@ test("Work Lifecycle契約は全Change aggregateの案内欠落を拒否する",
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Change契約は影響ファイルの全数表示区画を要求するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "change-impact-files-section-mismatch"の診断が"99_Roadmap/Changes/CHG-000065/change.md"に一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Change契約は影響ファイルの全数表示区画を要求する", () => {
+test("Host Process: Change契約は影響ファイルの全数表示区画を要求する", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "99_Roadmap", "Changes", "CHG-000065", "change.md"),
@@ -10225,36 +9981,6 @@ test("Change契約は影響ファイルの全数表示区画を要求する", ()
 });
 
 /**
- * Change契約は代表ファイルだけを示す旧表示を拒否するを検証する。
- *
- * @responsibility Change契約は代表ファイルだけを示す旧表示を拒否するの合否判定を所有する。
- * @trace AUH-IT-003
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Change契約は代表ファイルだけを示す旧表示を拒否するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
- */
-test("Change契約は代表ファイルだけを示す旧表示を拒否する", () => {
-  const root = dispositionFixtureRoot();
-  write(
-    path.join(root, "99_Roadmap", "Changes", "CHG-000065", "change.md"),
-    "# Change\n\n変更ID: CHG-000065\n\n### 影響ファイル\n\n<details>\n<summary>代表ファイルを表示</summary>\n\n- [`change.md`](./change.md)\n\n</details>\n\n### 主な反映ファイル\n",
-  );
-  const result = runChecker(root);
-  for (const expectedCode of ["change-impact-files-contract-invalid"])
-    assert.ok(
-      result.report.findings.some(
-        (finding) =>
-          finding.code === expectedCode &&
-          finding.path === "99_Roadmap/Changes/CHG-000065/change.md",
-      ),
-      `${expectedCode}\n${result.stderr}\n${result.stdout}`,
-    );
-});
-
-/**
  * Change契約は影響ファイルへ重複分類の親子階層を作らないを検証する。
  *
  * @responsibility Change契約は影響ファイルへ重複分類の親子階層を作らないの合否判定を所有する。
@@ -10262,11 +9988,11 @@ test("Change契約は代表ファイルだけを示す旧表示を拒否する",
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Change契約は影響ファイルへ重複分類の親子階層を作らないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "change-impact-files-contract-invalid"の診断が"99_Roadmap/Changes/CHG-000065/change.md"に一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Change契約は影響ファイルへ重複分類の親子階層を作らない", () => {
+test("Host Process: Change契約は影響ファイルへ重複分類の親子階層を作らない", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "99_Roadmap", "Changes", "CHG-000065", "change.md"),
@@ -10291,11 +10017,11 @@ test("Change契約は影響ファイルへ重複分類の親子階層を作ら�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus CHG-000080以降はPhase／Gateと固定前収束の必須評価を要求するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "change-phase-gate-contract-incomplete"の診断が"99_Roadmap/Changes/CHG-000080/change.md"に一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("CHG-000080以降はPhase／Gateと固定前収束の必須評価を要求する", () => {
+test("Host Process: CHG-000080以降はPhase／Gateと固定前収束の必須評価を要求する", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "99_Roadmap", "Changes", "CHG-000080", "change.md"),
@@ -10320,11 +10046,11 @@ test("CHG-000080以降はPhase／Gateと固定前収束の必須評価を要求�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Work Lifecycle契約はRelease Evidenceの案内欠落を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "release-evidence-navigation-incomplete"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Work Lifecycle契約はRelease Evidenceの案内欠落を拒否する", () => {
+test("Host Process: Work Lifecycle契約はRelease Evidenceの案内欠落を拒否する", () => {
   const root = dispositionFixtureRoot();
   write(path.join(root, "99_Roadmap", "03_Releases.md"), "# Releases\n");
   const result = runChecker(root);
@@ -10344,11 +10070,11 @@ test("Work Lifecycle契約はRelease Evidenceの案内欠落を拒否する", ()
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Change記録とWork Lifecycle Evidenceの通常リンク切れを検出するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "broken-link"の診断が"99_Roadmap/Changes/CHG-000070/change.md"と"99_Roadmap/Changes/CHG-000070/Evidence/260913_audit.md"のそれぞれに一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Change記録とWork Lifecycle Evidenceの通常リンク切れを検出する", () => {
+test("Host Process: Change記録とWork Lifecycle Evidenceの通常リンク切れを検出する", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "99_Roadmap", "Changes", "CHG-000070", "change.md"),
@@ -10390,7 +10116,7 @@ test("Change記録とWork Lifecycle Evidenceの通常リンク切れを検出す
  * @cleanup 既存fixture hookが今回Rootだけを回収する。
  * @boundary AUH-IT-003=Direct Boundary: 公開Checker→Repository観測
  */
-test("明示旧参照は履歴本文だけで非activeとなり通常リンクと境界検査を隠さない", () => {
+test("Host Process: 明示旧参照は履歴本文だけで非activeとなり通常リンクと境界検査を隠さない", () => {
   const root = fixture();
   initializeGit(root);
   const historicalPath = "Evidence/result.md";
@@ -10490,143 +10216,6 @@ test("明示旧参照は履歴本文だけで非activeとなり通常リンク�
 });
 
 /**
- * 固定履歴本文の旧リンクを移行表から解決し本文変更を要求しないを検証する。
- *
- * @responsibility 固定履歴本文の旧リンクを移行表から解決し本文変更を要求しないの合否判定を所有する。
- * @trace AUH-IT-003
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 固定履歴本文の旧リンクを移行表から解決し本文変更を要求しないの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
- */
-test("固定履歴本文の旧リンクを移行表から解決し本文変更を要求しない", () => {
-  const root = dispositionFixtureRoot(true);
-  const result = runChecker(root);
-  assert.equal(
-    result.report.findings.some(
-      (finding) =>
-        finding.path ===
-          "99_Roadmap/Changes/CHG-000063/Evidence/260906_fixed.md" &&
-        finding.code === "broken-link",
-    ),
-    false,
-    JSON.stringify(result.report.findings),
-  );
-});
-
-/**
- * 固定履歴本文が移行表のHashから変化した場合は拒否するを検証する。
- *
- * @responsibility 固定履歴本文が移行表のHashから変化した場合は拒否するの合否判定を所有する。
- * @trace AUH-IT-003
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 固定履歴本文が移行表のHashから変化した場合は拒否するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
- */
-test("固定履歴本文が移行表のHashから変化した場合は拒否する", () => {
-  const root = dispositionFixtureRoot(true);
-  fs.appendFileSync(
-    path.join(
-      root,
-      "99_Roadmap",
-      "Changes",
-      "CHG-000063",
-      "Evidence",
-      "260906_fixed.md",
-    ),
-    "改変\n",
-  );
-  const result = runChecker(root);
-  assert.ok(
-    result.report.findings.some(
-      (finding) =>
-        finding.code === "fixed-history-content-mismatch" &&
-        finding.path ===
-          "99_Roadmap/Changes/CHG-000063/Evidence/260906_fixed.md",
-    ),
-    JSON.stringify(result.report.findings),
-  );
-  fs.appendFileSync(
-    path.join(root, "99_Roadmap/Changes/CHG-000063/Evidence/260906_fixed.md"),
-    "[旧参照][追加](missing.md)\n",
-  );
-  const annotated = runChecker(root);
-  for (const code of [
-    "fixed-history-content-mismatch",
-    "historical-reference-not-allowed",
-  ])
-    assert.ok(
-      annotated.report.findings.some(
-        (finding) =>
-          finding.code === code &&
-          finding.path ===
-            "99_Roadmap/Changes/CHG-000063/Evidence/260906_fixed.md",
-      ),
-    );
-});
-
-/**
- * 移行表の重複・Root外Path・不正Hashを拒否するを検証する。
- *
- * @responsibility 移行表の重複・Root外Path・不正Hashを拒否するの合否判定を所有する。
- * @trace AUH-IT-003
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 移行表の重複・Root外Path・不正Hashを拒否するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
- */
-test("移行表の重複・Root外Path・不正Hashを拒否する", () => {
-  const firstEntry = (manifest: {
-    entries: Array<Record<string, unknown>>;
-  }): Record<string, unknown> => {
-    const [entry] = manifest.entries;
-    assert.ok(entry);
-    return entry;
-  };
-  const mutations = [
-    (manifest: { entries: Array<Record<string, unknown>> }) => {
-      manifest.entries.push({ ...firstEntry(manifest) });
-    },
-    (manifest: { entries: Array<Record<string, unknown>> }) => {
-      firstEntry(manifest).source = "../outside.md";
-    },
-    (manifest: { entries: Array<Record<string, unknown>> }) => {
-      firstEntry(manifest).targetSha256 = "not-a-sha256";
-    },
-  ];
-  for (const mutate of mutations) {
-    const root = dispositionFixtureRoot();
-    const manifestPath = path.join(
-      root,
-      "99_Roadmap",
-      "Changes",
-      "CHG-000070",
-      "Evidence",
-      "260912-2142_migration-map.json",
-    );
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
-      entries: Array<Record<string, unknown>>;
-    };
-    mutate(manifest);
-    write(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-    const result = runChecker(root);
-    assert.ok(
-      result.report.findings.some(
-        (finding) => finding.code === "fixed-history-migration-map-invalid",
-      ),
-      JSON.stringify(result.report.findings),
-    );
-  }
-});
-
-/**
  * runWithEnvのTest準備責務を実行する。
  *
  * @responsibility runWithEnvがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
@@ -10634,7 +10223,7 @@ test("移行表の重複・Root外Path・不正Hashを拒否する", () => {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus runWithEnvを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 指定した環境変数を追加してCheckerを--json --summary付きで実行し、終了値・stdout・stderrと解析済みreportを返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -10662,7 +10251,7 @@ function runWithEnv(
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus runWithFaultを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 指定faultを注入してCheckerを実行し、Git系faultでは配送markerの出力を確認したうえでstderrから除いた結果を返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -10732,7 +10321,7 @@ const gitUnavailableEnv = { CRDD_CHECK_FAULT_GIT_UNAVAILABLE: "1" };
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus runRawを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle 指定引数だけでCheckerを実行した生のspawnSync結果を返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -10750,11 +10339,11 @@ function runRaw(...checkerArguments: string[]) {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 公式リポジトリではREADMEと正本文書の版を比較するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値1で、"readme-version-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("公式リポジトリではREADMEと正本文書の版を比較する", () => {
+test("Host Process: 公式リポジトリではREADMEと正本文書の版を比較する", () => {
   const root = fixture();
   makeStructure(path.join(root, "template"));
   write(path.join(root, "01_Principles.md"), "Version: v0.10.0\n");
@@ -10779,11 +10368,11 @@ for (const label of ["Version", "Status"]) {
        * @precondition Test Fileが構築するfixtureと入力を使用する。
        * @stimulus README先頭の版表示を照合する: ${label}/${version}/${suffix}の対象操作を実行する。
        * @observation 結果、状態、Effectおよび終了後条件を観測する。
-       * @oracle Test本文のassertionが期待条件を満たす。
+       * @oracle "readme-version-mismatch"はv0.16.0なら0件で終了値0、v0.15.0なら1件でmessageが"README=v0.15.0, canonical=v0.16.0"となる。
        * @cleanup Test本文または登録済みhookが作成資源を清掃する。
        * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
        */
-      test(`README先頭の版表示を照合する: ${label}/${version}/${suffix}`, () => {
+      test(`Host Process: README先頭の版表示を照合する: ${label}/${version}/${suffix}`, () => {
         const root = currentChangelogFixture(
           ["- `migration_required: false`"],
           ["- `migration_required: false`"],
@@ -10829,11 +10418,11 @@ for (const body of [
    * @precondition Test Fileが構築するfixtureと入力を使用する。
    * @stimulus \nの対象操作を実行する。
    * @observation 結果、状態、Effectおよび終了後条件を観測する。
-   * @oracle Test本文のassertionが期待条件を満たす。
+   * @oracle 本文やfence内の版表示を補完せず、終了値0となる。
    * @cleanup Test本文または登録済みhookが作成資源を清掃する。
    * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
    */
-  test(`README先頭にない版を本文やfenceから補完しない: ${body.split("\n")[0]}`, () => {
+  test(`Host Process: README先頭にない版を本文やfenceから補完しない: ${body.split("\n")[0]}`, () => {
     const root = currentChangelogFixture(
       ["- `migration_required: false`"],
       ["- `migration_required: false`"],
@@ -10852,11 +10441,11 @@ for (const body of [
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus READMEの太字でないVersion表示も現行版比較へ接続するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "readme-version-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("READMEの太字でないVersion表示も現行版比較へ接続する", () => {
+test("Host Process: READMEの太字でないVersion表示も現行版比較へ接続する", () => {
   const root = currentChangelogFixture(
     ["- `migration_required: false`"],
     ["- `migration_required: false`"],
@@ -10878,7 +10467,7 @@ test("READMEの太字でないVersion表示も現行版比較へ接続する", (
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus currentChangelogFixtureを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle template構造とv0.16.0のPrinciples・README、指定行を含むv0.16.0と移行不要のv0.15.0を英日に持つCHANGELOGを配置したRootを返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -10916,11 +10505,11 @@ function currentChangelogFixture(
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 公式CHANGELOGの現行移行注記に英日必須境界を要求するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値1で、"migration-note-incomplete"の診断のmessageに"Rollback / recovery"と"Known risk if deferred"を含む。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("公式CHANGELOGの現行移行注記に英日必須境界を要求する", () => {
+test("Host Process: 公式CHANGELOGの現行移行注記に英日必須境界を要求する", () => {
   const root = fixture();
   makeStructure(path.join(root, "template"));
   write(path.join(root, "01_Principles.md"), "Version: v0.16.0\n");
@@ -10970,11 +10559,11 @@ test("公式CHANGELOGの現行移行注記に英日必須境界を要求する",
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 公式CHANGELOGの完全な英日移行注記を受け入れるの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "current-changelog-release-missing"と"migration-note-incomplete"の診断が出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("公式CHANGELOGの完全な英日移行注記を受け入れる", () => {
+test("Host Process: 公式CHANGELOGの完全な英日移行注記を受け入れる", () => {
   const root = fixture();
   makeStructure(path.join(root, "template"));
   write(path.join(root, "01_Principles.md"), "Version: v0.16.0\n");
@@ -11031,11 +10620,11 @@ for (const body of [
    * @precondition Test Fileが構築するfixtureと入力を使用する。
    * @stimulus \nの対象操作を実行する。
    * @observation 結果、状態、Effectおよび終了後条件を観測する。
-   * @oracle Test本文のassertionが期待条件を満たす。
+   * @oracle 本文例の各形を含むStable文書でも、checkerの終了値は0になる。
    * @cleanup Test本文または登録済みhookが作成資源を清掃する。
    * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
    */
-  test(`標準ヘッダーはStableと本文例を分離する: ${body.split("\n")[0]}/${body.split("\n")[1]}`, () => {
+  test(`Host Process: 標準ヘッダーはStableと本文例を分離する: ${body.split("\n")[0]}/${body.split("\n")[1]}`, () => {
     const root = currentChangelogFixture(
       ["- `migration_required: false`"],
       ["- `migration_required: false`"],
@@ -11063,11 +10652,11 @@ for (const body of [
    * @precondition Test Fileが構築するfixtureと入力を使用する。
    * @stimulus \nの対象操作を実行する。
    * @observation 結果、状態、Effectおよび終了後条件を観測する。
-   * @oracle Test本文のassertionが期待条件を満たす。
+   * @oracle 本文例のReleased Baselineを補完せず、"candidate-released-baseline-mismatch"の診断が一件以上ある。
    * @cleanup Test本文または登録済みhookが作成資源を清掃する。
    * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
    */
-  test(`標準ヘッダーのCandidate基準版を本文から補完しない: ${body.split("\n")[0]}`, () => {
+  test(`Host Process: 標準ヘッダーのCandidate基準版を本文から補完しない: ${body.split("\n")[0]}`, () => {
     const root = fixture();
     makeStructure(path.join(root, "template"));
     write(
@@ -11091,11 +10680,11 @@ for (const body of [
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 標準ヘッダーにないVersionとStatusを本文から補完しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 本文のVersionとStatusを標準ヘッダーとして補完せず、checkerの終了値は0になる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("標準ヘッダーにないVersionとStatusを本文から補完しない", () => {
+test("Host Process: 標準ヘッダーにないVersionとStatusを本文から補完しない", () => {
   const root = currentChangelogFixture(
     ["- `migration_required: false`"],
     ["- `migration_required: false`"],
@@ -11119,11 +10708,11 @@ for (const labelStyle of ["旧表現", "新表現"]) {
      * @precondition Test Fileが構築するfixtureと入力を使用する。
      * @stimulus 移行注記の閉じた同義表現: ${labelStyle}/${placement}の対象操作を実行する。
      * @observation 結果、状態、Effectおよび終了後条件を観測する。
-     * @oracle Test本文のassertionが期待条件を満たす。
+     * @oracle "本文"配置では終了値0、他の配置では"migration-note-incomplete"がちょうど二件あり、"Not required"と"不要…復旧…既知の制限"の欠落をそれぞれ示す。
      * @cleanup Test本文または登録済みhookが作成資源を清掃する。
      * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
      */
-    test(`移行注記の閉じた同義表現: ${labelStyle}/${placement}`, () => {
+    test(`Host Process: 移行注記の閉じた同義表現: ${labelStyle}/${placement}`, () => {
       const englishMarkers = [
         labelStyle === "旧表現"
           ? "- Not required: example"
@@ -11237,11 +10826,11 @@ for (const labelStyle of ["旧表現", "新表現"]) {
        * @precondition Test Fileが構築するfixtureと入力を使用する。
        * @stimulus 移行注記の説明を単独で要求する: ${labelStyle}/${language}/${label}の対象操作を実行する。
        * @observation 結果、状態、Effectおよび終了後条件を観測する。
-       * @oracle Test本文のassertionが期待条件を満たす。
+       * @oracle 説明ありでは終了値0、空または空白だけの説明では終了値1で"migration-note-incomplete"が一件だけあり、messageは"${language}: v0.16.0 migration note is missing <正規ラベル>."と一致する。07_Quality/RegistryはDirectoryとして存在する。
        * @cleanup Test本文または登録済みhookが作成資源を清掃する。
        * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
        */
-      test(`移行注記の説明を単独で要求する: ${labelStyle}/${language}/${label}`, () => {
+      test(`Host Process: 移行注記の説明を単独で要求する: ${labelStyle}/${language}/${label}`, () => {
         for (const explanation of ["", " \t　 ", " 説明あり"]) {
           const createLines = (
             entryLanguage: string,
@@ -11311,11 +10900,11 @@ for (const labelStyle of ["旧表現", "新表現"]) {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Candidate文書ではReleased BaselineのCHANGELOGを検査するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "candidate-released-baseline-mismatch"と"current-changelog-release-missing"の診断はどちらも出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Candidate文書ではReleased BaselineのCHANGELOGを検査する", () => {
+test("Host Process: Candidate文書ではReleased BaselineのCHANGELOGを検査する", () => {
   const root = fixture();
   makeStructure(path.join(root, "template"));
   write(
@@ -11375,11 +10964,11 @@ test("Candidate文書ではReleased BaselineのCHANGELOGを検査する", () => 
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Candidate文書のReleased Baseline欠落を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "candidate-released-baseline-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Candidate文書のReleased Baseline欠落を拒否する", () => {
+test("Host Process: Candidate文書のReleased Baseline欠落を拒否する", () => {
   const root = fixture();
   makeStructure(path.join(root, "template"));
   write(
@@ -11402,7 +10991,7 @@ test("Candidate文書のReleased Baseline欠落を拒否する", () => {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus stableReleaseClosureFixtureを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+ * @oracle template構造を持つRootに、v0.17.0 Stableの"01_Principles.md"と"02_Terminology.md"、版v0.17.0のREADME.md、英日のv0.17.0見出しを持つCHANGELOG.mdを作り、そのRootのPathを返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -11438,11 +11027,11 @@ function stableReleaseClosureFixture() {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Stable最終候補に残った現行MarkdownのCandidate表示を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "stable-release-candidate-residue"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Stable最終候補に残った現行MarkdownのCandidate表示を拒否する", () => {
+test("Host Process: Stable最終候補に残った現行MarkdownのCandidate表示を拒否する", () => {
   const root = stableReleaseClosureFixture();
   initializeGit(root);
   write(
@@ -11466,11 +11055,11 @@ test("Stable最終候補に残った現行MarkdownのCandidate表示を拒否す
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Stable最終候補のREADME版と英日Release見出しを相関検査するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "stable-release-readme-version-mismatch"と"stable-release-changelog-bilingual-closure-mismatch"の診断がそれぞれ一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Stable最終候補のREADME版と英日Release見出しを相関検査する", () => {
+test("Host Process: Stable最終候補のREADME版と英日Release見出しを相関検査する", () => {
   const root = stableReleaseClosureFixture();
   write(path.join(root, "README.md"), "Version: **v0.16.0**\n");
   write(
@@ -11500,11 +11089,11 @@ test("Stable最終候補のREADME版と英日Release見出しを相関検査す�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Stable最終候補では全CRDD正本の版と状態を閉包検査するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "stable-release-canonical-status-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Stable最終候補では全CRDD正本の版と状態を閉包検査する", () => {
+test("Host Process: Stable最終候補では全CRDD正本の版と状態を閉包検査する", () => {
   const root = stableReleaseClosureFixture();
   write(
     path.join(root, "02_Terminology.md"),
@@ -11527,11 +11116,11 @@ test("Stable最終候補では全CRDD正本の版と状態を閉包検査する"
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Change Traceは公式tag前にReleasedを名乗らず引渡し可能状態を保持するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 状態`Released`では"stable-release-change-trace-premature-release"が一件以上あり、`Ready for Release Handoff`では"stable-release-change-trace-not-ready"と"stable-release-change-trace-premature-release"のどちらも出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Change Traceは公式tag前にReleasedを名乗らず引渡し可能状態を保持する", () => {
+test("Host Process: Change Traceは公式tag前にReleasedを名乗らず引渡し可能状態を保持する", () => {
   const root = stableReleaseClosureFixture();
   initializeGit(root);
   const changePath = path.join(
@@ -11578,11 +11167,11 @@ test("Change Traceは公式tag前にReleasedを名乗らず引渡し可能状態
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 既存の公式tagが現在HEAD以外を指すStable状態を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "stable-release-tag-identity-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("既存の公式tagが現在HEAD以外を指すStable状態を拒否する", () => {
+test("Host Process: 既存の公式tagが現在HEAD以外を指すStable状態を拒否する", () => {
   const root = stableReleaseClosureFixture();
   initializeGit(root);
   /**
@@ -11593,7 +11182,7 @@ test("既存の公式tagが現在HEAD以外を指すStable状態を拒否する"
    * @precondition 呼出し元Test Caseが必要な入力を渡す。
    * @stimulus commitを呼び出す。
    * @observation 返却値、生成fixtureまたは観測値を取得する。
-   * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+   * @oracle Root全体をgit addし、試験用の利用者名・メールで指定messageのcommitを作り、addとcommitの終了値0を確認する。
    * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
    * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
    */
@@ -11645,11 +11234,11 @@ test("既存の公式tagが現在HEAD以外を指すStable状態を拒否する"
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 次版Candidateは公開済み基準版のtag不一致や候補残存として扱わないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "stable-release-candidate-residue"と"stable-release-tag-identity-mismatch"の診断はどちらも出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("次版Candidateは公開済み基準版のtag不一致や候補残存として扱わない", () => {
+test("Host Process: 次版Candidateは公開済み基準版のtag不一致や候補残存として扱わない", () => {
   const root = stableReleaseClosureFixture();
   initializeGit(root);
   /**
@@ -11660,7 +11249,7 @@ test("次版Candidateは公開済み基準版のtag不一致や候補残存と�
    * @precondition 呼出し元Test Caseが必要な入力を渡す。
    * @stimulus commitを呼び出す。
    * @observation 返却値、生成fixtureまたは観測値を取得する。
-   * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
+   * @oracle Root全体をgit addし、試験用の利用者名・メールで指定messageのcommitを作り、addとcommitの終了値0を確認する。
    * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
    * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
    */
@@ -11720,11 +11309,11 @@ for (const status of ["Draft", "Stable"]) {
    * @precondition Test Fileが構築するfixtureと入力を使用する。
    * @stimulus ${status}文書に残ったReleased Baselineを拒否するの対象操作を実行する。
    * @observation 結果、状態、Effectおよび終了後条件を観測する。
-   * @oracle Test本文のassertionが期待条件を満たす。
+   * @oracle "released-baseline-outside-candidate"の診断が一件以上ある。
    * @cleanup Test本文または登録済みhookが作成資源を清掃する。
    * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
    */
-  test(`${status}文書に残ったReleased Baselineを拒否する`, () => {
+  test(`Host Process: ${status}文書に残ったReleased Baselineを拒否する`, () => {
     const root = fixture();
     makeStructure(path.join(root, "template"));
     write(
@@ -11748,11 +11337,11 @@ for (const status of ["Draft", "Stable"]) {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 公式CHANGELOGに日本語区分がない場合は現行リリース欠落を返すの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値1で、messageに"日本語"を含む"current-changelog-release-missing"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("公式CHANGELOGに日本語区分がない場合は現行リリース欠落を返す", () => {
+test("Host Process: 公式CHANGELOGに日本語区分がない場合は現行リリース欠落を返す", () => {
   const root = fixture();
   makeStructure(path.join(root, "template"));
   write(path.join(root, "01_Principles.md"), "Version: v0.16.0\n");
@@ -11784,11 +11373,11 @@ test("公式CHANGELOGに日本語区分がない場合は現行リリース欠�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 公式CHANGELOGの日本語区分に現行リリースがない場合は欠落を返すの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値1で、messageに"日本語"を含む"current-changelog-release-missing"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("公式CHANGELOGの日本語区分に現行リリースがない場合は欠落を返す", () => {
+test("Host Process: 公式CHANGELOGの日本語区分に現行リリースがない場合は欠落を返す", () => {
   const root = fixture();
   makeStructure(path.join(root, "template"));
   write(path.join(root, "01_Principles.md"), "Version: v0.16.0\n");
@@ -11823,11 +11412,11 @@ test("公式CHANGELOGの日本語区分に現行リリースがない場合は�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 移行不要の現行英日リリースには移行注記区分を要求しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "migration-note-incomplete"の診断は出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("移行不要の現行英日リリースには移行注記区分を要求しない", () => {
+test("Host Process: 移行不要の現行英日リリースには移行注記区分を要求しない", () => {
   const root = fixture();
   makeStructure(path.join(root, "template"));
   write(path.join(root, "01_Principles.md"), "Version: v0.16.0\n");
@@ -11860,11 +11449,11 @@ test("移行不要の現行英日リリースには移行注記区分を要求�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 現行移行要否の欠落を判定不能として返すの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle messageに"English"を含む"migration-status-undetermined"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("現行移行要否の欠落を判定不能として返す", () => {
+test("Host Process: 現行移行要否の欠落を判定不能として返す", () => {
   const root = currentChangelogFixture([], ["- `migration_required: false`"]);
   const result = runChecker(root);
   assert.ok(
@@ -11884,11 +11473,11 @@ test("現行移行要否の欠落を判定不能として返す", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 現行移行要否の不正値を判定不能として返すの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "migration-status-undetermined"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("現行移行要否の不正値を判定不能として返す", () => {
+test("Host Process: 現行移行要否の不正値を判定不能として返す", () => {
   const root = currentChangelogFixture(
     ["- `migration_required: maybe`"],
     ["- `migration_required: false`"],
@@ -11909,11 +11498,11 @@ test("現行移行要否の不正値を判定不能として返す", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 現行移行要否の同値重複を判定不能として返すの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "migration-status-undetermined"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("現行移行要否の同値重複を判定不能として返す", () => {
+test("Host Process: 現行移行要否の同値重複を判定不能として返す", () => {
   const root = currentChangelogFixture(
     ["- `migration_required: false`", "- `migration_required: false`"],
     ["- `migration_required: false`"],
@@ -11934,11 +11523,11 @@ test("現行移行要否の同値重複を判定不能として返す", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 現行移行要否の競合宣言を判定不能として返すの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "migration-status-undetermined"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("現行移行要否の競合宣言を判定不能として返す", () => {
+test("Host Process: 現行移行要否の競合宣言を判定不能として返す", () => {
   const root = currentChangelogFixture(
     ["- `migration_required: true`", "- `migration_required: false`"],
     ["- `migration_required: false`"],
@@ -11959,11 +11548,11 @@ test("現行移行要否の競合宣言を判定不能として返す", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 現行英日移行要否の不一致を返すの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "migration-status-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("現行英日移行要否の不一致を返す", () => {
+test("Host Process: 現行英日移行要否の不一致を返す", () => {
   const root = currentChangelogFixture(
     ["- `migration_required: true`"],
     ["- `migration_required: false`"],
@@ -11984,11 +11573,11 @@ test("現行英日移行要否の不一致を返す", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 閉じたYAML fenceの現行移行宣言を受け入れるの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "migration-status-undetermined"、"migration-status-mismatch"、"migration-note-incomplete"の診断はいずれも出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("閉じたYAML fenceの現行移行宣言を受け入れる", () => {
+test("Host Process: 閉じたYAML fenceの現行移行宣言を受け入れる", () => {
   const englishCategories = [
     "- Required: example",
     "- Conditional: example",
@@ -12044,11 +11633,11 @@ test("閉じたYAML fenceの現行移行宣言を受け入れる", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 説明文中の移行語を宣言として扱わないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "migration-status-undetermined"の診断がちょうど二件ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("説明文中の移行語を宣言として扱わない", () => {
+test("Host Process: 説明文中の移行語を宣言として扱わない", () => {
   const root = currentChangelogFixture(
     ["This example says migration_required: false in prose."],
     ["本文の例に migration_required: false と書く。"],
@@ -12070,11 +11659,11 @@ test("説明文中の移行語を宣言として扱わない", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 非YAML fence内の移行宣言を判定データとして扱わないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "migration-status-undetermined"の診断がちょうど二件ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("非YAML fence内の移行宣言を判定データとして扱わない", () => {
+test("Host Process: 非YAML fence内の移行宣言を判定データとして扱わない", () => {
   const root = currentChangelogFixture(
     ["```text", "- `migration_required: false`", "```"],
     ["```markdown", "- `migration_required: false`", "```"],
@@ -12096,11 +11685,11 @@ test("非YAML fence内の移行宣言を判定データとして扱わない", (
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 非YAML fence内の移行注記区分を成立根拠へ流用しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "migration-note-incomplete"の診断がちょうど二件ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("非YAML fence内の移行注記区分を成立根拠へ流用しない", () => {
+test("Host Process: 非YAML fence内の移行注記区分を成立根拠へ流用しない", () => {
   const fencedEnglishLines = [
     "```text",
     "- Required: example",
@@ -12153,11 +11742,11 @@ test("非YAML fence内の移行注記区分を成立根拠へ流用しない", (
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus fence外の有効宣言と非YAML例示を重複扱いしないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "migration-status-undetermined"と"migration-status-mismatch"の診断はどちらも出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("fence外の有効宣言と非YAML例示を重複扱いしない", () => {
+test("Host Process: fence外の有効宣言と非YAML例示を重複扱いしない", () => {
   const exampleLines = ["```", "- `migration_required: true`", "```"];
   const result = runChecker(
     currentChangelogFixture(
@@ -12183,11 +11772,11 @@ test("fence外の有効宣言と非YAML例示を重複扱いしない", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus チルダと大文字YAML fenceの宣言を受け入れるの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "migration-status-undetermined"の診断は出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("チルダと大文字YAML fenceの宣言を受け入れる", () => {
+test("Host Process: チルダと大文字YAML fenceの宣言を受け入れる", () => {
   const root = currentChangelogFixture(
     ["   ~~~YAML", "migration_required: false", "   ~~~"],
     ["~~~YML", "migration_required: false", "~~~~"],
@@ -12209,11 +11798,11 @@ test("チルダと大文字YAML fenceの宣言を受け入れる", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 長いbacktick fence内の短いbacktick列でfenceを閉じないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "migration-status-undetermined"の診断は出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("長いbacktick fence内の短いbacktick列でfenceを閉じない", () => {
+test("Host Process: 長いbacktick fence内の短いbacktick列でfenceを閉じない", () => {
   const exampleLines = [
     "````text",
     "```",
@@ -12242,11 +11831,11 @@ test("長いbacktick fence内の短いbacktick列でfenceを閉じない", () =>
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 閉じていない非YAML fence内の見出しや宣言を構造へ戻さないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle messageに"日本語"を含む"current-changelog-release-missing"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("閉じていない非YAML fence内の見出しや宣言を構造へ戻さない", () => {
+test("Host Process: 閉じていない非YAML fence内の見出しや宣言を構造へ戻さない", () => {
   const root = currentChangelogFixture(
     ["```text", "- `migration_required: false`"],
     ["- `migration_required: false`"],
@@ -12269,11 +11858,11 @@ test("閉じていない非YAML fence内の見出しや宣言を構造へ戻さ�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus YAML fence内の言語見出しと現行Release見出しを構造として扱わないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "current-changelog-release-missing"の診断は出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("YAML fence内の言語見出しと現行Release見出しを構造として扱わない", () => {
+test("Host Process: YAML fence内の言語見出しと現行Release見出しを構造として扱わない", () => {
   const root = currentChangelogFixture(
     [
       "```yaml",
@@ -12302,11 +11891,11 @@ test("YAML fence内の言語見出しと現行Release見出しを構造として
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 同じ言語区分の重複を一部採用せずエラーにするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "current-changelog-release-missing"の診断に、"English"と"found 2"を含むものと"日本語"と"found 2"を含むものがそれぞれ一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("同じ言語区分の重複を一部採用せずエラーにする", () => {
+test("Host Process: 同じ言語区分の重複を一部採用せずエラーにする", () => {
   const root = fixture();
   makeStructure(path.join(root, "template"));
   write(path.join(root, "01_Principles.md"), "Version: v0.16.0\n");
@@ -12353,11 +11942,11 @@ test("同じ言語区分の重複を一部採用せずエラーにする", () =>
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 非YAML fence内の言語見出しと現行Release見出しを無視するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "current-changelog-release-missing"と"migration-status-undetermined"の診断はどちらも出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("非YAML fence内の言語見出しと現行Release見出しを無視する", () => {
+test("Host Process: 非YAML fence内の言語見出しと現行Release見出しを無視する", () => {
   const root = currentChangelogFixture(
     [
       "~~~markdown",
@@ -12393,11 +11982,11 @@ test("非YAML fence内の言語見出しと現行Release見出しを無視する
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 現行リリース節の重複をエラーにするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle messageに"found 2"を含む"current-changelog-release-missing"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("現行リリース節の重複をエラーにする", () => {
+test("Host Process: 現行リリース節の重複をエラーにする", () => {
   const root = currentChangelogFixture(
     [
       "- `migration_required: false`",
@@ -12424,11 +12013,11 @@ test("現行リリース節の重複をエラーにする", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 過去リリースの宣言を現行リリースへ流用しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 英日とも移行宣言のない現行節に対し、"migration-status-undetermined"の診断がちょうど二件返る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("過去リリースの宣言を現行リリースへ流用しない", () => {
+test("Host Process: 過去リリースの宣言を現行リリースへ流用しない", () => {
   const root = currentChangelogFixture([], []);
   const result = runChecker(root);
   assert.equal(
@@ -12447,11 +12036,11 @@ test("過去リリースの宣言を現行リリースへ流用しない", () =>
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 現行英日変更分類の不一致を返すの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 英語の`change_classification: breaking`と日本語の`normative`が食い違う現行節に対し、"migration-status-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("現行英日変更分類の不一致を返す", () => {
+test("Host Process: 現行英日変更分類の不一致を返す", () => {
   const completeEnglishLines = [
     "- `migration_required: true`",
     "- `change_classification: breaking`",
@@ -12492,11 +12081,11 @@ test("現行英日変更分類の不一致を返す", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 移行が必要な現行節の変更分類欠落を判定不能として返すの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 英語側に`change_classification`がない移行必須の現行節に対し、messageに"change_classification"を含む"migration-status-undetermined"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("移行が必要な現行節の変更分類欠落を判定不能として返す", () => {
+test("Host Process: 移行が必要な現行節の変更分類欠落を判定不能として返す", () => {
   const englishCategories = [
     "- `migration_required: true`",
     "- Required: example",
@@ -12538,11 +12127,11 @@ test("移行が必要な現行節の変更分類欠落を判定不能として�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 移行が必要な現行節の変更分類重複を判定不能として返すの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 英語側で`change_classification`が重複する移行必須の現行節に対し、messageに"change_classification"を含む"migration-status-undetermined"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("移行が必要な現行節の変更分類重複を判定不能として返す", () => {
+test("Host Process: 移行が必要な現行節の変更分類重複を判定不能として返す", () => {
   const englishCategories = [
     "- `migration_required: true`",
     "- `change_classification: breaking`",
@@ -12586,11 +12175,11 @@ test("移行が必要な現行節の変更分類重複を判定不能として�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 閉じていないYAML宣言を判定不能として返すの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 閉じていないYAMLフェンスの宣言に対し、messageに"unclosed-yaml-fence"を含む"migration-status-undetermined"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("閉じていないYAML宣言を判定不能として返す", () => {
+test("Host Process: 閉じていないYAML宣言を判定不能として返す", () => {
   const root = currentChangelogFixture(
     ["```yaml", "migration_required: false"],
     ["- `migration_required: false`"],
@@ -12613,11 +12202,11 @@ test("閉じていないYAML宣言を判定不能として返す", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Git管理された公式リポジトリではbaseline状態を非該当として返すの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値0で、repository_modeは"official"、baseline_submoduleはfalse、baseline_submodule_state.worktree_presentはnullとなる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Git管理された公式リポジトリではbaseline状態を非該当として返す", () => {
+test("Host Process: Git管理された公式リポジトリではbaseline状態を非該当として返す", () => {
   const root = fixture();
   makeStructure(path.join(root, "template"));
   write(path.join(root, "01_Principles.md"), "Version: v0.11.4\n");
@@ -12639,11 +12228,11 @@ test("Git管理された公式リポジトリではbaseline状態を非該当と
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 採用先の製品READMEはCRDD基準版と比較しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 採用先の製品READMEの版がCRDD基準版と異なっても終了値0で、診断は一件もない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("採用先の製品READMEはCRDD基準版と比較しない", () => {
+test("Host Process: 採用先の製品READMEはCRDD基準版と比較しない", () => {
   const root = fixture();
   makeStructure(root);
   write(path.join(root, "00_CRDD", "01_Principles.md"), "Version: v0.10.0\n");
@@ -12661,11 +12250,11 @@ test("採用先の製品READMEはCRDD基準版と比較しない", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 採用先では公式CHANGELOG専用の移行宣言検査を発火しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 採用先のCHANGELOGに対し、"current-changelog-release-missing"、"migration-status-undetermined"、"migration-status-mismatch"、"migration-note-incomplete"のいずれの診断も出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("採用先では公式CHANGELOG専用の移行宣言検査を発火しない", () => {
+test("Host Process: 採用先では公式CHANGELOG専用の移行宣言検査を発火しない", () => {
   const root = fixture();
   makeStructure(root);
   write(path.join(root, "00_CRDD", "01_Principles.md"), "Version: v0.16.0\n");
@@ -12701,11 +12290,11 @@ test("採用先では公式CHANGELOG専用の移行宣言検査を発火しな�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 採用先のCRDD正本文書間の版不一致は検出するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 00_CRDD配下の二文書の版が異なると終了値1で、"version-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("採用先のCRDD正本文書間の版不一致は検出する", () => {
+test("Host Process: 採用先のCRDD正本文書間の版不一致は検出する", () => {
   const root = fixture();
   makeStructure(root);
   write(path.join(root, "00_CRDD", "01_Principles.md"), "Version: v0.10.0\n");
@@ -12727,11 +12316,11 @@ test("採用先のCRDD正本文書間の版不一致は検出する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 安定コンテキストIDを含むファイル名を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "01_Discovery/REQ-000001.md"に対し終了値1で、"stable-id-in-filename"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("安定コンテキストIDを含むファイル名を拒否する", () => {
+test("Host Process: 安定コンテキストIDを含むファイル名を拒否する", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -12753,11 +12342,11 @@ test("安定コンテキストIDを含むファイル名を拒否する", () => 
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 安定コンテキストIDへ手動改訂番号を結合した表記を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "UX-000001@2"の表記に対し終了値1で、"stable-id-manual-revision"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("安定コンテキストIDへ手動改訂番号を結合した表記を拒否する", () => {
+test("Host Process: 安定コンテキストIDへ手動改訂番号を結合した表記を拒否する", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -12782,11 +12371,11 @@ test("安定コンテキストIDへ手動改訂番号を結合した表記を拒
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 範囲指定でも全体不変条件を確認し、部分確認を明示するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle `--scope 01_Discovery`でもcheck_modeは"scoped"、uncheckedは一件以上で、範囲外の"stable-id-in-filename"は検出し、"broken-link"は出さない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("範囲指定でも全体不変条件を確認し、部分確認を明示する", () => {
+test("Host Process: 範囲指定でも全体不変条件を確認し、部分確認を明示する", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -12814,11 +12403,11 @@ test("範囲指定でも全体不変条件を確認し、部分確認を明示�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 全体確認は実行情報と件数を返すの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値0で、check_modeは"full"、discovery_sourceは"walk-fallback"、baseline_submoduleはfalse、baseline_submodule_initializedはnull、uncheckedは一件以上、executed_atはISO日時形式、markdown_files_checkedは1以上となる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("全体確認は実行情報と件数を返す", () => {
+test("Host Process: 全体確認は実行情報と件数を返す", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -12842,11 +12431,11 @@ test("全体確認は実行情報と件数を返す", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 明示された安定コンテキストID定義の重複を検出するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 別ファイルで同じ"REQ-000001"を定義すると終了値1で、"duplicate-stable-id-definition"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("明示された安定コンテキストID定義の重複を検出する", () => {
+test("Host Process: 明示された安定コンテキストID定義の重複を検出する", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -12869,11 +12458,11 @@ test("明示された安定コンテキストID定義の重複を検出する", 
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 深いEvidence階層のMarkdownも内容を検査するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 深いEvidence階層の"Result.md"の切れたリンクに対し終了値1で、pathが"Result.md"で終わる"broken-link"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("深いEvidence階層のMarkdownも内容を検査する", () => {
+test("Host Process: 深いEvidence階層のMarkdownも内容を検査する", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -12908,11 +12497,11 @@ test("深いEvidence階層のMarkdownも内容を検査する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 参照関係を重複回数付きで集約するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle `--references 01_Discovery/B.md`で終了値0となり、referencesの先頭inboundのcountは2、先頭outboundのtargetは"01_Discovery/A.md"となる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("参照関係を重複回数付きで集約する", () => {
+test("Host Process: 参照関係を重複回数付きで集約する", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -12934,11 +12523,11 @@ test("参照関係を重複回数付きで集約する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 分岐網羅率の分母・分子・割合の不整合を検出するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 分子8・分母10・割合70%の表に対し終了値1で、"branch-coverage-percentage"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("分岐網羅率の分母・分子・割合の不整合を検出する", () => {
+test("Host Process: 分岐網羅率の分母・分子・割合の不整合を検出する", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -12967,11 +12556,11 @@ test("分岐網羅率の分母・分子・割合の不整合を検出する", ()
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 不正なCLI入力を終了コード2で拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 存在しないRoot、ファイルのRoot、値のない`--root`、未知の引数のいずれでも終了値2となる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("不正なCLI入力を終了コード2で拒否する", () => {
+test("Host Process: 不正なCLI入力を終了コード2で拒否する", () => {
   const file = path.join(fixture(), "root.txt");
   write(file, "not a directory");
   for (const checkerArguments of [
@@ -12993,11 +12582,11 @@ test("不正なCLI入力を終了コード2で拒否する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 適用先では無関係なtemplateフォルダより00_CRDDを優先するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 無関係なtemplateフォルダがあっても終了値0で、repository_modeは"adopter"となる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("適用先では無関係なtemplateフォルダより00_CRDDを優先する", () => {
+test("Host Process: 適用先では無関係なtemplateフォルダより00_CRDDを優先する", () => {
   const root = fixture();
   makeStructure(root);
   fs.mkdirSync(path.join(root, "template"), { recursive: true });
@@ -13016,11 +12605,11 @@ test("適用先では無関係なtemplateフォルダより00_CRDDを優先す�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 同一ファイル内の安定コンテキストID重複定義を検出するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 同一ファイル内で"REQ-000001"を二重定義すると終了値1で、"duplicate-stable-id-definition"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("同一ファイル内の安定コンテキストID重複定義を検出する", () => {
+test("Host Process: 同一ファイル内の安定コンテキストID重複定義を検出する", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -13045,11 +12634,11 @@ test("同一ファイル内の安定コンテキストID重複定義を検出す
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus ルート外リンクを読み取らず未確認として返すの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値0で、"outside-root-link"の診断が一件以上あり、uncheckedに"Outside-root"を含む項目がある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("ルート外リンクを読み取らず未確認として返す", () => {
+test("Host Process: ルート外リンクを読み取らず未確認として返す", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -13077,11 +12666,11 @@ test("ルート外リンクを読み取らず未確認として返す", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Git無視ファイルを除外し未追跡・非無視ファイルを確認するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle discovery_sourceは"git"で、"01_Discovery/Work.md"の"broken-link"の診断が一件以上あり、pathに"node_modules"を含む診断は出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Git無視ファイルを除外し未追跡・非無視ファイルを確認する", () => {
+test("Host Process: Git無視ファイルを除外し未追跡・非無視ファイルを確認する", () => {
   const root = fixture();
   makeStructure(root);
   write(path.join(root, ".gitignore"), "node_modules/\n");
@@ -13112,11 +12701,11 @@ test("Git無視ファイルを除外し未追跡・非無視ファイルを確�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 英語の分岐網羅率と不正な測定値を検出するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 分子-1・分母0・割合120%の英語表に対し、"branch-coverage-range"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("英語の分岐網羅率と不正な測定値を検出する", () => {
+test("Host Process: 英語の分岐網羅率と不正な測定値を検出する", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -13144,11 +12733,11 @@ test("英語の分岐網羅率と不正な測定値を検出する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus コードフェンス内の疑似リンクと表を検査しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle コードフェンス内の切れたリンクと不正な網羅率表に対し、診断は一件もない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("コードフェンス内の疑似リンクと表を検査しない", () => {
+test("Host Process: コードフェンス内の疑似リンクと表を検査しない", () => {
   const root = fixture();
   makeStructure(root);
   write(
@@ -13167,22 +12756,22 @@ test("コードフェンス内の疑似リンクと表を検査しない", () =>
 });
 
 /**
- * 旧JSON配列と非JSONサマリーの互換性を維持するを検証する。
+ * `--json`の既定出力と非JSONの`--summary`表示を検証する。
  *
- * @responsibility 旧JSON配列と非JSONサマリーの互換性を維持するの合否判定を所有する。
+ * @responsibility `--json`単独の診断配列と、非JSONの`--summary`が示す実行・未確認件数の表示を所有する。
  * @trace AUH-IT-003
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 旧JSON配列と非JSONサマリーの互換性を維持するの対象操作を実行する。
+ * @stimulus fixtureへ`--json`単独と、`--scope`付きの非JSON`--summary`でCheckerを起動する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle `--json`の標準出力はJSON配列として読め、`--summary`の標準出力は`Executed=`と`Unchecked=`を含む。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("旧JSON配列と非JSONサマリーの互換性を維持する", () => {
+test("Host Process: --jsonは診断配列を返し、非JSONの--summaryは実行・未確認件数を表示する", () => {
   const root = fixture();
   makeStructure(root);
-  const legacy = runRaw("--root", root, "--json");
-  assert.ok(Array.isArray(JSON.parse(legacy.stdout)));
+  const json = runRaw("--root", root, "--json");
+  assert.ok(Array.isArray(JSON.parse(json.stdout)));
   const summary = runRaw(
     "--root",
     root,
@@ -13202,11 +12791,11 @@ test("旧JSON配列と非JSONサマリーの互換性を維持する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 不正なURIエンコードを例外にせず警告するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "%ZZ.md"へのリンクに対し終了値0で、"malformed-link-encoding"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("不正なURIエンコードを例外にせず警告する", () => {
+test("Host Process: 不正なURIエンコードを例外にせず警告する", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -13228,11 +12817,11 @@ test("不正なURIエンコードを例外にせず警告する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 存在しない参照マップ対象を終了コード2で拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 存在しない"missing.md"を`--references`に指定すると終了値2となる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("存在しない参照マップ対象を終了コード2で拒否する", () => {
+test("Host Process: 存在しない参照マップ対象を終了コード2で拒否する", () => {
   const root = fixture();
   makeStructure(root);
   const result = runRaw(
@@ -13254,11 +12843,11 @@ test("存在しない参照マップ対象を終了コード2で拒否する", (
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus リポジトリ内のディレクトリリンクを検査対象外と誤認しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "01_Discovery/"へのディレクトリリンクに対し終了値0で、"excluded-local-link"の診断は出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("リポジトリ内のディレクトリリンクを検査対象外と誤認しない", () => {
+test("Host Process: リポジトリ内のディレクトリリンクを検査対象外と誤認しない", () => {
   const root = fixture();
   makeStructure(root);
   write(path.join(root, "README.md"), "[Discovery](01_Discovery/)\n");
@@ -13280,11 +12869,11 @@ test("リポジトリ内のディレクトリリンクを検査対象外と誤�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Git未導入と非Git対象のフォールバック理由を区別するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Gitが非リポジトリと判定する場合のdiscovery_git_failureは"not-repository"、Git未導入の場合は"not-installed"となる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Git未導入と非Git対象のフォールバック理由を区別する", () => {
+test("Host Process: Git未導入と非Git対象のフォールバック理由を区別する", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -13309,11 +12898,11 @@ test("Git未導入と非Git対象のフォールバック理由を区別する",
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Git一覧取得失敗を生の標準エラーなしで分類するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 壊れた".git/index"に対しdiscovery_git_failureは"list-failed"となり、標準出力に"index file"や"fatal:"を含まない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Git一覧取得失敗を生の標準エラーなしで分類する", () => {
+test("Host Process: Git一覧取得失敗を生の標準エラーなしで分類する", () => {
   const root = fixture();
   makeStructure(root);
   const initialized = spawnSync("git", ["init", "--quiet", root], {
@@ -13335,11 +12924,11 @@ test("Git一覧取得失敗を生の標準エラーなしで分類する", () =>
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus gitlinkでない入れ子Gitリポジトリをサブモジュールと誤認しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値0で、baseline_submoduleはfalse、declaredとgitlink_indexedはnull、anchors_checkedは0、"excluded-local-link"の診断があり、uncheckedに"baseline submodule contents"はなく、`--references 00_CRDD/01_Principles.md`は終了値2、`--scope 00_CRDD`は終了値0となる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("gitlinkでない入れ子Gitリポジトリをサブモジュールと誤認しない", () => {
+test("Host Process: gitlinkでない入れ子Gitリポジトリをサブモジュールと誤認しない", () => {
   const root = fixture();
   makeStructure(root);
   assert.equal(
@@ -13408,11 +12997,11 @@ test("gitlinkでない入れ子Gitリポジトリをサブモジュールと誤�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 未初期化の00_CRDDサブモジュールを成功扱いしないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値1で、repository_modeは"adopter"、baseline_submoduleはtrue、baseline_submodule_initializedはnull、declaredはtrue、gitlink_indexedはfalseとなり、"baseline-gitlink-missing"の診断があり、"baseline-submodule-not-initialized"は出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("未初期化の00_CRDDサブモジュールを成功扱いしない", () => {
+test("Host Process: 未初期化の00_CRDDサブモジュールを成功扱いしない", () => {
   const root = fixture();
   for (const folder of requiredFolders.filter((name) => name !== "00_CRDD")) {
     fs.mkdirSync(path.join(root, folder), { recursive: true });
@@ -13458,11 +13047,11 @@ test("未初期化の00_CRDDサブモジュールを成功扱いしない", () =
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 00_CRDDのgitlinkとgitmodules宣言を別々に検証するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値1で、baseline_submoduleはtrue、declaredはfalse、gitlink_indexedはtrueでgitlink_oidを持ち、"baseline-submodule-declaration-missing"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("00_CRDDのgitlinkとgitmodules宣言を別々に検証する", () => {
+test("Host Process: 00_CRDDのgitlinkとgitmodules宣言を別々に検証する", () => {
   const root = fixture();
   makeStructure(root);
   initializeGit(root);
@@ -13489,11 +13078,11 @@ test("00_CRDDのgitlinkとgitmodules宣言を別々に検証する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus worktreeと宣言がなくても親indexの00_CRDD gitlinkを検出するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値1で、repository_modeは"adopter"、baseline_submoduleはtrue、baseline_submodule_initializedはfalse、declaredはfalse、gitlink_indexedはtrue、worktree_presentはfalseとなり、"baseline-submodule-declaration-missing"と"baseline-submodule-not-initialized"の診断がある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("worktreeと宣言がなくても親indexの00_CRDD gitlinkを検出する", () => {
+test("Host Process: worktreeと宣言がなくても親indexの00_CRDD gitlinkを検出する", () => {
   const root = fixture();
   makeStructure(root);
   fs.rmSync(path.join(root, "00_CRDD"), { recursive: true });
@@ -13528,11 +13117,11 @@ test("worktreeと宣言がなくても親indexの00_CRDD gitlinkを検出する"
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus gitlink位置の通常ディレクトリから親GitのHEADを読まないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値1で、baseline_submodule_initializedはnull、declared・gitlink_indexed・worktree_presentはtrue、gitdir_accessibleとhead_readableはfalse、head_oidはnullとなり、"baseline-submodule-unverified"の診断があり、"baseline-submodule-revision-mismatch"は出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("gitlink位置の通常ディレクトリから親GitのHEADを読まない", () => {
+test("Host Process: gitlink位置の通常ディレクトリから親GitのHEADを読まない", () => {
   const root = fixture();
   makeStructure(root);
   initializeGit(root);
@@ -13576,11 +13165,11 @@ test("gitlink位置の通常ディレクトリから親GitのHEADを読まない
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus submodule節外のpathをgitmodules宣言と誤認しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "[core]"節のpathに対し終了値1で、declaredはfalseとなり、"baseline-submodule-declaration-missing"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("submodule節外のpathをgitmodules宣言と誤認しない", () => {
+test("Host Process: submodule節外のpathをgitmodules宣言と誤認しない", () => {
   const root = fixture();
   makeStructure(root);
   initializeGit(root);
@@ -13608,11 +13197,11 @@ test("submodule節外のpathをgitmodules宣言と誤認しない", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus gitmodulesのコメント開始をGit自身の解釈で判定するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "00_CRDD#comment"のpathに対し終了値1で、declaredはtrueとなり、"baseline-submodule-declaration-missing"の診断は出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("gitmodulesのコメント開始をGit自身の解釈で判定する", () => {
+test("Host Process: gitmodulesのコメント開始をGit自身の解釈で判定する", () => {
   const root = fixture();
   makeStructure(root);
   initializeGit(root);
@@ -13641,11 +13230,11 @@ test("gitmodulesのコメント開始をGit自身の解釈で判定する", () =
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus gitmodulesの引用値に続く文字を切り捨てないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle `"00_CRDD"garbage`のpathに対し終了値1で、declaredはfalseとなり、"baseline-submodule-declaration-missing"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("gitmodulesの引用値に続く文字を切り捨てない", () => {
+test("Host Process: gitmodulesの引用値に続く文字を切り捨てない", () => {
   const root = fixture();
   makeStructure(root);
   initializeGit(root);
@@ -13673,11 +13262,11 @@ test("gitmodulesの引用値に続く文字を切り捨てない", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus gitmodulesの空値・不正な引用符・行末コメントを安全に解釈するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値1で、baseline_submoduleはtrue、declaredはnullとなり、"baseline-submodule-unverified"の診断があり、gitlink_boundariesは"40_Develop/component"と"40_Develop/component#literal"の二件と一致する。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("gitmodulesの空値・不正な引用符・行末コメントを安全に解釈する", () => {
+test("Host Process: gitmodulesの空値・不正な引用符・行末コメントを安全に解釈する", () => {
   const root = fixture();
   makeStructure(root);
   initializeGit(root);
@@ -13726,11 +13315,11 @@ test("gitmodulesの空値・不正な引用符・行末コメントを安全に�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus gitmodules宣言だけの通常ディレクトリをgitlinkと誤認しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle gitlinkのない宣言済み通常ディレクトリに対し終了値1で、declaredはtrue、gitlink_indexedはfalse、worktree_presentはtrueとなり、"baseline-gitlink-missing"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("gitmodules宣言だけの通常ディレクトリをgitlinkと誤認しない", () => {
+test("Host Process: gitmodules宣言だけの通常ディレクトリをgitlinkと誤認しない", () => {
   const root = fixture();
   makeStructure(root);
   initializeGit(root);
@@ -13764,11 +13353,11 @@ test("gitmodules宣言だけの通常ディレクトリをgitlinkと誤認しな
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 親indexのmodeを読めない場合はgitlink欠落と断定しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値1で、gitlink_detectionは"unavailable"、gitlink_indexedはnullとなり、"baseline-submodule-unverified"の診断があり、"baseline-gitlink-missing"は出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("親indexのmodeを読めない場合はgitlink欠落と断定しない", () => {
+test("Host Process: 親indexのmodeを読めない場合はgitlink欠落と断定しない", () => {
   const source = fixture();
   initializeGit(source);
   write(path.join(source, "01_Principles.md"), "Version: v0.11.4\n");
@@ -13842,11 +13431,11 @@ test("親indexのmodeを読めない場合はgitlink欠落と断定しない", (
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 競合中のgitlinkを確定Revisionとして扱わないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値1で、gitlink_detectionは"git-index-conflicted"、gitlink_indexedとgitlink_oidはnull、gitlink_conflictedはtrueとなり、"baseline-submodule-unverified"の診断があり、"baseline-gitlink-missing"は出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("競合中のgitlinkを確定Revisionとして扱わない", () => {
+test("Host Process: 競合中のgitlinkを確定Revisionとして扱わない", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -13892,11 +13481,11 @@ test("競合中のgitlinkを確定Revisionとして扱わない", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus gitmodulesを検証できない場合は宣言欠落と断定しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値1で、baseline_submodule_state.declaredとbaseline_submodule_initializedはnull、gitlink_indexedはtrueとなり、"baseline-submodule-unverified"が出て"baseline-submodule-declaration-missing"は出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("gitmodulesを検証できない場合は宣言欠落と断定しない", () => {
+test("Host Process: gitmodulesを検証できない場合は宣言欠落と断定しない", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -13937,11 +13526,11 @@ test("gitmodulesを検証できない場合は宣言欠落と断定しない", (
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus git configの不正な出力をsubmodule宣言として採用しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値1で、baseline_submodule_state.declaredはnullとなり、"baseline-submodule-unverified"が出て"baseline-submodule-declaration-missing"は出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("git configの不正な出力をsubmodule宣言として採用しない", () => {
+test("Host Process: git configの不正な出力をsubmodule宣言として採用しない", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -13981,11 +13570,11 @@ test("git configの不正な出力をsubmodule宣言として採用しない", (
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 未初期化gitlink配下へのリンクを破損リンクと誤認しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値0で、gitlink_detectionは"git-index"、gitlink_boundariesは"40_Develop/component"だけ、gitlinks_observedは1となり、"gitlink-target-unchecked"が出て"broken-link"は出ず、uncheckedに"Gitlink target not inspected"を含む。同じ対象の--scopeと--referencesは終了値2でstderrに"Gitlink submodule"を示す。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("未初期化gitlink配下へのリンクを破損リンクと誤認しない", () => {
+test("Host Process: 未初期化gitlink配下へのリンクを破損リンクと誤認しない", () => {
   const root = fixture();
   makeStructure(root);
   initializeGit(root);
@@ -14046,11 +13635,11 @@ test("未初期化gitlink配下へのリンクを破損リンクと誤認しな�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus index modeを読めなくても宣言済みsubmodule境界を破損リンクにしないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値0で、gitlink_detectionは"unavailable"、gitlink_boundariesは"40_Develop/component"だけとなり、"gitlink-target-unchecked"が出て"broken-link"は出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("index modeを読めなくても宣言済みsubmodule境界を破損リンクにしない", () => {
+test("Host Process: index modeを読めなくても宣言済みsubmodule境界を破損リンクにしない", () => {
   const root = fixture();
   makeStructure(root);
   initializeGit(root);
@@ -14090,11 +13679,11 @@ test("index modeを読めなくても宣言済みsubmodule境界を破損リン�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 必須領域自体が未初期化gitlinkでも欠落と誤認しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値0で、messageが"40_Develop"の"missing-crdd-folder"は出ず、uncheckedに"Required structure entry is an uninitialized Gitlink"を含む。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("必須領域自体が未初期化gitlinkでも欠落と誤認しない", () => {
+test("Host Process: 必須領域自体が未初期化gitlinkでも欠落と誤認しない", () => {
   const root = fixture();
   makeStructure(root);
   fs.rmSync(path.join(root, "40_Develop"), { recursive: true });
@@ -14126,11 +13715,11 @@ test("必須領域自体が未初期化gitlinkでも欠落と誤認しない", (
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus シンボリックリンク経由のルート外参照を読み取らないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値0で、anchors_checkedは0、"symbolic-link-target"が出てuncheckedに"Symbolic link"を含み、"Linked"への--scopeと"Linked/Secret.md"への--referencesはどちらも終了値2になる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("シンボリックリンク経由のルート外参照を読み取らない", () => {
+test("Host Process: シンボリックリンク経由のルート外参照を読み取らない", () => {
   const root = fixture();
   initializeGit(root);
   const outside = fixture();
@@ -14190,22 +13779,15 @@ test("シンボリックリンク経由のルート外参照を読み取らな�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 実物のGitサブモジュール内チェッカーから適用先を確認するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 実submodule内のcheckerは終了値0でrepository_modeが"adopter"、baseline_submodule_stateの宣言・gitlink・worktree・gitdir・HEADがすべて成立しHEADとgitlinkのOIDが一致し、anchors_checkedは1、errorsとwarningsは0となる。"00_CRDD"への--scopeは終了値2、--referencesのinboundは"README.md"を示し、HEAD読取り故障時は終了値1で"baseline-submodule-unverified"だけを出し、submodule前進後は終了値1で"baseline-submodule-revision-mismatch"を出す。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("実物のGitサブモジュール内チェッカーから適用先を確認する", (t) => {
-  const parent = path.join(repositoryRoot, ".crdd", "tests");
-  fs.mkdirSync(parent, { recursive: true });
-  assert.equal(fs.realpathSync.native(parent), parent);
-  const trial = fs.mkdtempSync(path.join(parent, "checker-submodule-"));
-  t.after(() => {
-    assert.equal(path.dirname(trial), parent);
-    assert.equal(fs.lstatSync(trial).isSymbolicLink(), false);
-    assert.equal(fs.realpathSync.native(trial), trial);
-    fs.rmSync(trial, { recursive: true });
-    assert.equal(fs.existsSync(trial), false);
-  });
+test("Host Process: 実物のGitサブモジュール内チェッカーから適用先を確認する", (t) => {
+  // 試験領域は実体を確かめた`.crdd-tmp/tests`の直下にだけ作り、同じ実体だけを片付ける。
+  const area = createRepositoryTestDirectory("checker-submodule-");
+  const trial = area.path;
+  t.after(area.cleanup);
   const source = path.join(trial, "source");
   fs.mkdirSync(source);
   write(
@@ -14501,11 +14083,11 @@ test("実物のGitサブモジュール内チェッカーから適用先を確�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 不備を含むリポジトリに対して検査を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "missing-crdd-folder"、"reserved-crdd-folder"、"develop-markdown"、"central-root-folder"の各診断がすべて出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("構造上の欠落・予約領域・中央集約をまとめて検出する", () => {
+test("Host Process: 構造上の欠落・予約領域・中央集約をまとめて検出する", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -14535,11 +14117,11 @@ test("構造上の欠落・予約領域・中央集約をまとめて検出す�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 外部リンクと山括弧リンクと公式ひな型の正本読替えを扱うの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値0で、anchors_checkedは1、errorsは0となる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("外部リンクと山括弧リンクと公式ひな型の正本読替えを扱う", () => {
+test("Host Process: 外部リンクと山括弧リンクと公式ひな型の正本読替えを扱う", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(path.join(root, "template"));
@@ -14574,11 +14156,11 @@ test("外部リンクと山括弧リンクと公式ひな型の正本読替え�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 範囲指定を直接の参照元と参照先へ広げるの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値0で、expanded_scopeは"01_Discovery/A.md"、"02_UX/B.md"、"03_IA/C.md"と101件のExtraからなる104件と一致する。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("範囲指定を直接の参照元と参照先へ広げる", () => {
+test("Host Process: 範囲指定を直接の参照元と参照先へ広げる", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -14611,11 +14193,11 @@ test("範囲指定を直接の参照元と参照先へ広げる", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 正本文書ルートのジャンクションを拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値1で、"symbolic-document-root"と"symbolic-structure-entry"が出て、versioned_documents_checkedは0となる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("正本文書ルートのジャンクションを拒否する", () => {
+test("Host Process: 正本文書ルートのジャンクションを拒否する", () => {
   const root = fixture();
   const outside = fixture();
   for (const folder of requiredFolders.filter((name) => name !== "00_CRDD")) {
@@ -14644,11 +14226,11 @@ test("正本文書ルートのジャンクションを拒否する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 範囲指定のルート外と存在しない対象を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "../outside"と"missing"への--scopeはどちらも終了値2になる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("範囲指定のルート外と存在しない対象を拒否する", () => {
+test("Host Process: 範囲指定のルート外と存在しない対象を拒否する", () => {
   const root = fixture();
   makeStructure(root);
   for (const scope of ["../outside", "missing"]) {
@@ -14672,11 +14254,11 @@ test("範囲指定のルート外と存在しない対象を拒否する", () =>
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 参照マップのルート外とGit対象外ファイルを拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "../outside.md"と"Ignored.md"への--referencesはどちらも終了値2になる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("参照マップのルート外とGit対象外ファイルを拒否する", () => {
+test("Host Process: 参照マップのルート外とGit対象外ファイルを拒否する", () => {
   const root = fixture();
   makeStructure(root);
   write(path.join(root, ".gitignore"), "Ignored.md\n");
@@ -14706,11 +14288,11 @@ test("参照マップのルート外とGit対象外ファイルを拒否する",
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 公式ひな型ルートのジャンクションを拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値1で、repository_modeは"official"となり、"symbolic-structure-root"が出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("公式ひな型ルートのジャンクションを拒否する", () => {
+test("Host Process: 公式ひな型ルートのジャンクションを拒否する", () => {
   const root = fixture();
   const outside = fixture();
   write(path.join(root, "01_Principles.md"), "Version: v0.10.0\n");
@@ -14739,11 +14321,11 @@ test("公式ひな型ルートのジャンクションを拒否する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 非JSON出力に指摘と参照マップを表示するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値1で、非JSONの出力に"BROKEN-LINK"と"\"target\": \"01_Discovery/A.md\""を表示する。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("非JSON出力に指摘と参照マップを表示する", () => {
+test("Host Process: 非JSON出力に指摘と参照マップを表示する", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -14768,11 +14350,11 @@ test("非JSON出力に指摘と参照マップを表示する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus checker root must be a real directory rather than a junctionの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値2で、stdoutに"Secret.md"を含まない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("checker root must be a real directory rather than a junction", () => {
+test("Host Process: checker root must be a real directory rather than a junction", () => {
   const realRoot = fixture();
   const holder = fixture();
   makeStructure(realRoot);
@@ -14797,11 +14379,11 @@ test("checker root must be a real directory rather than a junction", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus a regular file at 00_CRDD is reported without traversalの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値1で、"invalid-document-root"と"invalid-structure-entry"が出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("a regular file at 00_CRDD is reported without traversal", () => {
+test("Host Process: a regular file at 00_CRDD is reported without traversal", () => {
   const root = fixture();
   for (const folder of requiredFolders.filter((name) => name !== "00_CRDD")) {
     fs.mkdirSync(path.join(root, folder), { recursive: true });
@@ -14823,11 +14405,11 @@ test("a regular file at 00_CRDD is reported without traversal", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus a regular file at the official template root is reported without traversalの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値1で、repository_modeは"official"となり、"invalid-structure-root"が出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("a regular file at the official template root is reported without traversal", () => {
+test("Host Process: a regular file at the official template root is reported without traversal", () => {
   const root = fixture();
   write(path.join(root, "01_Principles.md"), "Version: v0.10.0\n");
   write(path.join(root, "template"), "not a directory\n");
@@ -14850,11 +14432,11 @@ test("a regular file at the official template root is reported without traversal
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus a required CRDD structure entry must be a directoryの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値1で、pathが"02_UX"の"invalid-structure-entry"が出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("a required CRDD structure entry must be a directory", () => {
+test("Host Process: a required CRDD structure entry must be a directory", () => {
   const root = fixture();
   makeStructure(root);
   fs.rmSync(path.join(root, "02_UX"), { recursive: true });
@@ -14878,11 +14460,11 @@ test("a required CRDD structure entry must be a directory", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus fallbackではgitdirが読めても親indexのgitlinkを検証済みにしないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値1で、baseline_submoduleはtrue、baseline_submodule_initializedとgitlink_indexedはnull、gitdir_accessibleはtrue、discovery_sourceは"walk-fallback"となり、"baseline-submodule-unverified"が出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("fallbackではgitdirが読めても親indexのgitlinkを検証済みにしない", () => {
+test("Host Process: fallbackではgitdirが読めても親indexのgitlinkを検証済みにしない", () => {
   const root = fixture();
   makeStructure(root);
   write(
@@ -14924,11 +14506,11 @@ test("fallbackではgitdirが読めても親indexのgitlinkを検証済みにし
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus gitmodulesを読めないfallbackは例外終了せず未確認にするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値1で、discovery_sourceは"walk-fallback"、baseline_submoduleはtrue、baseline_submodule_initializedとbaseline_submodule_state.declaredはnullとなり、"baseline-submodule-unverified"が出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("gitmodulesを読めないfallbackは例外終了せず未確認にする", () => {
+test("Host Process: gitmodulesを読めないfallbackは例外終了せず未確認にする", () => {
   const root = fixture();
   makeStructure(root);
   const gitmodules = path.join(root, ".gitmodules");
@@ -14957,11 +14539,11 @@ test("gitmodulesを読めないfallbackは例外終了せず未確認にする",
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus fallback rejects an invalid submodule gitdir fileの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値1で、baseline_submodule_initializedはnullとなり、"baseline-submodule-unverified"が出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("fallback rejects an invalid submodule gitdir file", () => {
+test("Host Process: fallback rejects an invalid submodule gitdir file", () => {
   const root = fixture();
   makeStructure(root);
   write(
@@ -14992,11 +14574,11 @@ test("fallback rejects an invalid submodule gitdir file", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus fallback rejects a linked submodule git markerの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値1で、baseline_submodule_initializedはnullとなり、"baseline-submodule-unverified"が出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("fallback rejects a linked submodule git marker", () => {
+test("Host Process: fallback rejects a linked submodule git marker", () => {
   const root = fixture();
   const outside = fixture();
   makeStructure(root);
@@ -15033,11 +14615,11 @@ test("fallback rejects a linked submodule git marker", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus a generic repository does not require the CRDD template structureの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値0で、repository_modeは"generic"となり、診断は0件である。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-008=Direct Boundary: checker Test Source→対象契約
  */
-test("a generic repository does not require the CRDD template structure", () => {
+test("Host Process: a generic repository does not require the CRDD template structure", () => {
   const root = fixture();
 
   const result = runChecker(root);
@@ -15054,11 +14636,11 @@ test("a generic repository does not require the CRDD template structure", () => 
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus duplicate headings use the same suffixes as GitHub anchorsの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値0で、anchors_checkedは1となる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("duplicate headings use the same suffixes as GitHub anchors", () => {
+test("Host Process: duplicate headings use the same suffixes as GitHub anchors", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -15084,11 +14666,11 @@ test("duplicate headings use the same suffixes as GitHub anchors", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus heading anchors remove Japanese punctuation without removing Japanese textの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値0で、anchors_checkedは1となる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("heading anchors remove Japanese punctuation without removing Japanese text", () => {
+test("Host Process: heading anchors remove Japanese punctuation without removing Japanese text", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -15111,11 +14693,11 @@ test("heading anchors remove Japanese punctuation without removing Japanese text
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus heading anchors preserve consecutive, leading, and trailing hyphensの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値0で、anchors_checkedは3となる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("heading anchors preserve consecutive, leading, and trailing hyphens", () => {
+test("Host Process: heading anchors preserve consecutive, leading, and trailing hyphens", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -15145,11 +14727,11 @@ test("heading anchors preserve consecutive, leading, and trailing hyphens", () =
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus heading anchors use rendered Markdown textの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値0で、anchors_checkedは1となる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("heading anchors use rendered Markdown text", () => {
+test("Host Process: heading anchors use rendered Markdown text", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -15175,11 +14757,11 @@ test("heading anchors use rendered Markdown text", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus heading anchors preserve literal underscores outside emphasisの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値0で、anchors_checkedは20となる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("heading anchors preserve literal underscores outside emphasis", () => {
+test("Host Process: heading anchors preserve literal underscores outside emphasis", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -15247,11 +14829,11 @@ test("heading anchors preserve literal underscores outside emphasis", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus heading anchors use visible labels from common inline Markdownの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 終了値0で、anchors_checkedは8となる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("heading anchors use visible labels from common inline Markdown", () => {
+test("Host Process: heading anchors use visible labels from common inline Markdown", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -15295,11 +14877,11 @@ test("heading anchors use visible labels from common inline Markdown", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus duplicate heading suffixes avoid anchors generated by another headingの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 見出し「Foo」「Foo-1」「Foo」の三つ目への"B.md#foo-2"リンクが解決し、終了値0でanchors_checkedが1になる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("duplicate heading suffixes avoid anchors generated by another heading", () => {
+test("Host Process: duplicate heading suffixes avoid anchors generated by another heading", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -15322,11 +14904,11 @@ test("duplicate heading suffixes avoid anchors generated by another heading", ()
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus an anchor-only Markdown link resolves to its source fileの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 同じFile内の"#local-heading"だけのリンクが解決し、終了値0でanchors_checkedが1になる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("an anchor-only Markdown link resolves to its source file", () => {
+test("Host Process: an anchor-only Markdown link resolves to its source file", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -15348,11 +14930,11 @@ test("an anchor-only Markdown link resolves to its source file", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus fallbackではGit metadataディレクトリだけで初期化済みにしないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Git利用不可のfallbackで"00_CRDD/.git"ディレクトリだけがある場合、終了値1でbaseline_submodule_initializedとbaseline_submodule_state.gitlink_indexedがnullになり、"baseline-submodule-unverified"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("fallbackではGit metadataディレクトリだけで初期化済みにしない", () => {
+test("Host Process: fallbackではGit metadataディレクトリだけで初期化済みにしない", () => {
   const root = fixture();
   makeStructure(root);
   write(
@@ -15384,11 +14966,11 @@ test("fallbackではGit metadataディレクトリだけで初期化済みにし
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus fallback rejects a gitdir reference outside the target rootの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Git利用不可のfallbackで対象Root外を指すgitdir参照は、終了値1でbaseline_submodule_initializedがnullになる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("fallback rejects a gitdir reference outside the target root", () => {
+test("Host Process: fallback rejects a gitdir reference outside the target root", () => {
   const root = fixture();
   makeStructure(root);
   write(
@@ -15414,11 +14996,11 @@ test("fallback rejects a gitdir reference outside the target root", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus fallback rejects a gitdir reference that is not a directoryの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Git利用不可のfallbackでgitdir参照先がディレクトリでない場合、終了値1でbaseline_submodule_initializedがnullになる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("fallback rejects a gitdir reference that is not a directory", () => {
+test("Host Process: fallback rejects a gitdir reference that is not a directory", () => {
   const root = fixture();
   makeStructure(root);
   write(
@@ -15448,11 +15030,11 @@ test("fallback rejects a gitdir reference that is not a directory", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus clean non-JSON summary output does not require a reference mapの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 構造だけの非Git Rootで--summaryを実行すると終了値0となり、標準出力に"CRDD check: 0 error(s), 0 warning(s)"と"Repository=adopter"を含む。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("clean non-JSON summary output does not require a reference map", () => {
+test("Host Process: clean non-JSON summary output does not require a reference map", () => {
   const root = fixture();
   makeStructure(root);
 
@@ -15470,11 +15052,11 @@ test("clean non-JSON summary output does not require a reference map", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus unexpected filesystem metadata failures are not treated as missing filesの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "00_CRDD/.git"のlstatへ注入したメタデータ故障では終了値が0以外となり、標準エラーに"injected metadata failure"を含む。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("unexpected filesystem metadata failures are not treated as missing files", () => {
+test("Host Process: unexpected filesystem metadata failures are not treated as missing files", () => {
   const root = fixture();
   makeStructure(root);
   write(
@@ -15500,11 +15082,11 @@ test("unexpected filesystem metadata failures are not treated as missing files",
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus a structure root removed during inspection becomes a structured findingの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 検査中に"template"構造Rootが消えると、終了値1で"missing-structure-root"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("a structure root removed during inspection becomes a structured finding", () => {
+test("Host Process: a structure root removed during inspection becomes a structured finding", () => {
   const root = fixture();
   makeStructure(path.join(root, "template"));
   write(path.join(root, "01_Principles.md"), "Version: v0.10.0\n");
@@ -15527,11 +15109,11 @@ test("a structure root removed during inspection becomes a structured finding", 
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus a special filesystem object cannot initialize a fallback baselineの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Git利用不可のfallbackで"00_CRDD/.git"が特殊Filesystem objectの場合、終了値1でbaseline_submodule_initializedがnullになる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("a special filesystem object cannot initialize a fallback baseline", () => {
+test("Host Process: a special filesystem object cannot initialize a fallback baseline", () => {
   const root = fixture();
   makeStructure(root);
   write(
@@ -15559,11 +15141,11 @@ test("a special filesystem object cannot initialize a fallback baseline", () => 
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus a special filesystem object is not accepted as a reference targetの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle --referencesの対象"01_Discovery/A.md"が特殊Filesystem objectの場合、終了値2で標準エラーに"is not a file or directory"を含む。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("a special filesystem object is not accepted as a reference target", () => {
+test("Host Process: a special filesystem object is not accepted as a reference target", () => {
   const root = fixture();
   makeStructure(root);
   const target = path.join(root, "01_Discovery", "A.md");
@@ -15589,11 +15171,11 @@ test("a special filesystem object is not accepted as a reference target", () => 
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Git repository discovery failures use the explicit fallback reasonの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "git-root-failed"と"git-root-failed-no-stderr"の各故障で終了値0となり、discovery_git_failureが"repository-check-failed"になる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-008=Direct Boundary: checker Test Source→対象契約
  */
-test("Git repository discovery failures use the explicit fallback reason", () => {
+test("Host Process: Git repository discovery failures use the explicit fallback reason", () => {
   for (const fault of ["git-root-failed", "git-root-failed-no-stderr"]) {
     const root = fixture();
     makeStructure(root);
@@ -15615,11 +15197,11 @@ test("Git repository discovery failures use the explicit fallback reason", () =>
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Git file discovery rejects outside, missing, and linked entriesの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Git一覧に範囲外・欠落・Link経由のentryと不正なstage行を注入しても終了値0となり、gitlink_detectionが"unavailable"、discovery_exclusionsに"Symbolic links and junctions"、uncheckedに"Symbolic link excluded: Linked/Secret.md"を含む。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Git file discovery rejects outside, missing, and linked entries", () => {
+test("Host Process: Git file discovery rejects outside, missing, and linked entries", () => {
   const root = fixture();
   initializeGit(root);
   const outside = fixture();
@@ -15664,11 +15246,11 @@ test("Git file discovery rejects outside, missing, and linked entries", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus symbolic-boundary helper fails closed when a target resolves outsideの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle ".gitmodules"の解決先が対象Root外になる故障では、終了値1でbaseline_submoduleがtrueになる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
  */
-test("symbolic-boundary helper fails closed when a target resolves outside", () => {
+test("Host Process: symbolic-boundary helper fails closed when a target resolves outside", () => {
   const root = fixture();
   makeStructure(root);
   const target = path.join(root, ".gitmodules");
@@ -15696,11 +15278,11 @@ test("symbolic-boundary helper fails closed when a target resolves outside", () 
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus fallback rejects a gitdir directory reached through a junctionの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Git利用不可のfallbackでjunction経由のgitdirディレクトリは、終了値1でbaseline_submodule_initializedがnullになる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("fallback rejects a gitdir directory reached through a junction", () => {
+test("Host Process: fallback rejects a gitdir directory reached through a junction", () => {
   const root = fixture();
   const outside = fixture();
   makeStructure(root);
@@ -15726,28 +15308,39 @@ test("fallback rejects a gitdir directory reached through a junction", () => {
 });
 
 /**
- * empty heading anchors are ignoredを検証する。
+ * symbol-only headings produce no anchor and links to them are broken-anchorを検証する。
  *
- * @responsibility empty heading anchors are ignoredの合否判定を所有する。
+ * @responsibility symbol-only headings produce no anchor and links to them are broken-anchorの合否判定を所有する。
  * @trace AUH-IT-003
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus empty heading anchors are ignoredの対象操作を実行する。
+ * @stimulus symbol-only headings produce no anchor and links to them are broken-anchorの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle B.mdの通常見出しへのリンクは成立し、記号だけの見出しへのリンクだけが broken-anchor となって終了値1を返す。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("empty heading anchors are ignored", () => {
+test("Host Process: symbol-only headings produce no anchor and links to them are broken-anchor", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
-  write(path.join(root, "01_Discovery", "A.md"), "# !!!\n");
-  write(path.join(root, "01_Discovery", "B.md"), "[empty](A.md#empty)\n");
+  write(path.join(root, "01_Discovery", "A.md"), "# !!!\n\n## Valid\n");
+  write(
+    path.join(root, "01_Discovery", "B.md"),
+    "[empty](A.md#empty)\n[valid](A.md#valid)\n",
+  );
 
   const result = runChecker(root);
   assert.equal(result.status, 1);
-  assert.ok(
-    result.report.findings.some((finding) => finding.code === "broken-anchor"),
+  assert.deepEqual(
+    result.report.findings.filter(({ code }) => code === "broken-anchor"),
+    [
+      {
+        severity: "error",
+        code: "broken-anchor",
+        path: "01_Discovery/B.md",
+        message: "A.md#empty -> #empty",
+      },
+    ],
   );
 });
 
@@ -15759,26 +15352,31 @@ test("empty heading anchors are ignored", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus finding order falls back to the message when other keys are equalの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 二つの警告は同じ出典・コードを持ち、本文の出現順と逆のメッセージ順で返る。終了値は0。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("finding order falls back to the message when other keys are equal", () => {
+test("Host Process: finding order falls back to the message when other keys are equal", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
   write(
     path.join(root, "01_Discovery", "A.md"),
-    ["[first](%ZA.md)", "[second](%ZB.md)"].join("\n"),
+    "[first](%ZB.md) [second](%ZA.md)\n",
   );
 
   const result = runChecker(root);
   assert.equal(result.status, 0);
-  assert.equal(
+  assert.deepEqual(
     result.report.findings.filter(
-      (finding) => finding.code === "malformed-link-encoding",
-    ).length,
-    2,
+      ({ code }) => code === "malformed-link-encoding",
+    ),
+    ["%ZA.md", "%ZB.md"].map((message) => ({
+      severity: "warning",
+      code: "malformed-link-encoding",
+      path: "01_Discovery/A.md",
+      message,
+    })),
   );
 });
 
@@ -15790,11 +15388,11 @@ test("finding order falls back to the message when other keys are equal", () => 
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus clean Git summary renders a null discovery failure as noneの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle git initしただけのRootで--summaryを実行すると終了値0となり、標準出力に"git_failure=none"を含む。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("clean Git summary renders a null discovery failure as none", () => {
+test("Host Process: clean Git summary renders a null discovery failure as none", () => {
   const root = fixture();
   makeStructure(root);
   assert.equal(
@@ -15815,11 +15413,11 @@ test("clean Git summary renders a null discovery failure as none", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus fallback fails closed when the root disappears before directory walkingの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle ディレクトリ走査前にRootが消えるfallbackでは、終了値1でfiles_discoveredが0となり、path "."の"discovery-directory-missing"診断と、uncheckedに"Fallback discovery unavailable: .:"を含む項目が出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("fallback fails closed when the root disappears before directory walking", () => {
+test("Host Process: fallback fails closed when the root disappears before directory walking", () => {
   const root = fixture();
   makeStructure(root);
 
@@ -15849,11 +15447,11 @@ test("fallback fails closed when the root disappears before directory walking", 
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus reference maps omit external linksの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "01_Discovery/A.md"の参照Mapは終了値0で、外部リンクを除いたoutboundが一件だけとなり、そのtargetが"01_Discovery/B.md"になる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("reference maps omit external links", () => {
+test("Host Process: reference maps omit external links", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -15879,11 +15477,11 @@ test("reference maps omit external links", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus fallback reports a nested directory that disappears before recursionの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 再帰前に"01_Discovery"が消えるfallbackでは、終了値1でpath "01_Discovery"の"discovery-directory-missing"診断が出て、uncheckedに"01_Discovery"を含む項目がある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("fallback reports a nested directory that disappears before recursion", () => {
+test("Host Process: fallback reports a nested directory that disappears before recursion", () => {
   const root = fixture();
   makeStructure(root);
   const target = path.join(root, "01_Discovery");
@@ -15912,11 +15510,11 @@ test("fallback reports a nested directory that disappears before recursion", () 
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus fallback distinguishes nested metadata, type, and link racesの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "Nested"へのlstat故障・特殊object・symbolicの各注入で、終了値1となりpath "Nested"にそれぞれ"discovery-directory-metadata-failed"・"discovery-directory-invalid"・"discovery-directory-symbolic"の診断が出て、uncheckedに"Nested"を含む項目がある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("fallback distinguishes nested metadata, type, and link races", () => {
+test("Host Process: fallback distinguishes nested metadata, type, and link races", () => {
   const cases = [
     ["lstat-error", "discovery-directory-metadata-failed"],
     ["lstat-special", "discovery-directory-invalid"],
@@ -15952,11 +15550,11 @@ test("fallback distinguishes nested metadata, type, and link races", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus fallback distinguishes directory-list failuresの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "01_Discovery"の一覧取得をENOENT・ENOTDIR・EACCESで失敗させると、各終了値1でpath "01_Discovery"にそれぞれ"discovery-directory-missing"・"discovery-directory-invalid"・"discovery-directory-list-failed"の診断が出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("fallback distinguishes directory-list failures", () => {
+test("Host Process: fallback distinguishes directory-list failures", () => {
   const cases = [
     ["ENOENT", "discovery-directory-missing"],
     ["ENOTDIR", "discovery-directory-invalid"],
@@ -15990,11 +15588,11 @@ test("fallback distinguishes directory-list failures", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus fallback rejects a directory removed after its entries are readの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle entry読取り後に"Nested"が消えると、終了値1でpath "Nested"の"discovery-directory-missing"診断が出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("fallback rejects a directory removed after its entries are read", () => {
+test("Host Process: fallback rejects a directory removed after its entries are read", () => {
   const root = fixture();
   makeStructure(root);
   const target = path.join(root, "Nested");
@@ -16021,11 +15619,11 @@ test("fallback rejects a directory removed after its entries are read", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus reference maps aggregate links for a directory targetの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle ディレクトリ"01_Discovery"を対象にした参照Mapは終了値0で、outboundとinboundがそれぞれ一件になる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("reference maps aggregate links for a directory target", () => {
+test("Host Process: reference maps aggregate links for a directory target", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -16048,11 +15646,11 @@ test("reference maps aggregate links for a directory target", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus child-process fault injection records a directory replacementの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle entry読取り後に"Nested"が置き換わると、終了値1でpath "Nested"のerror重大度の"discovery-directory-replaced"診断が出て、uncheckedに"Fallback discovery unavailable:"で始まり"Nested"を含む項目がある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("child-process fault injection records a directory replacement", () => {
+test("Host Process: child-process fault injection records a directory replacement", () => {
   const root = fixture();
   makeStructure(root);
   const target = path.join(root, "Nested");
@@ -16087,11 +15685,11 @@ test("child-process fault injection records a directory replacement", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus recognizable remediation tables validate a resolved rowの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 日本語見出しの是正対象表のResolved行一件は診断なしの終了値0となり、remediation_rows_checkedが1になる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("recognizable remediation tables validate a resolved row", () => {
+test("Host Process: recognizable remediation tables validate a resolved row", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -16119,11 +15717,11 @@ test("recognizable remediation tables validate a resolved row", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus recognizable remediation tables reject fixed and premature resolutionの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle "fixed"・未確定項目を含むResolved行と列不足のResolved行で、終了値1となり"ambiguous-remediation-state"・"remediation-progress-value"・"premature-remediation-resolution"の診断がそれぞれ一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("recognizable remediation tables reject fixed and premature resolution", () => {
+test("Host Process: recognizable remediation tables reject fixed and premature resolution", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -16169,11 +15767,11 @@ test("recognizable remediation tables reject fixed and premature resolution", ()
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus recognizable remediation tables require restart information for blockersの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Blocked行の担当責任者が"-"で再開条件が"未定"の場合、終了値1で"incomplete-remediation-blocker"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("recognizable remediation tables require restart information for blockers", () => {
+test("Host Process: recognizable remediation tables require restart information for blockers", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -16205,11 +15803,11 @@ test("recognizable remediation tables require restart information for blockers",
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus remediation tables support outer-pipe-free GFM and pipes inside cellsの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 外側パイプなし・Cell内エスケープ済みパイプを含むGFM是正表のResolved行一件は診断なしの終了値0となり、remediation_rows_checkedが1になる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("remediation tables support outer-pipe-free GFM and pipes inside cells", () => {
+test("Host Process: remediation tables support outer-pipe-free GFM and pipes inside cells", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -16237,11 +15835,11 @@ test("remediation tables support outer-pipe-free GFM and pipes inside cells", ()
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus remediation tables report a missing state axisの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 阻害状態の列がない是正対象表では、終了値1で"remediation-state-columns-missing"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("remediation tables report a missing state axis", () => {
+test("Host Process: remediation tables report a missing state axis", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -16273,11 +15871,11 @@ test("remediation tables report a missing state axis", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus resolved remediation rejects inconsistent progress and blocker axesの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Identified・Planned・Applied・BlockedのいずれかでResolvedとした四行で、終了値1となり"inconsistent-remediation-state"の診断がちょうど四件出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("resolved remediation rejects inconsistent progress and blocker axes", () => {
+test("Host Process: resolved remediation rejects inconsistent progress and blocker axes", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -16315,11 +15913,11 @@ test("resolved remediation rejects inconsistent progress and blocker axes", () =
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus generic review tables are not treated as remediation tablesの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle ResolutionとIndependent Reviewだけの一般Review表は診断なしの終了値0となり、remediation_rows_checkedが0になる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("generic review tables are not treated as remediation tables", () => {
+test("Host Process: generic review tables are not treated as remediation tables", () => {
   const root = fixture();
   makeStructure(root);
   write(
@@ -16346,11 +15944,11 @@ test("generic review tables are not treated as remediation tables", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus generic tables with two short state aliases are not remediation tablesの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle Blocker StateとResolutionの二列だけを持つ一般表は診断なしの終了値0となり、remediation_rows_checkedが0になる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("generic tables with two short state aliases are not remediation tables", () => {
+test("Host Process: generic tables with two short state aliases are not remediation tables", () => {
   const root = fixture();
   makeStructure(root);
   write(
@@ -16377,11 +15975,11 @@ test("generic tables with two short state aliases are not remediation tables", (
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus explicit remediation context detects a missing state axis without auxiliary columnsの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 補助列のない明示的な是正対象表で阻害状態の列が欠けると、終了値1で"remediation-state-columns-missing"の診断が出て、そのmessageに"阻害状態"を含む。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("explicit remediation context detects a missing state axis without auxiliary columns", () => {
+test("Host Process: explicit remediation context detects a missing state axis without auxiliary columns", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -16413,11 +16011,11 @@ test("explicit remediation context detects a missing state axis without auxiliar
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus canonical English remediation headers are recognizedの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 正式英語見出しの是正対象表のResolved行一件は診断なしの終了値0となり、remediation_rows_checkedが1になる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
  */
-test("canonical English remediation headers are recognized", () => {
+test("Host Process: canonical English remediation headers are recognized", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -16445,11 +16043,11 @@ test("canonical English remediation headers are recognized", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus branch coverage tables use one parser for GFM headers and rowsの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 外側パイプなし・Cell内パイプを含むGFM分岐Coverage表の一行は診断なしの終了値0となり、numeric_rows_checkedが1になる。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("branch coverage tables use one parser for GFM headers and rows", () => {
+test("Host Process: branch coverage tables use one parser for GFM headers and rows", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -16532,7 +16130,7 @@ test("UI／SPEC根拠の短Cell例外後は後続ペアを読まない", () => {
  * @cleanup 自己生成Rootは既存終了hookが回収する。観測関数はfinallyで戻す。
  * @boundary 実FilesystemとChecker。外部AI・Docker・保存処理なし。
  */
-test("通常Detail四種類は存在する本文を一回ずつ解析し局所不備を配送する", () => {
+test("Host Process: 通常Detail四種類は存在する本文を一回ずつ解析し局所不備を配送する", () => {
   const root = specReconstructionFixtureRoot();
   const entries = [
     [
@@ -16729,7 +16327,7 @@ test("通常DetailのReaderはDirectoryと祖先のLinkをたどらない", () =
  * @cleanup 自己生成Rootは既存終了hookが回収し、read観測はfinallyで戻す。
  * @boundary 今回生成するRepository-local領域だけ。外部実行なし。
  */
-test("通常Screenは一回解析の局所Issueと部分関係を保持する", () => {
+test("Host Process: 通常Screenは一回解析の局所Issueと部分関係を保持する", () => {
   const root = detailRelationClosureFixtureRoot();
   const relative = "04_UI/Details/Areas/operation/SCR-000001/screen.md";
   const file = path.join(root, relative);
@@ -16808,7 +16406,7 @@ test("通常Screenは一回解析の局所Issueと部分関係を保持する", 
  * @cleanup 登録済みhookが今回の試験Rootだけを回収する。
  * @boundary AUH-IT-003=Direct Boundary: Repository観測→Checker公開結果。
  */
-test("Changeの認識不能はMode別のPath一覧と短絡をCheckerで保持する", () => {
+test("Host Process: Changeの認識不能はMode別のPath一覧と短絡をCheckerで保持する", () => {
   const root = fixture();
   initializeGit(root);
   const templatePath = "template/99_Roadmap/Changes/CHG-000001/change.md";

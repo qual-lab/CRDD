@@ -2,11 +2,11 @@
 
 状態: 現行の操作手順
 担当責任者: Qual-Lab
-最終更新日: 2026-11-11
+最終更新日: 2026-12-15
 
 ## 目的と対象
 
-実行記録（Execution Intelligence、EI）の現行9操作を利用する担当者向けの手順である。契約は[EI詳細設計](../06_Architecture/Details/execution-intelligence/01_Architecture.md)、検証義務は[QA-000012](../07_Quality/Definitions/QA-000012/quality_definition.md)と[QA-000004](../07_Quality/Definitions/QA-000004/quality_definition.md)が所有する。実行記録の保存をAI実行、品質受入、Recovery許可、外部送信又はRelease成立へ読み替えない。
+実行記録（Execution Intelligence、EI）の現行7操作を利用する担当者向けの手順である。契約は[EI詳細設計](../06_Architecture/Details/execution-intelligence/01_Architecture.md)、検証義務は[QA-000012](../07_Quality/Definitions/QA-000012/quality_definition.md)と[QA-000004](../07_Quality/Definitions/QA-000004/quality_definition.md)が所有する。実行記録の保存をAI実行、品質受入、Recovery許可、外部送信又はRelease成立へ読み替えない。
 
 ## Runtime Adapterからの利用
 
@@ -15,7 +15,7 @@
 3. AI要求直前にcreateExecutionを呼ぶ。Task受付やPlan準備の時刻をAI開始時刻へ混ぜない。
 4. AIを既存Ownerから実行し、終了観測を捕捉する。EIはAIやDockerの実行・取消をしない。
 5. 必要な上位判定後に、同じIDへcompleteExecutionを一度適用する。終了日時・経過時間は下位終了時点の値を保ち、後段待機を加算しない。Group自身の終端はcompleteGroupで別に記録する。
-6. getExecution／getGroup、listExecutions／listGroups、summarizeExecutionsで記録を読む。観測不能と正常な不存在を区別する。
+6. getGroup、listExecutions、summarizeExecutionsで記録を読む。実行の単件はlistExecutionsの結果から取り出す。観測不能と正常な不存在を区別する。
 
 CRDDではCoordinatorの既存Provider要求通知・Completion・Host清掃後の最終判定へ接続する。必須Recovery Intent保存と任意EI保存は別の失敗境界である。EI失敗を新しいAI停止条件にせず、記録ID・元境界の回復参照を診断へ保持する。
 
@@ -58,8 +58,8 @@ if (created.status === "completed") {
 
 | 操作 | 注意点 |
 |---|---|
-| getExecution／getGroup | 正常な不存在はcompletedのnull。blockedを不存在へ畳まない |
-| listExecutions／listGroups | 条件は完全一致、期間は開始日時の半開区間。指定ページと全該当件数を返す |
+| getGroup | 正常な不存在はcompletedのnull。blockedを不存在へ畳まない |
+| listExecutions | 条件は完全一致、期間は開始日時の半開区間。指定ページと全該当件数を返す |
 | summarizeExecutions | ページ分割前の母集合を集計。open／unknownを成功率の分母に入れない |
 | 費用・時間 | 金額／Credit、単位、reported／estimated、経過時間／Provider実時間を混ぜない |
 
@@ -67,17 +67,17 @@ Group終了は子の完了・成功を保証しない。未完了・unknown・�
 
 ## 履歴保持期間の設定
 
-EIライブラリはStoreOptions.retentionDaysを必須とする。CRDDではCoordinatorがDMの既存設定Readerから、Repository-localの.crdd/config/execution-intelligence.jsonを取得し、準備済み保存先とともに渡す。設定不存在の場合だけDMの既定30日を使い、不正・観測不能を既定値へ補完しない。Coordinator自身の履歴は別のcoordinator.jsonで管理し、旧orchestrator.jsonを探索しない。
+EIライブラリは `StoreOptions.retentionDays` を必須とする。CRDDでは、Serverが構成モデルで読み取った `.crdd/config/execution-intelligence.json` の保持日数を、Coordinatorが保存先とともに渡す。設定がない場合は既定の30日を使い、不正な設定や読取り不能を既定値へ置き換えない。保持は今日を含め直近N日で、期限を過ぎた日付ファイルを整理する。操作の履歴の保持設定は `.crdd/config/coordinator.json` にあり、AI実行記録とは別に扱う。
 
 保持設定を変えても削除済み記録は復元されない。正式Evidence、Queue、候補、認証情報、未解決回復を通常履歴の期限で整理しない。EIの出版時整理は未完了・unknown・unresolved・参照Groupを保護する。
 
 ## 一般Operationと新形式への移行
 
-保存形式はexecution-intelligence/history/v3である。旧形式・混在を自動読取り・変換しない。移行はフロントAIの別途許可された作業とする。
+現行のAI実行記録は `.crdd/execution-intelligence/YYYY-MM-DD.jsonl` に保存する。一行は `kind` と `value` だけを持ち、形式名や版番号は書かない。旧形式を読み飛ばしたり、自動変換したりはしない。移行は別途許可を得た作業とする。詳細は[保存契約](../06_Architecture/Details/execution-intelligence/01_Architecture.md#10-実行知の共通観測と保存契約)を参照する。
 
 1. 旧Producerを停止し、参照・未解決義務と必要なEvidenceを確認する。
-2. 新しいExecution／Groupへ対応付け、取得不能な値を創作しない。
-3. 新9操作でID、内容、件数、欠測、Group参照、保持を照合する。
+2. 各記録の所属先を確認して現行のExecution／Groupへ対応付ける。別リポジトリの記録を混ぜず、取得できない値を実測値のように補わない。
+3. 現行の照会操作でID、内容、件数、欠測、Group参照、保持を照合する。
 4. 移行・参照終了・明示許可が確認できた対象だけを別作業で清掃する。
 
 この手順の更新や開発試験は、既存履歴・旧保持物の移行・削除を許可しない。
@@ -105,4 +105,4 @@ npm test
 | 読取りblocked | 正常空履歴や実行なしと推定しない |
 | 利用側回帰失敗 | EI単独だけを合格とせず、接続差を確認する |
 
-試験物はRepository内の.crdd/tests配下に自己生成し、各fixtureが終了hookで親境界を確認して今回のRootだけを削除する。削除失敗は試験へ伝播するが、削除後の明示的な不存在観測までは行わない。package直下や任意のOS一時領域へ書込み範囲を拡張しない。
+試験物はRepository内の.crdd-tmp/tests配下に自己生成し、各fixtureが終了hookで親境界を確認して今回のRootだけを削除する。削除失敗は試験へ伝播するが、削除後の明示的な不存在観測までは行わない。package直下や任意のOS一時領域へ書込み範囲を拡張しない。

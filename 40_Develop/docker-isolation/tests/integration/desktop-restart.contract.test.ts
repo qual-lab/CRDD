@@ -235,3 +235,320 @@ test("取得例外の清掃を未取得成功へ補完しない", async () => {
   assert.equal(result.cleanupConfirmed, false);
   assert.equal(f.calls.includes("stop"), false);
 });
+
+/**
+ * 上位の保存通知の失敗とDesktop・Machineの固定故障を、同じ公開結果と通知列で再現する。
+ * @responsibility Coordinatorの組立て試験から移管した、実Machine結合時の結果field・通知・操作順を確認する。
+ * @trace ERB-IT-014
+ * @precondition 実driverと実Machineに、Desktop操作とEngine／WSL観測の代役を接続する。
+ * @stimulus 要求前通知・受付通知・終端通知の拒否、停止未確認、停止後取消、起動前status不明、Desktop回収不明を一つずつ与える。
+ * @observation 公開結果、通知列（受付・終端と要求状態）、操作順と境界確認の値。
+ * @oracle 各故障の公開結果と通知列が固定値に一致する。CoordinatorのDocker再起動組立て試験は同じ固定値を代役として使う。
+ * @cleanup 合成Sessionだけ。実Docker・Native・外部AIなし。
+ * @boundary ERB-IT-014=Related 2 Blocks: 再起動入口→実Machine→Desktop代役。
+ */
+function outcomeFixture(fault: string) {
+  const calls: string[] = [];
+  const events: unknown[] = [];
+  const controller = new AbortController();
+  let running = true,
+    ready = true,
+    statusReads = 0,
+    refused = false;
+  const desktop: DesktopOperations = {
+    verify: () => true,
+    async command(action) {
+      if (action === "status")
+        return {
+          issued: true,
+          completed: true,
+          cleanupConfirmed: true,
+          status:
+            fault === "start_guard" && ++statusReads === 3
+              ? "unknown"
+              : running
+                ? "running"
+                : "stopped",
+        };
+      calls.push(action);
+      if (action === "stop") {
+        if (fault === "stop_unknown")
+          return {
+            issued: true,
+            completed: false,
+            cleanupConfirmed: true,
+            status: "unknown",
+          };
+        running = false;
+        ready = false;
+        if (fault === "cancel_after_stop") controller.abort();
+      } else {
+        running = true;
+        ready = true;
+      }
+      return {
+        issued: true,
+        completed: true,
+        cleanupConfirmed: true,
+        status: "unknown",
+      };
+    },
+    async close() {
+      calls.push("desktop_close");
+      return fault !== "cleanup_unknown";
+    },
+  };
+  const input: RestartInput = {
+    requestId: "a".repeat(64),
+    signal: controller.signal,
+    verifyBoundary: () => !refused,
+    onRequesting() {
+      calls.push("intent");
+      if (fault === "intent" || fault === "intent_and_settled") {
+        refused = true;
+        throw Error("fixture");
+      }
+    },
+    onEvent(event) {
+      events.push(
+        event.event === "request_accepted"
+          ? [event.event, event.request]
+          : [event.event, event.observation.request],
+      );
+      calls.push(event.event);
+      if (
+        (fault === "accepted" && event.event === "request_accepted") ||
+        (["settled", "intent_and_settled"].includes(fault) &&
+          event.event === "settled")
+      ) {
+        refused = true;
+        throw Error("fixture");
+      }
+    },
+  };
+  const dependencies: Parameters<typeof restartDesktopForVerification>[1] = {
+    platform: "win32",
+    async acquire() {
+      calls.push("acquire");
+      return { operations: desktop, cleanupConfirmed: true };
+    },
+    createMachine(operations, boundary, signal, accepted, attempted) {
+      return createDockerRestartMachineForVerification({
+        desktop: operations,
+        boundary,
+        signal,
+        ...(accepted ? { onRequestAccepted: accepted } : {}),
+        ...(attempted ? { onRequestAttempted: attempted } : {}),
+        observeBackend: () => (running ? "running" : "stopped"),
+        observeEngine: () => (ready ? "ready" : "known_unavailable"),
+        containersAbsent: () => true,
+        now: () => 0,
+        wait: async () => {
+          throw new Error("unexpected wait");
+        },
+      });
+    },
+    now: () => 0,
+  };
+  return { input, dependencies, calls, events };
+}
+
+const SETTLED = Object.freeze({
+  status: "completed",
+  reason: "docker_restart_settled",
+  request: "confirmed",
+  primaryFailure: null,
+  stopFailure: null,
+  startFailure: null,
+  cleanupFailure: null,
+  cleanupConfirmed: true,
+  restartCompleted: true,
+  effectOutcomeUnknown: false,
+  startupElapsedMs: 0,
+});
+const RECORD_REFUSED = Object.freeze({
+  status: "blocked",
+  reason: "docker_restart_record_unconfirmed",
+  request: "not_issued",
+  primaryFailure: "docker_restart_record_unconfirmed",
+  stopFailure: null,
+  startFailure: null,
+  cleanupFailure: null,
+  cleanupConfirmed: true,
+  restartCompleted: false,
+  effectOutcomeUnknown: false,
+  startupElapsedMs: null,
+});
+const FULL_SEQUENCE = [
+  "intent",
+  "acquire",
+  "stop",
+  "request_accepted",
+  "start",
+  "desktop_close",
+  "settled",
+];
+const OUTCOMES: Readonly<
+  Record<
+    string,
+    {
+      result: Record<string, unknown>;
+      delivery: "confirmed" | "unknown";
+      events: unknown[];
+      calls: string[];
+    }
+  >
+> = {
+  normal: {
+    result: SETTLED,
+    delivery: "confirmed",
+    events: [
+      ["request_accepted", "issued"],
+      ["settled", "confirmed"],
+    ],
+    calls: FULL_SEQUENCE,
+  },
+  intent: {
+    result: RECORD_REFUSED,
+    delivery: "confirmed",
+    events: [["settled", "not_issued"]],
+    calls: ["intent", "settled"],
+  },
+  intent_and_settled: {
+    result: RECORD_REFUSED,
+    delivery: "unknown",
+    events: [["settled", "not_issued"]],
+    calls: ["intent", "settled"],
+  },
+  accepted: {
+    result: {
+      status: "blocked",
+      reason: "docker_restart_notification_unconfirmed",
+      request: "issued",
+      primaryFailure: null,
+      stopFailure: "boundary_unconfirmed",
+      startFailure: null,
+      cleanupFailure: null,
+      cleanupConfirmed: true,
+      restartCompleted: false,
+      effectOutcomeUnknown: true,
+      startupElapsedMs: null,
+    },
+    delivery: "unknown",
+    events: [["request_accepted", "issued"]],
+    calls: ["intent", "acquire", "stop", "request_accepted", "desktop_close"],
+  },
+  settled: {
+    result: SETTLED,
+    delivery: "unknown",
+    events: [
+      ["request_accepted", "issued"],
+      ["settled", "confirmed"],
+    ],
+    calls: FULL_SEQUENCE,
+  },
+  stop_unknown: {
+    result: {
+      status: "blocked",
+      reason: "docker_restart_stop_unconfirmed",
+      request: "unknown",
+      primaryFailure: "docker_restart_stop_unconfirmed",
+      stopFailure: "stop_request_unconfirmed",
+      startFailure: null,
+      cleanupFailure: null,
+      cleanupConfirmed: true,
+      restartCompleted: false,
+      effectOutcomeUnknown: true,
+      startupElapsedMs: null,
+    },
+    delivery: "confirmed",
+    events: [["settled", "unknown"]],
+    calls: ["intent", "acquire", "stop", "desktop_close", "settled"],
+  },
+  cleanup_unknown: {
+    result: {
+      ...SETTLED,
+      status: "blocked",
+      reason: "docker_restart_cleanup_unconfirmed",
+      cleanupFailure: "docker_restart_cleanup_unconfirmed",
+      cleanupConfirmed: false,
+      restartCompleted: false,
+    },
+    delivery: "confirmed",
+    events: [
+      ["request_accepted", "issued"],
+      ["settled", "confirmed"],
+    ],
+    calls: FULL_SEQUENCE,
+  },
+  cancel_after_stop: {
+    result: {
+      status: "blocked",
+      reason: "docker_restart_cancelled",
+      request: "issued",
+      primaryFailure: "docker_restart_cancelled",
+      stopFailure: "boundary_unconfirmed",
+      startFailure: null,
+      cleanupFailure: null,
+      cleanupConfirmed: true,
+      restartCompleted: false,
+      effectOutcomeUnknown: true,
+      startupElapsedMs: null,
+    },
+    delivery: "confirmed",
+    events: [
+      ["request_accepted", "issued"],
+      ["settled", "issued"],
+    ],
+    calls: [
+      "intent",
+      "acquire",
+      "stop",
+      "desktop_close",
+      "request_accepted",
+      "settled",
+    ],
+  },
+  start_guard: {
+    result: {
+      status: "blocked",
+      reason: "docker_restart_start_unconfirmed",
+      request: "issued",
+      primaryFailure: "docker_restart_start_unconfirmed",
+      stopFailure: null,
+      startFailure: "desktop_status_unconfirmed",
+      cleanupFailure: null,
+      cleanupConfirmed: true,
+      restartCompleted: false,
+      effectOutcomeUnknown: false,
+      startupElapsedMs: null,
+    },
+    delivery: "confirmed",
+    events: [
+      ["request_accepted", "issued"],
+      ["settled", "issued"],
+    ],
+    calls: [
+      "intent",
+      "acquire",
+      "stop",
+      "request_accepted",
+      "desktop_close",
+      "settled",
+    ],
+  },
+};
+
+for (const [fault, expected] of Object.entries(OUTCOMES)) {
+  test(`実Machine結合の公開結果と通知列を固定する: ${fault}`, async () => {
+    const f = outcomeFixture(fault);
+    const result = await restartDesktopForVerification(f.input, f.dependencies);
+    assert.deepEqual(result, {
+      requestId: "a".repeat(64),
+      ...expected.result,
+      delivery: expected.delivery,
+    });
+    assert.deepEqual(f.events, expected.events);
+    assert.deepEqual(f.calls, expected.calls);
+  });
+}

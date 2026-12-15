@@ -8,7 +8,10 @@ import type {
   AccountAccessPrincipal,
   FilesystemStoreRoot,
 } from "@qual-lab/crdd-access-management";
-import type { createManagementSessionHandler } from "../../src/transport/http.ts";
+import type {
+  createManagementSessionHandler,
+  ReserveSharedBody,
+} from "../../src/transport/http.ts";
 
 export async function startManagementHttpFixture(
   root: FilesystemStoreRoot,
@@ -16,6 +19,7 @@ export async function startManagementHttpFixture(
   observeBinding: () => ReturnType<
     Parameters<typeof createManagementSessionHandler>[5]
   >,
+  reserveSharedBody?: ReserveSharedBody,
 ) {
   const { createManagementSessionHandler: createHandler, createApiServer } =
     await import("../../src/transport/http.ts");
@@ -52,6 +56,8 @@ export async function startManagementHttpFixture(
         readSession,
         (request) =>
           readSession(request) ? observeBinding() : { status: "rejected" },
+        undefined,
+        reserveSharedBody,
       ),
     ),
   );

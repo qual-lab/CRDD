@@ -11,13 +11,13 @@ import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { once } from "node:events";
-import { fileURLToPath } from "node:url";
 import test, { type TestContext } from "node:test";
 import {
   acquireLock,
   observeLockGeneration,
   releaseRetainedLockGeneration,
 } from "../../src/index.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 test("指定した取得世代・実体・回収権限が全部そろった札だけを解放する", (t) => {
   const request = fixture(t);
@@ -105,6 +105,13 @@ test("ロック世代の観測は不存在・取得済み・読取り不明を�
   assert.deepEqual(observeLockGeneration(request), { status: "unconfirmed" });
   assert.equal(fs.readFileSync(target, "utf8"), "incomplete record");
   const record = JSON.parse(before.toString("utf8"));
+  assert.equal(record.schema, "crdd-lock");
+  // 版付きの旧形式は未知の形式と同じく読めないものとし、変換・削除・奪取しない。
+  const legacy = `${JSON.stringify({ ...record, schema: "crdd-lock/v1" })}\n`;
+  fs.writeFileSync(target, legacy);
+  assert.deepEqual(observeLockGeneration(request), { status: "unconfirmed" });
+  assert.equal(acquireLock(request).status, "blocked");
+  assert.equal(fs.readFileSync(target, "utf8"), legacy);
   for (const owner of [
     { ...record.owner, processIdentity: "" },
     { ...record.owner, processId: Number.MAX_SAFE_INTEGER + 1 },
@@ -194,17 +201,9 @@ test("未完了操作はdescriptorを閉じLock Fileを保全し再取得を拒�
 });
 
 function fixture(t: TestContext) {
-  const repository = fileURLToPath(new URL("../../../../", import.meta.url));
-  const parent = path.join(repository, ".crdd", "tests");
-  fs.mkdirSync(parent, { recursive: true });
-  assert.equal(fs.realpathSync.native(parent), parent);
-  const directory = fs.mkdtempSync(path.join(parent, "wx-lock-"));
-  t.after(() => {
-    assert.equal(fs.realpathSync.native(directory), directory);
-    assert.equal(path.dirname(directory), parent);
-    fs.rmSync(directory, { recursive: true });
-    assert.equal(fs.existsSync(directory), false);
-  });
+  const area = createRepositoryTestDirectory("wx-lock-");
+  const directory = area.path;
+  t.after(area.cleanup);
   return Object.freeze({
     directory,
     name: "subject.lock",

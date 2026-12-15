@@ -1,5 +1,5 @@
 /**
- * Repository別AI設定の現在値と明示CAS保存を表示する。
+ * Repository別AI設定の現在値と明示保存の結果を表示する。
  * @responsibility 競合・既知保存・応答不明を分け、設定を自動採用・再送しない。
  * @trace ARCH-000012
  * @boundary Browserと同Originの設定API。
@@ -33,26 +33,19 @@ import {
 import { GitHostConnectionLink } from "./connection.tsx";
 import { WorkbenchPanel } from "./elements.ts";
 
-const roles = [
-  "coordinator",
-  "executor",
-  "independent_reviewer",
-  "result_integration",
-] as const;
+const roles = ["executor", "independent_reviewer"] as const;
 
 /**
  * 入力途中の設定を一つのJSON draftとして扱う。
  * @responsibility 未選択のModelを補完せず、画面内の編集だけを表す。
  * @trace ARCH-000012
- * @shape 四役割の部分入力と分類・上書き。
+ * @shape 二役割の部分入力と分類・上書き。
  * @invariant 正式設定の妥当性・保存可否はServer Ownerが検査する。
  * @boundary Browser Form内部だけ。
  * @security Authority・資格・実行状態を持たない。
  * @compatibility 永続Schemaではない。
  */
 type SelectionDraft = {
-  contract: "crdd/ai-selection";
-  revision: 1;
   roleDefaults: Partial<Record<AiSelectionRole, Partial<AiSelectionChoice>>>;
   workTypes: Record<string, { label: string }>;
   overrides: Partial<
@@ -85,8 +78,8 @@ function readSelectionDraft(text: string): SelectionDraft | null {
       Object.values(input).every((item) => typeof item === "string");
     if (
       !record(value) ||
-      value.contract !== "crdd/ai-selection" ||
-      value.revision !== 1 ||
+      Object.hasOwn(value, "contract") ||
+      Object.hasOwn(value, "revision") ||
       !record(value.roleDefaults) ||
       !Object.values(value.roleDefaults).every(choice) ||
       !record(value.workTypes) ||
@@ -444,7 +437,7 @@ export function AiSelectionManagementPanel({
     >
       <p role="status">
         {notice ??
-          "四役割の既定値・作業分類・分類別上書きを、このRepositoryだけへ保存します。"}
+          "二役割の既定値・作業分類・分類別上書きを、このRepositoryだけへ保存します。"}
         {linkRequired && (
           <>
             {" "}
@@ -598,8 +591,6 @@ export function AiSelectionManagementPanel({
               setDraft(
                 JSON.stringify(
                   {
-                    contract: "crdd/ai-selection",
-                    revision: 1,
                     roleDefaults: {},
                     workTypes: {},
                     overrides: {},

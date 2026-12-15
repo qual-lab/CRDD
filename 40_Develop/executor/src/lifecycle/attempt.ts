@@ -18,15 +18,21 @@ import {
 } from "@qual-lab/crdd-ai-adapter";
 import {
   buildWorkspaceSubmoduleMountPair,
+  captureIsolationSettings,
   describeIsolationConfiguration,
   executeIsolation,
   type IsolationExecutionResult,
   type IsolationCallbacks,
   type IsolationRequest,
+  type IsolationSettings,
   prepareIsolation,
   type IsolationCommandResult,
 } from "@qual-lab/crdd-docker-isolation";
-import { acquireLock, type LockResult } from "@qual-lab/crdd-lock";
+import {
+  acquireLock,
+  type LockRequest,
+  type LockResult,
+} from "@qual-lab/crdd-lock";
 import {
   confirmAttemptResourcesClosed,
   finalizeAttemptCompletion,
@@ -99,28 +105,26 @@ export const ATTEMPT_COMPLETION_REASONS = Object.freeze([
   "docker_setup_command_failed",
   "docker_resource_submission_record_unavailable",
   "docker_resource_receipt_unavailable",
-  "docker_process_controller_execution_restricted",
   "provider_subscription_auth_not_confirmed",
   "provider_result_invalid",
-  "workbench_ai_advice_result_identity_invalid",
-  "workbench_ai_advice_result_input_invalid",
-  "workbench_ai_advice_result_items_invalid",
-  "workbench_ai_advice_result_schema_invalid",
-  "workbench_ai_provider_output_invalid",
-  "workbench_ai_codex_output_invalid",
-  "workbench_ai_codex_completion_invalid",
-  "workbench_ai_codex_tool_event_forbidden",
-  "workbench_ai_codex_final_message_invalid",
-  "workbench_ai_claude_envelope_invalid",
-  "workbench_ai_claude_completion_invalid",
-  "workbench_ai_claude_turn_count_invalid",
-  "workbench_ai_claude_metadata_invalid",
-  "workbench_ai_claude_structured_output_invalid",
+  "ai_adapter_advice_result_identity_invalid",
+  "ai_adapter_advice_result_input_invalid",
+  "ai_adapter_advice_result_items_invalid",
+  "ai_adapter_advice_result_schema_invalid",
+  "ai_adapter_advice_provider_output_invalid",
+  "ai_adapter_advice_codex_output_invalid",
+  "ai_adapter_advice_codex_completion_invalid",
+  "ai_adapter_advice_codex_tool_event_forbidden",
+  "ai_adapter_advice_codex_final_message_invalid",
+  "ai_adapter_advice_claude_envelope_invalid",
+  "ai_adapter_advice_claude_completion_invalid",
+  "ai_adapter_advice_claude_turn_count_invalid",
+  "ai_adapter_advice_claude_metadata_invalid",
+  "ai_adapter_advice_claude_structured_output_invalid",
   "provider_task_result_input_invalid",
   "provider_task_result_json_invalid",
   "provider_task_result_envelope_status_invalid",
   "provider_task_result_turn_count_invalid",
-  "provider_task_result_turn_limit_mismatch",
   "provider_task_result_cost_metadata_invalid",
   "provider_task_reviewer_result_transport_invalid",
   "provider_task_executor_shape_invalid",
@@ -131,10 +135,9 @@ export const ATTEMPT_COMPLETION_REASONS = Object.freeze([
   "provider_task_reviewer_findings_invalid",
   "provider_task_reviewer_finding_invalid",
   "provider_task_reviewer_decision_inconsistent",
-  "docker_process_controller_execution_failed_closed",
-  "docker_process_controller_provider_start_failed",
-  "docker_process_controller_provider_start_observation_failed",
-  "repository_revision_changed",
+  "executor_attempt_failed_closed",
+  "executor_provider_start_unconfirmed",
+  "executor_provider_start_observation_failed",
 ] as const);
 
 export const PURPOSES = Object.freeze([
@@ -200,8 +203,11 @@ async function executeAttempt(
   let providerExecutionObservation: AttemptCompletionResult["providerExecutionObservation"] =
     null;
   let providerTurnObservation: Readonly<Record<string, unknown>> | null = null;
+  let providerUsageObservation: AttemptCompletionResult["providerUsageObservation"] =
+    null;
   let reviewFindings: readonly TaskReviewFinding[] | null = null;
   let reviewSummary: string | null = null;
+  let failureSummary: string | null = null;
   let isSubscriptionAuthConfirmed = false;
   let wasProviderContainerCreationObserved = false;
   let wasProviderProcessCompletionObserved = false;
@@ -296,12 +302,17 @@ async function executeAttempt(
       "providerTurnObservation" in providerResult
         ? (providerResult.providerTurnObservation ?? null)
         : null;
+    providerUsageObservation =
+      "providerUsageObservation" in providerResult
+        ? (providerResult.providerUsageObservation ?? null)
+        : null;
     reviewFindings =
       "reviewFindings" in providerResult &&
       Array.isArray(providerResult.reviewFindings)
         ? (providerResult.reviewFindings as readonly TaskReviewFinding[])
         : null;
     reviewSummary = providerResult.reviewSummary ?? null;
+    failureSummary = providerResult.failureSummary ?? null;
     resultBytes = output.resultBytes;
     resultSha256 = output.resultSha256;
     return true;
@@ -579,7 +590,7 @@ async function executeAttempt(
           startNotificationAccepted = true;
         } catch {
           diagnosticStage = "provider_start_observation";
-          reject("docker_process_controller_provider_start_observation_failed");
+          reject("executor_provider_start_observation_failed");
           await record.lifecycle.cancel();
         }
       })();
@@ -611,12 +622,12 @@ async function executeAttempt(
     hasResponseObservation = failure.responseObserved;
     reject(
       failure.kind === "start_unconfirmed"
-        ? "docker_process_controller_provider_start_failed"
+        ? "executor_provider_start_unconfirmed"
         : failure.notification === "onCreated"
           ? "docker_resource_receipt_unavailable"
           : failure.notification === "onStarted"
-            ? "docker_process_controller_provider_start_observation_failed"
-            : "docker_process_controller_execution_failed_closed",
+            ? "executor_provider_start_observation_failed"
+            : "executor_attempt_failed_closed",
     );
     const latched = primaryFailure as PrimaryFailureDiagnostic | null;
     if (latched)
@@ -701,7 +712,7 @@ async function executeAttempt(
         if (technical.failure) recordIsolationFailure(technical.failure);
       } catch {
         if (primaryFailure === null) {
-          reject("docker_process_controller_execution_failed_closed");
+          reject("executor_attempt_failed_closed");
           const latched = primaryFailure as PrimaryFailureDiagnostic | null;
           if (latched)
             primaryFailure = Object.freeze({
@@ -711,7 +722,7 @@ async function executeAttempt(
         }
       }
     } catch {
-      reject("docker_process_controller_execution_failed_closed");
+      reject("executor_attempt_failed_closed");
     }
     try {
       if (!executionInvoked) {
@@ -765,7 +776,7 @@ async function executeAttempt(
           );
           await state.callbacks.onResourcesClosed?.(observation);
         } catch {
-          reject("docker_process_controller_execution_failed_closed");
+          reject("executor_attempt_failed_closed");
         }
       }
       record.homeLeaseReleaseAttempted = resourcesClosed;
@@ -775,7 +786,7 @@ async function executeAttempt(
       try {
         await state.callbacks.onCleanupCompleted?.(completedObservation);
       } catch {
-        reject("docker_process_controller_execution_failed_closed");
+        reject("executor_attempt_failed_closed");
       }
       try {
         const pending = state.callbacks.onDiagnostic?.(
@@ -807,7 +818,7 @@ async function executeAttempt(
         // 任意診断の失敗は確認済みの終了・回収結果を変更しない。
       }
     } catch {
-      reject("docker_process_controller_execution_failed_closed");
+      reject("executor_attempt_failed_closed");
     }
 
     // Cancellation remains live through cleanup. Re-settle after the final notification
@@ -843,6 +854,7 @@ async function executeAttempt(
       reviewFindings,
       providerExecutionObservation,
       providerTurnObservation,
+      providerUsageObservation,
       subscriptionAuthConfirmed: isSubscriptionAuthConfirmed,
     });
   } finally {
@@ -854,6 +866,7 @@ async function executeAttempt(
         finalResult,
         completedObservation,
         reviewSummary ?? undefined,
+        failureSummary ?? undefined,
       );
       const pending = state.callbacks.onCompleted?.(
         finalResult,
@@ -896,7 +909,7 @@ export function start(
   if (!lifecycle.start())
     return createStartResult({
       status: "blocked",
-      reason: "docker_process_controller_plan_invalid",
+      reason: "executor_attempt_plan_invalid",
       recoveryId: id?.token ?? null,
       cleanupConfirmed: false,
       manualRecoveryRequired: true,
@@ -916,7 +929,7 @@ export function start(
     lifecycle.finish();
     return createStartResult({
       status: "blocked",
-      reason: "docker_process_controller_plan_invalid",
+      reason: "executor_attempt_plan_invalid",
       recoveryId: id?.token ?? null,
       cleanupConfirmed: false,
       manualRecoveryRequired: true,
@@ -959,11 +972,11 @@ export function start(
       status: "blocked",
       reason:
         acquisition?.status === "blocked" && !acquisition.descriptorClosed
-          ? "docker_process_controller_home_lock_descriptor_close_unconfirmed"
+          ? "executor_provider_home_lock_descriptor_close_unconfirmed"
           : acquisition?.status === "blocked" &&
               acquisition.reason === "lock_initialization_failed"
-            ? "docker_process_controller_home_lock_initialization_failed"
-            : "docker_process_controller_recovery_unavailable",
+            ? "executor_provider_home_lock_initialization_failed"
+            : "executor_provider_home_lock_unavailable",
       recoveryId: id.token,
       cleanupConfirmed: false,
       manualRecoveryRequired: true,
@@ -1088,37 +1101,24 @@ export function createAttemptExecutor(
   random: Readonly<{ randomBytes: (size: number) => Buffer }> = { randomBytes },
 ): Executor<"attempt"> | null {
   const capturedOptions = copyPlainDataRecord(options, ["paths", "settings"]);
-  const settings = copyPlainDataRecord(capturedOptions?.settings, [
-    "windowsDirectory",
-    "userHomeDirectory",
-  ]);
-  if (
-    !settings ||
-    typeof settings.windowsDirectory !== "string" ||
-    typeof settings.userHomeDirectory !== "string"
-  )
+  // 設定値の検査はDIの規則だけを使う。LinuxのDocker操作はDIの準備が資源発行前に拒否する。
+  let isolationSettings: IsolationSettings;
+  try {
+    isolationSettings = captureIsolationSettings(
+      capturedOptions?.settings as IsolationSettings,
+    );
+  } catch {
     return null;
-  const isolationSettings = Object.freeze({
-    windowsDirectory: settings.windowsDirectory,
-    userHomeDirectory: settings.userHomeDirectory,
-  });
-  const capturedPaths = copyPlainDataRecord(capturedOptions?.paths, [
-    "tmp",
-    "management",
-  ]);
+  }
+  const capturedPaths = copyPlainDataRecord(capturedOptions?.paths, ["tmp"]);
   if (
     !capturedPaths ||
     typeof capturedPaths.tmp !== "string" ||
-    typeof capturedPaths.management !== "string" ||
     !capturedPaths.tmp ||
-    !capturedPaths.management ||
-    /\0/u.test(capturedPaths.tmp + capturedPaths.management)
+    /\0/u.test(capturedPaths.tmp)
   )
     return null;
-  const paths = Object.freeze({
-    tmp: capturedPaths.tmp,
-    management: capturedPaths.management,
-  });
+  const paths = Object.freeze({ tmp: capturedPaths.tmp });
   const plan = prepareAttempt(random, request, paths);
   if (!plan) return null;
 
@@ -1150,7 +1150,11 @@ export function createAttemptExecutor(
         const result = start(
           {
             ...state,
-            acquireHomeLease,
+            acquireHomeLease: (bindingHash, homeSourcePath) =>
+              acquireProviderHomeLock(
+                bindingHash,
+                path.dirname(homeSourcePath),
+              ) as LockResult<HomeLease>,
             prepareIsolation: (request) =>
               prepareIsolation(request, isolationSettings),
             executeIsolation,
@@ -1167,7 +1171,7 @@ export function createAttemptExecutor(
         lifecycle.finish();
         return createStartResult({
           status: "blocked",
-          reason: "docker_process_controller_start_failed_closed",
+          reason: "executor_attempt_start_failed_closed",
           recoveryId:
             parseAttemptRecoveryReference(
               readOwnDataProperty(reference, "recoveryId"),
@@ -1229,7 +1233,7 @@ export function prepareAttempt(
         ? ["input", "additionalHosts", "allowedReferences"]
         : []),
   ];
-  if (!["probe", "task", "advice"].includes(purpose)) return null;
+  if (purpose !== "task" && purpose !== "advice") return null;
   const captured = copyPlainDataRecord(request, requestKeys);
   if (captured?.kind !== "attempt") return null;
   const rawTarget = captured.target;
@@ -1247,6 +1251,9 @@ export function prepareAttempt(
       ? ["workspaceProtection"]
       : []),
     ...(Object.hasOwn(rawTarget, "reviewerMasks") ? ["reviewerMasks"] : []),
+    ...(Object.hasOwn(rawTarget, "reviewerFileMaskSourcePath")
+      ? ["reviewerFileMaskSourcePath"]
+      : []),
     ...(Object.hasOwn(rawTarget, "workspaceSubmodules")
       ? ["workspaceSubmodules"]
       : []),
@@ -1262,24 +1269,14 @@ export function prepareAttempt(
     "stableLogicalHomeBindingHash",
   ])
     if (typeof targetData[key] !== "string") return null;
-  let protection:
-    | Readonly<{ gitSourcePath: string; internalSourcePath: string }>
-    | undefined;
+  let protection: Readonly<{ gitKind: "file" | "directory" }> | undefined;
   if (Object.hasOwn(targetData, "workspaceProtection")) {
     const value = copyPlainDataRecord(targetData.workspaceProtection, [
-      "gitSourcePath",
-      "internalSourcePath",
+      "gitKind",
     ]);
-    if (
-      !value ||
-      typeof value.gitSourcePath !== "string" ||
-      typeof value.internalSourcePath !== "string"
-    )
+    if (!value || (value.gitKind !== "file" && value.gitKind !== "directory"))
       return null;
-    protection = Object.freeze({
-      gitSourcePath: value.gitSourcePath,
-      internalSourcePath: value.internalSourcePath,
-    });
+    protection = Object.freeze({ gitKind: value.gitKind });
   }
   let reviewerMasks: AttemptRequest["target"]["reviewerMasks"];
   if (Object.hasOwn(targetData, "reviewerMasks")) {
@@ -1312,6 +1309,22 @@ export function prepareAttempt(
     }
     reviewerMasks = Object.freeze(copied);
   }
+  // ファイルの覆いだけは空ファイルを読取り専用で重ねる。フォルダは空tmpfsで覆う。
+  const reviewerFileMaskSourcePath = Object.hasOwn(
+    targetData,
+    "reviewerFileMaskSourcePath",
+  )
+    ? targetData.reviewerFileMaskSourcePath
+    : undefined;
+  if (
+    (reviewerFileMaskSourcePath !== undefined &&
+      (typeof reviewerFileMaskSourcePath !== "string" ||
+        !path.isAbsolute(reviewerFileMaskSourcePath) ||
+        !reviewerMasks)) ||
+    (reviewerFileMaskSourcePath === undefined &&
+      reviewerMasks?.some(({ kind }) => kind === "file"))
+  )
+    return null;
   let workspaceSubmodules: AttemptRequest["target"]["workspaceSubmodules"];
   if (Object.hasOwn(targetData, "workspaceSubmodules")) {
     const raw = targetData.workspaceSubmodules;
@@ -1357,6 +1370,9 @@ export function prepareAttempt(
       ...targetData,
       ...(protection ? { workspaceProtection: protection } : {}),
       ...(reviewerMasks ? { reviewerMasks } : {}),
+      ...(typeof reviewerFileMaskSourcePath === "string"
+        ? { reviewerFileMaskSourcePath }
+        : {}),
       ...(workspaceSubmodules ? { workspaceSubmodules } : {}),
     }),
   }) as AttemptRequest;
@@ -1364,12 +1380,7 @@ export function prepareAttempt(
   const selection = parseModelSelection(modelSelection);
   if (!selection) return null;
   const provider = selection.provider;
-  if (
-    request.purpose !== "probe" &&
-    request.purpose !== "task" &&
-    request.purpose !== "advice"
-  )
-    return null;
+  if (request.purpose !== "task" && request.purpose !== "advice") return null;
   const task = request.purpose === "task" ? request : null;
   const advice = request.purpose === "advice" ? request : null;
   if (selection.purpose !== (advice ? "advice" : "task")) return null;
@@ -1384,9 +1395,7 @@ export function prepareAttempt(
   const additionalHosts = policyInput;
   const operationMode = task
     ? ("isolated_task" as const)
-    : advice
-      ? ("workbench_advice" as const)
-      : ("boolean_probe" as const);
+    : ("workbench_advice" as const);
   const execution = resolveProviderExecution({
     provider,
     operationMode,
@@ -1463,16 +1472,15 @@ export function prepareAttempt(
     proxyImageDigest,
     additionalHosts,
     subscriptionOffering: getAuthenticationDefinition(provider).offering,
-    operationMode: task
-      ? ("isolated_task" as const)
-      : advice
-        ? ("workbench_advice" as const)
-        : ("boolean_probe" as const),
+    operationMode,
     taskRole: task?.taskRole ?? null,
     adviceAllowedReferences,
     providerInput: task?.input ?? advice?.input ?? null,
     workspaceSourcePath: task ? target.workspaceSourcePath : null,
     ...(reviewerMasks ? { reviewerMasks } : {}),
+    ...(target.reviewerFileMaskSourcePath
+      ? { reviewerFileMaskSourcePath: target.reviewerFileMaskSourcePath }
+      : {}),
     ...(workspaceSubmodules ? { workspaceSubmodules } : {}),
     ...(target.workspaceProtection
       ? { workspaceProtection: target.workspaceProtection }
@@ -1495,7 +1503,7 @@ export function prepareAttempt(
     execution,
   );
   if (!configuration || paths.tmp !== target.temporarySourcePath) return null;
-  const isolationRequest = createIsolationRequest(plan, paths, configuration);
+  const isolationRequest = createIsolationRequest(plan, configuration);
   if (!isolationRequest) return null;
   const completedPlan = {
     ...plan,
@@ -1632,51 +1640,74 @@ function createResourceNames(
     proxyContainerName,
     authContainerName,
     providerContainerName,
-    ownershipLabel: `crdd.coordinator.runtime=${suffix}`,
+    ownershipLabel: `crdd.executor.runtime=${suffix}`,
   };
 }
 
 /**
- * 同じ論理Homeの既存OS排他を取得する。
- * @responsibility 技術LeaseのnamespaceとHash導出・元releaseを維持する。
+ * Provider Homeの排他要求を一箇所で組み立てる。
+ * @responsibility 同じ論理Homeの排他File名・Identityの唯一の生成元となり、Executorと上位の取得を同じ値へ結合する。
  * @trace ARCH-000008
- * @input bindingHash: 上位が確定した論理HomeのSHA-256。
- * @returns 保持中Lease又はnull。
- * @effect 既存Home親Directory内の固定Fileを共通wx排他で取得する。
- * @invariant 保存・Task判断・新しいLockを追加しない。
+ * @input bindingHash: 上位が確定した論理HomeのSHA-256。directory: Provider Homeの親Directory。
+ * @returns 排他要求又は不正入力のnull。
+ * @effect N/A: 値の組立てだけ。
+ * @invariant File名・Identityの値は従来の`executor.provider-home.<hash>.lock`／`provider-home:<hash>`を維持する。
+ * @security 入力形式だけを検査し、Directoryの実体確認は共通Lockが行う。
  */
-function acquireHomeLease(
-  bindingHash: string,
-  homeSourcePath: string,
-): LockResult<HomeLease> {
-  if (typeof bindingHash !== "string" || !/^[a-f0-9]{64}$/u.test(bindingHash))
-    return {
-      status: "blocked",
-      reason: "lock_input_invalid",
-      reference: null,
-      cleanupConfirmed: true,
-      descriptorClosed: true,
-    };
-  const result = acquireLock({
-    directory: path.dirname(homeSourcePath),
+export function readProviderHomeLockRequest(
+  bindingHash: unknown,
+  directory: unknown,
+): LockRequest | null {
+  if (
+    typeof directory !== "string" ||
+    typeof bindingHash !== "string" ||
+    !/^[a-f0-9]{64}$/u.test(bindingHash)
+  )
+    return null;
+  return Object.freeze({
+    directory,
     name: `executor.provider-home.${bindingHash}.lock`,
     identity: `provider-home:${bindingHash}`,
   });
-  return result;
+}
+
+/**
+ * 同じ論理Homeの既存OS排他を取得する。
+ * @responsibility Provider Home排他の取得を一箇所で所有し、上位の取得も同じ要求を使う。
+ * @trace ARCH-000008
+ * @input bindingHash: 上位が確定した論理HomeのSHA-256。directory: Provider Homeの親Directory。acquire: 共通Lockの取得（既定は共通wx排他）。
+ * @returns 保持中Lease又は固定理由付きの拒否。
+ * @effect 既存Home親Directory内の固定Fileを共通wx排他で取得する。
+ * @invariant 保存・Task判断・新しいLockを追加しない。
+ */
+export function acquireProviderHomeLock(
+  bindingHash: unknown,
+  directory: unknown,
+  acquire: (request: LockRequest) => LockResult = acquireLock,
+): LockResult {
+  const request = readProviderHomeLockRequest(bindingHash, directory);
+  return request
+    ? acquire(request)
+    : Object.freeze({
+        status: "blocked",
+        reason: "lock_input_invalid",
+        reference: null,
+        cleanupConfirmed: true,
+        descriptorClosed: true,
+      });
 }
 
 /**
  * 単段AI固有の固定構成を、用途を持たない共通DI入力へ投影する。
  * @responsibility 認証確認・Proxy・入力搬送の差を固定し、技術生涯は再実装しない。
  * @trace ARCH-000008
- * @input plan: 同じFactoryの元構成。paths: 上位が確定した二所在。c: 検査済み用途構成。
+ * @input plan: 同じFactoryの元構成。c: 検査済み用途構成。
  * @returns 固定五資源と九操作。子Mountを安全に構成できない場合はnull。
  * @effect N/A: 値構築のみ。
  * @invariant 元の期限・環境・Mount・stdin・seccomp・initを維持する。
  */
 function createIsolationRequest(
   plan: Omit<AttemptPlan, "isolationRequest">,
-  paths: DockerIsolationRuntimeOptions["paths"],
   c: DockerIsolationCommandInput,
 ): IsolationRequest | null {
   if (c.proxy.port !== 8080) throw Error("docker_isolation_proxy_port_invalid");
@@ -1692,7 +1723,6 @@ function createIsolationRequest(
   for (const { relativePath, gitKind } of plan.workspaceSubmodules ?? []) {
     const pair = buildWorkspaceSubmoduleMountPair(
       c.workspace?.sourcePath,
-      paths.management,
       relativePath,
       gitKind,
     );
@@ -1746,26 +1776,29 @@ function createIsolationRequest(
               },
             ]
           : []),
+        // `.git`がフォルダなら空tmpfs、ファイルなら自身を読取り専用で重ねる。`.crdd`は空tmpfs。
         ...(c.workspace?.protection
           ? [
-              {
-                source: c.workspace.protection.gitSourcePath,
-                target: "/work/.git",
-                readOnly: true,
-              },
-              {
-                source: c.workspace.protection.internalSourcePath,
-                target: "/work/.crdd",
-                readOnly: true,
-              },
+              c.workspace.protection.gitKind === "directory"
+                ? ({ kind: "tmpfs", target: "/work/.git" } as const)
+                : {
+                    source: path.join(c.workspace.sourcePath, ".git"),
+                    target: "/work/.git",
+                    readOnly: true,
+                  },
+              { kind: "tmpfs", target: "/work/.crdd" } as const,
             ]
           : []),
         ...submoduleMounts,
-        ...(plan.reviewerMasks ?? []).map(({ relativePath, kind }) => ({
-          source: path.join(paths.management, "reviewer-masks", kind),
-          target: `/work/${relativePath}`,
-          readOnly: true,
-        })),
+        ...(plan.reviewerMasks ?? []).map(({ relativePath, kind }) =>
+          kind === "directory"
+            ? ({ kind: "tmpfs", target: `/work/${relativePath}` } as const)
+            : {
+                source: plan.reviewerFileMaskSourcePath as string,
+                target: `/work/${relativePath}`,
+                readOnly: true,
+              },
+        ),
       ],
     },
     {
@@ -1825,7 +1858,6 @@ function createIsolationRequest(
           ? "uppercase"
           : "https",
     },
-    managementDirectory: paths.management,
     resources,
     steps: [
       {
@@ -1906,23 +1938,12 @@ function freezeIsolationRequest(request: IsolationRequest): IsolationRequest {
 }
 
 /**
- * 同じAttemptの構成・通知をDIの元実行と元Completionへ結合する。
- * @responsibility 技術制御を持たず、既存の単段観測・失敗・未発行事実へ対応付ける。
- * @trace ARCH-000008
- * @input plan: Factory内の元構成。paths: 確定所在。
- * @returns 一回の共通実行と同じ結果だけの終了確認。
- * @effect start後だけ共通DI。開始前拒否では外部資源を取得しない。
- * @invariant 旧Runtime・固定九目的Sessionを起動しない。コピー結果を成功へ再解釈しない。
- */
-
-/**
  * 同じ有限入力からProvider仕様を一箇所で取得する。
- * @responsibility Task・Advice・Probeの要求結合を共有し、Provider規則はAI Adapterへ委譲する。
+ * @responsibility Task・Adviceの要求結合を共有し、Provider規則はAI Adapterへ委譲する。
  * @trace ARCH-000015
  * @input 用途・Provider・固定Model・推論強度・役割・作業量。
  * @returns 正規Provider計画又はnull。
  * @precondition 操作・選定・Packet相関は呼出しOwnerが確認する。
- * @postcondition AdviceをProbeの副経路にしない。
  * @effect N/A: 純粋な計画要求だけ。
  * @failure 未対応の選定・用途はnull。
  * @invariant 準備時と開始前照合で別の引数生成を持たない。
@@ -1946,30 +1967,28 @@ export function resolveProviderExecution(
       ? "task"
       : plan.operationMode === "workbench_advice"
         ? "advice"
-        : "probe";
+        : null;
+  if (!purpose) return null;
   const selected = resolveModelSelection({
     provider: plan.provider,
     modelIdentifier: plan.executionSelection.modelIdentifier,
     reasoningEffort: plan.executionSelection.reasoningEffort,
-    purpose: purpose === "probe" ? "task" : purpose,
+    purpose,
   });
-  if (purpose !== "probe" && selected.status !== "resolved") return null;
+  if (selected.status !== "resolved") return null;
   const capabilities = describeIsolationConfiguration(plan.provider);
   const locations =
     purpose === "advice" && capabilities.provider === "codex"
       ? capabilities.locations.alternate
       : capabilities.locations.primary;
-  const modelSelection =
-    selected.status === "resolved"
-      ? {
-          provider: selected.value.provider,
-          modelIdentifier: selected.value.modelIdentifier,
-          identifierKind: selected.value.identifierKind,
-          reasoningEffort: selected.value.reasoningEffort,
-        }
-      : null;
+  const modelSelection = {
+    provider: selected.value.provider,
+    modelIdentifier: selected.value.modelIdentifier,
+    identifierKind: selected.value.identifierKind,
+    reasoningEffort: selected.value.reasoningEffort,
+  };
   const result =
-    purpose === "advice" && modelSelection
+    purpose === "advice"
       ? planExecution(
           {
             provider: plan.provider,
@@ -1979,38 +1998,23 @@ export function resolveProviderExecution(
           },
           locations,
         )
-      : purpose === "task" && modelSelection
-        ? planExecution(
-            {
+      : planExecution(
+          {
+            provider: plan.provider,
+            purpose: "task",
+            modelSelection,
+            input: {
               provider: plan.provider,
-              purpose: "task",
-              modelSelection,
-              input: {
-                provider: plan.provider,
-                mode: "isolated_task",
-                taskRole: plan.taskRole,
-                effort: plan.executionSelection.reasoningEffort,
-                ...(plan.provider === "claude"
-                  ? { taskWorkload: plan.taskWorkload }
-                  : {}),
-              },
+              mode: "isolated_task",
+              taskRole: plan.taskRole,
+              effort: plan.executionSelection.reasoningEffort,
+              ...(plan.provider === "claude"
+                ? { taskWorkload: plan.taskWorkload }
+                : {}),
             },
-            locations,
-          )
-        : planExecution(
-            {
-              provider: plan.provider,
-              purpose: "probe",
-              input: {
-                provider: plan.provider,
-                mode: "read_only_probe",
-                ...(plan.provider === "codex"
-                  ? { effort: plan.executionSelection.reasoningEffort }
-                  : {}),
-              },
-            },
-            locations,
-          );
+          },
+          locations,
+        );
   return result.status === "ready" ? result.plan : null;
 }
 
@@ -2038,19 +2042,17 @@ export function resolveIsolationCommandInput(
   if (
     !execution ||
     execution.provider !== plan.provider ||
-    !["isolated_task", "workbench_advice", "boolean_probe"].includes(
-      plan.operationMode,
-    )
+    (plan.operationMode !== "isolated_task" &&
+      plan.operationMode !== "workbench_advice")
   )
     return null;
-  const purpose =
-    plan.operationMode === "isolated_task"
-      ? "task"
-      : plan.operationMode === "workbench_advice"
-        ? "advice"
-        : "probe";
+  const purpose = plan.operationMode === "isolated_task" ? "task" : "advice";
   const authentication = getAuthenticationDefinition(plan.provider);
-  const { assets, proxy } = describeIsolationConfiguration(plan.provider);
+  const {
+    assets,
+    proxy,
+    taskSeccompProfile: capabilitiesTaskSeccomp,
+  } = describeIsolationConfiguration(plan.provider);
   const expectedImage =
     purpose === "advice" && plan.provider === "codex"
       ? describeIsolationConfiguration("codex").assets.alternateIdentity
@@ -2067,7 +2069,9 @@ export function resolveIsolationCommandInput(
       ? (plan.taskRole !== "executor" && plan.taskRole !== "reviewer") ||
         !plan.workspaceSourcePath ||
         plan.workspaceMountMode !==
-          (plan.taskRole === "reviewer" ? "read_only" : "read_write")
+          (plan.taskRole === "reviewer" ? "read_only" : "read_write") ||
+        // 書込み可能な実行役は、Directでも`.git`・`.crdd`の読取り専用保護を必須とする。
+        (plan.workspaceMountMode === "read_write" && !plan.workspaceProtection)
       : plan.taskRole !== null ||
         plan.workspaceSourcePath !== null ||
         plan.workspaceMountMode !== null)
@@ -2081,16 +2085,12 @@ export function resolveIsolationCommandInput(
       : null,
   );
   if (!authenticationEnvironment) return null;
-  // Task用のCodex・Claudeは、Provider自身のbwrap隔離に必要な固定Seccompを共有する。
+  // Task用のCodex・Claudeは、Provider自身のbwrap隔離に必要な固定Seccompを共用する。
   const seccompProfile =
     purpose === "task"
       ? {
-          sha256:
-            describeIsolationConfiguration("codex").assets.identity
-              .executorSeccompProfileSha256,
-          bytes:
-            describeIsolationConfiguration("codex").assets.identity
-              .executorSeccompProfileBytes,
+          sha256: capabilitiesTaskSeccomp.sha256,
+          bytes: capabilitiesTaskSeccomp.bytes,
         }
       : null;
   const configuration: DockerIsolationCommandInput = {
@@ -2121,7 +2121,7 @@ export function resolveIsolationCommandInput(
     execution: {
       argv: execution.argv,
       environment: execution.environment,
-      interactive: purpose !== "probe",
+      interactive: true,
       initRequired:
         plan.provider === "codex" && plan.operationMode === "workbench_advice",
       seccompProfile,
@@ -2138,11 +2138,8 @@ export function resolveIsolationCommandInput(
     configuration.homeSourcePath,
     configuration.temporarySourcePath,
     ...(configuration.workspace ? [configuration.workspace.sourcePath] : []),
-    ...(configuration.workspace?.protection
-      ? [
-          configuration.workspace.protection.gitSourcePath,
-          configuration.workspace.protection.internalSourcePath,
-        ]
+    ...(plan.reviewerFileMaskSourcePath
+      ? [plan.reviewerFileMaskSourcePath]
       : []),
   ];
   if (
@@ -2346,7 +2343,7 @@ export function isAttemptPlanValid(plan: AttemptPlan): boolean {
     parseModelSelection(plan.executionSelection)?.provider === plan.provider &&
     plan.subscriptionOffering ===
       getAuthenticationDefinition(plan.provider).offering &&
-    (plan.operationMode === "boolean_probe" || isTaskPlan || isAdvicePlan) &&
+    (isTaskPlan || isAdvicePlan) &&
     (isTaskPlan
       ? (plan.taskRole === "executor" || plan.taskRole === "reviewer") &&
         typeof plan.providerInput === "string" &&
@@ -2361,10 +2358,7 @@ export function isAttemptPlanValid(plan: AttemptPlan): boolean {
           plan.providerInput.length > 0 &&
           plan.workspaceSourcePath === null &&
           plan.workspaceMountMode === null
-        : plan.taskRole === null &&
-          plan.providerInput === null &&
-          plan.workspaceSourcePath === null &&
-          plan.workspaceMountMode === null) &&
+        : false) &&
     resourceNames.every(
       (name) =>
         typeof name === "string" &&
@@ -2374,7 +2368,7 @@ export function isAttemptPlanValid(plan: AttemptPlan): boolean {
     ) &&
     new Set(resourceNames).size === resourceNames.length &&
     typeof plan.ownershipLabel === "string" &&
-    /^crdd\.coordinator\.runtime=[a-f0-9]{16}$/u.test(plan.ownershipLabel) &&
+    /^crdd\.executor\.runtime=[a-f0-9]{16}$/u.test(plan.ownershipLabel) &&
     [plan.providerImageDigest, plan.proxyImageDigest].every(
       (digest) =>
         typeof digest === "string" && /^sha256:[a-f0-9]{64}$/u.test(digest),
@@ -2404,7 +2398,7 @@ export function isAttemptPlanValid(plan: AttemptPlan): boolean {
  * @effect N/A: 不変Registryを参照するだけである。
  * @failure N/A: 不正値はfalseへ閉じる。
  * @invariant prefix、正規表現または部分一致で理由を許可しない。
- * @boundary 下位Provider結果からDocker Process Controller公開結果への診断境界。
+ * @boundary 下位Provider結果から公開Executor結果への診断境界。
  * @security 生出力または自由文を公開理由へ昇格しない。
  * @concurrency N/A: 共有状態を変更しない同期判定である。
  */
@@ -2416,7 +2410,7 @@ export function isAttemptFailureReason(
 
 /**
  * AI Adapterの内容検査と内容Hashの算出を一つの結果へまとめる。
- * @responsibility Task・Advice・Probeの変換だけを行い、実行状態・通知・保存を変更しない。
+ * @responsibility Task・Adviceの変換だけを行い、実行状態・通知・保存を変更しない。
  * @trace ARCH-000008
  * @input 同じ試行の内部構成と観測済みの出力。生出力は返さない。
  * @returns AI Adapterの検査結果と、成功時だけのHash・Byte数。
@@ -2435,7 +2429,7 @@ function parseAttemptOutput(
       stderr: execution.stderr,
       exitCode: execution.status,
     },
-    "with_review_summary",
+    "with_summary",
   );
   return Object.freeze({
     result,
@@ -2481,7 +2475,7 @@ export function createStartResult(input: StartResultInput): AttemptStartResult {
             : { preparationFailed: input.preparationFailed }),
           kind: "attempt" as const,
           status: "started" as const,
-          reason: "docker_process_controller_started" as const,
+          reason: "executor_attempt_started" as const,
           controlCapability: input.controlCapability,
           completion: input.completion,
           operationId: input.operationId,
@@ -2558,9 +2552,7 @@ export function createCompletionResult(
     kind: "attempt" as const,
     resourceSnapshot: input.resourceSnapshot ?? null,
     status: cleanupConfirmed ? status : ("blocked" as const),
-    reason: cleanupConfirmed
-      ? reason
-      : "docker_process_controller_cleanup_unconfirmed",
+    reason: cleanupConfirmed ? reason : "executor_attempt_cleanup_unconfirmed",
     operationId: operationId,
     recoveryId,
     manualRecoveryRequired: !cleanupConfirmed,
@@ -2602,6 +2594,10 @@ export function createCompletionResult(
       input.normalizedResult !== null
         ? (input.providerTurnObservation ?? null)
         : null,
+    // 受理済み内容の使用量は、取消・後段の拒否でも消費済みの事実として清掃確認後に返す。
+    providerUsageObservation: cleanupConfirmed
+      ? (input.providerUsageObservation ?? null)
+      : null,
     reviewFindings:
       cleanupConfirmed &&
       status === "completed" &&

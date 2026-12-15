@@ -10,6 +10,7 @@ import {
   parseProviderResult,
 } from "@qual-lab/crdd-ai-adapter";
 import {
+  captureIsolationSettings,
   type IsolationSettings,
   describeIsolationConfiguration,
   executeIsolation,
@@ -17,7 +18,7 @@ import {
   type IsolationRequest,
   prepareIsolation,
 } from "@qual-lab/crdd-docker-isolation";
-import { createLifecycleControl } from "./execute.ts";
+import { createLifecycleControl, notifySynchronously } from "./execute.ts";
 import type {
   ResourcePreparation,
   Executor,
@@ -32,14 +33,13 @@ import type {
  * 認証固有のHome・通信・対話条件を共通DI入力へ固定する。
  * @responsibility Docker生涯を再実装せず、login/statusの構成差だけを所有する。
  * @trace ARCH-000010
- * @input request: 選択済み認証要求。managementDirectory: 上位確定の借用管理領域。
+ * @input request: 選択済み認証要求。
  * @returns 固定資源と分岐・再送のない操作列。不正要求は例外。
  * @effect N/A: 値構築だけ。
  * @invariant Workspace・Repository・既定Docker設定を使用しない。
  */
 function authenticationIsolationRequest(
   request: AuthenticationRequest,
-  managementDirectory: string,
 ): IsolationRequest {
   if (!request || typeof request !== "object" || types.isProxy(request))
     throw Error("provider_authentication_input_invalid");
@@ -61,8 +61,6 @@ function authenticationIsolationRequest(
   }
   if (
     request.kind !== "authentication" ||
-    typeof managementDirectory !== "string" ||
-    managementDirectory.length === 0 ||
     typeof request.providerHomeSourcePath !== "string" ||
     request.providerHomeSourcePath.length === 0 ||
     /[\0\r\n,]/u.test(request.providerHomeSourcePath) ||
@@ -85,7 +83,7 @@ function authenticationIsolationRequest(
       ? { [cli.homeEnvironmentVariable]: locations.providerHomeDirectory }
       : {}),
   };
-  const label = `crdd.coordinator.authentication=${request.suffix}`;
+  const label = `crdd.executor.authentication=${request.suffix}`;
   const image = capabilities.assets.fixedImageDigest;
   const probe = {
     kind: "container",
@@ -251,7 +249,6 @@ function authenticationIsolationRequest(
           },
         }
       : {}),
-    managementDirectory,
     resources,
     steps,
     cleanupOrder:
@@ -265,10 +262,10 @@ function authenticationIsolationRequest(
 }
 
 /**
- * 上位確定の管理領域を使う認証を、共通DI生涯へ結合する。
+ * 認証を共通DI生涯へ結合する。
  * @responsibility 認証結果だけを解釈し、Process・Receipt・回収はDIの元Ownerへ委譲する。
  * @trace ARCH-000010
- * @input request: 固定認証要求。managementDirectory: 上位が保持する短命設定の管理領域。
+ * @input request: 固定認証要求。settings: 上位が確定した隔離設定。
  * @returns 一回のExecutor。準備不成立はnull。
  * @effect 準備時は読取りだけ。Dockerはstart後だけ。
  * @failure 必要通知失敗・終了不明・回収未確認は成功にしない。
@@ -276,40 +273,17 @@ function authenticationIsolationRequest(
  */
 export function createAuthenticationExecutor(
   request: AuthenticationRequest,
-  managementDirectory: string,
   settings: IsolationSettings,
 ): Executor<"authentication"> | null {
-  if (
-    !settings ||
-    typeof settings !== "object" ||
-    types.isProxy(settings) ||
-    Reflect.ownKeys(settings).some(
-      (key) =>
-        !["windowsDirectory", "userHomeDirectory", "desktop"].includes(
-          String(key),
-        ) ||
-        !("value" in (Object.getOwnPropertyDescriptor(settings, key) ?? {})),
-    )
-  )
+  // 設定値の検査はDIの規則だけを使う。LinuxのDocker操作はDIの準備が資源発行前に拒否する。
+  try {
+    settings = captureIsolationSettings(settings);
+  } catch {
     return null;
-  const windows = Object.getOwnPropertyDescriptor(settings, "windowsDirectory");
-  const home = Object.getOwnPropertyDescriptor(settings, "userHomeDirectory");
-  if (
-    !windows ||
-    !("value" in windows) ||
-    typeof windows.value !== "string" ||
-    !home ||
-    !("value" in home) ||
-    typeof home.value !== "string"
-  )
-    return null;
-  settings = Object.freeze({
-    windowsDirectory: windows.value,
-    userHomeDirectory: home.value,
-  });
+  }
   let input: IsolationRequest;
   try {
-    input = authenticationIsolationRequest(request, managementDirectory);
+    input = authenticationIsolationRequest(request);
     request = Object.freeze({
       kind: "authentication",
       provider: request.provider,
@@ -325,7 +299,7 @@ export function createAuthenticationExecutor(
   const projection: AuthenticationProjection = Object.freeze({
     provider: request.provider,
     action: request.action,
-    ownershipLabel: `crdd.coordinator.authentication=${request.suffix}`,
+    ownershipLabel: `crdd.executor.authentication=${request.suffix}`,
   });
   return Object.freeze<Executor<"authentication">>({
     kind: "authentication",
@@ -352,7 +326,11 @@ export function createAuthenticationExecutor(
         ...values: unknown[]
       ) => {
         try {
-          notifyAuthentication(notify, ...values);
+          notifySynchronously(
+            notify,
+            "provider_authentication_notification_unconfirmed",
+            ...values,
+          );
         } catch (error) {
           if (reason === "provider_authentication_completed") reason = failed;
           throw error;
@@ -551,38 +529,4 @@ export function createAuthenticationExecutor(
     },
     cancel: () => lifecycle.cancel(),
   });
-}
-
-/**
- * 必須の同期通知を完了させる。
- * @responsibility 戻り値ACKを受けず、誤Promiseの拒否を捕捉して次Effectを止める。
- * @trace ARCH-000010
- * @input notify: 同用途の通知、argument: 非秘密な通知値。
- * @returns N/A: 正常完了だけを表す。
- * @precondition 上位が必要な保存を通知の正常return前に完了する。
- * @postcondition 非同期の保存完了を推測しない。
- * @effect 登録済み通知のみ。
- * @failure throw・値返却・Promiseで停止する。
- * @invariant 保存結果をBooleanとして解釈しない。
- * @boundary 技術実行と保存Owner。
- * @security 生出力・Proxy tokenを渡さない。
- * @concurrency 同期直列で一回呼び、既知PromiseのRejectを消費する。
- */
-export function notifyAuthentication(
-  notify: ((...args: never[]) => void) | undefined,
-  ...arguments_: unknown[]
-): void {
-  if (!notify) return;
-  if (types.isAsyncFunction(notify))
-    throw Error("provider_authentication_notification_unconfirmed");
-  const result: unknown = Reflect.apply(notify, undefined, arguments_);
-  if (result !== undefined) {
-    if (types.isPromise(result))
-      void Promise.prototype.then.call(
-        result,
-        () => undefined,
-        () => undefined,
-      );
-    throw Error("provider_authentication_notification_unconfirmed");
-  }
 }

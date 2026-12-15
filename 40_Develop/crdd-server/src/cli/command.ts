@@ -4,7 +4,7 @@
  * @packageDocumentation
  * @trace ARCH-000012
  * @trace ARCH-000013
- * @boundary 採用Repository、HTTP待受、MCP通信と端末診断。
+ * @boundary 採用Repository、HTTP待受、MCP通信と端末診断。Coordinatorの管理操作は管理CLIへ配送する。
  * @security 外部Bind、共有から単体への切替、認証省略を行わない。
  */
 
@@ -23,7 +23,7 @@ import {
 import { readWorkbenchServerConfiguration } from "../service/configuration.ts";
 import { UUID_V4 } from "../transport/parse-json.ts";
 import { readLocalProjectPortfolio } from "../service/project-context.ts";
-import { createLocalRecordOperations } from "../service/record-access.ts";
+import { createLocalRecordOperations } from "../session/access.ts";
 import {
   configureLoginProviders,
   isLoginProviderId,
@@ -31,7 +31,10 @@ import {
   loginProviderRegistry,
 } from "../session/login-providers.ts";
 import { loginFailure, readLoginFailure } from "../session/login.ts";
-import type { WorkbenchHandle } from "../transport/http.ts";
+import type {
+  WorkbenchAssetLocation,
+  WorkbenchHandle,
+} from "../transport/http.ts";
 import {
   createMcpServerFactory,
   type McpServerDependencies,
@@ -40,6 +43,7 @@ import {
 import { runMcpStdio } from "../transport/mcp-stdio.ts";
 import {
   consumeOAuthEnvironment,
+  consumeWorkbenchAssetEnvironment,
   type SharedOAuthConfiguration,
 } from "./environment.ts";
 import { isSupportedNodeVersion } from "./node-version.ts";
@@ -50,13 +54,25 @@ const usage = [
   "        crdd-server --link-admin <管理者UUID> --provider <提供元> --port <固定ポート>",
   `--provider: ${Object.keys(loginProviderRegistry).join(", ")}`,
   "        crdd-server --help",
+  "        crdd-server doctor|recovery|maintenance|auth|capabilities|help ...",
   "HTTP API・Workbench UIは127.0.0.1のみ。ポート省略または0で自動割当て。",
   "--shared: 既存Hostの管理状態と共有OAuth設定を使用します。--docs・--mcp-stdioと併用できません。",
   "--mcp-stdio: 単体でMCPを標準入出力に追加。HTTP APIとUIは引き続き起動します。",
   "--docs: 単体にOpenAPIとSwagger UIを追加します。",
   "--initialize・--link-admin: Hostの対話端末で管理者を初期設定・再紐付けします。通常のServerは起動しません。",
+  "doctor・recovery・maintenance・auth・capabilities: Coordinatorの診断・回復・保守・認証の管理操作です。通常のServerは起動しません。一覧は crdd-server help。",
   "",
 ].join("\n");
+
+/** Coordinatorの管理操作として受け付ける先頭の語。Serverの起動オプションとは重ならない。 */
+const managementCommands = new Set([
+  "doctor",
+  "recovery",
+  "maintenance",
+  "auth",
+  "capabilities",
+  "help",
+]);
 
 type ServerOptions = Readonly<{
   kind: "serve";
@@ -167,7 +183,7 @@ async function createLocalMcpDependencies(
       runs: workAttemptRuns,
       repository: { kind: "local", directory: repositoryRoot },
     },
-    executionActivity: { repository: { scope: "local", repositoryRoot } },
+    aiHistory: { repository: { scope: "local", repositoryRoot } },
     projectContext: {
       readPortfolio: (target, signal) =>
         readLocalProjectPortfolio(
@@ -184,6 +200,7 @@ async function createLocalMcpDependencies(
 /** 共有Hostの既存認証を両通信へ接続する。単体fallbackは行わない。 @trace ARCH-000012 @trace ARCH-000013 */
 async function startShared(
   repositoryRoot: string,
+  workbenchAssets: WorkbenchAssetLocation,
   port: number,
   oauth: SharedOAuthConfiguration | undefined,
   onListenerLost: () => void,
@@ -210,7 +227,9 @@ async function startShared(
   return startCrddServer(
     {
       workingDirectory: repositoryRoot,
+      workbenchAssets,
       port,
+      diagnosticOutput: process.stderr,
       sharedAccessRoot: root,
       ...configuration,
       ...oauth,
@@ -227,7 +246,17 @@ async function startShared(
  * @security stdio時の標準出力はMCP専用。起動URLと固定診断は標準エラーへ出す。
  */
 export async function runCrddServerCommand(): Promise<void> {
-  const options = readOptions(process.argv.slice(2));
+  // 起動側が渡した画面配布物の所在は、管理操作の子プロセスへも引き継がない。
+  const workbenchAssets = consumeWorkbenchAssetEnvironment(process.env);
+  const args = process.argv.slice(2);
+  if (managementCommands.has(args[0] ?? "")) {
+    // Coordinatorの管理操作。Serverは起動せず、引数・終了値は従来の管理CLIと同じ。
+    // 通常起動やMCPの一覧取得では管理CLIのCoordinator／Executorを読み込まない。
+    const { runCoordinatorCommand } = await import("./admin.ts");
+    await runCoordinatorCommand(args);
+    return;
+  }
+  const options = readOptions(args);
   if (options === "help") {
     process.stdout.write(usage);
     return;
@@ -278,17 +307,25 @@ export async function runCrddServerCommand(): Promise<void> {
   }
   try {
     const oauth = consumeOAuthEnvironment(process.env, options.shared);
+    // 所在は起動側の入力。Serverは配布物の場所を推測しない。
+    if (!workbenchAssets)
+      throw new Error("workbench_asset_location_unavailable");
     const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
       process.cwd(),
     );
-    const workAttemptRuns = createWorkAttemptRuns();
-    const mcp = options.mcpStdio
-      ? createMcpServerFactory(
-          await createLocalMcpDependencies(repositoryRoot, workAttemptRuns),
-        )
-      : null;
+    // 共有Serverは起動境界で自身の実行管理を作る。単体のHTTPとstdioだけで共有する。
+    const workAttemptRuns = options.shared
+      ? undefined
+      : createWorkAttemptRuns({ diagnosticOutput: process.stderr });
+    const mcp =
+      options.mcpStdio && workAttemptRuns
+        ? createMcpServerFactory(
+            await createLocalMcpDependencies(repositoryRoot, workAttemptRuns),
+          )
+        : null;
     const local = {
       workingDirectory: repositoryRoot,
+      workbenchAssets,
       port: options.port,
       ...(options.documentation && { apiDocumentation: true as const }),
     };
@@ -311,7 +348,13 @@ export async function runCrddServerCommand(): Promise<void> {
       process.exit(2);
     };
     const handle = options.shared
-      ? await startShared(repositoryRoot, options.port, oauth, onListenerLost)
+      ? await startShared(
+          repositoryRoot,
+          workbenchAssets,
+          options.port,
+          oauth,
+          onListenerLost,
+        )
       : await startWorkbench(local, workAttemptRuns, {
           bindListener: (isCurrent) => {
             listenerIsCurrent = isCurrent;
@@ -423,6 +466,7 @@ export async function runCrddServerCommand(): Promise<void> {
         "shared_server_startup_cleanup_unconfirmed",
         "shared_repository_roots_invalid",
         "shared_session_limits_invalid",
+        "workbench_asset_location_unavailable",
         "workbench_official_logo_unavailable",
         "workbench_client_asset_unavailable",
         "workbench_repository_root_invalid",

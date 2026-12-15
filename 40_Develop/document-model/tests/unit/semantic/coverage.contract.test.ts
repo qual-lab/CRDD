@@ -67,7 +67,7 @@ test("DomainのSemantic APIは同じ可視表から同じIRとBundleを返す", 
   assert.ok(graph.result);
   const bundle = createSemanticBundle([first.result], graph.result);
   assert.equal(bundle.contract, "crdd/semantic-coverage-pilot-bundle");
-  assert.equal(bundle.contractRevision, 0);
+  assert.equal("contractRevision" in bundle, false);
   const irSchema = JSON.parse(
     readFileSync(
       new URL(

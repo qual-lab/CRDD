@@ -3,28 +3,21 @@
  * @responsibility Manifestと読取り結果の値契約だけを所有する。
  * @trace ARCH-000011
  */
-import type { REPOSITORY_MANIFEST_SCHEMA } from "./validation.ts";
-
 /**
  * runtime-data-contractで使用するRepository Manifestの値契約を定義する。
  *
  * @responsibility Repository ManifestのProperty、Identity、状態制約を型境界として所有する。
  * @trace ARCH-000011
- * @shape RepositoryManifestが表すProperty、識別子およびRelationを型として固定する。
+ * @shape Project ID、Repository ID、Repository Roleの三つの識別だけを持つ。
  * @invariant RepositoryManifestで宣言した値と責務の対応を維持する。
  * @boundary N/A: RepositoryManifestの宣言は外部境界を開かない。
  * @security N/A: RepositoryManifestはAuthority、秘密値または信頼判断を扱わない。
  * @compatibility RepositoryManifestの利用側は宣言済みPropertyと型制約だけへ依存する。
  */
 export type RepositoryManifest = Readonly<{
-  schema: typeof REPOSITORY_MANIFEST_SCHEMA;
   projectId: string;
   repositoryId: string;
-  displayName: string;
   repositoryRole: string;
-  capabilities: readonly string[];
-  contextSurfaces: readonly string[];
-  externalSendPolicy: "config/external-send-policy.json" | null;
 }>;
 
 /**
@@ -35,7 +28,7 @@ export type RepositoryManifest = Readonly<{
  * @invariant 失敗時に設定・Path・生例外を返さない。
  * @boundary 固定Repository設定と利用側の再観測。
  * @security identityは旧Readerと同じUTF-8復号本文のSHA256でありAuthorityではない。
- * @compatibility 既存Manifest Schemaと保存先を変更しない。
+ * @compatibility 保存先を変更しない。版の欄は持たない。
  */
 export type RepositoryManifestReadResult =
   | Readonly<{

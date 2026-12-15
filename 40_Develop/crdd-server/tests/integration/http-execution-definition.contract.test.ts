@@ -1,11 +1,12 @@
 /**
  * Coordinatorを読めないWorkbenchでCore定義を保存する。
  * @packageDocumentation
- * @responsibility 公開Root・HTTPと確定した単体の対象を実Domain Writer・再読取りへ接続する。
+ * @responsibility 確定した単体の対象を、公開操作から定義保存・再読取りと作業領域への明示的なGit操作へ接続する。
+ * @trace CPR-IT-006
  * @trace PRL-IT-012
  * @trace RFD-IT-013
  * @level IT
- * @scope Core初期化・定義CRUD・CAS・入力拒否・Server終了、AM認可結果の型適合と同値保持。
+ * @scope Core初期化・定義CRUD・CAS・入力拒否・明示マージ・Server終了、AM認可結果の型適合と同値保持。
  * @boundary Workbench HTTP又は直接AM認可からDomain保存。実AI・Dockerは対象外。
  */
 import assert from "node:assert/strict";
@@ -17,25 +18,29 @@ import { syncBuiltinESMExports } from "node:module";
 import { Socket } from "node:net";
 import path from "node:path";
 import { PassThrough, Writable } from "node:stream";
-import test from "node:test";
-import type { CallToolResult } from "@modelcontextprotocol/server";
+import test, { type TestContext } from "node:test";
+import {
+  type CallToolResult,
+  fromJsonSchema,
+} from "@modelcontextprotocol/server";
 import {
   readRegisteredWorkObservationTargets,
   unregisterRepository,
 } from "@qual-lab/crdd-access-management";
+import { observeExecutionProcess } from "@qual-lab/crdd-coordinator";
 import {
   admitAuthorizedWorkAttempt,
   deleteAuthorizedWorkWorkspace,
   prepareAuthorizedWorkHandoff,
   readExecutionStorageBinding,
+  readWorkDispatchHead,
   registerAuthorizedWorkDecision,
-  registerDockerOperation,
   runAuthorizedWorkWorkspaceMutation,
-  scanWorkAttemptProcesses,
+  saveWorkHostRecord,
   scanOwnedWorkLaunches,
-  waitForWorkTimer,
-  type OwnedWorkLaunch,
+  scanWorkAttemptProcesses,
   type WorkAttemptProcess,
+  waitForWorkTimer,
 } from "@qual-lab/crdd-execution-model";
 import { acquireLock } from "@qual-lab/crdd-lock";
 import {
@@ -43,44 +48,34 @@ import {
   readWorkingChanges,
   workspaceWorktreeTarget,
 } from "@qual-lab/crdd-version-control";
-import { contentFixture } from "../../../access-management/tests/integration/storage/fixture.ts";
-import { providerHomesDirectoryCandidate } from "../../../coordinator/src/lifecycle/environment.ts";
-import { captureExecutionProcess } from "../../../coordinator/src/lifecycle/execution-process.ts";
-import { createOwnedOperationDirectories } from "../../../coordinator/src/lifecycle/host.ts";
-import { prepareWorkspaceWorkAttempt } from "../../../coordinator/src/lifecycle/workspace.ts";
-import { useFixtureProviderHomeDirectory } from "../../../coordinator/tests/support/recovery-repository.ts";
-import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
-import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
 import { startWorkbench } from "../../src/app.ts";
 import {
   createWorkAttemptRuns,
+  executeWorkAttemptOperation,
   prepareWorkAttemptReply,
   startWorkMonitoring,
 } from "../../src/service/attempt.ts";
 import {
-  executeWorkDefinitionOperation,
-  prepareWorkDefinitionReply,
-} from "../../src/service/definition.ts";
-import {
   executeServerWorkDecision,
   prepareWorkDecisionReply,
 } from "../../src/service/decision.ts";
-import { executeWorkAttemptOperation } from "../../src/service/attempt-operation.ts";
 import {
-  identifyWorkServer,
-  observeWorkServerOwner,
-} from "../../src/service/attempt-owner.ts";
-import {
-  createWorkStorageTarget,
-  resolveLocalWorkAccess,
-} from "../../src/service/work-access.ts";
+  executeWorkDefinitionOperation,
+  prepareWorkDefinitionReply,
+} from "../../src/service/definition.ts";
+import { executeWorkspaceGitOperation } from "../../src/service/git.ts";
+import { waitForWorkHistory } from "../../src/service/history.ts";
 import {
   createLocalWorkObservationScope,
   createSharedWorkObservationScope,
   deriveWorkObservationBinding,
   readLocalManifestBinding,
 } from "../../src/service/scope.ts";
-import { executeWorkspaceRegistrationMutation } from "../../src/service/workspace.ts";
+import { observeLocalWorkAccess } from "../../src/session/access.ts";
+import {
+  workAttemptResult,
+  workObjectiveProgress,
+} from "../../src/transport/catalog.ts";
 import {
   closeRejectedSharedBody,
   createApiServer,
@@ -103,6 +98,15 @@ import {
   MCP_COORDINATOR_PROTOCOL_VERSION,
   startMcpHttpFixture,
 } from "../fixtures/sdk-request.ts";
+import { contentFixture } from "../support/access-state.ts";
+import { storeFixtureAttempt } from "../support/execution-history.ts";
+import {
+  readyLocalWorkAccess,
+  testEnvironmentOf,
+  workspaceSecrets,
+} from "../support/repository-environment.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
+import { testWorkbenchAssets } from "../support/workbench-assets.ts";
 
 const fixtureProjectContext =
   "# Project Context\n\nProject ID: project.fixture\nRepository ID: repository.fixture\nRepository Role: development\n" +
@@ -119,550 +123,667 @@ const fixtureProjectContext =
     )
     .join("");
 
-/** 待受喪失の通知より先に、既存接続からの未発行保存を止める。 @trace PRL-IT-012 */
-test("待受を失った既存接続は、本文を送り終えてもTaskを保存しない", {
-  timeout: 10_000,
-}, async (t) => {
+/** 試験Process自身の起動Identityを、Coordinatorの公開観測から読む。 @trace PRL-IT-012 */
+async function captureOwnProcess() {
+  const observed = await observeExecutionProcess(process.pid);
+  return observed && observed.started !== null
+    ? { ...observed, started: observed.started }
+    : null;
+}
+
+/**
+ * 試験の区間で、受付済みの先頭を実行枠へ引き渡した状態を作る。
+ * 作業領域の配置判定はCoordinatorの責務のため、ここでは常に使用可能として扱う。
+ * @trace PRL-IT-012
+ */
+function prepareExecutionSlot(
+  access: Readonly<{
+    root: Readonly<{ directory: string }>;
+    principalId: string;
+    revalidate: () => boolean;
+  }>,
+  workspaceId: string,
+  requestedAttempt?: Parameters<typeof prepareAuthorizedWorkHandoff>[2],
+  requiredOrigin?: Parameters<typeof prepareAuthorizedWorkHandoff>[3],
+) {
+  return prepareAuthorizedWorkHandoff(
+    {
+      ...access,
+      confirmWorkspace: () => true,
+      captureLaunchProcess: captureOwnProcess,
+    },
+    workspaceId,
+    requestedAttempt,
+    requiredOrigin,
+  );
+}
+
+for (const resource of ["tasks", "ignore", "staging", "fetch"] as const) {
+  /** 待受喪失後は、待機済みのHTTP書込みも配送・公開しない。 @trace PRL-IT-012 */
+  test(`待受を失った既存接続は、本文を送り終えても配送しない（${resource}）`, {
+    timeout: 10_000,
+  }, async (caseContext) => {
+    const { target } = contentFixture(caseContext);
+    const { directory, manifest } = target;
+    const git = (args: readonly string[]) =>
+      execFileSync("git", ["-C", directory, ...args], {
+        windowsHide: true,
+        stdio: "pipe",
+        encoding: "utf8",
+      });
+    for (const args of [
+      ["init", "--quiet", "--template="],
+      ["config", "user.email", "test@example.invalid"],
+      ["config", "user.name", "Fixture"],
+      ["config", "commit.gpgsign", "false"],
+      ["commit", "--quiet", "--allow-empty", "-m", "Fixture"],
+    ])
+      git(args);
+    const exclude = path.join(directory, ".git", "info", "exclude");
+    fs.mkdirSync(path.dirname(exclude), { recursive: true });
+    fs.writeFileSync(exclude, "# fixture only\n");
+    fs.writeFileSync(path.join(directory, "control.txt"), "fixture\n");
+    fs.writeFileSync(path.join(directory, "interrupted.txt"), "fixture\n");
+    const ignoreFile = path.join(directory, ".gitignore");
+    fs.copyFileSync(
+      new URL("../../../../template/gitignore.template", import.meta.url),
+      ignoreFile,
+    );
+    const nativeListen = Server.prototype.listen;
+    let listener: Server | undefined;
+    const listen = caseContext.mock.method(
+      Server.prototype,
+      "listen",
+      function (this: Server, ...args: unknown[]) {
+        listener = this;
+        return Reflect.apply(nativeListen, this, args);
+      },
+    );
+    const server = await startWorkbench({
+      workbenchAssets: testWorkbenchAssets,
+      workingDirectory: directory,
+      port: 0,
+    }).finally(() => listen.mock.restore());
+    caseContext.after(() => server.close().catch(() => {}));
+    assert.ok(listener);
+    const held = listener;
+    const base = `${server.baseUrl}/api/repositories/${manifest.repositoryId}`;
+    const destination =
+      resource === "tasks"
+        ? `${base}/tasks`
+        : `${base}/workspaces/direct/${resource}`;
+    const session = await fetch(`${server.baseUrl}/api/session`);
+    assert.equal(session.status, 200);
+    const { actionToken } = await session.json();
+    assert.match(actionToken, /^[A-Za-z0-9_-]{43}$/u);
+    const headers = {
+      origin: server.baseUrl,
+      "content-type": "application/json",
+      "x-crdd-action-token": actionToken,
+      connection: "close",
+    };
+    const payload = (file: string) =>
+      JSON.stringify(
+        resource === "tasks"
+          ? {
+              title: file,
+              objectiveId: null,
+              definition: {
+                instruction: "合成の作業",
+                acceptanceCriteria: ["終了"],
+                allowedPaths: [file],
+                readPaths: [],
+              },
+            }
+          : resource === "ignore"
+            ? { pattern: `/${file}` }
+            : resource === "staging"
+              ? { path: file }
+              : {},
+      );
+    const control = await fetch(destination, {
+      method: "POST",
+      headers,
+      body: payload("control.txt"),
+    });
+    assert.equal(
+      control.status,
+      resource === "tasks" ? 201 : resource === "fetch" ? 409 : 200,
+      await control.text(),
+    );
+    const tasks = path.join(directory, ".crdd", "works", "tasks");
+    const observe = () => ({
+      tasks: fs.existsSync(tasks) ? fs.readdirSync(tasks) : [],
+      ignore: fs.readFileSync(ignoreFile, "utf8"),
+      index: git(["ls-files", "--cached"]),
+      references: git(["for-each-ref", "--format=%(refname):%(objectname)"]),
+    });
+    const before = observe();
+    if (resource === "tasks") assert.equal(before.tasks.length, 1);
+    if (resource === "staging")
+      assert.equal(before.index.trim(), "control.txt");
+    if (resource === "ignore")
+      assert.match(before.ignore, /^\/control\.txt$/mu);
+
+    let bodyRead!: () => void;
+    const reading = new Promise<void>((resolve) => {
+      bodyRead = resolve;
+    });
+    held.prependOnceListener("request", (message) => {
+      message.on("newListener", (event) => {
+        if (event === "readable") bodyRead();
+      });
+    });
+    const body = payload("interrupted.txt");
+    const outgoing = request(destination, {
+      method: "POST",
+      headers: { ...headers, "content-length": Buffer.byteLength(body) },
+    });
+    const result = new Promise<number | null>((resolve) => {
+      outgoing.once("response", (reply) => {
+        reply.resume();
+        resolve(reply.statusCode ?? null);
+      });
+      outgoing.once("error", () => resolve(null));
+    });
+    try {
+      outgoing.write(body.slice(0, 1));
+      await reading;
+      const listenerClosed = new Promise<void>((resolve, reject) =>
+        held.close((error) => (error ? reject(error) : resolve())),
+      );
+      outgoing.end(body.slice(1));
+      assert.equal(await result, null);
+      await listenerClosed;
+      assert.deepEqual(observe(), before);
+      await assert.rejects(server.close(), {
+        message: "workbench_listener_lost",
+      });
+    } finally {
+      outgoing.destroy();
+      await server.close().catch(() => {});
+    }
+  });
+}
+
+/** 保存済み定義の機密拒否を保存観測不能から分け、REST・MCPに元の値を返さない。 @trace PRL-IT-012 */
+test("定義一覧・詳細・進捗は保存済みの機密表示名を同じ理由で拒否する", async (t) => {
   const { target } = contentFixture(t);
-  const { directory, manifest } = target;
+  const root = target.directory;
   for (const args of [
     ["init", "--quiet", "--template="],
-    ["config", "user.email", "test@example.invalid"],
+    ["config", "--local", "user.email", "test@example.invalid"],
   ])
-    execFileSync("git", ["-C", directory, ...args], {
+    execFileSync("git", ["-C", root, ...args], {
       windowsHide: true,
       stdio: "pipe",
     });
-  const exclude = path.join(directory, ".git", "info", "exclude");
+  const exclude = path.join(root, ".git", "info", "exclude");
   fs.mkdirSync(path.dirname(exclude), { recursive: true });
   fs.writeFileSync(exclude, "# fixture only\n");
-  const nativeListen = Server.prototype.listen;
-  let listener: Server | undefined;
-  const listen = t.mock.method(
-    Server.prototype,
-    "listen",
-    function (this: Server, ...args: unknown[]) {
-      listener = this;
-      return Reflect.apply(nativeListen, this, args);
-    },
-  );
-  const server = await startWorkbench({ workingDirectory: directory, port: 0 });
-  assert.ok(listener);
-  listen.mock.restore();
-  const held = listener;
-  const destination = `${server.baseUrl}/api/repositories/${manifest.repositoryId}/tasks`;
-  const headers = {
-    origin: server.baseUrl,
-    "content-type": "application/json",
-    connection: "close",
-  };
-  const payload = JSON.stringify({
-    title: "保存の対照Task",
-    objectiveId: null,
-    definition: {
-      instruction: "合成の作業",
-      acceptanceCriteria: ["終了"],
-      allowedPaths: ["result.txt"],
-      readPaths: [],
-    },
-  });
-  const tasks = path.join(directory, ".crdd", "works", "tasks");
-  t.after(() => server.close().catch(() => {}));
-  const control = await fetch(destination, {
-    method: "POST",
-    headers,
-    body: payload,
-  });
-  assert.equal(control.status, 201);
-  const { id } = await control.json();
-  assert.deepEqual(fs.readdirSync(tasks), [`${id}.json`]);
-  let bodyRead!: () => void;
-  const reading = new Promise<void>((resolve) => {
-    bodyRead = resolve;
-  });
-  held.prependOnceListener("request", (message) => {
-    message.on("newListener", (event) => {
-      if (event === "readable") bodyRead();
-    });
-  });
-  const outgoing = request(destination, {
-    method: "POST",
-    headers: { ...headers, "content-length": Buffer.byteLength(payload) },
-  });
-  const result = new Promise<number | null>((resolve) => {
-    outgoing.once("response", (reply) => {
-      reply.resume();
-      resolve(reply.statusCode ?? null);
-    });
-    outgoing.once("error", () => resolve(null));
+  const server = await startWorkbench({
+    workbenchAssets: testWorkbenchAssets,
+    workingDirectory: root,
+    port: 0,
   });
   try {
-    outgoing.write(payload.slice(0, 1));
-    await reading;
-    const listenerClosed = new Promise<void>((resolve, reject) =>
-      held.close((error) => (error ? reject(error) : resolve())),
-    );
-    outgoing.end(payload.slice(1));
-    assert.equal(await result, null);
-    await listenerClosed;
-    assert.deepEqual(fs.readdirSync(tasks), [`${id}.json`]);
-    await assert.rejects(server.close(), {
-      message: "workbench_listener_lost",
+    const origin = server.baseUrl;
+    const session = await fetch(`${origin}/api/session`);
+    assert.equal(session.status, 200);
+    const { actionToken } = await session.json();
+    const endpoint = `${origin}/api/repositories/${target.manifest.repositoryId}`;
+    const create = async (resource: string, input: unknown) => {
+      const response = await fetch(`${endpoint}/${resource}`, {
+        method: "POST",
+        headers: {
+          origin,
+          "content-type": "application/json",
+          "x-crdd-action-token": actionToken,
+        },
+        body: JSON.stringify(input),
+      });
+      const output = await response.json();
+      assert.equal(response.status, 201, JSON.stringify(output));
+      assert.equal(typeof output.id, "string");
+      return output.id as string;
+    };
+    const objectiveId = await create("objectives", {
+      title: "通常のObjective",
+      definition: {
+        purpose: "本文を公開できる場合を確認",
+        acceptanceCriteria: ["確認済み"],
+      },
     });
+    const taskId = await create("tasks", {
+      title: "通常のTask",
+      objectiveId,
+      definition: {
+        instruction: "公開結果を確認",
+        acceptanceCriteria: ["確認済み"],
+        allowedPaths: ["source.txt"],
+        readPaths: [],
+      },
+    });
+    const objectiveReads = [
+      ["objectives", "crdd.list_objectives", {}],
+      [`objectives/${objectiveId}`, "crdd.get_objective", { objectiveId }],
+    ] as const;
+    const taskReads = [
+      ["tasks", "crdd.list_tasks", {}],
+      [`tasks/${taskId}`, "crdd.get_task", { taskId }],
+      [
+        `objectives/${objectiveId}/progress`,
+        "crdd.get_objective_progress",
+        { objectiveId },
+      ],
+    ] as const;
+    const syntheticSecret = `ghp_${"A".repeat(36)}`;
+    const compare = async (
+      [resource, name, args]: readonly [string, string, object],
+      expected: 200 | 403 | 503,
+    ) => {
+      const response = await fetch(`${endpoint}/${resource}`);
+      const body = await response.text();
+      const mcp = await invokeMcpRequest(
+        {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: {
+            name,
+            arguments: { repositoryId: target.manifest.repositoryId, ...args },
+            _meta: {
+              "io.modelcontextprotocol/protocolVersion":
+                MCP_COORDINATOR_PROTOCOL_VERSION,
+              "io.modelcontextprotocol/clientCapabilities": {},
+            },
+          },
+        },
+        { workAttempts: { repository: { kind: "local", directory: root } } },
+      );
+      assert.equal(response.status, expected, `${resource}: ${body}`);
+      const result = mcp.result as CallToolResult;
+      assert.ok(result, name);
+      assert.equal(result.isError === true, expected !== 200, name);
+      const parsed = JSON.parse(body);
+      if (expected === 200) {
+        // 操作案内は実行所有者の有無に従い、保存済み表示名は両入口で観測できる。
+        assert.match(body, /通常の/u, resource);
+        assert.match(JSON.stringify(result.structuredContent), /通常の/u, name);
+      } else if (expected === 403) {
+        assert.deepEqual(
+          parsed,
+          { error: "definition_not_permitted" },
+          resource,
+        );
+        assert.deepEqual(
+          result.structuredContent,
+          { status: "blocked", reason: "definition_not_permitted" },
+          name,
+        );
+      } else {
+        assert.equal(
+          parsed.error,
+          "execution_definition_unavailable",
+          resource,
+        );
+        assert.deepEqual(
+          result.structuredContent,
+          { status: "blocked", reason: "storage_unavailable" },
+          name,
+        );
+      }
+      assert.equal(body.includes(syntheticSecret), false, resource);
+      assert.equal(
+        JSON.stringify(result).includes(syntheticSecret),
+        false,
+        name,
+      );
+    };
+    for (const read of [...objectiveReads, ...taskReads])
+      await compare(read, 200);
+    for (const [kind, id, reads] of [
+      ["objectives", objectiveId, objectiveReads],
+      ["tasks", taskId, taskReads],
+    ] as const) {
+      const file = path.join(root, ".crdd", "works", kind, `${id}.json`);
+      const original = fs.readFileSync(file, "utf8");
+      const suspicious = `${JSON.stringify({ ...JSON.parse(original), title: syntheticSecret }, null, 2)}\n`;
+      try {
+        fs.writeFileSync(file, suspicious, "utf8");
+        for (const read of reads) await compare(read, 403);
+        assert.equal(fs.readFileSync(file, "utf8"), suspicious);
+        fs.writeFileSync(file, "{", "utf8");
+        await compare(reads[0], 503);
+        assert.equal(fs.readFileSync(file, "utf8"), "{");
+      } finally {
+        fs.writeFileSync(file, original, "utf8");
+      }
+    }
   } finally {
-    outgoing.destroy();
-    await server.close().catch(() => {});
+    await server.close();
   }
 });
 
-/** 実待受喪失の後、再起動した見回りが元のHostと未発行Docker段階を回収し公開照会へ返す。 @trace PRL-IT-012 */
-test("待受を失ったServerの元のロックと技術記録を、再起動したServerが回収する", {
-  timeout: 30_000,
-  skip: process.platform !== "win32",
+/** 書込み用トークンがなければ、本文を待たず公開入口で拒否する。 @trace PRL-IT-012 */
+test("リポジトリのREST書込みは本文を待たず無効な操作トークンを拒否する", {
+  timeout: 10_000,
 }, async (t) => {
   const { target } = contentFixture(t);
-  const { directory, manifest } = target;
   for (const args of [
     ["init", "--quiet", "--template="],
     ["config", "user.email", "test@example.invalid"],
-  ])
-    execFileSync("git", ["-C", directory, ...args], { windowsHide: true });
-  const exclude = path.join(directory, ".git", "info", "exclude");
-  fs.mkdirSync(path.dirname(exclude), { recursive: true });
-  fs.writeFileSync(exclude, ".crdd/\n");
-  useFixtureProviderHomeDirectory(
-    t,
-    directory,
-    providerHomesDirectoryCandidate,
-  );
-  const homeDirectory = providerHomesDirectoryCandidate();
-  assert.ok(homeDirectory);
-  const hostObservation = t.mock.module("../../src/service/attempt-owner.ts", {
-    namedExports: {
-      identifyWorkServer,
-      observeWorkServerOwner,
-      captureWorkServerHost: async () => "a".repeat(64),
-    },
-  });
-  const recoveryFixture: typeof import("../../src/app.ts") = await import(
-    new URL("../../src/app.ts?interruption-recovery-fixture", import.meta.url)
-      .href
-  );
-  hostObservation.restore();
-  const nativeListen = Server.prototype.listen;
-  let listener: Server | undefined;
-  const listen = t.mock.method(
-    Server.prototype,
-    "listen",
-    function (this: Server, ...args: unknown[]) {
-      listener = this;
-      return Reflect.apply(nativeListen, this, args);
-    },
-  );
-  const ownerRun = createWorkAttemptRuns();
-  let launchOwner: OwnedWorkLaunch["owner"] | null | undefined;
-  const first = await recoveryFixture.startWorkbench(
-    { workingDirectory: directory, port: 0 },
-    {
-      ...ownerRun,
-      bindListener(isCurrent, owner) {
-        launchOwner = owner;
-        ownerRun.bindListener?.(isCurrent, owner);
-      },
-    },
-  );
-  t.after(() => first.close().catch(() => {}));
-  listen.mock.restore();
-  assert.ok(listener);
-  assert.ok(launchOwner);
-  const held = listener;
-  const suffix = `/api/repositories/${manifest.repositoryId}/tasks`;
-  const created = await fetch(`${first.baseUrl}${suffix}`, {
-    method: "POST",
-    headers: { origin: first.baseUrl, "content-type": "application/json" },
-    body: JSON.stringify({
-      title: "待受喪失を確認する",
-      objectiveId: null,
-      definition: {
-        instruction: "合成",
-        acceptanceCriteria: ["終了"],
-        allowedPaths: ["result.txt"],
-        readPaths: [],
-      },
-    }),
-  });
-  assert.equal(created.status, 201);
-  const { id: taskId } = await created.json();
-  const access = {
-    root: { directory },
-    principalId: "fixture",
-    launchOwner,
-    revalidate: () => true,
-    confirmWorkspace: () => true,
-  };
-  assert.equal(
-    admitAuthorizedWorkAttempt(
-      access,
-      {
-        requester: { kind: "local", principalId: access.principalId },
-        kind: "task",
-        taskId,
-        workspaceId: "direct",
-      },
-      () => true,
-    ).status,
-    "queued",
-  );
-  const handoff = await prepareAuthorizedWorkHandoff(access, "direct");
-  assert.equal(handoff.status, "prepared");
-  t.after(() => handoff.settle({ cleanup: "unconfirmed" }));
-  const bound = handoff.bindCleanup(() => true);
-  const repository = getRepository(directory);
-  assert.equal(repository.status, "completed");
-  assert.ok(bound);
-  const owned = createOwnedOperationDirectories({
-    root: repository.capability,
-    purpose: "task",
-    workAttempt: {
-      ...handoff.item,
-      workspaceId: "direct",
-      launchGeneration: handoff.launch.reference.generation,
-    },
-    workDefinition: handoff.definition,
-    recordingCurrent: bound.isCurrent,
-    executionCurrent: handoff.launch.assertLive,
-    bindWorkHostOperation: bound.bindHostOperation,
-    acquireWorkHostLock: handoff.acquireTechnicalLock,
-  });
-  assert.ok(owned.hostRecoveryId);
-  const operationId = owned.hostRecoveryId.slice("host-operation.".length);
-  const hostLock = path.join(
-    directory,
-    ".crdd",
-    "lock",
-    `coordinator.host-operation.${operationId}.lock`,
-  );
-  const storage = readExecutionStorageBinding(directory);
-  assert.ok(storage);
-  const docker = registerDockerOperation(
-    {
-      observeRepository: () => ({
-        root: { directory },
-        purpose: "execution",
-        operationId,
-        revalidate: () => true,
-      }),
-    },
-    `${JSON.stringify({
-      schema: "crdd-coordinator/operation-identity/v6",
-      operationNonce: randomUUID(),
-      provider: "claude",
-      consumer: "coordinator",
-      operationId,
-      recoveryCorrelationId: handoff.item.attemptId,
-      executionSelection: {
-        provider: "claude",
-        modelIdentifier: "opus",
-        identifierKind: "alias",
-        reasoningEffort: "low",
-        purpose: "task",
-        catalogIdentity: "a".repeat(64),
-        configIdentity: "b".repeat(64),
-        role: "executor",
-        workType: null,
-        source: "explicit",
-      },
-      taskAttempt: 0,
-      stableLogicalHomeBindingHash: "c".repeat(64),
-      providerHomeIdentityHash: "d".repeat(64),
-      repositoryBinding: storage,
-      ownershipLabel: "crdd.coordinator.runtime=0123456789abcdef",
-      operationMode: "isolated_task",
-      workspaceMountMode: "read_write",
-    })}\n`,
-  );
-  assert.equal(docker.status, "saved");
-  assert.ok(handoff.bindDockerStage(docker.record.operation.recoveryId));
-  const home = "c".repeat(64);
-  const lockName = `executor.provider-home.${home}.lock`;
-  const providerHome = handoff.acquireTechnicalLock(
-    () =>
-      acquireLock({
-        directory: homeDirectory,
-        name: lockName,
-        identity: `provider-home:${home}`,
-      }),
-    docker.record.operation.recoveryId,
-  );
-  assert.equal(providerHome.status, "acquired");
-  assert.equal(providerHome.lock.release(true), true);
-  const observerRuns = createWorkAttemptRuns();
-  const observer = await recoveryFixture.startWorkbench(
-    { workingDirectory: directory, port: 0 },
-    observerRuns,
-  );
-  t.after(() => observer.close());
-  const observationScope = createLocalWorkObservationScope(directory)();
-  const observationTarget = observationScope?.targets[0];
-  assert.ok(observationTarget);
-  const candidates = scanOwnedWorkLaunches(
-    observationTarget,
-    new AbortController().signal,
-  );
-  const candidate = (await candidates.next()).value;
-  await candidates.return(undefined);
-  assert.ok(candidate);
-  await waitForWorkObservation(
-    () => observerRuns.hasUnconfirmedWorkOwner?.(candidate) === true,
-  );
-  const observedResponse = await fetch(
-    `${observer.baseUrl}${suffix}/${taskId}/attempts/latest`,
-    { headers: { connection: "close" } },
-  );
-  assert.equal(observedResponse.status, 200);
-  assert.deepEqual(await observedResponse.json(), {
-    taskId,
-    attemptId: handoff.item.attemptId,
-    workspaceId: "direct",
-    state: "dispatching",
-    executionObservation: "unconfirmed",
-    recoveryId: docker.record.operation.recoveryId,
-    availableActions: [],
-  });
-  const read = resolveLocalWorkAccess(
-    repository.capability,
-    manifest.repositoryId,
-  );
-  assert.ok(read);
-  const records = path.join(directory, ".crdd", "recovery");
-  const dockerRecord = fs
-    .readdirSync(records)
-    .find((name) => name.startsWith("docker-task."));
-  assert.ok(dockerRecord);
-  const dockerFile = path.join(records, dockerRecord);
-  const parkedDocker = path.join(records, "fixture-original");
-  const newStage = path.join(
-    records,
-    `docker-task.${taskId}.${randomUUID()}.${"c".repeat(32)}.json.pending`,
-  );
-  const peerNonce = randomUUID();
-  const peerFile = path.join(
-    records,
-    `docker-task.${taskId}.${peerNonce}.${"c".repeat(32)}.json`,
-  );
-  const peer = JSON.parse(fs.readFileSync(dockerFile, "utf8"));
-  const peerIdentity = {
-    ...JSON.parse(peer.operation.identityJson),
-    operationNonce: peerNonce,
-    operationId: operationId === "OP-123456" ? "OP-123457" : "OP-123456",
-  };
-  peer.operation.identityJson = `${JSON.stringify(peerIdentity)}\n`;
-  peer.operation.identitySha256 = createHash("sha256")
-    .update(peer.operation.identityJson)
-    .digest("hex");
-  peer.operation.recoveryId = `docker-task.${peerNonce}`;
-  const peerBytes = `${JSON.stringify(peer, null, 2)}\n`;
-  fs.writeFileSync(peerFile, peerBytes);
-  let authorized = true;
-  let revokeOnActions = false;
-  let replaceOnPublish = false;
-  let proofRead = false;
-  let mutateDuringAuthorization: (() => void) | undefined;
-  const replaceDocker = () => {
-    const content = fs.readFileSync(dockerFile);
-    fs.renameSync(dockerFile, parkedDocker);
-    fs.writeFileSync(dockerFile, content);
-  };
-  const restoreDocker = () => {
-    if (fs.existsSync(parkedDocker)) {
-      fs.unlinkSync(dockerFile);
-      fs.renameSync(parkedDocker, dockerFile);
-    }
-  };
-  const publish = await prepareWorkAttemptReply(
-    { kind: "local", repository: repository.capability },
-    observerRuns,
-    manifest.repositoryId,
-    {
-      ...read,
-      authorizeWorkRead: () => {
-        if (replaceOnPublish) {
-          replaceOnPublish = false;
-          replaceDocker();
-        }
-        if (proofRead && mutateDuringAuthorization) {
-          const mutate = mutateDuringAuthorization;
-          mutateDuringAuthorization = undefined;
-          mutate();
-        }
-        return authorized && read.authorizeWorkRead();
-      },
-      canOfferWorkActions: () => {
-        if (revokeOnActions) authorized = false;
-        return false;
-      },
-    },
-    { kind: "latest", taskId },
-    new AbortController().signal,
-  );
-  const published = publish();
-  assert.equal(published.kind, "result");
-  assert.equal(published.value.status, "available");
-  assert.equal(
-    "recoveryId" in published.value.value && published.value.value.recoveryId,
-    docker.record.operation.recoveryId,
-  );
-  replaceOnPublish = true;
-  try {
-    const replaced = publish();
-    assert.equal(replaced.kind, "result");
-    assert.equal(replaced.value.status, "available");
-    assert.equal("recoveryId" in replaced.value.value, false);
-    assert.equal(
-      "executionObservation" in replaced.value.value &&
-        replaced.value.value.executionObservation,
-      "unconfirmed",
-    );
-    authorized = false;
-    assert.deepEqual(publish(), { kind: "withheld" });
-  } finally {
-    restoreDocker();
-  }
-  authorized = true;
-  revokeOnActions = true;
-  assert.deepEqual(publish(), { kind: "withheld" });
-  authorized = true;
-  revokeOnActions = false;
-  const open = fs.openSync;
-  for (const mutate of [
-    replaceDocker,
-    () => fs.writeFileSync(newStage, "incomplete"),
-    () => fs.writeFileSync(peerFile, "unconfirmed"),
   ]) {
-    proofRead = false;
-    mutateDuringAuthorization = mutate;
-    const trackProof = t.mock.method(
-      fs,
-      "openSync",
-      (...args: Parameters<typeof open>) => {
-        if (args[0] === dockerFile) proofRead = true;
-        return open(...args);
-      },
-    );
-    try {
-      const changed = publish();
-      assert.equal(mutateDuringAuthorization, undefined);
-      assert.equal(changed.kind, "result");
-      assert.equal(changed.value.status, "available");
-      assert.equal("recoveryId" in changed.value.value, false);
-      assert.equal(
-        "executionObservation" in changed.value.value &&
-          changed.value.value.executionObservation,
-        "unconfirmed",
-      );
-    } finally {
-      trackProof.mock.restore();
-      restoreDocker();
-      if (fs.existsSync(newStage)) fs.unlinkSync(newStage);
-      fs.writeFileSync(peerFile, peerBytes);
-    }
-    // 置換を戻した後は同じ実体を参照できる。見回りはこの同期区間には再入場しない。
-    const restored = publish();
-    assert.equal(restored.kind, "result");
-    assert.equal(restored.value.status, "available");
-    assert.equal(
-      "recoveryId" in restored.value.value && restored.value.value.recoveryId,
-      docker.record.operation.recoveryId,
-    );
+    execFileSync("git", ["-C", target.directory, ...args], {
+      windowsHide: true,
+      stdio: "pipe",
+    });
   }
-  fs.unlinkSync(peerFile);
-  const revokeDuringProof = t.mock.method(
-    fs,
-    "openSync",
-    (...args: Parameters<typeof open>) => {
-      if (args[0] === dockerFile) authorized = false;
-      return open(...args);
-    },
-  );
-  try {
-    assert.deepEqual(publish(), { kind: "withheld" });
-  } finally {
-    revokeDuringProof.mock.restore();
-  }
-  await observer.close();
-  await new Promise<void>((resolve, reject) =>
-    held.close((error) => (error ? reject(error) : resolve())),
-  );
-  await assert.rejects(first.close(), { message: "workbench_listener_lost" });
-  assert.equal(fs.existsSync(owned.root), true);
-  assert.equal(fs.existsSync(hostLock), true);
-
-  const second = await recoveryFixture.startWorkbench({
-    workingDirectory: directory,
-    port: launchOwner.port,
+  const server = await startWorkbench({
+    workbenchAssets: testWorkbenchAssets,
+    workingDirectory: target.directory,
+    port: 0,
   });
-  t.after(() => second.close());
-  const endpoint = `${second.baseUrl}${suffix}/${taskId}/attempts/latest`;
-  const recordFile = path.join(
-    directory,
-    ".crdd",
-    "works",
-    "tasks",
-    `${taskId}.json`,
+  try {
+    const origin = server.baseUrl;
+    const session = await fetch(`${origin}/api/session`);
+    assert.equal(session.status, 200);
+    const { actionToken } = await session.json();
+    assert.match(actionToken, /^[\w-]{43}$/u);
+    const invalidToken = `${actionToken.startsWith("A") ? "B" : "A"}${actionToken.slice(1)}`;
+    const base = `${origin}/api/repositories/${target.manifest.repositoryId}`;
+    const taskId = "00000000-0000-4000-8000-000000000001";
+    for (const [method, resource, reason = "request_rejected"] of [
+      ["POST", "tasks"],
+      ["POST", "objectives"],
+      ["POST", `tasks/${taskId}/attempts`],
+      ["POST", "workspaces"],
+      ["DELETE", `workspaces/${taskId}`],
+      ["POST", "workspaces/direct/fetch", "repository_action_rejected"],
+      ["POST", "topics"],
+      ["POST", "meetings"],
+      ["PUT", "ai-selection"],
+    ] as const) {
+      for (const token of [
+        undefined,
+        invalidToken,
+        [actionToken, actionToken],
+      ]) {
+        const outgoing = request(`${base}/${resource}`, {
+          method,
+          headers: {
+            origin,
+            connection: "close",
+            ...(method === "DELETE"
+              ? {}
+              : { "content-type": "application/json", "content-length": "2" }),
+            ...(token === undefined ? {} : { "x-crdd-action-token": token }),
+          },
+        });
+        try {
+          const response = new Promise<{
+            status: number | undefined;
+            body: string;
+          }>((resolve, reject) => {
+            outgoing.setTimeout(1_000, () =>
+              outgoing.destroy(
+                new Error(`操作トークンを確認せず本文を待機した: ${resource}`),
+              ),
+            );
+            outgoing.once("error", reject);
+            outgoing.once("response", (reply) => {
+              let body = "";
+              reply.setEncoding("utf8");
+              reply.on("data", (chunk: string) => {
+                body += chunk;
+              });
+              reply.once("error", reject);
+              reply.once("end", () =>
+                resolve({ status: reply.statusCode, body }),
+              );
+            });
+          });
+          if (method === "DELETE") outgoing.end();
+          else outgoing.flushHeaders();
+          const reply = await response;
+          assert.equal(reply.status, 403, resource);
+          assert.equal(JSON.parse(reply.body).error, reason, resource);
+        } finally {
+          outgoing.destroy();
+        }
+      }
+    }
+  } finally {
+    await server.close();
+  }
+});
+
+/** RESTの受信上限・クエリと公開仕様が一致し、引数不正のMCP結果と区別できる。 @trace PRL-IT-012 */
+test("作業操作は宣言された本文量・クエリを守り、不正なGit入力を配送しない", async (t) => {
+  const { target } = contentFixture(t);
+  for (const args of [
+    ["init", "--quiet", "--template="],
+    ["config", "--local", "user.email", "test@example.invalid"],
+  ]) {
+    execFileSync("git", ["-C", target.directory, ...args], {
+      windowsHide: true,
+      stdio: "pipe",
+    });
+  }
+  fs.mkdirSync(path.join(target.directory, ".git", "info"), {
+    recursive: true,
+  });
+  fs.writeFileSync(
+    path.join(target.directory, ".git", "info", "exclude"),
+    ".crdd/\n",
   );
-  await waitForWorkObservation(
-    () =>
-      JSON.parse(fs.readFileSync(recordFile, "utf8")).attempts[0].interruption
-        ?.phase === "settled",
-    () =>
+  const server = await startWorkbench({
+    workbenchAssets: testWorkbenchAssets,
+    workingDirectory: target.directory,
+    port: 0,
+    apiDocumentation: true,
+  });
+  try {
+    const origin = server.baseUrl;
+    const repositoryId = target.manifest.repositoryId;
+    const base = `${origin}/api/repositories/${repositoryId}`;
+    const { actionToken } = await (await fetch(`${origin}/api/session`)).json();
+    const openapi = await (await fetch(`${origin}/openapi.json`)).json();
+    const headers = {
+      origin,
+      "content-type": "application/json",
+      "x-crdd-action-token": actionToken,
+    };
+    const send = (method: string, resource: string, body?: string) =>
+      fetch(`${base}/${resource}`, {
+        method,
+        headers,
+        ...(body !== undefined && { body }),
+      });
+    const initial = await send(
+      "POST",
+      "objectives",
       JSON.stringify({
-        phase: JSON.parse(fs.readFileSync(recordFile, "utf8")).attempts[0]
-          .interruption?.phase,
-        hostPresent: fs.existsSync(owned.root),
-        hostLockPresent: fs.existsSync(hostLock),
-        homeLockPresent: fs.existsSync(path.join(homeDirectory, lockName)),
+        title: "受信条件の合成対照",
+        definition: { purpose: "公開一覧を準備", acceptanceCriteria: ["完了"] },
       }),
-  );
-  assert.equal(handoff.launch.assertLive(), false);
-  assert.equal(fs.existsSync(owned.root), false);
-  assert.equal(fs.existsSync(hostLock), false);
-  assert.equal(fs.existsSync(path.join(homeDirectory, lockName)), false);
-  const response = await fetch(endpoint);
-  assert.equal(response.status, 200);
-  const expected = {
-    taskId,
-    attemptId: handoff.item.attemptId,
-    workspaceId: "direct",
-    state: "terminal",
-    outcome: "interrupted",
-    executionEffects: "unknown",
-    availableActions: [],
-  };
-  assert.deepEqual(await response.json(), expected);
-  const tool = await invokeMcpRequest(
-    {
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/call",
-      params: {
-        name: "crdd.get_latest_work_attempt",
-        arguments: { repositoryId: manifest.repositoryId, taskId },
-        _meta: {
-          "io.modelcontextprotocol/protocolVersion":
-            MCP_COORDINATOR_PROTOCOL_VERSION,
-          "io.modelcontextprotocol/clientCapabilities": {},
+    );
+    assert.equal(initial.status, 201, await initial.text());
+    const invalidBody = JSON.stringify({ invalid: true });
+    for (const [route, specRoute, maxBodyBytes] of [
+      ["tasks", "tasks", 4 * 1024 * 1024],
+      ["decisions", "decisions", 4 * 1024 * 1024],
+      ["workspaces", "workspaces", 16 * 1024],
+      ["workspaces/direct/fetch", "workspaces/{workspaceId}/fetch", 16 * 1024],
+      // 経路のHTTP受付にだけ合う不正IDでも、従来の受信上限で拒否する。
+      ["workspaces/invalid!/staging", null, 16 * 1024],
+    ] as const) {
+      if (specRoute) {
+        const operation =
+          openapi.paths[`/api/repositories/{repositoryId}/${specRoute}`].post;
+        assert.match(
+          operation.requestBody.description,
+          new RegExp(`${maxBodyBytes}バイト`, "u"),
+        );
+      }
+      const exact = invalidBody.padEnd(maxBodyBytes);
+      const rejected = await send("POST", route, exact);
+      assert.equal(rejected.status, 400, route);
+      assert.deepEqual(
+        await rejected.json(),
+        { error: "invalid_request" },
+        route,
+      );
+      // Serverが本文未読で接続を閉じるため、送信中のソケット切断に応答を隠させない。
+      const oversized = await new Promise<{
+        status: number | undefined;
+        body: string;
+        connection: string | undefined;
+      }>((resolve, reject) => {
+        const outgoing = request(`${base}/${route}`, {
+          method: "POST",
+          headers: { ...headers, "content-length": String(maxBodyBytes + 1) },
+        });
+        outgoing.setTimeout(5_000, () =>
+          outgoing.destroy(new Error(`本文上限の応答がない: ${route}`)),
+        );
+        outgoing.once("error", reject);
+        outgoing.once("response", (response) => {
+          let body = "";
+          response.setEncoding("utf8");
+          response.on("data", (chunk: string) => {
+            body += chunk;
+          });
+          response.once("error", reject);
+          response.once("end", () => {
+            resolve({
+              status: response.statusCode,
+              body,
+              connection: response.headers.connection,
+            });
+            outgoing.destroy();
+          });
+        });
+        outgoing.flushHeaders();
+      });
+      assert.equal(oversized.status, 413, route);
+      assert.equal(oversized.connection, "close", route);
+      assert.deepEqual(
+        JSON.parse(oversized.body),
+        { error: "request_body_too_large" },
+        route,
+      );
+    }
+    for (const route of [
+      "tasks?limit=1&limit=1",
+      "decisions?limit=1&limit=1",
+      "workspaces?milestoneId=v0.22",
+      "workspaces/direct/tree?unexpected=1",
+    ]) {
+      const rejected = await fetch(`${base}/${route}`);
+      assert.equal(rejected.status, 400, route);
+      assert.deepEqual(
+        await rejected.json(),
+        { error: "invalid_request" },
+        route,
+      );
+    }
+    for (const route of [
+      "tasks?limit=1",
+      "decisions?limit=1",
+      "workspaces?limit=1",
+    ]) {
+      const accepted = await fetch(`${base}/${route}`);
+      assert.equal(accepted.status, 200, route);
+      await accepted.json();
+    }
+    for (const [method, route, body] of [
+      ["DELETE", "workspaces/direct/staging?path=child&path=child", undefined],
+      [
+        "DELETE",
+        "workspaces/direct/submodules?path=child&unknown=1",
+        undefined,
+      ],
+      [
+        "PATCH",
+        "workspaces/direct/submodules?path=child",
+        JSON.stringify({ path: "other", revision: "main" }),
+      ],
+    ] as const) {
+      const rejected = await send(method, route, body);
+      assert.equal(rejected.status, 400, route);
+      assert.deepEqual(
+        await rejected.json(),
+        { error: "invalid_request" },
+        route,
+      );
+    }
+    // 公開スキーマの文字列の形には合うが、機密に似た合成URLは取得を発行しない。
+    const invalidGitRequests = [
+      [
+        "crdd.add_workspace_submodule",
+        "workspaces/direct/submodules",
+        {
+          path: "child",
+          revision: "main",
+          url: `https://example.invalid/ghp_${"A".repeat(36)}`,
         },
-      },
-    },
-    {
-      workAttempts: {
-        runs: createWorkAttemptRuns(),
-        repository: { kind: "local", directory },
-      },
-    },
-    new AbortController().signal,
-  );
-  assert.deepEqual((tool.result as CallToolResult).structuredContent, expected);
+      ],
+      [
+        "crdd.merge_workspace",
+        "workspaces/direct/merge",
+        {
+          sourceWorkspaceId: "direct",
+          sourceCommit: "a".repeat(40),
+        },
+      ],
+    ] as const;
+    for (const [name, route, input] of invalidGitRequests) {
+      const rejected = await send("POST", route, JSON.stringify(input));
+      assert.equal(rejected.status, 400, route);
+      assert.deepEqual(
+        await rejected.json(),
+        { error: "invalid_request" },
+        route,
+      );
+      const response = await invokeMcpRequest(
+        {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: {
+            name,
+            arguments: { repositoryId, workspaceId: "direct", ...input },
+            _meta: {
+              "io.modelcontextprotocol/protocolVersion":
+                MCP_COORDINATOR_PROTOCOL_VERSION,
+              "io.modelcontextprotocol/clientCapabilities": {},
+            },
+          },
+        },
+        {
+          workAttempts: {
+            repository: { kind: "local", directory: target.directory },
+          },
+        },
+      );
+      assert.equal(response.error, undefined, name);
+      const result = response.result as CallToolResult;
+      assert.equal(result.isError, true, name);
+      assert.deepEqual(
+        result.structuredContent,
+        {
+          status: "blocked",
+          reason: "invalid_request",
+        },
+        name,
+      );
+    }
+    for (const name of [".gitmodules", "child"])
+      assert.equal(fs.existsSync(path.join(target.directory, name)), false);
+  } finally {
+    await server.close();
+  }
 });
 
 /** RESTとMCPで表示名を使い、採番・保存・変更の共通契約を比較する。 @trace PRL-IT-012 */
@@ -688,14 +809,9 @@ test("RESTとMCPは作成IDを受け取らず、採番済みUUIDで表示名を�
   fs.writeFileSync(
     path.join(config, "repository-manifest.json"),
     JSON.stringify({
-      schema: "crdd/repository-manifest/v2",
       projectId: "project.fixture",
       repositoryId,
-      displayName: "試験リポジトリ",
       repositoryRole: "development",
-      capabilities: ["domain-model", "mcp-server"],
-      contextSurfaces: ["crdd-context"],
-      externalSendPolicy: null,
     }),
   );
   fs.writeFileSync(
@@ -703,6 +819,7 @@ test("RESTとMCPは作成IDを受け取らず、採番済みUUIDで表示名を�
     fixtureProjectContext,
   );
   const http = await startWorkbench({
+    workbenchAssets: testWorkbenchAssets,
     workingDirectory: root,
     apiDocumentation: true,
   });
@@ -891,7 +1008,7 @@ test("RESTとMCPは作成IDを受け取らず、採番済みUUIDで表示名を�
 });
 
 /** 実HTTPと公式SDKから同じ分割保存の判断を読む。 @trace RFD-IT-013 */
-test("判断の一覧と個別取得はRESTとMCPで同じ本人・対象・ページを使う", async (t) => {
+test("判断の一覧と個別取得はRESTとMCPで同じ対象・ページを使い、他の利用者の判断も読取り権限者へ返す", async (t) => {
   const { path: root, cleanup } = createRepositoryTestDirectory(
     "decision-transport-",
   );
@@ -914,19 +1031,14 @@ test("判断の一覧と個別取得はRESTとMCPで同じ本人・対象・ペ�
   fs.writeFileSync(
     path.join(config, "repository-manifest.json"),
     JSON.stringify({
-      schema: "crdd/repository-manifest/v2",
       projectId: "project.fixture",
       repositoryId,
-      displayName: "判断の試験",
       repositoryRole: "development",
-      capabilities: ["domain-model", "mcp-server"],
-      contextSurfaces: ["crdd-context"],
-      externalSendPolicy: null,
     }),
   );
   const repository = getRepository(root);
   assert.equal(repository.status, "completed");
-  const access = resolveLocalWorkAccess(repository.capability, repositoryId);
+  const access = readyLocalWorkAccess(repository.capability, repositoryId);
   assert.ok(access);
   const created = await executeWorkDefinitionOperation(access, {
     kind: "create",
@@ -985,6 +1097,7 @@ test("判断の一覧と個別取得はRESTとMCPで同じ本人・対象・ペ�
       stdio: "pipe",
     });
   const http = await startWorkbench({
+    workbenchAssets: testWorkbenchAssets,
     workingDirectory: root,
     apiDocumentation: true,
   });
@@ -1055,7 +1168,7 @@ test("判断の一覧と個別取得はRESTとMCPで同じ本人・対象・ペ�
     assert.equal(mismatched.isError, true);
     assert.deepEqual(mismatched.structuredContent, {
       status: "blocked",
-      reason: "invalid_input",
+      reason: "invalid_request",
     });
     assert.deepEqual(
       fs.readdirSync(path.join(root, ".crdd", "works", "decisions")),
@@ -1082,13 +1195,13 @@ test("判断の一覧と個別取得はRESTとMCPで同じ本人・対象・ペ�
     );
     assert.equal(typeof httpDecision.id, "string");
     const [first, second] = [httpDecision.id as string, mcpDecision.id].sort();
-    const hiddenDecision = registerAuthorizedWorkDecision(
+    const othersDecision = registerAuthorizedWorkDecision(
       { ...authority, principalId: "other-principal" },
       decisionInput,
       () => true,
     );
-    assert.equal(hiddenDecision.status, "created");
-    const privateId = hiddenDecision.decision.id;
+    assert.equal(othersDecision.status, "created");
+    const privateId = othersDecision.decision.id;
     const decisionsDirectory = path.join(root, ".crdd", "works", "decisions");
     const pendingDecision = path.join(
       decisionsDirectory,
@@ -1111,20 +1224,22 @@ test("判断の一覧と個別取得はRESTとMCPで同じ本人・対象・ペ�
     );
     assert.equal(read.status, 200);
     const page = await read.json();
-    assert.equal(page.continuation, first);
+    // 他の利用者の判断も同じ判断ID順の一覧に含まれる（D-R7）。
+    const ordered = [first, second, privateId].sort();
+    assert.equal(page.continuation, ordered[0]);
     assert.deepEqual(
       page.decisions.map(({ id }: { id: string }) => id),
-      [first],
+      [ordered[0]],
     );
     const mcp = (
       await invokeWorkTool("crdd.list_decisions", { ...list, limit: 1 }, signal)
     ).result as CallToolResult;
     assert.equal(mcp.isError, false);
     assert.deepEqual(mcp.structuredContent, page);
-    const next = await fetch(`${url}?limit=1&cursor=${first}`);
+    const next = await fetch(`${url}?limit=1&cursor=${ordered[0]}`);
     assert.deepEqual(
       (await next.json()).decisions.map(({ id }: { id: string }) => id),
-      [second],
+      [ordered[1]],
     );
     const item = await fetch(`${url}/${first}`);
     assert.equal(item.status, 200);
@@ -1146,7 +1261,10 @@ test("判断の一覧と個別取得はRESTとMCPで同じ本人・対象・ペ�
     const head = await fetch(`${url}/${first}`, { method: "HEAD" });
     assert.equal(head.status, 200);
     assert.equal(await head.text(), "");
-    assert.equal((await fetch(`${url}/${privateId}`)).status, 404);
+    // 他の利用者が求めた判断も、リポジトリの読取り権限者には同じ形で返す（D-R7）。
+    const others = await fetch(`${url}/${privateId}`);
+    assert.equal(others.status, 200);
+    assert.equal((await others.json()).id, privateId);
     assert.equal((await fetch(`${url}/${unpublishedId}`)).status, 404);
     const unpublished = (
       await invokeWorkTool(
@@ -1172,20 +1290,19 @@ test("判断の一覧と個別取得はRESTとMCPで同じ本人・対象・ペ�
     assert.equal(fs.readFileSync(pendingDecision, "utf8"), "{");
     fs.unlinkSync(pendingDecision);
     fs.unlinkSync(pendingOnly);
-    assert.equal(
-      (await write(`${url}/${privateId}/close`, { reason: "他人の判断" }))
-        .status,
-      404,
-    );
-    const hidden = (
+    // 回答・適用・閉鎖を書込み権限者へ開く規則は実行モデルの試験が確認する。ここでは照会の開示だけを見る。
+    const othersTool = (
       await invokeWorkTool(
         "crdd.get_decision",
         { decisionId: privateId },
         signal,
       )
     ).result as CallToolResult;
-    assert.equal(hidden.isError, true);
-    assert.deepEqual(hidden.structuredContent, { status: "missing" });
+    assert.equal(othersTool.isError, false);
+    assert.equal(
+      (othersTool.structuredContent as { id: string }).id,
+      privateId,
+    );
     assert.equal((await fetch(`${url}?targetKind=task`)).status, 400);
     assert.equal((await fetch(`${url}?limit=1&limit=2`)).status, 400);
     assert.equal((await fetch(`${url}?limit=51`)).status, 400);
@@ -1201,14 +1318,14 @@ test("判断の一覧と個別取得はRESTとMCPで同じ本人・対象・ペ�
     const specResponse = await fetch(`${http.baseUrl}/openapi.json`);
     assert.equal(specResponse.status, 200);
     const spec = await specResponse.json();
-    for (const [suffix, operation] of [
-      ["", "list_decisions"],
-      ["/{decisionId}", "get_decision"],
+    for (const [suffix, operation, headOperation] of [
+      ["", "listDecisions", "headListDecisions"],
+      ["/{decisionId}", "getDecision", "headGetDecision"],
     ]) {
       const specPath =
         spec.paths[`/api/repositories/{repositoryId}/decisions${suffix}`];
       assert.equal(specPath.get.operationId, operation);
-      assert.equal(specPath.head.operationId, `head_${operation}`);
+      assert.equal(specPath.head.operationId, headOperation);
       for (const response of Object.values(specPath.head.responses))
         assert.equal(Object.hasOwn(response as object, "content"), false);
     }
@@ -1639,10 +1756,6 @@ function seedWorkInterruptionTarget(
     "lock",
   ])
     fs.mkdirSync(path.join(storage, child), { recursive: true });
-  fs.writeFileSync(
-    path.join(storage, "works", "format.json"),
-    '"uuid-title/v1"\n',
-  );
   const task = path.join(storage, "works", "tasks", `${watchedTaskId}.json`);
   const queue = path.join(storage, "workspaces", "direct", "queue.json");
   const lock = path.join(storage, "lock", "retained-fixture.lock");
@@ -1663,6 +1776,10 @@ function seedWorkInterruptionTarget(
           {
             id: "watched-attempt",
             workspaceId: "direct",
+            requester: {
+              kind: "local",
+              principalId: "local.email.test@example.invalid",
+            },
             origin: "task",
             state: "dispatching",
             launchGeneration: "watched-generation",
@@ -1705,25 +1822,208 @@ async function readObservationFixtures(
   return candidates;
 }
 
+/** 実AIに接続せず、対象Groupと一緒に閉じてはならないGroupを現行の履歴形式で置く。 @trace PRL-IT-012 */
+function watchAttemptAiHistory(
+  repository: Parameters<typeof storeFixtureAttempt>[0],
+  root: string,
+  attempt: { taskId: string; attemptId: string },
+) {
+  const startedAt = new Date().toISOString();
+  for (const basis of [
+    attempt,
+    { taskId: randomUUID(), attemptId: randomUUID() },
+  ])
+    storeFixtureAttempt(repository, { ...basis, startedAt, stages: [] });
+  const directory = path.join(root, ".crdd", "execution-intelligence");
+  const rows = () =>
+    fs
+      .readdirSync(directory)
+      .filter((file) => /^\d{4}-\d{2}-\d{2}\.jsonl$/u.test(file))
+      .sort()
+      .flatMap((file) =>
+        fs.readFileSync(path.join(directory, file), "utf8").trim().split("\n"),
+      )
+      .map((line) => JSON.parse(line));
+  const initial = rows();
+  assert.equal(initial.length, 2);
+  const terminal = () =>
+    rows().filter(
+      (row) =>
+        row.kind === "group" &&
+        row.value.groupId === attempt.attemptId &&
+        row.value.state === "closed",
+    );
+  return {
+    rows,
+    isClosed: () => terminal().length > 0,
+    assertOpen: () => assert.deepEqual(rows(), initial),
+    assertClosed(status: "blocked" | "cancelled") {
+      const [closed] = terminal();
+      assert.ok(closed);
+      assert.deepEqual(closed, {
+        kind: "group",
+        value: {
+          ...initial[0].value,
+          state: "closed",
+          completion: { endedAt: closed.value.completion.endedAt, status },
+        },
+      });
+      assert.ok(
+        Number.isFinite(Date.parse(closed.value.completion.endedAt)) &&
+          Date.parse(closed.value.completion.endedAt) >= Date.parse(startedAt),
+      );
+      // 日付切替時は前日の未変更Groupが当日へ繰り越される。新しい状態は対象Groupの終了一件だけ。
+      const current = rows();
+      assert.deepEqual(current.slice(0, initial.length), initial);
+      assert.deepEqual(terminal(), [closed]);
+      for (const row of current.slice(initial.length))
+        assert.deepEqual(
+          row,
+          row.value.groupId === attempt.attemptId ? closed : initial[1],
+        );
+    },
+  };
+}
+
+/** 待機と一時停止を実行モデルへ保存した試行を、Serverの操作に渡す。 @trace PRL-IT-012 */
+async function createHistoryClosureAttempt(t: TestContext) {
+  const { target: repository } = contentFixture(t);
+  const directory = repository.directory;
+  execFileSync("git", ["-C", directory, "init", "--quiet", "--template="], {
+    windowsHide: true,
+    stdio: "pipe",
+  });
+  fs.mkdirSync(path.join(directory, ".git", "info"), { recursive: true });
+  fs.writeFileSync(path.join(directory, ".git", "info", "exclude"), ".crdd/\n");
+  execFileSync(
+    "git",
+    [
+      "-C",
+      directory,
+      "config",
+      "--local",
+      "user.email",
+      "test@example.invalid",
+    ],
+    { windowsHide: true, stdio: "pipe" },
+  );
+  const located = getRepository(directory);
+  assert.equal(located.status, "completed");
+  const access = readyLocalWorkAccess(
+    located.capability,
+    repository.manifest.repositoryId,
+  );
+  assert.ok(access);
+  const created = await executeWorkDefinitionOperation(access, {
+    kind: "create",
+    definition: {
+      kind: "task",
+      title: "AI履歴の確定を確かめるTask",
+      objectiveId: null,
+      definition: {
+        instruction: "合成試験",
+        acceptanceCriteria: ["確認"],
+        allowedPaths: ["result.txt"],
+        readPaths: [],
+      },
+    },
+  });
+  assert.equal(created.status, "created", JSON.stringify(created));
+  const authority = {
+    root: access.root,
+    principalId: access.principalId,
+    revalidate: access.authorizeWorkWrite,
+    confirmWorkspace: () => true,
+  };
+  const admitted = admitAuthorizedWorkAttempt(
+    authority,
+    {
+      requester: { kind: "local", principalId: access.principalId },
+      kind: "task",
+      taskId: created.id,
+      workspaceId: "direct",
+    },
+    () => true,
+  );
+  assert.equal(admitted.status, "queued", JSON.stringify(admitted));
+  const attempt = { taskId: created.id, attemptId: admitted.attemptId };
+  return {
+    directory,
+    access,
+    authority,
+    attempt,
+    history: watchAttemptAiHistory(located.capability, directory, attempt),
+  };
+}
+
+for (const state of ["queued", "paused"] as const)
+  test(`Serverは取消を確定した ${state} の試行のAI履歴Groupだけを一度閉じる`, async (t) => {
+    const { access, authority, attempt, history } =
+      await createHistoryClosureAttempt(t);
+    if (state === "paused") {
+      const handoff = await prepareAuthorizedWorkHandoff(
+        authority,
+        "direct",
+        attempt,
+      );
+      assert.equal(handoff.status, "prepared", JSON.stringify(handoff));
+      assert.equal(
+        handoff.settle({ cleanup: "confirmed", outcome: "paused" }).status,
+        "settled",
+      );
+    }
+    const cancel = { kind: "cancel", ...attempt } as const;
+    history.assertOpen();
+    const cancelled = await executeWorkAttemptOperation(
+      access,
+      cancel,
+      true,
+      true,
+    );
+    assert.equal(cancelled.status, "cancelled", JSON.stringify(cancelled));
+    history.assertClosed("cancelled");
+    const closed = history.rows();
+    await executeWorkAttemptOperation(access, cancel, true, true);
+    assert.deepEqual(history.rows(), closed);
+  });
+
 /** 見回りの保全と確定を同じ実保存・公開取得で照合する。 @trace PRL-IT-012 */
 test("見回りはServerの観測不能を保持し、接続拒否の後だけ元の試行を中断確定する", async (t) => {
   const { target: repository } = contentFixture(t);
   const directory = repository.directory;
-  execFileSync(
-    "git",
-    ["-C", directory, "config", "user.email", "test@example.invalid"],
-    { windowsHide: true, stdio: "pipe" },
-  );
   seedWorkInterruptionTarget(directory, {
     pid: 42,
     host: "a".repeat(64),
     boot: "100",
     started: "120",
   });
+  execFileSync(
+    "git",
+    [
+      "-C",
+      directory,
+      "config",
+      "--local",
+      "user.email",
+      "test@example.invalid",
+    ],
+    { windowsHide: true, stdio: "pipe" },
+  );
   fs.mkdirSync(path.join(directory, ".crdd", "recovery"));
   const scope = createLocalWorkObservationScope(directory);
   const target = scope()?.targets[0];
   assert.ok(target);
+  const located = getRepository(directory);
+  assert.equal(located.status, "completed");
+  const history = watchAttemptAiHistory(located.capability, directory, {
+    taskId: watchedTaskId,
+    attemptId: "watched-attempt",
+  });
+  const access = readyLocalWorkAccess(
+    located.capability,
+    repository.manifest.repositoryId,
+  );
+  assert.ok(access);
   const name = `execution-model.dispatch.${createHash("sha256").update("direct").digest("hex")}.lock`;
   const dispatch = acquireLock({
     directory: path.join(directory, ".crdd", "lock"),
@@ -1749,6 +2049,7 @@ test("見回りはServerの観測不能を保持し、接続拒否の後だけ�
     port: 1234,
   } as const;
   Object.assign(task.attempts[0], {
+    requester: { kind: "local", principalId: access.principalId },
     launchGeneration: generation,
     launchOwner: owner,
     launchDispatch: {
@@ -1773,18 +2074,12 @@ test("見回りはServerの観測不能を保持し、接続拒否の後だけ�
   });
   try {
     await waitForWorkObservation(() => monitor.hasUnconfirmedOwner(candidate));
+    history.assertOpen();
     assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), task);
     assert.equal(
       fs.existsSync(path.join(directory, ".crdd", "lock", name)),
       true,
     );
-    const located = getRepository(directory);
-    assert.equal(located.status, "completed");
-    const access = resolveLocalWorkAccess(
-      located.capability,
-      repository.manifest.repositoryId,
-    );
-    assert.ok(access);
     const status = await executeWorkAttemptOperation(
       access,
       { kind: "latest", taskId: watchedTaskId },
@@ -1806,6 +2101,7 @@ test("見回りはServerの観測不能を保持し、接続拒否の後だけ�
         "interrupted",
     );
     const server = await startWorkbench({
+      workbenchAssets: testWorkbenchAssets,
       workingDirectory: directory,
       port: 0,
     });
@@ -1864,6 +2160,266 @@ test("見回りはServerの観測不能を保持し、接続拒否の後だけ�
   } finally {
     await monitor.close();
   }
+  history.assertClosed("blocked");
+});
+
+test("見回りはHost資源の回収を確認するまでAI履歴Groupを閉じない", async (t) => {
+  const { directory, authority, attempt, history } =
+    await createHistoryClosureAttempt(t);
+  const owner = {
+    instanceId: randomUUID(),
+    hostId: "a".repeat(64),
+    address: "127.0.0.1",
+    port: 1234,
+  } as const;
+  const handoff = await prepareAuthorizedWorkHandoff(
+    { ...authority, launchOwner: owner },
+    "direct",
+    attempt,
+  );
+  assert.equal(handoff.status, "prepared", JSON.stringify(handoff));
+  t.after(() => handoff.settle({ cleanup: "unconfirmed" }));
+  const operationId = "OP-123456";
+  const recoveryId = `host-operation.${operationId}`;
+  const cleanup = handoff.bindCleanup(() => true);
+  assert.ok(cleanup);
+  const reservation = cleanup.bindHostOperation(operationId);
+  assert.ok(reservation);
+  const area = path.join(directory, ".crdd");
+  fs.mkdirSync(path.join(area, "recovery"), { recursive: true });
+  const lockRequest = {
+    directory: path.join(area, "lock"),
+    name: `coordinator.host-operation.${operationId}.lock`,
+    identity: `host-operation:${operationId}`,
+  };
+  const hostLock = handoff.acquireTechnicalLock(() => acquireLock(lockRequest));
+  assert.equal(hostLock.status, "acquired", JSON.stringify(hostLock));
+  t.after(() => hostLock.lock.release(true));
+  const recording = {
+    root: { directory },
+    revalidate: (kind: string, value: { operationId: string }) =>
+      kind === "operation.record" &&
+      value.operationId === operationId &&
+      hostLock.lock.assertLive(),
+  };
+  const host = {
+    kind: "host_operation",
+    operationId,
+    recoveryId,
+    purpose: "task",
+    resources: null,
+    createdAt: new Date().toISOString(),
+    phase: "preparing",
+    tmpIdentity: null,
+    cleanup: "not_requested",
+  } as const;
+  const intent = saveWorkHostRecord(recording, host, null, reservation);
+  assert.equal(intent.status, "saved", JSON.stringify(intent));
+  const root = path.join(directory, ".crdd-tmp", "tmp", operationId);
+  fs.mkdirSync(root, { recursive: true });
+  const identity = fs.lstatSync(root, { bigint: true });
+  const record = saveWorkHostRecord(
+    recording,
+    {
+      ...host,
+      tmpIdentity: {
+        dev: identity.dev.toString(),
+        ino: identity.ino.toString(),
+        birthtimeNs: identity.birthtimeNs.toString(),
+      },
+    },
+    intent.version,
+  );
+  assert.equal(record.status, "saved", JSON.stringify(record));
+  // 記録と別の実体へ差し替え、最初の回収ではHostの不存在を確定できないようにする。
+  const parked = `${root}.fixture-saved`;
+  fs.renameSync(root, parked);
+  fs.mkdirSync(root);
+  // 停止済みの所有者を合成する。元の長期札は両方とも残し、旧descriptorだけを閉じる。
+  assert.equal(hostLock.lock.release(true), true);
+  assert.equal(
+    handoff.settle({ cleanup: "unconfirmed" }).status,
+    "unconfirmed",
+  );
+
+  const scope = createLocalWorkObservationScope(directory);
+  const target = scope()?.targets[0];
+  assert.ok(target);
+  const launched = scanOwnedWorkLaunches(target, new AbortController().signal);
+  const candidate = (await launched.next()).value;
+  await launched.return(undefined);
+  assert.ok(candidate);
+  const taskFile = path.join(area, "works", "tasks", `${attempt.taskId}.json`);
+  const savedAttempt = () =>
+    JSON.parse(fs.readFileSync(taskFile, "utf8")).attempts[0];
+  let sweeps = 0;
+  const monitor = startWorkMonitoring(
+    () => {
+      sweeps++;
+      return scope();
+    },
+    {
+      intervalMs: 15,
+      recovery: {
+        owner: { ...owner, instanceId: randomUUID() },
+        observe: async () => "interrupted",
+      },
+    },
+  );
+  try {
+    await waitForWorkObservation(() => monitor.hasUnconfirmedOwner(candidate));
+    assert.equal(savedAttempt().interruption?.phase, "unconfirmed");
+    assert.equal(fs.existsSync(root), true);
+    history.assertOpen();
+    await t.test(
+      "回収参照の応答確定で同じ記録と現在認可を再確認する",
+      async () => {
+        const located = getRepository(directory);
+        assert.equal(located.status, "completed");
+        const repository = located.capability;
+        const access = readyLocalWorkAccess(repository, "repository.fixture");
+        assert.ok(access);
+        const hostFile = path.join(
+          area,
+          "recovery",
+          `host-operation.${attempt.taskId}.${operationId}.json`,
+        );
+        const source = fs.readFileSync(hostFile);
+        const taskBefore = fs.readFileSync(taskFile);
+        let atPublication: (() => boolean) | undefined;
+        let publishing = false;
+        let checks = 0;
+        const publish = await prepareWorkAttemptReply(
+          { kind: "local", repository },
+          undefined,
+          "repository.fixture",
+          {
+            ...access,
+            canOfferWorkActions: () => false,
+            authorizeWorkRead: () => {
+              if (publishing && ++checks === 2)
+                return (
+                  (atPublication?.() ?? true) && access.authorizeWorkRead()
+                );
+              return access.authorizeWorkRead();
+            },
+          },
+          { kind: "read", ...attempt },
+          new AbortController().signal,
+        );
+        const disclose = (change?: () => boolean) => {
+          checks = 0;
+          publishing = true;
+          atPublication = change;
+          try {
+            return publish();
+          } finally {
+            publishing = false;
+            atPublication = undefined;
+          }
+        };
+        const authorized = disclose();
+        assert.equal(authorized.kind, "result");
+        assert.equal(authorized.value.status, "available");
+        const projected = authorized.value.value;
+        assert.ok("attemptId" in projected);
+        assert.equal(projected.recoveryId, recoveryId);
+        assert.equal(checks, 2);
+        assert.ok("executionObservation" in projected);
+        assert.equal(projected.executionObservation, "unconfirmed");
+        const withoutReference = { ...projected };
+        delete withoutReference.recoveryId;
+        const limited = {
+          kind: "result",
+          value: { status: "available", value: withoutReference },
+        };
+        let injected = 0;
+        assert.deepEqual(
+          disclose(() => {
+            injected++;
+            return false;
+          }),
+          { kind: "withheld" },
+        );
+        assert.equal(injected, 1);
+
+        const moved = `${hostFile}.fixture-original`;
+        // 同じ本文を別実体へ置き換える。試験外の記録には触れない。
+        try {
+          assert.deepEqual(
+            disclose(() => {
+              fs.renameSync(hostFile, moved);
+              fs.writeFileSync(hostFile, source, { flag: "wx" });
+              return true;
+            }),
+            limited,
+          );
+        } finally {
+          if (fs.existsSync(moved)) {
+            fs.rmSync(hostFile, { force: true });
+            fs.renameSync(moved, hostFile);
+          }
+        }
+        assert.deepEqual(disclose(), authorized);
+
+        try {
+          assert.deepEqual(
+            disclose(() => {
+              fs.renameSync(hostFile, moved);
+              return true;
+            }),
+            limited,
+          );
+          assert.throws(() => fs.lstatSync(hostFile), { code: "ENOENT" });
+          assert.deepEqual(fs.readFileSync(moved), source);
+        } finally {
+          if (fs.existsSync(moved)) fs.renameSync(moved, hostFile);
+        }
+        assert.deepEqual(disclose(), authorized);
+
+        const pending = path.join(
+          area,
+          "recovery",
+          `docker-task.${attempt.taskId}.${randomUUID()}.${"a".repeat(32)}.json.pending`,
+        );
+        try {
+          // 別nonceの途中版が照合中に現れ、対象から外せなくなる。
+          assert.deepEqual(
+            disclose(() => {
+              fs.writeFileSync(pending, "{", { flag: "wx" });
+              return true;
+            }),
+            limited,
+          );
+          assert.equal(fs.readFileSync(pending, "utf8"), "{");
+        } finally {
+          fs.rmSync(pending, { force: true });
+        }
+        assert.deepEqual(disclose(), authorized);
+        assert.deepEqual(fs.readFileSync(hostFile), source);
+        assert.deepEqual(fs.readFileSync(taskFile), taskBefore);
+      },
+    );
+    fs.rmdirSync(root);
+    fs.renameSync(parked, root);
+    await waitForWorkObservation(history.isClosed, () =>
+      JSON.stringify(savedAttempt()),
+    );
+    assert.equal(savedAttempt().outcome, "interrupted");
+    assert.equal(savedAttempt().interruption?.phase, "settled");
+    assert.equal(fs.existsSync(root), false);
+    assert.equal(
+      fs.existsSync(path.join(lockRequest.directory, lockRequest.name)),
+      false,
+    );
+    history.assertClosed("blocked");
+    const closed = history.rows();
+    const confirmedSweep = sweeps;
+    await waitForWorkObservation(() => sweeps > confirmedSweep + 1);
+    assert.deepEqual(history.rows(), closed);
+  } finally {
+    await monitor.close();
+  }
 });
 
 test("共有の中断監視は利用者なしで登録済み試行を巡回し、登録解除で結果を失効させる", async (t) => {
@@ -1890,7 +2446,8 @@ test("共有の中断監視は利用者なしで登録済み試行を巡回し�
   assert.ok(storageBinding);
   const accessFile = path.join(fixture.directory, "access-management.json");
   const accessState = JSON.parse(fs.readFileSync(accessFile, "utf8"));
-  const existing = readRegisteredWorkObservationTargets(fixture.root);
+  const read = readRegisteredWorkObservationTargets(fixture.root);
+  const existing = read.status === "completed" ? read.value : null;
   assert.deepEqual(existing?.targets, []);
   accessState.registeredRepositories[0].workObservationBinding =
     deriveWorkObservationBinding(storageBinding, origin);
@@ -1937,7 +2494,8 @@ test("共有の中断監視は利用者なしで登録済み試行を巡回し�
       false,
     );
     const tasks = path.join(directory, ".crdd", "works", "tasks");
-    const retained = `${tasks}.monitor-fixture`;
+    // works直下に未知項目を残すと、差替えではなく不正な保存配置として拒否される。
+    const retained = path.join(directory, "monitor-retained-task-records");
     fs.renameSync(tasks, retained);
     try {
       fs.mkdirSync(tasks);
@@ -1953,8 +2511,10 @@ test("共有の中断監視は利用者なしで登録済み試行を巡回し�
       fs.rmdirSync(tasks);
       fs.renameSync(retained, tasks);
     }
-    const registered = readRegisteredWorkObservationTargets(fixture.root);
-    assert.ok(registered);
+    const observed = readRegisteredWorkObservationTargets(fixture.root);
+    assert.equal(observed.status, "completed");
+    if (observed.status !== "completed") assert.fail("missing registration");
+    const registered = observed.value;
     const open = fs.openSync;
     let taskReads = 0;
     const openObserver = t.mock.method(
@@ -2095,12 +2655,12 @@ test("後続の巡回で中断を検知し、同じ起動元のOS照会はTask�
   assert.equal(fs.readFileSync(secondTask, "utf8"), secondBytes);
 });
 
-test("WindowsのServerは照会がない起動直後から保存済み試行の中断を見つける", {
+test("Windows Only: Serverは照会がない起動直後から保存済み試行の中断を見つける", {
   skip: process.platform !== "win32",
 }, async (t) => {
   const fixture = contentFixture(t);
   const directory = fixture.target.directory;
-  const process = await captureExecutionProcess();
+  const process = await captureOwnProcess();
   assert.ok(process);
   const snapshot = seedWorkInterruptionTarget(directory, {
     ...process,
@@ -2112,7 +2672,10 @@ test("WindowsのServerは照会がない起動直後から保存済み試行の�
   const [candidate] = await readObservationFixtures(target);
   assert.ok(candidate);
   const runs = createWorkAttemptRuns();
-  const server = await startWorkbench({ workingDirectory: directory }, runs);
+  const server = await startWorkbench(
+    { workbenchAssets: testWorkbenchAssets, workingDirectory: directory },
+    runs,
+  );
   try {
     await waitForWorkObservation(() => runs.hasObservedInterruption(candidate));
     assert.deepEqual(snapshot(), original);
@@ -2154,7 +2717,7 @@ test("Queueロックが残っても元の引渡しを保全してServerを閉じ
   const repository = getRepository(directory);
   assert.equal(repository.status, "completed");
   const repositoryId = target.manifest.repositoryId;
-  const access = resolveLocalWorkAccess(repository.capability, repositoryId);
+  const access = readyLocalWorkAccess(repository.capability, repositoryId);
   assert.ok(access);
   const workspaceId = "direct";
   const created = await executeWorkDefinitionOperation(access, {
@@ -2195,31 +2758,35 @@ test("Queueロックが残っても元の引渡しを保全してServerを閉じ
   let authorized = true;
   // 取り出し役の評価だけを差し替え、開始者本人の判定と引渡しは実処理を使う。
   const runs = createWorkAttemptRuns({
-    evaluate: async () => async (_reader, received, signal, judge) => {
-      assert.equal(received, workspaceId);
-      const judged = await judge(requester, signal, { kind: "task", taskId });
-      if (judged.status !== "allowed") return { status: "deferred" };
-      try {
-        const handoff = prepareAuthorizedWorkHandoff(
-          {
-            ...judged.access,
-            revalidate: () => authorized && judged.access.revalidate(),
-            confirmWorkspace: () => true,
-          },
-          workspaceId,
-          attempt,
-          "standalone",
-          signal,
-        );
-        entered.resolve({ handoff });
-        await handoff;
-        return { status: "deferred" };
-      } finally {
-        await judged.release?.();
-      }
-    },
+    evaluate:
+      async () => async (_reader, _environment, received, signal, judge) => {
+        assert.equal(received, workspaceId);
+        const judged = await judge(requester, signal, { kind: "task", taskId });
+        if (judged.status !== "allowed") return { status: "deferred" };
+        try {
+          const handoff = prepareAuthorizedWorkHandoff(
+            {
+              ...judged.access,
+              revalidate: () => authorized && judged.access.revalidate(),
+              confirmWorkspace: () => true,
+            },
+            workspaceId,
+            attempt,
+            "standalone",
+            signal,
+          );
+          entered.resolve({ handoff });
+          await handoff;
+          return { status: "deferred" };
+        } finally {
+          await judged.release?.();
+        }
+      },
   });
-  const server = await startWorkbench({ workingDirectory: directory }, runs);
+  const server = await startWorkbench(
+    { workbenchAssets: testWorkbenchAssets, workingDirectory: directory },
+    runs,
+  );
   const guard = acquireLock({
     directory: path.join(area, "lock"),
     name: `execution-model.queue.${createHash("sha256").update(workspaceId).digest("hex")}.lock`,
@@ -2337,7 +2904,10 @@ test("Server起動直後の見回りは要求なしで期限を過ぎた合成�
   const recent = seed("OP-000002", 13);
   const pending = seed("OP-000003", 15);
   fs.writeFileSync(`${pending}.pending`, "途中の更新");
-  const server = await startWorkbench({ workingDirectory: directory });
+  const server = await startWorkbench({
+    workbenchAssets: testWorkbenchAssets,
+    workingDirectory: directory,
+  });
   try {
     await waitForWorkObservation(() => !fs.existsSync(expired));
   } finally {
@@ -2377,20 +2947,15 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
   const manifest = path.join(config, "repository-manifest.json");
   fs.mkdirSync(config, { recursive: true });
   const manifestValue = {
-    schema: "crdd/repository-manifest/v2",
     projectId: "project.fixture",
     repositoryId: "repository.fixture",
-    displayName: "Test repository",
     repositoryRole: "development",
-    capabilities: ["domain-model", "mcp-server"],
-    contextSurfaces: ["crdd-context"],
-    externalSendPolicy: null,
   };
   fs.writeFileSync(manifest, JSON.stringify(manifestValue));
   const repo = getRepository(root);
   assert.equal(repo.status, "completed");
   const signal = new AbortController();
-  const access = resolveLocalWorkAccess(
+  const access = readyLocalWorkAccess(
     repo.capability,
     manifestValue.repositoryId,
     signal.signal,
@@ -2448,7 +3013,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
   assert.equal(created.status, "created");
   const task = { ...taskInput, id: created.id };
   const prepared = fs.readFileSync(exclude);
-  assert.match(prepared.toString(), /\.crdd\//u);
+  assert.equal(prepared.toString(), `${originalExclude}/.crdd/\n/.crdd-tmp/\n`);
   const file = path.join(works, "tasks", `${task.id}.json`);
   const queue = path.join(root, ".crdd", "workspaces", "direct", "queue.json");
   assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), []);
@@ -2503,7 +3068,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     { taskId, attemptId },
   ]);
   const expiring = new AbortController();
-  const expiringAccess = resolveLocalWorkAccess(
+  const expiringAccess = readyLocalWorkAccess(
     repo.capability,
     manifestValue.repositoryId,
     expiring.signal,
@@ -2522,7 +3087,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
   assert.deepEqual(JSON.parse(original.toString()).definition, task.definition);
   fs.writeFileSync(
     manifest,
-    JSON.stringify({ ...manifestValue, displayName: "Replaced" }),
+    JSON.stringify({ ...manifestValue, repositoryRole: "replaced" }),
   );
   assert.deepEqual(
     await executeWorkDefinitionOperation(access, {
@@ -2537,7 +3102,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
   assert.deepEqual(fs.readFileSync(file), original);
   assert.deepEqual(fs.readFileSync(exclude), prepared);
   fs.writeFileSync(manifest, JSON.stringify(manifestValue));
-  // 既定はCoordinatorの評価を使う。起動中の試行を作る区間だけ、評価を試験の代役へ切り替える。
+  // この試験は受付の保存を観測する。調停は本番で続け、試行の起動は取消先を用意する区間だけ代役で行う。
   type EvaluateWorkspace =
     typeof import("@qual-lab/crdd-coordinator").evaluateWorkspaceHead;
   let evaluateOverride: EvaluateWorkspace | undefined;
@@ -2546,10 +3111,14 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       const { evaluateWorkspaceHead } = await import(
         "@qual-lab/crdd-coordinator"
       );
-      return (...args) => (evaluateOverride ?? evaluateWorkspaceHead)(...args);
+      return async (...args) => {
+        if (evaluateOverride) return evaluateOverride(...args);
+        const [reader, , workspaceId] = args;
+        return readWorkDispatchHead(reader, workspaceId).status === "continue"
+          ? evaluateWorkspaceHead(...args)
+          : { status: "empty" };
+      };
     },
-    // 定期の見回りは待機中の試行を本物の評価で取り出す。各ケースは明示のwakeだけで進め、
-    // 実行時間による見回りの割込みで受付済みの試行が終端しないようにする。
     sweepIntervalMs: 24 * 60 * 60 * 1000,
   });
   // 指定の試行を一度だけ起動済みとして返し、取り出し役に取消先を持たせる。
@@ -2562,7 +3131,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     const received = deferred<AbortSignal>();
     const completed = deferred<void>();
     let evaluations = 0;
-    evaluateOverride = async (_reader, workspaceId, signal) => {
+    evaluateOverride = async (_reader, _environment, workspaceId, signal) => {
       if (evaluations++ > 0) return { status: "empty" };
       received.resolve(signal);
       return {
@@ -2613,12 +3182,16 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       signal,
     );
   const finishActive = deferred<void>();
-  const http = await startWorkbench({ workingDirectory: root }, workRuns);
+  const http = await startWorkbench(
+    { workbenchAssets: testWorkbenchAssets, workingDirectory: root },
+    workRuns,
+  );
+  let writeHeaders: Readonly<Record<string, string>>;
   const endpoint = `${http.baseUrl}/api/repositories/${manifestValue.repositoryId}`;
   const write = (resource: string, value: unknown, method = "POST") =>
     fetch(`${endpoint}/${resource}`, {
       method,
-      headers: { "Content-Type": "application/json", Origin: http.baseUrl },
+      headers: { ...writeHeaders, "Content-Type": "application/json" },
       body: JSON.stringify(value),
     });
   const expectWorkConflict = async (
@@ -2682,6 +3255,11 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     }
   };
   try {
+    const session = await fetch(`${http.baseUrl}/api/session`);
+    assert.equal(session.status, 200);
+    const { actionToken } = await session.json();
+    assert.match(actionToken, /^[A-Za-z0-9_-]{43}$/u);
+    writeHeaders = { Origin: http.baseUrl, "x-crdd-action-token": actionToken };
     const objectivesUrl = `${endpoint}/objectives`;
     const workspaceRegistrations = `${endpoint}/workspaces`;
     const pendingWorkspace = path.join(
@@ -2822,7 +3400,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
             {
               method: "POST",
               headers: {
-                Origin: http.baseUrl,
+                ...writeHeaders,
                 "Content-Type": "application/json",
                 "Transfer-Encoding": "chunked",
               },
@@ -3066,7 +3644,6 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           kind: "changes",
           workspaceId,
           head: workspaceHead,
-          primaryHead,
           baseCommit,
           committedPaths: [fileName],
           stagedPaths: [],
@@ -3209,29 +3786,53 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         );
       },
     );
+    /**
+     * 指定コミットの取り込み、競合、応答喪失後の再送と、解放不能時の両実行枠の元世代保全を照合する。
+     * @trace CPR-IT-006
+     */
     await t.test(
       "登録済み作業領域から指定のコミットだけを取り込む",
       async (mergeTest) => {
+        // 処置後は関係する作業領域の取り出し役を起こす。この試験では待機中の試行を動かさないよう、起こした対象だけを記録する。
+        const woken: string[] = [];
+        mergeTest.mock.method(
+          workRuns,
+          "wake",
+          (request: { workspaceId: string }) => {
+            woken.push(request.workspaceId);
+            return true;
+          },
+        );
         const inputSignal = new AbortController().signal;
         for (const input of [
-          { sourceCommit: {} },
-          { sourceCommit: "short" },
-          { sourceCommit: workspaceHead, operationId: "../escape" },
-          { sourceCommit: workspaceHead, targetBranch: "../escape" },
-          { sourceCommit: workspaceHead, expectedTargetHead: "short" },
-          { sourceCommit: workspaceHead, selection: [] },
+          { sourceWorkspaceId: workspaceId, sourceCommit: {} },
+          { sourceWorkspaceId: workspaceId, sourceCommit: "short" },
+          { sourceCommit: workspaceHead },
+          { sourceWorkspaceId: "../escape", sourceCommit: workspaceHead },
+          {
+            sourceWorkspaceId: workspaceId,
+            sourceCommit: workspaceHead,
+            operationId: "../escape",
+          },
+          {
+            sourceWorkspaceId: workspaceId,
+            sourceCommit: workspaceHead,
+            targetBranch: "../escape",
+          },
+          {
+            sourceWorkspaceId: workspaceId,
+            sourceCommit: workspaceHead,
+            selection: [],
+          },
         ]) {
-          const response = await write(
-            `workspaces/${workspaceId}/merge`,
-            input,
-          );
+          const response = await write("workspaces/direct/merge", input);
           assert.equal(response.status, 400);
           assert.deepEqual(await response.json(), { error: "invalid_request" });
           assert.equal(
             isMcpInvalidArguments(
               await invokeWorkTool(
                 "crdd.merge_workspace",
-                { workspaceId, ...input },
+                { workspaceId: "direct", ...input },
                 inputSignal,
               ),
               "crdd.merge_workspace",
@@ -3244,13 +3845,25 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           gitFixture(registeredDirectory, "rev-parse", "HEAD"),
           workspaceHead,
         );
+        // パスの作業領域が取り込み先。同じ作業領域どうしは指定できない。
+        const sameWorkspace = await write("workspaces/direct/merge", {
+          sourceWorkspaceId: "direct",
+          sourceCommit: primaryHead,
+        });
+        assert.equal(sameWorkspace.status, 400);
+        await sameWorkspace.text();
         const merge = (sourceCommit: string) =>
-          write(`workspaces/${workspaceId}/merge`, {
+          write("workspaces/direct/merge", {
+            sourceWorkspaceId: workspaceId,
             sourceCommit,
           });
         const cancelled = await invokeWorkTool(
           "crdd.merge_workspace",
-          { workspaceId, sourceCommit: workspaceHead },
+          {
+            workspaceId: "direct",
+            sourceWorkspaceId: workspaceId,
+            sourceCommit: workspaceHead,
+          },
           AbortSignal.abort(),
         );
         assert.equal(cancelled.error?.code, -32800);
@@ -3266,10 +3879,17 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
             locked,
             access.authorizeWorkWrite,
             () =>
-              executeWorkspaceRegistrationMutation(access, workspaceId, {
-                kind: "merge",
-                sourceCommit: workspaceHead,
-              }),
+              executeWorkspaceGitOperation(
+                workspaceSecrets,
+                access,
+                "direct",
+                {
+                  kind: "merge",
+                  sourceWorkspaceId: workspaceId,
+                  sourceCommit: workspaceHead,
+                },
+                { kind: "local" },
+              ),
           );
           assert.deepEqual(attempted, {
             status: "completed",
@@ -3294,7 +3914,8 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
             ) {
               const value = JSON.parse(body);
               if (
-                value.workspaceId === workspaceId &&
+                value.workspaceId === "direct" &&
+                value.sourceWorkspaceId === workspaceId &&
                 value.sourceCommit === workspaceHead
               ) {
                 responseBeforeLoss = {
@@ -3319,8 +3940,9 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           body: {
             status: "merged",
             head: mergedHead,
+            sourceWorkspaceId: workspaceId,
             sourceCommit: workspaceHead,
-            workspaceId,
+            workspaceId: "direct",
           },
         });
         assert.equal(
@@ -3340,7 +3962,11 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         const controller = new AbortController();
         const tool = await invokeWorkTool(
           "crdd.merge_workspace",
-          { workspaceId, sourceCommit: workspaceHead },
+          {
+            workspaceId: "direct",
+            sourceWorkspaceId: workspaceId,
+            sourceCommit: workspaceHead,
+          },
           controller.signal,
         );
         const toolResult = tool.result as CallToolResult;
@@ -3348,8 +3974,9 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         assert.deepEqual(toolResult.structuredContent, {
           status: "already_integrated",
           head: gitFixture(root, "rev-parse", "HEAD"),
+          sourceWorkspaceId: workspaceId,
           sourceCommit: workspaceHead,
-          workspaceId,
+          workspaceId: "direct",
         });
 
         const settledHead = gitFixture(root, "rev-parse", "HEAD");
@@ -3375,10 +4002,17 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         );
         const unknown = (() => {
           try {
-            return executeWorkspaceRegistrationMutation(access, workspaceId, {
-              kind: "merge",
-              sourceCommit: workspaceHead,
-            });
+            return executeWorkspaceGitOperation(
+              workspaceSecrets,
+              access,
+              "direct",
+              {
+                kind: "merge",
+                sourceWorkspaceId: workspaceId,
+                sourceCommit: workspaceHead,
+              },
+              { kind: "local" },
+            );
           } finally {
             releaseFault.mock.restore();
           }
@@ -3427,6 +4061,20 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         assert.equal(
           (await conflict.json()).details.reason,
           "commit_merge_conflict",
+        );
+        // 競合は拒否と区別し、取り込み先の作業ツリーに残したことを操作の履歴に記録する。
+        await waitForWorkHistory();
+        const latestHistory = await (
+          await fetch(`${endpoint}/history?limit=1`)
+        ).json();
+        assert.deepEqual(
+          latestHistory.entries.map(
+            (entry: { operation: string; outcome: string }) => ({
+              operation: entry.operation,
+              outcome: entry.outcome,
+            }),
+          ),
+          [{ operation: "workspace.merge", outcome: "conflicted" }],
         );
         assert.equal(gitFixture(root, "rev-parse", "HEAD"), targetHead);
         assert.equal(gitFixture(root, "rev-parse", "MERGE_HEAD"), sourceHead);
@@ -3483,17 +4131,171 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         assert.equal(resolvedReplay.status, 200);
         assert.deepEqual(await resolvedReplay.json(), {
           status: "already_integrated",
-          workspaceId,
+          workspaceId: "direct",
+          sourceWorkspaceId: workspaceId,
           sourceCommit: sourceHead,
           head: resolvedHead,
         });
+        assert.equal(gitFixture(root, "rev-parse", "HEAD"), resolvedHead);
+
+        assert.ok(woken.includes("direct"));
+        assert.ok(woken.includes(workspaceId));
+        // 上流の取得・子の操作もRESTとMCPで同じ結果・理由を返す（上流がなければ通信しない）。
+        for (const target of ["direct", workspaceId]) {
+          const fetched = await fetch(
+            `${endpoint}/workspaces/${target}/fetch`,
+            {
+              method: "POST",
+              headers: {
+                Origin: http.baseUrl,
+                "Content-Type": "application/json",
+                "x-crdd-action-token": actionToken,
+              },
+              body: "{}",
+            },
+          );
+          assert.equal(fetched.status, 409);
+          const restFetch = await fetched.json();
+          assert.deepEqual(restFetch, {
+            error: "workspace_conflict",
+            details: {
+              status: "blocked",
+              reason: "retrieval_upstream_not_configured",
+            },
+          });
+          const mcpFetch = (
+            await invokeWorkTool(
+              "crdd.fetch_workspace",
+              { workspaceId: target },
+              new AbortController().signal,
+            )
+          ).result as CallToolResult;
+          assert.equal(mcpFetch.isError, true);
+          assert.deepEqual(mcpFetch.structuredContent, restFetch.details);
+          // action tokenのない取得は受け付けない。
+          const untokened = await fetch(
+            `${endpoint}/workspaces/${target}/fetch`,
+            {
+              method: "POST",
+              headers: {
+                Origin: http.baseUrl,
+                "Content-Type": "application/json",
+              },
+              body: "{}",
+            },
+          );
+          assert.equal(untokened.status, 403);
+          await untokened.text();
+          // 子の削除は本文のないpathクエリ。片付けの指定（name・confirm）は受け付けない（H1）。
+          const child = `workspaces/${target}/submodules`;
+          const selectedChild = `?${new URLSearchParams({ path: "deps/none" })}`;
+          const removeChild = (query: string) =>
+            fetch(`${endpoint}/${child}${query}`, {
+              method: "DELETE",
+              headers: {
+                Origin: http.baseUrl,
+                "x-crdd-action-token": actionToken,
+              },
+            });
+          for (const query of [
+            "",
+            "?path=",
+            `${selectedChild}&path=other`,
+            `${selectedChild}&name=other`,
+          ]) {
+            const rejected = await removeChild(query);
+            assert.equal(rejected.status, 400);
+            assert.deepEqual(await rejected.json(), {
+              error: "invalid_request",
+            });
+          }
+          for (const body of [
+            { name: "deps/none", confirm: true },
+            { path: "deps/none", name: "deps/none" },
+          ]) {
+            const rejected = await write(
+              `${child}${selectedChild}`,
+              body,
+              "DELETE",
+            );
+            assert.equal(rejected.status, 400);
+            assert.deepEqual(await rejected.json(), {
+              error: "invalid_request",
+            });
+            const mcpRejected = (
+              await invokeWorkTool(
+                "crdd.delete_workspace_submodule",
+                { workspaceId: target, ...body },
+                new AbortController().signal,
+              )
+            ).result as CallToolResult;
+            assert.equal(mcpRejected.isError, true);
+          }
+          const missing = await removeChild(selectedChild);
+          assert.equal(missing.status, 404);
+          const restMissing = await missing.json();
+          assert.deepEqual(restMissing, {
+            error: "resource_not_found",
+            details: {
+              status: "blocked",
+              reason: "workspace_submodule_not_found",
+            },
+          });
+          const mcpMissing = (
+            await invokeWorkTool(
+              "crdd.delete_workspace_submodule",
+              { workspaceId: target, path: "deps/none" },
+              new AbortController().signal,
+            )
+          ).result as CallToolResult;
+          assert.equal(mcpMissing.isError, true);
+          assert.deepEqual(mcpMissing.structuredContent, restMissing.details);
+          const switchChild = (query: string, body: object) =>
+            fetch(`${endpoint}/${child}${query}`, {
+              method: "PATCH",
+              headers: {
+                Origin: http.baseUrl,
+                "Content-Type": "application/json",
+                "x-crdd-action-token": actionToken,
+              },
+              body: JSON.stringify(body),
+            });
+          for (const [query, body] of [
+            ["", { revision: "main" }],
+            ["?path=", { revision: "main" }],
+            [`${selectedChild}&path=other`, { revision: "main" }],
+            [`${selectedChild}&revision=main`, { revision: "main" }],
+            [selectedChild, { path: "deps/none", revision: "main" }],
+            [selectedChild, {}],
+          ] as const) {
+            const rejected = await switchChild(query, body);
+            assert.equal(rejected.status, 400);
+            assert.deepEqual(await rejected.json(), {
+              error: "invalid_request",
+            });
+          }
+          const switchMissing = await switchChild(selectedChild, {
+            revision: "main",
+          });
+          assert.equal(switchMissing.status, 404);
+          assert.deepEqual(await switchMissing.json(), restMissing);
+          const mcpSwitch = (
+            await invokeWorkTool(
+              "crdd.update_workspace_submodule",
+              { workspaceId: target, path: "deps/none", revision: "main" },
+              new AbortController().signal,
+            )
+          ).result as CallToolResult;
+          assert.equal(mcpSwitch.isError, true);
+          assert.deepEqual(mcpSwitch.structuredContent, restMissing.details);
+        }
         assert.equal(gitFixture(root, "rev-parse", "HEAD"), resolvedHead);
       },
     );
     const discardWorkspace = (id: string) =>
       fetch(`${workspaceRegistrations}/${id}`, {
         method: "DELETE",
-        headers: { Origin: http.baseUrl },
+        headers: writeHeaders,
       });
     const rejectedDirect = await discardWorkspace("direct");
     assert.equal(rejectedDirect.status, 400);
@@ -4010,7 +4812,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         const remove = (resource: string) =>
           fetch(`${endpoint}/${resource}`, {
             method: "DELETE",
-            headers: { Origin: http.baseUrl },
+            headers: writeHeaders,
           });
         const signal = new AbortController().signal;
         const dependentResponse = await write("tasks", {
@@ -4202,7 +5004,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         skip: process.platform !== "win32",
       },
       async (caseContext) => {
-        const owner = await captureExecutionProcess();
+        const owner = await captureOwnProcess();
         assert.ok(owner);
         const reusedPid = {
           ...owner,
@@ -4301,6 +5103,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
             fs.writeFileSync(file, saved);
           }
           const first = { taskId: draft.id, attemptId: "interrupted-member" };
+          const requester = { kind: "local", principalId: access.principalId };
           fs.writeFileSync(
             objectiveFile,
             encodeFixture({
@@ -4308,6 +5111,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
               state: "running",
               workspaceId: "direct",
               first,
+              requester,
             }),
           );
           fs.writeFileSync(
@@ -4319,6 +5123,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
                   id: first.attemptId,
                   origin: "objective",
                   coordination: first,
+                  requester,
                   state: "dispatching",
                   workspaceId: "direct",
                   launchGeneration: "fixture-objective-launch",
@@ -4455,7 +5260,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     }
     assert.deepEqual(fs.readFileSync(file), definitionBefore);
     assert.deepEqual(await (await fetch(attemptUrl)).json(), confirmedAttempt);
-    const executionAccess = resolveLocalWorkAccess(
+    const executionAccess = readyLocalWorkAccess(
       repo.capability,
       manifestValue.repositoryId,
       signal.signal,
@@ -4493,7 +5298,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         });
       },
     );
-    const handoff = await prepareWorkspaceWorkAttempt(
+    const handoff = await prepareExecutionSlot(
       {
         root: executionAccess.root,
         principalId: executionAccess.principalId,
@@ -4603,24 +5408,28 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       review: { decision: "approved", findingCount: 0, roundCount: 2 },
       reviewDetails: { summary: "最終確認で受入条件を満たした", findings: [] },
     };
+    // 実行役が失敗を報告した試行。理由の本文は機密検査を通った場合だけ保存されている。
+    const executorFailed = {
+      outcome: "failed",
+      executorFailure: { summary: "bwrap could not start, no command ran" },
+    };
+    const executorFailedAfterReview = {
+      outcome: "failed",
+      review: summary,
+      executorFailure: {},
+    };
     const latestAttemptUrl = `${endpoint}/tasks/${taskId}/attempts/latest`;
     try {
-      for (const result of [approved, notApproved, stopped]) {
-        const storedResult = {
-          ...result,
-          reviewDetails: {
-            ...result.reviewDetails,
-            findings: result.reviewDetails.findings.map((finding) => ({
-              ...finding,
-              messageSha256: createHash("sha256")
-                .update("crdd-review-finding-message-v1\0")
-                .update(finding.message)
-                .digest("hex"),
-            })),
-          },
-        };
+      // 最後の保存（停止したレビュー）を、この後の公開直前の認可の確認に使う。
+      for (const result of [
+        executorFailed,
+        executorFailedAfterReview,
+        approved,
+        notApproved,
+        stopped,
+      ]) {
         const attempts = stored.attempts.map((item: { id: string }) =>
-          item.id === attemptId ? { ...item, ...storedResult } : item,
+          item.id === attemptId ? { ...item, ...result } : item,
         );
         fs.writeFileSync(
           file,
@@ -4633,10 +5442,18 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           availableActions: [],
           state: "terminal",
           outcome: result.outcome,
-          review: result.review,
-          reviewDetails: result.reviewDetails,
+          ...("review" in result && { review: result.review }),
+          ...("reviewDetails" in result && {
+            reviewDetails: result.reviewDetails,
+          }),
           ...("reviewStop" in result && {
             reason: "independent_review_not_approved",
+          }),
+          ...("executorFailure" in result && {
+            reason: "executor_reported_failure",
+            ...("summary" in result.executorFailure && {
+              executorFailureDetails: result.executorFailure,
+            }),
           }),
         };
         for (const [url, tool, args] of [
@@ -4706,6 +5523,70 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
               await checkAuthorized();
               assert.equal(run.mock.callCount(), 0);
             },
+          );
+      }
+      // 起動後の停止理由と起動前の failureReason は、保存側と同じく公開スキーマでも同時に受理しない。
+      const terminal = {
+        taskId,
+        attemptId,
+        workspaceId: "direct",
+        availableActions: [],
+        state: "terminal",
+        outcome: "failed",
+      };
+      const progressTerminal = {
+        attemptId,
+        state: "terminal",
+        outcome: "failed",
+      };
+      const reviewStopped = {
+        reason: "independent_review_not_approved",
+        review: summary,
+      };
+      const executorStopped = { reason: "executor_reported_failure" };
+      for (const [schema, base, detail] of [
+        [workAttemptResult, terminal, true],
+        [
+          (
+            workObjectiveProgress as unknown as {
+              properties: {
+                tasks: { items: { properties: { attempt: object } } };
+              };
+            }
+          ).properties.tasks.items.properties.attempt,
+          progressTerminal,
+          false,
+        ],
+      ] as const) {
+        const { validate } = fromJsonSchema(
+          schema as Parameters<typeof fromJsonSchema>[0],
+        )["~standard"];
+        const accepts = async (value: object) =>
+          !(await validate(value)).issues?.length;
+        assert.equal(await accepts({ ...base, ...executorStopped }), true);
+        assert.equal(await accepts({ ...base, ...reviewStopped }), true);
+        assert.equal(
+          await accepts({ ...base, failureReason: "workspace_changed" }),
+          true,
+        );
+        for (const stopped of [executorStopped, reviewStopped])
+          assert.equal(
+            await accepts({
+              ...base,
+              ...stopped,
+              failureReason: "workspace_changed",
+            }),
+            false,
+          );
+        if (detail)
+          assert.equal(
+            await accepts({
+              ...base,
+              ...executorStopped,
+              executorFailureDetails: { summary: "道具を起動できなかった" },
+              failureReason: "workspace_changed",
+            }),
+            false,
           );
       }
       const otherTask = await fetch(
@@ -5168,20 +6049,17 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
             const snapshot = await status.json();
             assert.equal(status.status, 200, JSON.stringify(snapshot));
             assert.equal(snapshot.workspaceId, id);
-            assert.equal(snapshot.kind, "status");
             assert.equal(
-              snapshot.worktree.changeSet.unregisteredPaths.includes(
-                isolationOnly,
-              ),
+              snapshot.changeSet.unregisteredPaths.includes(isolationOnly),
               id === workspaceId,
             );
             const directory = id === "direct" ? root : tree;
             assert.equal(
-              snapshot.worktree.publicationTarget.localBranch,
+              snapshot.publicationTarget.localBranch,
               gitFixture(directory, "branch", "--show-current"),
             );
             assert.equal(
-              snapshot.worktree.publicationTarget.revisionIdentity,
+              snapshot.publicationTarget.revisionIdentity,
               gitFixture(directory, "rev-parse", "HEAD"),
             );
           }
@@ -5220,14 +6098,21 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         assert.ok(source.byteLength > 1024 * 1024);
         const prefix = `${workspaceRegistrations}/${workspaceId}/ignore`;
         const request = (method: "POST" | "DELETE", pattern: string) =>
-          fetch(prefix, {
-            method,
-            headers: {
-              Origin: new URL(endpoint).origin,
-              "Content-Type": "application/json",
+          fetch(
+            method === "POST"
+              ? prefix
+              : `${prefix}?${new URLSearchParams({ path: pattern })}`,
+            {
+              method,
+              headers: {
+                ...writeHeaders,
+                ...(method === "POST" && {
+                  "Content-Type": "application/json",
+                }),
+              },
+              ...(method === "POST" && { body: JSON.stringify({ pattern }) }),
             },
-            body: JSON.stringify({ pattern }),
-          });
+          );
         const mcp = async (tool: string, args: object) =>
           (await workMcp(`crdd.${tool}`, { workspaceId, ...args }))
             .result as CallToolResult;
@@ -5301,6 +6186,36 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
             { status: "completed", changed: false },
           );
           assert.deepEqual(fs.readFileSync(file), source);
+          const escapedPattern = "/fixture-[+] # &.txt";
+          assert.equal((await request("POST", escapedPattern)).status, 200);
+          const withRule = fs.readFileSync(file);
+          const selectedPattern = `?${new URLSearchParams({ path: escapedPattern })}`;
+          for (const [suffix, body] of [
+            ["", undefined],
+            ["?path=", undefined],
+            [`${selectedPattern}&path=other`, undefined],
+            [`${selectedPattern}&pattern=other`, undefined],
+            [selectedPattern, { pattern: escapedPattern }],
+          ] as const) {
+            const rejected = await fetch(`${prefix}${suffix}`, {
+              method: "DELETE",
+              headers: {
+                ...writeHeaders,
+                ...(body && { "Content-Type": "application/json" }),
+              },
+              ...(body && { body: JSON.stringify(body) }),
+            });
+            assert.equal(rejected.status, 400);
+            assert.deepEqual(await rejected.json(), {
+              error: "invalid_request",
+            });
+            assert.deepEqual(fs.readFileSync(file), withRule);
+          }
+          assert.deepEqual(
+            await (await request("DELETE", escapedPattern)).json(),
+            { status: "completed", changed: true },
+          );
+          assert.deepEqual(fs.readFileSync(file), source);
           const secretPattern = `/fixture-[ghp_${"A".repeat(36)}]`;
           const unauthorizedAdd = await request("POST", secretPattern);
           assert.equal(unauthorizedAdd.status, 403);
@@ -5358,7 +6273,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
             fetch(`${prefix}/expand`, {
               method: "POST",
               headers: {
-                Origin: new URL(endpoint).origin,
+                ...writeHeaders,
                 "Content-Type": "application/json",
               },
               body: JSON.stringify(body),
@@ -5647,7 +6562,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       },
     );
     await t.test(
-      "IsolationのpushはMCPで確認を案内し、本人確認付きHTTPだけが指定ブランチへ送る",
+      "Isolationのpushは単体HTTPでは確認した送信先の識別、単体MCPでは1回の呼出しで同名の上流へ送る",
       async () => {
         const tree = path.join(
           root,
@@ -5656,8 +6571,9 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           workspaceId,
           "worktree",
         );
-        const remote = path.join(root, ".crdd", "tests", "workspace-push.git");
-        fs.mkdirSync(path.dirname(remote), { recursive: true });
+        const remoteDirectory =
+          createRepositoryTestDirectory("workspace-push-");
+        const remote = path.join(remoteDirectory.path, "workspace-push.git");
         gitFixture(root, "init", "--bare", remote);
         const branch = gitFixture(tree, "branch", "--show-current");
         const revisionIdentity = gitFixture(tree, "rev-parse", "HEAD");
@@ -5670,38 +6586,45 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           `refs/heads/${branch}`,
         );
         try {
-          const tool = (
-            await workMcp("crdd.push_workspace", {
-              workspaceId,
-              revisionIdentity,
-            })
-          ).result as CallToolResult;
-          assert.equal(tool.isError, true);
-          assert.deepEqual(tool.structuredContent, {
-            status: "blocked",
-            reason: "publication_human_confirmation_required",
-            repositoryId: manifestValue.repositoryId,
-            workspaceId,
-            destination: "local-fixture",
-            branch,
-            revisionIdentity,
-          });
-          assert.equal(
+          const remoteRefs = (directory: string) =>
             gitFixture(
-              remote,
+              directory,
               "for-each-ref",
               "--format=%(refname)",
               "refs/heads",
-            ),
-            "",
-          );
+            );
+          // 単体のMCPは1回の呼出しで送る（H7）。送信先の識別は受け付けない。
+          const extra = (
+            await workMcp("crdd.push_workspace", {
+              workspaceId,
+              revisionIdentity,
+              destinationIdentity: "a".repeat(64),
+            })
+          ).result as CallToolResult;
+          assert.equal(extra.isError, true);
+          assert.deepEqual(extra.content, [
+            { type: "text", text: "Invalid arguments" },
+          ]);
+          // 見ていたHEADと違えば送信しない。
+          const stale = (
+            await workMcp("crdd.push_workspace", {
+              workspaceId,
+              revisionIdentity: "0".repeat(40),
+            })
+          ).result as CallToolResult;
+          assert.equal(stale.isError, true);
+          assert.deepEqual(stale.structuredContent, {
+            status: "blocked",
+            reason: "publication_revision_changed",
+          });
+          assert.equal(remoteRefs(remote), "");
           const { actionToken } = await (
             await fetch(`${http.baseUrl}/api/session`)
           ).json();
-          const { worktree } = await (
+          const { publicationTarget } = await (
             await fetch(`${workspaceRegistrations}/${workspaceId}/status`)
           ).json();
-          const { destinationIdentity } = worktree.publicationTarget;
+          const { destinationIdentity } = publicationTarget;
           assert.match(destinationIdentity, /^[0-9a-f]{64}$/u);
           const publish = (humanConfirmed: boolean) =>
             fetch(`${workspaceRegistrations}/${workspaceId}/push`, {
@@ -5782,8 +6705,38 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
             gitFixture(remote, "rev-parse", `refs/heads/${branch}`),
             revisionIdentity,
           );
+          // 単体のMCPは1回の呼出しで同じ上流へ送信する（H7）。
+          gitFixture(
+            tree,
+            "commit",
+            "--allow-empty",
+            "--quiet",
+            "-m",
+            "mcp push",
+          );
+          const nextRevision = gitFixture(tree, "rev-parse", "HEAD");
+          const mcpSent = (
+            await workMcp("crdd.push_workspace", {
+              workspaceId,
+              revisionIdentity: nextRevision,
+            })
+          ).result as CallToolResult;
+          assert.equal(
+            mcpSent.isError,
+            false,
+            JSON.stringify(mcpSent.structuredContent),
+          );
+          assert.equal(
+            (mcpSent.structuredContent as { reason: string }).reason,
+            "publication_confirmed",
+          );
+          assert.equal(
+            gitFixture(remote, "rev-parse", `refs/heads/${branch}`),
+            nextRevision,
+          );
         } finally {
           gitFixture(root, "remote", "remove", "local-fixture");
+          remoteDirectory.cleanup();
         }
       },
     );
@@ -6352,7 +7305,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       },
     );
     assert.equal(heldDispatch.release(), true);
-    const objectiveHandoff = await prepareWorkspaceWorkAttempt(
+    const objectiveHandoff = await prepareExecutionSlot(
       {
         root: executionAccess.root,
         principalId: executionAccess.principalId,
@@ -7116,7 +8069,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       attemptId: string,
       outcome: "failed" | "cancelled",
     ) => {
-      const attempt = await prepareWorkspaceWorkAttempt(
+      const attempt = await prepareExecutionSlot(
         {
           root: executionAccess.root,
           principalId: executionAccess.principalId,
@@ -7524,7 +8477,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
             manifest,
             JSON.stringify({
               ...manifestValue,
-              displayName: "Changed before reply",
+              repositoryRole: "changed-before-reply",
             }),
           );
           throw Error("fixture_lock_release_unconfirmed");
@@ -7579,7 +8532,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     const { readRecovery } = await import("@qual-lab/crdd-coordinator");
     const observation = readRecovery(
       { recoveryId: recovery.id },
-      { rootCapability: repo.capability },
+      { environment: testEnvironmentOf(repo.capability) },
       new AbortController().signal,
     );
     assert.equal(observation.observationState, "recorded");
@@ -7774,14 +8727,9 @@ test("Manifestが同じでも、単体Repositoryの実体の差し替えは拒�
     fs.writeFileSync(
       path.join(config, "repository-manifest.json"),
       JSON.stringify({
-        schema: "crdd/repository-manifest/v2",
         projectId: "project.fixture",
         repositoryId: "repository.fixture",
-        displayName: "合成",
         repositoryRole: "development",
-        capabilities: ["domain-model", "mcp-server"],
-        contextSurfaces: ["crdd-context"],
-        externalSendPolicy: null,
       }),
     );
   }
@@ -7797,141 +8745,74 @@ test("Manifestが同じでも、単体Repositoryの実体の差し替えは拒�
 });
 
 /**
- * Manifestの再観測をWBと配布MCPの実Closureへ接続する。
- * @responsibility Hash比較を手書きせず、実Sourceの再確認位置とReader呼出し回数を固定する。
+ * 単体の作業権限は、認可のたびに同じ起動先のManifestを読み直す。
+ * @responsibility 初回の照合結果を使い回さず、内容の差・不在・破損・取消を拒否し、元の内容に戻れば再び許可することを確認する。
  * @trace PRL-IT-012
- * @precondition 型を除去した現Sourceと非秘密の有限読取り代役だけを使う。
- * @stimulus 同Hash、別Hash、不在、観測不能、Root変更、取消を各Closureへ渡す。
- * @observation 判定と毎回のReader呼出し数。
- * @oracle 同Hashだけtrue。WBは読取り後、MCPは外側のSignal／Root確認後に再読取りする。
- * @cleanup N/A: 同Process内の値と関数だけを作り、File・HTTP・AIを起動しない。
- * @boundary 製品の再認可Closure。代役から実AM認可・File安定性の成立を推定しない。
+ * @precondition 自己生成のGitリポジトリ、Gitのメール、正規のManifestだけを使う。
+ * @stimulus 公開入口`observeLocalWorkAccess`で得た読取り・書込みの認可を、Manifestの変更・削除・破損・復元と取消の後に各二回呼ぶ。
+ * @observation 認可の真偽。
+ * @oracle 初回と同じ内容の間だけtrue。差・不在・破損・取消ではfalse、元の内容に戻ればtrue。
+ * @cleanup 自己生成のディレクトリを削除する。HTTP・AIは起動しない。
+ * @boundary 単体の作業権限とManifestの読取り。別実体への差し替えは上段の試験が確認する。
  */
-test("WBと配布MCPはManifestを毎回再読取りしIdentity差を拒否する", async () => {
-  const workspaceSource = fs.readFileSync(
-    new URL("../../src/service/scope.ts", import.meta.url),
-    "utf8",
+test("単体の作業権限は認可のたびにManifestを読み直し、内容の差を拒否する", (t) => {
+  const { path: root, cleanup } = createRepositoryTestDirectory(
+    "local-work-manifest-",
   );
-  const localWorkspaceDeclaration = sourceDeclaration(
-    workspaceSource,
-    "resolveLocalWorkspaceAccess",
-  );
-  const localDefinitionDeclaration = sourceDeclaration(
-    fs.readFileSync(
-      new URL("../../src/service/work-access.ts", import.meta.url),
-      "utf8",
-    ),
-    "resolveLocalWorkAccess",
-  );
-  const observeDefinitionDeclaration = sourceDeclaration(
-    fs.readFileSync(
-      new URL("../../src/service/work-access.ts", import.meta.url),
-      "utf8",
-    ),
-    "observeLocalWorkAccess",
-  );
-  const manifestBindingDeclaration = sourceDeclaration(
-    fs.readFileSync(
-      new URL("../../src/service/scope.ts", import.meta.url),
-      "utf8",
-    ),
-    "readLocalManifestBinding",
-  );
-  const capability = {};
-  const root = "fixture-root";
-  for (const owner of ["workbench", "mcp"] as const) {
-    for (const condition of [
-      "same",
-      "changed",
-      "missing",
-      "blocked",
-      "root",
-      "cancelled",
-    ] as const) {
-      let reads = 0;
-      let currentRoot: string | null = root;
-      let current: unknown = {
-        status: "ready",
-        identity: "original-bytes-hash",
-        manifest: { repositoryId: "repository.fixture", projectId: "project" },
-      };
-      const signal = { aborted: false };
-      const read = () => {
-        reads++;
-        return current;
-      };
-      const bindManifest = new Function(
-        "readRepositoryManifest",
-        "observeDirectoryIdentity",
-        `${manifestBindingDeclaration};return readLocalManifestBinding;`,
-      )(read, () => root);
-      let authorizers: readonly (() => boolean)[];
-      if (owner === "workbench") {
-        const resolveAccess = new Function(
-          "getRepository",
-          "readLocalManifestBinding",
-          "resolveVerifiedRepositoryRoot",
-          `${localWorkspaceDeclaration};return resolveLocalWorkspaceAccess;`,
-        )(
-          () => ({ status: "completed", capability }),
-          bindManifest,
-          () => currentRoot,
-        );
-        const context = resolveAccess(root, "repository.fixture", signal);
-        assert.ok(context);
-        assert.equal(reads, 1, "Workbenchは初回に対象Manifestを読む");
-        authorizers = [context.authorize];
-      } else {
-        const resolveAccess = new Function(
-          "readLocalManifestBinding",
-          "resolveVerifiedRepositoryRoot",
-          "resolveVerifiedRepositoryRootFromWorkingDirectory",
-          "readLocalGitPrincipal",
-          "createWorkStorageTarget",
-          "observeDirectoryIdentity",
-          "observeGitEntryIdentity",
-          `${observeDefinitionDeclaration};${localDefinitionDeclaration};return resolveLocalWorkAccess;`,
-        )(
-          bindManifest,
-          () => currentRoot,
-          () => root,
-          () => "local-principal",
-          createWorkStorageTarget,
-          // 軽い確認の識別はこの試験の対象外。認可ごとのManifest再読取りだけを数える。
-          () => "fixture-directory",
-          () => "fixture-git",
-        );
-        const context = resolveAccess(capability, "repository.fixture", signal);
-        assert.ok(context);
-        assert.equal(reads, 1, "MCPの初回Contextは実workspace Closureで読む");
-        assert.equal(context.projectId, "project");
-        authorizers = [context.authorizeWorkRead, context.authorizeWorkWrite];
-      }
-      if (condition === "changed")
-        current = { status: "ready", identity: "changed-bytes-hash" };
-      if (condition === "missing")
-        current = { status: "missing", reason: "repository_manifest_missing" };
-      if (condition === "blocked")
-        current = {
-          status: "blocked",
-          reason: "repository_manifest_unavailable",
-        };
-      if (condition === "root") currentRoot = "different-root";
-      if (condition === "cancelled") signal.aborted = true;
-      for (const authorize of authorizers) {
-        reads = 0;
-        for (let call = 1; call <= 2; call++) {
-          assert.equal(
-            authorize(),
-            condition === "same",
-            `${owner}:${condition}`,
-          );
-          const expectedReads =
-            condition === "root" || condition === "cancelled" ? 0 : call;
-          assert.equal(reads, expectedReads, `${owner}:${condition}:Reader`);
-        }
-      }
-    }
+  t.after(cleanup);
+  for (const args of [
+    ["init", "--quiet", "--template="],
+    ["config", "user.email", "test@example.invalid"],
+  ])
+    execFileSync("git", ["-C", root, ...args], {
+      windowsHide: true,
+      stdio: "pipe",
+    });
+  const file = path.join(root, ".crdd", "config", "repository-manifest.json");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const manifest = (repositoryRole: string) =>
+    JSON.stringify({
+      projectId: "project.fixture",
+      repositoryId: "repository.fixture",
+      repositoryRole,
+    });
+  const original = manifest("development");
+  const repository = getRepository(root);
+  assert.equal(repository.status, "completed");
+  if (repository.status !== "completed") return;
+  for (const condition of [
+    "changed",
+    "missing",
+    "broken",
+    "cancelled",
+  ] as const) {
+    fs.writeFileSync(file, original);
+    const controller = new AbortController();
+    const observed = observeLocalWorkAccess(
+      repository.capability,
+      "repository.fixture",
+      controller.signal,
+    );
+    assert.equal(observed.status, "ready", condition);
+    if (observed.status !== "ready") return;
+    const authorizers = [
+      observed.access.authorizeWorkRead,
+      observed.access.authorizeWorkWrite,
+    ];
+    const expectEach = (expected: boolean, label: string) => {
+      for (const authorize of authorizers)
+        for (let call = 1; call <= 2; call++)
+          assert.equal(authorize(), expected, `${condition}:${label}:${call}`);
+    };
+    expectEach(true, "same");
+    if (condition === "changed") fs.writeFileSync(file, manifest("replaced"));
+    if (condition === "missing") fs.rmSync(file);
+    if (condition === "broken") fs.writeFileSync(file, "{");
+    if (condition === "cancelled") controller.abort();
+    expectEach(false, "after");
+    fs.writeFileSync(file, original);
+    // 元の内容へ戻すと、取消以外は再び許可される（毎回読み直している）。
+    expectEach(condition !== "cancelled", "restored");
   }
 });
 
@@ -7966,7 +8847,7 @@ test("Server binの単体・共有・文書用の起動構成を区別する", (
         if(c.parentURL===command&&s==='../transport/mcp.ts')return {shortCircuit:true,url:moduleUrl("export const createMcpServerFactory=()=>({});export const readMcpServerConfiguration=async()=>({})")};
         if(c.parentURL===command&&s==='../transport/mcp-stdio.ts')return {shortCircuit:true,url:moduleUrl("export const runMcpStdio=async()=>({status:'completed',cleanupConfirmed:true})")};
         if(c.parentURL===command&&s==='../app.ts')return {shortCircuit:true,url:moduleUrl("export async function readWorkbenchServerConfiguration(){return {}};const ready=label=>{process.stdout.write(label+'|');setImmediate(()=>process.emit('SIGTERM'));return {publicUrl:'http://127.0.0.1:1',close:async()=>{}}};export async function startWorkbench(input){return ready(input.apiDocumentation?'DOCS_STARTED':'CORE_STARTED')};export async function startCrddServer(input){if(!input.sharedAccessRoot||!input.mcpOAuth||!input.loginProviders?.google||input.gitHosts?.testIdentity!=='configured-fixture')throw Error('shared_missing');return ready('SHARED_STARTED')}")};
-        if(c.parentURL===command&&s==='./environment.ts')return {shortCircuit:true,url:moduleUrl("export const consumeOAuthEnvironment=(_environment,shared)=>shared?{loginProviders:{google:{clientId:'synthetic-cli',clientSecret:'synthetic-secret'}},mcpOAuth:{},gitHosts:{testIdentity:'configured-fixture'}}:undefined;")};
+        if(c.parentURL===command&&s==='./environment.ts')return {shortCircuit:true,url:moduleUrl("export const consumeWorkbenchAssetEnvironment=()=>({clientDirectory:'/fixture/client',logoFile:'/fixture/logo.jpg'});export const consumeOAuthEnvironment=(_environment,shared)=>shared?{loginProviders:{google:{clientId:'synthetic-cli',clientSecret:'synthetic-secret'}},mcpOAuth:{},gitHosts:{testIdentity:'configured-fixture'}}:undefined;")};
         if(c.parentURL===command&&s==='@qual-lab/crdd-access-management')return {shortCircuit:true,url:moduleUrl("export const resolveHostRootInput=()=>({});export const readExistingHostRoot=()=>({});export const readHostInitializationState=(_root,{acceptsAdministratorIssuer})=>({status:'existing',administratorLinked:acceptsAdministratorIssuer('https://accounts.google.com')&&!acceptsAdministratorIssuer('https://fixture.invalid')});")};
         if(s==='@qual-lab/crdd-coordinator')return {shortCircuit:true,url:moduleUrl("process.stdout.write('AUTOMATION_LOADED|');")};
         if(s.includes('coordinator/'))throw Error('coordinator_source_path_not_allowed');
@@ -8096,6 +8977,7 @@ test("Core定義Contextを分割Writerの初回Task作成・再読取りへ接�
           capability: repository.capability,
           accessRoot: f.root,
           readSharedSession,
+          actionToken: "fixture-action-token",
         });
         const response = new ServerResponse(incoming);
         await handler(incoming, response, signal);
@@ -8109,10 +8991,10 @@ test("Core定義Contextを分割Writerの初回Task作成・再読取りへ接�
       },
     );
   assert.equal(
-    resolveLocalWorkAccess(repository.capability, "repository.other", signal),
+    readyLocalWorkAccess(repository.capability, "repository.other", signal),
     null,
   );
-  const access = resolveLocalWorkAccess(
+  const access = readyLocalWorkAccess(
     repository.capability,
     f.target.manifest.repositoryId,
     signal,

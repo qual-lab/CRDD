@@ -14,10 +14,8 @@ import { EventEmitter, once } from "node:events";
 import {
   copyFile,
   mkdir,
-  mkdtemp,
   readdir,
   readFile,
-  rm,
   writeFile,
 } from "node:fs/promises";
 import {
@@ -50,7 +48,12 @@ import {
   syntheticSharedEnvironment,
 } from "../support/access-store.ts";
 import { asMcpFixtureFactory } from "../support/mcp-factory.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 import { startSharedFixture } from "../support/shared-sign-in.ts";
+import {
+  testWorkbenchAssetEnvironment,
+  testWorkbenchAssets,
+} from "../support/workbench-assets.ts";
 
 const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
   import.meta.dirname,
@@ -85,6 +88,22 @@ test("共有Serverの配布設定例は同じ公開Originを指定する", async
   );
   assert.ok(origins[0]);
   assert.equal(origins[0], origins[1]);
+});
+
+/** 起動構成は任意の出力先オブジェクトや未宣言の設定を受け付けない。 @trace ERB-ST-022 */
+test("Server起動構成は不正な診断出力先と未宣言の項目を拒否する", async () => {
+  const configuration = {
+    workingDirectory: repositoryRoot,
+    workbenchAssets: testWorkbenchAssets,
+    port: 0,
+  };
+  for (const extra of [{ diagnosticOutput: {} }, { unexpected: true }])
+    await assert.rejects(
+      Reflect.apply(startWorkbench, undefined, [
+        { ...configuration, ...extra },
+      ]),
+      /^Error: workbench_configuration_invalid$/u,
+    );
 });
 
 const entry = path.resolve(import.meta.dirname, "../../bin/crdd-server.ts");
@@ -176,6 +195,7 @@ async function verifyUnifiedMcpJoin(
   };
   const request: Parameters<typeof startCrddServer>[0] = {
     workingDirectory,
+    workbenchAssets: testWorkbenchAssets,
     sharedAccessRoot,
     port,
     loginProviders: {
@@ -677,7 +697,7 @@ async function waitEntryExit(observation: ReturnType<typeof observeEntryExit>) {
  */
 test("CLI試験の終了観測はspawn失敗と初期throwを区別する", async () => {
   const absent = spawn(
-    path.join(repositoryRoot, ".crdd", "tests", "entry-not-an-executable"),
+    path.join(repositoryRoot, ".crdd-tmp", "tests", "entry-not-an-executable"),
     [],
     {
       windowsHide: true,
@@ -823,6 +843,37 @@ test("Workbench CLIはHelpと不正引数を起動前に処置する", () => {
 });
 
 /**
+ * 画面配布物の所在が起動側から渡されない場合は待受を開始しないことを確認する。
+ * @trace ERB-ST-022
+ * @stimulus 所在の環境変数を欠く・相対パスにした単体起動。
+ * @observation 終了値2、固定理由、起動URLの非出力。
+ * @oracle Serverは配布物の場所を推測・補完しない。
+ * @cleanup 有限の同期子Process。生成Fileなし。
+ */
+test("CRDD Server CLIは画面配布物の所在が渡されなければ起動しない", () => {
+  const base = { ...process.env };
+  delete base.CRDD_WORKBENCH_CLIENT_DIRECTORY;
+  delete base.CRDD_WORKBENCH_LOGO_FILE;
+  for (const environment of [
+    base,
+    {
+      ...base,
+      CRDD_WORKBENCH_CLIENT_DIRECTORY: testWorkbenchAssets.clientDirectory,
+    },
+    {
+      ...base,
+      CRDD_WORKBENCH_CLIENT_DIRECTORY: "relative/client",
+      CRDD_WORKBENCH_LOGO_FILE: testWorkbenchAssets.logoFile,
+    },
+  ]) {
+    const rejected = runRejectedEntry(["--port", "0"], environment);
+    assert.equal(rejected.status, 2);
+    assert.equal(rejected.stdout, "");
+    assert.match(rejected.stderr, /workbench_asset_location_unavailable/u);
+  }
+});
+
+/**
  * 公開CLIが終了中のOwnerを、残存Listenerなしでもjoinすることを確認する。
  * @trace ERB-ST-022
  * @stimulus 代役Ownerを接続し、Node.jsの終了eventを二重配送する。
@@ -869,6 +920,7 @@ test("CRDD Server CLIは終了eventの重複後もOwnerの確定を待つ", () =
       ["--input-type=module", "-e", program, entry],
       {
         cwd: repositoryRoot,
+        env: { ...process.env, ...testWorkbenchAssetEnvironment },
         encoding: "utf8",
         timeout: 20_000,
         windowsHide: true,
@@ -895,9 +947,9 @@ for (const mode of ["localhost", "public", "tls"] as const) {
    * @boundary Signal通知は試験用合成であり、Windows OS Signal搬送の証明ではない。Provider要求0。
    */
   test(`Workbench CLI ${mode}設定は正常Hostで接続し合成Signalで終了する`, async () => {
-    const testRoot = path.join(repositoryRoot, ".crdd", "tests");
-    await mkdir(testRoot, { recursive: true });
-    const fixture = await mkdtemp(path.join(testRoot, "workbench-entry-live-"));
+    const testRoot = path.join(repositoryRoot, ".crdd-tmp", "tests");
+    const area = createRepositoryTestDirectory("workbench-entry-live-");
+    const fixture = area.path;
     assert.equal(path.dirname(fixture), testRoot);
     let child: ReturnType<typeof spawn> | undefined;
     let termination: ReturnType<typeof observeEntryExit> | undefined;
@@ -952,6 +1004,7 @@ for (const mode of ["localhost", "public", "tls"] as const) {
       const host = path.join(fixture, "host");
       const environment: NodeJS.ProcessEnv = {
         ...process.env,
+        ...testWorkbenchAssetEnvironment,
         LOCALAPPDATA: host,
         HOME: host,
         XDG_STATE_HOME: host,
@@ -965,7 +1018,6 @@ for (const mode of ["localhost", "public", "tls"] as const) {
       const state = path.join(prepared.directory, "access-management.json");
       const bytes = JSON.stringify({
         contract: "crdd-access-management/state",
-        schemaRevision: 5,
         revision: 2,
         operationId: "00000000-0000-4000-8000-000000000001",
         users: [
@@ -999,6 +1051,7 @@ for (const mode of ["localhost", "public", "tls"] as const) {
         await assert.rejects(
           startCrddServer({
             workingDirectory: startup,
+            workbenchAssets: testWorkbenchAssets,
             sharedAccessRoot: prepared.root,
             port,
             publicOrigin: "https://http.example",
@@ -1157,6 +1210,7 @@ for (const mode of ["localhost", "public", "tls"] as const) {
         const registration = {
           repositoryId,
           repositoryRoot: fixture,
+          repositoryRegistrationId: "00000000-0000-4000-8000-000000000092",
           repositoryBindingId: `binding-${createHash("sha256").update(`${repositoryId}\n${boundPath}`).digest("hex").slice(0, 32)}`,
         };
         const withHost = {
@@ -1428,6 +1482,7 @@ for (const mode of ["localhost", "public", "tls"] as const) {
       if (mode === "localhost") {
         await assert.rejects(
           startWorkbench({
+            workbenchAssets: testWorkbenchAssets,
             workingDirectory: startup,
             sharedAccessRoot: prepared.root,
           }),
@@ -1435,6 +1490,7 @@ for (const mode of ["localhost", "public", "tls"] as const) {
         );
         await assert.rejects(
           startSharedFixture({
+            workbenchAssets: testWorkbenchAssets,
             workingDirectory: startup,
             sharedAccessRoot: { ...prepared.root },
             port: 0,
@@ -1453,6 +1509,7 @@ for (const mode of ["localhost", "public", "tls"] as const) {
           const callerFetch = globalThis.fetch;
           await assert.rejects(
             startSharedFixture({
+              workbenchAssets: testWorkbenchAssets,
               workingDirectory: startup,
               sharedAccessRoot: prepared.root,
               port: address.port,
@@ -1472,6 +1529,7 @@ for (const mode of ["localhost", "public", "tls"] as const) {
         await writeFile(serverLock, retained, { flag: "wx" });
         await assert.rejects(
           startSharedFixture({
+            workbenchAssets: testWorkbenchAssets,
             workingDirectory: startup,
             sharedAccessRoot: prepared.root,
             port: 0,
@@ -1515,7 +1573,7 @@ for (const mode of ["localhost", "public", "tls"] as const) {
               signal: AbortSignal.timeout(2000),
             }),
           );
-        await rm(fixture, { recursive: true, force: true });
+        area.cleanup();
         assert.equal(
           (await readdir(testRoot)).includes(path.basename(fixture)),
           false,
@@ -1555,14 +1613,15 @@ test("Workbench CLIは共有保存先の環境不足を単体fallbackせず拒�
  * @boundary 実Hostや資格を使用せず、正常ListenerとSignal終了の証明にはしない。
  */
 test("Workbench CLIは不存在・未初期化・破損Hostを変更せず停止する", async () => {
-  const testRoot = path.join(repositoryRoot, ".crdd", "tests");
-  await mkdir(testRoot, { recursive: true });
-  const fixture = await mkdtemp(path.join(testRoot, "workbench-entry-"));
+  const testRoot = path.join(repositoryRoot, ".crdd-tmp", "tests");
+  const area = createRepositoryTestDirectory("workbench-entry-");
+  const fixture = area.path;
   assert.equal(path.dirname(fixture), testRoot);
   try {
     const host = path.join(fixture, "host");
     const environment = {
       ...process.env,
+      ...testWorkbenchAssetEnvironment,
       ...syntheticSharedEnvironment(fixture),
       LOCALAPPDATA: host,
       HOME: host,
@@ -1599,7 +1658,7 @@ test("Workbench CLIは不存在・未初期化・破損Hostを変更せず停止
       "access-management.json",
     ]);
   } finally {
-    await rm(fixture, { recursive: true, force: true });
+    area.cleanup();
     assert.equal(
       (await readdir(testRoot)).includes(path.basename(fixture)),
       false,

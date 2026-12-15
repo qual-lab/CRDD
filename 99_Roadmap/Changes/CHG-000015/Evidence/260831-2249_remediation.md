@@ -3,7 +3,7 @@
 状態: 限定実測完了、Runtime全体の完成判定とは分離
 担当責任者: Qual-Lab
 実測日: 2026-08-31
-関連変更: [CHG-000015](../CHG-000015_Coordinator_Runtime_1_0.md)
+関連変更: [旧参照][CHG-000015](../CHG-000015_Coordinator_Runtime_1_0.md)
 
 ## 結論
 
@@ -24,7 +24,7 @@ Claude Codeの初回候補をCodexが指摘し、同じClaude Codeが是正、�
 | 費用・上限 | 既存Subscriptionのみ。最大1回の是正、4回のProvider呼出し。API key、有料API fallback、追加購入なし |
 | 署名 | 既存の署名配布を検証。秘密鍵・passphrase入力・再署名なし |
 
-初回実行だけ`INITIAL`＋LFを作る欠陥注入用の依頼を渡し、最終受入条件は両方のレビューで一貫して`FINAL`＋LFとした。Reviewerへ架空の指摘や不正な承認を要求していない。Runtimeの是正指摘がある場合だけExecutorが基準と照合して修正する。依頼全文と入力hash、公開結果、終了後確認は[限定記録](CHG-000015_Remediation_45ea2ac.json)に保持する。
+初回実行だけ`INITIAL`＋LFを作る欠陥注入用の依頼を渡し、最終受入条件は両方のレビューで一貫して`FINAL`＋LFとした。Reviewerへ架空の指摘や不正な承認を要求していない。Runtimeの是正指摘がある場合だけExecutorが基準と照合して修正する。依頼全文と入力hash、公開結果、終了後確認は[旧参照][限定記録](CHG-000015_Remediation_45ea2ac.json)に保持する。
 
 ## 観測結果
 

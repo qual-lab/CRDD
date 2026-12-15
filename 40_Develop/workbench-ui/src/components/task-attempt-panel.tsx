@@ -55,6 +55,8 @@ const failureReasonLabels: Readonly<Record<string, string>> = {
   workspace_submodule_fetch_required:
     "子リポジトリに必要なコミットがありません",
   workspace_submodule_unexpanded: "未展開の子リポジトリがあります",
+  workspace_submodule_uncommitted:
+    "子リポジトリの追加・削除がコミットされていません",
   workspace_unavailable: "作業領域を使えません",
   workspace_changed: "起動直前に作業領域が変わりました",
   start_authorization_lapsed: "開始した利用者の権限が失効しました",
@@ -124,15 +126,29 @@ export function WorkAttemptRecoveryGuidance({
   );
 }
 
+/** レビューの周回番号。初回のレビューを周回0とし、是正のたびに1増える（保存済みの周回数）。 */
+export function workAttemptReviewRoundLabel(roundCount: number) {
+  return `周回${roundCount}のレビュー`;
+}
+
+/**
+ * 保存済みのレビュー要約を周回番号付きで示す。
+ * 是正の段で実行役が失敗を報告した試行では、要約は今回の判定ではなく前の周回のものと明示する。
+ */
 export function workAttemptReviewLabel(
   review: Readonly<{
     decision: "approved" | "changes_requested";
     findingCount: number;
     roundCount: number;
   }>,
+  reason?: string,
 ) {
   const decision = review.decision === "approved" ? "承認" : "変更要求";
-  return `独立レビュー: ${decision}（指摘 ${review.findingCount} 件・${review.roundCount} 周）`;
+  const round = workAttemptReviewRoundLabel(review.roundCount);
+  const summary = `${decision}（指摘 ${review.findingCount} 件）`;
+  return reason === "executor_reported_failure"
+    ? `前の周回の独立レビュー（${round}）: ${summary}。今回の周回はレビューしていない`
+    : `独立レビュー（${round}）: ${summary}`;
 }
 
 const findingSeverityLabels = {
@@ -195,7 +211,23 @@ export function WorkAttemptReviewReport({
   );
 }
 
-/** Objectiveの一覧は要約のまま、利用者の操作で対象試行だけを照会する。 */
+export const EXECUTOR_REPORTED_FAILURE_LABEL =
+  "実行役のAIが完了できなかったと報告（レビューせずに停止）";
+
+/** 理由はAIが書いた文字列なので、リンクやHTMLに変換しない。 */
+export function WorkAttemptExecutorFailureReport({
+  report,
+}: Readonly<{ report: Readonly<{ summary: string }> }>) {
+  return (
+    <section aria-label="実行役が報告した理由">
+      <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+        {report.summary}
+      </p>
+    </section>
+  );
+}
+
+/** Objectiveの一覧は要約のまま、利用者の操作で対象試行だけを照会する。レビューの本文と実行役の理由のどちらかを表示する。 */
 export function WorkAttemptReviewDisclosure({
   repositoryId,
   taskId,
@@ -211,7 +243,13 @@ export function WorkAttemptReviewDisclosure({
 }>) {
   const [open, setOpen] = useState(false);
   const [read, setRead] = useState<
-    { report: WorkAttemptReviewDetails | null } | null | undefined
+    | {
+        report: WorkAttemptReviewDetails | null;
+        roundCount: number | null;
+        executorFailure: Readonly<{ summary: string }> | null;
+      }
+    | null
+    | undefined
   >();
   useEffect(() => {
     if (!open || generation !== readWorkbenchConnectionGeneration()) return;
@@ -231,7 +269,18 @@ export function WorkAttemptReviewDisclosure({
       browserSession,
     ).then(
       (value) =>
-        publish(value ? { report: value.reviewDetails ?? null } : null),
+        publish(
+          value
+            ? {
+                report: value.reviewDetails ?? null,
+                roundCount:
+                  value.state === "terminal" && value.review
+                    ? value.review.roundCount
+                    : null,
+                executorFailure: value.executorFailureDetails ?? null,
+              }
+            : null,
+        ),
       () => publish(null),
     );
     return () => owner.abort();
@@ -246,17 +295,29 @@ export function WorkAttemptReviewDisclosure({
           setOpen(!open);
         }}
       >
-        {open ? "レビュー詳細を閉じる" : "レビュー詳細を表示"}
+        {open ? "結果の詳細を閉じる" : "結果の詳細を表示"}
       </button>
       {open &&
         (read === undefined ? (
-          <p role="status">レビュー詳細を取得しています。</p>
+          <p role="status">結果の詳細を取得しています。</p>
         ) : read === null ? (
-          <p>レビュー詳細を取得できません。</p>
+          <p>結果の詳細を取得できません。</p>
         ) : read.report ? (
-          <WorkAttemptReviewReport report={read.report} />
+          <>
+            <p>
+              独立レビューの詳細
+              {read.roundCount !== null &&
+                `（${workAttemptReviewRoundLabel(read.roundCount)}）`}
+            </p>
+            <WorkAttemptReviewReport report={read.report} />
+          </>
+        ) : read.executorFailure ? (
+          <>
+            <p>実行役が報告した理由</p>
+            <WorkAttemptExecutorFailureReport report={read.executorFailure} />
+          </>
         ) : (
-          <p>レビュー詳細は保存されていません。</p>
+          <p>結果の詳細は保存されていません。</p>
         ))}
     </>
   );
@@ -275,9 +336,11 @@ export const actionMessages = {
     "要求は受け付けられませんでした。権限と最新の進捗を確認してください。",
   busy: "混雑のため操作は始まりませんでした。少し待ってから再試行できます。",
   workspace_submodule_fetch_required:
-    "サブモジュールの子に必要なコミットが手元にありません。子で取得（git fetch）し、作業領域の「子（サブモジュール）」で展開してから開始し直してください。",
+    "サブモジュールの子に必要なコミットが手元にありません。作業領域の「子（サブモジュール）」で「リモートから取得」し、展開してから開始し直してください。",
   workspace_submodule_unexpanded:
     "未展開のサブモジュールの子があります。作業領域の「子（サブモジュール）」で展開してから開始し直してください。",
+  workspace_submodule_uncommitted:
+    "サブモジュールの子の追加・削除がコミットされていません。作業領域で `.gitmodules` と子のパスをステージしてコミットしてから開始し直してください。",
   unknown:
     "操作結果を確認できません。同じ要求を再送せず、最新の進捗を確認してください。",
 };
@@ -392,6 +455,7 @@ export function WorkWorkspaceStart({
 
 type TaskPanelContext = Readonly<{
   repositoryId: string;
+  actionToken: string;
   browserSession: boolean;
   refresh: string;
   canWrite: boolean;
@@ -521,6 +585,7 @@ export function StandaloneTaskActivity(props: TaskPanelContext) {
 
 function StandaloneTaskAttempt({
   repositoryId,
+  actionToken,
   browserSession,
   refresh,
   canWrite,
@@ -597,6 +662,7 @@ function StandaloneTaskAttempt({
     const result = await requestWorkExecutionAction(
       repositoryId,
       action,
+      actionToken,
       controller.signal,
       browserSession,
     ).catch(() => "unknown" as const);
@@ -625,17 +691,32 @@ function StandaloneTaskAttempt({
           {value.workspaceId}
           {value.state === "terminal" &&
             value.review &&
-            ` / ${workAttemptReviewLabel(value.review)}`}
+            ` / ${workAttemptReviewLabel(value.review, value.reason)}`}
           {value.state === "terminal" &&
             value.reason === "independent_review_not_approved" &&
             " / 独立レビューで未承認"}
+          {value.state === "terminal" &&
+            value.reason === "executor_reported_failure" &&
+            ` / ${EXECUTOR_REPORTED_FAILURE_LABEL}`}
           {workAttemptReasonLabel(value)}
         </p>
       )}
       {value?.state === "terminal" && value.reviewDetails && (
         <details>
-          <summary>レビュー詳細</summary>
+          <summary>
+            独立レビューの詳細
+            {value.review &&
+              `（${workAttemptReviewRoundLabel(value.review.roundCount)}）`}
+          </summary>
           <WorkAttemptReviewReport report={value.reviewDetails} />
+        </details>
+      )}
+      {value?.state === "terminal" && value.executorFailureDetails && (
+        <details>
+          <summary>実行役が報告した理由</summary>
+          <WorkAttemptExecutorFailureReport
+            report={value.executorFailureDetails}
+          />
         </details>
       )}
       {value && <WorkAttemptRecoveryGuidance attempt={value} />}
@@ -647,6 +728,7 @@ function StandaloneTaskAttempt({
         <WorkDefinitionControls
           {...{
             repositoryId,
+            actionToken,
             browserSession,
             generation,
             detail,

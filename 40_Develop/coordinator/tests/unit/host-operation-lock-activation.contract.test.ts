@@ -4,28 +4,16 @@
  * @responsibility EM正本と同じ取得世代を保持し、不明を清掃成功へ補完しない。
  * @trace PRL-UT-006
  * @level UT
- * @scope 現行Probe回復とHost清掃の有限依存。
+ * @scope 現行Probe回復の有限依存。失効時の実Host清掃はdocker-effect-dispatchの結合試験が確認する。
  * @boundary 実Filesystem・Docker・AI・Lockを取得しない。
  */
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import test from "node:test";
-import { runInNewContext } from "node:vm";
-import { createResourceBookFixture } from "../../../execution-model/tests/support/resource-operation.ts";
-import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
-import { recoverDockerIsolationProbe } from "../../src/lifecycle/environment.ts";
+import { getEventListeners } from "node:events";
+import test, { mock } from "node:test";
+import { createResourceBookFixture } from "../support/resource-operation.ts";
 
-const createProbeRecovery = new Function(
-  "dependencies",
-  `
-  const { acquireWorkHostRecoveryGeneration, readIsolationProbeRecoveryOperation,
-    observeHostRecoveryRoot, borrowHostRecoveryManagementDirectory,
-    cleanupResources, getIsolationSettings, applyResourceCleanup,
-    recordHostRecoveryResources, recoverOwnedHostDirectories,
-    releaseHostOperationRecoveryGeneration, classifyDockerProbeFailure } = dependencies;
-  return (${recoverDockerIsolationProbe.toString()});
-`,
-);
+type RecoverProbe =
+  typeof import("../../src/lifecycle/environment.ts").recoverDockerIsolationProbe;
 
 /**
  * 不変の実宣言へ観点ごとの記録・Owner・故障を接続する。
@@ -48,24 +36,28 @@ function fixture(fault: string) {
   const repository = {
     root: rootCapability,
     revalidate: current,
-  } as Parameters<typeof recoverDockerIsolationProbe>[1];
+  } as Parameters<RecoverProbe>[1];
   const settled = createResourceBookFixture("crdd.probe=fixture", "absent", [
     "probe",
   ]);
-  let resources =
-    fault === "root_absent"
-      ? settled
-      : {
-          ...settled,
-          checkpoints: settled.checkpoints.map((item) => ({
-            ...item,
-            observation: "unknown" as const,
-            absenceEvidenceSha256: null,
-            ...(fault === "receipt" ? { receiptSource: null } : {}),
-          })),
-        };
+  let resources = [
+    "root_absent",
+    "root_present",
+    "root_unknown",
+    "root_absent_release_unknown",
+  ].includes(fault)
+    ? settled
+    : {
+        ...settled,
+        checkpoints: settled.checkpoints.map((item) => ({
+          ...item,
+          observation: "unknown" as const,
+          absenceEvidenceSha256: null,
+          ...(fault === "receipt" ? { receiptSource: null } : {}),
+        })),
+      };
   if (fault === "cancel_before") controller.abort();
-  const recover = createProbeRecovery({
+  const { cleanupResources, applyResourceCleanup, ...hostOperations } = {
     acquireWorkHostRecoveryGeneration(
       root: unknown,
       id: unknown,
@@ -97,22 +89,20 @@ function fixture(fault: string) {
     observeHostRecoveryRoot(owner: unknown) {
       assert.strictEqual(owner, generation);
       events.push("root");
-      return fault === "root_absent" ? "absent" : "present";
+      if (fault === "root_absent" || fault === "root_absent_release_unknown")
+        return "absent";
+      return fault === "root_unknown" ? "unknown" : "present";
     },
-    borrowHostRecoveryManagementDirectory(id: unknown, owner: unknown) {
+    borrowHostRecoveryOwner(id: unknown, owner: unknown) {
       assert.equal(id, recoveryId);
       assert.strictEqual(owner, generation);
       events.push("borrow");
-      return fault === "borrow"
+      return fault === "borrow" || fault === "root_unknown"
         ? null
-        : {
-            directory: "owned-management",
-            assertCurrent: () => fault !== "owner_lost",
-          };
+        : { assertCurrent: () => fault !== "owner_lost" };
     },
-    getIsolationSettings: () => ({}),
     cleanupResources(
-      target: { resources: unknown; managementDirectory: string },
+      target: { resources: unknown },
       _settings: unknown,
       callbacks: {
         onCleanupSubmitting: () => void;
@@ -120,7 +110,6 @@ function fixture(fault: string) {
       },
     ) {
       assert.strictEqual(target.resources, resources.snapshot);
-      assert.equal(target.managementDirectory, "owned-management");
       events.push("docker");
       return {
         cancel: async () => {
@@ -176,14 +165,66 @@ function fixture(fault: string) {
     releaseHostOperationRecoveryGeneration(owner: unknown) {
       assert.strictEqual(owner, generation);
       events.push("release");
-      return fault !== "release";
+      return fault !== "release" && fault !== "root_absent_release_unknown";
     },
-    classifyDockerProbeFailure: (error: Error) => error.message,
-  }) as typeof recoverDockerIsolationProbe;
+  };
   return {
     events,
     recoveryId,
-    run: () => recover(recoveryId, repository, controller.signal),
+    async run() {
+      const hostModule = new URL(
+        "../../src/lifecycle/host.ts",
+        import.meta.url,
+      );
+      const host = (await import(
+        hostModule.href
+      )) as typeof import("../../src/lifecycle/host.ts");
+      const executor = await import("@qual-lab/crdd-executor");
+      const executionModel = await import("@qual-lab/crdd-execution-model");
+      const mocks: ReturnType<typeof mock.module>[] = [];
+      try {
+        mocks.push(
+          mock.module(hostModule.href, {
+            namedExports: { ...host, ...hostOperations },
+          }),
+        );
+        mocks.push(
+          mock.module("@qual-lab/crdd-executor", {
+            namedExports: { ...executor, cleanupResources },
+          }),
+        );
+        mocks.push(
+          mock.module("@qual-lab/crdd-execution-model", {
+            namedExports: { ...executionModel, applyResourceCleanup },
+          }),
+        );
+        const environment = new URL(
+          "../../src/lifecycle/environment.ts",
+          import.meta.url,
+        );
+        environment.searchParams.set("probe-recovery", fault);
+        const { recoverDockerIsolationProbe } = (await import(
+          environment.href
+        )) as typeof import("../../src/lifecycle/environment.ts");
+        const result = await recoverDockerIsolationProbe(
+          recoveryId,
+          repository,
+          controller.signal,
+          {
+            windowsDirectory: "C:\\Windows",
+            userHomeDirectory: "C:\\Users\\test",
+          },
+        );
+        assert.equal(
+          getEventListeners(controller.signal, "abort").length,
+          0,
+          fault,
+        );
+        return result;
+      } finally {
+        for (const substitute of mocks.reverse()) substitute.restore();
+      }
+    },
   };
 }
 
@@ -191,7 +232,7 @@ function fixture(fault: string) {
  * Probe回復は同じOwnerの記録・処置・終端と解放を結ぶ。
  * @responsibility DI完了と記録確定の両方がなければHostを清掃しない。
  * @trace PRL-UT-006
- * @precondition 実関数本文と独立fixtureを使う。
+ * @precondition 本番の回復入口と独立した有限のHost・Executor・実行モデルの代役を使う。
  * @stimulus 正常、明示不存在と各単軸の故障・取消。
  * @observation 結果、元参照、処置順と解放回数。
  * @oracle 取得前失敗は後続0、取得後は解放1、失敗結果は同じexact参照を保持。
@@ -222,6 +263,40 @@ test("診断回復は対象排他を先に取得し同じOwnerを清掃・解放
     "read",
     "root",
     "cleanup",
+    "release",
+  ]);
+  const releaseUnknown = fixture("root_absent_release_unknown");
+  assert.deepEqual(await releaseUnknown.run(), {
+    status: "blocked",
+    reason: "docker_recovery_host_generation_release_unconfirmed",
+    recoveryId: releaseUnknown.recoveryId,
+    hostCleanupCompleted: false,
+  });
+  assert.deepEqual(releaseUnknown.events, absent.events);
+  const present = fixture("root_present");
+  assert.equal((await present.run()).status, "recovered");
+  assert.deepEqual(present.events, [
+    "acquire",
+    "read",
+    "root",
+    "borrow",
+    "docker",
+    "read",
+    "closed",
+    "checkpoint",
+    "cleanup",
+    "release",
+  ]);
+  const unknownRoot = fixture("root_unknown");
+  const unknown = await unknownRoot.run();
+  assert.equal(unknown.status, "blocked");
+  assert.equal(unknown.recoveryId, unknownRoot.recoveryId);
+  assert.equal(unknown.hostCleanupCompleted, false);
+  assert.deepEqual(unknownRoot.events, [
+    "acquire",
+    "read",
+    "root",
+    "borrow",
     "release",
   ]);
   for (const fault of [
@@ -270,48 +345,4 @@ test("診断回復は対象排他を先に取得し同じOwnerを清掃・解放
         1,
       );
   }
-});
-
-/**
- * Host清掃は元Lockの失効を破壊Effect前に拒否する。
- * @responsibility 現行Root清掃宣言の世代確認を反証する。
- * @trace PRL-UT-006
- * @precondition 元ownedと有限Identityだけを使う。
- * @stimulus 待機後の世代確認が失敗する。
- * @observation 確認回数とHost処置回数。
- * @oracle 同じ例外を保持し、Host回収へ到達しない。
- * @cleanup 値だけ。実Filesystemなし。
- * @boundary 実宣言と局所依存。
- */
-test("Host清掃は待機後のLock不一致を読取り・削除より前に拒否する", () => {
-  const source = fs.readFileSync(
-    new URL("../../src/lifecycle/host.ts", import.meta.url),
-    "utf8",
-  );
-  const owned = {},
-    identity = { root: "owned-root", operationId: "OP-123456", host: {} };
-  let checks = 0,
-    effects = 0;
-  const cleanup = runInNewContext(
-    `${sourceDeclaration(source, "removeOwnedOperationRootForCleanup")}\nremoveOwnedOperationRootForCleanup`,
-    {
-      ownedIdentity: () => identity,
-      isObject: () => true,
-      ownedOperationGeneration(value: unknown, observed: unknown) {
-        assert.strictEqual(value, owned);
-        assert.strictEqual(observed, identity);
-        checks++;
-        throw Error("owned_operation_generation_liveness_lost");
-      },
-      cleanupHostRoot: () => {
-        effects++;
-      },
-    },
-  ) as (owned: object) => void;
-  assert.throws(
-    () => cleanup(owned),
-    /owned_operation_generation_liveness_lost/,
-  );
-  assert.equal(checks, 1);
-  assert.equal(effects, 0);
 });

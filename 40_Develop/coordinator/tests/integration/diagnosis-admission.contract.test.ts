@@ -9,233 +9,353 @@
  * @boundary 公開APIと分割保存・Doctorの接続。
  */
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import { stripTypeScriptTypes } from "node:module";
+import { execFileSync } from "node:child_process";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
-import { runInNewContext } from "node:vm";
+import * as timers from "node:timers/promises";
+import {
+  createRepositoryEnvironment,
+  finishDirectInitialization,
+} from "../../src/index.ts";
+import { readRepositoryEnvironment } from "../../src/lifecycle/capability.ts";
+import {
+  type DoctorReport,
+  getIsolationSettings,
+} from "../../src/lifecycle/environment.ts";
+import { createObservedTestRepositoryEnvironment } from "../support/repository-environment.ts";
 
-/**
- * 公開診断の保存先を照合し、診断対象の差替えを拒否する。
- * @responsibility 実体確認済みの同じリポジトリを、保存先の借用と診断に渡すことを確認する。
- * @trace PRL-IT-013
- * @precondition 対象Sourceの一意な構成式を使い下位観測だけを置き換える。
- * @stimulus 入力Root、別Root、引数差替え変異を構成式へ渡す。
- * @observation Inspectorへ到達した引数と診断時のRoot解決回数を確認する。
- * @oracle 確認済みのRootを一度だけ解決し、別Rootで診断を始めない。
- * @cleanup N/A: VM内の同期式評価だけで外部Effectを発行しない。
- * @boundary 本番構成式の入力搬送。Task全体の成立は別の実行試験が所有する。
- */
-test("公開診断は保存先照会と実行診断に同じリポジトリを渡す", async () => {
-  const api = fs.readFileSync(
-    new URL("../../src/api.ts", import.meta.url),
-    "utf8",
+/** 不正な取消入力で直接初期化のRoot・配置の観測を始めない。 @trace PRL-IT-013 */
+test("公開直接初期化は偽のSignalを例外にし、現在の状態による拒否と区別する", () => {
+  const observed: string[] = [];
+  const environment = createObservedTestRepositoryEnvironment("fixture", {
+    isolationSettings: null,
+    observeRoot: () => {
+      observed.push("root");
+      return "fixture";
+    },
+    observePlacement: () => {
+      observed.push("placement");
+      return null;
+    },
+  });
+  let externalReads = 0;
+  const source = new AbortController().signal;
+  const accessor = Object.defineProperty(
+    new AbortController().signal,
+    "aborted",
+    {
+      get() {
+        externalReads++;
+        return false;
+      },
+    },
   );
-  const apiStart = api.indexOf("export async function diagnoseEnvironment(");
-  const bodyStart = api.indexOf(
-    "  const root = executionRoot(context);",
-    apiStart,
-  );
-  const apiEnd = api.indexOf("\n}", bodyStart);
-  assert.ok(apiStart > 0 && bodyStart > apiStart && apiEnd > bodyStart);
-  const doctor = `(async () => {\n${api.slice(bodyStart, apiEnd)}\n})()`;
-  const expected = "C:\\fixture-root";
-  const capability = Object.freeze({});
-  const context = { rootCapability: capability };
-  const borrowed = Object.freeze({});
-  /**
-   * 本番構成式を同じRoot相関Oracleへ接続する。
-   * @responsibility 元式と差替え変異を同じ観測条件で評価する。
-   * @trace PRL-IT-013
-   * @precondition 対象Sourceから抽出した単一property式を使う。
-   * @stimulus 同Root・別Rootを渡す。
-   * @observation 下位呼出しのRoot列。
-   * @oracle 正常一回だけ同Rootに到達し別Rootを許可しない。
-   * @cleanup N/A: 局所VMだけ。
-   * @boundary 構成式→Inspectorの引数。
-   */
-  const verify = async (snippet: string) => {
-    const calls: unknown[] = [];
-    const doctorRoots: unknown[] = [];
-    let resolutions = 0;
-    const configured = await runInNewContext(snippet, {
-      context,
-      signal: undefined,
-      value: { activeIsolation: false },
-      executionRoot: (actual: unknown) => {
-        assert.equal(actual, context);
-        return ++resolutions === 1 ? expected : "C:\\other-root";
-      },
-      borrowCoordinatorRecoveryRepository: (actual: unknown, root: unknown) => {
-        assert.equal(actual, capability);
-        assert.equal(root, expected);
-        return borrowed;
-      },
-      inspectWorkStorageAdmission: (actual: unknown) => {
-        assert.equal(actual, borrowed);
-        const root = expected;
-        calls.push(root);
-        return { status: "available" };
-      },
-      runDoctor: (options: { cwd: unknown }) => {
-        doctorRoots.push(options.cwd);
-        return { status: "observed" };
-      },
-    });
-    assert.equal(configured.status, "observed");
-    assert.deepEqual(calls, [expected]);
-    assert.equal(resolutions, 1);
-    assert.deepEqual(doctorRoots, [expected]);
-  };
-  await verify(doctor);
-  await assert.rejects(() =>
-    verify(
-      doctor.replace(
-        /borrowCoordinatorRecoveryRepository\(\s*context\.rootCapability,\s*root,?\s*\)/u,
-        "borrowCoordinatorRecoveryRepository(context.rootCapability, executionRoot(context))",
-      ),
-    ),
-  );
-  await assert.rejects(() =>
-    verify(doctor.replace("cwd: root", "cwd: 'wrong'")),
-  );
-  let requests = 0;
-  await assert.rejects(() =>
-    runInNewContext(doctor, {
-      context: {},
-      signal: undefined,
-      value: {},
-      executionRoot: () => {
-        throw new Error("resolver_failed");
-      },
-      borrowCoordinatorRecoveryRepository: () => {
-        requests++;
-      },
-      runDoctor: () => {
-        requests++;
-      },
-      inspectWorkStorageAdmission: () => {
-        requests++;
+  for (const signal of [
+    undefined,
+    Object.create(AbortSignal.prototype),
+    accessor,
+    new Proxy(source, {
+      getPrototypeOf: () => {
+        externalReads++;
+        return AbortSignal.prototype;
       },
     }),
-  );
-  assert.equal(requests, 0);
+  ]) {
+    assert.throws(
+      () => finishDirectInitialization({ environment }, signal as AbortSignal),
+      /coordinator_execution_signal_invalid/u,
+    );
+  }
+  assert.deepEqual(observed, []);
+  assert.equal(externalReads, 0);
+  assert.deepEqual(finishDirectInitialization({ environment }, source), {
+    status: "blocked",
+    reason: "direct_initialization_not_recoverable",
+  });
+  assert.deepEqual(observed, ["root", "placement"]);
 });
 
-/**
- * 非同期doctorの結果が公開APIへ搬送される順序を検証する。
- * @responsibility Promiseを結果Objectへ展開せず、完了・拒否を待機する接続を確認する。
- * @trace PRL-IT-013
- * @precondition 公開API本体の構成式と有限PromiseをVM内で使う。
- * @stimulus doctorを保留してから正常終了又は拒否する。
- * @observation 入場照会の回数・順序と公開結果。
- * @oracle 正常終了後だけ入場照会し、拒否は成功結果へ畳まない。
- * @cleanup すべての有限Promiseを確定し待機する。外部資源は使わない。
- * @boundary 公開診断API→doctor。実Probe成立は検証しない。
- */
-test("診断APIは同じdoctorの完了を待ち、拒否時に入場照会を進めない", async () => {
-  const source = fs.readFileSync(
-    new URL("../../src/api.ts", import.meta.url),
-    "utf8",
+/** 検査した環境操作と診断先を発行時に固定し、悪い入力では参照を発行しない。 @trace PRL-IT-013 */
+test("リポジトリ環境は操作を呼ばずに確認し、発行後の差替えを採用しない", async () => {
+  const valid = readRepositoryEnvironment(
+    createObservedTestRepositoryEnvironment("fixture", {
+      isolationSettings: null,
+    }),
   );
-  const start = source.indexOf(
-    "  const root = executionRoot(context);",
-    source.indexOf("export async function diagnoseEnvironment("),
+  assert.ok(valid);
+  let externalReads = 0;
+  const intercepted = () => {
+    externalReads++;
+    throw new Error("fixture_property_executed");
+  };
+  for (const invalid of [
+    Object.defineProperty({ ...valid }, "observeRoot", { get: intercepted }),
+    new Proxy(valid, {
+      get: intercepted,
+      getOwnPropertyDescriptor: intercepted,
+    }),
+    {
+      ...valid,
+      diagnostics: {
+        get activity() {
+          return intercepted();
+        },
+        lifecycle: async () => {},
+      },
+    },
+  ]) {
+    assert.throws(
+      () => createRepositoryEnvironment(invalid),
+      /coordinator_repository_environment_invalid/u,
+    );
+  }
+  assert.equal(externalReads, 0);
+
+  const notifications: string[] = [];
+  const diagnostics = {
+    owner: "fixture",
+    async lifecycle() {
+      notifications.push(this.owner);
+    },
+    async activity() {},
+  };
+  const prototype = { observeRoot: () => "captured" };
+  const input = Object.assign(Object.create(prototype), valid, { diagnostics });
+  Reflect.deleteProperty(input, "observeRoot");
+  const captured = readRepositoryEnvironment(
+    createRepositoryEnvironment(input),
   );
-  const end = source.indexOf("\n}", start);
-  assert.ok(start > 0 && end > start);
-  const body = `(async () => {\n${source.slice(start, end)}\n})()`;
-  for (const rejected of [false, true]) {
-    let finish: (value: object) => void = () => undefined;
-    let fail: (error: Error) => void = () => undefined;
-    const pending = new Promise((resolve, reject) => {
-      finish = resolve;
-      fail = reject;
-    });
-    const events: string[] = [];
-    const borrower = { root: "original" };
-    const result = runInNewContext(body, {
-      context: {},
-      signal: undefined,
-      value: { activeIsolation: true },
-      executionRoot: () => "fixture-root",
-      borrowCoordinatorRecoveryRepository: (
-        _context: unknown,
-        root: unknown,
-      ) => {
-        assert.equal(root, "fixture-root");
-        events.push("root");
-        return borrower;
+  assert.ok(captured);
+  assert.deepEqual(notifications, []);
+  prototype.observeRoot = () => assert.fail("fixture_observer_changed");
+  input.directory = "changed";
+  diagnostics.lifecycle = async () => assert.fail("fixture_reporter_changed");
+  assert.equal(captured.directory, "fixture");
+  assert.equal(captured.observeRoot(), "captured");
+  assert.ok(captured.diagnostics);
+  await captured.diagnostics.lifecycle({});
+  assert.deepEqual(notifications, ["fixture"]);
+});
+
+/** 同一のRoot・Signal・借用参照を、公開診断の実入口で順序まで照合する。 @trace PRL-IT-013 */
+test("公開診断は同じRootのDoctor完了を待って保存先を一度照会する", async (t) => {
+  const environmentModule = await import("../../src/lifecycle/environment.ts");
+  const host = await import("../../src/lifecycle/host.ts");
+  const root = path.resolve("synthetic-diagnosis-root");
+  const otherRoot = path.resolve("synthetic-other-root");
+  const borrowed = Object.freeze({ repositoryRoot: root });
+  const controller = new AbortController();
+  const admission = Object.freeze({
+    status: "available",
+    reason: "coordinator_current_admission_available",
+    lockReleased: true,
+  });
+  // 返値の搬送だけを観測する。Doctor本体の入力環境や報告の全体は別の試験が担う。
+  const passive = {
+    diagnosticMode: "passive_preflight",
+    status: "blocked",
+  } as const satisfies Pick<DoctorReport, "diagnosticMode" | "status">;
+  const events: string[] = [];
+  let currentRoot: string | null = root;
+  let observations = 0;
+  const environment = createObservedTestRepositoryEnvironment(root, {
+    isolationSettings: null,
+    observeRoot() {
+      events.push("observe-root");
+      observations++;
+      if (currentRoot === null) return null;
+      return observations === 1 ? currentRoot : otherRoot;
+    },
+  });
+  let activeIsolation = false;
+  let doctorResult: Promise<typeof passive> = Promise.resolve(passive);
+  const hostMock = t.mock.module(
+    import.meta.resolve("../../src/lifecycle/host.ts"),
+    {
+      namedExports: {
+        ...host,
+        borrowCoordinatorRecoveryRepository(
+          actual: unknown,
+          directory: unknown,
+        ) {
+          events.push("borrow");
+          assert.equal(actual, environment);
+          assert.equal(directory, root);
+          return borrowed;
+        },
       },
-      runDoctor: (options: { cwd: string }) => {
-        assert.equal(options.cwd, "fixture-root");
-        events.push("doctor");
-        return pending;
+    },
+  );
+  const environmentMock = t.mock.module(
+    import.meta.resolve("../../src/lifecycle/environment.ts"),
+    {
+      namedExports: {
+        ...environmentModule,
+        runDoctor(options: unknown, actual: unknown, signal: unknown) {
+          events.push("doctor");
+          assert.deepEqual(options, { cwd: root, activeIsolation });
+          assert.equal(actual, environment);
+          assert.equal(signal, controller.signal);
+          return doctorResult;
+        },
+        inspectWorkStorageAdmission(actual: unknown) {
+          events.push("admission");
+          assert.equal(actual, borrowed);
+          return admission;
+        },
       },
-      inspectWorkStorageAdmission: (actual: unknown) => {
-        assert.equal(actual, borrower);
-        events.push("admission");
-        return { status: "available" };
-      },
-    });
-    assert.deepEqual(events, ["root", "doctor"]);
-    if (rejected) {
-      fail(new Error("fixture-rejection"));
-      await assert.rejects(result, /fixture-rejection/u);
-      assert.deepEqual(events, ["root", "doctor"]);
-    } else {
-      finish({ status: "observed" });
-      const report = await result;
-      assert.equal(report.status, "observed");
-      assert.deepEqual(events, ["root", "doctor", "admission"]);
+    },
+  );
+  try {
+    const { diagnoseEnvironment }: typeof import("../../src/api.ts") =
+      await import(
+        new URL("../../src/api.ts?diagnosis-admission-owner", import.meta.url)
+          .href
+      );
+    const diagnose = (request: { activeIsolation?: boolean } = {}) =>
+      diagnoseEnvironment(request, { environment }, controller.signal);
+
+    // Rootを二度読むと別の値が返る。元の値を保存照会とDoctorに共用する。
+    const defaultReport = await diagnose();
+    assert.equal(defaultReport.diagnosticMode, "passive_preflight");
+    assert.equal(defaultReport.dockerTaskRecovery, admission);
+    assert.equal(observations, 1);
+    assert.deepEqual(events, ["observe-root", "borrow", "doctor", "admission"]);
+
+    // 後続の受付照会は、同じDoctorの成功まで呼ばれない。
+    activeIsolation = true;
+    for (const reject of [false, true]) {
+      events.length = 0;
+      observations = 0;
+      let finish!: (report: typeof passive) => void;
+      let fail!: (cause: Error) => void;
+      doctorResult = new Promise((resolve, reject) => {
+        finish = resolve;
+        fail = reject;
+      });
+      const failure = Error("synthetic_doctor_rejection");
+      const pending = diagnose({ activeIsolation: true });
+      const outcome = pending.then(
+        (value) => ({ status: "fulfilled", value }) as const,
+        (cause: unknown) => ({ status: "rejected", cause }) as const,
+      );
+      try {
+        assert.equal(
+          await Promise.race([
+            outcome.then(() => "settled"),
+            timers.setImmediate("waiting"),
+          ]),
+          "waiting",
+        );
+        assert.deepEqual(events, ["observe-root", "borrow", "doctor"]);
+        if (reject) {
+          fail(failure);
+          assert.deepEqual(await outcome, {
+            status: "rejected",
+            cause: failure,
+          });
+          assert.deepEqual(events, ["observe-root", "borrow", "doctor"]);
+        } else {
+          finish(passive);
+          assert.deepEqual(await outcome, {
+            status: "fulfilled",
+            value: { ...passive, dockerTaskRecovery: admission },
+          });
+          assert.deepEqual(events, [
+            "observe-root",
+            "borrow",
+            "doctor",
+            "admission",
+          ]);
+        }
+        assert.equal(observations, 1);
+      } finally {
+        finish(passive);
+        await outcome;
+      }
     }
+
+    events.length = 0;
+    currentRoot = null;
+    await assert.rejects(diagnose(), /coordinator_execution_context_invalid/u);
+    assert.deepEqual(events, ["observe-root"]);
+  } finally {
+    environmentMock.restore();
+    hostMock.restore();
   }
+});
+
+/** 未読込みの子プロセスで、公開入口を読み込むだけではHostの所在を観測しない。 @trace PRL-IT-013 */
+test("Host Process: Coordinatorの初回読込みは隔離設定を観測しない", () => {
+  const entry = new URL("../../src/index.ts", import.meta.url).href;
+  const output = execFileSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "--eval",
+      `
+      import assert from "node:assert/strict";
+      import os from "node:os";
+      import {syncBuiltinESMExports} from "node:module";
+      let observations=0;
+      os.userInfo=()=>{observations++;throw Error("test_host_observation_forbidden")};
+      syncBuiltinESMExports();
+      const coordinator=await import(${JSON.stringify(entry)});
+      assert.equal(typeof coordinator.createRepositoryEnvironment,"function");
+      assert.equal(observations,0);
+      process.stdout.write("coordinator_loaded_without_host_observation");
+    `,
+    ],
+    { encoding: "utf8", stdio: "pipe", windowsHide: true, timeout: 10000 },
+  );
+  assert.equal(output, "coordinator_loaded_without_host_observation");
 });
 
 /**
  * @trace PRL-IT-013
- * @precondition 起動設定の実本文だけをメモリで実行し、DI初期化は有限代役にする。
- * @stimulus Desktop所在の有無と、起動後の親環境変更。
- * @observation 初期化回数と渡された共通設定・任意Desktop設定。
- * @oracle 欠測時はdesktop自体を省略し、設定は起動時に一回だけ搬送する。
- * @cleanup メモリだけ。Native・Docker・試験Fileは作成しない。
+ * @precondition Host所在の取得を禁止し、設定を明示指定できる試験用環境を用意する。
+ * @stimulus 設定なし、発行後の元設定の変更。
+ * @observation Host所在の読取り回数、設定の欠測、発行参照に結び付いた値。
+ * @oracle 暗黙観測せず、補わず、提供元の設定変更を発行済みの参照に反映しない。
+ * @cleanup メモリだけ。Docker・試験Fileは作成しない。
  */
-test("起動設定はDesktop所在を任意搬送し操作中に環境を再取得しない", () => {
-  const source = fs.readFileSync(
-    new URL("../../src/lifecycle/environment.ts", import.meta.url),
-    "utf8",
+test("Coordinatorは発行した環境の隔離設定だけを使う", (t) => {
+  const host = t.mock.method(os, "userInfo", () => {
+    throw Error("test_host_observation_forbidden");
+  });
+  const environment = createObservedTestRepositoryEnvironment("fixture", {
+    isolationSettings: null,
+  });
+  assert.throws(
+    () =>
+      getIsolationSettings(
+        readRepositoryEnvironment(environment)?.isolationSettings,
+      ),
+    /isolation_settings_unavailable/u,
   );
-  const start = source.indexOf("const isolationSettings =");
-  const reader = source.indexOf("export function getIsolationSettings(", start);
-  const end = source.indexOf("\n}", reader);
-  assert.ok(start >= 0 && reader > start && end > reader);
-  const body = stripTypeScriptTypes(source.slice(start, end + 2)).replace(
-    "export function",
-    "function",
-  );
-  for (const local of [undefined, "C:\\Users\\fixture\\AppData\\Local"]) {
-    const env = { SystemRoot: "C:\\Windows", LOCALAPPDATA: local };
-    let calls = 0;
-    let supplied: unknown;
-    const settings = {};
-    const get = runInNewContext(`${body};getIsolationSettings`, {
-      process: { env },
-      os: { userInfo: () => ({ homedir: "C:\\Users\\fixture" }) },
-      initializeIsolation: (input: unknown) => {
-        calls++;
-        supplied = input;
-        return settings;
-      },
-    }) as () => unknown;
-    const expected = {
-      windowsDirectory: "C:\\Windows",
-      userHomeDirectory: "C:\\Users\\fixture",
-      ...(local ? { desktop: { userDataDirectory: local } } : {}),
+  const windows = process.platform === "win32";
+  if (windows || process.platform === "linux") {
+    const original = windows ? "C:\\Users\\fixture" : "/home/fixture";
+    const desktop = { userDataDirectory: "C:\\Users\\fixture\\AppData\\Local" };
+    const supplied = {
+      userHomeDirectory: original,
+      ...(windows && { windowsDirectory: "C:\\Windows", desktop }),
     };
-    assert.deepEqual(JSON.parse(JSON.stringify(supplied)), expected);
-    env.LOCALAPPDATA = "Z:\\changed";
-    assert.equal(get(), settings);
-    assert.equal(get(), settings);
-    assert.equal(calls, 1);
-    assert.deepEqual(JSON.parse(JSON.stringify(supplied)), expected);
+    const configured = createObservedTestRepositoryEnvironment("fixture", {
+      isolationSettings: supplied,
+    });
+    supplied.userHomeDirectory = "changed";
+    desktop.userDataDirectory = "changed";
+    const settings = getIsolationSettings(
+      readRepositoryEnvironment(configured)?.isolationSettings,
+    );
+    assert.equal(settings.userHomeDirectory, original);
+    assert.equal(
+      settings.desktop?.userDataDirectory,
+      windows ? "C:\\Users\\fixture\\AppData\\Local" : undefined,
+    );
+    assert.equal(Object.isFrozen(settings), true);
   }
+  assert.equal(host.mock.callCount(), 0);
 });

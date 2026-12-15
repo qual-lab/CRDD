@@ -9,8 +9,13 @@
  * @boundary N/A: Process内の値だけを扱い外部資源を作らない。
  */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import * as adapterPublicApi from "../../../src/index.ts";
+import {
+  getModelCatalog,
+  resolveModelSelection,
+} from "../../../src/catalog/resolve.ts";
 
 /** 試験用抽出を製品入口から分離し、importでEffectを起こさない。
  * @trace RCM-IT-005
@@ -43,11 +48,6 @@ test("試験用抽出入口は通常Rootと製品Sourceから分離する", asyn
     );
 });
 
-import {
-  getModelCatalog,
-  resolveModelSelection,
-} from "../../../src/catalog/resolve.ts";
-
 /**
  * 技術カタログの対応組だけを補正なしで解決する。
  * @responsibility 用途・Effortとaliasの意味、同一カタログの相関を検証する。
@@ -61,7 +61,18 @@ import {
  */
 test("技術選定は確認済みの用途とEffortだけを解決しaliasを維持する", () => {
   const snapshot = getModelCatalog();
-  assert.match(snapshot.identity, /^[a-f0-9]{64}$/u);
+  assert.deepEqual(Object.keys(snapshot.catalog), ["models"]);
+  const hash = (catalog: object) =>
+    createHash("sha256").update(JSON.stringify(catalog), "utf8").digest("hex");
+  assert.equal(snapshot.identity, hash({ models: snapshot.catalog.models }));
+  assert.notEqual(
+    snapshot.identity,
+    hash({
+      contract: "crdd/ai-model-catalog",
+      contractRevision: 1,
+      models: snapshot.catalog.models,
+    }),
+  );
   assert.ok(Object.isFrozen(snapshot));
   assert.ok(Object.isFrozen(snapshot.catalog));
   assert.ok(Object.isFrozen(snapshot.catalog.models));
@@ -74,6 +85,7 @@ test("技術選定は確認済みの用途とEffortだけを解決しaliasを維
       supportedEfforts: ["low", "medium", "high"],
       supportedPurposes: ["advice", "task"],
       compatibilityReason: null,
+      executionFeatures: ["codex_code_mode"],
     },
     {
       provider: "claude",
@@ -82,6 +94,7 @@ test("技術選定は確認済みの用途とEffortだけを解決しaliasを維
       supportedEfforts: ["low", "medium", "high"],
       supportedPurposes: ["advice", "task"],
       compatibilityReason: null,
+      executionFeatures: [],
     },
     {
       provider: "codex",
@@ -90,6 +103,7 @@ test("技術選定は確認済みの用途とEffortだけを解決しaliasを維
       supportedEfforts: ["low", "medium", "high"],
       supportedPurposes: ["advice"],
       compatibilityReason: "gpt_5_6_task_not_verified_in_current_runtime",
+      executionFeatures: [],
     },
     {
       provider: "codex",
@@ -98,6 +112,7 @@ test("技術選定は確認済みの用途とEffortだけを解決しaliasを維
       supportedEfforts: ["low", "medium", "high"],
       supportedPurposes: ["task"],
       compatibilityReason: null,
+      executionFeatures: [],
     },
     {
       provider: "claude",
@@ -106,6 +121,7 @@ test("技術選定は確認済みの用途とEffortだけを解決しaliasを維
       supportedEfforts: ["low", "medium", "high"],
       supportedPurposes: ["advice", "task"],
       compatibilityReason: null,
+      executionFeatures: [],
     },
   ]);
   for (const model of snapshot.catalog.models) {

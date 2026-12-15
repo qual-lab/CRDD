@@ -2,7 +2,7 @@
 
 状態: v0.22.0更新候補（公開済みの基準版: v0.21.0）
 担当責任者: Qual-Lab
-最終更新日: 2026-10-12
+最終更新日: 2026-12-15
 
 本書は個別IA定義を横断し、利用者が別の対象として見分けるものと、その関係を示す。実装Classや保存表の一覧ではない。
 
@@ -75,7 +75,7 @@
 | [IA-000014](Definitions/IA-000014/ia_definition.md) | 適用 | 「受け渡す情報・Task・結果・帰還」のObject群（仕事用情報一式（Context Package）、情報源参照（Source Reference）、選択理由（Selection Reason）、作業（Task）ほか）と関係図を横断確認 |
 | [IA-000015](Definitions/IA-000015/ia_definition.md) | 適用 | 「準拠・改ざん有無・配布者・導入判断の基準」のObject群（準拠（Conformance）、完全性（Integrity）、配布者（Publisher）、導入判断の基準ほか）と関係図を横断確認 |
 | [IA-000016](Definitions/IA-000016/ia_definition.md) | 適用 | 「変更・指摘・是正・試験・品質」のObject群（ロードマップ項目（Roadmap Item）、変更（Change）、変更ファイル（Changed File）、改訂版（Revision）ほか）と関係図を横断確認 |
-| [IA-000017](Definitions/IA-000017/ia_definition.md) | 適用 | 「外部送信先・目的・分類・同意・候補」のObject群（送信先（Destination）、目的（Purpose）、情報分類（Information Classification）、同意（Consent）ほか）と関係図を横断確認 |
+| [IA-000017](Definitions/IA-000017/ia_definition.md) | 適用 | 「外部送信先・目的・分類・許可・候補」のObject群（送信先（Destination）、目的（Purpose）、情報分類（Information Classification）、送信許可（Human Authorization）ほか）と関係図を横断確認 |
 | [IA-000018](Definitions/IA-000018/ia_definition.md) | 適用 | 「物語・構造・図・引き渡す意図」のObject群（物語（Narrative）、構造化した詳細（Structured Detail）、図（Diagram）、図の要素（Diagram Element）ほか）と関係図を横断確認 |
 | [IA-000019](Definitions/IA-000019/ia_definition.md) | 適用 | 「公式素材・由来・権利・用途」のObject群（素材（Asset）、由来（Provenance）、権利確認（Rights Statement）、許可用途（Allowed Use）ほか）と関係図を横断確認 |
 | [IA-000020](Definitions/IA-000020/ia_definition.md) | 適用 | 「実行基盤の故障箇所と利用可能範囲」のObject群（実行基盤、境界、故障、利用可能能力ほか）と関係図を横断確認 |

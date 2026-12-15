@@ -4,29 +4,36 @@
  * @responsibility RuntimeRecordを中心とする実装、型および境界を同じModuleで所有する。
  * @trace ARCH-000008
  */
-import { type ChildProcess, spawn } from "node:child_process";
+import {
+  type ChildProcess,
+  spawn,
+  type SpawnOptions,
+} from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  getRepositoryFromWorkingDirectory,
-  resolveVerifiedRepositoryRoot,
-} from "@qual-lab/crdd-version-control";
 import { recoverExecution } from "../../../src/api.ts";
 import {
   createDoctorIsolationOperation,
-  getIsolationSettings,
   isSupportedNodeRuntime,
   MINIMUM_COORDINATOR_NODE_VERSION,
 } from "../../../src/lifecycle/environment.ts";
-import { createDynamicFakeProviderRecoverableResidue } from "../../support/probe-verification.ts";
+import { createSimulatedProviderRecoverableResidue } from "../../support/probe-verification.ts";
 import {
   displayVerificationRecording,
   runRecordedVerification,
 } from "../../support/verification-result-record.ts";
-import { verifyDynamicFakeProviderCancellation } from "./verify-dynamic-fake-provider-cancellation.ts";
-import { verifyDynamicFakeProviderFailures } from "./verify-dynamic-fake-provider-failures.ts";
+import { verifySimulatedProviderCancellation } from "./verify-simulated-provider-cancellation.ts";
+import { verifySimulatedProviderFailures } from "./verify-simulated-provider-failures.ts";
+import {
+  getTestRepositoryFromWorkingDirectory,
+  resolveTestRepositoryRoot,
+} from "../../support/git-repository.ts";
+import {
+  requireTestIsolationSettings,
+  testEnvironmentOf,
+} from "../../support/repository-environment.ts";
 
 export const RECOVERY_MATRIX_CONTRACT =
   "crdd-coordinator/signed-recovery-matrix-verification";
@@ -35,7 +42,7 @@ export const RECOVERY_MATRIX_CONTRACT_REVISION = 3;
 const INTERNAL_CHILD_ARGUMENT = "--internal-parent-loss-child";
 const INTERNAL_CLEANUP_UNKNOWN_CHILD_ARGUMENT =
   "--internal-cleanup-unknown-child";
-const CHILD_READY_CONTRACT =
+export const CHILD_READY_CONTRACT =
   "crdd-coordinator/signed-recovery-matrix-parent-loss-child";
 const CHILD_READY_TIMEOUT_MS = 60_000;
 const CHILD_EXIT_TIMEOUT_MS = 10_000;
@@ -145,9 +152,9 @@ function recoveryCompleted(result: RuntimeRecord | null) {
  *
  * @responsibility 回復 Matrix Child Environmentの構築入力、生成結果、不正入力の拒否境界を所有する。
  * @trace ARCH-000008
- * @input N/A: 実行時引数を受け取らない。
+ * @input OSの種別と、Hostの所在・種類を読取る操作。既定は実Hostの読取り。
  * @returns NodeJS.ProcessEnv | nullを返す。
- * @precondition 「N/A: 実行時引数を受け取らない。」がcreateRecoveryMatrixChildEnvironmentの入力契約を満たす。
+ * @precondition 所在を観測できない場合に代替の所在を使わない。
  * @postcondition createRecoveryMatrixChildEnvironmentの責務を完了した結果だけを返す。
  * @effect 既存オンメモリ設定とNode.jsのユーザー所在・Directory実体を読む。Native・Process起動・書込みは行わない。
  * @failure createRecoveryMatrixChildEnvironmentは入力不正または下位処理の失敗を呼出し側へ返す。
@@ -156,15 +163,30 @@ function recoveryCompleted(result: RuntimeRecord | null) {
  * @security 固定Node子だけの環境を明示し、親PATH・Proxy・任意Node設定を搬送しない。coverageとWindowsのHost情報補完を空文字で抑止する。
  * @concurrency N/A: createRecoveryMatrixChildEnvironmentは共有非同期状態を持たない同期処理である。
  */
-function createRecoveryMatrixChildEnvironment(): NodeJS.ProcessEnv | null {
-  if (process.platform !== "win32") return null;
+export function createRecoveryMatrixChildEnvironment(
+  platform: NodeJS.Platform = process.platform,
+  observe: Readonly<{
+    windowsDirectory: () => string | undefined;
+    homeDirectory: () => string;
+    realpath: (directory: string) => string;
+    kind: (
+      directory: string,
+    ) => Pick<fs.Stats, "isDirectory" | "isSymbolicLink">;
+  }> = {
+    windowsDirectory: () => requireTestIsolationSettings().windowsDirectory,
+    homeDirectory: () => os.userInfo().homedir,
+    realpath: (directory) => fs.realpathSync.native(directory),
+    kind: (directory) => fs.lstatSync(directory),
+  },
+): NodeJS.ProcessEnv | null {
+  if (platform !== "win32") return null;
   try {
-    const { windowsDirectory } = getIsolationSettings();
-    const profile = fs.realpathSync.native(os.userInfo().homedir);
-    const temporary = fs.realpathSync.native(
-      path.join(profile, "AppData", "Local", "Temp"),
+    const windowsDirectory = observe.windowsDirectory();
+    const profile = observe.realpath(observe.homeDirectory());
+    const temporary = observe.realpath(
+      path.win32.join(profile, "AppData", "Local", "Temp"),
     );
-    const metadata = fs.lstatSync(temporary);
+    const metadata = observe.kind(temporary);
     if (
       !metadata.isDirectory() ||
       metadata.isSymbolicLink() ||
@@ -197,7 +219,7 @@ function createRecoveryMatrixChildEnvironment(): NodeJS.ProcessEnv | null {
  *
  * @responsibility For Child Readyの待機条件、完了観測、Timeout境界を所有する。
  * @trace ARCH-000008
- * @input child: ChildProcess
+ * @input child: 元の子プロセス、timeoutMs: 準備応答を待つ期限。
  * @returns Promise<RuntimeRecord>を返す。
  * @precondition 「child: ChildProcess」がwaitForChildReadyの入力契約を満たす。
  * @postcondition waitForChildReadyの責務を完了した結果だけを返す。
@@ -208,7 +230,10 @@ function createRecoveryMatrixChildEnvironment(): NodeJS.ProcessEnv | null {
  * @security N/A: waitForChildReadyはAuthority、秘密値または信頼判断を扱わない。
  * @concurrency waitForChildReadyは非同期完了と失敗を一つの呼出しLifecycleへ収束させる。
  */
-function waitForChildReady(child: ChildProcess): Promise<RuntimeRecord> {
+function waitForChildReady(
+  child: ChildProcess,
+  timeoutMs: number,
+): Promise<RuntimeRecord> {
   return new Promise((resolve, reject) => {
     let output = "";
     let settled = false;
@@ -217,7 +242,7 @@ function waitForChildReady(child: ChildProcess): Promise<RuntimeRecord> {
       settled = true;
       cleanup();
       reject(new Error("signed_recovery_matrix_parent_child_timeout"));
-    }, CHILD_READY_TIMEOUT_MS);
+    }, timeoutMs);
     child.stdout?.setEncoding("utf8");
     const onData = (chunk: string) => {
       if (settled) return;
@@ -262,17 +287,20 @@ function waitForChildReady(child: ChildProcess): Promise<RuntimeRecord> {
  * spawn直後から監視した元子のcloseを、既存10秒枠で確認する。
  * @responsibility close観測と待機Timeoutを区別し、待機timerを必ず解除する。
  * @trace ARCH-000008
- * @input closed: 元子のcloseだけで完了するPromise。
+ * @input closed: 元子のcloseだけで完了するPromise、timeoutMs: 終了確認を待つ期限。
  * @returns close確認はtrue、時間切れはfalse。
  * @invariant exitCode・停止要求受理をclose確認へ読み替えない。
  * @effect Process操作なし。観測待機だけ。
  */
-function waitForChildClose(closed: Promise<void>): Promise<boolean> {
+function waitForChildClose(
+  closed: Promise<void>,
+  timeoutMs: number,
+): Promise<boolean> {
   let timer: NodeJS.Timeout | undefined;
   return Promise.race([
     closed.then(() => true),
     new Promise<boolean>((resolve) => {
-      timer = setTimeout(() => resolve(false), CHILD_EXIT_TIMEOUT_MS);
+      timer = setTimeout(() => resolve(false), timeoutMs);
     }),
   ]).finally(() => {
     if (timer) clearTimeout(timer);
@@ -289,6 +317,7 @@ function waitForChildClose(closed: Promise<void>): Promise<boolean> {
 async function finishFailedChild(
   child: ChildProcess,
   closed: Promise<void>,
+  closeTimeoutMs: number,
   error: unknown,
   recoveryId: string | null,
   stopRequested = false,
@@ -320,20 +349,70 @@ async function finishFailedChild(
     }
   }
   failure.childProcessTerminationObserved =
-    terminationObserved ?? (await waitForChildClose(closed));
+    terminationObserved ?? (await waitForChildClose(closed, closeTimeoutMs));
   if (!failure.childProcessTerminationObserved)
     failure.childProcessStopFailure ??= "close_unconfirmed";
   return failure;
 }
 
 /**
+ * 固定回復検証の子起動・終了監視と、回復要求の手渡しに使う操作。
+ * @trace ARCH-000008
+ * @boundary 手動検証とその結合試験のみ。通常のTaskやCLI入力では上書きしない。
+ */
+type RecoveryMatrixChildOperations = Readonly<{
+  readEnvironment: () => NodeJS.ProcessEnv | null;
+  startChild: (
+    executable: string,
+    args: readonly string[],
+    options: SpawnOptions,
+  ) => ChildProcess;
+  recover: (
+    recoveryId: string,
+    signal: AbortSignal,
+  ) => Promise<RuntimeRecord | null>;
+  readyTimeoutMs: number;
+  closeTimeoutMs: number;
+}>;
+
+/** 現在のリポジトリの所在を確認し、同じ回復参照だけで再入場する。 @trace ARCH-000008 */
+export async function recoverMatrixTarget(
+  recoveryId: string,
+  signal: AbortSignal,
+) {
+  const location = getTestRepositoryFromWorkingDirectory(process.cwd());
+  if (
+    location.status !== "completed" ||
+    !resolveTestRepositoryRoot(location.capability)
+  )
+    throw new RecoveryMatrixFailure(
+      "repository_identity_unavailable",
+      recoveryId,
+    );
+  return recoverExecution(
+    { recoveryId },
+    { environment: testEnvironmentOf(location.capability) },
+    signal,
+  );
+}
+
+const recoveryMatrixChildOperations: RecoveryMatrixChildOperations =
+  Object.freeze({
+    readEnvironment: () => createRecoveryMatrixChildEnvironment(),
+    startChild: spawn,
+    recover: recoverMatrixTarget,
+    readyTimeoutMs: CHILD_READY_TIMEOUT_MS,
+    closeTimeoutMs: CHILD_EXIT_TIMEOUT_MS,
+  });
+
+/**
  * Parent Loss Then Recoverを検証する。
  *
  * @responsibility Parent Loss Then Recoverの検証根拠、成立条件、観測不能時の拒否境界を所有する。
  * @trace ARCH-000008
- * @input N/A: 実行時引数を受け取らない。
+ * @input operations: 子の生成・回復要求・待機期限の接続。既定は実際の手動検証。
  * @returns verifyParentLossThenRecoverの計算結果を返す。
- * @precondition 「N/A: 実行時引数を受け取らない。」がverifyParentLossThenRecoverの入力契約を満たす。
+ * @precondition 選択した試験リポジトリと固定の子モードを使う。
  * @postcondition verifyParentLossThenRecoverの責務を完了した結果だけを返す。
  * @effect verifyParentLossThenRecoverは外部ProcessまたはRuntime境界の操作を呼び出す。
  * @failure verifyParentLossThenRecoverは入力不正または下位処理の失敗を呼出し側へ返す。
@@ -342,11 +421,13 @@ async function finishFailedChild(
  * @security N/A: verifyParentLossThenRecoverはAuthority、秘密値または信頼判断を扱わない。
  * @concurrency verifyParentLossThenRecoverは非同期完了と失敗を一つの呼出しLifecycleへ収束させる。
  */
-async function verifyParentLossThenRecover() {
-  const childEnvironment = createRecoveryMatrixChildEnvironment();
+export async function verifyParentLossThenRecover(
+  operations: RecoveryMatrixChildOperations = recoveryMatrixChildOperations,
+) {
+  const childEnvironment = operations.readEnvironment();
   if (!childEnvironment)
     throw new Error("signed_recovery_matrix_child_environment_unavailable");
-  const child: ChildProcess = spawn(
+  const child = operations.startChild(
     process.execPath,
     [fileURLToPath(import.meta.url), INTERNAL_CHILD_ARGUMENT],
     {
@@ -373,7 +454,7 @@ async function verifyParentLossThenRecover() {
   child.once("close", onClose);
   child.on("error", onError);
   try {
-    const ready = await waitForChildReady(child);
+    const ready = await waitForChildReady(child, operations.readyTimeoutMs);
     if (
       ready.contract !== CHILD_READY_CONTRACT ||
       ready.status !== "ready" ||
@@ -404,28 +485,17 @@ async function verifyParentLossThenRecover() {
         "signed_recovery_matrix_parent_child_kill_failed",
         recoveryId,
       );
-    terminationObserved = await waitForChildClose(parentClosed);
+    terminationObserved = await waitForChildClose(
+      parentClosed,
+      operations.closeTimeoutMs,
+    );
     if (!terminationObserved || child.signalCode !== "SIGKILL")
       throw new RecoveryMatrixFailure(
         "signed_recovery_matrix_parent_child_exit_unconfirmed",
         recoveryId,
       );
-    const location = getRepositoryFromWorkingDirectory(process.cwd());
-    if (location.status !== "completed")
-      throw new RecoveryMatrixFailure(
-        "repository_identity_unavailable",
-        recoveryId,
-      );
-    const repository = location.capability,
-      root = resolveVerifiedRepositoryRoot(repository);
-    if (!root)
-      throw new RecoveryMatrixFailure(
-        "repository_identity_unavailable",
-        recoveryId,
-      );
-    const recovered = await recoverExecution(
-      { recoveryId },
-      { rootCapability: repository },
+    const recovered = await operations.recover(
+      recoveryId,
       new AbortController().signal,
     );
     if (!recoveryCompleted(recovered))
@@ -445,6 +515,7 @@ async function verifyParentLossThenRecover() {
     throw await finishFailedChild(
       child,
       parentClosed,
+      operations.closeTimeoutMs,
       error,
       recoveryId,
       stopRequested,
@@ -461,9 +532,9 @@ async function verifyParentLossThenRecover() {
  *
  * @responsibility 清掃 Unknown Then Recoverの検証根拠、成立条件、観測不能時の拒否境界を所有する。
  * @trace ARCH-000008
- * @input N/A: 実行時引数を受け取らない。
+ * @input operations: 子の生成・回復要求・待機期限の接続。既定は実際の手動検証。
  * @returns verifyCleanupUnknownThenRecoverの計算結果を返す。
- * @precondition 「N/A: 実行時引数を受け取らない。」がverifyCleanupUnknownThenRecoverの入力契約を満たす。
+ * @precondition 選択した試験リポジトリと固定の子モードを使う。
  * @postcondition verifyCleanupUnknownThenRecoverの責務を完了した結果だけを返す。
  * @effect verifyCleanupUnknownThenRecoverは外部ProcessまたはRuntime境界の操作を呼び出す。
  * @failure verifyCleanupUnknownThenRecoverは入力不正または下位処理の失敗を呼出し側へ返す。
@@ -472,13 +543,15 @@ async function verifyParentLossThenRecover() {
  * @security N/A: verifyCleanupUnknownThenRecoverはAuthority、秘密値または信頼判断を扱わない。
  * @concurrency verifyCleanupUnknownThenRecoverは非同期完了と失敗を一つの呼出しLifecycleへ収束させる。
  */
-async function verifyCleanupUnknownThenRecover() {
-  const childEnvironment = createRecoveryMatrixChildEnvironment();
+export async function verifyCleanupUnknownThenRecover(
+  operations: RecoveryMatrixChildOperations = recoveryMatrixChildOperations,
+) {
+  const childEnvironment = operations.readEnvironment();
   if (!childEnvironment)
     throw new RecoveryMatrixFailure(
       "signed_recovery_matrix_child_environment_unavailable",
     );
-  const child: ChildProcess = spawn(
+  const child = operations.startChild(
     process.execPath,
     [fileURLToPath(import.meta.url), INTERNAL_CLEANUP_UNKNOWN_CHILD_ARGUMENT],
     {
@@ -503,7 +576,7 @@ async function verifyCleanupUnknownThenRecover() {
   child.once("close", onClose);
   child.on("error", onError);
   try {
-    const ready = await waitForChildReady(child);
+    const ready = await waitForChildReady(child, operations.readyTimeoutMs);
     if (
       ready.contract !== CHILD_READY_CONTRACT ||
       ready.status !== "ready" ||
@@ -514,27 +587,13 @@ async function verifyCleanupUnknownThenRecover() {
         "signed_recovery_matrix_cleanup_child_contract_invalid",
       );
     recoveryId = ready.recoveryId;
-    if (!(await waitForChildClose(parentClosed)))
+    if (!(await waitForChildClose(parentClosed, operations.closeTimeoutMs)))
       throw new RecoveryMatrixFailure(
         "signed_recovery_matrix_cleanup_child_exit_unconfirmed",
         recoveryId,
       );
-    const location = getRepositoryFromWorkingDirectory(process.cwd());
-    if (location.status !== "completed")
-      throw new RecoveryMatrixFailure(
-        "repository_identity_unavailable",
-        recoveryId,
-      );
-    const repository = location.capability,
-      root = resolveVerifiedRepositoryRoot(repository);
-    if (!root)
-      throw new RecoveryMatrixFailure(
-        "repository_identity_unavailable",
-        recoveryId,
-      );
-    const recovered = await recoverExecution(
-      { recoveryId },
-      { rootCapability: repository },
+    const recovered = await operations.recover(
+      recoveryId,
       new AbortController().signal,
     );
     if (!recoveryCompleted(recovered))
@@ -556,6 +615,7 @@ async function verifyCleanupUnknownThenRecover() {
     throw await finishFailedChild(
       child,
       parentClosed,
+      operations.closeTimeoutMs,
       error,
       recoveryId,
       false,
@@ -567,64 +627,146 @@ async function verifyCleanupUnknownThenRecover() {
   }
 }
 
+/** 回復検証の子が観測用に作る試験資源。 @trace ARCH-000008 */
+type RecoveryMatrixResidue = Readonly<{
+  status: "ready" | "blocked";
+  reason: string;
+  recoveryId: string | null;
+  operationRoot: string;
+  manualRecoveryRequired: boolean;
+}>;
+
+/** 同じリポジトリから検証用のHostを開き、回復対象を一件作る。 @trace ARCH-000008 */
+export function createRecoveryMatrixResidue(): RecoveryMatrixResidue {
+  const location = getTestRepositoryFromWorkingDirectory(process.cwd());
+  if (
+    location.status !== "completed" ||
+    !resolveTestRepositoryRoot(location.capability)
+  )
+    throw Error("repository_identity_unavailable");
+  const owned = createDoctorIsolationOperation(
+    testEnvironmentOf(location.capability),
+  );
+  const residue = createSimulatedProviderRecoverableResidue(owned);
+  return {
+    status: residue.status,
+    reason: residue.reason,
+    recoveryId: residue.recoveryId,
+    operationRoot: owned.root,
+    manualRecoveryRequired: residue.manualRecoveryRequired,
+  };
+}
+
+const recoveryMatrixResidueOperations = Object.freeze({
+  readNodeVersion: () => process.versions.node,
+  createResidue: createRecoveryMatrixResidue,
+  write: (line: string) => process.stdout.write(line),
+  setExitCode: (code: number) => {
+    process.exitCode = code;
+  },
+  waitForStop: () => {
+    setInterval(() => undefined, 1_000);
+    return new Promise<never>(() => undefined);
+  },
+});
+
 /**
- * Internal Residue Childを実行する。
+ * 既存の回復対象を残し、必要なモードだけ親の停止要求を待つ。
  *
  * @responsibility Internal Residue Childの実行条件、Effect範囲、終了結果の境界を所有する。
  * @trace ARCH-000008
- * @input shouldWaitForTermination: boolean
- * @returns runInternalResidueChildの計算結果を返す。
- * @precondition 「shouldWaitForTermination: boolean」がrunInternalResidueChildの入力契約を満たす。
- * @postcondition runInternalResidueChildの責務を完了した結果だけを返す。
- * @effect runInternalResidueChildは外部ProcessまたはRuntime境界の操作を呼び出す。
- * @failure N/A: runInternalResidueChildは独自の失敗分岐を所有しない。
- * @invariant runInternalResidueChildは宣言した境界以外へEffectを拡張しない。
+ * @input shouldWaitForTermination: 準備応答後に元の子を停止するモードか、operations: 検証用資源作成・結果出力・終了待機。
+ * @returns 出力を発行して終わるか、停止要求を待つ。
+ * @precondition 対応するNodeと試験用リポジトリ。公開CLIからは固定の二モードだけ。
+ * @postcondition 未対応Nodeは資源を作らず、資源準備の失敗は停止待機へ進まない。
+ * @effect 対応Nodeだけで検証用資源を作り、既存の子応答を出力する。
+ * @failure Node拒否と資源準備の失敗は終了値2にする。
+ * @invariant 同じ回復参照と手動回復の要否を子応答へ渡す。
  * @boundary 外部ProcessまたはTransportとProcess内処理の境界。
- * @security N/A: runInternalResidueChildはAuthority、秘密値または信頼判断を扱わない。
- * @concurrency runInternalResidueChildは非同期完了と失敗を一つの呼出しLifecycleへ収束させる。
+ * @security 通常Taskの入力からは呼ばれず、検証資源以外を操作しない。
+ * @concurrency 準備応答の後だけ、親が元の子を停止するモードで待機する。
  */
-async function runInternalResidueChild(shouldWaitForTermination: boolean) {
-  if (!isSupportedNodeRuntime(process.versions.node)) {
-    process.stdout.write(
+export async function runRecoveryMatrixResidueChild(
+  shouldWaitForTermination: boolean,
+  operations: Readonly<{
+    readNodeVersion: () => string;
+    createResidue: () => RecoveryMatrixResidue;
+    write: (line: string) => void;
+    setExitCode: (code: number) => void;
+    waitForStop: () => Promise<never>;
+  }> = recoveryMatrixResidueOperations,
+) {
+  if (!isSupportedNodeRuntime(operations.readNodeVersion())) {
+    operations.write(
       `${JSON.stringify({ contract: CHILD_READY_CONTRACT, status: "blocked", reason: "signed_recovery_matrix_node_version_unsupported" })}\n`,
     );
-    process.exitCode = 2;
+    operations.setExitCode(2);
     return;
   }
-  const location = getRepositoryFromWorkingDirectory(process.cwd());
-  if (location.status !== "completed")
-    throw Error("repository_identity_unavailable");
-  const repository = location.capability,
-    root = resolveVerifiedRepositoryRoot(repository);
-  if (!root) throw Error("repository_identity_unavailable");
-  const owned = createDoctorIsolationOperation(repository);
-  const residue = createDynamicFakeProviderRecoverableResidue(owned);
-  process.stdout.write(
+  const residue = operations.createResidue();
+  operations.write(
     `${JSON.stringify({
       contract: CHILD_READY_CONTRACT,
       status: residue.status,
       reason: residue.reason,
       recoveryId: residue.recoveryId,
-      operationRoot: owned.root,
+      operationRoot: residue.operationRoot,
       manualRecoveryRequired: residue.manualRecoveryRequired,
     })}\n`,
   );
   if (residue.status !== "ready") {
-    process.exitCode = 2;
+    operations.setExitCode(2);
     return;
   }
-  if (shouldWaitForTermination) {
-    setInterval(() => undefined, 1_000);
-    await new Promise<never>(() => undefined);
-  }
+  if (shouldWaitForTermination) await operations.waitForStop();
 }
+
+/** 固定Workerのシナリオから全体の報告に渡す確認値。 @trace ARCH-000008 */
+type RecoveryMatrixScenarioReport = Readonly<{
+  status: string;
+  reason: string;
+  cleanup: "confirmed" | "unconfirmed" | "not_required_or_confirmed";
+  residualOperationDirectory: boolean;
+}>;
+
+/** 取消の失敗判定を保持し、次のシナリオを起動しないための報告。 @trace ARCH-000008 */
+type RecoveryMatrixCancellationReport =
+  | (RecoveryMatrixScenarioReport & Readonly<{ status: "verified" }>)
+  | Readonly<{
+      status: "blocked";
+      reason: string;
+      recoveryId: string | null;
+      manualRecoveryRequired: boolean;
+    }>;
+
+/** 手動の回復検証を構成する固定の四工程。CLIには公開しない。 @trace ARCH-000008 */
+type RecoveryMatrixPhases = Readonly<{
+  readNodeVersion: () => string;
+  verifyFailures: () => Promise<
+    Readonly<{
+      scenarios: readonly (RecoveryMatrixScenarioReport &
+        Readonly<{ scenario: string }>)[];
+    }>
+  >;
+  verifyCancellation: () => Promise<RecoveryMatrixCancellationReport>;
+  verifyCleanup: () => Promise<RuntimeRecord>;
+  verifyParentLoss: () => Promise<RuntimeRecord>;
+}>;
+
+const recoveryMatrixPhases: RecoveryMatrixPhases = Object.freeze({
+  readNodeVersion: () => process.versions.node,
+  verifyFailures: verifySimulatedProviderFailures,
+  verifyCancellation: verifySimulatedProviderCancellation,
+  verifyCleanup: verifyCleanupUnknownThenRecover,
+  verifyParentLoss: verifyParentLossThenRecover,
+});
 
 /**
  * 固定Worker回復Matrixを実行する。
  *
  * @responsibility 固定Worker回復Matrixの実行条件、Effect範囲、終了結果の境界を所有する。
  * @trace ARCH-000008
- * @input N/A: 実行時引数を受け取らない。
+ * @input phases: 検証する固定シナリオの接続。通常のCLI引数をシナリオとして受け付けない。
  * @returns 固定シナリオの結果。回収不明では元の回復参照を保持する。
  * @precondition 対応するNodeと、手順書で許可した試験環境を使う。
  * @postcondition 各シナリオの終了と回収が確認できた場合だけ完了を返す。
@@ -635,11 +777,13 @@ async function runInternalResidueChild(shouldWaitForTermination: boolean) {
  * @security Provider資格・外部送信・APIキーへの切替を使わない。
  * @concurrency 子プロセスの終了を確認し、不明なら後続の回復を発行しない。
  */
-export async function runRecoveryMatrixVerification() {
-  if (!isSupportedNodeRuntime(process.versions.node))
+export async function runRecoveryMatrixVerification(
+  phases: RecoveryMatrixPhases = recoveryMatrixPhases,
+) {
+  if (!isSupportedNodeRuntime(phases.readNodeVersion()))
     return blocked("signed_recovery_matrix_node_version_unsupported");
   try {
-    const failures = await verifyDynamicFakeProviderFailures();
+    const failures = await phases.verifyFailures();
     const failureScenarios = failures.scenarios.map((scenario) => ({
       scenario: scenario.scenario,
       status: scenario.status,
@@ -647,9 +791,14 @@ export async function runRecoveryMatrixVerification() {
       cleanup: scenario.cleanup,
       residualOperationDirectory: scenario.residualOperationDirectory,
     }));
-    const cancellation = await verifyDynamicFakeProviderCancellation();
-    const cleanupUnknown = await verifyCleanupUnknownThenRecover();
-    const parentLoss = await verifyParentLossThenRecover();
+    const cancellation = await phases.verifyCancellation();
+    if (cancellation.status === "blocked")
+      return blocked(cancellation.reason, {
+        recoveryId: cancellation.recoveryId,
+        manualRecoveryRequired: cancellation.manualRecoveryRequired,
+      });
+    const cleanupUnknown = await phases.verifyCleanup();
+    const parentLoss = await phases.verifyParentLoss();
     return Object.freeze({
       contract: RECOVERY_MATRIX_CONTRACT,
       contractRevision: RECOVERY_MATRIX_CONTRACT_REVISION,
@@ -763,14 +912,14 @@ export function describeRecoveryMatrixContract() {
 async function main() {
   const args = process.argv.slice(2);
   if (args.length === 1 && args[0] === INTERNAL_CHILD_ARGUMENT) {
-    await runInternalResidueChild(true);
+    await runRecoveryMatrixResidueChild(true);
     return;
   }
   if (
     args.length === 1 &&
     args[0] === INTERNAL_CLEANUP_UNKNOWN_CHILD_ARGUMENT
   ) {
-    await runInternalResidueChild(false);
+    await runRecoveryMatrixResidueChild(false);
     return;
   }
   if (args.length !== 0)

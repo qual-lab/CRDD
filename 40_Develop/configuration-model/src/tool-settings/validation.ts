@@ -53,7 +53,7 @@ export function readSettingsRecord(
  * @security 不正値を既定値にしない。
  * @concurrency N/A: 同期処理。
  */
-export function readHistoryRetentionDays(value: unknown) {
+export function readRetentionDays(value: unknown) {
   const days = value;
   if (
     typeof days !== "number" ||

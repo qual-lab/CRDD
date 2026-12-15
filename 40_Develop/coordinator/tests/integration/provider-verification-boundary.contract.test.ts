@@ -21,18 +21,6 @@ import test from "node:test";
  * @boundary Source依存の契約。動的資源不存在の証明には使わない。
  */
 test("固定Host接続は一つであり保存利用側はExecutorへ逆照会しない", () => {
-  const root = new URL("../../../executor/src/", import.meta.url);
-  for (const entry of fs.readdirSync(root, { recursive: true })) {
-    if (!String(entry).endsWith(".ts")) continue;
-    const source = fs.readFileSync(
-      new URL(String(entry).replaceAll("\\", "/"), root),
-      "utf8",
-    );
-    assert.doesNotMatch(
-      source,
-      /(?:from\s*|import\s*\()["'][^"']*(?:coordinator|domain-model|document-model|execution-model|configuration-model)\//,
-    );
-  }
   const coordinatorSource = new URL("../../src/", import.meta.url);
   const composition = fs.readFileSync(
     new URL("lifecycle/selection.ts", coordinatorSource),
@@ -92,15 +80,9 @@ test("実試験ToolとSymbol管理情報は現行Sourceへ接続する", () => {
   for (const [toolPath, expectedFixtures] of [
     [
       "../system/manual/verify-provider-real.ts",
-      [
-        "report.ts",
-        "task-trial.ts",
-        "provider-home.ts",
-        "provider-diagnostic.ts",
-        "task-trial.ts",
-      ],
+      ["task-trial.ts", "provider-diagnostic.ts", "task-trial.ts"],
     ],
-    ["../support/provider-attempt-host.ts", ["provider-home.ts", "report.ts"]],
+    ["../support/provider-attempt-host.ts", []],
   ] as const) {
     const source = fs.readFileSync(new URL(toolPath, import.meta.url), "utf8");
     assert.doesNotMatch(
@@ -118,67 +100,24 @@ test("実試験ToolとSymbol管理情報は現行Sourceへ接続する", () => {
       /(?:\.\.\/)+(?!executor\/)[a-z-]+\/tests\/support\//u,
     );
   }
-  const fixture = fs.readFileSync(
-    new URL("../../../executor/tests/support/task-trial.ts", import.meta.url),
-    "utf8",
-  );
-  assert.doesNotMatch(
-    fixture,
-    /executor-test|mock\.|registerHooks|createExecutor|createDockerIsolationRuntime|startDockerCommandSessionCandidate/,
-  );
-  assert.deepEqual(
-    [...fixture.matchAll(/from ["']([^"']+)["']/gu)].map((match) => match[1]),
-    [
-      "node:crypto",
-      "node:fs",
-      "node:path",
-      "@qual-lab/crdd-ai-adapter",
-      "@qual-lab/crdd-docker-isolation",
-      "../../src/index.ts",
-    ],
-  );
-  const candidate = fs.readFileSync(
-    new URL(
-      "../../../executor/tests/system/manual/verify-provider-attempt.ts",
-      import.meta.url,
-    ),
-    "utf8",
-  );
-  assert.doesNotMatch(
-    candidate,
-    /production_factory|createExecutorLifecycleTestRuntime/,
-  );
-  const testAdapter = fs.readFileSync(
-    new URL(
-      "../../../executor/tests/support/executor-test.ts",
-      import.meta.url,
-    ),
-    "utf8",
-  );
-  assert.doesNotMatch(
-    testAdapter,
-    /export function createExecutorLifecycleTestRuntime/,
-  );
   const host = fs.readFileSync(
     new URL("../support/provider-attempt-host.ts", import.meta.url),
     "utf8",
   );
   assert.match(host, /createExecutor\(request,/);
   assert.doesNotMatch(host, /acquireLock/);
-  for (const pkg of ["executor", "docker-isolation", "coordinator"]) {
-    const root = new URL(`../../../${pkg}/`, import.meta.url);
-    const manifest = JSON.parse(
-      fs.readFileSync(new URL("symbol.json", root), "utf8"),
-    ) as { symbols: { symbolId: string; path: string }[] };
-    const ids = new Set<string>();
-    for (const symbol of manifest.symbols) {
-      assert.equal(ids.has(symbol.symbolId), false, symbol.symbolId);
-      ids.add(symbol.symbolId);
-      assert.equal(
-        fs.statSync(new URL(symbol.path, root)).isFile(),
-        true,
-        `${pkg}:${symbol.symbolId}`,
-      );
-    }
+  const root = new URL("../../", import.meta.url);
+  const manifest = JSON.parse(
+    fs.readFileSync(new URL("symbol.json", root), "utf8"),
+  ) as { symbols: { symbolId: string; path: string }[] };
+  const ids = new Set<string>();
+  for (const symbol of manifest.symbols) {
+    assert.equal(ids.has(symbol.symbolId), false, symbol.symbolId);
+    ids.add(symbol.symbolId);
+    assert.equal(
+      fs.statSync(new URL(symbol.path, root)).isFile(),
+      true,
+      `coordinator:${symbol.symbolId}`,
+    );
   }
 });

@@ -111,7 +111,7 @@ Detailは第2・3節のDefinition入力を置き換えず、その意味を実�
 
 | 基準版Capability | 旧Owner／現行照合先 | 新Owner | 保持状態 | Evidence | Gap／移行 |
 |---|---|---|---|---|---|
-| v0.20.1の署名済みRuntime Identity | Artifact Signing／Coordinator release trust | 既存の確認Ownerと導入責任者 | 保持・Trust分離候補 | [artifact-signing:integration:private-key-signing](../../../07_Quality/Registry/test-catalog.json)、[coordinator:integration:sign-release-manifest](../../../07_Quality/Registry/test-catalog.json) | 専用Trust Policy管理は現在の開発対象外 |
+| v0.20.1の署名済みRuntime Identity | Artifact Signing／Coordinator release trust | 既存の確認Ownerと導入責任者 | 保持・Trust分離候補 | 現行の試験根拠なし。旧 `artifact-signing:integration:private-key-signing`・`coordinator:integration:sign-release-manifest` は署名専用の入口・パッケージの撤去で台帳から外れた | 専用Trust Policy管理は現在の開発対象外 |
 
 現行設計はこの比較だけに使い、UI／SPECにない望ましい意味を補わない。新規責務は基準版能力や実装Evidenceが存在するように表示しない。
 

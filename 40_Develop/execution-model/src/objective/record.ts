@@ -37,20 +37,22 @@ export type WorkObjectiveRecord = Readonly<{
   title: string;
   definition: WorkObjectiveDefinition;
   deleting?: ObjectiveDeletion;
-  /** 直近に開始・再開した利用者。後続の試行は作成時にこの値を写す。 */
-  requester?: WorkRequester;
 }> &
   WorkGraph &
   (
     | Readonly<{
         state: "idle";
-        /** 開始待ちの先頭が起動前に失敗して開始前へ戻った場合の、直前の開始対象。 */
-        released?: Readonly<{ workspaceId: string; first: QueueItem }>;
+        /** 開始前へ戻った場合に残る、直前の開始者。 */
+        requester?: WorkRequester;
+        /** 開始待ちの先頭が起動前に失敗して開始前へ戻った場合の解放済みの印。 */
+        released?: true;
       }>
     | Readonly<{
         state: "waiting" | "running" | "paused" | "ended";
         workspaceId: string;
         first: QueueItem;
+        /** 直近に開始・再開した利用者。後続の試行は作成時にこの値を写す。開始後の記録の必須項目。 */
+        requester: WorkRequester;
         /** 一時停止の理由。開始者の失効で取り出し役が止めた場合だけ持ち、一時停止以外では保持しない。 */
         pauseReason?: WorkObjectivePauseReason;
       }>
@@ -166,23 +168,12 @@ export function loadObjective(
   };
   const { released } = value;
   if (value.state === "idle") {
-    if (
-      released !== undefined &&
-      (!isRecord(released) ||
-        Object.keys(released).sort().join(",") !== "first,workspaceId" ||
-        !isWorkspaceId(released.workspaceId) ||
-        !isQueueItem(released.first))
-    )
+    if (released !== undefined && released !== true)
       throw new Error("work_objective_unconfirmed");
     const objective: WorkObjectiveRecord = {
       ...fields,
       state: value.state,
-      ...(released !== undefined && {
-        released: {
-          workspaceId: released.workspaceId as string,
-          first: { ...(released.first as QueueItem) },
-        },
-      }),
+      ...(released === true && { released }),
     };
     return { bytes, objective };
   }
@@ -194,7 +185,9 @@ export function loadObjective(
       value.state !== "ended") ||
     !isWorkspaceId(value.workspaceId) ||
     !isQueueItem(value.first) ||
-    (value.state !== "ended" && !fields.taskIds.includes(value.first.taskId))
+    (value.state !== "ended" && !fields.taskIds.includes(value.first.taskId)) ||
+    // 開始後の記録は開始者を必ず持つ。欠けた旧形式は変換せず不正な記録とする。
+    !Object.hasOwn(value, "requester")
   )
     throw new Error("work_objective_unconfirmed");
   const objective: WorkObjectiveRecord = {
@@ -202,6 +195,7 @@ export function loadObjective(
     state: value.state,
     workspaceId: value.workspaceId,
     first: value.first,
+    requester: value.requester as WorkRequester,
     ...(pauseReason !== undefined && { pauseReason }),
   };
   return { bytes, objective };

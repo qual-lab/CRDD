@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import childProcess, { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { renameSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import test from "node:test";
@@ -29,7 +29,8 @@ import {
 import {
   getRepository,
   resolveVerifiedRepositoryRootFromWorkingDirectory,
-} from "../../src/repository/location.ts";
+} from "../../src/location.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
   import.meta.dirname,
@@ -65,10 +66,9 @@ function git(cwd: string, ...args: readonly string[]): string {
 
 /** 登録先に一致するHTTPS送信だけに本人資格が付き、再送や代替資格を使わない。 @trace RFD-IT-014 */
 test("共有pushは登録先だけを本人資格で一度送信し、失効や送信先差分では発行しない", async (t) => {
-  const parent = path.join(repositoryRoot, ".crdd", "tests");
-  await mkdir(parent, { recursive: true });
-  const root = await mkdtemp(path.join(parent, "shared-push-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const area = createRepositoryTestDirectory("shared-push-");
+  const root = area.path;
+  t.after(area.cleanup);
   git(root, "init", "--initial-branch=main");
   git(root, "config", "user.name", "Fixture");
   git(root, "config", "user.email", "fixture@example.invalid");
@@ -144,16 +144,24 @@ test("共有pushは登録先だけを本人資格で一度送信し、失効や�
   });
 
   assert.equal(
-    pushAuthorizedWorkspaceRevision(verified.capability, request, credential)
-      .status,
+    pushAuthorizedWorkspaceRevision(
+      verified.capability,
+      request,
+      credential,
+      () => true,
+    ).status,
     "completed",
   );
   assert.deepEqual(commands, ["push", "ls-remote"]);
   commands.length = 0;
   pushStatus = 1;
   assert.equal(
-    pushAuthorizedWorkspaceRevision(verified.capability, request, credential)
-      .status,
+    pushAuthorizedWorkspaceRevision(
+      verified.capability,
+      request,
+      credential,
+      () => true,
+    ).status,
     "completed",
   );
   assert.deepEqual(commands, ["push", "ls-remote"]);
@@ -161,22 +169,34 @@ test("共有pushは登録先だけを本人資格で一度送信し、失効や�
   commands.length = 0;
   git(root, "remote", "set-url", "--push", "origin", alternate);
   assert.equal(
-    pushAuthorizedWorkspaceRevision(verified.capability, request, credential)
-      .effectIssued,
+    pushAuthorizedWorkspaceRevision(
+      verified.capability,
+      request,
+      credential,
+      () => true,
+    ).effectIssued,
     false,
   );
   git(root, "config", "--unset", "remote.origin.pushurl");
   git(root, "config", privateTransport, "fixture-only-ca.pem");
   assert.equal(
-    pushAuthorizedWorkspaceRevision(verified.capability, request, credential)
-      .effectIssued,
+    pushAuthorizedWorkspaceRevision(
+      verified.capability,
+      request,
+      credential,
+      () => true,
+    ).effectIssued,
     false,
   );
   git(root, "config", "--unset", privateTransport);
   token = null;
   assert.equal(
-    pushAuthorizedWorkspaceRevision(verified.capability, request, credential)
-      .effectIssued,
+    pushAuthorizedWorkspaceRevision(
+      verified.capability,
+      request,
+      credential,
+      () => true,
+    ).effectIssued,
     false,
   );
   assert.deepEqual(commands, []);
@@ -186,6 +206,7 @@ test("共有pushは登録先だけを本人資格で一度送信し、失効や�
     verified.capability,
     request,
     credential,
+    () => true,
   );
   assert.equal(result.status, "unknown");
   assert.equal(result.effectIssued, true);
@@ -200,6 +221,7 @@ test("共有pushは登録先だけを本人資格で一度送信し、失効や�
     verified.capability,
     request,
     credential,
+    () => true,
   );
   assert.equal(changed.status, "unknown");
   assert.equal(changed.effectIssued, true);
@@ -208,10 +230,9 @@ test("共有pushは登録先だけを本人資格で一度送信し、失効や�
 
 /** 同名ファイルでもステージ・解除は指定Indexだけを変更する。 @trace RFD-IT-014 */
 test("Isolationのステージ・解除・コミットはDirectの作業内容に影響しない", async (t) => {
-  const parent = path.join(repositoryRoot, ".crdd", "tests");
-  await mkdir(parent, { recursive: true });
-  const root = await mkdtemp(path.join(parent, "workspace-stage-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const area = createRepositoryTestDirectory("workspace-stage-");
+  const root = area.path;
+  t.after(area.cleanup);
   const workspaceId = "4ea86344-3ce9-40db-832c-f7639f103ed0";
   const worktree = path.join(
     root,
@@ -292,28 +313,44 @@ test("Isolationのステージ・解除・コミットはDirectの作業内容�
     syncBuiltinESMExports();
   });
   assert.equal(
-    stagePaths(repository.capability, isolation).status,
+    stagePaths(repository.capability, isolation, {
+      authorize: () => true,
+      containsSecret: () => false,
+    }).status,
     "completed",
   );
   assert.equal(git(root, "show", ":source.txt"), "base");
   assert.equal(git(worktree, "show", ":source.txt"), "isolation");
-  assert.equal(stagePaths(repository.capability, direct).status, "completed");
   assert.equal(
-    unstagePaths(repository.capability, isolation).status,
+    stagePaths(repository.capability, direct, {
+      authorize: () => true,
+      containsSecret: () => false,
+    }).status,
+    "completed",
+  );
+  assert.equal(
+    unstagePaths(repository.capability, isolation, () => true).status,
     "completed",
   );
   assert.equal(git(worktree, "show", ":source.txt"), "base");
   assert.equal(git(root, "show", ":source.txt"), "direct");
   const primaryHead = git(root, "rev-parse", "HEAD");
   assert.equal(
-    stagePaths(repository.capability, isolation).status,
+    stagePaths(repository.capability, isolation, {
+      authorize: () => true,
+      containsSecret: () => false,
+    }).status,
     "completed",
   );
   await writeFile(path.join(worktree, "source.txt"), "unstaged later\n");
-  const committed = commitChanges(repository.capability, {
-    workspaceId,
-    message: "Isolation only",
-  });
+  const committed = commitChanges(
+    repository.capability,
+    {
+      workspaceId,
+      message: "Isolation only",
+    },
+    () => true,
+  );
   assert.equal(committed.status, "completed");
   assert.equal(
     git(worktree, "show", `${committed.revisionIdentity}:source.txt`),
@@ -328,17 +365,23 @@ test("Isolationのステージ・解除・コミットはDirectの作業内容�
     "reset",
     "config",
     "add",
+    // コミット前のHEAD（宣言から外れた子の整理に使う、H8）。
+    "rev-parse",
     "commit",
     "rev-parse",
   ]);
   const noStagedCommit = { workspaceId, message: "No staged change" };
   assert.equal(
-    commitChanges(repository.capability, noStagedCommit).reason,
+    commitChanges(repository.capability, noStagedCommit, () => true).reason,
     "revision_creation_rejected",
   );
   try {
     hideMarkerAfterRejection = true;
-    const unconfirmed = commitChanges(repository.capability, noStagedCommit);
+    const unconfirmed = commitChanges(
+      repository.capability,
+      noStagedCommit,
+      () => true,
+    );
     assert.equal(markerHidden, true);
     assert.equal(unconfirmed.status, "unknown");
     assert.equal(unconfirmed.revisionIdentity, null);
@@ -348,7 +391,11 @@ test("Isolationのステージ・解除・コミットはDirectの作業内容�
   }
   git(worktree, "checkout", "-b", "different-branch");
   assert.throws(
-    () => stagePaths(repository.capability, isolation),
+    () =>
+      stagePaths(repository.capability, isolation, {
+        authorize: () => true,
+        containsSecret: () => false,
+      }),
     /worktree_target_mismatch/u,
   );
   assert.equal(git(worktree, "show", ":source.txt"), "isolation");
@@ -356,10 +403,9 @@ test("Isolationのステージ・解除・コミットはDirectの作業内容�
 
 /** 呼出し側が指定した名義は一回のCommitにだけ適用し、認証資格にはしない。 @trace RFD-IT-014 */
 test("明示したCommit名義は著者とコミッターの双方に適用しGit設定を変更しない", async (t) => {
-  const parent = path.join(repositoryRoot, ".crdd", "tests");
-  await mkdir(parent, { recursive: true });
-  const fixture = await mkdtemp(path.join(parent, "commit-identity-"));
-  t.after(() => rm(fixture, { recursive: true, force: true }));
+  const area = createRepositoryTestDirectory("commit-identity-");
+  const fixture = area.path;
+  t.after(area.cleanup);
   git(fixture, "init", "--initial-branch=main");
   git(fixture, "config", "--local", "user.name", "Repository default");
   git(fixture, "config", "--local", "user.email", "default@example.invalid");
@@ -374,18 +420,26 @@ test("明示したCommit名義は著者とコミッターの双方に適用しGi
   const staged = git(fixture, "diff", "--cached", "--name-only");
   assert.throws(
     () =>
-      commitChanges(repository.capability, {
-        message: "Invalid",
-        identity: { name: "Invalid\nName", email: "person@example.invalid" },
-      }),
+      commitChanges(
+        repository.capability,
+        {
+          message: "Invalid",
+          identity: { name: "Invalid\nName", email: "person@example.invalid" },
+        },
+        () => true,
+      ),
     /change_publication_identity_invalid/u,
   );
   assert.equal(git(fixture, "rev-parse", "HEAD"), before);
   assert.equal(git(fixture, "diff", "--cached", "--name-only"), staged);
-  const committed = commitChanges(repository.capability, {
-    message: "Changes",
-    identity: { name: "試験利用者", email: "person@example.invalid" },
-  });
+  const committed = commitChanges(
+    repository.capability,
+    {
+      message: "Changes",
+      identity: { name: "試験利用者", email: "person@example.invalid" },
+    },
+    () => true,
+  );
   assert.equal(committed.status, "completed");
   assert.equal(
     git(fixture, "log", "-1", "--format=%an|%ae|%cn|%ce"),
@@ -402,7 +456,11 @@ test("明示したCommit名義は著者とコミッターの双方に適用しGi
   await writeFile(path.join(fixture, "draft.txt"), "Next");
   git(fixture, "add", "--", "draft.txt");
   assert.equal(
-    commitChanges(repository.capability, { message: "Local commit" }).status,
+    commitChanges(
+      repository.capability,
+      { message: "Local commit" },
+      () => true,
+    ).status,
     "completed",
   );
   assert.equal(
@@ -412,9 +470,8 @@ test("明示したCommit名義は著者とコミッターの双方に適用しGi
 });
 
 test("共有登録用のorigin観測は資格なしの単一HTTPS設定だけを返す", async () => {
-  const root = path.join(repositoryRoot, ".crdd", "tests");
-  await mkdir(root, { recursive: true });
-  const fixture = await mkdtemp(path.join(root, "registration-origin-"));
+  const area = createRepositoryTestDirectory("registration-origin-");
+  const fixture = area.path;
   try {
     git(fixture, "init", "--initial-branch=main");
     const verified = getRepository(fixture);
@@ -451,7 +508,7 @@ test("共有登録用のorigin観測は資格なしの単一HTTPS設定だけを
     );
     assert.equal(readOriginHttpsRemote(verified.capability), null);
   } finally {
-    await rm(fixture, { recursive: true, force: true });
+    area.cleanup();
   }
 });
 
@@ -468,9 +525,8 @@ test("共有登録用のorigin観測は資格なしの単一HTTPS設定だけを
  * @boundary RFD-IT-014=Direct Boundary: version-control Test Source→対象契約
  */
 test("選択差分だけをRevision化し確認済みRemoteへ通常公開する", async () => {
-  const root = path.join(repositoryRoot, ".crdd", "tests");
-  await mkdir(root, { recursive: true });
-  const fixture = await mkdtemp(path.join(root, "change-publication-"));
+  const area = createRepositoryTestDirectory("change-publication-");
+  const fixture = area.path;
   const local = path.join(fixture, "local");
   const remote = path.join(fixture, "remote.git");
   try {
@@ -575,17 +631,29 @@ test("選択差分だけをRevision化し確認済みRemoteへ通常公開する
       syncBuiltinESMExports();
     }
 
-    const prepared = stagePaths(verified.capability, {
-      paths: ["selected.txt", "remaining.txt"],
-    });
+    const prepared = stagePaths(
+      verified.capability,
+      {
+        paths: ["selected.txt", "remaining.txt"],
+      },
+      { authorize: () => true, containsSecret: () => false },
+    );
     assert.equal(prepared.status, "completed");
-    const unprepared = unstagePaths(verified.capability, {
-      paths: ["remaining.txt"],
-    });
+    const unprepared = unstagePaths(
+      verified.capability,
+      {
+        paths: ["remaining.txt"],
+      },
+      () => true,
+    );
     assert.equal(unprepared.status, "completed");
-    const revision = commitChanges(verified.capability, {
-      message: "m".repeat(4097),
-    });
+    const revision = commitChanges(
+      verified.capability,
+      {
+        message: "m".repeat(4097),
+      },
+      () => true,
+    );
     assert.equal(revision.status, "completed");
     assert.ok(revision.revisionIdentity);
     const confirmed = readRemoteTarget(verified.capability);
@@ -599,35 +667,44 @@ test("選択差分だけをRevision化し確認済みRemoteへ通常公開する
       humanConfirmed: true,
     } as const;
     // 確認後にRevisionが変われば、送信前に拒否する。
-    const changed = pushRepositoryRevision(verified.capability, {
-      ...push,
-      revisionIdentity: "0".repeat(40),
-    });
+    const changed = pushRepositoryRevision(
+      verified.capability,
+      {
+        ...push,
+        revisionIdentity: "0".repeat(40),
+      },
+      () => true,
+    );
     assert.equal(changed.status, "blocked");
     assert.equal(changed.reason, "publication_revision_changed");
     assert.equal(changed.effectIssued, false);
     // Directでも、上流ブランチ名がローカルブランチ名と違えば送らない。
     git(local, "config", "branch.main.merge", "refs/heads/release");
-    const renamed = pushRepositoryRevision(verified.capability, {
-      ...push,
-      branch: "release",
-    });
+    const renamed = pushRepositoryRevision(
+      verified.capability,
+      {
+        ...push,
+        branch: "release",
+      },
+      () => true,
+    );
     assert.equal(renamed.status, "blocked");
     assert.equal(renamed.reason, "repository_action_not_authorized");
     assert.equal(renamed.effectIssued, false);
     git(local, "config", "branch.main.merge", "refs/heads/main");
-    const publication = pushRepositoryRevision(verified.capability, push);
+    const publication = pushRepositoryRevision(
+      verified.capability,
+      push,
+      () => true,
+    );
     assert.equal(publication.status, "completed");
-    assert.equal(publication.effectConfirmed, true);
-    assert.equal(publication.automaticRetryIssued, false);
-    assert.equal(publication.forcePublicationIssued, false);
     assert.equal(git(local, "diff", "--name-only"), "remaining.txt");
     assert.equal(
       git(fixture, "--git-dir", remote, "rev-parse", "refs/heads/main"),
       revision.revisionIdentity,
     );
   } finally {
-    await rm(fixture, { recursive: true, force: true });
+    area.cleanup();
   }
 });
 
@@ -647,18 +724,20 @@ test("確認済みの送信先と照合できなければ公開Effect前に拒�
   const verified = getRepository(repositoryRoot);
   assert.equal(verified.status, "completed");
   if (verified.status !== "completed") return;
-  const result = pushRepositoryRevision(verified.capability, {
-    workspaceId: "direct",
-    destination: "origin",
-    branch: "main",
-    revisionIdentity: "0".repeat(40),
-    humanConfirmed: true,
-  });
+  const result = pushRepositoryRevision(
+    verified.capability,
+    {
+      workspaceId: "direct",
+      destination: "origin",
+      branch: "main",
+      revisionIdentity: "0".repeat(40),
+      humanConfirmed: true,
+    },
+    () => true,
+  );
   assert.equal(result.status, "blocked");
   assert.equal(result.effectIssued, false);
   assert.equal(result.reason, "repository_action_not_authorized");
-  assert.equal(result.automaticRetryIssued, false);
-  assert.equal(result.forcePublicationIssued, false);
 });
 
 /**
@@ -701,6 +780,9 @@ test("通常公開の通信断と反映再観測不能を成功へ畳まず再�
     if (args[0] === "config" && args[2] === "branch.main.merge")
       return reply("refs/heads/main");
     if (args[0] === "check-ref-format") return reply("");
+    // 入力を求めないsshの指定を作るための設定の観測（未設定）。
+    if (args[0] === "config" && args.includes("core.sshCommand"))
+      return reply("", 1);
     if (args[0] === "remote" && args.length === 1) return reply("origin");
     if (args[0] === "remote" && args[1] === "get-url") return reply(address);
     return null;
@@ -759,13 +841,14 @@ test("通常公開の通信断と反映再観測不能を成功へ畳まず再�
     syncBuiltinESMExports();
   };
   install(communicationRunner);
-  const communication = pushRepositoryRevision(verified.capability, request);
+  const communication = pushRepositoryRevision(
+    verified.capability,
+    request,
+    () => true,
+  );
   assert.equal(communication.status, "unknown");
   assert.equal(communication.reason, "publication_result_unknown");
   assert.equal(communication.effectIssued, true);
-  assert.equal(communication.effectConfirmed, false);
-  assert.equal(communication.automaticRetryIssued, false);
-  assert.equal(communication.forcePublicationIssued, false);
   assert.equal(communicationCalls.length, 2);
 
   const observationCalls: string[][] = [];
@@ -787,13 +870,14 @@ test("通常公開の通信断と反映再観測不能を成功へ畳まず再�
     return { error: undefined, status: 1, stdout: Buffer.alloc(0) };
   };
   install(observationRunner);
-  const observation = pushRepositoryRevision(verified.capability, request);
+  const observation = pushRepositoryRevision(
+    verified.capability,
+    request,
+    () => true,
+  );
   assert.equal(observation.status, "unknown");
   assert.equal(observation.reason, "publication_observation_unknown");
   assert.equal(observation.effectIssued, true);
-  assert.equal(observation.effectConfirmed, false);
-  assert.equal(observation.automaticRetryIssued, false);
-  assert.equal(observation.forcePublicationIssued, false);
   assert.equal(observationCalls.length, 3);
   // Signal終了は発行済みの不明であり、拒否・未実施へ読み替えない。
   childProcess.spawnSync = ((_file: unknown, args: unknown) => ({
@@ -806,13 +890,25 @@ test("通常公開の通信断と反映再観測不能を成功へ畳まず再�
     pid: 1,
   })) as unknown as typeof childProcess.spawnSync;
   syncBuiltinESMExports();
-  for (const action of [stagePaths, unstagePaths]) {
-    const interrupted = action(verified.capability, {
+  // ステージは子（gitlink）の扱いを決めるIndexの観測を先に行うため、その観測の中断ではaddを発行しない。
+  const stageInterrupted = stagePaths(
+    verified.capability,
+    {
       paths: ["synthetic-only.txt"],
-    });
-    assert.equal(interrupted.status, "unknown");
-    assert.equal(interrupted.effectIssued, true);
-    assert.equal(interrupted.effectConfirmed, false);
-    assert.equal(interrupted.reason, "repository_effect_unknown");
-  }
+    },
+    { authorize: () => true, containsSecret: () => false },
+  );
+  assert.equal(stageInterrupted.status, "blocked");
+  assert.equal(stageInterrupted.effectIssued, false);
+  assert.equal(stageInterrupted.reason, "prepare_inspection_unavailable");
+  const interrupted = unstagePaths(
+    verified.capability,
+    {
+      paths: ["synthetic-only.txt"],
+    },
+    () => true,
+  );
+  assert.equal(interrupted.status, "unknown");
+  assert.equal(interrupted.effectIssued, true);
+  assert.equal(interrupted.reason, "repository_effect_unknown");
 });

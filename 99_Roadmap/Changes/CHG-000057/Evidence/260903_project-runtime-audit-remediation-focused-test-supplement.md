@@ -2,7 +2,7 @@
 
 ## 1. 目的
 
-[監査是正後の署名前検証](2026-09-03_Project_Runtime_Audit_Remediation_Pre_Sign_Verification.md)に記録した関連試験147件の再現入口を補足する。元の検証記録と過去の検証記録は変更しない。
+[旧参照][監査是正後の署名前検証](2026-09-03_Project_Runtime_Audit_Remediation_Pre_Sign_Verification.md)に記録した関連試験147件の再現入口を補足する。元の検証記録と過去の検証記録は変更しない。
 
 ## 2. 固定対象
 

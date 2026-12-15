@@ -82,7 +82,7 @@ v0.18～v0.18.1では、Runtimeの安全性と完成品質を高める一方、�
 - [`27_Architecture.md`](<../../../27_Architecture.md>)
 - [`28_Implementation.md`](<../../../28_Implementation.md>)
 - [`29_Verification.md`](<../../../29_Verification.md>)
-- [`40_Develop/coordinator/bin/coordinator.ts`](<../../../40_Develop/coordinator/bin/coordinator.ts>)
+- [旧参照][`40_Develop/coordinator/bin/coordinator.ts`](<../../../40_Develop/coordinator/bin/coordinator.ts>)
 - [旧参照][`40_Develop/coordinator/bin/launch.ts`](<../../../40_Develop/coordinator/bin/launch.ts>)
 - `40_Develop/coordinator/runtime/project-runtime-design-traceability.json`（削除または旧Path）
 - [旧参照][`40_Develop/coordinator/scripts/check-platform-access-ts-coverage.ts`](<../../../40_Develop/coordinator/scripts/check-platform-access-ts-coverage.ts>)

@@ -36,13 +36,17 @@ const repositoryRoot = path.resolve(import.meta.dirname, "../../../..");
  * @cleanup mockを復元し専用Rootを回収する。
  * @boundary Domain保存Reader→Filesystem。
  */
-test("Windowsの上位bit付きFile IDで保存Readerの同一性確認を維持する", {
+test("Windows Only: Windowsの上位bit付きFile IDで保存Readerの同一性確認を維持する", {
   skip: process.platform !== "win32",
 }, (t) => {
-  const parent = path.join(repositoryRoot, ".crdd/tests");
-  fs.mkdirSync(parent, { recursive: true });
-  const root = fs.mkdtempSync(path.join(parent, "bounded-id-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  // 試験領域は実体を確かめた`.crdd-tmp/tests`の直下にだけ作り、同じ実体だけを片付ける。
+  // 片付けは実体の識別子を読むため、先にこの試験の差替えを戻す。
+  const area = createRepositoryTestDirectory("bounded-id-");
+  const root = area.path;
+  t.after(() => {
+    t.mock.restoreAll();
+    area.cleanup();
+  });
   const file = path.join(root, "state.json");
   fs.writeFileSync(file, '{"state":"ready"}');
   const expected = BigInt.asUintN(
@@ -199,29 +203,6 @@ test("検証済みRepository Rootだけから設定の固定配置を解決す�
   assert.equal(configurationPaths({} as never), null);
 });
 
-/** 旧汎用領域APIを公開しない。 @trace RDL-IT-001 */
-test("旧汎用Root入口を公開しない", async () => {
-  const api = await import("../../src/index.ts");
-  for (const name of [
-    "resolveRepositoryRuntimeDataPathsFromValidatedRoot",
-    "resolveBundledRepositoryRuntimeDataPathsForProtectedSigning",
-    "resolveRepositoryRuntimeDataPathsForInternalUse",
-    "resolveRepositoryRuntimeDataPaths",
-  ])
-    assert.equal(Object.hasOwn(api, name), false, name);
-});
-
-/** 廃止領域の受付自体を公開せずEffect入口を残さない。 @trace RDL-IT-001 */
-test("廃止verification Areaに新規Effectや互換aliasを発行しない", async () => {
-  const api = await import("../../src/index.ts");
-  for (const name of [
-    "ensureRepositoryRuntimeDataArea",
-    "observeRepositoryRuntimeDataArea",
-    "requireReadyRepositoryRuntimeDataArea",
-  ])
-    assert.equal(Object.hasOwn(api, name), false, name);
-});
-
 /** 固定Manifestの読取りは既存UTF-8復号本文のIdentityとSchemaを結合する。 @trace RDL-IT-001 */
 test("Manifest読取りは正常Hash・真正不存在・不正SchemaをEffect0で区別する", (t) => {
   const root = fixture(t);
@@ -235,14 +216,9 @@ test("Manifest読取りは正常Hash・真正不存在・不正SchemaをEffect0�
   fs.mkdirSync(directory, { recursive: true });
   const file = path.join(directory, "repository-manifest.json");
   const manifest = {
-    schema: "crdd/repository-manifest/v2",
     projectId: "qual-lab.crdd",
     repositoryId: "qual-lab.crdd-standard",
-    displayName: "CRDD",
     repositoryRole: "crdd-standard",
-    capabilities: ["coordinator"],
-    contextSurfaces: ["crdd-context"],
-    externalSendPolicy: null,
   };
   const bytes = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`);
   fs.writeFileSync(file, bytes);
@@ -255,73 +231,64 @@ test("Manifest読取りは正常Hash・真正不存在・不正SchemaをEffect0�
     createHash("sha256").update(bytes.toString("utf8")).digest("hex"),
   );
   assert.deepEqual(fs.readFileSync(file), bytes);
-  // Manifestは既存JSON.parseの最終Key採用を維持し、AI設定の重複拒否へ統一しない。
+  // Identityは読み取ったbytesのSHA-256。正常UTF-8では従来の復号本文のSHA-256と同じ値になる。
+  assert.equal(
+    observed.identity,
+    createHash("sha256").update(bytes).digest("hex"),
+  );
+  // 設定共通の読取り条件として、重複key・hardlink・不正UTF-8を拒否する。
   const duplicate = Buffer.from(
     JSON.stringify(manifest).replace(
-      '"displayName":"CRDD"',
-      '"displayName":"first","displayName":"CRDD"',
+      '"repositoryRole":"crdd-standard"',
+      '"repositoryRole":"first","repositoryRole":"crdd-standard"',
     ),
   );
   fs.writeFileSync(file, duplicate);
-  const parsedDuplicate = readRepositoryManifest(root);
-  assert.equal(parsedDuplicate.status, "ready");
-  if (parsedDuplicate.status !== "ready")
-    assert.fail("duplicate_manifest_not_ready");
-  assert.equal(parsedDuplicate.manifest.displayName, "CRDD");
-  assert.equal(
-    parsedDuplicate.identity,
-    createHash("sha256").update(duplicate.toString("utf8")).digest("hex"),
-  );
+  assert.deepEqual(readRepositoryManifest(root), {
+    status: "blocked",
+    reason: "repository_manifest_invalid",
+  });
+  fs.writeFileSync(file, bytes);
   const linked = path.join(directory, "manifest-alias.json");
   fs.linkSync(file, linked);
-  assert.equal(readRepositoryManifest(root).status, "ready");
+  assert.deepEqual(readRepositoryManifest(root), {
+    status: "blocked",
+    reason: "repository_manifest_unavailable",
+  });
   fs.unlinkSync(linked);
+  assert.equal(readRepositoryManifest(root).status, "ready");
 
   const template = JSON.stringify({
     ...manifest,
-    displayName: "byte-placeholder",
+    repositoryRole: "byte-placeholder",
   });
   const offset = template.indexOf("byte-placeholder");
   assert.ok(offset >= 0);
-  const invalidBytes = [0x80, 0x81].map((byte) =>
-    Buffer.concat([
+  for (const byte of [0x80, 0x81]) {
+    const body = Buffer.concat([
       Buffer.from(template.slice(0, offset)),
       Buffer.from([byte]),
       Buffer.from(template.slice(offset + "byte-placeholder".length)),
-    ]),
-  );
-  const identities: string[] = [];
-  for (const body of invalidBytes) {
+    ]);
     fs.writeFileSync(file, body);
-    const replaced = readRepositoryManifest(root);
-    assert.equal(replaced.status, "ready");
-    if (replaced.status !== "ready")
-      assert.fail("legacy_utf8_replacement_rejected");
-    assert.equal(replaced.manifest.displayName, "\ufffd");
-    assert.equal(
-      replaced.identity,
-      createHash("sha256").update(body.toString("utf8")).digest("hex"),
-    );
-    identities.push(replaced.identity);
+    assert.deepEqual(readRepositoryManifest(root), {
+      status: "blocked",
+      reason: "repository_manifest_invalid",
+    });
   }
-  assert.equal(identities[0], identities[1]);
-  const rawIdentities = invalidBytes.map((body) =>
-    createHash("sha256").update(body).digest("hex"),
-  );
-  assert.notEqual(rawIdentities[0], rawIdentities[1]);
-  const multibyte = Buffer.from(
-    JSON.stringify({ ...manifest, displayName: "日本語🙂" }),
-  );
-  fs.writeFileSync(file, multibyte);
-  const unicode = readRepositoryManifest(root);
-  assert.equal(unicode.status, "ready");
-  if (unicode.status !== "ready") assert.fail("unicode_manifest_rejected");
-  assert.equal(unicode.manifest.displayName, "日本語🙂");
-  assert.equal(
-    unicode.identity,
-    createHash("sha256").update(multibyte).digest("hex"),
-  );
-  assert.notEqual(unicode.identity, observed.identity);
+  // 撤去した表示名・能力・文脈・送信方針の欄を持つ旧形式は未知の欄として拒否する。
+  for (const removed of [
+    { displayName: "CRDD" },
+    { capabilities: [] },
+    { contextSurfaces: [] },
+    { externalSendPolicy: null },
+  ]) {
+    fs.writeFileSync(file, JSON.stringify({ ...manifest, ...removed }));
+    assert.deepEqual(readRepositoryManifest(root), {
+      status: "blocked",
+      reason: "repository_manifest_invalid",
+    });
+  }
   const bom = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), bytes]);
   fs.writeFileSync(file, bom);
   assert.deepEqual(readRepositoryManifest(root), {
@@ -331,6 +298,7 @@ test("Manifest読取りは正常Hash・真正不存在・不正SchemaをEffect0�
   for (const invalid of [
     "{}",
     "{",
+    "",
     JSON.stringify({ ...manifest, authority: true }),
   ]) {
     fs.writeFileSync(file, invalid);

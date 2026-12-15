@@ -1,8 +1,8 @@
 /**
- * semantic-coverage:integration:bundle-publisherの検証範囲を定義する。
+ * document-model:integration:bundle-publisherの検証範囲を定義する。
  *
  * @packageDocumentation
- * @responsibility semantic-coverage:integration:bundle-publisherが所有する検証責務を実行する。
+ * @responsibility document-model:integration:bundle-publisherが所有する検証責務を実行する。
  * @trace PPR-IT-018
  * @trace RDL-IT-007
  * @level IT
@@ -13,9 +13,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { publishSemanticCoverageBundleWithHooks } from "../../../src/storage/semantic-store.ts";
+import { createRepositoryTestDirectory } from "../../support/repository-test-directory.ts";
 
 /**
  * Semantic Bundle公開前の失敗は既存Snapshotを置換しないを検証する。
@@ -30,18 +30,9 @@ import { publishSemanticCoverageBundleWithHooks } from "../../../src/storage/sem
  * @boundary PPR-IT-018=Direct Boundary: semantic-coverage Test Source→対象契約
  */
 test("Semantic Bundle公開前の失敗は既存Snapshotを置換しない", () => {
-  const repositoryRoot = path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "../../../../..",
-  );
-  const testRoot = path.join(
-    repositoryRoot,
-    ".crdd",
-    "tests",
-    "document-model",
-  );
-  fs.mkdirSync(testRoot, { recursive: true });
-  const temporaryRoot = fs.mkdtempSync(path.join(testRoot, "semantic-bundle-"));
+  // 試験領域は実体を確かめた`.crdd-tmp/tests`の直下にだけ作り、同じ実体だけを片付ける。
+  const area = createRepositoryTestDirectory("semantic-bundle-");
+  const temporaryRoot = area.path;
   try {
     const outputDirectory = path.join(temporaryRoot, "outputs");
     fs.mkdirSync(outputDirectory);
@@ -78,7 +69,7 @@ test("Semantic Bundle公開前の失敗は既存Snapshotを置換しない", () 
     assert.equal(receipt.byteLength, 4);
     assert.equal(fs.readFileSync(targetPath, "utf8"), "new\n");
   } finally {
-    fs.rmSync(temporaryRoot, { recursive: true, force: true });
+    area.cleanup();
   }
 });
 
@@ -95,19 +86,11 @@ test("Semantic Bundle公開前の失敗は既存Snapshotを置換しない", () 
  * @boundary RDL-IT-007=Direct Boundary: semantic-coverage Test Source→対象契約
  */
 test("Root外とLink出力を拒否し失敗後に一時成果物を残さない", () => {
-  const sourceRepositoryRoot = path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "../../../../..",
-  );
-  const testRoot = path.join(
-    sourceRepositoryRoot,
-    ".crdd",
-    "tests",
-    "semantic-coverage",
-  );
-  fs.mkdirSync(testRoot, { recursive: true });
-  const temporaryRoot = fs.mkdtempSync(path.join(testRoot, "bundle-boundary-"));
-  const outsideRoot = fs.mkdtempSync(path.join(testRoot, "bundle-outside-"));
+  // 試験領域は実体を確かめた`.crdd-tmp/tests`の直下にだけ作り、同じ実体だけを片付ける。
+  const temporaryArea = createRepositoryTestDirectory("bundle-boundary-");
+  const temporaryRoot = temporaryArea.path;
+  const outsideArea = createRepositoryTestDirectory("bundle-outside-");
+  const outsideRoot = outsideArea.path;
   try {
     const repositoryRoot = temporaryRoot;
     const outsideRelativePath = path
@@ -146,7 +129,7 @@ test("Root外とLink出力を拒否し失敗後に一時成果物を残さない
       [],
     );
   } finally {
-    fs.rmSync(temporaryRoot, { recursive: true, force: true });
-    fs.rmSync(outsideRoot, { recursive: true, force: true });
+    temporaryArea.cleanup();
+    outsideArea.cleanup();
   }
 });

@@ -1,5 +1,5 @@
 /**
- * 公開9操作と入力捕捉時のAccessor／Proxy拒否を確認する。
+ * 公開7操作と入力捕捉時のAccessor／Proxy拒否を確認する。
  * @packageDocumentation
  * @responsibility 公開面の余剰と、入力の読取りによる実行を局所的に反証する。
  * @trace ERP-UT-006
@@ -38,10 +38,10 @@ test("入力捕捉は旧量制限を超えても循環だけを直接拒否す�
   assert.throws(() => snapshot(cycle), /record_input_invalid/u);
   assert.throws(() => snapshot("x\0"), /record_string_invalid/u);
 });
-/** 公開実体を列挙して完成9操作の集合と照合する。型専用exportを実行時の余剰と数えない。
+/** 公開実体を列挙して完成7操作の集合と照合する。型専用exportを実行時の余剰と数えない。
  * @trace ERP-UT-006
  */
-test("Rootは9つの完成操作だけを公開する", () => {
+test("Rootは7つの完成操作だけを公開する", () => {
   assert.deepEqual(
     Object.keys(api).sort(),
     [
@@ -49,10 +49,8 @@ test("Rootは9つの完成操作だけを公開する", () => {
       "completeExecution",
       "createGroup",
       "completeGroup",
-      "getExecution",
       "listExecutions",
       "getGroup",
-      "listGroups",
       "summarizeExecutions",
     ].sort(),
   );

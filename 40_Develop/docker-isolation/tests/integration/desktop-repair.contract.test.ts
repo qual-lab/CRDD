@@ -209,19 +209,11 @@ for (const change of [
       assert.equal(f.counts.close, 1);
   });
 }
-test("旧Native相関field・旧resumeを互換読替えせず取得前に拒否する", async () => {
+test("宣言外のfieldと不正なresumeは互換読替えせず取得前に拒否する", async () => {
   const f = fixture();
   for (const value of [
-    { ...f.input, ownerBindingSha256: "a".repeat(64) },
-    { ...f.input, scopeSha256: "b".repeat(64) },
-    {
-      ...f.input,
-      resume: {
-        ownerBindingSha256: "a".repeat(64),
-        scopeSha256: "b".repeat(64),
-        checkpoint: null,
-      },
-    },
+    { ...f.input, unexpected: "a".repeat(64) },
+    { ...f.input, resume: { checkpoint: null, unexpected: "b".repeat(64) } },
   ]) {
     const result = await runRepairSessionWithDependencies(
       value as unknown as RepairInput,

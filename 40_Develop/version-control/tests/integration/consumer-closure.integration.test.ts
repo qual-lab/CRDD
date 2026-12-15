@@ -12,20 +12,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import {
-  type ChangesResult,
-  type ChangesCommitRequest,
-  commitChanges,
-  removeReference,
-  mergeRegisteredWorkspaceCommit,
-  pushRepositoryRevision,
-  type ReferenceRemoveRequest,
-  type ReferenceResult,
-  type Repository,
-  type RepositoryPushRequest,
-  type WorkspaceMergeResult,
-} from "../../src/index.ts";
-import { getRepository } from "../../src/repository/location.ts";
+import { getRepository } from "../../src/location.ts";
 
 /**
  * publicExportNamesのTest準備責務を実行する。
@@ -53,40 +40,6 @@ function publicExportNames(source: string): readonly string[] {
 }
 
 const repositoryRoot = path.resolve(import.meta.dirname, "../../../..");
-const developRoot = path.join(repositoryRoot, "40_Develop");
-
-/** 公開操作の入力構築・結果保持に必要なOwner型がRootから直接参照できる。 */
-test("完成操作は既存の明示Request／Result型で参照できる", () => {
-  const operations: {
-    create: (
-      repository: Repository,
-      request: ChangesCommitRequest,
-    ) => ChangesResult;
-    merge: (
-      repository: Repository,
-      workspaceId: string,
-      sourceCommit: string,
-      authorizeBeforeIssue: () => boolean,
-    ) => WorkspaceMergeResult;
-    push: (
-      repository: Repository,
-      request: RepositoryPushRequest,
-    ) => ChangesResult;
-    reference: (
-      repository: Repository,
-      request: ReferenceRemoveRequest,
-    ) => ReferenceResult;
-  } = {
-    create: commitChanges,
-    merge: mergeRegisteredWorkspaceCommit,
-    push: pushRepositoryRevision,
-    reference: removeReference,
-  };
-  assert.equal(operations.create, commitChanges);
-  assert.equal(operations.merge, mergeRegisteredWorkspaceCommit);
-  assert.equal(operations.push, pushRepositoryRevision);
-  assert.equal(operations.reference, removeReference);
-});
 
 /**
  * Repository Locationの公開ProjectionにGit固有語彙を出さないを検証する。
@@ -187,63 +140,5 @@ test("Version Controlの公開SymbolはArchitectureの現行集合と完全一�
     const rootNames = publicExportNames(narrowSource);
     for (const name of narrowDeclaredExports)
       assert.ok(rootNames.includes(name), `${entrypoint.heading}: ${name}`);
-  }
-});
-
-/**
- * 配置観測と除外設定更新の所有者が分離されていることを検証する。
- *
- * @responsibility 書込み入口の単一OwnerとPackage公開APIの非拡張を確認する。
- * @trace RCM-IT-004
- * @precondition 現行PackageのSourceを読取り可能である。
- * @stimulus Layout、除外更新Adapter、Package公開入口を読み取る。
- * @observation 関数宣言、Filesystem更新呼出し、公開exportを取得する。
- * @oracle 更新入口と書込みはAdapterだけに存在し、内部primitiveをRootへ公開しない。
- * @cleanup N/A: Sourceの読取りだけで資源を生成しない。
- * @boundary RCM-IT-004=Related 2 Blocks: Layout観測→除外更新Adapter
- */
-test("Git配置観測は除外更新を所有せず内部primitiveをRootへ公開しない", () => {
-  const sourceRoot = path.join(developRoot, "version-control", "src");
-  const layout = fs.readFileSync(
-    path.join(sourceRoot, "repository/layout.ts"),
-    "utf8",
-  );
-  const update = fs.readFileSync(
-    path.join(sourceRoot, "repository/ignore.ts"),
-    "utf8",
-  );
-  const root = fs.readFileSync(path.join(sourceRoot, "index.ts"), "utf8");
-  assert.doesNotMatch(layout, /function writeRepositoryLocalExclude/u);
-  assert.doesNotMatch(layout, /fs\.(?:writeSync|renameSync|unlinkSync)\(/u);
-  assert.match(update, /export function writeRepositoryLocalExclude\(/u);
-  assert.match(update, /fs\.renameSync\(lockPath, excludePath\)/u);
-  for (const internalName of [
-    "writeRepositoryLocalExclude",
-    "verifyLayoutForWrite",
-    "readStableFileBytes",
-    "verifyEntitySnapshot",
-  ]) {
-    assert.ok(!publicExportNames(root).includes(internalName));
-  }
-});
-
-/** VC内部の旧Candidate分類が再導入されないことを確認する。
- * @trace RCM-IT-004
- * @precondition 現行VC Sourceを読める。
- * @stimulus VC Sourceだけを走査する。
- * @observation 内部分類文字列を取得する。
- * @oracle 旧Candidate分類を含まない。
- * @cleanup N/A: Source読取りのみ。
- * @boundary VCの内部語彙。
- */
-test("Version Control内部に旧Candidate分類を残さない", () => {
-  for (const file of fs.globSync("**/*.ts", {
-    cwd: path.join(developRoot, "version-control/src"),
-  })) {
-    const source = fs.readFileSync(
-      path.join(developRoot, "version-control/src", file),
-      "utf8",
-    );
-    assert.doesNotMatch(source, /["']candidate_[a-z_]+["']/u, file);
   }
 });

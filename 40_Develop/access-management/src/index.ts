@@ -43,6 +43,7 @@ export {
 } from "./repository/register.ts";
 export {
   observeSharedExecutionBinding,
+  observeSharedGitHubExecutionTarget,
   readRegisteredWorkDispatchTargets,
   readRegisteredWorkObservationTargets,
   readSharedAccessCandidates,
@@ -52,6 +53,7 @@ export {
 export type {
   AuthorizedRepository,
   GitHostRepositoryReference,
+  RepositoryManifestIdentity,
   SharedRepositoryCandidate,
   RepositoryAccessCollectionResult,
 } from "./repository/types.ts";
@@ -69,3 +71,4 @@ export {
   readAdministratorFromHost,
   linkAccountFromHost,
 } from "./user/account-link.ts";
+export { updateGitHubAccountLink } from "./user/github-account.ts";

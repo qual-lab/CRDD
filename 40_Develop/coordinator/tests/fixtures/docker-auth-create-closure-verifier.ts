@@ -14,14 +14,16 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { IsolationRequest } from "@qual-lab/crdd-docker-isolation";
+import type {
+  IsolationRequest,
+  ResourceSnapshot,
+} from "@qual-lab/crdd-docker-isolation";
 import {
   planWorkDockerRecovery,
   readWorkDockerRecovery,
   readWorkHostRecovery,
 } from "@qual-lab/crdd-execution-model";
-import { plannedResourceSnapshot } from "../../../docker-isolation/src/execution/preparation.ts";
-import { createResourceBookFixture } from "../../../execution-model/tests/support/resource-operation.ts";
+import { createResourceBookFixture } from "../support/resource-operation.ts";
 import {
   type borrowCoordinatorRecoveryRepository,
   recoveryStorageInput,
@@ -30,9 +32,13 @@ import {
 const fixedImage =
   "python@sha256:d67a7b66b989ad6b6d6b10d428dcc5e0bfc3e5f88906e67d490c4d3daac57047";
 
-/** 固定Imageと空の専用Homeだけを使う、認証作成刺激の構成。 @trace PRL-IT-013 */
+/**
+ * 固定Imageと空の専用Homeだけを使う、認証作成刺激の構成。
+ * 空のHomeは同じ操作の一時領域の中に試験が作る。
+ * @trace PRL-IT-013
+ */
 export function prepareAuthCreateRequest(
-  directories: Readonly<{ management: string; providerHome: string }>,
+  emptyHome: string,
   name: string,
   ownershipLabel: string,
 ) {
@@ -46,7 +52,7 @@ export function prepareAuthCreateRequest(
     environment: { HOME: "/provider-home" },
     mounts: [
       {
-        source: directories.providerHome,
+        source: emptyHome,
         target: "/provider-home",
         readOnly: true,
       },
@@ -63,7 +69,6 @@ export function prepareAuthCreateRequest(
     seccomp: null,
   } satisfies IsolationRequest["resources"][number];
   const request = {
-    managementDirectory: directories.management,
     resources: [resource],
     steps: [
       {
@@ -81,10 +86,47 @@ export function prepareAuthCreateRequest(
   return { resource, request };
 }
 
+/**
+ * 単一Containerの認証作成要求を未発行の非秘密Snapshotへ投影する。
+ * @responsibility Docker Isolationの準備投影と同じ固定形を、試験の固定要求だけから構成する。
+ * @trace PRL-IT-013
+ * @boundary 試験の固定要求だけ。Network資源や実観測は扱わない。
+ */
+function plannedAuthCreateSnapshot(
+  request: IsolationRequest,
+): ResourceSnapshot {
+  return Object.freeze({
+    resources: Object.freeze(
+      request.resources.map((resource) => {
+        assert.equal(resource.kind, "container");
+        if (resource.kind !== "container") throw Error("fixture_kind_invalid");
+        return Object.freeze({
+          key: resource.key,
+          identity: Object.freeze({
+            kind: resource.kind,
+            dockerId: null,
+            name: resource.name,
+            ownershipLabel: resource.ownershipLabel,
+          }),
+          request: "not_issued" as const,
+          configuration: Object.freeze({
+            image: resource.image,
+            command: Object.freeze(resource.argv.map(() => "<redacted>")),
+            environmentNames: Object.freeze(Object.keys(resource.environment)),
+            mounts: resource.mounts,
+            networks: Object.freeze(["none"]),
+            internal: null,
+          }),
+        });
+      }),
+    ),
+  }) as ResourceSnapshot;
+}
+
 /** 分割回復が要求する全資源のうち、実際に発行する認証の1件だけを発行不明にする。 @trace PRL-IT-013 */
 export function prepareWorkAuthCreateSubmission(request: IsolationRequest) {
   const authKey = "create_subscription_auth_probe";
-  const planned = plannedResourceSnapshot(request);
+  const planned = plannedAuthCreateSnapshot(request);
   const [auth] = planned.resources;
   assert.equal(planned.resources.length, 1);
   assert.equal(auth?.key, authKey);

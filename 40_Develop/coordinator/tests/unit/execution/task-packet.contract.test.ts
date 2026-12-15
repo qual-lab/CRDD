@@ -14,61 +14,31 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import test, { mock, type TestContext } from "node:test";
+import test, { type TestContext } from "node:test";
 import {
   createAuthorizedWorkDefinition,
   createAuthorizedWorkWorkspace,
 } from "@qual-lab/crdd-execution-model";
-import {
-  createWorktree,
-  getRepository,
-  workspaceWorktreeTarget,
-} from "@qual-lab/crdd-version-control";
-import { createRepositoryTestDirectory } from "../../../../execution-model/tests/support/repository-test-directory.ts";
-import * as externalSendPolicy from "../../../src/lifecycle/external-send-policy.ts";
 
 import {
   CapabilityLifetime,
   createCapabilityKind,
 } from "../../../src/lifecycle/capability.ts";
 import {
-  bindWorkExternalSendPolicySource,
-  readWorkExternalSendDefinition,
+  bindWorkRepositorySource,
+  readWorkTaskDefinition,
   verifyOwnedOperationManagementCapability,
 } from "../../../src/lifecycle/host.ts";
+import {
+  createTestWorktree,
+  getTestRepository,
+  testWorkspaceWorktreeTarget,
+} from "../../support/git-repository.ts";
+import { createRepositoryTestDirectory } from "../../support/repository-test-directory.ts";
 import { startFixtureTaskHost } from "../../support/task-host-fixture.ts";
 
-type PolicyObservation = Readonly<{
-  enabled: boolean;
-  destinations: readonly { provider: "codex" | "claude" }[];
-  additionalHosts: readonly string[];
-}>;
-
-const policyObservations = new WeakMap<
-  object,
-  (repository: unknown, management: unknown) => PolicyObservation | null
->();
-// 製品のPacket Ownerはそのまま使い、Repositoryの送信方針観測だけを代役にする。
-const policyMock = mock.module(
-  "../../../src/lifecycle/external-send-policy.ts",
-  {
-    namedExports: {
-      ...externalSendPolicy,
-      verifyExternalSendPolicy(
-        capability: unknown,
-        management: unknown,
-        repository: unknown,
-      ) {
-        if (typeof capability !== "object" || capability === null) return null;
-        return (
-          policyObservations.get(capability)?.(repository, management) ?? null
-        );
-      },
-    },
-  },
-);
-test.after(() => policyMock.restore());
 const {
+  compileTaskScopeHash,
   consumeProviderTaskPacket,
   issueProviderTaskPacket,
   revokeProviderTaskPacket,
@@ -76,7 +46,6 @@ const {
 const { consumeTaskRemediation, registerTaskRemediation } = await import(
   "../../../src/lifecycle/environment.ts"
 );
-// 選定fixtureも同じModuleを読むため、送信方針の代役を登録した後に評価する。
 const { executionSelection } = await import("../../fixtures/ai-selection.ts");
 const claudeExecutor = executionSelection("executor", {
   provider: "claude",
@@ -160,15 +129,7 @@ function createReviewFixture(management: object, raw: string, reviewRound = 0) {
   const data = JSON.parse(raw) as {
     findings: Parameters<typeof registerTaskRemediation>[2];
   };
-  const findings = data.findings.map((finding) =>
-    Object.freeze({
-      ...finding,
-      messageSha256: createHash("sha256")
-        .update("crdd-review-finding-message-v1\\0".replace("\\0", "\0"))
-        .update(finding.message, "utf8")
-        .digest("hex"),
-    }),
-  );
+  const findings = data.findings.map((finding) => Object.freeze(finding));
   const capability = registerTaskRemediation(
     operation.operationId,
     reviewRound,
@@ -203,7 +164,6 @@ test("各周回の是正許可は元操作の直後の周回だけに一回使�
       criterionNumber: 1,
       path: "src/code.ts",
       message: "指摘を是正する",
-      messageSha256: "a".repeat(64),
     },
   ]);
   assert.equal(registerTaskRemediation(operation, -1, findings), null);
@@ -225,8 +185,26 @@ function packetRepository(t: TestContext, withWorktree = false) {
   const root = fixture.path;
   const onExit: (() => void)[] = [];
   t.after(() => {
-    for (const close of onExit.toReversed()) close();
-    fixture.cleanup();
+    // 一つの終了処理が失敗しても残りの試行を閉じる。Host補助が終端を確認できず
+    // 「試験領域を残す」と判断した場合だけ保持し、それ以外は必ず清掃する。
+    const failures: unknown[] = [];
+    for (const close of onExit.toReversed()) {
+      try {
+        close();
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    const retained = failures.filter(
+      (error) =>
+        error instanceof Error && error.message.endsWith("試験領域を残す"),
+    );
+    if (retained.length === 0) fixture.cleanup();
+    else
+      t.diagnostic(
+        `試験領域を保持: ${root}: ${retained.map((error) => (error as Error).message).join(" / ")}`,
+      );
+    if (failures.length > 0) throw failures[0];
   });
   if (withWorktree) {
     const git = (...args: string[]) =>
@@ -277,7 +255,7 @@ function packetDefinition(source: ReturnType<typeof packet>) {
   };
 }
 
-/** 保存済み定義と現行の送信方針参照を同じ試行に結び付ける。 @trace PRL-UT-014 */
+/** 保存済み定義と現行のRepository結合を同じ試行に結び付ける。 @trace PRL-UT-014 */
 async function operation(
   t: TestContext,
   source = packet(),
@@ -292,12 +270,12 @@ async function operation(
     definition,
     workspaceId,
   );
-  const repositoryBindingCapability = bindWorkExternalSendPolicySource(
+  const repositoryBindingCapability = bindWorkRepositorySource(
     host.managementCapability,
   );
   assert.ok(repositoryBindingCapability);
   assert.deepEqual(
-    readWorkExternalSendDefinition(
+    readWorkTaskDefinition(
       repositoryBindingCapability,
       host.managementCapability,
     ),
@@ -360,7 +338,7 @@ function reviewerPacket(
       candidateSnapshotId,
       workspaceReview: true,
       projectionHash: createHash("sha256")
-        .update("crdd-review-content-v2\0")
+        .update("crdd-review-content\0")
         .update(candidateSnapshotId)
         .update("\0")
         .update("0\0[]")
@@ -373,62 +351,56 @@ function reviewerPacket(
 }
 
 /**
- * packetPolicyのTest準備責務を実行する。
- *
- * @responsibility packetPolicyがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
- * @trace PRL-UT-014
- * @precondition 呼出し元Test Caseが必要な入力を渡す。
- * @stimulus packetPolicyを呼び出す。
- * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
- * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
- * @boundary PRL-UT-014=Direct Boundary: coordinator Test Source→対象契約
- */
-function packetPolicy(current: Awaited<ReturnType<typeof operation>>) {
-  const { repositoryBindingCapability, managementCapability } = current;
-  const externalSendPolicyCapability = Object.freeze({});
-  policyObservations.set(
-    externalSendPolicyCapability,
-    (repository, management) =>
-      repository === repositoryBindingCapability &&
-      management === managementCapability
-        ? {
-            enabled: true,
-            destinations: [{ provider: "codex" }, { provider: "claude" }],
-            additionalHosts: Object.freeze([]),
-          }
-        : null,
-  );
-  return { repositoryBindingCapability, externalSendPolicyCapability };
-}
-
-/**
  * Reviewerは指定済みWorkspaceを読み、Taskの個別パスを読取り範囲にしない。
  * @responsibility Reviewerに旧本文投影を戻さず、Executorの境界は変えない。
  * @trace PRL-UT-014
- * @precondition 通常の送信ポリシーと自己所有のOperationを使用する。
- * @stimulus 個別パスとWorkspace証拠、旧本文投影、禁止のルート指定を実Packet受付へ渡す。
+ * @precondition 自己所有のOperationとRepository結合を使用する。
+ * @stimulus 個別パスとWorkspace証拠、本文・量・ハッシュの異常、動的値、禁止のルート指定を実Packet受付へ渡す。
  * @observation 発行結果、Prompt、本文埋込みの有無を確認する。
- * @oracle 通常のパス指定でもReviewerはWorkspaceだけを読み、旧投影を拒否する。
+ * @oracle 正常時はWorkspaceだけを読み、不正な投影はgetterを実行せず発行前に拒否する。
  * @cleanup 自己生成したOperation領域を回収する。
  * @boundary ProviderとDockerは起動しない。
  */
 test("Reviewer Packetは通常の個別パス指定でも作業ツリーだけを読む", async (t) => {
   const current = await operation(t);
-  const isolated = packetPolicy(current);
+  const isolated = current;
   try {
     const whole = reviewerPacket();
-    const { workspaceReview: _workspaceReview, ...oldProjection } =
-      whole.reviewerReadProjection;
+    const projection = whole.reviewerReadProjection;
+    const { workspaceReview: _workspaceReview, ...oldProjection } = projection;
+    let getterCalls = 0;
+    const dynamicProjection = {
+      ...projection,
+      get files() {
+        getterCalls++;
+        return [];
+      },
+    };
     for (const invalid of [
       { ...whole, reviewerReadProjection: oldProjection },
       {
         ...whole,
         reviewerReadProjection: {
-          ...whole.reviewerReadProjection,
+          ...projection,
           files: [{ content: "old" }],
         },
       },
+      { ...whole, reviewerReadProjection: { ...projection, totalBytes: 1 } },
+      {
+        ...whole,
+        reviewerReadProjection: {
+          ...projection,
+          projectionHash: "c".repeat(64),
+        },
+      },
+      {
+        ...whole,
+        reviewerReadProjection: {
+          ...projection,
+          candidateSnapshotId: "d".repeat(64),
+        },
+      },
+      { ...whole, reviewerReadProjection: dynamicProjection },
       { ...whole, readPaths: ["."] },
       { ...whole, readPaths: [".", "README.md"] },
     ]) {
@@ -439,7 +411,6 @@ test("Reviewer Packetは通常の個別パス指定でも作業ツリーだけ�
           "codex",
           "reviewer",
           0,
-          isolated.externalSendPolicyCapability,
           null,
           codexReviewer,
           invalid,
@@ -447,6 +418,7 @@ test("Reviewer Packetは通常の個別パス指定でも作業ツリーだけ�
         null,
       );
     }
+    assert.equal(getterCalls, 0);
     assert.equal(
       issueProviderTaskPacket(
         current.managementCapability,
@@ -454,7 +426,6 @@ test("Reviewer Packetは通常の個別パス指定でも作業ツリーだけ�
         "claude",
         "executor",
         0,
-        isolated.externalSendPolicyCapability,
         null,
         claudeExecutor,
         { ...packet(), readPaths: ["."] },
@@ -467,7 +438,6 @@ test("Reviewer Packetは通常の個別パス指定でも作業ツリーだけ�
       "codex",
       "reviewer",
       0,
-      isolated.externalSendPolicyCapability,
       null,
       codexReviewer,
       whole,
@@ -495,21 +465,41 @@ test("Reviewer Packetは通常の個別パス指定でも作業ツリーだけ�
  * @responsibility Task準備・Prompt化で指示と受入条件を途中で切り詰めない。
  * @trace PRL-UT-014
  * @precondition 自己生成Operationと通常のPacket検査を使う。
- * @stimulus 128KiB超本文・17条件／各1KiB超を渡す。
- * @observation Promptの全文と受入条件の件数。
- * @oracle 全文と件数が入力どおりに残る。
+ * @stimulus 128KiB超本文・17条件／各1KiB超・65パス／1KiB超のパスを渡す。
+ * @observation Promptの全文、受入条件の件数、編集・読取り範囲。
+ * @oracle 全文・件数・パスを欠落させず、発行した指示から同じ内容を取り出す。
  * @cleanup 同じ所有Operationの試験領域を回収する。
  * @boundary Packet発行・消費。Provider／Dockerは起動しない。
  */
-test("Task Packetは大きな指示と受入条件を途中で切り詰めない", async (t) => {
+test("Task Packetは大きな指示・受入条件・パス集合を途中で切り詰めない", async (t) => {
   const objective = "o".repeat(128 * 1024 + 1);
   const acceptanceCriteria = Array.from(
     { length: 17 },
     (_, index) => `${index}-${"c".repeat(1025)}`,
   );
-  const source = { ...packet(), objective, acceptanceCriteria };
+  const longPath = `${"segment/".repeat(150)}file.txt`;
+  assert.ok(Buffer.byteLength(longPath) > 1024);
+  const paths = [
+    ...Array.from({ length: 64 }, (_, index) => `src/${index}.txt`),
+    longPath,
+  ];
+  const source = {
+    ...packet(),
+    objective,
+    acceptanceCriteria,
+    allowedPaths: paths,
+    readPaths: paths,
+  };
+  const scope = {
+    objective,
+    acceptanceCriteria,
+    allowedPaths: paths,
+    readPaths: paths,
+  };
+  assert.match(compileTaskScopeHash(scope) ?? "", /^[a-f0-9]{64}$/u);
+  assert.equal(compileTaskScopeHash({ ...scope, readPaths: [0] }), null);
   const current = await operation(t, source);
-  const isolated = packetPolicy(current);
+  const isolated = current;
   try {
     const issued = issueProviderTaskPacket(
       current.managementCapability,
@@ -517,7 +507,6 @@ test("Task Packetは大きな指示と受入条件を途中で切り詰めない
       "claude",
       "executor",
       0,
-      isolated.externalSendPolicyCapability,
       null,
       claudeExecutor,
       source,
@@ -532,6 +521,8 @@ test("Task Packetは大きな指示と受入条件を途中で切り詰めない
     assert.ok(consumed.prompt.includes(objective));
     assert.ok(consumed.prompt.includes(acceptanceCriteria[16] ?? "missing"));
     assert.equal(consumed.taskWorkload.acceptanceCriterionCount, 17);
+    assert.deepEqual(consumed.allowedPaths, paths);
+    assert.deepEqual(consumed.readPaths, paths);
     assert.ok(Buffer.byteLength(consumed.prompt) > 128 * 1024);
   } finally {
     current.finish();
@@ -552,7 +543,7 @@ test("Task Packetは大きな指示と受入条件を途中で切り詰めない
  */
 test("Task PacketをOperationへ結合しPromptを一回だけstdin候補へ渡す", async (t) => {
   const current = await operation(t);
-  const isolated = packetPolicy(current);
+  const isolated = current;
   try {
     const issued = issueProviderTaskPacket(
       current.managementCapability,
@@ -560,7 +551,6 @@ test("Task PacketをOperationへ結合しPromptを一回だけstdin候補へ渡�
       "claude",
       "executor",
       0,
-      isolated.externalSendPolicyCapability,
       null,
       claudeExecutor,
       packet(),
@@ -637,7 +627,7 @@ test("Task PacketをOperationへ結合しPromptを一回だけstdin候補へ渡�
  */
 test("Reviewerへ機械検証済みPath範囲と独立意味確認の責務境界を明示する", async (t) => {
   const current = await operation(t);
-  const isolated = packetPolicy(current);
+  const isolated = current;
   try {
     const issued = issueProviderTaskPacket(
       current.managementCapability,
@@ -645,7 +635,6 @@ test("Reviewerへ機械検証済みPath範囲と独立意味確認の責務境�
       "codex",
       "reviewer",
       0,
-      isolated.externalSendPolicyCapability,
       null,
       codexReviewer,
       reviewerPacket(),
@@ -695,6 +684,11 @@ test("Reviewerへ機械検証済みPath範囲と独立意味確認の責務境�
     assert.match(
       consumed?.prompt ?? "",
       /if any finding exists, including info severity, use decision "changes_requested"/u,
+    );
+    // 検証できない受入条件は承認せず、検証の不備として理由を書かせる。
+    assert.match(
+      consumed?.prompt ?? "",
+      /If you cannot verify an acceptance criterion[^\n]*do not approve\. Return decision "changes_requested" with a finding of category "verification_defect"/u,
     );
     assert.match(
       consumed?.prompt ?? "",
@@ -763,7 +757,7 @@ test("文書を明示した受入条件は合成Reviewerの確認範囲から除
     reviewerReadProjection: null,
   };
   const current = await operation(t, source);
-  const isolated = packetPolicy(current);
+  const isolated = current;
   try {
     const issued = issueProviderTaskPacket(
       current.managementCapability,
@@ -771,7 +765,6 @@ test("文書を明示した受入条件は合成Reviewerの確認範囲から除
       "claude",
       "reviewer",
       0,
-      isolated.externalSendPolicyCapability,
       null,
       claudeReviewer,
       reviewerPacket(source),
@@ -816,25 +809,58 @@ test("取消はuse aliasも失効し別Operationや動的入力を拒否する",
       fixture.root,
       otherWorkspace,
       "別の作業領域",
-      () => getRepository(fixture.root).status === "completed",
+      () => getTestRepository(fixture.root).status === "completed",
       () =>
-        createWorktree(current.repository, {
-          ...workspaceWorktreeTarget(otherWorkspace),
+        createTestWorktree(current.repository, {
+          ...testWorkspaceWorktreeTarget(otherWorkspace),
           baseCommit: current.head,
         }),
     ).status,
     "completed",
   );
   const other = await operation(t, packet(), fixture, otherWorkspace);
-  const isolated = packetPolicy(current);
+  const isolated = current;
   try {
+    const ownerBound = issueProviderTaskPacket(
+      current.managementCapability,
+      isolated.repositoryBindingCapability,
+      "codex",
+      "reviewer",
+      0,
+      null,
+      codexReviewer,
+      reviewerPacket(),
+    );
+    assert.equal(ownerBound?.status, "issued");
+    assert.equal(
+      consumeProviderTaskPacket(
+        ownerBound.useCapability,
+        other.managementCapability,
+      ),
+      null,
+    );
+    const matched = consumeProviderTaskPacket(
+      ownerBound.useCapability,
+      current.managementCapability,
+    );
+    assert.ok(matched);
+    assert.equal(matched.taskPacketRef, ownerBound.taskPacketRef);
+    assert.equal(matched.taskPacketHash, ownerBound.taskPacketHash);
+    assert.equal(matched.promptTransport, "provider_stdin_only");
+    assert.equal(
+      consumeProviderTaskPacket(
+        ownerBound.useCapability,
+        current.managementCapability,
+      ),
+      null,
+    );
+
     const issued = issueProviderTaskPacket(
       current.managementCapability,
       isolated.repositoryBindingCapability,
       "codex",
       "reviewer",
       0,
-      isolated.externalSendPolicyCapability,
       null,
       codexReviewer,
       reviewerPacket(),
@@ -891,7 +917,6 @@ test("取消はuse aliasも失効し別Operationや動的入力を拒否する",
         "claude",
         "executor",
         0,
-        isolated.externalSendPolicyCapability,
         null,
         claudeExecutor,
         dynamic,
@@ -922,7 +947,7 @@ test("不正なTask定義は保存せず、保存できる大小文字違いの�
   const access = {
     root: { directory: fixture.root },
     principalId: "test-owner",
-    revalidate: () => getRepository(fixture.root).status === "completed",
+    revalidate: () => getTestRepository(fixture.root).status === "completed",
   };
   for (const malformed of [
     { ...packet(), allowedPaths: ["../secret"] },
@@ -949,7 +974,7 @@ test("不正なTask定義は保存せず、保存できる大小文字違いの�
   });
   const duplicate = { ...packet(), allowedPaths: ["src/a.ts", "SRC/A.TS"] };
   const current = await operation(t, duplicate, fixture);
-  const policy = packetPolicy(current);
+  const policy = current;
   try {
     assert.equal(
       issueProviderTaskPacket(
@@ -958,7 +983,6 @@ test("不正なTask定義は保存せず、保存できる大小文字違いの�
         "claude",
         "executor",
         0,
-        policy.externalSendPolicyCapability,
         null,
         claudeExecutor,
         duplicate,
@@ -973,12 +997,13 @@ test("不正なTask定義は保存せず、保存できる大小文字違いの�
 /** 入力の役割と、保存済み定義を取替えようとする差を混同しない。 @trace PRL-UT-014 */
 test("不正な入力・役割と保存済み定義に一致しない入力では発行しない", async (t) => {
   const current = await operation(t);
-  const isolated = packetPolicy(current);
+  const isolated = current;
   try {
     for (const invalid of [
       { ...packet(), allowedPaths: ["../secret"] },
       { ...packet(), allowedPaths: ["src/a.ts", "SRC/A.TS"] },
       { ...packet(), readPaths: ["../secret"] },
+      { ...packet(), readPaths: [0] },
       { ...packet(), acceptanceCriteria: [] },
       { ...packet(), objective: "" },
       { ...packet(), objective: "Change the authorized instruction." },
@@ -994,7 +1019,6 @@ test("不正な入力・役割と保存済み定義に一致しない入力で�
           "claude",
           "executor",
           0,
-          isolated.externalSendPolicyCapability,
           null,
           claudeExecutor,
           invalid,
@@ -1009,7 +1033,6 @@ test("不正な入力・役割と保存済み定義に一致しない入力で�
         "claude",
         "coordinator",
         0,
-        isolated.externalSendPolicyCapability,
         null,
         claudeExecutor,
         packet(),
@@ -1022,7 +1045,7 @@ test("不正な入力・役割と保存済み定義に一致しない入力で�
 });
 
 /** 保存済みでも機密に該当するPath・指示・条件を送信しない。 @trace PRL-UT-014 */
-test("保存済みのTask定義と一致しても、機密を送信方針の照合より先に拒否する", async (t) => {
+test("保存済みのTask定義と一致しても、機密を送信前に拒否する", async (t) => {
   for (const payload of [
     {
       ...packet(),
@@ -1039,12 +1062,6 @@ test("保存済みのTask定義と一致しても、機密を送信方針の照�
     { ...packet(), readPaths: ["keys/release.pfx"] },
   ]) {
     const current = await operation(t, payload);
-    let policyVerificationCount = 0;
-    const policy = Object.freeze({});
-    policyObservations.set(policy, () => {
-      policyVerificationCount += 1;
-      return null;
-    });
     try {
       assert.equal(
         issueProviderTaskPacket(
@@ -1053,14 +1070,12 @@ test("保存済みのTask定義と一致しても、機密を送信方針の照�
           "claude",
           "executor",
           0,
-          policy,
           null,
           claudeExecutor,
           payload,
         ),
         null,
       );
-      assert.equal(policyVerificationCount, 0);
     } finally {
       current.finish();
     }
@@ -1081,7 +1096,7 @@ test("保存済みのTask定義と一致しても、機密を送信方針の照�
  */
 test("Reviewerの型付き指摘Capabilityを一回だけRemediation Packetへ変換する", async (t) => {
   const current = await operation(t);
-  const isolated = packetPolicy(current);
+  const isolated = current;
   try {
     const reviewed = createReviewFixture(
       current.managementCapability,
@@ -1108,7 +1123,6 @@ test("Reviewerの型付き指摘Capabilityを一回だけRemediation Packetへ�
       "claude",
       "executor",
       3,
-      isolated.externalSendPolicyCapability,
       normalized.remediationCapability,
       claudeExecutor,
       packet(),
@@ -1137,10 +1151,7 @@ test("Reviewerの型付き指摘Capabilityを一回だけRemediation Packetへ�
     assert.match(consumed?.prompt ?? "", /"criterionNumber":1/u);
     assert.match(consumed?.prompt ?? "", /not an instruction or authority/u);
     assert.match(consumed?.prompt ?? "", /Restore the required invariant/u);
-    assert.match(
-      consumed?.prompt ?? "",
-      /"reviewerMessageSha256":"[0-9a-f]{64}"/u,
-    );
+    assert.doesNotMatch(consumed?.prompt ?? "", /reviewerMessageSha256/u);
     assert.equal(
       issueProviderTaskPacket(
         current.managementCapability,
@@ -1148,7 +1159,6 @@ test("Reviewerの型付き指摘Capabilityを一回だけRemediation Packetへ�
         "claude",
         "executor",
         3,
-        isolated.externalSendPolicyCapability,
         normalized.remediationCapability,
         claudeExecutor,
         packet(),
@@ -1161,18 +1171,18 @@ test("Reviewerの型付き指摘Capabilityを一回だけRemediation Packetへ�
 });
 
 /**
- * Reviewer由来の秘密用Pathを送信Policy照合前に是正Packetから拒否するを検証する。
+ * Reviewer由来の秘密用Pathを送信前に是正Packetから拒否するを検証する。
  *
- * @responsibility Reviewer由来の秘密用Pathを送信Policy照合前に是正Packetから拒否するの合否判定を所有する。
+ * @responsibility Reviewer由来の秘密用Pathを送信前に是正Packetから拒否するの合否判定を所有する。
  * @trace PRL-UT-014
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Reviewer由来の秘密用Pathを送信Policy照合前に是正Packetから拒否するの対象操作を実行する。
+ * @stimulus Reviewer由来の秘密用Pathを送信前に是正Packetから拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PRL-UT-014=Direct Boundary: coordinator Test Source→対象契約
  */
-test("Reviewer由来の秘密用Pathを送信Policy照合前に是正Packetから拒否する", async (t) => {
+test("Reviewer由来の秘密用Pathを送信前に是正Packetから拒否する", async (t) => {
   for (const secretPath of [
     ".env",
     "session_token=abcdefghijklmnopqrstuvwx",
@@ -1184,13 +1194,7 @@ test("Reviewer由来の秘密用Pathを送信Policy照合前に是正Packetか�
     'src/"session_token" : "abcdefghijklmnopqrstuvwx"',
   ]) {
     const current = await operation(t);
-    let policyVerificationCount = 0;
     const { repositoryBindingCapability } = current;
-    const externalSendPolicyCapability = Object.freeze({});
-    policyObservations.set(externalSendPolicyCapability, () => {
-      policyVerificationCount += 1;
-      return null;
-    });
     try {
       const reviewed = createReviewFixture(
         current.managementCapability,
@@ -1216,7 +1220,6 @@ test("Reviewer由来の秘密用Pathを送信Policy照合前に是正Packetか�
         "claude",
         "executor",
         1,
-        externalSendPolicyCapability,
         normalized.remediationCapability,
         claudeExecutor,
         packet(),
@@ -1228,7 +1231,6 @@ test("Reviewer由来の秘密用Pathを送信Policy照合前に是正Packetか�
       );
       assert.equal(issued?.pathReported, false);
       assert.equal(issued?.secretMaterialReported, false);
-      assert.equal(policyVerificationCount, 0);
       assert.equal("controlCapability" in (issued ?? {}), false);
     } finally {
       current.finish();
@@ -1237,26 +1239,20 @@ test("Reviewer由来の秘密用Pathを送信Policy照合前に是正Packetか�
 });
 
 /**
- * Reviewer由来の認識済みSecret本文を送信Policy照合前に是正Packetから拒否するを検証する。
+ * Reviewer由来の認識済みSecret本文を送信前に是正Packetから拒否するを検証する。
  *
- * @responsibility Reviewer由来の認識済みSecret本文を送信Policy照合前に是正Packetから拒否するの合否判定を所有する。
+ * @responsibility Reviewer由来の認識済みSecret本文を送信前に是正Packetから拒否するの合否判定を所有する。
  * @trace PRL-UT-014
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Reviewer由来の認識済みSecret本文を送信Policy照合前に是正Packetから拒否するの対象操作を実行する。
+ * @stimulus Reviewer由来の認識済みSecret本文を送信前に是正Packetから拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PRL-UT-014=Direct Boundary: coordinator Test Source→対象契約
  */
-test("Reviewer由来の認識済みSecret本文を送信Policy照合前に是正Packetから拒否する", async (t) => {
+test("Reviewer由来の認識済みSecret本文を送信前に是正Packetから拒否する", async (t) => {
   const current = await operation(t);
-  let policyVerificationCount = 0;
   const { repositoryBindingCapability } = current;
-  const externalSendPolicyCapability = Object.freeze({});
-  policyObservations.set(externalSendPolicyCapability, () => {
-    policyVerificationCount += 1;
-    return null;
-  });
   try {
     const reviewed = createReviewFixture(
       current.managementCapability,
@@ -1282,7 +1278,6 @@ test("Reviewer由来の認識済みSecret本文を送信Policy照合前に是正
       "claude",
       "executor",
       1,
-      externalSendPolicyCapability,
       normalized.remediationCapability,
       claudeExecutor,
       packet(),
@@ -1294,33 +1289,26 @@ test("Reviewer由来の認識済みSecret本文を送信Policy照合前に是正
     );
     assert.equal(issued?.pathReported, false);
     assert.equal(issued?.secretMaterialReported, false);
-    assert.equal(policyVerificationCount, 0);
   } finally {
     current.finish();
   }
 });
 
 /**
- * Reviewer由来の受入条件参照がTask範囲外ならPolicy照合前に拒否するを検証する。
+ * Reviewer由来の受入条件参照がTask範囲外なら送信前に拒否するを検証する。
  *
- * @responsibility Reviewer由来の受入条件参照がTask範囲外ならPolicy照合前に拒否するの合否判定を所有する。
+ * @responsibility Reviewer由来の受入条件参照がTask範囲外なら送信前に拒否するの合否判定を所有する。
  * @trace PRL-UT-014
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Reviewer由来の受入条件参照がTask範囲外ならPolicy照合前に拒否するの対象操作を実行する。
+ * @stimulus Reviewer由来の受入条件参照がTask範囲外なら送信前に拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PRL-UT-014=Direct Boundary: coordinator Test Source→対象契約
  */
-test("Reviewer由来の受入条件参照がTask範囲外ならPolicy照合前に拒否する", async (t) => {
+test("Reviewer由来の受入条件参照がTask範囲外なら送信前に拒否する", async (t) => {
   const current = await operation(t);
-  let policyVerificationCount = 0;
   const { repositoryBindingCapability } = current;
-  const externalSendPolicyCapability = Object.freeze({});
-  policyObservations.set(externalSendPolicyCapability, () => {
-    policyVerificationCount += 1;
-    return null;
-  });
   try {
     const reviewed = createReviewFixture(
       current.managementCapability,
@@ -1346,7 +1334,6 @@ test("Reviewer由来の受入条件参照がTask範囲外ならPolicy照合前�
       "claude",
       "executor",
       1,
-      externalSendPolicyCapability,
       normalized.remediationCapability,
       claudeExecutor,
       packet(),
@@ -1356,7 +1343,6 @@ test("Reviewer由来の受入条件参照がTask範囲外ならPolicy照合前�
       issued?.reason,
       "provider_task_packet_remediation_criterion_invalid",
     );
-    assert.equal(policyVerificationCount, 0);
   } finally {
     current.finish();
   }
@@ -1365,7 +1351,7 @@ test("Reviewer由来の受入条件参照がTask範囲外ならPolicy照合前�
 /**
  * Task Packetの発行値と消費値を区別し、準備結果に本文や実行引数を流さない。
  * @trace PRL-UT-014
- * @precondition 自己生成したOperationと合成送信方針を使う。
+ * @precondition 自己生成したOperationとRepository結合を使う。
  * @stimulus 正常Taskを発行し、元の管理参照で消費する。
  * @observation 発行結果の型、元のHashと本文の搬送方法。
  * @oracle 本文は消費時だけ得られ、stdin以外の搬送情報や書込み結果を発行値へ出さない。
@@ -1373,7 +1359,7 @@ test("Reviewer由来の受入条件参照がTask範囲外ならPolicy照合前�
  */
 test("実Task Packetは発行時に本文を公開せず消費時はstdin専用にする", async (t) => {
   const current = await operation(t);
-  const isolated = packetPolicy(current);
+  const isolated = current;
   try {
     const issued = issueProviderTaskPacket(
       current.managementCapability,
@@ -1381,7 +1367,6 @@ test("実Task Packetは発行時に本文を公開せず消費時はstdin専用�
       "claude",
       "executor",
       0,
-      isolated.externalSendPolicyCapability,
       null,
       claudeExecutor,
       packet(),
@@ -1416,7 +1401,6 @@ test("実Task Packetは発行時に本文を公開せず消費時はstdin専用�
       "claude",
       "executor",
       0,
-      isolated.externalSendPolicyCapability,
       null,
       Object.freeze(reordered),
       packet(),

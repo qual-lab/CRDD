@@ -10,18 +10,16 @@ import {
   type AccountAccessPrincipal,
   type AccountBinding,
   evaluateManagementPermission,
+  type FilesystemStoreRoot,
+  updateGitHubAccountLink,
 } from "@qual-lab/crdd-access-management";
-import {
-  createSharedAccessSession,
-  type SharedExecutionClientAccess,
-} from "./access.ts";
-import {
-  type ApprovedGitHostConnection,
-  type GitHostConnections,
-  openGitHostExecutionAccess,
-  type ReadGitHost,
+import type {
+  ApprovedGitHostConnection,
+  GitHostConnections,
+  ReadGitHost,
 } from "../git-host/host.ts";
 import type { RepositoryScope } from "../service/scope.ts";
+import { createSharedAccessSession } from "./access.ts";
 import { matchesSecret } from "./secret.ts";
 
 export type VerifiedIdentity = Readonly<{ issuer: string; subject: string }>;
@@ -60,7 +58,6 @@ export type SessionGitHost = Readonly<{
   host: string;
   cancelPending: (id: string) => void;
   links: GitHostConnections;
-  observePermission?: SharedExecutionClientAccess["observePermission"];
 }>;
 
 export const digestInvitation = (token: string) =>
@@ -183,6 +180,7 @@ export function createBrowserSessions({
   readGitHost,
   repositoryScope,
   gitHosts,
+  accessRoot,
   limits = defaultSharedSessionLimits,
 }: Readonly<{
   readAccount: (
@@ -199,6 +197,7 @@ export function createBrowserSessions({
   readGitHost: ReadGitHost;
   repositoryScope: RepositoryScope;
   gitHosts: ReadonlyMap<string, SessionGitHost>;
+  accessRoot?: FilesystemStoreRoot;
   limits?: SharedSessionLimits;
 }>) {
   const {
@@ -329,12 +328,6 @@ export function createBrowserSessions({
         gitHosts
           .get(host)
           ?.links.readCommitIdentity(reference, entry.session.binding) ?? null,
-      open: (host, reference) =>
-        openGitHostExecutionAccess(
-          gitHosts.get(host),
-          reference,
-          entry.session.binding,
-        ),
     });
   };
   const readMcpReferences = (token: string | undefined) => {
@@ -398,6 +391,11 @@ export function createBrowserSessions({
       sessions.get(token) === session && session.expiresAt > Date.now();
     const isCurrent = () =>
       isLive() && readCurrent(token).status === "completed" && isLive();
+    const principal: AccountAccessPrincipal = {
+      kind: "account",
+      ...session.binding,
+      expiresAt: session.expiresAt,
+    };
     return {
       status: "completed" as const,
       id: token,
@@ -413,18 +411,37 @@ export function createBrowserSessions({
           approved.expiresAt <= Date.now()
         )
           return false;
-        const reference = gitHost.links.save(session.binding, approved, () => {
-          const active = new Set<string>();
-          const now = Date.now();
-          for (const [id, other] of sessions) {
-            // 更新対象ブラウザーの旧参照は、別連携への切替が成立すれば不要。
-            if (id === token || other.expiresAt <= now) continue;
-            const reference = other.gitHostReferences.get(gitHost.host);
-            if (reference) active.add(reference);
-          }
-          return active;
-        });
-        if (!reference) return false;
+        let persistenceUnavailable = false;
+        const reference = gitHost.links.save(
+          session.binding,
+          approved,
+          () => {
+            const active = new Set<string>();
+            const now = Date.now();
+            for (const [id, other] of sessions) {
+              // 更新対象ブラウザーの旧参照は、別連携への切替が成立すれば不要。
+              if (id === token || other.expiresAt <= now) continue;
+              const reference = other.gitHostReferences.get(gitHost.host);
+              if (reference) active.add(reference);
+            }
+            return active;
+          },
+          gitHost.host === "github.com" && accessRoot
+            ? (reserve) => {
+                const durable = updateGitHubAccountLink(
+                  accessRoot,
+                  principal,
+                  { kind: "link", accountId: approved.accountId, reserve },
+                  isLive,
+                );
+                persistenceUnavailable = durable.status === "unavailable";
+                return durable.status === "completed"
+                  ? durable.gitHubBindingId
+                  : null;
+              }
+            : undefined,
+        );
+        if (!reference) return persistenceUnavailable ? "unavailable" : false;
         session.gitHostReferences.set(gitHost.host, reference);
 
         return true;
@@ -435,6 +452,17 @@ export function createBrowserSessions({
         gitHost.cancelPending(token);
         const reference = session.gitHostReferences.get(gitHost.host);
         if (!reference) return "absent" as const;
+        if (
+          accessRoot &&
+          gitHost.host === "github.com" &&
+          updateGitHubAccountLink(
+            accessRoot,
+            principal,
+            { kind: "unlink", gitHubBindingId: reference },
+            isLive,
+          ).status !== "completed"
+        )
+          return "unavailable" as const;
         const confirmed = await gitHost.links.disconnect(
           reference,
           session.binding,

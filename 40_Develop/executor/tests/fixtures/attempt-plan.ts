@@ -6,9 +6,22 @@
  * @scope 値だけのfixture。実Command成立は主張しない。
  * @boundary Executor局所試験。
  */
-import type { TestAttemptPlan } from "../support/executor-test.ts";
 import { PURPOSES } from "../../src/lifecycle/attempt.ts";
 import { planExecution } from "@qual-lab/crdd-ai-adapter";
+import type { AttemptPlan } from "../../src/lifecycle/types.ts";
+
+/** 書込み可能な実行役に必須の`.git`・`.crdd`読取り専用保護。実所在を読まない合成値。 */
+export const SYNTHETIC_WORKSPACE_PROTECTION = Object.freeze({
+  gitKind: "directory",
+});
+
+/** 合成Taskの作業量。実Repositoryを読まない合成値。 */
+export const SYNTHETIC_TASK_WORKLOAD = Object.freeze({
+  readPathCount: 1,
+  allowedPathCount: 1,
+  acceptanceCriterionCount: 1,
+  remediationFindingCount: 0,
+});
 
 /**
  * 共通の拒否反例へ使う有効な基本計画を返す。
@@ -17,18 +30,30 @@ import { planExecution } from "@qual-lab/crdd-ai-adapter";
  * @precondition N/A: 外部入力なし。
  * @stimulus 新しい計画値を生成する。
  * @observation 呼出し側が正例・変異の返値を確認する。
- * @oracle 基本検査は通るが、実Commandの完全照合とは区別する。
+ * @oracle 基本検査は通るが、実Docker要求の成立とは区別する。
  * @cleanup N/A: 外部資源なし。
  * @boundary Executorの型付き合成入力。
  */
-export function attemptPlan(): TestAttemptPlan {
+export function attemptPlan(): AttemptPlan {
   const suffix = "0101010101010101";
   return {
     provider: "claude",
     providerPlan: planExecution({
       provider: "claude",
-      purpose: "probe",
-      input: { provider: "claude", mode: "read_only_probe" },
+      purpose: "task",
+      modelSelection: {
+        provider: "claude",
+        modelIdentifier: "opus",
+        identifierKind: "alias",
+        reasoningEffort: "low",
+      },
+      input: {
+        provider: "claude",
+        mode: "isolated_task",
+        taskRole: "executor",
+        effort: "low",
+        taskWorkload: SYNTHETIC_TASK_WORKLOAD,
+      },
     }),
     operationId: "OP-123456",
     executionSelection: {
@@ -46,18 +71,19 @@ export function attemptPlan(): TestAttemptPlan {
     proxyContainerName: `crdd-proxy-${suffix}`,
     internalNetworkName: `crdd-internal-${suffix}`,
     egressNetworkName: `crdd-egress-${suffix}`,
-    ownershipLabel: `crdd.coordinator.runtime=${suffix}`,
+    ownershipLabel: `crdd.executor.runtime=${suffix}`,
     providerImageDigest: `sha256:${"1".repeat(64)}`,
     proxyImageDigest: `sha256:${"2".repeat(64)}`,
     subscriptionOffering: "claude_max",
-    operationMode: "boolean_probe",
-    taskRole: null,
-    providerInput: null,
-    workspaceSourcePath: null,
-    workspaceMountMode: null,
+    operationMode: "isolated_task",
+    taskRole: "executor",
+    taskWorkload: SYNTHETIC_TASK_WORKLOAD,
+    providerInput: "Edit the synthetic candidate.",
+    workspaceSourcePath: "C:/synthetic-not-accessed/work",
+    workspaceMountMode: "read_write",
+    workspaceProtection: SYNTHETIC_WORKSPACE_PROTECTION,
     additionalHosts: null,
     isolationRequest: {
-      managementDirectory: "C:/synthetic-not-accessed/management",
       resources: [
         "create_provider",
         "create_proxy",
@@ -68,7 +94,7 @@ export function attemptPlan(): TestAttemptPlan {
         kind: "network" as const,
         key,
         name: "crdd-synthetic",
-        ownershipLabel: "crdd.coordinator.runtime=0101010101010101",
+        ownershipLabel: "crdd.executor.runtime=0101010101010101",
         internal: true,
       })),
       steps: PURPOSES.map((key) => ({
@@ -82,12 +108,11 @@ export function attemptPlan(): TestAttemptPlan {
       unreceiptedAbsence: "retain",
       verifyLabelAbsence: false,
     },
-    commands: PURPOSES.map((purpose) => ({ purpose, argv: [purpose] })),
   };
 }
 /** 製品Requestが受け取る所在・Home相関だけを合成Planから明示投影する。 @trace ERB-IT-004 */
 export function attemptTarget(
-  plan: TestAttemptPlan,
+  plan: AttemptPlan,
   workspaceSourcePath: string,
   temporarySourcePath: string,
 ) {

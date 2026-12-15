@@ -1,30 +1,30 @@
 # 小さい実務単位での自己適用と文書是正
 
-対象: [CHG-000055](../CHG-000055_CRDD_Long_Term_Evolution_Roadmap.md)、[CHG-000015](../CHG-000015_Coordinator_Runtime_1_0.md)
+対象: [旧参照][CHG-000055](../CHG-000055_CRDD_Long_Term_Evolution_Roadmap.md)、[旧参照][CHG-000015](../CHG-000015_Coordinator_Runtime_1_0.md)
 実測日: 2026-08-30
 状態: 4件のRuntime内独立レビュー完了。親による追加是正あり。実務全件・最終独立監査・Releaseは未完了。
 
 ## 結論
 
-前回の[広い3件](CHG-000055_Dogfooding_8d3d62c.md)はすべて停止したため、確認対象を一つの判断と必要な2文書へ絞った。判断支援、設計と実測の照合、旧CHGの読者経路の3件は、同じ固定Runtime・同じモデル・同じ推論・同じ上限で独立レビューまで完了した。さらに、台帳冒頭の説明を実際に直す1件も完了した。
+前回の[旧参照][広い3件](CHG-000055_Dogfooding_8d3d62c.md)はすべて停止したため、確認対象を一つの判断と必要な2文書へ絞った。判断支援、設計と実測の照合、旧CHGの読者経路の3件は、同じ固定Runtime・同じモデル・同じ推論・同じ上限で独立レビューまで完了した。さらに、台帳冒頭の説明を実際に直す1件も完了した。
 
 ただし、親の確認で設計評価の断定過剰を1件検出した。Runtime内の指摘0件を内容の完全性とみなさず、評価文と参照元の設計文書を訂正した。この親による是正は最終独立監査前である。
 
 ## 固定条件と結果
 
 - Repository: `588f04f39a1c100d657370f55be366a0679a6b79`、Tree `4f0725c8a22922ea675091a73b4136aa1d35696c`。各Task開始前にHEAD一致とworktree cleanを確認した。
-- Runtime: [署名済みa619545](CHG-000015_Signed_E2E_a619545.md)、Sequence `2026083005`。配布物を変更・再署名していない。
+- Runtime: [旧参照][署名済みa619545](CHG-000015_Signed_E2E_a619545.md)、Sequence `2026083005`。配布物を変更・再署名していない。
 - Node 24.19.0の検証済み絶対Path、公開`task --request-stdin --json`、`shell:false`、UTF-8 byte搬送。ローカル実行記録はRepository rootのignored `.crdd/dogfooding`へ限定した。
 - 送信は承認済みOpenAI／Anthropic、既存専用HomeのSubscription、既存17文書内の必要範囲と候補だけ。新しい送信先、API key、従量API fallback、購入、公開投稿はない。
 - 4件とも`reused_initial_consent`。今回の会話上の追加承認要求、Runtime対話入力、Release鍵入力は各0回。過去の再承認負荷を消去する数値ではない。
-- [全要求・公開結果・選定記録・計時・export／discardのHash・元候補](CHG-000055_Focused_Dogfooding_588f04f.json)を保持する。台帳候補だけは反映済み本文と完全一致するため、全文をJSONへ重複保存せずPath・byte長・Hashを保持した。
+- [旧参照][全要求・公開結果・選定記録・計時・export／discardのHash・元候補](CHG-000055_Focused_Dogfooding_588f04f.json)を保持する。台帳候補だけは反映済み本文と完全一致するため、全文をJSONへ重複保存せずPath・byte長・Hashを保持した。
 
 | 実務単位 | 作成／独立レビュー | 呼出し時間 | Runtime結果 | 親の確認・処置 |
 |---|---|---:|---|---|
-| [判断支援の3ケース](CHG-000055_Decision_Application_588f04f.md) | Codex／Claude | 148.190秒 | 承認、指摘0、是正0 | 元候補と同一byteで保存 |
-| [正常・準正常・異常の限定照合](CHG-000055_Engineering_Application_588f04f.md) | Codex／Claude | 153.634秒 | 承認、指摘0、是正0 | 親が断定過剰1件を検出し訂正。追加確認を追記 |
-| [旧CHGの読者経路](CHG-000055_Readability_Application_588f04f.md) | Codex／Claude | 167.772秒 | 承認、指摘0、是正0 | 元候補と同一byteで保存 |
-| [台帳](../README.md)の導入段落編集 | Claude／Codex | 99.583秒 | 承認、指摘0、是正0 | 3行目だけの差分、4行目以降の完全一致、候補とのbyte一致を確認して反映 |
+| [旧参照][判断支援の3ケース](CHG-000055_Decision_Application_588f04f.md) | Codex／Claude | 148.190秒 | 承認、指摘0、是正0 | 元候補と同一byteで保存 |
+| [旧参照][正常・準正常・異常の限定照合](CHG-000055_Engineering_Application_588f04f.md) | Codex／Claude | 153.634秒 | 承認、指摘0、是正0 | 親が断定過剰1件を検出し訂正。追加確認を追記 |
+| [旧参照][旧CHGの読者経路](CHG-000055_Readability_Application_588f04f.md) | Codex／Claude | 167.772秒 | 承認、指摘0、是正0 | 元候補と同一byteで保存 |
+| [旧参照][台帳](../README.md)の導入段落編集 | Claude／Codex | 99.583秒 | 承認、指摘0、是正0 | 3行目だけの差分、4行目以降の完全一致、候補とのbyte一致を確認して反映 |
 
 Codexは固定Linux Runtimeの互換性選択による`gpt-5.5` medium normal、Claude ReviewerはOpus medium normal、台帳編集のClaude ExecutorはOpus low normal。自動選定入力を使用し、高推論へ変更していない。選定ログに残る「人間によるProvider指定」の由来表示の不整合は既存の改善候補のままである。
 
@@ -34,9 +34,9 @@ Codexは固定Linux Runtimeの互換性選択による`gpt-5.5` medium normal、
 
 設計評価の元候補は、固定Workerによる復旧試験を「契約投影であり実Filesystem／Process観測へ昇格しない」と断定していた。しかし読取り範囲は設計の一節と短い実測要約だけであり、その断定を支える実装確認はしていなかった。
 
-親は固定版の`verifyParentLossThenRecover`と[実測結果](CHG-000015_Signed_Recovery_Matrix_a619545.json)へ戻り、実子Processの終了観測とfresh recoveryを確認した。参照元Architectureにも「Recovery Matrix」の範囲を特定せず契約投影だけと読める一文があったため、説明契約・引数拒否の試験と署名済み実行入口を区別した。実Providerの障害系まで保証しない境界は維持する。
+親は固定版の`verifyParentLossThenRecover`と[旧参照][実測結果](CHG-000015_Signed_Recovery_Matrix_a619545.json)へ戻り、実子Processの終了観測とfresh recoveryを確認した。参照元Architectureにも「Recovery Matrix」の範囲を特定せず契約投影だけと読める一文があったため、説明契約・引数拒否の試験と署名済み実行入口を区別した。実Providerの障害系まで保証しない境界は維持する。
 
-一般化できる学びは、試験名・固定Worker・状態名から観測の有無を推定せず、改訂版・入口・観測対象・結果を結び付けること、そして「今回の読取りでは分からない」を「存在しない」へ変換しないことである。既存の検証・根拠区別規則で扱えるため、新しい制度やCHGは追加しない。今回の局所是正は[Runtime Architecture](../../../tools/coordinator/architecture/README.md#9-正常準正常異常)に置いた。
+一般化できる学びは、試験名・固定Worker・状態名から観測の有無を推定せず、改訂版・入口・観測対象・結果を結び付けること、そして「今回の読取りでは分からない」を「存在しない」へ変換しないことである。既存の検証・根拠区別規則で扱えるため、新しい制度やCHGは追加しない。今回の局所是正は[旧参照][Runtime Architecture](../../../tools/coordinator/architecture/README.md#9-正常準正常異常)に置いた。
 
 ## 有用性と未確認範囲
 

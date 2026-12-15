@@ -1,4 +1,4 @@
 {
-  "schemaRevision": 1,
-  "historyRetentionDays": 30
+  "historyRetentionDays": 30,
+  "technicalRecordRetentionDays": 14
 }

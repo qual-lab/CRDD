@@ -10,9 +10,6 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { describeDockerProviderAssets } from "../../../docker-isolation/src/image/assets.ts";
-import { describeDockerProxyTopology } from "../../../docker-isolation/src/network/policy.ts";
-
 import {
   describeSpecialPurposeRegistrySnapshot,
   evaluateProxyConnectForFixture,
@@ -289,28 +286,6 @@ test("IANA snapshot metadataと検証済みTopologyをRuntime未接続として�
   assert.equal(registry.ipv4NoSpecialPurposeMatchDecision, "candidate");
   assert.equal(registry.ipv6NoAllocatedGlobalUnicastMatchDecision, "deny");
   assert.equal(registry.matchedUnknownValueDecision, "deny");
-  const topology = describeDockerProxyTopology("claude");
-  assert.equal(topology.containerPort, 8080);
-  assert.equal(topology.providerNetworkInternal, true);
-  assert.equal(topology.providerDirectExternalNetwork, false);
-  assert.equal(topology.dockerSocketMounted, false);
-  assert.equal(topology.hostNetworkModeAllowed, false);
-  assert.equal(
-    topology.enforcement,
-    "fixed_digest_proxy_runtime_validation_required",
-  );
-  assert.equal(
-    topology.imageDigest,
-    describeDockerProviderAssets("claude").proxy.imageDigest,
-  );
-  const codexTopology = describeDockerProxyTopology("codex");
-  assert.equal(codexTopology.proxyProfile, "codex");
-  assert.deepEqual(codexTopology.allowedHostnames, [
-    "auth.openai.com",
-    "chatgpt.com",
-  ]);
-  assert.equal(
-    codexTopology.imageDigest,
-    describeDockerProviderAssets("codex").proxy.imageDigest,
-  );
+  // 固定Proxy Topologyの値はDocker Isolationの所有物であり、同Packageの
+  // tests/unit/network/policy.contract.test.ts「固定Proxy Topologyは内部Networkと固定digestだけを使う」で検証する。
 });

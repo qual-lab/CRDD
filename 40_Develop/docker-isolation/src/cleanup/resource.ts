@@ -189,7 +189,9 @@ export function snapshotObservedDockerResource(
                 mounts.flatMap((value: unknown) => {
                   if (!value || typeof value !== "object") return [];
                   const m = value as Record<string, unknown>;
-                  return typeof m.Source === "string" &&
+                  // 空tmpfsの覆いはHost所在を持たないため、bindの投影へ含めない。
+                  return m.Type !== "tmpfs" &&
+                    typeof m.Source === "string" &&
                     typeof m.Destination === "string" &&
                     typeof m.RW === "boolean"
                     ? [

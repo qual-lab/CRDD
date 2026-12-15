@@ -51,7 +51,6 @@ export function createRepairCompletionFixture(
   assert.ok(binding);
   const nonce = "e".repeat(64);
   const identityJson = `${JSON.stringify({
-    schema: "crdd-coordinator/docker-repair-identity/v3",
     kind: "docker_repair",
     operationNonce: nonce,
     operationId: "OP-100004",
@@ -137,7 +136,6 @@ export function createRepairCompletionFixture(
       ...(disposition === "retain" && {
         retention: {
           decidedAt,
-          reviewAfter: "2026-10-24T00:00:00.000Z",
           targets,
         },
       }),
@@ -165,8 +163,7 @@ export function createRepairCompletionFixture(
       record: {
         ...host,
         phase: "preparing",
-        rootIdentity: null,
-        childIdentities: {},
+        tmpIdentity: null,
       },
       attempt: {
         taskId,

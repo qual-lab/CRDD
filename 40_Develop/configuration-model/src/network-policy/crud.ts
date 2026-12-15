@@ -5,7 +5,6 @@
  */
 
 import type { NetworkPolicyReadResult } from "./types.ts";
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -13,13 +12,14 @@ import {
   parseNetworkPolicyDocument,
 } from "./validation.ts";
 import {
+  type ConfigurationFileRead,
   configurationPaths,
-  readStableFileSnapshot,
+  readConfigurationFile,
 } from "../storage/store.ts";
 
 /**
  * 検証済みRootの現在設定を一回固定する。
- * @responsibility 親chain・nlink・開いたFile・Rootの前後同一性を確認する。
+ * @responsibility 親chainの前後同一性を確認し、Fileは設定共通の読取り条件で読む。
  * @trace ARCH-000011
  * @input repositoryRoot: 上位で確認したRepository Root。
  * @returns 不変設定・由来または固定停止理由。
@@ -58,58 +58,23 @@ export function readNetworkPolicy(
       }
     }
     const file = path.join(paths.config, "network-policy.json");
-    let before: fs.BigIntStats | null = null;
-    if (missing === null) {
-      try {
-        before = fs.lstatSync(file, { bigint: true });
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-        missing = file;
-      }
-    }
+    const read: ConfigurationFileRead =
+      missing === null ? readConfigurationFile(file) : { status: "missing" };
+    if (read.status === "missing") missing ??= file;
     let policy = DEFAULT_NETWORK_POLICY;
     let sourceFileHash: string | null = null;
-    if (before) {
-      if (!before.isFile() || before.isSymbolicLink() || before.nlink !== 1n)
-        throw new Error("file");
-      if (before.size === 0n)
-        return Object.freeze({
-          status: "blocked",
-          reason: "network_policy_invalid",
-        });
-      const snapshot = readStableFileSnapshot(file);
-      const after = fs.lstatSync(file, { bigint: true });
-      if (
-        after.nlink !== 1n ||
-        after.dev !== before.dev ||
-        after.ino !== before.ino ||
-        after.birthtimeNs !== before.birthtimeNs ||
-        after.ctimeNs !== before.ctimeNs ||
-        after.mtimeNs !== before.mtimeNs ||
-        after.size !== before.size
-      )
-        throw new Error("changed");
-      let decoded: string;
-      try {
-        decoded = new TextDecoder("utf-8", { fatal: true }).decode(
-          snapshot.bytes,
-        );
-      } catch {
-        return Object.freeze({
-          status: "blocked",
-          reason: "network_policy_invalid",
-        });
-      }
-      const parsed = parseNetworkPolicyDocument(decoded);
-      if (!parsed)
+    if (read.status === "file_invalid" || read.status === "changed")
+      throw new Error("file");
+    if (read.status !== "missing") {
+      const parsed =
+        read.status === "read" ? parseNetworkPolicyDocument(read.value) : null;
+      if (read.status !== "read" || !parsed)
         return Object.freeze({
           status: "blocked",
           reason: "network_policy_invalid",
         });
       policy = parsed;
-      sourceFileHash = createHash("sha256")
-        .update(snapshot.bytes)
-        .digest("hex");
+      sourceFileHash = read.sha256;
     } else {
       if (missing === null) throw new Error("missing");
       try {

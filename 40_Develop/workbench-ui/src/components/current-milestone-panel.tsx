@@ -122,7 +122,7 @@ export function CurrentMilestonePanel({
             createElement(
               "strong",
               null,
-              `${projection.publishedBaseline} → ${projection.targetVersion}`,
+              `${projection.publishedBaseline} → ${milestone.milestoneId}`,
             ),
             `。現在は${projection.workState}で、リリース判断は${projection.releaseDecision}です。日程リスク: `,
             createElement("strong", null, projection.scheduleRisk),

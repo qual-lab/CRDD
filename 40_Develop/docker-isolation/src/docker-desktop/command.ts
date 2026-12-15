@@ -12,7 +12,7 @@ import {
 } from "../docker-cli/environment.ts";
 import {
   finishOwnedProcess,
-  startOwnedWindowsProcess,
+  startOwnedProcess,
   type OwnedCommandHandle,
 } from "../process/start.ts";
 import type {
@@ -145,7 +145,7 @@ export function acquireDesktopOperations(
             ? ["desktop", "start", "--detach"]
             : ["desktop", "stop", "--timeout", "30"];
       issued = null;
-      handle = startOwnedWindowsProcess(
+      handle = startOwnedProcess(
         cli.executablePath,
         argv,
         createDesktopCommandEnvironment(settings),

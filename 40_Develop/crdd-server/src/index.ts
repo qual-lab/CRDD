@@ -6,9 +6,15 @@
  * @trace ARCH-000012
  * @boundary パッケージの型専用入口。実行時の公開入口は ./cli に限る。
  */
-export type { ExecutionActivityObservation } from "@qual-lab/crdd-coordinator";
+export type {
+  AiHistoryAttempt,
+  AiHistoryPage,
+  AiHistoryStage,
+} from "@qual-lab/crdd-coordinator";
 export type {
   WorkAttemptReviewDetails,
+  WorkHistoryEntry,
+  WorkHistoryPage,
   WorkObjectivePage,
   WorkObjectiveProgress,
   WorkTaskPage,
@@ -19,6 +25,7 @@ export type {
   ProjectPageResponse,
 } from "./service/project-context.ts";
 export type { WorkspaceGitStatus } from "./service/repository.ts";
+export type { MilestoneReleasePlan } from "./service/roadmap.ts";
 export type {
   RegisteredWorkspaceChanges,
   RegisteredWorkspaceDiff,

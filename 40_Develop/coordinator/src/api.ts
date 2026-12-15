@@ -7,36 +7,49 @@
  * @security Provider Homeの所在・認証情報を公開要求や結果へ含めない。
  */
 
+import type { IsolationSettings } from "@qual-lab/crdd-docker-isolation";
 import {
   answerAuthorizedWorkDecision,
   applyAuthorizedWorkDecision,
+  type CaptureWorkAttemptProcess,
+  type CaptureWorkRecoveryReference,
   closeAuthorizedWorkDecision,
+  containsRecognizedSecretScope,
+  containsRecognizedSecretText,
   createAuthorizedWorkDefinition,
   deleteAuthorizedWorkDefinition,
+  endAuthorizedWorkObjective,
   listAuthorizedWorkDecisions,
+  listAuthorizedWorkObjectives,
+  listAuthorizedWorkTasks,
+  type OwnedWorkLaunch,
+  prepareAuthorizedWorkObjectiveResume,
   readAuthorizedWorkDecision,
   readAuthorizedWorkDefinition,
   readAuthorizedWorkObjectiveDetail,
+  readAuthorizedWorkObjectiveProgress,
   recoverDirectWorkInitialization,
   registerAuthorizedWorkDecision,
+  setAuthorizedWorkObjectivePaused,
   updateAuthorizedWorkDefinition,
   type WorkDecision,
   type WorkDecisionListQuery,
   type WorkDecisionResume,
   type WorkDefinitionContent,
+  type WorkRequester,
 } from "@qual-lab/crdd-execution-model";
-import {
-  getRepository,
-  type Repository,
-  resolveVerifiedRepositoryRoot,
-} from "@qual-lab/crdd-version-control";
 import {
   type AuthenticationRequest,
   runProviderAuthenticationRequest,
 } from "./lifecycle/authentication.ts";
 import {
-  type DoctorReport,
+  observeEnvironmentRoot,
+  readRepositoryEnvironment,
+} from "./lifecycle/capability.ts";
+import {
+  closeWorkAttemptAiHistory,
   type DockerRepairResult,
+  type DoctorReport,
   executeDockerRepair,
   executeDockerRestartForRecovery,
   inspectWorkStorageAdmission,
@@ -51,33 +64,50 @@ import {
   recoveryStorageInput,
 } from "./lifecycle/host.ts";
 import {
-  readRecordedRecovery,
   type RecoveryObservation,
+  readRecordedRecovery,
 } from "./lifecycle/query.ts";
+import type { RepositoryEnvironment } from "./lifecycle/types.ts";
 import {
-  containsRecognizedSecretScope,
-  containsRecognizedSecretText,
   readExecutionCancellation,
   snapshotPlainRecord,
 } from "./lifecycle/validation.ts";
 
 export type { AuthenticationRequest } from "./lifecycle/authentication.ts";
 
-/** 現在認可されたWork定義を、既存の機密検査に通してから保存する。 @trace ARCH-000008 */
+type WorkDefinitionPageInput = Readonly<{
+  limit: number;
+  cursor?: string;
+  milestoneId?: string;
+}>;
+
+const workDefinitionNotPermitted = {
+  status: "blocked",
+  reason: "definition_not_permitted",
+} as const;
+
+/** Task・Objectiveの公開投影で見せる表示名だけを検査する。 @trace ARCH-000008 */
+function containsProtectedWorkTitle({ title }: Readonly<{ title: string }>) {
+  return containsRecognizedSecretText(title);
+}
+
+/**
+ * 現在認可されたWork定義を、既存の機密検査に通してから保存する。
+ * Taskの所属先と依存はExecution Modelが受付・読取りでUUID形式を確認するため検査しない。
+ * Objectiveの所属・依存は保存済みの定義から読み、読取りでは資源ID形式（英数字と「._-」、128字まで）しか確認しない。
+ * この形式はトークン形の値（例：英数字と「_」だけのアクセストークン）を排除できないため、開示前の検査を残す。
+ * @trace ARCH-000008
+ */
 function permitsWorkDefinition(work: WorkDefinitionContent) {
-  if (containsRecognizedSecretText(work.title)) return false;
+  if (containsProtectedWorkTitle(work)) return false;
   if (work.kind === "task") {
     const { instruction, acceptanceCriteria, allowedPaths, readPaths } =
       work.definition;
-    return (
-      !(work.objectiveId && containsRecognizedSecretText(work.objectiveId)) &&
-      !work.requires?.some(containsRecognizedSecretText) &&
-      !containsRecognizedSecretScope(
-        instruction,
-        acceptanceCriteria,
-        allowedPaths,
-        readPaths,
-      )
+    return !containsRecognizedSecretScope(
+      instruction,
+      acceptanceCriteria,
+      allowedPaths,
+      readPaths,
     );
   }
   const { purpose, acceptanceCriteria } = work.definition;
@@ -130,6 +160,35 @@ export function deleteRepositoryWorkDefinition(
   return deleteAuthorizedWorkDefinition(access, kind, id);
 }
 
+/** 認可済みのTask一覧のうち、公開する表示名を検査する。 @trace ARCH-000008 */
+export function listRepositoryWorkTasks(
+  access: unknown,
+  page: WorkDefinitionPageInput,
+) {
+  const result = listAuthorizedWorkTasks(access, page);
+  return result.status === "available" &&
+    result.value.tasks.some(containsProtectedWorkTitle)
+    ? workDefinitionNotPermitted
+    : result;
+}
+
+/** 認可済みのObjective一覧のうち、公開する表示名を検査する。 @trace ARCH-000008 */
+export function listRepositoryWorkObjectives(
+  access: unknown,
+  page: WorkDefinitionPageInput,
+  mayDiscoverDeletion?: () => boolean,
+) {
+  const result = listAuthorizedWorkObjectives(
+    access,
+    page,
+    mayDiscoverDeletion,
+  );
+  return result.status === "available" &&
+    result.value.objectives.some(containsProtectedWorkTitle)
+    ? workDefinitionNotPermitted
+    : result;
+}
+
 /** 保存済み定義の読取りにも同じ機密検査を適用する。 @trace ARCH-000008 */
 export function getRepositoryWorkDefinition(
   access: unknown,
@@ -162,6 +221,85 @@ export function getRepositoryWorkObjectiveDetail(
     canOfferActions,
     hasExecutionOwner,
   );
+}
+
+/** Objective進捗にも、Task題名へ定義と同じ機密検査を適用する。 @trace ARCH-000008 */
+export function getRepositoryWorkObjectiveProgress(
+  access: unknown,
+  objectiveId: string,
+  canOfferActions?: () => boolean,
+  hasExecutionOwner = false,
+  captureProcess?: CaptureWorkAttemptProcess,
+  ownerUnconfirmed?: (launch: OwnedWorkLaunch) => boolean,
+  captureReference?: CaptureWorkRecoveryReference,
+) {
+  const result = readAuthorizedWorkObjectiveProgress(
+    access,
+    objectiveId,
+    canOfferActions,
+    hasExecutionOwner,
+    captureProcess,
+    ownerUnconfirmed,
+    captureReference,
+  );
+  return result.status === "available" &&
+    result.value.tasks.some(containsProtectedWorkTitle)
+    ? workDefinitionNotPermitted
+    : result;
+}
+
+/**
+ * 終端済みの調停の明示終了を、公開する結果の形で返す。
+ * 終了の確定だけを保存済みとし、後続の受付・継続へ進んだ場合は終了を確認できないものとする。
+ * @trace ARCH-000008
+ */
+export function endRepositoryWorkObjective(
+  access: unknown,
+  objectiveId: string,
+) {
+  const result = endAuthorizedWorkObjective(access, objectiveId);
+  return result.status === "ended"
+    ? ({ status: "saved", state: "ended" } as const)
+    : result.status === "queued" || result.status === "continued"
+      ? ({ status: "unconfirmed" } as const)
+      : result;
+}
+
+/** 調停の一時停止を、公開する結果の形で返す。 @trace ARCH-000008 */
+export function pauseRepositoryWorkObjective(
+  access: unknown,
+  objectiveId: string,
+) {
+  const result = setAuthorizedWorkObjectivePaused(access, objectiveId, true);
+  return result.status === "saved"
+    ? ({ status: "saved", state: "paused" } as const)
+    : result;
+}
+
+/**
+ * 調停の再開対象を下見する。再開の実行で終了へ進んだ場合は、再開を確認できないものとして返す。
+ * 作業領域の配置確認と後続の起動は利用側が行う。
+ * @trace ARCH-000008
+ */
+export function prepareRepositoryWorkObjectiveResume(
+  access: unknown,
+  objectiveId: string,
+) {
+  const target = prepareAuthorizedWorkObjectiveResume(access, objectiveId);
+  if (target.status !== "available") return target;
+  const { resume } = target.value;
+  return {
+    ...target,
+    value: {
+      ...target.value,
+      resume(canWrite: () => boolean, requester?: WorkRequester) {
+        const result = resume(canWrite, requester);
+        return result.status === "ended"
+          ? ({ status: "unconfirmed" } as const)
+          : result;
+      },
+    },
+  };
 }
 
 export type WorkDecisionOperation =
@@ -217,7 +355,14 @@ function permitDecisionContent(decision: WorkDecision) {
   ].every(permitDecisionText);
 }
 
-/** RESTとMCPへ同じ判断・公開射影・機密検査を供する。 @trace ARCH-000008 */
+/**
+ * RESTとMCPへ同じ判断・公開射影・機密検査を供する。
+ * 照会はリポジトリの読取り権限、要求・回答・適用・閉鎖は書込み権限で行い、判断を求めた本人に限らない（D-R7）。
+ * @trace ARCH-000008
+ * @input resumeOwner.requester: 適用（apply）に必須の適用者。上位が認可済みの本人から組み立てた開始者の形で、
+ *   accessの本人と一致すること。再開では試行の開始者をこの適用者へ置き換える。
+ * @input resumeOwner.environment: 適用で試行が終端した場合に、そのAI履歴のGroupを閉じるための元Repository。
+ */
 export function executeRepositoryWorkDecision(
   access: unknown,
   operation: WorkDecisionOperation,
@@ -225,8 +370,10 @@ export function executeRepositoryWorkDecision(
     canQueue: boolean;
     onQueued: (receipt: WorkDecisionResume) => void;
     captureObservation?: NonNullable<
-      Parameters<typeof applyAuthorizedWorkDecision>[4]
+      Parameters<typeof applyAuthorizedWorkDecision>[5]
     >;
+    requester?: WorkRequester;
+    environment?: RepositoryEnvironment;
   }>,
 ) {
   const outcome = (() => {
@@ -261,12 +408,27 @@ export function executeRepositoryWorkDecision(
         return applyAuthorizedWorkDecision(
           access,
           operation.id,
+          resumeOwner?.requester,
           permitDecisionContent,
           resumeOwner,
           resumeOwner?.captureObservation,
         );
     }
   })();
+  // 継続判断の適用で試行が終端した場合（取消・レビュー上限での停止）は、AI履歴のGroupも同じ分類で閉じる。
+  if (
+    operation.kind === "apply" &&
+    outcome.status === "applied" &&
+    resumeOwner?.environment &&
+    "decision" in outcome &&
+    outcome.decision.kind === "continuation" &&
+    outcome.decision.answer.selectedOption === "cancel"
+  )
+    closeWorkAttemptAiHistory(
+      resumeOwner.environment,
+      outcome.decision.basis.attemptId,
+      outcome.decision.continuation?.reviewLimit ? "failed" : "cancelled",
+    );
   if (outcome.status === "unconfirmed")
     return {
       status: "unconfirmed",
@@ -299,7 +461,7 @@ export function executeRepositoryWorkDecision(
  * Providerの現在認証状態を隔離環境で確認する。
  * @responsibility 状態確認要求を既存の非対話Lifecycleへ渡す。
  * @trace ARCH-000004
- * @input request: Provider、signal: 取消。
+ * @input request: Provider、signal: 取消、isolationSettings: 呼出し側が初期化した隔離設定。欠測は実行準備を拒否する。
  * @returns 認証済み・未認証・不明と回収結果。
  * @precondition 固定Imageと検証済みHomeが利用可能。
  * @postcondition ログイン・外部通信・認証情報の変更を行わない。
@@ -313,15 +475,21 @@ export function executeRepositoryWorkDecision(
 export function getAuthenticationStatus(
   request: AuthenticationRequest,
   signal?: AbortSignal,
+  isolationSettings?: IsolationSettings | null,
 ) {
-  return runProviderAuthenticationRequest("status", request, signal);
+  return runProviderAuthenticationRequest(
+    "status",
+    request,
+    signal,
+    isolationSettings,
+  );
 }
 
 /**
  * Providerの公式対話認証を明示実行する。
  * @responsibility ログイン要求を既存の対話Lifecycleへ渡す。
  * @trace ARCH-000004
- * @input request: Provider、signal: 取消。
+ * @input request: Provider、signal: 取消、isolationSettings: 呼出し側が初期化した隔離設定。欠測は実行準備を拒否する。
  * @returns 認証確認と回収を区別した操作結果。
  * @precondition 呼出し元が対話端末と人間の明示操作を確保する。
  * @postcondition 完了には認証確認・Process終了・資源不存在・保存・Lock解放が必要。
@@ -335,14 +503,42 @@ export function getAuthenticationStatus(
 export function authenticateProvider(
   request: AuthenticationRequest,
   signal?: AbortSignal,
+  isolationSettings?: IsolationSettings | null,
 ) {
-  return runProviderAuthenticationRequest("login", request, signal);
+  return runProviderAuthenticationRequest(
+    "login",
+    request,
+    signal,
+    isolationSettings,
+  );
 }
 
 export type { ExecutionSelection } from "@qual-lab/crdd-execution-model";
+export { createRepositoryEnvironment } from "./lifecycle/environment.ts";
 export { observeExecutionProcess } from "./lifecycle/execution-process.ts";
-export { readRepositoryNetworkHosts } from "./lifecycle/external-send-policy.ts";
-export { queryActivity } from "./lifecycle/query.ts";
+export { closeWorkAttemptAiHistory } from "./lifecycle/environment.ts";
+export { getAiHistory, listAiHistory } from "./lifecycle/query.ts";
+export type {
+  AiSelectionChoice,
+  AiSelectionConfig,
+  AiSelectionRead,
+  AiSelectionRole,
+  AiSelectionSnapshot,
+  CoordinatorConfig,
+  CoordinatorDiagnosticReporter,
+  CoordinatorDiagnosticSink,
+  ExecutionIntelligenceSettings,
+  RepositoryEnvironment,
+  RepositoryEnvironmentOperations,
+  RepositoryLocation,
+  RepositoryManifestRead,
+  RepositoryNetworkPolicyRead,
+  RepositoryPlacement,
+  RepositoryRevision,
+  RepositorySnapshot,
+  RepositoryToolSettingsRead,
+  RepositoryWorkspaceAssessment,
+} from "./lifecycle/types.ts";
 export {
   evaluateWorkspaceHead,
   type WorkAttemptStartResult,
@@ -354,16 +550,16 @@ export {
 
 /**
  * 信頼したHost入口が渡す実行対象。
- * @responsibility 任意Pathでなく検証済みRoot権限を既存Ownerへ結合する。
+ * @responsibility 任意Pathでなく、利用側が組み立てたリポジトリ環境を既存Ownerへ結合する。
  * @trace ARCH-000004
- * @shape 検証済みRootだけ。
- * @invariant JSONから権限を生成しない。
+ * @shape リポジトリ環境だけ。
+ * @invariant JSONから環境を生成しない。
  * @boundary 正式Package操作とローカル実行Owner。
  * @security 内部Pathや資格を結果へ返さない。
  * @compatibility 保存契約とは別のProcess-local Context。
  */
 export type ExecutionContext = Readonly<{
-  rootCapability: Repository;
+  environment: RepositoryEnvironment;
 }>;
 
 /**
@@ -396,11 +592,11 @@ export function readRecovery(
   signal: AbortSignal,
 ): RecoveryObservation {
   const id = recoveryReference(request);
-  const { rootCapability } = context;
-  const directory = executionRoot({ rootCapability });
+  const { environment } = context;
+  const directory = executionRoot({ environment });
   return readRecordedRecovery(
     id,
-    rootCapability,
+    environment,
     executionSignal(signal),
     directory,
   );
@@ -460,12 +656,12 @@ function recoveryReference(request: RecoveryRequest): string {
  * @effect 既存Root検証だけ。
  * @failure 不明は固定Errorで停止。
  * @invariant 新しいAuthorityを生成しない。
- * @boundary 正式APIとVersion ControlのRoot権限。
+ * @boundary 正式APIとリポジトリ環境。
  * @security Rootは内部接続だけに使用し結果へ含めない。
  * @concurrency 実処置前後の再検査は実Ownerが維持する。
  */
 function executionRoot(context: ExecutionContext): string {
-  const root = resolveVerifiedRepositoryRoot(context.rootCapability);
+  const root = observeEnvironmentRoot(context.environment);
   if (root === null) throw new Error("coordinator_execution_context_invalid");
   return root;
 }
@@ -523,7 +719,7 @@ export async function diagnoseEnvironment(
   const root = executionRoot(context);
   if (signal !== undefined) executionSignal(signal);
   const repository = borrowCoordinatorRecoveryRepository(
-    context.rootCapability,
+    context.environment,
     root,
   );
   return Object.freeze({
@@ -532,6 +728,7 @@ export async function diagnoseEnvironment(
         activeIsolation: value.activeIsolation ?? false,
         cwd: root,
       },
+      context.environment,
       signal,
     )),
     dockerTaskRecovery: inspectWorkStorageAdmission(repository),
@@ -559,11 +756,11 @@ export function recoverExecution(
   signal: AbortSignal,
 ): Promise<RecoveryResult> {
   const id = recoveryReference(request);
-  const { rootCapability } = context;
-  const directory = executionRoot({ rootCapability });
+  const { environment } = context;
+  const directory = executionRoot({ environment });
   return resumeWorkRecovery(
     id,
-    rootCapability,
+    environment,
     executionSignal(signal),
     directory,
   );
@@ -574,15 +771,18 @@ export function finishDirectInitialization(
   context: ExecutionContext,
   signal: AbortSignal,
 ) {
-  const { rootCapability } = context;
-  const directory = executionRoot({ rootCapability });
-  const placement = getRepository(directory, "placement");
+  executionSignal(signal);
+  const { environment } = context;
+  const directory = executionRoot({ environment });
+  const operations = readRepositoryEnvironment(environment);
+  const placement =
+    operations?.directory === directory ? operations.observePlacement() : null;
   const input =
-    placement.status === "completed" &&
-    placement.placement.directory === directory &&
-    !placement.placement.linked &&
+    placement !== null &&
+    placement.directory === directory &&
+    !placement.linked &&
     recoveryStorageInput(
-      borrowCoordinatorRecoveryRepository(rootCapability, directory),
+      borrowCoordinatorRecoveryRepository(environment, directory),
     );
   const recovered = recoverDirectWorkInitialization(
     input && {
@@ -592,7 +792,6 @@ export function finishDirectInitialization(
     },
   );
   return {
-    contract: "crdd-coordinator/direct-initialization-recovery/v1",
     status: recovered.status === "ready" ? "recovered" : recovered.status,
     ...(recovered.status === "unconfirmed" &&
       recovered.reference && {
@@ -628,12 +827,12 @@ export function restartDockerForRecovery(
   signal: AbortSignal,
 ) {
   const id = recoveryReference(request);
-  const { rootCapability } = context;
-  const directory = executionRoot({ rootCapability });
+  const { environment } = context;
+  const directory = executionRoot({ environment });
   return executeDockerRestartForRecovery(
     id,
     executionSignal(signal),
-    rootCapability,
+    environment,
     directory,
   );
 }
@@ -659,11 +858,11 @@ export async function repairDockerRuntime(
   signal: AbortSignal,
 ): Promise<DockerRepairResult> {
   const id = request === null ? null : recoveryReference(request);
-  const { rootCapability } = context;
-  const directory = executionRoot({ rootCapability });
+  const { environment } = context;
+  const directory = executionRoot({ environment });
   return projectDockerRepairObservation(
     await executeDockerRepair(
-      rootCapability,
+      environment,
       executionSignal(signal),
       id,
       "repair",
@@ -694,11 +893,11 @@ export async function retainRepair(
   signal: AbortSignal,
 ) {
   const id = recoveryReference(request);
-  const { rootCapability } = context;
-  const directory = executionRoot({ rootCapability });
+  const { environment } = context;
+  const directory = executionRoot({ environment });
   return projectDockerRepairObservation(
     await executeDockerRepair(
-      rootCapability,
+      environment,
       executionSignal(signal),
       id,
       "retain",
@@ -707,21 +906,6 @@ export async function retainRepair(
     id,
   );
 }
-
-export { PROVIDER_AUTHENTICATION_INPUT_NOTICE } from "./lifecycle/authentication.ts";
-export {
-  getCapabilities,
-  isSupportedNodeRuntime,
-  recoverInterruptedWorkResources,
-} from "./lifecycle/environment.ts";
-export { parseExecutionActivityObservation } from "./lifecycle/query.ts";
-export type {
-  ActivityRepository,
-  ActivitySource,
-  ExecutionActivityEvent,
-  ExecutionActivityObservation,
-  ExecutionActivityRequest,
-} from "./lifecycle/types.ts";
 
 /**
  * 正式認証操作の完了・不明・回収を識別する結果。
@@ -734,6 +918,12 @@ export type {
  * @compatibility 保存・通信Schemaから独立した公開型。
  */
 export type { AuthenticationResult } from "./lifecycle/authentication.ts";
+export { PROVIDER_AUTHENTICATION_INPUT_NOTICE } from "./lifecycle/authentication.ts";
+export {
+  classifyDoctorOperationInitializationFailure,
+  createCoordinatorDiagnosticSink,
+  recoverInterruptedWorkResources,
+} from "./lifecycle/environment.ts";
 
 /**
  * 公開診断の既存観測結果。
@@ -759,8 +949,6 @@ export type EnvironmentResult = Promise<
  * @security Root・Authorityを含めない。
  * @compatibility 旧参照の意味を変更しない。
  */
-export type { RecoveryResult } from "./lifecycle/environment.ts";
-
 /**
  * 公開修復の縮約した観測結果。
  * @responsibility 内部publication等を公開せず既存確認値を保持する。
@@ -771,4 +959,7 @@ export type { RecoveryResult } from "./lifecycle/environment.ts";
  * @security 内部Rootやcheckpointを含めない。
  * @compatibility CLIと同じ固定fieldだけ。
  */
-export type { DockerRepairResult } from "./lifecycle/environment.ts";
+export type {
+  DockerRepairResult,
+  RecoveryResult,
+} from "./lifecycle/environment.ts";

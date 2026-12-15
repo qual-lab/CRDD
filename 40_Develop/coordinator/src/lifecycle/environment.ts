@@ -1,28 +1,40 @@
 /**
  * 実行環境の設定・観測・診断と、技術資源の記録・回復を所有する。
  *
- * @responsibility DIの起動設定、Provider Homeの観測、通常試行・隔離Probe・復旧の技術資源を元の操作記録へ結び付ける。処置はExecutor、保存は実行モデルに委譲する。
+ * @responsibility DIの起動設定、Provider Homeの観測、通常試行・隔離Probe・復旧の技術資源を元の操作記録へ結び付ける。環境操作はDI、実行資源の処置はExecutor、保存は実行モデルに委譲する。
  * @trace ARCH-000004, ARCH-000008, ARCH-000010
  */
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import type { Writable } from "node:stream";
 import { isDeepStrictEqual, types } from "node:util";
 import {
+  type BillingPolicy,
   getAuthenticationDefinition,
   getBillingPolicy,
 } from "@qual-lab/crdd-ai-adapter";
-import { readRepositoryManifest } from "@qual-lab/crdd-configuration-model";
 import {
+  captureIsolationSettings,
+  type DockerEnvironmentRestartEvent,
+  type DockerEnvironmentResult,
   describeIsolationConfiguration,
   type IsolationExecution,
   type IsolationSettings,
-  initializeIsolation,
+  restartDockerEnvironment,
 } from "@qual-lab/crdd-docker-isolation";
-import { createExecution } from "@qual-lab/crdd-execution-intelligence";
+import {
+  completeExecution,
+  completeGroup,
+  createExecution,
+  createGroup,
+  type ExecutionCompleteInput,
+  type ExecutionCreateInput,
+  getGroup,
+  type StoreOptions,
+  type WriteResult,
+} from "@qual-lab/crdd-execution-intelligence";
 import {
   applyResourceCleanup,
   applyResourceEvent,
@@ -54,51 +66,48 @@ import {
   type WorkInterruptionTarget,
 } from "@qual-lab/crdd-execution-model";
 import {
+  acquireProviderHomeLock,
   type CompletionResult,
   cleanupResources,
   createExecutor,
-  type DockerEnvironmentRestartEvent,
-  type DockerEnvironmentResult,
   type Executor,
   type ExecutorRequest,
   type IsolationProbeFacts,
   type IsolationProbeOptions,
   inspectResources,
   type ResourceTarget,
-  restartDockerEnvironment,
+  readProviderHomeLockRequest,
 } from "@qual-lab/crdd-executor";
 import {
-  getRepository,
-  getRepositoryFromWorkingDirectory,
-  type Repository,
-  readRepositorySnapshot,
-  resolveVerifiedRepositoryRoot,
-} from "@qual-lab/crdd-version-control";
-import { createCapabilityKind } from "./capability.ts";
+  createCapabilityKind,
+  issueRepositoryEnvironment,
+  observeEnvironmentRoot,
+  readRepositoryEnvironment,
+} from "./capability.ts";
 import { observeExecutionProcess } from "./execution-process.ts";
 import {
   acquireHostOperationLock,
-  acquireProviderHomeLock,
   acquireWorkHostRecoveryGeneration,
   bindOwnedIsolationProbe,
   bindRepositoryExecutionDataDirectory,
   borrowCoordinatorRecoveryRepository,
-  borrowHostRecoveryManagementDirectory,
+  borrowHostRecoveryOwner,
   canDiscloseWorkProbeRecovery,
   classifyOwnedOperationDirectoryCreationFailure,
   cleanupOwnedOperationDirectories,
   createOwnedOperationDirectories,
   credentialEnvironmentNamesPresent,
   describeFilesystemPolicy,
+  errorCode,
   getExecutionIntelligenceStore,
   getOwnedHostRecoveryId,
+  isObject,
+  type OperationDirectories,
   observeHostOperationAbsence,
   observeHostRecoveryRoot,
+  ownValue,
   poisonExecutionProcessAfterCleanupUnknown,
-  prepareExecutionStorageIgnore,
   readHostOperationLockRequest,
-  RepositoryDataBlockedError,
-  readProviderHomeLockRequest,
   readIsolationProbeRecoveryOperation,
   recordHostRecoveryResources,
   recoverOwnedHostDirectories,
@@ -111,6 +120,12 @@ import {
   withWorkDockerRecoveryRetention,
 } from "./host.ts";
 import { withRecoveryReadRetention } from "./query.ts";
+import type {
+  CoordinatorDiagnosticReporter,
+  CoordinatorDiagnosticSink,
+  RepositoryEnvironment,
+  RepositoryEnvironmentOperations,
+} from "./types.ts";
 import {
   isTaskStageRound,
   readExecutionCancellation,
@@ -121,12 +136,12 @@ import {
 /** 見回りが確定した回収世代について、既存の正確な技術回収だけを使う。 @trace ARCH-000008 */
 export async function recoverInterruptedWorkResources(
   target: WorkInterruptionTarget,
+  environment: RepositoryEnvironment,
   signal: AbortSignal,
 ): Promise<WorkInterruptionCleanup | null> {
   if (signal.aborted || !target.isCurrent()) return null;
-  const located = getRepository(target.directory);
-  if (located.status !== "completed") return null;
-  const observed = borrowCoordinatorRecoveryRepository(located.capability);
+  if (observeEnvironmentRoot(environment) !== target.directory) return null;
+  const observed = borrowCoordinatorRecoveryRepository(environment);
   if (
     !observed ||
     observed.repositoryBinding !== target.storageBinding ||
@@ -146,7 +161,7 @@ export async function recoverInterruptedWorkResources(
       target,
       target.pendingTechnicalLock,
       current,
-      located.capability,
+      environment,
     );
     // 途中版の確定は資源回収ではない。通常の回収は次の巡回で改めて担当を確認する。
     return null;
@@ -239,7 +254,9 @@ export async function recoverInterruptedWorkResources(
     providerHomesDirectoryCandidate(),
     signal,
     current,
-    workDockerResourceRecoveryDriver,
+    createWorkDockerResourceRecoveryDriver(
+      readRepositoryEnvironment(environment)?.isolationSettings,
+    ),
     target.acquireTechnicalLock,
     verifyStageSequence,
   );
@@ -252,7 +269,7 @@ function finishInterruptedTechnicalPublication(
   target: WorkInterruptionTarget,
   pending: NonNullable<WorkInterruptionTarget["pendingTechnicalLock"]>,
   current: () => boolean,
-  repository: Repository,
+  repository: RepositoryEnvironment,
 ) {
   const observe = (capture?: (home: string) => void) =>
     readInterruptedWorkDockerReference(
@@ -314,11 +331,15 @@ function workRecoveryWriteAuthority(
     if (readExecutionCancellation(signal) !== false || !repository)
       return false;
     if (primary === undefined) {
-      const placement = getRepository(repository.repositoryRoot, "placement");
+      const operations = readRepositoryEnvironment(repository.root);
+      const placement =
+        operations?.directory === repository.repositoryRoot
+          ? operations.observePlacement()
+          : null;
       primary =
-        placement.status === "completed" &&
-        placement.placement.directory === repository.repositoryRoot &&
-        !placement.placement.linked;
+        placement !== null &&
+        placement.directory === repository.repositoryRoot &&
+        !placement.linked;
     }
     return primary;
   };
@@ -345,6 +366,20 @@ export async function resumeWorkRecovery(
   signal: AbortSignal,
   confirmedDirectory?: string,
 ): Promise<RecoveryResult> {
+  // 回復で試行の終端を確定した場合は、AI履歴のGroupも同じ分類で閉じる（中断はblocked）。
+  const onSettled = readRepositoryEnvironment(rootCapability)
+    ? (
+        settled: Readonly<{
+          attemptId: string;
+          outcome: "completed" | "failed" | "cancelled" | "interrupted";
+        }>,
+      ) =>
+        closeWorkAttemptAiHistory(
+          rootCapability as RepositoryEnvironment,
+          settled.attemptId,
+          settled.outcome,
+        )
+    : undefined;
   const cancellation = readExecutionCancellation(signal);
   if (cancellation !== false) {
     if (recoveryId.startsWith("docker-repair."))
@@ -384,11 +419,17 @@ export async function resumeWorkRecovery(
         repository,
         recoveryId,
         mayWrite,
-        "crdd-coordinator/work-docker-technical-recovery/v1",
+        "docker",
+        onSettled,
       );
       if (publication) return publication;
     }
-    const result = settleWorkDockerRecovery(access, recoveryId, mayWrite);
+    const result = settleWorkDockerRecovery(
+      access,
+      recoveryId,
+      mayWrite,
+      onSettled,
+    );
     if (
       result.status === "blocked" &&
       result.reason === "work_docker_terminal_unconfirmed" &&
@@ -403,7 +444,9 @@ export async function resumeWorkRecovery(
         providerHomesDirectoryCandidate(),
         signal,
         mayWrite,
-        workDockerResourceRecoveryDriver,
+        createWorkDockerResourceRecoveryDriver(
+          readRepositoryEnvironment(rootCapability)?.isolationSettings,
+        ),
       );
       if (technical?.status === "recovered") {
         const interrupted = await settleInterruptedWorkAttemptRecovery(
@@ -417,12 +460,12 @@ export async function resumeWorkRecovery(
                 repository.repositoryRoot,
                 operationId,
               ),
+            ...(onSettled && { onSettled }),
           },
         );
         const authorized = repository.revalidate();
         if (!authorized) {
           const denied = {
-            contract: technical.contract,
             status: "blocked" as const,
             reason: "work_docker_technical_owner_unavailable",
             recoveryId: null,
@@ -476,7 +519,6 @@ export async function resumeWorkRecovery(
     }
     if (result.status !== "not_work_storage")
       return {
-        contract: "crdd-coordinator/work-docker-task-recovery/v1" as const,
         status: result.status,
         reason:
           result.status === "recovered"
@@ -521,7 +563,8 @@ export async function resumeWorkRecovery(
     repository,
     recoveryId,
     workRecoveryWriteAuthority(repository, signal),
-    "crdd-coordinator/work-host-technical-recovery/v1",
+    "host",
+    onSettled,
   );
   if (publication) return publication;
   const workHost = readWorkHostRecovery(
@@ -535,7 +578,12 @@ export async function resumeWorkRecovery(
       workHost.status === "recorded" &&
       workHost.record.purpose === "isolation_probe"
     )
-      return recoverDockerIsolationProbe(recoveryId, repository, signal);
+      return recoverDockerIsolationProbe(
+        recoveryId,
+        repository,
+        signal,
+        readRepositoryEnvironment(rootCapability)?.isolationSettings,
+      );
     if (
       workHost.status === "terminal_pending" ||
       (workHost.status === "recorded" && workHost.record.purpose === "task")
@@ -556,13 +604,11 @@ export async function resumeWorkRecovery(
           observeHostAbsence: (operationId) =>
             observeHostOperationAbsence(repository.repositoryRoot, operationId),
           ...(confirmation && { hostRecovery: confirmation }),
+          ...(onSettled && { onSettled }),
         },
       );
-      const contract =
-        "crdd-coordinator/work-host-technical-recovery/v1" as const;
       if (!repository.revalidate()) {
         const denied = {
-          contract,
           status: "blocked" as const,
           reason: "coordinator_recovery_current_operation_unconfirmed",
           recoveryId: null,
@@ -574,7 +620,6 @@ export async function resumeWorkRecovery(
       }
       return {
         ...recovered,
-        contract,
         recoveryId,
         technicalRecoveryCompleted: true,
         taskRecoveryCompleted: interrupted.status === "recovered",
@@ -615,9 +660,10 @@ async function resumeInterruptedWorkPublication(
   >,
   recoveryId: string,
   mayWrite: () => boolean,
-  contract:
-    | "crdd-coordinator/work-docker-technical-recovery/v1"
-    | "crdd-coordinator/work-host-technical-recovery/v1",
+  kind: "docker" | "host",
+  onSettled?: Parameters<
+    typeof settleInterruptedWorkAttemptRecovery
+  >[2]["onSettled"],
 ) {
   const current = () => mayWrite() && repository.revalidate();
   const publication = await settleInterruptedWorkAttemptRecovery(
@@ -629,9 +675,10 @@ async function resumeInterruptedWorkPublication(
       observeHostAbsence: (operationId) =>
         observeHostOperationAbsence(repository.repositoryRoot, operationId),
       publicationOnly: true,
+      ...(onSettled && { onSettled }),
     },
   );
-  const host = contract === "crdd-coordinator/work-host-technical-recovery/v1";
+  const host = kind === "host";
   const workRecoveryId =
     "workRecoveryId" in publication ? publication.workRecoveryId : undefined;
   if (
@@ -645,7 +692,6 @@ async function resumeInterruptedWorkPublication(
     return;
   if (!current())
     return {
-      contract,
       status: "blocked" as const,
       reason: "coordinator_recovery_current_operation_unconfirmed",
       recoveryId: null,
@@ -655,7 +701,6 @@ async function resumeInterruptedWorkPublication(
     };
   if (publication.status === "recovered")
     return {
-      contract,
       status: "recovered" as const,
       reason: host
         ? "work_host_attempt_recovered"
@@ -666,37 +711,44 @@ async function resumeInterruptedWorkPublication(
       taskRecoveryCompleted: true,
     };
   return {
-    contract,
     status: "blocked" as const,
     reason: host
       ? "work_host_attempt_unconfirmed"
       : "work_docker_interruption_storage_unconfirmed",
     recoveryId,
-    workRecoveryId,
+    ...(workRecoveryId && { workRecoveryId }),
     hostCleanupCompleted: false,
     technicalRecoveryCompleted: false,
     taskRecoveryCompleted: false,
   };
 }
 
-const isolationSettings = (() => {
-  try {
-    return initializeIsolation({
-      windowsDirectory: process.env.SystemRoot ?? "",
-      userHomeDirectory: os.userInfo().homedir,
-      ...(process.env.LOCALAPPDATA
-        ? { desktop: { userDataDirectory: process.env.LOCALAPPDATA } }
-        : {}),
-    });
-  } catch {
-    return null;
-  }
-})();
+/**
+ * 利用側が組み立てたリポジトリ環境の操作を、不透明な参照として発行する。
+ * @responsibility Host所在をDocker Isolationで検査・固定し、操作の形の検査と参照の発行は共通の参照表に任せる。
+ * @trace ARCH-000004
+ * @input operations: 正規ディレクトリと、呼出しごとに現在を観測する操作・設定を読む操作。
+ * @returns 中身を持たない参照。
+ * @precondition 利用側が対象Repositoryの認可と正規ディレクトリを確認済みである。
+ * @postcondition アクセサーや操作を呼ばない。受け入れた操作だけを保持し、観測結果は保持しない。
+ * @effect N/A: プロセス内の参照発行だけ。
+ * @failure 形の不正は固定Errorで停止する。Host所在の不成立は参照に含めず、Docker資源を使う入口の既存の失敗経路で扱う。
+ * @boundary 利用側の環境準備とCoordinator。
+ * @security 参照から操作を取り出せるのはCoordinatorだけである。
+ * @concurrency N/A: 同期の発行だけ。
+ */
+export function createRepositoryEnvironment(
+  operations: RepositoryEnvironmentOperations,
+): RepositoryEnvironment {
+  return issueRepositoryEnvironment(operations, captureIsolationSettings);
+}
 
-/** 初期化不成立時はDocker要求を発行せず停止する。操作中の再取得はしない。 */
-export function getIsolationSettings(): IsolationSettings {
-  if (!isolationSettings) throw Error("isolation_settings_unavailable");
-  return isolationSettings;
+/** 呼出し側の初期化が不成立なら、Docker要求を発行せず停止する。 */
+export function getIsolationSettings(
+  settings: IsolationSettings | null | undefined,
+): IsolationSettings {
+  if (!settings) throw Error("isolation_settings_unavailable");
+  return settings;
 }
 
 /**
@@ -889,6 +941,8 @@ export async function executeDockerRepair(
   purpose: "repair" | "retain" = "repair",
   confirmedDirectory?: string,
 ) {
+  const isolationSettings =
+    readRepositoryEnvironment(rootCapability)?.isolationSettings;
   let recoveryId: string | null = requestedRecoveryId;
   let ownerAlive = true;
   let storageFailed = false;
@@ -1242,7 +1296,7 @@ export async function executeDockerRepair(
             canIssueEffect: canDispose,
           },
         },
-        getIsolationSettings(),
+        getIsolationSettings(isolationSettings),
       );
       if (!currentOwner() || !target.disposal) return false;
       const prior = target.disposal.checkpoint.directories[purpose];
@@ -1270,12 +1324,16 @@ export async function executeDockerRepair(
     }
     return target?.disposal !== null && disposalSettled;
   };
+  const reviewDeadline = (receipt: RepairOperationRecord["retention"]) =>
+    receipt
+      ? new Date(Date.parse(receipt.decidedAt) + 604800000).toISOString()
+      : null;
   /** 同じ修復の回収／保持が確定したときだけ、分割記録を完了にする。 */
   const settleCompletion = () => {
     if (!target || !version || !currentOwner() || !save({ kind: "complete" }))
       return false;
     completionConfirmed = true;
-    retentionReviewAfter = target.retention?.reviewAfter ?? null;
+    retentionReviewAfter = reviewDeadline(target.retention);
     retentionConfirmed = retentionReviewAfter !== null;
     return true;
   };
@@ -1300,7 +1358,8 @@ export async function executeDockerRepair(
           root: { directory: repository.repositoryRoot },
           revalidate: currentOwner,
         },
-        () => prepareExecutionStorageIgnore(repository.root),
+        // ローカル除外は環境を組み立てた利用側が登録済み。Coordinatorは登録しない。
+        () => true,
         () => !signal.aborted,
       );
       if (preparedStorage.status !== "ready") {
@@ -1334,7 +1393,7 @@ export async function executeDockerRepair(
       if (found.completedAt !== null) {
         const retained = found.operation.retention;
         if (purpose === "retain" && !retained) return stopped();
-        retentionReviewAfter = retained?.reviewAfter ?? null;
+        retentionReviewAfter = reviewDeadline(retained);
         retentionConfirmed = retentionReviewAfter !== null;
         finalCheckpointConfirmed = true;
         outcomeConfirmed = true;
@@ -1365,17 +1424,14 @@ export async function executeDockerRepair(
                 canObserve: currentOwner,
               },
             },
-            getIsolationSettings(),
+            getIsolationSettings(isolationSettings),
           );
           if (!targets || signal.aborted || !currentOwner()) return stopped();
           const decidedAt = new Date().toISOString();
-          const reviewAfter = new Date(
-            Date.parse(decidedAt) + 604800000,
-          ).toISOString();
           if (
             !save({
               kind: "retention_handoff",
-              receipt: { decidedAt, reviewAfter, targets },
+              receipt: { decidedAt, targets },
             })
           )
             return stopped();
@@ -1385,7 +1441,7 @@ export async function executeDockerRepair(
           target.disposition !== "retained_by_human_decision"
         )
           return stopped();
-        retentionReviewAfter = target.retention.reviewAfter;
+        retentionReviewAfter = reviewDeadline(target.retention);
         retentionConfirmed = true;
         outcomeConfirmed = true;
         finalCheckpointConfirmed = true;
@@ -1503,7 +1559,7 @@ export async function executeDockerRepair(
             if (preparedCalls !== 1 || !currentOwner() || signal.aborted)
               throw new Error("docker_repair_record_unconfirmed");
             if (target === null) {
-              const identityJson = `${JSON.stringify({ schema: "crdd-coordinator/docker-repair-identity/v3", kind: "docker_repair", operationNonce: nonce, operationId, repositoryBinding: repository.repositoryBinding, consumer: "coordinator_cli" })}\n`;
+              const identityJson = `${JSON.stringify({ kind: "docker_repair", operationNonce: nonce, operationId, repositoryBinding: repository.repositoryBinding, consumer: "coordinator_cli" })}\n`;
               recoveryId = `docker-repair.${nonce}.${createHash("sha256").update(identityJson).digest("hex")}`;
               if (!save({ kind: "create", identityJson: identityJson }))
                 throw new Error("docker_repair_record_unconfirmed");
@@ -1528,7 +1584,7 @@ export async function executeDockerRepair(
           },
         },
       },
-      getIsolationSettings(),
+      getIsolationSettings(isolationSettings),
     );
     operationCleanupConfirmed = result.lifecycle?.cleanupConfirmed === true;
     const primaryFailure = result.machine?.primaryFailure
@@ -1695,39 +1751,63 @@ export function projectDockerRepairObservation(
   });
 }
 
-/** 起動元の値を現在の候補として読み、既存Windows Path文法で確認する。 */
-function readConfiguredLocalAppDataDirectory(): string | null {
-  const directory = process.env.LOCALAPPDATA;
-  return isSupportedWindowsAbsolutePathCandidate(directory) &&
-    path.win32.normalize(directory) === directory
-    ? directory
+/** Provider Homeを扱うOSのPath文法。Windows・Linux以外では使わない。 */
+function providerHomePath() {
+  return process.platform === "win32" ? path.win32 : path.posix;
+}
+
+/** LinuxのHome基点は、正規化済みのPOSIX絶対Pathだけを受け取る。 */
+function isLinuxProviderHomeBase(value: unknown): value is string {
+  return (
+    hasSupportedCommonPathBytes(value) &&
+    path.posix.isAbsolute(value) &&
+    value !== "/" &&
+    !value.endsWith("/") &&
+    path.posix.normalize(value) === value
+  );
+}
+
+/**
+ * 起動元の値を現在の候補として読み、OSごとのPath文法で確認する。
+ * WindowsはLOCALAPPDATA、LinuxはXDG_STATE_HOME（未設定時は$HOME/.local/state）。
+ * 設定済みのXDG_STATE_HOMEが不正なら既定値へ戻さず停止する。Linuxは未検証、他OSは非対応。
+ */
+function readProviderHomeBaseDirectory(): string | null {
+  if (process.platform === "win32") {
+    const directory = process.env.LOCALAPPDATA;
+    return isSupportedWindowsAbsolutePathCandidate(directory) &&
+      path.win32.normalize(directory) === directory
+      ? directory
+      : null;
+  }
+  if (process.platform !== "linux") return null;
+  const state = process.env.XDG_STATE_HOME;
+  if (state !== undefined) return isLinuxProviderHomeBase(state) ? state : null;
+  const home = process.env.HOME;
+  return isLinuxProviderHomeBase(home)
+    ? path.posix.join(home, ".local", "state")
     : null;
 }
 
-export const PROVIDER_HOME_WINDOWS_ADAPTER_CONTRACT =
-  "crdd-coordinator/provider-home-windows-adapter";
-
-export const PROVIDER_HOME_WINDOWS_ADAPTER_CONTRACT_REVISION = 10;
-
 /** 上位の既存設定から共有Homeの親所在を求める。作成・権限付与はしない。 */
 export function providerHomesDirectoryCandidate(): string | null {
-  const localAppData = readConfiguredLocalAppDataDirectory();
-  if (localAppData === null) return null;
-  return path.win32.join(localAppData, ...PROVIDER_HOME_ROOT_SEGMENTS);
+  const base = readProviderHomeBaseDirectory();
+  if (base === null) return null;
+  return providerHomePath().join(base, ...PROVIDER_HOME_ROOT_SEGMENTS);
 }
 
 /** 同じ設定の共有Home候補。実体・保護の確認は既存の観測Ownerが行う。 */
 function providerHomeMountSourceCandidate(provider: unknown) {
   if (provider !== "codex" && provider !== "claude") return null;
   const root = providerHomesDirectoryCandidate();
-  const source = root ? path.win32.join(root, provider) : null;
+  const source = root ? providerHomePath().join(root, provider) : null;
   return source && !source.includes(",") ? source : null;
 }
 
 /**
- * provider-home-windows-adapterを停止結果として構築する。
+ * Provider Homeの観測を停止結果として構築する。
  *
- * @responsibility provider-home-windows-adapterの停止理由、未発行Effect、公開結果境界を所有する。
+ * @responsibility Provider Homeの観測の停止理由、未発行Effect、公開結果境界を所有する。
  * @trace ARCH-000010
  * @input reason: Node読取り観測の停止理由。
  * @returns blockedの計算結果を返す。
@@ -1740,7 +1820,7 @@ function providerHomeMountSourceCandidate(provider: unknown) {
  * @security blockedはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
  * @concurrency N/A: blockedは共有非同期状態を持たない同期処理である。
  */
-function providerHomeWindowsAdapterBlocked(reason: string) {
+function providerHomeAdapterBlocked(reason: string) {
   return Object.freeze({
     status: "blocked" as const,
     reason,
@@ -1765,34 +1845,35 @@ function providerHomeWindowsAdapterBlocked(reason: string) {
 }
 
 /**
- * Runtime 所有 Windows Provider Home 候補を観測する。
+ * Runtime 所有 Provider Home 候補を観測する。
  *
- * @responsibility Runtime 所有 Windows Provider Home 候補の観測対象、取得根拠、観測不能結果の境界を所有する。
+ * @responsibility Runtime 所有 Provider Home 候補の観測対象、取得根拠、観測不能結果の境界を所有する。
  * @trace ARCH-000010
  * @input provider: codexまたはclaude。所在は上位設定から選定する。
- * @returns inspectWindowsProviderHomeCandidateの計算結果を返す。
- * @precondition Windowsローカル単一ユーザー運用。Home基点は上位設定済みで新旧方式を並走しない。
- * @postcondition inspectWindowsProviderHomeCandidateの責務を完了した結果だけを返す。
+ * @returns inspectProviderHomeCandidateの計算結果を返す。
+ * @precondition Windows・Linuxのローカル単一ユーザー運用（Linuxは未検証、他OSは停止）。Home基点は上位設定済みで新旧方式を並走しない。
+ * @postcondition inspectProviderHomeCandidateの責務を完了した結果だけを返す。
  * @effect NodeのDirectory・実体読取りのみ。許可tokenや子Processは生成しない。
  * @failure 不明実体・Link・Path差・旧Lock・観測例外は候補を発行せず停止する。
- * @invariant inspectWindowsProviderHomeCandidateは宣言した境界以外へEffectを拡張しない。
+ * @invariant inspectProviderHomeCandidateは宣言した境界以外へEffectを拡張しない。
  * @boundary 上位確定HomeとNode Filesystem。SID・Token・厳密DACLの独立検証は行わない。
- * @security inspectWindowsProviderHomeCandidateはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: inspectWindowsProviderHomeCandidateは共有非同期状態を持たない同期処理である。
+ * @security inspectProviderHomeCandidateはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
+ * @concurrency N/A: inspectProviderHomeCandidateは共有非同期状態を持たない同期処理である。
  */
-export function inspectWindowsProviderHomeCandidate(provider: unknown) {
+export function inspectProviderHomeCandidate(provider: unknown) {
+  const windows = process.platform === "win32";
   if (
-    process.platform !== "win32" ||
+    (!windows && process.platform !== "linux") ||
     (provider !== "codex" && provider !== "claude")
   )
-    return providerHomeWindowsAdapterBlocked(
-      "provider_home_node_input_invalid",
-    );
+    return providerHomeAdapterBlocked("provider_home_node_input_invalid");
   const source = providerHomeMountSourceCandidate(provider);
   if (!source)
-    return providerHomeWindowsAdapterBlocked(
-      "provider_home_location_unavailable",
-    );
+    return providerHomeAdapterBlocked("provider_home_location_unavailable");
+  const hostPath = providerHomePath();
+  // Windowsは大小文字を同一視する既存の比較、Linuxは完全一致で比べる。
+  const comparable = (value: string) =>
+    windows ? value.toLocaleLowerCase("en-US") : value;
   try {
     const read = () => {
       const stat = fs.lstatSync(source, { bigint: true });
@@ -1802,28 +1883,30 @@ export function inspectWindowsProviderHomeCandidate(provider: unknown) {
         stat.isSymbolicLink() ||
         stat.dev <= 0n ||
         stat.ino <= 0n ||
+        // 作成時刻を返さないFilesystemでは、Homeの同一性を確認できないため停止する。
         stat.birthtimeNs <= 0n ||
-        path.win32.normalize(canonical).toLocaleLowerCase("en-US") !==
-          source.toLocaleLowerCase("en-US")
+        comparable(hostPath.normalize(canonical)) !== comparable(source)
       )
         throw new Error("provider_home_identity_unknown");
       return stat;
     };
     const first = read();
     const canonical = fs.realpathSync.native(source);
-    const parent = path.win32.dirname(canonical);
+    const parent = hostPath.dirname(canonical);
     const binding = (kind: string) =>
       createHash("sha256")
-        .update("crdd-provider-home-resource-v2\0")
+        .update("crdd-provider-home-resource\0")
         .update(kind)
         .update("\0")
-        .update(path.win32.join(parent, kind).toLocaleLowerCase("en-US"))
+        .update(comparable(hostPath.join(parent, kind)))
         .digest("hex");
-    const knownLocks = new Set(
-      ["codex", "claude"].map(
-        (kind) => `executor.provider-home.${binding(kind)}.lock`,
-      ),
-    );
+    const knownLocks = new Set<string>();
+    for (const kind of ["codex", "claude"]) {
+      const request = readProviderHomeLockRequest(binding(kind), parent);
+      if (request === null)
+        return providerHomeAdapterBlocked("provider_home_node_input_invalid");
+      knownLocks.add(request.name);
+    }
     if (
       fs
         .readdirSync(parent)
@@ -1833,22 +1916,18 @@ export function inspectWindowsProviderHomeCandidate(provider: unknown) {
             !knownLocks.has(name.toLowerCase()),
         )
     )
-      return providerHomeWindowsAdapterBlocked(
-        "provider_home_prior_lock_unresolved",
-      );
+      return providerHomeAdapterBlocked("provider_home_prior_lock_unresolved");
     const second = read();
     if (
       first.dev !== second.dev ||
       first.ino !== second.ino ||
       first.birthtimeNs !== second.birthtimeNs
     )
-      return providerHomeWindowsAdapterBlocked(
-        "provider_home_identity_changed",
-      );
+      return providerHomeAdapterBlocked("provider_home_identity_changed");
     const observation = Object.freeze({
       provider,
       providerHomeIdentityHash: createHash("sha256")
-        .update("crdd-provider-home-node-identity-v1\0")
+        .update("crdd-provider-home-node-identity\0")
         .update(provider)
         .update("\0")
         .update(String(first.dev))
@@ -1883,33 +1962,18 @@ export function inspectWindowsProviderHomeCandidate(provider: unknown) {
       }),
     });
   } catch {
-    return providerHomeWindowsAdapterBlocked(
+    return providerHomeAdapterBlocked(
       "provider_home_node_observation_unavailable",
     );
   }
 }
 
-/**
- * Provider Home Windows Adapter 契約の公開契約を記述する。
- *
- * @responsibility Provider Home Windows Adapter 契約の公開field、非公開境界、互換性を所有する。
- * @trace ARCH-000010
- * @input N/A: 実行時引数を受け取らない。
- * @returns describeProviderHomeWindowsAdapterContractの計算結果を返す。
- * @precondition 「N/A: 実行時引数を受け取らない。」がdescribeProviderHomeWindowsAdapterContractの入力契約を満たす。
- * @postcondition describeProviderHomeWindowsAdapterContractの責務を完了した結果だけを返す。
- * @effect N/A: describeProviderHomeWindowsAdapterContractは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: describeProviderHomeWindowsAdapterContractは独自の失敗分岐を所有しない。
- * @invariant describeProviderHomeWindowsAdapterContractは入力から導いた結果以外の共有状態を変更しない。
- * @boundary 外部ProcessまたはTransportとProcess内処理の境界。
- * @security describeProviderHomeWindowsAdapterContractはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: describeProviderHomeWindowsAdapterContractは共有非同期状態を持たない同期処理である。
- */
-export function describeProviderHomeWindowsAdapterContract() {
+/** 専用Homeで行うNode観測と、成立を主張しないOS側の検証を示す。 @trace ARCH-000010 */
+export function describeProviderHomeObservationPolicy() {
   return Object.freeze({
-    contract: PROVIDER_HOME_WINDOWS_ADAPTER_CONTRACT,
-    contractRevision: PROVIDER_HOME_WINDOWS_ADAPTER_CONTRACT_REVISION,
-    platform: "windows",
+    platforms: Object.freeze(["windows", "linux"] as const),
+    linuxVerified: false,
+    unsupportedPlatform: "blocked",
     providers: Object.freeze(["codex", "claude"]),
     locationSource: "upper_configuration",
     observation: "node_lstat_realpath_and_physical_identity_twice",
@@ -1924,46 +1988,25 @@ export function describeProviderHomeWindowsAdapterContract() {
   });
 }
 
-export const PROVIDER_HOME_CONTRACT = "crdd-coordinator/provider-home";
-
-export const PROVIDER_HOME_CONTRACT_REVISION = 8;
-
 export const PROVIDER_HOME_ROOT_SEGMENTS = Object.freeze([
   "Qual-Lab",
   "CRDD",
   "ProviderHomes",
 ]);
 
-const providerHomePROVIDERS = Object.freeze(["codex", "claude"] as const);
+const providerHomeProviders = Object.freeze(["codex", "claude"] as const);
 
 const providerDirectoryNames = Object.freeze({
   codex: getAuthenticationDefinition("codex").homeDirectoryName,
   claude: getAuthenticationDefinition("claude").homeDirectoryName,
 });
 
-/**
- * Provider Home 契約の公開契約を記述する。
- *
- * @responsibility Provider Home 契約の公開field、非公開境界、互換性を所有する。
- * @trace ARCH-000010
- * @input N/A: 実行時引数を受け取らない。
- * @returns describeProviderHomeContractの計算結果を返す。
- * @precondition 「N/A: 実行時引数を受け取らない。」がdescribeProviderHomeContractの入力契約を満たす。
- * @postcondition describeProviderHomeContractの責務を完了した結果だけを返す。
- * @effect N/A: describeProviderHomeContractは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: describeProviderHomeContractは独自の失敗分岐を所有しない。
- * @invariant describeProviderHomeContractは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: describeProviderHomeContractはProcess内の同一Subsystemで完結する。
- * @security describeProviderHomeContractはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: describeProviderHomeContractは共有非同期状態を持たない同期処理である。
- */
-export function describeProviderHomeContract() {
-  const windowsAdapter = describeProviderHomeWindowsAdapterContract();
+/** Provider別の専用Homeの分離と保持の方針を示す。実体や資格は読まない。 @trace ARCH-000010 */
+export function describeProviderHomePolicy() {
+  const adapter = describeProviderHomeObservationPolicy();
   return Object.freeze({
-    contract: PROVIDER_HOME_CONTRACT,
-    contractRevision: PROVIDER_HOME_CONTRACT_REVISION,
-    platform: "windows_local_user_target_only",
-    providers: providerHomePROVIDERS,
+    platform: "windows_or_linux_local_user_target",
+    providers: providerHomeProviders,
     requiredEffectRootSource: "upper_configured_provider_home_parent",
     rootSegments: PROVIDER_HOME_ROOT_SEGMENTS,
     providerDirectoryNames: providerDirectoryNames,
@@ -1987,8 +2030,7 @@ export function describeProviderHomeContract() {
     protectionObservation:
       "node_physical_directory_observation_no_acl_verification",
     selectedLocalUserBinder: "not_performed",
-    windowsAdapter,
-    authSessionProbe: "not_implemented",
+    adapter,
     logoutRevocationAndDeletion: "not_implemented_separate_bootstrap_lifecycle",
     callerPathConfersAuthority: false,
     filesystemEffectIssued: false,
@@ -2152,62 +2194,6 @@ export function isSupportedPosixAbsolutePathCandidate(
   );
 }
 
-/**
- * 現在実装した公開操作とCLI相当だけを返す。
- * @responsibility 能力の表示と今回の操作許可を区別する。
- * @trace ARCH-000004
- * @input N/A: 外部入力を受けない。
- * @returns 自身を除く完成操作とCLI呼出し例の不変集合。要求・結果の補助受付は含めない。
- * @precondition 固定候補で全操作の接続を検証する。
- * @postcondition 未接続のinspect・候補CLIを一覧へ含めない。
- * @effect N/A: 固定記述の生成のみ。
- * @failure N/A: 観測やI/Oを行わない。
- * @invariant 一覧表示からAuthorityを発行しない。
- * @boundary 正式APIと利用者向け能力表示。
- * @security 秘密・Root・認証状態を含めない。
- * @concurrency 不変の局所値。
- */
-export function getCapabilities() {
-  return Object.freeze({
-    contract: "crdd-coordinator/capabilities",
-    contractRevision: 14,
-    profile: "local_personal",
-    commands: Object.freeze(
-      [
-        "doctor [--isolation] [--json]",
-        "recovery resume <id> [--restart-docker] [--json]",
-        "recovery finish-direct-initialization [--json]",
-        "recovery inspect <id> [--json]",
-        "maintenance repair [--retain <id>] [--json]",
-        "auth status codex|claude [--json]",
-        "auth login codex|claude",
-        "capabilities --json",
-      ].map((invocation) =>
-        Object.freeze({
-          command: invocation
-            .split(" ")
-            .slice(0, /^(capabilities|doctor) /u.test(invocation) ? 1 : 2)
-            .join(" "),
-          availability: "available",
-          invocation,
-        }),
-      ),
-    ),
-    operations: Object.freeze([
-      "queryActivity",
-      "readRepositoryNetworkHosts",
-      "diagnoseEnvironment",
-      "recoverExecution",
-      "readRecovery",
-      "restartDockerForRecovery",
-      "repairDockerRuntime",
-      "retainRepair",
-      "getAuthenticationStatus",
-      "authenticateProvider",
-    ]),
-    executionAuthorityIssued: false,
-  });
-}
 export const CHECK_STATUS = Object.freeze([
   "confirmed",
   "blocked",
@@ -2406,74 +2392,6 @@ type DiscoveryOptions = Readonly<{
   environment?: NodeJS.ProcessEnv;
   fileSystem?: typeof fs;
 }>;
-
-/**
- * Objectかを判定する。
- *
- * @responsibility Objectの判定条件とtrue／false境界を所有する。
- * @trace ARCH-000004
- * @input value: unknown
- * @returns value is objectを返す。
- * @precondition 「value: unknown」がisObjectの入力契約を満たす。
- * @postcondition isObjectの責務を完了した結果だけを返す。
- * @effect N/A: isObjectは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: isObjectは独自の失敗分岐を所有しない。
- * @invariant isObjectは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: isObjectはProcess内の同一Subsystemで完結する。
- * @security N/A: isObjectはAuthority、秘密値または信頼判断を扱わない。
- * @concurrency N/A: isObjectは共有非同期状態を持たない同期処理である。
- */
-function isObject(value: unknown): value is object {
-  return typeof value === "object" && value !== null;
-}
-
-/**
- * own Valueを決定する。
- *
- * @responsibility own Valueの導出に必要な入力、判定規則、返却結果の境界を所有する。
- * @trace ARCH-000004
- * @input value: object、key: string
- * @returns unknownを返す。
- * @precondition 「value: object、key: string」がownValueの入力契約を満たす。
- * @postcondition ownValueの責務を完了した結果だけを返す。
- * @effect N/A: ownValueは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: ownValueは独自の失敗分岐を所有しない。
- * @invariant ownValueは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: ownValueはProcess内の同一Subsystemで完結する。
- * @security N/A: ownValueはAuthority、秘密値または信頼判断を扱わない。
- * @concurrency N/A: ownValueは共有非同期状態を持たない同期処理である。
- */
-function ownValue(value: object, key: string): unknown {
-  const descriptor = Object.getOwnPropertyDescriptor(value, key);
-  return descriptor &&
-    "value" in descriptor &&
-    !descriptor.get &&
-    !descriptor.set
-    ? descriptor.value
-    : undefined;
-}
-
-/**
- * error Codeを決定する。
- *
- * @responsibility error Codeの導出に必要な入力、判定規則、返却結果の境界を所有する。
- * @trace ARCH-000004
- * @input error: unknown
- * @returns string | nullを返す。
- * @precondition 「error: unknown」がerrorCodeの入力契約を満たす。
- * @postcondition errorCodeの責務を完了した結果だけを返す。
- * @effect N/A: errorCodeは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: errorCodeは独自の失敗分岐を所有しない。
- * @invariant errorCodeは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: errorCodeはProcess内の同一Subsystemで完結する。
- * @security N/A: errorCodeはAuthority、秘密値または信頼判断を扱わない。
- * @concurrency N/A: errorCodeは共有非同期状態を持たない同期処理である。
- */
-function errorCode(error: unknown): string | null {
-  if (!isObject(error)) return null;
-  const value = ownValue(error, "code");
-  return typeof value === "string" ? value : null;
-}
 
 /**
  * doctorを検査する。
@@ -2751,9 +2669,9 @@ export function discoverCommand(
  *
  * @responsibility probe Git Repositoryの導出に必要な入力、判定規則、返却結果の境界を所有する。
  * @trace ARCH-000004
- * @input cwd: string
+ * @input cwd: string、environment: 同じRootのリポジトリ環境
  * @returns probeGitRepositoryの計算結果を返す。
- * @precondition 「cwd: string」がprobeGitRepositoryの入力契約を満たす。
+ * @precondition 「cwd: string、environment」がprobeGitRepositoryの入力契約を満たす。
  * @postcondition probeGitRepositoryの責務を完了した結果だけを返す。
  * @effect N/A: probeGitRepositoryは入力と局所値だけを扱い、外部または共有Effectを発行しない。
  * @failure N/A: probeGitRepositoryは独自の失敗分岐を所有しない。
@@ -2762,8 +2680,10 @@ export function discoverCommand(
  * @security N/A: probeGitRepositoryはAuthority、秘密値または信頼判断を扱わない。
  * @concurrency N/A: probeGitRepositoryは共有非同期状態を持たない同期処理である。
  */
-function probeGitRepository(cwd: string) {
-  const identity = readRepositorySnapshot(getRepository(cwd).capability);
+function probeGitRepository(cwd: string, environment: RepositoryEnvironment) {
+  const operations = readRepositoryEnvironment(environment);
+  const identity =
+    operations?.directory === cwd ? operations.readSnapshot() : null;
 
   return {
     gitAvailable: identity?.status === "observed",
@@ -2863,18 +2783,16 @@ function providerChecks(
  */
 function reportableFilesystemPolicy(
   policy: ReturnType<typeof describeFilesystemPolicy>,
-  root: string,
+  directories: OperationDirectories,
 ) {
-  const relative = (value: string) =>
-    path.relative(root, value).replaceAll("\\", "/");
+  // 操作の一時領域は操作のRootそのものなので、所在ではなく領域の名前で示す。
+  const name = (value: string) =>
+    Object.entries(directories).find(
+      ([key, directory]) => key !== "root" && directory === value,
+    )?.[0] ?? "unknown";
   return {
-    coordinatorRuntime: {
-      write: policy.coordinatorRuntime.write.map(relative),
-    },
-    repositoryAdapter: { write: policy.repositoryAdapter.write.map(relative) },
     providerProcess: {
-      write: policy.providerProcess.write.map(relative),
-      deny: policy.providerProcess.deny.map(relative),
+      write: policy.providerProcess.write.map(name),
     },
     credentialBroker: policy.credentialBroker,
   };
@@ -2954,21 +2872,22 @@ function normalizeDoctorOptions(rawOptions: unknown): DoctorOptions {
 
 /** 明示診断に限り、既存の分割保存か真正な空の保存先でProbe Hostを作る。 @trace ARCH-000008 */
 export function createDoctorIsolationOperation(
-  repository: Repository,
+  repository: RepositoryEnvironment,
   signal?: AbortSignal,
 ) {
-  const root = resolveVerifiedRepositoryRoot(repository);
+  const root = observeEnvironmentRoot(repository);
   const owner = root && borrowCoordinatorRecoveryRepository(repository, root);
   if (!root || !owner) throw Error("repository_identity_unavailable");
   const repositoryCurrent = () =>
-    owner.revalidate() && resolveVerifiedRepositoryRoot(repository) === root;
+    owner.revalidate() && observeEnvironmentRoot(repository) === root;
   const storage = recoveryStorageInput(owner);
   signal?.throwIfAborted();
   const layout = observeWorkMaintenanceStorage(storage);
   if (layout === "empty") {
     const prepared = prepareWorkMaintenanceStorage(
       storage,
-      () => prepareExecutionStorageIgnore(repository),
+      // ローカル除外は環境を組み立てた利用側が登録済み。Coordinatorは登録しない。
+      () => true,
       () => !signal?.aborted,
       repositoryCurrent,
     );
@@ -3011,9 +2930,9 @@ export function createDoctorIsolationOperation(
  *
  * @responsibility Doctorの実行条件、Effect範囲、終了結果の境界を所有する。
  * @trace ARCH-000004
- * @input options: unknown
+ * @input options: unknown、environment: 診断対象のリポジトリ環境
  * @returns runDoctorの計算結果を返す。
- * @precondition 「options: unknown」がrunDoctorの入力契約を満たす。
+ * @precondition 「options: unknown、environment」がrunDoctorの入力契約を満たす。
  * @postcondition runDoctorの責務を完了した結果だけを返す。
  * @effect runDoctorは外部ProcessまたはRuntime境界の操作を呼び出す。
  * @failure runDoctorは入力不正または下位処理の失敗を呼出し側へ返す。
@@ -3023,35 +2942,37 @@ export function createDoctorIsolationOperation(
  * @concurrency 同じOperationの隔離試験・終了整理を待機してから結果を返す。
  */
 export async function runDoctor(
-  options: unknown = {},
+  options: unknown,
+  environment: RepositoryEnvironment,
   signal?: AbortSignal,
 ): Promise<DoctorReport> {
   const normalizedOptions = normalizeDoctorOptions(options);
   const isIsolationActive = normalizedOptions.activeIsolation;
   const cwd = normalizedOptions.cwd;
-  const repositoryLocation = getRepositoryFromWorkingDirectory(cwd);
+  const repositoryLocated = observeEnvironmentRoot(environment) === cwd;
   let operation: ReturnType<typeof createDoctorIsolationOperation> | null =
     null;
   if (isIsolationActive) {
-    if (repositoryLocation.status !== "completed")
-      throw Error("repository_identity_unavailable");
-    operation = createDoctorIsolationOperation(
-      repositoryLocation.capability,
-      signal,
-    );
+    if (!repositoryLocated) throw Error("repository_identity_unavailable");
+    operation = createDoctorIsolationOperation(environment, signal);
   }
   const operationDirectories = operation?.directories ?? null;
   if (operation && !operationDirectories)
     throw new Error("owned_operation_directory_identity_required");
   const credentialNames = credentialEnvironmentNamesPresent(process.env);
-  const repository = probeGitRepository(cwd);
+  const repository = probeGitRepository(cwd, environment);
   const providers = Object.freeze({
     codex: discoverCommand("codex"),
     claude: discoverCommand("claude"),
   });
 
   const isolation = operation
-    ? await runDockerIsolationProbe(operation, signal)
+    ? await runDockerIsolationProbe(
+        operation,
+        signal,
+        undefined,
+        readRepositoryEnvironment(environment)?.isolationSettings,
+      )
     : Object.freeze({
         status: "not_implemented",
         reason: "filesystem_boundary_not_enforced",
@@ -3060,7 +2981,7 @@ export async function runDoctor(
         manualRecoveryRequired: false,
         fakeProviderLifecycle: Object.freeze({
           status: "not_evaluated",
-          reason: "dynamic_fake_provider_not_requested",
+          reason: "docker_probe_not_requested",
           provenance: "repository_owned_docker_fake_provider",
           fakeProviderStartAttempted: false,
           fakeProviderExecuted: false,
@@ -3142,7 +3063,6 @@ export async function runDoctor(
   const readiness = evaluateReadiness(checks);
 
   const report = {
-    reportVersion: 17,
     diagnosticMode: isIsolationActive
       ? "docker_fake_provider_probe"
       : "passive_preflight",
@@ -3166,18 +3086,17 @@ export async function runDoctor(
         operation && operationDirectories
           ? reportableFilesystemPolicy(
               describeFilesystemPolicy(operationDirectories),
-              operation.root,
+              operationDirectories,
             )
           : null,
       enforcement: isolation.status,
       profile: isIsolationActive ? DOCKER_ISOLATION_PROFILE : null,
     },
     repositoryLocation: {
-      status: repositoryLocation.status,
-      contract: repositoryLocation.capability?.contract ?? null,
+      status: repositoryLocated ? ("completed" as const) : ("blocked" as const),
       pathReported: false,
     },
-    providerLifecycle: describeProviderLifecycleContract(),
+    providerLifecycle: describeProviderPolicy(),
     fakeProviderLifecycle: isolation.fakeProviderLifecycle,
     egress: {
       providerAllowlist: "not_implemented",
@@ -3222,21 +3141,17 @@ type DockerProbeResult = Readonly<{
   recoveryId: string | null;
   manualRecoveryRequired: boolean;
   cleanup: "confirmed" | "unconfirmed" | "not_required_or_confirmed";
-  fakeProviderLifecycle: DynamicFakeProviderLifecycleObservation;
+  fakeProviderLifecycle: IsolationProbeObservation;
 }>;
 
 /**
- * docker-isolationで使用するDynamic Fake Provider Lifecycle Observationの値契約を定義する。
+ * docker-isolationで使用する模擬Providerのライフサイクル観測の値契約を定義する。
  *
- * @responsibility Dynamic Fake Provider Lifecycle ObservationのProperty、Identity、状態制約を型境界として所有する。
+ * @responsibility 診断用の隔離Probeが発行した処置、終了観測、清掃の結論を区別する。
  * @trace ARCH-000008
- * @shape DynamicFakeProviderLifecycleObservationが表すProperty、識別子およびRelationを型として固定する。
- * @invariant DynamicFakeProviderLifecycleObservationで宣言した値と責務の対応を維持する。
- * @boundary N/A: DynamicFakeProviderLifecycleObservationの宣言は外部境界を開かない。
- * @security DynamicFakeProviderLifecycleObservationはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @compatibility DynamicFakeProviderLifecycleObservationの利用側は宣言済みPropertyと型制約だけへ依存する。
+ * @invariant 診断用の結果を実Providerの準備完了や実行許可に使わない。
  */
-type DynamicFakeProviderLifecycleObservation = Readonly<{
+type IsolationProbeObservation = Readonly<{
   status: "verified" | "candidate" | "blocked" | "not_evaluated";
   reason: string;
   provenance:
@@ -3265,24 +3180,16 @@ type DynamicFakeProviderLifecycleObservation = Readonly<{
 }>;
 
 /**
- * dynamic Fake Lifecycle Blockedを決定する。
- *
- * @responsibility dynamic Fake Lifecycle Blockedの導出に必要な入力、判定規則、返却結果の境界を所有する。
+ * 隔離Probeの阻害理由を返し、未確認の起動・回収を成功にしない。
+ * @responsibility 固定理由と、実行・終了がまだ確認されていないことを搬送する。
  * @trace ARCH-000008
  * @input reason: string
- * @returns DynamicFakeProviderLifecycleObservationを返す。
- * @precondition 「reason: string」がdynamicFakeLifecycleBlockedの入力契約を満たす。
- * @postcondition dynamicFakeLifecycleBlockedの責務を完了した結果だけを返す。
- * @effect N/A: dynamicFakeLifecycleBlockedは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: dynamicFakeLifecycleBlockedは独自の失敗分岐を所有しない。
- * @invariant dynamicFakeLifecycleBlockedは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: dynamicFakeLifecycleBlockedはProcess内の同一Subsystemで完結する。
- * @security dynamicFakeLifecycleBlockedはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: dynamicFakeLifecycleBlockedは共有非同期状態を持たない同期処理である。
+ * @returns 実行・回収を肯定しない阻害結果。
+ * @effect N/A: 値を組み立てるだけで、停止要求や回復を発行しない。
  */
-function dynamicFakeLifecycleBlocked(
+function createBlockedIsolationProbeObservation(
   reason: string,
-): DynamicFakeProviderLifecycleObservation {
+): IsolationProbeObservation {
   return Object.freeze({
     status: "blocked",
     reason,
@@ -3327,9 +3234,9 @@ function dynamicFakeLifecycleBlocked(
  */
 function projectProbeExecutionFacts(
   facts: IsolationProbeFacts,
-): DynamicFakeProviderLifecycleObservation {
+): IsolationProbeObservation {
   return Object.freeze({
-    ...dynamicFakeLifecycleBlocked(facts.lifecycleReason),
+    ...createBlockedIsolationProbeObservation(facts.lifecycleReason),
     status: facts.lifecycleStatus,
     provenance: "untrusted_execution_fixture",
     fakeProviderStartAttempted: true,
@@ -3416,7 +3323,7 @@ function isolationProbeBlocked(
     cleanup: shouldRetainOperationDirectories
       ? "unconfirmed"
       : "not_required_or_confirmed",
-    fakeProviderLifecycle: dynamicFakeLifecycleBlocked(reason),
+    fakeProviderLifecycle: createBlockedIsolationProbeObservation(reason),
   };
 }
 
@@ -3479,6 +3386,7 @@ export async function runDockerIsolationProbe(
     request: ExecutorRequest<"isolation_probe">,
     options: IsolationProbeOptions,
   ) => Executor<"isolation_probe"> | null = createExecutor,
+  isolationSettings?: IsolationSettings | null,
 ): Promise<DockerProbeResult> {
   const probeId = randomUUID();
   const recoveryId = getOwnedHostRecoveryId(owned);
@@ -3503,13 +3411,9 @@ export async function runDockerIsolationProbe(
     ) => {
       try {
         const current = probe.read();
-        if (
-          target.managementDirectory !== current.mounts.management ||
-          target.unreceiptedAbsence !== "retain"
-        )
+        if (target.unreceiptedAbsence !== "retain")
           throw Error("docker_probe_recovery_boundary_failed");
         const {
-          managementDirectory: _directory,
           resources: snapshot,
           previouslyAbsent: _absent,
           ...cleanup
@@ -3530,13 +3434,8 @@ export async function runDockerIsolationProbe(
     executor = create(
       { kind: "isolation_probe", probeId },
       {
-        settings: getIsolationSettings(),
-        mounts: {
-          management: mounts.management,
-          workspace: mounts.workspace,
-          providerHome: mounts.providerHome,
-          tmp: mounts.tmp,
-        },
+        settings: getIsolationSettings(isolationSettings),
+        mounts: { tmp: mounts.tmp },
       },
     );
     if (!executor) throw Error("docker_isolation_probe_failed");
@@ -3709,6 +3608,7 @@ export async function recoverDockerIsolationProbe(
   recoveryId: string,
   repository: RecoveryRepository,
   signal?: AbortSignal,
+  isolationSettings?: IsolationSettings | null,
 ) {
   const recordingCurrent = repository.revalidate;
   let generation: object | null = null;
@@ -3754,48 +3654,49 @@ export async function recoverDockerIsolationProbe(
         )
       )
         throw Error("docker_recovery_container_identity_unknown");
-      const borrowed = borrowHostRecoveryManagementDirectory(
-        recoveryId,
-        generation,
-      );
+      const borrowed = borrowHostRecoveryOwner(recoveryId, generation);
       if (!borrowed) throw Error("docker_recovery_boundary_failed");
       const target: ResourceTarget<"snapshot"> = {
         ...resources.cleanup,
-        managementDirectory: borrowed.directory,
         resources: resources.snapshot,
         previouslyAbsent: resources.checkpoints
           .filter((c) => c.observation === "absent")
           .map((c) => c.key),
       };
       let closedSaved = false;
-      const execution = cleanupResources(target, getIsolationSettings(), {
-        onCleanupSubmitting: () => {
-          signal?.throwIfAborted();
-          if (!borrowed.assertCurrent() || !recordingCurrent())
-            throw Error("docker_recovery_boundary_failed");
+      const execution = cleanupResources(
+        target,
+        getIsolationSettings(isolationSettings),
+        {
+          onCleanupSubmitting: () => {
+            signal?.throwIfAborted();
+            if (!borrowed.assertCurrent() || !recordingCurrent())
+              throw Error("docker_recovery_boundary_failed");
+          },
+          onResourcesClosed: (snapshot, observations) => {
+            if (!borrowed.assertCurrent() || !recordingCurrent())
+              throw Error("docker_recovery_boundary_failed");
+            const current = readIsolationProbeRecoveryOperation(generation);
+            if (!current?.record.resources)
+              throw Error("docker_probe_checkpoint_unconfirmed");
+            const book = applyResourceCleanup(
+              current.record.resources,
+              snapshot,
+              observations.map((o) => ({
+                key: o.key,
+                observation: o.observation,
+              })),
+              { recoveryId, previousPayloadSha256: current.payloadSha256 },
+            );
+            if (!book) throw Error("docker_probe_checkpoint_unconfirmed");
+            recordHostRecoveryResources(generation, book);
+            closedSaved = book.checkpoints.every(
+              (c) =>
+                c.observation === "absent" || c.submission === "not_issued",
+            );
+          },
         },
-        onResourcesClosed: (snapshot, observations) => {
-          if (!borrowed.assertCurrent() || !recordingCurrent())
-            throw Error("docker_recovery_boundary_failed");
-          const current = readIsolationProbeRecoveryOperation(generation);
-          if (!current?.record.resources)
-            throw Error("docker_probe_checkpoint_unconfirmed");
-          const book = applyResourceCleanup(
-            current.record.resources,
-            snapshot,
-            observations.map((o) => ({
-              key: o.key,
-              observation: o.observation,
-            })),
-            { recoveryId, previousPayloadSha256: current.payloadSha256 },
-          );
-          if (!book) throw Error("docker_probe_checkpoint_unconfirmed");
-          recordHostRecoveryResources(generation, book);
-          closedSaved = book.checkpoints.every(
-            (c) => c.observation === "absent" || c.submission === "not_issued",
-          );
-        },
-      });
+      );
       const cancel = () => {
         void execution.cancel();
       };
@@ -3847,14 +3748,9 @@ export async function recoverDockerIsolationProbe(
 
 export const DOCKER_ISOLATION_PROFILE = Object.freeze({
   ...describeIsolationConfiguration().runtimeProfile,
-  dynamicFakeProviderProcessImplemented: true,
+  simulatedProviderProcessImplemented: true,
   realProviderProcessesExecuted: false,
 });
-
-export const PROVIDER_LIFECYCLE_CONTRACT =
-  "crdd-coordinator/provider-lifecycle";
-
-export const PROVIDER_LIFECYCLE_CONTRACT_REVISION = 8;
 
 const PROVIDERS = Object.freeze(["codex", "claude"] as const);
 
@@ -3863,26 +3759,17 @@ const MODES = Object.freeze(["login", "run"] as const);
 const billingPolicy = getBillingPolicy();
 
 /**
- * Provider Lifecycle 契約の公開契約を記述する。
- *
- * @responsibility Provider Lifecycle 契約の公開field、非公開境界、互換性を所有する。
+ * Doctorに表示するProviderの認証・課金・専用Homeの方針を組み立てる。
+ * @responsibility 固定の方針を表示し、今回のProbeや実Providerの準備状況を推定しない。
  * @trace ARCH-000004
  * @input N/A: 実行時引数を受け取らない。
- * @returns describeProviderLifecycleContractの計算結果を返す。
- * @precondition 「N/A: 実行時引数を受け取らない。」がdescribeProviderLifecycleContractの入力契約を満たす。
- * @postcondition describeProviderLifecycleContractの責務を完了した結果だけを返す。
- * @effect N/A: describeProviderLifecycleContractは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: describeProviderLifecycleContractは独自の失敗分岐を所有しない。
- * @invariant describeProviderLifecycleContractは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: describeProviderLifecycleContractはProcess内の同一Subsystemで完結する。
- * @security describeProviderLifecycleContractはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: describeProviderLifecycleContractは共有非同期状態を持たない同期処理である。
+ * @returns 認証・課金と専用Homeの読取り専用の方針記述。
+ * @effect N/A: 実リソースや資格の観測を発行しない。
+ * @boundary Doctorの表示用方針と、実行・回収の観測を分ける。
+ * @security 秘密値、実行の権限、今回の認証・回収が成立したという情報は含めない。
  */
-export function describeProviderLifecycleContract() {
+export function describeProviderPolicy(): ProviderPolicyDescription {
   return Object.freeze({
-    contract: PROVIDER_LIFECYCLE_CONTRACT,
-    contractRevision: PROVIDER_LIFECYCLE_CONTRACT_REVISION,
-    implementationState: "repository_owned_docker_fake_observation",
     providers: PROVIDERS,
     modes: MODES,
     authPolicies: Object.freeze({
@@ -3890,40 +3777,15 @@ export function describeProviderLifecycleContract() {
       claude: getAuthenticationDefinition("claude").policy,
     }),
     authenticationPolicyState: "approved_policy_only",
-    dedicatedProviderHome: describeProviderHomeContract(),
-    limits: null,
+    dedicatedProviderHome: describeProviderHomePolicy(),
     fixedDigestImageRequired: true,
-    fixedDigestImageConfigured: false,
     providerAutoUpdateAllowed: false,
     providerSessionResumeAllowed: false,
-    telemetryDecision: "not_implemented",
-    realProviderSpawn: "blocked_before_spawn",
-    realProviderEgress: "not_implemented",
     apiKeyAllowed: false,
     additionalCreditPurchaseAllowed: false,
-    billingPolicy: billingPolicy,
+    billingPolicy,
     rawAuthOutputRecorded: false,
     oauthTokenReadByRuntime: false,
-    syntheticFakeObservationState: "retired",
-    dynamicFakeProviderObservation: Object.freeze({
-      implementationState: "implemented_for_doctor_isolation_success_probe",
-      provenance: "repository_owned_docker_fake_provider",
-      normalExecution: "implemented_candidate",
-      exactResultNormalization: "implemented_candidate",
-      containerAndProcessTreeAbsence:
-        "implemented_candidate_after_owned_cleanup",
-      timeoutAndOutputLimitClassification: "implemented",
-      inFlightCancellation: "not_implemented",
-      actualFailureScenarioVerification: "not_verified",
-      diagnosticDockerContainerEffectIssued: true,
-      diagnosticFilesystemEffectIssued: true,
-      providerNetworkEffectIssued: false,
-      runtimeAuthorityIssued: false,
-      operationCapabilityIssued: false,
-      realProviderReadiness: false,
-    }),
-    fakeProviderExecution: "implemented_for_doctor_isolation_success_probe",
-    fakeProviderConfersRealProviderReadiness: false,
     operationCapabilityIssued: false,
   });
 }
@@ -4087,8 +3949,28 @@ export function createExecutionIntelligenceDiagnosticReporter(
   return Object.freeze({ report, dispose });
 }
 
-const productionExecutionIntelligenceDiagnosticReporter =
-  createExecutionIntelligenceDiagnosticReporter(process.stderr);
+/**
+ * 呼出し側が指定した出力へ、実行段階と活動記録失敗の診断を接続する。
+ * @responsibility 既存の行形式と通知ごとの期限を保持し、所有者に監視の終了操作を返す。
+ * @trace ARCH-000004
+ * @trace ARCH-000008
+ * @input 呼出し側が所有するWritable。
+ * @effect 出力を閉じず、活動記録の共有監視だけをdisposeで終了する。
+ * @failure 各通知の書込み失敗は受動診断だけに伝え、試行には伝えない。
+ * @concurrency 実行段階の監視は出力先で共有し、活動記録はこのWriter内で直列化する。
+ */
+export function createCoordinatorDiagnosticSink(
+  stream: Writable,
+): CoordinatorDiagnosticReporter {
+  const activity = createExecutionIntelligenceDiagnosticReporter(stream);
+  return Object.freeze({
+    sink: Object.freeze({
+      lifecycle: createLifecycleNoticeReporter(stream),
+      activity: activity.report,
+    }),
+    dispose: activity.dispose,
+  });
+}
 
 /** 任意の活動記録の失敗だけを同じ活動IDで診断に渡す。 @trace ARCH-000004 */
 type WorkActivityDiagnostic =
@@ -4113,23 +3995,25 @@ type WorkActivityDiagnostic =
       cleanupConfirmed: false;
     }>;
 
-function writeWorkActivityDiagnostic(observation: WorkActivityDiagnostic) {
+function writeWorkActivityDiagnostic(
+  diagnostics: CoordinatorDiagnosticSink | undefined,
+  observation: WorkActivityDiagnostic,
+) {
   try {
-    void productionExecutionIntelligenceDiagnosticReporter
-      .report(observation)
-      .catch(() => {});
+    void diagnostics?.activity(observation).catch(() => {});
   } catch {
     // 既知の書込み拒否を別の不明診断や試行失敗へ変えない。
   }
 }
 
 /** 任意の活動保存が失敗しても、同じ記録と元の保存先復旧情報を内部診断へ渡す。 @trace ARCH-000004 */
-function reportWorkActivityStorageFailure(recordId: string, cause?: unknown) {
+function reportWorkActivityStorageFailure(
+  diagnostics: CoordinatorDiagnosticSink | undefined,
+  recordId: string,
+  cause?: unknown,
+) {
   try {
-    if (
-      cause instanceof ExecutionStorageBlockedError ||
-      cause instanceof RepositoryDataBlockedError
-    ) {
+    if (cause instanceof ExecutionStorageBlockedError) {
       const observation = {
         status: "blocked" as const,
         reason: cause.reason,
@@ -4150,10 +4034,10 @@ function reportWorkActivityStorageFailure(recordId: string, cause?: unknown) {
         residualArtifactIds: [],
         recoveryReference: cause.recoveryReference,
       };
-      writeWorkActivityDiagnostic(observation);
+      writeWorkActivityDiagnostic(diagnostics, observation);
       return;
     }
-    writeWorkActivityDiagnostic({
+    writeWorkActivityDiagnostic(diagnostics, {
       status: "unknown",
       reason: "split_work_activity_recording_unavailable",
       recordId,
@@ -4165,82 +4049,318 @@ function reportWorkActivityStorageFailure(recordId: string, cause?: unknown) {
   }
 }
 
-/** 分割試行の確定済み終端だけを任意の活動履歴へ記録する。 @trace ARCH-000004 */
-export function prepareWorkAttemptActivityRecording(
-  repository: Repository,
+/** AI履歴へ記録する一段（編集・レビュー・是正の各周）の観測。 @trace ARCH-000004 */
+export type WorkStageAiHistoryStart = Readonly<{
+  role: "executor" | "reviewer";
+  round: number;
+  selection: Pick<
+    ExecutionSelection,
+    "provider" | "modelIdentifier" | "reasoningEffort" | "workType"
+  >;
+}>;
+
+/** 一段の終端。理由は分類済みの理由コードだけを使う。 @trace ARCH-000004 */
+export type WorkStageAiHistoryEnd = Readonly<{
+  status: "completed" | "blocked" | "cancelled";
+  reason: string;
+  manualRecoveryRequired: boolean;
+  /** Executorの完了を観測した時点（`performance.now()`）。無ければ記録時点を使う。 */
+  finishedAt?: number | undefined;
+  /** Executorが搬送したProvider報告の使用量。無ければ全項目を未観測とする。 */
+  usage?: CompletionResult<"attempt">["providerUsageObservation"] | undefined;
+}>;
+
+const NOT_REPORTED = Object.freeze({
+  state: "not_observed",
+  reason: "provider_usage_not_reported",
+} as const);
+
+/**
+ * Provider報告の使用量を、読めた項目だけ観測値とするAI履歴の値へ変換する。
+ * @trace ARCH-000004
+ * @effect N/A: 値の変換だけ。推定・0補完をしない。
+ */
+function projectStageUsage(
+  usage: CompletionResult<"attempt">["providerUsageObservation"] | undefined,
+): Pick<ExecutionCompleteInput, "providerDurationMs" | "usage"> {
+  const observed = (value: number | null | undefined) =>
+    typeof value === "number" && usage
+      ? ({ state: "observed", value, source: usage.source } as const)
+      : NOT_REPORTED;
+  return {
+    providerDurationMs: observed(usage?.providerDurationMs),
+    usage: {
+      inputTokens: observed(usage?.inputTokens),
+      outputTokens: observed(usage?.outputTokens),
+      cacheReadTokens: observed(usage?.cacheReadTokens),
+      cacheWriteTokens: observed(usage?.cacheWriteTokens),
+      cost:
+        typeof usage?.costUsd === "number"
+          ? {
+              state: "observed",
+              value: {
+                amount: usage.costUsd,
+                unit: "USD",
+                kind: "currency",
+                source: "reported",
+              },
+              source: usage.source,
+            }
+          : NOT_REPORTED,
+    },
+  };
+}
+
+/**
+ * AI履歴の記録先を、同じRoot・Manifestであることを記録の直前に確かめて使う共通部。
+ * @trace ARCH-000004
+ * @returns 記録・読取りの関数。Root・Manifestを確認できなければnull。
+ * @failure 記録の失敗は診断へ渡すだけで、呼出し側の試行を止めない。
+ */
+function bindWorkAttemptAiHistory(
+  repository: RepositoryEnvironment,
+  storeWrite: "existing" | "prepare",
+) {
+  const operations = readRepositoryEnvironment(repository);
+  if (!operations) return null;
+  const diagnostics = operations.diagnostics;
+  const root = operations.observeRoot();
+  if (root === null) return null;
+  const boundary = operations.readManifest(root);
+  if (boundary.status !== "ready") return null;
+  /** 同じRoot・Manifestを再確認する。境界を確かめられない場合はundefinedを返す。 */
+  const currentStore = (prepare: boolean) => {
+    if (observeEnvironmentRoot(repository) !== root) return undefined;
+    const current = operations.readManifest(root);
+    if (current.status !== "ready" || current.identity !== boundary.identity)
+      return undefined;
+    return getExecutionIntelligenceStore(repository, prepare);
+  };
+  /** 一件を記録する。記録できなかった場合はnullを返し、理由を診断へ渡す。 */
+  const record = (
+    recordId: string,
+    write: (store: StoreOptions) => WriteResult,
+  ): WriteResult | null => {
+    try {
+      const store = currentStore(storeWrite === "prepare");
+      if (!store) return null;
+      const written = write(store);
+      if (written.status === "blocked")
+        writeWorkActivityDiagnostic(diagnostics, {
+          ...written,
+          status: "blocked",
+          reason: "split_work_activity_recording_unavailable",
+        });
+      return written;
+    } catch (error) {
+      reportWorkActivityStorageFailure(diagnostics, recordId, error);
+      return null;
+    }
+  };
+  /**
+   * 試行のGroupを読む。読めなければundefined（不存在はnull）。
+   * 読めない理由は続く記録の試み（作成・終了）が一度だけ診断へ渡すため、ここでは診断しない。
+   */
+  const readGroup = (groupId: string) => {
+    try {
+      const store = currentStore(false);
+      if (store === null) return null;
+      if (store === undefined) return undefined;
+      const found = getGroup(store, groupId);
+      if (found.status === "completed") return found.value;
+    } catch {
+      // 続く記録の試みが同じ理由を診断へ渡す。
+    }
+    return undefined;
+  };
+  return Object.freeze({
+    projectId: boundary.projectId,
+    diagnostics,
+    record,
+    readGroup,
+  });
+}
+
+/** 試行の終端の分類をAI履歴のGroupの状態へ写す。中断（interrupted）はblockedとする。 */
+function projectAttemptGroupStatus(
+  outcome: "completed" | "failed" | "blocked" | "cancelled" | "interrupted",
+): "completed" | "failed" | "blocked" | "cancelled" {
+  return outcome === "interrupted" ? "blocked" : outcome;
+}
+
+/**
+ * 終端が確定した試行のAI履歴のGroupを閉じる。試行がどの経路で終端したか（実行中の終了、一時停止中の取消、
+ * 継続判断での終了、起動前の失敗、別プロセス・再起動後の回復での確定）に関わらず、同じ分類で閉じる。
+ * @responsibility 開いているGroupだけを一度閉じる。子の段の終了・成功は作らない。
+ * @trace ARCH-000004
+ * @input 試行の元Repository、試行ID（GroupのID）、保存済みの試行の終端の分類。
+ * @effect EIの日ごとFileへの追記だけ。保存先を初期化しない。Groupが無い・既に閉じている場合は何もしない。
+ * @failure 記録の失敗は診断へ渡すだけで、試行・Queue・資源の結果を変えない。例外を投げない。
+ * @precondition 呼出し元が同じ試行の終端の保存を実行モデルで確認した後に呼ぶ（例：一時停止中の取消の確定、
+ *   別プロセスの中断回復の確定）。終端を確認できない試行には呼ばない。
+ * @security 自由記述・Path・機密を記録しない。
+ */
+export function closeWorkAttemptAiHistory(
+  repository: RepositoryEnvironment,
+  attemptId: string,
+  outcome: "completed" | "failed" | "blocked" | "cancelled" | "interrupted",
+): void {
+  try {
+    const bound = bindWorkAttemptAiHistory(repository, "existing");
+    if (!bound) return;
+    const group = bound.readGroup(attemptId);
+    // 不存在（AIの段を記録していない）と閉じ済みは何もしない。読めない場合は終了を試み、拒否を診断へ渡す。
+    if (group === null || (group !== undefined && group.state !== "open"))
+      return;
+    const endedAt = new Date().toISOString();
+    bound.record(attemptId, (store) =>
+      completeGroup(store, attemptId, {
+        endedAt:
+          group !== undefined && endedAt < group.startedAt
+            ? group.startedAt
+            : endedAt,
+        status: projectAttemptGroupStatus(outcome),
+      }),
+    );
+  } catch {
+    // AI履歴は試行の結果へ影響させない。
+  }
+}
+
+/**
+ * 分割試行をAI履歴のGroup、AIの各段を実行一件として記録する入口を用意する。
+ * @responsibility 段の役割・Provider・Model・推論の強さ・実測の所要時間・結果の分類を記録し、試行の制御は変えない。
+ * @trace ARCH-000004
+ * @input 認可済みの元Repositoryと試行の識別子。
+ * @returns 段の開始・終了と試行の終端を記録する関数、又は記録先を確認できない場合のnull。
+ * @effect EIの日ごとFileへの追記。Task・Queue・資源の保存や回収はしない。
+ * @failure 記録の失敗は診断へ渡すだけで、試行を止めない。Groupの作成に失敗した場合は、段の開始の前に同じ開始時刻で作り直す。
+ *   トークン・費用・Provider所要時間はExecutorの結果で報告された項目だけを記録し、他はnot_observed。
+ * @security 自由記述・ファイル内容・機密・Pathを記録しない。
+ */
+export function prepareWorkAttemptAiHistory(
+  repository: RepositoryEnvironment,
   attempt: Readonly<{
-    operationId: string;
     taskId: string;
     attemptId: string;
     objectiveId: string | null;
   }>,
 ) {
-  const executionId = `execution-work-${attempt.operationId}`;
+  const groupId = attempt.attemptId;
+  let diagnostics: CoordinatorDiagnosticSink | undefined;
   try {
-    const root = resolveVerifiedRepositoryRoot(repository);
-    if (root === null) return null;
-    const boundary = readRepositoryManifest(root);
-    if (boundary.status !== "ready") return null;
-    const startedAt = new Date().toISOString();
-    let attempted = false;
-    return (outcome: "completed" | "failed" | "cancelled") => {
-      if (attempted) return;
-      attempted = true;
-      try {
-        if (resolveVerifiedRepositoryRoot(repository) !== root) return;
-        const current = readRepositoryManifest(root);
-        if (
-          current.status !== "ready" ||
-          current.identity !== boundary.identity
-        )
-          return;
-        const store = getExecutionIntelligenceStore(repository, true);
-        if (!store) return;
-        const endedAt = new Date().toISOString();
-        if (endedAt < startedAt) return;
-        const reason = `work_attempt_${outcome}`;
-        const completed = createExecution(
-          store,
-          {
-            executionId,
-            startedAt,
-            application: "CRDD",
-            operation: "task_attempt",
-            metadata: {
-              projectId: boundary.manifest.projectId,
-              objectiveId: attempt.objectiveId,
-              taskId: attempt.taskId,
-              attemptId: attempt.attemptId,
-            },
-          },
-          {
-            endedAt,
-            elapsedMs: {
-              state: "not_observed",
-              reason: "split_work_duration_not_recorded",
-            },
-            outcome: { status: outcome, reason },
-            diagnostic: {
-              cleanupConfirmed: true,
-              manualRecoveryRequired: false,
-              taskStatus: outcome === "failed" ? "blocked" : outcome,
-              taskReason: reason,
-            },
-            retention: "standard",
-          },
-        );
-        if (completed.status === "blocked")
-          writeWorkActivityDiagnostic({
-            ...completed,
-            status: "blocked",
-            reason: "split_work_activity_recording_unavailable",
-          });
-      } catch (error) {
-        reportWorkActivityStorageFailure(executionId, error);
-      }
+    const bound = bindWorkAttemptAiHistory(repository, "prepare");
+    if (!bound) return null;
+    diagnostics = bound.diagnostics;
+    const { record } = bound;
+    const context = {
+      projectId: bound.projectId,
+      objectiveId: attempt.objectiveId,
+      taskId: attempt.taskId,
+      attemptId: attempt.attemptId,
     };
+    // 一時停止からの再開では、既存のGroupとその開始時刻をそのまま使う（同じ内容の作成は受理される）。
+    const existing = bound.readGroup(groupId);
+    const groupStartedAt = existing?.startedAt ?? new Date().toISOString();
+    let groupRecorded = false;
+    /** Groupを同じ開始時刻で冪等に作る。一時失敗の後も次の段の前に作り直す。 */
+    const ensureGroup = () => {
+      if (groupRecorded) return;
+      const written = record(groupId, (store) =>
+        createGroup(store, {
+          groupId,
+          startedAt: groupStartedAt,
+          application: "CRDD",
+          operation: "task_attempt",
+          metadata: context,
+        }),
+      );
+      groupRecorded = written?.status === "completed";
+    };
+    ensureGroup();
+    let completed = false;
+    return Object.freeze({
+      /** 段の開始を記録し、終了を一度だけ記録する関数を返す。 */
+      startStage(stage: WorkStageAiHistoryStart) {
+        ensureGroup();
+        const executionId = `${groupId}.${stage.role}.${stage.round}`;
+        const startedAt = new Date().toISOString();
+        const clock = performance.now();
+        const input: ExecutionCreateInput = {
+          executionId,
+          groupId,
+          startedAt,
+          application: "CRDD",
+          operation: "task_stage",
+          role: stage.role,
+          ...(stage.selection.workType !== null && {
+            workType: stage.selection.workType,
+          }),
+          metadata: { ...context, round: stage.round },
+          configuration: {
+            provider: {
+              state: "observed",
+              value: stage.selection.provider,
+              source: "execution_selection",
+            },
+            model: {
+              state: "observed",
+              value: stage.selection.modelIdentifier,
+              source: "execution_selection",
+            },
+            reasoningEffort: {
+              state: "observed",
+              value: stage.selection.reasoningEffort,
+              source: "execution_selection",
+            },
+          },
+        };
+        record(executionId, (store) => createExecution(store, input));
+        let ended = false;
+        return (end: WorkStageAiHistoryEnd) => {
+          if (ended) return;
+          ended = true;
+          const finished = end.finishedAt ?? performance.now();
+          const elapsed = Math.max(0, Math.round(finished - clock));
+          const endedAt = new Date(
+            Date.now() - Math.max(0, performance.now() - finished),
+          ).toISOString();
+          const terminal: ExecutionCompleteInput = {
+            endedAt: endedAt < startedAt ? startedAt : endedAt,
+            elapsedMs: {
+              state: "observed",
+              value: elapsed,
+              source: "coordinator_monotonic_clock",
+            },
+            ...projectStageUsage(end.usage),
+            outcome: {
+              status: end.status,
+              ...(end.status !== "completed" &&
+                /^[a-z][a-z0-9_]{0,127}$/u.test(end.reason) && {
+                  failureCategory: end.reason,
+                }),
+            },
+            retention: end.manualRecoveryRequired ? "unresolved" : "standard",
+          };
+          record(executionId, (store) => {
+            const result = completeExecution(store, executionId, terminal);
+            // 開始の記録に失敗していた場合は、終了を含めて一度で記録する。
+            return result.status === "blocked" &&
+              result.reason === "record_not_found"
+              ? createExecution(store, input, terminal)
+              : result;
+          });
+        };
+      },
+      /** 試行の確定済み終端でGroupを閉じる。子の段を終了させない。 */
+      complete(outcome: "completed" | "failed" | "blocked" | "cancelled") {
+        if (completed) return;
+        completed = true;
+        closeWorkAttemptAiHistory(repository, groupId, outcome);
+      },
+    });
   } catch (error) {
-    reportWorkActivityStorageFailure(executionId, error);
+    reportWorkActivityStorageFailure(diagnostics, groupId, error);
     return null;
   }
 }
@@ -4295,7 +4415,7 @@ const dockerRecoveryPreparations =
  * 現在保存値をAttempt回収の技術入力へ投影する。
  * @responsibility Domainの意味検査と用途結合だけを所有する。
  * @trace ARCH-000008
- * @input operation: 復号・現在Owner確認済みの操作。directory: 用途限定借用所在。
+ * @input operation: 復号・現在Owner確認済みの操作。
  * @returns 保存Schemaを含まないExecutor入力。
  * @effect N/A: 同期投影だけ。
  * @failure 五用途欠測は停止。
@@ -4303,12 +4423,10 @@ const dockerRecoveryPreparations =
  */
 export function projectResourceTarget(
   operation: ExecutionOperationRecord,
-  directory: string | null,
 ): ResourceTarget<"snapshot"> {
   const book = operation.resources;
-  if (!book || !directory) throw Error("docker_task_recovery_resource_missing");
+  if (!book) throw Error("docker_task_recovery_resource_missing");
   return Object.freeze({
-    managementDirectory: directory,
     ...book.cleanup,
     resources: Object.freeze({
       resources: Object.freeze(
@@ -4343,11 +4461,11 @@ export function projectResourceTarget(
 /** 四観測を同じ認証資源に限定する。設定の回収が確認できなければ値を渡さない。 @trace ARCH-000008 */
 export function inspectDockerRecoveryAuthentication(
   operation: ExecutionOperationRecord,
-  directory: string | null,
   signal?: AbortSignal,
   isCurrent?: () => boolean,
+  isolationSettings?: IsolationSettings | null,
 ) {
-  const full = projectResourceTarget(operation, directory);
+  const full = projectResourceTarget(operation);
   const inspection = inspectResources(
     {
       ...full,
@@ -4359,7 +4477,7 @@ export function inspectDockerRecoveryAuthentication(
       cleanupOrder: ["create_subscription_auth_probe"],
       previouslyAbsent: [],
     },
-    getIsolationSettings(),
+    getIsolationSettings(isolationSettings),
     {
       stopOnUnknownAbsence: true,
       ...(signal && { signal }),
@@ -4385,16 +4503,11 @@ export function inspectDockerRecoveryAuthentication(
 }
 
 /** 分割記録の回復Ownerを既存Executorの処置と終了確認に接続する。 @trace ARCH-000008 */
-export const workDockerResourceRecoveryDriver: WorkDockerResourceRecoveryDriver =
-  {
-    async cleanup({
-      operation,
-      directory,
-      signal,
-      isCurrent,
-      identified,
-      closed,
-    }) {
+function createWorkDockerResourceRecoveryDriver(
+  isolationSettings: IsolationSettings | null | undefined,
+): WorkDockerResourceRecoveryDriver {
+  return {
+    async cleanup({ operation, signal, isCurrent, identified, closed }) {
       const notStarted = {
         processTerminated: true,
         configCleanupConfirmed: true,
@@ -4405,8 +4518,8 @@ export const workDockerResourceRecoveryDriver: WorkDockerResourceRecoveryDriver 
       try {
         if (!isCurrent()) return notStarted;
         execution = cleanupResources(
-          projectResourceTarget(operation, directory),
-          getIsolationSettings(),
+          projectResourceTarget(operation),
+          getIsolationSettings(isolationSettings),
           {
             isCleanupCurrent: isCurrent,
             onResourceIdentified: identified,
@@ -4446,21 +4559,25 @@ export const workDockerResourceRecoveryDriver: WorkDockerResourceRecoveryDriver 
         signal.removeEventListener("abort", abort);
       }
     },
-    inspectAuthentication(operation, directory, signal, isCurrent) {
+    inspectAuthentication(operation, signal, isCurrent) {
       return inspectDockerRecoveryAuthentication(
         operation,
-        directory,
         signal,
         isCurrent,
+        isolationSettings,
       );
     },
-    inspectClosed(operation, directory, signal, isCurrent) {
-      const target = projectResourceTarget(operation, directory);
-      const released = inspectResources(target, getIsolationSettings(), {
-        signal,
-        stopOnUnknownAbsence: true,
-        ...(isCurrent && { isCurrent }),
-      });
+    inspectClosed(operation, signal, isCurrent) {
+      const target = projectResourceTarget(operation);
+      const released = inspectResources(
+        target,
+        getIsolationSettings(isolationSettings),
+        {
+          signal,
+          stopOnUnknownAbsence: true,
+          ...(isCurrent && { isCurrent }),
+        },
+      );
       const expected = target.resources.resources;
       const confirmed =
         released.status === "completed" &&
@@ -4488,6 +4605,7 @@ export const workDockerResourceRecoveryDriver: WorkDockerResourceRecoveryDriver 
       };
     },
   };
+}
 
 /**
  * Docker再起動境界で使用する文字列集合を決定順へ正規化する。
@@ -5121,7 +5239,9 @@ export async function executeDockerRestartForRecovery(
             },
           },
         },
-        getIsolationSettings(),
+        getIsolationSettings(
+          readRepositoryEnvironment(rootCapability)?.isolationSettings,
+        ),
       );
     }
   } catch {
@@ -5202,8 +5322,7 @@ export function inspectWorkStorageAdmission(
         ...recoveryStorageInput(repository),
         revalidate: () =>
           repository.revalidate() &&
-          resolveVerifiedRepositoryRoot(repository.root) ===
-            repository.repositoryRoot,
+          observeEnvironmentRoot(repository.root) === repository.repositoryRoot,
       });
       if (layout === "work" || layout === "empty")
         return Object.freeze({
@@ -5224,10 +5343,7 @@ export function inspectWorkStorageAdmission(
 }
 
 /** 診断が説明する提供元の方針。実行受付の権限を発行しない。 */
-export type ProviderLifecycleObservation = Readonly<{
-  contract: "crdd-coordinator/provider-lifecycle";
-  contractRevision: 8;
-  implementationState: "repository_owned_docker_fake_observation";
+type ProviderPolicyDescription = Readonly<{
   providers: readonly ["codex", "claude"];
   modes: readonly ["login", "run"];
   authPolicies: Readonly<{
@@ -5267,9 +5383,7 @@ export type ProviderLifecycleObservation = Readonly<{
   }>;
   authenticationPolicyState: "approved_policy_only";
   dedicatedProviderHome: Readonly<{
-    contract: "crdd-coordinator/provider-home";
-    contractRevision: 8;
-    platform: "windows_local_user_target_only";
+    platform: "windows_or_linux_local_user_target";
     providers: readonly ["codex", "claude"];
     requiredEffectRootSource: "upper_configured_provider_home_parent";
     rootSegments: readonly string[];
@@ -5293,10 +5407,10 @@ export type ProviderLifecycleObservation = Readonly<{
     protectionEffect: "not_implemented";
     protectionObservation: "node_physical_directory_observation_no_acl_verification";
     selectedLocalUserBinder: "not_performed";
-    windowsAdapter: Readonly<{
-      contract: "crdd-coordinator/provider-home-windows-adapter";
-      contractRevision: 10;
-      platform: "windows";
+    adapter: Readonly<{
+      platforms: readonly ["windows", "linux"];
+      linuxVerified: false;
+      unsupportedPlatform: "blocked";
       providers: readonly string[];
       locationSource: "upper_configuration";
       observation: "node_lstat_realpath_and_physical_identity_twice";
@@ -5309,71 +5423,27 @@ export type ProviderLifecycleObservation = Readonly<{
       runtimeAuthorityIssued: false;
       operationCapabilityIssued: false;
     }>;
-    authSessionProbe: "not_implemented";
     logoutRevocationAndDeletion: "not_implemented_separate_bootstrap_lifecycle";
     callerPathConfersAuthority: false;
     filesystemEffectIssued: false;
     runtimeAuthorityIssued: false;
     operationCapabilityIssued: false;
   }>;
-  limits: null;
   fixedDigestImageRequired: true;
-  fixedDigestImageConfigured: false;
   providerAutoUpdateAllowed: false;
   providerSessionResumeAllowed: false;
-  telemetryDecision: "not_implemented";
-  realProviderSpawn: "blocked_before_spawn";
-  realProviderEgress: "not_implemented";
   apiKeyAllowed: false;
   additionalCreditPurchaseAllowed: false;
-  billingPolicy: Readonly<{
-    contract: "crdd-coordinator/provider-billing-policy";
-    contractRevision: 1;
-    defaultProfile: "subscription_only";
-    defaultPaidApiDisposition: "prohibited_and_unsupported";
-    paidApiCapability: "not_implemented_separate_opt_in_profile";
-    apiKeyConfigurationSurface: "not_implemented";
-    implicitFallbackAllowed: false;
-    quotaExhaustionFallbackAllowed: false;
-    additionalCreditPurchaseAllowed: false;
-    automaticPlanSwitchAllowed: false;
-    subscriptionCredentialReuseForPaidApiAllowed: false;
-    userConfigurationRequired: true;
-    userConfigurationEffect: "enables_separate_paid_api_policy_evaluation_only";
-    userConfigurationAloneIssuesExecutionAuthority: false;
-    futurePaidApiRequirements: readonly string[];
-    paidApiIsSubscriptionActivationBlocker: false;
-  }>;
+  billingPolicy: BillingPolicy;
   rawAuthOutputRecorded: false;
   oauthTokenReadByRuntime: false;
-  syntheticFakeObservationState: "retired";
-  dynamicFakeProviderObservation: Readonly<{
-    implementationState: "implemented_for_doctor_isolation_success_probe";
-    provenance: "repository_owned_docker_fake_provider";
-    normalExecution: "implemented_candidate";
-    exactResultNormalization: "implemented_candidate";
-    containerAndProcessTreeAbsence: "implemented_candidate_after_owned_cleanup";
-    timeoutAndOutputLimitClassification: "implemented";
-    inFlightCancellation: "not_implemented";
-    actualFailureScenarioVerification: "not_verified";
-    diagnosticDockerContainerEffectIssued: true;
-    diagnosticFilesystemEffectIssued: true;
-    providerNetworkEffectIssued: false;
-    runtimeAuthorityIssued: false;
-    operationCapabilityIssued: false;
-    realProviderReadiness: false;
-  }>;
-  fakeProviderExecution: "implemented_for_doctor_isolation_success_probe";
-  fakeProviderConfersRealProviderReadiness: false;
   operationCapabilityIssued: false;
 }>;
 
 /** 隔離の方針、観測した強制状態と構成を分ける。 */
 export type DoctorFilesystemObservation = {
   policy: {
-    coordinatorRuntime: { write: string[] };
-    repositoryAdapter: { write: string[] };
-    providerProcess: { write: string[]; deny: string[] };
+    providerProcess: { write: string[] };
     credentialBroker: {
       credentialStoreAccess: string;
       exposeCredentialStorePathToProvider: boolean;
@@ -5386,7 +5456,7 @@ export type DoctorFilesystemObservation = {
     dockerCliTrust: "fixed_path_and_operation_identity";
     imagePinnedByDigest: true;
     networkMode: "none";
-    dynamicFakeProviderProcessImplemented: true;
+    simulatedProviderProcessImplemented: true;
     realProviderProcessesExecuted: false;
   }> | null;
 };
@@ -5395,7 +5465,7 @@ export type DoctorFilesystemObservation = {
 export type DoctorFakeProviderObservation =
   | Readonly<{
       status: "not_evaluated";
-      reason: "dynamic_fake_provider_not_requested";
+      reason: "docker_probe_not_requested";
       provenance: "repository_owned_docker_fake_provider";
       fakeProviderStartAttempted: false;
       fakeProviderExecuted: false;
@@ -5448,7 +5518,6 @@ export type DoctorFakeProviderObservation =
 
 /** Doctor自身が観測する結果。受付可否は含めない。 */
 export type DoctorReport = {
-  reportVersion: number;
   diagnosticMode: string;
   status: string;
   platform: NodeJS.Platform;
@@ -5469,10 +5538,9 @@ export type DoctorReport = {
   filesystem: DoctorFilesystemObservation;
   repositoryLocation: {
     status: "blocked" | "completed";
-    contract: "crdd-version-control/repository-location/v1" | null;
     pathReported: boolean;
   };
-  providerLifecycle: ProviderLifecycleObservation;
+  providerLifecycle: ProviderPolicyDescription;
   fakeProviderLifecycle: DoctorFakeProviderObservation;
   egress: {
     providerAllowlist: string;
@@ -5575,7 +5643,6 @@ export type RecoveryResult =
       hostCleanupCompleted: boolean;
     }>
   | {
-      contract: "crdd-coordinator/work-docker-technical-recovery/v1";
       recoveryId: string;
       taskRecoveryCompleted: false;
       status: "blocked";
@@ -5583,7 +5650,6 @@ export type RecoveryResult =
       technicalRecoveryCompleted: boolean;
     }
   | {
-      contract: "crdd-coordinator/work-docker-technical-recovery/v1";
       status: "blocked";
       reason: string;
       recoveryId: null;
@@ -5591,7 +5657,6 @@ export type RecoveryResult =
       taskRecoveryCompleted: boolean;
     }
   | {
-      contract: "crdd-coordinator/work-docker-technical-recovery/v1";
       recoveryId: string;
       status: "recovered";
       technicalRecoveryCompleted: true;
@@ -5599,7 +5664,6 @@ export type RecoveryResult =
       taskRecoveryCompleted: boolean;
     }
   | {
-      contract: "crdd-coordinator/work-docker-technical-recovery/v1";
       recoveryId: string;
       taskRecoveryCompleted: false;
       status: "recovered";
@@ -5609,7 +5673,6 @@ export type RecoveryResult =
       workRecoveryId: string;
     }
   | {
-      contract: "crdd-coordinator/work-docker-technical-recovery/v1";
       recoveryId: string;
       taskRecoveryCompleted: false;
       status: "recovered";
@@ -5622,7 +5685,6 @@ export type RecoveryResult =
         | "work_docker_terminal_unconfirmed";
     }
   | {
-      contract: "crdd-coordinator/work-docker-task-recovery/v1";
       status: "blocked" | "recovered";
       reason: string;
       recoveryId: string;
@@ -5633,7 +5695,6 @@ export type RecoveryResult =
       status: "recovered";
       reason: "host_cleanup_recovered";
       hostCleanupCompleted: boolean;
-      contract: "crdd-coordinator/work-host-technical-recovery/v1";
       recoveryId: string;
       technicalRecoveryCompleted: boolean;
       taskRecoveryCompleted: boolean;
@@ -5641,7 +5702,6 @@ export type RecoveryResult =
       workRecoveryId?: string;
     }
   | ({
-      readonly contract: "crdd-coordinator/work-docker-technical-recovery/v1";
       readonly recoveryId: string;
       readonly taskRecoveryCompleted: false;
     } & {
@@ -5653,19 +5713,15 @@ export type RecoveryResult =
 export const HEX64 = /^[a-f0-9]{64}$/u;
 
 /**
- * docker-recovery-runtime-internalで使用するProduction Planの値契約を定義する。
+ * Docker回復で使用するProduction Planの値契約を定義する。
  *
- * @responsibility Production PlanのProperty、Identity、状態制約を型境界として所有する。
+ * @responsibility 試行開始の記録に使うExecutor計画の項目を定義する。
  * @trace ARCH-000008
- * @shape ProductionPlanが表すProperty、識別子およびRelationを型として固定する。
- * @invariant ProductionPlanで宣言した値と責務の対応を維持する。
- * @boundary N/A: ProductionPlanの宣言は外部境界を開かない。
- * @security ProductionPlanはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @compatibility ProductionPlanの利用側は宣言済みPropertyと型制約だけへ依存する。
+ * @boundary 実行モードは型だけで許可せず、受付側で照合する。
  */
-export type ProductionPlan = Readonly<{
+type DockerStartPlan = Readonly<{
   provider: "codex" | "claude";
-  consumer: "coordinator_cli" | "workbench" | "coordinator";
+  consumer: "coordinator";
   operationId: string;
   recoveryCorrelationId?: string | null;
   executionSelection: ExecutionSelection;
@@ -5680,31 +5736,21 @@ export type ProductionPlan = Readonly<{
   ownershipLabel: string;
   providerImageDigest: string;
   proxyImageDigest: string;
-  operationMode: "boolean_probe" | "isolated_task" | "workbench_advice";
+  operationMode: unknown;
   workspaceMountMode: "read_write" | "read_only" | null;
-  workspaceProtection?: Readonly<{
-    gitSourcePath: string;
-    internalSourcePath: string;
-  }>;
+  workspaceProtection?: Readonly<{ gitKind: "file" | "directory" }>;
 }>;
 
 /**
- * Production Planが有効か判定する。
- *
- * @responsibility Production Planの有効条件、拒否条件、判定結果境界を所有する。
+ * Dockerの開始記録に使える試行の計画だけを確認する。
+ * @responsibility Executorから渡された計画の値と実行モードを照合する。
  * @trace ARCH-000008
- * @input plan: ProductionPlan
- * @returns validProductionPlanの計算結果を返す。
- * @precondition 選定は発行済みPacketから同じ準備処理が搬送した値。保存モデルの意味検査はEMが所有する。
- * @postcondition validProductionPlanの責務を完了した結果だけを返す。
- * @effect N/A: validProductionPlanは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: validProductionPlanは独自の失敗分岐を所有しない。
- * @invariant validProductionPlanは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: validProductionPlanはProcess内の同一Subsystemで完結する。
- * @security validProductionPlanはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: validProductionPlanは共有非同期状態を持たない同期処理である。
+ * @precondition 選定は発行済みPacketから同じ準備処理が搬送した値。保存モデルの意味検査は実行モデルが所有する。
+ * @effect 計画の読取りのみ。試行受付・権限発行・資源作成は行わない。
  */
-export function validProductionPlan(plan: ProductionPlan) {
+function isDockerStartPlan(
+  plan: DockerStartPlan,
+): plan is DockerStartPlan & Readonly<{ operationMode: "isolated_task" }> {
   if (plan === null || typeof plan !== "object" || types.isProxy(plan))
     return false;
   const selected = Object.getOwnPropertyDescriptor(plan, "executionSelection");
@@ -5728,7 +5774,7 @@ export function validProductionPlan(plan: ProductionPlan) {
       plan.providerImageDigest,
       plan.proxyImageDigest,
     ].every((value) => typeof value === "string") &&
-    ["workbench", "coordinator_cli", "coordinator"].includes(plan.consumer) &&
+    plan.consumer === "coordinator" &&
     (plan.provider === "codex" || plan.provider === "claude") &&
     /^OP-[0-9]{6,}$/u.test(plan.operationId) &&
     fields.provider?.value === plan.provider &&
@@ -5745,9 +5791,7 @@ export function validProductionPlan(plan: ProductionPlan) {
     [plan.providerHomeIdentityHash, plan.stableLogicalHomeBindingHash].every(
       (value) => HEX64.test(value),
     ) &&
-    (plan.operationMode === "boolean_probe" ||
-      plan.operationMode === "isolated_task" ||
-      plan.operationMode === "workbench_advice") &&
+    plan.operationMode === "isolated_task" &&
     (plan.workspaceMountMode === null ||
       plan.workspaceMountMode === "read_write" ||
       plan.workspaceMountMode === "read_only")
@@ -5755,17 +5799,15 @@ export function validProductionPlan(plan: ProductionPlan) {
 }
 
 /** 確認済みの計画と元Repository結合を、保存方式に依存せず同じIdentityへ固定する。 @trace ARCH-000008 */
-export function encodeDockerOperationIdentity(
-  plan: ProductionPlan,
-  consumer: ProductionPlan["consumer"],
+function encodeDockerOperationIdentity(
+  plan: DockerStartPlan & Readonly<{ operationMode: "isolated_task" }>,
   operationNonce: string,
   repositoryBinding: string,
 ) {
   const identity = {
-    schema: "crdd-coordinator/operation-identity/v6",
     operationNonce,
     provider: plan.provider,
-    consumer,
+    consumer: plan.consumer,
     operationId: plan.operationId,
     executionSelection: plan.executionSelection,
     taskAttempt: plan.taskAttempt,
@@ -5790,20 +5832,17 @@ export function encodeDockerOperationIdentity(
 
 /** Work Taskの元Hostを確認して開始記録だけを保存する。Docker／終了権限は発行しない。 @trace ARCH-000008 */
 export async function registerWorkDockerStart(
-  plan: ProductionPlan,
+  plan: DockerStartPlan,
   owned: unknown,
   predecessor?: object,
 ) {
-  if (!validProductionPlan(plan) || plan.operationMode !== "isolated_task")
-    return null;
-  const consumer = plan.consumer;
+  if (!isDockerStartPlan(plan)) return null;
   return registerWorkHostDockerIntent(
     owned,
     (scope) =>
       scope.operationId === plan.operationId
         ? encodeDockerOperationIdentity(
             plan,
-            consumer,
             randomUUID(),
             scope.repositoryBinding,
           )
@@ -5847,7 +5886,7 @@ const reviewRemediations =
  * @failure 対象外はnull。自動再発行しない。
  * @invariant 許可の登録だけで次Taskを開始しない。
  * @boundary Coordinatorの次試行許可内部。Root非公開。
- * @security 所見を送信する際の同意・Path・秘密検査を省略しない。
+ * @security 所見を送信する際の当該依頼の認可・Path・秘密検査を省略しない。
  * @concurrency 登録と参照生成は同じ同期呼出しで完結する。
  */
 export function registerTaskRemediation(

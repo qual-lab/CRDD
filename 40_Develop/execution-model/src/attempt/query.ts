@@ -50,8 +50,11 @@ export function readWorkAttemptState(
 
 export type WorkAttemptReviewDetails = Readonly<{
   summary: string;
-  findings: readonly Omit<WorkReviewFinding, "messageSha256">[];
+  findings: readonly WorkReviewFinding[];
 }>;
+
+/** 実行役が報告した失敗の理由。機密検査を通った本文を保存した場合だけ返す。 */
+type WorkAttemptExecutorFailureDetails = Readonly<{ summary: string }>;
 
 /** 個別または同じTaskの最新の詳細を照会する。認可が失効した場合は通知・本文の開示を止める。 @trace ARCH-000008 */
 export function readWorkAttemptDetail(
@@ -80,6 +83,19 @@ export function readWorkAttemptDetail(
         source,
         captureReference,
       );
+      const failureSummary =
+        attempt.state === "terminal"
+          ? attempt.executorFailure?.summary
+          : undefined;
+      if (failureSummary !== undefined) {
+        const executorFailureDetails: WorkAttemptExecutorFailureDetails = {
+          summary: failureSummary,
+        };
+        return {
+          ...projection,
+          value: { ...projection.value, executorFailureDetails },
+        };
+      }
       const stored =
         attempt.state === "terminal" ? attempt.reviewDetails : undefined;
       if (!stored) return projection;
@@ -210,7 +226,7 @@ function readScopedWorkAttempt<T extends AttemptReadResult>(
       const file = store.taskFile(taskId);
       if (absent(file) && current() && absent(file))
         return { status: "missing" } as const;
-      const source = loadTask(file, taskId);
+      const source = loadTask(file, taskId, store);
       const { task } = source;
       const attempt =
         selection === "latest"

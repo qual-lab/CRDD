@@ -50,9 +50,9 @@
 
 ## 4. 完全結果
 
-- Checker JSON: [CHG-000011_Checker_Run_d0e8dc8.json](CHG-000011_Checker_Run_d0e8dc8.json)
+- Checker JSON: [旧参照][CHG-000011_Checker_Run_d0e8dc8.json](CHG-000011_Checker_Run_d0e8dc8.json)
 - Checker JSON SHA-256: `4E51671D099C6C142823B7F9B4B21EFADEE81B2693139865851F31FC02C4DB50`
-- Test / Coverage TAP: [CHG-000011_Test_Run_d0e8dc8.tap](CHG-000011_Test_Run_d0e8dc8.tap)
+- Test / Coverage TAP: [旧参照][CHG-000011_Test_Run_d0e8dc8.tap](CHG-000011_Test_Run_d0e8dc8.tap)
 - Test / Coverage TAP SHA-256: `44FCA2CD01AB77F051A12B8C4EDF4BA2DDA944CEE95F0984E75258C0DBD68637`
 
 ### Checker

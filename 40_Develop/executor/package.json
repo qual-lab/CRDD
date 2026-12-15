@@ -13,7 +13,11 @@
     "typecheck": "tsc -p ./tsconfig.json",
     "lint": "biome lint . --error-on-warnings",
     "test": "npm run check && npm run test:run",
-    "test:run": "node --experimental-test-module-mocks --test --test-concurrency=1 ./tests/**/*.test.ts",
+    "test:run": "node --experimental-test-module-mocks --test --test-concurrency=1 \"--test-skip-pattern=^(Windows Only:|Host Process:|Docker explicit:)\" ./tests/**/*.test.ts",
+    "test:host": "node --experimental-test-module-mocks --test --test-concurrency=1 \"--test-name-pattern=^Host Process:\" ./tests/integration/attempt-cancellation.contract.test.ts ./tests/integration/public-boundary.contract.test.ts ./tests/integration/report.integration.test.ts",
+    "test:windows": "node --experimental-test-module-mocks --test --test-concurrency=1 \"--test-name-pattern=^Windows Only:\" ./tests/**/*.test.ts",
+    "test:all": "npm run check && npm run test:run && npm run test:host && npm run test:windows",
+    "test:docker-host": "node --experimental-test-module-mocks --test --test-concurrency=1 \"--test-name-pattern=^Docker explicit:\" ./tests/integration/codex-executor-sandbox.integration.test.ts",
     "test:coverage": "node --experimental-test-coverage --test-coverage-include=\"src/**/*.ts\" --experimental-test-module-mocks --test --test-concurrency=1 \"./tests/unit/**/*.test.ts\"",
     "verify:standalone": "node ./tests/system/manual/verify-provider-attempt.ts",
     "verify:home-boundary": "node ./tests/system/manual/verify-provider-home.ts"

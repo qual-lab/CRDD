@@ -40,7 +40,7 @@
 
 ## 4. Evidenceの置換関係
 
-[Process終了観測の署名前検証](2026-09-04_Project_Runtime_Process_Close_Closure_Pre_Sign_Verification.md)は、記録時点で確認した`exit`先着、実`close`、共通期限およびhelper不成立形の履歴として保持する。ただし、同記録が独立再監査へ渡せる現在候補であるという主張は、端末stream状態と全利用側への適用漏れを検出したため成立しない。本記録がProcess・端末資源観測の現在Evidenceを置き換え、旧記録を当該Majorの解消根拠へ流用しない。
+[旧参照][Process終了観測の署名前検証](2026-09-04_Project_Runtime_Process_Close_Closure_Pre_Sign_Verification.md)は、記録時点で確認した`exit`先着、実`close`、共通期限およびhelper不成立形の履歴として保持する。ただし、同記録が独立再監査へ渡せる現在候補であるという主張は、端末stream状態と全利用側への適用漏れを検出したため成立しない。本記録がProcess・端末資源観測の現在Evidenceを置き換え、旧記録を当該Majorの解消根拠へ流用しない。
 
 ## 5. 次のGate
 
@@ -50,6 +50,6 @@
 
 固定Commit `74b7650e45e0f7f4071cf6e72149e1afd70f1f19`（Tree `3f039ccf3dbe3459eb525b04128fbeb46e25a74e`）の独立再監査は、Critical 0件、Major 0件、Minor 0件で`Pass`した。前回Major 2点を解消し、A／B／Cの全合意条件、実装、全利用側、反証試験、Evidenceの双方向対応、変更禁止範囲および公開Process観測の全参照を確認した。未評価は公式鍵署名、署名済み実Provider／実Docker E2E、およびv0.19で宣言していないLinux／macOSの追加保証である。
 
-この結果から、監査との抽象的な方針合意だけでは具体適用の網羅を保証せず、期待状態、実装または適用先、反証、変更禁止範囲および根拠まで具体化した同じ条件集合と、固定候補の実差分による双方向確認が収束に有効だったと判断した。[エージェント](../../10_Agent.md#75-audit-aggregation-and-reconciliation)と[保守](../../19_Maintenance.md#31-tracked-change-execution-contract)へ、専用成果物を増やさず同じ原則を還元した。規則の独立文書レビューは初回Minor 1件を検出し、非コード是正にも適用できるよう「実装または適用先」「該当する全利用側」へ限定修正した。Commit `32d939b`の再確認はCritical 0件、Major 0件、Minor 0件で`Pass`した。
+この結果から、監査との抽象的な方針合意だけでは具体適用の網羅を保証せず、期待状態、実装または適用先、反証、変更禁止範囲および根拠まで具体化した同じ条件集合と、固定候補の実差分による双方向確認が収束に有効だったと判断した。[旧参照][エージェント](../../10_Agent.md#75-audit-aggregation-and-reconciliation)と[旧参照][保守](../../19_Maintenance.md#31-tracked-change-execution-contract)へ、専用成果物を増やさず同じ原則を還元した。規則の独立文書レビューは初回Minor 1件を検出し、非コード是正にも適用できるよう「実装または適用先」「該当する全利用側」へ限定修正した。Commit `32d939b`の再確認はCritical 0件、Major 0件、Minor 0件で`Pass`した。
 
 署名前Gateは通過した。次のGateはRuntime実行Identityの署名と署名済み最終E2Eである。

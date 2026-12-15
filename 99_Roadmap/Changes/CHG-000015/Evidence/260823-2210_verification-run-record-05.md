@@ -1,9 +1,9 @@
 # CHG-000036 最小信頼境界（Minimum Trust Boundary）実装・検証記録
 
-- 対象変更: [`CHG-000036`](../CHG-000036_AppContainer_Provision_Worker_Candidate.md)
+- 対象変更: [旧参照][`CHG-000036`](../CHG-000036_AppContainer_Provision_Worker_Candidate.md)
 - 記録種別: `implementation_and_verification_run`
-- 直前の記録: [`76b90bcc`記録](CHG-000036_Verification_Run_Record_76b90bcc.md)
-- それ以前の履歴: [`0ef4f73b`記録](CHG-000036_Verification_Run_Record_0ef4f73b.md)、[`216afd45`記録](CHG-000036_Verification_Run_Record_216afd45.md)、[`062294bb`記録](CHG-000036_Verification_Run_Record_062294bb.md)、[`0de33481`記録](CHG-000036_Verification_Run_Record_0de33481.md)、[`2a671485`記録](CHG-000036_Verification_Run_Record_2a671485.md)、[`87c35af6`記録](CHG-000036_Verification_Run_Record_87c35af6.md)
+- 直前の記録: [旧参照][`76b90bcc`記録](CHG-000036_Verification_Run_Record_76b90bcc.md)
+- それ以前の履歴: [旧参照][`0ef4f73b`記録](CHG-000036_Verification_Run_Record_0ef4f73b.md)、[旧参照][`216afd45`記録](CHG-000036_Verification_Run_Record_216afd45.md)、[旧参照][`062294bb`記録](CHG-000036_Verification_Run_Record_062294bb.md)、[旧参照][`0de33481`記録](CHG-000036_Verification_Run_Record_0de33481.md)、[旧参照][`2a671485`記録](CHG-000036_Verification_Run_Record_2a671485.md)、[旧参照][`87c35af6`記録](CHG-000036_Verification_Run_Record_87c35af6.md)
 - 実行日: 2026-08-23（Asia/Tokyo）
 - Git HEAD: `38f6a310ff6d00d9479674fe268985dbfc7dd443`
 - tracked diff blob: `94820423a7f534200b6ddb00542ce2456b01523e`
@@ -52,14 +52,14 @@ PE検査の初回runは、既存Supervisorが使用するProcess／Job／Named P
 
 ## coverageの再取得性
 
-Rust coverage生成器[`check-platform-access-coverage.ts`](../../../tools/coordinator/scripts/check-platform-access-coverage.ts)は9,368 byte、SHA-256 `99ce72a51d0510bf1d194839f3bcfcec6bb41cc4efbc9036c7f6f490e670e30c`である。exact argvはportable `node.exe scripts/check-platform-access-coverage.ts`。stdout最後の`{`＋LF＋2 space＋`"toolchain"`から最終`}`＋LFまでをUTF-8 payloadとして抽出した。
+Rust coverage生成器[旧参照][`check-platform-access-coverage.ts`](../../../tools/coordinator/scripts/check-platform-access-coverage.ts)は9,368 byte、SHA-256 `99ce72a51d0510bf1d194839f3bcfcec6bb41cc4efbc9036c7f6f490e670e30c`である。exact argvはportable `node.exe scripts/check-platform-access-coverage.ts`。stdout最後の`{`＋LF＋2 space＋`"toolchain"`から最終`}`＋LFまでをUTF-8 payloadとして抽出した。
 
 - run 1: 2026-08-23T02:31:12.4917951Zから02:31:22.8055035Z、exit 0、payload 3,250 byte、SHA-256 `7e7e1c22dcf1aeec54125b06d771f3bb7a0e262e9c67eaddaf86bfb3b643cd66`。
 - run 2: 2026-08-23T02:31:22.8765824Zから02:31:31.8802922Z、exit 0、payload 3,250 byte、同じSHA-256。
 - 2 payloadはbyte-identical。6 sourceと1 excluded sourceを全数含む。region 1,602／2,075（77.20%）、function 76／92（82.61%）、line 1,109／1,399（79.27%）、stable toolchainのbranch母集団0。
 - release-only `no_std/no_main` Supervisor entrypointは安定toolchainでinstrumentできず、理由、risk、代替検証、owner、人間判断、再確認契機をpayloadへ保持する。release Clippy、strict PE、実成果物CLIおよびsource reviewで代替する。
 
-TypeScript coverage生成器[`check-platform-access-ts-coverage.ts`](../../../tools/coordinator/scripts/check-platform-access-ts-coverage.ts)は26,050 byte、SHA-256 `c6a8ed5b8fe421df19cf272fc1dae303626f641d08d2586ca18cb9e4fb6b5066`である。exact argvはportable `node.exe scripts/check-platform-access-ts-coverage.ts`。compact JSON＋末尾LFをそのままUTF-8 payloadとした。
+TypeScript coverage生成器[旧参照][`check-platform-access-ts-coverage.ts`](../../../tools/coordinator/scripts/check-platform-access-ts-coverage.ts)は26,050 byte、SHA-256 `c6a8ed5b8fe421df19cf272fc1dae303626f641d08d2586ca18cb9e4fb6b5066`である。exact argvはportable `node.exe scripts/check-platform-access-ts-coverage.ts`。compact JSON＋末尾LFをそのままUTF-8 payloadとした。
 
 - run 1: 2026-08-23T02:31:11.4481787Zから02:31:16.4226845Z、exit 0、payload 160,747 byte、SHA-256 `100be254e34cf7f830f8d4cabdf2a3dc1cf3e4ed7cd0d3bed81f996d702b5047`。
 - run 2: 2026-08-23T02:31:16.5747849Zから02:31:22.2277930Z、exit 0、payload 160,747 byte、同じSHA-256。

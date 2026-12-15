@@ -17,14 +17,29 @@ import type { Lock, LockReference, LockRequest, LockResult } from "./types.ts";
 const RECORD_LIMIT_BYTES = 2048;
 const PROCESS_IDENTITY = randomUUID();
 
+/** 実体を `device:inode` の一つの形で比べる。 */
+function identityKey(stat: fs.BigIntStats): string {
+  return `${stat.dev}:${stat.ino}`;
+}
+
 /** 同じ通常File実体だけを照合し、Link・複数名の実体は保持の根拠にしない。 */
-function matchesFile(stat: fs.BigIntStats, reference: LockReference): boolean {
+function isSameSingleFile(
+  stat: fs.BigIntStats,
+  identity: string | undefined,
+): boolean {
   return (
     stat.isFile() &&
     !stat.isSymbolicLink() &&
     stat.nlink === 1n &&
-    stat.dev.toString() === reference.fileIdentity?.device &&
-    stat.ino.toString() === reference.fileIdentity?.inode
+    identityKey(stat) === identity
+  );
+}
+
+function matchesFile(stat: fs.BigIntStats, reference: LockReference): boolean {
+  const file = reference.fileIdentity;
+  return isSameSingleFile(
+    stat,
+    file ? `${file.device}:${file.inode}` : undefined,
   );
 }
 
@@ -64,7 +79,13 @@ function observeDirectory(directory: string): fs.BigIntStats | null {
   }
 }
 
-const lockSchema = "crdd-lock/v1";
+/** 観測した通常Directoryが、記録した実体と同じかを確かめる。 */
+function isSameDirectory(directory: string, identity: string): boolean {
+  const current = observeDirectory(directory);
+  return current !== null && identityKey(current) === identity;
+}
+
+const lockSchema = "crdd-lock";
 const writerUuid =
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
 
@@ -93,15 +114,10 @@ export function observeLockGeneration(
   const target = targetPath(request);
   if (!target) return unknown;
   const directory = observeDirectory(request.directory);
-  if (
-    !directory ||
-    (expected && `${directory.dev}:${directory.ino}` !== expected.directory)
-  )
+  if (!directory || (expected && identityKey(directory) !== expected.directory))
     return unknown;
-  const directoryIsCurrent = () => {
-    const current = observeDirectory(request.directory);
-    return current?.dev === directory.dev && current.ino === directory.ino;
-  };
+  const directoryIsCurrent = () =>
+    isSameDirectory(request.directory, identityKey(directory));
   try {
     let before: fs.BigIntStats;
     try {
@@ -115,10 +131,7 @@ export function observeLockGeneration(
         : unknown;
     }
     const matches = (stat: fs.BigIntStats) =>
-      stat.isFile() &&
-      stat.nlink === 1n &&
-      stat.dev === before.dev &&
-      stat.ino === before.ino &&
+      isSameSingleFile(stat, identityKey(before)) &&
       stat.size === before.size &&
       stat.ctimeNs === before.ctimeNs;
     if (
@@ -155,7 +168,7 @@ export function observeLockGeneration(
         typeof generation !== "string" ||
         !writerUuid.test(generation) ||
         (expected?.generation === generation &&
-          `${before.dev}:${before.ino}` !== expected.file) ||
+          identityKey(before) !== expected.file) ||
         !bytes.equals(encodeLockRecord(identity, owner, generation)) ||
         !matches(fs.lstatSync(target, { bigint: true })) ||
         !directoryIsCurrent()
@@ -185,18 +198,9 @@ export function releaseRetainedLockGeneration(
 ): "released" | "unconfirmed" {
   const target = targetPath(request);
   if (!target) return "unconfirmed";
-  const matches = () => {
-    const directory = observeDirectory(request.directory);
-    const file = fs.lstatSync(target, { bigint: true });
-    return (
-      directory &&
-      `${directory.dev}:${directory.ino}` === directoryIdentity &&
-      file.isFile() &&
-      !file.isSymbolicLink() &&
-      file.nlink === 1n &&
-      `${file.dev}:${file.ino}` === fileIdentity
-    );
-  };
+  const matches = () =>
+    isSameDirectory(request.directory, directoryIdentity) &&
+    isSameSingleFile(fs.lstatSync(target, { bigint: true }), fileIdentity);
   try {
     if (!ownsRecovery() || !matches()) return "unconfirmed";
     const expected = {
@@ -247,8 +251,8 @@ export function acquireLock(
     target === null ||
     directoryStat === null ||
     (expectedDirectory &&
-      (directoryStat.dev.toString() !== expectedDirectory.device ||
-        directoryStat.ino.toString() !== expectedDirectory.inode))
+      identityKey(directoryStat) !==
+        `${expectedDirectory.device}:${expectedDirectory.inode}`)
   )
     return Object.freeze({
       status: "blocked",
@@ -333,14 +337,11 @@ export function acquireLock(
     matchesFile(stat, reference) &&
     stat.size === BigInt(record.length) &&
     stat.size <= BigInt(RECORD_LIMIT_BYTES);
-  const matchesDirectory = (): boolean => {
-    const directory = observeDirectory(request.directory);
-    return (
-      directory !== null &&
-      directory.dev.toString() === directoryIdentity.device &&
-      directory.ino.toString() === directoryIdentity.inode
+  const matchesDirectory = (): boolean =>
+    isSameDirectory(
+      request.directory,
+      `${directoryIdentity.device}:${directoryIdentity.inode}`,
     );
-  };
   const assertLive = (): boolean => {
     try {
       if (released || !descriptorOpen || !matchesDirectory()) return false;

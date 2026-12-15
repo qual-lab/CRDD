@@ -5,7 +5,6 @@
  * @trace ARCH-000013
  */
 
-import { readRepositoryManifest } from "@qual-lab/crdd-configuration-model";
 import {
   isUnexpiredAccountPrincipal,
   resolveAccessPrincipal,
@@ -20,19 +19,23 @@ import { locked } from "../storage/lock.ts";
 import {
   PENDING,
   present,
+  REPLACE,
   readCurrent,
   readCurrentForObservation,
-  REPLACE,
-  settlePending,
 } from "../storage/store.ts";
 import type { AccessManagementState } from "../storage/types.ts";
-import { resolveAccountBinding } from "../user/account-link.ts";
+import {
+  findAccountLink,
+  resolveAccountBinding,
+} from "../user/account-link.ts";
 import { deriveRepositoryBindingId } from "./binding.ts";
 import type {
   AuthorizedRepository,
   GitHostRepositoryReference,
-  SharedRepositoryCandidate,
   RepositoryAccessCollectionResult,
+  RepositoryManifestIdentity,
+  RepositoryReadResult,
+  SharedRepositoryCandidate,
 } from "./types.ts";
 
 function copyHostReference(
@@ -60,13 +63,50 @@ function sameHostReference(
   );
 }
 
+type ReadFailure = Extract<
+  RepositoryReadResult<never>,
+  { status: "unavailable" }
+>["reason"];
+
+const REVOKED = Object.freeze({ status: "revoked" as const });
+
+function unavailable(reason: ReadFailure) {
+  return Object.freeze({ status: "unavailable" as const, reason });
+}
+
+/** 保存ロック内で読み、排他の取得不能・解放未確認・例外を観測不能の理由へ写す。 */
+function readLocked<T>(
+  root: FilesystemStoreRoot,
+  read: () => RepositoryReadResult<T>,
+): RepositoryReadResult<T> {
+  const result = locked<RepositoryReadResult<T>>(root, () => ({
+    status: "completed",
+    value: read(),
+    revision: null,
+    cleanupConfirmed: true,
+    publication: "not_attempted",
+  }));
+  if (result.status === "completed") return result.value;
+  if (
+    result.secondaryReason ||
+    result.reason ===
+      "filesystem_store_lock_operation_completed_cleanup_unknown" ||
+    result.reason === "state_store_lock_unknown"
+  )
+    return unavailable("repository_access_release_unknown");
+  return unavailable(
+    result.reason.startsWith("filesystem_store_lock_")
+      ? "repository_access_lock_unavailable"
+      : "repository_access_observation_unknown",
+  );
+}
+
 /** 確認済みの本人に対し、外部権限を照会する登録の識別子だけを取得する。 */
 export function readSharedAccessCandidates(
   root: FilesystemStoreRoot,
   principal: AccountAccessPrincipal,
 ) {
-  if (!isUnexpiredAccountPrincipal(principal))
-    return { status: "revoked" } as const;
+  if (!isUnexpiredAccountPrincipal(principal)) return REVOKED;
   return readRepositoryCandidatesFromState(root, (state) =>
     resolveAccessPrincipal(principal, state),
   );
@@ -82,15 +122,52 @@ export function observeSharedExecutionBinding(
   );
 }
 
+/** 受付済み試行の元のGitHub連携と登録を、同じ現在状態から観測する。対話を認可しない。 */
+export function observeSharedGitHubExecutionTarget(
+  root: FilesystemStoreRoot,
+  binding: AccountBinding & Readonly<{ gitHubBindingId: string }>,
+  repositoryId: string,
+) {
+  return readLocked(root, () => {
+    const { state } = readCurrent(root);
+    if (
+      present(root, PENDING) ||
+      present(root, REPLACE) ||
+      state.initialization.stage !== "completed"
+    )
+      return unavailable("repository_access_observation_unknown");
+    if (!resolveAccountBinding(state, binding)) return REVOKED;
+    const account = findAccountLink(state, binding)?.gitHubAccounts?.find(
+      (entry) => entry.gitHubBindingId === binding.gitHubBindingId,
+    );
+    const repository = state.registeredRepositories.find(
+      (entry) => entry.repositoryId === repositoryId,
+    );
+    if (!account || !repository) return REVOKED;
+    if (
+      repository.hostedRepository.provider !== "github" ||
+      repository.hostedRepository.host !== "github.com"
+    )
+      return unavailable("repository_access_observation_unknown");
+    return {
+      status: "completed" as const,
+      value: {
+        accountId: account.accountId,
+        repositoryBindingId: repository.repositoryBindingId,
+        repositoryRegistrationId: repository.repositoryRegistrationId,
+        repositoryRoot: repository.repositoryRoot,
+        hostedRepository: copyHostReference(repository.hostedRepository),
+      },
+    };
+  });
+}
+
 /** 共有Serverの巡回用。利用者への公開や操作の認可には使わない。 @trace ARCH-000013 */
 export function readRegisteredWorkObservationTargets(
   root: FilesystemStoreRoot,
 ) {
-  const result = locked(root, () => {
-    const { state, isCurrent } = readCurrentForObservation(root);
-    if (state.initialization.stage !== "completed" || !isCurrent())
-      throw Error("work_observation_registrations_unavailable");
-    const targets = state.registeredRepositories.flatMap(
+  return readRegisteredTargets(root, (registrations) =>
+    registrations.flatMap(
       ({ repositoryId, repositoryRoot, workObservationBinding }) =>
         workObservationBinding
           ? [
@@ -101,16 +178,8 @@ export function readRegisteredWorkObservationTargets(
               },
             ]
           : [],
-    );
-    return {
-      status: "completed" as const,
-      value: { revision: state.revision, isCurrent, targets },
-      revision: state.revision,
-      cleanupConfirmed: true as const,
-      publication: "not_attempted" as const,
-    };
-  });
-  return result.status === "completed" ? result.value : null;
+    ),
+  );
 }
 
 /**
@@ -119,70 +188,73 @@ export function readRegisteredWorkObservationTargets(
  * @trace ARCH-000012
  */
 export function readRegisteredWorkDispatchTargets(root: FilesystemStoreRoot) {
-  const result = locked(root, () => {
+  return readRegisteredTargets(root, (registrations) =>
+    registrations.map(({ repositoryId, repositoryRoot }) => ({
+      repositoryId,
+      directory: repositoryRoot,
+    })),
+  );
+}
+
+/**
+ * 巡回・取り出しの両方で、完了済みかつ現在の保存から登録の一覧を投影する。
+ * 本人を持たないため失効は返さず、未初期化・保存途中は観測不能、読取り後の差し替えは変化とする。
+ */
+function readRegisteredTargets<Target>(
+  root: FilesystemStoreRoot,
+  project: (
+    registrations: AccessManagementState["registeredRepositories"],
+  ) => Target[],
+): RepositoryReadResult<{
+  revision: number;
+  isCurrent: () => boolean;
+  targets: Target[];
+}> {
+  return readLocked(root, () => {
     const { state, isCurrent } = readCurrentForObservation(root);
-    if (state.initialization.stage !== "completed" || !isCurrent())
-      throw Error("work_dispatch_registrations_unavailable");
-    const targets = state.registeredRepositories.map(
-      ({ repositoryId, repositoryRoot }) => ({
-        repositoryId,
-        directory: repositoryRoot,
-      }),
-    );
+    if (
+      state.initialization.stage !== "completed" ||
+      present(root, PENDING) ||
+      present(root, REPLACE)
+    )
+      return unavailable("repository_access_observation_unknown");
+    if (!isCurrent()) return unavailable("repository_access_changed");
     return {
-      status: "completed" as const,
-      value: { revision: state.revision, isCurrent, targets },
-      revision: state.revision,
-      cleanupConfirmed: true as const,
-      publication: "not_attempted" as const,
+      status: "completed",
+      value: {
+        revision: state.revision,
+        isCurrent,
+        targets: project(state.registeredRepositories),
+      },
     };
   });
-  return result.status === "completed" ? result.value : null;
 }
 
 function readRepositoryCandidatesFromState(
   root: FilesystemStoreRoot,
   identify: (state: AccessManagementState) => AccessActor | null,
-) {
-  const revoked = { status: "revoked" } as const;
-  const result = locked<
-    | typeof revoked
-    | {
-        status: "current";
-        managementRevision: number;
-        candidates: readonly SharedRepositoryCandidate[];
-      }
-  >(root, () => {
+): RepositoryReadResult<{
+  managementRevision: number;
+  candidates: readonly SharedRepositoryCandidate[];
+}> {
+  return readLocked(root, () => {
     const { state } = readCurrent(root);
     if (present(root, PENDING) || present(root, REPLACE))
-      throw new Error("hosted_repository_access_unavailable");
-    const metadata = {
-      status: "completed" as const,
-      revision: state.revision,
-      cleanupConfirmed: true as const,
-      publication: "not_attempted" as const,
-    };
+      return unavailable("repository_access_observation_unknown");
     const actor = identify(state);
-    if (!actor || state.initialization.stage !== "completed")
-      return { ...metadata, value: revoked };
+    if (!actor || state.initialization.stage !== "completed") return REVOKED;
     const candidates: SharedRepositoryCandidate[] =
       state.registeredRepositories.map((entry) => ({
         repositoryId: entry.repositoryId,
         repositoryBindingId: entry.repositoryBindingId,
+        repositoryRegistrationId: entry.repositoryRegistrationId,
         hostedRepository: copyHostReference(entry.hostedRepository),
       }));
     return {
-      ...metadata,
-      value: {
-        status: "current" as const,
-        managementRevision: state.revision,
-        candidates,
-      },
+      status: "completed",
+      value: { managementRevision: state.revision, candidates },
     };
   });
-  return result.status === "completed"
-    ? result.value
-    : { status: "unavailable" as const };
 }
 
 type CheckedSharedAccess = Readonly<{
@@ -191,79 +263,94 @@ type CheckedSharedAccess = Readonly<{
   allowUnrelatedRevision?: true;
 }>;
 
+/**
+ * 事前確認した対象を、現在の本人・管理改訂・登録と照合して選ぶ。
+ * 保存途中は本人の解決より先に観測不能とし、本人の失効と未初期化は失効、改訂・登録の差は変化とする。
+ */
+function selectCheckedRegistrations(
+  root: FilesystemStoreRoot,
+  principal: AccountAccessPrincipal,
+  checked: CheckedSharedAccess,
+):
+  | Readonly<{
+      status: "completed";
+      value: Readonly<{
+        state: AccessManagementState;
+        selected: AccessManagementState["registeredRepositories"];
+      }>;
+    }>
+  | Exclude<RepositoryReadResult<never>, { status: "completed" }> {
+  const { state } = readCurrent(root);
+  // 保存途中の材料がある間は、本人の解決結果を確定値として返さない（候補の読取りと同じ順序）。
+  if (present(root, PENDING) || present(root, REPLACE))
+    return unavailable("repository_access_observation_unknown");
+  const actor = resolveAccessPrincipal(principal, state);
+  if (!actor || state.initialization.stage !== "completed") return REVOKED;
+  if (
+    state.revision !== checked.managementRevision &&
+    !(
+      checked.allowUnrelatedRevision === true && checked.candidates.length === 1
+    )
+  )
+    return unavailable("repository_access_changed");
+  const selected = selectSharedRegistrations(state, checked);
+  if (selected.length !== checked.candidates.length)
+    return unavailable("repository_access_changed");
+  return { status: "completed", value: { state, selected } };
+}
+
 /** Gitの接続先を先に検査するため、現在許可された登録のパスだけを返す。 */
 export function resolveSharedAccessDirectories(
   root: FilesystemStoreRoot,
   principal: AccountAccessPrincipal,
   checked: CheckedSharedAccess,
-) {
-  if (!isUnexpiredAccountPrincipal(principal)) return null;
-  const result = locked(root, () => {
-    const { state } = readCurrent(root);
-    const actor = resolveAccessPrincipal(principal, state);
-    if (!actor || !isCurrentSharedAccessCheck(root, state, checked))
-      throw new Error("hosted_repository_access_unavailable");
-    const selected = selectSharedRegistrations(state, checked);
-    if (selected.length !== checked.candidates.length)
-      throw new Error("hosted_repository_access_unavailable");
+): RepositoryReadResult<readonly { repositoryId: string; root: string }[]> {
+  if (!isUnexpiredAccountPrincipal(principal)) return REVOKED;
+  return readLocked(root, () => {
+    const current = selectCheckedRegistrations(root, principal, checked);
+    if (current.status !== "completed") return current;
     return {
-      status: "completed" as const,
-      value: selected.map((registration) => ({
+      status: "completed",
+      value: current.value.selected.map((registration) => ({
         repositoryId: registration.repositoryId,
         root: registration.repositoryRoot,
       })),
-      revision: state.revision,
-      cleanupConfirmed: true as const,
-      publication: "not_attempted" as const,
     };
   });
-  return result.status === "completed" ? result.value : null;
 }
 
-/** 外部照会済みの対象だけを、保存ロック内で再照合して本文の利用側へ渡す。 */
-export function resolveSharedAccessCollection(
-  root: FilesystemStoreRoot,
-  principal: AccountAccessPrincipal,
-  checked: CheckedSharedAccess,
-): RepositoryAccessCollectionResult {
-  return readRepositoryAccessCollection(root, principal, checked);
-}
-
-function observeRegisteredRepository(
+/**
+ * 登録の結び付きと、呼出し側が読んだManifestの宣言を照合する。
+ * 結び付きの不整合・Manifestの欠測は観測不能、宣言されたIDの差は登録後の変化とする。
+ */
+function observeRegisteredRepository<
+  Manifest extends RepositoryManifestIdentity,
+>(
   registration: AccessManagementState["registeredRepositories"][number],
-) {
+  readManifest: (repositoryRoot: string) => Manifest | null,
+): RepositoryReadResult<AuthorizedRepository<Manifest>> {
   const root = registration.repositoryRoot;
   if (
     deriveRepositoryBindingId(registration.repositoryId, root) !==
     registration.repositoryBindingId
   )
-    return null;
-  const manifestRead = readRepositoryManifest(root);
-  if (manifestRead.status !== "ready") return null;
-  const manifest = manifestRead.manifest;
-  if (manifest.repositoryId !== registration.repositoryId) return null;
-  return Object.freeze({
-    repositoryId: registration.repositoryId,
-    repositoryBindingId: registration.repositoryBindingId,
-    manifest,
-    root,
-    hostedRepository: copyHostReference(registration.hostedRepository),
-  });
-}
-
-function isCurrentSharedAccessCheck(
-  root: FilesystemStoreRoot,
-  state: AccessManagementState,
-  checked: CheckedSharedAccess,
-) {
-  return (
-    state.initialization.stage === "completed" &&
-    (state.revision === checked.managementRevision ||
-      (checked.allowUnrelatedRevision === true &&
-        checked.candidates.length === 1)) &&
-    !present(root, PENDING) &&
-    !present(root, REPLACE)
-  );
+    return unavailable("repository_access_observation_unknown");
+  const manifest = readManifest(root);
+  if (manifest === null)
+    return unavailable("repository_access_observation_unknown");
+  if (manifest.repositoryId !== registration.repositoryId)
+    return unavailable("repository_access_changed");
+  return {
+    status: "completed",
+    value: Object.freeze({
+      repositoryId: registration.repositoryId,
+      repositoryBindingId: registration.repositoryBindingId,
+      repositoryRegistrationId: registration.repositoryRegistrationId,
+      manifest,
+      root,
+      hostedRepository: copyHostReference(registration.hostedRepository),
+    }),
+  };
 }
 
 function selectSharedRegistrations(
@@ -279,6 +366,8 @@ function selectSharedRegistrations(
       return Boolean(
         target &&
           registration.repositoryBindingId === target.repositoryBindingId &&
+          registration.repositoryRegistrationId ===
+            target.repositoryRegistrationId &&
           sameHostReference(
             registration.hostedRepository,
             target.hostedRepository,
@@ -294,106 +383,35 @@ function selectSharedRegistrations(
     );
 }
 
-function readRepositoryAccessCollection(
+/**
+ * 外部照会済みの対象だけを、保存ロック内で再照合して本文の利用側へ渡す。
+ * @trace ARCH-000013
+ * @input readManifest: 登録Rootの現在のManifestを呼出しごとに読み・検査した宣言。読めない・不正ならnull。
+ */
+export function resolveSharedAccessCollection<
+  Manifest extends RepositoryManifestIdentity,
+>(
   root: FilesystemStoreRoot,
   principal: AccountAccessPrincipal,
   checked: CheckedSharedAccess,
-): RepositoryAccessCollectionResult {
-  if (!isUnexpiredAccountPrincipal(principal))
-    return { status: "unavailable", reason: "repository_access_rejected" };
-  const result = locked<{
-    managementRevision: number;
-    repositories: readonly AuthorizedRepository[];
-  }>(root, () => {
-    try {
-      const current = readCurrent(root);
-      const actor = resolveAccessPrincipal(principal, current.state);
-      if (
-        !actor ||
-        current.state.initialization.stage !== "completed" ||
-        !isCurrentSharedAccessCheck(root, current.state, checked)
-      )
-        return {
-          status: "unavailable",
-          reason: "repository_access_rejected",
-          publication: "not_attempted",
-          revision: null,
-          cleanupConfirmed: true,
-        };
-      const selected = selectSharedRegistrations(current.state, checked);
-      if (selected.length !== checked.candidates.length)
-        return {
-          status: "unavailable",
-          reason: "repository_access_rejected",
-          publication: "not_attempted",
-          revision: null,
-          cleanupConfirmed: true,
-        };
-      try {
-        settlePending(root, current, () => {});
-      } catch {
-        return {
-          status: "unavailable",
-          reason: "repository_access_cleanup_pending",
-          publication: "not_attempted",
-          revision: current.state.revision,
-          cleanupConfirmed: false,
-        };
-      }
-      const repositories: AuthorizedRepository[] = [];
-      for (const registration of selected) {
-        const access = observeRegisteredRepository(registration);
-        if (!access)
-          return {
-            status: "unavailable",
-            reason: "repository_access_observation_unknown",
-            publication: "not_attempted",
-            revision: current.state.revision,
-            cleanupConfirmed: true,
-          };
-        repositories.push(access);
-      }
-      return {
-        status: "completed",
-        value: Object.freeze({
-          managementRevision: current.state.revision,
-          repositories: Object.freeze(repositories),
-        }),
-        publication: "not_attempted",
-        revision: current.state.revision,
-        cleanupConfirmed: true,
-      };
-    } catch {
-      return {
-        status: "unavailable",
-        reason: "repository_access_observation_unknown",
-        publication: "not_attempted",
-        revision: null,
-        cleanupConfirmed: false,
-      };
+  readManifest: (repositoryRoot: string) => Manifest | null,
+): RepositoryAccessCollectionResult<Manifest> {
+  if (!isUnexpiredAccountPrincipal(principal)) return REVOKED;
+  return readLocked(root, () => {
+    const current = selectCheckedRegistrations(root, principal, checked);
+    if (current.status !== "completed") return current;
+    const repositories: AuthorizedRepository<Manifest>[] = [];
+    for (const registration of current.value.selected) {
+      const access = observeRegisteredRepository(registration, readManifest);
+      if (access.status !== "completed") return access;
+      repositories.push(access.value);
     }
-  });
-  if (result.status === "completed")
-    return Object.freeze({ status: "completed", ...result.value });
-  if (
-    result.secondaryReason ||
-    result.reason ===
-      "filesystem_store_lock_operation_completed_cleanup_unknown" ||
-    result.reason === "state_store_lock_unknown"
-  )
     return {
-      status: "unavailable",
-      reason: "repository_access_release_unknown",
+      status: "completed",
+      value: Object.freeze({
+        managementRevision: current.value.state.revision,
+        repositories: Object.freeze(repositories),
+      }),
     };
-  if (
-    result.reason === "repository_access_rejected" ||
-    result.reason === "repository_access_cleanup_pending"
-  )
-    return { status: "unavailable", reason: result.reason };
-  return {
-    status: "unavailable",
-    reason: result.reason.startsWith("filesystem_store_lock_")
-      ? "repository_access_lock_unavailable"
-      : "repository_access_observation_unknown",
-  };
+  });
 }

@@ -248,7 +248,7 @@ function scanValue(raw: string, startIndex: number): ScanResult | null {
  * @precondition 容量制限は利用側が用途ごとに確認する。
  * @postcondition 重複key、BOM、余剰文字のある文書を返さない。
  * @effect N/A: JSON文字列と呼出し内の走査値だけを扱う。
- * @failure 空文書、構文不正、重複key、BOM、末尾データとJSON.parse失敗はnull。
+ * @failure 空文書、構文不正、重複key、BOM、末尾データ、走査の呼出しスタック超過とJSON.parse失敗はnull。
  * @invariant 純粋な解析結果を実行許可・Provider成功へ読み替えない。
  * @boundary Provider共通のJSON構文解析。CLI完了・Task採否は利用側が判定する。
  * @security 生本文、認証情報やAuthorityを外部へ公開しない。
@@ -256,7 +256,14 @@ function scanValue(raw: string, startIndex: number): ScanResult | null {
  */
 export function parseUnambiguousJsonDocument(raw: string) {
   if (raw.length === 0 || raw.charCodeAt(0) === 0xfeff) return null;
-  const scanned = scanValue(raw, 0);
+  let scanned: ScanResult | null;
+  try {
+    scanned = scanValue(raw, 0);
+  } catch (error) {
+    // 入れ子が深く再帰が呼出しスタックを超えた文書も、不正な文書として扱う。
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
   if (
     !scanned ||
     scanned.hasDuplicateKey ||

@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { readCoordinatorConfig } from "@qual-lab/crdd-configuration-model";
+import type { AiHistoryAttempt } from "@qual-lab/crdd-coordinator";
 import {
   readAuthorizedWorkDefinition,
   readWorkAttemptState,
@@ -20,7 +21,7 @@ import {
   type Repository,
   resolveVerifiedRepositoryRoot,
 } from "@qual-lab/crdd-version-control";
-import { prepareFixtureRecovery } from "../../../coordinator/tests/support/recovery-repository.ts";
+import { prepareRepositoryRecovery } from "./repository-environment.ts";
 
 type TrialLaunch = Readonly<{
   taskId: string;
@@ -52,6 +53,82 @@ export function selectWorkspaceTrialRoles(
 
 type TrialRoles = ReturnType<typeof selectWorkspaceTrialRoles>;
 
+/** 終了証跡と同じ試行・段の、Claudeが報告した数値だけを取り出す。 @trace ARCH-000015 */
+export function projectWorkspaceTrialClaudeUsage(
+  history: AiHistoryAttempt | null,
+  target: Readonly<{ taskId: string; attemptId: string }>,
+  settlements: readonly Readonly<{
+    provider: TrialStage["provider"];
+    taskRole: "executor" | "reviewer";
+    round: number;
+  }>[],
+) {
+  const unconfirmed = { status: "unconfirmed" } as const;
+  if (
+    !history ||
+    history.taskId !== target.taskId ||
+    history.attemptId !== target.attemptId ||
+    history.objectiveId !== null ||
+    history.status !== "completed" ||
+    history.endedAt === null ||
+    history.stages.length !== settlements.length
+  )
+    return unconfirmed;
+  const expected = new Map(
+    settlements.map((stage) => [
+      `${stage.taskRole}.${stage.round}`,
+      stage.provider,
+    ]),
+  );
+  if (expected.size !== settlements.length) return unconfirmed;
+  const stages = [];
+  for (const stage of history.stages) {
+    const key = `${stage.role}.${stage.round}`;
+    if (
+      stage.taskId !== target.taskId ||
+      stage.attemptId !== target.attemptId ||
+      stage.stageId !== `${target.attemptId}.${key}` ||
+      stage.objectiveId !== null ||
+      stage.status !== "completed" ||
+      stage.endedAt === null ||
+      expected.get(key) !== stage.provider
+    )
+      return unconfirmed;
+    expected.delete(key);
+    if (stage.provider !== "claude") continue;
+    const cost = stage.cost;
+    stages.push({
+      role: stage.role,
+      round: stage.round,
+      inputTokens: stage.inputTokens,
+      outputTokens: stage.outputTokens,
+      cacheReadTokens: stage.cacheReadTokens,
+      cacheWriteTokens: stage.cacheWriteTokens,
+      providerDurationMs: stage.providerDurationMs,
+      reportedCostUsd:
+        cost?.source === "reported" &&
+        cost.kind === "currency" &&
+        cost.unit === "USD"
+          ? cost.amount
+          : null,
+    });
+  }
+  if (stages.length === 0) return unconfirmed;
+  const reported = stages.some(
+    (stage) =>
+      stage.inputTokens !== null ||
+      stage.outputTokens !== null ||
+      stage.cacheReadTokens !== null ||
+      stage.cacheWriteTokens !== null ||
+      stage.providerDurationMs !== null ||
+      stage.reportedCostUsd !== null,
+  );
+  return {
+    status: reported ? ("reported" as const) : ("not_reported" as const),
+    stages,
+  };
+}
+
 /** 段階数・順序の期待値は、保存された終了証跡以外から呼出し側が渡す。 */
 export function verifyWorkspaceAttemptEvidence(
   repository: Repository,
@@ -59,7 +136,7 @@ export function verifyWorkspaceAttemptEvidence(
   stages: readonly TrialStage[],
 ) {
   const directory = resolveVerifiedRepositoryRoot(repository);
-  const access = prepareFixtureRecovery(repository);
+  const access = prepareRepositoryRecovery(repository);
   assert.ok(directory && access);
   const records = path.join(directory, ".crdd", "recovery");
   const names = fs.readdirSync(records).sort();
@@ -227,7 +304,7 @@ export function verifySettledWorkspaceTrial(
       )?.[1];
       if (!digest) return { status: "unconfirmed" } as const;
       const id = `work-write.${digest}`;
-      const recoveryAccess = prepareFixtureRecovery(repository);
+      const recoveryAccess = prepareRepositoryRecovery(repository);
       if (!recoveryAccess || !access.revalidate())
         return { status: "unconfirmed" } as const;
       const observed = readWorkWriteRecovery(

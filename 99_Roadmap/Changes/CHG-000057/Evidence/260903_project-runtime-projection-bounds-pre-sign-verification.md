@@ -12,7 +12,7 @@
 
 | 確認 | 結果 |
 |---|---|
-| 関連契約・結合試験 | 147件中147件成功、113.947秒。実行入口は[補足記録](2026-09-03_Project_Runtime_Audit_Remediation_Focused_Test_Supplement.md)を参照 |
+| 関連契約・結合試験 | 147件中147件成功、113.947秒。実行入口は[旧参照][補足記録](2026-09-03_Project_Runtime_Audit_Remediation_Focused_Test_Supplement.md)を参照 |
 | 制限Process試験 | 1,566件中1,566件成功、失敗・取消・skip 0、295.135秒 |
 | Windows実資源Gate | Native Process権限で7件中7件成功、4.211秒 |
 | Coordinator決定論的確認 | 型、lint、format、Runtime／Project設計追跡を含め成功 |

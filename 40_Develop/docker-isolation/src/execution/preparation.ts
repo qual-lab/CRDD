@@ -13,12 +13,13 @@ import {
 import type { ResourceSnapshot } from "../cleanup/types.ts";
 import type {
   IsolationContainer,
+  IsolationMount,
   IsolationRequest,
   IsolationCleanupRequest,
 } from "./types.ts";
 import { dockerResourceLocatorIsValid } from "../cleanup/validation.ts";
 import { prepareDockerNetworkPolicy } from "../network/policy.ts";
-import { resolveFixedCodexExecutorSeccompProfile } from "./plan.ts";
+import { resolveFixedExecutorSeccompProfile } from "./plan.ts";
 
 const MOUNT_TARGETS = new Set([
   "/provider-home",
@@ -26,22 +27,41 @@ const MOUNT_TARGETS = new Set([
   "/work",
   "/work/.git",
   "/work/.crdd",
-  "/operation/workspace",
-  "/operation/provider-home",
   "/operation/tmp",
 ]);
+
+/** tmpfsのmode。中身は空に見え、所有者以外も読めるが書けない。 */
+const READ_ONLY_TMPFS_MODE = 0o555;
 
 function nestedWorkspaceTarget(target: string): boolean {
   return target.startsWith("/work/") && !MOUNT_TARGETS.has(target);
 }
 
-type IsolationMount = IsolationContainer["mounts"][number];
+type BindMount = Extract<IsolationMount, { source: string }>;
 type MaskKind = "file" | "directory";
+/**
+ * 作業領域内の入れ子Mountの種別。
+ * submoduleは子の読取り専用bind、tmpfsはフォルダの覆い、selfFileは子の`.git`ファイル自身の
+ * 読取り専用bind、emptyFileはレビュー役が本文を渡さないファイルを覆う空ファイル。
+ */
 type NestedWorkspaceMount =
   | Readonly<{ kind: "submodule" }>
-  | Readonly<{ kind: "mask"; entryKind: MaskKind }>;
+  | Readonly<{ kind: "tmpfs" }>
+  | Readonly<{ kind: "selfFile" }>
+  | Readonly<{ kind: "emptyFile" }>;
 
-const submoduleMasks = "workspace-submodule-masks";
+/** 読取り専用の空tmpfsか。 */
+export function isTmpfsMount(
+  mount: IsolationMount,
+): mount is Extract<IsolationMount, { kind: "tmpfs" }> {
+  return "kind" in mount && mount.kind === "tmpfs";
+}
+
+/** Host所在のbindか。 */
+export function isBindMount(mount: IsolationMount): mount is BindMount {
+  return !("kind" in mount);
+}
+
 const reservedWindowsMountSegment =
   /^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu;
 
@@ -76,40 +96,35 @@ function submoduleMountSegments(value: unknown) {
     : null;
 }
 
-/** 照合した相対パスから、同じWorkspaceの子と同型の空Gitマスクだけを組み立てる。 @trace ARCH-000008 */
+/**
+ * 照合した相対パスから、同じWorkspaceの子と、その`.git`の覆いを組み立てる。
+ * `.git`がフォルダなら空の読取り専用tmpfs、ファイルならそのファイル自身の読取り専用bindで覆う。
+ * @trace ARCH-000008
+ */
 export function buildWorkspaceSubmoduleMountPair(
   workspace: unknown,
-  management: unknown,
   relativePath: unknown,
   gitKind: unknown,
 ): readonly [IsolationMount, IsolationMount] | null {
-  if (!absoluteMountSource(workspace) || !absoluteMountSource(management))
-    return null;
+  if (!absoluteMountSource(workspace)) return null;
   const segments = submoduleMountSegments(relativePath);
   if (!segments || (gitKind !== "file" && gitKind !== "directory")) return null;
   const relative = segments.join("/");
+  const target = `/work/${relative}/.git`;
   return [
     {
       source: path.join(workspace, ...segments),
       target: `/work/${relative}`,
       readOnly: true,
     },
-    {
-      source: path.join(management, submoduleMasks, gitKind),
-      target: `/work/${relative}/.git`,
-      readOnly: true,
-    },
+    gitKind === "directory"
+      ? { kind: "tmpfs", target }
+      : {
+          source: path.join(workspace, ...segments, ".git"),
+          target,
+          readOnly: true,
+        },
   ];
-}
-
-function ownedMaskKind(
-  source: string,
-  management: string,
-  directory: string,
-): MaskKind | null {
-  for (const kind of ["file", "directory"] as const)
-    if (source === path.join(management, directory, kind)) return kind;
-  return null;
 }
 
 function descendantsOverlap(path: string, ancestors: ReadonlySet<string>) {
@@ -122,11 +137,30 @@ function descendantsOverlap(path: string, ancestors: ReadonlySet<string>) {
   return false;
 }
 
-/** 認める入れ子Mountを、同じ作業領域のreadonly子と所有済み空マスクに限定する。 */
-export function classifyWorkspaceNestedMounts(
-  container: IsolationContainer,
-  management: string,
-) {
+/** 作業領域Rootの二つの保護先が、Host側の覆い実体を使わない形かを検査する。 */
+function verifyWorkspaceRootProtection(container: IsolationContainer): void {
+  const workspace = container.mounts.find(
+    (mount): mount is BindMount =>
+      isBindMount(mount) && mount.target === "/work",
+  );
+  for (const mount of container.mounts) {
+    if (mount.target !== "/work/.git" && mount.target !== "/work/.crdd")
+      continue;
+    // 保護先は作業領域を渡す場合だけ意味を持つ。
+    if (!workspace) throw Error("docker_isolation_mount_invalid");
+    if (isTmpfsMount(mount)) continue;
+    // `.crdd`はフォルダなので空tmpfsだけ。`.git`ファイルは自身を読取り専用で重ねる。
+    if (
+      mount.target !== "/work/.git" ||
+      !mount.readOnly ||
+      mount.source !== path.join(workspace.source, ".git")
+    )
+      throw Error("docker_isolation_mount_invalid");
+  }
+}
+
+/** 認める入れ子Mountを、同じ作業領域のreadonly子とその`.git`の覆い、レビュー役の覆いに限定する。 */
+export function classifyWorkspaceNestedMounts(container: IsolationContainer) {
   const invalid = () => {
     throw Error("docker_isolation_mount_invalid");
   };
@@ -135,54 +169,80 @@ export function classifyWorkspaceNestedMounts(
     nestedWorkspaceTarget(mount.target),
   );
   if (!nested.length) return types;
-  const workspace = container.mounts.find(({ target }) => target === "/work");
+  const workspace = container.mounts.find(
+    (mount): mount is BindMount =>
+      isBindMount(mount) && mount.target === "/work",
+  );
   if (!workspace || container.workingDirectory !== "/work") return invalid();
   const targets = new Set(
     container.mounts.map(({ target }) => target.toLowerCase()),
   );
   if (targets.size !== container.mounts.length) return invalid();
+  const sourceOf = (relative: string) => {
+    const segments = relative.split("/");
+    return segments.every(mountSegmentIsSafe)
+      ? path.join(workspace.source, ...segments)
+      : null;
+  };
+  // 子の読取り専用bindを先に確定し、子の`.git`の覆いとレビュー役の覆いを区別する。
   const childPaths = new Set<string>();
+  for (const mount of nested) {
+    const relative = mount.target.slice("/work/".length);
+    if (
+      isBindMount(mount) &&
+      !relative.toLowerCase().endsWith("/.git") &&
+      mount.source === sourceOf(relative)
+    ) {
+      if (!mount.readOnly || !submoduleMountSegments(relative))
+        return invalid();
+      childPaths.add(mount.target.toLowerCase());
+      types.set(mount.target, { kind: "submodule" });
+    }
+  }
   const childGitMasks = new Set<string>();
   const maskPaths = new Set<string>();
+  const reviewerMask = (relative: string) => {
+    const segments = relative.split("/");
+    if (
+      !workspace.readOnly ||
+      !segments.every(mountSegmentIsSafe) ||
+      /^\.(?:git|crdd)$/iu.test(segments[0] ?? "")
+    )
+      invalid();
+  };
   for (const mount of nested) {
-    const { source, target, readOnly } = mount;
-    if (!readOnly || !absoluteMountSource(source)) return invalid();
+    if (types.has(mount.target)) continue;
+    const { target } = mount;
     const relative = target.slice("/work/".length);
-    const kind = ownedMaskKind(source, management, submoduleMasks);
-    if (kind) {
-      if (!relative.endsWith("/.git")) return invalid();
-      const childPath = relative.slice(0, -"/.git".length);
-      if (!submoduleMountSegments(childPath)) return invalid();
-      childGitMasks.add(`/work/${childPath}`);
-      types.set(target, { kind: "mask", entryKind: kind });
-      maskPaths.add(target.toLowerCase());
-      continue;
-    }
-    const reviewerKind = ownedMaskKind(source, management, "reviewer-masks");
-    if (reviewerKind) {
-      const segments = relative.split("/");
-      if (
-        !workspace.readOnly ||
-        !segments.every(mountSegmentIsSafe) ||
-        /^\.(?:git|crdd)$/iu.test(segments[0] ?? "")
-      )
+    const folded = target.toLowerCase();
+    const gitParent = folded.endsWith("/.git")
+      ? folded.slice(0, -"/.git".length)
+      : null;
+    const submoduleGit = gitParent !== null && childPaths.has(gitParent);
+    if (isTmpfsMount(mount)) {
+      if (submoduleGit) childGitMasks.add(gitParent);
+      else reviewerMask(relative);
+      types.set(target, { kind: "tmpfs" });
+    } else {
+      if (!mount.readOnly || !absoluteMountSource(mount.source))
         return invalid();
-      types.set(target, { kind: "mask", entryKind: reviewerKind });
-      maskPaths.add(target.toLowerCase());
-      continue;
+      if (submoduleGit && mount.source === sourceOf(relative)) {
+        childGitMasks.add(gitParent);
+        types.set(target, { kind: "selfFile" });
+      } else {
+        reviewerMask(relative);
+        types.set(target, { kind: "emptyFile" });
+      }
     }
-    const segments = submoduleMountSegments(relative);
-    if (!segments || source !== path.join(workspace.source, ...segments))
-      return invalid();
-    childPaths.add(target.toLowerCase());
-    types.set(target, { kind: "submodule" });
+    maskPaths.add(folded);
   }
   if (
     childPaths.size !== childGitMasks.size ||
     (childPaths.size > 0 &&
       !["/work/.git", "/work/.crdd"].every((target) =>
         container.mounts.some(
-          (mount) => mount.target === target && mount.readOnly,
+          (mount) =>
+            mount.target === target && (isTmpfsMount(mount) || mount.readOnly),
         ),
       ))
   )
@@ -195,7 +255,8 @@ export function classifyWorkspaceNestedMounts(
     const folded = target.toLowerCase();
     if (
       (entry?.kind === "submodule" && !workspaceMounted) ||
-      (entry?.kind === "mask" &&
+      (entry &&
+        entry.kind !== "submodule" &&
         descendantsOverlap(folded, childPaths) &&
         !descendantsOverlap(folded, mountedChildPaths))
     )
@@ -207,11 +268,42 @@ export function classifyWorkspaceNestedMounts(
     if (descendantsOverlap(folded, maskPaths)) return invalid();
     if (
       kind.kind === "submodule" &&
-      (!childGitMasks.has(target) || descendantsOverlap(folded, childPaths))
+      (!childGitMasks.has(folded) || descendantsOverlap(folded, childPaths))
     )
       return invalid();
   }
   return types;
+}
+
+/**
+ * 覆いの対象がHost側で期待した種別のまま存在することを確認する。
+ * フォルダはtmpfs、ファイルは自身又は空ファイルで覆う。覆い先をHost側に作らない。
+ * @returns 作業領域内の相対Path（`/work`からの相対）と、期待するHost実体の種別。
+ */
+export function describeWorkspaceMaskTargets(
+  container: IsolationContainer,
+): readonly Readonly<{ hostPath: string; kind: MaskKind }>[] {
+  const workspace = container.mounts.find(
+    (mount): mount is BindMount =>
+      isBindMount(mount) && mount.target === "/work",
+  );
+  if (!workspace) return [];
+  const nested = classifyWorkspaceNestedMounts(container);
+  const result: Readonly<{ hostPath: string; kind: MaskKind }>[] = [];
+  for (const mount of container.mounts) {
+    const entry = nested.get(mount.target);
+    const root =
+      mount.target === "/work/.git" || mount.target === "/work/.crdd";
+    if (!root && (!entry || entry.kind === "submodule")) continue;
+    const relative = mount.target.slice("/work/".length).split("/");
+    result.push(
+      Object.freeze({
+        hostPath: path.join(workspace.source, ...relative),
+        kind: isTmpfsMount(mount) ? "directory" : "file",
+      }),
+    );
+  }
+  return Object.freeze(result);
 }
 
 /** getter・Proxy・疎配列・循環参照を実行入力へ持ち込まない。 */
@@ -280,7 +372,7 @@ export function captureIsolationRequest(
   const captured = capture(value) as IsolationRequest;
   fields(
     captured,
-    "managementDirectory,resources,steps,cleanupOrder,setupTimeoutMs,unreceiptedAbsence,verifyLabelAbsence" +
+    "resources,steps,cleanupOrder,setupTimeoutMs,unreceiptedAbsence,verifyLabelAbsence" +
       (Object.hasOwn(captured, "proxy") ? ",proxy" : ""),
   );
   const input = configureProxy(captured);
@@ -295,7 +387,6 @@ export function captureIsolationRequest(
     v > 0 &&
     v <= 2_147_483_647;
   if (
-    !absolute(input.managementDirectory) ||
     !timeout(input.setupTimeoutMs) ||
     !Array.isArray(input.resources) ||
     !Array.isArray(input.steps) ||
@@ -359,7 +450,7 @@ export function captureIsolationRequest(
         (r.tty && !r.interactive) ||
         ![null, 16777216, 33554432].includes(r.tmpfsBytes) ||
         ![null, "proxy"].includes(r.networkAlias) ||
-        ![null, "/work", "/operation/workspace"].includes(r.workingDirectory) ||
+        ![null, "/work"].includes(r.workingDirectory) ||
         ![null, "python"].includes(r.entrypoint)
       )
         throw Error("docker_isolation_container_invalid");
@@ -372,24 +463,41 @@ export function captureIsolationRequest(
         throw Error("docker_isolation_container_invalid");
       const mounts: IsolationContainer["mounts"] = r.mounts;
       for (const m of mounts) {
+        if (Object.hasOwn(m, "kind")) {
+          // 空の読取り専用tmpfsは、作業領域の中のフォルダを覆う用途だけに使う。
+          fields(m, "kind,target");
+          if (
+            (m as { kind: unknown }).kind !== "tmpfs" ||
+            typeof m.target !== "string" ||
+            /[\0\r\n,"]/u.test(m.target) ||
+            !(
+              m.target === "/work/.git" ||
+              m.target === "/work/.crdd" ||
+              nestedWorkspaceTarget(m.target)
+            )
+          )
+            throw Error("docker_isolation_mount_invalid");
+          continue;
+        }
         fields(m, "source,target,readOnly");
+        const bind = m as Extract<IsolationMount, { source: string }>;
         if (
-          !absolute(m.source) ||
-          typeof m.target !== "string" ||
-          typeof m.readOnly !== "boolean" ||
-          (["/work/.git", "/work/.crdd"].includes(m.target) && !m.readOnly) ||
-          (!MOUNT_TARGETS.has(m.target) && !nestedWorkspaceTarget(m.target))
+          !absolute(bind.source) ||
+          typeof bind.target !== "string" ||
+          typeof bind.readOnly !== "boolean" ||
+          (["/work/.git", "/work/.crdd"].includes(bind.target) &&
+            !bind.readOnly) ||
+          (!MOUNT_TARGETS.has(bind.target) &&
+            !nestedWorkspaceTarget(bind.target))
         )
           throw Error("docker_isolation_mount_invalid");
       }
-      classifyWorkspaceNestedMounts(r, input.managementDirectory);
+      verifyWorkspaceRootProtection(r);
+      classifyWorkspaceNestedMounts(r);
       if (r.seccomp !== null) {
         fields(r.seccomp, "sha256,bytes");
         if (
-          !resolveFixedCodexExecutorSeccompProfile(
-            r.seccomp.sha256,
-            r.seccomp.bytes,
-          )
+          !resolveFixedExecutorSeccompProfile(r.seccomp.sha256, r.seccomp.bytes)
         )
           throw Error("docker_isolation_seccomp_invalid");
       }
@@ -484,13 +592,9 @@ export function captureIsolationCleanupRequest(
   const input = capture(value) as IsolationCleanupRequest;
   fields(
     input,
-    "managementDirectory,resources,cleanupOrder,setupTimeoutMs,unreceiptedAbsence,verifyLabelAbsence,previouslyAbsent",
+    "resources,cleanupOrder,setupTimeoutMs,unreceiptedAbsence,verifyLabelAbsence,previouslyAbsent",
   );
   if (
-    typeof input.managementDirectory !== "string" ||
-    !path.isAbsolute(input.managementDirectory) ||
-    path.resolve(input.managementDirectory) !== input.managementDirectory ||
-    /[\0\r\n,]/u.test(input.managementDirectory) ||
     !Number.isSafeInteger(input.setupTimeoutMs) ||
     input.setupTimeoutMs <= 0 ||
     input.setupTimeoutMs > 300_000 ||
@@ -584,10 +688,7 @@ export function containerCreation(
   const seccomp =
     r.seccomp === null
       ? null
-      : resolveFixedCodexExecutorSeccompProfile(
-          r.seccomp.sha256,
-          r.seccomp.bytes,
-        );
+      : resolveFixedExecutorSeccompProfile(r.seccomp.sha256, r.seccomp.bytes);
   if (r.seccomp !== null && !seccomp)
     throw Error("docker_isolation_seccomp_invalid");
   return Object.freeze([
@@ -613,9 +714,17 @@ export function containerCreation(
       "--env",
       `${k}=${v}`,
     ]),
-    ...r.mounts.flatMap((m) => [
+    // bindを先に、覆いのtmpfsを後に渡す。重ねる順はEngineが宛先の深さで決めるため意味は変わらない。
+    // Docker Desktopはtmpfsより後に渡したbindのSourceをVM内の所在で報告し、作成直後の所在照合が
+    // 成立しなくなるため、この順に固定する。
+    ...[
+      ...r.mounts.filter(isBindMount),
+      ...r.mounts.filter(isTmpfsMount),
+    ].flatMap((m) => [
       "--mount",
-      `type=bind,src=${m.source},dst=${m.target},bind-propagation=rprivate${m.readOnly ? ",readonly" : ""}`,
+      isTmpfsMount(m)
+        ? `type=tmpfs,dst=${m.target},tmpfs-mode=${READ_ONLY_TMPFS_MODE.toString(8).padStart(4, "0")},readonly`
+        : `type=bind,src=${m.source},dst=${m.target},bind-propagation=rprivate${m.readOnly ? ",readonly" : ""}`,
     ]),
     ...(r.tmpfsBytes
       ? ["--tmpfs", `/tmp:rw,noexec,nosuid,size=${r.tmpfsBytes}`]
@@ -656,7 +765,8 @@ export function plannedResourceSnapshot(
                   image: r.image,
                   command: Object.freeze(r.argv.map(() => "<redacted>")),
                   environmentNames: Object.freeze(Object.keys(r.environment)),
-                  mounts: r.mounts,
+                  // 回収の照合はHost所在のbindだけを使う。空tmpfsは保存形を変えない。
+                  mounts: Object.freeze(r.mounts.filter(isBindMount)),
                   networks: Object.freeze(
                     r.network
                       ? [
@@ -830,11 +940,20 @@ export function inspectIsolationResourceConfiguration(
     unconfirmed = "docker_isolation_mounts_unconfirmed";
     if (!Array.isArray(v.Mounts)) return unconfirmed;
     const binds = v.Mounts.filter((m) => m.Type === "bind");
+    const expectedBinds = resource.mounts.filter(isBindMount);
+    const expectedTmpfs = new Set(
+      resource.mounts.filter(isTmpfsMount).map(({ target }) => target),
+    );
+    const tmpfsMounts = v.Mounts.filter(
+      (m) => m.Type === "tmpfs" && expectedTmpfs.has(m.Destination),
+    );
     if (
-      binds.length !== resource.mounts.length ||
+      binds.length !== expectedBinds.length ||
+      tmpfsMounts.length !== expectedTmpfs.size ||
       v.Mounts.some(
         (m) =>
           m.Type !== "bind" &&
+          !(m.Type === "tmpfs" && expectedTmpfs.has(m.Destination)) &&
           !(
             resource.tmpfsBytes &&
             m.Type === "tmpfs" &&
@@ -843,7 +962,27 @@ export function inspectIsolationResourceConfiguration(
       )
     )
       return "docker_isolation_mount_set_mismatch";
-    for (const expected of resource.mounts) {
+    // 覆いのtmpfsは、読取り専用・書込み不可のmodeで作られていることを作成直後に確認する。
+    const hostMounts = Array.isArray(h.Mounts) ? h.Mounts : [];
+    for (const target of expectedTmpfs) {
+      const observed = tmpfsMounts.filter((m) => m.Destination === target);
+      const declared = hostMounts.filter(
+        (m) =>
+          m &&
+          typeof m === "object" &&
+          m.Type === "tmpfs" &&
+          m.Target === target,
+      );
+      if (
+        observed.length !== 1 ||
+        observed[0].RW !== false ||
+        declared.length !== 1 ||
+        declared[0].ReadOnly !== true ||
+        declared[0].TmpfsOptions?.Mode !== READ_ONLY_TMPFS_MODE
+      )
+        return "docker_isolation_mount_readonly_mismatch";
+    }
+    for (const expected of expectedBinds) {
       const actual = binds.filter((m) => m.Destination === expected.target);
       if (actual.length !== 1) return "docker_isolation_mount_target_mismatch";
       if (actual[0].RW !== !expected.readOnly)

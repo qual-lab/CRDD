@@ -20,7 +20,11 @@ import type {
   AttemptTerminalObservation,
   HomeLease,
 } from "../../src/lifecycle/types.ts";
-import { attemptPlan } from "./attempt-plan.ts";
+import {
+  attemptPlan,
+  SYNTHETIC_TASK_WORKLOAD,
+  SYNTHETIC_WORKSPACE_PROTECTION,
+} from "./attempt-plan.ts";
 
 /** 資源の観測だけを代役にし、渡された元のHome Leaseを本番と同じ接続で解放する。 */
 export function prepareFixtureAttemptHomeRelease(
@@ -87,7 +91,11 @@ export function createAttemptExecutionFixture(
     },
     {
       kind: "attempt",
-      purpose: "probe",
+      purpose: "task",
+      input: "Review the synthetic candidate.",
+      taskRole: "reviewer",
+      taskWorkload: SYNTHETIC_TASK_WORKLOAD,
+      additionalHosts: [],
       selection: value.executionSelection,
       target: {
         provider: value.provider,
@@ -97,9 +105,11 @@ export function createAttemptExecutionFixture(
         providerHomeSourcePath: value.providerHomeSourcePath,
         providerHomeIdentityHash: value.providerHomeIdentityHash,
         stableLogicalHomeBindingHash: value.stableLogicalHomeBindingHash,
+        workspaceProtection: SYNTHETIC_WORKSPACE_PROTECTION,
+        reviewerMasks: [],
       },
     },
-    { tmp: "C:/synthetic/tmp", management: "C:/synthetic/management" },
+    { tmp: "C:/synthetic/tmp" },
   );
   assert.ok(plan);
   let request: di.IsolationRequest | null = null;
@@ -115,8 +125,46 @@ export function createAttemptExecutionFixture(
   const events: string[] = [];
   const issuedSteps: string[] = [];
   let prepareRejected = false;
-  let invocationFailed = false;
+  let invocationFailure: { error: unknown } | undefined;
   let reportNotificationFailures = false;
+  let beforeProviderObservation: (() => Promise<void>) | undefined;
+  let subscriptionAuthObservation:
+    | Readonly<{ status: 0 | 1; stdout: string }>
+    | undefined;
+  let beforeCleanupCompletion: (() => Promise<void>) | undefined;
+  let providerExit:
+    | Readonly<{ status?: 1 | 127; stdout: string; stderr: string }>
+    | undefined;
+  let commandWithoutExitStatus: string | undefined;
+  let createTransportFailure:
+    | Readonly<
+        { purpose: (typeof PURPOSES)[number] } & (
+          | {
+              stage: "start";
+              exceptionCode:
+                | "docker_effect_plan_invalid"
+                | "unclassified_exception";
+            }
+          | { stage: "wait" }
+        )
+      >
+    | undefined;
+  let observedCreate:
+    | Readonly<{
+        purpose: (typeof PURPOSES)[number];
+        dockerId?: string;
+        beforeObservation?: () => Promise<void>;
+        failure?: Readonly<{
+          result: di.IsolationCommandResult;
+          reason:
+            | "docker_isolation_receipt_missing"
+            | "docker_isolation_command_failed";
+          discoveredId?: string;
+        }>;
+      }>
+    | undefined;
+  let createCancellationRequested = false;
+  let onCancellation: (() => void) | undefined;
   let transform = (
     value: di.IsolationExecutionResult,
   ): di.IsolationExecutionResult => value;
@@ -160,7 +208,7 @@ export function createAttemptExecutionFixture(
       callbacks: di.IsolationCallbacks = {},
     ): di.IsolationExecution => {
       calls++;
-      if (invocationFailed) throw Error("synthetic_invocation_failure");
+      if (invocationFailure) throw invocationFailure.error;
       assert.ok(request);
       const current = request;
       snapshot = Object.freeze({
@@ -170,7 +218,11 @@ export function createAttemptExecutionFixture(
               key: resource.key,
               identity: Object.freeze({
                 kind: resource.kind,
-                dockerId: String(index + 1).repeat(64),
+                dockerId:
+                  resource.key === observedCreate?.purpose &&
+                  observedCreate?.dockerId
+                    ? observedCreate.dockerId
+                    : String(index + 1).repeat(64),
                 name: resource.name,
                 ownershipLabel: resource.ownershipLabel,
               }),
@@ -211,6 +263,28 @@ export function createAttemptExecutionFixture(
           exceptionCode: "unclassified_exception",
         };
       };
+      const observeCommand = async (
+        step: di.IsolationRequest["steps"][number],
+        result: di.IsolationCommandResult,
+      ) => {
+        try {
+          await callbacks.onObserved?.(step, result);
+          return true;
+        } catch {
+          failure = {
+            stepKey: step.key,
+            stage: "notification",
+            reason: "docker_isolation_notification_failed",
+            notification: "onObserved",
+            kind: "threw",
+            commandHandleObtained: true,
+            responseObserved: result.observation !== null,
+            // この代役に渡すExecutorの通知例外はOSエラーではない。
+            exceptionCode: "unclassified_exception",
+          };
+          return false;
+        }
+      };
       const completion = Promise.resolve().then(
         async (): Promise<di.IsolationExecutionResult> => {
           if (failure?.notification === "onNotIssued") {
@@ -228,7 +302,159 @@ export function createAttemptExecutionFixture(
                 break;
               }
               issuedSteps.push(step.key);
+              if (
+                step.action === "create" &&
+                createTransportFailure?.purpose === step.key
+              ) {
+                const { stage } = createTransportFailure;
+                resources = {
+                  resources: resources.resources.map((resource) =>
+                    resource.key === step.resource
+                      ? {
+                          ...resource,
+                          request: stage === "start" ? "unknown" : "issued",
+                        }
+                      : resource,
+                  ),
+                };
+                snapshot = resources;
+                if (stage === "wait") {
+                  if (
+                    await observeCommand(step, {
+                      observation: null,
+                      classification: { category: "deadline_exceeded" },
+                      exitClass: "not_observed",
+                      errorCode: "PROCESS_FAILURE",
+                      elapsedMs: 1,
+                    })
+                  ) {
+                    failure = {
+                      stepKey: step.key,
+                      stage: "observation",
+                      reason: "docker_isolation_command_failed",
+                      notification: null,
+                      kind: "command_failed",
+                      commandHandleObtained: true,
+                      responseObserved: false,
+                      exceptionCode: null,
+                    };
+                  }
+                  break;
+                }
+                const { exceptionCode } = createTransportFailure;
+                failure = {
+                  stepKey: step.key,
+                  stage,
+                  reason:
+                    exceptionCode === "docker_effect_plan_invalid"
+                      ? exceptionCode
+                      : "docker_isolation_execution_failed",
+                  notification: null,
+                  kind: "command_failed",
+                  commandHandleObtained: false,
+                  responseObserved: false,
+                  exceptionCode,
+                };
+                break;
+              }
+              if (step.key === commandWithoutExitStatus) {
+                if (step.action === "run" && step.mode !== "detached")
+                  await callbacks.onStarted?.(step);
+                if (step.action === "create") {
+                  resources = {
+                    resources: resources.resources.map((resource) =>
+                      resource.key === step.resource
+                        ? { ...resource, request: "unknown" }
+                        : resource,
+                    ),
+                  };
+                  snapshot = resources;
+                }
+                if (
+                  await observeCommand(step, {
+                    observation: {
+                      status: null,
+                      signal: null,
+                      stdout: "",
+                      stderr: "",
+                      outputExceeded: false,
+                    },
+                    // 応答は届いたが終了値が欠けた。期限切れや捕捉自体の失敗とは異なる。
+                    classification: {
+                      category: "nonzero_exit",
+                      stdoutBytes: 0,
+                      stderrBytes: 0,
+                    },
+                    exitClass: "not_observed",
+                    errorCode: null,
+                    elapsedMs: 1,
+                  })
+                ) {
+                  failure = {
+                    stepKey: step.key,
+                    stage: "observation",
+                    reason: "docker_isolation_command_failed",
+                    notification: null,
+                    kind: "command_failed",
+                    commandHandleObtained: true,
+                    responseObserved: true,
+                    exceptionCode: null,
+                  };
+                }
+                break;
+              }
               if (step.action === "create") {
+                const create =
+                  observedCreate?.purpose === step.key
+                    ? observedCreate
+                    : undefined;
+                if (create?.beforeObservation) await create.beforeObservation();
+                if (create?.failure) {
+                  // 発行は済んでいるが、失敗した作成応答からIDは取り込まない。
+                  resources = {
+                    resources: resources.resources.map((resource) =>
+                      resource.key === step.resource
+                        ? { ...resource, request: "issued" }
+                        : resource,
+                    ),
+                  };
+                  snapshot = resources;
+                  if (await observeCommand(step, create.failure.result)) {
+                    failure = {
+                      stepKey: step.key,
+                      stage: "observation",
+                      reason: create.failure.reason,
+                      notification: null,
+                      kind: "command_failed",
+                      commandHandleObtained: true,
+                      responseObserved:
+                        create.failure.result.observation !== null,
+                      exceptionCode: null,
+                    };
+                  }
+                  const found = create.failure.discoveredId;
+                  if (found) {
+                    resources = {
+                      resources: resources.resources.map((resource) =>
+                        resource.key === step.resource
+                          ? {
+                              ...resource,
+                              identity: {
+                                ...resource.identity,
+                                dockerId: found,
+                              },
+                            }
+                          : resource,
+                      ),
+                    };
+                    snapshot = resources;
+                    await callbacks.onResourceIdentified?.(
+                      step.resource,
+                      resources,
+                    );
+                  }
+                  break;
+                }
                 resources = Object.freeze({
                   resources: Object.freeze(
                     resources.resources.map((resource) => {
@@ -248,10 +474,16 @@ export function createAttemptExecutionFixture(
                   failNotification(step.key, "onCreated", error);
                   break;
                 }
+                if (createCancellationRequested) break;
               } else if (step.action === "run") {
                 await callbacks.onStarted?.(step);
+                if (
+                  step.key === "start_provider_attached" &&
+                  beforeProviderObservation
+                )
+                  await beforeProviderObservation();
                 const response = {
-                  status: 0,
+                  status: 0 as number,
                   signal: null,
                   stdout:
                     step.key === "start_subscription_auth_probe_attached"
@@ -268,11 +500,31 @@ export function createAttemptExecutionFixture(
                           is_error: false,
                           num_turns: 1,
                           total_cost_usd: 0,
-                          structured_output: { status: true },
+                          result: JSON.stringify({
+                            decision: "approved",
+                            summary: "Synthetic review.",
+                            findings: [],
+                          }),
                         }),
                   stderr: "",
                   outputExceeded: false,
                 };
+                const nonzero =
+                  step.key === "start_provider_attached"
+                    ? providerExit
+                    : undefined;
+                if (
+                  step.key === "start_subscription_auth_probe_attached" &&
+                  subscriptionAuthObservation
+                ) {
+                  response.status = subscriptionAuthObservation.status;
+                  response.stdout = subscriptionAuthObservation.stdout;
+                }
+                if (nonzero) {
+                  response.status = nonzero.status ?? 1;
+                  response.stdout = nonzero.stdout;
+                  response.stderr = nonzero.stderr;
+                }
                 const commandResult = {
                   observation:
                     commandFailure?.key === step.key ? null : response,
@@ -284,11 +536,26 @@ export function createAttemptExecutionFixture(
                   classification:
                     commandFailure?.key === step.key
                       ? { category: "deadline_exceeded" as const }
-                      : classification,
-                  exitClass: "zero" as const,
+                      : response.status !== 0
+                        ? {
+                            category: "nonzero_exit" as const,
+                            stdoutBytes: Buffer.byteLength(response.stdout),
+                            stderrBytes: Buffer.byteLength(response.stderr),
+                          }
+                        : {
+                            category: "completed" as const,
+                            stdoutBytes: Buffer.byteLength(response.stdout),
+                            stderrBytes: Buffer.byteLength(response.stderr),
+                          },
+                  exitClass:
+                    response.status === 127
+                      ? ("one_two_seven" as const)
+                      : response.status === 1
+                        ? ("one" as const)
+                        : ("zero" as const),
                 };
+                if (!(await observeCommand(step, commandResult))) break;
                 try {
-                  await callbacks.onObserved?.(step, commandResult);
                   if (commandResult.observation !== null)
                     await callbacks.onCompleted?.(step, {
                       ...commandResult,
@@ -299,7 +566,7 @@ export function createAttemptExecutionFixture(
                     stepKey: step.key,
                     stage: "notification",
                     reason: "docker_isolation_notification_failed",
-                    notification: "onObserved",
+                    notification: "onCompleted",
                     kind: "threw",
                     commandHandleObtained: true,
                     responseObserved: commandResult.observation !== null,
@@ -310,10 +577,11 @@ export function createAttemptExecutionFixture(
               }
             }
           }
+          if (beforeCleanupCompletion) await beforeCleanupCompletion();
           return transform({
             failure,
             resources,
-            cancellationRequested: false,
+            cancellationRequested: createCancellationRequested,
             processTerminationConfirmed: true,
             notificationDeliveryConfirmed: !notificationInterrupted,
             callbackRegistrationReleased: true,
@@ -334,10 +602,14 @@ export function createAttemptExecutionFixture(
       );
       return {
         completion,
-        cancel: async () => ({
-          cancellationRequested: true,
-          processTerminationObserved: true,
-        }),
+        cancel: async () => {
+          if (observedCreate) createCancellationRequested = true;
+          onCancellation?.();
+          return {
+            cancellationRequested: true,
+            processTerminationObserved: true,
+          };
+        },
       };
     },
   };
@@ -377,8 +649,38 @@ export function createAttemptExecutionFixture(
     rejectPrepare: () => {
       prepareRejected = true;
     },
-    failInvocation: () => {
-      invocationFailed = true;
+    failInvocation: (
+      error: unknown = Error("synthetic_invocation_failure"),
+    ) => {
+      invocationFailure = { error };
+    },
+    beforeCleanupCompletion: (observe: () => Promise<void>) => {
+      beforeCleanupCompletion = observe;
+    },
+    beforeProviderObservation: (observe: () => Promise<void>) => {
+      beforeProviderObservation = observe;
+    },
+    setSubscriptionAuthObservation: (
+      observation: NonNullable<typeof subscriptionAuthObservation>,
+    ) => {
+      subscriptionAuthObservation = observation;
+    },
+    setProviderNonzeroExit: (output: NonNullable<typeof providerExit>) => {
+      providerExit = output;
+    },
+    reportMissingCommandExitStatus: (purpose: (typeof PURPOSES)[number]) => {
+      commandWithoutExitStatus = purpose;
+    },
+    observeCreate: (observation: NonNullable<typeof observedCreate>) => {
+      observedCreate = observation;
+    },
+    reportCreateTransportFailure: (
+      failure: NonNullable<typeof createTransportFailure>,
+    ) => {
+      createTransportFailure = failure;
+    },
+    onCancellation: (observe: () => void) => {
+      onCancellation = observe;
     },
     reportNotificationFailureWithUnconfirmedCleanup: () => {
       reportNotificationFailures = true;
@@ -387,10 +689,13 @@ export function createAttemptExecutionFixture(
       transform = value;
     },
     startWithAcquisition: (
-      outcome: LockResult<{ assertLive(): boolean; release(): boolean }>,
+      acquireHomeLease: () => LockResult<{
+        assertLive(): boolean;
+        release(): boolean;
+      }>,
     ) =>
       boundary.start(
-        { ...state, callbacks: {}, acquireHomeLease: () => outcome },
+        { ...state, callbacks: {}, acquireHomeLease },
         plan,
         management,
         reference,
@@ -412,8 +717,17 @@ export function createAttemptExecutionFixture(
       return started.completion;
     },
     cancel: () => boundary.cancel(state, currentControl, management),
-    abandon: () =>
-      boundary.abandon(state, reference.recoveryCapability, management),
+    abandon: (
+      input: {
+        recoveryCapability?: object;
+        managementCapability?: object;
+      } = {},
+    ) =>
+      boundary.abandon(
+        state,
+        input.recoveryCapability ?? reference.recoveryCapability,
+        input.managementCapability ?? management,
+      ),
     request: () => request,
     snapshot: () => snapshot,
     initialSnapshot: () => initialSnapshot,

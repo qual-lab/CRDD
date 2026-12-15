@@ -16,13 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { readRepositoryRevision } from "@qual-lab/crdd-version-control";
-import { createResourceBookFixture } from "../../../execution-model/tests/support/resource-operation.ts";
-import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
-import {
-  ensureRepositoryExecutionDataAreaFromWorkingDirectory,
-  requireReadyRepositoryExecutionDataArea,
-} from "../../src/lifecycle/host.ts";
+import { requireReadyRepositoryExecutionDataArea } from "../../src/lifecycle/host.ts";
 import {
   assertRecordedAuthReceipt,
   captureAuthCreateCleanupTree,
@@ -38,6 +32,10 @@ import {
   verifyWorkAuthDockerCommand,
   verifyWorkAuthInventory,
 } from "../fixtures/docker-work-auth-create-closure.ts";
+import { ensureTestExecutionDataArea } from "../support/execution-data-area.ts";
+import { readTestRepositoryRevision } from "../support/git-repository.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
+import { createResourceBookFixture } from "../support/resource-operation.ts";
 
 /** 現行の手動親が使う工程を、到達した故障点で止める。 @trace PRL-IT-013 */
 test("現行の認証回復は障害点より後の処置を呼ばず一度だけ進む", async () => {
@@ -132,7 +130,7 @@ test("現行の認証回復は固定Dockerの観測と受領済みの元IDだけ
   const target = { id, stage: "recover", absentAuth: false, priorRemovals: 0 };
   const key = "create_subscription_auth_probe";
   const saved = createResourceBookFixture(
-    "crdd.coordinator.runtime=abcdabcdabcdabcd",
+    "crdd.executor.runtime=abcdabcdabcdabcd",
     "unknown",
     [key],
   );
@@ -347,7 +345,7 @@ test("現行の認証回復は準備削除で版が変わった場合と清掃�
 });
 
 /** 手動入口のGit準備は継承された書込み先や外部設定を使わない。 @trace PRL-IT-013 */
-test("認証createのGit準備は新品の専用Rootだけを使う", (t) => {
+test("Windows Only: 認証createのGit準備は新品の専用Rootだけを使う", (t) => {
   if (process.platform !== "win32")
     return t.skip("固定のGit for Windowsを使用");
   const trial = createRepositoryTestDirectory("auth-git-preparation-");
@@ -360,7 +358,7 @@ test("認証createのGit準備は新品の専用Rootだけを使う", (t) => {
     process.env.GIT_DIR = alien;
     const repository = prepareWorkAuthFixtureRepository(root);
     assert.match(
-      readRepositoryRevision(repository.capability)?.revisionIdentity ?? "",
+      readTestRepositoryRevision(repository.capability)?.revisionIdentity ?? "",
       /^[a-f0-9]{40}$/u,
     );
     assert.deepEqual(fs.readdirSync(alien), []);
@@ -485,7 +483,7 @@ test("認証createの標準bridge投影は実ID相関と全構成を要求する
 });
 
 /** 承認形の経路と、親なしの子の拒否を実プロセスで確認する。 @trace PRL-IT-013 */
-test("認証createの手動入口は承認形を現行親へ渡しIPCなしの子は拒否する", () => {
+test("Host Process: 認証createの手動入口は承認形を現行親へ渡しIPCなしの子は拒否する", () => {
   const verifier = fileURLToPath(
     new URL(
       "../fixtures/docker-auth-create-closure-verifier.ts",
@@ -563,12 +561,9 @@ test("認証createの手動入口は承認形を現行親へ渡しIPCなしの�
  * @cleanup 作成したjunctionを先に解除し、自己生成Rootだけを削除・不存在確認する。
  * @boundary 実Filesystemだけ。原子的差替え防止・実Docker・全統括は未検証。
  */
-test("Host Windows: 認証create親の清掃前manifestは未知物・junction・同本文別実体を拒否する", () => {
+test("Windows Only: 認証create親の清掃前manifestは未知物・junction・同本文別実体を拒否する", () => {
   const area = requireReadyRepositoryExecutionDataArea(
-    ensureRepositoryExecutionDataAreaFromWorkingDirectory(
-      import.meta.dirname,
-      "tests",
-    ),
+    ensureTestExecutionDataArea(import.meta.dirname, "tests"),
     "auth_create_cleanup_test",
   );
   const root = fs.mkdtempSync(

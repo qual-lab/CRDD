@@ -52,7 +52,6 @@ test("Repository観測をReality Symbol契約へ渡してGraphを構築する", 
   const manifestPath = "40_Develop/document-model/symbol.json";
   const manifest = {
     contract: "crdd/reality-symbol-manifest",
-    contractRevision: 1,
     subsystem: "fixture",
     symbols: [
       {

@@ -1,5 +1,5 @@
 /**
- * workbench:integration:production-shellの検証範囲を定義する。
+ * crdd-server:integration:production-shellの検証範囲を定義する。
  *
  * @packageDocumentation
  * @responsibility Workbench Production Shellのloopback配信、公式ロゴ、固定RouteおよびListener清掃を直接境界で検証する。
@@ -26,13 +26,13 @@ import {
   copyFile,
   lstat,
   mkdir,
-  mkdtemp,
   readdir,
   readFile,
   rm,
   unlink,
   writeFile,
 } from "node:fs/promises";
+import { type IncomingMessage, request, Server } from "node:http";
 import { syncBuiltinESMExports } from "node:module";
 import { connect } from "node:net";
 import path from "node:path";
@@ -51,20 +51,29 @@ import {
   getRepository,
   resolveVerifiedRepositoryRootFromWorkingDirectory,
 } from "@qual-lab/crdd-version-control";
-import type { AccessManagementState } from "../../../access-management/src/storage/types.ts";
-import { selectionConfig } from "../../../coordinator/tests/fixtures/ai-selection.ts";
-import { storeFixtureExecution } from "../../../coordinator/tests/fixtures/execution-intelligence.ts";
+import type { AccessManagementState } from "../support/access-state.ts";
+import { selectionConfig } from "../support/ai-selection.ts";
+import { storeFixtureAttempt } from "../support/execution-history.ts";
 import { startWorkbench } from "../../src/app.ts";
-import { readExecutionActivity } from "../../src/service/activity.ts";
+import { readAiHistory } from "../../src/service/activity.ts";
 import { readLocalProjectContextDocument } from "../../src/service/project-context.ts";
 import { readRepositoryReleaseProjection } from "../../src/service/roadmap.ts";
+import { createLocalRecordOperations } from "../../src/session/access.ts";
 import type {
   AiSelectionResourceResponse,
   SingleSessionResponse,
 } from "../../src/transport/http.ts";
+import {
+  invokeMcpRequest,
+  MCP_COORDINATOR_PROTOCOL_VERSION,
+} from "../fixtures/sdk-request.ts";
 import { prepareAccessStore } from "../support/access-store.ts";
 import { startSharedFixture } from "../support/shared-sign-in.ts";
 import { requestRaw, requestTransport } from "../support/workbench-http.ts";
+import { testWorkbenchAssets } from "../support/workbench-assets.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
+import { createLocalWorkbenchFixture } from "../support/workbench-repository.ts";
+import { projectWorkspaceTrialClaudeUsage } from "../support/workspace-attempt-evidence.ts";
 
 const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
   import.meta.dirname,
@@ -174,7 +183,7 @@ function git(cwd: string, ...args: readonly string[]): string {
  *
  * @responsibility Production入口のBrand、主要Navigation、Runtime Query接続およびSecurity Headerの合否判定を所有する。
  * @trace ERB-IT-021
- * @precondition 公式Logo AssetがRepository内に存在する。
+ * @precondition 起動側が偽の画面配布物とロゴの所在を渡す。画面の生成物の内容は画面側の試験が所有する。
  * @stimulus Shell、CSS、Logo、Health、HEADおよび不許可Methodを要求する。
  * @observation Response内容、Content-Type、Security HeaderおよびHealth結果を観測する。
  * @oracle 公式Logo RouteとDirection A Shellだけをloopbackから取得でき、書込みMethodを拒否する。
@@ -182,13 +191,7 @@ function git(cwd: string, ...args: readonly string[]): string {
  * @boundary ERB-IT-021=Direct Boundary: workbench Test Source→対象契約
  */
 test("Direction A Shellと公式ロゴをloopback限定で配信する", async (t) => {
-  const distribution = path.join(
-    repositoryRoot,
-    "40_Develop",
-    "workbench-ui",
-    "dist",
-    "client",
-  );
+  const distribution = testWorkbenchAssets.clientDirectory;
   for (const file of [
     "index.html",
     "workbench.css",
@@ -208,7 +211,10 @@ test("Direction A Shellと公式ロゴをloopback限定で配信する", async (
       syncBuiltinESMExports();
       try {
         await assert.rejects(
-          startWorkbench({ workingDirectory: repositoryRoot }),
+          startWorkbench({
+            workbenchAssets: testWorkbenchAssets,
+            workingDirectory: repositoryRoot,
+          }),
           {
             message: "workbench_client_asset_unavailable",
           },
@@ -219,26 +225,27 @@ test("Direction A Shellと公式ロゴをloopback限定で配信する", async (
       }
     });
   }
-  const handle = await startWorkbench({ workingDirectory: repositoryRoot });
+  await t.test("公式ロゴの欠落で起動しない", async () => {
+    await assert.rejects(
+      startWorkbench({
+        workbenchAssets: {
+          ...testWorkbenchAssets,
+          logoFile: path.join(distribution, "missing-logo.jpg"),
+        },
+        workingDirectory: repositoryRoot,
+      }),
+      { message: "workbench_official_logo_unavailable" },
+    );
+  });
+  const handle = await startWorkbench({
+    workbenchAssets: testWorkbenchAssets,
+    workingDirectory: repositoryRoot,
+  });
   try {
     assert.match(handle.baseUrl, /^http:\/\/127\.0\.0\.1:\d+$/u);
     const shell = await requestRaw(handle.baseUrl, "/");
     const model = await requestSingleSession(handle.baseUrl);
     assert.equal(model.recordActionsConfigured, true);
-    for (const operation of ["connect", "refresh", "disconnect"]) {
-      const retired = await requestRaw(
-        handle.baseUrl,
-        "/connection/action",
-        "POST",
-        new URLSearchParams({
-          actionToken: model.actionToken,
-          operation,
-          token: "fixture",
-          mcpEndpoint: "http://127.0.0.1:1/mcp",
-        }).toString(),
-      );
-      assert.equal(retired.status, 404);
-    }
     const context = await requestRepositoryContext(
       handle.baseUrl,
       model.repositoryId,
@@ -274,13 +281,13 @@ test("Direction A Shellと公式ロゴをloopback限定で配信する", async (
     assert.equal(planResponse.status, 200);
     const current = JSON.parse(planResponse.body.toString("utf8"));
     assert.equal(current.repositoryId, model.repositoryId);
-    assert.equal(current.state, "current");
-    const { plan } = current;
-    assert.equal(plan.state, "available");
-    assert.deepEqual(
-      plan,
-      await readRepositoryReleaseProjection(repositoryRoot),
-    );
+    assert.equal(Object.hasOwn(current, "state"), false);
+    const projection = (await readRepositoryReleaseProjection(repositoryRoot))
+      .projection;
+    assert.ok(projection);
+    const { targetVersion, ...releasePlan } = projection;
+    assert.equal(targetVersion, current.milestone.milestoneId);
+    assert.deepEqual(current.releasePlan, releasePlan);
 
     assert.match(shell.body.toString("utf8"), /data-workbench-react-root/u);
     assert.match(
@@ -312,8 +319,10 @@ test("Direction A Shellと公式ロゴをloopback限定で配信する", async (
       client.headers["content-type"],
       "text/javascript; charset=utf-8",
     );
-    assert.match(client.body.toString("utf8"), /createRoot/u);
-    assert.doesNotMatch(client.body.toString("utf8"), /hydrateRoot/u);
+    assert.deepEqual(
+      client.body,
+      await readFile(path.join(distribution, "assets/workbench-client.js")),
+    );
 
     const unlistedClientAsset = await requestRaw(
       handle.baseUrl,
@@ -335,7 +344,6 @@ test("Direction A Shellと公式ロゴをloopback限定で配信する", async (
     assert.equal(cssHead.status, 200);
     assert.equal(cssHead.headers["content-length"], String(css.body.length));
     assert.equal(cssHead.body.length, 0);
-    assert.match(css.body.toString("utf8"), /Noto Sans CJK JP/u);
 
     const logo = await requestRaw(
       handle.baseUrl,
@@ -344,6 +352,7 @@ test("Direction A Shellと公式ロゴをloopback限定で配信する", async (
     assert.equal(logo.status, 200);
     assert.equal(logo.headers["content-type"], "image/jpeg");
     assert.ok(logo.body.byteLength > 0);
+    assert.deepEqual(logo.body, await readFile(testWorkbenchAssets.logoFile));
 
     const roadmap = await requestRaw(
       handle.baseUrl,
@@ -410,7 +419,7 @@ test("Direction A Shellと公式ロゴをloopback限定で配信する", async (
 
     const health = await requestRaw(handle.baseUrl, "/health");
     assert.deepEqual(JSON.parse(health.body.toString("utf8")), {
-      contract: "crdd/server/health/v1",
+      contract: "crdd/server/health",
       status: "ready",
       mode: "repository",
     });
@@ -432,14 +441,17 @@ test("Direction A Shellと公式ロゴをloopback限定で配信する", async (
  * @responsibility dot segment・absolute-form・HEADを別操作へ読み替えず、同じ前段から処理する。
  * @trace ERB-IT-021
  * @precondition localhost Serverだけを起動し、処置前拒否に使う不正Workspace Formを用意する。
- * @stimulus 正規化を要するraw Path、管理GETとHEAD、旧Candidate入口、二重slashを含む絶対URLを逐次要求する。
+ * @stimulus 正規化を要するraw Path、管理GETとHEAD、未登録の経路、二重slashを含む絶対URLを逐次要求する。
  * @observation HTTP状態・固定本文・管理の非秘密な未構成結果を取得する。
  * @oracle Workspace不正入力は400、未登録APIはHEADも含め404。二重slash Pathは正常入口へ変化せず、操作を発行しない。
  * @cleanup finallyで所有Serverをjoinし、終了後の接続拒否を確認する。
  * @boundary raw HTTPと現在のURL解釈・操作別Handler。外部AI・Docker・保存は使用しない。
  */
 test("Route分割はraw URLを正規化し、未登録APIと既知経路の非対応メソッドを区別する", async () => {
-  const handle = await startWorkbench({ workingDirectory: repositoryRoot });
+  const handle = await startWorkbench({
+    workbenchAssets: testWorkbenchAssets,
+    workingDirectory: repositoryRoot,
+  });
   try {
     const model = await requestSingleSession(handle.baseUrl);
     const workspacePath = `/api/repositories/${model.repositoryId}/workspaces`;
@@ -453,14 +465,18 @@ test("Route分割はraw URLを正規化し、未登録APIと既知経路の非�
         requestPath,
         "POST",
         "null",
-        { Origin: handle.baseUrl, "Content-Type": "application/json" },
+        {
+          Origin: handle.baseUrl,
+          "Content-Type": "application/json",
+          "x-crdd-action-token": model.actionToken,
+        },
       );
       assert.equal(result.status, 400, requestPath);
       assert.equal(result.body.toString("utf8"), '{"error":"invalid_request"}');
     }
     const current = await requestRaw(
       handle.baseUrl,
-      "/x/../api/access?view=current",
+      "/x/../api/unregistered-fixture?view=current",
     );
     assert.equal(current.status, 404);
     assert.deepEqual(JSON.parse(current.body.toString()), {
@@ -468,31 +484,41 @@ test("Route分割はraw URLを正規化し、未登録APIと既知経路の非�
     });
     const head = await requestRaw(
       handle.baseUrl,
-      "/x/../api/access?view=current",
+      "/x/../api/unregistered-fixture?view=current",
       "HEAD",
     );
     assert.equal(head.status, 404);
     assert.equal(head.body.byteLength, 0);
-    const candidate = await requestRaw(
+    // 未登録の経路は、APIなら固定JSONの404、それ以外は配信物でなければ固定本文の404。
+    const unlistedPage = await requestRaw(
       handle.baseUrl,
-      "http://workbench.invalid/x/../candidate/action",
+      "http://workbench.invalid/x/../unregistered-fixture/action",
       "POST",
     );
-    assert.equal(candidate.status, 404);
-    assert.equal(candidate.body.toString("utf8"), "not_found\n");
-    for (const path of ["health", "api/workbench/view", "api/access"]) {
+    assert.equal(unlistedPage.status, 404);
+    assert.equal(unlistedPage.body.toString("utf8"), "not_found\n");
+    for (const method of ["GET", "POST"]) {
+      const unlistedApi = await requestRaw(
+        handle.baseUrl,
+        "http://synthetic.invalid/x/../api/unregistered-fixture",
+        method,
+      );
+      assert.equal(unlistedApi.status, 404, method);
+      assert.deepEqual(JSON.parse(unlistedApi.body.toString("utf8")), {
+        error: "resource_not_found",
+      });
+    }
+    for (const path of ["health", "api/session"]) {
       const result = await requestRaw(
         handle.baseUrl,
         `http://synthetic.invalid//shadow/${path}`,
       );
       assert.equal(result.status, 404, path);
     }
+    // 登録済みの書込み経路も、二重slashの前置や末尾のslashでは別の経路として扱わない。
     for (const operation of [
-      "api/workspace",
-      "api/repository",
-      "api/records",
-      "api/ai-selection",
-      "api/ai-request",
+      `api/repositories/${model.repositoryId}/workspaces`,
+      `api/repositories/${model.repositoryId}/workspaces/direct/staging`,
     ]) {
       const shadow = await requestRaw(
         handle.baseUrl,
@@ -516,24 +542,6 @@ test("Route分割はraw URLを正規化し、未登録APIと既知経路の非�
     assert.deepEqual(JSON.parse(normalized.body.toString("utf8")), {
       error: "repository_action_rejected",
     });
-    const retiredRepository = await requestRaw(
-      handle.baseUrl,
-      "http://synthetic.invalid/x/../api/repository",
-      "POST",
-    );
-    assert.equal(retiredRepository.status, 404);
-    const obsolete = await requestRaw(
-      handle.baseUrl,
-      "http://synthetic.invalid/x/../api/records",
-      "POST",
-    );
-    assert.equal(obsolete.status, 404);
-    const retiredSelection = await requestRaw(
-      handle.baseUrl,
-      "http://synthetic.invalid/x/../api/ai-selection",
-      "POST",
-    );
-    assert.equal(retiredSelection.status, 404);
   } finally {
     await handle.close();
   }
@@ -555,6 +563,7 @@ test("Route分割はraw URLを正規化し、未登録APIと既知経路の非�
 test("許可済みPortfolioをSource Coverage付きで表示する", async () => {
   const surface = await readLocalProjectContextDocument(repositoryRoot);
   const handle = await startWorkbench({
+    workbenchAssets: testWorkbenchAssets,
     workingDirectory: repositoryRoot,
     portfolio: {
       projects: [
@@ -592,7 +601,6 @@ test("許可済みPortfolioをSource Coverage付きで表示する", async () =>
           ],
         })),
       ].sort((left, right) => left.projectId.localeCompare(right.projectId)),
-      retainedAsSourceOfTruth: false,
     },
   });
   try {
@@ -667,22 +675,13 @@ test("許可済みPortfolioをSource Coverage付きで表示する", async () =>
  * 共有の未認証要求はリポジトリ操作を開始しない。 @trace ARCH-000013
  */
 test("共有の未認証要求はリポジトリ操作で管理状態を読まず保存しない", async (t) => {
-  const testRoot = path.join(repositoryRoot, ".crdd", "tests");
-  await mkdir(testRoot, { recursive: true });
-  const directory = await mkdtemp(path.join(testRoot, "workbench-am-"));
-  t.after(async () => {
-    assert.equal(
-      path.dirname(directory),
-      path.join(repositoryRoot, ".crdd", "tests"),
-    );
-    await rm(directory, { recursive: true });
-    await assert.rejects(lstat(directory), { code: "ENOENT" });
-  });
+  const area = createRepositoryTestDirectory("workbench-am-");
+  const directory = area.path;
+  t.after(() => area.cleanup());
   const adminId = "00000000-0000-4000-8000-000000000003";
   const developerId = "00000000-0000-4000-8000-000000000004";
   const state: AccessManagementState = {
     contract: "crdd-access-management/state",
-    schemaRevision: 5,
     revision: 2,
     operationId: "00000000-0000-4000-8000-000000000001",
     users: [
@@ -718,6 +717,7 @@ test("共有の未認証要求はリポジトリ操作で管理状態を読ま�
       "sharedAccessRoot" in configuration ? startSharedFixture : startWorkbench;
     const handle = await start({
       workingDirectory: repositoryRoot,
+      workbenchAssets: testWorkbenchAssets,
       ...configuration,
     });
     try {
@@ -797,10 +797,10 @@ test("共有の未認証要求はリポジトリ操作で管理状態を読ま�
  * @boundary RFD-IT-014=Direct Boundary: workbench Test Source→対象契約
  */
 test("Token付きRepository操作で選択PathだけをStage・Commit・通常公開する", async (t) => {
-  const testRoot = path.join(repositoryRoot, ".crdd", "tests");
-  await mkdir(testRoot, { recursive: true });
-  const fixture = await mkdtemp(path.join(testRoot, "workbench-repository-"));
-  const remote = await mkdtemp(path.join(testRoot, "workbench-remote-"));
+  const fixtureArea = createRepositoryTestDirectory("workbench-repository-");
+  const fixture = fixtureArea.path;
+  const remoteArea = createRepositoryTestDirectory("workbench-remote-");
+  const remote = remoteArea.path;
   let handle: Awaited<ReturnType<typeof startWorkbench>> | null = null;
   try {
     await mkdir(path.join(fixture, "04_UI", "assets", "brand"), {
@@ -838,7 +838,10 @@ test("Token付きRepository操作で選択PathだけをStage・Commit・通常�
     git(fixture, "push", "--quiet", "--set-upstream", "origin", "main");
     await writeFile(path.join(fixture, "work.txt"), "changed\n", "utf8");
 
-    handle = await startWorkbench({ workingDirectory: fixture });
+    handle = await startWorkbench({
+      workbenchAssets: testWorkbenchAssets,
+      workingDirectory: fixture,
+    });
     const initial = await requestSingleSession(handle.baseUrl);
     const token = initial.actionToken;
     const repositoryPath = `/api/repositories/${initial.repositoryId}`;
@@ -880,14 +883,9 @@ test("Token付きRepository操作で選択PathだけをStage・Commit・通常�
       initial.repositoryId,
     );
     const manifest = {
-      schema: "crdd/repository-manifest/v2",
       repositoryId: initial.repositoryId,
       projectId: startupContext.projectId,
-      displayName: "試験リポジトリ",
       repositoryRole: startupContext.repositoryRole,
-      capabilities: [],
-      contextSurfaces: [],
-      externalSendPolicy: null,
     };
     const replaceManifest = (repositoryId: string) =>
       fs.writeFileSync(
@@ -920,18 +918,20 @@ test("Token付きRepository操作で選択PathだけをStage・Commit・通常�
     assert.equal(worktreeResponse.status, 200);
     const worktree = await worktreeResponse.json();
     assert.deepEqual(Object.keys(worktree).sort(), [
-      "kind",
+      "changeSet",
+      "publicationTarget",
       "repositoryId",
       "workspaceId",
-      "worktree",
     ]);
     assert.equal(worktree.repositoryId, initial.repositoryId);
     assert.equal(worktree.workspaceId, "direct");
-    assert.equal(worktree.kind, "status");
-    assert.equal(worktree.worktree.state, "available");
-    assert.equal(worktree.worktree.changeSet.observationComplete, true);
-    assert.equal(worktree.worktree.changeSet.repositoryPathReported, false);
-    assert.ok(worktree.worktree.changeSet.workingChanges.includes("work.txt"));
+    assert.deepEqual(Object.keys(worktree.changeSet).sort(), [
+      "preparedChanges",
+      "revisionChanges",
+      "unregisteredPaths",
+      "workingChanges",
+    ]);
+    assert.ok(worktree.changeSet.workingChanges.includes("work.txt"));
     assert.equal((await readFiles("?path=work.txt")).status, 400);
     const head = await readDirectTree("", "HEAD");
     assert.equal(head.status, 200);
@@ -1063,17 +1063,9 @@ test("Token付きRepository操作で選択PathだけをStage・Commit・通常�
       "/api/repositories/repo.unknown/workspaces/direct/staging",
       { path: "work.txt" },
     );
-    assert.equal(wrongRepository.status, 403);
-    const retired = await writeGit("/api/repository", {
-      operation: "prepare",
-      path: "work.txt",
-    });
-    const unlisted = await writeGit("/api/repository-unknown", {
-      operation: "prepare",
-      path: "work.txt",
-    });
-    assert.equal(retired.status, unlisted.status);
-    assert.equal(await retired.text(), await unlisted.text());
+    // 未登録の対象への書込みは、権限のない書込みと同じく404で存在を開示しない。
+    assert.equal(wrongRepository.status, 404);
+    assert.equal((await wrongRepository.json()).error, "resource_not_found");
 
     const staged = await requestTransport(
       handle.baseUrl,
@@ -1089,10 +1081,9 @@ test("Token付きRepository操作で選択PathだけをStage・Commit・通常�
     );
     const afterStage = await readFiles("");
     assert.equal(afterStage.status, 200);
-    assert.deepEqual(
-      (await afterStage.json()).worktree.changeSet.preparedChanges,
-      ["work.txt"],
-    );
+    assert.deepEqual((await afterStage.json()).changeSet.preparedChanges, [
+      "work.txt",
+    ]);
 
     const unstage = (query: string, body?: string) =>
       fetch(`${handle?.baseUrl}${stagePath}${query}`, {
@@ -1121,7 +1112,7 @@ test("Token付きRepository操作で選択PathだけをStage・Commit・通常�
     assert.equal(committed.status, 201);
     assert.equal((await committed.json()).reason, "revision_created");
     const revisionIdentity = git(fixture, "rev-parse", "HEAD");
-    const { destinationIdentity } = worktree.worktree.publicationTarget;
+    const { destinationIdentity } = worktree.publicationTarget;
     const published = await writeGit(
       `${repositoryPath}/workspaces/direct/push`,
       {
@@ -1155,10 +1146,7 @@ test("Token付きRepository操作で選択PathだけをStage・Commit・通常�
         status: "blocked",
         reason: "publication_revision_changed",
         effectIssued: false,
-        effectConfirmed: false,
         revisionIdentity: null,
-        automaticRetryIssued: false,
-        forcePublicationIssued: false,
       },
     });
     assert.equal(git(remote, "rev-parse", "refs/heads/main"), revisionIdentity);
@@ -1185,7 +1173,7 @@ test("Token付きRepository操作で選択PathだけをStage・Commit・通常�
     const worktreeAfterCommit = await readFiles("");
     assert.equal(worktreeAfterCommit.status, 200);
     assert.deepEqual(
-      (await worktreeAfterCommit.json()).worktree.changeSet.preparedChanges,
+      (await worktreeAfterCommit.json()).changeSet.preparedChanges,
       ["after-publication.txt"],
     );
     await writeFile(manifestPath, "{", "utf8");
@@ -1196,8 +1184,8 @@ test("Token付きRepository操作で選択PathだけをStage・Commit・通常�
     });
   } finally {
     if (handle !== null) await handle.close();
-    await rm(fixture, { recursive: true, force: true });
-    await rm(remote, { recursive: true, force: true });
+    fixtureArea.cleanup();
+    remoteArea.cleanup();
   }
 });
 
@@ -1216,19 +1204,8 @@ test("Token付きRepository操作で選択PathだけをStage・Commit・通常�
  * @boundary CPR-IT-012=Workbench Form→Local保存先故障→固定HTTP応答。
  */
 test("WorkbenchからTopicを登録・表示・編集・削除する", async (t) => {
-  const testRoot = path.join(repositoryRoot, ".crdd", "tests");
-  for (const directory of [path.join(repositoryRoot, ".crdd"), testRoot]) {
-    try {
-      const entry = await lstat(directory);
-      assert.equal(entry.isSymbolicLink(), false);
-      assert.equal(entry.isDirectory(), true);
-    } catch (error) {
-      if (error instanceof Error && "code" in error && error.code === "ENOENT")
-        await mkdir(directory);
-      else throw error;
-    }
-  }
-  const fixture = await mkdtemp(path.join(testRoot, "workbench-topic-"));
+  const area = createRepositoryTestDirectory("workbench-topic-");
+  const fixture = area.path;
   let handle: Awaited<ReturnType<typeof startWorkbench>> | null = null;
   /**
    * topic用の試験入力または観測処理を提供する。
@@ -1281,10 +1258,23 @@ test("WorkbenchからTopicを登録・表示・編集・削除する", async (t)
     );
     await copyRecordFixtureManifest(fixture);
     git(fixture, "init", "--initial-branch=main");
+    git(fixture, "config", "--local", "user.email", "fixture@example.invalid");
+    const listen = Server.prototype.listen;
+    let listener: Server | undefined;
+    const observeListener = t.mock.method(
+      Server.prototype,
+      "listen",
+      function (this: Server, ...args: unknown[]) {
+        listener = this;
+        return Reflect.apply(listen, this, args);
+      },
+    );
     handle = await startWorkbench({
+      workbenchAssets: testWorkbenchAssets,
       workingDirectory: fixture,
       apiDocumentation: true,
-    });
+    }).finally(() => observeListener.mock.restore());
+    assert.ok(listener);
     const initial = await requestSingleSession(handle.baseUrl);
     const base = handle.baseUrl;
     const repository = `/api/repositories/${initial.repositoryId}`;
@@ -1316,7 +1306,8 @@ test("WorkbenchからTopicを登録・表示・編集・削除する", async (t)
     const mergeBase = {
       head: "a".repeat(40),
       sourceCommit: "b".repeat(40),
-      workspaceId: "12345678-0000-4000-8000-000000000001",
+      sourceWorkspaceId: "12345678-0000-4000-8000-000000000001",
+      workspaceId: "direct",
     };
     for (const value of [
       { status: "merged", ...mergeBase },
@@ -1347,7 +1338,110 @@ test("WorkbenchからTopicを登録・表示・編集・削除する", async (t)
       requestTransport(base, target, method, JSON.stringify(body), {
         "Content-Type": "application/json",
         Origin: origin,
+        "x-crdd-action-token": initial.actionToken,
       });
+    const topicManifest = path.join(
+      fixture,
+      ".crdd",
+      "config",
+      "repository-manifest.json",
+    );
+    const validManifest = await readFile(topicManifest);
+    for (const [cause, expectedStatus] of [
+      ["Gitの本人変更", 404],
+      ["Manifest観測不能", 503],
+    ] as const) {
+      await t.test(
+        `Topicの本文待機中に認可を確認できなくなった要求は保存しない（${cause}）`,
+        {
+          timeout: 10_000,
+        },
+        async () => {
+          let notifyReading!: () => void;
+          const bodyReading = new Promise<void>((resolve) => {
+            notifyReading = resolve;
+          });
+          let readingBegan = false;
+          const observeBody = (message: IncomingMessage) => {
+            if (message.method !== "POST" || message.url !== topics) return;
+            message.on("newListener", (event) => {
+              if (event === "readable") {
+                readingBegan = true;
+                notifyReading();
+              }
+            });
+          };
+          listener?.prependOnceListener("request", observeBody);
+          const data = JSON.stringify({ markdown: topic(1) });
+          const outgoing = request(new URL(topics, base), {
+            method: "POST",
+            headers: {
+              Origin: base,
+              "Content-Type": "application/json",
+              "Content-Length": Buffer.byteLength(data),
+              "X-CRDD-Action-Token": initial.actionToken,
+              Connection: "close",
+            },
+          });
+          const reply = new Promise<IncomingMessage>((resolve, reject) => {
+            outgoing.once("response", resolve);
+            outgoing.once("error", reject);
+            outgoing.setTimeout(5_000, () =>
+              outgoing.destroy(new Error("Topicの本文読取りを観測できない")),
+            );
+          });
+          try {
+            outgoing.write(data.slice(0, 1));
+            await Promise.race([
+              bodyReading,
+              reply.then((response) => {
+                if (readingBegan) return;
+                response.resume();
+                assert.fail(`本文の読取り前に応答した: ${response.statusCode}`);
+              }),
+            ]);
+            if (cause === "Gitの本人変更")
+              git(
+                fixture,
+                "config",
+                "--local",
+                "user.email",
+                "next@example.invalid",
+              );
+            else await writeFile(topicManifest, "invalid", "utf8");
+            outgoing.end(data.slice(1));
+            const rejected = await reply;
+            const chunks: Buffer[] = [];
+            for await (const chunk of rejected) chunks.push(Buffer.from(chunk));
+            assert.equal(rejected.statusCode, expectedStatus);
+            assert.deepEqual(
+              JSON.parse(Buffer.concat(chunks).toString("utf8")),
+              {
+                error: "record_unavailable",
+              },
+            );
+            assert.equal(
+              fs.existsSync(
+                path.join(fixture, "22_Topics", "TOPIC-000042", "topic.md"),
+              ),
+              false,
+            );
+          } finally {
+            outgoing.destroy();
+            listener?.off("request", observeBody);
+            if (cause === "Gitの本人変更")
+              git(
+                fixture,
+                "config",
+                "--local",
+                "user.email",
+                "fixture@example.invalid",
+              );
+            else await writeFile(topicManifest, validManifest);
+          }
+        },
+      );
+    }
     const create = await writeRecord(topics, "POST", { markdown: topic(1) });
     assert.equal(create.status, 201);
     await check(
@@ -1356,14 +1450,6 @@ test("WorkbenchからTopicを登録・表示・編集・削除する", async (t)
       201,
       JSON.parse(create.body.toString("utf8")),
     );
-    const retired = await requestTransport(
-      base,
-      "/api/records",
-      "POST",
-      "kind=topic&operation=create",
-      { Origin: base },
-    );
-    assert.equal(retired.status, 404);
     const [page, concurrent] = await Promise.all([
       requestResource<TopicMeetingPage>(base, topics),
       requestResource<TopicMeetingPage>(base, topics),
@@ -1425,6 +1511,44 @@ test("WorkbenchからTopicを登録・表示・編集・削除する", async (t)
     assert.equal(recordDetail.relations[0]?.id, "CHG-000010");
     assert.equal(recordDetail.relations[0]?.state, "available");
     assert.match(recordDetail.markdown, /Workbench CRUD/u);
+    let revokedDuringRead = false;
+    const changePrincipalOnRead = t.mock.method(
+      fs,
+      "readFileSync",
+      (...args: Parameters<typeof fs.readFileSync>) => {
+        const value = readFileSync(...args);
+        if (!revokedDuringRead && args[0] === source) {
+          revokedDuringRead = true;
+          git(
+            fixture,
+            "config",
+            "--local",
+            "user.email",
+            "other@example.invalid",
+          );
+        }
+        return value;
+      },
+    );
+    syncBuiltinESMExports();
+    try {
+      const revoked = await requestRaw(handle.baseUrl, topicPath);
+      assert.equal(revokedDuringRead, true);
+      assert.equal(revoked.status, 503);
+      assert.deepEqual(JSON.parse(revoked.body.toString("utf8")), {
+        error: "record_unavailable",
+      });
+    } finally {
+      changePrincipalOnRead.mock.restore();
+      syncBuiltinESMExports();
+      git(
+        fixture,
+        "config",
+        "--local",
+        "user.email",
+        "fixture@example.invalid",
+      );
+    }
     const change = await requestRaw(handle.baseUrl, "/change?id=CHG-000010");
     assert.equal(change.status, 200);
     assert.match(change.body.toString("utf8"), /data-workbench-react-root/u);
@@ -1511,7 +1635,6 @@ Topicの参照を確認する。
     assert.equal(referenced.status, 409);
     const blocked = JSON.parse(referenced.body.toString("utf8"));
     assert.equal(blocked.details.reason, "record_relations_require_resolution");
-    assert.equal(blocked.details.filesystemEffectCount, 0);
     await check(`${documentedPath}/{topicId}`, "delete", 409, blocked);
     assert.equal(
       (await writeRecord(`${meetings}/MTG-000042`, "DELETE")).status,
@@ -1609,8 +1732,7 @@ Topicの参照を確認する。
         );
       }
     } finally {
-      await rm(fixture, { recursive: true, force: true });
-      await assert.rejects(lstat(fixture), { code: "ENOENT" });
+      area.cleanup();
     }
   }
 });
@@ -1628,9 +1750,8 @@ Topicの参照を確認する。
  * @boundary CPR-IT-010=Direct Boundary: workbench Test Source→対象契約
  */
 test("WorkbenchからMeeting Outcomeを処置してCloseする", async () => {
-  const testRoot = path.join(repositoryRoot, ".crdd", "tests");
-  await mkdir(testRoot, { recursive: true });
-  const fixture = await mkdtemp(path.join(testRoot, "workbench-meeting-"));
+  const area = createRepositoryTestDirectory("workbench-meeting-");
+  const fixture = area.path;
   let handle: Awaited<ReturnType<typeof startWorkbench>> | null = null;
   const meeting = `# Workbench Meeting\n\n成果物種別: Meeting\nMeeting ID: \`MTG-000042\`\nProject ID: \`qual-lab.crdd\`\n状態: \`recorded\`\n開催日時: \`2026-09-27 10:00 JST\`\n改訂: \`1\`\n維持責任者: \`PM\`\n\n## 1. 目的と要約\n\n### 結論\n\nWorkbench Outcome処置を確認する。\n\n## 4. Outcome\n\n| Local ID | 種別 | 内容 | 状態 | Owner | 期限／再評価契機 | 追跡先 |\n|---|---|---|---|---|---|---|\n| \`OUT-001\` | Action | 確認する | \`pending\` | PM | 次回 | \`N/A: 未移管\` |\n\n## 5. Actionと移管\n\n| Outcome | 処置 | 追跡先 | 完了条件 | 結果 |\n|---|---|---|---|---|\n| \`OUT-001\` | | | | |\n\n## 6. Close・訂正\n\n| 項目 | 内容 |\n|---|---|\n| Close判定 | \`OPEN: Outcome処置後に評価する\` |\n| 未処置Outcome | \`OUT-001\` |\n| 訂正元／訂正先 | \`N/A: 訂正ではない\` |\n| 残る影響 | |\n`;
   try {
@@ -1659,7 +1780,15 @@ test("WorkbenchからMeeting Outcomeを処置してCloseする", async () => {
       "utf8",
     );
     git(fixture, "init", "--initial-branch=main");
+    git(fixture, "config", "--local", "user.email", "fixture@example.invalid");
+    await copyRecordFixtureManifest(fixture);
+    await mkdir(path.join(fixture, "99_Roadmap"));
+    await copyFile(
+      path.join(repositoryRoot, "99_Roadmap", "01_Roadmap.md"),
+      path.join(fixture, "99_Roadmap", "01_Roadmap.md"),
+    );
     handle = await startWorkbench({
+      workbenchAssets: testWorkbenchAssets,
       workingDirectory: fixture,
       apiDocumentation: true,
     });
@@ -1673,10 +1802,10 @@ test("WorkbenchからMeeting Outcomeを処置してCloseする", async () => {
       spec.paths[
         "/api/repositories/{repositoryId}/meetings/{meetingId}/outcomes/{outcomeId}/treat"
       ]?.post;
-    await copyRecordFixtureManifest(fixture);
     const headers = {
       "Content-Type": "application/json",
       Origin: handle.baseUrl,
+      "x-crdd-action-token": initial.actionToken,
     };
     const create = await requestTransport(
       handle.baseUrl,
@@ -1751,161 +1880,253 @@ test("WorkbenchからMeeting Outcomeを処置してCloseする", async () => {
       "config",
       "repository-manifest.json",
     );
+    const manifest = await readFile(manifestPath, "utf8");
+    const base = handle.baseUrl;
+    const basePath = `/api/repositories/${initial.repositoryId}`;
+    const detailPath = `${meetings}/MTG-000042`;
+    const document = path.join(
+      fixture,
+      "23_Meetings",
+      "MTG-000042",
+      "meeting.md",
+    );
+    const currentBytes = await readFile(document);
+    const checkLocalAccess = async (
+      statuses: readonly number[],
+      writeStatus = 404,
+    ) => {
+      const routes = [
+        [`${basePath}/ai-history`, "crdd.list_ai_history", {}],
+        [
+          `${basePath}/milestones/current`,
+          "crdd.get_milestone",
+          { repositoryId: initial.repositoryId, milestoneId: "current" },
+        ],
+        [detailPath, "crdd.get_meeting", { id: "MTG-000042" }],
+        [meetings, "crdd.list_meetings", {}],
+      ] as const;
+      for (const [[route, name, args], status] of routes.map(
+        (entry, index) => [entry, statuses[index]] as const,
+      )) {
+        const reply = await requestRaw(base, route);
+        assert.equal(reply.status, status, route);
+        const mcp = await invokeMcpRequest(
+          {
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: {
+              name,
+              arguments: args,
+              _meta: {
+                "io.modelcontextprotocol/protocolVersion":
+                  MCP_COORDINATOR_PROTOCOL_VERSION,
+                "io.modelcontextprotocol/clientCapabilities": {},
+              },
+            },
+          },
+          {
+            workAttempts: { repository: { kind: "local", directory: fixture } },
+            aiHistory: {
+              repository: { scope: "local", repositoryRoot: fixture },
+            },
+            topicMeeting: (signal) =>
+              createLocalRecordOperations(fixture, undefined, signal),
+          },
+        );
+        assert.equal(mcp.error, undefined, name);
+        const result = mcp.result as
+          | { isError?: boolean; structuredContent?: unknown }
+          | undefined;
+        assert.ok(result, name);
+        assert.equal(result.isError === true, status !== 200, name);
+        if (status === 200) assert.ok(result.structuredContent, name);
+      }
+      if (statuses.at(-1) !== 200) {
+        const removed = await requestTransport(
+          base,
+          detailPath,
+          "DELETE",
+          undefined,
+          headers,
+        );
+        assert.equal(removed.status, writeStatus);
+        assert.deepEqual(JSON.parse(removed.body.toString("utf8")), {
+          error: "record_unavailable",
+        });
+        assert.deepEqual(await readFile(document), currentBytes);
+      }
+    };
+    await checkLocalAccess([200, 200, 200, 200]);
+    // 有効な文脈だけでは記録・活動・版を読む権限にならない。
     await rm(manifestPath);
-    const readOnly = await requestRaw(handle.baseUrl, `${meetings}/MTG-000042`);
-    assert.equal(readOnly.status, 200);
-    const readOnlyMeeting = JSON.parse(readOnly.body.toString("utf8"));
-    assert.deepEqual(readOnlyMeeting.record, meetingDetail.record);
-    assert.equal(readOnlyMeeting.writable, false);
-    const unavailableList = await requestRaw(handle.baseUrl, meetings);
-    assert.equal(unavailableList.status, 404);
+    await checkLocalAccess([404, 403, 404, 404]);
     await writeFile(manifestPath, "invalid", "utf8");
-    const blocked = await requestRaw(handle.baseUrl, `${meetings}/MTG-000042`);
-    assert.equal(blocked.status, 404);
+    await checkLocalAccess([503, 503, 404, 404], 503);
+    await writeFile(manifestPath, manifest, "utf8");
+    for (const email of ["", "not-an-email"]) {
+      git(fixture, "config", "--local", "user.email", email);
+      await checkLocalAccess([404, 403, 404, 404]);
+    }
+    git(fixture, "config", "--local", "user.email", "fixture@example.invalid");
+    await writeFile(
+      path.join(fixture, "PROJECT_CONTEXT.md"),
+      "invalid",
+      "utf8",
+    );
+    await checkLocalAccess([200, 200, 200, 200]);
   } finally {
     await handle?.close();
-    await rm(fixture, { recursive: true, force: true });
+    area.cleanup();
   }
 });
 
 /**
- * WorkbenchがCoordinatorの現在投影を独立した実行状況面へ表示することを検証する。
+ * 単体セッションと専用AI履歴APIの公開内容を区別する。
  *
- * @responsibility Objective／Task、判断待ち、Recoveryおよび次処置を未接続や空状態へ畳まない合否判定を所有する。
+ * @responsibility 実在する合成履歴が起動用セッションに混入せず、正しい対象の専用APIだけに出ることを確認する。
  * @trace ERB-IT-021
- * @precondition 決定論的なRuntime Activity Applicationを注入する。
- * @stimulus Workbench Shellを取得する。
- * @observation Runtime Activity Panelの状態、件数、判断および次処置を観測する。
- * @oracle 注入した現在投影だけが表示され、Project ContextからRuntime状態を推測しない。
- * @cleanup Workbench Handleを閉じる。
+ * @precondition 新品の試験Repositoryへ識別できる合成履歴の段を一件記録する。
+ * @stimulus セッションと、正しい対象・別対象の履歴URLを読む。
+ * @observation セッションの欄と、専用APIの件数・段のID・拒否結果。
+ * @oracle セッションには履歴がなく、同じ一件は正しい対象の専用APIだけに出る。
+ * @cleanup Serverの終了を確認したときだけ、試験Repositoryを清掃する。
  * @boundary ERB-IT-021=Direct Boundary: workbench Test Source→対象契約
  */
-test("Workbenchセッションは実行状態を含めず、専用活動APIが対象を確認する", async () => {
-  const handle = await startWorkbench({ workingDirectory: repositoryRoot });
+test("Workbenchセッションは実行状態を含めず、専用AI履歴APIが対象を確認する", async (t) => {
+  const fixture = createLocalWorkbenchFixture(t);
+  const repository = getRepository(fixture.directory);
+  assert.equal(repository.status, "completed");
+  const attemptId = "session-separation-fixture-attempt";
+  const startedAt = new Date().toISOString();
+  assert.equal(
+    storeFixtureAttempt(repository.capability, {
+      attemptId,
+      taskId: "session-separation-fixture-task",
+      startedAt,
+      end: { endedAt: startedAt, status: "completed" },
+      stages: [
+        {
+          role: "executor",
+          round: 0,
+          provider: "codex",
+          model: "fixture-model",
+          reasoningEffort: "medium",
+          startedAt,
+          end: { endedAt: startedAt, elapsedMs: 0, status: "completed" },
+        },
+      ],
+    }).status,
+    "completed",
+  );
+  fixture.beforeServerStart();
+  const handle = await startWorkbench({
+    workbenchAssets: testWorkbenchAssets,
+    workingDirectory: fixture.directory,
+  });
   try {
     const model = await requestSingleSession(handle.baseUrl);
-    assert.equal(Object.hasOwn(model, "executionActivity"), false);
+    assert.deepEqual(Object.keys(model).sort(), [
+      "actionToken",
+      "mode",
+      "recordActionsConfigured",
+      "repositoryActions",
+      "repositoryId",
+    ]);
+    assert.equal(JSON.stringify(model).includes(attemptId), false);
     const wrong = await requestRaw(
       handle.baseUrl,
-      "/api/repositories/nonexistent.fixture/activity",
+      "/api/repositories/nonexistent.fixture/ai-history",
     );
     assert.equal(wrong.status, 404);
     const activity = await requestRaw(
       handle.baseUrl,
-      `/api/repositories/${model.repositoryId}/activity`,
+      `/api/repositories/${model.repositoryId}/ai-history`,
     );
     assert.equal(activity.status, 200);
     const observed = JSON.parse(activity.body.toString("utf8"));
-    assert.equal(
-      observed.projectId,
-      (await requestRepositoryContext(handle.baseUrl, model.repositoryId))
-        .projectId,
-    );
-    assert.deepEqual(
-      observed.sources.map(
-        (source: { repositoryId: string }) => source.repositoryId,
-      ),
-      [model.repositoryId],
-    );
+    assert.equal(observed.repositoryId, model.repositoryId);
+    assert.equal(observed.stages.length, 1);
+    assert.equal(observed.stages[0]?.stageId, `${attemptId}.executor.0`);
+    assert.equal(observed.nextCursor, null);
   } finally {
     await handle.close();
+    fixture.confirmServerClosed();
   }
 });
 
 /**
- * Repository Event StoreをProject限定かつ継続読込で表示できることを検証する。
+ * AI履歴をリポジトリ単位で新しい順に継続読込できることを検証する。
  *
- * @responsibility Canonical Event Store、Project絞込み、新しい順、Cursorおよび重複なしの境界検証を所有する。
+ * @responsibility 実行履歴の日ごとFile、新しい順、続きの位置、詳細および別リポジトリの非開示を所有する。
  * @trace ERP-IT-001
- * @precondition 隔離Repositoryへ対象Project 2件と別Project 1件のEventを保存する。
- * @stimulus limit 1で最初と次のPageを観測する。
- * @observation Event順序、Continuation、Project Identityおよび二Page間重複を観測する。
- * @oracle 対象Projectだけを新しい順で返し、Cursor後に同じEventを再掲しない。
+ * @precondition 隔離Repositoryへ試行2件（一つは編集・レビューの2段）を保存する。
+ * @stimulus limit 1で最初と次のPage、および試行の詳細を観測する。
+ * @observation 段の順序、続きの位置、二Page間重複、詳細の段の順序を観測する。
+ * @oracle 新しい順で返し、続きの位置の後に同じ段を再掲せず、別リポジトリはnullとする。
  * @cleanup 隔離Repositoryを削除する。
  * @boundary ERP-IT-001=Direct Boundary: workbench Test Source→対象契約
  */
-test("WorkbenchはRepository EventをProject限定で継続読込する", async () => {
-  const testRoot = path.join(repositoryRoot, ".crdd", "tests");
-  await mkdir(testRoot, { recursive: true });
-  const fixture = await mkdtemp(
-    path.join(testRoot, "workbench-runtime-events-"),
-  );
+test("WorkbenchのAI履歴はリポジトリ単位で新しい順に継続読込する", async () => {
+  const area = createRepositoryTestDirectory("workbench-runtime-events-");
+  const fixture = area.path;
   try {
     execFileSync("git", ["init", "--quiet", fixture], { windowsHide: true });
+    git(fixture, "config", "--local", "user.email", "fixture@example.invalid");
     const verified = getRepository(fixture);
     assert.equal(verified.status, "completed");
     if (verified.status !== "completed") return;
-    /**
-     * event用の試験入力または観測処理を提供する。
-     *
-     * @responsibility event用の試験入力または観測処理を提供するの検証責務を所有する。
-     * @trace ERP-IT-001
-     * @precondition 対象契約を再現できる固定入力と依存を用意する。
-     * @stimulus eventの対象操作を実行する。
-     * @observation 返却値、状態、Effectおよび終了後条件を観測する。
-     * @oracle Test本文のassertionがSummaryの期待条件を満たす。
-     * @cleanup Test本文または登録済みhookが作成した一時資源、ListenerまたはProcessを清掃する。
-     * @boundary ERP-IT-001=Direct Boundary: workbench Test Source→対象契約
-     */
-    const event = (projectId: string, taskId: string, occurredAt: string) =>
-      ({
-        executionId: `execution-${projectId}-${taskId}`,
-        application: "CRDD",
-        operation: "task_attempt",
-        startedAt: occurredAt,
-        metadata: {
-          projectId,
-          milestoneId: "milestone-a",
-          objectiveId: "objective-a",
-          taskId,
-          attemptId: `attempt-${taskId}`,
-          operationId: "operation-a",
-        },
-        state: "closed",
-        completion: {
-          endedAt: occurredAt,
-          elapsedMs: {
-            state: "not_observed",
-            reason: "fixture_duration_not_observed",
-          },
-          outcome: {
-            status: "completed",
-            reason: "task_completed",
-          },
-          diagnostic: {
-            cleanupConfirmed: true,
-            manualRecoveryRequired: false,
-          },
-          retention: "standard",
-        },
-      }) satisfies Parameters<typeof storeFixtureExecution>[1];
+    const at = (offset: number) => new Date(Date.now() - offset).toISOString();
+    const stage = (role: "executor" | "reviewer", startedAt: string) => ({
+      role,
+      round: 0,
+      provider: role === "executor" ? "codex" : "claude",
+      model: `${role}-model`,
+      reasoningEffort: "medium",
+      startedAt,
+      end: {
+        endedAt: startedAt,
+        elapsedMs: 1200,
+        status: "completed" as const,
+      },
+    });
     assert.equal(
-      storeFixtureExecution(
-        verified.capability,
-        event(
-          "project-a",
-          "task-old",
-          new Date(Date.now() - 120000).toISOString(),
-        ),
-      ).status,
+      storeFixtureAttempt(verified.capability, {
+        attemptId: "attempt-old",
+        taskId: "task-old",
+        startedAt: at(180000),
+        end: { endedAt: at(150000), status: "completed" },
+        stages: [stage("executor", at(170000))],
+      }).status,
       "completed",
     );
     assert.equal(
-      storeFixtureExecution(
-        verified.capability,
-        event(
-          "project-a",
-          "task-new",
-          new Date(Date.now() - 60000).toISOString(),
-        ),
-      ).status,
-      "completed",
-    );
-    assert.equal(
-      storeFixtureExecution(
-        verified.capability,
-        event("project-b", "task-hidden", new Date().toISOString()),
-      ).status,
+      storeFixtureAttempt(verified.capability, {
+        attemptId: "attempt-new",
+        taskId: "task-new",
+        objectiveId: "objective-a",
+        startedAt: at(120000),
+        stages: [
+          stage("executor", at(110000)),
+          {
+            ...stage("reviewer", at(60000)),
+            end: {
+              endedAt: at(60000),
+              elapsedMs: 1200,
+              status: "completed",
+              usage: {
+                source: "claude_result_envelope",
+                inputTokens: 10,
+                outputTokens: 20,
+                cacheReadTokens: 30,
+                cacheWriteTokens: 40,
+                providerDurationMs: 2500,
+                costUsd: 0.12,
+              },
+            },
+          },
+        ],
+      }).status,
       "completed",
     );
     execFileSync(
@@ -1942,57 +2163,239 @@ test("WorkbenchはRepository EventをProject限定で継続読込する", async 
       }),
       "utf8",
     );
+    const signal = new AbortController().signal;
+    const source = { scope: "local", repositoryRoot: fixture } as const;
     const readActivity = (
-      page: { limit: number; cursor?: string },
+      query: { limit: number; cursor?: string },
       repositoryId = "repository.fixture",
-    ) =>
-      readExecutionActivity(
-        repositoryId,
-        page,
-        { scope: "local", repositoryRoot: fixture },
-        new AbortController().signal,
-      );
+    ) => readAiHistory(repositoryId, { kind: "list", query }, source, signal);
     const first = await readActivity({ limit: 1 });
-    assert.ok(first);
-    assert.equal(first.projectId, "project-a");
-    assert.deepEqual(first.sources, [{ repositoryId: "repository.fixture" }]);
-    assert.equal(first.eventState, "observed");
-    assert.equal(first.events[0]?.taskId, "task-new");
-    assert.ok(first.eventContinuation);
-    if (first.eventContinuation === null)
-      throw new Error("runtime_event_continuation_missing");
-    const second = await readActivity({
-      cursor: first.eventContinuation,
-      limit: 1,
+    assert.ok(first && "nextCursor" in first);
+    assert.equal(first.repositoryId, "repository.fixture");
+    assert.equal(first.stages[0]?.stageId, "attempt-new.reviewer.0");
+    assert.equal(first.stages[0]?.provider, "claude");
+    assert.equal(first.stages[0]?.elapsedMs, 1200);
+    // Provider報告の使用量は記録された値をそのまま返し、未観測はnullのまま返す。
+    assert.equal(first.stages[0]?.inputTokens, 10);
+    assert.equal(first.stages[0]?.outputTokens, 20);
+    assert.equal(first.stages[0]?.cacheReadTokens, 30);
+    assert.equal(first.stages[0]?.cacheWriteTokens, 40);
+    assert.equal(first.stages[0]?.providerDurationMs, 2500);
+    assert.deepEqual(first.stages[0]?.cost, {
+      amount: 0.12,
+      unit: "USD",
+      kind: "currency",
+      source: "reported",
     });
-    assert.ok(second);
-    assert.equal(second.events[0]?.taskId, "task-old");
-    assert.equal(second.eventContinuation, null);
-    assert.notEqual(second.events[0]?.eventId, first.events[0]?.eventId);
-    assert.doesNotMatch(JSON.stringify([first, second]), /task-hidden/u);
+    assert.ok(first.nextCursor);
+    const second = await readActivity({ cursor: first.nextCursor, limit: 2 });
+    assert.ok(second && "nextCursor" in second);
+    assert.deepEqual(
+      second.stages.map((entry) => entry.stageId),
+      ["attempt-new.executor.0", "attempt-old.executor.0"],
+    );
+    assert.equal(second.stages[0]?.inputTokens, null);
+    assert.equal(second.stages[0]?.cacheReadTokens, null);
+    assert.equal(second.stages[0]?.providerDurationMs, null);
+    assert.equal(second.stages[0]?.cost, null);
+    assert.equal(second.nextCursor, null);
+    const filtered = await readActivity({ limit: 5, role: "reviewer" } as {
+      limit: number;
+    });
+    assert.ok(filtered && "nextCursor" in filtered);
+    assert.deepEqual(
+      filtered.stages.map((entry) => entry.stageId),
+      ["attempt-new.reviewer.0"],
+    );
+    const detail = await readAiHistory(
+      "repository.fixture",
+      { kind: "read", attemptId: "attempt-new" },
+      source,
+      signal,
+    );
+    assert.ok(detail && "attemptId" in detail);
+    assert.equal(detail.status, "open");
+    assert.equal(detail.objectiveId, "objective-a");
+    // 詳細でも同じ段の使用量を返す。
+    assert.equal(detail.stages[1]?.cacheWriteTokens, 40);
+    assert.equal(detail.stages[1]?.providerDurationMs, 2500);
+    assert.deepEqual(
+      detail.stages.map((entry) => entry.role),
+      ["executor", "reviewer"],
+    );
+    assert.equal(
+      await readAiHistory(
+        "repository.fixture",
+        { kind: "read", attemptId: "attempt-missing" },
+        source,
+        signal,
+      ),
+      null,
+    );
     assert.equal(await readActivity({ limit: 1 }, "repository.other"), null);
     await assert.rejects(
-      readActivity({ limit: 1, cursor: "invalid" }),
-      /runtime_activity_cursor_invalid/u,
+      readActivity({ limit: 1, cursor: "invalid!" }),
+      /ai_history_query_invalid/u,
     );
-    await assert.rejects(
-      readActivity({
-        limit: 1,
-        cursor: Buffer.from(
-          JSON.stringify([
-            "2026-09-28T00:01:00.000Z",
-            first.events[0]?.eventId,
-          ]),
-        ).toString("base64url"),
-      }),
-      /runtime_activity_cursor_invalid/u,
+    const verificationTarget = {
+      attemptId: "attempt-usage",
+      taskId: "task-usage",
+    };
+    const verificationStages = [0, 1].flatMap((round) => {
+      const executor = stage("executor", at(50000 - round * 20000));
+      const reviewAt = at(40000 - round * 20000);
+      return [
+        {
+          ...executor,
+          round,
+          provider: "claude",
+          end: {
+            ...executor.end,
+            usage: {
+              source: "claude_result_envelope" as const,
+              outputTokens: 24 + round,
+            },
+          },
+        },
+        { ...stage("reviewer", reviewAt), round, provider: "codex" },
+      ];
+    });
+    assert.equal(
+      storeFixtureAttempt(verified.capability, {
+        ...verificationTarget,
+        startedAt: at(60000),
+        end: { endedAt: at(10000), status: "completed" },
+        stages: verificationStages,
+      }).status,
+      "completed",
+    );
+    const verificationDetail = await readAiHistory(
+      "repository.fixture",
+      { kind: "read", attemptId: verificationTarget.attemptId },
+      source,
+      signal,
+    );
+    assert.ok(verificationDetail && "attemptId" in verificationDetail);
+    const usage = projectWorkspaceTrialClaudeUsage(
+      verificationDetail,
+      verificationTarget,
+      [0, 1].flatMap((round) => [
+        { taskRole: "executor", provider: "claude", round },
+        { taskRole: "reviewer", provider: "codex", round },
+      ]),
+    );
+    assert.equal(usage.status, "reported");
+    assert.deepEqual(
+      usage.stages.map(({ role, round, outputTokens }) => ({
+        role,
+        round,
+        outputTokens,
+      })),
+      [
+        { role: "executor", round: 0, outputTokens: 24 },
+        { role: "executor", round: 1, outputTokens: 25 },
+      ],
     );
     assert.equal(
       fs.existsSync(path.join(fixture, ".crdd", "orchestrator")),
       false,
     );
   } finally {
-    await rm(fixture, { recursive: true, force: true });
+    area.cleanup();
+  }
+});
+
+/** @trace ERB-IT-021 */
+test("Git状態照会は四区分を公開仕様どおりに返し作業を変えない", async () => {
+  const fixture = createRepositoryTestDirectory("workbench-git-status-");
+  const root = fixture.path;
+  let safeToClean = true;
+  try {
+    git(root, "init", "--initial-branch=main", "--template=");
+    git(root, "config", "--local", "user.name", "CRDD Test");
+    git(root, "config", "--local", "user.email", "test@example.invalid");
+    const source = path.join(root, "working.txt");
+    const prepared = path.join(root, "prepared.txt");
+    await writeFile(source, "original\n");
+    await writeFile(prepared, "original\n");
+    await copyFile(
+      path.join(repositoryRoot, "PROJECT_CONTEXT.md"),
+      path.join(root, "PROJECT_CONTEXT.md"),
+    );
+    await copyRecordFixtureManifest(root);
+    await mkdir(path.join(root, ".git", "info"), { recursive: true });
+    await writeFile(path.join(root, ".git", "info", "exclude"), ".crdd/\n", {
+      flag: "a",
+    });
+    git(root, "add", "--", "working.txt", "prepared.txt", "PROJECT_CONTEXT.md");
+    git(
+      root,
+      "-c",
+      "core.hooksPath=.crdd-disabled-hooks",
+      "commit",
+      "-m",
+      "base",
+    );
+    await writeFile(source, "edited\n");
+    await writeFile(prepared, "edited\n");
+    git(root, "add", "--", "prepared.txt");
+    await writeFile(path.join(root, "unregistered.txt"), "new\n");
+    const before = git(root, "status", "--porcelain=v1");
+    safeToClean = false;
+    const handle = await startWorkbench({
+      workbenchAssets: testWorkbenchAssets,
+      workingDirectory: root,
+      apiDocumentation: true,
+    });
+    try {
+      const session = await requestSingleSession(handle.baseUrl);
+      const statusPath = `/api/repositories/${session.repositoryId}/workspaces/direct/status`;
+      const status = await requestResource<{
+        repositoryId: string;
+        workspaceId: string;
+        changeSet: Record<string, unknown>;
+      }>(handle.baseUrl, statusPath);
+      assert.equal(status.repositoryId, session.repositoryId);
+      assert.equal(status.workspaceId, "direct");
+      assert.deepEqual(status.changeSet, {
+        revisionChanges: [],
+        preparedChanges: ["prepared.txt"],
+        workingChanges: ["working.txt"],
+        unregisteredPaths: ["unregistered.txt"],
+      });
+      const openapi = await requestResource<RecordOpenApi>(
+        handle.baseUrl,
+        "/openapi.json",
+      );
+      const schema =
+        openapi.paths[
+          "/api/repositories/{repositoryId}/workspaces/{workspaceId}/status"
+        ]?.get?.responses[200]?.content["application/json"].schema;
+      assert.ok(schema);
+      await assertRecordSchema(schema, status);
+      const priorFormat = {
+        ...status,
+        changeSet: {
+          ...status.changeSet,
+          contract: "crdd-version-control/local-change-set/v1",
+          contractRevision: 1,
+        },
+      };
+      assert.notEqual(
+        (await fromJsonSchema(schema)["~standard"].validate(priorFormat))
+          .issues,
+        undefined,
+      );
+      const head = await requestRaw(handle.baseUrl, statusPath, "HEAD");
+      assert.equal(head.status, 200);
+      assert.equal(head.body.length, 0);
+      assert.equal(git(root, "status", "--porcelain=v1"), before);
+    } finally {
+      await handle.close();
+      safeToClean = true;
+    }
+  } finally {
+    if (safeToClean) fixture.cleanup();
   }
 });
 
@@ -2009,9 +2412,8 @@ test("WorkbenchはRepository EventをProject限定で継続読込する", async 
  * @boundary RCM-IT-005=Direct Boundary: workbench Test Source→対象契約
  */
 test("WorkbenchはRepository別AI設定と技術対応を分離して表示する", async () => {
-  const testRoot = path.join(repositoryRoot, ".crdd", "tests");
-  await mkdir(testRoot, { recursive: true });
-  const fixture = await mkdtemp(path.join(testRoot, "workbench-ai-profile-"));
+  const area = createRepositoryTestDirectory("workbench-ai-profile-");
+  const fixture = area.path;
   let handle: Awaited<ReturnType<typeof startWorkbench>> | null = null;
   try {
     await mkdir(path.join(fixture, "04_UI", "assets", "brand"), {
@@ -2051,17 +2453,47 @@ test("WorkbenchはRepository別AI設定と技術対応を分離して表示す�
       getModelCatalog().catalog,
     );
     assert.equal(saved.status, "saved");
-    handle = await startWorkbench({ workingDirectory: fixture });
+    handle = await startWorkbench({
+      workbenchAssets: testWorkbenchAssets,
+      workingDirectory: fixture,
+      apiDocumentation: true,
+    });
     const model = await requestSingleSession(handle.baseUrl);
     const policy = path.join(fixture, ".crdd", "config", "network-policy.json");
     await writeFile(
       policy,
-      JSON.stringify({ version: 1, allowedHosts: ["policy.example.invalid"] }),
+      JSON.stringify({ allowedHosts: ["policy.example.invalid"] }),
     );
     const selectionPath = `/api/repositories/${model.repositoryId}/ai-selection`;
     const selection = await requestResource<AiSelectionResourceResponse>(
       handle.baseUrl,
       selectionPath,
+    );
+    assert.deepEqual(selection.catalog, getModelCatalog());
+    assert.deepEqual(Object.keys(selection.catalog.catalog), ["models"]);
+    const openapi = await requestResource<RecordOpenApi>(
+      handle.baseUrl,
+      "/openapi.json",
+    );
+    const schema =
+      openapi.paths["/api/repositories/{repositoryId}/ai-selection"]?.get
+        ?.responses[200]?.content["application/json"].schema;
+    assert.ok(schema);
+    await assertRecordSchema(schema, selection);
+    const legacy = {
+      ...selection,
+      catalog: {
+        ...selection.catalog,
+        catalog: {
+          contract: "crdd/ai-model-catalog",
+          contractRevision: 1,
+          ...selection.catalog.catalog,
+        },
+      },
+    };
+    assert.notEqual(
+      (await fromJsonSchema(schema)["~standard"].validate(legacy)).issues,
+      undefined,
     );
     assert.deepEqual(selection.additionalHosts, ["policy.example.invalid"]);
     assert.equal(selection.canSave, true);
@@ -2084,15 +2516,14 @@ test("WorkbenchはRepository別AI設定と技術対応を分離して表示す�
     for (const config of [
       "{}",
       JSON.stringify({
-        version: 1,
         allowedHosts: [
           "policy.example.invalid",
           "https://fixture.invalid/path",
         ],
       }),
-      JSON.stringify({ version: 1, allowedHosts: ["fixture-private-text"] }),
-      JSON.stringify({ version: 1, allowedHosts: ["127.0.0.1"] }),
-      JSON.stringify({ version: 1, allowedHosts: ["0x7f.0x1"] }),
+      JSON.stringify({ allowedHosts: ["fixture-private-text"] }),
+      JSON.stringify({ allowedHosts: ["127.0.0.1"] }),
+      JSON.stringify({ allowedHosts: ["0x7f.0x1"] }),
     ]) {
       await writeFile(policy, config);
       const unavailable: AiSelectionResourceResponse = await requestResource(
@@ -2104,7 +2535,7 @@ test("WorkbenchはRepository別AI設定と技術対応を分離して表示す�
     }
   } finally {
     await handle?.close();
-    await rm(fixture, { recursive: true, force: true });
+    area.cleanup();
   }
 });
 
@@ -2120,10 +2551,9 @@ test("WorkbenchはRepository別AI設定と技術対応を分離して表示す�
  * @cleanup Workbench Handleと隔離Repositoryを削除する。
  * @boundary RCM-IT-005=Direct Boundary: workbench Test Source→対象契約
  */
-test("WorkbenchはRepository別AI設定をCAS保存し不明な出版を再送しない", async (context) => {
-  const testRoot = path.join(repositoryRoot, ".crdd", "tests");
-  await mkdir(testRoot, { recursive: true });
-  const fixture = await mkdtemp(path.join(testRoot, "workbench-ai-admin-"));
+test("WorkbenchはAI設定を本文だけで保存し、未確認の結果を再送しない", async (context) => {
+  const area = createRepositoryTestDirectory("workbench-ai-admin-");
+  const fixture = area.path;
   let handle: Awaited<ReturnType<typeof startWorkbench>> | null = null;
   try {
     await mkdir(path.join(fixture, "04_UI", "assets", "brand"), {
@@ -2151,7 +2581,11 @@ test("WorkbenchはRepository別AI設定をCAS保存し不明な出版を再送�
       "utf8",
     );
     git(fixture, "init", "--initial-branch=main");
-    handle = await startWorkbench({ workingDirectory: fixture });
+    git(fixture, "config", "--local", "user.email", "fixture@example.invalid");
+    handle = await startWorkbench({
+      workbenchAssets: testWorkbenchAssets,
+      workingDirectory: fixture,
+    });
 
     const initial = await requestSingleSession(handle.baseUrl);
     const input = { config: selectionConfig() };
@@ -2194,17 +2628,15 @@ test("WorkbenchはRepository別AI設定をCAS保存し不明な出版を再送�
         },
       );
     assert.equal((await put(input, "wrong")).status, 403);
-    assert.equal(
-      (
-        await put(
-          input,
-          initial.actionToken,
-          "/api/repositories/repository.foreign/ai-selection",
-        )
-      ).status,
-      400,
+    const foreign = await put(
+      input,
+      initial.actionToken,
+      "/api/repositories/repository.foreign/ai-selection",
     );
-    assert.equal((await requestRaw(baseUrl, "/api/ai-selection")).status, 404);
+    assert.equal(foreign.status, 404);
+    assert.deepEqual(JSON.parse(foreign.body.toString("utf8")), {
+      error: "resource_not_found",
+    });
     assert.equal(
       (await requestRaw(baseUrl, `${selectionPath}?unknown=1`)).status,
       400,
@@ -2234,6 +2666,10 @@ test("WorkbenchはRepository別AI設定をCAS保存し不明な出版を再送�
     const exclude = path.join(info, "exclude");
     const configDir = path.join(fixture, ".crdd", "config");
     assert.equal(fs.existsSync(configDir), false);
+    const excludeBefore = fs.readFileSync(exclude);
+    assert.equal((await put({ ...input, expectedIdentity: null })).status, 400);
+    assert.equal(fs.existsSync(configDir), false);
+    assert.deepEqual(fs.readFileSync(exclude), excludeBefore);
     fs.renameSync(info, `${info}.fixture`);
     try {
       const badSettings = JSON.parse(
@@ -2262,7 +2698,7 @@ test("WorkbenchはRepository別AI設定をCAS保存し不明な出版を再送�
     const recoveryReference = `repository-local-ignore.${createHash("sha256")
       .update(fs.realpathSync.native(fixture))
       .update("\0")
-      .update(".crdd/")
+      .update(".crdd/\0.crdd-tmp/")
       .digest("hex")}`;
     const ignoreLock = path.join(info, ".crdd-runtime-exclude.lock");
     const unlinkIgnore = fs.unlinkSync;
@@ -2303,6 +2739,7 @@ test("WorkbenchはRepository別AI設定をCAS保存し不明な出版を再送�
       });
       assert.equal(fs.existsSync(configDir), false);
       assert.equal(fs.existsSync(ignoreLock), true);
+      assert.deepEqual(fs.readFileSync(exclude), excludeBefore);
     } finally {
       failCleanup.mock.restore();
       failPublish.mock.restore();
@@ -2356,7 +2793,9 @@ test("WorkbenchはRepository別AI設定をCAS保存し不明な出版を再送�
       readProbe.mock.restore();
       publishProbe.mock.restore();
     }
-    assert.match(fs.readFileSync(exclude, "utf8"), /^\.crdd\/$/mu);
+    const publishedExclude = fs.readFileSync(exclude, "utf8");
+    assert.match(publishedExclude, /^\/\.crdd\/$/mu);
+    assert.match(publishedExclude, /^\/\.crdd-tmp\/$/mu);
     const area = path.dirname(configDir);
     const sentinel = path.join(area, "existing.txt");
     fs.mkdirSync(area);
@@ -2365,6 +2804,11 @@ test("WorkbenchはRepository別AI設定をCAS保存し不明な出版を再送�
     assert.equal(created.status, 200);
     const first = JSON.parse(created.body.toString("utf8"));
     assert.equal(first.status, "saved");
+    // 読戻し不明でも両行は同時に確定済み。再入場では除外Fileを書き直さない。
+    const registered = fs.readFileSync(exclude, "utf8");
+    assert.equal(registered, publishedExclude);
+    assert.equal(registered.match(/^\/\.crdd\/$/gmu)?.length, 1);
+    assert.equal(registered.match(/^\/\.crdd-tmp\/$/gmu)?.length, 1);
     assert.equal(fs.readFileSync(sentinel, "utf8"), "preserved");
     assert.deepEqual(fs.readdirSync(area).sort(), [
       "config",
@@ -2505,7 +2949,11 @@ test("WorkbenchはRepository別AI設定をCAS保存し不明な出版を再送�
       JSON.stringify({
         markdown: `# 試験用の表示更新\n\n成果物種別: Topic\nTopic ID: \`TOPIC-000099\`\nProject ID: \`${startupContext.projectId}\`\n状態: \`open\`\n改訂: \`1\`\n維持責任者: \`試験担当\`\n\n## 1. 現在の論点\n\n### 結論\n\n起動時の対象識別子を維持する。\n`,
       }),
-      { Origin: baseUrl, "Content-Type": "application/json" },
+      {
+        Origin: baseUrl,
+        "Content-Type": "application/json",
+        "x-crdd-action-token": initial.actionToken,
+      },
     );
     assert.equal(refreshTrigger.status, 201);
     assert.equal((await requestSingleSession(baseUrl)).repositoryId, startupId);
@@ -2524,7 +2972,10 @@ test("WorkbenchはRepository別AI設定をCAS保存し不明な出版を再送�
       initial.actionToken,
       `/api/repositories/${changedId}/ai-selection`,
     );
-    assert.equal(refused.status, 400);
+    assert.equal(refused.status, 404);
+    assert.deepEqual(JSON.parse(refused.body.toString("utf8")), {
+      error: "resource_not_found",
+    });
     assert.equal((await requestRaw(baseUrl, selectionPath)).status, 200);
     assert.equal(
       readRepositoryAiSelection(fixture, getModelCatalog().catalog).snapshot
@@ -2533,6 +2984,6 @@ test("WorkbenchはRepository別AI設定をCAS保存し不明な出版を再送�
     );
   } finally {
     await handle?.close();
-    await rm(fixture, { recursive: true, force: true });
+    area.cleanup();
   }
 });

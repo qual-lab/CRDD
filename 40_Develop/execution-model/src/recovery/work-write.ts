@@ -19,6 +19,7 @@ import {
   workFileIdentity,
 } from "../store/codec.ts";
 import {
+  executionStorageArea,
   executionStorageRoot,
   isWorkspaceId,
   isWorkUuid,
@@ -219,12 +220,12 @@ export type MemberCreationDigests = Readonly<{
 
 /** 所属先の排他を持つ書込みだけが、作成中の一件を観測・終了する。 */
 export function observeWorkMemberCreation(
-  store: Readonly<{ lockDirectory: string; binding: string }>,
+  store: Readonly<{ repositoryRoot: string; binding: string }>,
   objectiveId: string,
   canWrite: () => boolean,
 ) {
   if (!isWorkUuid(objectiveId)) throw Error("member_creation_unconfirmed");
-  const area = path.join(path.dirname(store.lockDirectory), "recovery");
+  const area = executionStorageArea(store.repositoryRoot, "recovery");
   if (absent(area)) return null;
   const directory = recoveryDirectoryIdentity(area);
   const owner = `+o-${objectiveId}+member.`;

@@ -23,7 +23,7 @@ import {
   workTopologyLock,
 } from "../store/lock.ts";
 import {
-  isWorkCutoverUnconfirmed,
+  isWorkStorageUnconfirmed,
   type observePreparedWorkStore,
   observeWorkPreparationDirectories,
   observeWorkRecords,
@@ -149,7 +149,7 @@ export function deleteAuthorizedWorkDefinition(
       const initial = kind === "task" ? deletionRecordStatus(file) : null;
       const objectiveId =
         initial === "present"
-          ? loadTask(file, id).task.objectiveId
+          ? loadTask(file, id, store).task.objectiveId
           : initial === "missing"
             ? findIndexedTaskOwner(store, id)
             : null;
@@ -242,7 +242,7 @@ export function updateAuthorizedWorkDefinition(
       const initial = existingRecordStatus(file);
       const objectiveId =
         kind === "task" && initial === "present"
-          ? loadTask(file, id).task.objectiveId
+          ? loadTask(file, id, store).task.objectiveId
           : null;
       const names =
         objectiveId === null
@@ -306,7 +306,7 @@ export function readAuthorizedWorkDefinition(
     let value: WorkDefinitionContent;
     let task: WorkTaskRecord | undefined;
     if (kind === "task") {
-      task = loadTask(file, id).task;
+      task = loadTask(file, id, store).task;
       value = Object.freeze({
         kind,
         id,
@@ -379,7 +379,7 @@ export function createAuthorizedWorkDefinition(
     return { status: "blocked", reason: "not_authorized" } as const;
   if (!permitted)
     return { status: "blocked", reason: "definition_not_permitted" } as const;
-  if (!store && isWorkCutoverUnconfirmed(repository.repositoryRoot))
+  if (!store && isWorkStorageUnconfirmed(repository.repositoryRoot))
     return { status: "unconfirmed" } as const;
   if (!store && initialDirectories && typeof prepareDirectory === "function") {
     const preparation = prepareBoundWorkStorage(

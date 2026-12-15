@@ -6,7 +6,7 @@
 
 ## 対象
 
-- 対象変更: [CHG-000062](../../90_Release/Changes/CHG-000062_Execution_Intelligence.md)
+- 対象変更: [旧参照][CHG-000062](../../90_Release/Changes/CHG-000062_Execution_Intelligence.md)
 - 独立再レビュー済みの固定改訂版: `3aea329d44cd39764b6997b1706111e2f53e4295`
 - 固定Tree: `3a937f7c7a5581efda6915085fd70d9de8ec418d`
 - 是正前の固定改訂版: `8b3ee1914d06411238b2a7440ed12d63f1cd7e32`
@@ -42,7 +42,7 @@
 
 ## 文書配置の確認
 
-`40_Develop`配下の`README.md`は0件である。実行知の反復可能な利用・開発確認手順は[実行知の利用・開発確認手順](../../19_Workflows/03_Execution_Intelligence.md)、設計は[実行知のアーキテクチャ](../../06_Architecture/execution-intelligence/01_Architecture.md)、検証項目は[検証設計](../03_Verification_Design.md#execution-intelligence-verification)へ分離した。Checker回帰試験は、将来`40_Develop`配下へ`README.md`が再作成された場合に拒否する。
+`40_Develop`配下の`README.md`は0件である。実行知の反復可能な利用・開発確認手順は[旧参照][実行知の利用・開発確認手順](../../19_Workflows/03_Execution_Intelligence.md)、設計は[旧参照][実行知のアーキテクチャ](../../06_Architecture/execution-intelligence/01_Architecture.md)、検証項目は[旧参照][検証設計](../03_Verification_Design.md#execution-intelligence-verification)へ分離した。Checker回帰試験は、将来`40_Develop`配下へ`README.md`が再作成された場合に拒否する。
 
 ## 未評価範囲と残存リスク
 

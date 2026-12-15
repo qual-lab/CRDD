@@ -15,6 +15,8 @@ import {
   loadObjective,
   type ObjectiveCoordination,
 } from "../objective/record.ts";
+import type { WorkRequester } from "../attempt/types.ts";
+import { captureWorkRequester } from "../attempt/validation.ts";
 import { observeAttemptWriteRecovery } from "../recovery/work-write.ts";
 import {
   bindWorkRecordAccess,
@@ -41,7 +43,10 @@ import {
   withWorkScope,
   workOwnerLockName,
 } from "../store/lock.ts";
-import { observeWorkRecords } from "../store/observation.ts";
+import {
+  isWorkRecordFileName,
+  observeWorkRecords,
+} from "../store/observation.ts";
 import {
   blocked,
   done,
@@ -73,6 +78,7 @@ type DecisionDetails = Readonly<{
   target: Target;
   basis: AttemptPair;
   question: string;
+  /** 判断を求めた本人の記録。回答・適用・閉鎖の可否の照合には使わない（書込み権限者なら誰でもよい）。 */
   respondentPrincipalId: string;
   requestedAt: string;
   continuation: ContinuationBasis | null;
@@ -94,12 +100,14 @@ export type WorkDecision = DecisionDetails &
         status: "applying";
         answer: DecisionAnswer;
         applicationId: string;
+        appliedBy?: WorkRequester;
       }>
     | Readonly<{
         status: "applied";
         answer: DecisionAnswer;
         applicationId: string;
         appliedAt: string;
+        appliedBy?: WorkRequester;
       }>
     | Readonly<{
         status: "closed";
@@ -108,6 +116,7 @@ export type WorkDecision = DecisionDetails &
         closedAt: string;
         applicationId?: string;
         appliedAt?: string;
+        appliedBy?: WorkRequester;
       }>
   );
 type DecisionPublication = { decisionId?: string; applicationId?: string };
@@ -432,7 +441,7 @@ function writePausedReviewDecision(
     const taskFile = store.taskFile(taskId);
     if (!absent(`${taskFile}.pending`)) return unavailable;
     if (absent(taskFile)) return noBasis;
-    const owner = loadTask(taskFile, taskId).task.objectiveId;
+    const owner = loadTask(taskFile, taskId, store).task.objectiveId;
     // 実行枠の残存・観測不能があれば、十分な資源回収が確認されるまで公開しない。
     const outer = withWorkScope(
       store,
@@ -447,13 +456,12 @@ function writePausedReviewDecision(
               cancelUnpublishedWorkMember(store, owner, check);
             if (!check() || !absent(`${taskFile}.pending`) || absent(taskFile))
               return unavailable;
-            const { task } = loadTask(taskFile, taskId);
+            const { task } = loadTask(taskFile, taskId, store);
             const attempt = task.attempts.find(({ id }) => id === attemptId);
             const wait = attempt?.reviewWait;
             if (
               task.objectiveId !== owner ||
               !wait ||
-              wait.respondentPrincipalId !== authority.principalId ||
               attempt.state !== "paused" ||
               attempt.workspaceId !== workspaceId ||
               attempt.launchGeneration !== launchGeneration
@@ -635,7 +643,32 @@ function readDecision(file: string, id: string, check: () => boolean) {
   return decision && { decision, bytes: saved.bytes };
 }
 
-function decodeDecision(raw: unknown, id: string) {
+/**
+ * 適用者（appliedBy）は適用を始めた版から付く任意の項目として先に取り出し、残りを従来の項目集合で読む。
+ * 適用中・適用済み・適用後の閉鎖以外に付いていれば不正とする。
+ */
+function decodeDecision(raw: unknown, id: string): WorkDecision | undefined {
+  if (
+    typeof raw !== "object" ||
+    raw === null ||
+    Array.isArray(raw) ||
+    !Object.hasOwn(raw, "appliedBy")
+  )
+    return decodeDecisionFields(raw, id);
+  const { appliedBy: rawApplier, ...rest } = raw as Record<string, unknown>;
+  const appliedBy = captureWorkRequester(rawApplier);
+  const decision = decodeDecisionFields(rest, id);
+  if (
+    !appliedBy ||
+    !decision ||
+    !("applicationId" in decision) ||
+    decision.applicationId === undefined
+  )
+    return undefined;
+  return { ...decision, appliedBy } as WorkDecision;
+}
+
+function decodeDecisionFields(raw: unknown, id: string) {
   const closedAfterApply = snapshotStateRecord(raw, closedAfterApplyFields);
   const closed = closedAfterApply ?? snapshotStateRecord(raw, closedFields);
   const applied = snapshotStateRecord(raw, appliedFields);
@@ -791,6 +824,8 @@ function* readScopedDecisions(
 ) {
   const ids = new Set<string>();
   for (const name of fs.readdirSync(store.directory)) {
+    // 記録の名前に当たらない項目（空の印等）は判断の記録ではない。
+    if (!isWorkRecordFileName(name)) continue;
     const match = /^(.+)\.json(?:\.pending)?$/u.exec(name);
     if (!match?.[1] || !uuid.test(match[1]))
       throw Error("work_decision_unconfirmed");
@@ -845,7 +880,7 @@ export function registerAuthorizedWorkDecision(
   permitsText: (text: string) => boolean,
 ) {
   const authority = observeWorkDefinitionRepository(access);
-  if (!authority || !isPrincipalId(authority.principalId))
+  if (!authority)
     return { status: "blocked", reason: "not_authorized" } as const;
   const record = snapshotStateRecord(input, requestFields);
   const decision = record && captureRequest(record);
@@ -870,7 +905,7 @@ export function registerAuthorizedWorkDecision(
       target.kind === "task" &&
       absent(`${taskFile}.pending`) &&
       !absent(taskFile)
-        ? loadTask(taskFile, basis.taskId).task
+        ? loadTask(taskFile, basis.taskId, store).task
         : null;
     const waiting = savedTask?.attempts.find(
       ({ id }) => id === basis.attemptId,
@@ -920,7 +955,7 @@ export function registerAuthorizedWorkDecision(
       } else {
         if (!absent(`${taskFile}.pending`)) return unavailable;
         if (absent(taskFile)) return done({ status: "missing" } as const);
-        const { task } = loadTask(taskFile, target.id);
+        const { task } = loadTask(taskFile, target.id, store);
         if (task.objectiveId !== owner) return unavailable;
         if (
           task.attempts.some(
@@ -1060,8 +1095,12 @@ type DecisionMutation =
       permitsText: (text: string) => boolean;
     }>
   | Readonly<{ kind: "close"; reason: string }>
-  | Readonly<{ kind: "apply_acceptance" }>
-  | Readonly<{ kind: "prepare_continuation"; canQueueResume: boolean }>
+  | Readonly<{ kind: "apply_acceptance"; applier: WorkRequester }>
+  | Readonly<{
+      kind: "prepare_continuation";
+      canQueueResume: boolean;
+      applier: WorkRequester;
+    }>
   | Readonly<{
       kind: "complete_continuation";
       expected: Extract<WorkDecision, { status: "applying" }>;
@@ -1114,7 +1153,11 @@ function matchesReviewResume(
   );
 }
 
-/** 実行引渡しロック内で、この回答者に適用済みの一件だけを観測する。 */
+/**
+ * 実行引渡しロック内で、適用済みの一件だけを観測する。
+ * principalIdは試行の現在の開始者（適用時に適用者へ置き換えたもの）で、判断の適用者と一致する必要がある。
+ * 判断を求めた本人（respondentPrincipalId）とは照合しない。
+ */
 export function hasAppliedWorkReviewResume(
   root: string,
   binding: string,
@@ -1134,7 +1177,7 @@ export function hasAppliedWorkReviewResume(
     (decision.status === "applied" ||
       (decision.status === "closed" && decision.appliedAt !== undefined)) &&
     decision.applicationId === decisionId &&
-    decision.respondentPrincipalId === principalId &&
+    decision.appliedBy?.principalId === principalId &&
     decision.basis.attemptId === attemptId &&
     isReviewResumeDecision(decision) &&
     matchesReviewResume(task, decision) &&
@@ -1170,7 +1213,7 @@ function readDecisionMutationBase(
   file: string,
   id: string,
   check: () => boolean,
-  change: DecisionMutation,
+  change: Readonly<{ kind: DecisionMutation["kind"] }>,
 ) {
   const settled = readDecision(file, id, check);
   if (settled !== undefined) return settled && { ...settled, pending: false };
@@ -1201,9 +1244,11 @@ function updateDecision(
   ) => void,
   scope?: BoundDecisionStore &
     Partial<Pick<ContinuationStore, "bindWorkspace" | "workspaceIsCurrent">>,
+  observed?: WorkRecordAuthority,
 ) {
-  const authority = scope?.authority ?? observeWorkDefinitionRepository(access);
-  if (!authority || !isPrincipalId(authority.principalId))
+  const authority =
+    scope?.authority ?? observed ?? observeWorkDefinitionRepository(access);
+  if (!authority)
     return { status: "blocked", reason: "not_authorized" } as const;
   if (!isWorkDecisionId(id))
     return { status: "blocked", reason: "invalid_input" } as const;
@@ -1232,11 +1277,8 @@ function updateDecision(
     const file = store.file(id);
     const initial = readDecisionMutationBase(file, id, current, change);
     if (initial === undefined || !current()) return unavailable;
-    if (
-      !initial ||
-      initial.decision.respondentPrincipalId !== authority.principalId
-    )
-      return missing;
+    // 回答・適用・閉鎖は、判断を求めた本人に限らずリポジトリの書込み権限者が行える（D-R7）。
+    if (!initial) return missing;
     if (initial.decision.status === "closed") {
       if (
         change.kind !== "close" ||
@@ -1253,7 +1295,7 @@ function updateDecision(
     const taskFile = store.taskFile(target.id);
     const owner =
       target.kind === "task"
-        ? loadTask(taskFile, target.id).task.objectiveId
+        ? loadTask(taskFile, target.id, store).task.objectiveId
         : null;
     const lock =
       target.kind === "task"
@@ -1266,12 +1308,23 @@ function updateDecision(
       if (!saved || !sameTarget(saved.decision.target, target))
         return unavailable;
       const { decision } = saved;
-      if (decision.respondentPrincipalId !== authority.principalId)
-        return done(missing);
+      // 再開を引き受けられないときは、別の作成中断も片付けない。適用途中は元の照合を維持する。
+      const resumeWithoutDispatcher =
+        change.kind === "prepare_continuation" &&
+        !change.canQueueResume &&
+        decision.kind === "continuation" &&
+        !!decision.continuation &&
+        (decision.status === "answered" ||
+          decision.status === "applying" ||
+          decision.status === "applied") &&
+        decision.answer.selectedOption === "resume";
+      const newResumeWithoutDispatcher =
+        resumeWithoutDispatcher && decision.status === "answered";
       const objectiveId = target.kind === "objective" ? target.id : owner;
-      if (objectiveId !== null)
+      if (!resumeWithoutDispatcher && objectiveId !== null)
         cancelUnpublishedWorkMember(store, objectiveId, check);
       if (
+        !newResumeWithoutDispatcher &&
         change.kind === "prepare_continuation" &&
         scope?.bindWorkspace &&
         decision.kind === "continuation" &&
@@ -1283,7 +1336,10 @@ function updateDecision(
           (decision.status === "applied" &&
             change.canQueueResume &&
             isReviewResumeDecision(decision) &&
-            matchesReviewResume(loadTask(taskFile, target.id).task, decision)))
+            matchesReviewResume(
+              loadTask(taskFile, target.id, store).task,
+              decision,
+            )))
       ) {
         if (decision.status !== "answered") {
           publication.decisionId = decision.id;
@@ -1298,6 +1354,8 @@ function updateDecision(
         if (!check()) return unavailable;
         if (!permitted) return contentNotPermitted;
       }
+      if (newResumeWithoutDispatcher)
+        return blocked("attempt_dispatch_unavailable");
       if (decision.status === "closed")
         return change.kind === "close" && change.reason === decision.closeReason
           ? done({ status: "saved", decision } as const)
@@ -1315,11 +1373,11 @@ function updateDecision(
             (absent(`${taskFile}.pending`) &&
               (isReviewStopDecision(decision)
                 ? readReviewStopTime(
-                    loadTask(taskFile, target.id).task,
+                    loadTask(taskFile, target.id, store).task,
                     decision,
                   )
                 : matchesReviewResume(
-                    loadTask(taskFile, target.id).task,
+                    loadTask(taskFile, target.id, store).task,
                     decision,
                   ))))
         )
@@ -1341,8 +1399,10 @@ function updateDecision(
           isReviewStopDecision(decision) &&
           (decision.applicationId !== id ||
             !absent(`${taskFile}.pending`) ||
-            readReviewStopTime(loadTask(taskFile, target.id).task, decision) !==
-              decision.appliedAt)
+            readReviewStopTime(
+              loadTask(taskFile, target.id, store).task,
+              decision,
+            ) !== decision.appliedAt)
         )
           return unavailable;
         return done({ status: "saved", decision } as const);
@@ -1352,7 +1412,7 @@ function updateDecision(
         null;
       if (target.kind === "task") {
         if (!absent(`${taskFile}.pending`)) return unavailable;
-        task = loadTask(taskFile, target.id).task;
+        task = loadTask(taskFile, target.id, store).task;
         if (task.objectiveId !== owner) return unavailable;
         const reviewWait = task.attempts.find(
           ({ id }) => id === decision.basis.attemptId,
@@ -1424,6 +1484,7 @@ function updateDecision(
           status: "applied",
           applicationId: randomUUID(),
           appliedAt: new Date().toISOString(),
+          appliedBy: change.applier,
         };
       } else if (change.kind === "prepare_continuation") {
         const basis = decision.continuation;
@@ -1434,18 +1495,15 @@ function updateDecision(
           !basis
         )
           return invalidBasis;
-        if (
-          decision.answer.selectedOption === "resume" &&
-          !change.canQueueResume
-        )
-          return blocked("attempt_dispatch_unavailable");
         const current =
           task && readPausedContinuation(store, task, decision.basis.attemptId);
         if (!current || !sameContinuation(basis, current)) return invalidBasis;
+        // 適用者を記録する。試行の開始者はこの適用者へ置き換える（再入場でも同じ適用者を使う）。
         next = {
           ...decision,
           status: "applying",
           applicationId: basis.reviewLimit ? id : randomUUID(),
+          appliedBy: change.applier,
         };
       } else if (change.kind === "complete_continuation") {
         // 内部完了は、内容検査と送達に使った同じ版だけを受け取る。
@@ -1482,7 +1540,11 @@ function updateDecision(
                 : new Date().toISOString()),
           };
         else {
-          const { applicationId: _applicationId, ...details } = decision;
+          const {
+            applicationId: _applicationId,
+            appliedBy: _appliedBy,
+            ...details
+          } = decision;
           next = { ...details, status: "answered" };
         }
       } else if (change.kind === "answer") {
@@ -1565,6 +1627,7 @@ export function prepareContinuationDecisionApplication(
   scope: ContinuationStore,
   id: unknown,
   permitsDecision: (decision: WorkDecision) => boolean,
+  applier: WorkRequester,
   canQueueResume = true,
   preserveReviewLock?: (
     reference: LockReference,
@@ -1574,7 +1637,7 @@ export function prepareContinuationDecisionApplication(
   return updateDecision(
     undefined,
     id,
-    { kind: "prepare_continuation", canQueueResume },
+    { kind: "prepare_continuation", canQueueResume, applier },
     permitsDecision,
     preserveReviewLock,
     scope,
@@ -1615,9 +1678,14 @@ export function answerAuthorizedWorkDecision(
   permitsText: (text: string) => boolean,
   permitsDecision: (decision: WorkDecision) => boolean,
 ) {
-  const answer =
-    snapshotStateRecord(input, answerWithEvidenceFields) ??
-    snapshotStateRecord(input, answerFields);
+  // 登録・回答・適用・取下げで、認可→入力→内容の許可の順に確かめる。
+  const authority = observeWorkDefinitionRepository(access);
+  if (!authority)
+    return { status: "blocked", reason: "not_authorized" } as const;
+  const answer = isWorkDecisionId(id)
+    ? (snapshotStateRecord(input, answerWithEvidenceFields) ??
+      snapshotStateRecord(input, answerFields))
+    : null;
   if (!answer) return { status: "blocked", reason: "invalid_input" } as const;
   if (typeof permitsText !== "function") return contentNotPermitted;
   return updateDecision(
@@ -1625,6 +1693,9 @@ export function answerAuthorizedWorkDecision(
     id,
     { kind: "answer", value: answer, permitsText },
     permitsDecision,
+    undefined,
+    undefined,
+    authority,
   );
 }
 
@@ -1633,11 +1704,12 @@ export function applyWorkAcceptanceDecision(
   scope: BoundDecisionStore,
   id: string,
   permitsDecision: (decision: WorkDecision) => boolean,
+  applier: WorkRequester,
 ) {
   const result = updateDecision(
     undefined,
     id,
-    { kind: "apply_acceptance" },
+    { kind: "apply_acceptance", applier },
     permitsDecision,
     undefined,
     scope,
@@ -1655,11 +1727,23 @@ export function closeAuthorizedWorkDecision(
   permitsText: (text: string) => boolean,
   permitsDecision: (decision: WorkDecision) => boolean,
 ) {
-  if (!decisionText(reason))
+  // 回答と同じく、認可を確かめる前に内容の許可を呼ばない。
+  const authority = observeWorkDefinitionRepository(access);
+  if (!authority)
+    return { status: "blocked", reason: "not_authorized" } as const;
+  if (!isWorkDecisionId(id) || !decisionText(reason))
     return { status: "blocked", reason: "invalid_input" } as const;
   if (typeof permitsText !== "function" || !permitsText(reason))
     return contentNotPermitted;
-  return updateDecision(access, id, { kind: "close", reason }, permitsDecision);
+  return updateDecision(
+    access,
+    id,
+    { kind: "close", reason },
+    permitsDecision,
+    undefined,
+    undefined,
+    authority,
+  );
 }
 
 export type WorkDecisionListQuery = Readonly<{
@@ -1669,7 +1753,7 @@ export type WorkDecisionListQuery = Readonly<{
   status?: WorkDecision["status"];
 }>;
 
-/** 先に本人・対象・状態で絞り込んでからページを区切る。 */
+/** 先に対象・状態で絞り込んでからページを区切る。 */
 export function listAuthorizedWorkDecisions(
   access: unknown,
   query: WorkDecisionListQuery,
@@ -1697,22 +1781,18 @@ export function listAuthorizedWorkDecisions(
   return withWorkRecordRead(authority, observeDecisionStore, (store) => {
     const result: WorkDecision[] = [];
     for (const name of fs.readdirSync(store.directory).sort()) {
-      if (name.endsWith(".json.pending")) continue;
+      if (!isWorkRecordFileName(name) || name.endsWith(".json.pending"))
+        continue;
       const id = name.slice(0, -5);
       if (!name.endsWith(".json") || !uuid.test(id)) return unavailable;
       if (cursor !== undefined && id <= cursor) continue;
       const { value } = readWorkRecord(store.file(id));
+      // 判断の照会はリポジトリの読取り権限者に開く（D-R7）。判断を求めた本人では絞らない。
       const identity = readDecisionIdentity(value, id);
-      if (
-        identity &&
-        (identity.respondentPrincipalId !== authority.principalId ||
-          (target && !sameTarget(target, identity.target)))
-      )
-        continue;
+      if (identity && target && !sameTarget(target, identity.target)) continue;
       const decision = decodeDecision(value, id);
       if (!decision) return unavailable;
       if (
-        decision.respondentPrincipalId !== authority.principalId ||
         (target && !sameTarget(target, decision.target)) ||
         (status && status !== decision.status)
       )
@@ -1770,46 +1850,6 @@ function readFinalAcceptance(
   return result;
 }
 
-/** 達成判定だけを返し、他の回答者の判断本文は公開しない。 @trace ARCH-000008 */
-export function readAuthorizedWorkObjectiveAcceptance(
-  access: unknown,
-  id: unknown,
-) {
-  const authority = observeWorkDefinitionRepository(access);
-  if (!authority)
-    return { status: "blocked", reason: "not_authorized" } as const;
-  if (!usableRecordId(id))
-    return { status: "blocked", reason: "invalid_input" } as const;
-  return withWorkRecordRead(
-    authority,
-    observeDecisionStore,
-    (store, current) => {
-      const scope = withWorkScope(store, scopeName("objective", id), (live) => {
-        const file = store.objectiveFile(id);
-        if (!live() || !current() || !absent(`${file}.pending`))
-          return unavailable;
-        if (absent(file)) return { status: "missing" } as const;
-        const { objective } = loadObjective(file, id);
-        const attainment =
-          objective.state === "ended"
-            ? (readFinalAcceptance(
-                store,
-                id,
-                objective.first,
-                objectiveDefinitionDigest(objective.definition),
-              ) ?? "pending")
-            : "pending";
-        return live() && current()
-          ? ({ status: "available", attainment } as const)
-          : unavailable;
-      });
-      return scope.status === "done" && scope.value.status === "returned"
-        ? scope.value.value
-        : unavailable;
-    },
-  );
-}
-
 /** 本文の表示は確定版だけを読み、適用・回復の判定では途中版も確認する。 */
 export function readAuthorizedWorkDecision(
   access: unknown,
@@ -1822,7 +1862,7 @@ export function readAuthorizedWorkDecision(
   if (!isWorkDecisionId(id))
     return { status: "blocked", reason: "invalid_input" } as const;
   return withWorkRecordRead(authority, observeDecisionStore, (store, current) =>
-    readDecisionView(store, current, authority.principalId, id, purpose),
+    readDecisionView(store, current, id, purpose),
   );
 }
 
@@ -1831,14 +1871,13 @@ export function readBoundDecisionForApplication(
   scope: BoundDecisionStore,
   id: string,
 ) {
-  const { decisions, authority } = scope;
+  const { decisions } = scope;
   const canDisclose = () => decisions.access.disclose() === "allowed";
   try {
     if (!canDisclose()) return unavailable;
     const result = readDecisionView(
       decisions.store,
       canDisclose,
-      authority.principalId,
       id,
       "application",
     );
@@ -1851,7 +1890,6 @@ export function readBoundDecisionForApplication(
 function readDecisionView(
   store: ReturnType<typeof observeDecisionStore>,
   current: () => boolean,
-  principalId: string,
   id: string,
   purpose: "display" | "application",
 ) {
@@ -1868,12 +1906,11 @@ function readDecisionView(
   } else {
     const settled = readDecisionMutationBase(file, id, current, {
       kind: "prepare_continuation",
-      canQueueResume: false,
     });
     if (settled === undefined) return unavailable;
     decision = settled?.decision ?? null;
   }
-  return decision && decision.respondentPrincipalId === principalId
+  return decision
     ? ({ status: "available", decision } as const)
     : ({ status: "missing" } as const);
 }
@@ -1890,7 +1927,7 @@ export function publishPausedWorkReviewDecision(
   permitsText: (text: string) => boolean,
 ) {
   const authority = observeWorkDefinitionRepository(access);
-  if (!authority || !isPrincipalId(authority.principalId))
+  if (!authority)
     return { status: "blocked", reason: "not_authorized" } as const;
   if (typeof permitsText !== "function") return contentNotPermitted;
   try {

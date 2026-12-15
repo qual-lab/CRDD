@@ -18,7 +18,7 @@ import { mapSemanticDomainIssueToDiagnostic } from "../../../src/report/semantic
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Semantic Domain IssueはChecker境界で明示変換し未知種別を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle ir.meaning.key-invalidが"06_Architecture/Details/sample.md"のsemantic-ir-key-invalid診断"row 4 has an invalid pilot Semantic Key"へ変換され、未知kindとrow欠落はそれぞれunknown_semantic_domain_issue・invalid_semantic_domain_issue_detailの例外で拒否される。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-016=Direct Boundary: semantic-coverage Test Source→対象契約
  */

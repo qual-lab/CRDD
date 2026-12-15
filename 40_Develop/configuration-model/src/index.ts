@@ -20,12 +20,8 @@ export type {
   AiSelectionSaveResult,
   AiSelectionSnapshot,
 } from "./ai-selection/types.ts";
+export { validateAiSelectionConfig } from "./ai-selection/validation.ts";
 export {
-  inspectAiSelectionChoice,
-  validateAiSelectionConfig,
-} from "./ai-selection/validation.ts";
-export {
-  EXTERNAL_SEND_POLICY_RELATIVE_PATH,
   REPOSITORY_MANIFEST_RELATIVE_PATH,
   readRepositoryManifest,
 } from "./manifest/crud.ts";

@@ -13,30 +13,28 @@ import fs from "node:fs";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { getRepository } from "@qual-lab/crdd-version-control";
+import { acquireProviderHomeLock } from "@qual-lab/crdd-executor";
 import { acquireLock } from "@qual-lab/crdd-lock";
 import {
   acquireHostOperationLock,
-  acquireProviderHomeLock,
-  isHostOperationRootAbsent,
+  observeHostOperationAbsence,
 } from "../../src/lifecycle/host.ts";
+import { getTestRepository } from "../support/git-repository.ts";
+import { testEnvironmentOf } from "../support/repository-environment.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
-function fixture(t: TestContext) {
-  const parent = fileURLToPath(
-    new URL("../../../../.crdd/tests/", import.meta.url),
-  );
-  fs.mkdirSync(parent, { recursive: true });
-  const root = fs.mkdtempSync(path.join(parent, "coordinator-wx-"));
-  t.after(() => {
-    assert.equal(fs.realpathSync.native(root), root);
-    assert.equal(path.dirname(root), path.resolve(parent));
-    fs.rmSync(root, { recursive: true });
-    assert.equal(fs.existsSync(root), false);
-  });
-  return root;
+/** 回復の保存で使う不存在観測が、専用Rootの明示不存在だけを肯定するかを返す。 */
+function isHostOperationRootAbsent(directory: string, operationId: string) {
+  return observeHostOperationAbsence(directory, operationId) !== null;
 }
 
-test("HomeはRepository横断で同一対象を排他し、Executorと同じRequestを使う", (t) => {
+function fixture(t: TestContext) {
+  const directory = createRepositoryTestDirectory("coordinator-wx-");
+  t.after(() => directory.cleanup());
+  return directory.path;
+}
+
+test("HomeはRepository横断で同一対象を排他し、既存の名前とIdentityを使う", (t) => {
   const directory = fixture(t),
     hash = randomBytes(32).toString("hex");
   const firstAcquisition = acquireProviderHomeLock(hash, directory);
@@ -70,11 +68,11 @@ test("HomeはRepository横断で同一対象を排他し、Executorと同じRequ
 });
 
 /** @trace ERB-IT-003 GraphごとにProcessが分かれても、同じProvider Homeは物理資源として排他する。 */
-test("別Node子は同じProvider Homeを取得できず、別Homeと解放後のHomeを取得できる", (t) => {
+test("Host Process: 別Node子は同じProvider Homeを取得できず、別Homeと解放後のHomeを取得できる", (t) => {
   const directory = fixture(t);
   const home = randomBytes(32).toString("hex");
   const independent = randomBytes(32).toString("hex");
-  const entry = new URL("../../src/lifecycle/host.ts", import.meta.url).href;
+  const entry = import.meta.resolve("@qual-lab/crdd-executor");
   const probe = (binding: string) =>
     JSON.parse(
       execFileSync(
@@ -123,12 +121,12 @@ function hostFixture(t: TestContext) {
   execFileSync("git", ["init", "--quiet", "--template=", root], {
     windowsHide: true,
   });
-  const repository = getRepository(root);
+  const repository = getTestRepository(root);
   assert.equal(repository.status, "completed");
   if (repository.status !== "completed")
     throw Error("fixture_repository_unavailable");
   const lockDirectory = path.join(root, ".crdd", "lock");
-  const hostDirectory = path.join(root, ".crdd", "coordinator", "OP-000001");
+  const hostDirectory = path.join(root, ".crdd-tmp", "tmp", "OP-000001");
   fs.mkdirSync(lockDirectory, { recursive: true });
   fs.mkdirSync(path.dirname(hostDirectory), { recursive: true });
   return {
@@ -142,7 +140,7 @@ function hostFixture(t: TestContext) {
 
 test("確定済みディレクトリのHost不存在はGitを読まず、観測不能を拒否する", (t) => {
   const root = fixture(t);
-  const host = path.join(root, ".crdd", "coordinator", "OP-000001");
+  const host = path.join(root, ".crdd-tmp", "tmp", "OP-000001");
   fs.mkdirSync(path.dirname(host), { recursive: true });
   const observe = fs.lstatSync;
   let unavailable = false;
@@ -186,22 +184,26 @@ test("Host世代は子Rootの外で保持し、子Root清掃後も元世代だ�
     "blocked",
   );
   assert.equal(
-    acquireHostOperationLock(capability, "invalid").status,
+    acquireHostOperationLock(testEnvironmentOf(capability), "invalid").status,
     "blocked",
   );
   assert.deepEqual(fs.readdirSync(lockDirectory), []);
-  const first = acquireHostOperationLock(capability, operationId);
+  const first = acquireHostOperationLock(
+    testEnvironmentOf(capability),
+    operationId,
+  );
   assert.equal(first.status, "acquired");
   if (first.status !== "acquired") return;
   assert.equal(
-    acquireHostOperationLock(capability, operationId).status,
+    acquireHostOperationLock(testEnvironmentOf(capability), operationId).status,
     "blocked",
   );
   fs.rmdirSync(hostDirectory);
   assert.equal(isHostOperationRootAbsent(root, operationId), true);
   const hostParent = path.dirname(hostDirectory);
   fs.rmdirSync(hostParent);
-  assert.equal(isHostOperationRootAbsent(root, operationId), false);
+  // 使い捨ての`.crdd-tmp/tmp`ごと消された場合も、一時領域の不存在として扱う。
+  assert.equal(isHostOperationRootAbsent(root, operationId), true);
   assert.equal(fs.existsSync(hostParent), false);
   fs.writeFileSync(hostParent, "not a directory");
   assert.equal(isHostOperationRootAbsent(root, operationId), false);
@@ -210,7 +212,7 @@ test("Host世代は子Rootの外で保持し、子Root清掃後も元世代だ�
   assert.equal(first.lock.release(), false);
 });
 
-test("Host世代のCrashはFileを残し、停止下の元実体処置まで再入場しない", {
+test("Host Process: Host世代のCrashはFileを残し、停止下の元実体処置まで再入場しない", {
   timeout: 15000,
 }, async (t) => {
   const { root, capability, operationId, lockDirectory } = hostFixture(t);
@@ -246,7 +248,7 @@ test("Host世代のCrashはFileを残し、停止下の元実体処置まで再�
   ]);
   assert.equal(ready[0].toString(), "READY\n");
   assert.equal(
-    acquireHostOperationLock(capability, operationId).status,
+    acquireHostOperationLock(testEnvironmentOf(capability), operationId).status,
     "blocked",
   );
   const names = fs.readdirSync(lockDirectory);
@@ -261,7 +263,7 @@ test("Host世代のCrashはFileを残し、停止下の元実体処置まで再�
   assert.equal(child.kill(), true);
   await closed;
   assert.equal(
-    acquireHostOperationLock(capability, operationId).status,
+    acquireHostOperationLock(testEnvironmentOf(capability), operationId).status,
     "blocked",
   );
   const current = fs.lstatSync(target, { bigint: true });
@@ -270,7 +272,10 @@ test("Host世代のCrashはFileを残し、停止下の元実体処置まで再�
   assert.deepEqual(fs.readFileSync(target), bytes);
   // この試験の全利用者をjoinし、同じFile・世代だけを明示回収する。
   fs.unlinkSync(target);
-  const next = acquireHostOperationLock(capability, operationId);
+  const next = acquireHostOperationLock(
+    testEnvironmentOf(capability),
+    operationId,
+  );
   assert.equal(next.status, "acquired");
   if (next.status === "acquired") assert.equal(next.lock.release(), true);
 });

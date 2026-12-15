@@ -4,15 +4,15 @@
  * @trace ARCH-000008
  * @boundary 定義更新や調停は行わず、所属Objectiveは記録の観測だけに使う。
  */
-import path from "node:path";
 import type { WorkAttempt } from "../attempt/types.ts";
 import { isAttempt } from "../attempt/validation.ts";
 import { loadObjective } from "../objective/record.ts";
 import { absent, readWorkRecord } from "../store/codec.ts";
 import {
-  normalizeRepositoryRelativePath,
   isWorkUuid,
+  normalizeRepositoryRelativePath,
 } from "../store/layout.ts";
+import type { WorkRecordLocations } from "../store/observation.ts";
 import {
   captureStringList,
   isWorkDefinitionText,
@@ -80,7 +80,7 @@ export function captureWorkTaskDefinition(
 export function loadTask(
   file: string,
   id: string,
-  includeDeleting = false,
+  owner: Pick<WorkRecordLocations, "objectiveFile"> | "include_deleting",
   captureIdentity?: (identity: string) => void,
 ) {
   let identity: string | undefined;
@@ -112,8 +112,15 @@ export function loadTask(
     definition,
     attempts: record.attempts,
   };
-  if (!includeDeleting && taskOwnerIsDeleting(file, task.objectiveId))
-    throw Error("work_objective_deletion_pending");
+  if (owner !== "include_deleting" && task.objectiveId !== null) {
+    const objective = owner.objectiveFile(task.objectiveId);
+    if (
+      !absent(objective) &&
+      loadObjective(objective, task.objectiveId, true).objective.deleting !==
+        undefined
+    )
+      throw Error("work_objective_deletion_pending");
+  }
   return { bytes, identity, task };
 }
 
@@ -126,22 +133,6 @@ export function isIncompleteTaskAttempt(attempt: WorkAttempt) {
   return (
     attempt.state !== "terminal" ||
     attempt.interruption?.phase === "release_ready"
-  );
-}
-
-export function taskOwnerIsDeleting(
-  taskFile: string,
-  objectiveId: string | null,
-) {
-  if (objectiveId === null) return false;
-  const owner = path.join(
-    path.dirname(path.dirname(taskFile)),
-    "objectives",
-    `${objectiveId}.json`,
-  );
-  return (
-    !absent(owner) &&
-    loadObjective(owner, objectiveId, true).objective.deleting !== undefined
   );
 }
 

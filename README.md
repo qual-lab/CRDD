@@ -1,5 +1,7 @@
 # CRDD
 
+Last Updated: 2026-12-15
+
 **Context Repository-Driven Development**
 
 ```text
@@ -47,19 +49,11 @@ Quality assurance is therefore not an activity that begins by running tests at t
 
 ### Coordinator Runtime and provider boundary
 
-For capabilities and limits, read the [behavior specification](05_SPEC/01_Behavior_Specification.md); for execution and recovery, use the [workflow](19_Workflows/01_Coordinator_Runtime.md). The [current quality status](07_Quality/01_Quality_Center.md) separates verified results from remaining work, and the [architecture](06_Architecture/01_Architecture.md) explains the implementation. An official release tag contains the signed manifest and exact native Runtime artifact under `template/tools/coordinator` in the same Git tree. This location is the tool distribution surface for adopting repositories; `40_Develop` owns source, builds, and tests, while `99_Roadmap` owns Work Lifecycle navigation and Change or Release aggregates with their evidence. A clone or submodule fixed to that tag can therefore verify and run the Runtime without downloading a separate package. The signed manifest, Git identity, and exact native artifact hash are required; Authenticode is an optional additional publisher defense rather than a separate installation prerequisite. An unsigned development branch, a modified checkout, or an earlier signed candidate cannot establish the release identity. Ordinary users do not need the release signing key or its passphrase.
+The [v0.22 candidate](05_SPEC/07_Current_Behavior_Reference.md) accepts Tasks and Objectives through CRDD Server (Workbench, REST, or MCP). The management CLI is for diagnosis, authentication, recovery, and maintenance. See the [Server startup instructions](19_Workflows/04_MCP_Server.md#公開入口) and [quality status](07_Quality/01_Quality_Center.md) for what has and has not been verified. A change to the candidate does not establish a release.
 
-Release identity and Runtime execution identity are separate. Documentation, CHG, roadmap, and quality-record changes update the release context but do not require Runtime re-signing or provider E2E when the machine-derived closed Runtime dependency set, security policies, and native artifact are unchanged. A change to that execution set changes the Runtime identity and requires re-signing plus the affected verification. This separation does not add another user approval.
+The Runtime delegates to the official Codex and Claude Code CLIs through their own subscription sessions and does not automatically fall back to metered API use. The project's [external information boundary](01_Principles.md#external-information-boundary) governs what may be sent. Authorized repository content may reach the provider; credentials and other secrets must stay out of prompts and readable projections. Client-side isolation does not establish the provider's retention or reuse practices.
 
-The release manifest can explicitly specify no expiry, so a verified distribution need not stop merely because time has elapsed. Signature, artifact identity, issue date, authorization, and compatibility checks still apply; this is not perpetual support. Initial consent and operation-specific expiry are separate and unchanged. See the [distribution validity contract](05_SPEC/07_Current_Behavior_Reference.md#正式配布物の有効期間).
-
-The Coordinator Runtime delegates work through the official Codex and Claude Code CLIs using their own Subscription OAuth sessions. CRDD does not extract those sessions for another API, and the standard profile does not automatically fall back to API keys, metered APIs, credit purchases, or paid plan changes.
-
-Before a provider receives content, CRDD limits the provider, purpose, information classification, repository and revision, projected context, authority, network destination, and executable identity. Those controls reduce unintended disclosure, substitution, privilege expansion, and effect. They do not control or independently verify retention, secondary use, or subprocessors inside the provider; after an authorized send, the provider's terms and account settings govern that boundary.
-
-Repository source is not copied into the task prompt. A provider reads only the authorized files projected from the verified repository and revision into its isolated workspace. Source code, including confidential source, may therefore still be sent to the authorized provider when the project's information boundary permits it. Passwords, private keys, session tokens, API keys, and other secret values are different: they must not be placed in a prompt or readable projection. The Runtime rejects recognized high-confidence secret forms and secret-bearing paths before provider execution, but does not claim complete secret discovery; projects must still keep secrets out of repositories and task text.
-
-The Local Personal profile uses one lightweight initial approval for the complete provider-processing boundary. The Runtime keeps exactly one active consent boundary for the selected local user and protected Runtime State, expires it after 180 days, and supports explicit revocation. Normal delegation reuses it without per-task confirmation; changing the policy, provider or account boundary, information class, purpose, selected user, protected state, or expiry requires approval again. The current task, repository revision, and projected paths remain operation-scoped checks and are not silently added to the persistent consent. Implementation and test results do not replace release verification or the project's authorization.
+For the published, signed v0.21.0 Runtime, use the [workflow for that revision](https://github.com/qual-lab/CRDD/blob/e9947d4f733c3c46b90ee9f78c70898d1920bae9/19_Workflows/01_Coordinator_Runtime.md). Its manifest may explicitly specify no expiry, which does not grant perpetual support or bypass verification. See the [v0.21.0 distribution validity contract](https://github.com/qual-lab/CRDD/blob/e9947d4f733c3c46b90ee9f78c70898d1920bae9/05_SPEC/07_Current_Behavior_Reference.md#正式配布物の有効期間).
 
 ### CRDD in plain language
 
@@ -261,7 +255,7 @@ Humans do not need to read every canonical document before starting. Read this s
 1. Read the [Overview orientation](00_Overview.md#1-quick-orientation) and identify the first problem or request to handle.
 2. Copy the base scaffold from [`template/`](template) into the target project, excluding the optional `template/80_Communication` capability folder. Install [`gitignore.template`](template/gitignore.template) as the project's root `.gitignore`, not as a second file. If `.gitignore` already exists, put its existing patterns in the user section and append the standard section after it. Copy the released CRDD standard documents for the adopted version into `00_CRDD/`, and keep that version identifiable.
 3. Only when Human scope selection says external communication applies, add `template/80_Communication` as the project-root `80_Communication`. Design Direction alone does not activate it.
-4. Only when Coordinator Runtime will send tasks to an external provider, use `template/.crdd/config/external-send-policy.example.json` to create `.crdd/config/external-send-policy.json`. The example is fail-closed with `enabled: false`. Before enabling it, the repository's Human decision authority must confirm and commit that repository's information classification, dedicated Provider Home session boundary, subscription family, the provider terms/settings boundaries that Runtime cannot verify and the provider's retention and deletion terms. Use revision 3; revision 2 is rejected. Do not copy CRDD's own `public` policy into another repository.
+4. When Coordinator Runtime will send tasks to an external provider, the repository's Human decision authority confirms the information classification, dedicated Provider Home session boundary, subscription family, the provider terms/settings boundaries that Runtime cannot verify and the provider's retention and deletion terms before requesting work. No repository-local external-send policy file is used (removed in v0.22). The old policy's `enabled: false` no longer blocks sending for the repository, and authorization for the current request controls whether sending is allowed. Sending is bounded by Server authorization, the fixed task definition, recognized-secret rejection, Docker isolation and `.crdd/config/network-policy.json`.
 5. Let the AI entry point load the canonical foundation set, the shared authorities required for the work (`10`–`19`), and only the applicable phase authorities (`21`–`29`). Read the [shared UI / Behavior Specification contract](24_UI_Behavior_Specification.md) before either parallel phase.
 6. Use the project-root [`AGENTS.md`](template/AGENTS.md) or [`CLAUDE.md`](template/CLAUDE.md) as the AI entry point. Connect the active scope, target revision, canonical context, authority, applicable phase, and stop conditions instead of copying phase rules into prompts.
 7. When a decision, constraint, learning, evidence, or finding is established or changed, evaluate and, when triggered, complete the [Triggered Propagation Check](53_Gap_Impact_Audit.md#43-mandatory-propagation-trigger-and-closure) before treating the result as complete.
@@ -477,21 +471,11 @@ Human Coding-less DevelopmentはNo-codeではない。コードはAIが生成す
 
 ### Coordinator RuntimeとProvider境界
 
-できることと制限は[振る舞い仕様](05_SPEC/01_Behavior_Specification.md)、実行・復旧は[作業手順](19_Workflows/01_Coordinator_Runtime.md)から確認できる。[品質の現在状態](07_Quality/01_Quality_Center.md)では確認済みの結果と残件を分け、内部の仕組みは[アーキテクチャ](06_Architecture/01_Architecture.md)へ集約する。公式Release tagのGit Treeには、署名manifestと単一の固定Native Runtime成果物を`template/tools/coordinator`配下へ同梱する。ここは採用Repository向けToolの配布面であり、Source・build・試験は`40_Develop`、Work Lifecycleの案内とChange／Release AggregateおよびEvidenceは`99_Roadmap`が所有する。そのtagへ固定したcloneまたはsubmoduleは、別packageを取得せずに署名と実体の一致を検証してRuntimeを利用できる。署名manifest、Git Identityおよび単一Native artifactのHashを必須とし、Authenticodeは別install前提ではなく追加のpublisher防御として扱う。未署名の開発branch、改変されたcheckoutまたは旧署名候補は、公式ReleaseのIdentityにならない。通常利用者にRelease署名鍵やパスフレーズは不要である。
+[v0.22候補](05_SPEC/07_Current_Behavior_Reference.md)では、TaskとObjectiveをCRDD ServerのWorkbench・REST・MCPから受け付ける。管理CLIの用途は診断・認証・回復・保守である。[Serverの起動手順](19_Workflows/04_MCP_Server.md#公開入口)と[品質の現在状態](07_Quality/01_Quality_Center.md)で、確認済みの結果と残件を区別する。候補への変更をリリースの確定とは扱わない。
 
-Release IdentityとRuntime実行Identityは分離する。文書、CHG、Roadmapまたは品質記録だけを変更しても、機械的に導出する閉じたRuntime依存集合、Security PolicyおよびNative成果物が不変なら、Runtimeの再署名と実Provider E2Eは不要である。実行集合が変わればRuntime実行Identityも変わり、再署名と影響範囲の検証が必要になる。この分離によって利用者の承認操作は増えない。
+実行は、公式のCodex／Claude Code CLIとそれぞれのサブスクリプションのセッションに委譲し、従量課金のAPIへ自動で切り替えない。送信できる情報はプロジェクトの[外部情報境界](01_Principles.md#external-information-boundary)に従う。許可したリポジトリの内容が提供元に渡る場合がある。資格情報やその他のシークレットは作業指示や読取り可能な投影に含めない。手元の隔離は、提供元の保存・二次利用の確認に代わるものではない。
 
-通常の依頼は、完全なCRDD clone／submoduleに含まれる共通起動入口の`task --request-stdin --json`から実行する。Local Personalは各操作で署名済み配布物、Repository、選択ユーザー、Provider Home、AuthorityおよびRecoveryを検証するため、永続的なRuntime有効化やPlatform Provisioningを持たない。現在利用できる入口は`capabilities --json`で機械的に確認できる。適用先AI向けのexactな選択規則と実行例は[作業手順](19_Workflows/01_Coordinator_Runtime.md#common-launch-entry)に示す。
-
-配布manifestには期限なしを明示でき、検証済み配布物が時間の経過だけで使えなくなることを避ける。署名、実体の一致、発行日時、権限および互換性の確認は維持し、永久サポートを意味しない。初期同意と各操作の期限は別契約のまま変えない。詳細は[正式配布物の有効期間](05_SPEC/07_Current_Behavior_Reference.md#正式配布物の有効期間)を参照する。
-
-Coordinator Runtimeは、公式のCodex／Claude Code CLIと、それぞれ自身のSubscription OAuth Sessionを使って仕事を委譲する。CRDDがSessionを抽出して別APIへ転用することはなく、標準ProfileはAPI key、従量API、Credit購入または有料Plan変更へ自動fallbackしない。
-
-Providerへ内容を送る前に、CRDDはProvider、目的、情報分類、RepositoryとRevision、投影するContext、Authority、Network送信先および実行物Identityを限定する。これは意図しない漏えい、差替え、権限拡張およびEffectを抑える制御である。許可後のProvider内部における保存、二次利用または再委託をCRDDが制御・独立検証するものではなく、その境界にはProviderの利用条件とAccount設定が適用される。
-
-RepositoryのSourceをTask Promptへコピーしない。Providerは、検証済みRepositoryとRevisionから隔離Workspaceへ明示的に投影された許可Fileだけを読む。したがって機密なSource Codeも、Projectの情報境界が許可する場合は認可済みProviderへ送信され得る。一方、Password、Private Key、Session Token、API Keyその他のシークレット値は別であり、Promptや読取投影へ含めてはならない。Runtimeは認識できる高確度なSecret形式と秘密用PathをProvider実行前に拒否するが、すべてのSecretを発見できるとは主張しない。ProjectもSecretをRepositoryとTask本文へ入れない。
-
-Local Personalプロファイルは、Provider処理境界の全体を初期設定時に一度だけ軽量に承認する。Runtimeは選択ローカルユーザーと保護済みRuntime Stateごとに有効な同意境界を常に一つだけ保持し、180日で失効させ、明示取消を可能にする。境界が変わらない通常委譲ではTaskごとの確認を求めず、Policy、Provider／Account境界、情報分類、目的、選択ユーザー、保護状態または期限が変われば再承認する。現在Task、Repository Revisionおよび投影PathはOperation単位で引き続き検査し、永続同意へ暗黙追加しない。実装・試験の結果は、配布物の署名検証やプロジェクトの実行許可を代替しない。
+公開済みのv0.21.0署名付きRuntimeは、[当時の作業手順](https://github.com/qual-lab/CRDD/blob/e9947d4f733c3c46b90ee9f78c70898d1920bae9/19_Workflows/01_Coordinator_Runtime.md)を使う。配布Manifestに期限なしを明示できるが、永久サポートや検証の省略は意味しない。[v0.21.0の正式配布物の有効期間](https://github.com/qual-lab/CRDD/blob/e9947d4f733c3c46b90ee9f78c70898d1920bae9/05_SPEC/07_Current_Behavior_Reference.md#正式配布物の有効期間)を参照する。
 
 ### CRDDを簡単に言うと
 
@@ -691,7 +675,7 @@ CRDDは情報の所有先も分ける。共通規則、製品またはToolのア
 1. [概要の「最初に把握すること」](00_Overview.md#1-quick-orientation)を読み、最初に扱う問題または要望を一つ決める。
 2. [`template/`](template)から、任意機能の`template/80_Communication`を除く基礎ひな型を対象プロジェクトへコピーする。[`gitignore.template`](template/gitignore.template)は元のファイル名では残さず、プロジェクト直下の `.gitignore` として配置する。既に `.gitignore` がある場合は既存パターンを利用者区画に置き、その後ろに標準区画を置く。採用するリリースのCRDD標準文書を`00_CRDD/`へコピーし、採用バージョンを識別可能にする。
 3. 人間が外部コミュニケーションを適用すると判断した場合だけ、`template/80_Communication`をプロジェクト直下の`80_Communication`として追加する。デザイン方針だけの利用では追加しない。
-4. Coordinator Runtimeから外部ProviderへTaskを送る場合だけ、`template/.crdd/config/external-send-policy.example.json`を参考に`.crdd/config/external-send-policy.json`を作成する。exampleは`enabled: false`である。有効化前に、そのRepositoryの人間の決定権限者が、情報分類、専用Provider HomeのSession境界、利用するSubscription、Provider Terms／SettingsをRuntimeが検証できない範囲、Provider側の保持・削除条件を確認してCommit固定する。改訂3を使用する。改訂2は受け付けない。CRDD本体の`public` Policyを他Repositoryへコピーしない。
+4. Coordinator Runtimeから外部ProviderへTaskを送る場合は、依頼の前に、そのRepositoryの人間の決定権限者が、情報分類、専用Provider HomeのSession境界、利用するSubscription、Provider Terms／SettingsをRuntimeが検証できない範囲、Provider側の保持・削除条件を確認する。Repository-localの外部送信方針ファイルは使わない（v0.22で撤去）。旧方針の `enabled: false` ではリポジトリ単位で送信を停止できなくなり、当該依頼の認可で送信の可否を制御する。送信はServerの認可、Task定義の固定、認識済みの秘密（Secret）の拒否、Docker隔離と`.crdd/config/network-policy.json`で扱う。
 5. AI入口から基礎正本、作業に必要な共通正本（`10`〜`19`）、対象工程の正本（`21`〜`29`）だけを読む。UIまたは振る舞い仕様へ進む前に、両者の[共有契約](24_UI_Behavior_Specification.md)を読む。
 6. プロジェクト直下の[`AGENTS.md`](template/AGENTS.md)または[`CLAUDE.md`](template/CLAUDE.md)をAIの入口とする。工程規則を指示文へ複製せず、作業対象、対象改訂版、正本コンテキスト、決定権限、対象工程、停止条件を接続する。
 7. 判断、制約、学び、根拠、指摘事項を確定・変更したときは[変更影響の伝播確認](53_Gap_Impact_Audit.md#43-mandatory-propagation-trigger-and-closure)を評価し、発火した場合は通常完了とする前に正本反映と再監査まで終える。

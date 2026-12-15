@@ -17,19 +17,22 @@ import {
   type WorkHandoffAccess,
 } from "@qual-lab/crdd-execution-model";
 import {
-  getRepository,
-  readRepositoryRevision,
-  resolveVerifiedRepositoryRoot,
-  workspaceWorktreeTarget,
-} from "@qual-lab/crdd-version-control";
-import {
   cleanupOwnedOperationDirectories,
   createOwnedOperationDirectories,
   type HostOperationInput,
-  prepareExecutionStorageIgnore,
   prepareWorkExecutionMount,
   verifyOwnedOperationCleanupOutcome,
 } from "../../src/lifecycle/host.ts";
+import {
+  getTestRepository,
+  readTestRepositoryRevision,
+  resolveTestRepositoryRoot,
+  testWorkspaceWorktreeTarget,
+} from "./git-repository.ts";
+import {
+  registerTestRepositoryIgnore,
+  testEnvironmentOf,
+} from "./repository-environment.ts";
 
 type FixtureTaskDefinition = NonNullable<HostOperationInput["workDefinition"]>;
 
@@ -47,15 +50,15 @@ export async function openFixtureTaskHost(
   workspaceId = "direct",
   captureLaunchProcess?: WorkHandoffAccess["captureLaunchProcess"],
 ) {
-  const located = getRepository(root);
+  const located = getTestRepository(root);
   assert.equal(located.status, "completed");
   const repository = located.capability;
-  const head = readRepositoryRevision(repository)?.revisionIdentity;
+  const head = readTestRepositoryRevision(repository)?.revisionIdentity;
   assert.ok(head);
   const access = {
     root: { directory: root },
     principalId: "test-owner",
-    revalidate: () => resolveVerifiedRepositoryRoot(repository) === root,
+    revalidate: () => resolveTestRepositoryRoot(repository) === root,
   };
   let close: () => void = () => {
     throw Error("試行の受付・引渡しを確認できないため試験領域を残す");
@@ -70,7 +73,7 @@ export async function openFixtureTaskHost(
       definition,
     },
     () => true,
-    () => prepareExecutionStorageIgnore(repository),
+    () => registerTestRepositoryIgnore(repository),
   );
   assert.equal(
     created.status,
@@ -143,7 +146,7 @@ export async function openFixtureTaskHost(
   assert.ok(cleanup);
   creatingHost = true;
   const owned = createOwnedOperationDirectories({
-    root: repository,
+    root: testEnvironmentOf(repository),
     purpose: "task",
     workAttempt: {
       ...handoff.item,
@@ -204,14 +207,17 @@ export async function startFixtureTaskHost(
     executionTree:
       workspaceId === "direct"
         ? root
-        : path.join(root, workspaceWorktreeTarget(workspaceId).relativePath),
+        : path.join(
+            root,
+            testWorkspaceWorktreeTarget(workspaceId).relativePath,
+          ),
     baseCommit: head,
     head,
   };
-  const execution = getRepository(target.executionTree);
+  const execution = getTestRepository(target.executionTree);
   assert.equal(execution.status, "completed");
   const mount = prepareWorkExecutionMount(owned, target, () =>
-    readRepositoryRevision(execution.capability)?.revisionIdentity === head
+    readTestRepositoryRevision(execution.capability)?.revisionIdentity === head
       ? target
       : null,
   );

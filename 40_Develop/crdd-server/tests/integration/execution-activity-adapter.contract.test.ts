@@ -1,327 +1,242 @@
 /**
- * MCP Runtime活動Adapterの開始済みReader終了を検証する。
+ * MCPのAI履歴Toolの受付と配布入口の接続を検証する。
  * @packageDocumentation
- * @responsibility 開始済みReaderのjoinと、許可されたRepositoryから観測をMCPへ搬送する。
+ * @responsibility AI履歴Toolが受付前に条件を検査し、HTTPと同じReaderへ接続することを確認する。
  * @trace EST-IT-014
  * @trace PRL-IT-012
  * @level IT
- * @scope Reader取消・完了、配布入口の接続、出所と観測不能の投影。
- * @boundary MCPの受付から活動Readerまで。共有の本人確認は別の検証境界とする。
+ * @scope 条件の受付・取消、配布入口から単体のAI履歴Readerまでの接続。保存済み履歴の内容の読取りはServerのHTTP・MCP結合試験が所有する。
+ * @boundary MCPの受付からAI履歴Readerまで。共有の本人確認は別の検証境界とする。
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
-import { parseExecutionActivityObservation } from "@qual-lab/crdd-coordinator";
-import { activityReadOperation } from "../../src/transport/catalog.ts";
+import { fileURLToPath } from "node:url";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { getRepository } from "@qual-lab/crdd-version-control";
+import { readAiHistory } from "../../src/service/activity.ts";
+import { aiHistoryOperations } from "../../src/transport/catalog.ts";
 import {
   invokeMcpRequest,
   isMcpInvalidArguments,
   MCP_COORDINATOR_PROTOCOL_VERSION,
   mcpToolErrorText,
 } from "../fixtures/sdk-request.ts";
-
-/** @trace EST-IT-014 活動応答は認可済みの履歴の出所を保持する。 */
-test("Workbench活動応答は実行の出所と観測不能を保つ", () => {
-  const view = parseExecutionActivityObservation({
-    projectId: "project-a",
-    sources: [{ repositoryId: "repo-a" }, { repositoryId: "repo-b" }],
-    eventState: "observed",
-    eventReason: "runtime_activity_events_observed",
-    events: [],
-    eventContinuation: null,
-  });
-  assert.ok(view);
-  assert.deepEqual(view.sources, [
-    { repositoryId: "repo-a" },
-    { repositoryId: "repo-b" },
-  ]);
-  assert.equal(view.eventState, "observed");
-});
+import { storeFixtureAttempt } from "../support/execution-history.ts";
+import { testWorkbenchAssetEnvironment } from "../support/workbench-assets.ts";
+import { createLocalWorkbenchFixture } from "../support/workbench-repository.ts";
 
 /**
- * 配布MCPが統合Serverを経由してCoordinatorの公開Rootへ接続することを確認する。
- * @responsibility 呼出し先のOwner迂回を検出する。
+ * 配布MCPが統合Serverを経由してAI履歴Readerへ接続することを確認する。
+ * AI履歴ReaderからCoordinatorの公開Rootへの接続は execution-activity-source が所有する。
+ * 共有MCPの接続（共有の本人確認を経たAI履歴Reader）は、access-capabilitiesの共有試験が共有MCPと単体HTTPの結果の一致で確認する。
+ * @responsibility 配布入口から単体のMCP依存の構成・Toolの振分けを経て、同じAI履歴Readerへ届くことを確認する。
  * @trace PRL-IT-012
- * @precondition Repository内の現行Sourceが読取り可能である。
- * @stimulus 配布MCP入口、Serverの活動Tool、共通の活動照会のSourceを読み取る。
- * @observation 統合Serverへの接続、共通の活動照会の呼出し、CoordinatorのModule specifierを照合する。
- * @oracle 統合Rootへの接続を維持する。
- * @cleanup N/A: Sourceの読取りのみ。
- * @boundary 配布MCP入口→Coordinator公開入口のSource配線。
+ * @precondition 新品の合成リポジトリに合成の試行を一件置く。
+ * @stimulus 配布Launcherを`--mcp-stdio`で起動し、公式SDK ClientからAI履歴の一覧・詳細Toolを呼ぶ。
+ * @observation Toolの結果と、同じリポジトリを本番のAI履歴Readerで直接読んだ結果。
+ * @oracle 一覧・詳細ともToolの結果がReaderの結果と一致する。
+ * @cleanup Client closeで子Processを終了し、終了を確認してから合成リポジトリを回収する。
+ * @boundary 配布Launcher→Server CLI→単体のMCP依存→AI履歴Tool→AI履歴Reader。
  */
-test("配布MCPの活動照会は統合Server経由で業務Ownerへ接続する", () => {
-  const launcher = fs.readFileSync(
-    new URL("../../../../template/tools/crdd-server.ts", import.meta.url),
-    "utf8",
-  );
-  assert.match(launcher, /crdd-server\/bin\/crdd-server\.ts/u);
-  const command = fs.readFileSync(
-    new URL("../../src/cli/command.ts", import.meta.url),
-    "utf8",
-  );
-  assert.match(
-    command,
-    /createMcpServerFactory\(\s*await createLocalMcpDependencies\(\s*repositoryRoot,\s*workAttemptRuns,?\s*\)/u,
-  );
-  assert.match(
-    command,
-    /startWorkbench\(local, workAttemptRuns,\s*\{\s*bindListener:/u,
-  );
-  assert.match(
-    command,
-    /executionActivity:\s*\{\s*repository:\s*\{\s*scope: "local", repositoryRoot/u,
-  );
-  const server = fs.readFileSync(
-    new URL("../../src/transport/mcp.ts", import.meta.url),
-    "utf8",
-  );
-  assert.match(
-    server,
-    /executionActivity:\s*\{\s*repository:\s*\{\s*scope: "shared", credentials: \{ root, hosted \}/u,
-  );
-  assert.match(
-    server,
-    /if \("repository" in dependencies\) \{\s*ownedObservation = await readExecutionActivity\(/u,
-  );
-  const activity = fs.readFileSync(
-    new URL("../../src/service/activity.ts", import.meta.url),
-    "utf8",
-  );
-  assert.match(
-    activity,
-    /export async function readExecutionActivity[\s\S]*?await readActivityForTargets\(/u,
-  );
-  assert.match(
-    activity,
-    /async function readActivityForTargets[\s\S]*?const \{ queryActivity \} = await import\(\s*"@qual-lab\/crdd-coordinator"/u,
-  );
-});
-
-/**
- * 実行状況Toolのページ入力と認可済み出所を検証する。
- * @responsibility 範囲外の要求によるReader実行と、別の出所からの応答を拒否する。
- * @trace EST-IT-014
- * @precondition 認可済み読取り依存と有効なMCP metadataを用意する。
- * @stimulus limitの境界を呼び出し、読取り中に元のRepository IDを書き換える。
- * @observation 指定と既定の件数、Reader呼出し数、応答の出所を観測する。
- * @oracle 範囲外ではReader零回、正しい範囲では受付時のRepository IDと結果の出所を照合する。
- * @cleanup N/A: 永続状態・外部資源を生成しない。
- * @boundary MCP公開名とCoordinator Readerの境界。
- */
-test("実行状況MCPはRepositoryを入力に取り、Readerの出所を照合する", async () => {
-  let reads = 0;
-  const limits: number[] = [];
-  const dependencies = {
-    projectContext: {
-      readPortfolio: async () => ({
-        projects: [],
-        retainedAsSourceOfTruth: false as const,
-      }),
-    },
-    executionActivity: {
-      read: async ({ limit }: { limit: number }) => {
-        reads += 1;
-        limits.push(limit);
-        return null;
-      },
-    },
-  };
-  /**
-   * 同じ対象に対してページの件数指定だけを変える。
-   * @responsibility 受付条件を揃えてページ指定を比較する。
-   * @trace EST-IT-014
-   * @precondition ページの件数指定は省略できる。
-   * @stimulus 固定metadataとrepositoryIdを付与する。
-   * @observation 返された要求をRoutingへ渡す。
-   * @oracle 件数以外の要求内容は同一である。
-   * @cleanup N/A: 値だけを構築する。
-   * @boundary 試験入力の構築境界。
-   */
-  const request = (limit?: number) => ({
-    jsonrpc: "2.0",
-    id: 1,
-    method: "tools/call",
-    params: {
-      name: "crdd.get_execution_activity",
-      arguments: {
-        repositoryId: "fixture-repository",
-        ...(limit === undefined ? {} : { limit }),
-      },
-      _meta: {
-        "io.modelcontextprotocol/protocolVersion":
-          MCP_COORDINATOR_PROTOCOL_VERSION,
-        "io.modelcontextprotocol/clientCapabilities": {},
-      },
-    },
-  });
-  const signal = new AbortController().signal;
-  for (const badLimit of [0, 51]) {
-    const rejected = await invokeMcpRequest(
-      request(badLimit),
-      dependencies,
-      signal,
-    );
-    assert.ok(isMcpInvalidArguments(rejected, activityReadOperation.tool));
-    assert.equal(reads, 0);
-  }
-  const current = await invokeMcpRequest(request(), dependencies, signal);
-  assert.ok("result" in current);
-  const lastPage = await invokeMcpRequest(request(50), dependencies, signal);
-  assert.ok("result" in lastPage);
-  assert.equal(reads, 2);
-  assert.deepEqual(limits, [20, 50]);
-
-  for (const returnedRepositoryId of [
-    "fixture-repository",
-    "other-repository",
-  ]) {
-    const input = request();
-    let requested: string | undefined;
-    const result = await invokeMcpRequest(
-      input,
-      {
-        executionActivity: {
-          read: async ({ repositoryId }) => {
-            requested = repositoryId;
-            input.params.arguments.repositoryId = "other-repository";
-            return {
-              projectId: "PRJ-MCP",
-              eventState: "observed",
-              eventReason: "runtime_activity_events_observed",
-              events: [],
-              eventContinuation: null,
-              sources: [{ repositoryId: returnedRepositoryId }],
-            };
-          },
+test("Host Process: 配布MCPのAI履歴は統合Server経由で共通のAI履歴Readerへ接続する", async (t) => {
+  const fixture = createLocalWorkbenchFixture(t);
+  const verified = getRepository(fixture.directory);
+  assert.equal(verified.status, "completed");
+  if (verified.status !== "completed") return;
+  const startedAt = new Date(Date.now() - 60_000).toISOString();
+  assert.equal(
+    storeFixtureAttempt(verified.capability, {
+      attemptId: "attempt-launcher",
+      taskId: "task-launcher",
+      startedAt,
+      stages: [
+        {
+          role: "executor",
+          round: 0,
+          provider: "codex",
+          model: "executor-model",
+          reasoningEffort: "medium",
+          startedAt,
         },
-      },
-      signal,
-    );
-    assert.equal(requested, "fixture-repository");
-    if (returnedRepositoryId === "fixture-repository") {
-      assert.ok("result" in result);
-      assert.deepEqual(
-        (result.result as { structuredContent: { projectId: string } })
-          .structuredContent.projectId,
-        "PRJ-MCP",
-      );
-    } else {
-      assert.equal(mcpToolErrorText(result), "Tool execution failed");
-    }
-  }
-  const malformed = await invokeMcpRequest(
-    request(),
-    {
-      executionActivity: {
-        read: async () => ({ privateDiagnostic: "fixture-internal-detail" }),
-      },
-    },
+      ],
+    }).status,
+    "completed",
+  );
+  const source = {
+    scope: "local",
+    repositoryRoot: fixture.directory,
+  } as const;
+  const signal = new AbortController().signal;
+  const expectedList = await readAiHistory(
+    "repository.fixture",
+    { kind: "list", query: { limit: 5 } },
+    source,
     signal,
   );
-  assert.equal(mcpToolErrorText(malformed), "Tool execution failed");
-  assert.doesNotMatch(JSON.stringify(malformed), /fixture-internal-detail/u);
+  const expectedDetail = await readAiHistory(
+    "repository.fixture",
+    { kind: "read", attemptId: "attempt-launcher" },
+    source,
+    signal,
+  );
+  assert.ok(expectedList && "stages" in expectedList);
+  assert.equal(expectedList.stages.length, 1);
+  assert.ok(expectedDetail && "attemptId" in expectedDetail);
+  const client = new Client(
+    { name: "crdd-synthetic-test", version: "1" },
+    { versionNegotiation: { mode: { pin: MCP_COORDINATOR_PROTOCOL_VERSION } } },
+  );
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [
+      fileURLToPath(
+        new URL("../../../../template/tools/crdd-server.ts", import.meta.url),
+      ),
+      "--mcp-stdio",
+      "--port",
+      "0",
+    ],
+    cwd: fixture.directory,
+    env: { ...testWorkbenchAssetEnvironment },
+    stderr: "pipe",
+  });
+  let diagnostic = "";
+  transport.stderr?.on("data", (chunk: Buffer) => {
+    diagnostic += chunk.toString("utf8");
+  });
+  fixture.beforeServerStart();
+  try {
+    await client.connect(transport);
+    const list = await client.callTool({
+      name: aiHistoryOperations.list.tool,
+      arguments: { repositoryId: "repository.fixture", limit: 5 },
+    });
+    assert.equal(list.isError, false, diagnostic);
+    assert.deepEqual(list.structuredContent, expectedList);
+    const detail = await client.callTool({
+      name: aiHistoryOperations.read.tool,
+      arguments: {
+        repositoryId: "repository.fixture",
+        attemptId: "attempt-launcher",
+      },
+    });
+    assert.equal(detail.isError, false, diagnostic);
+    assert.deepEqual(detail.structuredContent, expectedDetail);
+  } finally {
+    const pid = transport.pid;
+    await client.close();
+    // 子Processの終了を確認できた場合だけ、合成リポジトリの回収を許す。
+    const deadline = Date.now() + 10_000;
+    while (pid !== null && pid !== undefined && Date.now() < deadline) {
+      try {
+        process.kill(pid, 0);
+      } catch {
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    let alive = false;
+    try {
+      if (pid !== null && pid !== undefined) {
+        process.kill(pid, 0);
+        alive = true;
+      }
+    } catch {
+      alive = false;
+    }
+    if (!alive) fixture.confirmServerClosed();
+  }
 });
 
 /**
- * Runtime活動の読取り中取消をjoin後に返すことを検証する。
- *
- * @responsibility 取消応答と読取り完了を混同しないProtocol境界を確認する。
+ * AI履歴Toolの条件を、Readerを呼ぶ前に公開スキーマで拒否することを検証する。
+ * @responsibility 範囲外の件数・未知の条件・不正な役割と状態、取消済みの要求でReaderを開始しない。
  * @trace EST-IT-014
- * @precondition 解放まで保留するReaderとAbortControllerを用意する。
- * @stimulus Tool開始後に取消し、その後Readerを解放する。
- * @observation 応答保留、Reader完了と取消結果を確認する。
- * @oracle Reader完了前に結果を返さず、完了後-32800を返す。
- * @cleanup 保留gateをfinallyで解放し、開始済みPromiseをjoinする。
- * @boundary MCP Adapterと非取消Readerの境界。
+ * @precondition 存在しない保存先を指す単体配置を用意する。Readerが開始すれば観測不能になる。
+ * @stimulus 一覧と詳細の不正な引数、および取消済みの要求を送る。
+ * @observation Toolの誤り文言。
+ * @oracle 不正な引数は「Invalid arguments」、取消済みは「Request cancelled」で、観測不能へ進まない。
+ * @cleanup N/A: 永続状態・外部資源を生成しない。
+ * @boundary MCP公開名とAI履歴Readerの境界。
  */
-test("Runtime活動MCPは開始済みReaderをjoinしてから取消を返す", async () => {
-  const controller = new AbortController();
-  let release: () => void = () => {};
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let readStarted = false;
-  let markStarted: () => void = () => {};
-  const started = new Promise<void>((resolve) => {
-    markStarted = resolve;
-  });
-  let readCompleted = false;
-  let responseSettled = false;
-  const request = {
+test("AI履歴MCPは不正な条件と取消済みの要求をReaderの前に拒否する", async () => {
+  const absent = path.join(
+    path.resolve(import.meta.dirname, "../../../.."),
+    ".crdd-tmp",
+    "tests",
+    "ai-history-absent-root",
+  );
+  assert.equal(fs.existsSync(absent), false);
+  const dependencies = {
+    aiHistory: { repository: { scope: "local", repositoryRoot: absent } },
+  } as const;
+  const request = (name: string, args: Record<string, unknown>) => ({
     jsonrpc: "2.0",
     id: 1,
     method: "tools/call",
     params: {
-      name: activityReadOperation.tool,
-      arguments: {},
+      name,
+      arguments: args,
       _meta: {
         "io.modelcontextprotocol/protocolVersion":
           MCP_COORDINATOR_PROTOCOL_VERSION,
         "io.modelcontextprotocol/clientCapabilities": {},
       },
     },
-  };
-  const alreadyCancelled = new AbortController();
-  alreadyCancelled.abort();
-  let cancelledReadCount = 0;
-  const refused = await invokeMcpRequest(
-    request,
-    {
-      projectContext: {
-        readPortfolio: async () => ({
-          projects: [],
-          retainedAsSourceOfTruth: false,
-        }),
-      },
-      executionActivity: {
-        read: async () => {
-          cancelledReadCount += 1;
-          return null;
-        },
-      },
-    },
-    alreadyCancelled.signal,
-  );
-  assert.ok("error" in refused);
-  assert.equal(refused.error.code, -32800);
-  assert.equal(cancelledReadCount, 0);
-  const pending = invokeMcpRequest(
-    request,
-    {
-      projectContext: {
-        readPortfolio: async () => ({
-          projects: [],
-          retainedAsSourceOfTruth: false,
-        }),
-      },
-      executionActivity: {
-        read: async () => {
-          readStarted = true;
-          markStarted();
-          await gate;
-          readCompleted = true;
-          return null;
-        },
-      },
-    },
-    controller.signal,
-  );
-  void pending.then(() => {
-    responseSettled = true;
   });
-  try {
-    await started;
-    assert.equal(readStarted, true);
-    controller.abort();
-    await Promise.resolve();
-    assert.equal(responseSettled, false);
-    assert.equal(readCompleted, false);
-    release();
-    const reply = await pending;
-    assert.equal(readCompleted, true);
-    assert.equal(mcpToolErrorText(reply), "Request cancelled");
-  } finally {
-    release();
-    await pending;
+  for (const args of [
+    { limit: 0 },
+    { limit: 51 },
+    { projectId: "project.fixture" },
+    { role: "advisor" },
+    { status: "running" },
+    { cursor: "!" },
+  ]) {
+    const rejected = await invokeMcpRequest(
+      request(aiHistoryOperations.list.tool, args),
+      dependencies,
+    );
+    assert.ok(
+      isMcpInvalidArguments(rejected, aiHistoryOperations.list.tool),
+      JSON.stringify(args),
+    );
   }
+  for (const args of [
+    {},
+    { attemptId: "../x" },
+    { attemptId: "a", limit: 1 },
+  ]) {
+    const rejected = await invokeMcpRequest(
+      request(aiHistoryOperations.read.tool, args),
+      dependencies,
+    );
+    assert.ok(
+      isMcpInvalidArguments(rejected, aiHistoryOperations.read.tool),
+      JSON.stringify(args),
+    );
+  }
+  const cancelled = new AbortController();
+  cancelled.abort();
+  for (const name of [
+    aiHistoryOperations.list.tool,
+    aiHistoryOperations.read.tool,
+  ]) {
+    const refused = await invokeMcpRequest(
+      request(
+        name,
+        name === aiHistoryOperations.read.tool ? { attemptId: "a" } : {},
+      ),
+      dependencies,
+      cancelled.signal,
+    );
+    assert.ok(
+      ("error" in refused && refused.error?.code === -32800) ||
+        mcpToolErrorText(refused) === "Request cancelled",
+      name,
+    );
+  }
+  assert.equal(fs.existsSync(absent), false);
 });

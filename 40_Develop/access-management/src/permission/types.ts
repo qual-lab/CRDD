@@ -173,8 +173,6 @@ export type ManagementOperationOutcome =
       operationId: string;
       expectedRevision: number;
       revision: number;
-      publication: "confirmed";
-      cleanupConfirmed: true;
     } & (
       | { userId: string | null; repositoryId?: undefined }
       | { repositoryId: string; userId?: undefined }

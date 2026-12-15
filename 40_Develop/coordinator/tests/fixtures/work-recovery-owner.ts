@@ -7,11 +7,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { createResourceOperationFixture } from "../../../execution-model/tests/support/resource-operation.ts";
+import { acquireProviderHomeLock } from "@qual-lab/crdd-executor";
+import { createResourceOperationFixture } from "../support/resource-operation.ts";
 import { PROVIDER_HOME_ROOT_SEGMENTS } from "../../src/lifecycle/environment.ts";
 import { captureExecutionProcess } from "../../src/lifecycle/execution-process.ts";
 import {
-  acquireProviderHomeLock,
   getOwnedHostRecoveryId,
   persistWorkDockerCheckpoint,
   registerWorkHostDockerIntent,
@@ -26,7 +26,7 @@ import {
 const [mode, root] = process.argv.slice(2);
 const fixtureParent = path.resolve(
   import.meta.dirname,
-  "../../../../.crdd/tests",
+  "../../../../.crdd-tmp/tests",
 );
 assert.ok(
   process.platform === "win32" &&
@@ -92,8 +92,10 @@ if (mode !== "host") {
   dockerRecoveryId = operation.recoveryId;
   if (mode === "auth") {
     assert.ok(owned.directories);
+    const emptyHome = path.join(owned.directories.tmp, "empty-home");
+    fs.mkdirSync(emptyHome);
     const { request } = prepareAuthCreateRequest(
-      owned.directories,
+      emptyHome,
       `crdd-auth-${identity.ownershipLabel.slice(-16)}`,
       identity.ownershipLabel,
     );

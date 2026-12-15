@@ -1,9 +1,9 @@
 /**
- * 試験段階の値契約・計画・結果集約を所有する。
+ * 回帰試験の段階順と選定済み試験の配置を組み立てる。
  * @responsibility 入力から順序と未実施の区別を導き、Git操作や試験起動を行わない。
  * @trace ARCH-000003
  */
-export const regressionStageOrder = [
+const regressionStageOrder = [
   "static",
   "unit",
   "integration",
@@ -12,33 +12,21 @@ export const regressionStageOrder = [
 ] as const;
 
 /**
- * regression-executionで使用するRegression Stageの値契約を定義する。
+ * 通常段階に、必要なときだけ挿入するWindows専用段階を加えた計画上の段階名。
  *
- * @responsibility Regression StageのProperty、Identity、状態制約を型境界として所有する。
+ * @responsibility 実行結果ではなく、回帰計画に載せられる段階名を表す。
  * @trace ARCH-000003
- * @shape RegressionStageが表すProperty、識別子およびRelationを型として固定する。
- * @invariant RegressionStageで宣言した値と責務の対応を維持する。
- * @boundary N/A: RegressionStageの宣言は外部境界を開かない。
- * @security N/A: RegressionStageはAuthority、秘密値または信頼判断を扱わない。
- * @compatibility RegressionStageの利用側は宣言済みPropertyと型制約だけへ依存する。
+ * @shape 通常段階または `windows_only`。
+ * @invariant 試験の未開始・成功・失敗をこの値で表さない。
+ * @boundary N/A: 型は外部境界を開かない。
+ * @security N/A: 段階名は実行の許可ではない。
+ * @compatibility 計画JSONの `stage` の既存値を維持する。
  */
-export type RegressionStage = (typeof regressionStageOrder)[number];
+type RegressionPlanStage =
+  | (typeof regressionStageOrder)[number]
+  | "windows_only";
 /**
- * regression-executionで使用するRegression Execution Stepの値契約を定義する。
- *
- * @responsibility Regression Execution StepのProperty、Identity、状態制約を型境界として所有する。
- * @trace ARCH-000003
- * @shape RegressionExecutionStepが表すProperty、識別子およびRelationを型として固定する。
- * @invariant RegressionExecutionStepで宣言した値と責務の対応を維持する。
- * @boundary N/A: RegressionExecutionStepの宣言は外部境界を開かない。
- * @security N/A: RegressionExecutionStepはAuthority、秘密値または信頼判断を扱わない。
- * @compatibility RegressionExecutionStepの利用側は宣言済みPropertyと型制約だけへ依存する。
- */
-export type RegressionExecutionStep =
-  | RegressionStage
-  | "windows_process_control";
-/**
- * regression-executionで使用するRegression Plan Entryの値契約を定義する。
+ * 回帰計画の段階へ振り分ける試験の最小情報。
  *
  * @responsibility Regression Plan EntryのProperty、Identity、状態制約を型境界として所有する。
  * @trace ARCH-000003
@@ -48,7 +36,7 @@ export type RegressionExecutionStep =
  * @security N/A: RegressionPlanEntryはAuthority、秘密値または信頼判断を扱わない。
  * @compatibility RegressionPlanEntryの利用側は宣言済みPropertyと型制約だけへ依存する。
  */
-export type RegressionPlanEntry = Readonly<{
+type RegressionPlanEntry = Readonly<{
   owner: string;
   level: string;
   path: string;
@@ -57,7 +45,7 @@ export type RegressionPlanEntry = Readonly<{
 }>;
 
 /**
- * regression-executionで使用するRegression Stage Planの値契約を定義する。
+ * 回帰計画の一段に載せる対象と、選定・実施に必要な情報。
  *
  * @responsibility Regression Stage PlanのProperty、Identity、状態制約を型境界として所有する。
  * @trace ARCH-000003
@@ -67,8 +55,8 @@ export type RegressionPlanEntry = Readonly<{
  * @security N/A: RegressionStagePlanはAuthority、秘密値または信頼判断を扱わない。
  * @compatibility RegressionStagePlanの利用側は宣言済みPropertyと型制約だけへ依存する。
  */
-export type RegressionStagePlan = Readonly<{
-  stage: RegressionExecutionStep;
+type RegressionStagePlan = Readonly<{
+  stage: RegressionPlanStage;
   owners: readonly string[];
   selected: readonly string[];
   selectionReason: string;
@@ -80,9 +68,9 @@ export type RegressionStagePlan = Readonly<{
  *
  * @responsibility Regression Stage Planの構築入力、生成結果、不正入力の拒否境界を所有する。
  * @trace ARCH-000003
- * @input selectedEntries: readonly RegressionPlanEntry[]、changedPaths: readonly string[]、windowsProcessControlRequired: boolean、staticOwners: readonly string[]
+ * @input selectedEntries: readonly RegressionPlanEntry[]、changedPaths: readonly string[]、windowsOnlyRequired: boolean、staticOwners: readonly string[]
  * @returns readonly RegressionStagePlan[]を返す。
- * @precondition 「selectedEntries: readonly RegressionPlanEntry[]、changedPaths: readonly string[]、windowsProcessControlRequired: boolean、staticOwners: readonly string[]」がbuildRegressionStagePlanの入力契約を満たす。
+ * @precondition 「selectedEntries: readonly RegressionPlanEntry[]、changedPaths: readonly string[]、windowsOnlyRequired: boolean、staticOwners: readonly string[]」がbuildRegressionStagePlanの入力契約を満たす。
  * @postcondition buildRegressionStagePlanの責務を完了した結果だけを返す。
  * @effect N/A: buildRegressionStagePlanは入力と局所値だけを扱い、外部または共有Effectを発行しない。
  * @failure N/A: buildRegressionStagePlanは独自の失敗分岐を所有しない。
@@ -94,7 +82,7 @@ export type RegressionStagePlan = Readonly<{
 export function buildRegressionStagePlan(
   selectedEntries: readonly RegressionPlanEntry[],
   changedPaths: readonly string[],
-  windowsProcessControlRequired: boolean,
+  windowsOnlyRequired: boolean,
   staticOwners?: readonly string[],
 ): readonly RegressionStagePlan[] {
   const selectedOwners = [
@@ -139,17 +127,16 @@ export function buildRegressionStagePlan(
     (entry) =>
       (entry.level === "integration" || entry.level === "system") &&
       entry.humanInput !== true &&
-      entry.executionProfiles?.includes("windows_process_control"),
+      entry.executionProfiles?.includes("windows_only"),
   );
-  if (!windowsProcessControlRequired || windowsEntries.length === 0)
-    return levelPlans;
+  if (!windowsOnlyRequired || windowsEntries.length === 0) return levelPlans;
   const integrationIndex = levelPlans.findIndex(
     (entry) => entry.stage === "integration",
   );
   return [
     ...levelPlans.slice(0, integrationIndex + 1),
     {
-      stage: "windows_process_control",
+      stage: "windows_only",
       owners: [...new Set(windowsEntries.map((entry) => entry.owner))].sort(),
       selected: windowsEntries.map((entry) => entry.path),
       selectionReason: "required_execution_profile",
@@ -193,7 +180,7 @@ export function normalizeExplicitChangedPaths(
           (segment) => segment === "" || segment === "." || segment === "..",
         )
     )
-      throw new Error("regression_runner_changed_path_invalid");
+      throw new Error("regression_plan_changed_path_invalid");
     normalizedPaths.add(changedPath);
   }
   return [...normalizedPaths];

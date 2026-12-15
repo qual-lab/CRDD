@@ -1,5 +1,7 @@
 # SPEC-000026 外部処理の結果を元の仕事へ持ち帰る
 
+最終更新日: 2026-12-15
+
 成果物種別: SPEC定義
 SPEC ID: `SPEC-000026`
 状態: Canonical
@@ -20,7 +22,7 @@ SPEC ID: `SPEC-000026`
 | IA分析 | 保持する情報構造 |
 |---|---|
 | [IA-000014](../../Analysis/IA-000014/spec_analysis.md) | 受け渡す情報・Task・結果・帰還 |
-| [IA-000017](../../Analysis/IA-000017/spec_analysis.md) | 外部送信先・目的・分類・同意・候補 |
+| [IA-000017](../../Analysis/IA-000017/spec_analysis.md) | 外部送信先・目的・分類・許可・候補 |
 
 ## 両観点の統合判断
 

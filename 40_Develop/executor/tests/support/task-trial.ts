@@ -103,7 +103,7 @@ export function describeTaskTrial(
       : "Do not create background processes or retry the task.",
   ].join("\n");
   return Object.freeze({
-    contract: "crdd/executor/standalone-trial/v2",
+    contract: "crdd/executor/standalone-trial",
     provider,
     mode,
     model,
@@ -188,11 +188,8 @@ export function buildTaskTrialRequest(
       workspaceSourcePath: work,
       temporarySourcePath: path.join(root, "tmp"),
       providerHomeSourcePath: homePath,
-      workspaceProtection: {
-        gitSourcePath: path.join(work, ".git"),
-        internalSourcePath: path.join(work, ".crdd"),
-      },
-      // 固定Workに秘密や入れ子のGit管理領域はなく、ルートの二箇所は保護Mountが覆う。
+      workspaceProtection: { gitKind: "directory" as const },
+      // 固定Workに秘密や入れ子のGit管理領域はなく、ルートの二箇所は空tmpfsが覆う。
       ...(spec.taskRole === "reviewer"
         ? { reviewerMasks: Object.freeze([]) }
         : {}),

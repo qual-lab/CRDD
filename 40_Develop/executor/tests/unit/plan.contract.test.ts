@@ -14,71 +14,52 @@ import {
   planExecution,
   resolveModelSelection,
 } from "@qual-lab/crdd-ai-adapter";
+import { describeIsolationConfiguration } from "@qual-lab/crdd-docker-isolation";
 import {
-  describeDockerProviderAssets,
-  describeDockerProviderExecutionLocations,
-} from "../../../docker-isolation/src/image/assets.ts";
-import { prepareDockerNetworkPolicy } from "../../../docker-isolation/src/network/policy.ts";
-import {
-  type TestAttemptPlan,
-  bindTestIsolationRuntime,
   isAttemptPlanValid,
-  planIdentity,
+  resolveProviderExecution,
+} from "../../src/lifecycle/attempt.ts";
+import {
   prepareFixtureAttempt,
   resolveIsolationCommandInput,
-  resolveProviderExecution,
   resolveValidatedPlan,
 } from "../support/executor-test.ts";
-import type { AttemptRequest } from "../../src/lifecycle/types.ts";
-import { attemptPlan, attemptTarget } from "../fixtures/attempt-plan.ts";
-import { planDockerIsolationCommands } from "../support/isolation-plan.ts";
+import type { AttemptPlan, AttemptRequest } from "../../src/lifecycle/types.ts";
+import {
+  attemptPlan,
+  attemptTarget,
+  SYNTHETIC_TASK_WORKLOAD,
+  SYNTHETIC_WORKSPACE_PROTECTION,
+} from "../fixtures/attempt-plan.ts";
 
 /**
- * 三用途の必須条件と不正変異を照合する。
- * @responsibility 検査移管でmode・consumer・Identity・Command順を緩めない。
+ * 二用途の必須条件と不正変異を照合する。
+ * @responsibility 検査移管でmode・consumer・Identityを緩めない。Command順・全argvの照合はDocker Isolationの旧九操作Oracle試験が所有する。
  * @trace ERB-UT-023
  * @precondition 実Effectを持たない合成基本計画。
  * @stimulus Probe／編集／レビュー／助言と不正fieldを渡す。
- * @observation 基本検査と完全照合のbool。
- * @oracle 基本形は用途別に受理し、不正fieldと擬似Commandの完全照合は拒否。
+ * @observation 基本検査と構成解決のbool。
+ * @oracle 基本形は用途別に受理し、不正fieldは拒否。
  * @cleanup N/A: 外部資源なし。
  * @boundary ERB-UT-023=Direct Boundary: 計画検査。
 
  */
 test("基本計画検査は用途とIdentityを維持し完全Command検査の代替にならない", () => {
-  const probe = attemptPlan();
-  const unsupported: TestAttemptPlan["commands"][number] = {
-    // @ts-expect-error Docker Isolationが定義しない用途は型でも受理しない。
-    purpose: "unsupported_command",
-    argv: ["create_subscription_auth_probe"],
-  };
-  assert.equal(
-    isAttemptPlanValid({
-      ...probe,
-      commands: [unsupported, ...probe.commands.slice(1)],
-    }),
-    false,
-  );
-  const task: TestAttemptPlan = {
-    ...probe,
-    operationMode: "isolated_task",
-    taskRole: "executor",
-    providerInput: "synthetic",
-    workspaceSourcePath: "C:/synthetic/work",
-    workspaceMountMode: "read_write",
-  };
-  const advice: TestAttemptPlan = {
-    ...probe,
+  const task = attemptPlan();
+  const advice: AttemptPlan = {
+    ...task,
     operationMode: "workbench_advice",
+    taskRole: null,
     providerInput: "synthetic",
+    workspaceSourcePath: null,
+    workspaceMountMode: null,
   };
   for (const plan of [
-    probe,
     task,
     { ...task, taskRole: "reviewer", workspaceMountMode: "read_only" },
     advice,
   ]) {
-    assert.equal(isAttemptPlanValid(plan as TestAttemptPlan), true);
+    assert.equal(isAttemptPlanValid(plan as AttemptPlan), true);
   }
   const largeInput = "x".repeat(128 * 1024 + 1);
   assert.equal(
@@ -91,23 +72,20 @@ test("基本計画検査は用途とIdentityを維持し完全Command検査の�
   );
   assert.equal(isAttemptPlanValid({ ...task, providerInput: null }), false);
   for (const overrides of [
-    { executionSelection: { ...probe.executionSelection, provider: "codex" } },
-    { commands: [...probe.commands].reverse() },
-    { commands: [] },
-    { commands: probe.commands.map((c) => ({ ...c, argv: ["bad\0arg"] })) },
+    { executionSelection: { ...task.executionSelection, provider: "codex" } },
     { stableLogicalHomeBindingHash: "bad" },
     {
       executionSelection: {
-        ...probe.executionSelection,
+        ...task.executionSelection,
         configIdentity: "a".repeat(64),
       },
     },
   ])
     assert.equal(
       isAttemptPlanValid({
-        ...probe,
+        ...task,
         ...overrides,
-      } as unknown as TestAttemptPlan),
+      } as unknown as AttemptPlan),
       false,
     );
   assert.equal(
@@ -115,59 +93,45 @@ test("基本計画検査は用途とIdentityを維持し完全Command検査の�
     false,
   );
   assert.equal(isAttemptPlanValid({ ...advice, taskRole: "executor" }), false);
-  assert.equal(resolveValidatedPlan(probe, "C:/synthetic/tmp"), null);
-  for (const overrides of [
-    {
-      executionSelection: {
-        ...probe.executionSelection,
-        identifierKind: "exact" as const,
-      },
-    },
-    {
-      executionSelection: {
-        ...probe.executionSelection,
-        modelIdentifier: "other-model",
-      },
-    },
-    {
-      executionSelection: {
-        ...probe.executionSelection,
-        reasoningEffort: "high" as const,
-      },
-    },
-  ])
-    assert.notEqual(
-      planIdentity(probe),
-      planIdentity({ ...probe, ...overrides }),
-    );
+  assert.equal(resolveValidatedPlan(task, "C:/synthetic/tmp"), null);
 });
 
 /**
- * 共通基本検査と追加の完全照合が同じ本番Session接続へ到達することを確認する。
- * @responsibility 二重管理を撤去しても各拒否条件と下位要求前停止を維持する。
+ * 共通基本検査と追加の完全照合を、現行の構成だけで確認する。
+ * @responsibility 正規Builderへの用途別入力と構成前の拒否条件を維持する。
  * @trace ERB-UT-023
- * @precondition 正規Builderと固定構成だけを使い、Runtimeは有限代役にする。
+ * @precondition 正規Builderと固定構成だけを使う。
  * @stimulus 三用途・二役割の正例、基本形変異とbyte・Path・Hash・Command変異。
- * @observation 構成取得可否と下位Session開始回数。
- * @oracle 全負例はnull、基本不正は下位開始零、正例だけ代役へ到達する。
+ * @observation 用途別の構成取得可否。
+ * @oracle 正例だけ構成を取得できる。発行前拒否は現行の開始境界試験で観測する。
  * @cleanup N/A: ファイル書込み・Process・AI・Docker要求なし。
  * @boundary ERB-UT-023=N/A: 型・合成値・有限依存の検査。実AI・Docker・保存なし。
 
  */
-test("共通基本検査と完全構成照合を通った計画だけをSessionへ渡す", () => {
+test("共通基本検査と完全構成照合を通った計画だけが隔離構成になる", () => {
   const synthetic = attemptPlan();
   const temporary = "C:/synthetic/tmp";
   const random = { randomBytes: (size: number) => Buffer.alloc(size, 1) };
   const target = attemptTarget(synthetic, "C:/synthetic/work", temporary);
-  const probe = prepareFixtureAttempt(random, {
+  const taskRequest = {
     kind: "attempt",
-    purpose: "probe",
+    purpose: "task",
+    input: "synthetic",
+    taskRole: "executor",
+    taskWorkload: SYNTHETIC_TASK_WORKLOAD,
+    additionalHosts: [],
+  } as const;
+  const protectedTarget = {
+    ...target,
+    workspaceProtection: SYNTHETIC_WORKSPACE_PROTECTION,
+  };
+  const claude = prepareFixtureAttempt(random, {
+    ...taskRequest,
     selection: synthetic.executionSelection,
-    target,
+    target: protectedTarget,
   });
   const codex = prepareFixtureAttempt(random, {
-    kind: "attempt",
-    purpose: "probe",
+    ...taskRequest,
     selection: {
       provider: "codex",
       modelIdentifier: "gpt-5.5",
@@ -175,136 +139,80 @@ test("共通基本検査と完全構成照合を通った計画だけをSession�
       reasoningEffort: "low",
       purpose: "task",
     },
-    target: { ...target, provider: "codex" },
+    target: { ...protectedTarget, provider: "codex" },
   });
-  assert.ok(probe);
+  assert.ok(claude);
   assert.ok(codex);
   /**
-   * 検証用の固定Docker計画を合成Attemptへ接続する。
-   * @responsibility 検証用の固定Docker計画を合成Attemptへ接続する。
+   * 合成Attemptから製品の技術構成を解決できることを確認する。
+   * @responsibility 合成Attemptが製品の構成解決を通ることを確認する。
    * @trace ERB-UT-023
    * @precondition 合成Planと固定の所在・IDを使用する。
-   * @stimulus 既存の構成解決と試験用Command構築を呼ぶ。
-   * @observation 構築成功と返却commands。
-   * @oracle 正規の技術計画だけを後続の完全照合へ渡す。
+   * @stimulus 既存の構成解決を呼ぶ。
+   * @observation 構成の取得可否。
+   * @oracle 構成を解決できる計画だけを後続の検査へ渡す。Docker argvの照合はDocker Isolationの試験が所有する。
    * @cleanup N/A: 計画を構築するだけで実行しない。
    * @boundary ERB-UT-023=N/A: 型・合成値・有限依存の検査。実AI・Docker・保存なし。
    */
-  function withCommands(plan: TestAttemptPlan): TestAttemptPlan {
+  function withConfiguration(plan: AttemptPlan): AttemptPlan {
     const configuration = resolveIsolationCommandInput(
       plan,
       temporary,
       "1".repeat(64),
     );
     assert.ok(configuration);
-    const commands = planDockerIsolationCommands(configuration);
-    assert.ok(commands);
-    return { ...plan, commands };
+    return plan;
   }
-  const task = withCommands({
-    ...codex,
-    operationMode: "isolated_task",
-    taskRole: "executor",
-    providerInput: "synthetic",
-    workspaceSourcePath: target.workspaceSourcePath,
-    workspaceMountMode: "read_write",
-  });
-  const reviewer = withCommands({
+  const task = withConfiguration(codex);
+  const reviewer = withConfiguration({
     ...task,
     taskRole: "reviewer",
     workspaceMountMode: "read_only",
   });
-  const adviceBase: TestAttemptPlan = {
-    ...probe,
+  const { workspaceProtection: _protection, ...claudeWithoutProtection } =
+    claude;
+  const adviceBase: AttemptPlan = {
+    ...claudeWithoutProtection,
     operationMode: "workbench_advice",
-    executionSelection: { ...probe.executionSelection, purpose: "advice" },
+    executionSelection: { ...claude.executionSelection, purpose: "advice" },
+    taskRole: null,
     providerInput: "synthetic",
     adviceAllowedReferences: ["synthetic-reference"],
+    workspaceSourcePath: null,
+    workspaceMountMode: null,
   };
   const adviceExecution = resolveProviderExecution(adviceBase);
   assert.ok(adviceExecution);
-  const advice = withCommands(adviceBase);
-  for (const plan of [probe, task, reviewer, advice]) {
+  const advice = withConfiguration(adviceBase);
+  for (const plan of [claude, task, reviewer, advice]) {
     assert.equal(isAttemptPlanValid(plan), true);
     assert.ok(resolveValidatedPlan(plan, temporary));
   }
-  const basicFailures: TestAttemptPlan[] = [
-    { ...probe, operationId: "bad" },
-    { ...probe, provider: "codex" },
-    { ...probe, subscriptionOffering: "chatgpt_subscription_oauth" },
-    { ...probe, providerHomeIdentityHash: "bad" },
-    { ...probe, stableLogicalHomeBindingHash: "bad" },
-    { ...probe, commands: [...probe.commands].reverse() },
+  const basicFailures: AttemptPlan[] = [
+    { ...claude, operationId: "bad" },
+    { ...claude, provider: "codex" },
+    { ...claude, subscriptionOffering: "chatgpt_subscription_oauth" },
+    { ...claude, providerHomeIdentityHash: "bad" },
+    { ...claude, stableLogicalHomeBindingHash: "bad" },
     { ...task, workspaceMountMode: "read_only" },
   ];
-  let starts = 0;
-  /**
-   * 純粋計画検査が副作用用関数へ到達しないことを検出する。
-   * @responsibility 純粋計画検査が副作用用関数へ到達しないことを検出する。
-   * @trace ERB-UT-023
-   * @precondition 呼出し計数を零にする。
-   * @stimulus 予期しない関数呼出しを計数する。
-   * @observation 呼出し件数。
-   * @oracle 入力拒否時に当該関数へ到達しない。
-   * @cleanup N/A: メモリ内計数のみ。
-   * @boundary ERB-UT-023=N/A: 型・合成値・有限依存の検査。実AI・Docker・保存なし。
-   */
-  const unexpectedHook = () => {
-    throw Error("unexpected_hook");
-  };
-  const hooks = {
-    onCommandSubmitting: unexpectedHook,
-    onCommandNotIssued: unexpectedHook,
-    onExecutionSubmitting: unexpectedHook,
-    onResourceCreated: unexpectedHook,
-    onCommandObserved: unexpectedHook,
-    onCommandCompleted: unexpectedHook,
-    onExecutionStarted: unexpectedHook,
-    onFailure: unexpectedHook,
-  };
-  const bound = bindTestIsolationRuntime(
-    {
-      startExecution: () => {
-        starts++;
-        throw Error("synthetic_session_reached");
-      },
-      cleanupOwnedResources: async () => {
-        throw Error("unused_cleanup");
-      },
-      verifyCleanupOutcome: () => null,
-    },
-    { tmp: temporary, management: "synthetic" },
-  );
-  assert.equal("startCommand" in bound, false);
   for (const plan of basicFailures) {
     assert.equal(isAttemptPlanValid(plan), false);
     assert.equal(resolveValidatedPlan(plan, temporary), null);
-    assert.throws(
-      () => bound.startExecution(plan, {}, {}, hooks),
-      /docker_effect_plan_invalid/,
-    );
   }
-  assert.equal(starts, 0);
-  assert.throws(
-    () => bound.startExecution(probe, {}, {}, hooks),
-    /synthetic_session_reached/,
-  );
-  assert.equal(starts, 1);
-  const largeInput = withCommands({
+  const largeInput = withConfiguration({
     ...task,
     providerInput: "x".repeat(128 * 1024 + 1),
   });
   assert.ok(resolveValidatedPlan(largeInput, temporary));
+  // 書込み可能な実行役は、Directでも`.git`・`.crdd`の保護が無ければ構成しない。
+  const { workspaceProtection: _taskProtection, ...unprotectedTask } = task;
+  assert.equal(isAttemptPlanValid(unprotectedTask), true);
   for (const plan of [
+    unprotectedTask,
     { ...task, workspaceSourcePath: "C:/synthetic,bad" },
-    { ...probe, providerHomeSourcePath: "" },
-    { ...probe, providerHomeSourcePath: "C:/synthetic\nbad" },
-    {
-      ...probe,
-      commands: probe.commands.map((c, i) =>
-        i ? c : { ...c, argv: [...c.argv, "unexpected"] },
-      ),
-    },
+    { ...claude, providerHomeSourcePath: "" },
+    { ...claude, providerHomeSourcePath: "C:/synthetic\nbad" },
   ]) {
     assert.equal(resolveValidatedPlan(plan, temporary), null);
   }
@@ -341,9 +249,6 @@ test("助言の内部構築は両Providerの既存技術条件を維持する", 
         reasoningEffort,
         purpose: "advice" as const,
       };
-      const policy = prepareDockerNetworkPolicy(provider, []);
-      assert.equal(policy.status, "ready");
-      if (policy.status !== "ready") throw Error("fixture");
       const expected = planExecution(
         {
           provider,
@@ -356,10 +261,9 @@ test("助言の内部構築は両Providerの既存技術条件を維持する", 
           },
           allowedReferences: ["synthetic-reference"],
         },
-        describeDockerProviderExecutionLocations(
-          provider,
-          provider === "codex" ? "alternate" : "primary",
-        ),
+        provider === "codex"
+          ? describeIsolationConfiguration("codex").locations.alternate
+          : describeIsolationConfiguration(provider).locations.primary,
       );
       assert.equal(expected.status, "ready");
       if (expected.status !== "ready") throw Error("fixture");
@@ -402,19 +306,7 @@ test("助言の内部構築は両Providerの既存技術条件を維持する", 
           prepareFixtureAttempt(random, legacyRequest as AttemptRequest),
           null,
         );
-        const otherPolicy = prepareDockerNetworkPolicy(
-          provider === "codex" ? "claude" : "codex",
-          [],
-        );
-        assert.equal(otherPolicy.status, "ready");
-        if (otherPolicy.status === "ready")
-          assert.equal(
-            prepareFixtureAttempt(random, {
-              ...request,
-              additionalHosts: Object.freeze(["https://invalid"]),
-            }),
-            null,
-          );
+
         if (additionalHosts) {
           const mutable = [...additionalHosts];
           const captured = prepareFixtureAttempt(random, {
@@ -425,22 +317,19 @@ test("助言の内部構築は両Providerの既存技術条件を維持する", 
           mutable.push("later.example");
           assert.deepEqual(captured.additionalHosts, additionalHosts);
         }
-        const assets = describeDockerProviderAssets(provider);
+        const assets = describeIsolationConfiguration(provider).assets;
         assert.equal(
           plan.providerImageDigest,
           provider === "codex"
-            ? describeDockerProviderAssets("codex").alternateIdentity
+            ? describeIsolationConfiguration("codex").assets.alternateIdentity
                 .fixedImageDigest
             : assets.fixedImageDigest,
         );
-        const command = plan.commands.find(
-          (command) => command.purpose === "create_provider",
+        const providerResource = plan.isolationRequest.resources.find(
+          (resource) => resource.key === "create_provider",
         );
-        assert.ok(command);
-        assert.deepEqual(
-          command.argv.slice(-expected.plan.argv.length),
-          expected.plan.argv,
-        );
+        assert.ok(providerResource?.kind === "container");
+        assert.deepEqual(providerResource.argv, expected.plan.argv);
         const changes: readonly Record<string, unknown>[] = [
           { purpose: "task" },
           { provider: "unsupported" },

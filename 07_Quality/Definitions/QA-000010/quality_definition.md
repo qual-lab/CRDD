@@ -9,7 +9,7 @@ Quality ID: `QA-000010`
 
 ## 現在の適用範囲
 
-AIT-UT-005のHome外側契約は改訂8へ追従する。上位確定所在、Provider分離、Repository横断の共通Home、Node実体確認と非開示、未実装の保護・認証を成立扱いしない検証は維持する。専用Grantや候補評価の撤去をOS保護・認証の実境界成功へ換算しない。
+AIT-UT-005は専用Homeの所在、Provider分離、Repository横断の共通Home、Nodeによる実体確認と非開示を検証する。Doctorの方針記述は設定の説明に限り、OSの保護・認証が成立した証拠とはしない。専用Grantや候補評価の撤去を、実環境での成立へ換算しない。
 
 Home Node観測の内側契約改訂10では、成功候補と入力拒否の両方で旧Helper／Native専用field・観測Capabilityの不存在とProcess Effectなしを確認する。現役のPath・Link・実体差・旧Lock・観測不能の拒否を維持し、Provider・所在・実体Hash・共通Home識別Hashの四値を直接返す。観測結果は許可tokenではなく、専用Map・TTL・一回消費を持たない。実Home wx排他と実Process／DIの終了確認は各Ownerの検証へ接続する。
 

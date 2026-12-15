@@ -20,7 +20,7 @@ import { mapRealityDomainIssueToCheckerFinding } from "../../../src/report/reali
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Reality Domain IssueはChecker境界で明示変換し未知種別を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @oracle 不正JSON・空Root・不正entry・重複PathのTest Catalog Issueがreality-symbol-test-catalog-unobservable・-invalid・-entry-invalid・-path-duplicateへ、identity重複がreality-symbol-id-duplicateへ期待pathとmessageで変換され、未知kindと必須detail欠落は例外で拒否される。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PPR-UT-017=Direct Boundary: checker Test Source→対象契約
  */

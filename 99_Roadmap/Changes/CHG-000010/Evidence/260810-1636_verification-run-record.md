@@ -48,7 +48,7 @@
 - Command: `node tools/crdd_check.mjs --json --summary`
 - 実行時刻: `2026-08-10T07:11:35.758Z`
 - Exit Code: `0`
-- 完全Result: [CHG-000010_Checker_Run_3b26d56.json](CHG-000010_Checker_Run_3b26d56.json)
+- 完全Result: [旧参照][CHG-000010_Checker_Run_3b26d56.json](CHG-000010_Checker_Run_3b26d56.json)
 - 保存Result SHA-256: `E189D97A760E655DB97DE4582C6AEADC3D6BCCAB96C5C044A83AFFB8C5B0D711`
 - 結果: 108 files / 81 Markdown / 1,396 links / 474 anchors / 26 versioned documents / 34 remediation rows / Error 0 / Warning 0
 
@@ -58,7 +58,7 @@
 - UTC開始: `2026-08-10T07:11:43Z`
 - UTC終了: `2026-08-10T07:12:14Z`
 - Exit Code: `0`
-- 完全Result: [CHG-000010_Test_Run_3b26d56.tap](CHG-000010_Test_Run_3b26d56.tap)
+- 完全Result: [旧参照][CHG-000010_Test_Run_3b26d56.tap](CHG-000010_Test_Run_3b26d56.tap)
 - 保存Result SHA-256: `78D64CC4CAF1ECAE7369E7E4B0B7D35E53E0756E847ADF157D45F1B045A21D03`
 - 結果: 116 tests / 116 pass / 0 fail / 0 skipped
 - Checker本体: line `100.00%` / branch `100.00%`

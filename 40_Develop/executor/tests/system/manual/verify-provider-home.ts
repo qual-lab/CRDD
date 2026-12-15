@@ -104,7 +104,7 @@ export async function verifyProviderHomeBoundary(
    */
   function checkpoint(name: string, matched: boolean) {
     const value = {
-      contract: "crdd/executor/home-boundary-test/v1",
+      contract: "crdd/executor/home-boundary-test",
       provider,
       runId,
       phase: name,

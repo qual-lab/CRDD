@@ -2,6 +2,7 @@
  * 固定技術構成の公開範囲とI/O不在を確認する。
  * @responsibility Image・実行位置を正本から取得しPolicy・Host同意を公開しない。
  * @trace ERB-UT-023
+ * @trace ERB-IT-004
  * @level UT
  * @scope 固定構成のみ。実AI・Docker・Filesystem操作なし。
  * @boundary 実物・認証・通信許可の成立は対象外。
@@ -11,6 +12,7 @@ import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import fs from "node:fs";
 import test from "node:test";
+import buildInputs from "../../images/build-inputs.json" with { type: "json" };
 import * as imageAssets from "../../src/image/assets.ts";
 import { describeIsolationConfiguration } from "../../src/index.ts";
 
@@ -93,4 +95,52 @@ test("固定構成はImage・配置だけを返しPolicy生成や実観測を含
     );
   }
   assert.equal(io, 0);
+});
+
+/**
+ * Codex助言用の配布物は公式CLIを無改変で使い別Imageへ固定する。
+ * @responsibility Coordinator試験から移管した、助言用配布物の固定値を確認する。
+ * @trace ERB-UT-023
+ * @precondition 固定のbuild入力と配置Catalogだけを使う。
+ * @stimulus 通常・助言のIdentityを合成する。
+ * @observation 無改変表示、binary Hash、起動Patchの不存在、digest差。
+ * @oracle 助言Imageは公式CLIを無改変で使い、通常Imageと別digestである。
+ * @cleanup N/A: 外部資源なし。
+ * @boundary 固定構成の値だけ。実Image・実Dockerは対象外。
+ */
+test("Codex助言用の配布物は公式CLIを無改変で使い別Imageへ固定する", () => {
+  const codex = imageAssets.describeDockerProviderAssets("codex");
+  const distribution = {
+    ...buildInputs.codex.identity,
+    ...buildInputs.codex.adviceIdentity,
+    ...codex.alternateIdentity,
+  };
+  assert.equal(distribution.officialCliUnmodified, true);
+  assert.equal(
+    distribution.binarySha256,
+    "b93f6811d3f653f0fb83be4050d857fb9abbb111dfa2ce160563327daff7f306",
+  );
+  assert.equal("startupPatchSha256" in distribution, false);
+  assert.equal("binarySha256" in codex.alternateIdentity, false);
+  assert.notEqual(distribution.fixedImageDigest, codex.fixedImageDigest);
+});
+
+/**
+ * 未知の配置slotを拒否する。
+ * @responsibility Coordinator試験から移管した、配置取得の未知slot拒否を確認する。
+ * @trace ERB-IT-004
+ * @precondition 固定Catalogだけを使う。
+ * @stimulus 未知のslotで配置を取得する。
+ * @observation 例外。
+ * @oracle 未知slotを既定配置へ暗黙に読み替えない。
+ * @cleanup N/A: 外部資源なし。
+ * @boundary 固定構成の値だけ。
+ */
+test("未知の配置slotを拒否する", () => {
+  assert.throws(() =>
+    imageAssets.describeDockerProviderExecutionLocations(
+      "codex",
+      "unknown" as "primary",
+    ),
+  );
 });

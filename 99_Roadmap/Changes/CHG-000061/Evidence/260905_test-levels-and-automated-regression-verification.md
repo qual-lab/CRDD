@@ -6,7 +6,7 @@
 
 ## 対象
 
-- 対象変更: [CHG-000061](../../90_Release/Changes/CHG-000061_Test_Levels_and_Automated_Regression.md)
+- 対象変更: [旧参照][CHG-000061](../../90_Release/Changes/CHG-000061_Test_Levels_and_Automated_Regression.md)
 - 独立最終レビュー済みの固定改訂版: `ae8efe134ac73c46bcd965da4d3995f74f95c646`
 - 固定Tree: `cedd7c9150f24d0586f3c87ea7c01d71e803671c`
 - 対象範囲: 試験レベル、試験種類、試験カタログ、登録漏れ検査、変更影響型の自動回帰、段階実行、Windows実Process確認、および性能試験・長時間試験の実行境界

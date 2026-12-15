@@ -4,8 +4,8 @@
  * @trace ARCH-000015
  * @boundary 検査済みレビューと技術回収の後。Provider起動・保存・判断の適用は行わない。
  */
-import type { CoordinatorConfig } from "@qual-lab/crdd-configuration-model";
 import type { CompletionResult } from "@qual-lab/crdd-executor";
+import type { CoordinatorConfig } from "./types.ts";
 import { isTaskStageRound } from "./validation.ts";
 
 type ReviewResult = Extract<
@@ -31,6 +31,8 @@ type ReleasedReviewStage = Readonly<{
   outcome: "completed" | "failed" | "cancelled";
   review?: ReviewSummary;
   withheldFileCount: number;
+  /** 編集段の実行役が、作業を完了できなかったと報告した。 */
+  executorFailed?: true;
 }>;
 
 type StartedReviewStage<Result> = Readonly<{
@@ -59,6 +61,7 @@ export function runWorkReview<Result>(
     outcome: "completed" | "failed" | "cancelled" | "paused",
     roundLimit?: number,
     reviewRejected?: true,
+    executorReportedFailure?: true,
   ) => Result | Promise<Result>,
 ) {
   let ending = false;
@@ -67,9 +70,16 @@ export function runWorkReview<Result>(
     outcome: "completed" | "failed" | "cancelled" | "paused",
     roundLimit?: number,
     reviewRejected?: true,
+    executorReportedFailure?: true,
   ) => {
     ending = true;
-    return finish(reference, outcome, roundLimit, reviewRejected);
+    return finish(
+      reference,
+      outcome,
+      roundLimit,
+      reviewRejected,
+      executorReportedFailure,
+    );
   };
   const complete = async () => {
     let current = initial;
@@ -85,6 +95,9 @@ export function runWorkReview<Result>(
 
         let next: WorkReviewStage;
         if (current.role === "executor") {
+          // 実行役の失敗の報告は是正やレビューの対象にせず、同じ試行を失敗で閉じる。
+          if (observed.executorFailed)
+            return settle(reference, "failed", undefined, undefined, true);
           next = { role: "reviewer", round: current.round };
         } else {
           const step =

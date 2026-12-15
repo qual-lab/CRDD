@@ -1,7 +1,7 @@
 /**
  * Subscription専用の課金方針と将来の未実装条件を記述する。
  *
- * @responsibility getBillingPolicyを中心とする実装、型および境界を同じModuleで所有する。
+ * @responsibility サブスクリプション限定の方針と、未提供の有料APIを採用する場合の条件を記述する。
  * @trace ARCH-000010
  */
 
@@ -9,15 +9,13 @@
  * Subscription専用の現在方針と未実装の将来条件を表す。
  * @responsibility API課金・暗黙Fallbackの禁止と追加採用条件を固定する。
  * @trace ARCH-000010
- * @shape 現在の契約ID・改訂・方針値を持つ読取り専用型。
+ * @shape 既定の課金方式、許可しない切り替え、未提供の有料APIの条件を持つ読取り専用型。
  * @invariant 宣言取得で有料API実行や資格を有効化しない。
  * @boundary Provider計画とCoordinatorの方針説明。
  * @security Credential値及び支出Authorityを含めない。
- * @compatibility 既存のfield・値・固定契約IDを維持する。
+ * @compatibility 方針の値はProvider実行計画とCoordinatorの診断で共用する。
  */
 export type BillingPolicy = Readonly<{
-  contract: typeof PROVIDER_BILLING_POLICY_CONTRACT;
-  contractRevision: typeof PROVIDER_BILLING_POLICY_CONTRACT_REVISION;
   defaultProfile: "subscription_only";
   defaultPaidApiDisposition: "prohibited_and_unsupported";
   paidApiCapability: "not_implemented_separate_opt_in_profile";
@@ -33,11 +31,6 @@ export type BillingPolicy = Readonly<{
   futurePaidApiRequirements: typeof FUTURE_PAID_API_REQUIREMENTS;
   paidApiIsSubscriptionActivationBlocker: false;
 }>;
-
-export const PROVIDER_BILLING_POLICY_CONTRACT =
-  "crdd-coordinator/provider-billing-policy";
-
-export const PROVIDER_BILLING_POLICY_CONTRACT_REVISION = 1;
 
 const FUTURE_PAID_API_REQUIREMENTS = Object.freeze([
   "explicit_user_configured_paid_api_profile",
@@ -65,8 +58,6 @@ const FUTURE_PAID_API_REQUIREMENTS = Object.freeze([
  */
 export function getBillingPolicy(): BillingPolicy {
   return Object.freeze({
-    contract: PROVIDER_BILLING_POLICY_CONTRACT,
-    contractRevision: PROVIDER_BILLING_POLICY_CONTRACT_REVISION,
     defaultProfile: "subscription_only",
     defaultPaidApiDisposition: "prohibited_and_unsupported",
     paidApiCapability: "not_implemented_separate_opt_in_profile",

@@ -1,10 +1,9 @@
 {
   "contract": "crdd/reality-symbol-manifest",
-  "contractRevision": 1,
   "subsystem": "configuration-model",
   "symbols": [
     {
-      "symbolId": "coordinator.selection.types",
+      "symbolId": "configuration-model.selection.types",
       "kind": "file",
       "path": "src/ai-selection/types.ts",
       "archIds": [
@@ -12,7 +11,7 @@
       ]
     },
     {
-      "symbolId": "ai-adapter.output.unambiguous-json-document",
+      "symbolId": "configuration-model.output.unambiguous-json-document",
       "kind": "file",
       "path": "src/ai-selection/validation.ts",
       "archIds": [
@@ -20,7 +19,7 @@
       ]
     },
     {
-      "symbolId": "coordinator.storage.ai-selection",
+      "symbolId": "configuration-model.storage.ai-selection",
       "kind": "file",
       "path": "src/ai-selection/crud.ts",
       "archIds": [
@@ -28,7 +27,7 @@
       ]
     },
     {
-      "symbolId": "coordinator.test.integration.ai-selection-store",
+      "symbolId": "configuration-model.test.integration.ai-selection-store",
       "kind": "test-suite",
       "path": "tests/integration/ai-selection-store.contract.test.ts",
       "qaIds": [
@@ -38,12 +37,12 @@
         "RCM-IT-005"
       ],
       "verifies": [
-        "coordinator.storage.ai-selection",
-        "domain-model.ai-selection.validation"
+        "configuration-model.storage.ai-selection",
+        "configuration-model.ai-selection.validation"
       ]
     },
     {
-      "symbolId": "domain-model.ai-selection.validation",
+      "symbolId": "configuration-model.ai-selection.validation",
       "kind": "file",
       "path": "src/ai-selection/validation.ts",
       "archIds": [
@@ -52,7 +51,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.test.unit.ai-selection.validation",
+      "symbolId": "configuration-model.test.unit.ai-selection.validation",
       "kind": "test-suite",
       "path": "tests/unit/ai-selection/validation.contract.test.ts",
       "qaIds": [
@@ -62,11 +61,11 @@
         "RCM-UT-002"
       ],
       "verifies": [
-        "domain-model.ai-selection.validation"
+        "configuration-model.ai-selection.validation"
       ]
     },
     {
-      "symbolId": "domain-model.configuration.network-policy",
+      "symbolId": "configuration-model.configuration.network-policy",
       "kind": "file",
       "path": "src/network-policy/validation.ts",
       "archIds": [
@@ -74,7 +73,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.storage.network-policy",
+      "symbolId": "configuration-model.storage.network-policy",
       "kind": "file",
       "path": "src/network-policy/crud.ts",
       "archIds": [
@@ -82,7 +81,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.test.integration.network-policy",
+      "symbolId": "configuration-model.test.integration.network-policy",
       "kind": "test-suite",
       "path": "tests/integration/network-policy.integration.test.ts",
       "qaIds": [
@@ -92,12 +91,12 @@
         "RDL-IT-001"
       ],
       "verifies": [
-        "domain-model.configuration.network-policy",
-        "domain-model.storage.network-policy"
+        "configuration-model.configuration.network-policy",
+        "configuration-model.storage.network-policy"
       ]
     },
     {
-      "symbolId": "runtime-data.test.unit.contract",
+      "symbolId": "configuration-model.test.unit.contract",
       "kind": "test-suite",
       "path": "tests/unit/configuration/validate-declarations.contract.test.ts",
       "qaIds": [
@@ -107,7 +106,7 @@
         "RCM-UT-002"
       ],
       "verifies": [
-        "runtime-data.source.src.core.runtime.data.contract"
+        "configuration-model.source.src.core.runtime.data.contract"
       ]
     },
     {
@@ -119,7 +118,7 @@
       "verifies": ["configuration-model.source.src.storage.file-snapshot"]
     },
     {
-      "symbolId": "runtime-data.test.integration.repository-paths",
+      "symbolId": "configuration-model.test.integration.repository-paths",
       "kind": "test-suite",
       "path": "tests/integration/repository-storage-paths.integration.test.ts",
       "qaIds": [
@@ -135,7 +134,7 @@
       ]
     },
     {
-      "symbolId": "runtime-data.source.src.core.runtime.data.contract",
+      "symbolId": "configuration-model.source.src.core.runtime.data.contract",
       "kind": "file",
       "path": "src/manifest/validation.ts",
       "archIds": [
@@ -143,7 +142,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.configuration-entry",
+      "symbolId": "configuration-model.configuration-entry",
       "kind": "module",
       "path": "src/index.ts",
       "archIds": [
@@ -151,7 +150,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.runtime-data-paths",
+      "symbolId": "configuration-model.runtime-data-paths",
       "kind": "module",
       "path": "src/manifest/crud.ts",
       "archIds": [
@@ -159,7 +158,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.configuration-types",
+      "symbolId": "configuration-model.configuration-types",
       "kind": "module",
       "path": "src/manifest/types.ts",
       "archIds": [
@@ -167,7 +166,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.tool-runtime-config",
+      "symbolId": "configuration-model.tool-runtime-config",
       "kind": "module",
       "path": "src/tool-settings/crud.ts",
       "archIds": [
@@ -175,7 +174,7 @@
       ]
     },
     {
-      "symbolId": "domain-model.test.integration.tool-runtime-config",
+      "symbolId": "configuration-model.test.integration.tool-runtime-config",
       "kind": "test-suite",
       "path": "tests/integration/tool-settings.contract.test.ts",
       "qaIds": [
@@ -185,7 +184,7 @@
         "RDL-IT-001"
       ],
       "verifies": [
-        "domain-model.tool-runtime-config"
+        "configuration-model.tool-runtime-config"
       ]
     },
     {
@@ -232,14 +231,6 @@
       "symbolId": "configuration-model.source.tests.support.repository-test-directory",
       "kind": "file",
       "path": "tests/support/repository-test-directory.ts",
-      "archIds": [
-        "ARCH-000011"
-      ]
-    },
-    {
-      "symbolId": "configuration-model.source.tests.support.source-declaration",
-      "kind": "file",
-      "path": "tests/support/source-declaration.ts",
       "archIds": [
         "ARCH-000011"
       ]

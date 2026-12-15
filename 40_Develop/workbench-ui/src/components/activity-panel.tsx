@@ -1,5 +1,5 @@
 /**
- * WorkbenchのExecutionActivityを描画する。
+ * Workbenchの実行状況、操作の履歴、AI履歴を描画する。
  * @packageDocumentation
  * @responsibility 検査済み表示値と既存の操作境界を使い、当該画面・部品を構成する。
  * @trace ARCH-000012
@@ -7,7 +7,8 @@
  * @security Reactのtext escapingと既存の資格非永続化を維持する。
  */
 import type {
-  ExecutionActivityObservation,
+  AiHistoryPage,
+  WorkHistoryPage,
   WorkObjectivePage,
   WorkObjectiveProgress,
 } from "@qual-lab/crdd-server";
@@ -24,10 +25,15 @@ import {
   type WorkExecutionAction,
 } from "../api/mutations.ts";
 import {
-  readExecutionActivityPage,
+  workHistoryOperationLabels,
+  workHistoryOutcomeLabels,
+} from "../api/response.ts";
+import {
+  readAiHistoryPage,
   readMilestoneIds,
   readWorkObjectivePage,
   readWorkObjectiveProgress,
+  readWorkHistoryPage,
 } from "../api/view.ts";
 import { EmptyState, WorkbenchPanel } from "./elements.ts";
 import {
@@ -38,6 +44,7 @@ import {
 } from "./work-definition-controls.tsx";
 import {
   actionMessages,
+  EXECUTOR_REPORTED_FAILURE_LABEL,
   workAttemptReasonLabel,
   workAttemptStatusLabel,
   StandaloneTaskActivity,
@@ -51,8 +58,10 @@ import {
 export function RepositoryExecutionActivity({
   repositoryId,
   projectId,
+  actionToken,
   browserSession,
   cursor,
+  workHistoryCursor,
   refresh,
   historyRefresh,
   workspaceRefresh = 0,
@@ -60,40 +69,42 @@ export function RepositoryExecutionActivity({
 }: {
   repositoryId: string;
   projectId: string;
+  actionToken: string;
   browserSession: boolean;
   cursor: string;
+  workHistoryCursor: string;
   refresh: string;
   historyRefresh: string;
   workspaceRefresh?: number;
   canWrite?: boolean;
 }): ReactElement {
+  const generation = readWorkbenchConnectionGeneration();
   const scope = JSON.stringify([
     repositoryId,
     projectId,
     browserSession,
     cursor,
     historyRefresh,
+    generation,
   ]);
   const [observed, setObserved] = useState<{
     scope: string;
-    value: ExecutionActivityObservation | null;
+    value: AiHistoryPage | null;
   } | null>(null);
   useEffect(() => {
     const owner = new AbortController();
-    const publish = (value: ExecutionActivityObservation | null) => {
+    const publish = (value: AiHistoryPage | null) => {
       if (!owner.signal.aborted) setObserved({ scope, value });
     };
-    void readExecutionActivityPage(
+    void readAiHistoryPage(
       repositoryId,
-      projectId,
       cursor,
       owner.signal,
       browserSession,
     ).then(publish, () => publish(null));
     return () => owner.abort();
-  }, [repositoryId, projectId, browserSession, cursor, scope]);
+  }, [repositoryId, browserSession, cursor, scope]);
   const current = observed?.scope === scope ? observed : null;
-  const generation = readWorkbenchConnectionGeneration();
   return (
     <WorkbenchPanel
       id="runtime-activity"
@@ -104,6 +115,7 @@ export function RepositoryExecutionActivity({
       <ObjectiveActivity
         key={JSON.stringify([repositoryId, browserSession])}
         repositoryId={repositoryId}
+        actionToken={actionToken}
         browserSession={browserSession}
         refresh={refresh}
         canWrite={canWrite}
@@ -117,6 +129,7 @@ export function RepositoryExecutionActivity({
           generation,
         ])}
         repositoryId={repositoryId}
+        actionToken={actionToken}
         browserSession={browserSession}
         canWrite={canWrite}
         refresh={refresh}
@@ -127,16 +140,27 @@ export function RepositoryExecutionActivity({
         observation={current?.value ?? null}
         waiting={current === null}
         repositoryId={browserSession ? repositoryId : null}
+        workHistoryCursor={workHistoryCursor}
+      />
+      <WorkHistory
+        repositoryId={repositoryId}
+        browserSession={browserSession}
+        cursor={workHistoryCursor}
+        activityCursor={cursor}
+        refresh={historyRefresh}
+        generation={generation}
       />
     </WorkbenchPanel>
   );
 }
 
+const stageRoleLabels = { executor: "編集", reviewer: "レビュー" } as const;
+
 /**
- * 選択中のリポジトリの実行履歴と単発AI依頼を表示する。
+ * 選択中のリポジトリのAI履歴（各段）を新しい順に表示する。
  * @responsibility Objectiveの現在状態を推定せず、履歴の確認不能と空を区別する。
  * @trace ARCH-000012
- * @input 専用APIから受理した活動データと、取得中かどうか。
+ * @input 専用APIから受理したAI履歴と、取得中かどうか。
  * @returns Runtime Panelを返す。
  * @precondition Eventはリポジトリの範囲と上限をServerで確定済みである。
  * @postcondition 観測不能と0件を区別する。
@@ -151,10 +175,12 @@ function ExecutionHistory({
   observation,
   waiting = false,
   repositoryId = null,
+  workHistoryCursor = "",
 }: {
-  observation: ExecutionActivityObservation | null;
+  observation: AiHistoryPage | null;
   waiting?: boolean;
   repositoryId?: string | null;
+  workHistoryCursor?: string;
 }): ReactElement {
   return (
     <>
@@ -167,28 +193,51 @@ function ExecutionHistory({
       ) : null}
       {observation && (
         <section>
-          <h3>選択リポジトリの実行履歴</h3>
-          {observation.eventState !== "observed" ? (
-            <EmptyState>
-              実行履歴を完全に観測できません: {observation.eventReason}
-            </EmptyState>
+          <h3>選択リポジトリのAI履歴</h3>
+          {observation.stages.length === 0 ? (
+            <EmptyState>記録されたAI実行はありません。</EmptyState>
           ) : (
             <ul>
-              {observation.events.map((event) => (
-                <li key={event.eventId}>
-                  <strong>{event.status}</strong> {event.reason}
+              {observation.stages.map((stage) => (
+                <li key={stage.stageId}>
+                  <strong>{stage.status}</strong> {stageRoleLabels[stage.role]}
+                  {stage.round > 0 ? `（是正${stage.round}周目）` : ""}{" "}
+                  {stage.provider ?? "Provider不明"} /{" "}
+                  {stage.model ?? "Model不明"} /{" "}
+                  {stage.reasoningEffort ?? "推論量不明"}
+                  {stage.failureCategory ? ` / ${stage.failureCategory}` : ""}
                   <small>
-                    {event.occurredAt} / {event.objectiveId ?? "単発Task"} /{" "}
-                    {event.taskId}
+                    {stage.startedAt} /{" "}
+                    {stage.elapsedMs === null
+                      ? "所要時間未観測"
+                      : `${stage.elapsedMs}ms`}{" "}
+                    / トークン・費用は
+                    {stage.inputTokens === null &&
+                    stage.outputTokens === null &&
+                    stage.cacheReadTokens === null &&
+                    stage.cacheWriteTokens === null &&
+                    stage.cost === null
+                      ? "未観測"
+                      : `入力${stage.inputTokens ?? "未観測"}・出力${stage.outputTokens ?? "未観測"}・キャッシュ読取り${stage.cacheReadTokens ?? "未観測"}・キャッシュ書込み${stage.cacheWriteTokens ?? "未観測"}・費用${
+                          stage.cost === null
+                            ? "未観測"
+                            : `${stage.cost.amount} ${stage.cost.unit}${stage.cost.source === "estimated" ? "（推定）" : "（Provider報告）"}`
+                        }`}{" "}
+                    / Provider報告の所要時間
+                    {stage.providerDurationMs === null
+                      ? "未観測"
+                      : `${stage.providerDurationMs}ms`}{" "}
+                    / {stage.objectiveId ?? "単発Task"} / {stage.taskId} /{" "}
+                    {stage.attemptId}
                   </small>
                 </li>
               ))}
             </ul>
           )}
-          {observation.eventContinuation === null ? null : (
+          {observation.nextCursor === null ? null : (
             <a
               className="page-link"
-              href={`/?${new URLSearchParams({ ...(repositoryId !== null && { repositoryId }), activityCursor: observation.eventContinuation })}#runtime-activity`}
+              href={`/?${new URLSearchParams({ ...(repositoryId !== null && { repositoryId }), ...(workHistoryCursor && { workHistoryCursor }), activityCursor: observation.nextCursor })}#runtime-activity`}
             >
               次の実行履歴
             </a>
@@ -196,6 +245,101 @@ function ExecutionHistory({
         </section>
       )}
     </>
+  );
+}
+
+/** 操作の履歴の読取りとページ送りはAI履歴の取得結果に依存しない。 */
+function WorkHistory({
+  repositoryId,
+  browserSession,
+  cursor,
+  activityCursor,
+  refresh,
+  generation,
+}: {
+  repositoryId: string;
+  browserSession: boolean;
+  cursor: string;
+  activityCursor: string;
+  refresh: string;
+  generation: number;
+}): ReactElement {
+  const scope = JSON.stringify([
+    repositoryId,
+    browserSession,
+    cursor,
+    refresh,
+    generation,
+  ]);
+  const [observed, setObserved] = useState<{
+    scope: string;
+    page: WorkHistoryPage | null;
+  } | null>(null);
+  useEffect(() => {
+    const owner = new AbortController();
+    const publish = (page: WorkHistoryPage | null) => {
+      if (!owner.signal.aborted) setObserved({ scope, page });
+    };
+    void readWorkHistoryPage(
+      repositoryId,
+      cursor,
+      owner.signal,
+      browserSession,
+    ).then(publish, () => publish(null));
+    return () => owner.abort();
+  }, [repositoryId, browserSession, cursor, scope]);
+  const current = observed?.scope === scope ? observed : null;
+  const page = current?.page;
+  return (
+    <section id="work-history">
+      <h3>選択リポジトリの操作の履歴</h3>
+      {!page ? (
+        <EmptyState>
+          {current === null
+            ? "操作の履歴を取得しています。"
+            : "操作の履歴を確認できません。"}
+        </EmptyState>
+      ) : page.entries.length === 0 ? (
+        <EmptyState>記録された操作はありません。</EmptyState>
+      ) : (
+        <ul>
+          {page.entries.map(
+            ({
+              entryId,
+              occurredAt,
+              principalId,
+              operation,
+              outcome,
+              target,
+            }) => (
+              <li key={entryId}>
+                <strong>{workHistoryOutcomeLabels[outcome]}</strong>{" "}
+                {workHistoryOperationLabels[operation]}
+                <small>
+                  <time dateTime={occurredAt}>{occurredAt}</time> /{" "}
+                  {principalId}
+                  {target.objectiveId && ` / Objective ${target.objectiveId}`}
+                  {target.taskId && ` / Task ${target.taskId}`}
+                  {target.attemptId && ` / 試行 ${target.attemptId}`}
+                  {target.decisionId && ` / 判断 ${target.decisionId}`}
+                  {target.workspaceId && ` / 作業領域 ${target.workspaceId}`}
+                  {target.sourceWorkspaceId &&
+                    ` / 取込元 ${target.sourceWorkspaceId}`}
+                </small>
+              </li>
+            ),
+          )}
+        </ul>
+      )}
+      {page?.continuation && (
+        <a
+          className="page-link"
+          href={`/?${new URLSearchParams({ ...(browserSession && { repositoryId }), ...(activityCursor && { activityCursor }), workHistoryCursor: page.continuation })}#work-history`}
+        >
+          次の操作の履歴
+        </a>
+      )}
+    </section>
   );
 }
 
@@ -208,12 +352,14 @@ const coordinationLabels = {
 };
 function ObjectiveActivity({
   repositoryId,
+  actionToken,
   browserSession,
   refresh,
   canWrite,
   workspaceRefresh,
 }: {
   repositoryId: string;
+  actionToken: string;
   browserSession: boolean;
   refresh: string;
   canWrite: boolean;
@@ -492,6 +638,7 @@ function ObjectiveActivity({
       status = await requestWorkExecutionAction(
         repositoryId,
         action,
+        actionToken,
         entry.controller.signal,
         browserSession,
       );
@@ -646,6 +793,7 @@ function ObjectiveActivity({
         <WorkDefinitionControls
           key={objectiveId}
           {...definitionScope}
+          actionToken={actionToken}
           detail={objectiveDetail}
           busy={busy}
           onResult={refreshAfterDefinitionChange}
@@ -724,28 +872,33 @@ function ObjectiveActivity({
                       : "未試行"}
                     {attempt?.state === "terminal" &&
                       attempt.review &&
-                      ` / ${workAttemptReviewLabel(attempt.review)}`}
+                      ` / ${workAttemptReviewLabel(attempt.review, attempt.reason)}`}
                     {attempt?.state === "terminal" &&
                       attempt.reason === "independent_review_not_approved" &&
                       " / 独立レビューで未承認"}
+                    {attempt?.state === "terminal" &&
+                      attempt.reason === "executor_reported_failure" &&
+                      ` / ${EXECUTOR_REPORTED_FAILURE_LABEL}`}
                     {attempt && workAttemptReasonLabel(attempt)}
                     {attempt && (
                       <WorkAttemptRecoveryGuidance attempt={attempt} />
                     )}
-                    {attempt?.state === "terminal" && attempt.review && (
-                      <WorkAttemptReviewDisclosure
-                        key={JSON.stringify([
-                          progressScope,
-                          taskId,
-                          attempt.attemptId,
-                        ])}
-                        repositoryId={repositoryId}
-                        taskId={taskId}
-                        attemptId={attempt.attemptId}
-                        browserSession={browserSession}
-                        generation={displayedGeneration}
-                      />
-                    )}
+                    {attempt?.state === "terminal" &&
+                      (attempt.review ||
+                        attempt.reason === "executor_reported_failure") && (
+                        <WorkAttemptReviewDisclosure
+                          key={JSON.stringify([
+                            progressScope,
+                            taskId,
+                            attempt.attemptId,
+                          ])}
+                          repositoryId={repositoryId}
+                          taskId={taskId}
+                          attemptId={attempt.attemptId}
+                          browserSession={browserSession}
+                          generation={displayedGeneration}
+                        />
+                      )}
                     {canWrite && (
                       <>
                         <button
@@ -772,6 +925,7 @@ function ObjectiveActivity({
                             <WorkDefinitionControls
                               key={taskId}
                               {...definitionScope}
+                              actionToken={actionToken}
                               detail={taskDetail}
                               busy={busy}
                               onResult={(result) =>

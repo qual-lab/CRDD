@@ -8,23 +8,24 @@ import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { mock } from "node:test";
-import { getRepository } from "@qual-lab/crdd-version-control";
 import {
   classifyDoctorOperationInitializationFailure,
   createDoctorIsolationOperation,
 } from "../../src/lifecycle/environment.ts";
+import { getTestRepository } from "../support/git-repository.ts";
+import { testEnvironmentOf } from "../support/repository-environment.ts";
 
 const [root, mode] = process.argv.slice(2);
 assert.ok(root && mode);
 assert.equal(
   path.dirname(root),
-  path.resolve(import.meta.dirname, "../../../../.crdd/tests"),
+  path.resolve(import.meta.dirname, "../../../../.crdd-tmp/tests"),
 );
 assert.match(path.basename(root), /^node-host-namespace-[A-Za-z0-9]+$/u);
 assert.equal(fs.realpathSync(root), root);
-const repository = getRepository(root);
+const repository = getTestRepository(root);
 assert.ok(repository.status === "completed");
-const hostParent = path.join(root, ".crdd", "coordinator");
+const hostParent = path.join(root, ".crdd-tmp", "tmp");
 const recovery = path.join(root, ".crdd", "recovery");
 const originalMkdir = fs.mkdirSync;
 const originalRename = fs.renameSync;
@@ -65,21 +66,15 @@ if (mode === "crash_after_root") {
         source === `${target}.pending`
       ) {
         const { record } = JSON.parse(originalRead(source, "utf8"));
-        const childCount = Object.keys(record.childIdentities).length;
-        const expectedCount = [
-          "crash_after_child",
-          "child_receipt_refused",
-        ].includes(mode)
-          ? 1
-          : 0;
-        if (record.rootIdentity && childCount === expectedCount) {
+        // 一時領域の作成を記録する保存で止める。
+        if (record.tmpIdentity) {
           assert.equal(record.recoveryId, `host-operation.${operationId}`);
           interruptedId = record.recoveryId;
           if (
-            ["crash_after_child", "root_receipt_response_lost"].includes(mode)
+            ["crash_after_receipt", "root_receipt_response_lost"].includes(mode)
           )
             originalRename(source, target);
-          if (mode === "crash_after_child") stopWith(operationId);
+          if (mode === "crash_after_receipt") stopWith(operationId);
           throw Object.assign(Error("fixture_host_receipt_publication"), {
             code: "EIO",
           });
@@ -93,7 +88,7 @@ syncBuiltinESMExports();
 
 let failure: unknown;
 try {
-  createDoctorIsolationOperation(repository.capability);
+  createDoctorIsolationOperation(testEnvironmentOf(repository.capability));
 } catch (error) {
   failure = error;
 } finally {

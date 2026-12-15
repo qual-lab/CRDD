@@ -2,7 +2,7 @@
 
 状態: v0.22 Featureの現行Source投影（実端末・実Providerの今回検証ではない）
 担当責任者: Qual-Lab
-最終更新日: 2026-11-17
+最終更新日: 2026-12-15
 工程規則: [UI](../25_UI.md)、[UIと仕様の対応レビュー](../24_UI_Behavior_Specification.md)
 
 ## 基本図の処置
@@ -11,7 +11,7 @@
 |---|---|---|---|---|---|---|---|---|
 | 論理画面／領域構成図 | Workbench | Project概要、Source Coverage、操作領域の配置 | 既存参照 | [UI Detail](Details/01_UI_Detail.md)と[Workbench Screen Architecture](Details/02_Workbench_Screen_Architecture.md) | v0.22 Candidate | 15画面を実装・実Browser観測済み | 人間UATとAI関連2画面の実Provider成立 | UATまたはScreen Contract変更時に再評価する |
 | 画面／操作Flow | Agent Handoff | 対話、構築、判断待ち、再開の操作順序 | 作成不能 | [Agent Handoffの表示](#91-agent-handoffの表示)は判断待ちの単一表示例であり、操作順序のFlowではない | v0.22 Candidate | 未作成 | 対話から構築、判断待ち、再開までの操作遷移 | Group BのUIで作成し、SPECと共同確認する |
-| 表示状態／Variant図 | Orchestrator結果 | 完了、停止、回復、判断待ちの表示差 | 作成不能 | [Orchestratorの状態表示](#8-orchestratorの状態表示)は表示原則であり、状態Variantの対応図ではない | v0.22 Candidate | 未作成 | 状態ごとの表示差、優先度、操作可能性 | Group BのUIで作成する |
+| 表示状態／Variant図 | Objectiveの調停とTask試行 | 完了、停止、回復、判断待ちの表示差 | 作成不能 | [Coordinatorの状態表示](#8-coordinatorの状態表示)は表示原則であり、状態Variantの対応図ではない | v0.22 Candidate | 未作成 | 状態ごとの表示差、優先度、操作可能性 | Group BのUIで作成する |
 | 主要Component関係図 | Workbench | 表示Componentと責務境界の関係 | 既存参照 | [Workbench Screen Architecture](Details/02_Workbench_Screen_Architecture.md)、[Workbench Architecture](../06_Architecture/Details/workbench-server/01_Architecture.md)および[Workbench視覚基準](Details/Visual/workbench-hero/visual-baseline.md) | v0.22 Candidate | Browser ReactとNode Authorityを分離済み | 人間UATと実Provider境界 | 責務境界または画面構成変更時に再評価する |
 | UI／SPEC対応図 | 現行Tool操作 | 表示・入力と振る舞い契約の対応 | 既存参照 | [Workbench UI／SPEC Detail対応](../05_SPEC/Details/02_UI_SPEC_Detail_Correspondence.md)。本書の[概観](#6-uiと振る舞い仕様の対応)は補助投影 | v0.22 Candidate | Workbench実装とHTTP／Browser試験へ接続済み | AI関連2画面の実Provider E2E | 対応またはBehavior変更時に共同レビューする |
 
@@ -19,7 +19,7 @@
 
 本書はv0.22 Featureの現在のCLI・MCP・Workbenchの操作・表示参照である。Sourceから確認した受付・結果搬送と、UIとして維持する表示要求・未評価の利用品質を区別する。過去の端末確認・署名版E2Eは当時のEvidenceとGit履歴に残し、現在の表示成立へ転用しない。
 
-現在の接続は[配布Coordinator入口](../template/tools/crdd-coordinator.ts)→[CLI起動](../40_Develop/coordinator/bin/coordinator.ts)→[対象・操作の受付](../40_Develop/coordinator/src/cli/command.ts)→用途別APIである。[CRDD Server配布入口](../template/tools/crdd-server.ts)と[Workbench](../06_Architecture/Details/workbench-server/01_Architecture.md)は各Transport・認証の境界を保持する。CLIの利用条件を、そのままMCP／HTTPの認証済み主体や認可へ流用しない。
+管理CLIの現在の接続は[CRDD Server配布入口](../template/tools/crdd-server.ts)→[Serverの起動受付](../40_Develop/crdd-server/src/cli/command.ts)→[管理サブコマンドの受付](../40_Develop/crdd-server/src/cli/admin.ts)→Coordinatorの用途別APIである。Serverはリポジトリ環境を組み立ててからCoordinatorへ渡す。同じ配布入口の通常起動と[Workbench](../06_Architecture/Details/workbench-server/01_Architecture.md)は各Transport・認証の境界を保持する。CLIの利用条件を、そのままMCP／HTTPの認証済み主体や認可へ流用しない。
 
 ## 2. 操作接点と表示構造
 
@@ -35,7 +35,7 @@
 | 作業領域のGit操作 | Workbench／MCPから作業領域を指定して変更・差分を確認し、明示的に操作する | 通常のGitコミットと、取り込むコミット・取り込み先を確認する | Gitの処置をTaskの完了やObjectiveの成果受入と同一視しない |
 | Checker | 対象、`--json`、`--summary`、Scope | 診断、対象、未確認範囲を読む | 指摘0を全範囲検証済みやRelease可としない |
 
-上表の構文は[能力一覧の実装](../40_Develop/coordinator/src/lifecycle/environment.ts)と[CLI契約試験](../40_Develop/coordinator/tests/integration/cli-options.contract.test.ts)に接続する。本書の更新では操作を実行しておらず、認証・実Task・Docker・回復の成功を新たに確認したものではない。
+上表のCLI構文は `crdd-server` の管理サブコマンド（例：`crdd-server doctor --json`）であり、[能力一覧の実装](../40_Develop/crdd-server/src/cli/admin.ts)と[CLI契約試験](../40_Develop/crdd-server/tests/integration/coordinator-management-cli.contract.test.ts)に接続する。本書の更新では操作を実行しておらず、認証・実Task・Docker・回復の成功を新たに確認したものではない。
 
 ## 3. 状態の認識と操作条件
 
@@ -63,7 +63,7 @@ TaskとObjectiveの「表示名を変更」「本文を編集」「削除」は�
 
 Task／ProjectのJSONキー・状態・理由・回復参照を、表示都合で書き換えたり欠落をfalseへ補正したりしない。上位Clientは「結果→理由→次の行動→追跡情報」の順に整理する。技術回収、業務上の完了、採用、受入は別表示とする。進捗を残時間や成功確率へ変換しない。
 
-診断・回復の人間向け表示は[回復結果の投影](../40_Develop/coordinator/src/cli/command.ts)、Provider Loginの端末条件は[認証CLI](../40_Develop/coordinator/src/cli/command.ts)を参照する。廃止したrenderSafeHumanCommandReportや旧端末確認プログラムを現行の表示根拠にしない。Coordinator固有のRelease鍵・署名・昇格は[廃止済み](../19_Workflows/01_Coordinator_Runtime.md#coordinator固有署名方式の廃止)であり、通常操作の準備として案内しない。
+診断・回復の人間向け表示は[回復結果の投影](../40_Develop/crdd-server/src/cli/admin.ts)、Provider Loginの端末条件は[認証CLI](../40_Develop/crdd-server/src/cli/admin.ts)を参照する。廃止したrenderSafeHumanCommandReportや旧端末確認プログラムを現行の表示根拠にしない。Coordinator固有のRelease鍵・署名・昇格は[廃止済み](../19_Workflows/01_Coordinator_Runtime.md#coordinator固有署名方式の廃止)であり、通常操作の準備として案内しない。
 
 文字サイズ・配色・折返しはCLIでは端末、Workbenchではその画面が所有する。表示のために秘密・生Provider出力・内部Capabilityを復元しない。色だけに依存せず、操作できることとできないこと、未確認と失敗を文言でも示す。
 
@@ -82,16 +82,18 @@ Task／ProjectのJSONキー・状態・理由・回復参照を、表示都合�
 
 | 操作単位 | UIが所有する確認 | 契約・実装・試験の接続 |
 |---|---|---|
-| Task／Project受付 | 主体・対象・入力不正・JSON終端を識別する | [CLI受付](../40_Develop/coordinator/src/cli/command.ts)、[CLI試験](../40_Develop/coordinator/tests/integration/cli-options.contract.test.ts) |
-| Provider認証 | 状態確認と対話Loginを分け、秘密を表示記録へ複製しない | [認証受付](../40_Develop/coordinator/src/cli/command.ts) |
+| Task／Objectiveの受付 | 選んだ対象とServerが示した操作可否を照合し、入力拒否・受付・試行終端を区別する。操作時の認可はServerが確認する | [TaskとObjectiveの現行契約](../05_SPEC/07_Current_Behavior_Reference.md#公開taskの入力結果取消)、[HTTPの契約試験](../40_Develop/crdd-server/tests/integration/http-execution-definition.contract.test.ts) |
+| Provider認証 | 状態確認と対話Loginを分け、秘密を表示記録へ複製しない | [認証受付](../40_Develop/crdd-server/src/cli/admin.ts) |
 | 作業領域のGit操作 | 通常コミットの確認・マージをTask完了と分ける | [作業領域の契約](../06_Architecture/Details/coordinator/05_Workspace.md)、[HTTP・MCPの契約試験](../40_Develop/crdd-server/tests/integration/http-execution-definition.contract.test.ts) |
 | Workspace作成 | 選択ブランチのHEADから作成する。元の未コミット変更がある場合は、引き継がないことを案内して確認を待つ | [Workspace横断契約](../06_Architecture/Details/coordinator/05_Workspace.md) |
-| 並行Graphの表示 | 同一Projectに複数の進行中Graphがあれば、対象実行を選んでTaskとWorkspaceを照合する。元Queueを確認できない履歴を選択したGraphに付け替えない | [Serverの実行状態照会](../06_Architecture/Details/workbench-server/01_Architecture.md) |
-| 取消・回復 | 要求・終端・回収確認を区別する | [取消試験](../40_Develop/coordinator/tests/integration/task-cli-cancellation.contract.test.ts)、[回復CLI試験](../40_Develop/coordinator/tests/system/coordinator-docker-recovery-cli.integration.test.ts) |
+| Objective進捗とTask試行の表示 | 選択したリポジトリと対象のObjective・Task・試行を照合する。別の選択や作業領域の遅延応答を現在の表示へ移さない | [Serverの実行状態照会](../06_Architecture/Details/workbench-server/01_Architecture.md) |
+| AI履歴の表示 | 選択リポジトリのAI各段を新しい順に、役割・Provider・Model・推論量・状態・経過時間で示し、是正周回には周回数を添える。トークン・費用の未観測を0として表示しない。推定値が記録された場合は「（推定）」として、Providerの報告値と区別して表示する。取得不能と記録なしを区別し、続きは `nextCursor` から辿る | [AI履歴の契約](../06_Architecture/Details/workbench-server/01_Architecture.md)、[表示部品](../40_Develop/workbench-ui/src/components/activity-panel.tsx) |
+| 操作の履歴の表示 | 選択リポジトリの確定した操作を新しい順に、日時・操作者のID・操作・結果・対象IDで示す。本文やパスは表示しない。取得不能と記録なしを区別し、`continuation` からAI履歴とは独立に続きを表示する | [表示部品](../40_Develop/workbench-ui/src/components/activity-panel.tsx) |
+| 取消・回復 | 要求・終端・回収確認を区別する | [取消と中断の公開契約](../05_SPEC/07_Current_Behavior_Reference.md#公開taskの入力結果取消)、[回復CLI試験](../40_Develop/crdd-server/tests/system/coordinator-docker-recovery-cli.integration.test.ts) |
 | Workbench表示 | 画面の状態・次行動とBehaviorを同じ意味で示す | [UI／SPEC対応](../05_SPEC/Details/02_UI_SPEC_Detail_Correspondence.md)、§9 |
 | Checker | 指摘・検査範囲・未検査を読み分ける | [Checker契約](../05_SPEC/07_Current_Behavior_Reference.md#checker-contract)、[操作手順](../19_Workflows/02_Checker.md) |
 
-Sourceの現行接続とSPECの旧Runtime記述を自動的に同一視しない。UIと仕様の共同確認は[共有契約](../24_UI_Behavior_Specification.md)に従い、旧署名・旧端末の試験結果を現在版の成立へ読み替えない。
+現在の画面と[現行の振る舞い](../05_SPEC/07_Current_Behavior_Reference.md)の共同確認は[共有契約](../24_UI_Behavior_Specification.md)に従う。旧署名・旧端末の試験結果を現在版の成立へ読み替えない。
 
 <a id="open-issues"></a>
 
@@ -107,17 +109,15 @@ Sourceの現行接続とSPECの旧Runtime記述を自動的に同一視しない
 
 現在の検証範囲と未評価は[Quality Center](../07_Quality/01_Quality_Center.md)で確認する。過去の結果を削除・再評価せず、最新実装の説明から履歴の数値・手順を分離する。
 
-<a id="8-orchestratorの状態表示"></a>
-
 ## 8. Coordinatorの状態表示
 
 Objectiveの調停、Task試行の処理中・終端、作業領域のGit変更、判断待ち、技術回収を別々に示す。完了件数だけからリリース可能性を推定させない。内部の待機行列や排他の状態を利用者に解釈させず、何が止まっているか、判断・再観測・明示操作のどれが必要かを説明する。
 
-Taskの試行パネルでは、保存されている最後の独立レビューの要約と指摘を「レビュー詳細」で確認できる。Objective進捗はレビューの判定・件数・周回数を表示し、詳細を開いたときだけ対象の試行を読み取る。本文が保存されていないことと、再取得できないことは区別する。
+Taskの試行パネルでは、保存されている最後の独立レビューの要約と指摘を「独立レビューの詳細」、実行役のAIが作業を完了できなかったと報告した理由を「実行役が報告した理由」で確認できる。Objective進捗と試行パネルは、レビューの判定・件数を「周回Nのレビュー」（初回のレビューが周回0）の番号付きで表示する。是正の段で実行役が失敗を報告して止まった試行では、保存されている要約は前の周回のレビューなので「前の周回の独立レビュー」と示し、今回の周回はレビューしていないことを添える。停止理由も表示する。Objective進捗では「結果の詳細を表示」を開いたときだけ対象の試行を読み取って、どちらの本文かを見出しで区別して示す。本文が保存されていないことと、再取得できないことは区別する。
 
 単発Taskの試行パネルでは、最新試行がないか終了しており、Taskの個別取得で新規試行が案内されたときに開始操作を表示する。待機中の試行には取消だけを表示し、同じ試行の開始操作は表示しない。待機中の試行はServerが自動で取り出し、待機の理由を状態に添える。起動前に閉じた試行には失敗の理由を表示する。開始した利用者の権限の失効と、起動を確定する前に開始した利用者または作業領域を再確認できなかった場合（`start_authorization_unobservable`）は別の文言で示す。
 
-Objective進捗では、開始した利用者の権限が失効した（ログアウト・権限の取消・Serverの再起動など）ために一時停止した場合に、その理由と「継続するか終了するか」の案内を状態の下に表示する。継続・終了は通常の操作を使う。
+Objective進捗では、開始した利用者の権限が失効した（Gitホストでの書込み権限の取消、アカウント紐付け・リポジトリ登録の解除など）ために一時停止した場合に、その理由と「継続するか終了するか」の案内を状態の下に表示する。継続・終了は通常の操作を使う。
 
 Blockerは提案と回答の履歴を持ち、回答だけで自動解決したと表示しない。適用結果と現在状態を確認し、拒否・保留や未観測を承認済み・実行再開へ補正しない。現行の[判断モデル](../06_Architecture/Details/execution-model/01_Architecture.md)と[Coordinator](../06_Architecture/Details/coordinator/01_Architecture.md)へ接続する。旧継続Capabilityや耐久ACKの手順を新しい操作条件として復活させない。
 

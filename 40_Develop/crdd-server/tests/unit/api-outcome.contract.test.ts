@@ -13,7 +13,10 @@ import {
   projectWorkAttemptOutcome,
   projectWorkDecisionOutcome,
   projectWorkDefinitionOutcome,
+  projectWorkspaceGitOutcome,
+  workspaceGitBlockedReasons,
 } from "../../src/transport/outcome.ts";
+import { projectRepositoryActionResult } from "../../src/service/repository.ts";
 
 test("判断の既知競合・保存済み本文の公開不能・処置不明を区別する", () => {
   const blocked = { status: "blocked", reason: "workspace_busy" } as const;
@@ -100,6 +103,7 @@ test("試行の結果を同じ分類からHTTPとMCPへ返し、HTTPの回復詳
   for (const reason of [
     "workspace_submodule_fetch_required",
     "workspace_submodule_unexpanded",
+    "workspace_submodule_uncommitted",
   ] as const) {
     const input = { status: "blocked", reason } as const;
     for (const kind of ["task", "objective"] as const)
@@ -126,6 +130,15 @@ test("試行の結果を同じ分類からHTTPとMCPへ返し、HTTPの回復詳
     status: 503,
     error: "execution_definition_unavailable",
     details: unavailable,
+  });
+  assert.deepEqual(projectWorkDecisionOutcome(unavailable, true), {
+    kind: "failure",
+    http: {
+      status: 503,
+      error: "execution_definition_unavailable",
+      details: unavailable,
+    },
+    value: unavailable,
   });
   assert.deepEqual(
     projectWorkAttemptOutcome({ status: "missing" }, "objective").http,
@@ -299,4 +312,162 @@ test("Gitの確認済み拒否・競合・観測不明を認可拒否と区別�
     }).status,
     403,
   );
+});
+
+/** 作業領域どうしの取り込み・取得・プル・子の操作の理由は明示表で分類し、未分類を既知の拒否にしない。 @trace RFD-IT-029 */
+test("作業領域のGit操作は明示表で分類し、未分類と結果不明を503で返す", () => {
+  const expected = {
+    invalid_input: [400, "invalid_request"],
+    commit_merge_input_invalid: [400, "invalid_request"],
+    retrieval_input_invalid: [400, "invalid_request"],
+    workspace_submodule_invalid_input: [400, "invalid_request"],
+    not_authorized: [404, "resource_not_found"],
+    retrieval_not_authorized: [403, "retrieval_not_authorized"],
+    git_commit_identity_unavailable: [403, "git_commit_identity_unavailable"],
+    workspace_missing: [404, "resource_not_found"],
+    workspace_submodule_not_found: [404, "resource_not_found"],
+    workspace_busy: [409, "workspace_conflict"],
+    commit_merge_conflict: [409, "workspace_conflict"],
+    commit_merge_worktree_changes: [409, "workspace_conflict"],
+    retrieval_upstream_not_configured: [409, "workspace_conflict"],
+    workspace_submodule_conflict: [409, "workspace_conflict"],
+    retrieval_rejected: [422, "repository_action_rejected"],
+    retrieval_url_unsupported: [422, "repository_action_rejected"],
+    remote_host_unverified: [422, "remote_host_unverified"],
+    remote_authentication_failed: [422, "remote_authentication_failed"],
+    retrieval_target_unavailable: [503, "workspace_unavailable"],
+    workspace_submodule_unconfirmed: [503, "workspace_submodule_unconfirmed"],
+  } as const;
+  for (const [reason, [status, error]] of Object.entries(expected)) {
+    assert.ok(Object.hasOwn(workspaceGitBlockedReasons, reason), reason);
+    const value = { status: "blocked", reason } as const;
+    const projected = projectWorkspaceGitOutcome(value);
+    assert.equal(projected.kind, "failure");
+    assert.equal(projected.http.status, status, reason);
+    assert.equal(projected.http.error, error, reason);
+    assert.deepEqual(projected.value, {
+      ...value,
+      reason: reason === "invalid_input" ? "invalid_request" : reason,
+    });
+    assert.equal(projected.toolError, true);
+  }
+  // 片付けの撤去（H1）と理由名の統一（H4）で、旧い理由は表に残さない。
+  for (const reason of [
+    "workspace_submodule_unsent_commits",
+    "workspace_submodule_input_invalid",
+  ])
+    assert.equal(Object.hasOwn(workspaceGitBlockedReasons, reason), false);
+  // 表にない拒否と結果不明は、既知の拒否にせず503で返す。
+  // 表にない拒否は、MCPでもstatus: unconfirmedとして返す（F4）。
+  for (const value of [
+    { status: "blocked", reason: "future_unclassified_reason" },
+    { status: "unconfirmed", reason: "commit_merge_outcome_unknown" },
+    { status: "unconfirmed", reason: "retrieval_outcome_unknown" },
+  ] as const) {
+    const expectedValue = { status: "unconfirmed", reason: value.reason };
+    const projected = projectWorkspaceGitOutcome(value);
+    assert.deepEqual(projected.http, {
+      status: 503,
+      error: "workspace_outcome_unconfirmed",
+      details: expectedValue,
+    });
+    assert.deepEqual(projected.value, expectedValue);
+    assert.equal(projected.toolError, true);
+  }
+  // 衝突した既存の子は、workspace_submodule_conflictの拒否にだけ添えて返す（M2）。
+  const conflict = {
+    status: "blocked",
+    reason: "workspace_submodule_conflict",
+    details: { name: "deps/lib", path: null },
+  } as const;
+  assert.deepEqual(projectWorkspaceGitOutcome(conflict).http, {
+    status: 409,
+    error: "workspace_conflict",
+    details: conflict,
+  });
+  assert.deepEqual(
+    projectWorkspaceGitOutcome({
+      status: "blocked",
+      reason: "workspace_submodule_changed",
+      details: { name: "deps/lib", path: null },
+    }).value,
+    { status: "blocked", reason: "workspace_submodule_changed" },
+  );
+  // 単体の送信でホストを確認できない・認証できないことも、送信していない既知の拒否として区別する。
+  for (const reason of [
+    "remote_host_unverified",
+    "remote_authentication_failed",
+  ] as const)
+    assert.deepEqual(
+      classifyRepositoryActionFailure({ status: "blocked", reason }),
+      { status: 422, error: reason, includeDetails: true },
+    );
+  assert.equal(
+    classifyRepositoryActionFailure({
+      status: "blocked",
+      reason: "workspace_busy",
+    }).status,
+    409,
+  );
+  const merged = {
+    status: "merged",
+    workspaceId: "direct",
+    head: "a".repeat(40),
+    retiredSubmodules: [
+      { name: "deps/lib", path: "deps/lib", result: "kept_uncommitted" },
+    ],
+  } as const;
+  assert.deepEqual(projectWorkspaceGitOutcome(merged), {
+    kind: "completed",
+    http: { status: 200 },
+    value: merged,
+    toolError: false,
+  });
+});
+
+/** コミットで宣言から外れた子の処置は、閉じた形のときだけコミットの結果に写す（H8）。 @trace RFD-IT-029 */
+test("コミットの結果は宣言から外れた子の処置を閉じた形だけで写す", () => {
+  const request = {
+    operation: "create_commit",
+    workspaceId: "direct",
+    message: "Remove child",
+  } as const;
+  const completed = {
+    status: "completed",
+    reason: "commit_created",
+    effectIssued: true,
+    revisionIdentity: "b".repeat(40),
+  } as const;
+  const retired = [
+    { name: "deps/lib", path: "deps/lib", result: "removed" },
+    { name: "deps/kept", path: "deps/kept", result: "kept_uncommitted" },
+    { name: "deps/other", path: "deps/other", result: "kept_unauthorized" },
+  ] as const;
+  assert.deepEqual(
+    projectRepositoryActionResult(request, {
+      ...completed,
+      retiredSubmodules: retired,
+    }),
+    { ...completed, retiredSubmodules: retired },
+  );
+  // 欄がなければ省く。
+  assert.deepEqual(
+    projectRepositoryActionResult(request, completed),
+    completed,
+  );
+  // 閉じた形でない処置は公開しない（結果を確かめられない）。
+  for (const retiredSubmodules of [
+    [],
+    [{ name: "deps/lib", path: "deps/lib", result: "deleted" }],
+    [{ name: "deps/lib", path: "../lib", result: "removed" }],
+    [{ name: "deps/lib", path: "deps/lib", result: "removed", url: "x" }],
+  ])
+    assert.throws(
+      () =>
+        projectRepositoryActionResult(request, {
+          ...completed,
+          retiredSubmodules: retiredSubmodules as never,
+        }),
+      /repository_action_result_mismatch/u,
+    );
 });

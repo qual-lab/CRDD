@@ -10,9 +10,9 @@
 
 | 確認 | 結果 | 固定記録 | SHA-256 |
 |---|---|---|---|
-| Agent／Architecture／Security Review | `Pass` | [`CHG-000015_Agent_Security_Review_710b274.md`](CHG-000015_Agent_Security_Review_710b274.md) | `90264B2BF58A7C1A44824EE2BAFC499333230FBA85F14C1BE22ECF00AD8FE4A3` |
-| Document Audit | `Pass` | [`CHG-000015_Document_Audit_710b274.md`](CHG-000015_Document_Audit_710b274.md) | `C9308ED00E3D637C5A167BAF4A44013E25F6783DC86D6B0765D76A7C89768F8B` |
-| Gap／Impact＋Conformance Audit | `Pass` | [`CHG-000015_Gap_Conformance_Audit_710b274.md`](CHG-000015_Gap_Conformance_Audit_710b274.md) | `A3BF1D38B0DFDD5BCE217A211603ACC6282514C753E24E1EF55A74F2A8FB03FF` |
+| Agent／Architecture／Security Review | `Pass` | [旧参照][`CHG-000015_Agent_Security_Review_710b274.md`](CHG-000015_Agent_Security_Review_710b274.md) | `90264B2BF58A7C1A44824EE2BAFC499333230FBA85F14C1BE22ECF00AD8FE4A3` |
+| Document Audit | `Pass` | [旧参照][`CHG-000015_Document_Audit_710b274.md`](CHG-000015_Document_Audit_710b274.md) | `C9308ED00E3D637C5A167BAF4A44013E25F6783DC86D6B0765D76A7C89768F8B` |
+| Gap／Impact＋Conformance Audit | `Pass` | [旧参照][`CHG-000015_Gap_Conformance_Audit_710b274.md`](CHG-000015_Gap_Conformance_Audit_710b274.md) | `A3BF1D38B0DFDD5BCE217A211603ACC6282514C753E24E1EF55A74F2A8FB03FF` |
 
 ## 確認済み範囲
 

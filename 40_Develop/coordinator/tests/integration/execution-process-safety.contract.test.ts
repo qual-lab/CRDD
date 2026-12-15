@@ -30,7 +30,7 @@ import {
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PRL-IT-005=Direct Boundary: coordinator Test Source→対象契約
  */
-test("対話cleanup不明は同一Process stateを不可逆にpoisonする", () => {
+test("Host Process: 対話cleanup不明は同一Process stateを不可逆にpoisonする", () => {
   const url = new URL("../../src/lifecycle/host.ts", import.meta.url).href;
   const observe = (body: string) =>
     JSON.parse(
@@ -75,7 +75,7 @@ test("対話cleanup不明は同一Process stateを不可逆にpoisonする", () 
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PRL-IT-005=Direct Boundary: coordinator Test Source→対象契約
  */
-test("execution_process回復Identityはattemptとoperationへ結合されfresh Processだけを識別する", () => {
+test("Host Process: execution_process回復Identityはattemptとoperationへ結合されfresh Processだけを識別する", () => {
   const attemptId = "attempt-a";
   const operationId = "operation-a";
   const current = createExecutionProcessRecoveryIdentity(

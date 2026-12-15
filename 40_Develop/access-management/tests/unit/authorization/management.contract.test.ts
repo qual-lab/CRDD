@@ -40,6 +40,7 @@ test("三Roleと現行管理操作の固定分担", () => {
     "initializeAdministratorFromHost",
     "linkAccountFromHost",
     "observeSharedExecutionBinding",
+    "observeSharedGitHubExecutionTarget",
     "onAccessStatePublication",
     "readAccount",
     "readAdministratorFromHost",
@@ -59,6 +60,7 @@ test("三Roleと現行管理操作の固定分担", () => {
     "resolveSharedAccessCollection",
     "resolveSharedAccessDirectories",
     "unregisterRepository",
+    "updateGitHubAccountLink",
     "updateUserName",
     "updateUserRole",
   ]);
@@ -93,6 +95,7 @@ test("三Roleと現行管理操作の固定分担", () => {
     "ManagementPermission",
     "ManagementReadOutcome",
     "RepositoryAccessCollectionResult",
+    "RepositoryManifestIdentity",
     "SharedRepositoryCandidate",
   ]);
   const rows: readonly Readonly<{

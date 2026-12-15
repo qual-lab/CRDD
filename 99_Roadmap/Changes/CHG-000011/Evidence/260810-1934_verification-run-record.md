@@ -47,7 +47,7 @@
 
 ### 4.1. 全体Checker
 
-- JSON: [`CHG-000011_Checker_Run_2f10d59.json`](CHG-000011_Checker_Run_2f10d59.json)
+- JSON: [旧参照][`CHG-000011_Checker_Run_2f10d59.json`](CHG-000011_Checker_Run_2f10d59.json)
 - SHA-256: `4FCCE25AFB62E12A465E150B5A27F2A8A4564838F1C8AED5A5B414C5627C77D1`
 - Tree所有ファイル／通常ファイル／discovery: `138 / 138 / 138`
 - Markdown: `97`
@@ -60,7 +60,7 @@
 
 ### 4.2. Checker回帰試験
 
-- TAP: [`CHG-000011_Test_Run_2f10d59.tap`](CHG-000011_Test_Run_2f10d59.tap)
+- TAP: [旧参照][`CHG-000011_Test_Run_2f10d59.tap`](CHG-000011_Test_Run_2f10d59.tap)
 - SHA-256: `DA05EE926CE3FF9E87CAFAB7F3ECE2D0ED1EEBC0D45C33FF2385A1EF0C3CD046`
 - Tests: `139`
 - Pass: `139`

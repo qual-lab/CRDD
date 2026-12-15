@@ -67,9 +67,9 @@ export type FederatedProjectProjection = Readonly<{
 /**
  * Portfolio Federation結果を定義する。
  *
- * @responsibility 許可済みProject集合と読取り専用性を公開結果へ固定する。
+ * @responsibility 許可済みProject集合を公開結果へ固定する。
  * @trace ARCH-000005
- * @shape projectsとretainedAsSourceOfTruthを表す。
+ * @shape projectsを表す。
  * @invariant 横断表示を独立した永続正本として保持しない。
  * @boundary 認可済みのProject集合とWorkbench／MCPの境界。
  * @security 許可済みRepositoryから導出できないProjectを含めない。
@@ -77,7 +77,6 @@ export type FederatedProjectProjection = Readonly<{
  */
 export type PortfolioProjection = Readonly<{
   projects: readonly FederatedProjectProjection[];
-  retainedAsSourceOfTruth: false;
 }>;
 
 /**
@@ -155,6 +154,5 @@ export function createPortfolioProjection(
     });
   return Object.freeze({
     projects: Object.freeze(projectedProjects),
-    retainedAsSourceOfTruth: false,
   });
 }

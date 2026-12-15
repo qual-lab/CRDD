@@ -6,31 +6,17 @@
  */
 
 import assert from "node:assert/strict";
-import { prepareFixtureRecovery } from "../../../../coordinator/tests/support/recovery-repository.ts";
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import { devNull } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { getModelCatalog } from "@qual-lab/crdd-ai-adapter";
 import {
   readRepositoryAiSelection,
   saveRepositoryAiSelection,
 } from "@qual-lab/crdd-configuration-model";
-import { observeWorkspaceVerificationSource } from "../../support/verification-source.ts";
-import { isSupportedNodeVersion } from "../../../src/cli/node-version.ts";
-import { executeWorkAttemptOperation } from "../../../src/service/attempt-operation.ts";
-import { executeWorkDefinitionOperation } from "../../../src/service/definition.ts";
-import {
-  resolveLocalWorkAccess,
-  type ResolvedWorkAccess,
-} from "../../../src/service/work-access.ts";
-import {
-  executeWorkspaceRegistrationMutation,
-  readRegisteredWorkspace,
-} from "../../../src/service/workspace.ts";
-import { readLocalGitPrincipal } from "../../../src/service/scope.ts";
-import { selectionConfig } from "../../../../coordinator/tests/fixtures/ai-selection.ts";
 import {
   createLocalPrincipalId,
   observeWorkMaintenanceStorage,
@@ -42,19 +28,34 @@ import {
   resolveVerifiedRepositoryRoot,
   workspaceWorktreeTarget,
 } from "@qual-lab/crdd-version-control";
+import { isSupportedNodeVersion } from "../../../src/cli/node-version.ts";
+import { readAiHistory } from "../../../src/service/activity.ts";
+import { executeWorkAttemptOperation } from "../../../src/service/attempt.ts";
+import { executeWorkDefinitionOperation } from "../../../src/service/definition.ts";
+import { executeWorkspaceGitOperation } from "../../../src/service/git.ts";
+import { readLocalGitPrincipal } from "../../../src/service/scope.ts";
+import {
+  executeWorkspaceRegistrationMutation,
+  readRegisteredWorkspace,
+} from "../../../src/service/workspace.ts";
+import type { ResolvedWorkAccess } from "../../../src/session/access.ts";
+import { selectionConfig } from "../../support/ai-selection.ts";
 import {
   assessVerificationDockerInventory,
   observeVerificationDockerInventory,
 } from "../../support/ai-verification-http.ts";
 import {
+  prepareRepositoryRecovery,
+  readyLocalWorkAccess,
+  workspaceSecrets,
+} from "../../support/repository-environment.ts";
+import {
   observeRepositoryRuntimeDataArea,
   resolveRepositoryRuntimeDataPaths,
 } from "../../support/verification-area.ts";
+import { observeWorkspaceVerificationSource } from "../../support/verification-source.ts";
 import {
-  verifyWorkspaceEditPaths,
-  verifyWorkspaceOutputBytes,
-} from "../../support/workspace-output-verification.ts";
-import {
+  projectWorkspaceTrialClaudeUsage,
   selectWorkspaceTrialRoles,
   verifySettledWorkspaceTrial,
 } from "../../support/workspace-attempt-evidence.ts";
@@ -62,14 +63,19 @@ import {
   bindWorkspaceVerificationCancellation,
   runWorkspaceTrialAttempt,
 } from "../../support/workspace-attempt-run.ts";
+import {
+  verifyWorkspaceEditPaths,
+  verifyWorkspaceOutputBytes,
+} from "../../support/workspace-output-verification.ts";
+
 const projectId = "project.workspace-verification";
 const fixtureTaskTitle = "作業領域の合成試験";
 const fixtureEmail = "test@example.invalid";
 // 検証で承認する送信数は、従来と同じ初回2段階＋是正1周まで。
 const trialCoordinatorConfig = JSON.stringify({
-  schemaRevision: 1,
   historyRetentionDays: 30,
   independentReviewRoundLimit: 1,
+  technicalRecordRetentionDays: 14,
 });
 const empty = process.platform === "win32" ? "NUL" : devNull;
 const hash = (data: string | Buffer) =>
@@ -154,43 +160,19 @@ function fixture(parent: string, mode: "direct" | "isolated") {
       )
       .join("");
   fs.writeFileSync(path.join(root, "PROJECT_CONTEXT.md"), context);
-  fs.writeFileSync(path.join(root, ".gitignore"), ".crdd/\n");
+  fs.writeFileSync(path.join(root, ".gitignore"), ".crdd/\n.crdd-tmp/\n");
   for (const file of ["source.txt", "dirty.txt", "staged.txt"])
     fs.writeFileSync(path.join(root, file), "BASE\n");
   fs.writeFileSync(
     path.join(paths.config, "repository-manifest.json"),
     JSON.stringify({
-      schema: "crdd/repository-manifest/v2",
       projectId,
       repositoryId: `repository.workspace-${mode}`,
-      displayName: "合成Workspace試験",
       repositoryRole: "development",
-      capabilities: [],
-      contextSurfaces: [],
-      externalSendPolicy: "config/external-send-policy.json",
     }),
   );
-  // 人間が許可した既存の非秘密送信契約。実Contextや資格は複製しない。
-  const policyOwner = getRepository(process.cwd());
-  assert.equal(policyOwner.status, "completed");
-  if (policyOwner.status !== "completed")
-    throw new Error("policy_owner_unverified");
-  const ownerPaths = resolveRepositoryRuntimeDataPaths(policyOwner.capability);
-  assert.ok(ownerPaths);
-  const policy = fs.readFileSync(
-    path.join(ownerPaths.config, "external-send-policy.json"),
-  );
-  fs.writeFileSync(
-    path.join(paths.config, "external-send-policy.json"),
-    policy,
-  );
   git(root, ["add", "."]);
-  git(root, [
-    "add",
-    "--force",
-    ".crdd/config/repository-manifest.json",
-    ".crdd/config/external-send-policy.json",
-  ]);
+  git(root, ["add", "--force", ".crdd/config/repository-manifest.json"]);
   git(root, ["commit", "-m", "Synthetic workspace base"]);
   const base = git(root, ["rev-parse", "HEAD"]);
   if (mode === "direct") {
@@ -278,19 +260,7 @@ async function verify(
       expectedIdentity: null,
       config: {
         ...selectionConfig(),
-        roleDefaults: {
-          coordinator: {
-            provider: "codex",
-            model: "gpt-6.1-sol",
-            effort: "medium",
-          },
-          ...roles,
-          result_integration: {
-            provider: "codex",
-            model: "gpt-6.1-sol",
-            effort: "medium",
-          },
-        },
+        roleDefaults: roles,
       },
     },
     () => true,
@@ -334,7 +304,7 @@ async function verify(
   const initialIndex = hash(fs.readFileSync(path.join(root, ".git", "index")));
   try {
     const repositoryId = `repository.workspace-${mode}`;
-    const resolved = resolveLocalWorkAccess(verified.capability, repositoryId);
+    const resolved = readyLocalWorkAccess(verified.capability, repositoryId);
     assert.ok(resolved, "trial_access_unconfirmed");
     const split = {
       ...resolved,
@@ -355,10 +325,15 @@ async function verify(
       };
 
       if (!preflight) assert.ok(confirmPrincipal(), "trial_principal_changed");
-      const created = executeWorkspaceRegistrationMutation(split, workspaceId, {
-        kind: "create",
-        fields,
-      });
+      const created = executeWorkspaceRegistrationMutation(
+        workspaceSecrets,
+        split,
+        workspaceId,
+        {
+          kind: "create",
+          fields,
+        },
+      );
       keepWorkspaceRecovery("create", created);
       assert.equal(created.status, "created", "workspace_create_failed");
       assert.equal(
@@ -446,10 +421,44 @@ async function verify(
       assert.ok(confirmPrincipal(), "trial_principal_changed");
       runtimeClean = true;
       assert.equal(attemptOutcome, "completed", "trial_attempt_failed");
+      step = "observe_claude_usage";
+      evidence.claudeUsage = { status: "unconfirmed" };
+      const authorizeUsage = () =>
+        !signal.aborted && confirmPrincipal() && split.authorizeWorkRead();
+      try {
+        if (authorizeUsage()) {
+          const history = await readAiHistory(
+            repositoryId,
+            { kind: "read", attemptId: pair.attemptId },
+            { scope: "local", repositoryRoot: root },
+            signal,
+          );
+          if (
+            authorizeUsage() &&
+            history?.repositoryId === repositoryId &&
+            "attemptId" in history
+          )
+            evidence.claudeUsage = projectWorkspaceTrialClaudeUsage(
+              history,
+              pair,
+              completion.settlements,
+            );
+        }
+      } catch {
+        // 使用量の欠測・観測不能は、試行の成否や回収結果とは分けて記録する。
+      }
+      assertActive();
+      assert.ok(confirmPrincipal(), "trial_principal_changed");
       step = "verify_split_changes";
-      const changes = readRegisteredWorkspace(split, repositoryId, target, {
-        kind: "changes",
-      });
+      const changes = readRegisteredWorkspace(
+        workspaceSecrets,
+        split,
+        repositoryId,
+        target,
+        {
+          kind: "changes",
+        },
+      );
       assert.equal(
         changes.status,
         "available",
@@ -535,9 +544,15 @@ async function verify(
       };
       step = "verify_preflight_changes";
       fs.writeFileSync(path.join(tree, "source.txt"), expected);
-      const changes = readRegisteredWorkspace(split, repositoryId, target, {
-        kind: "changes",
-      });
+      const changes = readRegisteredWorkspace(
+        workspaceSecrets,
+        split,
+        repositoryId,
+        target,
+        {
+          kind: "changes",
+        },
+      );
       assert.equal(
         changes.status,
         "available",
@@ -661,10 +676,13 @@ async function verify(
       ]);
       const mergeTargetHead = git(root, ["rev-parse", "HEAD"]);
       evidence.mergeTargetHead = mergeTargetHead;
-      const adopted = executeWorkspaceRegistrationMutation(split, workspaceId, {
-        kind: "merge",
-        sourceCommit,
-      });
+      const adopted = executeWorkspaceGitOperation(
+        workspaceSecrets,
+        split,
+        "direct",
+        { kind: "merge", sourceWorkspaceId: workspaceId, sourceCommit },
+        { kind: "local" },
+      );
       keepWorkspaceRecovery("merge", adopted);
       assert.equal(adopted.status, "merged", "workspace_merge_failed");
       assert.equal(
@@ -673,7 +691,7 @@ async function verify(
         "workspace_merge_source_mismatch",
       );
       assert.equal(
-        adopted.workspaceId,
+        adopted.sourceWorkspaceId,
         workspaceId,
         "workspace_merge_identity_mismatch",
       );
@@ -695,6 +713,7 @@ async function verify(
       await waitForWorkTimer("next_turn");
       assertActive();
       const discarded = executeWorkspaceRegistrationMutation(
+        workspaceSecrets,
         split,
         workspaceId,
         { kind: "delete", fields: {} },
@@ -736,6 +755,14 @@ async function verify(
   return evidence;
 }
 
+/** 合成試験領域を残すか、削除の条件を満たしたかの観測結果。 @trace ARCH-000015 */
+type FixtureRemovalAssessment = Readonly<{
+  eligible: boolean;
+  reason: "fixture_cleanup_unconfirmed" | "fixture_closed_and_unreferenced";
+  terminalVerified?: true;
+  recoveryId?: string;
+}>;
+
 /**
  * 今回の合成Rootに終了義務や未回収Workspaceが残らないことを確認する。
  * @trace ARCH-000015
@@ -743,12 +770,12 @@ async function verify(
  * @failure 観測不能・義務残存・Owner解放失敗は削除不可を返す。
  * @invariant Directの意図した未Commit変更をclean条件で拒否しない。
  */
-function assessFixtureRemoval(
+export function assessFixtureRemoval(
   parent: string,
   mode: "direct" | "isolated",
   evidence: Record<string, unknown>,
   roles: ReturnType<typeof selectWorkspaceTrialRoles>,
-) {
+): FixtureRemovalAssessment {
   let recoveryId: string | undefined;
   try {
     assert.ok(mode === "direct" || mode === "isolated");
@@ -776,25 +803,36 @@ function assessFixtureRemoval(
       visit(root);
     };
     checkBoundary();
-    const splitRecovery = prepareFixtureRecovery(verifiedRoot.capability);
+    const splitRecovery = prepareRepositoryRecovery(verifiedRoot.capability);
     const assertSplitClosed = () => {
       const area = path.join(root, ".crdd");
       const areas = fs.readdirSync(area).sort();
-      if (realTask && areas.includes("coordinator")) {
-        assert.deepEqual(fs.readdirSync(path.join(area, "coordinator")), []);
-        areas.splice(areas.indexOf("coordinator"), 1);
-      }
       if (realTask && areas.includes("execution-intelligence")) {
         const activity = path.join(area, "execution-intelligence");
         const files = fs.readdirSync(activity);
-        // 確定済みの活動ログは後片付けを妨げないが、途中書込みは保全する。
+        // 確定済みのAI実行記録（UTC日付ごとのFile）は後片付けを妨げないが、途中書込みは保全する。
         assert.ok(
-          files.length === 0 ||
-            (files.length === 1 &&
-              files[0] === "history.jsonl" &&
-              fs.lstatSync(path.join(activity, "history.jsonl")).isFile()),
+          files.every(
+            (file) =>
+              /^\d{4}-\d{2}-\d{2}\.jsonl$/u.test(file) &&
+              fs.lstatSync(path.join(activity, file)).isFile(),
+          ),
         );
         areas.splice(areas.indexOf("execution-intelligence"), 1);
+      }
+      if (areas.includes("history")) {
+        const operations = path.join(area, "history");
+        // 操作の履歴（UTC日付ごとのFile）は確定後の付随記録であり、後片付けを妨げない。日付File以外は保全する。
+        assert.ok(
+          fs
+            .readdirSync(operations)
+            .every(
+              (file) =>
+                /^\d{4}-\d{2}-\d{2}\.jsonl$/u.test(file) &&
+                fs.lstatSync(path.join(operations, file)).isFile(),
+            ),
+        );
+        areas.splice(areas.indexOf("history"), 1);
       }
       assert.deepEqual(areas, [
         "config",
@@ -806,7 +844,6 @@ function assessFixtureRemoval(
       const configFiles = [
         "ai-selection.json",
         ...(realTask ? ["coordinator.json"] : []),
-        "external-send-policy.json",
         "repository-manifest.json",
       ];
       assert.deepEqual(fs.readdirSync(paths.config).sort(), configFiles);
@@ -819,7 +856,6 @@ function assessFixtureRemoval(
       const records = ["decisions", "objectives", "tasks"];
       assert.deepEqual(fs.readdirSync(works).sort(), [
         "decisions",
-        "format.json",
         "objectives",
         "tasks",
       ]);
@@ -848,7 +884,7 @@ function assessFixtureRemoval(
           fs.readFileSync(path.join(paths.config, "coordinator.json"), "utf8"),
           trialCoordinatorConfig,
         );
-        const access = resolveLocalWorkAccess(
+        const access = readyLocalWorkAccess(
           verifiedRoot.capability,
           `repository.workspace-${mode}`,
         );
@@ -1223,7 +1259,14 @@ async function main() {
     cancellation.release();
   }
 }
-export const verificationResult = await main().catch(() => {
-  process.stderr.write("workspace_verification_preflight_failed\n");
-  process.exitCode = 2;
-});
+/** 明示されたCLI引数で検証を一度実行し、初期化失敗は固定の診断にする。 @trace ARCH-000015 */
+export async function runWorkspaceVerification() {
+  return main().catch(() => {
+    process.stderr.write("workspace_verification_preflight_failed\n");
+    process.exitCode = 2;
+  });
+}
+
+if (path.resolve(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) {
+  await runWorkspaceVerification();
+}

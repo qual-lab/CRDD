@@ -18,13 +18,13 @@ import type {
 import {
   validateAiSelectionConfig,
   snapshotConfigurationRecord,
-  parseUnambiguousJsonDocument,
 } from "./validation.ts";
 import { withConfigurationLock } from "../storage/lock.ts";
 import {
   createConfigurationStoreRoot,
   resolveConfigurationFile,
   observeConfigurationDirectory,
+  readConfigurationFile,
   readStableFileSnapshot,
 } from "../storage/store.ts";
 
@@ -77,53 +77,26 @@ function inspectSelectionFile(
     const root = createConfigurationStoreRoot(area.directory);
     if (!root) return blocked("ai_selection_boundary_unconfirmed");
     const file = resolveConfigurationFile(root, CONFIG_FILE);
-    let before: fs.BigIntStats;
-    try {
-      before = fs.lstatSync(file, { bigint: true });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    const read = readConfigurationFile(file);
+    if (read.status === "missing") {
       const after = observeConfigurationDirectory(repositoryRoot);
       return after.status === "ready" &&
         after.boundaryIdentity === area.boundaryIdentity
         ? missing()
         : blocked("ai_selection_boundary_unconfirmed");
     }
-    if (
-      !before.isFile() ||
-      before.isSymbolicLink() ||
-      before.nlink !== 1n ||
-      before.size <= 0n
-    )
+    if (read.status === "file_invalid" || read.status === "empty")
       return blocked("ai_selection_file_invalid");
-    const snapshot = readStableFileSnapshot(file);
-    const after = fs.lstatSync(file, { bigint: true });
     const endArea = observeConfigurationDirectory(repositoryRoot);
     if (
+      read.status === "changed" ||
       endArea.status !== "ready" ||
       endArea.boundaryIdentity !== area.boundaryIdentity ||
-      resolveConfigurationFile(root, CONFIG_FILE) !== file ||
-      !after.isFile() ||
-      after.isSymbolicLink() ||
-      after.nlink !== 1n ||
-      before.dev !== after.dev ||
-      before.ino !== after.ino ||
-      before.birthtimeNs !== after.birthtimeNs ||
-      before.ctimeNs !== after.ctimeNs ||
-      before.mtimeNs !== after.mtimeNs ||
-      before.size !== after.size
+      resolveConfigurationFile(root, CONFIG_FILE) !== file
     )
       return blocked("ai_selection_boundary_unconfirmed");
-    let raw: unknown;
-    try {
-      raw = parseUnambiguousJsonDocument(
-        new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
-          snapshot.bytes,
-        ),
-      );
-    } catch {
-      return blocked("ai_selection_config_invalid");
-    }
-    const checked = validateAiSelectionConfig(raw, catalog);
+    if (read.status !== "read") return blocked("ai_selection_config_invalid");
+    const checked = validateAiSelectionConfig(read.value, catalog);
     return checked.status === "valid"
       ? Object.freeze({
           result: Object.freeze({
@@ -131,7 +104,7 @@ function inspectSelectionFile(
             reason: null,
             snapshot: checked.value,
           }),
-          bytes: snapshot.bytes,
+          bytes: read.bytes,
         })
       : blocked("ai_selection_config_invalid");
   } catch {
@@ -171,7 +144,7 @@ export function readRepositoryAiSelection(
  * @postcondition 観測不能を一致へ畳まない。
  * @effect N/A: 値比較だけ。
  * @failure N/A: 全入力をbooleanへ分類する。
- * @invariant Schema revisionを更新世代の代用にしない。
+ * @invariant 内容Identityだけで比較し、別の世代値を代用にしない。
  * @boundary 読取りと条件付き保存。
  * @security 一致だけで認可を発行しない。
  * @concurrency 既存排他中で利用する。
@@ -326,10 +299,10 @@ export function saveRepositoryAiSelection(
           stage.size !== metadata.size ||
           stage.ctimeNs !== metadata.ctimeNs ||
           stage.mtimeNs !== metadata.mtimeNs ||
-          !boundaryLive() ||
           !prepared.bytes.equals(payload)
         )
           throw Error("stage");
+        // 境界の現在性は、直後の公開直前の確認でまとめて照合する。
         const beforePublication = readRepositoryAiSelection(
           repositoryRoot,
           catalog,

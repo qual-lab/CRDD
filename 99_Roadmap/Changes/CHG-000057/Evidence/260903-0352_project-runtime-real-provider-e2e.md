@@ -1,6 +1,6 @@
 # Project Runtime実Provider E2E実測
 
-関連変更: [CHG-000057](../CHG-000057_Minimum_AI_Native_Project_Runtime.md)
+関連変更: [旧参照][CHG-000057](../CHG-000057_Minimum_AI_Native_Project_Runtime.md)
 
 ## 結論
 

@@ -86,6 +86,7 @@ test("公開操作は拒否を直接返しRootを観測・変更しない", () =
       "repo",
       "untrusted",
       () => assert.fail("unauthorized_directory_observation"),
+      () => assert.fail("unauthorized_manifest_read"),
     ),
     denied,
   );

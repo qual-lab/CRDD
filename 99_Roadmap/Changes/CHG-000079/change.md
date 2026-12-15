@@ -59,7 +59,7 @@ Source File／Type／Function
 
 - [`06_Architecture/99_Coding_Standards.md`](../../../06_Architecture/99_Coding_Standards.md)
 - [旧参照][`40_Develop/artifact-signing/src/index.ts`](../../../40_Develop/artifact-signing/src/index.ts)
-- [`40_Develop/checker/src/index.ts`](../../../40_Develop/checker/src/index.ts)
+- [旧参照][`40_Develop/checker/src/index.ts`](../../../40_Develop/checker/src/index.ts)
 - [`40_Develop/checker/tests/integration/tools-naming.contract.test.ts`](../../../40_Develop/checker/tests/integration/tools-naming.contract.test.ts)
 - [`40_Develop/coordinator/src/index.ts`](../../../40_Develop/coordinator/src/index.ts)
 - [旧参照][`40_Develop/coordinator/src/security/docker-desktop-repair-native-process-lifecycle.ts`](../../../40_Develop/coordinator/src/security/docker-desktop-repair-native-process-lifecycle.ts)
@@ -69,7 +69,7 @@ Source File／Type／Function
 - [旧参照][`40_Develop/coordinator/src/security/docker-restart-runtime.ts`](../../../40_Develop/coordinator/src/security/docker-restart-runtime.ts)
 - [旧参照][`40_Develop/coordinator/src/security/platform-provisioner-package-filesystem.ts`](../../../40_Develop/coordinator/src/security/platform-provisioner-package-filesystem.ts)
 - [旧参照][`40_Develop/coordinator/tests/integration/docker-desktop-native-helper.contract.test.ts`](../../../40_Develop/coordinator/tests/integration/docker-desktop-native-helper.contract.test.ts)
-- [`40_Develop/coordinator/tests/integration/docker-restart-real-observation.integration.test.ts`](../../../40_Develop/coordinator/tests/integration/docker-restart-real-observation.integration.test.ts)
+- [旧参照][`40_Develop/coordinator/tests/integration/docker-restart-real-observation.integration.test.ts`](../../../40_Develop/coordinator/tests/integration/docker-restart-real-observation.integration.test.ts)
 - [旧参照][`40_Develop/coordinator/tests/integration/platform-provisioner-package-filesystem.contract.test.ts`](../../../40_Develop/coordinator/tests/integration/platform-provisioner-package-filesystem.contract.test.ts)
 - [`40_Develop/coordinator/tests/system/interaction-boundary-regression.contract.test.ts`](../../../40_Develop/coordinator/tests/system/interaction-boundary-regression.contract.test.ts)
 - [旧参照][`40_Develop/crdd-domain-library/src/artifact/index.ts`](../../../40_Develop/crdd-domain-library/src/artifact/index.ts)

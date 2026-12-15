@@ -4,7 +4,7 @@
 詳細設計領域: coordinator
 状態: Candidate（現行契約を記述。全体回帰・実データ切替・実AI・実Dockerの確認とは区別）
 維持責任者・決定権限: Qual-Lab
-最終更新日: 2026-12-06
+最終更新日: 2026-12-15
 対象: ARCH-000004／ARCH-000008／ARCH-000009／ARCH-000011／ARCH-000012／ARCH-000013／ARCH-000015
 
 ## 1. 目的と適用範囲
@@ -42,7 +42,7 @@ CoordinatorはServerを参照しない。Workbench Serverが公開受付と引�
 
 新規作成は `baseBranch` と `baseCommit` を照合し、指定したコミットから専用資源を作る。元ツリーのステージ済み・未ステージ・無視対象外の未追跡変更は引き継がない。対象に未コミット変更があれば、引き継がないことを明示した場合だけ作成を認め、元ツリーと通常インデックスを操作しない。サブモジュールの準備・破棄とGit実体の確認は[Version Controlの作業ツリー契約](../version-control/01_Architecture.md#git-worktree管理の実装契約)に従う。子の固定コミットがDirectの手元のコピーにない場合も作成は成功し、子は未展開のまま残る。未展開の子は、Task試行の引渡し時に手元のコピーから展開する。手元にない場合は試行を受け付けず、権限のある人の取得を待つ。受付・引渡し・起動直前は同じ配置の確認（`assessWorkspacePlacement`）を使う。受付後に止まった場合、待機の理由なら試行を受付済みのまま残し、それ以外は起動せず理由付きで失敗にする。保存の契約は[分割保存](../execution-model/03_Repository_Storage.md#分割保存)、利用者への返し方は[Workbench Server](../workbench-server/01_Architecture.md)に従う。作業領域の一覧・個別取得は子の状態を返さない。子の状態の表示は、サブモジュールの追加・削除・版の切替え（D8）で扱う。
 
-作業領域の管理領域はGit追跡・Checkerの一般探索・AIの自動収集・通常のビルドから除外する。実行とレビューでの作業領域の扱い、Git管理領域、資格、機密の保護は[隔離契約](../docker-isolation/01_Architecture.md#workspace-isolation-policy)と[試行の設計](03_Task_Architecture.md#work-attempt-independent-review)に従う。
+作業領域の管理領域はGit追跡・Checkerの一般探索・AIの自動収集・通常のビルドから除外する。管理された `.crdd/` と使い捨ての一時領域 `.crdd-tmp/` のローカルGit除外は、書込みを伴うリポジトリ環境をServerが用意するときに、Root直下だけに効く2行（`/.crdd/`・`/.crdd-tmp/`）としてVersion Controlへ一回で登録し、Coordinatorは登録しない（判断H11。登録後に除外が消されてもCoordinatorは気づかない）。当初の `.crdd/` だけの登録は、一時領域の `.crdd-tmp/` への分離（R1の是正）と、部分成功を防ぐ一括登録の是正（第3回再レビュー）で置き換えた。登録の手順は[Server設計](../workbench-server/01_Architecture.md)に従う。実行とレビューでの作業領域の扱い、Git管理領域、資格、機密の保護は[隔離契約](../docker-isolation/01_Architecture.md#workspace-isolation-policy)と[試行の設計](03_Task_Architecture.md#work-attempt-independent-review)に従う。
 
 ## 5. 状態・競合・終了条件
 
@@ -56,15 +56,17 @@ CoordinatorはServerを参照しない。Workbench Serverが公開受付と引�
 
 同じHostのプロセス間での保存と排他を扱う。複数Hostでの共有Filesystem利用を保証しない。現在の記録がない場合は旧保存へ戻らず、[版の切替手順](../../../19_Workflows/01_Coordinator_Runtime.md#split-work-storage-cutover)に従う。
 
-#### 登録済み作業領域の正本への取り込み
+#### 作業領域どうしの取り込み
 
-ステージとステージ解除、コミット、マージ、プッシュは別の明示操作とする。コミットはステージ済みの内容を確定する。マージは登録済みIsolationのコミットを指定し、正本へ通常のGitマージを行う。正本と対象Isolationの実行枠を待たずに取得し、競合はGitの作業ツリーに残す。専用Ref・候補記録・シミュレーションは作らない。Gitマージの成立はObjectiveの成果受入を意味しない。
+ステージとステージ解除、コミット、マージ、プッシュは別の明示操作とする。コミットはステージ済みの内容を確定する。マージは取り込み先と取り込み元の作業領域（DirectとIsolationのどちらも）とコミットを指定し、通常のGitマージを行う。両方の実行枠を待たずに取得し、競合は取り込み先の作業ツリーに残す。専用Ref・候補記録・シミュレーションは作らない。Gitマージの成立はObjectiveの成果受入を意味しない。
+
+取り込み・プル・コミットで宣言から外れた子（サブモジュール）の手元のコピーは、その操作の中で整理する（[Version Controlの整理](../version-control/01_Architecture.md#workspace-submodule-retire)）。CoordinatorとTaskはコミットしない（Git内部状態への書込みは隔離で拒否する）ため、この整理はServerの明示操作だけで起きる。
 
 詳細な公開契約は[Workbench Server設計](../workbench-server/01_Architecture.md)を参照する。過去の候補固定と採否の実装・判断は[変更記録](../../../99_Roadmap/Changes/CHG-000082/workspace-runtime-inventory.md#採用git統合のsource接続と実git確認)に残す。
 
 #### Workbench／MCPの公開接続契約
 
-両入口は同じServerの処理へ接続し、試行の実行はCoordinator、Git操作はVersion Controlへ渡す。Root・保存との結び付け・現在認可はServerが扱い、外部入力へ露出しない。共有では対象に対する本人の読み取り／書き込み権限を操作別に要求し、管理ロールだけ、失効、対象差、観測不能では許可しない。単体は起動時に検証した固定Rootを維持し、共有の拒否から単体へ切り替えない。
+両入口は同じServerの処理へ接続し、試行の実行はCoordinator、Git操作はVersion Controlへ渡す。Coordinatorへは、ServerがVersion Controlから組み立てたリポジトリ環境を渡す。Root・保存との結び付け・現在認可はServerが扱い、外部入力へ露出しない。共有では対象に対する本人の読み取り／書き込み権限を操作別に要求し、管理ロールだけ、失効、対象差、観測不能では許可しない。単体は起動時に検証した固定Rootを維持し、共有の拒否から単体へ切り替えない。
 
 一覧は上限と継続位置を持ち、登録済み作業領域のIDと名前を返す。待機行列のID・保存世代・絶対パス・資格・保存領域全体は公開しない。変更確認は現在のファイルの差分を返す。取り込む変更は通常のステージとコミットで確定する。削除・バイナリ・欠測・切詰めを全文確認済みへ変換しない。
 
@@ -92,8 +94,8 @@ Directでは現在の作業ツリーに、Isolationでは指定した独立ツ�
 
 | 導出キー | ARCH | 必要な保証 | 試験段階・実境界 | 主なQA |
 |---|---|---|---|---|
-| `orchestrator.workspace-task-target` | 000004／000012 | 共通Task、対象結合、複数Process・取消・再入場 | UT／IT／ST／UAT、実保存・公開入口 | QA-000003 |
-| `orchestrator.workspace-code-candidate` | 000015 | 固定Git成果、明示採用、元変更保全、非コード提案との区別 | UT／IT／UAT、実Git・正本書込み | QA-000005 |
+| `coordinator.workspace-task-target` | 000004／000012 | 共通Task、対象結合、複数Process・取消・再入場 | UT／IT／ST／UAT、実保存・公開入口 | QA-000003 |
+| `coordinator.workspace-code-candidate` | 000015 | 固定Git成果、明示採用、元変更保全、非コード提案との区別 | UT／IT／UAT、実Git・正本書込み | QA-000005 |
 | `version-control.git-workspace-lifecycle` | 000009 | 作成・登録・Branch・Merge・除去、dirty・共有Ref・部分成立 | IT、実Gitの取得から終了まで | QA-000007・新RFD-IT-029 |
 | `domain-model.workspace-placement` | 000011／000009 | 所属Repository、追跡／探索除外、保持・清掃 | UT／IT／ST／UAT、実Filesystem | QA-000008 |
 | `access-management.workspace-content-separation` | 000013 | 内容領域と作業対象の分離・要求ごとの認可・非開示 | UT／IT／ST／UAT、保存・公開入口 | QA-000007 |

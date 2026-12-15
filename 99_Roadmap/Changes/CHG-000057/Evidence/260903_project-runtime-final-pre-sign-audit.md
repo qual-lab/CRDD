@@ -4,7 +4,7 @@
 
 - 対象改訂版: `661de97be71859dd2c075e37eab9a735b4be1e3e`
 - 技術候補: `45409e5f3b00e6d7a6d7a260ad0bbd75cb2db36a`
-- 共通の機械確認: [公開件数境界に関する署名前検証](2026-09-03_Project_Runtime_Projection_Bounds_Pre_Sign_Verification.md)
+- 共通の機械確認: [旧参照][公開件数境界に関する署名前検証](2026-09-03_Project_Runtime_Projection_Bounds_Pre_Sign_Verification.md)
 - 監査集合: 文書・規範監査、Runtime状態・回復・再計画の独立再監査、公開MCP投影・例外境界の独立再監査
 
 本記録は、同じ固定改訂版へ3系統の確認を一括して行った最終署名前監査の結果である。監査中に対象成果物は変更していない。

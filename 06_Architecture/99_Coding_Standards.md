@@ -2,7 +2,7 @@
 
 Status: Draft (v0.22.0 Source構造改訂。実装・機械検査の移行は未完了)
 Owner: Qual-Lab
-Last Updated: 2026-12-07
+Last Updated: 2026-12-12
 Scope: `40_Develop/**`の実装と、CRDDが配布する`template/tools/**`の現行Tool本体・起動入口・設定・Schema。v0.21移行目標は本文で区別する
 
 ## 1. 目的と正本
@@ -772,7 +772,7 @@ Rust等の言語またはFrameworkの標準配置を維持する場合は、物�
 - CheckerとCoordinatorのprivate packageが所有する`lint`は、Repository rootのBiome設定を`--error-on-warnings`付きで実行し、Warningが1件以上ある場合は各packageの`check`を失敗させる。Infoはこの継続Gateの失敗条件ではなく、固定版ごとの検証結果として区別する。
 - CRDD Checkerは登録成果物の実在Path、ID、Owner、参照、QA／Local Item、試験段階、verifies等の構造整合を検査する。Sourceの言語・識別子・型・コメントを全件走査する汎用規約エンジンは持たない。言語追加をCheckerのAST対応追加へ結び付けない。
 - コード規約は、各Packageの既存format／lint／typecheck等とAIレビューへ接続する。標準ツールが判定できない責務・名前の意味・説明・安全条件は独立レビューで確認する。新しいReview Engineや言語別Adapterは作らない。構文検査や型検査の成功を意味上の適合へ換算しない。
-- `template/tools/**`の実行入口は、その入口を実装する責務の型検査Projectへexactに一度だけ所属させる。Checker入口`template/tools/crdd-check.ts`は`40_Develop/checker/tsconfig.json`が所有する。Coordinator入口`template/tools/crdd-coordinator.ts`は`40_Develop/checker/template-tools-tsconfig.json`、Server入口`template/tools/crdd-server.ts`は`40_Develop/crdd-server/tsconfig-launcher.json`が所有する。新しい入口を追加する場合は、実体の追加と同じ変更で所有Projectを明示し、未所属または複数Projectへの重複所属を許可しない。
+- `template/tools/**`の実行入口は、その入口を実装する責務の型検査Projectへexactに一度だけ所属させる。Checker入口`template/tools/crdd-check.ts`は`40_Develop/checker/tsconfig.json`が所有する。Visual Preview入口`template/tools/crdd-visual-preview.ts`は`40_Develop/checker/template-tools-tsconfig.json`、Server入口`template/tools/crdd-server.ts`は`40_Develop/crdd-server/tsconfig-launcher.json`が所有する。新しい入口を追加する場合は、実体の追加と同じ変更で所有Projectを明示し、未所属または複数Projectへの重複所属を許可しない。
 - 実行対象の同一性を確認する範囲には、実行時に読む設定、Policy、Schemaなどの実依存だけを含める。設計対応、試験台帳、Coverage、監査入力などは`07_Quality`に置き、実行用ディレクトリに混在させない。配布用ツールも、配布対象であることだけではCoordinatorの実行範囲に含めず、用途ごとの入口から到達する依存関係で判定する。誤配置の是正で実行範囲が変わる場合は、新しい範囲を検証する。
 - 型検査、Lint、Formatter、Coordinator試験、Checker試験およびRepository全体Checkerを別の合否軸として維持する。
 - File内記述順序の規約追加は、既存Sourceの並べ替えや機械検査の実装完了を意味しない。未移行と検査の対応状況は変更トレースで区別し、Source整理時に依存評価・初期化の同値性を照合する。

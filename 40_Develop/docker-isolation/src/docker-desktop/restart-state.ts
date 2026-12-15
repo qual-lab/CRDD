@@ -9,6 +9,8 @@ import { spawnSync } from "node:child_process";
 import {
   type IsolationSettings,
   createDockerCliEnvironment,
+  dockerCliConfigPath,
+  dockerCliFixedDirectory,
 } from "../docker-cli/environment.ts";
 import {
   observeTrustedDockerCli,
@@ -331,17 +333,21 @@ function queryContainersAbsent(settings: IsolationSettings) {
       dockerHome: null,
     });
     if (!env) return false;
+    const fixed = dockerCliFixedDirectory(env);
     const result = spawnSync(
       cli.executablePath,
       [
         "--host",
         "npipe:////./pipe/dockerDesktopLinuxEngine",
+        "--config",
+        dockerCliConfigPath(cli.executablePath),
         "container",
         "ls",
         "--quiet",
         "--no-trunc",
       ],
       {
+        cwd: fixed,
         env,
         shell: false,
         windowsHide: true,

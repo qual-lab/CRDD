@@ -12,7 +12,7 @@ Docker回復完了後の確認済み状態を、Project StateとRuntime Stateの
 
 ## 対象
 
-- 対象変更: [CHG-000057](../../90_Release/Changes/CHG-000057_Minimum_AI_Native_Project_Runtime.md)
+- 対象変更: [旧参照][CHG-000057](../../90_Release/Changes/CHG-000057_Minimum_AI_Native_Project_Runtime.md)
 - 技術候補Commit: `3125d9d93ada0b92005c09b12b8a1739c7ee1ad0`
 - 技術候補Tree: `4a59a85568a340d123ad347e2fb4f470e9526e67`
 - 対象範囲: Docker完了Receipt、確認用Tombstone、Project側の耐久確認、Queue settlement、MCP Projectionの到達可能性とObjective相関
@@ -28,7 +28,7 @@ Docker回復完了後の確認済み状態を、Project StateとRuntime Stateの
 | 制限Process試験全体 | 1,561件中1,561件成功、失敗・取消・skip 0、416.334秒 |
 | Windows実資源Gate | Native Process権限を持つ環境で7件中7件成功、約5.2秒 |
 | CRDD Checker | 本Evidenceと参照更新を含む403文書、2,868リンク、970アンカー、Error 0、Warning 0 |
-| 差分・履歴整合 | `git diff --check`成功。既存の[署名前検証](2026-09-03_Project_Runtime_Pre_Sign_Verification.md)は記録時Commitのblobへ復元し、今回の結果で上書きしていない |
+| 差分・履歴整合 | `git diff --check`成功。既存の[旧参照][署名前検証](2026-09-03_Project_Runtime_Pre_Sign_Verification.md)は記録時Commitのblobへ復元し、今回の結果で上書きしていない |
 
 Windows実資源Gateは制限されたSandbox内では7件すべてで子孫Processの終了観測が成立せず、同じ候補をNative Process権限で実行すると7件すべて成立した。前者を候補の成功へ読み替えず、実OS資源の合否は後者を根拠とする。Sandbox内の失敗は、試験対象が要求するProcess制御権限と実行環境の差として保持する。
 

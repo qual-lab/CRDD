@@ -80,12 +80,12 @@ HTTPはMCP 2026-07-28のstatelessなPOST単位Transportとして実装する。I
 - `40_Develop/checker/scripts/update-document-disposition-inventory.ts`（削除または旧Path）
 - [`40_Develop/checker/tests/integration/crdd-check.contract.test.ts`](<../../../40_Develop/checker/tests/integration/crdd-check.contract.test.ts>)
 - [`40_Develop/checker/tsconfig.json`](<../../../40_Develop/checker/tsconfig.json>)
-- [`40_Develop/coordinator/bin/coordinator.ts`](<../../../40_Develop/coordinator/bin/coordinator.ts>)
+- [旧参照][`40_Develop/coordinator/bin/coordinator.ts`](<../../../40_Develop/coordinator/bin/coordinator.ts>)
 - [旧参照][`40_Develop/coordinator/src/composition/project-runtime-composition-root.ts`](<../../../40_Develop/coordinator/src/composition/project-runtime-composition-root.ts>)
 - [旧参照][`40_Develop/coordinator/src/composition/project-runtime-public-adapter.ts`](<../../../40_Develop/coordinator/src/composition/project-runtime-public-adapter.ts>)
 - [`40_Develop/coordinator/src/index.ts`](<../../../40_Develop/coordinator/src/index.ts>)
 - [旧参照][`40_Develop/coordinator/src/security/platform-provisioner-package-filesystem.ts`](<../../../40_Develop/coordinator/src/security/platform-provisioner-package-filesystem.ts>)
-- [`40_Develop/coordinator/tests/integration/cli-options.contract.test.ts`](<../../../40_Develop/coordinator/tests/integration/cli-options.contract.test.ts>)
+- [旧参照][`40_Develop/coordinator/tests/integration/cli-options.contract.test.ts`](<../../../40_Develop/coordinator/tests/integration/cli-options.contract.test.ts>)
 - [旧参照][`40_Develop/coordinator/tests/integration/platform-provisioner-package-filesystem.contract.test.ts`](<../../../40_Develop/coordinator/tests/integration/platform-provisioner-package-filesystem.contract.test.ts>)
 - [旧参照][`40_Develop/coordinator/tests/integration/project-runtime-composition-root.integration.test.ts`](<../../../40_Develop/coordinator/tests/integration/project-runtime-composition-root.integration.test.ts>)
 - [`40_Develop/execution-intelligence/src/application/execution-intelligence-recorder.ts`](https://github.com/qual-lab/CRDD/blob/b8fad5349f3882d89c4dbbc31a86a2cced05f3d8/40_Develop/execution-intelligence/src/application/execution-intelligence-recorder.ts)
@@ -120,7 +120,7 @@ HTTPはMCP 2026-07-28のstatelessなPOST単位Transportとして実装する。I
 - [`README.md`](<../../../README.md>)
 - [`template/AGENTS.md`](<../../../template/AGENTS.md>)
 - [`template/tools/crdd-check.ts`](<../../../template/tools/crdd-check.ts>)
-- [`template/tools/crdd-coordinator.ts`](<../../../template/tools/crdd-coordinator.ts>)
+- [旧参照][`template/tools/crdd-coordinator.ts`](<../../../template/tools/crdd-coordinator.ts>)
 - [旧参照][`template/tools/crdd-mcp.ts`](<../../../template/tools/crdd-mcp.ts>)
 
 </details>

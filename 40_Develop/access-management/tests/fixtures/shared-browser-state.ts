@@ -1,5 +1,6 @@
 /** 合成の共有ブラウザー試験用に、AMが保存値と故障条件を準備する。 @trace RFD-ST-016 */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { linkAccountFromHost } from "@qual-lab/crdd-access-management";
@@ -19,7 +20,6 @@ export function createSharedBrowserAccessFixture(
   const current = path.join(directory, "access-management.json");
   const state: AccessManagementState = {
     contract: "crdd-access-management/state",
-    schemaRevision: 5,
     revision: 2,
     operationId: "00000000-0000-4000-8000-000000000001",
     users: [
@@ -57,6 +57,7 @@ export function createSharedBrowserAccessFixture(
       state.registeredRepositories.push({
         repositoryId,
         repositoryRoot,
+        repositoryRegistrationId: randomUUID(),
         repositoryBindingId: deriveRepositoryBindingId(
           repositoryId,
           repositoryRoot,

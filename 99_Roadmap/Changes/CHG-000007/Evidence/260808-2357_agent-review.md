@@ -1,13 +1,13 @@
 # CHG-000007 エージェント運用・Checker独立レビュー
 
-対象変更: [CHG-000007](../CHG-000007_Multi_Location_Remediation.md)
+対象変更: [旧参照][CHG-000007](../CHG-000007_Multi_Location_Remediation.md)
 
 ## 監査識別
 
 - 確認者: Codex独立読取専用確認者 `/root/v013_agent_review`
 - 対象コミット: `5143e38b026bed1de346a3c40834ce0b42bb5819`
 - Git Tree: `f15bdb668138f7bb1145f63f3fb1d87363fb486a`
-- 固定後入力: [検証実行記録](CHG-000007_Verification_Run_Record_5143e38.md)、[Checker結果](CHG-000007_Checker_Run_5143e38.json)、[TAP結果](CHG-000007_Test_Run_5143e38.tap)
+- 固定後入力: [旧参照][検証実行記録](CHG-000007_Verification_Run_Record_5143e38.md)、[旧参照][Checker結果](CHG-000007_Checker_Run_5143e38.json)、[旧参照][TAP結果](CHG-000007_Test_Run_5143e38.tap)
 - 独立性: 読み取り専用。対象コミットとEvidenceを変更していない
 - 最終結果: `Pass`
 

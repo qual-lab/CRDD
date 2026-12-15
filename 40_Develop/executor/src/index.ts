@@ -1,7 +1,7 @@
 /**
- * 単段実行・AIツール認証・Attempt資源回収とHost環境の技術窓口を公開する。
+ * 単段実行・AIツール認証・Attempt資源回収の技術窓口を公開する。
  * @packageDocumentation
- * @responsibility 単発実行、対象別の資源観測・回収、環境観測・再起動・修復と必要な型だけを明示公開する。
+ * @responsibility 単発実行、対象別の資源観測・回収と必要な型だけを明示公開する。Docker環境の観測・再起動・修復はDocker Isolationを直接使う。
  * @trace ARCH-000008
  * @trace ARCH-000010
  * @boundary 上位判断と下位技術処理の間。Taskの順序・Queue・再試行・保存は所有しない。
@@ -76,23 +76,15 @@ export function createExecutor(
       Object.getPrototypeOf(options) !== null
     )
       return null;
-    const descriptor = Object.getOwnPropertyDescriptor(
-      options,
-      "managementDirectory",
-    );
     const settings = Object.getOwnPropertyDescriptor(options, "settings");
     if (
-      Reflect.ownKeys(options).length !== 2 ||
-      !descriptor ||
-      !("value" in descriptor) ||
-      typeof descriptor.value !== "string" ||
+      Reflect.ownKeys(options).length !== 1 ||
       !settings ||
       !("value" in settings)
     )
       return null;
     return createAuthenticationExecutor(
       request as ExecutorRequest<"authentication">,
-      descriptor.value,
       settings.value,
     );
   }
@@ -106,25 +98,19 @@ export function createExecutor(
 }
 
 export type {
-  DockerEnvironmentRequest,
-  DockerEnvironmentRestartEvent,
-  DockerEnvironmentResult,
-  DockerEnvironmentStatus,
-  EnvironmentStartRequest,
-  EnvironmentStartResult,
   ResourceCleanupResult,
   ResourceInspection,
   ResourceSnapshot,
   ResourceTarget,
 } from "@qual-lab/crdd-docker-isolation";
 export {
-  inspectDockerEnvironment,
-  restartDockerEnvironment,
-  startDockerEnvironment,
-} from "@qual-lab/crdd-docker-isolation";
+  acquireProviderHomeLock,
+  readProviderHomeLockRequest,
+} from "./lifecycle/attempt.ts";
 export {
   cleanupResources,
   inspectResources,
+  readReleasedAttemptFailureSummary,
   readReleasedAttemptReviewSummary,
   verifyAttemptHomeRelease,
   verifyAttemptResourcesClosed,

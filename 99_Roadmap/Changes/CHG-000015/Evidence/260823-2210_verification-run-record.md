@@ -1,9 +1,9 @@
 # CHG-000036 現在適用性確認記録
 
-- 対象変更: [`CHG-000036`](../CHG-000036_AppContainer_Provision_Worker_Candidate.md)
+- 対象変更: [旧参照][`CHG-000036`](../CHG-000036_AppContainer_Provision_Worker_Candidate.md)
 - 記録種別: `record_only_applicability_review`
-- 直前の実行記録: [`0de33481`記録](CHG-000036_Verification_Run_Record_0de33481.md)
-- それ以前の履歴: [`2a671485`記録](CHG-000036_Verification_Run_Record_2a671485.md)、[`87c35af6`記録](CHG-000036_Verification_Run_Record_87c35af6.md)
+- 直前の実行記録: [旧参照][`0de33481`記録](CHG-000036_Verification_Run_Record_0de33481.md)
+- それ以前の履歴: [旧参照][`2a671485`記録](CHG-000036_Verification_Run_Record_2a671485.md)、[旧参照][`87c35af6`記録](CHG-000036_Verification_Run_Record_87c35af6.md)
 - 確認日: 2026-08-23（Asia/Tokyo）
 - Git HEAD: `38f6a310ff6d00d9479674fe268985dbfc7dd443`
 - tracked diff blob: `4c5d0f5ee4b9461fe4b5e633b7e33fb074c0a56f`

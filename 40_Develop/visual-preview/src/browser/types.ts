@@ -104,7 +104,7 @@ export type LocalWebVisualVerificationRequest = Readonly<{
  * @invariant Absolute Path、DOM本文、Credentialまたは外部URLを含まない。
  * @boundary Chromium RuntimeからVisual品質結果への観測境界。
  * @security 対象File名以外のRepository情報を公開しない。
- * @compatibility contract v1のResult Itemとして固定する。
+ * @compatibility 現行contractのResult Itemとして固定する。
  */
 export type BrowserZoomMeasurement = Readonly<{
   documentPath: string;
@@ -155,7 +155,7 @@ export type BrowserZoomMeasurement = Readonly<{
  * @invariant Signalを送った経路をnormalへ畳まない。
  * @boundary Browser Process終了操作と公開検証結果の境界。
  * @security Process IDまたは実行Pathを含まない。
- * @compatibility contract v1の追加観測値として扱う。
+ * @compatibility 現行contractの追加観測値として扱う。
  */
 export type BrowserCloseMode = "normal" | "sigterm" | "sigkill" | "unknown";
 
@@ -181,10 +181,10 @@ export type ListenerObservation = "absent" | "present" | "unknown";
  * @invariant 一件でも不適合ならstatusはfailedである。
  * @boundary Visual Browser検証からCLI・品質Evidenceへの結果境界。
  * @security Host Path、Profile PathおよびDevTools Endpointを含まない。
- * @compatibility contractはv1として固定する。
+ * @compatibility contractは版を持たない固定値とする。
  */
 export type BrowserZoomVerificationResult = Readonly<{
-  contract: "crdd/visual-browser-zoom-verification/v1";
+  contract: "crdd/visual-browser-zoom-verification";
   status: "passed" | "failed";
   browser: "chrome";
   minimumFontSize: 12;
@@ -204,10 +204,10 @@ export type BrowserZoomVerificationResult = Readonly<{
  * @invariant Application Listenerの終了確認はServer Ownerである呼出し側が行う。
  * @boundary 共通Browser検証器からProduct固有System Gateへの結果境界。
  * @security Absolute Path、PID、DOM本文およびProfile Pathを含まない。
- * @compatibility contract v1として固定する。
+ * @compatibility contractは版を持たない固定値とする。
  */
 export type LocalWebVisualVerificationResult = Readonly<{
-  contract: "crdd/local-web-visual-verification/v1";
+  contract: "crdd/local-web-visual-verification";
   status: "passed" | "failed";
   browser: "chrome";
   minimumFontSize: 12;

@@ -4,12 +4,13 @@
  * @responsibility 保存失敗・ID欠測を後続Effectへ進めず、取消と終了待機を維持する。
  * @trace ERB-IT-004
  * @level IT
- * @scope 実上位本文とEM値更新、有限Executor。実Docker・耐久保存は行わない。
+ * @scope 本番入口と実行モデルの値更新、有限Executor。実Docker・耐久保存は行わない。
  * @boundary Coordinator通知受付とExecutorの技術完了。
  */
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import test from "node:test";
+import * as timers from "node:timers/promises";
 import type { CompletionResult } from "@qual-lab/crdd-executor";
 import { createProbeExecutionFixture } from "../support/probe-executor.ts";
 
@@ -30,16 +31,23 @@ test("Probe二保存は現通知のcreate前と実ID取得後をそれぞれ停�
     "submission",
     "receipt",
     "purpose",
-    "management",
     "retention",
     "receipt_id",
     "unknown",
     "not_issued",
+    "not_issued_creation_attempted",
+    "not_issued_snapshot_missing",
+    "not_issued_multiple_resources",
+    "not_issued_wrong_resource",
+    "not_issued_request_unknown",
+    "not_issued_id_present",
+    "not_issued_process_unknown",
+    "not_issued_cleanup_unknown",
     "start_blocked",
     "factory",
     "host",
   ]) {
-    const fixture = createProbeExecutionFixture(
+    const fixture = await createProbeExecutionFixture(
       scenario === "submission" || scenario === "receipt" || scenario === "host"
         ? scenario
         : null,
@@ -93,14 +101,77 @@ test("Probe二保存は現通知のcreate前と実ID取得後をそれぞれ停�
                 const target = fixture.target();
                 input.callbacks?.onCommandSubmitting?.(
                   scenario === "purpose" ? "foreign" : "create_isolation_probe",
-                  scenario === "management"
-                    ? { ...target, managementDirectory: "foreign" }
-                    : scenario === "retention"
-                      ? { ...target, unreceiptedAbsence: "observe" }
-                      : target,
+                  scenario === "retention"
+                    ? { ...target, unreceiptedAbsence: "observe" }
+                    : target,
                 );
-                if (scenario === "not_issued") completion = outcome(false);
-                else {
+                if (scenario.startsWith("not_issued")) {
+                  const [planned] = fixture.planned.snapshot.resources;
+                  assert.ok(planned);
+                  const unissued = outcome(false);
+                  switch (scenario) {
+                    case "not_issued_creation_attempted":
+                      created++;
+                      completion = { ...unissued, creationAttempted: true };
+                      break;
+                    case "not_issued_snapshot_missing":
+                      completion = { ...unissued, resourceSnapshot: null };
+                      break;
+                    case "not_issued_multiple_resources":
+                    case "not_issued_wrong_resource": {
+                      const other = {
+                        ...planned,
+                        key: "other",
+                        identity: {
+                          ...planned.identity,
+                          name: "crdd-fixture-other",
+                        },
+                      };
+                      completion = {
+                        ...unissued,
+                        resourceSnapshot: {
+                          resources:
+                            scenario === "not_issued_wrong_resource"
+                              ? [other]
+                              : [planned, other],
+                        },
+                      };
+                      break;
+                    }
+                    case "not_issued_request_unknown":
+                      completion = {
+                        ...unissued,
+                        resourceSnapshot: {
+                          resources: [{ ...planned, request: "unknown" }],
+                        },
+                      };
+                      break;
+                    case "not_issued_id_present":
+                      completion = {
+                        ...unissued,
+                        resourceSnapshot: {
+                          resources: [
+                            {
+                              ...planned,
+                              identity: { ...planned.identity, dockerId: id },
+                            },
+                          ],
+                        },
+                      };
+                      break;
+                    case "not_issued_process_unknown":
+                      completion = {
+                        ...unissued,
+                        processCompletionConfirmed: false,
+                      };
+                      break;
+                    case "not_issued_cleanup_unknown":
+                      completion = { ...unissued, cleanupConfirmed: false };
+                      break;
+                    default:
+                      completion = unissued;
+                  }
+                } else {
                   created++;
                   if (scenario === "unknown")
                     completion = {
@@ -133,7 +204,14 @@ test("Probe二保存は現通知のcreate前と実ID取得後をそれぞれ停�
     );
     assert.equal(
       created,
-      ["normal", "receipt", "receipt_id", "unknown", "host"].includes(scenario)
+      [
+        "normal",
+        "receipt",
+        "receipt_id",
+        "unknown",
+        "host",
+        "not_issued_creation_attempted",
+      ].includes(scenario)
         ? 1
         : 0,
       scenario,
@@ -148,7 +226,6 @@ test("Probe二保存は現通知のcreate前と実ID取得後をそれぞれ停�
       "normal",
       "submission",
       "purpose",
-      "management",
       "retention",
       "not_issued",
       "start_blocked",
@@ -172,6 +249,15 @@ test("Probe二保存は現通知のcreate前と実ID取得後をそれぞれ停�
       assert.deepEqual(fixture.events, ["submission"]);
     if (scenario === "not_issued")
       assert.deepEqual(fixture.events, ["submission", "not_issued", "host"]);
+    if (scenario.startsWith("not_issued_")) {
+      assert.deepEqual(fixture.events, ["submission"], scenario);
+      assert.equal(result.retainOperationDirectories, true, scenario);
+      assert.equal(
+        fixture.book()?.checkpoints[0]?.submission,
+        "intent_saved",
+        scenario,
+      );
+    }
     if (scenario === "normal" || scenario === "host")
       assert.deepEqual(fixture.events, [
         "submission",
@@ -180,6 +266,47 @@ test("Probe二保存は現通知のcreate前と実ID取得後をそれぞれ停�
         "host",
       ]);
   }
+});
+
+/**
+ * 開始前に失敗した理由から、公開してよい固定理由だけを返す。
+ * @trace ERB-IT-004
+ * @oracle 継承値・getter・任意の理由を外に出さず、Hostだけを終了する。
+ */
+test("Probeの開始前失敗は固定理由だけを公開しgetterを評価しない", async () => {
+  const known = "docker_probe_receipt_mismatch";
+  const unknown = "docker_isolation_probe_failed";
+  let getterCalls = 0;
+  for (const [error, reason] of [
+    [new Error(known), known],
+    [{ message: known }, known],
+    [Object.create({ message: known }), unknown],
+    [
+      {
+        get message() {
+          getterCalls++;
+          return known;
+        },
+      },
+      unknown,
+    ],
+    [{ message: 42 }, unknown],
+    [new Error("private failure"), unknown],
+  ] as const) {
+    const fixture = await createProbeExecutionFixture();
+    const result = await fixture.run(() => {
+      throw error;
+    });
+    assert.equal(result.status, "blocked");
+    assert.equal(result.reason, reason);
+    assert.equal(result.recoveryId, null);
+    assert.equal(
+      result.fakeProviderLifecycle.diagnosticDockerContainerEffectIssued,
+      false,
+    );
+    assert.deepEqual(fixture.events, ["host"]);
+  }
+  assert.equal(getterCalls, 0);
 });
 
 /**
@@ -205,13 +332,13 @@ test("Probe取消は元Executorの完了を待ち終了後のListenerを解放�
     "rejected_signal",
     "rejected_no_signal",
   ]) {
-    const fixture = createProbeExecutionFixture();
+    const fixture = await createProbeExecutionFixture();
     const controller = new AbortController();
     if (scenario === "before_start") controller.abort();
-    let finish:
-      | ((value: CompletionResult<"isolation_probe">) => void)
-      | undefined;
-    let reject: ((error: unknown) => void) | undefined;
+    let finish: (value: CompletionResult<"isolation_probe">) => void = () =>
+      assert.fail("試験用の完了通知が初期化されていない");
+    let reject: (error: unknown) => void = () =>
+      assert.fail("試験用の失敗通知が初期化されていない");
     const completion = new Promise<CompletionResult<"isolation_probe">>(
       (resolve, rejectCompletion) => {
         finish = resolve;
@@ -266,39 +393,42 @@ test("Probe取消は元Executorの完了を待ち終了後のListenerを解放�
       "before_start",
       "before_submission",
     ].includes(scenario);
-    if (["running", "cancel_throw", "cancel_reject"].includes(scenario)) {
-      assert.equal(getEventListeners(controller.signal, "abort").length, 1);
-      controller.abort();
-    }
     const cancellationExpected = [
       "running",
       "during_start",
       "cancel_throw",
       "cancel_reject",
     ].includes(scenario);
-    await Promise.resolve();
-    assert.equal(cancelled, cancellationExpected ? 1 : 0);
-    if (started) {
-      assert.equal(returned, false);
-      assert.equal(fixture.events.includes("host"), false);
+    let deliverFailure = false;
+    try {
+      if (["running", "cancel_throw", "cancel_reject"].includes(scenario)) {
+        assert.equal(getEventListeners(controller.signal, "abort").length, 1);
+        controller.abort();
+      }
+      await timers.setImmediate();
+      assert.equal(cancelled, cancellationExpected ? 1 : 0, scenario);
+      if (started) {
+        assert.equal(returned, false, scenario);
+        assert.equal(fixture.events.includes("host"), false, scenario);
+      }
+      deliverFailure = scenario.startsWith("rejected_");
+    } finally {
+      if (deliverFailure) reject(Error("docker_probe_cleanup_failed"));
+      else
+        finish({
+          kind: "isolation_probe",
+          status: "cancelled",
+          reason: "fixture_cancelled",
+          creationAttempted: false,
+          containerId: null,
+          facts: null,
+          resourceSnapshot: fixture.planned.snapshot,
+          processCompletionConfirmed: true,
+          cleanupConfirmed: true,
+          cancelled: true,
+        });
+      await running.catch(() => undefined);
     }
-    assert.ok(finish);
-    if (scenario.startsWith("rejected_")) {
-      assert.ok(reject);
-      reject(Error("docker_probe_cleanup_failed"));
-    } else
-      finish({
-        kind: "isolation_probe",
-        status: "cancelled",
-        reason: "fixture_cancelled",
-        creationAttempted: false,
-        containerId: null,
-        facts: null,
-        resourceSnapshot: fixture.planned.snapshot,
-        processCompletionConfirmed: true,
-        cleanupConfirmed: true,
-        cancelled: true,
-      });
     const result = await running;
     assert.equal(result.status, "blocked");
     assert.equal(

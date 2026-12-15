@@ -20,16 +20,17 @@ import crypto, { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { TestContext } from "node:test";
+import type { AccountAccessPrincipal } from "../../../src/index.ts";
 import {
   createFilesystemStoreRoot,
   type FilesystemStoreRoot,
 } from "../../../src/initialization/root.ts";
+import { readHostInitializationState } from "../../../src/initialization/state.ts";
 import { saveRepositoryRegistration } from "../../../src/repository/register.ts";
 import { parseAccessManagementState } from "../../../src/storage/parse.ts";
-import { readHostInitializationState } from "../../../src/initialization/state.ts";
 import type { AccessManagementState } from "../../../src/storage/types.ts";
-import type { AccountAccessPrincipal } from "../../../src/index.ts";
 import { saveUserRegistration } from "../../../src/user/crud.ts";
+import { createRepositoryTestDirectory } from "../../support/repository-test-directory.ts";
 
 /**
  * 有限試験の既知取得を、通常処理の停止確認後に明示処置する。
@@ -42,7 +43,7 @@ export function removeKnownStoppedTestLock(
 ): void {
   const parent = path.resolve(
     import.meta.dirname,
-    "../../../../../.crdd/tests",
+    "../../../../../.crdd-tmp/tests",
   );
   assert.equal(path.dirname(directory), parent);
   const target = path.join(directory, "access-management.state.lock");
@@ -66,7 +67,7 @@ export function removeKnownStoppedTestLock(
   );
   const bytes = fs.readFileSync(target);
   const record = JSON.parse(bytes.toString());
-  assert.equal(record.schema, "crdd-lock/v1");
+  assert.equal(record.schema, "crdd-lock");
   assert.equal(record.owner.processId, expectedPid);
   assert.match(record.generation, /^[a-f0-9-]{36}$/u);
   assert.match(record.identity, /^filesystem-store:[a-f0-9]{64}$/u);
@@ -96,7 +97,6 @@ export function removeKnownStoppedTestLock(
 export function baseline(): AccessManagementState {
   return {
     contract: "crdd-access-management/state",
-    schemaRevision: 5,
     revision: 1,
     operationId: "00000000-0000-4000-8000-000000000001",
     users: [
@@ -171,18 +171,10 @@ export function fixture(t: TestContext): {
   const marker = fs.lstatSync(path.join(repository, ".git"));
   assert.ok(marker.isDirectory() || marker.isFile());
   assert.equal(marker.isSymbolicLink(), false);
-  const parent = path.join(repository, ".crdd", "tests");
-  fs.mkdirSync(parent, { recursive: true });
-  assert.equal(fs.realpathSync.native(parent), parent);
-  const directory = fs.mkdtempSync(
-    path.join(parent, "access-management-store-"),
-  );
-  t.after(() => {
-    assert.equal(path.dirname(directory), parent);
-    assert.equal(fs.lstatSync(directory).isSymbolicLink(), false);
-    fs.rmSync(directory, { recursive: true });
-    assert.equal(fs.existsSync(directory), false);
-  });
+  // 試験領域は実体を確かめた`.crdd-tmp/tests`の直下にだけ作り、同じ実体だけを片付ける。
+  const area = createRepositoryTestDirectory("access-management-store-");
+  t.after(area.cleanup);
+  const directory = area.path;
   const root = createFilesystemStoreRoot(directory);
   assert.ok(root);
   const state = baseline();
@@ -281,14 +273,9 @@ export function saveUserRegistrationFixture(
 export function repositoryFixture(t: TestContext) {
   const f = fixture(t);
   const manifest = {
-    schema: "crdd/repository-manifest/v2",
     projectId: "project.fixture",
     repositoryId: "repository.fixture",
-    displayName: "試験",
     repositoryRole: "development",
-    capabilities: [],
-    contextSurfaces: [],
-    externalSendPolicy: null,
   };
   fs.mkdirSync(path.join(f.directory, ".crdd", "config"), { recursive: true });
   const manifestPath = path.join(
@@ -298,27 +285,11 @@ export function repositoryFixture(t: TestContext) {
     "repository-manifest.json",
   );
   fs.writeFileSync(manifestPath, JSON.stringify(manifest));
-  const headings = [
-    "今どうなっているか",
-    "何が危ない、または止まっているか",
-    "今、人間が決めることは何か",
-    "なぜこの状態・判断になったか",
-    "次に何をすべきか",
-  ];
-  const context =
-    "# Project Context\n\nProject ID: project.fixture\nRepository ID: repository.fixture\nRepository Role: development\n" +
-    headings
-      .map(
-        (heading, i) =>
-          `\n## ${i + 1}. ${heading}\n\n### 結論\n\n自己生成試験。\n\n| 項目 | 内容 |\n|---|---|\n| 試験 | 固定 |\n`,
-      )
-      .join("");
-  fs.writeFileSync(path.join(f.directory, "PROJECT_CONTEXT.md"), context);
-  return { ...f, manifest, manifestPath, context };
+  return { ...f, manifest, manifestPath };
 }
 
 /**
- * 登録試験の呼出し側として、自己所有ディレクトリを渡す。
+ * 登録試験の呼出し側として、自己所有ディレクトリを渡す。Manifestは`readFixtureManifest`で別に読む。
  * @responsibility AMの登録試験をGit観測の実装に依存させない。
  * @trace RFD-IT-002
  * @precondition 自己生成した通常ディレクトリだけを使う。
@@ -339,6 +310,46 @@ export function observeFixtureDirectory(directory: string) {
       providerData: { installationId: "24" },
     },
   };
+}
+
+/**
+ * 呼出し側の代役として、自己生成した固定ManifestのJSONを読む。
+ * @responsibility AMの試験を設定モデルの実装に依存させず、呼出し側が渡す宣言だけを作る。
+ * @trace RFD-IT-002
+ * @precondition 自己生成した内容ディレクトリだけを使う。
+ * @stimulus 固定位置のManifestを一回開いて読む。
+ * @observation repositoryIdとprojectIdを持つ宣言、又はnull。
+ * @oracle 欠測・読取り不能・JSON不正・ID欠落はnull。設定モデルの完全なSchema検査は主張しない。
+ * @cleanup 開いたdescriptorを閉じる。
+ * @boundary 登録試験の信頼した呼出し側代役。
+ */
+export function readFixtureManifest(
+  directory: string,
+): Readonly<{ repositoryId: string; projectId: string }> | null {
+  let descriptor: number | null = null;
+  try {
+    descriptor = fs.openSync(
+      path.join(directory, ".crdd", "config", "repository-manifest.json"),
+      "r",
+    );
+    const value: unknown = JSON.parse(fs.readFileSync(descriptor, "utf8"));
+    if (
+      !value ||
+      typeof value !== "object" ||
+      typeof (value as { repositoryId?: unknown }).repositoryId !== "string" ||
+      typeof (value as { projectId?: unknown }).projectId !== "string"
+    )
+      return null;
+    const { repositoryId, projectId } = value as {
+      repositoryId: string;
+      projectId: string;
+    };
+    return Object.freeze({ repositoryId, projectId });
+  } catch {
+    return null;
+  } finally {
+    if (descriptor !== null) fs.closeSync(descriptor);
+  }
 }
 
 /**
@@ -364,6 +375,7 @@ export function contentFixture(t: TestContext) {
       target.manifest.repositoryId,
       target.directory,
       observeFixtureDirectory,
+      readFixtureManifest,
     ).status,
     "completed",
   );
@@ -413,6 +425,7 @@ export function attachGitHostConnectedContentFixture(
   const candidate = {
     repositoryId: registration.repositoryId,
     repositoryBindingId: registration.repositoryBindingId,
+    repositoryRegistrationId: registration.repositoryRegistrationId,
     hostedRepository,
   };
   return { state, principal, candidate, currentPath };
@@ -444,7 +457,7 @@ export function prepare(
    * @observation 16進のSHA-256値。
    * @oracle 異なる状態のHashを基準・次として取り違えない。
    * @cleanup N/A: 純粋計算。
-   * @boundary 試験材料生成。署名・認可の証明にはしない。
+   * @boundary 試験材料生成。認可の証明にはしない。
    */
   const digest = (value: Buffer) =>
     createHash("sha256").update(value).digest("hex");
@@ -452,7 +465,6 @@ export function prepare(
     path.join(f.directory, "access-management.pending.json"),
     bytes({
       contract: "crdd-access-management/pending",
-      schemaRevision: 1,
       kind,
       baseRevision: f.state.revision,
       baseSha256: digest(bytes(f.state)),

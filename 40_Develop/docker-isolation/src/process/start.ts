@@ -10,6 +10,7 @@ import {
   type CommandExecution,
   STDOUT_LIMIT_BYTES,
   STDERR_LIMIT_BYTES,
+  STDERR_MAXIMUM_LIMIT_BYTES,
 } from "../execution/result.ts";
 
 /**
@@ -139,16 +140,16 @@ function bounded<T>(promise: Promise<T>, timeoutMs: number, fallback: T) {
  * @trace ARCH-000008
  * @input executable、argv、environment、stdin: 固定Engine・専用configを使う組込Docker操作の検証済み実行記述。
  * @returns OwnedCommandHandleを返す。
- * @precondition 「executable: string、argv: readonly string[]、environment: Readonly<Record<string, string>>、stdin: string | null」がstartOwnedWindowsProcessの入力契約を満たす。
- * @postcondition startOwnedWindowsProcessの責務を完了した結果だけを返す。
- * @effect startOwnedWindowsProcessは外部ProcessまたはRuntime境界の操作を呼び出す。
- * @failure startOwnedWindowsProcessは入力不正または下位処理の失敗を呼出し側へ返す。
- * @invariant startOwnedWindowsProcessは宣言した境界以外へEffectを拡張しない。
+ * @precondition 「executable: string、argv: readonly string[]、environment: Readonly<Record<string, string>>、stdin: string | null」がstartOwnedProcessの入力契約を満たす。
+ * @postcondition startOwnedProcessの責務を完了した結果だけを返す。
+ * @effect startOwnedProcessは外部ProcessまたはRuntime境界の操作を呼び出す。
+ * @failure startOwnedProcessは入力不正または下位処理の失敗を呼出し側へ返す。
+ * @invariant startOwnedProcessは宣言した境界以外へEffectを拡張しない。
  * @boundary 外部ProcessまたはTransportとProcess内処理の境界。
- * @security startOwnedWindowsProcessはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency startOwnedWindowsProcessは非同期完了と失敗を一つの呼出しLifecycleへ収束させる。
+ * @security startOwnedProcessはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
+ * @concurrency startOwnedProcessは非同期完了と失敗を一つの呼出しLifecycleへ収束させる。
  */
-export function startOwnedWindowsProcess(
+export function startOwnedProcess(
   executable: string,
   argv: readonly string[],
   environment: Readonly<Record<string, string>>,
@@ -165,7 +166,7 @@ export function startOwnedWindowsProcess(
     stdoutLimit > STDOUT_LIMIT_BYTES ||
     !Number.isSafeInteger(stderrLimit) ||
     stderrLimit <= 0 ||
-    stderrLimit > STDOUT_LIMIT_BYTES ||
+    stderrLimit > STDERR_MAXIMUM_LIMIT_BYTES ||
     (interactive && (stdin !== null || options.observeStdout !== undefined))
   )
     throw new Error("docker_process_output_configuration_invalid");

@@ -14,12 +14,7 @@ export type ExecutionSelection = Readonly<{
   purpose: "advice" | "task";
   catalogIdentity: string;
   configIdentity: string;
-  role:
-    | "coordinator"
-    | "executor"
-    | "independent_reviewer"
-    | "result_integration"
-    | "advice";
+  role: "executor" | "independent_reviewer" | "advice";
   workType: string | null;
   source: "explicit" | "work_type_override" | "role_default";
 }>;
@@ -107,13 +102,7 @@ export function inspectExecutionSelection(
       typeof value.configIdentity !== "string" ||
       !/^[a-f0-9]{64}$/u.test(value.configIdentity) ||
       typeof value.role !== "string" ||
-      ![
-        "coordinator",
-        "executor",
-        "independent_reviewer",
-        "result_integration",
-        "advice",
-      ].includes(value.role) ||
+      !["executor", "independent_reviewer", "advice"].includes(value.role) ||
       !(
         value.workType === null ||
         (typeof value.workType === "string" &&

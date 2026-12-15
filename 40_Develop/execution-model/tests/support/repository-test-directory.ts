@@ -9,7 +9,7 @@
  * @trace ERB-IT-014
  * @level IT
  * @scope Repository-local試験のFilesystem準備、清掃、回復入力。
- * @boundary ディレクトリ操作は検証済みRepositoryの.crdd/tests直下だけ。回復入力は自己生成した試験Repositoryだけ。
+ * @boundary ディレクトリ操作は検証済みRepositoryの.crdd-tmp/tests直下だけ。回復入力は自己生成した試験Repositoryだけ。
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -68,8 +68,8 @@ export function createRepositoryTestDirectory(prefix: string) {
   const repositoryRoot = path.resolve(import.meta.dirname, "../../../..");
   const ancestors = [
     repositoryRoot,
-    path.join(repositoryRoot, ".crdd"),
-    path.join(repositoryRoot, ".crdd", "tests"),
+    path.join(repositoryRoot, ".crdd-tmp"),
+    path.join(repositoryRoot, ".crdd-tmp", "tests"),
   ];
   const identities = ancestors.map((directory, index) => {
     try {

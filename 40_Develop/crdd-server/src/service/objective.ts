@@ -6,7 +6,7 @@
  */
 
 import type { WorkObjectiveProgress } from "@qual-lab/crdd-execution-model";
-import type { ResolvedWorkAccess } from "./work-access.ts";
+import type { ResolvedWorkAccess } from "../session/access.ts";
 
 type AttemptPair = { taskId: string; attemptId: string };
 
@@ -39,7 +39,11 @@ export async function prepareObjectiveDetailReply(
         ...definition,
         availableActions: access.canOfferWorkActions()
           ? progress
-            ? confirmLiveObjectiveActions(progress, canCancel).availableActions
+            ? confirmLiveObjectiveActions(
+                progress,
+                canCancel,
+                access.workDispatchUnavailable !== true,
+              ).availableActions
             : definitionActions
           : [],
       },
@@ -50,6 +54,7 @@ export async function prepareObjectiveDetailReply(
 export function confirmLiveObjectiveActions(
   objective: WorkObjectiveProgress,
   canCancel: (pair: AttemptPair) => boolean,
+  dispatchAvailable: boolean,
 ) {
   let unconfirmedExecution = false;
   const tasks = objective.tasks.map((task) => {
@@ -69,9 +74,9 @@ export function confirmLiveObjectiveActions(
   return {
     ...objective,
     tasks,
-    availableActions: unconfirmedExecution
-      ? (objective.availableActions?.filter((action) => action !== "resume") ??
-        [])
-      : (objective.availableActions ?? []),
+    availableActions: (objective.availableActions ?? []).filter(
+      (action) =>
+        action !== "resume" || (dispatchAvailable && !unconfirmedExecution),
+    ),
   };
 }

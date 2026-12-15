@@ -1,5 +1,7 @@
 # IA工程のQuality分析
 
+最終更新日: 2026-12-15
+
 成果物種別: Quality分析（IA観点）
 分析Origin: `IA`
 状態: Canonical
@@ -31,7 +33,7 @@ IA工程が定義した成立条件を全件処置し、成功の意味、失敗
 | [IA-000014](../../../03_IA/Definitions/IA-000014/ia_definition.md) | 受け渡す情報・Task・結果・帰還 | 「受け渡す情報・Task・結果・帰還」に必要な対象・状態・関係・導線を識別し追跡できることを確認する | [外部送信とTransport](../../Definitions/QA-000009/quality_definition.md) | IT／ST／UAT | Transport／Security | Mapped |
 | [IA-000015](../../../03_IA/Definitions/IA-000015/ia_definition.md) | 準拠・改ざん有無・配布者・導入判断の基準 | 「準拠・改ざん有無・配布者・導入判断の基準」に必要な対象・状態・関係・導線を識別し追跡できることを確認する | [成果物IntegrityとTrust](../../Definitions/QA-000010/quality_definition.md) | UAT | Integrity／Security | Mapped |
 | [IA-000016](../../../03_IA/Definitions/IA-000016/ia_definition.md) | 変更・指摘・是正・試験・品質 | 「変更・指摘・是正・試験・品質」に必要な対象・状態・関係・導線を識別し追跡できることを確認する | [変更と品質状態](../../Definitions/QA-000002/quality_definition.md) | IT／ST／UAT | Governance／Traceability | Mapped |
-| [IA-000017](../../../03_IA/Definitions/IA-000017/ia_definition.md) | 外部送信先・目的・分類・同意・候補 | 「外部送信先・目的・分類・同意・候補」に必要な対象・状態・関係・導線を識別し追跡できることを確認する | [候補の昇格](../../Definitions/QA-000005/quality_definition.md)<br>[外部送信とTransport](../../Definitions/QA-000009/quality_definition.md) | IT／ST／UAT | Workflow／Authority／Transport／Security | Mapped |
+| [IA-000017](../../../03_IA/Definitions/IA-000017/ia_definition.md) | 外部送信先・目的・分類・許可・候補 | 「外部送信先・目的・分類・許可・候補」に必要な対象・状態・関係・導線を識別し追跡できることを確認する | [候補の昇格](../../Definitions/QA-000005/quality_definition.md)<br>[外部送信とTransport](../../Definitions/QA-000009/quality_definition.md) | IT／ST／UAT | Workflow／Authority／Transport／Security | Mapped |
 | [IA-000018](../../../03_IA/Definitions/IA-000018/ia_definition.md) | 物語・構造・図・引き渡す意図 | 物語、構造、図、凡例、根拠、引き渡す意図を別対象として識別し、概要から根拠と次工程へ辿れる | [成果物の理解と工程引継ぎ](../../Definitions/QA-000013/quality_definition.md) | IT／ST | Information／Handoff | Mapped |
 | [IA-000019](../../../03_IA/Definitions/IA-000019/ia_definition.md) | 公式素材・由来・権利・用途 | 「公式素材・由来・権利・用途」に必要な対象・状態・関係・導線を識別し追跡できることを確認する | [公式AssetのGovernance](../../Definitions/QA-000011/quality_definition.md) | IT／ST／UAT | Governance／Rights Review | Mapped |
 | [IA-000020](../../../03_IA/Definitions/IA-000020/ia_definition.md) | 実行基盤の故障箇所と利用可能範囲 | 「実行基盤の故障箇所と利用可能範囲」に必要な対象・状態・関係・導線を識別し追跡できることを確認する | [外部Runtime境界](../../Definitions/QA-000006/quality_definition.md) | IT | External Boundary／Fault | Mapped |

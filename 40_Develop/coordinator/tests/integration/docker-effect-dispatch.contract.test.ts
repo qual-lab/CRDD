@@ -1,12 +1,12 @@
 /**
- * 上位の計画投影・所属照合と下位API接続を検証する。
+ * 元の試行の所属と、Executorから隔離処理への接続を検証する。
  * @packageDocumentation
  * @responsibility Provider意味を上位へ、技術実行Oracleを下位へ分離する。
  * @trace ERB-IT-004
  * @trace ERB-IT-003
  * @level IT
- * @scope 実Adapter・本番binderと実Host Owner失効。Docker開始は記録代役とし実Dockerは別試験で確認する。
- * @boundary Adapter→Coordinator投影→Docker Isolation Root API、および実Host世代・Kernel排他。
+ * @scope Executor公開入口と実Host Owner失効。Docker Isolationの公開入口は有限代役とし実Dockerは別試験で確認する。
+ * @boundary Executor→Docker Isolation公開入口、および実Host世代・Kernel排他。
  */
 
 import assert from "node:assert/strict";
@@ -19,41 +19,64 @@ import {
   createAuthorizedWorkDefinition,
   prepareAuthorizedWorkHandoff,
 } from "@qual-lab/crdd-execution-model";
-import {
-  getRepository,
-  readRepositoryRevision,
-} from "@qual-lab/crdd-version-control";
-import {
-  type DockerExecutionCallbacks,
-  startDockerCommandSessionCandidate,
-} from "../../../docker-isolation/tests/support/session.ts";
-import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
-import {
-  type TestAttemptPlan,
-  bindIsolationRuntime,
-  describeIsolationContract,
-  isAttemptPlanValid,
-  prepareFixtureAttempt,
-  resolveIsolationCommandInput,
-} from "../../../executor/tests/support/executor-test.ts";
-import type { DockerIsolationRuntimePlan } from "../../../executor/tests/support/isolation-execution.ts";
-import { planDockerIsolationCommands } from "../../../executor/tests/support/isolation-plan.ts";
-import {
+import type { Executor, ExecutorRequest } from "@qual-lab/crdd-executor";
+import type { IsolationRequest } from "@qual-lab/crdd-docker-isolation";
+import type { AttemptBinding } from "../../src/lifecycle/types.ts";
+import { installIsolationDouble } from "../support/isolation-double.ts";
+
+type ExecutorStart = Parameters<Executor<"attempt">["start"]>[0];
+type TaskWorkload = Extract<
+  ExecutorRequest<"attempt">,
+  Readonly<{ purpose: "task" }>
+>["taskWorkload"];
+type DispatchFixture = Readonly<{
+  executor: Executor<"attempt">;
+  request: ExecutorRequest<"attempt">;
+  managementCapability: object;
+}>;
+
+// Docker Isolationの公開入口を、CoordinatorとExecutorを読み込む前に有限代役へ差し替える。
+const isolation = await installIsolationDouble();
+const { createExecutor } = await import("@qual-lab/crdd-executor");
+const {
   acquireWorkHostRecoveryGeneration,
   borrowOwnedDockerExecutionPaths,
   cleanupOwnedOperationDirectories,
   createOwnedOperationDirectories,
   getOwnedHostRecoveryId,
-  prepareExecutionStorageIgnore,
   prepareWorkExecutionMount,
+  readBorrowedExecutionBinding,
   recoverOwnedHostDirectories,
   releaseHostOperationRecoveryGeneration,
   verifyOwnedOperationCleanupOutcome,
+  verifyOwnedOperationManagementCapability,
   verifyOwnedOperationManagementMountBinding,
-} from "../../src/lifecycle/host.ts";
-import { executionSelection } from "../fixtures/ai-selection.ts";
-import { createAttemptPreparation } from "../fixtures/attempt-preparation.ts";
-import { hostRecoveryFixtureName } from "../support/contract-assertions.ts";
+} = await import("../../src/lifecycle/host.ts");
+const { executionSelection } = await import("../fixtures/ai-selection.ts");
+const { hostRecoveryFixtureName } = await import(
+  "../support/contract-assertions.ts"
+);
+const { getTestRepository, readTestRepositoryRevision } = await import(
+  "../support/git-repository.ts"
+);
+const { createRepositoryTestDirectory } = await import(
+  "../support/repository-test-directory.ts"
+);
+const { registerTestRepositoryIgnore, testEnvironmentOf } = await import(
+  "../support/repository-environment.ts"
+);
+
+const RECOVERY_ID = "docker-task.00000000-0000-4000-8000-222222222222";
+const AUTH_STEPS = [
+  "create_subscription_auth_probe",
+  "start_subscription_auth_probe_attached",
+];
+const DEFAULT_WORKLOAD = Object.freeze({
+  readPathCount: 1,
+  allowedPathCount: 1,
+  acceptanceCriterionCount: 1,
+  remediationFindingCount: 0,
+});
 
 /**
  * 自己生成RepositoryのDirectでTaskを引き渡し、現行Hostへ実行先を渡す。
@@ -97,10 +120,10 @@ async function prepareDispatchHost(t: test.TestContext) {
     "-m",
     "fixture",
   );
-  const located = getRepository(root);
+  const located = getTestRepository(root);
   assert.equal(located.status, "completed");
   const repository = located.capability;
-  const revision = readRepositoryRevision(repository);
+  const revision = readTestRepositoryRevision(repository);
   assert.ok(revision);
   const access = {
     root: { directory: root },
@@ -122,7 +145,7 @@ async function prepareDispatchHost(t: test.TestContext) {
       },
     },
     () => true,
-    () => prepareExecutionStorageIgnore(repository),
+    () => registerTestRepositoryIgnore(repository),
   );
   assert.equal(created.status, "created", JSON.stringify(created));
   const taskId = created.id;
@@ -195,396 +218,253 @@ async function prepareDispatchHost(t: test.TestContext) {
 }
 
 /**
- * createPlanFixtureのTest準備責務を実行する。
- *
- * @responsibility createPlanFixtureがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
+ * 技術実行に渡す固定要求を、Executorの公開契約の値で組み立てる。
  * @trace ERB-IT-004
- * @precondition 呼出し元Test Caseが必要な入力を渡す。
- * @stimulus createPlanFixtureを呼び出す。
- * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
- * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
- * @boundary ERB-IT-004=Direct Boundary: coordinator Test Source→対象契約
+ * @input owner: 実Hostから借りた作業領域を確認するときだけ、照合済み所在と元の管理参照を渡す。
+ * @effect Executorの同期準備だけ。実行指示発行・Docker・外部送信は行わない。
+ * @boundary ここではExecutorから隔離への搬送を検証する。Coordinatorの指示発行と準備は別試験が所有する。
  */
-function createPlanFixture(
-  taskRole: "executor" | "reviewer" | null = null,
-  isAdvice = false,
-  provider: "codex" | "claude" = "claude",
-  isCompatibilityTask = false,
-  ownerBinding?: Readonly<{
-    managementCapability: object;
-    mountBinding: ReturnType<typeof verifyOwnedOperationManagementMountBinding>;
-  }>,
-) {
+function createDispatchFixture(
+  options: Readonly<{
+    purpose?: "task" | "advice";
+    owner?: Readonly<{
+      managementCapability: object;
+      mountBinding: AttemptBinding;
+    }>;
+    taskWorkload?: TaskWorkload;
+  }> = {},
+): DispatchFixture {
+  const purpose = options.purpose ?? "task";
+  const provider = "claude" as const;
   const selected = executionSelection(
-    isAdvice
-      ? "advice"
-      : taskRole === "reviewer"
-        ? "independent_reviewer"
-        : "executor",
+    purpose === "advice" ? "advice" : "executor",
     {
       provider,
-      model:
-        provider === "codex" ? (isAdvice ? "gpt-5.6-sol" : "gpt-5.5") : "opus",
-      effort: isCompatibilityTask ? "medium" : "low",
+      model: "opus",
+      effort: "low",
     },
   );
-  const managementCapability =
-    ownerBinding?.managementCapability ?? Object.freeze({});
-  const operationId = ownerBinding?.mountBinding.operationId ?? "OP-123456";
-  const mountCapability = Object.freeze({});
-  const providerHome = Object.freeze({
+  const owner = options.owner;
+  const target = {
+    operationId: owner?.mountBinding.operationId ?? "OP-123456",
     provider,
     providerHomeSourcePath: `C:\\provider-homes\\${provider}`,
     providerHomeIdentityHash: "d".repeat(64),
     stableLogicalHomeBindingHash: "1".repeat(64),
-  });
-  let randomValue = 0;
-  const technicalPlans: TestAttemptPlan[] = [];
-  if (isAdvice) {
-    // 旧記録の回復が依存するExecutor/Dockerの技術契約を、Coordinatorの起動経路を通さず確認する。
-    const plan = prepareFixtureAttempt(
-      { randomBytes: (size) => Buffer.alloc(size, ++randomValue) },
-      {
-        kind: "attempt",
-        purpose: "advice",
-        input: "Give advice from the supplied projection.",
-        additionalHosts: [],
-        allowedReferences: ["PROJECT_CONTEXT.md"],
-        selection: {
-          provider,
-          modelIdentifier: selected.modelIdentifier,
-          identifierKind: selected.identifierKind,
-          reasoningEffort: selected.reasoningEffort,
-          purpose: "advice",
-        },
-        target: {
-          operationId,
-          provider,
-          providerHomeSourcePath: providerHome.providerHomeSourcePath,
-          providerHomeIdentityHash: providerHome.providerHomeIdentityHash,
-          stableLogicalHomeBindingHash:
-            providerHome.stableLogicalHomeBindingHash,
-          workspaceSourcePath: "C:\\operation\\workspace",
-          temporarySourcePath: "C:\\operation\\tmp",
-        },
-      },
-    );
-    assert.ok(plan);
-    return { plan, managementCapability };
-  }
-  const adapter = createAttemptPreparation(
+    workspaceSourcePath:
+      owner?.mountBinding.mounts.workspace ?? "C:\\operation\\workspace",
+    temporarySourcePath: owner?.mountBinding.mounts.tmp ?? "C:\\operation\\tmp",
+  };
+  const selection = {
     provider,
-    {
-      verifyOperationMount: () =>
-        Object.freeze({
-          operationId,
-          createdAt: "2026-08-25T00:00:00.000Z",
-          mounts:
-            ownerBinding?.mountBinding.mounts ??
-            Object.freeze({
-              workspace: "C:\\operation\\workspace",
-              providerHome: "C:\\operation\\provider-home",
-              tmp: "C:\\operation\\tmp",
-              events: "C:\\operation\\events",
-              projection: "C:\\operation\\projection",
-              management: "C:\\operation\\management",
-            }),
-        }),
-      randomBytes: (size) => {
-        randomValue += 1;
-        return Buffer.alloc(size, randomValue);
-      },
-      consumeTaskPacket: () =>
-        Object.freeze({
-          operationId,
-          taskPacketRef: "TASKPKT-00112233445566778899AABBCCDDEEFF",
-          taskRole: taskRole ?? "executor",
-          taskAttempt: 0 as const,
-          executionSelection: selected,
-          taskWorkload: {
-            readPathCount: 1,
-            allowedPathCount: 1,
-            acceptanceCriterionCount: 1,
-            remediationFindingCount: 0,
+    modelIdentifier: selected.modelIdentifier,
+    identifierKind: selected.identifierKind,
+    reasoningEffort: selected.reasoningEffort,
+  };
+  const protection = owner
+    ? owner.mountBinding.workspaceProtection
+    : { gitKind: "directory" as const };
+  const request: ExecutorRequest<"attempt"> =
+    purpose === "task"
+      ? {
+          kind: "attempt",
+          purpose,
+          input: "Execute the exact isolated task.",
+          taskRole: "executor",
+          taskWorkload: options.taskWorkload ?? DEFAULT_WORKLOAD,
+          additionalHosts: [],
+          selection: { ...selection, purpose },
+          target: {
+            ...target,
+            ...(protection && { workspaceProtection: protection }),
           },
-          taskPacketHash: "d".repeat(64),
-          prompt: "Execute the exact isolated task.",
-          additionalHosts: Object.freeze([]),
-          promptTransport: "provider_stdin_only" as const,
-        }),
+        }
+      : {
+          kind: "attempt",
+          purpose,
+          input: "Give advice from the supplied projection.",
+          additionalHosts: [],
+          allowedReferences: ["PROJECT_CONTEXT.md"],
+          selection: { ...selection, purpose },
+          target,
+        };
+  let randomValue = 0;
+  const executor = createExecutor(
+    request,
+    {
+      settings: {
+        windowsDirectory: "C:\\Windows",
+        userHomeDirectory: "C:\\Users\\test",
+      },
+      paths: {
+        tmp: request.target.temporarySourcePath,
+      },
     },
-    (_upper, technical) => technicalPlans.push(technical),
+    { randomBytes: (size) => Buffer.alloc(size, ++randomValue) },
   );
-  const prepared = adapter.prepare({
-    purpose: "task",
-    managementCapability: managementCapability,
-    mountCapability: mountCapability,
-    providerHome,
-    packetRef: "TASKPKT-00112233445566778899AABBCCDDEEFF",
-    taskAttempt: 0,
-    recoveryCorrelationId: null,
-    consumer: "coordinator_cli",
-    packetCapability: Object.freeze({}),
-  });
-  assert.equal(prepared.status, "prepared");
-  const plan = technicalPlans[0];
-  assert.ok(plan);
-  assert.ok(isAttemptPlanValid(plan), "fixture_basic_plan");
-  assert.ok(
-    resolveIsolationCommandInput(plan, "C:\\operation\\tmp"),
-    "fixture_command_configuration",
-  );
-  return { plan, managementCapability };
+  assert.ok(executor);
+  return {
+    executor,
+    request,
+    managementCapability: owner?.managementCapability ?? Object.freeze({}),
+  };
 }
 
-/**
- * 上位の投影だけを記録する狭い下位Runtimeを接続する。
- * @responsibility Docker実行・清掃判定を再実装せず引数と返却値を観測する。
- * @trace ERB-IT-004
- * @precondition 実Adapterから生成したPlanを利用する。
- * @stimulus 本番と同じbinderを呼び出す。
- * @observation purpose、技術Plan、元Ownerと元Handle。
- * @oracle 下位へ渡る値と返る値が縮約されない。
- * @cleanup N/A: 実資源を取得しない。
- * @boundary Coordinator投影と模擬下位Runtime。
- */
-function createEffectFixture(
-  options: Readonly<{
-    taskRole?: "executor" | "reviewer";
-    isAdvice?: boolean;
-  }> = {},
-) {
-  const { plan, managementCapability } = createPlanFixture(
-    options.taskRole ?? null,
-    options.isAdvice ?? false,
+/** 実Hostと借用した作業領域を、同じ管理Capabilityから読み取って試験へ渡す。 */
+function observedWorkspace(
+  management: object,
+  mount: object,
+  host: Pick<
+    typeof import("../../src/lifecycle/host.ts"),
+    | "verifyOwnedOperationManagementMountBinding"
+    | "readBorrowedExecutionBinding"
+  >,
+): AttemptBinding {
+  const own = host.verifyOwnedOperationManagementMountBinding(
+    management,
+    mount,
   );
-  const projections: Array<{
-    purpose: string;
-    input: DockerIsolationRuntimePlan;
-    owner: unknown;
-  }> = [];
-  const invocations: Array<{ argv: readonly string[]; stdin: string | null }> =
-    [];
-  let reject = false;
-  const runtime = bindIsolationRuntime(
-    {
-      startExecution: () => {
-        throw new Error("fixture_session_unused");
-      },
-      startCommand: (purpose, input, owner) => {
-        projections.push({ purpose, input, owner });
-        if (reject) {
-          reject = false;
-          throw new Error("docker_effect_plan_replaced");
-        }
-        const commands = planDockerIsolationCommands(input.configuration);
-        assert.ok(commands);
-        const command = commands.find((value) => value.purpose === purpose);
-        assert.ok(command);
-        invocations.push({ argv: command.argv, stdin: input.stdin });
-        let closed = false;
-        return {
-          started: async () => true,
-          wait: async () => {
-            closed = true;
-            return {
-              status: 0,
-              signal: null,
-              stdout: "",
-              stderr: "",
-              outputExceeded: false,
-            };
-          },
-          terminateAndWait: async () => {
-            closed = true;
-            return true;
-          },
-          closed: () => closed,
-        };
-      },
-      cleanupOwnedResources: async () => {
-        throw new Error("fixture_cleanup_not_configured");
-      },
-      verifyCleanupOutcome: () => null,
-    },
-    Object.freeze({
-      tmp: "C:\\operation\\tmp",
-      management: "C:\\operation\\management",
-    }),
-  );
+  const borrowed = host.readBorrowedExecutionBinding(management, true);
+  assert.ok(borrowed);
   return {
-    runtime,
-    plan,
-    managementCapability,
-    invocations,
-    projections,
-    rejectNextStart: () => {
-      reject = true;
-    },
+    operationId: own.operationId,
+    mounts: { workspace: borrowed.target.executionTree, tmp: own.mounts.tmp },
+    workspaceProtection: borrowed.protection,
   };
 }
 
 /**
- * 本番binderの実行単位を下位へ一度だけ搬送する。
- * @responsibility 上位が技術手順を再実装せず元Owner・hooks・返却参照を維持することを確認する。
+ * 準備済みExecutorを公開入口から開始し、Docker Isolationへ渡った要求を取り出す。
+ * @responsibility Home Leaseと回復参照だけを合成し、開始と下位への接続回数を観測する。
  * @trace ERB-IT-004
- * @precondition 実Adapterの計画と実Sessionの非本番候補を使用する。
- * @stimulus binderのstartExecutionから最初のGate拒否へ進める。
- * @observation 投影、Owner、hooks、元Session、回収数。
- * @oracle 下位へ一度接続し、元Sessionをそのまま返す。Docker要求0、模擬回収1。
- * @cleanup 元Sessionの完了を待つ。実Docker・Filesystemは操作しない。
- * @boundary Coordinator計画投影→Docker Isolation実行単位。
+ * @precondition fixtureは未開始のExecutorを持つ。
+ * @stimulus Executorの公開startを一度呼ぶ。
+ * @observation 開始結果と、同じ開始で記録された一件の隔離要求。
+ * @oracle 開始は受理され、Docker Isolationの準備へ一回だけ到達する。
+ * @cleanup N/A: 有限代役だけを使い実資源を取得しない。
+ * @boundary Coordinatorが準備したExecutor→Docker Isolation公開入口の代役。
+ */
+function startFixture(
+  fixture: DispatchFixture,
+  callbacks?: ExecutorStart["callbacks"],
+) {
+  const before = isolation.requests.length;
+  const started = fixture.executor.start({
+    managementCapability: fixture.managementCapability,
+    reference: {
+      recoveryId: RECOVERY_ID,
+      homeBinding: fixture.request.target.stableLogicalHomeBindingHash,
+      recoveryCapability: Object.freeze({}),
+    },
+    acquireHomeLease: () =>
+      Object.freeze({
+        status: "acquired" as const,
+        lock: Object.freeze({
+          reference: Object.freeze({}),
+          assertLive: () => true,
+          release: () => true,
+        }),
+      }) as ReturnType<NonNullable<ExecutorStart["acquireHomeLease"]>>,
+    ...(callbacks ? { callbacks } : {}),
+  });
+  assert.equal(started.status, "started");
+  assert.ok(started.completion);
+  assert.equal(isolation.requests.length, before + 1);
+  const request = isolation.requests[before];
+  assert.ok(request);
+  return { started, completion: started.completion, request };
+}
+
+/**
+ * 隔離要求から一つのContainer資源を取り出す。
+ * @responsibility 資源keyで要求内のContainer定義を一意に選ぶ。
+ * @trace ERB-IT-004
+ */
+function containerOf(request: IsolationRequest, key: string) {
+  const resource = request.resources.find((entry) => entry.key === key);
+  assert.ok(resource?.kind === "container", key);
+  return resource;
+}
+
+/**
+ * Executorの準備済みの実行単位を下位へ一度だけ搬送する。
+ * @responsibility 上位が技術手順を再実装せず、渡した通知と回復参照を維持することを確認する。
+ * @trace ERB-IT-004
+ * @precondition Executorの公開入口とDocker Isolationの有限代役を使用する。
+ * @stimulus Executorを開始し、最初の要求前の上位通知を失敗させる。
+ * @observation 下位実行回数、通知回数、到達手順、回収手順と公開結果。
+ * @oracle 下位へ一度接続し、最初の要求前に止まり、同じ実行の回収を確認して回復参照を返す。
+ * @cleanup 完了を待つ。実Docker・Filesystemは操作しない。
+ * @boundary Executor要求→Docker Isolation実行単位。
  */
 test("実行単位のbinderは元Ownerとhooksを下位へ直接接続する", async () => {
-  const { plan, managementCapability } = createPlanFixture();
-  const recovery = Object.freeze({});
-  const hooks: DockerExecutionCallbacks = {
+  const fixture = createDispatchFixture();
+  const executions = isolation.executions;
+  const steps = isolation.steps.length;
+  const cleaned = isolation.cleaned.length;
+  let submissions = 0;
+  let startNotifications = 0;
+  const { completion, request } = startFixture(fixture, {
     onCommandSubmitting: () => {
+      submissions++;
       throw new Error("notification_failed");
     },
-    onCommandNotIssued: () => {},
-    onExecutionSubmitting: () => {},
-    onResourceCreated: () => {},
-    onCommandObserved: () => {},
-    onCommandCompleted: () => {},
-    onExecutionStarted: () => assert.fail("unexpected_provider_start"),
-    onFailure: () => {},
-  };
-  let connections = 0;
-  let cleanups = 0;
-  let original: ReturnType<typeof startDockerCommandSessionCandidate> | null =
-    null;
-  const runtime = bindIsolationRuntime(
-    {
-      startExecution: (input, suppliedRecovery, owner, suppliedHooks) => {
-        connections++;
-        assert.equal(suppliedRecovery, recovery);
-        assert.equal(owner, managementCapability);
-        assert.equal(suppliedHooks, hooks);
-        const commands = planDockerIsolationCommands(input.configuration);
-        assert.ok(commands);
-        original = startDockerCommandSessionCandidate(
-          commands.map((command) => command.purpose),
-          {
-            startCommand: () => {
-              throw new Error("unexpected_docker_request");
-            },
-            cleanup: async () => {
-              cleanups++;
-              return {
-                confirmed: true,
-                processTreeTerminated: true,
-                containersAbsent: true,
-                networksAbsent: true,
-              };
-            },
-          },
-          suppliedHooks,
-        );
-        return original;
-      },
-      startCommand: () => {
-        throw new Error("unexpected_upper_command");
-      },
-      cleanupOwnedResources: async () => {
-        throw new Error("unexpected_upper_cleanup");
-      },
-      verifyCleanupOutcome: () => null,
+    onStarted: () => {
+      startNotifications++;
     },
-    { tmp: "C:\\operation\\tmp", management: "C:\\operation\\management" },
-  );
-  const session = runtime.startExecution(
-    plan,
-    recovery,
-    managementCapability,
-    hooks,
-  );
-  assert.equal(Object.is(session, original), true);
-  assert.equal(connections, 1);
-  assert.equal(cleanups, 0);
-  const result = await session.completion;
-  assert.equal(result.failure?.gate, "onCommandSubmitting");
-  assert.equal(result.cleanup.confirmed, true);
-  assert.equal(cleanups, 1);
+  });
+  const result = await completion;
+  // 上位の通知不成立は最初の要求前に停止し、同じ実行単位の回収へ進む。
+  assert.equal(isolation.executions, executions + 1);
+  assert.equal(submissions, 1);
+  assert.equal(startNotifications, 0);
+  assert.deepEqual(isolation.steps.slice(steps), [AUTH_STEPS[0]]);
+  assert.deepEqual(isolation.cleaned.slice(cleaned), request.cleanupOrder);
+  assert.equal(result.status, "blocked");
+  assert.equal(result.reason, "docker_resource_submission_record_unavailable");
+  assert.equal(result.providerRequestStarted, false);
+  assert.equal(result.cleanupConfirmed, true);
+  assert.equal(result.recoveryId, RECOVERY_ID);
 });
 
 /**
  * 元清掃結果と同じOwner・回復相関を縮約せず搬送する。
- * @responsibility binderの投影と下位の真正結果検査を分離する。
+ * @responsibility 下位の未確認回収と例外を、上位の公開結果で成功へ補完しないことを確認する。
  * @trace ERB-IT-004
- * @precondition 実Adapterの計画と狭い模擬下位結果を用意する。
- * @stimulus 清掃・照合・下位例外を本番binderへ渡す。
- * @observation 元object、技術identity、Capability引数と未確認返却。
- * @oracle 元objectを保持し、本番Runtimeは模擬結果を拒否する。
+ * @precondition Executorの公開入口と、回収未確認・実行例外を返す有限代役を用意する。
+ * @stimulus 各条件でExecutorを開始し完了を待つ。
+ * @observation 公開結果の状態、回収確認、手動回復要否、回復参照、Home解放。
+ * @oracle 未確認・例外はcompletedにならず、同じ回復参照を保持する。
  * @cleanup N/A: 実資源を取得しない。
  * @boundary 上位結果投影と下位元結果Owner。
  */
 test("元清掃結果と回復Ownerを投影し下位例外を成功へ補完しない", async () => {
-  const { plan, managementCapability } = createPlanFixture();
-  const recovery = Object.freeze({});
-  const result = Object.freeze({
-    confirmed: false,
-    processTreeTerminated: true,
-    containersAbsent: false,
-    networksAbsent: false,
-    resourceObservations: null,
-  });
-  let cleanupInput: DockerIsolationRuntimePlan | null = null;
-  let verification: unknown[] = [];
-  let fail = false;
-  const runtime = bindIsolationRuntime(
-    {
-      startExecution: () => {
-        throw new Error("fixture_session_unused");
-      },
-      startCommand: () => {
-        throw new Error("fixture_start_unused");
-      },
-      cleanupOwnedResources: async (input, recoveryOwner, owner) => {
-        assert.equal(recoveryOwner, recovery);
-        assert.equal(owner, managementCapability);
-        cleanupInput = input;
-        if (fail) throw new Error("fixture_cleanup_failure");
-        return result;
-      },
-      verifyCleanupOutcome: (...args) => {
-        verification = args;
-        return null;
-      },
-    },
-    Object.freeze({
-      tmp: "C:\\operation\\tmp",
-      management: "C:\\operation\\management",
-    }),
-  );
-  assert.equal(
-    await runtime.cleanupOwnedResources(plan, recovery, managementCapability),
-    result,
-  );
-  assert.ok(cleanupInput);
-  assert.equal(
-    runtime.verifyCleanupOutcome(result, plan, recovery, managementCapability),
-    null,
-  );
-  assert.equal(verification[0], result);
-  assert.equal(
-    verification[1],
-    (cleanupInput as DockerIsolationRuntimePlan).identity,
-  );
-  assert.equal(verification[2], recovery);
-  assert.equal(verification[3], managementCapability);
-  fail = true;
-  assert.deepEqual(
-    await runtime.cleanupOwnedResources(plan, recovery, managementCapability),
-    {
-      confirmed: false,
-      processTreeTerminated: false,
-      containersAbsent: false,
-      networksAbsent: false,
-      resourceObservations: null,
-    },
-  );
+  isolation.cleanupConfirmed = false;
+  try {
+    const { completion } = startFixture(createDispatchFixture());
+    const result = await completion;
+    // 下位が回収を確認できない結果は、同じ回復参照を保持した未確認として返す。
+    assert.notEqual(result.status, "completed");
+    assert.equal(result.cleanupConfirmed, false);
+    assert.equal(result.manualRecoveryRequired, true);
+    assert.equal(result.recoveryId, RECOVERY_ID);
+    assert.equal(result.homeLeaseReleased, false);
+  } finally {
+    isolation.cleanupConfirmed = true;
+  }
+  isolation.executeThrows = true;
+  try {
+    const { completion } = startFixture(createDispatchFixture());
+    const result = await completion;
+    // 下位の例外を回収成功やProvider開始へ補完しない。
+    assert.notEqual(result.status, "completed");
+    assert.equal(result.cleanupConfirmed, false);
+    assert.equal(result.manualRecoveryRequired, true);
+    assert.equal(result.recoveryId, RECOVERY_ID);
+    assert.equal(result.providerRequestStarted, false);
+  } finally {
+    isolation.executeThrows = false;
+  }
 });
 
 /**
@@ -600,51 +480,60 @@ test("元清掃結果と回復Ownerを投影し下位例外を成功へ補完し
  * @boundary ERB-IT-004=Direct Boundary: coordinator Test Source→対象契約
  */
 test("固定planの所属と借用所在を技術Runtimeへ投影する", async () => {
-  const fixture = createEffectFixture();
-  const firstCommand = fixture.plan.commands[0];
-  assert.ok(firstCommand);
-  const handle = fixture.runtime.startCommand(
-    firstCommand,
-    fixture.plan,
-    fixture.managementCapability,
-  );
-  assert.equal((await handle.wait(10_000))?.status, 0);
-  assert.equal(fixture.invocations.length, 1);
-  const invocation = fixture.invocations[0];
-  assert.ok(invocation);
-  const projection = fixture.projections[0];
-  assert.ok(projection);
-  assert.equal(projection.purpose, firstCommand.purpose);
-  assert.equal(projection.owner, fixture.managementCapability);
+  const fixture = createDispatchFixture();
+  const { completion, request } = startFixture(fixture);
+  await completion;
+  // 同じExecutorに渡したHome・一時領域・入力が隔離要求へ到達する。
+  const provider = containerOf(request, "create_provider");
   assert.equal(
-    projection.input.configuration.homeSourcePath,
-    fixture.plan.providerHomeSourcePath,
+    provider.mounts.some(
+      (mount) =>
+        !("kind" in mount) &&
+        mount.source === "C:\\operation\\tmp" &&
+        mount.target === "/tmp" &&
+        !mount.readOnly,
+    ),
+    true,
   );
   assert.equal(
-    projection.input.configuration.temporarySourcePath,
-    "C:\\operation\\tmp",
+    [
+      ...containerOf(request, "create_subscription_auth_probe").mounts,
+      ...provider.mounts,
+    ].some(
+      (mount) =>
+        !("kind" in mount) &&
+        mount.source === fixture.request.target.providerHomeSourcePath,
+    ),
+    true,
   );
-  assert.equal(projection.input.stdin, fixture.plan.providerInput);
-  assert.deepEqual(invocation.argv, firstCommand.argv);
+  const providerStart = request.steps.find(
+    (step) => step.key === "start_provider_attached",
+  );
+  assert.ok(providerStart?.action === "run");
+  assert.ok(fixture.request.purpose === "task");
+  assert.equal(providerStart.stdin, fixture.request.input);
 });
 
 /**
  * 正常清掃後に失効したOwnerから認証create／startを再生成できないことを確認する。
- * @responsibility 実Host失効と本番binderの毎回借用を生成点まで接続する。
+ * @responsibility 実Host失効と、準備済みExecutorの固定値による搬送を分けて確認する。
  * @trace ERB-IT-004
  * @trace ERB-IT-003
  * @precondition 自己生成Repository-local領域と実Windows世代排他を使う。
- * @stimulus 生存中の元二commandを開始し、正常清掃後に回復世代保持中と解放後で再試行する。
+ * @stimulus 生存中に準備した二つのExecutorを、正常清掃の前と、清掃後の回復世代保持中に開始する。
  * @observation 元Owner拒否、固定値からの有限代役への搬送とRoot不存在。
  * @oracle 同じcommandを固定値で配送し、上位所在取得は失効後も拒否する。DI実体差替え拒否はDIの別試験で確認する。
  * @cleanup 真正清掃のcompleted後だけ自己生成親を削除し、回復世代をfinally解放する。
  * @boundary 実Host／Kernelと本番投影。下位開始は記録代役でDocker・外部Processを作らない。
  */
-test("Host Windows: 清掃後の上位所在取得拒否と固定値の技術搬送を分離する", async (t) => {
+test("Windows Only: 清掃後の上位所在取得拒否と固定値の技術搬送を分離する", async (t) => {
   assert.equal(process.platform, "win32");
-  const { repository, hostInput, confirmCleanup, target } =
+  const { root, repository, hostInput, confirmCleanup, target } =
     await prepareDispatchHost(t);
-  const owned = createOwnedOperationDirectories(hostInput);
+  const owned = createOwnedOperationDirectories({
+    ...hostInput,
+    root: testEnvironmentOf(hostInput.root),
+  });
   const recoveryId = getOwnedHostRecoveryId(owned);
   let cleaning = false;
   let cleaned = false;
@@ -662,95 +551,71 @@ test("Host Windows: 清掃後の上位所在取得拒否と固定値の技術搬
     const issued = prepareWorkExecutionMount(owned, target, () => target);
     assert.ok(issued);
     const { managementCapability: management, mountCapability: mount } = issued;
-    const mountBinding = verifyOwnedOperationManagementMountBinding(
-      management,
-      mount,
-    );
-    const { plan } = createPlanFixture(null, false, "claude", false, {
-      managementCapability: management,
-      mountBinding,
+    const mountBinding = observedWorkspace(management, mount, {
+      verifyOwnedOperationManagementMountBinding,
+      readBorrowedExecutionBinding,
     });
-    const commands = [
-      "create_subscription_auth_probe",
-      "start_subscription_auth_probe_attached",
-    ].map((purpose) => {
-      const command = plan.commands.find((value) => value.purpose === purpose);
-      assert.ok(command, purpose);
-      return command;
-    });
-    // 下位代役の到達印であり、実構成・実Handle生成の観測ではない。
-    const calls = { starts: 0, configurations: 0, handles: 0 };
-    const arrivals: Array<{ purpose: string; owner: unknown }> = [];
-    const lower = {
-      startExecution: () => {
-        throw new Error("fixture_session_unused");
-      },
-      startCommand: (
-        purpose: string,
-        _input: DockerIsolationRuntimePlan,
-        owner: unknown,
-      ) => {
-        arrivals.push({ purpose, owner });
-        calls.starts++;
-        calls.configurations++;
-        calls.handles++;
-        return {
-          started: async () => true,
-          wait: async () => ({
-            status: 0,
-            signal: null,
-            stdout: "",
-            stderr: "",
-            outputExceeded: false,
-          }),
-          terminateAndWait: async () => true,
-          closed: () => true,
-        };
-      },
-      cleanupOwnedResources: async () => {
-        throw new Error("unused_cleanup");
-      },
-      verifyCleanupOutcome: () => null,
-    };
-    const runtime = bindIsolationRuntime(
-      lower,
-      borrowOwnedDockerExecutionPaths(management),
+    const ownerBinding = { managementCapability: management, mountBinding };
+    // 清掃前に準備した二つのExecutorだけを使い、上位所在を再取得しない。
+    const beforeCleanup = createDispatchFixture({ owner: ownerBinding });
+    const afterCleanup = createDispatchFixture({ owner: ownerBinding });
+    assert.ok(borrowOwnedDockerExecutionPaths(management));
+    let mark = isolation.steps.length;
+    await startFixture(beforeCleanup).completion;
+    assert.deepEqual(isolation.steps.slice(mark), AUTH_STEPS);
+    assert.equal(
+      verifyOwnedOperationManagementCapability(management).managementScopeBound,
+      true,
     );
-    for (const command of commands) {
-      const before = { ...calls };
-      const count = arrivals.length;
-      await runtime.startCommand(command, plan, management).wait(1);
-      assert.deepEqual(calls, {
-        starts: before.starts + 1,
-        configurations: before.configurations + 1,
-        handles: before.handles + 1,
-      });
-      assert.equal(arrivals.length, count + 1);
-      assert.deepEqual(arrivals[count], {
-        purpose: command.purpose,
-        owner: management,
-      });
-      assert.equal(arrivals[count]?.owner, management);
+    const lock = path.join(
+      root,
+      ".crdd",
+      "lock",
+      `coordinator.host-operation.${path.basename(owned.root)}.lock`,
+    );
+    const remove = fs.rmSync;
+    let releases = 0;
+    let managementRejection: unknown;
+    const release = t.mock.method(
+      fs,
+      "rmSync",
+      (...args: Parameters<typeof remove>) => {
+        if (args[0] === lock) {
+          releases++;
+          try {
+            verifyOwnedOperationManagementCapability(management);
+          } catch (error) {
+            managementRejection = error;
+          }
+        }
+        return remove(...args);
+      },
+    );
+    try {
+      await cleanHost();
+    } finally {
+      release.mock.restore();
     }
-    assert.deepEqual(calls, { starts: 2, configurations: 2, handles: 2 });
-    await cleanHost();
+    assert.equal(releases, 1);
+    assert.ok(managementRejection instanceof Error);
+    assert.equal(
+      managementRejection.message,
+      "owned_operation_management_binding_required",
+    );
     assert.equal(fs.existsSync(owned.root), false);
     assert.throws(() => borrowOwnedDockerExecutionPaths(management));
     generation = acquireWorkHostRecoveryGeneration(
-      repository,
+      testEnvironmentOf(repository),
       recoveryId,
       () => true,
       "task",
     );
     assert.ok(generation);
-    const baseline = { ...calls };
-    for (const command of commands) {
-      const count = arrivals.length;
-      await runtime.startCommand(command, plan, management).wait(1);
-      assert.equal(arrivals.length, count + 1);
-      assert.throws(() => borrowOwnedDockerExecutionPaths(management));
-    }
-    assert.equal(calls.starts, baseline.starts + commands.length);
+    mark = isolation.steps.length;
+    await startFixture(afterCleanup).completion;
+    // 固定値の技術搬送は届くが、上位所在の取得は失効後も拒否する。
+    assert.deepEqual(isolation.steps.slice(mark), AUTH_STEPS);
+    assert.throws(() => borrowOwnedDockerExecutionPaths(management));
     assert.equal(fs.existsSync(owned.root), false);
   } finally {
     if (generation)
@@ -761,18 +626,18 @@ test("Host Windows: 清掃後の上位所在取得拒否と固定値の技術搬
 });
 
 /**
- * Root存続中の共通Lock失効を本番世代状態と実binderへ接続する。
+ * Root存続中の共通Lock失効を本番世代状態と準備済みExecutorへ接続する。
  * @responsibility liveを戻しても元Ownerからの後発要求を復活させない。
  * @trace ERB-IT-003
  * @trace ERB-IT-004
  * @precondition 実共通Lockを取得し、Host操作Lockの生存確認だけを代役にする。実Filesystemと新しく読み込んだ本番moduleを使う。
- * @stimulus 元auth create／startの肯定到達後、assertLiveをfalse・trueの順にする。
- * @observation 上位false観測、固定技術値の配送、Root・子実体・元Host記録の不変と解放一回。
- * @oracle 元Owner拒否は上位の責務とし、固定値を使う下位が上位Queryを再評価しない。
+ * @stimulus 準備済みExecutorの認証create／start到達後、assertLiveをfalse・trueの順にして別の準備済みExecutorを開始する。
+ * @observation 上位false観測、固定技術値の配送、失効後のHostへの読取り・削除0、実体・元Host記録の不変と解放一回。
+ * @oracle 元Owner拒否は上位の責務とし、固定値を使う下位は元Hostの記録・領域を観測せず世代の生存も再確認しない。
  * @cleanup 元Ownerの失効を保ったまま既存Recoveryで今回のRoot・記録を回収しmockを復元する。
  * @boundary 共通Lock生存観測の模擬故障・実Filesystem・本番世代。実Kernel故障やDaemon終端は証明しない。
  */
-test("Host Windows: 世代失効は上位で拒否し固定値から上位を再照会しない", async (t) => {
+test("世代失効は上位で拒否し固定値を使う下位はHost記録・世代を再観測しない", async (t) => {
   const { root, repository, hostInput, confirmCleanup, target } =
     await prepareDispatchHost(t);
   const lockUrl = new URL(import.meta.resolve("@qual-lab/crdd-lock"));
@@ -780,6 +645,7 @@ test("Host Windows: 世代失効は上位で拒否し固定値から上位を再
     lockUrl.href
   )) as typeof import("@qual-lab/crdd-lock");
   let live = true,
+    generationObservations = 0,
     falseObservations = 0,
     releases = 0;
   let releaseGenerationLock: (() => boolean) | undefined;
@@ -806,6 +672,7 @@ test("Host Windows: 世代失効は上位で拒否し固定値から上位を再
           lock: {
             ...acquired.lock,
             assertLive: () => {
+              generationObservations++;
               if (!live) falseObservations++;
               return held && live && acquired.lock.assertLive();
             },
@@ -822,7 +689,10 @@ test("Host Windows: 世代失効は上位で拒否し固定値から上位を再
         import.meta.url,
       ).href
     )) as typeof import("../../src/lifecycle/host.ts");
-    const owned = host.createOwnedOperationDirectories(hostInput);
+    const owned = host.createOwnedOperationDirectories({
+      ...hostInput,
+      root: testEnvironmentOf(hostInput.root),
+    });
     const recoveryId = host.getOwnedHostRecoveryId(owned);
     try {
       const issued = host.prepareWorkExecutionMount(
@@ -833,23 +703,26 @@ test("Host Windows: 世代失効は上位で拒否し固定値から上位を再
       assert.ok(issued);
       const { managementCapability: management, mountCapability: mount } =
         issued;
-      const mountBinding = host.verifyOwnedOperationManagementMountBinding(
-        management,
-        mount,
+      const mountBinding = observedWorkspace(management, mount, host);
+      const ownerBinding = { managementCapability: management, mountBinding };
+      // 世代の生存中に準備したExecutorだけを使い、上位所在を再取得しない。
+      const fixtures = [0, 1, 2].map(() =>
+        createDispatchFixture({ owner: ownerBinding }),
       );
-      const { plan } = createPlanFixture(null, false, "claude", false, {
-        managementCapability: management,
-        mountBinding,
-      });
-      assert.equal(plan.operationId, mountBinding.operationId);
-      const commands = [
-        "create_subscription_auth_probe",
-        "start_subscription_auth_probe_attached",
-      ].map((purpose) => {
-        const command = plan.commands.find((item) => item.purpose === purpose);
-        assert.ok(command);
-        return command;
-      });
+      for (const fixture of fixtures) {
+        assert.equal(
+          fixture.request.target.operationId,
+          mountBinding.operationId,
+        );
+        assert.equal(
+          fixture.request.target.workspaceSourcePath,
+          target.executionTree,
+        );
+        assert.deepEqual(
+          fixture.request.target.workspaceProtection,
+          mountBinding.workspaceProtection,
+        );
+      }
       const beforeRoot = fs.lstatSync(owned.root, { bigint: true });
       const hostRecord = path.join(
         root,
@@ -864,55 +737,122 @@ test("Host Windows: 世代失効は上位で拒否し固定値から上位を再
         });
         return [name, entry.dev, entry.ino, entry.birthtimeNs].map(String);
       });
-      const arrivals: Array<{ purpose: string; owner: unknown }> = [];
-      const lower = {
-        startExecution: () => {
-          throw new Error("fixture_session_unused");
-        },
-        startCommand: (
-          purpose: string,
-          _input: DockerIsolationRuntimePlan,
-          owner: unknown,
-        ) => {
-          arrivals.push({ purpose, owner });
-          return {
-            started: async () => true,
-            wait: async () => ({
-              status: 0,
-              signal: null,
-              stdout: "",
-              stderr: "",
-              outputExceeded: false,
-            }),
-            terminateAndWait: async () => true,
-            closed: () => true,
-          };
-        },
-        cleanupOwnedResources: async () => {
-          throw new Error("unused_cleanup");
-        },
-        verifyCleanupOutcome: () => null,
-      };
-      const runtime = bindIsolationRuntime(
-        lower,
-        host.borrowOwnedDockerExecutionPaths(management),
+      const [live0, live1, live2] = fixtures;
+      assert.ok(live0 && live1 && live2);
+      const protection = mountBinding.workspaceProtection;
+      assert.ok(protection);
+      const observationsBeforeBorrow = generationObservations;
+      assert.ok(host.borrowOwnedDockerExecutionPaths(management));
+      assert.ok(generationObservations > observationsBeforeBorrow);
+      const originalRealpath = fs.realpathSync;
+      const originalNative = Object.getOwnPropertyDescriptor(
+        originalRealpath,
+        "native",
       );
-      for (const command of commands) {
-        const count = arrivals.length;
-        await runtime.startCommand(command, plan, management).wait(1);
-        assert.equal(arrivals.length, count + 1);
-        assert.equal(arrivals[count]?.purpose, command.purpose);
-        assert.equal(arrivals[count]?.owner, management);
-      }
-      for (const active of [false, true]) {
-        live = active;
-        for (const command of commands) {
-          const count = arrivals.length;
-          await runtime.startCommand(command, plan, management).wait(1);
-          assert.equal(arrivals.length, count + 1);
+      const nativeRealpath = t.mock.method(originalRealpath, "native");
+      const resolvePath = t.mock.method(fs, "realpathSync");
+      const openRecord = t.mock.method(fs, "openSync");
+      const hostIo = [
+        resolvePath,
+        openRecord,
+        t.mock.method(fs, "lstatSync"),
+        t.mock.method(fs, "statSync"),
+        t.mock.method(fs, "readdirSync"),
+        t.mock.method(fs, "readFileSync"),
+        t.mock.method(fs, "rmSync"),
+        t.mock.method(fs, "rmdirSync"),
+      ];
+      const observedHostCalls = [...hostIo, nativeRealpath];
+      const assertNoObservedHostIo = () => {
+        for (const method of observedHostCalls)
+          assert.equal(
+            method.mock.calls
+              .map((call) => call.arguments[0])
+              .filter(
+                (file) =>
+                  typeof file === "string" &&
+                  (file === hostRecord ||
+                    file === owned.root ||
+                    file.startsWith(`${owned.root}${path.sep}`)),
+              ).length,
+            0,
+            "失効した世代からHost記録・資源にアクセスしない",
+          );
+      };
+      const resetHostIo = () => {
+        for (const method of observedHostCalls) method.mock.resetCalls();
+      };
+      const checkFixedDispatch = async (fixture: DispatchFixture) => {
+        resetHostIo();
+        const mark = isolation.steps.length;
+        const generationBeforeDispatch = generationObservations;
+        const failuresBeforeDispatch = falseObservations;
+        const started = startFixture(fixture);
+        await started.completion;
+        assert.equal(generationObservations, generationBeforeDispatch);
+        assert.equal(falseObservations, failuresBeforeDispatch);
+        assert.deepEqual(isolation.steps.slice(mark), AUTH_STEPS);
+        const { mounts } = containerOf(started.request, "create_provider");
+        assert.deepEqual(
+          mounts.filter(({ target: mountTarget }) =>
+            ["/work", "/tmp", "/work/.git", "/work/.crdd"].includes(
+              mountTarget,
+            ),
+          ),
+          [
+            {
+              source: mountBinding.mounts.tmp,
+              target: "/tmp",
+              readOnly: false,
+            },
+            { source: target.executionTree, target: "/work", readOnly: false },
+            { kind: "tmpfs", target: "/work/.git" },
+            { kind: "tmpfs", target: "/work/.crdd" },
+          ],
+        );
+        assertNoObservedHostIo();
+      };
+      try {
+        fs.closeSync(fs.openSync(hostRecord, "r"));
+        assert.equal(fs.realpathSync(owned.root), owned.root);
+        assert.equal(fs.realpathSync.native(owned.root), owned.root);
+        assert.deepEqual(openRecord.mock.calls[0]?.arguments, [
+          hostRecord,
+          "r",
+        ]);
+        assert.deepEqual(resolvePath.mock.calls[0]?.arguments, [owned.root]);
+        assert.deepEqual(nativeRealpath.mock.calls[0]?.arguments, [owned.root]);
+        // 明示的な上位照合は、技術実行の観測とは別に行う。
+        await checkFixedDispatch(live0);
+        for (const [active, fixture] of [
+          [false, live1],
+          [true, live2],
+        ] as const) {
+          live = active;
+          await checkFixedDispatch(fixture);
+          const failuresBeforeBorrow = falseObservations;
+          assert.throws(() => host.borrowOwnedDockerExecutionPaths(management));
+          assert.equal(
+            falseObservations,
+            failuresBeforeBorrow + (active ? 0 : 1),
+          );
+          assert.equal(falseObservations, 1);
         }
-        assert.throws(() => host.borrowOwnedDockerExecutionPaths(management));
-        assert.equal(falseObservations, 1);
+
+        resetHostIo();
+        assert.throws(
+          () => host.cleanupOwnedOperationDirectories(owned),
+          /owned_operation_generation_liveness_lost/u,
+        );
+        assertNoObservedHostIo();
+      } finally {
+        for (const method of hostIo.reverse()) method.mock.restore();
+        nativeRealpath.mock.restore();
+        assert.equal(fs.realpathSync, originalRealpath);
+        assert.deepEqual(
+          Object.getOwnPropertyDescriptor(fs.realpathSync, "native"),
+          originalNative,
+        );
       }
       const afterRoot = fs.lstatSync(owned.root, { bigint: true });
       for (const key of ["dev", "ino", "birthtimeNs"] as const) {
@@ -928,10 +868,6 @@ test("Host Windows: 世代失効は上位で拒否し固定値から上位を再
         }),
         childrenBefore,
       );
-      assert.throws(
-        () => host.cleanupOwnedOperationDirectories(owned),
-        /owned_operation_generation_liveness_lost/u,
-      );
       assert.equal(fs.existsSync(owned.root), true);
       assert.deepEqual(fs.readFileSync(hostRecord), hostRecordBytes);
     } finally {
@@ -940,7 +876,7 @@ test("Host Windows: 世代失効は上位で拒否し固定値から上位を再
       assert.equal(releases, 1);
       lockMock.restore();
       const generation = acquireWorkHostRecoveryGeneration(
-        repository,
+        testEnvironmentOf(repository),
         recoveryId,
         () => true,
         "task",
@@ -965,101 +901,6 @@ test("Host Windows: 世代失効は上位で拒否し固定値から上位を再
 });
 
 /**
- * plain command copyと変更planはDocker processを開始しないを検証する。
- *
- * @responsibility plain command copyと変更planはDocker processを開始しないの合否判定を所有する。
- * @trace ERB-IT-004
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus plain command copyと変更planはDocker processを開始しないの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary ERB-IT-004=Direct Boundary: coordinator Test Source→対象契約
- */
-test("plain command copyと変更planはDocker processを開始しない", () => {
-  // Modelを使用しない認証Probeではなく、Modelがargvへ結合されるTaskを反証対象にする。
-  const fixture = createEffectFixture({ taskRole: "executor" });
-  const firstCommand = fixture.plan.commands[0];
-  assert.ok(firstCommand);
-  for (const changes of [
-    ...[
-      "authContainerName",
-      "providerContainerName",
-      "proxyContainerName",
-      "internalNetworkName",
-      "egressNetworkName",
-      "ownershipLabel",
-      "providerImageDigest",
-      "proxyImageDigest",
-    ].map((key) => ({ [key]: "invalid" })),
-    { proxyContainerName: fixture.plan.authContainerName },
-  ]) {
-    assert.throws(
-      () =>
-        fixture.runtime.startCommand(
-          firstCommand,
-          { ...fixture.plan, ...changes },
-          fixture.managementCapability,
-        ),
-      /plan_invalid/u,
-    );
-  }
-  assert.throws(
-    () =>
-      fixture.runtime.startCommand(
-        Object.freeze({
-          purpose: firstCommand.purpose,
-          argv: firstCommand.argv,
-        }),
-        fixture.plan,
-        fixture.managementCapability,
-      ),
-    /command_not_owned/u,
-  );
-  const changed = Object.freeze({
-    ...fixture.plan,
-    executionSelection: {
-      ...fixture.plan.executionSelection,
-      modelIdentifier: "sonnet",
-    },
-  });
-  const wrongProxyProfile = {
-    ...fixture.plan,
-    commands: fixture.plan.commands.map((command) =>
-      command.purpose === "create_proxy"
-        ? {
-            ...command,
-            argv: command.argv.map((value) =>
-              value.startsWith("CRDD_PROXY_PROFILE=")
-                ? `CRDD_PROXY_PROFILE=${fixture.plan.provider === "codex" ? "claude" : "codex"}`
-                : value,
-            ),
-          }
-        : command,
-    ),
-  };
-  assert.throws(
-    () =>
-      fixture.runtime.startCommand(
-        firstCommand,
-        wrongProxyProfile,
-        fixture.managementCapability,
-      ),
-    /plan_invalid/u,
-  );
-  assert.throws(
-    () =>
-      fixture.runtime.startCommand(
-        firstCommand,
-        changed,
-        fixture.managementCapability,
-      ),
-    /plan_invalid/u,
-  );
-  assert.equal(fixture.invocations.length, 0);
-});
-
-/**
  * Task本文はprovider startのstdinだけへ渡しDocker argvへ含めないを検証する。
  *
  * @responsibility Task本文はprovider startのstdinだけへ渡しDocker argvへ含めないの合否判定を所有する。
@@ -1072,31 +913,33 @@ test("plain command copyと変更planはDocker processを開始しない", () =>
  * @boundary ERB-IT-004=Direct Boundary: coordinator Test Source→対象契約
  */
 test("Task本文はprovider startのstdinだけへ渡しDocker argvへ含めない", async () => {
-  const fixture = createEffectFixture({ taskRole: "executor" });
-  const providerStart = fixture.plan.commands.find(
-    (command) => command.purpose === "start_provider_attached",
+  const fixture = createDispatchFixture();
+  const { completion, request } = startFixture(fixture);
+  await completion;
+  const providerStart = request.steps.find(
+    (step) => step.key === "start_provider_attached",
   );
-  assert.ok(providerStart);
-  const handle = fixture.runtime.startCommand(
-    providerStart,
-    fixture.plan,
-    fixture.managementCapability,
+  assert.ok(providerStart?.action === "run");
+  assert.equal(providerStart.stdin, "Execute the exact isolated task.");
+  assert.equal(
+    request.resources.some(
+      (resource) =>
+        resource.kind === "container" &&
+        resource.argv.some((value) =>
+          value.includes(providerStart.stdin ?? ""),
+        ),
+    ),
+    false,
   );
-  assert.equal((await handle.wait(10_000))?.status, 0);
-  assert.equal(fixture.invocations.length, 1);
-  const invocation = fixture.invocations[0];
-  assert.ok(invocation);
-  assert.equal(invocation.stdin, "Execute the exact isolated task.");
-  assert.equal(invocation.argv.includes(invocation.stdin ?? ""), false);
-  assert.equal(invocation.argv.includes("--interactive"), true);
+  assert.equal(containerOf(request, "create_provider").interactive, true);
 });
 
 /**
  * 下位の非共有実行は入力をProviderのstdinだけへ渡すことを検証する。
  *
- * @responsibility Advice Packet由来PromptとRepository非共有Docker PlanのEffect直前一致を判定する。
+ * @responsibility 相談の入力と、作業領域を共有しない隔離要求の相関を観測する。
  * @trace ERB-IT-004
- * @precondition Executorが直接生成したworkbench_advice Planを使用する。
+ * @precondition Executorが直接準備した相談の要求を使用する。
  * @stimulus Provider start commandをDocker Effectへ渡す。
  * @observation stdin、argv、Workspace Mount有無を観測する。
  * @oracle Promptはstdinだけにあり、interactiveで、`/work` Mountを持たない。
@@ -1104,191 +947,96 @@ test("Task本文はprovider startのstdinだけへ渡しDocker argvへ含めな�
  * @boundary ERB-IT-004=Direct Boundary: coordinator Test Source→対象契約
  */
 test("下位の非共有実行は入力をProviderのstdinだけへ渡す", async () => {
-  const fixture = createEffectFixture({ isAdvice: true });
-  const providerStart = fixture.plan.commands.find(
-    (command) => command.purpose === "start_provider_attached",
+  const fixture = createDispatchFixture({ purpose: "advice" });
+  const { completion, request } = startFixture(fixture);
+  await completion;
+  const provider = containerOf(request, "create_provider");
+  assert.equal(provider.init, false);
+  assert.equal(provider.argv[provider.argv.indexOf("--max-turns") + 1], "2");
+  const providerStart = request.steps.find(
+    (step) => step.key === "start_provider_attached",
   );
-  const providerCreate = fixture.plan.commands.find(
-    (command) => command.purpose === "create_provider",
-  );
-  assert.ok(providerStart);
-  assert.ok(providerCreate);
-  assert.equal(providerCreate.argv.includes("--init"), false);
-  const changedCreate = Object.freeze({
-    ...providerCreate,
-    argv: Object.freeze(["create", "--init", ...providerCreate.argv.slice(1)]),
-  });
-  const changedPlan = Object.freeze({
-    ...fixture.plan,
-    commands: Object.freeze(
-      fixture.plan.commands.map((command) =>
-        command === providerCreate ? changedCreate : command,
-      ),
-    ),
-  });
-  assert.throws(() =>
-    fixture.runtime.startCommand(
-      changedCreate,
-      changedPlan,
-      fixture.managementCapability,
-    ),
-  );
-  assert.equal(fixture.invocations.length, 0);
+  assert.ok(providerStart?.action === "run");
   assert.equal(
-    providerCreate.argv[providerCreate.argv.indexOf("--max-turns") + 1],
-    "2",
+    providerStart.stdin,
+    "Give advice from the supplied projection.",
   );
-  for (const turnLimit of ["1", "3"]) {
-    const changedCommands = fixture.plan.commands.map((command) =>
-      command.purpose !== "create_provider"
-        ? command
-        : {
-            ...command,
-            argv: command.argv.map((value, index, argv) =>
-              argv[index - 1] === "--max-turns" ? turnLimit : value,
-            ),
-          },
-    );
-    assert.throws(() =>
-      fixture.runtime.startCommand(
-        providerStart,
-        { ...fixture.plan, commands: changedCommands },
-        fixture.managementCapability,
-      ),
-    );
-    assert.equal(fixture.invocations.length, 0);
-  }
-  const handle = fixture.runtime.startCommand(
-    providerStart,
-    fixture.plan,
-    fixture.managementCapability,
-  );
-  assert.equal((await handle.wait(10_000))?.status, 0);
-  const invocation = fixture.invocations[0];
-  assert.ok(invocation);
-  assert.equal(invocation.stdin, "Give advice from the supplied projection.");
-  assert.equal(invocation.argv.includes(invocation.stdin ?? ""), false);
-  assert.equal(invocation.argv.includes("--interactive"), true);
   assert.equal(
-    providerCreate.argv.some((value) => value.includes("dst=/work")),
+    request.resources.some(
+      (resource) =>
+        resource.kind === "container" &&
+        resource.argv.some((value) =>
+          value.includes(providerStart.stdin ?? ""),
+        ),
+    ),
+    false,
+  );
+  assert.equal(provider.interactive, true);
+  assert.equal(
+    provider.mounts.some(({ target }) => target === "/work"),
     false,
   );
 });
 
 /**
- * Taskの上限改変と同じ上限になる作業量の差替えを拒否するを検証する。
+ * 同じ予算になる別の作業量と、開始済みExecutorの再開始拒否を区別する。
  *
- * @responsibility Taskの上限改変と同じ上限になる作業量の差替えを拒否するの合否判定を所有する。
+ * @responsibility 各要求の予算と、元Executorを再開始できないことを確認する。
  * @trace ERB-IT-004
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Taskの上限改変と同じ上限になる作業量の差替えを拒否するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
+ * @stimulus 別の作業量で二つを準備し、最初のExecutorをもう一度開始する。
+ * @observation 予算の引数、再開始の理由と元参照、Home取得と隔離の呼出し件数。
+ * @oracle 二つとも予算は8。再開始ではHome取得も隔離も発行しない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary ERB-IT-004=Direct Boundary: coordinator Test Source→対象契約
  */
-test("Taskの上限改変と同じ上限になる作業量の差替えを拒否する", async () => {
-  const fixture = createEffectFixture({ taskRole: "executor" });
-  const first = fixture.plan.commands[0];
-  assert.ok(first);
-  const handle = fixture.runtime.startCommand(
-    first,
-    fixture.plan,
-    fixture.managementCapability,
-  );
-  await handle.wait(10_000);
-  const before = fixture.invocations.length;
-  const changed = {
-    ...fixture.plan,
+test("同じ予算になる別の作業量を受理し、開始済みのExecutorは再開始しない", async () => {
+  const original = createDispatchFixture();
+  const replaced = createDispatchFixture({
     taskWorkload: {
+      ...DEFAULT_WORKLOAD,
       readPathCount: 2,
-      allowedPathCount: 1,
-      acceptanceCriterionCount: 1,
-      remediationFindingCount: 0,
     },
-  };
-  fixture.rejectNextStart();
-  assert.throws(
-    () =>
-      fixture.runtime.startCommand(
-        first,
-        changed,
-        fixture.managementCapability,
-      ),
-    /docker_effect_plan_replaced/u,
-  );
-  assert.notEqual(
-    fixture.projections[0]?.input.identity,
-    fixture.projections[1]?.input.identity,
-  );
-  const commands = fixture.plan.commands.map((command) =>
-    command.purpose !== "create_provider"
-      ? command
-      : {
-          ...command,
-          argv: command.argv.map((value, index, argv) =>
-            argv[index - 1] === "--max-turns" ? "16" : value,
-          ),
-        },
-  );
-  assert.throws(
-    () =>
-      fixture.runtime.startCommand(
-        first,
-        { ...fixture.plan, commands },
-        fixture.managementCapability,
-      ),
-    /plan_invalid/u,
-  );
-  assert.equal(fixture.invocations.length, before);
-});
-
-/**
- * Docker Effect contractは発行者Trustと任意command禁止を公開するを検証する。
- *
- * @responsibility Docker Effect contractは発行者Trustと任意command禁止を公開するの合否判定を所有する。
- * @trace ERB-IT-004
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Docker Effect contractは発行者Trustと任意command禁止を公開するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary ERB-IT-004=Direct Boundary: coordinator Test Source→対象契約
- */
-test("Docker Effect contractは固定実体の照合と任意command禁止を公開する", () => {
-  const contract = describeIsolationContract();
-  assert.equal(contract.contractRevision, 10);
-  assert.equal(contract.dockerCli.exactVersionRequired, false);
-  assert.equal(contract.dockerCli.exactHashRequiredAcrossOperations, false);
-  assert.equal(
-    contract.dockerCli.sameIdentityAndHashRequiredWithinOperation,
-    true,
-  );
-  assert.equal(contract.dockerCli.pathLookupAllowed, false);
-  assert.equal(contract.dockerCli.shellAllowed, false);
-  assert.equal(contract.environment, "minimal_environment_replacement");
-  assert.equal(contract.engine, "npipe:////./pipe/dockerDesktopLinuxEngine");
-  assert.equal(
-    contract.processTermination,
-    "node_kill_owned_process_then_close",
-  );
-  assert.deepEqual(contract.dockerCli, {
-    contract: "crdd-coordinator/docker-cli-trust",
-    contractRevision: 2,
-    absolutePath:
-      "C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe",
-    pathLookupAllowed: false,
-    exactVersionRequired: false,
-    exactHashRequiredAcrossOperations: false,
-    sameIdentityAndHashRequiredWithinOperation: true,
-    unknownOrChangedIdentityEffect: "fail_closed_before_docker_effect",
-    shellAllowed: false,
   });
-  assert.equal(
-    contract.commandPlan,
-    "exact_nine_command_subscription_preflight_provider_probe_isolated_task_or_workbench_advice",
+  assert.ok(original.request.purpose === "task");
+  assert.ok(replaced.request.purpose === "task");
+  assert.notDeepEqual(
+    original.request.taskWorkload,
+    replaced.request.taskWorkload,
   );
-  assert.equal(contract.taskInput, "task_or_advice_stdin_only_not_docker_argv");
-  assert.equal(contract.callerCommandAllowed, false);
-  assert.equal(contract.providerEffectAllowed, true);
+  const first = startFixture(original);
+  await first.completion;
+  const second = startFixture(replaced);
+  await second.completion;
+  /** 同じ上限へ写像される作業量でも、別の要求として扱う。 */
+  const turnsOf = (request: IsolationRequest) => {
+    const provider = containerOf(request, "create_provider");
+    const index = provider.argv.indexOf("--max-turns");
+    assert.ok(index >= 0);
+    return provider.argv[index + 1];
+  };
+  assert.equal(turnsOf(first.request), "8");
+  assert.equal(turnsOf(second.request), "8");
+  // 作業量の変更は別の準備で扱い、開始済みのExecutorを使い回さない。
+  const before = isolation.requests.length;
+  const executions = isolation.executions;
+  let acquisitions = 0;
+  const again = original.executor.start({
+    managementCapability: original.managementCapability,
+    reference: {
+      recoveryId: RECOVERY_ID,
+      homeBinding: original.request.target.stableLogicalHomeBindingHash,
+      recoveryCapability: Object.freeze({}),
+    },
+    acquireHomeLease: () => {
+      acquisitions++;
+      throw Error("restart_acquired_home");
+    },
+  });
+  assert.equal(again.status, "blocked");
+  assert.equal(again.reason, "executor_attempt_plan_invalid");
+  assert.equal(again.recoveryId, RECOVERY_ID);
+  assert.equal(acquisitions, 0);
+  assert.equal(isolation.requests.length, before);
+  assert.equal(isolation.executions, executions);
 });

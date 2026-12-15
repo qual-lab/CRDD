@@ -125,7 +125,7 @@ export function observeObjectiveDefinitionDeletion(
     ReturnType<typeof loadTask> & { file: string }
   >();
   referencesDefinition(store.tasks, (file, taskId) => {
-    const loaded = loadTask(file, taskId, true);
+    const loaded = loadTask(file, taskId, "include_deleting");
     if (loaded.task.objectiveId?.toLowerCase() === id.toLowerCase()) {
       if (loaded.task.objectiveId !== id)
         throw Error("work_membership_unconfirmed");

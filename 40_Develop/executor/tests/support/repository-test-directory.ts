@@ -7,7 +7,7 @@
  * @trace ERB-IT-004
  * @level IT
  * @scope Repository-local試験のFilesystem準備と清掃
- * @boundary 検証済みRepositoryの.crdd/tests直下だけ。
+ * @boundary 検証済みRepositoryの.crdd-tmp/tests直下だけ。
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -29,8 +29,8 @@ function prepareRepositoryTestArea() {
   const repositoryRoot = path.resolve(import.meta.dirname, "../../../..");
   const ancestors = [
     repositoryRoot,
-    path.join(repositoryRoot, ".crdd"),
-    path.join(repositoryRoot, ".crdd", "tests"),
+    path.join(repositoryRoot, ".crdd-tmp"),
+    path.join(repositoryRoot, ".crdd-tmp", "tests"),
   ];
   const identities = ancestors.map((directory, index) => {
     try {

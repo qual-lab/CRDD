@@ -7,7 +7,6 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import path from "node:path";
 import type { TestContext } from "node:test";
 import { captureIsolationRequest } from "../../src/execution/preparation.ts";
 import type { CommandObservation } from "../../src/execution/result.ts";
@@ -27,7 +26,7 @@ export async function createIsolationFixture(
     kind: "container",
     key: "container",
     name: "crdd-codex-0123456789abcdef",
-    ownershipLabel: "crdd.coordinator.runtime=0123456789abcdef",
+    ownershipLabel: "crdd.executor.runtime=0123456789abcdef",
     image,
     argv: ["synthetic"],
     environment: { TOKEN: "synthetic-secret" },
@@ -44,7 +43,6 @@ export async function createIsolationFixture(
     seccomp: null,
   };
   let request: IsolationRequest = {
-    managementDirectory: "C:\\fixture\\management",
     resources: resourceSet
       ? [
           container,
@@ -117,6 +115,7 @@ export async function createIsolationFixture(
   const protectedIdentities: string[] = [],
     inputBodies: (string | null)[] = [];
   const id = "a".repeat(64);
+  const terminationRequests: (readonly string[])[] = [];
   let closed = true,
     terminateCount = 0,
     processTermination = true,
@@ -127,12 +126,7 @@ export async function createIsolationFixture(
   let networkName = "crdd-internal-0123456789abcdef";
   let networkLabel = "0123456789abcdef";
   let commandObservation: CommandObservation | null | undefined;
-  // 固定名configは作成から片付けまでの間だけ存在する（作成前は実Filesystemの観測に委ねる）。
-  let configOpened = false,
-    configClosed = false,
-    configCloseError: string | null = null,
-    configObservation = "ENOENT",
-    startedCalls = 0,
+  let startedCalls = 0,
     pendingStarted = false;
   const waitTimeouts: number[] = [];
   let terminationFilter: ((argv: readonly string[]) => boolean) | null = null;
@@ -148,10 +142,8 @@ export async function createIsolationFixture(
     | ((argv: readonly string[]) => OwnedCommandHandle | null)
     | null = null;
   let releaseStarted: (started: boolean) => void = () => undefined;
-  let configDirectory = path.join(
-    request.managementDirectory,
-    "docker-cli-config",
-  );
+  const configPath =
+    "C:\\Program Files\\Docker\\Docker\\resources\\bin\\crdd-no-docker-config";
   let release: (value: object | null) => void = () => undefined;
   const environment = { SystemRoot: "C:\\Windows" };
   const trusted = await import("../../src/docker-cli/trust.ts"),
@@ -192,26 +184,21 @@ export async function createIsolationFixture(
           throw Error("docker_isolation_reviewer_mask_invalid");
         return `${kind}:${source}`;
       },
-      createDockerCliConfig: (management: string) => {
-        assert.equal(management, request.managementDirectory);
-        configOpened = true;
-        configClosed = false;
-        return { directory: configDirectory, identity: "config" };
-      },
-      verifyDockerCliConfig: () => undefined,
     },
   });
   t.mock.module("../../src/process/start.ts", {
     namedExports: {
       ...processes,
-      startOwnedWindowsProcess: (
+      startOwnedProcess: (
         _executable: string,
         input: readonly string[],
         _environment: unknown,
         stdin: string | null,
+        options?: Readonly<{ workingDirectory?: string }>,
       ) => {
         assert.equal(input[2], "--config");
-        assert.equal(input[3], configDirectory);
+        assert.equal(input[3], configPath);
+        assert.equal(options?.workingDirectory, "C:\\Windows\\System32");
         const argv = [...input].slice(4);
         calls.push(argv);
         beforeCommand?.(argv);
@@ -330,16 +317,34 @@ export async function createIsolationFixture(
                             },
                           }
                         : {}),
+                      Mounts: resource.mounts
+                        .filter((mount) => "kind" in mount)
+                        .map((mount) => ({
+                          Type: "tmpfs",
+                          Target: mount.target,
+                          ReadOnly: !writableMountTargets.has(mount.target),
+                          TmpfsOptions: { Mode: 0o555 },
+                        })),
                     },
-                    Mounts: resource.mounts.map((mount) => ({
-                      Type: "bind",
-                      Source: mount.source,
-                      Destination: mount.target,
-                      RW:
-                        writableMountTargets.has(mount.target) ||
-                        !mount.readOnly,
-                      Propagation: "rprivate",
-                    })),
+                    Mounts: resource.mounts.map((mount) =>
+                      "kind" in mount
+                        ? {
+                            Type: "tmpfs",
+                            Source: "",
+                            Destination: mount.target,
+                            RW: writableMountTargets.has(mount.target),
+                            Propagation: "",
+                          }
+                        : {
+                            Type: "bind",
+                            Source: mount.source,
+                            Destination: mount.target,
+                            RW:
+                              writableMountTargets.has(mount.target) ||
+                              !mount.readOnly,
+                            Propagation: "rprivate",
+                          },
+                    ),
                     NetworkSettings: {
                       Networks: Object.fromEntries(
                         (connected.get(id) ?? []).map((name) => [name, {}]),
@@ -441,7 +446,7 @@ export async function createIsolationFixture(
                       Driver: "bridge",
                       Scope: "local",
                       Labels: {
-                        "crdd.coordinator.runtime": networkLabel,
+                        "crdd.executor.runtime": networkLabel,
                       },
                     },
                   ])
@@ -456,7 +461,7 @@ export async function createIsolationFixture(
                         Image: image,
                         User: container.user,
                         Labels: {
-                          "crdd.coordinator.runtime": "0123456789abcdef",
+                          "crdd.executor.runtime": "0123456789abcdef",
                         },
                         Entrypoint: null,
                         Cmd: ["synthetic"],
@@ -534,6 +539,7 @@ export async function createIsolationFixture(
           },
           terminateAndWait: async () => {
             terminateCount++;
+            terminationRequests.push(argv);
             handleClosed = processTermination;
             closed = handleClosed;
             release(null);
@@ -545,15 +551,12 @@ export async function createIsolationFixture(
   });
   const stat = fs.statSync,
     realpath = fs.realpathSync.native;
-  const readdir = fs.readdirSync,
-    rmdir = fs.rmdirSync;
+  const readdir = fs.readdirSync;
   const observeStat = t.mock.method(
     fs,
     "statSync",
     (source: fs.PathLike, ...options: unknown[]) =>
-      String(source).startsWith("C:\\fixture\\") ||
-      String(source) === configDirectory ||
-      String(source) === request.managementDirectory
+      String(source).startsWith("C:\\fixture\\")
         ? { isDirectory: () => true }
         : Reflect.apply(stat, fs, [source, ...options]),
   );
@@ -561,9 +564,7 @@ export async function createIsolationFixture(
     fs.realpathSync,
     "native",
     (source: fs.PathLike, ...options: unknown[]) =>
-      String(source).startsWith("C:\\fixture\\") ||
-      String(source) === configDirectory ||
-      String(source) === request.managementDirectory
+      String(source).startsWith("C:\\fixture\\")
         ? String(source)
         : Reflect.apply(realpath, fs.realpathSync, [source, ...options]),
   );
@@ -571,33 +572,9 @@ export async function createIsolationFixture(
     fs,
     "readdirSync",
     (source: fs.PathLike, ...options: unknown[]) =>
-      String(source).startsWith("C:\\fixture\\") ||
-      String(source) === configDirectory
+      String(source).startsWith("C:\\fixture\\")
         ? []
         : Reflect.apply(readdir, fs, [source, ...options]),
-  );
-  const removeDirectory = t.mock.method(
-    fs,
-    "rmdirSync",
-    (source: fs.PathLike, ...options: unknown[]) => {
-      if (String(source) !== configDirectory)
-        return Reflect.apply(rmdir, fs, [source, ...options]);
-      if (configCloseError)
-        throw Object.assign(Error("synthetic"), { code: configCloseError });
-      configClosed = true;
-    },
-  );
-  const lstat = fs.lstatSync;
-  const observeLink = t.mock.method(
-    fs,
-    "lstatSync",
-    (value: fs.PathLike, ...options: unknown[]) => {
-      if (value !== configDirectory || !configOpened)
-        return Reflect.apply(lstat, fs, [value, ...options]);
-      if (!configClosed || configObservation === "present")
-        return { isDirectory: () => true };
-      throw Object.assign(Error("synthetic"), { code: configObservation });
-    },
   );
   const api: typeof import("../../src/execution/operations.ts") = await import(
     `../../src/execution/operations.ts?case=${Math.random()}`
@@ -609,13 +586,7 @@ export async function createIsolationFixture(
     created.clear();
     connected.clear();
     ids.clear();
-    configOpened = false;
-    configClosed = false;
     request = input;
-    configDirectory = path.join(
-      request.managementDirectory,
-      "docker-cli-config",
-    );
     dynamic = true;
     provider = selected;
   };
@@ -641,12 +612,6 @@ export async function createIsolationFixture(
     set observation(value: CommandObservation | null) {
       commandObservation = value;
     },
-    set configObservation(value: string) {
-      configObservation = value;
-    },
-    set configCloseError(value: string | null) {
-      configCloseError = value;
-    },
     api,
     get request() {
       return request;
@@ -656,13 +621,7 @@ export async function createIsolationFixture(
     inputBodies,
     /** 複数のケースで同じ代役を使うとき、判定に使わないファイル操作の履歴だけを解放する。 */
     resetFilesystemMockCalls() {
-      for (const operation of [
-        observeStat,
-        observeRealpath,
-        observeEntries,
-        removeDirectory,
-        observeLink,
-      ])
+      for (const operation of [observeStat, observeRealpath, observeEntries])
         operation.mock.resetCalls();
     },
     useRequest,
@@ -705,6 +664,7 @@ export async function createIsolationFixture(
     get terminateCount() {
       return terminateCount;
     },
+    terminationRequests,
     set processTermination(value: boolean) {
       processTermination = value;
     },

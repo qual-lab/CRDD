@@ -188,8 +188,8 @@ export function inspectRecordResponse(
   const hasRelations =
     operation !== "promote-topic" && operation !== "treat-outcome";
   const expectedFields = hasRelations
-    ? "filesystemEffectCount,reason,record,relationPaths,status"
-    : "filesystemEffectCount,reason,record,status";
+    ? "reason,record,relationPaths,status"
+    : "reason,record,status";
   if (
     Object.keys(result).sort().join(",") !== expectedFields ||
     (result.status === "completed" ? status !== success : status !== 409)
@@ -220,13 +220,12 @@ export function inspectRecordResponse(
     reason: result.reason,
     recordKind,
     relationPaths: hasRelations ? result.relationPaths : [],
-    filesystemEffectCount: result.filesystemEffectCount,
   });
 }
 
 /**
- * 送信操作と専用POST結果の五fieldを照合する。
- * @responsibility 別種別・別操作・矛盾したEffect・余剰情報を成功表示しない。
+ * 送信操作と専用POST結果の四fieldを照合する。
+ * @responsibility 別種別・別操作・余剰情報を成功表示しない。
  * @trace ARCH-000006
  * @trace ARCH-000012
  * @input 送信済みFormと未知JSON。
@@ -234,7 +233,7 @@ export function inspectRecordResponse(
  * @precondition 同じ要求のHTTP成功をCallerが確認済み。
  * @postcondition 未確認を未保存へ丸めず、正規completed／blockedだけを返す。
  * @effect N/A: 値照合のみ。
- * @failure 外形・理由・種別・Effect相関の不正は固定例外。
+ * @failure 外形・理由・種別の不正は固定例外。
  * @invariant 結果はRecord Identityを含まず、別要求の保存証明には使わない。
  * @boundary Domain結果のHTTP投影とBrowser通知。
  * @security Root・資格・本文等の余剰fieldを拒否する。
@@ -243,14 +242,14 @@ export function inspectRecordResponse(
 export function inspectTopicMeetingActionResult(
   form: URLSearchParams,
   value: unknown,
-): RecordActionView & Readonly<{ filesystemEffectCount: 0 | 1 }> {
+): RecordActionView {
   const invalid = "workbench_record_response_invalid";
   if (
     value === null ||
     typeof value !== "object" ||
     Array.isArray(value) ||
     Object.keys(value).sort().join(",") !==
-      "filesystemEffectCount,reason,recordKind,relationPaths,status"
+      "reason,recordKind,relationPaths,status"
   )
     throw new Error(invalid);
   const result = value as Record<string, unknown>;
@@ -282,7 +281,6 @@ export function inspectTopicMeetingActionResult(
   if (result.status === "completed") {
     if (
       result.reason !== success ||
-      result.filesystemEffectCount !== 1 ||
       result.recordKind !== kind ||
       (operation === "delete" && form.get("confirmed") !== "true")
     )
@@ -318,11 +316,7 @@ export function inspectTopicMeetingActionResult(
                   "meeting_outcome_target_project_mismatch",
                   "meeting_outcome_invalid",
                 ];
-    if (
-      result.filesystemEffectCount !== 0 ||
-      !reasons.includes(String(result.reason))
-    )
-      throw new Error(invalid);
+    if (!reasons.includes(String(result.reason))) throw new Error(invalid);
   } else throw new Error(invalid);
   if (
     operation !== "delete" ||
@@ -330,5 +324,5 @@ export function inspectTopicMeetingActionResult(
   ) {
     if (result.relationPaths.length !== 0) throw new Error(invalid);
   }
-  return value as RecordActionView & Readonly<{ filesystemEffectCount: 0 | 1 }>;
+  return value as RecordActionView;
 }

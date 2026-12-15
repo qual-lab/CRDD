@@ -4,7 +4,7 @@
 
 ## 対象の識別（初回検証時点）
 
-現行の識別値は[独立レビュー指摘の是正とseccompの変更](#独立レビュー指摘の是正とseccompの変更)を参照する。
+現行の識別値は[R1の是正による `/tmp` の共有](#r1-shared-tmp-2026-12-14)を参照する。それ以前の識別値は[独立レビュー指摘の是正とseccompの変更](#独立レビュー指摘の是正とseccompの変更)を参照する。
 
 | 対象 | 識別値 |
 | --- | --- |
@@ -320,3 +320,20 @@ Coordinatorの `npm run check` は、今回変更していないFile（`src/cli/
 人間の判断により、D11専用試験は資格の読取り専用マウントを維持する。別承認後の手動確認では、実Claudeを起動する直前に `expiresAt` と現在時刻を照合し、値は表示・保存しない。期限が切れている場合や確認できない場合は起動せず、必要に応じて専用資格を再認証する。専用スクリプトはリポジトリで管理しておらず、期限確認用のコードは追加しない。
 
 人間の承認のもとで古いProvider Homeロックを2回片付け、残った未起動コンテナ1件を削除した。保持中の `.crdd/tests/executor-real-claude-d11prod003632`、`.crdd/tests/executor-real-claude-d11claude005147`、`.crdd/tests/executor-real-claude-d11claude021146` は既存の7日間の見直し期限に従い、今回の変更では触らない。変更後に休止させて行うCoordinator経由の実機再試験と、D11の実モデル再試験は別承認まで行わない。
+
+<a id="r1-shared-tmp-2026-12-14"></a>
+
+### 2026-12-14：R1の是正による `/tmp` の共有（案A）
+
+[R1](../change.md#r1-direct-codex-tmp)の是正で、利用者の判断（案A）により、隔離シェルは `/tmp` を空のtmpfsで覆わず、本体と同じ操作の一時領域を渡す。作業Directoryの記録は、実行前に同名の記録を消し、終了後に同じ条件（通常File・4096 bytes以下・`/work` 配下の正規化済みの実体パス）で検査して、条件を満たす値だけを同じDirectoryの一時Fileから置き換えて残す。専用の受渡しDirectoryは撤去した。
+
+新しい隔離シェル（LF正規化後のSHA-256 `e02f9cd9…`）で、旧Image `sha256:c6cac085…` から取り出した `claude`（`a2df1f41…`、402,325,736 bytes）と `bwrap`（`3a81c19a…`、513,520 bytes）を `build-inputs.json` と照合し、`.crdd-tmp` 配下の専用ディレクトリから `--pull=false --network=none` でImageを作り直した。新Digestは `sha256:e7f545542781ae10b7700e9222fb937300852d3e926dc4f9319ee0aa968cfcfc`（767,874,996 bytes）。Image内の6ファイルのHashと `--version`（2.1.332）を確認した。旧Imageは削除していない。
+
+| 確認（`--network none`・非root・固定seccomp） | 結果 |
+| --- | --- |
+| 直接試験 `claude-bash-shell-direct.sh`（39項目に更新） | 新Imageで39項目Pass。旧シェルでは共有・前の記録の消去の3項目が不合格（対照） |
+| 直接試験をDirectの配置（`/tmp` の実体を `repo/.crdd-tmp/tmp/<操作ID>`、`.git`・`.crdd` を読取り専用で覆う） | 39項目Pass |
+| 停止試験 `claude-bash-shell-stop.sh` | 8項目Pass、記録の一時Fileの残存0 |
+| 対照試験、代役試験の `--run` 系3モード・`--debug`、`--isolation-only`（hook 5版）、`--missing-shell`、`--reclaim-on-timeout`（2版）、`--reclaim-on-cli-kill`、`--cwd-carryover` | すべてPass |
+
+残存リスクとして、コマンドはAI CLIが `/tmp` に置く作業Fileと、並行する別のBash呼出しの作業Directoryの記録を読み書きできる。認証情報・Provider Homeは `/tmp` に置かない。実AIでの再確認は行っていない。

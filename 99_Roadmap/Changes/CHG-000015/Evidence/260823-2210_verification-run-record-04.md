@@ -1,7 +1,7 @@
 # CHG-000036 検証実行記録
 
-- 対象変更: [`CHG-000036`](../CHG-000036_AppContainer_Provision_Worker_Candidate.md)
-- 置換関係: [`87c35af6`記録](CHG-000036_Verification_Run_Record_87c35af6.md)を履歴化し、本記録をcurrentとする。
+- 対象変更: [旧参照][`CHG-000036`](../CHG-000036_AppContainer_Provision_Worker_Candidate.md)
+- 置換関係: [旧参照][`87c35af6`記録](CHG-000036_Verification_Run_Record_87c35af6.md)を履歴化し、本記録をcurrentとする。
 - 実行日: 2026-08-23（Asia/Tokyo）
 - 作業Directory: `C:\project\CRDD`（Coordinator commandは`C:\project\CRDD\tools\coordinator`）
 - Git HEAD: `38f6a310ff6d00d9479674fe268985dbfc7dd443`

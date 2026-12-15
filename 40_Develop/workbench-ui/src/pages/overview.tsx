@@ -161,6 +161,7 @@ export function MainWorkbench({
             <RecordOperationPanel
               key={`${model.selectedRepositoryId}:${model.actionToken}`}
               repositoryId={model.selectedRepositoryId ?? context.repositoryId}
+              actionToken={model.actionToken}
               refresh={(signal) => refreshReadModel(signal)}
             >
               <RecordCollection
@@ -201,12 +202,14 @@ export function MainWorkbench({
             key={`${context.projectId}:${context.repositoryId}`}
             projectId={context.projectId}
             repositoryId={context.repositoryId}
+            actionToken={model.actionToken}
             browserSession={browserSession}
             canWrite={
               model.connection.state === "repository" ||
               model.workspaceAccess === "write"
             }
             cursor={displayQuery.activityCursor}
+            workHistoryCursor={displayQuery.workHistoryCursor}
             refresh={String(overviewRefresh)}
             workspaceRefresh={workspaceRefresh}
             historyRefresh={String(overviewRefresh)}

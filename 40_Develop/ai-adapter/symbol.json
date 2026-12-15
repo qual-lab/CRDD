@@ -1,6 +1,5 @@
 {
   "contract": "crdd/reality-symbol-manifest",
-  "contractRevision": 1,
   "subsystem": "ai-adapter",
   "symbols": [
     {
@@ -52,14 +51,6 @@
       ]
     },
     {
-      "symbolId": "ai-adapter.codex.result-schema",
-      "kind": "schema",
-      "path": "src/codex/codex-result.json",
-      "archIds": [
-        "ARCH-000015"
-      ]
-    },
-    {
       "symbolId": "ai-adapter.codex.reviewer-result-schema",
       "kind": "schema",
       "path": "src/codex/codex-reviewer-result.json",
@@ -70,19 +61,19 @@
     { "symbolId": "ai-adapter.codex.observation", "kind": "file", "path": "src/codex/observation.ts", "archIds": ["ARCH-000015"] },
     { "symbolId": "ai-adapter.verification.test-entry", "kind": "file", "path": "tests/support/ai-adapter-test.ts", "archIds": ["ARCH-000015"] },
     {
-      "symbolId": "domain-model.attempt.task-result",
+      "symbolId": "ai-adapter.attempt.task-result",
       "kind": "file",
       "path": "src/provider/task-result.ts",
       "archIds": ["ARCH-000015"]
     },
     {
-      "symbolId": "domain-model.attempt.advice",
+      "symbolId": "ai-adapter.attempt.advice",
       "kind": "file",
       "path": "src/provider/advice-result.ts",
       "archIds": ["ARCH-000015"]
     },
-    { "symbolId": "domain-model.test.unit.task-result", "kind": "test-suite", "path": "tests/unit/provider/task-result.contract.test.ts", "qaIds": ["QA-000006"], "localTestIds": ["ERB-UT-023", "ERB-UT-016", "ERB-UT-032"], "verifies": ["domain-model.attempt.task-result"] },
-    { "symbolId": "domain-model.test.unit.advice-result", "kind": "test-suite", "path": "tests/unit/provider/advice-result.contract.test.ts", "qaIds": ["QA-000006"], "localTestIds": ["ERB-UT-023"], "verifies": ["domain-model.attempt.advice"] },
+    { "symbolId": "ai-adapter.test.unit.task-result", "kind": "test-suite", "path": "tests/unit/provider/task-result.contract.test.ts", "qaIds": ["QA-000006", "QA-000001"], "localTestIds": ["ERB-UT-023", "ERB-UT-016", "ERB-UT-032", "RCM-UT-016"], "verifies": ["ai-adapter.attempt.task-result", "ai-adapter.source.src.security.claude.execution.plan", "ai-adapter.output.task-envelope"] },
+    { "symbolId": "ai-adapter.test.unit.advice-result", "kind": "test-suite", "path": "tests/unit/provider/advice-result.contract.test.ts", "qaIds": ["QA-000006"], "localTestIds": ["ERB-UT-023"], "verifies": ["ai-adapter.attempt.advice"] },
     {
       "symbolId": "ai-adapter.provider.input",
       "kind": "file",
@@ -110,6 +101,51 @@
       "path": "src/provider/result.ts",
       "archIds": [
         "ARCH-000015"
+      ]
+    },
+    {
+      "symbolId": "ai-adapter.provider.unambiguous-json-document",
+      "kind": "file",
+      "path": "src/provider/json.ts",
+      "archIds": [
+        "ARCH-000015"
+      ]
+    },
+    {
+      "symbolId": "ai-adapter.test.unit.claude-plan",
+      "kind": "test-suite",
+      "path": "tests/unit/claude/plan.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-042"
+      ],
+      "verifies": [
+        "ai-adapter.source.src.security.claude.execution.plan",
+        "docker-isolation.claude.distribution",
+        "ai-adapter.claude.authentication",
+        "ai-adapter.claude.managed-settings",
+        "ai-adapter.claude.task-settings",
+        "ai-adapter.claude.bash-isolation-hook",
+        "ai-adapter.claude.bash-isolation-shell"
+      ]
+    },
+    {
+      "symbolId": "ai-adapter.test.unit.codex-plan",
+      "kind": "test-suite",
+      "path": "tests/unit/codex/plan.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-042"
+      ],
+      "verifies": [
+        "ai-adapter.source.src.security.codex.execution.plan",
+        "docker-isolation.codex.distribution",
+        "ai-adapter.codex.executor-result-schema",
+        "ai-adapter.codex.reviewer-result-schema"
       ]
     },
     {
@@ -183,7 +219,7 @@
       ]
     },
     {
-      "symbolId": "coordinator.source.src.security.workbench.ai.advice.provider.command",
+      "symbolId": "ai-adapter.source.src.security.workbench.ai.advice.provider.command",
       "kind": "file",
       "path": "src/provider/plan.ts",
       "archIds": [
@@ -192,7 +228,7 @@
       ]
     },
     {
-      "symbolId": "coordinator.source.src.security.workbench.ai.advice.provider.output",
+      "symbolId": "ai-adapter.source.src.security.workbench.ai.advice.provider.output",
       "kind": "file",
       "path": "src/provider/result.ts",
       "archIds": [
@@ -200,7 +236,7 @@
       ]
     },
     {
-      "symbolId": "coordinator.source.src.security.claude.execution.plan",
+      "symbolId": "ai-adapter.source.src.security.claude.execution.plan",
       "kind": "file",
       "path": "src/claude/plan.ts",
       "archIds": [
@@ -208,7 +244,7 @@
       ]
     },
     {
-      "symbolId": "coordinator.source.src.security.codex.execution.plan",
+      "symbolId": "ai-adapter.source.src.security.codex.execution.plan",
       "kind": "file",
       "path": "src/codex/plan.ts",
       "archIds": [
@@ -216,23 +252,7 @@
       ]
     },
     {
-      "symbolId": "coordinator.source.src.security.claude.structured.result",
-      "kind": "file",
-      "path": "src/claude/result.ts",
-      "archIds": [
-        "ARCH-000015"
-      ]
-    },
-    {
-      "symbolId": "coordinator.source.src.security.codex.structured.result",
-      "kind": "file",
-      "path": "src/codex/result.ts",
-      "archIds": [
-        "ARCH-000015"
-      ]
-    },
-    {
-      "symbolId": "coordinator.source.src.security.provider.billing.policy",
+      "symbolId": "ai-adapter.source.src.security.provider.billing.policy",
       "kind": "file",
       "path": "src/billing/policy.ts",
       "archIds": [
@@ -240,7 +260,7 @@
       ]
     },
     {
-      "symbolId": "ai-runtime.public-api",
+      "symbolId": "ai-adapter.public-api",
       "kind": "module",
       "path": "src/index.ts",
       "archIds": [
@@ -248,7 +268,7 @@
       ]
     },
     {
-      "symbolId": "ai-runtime.catalog",
+      "symbolId": "ai-adapter.catalog",
       "kind": "file",
       "path": "src/catalog/validation.ts",
       "archIds": [
@@ -256,7 +276,7 @@
       ]
     },
     {
-      "symbolId": "ai-runtime.types",
+      "symbolId": "ai-adapter.types",
       "kind": "file",
       "path": "src/catalog/types.ts",
       "archIds": [
@@ -264,7 +284,7 @@
       ]
     },
     {
-      "symbolId": "ai-runtime.test.catalog",
+      "symbolId": "ai-adapter.test.catalog",
       "kind": "test-suite",
       "path": "tests/unit/catalog/validation.contract.test.ts",
       "qaIds": [
@@ -274,14 +294,14 @@
         "RCM-UT-002"
       ],
       "verifies": [
-        "ai-runtime.catalog",
-        "ai-runtime.types",
+        "ai-adapter.catalog",
+        "ai-adapter.types",
         "ai-adapter.provider.types",
         "ai-adapter.catalog.resolver"
       ]
     },
     {
-      "symbolId": "ai-runtime.test.catalog-store",
+      "symbolId": "ai-adapter.test.catalog-store",
       "kind": "test-suite",
       "path": "tests/integration/catalog-loading.contract.test.ts",
       "qaIds": ["QA-000001"],
@@ -289,14 +309,14 @@
         "RCM-IT-005"
       ],
       "verifies": [
-        "ai-runtime.catalog",
+        "ai-adapter.catalog",
         "ai-adapter.catalog.resolver",
-        "domain-model.attempt.task-result",
-        "domain-model.attempt.advice"
+        "ai-adapter.attempt.task-result",
+        "ai-adapter.attempt.advice"
       ]
     },
     {
-      "symbolId": "coordinator.test.unit.claude-structured-result",
+      "symbolId": "ai-adapter.test.unit.claude-structured-result",
       "kind": "test-suite",
       "path": "tests/unit/claude/result.contract.test.ts",
       "qaIds": [
@@ -306,12 +326,11 @@
         "ERB-UT-032"
       ],
       "verifies": [
-        "coordinator.source.src.security.claude.structured.result",
-        "ai-adapter.output.unambiguous-json-document"
+        "ai-adapter.provider.unambiguous-json-document"
       ]
     },
     {
-      "symbolId": "coordinator.test.unit.codex-structured-result",
+      "symbolId": "ai-adapter.test.unit.codex-structured-result",
       "kind": "test-suite",
       "path": "tests/unit/codex/result.contract.test.ts",
       "qaIds": [
@@ -321,11 +340,11 @@
         "ERB-UT-032"
       ],
       "verifies": [
-        "coordinator.source.src.security.codex.structured.result"
+        "ai-adapter.provider.result"
       ]
     },
     {
-      "symbolId": "coordinator.test.unit.provider-billing-policy",
+      "symbolId": "ai-adapter.test.unit.provider-billing-policy",
       "kind": "test-suite",
       "path": "tests/unit/billing/policy.contract.test.ts",
       "qaIds": [
@@ -335,7 +354,7 @@
         "ERB-UT-033"
       ],
       "verifies": [
-        "coordinator.source.src.security.provider.billing.policy"
+        "ai-adapter.source.src.security.provider.billing.policy"
       ]
     },
     {
@@ -376,21 +395,7 @@
       ],
       "verifies": [
         "ai-adapter.catalog.resolver",
-        "ai-runtime.public-api"
-      ]
-    },
-    {
-      "symbolId": "ai-adapter.test.profile.resolver",
-      "kind": "test-suite",
-      "path": "tests/unit/provider/model-id.contract.test.ts",
-      "qaIds": [
-        "QA-000001"
-      ],
-      "localTestIds": [
-        "RCM-UT-001"
-      ],
-      "verifies": [
-        "ai-adapter.profile.provider-environment"
+        "ai-adapter.public-api"
       ]
     },
     {

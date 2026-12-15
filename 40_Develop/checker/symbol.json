@@ -1,6 +1,5 @@
 {
   "contract": "crdd/reality-symbol-manifest",
-  "contractRevision": 1,
   "subsystem": "checker",
   "symbols": [
     {
@@ -56,7 +55,7 @@
       "verifies": [
         "checker.test-catalog-selection",
         "checker.test-catalog-plan",
-        "domain-model.test-catalog"
+        "document-model.test-catalog"
       ]
     },
     {
@@ -89,17 +88,6 @@
       "path": "src/repository/types.ts",
       "archIds": [
         "ARCH-000001"
-      ]
-    },
-    {
-      "symbolId": "checker.public-entry",
-      "kind": "module",
-      "path": "src/index.ts",
-      "archIds": [
-        "ARCH-000001",
-        "ARCH-000002",
-        "ARCH-000003",
-        "ARCH-000008"
       ]
     },
     {
@@ -161,21 +149,21 @@
         "checker.repository-ui",
         "checker.repository-references",
         "checker.repository-scope",
-        "domain-model.artifact-links",
+        "document-model.artifact-links",
         "checker.repository-spec",
-        "domain-model.artifact-checklist",
-        "domain-model.artifact-phase-diagrams",
+        "document-model.artifact-checklist",
+        "document-model.artifact-phase-diagrams",
         "document-model.source.src.artifact.parse-markdown",
-        "domain-model.artifact-ia",
-        "domain-model.artifact-ui",
-        "domain-model.artifact-change",
-        "domain-model.artifact-release",
-        "domain-model.artifact-ux",
-        "domain-model.artifact-discovery",
-        "domain-model.artifact-spec",
-        "domain-model.artifact-quality-analysis",
-        "domain-model.artifact-quality-definition",
-        "domain-model.artifact-verification-tables"
+        "document-model.artifact-ia",
+        "document-model.artifact-ui",
+        "document-model.artifact-change",
+        "document-model.artifact-release",
+        "document-model.artifact-ux",
+        "document-model.artifact-discovery",
+        "document-model.artifact-spec",
+        "document-model.artifact-quality-analysis",
+        "document-model.artifact-quality-definition",
+        "document-model.artifact-verification-tables"
       ]
     },
     {
@@ -187,11 +175,10 @@
       ],
       "localTestIds": [
         "RCM-IT-005",
-        "RCM-IT-013",
         "RCM-IT-015"
       ],
       "verifies": [
-        "checker.public-entry"
+        "checker.document-command"
       ]
     },
     {
@@ -206,7 +193,8 @@
       ],
       "verifies": [
         "checker.artifact-relation-adapter",
-        "checker.public-entry",
+        "checker.document-command",
+        "checker.semantic-command",
         "checker.repository-reality",
         "checker.repository-reality-coverage",
         "checker.report-reality",
@@ -227,12 +215,12 @@
       ],
       "verifies": [
         "checker.report-quality",
-        "domain-model.artifact-quality-analysis",
-        "domain-model.artifact-release",
-        "domain-model.artifact-identity",
-        "domain-model.artifact-change",
+        "document-model.artifact-quality-analysis",
+        "document-model.artifact-release",
+        "document-model.artifact-identity",
+        "document-model.artifact-change",
         "document-model.communication-parse",
-        "domain-model.semantic-relations"
+        "document-model.semantic-relations"
       ]
     },
     {
@@ -248,7 +236,7 @@
       "verifies": [
         "checker.repository-reality",
         "checker.report-reality",
-        "crdd-domain-library.source.src.reality.traceability.symbol.manifest.model",
+        "document-model.source.src.reality.traceability.symbol.manifest.model",
         "version-control.source.src.repository.location"
       ]
     },
@@ -264,15 +252,15 @@
         "PPR-UT-017"
       ],
       "verifies": [
-        "crdd-domain-library.source.src.reality.traceability.symbol.manifest.model",
-        "crdd-domain-library.source.src.repository.observation.reality.symbol.repository.observer",
+        "document-model.source.src.reality.traceability.symbol.manifest.model",
+        "document-model.source.src.repository.observation.reality.symbol.repository.observer",
         "checker.repository-semantic",
-        "semantic-coverage.source.src.compilation.index",
+        "document-model.source.src.compilation.index",
         "version-control.source.src.repository.location"
       ]
     },
     {
-      "symbolId": "semantic-coverage.test.unit.public-boundary",
+      "symbolId": "checker.test.unit.public-boundary",
       "kind": "test-suite",
       "path": "tests/unit/semantic/public-boundary.contract.test.ts",
       "qaIds": [
@@ -282,7 +270,7 @@
         "RCM-UT-014"
       ],
       "verifies": [
-        "semantic-coverage.public-entry"
+        "document-model.public-entry"
       ]
     },
     {
@@ -315,9 +303,9 @@
       ],
       "verifies": [
         "checker.semantic-command",
-        "domain-model.semantic-publish",
+        "document-model.semantic-publish",
         "checker.repository-semantic",
-        "semantic-coverage.source.src.infrastructure.filesystem.semantic.bundle.publisher"
+        "document-model.source.src.infrastructure.filesystem.semantic.bundle.publisher"
       ]
     },
     {
@@ -333,7 +321,7 @@
       ],
       "verifies": [
         "checker.test-catalog-command",
-        "domain-model.test-catalog",
+        "document-model.test-catalog",
         "checker.test-catalog-plan"
       ]
     },
@@ -342,12 +330,10 @@
       "kind": "test-suite",
       "path": "tests/system/test-catalog/policy.contract.test.ts",
       "qaIds": [
-        "QA-000002",
-        "QA-000006"
+        "QA-000002"
       ],
       "localTestIds": [
-        "CQS-ST-013",
-        "ERB-ST-015"
+        "CQS-ST-013"
       ],
       "verifies": [
         "checker.test-catalog-command"
@@ -422,13 +408,13 @@
         "checker.report-types",
         "checker.report-document",
         "checker.report-quality",
-        "domain-model.artifact-quality-analysis",
-        "domain-model.semantic-relations",
-        "domain-model.artifact-architecture-relations",
-        "domain-model.artifact-ux",
-        "domain-model.artifact-ia",
-        "domain-model.artifact-discovery",
-        "domain-model.artifact-spec"
+        "document-model.artifact-quality-analysis",
+        "document-model.semantic-relations",
+        "document-model.artifact-architecture-relations",
+        "document-model.artifact-ux",
+        "document-model.artifact-ia",
+        "document-model.artifact-discovery",
+        "document-model.artifact-spec"
       ]
     },
     {
@@ -504,7 +490,7 @@
       ],
       "verifies": [
         "checker.artifact-relation-adapter",
-        "domain-model.artifact-ui"
+        "document-model.artifact-ui"
       ]
     },
     {
@@ -707,7 +693,7 @@
       ],
       "verifies": [
         "version-control.public-api",
-        "version-control.source.src.repository.location"
+        "checker.repository-document"
       ]
     }
   ]

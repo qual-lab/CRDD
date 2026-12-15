@@ -14,7 +14,6 @@ import type {
   RepairAction,
   RepairCheckpoint,
   RepairDisposalCheckpoint,
-  RepairRetentionTargets,
 } from "./types.ts";
 
 /**
@@ -404,42 +403,6 @@ export function observation(value: unknown): DirectoryObservation | null {
 }
 
 /**
- * 保持対象の閉じた三用途を独立コピーへ復号する。
- * @responsibility 実体の文字列表現を既存Directory契約で検査する。
- * @trace ARCH-000008
- * @input value: 未信頼の三用途値。
- * @returns 独立した凍結値、または不正値のnull。
- * @precondition 元checkpointとの相関・実観測は利用側が別に確認する。
- * @postcondition nullを観測不能や消失から補完しない。
- * @effect N/A: 同期の値検査だけ。
- * @failure 余剰・欠測・hostile値・不正実体は全体null。
- * @invariant decoder成功は保持引渡しや削除Authorityではない。
- * @boundary 保持receiptと純粋技術DTO。
- * @security Path・Owner・Scopeを受け付けない。
- * @concurrency N/A: 入力を変更しない。
- */
-export function decodeRepairRetentionTargets(
-  value: unknown,
-): RepairRetentionTargets | null {
-  const record = capture(value, directories);
-  if (!record) return null;
-  const targets: Record<
-    (typeof directories)[number],
-    DirectoryIdentity | null
-  > = {
-    primary: null,
-    failed: null,
-    auxiliary: null,
-  };
-  for (const purpose of directories) {
-    const target = record[purpose] === null ? null : identity(record[purpose]);
-    if (record[purpose] !== null && target === null) return null;
-    targets[purpose] = target;
-  }
-  return Object.freeze(targets);
-}
-
-/**
  * 回収済み修復の新しい補助子を記録する候補だけを構成する。
  * @responsibility 通常遷移を緩めず、cleanup以外の保存済み技術事実を保全する。
  * @trace ARCH-000008
@@ -461,111 +424,6 @@ export function prepareRepairSessionCheckpoint(
   if (before?.cleanup !== "confirmed" || before.cleanupFailure !== null)
     return null;
   return decodeRepairCheckpoint({ ...before, cleanup: "pending" });
-}
-
-/**
- * 後続回収をまだ要求していない三用途の初期値を構成する。
- * @responsibility 回収判断の保存と各用途の削除意図の保存を区別する。
- * @trace ARCH-000008
- * @input N/A: 固定三用途だけ。
- * @returns 全用途が未保存・未発行・未観測の独立した凍結値。
- * @precondition 上位が元修復と回収判断を別に確認する。
- * @postcondition 各用途のintent savedを生成しない。
- * @effect N/A: メモリ内の値生成だけ。
- * @failure N/A: 外部入力・外部処理なし。
- * @invariant 初期値は削除意図の保存確認や実処置許可ではない。
- * @boundary 技術値の初期化と上位の判断保存。
- * @security Path・Identity・Authorityを生成しない。
- * @concurrency 呼出しごとに別の凍結値を返す。
- */
-export function createRepairDisposalCheckpoint(): RepairDisposalCheckpoint {
-  const result = {} as Record<
-    (typeof directories)[number],
-    RepairDisposalCheckpoint["directories"]["primary"]
-  >;
-  for (const purpose of directories)
-    result[purpose] = Object.freeze({
-      intent: "not_saved",
-      request: "not_issued",
-      absence: "unobserved",
-    });
-  return Object.freeze({ directories: Object.freeze(result) });
-}
-
-/**
- * 一用途だけの回収進捗で既知事実の巻戻しを拒否する。
- * @responsibility 意図前の発行・観測飛越しと確定後の追加要求を防ぐ。
- * @trace ARCH-000008
- * @input beforeValue、afterValue: 前後値、purpose: 更新する固定用途。
- * @returns 正規な同値または単調な一用途遷移だけtrue。
- * @precondition 実Driverは各要求前にfreshな実体・Scope・非使用・Ownerを確認する。
- * @postcondition 他用途と過去の要求不明を保全する。
- * @effect N/A: 純粋な値比較だけ。
- * @failure 不正用途・飛越し・巻戻し・確定後変更はfalse。
- * @invariant 過去の観測不明だけで将来のfresh確認に基づく要求を永久拒否しない。
- * @boundary 値遷移だけ。保存前要求0と真正観測は後続Driver／Writerの責務。
- * @security trueは削除許可ではない。同値候補のWriterはno-op／Effect 0とする。
- * @concurrency N/A: 元版CAS・排他・実観測は外側で確認する。
- */
-export function validateRepairDisposalTransition(
-  beforeValue: unknown,
-  afterValue: unknown,
-  purpose: unknown,
-): boolean {
-  const before = decodeRepairDisposalCheckpoint(beforeValue);
-  const after = decodeRepairDisposalCheckpoint(afterValue);
-  if (
-    !before ||
-    !after ||
-    !directories.includes(purpose as (typeof directories)[number])
-  )
-    return false;
-  for (const key of directories) {
-    const a = before.directories[key];
-    const b = after.directories[key];
-    if (JSON.stringify(a) === JSON.stringify(b)) continue;
-    if (key !== purpose || b.intent !== "saved") return false;
-    if (a.intent === "not_saved") {
-      if (b.request !== "not_issued" || b.absence !== "unobserved")
-        return false;
-      continue;
-    }
-    if (
-      a.absence === "confirmed_absent" ||
-      (a.request !== "not_issued" && a.request !== b.request) ||
-      (a.absence === "unknown" && b.absence === "unobserved")
-    )
-      return false;
-  }
-  return true;
-}
-
-/**
- * fresh準備の一変更だけを通常checkpointと別に検査する。
- * @responsibility 同じ補助子内の巻戻しと新しい補助子の準備を混同しない。
- * @trace ARCH-000008
- * @input beforeValue: 前呼出しの回収済み状態、afterValue: 新準備候補。
- * @returns 下位が再導出した完全候補と一致する場合だけtrue。
- * @precondition 上位がfresh準備の用途と現在Ownerを照合する。
- * @postcondition 通常遷移の許可集合を拡大しない。
- * @effect N/A: 純粋な値検査だけ。
- * @failure 余剰・欠測・別技術値・不正前状態はfalse。
- * @invariant cleanup以外の変更を一つも許さない。
- * @boundary 新Session準備の値契約。
- * @security trueは実補助子の取得や現在許可を証明しない。
- * @concurrency N/A: 共有状態なし。
- */
-export function validateRepairSessionCheckpoint(
-  beforeValue: unknown,
-  afterValue: unknown,
-): boolean {
-  const expected = prepareRepairSessionCheckpoint(beforeValue);
-  const after = decodeRepairCheckpoint(afterValue);
-  return (
-    expected !== null &&
-    after !== null &&
-    JSON.stringify(expected) === JSON.stringify(after)
-  );
 }
 
 /**

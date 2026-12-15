@@ -12,7 +12,7 @@ DMの宣言129件・表示名161文字、長いTopic／Meeting検索とCursor、
 
 EIのTask専用投影、Revision鮮度分類、Reader注入Port、品質評価・改善候補は採用済みv0.22再構成の対象外とする。これらの旧試験を、新しい検索・集計が同じCapabilityを成立させた根拠にはしない。`PPR-UT-011`のEI専用Portと`PPR-UT-013`のEI単独鮮度分類の旧実装試験は退役し、基準版Evidenceは保全する。正式な読取り・時間的出所全体の成立やRequirement変更を、この局所再編から主張しない。
 
-存続する活動ReaderのProject／Source／Cursor相関、破損・観測不能、未知状態、許可境界はCoordinatorが所有し、`execution-activity.contract.test.ts`とWorkbench／MCPの既存Consumer試験で維持する。EIの汎用データからTask成功を推定せず、上位Ownerが明示した最終診断だけをTask結果へ投影する。未完了・未解決記録を保護するGroup／集計の新義務は[QA-000012](../QA-000012/quality_definition.md#v022の記録モデルと限定検証--2026-11-11)で扱う。
+旧活動Readerは撤去した。現行のAI履歴の照会（一リポジトリ・続きの位置・絞り込み・破損と観測不能・許可境界）はCoordinatorが所有し、`execution-activity.contract.test.ts`（`coordinator:integration:runtime-activity`）とServerのAI履歴Reader接続試験で維持する。EIの汎用データからTask成功を推定せず、上位Ownerが明示した最終診断だけをTask結果へ投影する。未完了・未解決記録を保護するGroup／集計の新義務は[QA-000012](../QA-000012/quality_definition.md#v022の記録モデルと限定検証--2026-11-11)で扱う。
 
 ## 構造登録と実行結果の分離 — 2026-11-06
 
@@ -25,9 +25,9 @@ Quality ID: `QA-000004`
 状態: Canonical
 維持責任者: Qual-Lab
 
-### Coordinatorの入力境界と活動照会
+### CoordinatorのAI履歴の入力境界
 
-Architectureの[現在の活動契約](../../../06_Architecture/Details/coordinator/03_Task_Architecture.md#activity-read-contract)に従い、`PPR-UT-006`の入力境界と、`PPR-IT-012`の実履歴読取り・出所・継続位置を区別する。公開結果のProxy／Accessorを実行せず、観測不能を不存在へ畳まない。活動照会でTask・Objectiveの現在状態は読まない。履歴の正本・保存・保持期間はEIに残す。
+Architectureの[AI履歴の読取り契約](../../../06_Architecture/Details/coordinator/03_Task_Architecture.md#activity-read-contract)に従い、`PPR-UT-006`の入力境界と、`PPR-IT-012`の実履歴読取り・出所・継続位置を区別する。公開結果のProxy／Accessorを実行せず、観測不能を不存在へ畳まない。AI履歴の照会でTask・Objectiveの現在状態は読まない。旧活動照会は撤去した。履歴の正本・保存・保持期間はEIに残す。
 
 ### Workbench参照文書一覧の追加反証（PPR-IT-019）
 
@@ -132,7 +132,7 @@ Architectureの[現在の活動契約](../../../06_Architecture/Details/coordina
 
 | Local ID | Semantic Key |
 |---|---|
-| `PPR-UAT-008` | `orchestrator.execution-intelligence-read-model` |
+| `PPR-UAT-008` | `coordinator-task.execution-intelligence-read-model` |
 
 ### 活動履歴の観測条件
 

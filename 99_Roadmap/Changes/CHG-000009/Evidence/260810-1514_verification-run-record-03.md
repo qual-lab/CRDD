@@ -1,6 +1,6 @@
 # CHG-000009 固定後機械確認記録
 
-対象変更: [CHG-000009](../CHG-000009_Communication_and_Context_Dependency.md)
+対象変更: [旧参照][CHG-000009](../CHG-000009_Communication_and_Context_Dependency.md)
 
 ## 結論
 
@@ -52,7 +52,7 @@
 
 ## 完全結果
 
-- [Checker完全結果](CHG-000009_Checker_Run_c643335.json)
+- [旧参照][Checker完全結果](CHG-000009_Checker_Run_c643335.json)
 - 出力SHA-256: `EC4C9E686099411F92A8242DAB9CFD44F0E58B131023F93AC785C57139A78082`
 - 発見ファイル: 95件
 - Markdown: 72件中72件

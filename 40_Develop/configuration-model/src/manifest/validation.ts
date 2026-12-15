@@ -6,11 +6,7 @@
  */
 import type { RepositoryManifest } from "./types.ts";
 
-export const REPOSITORY_MANIFEST_SCHEMA =
-  "crdd/repository-manifest/v2" as const;
-
 const ID = /^[a-z0-9](?:[a-z0-9._-]{0,126}[a-z0-9])?$/u;
-const CAPABILITY = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
 
 /**
  * 記録をPlain Dataとして検証する。
@@ -64,40 +60,6 @@ function exactKeys(value: Readonly<Record<string, unknown>>, keys: string[]) {
 }
 
 /**
- * identifiersを決定する。
- *
- * @responsibility identifiersの導出に必要な入力、判定規則、返却結果の境界を所有する。
- * @trace ARCH-000011
- * @input value: unknown、pattern: RegExp
- * @returns readonly string[] | nullを返す。
- * @precondition 「value: unknown、pattern: RegExp」がidentifiersの入力契約を満たす。
- * @postcondition identifiersの責務を完了した結果だけを返す。
- * @effect N/A: identifiersは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: identifiersは独自の失敗分岐を所有しない。
- * @invariant identifiersは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: identifiersはProcess内の同一Subsystemで完結する。
- * @security N/A: identifiersはAuthority、秘密値または信頼判断を扱わない。
- * @concurrency N/A: identifiersは共有非同期状態を持たない同期処理である。
- */
-function identifiers(
-  value: unknown,
-  pattern: RegExp,
-): readonly string[] | null {
-  if (!Array.isArray(value)) return null;
-  const identifiers: string[] = [];
-  for (const item of value) {
-    if (
-      typeof item !== "string" ||
-      !pattern.test(item) ||
-      identifiers.includes(item)
-    )
-      return null;
-    identifiers.push(item);
-  }
-  return Object.freeze(identifiers);
-}
-
-/**
  * Repository Manifestを観測する。
  *
  * @responsibility Repository Manifestの観測対象、取得根拠、観測不能結果の境界を所有する。
@@ -107,7 +69,7 @@ function identifiers(
  * @precondition 「value: unknown」がinspectRepositoryManifestの入力契約を満たす。
  * @postcondition inspectRepositoryManifestの責務を完了した結果だけを返す。
  * @effect N/A: inspectRepositoryManifestは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure 必須項目が欠けている、または識別子・許容値が不正な入力はnullを返す。
+ * @failure 必須項目が欠けている、識別子が不正、または三つの識別以外の欄（撤去した表示名・能力・文脈・送信方針の欄を含む旧形式）を持つ入力はnullを返す。
  * @invariant inspectRepositoryManifestは入力から導いた結果以外の共有状態を変更しない。
  * @boundary N/A: inspectRepositoryManifestはProcess内の同一Subsystemで完結する。
  * @security N/A: inspectRepositoryManifestはAuthority、秘密値または信頼判断を扱わない。
@@ -119,43 +81,19 @@ export function inspectRepositoryManifest(
   const record = plainRecord(value);
   if (
     !record ||
-    !exactKeys(record, [
-      "capabilities",
-      "contextSurfaces",
-      "displayName",
-      "externalSendPolicy",
-      "projectId",
-      "repositoryId",
-      "repositoryRole",
-      "schema",
-    ]) ||
-    record.schema !== REPOSITORY_MANIFEST_SCHEMA ||
+    !exactKeys(record, ["projectId", "repositoryId", "repositoryRole"]) ||
     typeof record.projectId !== "string" ||
     !ID.test(record.projectId) ||
     typeof record.repositoryId !== "string" ||
     !ID.test(record.repositoryId) ||
     record.repositoryId === record.projectId ||
-    typeof record.displayName !== "string" ||
-    record.displayName.length < 1 ||
     typeof record.repositoryRole !== "string" ||
-    !ID.test(record.repositoryRole) ||
-    ![null, "config/external-send-policy.json"].includes(
-      record.externalSendPolicy as null | string,
-    )
+    !ID.test(record.repositoryRole)
   )
     return null;
-  const capabilities = identifiers(record.capabilities, CAPABILITY);
-  const contextSurfaces = identifiers(record.contextSurfaces, CAPABILITY);
-  if (!capabilities || !contextSurfaces) return null;
   return Object.freeze({
-    schema: REPOSITORY_MANIFEST_SCHEMA,
     projectId: record.projectId,
     repositoryId: record.repositoryId,
-    displayName: record.displayName,
     repositoryRole: record.repositoryRole,
-    capabilities,
-    contextSurfaces,
-    externalSendPolicy:
-      record.externalSendPolicy as RepositoryManifest["externalSendPolicy"],
   });
 }

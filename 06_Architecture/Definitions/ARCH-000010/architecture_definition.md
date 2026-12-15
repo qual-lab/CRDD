@@ -11,7 +11,7 @@ Toolのavailable／unavailable／unverified／blockedと、モデル構成のval
 
 | 区分 | 内容 |
 |---|---|
-| 状態Owner | Tool能力発見: Capability Registry。技術Model Catalog: AI Adapter。Repository別選択・保存: Domain Model／Coordinator |
+| 状態Owner | Tool能力発見: Capability Registry。技術Model Catalog: AI Adapter。Repository別設定の検査・保存: 構成モデル。実行時の選定: Coordinator |
 | 所有する責務 | Repositoryに適合するTool能力の発見、AIモデル構成の検証・選択理由 |
 | 所有しない責務 | Tool実行、Provider利用可能性の捏造、Repository Binding |
 | 主な外部境界 | Repository設定、Tool Package、Provider Preflight |
@@ -20,7 +20,7 @@ AI Adapterは同梱JSONの技術Model Catalog、明示モデル・推論設定�
 
 ## 2. UI観点の入力
 
-Repository別AI選択の閲覧・変更は[ARCH-000013](../ARCH-000013/architecture_definition.md)の現在管理認可へ接続する。技術CatalogはAI Adapter、Repository別設定はDomain Modelの保存APIをCoordinatorが使用する。資格・RoleはAccess Managementが判定する。旧Profile Store・共有Profile CRUDを再導入せず、設定変更からProvider実行・配布・CLI配置の許可を発行しない。
+Repository別AI選択の閲覧・変更は[ARCH-000013](../ARCH-000013/architecture_definition.md)の現在管理認可へ接続する。技術CatalogはAI Adapter、Repository別設定の検査・保存は構成モデルが所有し、Serverが構成モデルの保存APIを使用する。Coordinatorは構成モデルに依存せず、Serverが検査して渡した設定から選定する。資格・RoleはAccess Managementが判定する。旧Profile Store・共有Profile CRUDを再導入せず、設定変更からProvider実行・配布・CLI配置の許可を発行しない。
 
 | UI分析 | 守る利用者向けの約束 |
 |---|---|

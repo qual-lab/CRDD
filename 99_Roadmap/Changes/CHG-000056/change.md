@@ -81,7 +81,7 @@ Local Personal Profileは、永続的な`activate`／`disable`／`provision` Lif
 - [`28_Implementation.md`](<../../../28_Implementation.md>)
 - [`29_Verification.md`](<../../../29_Verification.md>)
 - `40_Develop/checker/crdd-check.contract.test.ts`（削除または旧Path）
-- [`40_Develop/coordinator/bin/coordinator.ts`](<../../../40_Develop/coordinator/bin/coordinator.ts>)
+- [旧参照][`40_Develop/coordinator/bin/coordinator.ts`](<../../../40_Develop/coordinator/bin/coordinator.ts>)
 - [旧参照][`40_Develop/coordinator/bin/launch.ts`](<../../../40_Develop/coordinator/bin/launch.ts>)
 - [`40_Develop/coordinator/package.json`](<../../../40_Develop/coordinator/package.json>)
 - `40_Develop/coordinator/runtime/project-runtime-design-traceability.json`（削除または旧Path）
@@ -168,7 +168,7 @@ Local Personal Profileは、永続的な`activate`／`disable`／`provision` Lif
 - `40_Develop/coordinator/tests/git-object-reader.contract.test.ts`（削除または旧Path）
 - `40_Develop/coordinator/tests/initial-enrollment-pure-core.contract.test.ts`（削除または旧Path）
 - `40_Develop/coordinator/tests/initial-enrollment-runtime-state.contract.test.ts`（削除または旧Path）
-- [`40_Develop/coordinator/tests/integration/cli-options.contract.test.ts`](<../../../40_Develop/coordinator/tests/integration/cli-options.contract.test.ts>)
+- [旧参照][`40_Develop/coordinator/tests/integration/cli-options.contract.test.ts`](<../../../40_Develop/coordinator/tests/integration/cli-options.contract.test.ts>)
 - `40_Develop/coordinator/tests/interaction-boundary-regression.contract.test.ts`（削除または旧Path）
 - `40_Develop/coordinator/tests/local-personal-authority-runtime.contract.test.ts`（削除または旧Path）
 - `40_Develop/coordinator/tests/native-bootstrap-build.contract.test.ts`（削除または旧Path）

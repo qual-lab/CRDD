@@ -1,6 +1,6 @@
 # CHG-000038 Claude Subscription OAuth Vertical Slice実行記録
 
-- 対象変更: [`CHG-000038`](../CHG-000038_Claude_Subscription_OAuth_Vertical_Slice.md)
+- 対象変更: [旧参照][`CHG-000038`](../CHG-000038_Claude_Subscription_OAuth_Vertical_Slice.md)
 - 記録種別: `fixed_image_provider_home_egress_and_oauth_bootstrap_verification`
 - 実行日: 2026-08-24（Asia/Tokyo）
 - 状態: 固定image、最小環境、専用Provider Home bind mount、限定Egress、Claude Max Subscription OAuth loginおよびbounded boolean fixed promptを確認。production Runtime Gate、Authority、CapabilityまたはReleaseの成立記録ではない。

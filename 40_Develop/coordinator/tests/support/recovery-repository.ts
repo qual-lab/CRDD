@@ -8,13 +8,17 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { registerHooks } from "node:module";
 import path from "node:path";
 import type { TestContext } from "node:test";
 import { waitForWorkTimer } from "@qual-lab/crdd-execution-model";
 import { types } from "node:util";
-import * as versionControl from "@qual-lab/crdd-version-control";
-import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
+import {
+  getTestRepository,
+  readTestRepositoryRevision,
+  resolveTestRepositoryRoot,
+  type TestRepository,
+} from "./git-repository.ts";
+import { createRepositoryTestDirectory } from "./repository-test-directory.ts";
 
 /** 自己生成済みのDirectoryへ合成Gitだけを配置する。 @trace PRL-IT-012 */
 export function writeRepositoryFixture(root: string) {
@@ -208,13 +212,13 @@ export function createHostNamespaceFixture(
     "-m",
     "fixture",
   );
-  const verified = versionControl.getRepository(directory.path);
+  const verified = getTestRepository(directory.path);
   assert.equal(verified.status, "completed");
   if (verified.status !== "completed")
     throw Error("fixture_repository_invalid");
   return {
     root: directory.path,
-    parent: path.join(directory.path, ".crdd", "coordinator"),
+    parent: path.join(directory.path, ".crdd-tmp", "tmp"),
     input: {
       root: verified.capability,
       purpose: "isolation_probe" as const,
@@ -270,10 +274,10 @@ export function prepareFixtureRecovery(input: unknown) {
   const days = value(input, "historyRetentionDays");
   const capability = (
     days === undefined ? input : value(input, "root")
-  ) as versionControl.Repository;
-  const directory = versionControl.resolveVerifiedRepositoryRoot(capability);
+  ) as TestRepository;
+  const directory = resolveTestRepositoryRoot(capability);
   if (!directory) return null;
-  const initial = versionControl.readRepositoryRevision(capability);
+  const initial = readTestRepositoryRevision(capability);
   if (!initial) return null;
   const retain = value(input, "revalidate");
   return {
@@ -281,7 +285,7 @@ export function prepareFixtureRecovery(input: unknown) {
     root: { directory },
     historyRetentionDays: typeof days === "number" ? days : null,
     revalidate(expected?: number) {
-      const fresh = versionControl.readRepositoryRevision(capability);
+      const fresh = readTestRepositoryRevision(capability);
       return (
         (expected === undefined ||
           (typeof retain === "function" && retain(expected) === true)) &&
@@ -294,44 +298,4 @@ export function prepareFixtureRecovery(input: unknown) {
       );
     },
   };
-}
-
-/**
- * 所有領域作成の失敗を、試験だけの実Moduleとその分類器へ登録する。
- * @responsibility 本番のエラー記録を変更せず、Taskの所有領域の失敗分類を検証する。
- * @trace PRL-UT-014
- * @boundary 試験用URLの実Moduleだけを置換する。
- */
-export async function loadOperationFailureFixture() {
-  type OperationModule = typeof import("../../src/lifecycle/host.ts");
-  type DirectoryFailure = NonNullable<
-    ReturnType<
-      OperationModule["classifyOwnedOperationDirectoryCreationFailure"]
-    >
-  >;
-  const operationUrl = new URL(
-    "../../src/lifecycle/host.ts?directory-failure-fixture",
-    import.meta.url,
-  );
-  const hook = registerHooks({
-    load(url, context, nextLoad) {
-      if (url !== operationUrl.href) return nextLoad(url, context);
-      return {
-        shortCircuit: true,
-        format: "module-typescript",
-        source: `${fs.readFileSync(operationUrl, "utf8")}\nexport { throwOwnedOperationDirectoryCreationFailure };`,
-      };
-    },
-  });
-  try {
-    const operation = (await import(operationUrl.href)) as OperationModule & {
-      throwOwnedOperationDirectoryCreationFailure(
-        cause: unknown,
-        details: DirectoryFailure,
-      ): never;
-    };
-    return { operation };
-  } finally {
-    hook.deregister();
-  }
 }

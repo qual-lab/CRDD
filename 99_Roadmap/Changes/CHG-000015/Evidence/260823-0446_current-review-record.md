@@ -2,7 +2,7 @@
 
 ## 現在状態
 
-- 変更トレース: [`CHG-000035`](../CHG-000035_Native_Provision_Bootstrap_Dependency_Reduction.md)
+- 変更トレース: [旧参照][`CHG-000035`](../CHG-000035_Native_Provision_Bootstrap_Dependency_Reduction.md)
 - 固定本文の状態: `In Review`（固定時点の履歴）
 - 現在の処置: 限定implementation scopeの独立確認完了。Operational one-shotとRelease準備は未完了
 - 対象version: `v0.18.0 Candidate`
@@ -20,8 +20,8 @@
 - 現行記録Root Tree OID: `c425d1f17a0d60014e676a38083575968b9b4e89`
 - 実装Commit OID: `f678428cc2b1e96756fb1df356dcd86e65510339`
 - 実装Root Tree OID: `a226fc65c334548ca811bf6420a9e50cea5cac4a`
-- 実装検証: [`CHG-000035_Verification_Run_Record_f678428.md`](CHG-000035_Verification_Run_Record_f678428.md)
-- 旧Node.js 22記録: [`CHG-000035_Verification_Run_Record_1d7bac2.md`](CHG-000035_Verification_Run_Record_1d7bac2.md)（`Superseded`、現在判定へ不使用）
+- 実装検証: [旧参照][`CHG-000035_Verification_Run_Record_f678428.md`](CHG-000035_Verification_Run_Record_f678428.md)
+- 旧Node.js 22記録: [旧参照][`CHG-000035_Verification_Run_Record_1d7bac2.md`](CHG-000035_Verification_Run_Record_1d7bac2.md)（`Superseded`、現在判定へ不使用）
 
 ## 共通機械確認と試験
 

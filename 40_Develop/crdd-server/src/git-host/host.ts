@@ -238,52 +238,27 @@ export function createGitHostRuntime({
 
 export type ReadGitHost = (host: string) => GitHostRuntime | undefined;
 
-/** 対話資格の読取り、実行監視参照、明示失効を分離する。 */
+/** 対話資格の読取りと明示失効を所有する。試行の実行許可には使わない。 */
 export interface GitHostConnections {
   readonly save: (
     binding: AccountBinding,
     linked: ApprovedGitHostConnection,
     collectBrowserReferences?: () => ReadonlySet<string>,
+    confirmReference?: (
+      reserve: (reference: string) => boolean,
+    ) => string | null,
   ) => string | null;
   readonly read: (reference: string, binding: AccountBinding) => string | null;
-  readonly readAccountId: (
-    reference: string,
-    binding: AccountBinding,
-  ) => string | null;
   readonly readCommitIdentity: (
     reference: string,
     binding: AccountBinding,
   ) => GitHostCommitIdentity | null;
-  readonly open: (
-    reference: string,
-    binding: AccountBinding,
-  ) => {
-    accountId: string;
-    revocationSignal: AbortSignal;
-    close: () => void;
-  } | null;
   readonly signOut: (userId: string) => Promise<boolean>;
   readonly disconnect: (
     reference: string,
     binding: AccountBinding,
   ) => Promise<GitHostDisconnect>;
   readonly close: () => void;
-}
-
-/** 対話用トークンではなく、元のGitアカウントと提供元の実行監視だけを結ぶ。 */
-export function openGitHostExecutionAccess(
-  gitHost:
-    | Readonly<{
-        links: GitHostConnections;
-        observePermission?: GitHostMonitor;
-      }>
-    | undefined,
-  reference: string,
-  binding: AccountBinding,
-) {
-  if (!gitHost?.observePermission) return null;
-  const link = gitHost.links.open(reference, binding);
-  return link && { ...link, observePermission: gitHost.observePermission };
 }
 
 /** 同じ本人とGitホストアカウントの参照を保ち、対話用資格だけを更新する。 @trace ARCH-000012 */
@@ -297,8 +272,6 @@ export function createGitHostConnections(
     commitIdentity: GitHostCommitIdentity | null;
     expiresAt: number;
     timer: NodeJS.Timeout | undefined;
-    observers: number;
-    revocation: AbortController;
   };
   const links = new Map<string, Link>();
   const revocations = new Map<string, Promise<boolean>>();
@@ -315,10 +288,9 @@ export function createGitHostConnections(
     link.timer = undefined;
     link.accessToken = null;
   };
-  const remove = (reference: string, link: Link, revoke: boolean) => {
+  const remove = (reference: string, link: Link) => {
     links.delete(reference);
     clearCredential(link);
-    if (revoke) link.revocation.abort();
   };
   const revoke = (token: string | null): Promise<boolean> => {
     if (token === null) return Promise.resolve(true);
@@ -345,6 +317,9 @@ export function createGitHostConnections(
       binding: AccountBinding,
       linked: ApprovedGitHostConnection,
       collectBrowserReferences: () => ReadonlySet<string> = () => new Set(),
+      confirmReference?: (
+        reserve: (reference: string) => boolean,
+      ) => string | null,
     ) {
       const { accountId, accessToken, expiresAt } = linked;
       const remaining = expiresAt - Date.now();
@@ -361,8 +336,7 @@ export function createGitHostConnections(
         ([, link]) =>
           sameBinding(link, binding) && link.accountId === accountId,
       );
-      const reference = existing?.[0] ?? randomUUID();
-      if (!existing && links.has(reference)) return null;
+      let victim: [string, Link] | undefined;
       if (!existing) {
         const userFull =
           [...links.values()].filter((link) => link.userId === binding.userId)
@@ -370,17 +344,39 @@ export function createGitHostConnections(
         if (userFull || links.size >= maximumLinks) {
           const browserReferences = collectBrowserReferences();
           const grantReferences = collectGrantReferences();
-          const victim = [...links].find(
+          victim = [...links].find(
             ([id, link]) =>
               (!userFull || link.userId === binding.userId) &&
-              link.observers === 0 &&
               !browserReferences.has(id) &&
               !grantReferences.has(id),
           );
           if (!victim) return null;
-          remove(...victim, false);
         }
       }
+      let reserved: string | undefined;
+      const reserve = (reference: string) => {
+        if (
+          !reference ||
+          expiresAt <= Date.now() ||
+          revocations.has(accessToken) ||
+          (links.has(reference) && existing?.[0] !== reference) ||
+          (existing && existing[0] !== reference)
+        )
+          return false;
+        reserved = reference;
+        return true;
+      };
+      // 現在の参照と容量を確認してから同期保存へ進み、確認した参照以外を採用しない。
+      // 保存できなければ既存の対話資格も候補の追出しも処置しない。
+      const reference = confirmReference
+        ? confirmReference(reserve)
+        : (existing?.[0] ?? randomUUID());
+      if (
+        !reference ||
+        (confirmReference ? reserved !== reference : !reserve(reference))
+      )
+        return null;
+      if (victim) remove(...victim);
       const link: Link = existing?.[1] ?? {
         ...binding,
         accountId,
@@ -388,14 +384,15 @@ export function createGitHostConnections(
         commitIdentity: null,
         expiresAt,
         timer: undefined,
-        observers: 0,
-        revocation: new AbortController(),
       };
       clearCredential(link);
       link.accessToken = accessToken;
       link.commitIdentity = linked.commitIdentity ?? null;
       link.expiresAt = expiresAt;
-      link.timer = setTimeout(() => clearCredential(link), remaining).unref();
+      link.timer = setTimeout(
+        () => clearCredential(link),
+        Math.max(1, expiresAt - Date.now()),
+      ).unref();
       // 容量を超えたときだけ、更新の古い未参照記録から整理する。
       links.delete(reference);
       links.set(reference, link);
@@ -404,34 +401,15 @@ export function createGitHostConnections(
     read(reference: string, binding: AccountBinding) {
       return lookup(reference, binding)?.accessToken ?? null;
     },
-    readAccountId(reference: string, binding: AccountBinding) {
-      return lookup(reference, binding)?.accountId ?? null;
-    },
     readCommitIdentity(reference: string, binding: AccountBinding) {
       return lookup(reference, binding)?.commitIdentity ?? null;
-    },
-    open(reference: string, binding: AccountBinding) {
-      const link = lookup(reference, binding);
-      if (!link) return null;
-      link.observers++;
-      let closed = false;
-      return {
-        accountId: link.accountId,
-        revocationSignal: link.revocation.signal,
-        close() {
-          if (closed) return;
-          closed = true;
-          link.observers--;
-        },
-      };
     },
     async signOut(userId: string) {
       const tokens = new Set<string>();
       for (const [reference, link] of links)
         if (link.userId === userId) {
           if (link.accessToken !== null) tokens.add(link.accessToken);
-          if (link.observers > 0) clearCredential(link);
-          else remove(reference, link, false);
+          remove(reference, link);
         }
       const pending = [...disconnections.values()]
         .filter(({ binding }) => binding.userId === userId)
@@ -469,11 +447,11 @@ export function createGitHostConnections(
         )
         .finally(() => disconnections.delete(reference));
       disconnections.set(reference, { binding, result });
-      remove(reference, link, true);
+      remove(reference, link);
       return result;
     },
     close() {
-      for (const [reference, link] of links) remove(reference, link, true);
+      for (const [reference, link] of links) remove(reference, link);
     },
   });
 }

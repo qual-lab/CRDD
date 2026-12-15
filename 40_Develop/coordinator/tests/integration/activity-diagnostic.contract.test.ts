@@ -43,7 +43,7 @@ class ControlledDiagnosticStream extends Writable {
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary PRL-IT-005=Direct Boundary: orchestrator Test Source→対象契約
+ * @boundary PRL-IT-005=Direct Boundary: coordinator Test Source→対象契約
  */
 test("活動診断を直列化しcallback成功だけを成功として扱う", async () => {
   const stream = new ControlledDiagnosticStream({ highWaterMark: 1 });
@@ -109,7 +109,7 @@ test("活動診断は出力名を固定し、Reporterの終了を分離する", 
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary PRL-IT-005=Direct Boundary: orchestrator Test Source→対象契約
+ * @boundary PRL-IT-005=Direct Boundary: coordinator Test Source→対象契約
  */
 test("活動診断の各終端を区別し失敗後の書込みを停止する", async (t) => {
   const cases = [
@@ -163,7 +163,7 @@ test("活動診断の各終端を区別し失敗後の書込みを停止する",
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary PRL-IT-005=Direct Boundary: orchestrator Test Source→対象契約
+ * @boundary PRL-IT-005=Direct Boundary: coordinator Test Source→対象契約
  */
 test("活動診断timeout後の遅延callbackとerrorを二重完了にしない", async () => {
   const stream = new ControlledDiagnosticStream();
@@ -189,7 +189,7 @@ test("活動診断timeout後の遅延callbackとerrorを二重完了にしない
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary PRL-IT-005=Direct Boundary: orchestrator Test Source→対象契約
+ * @boundary PRL-IT-005=Direct Boundary: coordinator Test Source→対象契約
  */
 test("活動診断の同期throwと明示disposeを閉じた結果へ変換する", async () => {
   class ThrowingDiagnosticStream extends Writable {

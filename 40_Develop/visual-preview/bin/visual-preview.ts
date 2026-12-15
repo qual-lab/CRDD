@@ -9,7 +9,7 @@ import { runVisualPreviewCommand } from "../src/cli/command.ts";
 void runVisualPreviewCommand().catch((error: unknown) => {
   process.stderr.write(
     `${JSON.stringify({
-      contract: "crdd/visual-preview/v1",
+      contract: "crdd/visual-preview",
       status: "blocked",
       reason: error instanceof Error ? error.message : "visual_preview_failed",
     })}\n`,

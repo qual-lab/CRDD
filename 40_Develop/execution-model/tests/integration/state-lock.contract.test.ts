@@ -14,19 +14,13 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { acquireWorkPreparationLock } from "../../src/store/lock.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 function fixture(t: TestContext) {
-  const parent = fileURLToPath(
-    new URL("../../../../.crdd/tests/", import.meta.url),
-  );
-  fs.mkdirSync(parent, { recursive: true });
-  const root = fs.mkdtempSync(path.join(parent, "current-state-wx-"));
-  t.after(() => {
-    assert.equal(fs.realpathSync.native(root), root);
-    assert.equal(path.dirname(root), path.resolve(parent));
-    fs.rmSync(root, { recursive: true });
-    assert.equal(fs.existsSync(root), false);
-  });
+  // 試験領域は実体を確かめた`.crdd-tmp/tests`の直下にだけ作り、同じ実体だけを片付ける。
+  const area = createRepositoryTestDirectory("current-state-wx-");
+  const root = area.path;
+  t.after(area.cleanup);
   return { root, hash: randomBytes(32).toString("hex") };
 }
 
@@ -63,7 +57,7 @@ test("同じCurrentStateだけが競合し、通常解放後は新世代で取�
   assert.equal(next.lock.release(), true);
 });
 
-test("CurrentState Owner強制終了後も残存で拒否し、停止下のexact処置後だけ再入場する", {
+test("Host Process: CurrentState Owner強制終了後も残存で拒否し、停止下のexact処置後だけ再入場する", {
   timeout: 15000,
 }, async (t) => {
   const { root, hash } = fixture(t);

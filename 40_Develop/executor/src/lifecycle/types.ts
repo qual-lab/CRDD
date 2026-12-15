@@ -33,7 +33,7 @@ import type { ATTEMPT_COMPLETION_REASONS, PURPOSES } from "./attempt.ts";
  * @security 許可・対象の実体検査を型定義で代替しない。
  * @compatibility 旧用途別公開名から共通名へ移行し、保存Schemaは変更しない。
  */
-export type ExecutionKind = "attempt" | "authentication" | "isolation_probe";
+type ExecutionKind = "attempt" | "authentication" | "isolation_probe";
 
 /**
  * 構成要求も既存Ownerの型を再利用し、用途との相関だけを共通化する。
@@ -64,7 +64,7 @@ interface ExecutorRequests {
  * @security 許可・対象の実体検査を型定義で代替しない。
  * @compatibility 旧用途別公開名から共通名へ移行し、保存Schemaは変更しない。
  */
-export type ProjectionKind = "attempt" | "authentication";
+type ProjectionKind = "attempt" | "authentication";
 
 /**
  * 実在する記録投影を用途別に選択する公開契約。
@@ -202,7 +202,7 @@ export type StartResult<K extends ExecutionKind = ExecutionKind> =
  * @security 許可・対象の実体検査を型定義で代替しない。
  * @compatibility 旧用途別公開名から共通名へ移行し、保存Schemaは変更しない。
  */
-export interface ExecutorLifecycle<K extends ExecutionKind> {
+interface ExecutorLifecycle<K extends ExecutionKind> {
   readonly kind: K;
   start(input: StartInput<K>): StartResult<K>;
   cancel(...args: CancelArguments<K>): Promise<CancelResult>;
@@ -263,10 +263,7 @@ export interface LifecycleControl {
  * @security 生出力や新しい権限を追加しない。
  * @compatibility 同期例外と非同期Rejectを捕捉し、待機しない。
  */
-export interface CompletionCallbacks<
-  TResult,
-  TObservation extends unknown[] = [],
-> {
+interface CompletionCallbacks<TResult, TObservation extends unknown[] = []> {
   onCompleted?(
     result: TResult,
     ...observation: TObservation
@@ -364,7 +361,7 @@ export interface AttemptCallbacks
 }
 
 /**
- * docker-process-controllerで使用するExecution 記録の値契約を定義する。
+ * Executorが試行の技術処理を記録するときの値契約を定義する。
  *
  * @responsibility Execution 記録のProperty、Identity、状態制約を型境界として所有する。
  * @trace ARCH-000008
@@ -385,7 +382,7 @@ export type ExecutionRecord = {
 };
 
 /**
- * docker-process-controllerで使用するRuntime 状態の値契約を定義する。
+ * Executorが保持する試行の技術実行状態を定義する。
  *
  * @responsibility Runtime 状態のProperty、Identity、状態制約を型境界として所有する。
  * @trace ARCH-000008
@@ -417,13 +414,13 @@ export type AttemptReference = Readonly<{
   recoveryCapability: object;
 }>;
 
-/** Reviewerの作業領域で、空の同型Mountに置き換える相対Path。 */
+/** Reviewerの作業領域で覆う相対Path。フォルダは空tmpfs、ファイルは空ファイルで覆う。 */
 type ReviewerWorkspaceMask = Readonly<{
   relativePath: string;
   kind: "file" | "directory";
 }>;
 
-/** 上位で確認した子作業ツリー。固定された親と管理領域からMount元を導く。 */
+/** 上位で確認した子作業ツリー。固定された親から子と、その`.git`の覆いを導く。 */
 export type WorkspaceSubmoduleMount = Readonly<{
   relativePath: string;
   gitKind: "file" | "directory";
@@ -442,19 +439,17 @@ export type AttemptRequest = Readonly<{
     provider: string;
     workspaceSourcePath: string;
     reviewerMasks?: readonly ReviewerWorkspaceMask[];
+    /** ファイルの覆いに使う空ファイル。フォルダの覆いは空tmpfsでHost実体を持たない。 */
+    reviewerFileMaskSourcePath?: string;
     workspaceSubmodules?: readonly WorkspaceSubmoduleMount[];
     temporarySourcePath: string;
-    workspaceProtection?: Readonly<{
-      gitSourcePath: string;
-      internalSourcePath: string;
-    }>;
+    workspaceProtection?: Readonly<{ gitKind: "file" | "directory" }>;
     providerHomeSourcePath: string;
     providerHomeIdentityHash: string;
     stableLogicalHomeBindingHash: string;
   }>;
 }> &
   (
-    | Readonly<{ purpose: "probe" }>
     | Readonly<{
         purpose: "task";
         input: string;
@@ -491,11 +486,10 @@ export type AttemptPlan = AttemptRecordProjection &
     providerInput: string | null;
     workspaceSourcePath: string | null;
     reviewerMasks?: readonly ReviewerWorkspaceMask[];
+    /** ファイルの覆いに使う空ファイル。フォルダの覆いは空tmpfsでHost実体を持たない。 */
+    reviewerFileMaskSourcePath?: string;
     workspaceSubmodules?: readonly WorkspaceSubmoduleMount[];
-    workspaceProtection?: Readonly<{
-      gitSourcePath: string;
-      internalSourcePath: string;
-    }>;
+    workspaceProtection?: Readonly<{ gitKind: "file" | "directory" }>;
     isolationRequest: IsolationRequest;
     providerPlan: ExecutionPlan;
   }>;
@@ -556,7 +550,7 @@ export type AttemptDiagnosticNotice =
     }>;
 
 /**
- * docker-process-controllerで使用するProvider Process Started Noticeの値契約を定義する。
+ * Executorから上位へ渡すProvider接続プロセスの開始通知を定義する。
  *
  * @responsibility Provider Process Started NoticeのProperty、Identity、状態制約を型境界として所有する。
  * @trace ARCH-000008
@@ -575,7 +569,7 @@ export type ProcessStartedNotice = Readonly<{
 
 /**
  * 用途別内容を同じ試行結果へ載せる。
- * @responsibility Task・Advice・Probeの検査済み内容を型付きで返す。
+ * @responsibility Task・Adviceの検査済み内容を型付きで返す。
  * @trace ARCH-000015
  * @shape 用途ごとの既存結果形のunion。
  * @invariant 内容と技術終了・回収状態を同一視しない。
@@ -583,10 +577,7 @@ export type ProcessStartedNotice = Readonly<{
  * @security 生Envelope・所見本文を追加しない。
  * @compatibility 内容fieldを用途間で無理に共通化しない。
  */
-export type AttemptContent =
-  | TaskResult
-  | AdviceResult
-  | NonNullable<ExecutionResult<"probe">["normalizedResult"]>;
+export type AttemptContent = TaskResult | AdviceResult;
 
 /**
  * 開始成功・拒否ごとに必要な組立て入力を表す。
@@ -645,6 +636,7 @@ export type CompletionResultInput = Readonly<{
   reviewFindings?: readonly TaskReviewFinding[] | null;
   providerExecutionObservation?: AttemptCompletionResult["providerExecutionObservation"];
   providerTurnObservation?: AttemptCompletionResult["providerTurnObservation"];
+  providerUsageObservation?: AttemptCompletionResult["providerUsageObservation"];
   subscriptionAuthConfirmed: boolean;
 }>;
 
@@ -673,7 +665,7 @@ export type AttemptCancelInput = Readonly<{
  * @security 元Control・management・Home解放条件を維持する。
  * @compatibility 用途固有の必要な操作だけを追加する。
  */
-export interface AttemptExecutor extends ExecutorLifecycle<"attempt"> {
+interface AttemptExecutor extends ExecutorLifecycle<"attempt"> {
   readonly recordProjection: AttemptRecordProjection;
   abandon(
     input: Readonly<{
@@ -710,7 +702,7 @@ export type AttemptStartResult = Readonly<
     (
       | {
           status: "started";
-          reason: "docker_process_controller_started";
+          reason: "executor_attempt_started";
           controlCapability: object;
           completion: Promise<AttemptCompletionResult>;
           operationId: string;
@@ -744,7 +736,7 @@ export type AttemptCompletionResult = Readonly<{
   resourceSnapshot: ResourceSnapshot | null;
   kind: "attempt";
   status: "completed" | "blocked" | "cancelled";
-  reason: AttemptResultReason | "docker_process_controller_cleanup_unconfirmed";
+  reason: AttemptResultReason | "executor_attempt_cleanup_unconfirmed";
   operationId: string;
   recoveryId: string | null;
   manualRecoveryRequired: boolean;
@@ -763,6 +755,10 @@ export type AttemptCompletionResult = Readonly<{
     ExecutionResult<"task">["providerExecutionObservation"]
   > | null;
   providerTurnObservation: Readonly<Record<string, unknown>> | null;
+  /** Providerが報告した使用量。読めた項目だけを持ち、無ければnull。清掃確認後だけ返す。 */
+  providerUsageObservation: NonNullable<
+    ExecutionResult<"task">["providerUsageObservation"]
+  > | null;
   reviewFindings: readonly TaskReviewFinding[] | null;
   subscriptionAuthConfirmed: boolean;
   rawOutputReported: false;
@@ -795,13 +791,13 @@ export type AttemptTerminalObservation = Readonly<{
 }>;
 
 /**
- * Docker Process Controllerの最終理由を表す。
+ * Executorが返す試行の最終理由を表す。
  *
  * @responsibility 公開失敗理由と完了・取消理由の閉じた型境界を所有する。
  * @trace ARCH-000008
  * @shape 固定公開理由へ完了と取消の二状態を加えた文字列unionである。
  * @invariant 未知理由またはProvider生出力を含まない。
- * @boundary Docker Process Controller内部結果から最終公開結果への境界。
+ * @boundary Executorの内部結果と公開完了結果の境界。
  * @security 固定理由だけを公開する。
  * @compatibility 利用側は宣言済みの最終理由だけへ依存する。
  */
@@ -817,7 +813,7 @@ export type AttemptResultReason =
  * @trace ARCH-000008
  * @shape 固定用途、段階、理由、例外分類と三つの観測値。
  * @invariant Handle取得をDocker受理、応答を記録成功と同一視しない。
- * @boundary Controllerから受動診断の利用側への搬送。
+ * @boundary Executorから受動診断の利用側への搬送。
  * @security 自由文、Path、argv、Provider出力や秘密値を含めない。
  * @compatibility 診断は実行・清掃・Recoveryの判定を変更しない。
  */
@@ -854,28 +850,18 @@ export type PrimaryFailureDiagnostic = Readonly<{
 }>;
 
 /**
- * Docker Process Controllerが公開できる完了理由を表す。
+ * Executorが公開できる試行の完了理由を表す。
  *
  * @responsibility 清掃後に上位へ公開できる固定理由の型境界を所有する。
  * @trace ARCH-000008
  * @shape 固定Registry要素だけからなる文字列unionである。
  * @invariant Provider生出力や未登録理由を含まない。
- * @boundary Docker Process Controller結果から上位Coordinator結果への投影境界。
+ * @boundary Executorの結果から上位Coordinatorの結果への投影境界。
  * @security 固定語彙だけを許可し、秘密値や自由文を搬送しない。
  * @compatibility 利用側は公開Registryに含まれる理由だけへ依存する。
  */
 export type AttemptFailureReason = (typeof ATTEMPT_COMPLETION_REASONS)[number];
 
-/**
- * 上位が選定した一つの技術資源集合の回収対象。
- * @responsibility 保存Schemaを持たず、既存技術投影と取消Signalだけを借用する。
- * @trace ARCH-000008
- * @shape resource_set種別、元ID、技術投影、Receipt、config領域と取消Signal。
- * @invariant IDだけで処置を許可せず、明示取消後は新しい処置を開始しない。
- * @boundary 上位で選定済みの対象とExecutor資源API。
- * @security 生の削除Path・権限発行・保存操作を公開しない。
- * @compatibility kindはAPI内の分岐だけで、保存Schemaへ加えない。
- */
 /**
  * 元実行から保存へ搬送する非秘密の技術構成。
  * @responsibility 元技術資源の値と観測条件を所有し、上位の保存・採用判断を持たない。
@@ -896,7 +882,7 @@ export type AttemptRecordProjection = Readonly<{
   providerImageDigest: string;
   proxyImageDigest: string;
   subscriptionOffering: "chatgpt_subscription_oauth" | "claude_max";
-  operationMode: "boolean_probe" | "isolated_task" | "workbench_advice";
+  operationMode: "isolated_task" | "workbench_advice";
   workspaceMountMode: "read_write" | "read_only" | null;
 }>;
 
@@ -908,7 +894,7 @@ export type AttemptRecordProjection = Readonly<{
  */
 export type DockerIsolationRuntimeOptions = Readonly<{
   settings: IsolationSettings;
-  paths: Readonly<{ tmp: string; management: string }>;
+  paths: Readonly<{ tmp: string }>;
 }>;
 
 /**
@@ -948,10 +934,7 @@ export type DockerIsolationCommandInput = Readonly<{
   workspace: Readonly<{
     sourcePath: string;
     readOnly: boolean;
-    protection?: Readonly<{
-      gitSourcePath: string;
-      internalSourcePath: string;
-    }>;
+    protection?: Readonly<{ gitKind: "file" | "directory" }>;
   }> | null;
   authentication: Readonly<{
     argv: readonly string[];
@@ -973,29 +956,9 @@ export type DockerIsolationCommandInput = Readonly<{
   }>;
 }>;
 
-/**
- * 元技術構成から得た回収順と構成候補。
- * @responsibility 元技術資源の値と観測条件を所有し、上位の保存・採用判断を持たない。
- * @trace ARCH-000008
- * @shape 五つの作成purposeと同用途の技術期待値列。
- * @invariant 元実IDはReceiptから結合し、期待値だけで資源存在や処置許可を示さない。
- * @boundary 通常Session／再入場とDI共通回収。
- * @security 任意コマンド・保存API・上位Ownerを搬送しない。
- * @compatibility 既存の資源値・通知同期性・保存Schemaを維持する。
- */
 /** 単一Attemptが発行する固定技術操作の識別子。 */
 export type AttemptCommandPurpose = (typeof PURPOSES)[number];
 
-/**
- * 認証の技術構成入力。
- * @responsibility 選択済みHomeと固定用途をExecutorへ渡す。
- * @trace ARCH-000010
- * @shape Provider、status/login、Home、安定suffixとlogin時の短命Proxy token。
- * @invariant Repository・Workspace・任意CLIを受け取らない。
- * @boundary 上位の許可・選定と固定認証構成。
- * @security Providerの認証値を読み取らず、Proxy tokenを通知しない。
- * @compatibility 固定Imageと既存認証条件を維持する。
- */
 /**
  * 認証の同期必須通知と受動完了通知を定義する。
  * @responsibility 用途に実在する通知引数と完了条件だけを所有する。
@@ -1031,9 +994,8 @@ export type AuthenticationRequest = Readonly<{
   proxyToken: string | null;
 }>;
 
-/** 上位が排他を保持し、start前に実体を用意する借用管理領域。 */
+/** 上位が起動時に確定した隔離設定。 */
 export type AuthenticationOptions = Readonly<{
-  managementDirectory: string;
   settings: IsolationSettings;
 }>;
 
@@ -1072,7 +1034,7 @@ export type AuthenticationResult = Readonly<{
 }>;
 
 /** 認証の明示取消。必要な保存は上位が通知先で完了する。 */
-export type AuthenticationStartContext = Readonly<{
+type AuthenticationStartContext = Readonly<{
   signal?: AbortSignal;
 }>;
 
@@ -1096,7 +1058,7 @@ export type AuthenticationCompletionResult = AuthenticationResult &
  * @security 保存・Home解放・Task完了の成立を含めない。
  * @compatibility 既存の資源値・通知同期性・保存Schemaを維持する。
  */
-export interface DockerAuthenticationCleanupCallbacks {
+interface DockerAuthenticationCleanupCallbacks {
   onCommandSubmitting?(
     purpose: string,
     resources: ResourcePreparation,
@@ -1105,24 +1067,13 @@ export interface DockerAuthenticationCleanupCallbacks {
   onCommandCompleted?(): void;
 }
 
-/**
- * 認証で作成した資源の順序・名前と受領済み実ID。
- * @responsibility 元技術資源の値と観測条件を所有し、上位の保存・採用判断を持たない。
- * @trace ARCH-000008
- * @shape container／network、固定名、64桁実ID又はnullの不変列。
- * @invariant 元計画と順序・種類・名前を照合し、ID欠測を削除許可にしない。
- * @boundary 認証実行と同じDI通常／単独回収。
- * @security accessor・Proxy・別資源のID混入を拒否する。
- * @compatibility 既存の資源値・通知同期性・保存Schemaを維持する。
- */
 /** 固定合成診断の選択。製品Requestに任意payloadを追加しない。 */
 export type IsolationProbeProfile =
   | "normal"
   | "timeout"
   | "output_limit"
   | "invalid_output"
-  | "nonzero_exit"
-  | "cancellation";
+  | "nonzero_exit";
 
 /** 生出力を含まない固定合成診断の評価。技術回収・Host清掃と分離する。 */
 export type IsolationProbeFacts = Readonly<{
@@ -1138,16 +1089,6 @@ export type IsolationProbeFacts = Readonly<{
 }>;
 
 /**
- * 固定合成Probeの相関。Provider・Model・任意Scriptを指定しない。
- * @responsibility 合成診断とProviderへ送信するProbeの要求を分離する。
- * @trace ARCH-000008
- * @shape 固定kindとUUID v4のProbe ID。
- * @invariant IDは対象識別であり実行許可ではない。
- * @boundary 上位の診断選択とExecutor。
- * @security 任意Script・Image・Credentialを受け取らない。
- * @compatibility 通常AttemptRequestの形式は変えない。
- */
-/**
  * 固定Probeの同期必須通知と受動完了通知を定義する。
  * @responsibility 用途に実在する通知引数と完了条件だけを所有する。
  * @trace ARCH-000008
@@ -1157,7 +1098,7 @@ export type IsolationProbeFacts = Readonly<{
  * @security Credential・生出力を通知へ追加しない。
  * @compatibility 必須通知の既存同期性と任意完了通知の非待機を維持する。
  */
-export interface IsolationProbeCallbacks
+interface IsolationProbeCallbacks
   extends CompletionCallbacks<IsolationProbeResult> {
   onCommandSubmitting?(
     purpose: string,
@@ -1179,20 +1120,17 @@ export type IsolationProbeRequest = Readonly<{
  * 上位が利用許可を確認した、同じ操作の固定所在。
  * @responsibility 通知と不変の構成値を分ける。
  * @trace ARCH-000008
- * @shape managementと三Mountの固定所在。
+ * @shape 一時領域の固定所在。
  * @invariant 後発変更を新しい許可として採用しない。
  * @boundary Host所有確認と技術操作。
  * @security 保存Writer・Root権限・認証値を含めない。
- * @compatibility 既存Hostの四所在と実体確認を利用する。
+ * @compatibility 書込み確認は一時領域だけに行う。
  */
 export type IsolationProbeMounts = Readonly<{
-  management: string;
-  workspace: string;
-  providerHome: string;
   tmp: string;
 }>;
 
-/** 上位が利用許可を確認した固定四所在。 */
+/** 上位が利用許可を確認した一時領域の所在。 */
 export type IsolationProbeOptions = Readonly<{
   settings: IsolationSettings;
   mounts: IsolationProbeMounts;

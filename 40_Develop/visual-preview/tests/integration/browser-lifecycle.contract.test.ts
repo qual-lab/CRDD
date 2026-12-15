@@ -9,7 +9,7 @@
  * @boundary ERB-IT-020=Direct Boundary: localhost Listener／Owned Child Process→Visual Browser lifecycle観測結果
  */
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { ChildProcess, spawn } from "node:child_process";
 import { createServer } from "node:net";
 import test from "node:test";
 
@@ -272,6 +272,42 @@ test("親終了後に残る所有子Processを限定Fallbackで回収する", as
   } finally {
     if (owner.exitCode === null) await stopOwnedBrowser(owner);
   }
+});
+
+/**
+ * 起点PIDを取得できない場合は、親の終了値だけで所有Treeの終了を確定しない。
+ * @responsibility 元Processの終了と、終了させるべき所有Treeを観測できたかを区別する。
+ * @trace ERB-IT-020
+ * @stimulus PIDを取得できない模擬Browserに正常終了要求を受理させ、終了値0を与える。
+ * @oracle Tree終了は未確認のまま、親・子孫への終了要求は発行せず、PID欠測を返す。
+ * @cleanup N/A: 起動しないChildProcessを使用する。
+ */
+test("Browserの親が正常終了していても起点PIDがなければTree終了は未確認になる", async (t) => {
+  const owner = new ChildProcess();
+  assert.equal(owner.pid, undefined);
+  const terminate = t.mock.method(owner, "kill", () =>
+    assert.fail("観測できない対象にはSignalを送らない"),
+  );
+  const terminateDescendant = t.mock.method(process, "kill", () =>
+    assert.fail("所有を確認できない子孫にはSignalを送らない"),
+  );
+  let normalCloseRequests = 0;
+  const result = await closeOwnedBrowserProcessTree(owner, async () => {
+    normalCloseRequests += 1;
+    Object.assign(owner, { exitCode: 0 });
+  });
+  assert.equal(normalCloseRequests, 1);
+  assert.equal(result.normalCloseAccepted, true);
+  assert.equal(result.closeMode, "normal");
+  assert.equal(result.processTreeExitConfirmed, false);
+  assert.equal(result.descendantTerminationRequired, false);
+  assert.equal(terminate.mock.callCount(), 0);
+  assert.equal(terminateDescendant.mock.callCount(), 0);
+  assert.equal(result.cleanupErrors.length, 1);
+  assert.match(
+    String(result.cleanupErrors[0]),
+    /visual_zoom_browser_pid_unavailable/u,
+  );
 });
 
 /**

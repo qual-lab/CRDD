@@ -17,13 +17,17 @@ import {
 import { readWorkbenchConnectionGeneration } from "../api/connection.ts";
 import {
   requestWorkspaceAction,
+  requestWorkspaceGitOperation,
   type WorkspaceAction,
 } from "../api/mutations.ts";
 import { GIT_OBJECT_ID } from "../api/path.ts";
 import { readWorkWorkspacePage, WorkspaceAccessDenied } from "../api/view.ts";
 import { GitHostConnectionLink } from "./connection.tsx";
 import { WorkbenchPanel } from "./elements.ts";
-import { WorkspaceDiffView } from "./workspace-diff.tsx";
+import {
+  WorkspaceDiffView,
+  workspaceGitResultMessage,
+} from "./workspace-diff.tsx";
 
 type RegistrationCreate = Extract<WorkspaceAction, { kind: "create" }>;
 type DeleteAction = Extract<WorkspaceAction, { kind: "delete" }>;
@@ -156,8 +160,6 @@ function WorkspaceRegistrationControls({
       (!retryingDelete && !current?.value) ||
       active.current ||
       connection !== readWorkbenchConnectionGeneration() ||
-      (action.kind === "merge" &&
-        (!isolationSelected || selected !== action.workspaceId)) ||
       (action.kind === "delete" &&
         !retryingDelete &&
         (!isolationSelected ||
@@ -177,6 +179,7 @@ function WorkspaceRegistrationControls({
     const result = await requestWorkspaceAction(
       repositoryId,
       action,
+      actionToken,
       abort.signal,
       browserSession,
     );
@@ -212,7 +215,7 @@ function WorkspaceRegistrationControls({
     } else if (result.status === "delete_target_missing") {
       if (deleteRetry?.workspaceId === action.workspaceId)
         setDeleteRetry(undefined);
-      setNotice("対象の作業領域は見つかりませんでした。");
+      setNotice("対象の作業領域が見つからないか、現在は変更できません。");
     } else if (result.status === "created")
       setNotice(`独立作業領域を作成しました: ${action.workspaceId}`);
     else if (result.status === "discarded") {
@@ -221,32 +224,97 @@ function WorkspaceRegistrationControls({
       setNotice("独立作業領域を削除しました。");
     } else if (result.status === "renamed")
       setNotice("作業領域の表示名を変更しました。");
-    else if (result.status === "merged") {
-      const stale = result.staleSubmodules ?? [];
-      setNotice(
-        stale.length > 0
-          ? `表示中のコミットを正本へマージしました。次のサブモジュールは新しい版へ更新していません（マージ前に別の版だった、または手元に新しい版がない）: ${stale.join(", ")}`
-          : "表示中のコミットを正本へマージしました。",
-      );
-    } else if (result.status === "already_integrated")
-      setNotice("表示中のコミットはすでに正本に取り込まれています。");
-    else if (result.status === "merge_in_progress")
-      setNotice(
-        "正本はマージの途中です。競合が残っている場合は、通常の単発Task（Objectiveに属さないTask）か手作業で直し、ステージして通常のコミットでマージを完了してください。",
-      );
     else if (result.status === "rejected")
       setNotice(
         "作業領域の処置が拒否されました。権限と現在の状態を確認してください。",
-      );
-    else if (action.kind === "merge")
-      setNotice(
-        "マージ結果を確認できません。同じ要求を再送せず、正本のコミットと git status を確認してください。",
       );
     else
       setNotice(
         `処置結果を確認できません。同じ要求を再送せず、一覧で ${action.workspaceId} を確認してください。`,
       );
     openPage("");
+    if (result.status !== "rejected") onRegistryChanged?.();
+  };
+  // 取り込み先は自分以外の作業領域。既定はDirect（一覧のページにない場合も選べる）。
+  const mergeTargets = inspectable
+    ? [
+        ...(selected !== "direct" &&
+        !workspaces.some(({ workspaceId }) => workspaceId === "direct")
+          ? [{ workspaceId: "direct", name: "Direct" }]
+          : []),
+        ...workspaces.filter(({ workspaceId }) => workspaceId !== selected),
+      ]
+        .sort((a, b) =>
+          a.workspaceId === "direct" ? -1 : b.workspaceId === "direct" ? 1 : 0,
+        )
+        .map(({ workspaceId, name }) => ({
+          workspaceId,
+          label:
+            workspaceId === "direct"
+              ? `${name}（リポジトリの作業ツリー）`
+              : `${name}（${workspaceId}）`,
+        }))
+    : [];
+  const merge = async (targetWorkspaceId: string, sourceCommit: string) => {
+    if (
+      readOnly ||
+      !current?.value ||
+      active.current ||
+      !inspectable ||
+      targetWorkspaceId === selected ||
+      !mergeTargets.some(
+        ({ workspaceId }) => workspaceId === targetWorkspaceId,
+      ) ||
+      connection !== readWorkbenchConnectionGeneration()
+    )
+      return;
+    const abort = new AbortController();
+    active.current = abort;
+    setBusy(true);
+    setLinkRequired(false);
+    setNotice("取り込んでいます。");
+    const result = await requestWorkspaceGitOperation(
+      repositoryId,
+      {
+        kind: "merge",
+        workspaceId: targetWorkspaceId,
+        sourceWorkspaceId: selected,
+        sourceCommit,
+      },
+      actionToken,
+      abort.signal,
+      browserSession,
+    );
+    if (active.current !== abort || abort.signal.aborted) return;
+    if (connection !== readWorkbenchConnectionGeneration()) {
+      // 接続の世代が変わった後も操作を受け付けられるよう、処理中を解く（F10）。
+      active.current = null;
+      setBusy(false);
+      return;
+    }
+    setLinkRequired(result.status === "git_host_link_required");
+    let message = workspaceGitResultMessage("merge", result);
+    // 取り込み先の変更・競合を確認できるよう、取り込み先を表示する。
+    if (
+      result.status !== "rejected" &&
+      result.status !== "git_host_link_required" &&
+      result.status !== "busy" &&
+      workspaces.some(({ workspaceId }) => workspaceId === targetWorkspaceId)
+    ) {
+      setSelected(targetWorkspaceId);
+      setDeleteConfirmed(false);
+    }
+    if (targetWorkspaceId === "direct" && refreshRepository)
+      try {
+        await refreshRepository(abort.signal);
+      } catch {
+        message = `${message} リポジトリの現在の状態を取得できませんでした。`;
+      }
+    if (active.current !== abort) return;
+    active.current = null;
+    setBusy(false);
+    if (connection !== readWorkbenchConnectionGeneration()) return;
+    setNotice(message);
     if (result.status !== "rejected") onRegistryChanged?.();
   };
   return (
@@ -268,7 +336,7 @@ function WorkspaceRegistrationControls({
         </p>
       )}
       <p>
-        作業領域ごとにファイル・差分・子（サブモジュール）を確認し、ステージ・コミット・送信できます。独立作業領域のコミットは正本へマージできます。
+        作業領域ごとにファイル・差分・子（サブモジュール）を確認し、ステージ・コミット・送信・上流の取得・プルができます。表示中のコミットは別の作業領域（DirectとIsolationのどちらも）へ取り込めます。
       </p>
       {!current ? (
         <p>作業領域の一覧を確認しています。</p>
@@ -392,14 +460,11 @@ function WorkspaceRegistrationControls({
             {...(canCommit && { canCommit })}
             {...(canPush && { canPush })}
             {...(refreshRepository && { refreshRepository })}
-            {...(isolationSelected &&
-              !readOnly && {
-                onMerge: (sourceCommit: string) =>
-                  void submit({
-                    kind: "merge",
-                    workspaceId: selected,
-                    sourceCommit,
-                  }),
+            {...(!readOnly &&
+              mergeTargets.length > 0 && {
+                mergeTargets,
+                onMerge: (targetWorkspaceId: string, sourceCommit: string) =>
+                  void merge(targetWorkspaceId, sourceCommit),
               })}
           />
         )}

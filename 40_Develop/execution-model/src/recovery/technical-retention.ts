@@ -1,6 +1,6 @@
 /**
  * 試行の終了が確定した時刻を、同じ世代の技術記録へ結び付ける。
- * @responsibility 終了証跡を保存し、保持期限が過ぎた同じ試行の技術記録を整理する。
+ * @responsibility 終了証跡を保存し、上位が渡した保持期間を過ぎた同じ試行の技術記録と完了した修復の退避記録を整理する。
  * @trace ARCH-000008
  * @boundary 分割保存の確定済み技術記録に限る。Task結果や物理資源は変更しない。
  */
@@ -29,6 +29,7 @@ import {
 import {
   observePreparedWorkStore,
   observeWorkStorageArea,
+  operationTemporaryAbsent,
 } from "../store/observation.ts";
 import { waitForWorkTimer } from "../store/retry.ts";
 import { isRecord, snapshotStateRecord } from "../store/value.ts";
@@ -41,6 +42,7 @@ import {
   matchesWorkDockerIntents,
   readWorkDockerTerminal,
 } from "./docker-home.ts";
+import { retireExpiredDockerRepairArchives } from "./docker-repair.ts";
 import { readDockerRestartAdmission } from "./docker-restart-admission.ts";
 import { loadHostRecord, readWorkLaunchIdentity } from "./host-record.ts";
 import {
@@ -52,7 +54,7 @@ import {
 import { parseDockerTaskRecoveryId } from "./validation.ts";
 import { observeAttemptWriteRecovery } from "./work-write.ts";
 
-const retentionMilliseconds = 14 * 24 * 60 * 60 * 1000;
+const dayMilliseconds = 86_400_000;
 const completionFile = /^work-completion\.(OP-[0-9]{6,39})\.json$/u;
 const operationName = /^OP-[0-9]{6,39}$/u;
 const sha256 = /^[a-f0-9]{64}$/u;
@@ -312,7 +314,7 @@ export function recordTechnicalCompletion(
       revalidate() &&
       area.check() &&
       absent(`${hostFile}.pending`) &&
-      absent(path.join(root, "coordinator", operationId)) &&
+      operationTemporaryAbsent(repositoryRoot, operationId) &&
       sameWorkFile(hostFile, hostIdentity, host.bytes) &&
       ((docker?.scope !== "interruption" && mode === "create") ||
         matchesWorkDockerIntents(
@@ -394,7 +396,22 @@ function readCompletedDocker(value: unknown, taskId: string) {
   return { scope: body.scope, records };
 }
 
-function readExpiredCompletion(file: string, binding: string, now: number) {
+/** 保持日数は操作の履歴と同じ規則（正の安全な整数で、ミリ秒も安全な整数）で受け付ける。 */
+function readRetentionMilliseconds(days: unknown) {
+  return typeof days === "number" &&
+    Number.isSafeInteger(days) &&
+    days > 0 &&
+    Number.isSafeInteger(days * dayMilliseconds)
+    ? days * dayMilliseconds
+    : null;
+}
+
+function readExpiredCompletion(
+  file: string,
+  binding: string,
+  now: number,
+  retentionMilliseconds: number,
+) {
   const saved = readSettledWorkRecord(file);
   if (saved.status !== "recorded") return null;
   const normal = snapshotStateRecord(saved.value, completionFields);
@@ -449,6 +466,8 @@ type RetirementTarget = Readonly<{
   directory: string;
   binding: string;
   isCurrent: () => boolean;
+  /** 上位が設定から読んだ保持日数。読めない場合はnullとし、何も削除しない。 */
+  retentionDays: number | null;
 }>;
 
 /** Taskがまだある場合は所有側の書込みと直列化する。削除済みTaskやWorkspaceは作り直さない。 */
@@ -461,7 +480,7 @@ function observeRetirementOwner(
   const read = () => {
     if (!absent(`${file}.pending`)) return;
     if (absent(file)) return { absent: true, objectiveId: null } as const;
-    const { task } = loadTask(file, attempt.taskId, true);
+    const { task } = loadTask(file, attempt.taskId, "include_deleting");
     const saved = task.attempts.find((item) => item.id === attempt.attemptId);
     if (
       saved &&
@@ -490,7 +509,11 @@ function observeRetirementOwner(
   };
 }
 
-/** 日数だけで記録を削除しない。確定版と元実体を照合し、終了済み記録だけを順に退役する。 */
+/**
+ * 日数だけで記録を削除しない。確定版と元実体を照合し、終了済み記録だけを順に退役する。
+ * 試行の技術記録は終了の確定時刻から、完了した修復の退避記録は完了時刻から、同じ保持日数を数える。
+ * 保持日数がnullの場合は何も削除せずskippedを返す。
+ */
 export async function retireCompletedWorkRecords(
   target: RetirementTarget,
   now = Date.now(),
@@ -499,7 +522,10 @@ export async function retireCompletedWorkRecords(
   let unconfirmed = false;
   const unresolvedLocks: LockReference[] = [];
   let sweepLock: Lock | undefined;
-  if (!Number.isSafeInteger(now))
+  if (target.retentionDays === null)
+    return { status: "skipped", retired, unresolvedLocks } as const;
+  const retentionMilliseconds = readRetentionMilliseconds(target.retentionDays);
+  if (!Number.isSafeInteger(now) || retentionMilliseconds === null)
     return { status: "unconfirmed", retired, unresolvedLocks } as const;
   try {
     if (!target.isCurrent()) throw Error("work_retirement_target_unconfirmed");
@@ -547,7 +573,12 @@ export async function retireCompletedWorkRecords(
         return false;
       };
       try {
-        const proof = readExpiredCompletion(completion, target.binding, now);
+        const proof = readExpiredCompletion(
+          completion,
+          target.binding,
+          now,
+          retentionMilliseconds,
+        );
         if (!proof) continue;
         if (!sweepLock) {
           // 空や保持期限内だけの見回りは読取りで終え、他の操作にはロックを作らない。
@@ -598,9 +629,7 @@ export async function retireCompletedWorkRecords(
           ]) !== "none"
         )
           continue;
-        if (
-          retireTechnicalRecords(root, records, operationId, proof, authority)
-        )
+        if (retireTechnicalRecords(records, operationId, proof, authority))
           removedRecords = proof.unchanged;
       } catch {
         unconfirmed = true;
@@ -622,6 +651,20 @@ export async function retireCompletedWorkRecords(
         retired++;
       }
     }
+    // 修復の退避記録は試行と結び付かない。受付と同じロックで別に整理する。
+    if (!unconfirmed && unresolvedLocks.length === 0) {
+      const archives = retireExpiredDockerRepairArchives({
+        records,
+        lockDirectory,
+        binding: area.binding,
+        now,
+        retentionMilliseconds,
+        current,
+      });
+      retired += archives.retired;
+      unresolvedLocks.push(...archives.unresolvedLocks);
+      if (archives.status !== "completed") unconfirmed = true;
+    }
   } catch {
     unconfirmed = true;
   } finally {
@@ -641,7 +684,6 @@ export async function retireCompletedWorkRecords(
 }
 
 function retireTechnicalRecords(
-  root: string,
   records: string,
   operationId: string,
   proof: NonNullable<ReturnType<typeof readExpiredCompletion>>,
@@ -670,7 +712,7 @@ function retireTechnicalRecords(
         absent(file) &&
         absent(`${file}.pending`),
     );
-  if (!revalidate() || !absent(path.join(root, "coordinator", operationId)))
+  if (!revalidate() || !operationTemporaryAbsent(repositoryRoot, operationId))
     return false;
   if (docker) {
     const admission = readDockerRestartAdmission(records, repositoryBinding);
@@ -705,7 +747,7 @@ function retireTechnicalRecords(
   const hostCurrent = () =>
     revalidate() &&
     absent(`${hostFile}.pending`) &&
-    absent(path.join(root, "coordinator", operationId)) &&
+    operationTemporaryAbsent(repositoryRoot, operationId) &&
     sameWorkFile(hostFile, identity, host.bytes);
   // 同じ保存先の途中版は、内容の所属が違っても確定不在の根拠にしない。
   if (

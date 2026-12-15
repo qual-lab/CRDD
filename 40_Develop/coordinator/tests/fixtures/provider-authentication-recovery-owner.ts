@@ -11,7 +11,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { prepareAuthenticationProjection } from "../support/authentication.ts";
-import { acquireProviderHomeLock } from "../../src/lifecycle/host.ts";
+import { acquireProviderHomeLock } from "@qual-lab/crdd-executor";
 import {
   beginProviderAuthenticationRecovery,
   createProviderAuthenticationRecoveryRecord,
@@ -25,7 +25,7 @@ const homes = path.dirname(providerHome);
 const root = path.dirname(homes);
 if (
   path.dirname(root) !==
-    path.resolve(import.meta.dirname, "../../../../.crdd/tests") ||
+    path.resolve(import.meta.dirname, "../../../../.crdd-tmp/tests") ||
   !path.basename(root).startsWith("provider-auth-process-") ||
   path.basename(homes) !== "ProviderHomes" ||
   path.basename(providerHome) !== "claude" ||

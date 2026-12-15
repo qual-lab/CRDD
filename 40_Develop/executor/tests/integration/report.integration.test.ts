@@ -11,10 +11,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
-import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";
 import test from "node:test";
-import vm from "node:vm";
 import {
   getReportCommitName,
   readReport,
@@ -31,7 +29,7 @@ import { createRepositoryTestDirectory } from "../support/repository-test-direct
  * @precondition 現在Repositoryの実Rootを読み取れる。
  * @stimulus CWDとTEMP系環境を変えて二つの試験Rootを作り一方を清掃する。
  * @observation 生成先、兄弟本文、対象の不存在、二重清掃の拒否。
- * @oracle 二Rootは同じ.crdd/tests直下で、対象だけが消え兄弟本文は不変。
+ * @oracle 二Rootは同じ.crdd-tmp/tests直下で、対象だけが消え兄弟本文は不変。
  * @cleanup 作成handleで両Rootを回収し、CWD・環境を元値へ復元する。
  * @boundary Repository-localの実Filesystem。Docker・外部AIは使わない。
  */
@@ -60,7 +58,7 @@ test("recovery test directories ignore ambient roots and preserve siblings", () 
     sibling = createRepositoryTestDirectory("crdd-journal-sibling-oracle-");
     assert.equal(
       path.dirname(first.path),
-      path.join(repositoryRoot, ".crdd", "tests"),
+      path.join(repositoryRoot, ".crdd-tmp", "tests"),
     );
     assert.equal(path.dirname(sibling.path), path.dirname(first.path));
     const marker = path.join(sibling.path, "marker.txt");
@@ -84,29 +82,19 @@ test("recovery test directories ignore ambient roots and preserve siblings", () 
 });
 
 /**
- * 試験Directory helperの実本文を故障Filesystemへ接続する。
+ * いつもの試験Directory作成・清掃を、故障を返すFilesystem観測へ接続する。
  *
  * @responsibility 作成前拒否と清掃前拒否を要求回数で分離する。
  * @trace RDL-IT-001
- * @precondition 本番と独立した閉じたFilesystem模型を使う。
+ * @precondition 実際の試験Directory補助関数を使い、同期Filesystem処置だけを置き換える。
  * @stimulus prefix、Repository確認、祖先、実体または観測を一軸変更する。
  * @observation mkdtemp／rm回数と保持されたDirectory集合。
  * @oracle 不正な作成前提はmkdtemp0、清掃実体差はrm0、正常だけ一回削除。
- * @cleanup N/A: VM内の局所模型だけで実Filesystemへ書き込まない。
- * @boundary 実helper本文→注入Filesystem。実Docker・Processは発行しない。
+ * @cleanup 各条件でFilesystemの代役を復元する。実Filesystemは変更しない。
+ * @boundary 試験Directory補助関数→有限のFilesystem代役。実Docker・Processは起動しない。
  */
-test("recovery test directory rejects uncertain roots before creation or deletion", () => {
-  const sourceDirectory = path.resolve(import.meta.dirname, "../support");
-  const repositoryRoot = path.resolve(sourceDirectory, "../../../..");
-  const source = fs.readFileSync(
-    path.join(sourceDirectory, "repository-test-directory.ts"),
-    "utf8",
-  );
-  const functionText = source
-    .slice(source.indexOf("function prepareRepositoryTestArea"))
-    .replaceAll("export function", "function")
-    .replaceAll("import.meta.dirname", JSON.stringify(sourceDirectory));
-  const javascript = stripTypeScriptTypes(functionText);
+test("recovery test directory rejects uncertain roots before creation or deletion", async (t) => {
+  const repositoryRoot = path.resolve(import.meta.dirname, "../../../..");
   for (const scenario of [
     "normal",
     "invalid-prefix",
@@ -120,127 +108,124 @@ test("recovery test directory rejects uncertain roots before creation or deletio
     "parent-replaced",
     "root-link",
     "cleanup-unreadable",
-  ]) {
-    const parent = path.join(repositoryRoot, ".crdd", "tests");
-    const root = path.join(parent, "crdd-oracle-ABCDEF");
-    const directories = new Map([
-      [repositoryRoot, 1n],
-      [path.dirname(parent), 2n],
-      [parent, 3n],
-    ]);
-    if (scenario === "invalid-repository") directories.delete(repositoryRoot);
-    if (scenario === "missing-ancestors") {
-      directories.delete(parent);
-      directories.delete(path.dirname(parent));
-    }
-    let creates = 0;
-    let removals = 0;
-    let cleaning = false;
-    /**
-     * 模型のDirectory実体と観測故障を返す。
-     * @responsibility 実Filesystemに触れず対象別の状態を供給する。
-     * @trace RDL-IT-001
-     * @precondition シナリオ固有のDirectory集合を保持している。
-     * @stimulus 実helperからPathを照会する。
-     * @observation 実体属性または明示的なENOENT／EACCES。
-     * @oracle 存在しないPathと観測不能を別の例外にする。
-     * @cleanup N/A: 局所Mapだけを参照する。
-     * @boundary 試験模型内の同期読取り。
-     */
-    const lstatSync = (directory: string) => {
-      if (directory === parent && scenario === "ancestor-unreadable")
-        throw Object.assign(new Error("unreadable"), { code: "EACCES" });
-      if (cleaning && directory === root && scenario === "cleanup-unreadable")
-        throw Object.assign(new Error("unreadable"), { code: "EACCES" });
-      const ino = directories.get(directory);
-      if (ino === undefined)
-        throw Object.assign(new Error("absent"), { code: "ENOENT" });
-      return {
-        dev: 1n,
-        ino,
-        birthtimeNs: ino,
-        isDirectory: () =>
-          !(directory === parent && scenario === "ancestor-file"),
-        isSymbolicLink: () =>
-          (directory === parent && scenario === "ancestor-link") ||
-          (cleaning && directory === root && scenario === "root-link"),
+  ])
+    await t.test(scenario, (t) => {
+      const parent = path.join(repositoryRoot, ".crdd-tmp", "tests");
+      const root = path.join(parent, "crdd-oracle-ABCDEF");
+      const directories = new Map([
+        [repositoryRoot, 1n],
+        [path.dirname(parent), 2n],
+        [parent, 3n],
+      ]);
+      if (scenario === "invalid-repository") directories.delete(repositoryRoot);
+      if (scenario === "missing-ancestors") {
+        directories.delete(parent);
+        directories.delete(path.dirname(parent));
+      }
+      let creates = 0;
+      let removals = 0;
+      const createdAncestors: string[] = [];
+      let cleaning = false;
+      /**
+       * 模型のDirectory実体と観測故障を返す。
+       * @responsibility 実Filesystemに触れず対象別の状態を供給する。
+       * @trace RDL-IT-001
+       * @precondition シナリオ固有のDirectory集合を保持している。
+       * @stimulus 実helperからPathを照会する。
+       * @observation 実体属性または明示的なENOENT／EACCES。
+       * @oracle 存在しないPathと観測不能を別の例外にする。
+       * @cleanup N/A: 局所Mapだけを参照する。
+       * @boundary 試験模型内の同期読取り。
+       */
+      const lstatSync = (directory: string) => {
+        if (directory === parent && scenario === "ancestor-unreadable")
+          throw Object.assign(new Error("unreadable"), { code: "EACCES" });
+        if (cleaning && directory === root && scenario === "cleanup-unreadable")
+          throw Object.assign(new Error("unreadable"), { code: "EACCES" });
+        const ino = directories.get(directory);
+        if (ino === undefined)
+          throw Object.assign(new Error("absent"), { code: "ENOENT" });
+        return {
+          dev: 1n,
+          ino,
+          birthtimeNs: ino,
+          isDirectory: () =>
+            !(directory === parent && scenario === "ancestor-file"),
+          isSymbolicLink: () =>
+            (directory === parent && scenario === "ancestor-link") ||
+            (cleaning && directory === root && scenario === "root-link"),
+        };
       };
-    };
-    const context = vm.createContext({
-      Error,
-      Object,
-      path,
-      fs: {
-        lstatSync,
-        realpathSync: {
-          native: (directory: string) =>
-            directory === parent && scenario === "ancestor-alias"
-              ? `${directory}-alias`
-              : directory,
-        },
-        mkdirSync: (directory: string) => {
-          directories.set(directory, 20n);
-        },
-        mkdtempSync: (prefix: string) => {
-          assert.equal(prefix, path.join(parent, "crdd-oracle-"));
-          creates += 1;
-          directories.set(root, 4n);
-          return root;
-        },
-        rmSync: (directory: string) => {
-          assert.equal(directory, root);
-          removals += 1;
-          directories.delete(directory);
-        },
-      },
+      t.mock.method(fs, "lstatSync", lstatSync);
+      t.mock.method(fs.realpathSync, "native", (directory: string) =>
+        directory === parent && scenario === "ancestor-alias"
+          ? `${directory}-alias`
+          : directory,
+      );
+      t.mock.method(fs, "mkdirSync", (directory: string) => {
+        createdAncestors.push(directory);
+        directories.set(directory, 20n);
+      });
+      t.mock.method(fs, "mkdtempSync", (prefix: string) => {
+        creates += 1;
+        assert.equal(prefix, path.join(parent, "crdd-oracle-"));
+        directories.set(root, 4n);
+        return root;
+      });
+      t.mock.method(fs, "rmSync", (directory: string, options: unknown) => {
+        removals += 1;
+        assert.equal(directory, root);
+        assert.deepEqual(options, { recursive: true, force: false });
+        directories.delete(directory);
+      });
+      const beforeCreationFailure = [
+        "invalid-prefix",
+        "invalid-repository",
+        "ancestor-file",
+        "ancestor-link",
+        "ancestor-alias",
+        "ancestor-unreadable",
+      ].includes(scenario);
+      if (beforeCreationFailure) {
+        for (const prefix of scenario === "invalid-prefix"
+          ? [
+              "",
+              "../escape-",
+              "..",
+              "/absolute-",
+              "C:\\escape-",
+              "nested/name-",
+              "nested\\name-",
+            ]
+          : ["crdd-oracle-"])
+          assert.throws(() => createRepositoryTestDirectory(prefix));
+        assert.equal(creates, 0, scenario);
+        assert.equal(removals, 0, scenario);
+        assert.deepEqual(createdAncestors, []);
+        return;
+      }
+      const fixture = createRepositoryTestDirectory("crdd-oracle-");
+      assert.deepEqual(
+        createdAncestors,
+        scenario === "missing-ancestors" ? [path.dirname(parent), parent] : [],
+      );
+      cleaning = true;
+      if (scenario === "root-replaced") directories.set(root, 9n);
+      if (scenario === "parent-replaced") directories.set(parent, 9n);
+      if (scenario === "normal" || scenario === "missing-ancestors") {
+        fixture.cleanup();
+        assert.equal(removals, 1, scenario);
+        assert.equal(directories.has(root), false, scenario);
+        assert.equal(directories.has(parent), true, scenario);
+        assert.throws(() => fixture.cleanup());
+        assert.equal(removals, 1, scenario);
+      } else {
+        assert.throws(() => fixture.cleanup());
+        assert.equal(removals, 0, scenario);
+        assert.equal(directories.has(root), true, scenario);
+      }
+      assert.equal(creates, 1, scenario);
     });
-    const create = vm.runInContext(
-      `${javascript}\ncreateRepositoryTestDirectory`,
-      context,
-    ) as (prefix: string) => ReturnType<typeof createRepositoryTestDirectory>;
-    const beforeCreationFailure = [
-      "invalid-prefix",
-      "invalid-repository",
-      "ancestor-file",
-      "ancestor-link",
-      "ancestor-alias",
-      "ancestor-unreadable",
-    ].includes(scenario);
-    if (beforeCreationFailure) {
-      for (const prefix of scenario === "invalid-prefix"
-        ? [
-            "",
-            "../escape-",
-            "..",
-            "/absolute-",
-            "C:\\escape-",
-            "nested/name-",
-            "nested\\name-",
-          ]
-        : ["crdd-oracle-"])
-        assert.throws(() => create(prefix));
-      assert.equal(creates, 0, scenario);
-      assert.equal(removals, 0, scenario);
-      continue;
-    }
-    const fixture = create("crdd-oracle-");
-    cleaning = true;
-    if (scenario === "root-replaced") directories.set(root, 9n);
-    if (scenario === "parent-replaced") directories.set(parent, 9n);
-    if (scenario === "normal" || scenario === "missing-ancestors") {
-      fixture.cleanup();
-      assert.equal(removals, 1, scenario);
-      assert.equal(directories.has(root), false, scenario);
-      assert.equal(directories.has(parent), true, scenario);
-      assert.throws(() => fixture.cleanup());
-      assert.equal(removals, 1, scenario);
-    } else {
-      assert.throws(() => fixture.cleanup());
-      assert.equal(removals, 0, scenario);
-      assert.equal(directories.has(root), true, scenario);
-    }
-    assert.equal(creates, 1, scenario);
-  }
 });
 
 /**
@@ -268,7 +253,7 @@ function crashWriter(directory: string, point: string) {
     `const store = await import(${JSON.stringify(url)});`,
     "store.writeReport(" +
       JSON.stringify(directory) +
-      ',"record.json","record.json",{schema:"fixture/v1",value:true});',
+      ',"record.json","record.json",{schema:"fixture",value:true});',
   ].join("\n");
   return spawnSync(process.execPath, ["--input-type=module", "-e", script], {
     encoding: "utf8",
@@ -292,7 +277,7 @@ test("共通保存四操作はbyte・Hash・logicalKeyと対象外Fileを維持�
   const f = createRepositoryTestDirectory("committed-json-");
   try {
     fs.writeFileSync(path.join(f.path, "other.txt"), "unchanged");
-    const value = { schema: "fixture/v1", value: true };
+    const value = { schema: "fixture", value: true };
     const written = writeReport(f.path, "record.json", "record-key", value);
     const bytes = `${JSON.stringify(value)}\n`;
     assert.equal(fs.readFileSync(written.target, "utf8"), bytes);
@@ -305,7 +290,7 @@ test("共通保存四操作はbyte・Hash・logicalKeyと対象外Fileを維持�
       "record.json.crdd-commit.json",
     );
     assert.deepEqual(JSON.parse(fs.readFileSync(written.commit, "utf8")), {
-      schema: "crdd-coordinator-durable-json-commit/v1",
+      schema: "crdd-coordinator-durable-json-commit",
       logicalKey: "record-key",
       contentHash: written.hash,
       contentIdentity: written.identityText,
@@ -417,7 +402,7 @@ test("大容量正常値を受理し、空・不正JSON・内容不一致・Dire
  * @cleanup 子終了を確認し自己生成Rootのみを回収する。
  * @boundary 公開削除と限定Filesystem故障注入。
  */
-test("削除intentの不正Schema・実体・各pair要素は処置前に拒否する", () => {
+test("Host Process: 削除intentの不正Schema・実体・各pair要素は処置前に拒否する", () => {
   for (const field of [
     "schema",
     "parentIdentity",
@@ -492,21 +477,21 @@ test("削除intentの不正Schema・実体・各pair要素は処置前に拒否�
  * @cleanup 子終了後の自己生成Rootだけを回収する。
  * @boundary 実削除APIと有限な状態注入。
  */
-test("削除の全四状態は既知三形の完了と不整合保持へ接続する", () => {
+test("Host Process: 削除の全四状態は既知三形の完了と不整合保持へ接続する", () => {
   for (const mode of ["both", "commit_only", "neither", "content_only"]) {
     const f = createRepositoryTestDirectory("committed-json-delete-");
     try {
       const url = new URL("../support/report.ts", import.meta.url).href;
       const script = [
-        'import fs from "node:fs";const store=await import(' +
+        'import assert from "node:assert/strict";import fs from "node:fs";const store=await import(' +
           JSON.stringify(url) +
           ");",
         "const r=store.writeReport(" +
           JSON.stringify(f.path) +
           ',"record.json","record.json",{ok:true});',
-        `const rename=fs.renameSync;const mode=${JSON.stringify(mode)};`,
-        'fs.renameSync=(...a)=>{const result=rename(...a);if(String(a[1]).includes(".crdd-delete-")&&!String(a[1]).endsWith(".pending")){if(mode==="commit_only"||mode==="neither")fs.rmSync(r.target);if(mode==="content_only"||mode==="neither")fs.rmSync(r.commit);}return result;};',
-        'try{store.removeReport(r.target);process.stdout.write("completed");}catch(e){process.stdout.write(e.message);}',
+        `const rename=fs.renameSync;const mode=${JSON.stringify(mode)};let intent,originalIntent;`,
+        'fs.renameSync=(...a)=>{const result=rename(...a);if(String(a[1]).includes(".crdd-delete-")&&!String(a[1]).endsWith(".pending")){intent=a[1];originalIntent=fs.readFileSync(intent);if(mode==="commit_only"||mode==="neither")fs.rmSync(r.target);if(mode==="content_only"||mode==="neither")fs.rmSync(r.commit);}return result;};',
+        'try{store.removeReport(r.target);process.stdout.write("completed");}catch(e){assert.equal(mode,"content_only");assert.ok(intent&&originalIntent);assert.equal(fs.readFileSync(r.target,"utf8"),r.serialized);assert.deepEqual(fs.readFileSync(intent),originalIntent);assert.throws(()=>fs.lstatSync(r.commit),{code:"ENOENT"});process.stdout.write(e.message);}',
       ].join("\n");
       const child = spawnSync(
         process.execPath,
@@ -629,7 +614,7 @@ test("hardlink別名を残して指定本文と確定記録だけを削除する
  * @cleanup 子終了後、同じRootを回収する。
  * @boundary 実保存と自己生成子。停電保証は主張しない。
  */
-test("fsyncと二段renameの中断で不完全組と完全組を区別する", () => {
+test("Host Process: fsyncと二段renameの中断で不完全組と完全組を区別する", () => {
   for (const point of ["fsync", "rename-1", "rename-2"]) {
     const f = createRepositoryTestDirectory("committed-json-crash-");
     try {
@@ -656,7 +641,7 @@ test("fsyncと二段renameの中断で不完全組と完全組を区別する", 
         assert.deepEqual(fs.readFileSync(target), before);
       } else
         assert.deepEqual(readReport(target).value, {
-          schema: "fixture/v1",
+          schema: "fixture",
           value: true,
         });
     } finally {
@@ -676,7 +661,7 @@ test("fsyncと二段renameの中断で不完全組と完全組を区別する", 
  * @cleanup 子終了後、自己生成Rootだけを回収する。
  * @boundary 実公開削除APIと故障注入。新しい回復APIなし。
  */
-test("削除後の観測不能は失敗理由とintentを保持する", () => {
+test("Host Process: 削除後の観測不能は失敗理由とintentを保持する", () => {
   const f = createRepositoryTestDirectory("committed-json-unknown-");
   try {
     const url = new URL("../support/report.ts", import.meta.url).href;

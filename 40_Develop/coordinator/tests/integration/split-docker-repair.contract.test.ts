@@ -3,7 +3,7 @@
  * @responsibility Dockerの修復を準備し、失敗時にも同じ回復参照を保って再入場できることを確認する。
  * @trace ERB-IT-014
  * @level IT
- * @boundary .crdd/testsの自己生成Root、実Gitと実Writer。Dockerと資源処置は代役だけ。
+ * @boundary .crdd-tmp/testsの自己生成Root、実Gitと実Writer。Dockerと資源処置は代役だけ。
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -14,10 +14,11 @@ import test from "node:test";
 import * as isolation from "@qual-lab/crdd-docker-isolation";
 import * as model from "@qual-lab/crdd-execution-model";
 import * as executor from "@qual-lab/crdd-executor";
-import { getRepository } from "@qual-lab/crdd-version-control";
-import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
 import { workWriteRecoveryFixtureName } from "../support/contract-assertions.ts";
+import { getTestRepository } from "../support/git-repository.ts";
 import { prepareFixtureWorkStorage } from "../support/work-storage-fixture.ts";
+import { testEnvironmentOf } from "../support/repository-environment.ts";
+import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 
 const actions = [
   "stop_runtime",
@@ -103,12 +104,12 @@ function fixture(
       prepareFixtureWorkStorage({ root, revalidate: () => true }).status,
       "ready",
     );
-  const verified = getRepository(root.directory);
+  const verified = getTestRepository(root.directory);
   assert.ok(verified.status === "completed");
   const area = path.join(root.directory, ".crdd");
   const file = path.join(area, "recovery", "docker-repair.json");
   const access = { root, purpose: "recovery", revalidate: () => true };
-  const context = { rootCapability: verified.capability };
+  const context = { environment: testEnvironmentOf(verified.capability) };
   return { area, context, file, access, signal: new AbortController().signal };
 }
 
@@ -151,15 +152,6 @@ test("修復は初回準備と分割保存で完了し、保持・再入場・�
   let beforeDispose: (() => void) | undefined;
   const nodeIdentity = { dev: "1", ino: "2", birthtimeNs: "3" };
   const mocks = [
-    t.mock.module(import.meta.resolve("@qual-lab/crdd-docker-isolation"), {
-      namedExports: {
-        ...isolation,
-        initializeIsolation: () => ({
-          windowsDirectory: "C:/Windows",
-          userHomeDirectory: "C:/Users/test",
-        }),
-      },
-    }),
     t.mock.module(import.meta.resolve("@qual-lab/crdd-execution-model"), {
       namedExports: {
         ...model,
@@ -198,9 +190,14 @@ test("修復は初回準備と分割保存で完了し、保持・再入場・�
         ) => (revoked ? null : model.readExecutionStorageBinding(...args)),
       },
     }),
-    t.mock.module(import.meta.resolve("@qual-lab/crdd-executor"), {
+    t.mock.module(import.meta.resolve("@qual-lab/crdd-docker-isolation"), {
       namedExports: {
-        ...executor,
+        ...isolation,
+        initializeIsolation: () => ({
+          windowsDirectory: "C:/Windows",
+          userHomeDirectory: "C:/Users/test",
+        }),
+        startDockerEnvironment: () => assert.fail("unexpected_docker_start"),
         restartDockerEnvironment: async (request: {
           mode: string;
           input: {
@@ -288,6 +285,11 @@ test("修復は初回準備と分割保存で完了し、保持・再入場・�
             finalCheckpointConfirmed: false,
           };
         },
+      },
+    }),
+    t.mock.module(import.meta.resolve("@qual-lab/crdd-executor"), {
+      namedExports: {
+        ...executor,
         inspectResources: () => {
           inspected++;
           return { primary: nodeIdentity, failed: null, auxiliary: null };
@@ -312,12 +314,8 @@ test("修復は初回準備と分割保存で完了し、保持・再入場・�
     }),
   ];
   let api: typeof import("../../src/api.ts");
-  let render: typeof import("../../src/cli/command.ts")["renderDockerRecoveryDoctorReport"];
   try {
     api = await import("../../src/api.ts");
-    ({ renderDockerRecoveryDoctorReport: render } = await import(
-      "../../src/cli/command.ts"
-    ));
   } finally {
     for (const item of mocks.reverse()) item.restore();
   }
@@ -329,22 +327,11 @@ test("修復は初回準備と分割保存で完了し、保持・再入場・�
       current.signal,
     );
   };
-  const report = (result: object) =>
-    render(
-      {
-        ...result,
-        contract: "crdd-coordinator/current-runtime-repair",
-        cliCleanupConfirmed: true,
-        cliCleanupReason: null,
-      },
-      true,
-    );
   const seedAwaiting = (f: ReturnType<typeof fixture>) => {
     const binding = model.readExecutionStorageBinding(f.access.root.directory);
     assert.ok(binding);
     const nonce = "a".repeat(64);
     const identityJson = `${JSON.stringify({
-      schema: "crdd-coordinator/docker-repair-identity/v3",
       kind: "docker_repair",
       operationNonce: nonce,
       operationId: "OP-123456",
@@ -405,9 +392,50 @@ test("修復は初回準備と分割保存で完了し、保持・再入場・�
   );
   assert.ok(completed.recoveryId);
   assert.equal(completed.completionConfirmed, true);
-  assert.equal(report(completed).exitCode, 0);
-  assert.equal(JSON.parse(report(completed).stdout).completionConfirmed, true);
   const oldRecord = fs.readFileSync(current.file);
+  await t.test(
+    "別参照の再入場を拒否し、既存の完了記録を変更せず監視対象の処置を発行しない",
+    async () => {
+      assert.ok(current && completed.recoveryId);
+      const other = `${completed.recoveryId.slice(0, -1)}${completed.recoveryId.endsWith("a") ? "b" : "a"}`;
+      const before = {
+        started,
+        inspected,
+        disposeCalls,
+        restartCalls,
+        writerCalls,
+        attemptedEffects,
+        continuedSessions,
+      };
+      const rejected = await confirmed(other);
+      assert.equal(rejected.status, "blocked");
+      assert.equal(rejected.recoveryId, other);
+      assert.ok("retentionConfirmed" in rejected);
+      assert.equal(rejected.completionConfirmed, false);
+      assert.equal(rejected.retentionConfirmed, false);
+      assert.equal(rejected.outcomeConfirmed, false);
+      assert.equal(rejected.finalCheckpointConfirmed, false);
+      assert.equal(rejected.operationCleanupConfirmed, false);
+      assert.equal(rejected.retentionReviewAfter, null);
+      assert.equal(
+        JSON.stringify(rejected).includes(completed.recoveryId),
+        false,
+      );
+      assert.deepEqual(
+        {
+          started,
+          inspected,
+          disposeCalls,
+          restartCalls,
+          writerCalls,
+          attemptedEffects,
+          continuedSessions,
+        },
+        before,
+      );
+      assert.deepEqual(fs.readFileSync(current.file), oldRecord);
+    },
+  );
   assert.deepEqual(await confirmed(completed.recoveryId), completed);
   assert.deepEqual(fs.readFileSync(current.file), oldRecord);
   const nextRepair = await api.repairDockerRuntime(
@@ -430,7 +458,6 @@ test("修復は初回準備と分割保存で完了し、保持・再入場・�
   );
   assert.equal(held.retentionConfirmed, true);
   assert.equal(held.completionConfirmed, true);
-  assert.equal(report(held).exitCode, 0);
   assert.equal(
     (
       await api.retainRepair(
@@ -459,7 +486,6 @@ test("修復は初回準備と分割保存で完了し、保持・再入場・�
           kind: "retention_handoff",
           receipt: {
             decidedAt: "2026-12-01T00:00:00.000Z",
-            reviewAfter,
             targets: { primary: nodeIdentity, failed: null, auxiliary: null },
           },
         },
@@ -472,7 +498,6 @@ test("修復は初回準備と分割保存で完了し、保持・再入場・�
   assert.ok("retentionConfirmed" in finished && finished.retentionConfirmed);
   assert.equal(finished.retentionReviewAfter, reviewAfter);
   assert.equal(finished.completionConfirmed, true);
-  assert.equal(report(finished).exitCode, 0);
   assert.equal(inspected, 1);
   assert.equal(started, 2);
 
@@ -661,9 +686,10 @@ test("修復は初回準備と分割保存で完了し、保持・再入場・�
   assert.equal(fresh.completionConfirmed, true, JSON.stringify(fresh));
   assert.equal(started, previousStarts + 1);
   const root = current.access.root.directory;
-  assert.match(
-    fs.readFileSync(path.join(root, ".git", "info", "exclude"), "utf8"),
-    /\.crdd\//u,
+  // `/.crdd/`・`/.crdd-tmp/`のローカル除外は環境を組み立てる利用側（Server）が登録する。Coordinatorは登録しない。
+  assert.equal(
+    fs.existsSync(path.join(root, ".git", "info", "exclude")),
+    false,
   );
   assert.deepEqual(
     JSON.parse(
@@ -781,9 +807,10 @@ test("修復は初回準備と分割保存で完了し、保持・再入場・�
     initialRecord.locks[0].generation,
     JSON.parse(fs.readFileSync(initialLock, "utf8")).generation,
   );
-  assert.equal(
-    JSON.parse(report(failedPreparation).stdout).workRecoveryId,
-    failedPreparation.workRecoveryId,
+  // 管理CLIの表示がこの回復IDを搬送することは、crdd-serverの表示試験で確認する。
+  assert.match(
+    String(failedPreparation.workRecoveryId),
+    /^work-write\.[a-f0-9]{64}$/u,
   );
   assert.equal(fs.existsSync(interrupted.file), false);
   assert.equal(
@@ -1375,7 +1402,10 @@ test("修復は初回準備と分割保存で完了し、保持・再入場・�
       const held = await retain();
       assert.equal(held.retentionConfirmed, true);
       assert.equal(held.completionConfirmed, true);
-      assert.equal(held.retentionReviewAfter, candidate.reviewAfter);
+      assert.equal(
+        held.retentionReviewAfter,
+        new Date(Date.parse(candidate.decidedAt) + 604800000).toISOString(),
+      );
       assert.equal(inspected, inspections + 1);
       assert.equal(restartCalls, entries);
       assert.equal(fs.existsSync(pending), false);

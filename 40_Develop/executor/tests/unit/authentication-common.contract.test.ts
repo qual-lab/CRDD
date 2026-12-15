@@ -3,21 +3,12 @@
  * @responsibility 両Provider・二操作の構成、通知停止、Snapshotと終了条件を確認する。
  * @trace ERB-UT-016
  * @level UT
- * @scope 共通DIの有限代役のみ。実Docker・実AI・認証情報・Filesystem操作はない。
+ * @scope 共通DI公開入口の有限代役のみ。実Docker・実AI・認証情報・Filesystem操作はない。DIの要求検査・分類はDocker Isolationの試験が所有する。
  * @boundary 公開Executor→認証固有構成→共通技術契約。物理終了はDI試験の責務。
  * @packageDocumentation
  */
-import {
-  classifyDockerCommandExecution,
-  classifyDockerProcessExit,
-} from "../../../docker-isolation/src/execution/result.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  captureIsolationCleanupRequest,
-  captureIsolationRequest,
-  plannedResourceSnapshot,
-} from "../../../docker-isolation/src/execution/preparation.ts";
 import type {
   IsolationCallbacks,
   IsolationSettings,
@@ -28,6 +19,38 @@ import type {
   ResourceTarget,
 } from "@qual-lab/crdd-docker-isolation";
 import * as original from "@qual-lab/crdd-docker-isolation";
+
+/**
+ * 代役の準備値に使う未発行の資源Snapshotを作る。
+ * @responsibility 要求の資源keyと名前だけを写し、payload本文を含めない。
+ * @trace ERB-UT-016
+ * @input request: 代役が受け取った要求の複製。
+ * @returns 全資源が未発行のSnapshot。
+ * @effect N/A: 純粋計算。
+ * @boundary Docker Isolationの準備・検査は再現しない。
+ */
+function plannedSnapshot(request: IsolationRequest): ResourceSnapshot {
+  return {
+    resources: request.resources.map((r) => ({
+      key: r.key,
+      identity: {
+        kind: r.kind,
+        dockerId: null,
+        name: r.name,
+        ownershipLabel: r.ownershipLabel,
+      },
+      request: "not_issued" as const,
+      configuration: {
+        image: r.kind === "container" ? r.image : null,
+        command: null,
+        environmentNames: null,
+        mounts: null,
+        networks: null,
+        internal: r.kind === "network" ? r.internal : null,
+      },
+    })),
+  };
+}
 
 /** 同じRoot入口の全認証構成と、通知拒否・未終了の負例を確認する。
  * @responsibility 当該Caseの入力・通知・技術結果の対応を確認する。
@@ -58,7 +81,7 @@ test("認証は上位管理領域と共通DIを使い非秘密Snapshotを返す"
         input: ResourceTarget<"snapshot">,
         callbacks: IsolationCallbacks = {},
       ) {
-        const request = captureIsolationCleanupRequest(input);
+        const request = structuredClone(input);
         cleanupRequests.push(request);
         return {
           cancel: async () => ({
@@ -101,9 +124,9 @@ test("認証は上位管理領域と共通DIを使い非秘密Snapshotを返す"
         assert.equal(settings.userHomeDirectory, "C:\\Users\\test");
         assert.ok(Object.isFrozen(settings));
         prepareCalls++;
-        const request = captureIsolationRequest(input);
+        const request = structuredClone(input);
         requests.push(request);
-        const prepared = { resources: plannedResourceSnapshot(request) };
+        const prepared = { resources: plannedSnapshot(request) };
         owners.set(prepared, request);
         return prepared;
       },
@@ -182,8 +205,13 @@ test("認証は上位管理領域と共通DIを使い非秘密Snapshotを返す"
                     observation,
                     elapsedMs: 1,
                     errorCode: null,
-                    classification: classifyDockerCommandExecution(observation),
-                    exitClass: classifyDockerProcessExit(observation),
+                    classification: {
+                      category:
+                        observation.status === 0 ? "completed" : "nonzero_exit",
+                      stdoutBytes: Buffer.byteLength(observation.stdout),
+                      stderrBytes: Buffer.byteLength(observation.stderr),
+                    },
+                    exitClass: observation.status === 0 ? "zero" : "one",
                   });
                 }
               } catch {
@@ -247,9 +275,6 @@ test("認証は上位管理領域と共通DIを使い非秘密Snapshotを返す"
         userHomeDirectory: "C:\\Users\\test",
       };
       const executor = createExecutor(request, {
-        ...{
-          managementDirectory: "C:\\runtime\\management",
-        },
         settings,
       });
       settings.windowsDirectory = "Z:\\changed";
@@ -294,7 +319,6 @@ test("認証は上位管理領域と共通DIを使い非秘密Snapshotを返す"
       );
       const input = requests.at(-1);
       assert.ok(input);
-      assert.equal(input.managementDirectory, "C:\\runtime\\management");
       assert.equal(input.unreceiptedAbsence, "observe");
       assert.ok(
         input.resources.every(
@@ -306,7 +330,9 @@ test("認証は上位管理領域と共通DIを使い非秘密Snapshotを返す"
       const probe = input.resources.find((r) => r.key === "probe");
       assert.ok(probe?.kind === "container");
       assert.equal(probe.network, null);
-      assert.equal(probe.mounts[0]?.readOnly, true);
+      const [home] = probe.mounts;
+      assert.ok(home && !("kind" in home));
+      assert.equal(home.readOnly, true);
       if (action === "login") {
         const login = input.steps.find((s) => s.key === "start_login_attached");
         assert.ok(login?.action === "run");
@@ -317,16 +343,18 @@ test("認証は上位管理領域と共通DIを使い非秘密Snapshotを返す"
         assert.equal(configuration.tty, true);
         assert.deepEqual(
           Object.keys(configuration.environment).filter((k) =>
-            k.includes("PROXY"),
+            k.toUpperCase().includes("PROXY"),
           ),
-          ["HTTPS_PROXY"],
+          [],
         );
+        assert.deepEqual(input.proxy?.clients, ["login"]);
+        assert.equal(input.proxy?.resource, "proxy");
+        assert.equal(input.proxy?.environmentMode, "https");
       }
       assert.equal(executor.start({}).status, "blocked");
       const session = cleanupResources(
         {
           resources: result.resourceSnapshot,
-          managementDirectory: "C:\\runtime\\management",
           cleanupOrder: input.cleanupOrder,
           setupTimeoutMs: input.setupTimeoutMs,
           unreceiptedAbsence: input.unreceiptedAbsence,
@@ -362,7 +390,6 @@ test("認証は上位管理領域と共通DIを使い非秘密Snapshotを返す"
           proxyToken: null,
         },
         {
-          ...{ managementDirectory: "C:\\runtime\\management" },
           settings: Object.freeze({
             windowsDirectory: "C:\\Windows",
             userHomeDirectory: "C:\\Users\\test",
@@ -430,9 +457,6 @@ test("認証は上位管理領域と共通DIを使い非秘密Snapshotを返す"
   ])
     assert.equal(
       createExecutor(request as never, {
-        ...{
-          managementDirectory: "C:\\runtime\\management",
-        },
         settings: Object.freeze({
           windowsDirectory: "C:\\Windows",
           userHomeDirectory: "C:\\Users\\test",
@@ -440,26 +464,94 @@ test("認証は上位管理領域と共通DIを使い非秘密Snapshotを返す"
       }),
       null,
     );
-  const getter = Object.defineProperty({}, "managementDirectory", {
+  const settings = Object.freeze({
+    windowsDirectory: "C:\\Windows",
+    userHomeDirectory: "C:\\Users\\test",
+  });
+  const getter = Object.defineProperty({}, "settings", {
     get() {
       effects++;
-      return "C:\\runtime\\management";
+      return settings;
     },
+    enumerable: true,
   });
   for (const options of [
-    Object.defineProperty({ managementDirectory: "x" }, "settings", {
-      get() {
-        effects++;
-        throw Error("getter");
-      },
-    }),
     getter,
-    new Proxy({ managementDirectory: "x" }, {}),
-    { managementDirectory: 7 },
-    { managementDirectory: "x", extra: true },
+    new Proxy({ settings }, {}),
+    { settings: 7 },
+    { settings, extra: true },
+    { settings, managementDirectory: "x" },
   ])
     assert.equal(createExecutor(valid, options as never), null);
   assert.equal(effects, 0);
   assert.ok(capabilityInputs.length > 0);
   assert.ok(capabilityInputs.every((args) => args.length === 1));
+});
+
+/**
+ * 認証入口の設定検査をDIの公開規則へ一本化したことを確認する。
+ * @responsibility Linux形式の設定をExecutor独自の規則で誤拒否せず、Windowsの不正値は従来どおり拒否する。
+ * @trace ERB-UT-023
+ * @precondition 実DIの設定検査を使う。process.platformは当該Case内だけ偽装し、必ず元へ戻す。
+ * @stimulus Linux偽装下のLinux形式設定、Windows下の正規値・不正値・Linux形式設定でcreateExecutorを呼ぶ。
+ * @observation createExecutorの戻り値がnullかどうか。
+ * @oracle Linux偽装下のLinux形式設定は構築でき、Windowsの不正値とLinux形式設定はnullになる。
+ * @cleanup process.platformの元のdescriptorを復元する。構築だけでstartしないため資源は作らない。
+ * @boundary LinuxのDocker操作の拒否はDIの準備段階が所有し、本Caseは構築時の設定検査だけを扱う。
+ */
+test("認証の構築はDIの設定規則に従いLinux形式を誤拒否しない", async () => {
+  const { createExecutor } = await import("../../src/index.ts");
+  const request = (providerHomeSourcePath: string) => ({
+    kind: "authentication" as const,
+    provider: "codex" as const,
+    action: "status" as const,
+    providerHomeSourcePath,
+    suffix: "a".repeat(16),
+    proxyToken: null,
+  });
+  const platform = Object.getOwnPropertyDescriptor(process, "platform");
+  assert.ok(platform);
+  try {
+    Object.defineProperty(process, "platform", { ...platform, value: "linux" });
+    assert.notEqual(
+      createExecutor(request("/home/test/.crdd/codex"), {
+        settings: Object.freeze({ userHomeDirectory: "/home/test" }),
+      }),
+      null,
+    );
+    assert.equal(
+      createExecutor(request("/home/test/.crdd/codex"), {
+        settings: Object.freeze({
+          windowsDirectory: "C:\\Windows",
+          userHomeDirectory: "C:\\Users\\test",
+        }),
+      }),
+      null,
+    );
+  } finally {
+    Object.defineProperty(process, "platform", platform);
+  }
+  assert.equal(process.platform, platform.value);
+  if (process.platform !== "win32") return;
+  const windows = (settings: object) =>
+    createExecutor(request("C:\\runtime\\ProviderHomes\\codex"), {
+      settings: settings as never,
+    });
+  assert.notEqual(
+    windows({
+      windowsDirectory: "C:\\Windows",
+      userHomeDirectory: "C:\\Users\\test",
+    }),
+    null,
+  );
+  for (const settings of [
+    { windowsDirectory: "relative", userHomeDirectory: "C:\\Users\\test" },
+    {
+      windowsDirectory: "C:\\Windows",
+      userHomeDirectory: "C:\\Users\\test",
+      extra: true,
+    },
+    { userHomeDirectory: "/home/test" },
+  ])
+    assert.equal(windows(settings), null);
 });

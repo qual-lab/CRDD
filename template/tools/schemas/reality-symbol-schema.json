@@ -4,10 +4,9 @@
   "title": "CRDD Reality Symbol Manifest",
   "type": "object",
   "additionalProperties": false,
-  "required": ["contract", "contractRevision", "subsystem", "symbols"],
+  "required": ["contract", "subsystem", "symbols"],
   "properties": {
     "contract": { "const": "crdd/reality-symbol-manifest" },
-    "contractRevision": { "const": 1 },
     "subsystem": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"

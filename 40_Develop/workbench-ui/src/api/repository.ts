@@ -135,9 +135,101 @@ function validWorkspaceStagingDiff(
   );
 }
 
+/**
+ * 宣言から外れた子と、その作業ツリーの残り・手元のコピーの処置（取り込み・プル・コミットの結果）。
+ * @trace ARCH-000012
+ */
+export type RetiredSubmodule = Readonly<{
+  name: string;
+  path: string;
+  result:
+    | "removed"
+    | "kept_uncommitted"
+    | "kept_in_use"
+    | "kept_unobservable"
+    | "kept_unauthorized"
+    | "removal_unconfirmed";
+}>;
+
+const retiredResults: ReadonlySet<unknown> = new Set([
+  "removed",
+  "kept_uncommitted",
+  "kept_in_use",
+  "kept_unobservable",
+  "kept_unauthorized",
+  "removal_unconfirmed",
+]);
+
+/**
+ * 宣言から外れた子の処置を閉じた形で読む。1件以上の配列で、各行がname・path・resultだけを持つ場合に限る。
+ * @trace ARCH-000012
+ * @returns 読めた行。形が違えばnull（結果を確かめられない）。
+ */
+export function readRetiredSubmodules(
+  value: unknown,
+): readonly RetiredSubmodule[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  const rows: RetiredSubmodule[] = [];
+  for (const row of value as unknown[]) {
+    if (typeof row !== "object" || row === null || Array.isArray(row))
+      return null;
+    const { name, path, result } = row as Record<string, unknown>;
+    if (
+      Object.keys(row).sort().join(",") !== "name,path,result" ||
+      typeof name !== "string" ||
+      name === "" ||
+      typeof path !== "string" ||
+      path === "" ||
+      !retiredResults.has(result)
+    )
+      return null;
+    rows.push({ name, path, result: result as RetiredSubmodule["result"] });
+  }
+  return rows;
+}
+
+const retiredReasonLabels: Readonly<
+  Record<Exclude<RetiredSubmodule["result"], "removed">, string>
+> = {
+  kept_uncommitted: "子に未コミットの変更がある",
+  kept_in_use: "パスが追跡中か、別の子・別の内容が使っている",
+  kept_unobservable: "状態を確かめられない",
+  kept_unauthorized: "削除の権限を確認できなかった",
+  removal_unconfirmed: "消し始めた後に結果を確かめられない",
+};
+
+/**
+ * 宣言から外れた子の処置を、「片付けた子」と「残した子と理由」の一文にする。該当がなければ空文字。
+ * @trace ARCH-000012
+ */
+export function retiredSubmoduleMessage(
+  rows: readonly RetiredSubmodule[],
+): string {
+  const removed = rows.filter(({ result }) => result === "removed");
+  const kept = rows.filter(({ result }) => result !== "removed");
+  return [
+    removed.length > 0
+      ? `宣言から外れた子の作業ツリーの残りと手元のコピーを片付けました: ${removed.map(({ path }) => path).join(", ")}`
+      : "",
+    kept.length > 0
+      ? `次の子は残しました: ${kept
+          .map(
+            ({ path, result }) =>
+              `${path}（${retiredReasonLabels[result as Exclude<RetiredSubmodule["result"], "removed">]}）`,
+          )
+          .join(", ")}`
+      : "",
+  ]
+    .filter((line) => line !== "")
+    .map((line) => `${line}。`)
+    .join("");
+}
+
 export type RepositoryOperationDisplay = Readonly<{
   status: "completed" | "blocked" | "unknown";
   reason: string;
+  /** コミットで宣言から外れた子の処置。該当がなければない。 */
+  retiredSubmodules?: readonly RetiredSubmodule[];
 }>;
 
 /** 一回の送信と、その結果を照合するための画面側の条件。 @trace ARCH-000009 */
@@ -188,6 +280,11 @@ export async function readWorkspaceGitResult(
 export function workspaceGitRejectionMessage(reason: string): string | null {
   if (reason === "git_host_link_required")
     return "このセッションではGitHubが未連携です。Git操作は実行していません。";
+  // 単体の送信で、接続先のホストを確認できない・認証できないと分かった（送信していない）。
+  if (reason === "remote_host_unverified")
+    return "接続先のホストを確認できないため、送信していません。手元の端末で一度そのホストへ接続し、ホストを確認してからやり直してください（例: ssh -T git@github.com）。";
+  if (reason === "remote_authentication_failed")
+    return "接続先で認証できなかったため、送信していません。SSH鍵をssh-agentに登録しているか、接続先の資格情報を確認してください。";
   return reason === "git_commit_identity_unavailable"
     ? "連携したGitHubアカウントのコミット名義を確認できなかったため、コミットしていません。"
     : null;
@@ -300,6 +397,17 @@ export function readRepositoryOperationDisplay(
     throw new Error("repository_outcome_unconfirmed");
   const result = value as Record<string, unknown>;
   const { status, reason, revisionIdentity } = result;
+  // コミットの完了だけが、宣言から外れた子の処置（retiredSubmodules）を持ち得る（H8）。
+  const retired =
+    Object.hasOwn(result, "retiredSubmodules") &&
+    status === "completed" &&
+    submission.completedReason === "revision_created"
+      ? readRetiredSubmodules(result.retiredSubmodules)
+      : undefined;
+  if (retired === null) throw new Error("repository_outcome_unconfirmed");
+  const fields = Object.keys(result).filter(
+    (key) => key !== "retiredSubmodules" || retired !== undefined,
+  );
   const unavailablePrepareFilter =
     httpStatus === 503 &&
     submission.completedReason === "prepare_completed" &&
@@ -308,8 +416,11 @@ export function readRepositoryOperationDisplay(
     result.effectIssued === false &&
     revisionIdentity === null;
   if (
-    Object.keys(result).sort().join(",") !==
-      "automaticRetryIssued,effectConfirmed,effectIssued,forcePublicationIssued,reason,revisionIdentity,status" ||
+    fields
+      .filter((key) => key !== "retiredSubmodules")
+      .sort()
+      .join(",") !== "effectIssued,reason,revisionIdentity,status" ||
+    fields.length !== Object.keys(result).length ||
     (status !== "completed" && status !== "blocked" && status !== "unknown") ||
     typeof reason !== "string" ||
     !/^[a-z][a-z0-9_]*$/u.test(reason) ||
@@ -321,10 +432,7 @@ export function readRepositoryOperationDisplay(
           ? httpStatus !== 503
           : !unavailablePrepareFilter &&
             (httpStatus < 400 || httpStatus > 499))) ||
-    result.automaticRetryIssued !== false ||
-    result.forcePublicationIssued !== false ||
     typeof result.effectIssued !== "boolean" ||
-    result.effectConfirmed !== (status === "completed") ||
     ((status === "completed" || status === "unknown") &&
       !result.effectIssued) ||
     (status === "completed" &&
@@ -339,5 +447,7 @@ export function readRepositoryOperationDisplay(
         (status === "completed" && revisionIdentity === null)))
   )
     throw new Error("repository_outcome_unconfirmed");
-  return { status, reason };
+  return retired
+    ? { status, reason, retiredSubmodules: retired }
+    : { status, reason };
 }

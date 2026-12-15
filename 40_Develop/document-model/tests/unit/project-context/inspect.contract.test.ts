@@ -160,18 +160,17 @@ test("Project Context本文は既存の五場面とIdentity・Checklistを要求
  *
  * @responsibility Backtick内のIdentity比較とSchema、重複の先頭採用を維持する。
  * @trace RCM-UT-014
- * @precondition v2 Manifestと三Identityの本文を用意する。
- * @stimulus Schema・値・本文を変える。
+ * @precondition 版の欄を持たないManifestと三Identityの本文を用意する。
+ * @stimulus 版の欄の追加・値・本文を変える。
  * @observation 不一致booleanと入力契約外の例外を確認する。
  * @oracle 完全一致だけfalse、nullは元の例外として伝播する。
  * @cleanup N/A: 外部資源を作らない。
  * @boundary RCM-UT-014=N/A: 局所値の比較。
  */
-test("Project Context Identityはv2 Manifestと既存規則で比較する", () => {
+test("Project Context IdentityはManifestと既存規則で比較し、版の欄を含む旧形式を一致としない", () => {
   const source =
     "Project ID: `p`\nRepository ID: `r`\nRepository Role: `dev`\n";
   const manifest = {
-    schema: "crdd/repository-manifest/v2",
     projectId: "p",
     repositoryId: "r",
     repositoryRole: "dev",
