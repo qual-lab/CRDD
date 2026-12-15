@@ -15,6 +15,7 @@ import { selectWorkspaceTrialRoles } from "../support/workspace-attempt-evidence
 
 export type WorkspaceCleanupFault =
   | "signal-during-cleanup"
+  | "removal-unobservable"
   | "cleanup-fails"
   | "storage-blocked"
   | "task-failed-clean";
@@ -227,6 +228,19 @@ export async function installWorkspaceCleanupObservation(
     }
     rmSync(...args);
     assert.throws(() => fs.lstatSync(candidate), { code: "ENOENT" });
+    if (mode === "isolated" && fault === "removal-unobservable") {
+      // 削除後の最終確認だけを拒否する。削除前の実体確認は代役化しない。
+      const { lstatSync } = fs;
+      mock.method(fs, "lstatSync", (...input: unknown[]) => {
+        if (input[0] === isolated && issued === 0) {
+          issued++;
+          throw Object.assign(new Error("synthetic_unobservable"), {
+            code: "EACCES",
+          });
+        }
+        return Reflect.apply(lstatSync, fs, input);
+      });
+    }
     if (mode === "direct" && fault === "signal-during-cleanup") {
       assert.equal(process.emit("SIGINT", "SIGINT"), true);
       issued++;
@@ -309,7 +323,7 @@ export async function installWorkspaceCleanupObservation(
         removals,
         fault === "signal-during-cleanup"
           ? ["direct"]
-          : fault === "cleanup-fails"
+          : fault === "cleanup-fails" || fault === "removal-unobservable"
             ? ["direct", "isolated"]
             : fault === "storage-blocked"
               ? ["isolated"]
@@ -320,7 +334,9 @@ export async function installWorkspaceCleanupObservation(
       assert.throws(() => fs.lstatSync(path.join(parent, removed)), {
         code: "ENOENT",
       });
-      checkChild(retained);
+      if (fault === "removal-unobservable")
+        assert.throws(() => fs.lstatSync(direct), { code: "ENOENT" });
+      else checkChild(retained);
       const resultFile = path.join(parent, "result.json");
       const resultStat = fs.lstatSync(resultFile);
       assert.ok(resultStat.isFile() && resultStat.nlink === 1);
@@ -330,7 +346,7 @@ export async function installWorkspaceCleanupObservation(
         report.fixtureCleanupFailures,
         fault === "signal-during-cleanup"
           ? ["isolated_fixture_removal_failed"]
-          : faultInTask
+          : faultInTask || fault === "removal-unobservable"
             ? ["fixture_root_or_removal_unconfirmed"]
             : ["direct_fixture_removal_failed"],
       );
@@ -343,6 +359,10 @@ export async function installWorkspaceCleanupObservation(
       // 失敗の観測を終えてから、同じ領域に回収すべき資源がないと再確認する。
       inspectingCleanup = false;
       assert.equal(process.exitCode, 2);
+      if (fault === "removal-unobservable") {
+        assert.deepEqual(readdirSync(parent), ["result.json"]);
+        return;
+      }
       const evidence = report.results.find(
         (result) => result.mode === retained,
       );

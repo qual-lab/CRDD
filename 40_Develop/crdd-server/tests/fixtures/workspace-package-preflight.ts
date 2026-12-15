@@ -38,6 +38,7 @@ const sourceFaults = new Map<
 const sourceFault = sourceFaults.get(process.argv[2] ?? "");
 const cleanupFaults = new Map<string, WorkspaceCleanupFault>([
   ["--signal-during-cleanup", "signal-during-cleanup"],
+  ["--removal-unobservable", "removal-unobservable"],
   ["--cleanup-fails", "cleanup-fails"],
   ["--storage-blocked", "storage-blocked"],
   ["--task-failed-clean", "task-failed-clean"],

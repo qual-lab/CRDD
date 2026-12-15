@@ -365,13 +365,13 @@ Version ControlのWorktree管理に続き、名前付きCandidateの明示固定
 
 | 残件 | 影響・処置 | Owner Relation |
 |---|---|---|
-| 全体独立レビュー後の是正 | 第6波の固定候補を第3回で独立再レビューした。回復・期限整理・Git除外・公開契約・試験基盤等に必須の是正が残り、候補は未収束。是正後に同じ指摘範囲を再確認してから全体回帰へ進む | [第3回レビューと手動確認](99_Roadmap/Changes/CHG-000082/change.md#rereview3-manual-confirmation) |
+| 全体独立レビュー後の是正 | 第3回再レビューの必須の是正を終え、独立再レビューを4回重ねて必須・重要の残指摘0で収束した。最終の独立レビューは全体回帰の結果と是正の差分を含めて行う | [第3回再レビューの是正](99_Roadmap/Changes/CHG-000082/change.md#rereview3-remediation) |
 | 第6波の限定是正 | 実行モデルのTask読取り・引渡しは、同じ保存起点から得たObjectiveの所在を使う。Gitのローカル除外はルート直下に限定し、配布ひな型の除外打消しは不要になった。限定確認と残りの検証は変更記録で区別する | [保存先とGit除外の是正](99_Roadmap/Changes/CHG-000082/change.md#rereview2-storage-paths-and-ignore) |
-| 回帰 | 第5波の後に通常回帰を一度実行し、初回は3,050件中2,947件成功・101件失敗・2件スキップ。失敗は是正し、失敗した試験と影響する利用側を限定再確認した。この回帰はレビュー収束前に行ったためH15の順序から外れており、第6波の是正後・レビュー収束後に全体回帰を改めて一度実行する | [第5波の最終回帰と是正](99_Roadmap/Changes/CHG-000082/change.md#第5波の最終回帰と是正) |
+| 回帰 | 2026-12-15の最初の全体回帰は、同じ回帰を2つ同時に実行して集計が混ざったため、再現した失敗3件（試験・`biome.json` の追従漏れ）を是正してやり直した。やり直しの全体回帰は静的検査が15パッケージとも成功し、試験は成功4,047件・失敗1件・スキップ5件。失敗1件はCheckerの試験準備の `git init` の異常終了で、単独の再実行は成功した。製品コードは変更していない | [全体回帰（2026-12-15）](99_Roadmap/Changes/CHG-000082/change.md#full-regression-20261215) |
 | 文書・工程の全体検査 | リポジトリCheckerのエラー・警告は0件。文書・台帳の整合の結果であり、正式QAや実境界の成立とは区別する | [現在の検査結果](99_Roadmap/Changes/CHG-000082/change.md#現在の回帰と独立確認) |
 | 整理後の実境界接続 | 先行の限定確認では、上位接続の整理を確認した。自動破棄保存前の中断から明示保持し、同じstateで新Taskへ接続する限定Caseと同File全16件が成功。新しい共有State・Registry・Lock・Recovery Frameworkは追加しない | [隔離設計](06_Architecture/Details/docker-isolation/01_Architecture.md)、[保存設計](06_Architecture/Details/execution-model/03_Repository_Storage.md) |
 | 実境界 | 過去の固定版では実Docker五資源・未起動認証構成・現物再確認による回収・認証作成不明の限定終了・公式Imageの版／三Hash／隔離を観測し、009はWSL保守後に同じ回復IDで正式終了した。撤去したTask CLIの実取消・親喪失は履歴に限る。現在の公開Serverの取消と中断回収は、実際のローカル待受・保存と代役の資源で確認しており、実Provider・Dockerを含む総合再確認は残る | [現行の検証](07_Quality/Definitions/QA-000003/quality_definition.md#共通実行ownerの配置追従)、[当時の実測](99_Roadmap/Changes/CHG-000082/second-stage-plan.md#retired-task-cli-verification) |
-| 実AIの手動検証（R1） | 2026-12-15の再実行で、送信なしの事前確認と、Direct・IsolationのCodex編集→Claude独立レビュー（`approved`・指摘0件）が成功した。12-14のClaudeレビューの非ゼロ終了は再現せず原因は未特定。その保持領域は誤って削除済み。失敗報告の分岐、Claude Bash、是正の周回、実運用の期限整理は未確認 | [第3回レビューと手動確認](99_Roadmap/Changes/CHG-000082/change.md#rereview3-manual-confirmation) |
+| 実AIの手動検証（R1） | 2026-12-15の再実行で、送信なしの事前確認と、Direct・IsolationのCodex編集→Claude独立レビュー（`approved`・指摘0件）が成功した。12-14のClaudeレビューの非ゼロ終了は再現せず原因は未特定。その保持領域は誤って削除済み。続くDirectの失敗経路の確認で、初回の実行役による失敗報告と、検証できない条件での変更要求・是正・再レビュー・継続判断の取消を確認した。是正段での実行役の失敗報告、Isolationの失敗経路、Claude Bash、実運用の期限整理は未確認 | [第3回レビューと手動確認](99_Roadmap/Changes/CHG-000082/change.md#rereview3-manual-confirmation) |
 | 限定終了の実試験 | 診断付き新品一回が成功。Docker再起動1回、認証create結果不明の限定Classで不存在2回・終了保存・正式回収・履歴・操作除去・専用Root不存在を確認。以前の起動未確認Failと原因未確定は保持し、汎用unknown終了やDI全体完成へ換算しない | [実測と清掃記録](99_Roadmap/Changes/CHG-000082/second-stage-plan.md) |
 | 全体評価・収束 | 正式品質の再評価と未確認の実境界は、通常回帰やCheckerの成功に含めない。D11の実Claudeの再確認は未確定で、実Docker・代役の成功や先行の実Claude成功とは分ける | [Quality Center](07_Quality/01_Quality_Center.md)、[D11の再確認](99_Roadmap/Changes/CHG-000082/Evidence/261204_claude-bash-isolation.md#d11-recheck-2026-12-06) |
 
@@ -382,8 +382,8 @@ Version ControlのWorktree管理に続き、名前付きCandidateの明示固定
 | 対象 | 現在の判断・許可境界 |
 |---|---|
 | 旧記録・設定の棚卸しと片付け | 旧ラベル（`crdd.coordinator.runtime`・`crdd.coordinator.authentication`）の実Docker資源（コンテナ7・ネットワーク4、いずれも未起動・接続0）は、利用者の判断（H5）で2026-12-14に削除した。旧契約名・旧ハッシュ区切りで保存した回復・終端記録は新版が認識しない。旧 `.crdd/coordinator`、Rootや子の実体を含む旧Host記録、旧版が残した認証の管理フォルダも同じく認識しない。v0.22の記録形式変更前に作成した[旧形式の記録](19_Workflows/01_Coordinator_Runtime.md#split-work-storage-cutover)と、残っている `external-send-policy.json`（新版は読み込まない）も棚卸しに含める。新版を実環境で起動する前に、親が一覧を示し、利用者の許可を得て旧版の手順で棚卸し・回収する。担当は実環境の `.crdd` とDockerに触れない。[切替対応表](99_Roadmap/Changes/CHG-000082/Evidence/261213_review-identifier-map.md) |
-| 再レビュー第2回の判断（H1〜H3）の反映 | 2026-12-14に決定済み。H1：埋め込まれた版はすべて撤去する（試験台帳・symbol.json・意味照合は手で追従）。H2：git等の外部CLIを起動するだけの試験には `Host Process:` を付けない。H3：Coordinatorの `docker-probe-completion`・`docker-probe-cancellation-projection` の2試験を、手動検証器の直接の試験としてH14の例外に含める。反映は第6波の是正で行う。[判断の記録](99_Roadmap/Changes/CHG-000082/change.md#rereview2-real-verification) |
-| 実Claude・実Docker・外部AIへの新しい依頼 | 今回承認された手動確認はDirectのClaudeレビュー失敗で停止した。追加実行は送信範囲・回数・停止条件を示して承認を得る。通常の資格を不明な手順へ渡さず、保持した合成領域や既存の回復記録を強制清掃しない。[第3回レビューと手動確認](99_Roadmap/Changes/CHG-000082/change.md#rereview3-manual-confirmation) |
+| （参考）決定済みのH1〜H3 | 判断は不要（2026-12-14に決定済み）。H1：埋め込まれた版はすべて撤去する（試験台帳・symbol.json・意味照合は手で追従）。H2：git等の外部CLIを起動するだけの試験には `Host Process:` を付けない。H3：Coordinatorの `docker-probe-completion`・`docker-probe-cancellation-projection` の2試験を、手動検証器の直接の試験としてH14の例外に含める。反映は第6波の是正で行う。[判断の記録](99_Roadmap/Changes/CHG-000082/change.md#rereview2-real-verification) |
+| 実Claude・実Docker・外部AIへの新しい依頼 | 12月14日のDirectのClaudeレビュー失敗は、12月15日の再実行では再現しなかった。承認済みのDirectの失敗経路の確認も実施した。追加実行は送信範囲・回数・停止条件を示して承認を得る。通常の資格を不明な手順へ渡さず、保持した合成領域や既存の回復記録を強制清掃しない。[第3回レビューと手動確認](99_Roadmap/Changes/CHG-000082/change.md#rereview3-manual-confirmation) |
 | 実境界の評価 | 009と030の観測を正式義務へ限定接続する。未観測の全異常枝や全Provider経路のPassへ拡張しない |
 | 初回設定・鍵操作の実入口と人間UAT | 後続E2Eで確認する |
 | 最終統合・版・期限・リリース | 局所結果から決定しない。最終の独立レビュー後に判断する |
@@ -404,15 +404,14 @@ Version ControlのWorktree管理に続き、名前付きCandidateの明示固定
 
 ## 5. 次に何をすべきか
 
-[第3回再レビューの是正](99_Roadmap/Changes/CHG-000082/change.md#rereview3-remediation)と[2026-12-15に利用者が承認した撤去](99_Roadmap/Changes/CHG-000082/change.md#unused-config-record-removal)を再確認し、独立再レビューで収束させてから全体回帰と最終レビューへ進む。
+第3回再レビューの是正、失敗経路の実AI確認、最終レビューの是正と全体回帰のやり直しを終えた。
 
 | 順序 | 次の作業 | 完了条件・停止点 |
 |---|---|---|
-| 1 | 第3回再レビューの是正と2026-12-15に利用者が承認した設定・記録・公開欄の撤去を確認する | 各担当の限定確認・型検査とChecker（エラー・警告0）を確認する。再ステージ後にWorkbenchの配布物（`dist`）とGitのindexの一致試験を再実行する。R1の再実行は承認を得て行う |
-| 2 | 是正箇所の独立再レビュー | 指摘を是正し、再レビューで収束させる。是正箇所だけのレビューを全体レビューの代わりにしない |
-| 3 | 全体回帰を一度実行 | レビュー収束後に行う（第5波の後の回帰は収束前のため流用しない）。実AI・実Dockerを伴う手動検証は、送信範囲と回数を示して事前に承認を得る |
-| 4 | 失敗したパッケージとその上流の利用側を再検証 | 失敗は是正し、是正したパッケージとその上流の利用側だけを再検証する |
-| 5 | 最終の独立レビュー | 回帰結果と是正の差分を含めて確認する。その後、旧名の記録の片付けと統合・リリースを人間が判断する |
+| 1 | 最終の独立レビュー | [全体回帰の是正](99_Roadmap/Changes/CHG-000082/change.md#full-regression-20261215)と差分を含めて確認し、指摘を是正する |
+| 2 | 全体回帰を一度だけやり直す | 起動が一つだけであることを確かめてから実行する。失敗は是正し、是正したパッケージとその上流の利用側だけを再検証する |
+| 3 | 文書の見直し、実ブラウザー試験と人間のUAT | 実ブラウザー・実通信の確認は、範囲を示して承認を得る |
+| 4 | 変更履歴・READMEの仕上げと統合・リリースの判断 | 旧名の記録の片付けと統合・版・リリースは人間が判断する |
 
 検証の順序は[品質保証](16_Quality_Assurance.md#uncertainty-driven-verification)に従う。次版へ送る残件は[Roadmap](99_Roadmap/01_Roadmap.md#12-v0230--workbenchの使い勝手と共同作業の仕上げ)で追跡する。
 

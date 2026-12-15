@@ -11,7 +11,10 @@ import path from "node:path";
 import { readCoordinatorConfig } from "@qual-lab/crdd-configuration-model";
 import type { AiHistoryAttempt } from "@qual-lab/crdd-coordinator";
 import {
+  listAuthorizedWorkDecisions,
+  readAuthorizedWorkDecision,
   readAuthorizedWorkDefinition,
+  readWorkAttemptDetail,
   readWorkAttemptState,
   readWorkDockerRecovery,
   readWorkHostRecovery,
@@ -21,7 +24,15 @@ import {
   type Repository,
   resolveVerifiedRepositoryRoot,
 } from "@qual-lab/crdd-version-control";
+import { executeWorkDecisionOperation } from "../../src/service/decision.ts";
+import type { ResolvedWorkAccess } from "../../src/session/access.ts";
 import { prepareRepositoryRecovery } from "./repository-environment.ts";
+import {
+  type beginFailureTrial,
+  hasVerificationDefect,
+} from "./workspace-failure-stages.ts";
+
+type FailureTrial = ReturnType<typeof beginFailureTrial>["trial"];
 
 type TrialLaunch = Readonly<{
   taskId: string;
@@ -62,6 +73,7 @@ export function projectWorkspaceTrialClaudeUsage(
     taskRole: "executor" | "reviewer";
     round: number;
   }>[],
+  expectedStatus: "completed" | "failed" = "completed",
 ) {
   const unconfirmed = { status: "unconfirmed" } as const;
   if (
@@ -69,7 +81,7 @@ export function projectWorkspaceTrialClaudeUsage(
     history.taskId !== target.taskId ||
     history.attemptId !== target.attemptId ||
     history.objectiveId !== null ||
-    history.status !== "completed" ||
+    history.status !== expectedStatus ||
     history.endedAt === null ||
     history.stages.length !== settlements.length
   )
@@ -134,6 +146,7 @@ export function verifyWorkspaceAttemptEvidence(
   repository: Repository,
   expected: TrialLaunch,
   stages: readonly TrialStage[],
+  paused?: FailureTrial,
 ) {
   const directory = resolveVerifiedRepositoryRoot(repository);
   const access = prepareRepositoryRecovery(repository);
@@ -144,25 +157,23 @@ export function verifyWorkspaceAttemptEvidence(
     /^work-completion\.OP-[0-9]+\.json$/u.test(name),
   );
   const [receiptName] = receipts;
-  assert.ok(receipts.length === 1 && receiptName);
-  const receiptPath = path.join(records, receiptName);
-  const receiptBytes = fs.readFileSync(receiptPath);
-  const receipt = JSON.parse(receiptBytes.toString("utf8"));
-  assert.deepEqual(receipt.attempt, expected);
-  assert.equal(receipt.docker.scope, "stage");
-  const entries = receipt.docker.records as {
-    recoveryId: string;
-    payloadSha256: string;
-  }[];
-  assert.equal(entries.length, stages.length, "incomplete stage evidence");
-  assert.equal(
-    new Set(entries.map(({ recoveryId }) => recoveryId)).size,
-    stages.length,
-  );
-
+  // 判断待ちは直接終端した試行と異なり、work-completionが発行されない。
+  // 元通知の順序で確定した記録を判断の適用前後と削除直前に照合する。
+  if (paused)
+    assert.ok(
+      !receipts.length && paused.scenario === "B" && paused.launches === 4,
+    );
+  else assert.ok(receipts.length === 1 && receiptName);
+  const receiptPath = receiptName && path.join(records, receiptName);
+  const receiptBytes = receiptPath && fs.readFileSync(receiptPath);
+  const receipt = receiptBytes && JSON.parse(receiptBytes.toString("utf8"));
+  if (!paused) {
+    assert.deepEqual(receipt.attempt, expected);
+    assert.equal(receipt.docker.scope, "stage");
+  }
   const hostId = receiptName
-    .replace(/^work-completion\./u, "host-operation.")
-    .slice(0, -5);
+    ? receiptName.replace(/^work-completion\./u, "host-operation.").slice(0, -5)
+    : `host-operation.${paused?.stages[0]?.operationId}`;
   const host = readWorkHostRecovery(access, hostId);
   assert.equal(host.status, "recorded");
   assert.equal(host.record.phase, "terminal");
@@ -171,10 +182,8 @@ export function verifyWorkspaceAttemptEvidence(
   const hash = (bytes: Buffer) =>
     createHash("sha256").update(bytes).digest("hex");
   const hostName = `host-operation.${expected.taskId}.${host.record.operationId}.json`;
-  assert.equal(
-    hash(fs.readFileSync(path.join(records, hostName))),
-    receipt.hostPayloadSha256,
-  );
+  const hostPayloadSha256 = hash(fs.readFileSync(path.join(records, hostName)));
+  if (!paused) assert.equal(hostPayloadSha256, receipt.hostPayloadSha256);
   const docker = new Map(
     names
       .filter(
@@ -192,11 +201,24 @@ export function verifyWorkspaceAttemptEvidence(
   assert.deepEqual(
     [...docker.values()]
       .map(({ name }) => name)
-      .concat(hostName, receiptName)
+      .concat(hostName, receiptName ? [receiptName] : [])
       .sort(),
     names,
   );
   assert.equal(docker.size, stages.length);
+  const entries: { recoveryId: string; payloadSha256: string }[] = paused
+    ? paused.stages.map(({ recoveryId, operationId }) => {
+        assert.equal(operationId, host.record.operationId);
+        const item = docker.get(recoveryId);
+        assert.ok(item, "trial_stage_record_missing");
+        return { recoveryId, payloadSha256: item.sha256 };
+      })
+    : receipt.docker.records;
+  assert.equal(entries.length, stages.length, "incomplete stage evidence");
+  assert.equal(
+    new Set(entries.map(({ recoveryId }) => recoveryId)).size,
+    stages.length,
+  );
   const { launchGeneration: _launchGeneration, ...attempt } = expected;
   const settlements: Array<
     Readonly<{
@@ -234,10 +256,10 @@ export function verifyWorkspaceAttemptEvidence(
     });
   }
   assert.ok(access.revalidate());
-  assert.deepEqual(fs.readFileSync(receiptPath), receiptBytes);
+  if (receiptPath) assert.deepEqual(fs.readFileSync(receiptPath), receiptBytes);
   assert.equal(
     hash(fs.readFileSync(path.join(records, hostName))),
-    receipt.hostPayloadSha256,
+    hostPayloadSha256,
   );
   for (const { name, sha256 } of docker.values())
     assert.equal(hash(fs.readFileSync(path.join(records, name))), sha256);
@@ -246,8 +268,76 @@ export function verifyWorkspaceAttemptEvidence(
   return {
     operationId: host.record.operationId,
     stageCount: stages.length,
+    ...(paused && { pausedHashes: { hostPayloadSha256, entries } }),
     settlements,
   };
+}
+
+/**
+ * 同じ単発試行のレビュー上限だけを公開判断で停止する。再開や追加起動は許可しない。
+ * @trace ERB-IT-021
+ */
+export async function stopWorkspaceTrialReview(
+  repository: Repository,
+  trial: FailureTrial,
+  access: ResolvedWorkAccess,
+  target: Omit<TrialLaunch, "launchGeneration">,
+  assertCurrent: () => void,
+) {
+  assertCurrent();
+  const listed = listAuthorizedWorkDecisions(
+    {
+      root: access.root,
+      principalId: access.principalId,
+      revalidate: access.authorizeWorkRead,
+    },
+    { limit: 2 },
+  );
+  assert.equal(listed.status, "available");
+  assert.equal(listed.value.decisions.length, 1);
+  const [decision] = listed.value.decisions;
+  assert.ok(
+    decision &&
+      decision.status === "open" &&
+      decision.kind === "continuation" &&
+      decision.continuation?.reviewLimit &&
+      decision.continuation.workspaceId === "direct" &&
+      decision.target.kind === "task" &&
+      decision.target.id === target.taskId &&
+      decision.basis.taskId === target.taskId &&
+      decision.basis.attemptId === target.attemptId,
+    "trial_review_decision_mismatch",
+  );
+  const id = decision.id;
+  const before = verifyWorkspaceAttemptEvidence(
+    repository,
+    { ...target, launchGeneration: decision.continuation.launchGeneration },
+    [0, 1].flatMap((round) => [
+      { provider: "codex" as const, role: "executor" as const, round },
+      {
+        provider: "claude" as const,
+        role: "independent_reviewer" as const,
+        round,
+      },
+    ]),
+    trial,
+  );
+  assert.ok(before.pausedHashes);
+  assertCurrent();
+  const answer = await executeWorkDecisionOperation(access, {
+    kind: "answer",
+    id,
+    input: { selectedOption: "cancel", comment: null },
+  });
+  assert.equal(answer.status, "saved", "trial_review_answer_unconfirmed");
+  assertCurrent();
+  const applied = await executeWorkDecisionOperation(access, {
+    kind: "apply",
+    id,
+  });
+  assert.equal(applied.status, "applied", "trial_review_stop_unconfirmed");
+  assertCurrent();
+  return { decisionId: id, pausedHashes: before.pausedHashes };
 }
 
 /**
@@ -270,6 +360,10 @@ export function verifySettledWorkspaceTrial(
   }>,
   expectedOutcome: "completed" | "failed",
   roles: TrialRoles,
+  failure?: {
+    trial: FailureTrial;
+    stop?: Awaited<ReturnType<typeof stopWorkspaceTrialReview>>;
+  },
 ) {
   const directory = resolveVerifiedRepositoryRoot(repository);
   assert.ok(directory, "workspace_trial_root_unconfirmed");
@@ -336,12 +430,81 @@ export function verifySettledWorkspaceTrial(
   assert.equal(current.value.state, "terminal");
   assert.equal(current.value.outcome, expectedOutcome);
   const review = current.value.review;
-  assert.ok(review, "workspace_trial_review_unconfirmed");
-  assert.equal(review.decision === "approved", expectedOutcome === "completed");
-  // 一回の検証では継続判断を適用しないため、起動時の通常の周回上限を超えない。
+  // 継続判断で再開しないため、起動時の通常の周回上限を超えない。
   const settings = readCoordinatorConfig(directory);
   assert.equal(settings.status, "ready");
-  assert.ok(review.roundCount <= settings.config.independentReviewRoundLimit);
+  if (failure) {
+    assert.equal(expectedOutcome, "failed");
+    assert.equal(target.workspaceId, "direct");
+    assert.equal(settings.config.independentReviewRoundLimit, 1);
+    const { trial } = failure;
+    const decisionId = failure.stop?.decisionId;
+    assert.ok(!trial.invalid && trial.launches === trial.stages.length);
+    const detail = readWorkAttemptDetail(
+      access,
+      target.taskId,
+      target.attemptId,
+    );
+    assert.equal(detail.status, "available");
+    const value = detail.value;
+    assert.equal(value.taskId, target.taskId);
+    assert.equal(value.attemptId, target.attemptId);
+    assert.equal(value.workspaceId, target.workspaceId);
+    assert.equal(value.state, "terminal");
+    assert.equal(value.outcome, "failed");
+    assert.equal(value.reason, current.value.reason);
+    assert.deepEqual(value.review, review);
+    if (trial.scenario === "A") {
+      assert.equal(trial.launches, 1);
+      assert.equal(value.reason, "executor_reported_failure");
+      assert.equal(review, undefined);
+      assert.equal(decisionId, undefined);
+    } else {
+      assert.ok(review && review.decision === "changes_requested");
+      assert.ok(review.roundCount === 0 || review.roundCount === 1);
+      const last = trial.stages[2 * review.roundCount + 1]?.review;
+      assert.ok(last && last.findingCount === review.findingCount);
+      for (let round = 0; round <= review.roundCount; round++) {
+        const stage = trial.stages[2 * round + 1];
+        assert.ok(
+          stage?.role === "reviewer" && hasVerificationDefect(stage.review),
+          "trial_verification_defect_missing",
+        );
+      }
+      if (value.reason === "executor_reported_failure") {
+        assert.equal(trial.launches, 3);
+        assert.equal(review.roundCount, 0);
+        assert.equal(decisionId, undefined);
+      } else {
+        assert.equal(value.reason, "independent_review_not_approved");
+        assert.equal(trial.launches, 2 * (review.roundCount + 1));
+        assert.ok(
+          "reviewDetails" in value && value.reviewDetails,
+          "trial_review_details_unavailable",
+        );
+        const findings = value.reviewDetails.findings;
+        assert.deepEqual(
+          findings.map((f) => f.category),
+          last.categories,
+        );
+        assert.deepEqual(
+          findings.map((f) => f.criterionNumber),
+          last.criterionNumbers,
+        );
+      }
+    }
+    assert.equal(
+      trial.stages.at(-1)?.failed,
+      value.reason === "executor_reported_failure",
+    );
+  } else {
+    assert.ok(review, "workspace_trial_review_unconfirmed");
+    assert.equal(
+      review.decision === "approved",
+      expectedOutcome === "completed",
+    );
+    assert.ok(review.roundCount <= settings.config.independentReviewRoundLimit);
+  }
   const task = JSON.parse(bytes.toString("utf8"));
   assert.equal(task.id, target.taskId);
   assert.equal(task.attempts.length, 1);
@@ -350,7 +513,30 @@ export function verifySettledWorkspaceTrial(
   assert.equal(attempt.workspaceId, target.workspaceId);
   assert.equal(typeof attempt.launchGeneration, "string");
   const stages: TrialStage[] = [];
-  for (let round = 0; round <= review.roundCount; round++) {
+  if (failure?.stop) {
+    const decision = readAuthorizedWorkDecision(
+      access,
+      failure.stop.decisionId,
+      "display",
+    );
+    assert.equal(decision.status, "available");
+    const savedDecision = decision.decision;
+    assert.ok(
+      savedDecision.status === "applied" &&
+        savedDecision.kind === "continuation" &&
+        savedDecision.answer.selectedOption === "cancel" &&
+        savedDecision.continuation?.reviewLimit &&
+        savedDecision.continuation.workspaceId === target.workspaceId &&
+        savedDecision.continuation.launchGeneration ===
+          attempt.launchGeneration &&
+        savedDecision.basis.taskId === target.taskId &&
+        savedDecision.basis.attemptId === target.attemptId &&
+        attempt.reviewStop?.decisionId === failure.stop.decisionId &&
+        attempt.reviewStop.stoppedAt === savedDecision.appliedAt &&
+        review?.roundCount === 1,
+    );
+  } else if (failure) assert.equal(attempt.reviewStop, undefined);
+  for (let round = 0; round <= (review?.roundCount ?? -1); round++) {
     stages.push(
       { provider: roles.executor.provider, role: "executor", round },
       {
@@ -360,11 +546,27 @@ export function verifySettledWorkspaceTrial(
       },
     );
   }
+  if (failure && current.value.reason === "executor_reported_failure")
+    stages.push({
+      provider: roles.executor.provider,
+      role: "executor",
+      round: review ? 1 : 0,
+    });
   const evidence = verifyWorkspaceAttemptEvidence(
     repository,
     { ...target, launchGeneration: attempt.launchGeneration },
     stages,
+    failure?.stop && failure.trial,
   );
+  if (failure) {
+    assert.deepEqual(evidence.pausedHashes, failure.stop?.pausedHashes);
+    assert.equal(evidence.stageCount, failure.trial.launches);
+    for (const [i, stage] of failure.trial.stages.entries()) {
+      assert.equal(stage.operationId, evidence.operationId);
+      assert.equal(stage.recoveryId, evidence.settlements[i]?.recoveryId);
+      assert.equal(stage.role, evidence.settlements[i]?.taskRole);
+    }
+  }
   const rechecked = read();
   const finalRecovery = recover();
   if (finalRecovery) return finalRecovery;
@@ -375,6 +577,7 @@ export function verifySettledWorkspaceTrial(
     ...evidence,
     ...target,
     outcome: expectedOutcome,
+    ...(failure && { reason: current.value.reason }),
     review,
     launchGeneration: attempt.launchGeneration as string,
   };
