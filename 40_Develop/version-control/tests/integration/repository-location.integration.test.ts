@@ -446,37 +446,54 @@ test("Windows Only: Windowsの上位bit付きFile IDは同一性を保ち欠測�
   makeGitDirectory(path.join(repositoryRoot, ".git"));
   let invalid: bigint | null = null;
   let changed = false;
-  for (const name of ["lstatSync", "fstatSync"] as const) {
-    const original = fs[name];
-    t.mock.method(fs, name, (...args: unknown[]) => {
-      const metadata = Reflect.apply(original, fs, args) as
-        | fs.BigIntStats
-        | fs.Stats
-        | undefined;
-      if (metadata && typeof metadata.ino === "bigint") {
-        metadata.ino = invalid ?? BigInt.asIntN(64, metadata.ino | (1n << 63n));
-        if (changed && name === "fstatSync") metadata.ino ^= 1n;
+  const { lstatSync, fstatSync } = fs;
+  /** 途中の失敗でも実体照合の前に両方の代役を外す。 @trace RFD-IT-001 */
+  const checkIdentity = (forceFailure: boolean) => {
+    try {
+      for (const name of ["lstatSync", "fstatSync"] as const) {
+        const original = fs[name];
+        t.mock.method(fs, name, (...args: unknown[]) => {
+          const metadata = Reflect.apply(original, fs, args) as
+            | fs.BigIntStats
+            | fs.Stats
+            | undefined;
+          if (metadata && typeof metadata.ino === "bigint") {
+            metadata.ino =
+              invalid ?? BigInt.asIntN(64, metadata.ino | (1n << 63n));
+            if (changed && name === "fstatSync") metadata.ino ^= 1n;
+          }
+          return metadata;
+        });
       }
-      return metadata;
-    });
-  }
-  assert.equal(
-    inspectGitRepositoryLayout({ repositoryRoot }).status,
-    "candidate",
-  );
-  changed = true;
-  assert.equal(
-    inspectGitRepositoryLayout({ repositoryRoot }).status,
-    "blocked",
-  );
-  changed = false;
-  for (const value of [0n, -(1n << 63n) - 1n]) {
-    invalid = value;
-    assert.equal(
-      inspectGitRepositoryLayout({ repositoryRoot }).status,
-      "blocked",
-    );
-  }
+      if (forceFailure) assert.fail("forced_stat_failure");
+      assert.equal(
+        inspectGitRepositoryLayout({ repositoryRoot }).status,
+        "candidate",
+      );
+      changed = true;
+      assert.equal(
+        inspectGitRepositoryLayout({ repositoryRoot }).status,
+        "blocked",
+      );
+      changed = false;
+      for (const value of [0n, -(1n << 63n) - 1n]) {
+        invalid = value;
+        assert.equal(
+          inspectGitRepositoryLayout({ repositoryRoot }).status,
+          "blocked",
+        );
+      }
+    } finally {
+      // 後片付けは実際のFile IDで同一性を照合する。
+      t.mock.restoreAll();
+    }
+  };
+  assert.throws(() => checkIdentity(true), { message: "forced_stat_failure" });
+  assert.equal(fs.lstatSync, lstatSync);
+  assert.equal(fs.fstatSync, fstatSync);
+  checkIdentity(false);
+  assert.equal(fs.lstatSync, lstatSync);
+  assert.equal(fs.fstatSync, fstatSync);
 });
 
 /**

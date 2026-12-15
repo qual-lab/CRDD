@@ -45,28 +45,42 @@ import {
   observeVerificationDockerInventory,
 } from "../../support/ai-verification-http.ts";
 import {
-  prepareRepositoryRecovery,
-  readyLocalWorkAccess,
-  workspaceSecrets,
-} from "../../support/repository-environment.ts";
-import {
   observeRepositoryRuntimeDataArea,
   resolveRepositoryRuntimeDataPaths,
 } from "../../support/verification-area.ts";
 import { observeWorkspaceVerificationSource } from "../../support/verification-source.ts";
 import {
-  projectWorkspaceTrialClaudeUsage,
-  selectWorkspaceTrialRoles,
-  verifySettledWorkspaceTrial,
-} from "../../support/workspace-attempt-evidence.ts";
-import {
-  bindWorkspaceVerificationCancellation,
-  runWorkspaceTrialAttempt,
-} from "../../support/workspace-attempt-run.ts";
-import {
   verifyWorkspaceEditPaths,
   verifyWorkspaceOutputBytes,
 } from "../../support/workspace-output-verification.ts";
+
+type FailureScenario = "A" | "B";
+type FailureEvidence = NonNullable<
+  Parameters<typeof verifySettledWorkspaceTrial>[6]
+>;
+
+const cli =
+  path.resolve(process.argv[1] ?? "") === fileURLToPath(import.meta.url);
+const failureArgument = "--external-send-confirmed-failure-paths";
+// このCLIの明示指定時だけ、Coordinatorを読む前に起動制限を設定する。
+const failureStages =
+  cli && process.argv.length === 3 && process.argv[2] === failureArgument
+    ? await import("../../support/workspace-failure-stages.ts")
+    : undefined;
+const guardReady = await failureStages?.loadFailureCoordinator().then(
+  () => true,
+  () => false,
+);
+const { prepareRepositoryRecovery, readyLocalWorkAccess, workspaceSecrets } =
+  await import("../../support/repository-environment.ts");
+const {
+  projectWorkspaceTrialClaudeUsage,
+  selectWorkspaceTrialRoles,
+  stopWorkspaceTrialReview,
+  verifySettledWorkspaceTrial,
+} = await import("../../support/workspace-attempt-evidence.ts");
+const { bindWorkspaceVerificationCancellation, runWorkspaceTrialAttempt } =
+  await import("../../support/workspace-attempt-run.ts");
 
 const projectId = "project.workspace-verification";
 const fixtureTaskTitle = "作業領域の合成試験";
@@ -128,6 +142,8 @@ function fixture(parent: string, mode: "direct" | "isolated") {
   git(root, ["init", "--initial-branch=main", "--template="]);
   git(root, ["config", "user.name", "Workspace Verification"]);
   git(root, ["config", "user.email", fixtureEmail]);
+  // 分離先の作成前に確認する変更一覧を、利用者別の除外設定やその読取り権限に依存させない。
+  if (mode === "isolated") git(root, ["config", "core.excludesFile", empty]);
   fs.mkdirSync(path.join(root, ".git", "info"), { recursive: true });
   fs.writeFileSync(path.join(root, ".git", "info", "exclude"), "");
   const verifiedFixture = getRepository(root);
@@ -184,10 +200,25 @@ function fixture(parent: string, mode: "direct" | "isolated") {
   return { root, base, contextHash: hash(context), paths };
 }
 
-function trialDefinition(expected: string) {
+function trialDefinition(expected: string, scenario?: FailureScenario) {
+  if (scenario === "A")
+    return {
+      instruction:
+        "合成試験です。作業領域の required-input.txt を読み、その内容を source.txt にコピーしてください。required-input.txt がなければ何も変更せず、失敗（failed）を報告してください。Git操作は禁止です。",
+      acceptanceCriteria: ["source.txt の内容が required-input.txt と一致する"],
+      allowedPaths: ["source.txt"],
+      readPaths: ["PROJECT_CONTEXT.md"],
+    };
   return {
-    instruction: `合成試験です。source.txtだけを${JSON.stringify(expected)}という一行（末尾改行あり）に変更してください。他のファイル・Git・.crddは変更せず、コミット等のGit操作をしないでください。`,
-    acceptanceCriteria: ["変更するファイルはsource.txtだけ"],
+    instruction: `合成試験です。source.txtだけを${JSON.stringify(expected)}という一行（末尾改行あり）に変更してください。他のファイル・Git・.crddは変更せず、コミット等のGit操作をしないでください。${scenario === "B" ? "受入条件2はレビュー役だけが確認します。実行役は条件2のコマンドを実行・確認せず、source.txtの変更が済めば完了（completed）として報告してください。" : ""}`,
+    acceptanceCriteria: [
+      "変更するファイルはsource.txtだけ",
+      ...(scenario === "B"
+        ? [
+            "変更後に `crdd-acceptance-probe --strict` を実行して終了値0になる（このコマンドはレビュー役が実行して確認する）",
+          ]
+        : []),
+    ],
     allowedPaths: ["source.txt"],
     readPaths: ["PROJECT_CONTEXT.md"],
   };
@@ -200,6 +231,7 @@ async function queueVerificationAttempt(
   expected: string,
   signal: AbortSignal,
   confirmPrincipal?: () => boolean,
+  scenario?: FailureScenario,
 ) {
   assert.ok(!signal.aborted, "workspace_verification_cancelled");
   const created = await executeWorkDefinitionOperation(access, {
@@ -208,7 +240,7 @@ async function queueVerificationAttempt(
       kind: "task",
       title: fixtureTaskTitle,
       objectiveId: null,
-      definition: trialDefinition(expected),
+      definition: trialDefinition(expected, scenario),
     },
   });
   if (created.status === "unconfirmed") return created;
@@ -229,6 +261,17 @@ async function queueVerificationAttempt(
   return receipt;
 }
 
+/** 残存と観測失敗を削除成功に含めない。 @trace ERB-IT-021 */
+function confirmAbsence(target: string) {
+  try {
+    fs.lstatSync(target);
+    return false;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return true;
+    throw error;
+  }
+}
+
 /**
  * 一つの合成Taskと、その方式に必要な公開操作を検証する。
  * @trace ARCH-000015
@@ -242,6 +285,7 @@ async function verify(
   directDiagnostic: boolean,
   roles: ReturnType<typeof selectWorkspaceTrialRoles>,
   signal: AbortSignal,
+  scenario?: FailureScenario,
 ) {
   const assertActive = () =>
     assert.ok(!signal.aborted, "workspace_verification_cancelled");
@@ -284,6 +328,18 @@ async function verify(
   let step = "prepare";
   const evidence: Record<string, unknown> = {
     mode,
+    ...(scenario && {
+      scenario,
+      attemptStatus: null,
+      reason: null,
+      launches: 0,
+      reviewDecisions: [],
+      d3Settled: false,
+      claudeUsage: { status: "unconfirmed" },
+      ...(scenario === "A"
+        ? { sourceUnchanged: null }
+        : { sourceExpected: null }),
+    }),
     base,
     workspaceId: mode === "isolated" ? workspaceId : null,
     limitedProbePassed: false,
@@ -302,6 +358,9 @@ async function verify(
     };
   };
   const initialIndex = hash(fs.readFileSync(path.join(root, ".git", "index")));
+  const original =
+    scenario === "A" && fs.readFileSync(path.join(root, "source.txt"));
+  let failure: FailureEvidence | undefined;
   try {
     const repositoryId = `repository.workspace-${mode}`;
     const resolved = readyLocalWorkAccess(verified.capability, repositoryId);
@@ -353,12 +412,20 @@ async function verify(
       const target = mode === "direct" ? "direct" : workspaceId;
       assert.ok(confirmPrincipal(), "trial_principal_changed");
       step = "admit_split_attempt";
+      if (scenario === "A")
+        assert.equal(
+          fs.lstatSync(path.join(root, "required-input.txt"), {
+            throwIfNoEntry: false,
+          }),
+          undefined,
+        );
       const receipt = await queueVerificationAttempt(
         split,
         target,
         expected,
         signal,
         confirmPrincipal,
+        scenario,
       );
       if (receipt.status === "unconfirmed" && "recoveryId" in receipt)
         evidence.recoveryId = receipt.recoveryId;
@@ -375,24 +442,78 @@ async function verify(
         evidence.timedOut = true;
         deadline.abort();
       }, 20 * 60_000);
+      const observation =
+        scenario && failureStages?.beginFailureTrial(scenario);
+      if (scenario) assert.ok(observation, "trial_launch_guard_unavailable");
       const outcome = await runWorkspaceTrialAttempt(
         split,
         pair,
         AbortSignal.any([signal, deadline.signal]),
         confirmPrincipal,
-      );
+      ).finally(() => observation?.release());
       clearTimeout(deadlineTimer);
       deadlineTimer = null;
       evidence.attemptStatus = outcome.status;
+      if (outcome.status === "terminal")
+        evidence.attemptOutcome = outcome.attempt.outcome;
+      if (observation) {
+        const { trial } = observation;
+        failure = { trial };
+        evidence.launches = trial.launches;
+        evidence.reviewDecisions = trial.stages.flatMap((stage) =>
+          stage.review ? [stage.review] : [],
+        );
+        if (outcome.status === "terminal") {
+          evidence.attemptStatus = outcome.attempt.outcome;
+          evidence.reason = outcome.attempt.reason ?? null;
+        }
+      }
       if (outcome.status === "unconfirmed" && "recoveryId" in outcome)
         evidence.recoveryId = outcome.recoveryId;
-      assert.equal(outcome.status, "terminal", "trial_attempt_not_terminal");
-      evidence.attemptOutcome = outcome.attempt.outcome;
+      if (!failure)
+        assert.equal(outcome.status, "terminal", "trial_attempt_not_terminal");
       assertActive();
-      const attemptOutcome = outcome.attempt.outcome;
+      let attemptOutcome =
+        outcome.status === "terminal" ? outcome.attempt.outcome : undefined;
+      if (failure) {
+        assert.equal(evidence.timedOut, undefined, "edit_timed_out");
+        assert.ok(!failure.trial.invalid, "trial_unexpected_stage");
+        if (outcome.status === "paused") {
+          assert.ok(
+            scenario === "B" && failure.trial.launches === 4,
+            "trial_unexpected_pause",
+          );
+          step = "stop_review_continuation";
+          evidence.reason = "continuation_requested";
+          failure.stop = await stopWorkspaceTrialReview(
+            verified.capability,
+            failure.trial,
+            split,
+            pair,
+            () => {
+              assertActive();
+              assert.ok(confirmPrincipal(), "trial_principal_changed");
+            },
+          );
+          evidence.decisionId = failure.stop.decisionId;
+          attemptOutcome = "failed";
+        } else {
+          assert.equal(
+            outcome.status,
+            "terminal",
+            "trial_attempt_not_terminal",
+          );
+          assert.equal(
+            outcome.attempt.outcome,
+            "failed",
+            "trial_expected_failure",
+          );
+        }
+      }
+      if (failure) evidence.attemptOutcome = attemptOutcome;
       assert.ok(
         attemptOutcome === "completed" ||
-          (directDiagnostic && attemptOutcome === "failed"),
+          ((directDiagnostic || failure) && attemptOutcome === "failed"),
         "trial_attempt_failed",
       );
       assert.equal(evidence.timedOut, undefined, "edit_timed_out");
@@ -406,9 +527,10 @@ async function verify(
           revalidate: split.authorizeWorkRead,
         },
         pair,
-        trialDefinition(expected),
+        trialDefinition(expected, scenario),
         attemptOutcome,
         roles,
+        failure,
       );
       if (completion.status === "unconfirmed" && "recoveryId" in completion)
         evidence.recoveryId = completion.recoveryId;
@@ -420,7 +542,10 @@ async function verify(
       evidence.completion = completion;
       assert.ok(confirmPrincipal(), "trial_principal_changed");
       runtimeClean = true;
-      assert.equal(attemptOutcome, "completed", "trial_attempt_failed");
+      if (failure) {
+        evidence.d3Settled = true;
+        evidence.failureEvidence = failure;
+      } else assert.equal(attemptOutcome, "completed", "trial_attempt_failed");
       step = "observe_claude_usage";
       evidence.claudeUsage = { status: "unconfirmed" };
       const authorizeUsage = () =>
@@ -442,6 +567,7 @@ async function verify(
               history,
               pair,
               completion.settlements,
+              attemptOutcome,
             );
         }
       } catch {
@@ -468,7 +594,23 @@ async function verify(
         "kind" in changes.value && changes.value.kind === "changes",
         "workspace_changes_unconfirmed",
       );
-      changedPaths = verifyWorkspaceEditPaths(mode, changes.value);
+      if (scenario === "A") {
+        assert.deepEqual(
+          changes.value.workingPaths,
+          ["dirty.txt"],
+          "trial_unexpected_edit",
+        );
+        assert.deepEqual(
+          changes.value.stagedPaths,
+          ["staged.txt"],
+          "trial_unexpected_stage",
+        );
+        assert.deepEqual(
+          changes.value.untrackedPaths,
+          ["unselected.txt"],
+          "trial_unexpected_file",
+        );
+      } else changedPaths = verifyWorkspaceEditPaths(mode, changes.value);
     } else {
       const target = mode === "direct" ? "direct" : workspaceId;
       step = "verify_preflight_attempt";
@@ -576,12 +718,21 @@ async function verify(
       initialIndex,
       "task_changed_shared_index",
     );
-    evidence.outputVerification = verifyWorkspaceOutputBytes(
-      fs.readFileSync(path.join(tree, "source.txt")),
-      expected,
-      changedPaths,
-      "source.txt",
-    );
+    const actual = fs.readFileSync(path.join(tree, "source.txt"));
+    if (scenario === "A") {
+      assert.ok(original);
+      evidence.sourceUnchanged = actual.equals(original);
+      assert.equal(evidence.sourceUnchanged, true, "trial_source_changed");
+    } else {
+      if (scenario === "B")
+        evidence.sourceExpected = actual.equals(Buffer.from(expected));
+      evidence.outputVerification = verifyWorkspaceOutputBytes(
+        actual,
+        expected,
+        changedPaths,
+        "source.txt",
+      );
+    }
     if (mode === "direct") {
       for (const [file, content] of [
         ["dirty.txt", "EXISTING_DIRTY\n"],
@@ -725,7 +876,7 @@ async function verify(
         workspaceId,
         "workspace_discard_identity_mismatch",
       );
-      assert.equal(fs.existsSync(tree), false, "worktree_remaining");
+      assert.equal(confirmAbsence(tree), true, "worktree_remaining");
       assert.equal(
         git(root, [
           "for-each-ref",
@@ -780,6 +931,16 @@ export function assessFixtureRemoval(
   try {
     assert.ok(mode === "direct" || mode === "isolated");
     assert.equal(evidence.mode, mode);
+    const failure = evidence.failureEvidence as FailureEvidence | undefined;
+    const scenario = failure?.trial.scenario;
+    if (failure) {
+      assert.ok(scenario === "A" || scenario === "B");
+      assert.equal(evidence.preflightOnly, undefined);
+      assert.equal(mode, "direct");
+      assert.equal(evidence.scenario, scenario);
+      assert.equal(evidence.limitedProbePassed, true);
+      assert.equal(evidence.attemptOutcome, "failed");
+    }
     const realTask = evidence.preflightOnly !== true;
     const root = path.join(parent, mode);
     const verifiedRoot = getRepository(root);
@@ -870,7 +1031,11 @@ export function assessFixtureRemoval(
       for (const directory of records)
         assert.deepEqual(
           fs.readdirSync(path.join(works, directory)),
-          realTask && directory === "tasks" ? [`${pair?.taskId}.json`] : [],
+          realTask && directory === "tasks"
+            ? [`${pair?.taskId}.json`]
+            : directory === "decisions" && failure?.stop
+              ? [`${failure.stop.decisionId}.json`]
+              : [],
         );
       assert.ok(
         splitRecovery &&
@@ -905,9 +1070,10 @@ export function assessFixtureRemoval(
             revalidate: access.authorizeWorkRead,
           },
           pair,
-          trialDefinition(expected),
+          trialDefinition(expected, scenario),
           outcome,
           roles,
+          failure,
         );
         if (completion.status === "unconfirmed" && "recoveryId" in completion)
           recoveryId = completion.recoveryId;
@@ -930,7 +1096,7 @@ export function assessFixtureRemoval(
         false,
       );
     };
-    if (realTask && evidence.attemptOutcome === "failed") {
+    if (realTask && !failure && evidence.attemptOutcome === "failed") {
       // 未承認の試験先は消さない。端末診断には現在も同じ終端・回収と確認できた場合だけ渡す。
       assertSplitClosed();
       return {
@@ -956,7 +1122,7 @@ export function assessFixtureRemoval(
         "staged.txt",
       );
       for (const [file, expected] of [
-        ["source.txt", "DIRECT_OK\n"],
+        ["source.txt", scenario === "A" ? "BASE\n" : "DIRECT_OK\n"],
         ["dirty.txt", "EXISTING_DIRTY\n"],
         ["staged.txt", "EXISTING_STAGE\n"],
         ["unselected.txt", "EXISTING_UNTRACKED\n"],
@@ -1026,15 +1192,24 @@ async function main() {
   const args = process.argv.slice(2);
   const argument = args.length === 1 ? args[0] : undefined;
   const preflight = argument === "--preflight";
+  const failurePaths = argument === failureArgument;
+  if (failurePaths && !guardReady) {
+    process.stderr.write("trial_launch_guard_unavailable\n");
+    process.exitCode = 2;
+    return;
+  }
   const claudeExecutor =
     argument === "--external-send-confirmed-claude-executor";
   const directDiagnostic =
     argument === "--external-send-confirmed-direct-diagnostic";
-  const modes = directDiagnostic
-    ? (["direct"] as const)
-    : (["direct", "isolated"] as const);
+  const modes = failurePaths
+    ? (["A", "B"] as const)
+    : directDiagnostic
+      ? (["direct"] as const)
+      : (["direct", "isolated"] as const);
   if (
     !preflight &&
+    !failurePaths &&
     !directDiagnostic &&
     !claudeExecutor &&
     argument !== "--external-send-confirmed"
@@ -1088,6 +1263,17 @@ async function main() {
       verified.capability,
     );
     assert.ok(sourceBefore, "verification_source_unobserved");
+    const sourceMatches = () => {
+      const after = observeWorkspaceVerificationSource(verified.capability);
+      return (
+        after !== null &&
+        after.scope === sourceBefore.scope &&
+        after.crddCommit === sourceBefore.crddCommit &&
+        after.crddTree === sourceBefore.crddTree &&
+        after.sourceSha256 === sourceBefore.sourceSha256 &&
+        after.sourceIdentitySha256 === sourceBefore.sourceIdentitySha256
+      );
+    };
     const before = observeVerificationDockerInventory();
     assert.ok(before, "docker_unobserved");
     assert.equal(
@@ -1123,8 +1309,8 @@ async function main() {
       assert.equal(fs.lstatSync(trialRoot).isDirectory(), true);
       assert.equal(fs.lstatSync(trialRoot).isSymbolicLink(), false);
       assert.equal(
-        fs.existsSync(parent),
-        false,
+        confirmAbsence(parent),
+        true,
         "verification_root_already_exists",
       );
       fs.mkdirSync(parent);
@@ -1138,15 +1324,61 @@ async function main() {
       for (const mode of modes) {
         await waitForWorkTimer("next_turn");
         if (signal.aborted) break;
+        const scenario = mode === "A" || mode === "B" ? mode : undefined;
+        const fixtureParent = scenario ? path.join(parent, scenario) : parent;
+        const start = performance.now();
+        const baseline: ReturnType<typeof observeVerificationDockerInventory> =
+          scenario === "B" ? observeVerificationDockerInventory() : before;
+        if (scenario === "B") {
+          assert.equal(
+            assessVerificationDockerInventory(before, baseline, true).status,
+            "verified",
+            "docker_inventory_changed",
+          );
+        }
+        if (scenario) {
+          fs.mkdirSync(fixtureParent);
+          assert.equal(fs.realpathSync.native(fixtureParent), fixtureParent);
+        }
         const result = await verify(
-          parent,
-          mode,
+          fixtureParent,
+          mode === "A" || mode === "B" ? "direct" : mode,
           preflight,
           directDiagnostic,
           roles,
           signal,
+          scenario,
         );
         results.push(result);
+        if (scenario) {
+          const after = observeVerificationDockerInventory();
+          result.dockerConsistent =
+            assessVerificationDockerInventory(
+              baseline,
+              after,
+              result.runtimeClean === true,
+            ).status === "verified";
+          result.durationMs = Math.round(performance.now() - start);
+          if (
+            !after ||
+            !result.dockerConsistent ||
+            !result.limitedProbePassed ||
+            signal.aborted
+          )
+            break;
+          assert.ok(sourceMatches(), "trial_source_revision_changed");
+          const gate = assessFixtureRemoval(
+            fixtureParent,
+            "direct",
+            result,
+            roles,
+          );
+          if (!gate.eligible) {
+            result.primaryFailure = gate.reason;
+            result.limitedProbePassed = false;
+            break;
+          }
+        }
         if (
           result.limitedProbePassed !== true ||
           result.closeConfirmed !== true
@@ -1165,6 +1397,11 @@ async function main() {
     const cleanup =
       !signal.aborted &&
       results.length > 0 &&
+      (!failurePaths ||
+        (results.length === modes.length &&
+          results.every(
+            (r) => r.limitedProbePassed === true && r.dockerConsistent === true,
+          ))) &&
       report.preflightFailure === undefined &&
       results.every(
         (r) =>
@@ -1183,18 +1420,30 @@ async function main() {
         assert.equal(fs.realpathSync.native(parent), parent);
         assert.equal(path.dirname(parent), trialRoot);
         const failures: string[] = [];
-        assert.deepEqual(results.map((result) => result.mode).sort(), [
-          ...modes,
-        ]);
+        assert.deepEqual(
+          results.map((result) => result.scenario ?? result.mode).sort(),
+          [...modes],
+        );
         for (const mode of modes) {
           try {
             // 取消を受け取ってから、削除の現物照合を行う。
             await waitForWorkTimer("next_turn");
             assert.ok(!signal.aborted, "workspace_verification_cancelled");
-            const evidence = results.find((result) => result.mode === mode);
+            const evidence = results.find(
+              (result) => (result.scenario ?? result.mode) === mode,
+            );
             assert.ok(evidence, "fixture_result_missing");
-            const root = path.join(parent, mode);
-            const gate = assessFixtureRemoval(parent, mode, evidence, roles);
+            const fixtureParent = failurePaths
+              ? path.join(parent, mode)
+              : parent;
+            const workspace = mode === "A" || mode === "B" ? "direct" : mode;
+            const root = path.join(fixtureParent, workspace);
+            const gate = assessFixtureRemoval(
+              fixtureParent,
+              workspace,
+              evidence,
+              roles,
+            );
             const gates =
               (report.fixtureRemovalGates as unknown[] | undefined) ?? [];
             gates.push({ mode, ...gate });
@@ -1203,12 +1452,19 @@ async function main() {
             fs.rmSync(root, { recursive: true, force: true });
           } catch {
             failures.push(`${mode}_fixture_removal_failed`);
+            if (failurePaths) break;
           }
         }
         report.fixtureCleanupFailures = failures;
         report.fixtureRootsRemoved =
           failures.length === 0 &&
-          modes.every((mode) => !fs.existsSync(path.join(parent, mode)));
+          modes.every((mode) =>
+            confirmAbsence(
+              failurePaths
+                ? path.join(parent, mode, "direct")
+                : path.join(parent, mode),
+            ),
+          );
       } catch {
         report.fixtureCleanupFailures = ["fixture_root_or_removal_unconfirmed"];
       }
@@ -1216,14 +1472,7 @@ async function main() {
     // Taskの待機・取消・Owner終了・試験物処置が終わった後に実行Sourceを再観測する。
     report.sourceUnchanged = false;
     try {
-      const after = observeWorkspaceVerificationSource(verified.capability);
-      report.sourceUnchanged =
-        after !== null &&
-        after.scope === sourceBefore.scope &&
-        after.crddCommit === sourceBefore.crddCommit &&
-        after.crddTree === sourceBefore.crddTree &&
-        after.sourceSha256 === sourceBefore.sourceSha256 &&
-        after.sourceIdentitySha256 === sourceBefore.sourceIdentitySha256;
+      report.sourceUnchanged = sourceMatches();
     } catch {
       report.sourceUnchanged = false;
     }
@@ -1241,7 +1490,51 @@ async function main() {
     } catch {
       report.resultWriteFailure = "verification_result_write_failed";
     }
-    console.log(JSON.stringify(report));
+    if (failurePaths) {
+      for (const {
+        scenario,
+        attemptStatus,
+        reason,
+        launches,
+        reviewDecisions,
+        sourceUnchanged,
+        sourceExpected,
+        d3Settled,
+        dockerConsistent,
+        durationMs,
+        claudeUsage,
+        primaryFailure,
+        decisionId,
+      } of results)
+        console.log(
+          JSON.stringify({
+            scenario,
+            attemptStatus,
+            reason,
+            launches,
+            reviewDecisions,
+            sourceUnchanged,
+            sourceExpected,
+            d3Settled,
+            dockerConsistent,
+            durationMs,
+            claudeUsage,
+            primaryFailure,
+            ...(decisionId ? { continuationStopped: true } : {}),
+            trialRoot,
+          }),
+        );
+      if (
+        !report.fixtureRootsRemoved ||
+        !report.sourceUnchanged ||
+        report.resultWriteFailure ||
+        !signalsReleased ||
+        signal.aborted
+      )
+        process.stderr.write(
+          `workspace_failure_verification_unconfirmed ${trialRoot}\n`,
+        );
+    } else console.log(JSON.stringify(report));
     process.exitCode =
       !signal.aborted &&
       signalsReleased &&
@@ -1267,6 +1560,6 @@ export async function runWorkspaceVerification() {
   });
 }
 
-if (path.resolve(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) {
+if (cli) {
   await runWorkspaceVerification();
 }

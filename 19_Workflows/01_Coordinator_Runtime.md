@@ -270,7 +270,10 @@ CRDDを `00_CRDD` に配置した採用リポジトリでは、対象のルー�
 & "<absolute-preverified-node-24.12+-executable>" "<selected-verified-checkout-root>\40_Develop\crdd-server\tests\system\manual\verify-workspace-ai.ts" --preflight
 & "<absolute-preverified-node-24.12+-executable>" "<selected-verified-checkout-root>\40_Develop\crdd-server\tests\system\manual\verify-workspace-ai.ts" --external-send-confirmed
 & "<absolute-preverified-node-24.12+-executable>" "<selected-verified-checkout-root>\40_Develop\crdd-server\tests\system\manual\verify-workspace-ai.ts" --external-send-confirmed-claude-executor
+& "<absolute-preverified-node-24.12+-executable>" "<selected-verified-checkout-root>\40_Develop\crdd-server\tests\system\manual\verify-workspace-ai.ts" --external-send-confirmed-failure-paths
 ```
+
+失敗経路の検証（`--external-send-confirmed-failure-paths`）はDirectだけで、実行役をCodex、独立レビュー役をClaudeに固定する。入力ファイルの欠落（A、最大1起動）と受入条件の検証不能（B、最大4起動）を順に確認する。レビュー上限では継続判断に「取消」を適用して停止する。想定外の結果では試験先を保持し、両方の期待結果と回収を確認した場合だけ終了コード0を返す。
 
 `<absolute-preverified-node-24.12+-executable>`は、絶対Path、version 24.12.0以上および実体を直前に確認したNode実行ファイルで置き換える。手動検証はServerと同じ版判定を使い、未対応または版不明ならリポジトリやDockerを調べる前に停止する。PATH上の別のNodeへ切り替えない。検証スクリプトは上記のとおり直接起動する。自動試験がスクリプトを読み込むだけでは、検証・外部通信・試験領域の作成は始まらない。
 

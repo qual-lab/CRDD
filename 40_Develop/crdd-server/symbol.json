@@ -224,6 +224,7 @@
         "ERB-IT-021"
       ],
       "verifies": [
+        "crdd-server.verification.workspace-failure-stages",
         "crdd-server.verification.workspace-output",
         "crdd-server.verification.source"
       ]
@@ -1392,6 +1393,14 @@
       "archIds": [
         "ARCH-000015"
       ]
+    },
+    {
+      "symbolId": "crdd-server.verification.workspace-failure-stages",
+      "kind": "verification-tool",
+      "path": "tests/support/workspace-failure-stages.ts",
+      "qaIds": ["QA-000006"],
+      "localTestIds": ["ERB-IT-021"],
+      "verifies": []
     },
     {
       "symbolId": "crdd-server.verification.workspace-attempt-evidence",

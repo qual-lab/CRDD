@@ -3,7 +3,7 @@
   "plugins": [
     {
       "path": "./40_Develop/checker/scripts/mergeable-imports.grit",
-      "includes": ["**/tests/**"]
+      "includes": ["**/40_Develop/**/tests/**", "**/template/**/tests/**"]
     }
   ],
   "files": {

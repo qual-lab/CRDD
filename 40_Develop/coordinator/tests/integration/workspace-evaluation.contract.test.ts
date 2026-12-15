@@ -275,7 +275,7 @@ test("先頭の開始前への書込みだけが中断したObjectiveは、判�
   );
   const released = readJson("works", "objectives", `${objectiveId}.json`);
   assert.equal(released.state, "idle");
-  assert.equal(released.released.workspaceId, workspaceId);
+  assert.equal(released.released, true);
   assert.deepEqual(
     await evaluateWorkspaceHead(
       access,

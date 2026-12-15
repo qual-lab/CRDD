@@ -79,7 +79,7 @@ const cases = [
       "realpath",
       "stat:directory",
       "stat:link",
-      "exists",
+      "stat:parent",
       "mkdir",
     ],
   ],
@@ -244,6 +244,12 @@ try {
       : value;
   });
   mock.method(fs, "lstatSync", (value: string) => {
+    if (value === parent) {
+      events.push("stat:parent");
+      throw Object.assign(new Error("synthetic_parent_absent"), {
+        code: "ENOENT",
+      });
+    }
     if (value !== trialRoot) return rejectEffect("lstatSync");
     return {
       isDirectory() {
@@ -256,11 +262,6 @@ try {
       },
     };
   });
-  mock.method(fs, "existsSync", (value: string) => {
-    if (value !== parent) return rejectEffect("existsSync");
-    events.push("exists");
-    return false;
-  });
   mock.method(fs, "mkdirSync", (value: string, options: unknown) => {
     if (value !== parent || options !== undefined)
       return rejectEffect("mkdirSync");
@@ -270,13 +271,7 @@ try {
   blockUnlistedCalls(
     fs,
     "fs",
-    new Set([
-      "mkdtempSync",
-      "realpathSync",
-      "lstatSync",
-      "existsSync",
-      "mkdirSync",
-    ]),
+    new Set(["mkdtempSync", "realpathSync", "lstatSync", "mkdirSync"]),
   );
   blockUnlistedCalls(fs.promises, "fs.promises");
   blockUnlistedCalls(childProcess, "child_process");

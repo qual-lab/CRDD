@@ -2636,6 +2636,7 @@
         "split_preflight_preserves_fixture_on_unavailable_storage_or_remaining_recovery",
         "split_trial_both_workspaces_verify_same_attempt_and_stage_closure_before_removal",
         "split_trial_verifies_both_executor_and_reviewer_provider_pairings",
+        "failure_trial_rejects_unguarded_launch_and_requires_criterion_2_verification_defect_in_every_review",
         "trial_deadline_joins_original_attempt_and_preserves_unconfirmed_settlement_reference",
         "terminal_signal_retains_recovery_reference_and_stops_later_trial_and_fixture_removal",
         "unconfirmed_signal_handler_cleanup_does_not_report_success",

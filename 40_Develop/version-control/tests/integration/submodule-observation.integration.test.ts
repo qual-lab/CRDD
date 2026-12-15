@@ -190,7 +190,9 @@ test("固定コミットの宣言・Gitlinkだけを同じ版から読む", (t) 
     fs.readFileSync(path.join(f.root, ".gitmodules"), "utf8"),
     "broken working text\n",
   );
-  assert.equal(fs.existsSync(path.join(f.root, ".git", "modules")), false);
+  assert.throws(() => fs.lstatSync(path.join(f.root, ".git", "modules")), {
+    code: "ENOENT",
+  });
 });
 
 /** 宣言欠落・名前とPathの重複・外部includeを、正規の空集合に補完しない。 @trace RFD-IT-029 */
@@ -381,14 +383,14 @@ test("IsolationにDirectの固定子を取得し、Directを変更せず子か�
   assert.equal(intercepted, 1);
   assert.equal(interrupted.status, "blocked", JSON.stringify(interrupted));
   assert.equal(interrupted.effectIssued, true);
-  assert.equal(fs.existsSync(installed), false);
+  assert.throws(() => fs.lstatSync(installed), { code: "ENOENT" });
   assert.equal(fs.existsSync(root), true);
   assert.deepEqual(inventory(), before);
 
   const removed = discard();
   assert.equal(removed.status, "completed", JSON.stringify(removed));
-  assert.equal(fs.existsSync(root), false);
-  assert.equal(fs.existsSync(admin), false);
+  assert.throws(() => fs.lstatSync(root), { code: "ENOENT" });
+  assert.throws(() => fs.lstatSync(admin), { code: "ENOENT" });
   assert.deepEqual(inventory(), before);
   assert.equal(
     fs.readFileSync(path.join(directChild, "pinned.txt"), "utf8"),
@@ -528,9 +530,10 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
       }
     };
     const markers = {
+      // 初期化前に親のHEADを拾わないよう、管理用リポジトリを明示する。
       controlHead: succeeds([
-        "-C",
-        control,
+        "--git-dir",
+        path.join(control, ".git"),
         "rev-parse",
         "--verify",
         "--quiet",
@@ -574,17 +577,18 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
     const stage = stageOf(probe.markers);
     if (stage && !wanted.has(stage)) wanted.set(stage, stopAfter);
     // 各中断点の状態から、そのまま破棄できる。
+    const removed = removeWorktree(f.repository, {
+      isCurrent: () => true,
+      ...probe.target,
+      expectedHead: baseCommit,
+      discardChanges: true,
+    });
     assert.equal(
-      removeWorktree(f.repository, {
-        isCurrent: () => true,
-        ...probe.target,
-        expectedHead: baseCommit,
-        discardChanges: true,
-      }).status,
+      removed.status,
       "completed",
-      `discard stopAfter=${stopAfter} ${JSON.stringify(probe.markers)}`,
+      `discard stopAfter=${stopAfter} ${JSON.stringify(probe.markers)} ${JSON.stringify(removed)}`,
     );
-    assert.equal(fs.existsSync(probe.worktreeRoot), false);
+    assert.throws(() => fs.lstatSync(probe.worktreeRoot), { code: "ENOENT" });
   }
   // 打ち切らずに展開が完了するまで、全ての中断点を試した。
   assert.notEqual(completedAt, 0);
@@ -640,17 +644,20 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
       reexpandCompleted =
         expandChild(f.root, id, () => ++calls <= stopAfter) === "expanded";
     } catch {}
+    const removed = removeWorktree(f.repository, {
+      isCurrent: () => true,
+      ...target,
+      expectedHead: baseCommit,
+      discardChanges: true,
+    });
     assert.equal(
-      removeWorktree(f.repository, {
-        isCurrent: () => true,
-        ...target,
-        expectedHead: baseCommit,
-        discardChanges: true,
-      }).status,
+      removed.status,
       "completed",
-      `re-expansion discard stopAfter=${stopAfter}`,
+      `re-expansion discard stopAfter=${stopAfter} ${JSON.stringify(removed)}`,
     );
-    assert.equal(fs.existsSync(path.join(f.root, target.relativePath)), false);
+    assert.throws(() => fs.lstatSync(path.join(f.root, target.relativePath)), {
+      code: "ENOENT",
+    });
   }
   assert.equal(reexpandCompleted, true);
 
@@ -683,9 +690,9 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
     }).status,
     "completed",
   );
-  assert.equal(
-    fs.existsSync(path.join(f.root, differentTarget.relativePath)),
-    false,
+  assert.throws(
+    () => fs.lstatSync(path.join(f.root, differentTarget.relativePath)),
+    { code: "ENOENT" },
   );
 
   // 子を展開していないIsolationは、Taskを始めず、手動の展開で手元のコピーから展開する。

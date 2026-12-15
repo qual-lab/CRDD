@@ -202,6 +202,7 @@ for (const fault of [
   "signal-during-release",
   "signal-release-unconfirmed",
   "signal-during-cleanup",
+  "removal-unobservable",
   "cleanup-fails",
   "storage-blocked",
   "task-failed-clean",
@@ -212,14 +213,14 @@ for (const fault of [
       ? ["isolated_fixture_removal_failed"]
       : fault === "cleanup-fails" || fault === "storage-blocked"
         ? ["direct_fixture_removal_failed"]
-        : faultInTask
+        : faultInTask || fault === "removal-unobservable"
           ? ["fixture_root_or_removal_unconfirmed"]
           : [];
   test(
     fault === null
       ? "Host Process: WorkspaceのPackage直結事前確認はHTTPなしで実GitとDomainまで完了する"
       : cleanupFailure.length > 0
-        ? `Host Process: Workspaceの事前確認は試行の結果を保ち清掃できない領域を残す (${fault})`
+        ? `Host Process: Workspaceの事前確認は試行の結果を保ち清掃未確認を報告する (${fault})`
         : `Host Process: Workspaceの事前確認は報告時の異常でも両試行の終了結果を保つ (${fault})`,
     () => {
       const repository = path.resolve(import.meta.dirname, "../../../..");
@@ -2338,4 +2339,37 @@ test("Workspaceの変更一覧は既存の差分を保ち、追加の編集・�
       () => verifyWorkspaceEditPaths("direct", changes),
       /workspace_change_observation_mismatch/u,
     );
+});
+
+/**
+ * 新しい子ごとに公開入口の読込み順と有限の完了結果を固定する。
+ * @responsibility 失敗経路の手動検証器が、実Providerの起動前に呼出し元・役割・Provider・起動上限を限定して違反を拒否し、各レビューの所見で分類と受入条件番号を照合することを確かめる。
+ * @trace ERB-IT-021
+ * @boundary 実Provider、Docker、Coordinator内部への参照を使わない。
+ */
+test("Host Process: 失敗経路は起動前に呼出し元を限定し各レビューの受入条件と分類を照合する", () => {
+  for (const scenario of [
+    "reviews",
+    "executor-preloaded",
+    "coordinator-preloaded",
+    "unexpected-caller",
+    "unbound",
+  ]) {
+    const child = spawnSync(
+      process.execPath,
+      [
+        fileURLToPath(
+          new URL(
+            "../fixtures/workspace-failure-observation.ts",
+            import.meta.url,
+          ),
+        ),
+        scenario,
+      ],
+      { encoding: "utf8", windowsHide: true, timeout: 15000 },
+    );
+    assert.equal(child.error, undefined);
+    assert.equal(child.status, 0, child.stderr);
+    assert.equal(child.stdout.trim(), scenario);
+  }
 });
