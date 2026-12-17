@@ -2,7 +2,8 @@
  * 工程ひな型の基本図処置契約を検証する。
  *
  * @packageDocumentation
- * @responsibility 七対象・不足項目の順序・既存の粗い解析境界と入力不変を固定する。
+ * @responsibility 六対象・不足項目の順序・既存の粗い解析境界と入力不変を固定する。
+ * Discoveryは基本図処置の対象外であることも固定する。
  * @trace RCM-UT-001
  * @level UT
  * @scope artifact、phase-diagrams
@@ -23,17 +24,6 @@ import {
 import { captureQualityDocument } from "../../../src/quality/parse.ts";
 
 const profiles = [
-  [
-    "template/01_Discovery/01_Product_Discovery.md",
-    [
-      "課題・根拠・機会の関係",
-      "業務範囲／入出力（SIPOC）",
-      "担い手別の仕事の流れ（Swimlane）",
-      "価値が届くまでの流れ",
-      "現状／変更後",
-      "項目間全体像",
-    ],
-  ],
   [
     "template/02_UX/01_User_Experience.md",
     ["利用の流れ", "重要場面・失敗／回復体験図", "サービス提供の流れ"],
@@ -93,13 +83,8 @@ const diagramCaptures = new Map<
   string,
   (
     source: ArtifactSource,
-  ) => ReturnType<typeof parseDiscoveryIndex>["result"]["diagramContract"]
+  ) => ReturnType<typeof parseUxIndex>["result"]["diagramContract"]
 >([
-  [
-    "template/01_Discovery/01_Product_Discovery.md",
-    (source) =>
-      parseDiscoveryIndex(source, { mode: "template" }).result.diagramContract,
-  ],
   [
     "template/02_UX/01_User_Experience.md",
     (source) =>
@@ -133,8 +118,8 @@ const diagramCaptures = new Map<
 ]);
 
 /**
- * 既存七対象の内容受付を試験用の同じ観測集合へ組み立てる。
- * @responsibility 対象外は選択せず、七OwnerのモデルとIssueを入力順に集める。
+ * 既存六対象の内容受付を試験用の同じ観測集合へ組み立てる。
+ * @responsibility 対象外は選択せず、六OwnerのモデルとIssueを入力順に集める。
  * @trace RCM-UT-001
  * @precondition Pathと原文は試験が所有する。
  * @stimulus 対応する工程入口へ同じ原文を渡す。
@@ -168,15 +153,12 @@ function captureDiagramFixture(sources: readonly ArtifactSource[]) {
  * @precondition 固定期待図名を受ける。
  * @stimulus 純粋な文字列連結を行う。
  * @observation 返却本文を試験へ渡す。
- * @oracle 実検査で七Profileの適合本文として使える。
+ * @oracle 実検査で六Profileの適合本文として使える。
  * @cleanup N/A: 外部資源を作成しない。
  * @boundary RCM-UT-001=N/A: Process内の文字列構築である。
  */
 function createTemplate(diagrams: readonly string[]): string {
   return [
-    "## 人間理解の確認",
-    "| 発火判定と理由 |",
-    "| 人間の確認または修正 |",
     "`作成` `既存参照` `非該当` `作成不能`",
     "## 5. 基本図の処置",
     "| 基本図 | 対象 | 目的 | 処置 | 現行図／一意な参照／理由 | 投影元改訂版 | 現在状態 | 未確認範囲 | 次の処置・再評価契機 |",
@@ -189,18 +171,18 @@ function createTemplate(diagrams: readonly string[]): string {
 }
 
 /**
- * 七Profileと公開対象集合の不変条件を検証する。
+ * 六Profileと公開対象集合の不変条件を検証する。
  *
  * @responsibility 各Profileの適合本文、期待列の独立性、対象外Pathと空集合を確認する。
  * @trace RCM-UT-001
- * @precondition 旧七対象と図名を固定する。
+ * @precondition 六対象と図名を固定する。
  * @stimulus 合成本文を公開検査へ渡す。
  * @observation Issue列と公開Path列を取得する。
- * @oracle 七対象の適合と対象外非発火、返却期待列の独立が成立する。
+ * @oracle 六対象の適合と対象外非発火、返却期待列の独立が成立する。
  * @cleanup N/A: 外部資源を作成しない。
  * @boundary RCM-UT-001=N/A: 同期計算である。
  */
-test("基本図処置は七Profileを持ち未知Pathへ適用しない", () => {
+test("基本図処置は六Profileを持ち未知Pathへ適用しない", () => {
   assert.deepEqual(
     [...diagramCaptures.keys()],
     profiles.map(([path]) => path),
@@ -245,7 +227,7 @@ test("基本図処置は七Profileを持ち未知Pathへ適用しない", () => 
  * @boundary 原文から工程基本図の内容モデル。
  */
 test("基本図モデルは原文・全行・後勝ちと対象外を区別する", () => {
-  const [path, diagrams] = profiles[1];
+  const [path, diagrams] = profiles[0];
   const duplicate = "| 利用の流れ | 対象 | 目的 | 保留 |";
   const empty = "|  | 空名 |";
   const content = `前文\n${createTemplate(diagrams)}\n${empty}\n${duplicate}\n停止\n| 停止後 |\n## 次節\n本文`;
@@ -259,11 +241,11 @@ test("基本図モデルは原文・全行・後勝ちと対象外を区別す�
   source.content = "changed";
   assert.equal(model.source.content, content);
   assert.equal(model.expectedDiagrams?.length, 3);
-  assert.equal(model.section?.location.line, 6);
+  assert.equal(model.section?.location.line, 3);
   assert.equal(model.section?.text.endsWith("本文"), true);
-  assert.equal(model.header?.location.line, 7);
+  assert.equal(model.header?.location.line, 4);
   assert.equal(model.entries.length, 5);
-  assert.equal(model.entries[0]?.source.location.line, 9);
+  assert.equal(model.entries[0]?.source.location.line, 6);
   assert.equal(model.entries[3]?.name, "");
   assert.equal(model.effectiveRows.has(""), false);
   assert.equal(model.effectiveRows.has("停止後"), false);
@@ -272,7 +254,7 @@ test("基本図モデルは原文・全行・後勝ちと対象外を区別す�
     2,
   );
   assert.equal(model.effectiveRows.get("利用の流れ")?.source.text, duplicate);
-  assert.equal(model.effectiveRows.get("利用の流れ")?.source.location.line, 13);
+  assert.equal(model.effectiveRows.get("利用の流れ")?.source.location.line, 10);
   assert.deepEqual(model.missingItems, [
     "利用の流れ:columns",
     "利用の流れ:disposition=保留",
@@ -313,29 +295,25 @@ test("基本図モデルは原文・全行・後勝ちと対象外を区別す�
  */
 test("基本図処置Issueは不足順・Source順・元Pathを保持する", () => {
   const sources = [
-    { path: profiles[1][0], content: "" },
-    { path: "unknown.md", content: "" },
     { path: profiles[0][0], content: "" },
+    { path: "unknown.md", content: "" },
+    { path: profiles[1][0], content: "" },
   ];
   const before = JSON.stringify(sources);
   const issues = captureDiagramFixture(sources).issues;
   assert.equal(issues.length, 2);
   assert.deepEqual(issues[0], {
     kind: "artifact.phase-diagram.contract-invalid",
-    targetIdentity: profiles[1][0],
-    location: { path: profiles[1][0] },
+    targetIdentity: profiles[0][0],
+    location: { path: profiles[0][0] },
     reason: "contract_incomplete",
     details: {
       missingItems:
         "section, `作成`, `既存参照`, `非該当`, `作成不能`, header, 利用の流れ, 重要場面・失敗／回復体験図, サービス提供の流れ",
     },
   });
-  assert.equal(issues[1]?.targetIdentity, profiles[0][0]);
-  assert.ok(
-    String(issues[1]?.details.missingItems).startsWith(
-      "human-understanding-confirmation, section",
-    ),
-  );
+  assert.equal(issues[1]?.targetIdentity, profiles[1][0]);
+  assert.ok(String(issues[1]?.details.missingItems).startsWith("section, "));
   assert.equal(JSON.stringify(sources), before);
 });
 
@@ -352,7 +330,7 @@ test("基本図処置Issueは不足順・Source順・元Pathを保持する", ()
  * @boundary RCM-UT-001=N/A: 同期計算である。
  */
 test("基本図処置表は列・処置・後勝ちと行停止を維持する", () => {
-  const [path, diagrams] = profiles[1];
+  const [path, diagrams] = profiles[0];
   const content = createTemplate(diagrams);
   const row =
     "| 利用の流れ | 対象 | 目的 | 作成 | 参照 | 版 | 状態 | 範囲 | 次 |";
@@ -378,30 +356,28 @@ test("基本図処置表は列・処置・後勝ちと行停止を維持する",
 });
 
 /**
- * Discovery固有の人間理解欄を検証する。
+ * Discoveryを基本図処置の対象外として扱うことを検証する。
  *
- * @responsibility 三条件の欠落と他Profileへの非適用を確認する。
+ * @responsibility Discovery台帳のモデルが基本図処置を持たないことを確認する。
  * @trace RCM-UT-001
- * @precondition 適合本文を使う。
- * @stimulus 各固定語句を一つずつ取り除く。
- * @observation 不足項目を取得する。
- * @oracle Discoveryだけに同じ固定理由が一つ生じる。
+ * @precondition 基本図処置表を含む本文と空本文を用意する。
+ * @stimulus Discovery台帳の内容受付を両方式で呼ぶ。
+ * @observation 返却モデルの基本図処置の有無を取得する。
+ * @oracle どの本文・方式でもDiscovery台帳のモデルは基本図処置を持たない。
  * @cleanup N/A: 外部資源を作成しない。
  * @boundary RCM-UT-001=N/A: 同期計算である。
  */
-test("Discovery人間理解の三条件を基本図契約内で維持する", () => {
-  for (const token of [
-    "## 人間理解の確認",
-    "| 発火判定と理由 |",
-    "| 人間の確認または修正 |",
-  ])
-    for (const [index, [path, diagrams]] of profiles.entries()) {
-      const issues = captureDiagramFixture([
-        { path, content: createTemplate(diagrams).replace(token, "") },
-      ]).issues;
-      assert.deepEqual(
-        issues.map((issue) => issue.details.missingItems),
-        index === 0 ? ["human-understanding-confirmation"] : [],
+test("Discovery台帳は基本図処置の対象外である", () => {
+  for (const content of ["", createTemplate(profiles[0][1])])
+    for (const mode of ["template", "evaluated"] as const)
+      assert.equal(
+        Object.hasOwn(
+          parseDiscoveryIndex(
+            { path: "template/01_Discovery/01_Product_Discovery.md", content },
+            { mode },
+          ).result,
+          "diagramContract",
+        ),
+        false,
       );
-    }
 });

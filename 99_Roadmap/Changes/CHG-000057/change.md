@@ -13,7 +13,7 @@
 - リリースレベル: `MINOR`
 - リリース: `v0.19.0`（2026-09-05）
 
-正本: [Discovery](../../../01_Discovery/Analysis/EXP-000008/exploration.md)、[UX](../../../02_UX/04_Service_Blueprint.md#5-節目を委ねる)、[IA](../../../03_IA/01_Information_Architecture.md#4-全体の情報構造)、[UI](../../../04_UI/06_Current_Interface_Reference.md#8-coordinatorの状態表示)、[v0.19.0の振る舞い仕様](https://github.com/qual-lab/CRDD/blob/6860418dc6fe869d7ab29bbe0c8063ede2df3623/05_SPEC/01_Behavior_Specification.md#公開taskの入力結果取消)、[参照アーキテクチャ](../../../06_Architecture/Details/coordinator/01_Architecture.md)、[検証設計](../../../07_Quality/Definitions/QA-000003/quality_definition.md)
+正本: [旧参照][Discovery](../../../01_Discovery/Analysis/EXP-000008/exploration.md)、[UX](../../../02_UX/04_Service_Blueprint.md#5-節目を委ねる)、[IA](../../../03_IA/01_Information_Architecture.md#4-全体の情報構造)、[UI](../../../04_UI/06_Current_Interface_Reference.md#8-coordinatorの状態表示)、[v0.19.0の振る舞い仕様](https://github.com/qual-lab/CRDD/blob/6860418dc6fe869d7ab29bbe0c8063ede2df3623/05_SPEC/01_Behavior_Specification.md#公開taskの入力結果取消)、[参照アーキテクチャ](../../../06_Architecture/Details/coordinator/01_Architecture.md)、[検証設計](../../../07_Quality/Definitions/QA-000003/quality_definition.md)
 
 ## 1. Triggerと人間の判断
 
@@ -39,60 +39,60 @@ v0.18.0で、公式Codex／Claude Code CLIをCoordinatorが仲介し、一つの
 - [`01_Discovery/01_Product_Discovery.md`](<../../../01_Discovery/01_Product_Discovery.md>)
 - [`01_Discovery/02_Product_Candidates.md`](<../../../01_Discovery/02_Product_Candidates.md>)
 - `01_Discovery/02_Runtime_and_CROS_Product_Candidates.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000001/exploration.md`](<../../../01_Discovery/Analysis/EXP-000001/exploration.md>)
-- [`01_Discovery/Analysis/EXP-000002/exploration.md`](<../../../01_Discovery/Analysis/EXP-000002/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000001/exploration.md`](<../../../01_Discovery/Analysis/EXP-000001/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000002/exploration.md`](<../../../01_Discovery/Analysis/EXP-000002/exploration.md>)
 - `01_Discovery/Analysis/EXP-000002/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000003/exploration.md`](<../../../01_Discovery/Analysis/EXP-000003/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000003/exploration.md`](<../../../01_Discovery/Analysis/EXP-000003/exploration.md>)
 - `01_Discovery/Analysis/EXP-000003/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000004/exploration.md`](<../../../01_Discovery/Analysis/EXP-000004/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000004/exploration.md`](<../../../01_Discovery/Analysis/EXP-000004/exploration.md>)
 - `01_Discovery/Analysis/EXP-000004/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000005/exploration.md`](<../../../01_Discovery/Analysis/EXP-000005/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000005/exploration.md`](<../../../01_Discovery/Analysis/EXP-000005/exploration.md>)
 - `01_Discovery/Analysis/EXP-000005/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000006/exploration.md`](<../../../01_Discovery/Analysis/EXP-000006/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000006/exploration.md`](<../../../01_Discovery/Analysis/EXP-000006/exploration.md>)
 - `01_Discovery/Analysis/EXP-000006/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000007/exploration.md`](<../../../01_Discovery/Analysis/EXP-000007/exploration.md>)
-- [`01_Discovery/Analysis/EXP-000008/exploration.md`](<../../../01_Discovery/Analysis/EXP-000008/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000007/exploration.md`](<../../../01_Discovery/Analysis/EXP-000007/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000008/exploration.md`](<../../../01_Discovery/Analysis/EXP-000008/exploration.md>)
 - `01_Discovery/Analysis/EXP-000008/exploration.md`（削除または旧Path）
 - `01_Discovery/Analysis/EXP-000009/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000009/exploration.md`](<../../../01_Discovery/Analysis/EXP-000009/exploration.md>)
-- [`01_Discovery/Analysis/EXP-000010/exploration.md`](<../../../01_Discovery/Analysis/EXP-000010/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000009/exploration.md`](<../../../01_Discovery/Analysis/EXP-000009/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000010/exploration.md`](<../../../01_Discovery/Analysis/EXP-000010/exploration.md>)
 - `01_Discovery/Analysis/EXP-000010/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000011/exploration.md`](<../../../01_Discovery/Analysis/EXP-000011/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000011/exploration.md`](<../../../01_Discovery/Analysis/EXP-000011/exploration.md>)
 - `01_Discovery/Analysis/EXP-000011/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000012/exploration.md`](<../../../01_Discovery/Analysis/EXP-000012/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000012/exploration.md`](<../../../01_Discovery/Analysis/EXP-000012/exploration.md>)
 - `01_Discovery/Analysis/EXP-000012/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000013/exploration.md`](<../../../01_Discovery/Analysis/EXP-000013/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000013/exploration.md`](<../../../01_Discovery/Analysis/EXP-000013/exploration.md>)
 - `01_Discovery/Analysis/EXP-000013/exploration.md`（削除または旧Path）
 - `01_Discovery/Analysis/EXP-000014/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000014/exploration.md`](<../../../01_Discovery/Analysis/EXP-000014/exploration.md>)
-- [`01_Discovery/Analysis/EXP-000015/exploration.md`](<../../../01_Discovery/Analysis/EXP-000015/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000014/exploration.md`](<../../../01_Discovery/Analysis/EXP-000014/exploration.md>)
+- `01_Discovery/Analysis/EXP-000015/exploration.md` → [旧参照][`01_Discovery/Analysis/EXP-000021/exploration.md#exp-000015`](<../../../01_Discovery/Analysis/EXP-000021/exploration.md#exp-000015>)
 - `01_Discovery/Analysis/EXP-000015/exploration.md`（削除または旧Path）
 - `01_Discovery/Analysis/EXP-000016/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000016/exploration.md`](<../../../01_Discovery/Analysis/EXP-000016/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000016/exploration.md`](<../../../01_Discovery/Analysis/EXP-000016/exploration.md>)
 - `01_Discovery/Analysis/EXP-000017/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000017/exploration.md`](<../../../01_Discovery/Analysis/EXP-000017/exploration.md>)
+- `01_Discovery/Analysis/EXP-000017/exploration.md` → [旧参照][`01_Discovery/Analysis/EXP-000010/exploration.md#exp-000017`](<../../../01_Discovery/Analysis/EXP-000010/exploration.md#exp-000017>)
 - `01_Discovery/Analysis/EXP-000018/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000018/exploration.md`](<../../../01_Discovery/Analysis/EXP-000018/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000018/exploration.md`](<../../../01_Discovery/Analysis/EXP-000018/exploration.md>)
 - `01_Discovery/Analysis/EXP-000019/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000019/exploration.md`](<../../../01_Discovery/Analysis/EXP-000019/exploration.md>)
-- [`01_Discovery/Analysis/EXP-000020/exploration.md`](<../../../01_Discovery/Analysis/EXP-000020/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000019/exploration.md`](<../../../01_Discovery/Analysis/EXP-000019/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000020/exploration.md`](<../../../01_Discovery/Analysis/EXP-000020/exploration.md>)
 - `01_Discovery/Analysis/EXP-000020/exploration.md`（削除または旧Path）
 - `01_Discovery/Analysis/EXP-000021/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000021/exploration.md`](<../../../01_Discovery/Analysis/EXP-000021/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000021/exploration.md`](<../../../01_Discovery/Analysis/EXP-000021/exploration.md>)
 - `01_Discovery/Analysis/EXP-000022/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000022/exploration.md`](<../../../01_Discovery/Analysis/EXP-000022/exploration.md>)
+- `01_Discovery/Analysis/EXP-000022/exploration.md` → [旧参照][`01_Discovery/Analysis/EXP-000021/exploration.md#exp-000022`](<../../../01_Discovery/Analysis/EXP-000021/exploration.md#exp-000022>)
 - `01_Discovery/Analysis/EXP-000023/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000023/exploration.md`](<../../../01_Discovery/Analysis/EXP-000023/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000023/exploration.md`](<../../../01_Discovery/Analysis/EXP-000023/exploration.md>)
 - `01_Discovery/Analysis/EXP-000024/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000024/exploration.md`](<../../../01_Discovery/Analysis/EXP-000024/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000024/exploration.md`](<../../../01_Discovery/Analysis/EXP-000024/exploration.md>)
 - `01_Discovery/Analysis/EXP-000025/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000025/exploration.md`](<../../../01_Discovery/Analysis/EXP-000025/exploration.md>)
-- [`01_Discovery/Analysis/EXP-000026/exploration.md`](<../../../01_Discovery/Analysis/EXP-000026/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000025/exploration.md`](<../../../01_Discovery/Analysis/EXP-000025/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000026/exploration.md`](<../../../01_Discovery/Analysis/EXP-000026/exploration.md>)
 - `01_Discovery/Analysis/EXP-000026/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000027/exploration.md`](<../../../01_Discovery/Analysis/EXP-000027/exploration.md>)
+- `01_Discovery/Analysis/EXP-000027/exploration.md` → [旧参照][`01_Discovery/Analysis/EXP-000021/exploration.md#exp-000027`](<../../../01_Discovery/Analysis/EXP-000021/exploration.md#exp-000027>)
 - `01_Discovery/Analysis/EXP-000027/exploration.md`（削除または旧Path）
 - `01_Discovery/Analysis/EXP-000028/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000028/exploration.md`](<../../../01_Discovery/Analysis/EXP-000028/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000028/exploration.md`](<../../../01_Discovery/Analysis/EXP-000028/exploration.md>)
 - [`01_Principles.md`](<../../../01_Principles.md>)
 - [`02_Terminology.md`](<../../../02_Terminology.md>)
 - [`02_UX/01_User_Experience.md`](<../../../02_UX/01_User_Experience.md>)

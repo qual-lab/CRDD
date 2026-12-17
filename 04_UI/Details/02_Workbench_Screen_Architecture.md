@@ -68,14 +68,14 @@ AreaごとのComposition、Information Density、Visual Hierarchy、Interaction�
 | 画面候補05 | Topic Detail | Project Work | Topicの現在状態、経緯、関係、Ownerおよび次の処置を理解・更新する | Topic List、Meeting Detail、Relation | 更新・終了・影響確認付き削除・Owner Artifactへの昇格を終えた、または戻った | UI-000009、UI-000017 |
 | 画面候補06 | Meeting List | Project Work | Meetingを時点、処置残り、関連Topicから発見・登録する | Project Workspace | Meetingを選択・登録した、または一覧確認を終えた | UI-000009 |
 | 画面候補07 | Meeting Detail | Project Work | Meeting記録、Decision／Action／Topic候補と未処置Outcomeを確認・訂正する | Meeting List、Topic Relation | Outcomeを処置しMeetingを閉じた、Topicへ移した、訂正・影響確認付き削除を終えた、または戻った | UI-000009、UI-000017 |
-| 画面候補08 | Quality and Evidence | Project Work | 現在保証できること、Gap、未観測、根拠および次Gateを理解する | Project Workspace、Project Plan | 根拠、是正対象または次Gateを選んだ | UI-000014、UI-000015、UI-000020 |
-| 画面候補09 | Documentation and Relations | Project Work | 正本、関係、経緯および現在有効な意図を見つける | Project Workspace、各Relation | 対象正本を開いた、関係を辿った、または戻った | UI-000017、UI-000018、UI-000019 |
+| 画面候補08 | Quality and Evidence | Project Work | 現在保証できること、Gap、未観測、根拠および次Gateを理解する | Project Workspace、Project Plan | 根拠、是正対象または次Gateを選んだ | UI-000015、UI-000020 |
+| 画面候補09 | Documentation and Relations | Project Work | 正本、関係、経緯および現在有効な意図を見つける | Project Workspace、各Relation | 対象正本を開いた、関係を辿った、または戻った | UI-000017、UI-000018 |
 | 画面候補10 | Runtime Activity | Project Work | 実行中Objective／Taskの状態、判断待ち、失敗および回復先を確認する | Project Workspace、AIへの依頼 | 判断を返した、回復へ進んだ、または監視を終えた | UI-000002、UI-000003、UI-000005、UI-000020 |
 | 画面候補11 | AIへの依頼 | Project Work | Project Contextと選択中の正本を基に、読取り助言または変更候補を明示してCodexやClaude Code等へ依頼し、事実・共有分析・追加推論を各項目の根拠参照付きで区別して次へ進む | Project Workspace、各Detail、選択Context | 根拠を開いた、提案を判断した、別Authorityで正式成果物へ反映した、または現在Sessionを終えた | UI-000007、UI-000010、UI-000012、UI-000016 |
 | 画面候補12 | Repository Worktree | Repository Work | Treeと差分を理解し、Stage／Unstage／Commit／通常Pushまで安全に進める | Project Workspace、Topic／Meeting／AIへの依頼 | CommitまたはPush結果を確認した、作業差分を残して戻った | UI-000006、UI-000015 |
 | 画面候補13 | Connection Setup | Configuration | 旧共有エンドポイントと渡されたRole別Credentialを登録し、許可範囲で接続する | 初回接続、接続切れ、接続先切替 | 接続した、再入力が必要と分かった、またはRepository単体利用へ戻った | UI-000008 |
 | 画面候補14 | Access Administration | Configuration | Role別Credentialを発行・失効・ローテーションし、回復が必要な状態を判断する | Administrator用Navigation | 通常管理を完了した、またはCLI限定Recoveryの案内へ移った | UI-000008、UI-000015 |
-| 画面候補15 | AI Profiles | Configuration | 仕事Profile、Provider、Model、推論設定および利用可否を理解・選択する | AIへの依頼、設定 | Profileを選択・保存した、または利用不能理由を理解した | UI-000010、UI-000013 |
+| 画面候補15 | AI Profiles | Configuration | 仕事Profile、Provider、Model、推論設定および利用可否を理解・選択する | AIへの依頼、設定 | Profileを選択・保存した、または利用不能理由を理解した | UI-000010 |
 
 ### 4.1 大量情報を扱う表示面
 

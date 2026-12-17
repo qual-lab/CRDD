@@ -5,6 +5,8 @@
 担当責任者: Qual-Lab
 最終更新日: 2026-12-15
 
+本書の旧番号はCHG-000083の再編前の番号である。
+
 ## Docker CLI設定用ディレクトリの撤去
 
 Docker CLIによるコンテナ・ネットワークの実行、Engineと再起動時の観測、単一コンテナと資源集合の回収を、固定 `docker.exe` の設置先配下の未作成パス `crdd-no-docker-config` を明示する `--config` に統一した。Windowsのシステム領域を設定先に使わず、作業ディレクトリは変更しない。この場所はホスト管理下にあり、設定が置かれていないことを運用前提とする。CRDDは指定先を作成・配布・削除せず、指定先の不存在確認も追加しない。CLI・Engine・環境の固定、借用管理領域の実体照合、取消・担当の確認、実IDの相関と不存在の判定、旧残存の停止下回復は維持する。
@@ -5492,10 +5494,10 @@ Source構造規約の第1段階は未完了。文書整備・限定独立再レ�
 | 項目 | 記載内容 |
 |---|---|
 | 種別 | v0.22 Product Capability実装 |
-| 情報源 | Workbench Discovery、REQ-000040、UI／SPEC Detail Pilot、CHG-000081 |
+| 情報源 | Workbench Discovery、REQ-000055、UI／SPEC Detail Pilot、CHG-000081 |
 | 理由 | 人間・AI・MCPが同じProject Contextを利用できる状態に加え、人間がProject、Topic、Meeting、Repository作業へ進む軽量な入口をProductionとして成立させる |
-| 起点となる探索（EXP） | [EXP-000029](../../../01_Discovery/Analysis/EXP-000029/exploration.md)、[EXP-000030](../../../01_Discovery/Analysis/EXP-000030/exploration.md) |
-| 対象要求（REQ） | [REQ-000040](../../../01_Discovery/Definitions/REQ-000040/requirement.md) |
+| 起点となる探索（EXP） | [EXP-000032](../../../01_Discovery/Analysis/EXP-000032/exploration.md)、[EXP-000020](../../../01_Discovery/Analysis/EXP-000020/exploration.md) |
+| 対象要求（REQ） | [REQ-000055](../../../01_Discovery/Definitions/REQ-000055/requirement.md) |
 | 不具合／監査是正の場合の逸脱契約 | N/A: 新Capabilityの実装である |
 | ロードマップ参照 | [v0.22 CROS Workbenchの最小実装](../../01_Roadmap.md#12-v0220--project運営複数repository) |
 | 情報源コンテキストの改訂版 | CHG-000081 Phase 6 Passed時点 |

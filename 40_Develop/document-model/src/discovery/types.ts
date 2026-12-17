@@ -3,7 +3,6 @@
  * @responsibility 原文・出典・内容と検査結果を分離して保持する。
  * @trace ARCH-000008
  */
-import type { DiagramDispositionParseResult } from "../artifact/phase-diagrams.ts";
 import type {
   ArtifactModel,
   ArtifactSource,
@@ -30,7 +29,6 @@ export type DiscoveryChecklistRequest = Readonly<{
  * @invariant failure=nullは構造検査だけの成立で、要求採用や認可を意味しない。
  */
 export type DiscoveryDocument = Readonly<{
-  diagramContract: DiagramDispositionParseResult | null;
   artifact: ArtifactModel;
   source: ArtifactSource;
   tableRows: readonly DocumentTableRow[];
@@ -53,7 +51,6 @@ export type DiscoveryAnalysis = DiscoveryDocument &
     source: ArtifactSource;
     expectedIdentity: string;
     tableRows: readonly DocumentTableRow[];
-    understanding: readonly DocumentSection[];
     trigger: readonly DocumentSection[];
     problem: readonly DocumentSection[];
     hypothesis: readonly DocumentSection[];
@@ -82,7 +79,6 @@ export type DiscoveryDefinition = DiscoveryDocument &
     conditions: readonly DocumentSection[];
     risks: readonly DocumentSection[];
     outOfScope: readonly DocumentSection[];
-    unknown: readonly DocumentSection[];
     verification: readonly DocumentSection[];
     handoff: readonly DocumentSection[];
     relations: readonly DocumentSection[];

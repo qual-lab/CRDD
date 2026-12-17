@@ -10,7 +10,7 @@ Area Key: `project-context`
 - Areaの目的: Project、Repository、会議、文書、履歴および素材の出所を保ち、現在地と次の仕事へ辿れるようにする。
 - 主な利用者: CRDDを使って作業、確認または判断する人
 - 保持する利用者成果: Project、Repository、会議、文書、履歴および素材の出所を保ち、現在地と次の仕事へ辿れるようにする。
-- 対象UI Definition: [UI-000004](../../../Definitions/UI-000004/ui_definition.md)、[UI-000006](../../../Definitions/UI-000006/ui_definition.md)、[UI-000009](../../../Definitions/UI-000009/ui_definition.md)、[UI-000017](../../../Definitions/UI-000017/ui_definition.md)、[UI-000018](../../../Definitions/UI-000018/ui_definition.md)、[UI-000019](../../../Definitions/UI-000019/ui_definition.md)
+- 対象UI Definition: [UI-000004](../../../Definitions/UI-000004/ui_definition.md)、[UI-000006](../../../Definitions/UI-000006/ui_definition.md)、[UI-000009](../../../Definitions/UI-000009/ui_definition.md)、[UI-000017](../../../Definitions/UI-000017/ui_definition.md)、[UI-000018](../../../Definitions/UI-000018/ui_definition.md)
 - 対象外: 実装技術、独自の正本、画面固有の業務規則
 
 ## 2. 情報構造と優先順位
@@ -38,7 +38,6 @@ Area Key: `project-context`
 | [SCR-000009](SCR-000009/screen.md) | UI-000009の利用者成果を一つの作業単位で扱う | 対象Contextを選んだ時 | 次の安全な行動を選べる | PRT-000009 | Canonical |
 | [SCR-000017](SCR-000017/screen.md) | UI-000017の利用者成果を一つの作業単位で扱う | 対象Contextを選んだ時 | 次の安全な行動を選べる | PRT-000017 | Canonical |
 | [SCR-000018](SCR-000018/screen.md) | UI-000018の利用者成果を一つの作業単位で扱う | 対象Contextを選んだ時 | 次の安全な行動を選べる | PRT-000018 | Canonical |
-| [SCR-000019](SCR-000019/screen.md) | UI-000019の利用者成果を一つの作業単位で扱う | 対象Contextを選んだ時 | 次の安全な行動を選べる | PRT-000019 | Canonical |
 
 ```text
 対象を選ぶ → 状態と根拠を確認 → 次の行動を選ぶ → 所有正本またはBehaviorへ渡す

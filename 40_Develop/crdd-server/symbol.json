@@ -1082,13 +1082,13 @@
       "symbolId": "crdd-server.execution.workspace-access",
       "kind": "file",
       "path": "src/service/workspace.ts",
-      "archIds": ["ARCH-000012", "ARCH-000017"]
+      "archIds": ["ARCH-000012"]
     },
     {
       "symbolId": "crdd-server.access.repository",
       "kind": "file",
       "path": "src/session/access.ts",
-      "archIds": ["ARCH-000012", "ARCH-000017"]
+      "archIds": ["ARCH-000012"]
     },
     {
       "symbolId": "crdd-server.api.entry",
@@ -1113,8 +1113,7 @@
       "kind": "file",
       "path": "src/transport/http.ts",
       "archIds": [
-        "ARCH-000012",
-        "ARCH-000017"
+        "ARCH-000012"
       ]
     },
     {
@@ -1229,8 +1228,7 @@
         "ARCH-000010",
         "ARCH-000012",
         "ARCH-000013",
-        "ARCH-000015",
-        "ARCH-000017"
+        "ARCH-000015"
       ]
     },
     {
@@ -1647,11 +1645,9 @@
       "kind": "test-suite",
       "path": "tests/system/work-attempt-parallel.integration.test.ts",
       "qaIds": [
-        "QA-000003",
-        "QA-000010"
+        "QA-000003"
       ],
       "localTestIds": [
-        "AIT-ST-004",
         "PRL-ST-001",
         "PRL-ST-003",
         "PRL-ST-004",

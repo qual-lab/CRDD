@@ -5,7 +5,7 @@
 Version: v0.21.0
 Status: Stable
 Owner: Qual-Lab
-Last Updated: 2026-09-06
+Last Updated: 2026-12-16
 Related:
 - [00_Overview.md](00_Overview.md)
 - [01_Principles.md](01_Principles.md)
@@ -237,7 +237,7 @@ CRDD全体を横断する補助概念
 | 作成主体 | 人間／分析担当者／課題探索・要求形成エージェント／専門家。AIは下書きを作成できる。 |
 | 決定権限 | 対象範囲の人間の決定権限者がプロダクトへの採用、適用、優先度を決める。外部法令・契約由来の義務そのものは外部決定権限を保持し、人間判断で由来を上書きしない。 |
 | 入力 | 観察、根拠、問題、ニーズ、判断、原則、法令、契約、制約 |
-| 出力 | UX／IA／UI／振る舞い仕様への責務、アーキテクチャへの入力、計画、検証責務 |
+| 出力 | UX／IA／UI／振る舞い仕様への責務、後続工程を経てアーキテクチャへ届く制約、計画、検証責務 |
 | 状態遷移 | `Candidate` → `Draft` → `Reviewed` → `Approved` → `Active` → `Superseded` / `Deprecated` / `Retired` |
 | 関連用語 | 判断、UI契約、振る舞い仕様、受入条件、検証結果 |
 | 必須（MUST） | 該当する課題探索・要求形成の情報源、根拠、問題、ニーズ／望む成果、判断または正当な決定権限のいずれかへ必要な粒度で追跡可能でなければならない。対象リスクと抽象度に応じた検証責務、または確認方法を後続工程で定義する責務を持たなければならない。 |
@@ -1031,7 +1031,7 @@ IAでは、投影は、UIが画面上でどう見せるか（Tabsで切り替え
 
 **関連用語:** [判断状態（Decision State）](#230-decision-state)、[対応状態（Work State）](#231-work-state)、[投影（Projection）](#225-projection)、正本成果物（Canonical Artifact）、変更トレース（Change Trace）
 
-登録対象、登録義務、項目の記録契約、状態遷移、完了時の除去は[課題探索・要求形成の`01_Discovery`と`99_Roadmap`](21_Discovery.md#62-registry-scope-and-registration)を正本とし、本書では要約しない。
+登録対象、登録義務、項目の記録契約、状態遷移、完了時の除去は[ロードマップの登録対象と登録義務](20_Roadmap.md#62-registry-scope-and-registration)を正本とし、本書では要約しない。
 
 <a id="230-decision-state"></a>
 
@@ -1049,7 +1049,7 @@ IAでは、投影は、UIが画面上でどう見せるか（Tabsで切り替え
 
 **関連用語:** [未完了作業の登録簿（Open Work Registry）](#229-open-work-registry)、[対応状態（Work State）](#231-work-state)、判断（Decision）
 
-状態値と意味は[課題探索・要求形成の判断状態と対応状態](21_Discovery.md#63-decision-state-and-work-state)を正本とし、本書では要約しない。
+状態値と意味は[ロードマップの判断状態と対応状態](20_Roadmap.md#63-decision-state-and-work-state)を正本とし、本書では要約しない。
 
 <a id="231-work-state"></a>
 
@@ -1067,7 +1067,7 @@ IAでは、投影は、UIが画面上でどう見せるか（Tabsで切り替え
 
 **関連用語:** [未完了作業の登録簿（Open Work Registry）](#229-open-work-registry)、[判断状態（Decision State）](#230-decision-state)、変更トレース（Change Trace）
 
-登録簿の項目についての状態値、停止要因の扱い、監査結果の`Blocked`との違いは[課題探索・要求形成の判断状態と対応状態](21_Discovery.md#63-decision-state-and-work-state)を、ライフサイクル単位の上位状態と粒度間の対応は[進捗管理の対応状態](15_Progress.md#32-work-state)を正本とし、本書では要約しない。
+登録簿の項目についての状態値、停止要因の扱い、監査結果の`Blocked`との違いは[ロードマップの判断状態と対応状態](20_Roadmap.md#63-decision-state-and-work-state)を、ライフサイクル単位の上位状態と粒度間の対応は[進捗管理の対応状態](15_Progress.md#32-work-state)を正本とし、本書では要約しない。
 
 <a id="232-lifecycle-slice"></a>
 
@@ -1521,13 +1521,13 @@ Progress Work State
 | 未完了作業の登録簿（`Open Work Registry`） | `Backlog` / `Roadmap` | 登録簿は未完了項目の索引であり、実行を約束した計画表ではない。登録は採用、優先順位の確定、実行許可を意味しない |
 | 判断状態（`Decision State`） | `Status` | 採否についての人間の判断段階。対応の進行段階を示す対応状態と同じ軸にしない |
 | 対応状態（`Work State`） | `Status` | 対応の進行段階。停止は状態値にせず停止要因として記録し、監査結果の`Blocked`と混同しない |
-| 停止要因（`Blocker`） | `Blocked` | 進行できない理由と解除条件を記録する属性であり、状態値ではない。どの対応状態にも重なる。監査結果の`Blocked`（監査を完了できない）、工程の網羅状態の`Blocked`、4.2の共通状態値`Blocked`とは別概念である。意味の正本は[判断状態と対応状態](21_Discovery.md#63-decision-state-and-work-state)と[停止要因・着手可能性・現在の責務](15_Progress.md#33-blocker-readiness-current-responsibility)とする |
+| 停止要因（`Blocker`） | `Blocked` | 進行できない理由と解除条件を記録する属性であり、状態値ではない。どの対応状態にも重なる。監査結果の`Blocked`（監査を完了できない）、工程の網羅状態の`Blocked`、4.2の共通状態値`Blocked`とは別概念である。意味の正本は[判断状態と対応状態](20_Roadmap.md#63-decision-state-and-work-state)と[停止要因・着手可能性・現在の責務](15_Progress.md#33-blocker-readiness-current-responsibility)とする |
 | ライフサイクル単位（`Lifecycle Slice`） | `Task` / `Ticket` / `Work Item` | 適用されるCRDD責務を成立させる進捗管理上の最小対象。作業分解単位や課題管理システムの票と同一視しない |
 | 進捗中核（`Progress Core`） | `Progress` / `Metrics` | 開発方式を問わず共通に持つ進捗情報の一式。指標そのものではなく、指標を導く入力である |
 | 健全性（`Health`） | `Status` / `Progress` | 進捗の度合いとは独立に判定する。進捗率へ丸め込まない |
 | 進捗指標（`Progress Indicator`） | `Progress Core` / `Health` / `Phase Gate` | 状態分布、進捗率、予測等、進捗情報から導く二次情報。進捗中核や健全性そのものではなく、工程移行、検証完了、リリース、リスク受容または人間の承認の判定根拠にしない。意味と利用境界は[進捗管理](15_Progress.md)を正本とする |
 | 専門品質確認（`Specialist Quality Review`） | `Phase Transition Review` / `Expert Approval` / `Document Audit` | 工程移行レビューに含まれる工程固有の品質確認。独立した第三の承認、専門家による最終承認、文書監査の別名ではない。基準と実行境界は[工程移行レビューと是正反復](10_Agent.md#72-phase-transition-review-and-remediation-loop)を正本とする |
-| 実行方式（`Execution Method`） | `Profile` / 開発方式 | 開発の進め方を指す。段階型、リスク駆動の反復型、時間枠型の反復、継続フロー型、保守運用等を含む。意味と接続契約の正本は[進捗管理の実行方式の接続契約](15_Progress.md#9-execution-method-mapping)とする。工程文書が使う「工程の実行方式（新規／既存系、スキル接続）」とは別概念である。`プロファイル`は本体系で複数の対象を指す。準拠監査のプロファイルは準拠基準集合、アクセシビリティプロファイルは適用する人間中心品質基準の情報源とレベル、品質懸念プロファイルは対象範囲へ適用する品質観点の集合、実行プロファイルはスキル実行の様式、運用プロファイルは公式リポジトリの運用方式を指し、いずれも実行方式とは別概念である |
+| 実行方式（`Execution Method`） | `Profile` / 開発方式 | 開発の進め方を指す。段階型、リスク駆動の反復型、時間枠型の反復、継続フロー型、保守運用等を含む。意味と接続契約の正本は[進捗管理の実行方式の接続契約](15_Progress.md#9-execution-method-mapping)とする。工程文書が使う「工程の実行方式（新規／既存系、スキル接続）」とは別概念である。`プロファイル`は本体系で複数の対象を指す。準拠監査のプロファイルは準拠基準集合、アクセシビリティプロファイルは適用する人間中心品質基準の情報源とレベル、品質観点プロファイル（[品質保証](16_Quality_Assurance.md#51-quality-strategy)）は対象範囲へ適用する品質観点の集合、実行プロファイルはスキル実行の様式、運用プロファイルは公式リポジトリの運用方式を指し、いずれも実行方式とは別概念である |
 | 実装（`Implementation`） | `Code` / `Delivery` | コードだけでなく構成、移行、基盤、開発者テスト、ビルド等を含むが、リリースとは区別する |
 | 検証結果（`Verification Result`） | `Test Result` / `Validation Result` / `Review Result` / `Result` | 何をどの改訂版・条件で検証した結果かを明示し、曖昧な`Result`を避ける |
 | 品質戦略（`Quality Strategy`） | `Quality Requirement` / `Verification Design` / `Release Criteria` | プロジェクトまたは対象範囲の品質保証方針を示す。個別の品質条件、検証方法、リリース判断基準そのものではない。意味と責務境界は[品質保証](16_Quality_Assurance.md#51-quality-strategy)を正本とする |

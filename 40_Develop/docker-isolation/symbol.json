@@ -579,7 +579,7 @@
       "kind": "module",
       "path": "src/docker-cli/trust.ts",
       "archIds": [
-        "ARCH-000014"
+        "ARCH-000008"
       ]
     },
     {

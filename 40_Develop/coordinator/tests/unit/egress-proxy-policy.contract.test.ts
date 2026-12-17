@@ -3,10 +3,10 @@
  *
  * @packageDocumentation
  * @responsibility coordinator:unit:egress-proxy-policyが所有する検証責務を実行する。
- * @trace AIT-UT-005
+ * @trace ERB-UT-044
  * @level UT
  * @scope egress、proxy、policy
- * @boundary AIT-UT-005=N/A: 既存Ownerの局所的な入力・権限・隔離規則を検証し、総合Trustの評価器は扱わない。
+ * @boundary ERB-UT-044=N/A: 既存Ownerの局所的な入力・権限・隔離規則を検証し、総合Trustの評価器は扱わない。
  */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -20,13 +20,13 @@ import {
  * CONNECTはcanonical hostnameと文字列443の完全一致だけを候補にするを検証する。
  *
  * @responsibility CONNECTはcanonical hostnameと文字列443の完全一致だけを候補にするの合否判定を所有する。
- * @trace AIT-UT-005
+ * @trace ERB-UT-044
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus CONNECTはcanonical hostnameと文字列443の完全一致だけを候補にするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary AIT-UT-005=Direct Boundary: coordinator Test Source→対象契約
+ * @boundary ERB-UT-044=Direct Boundary: coordinator Test Source→対象契約
  */
 test("CONNECTはcanonical hostnameと文字列443の完全一致だけを候補にする", () => {
   const policy = Object.freeze({
@@ -74,13 +74,13 @@ test("CONNECTはcanonical hostnameと文字列443の完全一致だけを候補�
  * IANA最長prefixでglobal例外とspecial範囲を区別するを検証する。
  *
  * @responsibility IANA最長prefixでglobal例外とspecial範囲を区別するの合否判定を所有する。
- * @trace AIT-UT-005
+ * @trace ERB-UT-044
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IANA最長prefixでglobal例外とspecial範囲を区別するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary AIT-UT-005=Direct Boundary: coordinator Test Source→対象契約
+ * @boundary ERB-UT-044=Direct Boundary: coordinator Test Source→対象契約
  */
 test("IANA最長prefixでglobal例外とspecial範囲を区別する", () => {
   for (const address of [
@@ -132,13 +132,13 @@ test("IANA最長prefixでglobal例外とspecial範囲を区別する", () => {
  * IPv6はGlobal Unicast RegistryのALLOCATED範囲だけを候補にするを検証する。
  *
  * @responsibility IPv6はGlobal Unicast RegistryのALLOCATED範囲だけを候補にするの合否判定を所有する。
- * @trace AIT-UT-005
+ * @trace ERB-UT-044
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IPv6はGlobal Unicast RegistryのALLOCATED範囲だけを候補にするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary AIT-UT-005=Direct Boundary: coordinator Test Source→対象契約
+ * @boundary ERB-UT-044=Direct Boundary: coordinator Test Source→対象契約
  */
 test("IPv6はGlobal Unicast RegistryのALLOCATED範囲だけを候補にする", () => {
   for (const address of [
@@ -174,13 +174,13 @@ test("IPv6はGlobal Unicast RegistryのALLOCATED範囲だけを候補にする",
  * NAT64は圧縮・展開表記とも埋込みIPv4を再評価するを検証する。
  *
  * @responsibility NAT64は圧縮・展開表記とも埋込みIPv4を再評価するの合否判定を所有する。
- * @trace AIT-UT-005
+ * @trace ERB-UT-044
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus NAT64は圧縮・展開表記とも埋込みIPv4を再評価するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary AIT-UT-005=Direct Boundary: coordinator Test Source→対象契約
+ * @boundary ERB-UT-044=Direct Boundary: coordinator Test Source→対象契約
  */
 test("NAT64は圧縮・展開表記とも埋込みIPv4を再評価する", () => {
   for (const address of ["64:ff9b::8.8.8.8", "64:ff9b::808:808"]) {
@@ -209,13 +209,13 @@ test("NAT64は圧縮・展開表記とも埋込みIPv4を再評価する", () =>
  * IPv4とIPv6のspecial、mapped、compatible、zone表記を拒否するを検証する。
  *
  * @responsibility IPv4とIPv6のspecial、mapped、compatible、zone表記を拒否するの合否判定を所有する。
- * @trace AIT-UT-005
+ * @trace ERB-UT-044
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IPv4とIPv6のspecial、mapped、compatible、zone表記を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary AIT-UT-005=Direct Boundary: coordinator Test Source→対象契約
+ * @boundary ERB-UT-044=Direct Boundary: coordinator Test Source→対象契約
  */
 test("IPv4とIPv6のspecial、mapped、compatible、zone表記を拒否する", () => {
   for (const address of [
@@ -266,13 +266,13 @@ test("IPv4とIPv6のspecial、mapped、compatible、zone表記を拒否する", 
  * IANA snapshot metadataと検証済みTopologyをRuntime未接続として区別するを検証する。
  *
  * @responsibility IANA snapshot metadataと検証済みTopologyをRuntime未接続として区別するの合否判定を所有する。
- * @trace AIT-UT-005
+ * @trace ERB-UT-044
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IANA snapshot metadataと検証済みTopologyをRuntime未接続として区別するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary AIT-UT-005=Direct Boundary: coordinator Test Source→対象契約
+ * @boundary ERB-UT-044=Direct Boundary: coordinator Test Source→対象契約
  */
 test("IANA snapshot metadataと検証済みTopologyをRuntime未接続として区別する", () => {
   const registry = describeSpecialPurposeRegistrySnapshot();

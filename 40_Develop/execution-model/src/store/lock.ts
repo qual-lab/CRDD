@@ -109,7 +109,7 @@ export type StorageRootInput = Readonly<{ directory: string }>;
 /**
  * Windowsの符号付き64bit File IDを同じ実体の符号なし表現に揃える。
  * @responsibility Readerと保存Writerの同一性比較で同じ表現規則を使う。
- * @trace ARCH-000014
+ * @trace ARCH-000011
  * @input ino: OSから観測したFile ID。
  * @returns Windowsの有効な負の64bit表現だけを正規化する。
  * @precondition 呼出し側がFile Identity全体の妥当性を検査する。

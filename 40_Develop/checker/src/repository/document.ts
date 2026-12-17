@@ -18,7 +18,6 @@ import {
   parseCanonicalDocument,
   parseChangeDocument,
   parseChangelog,
-  parseDiscoveryIndex,
   parseDiscoveryReferences,
   parseIaIndex,
   parseQualityTables,
@@ -301,7 +300,7 @@ export function inspectDocumentRepository(
    * @input N/A: 現在の検査Rootと観測済みFile集合を使用する。
    * @returns void。
    * @precondition Root・Profile判定・File観測は既存Checker経路で行う。
-   * @postcondition 従来の七Path順・診断code・文言を維持する。
+   * @postcondition 六Path順・診断code・文言を維持する。Discoveryは対象外とする。
    * @effect 対象Fileを同期readし、Domainの基本図処置条件へ渡して診断を追記する。
    * @failure 観測・解析例外を伝播し、後続の処理を実行しない。
    * @invariant 存在しないFileは従来どおりskipし、新しい必須条件を追加しない。
@@ -312,12 +311,6 @@ export function inspectDocumentRepository(
   function checkPhaseDiagramDispositionContracts(): void {
     if (repositoryMode !== "official") return;
     const templates = [
-      [
-        "template/01_Discovery/01_Product_Discovery.md",
-        (source: ArtifactSource) =>
-          parseDiscoveryIndex(source, { mode: "template" }).result
-            .diagramContract,
-      ],
       [
         "template/02_UX/01_User_Experience.md",
         (source: ArtifactSource) =>

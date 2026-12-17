@@ -58,6 +58,7 @@
 | `CHG-000080` | Engineering Design／Implementation／Verificationの完全性 | [本文](./Changes/CHG-000080/change.md) |
 | `CHG-000081` | UI／SPEC Detail工程契約 | [本文](./Changes/CHG-000081/change.md) |
 | `CHG-000082` | CRDD Workbenchと共有アクセスの実装 | [本文](./Changes/CHG-000082/change.md) |
+| `CHG-000083` | 全体ドキュメントの再設計と移行 | [本文](./Changes/CHG-000083/change.md) |
 
 <!-- crdd-change-aggregate-index:end -->
 

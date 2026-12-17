@@ -325,7 +325,6 @@ test("主要工程ひな型は工程責務と構造表現を維持する", () =>
       assert.ok(content.includes("|"), `${relativePath}: structured mapping`);
       assert.ok(content.includes("## 探索台帳"), relativePath);
       assert.ok(content.includes("## 要求台帳"), relativePath);
-      assert.ok(content.includes("## 次工程への入口と戻り方"), relativePath);
       assert.ok(content.includes("## Checklist"), relativePath);
       assert.ok(content.includes("- [ ] "), relativePath);
     } else if (relativePath === "template/02_UX/01_User_Experience.md") {
@@ -375,18 +374,6 @@ test("主要工程ひな型は工程責務と構造表現を維持する", () =>
       assert.ok(content.includes("## 判断"), relativePath);
     }
   }
-
-  const discoveryTemplate = fs.readFileSync(
-    path.join(repositoryRoot, "template/01_Discovery/01_Product_Discovery.md"),
-    "utf8",
-  );
-  for (const required of [
-    "## 人間理解の確認",
-    "| 発火判定と理由 |",
-    "| 人間の確認または修正 |",
-    "理解確認を要求採用の判断へ読み替えず",
-  ])
-    assert.ok(discoveryTemplate.includes(required), required);
 
   const phaseOwnedArtifactTypes = new Map<string, string>([
     [
@@ -480,15 +467,6 @@ test("主要工程ひな型は工程責務と構造表現を維持する", () =>
     );
 
   const phaseDiagramProfiles = new Map<string, readonly string[]>([
-    [
-      "template/01_Discovery/01_Product_Discovery.md",
-      [
-        "業務範囲／入出力（SIPOC）",
-        "担い手別の仕事の流れ（Swimlane）",
-        "価値が届くまでの流れ",
-        "現状／変更後",
-      ],
-    ],
     [
       "template/02_UX/01_User_Experience.md",
       ["利用の流れ", "重要場面・失敗／回復体験図", "サービス提供の流れ"],
@@ -1392,45 +1370,6 @@ test("Host Process: 工程基本図の必須列または閉じた処置語彙の
       `${result.stdout}\n${result.stderr}`,
     );
   }
-});
-
-/**
- * Discoveryひな型から人間理解の確認契約を除去できないを検証する。
- *
- * @responsibility Discoveryひな型から人間理解の確認契約を除去できないの合否判定を所有する。
- * @trace AUH-IT-003
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Discoveryひな型から人間理解の確認契約を除去できないの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle 「## 人間理解の確認」見出しを除去したDiscoveryひな型では、"template/01_Discovery/01_Product_Discovery.md"に"phase_diagram_disposition_contract_invalid"の診断が一件以上ある。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
- */
-test("Host Process: Discoveryひな型から人間理解の確認契約を除去できない", () => {
-  const sourcePath = path.join(
-    repositoryRoot,
-    "template/01_Discovery/01_Product_Discovery.md",
-  );
-  const original = fs.readFileSync(sourcePath, "utf8");
-  const root = fixture();
-  fs.mkdirSync(path.join(root, "template", "01_Discovery"), {
-    recursive: true,
-  });
-  fs.writeFileSync(path.join(root, "01_Principles.md"), "# Principles\n");
-  fs.writeFileSync(
-    path.join(root, "template", "01_Discovery", "01_Product_Discovery.md"),
-    original.replace("## 人間理解の確認", "## 理解記録"),
-    "utf8",
-  );
-  const result = runChecker(root);
-  assert.ok(
-    result.report.findings.some(
-      (finding) =>
-        finding.code === "phase_diagram_disposition_contract_invalid" &&
-        finding.path === "template/01_Discovery/01_Product_Discovery.md",
-    ),
-    `${result.stdout}\n${result.stderr}`,
-  );
 });
 
 /**
@@ -2490,7 +2429,7 @@ test("Host Process: Discovery正本は理由付きのOPEN・FAIL・N/Aを受け�
       new Map([
         [1, ["OPEN", "人間確認を待っている"]],
         [2, ["FAIL", "関係の根拠が不足している"]],
-        [4, ["N/A", "基本図の対象が存在しない"]],
+        [4, ["N/A", "要求がまだない"]],
       ]),
     )}\n`,
   );
@@ -2608,7 +2547,10 @@ test("Host Process: Discoveryひな型のChecklist項目を後続Sectionへ移�
     );
     write(
       templatePath,
-      template.replace("\n- [ ] 情報源", `\n${heading}\n\n- [ ] 情報源`),
+      template.replace(
+        "\n- [ ] 補足分析へ必須情報を退避していない",
+        `\n${heading}\n\n- [ ] 補足分析へ必須情報を退避していない`,
+      ),
     );
     const result = runChecker(root);
     assert.ok(
@@ -2981,22 +2923,22 @@ test("Host Process: UXの正規Handoffへ言い換えた直接接続を追加で
 });
 
 /**
- * UXを主な関係領域に持たない採用要求もUX分析から省略できないを検証する。
+ * 採用要求はすべてUX分析から省略できないを検証する。
  *
- * @responsibility UXを主な関係領域に持たない採用要求もUX分析から省略できないの合否判定を所有する。
+ * @responsibility 採用要求はすべてUX分析から省略できないの合否判定を所有する。
  * @trace AUH-IT-003
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus UXを主な関係領域に持たない採用要求もUX分析から省略できないの対象操作を実行する。
+ * @stimulus 採用要求はすべてUX分析から省略できないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle UXを主な関係領域に持たないREQ-000001のUX分析がないと、"ux-requirement-analysis-coverage-mismatch"が"02_UX/01_User_Experience.md"に、"discovery-requirement-definition-coverage-mismatch"が"01_Discovery/01_Product_Discovery.md"に出る。さらに存在しないUX-999999を索引へ追加すると、"ux-definition-coverage-mismatch"が"02_UX/01_User_Experience.md"に出る。
+ * @oracle 採用要求REQ-000001のUX分析がないと、"ux-requirement-analysis-coverage-mismatch"が"02_UX/01_User_Experience.md"に、"discovery-requirement-definition-coverage-mismatch"が"01_Discovery/01_Product_Discovery.md"に出る。さらに存在しないUX-999999を索引へ追加すると、"ux-definition-coverage-mismatch"が"02_UX/01_User_Experience.md"に出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Host Process: UXを主な関係領域に持たない採用要求もUX分析から省略できない", () => {
+test("Host Process: 採用要求はすべてUX分析から省略できない", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | Checker | EXP | 要求採用 | Quality、Maintenance |\n| `REQ-000003` | Runtime | EXP | 要求採用 | UX、Architecture |\n",
+    "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | Checker | 採用 | EXP |\n| `REQ-000003` | Runtime | 採用 | EXP |\n",
   );
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
@@ -3055,7 +2997,7 @@ test("Host Process: UX分析は探索記録だけでなく同じREQのDefinition
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | A | EXP | 要求採用 | UX |\n",
+    "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | A | 採用 | EXP |\n",
   );
   write(path.join(root, "02_UX", "01_User_Experience.md"), "# UX\n");
   write(
@@ -3097,7 +3039,7 @@ test("Host Process: UX分析は別REQのDefinitionを正式入力にできない
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | A | EXP | 要求採用 | UX |\n",
+    "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | A | 採用 | EXP |\n",
   );
   write(path.join(root, "02_UX", "01_User_Experience.md"), "# UX\n");
   write(
@@ -3145,7 +3087,7 @@ test("Host Process: UX分析の正式入力Headerは可視本文のHeader自身�
     const root = dispositionFixtureRoot();
     write(
       path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-      "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | A | EXP | 要求採用 | UX |\n",
+      "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | A | 採用 | EXP |\n",
     );
     write(path.join(root, "02_UX", "01_User_Experience.md"), "# UX\n");
     write(
@@ -3174,7 +3116,7 @@ test("Host Process: UX分析の正式入力Headerは可視本文のHeader自身�
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | A | EXP | 要求採用 | UX |\n",
+    "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | A | 採用 | EXP |\n",
   );
   write(path.join(root, "02_UX", "01_User_Experience.md"), "# UX\n");
   write(
@@ -3269,7 +3211,7 @@ test("Host Process: UX分析は全CommonMark参照形式のSource Analysis参照
     const root = dispositionFixtureRoot();
     write(
       path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-      "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | A | EXP | 要求採用 | UX |\n",
+      "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | A | 採用 | EXP |\n",
     );
     write(path.join(root, "02_UX", "01_User_Experience.md"), "# UX\n");
     write(
@@ -3312,7 +3254,7 @@ test("Host Process: UX分析の例示内にある探索Pathは正式入力へ昇
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | A | EXP | 要求採用 | UX |\n",
+    "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | A | 採用 | EXP |\n",
   );
   write(path.join(root, "02_UX", "01_User_Experience.md"), "# UX\n");
   write(
@@ -3354,7 +3296,7 @@ test("Host Process: UX分析の通常本文にあるentity付き一般語をPath
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | A | EXP | 要求採用 | UX |\n",
+    "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | A | 採用 | EXP |\n",
   );
   write(path.join(root, "02_UX", "01_User_Experience.md"), "# UX\n");
   write(
@@ -3396,7 +3338,7 @@ test("Host Process: UX分析は絶対PathのSource Analysis参照でDefinition�
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | A | EXP | 要求採用 | UX |\n",
+    "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | A | 採用 | EXP |\n",
   );
   write(path.join(root, "02_UX", "01_User_Experience.md"), "# UX\n");
   write(
@@ -3453,7 +3395,7 @@ test("Host Process: UX分析は正しいHeaderに任意参照形式の別REQ Def
     const root = dispositionFixtureRoot();
     write(
       path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-      "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | A | EXP | 要求採用 | UX |\n| `REQ-000002` | B | EXP | 要求採用 | UX |\n",
+      "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | A | 採用 | EXP |\n| `REQ-000002` | B | 採用 | EXP |\n",
     );
     write(path.join(root, "02_UX", "01_User_Experience.md"), "# UX\n");
     for (const [id, marker] of [
@@ -3495,7 +3437,7 @@ test("Host Process: CheckerはUX定義の意味重複を機械的な不正と断
   fs.mkdirSync(path.join(root, "02_UX", "Analysis"), { recursive: true });
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | A | EXP | 要求採用 | UX |\n",
+    "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | A | 採用 | EXP |\n",
   );
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
@@ -3534,7 +3476,7 @@ test("Host Process: UX定義はCanonicalまたはSuperseded以外の翻訳状態
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | A | EXP | 要求採用 | UX |\n",
+    "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | A | 採用 | EXP |\n",
   );
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
@@ -3573,7 +3515,7 @@ test("Host Process: UX定義は状態Headerの重複を拒否する", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | A | EXP | 要求採用 | UX |\n",
+    "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | A | 採用 | EXP |\n",
   );
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
@@ -3613,7 +3555,7 @@ test("Host Process: CheckerはDiscovery定義の意味重複を機械的な不�
   fs.mkdirSync(path.join(root, "02_UX", "Analysis"), { recursive: true });
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | A | EXP | 要求採用 | UX |\n| `REQ-000002` | B | EXP | 要求採用 | UX |\n",
+    "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | A | 採用 | EXP |\n| `REQ-000002` | B | 採用 | EXP |\n",
   );
   write(path.join(root, "02_UX", "01_User_Experience.md"), "# UX\n");
   for (const id of ["REQ-000001", "REQ-000002"])
@@ -3648,7 +3590,7 @@ test("Host Process: UXのSame判断は要求固有の理由を必要とする", 
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | Checker | EXP | 要求採用 | UX |\n",
+    "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | Checker | 採用 | EXP |\n",
   );
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
@@ -3685,7 +3627,7 @@ test("Host Process: UXのSame判断は4軸比較を揃えた構造を受け付�
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | Checker | EXP | 要求採用 | UX |\n",
+    "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | Checker | 採用 | EXP |\n",
   );
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
@@ -3722,7 +3664,7 @@ test("Host Process: UX統合図と正式関係表のNewとSameは完全一致す
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | A | EXP | 要求採用 | UX |\n",
+    "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | A | 採用 | EXP |\n",
   );
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
@@ -3759,7 +3701,7 @@ test("Host Process: UX分析の責任境界表は正式な三列見出しを一�
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | A | EXP | 要求採用 | UX |\n",
+    "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | A | 採用 | EXP |\n",
   );
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
@@ -3797,7 +3739,7 @@ test("Host Process: UX分析は責任境界節または責任表を重複でき�
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | A | EXP | 要求採用 | UX |\n",
+    "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | A | 採用 | EXP |\n",
   );
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
@@ -3864,7 +3806,7 @@ test("Host Process: サービス提供の流れの作成と非該当を処置な
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | Checker | EXP | 要求採用 | UX |\n",
+    "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | Checker | 採用 | EXP |\n",
   );
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
@@ -3902,7 +3844,7 @@ test("Host Process: 作成するサービス提供の流れは主体・時間関
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | Checker | EXP | 要求採用 | UX |\n",
+    "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | Checker | 採用 | EXP |\n",
   );
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
@@ -3940,7 +3882,7 @@ test("Host Process: 作成するサービス提供の流れは完了時に返る
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | Checker | EXP | 要求採用 | UX |\n",
+    "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | Checker | 採用 | EXP |\n",
   );
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
@@ -3978,7 +3920,7 @@ test("Host Process: UX台帳と要求分析のRelationが閉じていない状�
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | Checker | EXP | 要求採用 | UX |\n",
+    "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | Checker | 採用 | EXP |\n",
   );
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
@@ -4015,7 +3957,7 @@ test("Host Process: UX台帳と要求分析はID集合でなくREQとUXの組で
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | A | EXP | 要求採用 | UX |\n| `REQ-000002` | B | EXP | 要求採用 | UX |\n",
+    "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | A | 採用 | EXP |\n| `REQ-000002` | B | 採用 | EXP |\n",
   );
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
@@ -4083,7 +4025,7 @@ test("Host Process: Experience Mapと要求分析のJourney割当不一致を拒
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n\n| 要求 | 要約 | 探索元 | Discovery判断 | 主な関係領域 |\n|---|---|---|---|---|\n| `REQ-000001` | A | EXP | 要求採用 | UX |\n",
+    "# Discovery\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | A | 採用 | EXP |\n",
   );
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
@@ -6926,58 +6868,43 @@ function write(file: string, content = ""): void {
 }
 
 const discoveryRootChecklistTestItems = [
-  "すべての探索記録と採用要求を台帳から一意に辿れる。",
-  "採用済みの判断、探索中の候補、保留、棄却および未確認事項を区別した。",
-  "複数探索の関係、競合または合流候補を、個別記録の第二の正本を作らず示した。",
-  "Version別の作業予定や未完了TaskをDiscoveryの判断として複製していない。",
-  "基本図を現行図、既存参照、理由付き非該当または作成不能として処置した。",
-  "UXその他へ渡す現在の判断、保持条件およびDiscoveryへ戻す条件が分かる。",
-  "人間理解の確認が必要な探索について、理解確認と要求採用を区別した。",
-  "発火した理解確認について、AIの事前理解、人間の修正、有力な代替または反証、および確認後の現在理解を個別探索から辿れる。",
-  "補足情報や台帳が個別探索・要求定義の第二の正本になっていない。",
+  "探索記録と要求定義を、台帳から一意にたどれる",
+  "探索と要求の状態を決めた値で書き、実装・検証・リリースの状態を書いていない",
+  "対象範囲の探索と要求を網羅したと、承認者が判断した",
+  "AIが人の話から組み立て直した探索について、人に確かめた結果を探索記録または変更記録に残した",
+  "要求集合に、抜け、矛盾、組み合わせると実現できないものがなく、品質の観点（品質戦略の品質観点プロファイル。まだなければISO/IEC 25010の特性）で見て、品質上の懸念を要求の成立条件と検証意図に入れた",
+  "台帳が、探索記録と要求定義の本文の写しになっていない",
 ];
 
 const discoveryExplorationChecklistTestItems = [
-  "情報源と、情報源から確認できる範囲を示した。",
-  "事前入力からAIが意味を再構成した場合、AIの事前理解、人間の修正および確認後の現在理解を区別した。",
-  "現在案を変え得る有力な代替または反証を人間と突き合わせるか、該当する案がない理由を示した。",
-  "人間理解の確認と、要求・方針の採用判断を分けた。",
-  "人間が抽象的な問題や要求を言語化できることを前提にせず、具体的な出来事、行動、迷い、回避策または比較から問題仮説を引き出した。",
-  "発言の少なさ、回答不能または沈黙を、同意、問題不存在または要求採用へ読み替えていない。",
-  "確認できた事実と、そこから導いた解釈・仮説を区別した。",
-  "解決策ではなく、本質的な問題を説明した。",
-  "技術名称を除いても、誰が何に困っているか理解できる。",
-  "影響を受ける人または判断する人を特定した。",
-  "どのような変化を期待するか説明した。",
-  "原因と解決に関する仮説を、事実として扱っていない。",
-  "未確認事項と不確実性を明示した。",
-  "人間による確認または判断が必要かを評価した。",
-  "情報不足をAIの推測だけで補っていない。",
-  "失敗、リスク、制約および対象外を評価した。",
-  "採用、不採用、保留を区別した。",
-  "次工程が保持すべき問題、変化および条件を示した。",
-  "情報不足時にDiscoveryへ戻す条件を示した。",
-  "因果、比較または時系列を図示する必要性を判定し、作成または理由付きN/Aとして処置した。",
-  "補足分析へ必須情報を退避していない。",
+  "誰が何に困っているかを、技術の名前を使わずに書いた",
+  "確かめた事実と、そこから考えたこと（仮説）を分けた",
+  "比べた別案と、選ばなかった理由を書いた",
+  "採用・不採用・保留を分けた",
+  "採用した方針の弱点、守るもの、対象外を書いた",
+  "解くべき問題のうち、採用した要求で解けていない部分を書き、推測で埋めていない",
+  "きっかけと本当の問題を図にした",
+  "AIが人の話から組み立て直した場合は、人に確かめた結果を探索記録または変更記録に残した",
+  "きっかけに、実際に起きた出来事（仮説から始まった場合は何を考えたか）を書いた",
+  "本当の問題を、選んだ方針が実際に解いた原因と合わせた",
+  "方針と判断の変化に何を変えたかを書き、手順の細部は正本に任せ、要求の手段に対応する細部は残した",
+  "後から分かったことを、この困りごとの延長だけにした",
+  "過去から組み立て直した部分は、一次資料で時期と中身を確かめ、確かめられないものは推測で埋めず、利用者に聞いて書いた",
+  "補足分析へ必須情報を退避していない",
 ];
 
 const discoveryRequirementChecklistTestItems = [
-  "要求だけを読んでも、必要な変化を理解できる。",
-  "探索元と採用判断を一意に辿れる。",
-  "対象、利用状況、問題および望ましい変化を説明した。",
-  "特定の画面、実装または技術方式へ不要に固定していない。",
-  "要求として採用した理由と主要な代替を示した。",
-  "正常時の成立条件を判定可能な形で示した。",
-  "不完全・異常・境界時にも守る条件を示した。",
-  "成立主張を破る反証条件を示した。",
-  "失敗、リスクおよび制約を評価した。",
-  "対象外を明示した。",
-  "未確認事項と人間確認の必要性を評価した。",
-  "情報不足をAIの推測だけで補っていない。",
-  "検証意図を、具体的な試験項目を先取りせず説明した。",
-  "UXが探索記録を直接読まず、この定義だけから分析を開始できる。",
-  "下流工程の結論をDiscoveryへ逆輸入していない。",
-  "補足分析へ必須情報を退避していない。",
+  "この文書だけで、何がどう変わればよいか分かり、UXが探索記録を読まずに始められる",
+  "元の探索記録へたどれる",
+  "画面・実装・技術のやり方を決めていない",
+  "採用した理由を書いた",
+  "成立条件を、うまくいかない場合や境目でも守る条件を含めて、確かめられる形で書いた",
+  "成立しないと分かる条件（反証）を書いた",
+  "避ける失敗、変えてはならない条件、対象外を書いた",
+  "足りない情報を推測で埋めていない",
+  "何を確かめれば成立と言えるかを、試験の手順に踏み込まずに書いた",
+  "下流工程の結論をDiscoveryへ逆輸入していない",
+  "補足分析へ必須情報を退避していない",
 ];
 
 const uxIndexChecklistTestItems = [
@@ -7131,7 +7058,7 @@ function discoveryDefinition(
   explorationId: string,
   marker: string,
 ): string {
-  return `# ${requirementId} 要求\n\n成果物種別: Discovery定義\n要求ID: \`${requirementId}\`\n\n## 要求\n\n${marker}として利用者が望む結果を得られる要求である。\n\n## 対象と利用状況\n\n${marker}の対象者が、判断に必要な情報を確認する具体的な状況を扱う。\n\n## 解く問題と望ましい変化\n\n${marker}により現在の問題を識別し、再現可能な望ましい状態へ変える。\n\n## 採用理由と比較\n\n${marker}では代替案との違いと、採用した理由および残る弱点を比較する。\n\n## 成立条件\n\n- ${marker}の正常結果を確認できる\n- ${marker}の不完全状態を正常へ丸めない\n- ${marker}を破る反証を拒否できる\n\n## 制約\n\n- ${marker}の決定権限を下流へ移さない\n- ${marker}の対象外を完成扱いしない\n\n## 検証意図\n\n${marker}の正常、境界、失敗を実際の観測結果で区別できることを確認する。\n\n## 工程引渡し\n\n| 引渡し先 | 失ってはならない意味 | 下流で決めること |\n|---|---|---|\n| UX | ${marker}の利用者、状況、問題、変化 | 目的と得られる結果 |\n| IA以降 | ${marker}の状態と制約 | 工程固有設計 |\n\n## 関係\n\n- 元の探索記録: [${explorationId}](../../Analysis/${explorationId}/exploration.md)\n\n${evaluatedChecklist(discoveryRequirementChecklistTestItems)}\n`;
+  return `# ${requirementId} 要求\n\n成果物種別: Discovery定義\n要求ID: \`${requirementId}\`\n\n## 要求\n\n${marker}として利用者が望む結果を得られる要求である。\n\n## 対象と利用状況\n\n${marker}の対象者が、判断に必要な情報を確認する具体的な状況を扱う。\n\n## 解く問題と望ましい変化\n\n${marker}により現在の問題を識別し、再現可能な望ましい状態へ変える。\n\n## 採用理由\n\n${marker}では代替案との違いと、採用した理由および残る弱点を比較する。\n\n## 成立条件\n\n- ${marker}の正常結果を確認できる\n- ${marker}の不完全状態を正常へ丸めない\n- ${marker}を破る反証を拒否できる\n\n## 制約\n\n- ${marker}の決定権限を下流へ移さない\n- ${marker}の対象外を完成扱いしない\n\n## 検証意図\n\n${marker}の正常、境界、失敗を実際の観測結果で区別できることを確認する。\n\n## 工程引渡し\n\n| 引渡し先 | 失ってはならない意味 | 下流で決めること |\n|---|---|---|\n| UX | ${marker}の利用者、状況、問題、変化 | 目的と得られる結果 |\n| IA以降 | ${marker}の状態と制約 | 工程固有設計 |\n\n## 関係\n\n- 元の探索記録: [${explorationId}](../../Analysis/${explorationId}/exploration.md)\n\n${evaluatedChecklist(discoveryRequirementChecklistTestItems)}\n`;
 }
 
 /**

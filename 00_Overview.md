@@ -86,11 +86,11 @@ CRDD準拠は、対象範囲と改訂版に適用される基準および根拠�
 | `40_Develop` | コード、構成、移行、ビルド、開発者テスト等の実装成果物 | [実装](28_Implementation.md) |
 | `80_Communication` | Discoveryで管理される市場・採用仮説を該当時に参照し、外部へ伝える目的、受け手、表現、到達、反応測定、学びの還流、主張と根拠、公開済み記録を管理する。必要なRepositoryだけで使用する | [外部コミュニケーション](17_Communication.md) |
 | `99_Roadmap` | Roadmap、Change／Releaseの案内、Change Aggregate、Release Evidence | [変更](12_Change.md)、[リリース](13_Release.md) |
-| `99_Roadmap` | 未完了の作業、課題、アイデア、変更候補、是正事項を横断する登録簿 | [文書化](03_Documentation.md#33-discovery-and-roadmap) |
+| `99_Roadmap` | 未完了の作業、課題、アイデア、変更候補、是正事項を横断する登録簿 | [ロードマップ](20_Roadmap.md)、[文書化](03_Documentation.md#33-discovery-and-roadmap) |
 
 UIと振る舞い仕様は直列工程ではない。両者は[`24_UI_Behavior_Specification.md`](24_UI_Behavior_Specification.md)を共有契約として、相互参照しながら並行して具体化する。
 
-課題探索・要求形成からアーキテクチャまでは、各工程に一つの固定入口を置く。案件規模に応じて入口名や基本のファイル分割を変えず、同じ入口内の記述、レビュー、根拠および詳細参照の深さを調整する。固定入口はリンクだけの索引ではなく、工程全体の対象範囲、網羅状態、主要な結論と判断、検証義務、未解決事項、次工程への義務を直接理解できる主要な正本成果物である。詳細成果物の内容は複製せず、決定権限、改訂版、現在状態および参照を示す。具体的なパスは[文書化](03_Documentation.md#31-basic-structure)を正本とする。
+課題探索・要求形成からアーキテクチャまでは、各工程に一つの固定入口を置く。案件規模に応じて入口名や基本のファイル分割を変えず、同じ入口内の記述、レビュー、根拠および詳細参照の深さを調整する。固定入口はリンクだけの索引ではなく、工程全体の対象範囲、網羅状態、主要な結論と判断、検証義務、未解決事項、次工程への義務を直接理解できる主要な正本成果物である。ただし、Discoveryの固定入口は[Discovery](21_Discovery.md#discovery-artifact-structure)が定める構成に従い、この要件を適用しない。詳細成果物の内容は複製せず、決定権限、改訂版、現在状態および参照を示す。具体的なパスは[文書化](03_Documentation.md#31-basic-structure)を正本とする。
 
 根拠は成果物内、または最も近い親フォルダの`Evidence/`へ置く。判断の結果は結果となる正本成果物へ反映し、判断理由、根拠、代替案、履歴を同成果物へ残す。ルート直下に中央根拠フォルダまたは中央判断フォルダを基本構成として設けない。詳細は[文書化](03_Documentation.md)を正本とする。
 
@@ -111,7 +111,7 @@ UIと振る舞い仕様は直列工程ではない。両者は[`24_UI_Behavior_S
 | `04`§13～§15 | 共有境界：参照する規範原則または非規範Architectureの強度を継承 |
 | `06`–`09` | 予約 |
 | `10`–`19` | 共通実行・提供・CRDD保守：エージェント、スキル、変更、リリース、作業手順、進捗、保守 |
-| `20`–`29` | プロダクト工程条項とUI／振る舞い仕様横断契約 |
+| `20`–`29` | ロードマップ、プロダクト工程条項とUI／振る舞い仕様横断契約 |
 | `30`–`49` | 予約 |
 | `50`–`59` | 横断監査契約 |
 
@@ -139,6 +139,7 @@ UIと振る舞い仕様は直列工程ではない。両者は[`24_UI_Behavior_S
 | `17_Communication.md` | 外部コミュニケーションの目的、受け手、該当時のDiscovery市場・採用探索への接続、メッセージ・媒体・成果物・導線、主張と根拠、デザイン方針、公開判断、公開済み記録、測定と学びの還流 |
 | `18_Context_Dependency.md` | コンテキスト依存と成果物依存、完全契約を発火する管理対象境界、参照版、上書き、物理構成の選択、依存先更新時の影響評価 |
 | `19_Maintenance.md` | CRDD自身の変更、学びの昇格、版、採用プロジェクトの基準版評価、移行、修正、監査接続 |
+| `20_Roadmap.md` | 未完了作業の登録簿（ロードマップ）の対象と登録義務、判断状態と対応状態、項目の記録契約、状態遷移、着手、完了と除去 |
 
 <a id="33-product-phase-authorities"></a>
 
@@ -202,7 +203,7 @@ CRDD標準自体のバージョン、CHANGELOG、タグ、移行と、採用プ�
 | `ISO29148-2018` | ISO / IEC / IEEE: [ISO/IEC/IEEE 29148:2018 Requirements engineering](https://www.iso.org/standard/72089.html) | `informed_by` | [課題探索・要求形成 — 要求の昇格と集合品質](21_Discovery.md#4-requirement-promotion-and-decision) | 2026-07-21時点の現行版。改訂作業中のため置換時に再評価する。`Selected Concepts`。条項対応または準拠は表明しない |
 | `ISO15288-2023` | ISO / IEC / IEEE: [ISO/IEC/IEEE 15288:2023 Systems and software engineering — System life cycle processes](https://www.iso.org/standard/81702.html) | `informed_by` | 一気通貫の変換とライフサイクルプロセスの背景 | `Referenced`（参照のみ）。ライフサイクルモデルや準拠は表明しない |
 | `ISO12207-2026` | ISO / IEC / IEEE: [ISO/IEC/IEEE 12207:2026 Software life cycle processes](https://www.iso.org/standard/90219.html) | `informed_by` | ソフトウェアライフサイクルプロセスの背景 | `Referenced`（参照のみ）。特定のライフサイクルモデルまたは準拠は表明しない |
-| `ISO25010-2023` | ISO / IEC: [ISO/IEC 25010:2023 Product quality model](https://www.iso.org/standard/78176.html) | `informed_by` | 課題探索・要求形成の品質懸念プロファイル、SPEC、アーキテクチャ、検証 | `Selected Concepts`（選択した概念）。プロジェクトは必要な品質特性と対象範囲を選択できる |
+| `ISO25010-2023` | ISO / IEC: [ISO/IEC 25010:2023 Product quality model](https://www.iso.org/standard/78176.html) | `informed_by` | 課題探索・要求形成の品質上の懸念の確認、品質保証の品質観点プロファイル、SPEC、アーキテクチャ、検証 | `Selected Concepts`（選択した概念）。プロジェクトは必要な品質特性と対象範囲を選択できる |
 | `EARS` | Mavin, Wilkinson, Harwood, Novak (2009): [Easy Approach to Requirements Syntax](https://doi.org/10.1109/RE.2009.9) | `uses` | [振る舞い仕様 — EARSの使用](26_Behavior_Specification.md#26-ears-usage) | `Selected Concepts`（選択した概念）。構文の使用は任意で、準拠は表明しない |
 | `NIELSEN-HEURISTICS` | Nielsen Norman Group: [10 Usability Heuristics for User Interface Design](https://www.nngroup.com/articles/ten-usability-heuristics/) | `informed_by` | [UIと視覚品質](25_UI.md#ui-and-visual-quality) | `Referenced`（参照のみ）。参考情報として使用する |
 | `UNIVERSAL-DESIGN` | NC State University, Center for Universal Design: [The Principles of Universal Design, Version 2.0](https://design.ncsu.edu/research/center-for-universal-design/) | `informed_by` | [UIと視覚品質](25_UI.md#ui-and-visual-quality) | `Selected Concepts`。準拠は表明しない |
@@ -326,7 +327,7 @@ CRDDのプロダクト変換、変更、ロードマップ、リリース、学�
 
 任意の候補保持は、未整理・未採用の入力を後から再検討できるようにする`01_Discovery`内の表示であり、新しい工程ではない。候補保持を使わず、その場で分析、却下または分類してよい。明確な不具合、期限対応、採用済みロードマップ項目、是正決定等の分類済み・採用済みの契機を、未採用候補へ戻して先送りしない。候補として保持しただけでは、要求の採用、変更または実行の許可にならない。現在の対象範囲に関係しない候補は工程完了を妨げず、通常は全候補を一括確認しない。
 
-`99_Roadmap`は、採用済みで延期した作業だけでなく、未完了のアイデア、課題、不具合、技術負債、移行、未解決の監査指摘、進行中の変更トレースを横断して確認できる登録簿である。登録簿は索引であり、意味、根拠、判断理由、確定結果は責務を持つ正本成果物へ残す。登録簿へ登録されていることは、採用、優先順位の確定、実行の許可を意味しない。登録対象、登録義務、判断状態と対応状態、完了時の除去は[課題探索・要求形成](21_Discovery.md#62-registry-scope-and-registration)を正本とする。
+`99_Roadmap`は、採用済みで延期した作業だけでなく、未完了のアイデア、課題、不具合、技術負債、移行、未解決の監査指摘、進行中の変更トレースを横断して確認できる登録簿である。登録簿は索引であり、意味、根拠、判断理由、確定結果は責務を持つ正本成果物へ残す。登録簿へ登録されていることは、採用、優先順位の確定、実行の許可を意味しない。登録対象、登録義務、判断状態と対応状態、完了時の除去は[ロードマップ](20_Roadmap.md#62-registry-scope-and-registration)を正本とする。
 
 ```text
 任意の工程: 人間による判断 / 制約 / 学び / 根拠 / 指摘事項
@@ -365,7 +366,7 @@ CRDDのプロダクト変換、変更、ロードマップ、リリース、学�
 | 開発方式を問わず進捗と健全性を把握する | [進捗管理](15_Progress.md)に従い、ライフサイクル単位ごとに対応状態、責務別進捗、根拠を取得可能にする |
 | 品質保証の計画、実績、現在状態を横断して把握する | [品質保証](16_Quality_Assurance.md)に従い、各工程の検証義務と検証設計を育て、`07_Quality/01_Quality_Center.md`から現在状態と詳細参照へ到達できるようにする。外部ツールを使っても品質保証記録はリポジトリ内で理解・再確認できるようにする。単体試験が適用される場合は分岐網羅率`100%`を既定目標とし、未達または除外の理由と残るリスクを明示する |
 | 検証済み改訂版を配布・有効化する | [検証](29_Verification.md)のリリース準備状況の推奨をプロジェクト固有リリース決定権限へ渡し、必要な場合だけ[リリース](13_Release.md)に従う |
-| 未完了の作業、課題、アイデア、是正事項を横断して把握する | [課題探索・要求形成の未完了作業の登録簿](21_Discovery.md#62-registry-scope-and-registration)に従い、存在、現在状態、参照先を`99_Roadmap`へ置く |
+| 未完了の作業、課題、アイデア、是正事項を横断して把握する | [ロードマップの未完了作業の登録簿](20_Roadmap.md#62-registry-scope-and-registration)に従い、存在、現在状態、参照先を`99_Roadmap`へ置く |
 | 文書品質を監査する | [文書監査](51_Document_Audit.md) |
 | CRDD準拠を評価する | [準拠監査](52_Conformance_Audit.md) |
 | 監査またはレビューで合意した修正を、参照、ひな型、例示等へ漏れなく反映し、解消を確認する | [エージェントの複数箇所へ及ぶ是正対象の列挙と照合](10_Agent.md#multi-location-remediation)に従い、元の指摘事項の意味を保持し、契約母集団と利用側母集団、処置進捗、阻害状態、解消判定を分ける。適用後は受入条件、合否判定方法、各利用側の新しい根拠、同じ固定改訂版の独立再レビュー、現在状態への伝播を確認する。局所修正で同じ原因が再発する場合は構造是正へ戻す |

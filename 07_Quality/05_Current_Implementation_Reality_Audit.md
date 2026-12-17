@@ -49,8 +49,8 @@ Workspace方式のArchitecture／Quality反映後は13定義・198 Local Item。
 
 | 項目 | 件数 |
 |---|---:|
-| Local Item数 | 203 |
-| 内訳 | 現行13 Quality Definitionの正式項目を再計数。167工程入力・172項目は先行版の集合であり、現在の母集合へ流用しない。Source／Test／Evidenceの現在適用は段階6／7で再照合する |
+| Local Item数 | 196 |
+| 内訳 | 現行11 Quality Definitionの正式項目を再計数。167工程入力・172項目は先行版の集合であり、現在の母集合へ流用しない。Source／Test／Evidenceの現在適用は段階6／7で再照合する |
 
 ## 1. 目的
 
@@ -98,7 +98,7 @@ Workspace方式のArchitecture／Quality反映後は13定義・198 Local Item。
 
 | 対象 | 状態 | 理由 | 次の処置 |
 |---|---|---|---|
-| 13検証目標のLocal Item | 現行203項目・再照合中 | 先行199件のMappingと172 Local Itemの固定は歴史的基準。現在は13定義の203項目を母集合にする | AM対象17義務の現在評価と残りの全体照合を分けて接続する |
+| 11検証目標のLocal Item | 現行196項目・再照合中 | 先行199件のMappingと172 Local Itemの固定は歴史的基準。現在は11定義の196項目を母集合にする | AM対象17義務の現在評価と残りの全体照合を分けて接続する |
 | 現行Source／Test | 再照合中 | 先行固定版で18領域を初回照合した。旧一括実行の40件成功・失敗0・条件付き未実施1件は当時の結果で、現行の回帰計画や試験実施の根拠に使わない | `Partial`のRelation不足と実装欠落を所有変更へ返す |
 | 実行結果／Evidence | 全Subsystem局所実行済み | 12 TypeScript packageとPlatform Accessの局所試験を実行した。CoordinatorとCheckerではSandboxまたは命名規則に起因する不一致を分離した | 是正後の局所再実行と独立レビューを対象Commitへ結合する |
 
@@ -110,7 +110,6 @@ Workspace方式のArchitecture／Quality反映後は13定義・198 Local Item。
 
 | 未照合候補 | 対応を確認するQuality Definition | Reality Auditで確認すること |
 |---|---|---|
-| 署名配布物、期限、Manifest昇格、Trust | QA-000010 | 現行Source／Test／Evidenceが署名対象、鍵境界、改変拒否、昇格後状態をどこまで証明するか |
 | Checker、Windows native部品、Version Control | QA-000001／QA-000006／QA-000013 | 決定論的検査、OS境界、Repository境界、利用側閉包の実対応 |
 | Tool結合block、Docker／CLI／Provider境界 | QA-000006／QA-000009 | 直接境界から関連2 blocks、System／E2Eまでの段階到達と全lifecycle |
 | Orchestrator、取消、判断返却、回復 | QA-000003 | Taskの受付から終了後状態、exact Recovery、再入場までの実対応 |
@@ -198,7 +197,7 @@ Sandbox内ではProcess列挙が`Access denied`となり、取消試験も子Pro
 | artifact-signing（廃止） | Package撤去 | 旧8／8は過去結果 | Legacy | 2026-10-19の人間判断で専用機能を撤去。新版Passへ流用しない |
 | checker | `40_Develop/checker` | 構造・Relation Error 0／Warning 0、Feature Branch固有の既知tag mismatch 1、全契約試験375／375 Pass | In Review | 構造・関係・Consumer Closure・Symbol Graphの機械確認は成立した。既知tag mismatchはv0.22 Release候補固定後に再評価し、独立レビューで意味妥当性を確認する |
 | contract-migration | checker／version-control等へ分散 | 専用Runnerなし | Gap | 独立packageを要求せず、Consumer Closureと縦断移行の実Owner／Test／Evidenceを明示する |
-| coordinator | `40_Develop/coordinator` | 静的確認Pass、通常ユーザー境界のPilot取消2／2 Pass。旧相談の振り分けの検証結果は現行の成立根拠に含めない | Partial／Missing | 現行の期待Local Itemは採用範囲へ再接続した。`ERB-ST-011`の別Session handoff chainは未確認のまま維持する。AIT-ST-004は現在の実行経路・Reviewer結果の検証であり、独立Trust評価器の追加待ちではない |
+| coordinator | `40_Develop/coordinator` | 静的確認Pass、通常ユーザー境界のPilot取消2／2 Pass。旧相談の振り分けの検証結果は現行の成立根拠に含めない | Partial／Missing | 現行の期待Local Itemは採用範囲へ再接続した。`ERB-ST-011`の別Session handoff chainは未確認のまま維持する。 |
 | crdd-domain-library | `40_Develop/crdd-domain-library` | 39／39 Pass | Partial | 8期待Local Itemのうち3件を接続。Filesystem Store LockはOS Kernel排他、二回復者と後続Ownerの別Process競合、同一targetのPath alias競合、不完全RecordのRecovery Identity非発行、回復時・通常Operation後・既存Record観測後のKernel Endpoint解放不明、exact Recovery Obligationの耐久保持・再入場、およびcleanup AuthorityのRoot／Path Scopeまで確認した。署名配布、文書理解、移行閉包は利用側を含む追加確認が必要 |
 | 旧共有バックエンド | Git Commit `378d93cb6ffb0cc7c9561e0572d62bdd656f3312`の旧Source | 当時12／12 Pass、新版へ流用不可 | Historical | 現行Packageは撤去。認証・認可はAM、ContextはDomain、活動はOrchestrator、ProfileはAI Adapterへ接続。三状態の実操作比較・全Surface同値・実Task帰還はOPENを維持する |
 | execution-intelligence | `40_Develop/execution-intelligence` | 56／56 Pass | Partial | 10期待Local Itemのうち7件を接続。利用者判断2件とClock／現行性の結合確認が残る |
@@ -233,7 +232,7 @@ v0.22では、[ロードマップの決定](../99_Roadmap/01_Roadmap.md#完成�
 
 | 対象 | 現在の処置 | 追跡先 |
 |---|---|---|
-| Task設計の旧JSON | 専用の読み手・検査・試験を含めて撤去。旧JSON内の設計語彙を検査する試験だけを外し、実行、判断、取消、回復、Reviewerの結果搬送を試す契約は維持する | [Task詳細設計](../06_Architecture/Details/coordinator/04_Task_Detailed_Design.md#12-実装検証への接続)、[実行ライフサイクルの品質定義](Definitions/QA-000003/quality_definition.md)、[Task／Reviewerの品質定義](Definitions/QA-000010/quality_definition.md) |
+| Task設計の旧JSON | 専用の読み手・検査・試験を含めて撤去。旧JSON内の設計語彙を検査する試験だけを外し、実行、判断、取消、回復、Reviewerの結果搬送を試す契約は維持する | [Task詳細設計](../06_Architecture/Details/coordinator/04_Task_Detailed_Design.md#12-実装検証への接続)、[実行ライフサイクルの品質定義](Definitions/QA-000003/quality_definition.md) |
 | 実行段階の検証 | 旧台帳・専用検査と旧65ケースの形式を撤去。必要な起動・取消・回収・認可・機密遮蔽の保証は分割試行・公開HTTP・実保存の観測へ接続した。旧ケースとの件数上の同等性や実AIでの成立は主張しない | [Coordinator設計](../06_Architecture/Details/coordinator/01_Architecture.md)、[Coordinatorの変更記録](../99_Roadmap/Changes/CHG-000082/change.md) |
 
 当時のJSONと検証結果はGit履歴および固定Evidenceで参照する。旧投影の退役を、現在の実行・取消・回復がすべて成立した根拠にはしない。
@@ -361,7 +360,7 @@ v0.22では、旧Snapshotで未完成としていたShared Serverについて、
 
 移管一覧は当時の管理母集団であり、全件を現在の開発残件としない。今回の人間判断で独立Trust評価器・汎用Policy管理・素材専用機能を開発対象から外した。既存確認と素材文書での人間判断は維持し、未評価の人間確認をPassへ変えない。
 
-現在の適用範囲はQA-000010／QA-000011に対応させる。専用機能の復活や代替Storeの追加は行わない。
+専用機能の復活や代替Storeの追加は行わない。
 
 ### 13.2 v0.21で処置する22件
 

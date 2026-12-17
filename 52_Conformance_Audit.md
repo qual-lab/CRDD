@@ -164,7 +164,7 @@ Candidate固定版の監査結果を、Identityが異なる最終Stable版の根
 | ID | 準拠表明 | 決定権限 | 必要な根拠 |
 |---|---|---|---|
 | PL-01 | 起点から検証／学びまで、対象範囲に必要な専門責務が意味を失わず接続される | [原則](01_Principles.md)、[品質保証](16_Quality_Assurance.md)、[課題探索・要求形成](21_Discovery.md)、[UX](22_UX.md)、[IA](23_IA.md)、[UI](25_UI.md)、[SPEC](26_Behavior_Specification.md)、[アーキテクチャ](27_Architecture.md)、[実装](28_Implementation.md)、[検証](29_Verification.md)、[不足／影響監査](53_Gap_Impact_Audit.md) | 情報源コンテキスト、網羅範囲、工程が所有する検証義務と検証観点、引き渡し、不足／影響の指摘事項、検証 |
-| PL-02 | 各主要成果物が情報源、保持する意図、判断 / 定義、下流への義務、検証を取得可能にする。課題探索・要求形成からアーキテクチャまでは固定入口を維持し、対象範囲、網羅状態、主要な結論と判断、検証義務、未解決事項、次工程への義務を入口本文から直接理解できるようにする。固定入口をリンクだけの索引または詳細成果物の複製にせず、適用の深さでは入口名や基本のファイル分割でなく記述、レビュー、根拠、詳細参照の深さを変える | [文書化](03_Documentation.md)、各工程の`Phase Process Contract` | 共通成果物契約を満たす成果物、工程ごとの固定入口、入口本文の対象範囲・網羅状態・主要な結論と判断・検証義務・未解決事項・次工程への義務、入口から辿れる決定権限・改訂版・現在状態・詳細成果物 |
+| PL-02 | 各主要成果物が情報源、保持する意図、判断 / 定義、下流への義務、検証を取得可能にする。課題探索・要求形成からアーキテクチャまでは固定入口を維持し、対象範囲、網羅状態、主要な結論と判断、検証義務、未解決事項、次工程への義務を入口本文から直接理解できるようにする。固定入口をリンクだけの索引または詳細成果物の複製にせず、適用の深さでは入口名や基本のファイル分割でなく記述、レビュー、根拠、詳細参照の深さを変える。Discoveryの固定入口は入口本文の要件から除き、[Discovery](21_Discovery.md#discovery-artifact-structure)が定める構成に従う | [文書化](03_Documentation.md)、各工程の`Phase Process Contract` | 共通成果物契約を満たす成果物、工程ごとの固定入口、入口本文の対象範囲・網羅状態・主要な結論と判断・検証義務・未解決事項・次工程への義務、入口から辿れる決定権限・改訂版・現在状態・詳細成果物 |
 | PL-03 | コンテキスト間の関係を単なる関連リンクではなく意味のある関係として説明できる | [文書化](03_Documentation.md) | コンテキスト / 関係索引または同等のトレース |
 | PL-04 | 課題探索・要求形成、UX、IA、UI、SPECの責務網羅範囲と工程間の引き渡しを対象範囲全体で説明できる。体験表現意図（Experience Expression Intent）、視覚表現方針（Visual Direction）、UIテーマ（UI Theme）等は各工程契約で適用対象と判定された範囲に限る | [課題探索・要求形成](21_Discovery.md)、[UX](22_UX.md)、[IA](23_IA.md)、[UI](25_UI.md)、[SPEC](26_Behavior_Specification.md)の工程実行契約 | 網羅状態、適用・非適用理由、未解決事項、人間レビュー、引き渡し |
 | PL-05 | UI契約と振る舞い仕様が操作、表示状態とドメイン／システム状態、失敗、回復、権限、適用するUIテーマ／操作パターン／UI部品状態等で整合する。共有契約自身の「必要な対応関係の網羅範囲」と「対応レビュー監査チェックリスト」に対する独立した専門品質確認を行い、未評価の必須観点を残したまま通常の`Pass`としない。共有契約の確認はUI／SPEC各工程の専門品質確認を代替せず、各工程の確認だけで共有契約を`Pass`にしない | [UI / 振る舞い仕様の対応関係](24_UI_Behavior_Specification.md)、UI / SPEC工程契約、[工程移行レビュー](10_Agent.md#72-phase-transition-review-and-remediation-loop) | 対応レビュー、対応表、必要な専門観点、担当確認者、評価能力の根拠、使用基準、参照した根拠、観点ごとの結果、未評価範囲、例外理由 |
@@ -219,7 +219,7 @@ Candidate固定版の監査結果を、Identityが異なる最終Stable版の根
 
 **決定権限**
 
-[課題探索・要求形成](21_Discovery.md#62-registry-scope-and-registration)、[判断状態と対応状態](21_Discovery.md#63-decision-state-and-work-state)、[ロードマップ項目の記録契約](21_Discovery.md#64-roadmap-item-contract)、[変更](12_Change.md)
+[ロードマップ](20_Roadmap.md#62-registry-scope-and-registration)、[判断状態と対応状態](20_Roadmap.md#63-decision-state-and-work-state)、[ロードマップ項目の記録契約](20_Roadmap.md#64-roadmap-item-contract)、[ロードマップの監査で確かめること](20_Roadmap.md#roadmap-audit-checklist)、[変更](12_Change.md)
 
 **必要な根拠**
 
@@ -237,7 +237,7 @@ Candidate固定版の監査結果を、Identityが異なる最終Stable版の根
 
 **決定権限**
 
-[原則](01_Principles.md#unresolved-follow-up-tracking)、[課題探索・要求形成](21_Discovery.md#62-registry-scope-and-registration)、[変更](12_Change.md)
+[原則](01_Principles.md#unresolved-follow-up-tracking)、[ロードマップ](20_Roadmap.md#62-registry-scope-and-registration)、[変更](12_Change.md)
 
 **必要な根拠**
 
@@ -668,7 +668,7 @@ reviewer: <human or agent reference>
 
 監査完了は準拠または表明発行を意味しない。`Not Eligible`または`Undetermined`を正しく返した報告も完了した監査である。
 
-対象改訂版で解消しない指摘事項、逸脱、未決事項は、現在の対象範囲の中で完結する見込みかどうかにかかわらず、監査結果の文章内だけに残さず、[未完了作業の登録簿](21_Discovery.md#62-registry-scope-and-registration)の項目または変更トレースへ接続する。後続対応を必要としない情報として終了する場合は、[未完了事項の後続追跡](01_Principles.md#unresolved-follow-up-tracking)に従う。監査は登録先と必要な決定権限を示すが、採用、優先順位、着手、逸脱受容を自己決定しない。
+対象改訂版で解消しない指摘事項、逸脱、未決事項は、現在の対象範囲の中で完結する見込みかどうかにかかわらず、監査結果の文章内だけに残さず、[未完了作業の登録簿](20_Roadmap.md#62-registry-scope-and-registration)の項目または変更トレースへ接続する。後続対応を必要としない情報として終了する場合は、[未完了事項の後続追跡](01_Principles.md#unresolved-follow-up-tracking)に従う。監査は登録先と必要な決定権限を示すが、採用、優先順位、着手、逸脱受容を自己決定しない。
 
 本監査が複数監査の一つとして実行される場合は、[複数監査の統合と監査間是正方針レビュー（Cross-Audit Remediation Reconciliation）](10_Agent.md#75-audit-aggregation-and-reconciliation)に従う。対象成果物を修正せず、他の監査が終了する前に自身の指摘事項だけを根拠として是正を開始しない。親エージェントが統合修正方針を再提示した場合は、修正後も準拠基準を満たせるか、準拠根拠が削除または弱体化されないか、基準の意味を修正側が変更していないか、既存の準拠表明を再評価する必要があるかを確認して回答する。
 

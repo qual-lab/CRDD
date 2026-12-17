@@ -48,7 +48,6 @@
 | [UX-000004](Definitions/UX-000004/ux_definition.md) | 外部作用（Effect）状態・回復対象の識別情報・終了条件を示す |
 | [UX-000005](Definitions/UX-000005/ux_definition.md) | 統合・品質・判断待ちを分けて示す |
 | [UX-000006](Definitions/UX-000006/ux_definition.md) | 出所・時点・観測状態を保持する |
-| [UX-000007](Definitions/UX-000007/ux_definition.md) | 旧能力・全利用側・置換根拠を閉じる |
 | [UX-000008](Definitions/UX-000008/ux_definition.md) | 失敗した場所・影響範囲・利用可能性を分ける |
 | [UX-000009](Definitions/UX-000009/ux_definition.md) | 根拠、不完全性、観測時点を同時に示す |
 | [UX-000010](Definitions/UX-000010/ux_definition.md) | 手元を既定にし横断を任意に保つ |
@@ -61,7 +60,6 @@
 | [UX-000017](Definitions/UX-000017/ux_definition.md) | 用途別領域とcleanup条件を明示する |
 | [UX-000018](Definitions/UX-000018/ux_definition.md) | 構成変更を検証し実効選択を観測可能にする |
 | [UX-000019](Definitions/UX-000019/ux_definition.md) | 情報源・改訂版・選択理由を保持する |
-| [UX-000020](Definitions/UX-000020/ux_definition.md) | 保証要素と決定権限を分離表示する |
 | [UX-000021](Definitions/UX-000021/ux_definition.md) | 同一識別情報の照会を再実行より先に示す |
 | [UX-000022](Definitions/UX-000022/ux_definition.md) | 残存・観測不能・不存在を区別する |
 | [UX-000023](Definitions/UX-000023/ux_definition.md) | 合意事項と試験を全数対応させる |
@@ -71,12 +69,11 @@
 | [UX-000027](Definitions/UX-000027/ux_definition.md) | 物語と構造化した情報を両立する |
 | [UX-000028](Definitions/UX-000028/ux_definition.md) | 図の意味・凡例・正本関係を固定する |
 | [UX-000029](Definitions/UX-000029/ux_definition.md) | 正本を分け全影響ファイルを列挙する |
-| [UX-000030](Definitions/UX-000030/ux_definition.md) | 由来・権利・用途を追跡する |
-| [UX-000031](Definitions/UX-000031/ux_definition.md) | 識別表示と検証可能な信頼根拠を別に示す |
 | [UX-000032](Definitions/UX-000032/ux_definition.md) | 同じ識別情報で再観測し、結果不明を保つ |
 | [UX-000033](Definitions/UX-000033/ux_definition.md) | 当時記録と現在状態、終了・訂正と誤登録削除を分け、削除影響と復旧可能性を示す |
 | [UX-000034](Definitions/UX-000034/ux_definition.md) | 結論からOwnerと作業差分へ戻り、外部Effect前に送信対象を確認する |
 | [UX-000035](Definitions/UX-000035/ux_definition.md) | 招待先・外部主体・対象の取り違え、通常ログインやMCPからの管理書込み、初回の再実行を防ぐ。管理者の再紐付けでは同じ利用者と設定を保持する。認可の失効・観測不能と取消完了を区別し、旧鍵の結果を現行方式の成立根拠にしない。 |
+| [UX-000036](Definitions/UX-000036/ux_definition.md) | 残る事項と移し残しを、何が残り何に影響するかとともに示す |
 
 ## 4. 利用の流れの中の重要場面
 

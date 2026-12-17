@@ -29,7 +29,7 @@ import {
 } from "./git-repository.ts";
 import { testEnvironmentOf } from "./repository-environment.ts";
 
-/** 手動検証の結果に残せる、現在の種類に合う正規の回復参照を判定する。 @trace ARCH-000014 */
+/** 手動検証の結果に残せる、現在の種類に合う正規の回復参照を判定する。 @trace ARCH-000004 */
 export function isCanonicalVerificationRecoveryId(
   value: unknown,
   kind: "host" | "docker",

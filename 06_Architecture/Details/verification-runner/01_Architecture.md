@@ -5,7 +5,7 @@
 状態: Canonical
 担当責任者: Qual-Lab
 最終更新日: 2026-12-14
-要求: [`REQ-000030`](../../../01_Discovery/Definitions/REQ-000030/requirement.md)
+要求: [`REQ-000046`](../../../01_Discovery/Definitions/REQ-000046/requirement.md)
 変更: [`CHG-000082`](../../../99_Roadmap/Changes/CHG-000082/change.md)
 
 ## 基本設計との関係

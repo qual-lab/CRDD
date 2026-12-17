@@ -3,10 +3,10 @@
  *
  * @packageDocumentation
  * @responsibility execution-model:unit:secret-material-policyが所有する検証責務を実行する。
- * @trace AIT-UT-005
+ * @trace ERB-UT-044
  * @level UT
  * @scope secret、material、policy
- * @boundary AIT-UT-005=N/A: 既存Ownerの局所的な入力・権限・隔離規則を検証し、総合Trustの評価器は扱わない。
+ * @boundary ERB-UT-044=N/A: 既存Ownerの局所的な入力・権限・隔離規則を検証し、総合Trustの評価器は扱わない。
  */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -22,13 +22,13 @@ import {
  * 固定形式Secretと名前付き実値を検出し明示placeholderを誤検出しないを検証する。
  *
  * @responsibility 固定形式Secretと名前付き実値を検出し明示placeholderを誤検出しないの合否判定を所有する。
- * @trace AIT-UT-005
+ * @trace ERB-UT-044
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 固定形式Secretと名前付き実値を検出し明示placeholderを誤検出しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary AIT-UT-005=Direct Boundary: coordinator Test Source→対象契約
+ * @boundary ERB-UT-044=Direct Boundary: coordinator Test Source→対象契約
  */
 test("固定形式Secretと名前付き実値を検出し明示placeholderを誤検出しない", () => {
   assert.equal(
@@ -201,13 +201,13 @@ test("固定形式Secretと名前付き実値を検出し明示placeholderを誤
  * 引用符とescapeを跨いでも既知SecretとSource参照を分離するを検証する。
  *
  * @responsibility 引用符とescapeを跨いでも既知SecretとSource参照を分離するの合否判定を所有する。
- * @trace AIT-UT-005
+ * @trace ERB-UT-044
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 引用符とescapeを跨いでも既知SecretとSource参照を分離するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary AIT-UT-005=Direct Boundary: coordinator Test Source→対象契約
+ * @boundary ERB-UT-044=Direct Boundary: coordinator Test Source→対象契約
  */
 test("引用符とescapeを跨いでも既知SecretとSource参照を分離する", () => {
   const prefixes = [
@@ -246,13 +246,13 @@ test("引用符とescapeを跨いでも既知SecretとSource参照を分離す�
  * 秘密用Pathを拒否し公開用env例と通常Sourceを許可するを検証する。
  *
  * @responsibility 秘密用Pathを拒否し公開用env例と通常Sourceを許可するの合否判定を所有する。
- * @trace AIT-UT-005
+ * @trace ERB-UT-044
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 秘密用Pathを拒否し公開用env例と通常Sourceを許可するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary AIT-UT-005=Direct Boundary: coordinator Test Source→対象契約
+ * @boundary ERB-UT-044=Direct Boundary: coordinator Test Source→対象契約
  */
 test("秘密用Pathを拒否し公開用env例と通常Sourceを許可する", () => {
   assert.equal(isRecognizedSecretBearingPath(".env"), true);
@@ -317,13 +317,13 @@ test("秘密用Pathを拒否し公開用env例と通常Sourceを許可する", (
  * Task scopeは本文と全Pathを同じSecret境界で判定するを検証する。
  *
  * @responsibility Task scopeは本文と全Pathを同じSecret境界で判定するの合否判定を所有する。
- * @trace AIT-UT-005
+ * @trace ERB-UT-044
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Task scopeは本文と全Pathを同じSecret境界で判定するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary AIT-UT-005=Direct Boundary: coordinator Test Source→対象契約
+ * @boundary ERB-UT-044=Direct Boundary: coordinator Test Source→対象契約
  */
 test("Task scopeは本文と全Pathを同じSecret境界で判定する", () => {
   assert.equal(

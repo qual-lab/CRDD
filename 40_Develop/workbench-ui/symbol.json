@@ -270,8 +270,7 @@
       "path": "src/components/shell.ts",
       "archIds": [
         "ARCH-000005",
-        "ARCH-000012",
-        "ARCH-000017"
+        "ARCH-000012"
       ]
     },
     {
@@ -304,8 +303,7 @@
         "ARCH-000009",
         "ARCH-000012",
         "ARCH-000013",
-        "ARCH-000016",
-        "ARCH-000017"
+        "ARCH-000016"
       ]
     },
     {
@@ -313,8 +311,7 @@
       "kind": "file",
       "path": "src/components/elements.ts",
       "archIds": [
-        "ARCH-000012",
-        "ARCH-000017"
+        "ARCH-000012"
       ]
     },
     {

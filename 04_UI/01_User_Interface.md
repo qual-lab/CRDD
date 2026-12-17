@@ -29,11 +29,11 @@ REQ
 
 | 入力 | 件数 | 現在の処置 |
 |---|---:|---|
-| UX定義 | 35 | 全件を`Analysis/UX-*/ui_analysis.md`で個別分析する |
-| IA定義 | 23 | 全件を`Analysis/IA-*/ui_analysis.md`で情報設計観点から個別分析する |
-| UI分析（UX観点） | 35 | 全UXを一件ずつ分析し、利用者成果、認識、操作、Feedback、体験差を導く |
-| UI分析（IA観点） | 23 | 全IAを一件ずつ分析し、情報、状態、関係、可視性、優先順位、導線を導く |
-| UI定義 | 20 | 独立して変更・検証するUI契約へ統合する |
+| UX定義 | 32 | 全件を`Analysis/UX-*/ui_analysis.md`で個別分析する |
+| IA定義 | 20 | 全件を`Analysis/IA-*/ui_analysis.md`で情報設計観点から個別分析する |
+| UI分析（UX観点） | 31 | 全UXを一件ずつ分析し、利用者成果、認識、操作、Feedback、体験差を導く |
+| UI分析（IA観点） | 20 | 全IAを一件ずつ分析し、情報、状態、関係、可視性、優先順位、導線を導く |
+| UI定義 | 17 | 独立して変更・検証するUI契約へ統合する |
 
 ## 3. UI定義台帳
 
@@ -51,13 +51,10 @@ REQ
 | [UI-000010](Definitions/UI-000010/ui_definition.md) | Tool・AIモデル構成の選択 | `UX-000016`、`UX-000018` | `IA-000011`、`IA-000013` |
 | [UI-000011](Definitions/UI-000011/ui_definition.md) | 実行時データの保持・清掃 | `UX-000017`、`UX-000022` | `IA-000012`、`IA-000003` |
 | [UI-000012](Definitions/UI-000012/ui_definition.md) | Agent間の情報引継ぎと再接続 | `UX-000019`、`UX-000021` | `IA-000014`、`IA-000003` |
-| [UI-000013](Definitions/UI-000013/ui_definition.md) | 導入判断の根拠と公式識別 | `UX-000020`、`UX-000031` | `IA-000015` |
-| [UI-000014](Definitions/UI-000014/ui_definition.md) | 成立済み能力と利用側の確認 | `UX-000007` | `IA-000005` |
 | [UI-000015](Definitions/UI-000015/ui_definition.md) | 監査・変更・試験・品質の追跡 | `UX-000023`、`UX-000026`、`UX-000029` | `IA-000016` |
 | [UI-000016](Definitions/UI-000016/ui_definition.md) | 外部送信の許可・持帰り・採否 | `UX-000024` | `IA-000014`、`IA-000017` |
 | [UI-000017](Definitions/UI-000017/ui_definition.md) | 過去情報と現在有効な意図の選択 | `UX-000025` | `IA-000021` |
 | [UI-000018](Definitions/UI-000018/ui_definition.md) | 文書の物語・構造・図のNavigation | `UX-000027`、`UX-000028` | `IA-000018` |
-| [UI-000019](Definitions/UI-000019/ui_definition.md) | 公式素材の由来・権利・用途確認 | `UX-000030` | `IA-000019` |
 | [UI-000020](Definitions/UI-000020/ui_definition.md) | 実行記録の依頼と結果確認 | `UX-000032` | `IA-000022` |
 
 ## 4. 全体構成

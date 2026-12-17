@@ -1,17 +1,17 @@
 # UI／SPEC Detail対応
 
 成果物種別: UI／SPEC Detail対応投影
-状態: Pass（現在の32 Interaction RelationについてUI／SPEC Detailの双方向設計対応を確認済み。Architecture／Quality／Source・実画面・全体Readyの成立を意味しない）
+状態: Pass（現在の29 Interaction RelationについてUI／SPEC Detailの双方向設計対応を確認済み。Architecture／Quality／Source・実画面・全体Readyの成立を意味しない）
 維持責任者: Qual-Lab
 
 ## 1. 対象と判定境界
 
-- UI Detail改訂版: 20 SCR、20 PRT、32 Interaction
-- SPEC Detail改訂版: 30 BHV
-- Definition対応: [UI／SPEC対応](../06_UI_SPEC_Correspondence.md)の32組
+- UI Detail改訂版: 17 SCR、17 PRT、29 Interaction
+- SPEC Detail改訂版: 27 BHV
+- Definition対応: [UI／SPEC対応](../06_UI_SPEC_Correspondence.md)の29組
 - 判定境界: UI DetailからBHVへの操作Coverageと、BHVからUI Detailへの結果・失敗・回復Coverage
 
-Definition対応の意味を再定義せず同じ32組をDetailへ具体化する。初回Host設定をUI-000008／SPEC-000012からSCR-000008／BHV-000012へ伝播し、旧初回設定の1 Relationは当時の限定Pass、今回の鍵提示方式対応は限定再レビュー済み（鍵提示方式伝播差分、全重大度0）。未変更31 Relationと旧全数結果は履歴として保持する。旧登録解除・受け渡し判断のレビューをこの初回改訂・実画面・Architecture／Quality／Sourceの成立に流用しない。
+Definition対応の意味を再定義せず同じ29組をDetailへ具体化する。初回Host設定をUI-000008／SPEC-000012からSCR-000008／BHV-000012へ伝播し、旧初回設定の1 Relationは当時の限定Pass、今回の鍵提示方式対応は限定再レビュー済み（鍵提示方式伝播差分、全重大度0）。未変更28 Relationと旧全数結果は履歴として保持する。旧登録解除・受け渡し判断のレビューをこの初回改訂・実画面・Architecture／Quality／Sourceの成立に流用しない。
 
 ## 2. UIからBHVへのCoverage
 
@@ -39,18 +39,15 @@ Definition対応の意味を再定義せず同じ32組をDetailへ具体化す�
 | [SCR-000011／PRT-000011.spec-000005](../../04_UI/Details/Areas/configuration-trust/SCR-000011/screen.md) | [BHV-000005](BHV-000005/behavior.md) | [UI-000011](../../04_UI/Definitions/UI-000011/ui_definition.md) | [SPEC-000005](../Definitions/SPEC-000005/spec_definition.md) | Covered | 状態、操作、結果、失敗、判断不能および回復を同じContextで確認 |
 | [SCR-000011／PRT-000011.spec-000016](../../04_UI/Details/Areas/configuration-trust/SCR-000011/screen.md) | [BHV-000016](BHV-000016/behavior.md) | [UI-000011](../../04_UI/Definitions/UI-000011/ui_definition.md) | [SPEC-000016](../Definitions/SPEC-000016/spec_definition.md) | Covered | 状態、操作、結果、失敗、判断不能および回復を同じContextで確認 |
 | [SCR-000012／PRT-000012.spec-000017](../../04_UI/Details/Areas/operation/SCR-000012/screen.md) | [BHV-000017](BHV-000017/behavior.md) | [UI-000012](../../04_UI/Definitions/UI-000012/ui_definition.md) | [SPEC-000017](../Definitions/SPEC-000017/spec_definition.md) | Covered | 状態、操作、結果、失敗、判断不能および回復を同じContextで確認 |
-| [SCR-000013／PRT-000013.spec-000018](../../04_UI/Details/Areas/configuration-trust/SCR-000013/screen.md) | [BHV-000018](BHV-000018/behavior.md) | [UI-000013](../../04_UI/Definitions/UI-000013/ui_definition.md) | [SPEC-000018](../Definitions/SPEC-000018/spec_definition.md) | Covered | 状態、操作、結果、失敗、判断不能および回復を同じContextで確認 |
-| [SCR-000014／PRT-000014.spec-000019](../../04_UI/Details/Areas/governance/SCR-000014/screen.md) | [BHV-000019](BHV-000019/behavior.md) | [UI-000014](../../04_UI/Definitions/UI-000014/ui_definition.md) | [SPEC-000019](../Definitions/SPEC-000019/spec_definition.md) | Covered | 状態、操作、結果、失敗、判断不能および回復を同じContextで確認 |
 | [SCR-000015／PRT-000015.spec-000020](../../04_UI/Details/Areas/governance/SCR-000015/screen.md) | [BHV-000020](BHV-000020/behavior.md) | [UI-000015](../../04_UI/Definitions/UI-000015/ui_definition.md) | [SPEC-000020](../Definitions/SPEC-000020/spec_definition.md) | Covered | 状態、操作、結果、失敗、判断不能および回復を同じContextで確認 |
 | [SCR-000016／PRT-000016.spec-000021](../../04_UI/Details/Areas/operation/SCR-000016/screen.md) | [BHV-000021](BHV-000021/behavior.md) | [UI-000016](../../04_UI/Definitions/UI-000016/ui_definition.md) | [SPEC-000021](../Definitions/SPEC-000021/spec_definition.md) | Covered | 状態、操作、結果、失敗、判断不能および回復を同じContextで確認 |
 | [SCR-000016／PRT-000016.spec-000026](../../04_UI/Details/Areas/operation/SCR-000016/screen.md) | [BHV-000026](BHV-000026/behavior.md) | [UI-000016](../../04_UI/Definitions/UI-000016/ui_definition.md) | [SPEC-000026](../Definitions/SPEC-000026/spec_definition.md) | Covered | 状態、操作、結果、失敗、判断不能および回復を同じContextで確認 |
 | [SCR-000016／PRT-000016.spec-000027](../../04_UI/Details/Areas/operation/SCR-000016/screen.md) | [BHV-000027](BHV-000027/behavior.md) | [UI-000016](../../04_UI/Definitions/UI-000016/ui_definition.md) | [SPEC-000027](../Definitions/SPEC-000027/spec_definition.md) | Covered | 状態、操作、結果、失敗、判断不能および回復を同じContextで確認 |
 | [SCR-000017／PRT-000017.spec-000022](../../04_UI/Details/Areas/project-context/SCR-000017/screen.md) | [BHV-000022](BHV-000022/behavior.md) | [UI-000017](../../04_UI/Definitions/UI-000017/ui_definition.md) | [SPEC-000022](../Definitions/SPEC-000022/spec_definition.md) | Covered | 状態、操作、結果、失敗、判断不能および回復を同じContextで確認 |
 | [SCR-000018／PRT-000018.spec-000023](../../04_UI/Details/Areas/project-context/SCR-000018/screen.md) | [BHV-000023](BHV-000023/behavior.md) | [UI-000018](../../04_UI/Definitions/UI-000018/ui_definition.md) | [SPEC-000023](../Definitions/SPEC-000023/spec_definition.md) | Covered | 状態、操作、結果、失敗、判断不能および回復を同じContextで確認 |
-| [SCR-000019／PRT-000019.spec-000024](../../04_UI/Details/Areas/project-context/SCR-000019/screen.md) | [BHV-000024](BHV-000024/behavior.md) | [UI-000019](../../04_UI/Definitions/UI-000019/ui_definition.md) | [SPEC-000024](../Definitions/SPEC-000024/spec_definition.md) | Covered | 状態、操作、結果、失敗、判断不能および回復を同じContextで確認 |
 | [SCR-000020／PRT-000020.spec-000030](../../04_UI/Details/Areas/operation/SCR-000020/screen.md) | [BHV-000030](BHV-000030/behavior.md) | [UI-000020](../../04_UI/Definitions/UI-000020/ui_definition.md) | [SPEC-000030](../Definitions/SPEC-000030/spec_definition.md) | Covered | 状態、操作、結果、失敗、判断不能および回復を同じContextで確認 |
 
-既存の32 InteractionとBHV接続は維持する。件数とリンクの存在だけで更新版の意味対応をPassとしない。
+既存の29 InteractionとBHV接続は維持する。件数とリンクの存在だけで更新版の意味対応をPassとしない。
 
 ### SCR-000008／BHV-000012の改訂対応
 
@@ -77,14 +74,14 @@ Definition対応の意味を再定義せず同じ32組をDetailへ具体化す�
 
 | 集合 | Canonical件数 | UI Detailへ接続済み | 欠落 |
 |---|---:|---:|---:|
-| BHV | 30 | 30 | 0 |
-| UI Interaction Relation | 32 | 32 | 0 |
+| BHV | 27 | 27 | 0 |
+| UI Interaction Relation | 29 | 29 | 0 |
 
-上表は接続件数であり、更新版全体のPass数ではない。BHV-000012の結果・失敗・回復は今回の改訂対応表で再確認し、他29 BHVは更新前の記録を保持する。
+上表は接続件数であり、更新版全体のPass数ではない。BHV-000012の結果・失敗・回復は今回の改訂対応表で再確認し、他26 BHVは更新前の記録を保持する。
 
 ## 初回Host設定の現行対応
 
-最新UI-000008／SPEC-000012から、同じSCR-000008／PRT-000008.spec-000012↔BHV-000012へ初回設定の操作種別を接続する。上記の旧限定結果・Hashは履歴であり、今回の根拠に流用しない。件数・未変更31 Relationは不変。
+最新UI-000008／SPEC-000012から、同じSCR-000008／PRT-000008.spec-000012↔BHV-000012へ初回設定の操作種別を接続する。上記の旧限定結果・Hashは履歴であり、今回の根拠に流用しない。件数・未変更28 Relationは不変。
 
 | 確認対象 | SCRでの認識・操作 | BHVでの条件・結果 |
 |---|---|---|
@@ -105,10 +102,10 @@ Definition対応の意味を再定義せず同じ32組をDetailへ具体化す�
 ## 4. N:N Relation
 
 ```text
-20 UI Definition → 20 SCR／20 PRT
-          │ 32 Interaction Relations
+17 UI Definition → 17 SCR／17 PRT
+          │ 29 Interaction Relations
           ▼
-       30 BHV
+       27 BHV
           │
           ▼
 18 ARCH責務／13 Quality検証目標
@@ -127,7 +124,7 @@ Definition対応の意味を再定義せず同じ32組をDetailへ具体化す�
 
 ## 6. Architecture／Qualityへの引き渡し
 
-- Architectureは32 Relationを配置制約として扱い、UI／SPEC Definitionの意味を変更しない。初回設定の初回Hostの信頼された入口とMCP／自動起動0、双方未初期化確認、元試行と作成UUIDの結合、作成／発行／記録／Host提示／exact同鍵の初回確認用限定接続確認の別、途中再入場の別UUID・追加鍵・自動再初期化0、発行／記録不明は元試行再観測だけ・確定後のHost提示またはexact同鍵の初回確認用限定接続確認不明は別明示Host指定交換、通常交換Recoveryとの分離を保持義務として渡し、Architecture未追従を維持する。
+- Architectureは29 Relationを配置制約として扱い、UI／SPEC Definitionの意味を変更しない。初回設定の初回Hostの信頼された入口とMCP／自動起動0、双方未初期化確認、元試行と作成UUIDの結合、作成／発行／記録／Host提示／exact同鍵の初回確認用限定接続確認の別、途中再入場の別UUID・追加鍵・自動再初期化0、発行／記録不明は元試行再観測だけ・確定後のHost提示またはexact同鍵の初回確認用限定接続確認不明は別明示Host指定交換、通常交換Recoveryとの分離を保持義務として渡し、Architecture未追従を維持する。
 - Qualityは各Relationの操作、Feedback、状態、結果、失敗および回復を既存検証義務へ統合する。初回設定の初回Hostの信頼された入口とMCP／自動起動0、双方未初期化確認、元試行と作成UUIDの結合、作成／発行／記録／Host提示／exact同鍵の初回確認用限定接続確認の別、途中再入場の別UUID・追加鍵・自動再初期化0、発行／記録不明は元試行再観測だけ・確定後のHost提示またはexact同鍵の初回確認用限定接続確認不明は別明示Host指定交換、通常交換Recoveryとの分離も導出対象。Quality未追従・正式項目Not Runを維持する。
 - 実装との一致はReality Auditで別に判定する。
 
@@ -135,14 +132,14 @@ Definition対応の意味を再定義せず同じ32組をDetailへ具体化す�
 
 ## 鍵提示方式の現在伝播 — 2026-10-12
 
-鍵提示方式の現在対応は既存SCR-000008／PRT-000008.spec-000012↔BHV-000012だけを候補更新した。通常の一度提示／対象本人受領非保証と追加受領操作なし、初回のHost一度提示／同鍵接続確認／確認保存後だけ通常権限を双方向に接続する。旧限定Pass・引用・Hashは当時の履歴として保持する。今回の1 Relationは限定再レビュー済み（鍵提示方式伝播差分、全重大度0）で、他31 Relation・実画面・Source・正式検証の成立を主張しない。
+鍵提示方式の現在対応は既存SCR-000008／PRT-000008.spec-000012↔BHV-000012だけを候補更新した。通常の一度提示／対象本人受領非保証と追加受領操作なし、初回のHost一度提示／同鍵接続確認／確認保存後だけ通常権限を双方向に接続する。旧限定Pass・引用・Hashは当時の履歴として保持する。今回の1 Relationは限定再レビュー済み（鍵提示方式伝播差分、全重大度0）で、他28 Relation・実画面・Source・正式検証の成立を主張しない。
 
 ## Checklist
 
 - [x] Definition対応とDetail対応を分けた
 - [x] UIからBHVへのCoverageを全件評価した
 - [x] BHVからUIへのCoverageを全件評価した
-- [x] 32 RelationをN:Nのまま保持した
+- [x] 29 RelationをN:Nのまま保持した
 - [x] Result、Failure、Pending、Reject、UnknownおよびRecoveryの利用者認識を評価した
 - [x] UIまたはSPECの不足をDetail内で創作していない
 - [x] ArchitectureとQualityへの引き渡しを明示した

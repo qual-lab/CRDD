@@ -11,7 +11,6 @@
  * @trace ARCH-000012
  * @trace ARCH-000013
  * @trace ARCH-000015
- * @trace ARCH-000017
  * @boundary CLI配下の内部起動とloopback HTTP・既存専門Ownerの構成境界。
  * @effect localhost Listenerを開始・終了し、起動側が所在を渡した画面配布物とBrand Assetを読取る。
  * @security 外部Bind、任意Filesystem参照、Force Pushおよび未確認公開を許可せず、Credential管理は検証済み管理Contextの注入時だけ許可する。

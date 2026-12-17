@@ -289,10 +289,10 @@ test("UXとDiscoveryの被覆Issueは旧診断三種類へ接続する", () => {
     ...parseUxIndex({ path: "ux.md", content: "" }).result,
     ids: new Set(["UX-000001"]),
   };
-  const discovery = {
-    ...parseDiscoveryIndex({ path: "discovery.md", content: "" }).result,
-    adoptedRequirementIds: new Set(["REQ-000001"]),
-  };
+  const discovery = parseDiscoveryIndex({
+    path: "discovery.md",
+    content: "| `REQ-000001` | A | 採用 | EXP |",
+  }).result;
   const observed = new Set<string>();
   const findings = [
     ...inspectUxConsistency({
@@ -323,7 +323,7 @@ test("UXとDiscoveryの被覆Issueは旧診断三種類へ接続する", () => {
       code: "discovery-requirement-definition-coverage-mismatch",
       path: "discovery.md",
       message:
-        "Every adopted Discovery requirement must have exactly one canonical requirement definition.",
+        "Every Discovery requirement in the register, adopted or rejected, must have exactly one canonical requirement definition.",
     },
     {
       severity: "error",

@@ -806,7 +806,7 @@ review_exception:
   expires_or_reopens_when: <condition>
 ```
 
-`skipped_review_or_findings`または`unreviewed_specialist_scope`が空でない場合、その未解消指摘事項または未評価の専門観点は例外記録の中だけに残さず、[未完了作業の登録簿](21_Discovery.md#62-registry-scope-and-registration)の項目または変更トレースへ接続する。登録は再レビュー義務、失効条件、受け入れた既知リスクを置き換えない。部分引き渡しで残る未解決事項、リスク、担当責任者、再開条件についても、引き渡し後に対応、判断、再確認または監視が必要な場合は[未完了事項の後続追跡](01_Principles.md#unresolved-follow-up-tracking)に従い、同じ接続先へ接続する。
+`skipped_review_or_findings`または`unreviewed_specialist_scope`が空でない場合、その未解消指摘事項または未評価の専門観点は例外記録の中だけに残さず、[未完了作業の登録簿](20_Roadmap.md#62-registry-scope-and-registration)の項目または変更トレースへ接続する。登録は再レビュー義務、失効条件、受け入れた既知リスクを置き換えない。部分引き渡しで残る未解決事項、リスク、担当責任者、再開条件についても、引き渡し後に対応、判断、再確認または監視が必要な場合は[未完了事項の後続追跡](01_Principles.md#unresolved-follow-up-tracking)に従い、同じ接続先へ接続する。
 
 例外はレビュー合格、指摘事項解消、リスク受容、受信工程入口充足を意味しない。AI、親エージェント、確認者は利便性や日程だけを理由に例外を自己生成しない。人間の決定権限も、自身が決定権限を持たない法令、契約、専門承認、セキュリティ境界を免除できない。部分引き渡しでは移行対象範囲を通常どおりレビューし、対象外対象範囲を混入させない。
 

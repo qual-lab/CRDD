@@ -6,7 +6,7 @@
  * @trace ERB-IT-004
  * @level IT
  * @scope AI Adapterの公開計画と、Docker Isolationの公開構成照会の値。レシピ・ビルド入力・資産Hashは各Owner Packageの試験が所有する。
- * @boundary REQ-000016由来の構成前提。Local Item全体の成立は主張しない。
+ * @boundary REQ-000044由来の構成前提。Local Item全体の成立は主張しない。
  */
 import assert from "node:assert/strict";
 import test from "node:test";

@@ -4,7 +4,7 @@
 分析対象: [UX-000035](../../../02_UX/Definitions/UX-000035/ux_definition.md)
 状態: 旧方式の分析と限定再レビューの記録。本文の鍵・公開範囲・限定接続は現行の要求・合格根拠にしない。
 
-現在の本人確認、管理・内容の認可、初回設定と再紐付けは[現行契約](../../../01_Discovery/Definitions/REQ-000041/requirement.md)に従う。
+現在の本人確認、管理・内容の認可、初回設定と再紐付けは[現行契約](../../../01_Discovery/Definitions/REQ-000057/requirement.md)に従う。
 
 ## 1. UXから受け取る意味
 

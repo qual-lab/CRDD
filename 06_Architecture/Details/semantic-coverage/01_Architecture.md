@@ -96,7 +96,7 @@ Relation状態はSemantic Coverageが担当する責務断面に対する状態�
 
 担当責任者: Qual-Lab
 最終更新日: 2026-09-20
-要求: [`REQ-000030`](../../../01_Discovery/Definitions/REQ-000030/requirement.md)
+要求: [`REQ-000046`](../../../01_Discovery/Definitions/REQ-000046/requirement.md)
 変更: [`CHG-000076`](../../../99_Roadmap/Changes/CHG-000076/change.md)
 
 ## 1. 目的

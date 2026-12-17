@@ -1,7 +1,7 @@
 /**
  * 公開・保存・外部送信の前に、既知の形式の機密を文字列とPathから判定する。
  * @responsibility 既知形式の機密値、名前付き代入、機密を含み得るPath・Path要素の判定規則だけを所有する。表示の除去・暗号化・認可・保存・送信は所有しない。
- * @trace ARCH-000014
+ * @trace ARCH-000015
  * @boundary 呼出し側が渡す文字列・byte列・Repository相対Path。判定はFilesystem・Gitを読まない。
  * @security 判定は既知形式の検出であり、未知の機密が無いことの保証ではない。検出した値を結果へ含めない。
  */
@@ -67,7 +67,7 @@ const SOURCE_CODE_EXTENSIONS = new Set([
  * Fromを表示文字列へ変換する。
  *
  * @responsibility Fromの入力値、文字列表現、機密を含めない結果境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000015
  * @input value: string | Uint8Array
  * @returns textFromの計算結果を返す。
  * @precondition 「value: string | Uint8Array」がtextFromの入力契約を満たす。
@@ -89,7 +89,7 @@ function textFrom(value: string | Uint8Array) {
  * secret Key Nameを決定する。
  *
  * @responsibility secret Key Nameの導出に必要な入力、判定規則、返却結果の境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000015
  * @input value: string
  * @returns secretKeyNameの計算結果を返す。
  * @precondition 「value: string」がsecretKeyNameの入力契約を満たす。
@@ -113,7 +113,7 @@ function secretKeyName(value: string) {
  * assignment Keyを決定する。
  *
  * @responsibility assignment Keyの導出に必要な入力、判定規則、返却結果の境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000015
  * @input doubleQuotedKey: string | undefined、singleQuotedKey: string | undefined、target: string | undefined
  * @returns assignmentKeyの計算結果を返す。
  * @precondition 「doubleQuotedKey: string | undefined、singleQuotedKey: string | undefined、target: string | undefined」がassignmentKeyの入力契約を満たす。
@@ -143,7 +143,7 @@ function assignmentKey(
  * source Indirectionを決定する。
  *
  * @responsibility source Indirectionの導出に必要な入力、判定規則、返却結果の境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000015
  * @input value: string、isSourceFileContext: boolean
  * @returns sourceIndirectionの計算結果を返す。
  * @precondition 「value: string、isSourceFileContext: boolean」がsourceIndirectionの入力契約を満たす。
@@ -179,7 +179,7 @@ function sourceIndirection(value: string, isSourceFileContext: boolean) {
  * Recognized Secret Path Segmentを含むか判定する。
  *
  * @responsibility Recognized Secret Path Segmentの探索範囲、包含条件、判定結果境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000015
  * @input segment: string
  * @returns containsRecognizedSecretPathSegmentの計算結果を返す。
  * @precondition 「segment: string」がcontainsRecognizedSecretPathSegmentの入力契約を満たす。
@@ -209,7 +209,7 @@ export function containsRecognizedSecretPathSegment(segment: string) {
  * Path Or Nested Suffixかを判定する。
  *
  * @responsibility Path Or Nested Suffixの判定条件とtrue／false境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000015
  * @input normalized: string、suffix: string
  * @returns isPathOrNestedSuffixの計算結果を返す。
  * @precondition 「normalized: string、suffix: string」がisPathOrNestedSuffixの入力契約を満たす。
@@ -229,7 +229,7 @@ function isPathOrNestedSuffix(normalized: string, suffix: string) {
  * Java Script Code Positionかを判定する。
  *
  * @responsibility Java Script Code Positionの判定条件とtrue／false境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000015
  * @input text: string、targetIndex: number
  * @returns isJavaScriptCodePositionの計算結果を返す。
  * @precondition 「text: string、targetIndex: number」がisJavaScriptCodePositionの入力契約を満たす。
@@ -287,7 +287,7 @@ function isJavaScriptCodePosition(text: string, targetIndex: number) {
  * Block Comment Payloadを固定Schemaへ正規化する。
  *
  * @responsibility Block Comment Payloadの入力検証、正規化規則、不正値の拒否境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000015
  * @input value: string
  * @returns normalizeBlockCommentPayloadの計算結果を返す。
  * @precondition 「value: string」がnormalizeBlockCommentPayloadの入力契約を満たす。
@@ -307,7 +307,7 @@ function normalizeBlockCommentPayload(value: string) {
  * javascript Non Code Fragmentsを決定する。
  *
  * @responsibility javascript Non Code Fragmentsの導出に必要な入力、判定規則、返却結果の境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000015
  * @input text: string
  * @returns javascriptNonCodeFragmentsの計算結果を返す。
  * @precondition 「text: string」がjavascriptNonCodeFragmentsの入力契約を満たす。
@@ -393,7 +393,7 @@ function javascriptNonCodeFragments(text: string) {
  * literal Secret Valueを決定する。
  *
  * @responsibility literal Secret Valueの導出に必要な入力、判定規則、返却結果の境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000015
  * @input value: string、isQuoted: boolean、isSourceFileContext: boolean
  * @returns literalSecretValueの計算結果を返す。
  * @precondition 「value: string、isQuoted: boolean、isSourceFileContext: boolean」がliteralSecretValueの入力契約を満たす。
@@ -431,7 +431,7 @@ function literalSecretValue(
  * Recognized Secret Text In Contextを含むか判定する。
  *
  * @responsibility Recognized Secret Text In Contextの探索範囲、包含条件、判定結果境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000015
  * @input value: string | Uint8Array、isJavascriptSourceContext: boolean
  * @returns containsRecognizedSecretTextInContextの計算結果を返す。
  * @precondition 「value: string | Uint8Array、isJavascriptSourceContext: boolean」がcontainsRecognizedSecretTextInContextの入力契約を満たす。
@@ -505,7 +505,7 @@ function containsRecognizedSecretTextInContext(
  * Recognized Secret Textを含むか判定する。
  *
  * @responsibility Recognized Secret Textの探索範囲、包含条件、判定結果境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000015
  * @input value: string | Uint8Array
  * @returns containsRecognizedSecretTextの計算結果を返す。
  * @precondition 「value: string | Uint8Array」がcontainsRecognizedSecretTextの入力契約を満たす。
@@ -525,7 +525,7 @@ export function containsRecognizedSecretText(value: string | Uint8Array) {
  * Recognized Source Code Pathかを判定する。
  *
  * @responsibility Recognized Source Code Pathの判定条件とtrue／false境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000015
  * @input relativePath: string
  * @returns isRecognizedSourceCodePathの計算結果を返す。
  * @precondition 「relativePath: string」がisRecognizedSourceCodePathの入力契約を満たす。
@@ -551,7 +551,7 @@ function isRecognizedSourceCodePath(relativePath: string) {
  * Recognized Secret Bearing Pathかを判定する。
  *
  * @responsibility Recognized Secret Bearing Pathの判定条件とtrue／false境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000015
  * @input relativePath: string
  * @returns isRecognizedSecretBearingPathの計算結果を返す。
  * @precondition 「relativePath: string」がisRecognizedSecretBearingPathの入力契約を満たす。
@@ -595,7 +595,7 @@ export function isRecognizedSecretBearingPath(relativePath: string) {
  * Recognized Secret Scopeを含むか判定する。
  *
  * @responsibility Recognized Secret Scopeの探索範囲、包含条件、判定結果境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000015
  * @input objective: string、acceptanceCriteria: readonly string[]、allowedPaths: readonly string[]、readPaths: readonly string[]
  * @returns containsRecognizedSecretScopeの計算結果を返す。
  * @precondition 「objective: string、acceptanceCriteria: readonly string[]、allowedPaths: readonly string[]、readPaths: readonly string[]」がcontainsRecognizedSecretScopeの入力契約を満たす。
@@ -629,7 +629,7 @@ export function containsRecognizedSecretScope(
  * Recognized Secret Materialを含むか判定する。
  *
  * @responsibility Recognized Secret Materialの探索範囲、包含条件、判定結果境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000015
  * @input relativePath: string | null、value: string | Uint8Array
  * @returns containsRecognizedSecretMaterialの計算結果を返す。
  * @precondition 「relativePath: string | null、value: string | Uint8Array」がcontainsRecognizedSecretMaterialの入力契約を満たす。

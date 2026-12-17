@@ -557,7 +557,7 @@ export function mapDiscoveryDomainIssueToFinding(
     case "artifact.discovery.definition-coverage-mismatch":
       code = "discovery-requirement-definition-coverage-mismatch";
       message =
-        "Every adopted Discovery requirement must have exactly one canonical requirement definition.";
+        "Every Discovery requirement in the register, adopted or rejected, must have exactly one canonical requirement definition.";
       break;
     case "artifact.discovery.analysis-contract-invalid":
       code = "discovery-analysis-contract-invalid";

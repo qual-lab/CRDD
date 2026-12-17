@@ -2066,7 +2066,7 @@ const reservedNameSpecialUppercaseMapping = new Map<string, string>(
  * reserved Name Limited Uppercaseを決定する。
  *
  * @responsibility reserved Name Limited Uppercaseの導出に必要な入力、判定規則、返却結果の境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000011
  * @input value: string
  * @returns reservedNameLimitedUppercaseの計算結果を返す。
  * @precondition 「value: string」がreservedNameLimitedUppercaseの入力契約を満たす。
@@ -2096,7 +2096,7 @@ function reservedNameLimitedUppercase(value: string) {
  * Supported Common Path Bytesが存在するかを判定する。
  *
  * @responsibility Supported Common Path Bytesの存在条件とtrue／false境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000011
  * @input value: unknown
  * @returns value is stringを返す。
  * @precondition 「value: unknown」がhasSupportedCommonPathBytesの入力契約を満たす。
@@ -2123,7 +2123,7 @@ function hasSupportedCommonPathBytes(value: unknown): value is string {
  * Supported Windows Absolute Path 候補かを判定する。
  *
  * @responsibility Supported Windows Absolute Path 候補の判定条件とtrue／false境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000011
  * @input value: unknown
  * @returns value is stringを返す。
  * @precondition 「value: unknown」がisSupportedWindowsAbsolutePathCandidateの入力契約を満たす。
@@ -2171,7 +2171,7 @@ export function isSupportedWindowsAbsolutePathCandidate(
  * Supported Posix Absolute Path 候補かを判定する。
  *
  * @responsibility Supported Posix Absolute Path 候補の判定条件とtrue／false境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000011
  * @input value: unknown
  * @returns value is stringを返す。
  * @precondition 「value: unknown」がisSupportedPosixAbsolutePathCandidateの入力契約を満たす。
