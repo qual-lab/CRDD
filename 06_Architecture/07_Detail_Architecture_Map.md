@@ -41,7 +41,7 @@ Quality／Development
 | [access-management](Details/access-management/01_Architecture.md) | ARCH-000013 | 最小ユーザー・Role・資格と交換相関の意味、現在認可、接続／公開範囲。初回Host設定の状態・元試行・個別事実を所有し、通常Host交換2操作とは別の明示CLI入口。Domain内容・Transportを所有しない | Candidate／Partial。初回State／SequenceはAM詳細01、内部操作候補と進行記録は02へ対応。登録解除・通常鍵3分岐を維持。物理保存Schema・具体API・表示／提示方式・初回限定接続確認方式OPEN |
 | [ai-adapter](Details/ai-adapter/01_Architecture.md) | ARCH-000004、ARCH-000010、ARCH-000015 | AI AdapterのCatalog・Profile管理、Provider別計画・出力変換と実行Authorityの分離 | Candidate |
 | [checker](Details/checker/01_Architecture.md) | ARCH-000001、ARCH-000002 | 決定論的構造検査と契約移行時の機械的集合検査 | Canonical |
-| [coordinator](Details/coordinator/01_Architecture.md) | ARCH-000004、ARCH-000005、ARCH-000007、ARCH-000008、ARCH-000010、ARCH-000011、ARCH-000012、ARCH-000014、ARCH-000015 | 共通DomainとExecutorを使う任意の横断調停。[Task設計](Details/coordinator/03_Task_Architecture.md)・[状態詳細](Details/coordinator/04_Task_Detailed_Design.md)・[Workspace](Details/coordinator/05_Workspace.md)を所有する。Domain定義・共通Writer・単一試行を重複所有しない | Candidate／Source接続済み。検証範囲は移管記録を参照 |
+| [coordinator](Details/coordinator/01_Architecture.md) | ARCH-000004、ARCH-000005、ARCH-000007、ARCH-000008、ARCH-000010、ARCH-000011、ARCH-000012、ARCH-000015 | 共通DomainとExecutorを使う任意の横断調停。[Task設計](Details/coordinator/03_Task_Architecture.md)・[状態詳細](Details/coordinator/04_Task_Detailed_Design.md)・[Workspace](Details/coordinator/05_Workspace.md)を所有する。Domain定義・共通Writer・単一試行を重複所有しない | Candidate／Source接続済み。検証範囲は移管記録を参照 |
 | [contract-migration](Details/contract-migration/01_Architecture.md) | ARCH-000002 | Canonical Contract変更時の全Consumer・派生物・公開／Release／Recovery経路の閉包 | Canonical |
 | [document-model](Details/document-model/01_Architecture.md) | ARCH-000001、ARCH-000002、ARCH-000005、ARCH-000006、ARCH-000008、ARCH-000009、ARCH-000013、ARCH-000016 | 文書・成果物・Topic／Meeting・Context・Semanticと文書保存。他モデルの型・実装へ直接依存しない | 移管追従中。限定確認と全体品質は区別 |
 | [execution-model](Details/execution-model/01_Architecture.md) | ARCH-000004、ARCH-000005、ARCH-000008、ARCH-000009、ARCH-000011 | 実行定義・State／History・判断・回復記録・単一CAS。設定Readerと技術実行は所有しない | 移管追従中。保存Identityは不変更 |
@@ -56,8 +56,8 @@ Quality／Development
 | [semantic-coverage](Details/semantic-coverage/01_Architecture.md) | ARCH-000008 | Domain Modelによる意味・関係・Coverage・保存とCheckerによる起動・診断。独立Packageではない | Canonical |
 | [verification-runner](Details/verification-runner/01_Architecture.md) | ARCH-000003 | 文書モデルの試験台帳、Checkerの回帰選定・段階計画と、実行者による試験実行・記録の境界 | Canonical |
 | [visual-preview](Details/visual-preview/01_Architecture.md) | ARCH-000003 | Repository内Visual成果物のlocalhost限定・読取り専用Preview | Canonical |
-| [version-control](Details/version-control/01_Architecture.md) | ARCH-000002、ARCH-000009、ARCH-000014、ARCH-000016 | Repository Root、履歴境界、Binding、完全性入力、差替可能なPort | Canonical |
-| [workbench-server](Details/workbench-server/01_Architecture.md) | ARCH-000005、ARCH-000006、ARCH-000009、ARCH-000010、ARCH-000012、ARCH-000013、ARCH-000015、ARCH-000016、ARCH-000017 | Project運営、Repository作業、AI依頼および接続設定を既存公開契約から表示・操作するLocal Web Surface | Candidate |
+| [version-control](Details/version-control/01_Architecture.md) | ARCH-000002、ARCH-000009、ARCH-000016 | Repository Root、履歴境界、Binding、完全性入力、差替可能なPort | Canonical |
+| [workbench-server](Details/workbench-server/01_Architecture.md) | ARCH-000005、ARCH-000006、ARCH-000009、ARCH-000010、ARCH-000012、ARCH-000013、ARCH-000015、ARCH-000016 | Project運営、Repository作業、AI依頼および接続設定を既存公開契約から表示・操作するLocal Web Surface | Candidate |
 | [lock](Details/lock/01_Architecture.md) | ARCH-000004、ARCH-000006、ARCH-000008、ARCH-000011、ARCH-000013、ARCH-000018 | Ownerが指定した既存Directory内の協調wx取得・元世代保持・一回解放。Scope・認可・保存・Recovery判断は各Ownerに維持 | Candidate／局所契約接続。実運用切替・全体QAは未成立 |
 
 ## 3. Architecture定義の閉包
@@ -77,13 +77,9 @@ Quality／Development
 | ARCH-000011 | [Runtime Dataの配置・保持・清掃](Definitions/ARCH-000011/architecture_definition.md) | coordinator、execution-model、configuration-model、lock |
 | ARCH-000012 | [公開Transportの意味同一性](Definitions/ARCH-000012/architecture_definition.md) | coordinator、mcp-server、workbench-server |
 | ARCH-000013 | [接続主体・Role権限・資格とRepository Federation](Definitions/ARCH-000013/architecture_definition.md) | access-management、document-model、configuration-model、mcp-server、workbench-server、lock |
-| ARCH-000014 | [実行物の確認根拠と導入判断](Definitions/ARCH-000014/architecture_definition.md) | coordinator、version-control |
 | ARCH-000015 | [外部送信・結果帰還・候補採用](Definitions/ARCH-000015/architecture_definition.md) | ai-adapter、coordinator、executor、mcp-server、workbench-server |
 | ARCH-000016 | [過去情報と現在有効な意図](Definitions/ARCH-000016/architecture_definition.md) | document-model、configuration-model、execution-intelligence、version-control、workbench-server |
-| ARCH-000017 | [公式素材の権利・用途確認](Definitions/ARCH-000017/architecture_definition.md) | workbench-server |
 | ARCH-000018 | [実行事実の記録](Definitions/ARCH-000018/architecture_definition.md) | execution-intelligence、lock |
-
-ARCH-000014の上記関係集合は設計参照の閉包であり、実装Ownerの稼働一覧ではない。現在の実行境界とGit内容同一性はCoordinator／Version Controlの各契約に従う。独立評価器の開発は現在の対象外であり、artifact-signing／runtime-trustの退役案内を代替評価器として扱わない。
 
 Architecture定義と詳細設計領域は同じIdentityではない。新しい詳細領域を作る場合は本表と個別領域のRelationを同じ変更で更新し、どのARCH-IDも未接続または暗黙接続にしない。
 
@@ -113,5 +109,5 @@ Access Managementの元試行確定前UUID／鍵Effect 0、双方未初期化確
 | [platform-access](Details/platform-access/01_Architecture.md) | Coordinator／Docker Isolation／Executor／Lock | Retired | 製品Nativeと旧保証は撤去。保持する技術責務は現在Ownerへ接続する |
 | [domain-model](Details/domain-model/01_Architecture.md) | configuration-model／document-model／execution-model | Retired | 3モデルへ分離済み。旧入口・共通Facadeは提供しない |
 | [artifact-signing](Details/artifact-signing/01_Architecture.md) | Coordinator／Version Control／Release Owner | Retired | 専用署名Packageは撤去。独立評価器・専用署名の開発待ちは設けず、既存Ownerの確認と公開判断を維持 |
-| [official-asset-governance](Details/official-asset-governance/01_Architecture.md) | Workbench／公式素材の判断Owner | Retired | 専用Packageは撤去。ARCH-000017の権利・用途判断を免除しない |
+| [official-asset-governance](Details/official-asset-governance/01_Architecture.md) | Workbench／公式素材の判断Owner | Retired | 専用Packageは撤去。 |
 | [runtime-trust](Details/runtime-trust/01_Architecture.md) | Coordinator／Deployment Owner | Retired | 旧評価器は廃止。独立Trust評価器は開発対象外。既存Ownerの具体的確認は維持 |

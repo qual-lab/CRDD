@@ -2,7 +2,6 @@
  * 実行要求と公開状態の値契約を、副作用なしで扱う。
  * @responsibility 入力の捕捉・機密検査と、状態・公開結果の組立て及び整合確認。
  * @trace ARCH-000010
- * @trace ARCH-000014
  * @trace ARCH-000015
  */
 
@@ -372,7 +371,6 @@ export function readExecutionCancellation(signal: unknown): boolean | null {
 /**
  * 入力JSON値をdata descriptorだけから独立コピーする。
  * @responsibility 保存codecに依存せず、既存入力の型・深度・未知実行Property拒否を維持する。
- * @trace ARCH-000014
  * @input value: 未信頼値、depth: 内部再帰位置。
  * @returns 入力と参照を共有しないJSON値。
  * @effect N/A: 入力観測と局所コピーだけ。
@@ -490,7 +488,6 @@ export function repositoryPathWithin(
  * Plain Dataの複製で使用するData Descriptorの値契約を定義する。
  *
  * @responsibility Data DescriptorのProperty、Identity、状態制約を型境界として所有する。
- * @trace ARCH-000014
  * @shape DataDescriptorが表すProperty、識別子およびRelationを型として固定する。
  * @invariant DataDescriptorで宣言した値と責務の対応を維持する。
  * @boundary N/A: DataDescriptorの宣言は外部境界を開かない。
@@ -503,7 +500,6 @@ type DataDescriptor = PropertyDescriptor & { value: unknown };
  * Plain Dataの複製で使用するPlain Array Snapshotの値契約を定義する。
  *
  * @responsibility Plain Array SnapshotのProperty、Identity、状態制約を型境界として所有する。
- * @trace ARCH-000014
  * @shape PlainArraySnapshotが表すProperty、識別子およびRelationを型として固定する。
  * @invariant PlainArraySnapshotで宣言した値と責務の対応を維持する。
  * @boundary N/A: PlainArraySnapshotの宣言は外部境界を開かない。
@@ -527,7 +523,6 @@ type PlainArraySnapshot<T> =
  * data Descriptorを決定する。
  *
  * @responsibility data Descriptorの導出に必要な入力、判定規則、返却結果の境界を所有する。
- * @trace ARCH-000014
  * @input descriptor: PropertyDescriptor | undefined、shouldBeEnumerable
  * @returns descriptor is DataDescriptorを返す。
  * @precondition 「descriptor: PropertyDescriptor | undefined、shouldBeEnumerable」がdataDescriptorの入力契約を満たす。
@@ -556,7 +551,6 @@ function dataDescriptor(
  * Plain 記録を所有Snapshotへ変換する。
  *
  * @responsibility Plain 記録の取得範囲、plain-data制約、拒否境界を所有する。
- * @trace ARCH-000014
  * @input value: unknown、allowedKeys: ReadonlySet<K>
  * @returns Readonly<Record<K, unknown>> | nullを返す。
  * @precondition 「value: unknown、allowedKeys: ReadonlySet<K>」がsnapshotPlainRecordの入力契約を満たす。
@@ -618,7 +612,6 @@ export function snapshotPlainRecord<const K extends string>(
  * Plain Arrayを所有Snapshotへ変換する。
  *
  * @responsibility Plain Arrayの取得範囲、plain-data制約、拒否境界を所有する。
- * @trace ARCH-000014
  * @input value: unknown、maximumLength: number
  * @returns PlainArraySnapshot<T>を返す。
  * @precondition 「value: unknown、maximumLength: number」がsnapshotPlainArrayの入力契約を満たす。

@@ -2,11 +2,12 @@
 
 Status: Non-normative Open Work Registry
 Owner: Qual-Lab
-Last Updated: 2026-12-15
+Last Updated: 2026-12-17
 Related:
 - [CRDD標準自身のDiscovery](../01_Discovery/01_Product_Discovery.md)
 - [Product候補登録](../01_Discovery/02_Product_Candidates.md)
 - [05_Autonomous_Operation.md](../05_Autonomous_Operation.md)
+- [20_Roadmap.md](../20_Roadmap.md)
 - [21_Discovery.md](../21_Discovery.md)
 - [CHG-000014](Changes/CHG-000014/change.md)
 - [CHG-000015](Changes/CHG-000015/change.md)
@@ -17,6 +18,7 @@ Related:
 - [CHG-000059](Changes/CHG-000059/change.md)
 - [CHG-000060](Changes/CHG-000060/change.md)
 - [CHG-000082](Changes/CHG-000082/change.md)
+- [CHG-000083](Changes/CHG-000083/change.md)
 
 ---
 
@@ -43,6 +45,7 @@ v0.22では、Objective・Task・試行による作業管理、DirectとIsolatio
 
 | 作業 | 判断状態 | 対応状態 | 情報源 | 次の処置／再評価契機 |
 |---|---|---|---|---|
+| v0.22 全体ドキュメントの再設計と移行 | Adopted | In Progress | [CHG-000083](Changes/CHG-000083/change.md) | Discoveryは利用者の判断で区切った。次はUXから工程ごとに構成を見直す |
 | v0.22 分割保存への統一と旧経路の撤去 | Adopted | In Progress | [CHG-000082](Changes/CHG-000082/change.md)、[保存設計](../06_Architecture/Details/execution-model/03_Repository_Storage.md) | 実行・回復・照会を分割保存へ統一し、旧保存と旧実行経路を撤去する |
 | v0.22 独立レビューと是正の周回 | Adopted | In Progress | [CHG-000082](Changes/CHG-000082/change.md)、[Task Architecture](../06_Architecture/Details/coordinator/03_Task_Architecture.md) | 編集→独立レビュー→是正→再レビューを上限まで繰り返し、上限では継続を判断する。最後のレビューの要約と指摘を試行の結果に残す。段階ごとの取消・中断・回収を閉じる |
 | v0.22 作業領域へのリポジトリ規則の受け渡しとサブモジュール | Adopted | In Progress | [CHG-000082](Changes/CHG-000082/change.md) | AIに作業領域直下の`AGENTS.md`を読ませる。サブモジュールをgitlinkどおりに展開し、追加・削除・版の切替えを公開操作から行えるようにする。段階8（D8）はVC・Server・MCP・Workbenchの実装と限定回帰まで進め、独立レビュー後の是正中。Workbenchの実ブラウザー試験・是正後の再レビュー・実通信の確認が残る |
@@ -59,17 +62,17 @@ v0.22では、Objective・Task・試行による作業管理、DirectとIsolatio
 
 | 作業 | 判断状態 | 対応状態 | 情報源 | 次の処置／再評価契機 |
 |---|---|---|---|---|
-| v0.22 Project Management Projection | 要求採用 | 実装済み — Release Gate待ち | [入口再探索](../01_Discovery/Analysis/EXP-000029/exploration.md)、[REQ-000038](../01_Discovery/Definitions/REQ-000038/requirement.md) | 全体回帰と正式な品質の再評価で確認する |
-| v0.22 Topic／Project Attention | 要求採用 | 実装済み — Release Gate待ち | [TopicとMeetingの探索](../01_Discovery/Analysis/EXP-000023/exploration.md)、[REQ-000039](../01_Discovery/Definitions/REQ-000039/requirement.md) | 全体回帰と正式な品質の再評価で確認する |
-| v0.22 Meeting／Context Promotion | 要求採用 | 実装済み — Release Gate待ち | [TopicとMeetingの探索](../01_Discovery/Analysis/EXP-000023/exploration.md)、[REQ-000039](../01_Discovery/Definitions/REQ-000039/requirement.md) | 全体回帰と正式な品質の再評価で確認する |
-| v0.22 複数Projectの読み取り専用Portfolio投影 | 要求維持 | 実装済み — Release Gate待ち | [Portfolio理解の探索](../01_Discovery/Analysis/EXP-000024/exploration.md)、[Project横断の再確認](../01_Discovery/Analysis/EXP-000035/exploration.md) | 全体回帰と正式な品質の再評価で確認する |
-| v0.22 Workbenchの利用体験・公開契約 | 要求採用 | 実装済み — Release Gate待ち | [入口再探索](../01_Discovery/Analysis/EXP-000029/exploration.md)、[REQ-000040](../01_Discovery/Definitions/REQ-000040/requirement.md)、[UI／SPEC Detail工程契約](Changes/CHG-000081/change.md) | 全体回帰と正式な品質の再評価で確認する |
-| v0.22 Workbenchの最小実装 | 要求採用 | 実装済み — Release Gate待ち | [REQ-000040](../01_Discovery/Definitions/REQ-000040/requirement.md)、[UI／SPEC Detail工程契約](Changes/CHG-000081/change.md) | 全体回帰と正式な品質の再評価で確認する |
-| v0.22 UI／SPEC DetailのProduct Design実証 | 工程仮説採用 | Workbench Pilot完了／固定候補 | [具体設計過程の探索](../01_Discovery/Analysis/EXP-000030/exploration.md)、[UI／SPEC Detail工程契約](Changes/CHG-000081/change.md) | 実装反復からPattern／CMP昇格の根拠を評価する |
-| v0.22 共有Serverのリポジトリ横断表示 | 要求維持 | 実装済み — Release Gate待ち | [Project横断Contextの探索](../01_Discovery/Analysis/EXP-000027/exploration.md)、[Remote利用境界](../01_Discovery/Analysis/EXP-000036/exploration.md) | 全体回帰と正式な品質の再評価で確認する |
-| v0.22 共有MCP接続 | 要求採用 | 実装済み — Release Gate待ち | [Local MCP／HTTPの探索](../01_Discovery/Analysis/EXP-000015/exploration.md)、[外部ログインと現在権限による共有利用](../01_Discovery/Definitions/REQ-000041/requirement.md) | 全体回帰と正式な品質の再評価で確認する |
+| v0.22 Project Management Projection | 要求採用 | 実装済み — Release Gate待ち | [入口再探索](../01_Discovery/Analysis/EXP-000020/exploration.md)、[REQ-000029](../01_Discovery/Definitions/REQ-000029/requirement.md) | 全体回帰と正式な品質の再評価で確認する |
+| v0.22 Topic／Project Attention | 要求採用 | 実装済み — Release Gate待ち | [TopicとMeetingの探索](../01_Discovery/Analysis/EXP-000031/exploration.md)、[REQ-000053](../01_Discovery/Definitions/REQ-000053/requirement.md) | 全体回帰と正式な品質の再評価で確認する |
+| v0.22 Meeting／Context Promotion | 要求採用 | 実装済み — Release Gate待ち | [TopicとMeetingの探索](../01_Discovery/Analysis/EXP-000031/exploration.md)、[REQ-000053](../01_Discovery/Definitions/REQ-000053/requirement.md) | 全体回帰と正式な品質の再評価で確認する |
+| v0.22 複数Projectの読み取り専用Portfolio投影 | 要求維持 | 実装済み — Release Gate待ち | [Portfolio理解の探索](../01_Discovery/Analysis/EXP-000020/exploration.md)、[Project横断の再確認](../01_Discovery/Analysis/EXP-000033/exploration.md) | 全体回帰と正式な品質の再評価で確認する |
+| v0.22 Workbenchの利用体験・公開契約 | 要求採用 | 実装済み — Release Gate待ち | [入口再探索](../01_Discovery/Analysis/EXP-000020/exploration.md)、[REQ-000055](../01_Discovery/Definitions/REQ-000055/requirement.md)、[UI／SPEC Detail工程契約](Changes/CHG-000081/change.md) | 全体回帰と正式な品質の再評価で確認する |
+| v0.22 Workbenchの最小実装 | 要求採用 | 実装済み — Release Gate待ち | [REQ-000055](../01_Discovery/Definitions/REQ-000055/requirement.md)、[UI／SPEC Detail工程契約](Changes/CHG-000081/change.md) | 全体回帰と正式な品質の再評価で確認する |
+| v0.22 UI／SPEC DetailのProduct Design実証 | 工程仮説採用 | Workbench Pilot完了／固定候補 | 具体設計過程の探索（[CHG-000083](Changes/CHG-000083/change.md)で閉じ、UI・SPECの見直しで扱う）、[UI／SPEC Detail工程契約](Changes/CHG-000081/change.md) | 実装反復からPattern／CMP昇格の根拠を評価する |
+| v0.22 共有Serverのリポジトリ横断表示 | 要求維持 | 実装済み — Release Gate待ち | [Project横断Contextの探索](../01_Discovery/Analysis/EXP-000029/exploration.md)、[Remote利用境界](../01_Discovery/Analysis/EXP-000033/exploration.md) | 全体回帰と正式な品質の再評価で確認する |
+| v0.22 共有MCP接続 | 要求採用 | 実装済み — Release Gate待ち | [Local MCP／HTTPの探索](../01_Discovery/Analysis/EXP-000029/exploration.md)、[外部ログインと現在権限による共有利用](../01_Discovery/Definitions/REQ-000057/requirement.md) | 全体回帰と正式な品質の再評価で確認する |
 | v0.22 旧実行追跡台帳の撤去 | Adopted | 実装済み — Release Gate待ち | [現行実装の確認](../07_Quality/05_Current_Implementation_Reality_Audit.md) | 旧台帳・専用検査と旧形式の期待値を撤去。必要な保証は現行の分割試行と技術回復の観測へ移した |
-| v0.22 AI Runtime Registry／モデルProfile外部構成 | 要求採用 | 実装済み — Release Gate待ち | [AI Runtime変更容易性の探索](../01_Discovery/Analysis/EXP-000026/exploration.md)、[REQ-000016](../01_Discovery/Definitions/REQ-000016/requirement.md)、[REQ-000023](../01_Discovery/Definitions/REQ-000023/requirement.md) | 全体回帰と正式な品質の再評価で確認する |
+| v0.22 AI Runtime Registry／モデルProfile外部構成 | 要求採用 | 実装済み — Release Gate待ち | [実装とレビューの分担の探索](../01_Discovery/Analysis/EXP-000027/exploration.md)、[REQ-000044](../01_Discovery/Definitions/REQ-000044/requirement.md) | 全体回帰と正式な品質の再評価で確認する |
 
 <a id="13-v0230--共有serverの常設運用耐久operation"></a>
 
@@ -81,7 +84,7 @@ v0.22では、Objective・Task・試行による作業管理、DirectとIsolatio
 | v0.23 Directのブランチ切替えと作業領域の派生関係 | Adopted | Planned | [計画判断の履歴](#3-計画判断の履歴) | Directのブランチを切り替える操作と、作業領域の派生元の記録・表示を用意する |
 | v0.23 GitHub操作とRoadmapの編集入口 | Adopted | Planned | [計画判断の履歴](#3-計画判断の履歴) | PR作成などのGitHub操作と、チャットAIからRoadmap・Milestoneを更新する入口を用意する。最終承認とmainへの統合は人間が行う |
 | v0.23 試行の状態変化の画面・チャットAIへの通知 | Adopted | Planned | [Operation健全性と人間接続](../05_Autonomous_Operation.md#operation-health-and-human-interface) | 試行・Objectiveの状態の変化を、照会し直さなくてもWorkbenchとチャットAIへ届ける。待機中の試行の自動実行はv0.22へ移した（取り出し役）。保存・排他・重複防止・再入場はv0.22の分割保存を使う |
-| v0.23 ログイン状態の維持 | Adopted | Planned | [外部ログインと現在権限による共有利用](../01_Discovery/Definitions/REQ-000041/requirement.md) | 共有MCPのOAuthに更新用トークンを加え、Gitホスト連携も自動で更新する。ログアウト・権限喪失・連携解除では無効にする。フロントAIの定期実行から無人で共有MCPを使えるようにする |
+| v0.23 ログイン状態の維持 | Adopted | Planned | [外部ログインと現在権限による共有利用](../01_Discovery/Definitions/REQ-000057/requirement.md) | 共有MCPのOAuthに更新用トークンを加え、Gitホスト連携も自動で更新する。ログアウト・権限喪失・連携解除では無効にする。フロントAIの定期実行から無人で共有MCPを使えるようにする |
 | v0.23 受け付ける操作の案内の拡張と担当者 | Adopted | Planned | [計画判断の履歴](#3-計画判断の履歴) | 受け付ける操作の案内を作業領域と判断へ広げる。Objective・Taskに担当者を持たせ、一覧で絞り込めるようにする |
 | v0.23 試行の連鎖中の同期観測の費用削減 | 候補 | Planned | [v0.22の計測と処置](Changes/CHG-000082/work-dispatch-redesign-plan.md) | v0.22の計測時は、試行の連鎖中の同期ファイル観測（Git配置の全走査、実パス解決、Host側の実行先と旧送信方針の確認）により、一回の評価でServerの応答が最長約28秒止まった（v0.22では評価の間で制御を返し、評価をまたぐ停止はなくした）。旧送信方針の読取りは撤去済み。Version ControlのGit配置の読取りに、ファイルの識別付きの内容キャッシュを置く案のほか、観測の非同期化・別プロセス化も比較する。毎回新しく観測するという設計上の約束を変える案は、採否を人間が判断する |
 | v0.23 v0.22からの再検討事項 | 候補 | Planned | [判断と対象範囲](Changes/CHG-000082/change.md#v022残件の判断--2026-11-28) | 管理セッション開始時の再認証（D-20）、Coordinator分割の全段階（D-40）、共有アクセスとRESTの構造・用語・共通処理の再整理を検討する。候補の記録であり、実装方式の採用ではない |
@@ -92,7 +95,7 @@ v0.22では、Objective・Task・試行による作業管理、DirectとIsolatio
 
 | 作業 | 判断状態 | 対応状態 | 情報源 | 次の処置／再評価契機 |
 |---|---|---|---|---|
-| Linux配布と共有Serverの常設運用 | Adopted | Planned | [Remote Contextの探索](../01_Discovery/Analysis/EXP-000022/exploration.md) | Remote MCPの意味契約を作り直さず、Linux配布、Service起動・停止、設定、更新、Health、障害回復および本番同等E2Eを固定する。Windows前提の処理の扱いを決める（一部をv0.22へ前倒し済み。[H12](Changes/CHG-000082/change.md#独立レビュー後の人間の判断2026-12-11)） |
+| Linux配布と共有Serverの常設運用 | Adopted | Planned | [Remote Contextの探索](../01_Discovery/Analysis/EXP-000029/exploration.md) | Remote MCPの意味契約を作り直さず、Linux配布、Service起動・停止、設定、更新、Health、障害回復および本番同等E2Eを固定する。Windows前提の処理の扱いを決める（一部をv0.22へ前倒し済み。[H12](Changes/CHG-000082/change.md#独立レビュー後の人間の判断2026-12-11)） |
 | 複数Serverでの構成 | Adopted | Planned | [計画判断の履歴](#3-計画判断の履歴) | 状態を持たないServer、共有ストレージおよび排他の差し替えで、複数のServerから同じ保存領域を扱う |
 | CRDD自身の残件をCRDDで管理・実行する運用 | Adopted | Planned | [計画判断の履歴](#3-計画判断の履歴) | 残件の群をObjective、個々の作業をTaskとしてMCP・REST越しに管理し、Task実行で解決する |
 
@@ -100,16 +103,20 @@ v0.22では、Objective・Task・試行による作業管理、DirectとIsolatio
 
 | 作業 | 判断状態 | 対応状態 | 情報源 | 次の処置／再評価契機 |
 |---|---|---|---|---|
-| 自律Operationの意味契約とTrigger | 要求維持／解決案未決 | Unscheduled | [自律Operationの責務境界](../05_Autonomous_Operation.md#autonomous-operation-responsibility)、[v0.22 Scope探索](../01_Discovery/Analysis/EXP-000034/exploration.md) | v0.23の完成後に、どの判断負荷を減らすか、読み取りだけでは足りない理由および許容可能なEffectを再確認する |
+| 自律Operationの意味契約とTrigger | 要求維持／解決案未決 | Unscheduled | [自律Operationの責務境界](../05_Autonomous_Operation.md#autonomous-operation-responsibility)、v0.22 Scope探索 | v0.23の完成後に、どの判断負荷を減らすか、読み取りだけでは足りない理由および許容可能なEffectを再確認する |
 | 自律Operationの読み取り中心参照実証 | 解決案未決 | Unscheduled | [参照Operation実証](../05_Autonomous_Operation.md#reference-operation-experiments)、[安全境界](../05_Autonomous_Operation.md#14-pocで確認する境界) | 意味契約の再確認後、代表利用者と判断場面を選定し、外部Effectを伴わない実証で判断価値と人間負荷を測定する |
-| 常設・自律Operationの有用性／安全性評価 | Adopted | Unscheduled | [実行知の探索](../01_Discovery/Analysis/EXP-000013/exploration.md)、[参照Operation実証](../05_Autonomous_Operation.md#reference-operation-experiments) | 自律Operationを採用する版のRelease Gateとして、価値、費用、人間負荷、誤作動、回復負担および停止条件を実行知から評価する |
-| Repository Tool／Capability Registry | 要求採用 | Unscheduled | [Repository Capabilityの探索](../01_Discovery/Analysis/EXP-000025/exploration.md)、[REQ-000014](../01_Discovery/Definitions/REQ-000014/requirement.md) | Capability Contractと組織・Repository固有Adapterを分ける必要が具体化した時点で、版と範囲を再評価する |
+| 常設・自律Operationの有用性／安全性評価 | Adopted | Unscheduled | [実行知の探索](../01_Discovery/Analysis/EXP-000030/exploration.md)、[参照Operation実証](../05_Autonomous_Operation.md#reference-operation-experiments) | 自律Operationを採用する版のRelease Gateとして、価値、費用、人間負荷、誤作動、回復負担および停止条件を実行知から評価する |
+| Repository Tool／Capability Registry | 要求採用 | Unscheduled | [版の取り込みの探索](../01_Discovery/Analysis/EXP-000013/exploration.md)、[REQ-000033](../01_Discovery/Definitions/REQ-000033/requirement.md) | Capability Contractと組織・Repository固有Adapterを分ける必要が具体化した時点で、版と範囲を再評価する |
 | macOS対応 | Held | Unscheduled | [Product候補登録](../01_Discovery/02_Product_Candidates.md) | 実機Macまたは正式なmacOS実行環境を利用可能になった時点で、価値、対象構成、完成条件および版を再評価する |
 | Self-hosted Provider | Held | Unscheduled | [Product候補登録](../01_Discovery/02_Product_Candidates.md) | 既存Adapter・実行許可・隔離の根拠が得られた後に、価値、安全性、費用および責任主体を再評価する |
 | 高度な実行・計画最適化 | Held | Unscheduled | [Product候補登録](../01_Discovery/02_Product_Candidates.md) | 自律Operationの参照実証と実行評価から、人間判断と停止条件を保てる範囲を再評価する |
 | 複数Projectの横断調整・最適化 | Held | Unscheduled | [Product候補登録](../01_Discovery/02_Product_Candidates.md) | v0.22の読み取り専用Portfolio投影と後続の実行Evidenceを基に、Project間の優先順位、Capacity、投資判断およびEffect Authorityを別能力として採否する |
+| 動的Plugin探索・リモートPlugin配布 | Held | Unscheduled | [Product候補登録](../01_Discovery/02_Product_Candidates.md) | 固定の登録一覧で拡張が足りないことが実測された時に、発行元への信頼、配布、更新および任意のコード実行の境界を再評価する |
+| 複数組織向けの共有サーバー・画面 | Held | Unscheduled | [Product候補登録](../01_Discovery/02_Product_Candidates.md) | 共有サーバーを実際に運用した後に、組織間の分離、法務、運用主体、課金および事故対応を再評価する |
+| 汎用プロジェクト管理Database | Held | Unscheduled | [Product候補登録](../01_Discovery/02_Product_Candidates.md) | プロジェクトの運営をCRDD自身に適用して、不足が繰り返された時に、既存正本から投影できない情報と独立した責任者の要否を再評価する |
+| 高度なWBS／リスク／Forecast投影 | Held | Unscheduled | [Product候補登録](../01_Discovery/02_Product_Candidates.md) | PMや経営・管理層の利用を観測した後に、必要な項目、正本の責任者および推定の許容範囲を再評価する |
 
-長期研究候補のうち、[v0.19へ採用したProject Runtime境界](../01_Discovery/Analysis/EXP-000008/exploration.md)は完了根拠へ移した。有用性・照合費用の改善候補は、自律Operationの参照実証と実行評価または版未定の高度な最適化へ責務ごとに分けた。将来候補の存在は、版予約、実装許可またはRelease条件を意味しない。長期能力地平との比較は未完了Taskではなく、各VersionのRelease Readinessで行う定期評価である。
+長期研究候補のうち、[v0.19へ採用したProject Runtime境界](../01_Discovery/Analysis/EXP-000028/exploration.md)は完了根拠へ移した。有用性・照合費用の改善候補は、自律Operationの参照実証と実行評価または版未定の高度な最適化へ責務ごとに分けた。将来候補の存在は、版予約、実装許可またはRelease条件を意味しない。長期能力地平との比較は未完了Taskではなく、各VersionのRelease Readinessで行う定期評価である。
 
 ### 1.5. 採用先の編集フィードバックからの還元
 
@@ -153,17 +160,17 @@ v0.24- 共有ServerをLinuxへ常設し、複数Serverへ広げる
 |---|---|---|
 | 2026-09-05 | v0.20を、ローカル単一Projectの試験体系、実行知、Runtime責務分離、限定分散、状態投影、localhost MCPへ固定。Linux／Remoteは後続へ分離 | [v0.20.0公開記録](../CHANGELOG.md#v0200--2026-09-11) |
 | 2026-09-06 | Project運営、Topic、Meeting、Trust Policy、Capability Registry、Remote MCP、共有サーバー、複数Projectの読み取り専用Portfolio投影、自律Operationを当時のv0.21へ採用。2026-09-22の再編後はv0.22 | [現在のv0.22未完了作業](#12-v0220--project運営複数repository) |
-| 2026-09-07 | AI Runtime Registry／モデルProfile外部構成を当時のv0.21へ追加した。2026-09-22の再編後はv0.22 | [AI Runtime変更容易性の探索](../01_Discovery/Analysis/EXP-000026/exploration.md)、[現在のv0.22未完了作業](#12-v0220--project運営複数repository) |
-| 2026-09-11 | Workbenchを先行せず、Repository、`.crdd`、Tool、構造化結果、MCPの共通契約を先に整える基盤を当時のv0.21へ追加した。共通基盤はv0.21で閉じ、Workbench／共有サーバー Capabilityは2026-09-22の再編後にv0.22へ移した | [Runtime Data Ownershipの探索](../01_Discovery/Analysis/EXP-000016/exploration.md)、[v0.21共通Gate](#11-v0210--設計構造化の共通gate)、[v0.22未完了作業](#12-v0220--project運営複数repository) |
+| 2026-09-07 | AI Runtime Registry／モデルProfile外部構成を当時のv0.21へ追加した。2026-09-22の再編後はv0.22 | AI Runtime変更容易性の探索、[現在のv0.22未完了作業](#12-v0220--project運営複数repository) |
+| 2026-09-11 | Workbenchを先行せず、Repository、`.crdd`、Tool、構造化結果、MCPの共通契約を先に整える基盤を当時のv0.21へ追加した。共通基盤はv0.21で閉じ、Workbench／共有サーバー Capabilityは2026-09-22の再編後にv0.22へ移した | Runtime Data Ownershipの探索、[v0.21共通Gate](#11-v0210--設計構造化の共通gate)、[v0.22未完了作業](#12-v0220--project運営複数repository) |
 | 2026-09-11 | Linux／Remote Runtime、耐久Queue／Scheduler、Remote Trigger、実行評価を当時のv0.22へ採用。2026-09-22の再編後はv0.23。macOSは実環境取得まで版未定 | [現在のv0.23未完了作業](#13-v0230--共有serverの常設運用耐久operation) |
 | 2026-09-12 | `.crdd`整理を構造化基盤の最初の作業として明示し、現行Producerと物理残存を分けて棚卸ししたうえで、リポジトリ内と共有サーバー領域の分離、親子階層、`config/`および`tmp/`の限定用途を目標Architectureへ固定する | [当時のPath棚卸し（退役案内）](../06_Architecture/Details/domain-model/04_Storage_Path_Reality_Audit.md)、[目標Architecture](../06_Architecture/Details/execution-model/03_Repository_Storage.md) |
 | 2026-09-12 | 固定3 Role方式や永続認証Sessionを採用せず、Bearer TokenをRequestごとにConnection Credentialへ照合し、`workspace_ids[]`と`system_admin`を分離する。Chat AgentとCoding Agentは同じCRDD正本から解決したOperating Contextを使い、構造化Handoffで判断待ちと再開を接続する | [共有方式の変更履歴](Changes/CHG-000082/change.md#workbench-pre-oauth-history) |
 | 2026-09-12 | v0.21へ採用し利用形態・完成条件・対象外を固定したCapabilityは、既知の使い捨て中間構造を正式化せず、現在宣言した利用形態を端から端まで閉じる。内部の段階実装は維持し、Roadmap候補や将来の一般的便利さだけでは実装しない | [実装完結性と最小責務](../19_Maintenance.md#宣言済みcapabilityの実装完結性と最小責務) |
 | 2026-09-12 | 長期能力地平との比較を単発の未完了Taskから外し、各VersionのRelease Readinessで到達、未到達、境界変化を評価する定期Gateへ移した。業務プロセス投影とOrganization Runtimeの候補名も、実際の対象が分かる名称へ変更した | [Release Readiness](../19_Maintenance.md#53-release-readiness)、[目的別投影の規則](../21_Discovery.md#37-progressive-process-views) |
-| 2026-09-12 | 当時の共有Workbenchの最小実装と業務プロセス分析の目的別投影を当時のv0.21へ採用した。WorkbenchはProject／Portfolio、Source Coverage、Topic／Meeting／判断待ち、正本導線および既存定型操作までを対象とする。目的別投影は単発の図作成にせず、Discovery進展時の項目別／全体Viewの再評価、プレーンテキスト記法、現行性および非該当理由を工程規則とTemplateで保持する。2026-09-22の再編後はWorkbenchをv0.22、常設運用をv0.23とする | [Runtime Data Ownershipの探索](../01_Discovery/Analysis/EXP-000016/exploration.md)、[目的別投影の規則](../21_Discovery.md#37-progressive-process-views)、[v0.22未完了作業](#12-v0220--project運営複数repository)、[v0.23未完了作業](#13-v0230--共有serverの常設運用耐久operation) |
+| 2026-09-12 | 当時の共有Workbenchの最小実装と業務プロセス分析の目的別投影を当時のv0.21へ採用した。WorkbenchはProject／Portfolio、Source Coverage、Topic／Meeting／判断待ち、正本導線および既存定型操作までを対象とする。目的別投影は単発の図作成にせず、Discovery進展時の項目別／全体Viewの再評価、プレーンテキスト記法、現行性および非該当理由を工程規則とTemplateで保持する。2026-09-22の再編後はWorkbenchをv0.22、常設運用をv0.23とする | Runtime Data Ownershipの探索、[目的別投影の規則](../21_Discovery.md#37-progressive-process-views)、[v0.22未完了作業](#12-v0220--project運営複数repository)、[v0.23未完了作業](#13-v0230--共有serverの常設運用耐久operation) |
 | 2026-09-22 | v0.21をGroup Aの設計・構造化共通Gateで閉じ、Project Operation、Workbench、共有サーバー、Remote MCPおよび限定実証をv0.22へ移した。従来のv0.22常設運用はv0.23へ移し、Group B以降の未実装Capabilityをv0.21のQuality GapまたはRelease Gateとして扱わない | [v0.21共通Gate](#11-v0210--設計構造化の共通gate)、[v0.22 Project運営](#12-v0220--project運営複数repository)、[v0.23常設運用](#13-v0230--共有serverの常設運用耐久operation) |
-| 2026-09-26 | v0.22の完成範囲を、Repository内のProject運営、同一Projectの複数Repository Federation、複数Projectの読み取り専用PortfolioおよびAI Runtime設定までとした。自律Operationの意味契約と参照実証はv0.23へ分離した | [v0.22 Scope探索](../01_Discovery/Analysis/EXP-000034/exploration.md)、[Project横断の再確認](../01_Discovery/Analysis/EXP-000035/exploration.md) |
-| 2026-09-26 | 本格Trust Policy管理をv0.22から外した。信頼要素を混同しない原則と既存署名検証は維持し、将来は独立CapabilityとしてAdapter経由で利用側へ局所反映する | [利用者所有Trustの探索](../01_Discovery/Analysis/EXP-000028/exploration.md) |
+| 2026-09-26 | v0.22の完成範囲を、Repository内のProject運営、同一Projectの複数Repository Federation、複数Projectの読み取り専用PortfolioおよびAI Runtime設定までとした。自律Operationの意味契約と参照実証はv0.23へ分離した | v0.22 Scope探索、[Project横断の再確認](../01_Discovery/Analysis/EXP-000033/exploration.md) |
+| 2026-09-26 | 本格Trust Policy管理をv0.22から外した。信頼要素を混同しない原則と既存署名検証は維持し、将来は独立CapabilityとしてAdapter経由で利用側へ局所反映する | 利用者所有Trustの探索 |
 | 2026-12-03 | 版ごとの方向を、v0.22は作業の実行と共同作業を一通り動かす、v0.23はWorkbenchの使い勝手と共同作業の仕上げ、v0.24以降はLinux常設運用と複数Serverとした。作業領域間の取り込みはv0.22へ移し、CRDD自身の残件をCRDDで管理・実行する運用はv0.24以降とした | [v0.22](#12-v0220--project運営複数repository)、[v0.23](#13-v0230--共有serverの常設運用耐久operation)、[v0.24以降](#13-v024以降--常設運用と複数server) |
 | 2026-12-03 | v0.23の耐久Operation Queueと再開Schedulerを、未対応の「待機中の試行の自動実行と、画面への状態反映」に絞った。保存・排他・重複防止・再入場はv0.22の分割保存で扱う。Linux配布と共有Serverの常設運用はv0.24以降へ移した | [v0.23](#13-v0230--共有serverの常設運用耐久operation)、[v0.24以降](#13-v024以降--常設運用と複数server) |
 | 2026-12-03 | Remote Event受付と許可済みOperation継続を取り下げた。CRDDにPAT・サービスアカウント・Webhook受付等の専用の仕組みは作らず、定期的な自動実行はフロントAI（MCPクライアント）の定期実行からMCPを使う。共有MCPの無人利用に必要なログイン状態の維持はv0.23で扱う | [v0.23 ログイン状態の維持](#13-v0230--共有serverの常設運用耐久operation) |
@@ -181,7 +188,7 @@ v0.24- 共有ServerをLinuxへ常設し、複数Serverへ広げる
 
 ## 4. 境界
 
-[限定分散と統合結果の評価](../01_Discovery/Analysis/EXP-000008/exploration.md)は、v0.19で成立したProject Runtime機能の実務評価としてv0.20へ再編した。実装済み機能を未実装として作り直さず、実証で確認する差分だけを変更トレースへ固定する。
+[限定分散と統合結果の評価](../01_Discovery/Analysis/EXP-000028/exploration.md)は、v0.19で成立したProject Runtime機能の実務評価としてv0.20へ再編した。実装済み機能を未実装として作り直さず、実証で確認する差分だけを変更トレースへ固定する。
 
 - `Adopted`は作業意図の採用であり、実装完了、統合、リスク受容またはReleaseを意味しない。`Exploring`は候補の保持であり、着手、優先順位または実行許可を意味しない。CHG、保守契約または承認済み是正が実行根拠となる実行・参照項目には判断状態を適用せず、`—（非適用）`と表示して対応状態と実行根拠だけを保持する。
 - `In Progress`、`Planned`および`Unscheduled`は作業の対応状態であり、判断状態と混同しない。

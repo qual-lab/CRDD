@@ -785,7 +785,6 @@ Repository単体の活動Readerも同じCoordinator APIへ直接接続する。�
 | [ARCH-000013](../../Definitions/ARCH-000013/architecture_definition.md) | 現在認可された情報だけを表示し、管理セッションの操作をアクセス管理へ委譲する。管理者の初期登録・再紐付けはHostの管理CLIが担当する。旧経路の内部撤去と実環境検証は残る。 | Partial |
 | [ARCH-000015](../../Definitions/ARCH-000015/architecture_definition.md) | Task試行の受付・結果の表示と、作業領域のGit操作を分離する。内蔵相談とWorkspaceの候補採否は提供しない。 | Partial |
 | [ARCH-000016](../../Definitions/ARCH-000016/architecture_definition.md) | 現在有効な意図と履歴正本への導線を提供する。 | Covered |
-| [ARCH-000017](../../Definitions/ARCH-000017/architecture_definition.md) | 承認済みCRDD公式ロゴをApplication Brandへ使用する。 | Covered |
 
 ## 詳細成果物の適用判断
 
@@ -857,7 +856,6 @@ Workbenchは、Project Context、Topic、Meeting、Quality、正本Relation、Ta
 | ARCH-000013 | 現在認可された情報の表示と、共有管理セッションの操作入口 | 認可判定、利用者とロールの正本、Host管理CLIでの初期登録・再紐付けの実行 |
 | ARCH-000015 | Task試行の受付・結果表示と作業領域のGit操作 | 現在の外部送信許可、元の試行への結果相関、正本への無断書込み |
 | ARCH-000016 | 現在有効な意図と履歴への導線 | Git履歴やCHGの代替正本 |
-| ARCH-000017 | 公式ロゴの出所と用途 | 新しいBrand Assetの自己承認 |
 
 ## 3. Componentと責務
 
@@ -1183,7 +1181,7 @@ Topic／Meetingの書込みは、HTTPメソッドとURLの対象を固定し、�
 
 | 現行対応表 | 担当Source Definition | 担当Detail | 状態 | 戻し先 |
 |---|---|---|---|---|
-| [UI／SPEC Detail Architecture Traceability](../../08_UI_SPEC_Detail_Traceability.md) | ARCH-000013、ARCH-000017 | SCR-000008／PRT-000008／BHV-000012と公式素材の表示・文書参照断面（専用記録機能は要求しない） | Partial | 意味変更はUI-000008／SPEC-000012へ、配置変更はARCH-000013へ戻す |
+| [UI／SPEC Detail Architecture Traceability](../../08_UI_SPEC_Detail_Traceability.md) | ARCH-000013 | SCR-000008／PRT-000008／BHV-000012と公式素材の表示・文書参照断面（専用記録機能は要求しない） | Partial | 意味変更はUI-000008／SPEC-000012へ、配置変更はARCH-000013へ戻す |
 
 担当Interaction Relation: `PRT-000008.spec-000012`、`PRT-000019.spec-000024`
 

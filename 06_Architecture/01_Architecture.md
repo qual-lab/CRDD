@@ -22,7 +22,7 @@ Last Updated: 2026-12-15
 
 ## 1. 目的と現在状態
 
-本書はArchitecture工程の固定入口である。CanonicalなUI／SPECから導いた18件の責務定義と、それらをQualityが検証設計へ使える形に統合した横断モデルを案内する。個別定義の内容を再定義せず、対象、網羅状態、主要判断、未解決事項および次工程への引渡しを所有する。
+本書はArchitecture工程の固定入口である。CanonicalなUI／SPECから導いた16件の責務定義と、それらをQualityが検証設計へ使える形に統合した横断モデルを案内する。個別定義の内容を再定義せず、対象、網羅状態、主要判断、未解決事項および次工程への引渡しを所有する。
 
 v0.21.0の基準版では、個別責務定義、横断モデルおよび15領域のCanonical詳細設計について、成果物別の可視Checklist、8種類のEngineering ConcernおよびTemplate／Checker契約を含む独立再レビューを完了し、Architecture Readyとした。現在のv0.22.0候補では、Coordinator／Orchestratorの保存方式刷新とCRDD Domain Libraryの責務分離を追加確認中であり、基準版のReadyを現版全体の完成へ読み替えない。各領域の設計・実装・検証の成立範囲と未完了事項を局所成果物で区別し、現行実装との一致はQuality工程のReality Auditで判定する。
 
@@ -32,16 +32,16 @@ v0.21.0の基準版では、個別責務定義、横断モデルおよび15領�
 
 現在の最小提示契約はARCH-000013からAM詳細・横断モデル・Workbench／MCP境界へ伝播する候補で、今回差分は限定再レビュー済み（最小鍵提示方式の伝播差分、全重大度0）。通常の一度提示と初回の限定接続確認を分け、具体接続・保存Schema・Quality／Source・本番接続は未完成。旧Architecture Readyを新版へ流用しない。
 
-Architectureの正式入力はCanonicalな20件のUI定義と30件のSPEC定義である。UIとSPECを別々に全数分析し、同じ上位責務境界へ属する結果を18件のArchitecture定義へ統合した。
+Architectureの正式入力はCanonicalな17件のUI定義と27件のSPEC定義である。UIとSPECを別々に全数分析し、同じ上位責務境界へ属する結果を16件のArchitecture定義へ統合した。
 
-UI／SPEC DetailはDefinition入力を置き換えず、その意味を実現する配置・操作・状態・観測の具体的制約として追加した。20 SCR、20 PRT、32 Interactionおよび30 BHVを18 Architecture定義へ全数接続し、詳細設計領域への配置を[UI／SPEC Detail Architecture Traceability](08_UI_SPEC_Detail_Traceability.md)で固定した。Source、WIPまたは既存Architectureから意味を遡及補完していない。
+UI／SPEC DetailはDefinition入力を置き換えず、その意味を実現する配置・操作・状態・観測の具体的制約として追加した。17 SCR、17 PRT、29 Interactionおよび27 BHVを16 Architecture定義へ全数接続し、詳細設計領域への配置を[UI／SPEC Detail Architecture Traceability](08_UI_SPEC_Detail_Traceability.md)で固定した。Source、WIPまたは既存Architectureから意味を遡及補完していない。
 
 ```text
-UI定義 20件 ──→ UI観点のArchitecture分析 20件 ──┐
-                                                     ├─→ Architecture定義 18件
-SPEC定義 30件 → SPEC観点のArchitecture分析 30件 ─┘
+UI定義 17件 ──→ UI観点のArchitecture分析 17件 ──┐
+                                                     ├─→ Architecture定義 16件
+SPEC定義 27件 → SPEC観点のArchitecture分析 27件 ─┘
                                                               ↑
-                 UI／SPEC Detail（20 SCR・20 PRT・32 Interaction・30 BHV）
+                 UI／SPEC Detail（17 SCR・17 PRT・29 Interaction・27 BHV）
                                                               │
                                                               ▼
                                                    Architecture横断モデル
@@ -57,15 +57,15 @@ REQ、UXおよびIAは由来確認に限って参照する。現行Architecture�
 
 | 入力種別 | 対象数 | 分析済み | 未分析 | 状態 |
 |---|---:|---:|---:|---|
-| UI定義 | 20 | 20 | 0 | 全数分析済み |
-| SPEC定義 | 30 | 30 | 0 | 全数分析済み |
+| UI定義 | 17 | 17 | 0 | 全数分析済み |
+| SPEC定義 | 27 | 27 | 0 | 全数分析済み |
 
 ## Architecture定義台帳
 
 | Architecture定義 | 所有する責務 | 入力UI | 入力SPEC | 状態Owner |
 |---|---|---|---|---|
 | [機械検査と文書検査](Definitions/ARCH-000001/architecture_definition.md) | 決定論的なRepository検査、文書構造検査、意味レビューへの案内 | UI-000001、UI-000018 | SPEC-000001、SPEC-000023 | Checker CoreとCRDD現行Profile |
-| [契約移行と利用側閉包](Definitions/ARCH-000002/architecture_definition.md) | 責務移動時のProducer、Consumer、派生物、署名・Release経路の閉包 | UI-000014 | SPEC-000019 | 変更影響分析とConsumer Closure契約 |
+| [契約移行と利用側閉包](Definitions/ARCH-000002/architecture_definition.md) | 責務移動時のProducer、Consumer、派生物、署名・Release経路の閉包 | なし（Architectureの原則） | なし（Architectureの原則） | 変更影響分析とConsumer Closure契約 |
 | [変更・監査・試験・品質の閉包](Definitions/ARCH-000003/architecture_definition.md) | 同じ改訂版に対する指摘、是正、Evidence、未確認範囲、現在Gateの統合 | UI-000015 | SPEC-000020 | Quality Centerと変更追跡 |
 | [Project実行](Definitions/ARCH-000004/architecture_definition.md) | Objective／Task受付、Project状態、判断待ち、取消、Recovery、再入場、結果 | UI-000002、UI-000003、UI-000012 | SPEC-000002、SPEC-000003、SPEC-000004、SPEC-000005、SPEC-000017、SPEC-000028、SPEC-000029 | 目標: Domain局所管理／任意Coordinator調停／Executor試行 |
 | [Project・Portfolio状態投影と受入判断記録](Definitions/ARCH-000005/architecture_definition.md) | Project Contextを含むProject／Milestone／Objective／Task状態と複数Project比較の読取り投影、およびObjectiveの受入・差戻し・判断待ちの限定記録 | UI-000004、UI-000007 | SPEC-000002、SPEC-000006、SPEC-000007、SPEC-000011 | Project Management Projection／Objective Acceptance Decision Record |
@@ -77,10 +77,8 @@ REQ、UXおよびIAは由来確認に限って参照する。現行Architecture�
 | [Runtime Dataの配置・保持・清掃](Definitions/ARCH-000011/architecture_definition.md) | `.crdd`とOS管理Runtime Rootの用途、Owner、耐久性、保持、清掃 | UI-000011 | SPEC-000016 | Runtime Data Contract |
 | [公開Transportの意味同一性](Definitions/ARCH-000012/architecture_definition.md) | decode／encode、接続Lifecycle、公開Application Contractへの搬送 | UI-000007 | SPEC-000011 | MCP／CLI Transport Adapter |
 | [接続主体・Role権限・資格とRepository Federation](Definitions/ARCH-000013/architecture_definition.md) | 初回Host設定、最小ユーザー、現行Role認可、資格・独立失効・通常鍵交換2操作、認可済み集合の解決とContext集約 | UI-000008 | SPEC-000012 | Access Management／文書モデル（認可済みContext集約） |
-| [実行物の確認根拠と導入判断](Definitions/ARCH-000014/architecture_definition.md) | 既存の確認根拠・未確認範囲と人間の導入判断の分離 | UI-000013 | SPEC-000018 | 既存の確認Ownerと導入責任者 |
 | [外部送信・結果帰還・候補採用](Definitions/ARCH-000015/architecture_definition.md) | 送信許可（当該依頼の認可）、最小化送信、結果帰還、候補隔離、採否 | UI-000016 | SPEC-000021、SPEC-000026、SPEC-000027 | External Information Boundary |
 | [過去情報と現在有効な意図](Definitions/ARCH-000016/architecture_definition.md) | 出所、発生時点、対象改訂版、現在／履歴／置換済み／不明の解決 | UI-000017 | SPEC-000022 | Context Provenance Resolver |
-| [公式素材の権利・用途確認](Definitions/ARCH-000017/architecture_definition.md) | 出所、権利確認、許可用途、対象版、決定権限者の記録 | UI-000019 | SPEC-000024 | 公式Repositoryの素材収載判断 |
 | [実行事実の記録](Definitions/ARCH-000018/architecture_definition.md) | Canonical Event検査、複数作成側、並行公開、途中失敗、Effect不明時の回復 | UI-000020 | SPEC-000030 | 実行記録Writerと不変Store |
 
 ### v0.22責務再編の実装Owner
@@ -102,10 +100,8 @@ REQ、UXおよびIAは由来確認に限って参照する。現行Architecture�
 | ARCH-000011 | 各状態Owner、Domain Modelの保存・設定部品 | 現在状態、通常履歴、候補、正式Evidenceの用途を分ける。 |
 | ARCH-000012 | MCP Server、運用CLI、Workbench表示API | 入力意味を保持し、SPEC-000011のlocalhost範囲を無断拡張しない。 |
 | ARCH-000013 | Access Management、Domain Model、MCP／Workbench利用側 | 初回Host設定の状態・非秘密元試行相関・個別事実はAccess Managementが所有し、Host明示操作で開始する。Workbenchは案内のみ、MCPは初期化・状態照会とも非公開。通常Host回復は交換2操作だけで初回と分離する。Domain Modelは認可済みContext集約・中立部品だけを担当する。基本設計・AM詳細の前回限定Passは履歴。旧横断・Surface限定レビューは当時の固定版の履歴。今回の最小鍵提示候補は限定再レビュー済み（最小鍵提示方式の伝播差分、全重大度0）で、具体API・物理保存・本番公開入口・Sourceは未接続。 |
-| ARCH-000014 | 現在の実行境界・Version Control・QA／Releaseと導入責任者 | 各Ownerの具体的確認を維持し、専用評価器・Policy管理は開発要求に含めない。 |
 | ARCH-000015 | Coordinator内Executionの候補本体、Task／Objectiveの採用、AI Adapterの搬送差 | 送信許可・送信・受領・採用のAuthorityを相互流用しない。 |
 | ARCH-000016 | 文書モデルのContext／Artifact由来解決 | 履歴から現在方針を自動採用しない。 |
-| ARCH-000017 | 公式素材管理と利用側 | 権利・用途・対象版の根拠を維持する。 |
 | ARCH-000018 | Execution Intelligence Writer、Coordinator内Execution／Taskの観測作成 | Event不変性と通常履歴の保持期間を区別する。 |
 
 WorkbenchのRESTとMCPは同じCRDD Serverが提供する別の入口とする。単体ではWorkbenchとstdio、共有ではWorkbenchとOAuth付きMCP HTTPを利用する。独立したGatewayや第三のServerは追加しない。Linux等での常設は配置形態であり、今回新しいDeploy／Backup製品を追加しない。
@@ -126,7 +122,7 @@ WorkbenchのRESTとMCPは同じCRDD Serverが提供する別の入口とする�
 
 | 成果物 | 所有する内容 | 状態 |
 |---|---|---|
-| [詳細設計の対応表](07_Detail_Architecture_Map.md) | 18件のARCH-IDと詳細設計領域の多対多Relation、領域閉包、Qualityへの引渡し | Canonical |
+| [詳細設計の対応表](07_Detail_Architecture_Map.md) | 16件のARCH-IDと詳細設計領域の多対多Relation、領域閉包、Qualityへの引渡し | Canonical |
 | [`Details/*/01_Architecture.md`](Details/) | 15領域のComponent、Interface、Data／State Flow、Sequence、Failure／Recovery、配置、観測およびEngineering Concern | Canonical |
 | `Details/*/*_Reality_Audit.md` | 基準版Capability、現行実装および既存試験との後段照合。Canonical詳細設計ではない | 照合資料 |
 

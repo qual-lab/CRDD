@@ -10,7 +10,7 @@
 | 実行前の現在認可・必要Artifactの技術境界 | [Coordinator](../coordinator/01_Architecture.md) |
 | GitのObject・Revision・内容同一性 | [Version Control](../version-control/01_Architecture.md) |
 | Credentialの発行・失効 | [Access Management](../access-management/01_Architecture.md)。旧署名鍵と同じ契約にはしない |
-| 配布・Publisher・公開判断の上位義務 | [ARCH-000014](../../Definitions/ARCH-000014/architecture_definition.md)、[Release](../../../13_Release.md) |
+| 配布・Publisher・公開判断の上位義務 | [Release](../../../13_Release.md) |
 
 標準暗号の既存利用、Credential、Git／Artifactの内容同一性は別責務であり、本Packageの復活を要求しない。将来の配布署名・Publisher証明を実装済みとせず、Hashだけで真正性・Trust・実行許可を発行しない。未接続義務は未達のまま保持する。
 

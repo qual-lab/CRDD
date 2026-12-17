@@ -672,7 +672,6 @@
         "ARCH-000004",
         "ARCH-000008",
         "ARCH-000010",
-        "ARCH-000014",
         "ARCH-000015"
       ]
     },
@@ -1105,10 +1104,10 @@
       "kind": "test-suite",
       "path": "tests/unit/egress-proxy-policy.contract.test.ts",
       "qaIds": [
-        "QA-000010"
+        "QA-000006"
       ],
       "localTestIds": [
-        "AIT-UT-005"
+        "ERB-UT-044"
       ],
       "verifies": ["docker-isolation.network.policy"]
     },
@@ -1177,10 +1176,10 @@
       "kind": "test-suite",
       "path": "tests/unit/execution/provider-home-observation.contract.test.ts",
       "qaIds": [
-        "QA-000010"
+        "QA-000006"
       ],
       "localTestIds": [
-        "AIT-UT-005"
+        "ERB-UT-044"
       ],
       "verifies": [
         "coordinator.source.src.security.provider.home.windows.adapter"
@@ -1191,10 +1190,10 @@
       "kind": "test-suite",
       "path": "tests/unit/execution/provider-home.contract.test.ts",
       "qaIds": [
-        "QA-000010"
+        "QA-000006"
       ],
       "localTestIds": [
-        "AIT-UT-005"
+        "ERB-UT-044"
       ],
       "verifies": [
         "coordinator.source.src.security.provider.home"
@@ -1475,7 +1474,7 @@
       "kind": "file",
       "path": "src/lifecycle/selection.ts",
       "archIds": [
-        "ARCH-000014"
+        "ARCH-000010"
       ]
     },
     {
@@ -1483,7 +1482,7 @@
       "kind": "file",
       "path": "src/lifecycle/environment.ts",
       "archIds": [
-        "ARCH-000014"
+        "ARCH-000011"
       ]
     },
     {
@@ -1925,7 +1924,6 @@
       "path": "src/lifecycle/validation.ts",
       "archIds": [
         "ARCH-000010",
-        "ARCH-000014",
         "ARCH-000015"
       ]
     },

@@ -5,7 +5,6 @@
  * @trace ARCH-000006
  * @trace ARCH-000012
  * @trace ARCH-000013
- * @trace ARCH-000017
  * @boundary 通信受付の当該要求とAccess Management・Version Control・Document ModelのTopic／Meeting操作。
  */
 import { createHash, randomBytes } from "node:crypto";

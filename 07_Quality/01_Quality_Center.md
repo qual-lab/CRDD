@@ -2,7 +2,7 @@
 
 ## Current Quality Projection
 
-現行の設計集合は13定義・203項目である。旧Task CLIの `ERB-ST-030` と、[一括試験実行の退役項目](Definitions/QA-000002/quality_definition.md#試験計画と実施の適用範囲)は現行の件数や成功根拠に含めない。現行Serverの取消・中断に対する観測範囲は[共通実行の検証](Definitions/QA-000003/quality_definition.md#共通実行ownerの配置追従)に従う。
+現行の設計集合は11定義・196項目である。旧Task CLIの `ERB-ST-030` と、[一括試験実行の退役項目](Definitions/QA-000002/quality_definition.md#試験計画と実施の適用範囲)は現行の件数や成功根拠に含めない。現行Serverの取消・中断に対する観測範囲は[共通実行の検証](Definitions/QA-000003/quality_definition.md#共通実行ownerの配置追従)に従う。
 
 | 項目 | 現在値 | 根拠・次の処置 |
 |---|---|---|
@@ -209,8 +209,8 @@ Workbenchの参照文書一覧・表示試験の既知2失敗は是正し、固�
 | 項目 | 件数 |
 |---|---:|
 | Canonical入力 | 167 |
-| Quality検証目標 | 13 |
-| Local Item数 | 203 |
+| Quality検証目標 | 11 |
+| Local Item数 | 196 |
 
 ## 集計の履歴と現在への適用
 

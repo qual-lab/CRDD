@@ -69,101 +69,101 @@ Project Operation Context
 - [`01_Discovery/01_Product_Discovery.md`](<../../../01_Discovery/01_Product_Discovery.md>)
 - [`01_Discovery/02_Product_Candidates.md`](<../../../01_Discovery/02_Product_Candidates.md>)
 - `01_Discovery/02_Runtime_and_CROS_Product_Candidates.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000001/exploration.md`](<../../../01_Discovery/Analysis/EXP-000001/exploration.md>)
-- [`01_Discovery/Analysis/EXP-000002/exploration.md`](<../../../01_Discovery/Analysis/EXP-000002/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000001/exploration.md`](<../../../01_Discovery/Analysis/EXP-000001/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000002/exploration.md`](<../../../01_Discovery/Analysis/EXP-000002/exploration.md>)
 - `01_Discovery/Analysis/EXP-000002/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000003/exploration.md`](<../../../01_Discovery/Analysis/EXP-000003/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000003/exploration.md`](<../../../01_Discovery/Analysis/EXP-000003/exploration.md>)
 - `01_Discovery/Analysis/EXP-000003/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000004/exploration.md`](<../../../01_Discovery/Analysis/EXP-000004/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000004/exploration.md`](<../../../01_Discovery/Analysis/EXP-000004/exploration.md>)
 - `01_Discovery/Analysis/EXP-000004/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000005/exploration.md`](<../../../01_Discovery/Analysis/EXP-000005/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000005/exploration.md`](<../../../01_Discovery/Analysis/EXP-000005/exploration.md>)
 - `01_Discovery/Analysis/EXP-000005/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000006/exploration.md`](<../../../01_Discovery/Analysis/EXP-000006/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000006/exploration.md`](<../../../01_Discovery/Analysis/EXP-000006/exploration.md>)
 - `01_Discovery/Analysis/EXP-000006/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000007/exploration.md`](<../../../01_Discovery/Analysis/EXP-000007/exploration.md>)
-- [`01_Discovery/Analysis/EXP-000008/exploration.md`](<../../../01_Discovery/Analysis/EXP-000008/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000007/exploration.md`](<../../../01_Discovery/Analysis/EXP-000007/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000008/exploration.md`](<../../../01_Discovery/Analysis/EXP-000008/exploration.md>)
 - `01_Discovery/Analysis/EXP-000008/exploration.md`（削除または旧Path）
 - `01_Discovery/Analysis/EXP-000009/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000009/exploration.md`](<../../../01_Discovery/Analysis/EXP-000009/exploration.md>)
-- [`01_Discovery/Analysis/EXP-000010/exploration.md`](<../../../01_Discovery/Analysis/EXP-000010/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000009/exploration.md`](<../../../01_Discovery/Analysis/EXP-000009/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000010/exploration.md`](<../../../01_Discovery/Analysis/EXP-000010/exploration.md>)
 - `01_Discovery/Analysis/EXP-000010/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000011/exploration.md`](<../../../01_Discovery/Analysis/EXP-000011/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000011/exploration.md`](<../../../01_Discovery/Analysis/EXP-000011/exploration.md>)
 - `01_Discovery/Analysis/EXP-000011/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000012/exploration.md`](<../../../01_Discovery/Analysis/EXP-000012/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000012/exploration.md`](<../../../01_Discovery/Analysis/EXP-000012/exploration.md>)
 - `01_Discovery/Analysis/EXP-000012/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000013/exploration.md`](<../../../01_Discovery/Analysis/EXP-000013/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000013/exploration.md`](<../../../01_Discovery/Analysis/EXP-000013/exploration.md>)
 - `01_Discovery/Analysis/EXP-000013/exploration.md`（削除または旧Path）
 - `01_Discovery/Analysis/EXP-000014/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000014/exploration.md`](<../../../01_Discovery/Analysis/EXP-000014/exploration.md>)
-- [`01_Discovery/Analysis/EXP-000015/exploration.md`](<../../../01_Discovery/Analysis/EXP-000015/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000014/exploration.md`](<../../../01_Discovery/Analysis/EXP-000014/exploration.md>)
+- `01_Discovery/Analysis/EXP-000015/exploration.md` → [旧参照][`01_Discovery/Analysis/EXP-000021/exploration.md#exp-000015`](<../../../01_Discovery/Analysis/EXP-000021/exploration.md#exp-000015>)
 - `01_Discovery/Analysis/EXP-000015/exploration.md`（削除または旧Path）
 - `01_Discovery/Analysis/EXP-000016/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000016/exploration.md`](<../../../01_Discovery/Analysis/EXP-000016/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000016/exploration.md`](<../../../01_Discovery/Analysis/EXP-000016/exploration.md>)
 - `01_Discovery/Analysis/EXP-000017/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000017/exploration.md`](<../../../01_Discovery/Analysis/EXP-000017/exploration.md>)
+- `01_Discovery/Analysis/EXP-000017/exploration.md` → [旧参照][`01_Discovery/Analysis/EXP-000010/exploration.md#exp-000017`](<../../../01_Discovery/Analysis/EXP-000010/exploration.md#exp-000017>)
 - `01_Discovery/Analysis/EXP-000018/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000018/exploration.md`](<../../../01_Discovery/Analysis/EXP-000018/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000018/exploration.md`](<../../../01_Discovery/Analysis/EXP-000018/exploration.md>)
 - `01_Discovery/Analysis/EXP-000019/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000019/exploration.md`](<../../../01_Discovery/Analysis/EXP-000019/exploration.md>)
-- [`01_Discovery/Analysis/EXP-000020/exploration.md`](<../../../01_Discovery/Analysis/EXP-000020/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000019/exploration.md`](<../../../01_Discovery/Analysis/EXP-000019/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000020/exploration.md`](<../../../01_Discovery/Analysis/EXP-000020/exploration.md>)
 - `01_Discovery/Analysis/EXP-000020/exploration.md`（削除または旧Path）
 - `01_Discovery/Analysis/EXP-000021/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000021/exploration.md`](<../../../01_Discovery/Analysis/EXP-000021/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000021/exploration.md`](<../../../01_Discovery/Analysis/EXP-000021/exploration.md>)
 - `01_Discovery/Analysis/EXP-000022/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000022/exploration.md`](<../../../01_Discovery/Analysis/EXP-000022/exploration.md>)
+- `01_Discovery/Analysis/EXP-000022/exploration.md` → [旧参照][`01_Discovery/Analysis/EXP-000021/exploration.md#exp-000022`](<../../../01_Discovery/Analysis/EXP-000021/exploration.md#exp-000022>)
 - `01_Discovery/Analysis/EXP-000023/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000023/exploration.md`](<../../../01_Discovery/Analysis/EXP-000023/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000023/exploration.md`](<../../../01_Discovery/Analysis/EXP-000023/exploration.md>)
 - `01_Discovery/Analysis/EXP-000024/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000024/exploration.md`](<../../../01_Discovery/Analysis/EXP-000024/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000024/exploration.md`](<../../../01_Discovery/Analysis/EXP-000024/exploration.md>)
 - `01_Discovery/Analysis/EXP-000025/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000025/exploration.md`](<../../../01_Discovery/Analysis/EXP-000025/exploration.md>)
-- [`01_Discovery/Analysis/EXP-000026/exploration.md`](<../../../01_Discovery/Analysis/EXP-000026/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000025/exploration.md`](<../../../01_Discovery/Analysis/EXP-000025/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000026/exploration.md`](<../../../01_Discovery/Analysis/EXP-000026/exploration.md>)
 - `01_Discovery/Analysis/EXP-000026/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000027/exploration.md`](<../../../01_Discovery/Analysis/EXP-000027/exploration.md>)
+- `01_Discovery/Analysis/EXP-000027/exploration.md` → [旧参照][`01_Discovery/Analysis/EXP-000021/exploration.md#exp-000027`](<../../../01_Discovery/Analysis/EXP-000021/exploration.md#exp-000027>)
 - `01_Discovery/Analysis/EXP-000027/exploration.md`（削除または旧Path）
 - `01_Discovery/Analysis/EXP-000028/exploration.md`（削除または旧Path）
-- [`01_Discovery/Analysis/EXP-000028/exploration.md`](<../../../01_Discovery/Analysis/EXP-000028/exploration.md>)
+- [旧参照][`01_Discovery/Analysis/EXP-000028/exploration.md`](<../../../01_Discovery/Analysis/EXP-000028/exploration.md>)
 - [`02_UX/01_User_Experience.md`](<../../../02_UX/01_User_Experience.md>)
 - [`02_UX/02_Personas.md`](<../../../02_UX/02_Personas.md>)
 - [`02_UX/03_Experience_Map.md`](<../../../02_UX/03_Experience_Map.md>)
 - [`02_UX/04_Service_Blueprint.md`](<../../../02_UX/04_Service_Blueprint.md>)
 - [`02_UX/05_Quality_Expectations.md`](<../../../02_UX/05_Quality_Expectations.md>)
-- [`02_UX/Analysis/REQ-000001/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000001/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000002/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000002/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000003/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000003/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000004/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000004/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000005/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000005/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000006/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000006/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000007/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000007/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000008/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000008/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000009/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000009/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000010/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000010/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000011/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000011/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000012/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000012/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000013/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000013/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000014/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000014/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000015/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000015/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000016/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000016/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000017/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000017/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000018/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000018/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000019/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000019/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000020/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000020/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000021/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000021/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000022/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000022/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000023/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000023/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000024/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000024/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000025/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000025/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000026/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000026/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000027/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000027/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000028/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000028/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000029/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000029/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000030/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000030/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000031/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000031/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000032/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000032/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000033/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000033/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000034/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000034/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000035/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000035/ux_analysis.md>)
-- [`02_UX/Analysis/REQ-000036/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000036/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000001/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000001/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000002/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000002/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000003/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000003/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000004/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000004/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000005/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000005/ux_analysis.md>)
+- `02_UX/Analysis/REQ-000006/ux_analysis.md` → [旧参照][`02_UX/Analysis/REQ-000010/REQ-000006_ux_analysis.md`](<../../../02_UX/Analysis/REQ-000010/REQ-000006_ux_analysis.md>)
+- `02_UX/Analysis/REQ-000007/ux_analysis.md` → [旧参照][`02_UX/Analysis/REQ-000038/REQ-000007_ux_analysis.md`](<../../../02_UX/Analysis/REQ-000038/REQ-000007_ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000008/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000008/ux_analysis.md>)
+- `02_UX/Analysis/REQ-000009/ux_analysis.md` → [旧参照][`02_UX/Analysis/REQ-000020/REQ-000009_ux_analysis.md`](<../../../02_UX/Analysis/REQ-000020/REQ-000009_ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000010/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000010/ux_analysis.md>)
+- `02_UX/Analysis/REQ-000011/ux_analysis.md` → [旧参照][`02_UX/Analysis/REQ-000041/REQ-000011_ux_analysis.md`](<../../../02_UX/Analysis/REQ-000041/REQ-000011_ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000012/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000012/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000013/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000013/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000014/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000014/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000015/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000015/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000016/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000016/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000017/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000017/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000018/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000018/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000019/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000019/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000020/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000020/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000021/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000021/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000022/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000022/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000023/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000023/ux_analysis.md>)
+- `02_UX/Analysis/REQ-000024/ux_analysis.md` → [旧参照][`02_UX/Analysis/REQ-000017/REQ-000024_ux_analysis.md`](<../../../02_UX/Analysis/REQ-000017/REQ-000024_ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000025/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000025/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000026/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000026/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000027/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000027/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000028/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000028/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000029/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000029/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000030/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000030/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000031/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000031/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000032/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000032/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000033/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000033/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000034/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000034/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000035/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000035/ux_analysis.md>)
+- [旧参照][`02_UX/Analysis/REQ-000036/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000036/ux_analysis.md>)
 - [`02_Terminology.md`](<../../../02_Terminology.md>)
 - [`03_Documentation.md`](<../../../03_Documentation.md>)
 - [`03_IA/01_Information_Architecture.md`](<../../../03_IA/01_Information_Architecture.md>)
@@ -508,7 +508,7 @@ Project ID
 
 ### 4.0. Group B着手前整合確認
 
-事前の設計対話は採用済み範囲と有力な解決策仮説として用いるが、利用者課題またはWorkbenchの有効性を示す実測へ読み替えない。[Project状態理解の探索](../../../01_Discovery/Analysis/EXP-000007/exploration.md)では、CRDD自己適用で観測した停止・追加確認・補正・探索、そこから推定した認知負担、Repository構造の局所測定、人間判断および未検証のPM／Management仮説を分離した。[人間とAIの入口](../../../01_Discovery/Analysis/EXP-000021/exploration.md)と[Remote Project Context](../../../01_Discovery/Analysis/EXP-000022/exploration.md)では、現行MCPの実装済み3操作と候補設計を分け、Actor別入口、公開Application Capability、Context最小化、Remote接続、切断／再取得およびWorkbenchの反証条件まで再探索する。
+事前の設計対話は採用済み範囲と有力な解決策仮説として用いるが、利用者課題またはWorkbenchの有効性を示す実測へ読み替えない。[旧参照][Project状態理解の探索](../../../01_Discovery/Analysis/EXP-000007/exploration.md)では、CRDD自己適用で観測した停止・追加確認・補正・探索、そこから推定した認知負担、Repository構造の局所測定、人間判断および未検証のPM／Management仮説を分離した。[旧参照][人間とAIの入口](../../../01_Discovery/Analysis/EXP-000021/exploration.md)と[旧参照][Remote Project Context](../../../01_Discovery/Analysis/EXP-000021/exploration.md#exp-000022)では、現行MCPの実装済み3操作と候補設計を分け、Actor別入口、公開Application Capability、Context最小化、Remote接続、切断／再取得およびWorkbenchの反証条件まで再探索する。
 
 | 確認項目 | 結果 |
 |---|---|
@@ -599,7 +599,7 @@ UIとSPECは直列化せず、共有する対応契約を介して並行に具�
 
 | 種別 | 参照 |
 |---|---|
-| Discovery | [統合したDiscovery判断](../../../01_Discovery/01_Product_Discovery.md#current-discovery-decisions)、[個別探索分析](../../../01_Discovery/Analysis/) |
+| Discovery | [統合したDiscovery判断](../../../01_Discovery/01_Product_Discovery.md#requirement-register)、[個別探索分析](../../../01_Discovery/Analysis/) |
 | IA | [CRDD内部Toolの情報構造](../../../03_IA/01_Information_Architecture.md) |
 | Architecture | [旧参照][Project Operation Contextのアーキテクチャ](../../../06_Architecture/Details/project-operation/01_Architecture.md) |
 | 現在の認可・活動境界 | [Access Management](../../../06_Architecture/Details/access-management/01_Architecture.md)、[文書・活動](../../../06_Architecture/Details/document-model/02_Activity_Context.md) |

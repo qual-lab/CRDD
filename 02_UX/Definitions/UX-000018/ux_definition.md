@@ -21,7 +21,7 @@ AIモデル選択を検証可能な構成として更新する
 
 ## 利用者・状況・目的
 
-共有利用のProfile管理では、[REQ-000016](../../../01_Discovery/Definitions/REQ-000016/requirement.md)と[REQ-000041](../../../01_Discovery/Definitions/REQ-000041/requirement.md)で許可されたmanager／administratorが、登録済みAdapter・許可Modelの範囲内で設定変更を完結できる。Profile設定の管理と実際のAI実行許可を混同せず、権限がない場合と現在状態を確認できない場合を正常完了と誤認しない。Repository単体では既存のローカル設定者の体験を維持する。
+共有利用のProfile管理では、[REQ-000044](../../../01_Discovery/Definitions/REQ-000044/requirement.md)と[REQ-000057](../../../01_Discovery/Definitions/REQ-000057/requirement.md)で許可されたmanager／administratorが、登録済みAdapter・許可Modelの範囲内で設定変更を完結できる。Profile設定の管理と実際のAI実行許可を混同せず、権限がない場合と現在状態を確認できない場合を正常完了と誤認しない。Repository単体では既存のローカル設定者の体験を維持する。
 
 | 項目 | 内容 |
 |---|---|
@@ -94,9 +94,9 @@ Model 設定内容、利用可否、Selection、理由、Fallback Conditionを�
 
 未確認事項は、統合元の要求ごとに次を保持する。
 
-- REQ-000016: 実行環境の導入・運用者が「AIモデル選択を検証可能な構成として更新する」を行う際の判断基準、許容負担、利用環境および失敗後の選択
+- REQ-000044: 実行環境の導入・運用者が「AIモデル選択を検証可能な構成として更新する」を行う際の判断基準、許容負担、利用環境および失敗後の選択
 - 現在判定: 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。
-- 確認事項: REQ-000016: 実行環境の導入・運用者が「AIモデル選択を検証可能な構成として更新する」を行う際の判断基準、許容負担、利用環境および失敗後の選択
+- 確認事項: REQ-000044: 実行環境の導入・運用者が「AIモデル選択を検証可能な構成として更新する」を行う際の判断基準、許容負担、利用環境および失敗後の選択
 - 判断者: 実行環境の導入・運用者を代表する利用者とQual-Lab。
 - 未確認時の影響: 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。
 - Discoveryへ戻す条件: 想定した利用者、問題、望ましい変化または制約が誤っていると判明した場合。
@@ -119,7 +119,7 @@ Model 設定内容、利用可否、Selection、理由、Fallback Conditionを�
 
 ## 関係
 
-- 元の要求分析: [REQ-000016](../../Analysis/REQ-000016/ux_analysis.md)
+- 元の要求分析: [REQ-000044](../../Analysis/REQ-000044/ux_analysis.md)
 - 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Experience_Map.md)、[サービス提供の流れ](../../04_Service_Blueprint.md)、[体験品質として守ること](../../05_Quality_Expectations.md)
 
 ## Checklist

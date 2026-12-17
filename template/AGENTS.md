@@ -25,8 +25,8 @@ Repository全体の現在地、重要Risk、判断待ち、現在の理由また
 | 対象範囲／作業 | 参照する正本 |
 |---|---|
 | 変更契機、影響、実装・検証・終了の追跡 | `00_CRDD/12_Change.md` |
-| 登録簿への登録・再評価・完了・取消 | `00_CRDD/21_Discovery.md` |
-| 登録簿項目の着手と変更トレースの作成 | `00_CRDD/21_Discovery.md`と`00_CRDD/12_Change.md` |
+| 登録簿への登録・再評価・完了・取消 | `00_CRDD/20_Roadmap.md` |
+| 登録簿項目の着手と変更トレースの作成 | `00_CRDD/20_Roadmap.md`と`00_CRDD/12_Change.md` |
 | プロダクトリリース、配布・有効化 | `00_CRDD/13_Release.md` |
 | `19_Workflows`の反復可能な作業手順 | `00_CRDD/14_Workflow.md` |
 | 進捗、健全性、開発方式の接続 | `00_CRDD/15_Progress.md` |
@@ -121,12 +121,12 @@ CRDDのタグ、コミット、サブモジュール参照、`00_CRDD/`の配布
 - 安定コンテキストIDは`REQ`、`UX`、`IA`、`UI`、`SPEC`、`ARCH`の長期追跡する意味単位に使用する。文書番号、`CHG-*`、判断、根拠、実装、テスト、検証へ流用しない。
 - 根拠は利用する成果物内または最も近い親フォルダの`Evidence/`へ置く。リポジトリルートに中央根拠フォルダを作らない。
 - 判断の結果は結果となる正本成果物へ反映し、理由、根拠、代替案、履歴を同成果物へ残す。リポジトリルートに中央判断フォルダを作らない。
-- `01_Discovery`は新しい根拠、不確実性、要求の入口とする。未採用で今は分析しない入力は、必要な場合だけ同工程内で候補として保持できるが、保持だけから採用、優先順位、実行許可を推定しない。`99_Roadmap`は未完了作業の登録簿とし、アイデア、延期した要求、不具合、技術負債、移行、未解決の監査指摘、進行中の変更トレースの存在、現在状態、参照先を索引する。意味、根拠、判断理由、確定結果は責務を持つ正本成果物へ残し、登録簿へ複製しない。登録簿への登録だけから採用、優先順位、実行許可を推定せず、ロードマップ項目へCRDD安定コンテキストIDを付与しない。候補保持、登録対象と登録義務、判断状態と対応状態、主要表示／詳細、再評価、着手、完了、整理は`00_CRDD/21_Discovery.md`を正本とする。
+- `01_Discovery`は新しい根拠、不確実性、要求の入口とする。未採用で今は分析しない入力は、必要な場合だけ同工程内で候補として保持できるが、保持だけから採用、優先順位、実行許可を推定しない。`99_Roadmap`は未完了作業の登録簿とし、アイデア、延期した要求、不具合、技術負債、移行、未解決の監査指摘、進行中の変更トレースの存在、現在状態、参照先を索引する。意味、根拠、判断理由、確定結果は責務を持つ正本成果物へ残し、登録簿へ複製しない。登録簿への登録だけから採用、優先順位、実行許可を推定せず、ロードマップ項目へCRDD安定コンテキストIDを付与しない。候補保持は`00_CRDD/21_Discovery.md`、登録対象と登録義務、判断状態と対応状態、主要表示／詳細、再評価、着手、完了、整理は`00_CRDD/20_Roadmap.md`を正本とする。
 - 変更トレースは`99_Roadmap/Changes/<CHG-ID>/change.md`へ置く。`CHG-*`は変更トレースの成果物IDであり、安定コンテキストIDではない。
 - Communication、Topic、Meeting、Commercial等の通常データを成立済み契約に従って追加・編集・削除するだけならCHGを作らない。構造、Schema、関係、Lifecycle、Authority、Tool／Runtime挙動または移行規則を変える場合だけ、変更の意味をCHGで追跡する。配置場所やファイル数だけでCHG要否を決めない。
 - `19_Workflows`にはリポジトリ固有の反復可能な作業手順を置き、変更トレースやリリース記録を置かない。
 - `08`〜`18`は将来の工程横断成果物または共通運用領域のための予約であり、CRDD標準の基本フォルダとして作成しない。プロジェクト固有で使用する場合は、標準構造と誤認させず、責務、決定権限、参照元、移行影響を示す。
-- `01_Discovery/01_Product_Discovery.md`、`02_UX/01_User_Experience.md`、`03_IA/01_Information_Architecture.md`、`04_UI/01_User_Interface.md`、`05_SPEC/01_Behavior_Specification.md`、`06_Architecture/01_Architecture.md`を各工程の固定入口とする。固定入口をリンクだけの索引にせず、対象範囲、網羅状態、主要な結論と判断、検証義務、未解決事項、次工程への義務を本文から直接理解できるようにする。適用の深さで入口名や基本のファイル分割を変えず、記述、レビュー、根拠の深さを調整する。詳細成果物や外部成果物を使う場合も、入口から決定権限、改訂版、現在状態へ到達できるようにし、詳細内容を第二の正本として複製しない。
+- `01_Discovery/01_Product_Discovery.md`、`02_UX/01_User_Experience.md`、`03_IA/01_Information_Architecture.md`、`04_UI/01_User_Interface.md`、`05_SPEC/01_Behavior_Specification.md`、`06_Architecture/01_Architecture.md`を各工程の固定入口とする。固定入口をリンクだけの索引にせず、対象範囲、網羅状態、主要な結論と判断、検証義務、未解決事項、次工程への義務を本文から直接理解できるようにする。ただし、`01_Discovery/01_Product_Discovery.md`は`00_CRDD/21_Discovery.md`が定める構成に従い、この要件を適用しない。適用の深さで入口名や基本のファイル分割を変えず、記述、レビュー、根拠の深さを調整する。詳細成果物や外部成果物を使う場合も、入口から決定権限、改訂版、現在状態へ到達できるようにし、詳細内容を第二の正本として複製しない。
 - Architectureの正式な意味入力はCanonicalなUI定義とSPEC定義とし、両系列を別々に全数分析してから責務単位のArchitecture定義へ統合する。適用対象として評価済みのUI／SPEC Detailは、Definitionの意味を実現する配置・操作・状態・観測の具体的制約として併せて引き渡し、`SCR／PRT／Interaction／BHV`とのRelation、Coverageおよび未解決GapをArchitecture側で保持する。Detailを要求源またはDefinition不足の補完に使わない。REQ、UX、IA、現行Architectureまたは実装を正式入力の不足補完に使わず、不足時はUI／SPEC工程へ戻す。現行Architectureと実装は、成立済み能力、移行対象および未接続範囲の照合にだけ使う。
 - `07_Quality`には`01_Quality_Center.md`、`02_Quality_Strategy.md`、`03_Verification_Design.md`、`04_Quality_Integration.md`、`05_Current_Implementation_Reality_Audit.md`、`Analysis/`および`Definitions/`を置く。各工程はDefinition作成と並行して`Analysis/REQ|UX|IA|UI|SPEC|ARCH/quality_analysis.md`の該当Canonical IDを全件処置し、成功の意味、失敗またはRisk、検証義務およびQA候補を説明できる状態を工程Readyに含める。UI／SPEC Detailが適用される場合は、Definition由来の成立条件とDetail由来の具体的観測条件を`Source Layer`で区別し、Relationを保持して処置する。個別処置をID別文書の作成と同一視しない。`04_Quality_Integration.md`は工程別義務を`Same／New／Merge`し、独立した品質の意味、成功・失敗境界および検証戦略を持つ`QA-*`へ統合する。`Definitions/QA-*/quality_definition.md`は`Source ID → Source Layer → QA-ID → 試験段階 → Local Item`と`Architecture詳細設計領域 → QA-ID`を保持し、工程別Analysisと導出集合を完全一致させる。各DefinitionはUT／IT／ST／UATとRT／PT／LTを省略せず`Required`、`Conditional`または理由付き`N/A`で判断する。外部境界は直接境界、隣接1 block、関連2 blocks、System／E2E、利用者受入へ段階的に設計する。PT／LTは設計・実装済みでも、人間が対象、環境、時間・反復、費用／Credit、Provider呼出し、中止条件およびcleanupを明示しない限り実行しない。未指示の非実行だけで通常監査を停止せず、明示した受入条件またはRelease Gateに必要な場合は未確認として扱う。`05_Current_Implementation_Reality_Audit.md`はCanonical設計固定後に現行Source、Test、Evidenceを照合する。機械可読なCatalogやTraceabilityがTool利用に必要な場合だけ`Registry/`へ置き、人間可読な設計正本や実行Evidenceとして扱わない。
 - 外部コミュニケーションを扱う場合だけ`80_Communication/01_Communication.md`を入口として使用する。受け手、目的、主張と根拠、公開状態、未決事項を入口から理解できるようにし、媒体別の詳細ファイルは必要時だけ分ける。

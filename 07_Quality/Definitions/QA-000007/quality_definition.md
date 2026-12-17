@@ -111,16 +111,14 @@ Quality ID: `QA-000007`
 
 | Source ID | Obligation Key | 導出元 | 保持する固有条件 | 試験段階 | 対応Local Item |
 | --- | --- | --- | --- | --- |
-| [REQ-000009](../../../01_Discovery/Definitions/REQ-000009/requirement.md) | `req-000009.qa-000007` | Requirement Definition（成立条件・失敗・検証意図） | 一プロジェクト一リポジトリと一プロジェクト複数リポジトリを同じ識別情報規則で表せる。リポジトリ名や配置ではなく検証済みBindingからプロジェクト所属と基点フォルダを解決する。同じProject IDでもリポジトリごとの責務とアクセス境界を保持する。単一、複数、移動後基点フォルダ、偽装パス、重複識別情報を与え、Binding解決と拒否を観測する | UT／IT／ST | `RFD-IT-001`、`RFD-ST-004`、`RFD-UT-006` |
-| [REQ-000011](../../../01_Discovery/Definitions/REQ-000011/requirement.md) | `req-000011.qa-000007` | Requirement Definition（成立条件・失敗・検証意図） | 現在の外部主体・内部利用者・対象登録と本人のGitホスト実効権限を確認する。許可外の存在・名称・件数を開示せず、部分可視を全体の成功へ変換しない。 | IT／ST | `RFD-ST-003`、`RFD-ST-004`、`RFD-IT-013`、`RFD-IT-019` |
-| [REQ-000008](../../../01_Discovery/Definitions/REQ-000008/requirement.md) | `req-000008.qa-000007` | Requirement Definition（成立条件・失敗・検証意図） | リポジトリ取得後、別Serverなしで標準ツールとAI作業を開始できる。共有Server停止中もリポジトリ内で完結する更新と検証を完了できる。横断入口と手元入口で同じ操作の意味が変わらない。共有Server未設定、停止、利用可能の各状態でリポジトリ内代表作業を実行し、依存と結果差を観測する | IT | `RFD-IT-009` |
-| [REQ-000017](../../../01_Discovery/Definitions/REQ-000017/requirement.md) | `req-000017.qa-000007` | Requirement Definition（成立条件・失敗・検証意図） | 情報要素ごとに情報源、改訂版、利用範囲を保持する。許可されない、取得不能、競合する情報を推測で補完しない。Packageはタスク目的に必要な最小範囲で、中央の永続正本にならない。単一プロジェクト、複数リポジトリ、複数プロジェクト、部分アクセス、競合を与え、Package内容と欠測、根拠到達を観測する | ST | `RFD-ST-010` |
-| [REQ-000020](../../../01_Discovery/Definitions/REQ-000020/requirement.md) | `req-000020.qa-000007` | Requirement Definition（成立条件・失敗・検証意図） | 一リポジトリと複数リポジトリのプロジェクトを同じ結果契約で投影する。読めないリポジトリを不存在または正常と扱わず、開示可能な不足だけを示す。同一責務の複数情報源は探索順で選ばずConflictとして返す。完全、部分アクセス、欠測、重複責務、競合改訂版を組み合わせ、投影と非開示を観測する | ST | `RFD-ST-004` |
-| [REQ-000028](../../../01_Discovery/Definitions/REQ-000028/requirement.md) | `req-000028.qa-000007` | Requirement Definition（成立条件・失敗・検証意図） | 各AI入口が同じ共通規範と対象正本へ到達できる。AI固有制約を保持しつつ共通判断を入口で再定義しない。同じ変更で入口ごとの行動差がある場合に理由を追跡できる。複数AI入口から同じ代表作業を開始し、読んだ正本、適用規則、権限境界、差分理由を比較する | IT | `RFD-IT-011` |
-| [REQ-000036](../../../01_Discovery/Definitions/REQ-000036/requirement.md) | `req-000036.qa-000007` | Requirement Definition（成立条件・失敗・検証意図） | 本番ツールのGit利用箇所が履歴管理 Port経由になっている。通常の読取り、編集、Communication操作が未Commit状態でも成立する。CommitやTreeが必要なリリース／根拠境界だけ明示的に改訂版を要求する。未Commit、別Branch、Git 接続部置換、リポジトリ境界不明、リリース固定改訂版を用い、各機能と拒否を観測する | UT／IT | `RFD-IT-002`、`RFD-IT-005`、`RFD-UT-006` |
-| [REQ-000038](../../../01_Discovery/Definitions/REQ-000038/requirement.md) | `req-000038.qa-000007` | Requirement Definition（成立条件・失敗・検証意図） | Project ID、Repository ID、Repository Roleを分け、Repository Projectionは自らのRole内だけを表す。範囲外Contextを存在開示権限なしに列挙せず、Federationは現在のPrincipalが参照可能なRepositoryだけを対象にする。人間・複数AI・MCP・Workbenchが同じRepository Contextへ到達できることを確認する | IT／ST／UAT | `RFD-IT-011`、`RFD-ST-010`、`RFD-UAT-007` |
-| [REQ-000040](../../../01_Discovery/Definitions/REQ-000040/requirement.md) | `req-000040.qa-000007` | Requirement Definition（成立条件・失敗・検証意図） | Project ContextからOwner情報と作業対象へ進み、Tree／Diff／Stage／Commit／通常Pushを扱う。Remote・Branch・送信Commitを確認し、Push拒否・通信断・結果不明を成功や暗黙再送へ畳まない | IT／ST／UAT | `RFD-IT-014`、`RFD-ST-015`、`RFD-UAT-007` |
-| [REQ-000041](../../../01_Discovery/Definitions/REQ-000041/requirement.md) | `req-000041.qa-000007` | Requirement Definition（成立条件・失敗・検証意図） | 事前登録・招待再発行、表示名、ロール変更、Repository登録・解除を現在の管理認可で判定する。managerはadministratorの表示名やロールを変更できない。共有アクセスは本人の外部ログインとGitホストの実効権限で判定する。ブラウザーとMCPで資格を代用せず、未知・不明・非許可を成功や内容開示にしない。 | IT／ST／UAT | `RFD-UT-020`、`RFD-UT-032`、`RFD-IT-021`、`RFD-ST-022`、`RFD-IT-031`、`RFD-IT-032`、`RFD-IT-033`、`RFD-IT-034`、`RFD-UAT-007` |
+| [REQ-000051](../../../01_Discovery/Definitions/REQ-000051/requirement.md) | `req-000051.qa-000007` | Requirement Definition（成立条件・失敗・検証意図） | リポジトリ取得後、別Serverなしで標準ツールとAI作業を開始できる。共有Server停止中もリポジトリ内で完結する更新と検証を完了できる。横断入口と手元入口で同じ操作の意味が変わらない。共有Server未設定、停止、利用可能の各状態でリポジトリ内代表作業を実行し、依存と結果差を観測する | IT | `RFD-IT-009` |
+| [REQ-000049](../../../01_Discovery/Definitions/REQ-000049/requirement.md) | `req-000049.qa-000007` | Requirement Definition（成立条件・失敗・検証意図） | 情報要素ごとに情報源、改訂版、利用範囲を保持する。許可されない、取得不能、競合する情報を推測で補完しない。Packageはタスク目的に必要な最小範囲で、中央の永続正本にならない。単一プロジェクト、複数リポジトリ、複数プロジェクト、部分アクセス、競合を与え、Package内容と欠測、根拠到達を観測する | ST | `RFD-ST-010` |
+| [REQ-000056](../../../01_Discovery/Definitions/REQ-000056/requirement.md) | `req-000056.qa-000007` | Requirement Definition（成立条件・失敗・検証意図） | 一リポジトリと複数リポジトリのプロジェクトを同じ結果契約で投影する。読めないリポジトリを不存在または正常と扱わず、開示可能な不足だけを示す。同一責務の複数情報源は探索順で選ばずConflictとして返す。完全、部分アクセス、欠測、重複責務、競合改訂版を組み合わせ、投影と非開示を観測する 一プロジェクト一リポジトリと一プロジェクト複数リポジトリを同じ識別情報規則で表せる。リポジトリ名や配置ではなく検証済みBindingからプロジェクト所属と基点フォルダを解決する。同じProject IDでもリポジトリごとの責務とアクセス境界を保持する。単一、複数、移動後基点フォルダ、偽装パス、重複識別情報を与え、Binding解決と拒否を観測する | UT／IT／ST | `RFD-ST-004`、`RFD-IT-001`、`RFD-UT-006` |
+| [REQ-000014](../../../01_Discovery/Definitions/REQ-000014/requirement.md) | `req-000014.qa-000007` | Requirement Definition（成立条件・失敗・検証意図） | 各AI入口が同じ共通規範と対象正本へ到達できる。AI固有制約を保持しつつ共通判断を入口で再定義しない。同じ変更で入口ごとの行動差がある場合に理由を追跡できる。複数AI入口から同じ代表作業を開始し、読んだ正本、適用規則、権限境界、差分理由を比較する | IT | `RFD-IT-011` |
+| [REQ-000051](../../../01_Discovery/Definitions/REQ-000051/requirement.md) | `req-000051.qa-000007` | Requirement Definition（成立条件・失敗・検証意図） | 本番ツールのGit利用箇所が履歴管理 Port経由になっている。通常の読取り、編集、Communication操作が未Commit状態でも成立する。CommitやTreeが必要なリリース／根拠境界だけ明示的に改訂版を要求する。未Commit、別Branch、Git 接続部置換、リポジトリ境界不明、リリース固定改訂版を用い、各機能と拒否を観測する | UT／IT | `RFD-IT-002`、`RFD-IT-005`、`RFD-UT-006` |
+| [REQ-000029](../../../01_Discovery/Definitions/REQ-000029/requirement.md) | `req-000029.qa-000007` | Requirement Definition（成立条件・失敗・検証意図） | Project ID、Repository ID、Repository Roleを分け、Repository Projectionは自らのRole内だけを表す。範囲外Contextを存在開示権限なしに列挙せず、Federationは現在のPrincipalが参照可能なRepositoryだけを対象にする。人間・複数AI・MCP・Workbenchが同じRepository Contextへ到達できることを確認する | IT／ST／UAT | `RFD-IT-011`、`RFD-ST-010`、`RFD-UAT-007` |
+| [REQ-000055](../../../01_Discovery/Definitions/REQ-000055/requirement.md) | `req-000055.qa-000007` | Requirement Definition（成立条件・失敗・検証意図） | Project ContextからOwner情報と作業対象へ進み、Tree／Diff／Stage／Commit／通常Pushを扱う。Remote・Branch・送信Commitを確認し、Push拒否・通信断・結果不明を成功や暗黙再送へ畳まない | IT／ST／UAT | `RFD-IT-014`、`RFD-ST-015`、`RFD-UAT-007` |
+| [REQ-000057](../../../01_Discovery/Definitions/REQ-000057/requirement.md) | `req-000057.qa-000007` | Requirement Definition（成立条件・失敗・検証意図） | 事前登録・招待再発行、表示名、ロール変更、Repository登録・解除を現在の管理認可で判定する。managerはadministratorの表示名やロールを変更できない。共有アクセスは本人の外部ログインとGitホストの実効権限で判定する。ブラウザーとMCPで資格を代用せず、未知・不明・非許可を成功や内容開示にしない。 現在の外部主体・内部利用者・対象登録と本人のGitホスト実効権限を確認する。許可外の存在・名称・件数を開示せず、部分可視を全体の成功へ変換しない。 | IT／ST／UAT | `RFD-UT-020`、`RFD-UT-032`、`RFD-IT-021`、`RFD-ST-022`、`RFD-IT-031`、`RFD-IT-032`、`RFD-IT-033`、`RFD-IT-034`、`RFD-UAT-007`、`RFD-ST-003`、`RFD-ST-004`、`RFD-IT-013`、`RFD-IT-019` |
 | [UX-000010](../../../02_UX/Definitions/UX-000010/ux_definition.md) | `ux-000010.qa-000007` | UX Definition（利用者成果・重要場面・重要な失敗） | 横断機能、Commit済み状態または特定の履歴実装を前提にせず、現在リポジトリで日常作業を開始・継続できる。重要場面「横断利用へ切り替える判断」で、避ける失敗を利用者が正常状態や完了として誤認しない。入口、実装または利用主体が変わっても、この利用者成果の意味を維持する。共有Server未設定、未Commitまたは履歴管理の接続部障害による無関係な作業停止を反証する | IT／UAT | `RFD-IT-005`、`RFD-UT-006`、`RFD-UAT-007`、`RFD-IT-009` |
 | [UX-000011](../../../02_UX/Definitions/UX-000011/ux_definition.md) | `ux-000011.qa-000007` | UX Definition（利用者成果・重要場面・重要な失敗） | 論理プロジェクトを一つに見ながら、参照・実行・回復の対象リポジトリと基点フォルダを取り違えずに選べる。重要場面「外部作用（Effect）対象を確定する直前」で、避ける失敗を利用者が正常状態や完了として誤認しない。入口、実装または利用主体が変わっても、この利用者成果の意味を維持する。名前やパスの類似だけから対象識別情報を推定する操作を反証する | IT／ST／UAT | `RFD-ST-004`、`RFD-IT-001`、`RFD-UAT-007` |
 | [UX-000013](../../../02_UX/Definitions/UX-000013/ux_definition.md) | `ux-000013.qa-000007` | UX Definition（利用者成果・重要場面・重要な失敗） | 現在の管理権限と対象への内容アクセス権を画面で区別できる。管理許可や表示名から内容権限を推定せず、現在の許可外の情報を開示しない。 | ST／UAT | `RFD-ST-003`、`RFD-ST-004`、`RFD-UAT-007`、`RFD-ST-022` |
@@ -235,7 +233,7 @@ RFD-UT-028はSource／Test Symbolと試験台帳へ接続する候補で、正�
 | Local Item | Canonical ID／Meaning ID（既存導出キー） | Source Model | Model Item |
 | ---| ---| ---| ---|
 | RFD-UT-020 | ARCH-000013／arch-000013.qa-000007 | Architecture Definition／Access Management詳細 | 9 Role分担行の管理判定、通常管理と内容認可の分離 |
-| RFD-IT-021 | REQ-000041／req-000041.qa-000007、SPEC-000012／spec-000012.qa-000007、ARCH-000013／arch-000013.qa-000007 | Requirement Definition／Behavior Detail／Access Management詳細 | BHV-000012、操作別入力、変更前認可、保存・読戻し、失敗段階 |
+| RFD-IT-021 | REQ-000057／req-000057.qa-000007、SPEC-000012／spec-000012.qa-000007、ARCH-000013／arch-000013.qa-000007 | Requirement Definition／Behavior Detail／Access Management詳細 | BHV-000012、操作別入力、変更前認可、保存・読戻し、失敗段階 |
 | RFD-ST-022 | UI-000008／ui-000008.qa-000007、SPEC-000012／spec-000012.qa-000007、ARCH-000013／arch-000013.qa-000007 | UI Detail／Behavior Detail／Workbench詳細 | SCR-000008、PRT-000008、PRT-000008.spec-000012、BHV-000012、通常管理の公開縦断 |
 | RFD-UAT-007（更新） | UX-000013／ux-000013.qa-000007、UX-000035／ux-000035.qa-000007 | UX Definition／UI Detail | 固定分担と操作対象の理解、更新受理と内容利用の区別。理解観測だけで保存成立を証明しない |
 
@@ -282,12 +280,12 @@ TTY／HTTP／Browserの提示観測、保存・資源終了、ユーザー理解
 | Local Item | Canonical ID／Meaning ID | Source Model | Model Item・統合理由 |
 | ---| ---| ---| ---|
 | RFD-UT-023 | ARCH-000013／arch-000013.qa-000007 | Architecture Definition／Access Management詳細 | access-management.host-initialization、初回条件・四状態・純粋分岐。New: 通常管理9 Role分担行とは別判定 |
-| RFD-IT-024 | REQ-000041／req-000041.qa-000007、IA-000009／ia-000009.qa-000007、SPEC-000012／spec-000012.qa-000007、ARCH-000013／arch-000013.qa-000007 | Requirement／IA Definition／Behavior Detail／Access Management詳細 | BHV-000012、初回元試行の確定読戻し・UUID・同user資格・結果。New: 既存ユーザーへの通常発行・通常管理保存とは別前提 |
-| RFD-IT-025 | REQ-000041／req-000041.qa-000007、IA-000009／ia-000009.qa-000007、SPEC-000012／spec-000012.qa-000007、ARCH-000013／arch-000013.qa-000007 | Requirement／IA Definition／Behavior Detail／Access Management詳細 | BHV-000012、初回3時点Process喪失・新Process再観測・別交換引渡し。New: 初回試行は交換Recoveryではない |
+| RFD-IT-024 | REQ-000057／req-000057.qa-000007、IA-000009／ia-000009.qa-000007、SPEC-000012／spec-000012.qa-000007、ARCH-000013／arch-000013.qa-000007 | Requirement／IA Definition／Behavior Detail／Access Management詳細 | BHV-000012、初回元試行の確定読戻し・UUID・同user資格・結果。New: 既存ユーザーへの通常発行・通常管理保存とは別前提 |
+| RFD-IT-025 | REQ-000057／req-000057.qa-000007、IA-000009／ia-000009.qa-000007、SPEC-000012／spec-000012.qa-000007、ARCH-000013／arch-000013.qa-000007 | Requirement／IA Definition／Behavior Detail／Access Management詳細 | BHV-000012、初回3時点Process喪失・新Process再観測・別交換引渡し。New: 初回試行は交換Recoveryではない |
 | RFD-ST-026 | UI-000008／ui-000008.qa-000007、SPEC-000012／spec-000012.qa-000007、ARCH-000013／arch-000013.qa-000007 | UI Detail／Behavior Detail／Host・Workbench詳細 | SCR-000008、PRT-000008、PRT-000008.spec-000012、BHV-000012、初回公開縦断。New: 通常管理の実Workbench入口と異なる |
-| RFD-UAT-027 | REQ-000041／req-000041.qa-000007、UX-000035／ux-000035.qa-000007、IA-000009／ia-000009.qa-000007、UI-000008／ui-000008.qa-000007 | Requirement／UX／IA／UI Definition・UI Detail | SCR-000008、PRT-000008、初回の達成・理解。New: 通常管理の理解とは別Scenario |
+| RFD-UAT-027 | REQ-000057／req-000057.qa-000007、UX-000035／ux-000035.qa-000007、IA-000009／ia-000009.qa-000007、UI-000008／ui-000008.qa-000007 | Requirement／UX／IA／UI Definition・UI Detail | SCR-000008、PRT-000008、初回の達成・理解。New: 通常管理の理解とは別Scenario |
 
-6工程の情報源表と7品質分析から初回5項目とv2 SchemaのUT028へ統合する。完全なCanonical／Meaningの母集団は情報源表のREQ-000041、UX-000035、IA-000009、UI-000008、SPEC-000012、ARCH-000013と各既存qa-000007導出キーであり、上表は主たる観測Ownerを示す。工程固有の情報・体験・表示条件も情報源表から非UTの4項目へ接続する。複数Sourceの同じ意味を重複項目化しない。MCPの初回設定・状態照会非公開は[QA-000009／EST-ST-015](../QA-000009/quality_definition.md)へSame統合し、鍵の正のEffectと公開面の負の確認を分離する。初回5項目・UT028と更新EST-ST-015はNot Run。RFD-UT-023のSource／Test候補接続を除き、具体保存・サービス側提示／初回限定接続観測・Source／Test・実環境・Evidence接続はOPEN。正式評価はNot Runで、定義接続は実行・保証成立を意味しない。
+6工程の情報源表と7品質分析から初回5項目とv2 SchemaのUT028へ統合する。完全なCanonical／Meaningの母集団は情報源表のREQ-000057、UX-000035、IA-000009、UI-000008、SPEC-000012、ARCH-000013と各既存qa-000007導出キーであり、上表は主たる観測Ownerを示す。工程固有の情報・体験・表示条件も情報源表から非UTの4項目へ接続する。複数Sourceの同じ意味を重複項目化しない。MCPの初回設定・状態照会非公開は[QA-000009／EST-ST-015](../QA-000009/quality_definition.md)へSame統合し、鍵の正のEffectと公開面の負の確認を分離する。初回5項目・UT028と更新EST-ST-015はNot Run。RFD-UT-023のSource／Test候補接続を除き、具体保存・サービス側提示／初回限定接続観測・Source／Test・実環境・Evidence接続はOPEN。正式評価はNot Runで、定義接続は実行・保証成立を意味しない。
 
 ## 二Surface再編の現在認可・鍵境界
 
@@ -437,7 +435,7 @@ RFD-IT-021ではpending削除・不存在確認後から応答前のProcess喪�
 
 ## 保存保証の評価範囲 — 2026-10-12
 
-[REQ-000041の人間判断](../../../01_Discovery/Definitions/REQ-000041/requirement.md#保存保証の範囲--2026-10-12)により、電源断後の最新改訂保持と旧鍵・旧権限の再受理防止はv0.22の受入保証に含めない。上段の「保証範囲が未決」は採用前の履歴で、この判断待ちは解消した。電源断試験や新Local Itemは追加しないが、対象外を安全性Passや過去Evidenceによる代替と表示しない。
+[REQ-000057の人間判断](../../../01_Discovery/Definitions/REQ-000057/requirement.md)により、電源断後の最新改訂保持と旧鍵・旧権限の再受理防止はv0.22の受入保証に含めない。上段の「保証範囲が未決」は採用前の履歴で、この判断待ちは解消した。電源断試験や新Local Itemは追加しないが、対象外を安全性Passや過去Evidenceによる代替と表示しない。
 
 通常保存・読戻し、Process喪失、改訂競合、破損・観測不能時の拒否、通常稼働中の明示失効と現在認可のOracleは維持する。物理電源断以外の突然停止は未評価。既存190項目・Not Runと保存実装未成立は不変であり、この判断記録を試験結果にしない。
 
@@ -447,7 +445,7 @@ RFD-IT-021ではpending削除・不存在確認後から応答前のProcess喪�
 
 ## Windows固有の追加保護の評価範囲 — 2026-10-12
 
-[REQ-000041の人間判断](../../../01_Discovery/Definitions/REQ-000041/requirement.md#windows固有の追加保護の対象外化--2026-10-12)により、AM専用Windows ACL検査・修復・Native保護接続は受入保証から外す。前節の私有Native接続確認を追加の必須試験にしない。対象外をACL安全性Passや実行Evidenceへ変換しない。任意Path・link・Root差の拒否、生Secret非保存、salt／Verifierの公開DTO・log・Evidence流出0、通常認可・破損拒否は既存義務として維持する。既存190項目・Not Runは不変更。他Packageの保護試験は対象外化しない。
+[REQ-000057の人間判断](../../../01_Discovery/Definitions/REQ-000057/requirement.md#対象外)により、AM専用Windows ACL検査・修復・Native保護接続は受入保証から外す。前節の私有Native接続確認を追加の必須試験にしない。対象外をACL安全性Passや実行Evidenceへ変換しない。任意Path・link・Root差の拒否、生Secret非保存、salt／Verifierの公開DTO・log・Evidence流出0、通常認可・破損拒否は既存義務として維持する。既存190項目・Not Runは不変更。他Packageの保護試験は対象外化しない。
 
 ## 通常発行・独立失効の保存接続の反証 — 2026-10-13
 

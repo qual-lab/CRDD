@@ -35,15 +35,14 @@
 
 | 利用の流れ | 主な想定利用者 | 起点 | 望む結果 | 関係する主なREQ |
 |---|---|---|---|---|
-| リポジトリで日常作業を進める | 開発者 | 対象リポジトリで仕事を始める | 横断機能を強制されず、入口が変わっても同じ正本と判断を使い、必要時だけ共有Serverへ進める | `REQ-000006`、`REQ-000008`、`REQ-000010`、`REQ-000014`、`REQ-000028`、`REQ-000036`、`REQ-000040` |
-| プロジェクトの現在地を判断する | プロジェクト運営者／PM | プロジェクト全体を確認する必要がある | 状態、期限、欠測、競合、根拠、判断待ちを理解し、Topic／Meetingや作業差分へ進める | `REQ-000003`、`REQ-000007`、`REQ-000009`、`REQ-000012`、`REQ-000020`、`REQ-000037`、`REQ-000038`、`REQ-000039`、`REQ-000040` |
-| 複数プロジェクトを比較する | 経営・管理層 | 複数プロジェクトの一覧上の注意対象を見つける | 許可範囲と網羅範囲を失わず、プロジェクトの根拠へ戻れる | `REQ-000013` |
-| 対話と構築を往復する | 依頼者、対話AI、コーディングAI | 合意した仕事を構築へ渡す | 会話全文を転記せず、同じタスクへ判断と結果が戻る | `REQ-000002`、`REQ-000017`、`REQ-000029` |
-| リモートで情報と結果へ戻る | リモート利用者、共有Serverの管理者 | 別Hostからプロジェクトへ接続する、またはログイン状態を確認する | 現在許可されたリポジトリだけを使い、応答喪失後も同じ依頼へ戻り、管理不能時はHostから通常管理へ再入場できる | `REQ-000011`、`REQ-000021`、`REQ-000041` |
-| 実行基盤を導入・更新・回復する | 実行環境の導入・運用者 | 配布物を利用または停止後に再開する | 信頼要素、現在状態、残存、再試行、回復を取り違えない | `REQ-000004`、`REQ-000005`、`REQ-000015`、`REQ-000016`、`REQ-000018`、`REQ-000022`、`REQ-000023`、`REQ-000025`、`REQ-000034` |
-| 外部情報を送受信する | 外部へ渡す情報の所有者 | 外部利用の候補が生じる | 許可範囲だけを送り、同じタスクへ出所付き結果を戻す | `REQ-000017`、`REQ-000024`、`REQ-000027` |
-| 標準を変更・検証・公開する | CRDD作成者・保守者 | 課題または変更を受け取る | 意図、利用側、検証、根拠、公開状態を閉じる | `REQ-000001`、`REQ-000019`、`REQ-000026`、`REQ-000030`、`REQ-000031`、`REQ-000032`、`REQ-000033`、`REQ-000035` |
-| 公式入口と素材を扱う | 閲覧者、CRDD作成者・保守者 | 公式らしい入口を選ぶ、または素材を収載する | 識別と保証を混同せず入口を選び、権利・原本・派生関係を確認して素材を使える | `REQ-000035` |
+| リポジトリで日常作業を進める | 開発者 | 対象リポジトリで仕事を始める | 横断機能を強制されず、入口が変わっても同じ正本と判断を使い、必要時だけ共有Serverへ進める | `REQ-000052`、`REQ-000051`、`REQ-000033`、`REQ-000014`、`REQ-000051`、`REQ-000055` |
+| プロジェクトの現在地を判断する | プロジェクト運営者／PM | プロジェクト全体を確認する必要がある | 状態、期限、欠測、競合、根拠、判断待ちを理解し、Topic／Meetingや作業差分へ進める | `REQ-000048`、`REQ-000029`、`REQ-000056`、`REQ-000053`、`REQ-000058`、`REQ-000053`、`REQ-000055` |
+| 複数プロジェクトを比較する | 経営・管理層 | 複数プロジェクトの一覧上の注意対象を見つける | 許可範囲と網羅範囲を失わず、プロジェクトの根拠へ戻れる | `REQ-000054` |
+| 対話と構築を往復する | 依頼者、対話AI、コーディングAI | 合意した仕事を構築へ渡す | 会話全文を転記せず、同じタスクへ判断と結果が戻る | `REQ-000045`、`REQ-000049`、`REQ-000001` |
+| リモートで情報と結果へ戻る | リモート利用者、共有Serverの管理者 | 別Hostからプロジェクトへ接続する、またはログイン状態を確認する | 現在許可されたリポジトリだけを使い、応答喪失後も同じ依頼へ戻り、管理不能時はHostから通常管理へ再入場できる | `REQ-000057`、`REQ-000049` |
+| 実行基盤を導入・更新・回復する | 実行環境の導入・運用者 | 配布物を利用または停止後に再開する | 信頼要素、現在状態、残存、再試行、回復を取り違えない | `REQ-000050`、`REQ-000045`、`REQ-000044`、`REQ-000033` |
+| 外部情報を送受信する | 外部へ渡す情報の所有者 | 外部利用の候補が生じる | 許可範囲だけを送り、同じタスクへ出所付き結果を戻す | `REQ-000049`、`REQ-000040`、`REQ-000041` |
+| 標準を変更・検証・公開する | CRDD作成者・保守者 | 課題または変更を受け取る | 意図、利用側、検証、根拠、公開状態を閉じる | `REQ-000035`、`REQ-000022`、`REQ-000028`、`REQ-000046`、`REQ-000046`、`REQ-000026`、`REQ-000009`、`REQ-000021` |
 
 ### リポジトリで日常作業を進める
 
@@ -51,14 +50,6 @@
 対象リポジトリを開く → 利用可能な正本・ツールを確認 → 作業・判断 → そのリポジトリで完了
                                       │
                                       └─ 横断情報が本当に必要 → 共有Serverへ移る
-```
-
-### 公式入口と素材を扱う
-
-```text
-公式らしい入口を発見 → 識別表示と保証根拠を分けて確認 → 誤認なく入口を選ぶ
-
-素材を収載・再利用   → 出所＋権利＋原本＋派生関係を確認 → 許可用途だけで使う
 ```
 
 ### プロジェクトの現在地を判断する
@@ -117,41 +108,38 @@
 
 | UX成果 | 利用のきっかけ | 得られる結果 | 個別分析 |
 |---|---|---|---|
-| [UX-000001](Definitions/UX-000001/ux_definition.md) | 成果物をレビューへ渡す前 | 人が意味と判断へ集中できる | [REQ-000001](Analysis/REQ-000001/ux_analysis.md) |
-| [UX-000002](Definitions/UX-000002/ux_definition.md) | 複数AIへ仕事を委ねる時 | 実行前に誰へ何をどこまで任せるかを理解し、暗黙の範囲拡張なく仕事を委ねられる | [REQ-000002](Analysis/REQ-000002/ux_analysis.md)、[REQ-000003](Analysis/REQ-000003/ux_analysis.md) |
-| [UX-000003](Definitions/UX-000003/ux_definition.md) | 委任した仕事の応答を待つ時 | 内部ログを読まず、実行中・待機・停止と現在必要な判断を理解できる | [REQ-000002](Analysis/REQ-000002/ux_analysis.md)、[REQ-000003](Analysis/REQ-000003/ux_analysis.md) |
-| [UX-000004](Definitions/UX-000004/ux_definition.md) | 失敗・取消・切断後に仕事を続ける時 | 失敗後に状態確認、再試行、回復および清掃を取り違えず、外部作用（Effect）の二重実行を避けて次の行動を選べる | [REQ-000002](Analysis/REQ-000002/ux_analysis.md)、[REQ-000021](Analysis/REQ-000021/ux_analysis.md)、[REQ-000024](Analysis/REQ-000024/ux_analysis.md) |
-| [UX-000005](Definitions/UX-000005/ux_definition.md) | プロジェクトの成果をまとめて任せる時 | 内部タスクを追わず統合済みの完成を判断できる | [REQ-000003](Analysis/REQ-000003/ux_analysis.md) |
-| [UX-000006](Definitions/UX-000006/ux_definition.md) | 実行結果を振り返る時 | 推測と事実を混ぜず改善候補を判断できる | [REQ-000004](Analysis/REQ-000004/ux_analysis.md) |
-| [UX-000007](Definitions/UX-000007/ux_definition.md) | 責務・契約・接続部または実行環境の構成を変更する時 | 責務・契約・接続部の変更後も、維持・変更・廃止された能力を理解し、取り残しのない結果を安全に利用・公開できる | [REQ-000005](Analysis/REQ-000005/ux_analysis.md)、[REQ-000019](Analysis/REQ-000019/ux_analysis.md)、[REQ-000023](Analysis/REQ-000023/ux_analysis.md) |
-| [UX-000008](Definitions/UX-000008/ux_definition.md) | AI実行環境の導入または利用が止まった時 | AI実行環境の認証・起動・取消・結果取得・回復のどこに違いがあり、故障時に何が利用可能かを理解できる | [REQ-000023](Analysis/REQ-000023/ux_analysis.md) |
-| [UX-000009](Definitions/UX-000009/ux_definition.md) | プロジェクト状況を確認する時 | 物理構成を意識せずプロジェクトの現在地を理解し、期限・欠測・制限・競合・未反映と情報源へ戻れる | [REQ-000007](Analysis/REQ-000007/ux_analysis.md)、[REQ-000020](Analysis/REQ-000020/ux_analysis.md)、[REQ-000037](Analysis/REQ-000037/ux_analysis.md)、[REQ-000038](Analysis/REQ-000038/ux_analysis.md) |
-| [UX-000010](Definitions/UX-000010/ux_definition.md) | リポジトリで作業を始める時 | 横断機能、Commit済み状態または特定の履歴実装を前提にせず、現在リポジトリで日常作業を開始・継続できる | [REQ-000008](Analysis/REQ-000008/ux_analysis.md)、[REQ-000036](Analysis/REQ-000036/ux_analysis.md) |
-| [UX-000011](Definitions/UX-000011/ux_definition.md) | 参照または操作対象を選ぶ時 | 論理プロジェクトを一つに見ながら、参照・実行・回復の対象リポジトリと基点フォルダを取り違えずに選べる | [REQ-000009](Analysis/REQ-000009/ux_analysis.md)、[REQ-000020](Analysis/REQ-000020/ux_analysis.md)、[REQ-000024](Analysis/REQ-000024/ux_analysis.md) |
-| [UX-000012](Definitions/UX-000012/ux_definition.md) | 接続方式またはProject理解の入口を選ぶ時 | 入口を変えても同じ入力・権限・状態・結果・Project Contextで仕事を続けられる | [REQ-000006](Analysis/REQ-000006/ux_analysis.md)、[REQ-000010](Analysis/REQ-000010/ux_analysis.md)、[REQ-000028](Analysis/REQ-000028/ux_analysis.md)、[REQ-000038](Analysis/REQ-000038/ux_analysis.md) |
-| [UX-000013](Definitions/UX-000013/ux_definition.md) | リモート接続を開始・再接続する時 | 場所が変わっても開示範囲を理解して安全に使える | [REQ-000011](Analysis/REQ-000011/ux_analysis.md) |
-| [UX-000014](Definitions/UX-000014/ux_definition.md) | Meeting後に決定・Topic・Actionを整理する時 | 会話と採用判断を混同せず仕事を継続できる | [REQ-000012](Analysis/REQ-000012/ux_analysis.md) |
-| [UX-000015](Definitions/UX-000015/ux_definition.md) | 複数プロジェクトの一覧の優先度を判断する時 | 重要差分から必要なプロジェクトだけを掘り下げられる | [REQ-000013](Analysis/REQ-000013/ux_analysis.md) |
-| [UX-000016](Definitions/UX-000016/ux_definition.md) | ツールで処理を始める時 | 現在リポジトリと目的に対応する標準ツールを見つけ、利用可能性・外部作用の権限・開発実行・公式実行を区別して選べる | [REQ-000014](Analysis/REQ-000014/ux_analysis.md)、[REQ-000034](Analysis/REQ-000034/ux_analysis.md) |
-| [UX-000017](Definitions/UX-000017/ux_definition.md) | 実行時データを作成または清掃する時 | 保存場所の内部構造を推測せず、保持すべき状態と一時物を区別して安全に作業を継続・終了できる | [REQ-000015](Analysis/REQ-000015/ux_analysis.md)、[REQ-000022](Analysis/REQ-000022/ux_analysis.md) |
-| [UX-000018](Definitions/UX-000018/ux_definition.md) | 利用モデルやAI提供元条件を変更する時 | 新モデルへ追随してもコード改修を繰り返さずに済む | [REQ-000016](Analysis/REQ-000016/ux_analysis.md) |
-| [UX-000019](Definitions/UX-000019/ux_definition.md) | 別Agentやツールへ仕事を渡す時、または結果を受け取る時 | 必要最小限の情報を出所・現行性・許可付きで渡し、相関・完全性付きの結果を同じタスクへ戻せる | [REQ-000017](Analysis/REQ-000017/ux_analysis.md)、[REQ-000024](Analysis/REQ-000024/ux_analysis.md)、[REQ-000027](Analysis/REQ-000027/ux_analysis.md) |
-| [UX-000020](Definitions/UX-000020/ux_definition.md) | 実行基盤を導入または更新する時 | 準拠、改ざん有無、配布者、公式表示および実行許可を区別し、自分の環境の方針で公式版・派生版・組織版を選べる | [REQ-000018](Analysis/REQ-000018/ux_analysis.md)、[REQ-000025](Analysis/REQ-000025/ux_analysis.md) |
-| [UX-000021](Definitions/UX-000021/ux_definition.md) | 応答喪失後に再接続する時 | 応答喪失後に新規実行せず、現在の利用権限で同じ依頼の状態・結果・回復義務へ戻れる | [REQ-000021](Analysis/REQ-000021/ux_analysis.md)、[REQ-000024](Analysis/REQ-000024/ux_analysis.md) |
-| [UX-000022](Definitions/UX-000022/ux_definition.md) | 失敗後または保守時に残存を見つけた時 | 必要な根拠を残し不要物を安全に片付けられる | [REQ-000022](Analysis/REQ-000022/ux_analysis.md) |
-| [UX-000023](Definitions/UX-000023/ux_definition.md) | 複数指摘を是正する時 | 小出しの指摘と局所PatchのLoopを減らせる | [REQ-000026](Analysis/REQ-000026/ux_analysis.md) |
-| [UX-000024](Definitions/UX-000024/ux_definition.md) | 外部AI・検索・公開Communication・管理対象依存を利用する時 | 不要情報を漏らさず人間判断を保って外部連携できる | [REQ-000027](Analysis/REQ-000027/ux_analysis.md) |
-| [UX-000025](Definitions/UX-000025/ux_definition.md) | 過去判断を再利用または更新する時 | 判断理由を追跡しつつ古い前提を現在値にしない | [REQ-000029](Analysis/REQ-000029/ux_analysis.md) |
-| [UX-000026](Definitions/UX-000026/ux_definition.md) | 変更の検証計画を作る時 | 最終E2E前に外部境界の問題を局所化できる | [REQ-000030](Analysis/REQ-000030/ux_analysis.md) |
-| [UX-000027](Definitions/UX-000027/ux_definition.md) | 工程成果物を初めて読む時 | 情報量を失わず短時間で意味と次の行動を理解できる | [REQ-000031](Analysis/REQ-000031/ux_analysis.md) |
-| [UX-000028](Definitions/UX-000028/ux_definition.md) | 工程の入口・出口で成果物を渡す時 | 後工程で意図を再発明せず漏れを発見できる | [REQ-000032](Analysis/REQ-000032/ux_analysis.md) |
-| [UX-000029](Definitions/UX-000029/ux_definition.md) | 変更の現在地や根拠を調べる時 | 変更理由と全影響パスを重複なく確認できる | [REQ-000033](Analysis/REQ-000033/ux_analysis.md) |
-| [UX-000030](Definitions/UX-000030/ux_definition.md) | ブランド素材を追加または利用する時 | 公式識別へ安心して収載・派生利用できる | [REQ-000035](Analysis/REQ-000035/ux_analysis.md) |
-| [UX-000031](Definitions/UX-000031/ux_definition.md) | 公式らしい入口や視覚素材を見つけた時 | 見た目だけを信頼根拠にせず適切な入口を選べる | [REQ-000035](Analysis/REQ-000035/ux_analysis.md) |
-| [UX-000032](Definitions/UX-000032/ux_definition.md) | AIまたはToolの観測可能な実行段階が確定し、事実を後から比較できる形で残す時 | 記録の成否と不明状態を見分け、重複記録や別実行の上書きを起こさず次の処置を選べる | [REQ-000004](Analysis/REQ-000004/ux_analysis.md) |
-| [UX-000033](Definitions/UX-000033/ux_definition.md) | 論点や会議記録を扱う時、誤登録を見つけた時 | 入口を変えても同じ記録を扱い、正当な履歴を残して誤登録だけを安全に除ける | [REQ-000039](Analysis/REQ-000039/ux_analysis.md) |
-| [UX-000034](Definitions/UX-000034/ux_definition.md) | Projectの状況から次の仕事を選び、変更を確認・共有する時 | Projectの意味と作業差分を結び、状況理解から通常Pushまで一続きで進める | [REQ-000040](Analysis/REQ-000040/ux_analysis.md) |
-| [UX-000035](Definitions/UX-000035/ux_definition.md) | 初回利用、招待、共有アクセスの日常管理、管理者のログイン不能 | Hostの初回設定 → Workbenchで通常ログイン → 管理セッションを開始して招待を発行 → 招待された本人がログインして引受。既存管理者のログイン不能は、Hostで同じ管理者の紐付けを直して戻る。MCPの許可、Gitホスト連携は通常ログインとは別に選ぶ。 | [REQ-000041](Analysis/REQ-000041/ux_analysis.md) |
+| [UX-000001](Definitions/UX-000001/ux_definition.md) | 成果物をレビューへ渡す前 | 人が意味と判断へ集中できる | [REQ-000035](Analysis/REQ-000035/ux_analysis.md) |
+| [UX-000002](Definitions/UX-000002/ux_definition.md) | 複数AIへ仕事を委ねる時 | 実行前に誰へ何をどこまで任せるかを理解し、暗黙の範囲拡張なく仕事を委ねられる | [REQ-000045](Analysis/REQ-000045/ux_analysis.md)、[REQ-000048](Analysis/REQ-000048/ux_analysis.md) |
+| [UX-000003](Definitions/UX-000003/ux_definition.md) | 委任した仕事の応答を待つ時 | 内部ログを読まず、実行中・待機・停止と現在必要な判断を理解できる | [REQ-000045](Analysis/REQ-000045/ux_analysis.md)、[REQ-000048](Analysis/REQ-000048/ux_analysis.md) |
+| [UX-000004](Definitions/UX-000004/ux_definition.md) | 失敗・取消・切断後に仕事を続ける時 | 失敗後に状態確認、再試行、回復および清掃を取り違えず、外部作用（Effect）の二重実行を避けて次の行動を選べる | [REQ-000045](Analysis/REQ-000045/ux_analysis.md)、[REQ-000049](Analysis/REQ-000049/ux_analysis.md) |
+| [UX-000005](Definitions/UX-000005/ux_definition.md) | プロジェクトの成果をまとめて任せる時 | 内部タスクを追わず統合済みの完成を判断できる | [REQ-000048](Analysis/REQ-000048/ux_analysis.md) |
+| [UX-000006](Definitions/UX-000006/ux_definition.md) | 実行結果を振り返る時 | 推測と事実を混ぜず改善候補を判断できる | [REQ-000050](Analysis/REQ-000050/ux_analysis.md) |
+| [UX-000008](Definitions/UX-000008/ux_definition.md) | AI実行環境の導入または利用が止まった時 | AI実行環境の認証・起動・取消・結果取得・回復のどこに違いがあり、故障時に何が利用可能かを理解できる | [REQ-000044](Analysis/REQ-000044/ux_analysis.md) |
+| [UX-000009](Definitions/UX-000009/ux_definition.md) | プロジェクト状況を確認する時 | 物理構成を意識せずプロジェクトの現在地を理解し、期限・欠測・制限・競合・未反映と情報源へ戻れる | [REQ-000029](Analysis/REQ-000029/ux_analysis.md)、[REQ-000056](Analysis/REQ-000056/ux_analysis.md)、[REQ-000058](Analysis/REQ-000058/ux_analysis.md) |
+| [UX-000010](Definitions/UX-000010/ux_definition.md) | リポジトリで作業を始める時 | 横断機能、Commit済み状態または特定の履歴実装を前提にせず、現在リポジトリで日常作業を開始・継続できる | [REQ-000051](Analysis/REQ-000051/ux_analysis.md) |
+| [UX-000011](Definitions/UX-000011/ux_definition.md) | 参照または操作対象を選ぶ時 | 論理プロジェクトを一つに見ながら、参照・実行・回復の対象リポジトリと基点フォルダを取り違えずに選べる | [REQ-000056](Analysis/REQ-000056/ux_analysis.md)、[REQ-000049](Analysis/REQ-000049/ux_analysis.md) |
+| [UX-000012](Definitions/UX-000012/ux_definition.md) | 接続方式またはProject理解の入口を選ぶ時 | 入口を変えても同じ入力・権限・状態・結果・Project Contextで仕事を続けられる | [REQ-000052](Analysis/REQ-000052/ux_analysis.md)、[REQ-000014](Analysis/REQ-000014/ux_analysis.md)、[REQ-000029](Analysis/REQ-000029/ux_analysis.md) |
+| [UX-000013](Definitions/UX-000013/ux_definition.md) | リモート接続を開始・再接続する時 | 場所が変わっても開示範囲を理解して安全に使える | [REQ-000057](Analysis/REQ-000057/ux_analysis.md) |
+| [UX-000014](Definitions/UX-000014/ux_definition.md) | Meeting後に決定・Topic・Actionを整理する時 | 会話と採用判断を混同せず仕事を継続できる | [REQ-000053](Analysis/REQ-000053/ux_analysis.md) |
+| [UX-000015](Definitions/UX-000015/ux_definition.md) | 複数プロジェクトの一覧の優先度を判断する時 | 重要差分から必要なプロジェクトだけを掘り下げられる | [REQ-000054](Analysis/REQ-000054/ux_analysis.md) |
+| [UX-000016](Definitions/UX-000016/ux_definition.md) | ツールで処理を始める時 | 現在リポジトリと目的に対応する標準ツールを見つけ、利用可能性・外部作用の権限・開発実行・公式実行を区別して選べる | [REQ-000033](Analysis/REQ-000033/ux_analysis.md) |
+| [UX-000017](Definitions/UX-000017/ux_definition.md) | 実行時データを作成または清掃する時 | 保存場所の内部構造を推測せず、保持すべき状態と一時物を区別して安全に作業を継続・終了できる | [REQ-000045](Analysis/REQ-000045/ux_analysis.md) |
+| [UX-000018](Definitions/UX-000018/ux_definition.md) | 利用モデルやAI提供元条件を変更する時 | 新モデルへ追随してもコード改修を繰り返さずに済む | [REQ-000044](Analysis/REQ-000044/ux_analysis.md) |
+| [UX-000019](Definitions/UX-000019/ux_definition.md) | 別Agentやツールへ仕事を渡す時、または結果を受け取る時 | 必要最小限の情報を出所・現行性・許可付きで渡し、相関・完全性付きの結果を同じタスクへ戻せる | [REQ-000049](Analysis/REQ-000049/ux_analysis.md)、[REQ-000040](Analysis/REQ-000040/ux_analysis.md) |
+| [UX-000021](Definitions/UX-000021/ux_definition.md) | 応答喪失後に再接続する時 | 応答喪失後に新規実行せず、現在の利用権限で同じ依頼の状態・結果・回復義務へ戻れる | [REQ-000049](Analysis/REQ-000049/ux_analysis.md) |
+| [UX-000022](Definitions/UX-000022/ux_definition.md) | 失敗後または保守時に残存を見つけた時 | 必要な根拠を残し不要物を安全に片付けられる | [REQ-000045](Analysis/REQ-000045/ux_analysis.md) |
+| [UX-000023](Definitions/UX-000023/ux_definition.md) | 複数指摘を是正する時 | 小出しの指摘と局所PatchのLoopを減らせる | [REQ-000028](Analysis/REQ-000028/ux_analysis.md) |
+| [UX-000024](Definitions/UX-000024/ux_definition.md) | 外部AI・検索・公開Communication・管理対象依存を利用する時 | 不要情報を漏らさず人間判断を保って外部連携できる | [REQ-000040](Analysis/REQ-000040/ux_analysis.md)、[REQ-000041](Analysis/REQ-000041/ux_analysis.md) |
+| [UX-000025](Definitions/UX-000025/ux_definition.md) | 過去判断を再利用または更新する時 | 判断理由を追跡しつつ古い前提を現在値にしない | [REQ-000001](Analysis/REQ-000001/ux_analysis.md) |
+| [UX-000026](Definitions/UX-000026/ux_definition.md) | 変更の検証計画を作る時 | 最終E2E前に外部境界の問題を局所化できる | [REQ-000046](Analysis/REQ-000046/ux_analysis.md) |
+| [UX-000027](Definitions/UX-000027/ux_definition.md) | 工程成果物を初めて読む時 | 情報量を失わず短時間で意味と次の行動を理解できる | [REQ-000026](Analysis/REQ-000026/ux_analysis.md) |
+| [UX-000028](Definitions/UX-000028/ux_definition.md) | 工程の入口・出口で成果物を渡す時 | 後工程で意図を再発明せず漏れを発見できる | [REQ-000009](Analysis/REQ-000009/ux_analysis.md) |
+| [UX-000029](Definitions/UX-000029/ux_definition.md) | 変更の現在地や根拠を調べる時 | 変更理由と全影響パスを重複なく確認できる | [REQ-000021](Analysis/REQ-000021/ux_analysis.md) |
+| [UX-000032](Definitions/UX-000032/ux_definition.md) | AIまたはToolの観測可能な実行段階が確定し、事実を後から比較できる形で残す時 | 記録の成否と不明状態を見分け、重複記録や別実行の上書きを起こさず次の処置を選べる | [REQ-000050](Analysis/REQ-000050/ux_analysis.md) |
+| [UX-000033](Definitions/UX-000033/ux_definition.md) | 論点や会議記録を扱う時、誤登録を見つけた時 | 入口を変えても同じ記録を扱い、正当な履歴を残して誤登録だけを安全に除ける | [REQ-000053](Analysis/REQ-000053/ux_analysis.md) |
+| [UX-000034](Definitions/UX-000034/ux_definition.md) | Projectの状況から次の仕事を選び、変更を確認・共有する時 | Projectの意味と作業差分を結び、状況理解から通常Pushまで一続きで進める | [REQ-000055](Analysis/REQ-000055/ux_analysis.md) |
+| [UX-000035](Definitions/UX-000035/ux_definition.md) | 初回利用、招待、共有アクセスの日常管理、管理者のログイン不能 | Hostの初回設定 → Workbenchで通常ログイン → 管理セッションを開始して招待を発行 → 招待された本人がログインして引受。既存管理者のログイン不能は、Hostで同じ管理者の紐付けを直して戻る。MCPの許可、Gitホスト連携は通常ログインとは別に選ぶ。 | [REQ-000057](Analysis/REQ-000057/ux_analysis.md) |
+| [UX-000036](Definitions/UX-000036/ux_definition.md) | AIが作業の完了を報告する時 | 報告を確かめ直さずに、次へ進むか判断できる | [REQ-000022](Analysis/REQ-000022/ux_analysis.md) |
 
 ## 4. 体験をまたぐ分岐
 

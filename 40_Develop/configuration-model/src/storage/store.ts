@@ -119,7 +119,7 @@ function configurationStoreDirectory(
  * file-snapshotで使用するStable File Identityの値契約を定義する。
  *
  * @responsibility Stable File IdentityのProperty、Identity、状態制約を型境界として所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000011
  * @shape StableFileIdentityが表すProperty、識別子およびRelationを型として固定する。
  * @invariant StableFileIdentityで宣言した値と責務の対応を維持する。
  * @boundary N/A: StableFileIdentityの宣言は外部境界を開かない。
@@ -140,7 +140,7 @@ export type StableFileIdentity = Readonly<{
  * identityを決定する。
  *
  * @responsibility identityの導出に必要な入力、判定規則、返却結果の境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000011
  * @input metadata: fs.BigIntStats
  * @returns identityの計算結果を返す。
  * @precondition 「metadata: fs.BigIntStats」がidentityの入力契約を満たす。
@@ -178,7 +178,7 @@ function identity(metadata: fs.BigIntStats) {
 /**
  * Windowsの符号付き64bit File IDを同じ実体の符号なし表現に揃える。
  * @responsibility Readerと保存Writerの同一性比較で同じ表現規則を使う。
- * @trace ARCH-000014
+ * @trace ARCH-000011
  * @input ino: OSから観測したFile ID。
  * @returns Windowsの有効な負の64bit表現だけを正規化する。
  * @precondition 呼出し側がFile Identity全体の妥当性を検査する。
@@ -203,7 +203,7 @@ function normalizeFileId(ino: bigint): bigint {
  * Stable File Identityが同一かを判定する。
  *
  * @responsibility Stable File Identityの同一性Propertyと一致／不一致境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000011
  * @input left: StableFileIdentity、right: StableFileIdentity
  * @returns sameStableFileIdentityの計算結果を返す。
  * @precondition 「left: StableFileIdentity、right: StableFileIdentity」がsameStableFileIdentityの入力契約を満たす。
@@ -234,7 +234,7 @@ export function sameStableFileIdentity(
  * Stable File Snapshotを読み取る。
  *
  * @responsibility Stable File Snapshotの読取り元と読取不能時の結果境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000011
  * @input file: string
  * @returns readStableFileSnapshotの計算結果を返す。
  * @precondition 「file: string」がreadStableFileSnapshotの入力契約を満たす。

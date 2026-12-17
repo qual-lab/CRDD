@@ -1,6 +1,6 @@
 # ロードマップ（Roadmap）
 
-決定権限: `00_CRDD/21_Discovery.md` 節 6, `01_Discovery` と `99_Roadmap`
+決定権限: `00_CRDD/20_Roadmap.md` 節 6, `01_Discovery` と `99_Roadmap`
 
 本書はプロジェクト固有の未完了作業の登録簿（Open Work Registry）の主要表示であり、CRDD規範の正本ではない。登録対象と登録義務、項目契約、決定権限、判断状態と対応状態、主要 / 詳細、着手、完了、整理は上記正本に従う。
 

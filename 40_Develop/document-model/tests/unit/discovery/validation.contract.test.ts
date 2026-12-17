@@ -23,7 +23,7 @@ import {
 } from "../../../src/index.ts";
 
 /**
- * 採用要求と実在定義の集合差を完成比較へ接続する。
+ * 台帳の要求と実在定義の集合差を完成比較へ接続する。
  * @responsibility 不足・余分・同数差替え・空集合と入力非変更を確認する。
  * @trace RCM-UT-002
  * @precondition 取得済み台帳と独立した観測集合を用意する。
@@ -33,7 +33,7 @@ import {
  * @cleanup N/A: 同期値検査のみ。
  * @boundary RCM-UT-002=N/A: 外部I/Oなし。
  */
-test("Discovery採用要求の被覆は不足・余分・同数差替えと空集合を区別する", () => {
+test("Discovery台帳の要求の被覆は不足・余分・同数差替えと空集合を区別する", () => {
   const base = parseDiscoveryIndex({
     path: "discovery.md",
     content: "",
@@ -46,7 +46,14 @@ test("Discovery採用要求の被覆は不足・余分・同数差替えと空�
     [["REQ-000001"], ["REQ-000002"], true],
     [["REQ-000001"], ["REQ-000001", "REQ-000002"], true],
   ] as const) {
-    const index = { ...base, adoptedRequirementIds: new Set<string>(expected) };
+    const index = {
+      ...base,
+      entries: expected.map((identity) => ({
+        identity,
+        adopted: true,
+        source: { text: identity, location: { path: "discovery.md", line: 1 } },
+      })),
+    };
     const observed = new Set<string>(actual);
     assert.deepEqual(
       inspectDiscoveryCoverage(index, observed),
@@ -62,9 +69,46 @@ test("Discovery採用要求の被覆は不足・余分・同数差替えと空�
           ]
         : [],
     );
-    assert.deepEqual([...index.adoptedRequirementIds], expected);
+    assert.deepEqual(
+      index.entries.map((entry) => entry.identity),
+      expected,
+    );
     assert.deepEqual([...observed], actual);
   }
+});
+
+/**
+ * 棄却の行も要求定義の被覆に数え、採用集合からは外す。
+ * @responsibility 台帳の全行と要求定義の照合と、下流へ渡す採用集合を区別する。
+ * @trace RCM-UT-002
+ * @precondition 採用と棄却の行を持つ合成台帳を用意する。
+ * @stimulus 台帳を解析し、要求定義の集合と照合する。
+ * @observation 採用集合と被覆のIssueを取得する。
+ * @oracle 棄却の要求定義があっても不一致にせず、採用集合は採用の行だけである。
+ * @cleanup N/A: 同期値検査のみ。
+ * @boundary RCM-UT-002=N/A: 外部I/Oなし。
+ */
+test("Discovery台帳の棄却の行は被覆に数え採用集合から外す", () => {
+  const index = parseDiscoveryIndex({
+    path: "discovery.md",
+    content: [
+      "| 要求ID | タイトル | 状態 | 探索ID |",
+      "|---|---|---|---|",
+      "| [REQ-000001](Definitions/REQ-000001/requirement.md) | A | 採用 | EXP |",
+      "| [REQ-000002](Definitions/REQ-000002/requirement.md) | B | 棄却 | EXP |",
+    ].join("\n"),
+  }).result;
+  assert.deepEqual([...index.adoptedRequirementIds], ["REQ-000001"]);
+  assert.deepEqual(
+    inspectDiscoveryCoverage(index, new Set(["REQ-000001", "REQ-000002"])),
+    [],
+  );
+  assert.deepEqual(
+    inspectDiscoveryCoverage(index, new Set(["REQ-000001"])).map(
+      (issue) => issue.reason,
+    ),
+    ["definition-coverage-mismatch"],
+  );
 });
 
 /**
@@ -130,7 +174,7 @@ test("Discovery完成Parseはひな型の範囲と通常文書の診断順を区
     );
   }
   const content =
-    "<!--\n## Checklist\n-->\n| `REQ-000001` | 要求採用 |\n| `REQ-000001` | 要求採用 |";
+    "<!--\n## Checklist\n-->\n| `REQ-000001` | 採用 |\n| `REQ-000001` | 採用 |";
   const index = parseDiscoveryIndex({ path: "index.md", content });
   assert.equal(index.status, "partial");
   assert.deepEqual(
@@ -205,7 +249,7 @@ function definitionFixture(): string {
     "## 要求",
     "## 対象と利用状況",
     "## 解く問題と望ましい変化",
-    "## 採用理由と比較",
+    "## 採用理由",
     "## 成立条件",
     "## 制約",
     "## 検証意図",
@@ -419,10 +463,10 @@ test("Discovery分析は構造とChecklistを独立に検査する", () => {
 });
 
 /**
- * 入口の採用要求行だけからID集合を得る。
- * @responsibility 生本文・厳密な行頭と処置文字列・最初のID・重複の初出順を維持する。
+ * 台帳の状態が「採用」の要求行だけからID集合を得る。
+ * @responsibility 生本文・厳密な行頭と状態のセル・最初のID・重複の初出順を維持する。
  * @trace RCM-UT-002
- * @precondition 正常行と字下げ・空白違い・別処置・非表示行を用意する。
+ * @precondition 正常行と字下げ・空白違い・棄却・旧値・非表示行を用意する。
  * @stimulus 採用要求のIDを解析する。
  * @observation ID集合と空集合を取得する。
  * @oracle 非表示行も現行どおり認識し、不正行は追加せず初出順にSet化する。
@@ -430,20 +474,21 @@ test("Discovery分析は構造とChecklistを独立に検査する", () => {
  * @boundary RCM-UT-002=N/A: 同期解析。
  */
 test("Discovery採用要求解析は生本文の行条件と初出順を維持する", () => {
-  const row = "| `REQ-000002` | REQ-000099 | 要求採用 |";
+  const row = "| `REQ-000002` | REQ-000099 | 採用 |";
   const content = [
     row,
     row,
     "<!--",
-    "| [REQ-000001](./requirement.md) | 要求採用 |",
+    "| [REQ-000001](./requirement.md) | 採用 |",
     "-->",
     "```text",
-    "| `REQ-000003` | 要求採用 |",
+    "| `REQ-000003` | 採用 |",
     "```",
-    " | `REQ-000004` | 要求採用 |",
-    "| `REQ-000005` |要求採用|",
-    "| `REQ-000006` | 保留 |",
-    "REQ-000007 | 要求採用 |",
+    " | `REQ-000004` | 採用 |",
+    "| `REQ-000005` |採用|",
+    "| `REQ-000006` | 棄却 |",
+    "REQ-000007 | 採用 |",
+    "| `REQ-000008` | 要求採用 |",
   ].join("\n");
   assert.deepEqual(
     [

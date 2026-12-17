@@ -83,7 +83,7 @@ Workbenchは人間による管理、MCPは許可された操作、Hostは初回�
 
 ## 関係
 
-- 元の要求分析: [REQ-000041](../../Analysis/REQ-000041/ux_analysis.md)
+- 元の要求分析: [REQ-000057](../../Analysis/REQ-000057/ux_analysis.md)
 - 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Experience_Map.md)、[サービス提供の流れ](../../04_Service_Blueprint.md)、[体験品質として守ること](../../05_Quality_Expectations.md)
 
 ## 一度の提示と最初の接続で完了する体験

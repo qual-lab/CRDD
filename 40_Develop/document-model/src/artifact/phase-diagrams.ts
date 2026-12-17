@@ -60,7 +60,7 @@ export type DiagramDispositionParseResult = ParseResult<DiagramDisposition> & {
  * 取得済み基本図表を工程側の期待条件と照合する。
  * @responsibility raw・節／行境界・後勝ちと既存Issueの構築だけを所有する。
  * @trace ARCH-000008
- * @input source: 原文と相対Path。expectedDiagrams: 工程側の期待図名。initialMissingItems: 工程固有の先行不足理由。
+ * @input source: 原文と相対Path。expectedDiagrams: 工程側の期待図名。
  * @returns 内容モデルと、既存順序の不足項目を持つIssue。
  * @precondition 対象Path・工程・適用条件は利用側が選択している。
  * @postcondition 入力・期待列を変更せず、新しいFile観測を行わない。
@@ -74,7 +74,6 @@ export type DiagramDispositionParseResult = ParseResult<DiagramDisposition> & {
 export function parseDiagramDisposition(
   source: ArtifactSource,
   expectedDiagrams: readonly string[],
-  initialMissingItems: readonly string[] = [],
 ): DiagramDispositionParseResult {
   const expectedHeaders = [
     "基本図",
@@ -105,7 +104,7 @@ export function parseDiagramDisposition(
   const relativePath = captured.path;
   const content = captured.content;
   const diagrams = [...expectedDiagrams];
-  const missingItems = [...initialMissingItems];
+  const missingItems: string[] = [];
   let section: DocumentText | null = null;
   let header: DocumentTableRow | null = null;
   const entries: PhaseDiagramEntry[] = [];

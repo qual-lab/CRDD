@@ -11,7 +11,7 @@ Area Key: `configuration-trust`
 - Areaの目的: Workspace、Tool、AIモデル、Runtime Dataおよび信頼要素を、Authorityと利用範囲を分けて選択・確認できるようにする。
 - 主な利用者: CRDDを使って作業、確認または判断する人
 - 保持する利用者成果: Workspace、Tool、AIモデル、Runtime Dataおよび信頼要素を、Authorityと利用範囲を分けて選択・確認できるようにする。
-- 対象UI Definition: [UI-000008](../../../Definitions/UI-000008/ui_definition.md)、[UI-000010](../../../Definitions/UI-000010/ui_definition.md)、[UI-000011](../../../Definitions/UI-000011/ui_definition.md)、[UI-000013](../../../Definitions/UI-000013/ui_definition.md)
+- 対象UI Definition: [UI-000008](../../../Definitions/UI-000008/ui_definition.md)、[UI-000010](../../../Definitions/UI-000010/ui_definition.md)、[UI-000011](../../../Definitions/UI-000011/ui_definition.md)
 - 対象外: 実装技術、独自の正本、画面固有の業務規則
 
 ## 2. 情報構造と優先順位
@@ -37,7 +37,6 @@ Area Key: `configuration-trust`
 | [SCR-000008](SCR-000008/screen.md) | 自身と利用範囲、最小ユーザー・Role権限・資格管理と鍵交換を扱う | 初回Host設定・接続・通常管理・Host回復が必要な時。 | 確定結果または状態別の元Identity再観測／別明示交換／既存Hostから次行動を選べる | PRT-000008 | 鍵提示方式の対応を更新・限定再レビュー済み（鍵提示方式伝播差分、全重大度0）（旧Passは履歴） |
 | [SCR-000010](SCR-000010/screen.md) | UI-000010の利用者成果を一つの作業単位で扱う | 対象Contextを選んだ時 | 次の安全な行動を選べる | PRT-000010 | Canonical |
 | [SCR-000011](SCR-000011/screen.md) | UI-000011の利用者成果を一つの作業単位で扱う | 対象Contextを選んだ時 | 次の安全な行動を選べる | PRT-000011 | Canonical |
-| [SCR-000013](SCR-000013/screen.md) | UI-000013の利用者成果を一つの作業単位で扱う | 対象Contextを選んだ時 | 次の安全な行動を選べる | PRT-000013 | Canonical |
 
 ```text
 対象を選ぶ → 状態と根拠を確認 → 次の行動を選ぶ → 所有正本またはBehaviorへ渡す

@@ -58,7 +58,6 @@
 | [UX-000004](Definitions/UX-000004/ux_definition.md) | 停止後に戻る | 失敗・取消・切断後に仕事を続ける時 |
 | [UX-000005](Definitions/UX-000005/ux_definition.md) | 依頼・確認する | プロジェクトの成果をまとめて任せる時 |
 | [UX-000006](Definitions/UX-000006/ux_definition.md) | 結果を受け取る | 実行結果を振り返る時 |
-| [UX-000007](Definitions/UX-000007/ux_definition.md) | 候補を反映する | 責務・契約・接続部または実行環境の構成を変更する時 |
 | [UX-000008](Definitions/UX-000008/ux_definition.md) | 停止後に戻る | AI実行環境の導入または利用が止まった時 |
 | [UX-000009](Definitions/UX-000009/ux_definition.md) | 結果を受け取る | プロジェクト状況を確認する時 |
 | [UX-000010](Definitions/UX-000010/ux_definition.md) | 情報を選ぶ | リポジトリで作業を始める時 |
@@ -71,7 +70,6 @@
 | [UX-000017](Definitions/UX-000017/ux_definition.md) | 停止後に戻る | 実行時データを作成または清掃する時 |
 | [UX-000018](Definitions/UX-000018/ux_definition.md) | 候補を反映する | 利用モデルやAI提供元条件を変更する時 |
 | [UX-000019](Definitions/UX-000019/ux_definition.md) | 結果を受け取る | 別Agentやツールへ仕事を渡す時、または結果を受け取る時 |
-| [UX-000020](Definitions/UX-000020/ux_definition.md) | 情報を選ぶ | 実行基盤を導入または更新する時 |
 | [UX-000021](Definitions/UX-000021/ux_definition.md) | 停止後に戻る | 応答喪失後に再接続する時 |
 | [UX-000022](Definitions/UX-000022/ux_definition.md) | 停止後に戻る | 失敗後または保守時に残存を見つけた時 |
 | [UX-000023](Definitions/UX-000023/ux_definition.md) | 候補を反映する | 複数指摘を是正する時 |
@@ -81,12 +79,11 @@
 | [UX-000027](Definitions/UX-000027/ux_definition.md) | 情報を選ぶ | 工程成果物を初めて読む時 |
 | [UX-000028](Definitions/UX-000028/ux_definition.md) | 結果を受け取る | 工程の入口・出口で成果物を渡す時 |
 | [UX-000029](Definitions/UX-000029/ux_definition.md) | 情報を選ぶ | 変更の現在地や根拠を調べる時 |
-| [UX-000030](Definitions/UX-000030/ux_definition.md) | 情報を選ぶ | ブランド素材を追加または利用する時 |
-| [UX-000031](Definitions/UX-000031/ux_definition.md) | 情報を選ぶ | 公式らしい入口や視覚素材を見つけた時 |
 | [UX-000032](Definitions/UX-000032/ux_definition.md) | 実行・待機する | AIまたはToolの観測可能な実行段階が確定し、事実を後から比較できる形で残す時 |
 | [UX-000033](Definitions/UX-000033/ux_definition.md) | 候補を反映する | 論点や会議記録を維持し、終了・訂正・誤登録削除を判断する時 |
 | [UX-000034](Definitions/UX-000034/ux_definition.md) | 情報を選ぶ／候補を反映する | Projectの意味から次の仕事と作業差分を確認し、共有対象を決める時 |
 | [UX-000035](Definitions/UX-000035/ux_definition.md) | 管理を維持する／停止後に回復する | Host操作者が初回設定または再紐付けを明示し、システムが本人と対象を確認する。管理担当者はWorkbenchで招待と設定を扱い、利用者本人は招待引受とログインを行う。MCPでは許可された操作だけを提供する。登録解除は対応公開範囲も外し、本体は保持する。 |
+| [UX-000036](Definitions/UX-000036/ux_definition.md) | 結果を受け取る | AIが作業の完了を報告する時 |
 
 ## 4. AI同士の引き渡し
 

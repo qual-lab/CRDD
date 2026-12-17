@@ -1917,7 +1917,7 @@ CROSの保存先入力選択を既存Host初期化から共用し、通常Launch
 
 ### AM保存保証の採用 — 2026-10-12
 
-基準Commitは`7ef32ef8`。Qual-Labは通常保存・読戻し確認までを採用し、電源断直前の更新喪失により失効済み鍵・交換前の鍵・縮小前のRole／Exposure／Repository範囲が再受理され得るリスクを受容した。気付かれなければ明示処置まで続き得る。未実測の可能性であり、物理電源断以外の突然停止は未評価。保証の正本は[REQ-000041](../../../01_Discovery/Definitions/REQ-000041/requirement.md#保存保証の範囲--2026-10-12)とする。
+基準Commitは`7ef32ef8`。Qual-Labは通常保存・読戻し確認までを採用し、電源断直前の更新喪失により失効済み鍵・交換前の鍵・縮小前のRole／Exposure／Repository範囲が再受理され得るリスクを受容した。気付かれなければ明示処置まで続き得る。未実測の可能性であり、物理電源断以外の突然停止は未評価。保証の正本は[旧参照][REQ-000041](../../../01_Discovery/Definitions/REQ-000041/requirement.md#保存保証の範囲--2026-10-12)とする。
 
 変更分類は人間が採用した保証範囲・リスク受容の直接伝播。REQ、AM詳細01・02、QA-000007、本計画、PROJECT_CONTEXTの6文書に限定する。着手前の読取り専用契約確認は着手可。通常失効・認可・破損拒否・Process喪失・改訂競合を弱めず、新回復機構・耐久性の追加基盤・電源断試験は作らない。Source、実Store、秘密値、旧Evidenceは不変更。Schema・保護・容量・初回Root・鍵段階・本番接続の実装Gateは維持する。
 
@@ -3629,7 +3629,7 @@ MCP要求のCredential認証は存続し、Access Managementが現在userId／Ro
 
 #### 業務管理と管理者資格・鍵の分担 — 2026-10-11
 
-Qual-Labは、managerを業務上のアクセスを決める信頼された管理担当者とし、administratorを鍵と管理者資格の管理担当者とする分担を採用した。正式な操作別担当Roleは[REQ-000041](../../../01_Discovery/Definitions/REQ-000041/requirement.md#要求)が所有する。manager自身の内容範囲も明示設定で変更可能とする一方、管理者資格の付与・解除・変更と鍵3操作はadministrator専用である。登録だけで公開せず、登録解除はProduct Dataを削除しない。Role設定による固定境界の迂回は許可しない。
+Qual-Labは、managerを業務上のアクセスを決める信頼された管理担当者とし、administratorを鍵と管理者資格の管理担当者とする分担を採用した。正式な操作別担当Roleは[旧参照][REQ-000041](../../../01_Discovery/Definitions/REQ-000041/requirement.md#要求)が所有する。manager自身の内容範囲も明示設定で変更可能とする一方、管理者資格の付与・解除・変更と鍵3操作はadministrator専用である。登録だけで公開せず、登録解除はProduct Dataを削除しない。Role設定による固定境界の迂回は許可しない。
 
 変更分類は人間が採用した権限分担の要求への反映。基準Commitは`d6fc1844`。今回の編集対象はREQ-000041・本計画・PROJECT_CONTEXTの3文書だけとし、下流への伝播完了や実装成立を主張しない。着手前の読み取り専用契約確認は着手可・追加判断不要。表の全操作、manager自身の明示変更、administratorの降格拒否、登録と公開の分離を代表例として照合する。標準規則・Source・設定・秘密Store・旧Evidence・既存Host交換2操作・MCP鍵非公開は変更しない。ユーザー削除、委任Framework、承認Workflowは追加しない。
 

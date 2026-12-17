@@ -114,7 +114,7 @@ Projectの現在地から次の仕事を選び、Owner情報と作業差分を�
 
 ## 関係
 
-- 元の要求分析: [REQ-000040](../../Analysis/REQ-000040/ux_analysis.md)
+- 元の要求分析: [REQ-000055](../../Analysis/REQ-000055/ux_analysis.md)
 - 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Experience_Map.md)、[サービス提供の流れ](../../04_Service_Blueprint.md)、[体験品質として守ること](../../05_Quality_Expectations.md)
 
 ## Checklist

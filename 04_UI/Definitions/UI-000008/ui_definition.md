@@ -29,7 +29,7 @@ UI ID: `UI-000008`
 
 ## 管理操作の固定分担
 
-管理操作の割当ては[共有利用の要求](../../../01_Discovery/Definitions/REQ-000041/requirement.md#要求)に従う。developerには管理書込みを提示しない。managerとadministratorには現在許可された管理操作だけを提示し、managerにはadministratorの表示名・ロールの変更を提示しない。共有AI選定の内容と操作画面は[UI-000010](../UI-000010/ui_definition.md)が所有する。
+管理操作の割当ては[共有利用の要求](../../../01_Discovery/Definitions/REQ-000057/requirement.md#要求)に従う。developerには管理書込みを提示しない。managerとadministratorには現在許可された管理操作だけを提示し、managerにはadministratorの表示名・ロールの変更を提示しない。共有AI選定の内容と操作画面は[UI-000010](../UI-000010/ui_definition.md)が所有する。
 
 ## 表示面と情報の優先順位
 

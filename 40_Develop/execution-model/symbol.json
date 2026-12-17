@@ -555,8 +555,7 @@
       "path": "src/store/value.ts",
       "archIds": [
         "ARCH-000004",
-        "ARCH-000008",
-        "ARCH-000014"
+        "ARCH-000008"
       ]
     },
     {
@@ -564,8 +563,7 @@
       "kind": "file",
       "path": "src/store/value.ts",
       "archIds": [
-        "ARCH-000008",
-        "ARCH-000014"
+        "ARCH-000008"
       ]
     },
     {
@@ -770,7 +768,7 @@
       "kind": "file",
       "path": "src/disclosure/secret.ts",
       "archIds": [
-        "ARCH-000014"
+        "ARCH-000015"
       ]
     },
     {
@@ -778,10 +776,10 @@
       "kind": "test-suite",
       "path": "tests/unit/disclosure/secret-material-policy.contract.test.ts",
       "qaIds": [
-        "QA-000010"
+        "QA-000006"
       ],
       "localTestIds": [
-        "AIT-UT-005"
+        "ERB-UT-044"
       ],
       "verifies": [
         "execution-model.source.src.disclosure.secret"

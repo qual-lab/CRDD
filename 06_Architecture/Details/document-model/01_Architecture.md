@@ -134,7 +134,7 @@ Topic／Meetingの一覧では、保存領域から読み取った一つのMarkd
 
 | 工程 | モデルが保持する明示内容 | 主な既存入力 |
 |---|---|---|
-| Discovery | 課題・要求、対象と利用状況、望ましい変化、採用根拠、成立条件、失敗・制約・対象外、未確認と引渡し | 探索分析、REQ定義、入口台帳 |
+| Discovery | 課題・要求、対象と利用状況、望ましい変化、採用根拠、成立条件、失敗・制約・対象外、引渡し | 探索分析、REQ定義、入口台帳 |
 | UX | 利用者成果、利用者・状況・目的、成立条件、重要場面・失敗・品質期待、必要情報、責任境界、検証意図、引渡し | UX分析・定義、Journeyと投影文書 |
 | IA | 情報の意味・Identity・Object・Relation、状態・可視性・時間、優先度・まとまり・責任、失敗・制約と検証意図 | IA分析・定義、登録表 |
 | UI | 利用者成果、UX／IAの正式入力と統合根拠、表示面・操作・Feedback・状態表示・アクセシビリティ、SPEC参照、未確認・検証意図 | UI分析・定義・Detail・登録表 |
@@ -274,7 +274,7 @@ UI Detailの期待定義集合は取得済みUiIndexから、SPECの登録集合
 
 UXの登録数は取得済みUxIndexの原文と分析の期待Identityから、旧文字列一致式で導出する。構造化リンク数やPath正規化へ置き換えない。UXとJourneyの閉包はUxAnalysisModel列とUxExperienceMapから導出し、Checkerの関係Set組立てを要求しない。Experience Map欠測はnullで受け、比較内で従来の空関係へ対応するが、読取り例外を欠測へ変換しない。正式入力の参照解決・境界確認と、実在ID集合は引き続きCheckerの観測責務とする。
 
-UX分析・定義の被覆は既存inspectUxConsistencyのux_analysis_coverage／ux_definition_coverageが所有する。UX分析へは上位がDiscovery採用REQの期待集合を搬送し、UXはDiscovery型を参照しない。Discovery自身の採用要求対実在定義はinspectDiscoveryCoverageがDiscoveryIndexと観測ID集合を受ける完成比較として所有する。単体Parseに外部観測を混ぜず、Semanticや汎用Validatorの分岐へ押し込まない。三比較とも旧件数差と期待側包含、空集合の受理、元の診断Pathを維持する。追加RootはDiscoveryの一関数だけで、新しい公開型は追加しない。
+UX分析・定義の被覆は既存inspectUxConsistencyのux_analysis_coverage／ux_definition_coverageが所有する。UX分析へは上位がDiscovery採用REQの期待集合を搬送し、UXはDiscovery型を参照しない。Discovery自身の台帳の全要求行（採用と棄却）対実在定義はinspectDiscoveryCoverageがDiscoveryIndexと観測ID集合を受ける完成比較として所有する。下流へ渡す採用集合は状態が「採用」の行だけである。単体Parseに外部観測を混ぜず、Semanticや汎用Validatorの分岐へ押し込まない。三比較とも旧件数差と期待側包含、空集合の受理、元の診断Pathを維持する。追加RootはDiscoveryの一関数だけで、新しい公開型は追加しない。
 
 Architecture内の八比較は既存architecture/relations.tsのinspectArchitectureConsistencyが所有し、閉じたArchitectureConsistencyRequestを受け付ける。分析・定義・詳細のReady、登録・Component・関係・領域閉包、横断文書と詳細Map、分析入力の比較を行う。Semanticの旧八caseと局所Helperは撤去し、転送しない。件数比較とDirectory Identity比較は別条件のままとし、取得済み集合からRepository全体の実在を保証しない。モデル宣言への参照はimport typeで、validation.tsへの実行時逆依存を作らない。
 
@@ -314,7 +314,7 @@ Checkerは1回目の原文readと2回目のChecklist readを維持し、後者�
 | 工程 | モデルが保持する明示内容 | 維持する検査断面 |
 |---|---|---|
 | Discovery分析 | きっかけ、問題、仮説、選択、学び、採用要求の記載、引渡し、補足、Checklist | raw種別・期待ID、可視で評価済みChecklist。自由文の採用判断を生成しない |
-| Discovery定義 | 要求、対象、変化、採用根拠、成立条件、リスク・対象外、未確認、検証意図、引渡し、関係、全探索参照 | raw必須文言・Placeholder、最初のEXP参照の表示ID／Path ID、構造不正後も続けるChecklist |
+| Discovery定義 | 要求、対象、変化、採用根拠、成立条件、リスク・対象外、検証意図、引渡し、関係、全探索参照 | raw必須文言・Placeholder、最初のEXP参照の表示ID／Path ID、構造不正後も続けるChecklist |
 | UX分析 | 一次分析、利用者・成果、変化、統合、重要体験、引渡し、Checklist、REQ–UX／Journey関係 | raw文言・図・表、処置語彙・Same比較・責任表・Blueprint処置。台帳Link出現数との比較はSemantic |
 | UX定義 | 利用者成果、変化、成立条件、体験・品質期待、境界、未確認、検証意図、引渡し、関係、raw状態宣言 | 状態宣言の出現数、Canonical／Superseded、旧Handoffの正確な集合、診断順 |
 | IA分析 | UX入力、情報候補、状態・可視性・責任、実装参考、処置、引渡し、補足、Checklist、Object／Identityと対応列 | 可視本文のexact一意節、旧表文法と対応規則、不正でも抽出可能なObjectと関係 |
@@ -326,7 +326,7 @@ Checkerは1回目の原文readと2回目のChecklist readを維持し、後者�
 
 | 入口・Owner | 保持内容・既存の評価断面 |
 |---|---|
-| parseDiscoveryIndex | raw登録行のID・採用記載・出典・重複、採用ID集合。採用は旧行頭・採用セルincludes条件の記載観測であり、新しい採否判断ではない |
+| parseDiscoveryIndex | raw登録行のID・採用記載・出典・重複、採用ID集合。採用は行頭のREQ形式と状態「採用」のセルのincludes条件の記載観測であり、新しい採否判断ではない |
 | parseUxIndex | raw登録行・出典・重複、UX IDと二列目のREQ関係。集合は出現行から導出し、本文を繰り返し解析しない |
 | parseUxExperienceMap | rawのJourney行・外側の空Cellを含む列・REQ参照・出典と関係集合。最低7Cell・REQ列5という専用文法を維持する |
 | UX四横断文書のprojection | 文書別Parseが固定対象節・原文・表・ID全出現と集合を保持し、inspectUxConsistencyのux_projectionが被覆を比較する。見出しは旧indexOfであり、exact H2へ強めない |
@@ -377,7 +377,7 @@ Discoveryの公開入口はparseDiscoveryIndex／parseDiscoveryAnalysis／parseD
 
 各Parseは原文・Artifact・全表・内容・Checklist条件と失敗理由をresultへ、局所診断をissuesへ返す。modeは明示的なtemplate／evaluatedで、既定はevaluated。通常の分析／定義はraw構造→可視Checklistの順、ひな型は従来のChecklist条件だけを検査し、通常用のID・種別・Placeholder拒否を追加しない。分析／定義のraw Checklist節を可視断面で上書きしない。台帳はraw行頭・採用セルsubstring・最初のID・Set初出順を保持し、Checklist不備でも採用集合や内容を失わない。期待列は受付ごとに独立し、構造成立を採用・品質Pass・認可へ変換しない。
 
-CheckerはRootとTemplateの局所Issueを同じ位置で既存診断へ変換する。後段の採用REQ取得は別readを維持し、モデル値だけを使ってChecklist Issueを二重配送しない。基本図経路も台帳モデルのdiagramContractだけを使い、別のChecklist Issueを追加配送しない。Root読取り前のearly return、Template不存在時skip、実際のread・診断順とUXの観測経路は変更しない。公開部分Parser・期待列取得API・新しい観測や保存は設けない。
+CheckerはRootとTemplateの局所Issueを同じ位置で既存診断へ変換する。後段の採用REQ取得は別readを維持し、モデル値だけを使ってChecklist Issueを二重配送しない。Discoveryは基本図経路の対象外であり、台帳モデルはdiagramContractを持たない。Root読取り前のearly return、Template不存在時skip、実際のread・診断順とUXの観測経路は変更しない。公開部分Parser・期待列取得API・新しい観測や保存は設けない。
 
 ### UX・IAの文書別完成Parse
 
@@ -422,9 +422,9 @@ Qualityの状態対・Ready時の文書集合・分析／定義の目標・Local
 
 Checkerは正常入力での元のlstat、read、Ready分岐、診断順と表示を維持する。QualityのCoverage欠測時は欠落エラーを残して独立検査を続行し、欠測情報に依存する比較方向だけを保留する。局所Issueが追加された完成Parseを相関取得や既存Checklist専用の位置で使っても、無関係な診断を新しく配送しない。登録表の局所重複と外部被覆も旧一件診断として元位置で扱う。図の断面はdiagramContractだけを使い、品質Passや許可を推定しない。
 
-基本図の表構文はArtifact内部のparseDiagramDispositionが所有し、工程名・固定Path・期待図名・Discovery固有条件を持たない。期待図名はDiscovery／UX／IA／Qualityの文書受付、UI／SPECのRoot Index、Architectureの横断Indexがそれぞれ一か所で所有する。Discoveryの人間理解三条件もDiscovery内で判定する。内容モデルのdiagramContractは原文・全表・選択節・Header・採用前の全行・後勝ちMap・不足項目とIssueを保持する。Checkerは七つの観測Path、順序・存在確認・fallback・元のreadを所有し、diagramContract.issuesだけを従来表示へ接続する。Root Indexの既存status／issuesへ基本図Issueを混ぜず、基本図観測へ台帳Issueも追加しない。
+基本図の表構文はArtifact内部のparseDiagramDispositionが所有し、工程名・固定Path・期待図名・Discovery固有条件を持たない。期待図名はUX／IA／Qualityの文書受付、UI／SPECのRoot Index、Architectureの横断Indexがそれぞれ一か所で所有する。Discoveryは基本図処置と人間理解の三条件の検査を持たない。内容モデルのdiagramContractは原文・全表・選択節・Header・採用前の全行・後勝ちMap・不足項目とIssueを保持する。Checkerは六つの観測Path、順序・存在確認・fallback・元のreadを所有し、diagramContract.issuesだけを従来表示へ接続する。Root Indexの既存status／issuesへ基本図Issueを混ぜず、基本図観測へ台帳Issueも追加しない。
 
-raw、先頭節からEOF、Header直後の一行飛ばし、非Pipe行での停止、空名の非採用、重複後勝ち、不足理由順は維持する。適用されないDocument種別・方式のdiagramContract=nullは適合を意味しない。UI／SPEC／Architectureは既存Root Parserを使い、架空のChecklist index種別や追加APIを作らない。旧parsePhaseDiagramTemplates／phaseDiagramTemplatePathsのRoot公開とPathによる自動Profile選択は撤去した。観測対象外を新しい工程や適合へ補完しない。
+raw、先頭節からEOF、Header直後の一行飛ばし、非Pipe行での停止、空名の非採用、重複後勝ち、不足理由順は維持する。適用されないDocument種別・方式のdiagramContract=null、およびdiagramContractを持たないDiscoveryは適合を意味しない。UI／SPEC／Architectureは既存Root Parserを使い、架空のChecklist index種別や追加APIを作らない。旧parsePhaseDiagramTemplates／phaseDiagramTemplatePathsのRoot公開とPathによる自動Profile選択は撤去した。観測対象外を新しい工程や適合へ補完しない。
 
 Checklist定義の共通Catalogは廃止した。全47種類はDiscovery 3・UX 7・IA 6・UI 9・SPEC 7・Architecture 6・Quality 9として各工程が非公開で所有する。旧「UI／SPEC共用」の三種類も実体とConsumerで分類し、UI側引渡しはUI、対応レビューとDetail対応はSPECが所有する。工程間Import・定義の複製・期待列取得APIを設けない。旧Factory・Source・Root公開とSymbolの旧参照は撤去し、全47種類の項目・順序・派生列・受付間の独立性は維持する。基本図の工程別条件も各Root内容モデルへ接続し、共通構文と工程Owner・観測側を分離した。
 

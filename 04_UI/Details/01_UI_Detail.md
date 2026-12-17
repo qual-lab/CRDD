@@ -3,7 +3,7 @@
 最終更新日: 2026-12-15
 
 成果物種別: UI Detail統合投影
-状態: Canonical（20 UI Definitionから20 SCR／PRTへの現在の設計対応を全数確認済み。Architecture／Quality／Source・実画面・全体Readyの成立を意味しない）
+状態: Canonical（17 UI Definitionから17 SCR／PRTへの現在の設計対応を全数確認済み。Architecture／Quality／Source・実画面・全体Readyの成立を意味しない）
 維持責任者: Qual-Lab
 
 ## 1. 目的と移行境界
@@ -11,20 +11,20 @@
 v0.21.0でCanonical化した20件のUI Definitionを、新しいUI Detail契約へ全件移行した現在状態を示す。既存実装、Workbench WIPまたは画面案を入力にせず、UI Definitionの利用者成果、情報、操作、状態およびFeedbackから導出した。
 
 ```text
-20 UI Definition
+17 UI Definition
       ↓ 全件処置
 4 UI Area Design Guide
       ↓
-20 SCR + 20 PRT + Interaction
+17 SCR + 17 PRT + Interaction
       ↓
-30 BHVとの32 Detail Relation
+27 BHVとの29 Detail Relation
       ↓
 Architecture／Quality
 ```
 
-登録解除・鍵の受け渡し未確認の判断を既存SCR-000008／PRT-000008とBHV-000012へ限定再伝播中である。対象件数は増やさず、未変更31 Relationと旧全数処置・Workbench Pilot Gateは更新前固定版の記録として保持する。最新Definition対応は限定レビュー済みだが、今回のDetail・横断投影は旧固定版の限定Passは当時の履歴。今回の鍵提示方式は候補伝播・限定再レビュー済み（鍵提示方式伝播差分、全重大度0）である。Architecture／Quality／Source・実画面・実E2Eは未追従・未成立。
+登録解除・鍵の受け渡し未確認の判断を既存SCR-000008／PRT-000008とBHV-000012へ限定再伝播中である。対象件数は増やさず、未変更28 Relationと旧全数処置・Workbench Pilot Gateは更新前固定版の記録として保持する。最新Definition対応は限定レビュー済みだが、今回のDetail・横断投影は旧固定版の限定Passは当時の履歴。今回の鍵提示方式は候補伝播・限定再レビュー済み（鍵提示方式伝播差分、全重大度0）である。Architecture／Quality／Source・実画面・実E2Eは未追従・未成立。
 
-初回Host設定は既存SCR-000008／PRT-000008／BHV-000012の別操作へ具体化する。件数・未変更31 Relation・旧Gateは不変。最新UI-000008／SPEC-000012の初期化4状態・元試行と個別結果・通常回復との分離を詳細と対応投影で扱う。旧初回設定の限定伝播は当時の独立再レビュー済み・残指摘0で、Architecture／Quality／Source・実画面・実E2Eは未成立。
+初回Host設定は既存SCR-000008／PRT-000008／BHV-000012の別操作へ具体化する。件数・未変更28 Relation・旧Gateは不変。最新UI-000008／SPEC-000012の初期化4状態・元試行と個別結果・通常回復との分離を詳細と対応投影で扱う。旧初回設定の限定伝播は当時の独立再レビュー済み・残指摘0で、Architecture／Quality／Source・実画面・実E2Eは未成立。
 
 ## 2. UI Definitionの処置
 
@@ -42,16 +42,13 @@ Architecture／Quality
 | `UI-000010` | Tool・AIモデル構成の選択 | Applicable／Covered | [configuration-trust](Areas/configuration-trust/area.md) | [SCR-000010／PRT-000010](Areas/configuration-trust/SCR-000010/screen.md) | Canonical Definitionから導出 |
 | `UI-000011` | 実行時データの保持・清掃 | Applicable／Covered | [configuration-trust](Areas/configuration-trust/area.md) | [SCR-000011／PRT-000011](Areas/configuration-trust/SCR-000011/screen.md) | Canonical Definitionから導出 |
 | `UI-000012` | Agent間の情報引継ぎと再接続 | Applicable／Covered | [operation](Areas/operation/area.md) | [SCR-000012／PRT-000012](Areas/operation/SCR-000012/screen.md) | Canonical Definitionから導出 |
-| `UI-000013` | 導入判断の根拠と公式識別 | Applicable／Covered | [configuration-trust](Areas/configuration-trust/area.md) | [SCR-000013／PRT-000013](Areas/configuration-trust/SCR-000013/screen.md) | Canonical Definitionから導出 |
-| `UI-000014` | 成立済み能力と利用側の確認 | Applicable／Covered | [governance](Areas/governance/area.md) | [SCR-000014／PRT-000014](Areas/governance/SCR-000014/screen.md) | Canonical Definitionから導出 |
 | `UI-000015` | 監査・変更・試験・品質の追跡 | Applicable／Covered | [governance](Areas/governance/area.md) | [SCR-000015／PRT-000015](Areas/governance/SCR-000015/screen.md) | Canonical Definitionから導出 |
 | `UI-000016` | 外部送信の許可・持帰り・採否 | Applicable／Covered | [operation](Areas/operation/area.md) | [SCR-000016／PRT-000016](Areas/operation/SCR-000016/screen.md) | Canonical Definitionから導出 |
 | `UI-000017` | 過去情報と現在有効な意図の選択 | Applicable／Covered | [project-context](Areas/project-context/area.md) | [SCR-000017／PRT-000017](Areas/project-context/SCR-000017/screen.md) | Canonical Definitionから導出 |
 | `UI-000018` | 文書の物語・構造・図のNavigation | Applicable／Covered | [project-context](Areas/project-context/area.md) | [SCR-000018／PRT-000018](Areas/project-context/SCR-000018/screen.md) | Canonical Definitionから導出 |
-| `UI-000019` | 公式素材の由来・権利・用途確認 | Applicable／Covered | [project-context](Areas/project-context/area.md) | [SCR-000019／PRT-000019](Areas/project-context/SCR-000019/screen.md) | Canonical Definitionから導出 |
 | `UI-000020` | 実行記録の依頼と結果確認 | Applicable／Covered | [operation](Areas/operation/area.md) | [SCR-000020／PRT-000020](Areas/operation/SCR-000020/screen.md) | Canonical Definitionから導出 |
 
-CMPは全件で理由付き未発行である。20 Logical Screenの意味順序は共通だが、Product固有の複数実画面で同じ外観・Interaction構造が反復することをまだ確認していないため、Reusable Componentへ昇格しない。
+CMPは全件で理由付き未発行である。17 Logical Screenの意味順序は共通だが、Product固有の複数実画面で同じ外観・Interaction構造が反復することをまだ確認していないため、Reusable Componentへ昇格しない。
 
 ## 3. UI AreaとScreen Inventory
 
@@ -69,13 +66,10 @@ CMPは全件で理由付き未発行である。20 Logical Screenの意味順序
 | [SCR-000010](Areas/configuration-trust/SCR-000010/screen.md) | Tool・AIモデル構成の選択 | configuration-trust | [UI-000010](../Definitions/UI-000010/ui_definition.md) | PRT-000010 | Canonical |
 | [SCR-000011](Areas/configuration-trust/SCR-000011/screen.md) | 実行時データの保持・清掃 | configuration-trust | [UI-000011](../Definitions/UI-000011/ui_definition.md) | PRT-000011 | Canonical |
 | [SCR-000012](Areas/operation/SCR-000012/screen.md) | Agent間の情報引継ぎと再接続 | operation | [UI-000012](../Definitions/UI-000012/ui_definition.md) | PRT-000012 | Canonical |
-| [SCR-000013](Areas/configuration-trust/SCR-000013/screen.md) | 導入判断の根拠と公式識別 | configuration-trust | [UI-000013](../Definitions/UI-000013/ui_definition.md) | PRT-000013 | Canonical |
-| [SCR-000014](Areas/governance/SCR-000014/screen.md) | 成立済み能力と利用側の確認 | governance | [UI-000014](../Definitions/UI-000014/ui_definition.md) | PRT-000014 | Canonical |
 | [SCR-000015](Areas/governance/SCR-000015/screen.md) | 監査・変更・試験・品質の追跡 | governance | [UI-000015](../Definitions/UI-000015/ui_definition.md) | PRT-000015 | Canonical |
 | [SCR-000016](Areas/operation/SCR-000016/screen.md) | 外部送信の許可・持帰り・採否 | operation | [UI-000016](../Definitions/UI-000016/ui_definition.md) | PRT-000016 | Canonical |
 | [SCR-000017](Areas/project-context/SCR-000017/screen.md) | 過去情報と現在有効な意図の選択 | project-context | [UI-000017](../Definitions/UI-000017/ui_definition.md) | PRT-000017 | Canonical |
 | [SCR-000018](Areas/project-context/SCR-000018/screen.md) | 文書の物語・構造・図のNavigation | project-context | [UI-000018](../Definitions/UI-000018/ui_definition.md) | PRT-000018 | Canonical |
-| [SCR-000019](Areas/project-context/SCR-000019/screen.md) | 公式素材の由来・権利・用途確認 | project-context | [UI-000019](../Definitions/UI-000019/ui_definition.md) | PRT-000019 | Canonical |
 | [SCR-000020](Areas/operation/SCR-000020/screen.md) | 実行記録の依頼と結果確認 | operation | [UI-000020](../Definitions/UI-000020/ui_definition.md) | PRT-000020 | Canonical |
 
 ```text
@@ -91,13 +85,13 @@ AreaごとのComposition、Interaction、状態、Accessibilityおよび避け�
 
 | 項目 | 判定 | 内容／参照 |
 |---|---|---|
-| Screen Inventory | Completed | 20 SCRを全件登録 |
+| Screen Inventory | Completed | 17 SCRを全件登録 |
 | Screen／Operation Flow | Completed | 各Area Design GuideとScreenで固定 |
 | Hero Screen | N/A | v0.21はCLI、MCP、文書を含む異種Surfaceであり代表GUIを持たない |
 | Visual Direction比較 | N/A | Product固有GUIのArt Directionはv0.22固有設計で行う |
 | Human Direction Decision | N/A | v0.21の非視覚Surface共通契約には不要 |
 | Visual Baseline | Completed | [v0.21 UI Visual Baseline](Visual/visual_baseline.md) |
-| Secondary Screen展開 | Completed | 全20 SCRで意味順序とAccessibilityを確認 |
+| Secondary Screen展開 | Completed | 全17 SCRで意味順序とAccessibilityを確認 |
 | Pattern発見 | Completed | 状態・根拠・次行動の意味Patternを確認 |
 | CMP昇格判断 | N/A | 実画面の反復根拠がないため未発行 |
 
@@ -117,7 +111,7 @@ G1〜G5は通過した。Workbench固有のPattern候補とVisual Baselineを[Se
 
 ## 5. UI／SPEC Detail対応
 
-[UI／SPEC Detail対応](../../05_SPEC/Details/02_UI_SPEC_Detail_Correspondence.md)に32 Relationを維持する。SCR-000008↔BHV-000012の旧初回設定対応は当時の限定Pass。今回の鍵提示方式対応は限定再レビュー済み（鍵提示方式伝播差分、全重大度0）。他の31 Relationは変更せず、更新前の全件評価を現在版全体のPassへ読み替えない。
+[UI／SPEC Detail対応](../../05_SPEC/Details/02_UI_SPEC_Detail_Correspondence.md)に29 Relationを維持する。SCR-000008↔BHV-000012の旧初回設定対応は当時の限定Pass。今回の鍵提示方式対応は限定再レビュー済み（鍵提示方式伝播差分、全重大度0）。他の28 Relationは変更せず、更新前の全件評価を現在版全体のPassへ読み替えない。
 
 ## 6. Architecture／Qualityへの引き渡し
 
@@ -141,13 +135,13 @@ G1〜G5は通過した。Workbench固有のPattern候補とVisual Baselineを[Se
 
 ## 鍵提示方式の現在伝播 — 2026-10-12
 
-鍵提示方式の現在差分は既存SCR-000008／PRT-000008だけへ候補伝播した。通常Workbench一度提示と観測外の本人引渡し、初回Host一度提示と同鍵接続確認を分け、追加受領ボタンを設けない。今回の1 Relationは限定再レビュー済み（鍵提示方式伝播差分、全重大度0）。他31 Relation・旧Gate・Hashは履歴とし、[Screen正本](Areas/configuration-trust/SCR-000008/screen.md)の今回契約から全体Readyを推定しない。
+鍵提示方式の現在差分は既存SCR-000008／PRT-000008だけへ候補伝播した。通常Workbench一度提示と観測外の本人引渡し、初回Host一度提示と同鍵接続確認を分け、追加受領ボタンを設けない。今回の1 Relationは限定再レビュー済み（鍵提示方式伝播差分、全重大度0）。他28 Relation・旧Gate・Hashは履歴とし、[Screen正本](Areas/configuration-trust/SCR-000008/screen.md)の今回契約から全体Readyを推定しない。
 
 ## Checklist
 
 - [x] v0.21のUI Definition 20件を全数処置した
 - [x] 全UI DefinitionからUI Area、SCR、PRTおよびInteractionへ逆引きできる
-- [x] 20 SCRと20 PRTを全件登録した
+- [x] 17 SCRと17 PRTを全件登録した
 - [x] 全InteractionをBHVへ接続した
 - [x] Product Visual Baselineの適用または理由付きN/Aを処置した
 - [x] CMPを反復根拠なしに発行していない

@@ -27,8 +27,8 @@
 | Project Operation | Project・節目・Portfolio・Source Coverageを確認し、Task根拠と受入条件からObjective／Milestoneを受入・差戻し・判断待ちにする | `UI-000004`、`UI-000006`、`UI-000008` |
 | Observation | 実行事実の記録・取得、故障境界、現在保証を診断する | `UI-000005`、`UI-000015`、`UI-000020` |
 | Context Work | Meeting、Topic、外部持帰り、現在有効な意図を処置する | `UI-000009`、`UI-000016`、`UI-000017` |
-| Configuration | Tool、AIモデル、Runtime信頼、実行時データを管理する | `UI-000010`、`UI-000011`、`UI-000013` |
-| Documentation | 物語、構造、図、素材の根拠へ進む | `UI-000018`、`UI-000019` |
+| Configuration | Tool、AIモデル、Runtime信頼、実行時データを管理する | `UI-000010`、`UI-000011` |
+| Documentation | 物語、構造、図、素材の根拠へ進む | `UI-000018` |
 
 ## 3. 表示責任のブロック
 

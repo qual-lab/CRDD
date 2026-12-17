@@ -2,7 +2,7 @@
  * docker-cli-trustに属する責務をまとめる。
  *
  * @responsibility DockerCliTrustSnapshotを中心とする実装、型および境界を同じModuleで所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000008
  */
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -21,7 +21,7 @@ type FixedExecutable =
  * docker-cli-trustで使用するDocker Cli Trust Snapshotの値契約を定義する。
  *
  * @responsibility Docker Cli Trust SnapshotのProperty、Identity、状態制約を型境界として所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000008
  * @shape DockerCliTrustSnapshotが表すProperty、識別子およびRelationを型として固定する。
  * @invariant DockerCliTrustSnapshotで宣言した値と責務の対応を維持する。
  * @boundary N/A: DockerCliTrustSnapshotの宣言は外部境界を開かない。
@@ -40,7 +40,7 @@ export type DockerCliTrustSnapshot = Readonly<{
  * filesystem Identityを決定する。
  *
  * @responsibility filesystem Identityの導出に必要な入力、判定規則、返却結果の境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000008
  * @input target: string、expected: "file" | "directory"
  * @returns filesystemIdentityの計算結果を返す。
  * @precondition 「target: string、expected: "file" | "directory"」がfilesystemIdentityの入力契約を満たす。
@@ -74,7 +74,7 @@ function filesystemIdentity(
  * Docker Cli Fileを観測する。
  *
  * @responsibility Docker Cli Fileの観測対象、取得根拠、観測不能結果の境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000008
  * @input N/A: 実行時引数を受け取らない。
  * @returns inspectDockerCliFileの計算結果を返す。
  * @precondition 「N/A: 実行時引数を受け取らない。」がinspectDockerCliFileの入力契約を満たす。
@@ -158,7 +158,7 @@ function hashDockerCliFile(fd: number, bytes: number) {
  * Trusted Docker Cliを観測する。
  *
  * @responsibility Trusted Docker Cliの観測対象、取得根拠、観測不能結果の境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000008
  * @input N/A: 実行時引数を受け取らない。
  * @returns DockerCliTrustSnapshotを返す。
  * @precondition 「N/A: 実行時引数を受け取らない。」がobserveTrustedDockerCliの入力契約を満たす。
@@ -192,7 +192,7 @@ function observeExecutable<E extends FixedExecutable>(executable: E) {
  * Trusted Docker Cli Snapshotを検証する。
  *
  * @responsibility Trusted Docker Cli Snapshotの検証根拠、成立条件、観測不能時の拒否境界を所有する。
- * @trace ARCH-000014
+ * @trace ARCH-000008
  * @input snapshot: DockerCliTrustSnapshot
  * @returns verifyTrustedDockerCliSnapshotの計算結果を返す。
  * @precondition 「snapshot: DockerCliTrustSnapshot」がverifyTrustedDockerCliSnapshotの入力契約を満たす。

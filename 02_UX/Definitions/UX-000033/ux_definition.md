@@ -110,7 +110,7 @@ Topic、Meeting、現在状態、記録時点、参加主体、Source、Relation
 
 ## 関係
 
-- 元の要求分析: [REQ-000039](../../Analysis/REQ-000039/ux_analysis.md)
+- 元の要求分析: [REQ-000053](../../Analysis/REQ-000053/ux_analysis.md)
 - 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Experience_Map.md)、[サービス提供の流れ](../../04_Service_Blueprint.md)、[体験品質として守ること](../../05_Quality_Expectations.md)
 
 ## Checklist

@@ -3,10 +3,10 @@
  *
  * @packageDocumentation
  * @responsibility coordinator:unit:provider-homeが所有する検証責務を実行する。
- * @trace AIT-UT-005
+ * @trace ERB-UT-044
  * @level UT
  * @scope provider、home
- * @boundary AIT-UT-005=N/A: 既存Ownerの局所的な入力・権限・隔離規則を検証し、総合Trustの評価器は扱わない。
+ * @boundary ERB-UT-044=N/A: 既存Ownerの局所的な入力・権限・隔離規則を検証し、総合Trustの評価器は扱わない。
  */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -17,13 +17,13 @@ import { describeProviderHomePolicy } from "../../../src/lifecycle/environment.t
  * 専用Provider Homeはlocal userとProvider単位の固定方針を持つを検証する。
  *
  * @responsibility 専用Provider Homeはlocal userとProvider単位の固定方針を持つの合否判定を所有する。
- * @trace AIT-UT-005
+ * @trace ERB-UT-044
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 専用Provider Homeはlocal userとProvider単位の固定方針を持つの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary AIT-UT-005=Direct Boundary: coordinator Test Source→対象契約
+ * @boundary ERB-UT-044=Direct Boundary: coordinator Test Source→対象契約
  */
 test("専用Provider Homeはlocal userとProvider単位の固定方針を持つ", () => {
   const contract = describeProviderHomePolicy();
@@ -47,13 +47,13 @@ test("専用Provider Homeはlocal userとProvider単位の固定方針を持つ"
  * Home契約は保護・認証・mount Grantの実装済み主張へ昇格しないことを検証する。
  *
  * @responsibility Home契約の実観測と未実装の保証を区別する。
- * @trace AIT-UT-005
+ * @trace ERB-UT-044
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 現行Home契約を取得する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary AIT-UT-005=Direct Boundary: coordinator Test Source→対象契約
+ * @boundary ERB-UT-044=Direct Boundary: coordinator Test Source→対象契約
  */
 test("Home契約は未実装の保護・認証を成立扱いしない", () => {
   const contract = describeProviderHomePolicy();

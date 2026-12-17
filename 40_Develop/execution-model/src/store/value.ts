@@ -1,7 +1,7 @@
 /**
  * 実行モデルが共有する識別子と保存値の検査を所有する。
  * @responsibility 保存可能な素の値を外部の入力・読取り結果から取り出す。
- * @trace ARCH-000004、ARCH-000008、ARCH-000014
+ * @trace ARCH-000004、ARCH-000008
  * @boundary 値だけを検査し、ファイル・ロック・上位の操作を読み込まない。
  */
 import { types } from "node:util";
@@ -77,7 +77,6 @@ export type ArraySnapshot<T> =
  * plain-data-snapshotで使用するPlain Array Snapshotの値契約を定義する。
  *
  * @responsibility Plain Array SnapshotのProperty、Identity、状態制約を型境界として所有する。
- * @trace ARCH-000014
  * @shape PlainArraySnapshotが表すProperty、識別子およびRelationを型として固定する。
  * @invariant PlainArraySnapshotで宣言した値と責務の対応を維持する。
  * @boundary N/A: PlainArraySnapshotの宣言は外部境界を開かない。
@@ -444,7 +443,6 @@ export function isDataDescriptor(
  * Plain Arrayを所有Snapshotへ変換する。
  *
  * @responsibility Plain Arrayの取得範囲、plain-data制約、拒否境界を所有する。
- * @trace ARCH-000014
  * @input value: unknown、maximumLength: number
  * @returns PlainArraySnapshot<T>を返す。
  * @precondition 「value: unknown、maximumLength: number」がsnapshotPlainArrayの入力契約を満たす。

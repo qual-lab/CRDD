@@ -80,7 +80,6 @@ Architecture／Provider／Platform
 | [IA-000002](Definitions/IA-000002/ia_definition.md) | 適用 | 計画中／実行中／判断待ち／受入済み／停止を区別し、PMの管理責任と人間の決定権限者の採否を分ける |
 | [IA-000003](Definitions/IA-000003/ia_definition.md) | 適用 | 未開始／実行中／部分成立／失敗／回復必要／終了確認済みを区別し、Runtime記録責任と人間の回復判断を分ける |
 | [IA-000004](Definitions/IA-000004/ia_definition.md) | 適用 | 観測済み／一部観測／観測不能、評価前／評価済み、候補／採用を区別する |
-| [IA-000005](Definitions/IA-000005/ia_definition.md) | 適用 | 維持済み／一部置換／未対応／根拠不足を区別し、変更担当と能力維持の責任主体を分ける |
 | [IA-000006](Definitions/IA-000006/ia_definition.md) | 適用 | 利用可能／一部利用可能／制限／古い／競合／不明を区別し、正本Ownerと投影生成責任を分ける |
 | [IA-000007](Definitions/IA-000007/ia_definition.md) | 適用 | 手元で完結／横断参照が必要／横断先なし／制限／不明を区別する |
 | [IA-000008](Definitions/IA-000008/ia_definition.md) | 適用 | 未受付／受付済み／作用未発行／作用済み／結果搬送済み／不明を区別する |
@@ -90,11 +89,9 @@ Architecture／Provider／Platform
 | [IA-000012](Definitions/IA-000012/ia_definition.md) | 適用 | 一時／耐久／回復必要／削除可能／清掃済み／不明を区別する |
 | [IA-000013](Definitions/IA-000013/ia_definition.md) | 適用 | 利用可能／利用不能／制限／選択済み／再選定必要／不明を区別する |
 | [IA-000014](Definitions/IA-000014/ia_definition.md) | 適用 | 準備中／引渡し済み／実行中／結果受領／判断待ち／採用／却下を区別する |
-| [IA-000015](Definitions/IA-000015/ia_definition.md) | 適用 | 適合／不適合／未確認、完全／不一致、信頼済み／未信頼／不明を別軸で示す |
 | [IA-000016](Definitions/IA-000016/ia_definition.md) | 適用 | 計画／変更中／レビュー中／是正中／検証済み／公開待ち／公開済みを区別する |
 | [IA-000017](Definitions/IA-000017/ia_definition.md) | 適用 | 未許可／許可済み／送信済み／持帰り候補／採用／却下／不明を区別する |
 | [IA-000018](Definitions/IA-000018/ia_definition.md) | 適用 | Draft／レビュー中／Canonical／置換済みと、図の不足／競合／不明を区別する |
-| [IA-000019](Definitions/IA-000019/ia_definition.md) | 適用 | 確認済み／制限付き／未確認／利用不可を区別する |
 | [IA-000020](Definitions/IA-000020/ia_definition.md) | 適用 | 利用可能／一部利用可能／故障／回復中／観測不能を境界ごとに区別する |
 | [IA-000021](Definitions/IA-000021/ia_definition.md) | 適用 | 現在有効／履歴／置換済み／有効性不明を区別する |
 | [IA-000022](Definitions/IA-000022/ia_definition.md) | 適用 | 未記録／記録中／完成／衝突／回復必要／公開不能／不明を区別する |

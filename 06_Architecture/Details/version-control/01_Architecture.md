@@ -130,7 +130,6 @@ Pull    → 見ていたHEADを照合 → Fetch → 取り込むコミットを�
 |---|---|---|
 | [ARCH-000002](../../Definitions/ARCH-000002/architecture_definition.md) | 契約移行時に旧／新Consumerを検索できるSnapshotと差分Portを提供する。 | Partial |
 | [ARCH-000009](../../Definitions/ARCH-000009/architecture_definition.md) | 起点Pathから正確なRepository Root／worktree種別を検証し、選択差分のStage／Commit／確認済み通常Pushを目的別Portで扱う。 | Covered |
-| [ARCH-000014](../../Definitions/ARCH-000014/architecture_definition.md) | Runtime Artifactの完全性評価へ単一Snapshotとrevisionを提供する。Trust判断は所有しない。 | Partial |
 | [ARCH-000016](../../Definitions/ARCH-000016/architecture_definition.md) | 履歴、Working Tree、観測時点を分け、Git commitを現在状態の必須条件にしない。 | Partial |
 
 Relation状態は、この領域が担当する責務断面に対する状態である。複数領域で同じARCH-IDを実現する場合、各領域の断面を合成して基本設計全体を閉じる。
@@ -189,7 +188,7 @@ Relation状態は、この領域が担当する責務断面に対する状態で
 
 担当責任者: Qual-Lab
 最終更新日: 2026-12-15
-要求: [`REQ-000036`](../../../01_Discovery/Definitions/REQ-000036/requirement.md)
+要求: [`REQ-000051`](../../../01_Discovery/Definitions/REQ-000051/requirement.md)
 変更: [`CHG-000071`](../../../99_Roadmap/Changes/CHG-000071/change.md)
 
 ## 1. なぜ独立させるのか
@@ -704,7 +703,7 @@ Git ObjectとGit管理Fileの容量に関する正常読取り・不正参照・
 
 | Detail Source | UI／SPEC Definition | この領域が担当するSCR／PRT／Interaction／BHV | Relation状態 | 未解決Gap／戻し先 |
 |---|---|---|---|---|
-| [UI／SPEC Detail Architecture Traceability](../../08_UI_SPEC_Detail_Traceability.md) | ARCH-000002、ARCH-000009、ARCH-000014、ARCH-000016のSource Definition | 同Traceability表で上記ARCH-IDへ接続された全Detail ID | Covered | Detailの意味変更はUI／SPECへ、配置責務の変更は該当ARCH定義へ戻す |
+| [UI／SPEC Detail Architecture Traceability](../../08_UI_SPEC_Detail_Traceability.md) | ARCH-000002、ARCH-000009、ARCH-000016のSource Definition | 同Traceability表で上記ARCH-IDへ接続された全Detail ID | Covered | Detailの意味変更はUI／SPECへ、配置責務の変更は該当ARCH定義へ戻す |
 
 担当Interaction Relation: `PRT-000006.spec-000010`、`PRT-000006.spec-000031`、`PRT-000013.spec-000018`、`PRT-000014.spec-000019`、`PRT-000017.spec-000022`
 

@@ -8,8 +8,6 @@
 
 独立Trust評価器と汎用Trust Policy管理は現在の製品要求・開発残件から外す。導入時は既存Ownerの確認結果・公開根拠・未確認範囲を分けて人間が判断する。既存の内容同一性・認可・隔離・品質確認を維持し、一つの成功を全体信頼や実行許可へ広げない。
 
-ARCH-000014に対応する三行はCoordinator／Version Controlの現行担当だけを示す。専用評価器の実装待ちは要求しない。既存確認結果の案内と人間判断の未評価はPartialとして保持する。
-
 ## 1. 目的
 
 発行済みのLogical Screen、Screen Part、InteractionおよびDetailed Behaviorを、意味を所有するArchitecture定義と配置を所有する詳細設計領域へ接続する。Definitionを要求源として維持し、Detailを新しい要求や実装配置の根拠へ読み替えない。
@@ -44,13 +42,10 @@ Architecture Detail Area
 | [SCR-000010／PRT-000010](../04_UI/Details/Areas/configuration-trust/SCR-000010/screen.md) | UI-000010 | ARCH-000010 | coordinator | Covered |
 | [SCR-000011／PRT-000011](../04_UI/Details/Areas/configuration-trust/SCR-000011/screen.md) | UI-000011 | ARCH-000011 | coordinator、docker-isolation | Covered |
 | [SCR-000012／PRT-000012](../04_UI/Details/Areas/operation/SCR-000012/screen.md) | UI-000012 | ARCH-000004 | coordinator、docker-isolation | Covered |
-| [SCR-000013／PRT-000013](../04_UI/Details/Areas/configuration-trust/SCR-000013/screen.md) | UI-000013 | ARCH-000014 | coordinator、version-control | Partial |
-| [SCR-000014／PRT-000014](../04_UI/Details/Areas/governance/SCR-000014/screen.md) | UI-000014 | ARCH-000002 | checker、contract-migration、document-model、version-control | Covered |
 | [SCR-000015／PRT-000015](../04_UI/Details/Areas/governance/SCR-000015/screen.md) | UI-000015 | ARCH-000003 | quality-change-control、verification-runner | Covered |
 | [SCR-000016／PRT-000016](../04_UI/Details/Areas/operation/SCR-000016/screen.md) | UI-000016 | ARCH-000015 | coordinator、mcp-server | Covered |
 | [SCR-000017／PRT-000017](../04_UI/Details/Areas/project-context/SCR-000017/screen.md) | UI-000017 | ARCH-000016 | document-model、execution-intelligence、version-control | Covered |
 | [SCR-000018／PRT-000018](../04_UI/Details/Areas/project-context/SCR-000018/screen.md) | UI-000018 | ARCH-000001 | checker、document-model | Covered |
-| [SCR-000019／PRT-000019](../04_UI/Details/Areas/project-context/SCR-000019/screen.md) | UI-000019 | ARCH-000017 | workbench-server | Partial |
 | [SCR-000020／PRT-000020](../04_UI/Details/Areas/operation/SCR-000020/screen.md) | UI-000020 | ARCH-000018 | execution-intelligence | Covered |
 
 ## 3. SPEC DetailからArchitectureへの全数対応
@@ -75,13 +70,10 @@ Architecture Detail Area
 | [BHV-000015](../05_SPEC/Details/BHV-000015/behavior.md) | SPEC-000015 | ARCH-000010 | coordinator | Covered |
 | [BHV-000016](../05_SPEC/Details/BHV-000016/behavior.md) | SPEC-000016 | ARCH-000011 | coordinator | Covered |
 | [BHV-000017](../05_SPEC/Details/BHV-000017/behavior.md) | SPEC-000017 | ARCH-000004 | coordinator、docker-isolation | Covered |
-| [BHV-000018](../05_SPEC/Details/BHV-000018/behavior.md) | SPEC-000018 | ARCH-000014 | coordinator、version-control | Partial |
-| [BHV-000019](../05_SPEC/Details/BHV-000019/behavior.md) | SPEC-000019 | ARCH-000002 | checker、contract-migration、document-model、version-control | Covered |
 | [BHV-000020](../05_SPEC/Details/BHV-000020/behavior.md) | SPEC-000020 | ARCH-000003 | quality-change-control、verification-runner | Covered |
 | [BHV-000021](../05_SPEC/Details/BHV-000021/behavior.md) | SPEC-000021 | ARCH-000015 | coordinator、mcp-server | Covered |
 | [BHV-000022](../05_SPEC/Details/BHV-000022/behavior.md) | SPEC-000022 | ARCH-000016 | document-model、execution-intelligence、version-control | Covered |
 | [BHV-000023](../05_SPEC/Details/BHV-000023/behavior.md) | SPEC-000023 | ARCH-000001 | checker、document-model | Covered |
-| [BHV-000024](../05_SPEC/Details/BHV-000024/behavior.md) | SPEC-000024 | ARCH-000017 | workbench-server | Partial |
 | [BHV-000026](../05_SPEC/Details/BHV-000026/behavior.md) | SPEC-000026 | ARCH-000015 | coordinator、mcp-server | Covered |
 | [BHV-000027](../05_SPEC/Details/BHV-000027/behavior.md) | SPEC-000027 | ARCH-000015 | coordinator、mcp-server | Covered |
 | [BHV-000028](../05_SPEC/Details/BHV-000028/behavior.md) | SPEC-000028 | ARCH-000004 | coordinator、docker-isolation | Covered |
@@ -116,15 +108,12 @@ Architecture Detail Area
 | `PRT-000011.spec-000005` | BHV-000005 | ARCH-000004、ARCH-000011 | Joint | coordinator、docker-isolation | Covered |
 | `PRT-000011.spec-000016` | BHV-000016 | ARCH-000011 | Single | coordinator | Covered |
 | `PRT-000012.spec-000017` | BHV-000017 | ARCH-000004 | Single | coordinator、docker-isolation | Covered |
-| `PRT-000013.spec-000018` | BHV-000018 | ARCH-000014 | Single | coordinator、version-control | Partial |
-| `PRT-000014.spec-000019` | BHV-000019 | ARCH-000002 | Single | checker、contract-migration、document-model、version-control | Covered |
 | `PRT-000015.spec-000020` | BHV-000020 | ARCH-000003 | Single | quality-change-control、verification-runner | Covered |
 | `PRT-000016.spec-000021` | BHV-000021 | ARCH-000015 | Single | coordinator、mcp-server | Covered |
 | `PRT-000016.spec-000026` | BHV-000026 | ARCH-000015 | Single | coordinator、mcp-server | Covered |
 | `PRT-000016.spec-000027` | BHV-000027 | ARCH-000015 | Single | coordinator、mcp-server | Covered |
 | `PRT-000017.spec-000022` | BHV-000022 | ARCH-000016 | Single | document-model、execution-intelligence、version-control | Covered |
 | `PRT-000018.spec-000023` | BHV-000023 | ARCH-000001 | Single | checker、document-model | Covered |
-| `PRT-000019.spec-000024` | BHV-000024 | ARCH-000017 | Single | workbench-server | Partial |
 | `PRT-000020.spec-000030` | BHV-000030 | ARCH-000018 | Single | execution-intelligence | Covered |
 
 `PRT-000011.spec-000005`は、実行時データの保持・清掃を所有するARCH-000011と、Effect不明・回復を所有するARCH-000004をまたぐ。片方へ意味を移さず、両責務が同じInteractionを共同で閉じる。
@@ -141,9 +130,9 @@ Docker Isolationへの今回の伝播は上記8 Relationの技術担当だけで
 
 最新ARCH-000013断面の意味OwnerはAccess Managementであり、通常鍵3操作は同一Process Workbenchの固定administrator、通常Host回復は信頼したログイン済み操作者の対話CLI交換2操作だけに接続する。初回Host設定は同じARCH-000013の別開始契約としてAccess Managementへ接続し、WorkbenchはHost案内、MCPは初期化・状態照会非公開を担う。MCPを鍵操作の利用側にせず、一覧・Schema・登録・dispatch非公開を負の境界として扱う。文書モデルは認可済み集合のContext集約の断面を担当し、Manifest読取りは構成モデル、Root検証はVC、各モデルの保存は各Ownerに分離する。いずれも資格やGrantを解釈して権限を決めない。9 Role分担行・操作別対象・変更前認可→明示更新→次要求再評価は最新SCR／BHVの配置制約としてARCH-000013へ対応する。同じ3行へ初回開始・4状態・元試行相関・個別事実・既存交換との分離を候補対応し、登録解除の同一操作・改訂と両除去読戻し、対象外・本体保持、開始済み取消非証明、鍵3分岐と元発行Identity／別交換の分離を追加対応する。MCPは鍵処置の負境界だけで、遅延旧応答の失効鍵利用表示を許可しない。3行のPartialは対応候補とArchitecture詳細・具体API／物理保存・本番接続の未完了を示し、Source Coverageや最新DetailsのPassではない。
 
-- 20件のSCRと20件のPRTは、Source UI Definitionを所有するARCH-IDへ接続した。
-- 30件のBHVは、Source SPEC Definitionを所有するARCH-IDへ接続した。
-- InteractionとBHVの32件の対応は[UI／SPEC Detail対応](../05_SPEC/Details/02_UI_SPEC_Detail_Correspondence.md)を正本とし、本書はその全RelationのArchitecture責務を統合投影する。
+- 17件のSCRと17件のPRTは、Source UI Definitionを所有するARCH-IDへ接続した。
+- 27件のBHVは、Source SPEC Definitionを所有するARCH-IDへ接続した。
+- InteractionとBHVの29件の対応は[UI／SPEC Detail対応](../05_SPEC/Details/02_UI_SPEC_Detail_Correspondence.md)を正本とし、本書はその全RelationのArchitecture責務を統合投影する。
 - 一つのDefinitionが複数ARCH-IDへ接続される場合、そのDetailも同じ複数責務へ接続する。どの詳細設計領域へ物理配置するかは各ARCH-IDの詳細設計対応表に従う。
 - CMPは反復する実画面を未観測のため未発行であり、Architectureへ架空のComponentを作らない。
 
@@ -151,9 +140,9 @@ Docker Isolationへの今回の伝播は上記8 Relationの技術担当だけで
 
 以下の全数接続は前固定版のIdentity対応を保持するもので、最新Owner配置の全体完成判定ではない。
 
-- [x] 全20 UI Definition由来のSCR／PRTを処置した
-- [x] 全30 SPEC Definition由来のBHVを処置した
-- [x] 32 Interaction Relationを個別にArchitecture Relation Ownerへ接続した
+- [x] 全17 UI Definition由来のSCR／PRTを処置した
+- [x] 全27 SPEC Definition由来のBHVを処置した
+- [x] 29 Interaction Relationを個別にArchitecture Relation Ownerへ接続した
 - [x] 各Detailを一件以上のARCH-IDへ接続した
 - [x] 各ARCH-IDを一件以上の詳細設計領域へ接続した
 - [x] CMP未発行をArchitecture Component不存在の証明へ読み替えていない
