@@ -13,7 +13,7 @@ IA ID: `IA-000013`
 
 | 入力UX | 利用者／場面 | 保持する対象 | 区別する状態 | 根拠・判断への導線 |
 |---|---|---|---|---|
-| [UX-000018](../../Analysis/UX-000018/ia_analysis.md) | 実行環境の導入・運用者／利用モデルやAI提供元条件を変更する時 | AIモデル（Model）、構成（Configuration）、作業上の役割（Task Role）、利用可否（Availability）、選択結果（Selection）、Reason、再選定条件（Fallback Condition） | 有効（valid）／無効（invalid）／利用可能（available）／利用不能（unavailable）／選択済み（selected） | 設定→検証→利用可能候補→選択→理由・再選定条件 |
+| [UX-000051](../../Analysis/UX-000051/ia_analysis.md) | 実行環境の導入・運用者／利用モデルやAI提供元条件を変更する時 | AIモデル（Model）、構成（Configuration）、作業上の役割（Task Role）、利用可否（Availability）、選択結果（Selection）、Reason、再選定条件（Fallback Condition） | 有効（valid）／無効（invalid）／利用可能（available）／利用不能（unavailable）／選択済み（selected） | 設定→検証→利用可能候補→選択→理由・再選定条件 |
 
 この表は入力UXごとの意味保持先である。共有定義へ統合しても、各行の対象・状態・導線を共通語だけへ丸めない。
 
@@ -25,12 +25,12 @@ IA ID: `IA-000013`
 
 | Source Analysis Object | Canonical Object | 処置 | 判断理由 |
 |---|---|---|---|
-| UX-000018: AIモデル | AIモデル | Same | 選択対象となるModelを保持する |
-| UX-000018: モデル構成 | 構成 | Rename | コード外で更新できるConfigurationとして保持する |
-| UX-000018: 利用可否 | 利用可否 | Same | 現在利用できるかを構成と分ける |
-| UX-000018: 選択結果 | 選択結果 | Same | 選んだModelを表す判断結果を保持する |
-| UX-000018: 再選定条件 | 再選定条件 | Same | Availability等が変わった時の切替条件を保持する |
-| UX-000018: 作業上の役割 | 作業上の役割 | Same | Executor／Reviewer等の選択文脈を保持する |
+| UX-000051: AIモデル | AIモデル | Same | 選択対象となるModelを保持する |
+| UX-000051: モデル構成 | 構成 | Rename | コード外で更新できるConfigurationとして保持する |
+| UX-000051: 利用可否 | 利用可否 | Same | 現在利用できるかを構成と分ける |
+| UX-000051: 選択結果 | 選択結果 | Same | 選んだModelを表す判断結果を保持する |
+| UX-000051: 再選定条件 | 再選定条件 | Same | Availability等が変わった時の切替条件を保持する |
+| UX-000051: 作業上の役割 | 作業上の役割 | Same | Executor／Reviewer等の選択文脈を保持する |
 
 `Same`は意味を維持した名称統一、`Rename`は意味を変えないCanonical表示、`Merge`は同一の利用者成果を支える情報の統合、`Split`は一つの分析候補に含まれていた別Identityの分離を表す。正式入力から導けない`New`はここで追加せず、該当IA分析を再開する。
 
@@ -38,12 +38,12 @@ IA ID: `IA-000013`
 
 | Source Analysis Object | AnalysisのIdentity／Relation | Canonical Object | CanonicalのIdentity／Relation | 処置と理由 |
 |---|---|---|---|---|
-| UX-000018: AIモデル | Provider＋Model ID | AIモデル | Provider＋Model ID | Same。選択対象となるModelを保持する |
-| UX-000018: モデル構成 | 構成の改訂版（Config Revision） | 構成 | 構成の改訂版（Config Revision） | Rename。コード外で更新できるConfigurationとして保持する |
-| UX-000018: 利用可否 | Model＋Environment | 利用可否 | Model＋Environment | Same。現在利用できるかを構成と分ける |
-| UX-000018: 選択結果 | Task＋Model | 選択結果 | Task＋Model | Same。選んだModelを表す判断結果を保持する |
-| UX-000018: 再選定条件 | 選択結果（Selection）へ結合 | 再選定条件 | 選択結果（Selection）へ結合 | Same。Availability等が変わった時の切替条件を保持する |
-| UX-000018: 作業上の役割 | Task Roleで識別する | 作業上の役割 | Task Roleで識別し、対象Taskへ結合する | Same。Executor／Reviewer等の選択文脈を保持する |
+| UX-000051: AIモデル | Provider＋Model ID | AIモデル | Provider＋Model ID | Same。選択対象となるModelを保持する |
+| UX-000051: モデル構成 | 構成の改訂版（Config Revision） | 構成 | 構成の改訂版（Config Revision） | Rename。コード外で更新できるConfigurationとして保持する |
+| UX-000051: 利用可否 | Model＋Environment | 利用可否 | Model＋Environment | Same。現在利用できるかを構成と分ける |
+| UX-000051: 選択結果 | Task＋Model | 選択結果 | Task＋Model | Same。選んだModelを表す判断結果を保持する |
+| UX-000051: 再選定条件 | 選択結果（Selection）へ結合 | 再選定条件 | 選択結果（Selection）へ結合 | Same。Availability等が変わった時の切替条件を保持する |
+| UX-000051: 作業上の役割 | Task Roleで識別する | 作業上の役割 | Task Roleで識別し、対象Taskへ結合する | Same。Executor／Reviewer等の選択文脈を保持する |
 
 Object名だけでなく、同じものと別のものを区別するIdentity、およびObject間のRelationがAnalysisからどう変換されたかを明示する。CanonicalなIdentityまたはRelationを利用側で再解釈しない。
 
@@ -70,7 +70,7 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 
 入力UXで必要とされた状態は次のとおりである。状態実値を採用する場合は、下流工程で対応関係を定義し、この利用者向け区分を上書きしない。
 
-- `UX-000018`: 有効（valid）／無効（invalid）／利用可能（available）／利用不能（unavailable）／選択済み（selected）
+- `UX-000051`: 有効（valid）／無効（invalid）／利用可能（available）／利用不能（unavailable）／選択済み（selected）
 
 重要な状態、不足、判断要否は次の行動と同じ文脈で示す。観測不能を不存在や正常へ丸めない。
 
@@ -89,7 +89,7 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 
 | 入力UX | 情報を作成・更新・提供する責任 | 意味・状態・次の行動を決める権限 |
 |---|---|---|
-| UX-000018 | AIモデル構成を管理する主体がModel・Configuration・Task Roleを保ち、利用可否と選択結果を記録する責任がAvailabilityとSelectionを記録する | 導入環境の導入判断の基準を決める主体が許可Model集合を、許可範囲内でモデルを選択・再選定する責任が許可範囲内の選択・再選定を決める |
+| UX-000051 | AIモデル構成を管理する主体がModel・Configuration・Task Roleを保ち、利用可否と選択結果を記録する責任がAvailabilityとSelectionを記録する | 導入環境の導入判断の基準を決める主体が許可Model集合を、許可範囲内でモデルを選択・再選定する責任が許可範囲内の選択・再選定を決める |
 
 責任と判断権限が同じ主体に属する場合も、情報を正確に保つ責任と、意味・状態・次の行動を確定する権限を同一視しない。各利用場面の導線は「利用場面」の対応表を正とし、結果なし、判断待ち、失敗、状態不明の場合も、根拠または安全な戻り先へ接続する。
 
@@ -99,7 +99,7 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 
 ### 重要な失敗
 
-- `UX-000018`: 未知または非対応のモデルを実行可能と表示する
+- `UX-000051`: 未知または非対応のモデルを実行可能と表示する
 
 ### 制約・対象外
 
@@ -110,7 +110,7 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 
 | 入力UX | 重要場面 | 避ける失敗 | 品質期待 |
 |---|---|---|---|
-| UX-000018 | AI提供元で実行する前のモデル確定 | 未知または非対応のモデルを実行可能と表示する | 構成変更を検証し実効選択を観測可能にする |
+| UX-000051 | AI提供元で実行する前のモデル確定 | 未知または非対応のモデルを実行可能と表示する | 構成変更を検証し実効選択を観測可能にする |
 
 各利用場面で、重要な失敗を避けながら品質期待を満たせることを確認する。具体的な試験項目と実行方法はQuality工程で設計する。
 
@@ -118,7 +118,7 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 
 | 入力UX | UXから継承する確認事項 | 判断者 | 現在判定 | 未確認時の影響 |
 |---|---|---|---|---|
-| UX-000018 | REQ-000044: 実行環境の導入・運用者が「AIモデル選択を検証可能な構成として更新する」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | 実行環境の導入・運用者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
+| UX-000051 | REQ-000044: 実行環境の導入・運用者が「AIモデル選択を検証可能な構成として更新する」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | 実行環境の導入・運用者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
 
 IA固有の追加人間判断はない。これは入力UXの未確認事項が解消済みという意味ではない。正式入力にないObject、情報境界、所有責任または状態を追加する必要が生じた場合は人間の決定権限者へ戻す。UI／SPEC分析またはQuality Analysis / IAで対象・同一性・関係・状態・可視性・時間的な意味の不足または競合が判明した場合はIAを再開する。
 
@@ -134,7 +134,7 @@ ArchitectureやSourceへ直接引き渡さない。UI／SPECはUX DefinitionとI
 
 ## 情報源
 
-- [UX-000018のIA分析](../../Analysis/UX-000018/ia_analysis.md)
+- [UX-000051のIA分析](../../Analysis/UX-000051/ia_analysis.md)
 
 ## 補足分析
 

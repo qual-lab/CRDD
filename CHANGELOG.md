@@ -1,6 +1,6 @@
 # CRDD Changelog
 
-Last Updated: 2026-12-15
+Last Updated: 2026-12-18
 
 All notable changes to CRDD itself (the methodology documents in this folder) are recorded here.
 CRDD自身（このフォルダ内のメソドロジー文書）の変更履歴を記録する。
@@ -12,6 +12,20 @@ CRDD自身（このフォルダ内のメソドロジー文書）の変更履歴�
 ## English
 
 ### Unreleased
+
+- Before presenting a recommendation, including advice and review fixes, apply the [shared proposal checks](11_Skill.md#before-proposal). Approval authority is unchanged.
+  - From v0.21.0 to the v0.22.0 candidate: `change_classification: breaking`, `migration_required: true`
+  - Check migration criteria even when retaining local instructions. Update workflows that skip the checks or defer them until after the decision or initial proposal, including advice without a formal review.
+  - Align local agent instructions and delegation prompts. No conversion of existing artifacts or additional report is needed.
+  - Check a case where extending an existing solution works and another where combining responsibilities fails. Recheck applicable PL-19 and AD-17 evidence under the [migration criteria](19_Maintenance.md#621-migration-completeness).
+  - Keep the previous baseline until verified. Deferral may lead to unnecessary additions or inappropriate consolidation.
+
+- Normative change: apply relevant phase review and audit criteria during self-checks and independent reviews, including work in progress
+  - Align local agent instructions and review assignments with the [common criteria](10_Agent.md#quality-during-work) and check [migration completeness](19_Maintenance.md#621-migration-completeness) when updating the baseline
+  - Deferring the update risks overlooking obligations outside the edited files
+  - Formal review, audit and approval requirements are unchanged
+
+- The 57 CRDD UX definition IDs were renumbered in the order the work on each outcome began. Use the [old-to-new mapping](99_Roadmap/Changes/CHG-000083/ux-renumbering-plan.md#ux-renumbering-review-candidate) for references that used the previous IDs. The four definitions already retired from v0.21.0 are not restored, and this renumbering does not approve the 25 pending definitions.
 
 The current HTTP and MCP contracts are in the [Workbench Server design](06_Architecture/Details/workbench-server/01_Architecture.md) and [MCP Server design](06_Architecture/Details/mcp-server/01_Architecture.md). See the [change record](99_Roadmap/Changes/CHG-000082/change.md) for intermediate v0.22 development decisions.
 
@@ -1141,6 +1155,20 @@ The following describes the historical v0.1.0 files and does not describe the cu
 ## 日本語
 
 ### 未リリース
+
+- 助言やレビューでの是正案も含め、判断を伴う案を示す前に[共通の確認](11_Skill.md#before-proposal)を行う。承認権限は変更なし
+  - v0.21.0からv0.22.0候補へ：`change_classification: breaking`、`migration_required: true`
+  - 既存の案内を維持する場合も移行完了の条件を確認する。専門判断前や案の初回提示前に確認を済ませていない運用は、レビューのない助言も含めて更新する
+  - プロジェクトのAI向け案内と委譲指示を照合し、必要な箇所を修正する。既存成果物の変換や追加の報告書は不要
+  - 既存のものを補えば足りる例と、統合すると責務が混ざる例で確かめ、[移行完了の条件](19_Maintenance.md#621-migration-completeness)に従って該当するPL-19・AD-17の根拠を再確認する
+  - 確認が済むまで従来の基準版を維持する。先送りすると、不要な新設や無理な統合を勧めるおそれがある
+
+- 規範変更：自己点検と独立レビューで、作業中から工程移行レビューと該当する監査の観点を使う
+  - 基準版の更新時は、プロジェクト固有のAI向け案内と委譲指示を[共通規則](10_Agent.md#quality-during-work)に合わせ、[移行完了の条件](19_Maintenance.md#621-migration-completeness)を確認する
+  - 更新を先送りすると、変更したファイルの外にある必須条件を見落とすおそれがある
+  - 正式なレビュー・監査の実施条件と承認権限は変更なし
+
+- CRDDのUX定義57件を、成果を解き始めた順に改番した。旧番号で参照していた場合は[新旧対応表](99_Roadmap/Changes/CHG-000083/ux-renumbering-plan.md#ux-renumbering-review-candidate)で確認する。v0.21.0のうち退役済みの4件は復活せず、未承認の25件も承認には変えない。
 
 現行のHTTP・MCP契約は[Workbench Server設計](06_Architecture/Details/workbench-server/01_Architecture.md)と[MCP Server設計](06_Architecture/Details/mcp-server/01_Architecture.md)を参照してください。v0.22開発途中の判断は[変更記録](99_Roadmap/Changes/CHG-000082/change.md)に記載しています。
 

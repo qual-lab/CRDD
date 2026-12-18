@@ -466,14 +466,41 @@ function githubAnchor(value: string): string {
  */
 export function parseMarkdownAnchors(content: string): Set<string> {
   const text = omitMarkdownFencedCode(content);
-  const anchors = new Set<string>();
-  for (const match of text.matchAll(/<a\s+id=["']([^"']+)["']\s*>\s*<\/a>/gi)) {
-    anchors.add(match[1] ?? "");
-  }
+  const anchors = captureMarkdownExplicitAnchors(text);
+  for (const { anchor } of captureMarkdownHeadingAnchors(text))
+    anchors.add(anchor);
+  return anchors;
+}
+
+/**
+ * HTMLで明示されたアンカーを捕捉する。
+ * @responsibility 呼出し元が選んだ本文から、見出しとの衝突を確認するための明示IDを返す。
+ * @trace ARCH-000008
+ */
+export function captureMarkdownExplicitAnchors(text: string): Set<string> {
+  return new Set(
+    Array.from(
+      text.matchAll(/<a\s+id=["']([^"']+)["']\s*>\s*<\/a>/gi),
+      (match) => match[1] ?? "",
+    ),
+  );
+}
+
+/**
+ * 可視の見出しに割り当てられたアンカーを文書順で捕捉する。
+ * @responsibility 単独の見出し名ではなく、先に出現した見出しとの衝突を反映する。
+ * @trace ARCH-000008
+ * @precondition 呼出し元が検査対象の可視本文を選んでいる。
+ */
+export function captureMarkdownHeadingAnchors(
+  text: string,
+): readonly Readonly<{ level: number; title: string; anchor: string }>[] {
   const generated = new Set<string>();
   const occurrences = new Map<string, number>();
-  for (const match of text.matchAll(/^#{1,6}\s+(.+?)\s*#*\s*$/gm)) {
-    const base = githubAnchor(match[1] ?? "");
+  const headings: { level: number; title: string; anchor: string }[] = [];
+  for (const match of text.matchAll(/^(#{1,6})\s+(.+?)\s*#*\s*$/gm)) {
+    const title = match[2] ?? "";
+    const base = githubAnchor(title);
     if (!base) continue;
     let count = occurrences.get(base) ?? 0;
     let anchor = count === 0 ? base : `${base}-${count}`;
@@ -483,9 +510,9 @@ export function parseMarkdownAnchors(content: string): Set<string> {
     }
     occurrences.set(base, count + 1);
     generated.add(anchor);
-    anchors.add(anchor);
+    headings.push({ level: match[1]?.length ?? 0, title, anchor });
   }
-  return anchors;
+  return headings;
 }
 
 /**

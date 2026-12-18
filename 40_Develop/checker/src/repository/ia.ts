@@ -40,6 +40,7 @@ export function inspectIaRepository(
   root: string,
   repositoryMode: string,
   findings: DocumentFinding[],
+  adoptedUx?: ReadonlySet<string>,
 ): void {
   const add = (severity: string, code: string, file: string, message: string) =>
     findings.push({ severity, code, path: file, message });
@@ -200,6 +201,7 @@ export function inspectIaRepository(
       if (
         entry.isDirectory() &&
         /^UX-[0-9]{6}$/u.test(entry.name) &&
+        (!adoptedUx || adoptedUx.has(entry.name)) &&
         lstatIfPresent(
           path.join(uxDefinitionsRoot, entry.name, "ux_definition.md"),
         )?.isFile()

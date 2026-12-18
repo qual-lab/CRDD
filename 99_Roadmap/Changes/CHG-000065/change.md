@@ -35,7 +35,7 @@ v0.20.0のリリース前に、CRDD Repository内の人間可読文書を全数�
 - [`00_Overview.md`](<../../../00_Overview.md>)
 - `01_Discovery/01_CRDD_Product_Discovery.md`（削除または旧Path）
 - [`01_Discovery/01_Product_Discovery.md`](<../../../01_Discovery/01_Product_Discovery.md>)
-- [`01_Discovery/02_Product_Candidates.md`](<../../../01_Discovery/02_Product_Candidates.md>)
+- `01_Discovery/02_Product_Candidates.md`（当時のパス。[現行の将来候補一覧](../../../01_Discovery/99_Product_Candidates.md)）
 - `01_Discovery/02_Runtime_and_CROS_Product_Candidates.md`（削除または旧Path）
 - [旧参照][`01_Discovery/Analysis/EXP-000001/exploration.md`](<../../../01_Discovery/Analysis/EXP-000001/exploration.md>)
 - [旧参照][`01_Discovery/Analysis/EXP-000002/exploration.md`](<../../../01_Discovery/Analysis/EXP-000002/exploration.md>)

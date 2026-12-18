@@ -315,12 +315,13 @@ Checkerは1回目の原文readと2回目のChecklist readを維持し、後者�
 |---|---|---|
 | Discovery分析 | きっかけ、問題、仮説、選択、学び、採用要求の記載、引渡し、補足、Checklist | raw種別・期待ID、可視で評価済みChecklist。自由文の採用判断を生成しない |
 | Discovery定義 | 要求、対象、変化、採用根拠、成立条件、リスク・対象外、検証意図、引渡し、関係、全探索参照 | raw必須文言・Placeholder、最初のEXP参照の表示ID／Path ID、構造不正後も続けるChecklist |
-| UX分析 | 一次分析、利用者・成果、変化、統合、重要体験、引渡し、Checklist、REQ–UX／Journey関係 | raw文言・図・表、処置語彙・Same比較・責任表・Blueprint処置。台帳Link出現数との比較はSemantic |
-| UX定義 | 利用者成果、変化、成立条件、体験・品質期待、境界、未確認、検証意図、引渡し、関係、raw状態宣言 | 状態宣言の出現数、Canonical／Superseded、旧Handoffの正確な集合、診断順 |
+| UX分析 | 利用者と場面、必要な判断、体験の選択、利用者成果と定義先、未確認とChecklist | 四つの問いと可視の条件番号・定義先・利用の流れの宣言を解析する。案数や場面数、図表は固定せず、UX定義と分析の引渡しを混同しない |
+| ドメイン理解 | 仕事の現状、概念、根拠と未確認、分析で使う前提 | `parseUxDomainUnderstanding`が文書種別、章、Checklistを確認する。体験の正式な引き渡しとは扱わない |
+| UX定義 | 利用者成果、流れと成立、情報と判断、検証・引き渡しの四問、第四問の子節、状態宣言 | 四問と子節の可視の構造、正式状態（Canonical／Superseded）、引き渡しの四接続先と記載内容の有無、八観点のChecklist |
 | IA分析 | UX入力、情報候補、状態・可視性・責任、実装参考、処置、引渡し、補足、Checklist、Object／Identityと対応列 | 可視本文のexact一意節、旧表文法と対応規則、不正でも抽出可能なObjectと関係 |
 | IA定義 | 意味、対象・識別・関係、状態、情報のまとまり・責任、失敗、検証意図、引渡し、入力、補足、Checklist、対応列 | 通常の可視本文とFence保持の構造行を区別する。分析Object・Identityとの比較は捕捉済みの証拠をSemanticへ渡す |
 
-名前付き節は内容捕捉であり、新たな必須見出しを発行しない。Discovery／UXのraw includes条件を厳密な節存在や可視Artifact値で代用しない。IAのexactSecondLevelSectionは「見出しが厳密に1件」のままで、モデルが保持した全出現の先頭へ置換しない。欠測／重複のnullと唯一存在する空節を区別する。Parserは局所違反でもモデルを返し、partialを実在・採用・品質成功へ読み替えない。
+名前付き節は通常の内容捕捉と区別し、UX分析・UX定義ではそれぞれの四問と必要な節を可視本文から照合する。UX定義の第四問では、子節を別の問いや不可視の例で代替しない。IAのexactSecondLevelSectionは「見出しが厳密に1件」のままで、モデルが保持した全出現の先頭へ置換しない。欠測／重複のnullと唯一存在する空節を区別する。Parserは局所違反でもモデルを返し、partialを実在・採用・品質成功へ読み替えない。
 
 ### 台帳・横断投影と詳細引渡し
 
@@ -328,7 +329,7 @@ Checkerは1回目の原文readと2回目のChecklist readを維持し、後者�
 |---|---|
 | parseDiscoveryIndex | raw登録行のID・採用記載・出典・重複、採用ID集合。採用は行頭のREQ形式と状態「採用」のセルのincludes条件の記載観測であり、新しい採否判断ではない |
 | parseUxIndex | raw登録行・出典・重複、UX IDと二列目のREQ関係。集合は出現行から導出し、本文を繰り返し解析しない |
-| parseUxExperienceMap | rawのJourney行・外側の空Cellを含む列・REQ参照・出典と関係集合。最低7Cell・REQ列5という専用文法を維持する |
+| parseUxExperienceMap | 「主な利用の流れ」の可視行・外側の空Cellを含む列・REQ参照・出典と関係集合。最低7Cell・REQ列5は維持し、分析の参照先は同節にある見出しと照合する |
 | UX四横断文書のprojection | 文書別Parseが固定対象節・原文・表・ID全出現と集合を保持し、inspectUxConsistencyのux_projectionが被覆を比較する。見出しは旧indexOfであり、exact H2へ強めない |
 | IA三横断文書のprojection | 文書別Parseが原文・4／5節の全出現・一意条件の選択本文・ID出現を保持し、inspectIaConsistencyのia_projectionが被覆を比較する。4節がnullの場合だけ5節を使い、空節を欠測へ畳まない |
 | ArchitectureDetailModel.qualityHandoff | rawの品質引渡し節・表行・出典、領域別の検証単位・試験段階・境界の後勝ちMap。可視qualityHandoffSectionsとは別の断面である |
@@ -344,13 +345,13 @@ Architecture詳細のraw引渡しは「引渡し／引き渡し」の二表記�
 | 各Quality文書Parseの共通内容 | rawの状態宣言・Local Item数宣言の全出現と先頭値、原文・Artifact・全表、可視の先頭ChecklistからEOFまでの内容と未完了flag。種別・方式を明示した受付ではChecklistの期待列と失敗理由も保持 |
 | parseQualityCenter | QualityDocumentと、宣言状態の既存正規化・有限状態・Design Ready／Quality Readyの分岐条件をresultへ、局所Issueをissuesへ分離 |
 | parseQualityRealityAudit | Reality自身の状態・件数・本文と局所診断。Centerとの状態対はQualityのinspectQualityConsistency（quality_reality_state）が比較し、未知Center時は状態対不一致を追加しない |
-| UX分析・定義・台帳のhandoffContract | 各完成Parseが内部構文処理を使い、原文・出典・選択節・全label出現・比較対象列・期待列と局所validを保持する。独立のRoot受付は設けない |
+| UX定義・台帳のhandoffContract | 各完成Parseが内部構文処理を使い、原文・出典・選択節・全label出現・比較対象列・期待列と局所validを保持する。独立のRoot受付は設けない |
 
 QualityDocumentは現行Consumerが共有する状態・件数・Checklistの具体的な断面であり、全品質文書を一つの任意Property集合へ平坦化するものではない。新File・汎用Runner・Facadeを作らない。宣言件数の最初のraw行と旧Number.parseIntを維持し、重複拒否・可視化・安全整数上限を追加しない。Checklistは可視本文の最初の正確な見出しからEOFまでで、次H2では閉じない。状態宣言の採用はraw先頭一致であり、可視Artifactの状態を代用しない。
 
 Checkerの初回Artifact集合読取り→Canonical状態診断→各Checklist再read、Center初回本文と後のReality再readを維持する。件数は観測済みOwner集合の件数とモデル値を直接比較する。旧hasQualityOpenChecklist／isQualityLocalItemCountInvalid、旧Center／Realityの状態検査入口は撤去し、後者は内容Parserへ置換する。Ready宣言の解析やhasOpenChecklist=falseを品質Gate成立へ読み替えない。
 
-UX引渡しは旧indexOfで選択し、contractはH2／H3終端・Header二種除外・四label順、rootはH2終端・Header一種除外・関連label選択・三label順を維持する。rootの非対象labelもモデルのentriesには保持する。欠測節はnull、存在する空節は空内容とし、ともにvalid=falseである。UX分析・定義は同じ捕捉モデルをhandoffContractへ保持して既存の包括診断に使い、二重の診断を発行しない。Template／Rootの別readと文脈別の既存文言も維持する。旧二Boolean入口と旧実装は残さず、validは当該表構造の成立だけを表す。
+UX定義の引き渡しは第四問にある可視のH3を一つに限り、H2／H3終端の範囲に四接続先の順と空でない義務を求める。入口台帳の引き渡しは従来どおりH2終端・関連label選択・三label順を維持し、非対象labelもモデルのentriesには保持する。欠測節はnull、存在する空節は空内容とし、ともにvalid=falseである。UX定義と入口台帳は各々の引き渡しのモデルを診断に使い、要求別分析には引き渡し表のモデルを持たせない。validは表構造の成立だけを表す。
 
 ### UI・SPECの文書別完成Parseと工程間比較
 
@@ -381,18 +382,22 @@ CheckerはRootとTemplateの局所Issueを同じ位置で既存診断へ変換�
 
 ### UX・IAの文書別完成Parse
 
-UXは台帳・想定利用者・利用の流れ・サービス提供の流れ・品質期待・分析・定義の七文書、IAは台帳・Object関係・情報構造とNavigation・状態可視性・分析・定義の六文書を各一つのParseで受け付ける。文書種別をPathから推測せず、対応するParserを呼ぶ。公開入口と型は次のとおりである。
+UXは台帳・想定利用者・利用の流れ・サービス提供の流れ・品質期待・共通ドメイン理解・分析・定義の八文書、IAは台帳・Object関係・情報構造とNavigation・状態可視性・分析・定義の六文書を各一つのParseで受け付ける。文書種別をPathから推測せず、対応するParserを呼ぶ。公開入口と型は次のとおりである。
 
 | 工程 | 文書別の公開Parse | 文書モデル |
 |---|---|---|
-| UX | parseUxIndex、parseUxPersonas、parseUxExperienceMap、parseUxServiceBlueprint、parseUxQualityExpectations、parseUxAnalysis、parseUxDefinition | UxIndexModel、UxPersonas、UxExperienceMap、UxServiceBlueprint、UxQualityExpectations、UxAnalysisModel、UxDefinitionModel |
+| UX | parseUxIndex、parseUxPersonas、parseUxExperienceMap、parseUxServiceBlueprint、parseUxQualityExpectations、parseUxDomainUnderstanding、parseUxAnalysis、parseUxDefinition | UxIndexModel、UxPersonas、UxExperienceMap、UxServiceBlueprint、UxQualityExpectations、共通分析のUxDocument、UxAnalysisModel、UxDefinitionModel |
 | IA | parseIaIndex、parseIaObjectRelation、parseIaStructureNavigation、parseIaStateVisibility、parseIaAnalysis、parseIaDefinition | IaIndexModel、IaObjectRelation、IaStructureNavigation、IaStateVisibility、IaAnalysisModel、IaDefinitionModel |
 
 両工程ともparse.tsが原文・Artifact・全表・名前付き節・内容・出典と局所診断、types.tsがモデル契約、validation.tsが非公開の固定Checklistと局所文法を所有する。UXのhandoff.ts・inputs.tsは複数の完成Parseで使う内部の具体的な構文処理であり、単独のRoot受付ではない。部分Checklist受付・Handoff／参照候補の部分Parser・外部集合を受け取る投影Parserと独立比較のRoot公開を撤去し、互換Wrapperを残さない。
 
-modeはtemplate／evaluatedを明示でき、既定はevaluated。未知modeは拒否する。通常のUX分析／定義、IA分析／定義の既存局所診断順とChecklist失敗理由を保持し、ひな型では通常用のID・種別・Placeholder等の契約を追加しない。rawのUX内容、可視IA本文、Fence保持構造、可視Checklistを同じ断面へ平坦化しない。部分不備でも捕捉できたObject・Identity・関係・参照・引渡しを失わない。
+modeはtemplate／evaluatedを明示でき、既定はevaluated。未知modeは拒否する。UX定義、IA分析・定義の既存局所診断順とChecklist失敗理由は維持する。UX分析・定義はひな型でも四問を検査し、実文書とはID・状態等の宣言、Checklistの評価方式を区別する。原文、可視本文、Fence保持構造、可視Checklistを同じ断面へ平坦化しない。部分不備でも捕捉できたObject・Identity・関係・参照・引渡しを失わない。
 
 UX分析は正式入力のHeader・期待リンク一致・禁止宣言と参照候補を捕捉する。参照候補のMarkdown→HTML→裸Path→Entity順、限定Decode、重複時の異常flag合成を維持する。referenceRootは裸のRepository起点Pathを組み立てるために呼出し側が明示する文字列であり、Root検証やFilesystem観測のAuthorityではない。Checkerは同じreadの完成モデルを再利用し、従来どおり参照解決・定義read・境界確認を行う。六観測との照合はUXのinspectUxConsistencyのux_formal_input、台帳の登録件数はux_analysis_registrationへ渡し、旧構造Issueと重複しない。正式入力診断→本文診断の順は変えない。
+
+UX分析の本体四章にある可視の条件番号と、同一REQにある条件宣言の両方向の一致を検査する。番号の意味の適合や体験案の妥当性は人が確認する。
+分析には引き渡し表のモデルを持たない。UX定義の第四問にある引き渡し表を検査するが、構造の成立は正式な工程移行を意味しない。体験マップの構文は「主な利用の流れ」の可視行と配下見出しを正とし、別節と不可視領域にある例は用いない。
+共通ドメイン理解の参照は分析入力で、正式な要求定義は引き続き同一REQだけとする。
 
 IA定義Parseは他文書の分析Mapを受け取らない。mappingKeysは文書内で有効な対応宣言であり、外部分析との成立済み対応ではない。mappingEvidenceは分析ID・Object名・対応key、identityEvidenceは参照Objectと記載Identityを保持する。IAのinspectIaConsistencyのia_definitionが実分析MapのObject存在・Identityを比較し、局所のdefinition-contract-invalidと同じ一件へ統合する。最終ia_relationsは実分析で受理できた対応列だけを使い、存在しないObjectの対応を閉包へ数えない。Mapの後勝ち、重複宣言、局所不備との併存を保持する。
 

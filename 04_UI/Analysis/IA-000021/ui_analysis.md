@@ -28,7 +28,7 @@ UIでは「推論の背景（Reasoning Context）、過去値（Historical Value
 
 | 利用場面 | 最初に見分ける対象 | 区別する状態 | 次の導線 |
 |---|---|---|---|
-| `UX-000025`／CRDD作成者・保守者／過去判断を再利用または更新する時 | 推論の背景（Reasoning Context）、過去値（Historical Value）、現在有効な意図（Current Intent）、選択理由（Selection Reason）、改訂版（Revision） | 現在有効（current）／履歴（historical）／置換済み（superseded）／不明（unknown） | 現在の仕事→選択した情報→根拠→過去値比較 |
+| `UX-000038`／CRDD作成者・保守者／過去判断を再利用または更新する時 | 推論の背景（Reasoning Context）、過去値（Historical Value）、現在有効な意図（Current Intent）、選択理由（Selection Reason）、改訂版（Revision） | 現在有効（current）／履歴（historical）／置換済み（superseded）／不明（unknown） | 現在の仕事→選択した情報→根拠→過去値比較 |
 
 ```text
 過去の判断と現在有効な意図
@@ -48,7 +48,7 @@ UIでは「推論の背景（Reasoning Context）、過去値（Historical Value
 
 IA定義が要求する状態区分:
 
-- `UX-000025`: 現在有効（current）／履歴（historical）／置換済み（superseded）／不明（unknown）
+- `UX-000038`: 現在有効（current）／履歴（historical）／置換済み（superseded）／不明（unknown）
 
 IA定義が要求する導線と責任:
 
@@ -76,7 +76,7 @@ UX観点の分析が求める利用者成果、重要場面、操作およびFee
 
 | 入力UX | UXから継承する確認事項 | 判断者 | 現在判定 | 未確認時の影響 |
 |---|---|---|---|---|
-| UX-000025 | REQ-000001: CRDD作成者・保守者が「当時の仮説と現在有効な意図を区別する」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | CRDD作成者・保守者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
+| UX-000038 | REQ-000001: CRDD作成者・保守者が「当時の仮説と現在有効な意図を区別する」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | CRDD作成者・保守者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
 
 IA固有の追加人間判断はない。これは入力UXの未確認事項が解消済みという意味ではない。正式入力にないObject、情報境界、所有責任または状態を追加する必要が生じた場合は人間の決定権限者へ戻す。UI／SPEC分析またはQuality Analysis / IAで対象・同一性・関係・状態・可視性・時間的な意味の不足または競合が判明した場合はIAを再開する。
 

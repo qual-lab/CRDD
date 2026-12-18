@@ -785,6 +785,14 @@
       ]
     },
     {
+      "symbolId": "document-model.artifact-decision",
+      "kind": "file",
+      "path": "src/artifact/decision.ts",
+      "archIds": [
+        "ARCH-000008"
+      ]
+    },
+    {
       "symbolId": "document-model.artifact-checklist",
       "kind": "file",
       "path": "src/artifact/checklist.ts",

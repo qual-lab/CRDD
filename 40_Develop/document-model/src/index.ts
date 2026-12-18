@@ -307,6 +307,7 @@ export { inspectUiConsistency } from "./ui/validation.ts";
 export {
   parseUxAnalysis,
   parseUxDefinition,
+  parseUxDomainUnderstanding,
   parseUxExperienceMap,
   parseUxIndex,
   parseUxPersonas,

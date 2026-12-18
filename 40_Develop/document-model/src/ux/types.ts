@@ -3,6 +3,7 @@
  * @responsibility 取得済み内容・出典と局所条件を所有し、外部観測を行わない。
  * @trace ARCH-000008
  */
+import type { definitionStates } from "../artifact/decision.ts";
 import type { DiagramDispositionParseResult } from "../artifact/phase-diagrams.ts";
 import type {
   ArtifactModel,
@@ -54,6 +55,7 @@ export type UxIndexModel = UxDocument &
     entries: readonly Readonly<{
       identity: string;
       requirementIds: readonly string[];
+      decisionState: (typeof definitionStates)[number] | null;
       source: DocumentText;
     }>[];
     ids: ReadonlySet<string>;
@@ -84,6 +86,18 @@ export type UxProjectionModel = Readonly<{
 export type UxExperienceMap = UxDocument &
   Readonly<{
     projection: UxProjectionModel;
+    journeyHeadings: ReadonlySet<string>;
+    scenes?: readonly Readonly<{
+      title: string;
+      anchor: string;
+      definitionIds: readonly string[];
+      personaIds: readonly string[];
+      linkedSceneAnchors: readonly string[];
+    }>[];
+    personaIndex?: readonly Readonly<{
+      personaId: string;
+      sceneAnchors: readonly string[];
+    }>[];
     artifact: ArtifactModel;
     source: ArtifactSource;
     tableRows: readonly DocumentTableRow[];
@@ -107,13 +121,13 @@ export type UxDefinitionModel = UxDocument &
     artifact: ArtifactModel;
     source: ArtifactSource;
     expectedIdentity: string;
+    decisionState: (typeof definitionStates)[number] | null;
     tableRows: readonly DocumentTableRow[];
     stateDeclarations: readonly DocumentText[];
     outcome: readonly DocumentSection[];
-    change: readonly DocumentSection[];
-    conditions: readonly DocumentSection[];
-    experience: readonly DocumentSection[];
+    flow: readonly DocumentSection[];
     boundary: readonly DocumentSection[];
+    assessment: readonly DocumentSection[];
     unknown: readonly DocumentSection[];
     verification: readonly DocumentSection[];
     handoff: readonly DocumentSection[];
@@ -139,17 +153,16 @@ export type UxAnalysisModel = UxDocument &
       expectedLinkMatches: boolean;
       forbiddenDeclaration: boolean;
     }>;
-    handoffContract: UxHandoffModel;
+    conditionIds: ReadonlySet<string>;
     artifact: ArtifactModel;
     source: ArtifactSource;
     expectedIdentity: string;
     tableRows: readonly DocumentTableRow[];
-    primary: readonly DocumentSection[];
-    actors: readonly DocumentSection[];
-    change: readonly DocumentSection[];
+    usersAndSituations: readonly DocumentSection[];
+    needs: readonly DocumentSection[];
+    choice: readonly DocumentSection[];
     integration: readonly DocumentSection[];
-    experience: readonly DocumentSection[];
-    handoff: readonly DocumentSection[];
+    remaining: readonly DocumentSection[];
     checklist: readonly DocumentSection[];
     requirementRelations: ReadonlySet<string>;
     journeyRelations: ReadonlySet<string>;
@@ -172,6 +185,7 @@ export type UxFormalInputObservation = Readonly<{
   hasInvalidDiscoveryTarget: boolean;
   hasInvalidEntity: boolean;
   hasUnsafeTarget: boolean;
+  requirementConditionIds?: ReadonlySet<string>;
 }>;
 
 /**
@@ -186,6 +200,7 @@ export type UxChecklistRequest = Readonly<{
     | "experience_map"
     | "service_blueprint"
     | "quality_expectations"
+    | "domain_understanding"
     | "analysis"
     | "definition";
   mode: "template" | "evaluated";
@@ -216,6 +231,7 @@ export type UxPersonas = UxDocument &
   Readonly<{
     projection: UxProjectionModel;
     sections: readonly DocumentSection[];
+    personaIds: readonly string[];
   }>;
 /**
  * UxServiceBlueprintの原文・局所内容・投影候補を保持する。
@@ -282,4 +298,6 @@ export type UxConsistencyRequest =
       index: UxIndexModel;
       analyses: readonly UxAnalysisModel[];
       experienceMap: UxExperienceMap | null;
+      format?: "current";
+      personas?: UxPersonas;
     }>;

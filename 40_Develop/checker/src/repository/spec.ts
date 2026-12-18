@@ -62,6 +62,7 @@ export function inspectSpecRepository(
   root: string,
   repositoryMode: string,
   findings: DocumentFinding[],
+  adoptedUx?: ReadonlySet<string>,
 ): void {
   const add = (severity: string, code: string, file: string, message: string) =>
     findings.push({ severity, code, path: file, message });
@@ -273,11 +274,13 @@ export function inspectSpecRepository(
         result.add(entry.name);
     return result;
   };
-  const uxIds = definitionIds(
-    path.join(root, "02_UX", "Definitions"),
-    "UX",
-    "ux_definition.md",
-  );
+  const uxIds =
+    adoptedUx ??
+    definitionIds(
+      path.join(root, "02_UX", "Definitions"),
+      "UX",
+      "ux_definition.md",
+    );
   const iaIds = definitionIds(
     path.join(root, "03_IA", "Definitions"),
     "IA",

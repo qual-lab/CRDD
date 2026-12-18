@@ -3,7 +3,19 @@
  * @responsibility 取得済み内容・出典と局所条件を所有し、外部観測を行わない。
  * @trace ARCH-000008
  */
-import { omitMarkdownFencedCode } from "../artifact/anchors.ts";
+import {
+  captureMarkdownExplicitAnchors,
+  captureMarkdownHeadingAnchors,
+  omitMarkdownFencedCode,
+  parseMarkdownAnchors,
+} from "../artifact/anchors.ts";
+import {
+  definitionStates,
+  parseDecisionState,
+  registerIdentity,
+  registerSections,
+  stateFields,
+} from "../artifact/decision.ts";
 import {
   inspectEvaluatedChecklist,
   inspectTemplateChecklist,
@@ -11,17 +23,21 @@ import {
 import {
   captureDocumentSections,
   captureDocumentTableRows,
+  readTableBody,
   omitMarkdownCommentsAndFencedCode,
+  omitMarkdownCommentsOutsideFencedCode,
+  parseMarkdownFences,
 } from "../artifact/markdown.ts";
 import { parseMarkdownArtifact } from "../artifact/parse-markdown.ts";
 import { parseDiagramDisposition } from "../artifact/phase-diagrams.ts";
 import type {
   ArtifactSource,
   DocumentIssue,
+  DocumentSection,
   DocumentText,
   ParseResult,
 } from "../artifact/types.ts";
-import { parseUxHandoff } from "./handoff.ts";
+import { parseUxHandoff, parseUxHandoffDiagram } from "./handoff.ts";
 import { parseUxFormalInputTargets } from "./inputs.ts";
 import type {
   UxAnalysisModel,
@@ -55,16 +71,15 @@ import { uxChecklistIssues, uxChecklistItems } from "./validation.ts";
 function captureUxDocument(
   source: ArtifactSource,
   request: UxChecklistRequest,
-  checklistContent = source.content,
 ): UxDocument {
   const captured = { path: source.path, content: source.content };
+  const expectedItems = uxChecklistItems(request.kind);
   if (request.mode !== "template" && request.mode !== "evaluated")
     throw new Error("unknown_ux_checklist_mode");
-  const expectedItems = uxChecklistItems(request.kind);
   const failure =
     request.mode === "template"
-      ? inspectTemplateChecklist(checklistContent, expectedItems)
-      : inspectEvaluatedChecklist(checklistContent, expectedItems);
+      ? inspectTemplateChecklist(source.content, expectedItems)
+      : inspectEvaluatedChecklist(source.content, expectedItems);
   return {
     diagramContract:
       request.mode === "template" && request.kind === "index"
@@ -145,6 +160,7 @@ function captureUxProjection(
   };
   return result;
 }
+
 /**
  * UX正式入力の本文宣言を観測との比較から分離して捕捉する。
  * @responsibility 取得済み内容・出典と局所条件を所有し、外部観測を行わない。
@@ -154,8 +170,9 @@ function captureUxFormalInput(
   analysis: string,
   requirementId: string,
 ): UxAnalysisModel["formalInput"] {
+  const field = "- 分析対象:";
   const expectedDefinitionLink = new RegExp(
-    `^分析対象: \\[${requirementId} [^\\]]+\\]\\(\\.\\.\\/\\.\\.\\/\\.\\.\\/01_Discovery/Definitions/${requirementId}/requirement\\.md\\)$`,
+    `^${field} \\[${requirementId} [^\\]]+\\]\\(\\.\\.\\/\\.\\.\\/\\.\\.\\/01_Discovery/Definitions/${requirementId}/requirement\\.md\\)$`,
     "mu",
   );
 
@@ -163,12 +180,13 @@ function captureUxFormalInput(
     /<!--[\s\S]*?-->/gu,
     "",
   );
-  const formalInputHeaders = structuralAnalysis.match(/^分析対象:.*$/gmu) ?? [];
+  const formalInputHeaders =
+    structuralAnalysis.match(/^(?:- )?分析対象:.*$/gmu) ?? [];
 
   return {
     headers: formalInputHeaders,
     expectedLinkMatches: expectedDefinitionLink.test(structuralAnalysis),
-    forbiddenDeclaration: /^判断根拠:|^探索元:/mu.test(analysis),
+    forbiddenDeclaration: /^(?:- )?(?:判断根拠|探索元):/mu.test(analysis),
   };
 }
 
@@ -182,7 +200,7 @@ function captureUxFormalInput(
  * @postcondition コメントやFenceを新たに除去せず、既存の集合を返す。
  * @effect N/A: 文字列と局所集合だけを扱う純粋な同期解析。
  * @failure 文字列操作の例外は伝播する。
- * @invariant 行の認識・セル位置・重複処置を変更しない。
+ * @invariant UX台帳の四列表では要求ID列だけを読む。台帳節のない入口では従来の行認識とSet化を維持する。
  * @boundary N/A: 既読本文の解析だけを行う。
  * @security 実在確認や認可を発行しない。
  * @concurrency N/A: 共有可変状態を持たない。
@@ -206,15 +224,47 @@ export function parseUxIndex(
     identityDefinitions.set(match[1] as string, definitions);
   }
   const markdown = captured.content;
-  const entries = markdown.split(/\r?\n/u).flatMap((text, index) => {
-    const identity = text.match(/^\| (?:`|\[)(?<id>UX-[0-9]{6})/u)?.groups?.id;
+  const lines = markdown.split(/\r?\n/u);
+  const registers = registerSections(
+    { ...captured, content: omitMarkdownCommentsAndFencedCode(markdown) },
+    "UX台帳",
+  );
+  const registerStates = new Map<number, string>();
+  const registerIds = new Map<number, string>();
+  const registerRequirements = new Map<number, string>();
+  if (registers.length === 1 && registers[0]) {
+    for (const { cells, location } of readTableBody(markdown, registers[0], [
+      "UX ID",
+      "タイトル",
+      "状態",
+      "要求ID",
+    ])) {
+      const id = registerIdentity(cells[0], "UX");
+      if (id) registerIds.set(location.line, id);
+      registerRequirements.set(location.line, cells[3] ?? "");
+      registerStates.set(location.line, cells[2]?.trim() ?? "");
+    }
+  }
+  const entries = lines.flatMap((text, index) => {
+    const requirementCell =
+      registers.length === 0
+        ? (text.split("|")[2] ?? "")
+        : registerRequirements.get(index + 1);
+    if (requirementCell === undefined) return [];
+    const identity = registers.length
+      ? registerIds.get(index + 1)
+      : text.match(/^\| (?:`|\[)(?<id>UX-[0-9]{6})/u)?.groups?.id;
     if (!identity) return [];
     return [
       {
+        decisionState:
+          definitionStates.find(
+            (value) => value === registerStates.get(index + 1),
+          ) ?? null,
         identity,
-        requirementIds: [
-          ...(text.split("|")[2] ?? "").matchAll(/REQ-[0-9]{6}/gu),
-        ].map((match) => match[0]),
+        requirementIds: [...requirementCell.matchAll(/REQ-[0-9]{6}/gu)].map(
+          (match) => match[0],
+        ),
         source: { text, location: { path: captured.path, line: index + 1 } },
       },
     ];
@@ -230,13 +280,7 @@ export function parseUxIndex(
       kind: "index",
       mode: options.mode === undefined ? "evaluated" : options.mode,
     }),
-    handoffContract: parseUxHandoff(
-      captured,
-      options.mode === "template"
-        ? "## 6. 現在状態と次工程への引き渡し"
-        : "## 4. 現在状態と次工程への引き渡し",
-      "root",
-    ),
+    handoffContract: parseUxHandoffDiagram(captured),
     forbiddenDownstream: (options.mode === "template"
       ? ["IA／UI／SPEC／Verification"]
       : ["IA／UI／SPEC／Verification", "UIへは", "SPECへは"]
@@ -262,7 +306,7 @@ export function parseUxIndex(
  * @postcondition 本文不正でも後続検査を続行し、Checklist理由を保持する。
  * @effect N/A: 取得済み本文と局所値だけを扱う同期検査。
  * @failure 解析例外を伝播し、不正を成功へ補完しない。
- * @invariant 生本文の状態行と可視Checklistの従来の受理条件を維持する。
+ * @invariant 四問と第四問の子節を可視本文から照合する。採用状態の判定は書式と分ける。
  * @boundary N/A: 同一Process内の本文意味検査。
  * @security 実在確認・認可・品質全体の成立を発行しない。
  * @concurrency N/A: 共有可変状態を持たない。
@@ -273,66 +317,138 @@ export function parseUxDefinition(
   options: Readonly<{ mode?: "template" | "evaluated" }> = {},
 ): ParseResult<UxDefinitionModel> & Readonly<{ result: UxDefinitionModel }> {
   const captured = { path: source.path, content: source.content };
-  const definition = captured.content;
-  const base = captureUxDocument(captured, {
-    kind: "definition",
-    mode: options.mode === undefined ? "evaluated" : options.mode,
-  });
+  const visible = omitMarkdownCommentsAndFencedCode(captured.content);
+  const visibleSource = { path: captured.path, content: visible };
+  const mode = options.mode ?? "evaluated";
+  const base = captureUxDocument(captured, { kind: "definition", mode });
+  const [outcome, flow, boundary, assessment] = uxDefinitionQuestions.map(
+    (heading) => captureDocumentSections(visibleSource, heading),
+  );
+  const visibleLines = visible.split("\n");
+  const underlinedHeadings = new Set(
+    visibleLines.flatMap((line, index) =>
+      /^ {0,3}(?:=+|-+)[ \t]*$/u.test(line) && visibleLines[index - 1]?.trim()
+        ? [index - 1]
+        : [],
+    ),
+  );
+  const fourthLine = assessment?.[0]?.heading.location.line ?? -1;
+  const followingHeading = visibleLines.findIndex(
+    (line, index) =>
+      index >= fourthLine &&
+      (/^ {0,3}#{1,2}(?:[ \t]|$)/u.test(line) || underlinedHeadings.has(index)),
+  );
+  const unknown = captureDocumentSections(
+    visibleSource,
+    "未確認事項と戻り条件",
+    3,
+  );
+  const verification = captureDocumentSections(visibleSource, "検証意図", 3);
+  const handoff = captureDocumentSections(visibleSource, "下流への引き渡し", 3);
+  const relations = captureDocumentSections(visibleSource, "関係", 3);
+  const handoffContract = parseUxHandoff(
+    captured,
+    "### 下流への引き渡し",
+    "contract",
+  );
+  /** @responsibility H3を第四問の内側に限定する。 @trace ARCH-000008 */
+  const isInAssessment = (sections: readonly DocumentSection[]) => {
+    const line = sections[0]?.heading.location.line ?? -1;
+    return (
+      assessment?.length === 1 &&
+      sections.length === 1 &&
+      line > fourthLine &&
+      (followingHeading === -1 || line <= followingHeading)
+    );
+  };
   const result: UxDefinitionModel = {
     ...base,
-    handoffContract: parseUxHandoff(
-      captured,
-      "## 下流への引き渡し",
-      "contract",
-    ),
+    handoffContract: {
+      ...handoffContract,
+      valid: isInAssessment(handoff) && handoffContract.valid,
+    },
     expectedIdentity: uxId,
-    stateDeclarations: [...definition.matchAll(/^状態:.*$/gmu)].map(
+    decisionState: parseDecisionState(visible, definitionStates),
+    stateDeclarations: [...visible.matchAll(/^(?:- )?状態:.*$/gmu)].map(
       (match) => ({
-        text: match[0],
+        text: match[0].replace(/^- /u, "").trimEnd(),
         location: {
           path: captured.path,
-          line: definition.slice(0, match.index).split("\n").length,
+          line: visible.slice(0, match.index).split("\n").length,
         },
       }),
     ),
-    outcome: captureDocumentSections(captured, "利用者成果"),
-    change: captureDocumentSections(captured, "利用者に起きる変化"),
-    conditions: captureDocumentSections(captured, "成立条件"),
-    experience: captureDocumentSections(captured, "重要な体験・失敗・品質期待"),
-    boundary: captureDocumentSections(captured, "責任境界・制約・対象外"),
-    unknown: captureDocumentSections(captured, "未確認事項と戻り条件"),
-    verification: captureDocumentSections(captured, "検証意図"),
-    handoff: captureDocumentSections(captured, "下流への引き渡し"),
-    relations: captureDocumentSections(captured, "関係"),
-    checklist: captureDocumentSections(captured, "Checklist"),
+    outcome: outcome ?? [],
+    flow: flow ?? [],
+    boundary: boundary ?? [],
+    assessment: assessment ?? [],
+    unknown,
+    verification,
+    handoff,
+    relations,
   };
   const issues: DocumentIssue[] = [];
-  const stateHeaders = result.stateDeclarations.map(
-    (declaration) => declaration.text,
+  const firstQuestion = outcome?.[0]?.heading.location.line ?? 1;
+  const header = visibleLines.slice(0, firstQuestion - 1).join("\n");
+  const identities = [...visible.matchAll(/^(?:- )?UX ID:.*$/gmu)];
+  const state = result.stateDeclarations[0];
+  const validState =
+    result.stateDeclarations.length === 1 &&
+    state !== undefined &&
+    state.location.line < firstQuestion &&
+    /^- 状態: /mu.test(header) &&
+    (mode === "template"
+      ? state.text === `状態: （${definitionStates.join("／")}）`
+      : result.decisionState !== null);
+  const unknownLines = (unknown[0]?.body.text ?? "").split("\n");
+  const unknownFields = ["現在判定", "確認事項", "判断者", "未確認時の影響"];
+  const headings = [...visible.matchAll(/^ {0,3}##(?:[ \t]+([^\n]*)|$)/gmu)]
+    .map((match) => match[1]?.trimEnd())
+    .filter((heading) => heading !== "Checklist");
+  /** @responsibility 見出しだけの節を本文として認めない。 @trace ARCH-000008 */
+  const hasText = (section: DocumentSection | undefined) =>
+    (section?.body.text ?? "")
+      .split("\n")
+      .some((line) => /^(?!\s*(?:#|<a\b))\s*\S/u.test(line));
+  const hasUnknownFields = unknownFields.every((key) => {
+    const label = `- ${key}:`;
+    const fields = unknownLines.filter((line) => line.startsWith(label));
+    return fields.length === 1 && !!fields[0]?.slice(label.length).trim();
+  });
+  const hasReturnCondition = unknownLines.some((line) =>
+    /^- (?:戻り条件|Discoveryへ戻す条件|UX分析へ戻す条件):\s*\S/u.test(line),
   );
+  const sourceLabel = "- 元の要求分析: ";
+  const sourceLines = (relations[0]?.body.text ?? "")
+    .split("\n")
+    .filter((line) => line.startsWith(sourceLabel));
+  const sourceLink =
+    mode === "template"
+      ? /^\[REQ-XXXXXX\]\(\.\.\/\.\.\/Analysis\/REQ-XXXXXX\/ux_analysis\.md\)$/u
+      : /^\[(REQ-[0-9]{6})(?: [^\]\n]+)?\]\(\.\.\/\.\.\/Analysis\/\1\/ux_analysis\.md\)$/u;
+  const hasSourceAnalysis =
+    sourceLines.length === 1 &&
+    sourceLines[0]
+      ?.slice(sourceLabel.length)
+      .split("、")
+      .every((link) => sourceLink.test(link.trim()));
   if (
-    !definition.includes(`UX ID: \`${uxId}\``) ||
-    !definition.includes("成果物種別: UX定義") ||
-    stateHeaders.length !== 1 ||
-    !/^状態: (Canonical|Superseded)$/u.test(stateHeaders[0] ?? "") ||
-    !definition.includes("## 利用者成果") ||
-    !definition.includes("## 利用者に起きる変化") ||
-    !definition.includes("## 成立条件") ||
-    !definition.includes("## 重要な体験・失敗・品質期待") ||
-    !definition.includes("### 重要な失敗") ||
-    !definition.includes("### 体験品質への期待") ||
-    !definition.includes("## 責任境界・制約・対象外") ||
-    !definition.includes("## 未確認事項と戻り条件") ||
-    !definition.includes("現在判定:") ||
-    !definition.includes("確認事項:") ||
-    !definition.includes("判断者:") ||
-    !definition.includes("未確認時の影響:") ||
-    !definition.includes("## 検証意図") ||
-    !definition.includes("IA（直後工程への正式な引き渡し）") ||
-    !definition.includes("Quality Analysis / UX（伴走）") ||
-    !definition.includes("UI（後続Contract Relation）") ||
-    !definition.includes("SPEC（後続Contract Relation）") ||
-    !definition.includes("## 関係")
+    identities.length !== 1 ||
+    identities[0]?.[0].trimEnd() !== `- UX ID: \`${uxId}\`` ||
+    !/^- UX ID:.*$/mu.test(header) ||
+    !/^成果物種別: UX定義$/mu.test(header) ||
+    !validState ||
+    underlinedHeadings.size > 0 ||
+    headings.length !== uxDefinitionQuestions.length ||
+    uxDefinitionQuestions.some(
+      (heading, index) => heading !== headings[index],
+    ) ||
+    ![outcome, flow, boundary].every((sections) => hasText(sections?.[0])) ||
+    ![verification, unknown, relations].every(isInAssessment) ||
+    !hasText(verification[0]) ||
+    !hasSourceAnalysis ||
+    !hasUnknownFields ||
+    !hasReturnCondition
   )
     issues.push({
       kind: "artifact.ux.definition-contract-invalid",
@@ -343,8 +459,8 @@ export function parseUxDefinition(
     });
   const definitionChecklistError = base.checklistContract.failure;
   if (
-    definition.includes("### 要求固有の後続義務") ||
-    definition.includes("UXからArchitectureまたは検証への直接Handoff") ||
+    visible.includes("### 要求固有の後続義務") ||
+    visible.includes("UXからArchitectureまたは検証への直接Handoff") ||
     !result.handoffContract.valid
   )
     issues.push({
@@ -362,14 +478,19 @@ export function parseUxDefinition(
       reason: "definition-checklist-invalid",
       details: { checklistFailure: definitionChecklistError },
     });
-  const finalIssues =
-    options.mode === "template" ? uxChecklistIssues(result, uxId) : issues;
   return {
-    status: finalIssues.length ? "partial" : "complete",
+    status: issues.length ? "partial" : "complete",
     result,
-    issues: finalIssues,
+    issues,
   };
 }
+
+const uxDefinitionQuestions = [
+  "誰が、どんな結果を得るか",
+  "どう進み、何ができれば成立か",
+  "何を見分け、誰が決めるか",
+  "どう確かめ、何を下流へ渡すか",
+] as const;
 
 /**
  * UX分析の既読本文を検査し関係を解析する。
@@ -395,260 +516,254 @@ export function parseUxAnalysis(
   }> = {},
 ): ParseResult<UxAnalysisModel> & Readonly<{ result: UxAnalysisModel }> {
   const captured = { path: source.path, content: source.content };
-  const analysis = captured.content;
-  const base = captureUxDocument(captured, {
-    kind: "analysis",
-    mode: options.mode === undefined ? "evaluated" : options.mode,
-  });
-  const handoffContract = parseUxHandoff(
-    captured,
-    "## 6. 下流への引き渡し",
-    "contract",
+  const visible = omitMarkdownCommentsAndFencedCode(captured.content);
+  const mode = options.mode ?? "evaluated";
+  const base = captureUxDocument(captured, { kind: "analysis", mode });
+  const visibleSource = { path: source.path, content: visible };
+  const questions = uxAnalysisQuestions.map((heading) =>
+    captureDocumentSections(visibleSource, heading),
   );
-  const issues: DocumentIssue[] = [];
-  const requirementRelations = new Set<string>();
-  const journeyRelations = new Set<string>();
-  const requiredParts = [
-    "成果物種別: UX分析",
-    `分析対象: [${requirementId} `,
-    "## 1. 要求の一次分析",
-    "| 解決する問題 |",
-    "| 利用者に必要なこと |",
-    "## 2. 利用者・目標・成果",
-    "| 主な想定利用者 |",
-    "| 目的 |",
-    "| 得られる結果 |",
-    "## 3. 利用者に起きる変化",
-    "## 4. 利用者成果への統合",
-    "| 利用者成果 | 処置 | 判断理由 | この要求が補う内容 |",
-    "## 5. 重要な体験",
-    "### この要求での利用の流れ",
-    "### サービス提供の流れの処置",
-    "処置:",
-    "### 製品全体の整理への接続",
-    "- 利用の流れの統合先:",
-    "- サービス提供の流れの統合先:",
-    "### この要求での責任境界",
-    "| 担い手 | この要求で担うこと | 越えてはならない境界 |",
-    "### 補足する品質",
-    "## 6. 下流への引き渡し",
-    "IA（直後工程への正式な引き渡し）",
-    "Quality Analysis / UX（伴走）",
-    "UI（後続Contract Relation）",
-    "SPEC（後続Contract Relation）",
-    "### 妥当性確認と未確認事項",
-    "現在判定:",
-    "確認事項:",
-    "判断者:",
-    "未確認時の影響:",
-    "Discoveryへ戻す条件",
-  ];
-  const hasExperienceChange =
-    /```text\r?\n変更前\r?\n[\s\S]+?\r?\n変更後\r?\n/u.test(analysis);
-  if (
-    requiredParts.some((part) => !analysis.includes(part)) ||
-    !hasExperienceChange
-  )
-    issues.push({
-      kind: "artifact.ux.analysis-contract-invalid",
-      targetIdentity: requirementId,
-      location: { path: source.path },
-      reason: "analysis-contract-invalid",
-      details: {},
-    });
-  const analysisChecklistError = base.checklistContract.failure;
-  if (
-    analysis.includes("### 後続工程が保持する義務") ||
-    analysis.includes("UXからArchitectureまたは検証への直接Handoff") ||
-    !handoffContract.valid
-  )
-    issues.push({
-      kind: "artifact.ux.analysis-handoff-invalid",
-      targetIdentity: requirementId,
-      location: { path: source.path },
-      reason: "analysis-handoff-invalid",
-      details: {},
-    });
-  if (analysisChecklistError)
-    issues.push({
-      kind: "artifact.ux.analysis-checklist-invalid",
-      targetIdentity: requirementId,
-      location: { path: source.path },
-      reason: "analysis-checklist-invalid",
-      details: { checklistFailure: analysisChecklistError },
-    });
-  const relationRows = analysis
-    .split(/\r?\n/u)
-    .filter((line) => /^\| [^|]+ \| `(New|Same) → UX-[0-9]{6}` \|/u.test(line));
-  const relationDiagramSection = analysis
-    .split("## 4. 利用者成果への統合")[1]
-    ?.split("| 利用者成果 | 処置 | 判断理由 | この要求が補う内容 |")[0];
-  const relationDiagramEntries = [
-    ...(relationDiagramSection?.matchAll(
-      /(?:├|└)─ (?<mode>New|Same)\s+→ (?<id>UX-[0-9]{6})\b/gu,
-    ) ?? []),
-  ].flatMap((match) =>
-    match.groups?.mode && match.groups.id
-      ? [`${match.groups.mode}|${match.groups.id}`]
-      : [],
-  );
-  const relationTableEntries = relationRows.flatMap((line) => {
-    const match = line.match(/`(?<mode>New|Same) → (?<id>UX-[0-9]{6})`/u);
-    return match?.groups?.mode && match.groups.id
-      ? [`${match.groups.mode}|${match.groups.id}`]
-      : [];
-  });
-  const doesRelationDiagramMatchTable =
-    relationDiagramEntries.length === relationTableEntries.length &&
-    [...relationDiagramEntries]
-      .sort()
-      .every(
-        (value, index) => value === [...relationTableEntries].sort()[index],
-      );
-  const responsibilitySectionMatches = [
-    ...analysis.matchAll(/^### この要求での責任境界\s*$/gmu),
-  ];
-  const responsibilitySection = analysis
-    .split(/^### この要求での責任境界\s*$/mu)[1]
-    ?.split(/^### |^## /mu)[0];
-  const responsibilityHeaders = (responsibilitySection ?? "")
-    .split(/\r?\n/u)
-    .filter((line, index, lines) => {
-      const next = lines[index + 1] ?? "";
-      return /^\|.*\|$/u.test(line) && /^\|(?:\s*:?-+:?\s*\|)+$/u.test(next);
-    });
-  const hasExactResponsibilityHeader =
-    responsibilitySectionMatches.length === 1 &&
-    responsibilityHeaders.length === 1 &&
-    responsibilityHeaders[0] ===
-      "| 担い手 | この要求で担うこと | 越えてはならない境界 |";
-  const notApplicableRows = analysis
-    .split(/\r?\n/u)
-    .filter((line) => /^\| [^|]+ \| `Not Applicable` \|/u.test(line));
-  const sameRelationIds = relationRows.flatMap((line) => {
-    const match = line.match(/`Same → (?<id>UX-[0-9]{6})`/u);
-    return match?.groups?.id ? [match.groups.id] : [];
-  });
-  const hasCompleteSameComparison = sameRelationIds.every((uxId) => {
-    const block = analysis.match(
-      new RegExp(
-        `^#### [^\\r\\n]+\\r?\\n\\r?\\n比較対象: \`${uxId}\`\\r?\\n(?<body>[\\s\\S]*?)(?=^#### |^## |(?![\\s\\S]))`,
-        "mu",
-      ),
-    )?.groups?.body;
-    if (!block?.includes("統合理由:")) return false;
-    return ["担い手", "利用のきっかけ", "得られる結果", "避ける失敗"].every(
-      (axis) =>
-        new RegExp(
-          `^\\| ${axis} \\| [^|]+ \\| [^|]+ \\| [^|]+ \\|$`,
-          "mu",
-        ).test(block),
-    );
-  });
-  for (const line of relationRows) {
-    const match = line.match(/`(?:New|Same) → (?<id>UX-[0-9]{6})`/u);
-    if (match?.groups?.id)
-      requirementRelations.add(`${requirementId}|${match.groups.id}`);
+  const remaining = captureDocumentSections(visibleSource, "残っていること");
+  const formalInput = captureUxFormalInput(captured.content, requirementId);
+  const context = questions[0]?.[0]?.body.text ?? "";
+  const integration = questions[3]?.[0]?.body.text ?? "";
+  const contextLinks = context
+    .split("\n")
+    .filter((line) => line.startsWith("- ドメイン理解:"));
+  const conditionIds = new Set<string>();
+  let invalidConditions = false;
+  for (const section of questions) {
+    for (const line of (section[0]?.body.text ?? "").split("\n")) {
+      if (!line.startsWith("- 要求の条件:")) continue;
+      for (const token of line.slice("- 要求の条件:".length).split("、")) {
+        const match = /^K([0-9]{3})(?:〜K([0-9]{3}))?$/u.exec(token.trim());
+        const first = Number(match?.[1]);
+        const last = Number(match?.[2] ?? match?.[1]);
+        if (!match || first < 1 || first > last) {
+          invalidConditions = true;
+          continue;
+        }
+        for (let id = first; id <= last; id++)
+          conditionIds.add(`K${String(id).padStart(3, "0")}`);
+      }
+    }
   }
-  const journeyLine = analysis
-    .split(/\r?\n/u)
-    .find((line) => line.startsWith("- 利用の流れの統合先:"));
-  for (const match of journeyLine?.matchAll(
-    /\[([^\]]+)\]\([^)]*03_Experience_Map\.md#[^)]+\)/gu,
-  ) ?? [])
-    journeyRelations.add(`${requirementId}|${match[1]}`);
-  const blueprintSection = analysis
-    .split("### サービス提供の流れの処置")[1]
-    ?.split("### 製品全体の整理への接続")[0];
-  const blueprintDisposition =
-    blueprintSection?.match(/^処置: `(作成|非該当)`$/mu)?.[1];
-  const isBlueprintDispositionInvalid =
-    !blueprintDisposition ||
-    (blueprintDisposition === "作成" &&
-      (!/```text\r?\n[\s\S]+?\r?\n```/u.test(blueprintSection ?? "") ||
-        ![
-          "【利用者・責任者】",
-          "【利用者接点】",
-          "【提供側】",
-          "【回復・判断する人】",
-          "可視境界",
-          "時間差:",
-          "完了時:",
-          "失敗時:",
-          "次の行動:",
-        ].every((label) => blueprintSection?.includes(label)))) ||
-    (blueprintDisposition === "非該当" &&
-      !/再評価/u.test(blueprintSection ?? ""));
+
+  const issues: DocumentIssue[] = [];
+  const addIssue = (reason: string) =>
+    issues.push({
+      kind: `artifact.ux.${reason}`,
+      targetIdentity: requirementId,
+      location: { path: source.path },
+      reason,
+      details: {},
+    });
+  const bodyLines = omitMarkdownCommentsOutsideFencedCode(
+    captured.content,
+  ).split(/\r?\n/u);
+  const visibleLines = visible.split("\n");
+  const hasBody = (section: DocumentSection | undefined) => {
+    if (!section) return false;
+    const first = section.heading.location.line;
+    const next = visibleLines.findIndex(
+      (line, index) => index >= first && line.startsWith("## "),
+    );
+    return bodyLines
+      .slice(first, next === -1 ? undefined : next)
+      .some(
+        (line) =>
+          line.trim() &&
+          !/^\s*(?:#{1,6}(?:\s|$)|\x60{3,}|~{3,}|<a |-(?:\s+)(?:ドメイン理解|要求の条件|利用の流れの統合先):)/u.test(
+            line,
+          ),
+      );
+  };
   if (
-    relationRows.length + notApplicableRows.length === 0 ||
-    relationRows.some(
+    !/^成果物種別: UX分析$/mu.test(visible) ||
+    stateFields(visible).length > 0 ||
+    !formalInput.expectedLinkMatches ||
+    formalInput.headers.length !== 1 ||
+    !uxHasHeadings(
+      visible,
+      [...uxAnalysisQuestions, "残っていること"],
+      "補足分析",
+    ) ||
+    questions.some((section) => !hasBody(section[0])) ||
+    !hasBody(remaining[0]) ||
+    invalidConditions ||
+    contextLinks.some(
       (line) =>
-        !/^\| [^|]+ \| `(New|Same) → UX-[0-9]{6}` \| [^|]+ \| [^|]+ \|$/u.test(
+        !/^- ドメイン理解: \[[^\]]+\]\(\.\.\/\.\.\/\.\.\/01_Discovery\/02_Domain_Understanding\.md#[^\s)]+\)$/u.test(
           line,
         ),
-    ) ||
-    notApplicableRows.some(
-      (line) =>
-        !/^\| [^|]+ \| `Not Applicable` \| [^|]+ \| [^|]+ \|$/u.test(line),
-    ) ||
-    !hasCompleteSameComparison ||
-    !doesRelationDiagramMatchTable
+    )
   )
-    issues.push({
-      kind: "artifact.ux.analysis-relation-invalid",
-      targetIdentity: requirementId,
-      location: { path: source.path },
-      reason: "analysis-relation-invalid",
-      details: {},
-    });
-  if (!hasExactResponsibilityHeader)
-    issues.push({
-      kind: "artifact.ux.analysis-responsibility-header-invalid",
-      targetIdentity: requirementId,
-      location: { path: source.path },
-      reason: "analysis-responsibility-header-invalid",
-      details: {},
-    });
-  if (isBlueprintDispositionInvalid)
-    issues.push({
-      kind: "artifact.ux.analysis-blueprint-disposition-invalid",
-      targetIdentity: requirementId,
-      location: { path: source.path },
-      reason: "analysis-blueprint-disposition-invalid",
-      details: {},
-    });
-  const finalIssues =
-    options.mode === "template"
-      ? uxChecklistIssues(base, requirementId)
-      : issues;
+    addIssue("analysis-contract-invalid");
+
+  const requirementRelations = new Set<string>();
+  const outcomeLines = integration
+    .split("\n")
+    .filter((line) => line.startsWith("- 定義先:"));
+  let invalidOutcomes = outcomeLines.length === 0;
+  for (const line of outcomeLines) {
+    const match =
+      /^- 定義先: \x60(?:(?:New|Same) → (UX-[0-9]{6})|保留|Not Applicable)\x60 — \S.*$/u.exec(
+        line,
+      );
+    if (!match) {
+      invalidOutcomes = true;
+      continue;
+    }
+    if (match[1]) {
+      const key = `${requirementId}|${match[1]}`;
+      if (requirementRelations.has(key)) invalidOutcomes = true;
+      else requirementRelations.add(key);
+    }
+  }
+  const journeyRelations = new Set<string>();
+  let mismatchedJourneyAnchor = false;
+  const journeyLines = integration
+    .split("\n")
+    .filter((line) => line.startsWith("- 利用の流れの統合先:"));
+  for (const line of journeyLines) {
+    let rest = line.slice("- 利用の流れの統合先:".length).trim();
+    for (;;) {
+      const match =
+        /^\[([^\]]+)\]\(\.\.\/\.\.\/03_Experience_Map\.md#([^\s)]+)\)/u.exec(
+          rest,
+        );
+      if (
+        !match?.[1] ||
+        !parseMarkdownAnchors(`### ${match[1]}`).has(match[2] ?? "")
+      ) {
+        mismatchedJourneyAnchor = true;
+        break;
+      }
+      journeyRelations.add(`${requirementId}|${match[1]}`);
+      rest = rest.slice(match[0].length).trim();
+      if (!rest) break;
+      if (!rest.startsWith("、")) {
+        mismatchedJourneyAnchor = true;
+        break;
+      }
+      rest = rest.slice(1).trimStart();
+    }
+  }
+  if (
+    invalidOutcomes ||
+    mismatchedJourneyAnchor ||
+    journeyLines.length > 1 ||
+    (journeyLines.length === 1 && journeyRelations.size === 0) ||
+    (requirementRelations.size > 0 && journeyRelations.size === 0)
+  )
+    addIssue("analysis-relation-invalid");
+  issues.push(...uxChecklistIssues(base, requirementId));
   return {
-    status: finalIssues.length ? "partial" : "complete",
+    status: issues.length ? "partial" : "complete",
     result: {
       ...base,
+      expectedIdentity: requirementId,
       formalInputTargets: parseUxFormalInputTargets(
-        analysis,
+        captured.content,
         options.referenceRoot ?? "",
       ),
-      formalInput: captureUxFormalInput(analysis, requirementId),
-      handoffContract,
-      expectedIdentity: requirementId,
-      primary: captureDocumentSections(captured, "1. 要求の一次分析"),
-      actors: captureDocumentSections(captured, "2. 利用者・目標・成果"),
-      change: captureDocumentSections(captured, "3. 利用者に起きる変化"),
-      integration: captureDocumentSections(captured, "4. 利用者成果への統合"),
-      experience: captureDocumentSections(captured, "5. 重要な体験"),
-      handoff: captureDocumentSections(captured, "6. 下流への引き渡し"),
-      checklist: captureDocumentSections(captured, "Checklist"),
+      formalInput,
+      conditionIds,
+      usersAndSituations: questions[0] ?? [],
+      needs: questions[1] ?? [],
+      choice: questions[2] ?? [],
+      integration: questions[3] ?? [],
+      remaining,
       requirementRelations,
       journeyRelations,
     },
-    issues: finalIssues,
+    issues,
   };
 }
 
+const uxAnalysisQuestions = [
+  "誰が、どんな場面で利用するか",
+  "それぞれの場面で何が必要か",
+  "どんな体験を選ぶか",
+  "利用者が得る成果と定義先",
+] as const;
+
+/** @responsibility 可視H2を本文の順に照合する。 @trace ARCH-000008 */
+function uxHasHeadings(
+  visible: string,
+  required: readonly string[],
+  optional?: string,
+): boolean {
+  const headings = [...visible.matchAll(/^## ([^\n]+)$/gmu)].map((match) =>
+    match[1]?.trimEnd(),
+  );
+  const expected = [
+    ...required,
+    ...(optional && headings.includes(optional) ? [optional] : []),
+    "Checklist",
+  ];
+  return (
+    headings.length === expected.length &&
+    expected.every((name, index) => headings[index] === name)
+  );
+}
+
 /**
- * Experience Mapの生本文からREQ–Journey関係を解析する。
- * @responsibility 単純Pipe分割の既存列を使い関係をSetへまとめる。
+ * ドメイン理解の構造とChecklistを確認する。
+ * @responsibility 共通のAs-Isを個別分析や正式引渡しと区別する。
+ * @trace ARCH-000008
+ */
+export function parseUxDomainUnderstanding(
+  source: ArtifactSource,
+  options: Readonly<{ mode?: "template" | "evaluated" }> = {},
+): ParseResult<UxDocument> & Readonly<{ result: UxDocument }> {
+  const result = captureUxDocument(source, {
+    kind: "domain_understanding",
+    mode: options.mode ?? "evaluated",
+  });
+  const visible = omitMarkdownCommentsAndFencedCode(result.source.content);
+  const issues = [...uxChecklistIssues(result)];
+  const required = [
+    "対象となる世界",
+    "ドメイン全体像",
+    "関係者と役割",
+    "領域ごとの概念と関係",
+    "根拠と未確認事項",
+  ];
+  const bodySource = {
+    path: result.source.path,
+    content: omitMarkdownCommentsOutsideFencedCode(result.source.content),
+  };
+  if (
+    !/^# [^\n]+\n\n承認者: \S[^\n]*\n工程規則: (?:\[[^\]\n]+\]\(\.\.\/21_Discovery\.md#domain-understanding\)|\x6000_CRDD\/21_Discovery\.md#domain-understanding\x60)(?:\n|$)/u.test(
+      visible,
+    ) ||
+    !uxHasHeadings(visible, required) ||
+    (options.mode !== "template" &&
+      required.some(
+        (heading) =>
+          !captureDocumentSections(bodySource, heading)[0]
+            ?.body.text.split(/\r?\n/u)
+            .some(
+              (line) =>
+                Boolean(line.trim()) &&
+                !/^\s*(?:\x60{3,}|~{3,}|<a |#{1,6}\s)/u.test(line),
+            ),
+      ))
+  )
+    issues.push({
+      kind: "artifact.ux.domain-understanding-contract-invalid",
+      targetIdentity: source.path,
+      location: { path: source.path },
+      reason: "domain-understanding-contract-invalid",
+      details: {},
+    });
+  return { status: issues.length ? "partial" : "complete", result, issues };
+}
+
+/**
+ * 体験マップから利用者像・場面・定義の関係と体験品質の記載不備を取り出す。
+ * @responsibility 表と場面ごとの品質欄を照合し、旧書式の利用の流れと要求の関係は分けて返す。
  * @trace ARCH-000008
  * @input source: 取得済みのExperience Map生本文と相対Path。
  * @returns 原文・出典・Journey行とREQ関係集合を持つ内容モデル。
@@ -656,7 +771,7 @@ export function parseUxAnalysis(
  * @postcondition 短い行・既知Header・区切り行を除き、既存列から関係を返す。
  * @effect N/A: 文字列と局所集合だけを扱う純粋な同期解析。
  * @failure 文字列操作の例外は伝播する。
- * @invariant 共通表Parserへの置換や新しい重複拒否を追加しない。
+ * @invariant 欄位置を維持し、別節・コメント・コード例を正式関係へ加えない。
  * @boundary N/A: 既読本文の解析だけを行う。
  * @security 関係の実在・妥当性や品質成立を発行しない。
  * @concurrency N/A: 共有可変状態を持たない。
@@ -667,6 +782,144 @@ export function parseUxExperienceMap(
 ): ParseResult<UxExperienceMap> & Readonly<{ result: UxExperienceMap }> {
   const captured = { path: source.path, content: source.content };
   const markdown = captured.content;
+  const visible = omitMarkdownCommentsAndFencedCode(markdown);
+  const visibleLines = visible.split("\n");
+  const visibleSource = { path: source.path, content: visible };
+  const flowSections = captureDocumentSections(visibleSource, "主な利用の流れ");
+  const overviewSections = captureDocumentSections(
+    visibleSource,
+    "製品全体の利用の流れ",
+  );
+  const flow = flowSections.length === 1 ? flowSections[0] : undefined;
+  const overview =
+    overviewSections.length === 1 ? overviewSections[0] : undefined;
+  const invalidQuality: string[] = [];
+  let previousLine = overview?.heading.location.line ?? Infinity;
+  const emptyContent =
+    /^(?:\s|[-*_:]|<a\s+(?:id|name)=(?:"[^"]+"|'[^']+')\s*>\s*<\/a>|<br\s*\/?>)*$/iu;
+  for (const [title, columns] of [
+    ["共通して守る体験品質", ["品質", "利用者にとっての目安", "反例"]],
+    ["品質が両立しないときの優先判断", ["迷う場面", "何を優先するか"]],
+  ] as const) {
+    const [table, duplicate] = captureDocumentSections(visibleSource, title);
+    const rows = table ? readTableBody(visible, table, columns) : [];
+    if (
+      !table ||
+      duplicate ||
+      table.heading.location.line <= previousLine ||
+      table.heading.location.line >= (flow?.heading.location.line ?? 0) ||
+      rows.length === 0 ||
+      rows.length + 2 !== table.tableRows.length ||
+      rows.some(({ cells }) => cells.some((cell) => emptyContent.test(cell)))
+    )
+      invalidQuality.push(title);
+    if (table) previousLine = table.heading.location.line;
+  }
+  const { fences } = parseMarkdownFences(
+    omitMarkdownCommentsOutsideFencedCode(markdown).split(/\r?\n/u),
+  );
+  const explicitAnchors = captureMarkdownExplicitAnchors(visible);
+  const headingAnchors = captureMarkdownHeadingAnchors(visible);
+  let inCurrentFlow = false;
+  const flowHeadings = headingAnchors.filter(({ level, title }) => {
+    if (level <= 2) inCurrentFlow = level === 2 && title === "主な利用の流れ";
+    return inCurrentFlow && level === 3;
+  });
+  const scenes =
+    flow === undefined
+      ? undefined
+      : flowHeadings.map(({ title, anchor }) => {
+          const scene = captureDocumentSections(
+            { path: source.path, content: flow.body.text },
+            title,
+            3,
+          );
+          const body =
+            scene.length === 1 &&
+            !explicitAnchors.has(anchor) &&
+            parseMarkdownAnchors(`### ${title}`).has(anchor)
+              ? (scene[0]?.body.text ?? "")
+              : "";
+          const lines = body.split("\n").map((line) => line.trimEnd());
+          const quality = lines.indexOf("- 期待する体験品質");
+          const next = lines.findIndex(
+            (line) => line === "- 補足" || line === "- 参照先",
+          );
+          // 場面見出しの直後にある図も含める。本文の開始位置は空行の分だけ先に進み得る。
+          const offset = flow.body.location.line - 2;
+          const headingIndex = offset + (scene[0]?.heading.location.line ?? 1);
+          const qualityIndex =
+            offset + (scene[0]?.body.location.line ?? 1) + quality;
+          if (
+            quality < 0 ||
+            lines.lastIndexOf("- 期待する体験品質") !== quality ||
+            next <= quality ||
+            !lines[quality + 1]?.startsWith("  - ") ||
+            emptyContent.test(lines[quality + 1]?.slice(4) ?? "") ||
+            !fences.some(
+              (fence) =>
+                fence.start > headingIndex &&
+                fence.end !== null &&
+                fence.end < qualityIndex &&
+                fence.contents.some((line) => line.text.trim()),
+            )
+          )
+            invalidQuality.push(title);
+          const references =
+            /^- 参照先\r?\n((?:^ {2}- [^\r\n]+\r?\n?)*)/mu.exec(body)?.[1] ??
+            "";
+          const personas = /^主な利用者：([^\r\n]+)$/mu.exec(body)?.[1] ?? "";
+          return {
+            title,
+            anchor,
+            linkedSceneAnchors: [
+              ...references.matchAll(/^ {2}- \[[^\]]+\]\(#([^()\s]+)\)$/gmu),
+            ].map((match) => match[1] as string),
+            definitionIds: [
+              ...references.matchAll(
+                /^ {2}- \[(UX-[0-9]{6})：[^\]]+\]\(Definitions\/\1\/ux_definition\.md(?:#[^()\s]+)?\)$/gmu,
+              ),
+            ].map((match) => match[1] as string),
+            personaIds: personas
+              .split("、")
+              .map(
+                (link) =>
+                  /^\[[^\]]+\]\(02_Personas\.md#(persona-[a-z0-9-]+)\)$/u.exec(
+                    link.trim(),
+                  )?.[1] ?? "",
+              ),
+          };
+        });
+  const personaIndex =
+    overview &&
+    readTableBody(visible, overview, ["利用者像", "目的別の流れ"]).map(
+      ({ location }) => {
+        const [, persona, flows] = (
+          visibleLines[location.line - 1] ?? ""
+        ).split("|");
+        const personaId =
+          /^\[[^\]]+\]\(02_Personas\.md#(persona-[a-z0-9-]+)\)$/u.exec(
+            persona?.trim() ?? "",
+          )?.[1];
+        return personaId && flows
+          ? {
+              personaId,
+              sceneAnchors: flows
+                .split(/<br\s*\/?>/u)
+                .map(
+                  (link) =>
+                    /^\[[^\]]+\]\(#([^()\s]+)\)$/u.exec(link.trim())?.[1] ?? "",
+                ),
+            }
+          : { personaId: "", sceneAnchors: [] };
+      },
+    );
+  const journeySectionName = "2. 主な利用の流れ";
+  const sections = captureDocumentSections(
+    { path: source.path, content: visible },
+    journeySectionName,
+  );
+  const section = sections.length === 1 ? sections[0] : undefined;
   const pairs = new Set<string>();
   const entries: Array<{
     journey: string;
@@ -674,10 +927,14 @@ export function parseUxExperienceMap(
     cells: string[];
     source: DocumentText;
   }> = [];
-  for (const [index, line] of markdown.split(/\r?\n/u).entries()) {
+  for (const [index, line] of (section?.body.text ?? "")
+    .split(/\r?\n/u)
+    .entries()) {
+    if (!line.startsWith("|")) continue;
     const cells = line.split("|").map((cell) => cell.trim());
     if (
       cells.length < 7 ||
+      cells[1] === "利用の流れ" ||
       cells[1] === "Journey" ||
       /^-+$/u.test(cells[1] as string)
     )
@@ -691,7 +948,10 @@ export function parseUxExperienceMap(
       cells,
       source: {
         text: line,
-        location: { path: captured.path, line: index + 1 },
+        location: {
+          path: captured.path,
+          line: (section?.body.location.line ?? 1) + index,
+        },
       },
     });
     for (const match of requirementIds) pairs.add(`${match}|${cells[1]}`);
@@ -700,13 +960,51 @@ export function parseUxExperienceMap(
     kind: "experience_map",
     mode: options.mode === undefined ? "evaluated" : options.mode,
   });
+  const journeyHeadings = new Set<string>();
+  let inJourneySection = false;
+  for (const { level, title, anchor } of headingAnchors) {
+    if (level <= 2)
+      inJourneySection = level === 2 && title === journeySectionName;
+    if (
+      section &&
+      inJourneySection &&
+      level === 3 &&
+      !explicitAnchors.has(anchor) &&
+      parseMarkdownAnchors(`### ${title}`).has(anchor)
+    )
+      journeyHeadings.add(title);
+  }
   const result: UxExperienceMap = {
     ...base,
+    ...(scenes === undefined ? {} : { scenes }),
+    ...(personaIndex === undefined ? {} : { personaIndex }),
+    journeyHeadings,
     projection: captureUxProjection(base, "## 3. UX成果との対応"),
     entries,
     requirementRelations: pairs,
   };
   const issues = uxChecklistIssues(result);
+  if (!scenes?.length) invalidQuality.push("主な利用の流れ");
+  if (invalidQuality.length > 0)
+    issues.push({
+      kind: "artifact.ux.quality-expectations-structure-invalid",
+      targetIdentity: source.path,
+      location: { path: source.path },
+      reason: "quality-expectations-structure-invalid",
+      details: { invalidSections: invalidQuality.join(", ") },
+    });
+  if (
+    ["- Architectureは", "- Verificationは"].some((part) =>
+      visible.includes(part),
+    )
+  )
+    issues.push({
+      kind: "artifact.ux.map-handoff-invalid",
+      targetIdentity: source.path,
+      location: { path: source.path },
+      reason: "map-handoff-invalid",
+      details: {},
+    });
   return { status: issues.length ? "partial" : "complete", result, issues };
 }
 /**
@@ -723,10 +1021,29 @@ export function parseUxPersonas(
     kind: "personas",
     mode: options.mode === undefined ? "evaluated" : options.mode,
   });
+  const visible = omitMarkdownCommentsAndFencedCode(source.content);
+  const lines = visible.split("\n");
+  const sections = captureDocumentSections(
+    { path: source.path, content: visible },
+    "製品全体の想定利用者",
+  );
   const result: UxPersonas = {
     ...base,
+    personaIds:
+      sections.length === 1 && sections[0]
+        ? readTableBody(visible, sections[0], [
+            "利用者像（立場・役職）",
+            "説明",
+          ]).map(
+            ({ location }) =>
+              /^ {0,3}\|[ \t]*<a id="(persona-[a-z0-9-]+)"><\/a>/u.exec(
+                lines[location.line - 1] ?? "",
+              )?.[1] ?? "",
+          )
+        : [],
     projection: captureUxProjection(base, "## 3. UX成果との対応"),
     sections: [
+      "製品全体の想定利用者",
       "想定利用者の関係図",
       "想定利用者一覧",
       "想定利用者ごとの物語",
@@ -777,16 +1094,27 @@ export function parseUxQualityExpectations(
     kind: "quality_expectations",
     mode: options.mode === undefined ? "evaluated" : options.mode,
   });
+  const visible = {
+    path: captured.path,
+    content: omitMarkdownCommentsAndFencedCode(captured.content),
+  };
   const result: UxQualityExpectations = {
     ...base,
     projection: captureUxProjection(base, "## 3. UX成果との対応"),
     sections: [
-      "品質期待の全体像",
-      "品質期待台帳",
-      "競合・優先順位・未確認事項",
-    ].flatMap((heading) => captureDocumentSections(captured, heading)),
+      ...[
+        "共通して守る品質",
+        "両立が難しい点と優先順位",
+        "Quality Analysis / UXへの接続",
+      ].flatMap((heading) => captureDocumentSections(visible, heading)),
+      ...[
+        "品質期待の全体像",
+        "品質期待台帳",
+        "競合・優先順位・未確認事項",
+      ].flatMap((heading) => captureDocumentSections(captured, heading)),
+    ],
     forbiddenDownstream: ["- Architectureは", "- Verificationは"].some((part) =>
-      omitMarkdownCommentsAndFencedCode(captured.content).includes(part),
+      visible.content.includes(part),
     ),
   };
   const issues = uxChecklistIssues(result);

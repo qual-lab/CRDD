@@ -16,8 +16,8 @@ UI ID: `UI-000008`
 
 ## UX観点の分析結果
 
-- [UX-000013](../../Analysis/UX-000013/ui_analysis.md): 自身・現在の利用範囲・管理能力と、確認できなかった部分を見分ける。
-- [UX-000035](../../Analysis/UX-000035/ui_analysis.md): 信頼端末での最初の管理者設定、既存管理者の回復、通常の管理操作を区別する。旧方式の操作例とレビューは現行の契約に転用しない。
+- [UX-000058](../../Analysis/UX-000058/ui_analysis.md): 自身・現在の利用範囲・管理能力と、確認できなかった部分を見分ける。
+- [UX-000059](../../Analysis/UX-000059/ui_analysis.md): 信頼端末での最初の管理者設定、既存管理者の回復、通常の管理操作を区別する。旧方式の操作例とレビューは現行の契約に転用しない。
 
 ## IA観点の分析結果
 
@@ -117,12 +117,19 @@ UI ID: `UI-000008`
 
 ## 正式入力と変換根拠
 
-- 正式入力: [UX-000013](../../../02_UX/Definitions/UX-000013/ux_definition.md)
-- 正式入力: [UX-000035](../../../02_UX/Definitions/UX-000035/ux_definition.md)
+- 正式入力: [UX-000058](../../../02_UX/Definitions/UX-000058/ux_definition.md)
+- 正式入力: [UX-000059](../../../02_UX/Definitions/UX-000059/ux_definition.md)
 - 正式入力: [IA-000009](../../../03_IA/Definitions/IA-000009/ia_definition.md)
 
 各分析記録は変換根拠であり、正式入力そのものではない。UI定義は正式入力の成果と情報構造を統合し、SPEC、Architecture、Sourceまたは旧Evidenceから不足する意味を補完しない。
 
+
+## 切替前の正式範囲の固定記録
+
+改番後の相対リンクはIDの照合用であり、リンク先の未承認稿を正式入力として採用しない。
+
+- UX-000058 の正式範囲: [限定承認された節](../../../02_UX/Definitions/UX-000058/ux_definition.md#accepted-shared-repository-access)のみ。
+- UX-000059 の正式範囲: [限定承認された節](../../../02_UX/Definitions/UX-000059/ux_definition.md#accepted-administration-and-recovery)のみ。
 ## Checklist
 
 - [x] UX DefinitionとIA Definitionを正式入力とし、各分析記録を変換根拠として処置した

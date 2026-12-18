@@ -291,7 +291,8 @@ test("UXとDiscoveryの被覆Issueは旧診断三種類へ接続する", () => {
   };
   const discovery = parseDiscoveryIndex({
     path: "discovery.md",
-    content: "| `REQ-000001` | A | 採用 | EXP |",
+    content:
+      "## 要求台帳\n\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | A | 採用 | EXP |",
   }).result;
   const observed = new Set<string>();
   const findings = [
@@ -323,14 +324,14 @@ test("UXとDiscoveryの被覆Issueは旧診断三種類へ接続する", () => {
       code: "discovery-requirement-definition-coverage-mismatch",
       path: "discovery.md",
       message:
-        "Every Discovery requirement in the register, adopted or rejected, must have exactly one canonical requirement definition.",
+        "Every registered Discovery requirement, regardless of its decision state, must have exactly one requirement definition.",
     },
     {
       severity: "error",
       code: "ux-definition-coverage-mismatch",
       path: "ux.md",
       message:
-        "Every canonical UX outcome must have exactly one UX definition.",
+        "Every registered UX outcome, regardless of its decision state, must have exactly one UX definition.",
     },
   ]);
 });
@@ -1148,7 +1149,7 @@ test("Discovery定義の実Issueは旧診断を維持する", () => {
  * @cleanup N/A: 外部資源を作らない。
  * @boundary RCM-UT-002=N/A: 同期的なDomainと表示の接続。
  */
-test("UX分析の実Issueは旧診断を維持する", () => {
+test("UX分析の実Issueを四章の診断へ変換する", () => {
   const parsed = parseUxAnalysis(
     { path: "analysis.md", content: "" },
     "REQ-000001",
@@ -1164,27 +1165,15 @@ test("UX分析の実Issueは旧診断を維持する", () => {
   const messages = [
     [
       "ux-requirement-analysis-contract-invalid",
-      "Each UX requirement analysis must declare its REQ and preserve the six-stage visual-first analysis contract from problem and user outcome through synthesis, critical experience, validation, and downstream handoff, with one registry link.",
+      "Each UX requirement analysis must declare its own REQ, answer the four analysis questions, and have exactly one registry link.",
     ],
     [
-      "ux-downstream-handoff-invalid",
-      "Requirement-specific UX analysis must preserve downstream meaning through IA, Quality Analysis / UX, and post-IA UI/SPEC relations rather than a direct Architecture or Verification handoff.",
+      "ux-requirement-analysis-relation-invalid",
+      "Each UX requirement analysis must record New, Same, pending, or Not Applicable with a reason, and connect referenced UX outcomes to the matching Experience Map journey.",
     ],
     [
       "ux-checklist-contract-invalid",
       "Each canonical UX analysis must contain one visible, fully evaluated artifact-specific Checklist (missing_or_duplicate).",
-    ],
-    [
-      "ux-requirement-analysis-relation-invalid",
-      "Each UX requirement analysis must connect every candidate to a canonical UX outcome and explain New or Same with requirement-specific reasoning.",
-    ],
-    [
-      "ux-requirement-analysis-responsibility-header-invalid",
-      "Each UX requirement analysis must declare exactly one responsibility boundary table with the canonical three-column header.",
-    ],
-    [
-      "ux-requirement-analysis-blueprint-disposition-invalid",
-      "Each UX requirement analysis must create a requirement-specific Service Blueprint when handoffs shape the experience, or state a reason and reevaluation condition when it is not applicable.",
     ],
   ];
   assert.deepEqual(
@@ -1213,11 +1202,11 @@ test("UX分析の実Issueは旧診断を維持する", () => {
  * @precondition 空の合成UX定義を検査する。
  * @stimulus 全Issueを表示診断へ変換する。
  * @observation code・message・path・severityと不正入力例外を取得する。
- * @oracle 既存三診断の全文と順序を維持し、不正入力を補完しない。
+ * @oracle 三診断を同じ順で四問・引渡し・Checklistの具体的な案内へ変換する。
  * @cleanup N/A: 外部資源を作成しない。
  * @boundary RCM-UT-002=N/A: 同期的なDomainと表示の接続。
  */
-test("UX定義の実Issueは旧診断を維持する", () => {
+test("UX定義の実Issueは四問・引渡し・Checklistを案内する", () => {
   const issues = parseUxDefinition(
     { path: "ux.md", content: "" },
     "UX-000001",
@@ -1225,11 +1214,11 @@ test("UX定義の実Issueは旧診断を維持する", () => {
   const messages = [
     [
       "ux-definition-contract-invalid",
-      "Each canonical UX outcome must have a self-contained definition.",
+      "Each UX definition must identify its outcome and state as list fields, expose the four questions in order, and place verification intent, unknowns, and source relations under the fourth question. 候補, 採用, 保留 and 棄却 are decision states, not handoff approval.",
     ],
     [
       "ux-downstream-handoff-invalid",
-      "Canonical UX definitions must not directly assign Architecture or Verification work; those obligations flow through IA, UI/SPEC, and Quality Analysis / UX.",
+      "UX definitions must expose one handoff under the fourth question with IA, Quality Analysis / UX, UI, and SPEC in order and with their obligations. Direct Architecture or Verification handoffs are not allowed.",
     ],
     [
       "ux-checklist-contract-invalid",

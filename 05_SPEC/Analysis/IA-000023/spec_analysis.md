@@ -14,8 +14,8 @@ UX、UIまたはREQを直接読んで不足を補完しない。
 
 | 入力UX | 利用者／場面 | 保持する対象 | 区別する状態 | 根拠・判断への導線 |
 |---|---|---|---|---|
-| UX-000009 | プロジェクト運営者／PM／プロジェクト状況を確認する時 | Project Context Projection、現在事実、共有分析、期限状態 | current／conflicting／incomplete／unknown、set／not_set | 五つの観点からOwner Relation、判断、次の一手へ辿る |
-| UX-000012 | 開発者／Consumerを変えて同じ情報を読む時 | Project Context Projection | 利用可能／制限／不明 | 各Consumerから同じProject Contextへ辿る |
+| UX-000044 | プロジェクト運営者／PM／プロジェクト状況を確認する時 | Project Context Projection、現在事実、共有分析、期限状態 | current／conflicting／incomplete／unknown、set／not_set | 五つの観点からOwner Relation、判断、次の一手へ辿る |
+| UX-000054 | 開発者／Consumerを変えて同じ情報を読む時 | Project Context Projection | 利用可能／制限／不明 | 各Consumerから同じProject Contextへ辿る |
 
 ## 3. 対象・識別・関係
 

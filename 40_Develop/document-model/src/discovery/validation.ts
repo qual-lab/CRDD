@@ -70,7 +70,7 @@ function discoveryChecklistItems(
     "この文書だけで、何がどう変わればよいか分かり、UXが探索記録を読まずに始められる",
     "元の探索記録へたどれる",
     "画面・実装・技術のやり方を決めていない",
-    "採用した理由を書いた",
+    "状態に応じた判断理由を書いた",
     "成立条件を、うまくいかない場合や境目でも守る条件を含めて、確かめられる形で書いた",
     "成立しないと分かる条件（反証）を書いた",
     "避ける失敗、変えてはならない条件、対象外を書いた",
@@ -160,7 +160,7 @@ export function validateDiscoveryDefinition(
   const requiredDefinitionSections = [
     "## 対象と利用状況",
     "## 解く問題と望ましい変化",
-    "## 採用理由",
+    "## 判断理由",
     "## 成立条件",
     "## 検証意図",
     "## 関係",
@@ -170,16 +170,20 @@ export function validateDiscoveryDefinition(
       definition,
     );
   const sourceRelation = result.originReferences[0];
+  const hasHandoff =
+    result.handoff.length > 0 ||
+    /## (?:工程引渡し|UXへの引き渡し)/u.test(definition);
   if (
     result.checklistContract.mode === "evaluated" &&
-    (!definition.includes(`要求ID: \`${requirementId}\``) ||
+    (result.decisionState === null ||
+      !definition.includes(`要求ID: \`${requirementId}\``) ||
       !definition.includes("成果物種別: Discovery定義") ||
       !definition.includes("## 要求") ||
       requiredDefinitionSections.some(
         (heading) => !definition.includes(heading),
       ) ||
       !/## (?:制約|失敗・リスク・制約)/u.test(definition) ||
-      !/## (?:工程引渡し|UXへの引き渡し)/u.test(definition) ||
+      !hasHandoff ||
       hasPlaceholder ||
       !sourceRelation ||
       sourceRelation.identity !== sourceRelation.pathIdentity)
@@ -212,7 +216,8 @@ export function validateDiscoveryAnalysis(
   const issues: DocumentIssue[] = [];
   if (
     result.checklistContract.mode === "evaluated" &&
-    (!analysis.includes("成果物種別: Discovery分析") ||
+    (result.decisionState === null ||
+      !analysis.includes("成果物種別: Discovery分析") ||
       !analysis.includes(`探索ID: \`${explorationId}\``))
   )
     issues.push({
@@ -243,7 +248,7 @@ export function validateDiscoveryIndex(
 
 /**
  * 台帳の要求と観測済みの要求定義集合の被覆を照合する。
- * @responsibility 台帳の全要求行（採用と棄却）のID集合と実在ID集合を一つの完成比較として受け付ける。
+ * @responsibility 台帳の全要求行（全状態）のID集合と実在ID集合を一つの完成比較として受け付ける。
  * @trace ARCH-000008
  * @input index: 取得済みDiscovery台帳。actualIds: Callerが観測した定義ID集合。
  * @returns 不一致の中立Issue一件、または空列。

@@ -5,7 +5,7 @@
 Version: v0.21.0
 Status: Stable
 Owner: Qual-Lab
-Last Updated: 2026-09-07
+Last Updated: 2026-12-18
 Related:
 - [01_Principles.md](01_Principles.md)
 - [02_Terminology.md](02_Terminology.md)
@@ -326,6 +326,9 @@ Qual-Lab / CRDD公式リポジトリの非自明な変更は、`main`から作�
 <a id="implementation-gap-review"></a>
 
 ### 非自明な変更の完了前レビュー
+
+着手時に[作業中から使う確認観点](10_Agent.md#quality-during-work)を選び、変更の途中で判断や影響先が変われば、確認対象と検証方法を見直す。
+初回の固定前も是正後も、依頼全体に対してどの条件を確かめたかを照合し、途中の独立レビューで指摘がなかった範囲と未確認の範囲を区別する。
 
 変更・是正の起点が設計、文書、実装、設定、試験、手順のいずれでも、非自明な変更では[不足・影響監査（Gap and Impact Audit）](53_Gap_Impact_Audit.md#42-gap-audit-trigger)を、着手前の影響分析と初回の固定改訂版の確認の主軸にする。独立レビューも同じ変更意図と影響範囲を起点とし、実装を含む場合は[コードの専門確認](06_Architecture/99_Coding_Standards.md#implementation-review-lenses)を適用する。監査と独立レビューそれぞれの役割、ならびに文書・準拠・品質等の必要な確認は維持する。
 

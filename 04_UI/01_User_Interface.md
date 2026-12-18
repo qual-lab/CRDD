@@ -29,9 +29,9 @@ REQ
 
 | 入力 | 件数 | 現在の処置 |
 |---|---:|---|
-| UX定義 | 32 | 全件を`Analysis/UX-*/ui_analysis.md`で個別分析する |
+| UX定義 | 32 | 固定範囲の各成果を`Analysis/UX-*/ui_analysis.md`で個別分析する |
 | IA定義 | 20 | 全件を`Analysis/IA-*/ui_analysis.md`で情報設計観点から個別分析する |
-| UI分析（UX観点） | 31 | 全UXを一件ずつ分析し、利用者成果、認識、操作、Feedback、体験差を導く |
+| UI分析（UX観点） | 32 | 引き渡されたUXを一件ずつ分析し、利用者成果、認識、操作、Feedback、体験差を導く |
 | UI分析（IA観点） | 20 | 全IAを一件ずつ分析し、情報、状態、関係、可視性、優先順位、導線を導く |
 | UI定義 | 17 | 独立して変更・検証するUI契約へ統合する |
 
@@ -39,23 +39,23 @@ REQ
 
 | UI | 利用者が使うInterface契約 | 主な入力UX | 主な入力IA |
 |---|---|---|---|
-| [UI-000001](Definitions/UI-000001/ui_definition.md) | 事前検査と意味レビューへの案内 | `UX-000001` | `IA-000001` |
-| [UI-000002](Definitions/UI-000002/ui_definition.md) | 委任・実行状態・判断 | `UX-000002`、`UX-000003` | `IA-000002`、`IA-000003` |
-| [UI-000003](Definitions/UI-000003/ui_definition.md) | 失敗後の再試行・回復・清掃 | `UX-000004`、`UX-000022` | `IA-000003`、`IA-000012` |
-| [UI-000004](Definitions/UI-000004/ui_definition.md) | Project・節目・Portfolioの状況把握 | `UX-000005`、`UX-000009`、`UX-000015`、`UX-000034` | `IA-000002`、`IA-000006`、`IA-000023` |
-| [UI-000005](Definitions/UI-000005/ui_definition.md) | 実行事実と故障境界の診断 | `UX-000006`、`UX-000008` | `IA-000004`、`IA-000020` |
-| [UI-000006](Definitions/UI-000006/ui_definition.md) | Repository内作業と対象選択 | `UX-000010`、`UX-000011`、`UX-000034` | `IA-000006`、`IA-000007` |
-| [UI-000007](Definitions/UI-000007/ui_definition.md) | 入口をまたぐ共通依頼・結果 | `UX-000012` | `IA-000008`、`IA-000023` |
-| [UI-000008](Definitions/UI-000008/ui_definition.md) | 外部ログイン、利用者・ロール・登録の管理、管理者復旧 | `UX-000013`、`UX-000035` | `IA-000009` |
-| [UI-000009](Definitions/UI-000009/ui_definition.md) | Meeting・Topic・候補の処置 | `UX-000014`、`UX-000033` | `IA-000010` |
-| [UI-000010](Definitions/UI-000010/ui_definition.md) | Tool・AIモデル構成の選択 | `UX-000016`、`UX-000018` | `IA-000011`、`IA-000013` |
-| [UI-000011](Definitions/UI-000011/ui_definition.md) | 実行時データの保持・清掃 | `UX-000017`、`UX-000022` | `IA-000012`、`IA-000003` |
-| [UI-000012](Definitions/UI-000012/ui_definition.md) | Agent間の情報引継ぎと再接続 | `UX-000019`、`UX-000021` | `IA-000014`、`IA-000003` |
-| [UI-000015](Definitions/UI-000015/ui_definition.md) | 監査・変更・試験・品質の追跡 | `UX-000023`、`UX-000026`、`UX-000029` | `IA-000016` |
-| [UI-000016](Definitions/UI-000016/ui_definition.md) | 外部送信の許可・持帰り・採否 | `UX-000024` | `IA-000014`、`IA-000017` |
-| [UI-000017](Definitions/UI-000017/ui_definition.md) | 過去情報と現在有効な意図の選択 | `UX-000025` | `IA-000021` |
-| [UI-000018](Definitions/UI-000018/ui_definition.md) | 文書の物語・構造・図のNavigation | `UX-000027`、`UX-000028` | `IA-000018` |
-| [UI-000020](Definitions/UI-000020/ui_definition.md) | 実行記録の依頼と結果確認 | `UX-000032` | `IA-000022` |
+| [UI-000001](Definitions/UI-000001/ui_definition.md) | 事前検査と意味レビューへの案内 | `UX-000026` | `IA-000001` |
+| [UI-000002](Definitions/UI-000002/ui_definition.md) | 委任・実行状態・判断 | `UX-000001`、`UX-000039` | `IA-000002`、`IA-000003` |
+| [UI-000003](Definitions/UI-000003/ui_definition.md) | 失敗後の再試行・回復・清掃 | `UX-000036`、`UX-000033` | `IA-000003`、`IA-000012` |
+| [UI-000004](Definitions/UI-000004/ui_definition.md) | Project・節目・Portfolioの状況把握 | `UX-000037`、`UX-000044`、`UX-000050`、`UX-000056` | `IA-000002`、`IA-000006`、`IA-000023` |
+| [UI-000005](Definitions/UI-000005/ui_definition.md) | 実行事実と故障境界の診断 | `UX-000042`、`UX-000055` | `IA-000004`、`IA-000020` |
+| [UI-000006](Definitions/UI-000006/ui_definition.md) | Repository内作業と対象選択 | `UX-000047`、`UX-000046`、`UX-000056` | `IA-000006`、`IA-000007` |
+| [UI-000007](Definitions/UI-000007/ui_definition.md) | 入口をまたぐ共通依頼・結果 | `UX-000054` | `IA-000008`、`IA-000023` |
+| [UI-000008](Definitions/UI-000008/ui_definition.md) | 外部ログイン、利用者・ロール・登録の管理、管理者復旧 | `UX-000058`、`UX-000059` | `IA-000009` |
+| [UI-000009](Definitions/UI-000009/ui_definition.md) | Meeting・Topic・候補の処置 | `UX-000048`、`UX-000049` | `IA-000010` |
+| [UI-000010](Definitions/UI-000010/ui_definition.md) | Tool・AIモデル構成の選択 | `UX-000053`、`UX-000051` | `IA-000011`、`IA-000013` |
+| [UI-000011](Definitions/UI-000011/ui_definition.md) | 実行時データの保持・清掃 | `UX-000045`、`UX-000033` | `IA-000012`、`IA-000003` |
+| [UI-000012](Definitions/UI-000012/ui_definition.md) | Agent間の情報引継ぎと再接続 | `UX-000052`、`UX-000040` | `IA-000014`、`IA-000003` |
+| [UI-000015](Definitions/UI-000015/ui_definition.md) | 監査・変更・試験・品質の追跡 | `UX-000023`、`UX-000041`、`UX-000009` | `IA-000016` |
+| [UI-000016](Definitions/UI-000016/ui_definition.md) | 外部送信の許可・持帰り・採否 | `UX-000030`、`UX-000031` | `IA-000014`、`IA-000017` |
+| [UI-000017](Definitions/UI-000017/ui_definition.md) | 過去情報と現在有効な意図の選択 | `UX-000038` | `IA-000021` |
+| [UI-000018](Definitions/UI-000018/ui_definition.md) | 文書の物語・構造・図のNavigation | `UX-000020`、`UX-000007` | `IA-000018` |
+| [UI-000020](Definitions/UI-000020/ui_definition.md) | 実行記録の依頼と結果確認 | `UX-000043` | `IA-000022` |
 
 ## 4. 全体構成
 
@@ -105,7 +105,7 @@ v0.21 UI Detail移行: Complete
 v0.22固有変更はDiscoveryから別途追加
 ```
 
-更新前固定版の履歴: 32件のUX定義と22件のIA定義を別々の正式入力として全数分析し、20件のUI定義へ統合した。REQはUXを介して追跡するが、UIの直接入力にはしない。以前の独立レビュー後に記録作成側のGapを検出したため、UX-000032とIA-000022からUI-000020を追加した。更新前固定版では全54分析と20定義の成果物別Checklistを完了し、UI契約をUI／SPEC対応レビューへ渡せる状態とした。前判断のDetail限定対応は確認済み。更新前固定版のDefinition対応と横断投影は限定独立レビュー済みである。一方、[表示面ごとの視覚評価](04_Visual_and_Accessibility_Direction.md#5-表示面ごとの現在状態)と人間による工程Exit判断は未完了であり、Architectureへの通常Handoffを許可する完全な`UI Ready`ではない。
+更新前固定版の履歴: 32件のUX定義と22件のIA定義を別々の正式入力として全数分析し、20件のUI定義へ統合した。REQはUXを介して追跡するが、UIの直接入力にはしない。以前の独立レビュー後に記録作成側のGapを検出したため、前回改番後のUX-000040（現UX-000043）とIA-000022からUI-000020を追加した。更新前固定版では全54分析と20定義の成果物別Checklistを完了し、UI契約をUI／SPEC対応レビューへ渡せる状態とした。前判断のDetail限定対応は確認済み。更新前固定版のDefinition対応と横断投影は限定独立レビュー済みである。一方、[表示面ごとの視覚評価](04_Visual_and_Accessibility_Direction.md#5-表示面ごとの現在状態)と人間による工程Exit判断は未完了であり、Architectureへの通常Handoffを許可する完全な`UI Ready`ではない。
 
 ## 補足分析
 

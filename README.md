@@ -1,6 +1,6 @@
 # CRDD
 
-Last Updated: 2026-12-15
+Last Updated: 2026-12-18
 
 **Context Repository-Driven Development**
 
@@ -292,7 +292,9 @@ Only the adopted scope proceeds to UX
 
 ### Example instructions for adoption, migration, and phases
 
-These non-normative examples do not replace the project AI entry point or canonical phase rules. Add the actual scope, evidence, constraints, preserved intent, decision authority, and target revision. Expert decisions use the same [Expert Exploration and Convergence Contract](11_Skill.md#23-expert-exploration-and-convergence-contract): make uncertainty, alternatives, critique or falsification, preserved conditions, remaining uncertainty, and the reason for convergence explainable. Confirming that an existing direction remains the only credible option is still exploration; a declaration such as “explored” is not evidence.
+These non-normative examples do not replace the project AI entry point or canonical phase rules. Add the actual scope, evidence, constraints, preserved intent, decision authority, and target revision.
+For expert judgments, follow the [Expert Exploration and Convergence Contract](11_Skill.md#23-expert-exploration-and-convergence-contract).
+[Check before proposing](11_Skill.md#before-proposal), even when giving advice without asking for approval.
 
 | Situation | Example instruction |
 |---|---|
@@ -713,7 +715,9 @@ CRDDは情報の所有先も分ける。共通規則、製品またはToolのア
 
 ### 導入・移行・工程別の指示例
 
-次の非規範例は、プロジェクトのAI入口や工程正本を置き換えない。実際の対象範囲、根拠、制約、保持する意図、決定権限、対象改訂版を加えて使用する。専門判断には共通の[専門探索・収束契約](11_Skill.md#23-expert-exploration-and-convergence-contract)を適用し、判断を変え得る不確実性、代替、批評または反証、保持条件、残存不確実性、収束理由を説明可能にする。既存案だけが有力だと確認することも探索であるが、「探索済み」という申告だけは根拠にならない。
+次の非規範例は、プロジェクトのAI入口や工程正本を置き換えない。実際の対象範囲、根拠、制約、保持する意図、決定権限、対象改訂版を加えて使用する。
+専門判断には[専門探索・収束契約](11_Skill.md#23-expert-exploration-and-convergence-contract)を使う。
+承認を求めない助言でも、判断を伴う案は[提案前の確認](11_Skill.md#before-proposal)を済ませてから示す。
 
 | 場面 | 指示例 |
 |---|---|

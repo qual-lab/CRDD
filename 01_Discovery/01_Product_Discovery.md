@@ -6,14 +6,27 @@
 ```text
 個別の課題と仮説
     ↓ 困りごとごとにまとめ、誰がどの場面で何に困り、本当の問題は何かを理解する
-探索記録（Analysis/EXP-*）
+探索記録（Analysis/EXP-*） ⇄ ドメイン理解（現在の仕事・役割・関係）
     ↓ 利用者の仕事をどこまで解決するか（範囲と、どの案でも守る条件）を決める
 要求定義（Definitions/REQ-*）
-    ↓
-UX以降へ引き渡す
+    ├─→ UX                      採用・移行を承認した範囲を正式に渡す
+    └─→ Quality Analysis / REQ   要求の検証義務・検証意図を確認する伴走分析
 ```
 
+---
+
+## 成果物一覧
+
+| 成果物 | 説明 |
+|---|---|
+| [探索台帳](#current-discovery-map) | 誰が、どの場面で何に困り、何を解くべきか |
+| [ドメイン理解](02_Domain_Understanding.md) | 利用者の現在の仕事と、そこで区別する役割・概念・関係 |
+| [要求台帳](#requirement-register) | どこまで解決し、どの案でも何を守るか |
+| [将来候補一覧](99_Product_Candidates.md) | まだ要求に採用していない候補と、保持する理由 |
+
 <a id="current-discovery-map"></a>
+
+---
 
 ## 探索台帳
 
@@ -55,6 +68,8 @@ UX以降へ引き渡す
 | [EXP-000034](Analysis/EXP-000034/exploration.md) | 版や作業に期限がないと、間に合うかどうかを判断できない | 完了 |
 
 <a id="requirement-register"></a>
+
+---
 
 ## 要求台帳
 
@@ -118,6 +133,8 @@ UX以降へ引き渡す
 | [REQ-000056](Definitions/REQ-000056/requirement.md) | 複数のリポジトリを、一つのプロジェクトとして扱える | 採用 | [EXP-000033](Analysis/EXP-000033/exploration.md) |
 | [REQ-000057](Definitions/REQ-000057/requirement.md) | 同じプロジェクトの中でも、人と権限に応じて見せる範囲を分けられる | 採用 | [EXP-000033](Analysis/EXP-000033/exploration.md) |
 | [REQ-000058](Definitions/REQ-000058/requirement.md) | 版や作業に期限を設定し、日程の危うさを判断できる | 採用 | [EXP-000034](Analysis/EXP-000034/exploration.md) |
+
+---
 
 ## Checklist
 

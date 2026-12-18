@@ -3,7 +3,7 @@
 Project ID: `qual-lab.crdd`
 Repository ID: `qual-lab.crdd-standard`（v0.22で暫定採用）
 Repository Role: `crdd-standard`
-Last Updated: 2026-12-17
+Last Updated: 2026-12-18
 
 > この文書は、このRepository Roleが扱う範囲の現在投影である。
 > 表示されていないContextまたはRepositoryの存在・不存在は判断しない。
@@ -368,7 +368,7 @@ Version ControlのWorktree管理に続き、名前付きCandidateの明示固定
 | 全体独立レビュー後の是正 | 第3回再レビューの必須の是正を終え、独立再レビューを4回重ねて必須・重要の残指摘0で収束した。最終の独立レビューは全体回帰の結果と是正の差分を含めて行う | [第3回再レビューの是正](99_Roadmap/Changes/CHG-000082/change.md#rereview3-remediation) |
 | 第6波の限定是正 | 実行モデルのTask読取り・引渡しは、同じ保存起点から得たObjectiveの所在を使う。Gitのローカル除外はルート直下に限定し、配布ひな型の除外打消しは不要になった。限定確認と残りの検証は変更記録で区別する | [保存先とGit除外の是正](99_Roadmap/Changes/CHG-000082/change.md#rereview2-storage-paths-and-ignore) |
 | 回帰 | 2026-12-15の最初の全体回帰は、同じ回帰を2つ同時に実行して集計が混ざったため、再現した失敗3件（試験・`biome.json` の追従漏れ）を是正してやり直した。やり直しの全体回帰は静的検査が15パッケージとも成功し、試験は成功4,047件・失敗1件・スキップ5件。失敗1件はCheckerの試験準備の `git init` の異常終了で、単独の再実行は成功した。製品コードは変更していない | [全体回帰（2026-12-15）](99_Roadmap/Changes/CHG-000082/change.md#full-regression-20261215) |
-| 文書・工程の全体検査 | Discoveryを区切り、CheckerのエラーはDiscoveryで0件、UX以降で既存の15件。下流の追従はUXから工程ごとに行う | [Discoveryの区切り](99_Roadmap/Changes/CHG-000083/change.md#discoveryの区切り2026-12-17) |
+| 文書・工程の全体検査 | UX是正前のCheckerはDiscovery・UXで0件、IA以降で12件、過去の変更記録で8件。UXからIAへの通常の引き渡しは保留 | [UXの判断と移行準備](99_Roadmap/Changes/CHG-000083/change.md#ux-reassessment) |
 | 整理後の実境界接続 | 先行の限定確認では、上位接続の整理を確認した。自動破棄保存前の中断から明示保持し、同じstateで新Taskへ接続する限定Caseと同File全16件が成功。新しい共有State・Registry・Lock・Recovery Frameworkは追加しない | [隔離設計](06_Architecture/Details/docker-isolation/01_Architecture.md)、[保存設計](06_Architecture/Details/execution-model/03_Repository_Storage.md) |
 | 実境界 | 過去の固定版では実Docker五資源・未起動認証構成・現物再確認による回収・認証作成不明の限定終了・公式Imageの版／三Hash／隔離を観測し、009はWSL保守後に同じ回復IDで正式終了した。撤去したTask CLIの実取消・親喪失は履歴に限る。現在の公開Serverの取消と中断回収は、実際のローカル待受・保存と代役の資源で確認しており、実Provider・Dockerを含む総合再確認は残る | [現行の検証](07_Quality/Definitions/QA-000003/quality_definition.md#共通実行ownerの配置追従)、[当時の実測](99_Roadmap/Changes/CHG-000082/second-stage-plan.md#retired-task-cli-verification) |
 | 実AIの手動検証（R1） | 2026-12-15の再実行で、送信なしの事前確認と、Direct・IsolationのCodex編集→Claude独立レビュー（`approved`・指摘0件）が成功した。12-14のClaudeレビューの非ゼロ終了は再現せず原因は未特定。その保持領域は誤って削除済み。続くDirectの失敗経路の確認で、初回の実行役による失敗報告と、検証できない条件での変更要求・是正・再レビュー・継続判断の取消を確認した。是正段での実行役の失敗報告、Isolationの失敗経路、Claude Bash、実運用の期限整理は未確認 | [第3回レビューと手動確認](99_Roadmap/Changes/CHG-000082/change.md#rereview3-manual-confirmation) |
@@ -408,8 +408,16 @@ Version ControlのWorktree管理に続き、名前付きCandidateの明示固定
 
 | 順序 | 次の作業 | 完了条件・停止点 |
 |---|---|---|
-| 1 | 文書の見直し（[CHG-000083](99_Roadmap/Changes/CHG-000083/change.md)）、実ブラウザー試験と人間のUAT | Discoveryを区切ったため、次はUXの構成から見直す。実ブラウザー・実通信の確認は、範囲を示して承認を得る |
+| 1 | [UXの採否と引き渡し](99_Roadmap/Changes/CHG-000083/change.md#ux-reassessment) | 採用要求58件、UX定義59件を採用。停止箇所と影響の区別はREQ-000045に追加。通常移行までは従来の固定版29件に由来する30分析と058・059の承認済みの節だけを維持する。実環境を使う前に範囲を示して承認を得る |
 | 2 | 変更履歴・READMEの仕上げと統合・リリースの判断 | 旧名の記録の片付けと統合・版・リリースは人間が判断する |
+
+Discovery・UXの見出しから章番号を外し、成果物のヘッダーを揃えた。
+UXの提供責務と体験品質期待を体験マップに統合した。
+共通の品質・反例と優先判断は冒頭に、場面固有の品質は各図の下に置く。
+ドメイン理解はDiscoveryを正本にし、UXとIAは同じ文書を現状の照合に参照する。
+Checkerは体験マップとひな型で共通の品質・優先判断の表と各場面の品質欄を確認する。
+旧書式に依存していたUX検査を現行書式へ切り替え、体験マップ・利用者像・要求別分析とUX定義の接続を照合した。
+IA以降の再設計と承認、実利用での確認は別で扱う。
 
 検証の順序は[品質保証](16_Quality_Assurance.md#uncertainty-driven-verification)に従う。次版へ送る残件は[Roadmap](99_Roadmap/01_Roadmap.md#12-v0230--workbenchの使い勝手と共同作業の仕上げ)で追跡する。
 

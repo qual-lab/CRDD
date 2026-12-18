@@ -5,6 +5,7 @@ Repository ID: `<repository-id／OPEN: 理由>`
 Repository Role: `<repository-role／OPEN: 理由>`
 
 > この文書は、このRepository Roleが扱う範囲の現在投影である。
+> 工程の作業進捗はここに要約し、承認・判断・検証の根拠は責務を持つ正本を参照する。
 > 表示されていないContextまたはRepositoryの存在・不存在は、この文書から判断しない。
 
 ## 1. 今どうなっているか

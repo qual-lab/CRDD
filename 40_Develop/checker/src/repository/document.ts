@@ -300,7 +300,7 @@ export function inspectDocumentRepository(
    * @input N/A: 現在の検査Rootと観測済みFile集合を使用する。
    * @returns void。
    * @precondition Root・Profile判定・File観測は既存Checker経路で行う。
-   * @postcondition 六Path順・診断code・文言を維持する。Discoveryは対象外とする。
+   * @postcondition 対象工程のPath順・診断code・文言を維持する。DiscoveryとUXは対象外とする。
    * @effect 対象Fileを同期readし、Domainの基本図処置条件へ渡して診断を追記する。
    * @failure 観測・解析例外を伝播し、後続の処理を実行しない。
    * @invariant 存在しないFileは従来どおりskipし、新しい必須条件を追加しない。
@@ -311,11 +311,6 @@ export function inspectDocumentRepository(
   function checkPhaseDiagramDispositionContracts(): void {
     if (repositoryMode !== "official") return;
     const templates = [
-      [
-        "template/02_UX/01_User_Experience.md",
-        (source: ArtifactSource) =>
-          parseUxIndex(source, { mode: "template" }).result.diagramContract,
-      ],
       [
         "template/03_IA/01_Information_Architecture.md",
         (source: ArtifactSource) =>
@@ -896,17 +891,17 @@ export function inspectDocumentRepository(
   inspectProjectContextRepository(root, repositoryMode, findings);
   inspectWorkLifecycleRepository(root, repositoryMode, findings);
   checkDiscoveryIdentityLinkOwnership();
-  inspectDiscoveryUxRepository(
+  const adopted = inspectDiscoveryUxRepository(
     root,
     repositoryMode,
     findings,
     resolveLocalTarget,
   );
-  inspectIaRepository(root, repositoryMode, findings);
-  inspectUiRepository(root, repositoryMode, findings);
-  inspectSpecRepository(root, repositoryMode, findings);
+  inspectIaRepository(root, repositoryMode, findings, adopted?.outcomes);
+  inspectUiRepository(root, repositoryMode, findings, adopted?.outcomes);
+  inspectSpecRepository(root, repositoryMode, findings, adopted?.outcomes);
   inspectArchitectureRepository(root, repositoryMode, findings);
-  inspectQualityRepository(root, repositoryMode, findings);
+  inspectQualityRepository(root, repositoryMode, findings, adopted);
   checkPhaseDiagramDispositionContracts();
   inspectRealityRepository(
     root,

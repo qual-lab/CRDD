@@ -13,7 +13,7 @@ Repositoryの仕事に必要な標準Toolを、版と根拠を取り違えず選
 
 | 入力UX | 利用者／場面 | 保持する対象 | 区別する状態 | 根拠・判断への導線 |
 |---|---|---|---|---|
-| [UX-000016](../../Analysis/UX-000016/ia_analysis.md) | 開発者／ツールで処理を始める時 | 利用能力（Capability）、利用可否、実行権限（Authority）、Repository 改訂版（Revision）、配布物（Distribution）、配布目録（Manifest）、実行環境との結合（Runtime Binding） | 利用可能（available）／利用不能（unavailable）／未確認（unverified）／停止（blocked） | 仕事→必要能力→登録Tool→配布根拠→起動 |
+| [UX-000053](../../Analysis/UX-000053/ia_analysis.md) | 開発者／ツールで処理を始める時 | 利用能力（Capability）、利用可否、実行権限（Authority）、Repository 改訂版（Revision）、配布物（Distribution）、配布目録（Manifest）、実行環境との結合（Runtime Binding） | 利用可能（available）／利用不能（unavailable）／未確認（unverified）／停止（blocked） | 仕事→必要能力→登録Tool→配布根拠→起動 |
 
 この表は入力UXごとの意味保持先である。共有定義へ統合しても、各行の対象・状態・導線を共通語だけへ丸めない。
 
@@ -23,12 +23,12 @@ Repositoryの仕事に必要な標準Toolを、版と根拠を取り違えず選
 
 | Source Analysis Object | Canonical Object | 処置 | 判断理由 |
 |---|---|---|---|
-| UX-000016: 利用能力 | 利用能力 | Same | Repositoryで必要な仕事能力を保持する |
-| UX-000016: 利用可否 | 利用可否 | Same | 現在利用できるかを能力と分けて保持する |
-| UX-000016: 決定権限 | 実行権限 | Rename | 能力を実行できるAuthorityとして保持する |
-| UX-000016: 配布物 | 配布物 | Same | Toolを届ける単位として保持する |
-| UX-000016: 配布目録 | 配布目録 | Same | 配布物の内容とIdentityを保持する |
-| UX-000016: 実行環境との結合 | 実行環境との結合 | Same | ToolとRuntimeのBindingを保持する |
+| UX-000053: 利用能力 | 利用能力 | Same | Repositoryで必要な仕事能力を保持する |
+| UX-000053: 利用可否 | 利用可否 | Same | 現在利用できるかを能力と分けて保持する |
+| UX-000053: 決定権限 | 実行権限 | Rename | 能力を実行できるAuthorityとして保持する |
+| UX-000053: 配布物 | 配布物 | Same | Toolを届ける単位として保持する |
+| UX-000053: 配布目録 | 配布目録 | Same | 配布物の内容とIdentityを保持する |
+| UX-000053: 実行環境との結合 | 実行環境との結合 | Same | ToolとRuntimeのBindingを保持する |
 
 `Same`は意味を維持した名称統一、`Rename`は意味を変えないCanonical表示、`Merge`は同一の利用者成果を支える情報の統合、`Split`は一つの分析候補に含まれていた別Identityの分離を表す。正式入力から導けない`New`はここで追加せず、該当IA分析を再開する。
 
@@ -36,12 +36,12 @@ Repositoryの仕事に必要な標準Toolを、版と根拠を取り違えず選
 
 | Source Analysis Object | AnalysisのIdentity／Relation | Canonical Object | CanonicalのIdentity／Relation | 処置と理由 |
 |---|---|---|---|---|
-| UX-000016: 利用能力 | 利用能力（Capability） ID | 利用能力 | 利用能力（Capability） ID | Same。Repositoryで必要な仕事能力を保持する |
-| UX-000016: 利用可否 | 利用能力（Capability）＋環境 | 利用可否 | 利用能力（Capability）＋環境 | Same。現在利用できるかを能力と分けて保持する |
-| UX-000016: 決定権限 | 主体、対象範囲、有効時点で識別する | 実行権限 | 主体・対象・時点 | Rename。能力を実行できるAuthorityとして保持する |
-| UX-000016: 配布物 | 配布内容の基点（Content Root） | 配布物 | 配布内容の基点（Content Root） | Same。Toolを届ける単位として保持する |
-| UX-000016: 配布目録 | 配布目録のハッシュ（Manifest Hash） | 配布目録 | 配布目録のハッシュ（Manifest Hash） | Same。配布物の内容とIdentityを保持する |
-| UX-000016: 実行環境との結合 | 結合識別子（Binding Identity） | 実行環境との結合 | 結合識別子（Binding Identity） | Same。ToolとRuntimeのBindingを保持する |
+| UX-000053: 利用能力 | 利用能力（Capability） ID | 利用能力 | 利用能力（Capability） ID | Same。Repositoryで必要な仕事能力を保持する |
+| UX-000053: 利用可否 | 利用能力（Capability）＋環境 | 利用可否 | 利用能力（Capability）＋環境 | Same。現在利用できるかを能力と分けて保持する |
+| UX-000053: 決定権限 | 主体、対象範囲、有効時点で識別する | 実行権限 | 主体・対象・時点 | Rename。能力を実行できるAuthorityとして保持する |
+| UX-000053: 配布物 | 配布内容の基点（Content Root） | 配布物 | 配布内容の基点（Content Root） | Same。Toolを届ける単位として保持する |
+| UX-000053: 配布目録 | 配布目録のハッシュ（Manifest Hash） | 配布目録 | 配布目録のハッシュ（Manifest Hash） | Same。配布物の内容とIdentityを保持する |
+| UX-000053: 実行環境との結合 | 結合識別子（Binding Identity） | 実行環境との結合 | 結合識別子（Binding Identity） | Same。ToolとRuntimeのBindingを保持する |
 
 Object名だけでなく、同じものと別のものを区別するIdentity、およびObject間のRelationがAnalysisからどう変換されたかを明示する。CanonicalなIdentityまたはRelationを利用側で再解釈しない。
 
@@ -68,7 +68,7 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 
 入力UXで必要とされた状態は次のとおりである。状態実値を採用する場合は、下流工程で対応関係を定義し、この利用者向け区分を上書きしない。
 
-- `UX-000016`: 利用可能（available）／利用不能（unavailable）／未確認（unverified）／停止（blocked）
+- `UX-000053`: 利用可能（available）／利用不能（unavailable）／未確認（unverified）／停止（blocked）
 
 重要な状態、不足、判断要否は次の行動と同じ文脈で示す。観測不能を不存在や正常へ丸めない。
 
@@ -87,7 +87,7 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 
 | 入力UX | 情報を作成・更新・提供する責任 | 意味・状態・次の行動を決める権限 |
 |---|---|---|
-| UX-000016 | Tool配布情報を管理する主体がCapability・Distribution・Manifestを保ち、利用可否と実行環境との結合を観測する責任がAvailabilityとBindingを観測する | Repository正本を管理する主体または導入環境の導入判断の基準を決める主体がTool利用と実行Authorityを許可する |
+| UX-000053 | Tool配布情報を管理する主体がCapability・Distribution・Manifestを保ち、利用可否と実行環境との結合を観測する責任がAvailabilityとBindingを観測する | Repository正本を管理する主体または導入環境の導入判断の基準を決める主体がTool利用と実行Authorityを許可する |
 
 責任と判断権限が同じ主体に属する場合も、情報を正確に保つ責任と、意味・状態・次の行動を確定する権限を同一視しない。各利用場面の導線は「利用場面」の対応表を正とし、結果なし、判断待ち、失敗、状態不明の場合も、根拠または安全な戻り先へ接続する。
 
@@ -97,7 +97,7 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 
 ### 重要な失敗
 
-- `UX-000016`: 版不一致・欠落実行基盤・改ざん配布目録（Manifest）を対応版と誤認する
+- `UX-000053`: 版不一致・欠落実行基盤・改ざん配布目録（Manifest）を対応版と誤認する
 
 ### 制約・対象外
 
@@ -108,7 +108,7 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 
 | 入力UX | 重要場面 | 避ける失敗 | 品質期待 |
 |---|---|---|---|
-| UX-000016 | 発見したツール／実行基盤を起動する直前 | 版不一致・欠落実行基盤・改ざん配布目録（Manifest）を対応版と誤認する | Commit・配布集合・配布目録（Manifest）・実行基盤の対応を検証する |
+| UX-000053 | 発見したツール／実行基盤を起動する直前 | 版不一致・欠落実行基盤・改ざん配布目録（Manifest）を対応版と誤認する | Commit・配布集合・配布目録（Manifest）・実行基盤の対応を検証する |
 
 各利用場面で、重要な失敗を避けながら品質期待を満たせることを確認する。具体的な試験項目と実行方法はQuality工程で設計する。
 
@@ -116,7 +116,7 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 
 | 入力UX | UXから継承する確認事項 | 判断者 | 現在判定 | 未確認時の影響 |
 |---|---|---|---|---|
-| UX-000016 | REQ-000033: 開発者が「現在リポジトリで利用可能な機能を知る」を行う際の判断基準、許容負担、利用環境および失敗後の選択／REQ-000033: 開発者が「リポジトリに対応する標準ツールを迷わず使う」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | 開発者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
+| UX-000053 | REQ-000033: 開発者が「現在リポジトリで利用可能な機能を知る」を行う際の判断基準、許容負担、利用環境および失敗後の選択／REQ-000033: 開発者が「リポジトリに対応する標準ツールを迷わず使う」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | 開発者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
 
 IA固有の追加人間判断はない。これは入力UXの未確認事項が解消済みという意味ではない。正式入力にないObject、情報境界、所有責任または状態を追加する必要が生じた場合は人間の決定権限者へ戻す。UI／SPEC分析またはQuality Analysis / IAで対象・同一性・関係・状態・可視性・時間的な意味の不足または競合が判明した場合はIAを再開する。
 
@@ -132,7 +132,7 @@ ArchitectureやSourceへ直接引き渡さない。UI／SPECはUX DefinitionとI
 
 ## 情報源
 
-- [UX-000016のIA分析](../../Analysis/UX-000016/ia_analysis.md)
+- [UX-000053のIA分析](../../Analysis/UX-000053/ia_analysis.md)
 
 ## 補足分析
 

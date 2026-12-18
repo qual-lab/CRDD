@@ -46,6 +46,7 @@ export function inspectUiRepository(
   root: string,
   repositoryMode: string,
   findings: DocumentFinding[],
+  adoptedUx?: ReadonlySet<string>,
 ): void {
   const add = (severity: string, code: string, file: string, message: string) =>
     findings.push({ severity, code, path: file, message });
@@ -281,7 +282,8 @@ export function inspectUiRepository(
         ids.add(entry.name);
     return ids;
   };
-  const uxIds = canonicalIds(uxDefinitionsRoot, "UX", "ux_definition.md");
+  const uxIds =
+    adoptedUx ?? canonicalIds(uxDefinitionsRoot, "UX", "ux_definition.md");
   const iaIds = canonicalIds(iaDefinitionsRoot, "IA", "ia_definition.md");
 
   const uiIndexSource = {
