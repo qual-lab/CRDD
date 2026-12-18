@@ -5,7 +5,7 @@
 Version: v0.21.0
 Status: Stable
 Owner: Qual-Lab
-Last Updated: 2026-12-16
+Last Updated: 2026-12-18
 Related:
 - [00_Overview.md](00_Overview.md)
 - [01_Principles.md](01_Principles.md)
@@ -1393,7 +1393,27 @@ CRDDでは、意味の異なる流れをすべて`Lifecycle`と呼ばない。
 
 ## 4.2. 状態用語（Status Terms）
 
-状態はコンテキスト種別、成果物、文書、工程ゲート、リリースによって意味が異なる。以下は正式な共通意味であり、詳細な遷移は各専門標準へ委譲する。
+状態はコンテキスト種別、成果物、文書、工程ゲート、リリースによって意味が異なる。
+以下は正式な共通意味であり、詳細な遷移は各専門標準へ委譲する。
+
+<a id="artifact-decision-state"></a>
+
+### 工程成果物の判断状態
+
+個別に採否を決める成果について、何を扱うと決めたかを示す。
+探索記録では、要求としての採否ではなく、困りごとの探索をどう扱うかを示す。
+
+| 定義・個別に採否を決める詳細 | 探索記録 | 意味 |
+|---|---|---|
+| 候補 | 探索中 | 判断できる単位に整理したが採否は未決。探索では、解く問題や方針を検討している |
+| 採用 | 完了 | 権限を持つ人が対象の用途に採ると決めた。探索では、選んだ方針の処置を終えた |
+| 保留 | 保留 | 判断を中断し、理由と再開条件を定めた |
+| 棄却 | 棄却 | 採らない、または今後は扱わないと決めた。探索では、その問題を解かないと決めた |
+
+採用済みで着手を先送りしたものは「保留」ではない。
+[文書での扱い](03_Documentation.md#phase-artifact-state)と[登録簿の判断状態](20_Roadmap.md#63-decision-state-and-work-state)を区別する。
+
+### その他の状態用語
 
 | 状態値（状態） | 正式な意味 |
 |---|---|
@@ -1487,7 +1507,7 @@ Progress Work State
 | 外部向け投影（`Communication Projection`） | `Published Artifact` / `Publication Record` / `Generated Output` | 現在のコンテキストから受け手と目的に応じて生成または更新できる表現候補。公開済みであること、公開判断、公開時点の内容を意味しない。正本は[生成可能な表現と公開済み記録](17_Communication.md#6-projection-and-publication) |
 | 公開済み記録（`Publication Record`） | `Communication Projection` / `Release Record` / `Latest Output` | 実際に外部へ公開した成果物、版、公開先、公開時点、情報源改訂版、承認決定権限等を保持する記録。現在生成できる表現やプロダクトリリース記録で置き換えない。正本は[生成可能な表現と公開済み記録](17_Communication.md#6-projection-and-publication) |
 | デザイン方針（`Design Direction`） | `Visual Direction` / `Design Specification` / `Phase` | 目的、望ましい認知、情報の優先度とその視覚表現の整合をUX、IA、UI、外部コミュニケーション間で維持する共有契約。独立工程、最終視覚仕様、UIが所有する視覚表現方針ではない。正本は[デザイン方針](17_Communication.md#5-design-direction) |
-| 専門探索・収束契約（`Expert Exploration and Convergence Contract`） | `Brainstorming` / `Option Count` / `Expert Review` | 専門判断を新設、変更または採用するときに、判断を変え得る不確実性、工程固有レンズ、パターン・原理・反例、候補合成、批評・反証、保持条件、残存不確実性および収束を一つの推論骨格で扱う共通契約。固定案数、活動申告、独立レビューそのものまたは軽量経路ではない。正本は[専門探索・収束契約](11_Skill.md#23-expert-exploration-and-convergence-contract) |
+| 専門探索・収束契約（`Expert Exploration and Convergence Contract`） | `Brainstorming` / `Option Count` / `Expert Review` | 専門判断や提案に先立ち、目的に照らして既存案も含めた選択肢を比較・反証し、判断の根拠と残る不確かさを確かめる全工程の共通契約。固定案数、活動申告、独立レビューそのものまたは軽量経路ではない。正本は[専門探索・収束契約](11_Skill.md#23-expert-exploration-and-convergence-contract) |
 | 視覚制作と材質・空間表現（`Visual Craft and Material / Spatial Expression`） | `UI Phase` / `Graphic Checklist` / `3D Phase` | UI、グラフィック、イラスト、画像、アイコン、モーション、プレゼンテーション、2D／3D素材等について、意図、参照原理、実物化、比較、批評、材質・空間上の成立および人間判断を扱う専門レンズ。固定スタイル規則、新しい直列工程または特定制作ツールではない。正本は[視覚制作と材質・空間表現](11_Skill.md#24-visual-craft-and-material-spatial-expression) |
 | 外部情報境界（`External Information Boundary`） | `Web Search Policy` / `External Publication` / `Network Permission` | 内部コンテキストから接続先への送信と、外部から内部への取得を分け、許可した処理境界、機密性・識別可能性・最小化・信頼性・命令境界を制御する双方向の信頼境界。許可した処理境界は、サービス名、社内外、非公開表示または単発承認ではなく、情報分類、目的・操作、送信先、利用主体、保持・二次利用および決定権限等から対象リスクに応じて識別する。検索だけ、公開成果物だけまたはネットワーク許可だけへ狭めない。正本は[外部情報境界](01_Principles.md#external-information-boundary) |
 | コンテキスト依存（`Context Dependency`） | `Repository Inheritance` / `Git Dependency` / `Copy` | 別のコンテキストリポジトリまたは基準が所有する意味、原則、規則、判断、設計方針、契約等を版と適用範囲を伴って参照する関係。Git構造、ファイルコピー、自動Mergeまたは成果物依存と同一視しない。正本は[コンテキスト依存](18_Context_Dependency.md) |

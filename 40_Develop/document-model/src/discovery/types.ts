@@ -4,6 +4,10 @@
  * @trace ARCH-000008
  */
 import type {
+  definitionStates,
+  explorationStates,
+} from "../artifact/decision.ts";
+import type {
   ArtifactModel,
   ArtifactSource,
   ChecklistFailure,
@@ -50,6 +54,7 @@ export type DiscoveryAnalysis = DiscoveryDocument &
     artifact: ArtifactModel;
     source: ArtifactSource;
     expectedIdentity: string;
+    decisionState: (typeof explorationStates)[number] | null;
     tableRows: readonly DocumentTableRow[];
     trigger: readonly DocumentSection[];
     problem: readonly DocumentSection[];
@@ -71,12 +76,14 @@ export type DiscoveryDefinition = DiscoveryDocument &
     artifact: ArtifactModel;
     source: ArtifactSource;
     expectedIdentity: string;
+    decisionState: (typeof definitionStates)[number] | null;
     tableRows: readonly DocumentTableRow[];
     requirement: readonly DocumentSection[];
     context: readonly DocumentSection[];
     change: readonly DocumentSection[];
     rationale: readonly DocumentSection[];
     conditions: readonly DocumentSection[];
+    conditionIds: ReadonlySet<string>;
     risks: readonly DocumentSection[];
     outOfScope: readonly DocumentSection[];
     verification: readonly DocumentSection[];
@@ -102,9 +109,14 @@ export type DiscoveryIndex = DiscoveryDocument &
     artifact: ArtifactModel;
     source: ArtifactSource;
     tableRows: readonly DocumentTableRow[];
+    explorations: readonly Readonly<{
+      identity: string;
+      decisionState: (typeof explorationStates)[number] | null;
+    }>[];
     entries: readonly Readonly<{
       identity: string;
       adopted: boolean;
+      decisionState: (typeof definitionStates)[number] | null;
       source: DocumentText;
     }>[];
     adoptedRequirementIds: ReadonlySet<string>;

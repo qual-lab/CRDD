@@ -366,10 +366,10 @@ export function parseMarkdownFences(lines: readonly string[]): {
 }
 
 /**
- * 指定したH2節の全出現を位置付きで捕捉する。
+ * 指定したH2／H3節の全出現を位置付きで捕捉する。
  * @responsibility 最初／一意という工程側の選択前に、欠測と重複を保持する。
  * @trace ARCH-000008
- * @input source: 可視本文とPath。heading: H2の表示名。
+ * @input source: 可視本文とPath。heading: 見出しの表示名。level: 見出し階層。
  * @returns 出現順の見出しと本文。欠測は空配列。
  * @effect N/A: 既読文字列だけを扱う。
  * @failure 解析例外を伝播する。
@@ -377,11 +377,18 @@ export function parseMarkdownFences(lines: readonly string[]): {
 export function captureDocumentSections(
   source: ArtifactSource,
   heading: string,
+  level: 2 | 3 = 2,
 ): readonly DocumentSection[] {
   const escaped = heading.replace(/[.*+?^$()|[\]{}\\]/gu, "\\$&");
+  const marker = "#".repeat(level);
+  const beginPattern = level === 2 ? "## " : " {0,3}###[ \\t]+";
+  const boundaryPattern = level === 2 ? "## " : " {0,3}#{1,3}(?:[ \\t]|$)";
   return [
     ...source.content.matchAll(
-      new RegExp(`^## ${escaped}\\s*$([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, "gmu"),
+      new RegExp(
+        `^${beginPattern}${escaped}\\s*$([\\s\\S]*?)(?=^${boundaryPattern}|(?![\\s\\S]))`,
+        "gmu",
+      ),
     ),
   ].map((match) => {
     const start = match.index ?? 0;
@@ -389,7 +396,7 @@ export function captureDocumentSections(
     const bodyStart = start + match[0].length - body.length;
     return {
       heading: {
-        text: `## ${heading}`,
+        text: `${marker} ${heading}`,
         location: {
           path: source.path,
           line: source.content.slice(0, start).split("\n").length,
@@ -402,7 +409,9 @@ export function captureDocumentSections(
           line: source.content.slice(0, bodyStart).split("\n").length,
         },
       },
-      boundary: source.content.slice(start + match[0].length).startsWith("## ")
+      boundary: new RegExp(`^${boundaryPattern}`, "u").test(
+        source.content.slice(start + match[0].length),
+      )
         ? "heading"
         : "end_of_document",
       tableRows: body.split("\n").flatMap((line, index) => {
@@ -492,4 +501,37 @@ export function toDisplayText(value: string): string {
     .replace(/\[([^\]]+)\]\([^)]*\)/gu, "$1")
     .replace(/`([^`]+)`/gu, "$1")
     .trim();
+}
+
+/**
+ * 指定の見出しと区切りに続く連続した表のデータ行を返す。
+ * @trace ARCH-000008
+ */
+export function readTableBody(
+  visible: string,
+  section: DocumentSection,
+  columns: readonly string[],
+): DocumentSection["tableRows"] {
+  const [header, separator, ...rows] = section.tableRows;
+  const lines = visible.split("\n");
+  if (
+    !header ||
+    !/^ {0,3}\|/u.test(lines[header.location.line - 1] ?? "") ||
+    header.cells.join("|") !== columns.join("|") ||
+    !separator ||
+    !/^ {0,3}\|/u.test(lines[separator.location.line - 1] ?? "") ||
+    separator.location.line !== header.location.line + 1 ||
+    !isMarkdownTableSeparator(
+      lines[separator.location.line - 1] ?? "",
+      columns.length,
+    )
+  )
+    return [];
+  const after = rows.findIndex(
+    ({ cells, location }, index) =>
+      cells.length !== columns.length ||
+      !/^ {0,3}\|/u.test(lines[location.line - 1] ?? "") ||
+      location.line !== separator.location.line + index + 1,
+  );
+  return after === -1 ? rows : rows.slice(0, after);
 }

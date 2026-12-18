@@ -20,7 +20,7 @@
 
 | UX分析 | 保持する利用者成果 |
 |---|---|
-| [UX-000034](../../../05_SPEC/Analysis/UX-000034/spec_analysis.md) | Projectの意味と作業差分を結び、共有対象を取り違えず通常Pushまで進む |
+| [UX-000056](../../../05_SPEC/Analysis/UX-000056/spec_analysis.md) | Projectの意味と作業差分を結び、共有対象を取り違えず通常Pushまで進む |
 
 ### IA観点の分析結果
 
@@ -85,7 +85,7 @@ Force Push、Branch作成、Merge、RebaseおよびRemote設定管理は対象�
 
 正式入力に残る未確認事項を解消済みとみなさない。
 
-#### UX-000034から継承する確認事項
+#### UX-000056から継承する確認事項
 
 - 確認事項: 部分Stage、Large Repository、認証失敗時の負担、既存Toolとの比較価値。
 - 判断者: 開発者、Project運営者／PM、Qual-Lab。

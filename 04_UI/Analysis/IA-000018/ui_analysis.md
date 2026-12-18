@@ -29,8 +29,8 @@ UIでは「物語（Narrative）、構造化した詳細（Structured Detail）�
 
 | 利用場面 | 最初に見分ける対象 | 区別する状態 | 次の導線 |
 |---|---|---|---|
-| `UX-000027`／CRDD閲覧者／工程成果物を初めて読む時 | 物語（Narrative）、構造化した詳細（Structured Detail）、判断（Decision）、検証根拠（Evidence）、正本（Canonical Source） | 下書き（draft）／レビュー済み（reviewed）／現在有効（current）／履歴（historical）を必要時に区別 | 問題と目的→判断→構造化詳細→根拠→次工程 |
-| `UX-000028`／CRDD閲覧者／工程の入口・出口で成果物を渡す時 | 図（Diagram）、図の要素（Diagram Element）、上流での意味（Source Meaning）、引継ぎ義務（Handoff Obligation）、処置（Disposition） | 作成済み（created）／参照（referenced）／理由付き非該当（not_applicable with reason） | 上流意図→工程図→要素の意味→下流義務 |
+| `UX-000020`／CRDD閲覧者／工程成果物を初めて読む時 | 物語（Narrative）、構造化した詳細（Structured Detail）、判断（Decision）、検証根拠（Evidence）、正本（Canonical Source） | 下書き（draft）／レビュー済み（reviewed）／現在有効（current）／履歴（historical）を必要時に区別 | 問題と目的→判断→構造化詳細→根拠→次工程 |
+| `UX-000007`／CRDD閲覧者／工程の入口・出口で成果物を渡す時 | 図（Diagram）、図の要素（Diagram Element）、上流での意味（Source Meaning）、引継ぎ義務（Handoff Obligation）、処置（Disposition） | 作成済み（created）／参照（referenced）／理由付き非該当（not_applicable with reason） | 上流意図→工程図→要素の意味→下流義務 |
 
 ```text
 物語・構造・図・引き渡す意図
@@ -50,8 +50,8 @@ UIでは「物語（Narrative）、構造化した詳細（Structured Detail）�
 
 IA定義が要求する状態区分:
 
-- `UX-000027`: 下書き（draft）／レビュー済み（reviewed）／現在有効（current）／履歴（historical）を必要時に区別
-- `UX-000028`: 作成済み（created）／参照（referenced）／理由付き非該当（not_applicable with reason）
+- `UX-000020`: 下書き（draft）／レビュー済み（reviewed）／現在有効（current）／履歴（historical）を必要時に区別
+- `UX-000007`: 作成済み（created）／参照（referenced）／理由付き非該当（not_applicable with reason）
 
 IA定義が要求する導線と責任:
 
@@ -80,8 +80,8 @@ UX観点の分析が求める利用者成果、重要場面、操作およびFee
 
 | 入力UX | UXから継承する確認事項 | 判断者 | 現在判定 | 未確認時の影響 |
 |---|---|---|---|---|
-| UX-000027 | REQ-000026: CRDD作成者・保守者が「課題と判断の物語から構造化詳細へ進む」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | CRDD閲覧者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
-| UX-000028 | REQ-000009: CRDD作成者・保守者が「工程固有の図から状態・関係・未接続を理解する」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | CRDD閲覧者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
+| UX-000020 | REQ-000026: CRDD作成者・保守者が「課題と判断の物語から構造化詳細へ進む」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | CRDD閲覧者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
+| UX-000007 | REQ-000009: CRDD作成者・保守者が「工程固有の図から状態・関係・未接続を理解する」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | CRDD閲覧者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
 
 IA固有の追加人間判断はない。これは入力UXの未確認事項が解消済みという意味ではない。正式入力にないObject、情報境界、所有責任または状態を追加する必要が生じた場合は人間の決定権限者へ戻す。UI／SPEC分析またはQuality Analysis / IAで対象・同一性・関係・状態・可視性・時間的な意味の不足または競合が判明した場合はIAを再開する。
 

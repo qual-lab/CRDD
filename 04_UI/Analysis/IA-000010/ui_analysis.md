@@ -29,7 +29,7 @@ UIでは「会議（Meeting）、会議項目（Meeting Item）、候補（Candi
 
 | 利用場面 | 最初に見分ける対象 | 区別する状態 | 次の導線 |
 |---|---|---|---|
-| `UX-000014`／プロジェクト運営者／PM／Meeting後に決定・Topic・Actionを整理する時 | 会議（Meeting）、会議項目（Meeting Item）、候補（Candidate）、論点（Topic）、関係（Relation）、判断（Decision）、責任者（Owner） | 観測済み（observed）／候補（candidate）／採用（adopted）／却下（rejected）。会話と正本を分ける | Meeting→Item→候補→既存Topic比較→採否→所有正本 |
+| `UX-000048`／プロジェクト運営者／PM／Meeting後に決定・Topic・Actionを整理する時 | 会議（Meeting）、会議項目（Meeting Item）、候補（Candidate）、論点（Topic）、関係（Relation）、判断（Decision）、責任者（Owner） | 観測済み（observed）／候補（candidate）／採用（adopted）／却下（rejected）。会話と正本を分ける | Meeting→Item→候補→既存Topic比較→採否→所有正本 |
 
 ```text
 Meeting・Topic・候補・採否
@@ -49,7 +49,7 @@ Meeting・Topic・候補・採否
 
 IA定義が要求する状態区分:
 
-- `UX-000014`: 観測済み（observed）／候補（candidate）／採用（adopted）／却下（rejected）。会話と正本を分ける
+- `UX-000048`: 観測済み（observed）／候補（candidate）／採用（adopted）／却下（rejected）。会話と正本を分ける
 
 IA定義が要求する導線と責任:
 
@@ -77,7 +77,7 @@ UX観点の分析が求める利用者成果、重要場面、操作およびFee
 
 | 入力UX | UXから継承する確認事項 | 判断者 | 現在判定 | 未確認時の影響 |
 |---|---|---|---|---|
-| UX-000014 | REQ-000053: プロジェクト運営者／PMが「会議の内容を候補として整理し正本へつなぐ」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | プロジェクト運営者／PMを代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
+| UX-000048 | REQ-000053: プロジェクト運営者／PMが「会議の内容を候補として整理し正本へつなぐ」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | プロジェクト運営者／PMを代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
 
 IA固有の追加人間判断はない。これは入力UXの未確認事項が解消済みという意味ではない。正式入力にないObject、情報境界、所有責任または状態を追加する必要が生じた場合は人間の決定権限者へ戻す。UI／SPEC分析またはQuality Analysis / IAで対象・同一性・関係・状態・可視性・時間的な意味の不足または競合が判明した場合はIAを再開する。
 

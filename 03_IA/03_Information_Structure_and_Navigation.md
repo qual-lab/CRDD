@@ -52,7 +52,7 @@ Primary、Secondary、Referenceは情報上の優先度であり、画面の位�
 
 具体的なRoute、Sidebar、Tab、ButtonはUIが定める。IAが固定するのは、失ってはならない対象選択と到達関係である。
 
-共有Serverの初回設定と既存管理者の復旧は、通常のログインや管理操作と分ける。信頼端末の手順は[利用案内](../19_Workflows/04_MCP_Server.md#google-host-setup)を参照し、画面の導線から端末操作の権限を与えない。
+共有Serverの初回設定と既存管理者の復旧は、通常のログインや管理操作と分ける。既存の運用手順は[利用案内](../19_Workflows/04_MCP_Server.md#google-host-setup)を参照するが、手順は情報設計の承認根拠ではない。画面の導線から端末操作の権限を与えない。
 
 ## 4. 利用場面による入口
 
@@ -77,7 +77,7 @@ Primary、Secondary、Referenceは情報上の優先度であり、画面の位�
 | [IA-000006](Definitions/IA-000006/ia_definition.md) | 適用 | ProjectからBindingでRepositoryへ進み、投影からSource・Revision・Observed At・Coverageへ戻る |
 | [IA-000007](Definitions/IA-000007/ia_definition.md) | 適用 | まず手元の情報と作業へ進み、不足時だけ横断情報源へ移り、履歴の詳細はAdapter経由で辿る |
 | [IA-000008](Definitions/IA-000008/ia_definition.md) | 適用 | 公開依頼から契約・作用状態・公開結果へ進み、通信手段が変わっても同じ結果根拠へ辿る |
-| [IA-000009](Definitions/IA-000009/ia_definition.md) | 適用 | 通常利用は資格→ユーザー→現行Role権限→公開対象→実アクセス。管理は対象ID・表示名→Role／資格→処置影響。鍵交換は通常Workbenchの固定administrator権限またはログイン済みHost操作者→2操作の対象・失効範囲・既存発行先と保持範囲→同じRecovery→新資格で再入場へ辿る。通常鍵操作は同一Process Workbenchだけ、MCP鍵操作は非公開、通常Host回復は交換2操作だけ。manager自身の範囲は明示更新と次要求で評価し、developer管理・managerの管理者操作を拒否する。登録≠公開・登録解除≠削除を保持する。通常発行は旧資格不変＋新Secret一度、独立失効は指定資格失効＋新資格・Secretなし、交換は定義済み失効＋既存発行先への一度発行＋同じRecoveryを別の情報結果として辿る。登録解除は対応公開設定も同時解除し他対象と本体保持。発行・記録確定／受け渡し未確認→現在認可で別明示交換、発行・記録不明→元Identity再観測（交換由来だけsame exact Recovery）、管理者認証喪失→既存Host入口を区別する。元／新交換のIdentityを分け各交換内はexact保持、秘密再表示・自動再発行・失効済み旧応答の利用案内をしない。初回はHost明示入口→対象管理状態確認→未初期化確定→表示名→最初のadministrator UUIDと初資格→Host端末へのSecret一度提示→同鍵の最初の接続成功による受領・接続確認→通常管理。既存・観測不能・確認済み途中を分け、それぞれ既存経路・停止理由と再確認先・同試行再観測へ辿る。通常は操作administratorのWorkbench一度提示から製品外の安全な引渡しへ進む。初回はHost一度提示→同鍵の最初の接続→確認後だけ通常管理へ進み、追加受領操作を要求しない。提示失敗・接続未確認は既存の明示交換、発行・記録不明は元試行再観測へ分ける。 |
+| [IA-000009](Definitions/IA-000009/ia_definition.md) | 適用 | 共有対象から、本人の読み書きの可否と確認できた範囲をたどる。初回設定は許可されたホスト運用者が未設定の確定後に明示的に開始し、通常管理は明示確認と現在の権限に従う。回復結果が不明なら同じ対象・元の処置を確認し、自動で再実行しない。 |
 | [IA-000010](Definitions/IA-000010/ia_definition.md) | 適用 | MeetingからMeeting Item・Candidateへ進み、関係するTopicと採否判断へ辿る |
 | [IA-000011](Definitions/IA-000011/ia_definition.md) | 適用 | やりたい仕事からCapability・Availabilityへ進み、必要時にDistribution・Manifest・Runtime Bindingへ辿る |
 | [IA-000012](Definitions/IA-000012/ia_definition.md) | 適用 | Runtime RootからData Item・Durability・Retentionへ進み、残存時はRecovery Obligation・Cleanup Evidenceへ辿る |

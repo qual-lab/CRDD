@@ -5,7 +5,7 @@ Owner: Qual-Lab
 Last Updated: 2026-12-17
 Related:
 - [CRDD標準自身のDiscovery](../01_Discovery/01_Product_Discovery.md)
-- [Product候補登録](../01_Discovery/02_Product_Candidates.md)
+- [Product候補登録](../01_Discovery/99_Product_Candidates.md)
 - [05_Autonomous_Operation.md](../05_Autonomous_Operation.md)
 - [20_Roadmap.md](../20_Roadmap.md)
 - [21_Discovery.md](../21_Discovery.md)
@@ -107,14 +107,14 @@ v0.22では、Objective・Task・試行による作業管理、DirectとIsolatio
 | 自律Operationの読み取り中心参照実証 | 解決案未決 | Unscheduled | [参照Operation実証](../05_Autonomous_Operation.md#reference-operation-experiments)、[安全境界](../05_Autonomous_Operation.md#14-pocで確認する境界) | 意味契約の再確認後、代表利用者と判断場面を選定し、外部Effectを伴わない実証で判断価値と人間負荷を測定する |
 | 常設・自律Operationの有用性／安全性評価 | Adopted | Unscheduled | [実行知の探索](../01_Discovery/Analysis/EXP-000030/exploration.md)、[参照Operation実証](../05_Autonomous_Operation.md#reference-operation-experiments) | 自律Operationを採用する版のRelease Gateとして、価値、費用、人間負荷、誤作動、回復負担および停止条件を実行知から評価する |
 | Repository Tool／Capability Registry | 要求採用 | Unscheduled | [版の取り込みの探索](../01_Discovery/Analysis/EXP-000013/exploration.md)、[REQ-000033](../01_Discovery/Definitions/REQ-000033/requirement.md) | Capability Contractと組織・Repository固有Adapterを分ける必要が具体化した時点で、版と範囲を再評価する |
-| macOS対応 | Held | Unscheduled | [Product候補登録](../01_Discovery/02_Product_Candidates.md) | 実機Macまたは正式なmacOS実行環境を利用可能になった時点で、価値、対象構成、完成条件および版を再評価する |
-| Self-hosted Provider | Held | Unscheduled | [Product候補登録](../01_Discovery/02_Product_Candidates.md) | 既存Adapter・実行許可・隔離の根拠が得られた後に、価値、安全性、費用および責任主体を再評価する |
-| 高度な実行・計画最適化 | Held | Unscheduled | [Product候補登録](../01_Discovery/02_Product_Candidates.md) | 自律Operationの参照実証と実行評価から、人間判断と停止条件を保てる範囲を再評価する |
-| 複数Projectの横断調整・最適化 | Held | Unscheduled | [Product候補登録](../01_Discovery/02_Product_Candidates.md) | v0.22の読み取り専用Portfolio投影と後続の実行Evidenceを基に、Project間の優先順位、Capacity、投資判断およびEffect Authorityを別能力として採否する |
-| 動的Plugin探索・リモートPlugin配布 | Held | Unscheduled | [Product候補登録](../01_Discovery/02_Product_Candidates.md) | 固定の登録一覧で拡張が足りないことが実測された時に、発行元への信頼、配布、更新および任意のコード実行の境界を再評価する |
-| 複数組織向けの共有サーバー・画面 | Held | Unscheduled | [Product候補登録](../01_Discovery/02_Product_Candidates.md) | 共有サーバーを実際に運用した後に、組織間の分離、法務、運用主体、課金および事故対応を再評価する |
-| 汎用プロジェクト管理Database | Held | Unscheduled | [Product候補登録](../01_Discovery/02_Product_Candidates.md) | プロジェクトの運営をCRDD自身に適用して、不足が繰り返された時に、既存正本から投影できない情報と独立した責任者の要否を再評価する |
-| 高度なWBS／リスク／Forecast投影 | Held | Unscheduled | [Product候補登録](../01_Discovery/02_Product_Candidates.md) | PMや経営・管理層の利用を観測した後に、必要な項目、正本の責任者および推定の許容範囲を再評価する |
+| macOS対応 | Held | Unscheduled | [Product候補登録](../01_Discovery/99_Product_Candidates.md) | 実機Macまたは正式なmacOS実行環境を利用可能になった時点で、価値、対象構成、完成条件および版を再評価する |
+| Self-hosted Provider | Held | Unscheduled | [Product候補登録](../01_Discovery/99_Product_Candidates.md) | 既存Adapter・実行許可・隔離の根拠が得られた後に、価値、安全性、費用および責任主体を再評価する |
+| 高度な実行・計画最適化 | Held | Unscheduled | [Product候補登録](../01_Discovery/99_Product_Candidates.md) | 自律Operationの参照実証と実行評価から、人間判断と停止条件を保てる範囲を再評価する |
+| 複数Projectの横断調整・最適化 | Held | Unscheduled | [Product候補登録](../01_Discovery/99_Product_Candidates.md) | v0.22の読み取り専用Portfolio投影と後続の実行Evidenceを基に、Project間の優先順位、Capacity、投資判断およびEffect Authorityを別能力として採否する |
+| 動的Plugin探索・リモートPlugin配布 | Held | Unscheduled | [Product候補登録](../01_Discovery/99_Product_Candidates.md) | 固定の登録一覧で拡張が足りないことが実測された時に、発行元への信頼、配布、更新および任意のコード実行の境界を再評価する |
+| 複数組織向けの共有サーバー・画面 | Held | Unscheduled | [Product候補登録](../01_Discovery/99_Product_Candidates.md) | 共有サーバーを実際に運用した後に、組織間の分離、法務、運用主体、課金および事故対応を再評価する |
+| 汎用プロジェクト管理Database | Held | Unscheduled | [Product候補登録](../01_Discovery/99_Product_Candidates.md) | プロジェクトの運営をCRDD自身に適用して、不足が繰り返された時に、既存正本から投影できない情報と独立した責任者の要否を再評価する |
+| 高度なWBS／リスク／Forecast投影 | Held | Unscheduled | [Product候補登録](../01_Discovery/99_Product_Candidates.md) | PMや経営・管理層の利用を観測した後に、必要な項目、正本の責任者および推定の許容範囲を再評価する |
 
 長期研究候補のうち、[v0.19へ採用したProject Runtime境界](../01_Discovery/Analysis/EXP-000028/exploration.md)は完了根拠へ移した。有用性・照合費用の改善候補は、自律Operationの参照実証と実行評価または版未定の高度な最適化へ責務ごとに分けた。将来候補の存在は、版予約、実装許可またはRelease条件を意味しない。長期能力地平との比較は未完了Taskではなく、各VersionのRelease Readinessで行う定期評価である。
 
@@ -184,7 +184,7 @@ v0.24- 共有ServerをLinuxへ常設し、複数Serverへ広げる
 | 2026-12-14 | v0.23の候補3件を閉じた。JSON解析の共通パッケージは、現状の分量（写しは約300行の関数1つ）では独立したパッケージにする理由がないため、需要が出た時に検討する。開いたまま残ったAI履歴のGroupは、是正前に記録したリポジトリごとの懸念であり、このリポジトリでは旧形式のAI履歴を削除したため残っていない（利用者の判断）。旧形式の記録の片付けは、利用者の許可を得て `.crdd-tmp/tests`（旧 `.crdd/tests` の残骸）と `.crdd-tmp/tmp` を削除し、R1の証拠だけを残して完了した | [v0.23](#12-v0230--workbenchの使い勝手と共同作業の仕上げ)、[再レビュー第2回の判断](Changes/CHG-000082/change.md#rereview2-real-verification) |
 | 2026-12-14 | 2026-12-04の利用者判断でv0.23以降へ持ち越したSkill／Plugin配布が計画に載っていなかったため、v0.23以降の行として追加した。v0.22には含めない | [v0.23](#12-v0230--workbenchの使い勝手と共同作業の仕上げ) |
 
-計画変更時は、変更理由、影響する利用側・完成条件、追加・除外・保留の処置および変更トレースを示し、過去の判断を遡及上書きしない。活動中の課題、仮説、価値および採用境界は[個別探索分析](../01_Discovery/Analysis)と[統合Discovery](../01_Discovery/01_Product_Discovery.md)、未成熟な候補は[Product候補登録](../01_Discovery/02_Product_Candidates.md)が所有する。Roadmapは具体的なSchema、Path、契約または実装順序を定義しない。
+計画変更時は、変更理由、影響する利用側・完成条件、追加・除外・保留の処置および変更トレースを示し、過去の判断を遡及上書きしない。活動中の課題、仮説、価値および採用境界は[個別探索分析](../01_Discovery/Analysis)と[統合Discovery](../01_Discovery/01_Product_Discovery.md)、未成熟な候補は[Product候補登録](../01_Discovery/99_Product_Candidates.md)が所有する。Roadmapは具体的なSchema、Path、契約または実装順序を定義しない。
 
 ## 4. 境界
 

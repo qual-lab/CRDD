@@ -67,7 +67,7 @@ Project Operation Context
 
 - `01_Discovery/01_CRDD_Product_Discovery.md`（削除または旧Path）
 - [`01_Discovery/01_Product_Discovery.md`](<../../../01_Discovery/01_Product_Discovery.md>)
-- [`01_Discovery/02_Product_Candidates.md`](<../../../01_Discovery/02_Product_Candidates.md>)
+- `01_Discovery/02_Product_Candidates.md`（当時のパス。[現行の将来候補一覧](../../../01_Discovery/99_Product_Candidates.md)）
 - `01_Discovery/02_Runtime_and_CROS_Product_Candidates.md`（削除または旧Path）
 - [旧参照][`01_Discovery/Analysis/EXP-000001/exploration.md`](<../../../01_Discovery/Analysis/EXP-000001/exploration.md>)
 - [旧参照][`01_Discovery/Analysis/EXP-000002/exploration.md`](<../../../01_Discovery/Analysis/EXP-000002/exploration.md>)
@@ -124,10 +124,10 @@ Project Operation Context
 - `01_Discovery/Analysis/EXP-000028/exploration.md`（削除または旧Path）
 - [旧参照][`01_Discovery/Analysis/EXP-000028/exploration.md`](<../../../01_Discovery/Analysis/EXP-000028/exploration.md>)
 - [`02_UX/01_User_Experience.md`](<../../../02_UX/01_User_Experience.md>)
-- [`02_UX/02_Personas.md`](<../../../02_UX/02_Personas.md>)
-- [`02_UX/03_Experience_Map.md`](<../../../02_UX/03_Experience_Map.md>)
-- [`02_UX/04_Service_Blueprint.md`](<../../../02_UX/04_Service_Blueprint.md>)
-- [`02_UX/05_Quality_Expectations.md`](<../../../02_UX/05_Quality_Expectations.md>)
+- [旧参照][`02_UX/02_Personas.md`](<../../../02_UX/02_Personas.md>)
+- [旧参照][`02_UX/03_Experience_Map.md`](<../../../02_UX/03_Experience_Map.md>)
+- [旧参照][`02_UX/04_Service_Blueprint.md`](<../../../02_UX/04_Service_Blueprint.md>)
+- [旧参照][`02_UX/05_Quality_Expectations.md`](<../../../02_UX/05_Quality_Expectations.md>)
 - [旧参照][`02_UX/Analysis/REQ-000001/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000001/ux_analysis.md>)
 - [旧参照][`02_UX/Analysis/REQ-000002/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000002/ux_analysis.md>)
 - [旧参照][`02_UX/Analysis/REQ-000003/ux_analysis.md`](<../../../02_UX/Analysis/REQ-000003/ux_analysis.md>)
@@ -331,10 +331,10 @@ Project Operation Context
 - [`template/01_Discovery/01_Product_Discovery.md`](<../../../template/01_Discovery/01_Product_Discovery.md>)
 - [`template/01_Discovery/Analysis/EXP-XXXXXX/exploration.md`](<../../../template/01_Discovery/Analysis/EXP-XXXXXX/exploration.md>)
 - [`template/02_UX/01_User_Experience.md`](<../../../template/02_UX/01_User_Experience.md>)
-- [`template/02_UX/02_Personas.md`](<../../../template/02_UX/02_Personas.md>)
-- [`template/02_UX/03_Experience_Map.md`](<../../../template/02_UX/03_Experience_Map.md>)
-- [`template/02_UX/04_Service_Blueprint.md`](<../../../template/02_UX/04_Service_Blueprint.md>)
-- [`template/02_UX/05_Quality_Expectations.md`](<../../../template/02_UX/05_Quality_Expectations.md>)
+- [旧参照][`template/02_UX/02_Personas.md`](<../../../template/02_UX/02_Personas.md>)
+- [旧参照][`template/02_UX/03_Experience_Map.md`](<../../../template/02_UX/03_Experience_Map.md>)
+- [旧参照][`template/02_UX/04_Service_Blueprint.md`](<../../../template/02_UX/04_Service_Blueprint.md>)
+- [旧参照][`template/02_UX/05_Quality_Expectations.md`](<../../../template/02_UX/05_Quality_Expectations.md>)
 - [`template/02_UX/Analysis/REQ-XXXXXX/ux_analysis.md`](<../../../template/02_UX/Analysis/REQ-XXXXXX/ux_analysis.md>)
 - [`template/06_Architecture/01_Architecture.md`](<../../../template/06_Architecture/01_Architecture.md>)
 - [`template/99_Roadmap/01_Roadmap.md`](<../../../template/99_Roadmap/01_Roadmap.md>)

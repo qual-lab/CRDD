@@ -17,8 +17,8 @@ UX、UIまたはREQを直接読んで不足を補完しない。この分析はI
 | 入力UX | 利用者／場面 | 保持する対象 | 区別する状態 | 根拠・判断への導線 |
 |---|---|---|---|---|
 | [UX-000023](../../../03_IA/Analysis/UX-000023/ia_analysis.md) | CRDD作成者・保守者／複数指摘を是正する時 | 改訂版（Revision）、指摘（Finding）、是正（Remediation）、Verification、判断依頼（Decision Request）、監査の組合せ（Audit Set） | 固定済み（fixed）／レビュー中（under_review）／是正必要（changes_required）／確認済み（verified）／判断必要（decision_required） | 固定版→監査集合→統合方針→是正→再固定→判断 |
-| [UX-000026](../../../03_IA/Analysis/UX-000026/ia_analysis.md) | CRDD作成者・保守者／変更の検証計画を作る時 | 試験層（Test Layer）、確認対象範囲（Target Scope）、一連の開始から終了までの根拠（Lifecycle Evidence）、実行状態（Execution State）、実行権限（Authority）、対象範囲（Coverage） | 計画済み（planned）／未実行（not_executed）／合格（passed）／失敗（failed）／停止（blocked）／非該当（not_applicable） | 変更→不確実性→試験層→実行結果→現在保証 |
-| [UX-000029](../../../03_IA/Analysis/UX-000029/ia_analysis.md) | CRDD作成者・保守者／変更の現在地や根拠を調べる時 | Work、変更（Change）、変更ファイル（Changed File）、検証根拠（Evidence）、Observed 改訂版（Revision）、品質状態（Quality State） | 計画済み（planned）／進行中（in_progress）／確認済み（verified）／公開済み（released）と品質状態を別にする | Roadmap→Change→対象ファイル→Evidence→Quality→Release |
+| [UX-000041](../../../03_IA/Analysis/UX-000041/ia_analysis.md) | CRDD作成者・保守者／変更の検証計画を作る時 | 試験層（Test Layer）、確認対象範囲（Target Scope）、一連の開始から終了までの根拠（Lifecycle Evidence）、実行状態（Execution State）、実行権限（Authority）、対象範囲（Coverage） | 計画済み（planned）／未実行（not_executed）／合格（passed）／失敗（failed）／停止（blocked）／非該当（not_applicable） | 変更→不確実性→試験層→実行結果→現在保証 |
+| [UX-000009](../../../03_IA/Analysis/UX-000009/ia_analysis.md) | CRDD作成者・保守者／変更の現在地や根拠を調べる時 | Work、変更（Change）、変更ファイル（Changed File）、検証根拠（Evidence）、Observed 改訂版（Revision）、品質状態（Quality State） | 計画済み（planned）／進行中（in_progress）／確認済み（verified）／公開済み（released）と品質状態を別にする | Roadmap→Change→対象ファイル→Evidence→Quality→Release |
 
 この表は入力UXごとの意味保持先である。共有定義へ統合しても、各行の対象・状態・導線を共通語だけへ丸めない。
 
@@ -56,8 +56,8 @@ UX、UIまたはREQを直接読んで不足を補完しない。この分析はI
 入力UXで必要とされた状態は次のとおりである。状態実値を採用する場合は、下流工程で対応関係を定義し、この利用者向け区分を上書きしない。
 
 - `UX-000023`: 固定済み（fixed）／レビュー中（under_review）／是正必要（changes_required）／確認済み（verified）／判断必要（decision_required）
-- `UX-000026`: 計画済み（planned）／未実行（not_executed）／合格（passed）／失敗（failed）／停止（blocked）／非該当（not_applicable）
-- `UX-000029`: 計画済み（planned）／進行中（in_progress）／確認済み（verified）／公開済み（released）と品質状態を別にする
+- `UX-000041`: 計画済み（planned）／未実行（not_executed）／合格（passed）／失敗（failed）／停止（blocked）／非該当（not_applicable）
+- `UX-000009`: 計画済み（planned）／進行中（in_progress）／確認済み（verified）／公開済み（released）と品質状態を別にする
 
 重要な状態、不足、判断要否は次の行動と同じ文脈で示す。観測不能を不存在や正常へ丸めない。
 
@@ -102,8 +102,8 @@ UX観点の利用者成果と組み合わせ、情報を保持するだけでな
 | 入力UX | UXから継承する確認事項 | 判断者 | 現在判定 | 未確認時の影響 |
 |---|---|---|---|---|
 | UX-000023 | REQ-000028: CRDD作成者・保守者が「監査合意から是正・反証までを一つの改訂版で閉じる」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | CRDD作成者・保守者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
-| UX-000026 | REQ-000046: CRDD作成者・保守者が「試験層ごとの保証と未確認範囲を理解する」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | CRDD作成者・保守者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
-| UX-000029 | REQ-000021: CRDD作成者・保守者が「作業・変更・根拠・品質を役割別に辿る」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | CRDD作成者・保守者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
+| UX-000041 | REQ-000046: CRDD作成者・保守者が「試験層ごとの保証と未確認範囲を理解する」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | CRDD作成者・保守者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
+| UX-000009 | REQ-000021: CRDD作成者・保守者が「作業・変更・根拠・品質を役割別に辿る」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | CRDD作成者・保守者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
 
 IA固有の追加人間判断はない。これは入力UXの未確認事項が解消済みという意味ではない。正式入力にないObject、情報境界、所有責任または状態を追加する必要が生じた場合は人間の決定権限者へ戻す。UI／SPEC分析またはQuality Analysis / IAで対象・同一性・関係・状態・可視性・時間的な意味の不足または競合が判明した場合はIAを再開する。
 

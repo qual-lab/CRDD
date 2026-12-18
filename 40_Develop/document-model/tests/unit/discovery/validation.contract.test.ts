@@ -51,6 +51,7 @@ test("Discovery台帳の要求の被覆は不足・余分・同数差替えと�
       entries: expected.map((identity) => ({
         identity,
         adopted: true,
+        decisionState: "採用" as const,
         source: { text: identity, location: { path: "discovery.md", line: 1 } },
       })),
     };
@@ -92,6 +93,7 @@ test("Discovery台帳の棄却の行は被覆に数え採用集合から外す",
   const index = parseDiscoveryIndex({
     path: "discovery.md",
     content: [
+      "## 要求台帳",
       "| 要求ID | タイトル | 状態 | 探索ID |",
       "|---|---|---|---|",
       "| [REQ-000001](Definitions/REQ-000001/requirement.md) | A | 採用 | EXP |",
@@ -174,16 +176,16 @@ test("Discovery完成Parseはひな型の範囲と通常文書の診断順を区
     );
   }
   const content =
-    "<!--\n## Checklist\n-->\n| `REQ-000001` | 採用 |\n| `REQ-000001` | 採用 |";
+    "<!--\n## Checklist\n-->\n## 要求台帳\n| 要求ID | タイトル | 状態 | 探索ID |\n|---|---|---|---|\n| `REQ-000001` | A | 採用 | EXP |\n| `REQ-000001` | A | 採用 | EXP |";
   const index = parseDiscoveryIndex({ path: "index.md", content });
   assert.equal(index.status, "partial");
   assert.deepEqual(
     index.issues.map((issue) => issue.reason),
     ["index-checklist-invalid"],
   );
-  assert.deepEqual([...index.result.adoptedRequirementIds], ["REQ-000001"]);
+  assert.deepEqual([...index.result.adoptedRequirementIds], []);
   assert.equal(index.result.entries.length, 2);
-  assert.equal(index.result.entries[0]?.source.location.line, 4);
+  assert.equal(index.result.entries[0]?.source.location.line, 7);
   const definition = parseDiscoveryDefinition(
     { path: "definition.md", content },
     "REQ-000001",
@@ -246,14 +248,16 @@ function definitionFixture(): string {
   return [
     "要求ID: `REQ-000001`",
     "成果物種別: Discovery定義",
+    "- 状態: 採用",
     "## 要求",
     "## 対象と利用状況",
     "## 解く問題と望ましい変化",
-    "## 採用理由",
+    "## 判断理由",
     "## 成立条件",
     "## 制約",
     "## 検証意図",
-    "## 工程引渡し",
+    "## 下流への引き渡し",
+    "| UX | 引き継ぐ意味 | 下流で答える問い |",
     "## 関係",
     "- 元の探索記録: [EXP-000001](../../Analysis/EXP-000001/exploration.md)",
     "## Checklist",
@@ -358,7 +362,7 @@ test("Discovery三種類のChecklistは内容・出典と検査結果を保持�
  * @cleanup N/A: 外部資源を作らない。
  * @boundary RCM-UT-002=N/A: 同期的な本文検査。
  */
-test("Discovery定義は既存の見出しと生本文の受理条件を維持する", () => {
+test("Discovery定義は新旧の引き渡し見出しと生本文の受理条件を扱う", () => {
   const content = definitionFixture();
   const source = {
     path: "requirement.md",
@@ -370,18 +374,49 @@ test("Discovery定義は既存の見出しと生本文の受理条件を維持�
   source.content = "changed";
   assert.notEqual(model.result.source.content, source.content);
   assert.equal(model.result.requirement.length, 2);
+  for (const heading of ["下流への引き渡し", "UXへの引き渡し", "工程引渡し"]) {
+    const parsed = parseDiscoveryDefinition(
+      {
+        path: "requirement.md",
+        content: content.replace("## 下流への引き渡し", `## ${heading}`),
+      },
+      "REQ-000001",
+    );
+    assert.deepEqual(parsed.issues, []);
+    assert.equal(parsed.result.handoff.length, 1);
+    assert.equal(parsed.result.handoff[0]?.heading.text, `## ${heading}`);
+    assert.deepEqual(parsed.result.handoff[0]?.tableRows[0]?.cells, [
+      "UX",
+      "引き継ぐ意味",
+      "下流で答える問い",
+    ]);
+  }
+  for (const heading of ["別の節", "下流への引き渡し方のメモ"]) {
+    const missingHandoff = parseDiscoveryDefinition(
+      {
+        path: "requirement.md",
+        content: content.replace("## 下流への引き渡し", `## ${heading}`),
+      },
+      "REQ-000001",
+    );
+    assert.deepEqual(missingHandoff.result.handoff, []);
+    assert.deepEqual(
+      missingHandoff.issues.map((issue) => issue.kind),
+      ["artifact.discovery.definition-contract-invalid"],
+    );
+  }
   assert.equal(model.result.expectedIdentity, "REQ-000001");
   assert.equal(model.result.originReferences[0]?.identity, "EXP-000001");
   assert.equal(model.result.originReferences[0]?.pathIdentity, "EXP-000001");
   assert.equal(Object.hasOwn(model.result, "issues"), false);
   for (const body of [
     content,
-    content
-      .replace("## 制約", "## 失敗・リスク・制約")
-      .replace("## 工程引渡し", "## UXへの引き渡し"),
+    content.replace("## 制約", "## 失敗・リスク・制約"),
     content.replace("## 対象と利用状況", "<!-- ## 対象と利用状況 -->"),
     content.replace("## 対象と利用状況", "```text\n## 対象と利用状況\n```"),
-    content.replace("## 要求", "状態: arbitrary\n## 要求"),
+    ...["候補", "保留", "棄却"].map((value) =>
+      content.replace("状態: 採用", `状態: ${value}`),
+    ),
     content.replaceAll("EXP-000001", "EXP-999999"),
   ]) {
     assert.deepEqual(
@@ -391,6 +426,25 @@ test("Discovery定義は既存の見出しと生本文の受理条件を維持�
       ).issues,
       [],
     );
+  }
+  for (const value of [
+    "",
+    "状態: 採用",
+    "- 状態: 不明",
+    "- 状態: 採用\n- 状態: 保留",
+    "- 状態: 採用\n* 状態: 保留",
+    "### 注記\n- 状態: 採用",
+    "<!-- - 状態: 採用 -->",
+  ]) {
+    const parsed = parseDiscoveryDefinition(
+      {
+        path: "requirement.md",
+        content: content.replace("- 状態: 採用", value),
+      },
+      "REQ-000001",
+    );
+    assert.equal(parsed.result.decisionState, null);
+    assert.ok(parsed.issues.length > 0);
   }
 });
 
@@ -413,7 +467,8 @@ test("Discovery分析は構造とChecklistを独立に検査する", () => {
       { kind: "analysis", mode: "evaluated" },
     ).checklistContract.expectedItems.map((item) => `- [x] ${item}`),
   ].join("\n");
-  const structure = "成果物種別: Discovery分析\n探索ID: `EXP-000001`";
+  const structure =
+    "成果物種別: Discovery分析\n探索ID: `EXP-000001`\n- 状態: 完了";
   for (const prefix of [
     structure,
     `<!--\n${structure}\n-->`,
@@ -423,8 +478,10 @@ test("Discovery分析は構造とChecklistを独立に検査する", () => {
       parseDiscoveryAnalysis(
         { path: "exploration.md", content: `${prefix}\n${checklist}` },
         "EXP-000001",
-      ).issues,
-      [],
+      ).issues.map((issue) => issue.kind),
+      prefix === structure
+        ? []
+        : ["artifact.discovery.analysis-contract-invalid"],
     );
   assert.deepEqual(
     parseDiscoveryAnalysis(
@@ -464,25 +521,30 @@ test("Discovery分析は構造とChecklistを独立に検査する", () => {
 
 /**
  * 台帳の状態が「採用」の要求行だけからID集合を得る。
- * @responsibility 生本文・厳密な行頭と状態のセル・最初のID・重複の初出順を維持する。
+ * @responsibility 台帳の状態列と可視で一意な要求IDを照合する。
  * @trace RCM-UT-002
  * @precondition 正常行と字下げ・空白違い・棄却・旧値・非表示行を用意する。
  * @stimulus 採用要求のIDを解析する。
  * @observation ID集合と空集合を取得する。
- * @oracle 非表示行も現行どおり認識し、不正行は追加せず初出順にSet化する。
+ * @oracle 重複、非表示、不正な行と別の列にある採用を除く。
  * @cleanup N/A: 外部資源を作らない。
  * @boundary RCM-UT-002=N/A: 同期解析。
  */
-test("Discovery採用要求解析は生本文の行条件と初出順を維持する", () => {
-  const row = "| `REQ-000002` | REQ-000099 | 採用 |";
+test("Discoveryは一意な可視行の状態列だけで採用要求を選ぶ", () => {
+  const row = "| `REQ-000002` | REQ-000099 | 採用 | EXP |";
   const content = [
+    "## 要求台帳",
+    "| 要求ID | タイトル | 状態 | 探索ID |",
+    "|---|---|---|---|",
     row,
-    row,
+    `  ${row.replace("採用", "候補")}`,
+    "| `REQ-000009` | A | 採用 | EXP |",
+    "| `REQ-000010` | 採用 | 保留 | EXP |",
     "<!--",
-    "| [REQ-000001](./requirement.md) | 採用 |",
+    "| [REQ-000001](./requirement.md) | A | 採用 | EXP |",
     "-->",
     "```text",
-    "| `REQ-000003` | 採用 |",
+    "| `REQ-000003` | A | 採用 | EXP |",
     "```",
     " | `REQ-000004` | 採用 |",
     "| `REQ-000005` |採用|",
@@ -495,11 +557,42 @@ test("Discovery採用要求解析は生本文の行条件と初出順を維持�
       ...parseDiscoveryIndex({ path: "discovery.md", content }).result
         .adoptedRequirementIds,
     ],
-    ["REQ-000002", "REQ-000001", "REQ-000003"],
+    ["REQ-000009"],
   );
   const model = parseDiscoveryIndex({ path: "discovery.md", content }).result;
   assert.equal(model.entries[0]?.identity, "REQ-000002");
-  assert.equal(model.entries[0]?.source.location.line, 1);
+  assert.equal(model.entries[0]?.source.location.line, 4);
+  for (const variant of [
+    content.replace("要求台帳", "例示"),
+    content.replace("タイトル | 状態", "状態 | タイトル"),
+    content.replace("|---|---|---|---|", ""),
+    `${content}\n## 要求台帳`,
+    content.replace("要求台帳", "要求台帳\n  ## 例示"),
+    content.replace("要求台帳", "要求台帳\n # 例示"),
+    content.replace("`REQ-000009`", "[REQ-000009](a.md)<br>[REQ-000011](b.md)"),
+  ]) {
+    assert.equal(
+      parseDiscoveryIndex({ path: "index.md", content: variant }).result
+        .adoptedRequirementIds.size,
+      0,
+    );
+  }
+  const exp =
+    "## 探索台帳\n| 探索ID | タイトル | 状態 |\n|---|---|---|\n| [EXP-000001](example.md) | A | 完了 |";
+  assert.deepEqual(
+    parseDiscoveryIndex({
+      path: "index.md",
+      content: `${exp}\n${exp.replace("探索台帳", "例示")}`,
+    }).result.explorations,
+    [{ identity: "EXP-000001", decisionState: "完了" }],
+  );
+  assert.deepEqual(
+    parseDiscoveryIndex({
+      path: "index.md",
+      content: exp.replace("(example.md)", "(a.md)[EXP-000002](b.md)"),
+    }).result.explorations,
+    [],
+  );
   assert.equal(model.source.content, content);
   assert.deepEqual(
     [

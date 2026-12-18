@@ -4,9 +4,17 @@
  * @trace ARCH-000008
  */
 import {
+  definitionStates,
+  explorationStates,
+  parseDecisionState,
+  registerIdentity,
+  registerSections,
+} from "../artifact/decision.ts";
+import {
   captureDocumentSections,
   captureDocumentTableRows,
   omitMarkdownCommentsAndFencedCode,
+  readTableBody,
 } from "../artifact/markdown.ts";
 import { parseMarkdownArtifact } from "../artifact/parse-markdown.ts";
 import type { ArtifactSource, ParseResult } from "../artifact/types.ts";
@@ -86,6 +94,19 @@ export function parseDiscoveryDefinition(
   Readonly<{ result: DiscoveryDefinition }> {
   const captured = { path: source.path, content: source.content };
   const definition = captured.content;
+  const visible = {
+    path: captured.path,
+    content: omitMarkdownCommentsAndFencedCode(definition),
+  };
+  const conditionIds = new Set(
+    ["成立条件", "失敗・リスク・制約", "制約"].flatMap((heading) =>
+      captureDocumentSections(visible, heading).flatMap(({ body }) =>
+        [...body.text.matchAll(/^- \x60(K[0-9]{3})\x60 /gmu)].flatMap(
+          (match) => (match[1] ? [match[1]] : []),
+        ),
+      ),
+    ),
+  );
   const originReferences = [
     ...definition.matchAll(
       /元の探索記録: \[(EXP-[0-9]{6})\]\(\.\.\/\.\.\/Analysis\/(EXP-[0-9]{6})\/exploration\.md\)/gu,
@@ -107,11 +128,13 @@ export function parseDiscoveryDefinition(
       mode: options.mode === undefined ? "evaluated" : options.mode,
     }),
     expectedIdentity: requirementId,
+    decisionState: parseDecisionState(visible.content, definitionStates),
     requirement: captureDocumentSections(captured, "要求"),
     context: captureDocumentSections(captured, "対象と利用状況"),
     change: captureDocumentSections(captured, "解く問題と望ましい変化"),
-    rationale: captureDocumentSections(captured, "採用理由"),
+    rationale: captureDocumentSections(captured, "判断理由"),
     conditions: captureDocumentSections(captured, "成立条件"),
+    conditionIds,
     risks: [
       ...captureDocumentSections(captured, "失敗・リスク・制約"),
       ...captureDocumentSections(captured, "制約"),
@@ -119,6 +142,7 @@ export function parseDiscoveryDefinition(
     outOfScope: captureDocumentSections(captured, "対象外"),
     verification: captureDocumentSections(captured, "検証意図"),
     handoff: [
+      ...captureDocumentSections(captured, "下流への引き渡し"),
       ...captureDocumentSections(captured, "UXへの引き渡し"),
       ...captureDocumentSections(captured, "工程引渡し"),
     ].sort((a, b) => a.heading.location.line - b.heading.location.line),
@@ -158,6 +182,10 @@ export function parseDiscoveryAnalysis(
       mode: options.mode === undefined ? "evaluated" : options.mode,
     }),
     expectedIdentity: explorationId,
+    decisionState: parseDecisionState(
+      omitMarkdownCommentsAndFencedCode(captured.content),
+      explorationStates,
+    ),
     trigger: captureDocumentSections(captured, "きっかけ"),
     problem: captureDocumentSections(captured, "本当の問題は何だったか"),
     hypothesis: captureDocumentSections(captured, "こうすれば解けると考えた"),
@@ -182,7 +210,7 @@ export function parseDiscoveryAnalysis(
  * @postcondition コメント・Fenceを新たに除去せず重複IDをSetへ畳む。
  * @effect N/A: 局所文字列と集合だけを扱う同期解析。
  * @failure 文字列操作の例外を伝播する。
- * @invariant 行頭のREQ形式・状態「採用」のセル・最初のIDだけを認識する。
+ * @invariant 可視の台帳行の状態列だけを使い、重複したIDを採用集合に含めない。
  * @boundary N/A: 既読本文の解析。
  * @security 要求の採用判断そのものを行わず、実在・品質成立を保証しない。
  * @concurrency N/A: 共有状態を持たない。
@@ -192,30 +220,62 @@ export function parseDiscoveryIndex(
   options: Readonly<{ mode?: "template" | "evaluated" }> = {},
 ): ParseResult<DiscoveryIndex> & Readonly<{ result: DiscoveryIndex }> {
   const captured = { path: source.path, content: source.content };
-  const entries = captured.content.split(/\r?\n/u).flatMap((text, index) => {
-    if (!/^\| (?:`|\[)REQ-[0-9]{6}/u.test(text)) return [];
-    const identity = text.match(/REQ-[0-9]{6}/u)?.[0];
-    return identity
-      ? [
-          {
-            identity,
-            adopted: text.includes("| 採用 |"),
-            source: {
-              text,
-              location: { path: captured.path, line: index + 1 },
-            },
-          },
-        ]
+  const visible = {
+    ...captured,
+    content: omitMarkdownCommentsAndFencedCode(captured.content),
+  };
+  const lines = visible.content.split(/\r?\n/u);
+  const rows = (title: string, columns: readonly string[]) => {
+    const [section, duplicate] = registerSections(visible, title);
+    return section && !duplicate
+      ? readTableBody(visible.content, section, columns)
       : [];
+  };
+  const explorations = rows("探索台帳", ["探索ID", "タイトル", "状態"]).flatMap(
+    ({ cells }) => {
+      const identity = registerIdentity(cells[0], "EXP");
+      if (!identity) return [];
+      return [
+        {
+          identity,
+          decisionState:
+            explorationStates.find((value) => value === cells[2]) ?? null,
+        },
+      ];
+    },
+  );
+  const counts = new Map<string, number>();
+  const entries = rows("要求台帳", [
+    "要求ID",
+    "タイトル",
+    "状態",
+    "探索ID",
+  ]).flatMap(({ cells, location }) => {
+    const identity = registerIdentity(cells[0], "REQ");
+    if (!identity) return [];
+    counts.set(identity, (counts.get(identity) ?? 0) + 1);
+    const decisionState =
+      definitionStates.find((value) => value === cells[2]) ?? null;
+    return [
+      {
+        identity,
+        decisionState,
+        adopted: decisionState === "採用",
+        source: { text: lines[location.line - 1] ?? "", location },
+      },
+    ];
   });
   const result: DiscoveryIndex = {
     ...captureDiscoveryDocument(captured, {
       kind: "index",
       mode: options.mode === undefined ? "evaluated" : options.mode,
     }),
+    explorations,
     entries,
     adoptedRequirementIds: new Set(
-      entries.filter((entry) => entry.adopted).map((entry) => entry.identity),
+      entries
+        .filter((entry) => entry.adopted && counts.get(entry.identity) === 1)
+        .map((entry) => entry.identity),
     ),
   };
   const issues = validateDiscoveryIndex(result);

@@ -18,6 +18,8 @@
 
 正式入力は上記UX Definitionだけとする。画面、API、DB、ArchitectureまたはSourceから情報の意味を逆輸入しない。
 
+<!-- 現在の仕事の前提が情報の取捨選択を左右する場合は、Discoveryのドメイン理解（../../../01_Discovery/02_Domain_Understanding.md）の領域・改訂・前提を照合資料として記す。承認済みのUX定義とは分け、定義の不足を補わない。 -->
+
 ## 2. 情報候補と関係
 
 | 情報Object | 利用者にとっての意味 | 同一性と関係の基準 |

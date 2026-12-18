@@ -68,7 +68,7 @@ function createHandoffTable(items: readonly string[]): string {
  * @boundary RCM-UT-002=N/A: Process内の純粋な検査。
  */
 test("UX成果物の四引渡し先は順序と三段階Section境界を保つ", () => {
-  const heading = "## 引渡し";
+  const heading = "### 引渡し";
   const rows = [
     "IA（直後工程への正式な引き渡し）",
     "Quality Analysis / UX（伴走）",
@@ -110,7 +110,7 @@ test("UX成果物の四引渡し先は順序と三段階Section境界を保つ",
   for (const items of [rows.slice(1), [...rows, rows[0]], [...rows].reverse()])
     assert.equal(
       evaluateContractFixture(
-        `${heading}\n${createHandoffTable(items)}`,
+        `${heading}\n| 接続先 | 内容 |\n| --- | --- |\n${createHandoffTable(items)}`,
         heading,
       ),
       false,
@@ -121,13 +121,17 @@ test("UX成果物の四引渡し先は順序と三段階Section境界を保つ",
   );
   assert.equal(
     evaluateContractFixture(
-      `${heading}\n### 別Section\n${createHandoffTable(rows)}`,
+      `${heading}\n### 別Section\n| 接続先 | 内容 |\n| --- | --- |\n${createHandoffTable(rows)}`,
       heading,
     ),
     false,
   );
   assert.equal(
     evaluateContractFixture(`${body}\n### 別Section\n| 追加 | 内容 |`, heading),
+    true,
+  );
+  assert.equal(
+    evaluateContractFixture(`${body}\n## 別Section\n| 追加 | 内容 |`, heading),
     true,
   );
   for (const hidden of [

@@ -10,9 +10,16 @@
 [利用者が何を見分け、どの判断や行動へ進める必要があるかを、画面・DB・APIより先に説明する。]
 
 ```text
-UX定義 → IA分析 → IA定義 ─┬→ UI／SPEC
-                           └→ Quality Analysis / IA
+承認済みのUX定義（正式入力）
+    ↓
+ IA分析 ← Discoveryのドメイン理解を参照
+    ↓
+ IA定義 ─┬→ UI／SPEC
+         └→ Quality Analysis / IA
 ```
+
+[Discoveryのドメイン理解](../01_Discovery/02_Domain_Understanding.md)は、承認された体験条件と現在の仕事を照合するために参照する。
+IAの正式入力は承認済みのUX定義だけとする。
 
 ## 2. 入力と網羅状況
 

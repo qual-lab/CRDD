@@ -13,7 +13,7 @@ SPEC ID: `SPEC-000031`
 
 | UX分析 | 保持する利用者成果 |
 |---|---|
-| [UX-000034](../../Analysis/UX-000034/spec_analysis.md) | Projectの意味と作業差分を結び、共有対象を取り違えず通常Pushまで進む |
+| [UX-000056](../../Analysis/UX-000056/spec_analysis.md) | Projectの意味と作業差分を結び、共有対象を取り違えず通常Pushまで進む |
 
 ## IA観点の分析結果
 
@@ -76,9 +76,9 @@ Force Push、Branch作成、Merge、RebaseおよびRemote設定管理は対象�
 
 ## 未確認事項・人間判断・戻り条件
 
-### UX-000034から継承する確認事項
+### UX-000056から継承する確認事項
 
-正式入力: [UX-000034](../../../02_UX/Definitions/UX-000034/ux_definition.md)
+正式入力: [UX-000056](../../../02_UX/Definitions/UX-000056/ux_definition.md)
 
 - 部分Stage、Large Repository、認証失敗時の負担、既存Toolとの比較価値をWorkbench Pilotで確認する。
 - 判断者: 開発者、Project運営者／PM、Qual-Lab。
@@ -104,14 +104,20 @@ Git Commitを業務Identityにせず、要求、受理、終了後観測の時�
 
 ## 正式入力と変換根拠
 
-- 正式入力: [UX-000034](../../../02_UX/Definitions/UX-000034/ux_definition.md)
+- 正式入力: [UX-000056](../../../02_UX/Definitions/UX-000056/ux_definition.md)
 - 正式入力: [IA-000007](../../../03_IA/Definitions/IA-000007/ia_definition.md)
 
 次の分析記録は正式入力をこの工程の観点へ変換した根拠であり、正式入力そのものではない。
 
-- 変換根拠: [UX-000034のSPEC分析](../../Analysis/UX-000034/spec_analysis.md)
+- 変換根拠: [UX-000056のSPEC分析](../../Analysis/UX-000056/spec_analysis.md)
 - 変換根拠: [IA-000007のSPEC分析](../../Analysis/IA-000007/spec_analysis.md)
 
+
+## 切替前の正式範囲の固定記録
+
+改番後の相対リンクはIDの照合用であり、リンク先の未承認稿を正式入力として採用しない。
+
+- UX-000056 の正式範囲: [切替前の UX-000034 の固定定義](https://github.com/qual-lab/CRDD/blob/8ffe6d1f66118c9b45f176ed7f745b520216d016/02_UX/Definitions/UX-000034/ux_definition.md#利用者成果)の利用者成果と、変換根拠に反映済みの範囲。
 ## Checklist
 
 - [x] UX DefinitionとIA Definitionを正式入力とし、各分析記録を変換根拠として処置した

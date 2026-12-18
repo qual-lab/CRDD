@@ -15,9 +15,10 @@ IA ID: `IA-000014`
 
 | 入力UX | 利用者／場面 | 保持する対象 | 区別する状態 | 根拠・判断への導線 |
 |---|---|---|---|---|
-| [UX-000019](../../Analysis/UX-000019/ia_analysis.md) | 外部へ渡す情報の所有者／別Agentやツールへ仕事を渡す時、または結果を受け取る時 | 仕事用情報一式（Context Package）、情報源（Source）、改訂版（Revision）、選択理由（Selection Reason）、作業（Task）、引き渡し（Handoff）、結果（Result）、判断（Decision） | 準備済み（prepared）／送信済み（sent）／受領済み（received）／返却済み（returned）／停止（blocked） | 情報源→選択→仕事用情報一式（Context Package）→Task→結果（Result）→元の仕事 |
-| [UX-000021](../../Analysis/UX-000021/ia_analysis.md) | プロジェクト運営者／PM／応答喪失後に再接続する時 | 依頼識別子（Request Identity）、試行（Attempt）、接続中の作業単位（Session）、現在有効な利用許可（Current Grant）、結果（Result）、回復義務（Recovery Obligation） | 進行中（active）／切断（disconnected）／結果取得可能（result_available）／回復必要（recovery_required）／確定済み（settled） | 再接続→同じ依頼（Request）→現在権限→状態・結果→回復義務 |
-| [UX-000024](../../Analysis/UX-000024/ia_analysis.md) | 外部へ渡す情報の所有者／外部AI・検索・公開Communication・管理対象依存を利用する時 | 送信先（Destination）、目的（Purpose）、情報分類（Information Classification）、送信許可（Human Authorization）、送信する最小情報、作業（Task）、持帰り結果（Returned Result）、候補（Candidate）、判断（Decision） | 未許可（not_authorized）／許可済み（authorized）／送信済み（sent）／返却済み（returned）／候補（candidate）／採用（adopted） | 送信候補→境界確認→送信する最小情報→送信→出所付き結果→採否 |
+| [UX-000052](../../Analysis/UX-000052/ia_analysis.md) | 外部へ渡す情報の所有者／別Agentやツールへ仕事を渡す時、または結果を受け取る時 | 仕事用情報一式（Context Package）、情報源（Source）、改訂版（Revision）、選択理由（Selection Reason）、作業（Task）、引き渡し（Handoff）、結果（Result）、判断（Decision） | 準備済み（prepared）／送信済み（sent）／受領済み（received）／返却済み（returned）／停止（blocked） | 情報源→選択→仕事用情報一式（Context Package）→Task→結果（Result）→元の仕事 |
+| [UX-000040](../../Analysis/UX-000040/ia_analysis.md) | プロジェクト運営者／PM／応答喪失後に再接続する時 | 依頼識別子（Request Identity）、試行（Attempt）、接続中の作業単位（Session）、現在有効な利用許可（Current Grant）、結果（Result）、回復義務（Recovery Obligation） | 進行中（active）／切断（disconnected）／結果取得可能（result_available）／回復必要（recovery_required）／確定済み（settled） | 再接続→同じ依頼（Request）→現在権限→状態・結果→回復義務 |
+| [UX-000030](../../Analysis/UX-000030/ia_analysis.md) | 外部へ渡す情報の所有者／外部AI・検索・公開・依存の評価のために情報を渡す前 | 送信先（Destination）、目的（Purpose）、情報分類（Information Classification）、送信許可（Human Authorization）、送信する最小情報、作業（Task） | 未許可（not_authorized）／許可済み（authorized）／送信済み（sent） | 送信候補→境界確認→送信する最小情報→送信 |
+| [UX-000031](../../Analysis/UX-000031/ia_analysis.md) | 取得した情報の採否を判断する人／外部からの情報や反応、依存新版を受け取った時 | 作業（Task）、持帰り結果（Returned Result）、候補（Candidate）、判断（Decision） | 返却済み（returned）／候補（candidate）／採用（adopted） | 出所付き結果→候補→採否 |
 
 この表は入力UXごとの意味保持先である。共有定義へ統合しても、各行の対象・状態・導線を共通語だけへ丸めない。
 
@@ -27,17 +28,17 @@ IA ID: `IA-000014`
 
 | Source Analysis Object | Canonical Object | 処置 | 判断理由 |
 |---|---|---|---|
-| UX-000019: 仕事用情報一式 | 仕事用情報一式 | Same | 委譲に必要なContextを一式として保持する |
-| UX-000019: 情報源 | 情報源参照 | Rename | 本文複製ではなくSource Referenceとして表示を明確にする |
-| UX-000019: 作業 | 作業 | Same | 引き渡す仕事の同一性を保持する |
-| UX-000019: 結果 | 結果 | Same | 元の仕事へ戻すResultとして保持する |
-| UX-000019: 選択理由 | 選択理由 | Same | 委譲先や方法を選んだ理由として保持する |
-| UX-000019: 引き渡し | 引き渡し | Same | 境界をまたぐ情報と責任の移動単位を保持する |
-| UX-000019: 判断 | 判断 | Same | 結果や候補の採否を元の権限へ戻す |
-| UX-000021: 作業 | 作業 | Same | 引き渡す仕事の同一性を保持する |
-| UX-000021: 結果 | 結果 | Same | 元の仕事へ戻すResultとして保持する |
-| UX-000024: 引き渡し | 引き渡し | Same | 境界をまたぐ情報と責任の移動単位を保持する |
-| UX-000024: 判断 | 判断 | Same | 結果や候補の採否を元の権限へ戻す |
+| UX-000052: 仕事用情報一式 | 仕事用情報一式 | Same | 委譲に必要なContextを一式として保持する |
+| UX-000052: 情報源 | 情報源参照 | Rename | 本文複製ではなくSource Referenceとして表示を明確にする |
+| UX-000052: 作業 | 作業 | Same | 引き渡す仕事の同一性を保持する |
+| UX-000052: 結果 | 結果 | Same | 元の仕事へ戻すResultとして保持する |
+| UX-000052: 選択理由 | 選択理由 | Same | 委譲先や方法を選んだ理由として保持する |
+| UX-000052: 引き渡し | 引き渡し | Same | 境界をまたぐ情報と責任の移動単位を保持する |
+| UX-000052: 判断 | 判断 | Same | 結果や候補の採否を元の権限へ戻す |
+| UX-000040: 作業 | 作業 | Same | 引き渡す仕事の同一性を保持する |
+| UX-000040: 結果 | 結果 | Same | 元の仕事へ戻すResultとして保持する |
+| UX-000030: 引き渡し | 引き渡し | Same | 境界をまたぐ情報と責任の移動単位を保持する |
+| UX-000031: 判断 | 判断 | Same | 結果や候補の採否を元の権限へ戻す |
 
 `Same`は意味を維持した名称統一、`Rename`は意味を変えないCanonical表示、`Merge`は同一の利用者成果を支える情報の統合、`Split`は一つの分析候補に含まれていた別Identityの分離を表す。正式入力から導けない`New`はここで追加せず、該当IA分析を再開する。
 
@@ -45,17 +46,17 @@ IA ID: `IA-000014`
 
 | Source Analysis Object | AnalysisのIdentity／Relation | Canonical Object | CanonicalのIdentity／Relation | 処置と理由 |
 |---|---|---|---|---|
-| UX-000019: 仕事用情報一式 | 情報一式の識別子（Package ID） | 仕事用情報一式 | 情報一式の識別子（Package ID） | Same。委譲に必要なContextを一式として保持する |
-| UX-000019: 情報源 | 情報源の識別子（Source Identity）＋改訂版（Revision） | 情報源参照 | 情報源の識別子（Source Identity）＋改訂版（Revision） | Rename。本文複製ではなくSource Referenceとして表示を明確にする |
-| UX-000019: 作業 | 作業識別子（Task Identity） | 作業 | 作業識別子（Task Identity） | Same。引き渡す仕事の同一性を保持する |
-| UX-000019: 結果 | Taskへ結合 | 結果 | Taskへ結合 | Same。元の仕事へ戻すResultとして保持する |
-| UX-000019: 選択理由 | Package Itemへ結合 | 選択理由 | Package Itemへ結合 | Same。委譲先や方法を選んだ理由として保持する |
-| UX-000019: 引き渡し | 情報源（Source）／Target Role | 引き渡し | 情報源（Source）／Target Role | Same。境界をまたぐ情報と責任の移動単位を保持する |
-| UX-000019: 判断 | 責任者（Owner）と決定権限（判断を確定する権限主体）へ結ぶ | 判断 | 責任者（Owner）と決定権限（判断を確定する権限主体）へ結ぶ | Same。結果や候補の採否を元の権限へ戻す |
-| UX-000021: 作業 | 作業識別子（Task Identity） | 作業 | 作業識別子（Task Identity） | Same。引き渡す仕事の同一性を保持する |
-| UX-000021: 結果 | 依頼（Request）／試行（Attempt）／作業（Task）へ結合 | 結果 | 依頼（Request）／試行（Attempt）／作業（Task）へ結合 | Same。元の仕事へ戻すResultとして保持する |
-| UX-000024: 引き渡し | 情報源（Source）＋送信先（Destination）＋目的（Purpose）＋対象Revision | 引き渡し | 情報源（Source）＋送信先（Destination）＋目的（Purpose）＋対象Revisionで識別し、Target Roleへ結ぶ | Same。境界をまたぐ情報と責任の移動単位を保持する |
-| UX-000024: 判断 | 候補（Candidate）＋判断主体＋判断時点 | 判断 | 候補（Candidate）＋判断主体＋判断時点で識別し、責任者（Owner）と決定権限へ結ぶ | Same。候補の採否を元の権限へ戻す |
+| UX-000052: 仕事用情報一式 | 情報一式の識別子（Package ID） | 仕事用情報一式 | 情報一式の識別子（Package ID） | Same。委譲に必要なContextを一式として保持する |
+| UX-000052: 情報源 | 情報源の識別子（Source Identity）＋改訂版（Revision） | 情報源参照 | 情報源の識別子（Source Identity）＋改訂版（Revision） | Rename。本文複製ではなくSource Referenceとして表示を明確にする |
+| UX-000052: 作業 | 作業識別子（Task Identity） | 作業 | 作業識別子（Task Identity） | Same。引き渡す仕事の同一性を保持する |
+| UX-000052: 結果 | Taskへ結合 | 結果 | Taskへ結合 | Same。元の仕事へ戻すResultとして保持する |
+| UX-000052: 選択理由 | Package Itemへ結合 | 選択理由 | Package Itemへ結合 | Same。委譲先や方法を選んだ理由として保持する |
+| UX-000052: 引き渡し | 情報源（Source）／Target Role | 引き渡し | 情報源（Source）／Target Role | Same。境界をまたぐ情報と責任の移動単位を保持する |
+| UX-000052: 判断 | 責任者（Owner）と決定権限（判断を確定する権限主体）へ結ぶ | 判断 | 責任者（Owner）と決定権限（判断を確定する権限主体）へ結ぶ | Same。結果や候補の採否を元の権限へ戻す |
+| UX-000040: 作業 | 作業識別子（Task Identity） | 作業 | 作業識別子（Task Identity） | Same。引き渡す仕事の同一性を保持する |
+| UX-000040: 結果 | 依頼（Request）／試行（Attempt）／作業（Task）へ結合 | 結果 | 依頼（Request）／試行（Attempt）／作業（Task）へ結合 | Same。元の仕事へ戻すResultとして保持する |
+| UX-000030: 引き渡し | 情報源（Source）＋送信先（Destination）＋目的（Purpose）＋対象Revision | 引き渡し | 情報源（Source）＋送信先（Destination）＋目的（Purpose）＋対象Revisionで識別し、Target Roleへ結ぶ | Same。境界をまたぐ情報と責任の移動単位を保持する |
+| UX-000031: 判断 | 候補（Candidate）＋判断主体＋判断時点 | 判断 | 候補（Candidate）＋判断主体＋判断時点で識別し、責任者（Owner）と決定権限へ結ぶ | Same。候補の採否を元の権限へ戻す |
 
 Object名だけでなく、同じものと別のものを区別するIdentity、およびObject間のRelationがAnalysisからどう変換されたかを明示する。CanonicalなIdentityまたはRelationを利用側で再解釈しない。
 
@@ -84,9 +85,10 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 
 入力UXで必要とされた状態は次のとおりである。状態実値を採用する場合は、下流工程で対応関係を定義し、この利用者向け区分を上書きしない。
 
-- `UX-000019`: 準備済み（prepared）／送信済み（sent）／受領済み（received）／返却済み（returned）／停止（blocked）
-- `UX-000021`: 進行中（active）／切断（disconnected）／結果取得可能（result_available）／回復必要（recovery_required）／確定済み（settled）
-- `UX-000024`: 未許可（not_authorized）／許可済み（authorized）／送信済み（sent）／返却済み（returned）／候補（candidate）／採用（adopted）
+- `UX-000052`: 準備済み（prepared）／送信済み（sent）／受領済み（received）／返却済み（returned）／停止（blocked）
+- `UX-000040`: 進行中（active）／切断（disconnected）／結果取得可能（result_available）／回復必要（recovery_required）／確定済み（settled）
+- `UX-000030`: 未許可（not_authorized）／許可済み（authorized）／送信済み（sent）
+- `UX-000031`: 返却済み（returned）／候補（candidate）／採用（adopted）
 
 重要な状態、不足、判断要否は次の行動と同じ文脈で示す。観測不能を不存在や正常へ丸めない。
 
@@ -105,9 +107,10 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 
 | 入力UX | 情報を作成・更新・提供する責任 | 意味・状態・次の行動を決める権限 |
 |---|---|---|
-| UX-000019 | 送信元の仕事用情報一式・情報源参照・引渡しを作る責任がContext Package・Source Reference・Handoffを作成し、実行担当がTask Resultを返す | 委譲元のHuman／委譲元のAgent決定権限が送信範囲・委譲先・結果採用を決める |
-| UX-000021 | 送信元の仕事用情報一式・情報源参照・引渡しを作る責任がContext Package・Source Reference・Handoffを作成し、実行担当がTask Resultを返す | 委譲元のHuman／委譲元のAgent決定権限が送信範囲・委譲先・結果採用を決める |
-| UX-000024 | 送信元の仕事用情報一式・情報源参照・引渡しを作る責任がContext Package・Source Reference・Handoffを作成し、実行担当がTask Resultを返す | 委譲元のHuman／委譲元のAgent決定権限が送信範囲・委譲先・結果採用を決める |
+| UX-000052 | 送信元の仕事用情報一式・情報源参照・引渡しを作る責任がContext Package・Source Reference・Handoffを作成し、実行担当がTask Resultを返す | 委譲元のHuman／委譲元のAgent決定権限が送信範囲・委譲先・結果採用を決める |
+| UX-000040 | 送信元の仕事用情報一式・情報源参照・引渡しを作る責任がContext Package・Source Reference・Handoffを作成し、実行担当がTask Resultを返す | 委譲元のHuman／委譲元のAgent決定権限が送信範囲・委譲先・結果採用を決める |
+| UX-000030 | 送信元の仕事用情報一式・情報源参照・引渡しを作る責任がContext Package・Source Reference・Handoffを作成し、実行担当がTask Resultを返す | 委譲元のHuman／委譲元のAgent決定権限が送信範囲・委譲先を決める |
+| UX-000031 | 実行担当が返した結果を元の仕事と判断に結び付ける | 委譲元の決定権限に従って結果の採否を決める |
 
 責任と判断権限が同じ主体に属する場合も、情報を正確に保つ責任と、意味・状態・次の行動を確定する権限を同一視しない。各利用場面の導線は「利用場面」の対応表を正とし、結果なし、判断待ち、失敗、状態不明の場合も、根拠または安全な戻り先へ接続する。
 
@@ -117,9 +120,10 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 
 ### 重要な失敗
 
-- `UX-000019`: 全量投入・秘密情報混入・古い仮説の現在値化
-- `UX-000021`: Timeoutを未実行とみなし新規外部作用（Effect）を起こす
-- `UX-000024`: 接続済みを包括許可とし、外部反応や依存新版を要求・因果・方針へ自動昇格する
+- `UX-000052`: 全量投入・秘密情報混入・古い仮説の現在値化
+- `UX-000040`: Timeoutを未実行とみなし新規外部作用（Effect）を起こす
+- `UX-000030`: 接続済みを包括許可として不要な情報まで送る
+- `UX-000031`: 外部反応や依存新版を要求・因果・方針へ自動昇格する
 
 ### 制約・対象外
 
@@ -130,9 +134,10 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 
 | 入力UX | 重要場面 | 避ける失敗 | 品質期待 |
 |---|---|---|---|
-| UX-000019 | 外部境界へ情報を出す直前 | 全量投入・秘密情報混入・古い仮説の現在値化 | 情報源・改訂版・選択理由を保持する |
-| UX-000021 | 再実行するか判断する直前 | Timeoutを未実行とみなし新規外部作用（Effect）を起こす | 同一識別情報の照会を再実行より先に示す |
-| UX-000024 | 外部作用（Effect）の前と結果昇格時 | 接続済みを包括許可とし、外部反応や依存新版を要求・因果・方針へ自動昇格する | 依頼ごとの送信許可・投影・採用を分離する |
+| UX-000052 | 外部境界へ情報を出す直前 | 全量投入・秘密情報混入・古い仮説の現在値化 | 情報源・改訂版・選択理由を保持する |
+| UX-000040 | 再実行するか判断する直前 | Timeoutを未実行とみなし新規外部作用（Effect）を起こす | 同一識別情報の照会を再実行より先に示す |
+| UX-000030 | 外部に情報を送る前 | 接続済みを包括許可として不要な情報まで送る | 許可した範囲と実際に渡す情報を見分ける |
+| UX-000031 | 外部から結果を受け取り、採否を決める時 | 外部反応や依存新版を要求・因果・方針へ自動昇格する | 結果を元の仕事に戻しても採用とはみなさない |
 
 各利用場面で、重要な失敗を避けながら品質期待を満たせることを確認する。具体的な試験項目と実行方法はQuality工程で設計する。
 
@@ -140,9 +145,10 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 
 | 入力UX | UXから継承する確認事項 | 判断者 | 現在判定 | 未確認時の影響 |
 |---|---|---|---|---|
-| UX-000019 | REQ-000049: 外部へ渡す情報の所有者が「必要な情報だけを出所付きで渡す」を行う際の判断基準、許容負担、利用環境および失敗後の選択／REQ-000049: プロジェクト運営者／PMが「境界を越えた結果を同じタスクへ受け取る」を行う際の判断基準、許容負担、利用環境および失敗後の選択／REQ-000040: 外部へ渡す情報の所有者が「送信範囲を理解し帰還結果を候補として扱う」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | 外部へ渡す情報の所有者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
-| UX-000021 | REQ-000049: プロジェクト運営者／PMが「切断後に同じ依頼へ戻る」を行う際の判断基準、許容負担、利用環境および失敗後の選択／REQ-000049: プロジェクト運営者／PMが「境界を越えた結果を同じタスクへ受け取る」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | プロジェクト運営者／PMを代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
-| UX-000024 | REQ-000040: 外部へ渡す情報の所有者が「送信範囲を理解し帰還結果を候補として扱う」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | 外部へ渡す情報の所有者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
+| UX-000052 | REQ-000049: 外部へ渡す情報の所有者が「必要な情報だけを出所付きで渡す」を行う際の判断基準、許容負担、利用環境および失敗後の選択／REQ-000049: プロジェクト運営者／PMが「境界を越えた結果を同じタスクへ受け取る」を行う際の判断基準、許容負担、利用環境および失敗後の選択／REQ-000040: 外部へ渡す情報の所有者が「送信範囲を理解し帰還結果を候補として扱う」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | 外部へ渡す情報の所有者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
+| UX-000040 | REQ-000049: プロジェクト運営者／PMが「切断後に同じ依頼へ戻る」を行う際の判断基準、許容負担、利用環境および失敗後の選択／REQ-000049: プロジェクト運営者／PMが「境界を越えた結果を同じタスクへ受け取る」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | プロジェクト運営者／PMを代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
+| UX-000030 | REQ-000040: 外部へ渡す情報の所有者が「許可した範囲に送信を限る」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | 外部へ渡す情報の所有者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
+| UX-000031 | REQ-000041: 取得した情報の採否を判断する人が「戻った結果を候補として扱い採否を決める」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | 取得した情報の採否を判断する人を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
 
 IA固有の追加人間判断はない。これは入力UXの未確認事項が解消済みという意味ではない。正式入力にないObject、情報境界、所有責任または状態を追加する必要が生じた場合は人間の決定権限者へ戻す。UI／SPEC分析またはQuality Analysis / IAで対象・同一性・関係・状態・可視性・時間的な意味の不足または競合が判明した場合はIAを再開する。
 
@@ -158,9 +164,10 @@ ArchitectureやSourceへ直接引き渡さない。UI／SPECはUX DefinitionとI
 
 ## 情報源
 
-- [UX-000019のIA分析](../../Analysis/UX-000019/ia_analysis.md)
-- [UX-000021のIA分析](../../Analysis/UX-000021/ia_analysis.md)
-- [UX-000024のIA分析](../../Analysis/UX-000024/ia_analysis.md)
+- [UX-000052のIA分析](../../Analysis/UX-000052/ia_analysis.md)
+- [UX-000040のIA分析](../../Analysis/UX-000040/ia_analysis.md)
+- [UX-000030のIA分析](../../Analysis/UX-000030/ia_analysis.md)
+- [UX-000031のIA分析](../../Analysis/UX-000031/ia_analysis.md)
 
 ## 補足分析
 

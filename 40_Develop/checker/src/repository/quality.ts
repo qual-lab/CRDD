@@ -58,6 +58,10 @@ export function inspectQualityRepository(
   root: string,
   repositoryMode: string,
   findings: DocumentFinding[],
+  adopted?: Readonly<{
+    requirements: ReadonlySet<string>;
+    outcomes: ReadonlySet<string>;
+  }>,
 ): void {
   const add = (severity: string, code: string, file: string, message: string) =>
     findings.push({ severity, code, path: file, message });
@@ -500,6 +504,13 @@ export function inspectQualityRepository(
     prefix,
     definitionFile,
   ] of canonicalDefinitionSpecs) {
+    if (adopted && (prefix === "REQ" || prefix === "UX")) {
+      for (const id of prefix === "REQ"
+        ? adopted.requirements
+        : adopted.outcomes)
+        canonicalIds.add(id);
+      continue;
+    }
     const definitionsRoot = path.join(root, phaseDirectory, "Definitions");
     if (!lstatIfPresent(definitionsRoot)?.isDirectory()) continue;
     for (const entry of fs.readdirSync(definitionsRoot, {

@@ -2,9 +2,9 @@
 
 最終更新日: 2026-12-15
 
-状態: v0.22の外部ログイン・現在認可への差分を定義と照合した。旧限定レビューは当時の固定版の履歴として保持する。全組の再レビュー、実画面評価、工程Exitの成立は主張しない。
+状態: UX改番後の対象と指紋を識別した。現行29組の意味の再レビューと工程Exitは未判定。下記の引用・限定レビューはそれぞれの固定版の記録である。
 
-UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記の旧対象Hash・同組の作成者確認・引用結果は更新前の基準版に限定する。最新契約・Detailの対応成立を示さない。旧引用は歴史記録として維持し、[現行1組の対応](#current-role-pair)を別区画で確認する。他の組も対象改訂版を越えて完成根拠にしない。
+UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在認可の差分確認は別の記録である。[改番前の固定記録](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/05_SPEC/06_UI_SPEC_Correspondence.md)の対象・引用・結果を改番後に流用しない。
 
 この文書はUI契約ReadyとSPEC Readyの後に行う対応レビューの正本である。UI工程全体のExitとは別に判定する。UI契約またはSPEC契約をここで再定義せず、同じUX／IA Contextから導いたPresentation ContractとBehavior Contractの対応だけを確認する。
 
@@ -28,7 +28,9 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 | 項目 | 対象 |
 |---|---|
-| 対象改訂版 | UI／SPEC Definition集合 SHA-256: `4f9314a9a8aee21568eaee453f2307dfacf7e42cda3b43227ea29af2f84e14ed`。2026-12-15の要求の再編（[CHG-000083](../99_Roadmap/Changes/CHG-000083/change.md#discovery-review)）で、定義の中の統合した要求の番号とリンクだけを書き換えたため、値を更新した。対応のレビューはやり直しておらず、以下のレビューは書換え前の集合 `5112b73b9a1d2c84f2c5f2878807ff38efd351ad8cb481aa3a905860cd095794` に対するものである。UI-000016とSPEC-000021は依頼前の人間の許可、当該依頼の認可、結果と送信範囲の対応を再照合した。共有Git送信の差分確認はUI-000006とSPEC-000031の宛先・認可・表示の対応を対象とした。Objectiveの成果受入はUI-000004とSPEC-000002の8観点を再照合した。 |
+| 対象改訂版 | UI／SPEC Definition集合 SHA-256: 67a00e69bbdb34babd7abdcda91f2711975572bf0a6aff2eac2df8ff3d7c6a63。改番後の照合対象を識別する値。現行の意味のレビュー結果は未判定。 |
+| 改番直前の対象指紋（履歴） | `4f9314a9a8aee21568eaee453f2307dfacf7e42cda3b43227ea29af2f84e14ed`。Discoveryの参照更新を反映した対象識別値。 |
+| 改番前の29組レビューの元指紋（履歴） | `5112b73b9a1d2c84f2c5f2878807ff38efd351ad8cb481aa3a905860cd095794`。[固定記録 §1–3](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/05_SPEC/06_UI_SPEC_Correspondence.md#1-レビュー対象)で旧番号・引用・結果を確認する。UI-000016／SPEC-000021の依頼許可・送信範囲、UI-000006／SPEC-000031の共有Git送信、UI-000004／SPEC-000002の成果受入の差分照合はそれぞれ当時の対象に限る。 |
 | MCP管理一覧撤去の差分確認の基準版 | UI／SPEC Definition集合 SHA-256: `43d8e1ee0dca695e1a454bfaa7420ed6c37d9cec588ca12336a5afd0bc3355ae` |
 | D-61の削除契約の差分確認の基準版 | UI／SPEC Definition集合 SHA-256: `f604800f5758a02e8e01f3b6a1cfd77c1c6a8f0c0ecf6dc87b6f4d6a16120ce0`。変更はSPEC-000013のみ。UI-000009の影響確認・対象限定削除と、Serverが現在の参照を検査する条件を照合した。 |
 | v0.22差分確認前の集合（履歴） | UI／SPEC Definition集合 SHA-256: `c3df7b81b2df596870138afdb7163d485a72cbc3d6e3f181eadbcf4ba0edf81c` |
@@ -39,47 +41,49 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 | 判定単位 | UI／SPECの組ごとに、Shared Contextと8観点を確認する |
 | 工程境界 | 対応PassはUI契約とSPEC契約の対応Closureを示す。Prototype／実画面評価を含むUI工程ExitまたはArchitectureへの通常Handoffは別Gate |
 
-現行29組は、各Definitionの責務、状態、発火条件、結果、失敗、回復、Authority、可視性、制約および非対象を8観点で再照合した。各行のUI事実・SPEC事実・対応理由は現在Definition本文に存在する内容へ結合し、旧Hashや旧引用の一致だけを根拠にしていない。この設計対応の確認は、Detail、Architecture、Quality、Source、実画面またはE2Eの成立を意味しない。
+以下は改番後の29組の台帳である。記録様式上の `Gap` は、旧版結果しかなく現行の意味の再レビューを完了していないことを示す。契約の不一致や合格を確定した表示ではない。
 
 ## 2. 対応関係と個別レビュー結果
 
 | UI | SPEC | Shared UX／IA Context | Coverage分類 | 確認した観点 | 結果 | Gap Owner／人間判断 | Evidence |
 |---|---|---|---|---|---|---|---|
-| [UI-000001](../04_UI/Definitions/UI-000001/ui_definition.md) | [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | UX-000001／IA-000001 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000001spec-000001) |
-| [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md) | UX-000002／IA-000002 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000002spec-000002) |
-| [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md) | [SPEC-000003](Definitions/SPEC-000003/spec_definition.md) | UX-000003／IA-000002／IA-000003 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000002spec-000003) |
-| [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md) | [SPEC-000028](Definitions/SPEC-000028/spec_definition.md) | UX-000003／IA-000003 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000002spec-000028) |
-| [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md) | [SPEC-000029](Definitions/SPEC-000029/spec_definition.md) | UX-000003／IA-000002 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000002spec-000029) |
-| [UI-000003](../04_UI/Definitions/UI-000003/ui_definition.md) | [SPEC-000004](Definitions/SPEC-000004/spec_definition.md) | UX-000004／UX-000022／IA-000003／IA-000012 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000003spec-000004) |
-| [UI-000003](../04_UI/Definitions/UI-000003/ui_definition.md) | [SPEC-000005](Definitions/SPEC-000005/spec_definition.md) | UX-000022／IA-000003／IA-000012 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000003spec-000005) |
-| [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md) | UX-000005／IA-000002 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000004spec-000002) |
-| [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md) | [SPEC-000006](Definitions/SPEC-000006/spec_definition.md) | UX-000005／UX-000009／UX-000034／IA-000002／IA-000006／IA-000023 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000004spec-000006) |
-| [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md) | [SPEC-000007](Definitions/SPEC-000007/spec_definition.md) | UX-000015／IA-000006 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000004spec-000007) |
-| [UI-000005](../04_UI/Definitions/UI-000005/ui_definition.md) | [SPEC-000008](Definitions/SPEC-000008/spec_definition.md) | UX-000006／IA-000004 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000005spec-000008) |
-| [UI-000005](../04_UI/Definitions/UI-000005/ui_definition.md) | [SPEC-000009](Definitions/SPEC-000009/spec_definition.md) | UX-000008／IA-000020 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000005spec-000009) |
-| [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md) | [SPEC-000010](Definitions/SPEC-000010/spec_definition.md) | UX-000010／UX-000011／UX-000034／IA-000006／IA-000007 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000006spec-000010) |
-| [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md) | [SPEC-000031](Definitions/SPEC-000031/spec_definition.md) | UX-000034／IA-000007 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000006spec-000031) |
-| [UI-000007](../04_UI/Definitions/UI-000007/ui_definition.md) | [SPEC-000011](Definitions/SPEC-000011/spec_definition.md) | UX-000012／IA-000008／IA-000023 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000007spec-000011) |
-| [UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md) | [SPEC-000012](Definitions/SPEC-000012/spec_definition.md) | UX-000013／UX-000035／IA-000009 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | 定義の対応を確認。実環境は[共有アクセスの差分照合](#current-role-pair)を参照する | [組別Evidence](#ui-000008spec-000012) |
-| [UI-000009](../04_UI/Definitions/UI-000009/ui_definition.md) | [SPEC-000013](Definitions/SPEC-000013/spec_definition.md) | UX-000014／UX-000033／IA-000010 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000009spec-000013) |
-| [UI-000010](../04_UI/Definitions/UI-000010/ui_definition.md) | [SPEC-000014](Definitions/SPEC-000014/spec_definition.md) | UX-000016／IA-000011 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000010spec-000014) |
-| [UI-000010](../04_UI/Definitions/UI-000010/ui_definition.md) | [SPEC-000015](Definitions/SPEC-000015/spec_definition.md) | UX-000018／IA-000013 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000010spec-000015) |
-| [UI-000011](../04_UI/Definitions/UI-000011/ui_definition.md) | [SPEC-000005](Definitions/SPEC-000005/spec_definition.md) | UX-000017／UX-000022／IA-000012／IA-000003 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000011spec-000005) |
-| [UI-000011](../04_UI/Definitions/UI-000011/ui_definition.md) | [SPEC-000016](Definitions/SPEC-000016/spec_definition.md) | UX-000017／UX-000022／IA-000012／IA-000003 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000011spec-000016) |
-| [UI-000012](../04_UI/Definitions/UI-000012/ui_definition.md) | [SPEC-000017](Definitions/SPEC-000017/spec_definition.md) | UX-000019／UX-000021／IA-000014／IA-000003 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000012spec-000017) |
-| [UI-000015](../04_UI/Definitions/UI-000015/ui_definition.md) | [SPEC-000020](Definitions/SPEC-000020/spec_definition.md) | UX-000023／UX-000026／UX-000029／IA-000016 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000015spec-000020) |
-| [UI-000016](../04_UI/Definitions/UI-000016/ui_definition.md) | [SPEC-000021](Definitions/SPEC-000021/spec_definition.md) | UX-000024／IA-000014／IA-000017 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000016spec-000021) |
-| [UI-000016](../04_UI/Definitions/UI-000016/ui_definition.md) | [SPEC-000026](Definitions/SPEC-000026/spec_definition.md) | UX-000024／IA-000014／IA-000017 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000016spec-000026) |
-| [UI-000016](../04_UI/Definitions/UI-000016/ui_definition.md) | [SPEC-000027](Definitions/SPEC-000027/spec_definition.md) | UX-000024／IA-000014／IA-000017 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000016spec-000027) |
-| [UI-000017](../04_UI/Definitions/UI-000017/ui_definition.md) | [SPEC-000022](Definitions/SPEC-000022/spec_definition.md) | UX-000025／IA-000021 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000017spec-000022) |
-| [UI-000018](../04_UI/Definitions/UI-000018/ui_definition.md) | [SPEC-000023](Definitions/SPEC-000023/spec_definition.md) | UX-000027／UX-000028／IA-000018 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000018spec-000023) |
-| [UI-000020](../04_UI/Definitions/UI-000020/ui_definition.md) | [SPEC-000030](Definitions/SPEC-000030/spec_definition.md) | UX-000032／IA-000022 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000020spec-000030) |
+| [UI-000001](../04_UI/Definitions/UI-000001/ui_definition.md) | [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | UX-000026／IA-000001 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000001spec-000001) |
+| [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md) | UX-000001／IA-000002 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000002spec-000002) |
+| [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md) | [SPEC-000003](Definitions/SPEC-000003/spec_definition.md) | UX-000039／IA-000002／IA-000003 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000002spec-000003) |
+| [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md) | [SPEC-000028](Definitions/SPEC-000028/spec_definition.md) | UX-000039／IA-000003 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000002spec-000028) |
+| [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md) | [SPEC-000029](Definitions/SPEC-000029/spec_definition.md) | UX-000039／IA-000002 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000002spec-000029) |
+| [UI-000003](../04_UI/Definitions/UI-000003/ui_definition.md) | [SPEC-000004](Definitions/SPEC-000004/spec_definition.md) | UX-000036／UX-000033／IA-000003／IA-000012 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000003spec-000004) |
+| [UI-000003](../04_UI/Definitions/UI-000003/ui_definition.md) | [SPEC-000005](Definitions/SPEC-000005/spec_definition.md) | UX-000033／IA-000003／IA-000012 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000003spec-000005) |
+| [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md) | UX-000037／IA-000002 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000004spec-000002) |
+| [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md) | [SPEC-000006](Definitions/SPEC-000006/spec_definition.md) | UX-000037／UX-000044／UX-000056／IA-000002／IA-000006／IA-000023 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000004spec-000006) |
+| [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md) | [SPEC-000007](Definitions/SPEC-000007/spec_definition.md) | UX-000050／IA-000006 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000004spec-000007) |
+| [UI-000005](../04_UI/Definitions/UI-000005/ui_definition.md) | [SPEC-000008](Definitions/SPEC-000008/spec_definition.md) | UX-000042／IA-000004 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000005spec-000008) |
+| [UI-000005](../04_UI/Definitions/UI-000005/ui_definition.md) | [SPEC-000009](Definitions/SPEC-000009/spec_definition.md) | UX-000055／IA-000020 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000005spec-000009) |
+| [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md) | [SPEC-000010](Definitions/SPEC-000010/spec_definition.md) | UX-000047／UX-000046／UX-000056／IA-000006／IA-000007 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000006spec-000010) |
+| [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md) | [SPEC-000031](Definitions/SPEC-000031/spec_definition.md) | UX-000056／IA-000007 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000006spec-000031) |
+| [UI-000007](../04_UI/Definitions/UI-000007/ui_definition.md) | [SPEC-000011](Definitions/SPEC-000011/spec_definition.md) | UX-000054／IA-000008／IA-000023 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000007spec-000011) |
+| [UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md) | [SPEC-000012](Definitions/SPEC-000012/spec_definition.md) | UX-000058／UX-000059／IA-000009 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | 限定承認の現行入力と旧鍵の結果を混ぜず、UI／SPECの所有工程で再照合する | [組別Evidence](#ui-000008spec-000012) |
+| [UI-000009](../04_UI/Definitions/UI-000009/ui_definition.md) | [SPEC-000013](Definitions/SPEC-000013/spec_definition.md) | UX-000048／UX-000049／IA-000010 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000009spec-000013) |
+| [UI-000010](../04_UI/Definitions/UI-000010/ui_definition.md) | [SPEC-000014](Definitions/SPEC-000014/spec_definition.md) | UX-000053／IA-000011 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000010spec-000014) |
+| [UI-000010](../04_UI/Definitions/UI-000010/ui_definition.md) | [SPEC-000015](Definitions/SPEC-000015/spec_definition.md) | UX-000051／IA-000013 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000010spec-000015) |
+| [UI-000011](../04_UI/Definitions/UI-000011/ui_definition.md) | [SPEC-000005](Definitions/SPEC-000005/spec_definition.md) | UX-000045／UX-000033／IA-000012／IA-000003 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000011spec-000005) |
+| [UI-000011](../04_UI/Definitions/UI-000011/ui_definition.md) | [SPEC-000016](Definitions/SPEC-000016/spec_definition.md) | UX-000045／UX-000033／IA-000012／IA-000003 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000011spec-000016) |
+| [UI-000012](../04_UI/Definitions/UI-000012/ui_definition.md) | [SPEC-000017](Definitions/SPEC-000017/spec_definition.md) | UX-000052／UX-000040／IA-000014／IA-000003 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000012spec-000017) |
+| [UI-000015](../04_UI/Definitions/UI-000015/ui_definition.md) | [SPEC-000020](Definitions/SPEC-000020/spec_definition.md) | UX-000023／UX-000041／UX-000009／IA-000016 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000015spec-000020) |
+| [UI-000016](../04_UI/Definitions/UI-000016/ui_definition.md) | [SPEC-000021](Definitions/SPEC-000021/spec_definition.md) | UX-000030／IA-000014／IA-000017 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000016spec-000021) |
+| [UI-000016](../04_UI/Definitions/UI-000016/ui_definition.md) | [SPEC-000026](Definitions/SPEC-000026/spec_definition.md) | UX-000031／IA-000014／IA-000017 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000016spec-000026) |
+| [UI-000016](../04_UI/Definitions/UI-000016/ui_definition.md) | [SPEC-000027](Definitions/SPEC-000027/spec_definition.md) | UX-000031／IA-000014／IA-000017 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000016spec-000027) |
+| [UI-000017](../04_UI/Definitions/UI-000017/ui_definition.md) | [SPEC-000022](Definitions/SPEC-000022/spec_definition.md) | UX-000038／IA-000021 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000017spec-000022) |
+| [UI-000018](../04_UI/Definitions/UI-000018/ui_definition.md) | [SPEC-000023](Definitions/SPEC-000023/spec_definition.md) | UX-000020／UX-000007／IA-000018 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000018spec-000023) |
+| [UI-000020](../04_UI/Definitions/UI-000020/ui_definition.md) | [SPEC-000030](Definitions/SPEC-000030/spec_definition.md) | UX-000043／IA-000022 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000020spec-000030) |
 
 ## 3. 組別Evidence
 
+以下の引用・判定は改番前の記録である。表示する共有コンテキストだけは現行の組を特定するために追従し、引用・判定を新番号の証拠にしない。旧番号・旧結果がそろう正本は上記の固定記録にある。
+
 ### UI-000001／SPEC-000001
 
-共有Context: UX-000001、IA-000001
+共有Context: UX-000026、IA-000001
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -94,7 +98,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000002／SPEC-000002
 
-共有Context: UX-000002、IA-000002
+共有Context: UX-000001、IA-000002
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -109,7 +113,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000002／SPEC-000003
 
-共有Context: UX-000003、IA-000002、IA-000003
+共有Context: UX-000039、IA-000002、IA-000003
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -124,7 +128,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000002／SPEC-000028
 
-共有Context: UX-000003、IA-000003
+共有Context: UX-000039、IA-000003
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -139,7 +143,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000002／SPEC-000029
 
-共有Context: UX-000003、IA-000002
+共有Context: UX-000039、IA-000002
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -154,7 +158,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000003／SPEC-000004
 
-共有Context: UX-000004、UX-000022、IA-000003、IA-000012
+共有Context: UX-000036、UX-000033、IA-000003、IA-000012
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -169,7 +173,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000003／SPEC-000005
 
-共有Context: UX-000022、IA-000003、IA-000012
+共有Context: UX-000033、IA-000003、IA-000012
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -184,7 +188,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000004／SPEC-000002
 
-共有Context: UX-000005、IA-000002
+共有Context: UX-000037、IA-000002
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -199,7 +203,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000004／SPEC-000006
 
-共有Context: UX-000005、UX-000009、UX-000034、IA-000002、IA-000006、IA-000023
+共有Context: UX-000037、UX-000044、UX-000056、IA-000002、IA-000006、IA-000023
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -214,7 +218,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000004／SPEC-000007
 
-共有Context: UX-000015、IA-000006
+共有Context: UX-000050、IA-000006
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -229,7 +233,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000005／SPEC-000008
 
-共有Context: UX-000006、IA-000004
+共有Context: UX-000042、IA-000004
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -244,7 +248,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000005／SPEC-000009
 
-共有Context: UX-000008、IA-000020
+共有Context: UX-000055、IA-000020
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -259,7 +263,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000006／SPEC-000010
 
-共有Context: UX-000010、UX-000011、UX-000034、IA-000006、IA-000007
+共有Context: UX-000047、UX-000046、UX-000056、IA-000006、IA-000007
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -274,7 +278,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000006／SPEC-000031
 
-共有Context: UX-000034、IA-000007
+共有Context: UX-000056、IA-000007
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -289,7 +293,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000007／SPEC-000011
 
-共有Context: UX-000012、IA-000008、IA-000023
+共有Context: UX-000054、IA-000008、IA-000023
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -304,7 +308,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000008／SPEC-000012
 
-共有Context: UX-000013、UX-000035、IA-000009
+共有Context: UX-000058、UX-000059、IA-000009
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -319,7 +323,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000009／SPEC-000013
 
-共有Context: UX-000014、UX-000033、IA-000010
+共有Context: UX-000048、UX-000049、IA-000010
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -334,7 +338,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000010／SPEC-000014
 
-共有Context: UX-000016、IA-000011
+共有Context: UX-000053、IA-000011
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -349,7 +353,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000010／SPEC-000015
 
-共有Context: UX-000018、IA-000013
+共有Context: UX-000051、IA-000013
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -364,7 +368,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000011／SPEC-000005
 
-共有Context: UX-000017、UX-000022、IA-000012、IA-000003
+共有Context: UX-000045、UX-000033、IA-000012、IA-000003
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -379,7 +383,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000011／SPEC-000016
 
-共有Context: UX-000017、UX-000022、IA-000012、IA-000003
+共有Context: UX-000045、UX-000033、IA-000012、IA-000003
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -394,7 +398,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000012／SPEC-000017
 
-共有Context: UX-000019、UX-000021、IA-000014、IA-000003
+共有Context: UX-000052、UX-000040、IA-000014、IA-000003
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -409,7 +413,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000015／SPEC-000020
 
-共有Context: UX-000023、UX-000026、UX-000029、IA-000016
+共有Context: UX-000023、UX-000041、UX-000009、IA-000016
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -424,7 +428,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000016／SPEC-000021
 
-共有Context: UX-000024、IA-000014、IA-000017
+共有Context: UX-000030、IA-000014、IA-000017
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -439,7 +443,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000016／SPEC-000026
 
-共有Context: UX-000024、IA-000014、IA-000017
+共有Context: UX-000031、IA-000014、IA-000017
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -454,7 +458,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000016／SPEC-000027
 
-共有Context: UX-000024、IA-000014、IA-000017
+共有Context: UX-000031、IA-000014、IA-000017
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -469,7 +473,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000017／SPEC-000022
 
-共有Context: UX-000025、IA-000021
+共有Context: UX-000038、IA-000021
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -484,7 +488,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000018／SPEC-000023
 
-共有Context: UX-000027、UX-000028、IA-000018
+共有Context: UX-000020、UX-000007、IA-000018
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -499,7 +503,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 ### UI-000020／SPEC-000030
 
-共有Context: UX-000032、IA-000022
+共有Context: UX-000043、IA-000022
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -538,7 +542,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 | 区分 | 意味 | 現在の処置 |
 |---|---|---|
-| Shared | UIの認識・操作・FeedbackとSPECの契機・状態・結果を対応させる | 更新前固定版では上記32組を全件確認済み。登録解除・鍵の受け渡し未確認の現行1組は契約／品質独立再レビュー済み（残指摘0） |
+| Shared | UIの認識・操作・FeedbackとSPECの契機・状態・結果を対応させる | 旧32組の確認と改番前の限定確認は固定版の履歴。改番後29組の意味の再確認を残す |
 | UI-only | 視覚順、色以外の識別、Keyboard、読上げ等 | UI定義で保持し、SPECへ振る舞いを発明しない |
 | SPEC-only | 直接UIを持たない振る舞い、内部で完結する契約 | 理由、運用Feedback、人間確認をSPEC定義に残す |
 | Gap | 片側または上流のCanonical Contractが不足する | 更新前固定版には未解消Gapなし。登録解除・鍵の受け渡し未確認の旧限定レビューは当時の履歴。鍵の期限なし方針の断面はDetail／Architecture／Qualityへ候補伝播済み・契約・品質限定独立再レビュー済み（残指摘0）。Source／Store／本番接続は未追従。他の未完了範囲は各Ownerで処置する |
@@ -558,7 +562,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 以下のHash・引用・Passは当時の鍵管理判断だけを識別し、2026-10-11の権限分担や現在ファイルの完成証明に使わない。
 
-履歴（期限方針採用前の固定版）: 作成者照合・最新判断の限定独立レビュー済み・残指摘0。基準Commit `a7ec88aa`、共通正式入力はUX-000013／UX-000035／IA-000009。旧32組の集合Hash・引用・Passは変更せず、今回変更した1組だけを対象とする。Definition対応の確認であり、Detail・Visual・実装・E2Eの完成証明ではない。
+履歴（期限方針採用前の固定版）: 作成者照合・最新判断の限定独立レビュー済み・残指摘0。基準Commit `a7ec88aa`、共通正式入力はUX-000014／UX-000038／IA-000009。旧32組の集合Hash・引用・Passは変更せず、今回変更した1組だけを対象とする。Definition対応の確認であり、Detail・Visual・実装・E2Eの完成証明ではない。
 
 | 対象Definition | SHA-256 |
 |---|---|
@@ -600,7 +604,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 上記は契約本文を含む固定候補を識別する。最終レビュー後に確認状態だけを同期した場合は、その後のHashを別に記録し、契約本文の再変更と区別する。旧区画のHash・引用・Passは今回の証明に使用しない。
 
-履歴（期限方針採用前の固定版）: 作成者照合済み・限定独立レビュー済み・残指摘0。基準Commitは`9ecad6ea`。共通正式入力はUX-000013／UX-000035／IA-000009で、UX35とIA9の最新分担を各分析から独立に導出した。既存1組だけを更新し、旧32組・旧Hash・引用・Passは履歴として維持する。Detail・Visual・Architecture／Quality／Source・実E2Eの完成は未証明。
+履歴（期限方針採用前の固定版）: 作成者照合済み・限定独立レビュー済み・残指摘0。基準Commitは`9ecad6ea`。共通正式入力はUX-000014／UX-000038／IA-000009で、UX35とIA9の最新分担を各分析から独立に導出した。既存1組だけを更新し、旧32組・旧Hash・引用・Passは履歴として維持する。Detail・Visual・Architecture／Quality／Source・実E2Eの完成は未証明。
 
 | 観点 | UIの認識・操作・Feedback | SPECの条件・状態・結果 | 作成者照合 |
 |---|---|---|---|

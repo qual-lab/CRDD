@@ -14,11 +14,10 @@ import {
   parseDiscoveryIndex,
   parseUxAnalysis,
   parseUxDefinition,
+  parseUxDomainUnderstanding,
   parseUxExperienceMap,
   parseUxIndex,
   parseUxPersonas,
-  parseUxQualityExpectations,
-  parseUxServiceBlueprint,
   type UxAnalysisModel,
 } from "@qual-lab/crdd-document-model";
 import {
@@ -35,7 +34,7 @@ import type { createDocumentReferenceReader } from "./references.ts";
  * @responsibility 工程固有の観測順・短絡・再読取りと診断の配送を所有する。
  * @trace ARCH-000001
  * @input root: 検査Root。repositoryMode: 既存の適用モード。findings: 呼出し元が所有する追記先。
- * @returns N/A: 診断をfindingsへ出現順に追記する。
+ * @returns 台帳と定義が一致した採用ID。検査の適用外はundefined。
  * @precondition Rootと適用モードは呼出し元が観測済みである。
  * @postcondition 本文意味を再実装せず、観測済み値をDomainへ渡す。
  * @effect Filesystemを同期読取りし、局所の診断配列へ追記する。保存・外部送信なし。
@@ -52,7 +51,12 @@ export function inspectDiscoveryUxRepository(
   resolveLocalTarget: ReturnType<
     typeof createDocumentReferenceReader
   >["resolveLocalTarget"],
-): void {
+):
+  | Readonly<{
+      requirements: ReadonlySet<string>;
+      outcomes: ReadonlySet<string>;
+    }>
+  | undefined {
   const add = (severity: string, code: string, file: string, message: string) =>
     findings.push({ severity, code, path: file, message });
   const relative = (file: string) =>
@@ -74,12 +78,52 @@ export function inspectDiscoveryUxRepository(
   const discoveryAnalysisRoot = path.join(root, "01_Discovery", "Analysis");
   const requirementsRoot = path.join(root, "02_UX", "Analysis");
   const uxDefinitionsRoot = path.join(root, "02_UX", "Definitions");
+  const personasPath = path.join(root, "02_UX", "02_Personas.md");
   const experienceMapPath = path.join(root, "02_UX", "03_Experience_Map.md");
+  for (const [artifactPath, artifactKind] of [
+    [uxIndexPath, "index"],
+    [path.join(root, "template", "02_UX", "01_User_Experience.md"), "template"],
+  ] as const) {
+    if (!lstatIfPresent(artifactPath)?.isFile()) continue;
+    const source = {
+      path: relative(artifactPath),
+      content: read(artifactPath),
+    };
+    const model = parseUxIndex(source, {
+      mode: artifactKind === "template" ? "template" : "evaluated",
+    }).result;
+    if (model.forbiddenDownstream)
+      add(
+        "error",
+        "ux-downstream-handoff-invalid",
+        relative(artifactPath),
+        "UX must hand off formally to IA, accompany Quality Analysis / UX, and leave UI/SPEC as post-IA contract relations; it must not hand off directly to Architecture or Verification.",
+      );
+    else if (!model.handoffContract.valid)
+      add(
+        "error",
+        "ux-downstream-handoff-invalid",
+        relative(artifactPath),
+        "The UX entry must expose IA as its only immediate phase handoff, Quality Analysis / UX as its accompanying analysis, and UI/SPEC as post-IA contract relations without a direct Architecture or Verification target.",
+      );
+  }
+  const hasDiscovery = lstatIfPresent(discoveryPath)?.isFile();
+  const hasUx = lstatIfPresent(uxIndexPath)?.isFile();
   if (
-    !lstatIfPresent(discoveryPath)?.isFile() ||
-    !lstatIfPresent(uxIndexPath)?.isFile()
+    !hasDiscovery &&
+    !hasUx &&
+    !lstatIfPresent(discoveryDefinitionsRoot) &&
+    !lstatIfPresent(discoveryAnalysisRoot) &&
+    !lstatIfPresent(uxDefinitionsRoot)
   )
     return;
+  if (!hasDiscovery)
+    add(
+      "error",
+      "artifact-decision-state-mismatch",
+      relative(discoveryPath),
+      "The discovery register is missing; no requirement can be counted as adopted.",
+    );
   if (!lstatIfPresent(requirementsRoot)?.isDirectory()) {
     add(
       "error",
@@ -87,16 +131,40 @@ export function inspectDiscoveryUxRepository(
       relative(requirementsRoot),
       "The official UX profile must retain the requirement-analysis root.",
     );
-    return;
+    // 分析の欠落を報告しても、定義と台帳の状態照合を続ける。
   }
   const discoveryRoot = parseDiscoveryIndex({
     path: relative(discoveryPath),
-    content: read(discoveryPath),
+    content: hasDiscovery ? read(discoveryPath) : "",
   });
   for (const issue of discoveryRoot.issues) {
     const finding = mapDiscoveryDomainIssueToFinding(issue);
     add(finding.severity, finding.code, finding.path, finding.message);
   }
+  /** @responsibility 一つの成果に対する台帳と本文の判断を照合する。 @trace ARCH-000001 */
+  function matchesState(
+    entries: readonly { identity: string; decisionState: string | null }[],
+    model: { expectedIdentity: string; decisionState: string | null },
+    file: string,
+  ): boolean {
+    const rows = entries.filter(
+      ({ identity }) => identity === model.expectedIdentity,
+    );
+    if (
+      model.decisionState &&
+      rows.length === 1 &&
+      rows[0]?.decisionState === model.decisionState
+    )
+      return true;
+    add(
+      "error",
+      "artifact-decision-state-mismatch",
+      relative(file),
+      `${model.expectedIdentity}: the register and document must each declare the same valid decision state exactly once.`,
+    );
+    return false;
+  }
+  const explorations = new Set<string>();
   if (lstatIfPresent(discoveryAnalysisRoot)?.isDirectory()) {
     for (const entry of fs.readdirSync(discoveryAnalysisRoot, {
       withFileTypes: true,
@@ -109,14 +177,30 @@ export function inspectDiscoveryUxRepository(
       );
       if (!lstatIfPresent(analysisPath)?.isFile()) continue;
       const analysis = read(analysisPath);
-      for (const issue of parseDiscoveryAnalysis(
+      explorations.add(entry.name);
+      const parsed = parseDiscoveryAnalysis(
         { path: relative(analysisPath), content: analysis },
         entry.name,
-      ).issues) {
+      );
+      matchesState(
+        discoveryRoot.result.explorations,
+        parsed.result,
+        analysisPath,
+      );
+      for (const issue of parsed.issues) {
         const finding = mapDiscoveryDomainIssueToFinding(issue);
         add(finding.severity, finding.code, finding.path, finding.message);
       }
     }
+  }
+  for (const { identity } of discoveryRoot.result.explorations) {
+    if (!explorations.has(identity))
+      add(
+        "error",
+        "artifact-decision-state-mismatch",
+        relative(discoveryPath),
+        `${identity}: exploration document missing.`,
+      );
   }
   for (const [discoveryTemplatePath, kind] of [
     [
@@ -166,12 +250,11 @@ export function inspectDiscoveryUxRepository(
   }
   for (const [uxArtifactPath, kind] of [
     [uxIndexPath, "index"],
-    [path.join(root, "02_UX", "02_Personas.md"), "personas"],
+    [personasPath, "personas"],
     [experienceMapPath, "experience_map"],
-    [path.join(root, "02_UX", "04_Service_Blueprint.md"), "service_blueprint"],
     [
-      path.join(root, "02_UX", "05_Quality_Expectations.md"),
-      "quality_expectations",
+      path.join(root, "01_Discovery", "02_Domain_Understanding.md"),
+      "domain_understanding",
     ],
   ] as const) {
     if (!lstatIfPresent(uxArtifactPath)?.isFile()) {
@@ -179,7 +262,7 @@ export function inspectDiscoveryUxRepository(
         "error",
         "ux-canonical-projection-missing",
         relative(uxArtifactPath),
-        "The official UX profile must retain all five canonical projection artifacts.",
+        "The official UX profile must retain its index, projections and shared domain analysis.",
       );
       continue;
     }
@@ -194,9 +277,7 @@ export function inspectDiscoveryUxRepository(
           ? parseUxPersonas(source, { mode: "evaluated" })
           : kind === "experience_map"
             ? parseUxExperienceMap(source, { mode: "evaluated" })
-            : kind === "service_blueprint"
-              ? parseUxServiceBlueprint(source, { mode: "evaluated" })
-              : parseUxQualityExpectations(source, { mode: "evaluated" });
+            : parseUxDomainUnderstanding(source, { mode: "evaluated" });
     const checklistError = parsed.result.checklistContract.failure;
     if (checklistError)
       add(
@@ -205,6 +286,12 @@ export function inspectDiscoveryUxRepository(
         relative(uxArtifactPath),
         `Each canonical UX projection must contain one visible, fully evaluated artifact-specific Checklist (${checklistError}).`,
       );
+    if (kind === "domain_understanding" || kind === "experience_map")
+      for (const issue of parsed.issues) {
+        if (issue.reason.includes("checklist")) continue;
+        const finding = mapUxDomainIssueToFinding(issue);
+        add(finding.severity, finding.code, finding.path, finding.message);
+      }
   }
   for (const [uxTemplatePath, kind] of [
     [path.join(root, "template", "02_UX", "01_User_Experience.md"), "index"],
@@ -214,12 +301,8 @@ export function inspectDiscoveryUxRepository(
       "experience_map",
     ],
     [
-      path.join(root, "template", "02_UX", "04_Service_Blueprint.md"),
-      "service_blueprint",
-    ],
-    [
-      path.join(root, "template", "02_UX", "05_Quality_Expectations.md"),
-      "quality_expectations",
+      path.join(root, "template", "01_Discovery", "02_Domain_Understanding.md"),
+      "domain_understanding",
     ],
     [
       path.join(
@@ -249,7 +332,7 @@ export function inspectDiscoveryUxRepository(
         "error",
         "ux-template-missing",
         relative(uxTemplatePath),
-        "The official distribution must retain all seven UX templates.",
+        "The official distribution must retain the required UX templates.",
       );
       continue;
     }
@@ -264,15 +347,15 @@ export function inspectDiscoveryUxRepository(
           ? parseUxPersonas(source, { mode: "template" })
           : kind === "experience_map"
             ? parseUxExperienceMap(source, { mode: "template" })
-            : kind === "service_blueprint"
-              ? parseUxServiceBlueprint(source, { mode: "template" })
-              : kind === "quality_expectations"
-                ? parseUxQualityExpectations(source, { mode: "template" })
-                : kind === "analysis"
-                  ? parseUxAnalysis(source, "REQ-XXXXXX", { mode: "template" })
-                  : parseUxDefinition(source, "UX-XXXXXX", {
-                      mode: "template",
-                    });
+            : kind === "domain_understanding"
+              ? parseUxDomainUnderstanding(source, { mode: "template" })
+              : kind === "analysis"
+                ? parseUxAnalysis(source, "REQ-XXXXXX", {
+                    mode: "template",
+                  })
+                : parseUxDefinition(source, "UX-XXXXXX", {
+                    mode: "template",
+                  });
     const checklistError = parsed.result.checklistContract.failure;
     if (checklistError)
       add(
@@ -281,53 +364,18 @@ export function inspectDiscoveryUxRepository(
         relative(uxTemplatePath),
         `Each UX template must expose one visible artifact-specific Checklist with unevaluated items and result guidance (${checklistError}).`,
       );
-  }
-  for (const [uxTemplatePath, heading] of [
-    [
-      path.join(
-        root,
-        "template",
-        "02_UX",
-        "Analysis",
-        "REQ-XXXXXX",
-        "ux_analysis.md",
-      ),
-      "## 6. 下流への引き渡し",
-    ],
-    [
-      path.join(
-        root,
-        "template",
-        "02_UX",
-        "Definitions",
-        "UX-XXXXXX",
-        "ux_definition.md",
-      ),
-      "## 下流への引き渡し",
-    ],
-  ] as const) {
     if (
-      lstatIfPresent(uxTemplatePath)?.isFile() &&
-      !(
-        heading === "## 6. 下流への引き渡し"
-          ? parseUxAnalysis(
-              { path: relative(uxTemplatePath), content: read(uxTemplatePath) },
-              "REQ-XXXXXX",
-              { mode: "template" },
-            )
-          : parseUxDefinition(
-              { path: relative(uxTemplatePath), content: read(uxTemplatePath) },
-              "UX-XXXXXX",
-              { mode: "template" },
-            )
-      ).result.handoffContract.valid
-    )
-      add(
-        "error",
-        "ux-downstream-handoff-invalid",
-        relative(uxTemplatePath),
-        "UX handoff templates must contain exactly IA, Quality Analysis / UX, UI, and SPEC with their formal boundary labels; no direct Architecture or Verification target is allowed.",
-      );
+      kind === "analysis" ||
+      kind === "domain_understanding" ||
+      kind === "experience_map" ||
+      kind === "definition"
+    ) {
+      for (const issue of parsed.issues) {
+        if (issue.reason.includes("checklist")) continue;
+        const finding = mapUxDomainIssueToFinding(issue);
+        add(finding.severity, finding.code, finding.path, finding.message);
+      }
+    }
   }
   const templatePath = path.join(
     root,
@@ -344,93 +392,51 @@ export function inspectDiscoveryUxRepository(
       relative(templatePath),
       "The official distribution must include the UX requirement-analysis template.",
     );
-  const discoveryIndex = parseDiscoveryIndex({
-    path: relative(discoveryPath),
-    content: read(discoveryPath),
-  }).result;
-  const adoptedRequirements = discoveryIndex.adoptedRequirementIds;
+  const discoveryIndex = discoveryRoot.result;
+  const adoptedRequirements = new Set<string>();
+  const discoveryDefinitionIds = new Set<string>();
+  if (lstatIfPresent(discoveryDefinitionsRoot)?.isDirectory()) {
+    for (const entry of fs.readdirSync(discoveryDefinitionsRoot, {
+      withFileTypes: true,
+    })) {
+      if (!entry.isDirectory() || !/^REQ-[0-9]{6}$/u.test(entry.name)) continue;
+      const definitionPath = path.join(
+        discoveryDefinitionsRoot,
+        entry.name,
+        "requirement.md",
+      );
+      if (!lstatIfPresent(definitionPath)?.isFile()) continue;
+      discoveryDefinitionIds.add(entry.name);
+      const definition = read(definitionPath);
+      const parsed = parseDiscoveryDefinition(
+        { path: relative(definitionPath), content: definition },
+        entry.name,
+      );
+      if (
+        matchesState(discoveryIndex.entries, parsed.result, definitionPath) &&
+        parsed.result.decisionState === "採用"
+      ) {
+        adoptedRequirements.add(entry.name);
+      }
+      for (const issue of parsed.issues) {
+        const finding = mapDiscoveryDomainIssueToFinding(issue);
+        add(finding.severity, finding.code, finding.path, finding.message);
+      }
+    }
+  }
+  for (const issue of inspectDiscoveryCoverage(
+    discoveryIndex,
+    discoveryDefinitionIds,
+  )) {
+    const finding = mapDiscoveryDomainIssueToFinding(issue);
+    add(finding.severity, finding.code, finding.path, finding.message);
+  }
   const actualRequirements = new Set<string>();
-  const uxIndex = read(uxIndexPath);
+  const uxIndex = hasUx ? read(uxIndexPath) : "";
   const uxIndexModel = parseUxIndex({
     path: relative(uxIndexPath),
     content: uxIndex,
   }).result;
-  const canonicalUxIds = uxIndexModel.ids;
-  for (const [projectionPath, parseProjection] of [
-    [path.join(root, "02_UX", "02_Personas.md"), parseUxPersonas],
-    [experienceMapPath, parseUxExperienceMap],
-    [
-      path.join(root, "02_UX", "04_Service_Blueprint.md"),
-      parseUxServiceBlueprint,
-    ],
-    [
-      path.join(root, "02_UX", "05_Quality_Expectations.md"),
-      parseUxQualityExpectations,
-    ],
-  ] as const) {
-    if (!lstatIfPresent(projectionPath)?.isFile()) continue;
-    for (const issue of inspectUxConsistency({
-      kind: "ux_projection",
-      projection: parseProjection({
-        path: relative(projectionPath),
-        content: read(projectionPath),
-      }).result.projection,
-      canonicalIds: canonicalUxIds,
-    })) {
-      const finding = mapUxDomainIssueToFinding(issue);
-      add(finding.severity, finding.code, finding.path, finding.message);
-    }
-  }
-  for (const [artifactPath, artifactKind] of [
-    [uxIndexPath, "index"],
-    [path.join(root, "02_UX", "05_Quality_Expectations.md"), "quality"],
-    [path.join(root, "template", "02_UX", "01_User_Experience.md"), "template"],
-  ] as const) {
-    if (!lstatIfPresent(artifactPath)?.isFile()) continue;
-    const source = {
-      path: relative(artifactPath),
-      content: read(artifactPath),
-    };
-    const model =
-      artifactKind === "quality"
-        ? parseUxQualityExpectations(source).result
-        : parseUxIndex(source, {
-            mode: artifactKind === "template" ? "template" : "evaluated",
-          }).result;
-    if (model.forbiddenDownstream)
-      add(
-        "error",
-        "ux-downstream-handoff-invalid",
-        relative(artifactPath),
-        "UX must hand off formally to IA, accompany Quality Analysis / UX, and leave UI/SPEC as post-IA contract relations; it must not hand off directly to Architecture or Verification.",
-      );
-  }
-  for (const [artifactPath, heading] of [
-    [uxIndexPath, "## 4. 現在状態と次工程への引き渡し"],
-    [
-      path.join(root, "template", "02_UX", "01_User_Experience.md"),
-      "## 6. 現在状態と次工程への引き渡し",
-    ],
-  ] as const) {
-    if (
-      lstatIfPresent(artifactPath)?.isFile() &&
-      !parseUxIndex(
-        { path: relative(artifactPath), content: read(artifactPath) },
-        {
-          mode:
-            heading === "## 6. 現在状態と次工程への引き渡し"
-              ? "template"
-              : "evaluated",
-        },
-      ).result.handoffContract.valid
-    )
-      add(
-        "error",
-        "ux-downstream-handoff-invalid",
-        relative(artifactPath),
-        "The UX entry must expose IA as its only immediate phase handoff, Quality Analysis / UX as its accompanying analysis, and UI/SPEC as post-IA contract relations without a direct Architecture or Verification target.",
-      );
-  }
   const uxAnalyses: UxAnalysisModel[] = [];
   const experienceMap = lstatIfPresent(experienceMapPath)?.isFile()
     ? parseUxExperienceMap({
@@ -438,9 +444,16 @@ export function inspectDiscoveryUxRepository(
         content: read(experienceMapPath),
       }).result
     : null;
-  for (const entry of fs.readdirSync(requirementsRoot, {
-    withFileTypes: true,
-  })) {
+  const personas = lstatIfPresent(personasPath)?.isFile()
+    ? parseUxPersonas({
+        path: relative(personasPath),
+        content: read(personasPath),
+      }).result
+    : undefined;
+  const analysisEntries = lstatIfPresent(requirementsRoot)?.isDirectory()
+    ? fs.readdirSync(requirementsRoot, { withFileTypes: true })
+    : [];
+  for (const entry of analysisEntries) {
     if (!entry.isDirectory() || !/^REQ-[0-9]{6}$/u.test(entry.name)) continue;
     const analysisPath = path.join(
       requirementsRoot,
@@ -463,6 +476,10 @@ export function inspectDiscoveryUxRepository(
       entry.name,
       { referenceRoot: root },
     );
+    const requirementConditionIds = parseDiscoveryDefinition(
+      { path: relative(discoveryDefinitionPath), content: definition },
+      entry.name,
+    ).result.conditionIds;
     const formalInputTargets = model.result.formalInputTargets;
     const analysisTargets = formalInputTargets
       .map(({ target }) => resolveLocalTarget(analysisPath, target))
@@ -494,7 +511,8 @@ export function inspectDiscoveryUxRepository(
       kind: "ux_formal_input",
       analysis: model.result,
       observation: {
-        definitionHasContent: Boolean(definition),
+        definitionHasContent:
+          Boolean(definition) && adoptedRequirements.has(entry.name),
         matchingDefinitionOnly:
           discoveryDefinitionLinks.length === 1 &&
           samePath(
@@ -512,6 +530,7 @@ export function inspectDiscoveryUxRepository(
             resolved.outsideRoot ||
             resolved.symbolicBoundary,
         ),
+        requirementConditionIds,
       },
     })) {
       const finding = mapUxDomainIssueToFinding(issue);
@@ -536,36 +555,7 @@ export function inspectDiscoveryUxRepository(
     const finding = mapUxDomainIssueToFinding(issue);
     add(finding.severity, finding.code, finding.path, finding.message);
   }
-  const discoveryDefinitionIds = new Set<string>();
-  if (lstatIfPresent(discoveryDefinitionsRoot)?.isDirectory()) {
-    for (const entry of fs.readdirSync(discoveryDefinitionsRoot, {
-      withFileTypes: true,
-    })) {
-      if (!entry.isDirectory() || !/^REQ-[0-9]{6}$/u.test(entry.name)) continue;
-      const definitionPath = path.join(
-        discoveryDefinitionsRoot,
-        entry.name,
-        "requirement.md",
-      );
-      if (!lstatIfPresent(definitionPath)?.isFile()) continue;
-      discoveryDefinitionIds.add(entry.name);
-      const definition = read(definitionPath);
-      for (const issue of parseDiscoveryDefinition(
-        { path: relative(definitionPath), content: definition },
-        entry.name,
-      ).issues) {
-        const finding = mapDiscoveryDomainIssueToFinding(issue);
-        add(finding.severity, finding.code, finding.path, finding.message);
-      }
-    }
-  }
-  for (const issue of inspectDiscoveryCoverage(
-    discoveryIndex,
-    discoveryDefinitionIds,
-  )) {
-    const finding = mapDiscoveryDomainIssueToFinding(issue);
-    add(finding.severity, finding.code, finding.path, finding.message);
-  }
+  const adoptedOutcomes = new Set<string>();
   const uxDefinitionIds = new Set<string>();
   if (lstatIfPresent(uxDefinitionsRoot)?.isDirectory()) {
     for (const entry of fs.readdirSync(uxDefinitionsRoot, {
@@ -580,10 +570,16 @@ export function inspectDiscoveryUxRepository(
       if (!lstatIfPresent(definitionPath)?.isFile()) continue;
       uxDefinitionIds.add(entry.name);
       const definition = read(definitionPath);
-      for (const issue of parseUxDefinition(
+      const parsed = parseUxDefinition(
         { path: relative(definitionPath), content: definition },
         entry.name,
-      ).issues) {
+      );
+      if (
+        matchesState(uxIndexModel.entries, parsed.result, definitionPath) &&
+        parsed.result.decisionState === "採用"
+      )
+        adoptedOutcomes.add(entry.name);
+      for (const issue of parsed.issues) {
         const finding = mapUxDomainIssueToFinding(issue);
         add(finding.severity, finding.code, finding.path, finding.message);
       }
@@ -599,15 +595,16 @@ export function inspectDiscoveryUxRepository(
   }
   for (const issue of inspectUxConsistency({
     kind: "ux_relations",
-    ...{
-      uxIndexPath: relative(uxIndexPath),
-      experienceMapPath: relative(experienceMapPath),
-      index: uxIndexModel,
-      analyses: uxAnalyses,
-      experienceMap,
-    },
+    format: "current",
+    uxIndexPath: relative(uxIndexPath),
+    experienceMapPath: relative(experienceMapPath),
+    index: uxIndexModel,
+    analyses: uxAnalyses,
+    experienceMap,
+    ...(personas === undefined ? {} : { personas }),
   })) {
     const finding = mapUxDomainIssueToFinding(issue);
     add(finding.severity, finding.code, finding.path, finding.message);
   }
+  return { requirements: adoptedRequirements, outcomes: adoptedOutcomes };
 }

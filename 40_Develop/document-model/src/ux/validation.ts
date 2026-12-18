@@ -12,7 +12,7 @@ import type {
   UxFormalInputObservation,
 } from "./types.ts";
 /**
- * UXが所有する七種類の期待項目を選択する。
+ * UXの成果物ごとの期待項目を選択する。
  * @responsibility 旧項目・順序と受付間の独立性を維持する。
  * @trace ARCH-000008
  * @input kind: 明示されたUX文書の種別。
@@ -21,7 +21,7 @@ import type {
  * @postcondition 固定定義・別呼出しと配列を共有しない。
  * @effect N/A: 固定値の局所構築のみ。
  * @failure 未知kindを拒否する。
- * @invariant 旧七種類の項目文言・順序を変更しない。
+ * @invariant 各成果物とひな型で同じ項目文言・順序を使う。
  * @boundary UXの固定条件選択。
  * @security 期待列を品質成立やAuthorityへ変換しない。
  * @concurrency N/A: 共有可変値を持たない。
@@ -43,29 +43,25 @@ export function uxChecklistItems(kind: UxChecklistRequest["kind"]): string[] {
   ];
 
   const uxPersonasChecklistItemTexts = [
-    "利用者像を個別UX分析から横断合成した",
-    "全UX IDの主要な利用者を処置した",
-    "役割と利用者の目的を混同していない",
-    "目的、困りごと、利用状況および判断責任に意味のある差で分けた",
-    "架空の属性、根拠のない能力差または役職だけで利用者像を作っていない",
-    "共通性と要求固有の差を混同していない",
-    "根拠、確信度および未確認範囲を示した",
-    "利用者分類をUIの権限設計へ先取りしていない",
-    "個別UX Definitionと矛盾していない",
-    "補足へ利用者一覧や必須の差を退避していない",
+    "現在の仕事と根拠から利用者像を作り、体験案を見分ける違いを示した",
+    "業務ロール、場面ごとの判断および製品の権限を同一視していない",
+    "役職だけで分けず、同じ人が複数の場面を担うことを扱った",
+    "根拠と未確認を区別し、経験や頻度を推測で埋めていない",
+    "個別の利用者と成立条件は要求別分析・UX定義に残し、承認範囲を変えていない",
   ];
 
   const uxExperienceMapChecklistItemTexts = [
-    "個別UX分析から仕事の起点、理解、判断および継続を横断合成した",
-    "全UX IDを利用の流れへ処置した",
-    "画面遷移や内部処理ではなく利用者の時間軸と得られる結果を主語にした",
-    "各段階の目的と得られる結果を追跡できる",
-    "利用者、目的または結果が変わる主要分岐を示した",
-    "重要場面、失敗および回復を必要な範囲で処置した",
-    "各流れから関係するREQ、UXおよび個別分析へ戻れる",
-    "未確認範囲を確認済みの流れへ混ぜていない",
-    "UI Navigationを先取りしていない",
-    "補足へ主要な流れまたは分岐を退避していない",
+    "利用者像から、その人が使う流れにたどれる",
+    "共通の流れは一度だけ示し、担当が変わる箇所では何を誰に渡すかを読み取れる",
+    "利用者・人の担当・サービスの役割と、知ることが許される範囲を区別した",
+    "結果や根拠を誰に返し、次に何を判断するか、一時的な候補や要約と元の記録の違いを確かめた",
+    "画面遷移や内部処理でなく、利用者の目的・判断・結果が順に読める",
+    "中断・失敗・引き継ぎのうち、次の行動が変わる分岐を示した",
+    "個別UX定義から共通の品質と優先判断を整理し、図の下にはその場面に固有の品質だけを示した",
+    "同じ場面で期待を満たす例と反例を比べ、品質分析で確かめる違いを個別UX定義の検証意図に照らした",
+    "品質の目安で下流の数値や実現方式を決めず、期待を実利用での達成と混同していない",
+    "個別定義を写さずに関係するUX定義へ戻れ、UX台帳と分析からの接続を照合した",
+    "確認できていないことを確定した流れにせず、個別の承認範囲を広げていない",
   ];
 
   const uxServiceBlueprintChecklistItemTexts = [
@@ -83,66 +79,33 @@ export function uxChecklistItems(kind: UxChecklistRequest["kind"]): string[] {
   ];
 
   const uxQualityExpectationsChecklistItemTexts = [
-    "個別UX分析で見つかった品質期待を製品全体で横断合成した",
-    "全UX IDの品質期待を処置した",
-    "品質を内部特性でなく利用者や運用者に現れる状態として示した",
-    "各品質が利用者成果の成立に必要な理由を説明できる",
-    "重要場面、避ける失敗および関係REQ／UXを接続した",
-    "Quality Analysis / UXへ渡す検証義務を識別した",
-    "両立が難しい品質と現在の優先判断を隠していない",
-    "数値条件、状態Schema、Protocolまたは実現方式を先取りしていない",
-    "未確認範囲を確認済みの品質期待へ混ぜていない",
-    "補足へ主要な品質期待を退避していない",
+    "個別UXの品質から共通して守る条件を横断合成した",
+    "個別の品質条件は各UX定義に置き、横断の判断に必要な箇所だけを参照した",
+    "共通の品質条件を利用者や運用者に現れる状態・重要場面・反例で示した",
+    "体験品質の両立が難しい場面と優先判断を示した",
+    "品質分析で確かめる共通条件と反例が分かる",
+    "未確認の適用や個別の承認を、共通条件が成立した根拠にしていない",
+    "数値条件、状態の構造、通信方式および実現方式を先取りしていない",
   ];
 
   const uxAnalysisChecklistItemTexts = [
-    "同じREQのDiscovery定義を正式入力として一意に特定した",
-    "REQの問題、望ましい変化、制約および未確認事項を保持した",
-    "REQにない意味をAIの推測だけで追加していない",
-    "利用者、判断する人および関係する利用者を必要な範囲で特定した",
-    "利用場面と前後の状況を特定した",
-    "現在の体験、困りごとまたは回避方法を説明した",
-    "目的を解決策の操作ではなく利用者の目的として表現した",
-    "利用前後の仕事、理解、判断または行動の変化を説明した",
-    "得られる結果を独立した利用者成果として定義した",
-    "重要場面を評価した",
-    "避ける失敗を評価した",
-    "体験品質への期待を評価した",
-    "人間による評価または確認が必要な事項を評価した",
-    "IA、UI、SPECまたはArchitectureの結論を先取りしていない",
-    "New、SameまたはNot Applicableを利用者成果の同一性から判断した",
-    "統合判断の理由を追跡できる",
-    "未確認事項と影響を明示した",
-    "IAへの正式な引き渡しを明示した",
-    "Quality Analysis / UXへの伴走入力を明示した",
-    "UIとSPECが後続で保持するUX ContractをIAへの工程移行と区別した",
-    "DiscoveryまたはUXへ戻す条件を明示した",
-    "補足分析へ必須情報を退避していない",
+    "対象とする利用者・場面と、含める理由を示した",
+    "必要な判断・情報・次の行動と、場面に固有の失敗を示した",
+    "成立条件・制約・反証を、その意味を扱う箇所へ結び付けた",
+    "有力な案を比べ、選ぶ理由と人・提供側の役割を示した",
+    "利用者成果ごとに、統合または分割する理由を示した",
+    "未確認事項・影響・確かめ方を示し、他工程の結論を先取りしていない",
   ];
 
   const uxDefinitionChecklistItemTexts = [
-    "UX IDと表題から独立した利用者成果を識別できる",
-    "定義単独で利用者、利用場面および前後の状況を理解できる",
-    "利用者の目的を理解できる",
-    "得られる結果をUI操作ではなく独立した利用者成果として表現した",
-    "利用前後の変化を必要な範囲で説明した",
-    "成立条件を観察可能な意味で説明した",
-    "重要場面を処置した",
-    "重要な失敗を処置した",
-    "体験品質への期待と必要性を処置した",
-    "必要な情報をIAへ引き渡せる",
-    "UXが所有する責任と下流へ残す判断を区別した",
-    "制約と対象外を保持した",
-    "未確認事項と影響を明示した",
-    "人間による評価または確認の必要性を評価した",
-    "検証意図を具体的なTest Caseへ先取りせず定義した",
-    "IAへの正式な引き渡しを明示した",
-    "Quality Analysis / UXへの伴走入力を明示した",
-    "UIとSPECが後続で保持するUX ContractをIAへの工程移行と区別した",
-    "IAがUX Analysisを読み直さずDefinitionから開始できる",
-    "下流成果物、Architectureまたは現行実装をUXへ逆輸入していない",
-    "DiscoveryまたはUX分析へ戻す条件を明示した",
-    "補足定義へ必須情報を退避していない",
+    "利用者・場面・独立した成果と、選んだ理由を示した",
+    "利用の流れと、成立・失敗・回復を見分ける条件を示した",
+    "成果に効く品質と、判断に必要な情報を示した",
+    "人と提供側の責任、制約・対象外、下流へ残す判断を分けた",
+    "検証意図と、未確認事項の影響・確認先・戻り条件を示した",
+    "IAへの正式入力、品質の伴走、UI・SPECの後続条件を区別した",
+    "要求別分析と、判断に使った共通の根拠をたどれる",
+    "定義だけで体験条件が分かり、下流の結論や実装を先取りしていない",
   ];
   const items = {
     index: uxIndexChecklistItemTexts,
@@ -150,6 +113,13 @@ export function uxChecklistItems(kind: UxChecklistRequest["kind"]): string[] {
     experience_map: uxExperienceMapChecklistItemTexts,
     service_blueprint: uxServiceBlueprintChecklistItemTexts,
     quality_expectations: uxQualityExpectationsChecklistItemTexts,
+    domain_understanding: [
+      "対象と範囲外を示した",
+      "関係者、概念、現在の仕事の流れを区別した",
+      "根拠、説明用の例、仮説、未確認を区別した",
+      "提供する体験や製品の情報構造を決めていない",
+      "UXとIAでの使い方と不足時の戻り先を示した",
+    ],
     analysis: uxAnalysisChecklistItemTexts,
     definition: uxDefinitionChecklistItemTexts,
   };
@@ -248,8 +218,29 @@ export function inspectUxConsistency(
           ]
         : [];
     }
-    case "ux_formal_input":
-      return compareUxFormalInput(request.analysis, request.observation);
+    case "ux_formal_input": {
+      const issues = compareUxFormalInput(
+        request.analysis,
+        request.observation,
+      );
+      const known = request.observation.requirementConditionIds;
+      const used = request.analysis.conditionIds;
+      if (
+        issues.length > 0 ||
+        known === undefined ||
+        (known.size === used.size && [...known].every((id) => used.has(id)))
+      )
+        return issues;
+      return [
+        {
+          kind: "artifact.ux.analysis-condition-coverage-mismatch",
+          targetIdentity: request.analysis.expectedIdentity,
+          location: { path: request.analysis.source.path },
+          reason: "analysis-condition-coverage-mismatch",
+          details: {},
+        },
+      ];
+    }
     case "ux_analysis_registration": {
       const issues = [...request.analysis.issues];
       const registryLinkCount =
@@ -305,6 +296,14 @@ function compareUxRelations(
   const analysisJourneyPairs = new Set(
     request.analyses.flatMap((model) => [...model.journeyRelations]),
   );
+  const mapHeadings = request.experienceMap?.journeyHeadings;
+  const scenes = request.experienceMap?.scenes;
+  const lacksJourneyHeading = request.analyses.some((analysis) =>
+    [...analysis.journeyRelations].some(
+      (pair) =>
+        !mapHeadings?.has(pair.slice(analysis.expectedIdentity.length + 1)),
+    ),
+  );
   const issues: DocumentIssue[] = [];
   if (
     canonicalUxIds.size === 0 ||
@@ -320,18 +319,137 @@ function compareUxRelations(
       reason: "outcome-relation-closure-mismatch",
       details: {},
     });
-  if (
-    canonicalJourneyPairs.size === 0 ||
-    [...canonicalJourneyPairs].some(
-      (pair) => !analysisJourneyPairs.has(pair),
-    ) ||
-    [...analysisJourneyPairs].some((pair) => !canonicalJourneyPairs.has(pair))
-  )
+  const invalidJourneys =
+    scenes || request.format === "current"
+      ? !scenes ||
+        scenes.length === 0 ||
+        new Set(scenes.map(({ anchor }) => anchor)).size !== scenes.length ||
+        scenes.some(({ linkedSceneAnchors }) =>
+          linkedSceneAnchors.some(
+            (anchor) => !scenes.some((scene) => scene.anchor === anchor),
+          ),
+        ) ||
+        request.analyses.some((analysis) => {
+          const prefix = `${analysis.expectedIdentity}|`;
+          const reachable = new Set<string>();
+          const unknown = [...analysis.journeyRelations].some((pair) => {
+            const matching = scenes.filter(
+              ({ title }) => `${prefix}${title}` === pair,
+            );
+            const scene = matching[0];
+            if (matching.length !== 1 || !scene) return true;
+            const ids = [
+              ...scene.definitionIds,
+              ...scenes.flatMap((candidate) =>
+                scene.linkedSceneAnchors.includes(candidate.anchor)
+                  ? candidate.definitionIds
+                  : [],
+              ),
+            ];
+            for (const id of ids) reachable.add(`${prefix}${id}`);
+            return (
+              analysis.requirementRelations.size > 0 &&
+              !ids.some((id) =>
+                analysis.requirementRelations.has(`${prefix}${id}`),
+              )
+            );
+          });
+          return (
+            unknown ||
+            [...analysis.requirementRelations].some(
+              (pair) => !reachable.has(pair),
+            )
+          );
+        })
+      : canonicalJourneyPairs.size === 0 ||
+        lacksJourneyHeading ||
+        [...canonicalJourneyPairs].some(
+          (pair) => !analysisJourneyPairs.has(pair),
+        ) ||
+        [...analysisJourneyPairs].some(
+          (pair) => !canonicalJourneyPairs.has(pair),
+        );
+  if (invalidJourneys)
     issues.push({
       kind: "artifact.ux.journey-relation-closure-mismatch",
       targetIdentity: experienceMapPath,
       location: { path: experienceMapPath },
       reason: "journey-relation-closure-mismatch",
+      details:
+        scenes === undefined && request.format !== "current"
+          ? {}
+          : { source: "scene_links" },
+    });
+  if (request.format === "current" && request.experienceMap)
+    issues.push(
+      ...compareUxSceneCoverage(
+        request.experienceMap,
+        canonicalUxIds,
+        request.personas?.personaIds,
+      ),
+    );
+  return issues;
+}
+
+/**
+ * 体験マップの場面にある既存のリンクから定義・利用者像の網羅と両方向の接続を照合する。
+ * @trace ARCH-000008
+ */
+function compareUxSceneCoverage(
+  map: NonNullable<
+    Extract<UxConsistencyRequest, { kind: "ux_relations" }>["experienceMap"]
+  >,
+  registered: ReadonlySet<string>,
+  personaIds: readonly string[] | undefined,
+): DocumentIssue[] {
+  const scenes = map.scenes ?? [];
+  const issues: DocumentIssue[] = [];
+  const ids = new Set(scenes.flatMap(({ definitionIds }) => definitionIds));
+  if (
+    scenes.length === 0 ||
+    scenes.some(({ definitionIds }) => definitionIds.length === 0) ||
+    ids.size !== registered.size ||
+    [...ids].some((id) => !registered.has(id))
+  )
+    issues.push({
+      kind: "artifact.ux.cross-projection-incomplete",
+      targetIdentity: map.source.path,
+      location: { path: map.source.path },
+      reason: "cross-projection-incomplete",
+      details: { source: "scene_links" },
+    });
+  if (personaIds === undefined) return issues;
+  const personaIndex = map.personaIndex ?? [];
+  const declared = new Set(personaIds);
+  const indexed = new Set(personaIndex.map(({ personaId }) => personaId));
+  const indexPairs = personaIndex.flatMap(({ personaId, sceneAnchors }) =>
+    sceneAnchors.map((anchor) => `${personaId}|${anchor}`),
+  );
+  const scenePairs = scenes.flatMap(({ anchor, personaIds }) =>
+    personaIds.map((id) => `${id}|${anchor}`),
+  );
+  const listed = new Set(indexPairs);
+  const actual = new Set(scenePairs);
+  if (
+    declared.size === 0 ||
+    declared.has("") ||
+    declared.size !== personaIds.length ||
+    indexed.size !== personaIndex.length ||
+    indexed.size !== declared.size ||
+    [...indexed].some((id) => !declared.has(id)) ||
+    personaIndex.some(({ sceneAnchors }) => sceneAnchors.length === 0) ||
+    scenePairs.length === 0 ||
+    scenes.some(({ personaIds }) => personaIds.length === 0) ||
+    listed.size !== indexPairs.length ||
+    actual.size !== scenePairs.length ||
+    listed.size !== actual.size ||
+    [...listed].some((pair) => !actual.has(pair))
+  )
+    issues.push({
+      kind: "artifact.ux.persona-scene-coverage-mismatch",
+      targetIdentity: map.source.path,
+      location: { path: map.source.path },
+      reason: "persona-scene-coverage-mismatch",
       details: {},
     });
   return issues;

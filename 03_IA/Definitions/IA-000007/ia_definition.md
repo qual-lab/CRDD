@@ -13,7 +13,7 @@ IA ID: `IA-000007`
 
 | 入力UX | 利用者／場面 | 保持する対象 | 区別する状態 | 根拠・判断への導線 |
 |---|---|---|---|---|
-| [UX-000010](../../Analysis/UX-000010/ia_analysis.md) | 開発者／リポジトリで作業を始める時 | Repository-local 情報源（Source）、日常作業、横断情報源、履歴管理能力 | 手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能 | Repository→手元の正本→作業、必要時だけ横断表示 |
+| [UX-000047](../../Analysis/UX-000047/ia_analysis.md) | 開発者／リポジトリで作業を始める時 | Repository-local 情報源（Source）、日常作業、横断情報源、履歴管理能力 | 手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能 | Repository→手元の正本→作業、必要時だけ横断表示 |
 
 この表は入力UXごとの意味保持先である。共有定義へ統合しても、各行の対象・状態・導線を共通語だけへ丸めない。
 
@@ -23,15 +23,15 @@ IA ID: `IA-000007`
 
 | Source Analysis Object | Canonical Object | 処置 | 判断理由 |
 |---|---|---|---|
-| UX-000010: 手元の情報 | 手元の情報 | Same | Repository内で直接利用できるContextを保持する |
-| UX-000010: 日常作業 | 手元の作業 | Rename | Repository内で完結する作業として保持する |
-| UX-000010: 履歴管理能力 | 履歴管理能力 | Same | Git等へ交換可能な履歴境界として保持する |
-| UX-000034: 作業ツリー状態 | 履歴管理状態 | Rename | 差替可能な履歴管理能力の現在状態として保持する |
-| UX-000034: 差分 | 変更差分 | Rename | Pathと比較基準に結び付く変更として保持する |
-| UX-000034: Commit候補 | 変更集合 | Rename | Staged集合とMessageに結び付く共有前単位として保持する |
-| UX-000034: Push対象 | 外部共有対象 | Rename | Remote、Branch、Commit集合を確認対象として保持する |
-| UX-000034: 操作結果 | 履歴管理操作結果 | Rename | 要求、受理、拒否、終了後状態を区別する |
-| UX-000010: リポジトリ横断情報源 | リポジトリ横断情報源 | Same | 手元の情報で不足するときだけ参照する別情報源を保持する |
+| UX-000047: 手元の情報 | 手元の情報 | Same | Repository内で直接利用できるContextを保持する |
+| UX-000047: 日常作業 | 手元の作業 | Rename | Repository内で完結する作業として保持する |
+| UX-000047: 履歴管理能力 | 履歴管理能力 | Same | Git等へ交換可能な履歴境界として保持する |
+| UX-000056: 作業ツリー状態 | 履歴管理状態 | Rename | 差替可能な履歴管理能力の現在状態として保持する |
+| UX-000056: 差分 | 変更差分 | Rename | Pathと比較基準に結び付く変更として保持する |
+| UX-000056: Commit候補 | 変更集合 | Rename | Staged集合とMessageに結び付く共有前単位として保持する |
+| UX-000056: Push対象 | 外部共有対象 | Rename | Remote、Branch、Commit集合を確認対象として保持する |
+| UX-000056: 操作結果 | 履歴管理操作結果 | Rename | 要求、受理、拒否、終了後状態を区別する |
+| UX-000047: リポジトリ横断情報源 | リポジトリ横断情報源 | Same | 手元の情報で不足するときだけ参照する別情報源を保持する |
 
 `Same`は意味を維持した名称統一、`Rename`は意味を変えないCanonical表示、`Merge`は同一の利用者成果を支える情報の統合、`Split`は一つの分析候補に含まれていた別Identityの分離を表す。正式入力から導けない`New`はここで追加せず、該当IA分析を再開する。
 
@@ -39,15 +39,15 @@ IA ID: `IA-000007`
 
 | Source Analysis Object | AnalysisのIdentity／Relation | Canonical Object | CanonicalのIdentity／Relation | 処置と理由 |
 |---|---|---|---|---|
-| UX-000010: 手元の情報 | 検証済みリポジトリの基点フォルダ（Repository Root） | 手元の情報 | 検証済みリポジトリの基点フォルダ（Repository Root） | Same。Repository内で直接利用できるContextを保持する |
-| UX-000010: 日常作業 | 対象Repositoryへ結ぶ | 手元の作業 | 対象Repositoryへ結ぶ | Rename。Repository内で完結する作業として表示を明確にする |
-| UX-000010: 履歴管理能力 | 接続口（Port）／利用能力（Capability）で識別 | 履歴管理能力 | 接続口（Port）／利用能力（Capability）で識別 | Same。Git等へ交換可能な履歴境界として保持する |
-| UX-000034: 作業ツリー状態 | Repository＋Path＋観測改訂版 | 履歴管理状態 | Repository＋Path＋観測改訂版 | Rename。現在状態と観測時点を保持する |
-| UX-000034: 差分 | Repository＋Path＋比較基準 | 変更差分 | Repository＋Path＋比較基準 | Rename。比較対象を失わない |
-| UX-000034: Commit候補 | 選択したStaged集合とMessage | 変更集合 | Staged集合＋Message | Rename。共有前に選んだ変更を保持する |
-| UX-000034: Push対象 | Repository＋Remote＋Branch＋送信対象Commit | 外部共有対象 | Repository＋Remote＋Branch＋Commit集合 | Rename。人間確認する送信対象を保持する |
-| UX-000034: 操作結果 | 操作Identityと終了後観測 | 履歴管理操作結果 | 操作Identity＋要求／受理／終了後観測 | Rename。要求発行とRemote反映を区別する |
-| UX-000010: リポジトリ横断情報源 | 情報源Identityと許可範囲で識別する | リポジトリ横断情報源 | 情報源Identityと許可範囲で識別し、Access Stateを保持する | Same。手元の情報で不足するときだけ参照する別情報源を保持する |
+| UX-000047: 手元の情報 | 検証済みリポジトリの基点フォルダ（Repository Root） | 手元の情報 | 検証済みリポジトリの基点フォルダ（Repository Root） | Same。Repository内で直接利用できるContextを保持する |
+| UX-000047: 日常作業 | 対象Repositoryへ結ぶ | 手元の作業 | 対象Repositoryへ結ぶ | Rename。Repository内で完結する作業として表示を明確にする |
+| UX-000047: 履歴管理能力 | 接続口（Port）／利用能力（Capability）で識別 | 履歴管理能力 | 接続口（Port）／利用能力（Capability）で識別 | Same。Git等へ交換可能な履歴境界として保持する |
+| UX-000056: 作業ツリー状態 | Repository＋Path＋観測改訂版 | 履歴管理状態 | Repository＋Path＋観測改訂版 | Rename。現在状態と観測時点を保持する |
+| UX-000056: 差分 | Repository＋Path＋比較基準 | 変更差分 | Repository＋Path＋比較基準 | Rename。比較対象を失わない |
+| UX-000056: Commit候補 | 選択したStaged集合とMessage | 変更集合 | Staged集合＋Message | Rename。共有前に選んだ変更を保持する |
+| UX-000056: Push対象 | Repository＋Remote＋Branch＋送信対象Commit | 外部共有対象 | Repository＋Remote＋Branch＋Commit集合 | Rename。人間確認する送信対象を保持する |
+| UX-000056: 操作結果 | 操作Identityと終了後観測 | 履歴管理操作結果 | 操作Identity＋要求／受理／終了後観測 | Rename。要求発行とRemote反映を区別する |
+| UX-000047: リポジトリ横断情報源 | 情報源Identityと許可範囲で識別する | リポジトリ横断情報源 | 情報源Identityと許可範囲で識別し、Access Stateを保持する | Same。手元の情報で不足するときだけ参照する別情報源を保持する |
 
 Object名だけでなく、同じものと別のものを区別するIdentity、およびObject間のRelationがAnalysisからどう変換されたかを明示する。CanonicalなIdentityまたはRelationを利用側で再解釈しない。
 
@@ -80,7 +80,7 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 
 入力UXで必要とされた状態は次のとおりである。状態実値を採用する場合は、下流工程で対応関係を定義し、この利用者向け区分を上書きしない。
 
-- `UX-000010`: 手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能
+- `UX-000047`: 手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能
 
 重要な状態、不足、判断要否は次の行動と同じ文脈で示す。観測不能を不存在や正常へ丸めない。
 
@@ -99,8 +99,8 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 
 | 入力UX | 情報を作成・更新・提供する責任 | 意味・状態・次の行動を決める権限 |
 |---|---|---|
-| UX-000010 | Repository正本を管理する主体が手元の正本を保ち、許可された横断情報源を提供する責任が許可された横断情報源を提供し、履歴を運ぶ責任が履歴を運ぶ | 利用者が横断参照の要否を選び、Repository正本を管理する主体が外部公開可能範囲を決める |
-| UX-000034 | 履歴管理能力が現在状態・差分・操作結果を提供する | 利用者がStage、CommitおよびPush対象を決め、接続CredentialだけからAuthorityを生成しない |
+| UX-000047 | Repository正本を管理する主体が手元の正本を保ち、許可された横断情報源を提供する責任が許可された横断情報源を提供し、履歴を運ぶ責任が履歴を運ぶ | 利用者が横断参照の要否を選び、Repository正本を管理する主体が外部公開可能範囲を決める |
+| UX-000056 | 履歴管理能力が現在状態・差分・操作結果を提供する | 利用者がStage、CommitおよびPush対象を決め、接続CredentialだけからAuthorityを生成しない |
 
 責任と判断権限が同じ主体に属する場合も、情報を正確に保つ責任と、意味・状態・次の行動を確定する権限を同一視しない。各利用場面の導線は「利用場面」の対応表を正とし、結果なし、判断待ち、失敗、状態不明の場合も、根拠または安全な戻り先へ接続する。
 
@@ -110,7 +110,7 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 
 ### 重要な失敗
 
-- `UX-000010`: 共有Server未設定で手元作業まで止まる
+- `UX-000047`: 共有Server未設定で手元作業まで止まる
 
 ### 制約・対象外
 
@@ -121,8 +121,8 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 
 | 入力UX | 重要場面 | 避ける失敗 | 品質期待 |
 |---|---|---|---|
-| UX-000010 | 横断利用へ切り替える判断 | 共有Server未設定で手元作業まで止まる | 手元を既定にし横断を任意に保つ |
-| UX-000034 | 外部へPushする直前 | 誤ったRemote、BranchまたはCommitを送り、失敗状態を隠す | 送信対象を示し、人間確認と終了後状態を保つ |
+| UX-000047 | 横断利用へ切り替える判断 | 共有Server未設定で手元作業まで止まる | 手元を既定にし横断を任意に保つ |
+| UX-000056 | 外部へPushする直前 | 誤ったRemote、BranchまたはCommitを送り、失敗状態を隠す | 送信対象を示し、人間確認と終了後状態を保つ |
 
 各利用場面で、重要な失敗を避けながら品質期待を満たせることを確認する。具体的な試験項目と実行方法はQuality工程で設計する。
 
@@ -130,8 +130,8 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 
 | 入力UX | UXから継承する確認事項 | 判断者 | 現在判定 | 未確認時の影響 |
 |---|---|---|---|---|
-| UX-000010 | REQ-000051: 開発者が「現在リポジトリだけで日常作業を完結する」を行う際の判断基準、許容負担、利用環境および失敗後の選択／REQ-000051: 開発者が「日常作業をCommit SHAや特定Git実装から切り離す」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | 開発者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
-| UX-000034 | 役割別情報量、部分Stage、Large Repository、認証失敗時の負担、既存Toolとの比較価値 | 開発者、Project運営者／PMおよびQual-Lab | 後続確認が必要 | Screen、Visual、性能条件および高度な操作を確定しない |
+| UX-000047 | REQ-000051: 開発者が「現在リポジトリだけで日常作業を完結する」を行う際の判断基準、許容負担、利用環境および失敗後の選択／REQ-000051: 開発者が「日常作業をCommit SHAや特定Git実装から切り離す」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | 開発者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
+| UX-000056 | 役割別情報量、部分Stage、Large Repository、認証失敗時の負担、既存Toolとの比較価値 | 開発者、Project運営者／PMおよびQual-Lab | 後続確認が必要 | Screen、Visual、性能条件および高度な操作を確定しない |
 
 IA固有の追加人間判断はない。これは入力UXの未確認事項が解消済みという意味ではない。正式入力にないObject、情報境界、所有責任または状態を追加する必要が生じた場合は人間の決定権限者へ戻す。UI／SPEC分析またはQuality Analysis / IAで対象・同一性・関係・状態・可視性・時間的な意味の不足または競合が判明した場合はIAを再開する。
 
@@ -147,8 +147,8 @@ ArchitectureやSourceへ直接引き渡さない。UI／SPECはUX DefinitionとI
 
 ## 情報源
 
-- [UX-000010のIA分析](../../Analysis/UX-000010/ia_analysis.md)
-- [UX-000034のIA分析](../../Analysis/UX-000034/ia_analysis.md)
+- [UX-000047のIA分析](../../Analysis/UX-000047/ia_analysis.md)
+- [UX-000056のIA分析](../../Analysis/UX-000056/ia_analysis.md)
 
 ## 補足分析
 

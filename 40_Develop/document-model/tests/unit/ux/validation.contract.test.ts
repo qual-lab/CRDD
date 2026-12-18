@@ -18,6 +18,7 @@ import {
   inspectUxConsistency,
   parseUxAnalysis,
   parseUxDefinition,
+  parseUxDomainUnderstanding,
   parseUxExperienceMap,
   parseUxIndex,
   parseUxPersonas,
@@ -26,6 +27,282 @@ import {
 } from "../../../src/index.ts";
 import type { UxFormalInputObservation } from "../../../src/ux/types.ts";
 import { uxChecklistItems } from "../../../src/ux/validation.ts";
+
+/**
+ * 新書式でも正式入力・条件・利用者成果と利用の流れを失わない。
+ * @trace RCM-UT-002
+ * @precondition 同一REQ、As-Is、場面、反映先を持つ合成文書。
+ * @stimulus 正常文書、条件不足、混在する入力宣言、隠れた節を解析する。
+ * @observation 正式入力・関係・条件番号のモデルと局所診断を取得する。
+ * @oracle 分析の旧引き渡し表が不要でも、関係・条件の欠落と混在は通さない。
+ * @cleanup N/A: 同期的な値処理。
+ */
+test("UX新書式は条件と利用者成果の対応を保持し、旧引き渡し表を要求しない", () => {
+  const path = "02_UX/Analysis/REQ-000001/ux_analysis.md";
+  const source = `# 計画を見直す
+
+成果物種別: UX分析
+
+- 分析対象: [REQ-000001 試験用](../../../01_Discovery/Definitions/REQ-000001/requirement.md)
+
+## 誰が、どんな場面で利用するか
+
+- ドメイン理解: [計画](../../../01_Discovery/02_Domain_Understanding.md#planning-and-work)
+
+計画の担当者が、予定を決めるときと見通しを見直すとき。
+
+## それぞれの場面で何が必要か
+
+期限のない場合と未確認の場合は次の判断が違う。
+- 要求の条件: K001
+
+## どんな体験を選ぶか
+
+手元で探す場合と、根拠と予定を一緒に確認する場合を比べ、後者を選ぶ。AIは期限を推測しない。
+- 要求の条件: K002
+
+## 利用者が得る成果と定義先
+
+- 定義先: \`Same → UX-000001\` — 未確認の情報を根拠と分けて現在地を見る成果が同じ。
+
+- 利用の流れの統合先: [計画を確認する](../../03_Experience_Map.md#計画を確認する)
+
+## 残っていること
+
+担当者が材料不足を見分けられるか確かめる。
+
+## Checklist
+
+- [x] 対象とする利用者・場面と、含める理由を示した
+- [x] 必要な判断・情報・次の行動と、場面に固有の失敗を示した
+- [x] 成立条件・制約・反証を、その意味を扱う箇所へ結び付けた
+- [x] 有力な案を比べ、選ぶ理由と人・提供側の役割を示した
+- [x] 利用者成果ごとに、統合または分割する理由を示した
+- [x] 未確認事項・影響・確かめ方を示し、他工程の結論を先取りしていない
+`;
+  const parsed = parseUxAnalysis({ path, content: source }, "REQ-000001");
+  assert.deepEqual(parsed.issues, []);
+  for (const declaration of ["* 状態: 採用", "- 状態：候補"]) {
+    const body = source.replace(
+      "成果物種別: UX分析",
+      `成果物種別: UX分析\n${declaration}`,
+    );
+    assert.ok(
+      parseUxAnalysis({ path, content: body }, "REQ-000001").issues.length > 0,
+    );
+  }
+  for (const body of [
+    source.replace(
+      "../../../01_Discovery/02_Domain_Understanding.md",
+      "../../06_Domain_Understanding.md",
+    ),
+    source.replace(
+      "02_Domain_Understanding.md#planning-and-work",
+      "02_Domain_Understanding.md",
+    ),
+  ])
+    assert.ok(
+      parseUxAnalysis({ path, content: body }, "REQ-000001").issues.some(
+        ({ reason }) => reason === "analysis-contract-invalid",
+      ),
+    );
+  assert.deepEqual(parsed.result.conditionIds, new Set(["K001", "K002"]));
+  assert.deepEqual(
+    parsed.result.requirementRelations,
+    new Set(["REQ-000001|UX-000001"]),
+  );
+  assert.deepEqual(
+    parsed.result.journeyRelations,
+    new Set(["REQ-000001|計画を確認する"]),
+  );
+
+  const observation: UxFormalInputObservation = {
+    definitionHasContent: true,
+    matchingDefinitionOnly: true,
+    hasSourceAnalysis: false,
+    hasInvalidDiscoveryTarget: false,
+    hasInvalidEntity: false,
+    hasUnsafeTarget: false,
+    requirementConditionIds: new Set(["K001", "K002"]),
+  };
+  assert.deepEqual(
+    inspectUxConsistency({
+      kind: "ux_formal_input",
+      analysis: parsed.result,
+      observation,
+    }),
+    [],
+  );
+  for (const [bad, issue] of [
+    [
+      source.replace("条件: K002", "条件: K003"),
+      "artifact.ux.analysis-condition-coverage-mismatch",
+    ],
+    [
+      source
+        .replace("- 要求の条件: K002", "<!-- - 要求の条件: K002 -->")
+        .replace(
+          "## Checklist",
+          "## 補足分析\n\n- 要求の条件: K002\n\n## Checklist",
+        ),
+      "artifact.ux.analysis-condition-coverage-mismatch",
+    ],
+    [
+      source.replace(
+        /^- 分析対象: .+$/mu,
+        (header) => `${header}\n${header.slice(2)}`,
+      ),
+      "artifact.ux.requirement-formal-input-invalid",
+    ],
+  ] as const)
+    assert.deepEqual(
+      inspectUxConsistency({
+        kind: "ux_formal_input",
+        analysis: parseUxAnalysis({ path, content: bad }, "REQ-000001").result,
+        observation,
+      }).map(({ kind }) => kind),
+      [issue],
+    );
+  assert.ok(
+    parseUxAnalysis(
+      {
+        path,
+        content: source.replace(
+          "## どんな体験を選ぶか",
+          "<!--\n## どんな体験を選ぶか\n-->",
+        ),
+      },
+      "REQ-000001",
+    ).issues.some(
+      ({ kind }) => kind === "artifact.ux.analysis-contract-invalid",
+    ),
+  );
+  assert.ok(
+    parseUxAnalysis(
+      {
+        path,
+        content: source.replace("- 利用の流れの統合先:", "- 別名:"),
+      },
+      "REQ-000001",
+    ).issues.some(
+      ({ kind }) => kind === "artifact.ux.analysis-relation-invalid",
+    ),
+  );
+  assert.ok(
+    parseUxAnalysis(
+      { path, content: source.replace("#計画を確認する)", "#別の流れ)") },
+      "REQ-000001",
+    ).issues.some(
+      ({ kind }) => kind === "artifact.ux.analysis-relation-invalid",
+    ),
+  );
+  const journeyLink =
+    "[計画を確認する](../../03_Experience_Map.md#計画を確認する)";
+  for (const example of [`\\${journeyLink}`, `\`${journeyLink}\``]) {
+    const result = parseUxAnalysis(
+      { path, content: source.replace(journeyLink, example) },
+      "REQ-000001",
+    );
+    assert.deepEqual([...result.result.journeyRelations], []);
+    assert.ok(
+      result.issues.some(
+        ({ reason }) => reason === "analysis-relation-invalid",
+      ),
+    );
+  }
+  assert.deepEqual(
+    [
+      ...parseUxAnalysis(
+        {
+          path,
+          content: source.replace(
+            journeyLink,
+            "[記録 (当日)、確認する](../../03_Experience_Map.md#記録-当日確認する)",
+          ),
+        },
+        "REQ-000001",
+      ).result.journeyRelations,
+    ],
+    ["REQ-000001|記録 (当日)、確認する"],
+  );
+  const uxIndexPath = "02_UX/01_User_Experience.md";
+  const experienceMapPath = "02_UX/03_Experience_Map.md";
+  const index = parseUxIndex({
+    path: uxIndexPath,
+    content:
+      "| [UX-000001](Definitions/UX-000001/ux_definition.md) | REQ-000001 |",
+  }).result;
+  for (const [headings, expected] of [
+    ["### 計画を確認する", []],
+    [
+      "## 別節\n\n### 計画を確認する",
+      ["artifact.ux.journey-relation-closure-mismatch"],
+    ],
+    [
+      "### 計画を確認する？\n\n同じアンカーの別見出し\n\n### 計画を確認する",
+      ["artifact.ux.journey-relation-closure-mismatch"],
+    ],
+    [
+      '<a id="計画を確認する"></a>\n\n### 別の流れ\n\n### 計画を確認する',
+      ["artifact.ux.journey-relation-closure-mismatch"],
+    ],
+  ] as const) {
+    const experienceMap = parseUxExperienceMap({
+      path: experienceMapPath,
+      content: `## 2. 主な利用の流れ\n\n| 計画を確認する | 担当 | 起点 | 成果 | REQ-000001 |\n\n${headings}`,
+    }).result;
+    assert.deepEqual(
+      inspectUxConsistency({
+        kind: "ux_relations",
+        index,
+        experienceMap,
+        analyses: [parsed.result],
+        uxIndexPath,
+        experienceMapPath,
+      }).map(({ kind }) => kind),
+      expected,
+    );
+  }
+});
+
+/**
+ * 共通分析の完成文書と空のひな型を区別する。
+ * @trace RCM-UT-002
+ * @oracle 見出しと評価済みChecklistが揃っていても、不可視の説明だけでは受理しない。
+ */
+test("UXの共通分析の空節を完成文書として受理しない", () => {
+  const path = "01_Discovery/02_Domain_Understanding.md";
+  const expected = parseUxDomainUnderstanding({ path, content: "" }).result
+    .checklistContract.expectedItems;
+  const headings = [
+    "対象となる世界",
+    "ドメイン全体像",
+    "関係者と役割",
+    "領域ごとの概念と関係",
+    "根拠と未確認事項",
+  ];
+  const document = (body: string) =>
+    "# ドメイン理解\n\n承認者: テスト\n工程規則: [Discovery](../21_Discovery.md#domain-understanding)\n\n" +
+    headings.map((heading) => `## ${heading}\n\n${body}\n`).join("\n") +
+    "\n## Checklist\n\n" +
+    expected.map((item) => `- [x] ${item}`).join("\n");
+  for (const body of [
+    "利用者が扱う仕事の事実を記す。",
+    "\x60\x60\x60text\n作業 → 確認\n\x60\x60\x60",
+  ])
+    assert.deepEqual(
+      parseUxDomainUnderstanding({ path, content: document(body) }).issues,
+      [],
+    );
+  for (const body of ["<!-- 説明用 -->", "### 小見出しだけ"])
+    assert.deepEqual(
+      parseUxDomainUnderstanding({
+        path,
+        content: document(body),
+      }).issues.map(({ kind }) => kind),
+      ["artifact.ux.domain-understanding-contract-invalid"],
+    );
+});
 
 /**
  * UXの分析と定義の被覆をそれぞれの期待集合から確認する。
@@ -85,23 +362,24 @@ test("UX分析と定義の被覆は期待集合のOwnerと空集合条件を維�
 });
 
 /**
- * UX文書の内容と七種類のChecklist受付を検証する。
+ * UX文書の内容と成果物別のChecklist受付を検証する。
  * @responsibility 種別・方式・出典・部分本文と旧構文の失敗理由を保持する。
  * @trace RCM-UT-002
- * @precondition 七種類・両方式と正常／異常の合成本文。
+ * @precondition 八種類・両方式と正常／異常の合成本文。
  * @stimulus 原文と明示した条件を文書受付へ渡す。
  * @observation 原文・表・Checklist節・期待列・失敗理由を取得する。
  * @oracle 旧構文検査と一致し、期待列と原文を別受付と共有しない。
  * @cleanup N/A: 同期的な局所値のみ。
  * @boundary 原文からUX内容モデルとChecklist条件。
  */
-test("UX七種類のChecklistは内容・出典と検査結果を保持する", () => {
+test("UX成果物のChecklistは内容・出典と検査結果を保持する", () => {
   for (const kind of [
     "index",
     "personas",
     "experience_map",
     "service_blueprint",
     "quality_expectations",
+    "domain_understanding",
     "analysis",
     "definition",
   ] as const) {
@@ -203,6 +481,64 @@ test("UX入口は生本文の二集合を維持する", () => {
 });
 
 /**
+ * 四列のUX台帳では要求ID列だけを対応に使う。
+ * @responsibility 台帳の外と可視でない行を除き、リンク付きUX IDを新規定義へ変えない。
+ * @trace RCM-UT-002
+ * @precondition タイトルにも別の要求IDがある台帳と、台帳外の行を用意する。
+ * @stimulus 正常な台帳と列名を壊した台帳を解析する。
+ * @observation UX ID、要求との対応、定義出現、行位置を取得する。
+ * @oracle 正常な台帳は第4列の2要求だけを取り出し、不正な台帳は別書式として読まない。
+ * @cleanup N/A: 局所文字列だけを使う。
+ * @boundary RCM-UT-002=N/A: 同期解析。
+ */
+test("UX台帳は可視の四列表の要求ID列だけを読む", () => {
+  const content = [
+    "## UX台帳",
+    "",
+    "<!--",
+    "| UX ID | タイトル | 状態 | 要求ID |",
+    "| --- | --- | --- | --- |",
+    "| [UX-000004](four.md) | 隠れた行 | 採用 | REQ-000004 |",
+    "-->",
+    "",
+    "| UX ID | タイトル | 状態 | 要求ID |",
+    "| --- | --- | --- | --- |",
+    "| [UX-000001](one.md) | REQ-000009を含む体験 | 採用 | [REQ-000001](req-one.md)、[REQ-000002](req-two.md) |",
+    "",
+    "## 別の表",
+    "",
+    "| [UX-000003](three.md) | REQ-000003 |",
+  ].join("\n");
+  const path = "02_UX/01_User_Experience.md";
+  const model = parseUxIndex({ path, content }).result;
+  assert.deepEqual([...model.ids], ["UX-000001"]);
+  assert.deepEqual(
+    [...model.requirementRelations],
+    ["REQ-000001|UX-000001", "REQ-000002|UX-000001"],
+  );
+  assert.equal(model.identityDefinitions.size, 0);
+  assert.equal(model.entries[0]?.source.location.line, 11);
+  const longer = parseUxIndex({
+    path,
+    content: content.replace("UX-000001", "UX-0000010"),
+  }).result;
+  assert.equal(longer.ids.size, 0);
+  for (const invalid of [
+    content.replace("(one.md)", "(one.md)・[UX-000002](two.md)"),
+    content.replace("## UX台帳", "## UX台帳\n  ## 例示"),
+  ]) {
+    assert.equal(parseUxIndex({ path, content: invalid }).result.ids.size, 0);
+  }
+
+  const malformed = parseUxIndex({
+    path,
+    content: content.replaceAll("| 要求ID |", "| 注記 |"),
+  }).result;
+  assert.equal(malformed.ids.size, 0);
+  assert.equal(malformed.requirementRelations.size, 0);
+});
+
+/**
  * 正式入力の六観測事実と本文条件を個別に確認する。
  * @responsibility Header・期待リンク・生本文禁止と各観測拒否を維持する。
  * @trace RCM-UT-002
@@ -215,7 +551,7 @@ test("UX入口は生本文の二集合を維持する", () => {
  */
 test("UX正式入力は六観測事実と本文条件を維持する", () => {
   const content =
-    "分析対象: [REQ-000001 要求](../../../01_Discovery/Definitions/REQ-000001/requirement.md)";
+    "- 分析対象: [REQ-000001 要求](../../../01_Discovery/Definitions/REQ-000001/requirement.md)";
   const observation: UxFormalInputObservation = {
     definitionHasContent: true,
     matchingDefinitionOnly: true,
@@ -293,6 +629,7 @@ test("UX閉包は用途ごとの非空条件とIssue順を維持する", () => {
     experienceMap: {
       ...parseUxExperienceMap({ path: "journey.md", content: "" }).result,
       requirementRelations: new Set(["REQ-000001|Start"]),
+      journeyHeadings: new Set(["Start", "Other"]),
     },
   };
   assert.deepEqual(
@@ -361,7 +698,7 @@ test("UX閉包は用途ごとの非空条件とIssue順を維持する", () => {
  * @input N/A: 固定合成値を使う。
  * @stimulus 固定行列を結合して正常なUX分析本文を生成する。
  * @observation 呼出し元の検査試験が生成本文をDomainへ渡す。
- * @oracle 六段階・New関係・末尾Checklistを満たす本文となる。
+ * @oracle 四章・New関係・末尾Checklistを満たす本文となる。
  * @cleanup N/A: 局所文字列だけを生成する。
  * @returns 現行条件を満たす合成分析本文。
  * @precondition N/A: 外部入力を使わない。
@@ -374,63 +711,12 @@ test("UX閉包は用途ごとの非空条件とIssue順を維持する", () => {
  * @concurrency N/A: 共有状態を持たない。
  */
 function analysisFixture(): string {
-  return [
-    "成果物種別: UX分析",
-    "分析対象: [REQ-000001 要求](./requirement.md)",
-    "## 1. 要求の一次分析",
-    "| 解決する問題 | value |",
-    "| 利用者に必要なこと | value |",
-    "## 2. 利用者・目標・成果",
-    "| 主な想定利用者 | value |",
-    "| 目的 | value |",
-    "| 得られる結果 | value |",
-    "## 3. 利用者に起きる変化",
-    "```text",
-    "変更前",
-    "before",
-    "変更後",
-    "after",
-    "```",
-    "## 4. 利用者成果への統合",
-    "└─ New → UX-000001",
-    "| 利用者成果 | 処置 | 判断理由 | この要求が補う内容 |",
-    "| 成果 | `New → UX-000001` | reason | addition |",
-    "## 5. 重要な体験",
-    "### この要求での利用の流れ",
-    "### サービス提供の流れの処置",
-    "処置: `非該当`",
-    "再評価: condition",
-    "### 製品全体の整理への接続",
-    "- 利用の流れの統合先: [Start](03_Experience_Map.md#start)",
-    "- サービス提供の流れの統合先: none",
-    "### この要求での責任境界",
-    "| 担い手 | この要求で担うこと | 越えてはならない境界 |",
-    "| --- | --- | --- |",
-    "| user | work | limit |",
-    "### 補足する品質",
-    "### 妥当性確認と未確認事項",
-    "現在判定:",
-    "確認事項:",
-    "判断者:",
-    "未確認時の影響:",
-    "Discoveryへ戻す条件",
-    "## 6. 下流への引き渡し",
-    "| IA（直後工程への正式な引き渡し） | input |",
-    "| Quality Analysis / UX（伴走） | input |",
-    "| UI（後続Contract Relation） | input |",
-    "| SPEC（後続Contract Relation） | input |",
-    "## Checklist",
-    ...parseUxAnalysis(
-      { path: "fixture.md", content: "## Checklist" },
-      "REQ-XXXXXX",
-      { mode: "evaluated" },
-    ).result.checklistContract.expectedItems.map((item) => `- [x] ${item}`),
-  ].join("\n");
+  return "# 計画を見直す\n\n成果物種別: UX分析\n\n- 分析対象: [REQ-000001 試験用](../../../01_Discovery/Definitions/REQ-000001/requirement.md)\n\n## 誰が、どんな場面で利用するか\n\n- ドメイン理解: [計画](../../../01_Discovery/02_Domain_Understanding.md#planning-and-work)\n\n計画の担当者が、予定を決めるときと見通しを見直すとき。\n\n## それぞれの場面で何が必要か\n\n期限のない場合と未確認の場合は次の判断が違う。\n- 要求の条件: K001\n\n## どんな体験を選ぶか\n\n手元で探す場合と、根拠と予定を一緒に確認する場合を比べ、後者を選ぶ。AIは期限を推測しない。\n- 要求の条件: K002\n\n## 利用者が得る成果と定義先\n\n- 定義先: `New → UX-000001` — 未確認の情報を根拠と分けて現在地を見る成果が同じ。\n\n- 利用の流れの統合先: [Start](../../03_Experience_Map.md#start)\n\n## 残っていること\n\n担当者が材料不足を見分けられるか確かめる。\n\n## Checklist\n\n- [x] 対象とする利用者・場面と、含める理由を示した\n- [x] 必要な判断・情報・次の行動と、場面に固有の失敗を示した\n- [x] 成立条件・制約・反証を、その意味を扱う箇所へ結び付けた\n- [x] 有力な案を比べ、選ぶ理由と人・提供側の役割を示した\n- [x] 利用者成果ごとに、統合または分割する理由を示した\n- [x] 未確認事項・影響・確かめ方を示し、他工程の結論を先取りしていない\n";
 }
 
 /**
  * 分析の正常処置と入口リンク数を確認する。
- * @responsibility New／Same／Not Applicable、Blueprint二処置と台帳0／1／2件を確認する。
+ * @responsibility New／Same／保留／Not Applicableと台帳0／1／2件を確認する。
  * @trace RCM-UT-002
  * @precondition 正常な合成分析本文を用意する。
  * @stimulus 処置と台帳リンク数を変えて検査する。
@@ -448,7 +734,7 @@ test("UX分析は処置と台帳リンクの受理条件を維持する", () => 
   );
   assert.equal(model.result.source.content, content);
   assert.equal(model.result.expectedIdentity, "REQ-000001");
-  assert.equal(model.result.primary.length, 1);
+  assert.equal(model.result.usersAndSituations.length, 1);
   assert.equal(Object.hasOwn(model.result, "issues"), false);
   assert.deepEqual(model.issues, []);
   assert.deepEqual(
@@ -465,141 +751,74 @@ test("UX分析は処置と台帳リンクの受理条件を維持する", () => 
       ).issues.map((issue) => issue.kind),
       ["artifact.ux.analysis-contract-invalid"],
     );
-  const notApplicable = content
-    .replace("└─ New → UX-000001\n", "")
-    .replace("`New → UX-000001`", "`Not Applicable`");
-  assert.deepEqual(
-    parseAnalysisFixture(
-      { path: "analysis.md", content: notApplicable },
-      "REQ-000001",
-      1,
-    ).issues,
-    [],
-  );
-  const comparison = [
-    "#### 比較",
-    "",
-    "比較対象: `UX-000001`",
-    "統合理由: same",
-    ...["担い手", "利用のきっかけ", "得られる結果", "避ける失敗"].map(
-      (axis) => `| ${axis} | a | b | c |`,
-    ),
-  ].join("\n");
-  const same = content
-    .replaceAll("New →", "Same →")
-    .replace("## 5. 重要な体験", `${comparison}\n## 5. 重要な体験`);
-  assert.deepEqual(
-    parseAnalysisFixture(
-      { path: "analysis.md", content: same },
-      "REQ-000001",
-      1,
-    ).issues,
-    [],
-  );
-  const blueprint = [
-    "処置: `作成`",
-    "```text",
-    "【利用者・責任者】 【利用者接点】 【提供側】 【回復・判断する人】 可視境界 時間差: 完了時: 失敗時: 次の行動:",
-    "```",
-  ].join("\n");
-  assert.deepEqual(
-    parseAnalysisFixture(
-      {
-        path: "analysis.md",
-        content: content.replace(
-          "処置: `非該当`\n再評価: condition",
-          blueprint,
-        ),
-      },
-      "REQ-000001",
-      1,
-    ).issues,
-    [],
-  );
+  for (const disposition of ["Same → UX-000001", "保留", "Not Applicable"]) {
+    assert.deepEqual(
+      parseAnalysisFixture(
+        {
+          path: "analysis.md",
+          content: content.replace("New → UX-000001", disposition),
+        },
+        "REQ-000001",
+        1,
+      ).issues,
+      [],
+    );
+  }
 });
 
 /**
- * 六違反の併存と不正本文由来の関係保持を確認する。
- * @responsibility 診断順を保持し、Journeyの最初の行だけを使う。
+ * 四章の関係宣言と本文を、図や表の有無から独立して確認する。
  * @trace RCM-UT-002
- * @precondition 構造不足だが関係行を持つ本文を用意する。
- * @stimulus 分析を検査する。
- * @observation 六Issueと二関係集合を取得する。
- * @oracle 全違反を順に返し、不正な関係行も抽出結果から消さない。
- * @cleanup N/A: 局所値だけを使う。
- * @boundary RCM-UT-002=N/A: 同期解析。
  */
-test("UX分析は六違反の順序と不正本文の関係を保持する", () => {
-  const content =
-    "| item | `New → UX-000001` |\n- 利用の流れの統合先: [First](03_Experience_Map.md#first)\n- 利用の流れの統合先: [Second](03_Experience_Map.md#second)";
-  const model = parseAnalysisFixture(
-    { path: "analysis.md", content },
-    "REQ-000001",
-    0,
-  );
-  assert.deepEqual(
-    model.issues.map((issue) => issue.kind),
-    [
-      "artifact.ux.analysis-contract-invalid",
-      "artifact.ux.analysis-handoff-invalid",
-      "artifact.ux.analysis-checklist-invalid",
-      "artifact.ux.analysis-relation-invalid",
-      "artifact.ux.analysis-responsibility-header-invalid",
-      "artifact.ux.analysis-blueprint-disposition-invalid",
-    ],
-  );
-  assert.equal(
-    model.issues[2]?.details.checklistFailure,
-    "missing_or_duplicate",
-  );
-  assert.deepEqual(
-    [...model.result.requirementRelations],
-    ["REQ-000001|UX-000001"],
-  );
-  assert.deepEqual([...model.result.journeyRelations], ["REQ-000001|First"]);
-});
-
-/**
- * 表・図の重複とSame比較・責任表・Blueprintの不足を確認する。
- * @responsibility 関係をSetだけで比較せず現行の列・Section条件を維持する。
- * @trace RCM-UT-002
- * @precondition 正常本文の各条件を一つずつ壊す。
- * @stimulus 各本文を検査する。
- * @observation Issue分類を取得する。
- * @oracle 対応する関係・責任表・Blueprint違反を検出する。
- * @cleanup N/A: 外部資源を作らない。
- * @boundary RCM-UT-002=N/A: 同期的な本文検査。
- */
-test("UX分析は重複と比較・責任・Blueprint不足を拒否する", () => {
+test("UX分析は定義先の重複・理由の欠落と、四章の空欄を拒否する", () => {
   const content = analysisFixture();
-  const row = "| 成果 | `New → UX-000001` | reason | addition |";
+  const relation =
+    content.split("\n").find((line) => line.startsWith("- 定義先:")) ?? "";
   const variants = [
-    [content.replace(row, `${row}\n${row}`), "analysis-relation-invalid"],
-    [content.replaceAll("New →", "Same →"), "analysis-relation-invalid"],
+    [
+      content.replace(relation, `${relation}\n${relation}`),
+      "analysis-relation-invalid",
+    ],
+    [
+      content.replace(relation, relation.split(" — ")[0] ?? ""),
+      "analysis-relation-invalid",
+    ],
+    [
+      content.replace(relation, `<!-- ${relation} -->`),
+      "analysis-relation-invalid",
+    ],
     [
       content.replace(
-        "### この要求での責任境界",
-        "### この要求での責任境界\n### この要求での責任境界",
+        "期限のない場合と未確認の場合は次の判断が違う。",
+        "### 空の小見出し",
       ),
-      "analysis-responsibility-header-invalid",
+      "analysis-contract-invalid",
     ],
     [
-      content.replace("再評価: condition", "reason only"),
-      "analysis-blueprint-disposition-invalid",
-    ],
-    [
-      content.replace("処置: `非該当`", "処置: `作成`"),
-      "analysis-blueprint-disposition-invalid",
+      content.replace(
+        "## " + "それぞれの場面で何が必要か",
+        "## 1. 要求の一次分析",
+      ),
+      "analysis-contract-invalid",
     ],
   ];
   for (const [body, suffix] of variants)
     assert.ok(
-      parseAnalysisFixture(
-        { path: "analysis.md", content: body as string },
+      parseUxAnalysis(
+        { path: "analysis.md", content: body ?? "" },
         "REQ-000001",
-        1,
-      ).issues.some((issue) => issue.kind === `artifact.ux.${suffix}`),
+      ).issues.some((issue) => issue.reason === suffix),
+      suffix,
     );
+  const withDiagram = content.replace(
+    "期限のない場合と未確認の場合は次の判断が違う。",
+    "\x60\x60\x60text\n調整 → 根拠を確認 → 日程を判断\n\x60\x60\x60",
+  );
+  assert.deepEqual(
+    parseUxAnalysis({ path: "analysis.md", content: withDiagram }, "REQ-000001")
+      .issues,
+    [],
+  );
 });
 
 /**
@@ -623,24 +842,29 @@ test("UX分析は重複と比較・責任・Blueprint不足を拒否する", () 
  */
 function definitionFixture(): string {
   const sections = [
-    "UX ID: `UX-000001`",
+    "- UX ID: `UX-000001`",
     "成果物種別: UX定義",
-    "状態: Canonical",
-    "## 利用者成果",
-    "## 利用者に起きる変化",
-    "## 成立条件",
-    "## 重要な体験・失敗・品質期待",
-    "### 重要な失敗",
-    "### 体験品質への期待",
-    "## 責任境界・制約・対象外",
-    "## 未確認事項と戻り条件",
-    "現在判定:",
-    "確認事項:",
-    "判断者:",
-    "未確認時の影響:",
-    "## 検証意図",
-    "## 関係",
-    "## 下流への引き渡し",
+    "- 状態: 採用",
+    "## 誰が、どんな結果を得るか",
+    "担当者は終わった仕事と残りの仕事を区別できる。",
+    "## どう進み、何ができれば成立か",
+    "不明な場合は次に確かめる先を選べる。",
+    "## 何を見分け、誰が決めるか",
+    "確認済みの内容と不明な内容を区別して担当者が判断する。",
+    "## どう確かめ、何を下流へ渡すか",
+    "### 検証意図",
+    "情報が欠けた場合も作業済みと誤認しない。",
+    "### 未確認事項と戻り条件",
+    "- 現在判定: 後続で確認する",
+    "- 確認事項: 判断できる情報の範囲",
+    "- 判断者: 担当者",
+    "- 未確認時の影響: 情報の表示方式を決めない",
+    "- UX分析へ戻す条件: 担当する人や得る成果が変わるとき",
+    "### 関係",
+    "- 元の要求分析: [REQ-000001](../../Analysis/REQ-000001/ux_analysis.md)",
+    "### 下流への引き渡し",
+    "| 接続先 | 保持する意味 |",
+    "|---|---|",
     "| IA（直後工程への正式な引き渡し） | input |",
     "| Quality Analysis / UX（伴走） | input |",
     "| UI（後続Contract Relation） | input |",
@@ -657,16 +881,16 @@ function definitionFixture(): string {
 
 /**
  * UX定義の状態と生本文の受理条件を確認する。
- * @responsibility CanonicalとSuperseded、状態重複、期待IDと不可視構造の違いを確認する。
+ * @responsibility 定義の四状態、状態重複、期待IDと不可視構造の違いを確認する。
  * @trace RCM-UT-002
  * @precondition 正常な合成本文を用意する。
  * @stimulus 状態・ID・本文の可視性を変えて検査する。
  * @observation 順序付きIssue列を取得する。
- * @oracle 状態二値を受理し、重複・ID不一致を拒否する。構造記載は生本文で評価する。
+ * @oracle 箇条書きの状態を区別して受理し、重複・ID不一致と不可視の問いを拒否する。
  * @cleanup N/A: 外部資源を作成しない。
  * @boundary RCM-UT-002=N/A: 同期本文検査。
  */
-test("UX定義は既存の状態・ID・生本文条件を維持する", () => {
+test("UX定義は正式状態・IDと可視の問いを確認する", () => {
   const content = definitionFixture();
   const source = { path: "ux.md", content };
   const model = parseUxDefinition(source, "UX-000001");
@@ -690,9 +914,17 @@ test("UX定義は既存の状態・ID・生本文条件を維持する", () => {
   const inspect = (body: string, id = "UX-000001") =>
     parseUxDefinition({ path: "ux.md", content: body }, id).issues;
   assert.deepEqual(inspect(content), []);
-  assert.deepEqual(inspect(content.replace("Canonical", "Superseded")), []);
+  for (const state of ["保留", "棄却"])
+    assert.deepEqual(
+      inspect(content.replace("状態: 採用", `状態: ${state}`)),
+      [],
+    );
+  for (const state of ["Canonical", "Superseded", "新規候補（未承認）"])
+    assert.ok(
+      inspect(content.replace("状態: 採用", `状態: ${state}`)).length > 0,
+    );
   assert.deepEqual(
-    inspect(`${content}\n状態: Canonical`).map((issue) => issue.kind),
+    inspect(`${content}\n状態: 採用`).map((issue) => issue.kind),
     [
       "artifact.ux.definition-contract-invalid",
       "artifact.ux.definition-checklist-invalid",
@@ -703,13 +935,334 @@ test("UX定義は既存の状態・ID・生本文条件を維持する", () => {
     ["artifact.ux.definition-contract-invalid"],
   );
   assert.deepEqual(
-    inspect(content.replace("## 利用者成果", "<!-- ## 利用者成果 -->")),
+    inspect(
+      content.replace(
+        "## 誰が、どんな結果を得るか",
+        "<!-- ## 誰が、どんな結果を得るか -->",
+      ),
+    ).map((issue) => issue.kind),
+    ["artifact.ux.definition-contract-invalid"],
+  );
+  assert.deepEqual(
+    inspect(
+      content.replace(
+        "## 誰が、どんな結果を得るか",
+        "```text\n## 誰が、どんな結果を得るか\n```",
+      ),
+    ).map((issue) => issue.kind),
+    ["artifact.ux.definition-contract-invalid"],
+  );
+  for (const bad of ["- 状態: 採用\n* 状態: 保留", "### 注記\n- 状態: 採用"]) {
+    assert.ok(inspect(content.replace("- 状態: 採用", bad)).length > 0);
+  }
+  const pending = content.replace("状態: 採用", "状態: 候補");
+  assert.deepEqual(inspect(pending), []);
+  assert.equal(
+    parseUxDefinition({ path: "ux.md", content: pending }, "UX-000001").result
+      .stateDeclarations[0]?.text,
+    "状態: 候補",
+  );
+  assert.deepEqual(
+    inspect(content.replace("- UX ID:", "UX ID:")).map(({ kind }) => kind),
+    ["artifact.ux.definition-contract-invalid"],
+  );
+  assert.deepEqual(
+    inspect(content.replace("- 状態:", "状態:")).map(({ kind }) => kind),
+    ["artifact.ux.definition-contract-invalid"],
+  );
+  assert.deepEqual(
+    inspect(content.replace("状態: 採用", "状態: 承認済み")).map(
+      ({ kind }) => kind,
+    ),
+    ["artifact.ux.definition-contract-invalid"],
+  );
+});
+
+/**
+ * 入口の工程図は直接・伴走・後続の引き渡しを区別する。
+ * @trace RCM-UT-002
+ * @oracle 先頭の正しい図だけを受理し、隠した図、未承認の移行、余分な矢印を拒否する。
+ */
+test("UX入口は冒頭の工程図で正式な引き渡しを区別する", () => {
+  const diagram = [
+    "```text",
+    "要求定義（REQ-*）",
+    "  ↓ 解く範囲と、どの案でも守る条件を受け取る",
+    "利用者像 ⇄ 要求別UX分析 ← Discoveryのドメイン理解を参照",
+    "  ↓ 提供する体験と成立条件を定める",
+    "UX定義（UX-*） ⇄ 体験マップ（利用の流れ・提供責務・体験品質）",
+    "  ├─→ IA                     承認された体験条件を正式に渡す",
+    "  ├─→ Quality Analysis / UX  UX工程に伴走する検証義務分析",
+    "  └─→ UI / SPEC              IA完了後、UX定義とIA定義を使う",
+    "```",
+  ].join("\n");
+  for (const [body, valid] of [
+    [diagram, true],
+    [`~~~markdown\n${diagram}\n~~~`, false],
+    [`<!--\n${diagram}\n-->`, false],
+    [`## 成果物一覧\n\n${diagram}`, false],
+    [diagram.replace("承認された", "未承認の"), false],
+    [diagram.replace("\n```", "\n  → 検証へ直接渡す\n```"), false],
+    [
+      diagram.replace(
+        "提供する体験と成立条件を定める",
+        "UX定義をUIへ正式に渡す",
+      ),
+      false,
+    ],
+    [diagram.replace("UX定義（UX-*）", "Architecture"), false],
+    [diagram.replace(/^.*Quality Analysis.*$/mu, ""), false],
+  ] as const) {
+    assert.equal(
+      parseUxIndex({ path: "ux.md", content: `# UX\n\n${body}` }).result
+        .handoffContract.valid,
+      valid,
+    );
+  }
+});
+
+/**
+ * 体験マップの実在する場面・根拠と利用者像の両方向参照を照合する。
+ * @trace RCM-UT-002
+ * @oracle 同じUXの複数場面での参照を許し、別節への着地や選んだUXへの接続の欠落を拒否する。
+ */
+test("現在の体験マップは場面と直接つないだ場面から選択したUX定義へ届く", () => {
+  const personas = parseUxPersonas({
+    path: "02_Personas.md",
+    content: [
+      "## 製品全体の想定利用者",
+      "",
+      "| 利用者像（立場・役職） | 説明 |",
+      "|---|---|",
+      '| <a id="persona-owner"></a>担当 | 根拠 |',
+    ].join("\n"),
+  }).result;
+  const index = parseUxIndex({
+    path: "index.md",
+    content: [
+      "## UX台帳",
+      "",
+      "| UX ID | タイトル | 状態 | 要求ID |",
+      "|---|---|---|---|",
+      "| [UX-000001](a.md) | A | 採用 | REQ-000001 |",
+      "| [UX-000002](b.md) | B | 候補 | REQ-000001 |",
+    ].join("\n"),
+  }).result;
+  const parsed = parseUxAnalysis(
+    { path: "ux_analysis.md", content: analysisFixture() },
+    "REQ-000001",
+  ).result;
+  const analyses = [
+    {
+      ...parsed,
+      requirementRelations: new Set([
+        "REQ-000001|UX-000001",
+        "REQ-000001|UX-000002",
+      ]),
+    },
+  ];
+  const source = [
+    "## 製品全体の利用の流れ",
+    "",
+    "| 利用者像 | 目的別の流れ |",
+    "|---|---|",
+    "| [担当](02_Personas.md#persona-owner) | [Start](#start)<br>[Other](#other) |",
+    "",
+    "## 主な利用の流れ",
+    "",
+    "### Start",
+    "",
+    "主な利用者：[担当](02_Personas.md#persona-owner)",
+    "",
+    "- 参照先",
+    "  - [UX-000001：A](Definitions/UX-000001/ux_definition.md)",
+    "  - [Other](#other)",
+    "",
+    "### Other",
+    "",
+    "主な利用者：[担当](02_Personas.md#persona-owner)",
+    "",
+    "- 参照先",
+    "  - [UX-000001：A](Definitions/UX-000001/ux_definition.md)",
+    "  - [UX-000002：B](Definitions/UX-000002/ux_definition.md)",
+  ].join("\n");
+  /** @responsibility 同じグラフの一箇所だけを変えて実運用と同じ意味判定を呼ぶ。 @trace ARCH-000008 */
+  const inspect = (content: string) =>
+    inspectUxConsistency({
+      kind: "ux_relations",
+      format: "current",
+      uxIndexPath: "index.md",
+      experienceMapPath: "map.md",
+      index,
+      analyses,
+      personas,
+      experienceMap: parseUxExperienceMap({ path: "map.md", content }).result,
+    }).map(({ reason }) => reason);
+  assert.deepEqual(inspect(source), []);
+  assert.deepEqual(inspect(source.replace("  - [Other](#other)\n", "")), [
+    "journey-relation-closure-mismatch",
+  ]);
+  assert.ok(
+    inspect(
+      source.replace("## 主な利用の流れ", "### Start\n\n## 主な利用の流れ"),
+    ).includes("cross-projection-incomplete"),
+  );
+  assert.ok(
+    inspect(
+      source.replace(
+        "## 主な利用の流れ",
+        '<a id="start"></a>\n\n## 主な利用の流れ',
+      ),
+    ).includes("cross-projection-incomplete"),
+  );
+  assert.deepEqual(inspect(source.replace("|---|---|", "\n|---|---|")), [
+    "persona-scene-coverage-mismatch",
+  ]);
+  assert.deepEqual(inspect(source.replace("<br>[Other](#other)", "")), [
+    "persona-scene-coverage-mismatch",
+  ]);
+  assert.deepEqual(inspect(source.replace(/^\|.*$/gmu, "    $&")), [
+    "persona-scene-coverage-mismatch",
+  ]);
+  assert.deepEqual(
+    inspect(source.replace("[Start](#start)", "\x60[Start](#start)\x60")),
+    ["persona-scene-coverage-mismatch"],
+  );
+});
+
+/**
+ * 第四問の子節と同じ階層に見える例や別の問いの表を混同しない。
+ * @trace RCM-UT-002
+ * @oracle 正常ひな型を受理し、子節の移動・欠落・空の引渡し・隠した状態を拒否する。
+ */
+test("UX定義は四問と第四問の引き渡しをひな型にも求める", () => {
+  const content = definitionFixture()
+    .replace("UX-000001", "UX-XXXXXX")
+    .replaceAll("REQ-000001", "REQ-XXXXXX")
+    .replace("状態: 採用", "状態: （候補／採用／保留／棄却）")
+    .replaceAll("- [x]", "- [ ]")
+    .replace("## Checklist", "## Checklist\n\n[ ] [x] OPEN: FAIL: N/A:");
+  /** @responsibility 同じ期待IDのひな型として本文を評価する。 @trace RCM-UT-002 */
+  const inspect = (body: string) =>
+    parseUxDefinition({ path: "template.md", content: body }, "UX-XXXXXX", {
+      mode: "template",
+    }).issues.map((issue) => issue.kind);
+  assert.deepEqual(inspect(content), []);
+  assert.deepEqual(
+    inspect(
+      content.replace(
+        "## Checklist",
+        "### 補足定義\n個別の参考情報。\n\n## Checklist",
+      ),
+    ),
     [],
   );
   assert.deepEqual(
-    inspect(content.replace("## 利用者成果", "```text\n## 利用者成果\n```")),
-    [],
+    inspect(
+      content.replace(
+        "### 検証意図\n情報が欠けた場合も作業済みと誤認しない。",
+        "<!-- ### 検証意図 -->\n情報が欠けた場合も作業済みと誤認しない。",
+      ),
+    ),
+    ["artifact.ux.definition-contract-invalid"],
   );
+  assert.deepEqual(
+    inspect(
+      content.replace(
+        "| SPEC（後続Contract Relation） | input |",
+        "| SPEC（後続Contract Relation） | |",
+      ),
+    ),
+    ["artifact.ux.definition-handoff-invalid"],
+  );
+  assert.deepEqual(
+    inspect(
+      content.replace(
+        /(^## どう確かめ、何を下流へ渡すか\n)([\s\S]*?)(^### 下流への引き渡し\n[\s\S]*?)(?=^## Checklist)/mu,
+        "$3$1$2",
+      ),
+    ),
+    ["artifact.ux.definition-handoff-invalid"],
+  );
+  assert.deepEqual(
+    inspect(
+      content.replace(
+        "状態: （候補／採用／保留／棄却）",
+        "<!-- 状態: （候補／採用／保留／棄却） -->",
+      ),
+    ),
+    ["artifact.ux.definition-contract-invalid"],
+  );
+  assert.deepEqual(
+    inspect(
+      content.replace("- 判断者: 担当者", "- 判断者: 担当者\n- 判断者: 未定"),
+    ),
+    ["artifact.ux.definition-contract-invalid"],
+  );
+  assert.deepEqual(
+    inspect(
+      content.replace(
+        "- UX分析へ戻す条件: 担当する人や得る成果が変わるとき",
+        "",
+      ),
+    ),
+    ["artifact.ux.definition-contract-invalid"],
+  );
+  assert.deepEqual(
+    inspect(
+      content.replace(
+        "- 元の要求分析: [REQ-XXXXXX](../../Analysis/REQ-XXXXXX/ux_analysis.md)",
+        "- 元の要求分析: REQ-XXXXXX",
+      ),
+    ),
+    ["artifact.ux.definition-contract-invalid"],
+  );
+  assert.deepEqual(
+    inspect(
+      content.replace(
+        "| SPEC（後続Contract Relation） | input |",
+        "| SPEC（後続Contract Relation） | |\n\n    | SPEC（後続Contract Relation） | インデントコード |",
+      ),
+    ),
+    ["artifact.ux.definition-handoff-invalid"],
+  );
+  assert.deepEqual(inspect(content.replace("|---|---|", "")), [
+    "artifact.ux.definition-handoff-invalid",
+  ]);
+  for (const source of [
+    "`[REQ-XXXXXX](../../Analysis/REQ-XXXXXX/ux_analysis.md)`",
+    "![REQ-XXXXXX](../../Analysis/REQ-XXXXXX/ux_analysis.md)",
+    "\\[REQ-XXXXXX](../../Analysis/REQ-XXXXXX/ux_analysis.md)",
+  ]) {
+    assert.deepEqual(
+      inspect(
+        content.replace(
+          "- 元の要求分析: [REQ-XXXXXX](../../Analysis/REQ-XXXXXX/ux_analysis.md)",
+          `- 元の要求分析: ${source}`,
+        ),
+      ),
+      ["artifact.ux.definition-contract-invalid"],
+    );
+  }
+  for (const heading of [
+    " ## 別の問い",
+    "##\t別の問い",
+    "\n別の問い\n---",
+    "\n#注記\n---",
+  ]) {
+    assert.deepEqual(
+      inspect(
+        content.replace(
+          "## どう確かめ、何を下流へ渡すか",
+          `## どう確かめ、何を下流へ渡すか\n${heading}`,
+        ),
+      ),
+      [
+        "artifact.ux.definition-contract-invalid",
+        "artifact.ux.definition-handoff-invalid",
+      ],
+    );
+  }
 });
 
 /**
@@ -801,6 +1354,67 @@ test("UX投影は可視SectionのIDを一回ずつ要求する", () => {
 });
 
 /**
+ * 共通の品質・反例、優先判断、個々の図の品質欄を別々に検査する。
+ * @trace RCM-UT-002
+ * @precondition 体験マップの二つの場面にそれぞれ品質欄がある。
+ * @stimulus 欠落、重複、順序違い、コメント内だけの記載を一つずつ与える。
+ * @observation 体験品質の不備として指摘された節・場面名を読む。
+ * @oracle 一つの場面の不足を別の場面で補わず、補足の省略は許す。
+ */
+test("体験マップは共通の品質・優先判断と各図直下の品質欄を区別する", () => {
+  const common = "共通して守る体験品質";
+  const priority = "品質が両立しないときの優先判断";
+  const item = "- 期待する体験品質\n  - 作業を重ねず再開できる";
+  const diagram = "```text\n作業を再開する\n```";
+  const source = [
+    "## 製品全体の利用の流れ",
+    `## ${common}`,
+    "| 品質 | 利用者にとっての目安 | 反例 |",
+    "|---|---|---|",
+    "| 再開 | 続きに戻れる | 二重依頼 |",
+    `## ${priority}`,
+    "| 迷う場面 | 何を優先するか |",
+    "|---|---|",
+    "| 応答がない | 再送より確認 |",
+    "## 主な利用の流れ",
+    "### 依頼",
+    diagram,
+    item,
+    "- 参照先",
+    "### 確認",
+    diagram,
+    item,
+    "- 補足",
+    "  - 中断時のみ",
+    "- 参照先",
+  ].join("\n");
+  for (const [content, expected] of [
+    [source, undefined],
+    [source.replace("二重依頼", "<!-- 例 -->"), common],
+    [source.replace(priority, `${priority}\n## ${priority}`), priority],
+    [source.replace("再送より確認", "---"), priority],
+    [source.replace(item, ""), "依頼"],
+    [source.replace(item, `${item}\n${item}`), "依頼"],
+    [source.replace(diagram, ""), "依頼"],
+    [source.replace(`${diagram}\n${item}`, `${item}\n${diagram}`), "依頼"],
+    [source.replace(`${item}\n- 補足`, `- 補足\n${item}`), "確認"],
+    [source.replace("作業を重ねず再開できる", "<!-- 未記入 -->"), "依頼"],
+  ] as const) {
+    const parsed = parseUxExperienceMap({
+      path: "map.md",
+      content: content.replaceAll("\n", "\r\n"),
+    });
+    assert.equal(
+      parsed.issues.find(
+        ({ reason }) => reason === "quality-expectations-structure-invalid",
+      )?.details.invalidSections,
+      expected,
+      content,
+    );
+  }
+});
+
+/**
  * Journeyの単純列位置とSet化を維持する。
  * @responsibility Header／区切り／短行を除き、生本文の関係を取得する。
  * @trace RCM-UT-002
@@ -811,11 +1425,11 @@ test("UX投影は可視SectionのIDを一回ずつ要求する", () => {
  * @cleanup N/A: 局所文字列だけを使う。
  * @boundary RCM-UT-002=N/A: 同期解析。
  */
-test("UX Journeyは生本文の列位置と集合化を維持する", () => {
+test("UX Journeyは主な利用の流れの可視表だけを集合化する", () => {
   const row = "| Start | a | b | c | REQ-000001 REQ-000002 | d |";
   const pairs = parseUxExperienceMap({
     path: "experience.md",
-    content: `| Journey | a | b | c | REQ-999999 | d |\n| --- | a | b | c | REQ-999999 | d |\nshort\n\u0060\u0060\u0060text\n${row}\n${row}\n\u0060\u0060\u0060`,
+    content: `| Outside | a | b | c | REQ-999999 | d |\n\n## 2. 主な利用の流れ\n\n<!--\n| Hidden | a | b | c | REQ-999999 | d |\n-->\n\n${row}\n${row}\n\n\u0060\u0060\u0060text\n| Sample | a | b | c | REQ-999999 | d |\n\u0060\u0060\u0060\n\n    | Indented | a | b | c | REQ-999999 | d |`,
   }).result;
   assert.equal(pairs.projection.artifact, pairs.artifact);
   assert.deepEqual(
@@ -823,7 +1437,7 @@ test("UX Journeyは生本文の列位置と集合化を維持する", () => {
     ["REQ-000001|Start", "REQ-000002|Start"],
   );
   assert.equal(pairs.entries.length, 2);
-  assert.equal(pairs.entries[0]?.source.location.line, 5);
+  assert.equal(pairs.entries[0]?.source.location.line, 9);
 });
 
 /**
@@ -986,6 +1600,31 @@ test("UX引渡し禁止記載は正本とひな型の旧範囲を保持する", 
 });
 
 /**
+ * 新しい品質期待と旧書式の節の取得境界を検証する。
+ * @trace RCM-UT-002
+ * @precondition CRLFの旧節とコード例の中だけにある新節を持つ合成文書。
+ * @stimulus 品質期待の公開Parserへ渡す。
+ * @observation 節の見出しと本文を取り出す。
+ * @oracle 新節は見えている節だけを捕捉し、旧節は元の本文を保持する。
+ * @cleanup N/A: 同期的な値処理。
+ */
+test("UXの品質期待は新しい見出しだけを可視化し旧節の本文を保持する", () => {
+  const legacyBody = "記録\r\n<!-- 検討経緯 -->\r\n";
+  const { sections } = parseUxQualityExpectations({
+    path: "quality.md",
+    content:
+      "## 品質期待の全体像\r\n\r\n" +
+      legacyBody +
+      "## 共通して守る品質\r\n\r\n品質条件\r\n\r\n```text\r\n## 両立が難しい点と優先順位\r\n例\r\n```\r\n",
+  }).result;
+  assert.deepEqual(
+    sections.map(({ heading }) => heading.text),
+    ["## 共通して守る品質", "## 品質期待の全体像"],
+  );
+  assert.equal(sections[1]?.body.text.trimStart(), legacyBody);
+});
+
+/**
  * 文書別Parseを共通Checklist反証へ接続する。
  * @responsibility 不変の観点だけを共有し、各呼出しの内容・期待列・状態を独立させる。
  * @trace RCM-UT-002
@@ -1011,6 +1650,8 @@ function parseDocumentFixture(
       return parseUxServiceBlueprint(source, { mode: request.mode }).result;
     case "quality_expectations":
       return parseUxQualityExpectations(source, { mode: request.mode }).result;
+    case "domain_understanding":
+      return parseUxDomainUnderstanding(source, { mode: request.mode }).result;
     case "analysis":
       return parseUxAnalysis(source, "REQ-XXXXXX", { mode: request.mode })
         .result;

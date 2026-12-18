@@ -462,12 +462,19 @@ export function mapUxDomainIssueToFinding(
     case "artifact.ux.definition-coverage-mismatch":
       code = "ux-definition-coverage-mismatch";
       message =
-        "Every canonical UX outcome must have exactly one UX definition.";
+        "Every registered UX outcome, regardless of its decision state, must have exactly one UX definition.";
       break;
     case "artifact.ux.cross-projection-incomplete":
       code = "ux-cross-cutting-projection-incomplete";
       message =
-        "Each cross-cutting UX projection must process every canonical UX ID exactly once in its dedicated mapping section.";
+        issue.details.source === "scene_links"
+          ? "The Experience Map must cover its UX register through definition links in each scene's references."
+          : "Each cross-cutting UX projection must process every canonical UX ID exactly once in its dedicated mapping section.";
+      break;
+    case "artifact.ux.persona-scene-coverage-mismatch":
+      code = "ux-persona-scene-coverage-mismatch";
+      message =
+        "The Experience Map index and each scene must agree on users, and each declared persona must have a scene.";
       break;
     case "artifact.ux.requirement-formal-input-invalid":
       code = "ux-requirement-formal-input-invalid";
@@ -482,17 +489,37 @@ export function mapUxDomainIssueToFinding(
     case "artifact.ux.journey-relation-closure-mismatch":
       code = "ux-journey-relation-closure-mismatch";
       message =
-        "The Experience Map and requirement analyses must form an exact, bidirectional (REQ, Journey) pair set.";
+        issue.details.source === "scene_links"
+          ? "Each requirement analysis must link to actual Experience Map scenes and reach its UX definitions there or in scenes they link to directly."
+          : "The Experience Map and requirement analyses must form an exact, bidirectional (REQ, Journey) pair set.";
       break;
     case "artifact.ux.analysis-contract-invalid":
       code = "ux-requirement-analysis-contract-invalid";
       message =
-        "Each UX requirement analysis must declare its REQ and preserve the six-stage visual-first analysis contract from problem and user outcome through synthesis, critical experience, validation, and downstream handoff, with one registry link.";
+        "Each UX requirement analysis must declare its own REQ, answer the four analysis questions, and have exactly one registry link.";
       break;
-    case "artifact.ux.analysis-handoff-invalid":
+    case "artifact.ux.analysis-condition-coverage-mismatch":
+      code = "ux-requirement-condition-coverage-mismatch";
+      message =
+        "The four analysis questions must account for all condition IDs of its own REQ without adding unknown IDs.";
+      break;
+    case "artifact.ux.quality-expectations-structure-invalid":
+      code = "ux-quality-expectations-structure-invalid";
+      message = `Check the common quality and priority tables and the quality items beneath each scene in the Experience Map: ${stringDetail(issue, "invalidSections")}.`;
+      break;
+    case "artifact.ux.map-handoff-invalid":
       code = "ux-downstream-handoff-invalid";
       message =
-        "Requirement-specific UX analysis must preserve downstream meaning through IA, Quality Analysis / UX, and post-IA UI/SPEC relations rather than a direct Architecture or Verification handoff.";
+        "The Experience Map must not hand off directly to Architecture or Verification.";
+      break;
+    case "artifact.ux.domain-understanding-contract-invalid":
+      code = "ux-domain-understanding-contract-invalid";
+      message =
+        "Discovery domain understanding must start with its title, approver and Discovery rule, and separate current work, concepts, evidence and unknowns.";
+      break;
+    case "artifact.ux.domain_understanding-checklist-invalid":
+      code = "ux-checklist-contract-invalid";
+      message = `The shared domain document must contain its visible, evaluated Checklist (${stringDetail(issue, "checklistFailure")}).`;
       break;
     case "artifact.ux.analysis-checklist-invalid":
       code = "ux-checklist-contract-invalid";
@@ -501,27 +528,17 @@ export function mapUxDomainIssueToFinding(
     case "artifact.ux.analysis-relation-invalid":
       code = "ux-requirement-analysis-relation-invalid";
       message =
-        "Each UX requirement analysis must connect every candidate to a canonical UX outcome and explain New or Same with requirement-specific reasoning.";
-      break;
-    case "artifact.ux.analysis-responsibility-header-invalid":
-      code = "ux-requirement-analysis-responsibility-header-invalid";
-      message =
-        "Each UX requirement analysis must declare exactly one responsibility boundary table with the canonical three-column header.";
-      break;
-    case "artifact.ux.analysis-blueprint-disposition-invalid":
-      code = "ux-requirement-analysis-blueprint-disposition-invalid";
-      message =
-        "Each UX requirement analysis must create a requirement-specific Service Blueprint when handoffs shape the experience, or state a reason and reevaluation condition when it is not applicable.";
+        "Each UX requirement analysis must record New, Same, pending, or Not Applicable with a reason, and connect referenced UX outcomes to the matching Experience Map journey.";
       break;
     case "artifact.ux.definition-contract-invalid":
       code = "ux-definition-contract-invalid";
       message =
-        "Each canonical UX outcome must have a self-contained definition.";
+        "Each UX definition must identify its outcome and state as list fields, expose the four questions in order, and place verification intent, unknowns, and source relations under the fourth question. 候補, 採用, 保留 and 棄却 are decision states, not handoff approval.";
       break;
     case "artifact.ux.definition-handoff-invalid":
       code = "ux-downstream-handoff-invalid";
       message =
-        "Canonical UX definitions must not directly assign Architecture or Verification work; those obligations flow through IA, UI/SPEC, and Quality Analysis / UX.";
+        "UX definitions must expose one handoff under the fourth question with IA, Quality Analysis / UX, UI, and SPEC in order and with their obligations. Direct Architecture or Verification handoffs are not allowed.";
       break;
     case "artifact.ux.definition-checklist-invalid":
       code = "ux-checklist-contract-invalid";
@@ -557,7 +574,7 @@ export function mapDiscoveryDomainIssueToFinding(
     case "artifact.discovery.definition-coverage-mismatch":
       code = "discovery-requirement-definition-coverage-mismatch";
       message =
-        "Every Discovery requirement in the register, adopted or rejected, must have exactly one canonical requirement definition.";
+        "Every registered Discovery requirement, regardless of its decision state, must have exactly one requirement definition.";
       break;
     case "artifact.discovery.analysis-contract-invalid":
       code = "discovery-analysis-contract-invalid";
