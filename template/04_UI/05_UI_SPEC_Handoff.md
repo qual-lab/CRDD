@@ -7,7 +7,7 @@ UI契約ReadyはDefinition対応レビューとUI Detailへ入力できること
 ## 1. 共通の正式入力
 
 ```text
-UX定義 + IA定義
+UC定義 + IA定義
    ├─→ UI
    └─→ SPEC
 ```

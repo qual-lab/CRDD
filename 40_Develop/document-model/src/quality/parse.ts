@@ -609,6 +609,23 @@ function captureQualityDetailTrace(
   };
 }
 
+/** 同番号の履歴を現行の分析対象に含めない。 */
+export function validIaCoverageLinks(rows: readonly string[]) {
+  const seen = new Set<string>();
+  for (const line of rows) {
+    const id = line.match(/^\|\s*\[(IA-\d{6})\]/u)?.[1];
+    if (!id) continue;
+    if (
+      seen.has(id) ||
+      parseMarkdownTableRow(line)?.[0] !==
+        "[" + id + "](../../../03_IA/Definitions/" + id + "/ia_definition.md)"
+    )
+      return false;
+    seen.add(id);
+  }
+  return true;
+}
+
 /** 品質分析一文書の明示行から関係・条件・重複出現と局所不備を捕捉する。@trace ARCH-000008 */
 function captureQualityAnalysisRelations(
   model: Pick<QualityAnalysis, "source" | "coverage" | "sourceRelations">,
@@ -618,15 +635,15 @@ function captureQualityAnalysisRelations(
   const incompleteRelations: string[] = [];
   const mappingSection = model.coverage[0]?.text ?? "";
 
-  const mappingRows = mappingSection
+  const mappingRows = omitMarkdownCommentsAndFencedCode(mappingSection)
     .split(/\r?\n/u)
     .filter((line) =>
-      /^\|\s*\[(?:REQ|UX|IA|UI|SPEC|ARCH)-[0-9]{6}\]\(/u.test(line),
+      /^\|\s*\[(?:REQ|UC|UX|IA|UI|SPEC|ARCH)-[0-9]{6}\]\(/u.test(line),
     );
   const mappedIds = new Set(
     mappingRows.flatMap((line) => {
       const match = line.match(
-        /^\|\s*\[((?:REQ|UX|IA|UI|SPEC|ARCH)-[0-9]{6})\]\(/u,
+        /^\|\s*\[((?:REQ|UC|UX|IA|UI|SPEC|ARCH)-[0-9]{6})\]\(/u,
       );
       return match ? [match[1] as string] : [];
     }),
@@ -637,7 +654,7 @@ function captureQualityAnalysisRelations(
   const goalLabelToSlug = new Map<string, string>();
   for (const line of mappingRows) {
     const sourceId = line.match(
-      /^\|\s*\[((?:REQ|UX|IA|UI|SPEC|ARCH)-[0-9]{6})\]\(/u,
+      /^\|\s*\[((?:REQ|UC|UX|IA|UI|SPEC|ARCH)-[0-9]{6})\]\(/u,
     )?.[1];
     if (!sourceId) continue;
     const mappingCells = line
@@ -704,7 +721,7 @@ function captureQualityAnalysisRelations(
     value.trim().replace(/\s+/gu, " ");
   for (const line of (sourceRelationSection ?? "").split(/\r?\n/u)) {
     const relation = line.match(
-      /^\|\s*\[((?:REQ|UX|IA|UI|SPEC|ARCH)-[0-9]{6})\]\([^)]+\)\s*\|\s*`([a-z0-9.-]+)`\s*\|\s*([^|]+)\|\s*\[[^\]]+\]\(\.\.\/\.\.\/Definitions\/(QA-[0-9]{6})\/quality_definition\.md\)\s*\|\s*([^|]+)\|\s*([^|]+)\|\s*([^|]+)\|\s*([^|]+)\|\s*$/u,
+      /^\|\s*\[((?:REQ|UC|UX|IA|UI|SPEC|ARCH)-[0-9]{6})\]\([^)]+\)\s*\|\s*`([a-z0-9.-]+)`\s*\|\s*([^|]+)\|\s*\[[^\]]+\]\(\.\.\/\.\.\/Definitions\/(QA-[0-9]{6})\/quality_definition\.md\)\s*\|\s*([^|]+)\|\s*([^|]+)\|\s*([^|]+)\|\s*([^|]+)\|\s*$/u,
     );
     if (!relation) continue;
     const [
@@ -1167,7 +1184,7 @@ export function parseQualityDefinition(
     });
   for (const line of (coverageSection ?? "").split(/\r?\n/u)) {
     const relation = line.match(
-      /^\|\s*\[((?:REQ|UX|IA|UI|SPEC|ARCH)-[0-9]{6})\]\([^)]+\)\s*\|\s*`([a-z0-9.-]+)`\s*\|\s*([^|]+)\|\s*([^|]+)\|\s*([^|]+)\|\s*([^|]+)\|\s*$/u,
+      /^\|\s*\[((?:REQ|UC|UX|IA|UI|SPEC|ARCH)-[0-9]{6})\]\([^)]+\)\s*\|\s*`([a-z0-9.-]+)`\s*\|\s*([^|]+)\|\s*([^|]+)\|\s*([^|]+)\|\s*([^|]+)\|\s*$/u,
     );
     if (!relation) continue;
     const [

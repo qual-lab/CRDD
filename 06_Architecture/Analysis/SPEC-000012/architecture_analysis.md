@@ -1,5 +1,7 @@
 # SPEC-000012のArchitecture分析
 
+> [再編前のIA番号](../../../99_Roadmap/Changes/CHG-000083/ia-cutover.md)を使った旧引き渡し範囲。現行IAの同番号には対応しない。新しい定義での再分析・検証は未実施。
+
 成果物種別: Architecture分析（SPEC観点）
 分析単位: `SPEC-000012`
 状態: 更新候補（v0.22の共有アクセスへの切替を反映。旧方式の限定Passは履歴）
@@ -9,7 +11,7 @@
 - [SPEC-000012 ユーザー資格と現行Roleで利用範囲を確定しAccessを回復する](../../../05_SPEC/Definitions/SPEC-000012/spec_definition.md)
 - 基準Commit: `07d21331`（正式入力の最小提示契約を照合）
 
-このSPEC Definitionだけを意味の正式入力とする。UX-000058／UX-000059／IA-000009は同Definitionの来歴であり、追加入力ではない。UI、既存設計、Source、Evidenceから不足する意味を補完しない。通常の工程Handoffではなく、採用済み契約への既存設計の是正伝播である。
+このSPEC Definitionだけを意味の正式入力とする。UC-000050／UC-000051／IA-000009は同Definitionの来歴であり、追加入力ではない。UI、既存設計、Source、Evidenceから不足する意味を補完しない。通常の工程Handoffではなく、採用済み契約への既存設計の是正伝播である。
 
 ## 2. Architectureへ引き継ぐSPEC契約
 

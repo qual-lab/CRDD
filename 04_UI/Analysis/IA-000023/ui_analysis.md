@@ -1,12 +1,14 @@
 # IA-000023のUI分析
 
+> [再編前のIA番号](../../../99_Roadmap/Changes/CHG-000083/ia-cutover.md)を使った旧引き渡し範囲。現行IAの同番号には対応しない。新しい定義での再分析・検証は未実施。
+
 成果物種別: UI分析（IA観点）
 分析単位: `IA-000023`
 状態: 分析済み
 
 ## 1. 正式入力
 
-- IA定義: [IA-000023 標準Project Contextの情報定義](../../../03_IA/Definitions/IA-000023/ia_definition.md)
+- IA定義: [IA-000023 標準Project Contextの情報定義](../../../03_IA/History/IA-000023/ia_definition.md)
 
 UXやREQを直接読んで不足を補完しない。この分析はIA定義から、表示で見分ける情報、優先順位、導線および開示境界だけを導く。
 

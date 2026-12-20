@@ -4,6 +4,7 @@
  * @packageDocumentation
  * @trace ARCH-000008
  */
+import { validIaCoverageLinks } from "./parse.ts";
 import type { ArtifactModel, DocumentIssue } from "../artifact/types.ts";
 import type {
   QualityChecklistRequest,
@@ -242,6 +243,7 @@ export function inspectQualityAnalysis(
     data.flatMap((d) => [...d.analysisObligationKeys]),
   );
   if (
+    !validIaCoverageLinks(mappingRows) ||
     (hasCoverageSections &&
       (canonicalIds.size !== mappedIds.size ||
         [...canonicalIds].some((id) => !mappedIds.has(id)))) ||

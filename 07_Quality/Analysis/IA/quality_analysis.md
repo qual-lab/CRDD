@@ -1,7 +1,5 @@
 # IA工程のQuality分析
 
-最終更新日: 2026-12-15
-
 成果物種別: Quality分析（IA観点）
 分析Origin: `IA`
 状態: Canonical
@@ -9,128 +7,648 @@
 
 ## 1. 目的
 
-IA工程が定義した成立条件を全件処置し、成功の意味、失敗またはRisk、検証義務および統合候補を、後から推測せずQuality Integrationへ渡す。
+[情報設計の台帳](../../../03_IA/01_Information_Architecture.md)に登録した562型を対象に、移行承認を待たずに検証義務を抽出する。型の採用、試験の設計、実行結果の確定は別の判断である。[旧20型の分析](quality_analysis.fixed.md)は番号の再利用前の履歴であり、同じ番号でも今回の根拠には使わない。
 
 ## 2. 全件Coverage Index
 
-この表はCanonical IDの処置漏れを防ぐ索引であり、意味分析の正本ではない。Source固有の成立条件、失敗、RiskおよびLocal Itemとの関係は第3章で示す。
+[検証設計の手順](../../03_Verification_Design.md#ia-verification)に沿って通常例と第3列の反例を比較する。判定の単位はリンク先の情報型。各行の第2列を関係者が事実に基づいて説明できるかを受入試験（UAT）で確かめる。結合試験（IT）では正本間の対応、システム試験（ST）では利用者が接する結果も別々に確認する。規則型では、条件を読み分けられることと、その規則を実際に守ったことを区別する。
 
-| Source ID | 成功の意味 | 検証義務 | 統合先の検証目標 | 試験段階 | 試験種別 | 処置状態 |
+各行で反例の前後の違いを確かめられない場合は、欠けた証拠と該当項目を記録し、その判断だけを未評価にする。第3章に番号範囲別のリスクと観測上の注意を示す。候補は照合を始める先で、名称のみの場合は新しい検証目標の案。OPENは検証項目への割当てが未確定であることを表す。
+
+| Source ID | 成功の意味 | 検証義務（試す境界・反例） | 統合先の検証目標 | 試験段階 | 試験種別 | 処置状態 |
 |---|---|---|---|---|---|---|
-| [IA-000001](../../../03_IA/Definitions/IA-000001/ia_definition.md) | 検査対象・条件・指摘 | 「検査対象・条件・指摘」に必要な対象・状態・関係・導線を識別し追跡できることを確認する | [Repositoryと契約移行](../../Definitions/QA-000001/quality_definition.md) | UT | Contract／Traceability | Mapped |
-| [IA-000002](../../../03_IA/Definitions/IA-000002/ia_definition.md) | 目的・節目・Task・受入・判断 | 「目的・節目・Task・受入・判断」に必要な対象・状態・関係・導線を識別し追跡できることを確認する | [Orchestrator lifecycle](../../Definitions/QA-000003/quality_definition.md) | ST／UAT | Lifecycle／Fault | Mapped |
-| [IA-000003](../../../03_IA/Definitions/IA-000003/ia_definition.md) | 実行・失敗・外部作用・回復 | 「実行・失敗・外部作用・回復」に必要な対象・状態・関係・導線を識別し追跡できることを確認する | [Orchestrator lifecycle](../../Definitions/QA-000003/quality_definition.md)<br>[外部Runtime境界](../../Definitions/QA-000006/quality_definition.md) | IT／ST | Lifecycle／Fault／External Boundary | Mapped |
-| [IA-000004](../../../03_IA/Definitions/IA-000004/ia_definition.md) | 実行事実・観測・評価 | 「実行事実・観測・評価」に必要な対象・状態・関係・導線を識別し追跡できることを確認する | [投影と出所](../../Definitions/QA-000004/quality_definition.md) | IT／UAT | Information／State | Mapped |
-| [IA-000006](../../../03_IA/Definitions/IA-000006/ia_definition.md) | Project・Repository・Binding・読取り投影（Projection） | 「Project・Repository・Binding・読取り投影（Projection）」に必要な対象・状態・関係・導線を識別し追跡できることを確認する | [投影と出所](../../Definitions/QA-000004/quality_definition.md)<br>[RepositoryとFederation](../../Definitions/QA-000007/quality_definition.md) | IT／ST／UAT | Information／State／Identity／Security | Mapped |
-| [IA-000007](../../../03_IA/Definitions/IA-000007/ia_definition.md) | 手元の情報源と横断情報源 | 「手元の情報源と横断情報源」に必要な対象・状態・関係・導線を識別し追跡できることを確認する | [RepositoryとFederation](../../Definitions/QA-000007/quality_definition.md) | IT／ST | Identity／Security | Mapped |
-| [IA-000008](../../../03_IA/Definitions/IA-000008/ia_definition.md) | 公開受付・通信方式・結果 | 「公開受付・通信方式・結果」に必要な対象・状態・関係・導線を識別し追跡できることを確認する | [外部送信とTransport](../../Definitions/QA-000009/quality_definition.md) | IT／ST／UAT | Transport／Security | Mapped |
-| [IA-000009](../../../03_IA/Definitions/IA-000009/ia_definition.md) | ユーザー・Role権限・接続資格・Repository範囲・Access Recovery | 初回と既存管理者の回復、外部主体と既存利用者、登録・許可範囲・内容権限と管理能力を別々に識別できることを確かめる。回復前後の本人・保持情報・失効状態と、拒否・確認不能・部分可視を保持する。 | [RepositoryとFederation](../../Definitions/QA-000007/quality_definition.md) | IT／ST／UAT | Identity／Security | Mapped — Not Run |
-| [IA-000010](../../../03_IA/Definitions/IA-000010/ia_definition.md) | Meeting・Topic・候補・採否 | 「Meeting・Topic・候補・採否」に必要な対象・状態・関係・導線を識別し追跡できることを確認する | [候補の昇格](../../Definitions/QA-000005/quality_definition.md) | IT | Workflow／Authority | Mapped |
-| [IA-000011](../../../03_IA/Definitions/IA-000011/ia_definition.md) | Tool能力・利用可否・配布根拠 | 「Tool能力・利用可否・配布根拠」に必要な対象・状態・関係・導線を識別し追跡できることを確認する | [Repositoryと契約移行](../../Definitions/QA-000001/quality_definition.md) | IT | Contract／Traceability | Mapped |
-| [IA-000012](../../../03_IA/Definitions/IA-000012/ia_definition.md) | 実行時データ・保持・清掃 | 「実行時データ・保持・清掃」に必要な対象・状態・関係・導線を識別し追跡できることを確認する | [Runtime Data lifecycle](../../Definitions/QA-000008/quality_definition.md) | IT／ST | State／Recovery | Mapped |
-| [IA-000013](../../../03_IA/Definitions/IA-000013/ia_definition.md) | AIモデル構成・選択・再選定 | 「AIモデル構成・選択・再選定」に必要な対象・状態・関係・導線を識別し追跡できることを確認する | [外部Runtime境界](../../Definitions/QA-000006/quality_definition.md) | IT／ST | External Boundary／Fault | Mapped |
-| [IA-000014](../../../03_IA/Definitions/IA-000014/ia_definition.md) | 受け渡す情報・Task・結果・帰還 | 「受け渡す情報・Task・結果・帰還」に必要な対象・状態・関係・導線を識別し追跡できることを確認する | [外部送信とTransport](../../Definitions/QA-000009/quality_definition.md) | IT／ST／UAT | Transport／Security | Mapped |
-| [IA-000016](../../../03_IA/Definitions/IA-000016/ia_definition.md) | 変更・指摘・是正・試験・品質 | 「変更・指摘・是正・試験・品質」に必要な対象・状態・関係・導線を識別し追跡できることを確認する | [変更と品質状態](../../Definitions/QA-000002/quality_definition.md) | IT／ST／UAT | Governance／Traceability | Mapped |
-| [IA-000017](../../../03_IA/Definitions/IA-000017/ia_definition.md) | 外部送信先・目的・分類・許可・候補 | 「外部送信先・目的・分類・許可・候補」に必要な対象・状態・関係・導線を識別し追跡できることを確認する | [候補の昇格](../../Definitions/QA-000005/quality_definition.md)<br>[外部送信とTransport](../../Definitions/QA-000009/quality_definition.md) | IT／ST／UAT | Workflow／Authority／Transport／Security | Mapped |
-| [IA-000018](../../../03_IA/Definitions/IA-000018/ia_definition.md) | 物語・構造・図・引き渡す意図 | 物語、構造、図、凡例、根拠、引き渡す意図を別対象として識別し、概要から根拠と次工程へ辿れる | [成果物の理解と工程引継ぎ](../../Definitions/QA-000013/quality_definition.md) | IT／ST | Information／Handoff | Mapped |
-| [IA-000020](../../../03_IA/Definitions/IA-000020/ia_definition.md) | 実行基盤の故障箇所と利用可能範囲 | 「実行基盤の故障箇所と利用可能範囲」に必要な対象・状態・関係・導線を識別し追跡できることを確認する | [外部Runtime境界](../../Definitions/QA-000006/quality_definition.md) | IT | External Boundary／Fault | Mapped |
-| [IA-000021](../../../03_IA/Definitions/IA-000021/ia_definition.md) | 過去の判断と現在有効な意図 | 「過去の判断と現在有効な意図」に必要な対象・状態・関係・導線を識別し追跡できることを確認する | [変更と品質状態](../../Definitions/QA-000002/quality_definition.md)<br>[投影と出所](../../Definitions/QA-000004/quality_definition.md) | IT／ST／UAT | Governance／Traceability／Information／State | Mapped |
-| [IA-000022](../../../03_IA/Definitions/IA-000022/ia_definition.md) | 実行記録の作成・公開状態 | 実行、情報源、観測、記録試行、公開結果と回復先を区別し、結果不明を未記録へ畳まず追跡できることを確認する | [実行記録の公開と再利用](../../Definitions/QA-000012/quality_definition.md) | IT／ST | Persistence／State／Recovery | Mapped |
-| [IA-000023](../../../03_IA/Definitions/IA-000023/ia_definition.md) | 標準Project Context | 五つの観点、現在事実、共有分析、期限状態、不完全性およびOwner Relationを固定Markdownから同じ意味で再構成できることを確認する | [投影と出所](../../Definitions/QA-000004/quality_definition.md)<br>[RepositoryとFederation](../../Definitions/QA-000007/quality_definition.md)<br>[成果物の理解と工程引継ぎ](../../Definitions/QA-000013/quality_definition.md) | IT／ST／UAT | Information／State／Identity／Security／Handoff | Mapped |
+| [IA-000001](../../../03_IA/Definitions/IA-000001/ia_definition.md) | 成果物：管理元と現在版は同一。別の成果物として数えない | 掲載先を二つに増やす | QA-000001 候補 | UAT・IT | 識別・版の照合 | OPEN |
+| [IA-000002](../../../03_IA/Definitions/IA-000002/ia_definition.md) | 成果物の版：当時の差分と根拠版を示し、新版の確認には使わない | 改訂後に旧版の確認記録を開く | QA-000001 候補 | UAT・IT | 識別・版の照合 | OPEN |
+| [IA-000003](../../../03_IA/Definitions/IA-000003/ia_definition.md) | 実装と設定を再現するための情報：実装と設定から使った改訂だけを再現できる | 同じARCH番号に改訂が二つある | QA-000001 候補 | UAT・IT | 識別・版の照合 | OPEN |
+| [IA-000004](../../../03_IA/Definitions/IA-000004/ia_definition.md) | 安定コンテキストID：改題では番号を保ち、分割先を一つに決めつけない | 改題後に分割元を照会する | QA-000001 候補 | UAT・IT | 識別・版の照合 | OPEN |
+| [IA-000005](../../../03_IA/Definitions/IA-000005/ia_definition.md) | 工程固有の識別子：種類と発行工程で別の定義へ戻れる | 同番号のLIFとMAPを他工程で読む | QA-000001 候補 | UAT・IT | 識別・版の照合 | OPEN |
+| [IA-000006](../../../03_IA/Definitions/IA-000006/ia_definition.md) | ローカルキー（ローカルID）：親を指定した項目だけを取り出せる | 同じK001を二つの親に置く | QA-000001 候補 | UAT・IT | 識別・版の照合 | OPEN |
+| [IA-000007](../../../03_IA/Definitions/IA-000007/ia_definition.md) | 成果物への参照：利用目的と参照可能な範囲を分け、非公開部分を渡さない | 非公開箇所を含む版を引用する | QA-000001 候補 | UAT・IT | 識別・版の照合 | OPEN |
+| [IA-000008](../../../03_IA/Definitions/IA-000008/ia_definition.md) | 参照する成果物と箇所：所在だけでなく成果物と項目の組が一致する | 同名の章を別成果物にも作る | QA-000001 候補 | UAT・IT | 識別・版の照合 | OPEN |
+| [IA-000009](../../../03_IA/Definitions/IA-000009/ia_definition.md) | どの改訂版を参照するか：現行指定だけが新版に移り、固定指定は追従しない | 固定参照の後に改訂する | QA-000001 候補 | UAT・IT | 識別・版の照合 | OPEN |
+| [IA-000010](../../../03_IA/Definitions/IA-000010/ia_definition.md) | 用語：分野と概念から定義を選び、対象外を区別できる | 別分野で同じ別名を使う | QA-000013 候補 | UAT・IT | 引き渡し | OPEN |
+| [IA-000011](../../../03_IA/Definitions/IA-000011/ia_definition.md) | 案内と参照先：各自の最初の行動と判断を求める相手を説明できる | 前提の違う二人が同じ案内を読む | QA-000013 候補 | UAT・IT | 引き渡し | OPEN |
+| [IA-000012](../../../03_IA/Definitions/IA-000012/ia_definition.md) | 工程の成果物一覧：定義の有無と渡せる範囲を一覧から見分けられる | 分析を一件保留する | QA-000013 候補 | UAT・IT | 引き渡し | OPEN |
+| [IA-000013](../../../03_IA/Definitions/IA-000013/ia_definition.md) | 成果物の案内：同じ成果物を指し、読める内容が別物に変わらない | 掲載した成果物の題名を変える | QA-000013 候補 | UAT・IT | 引き渡し | OPEN |
+| [IA-000014](../../../03_IA/Definitions/IA-000014/ia_definition.md) | 次の工程への引き渡し記録：採用済みでも別版・除外範囲・SPECには承認を広げない | 一部だけUIに移行を認める | QA-000013 候補 | UAT・IT | 引き渡し | OPEN |
+| [IA-000015](../../../03_IA/Definitions/IA-000015/ia_definition.md) | 他工程への引き渡し条件：守る条件と委ねた判断を目的別に取り出せる | 同じ情報を設計と品質分析に渡す | QA-000013 候補 | UAT・IT | 引き渡し | OPEN |
+| [IA-000016](../../../03_IA/Definitions/IA-000016/ia_definition.md) | 探索記録：事実と反証された原因仮説を区別できる | 回避策で困りごとが消える例を加える | 探索と要求の整合 候補 | UAT・IT | 根拠の追跡 | OPEN |
+| [IA-000017](../../../03_IA/Definitions/IA-000017/ia_definition.md) | 問題認識の確認：再提示後の一致点と未回答部分を分けられる | 本人が最初の解釈を訂正する | 探索と要求の整合 候補 | UAT・IT | 根拠の追跡 | OPEN |
+| [IA-000018](../../../03_IA/Definitions/IA-000018/ia_definition.md) | 解決方針の候補：見送り理由を残し、採用した案だけが要求の根拠になる | 二案の片方を見送る | 探索と要求の整合 候補 | UAT・IT | 根拠の追跡 | OPEN |
+| [IA-000019](../../../03_IA/Definitions/IA-000019/ia_definition.md) | ドメイン理解：人が同じでも活動の境界と役割を区別できる | 二領域で担当者を兼ねる | 探索と要求の整合 候補 | UAT・IT | 根拠の追跡 | OPEN |
+| [IA-000020](../../../03_IA/Definitions/IA-000020/ia_definition.md) | 現在の活動：誰が何を契機に扱い、どこまで渡したか分かる | 担当の交替前後を追う | 探索と要求の整合 候補 | UAT・IT | 根拠の追跡 | OPEN |
+| [IA-000021](../../../03_IA/Definitions/IA-000021/ia_definition.md) | 業務理解の根拠：出所に戻り、確認できた事実だけを説明できる | 観察例が仮説に反する | 探索と要求の整合 候補 | UAT・IT | 根拠の追跡 | OPEN |
+| [IA-000022](../../../03_IA/Definitions/IA-000022/ia_definition.md) | 立場と業務ロールの対応：観察した担当範囲と仮説を混ぜない | 兼務を想定したが実際は分担していた | 探索と要求の整合 候補 | UAT・IT | 根拠の追跡 | OPEN |
+| [IA-000023](../../../03_IA/Definitions/IA-000023/ia_definition.md) | 業務上の受け渡し：内容と受け手が入れ替わらない | 受け手ごとに渡す内容を替える | 探索と要求の整合 候補 | UAT・IT | 根拠の追跡 | OPEN |
+| [IA-000024](../../../03_IA/Definitions/IA-000024/ia_definition.md) | 立場・職種：所属ごとの責任範囲を判別できる | 同じ職種名を別組織で使う | 探索と要求の整合 候補 | UAT・IT | 根拠の追跡 | OPEN |
+| [IA-000025](../../../03_IA/Definitions/IA-000025/ia_definition.md) | 業務ロール：必要な判断と渡す成果は業務の役割に従う | 職種を変えず業務を交替する | 探索と要求の整合 候補 | UAT・IT | 根拠の追跡 | OPEN |
+| [IA-000026](../../../03_IA/Definitions/IA-000026/ia_definition.md) | 業務概念：どちらに当てはまらないかを意味から説明できる | 似た二概念の具体例を入れ替える | 探索と要求の整合 候補 | UAT・IT | 根拠の追跡 | OPEN |
+| [IA-000027](../../../03_IA/Definitions/IA-000027/ia_definition.md) | 業務概念の結び付き：逆向きにも同じ件数を許してしまわない | 片方向だけ複数の相手を許す | 探索と要求の整合 候補 | UAT・IT | 根拠の追跡 | OPEN |
+| [IA-000028](../../../03_IA/Definitions/IA-000028/ia_definition.md) | 要求：主な契機と他の探索、対象外と見直し条件を追える | 複数の探索を一つの要求にまとめる | 探索と要求の整合 候補 | UAT・IT | 根拠の追跡 | OPEN |
+| [IA-000029](../../../03_IA/Definitions/IA-000029/ia_definition.md) | 要求条件：条件の種類と内容が元の要求にだけ結び付く | 異なる要求で同じ条件キーを使う | 探索と要求の整合 候補 | UAT・IT | 根拠の追跡 | OPEN |
+| [IA-000030](../../../03_IA/Definitions/IA-000030/ia_definition.md) | 探索台帳：対象案件の探索だけを重複なく拾える | 別案件の同名探索を加える | 探索と要求の整合 候補 | UAT・IT | 根拠の追跡 | OPEN |
+| [IA-000031](../../../03_IA/Definitions/IA-000031/ia_definition.md) | 要求台帳：同じ要求から現在の名称と状態を読める | 要求を改題し状態を変える | 探索と要求の整合 候補 | UAT・IT | 根拠の追跡 | OPEN |
+| [IA-000032](../../../03_IA/Definitions/IA-000032/ia_definition.md) | 将来検討する候補：今回の対象には混ぜず再検討する理由と宛先が分かる | 検討を先送りした候補の前提が変わる | 探索と要求の整合 候補 | UAT・IT | 根拠の追跡 | OPEN |
+| [IA-000033](../../../03_IA/Definitions/IA-000033/ia_definition.md) | 目指す利用体験：人の判断として残す仕事まで移管されない | 支援の範囲を広げる | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000034](../../../03_IA/Definitions/IA-000034/ia_definition.md) | 利用者像：異なる支援の理由が分かり、普段の手段を必須としない | 同職種で経験と環境だけ変える | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000035](../../../03_IA/Definitions/IA-000035/ia_definition.md) | 利用場面：場面別の前提と失敗後の戻り先が分かる | 同じ成果を別の契機から求める | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000036](../../../03_IA/Definitions/IA-000036/ia_definition.md) | 利用チャネル：一方の必須条件をもう一方に強制しない | 一つの経路を二場面で使う | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000037](../../../03_IA/Definitions/IA-000037/ia_definition.md) | 利用手段の必要性：操作の必須範囲と手段が未決の範囲を区別できる | 閲覧だけ別の経路で代替する | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000038](../../../03_IA/Definitions/IA-000038/ia_definition.md) | 接点：どこで何をし、何が戻るか分かる | 依頼と結果の受領を別の場所で行う | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000039](../../../03_IA/Definitions/IA-000039/ia_definition.md) | 接点での行為：許された対象と拒否する操作を区別できる | 同じ接点で利用者の役割だけを替える | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000040](../../../03_IA/Definitions/IA-000040/ia_definition.md) | 接点間の引き継ぎと結果確認：同じ依頼へ戻り、不足する結果が分かる | 受付後に別の接点で再開する | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000041](../../../03_IA/Definitions/IA-000041/ia_definition.md) | UX分析：選んだ成果にも非該当にも紛れず、判断理由を追える | 要求条件の一つを保留する | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000042](../../../03_IA/Definitions/IA-000042/ia_definition.md) | 体験候補：転記と復帰の負担を場面ごとに比較できる | 同じ成果を二つの手段で比べる | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000043](../../../03_IA/Definitions/IA-000043/ia_definition.md) | 要求条件と利用者が得る成果の対応：両方から条件へ戻れ、分けた理由が分かる | 一条件から二つの成果に分ける | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000044](../../../03_IA/Definitions/IA-000044/ia_definition.md) | 場面ごとの分析：必要な情報と避けたい失敗を役割ごとに示せる | 同じ場面で判断者だけを替える | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000045](../../../03_IA/Definitions/IA-000045/ia_definition.md) | 要求で後の工程に委ねた問いの検討：回答と下流で判断する範囲が重ならない | 問いの一部だけUXで決める | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000046](../../../03_IA/Definitions/IA-000046/ia_definition.md) | 未解決事項：該当する問いの判断者と見直し先が分かる | 判断材料が後から届く | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000047](../../../03_IA/Definitions/IA-000047/ia_definition.md) | UC定義：成立条件に照らして失敗と説明できる | 操作できても目的を達成できない | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000048](../../../03_IA/Definitions/IA-000048/ia_definition.md) | 体験の分岐：条件がそろった分岐に進めると誤認しない | 判断材料が不足する | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000049](../../../03_IA/Definitions/IA-000049/ia_definition.md) | 失敗からの回復：残る影響と続けられる作業を分けられる | 一部だけ回復できる | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000050](../../../03_IA/Definitions/IA-000050/ia_definition.md) | UC台帳とUX台帳：成果と一連の体験を別々にたどれる | 同じ番号のUCとUXを掲載する | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000051](../../../03_IA/Definitions/IA-000051/ia_definition.md) | 体験マップ：接点が変わっても共通品質と目的が分かる | 一つの流れから別の流れへ移る | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000052](../../../03_IA/Definitions/IA-000052/ia_definition.md) | 利用の流れ：同じ終了条件に到達し、前段の実施を仮定しない | 途中の段階から始める | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000053](../../../03_IA/Definitions/IA-000053/ia_definition.md) | 利用場面と開始段階の対応：場面ごとの入口が欠けない | 同じ段階に二つの場面から入る | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000054](../../../03_IA/Definitions/IA-000054/ia_definition.md) | 利用の流れを構成する一段階：既存の段階キーを保ち、待機だけの段階に新しい成果を求めない | 待機の段階を追加する | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000055](../../../03_IA/Definitions/IA-000055/ia_definition.md) | 段階からの分岐と接続：引き継いだ対象を保ち、終了と合流を区別できる | 別の流れを経て復帰する | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000056](../../../03_IA/Definitions/IA-000056/ia_definition.md) | 体験品質：対象の成果を損なう例と守る品質が分かる | 便利さと確実性が競合する | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000057](../../../03_IA/Definitions/IA-000057/ia_definition.md) | 品質の優先判断：失うものと選んだ理由を対にして説明できる | 一方の品質を優先する | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000058](../../../03_IA/Definitions/IA-000058/ia_definition.md) | 提供する支援：サービスの限界と人に残る判断、元の仕事が分かる | 支援に必要な情報がない | QA-000013 候補 | UAT | 利用場面の比較 | OPEN |
+| [IA-000059](../../../03_IA/Definitions/IA-000059/ia_definition.md) | UC別IA分析：欠けたときの誤認から各反映先までたどれる | 一つの成果で二つの情報が必要になる | QA-000013 候補 | UAT・IT | 参照の解決 | OPEN |
+| [IA-000060](../../../03_IA/Definitions/IA-000060/ia_definition.md) | 成果に必要な情報：一件の単位と責任、知ってよい範囲を別々に説明できる | 同じ人が記録と閲覧を担う | QA-000013 候補 | UAT・IT | 参照の解決 | OPEN |
+| [IA-000061](../../../03_IA/Definitions/IA-000061/ia_definition.md) | 分析から設計への反映：状態軸、関連性、マップの問いを別々に追える | 分析結果に状態と関連性の両方がある | QA-000013 候補 | UAT・IT | 参照の解決 | OPEN |
+| [IA-000062](../../../03_IA/Definitions/IA-000062/ia_definition.md) | 情報項目の指定：親の型とキーの組が違えば同じ項目にならない | 別型の同番号の項目を指定する | QA-000013 候補 | UAT・IT | 参照の解決 | OPEN |
+| [IA-000063](../../../03_IA/Definitions/IA-000063/ia_definition.md) | UX別IA分析：段階ごとの引き継ぎと復帰条件が消えない | 複数段階が同じUCを使う | QA-000013 候補 | UAT・IT | 参照の解決 | OPEN |
+| [IA-000064](../../../03_IA/Definitions/IA-000064/ia_definition.md) | 各段階で使う情報：既存情報とその場で初めて生まれる情報を区別できる | 前段を飛ばして開始する | QA-000013 候補 | UAT・IT | 参照の解決 | OPEN |
+| [IA-000065](../../../03_IA/Definitions/IA-000065/ia_definition.md) | 利用場面ごとに開始時に確かめる情報：省略した段階で確認していた前提が抜けない | 入口だけを変更する | QA-000013 候補 | UAT・IT | 参照の解決 | OPEN |
+| [IA-000066](../../../03_IA/Definitions/IA-000066/ia_definition.md) | 段階間の引き継ぎ：対象版を保ちつつ、見えない根拠を再確認済みにしない | 受け手の権限を狭める | QA-000013 候補 | UAT・IT | 参照の解決 | OPEN |
+| [IA-000067](../../../03_IA/Definitions/IA-000067/ia_definition.md) | 分岐・復帰時の情報：保持できる判断と再確認が要る判断を区別できる | 復帰前に版を更新する | QA-000013 候補 | UAT・IT | 参照の解決 | OPEN |
+| [IA-000068](../../../03_IA/Definitions/IA-000068/ia_definition.md) | 情報型の定義：一件の意味は同じで、利用段階ごとの根拠を追える | 同じ型を複数の体験から使う | QA-000013 候補 | UAT・IT | 参照の解決 | OPEN |
+| [IA-000069](../../../03_IA/Definitions/IA-000069/ia_definition.md) | 情報型の構成項目：自分の構成項目と他所の定義を区別できる | 同じ相手を包含と参照で使う | QA-000013 候補 | UAT・IT | 参照の解決 | OPEN |
+| [IA-000070](../../../03_IA/Definitions/IA-000070/ia_definition.md) | 状態の指定：キーを替えると別の判定条件が読める | 同一LIFに二つの軸を置く | QA-000013 候補 | UAT・IT | 参照の解決 | OPEN |
+| [IA-000071](../../../03_IA/Definitions/IA-000071/ia_definition.md) | 情報型の制約：片方だけで判定せず、型全体の制約と区別する | 二項目を組にして制約を設ける | QA-000013 候補 | UAT・IT | 参照の解決 | OPEN |
+| [IA-000072](../../../03_IA/Definitions/IA-000072/ia_definition.md) | 情報同士の関係：起点と終点の件数を逆に読まず、切れた影響が分かる | 関係を逆向きにたどる | QA-000013 候補 | UAT・IT | 参照の解決 | OPEN |
+| [IA-000073](../../../03_IA/Definitions/IA-000073/ia_definition.md) | 利用時に必要な情報の関連性：当該案件の宿題だけを照合し、非開示分の存在を漏らさない | 同じ題名の会議を別案件に作る | QA-000013 候補 | UAT・IT | 参照の解決 | OPEN |
+| [IA-000074](../../../03_IA/Definitions/IA-000074/ia_definition.md) | 情報マップ：構造上の参照と利用目的の線を別々に説明できる | 一つの地図で複数の問いを扱う | QA-000013 候補 | UAT・IT | 参照の解決 | OPEN |
+| [IA-000075](../../../03_IA/Definitions/IA-000075/ia_definition.md) | 状態定義：他の軸は独立に判定し、両立しない組合せを指摘できる | 一つの状態軸だけを更新する | QA-000013 候補 | UAT・IT | 参照の解決 | OPEN |
+| [IA-000076](../../../03_IA/Definitions/IA-000076/ia_definition.md) | 状態の意味：初期条件と判定条件を対象ごとに読める | 同名の状態を別の軸に置く | QA-000013 候補 | UAT・IT | 参照の解決 | OPEN |
+| [IA-000077](../../../03_IA/Definitions/IA-000077/ia_definition.md) | 状態の遷移：遷移の可否と元に戻る条件が分かる | 同じ出来事で前提を変える | QA-000013 候補 | UAT・IT | 参照の解決 | OPEN |
+| [IA-000078](../../../03_IA/Definitions/IA-000078/ia_definition.md) | IA台帳：採否は対象案件の一つの台帳項目に戻る | 一つの定義を複数の一覧で参照する | QA-000013 候補 | UAT・IT | 参照の解決 | OPEN |
+| [IA-000079](../../../03_IA/Definitions/IA-000079/ia_definition.md) | 個別定義の台帳項目：UIへの承認を別定義やSPECに広げない | 同番号のIAとLIFの一方だけを採用し、移行先が空であることを確かめた後、その定義だけUIへの移行を承認する | QA-000013 候補 | UAT・IT | 参照の解決 | OPEN |
+| [IA-000080](../../../03_IA/Definitions/IA-000080/ia_definition.md) | 操作と表現の定義：配置の根拠を追え、図の線を操作の許可にしない | 情報マップから接点の切替を検討する | QA-000013 候補 | UAT・IT | 工程間の照合 | OPEN |
+| [IA-000081](../../../03_IA/Definitions/IA-000081/ia_definition.md) | 接点別の表現：表現が変わっても選択肢と比較対象を見分けられる | 同じ判断を異なる接点で行う | QA-000013 候補 | UAT・IT | 工程間の照合 | OPEN |
+| [IA-000082](../../../03_IA/Definitions/IA-000082/ia_definition.md) | 見本の比較：選んだ版を特定でき、操作まで確認した扱いにしない | 見本の外観だけを比較する | QA-000013 候補 | UAT・IT | 工程間の照合 | OPEN |
+| [IA-000083](../../../03_IA/Definitions/IA-000083/ia_definition.md) | 操作と結果の伝達：操作結果と回復先を元の画面で識別できる | 同じ部品を別の画面で使う | QA-000013 候補 | UAT・IT | 工程間の照合 | OPEN |
+| [IA-000084](../../../03_IA/Definitions/IA-000084/ia_definition.md) | 操作と振る舞いの対応：表示状態と振る舞いの結果の食い違いを指摘できる | 同じ操作を一方の接点で拒否する | QA-000013 候補 | UAT・IT | 工程間の照合 | OPEN |
+| [IA-000085](../../../03_IA/Definitions/IA-000085/ia_definition.md) | 振る舞いの定義：各段階で特定に要る情報と振る舞いの根拠が分かる | 同一UCを二段階で使う | QA-000013 候補 | UAT・IT | 工程間の照合 | OPEN |
+| [IA-000086](../../../03_IA/Definitions/IA-000086/ia_definition.md) | 個別の振る舞い：拒否とは異なる影響と回復条件を読める | 作用だけが成立し結果を返せない | QA-000013 候補 | UAT・IT | 工程間の照合 | OPEN |
+| [IA-000087](../../../03_IA/Definitions/IA-000087/ia_definition.md) | 基本設計：両入力から選択理由と保証の境界へ戻れる | 同じ操作に仕様の異なる代替設計を置く | QA-000013 候補 | UAT・IT | 工程間の照合 | OPEN |
+| [IA-000088](../../../03_IA/Definitions/IA-000088/ia_definition.md) | 検証した実装と設定：未検証の組に旧結果を適用しない | 実装を変えず設定だけを替える | QA-000013 候補 | UAT・IT | 工程間の照合 | OPEN |
+| [IA-000089](../../../03_IA/Definitions/IA-000089/ia_definition.md) | 確認結果：別の回の判定との違いと調整結果を追える | 一観点だけ再確認する | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000090](../../../03_IA/Definitions/IA-000090/ia_definition.md) | 是正方針の調整：統合案への両者の回答と未決を分ける | 二監査が両立しない是正を求める | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000091](../../../03_IA/Definitions/IA-000091/ia_definition.md) | 観点別の評価：専門性と独立性を別に判定できる | 担当者自身が専門観点を評価する | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000092](../../../03_IA/Definitions/IA-000092/ia_definition.md) | 確認の前提：実施回ごとの条件と方法を復元できる | 同じ版で確認範囲を変える | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000093](../../../03_IA/Definitions/IA-000093/ia_definition.md) | 確認結果の判定：未確認範囲を合格に含めない | 一部を確認できないまま判定する | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000094](../../../03_IA/Definitions/IA-000094/ia_definition.md) | 指摘と再確認：変更禁止範囲への波及と再確認方法が分かる | 是正対象の隣も変更する | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000095](../../../03_IA/Definitions/IA-000095/ia_definition.md) | 準拠表明：当時の根拠と現在の失効理由を分ける | 表明後に適用基準が変わる | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000096](../../../03_IA/Definitions/IA-000096/ia_definition.md) | 品質保証の定義：どの検証設計がどの条件を保証するか追える | 一目標に二義務をまとめる | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000097](../../../03_IA/Definitions/IA-000097/ia_definition.md) | 検証義務：出所別の反例と判定基準を復元できる | 同じ結果でも段階ごとに制約が違う | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000098](../../../03_IA/Definitions/IA-000098/ia_definition.md) | 検証の設計：義務ごとの網羅条件を独立に読める | 一項目を二義務で共用する | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000099](../../../03_IA/Definitions/IA-000099/ia_definition.md) | 検証項目：実施許可と項目全体の合格条件を区別できる | 高負荷項目の一手順だけを実施する | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000100](../../../03_IA/Definitions/IA-000100/ia_definition.md) | 義務別の評価計画：評価できない義務と不足する根拠を特定できる | 必要な一項目が計画にない | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000101](../../../03_IA/Definitions/IA-000101/ia_definition.md) | 検証手順：期待値・観測方法・終了後条件を手順ごとに選べる | 同じ刺激を異なる初期状態で与える | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000102](../../../03_IA/Definitions/IA-000102/ia_definition.md) | 検証結果：実装版と判定基準の版を別々に特定できる | 同じ実装を別のQA定義版で評価する | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000103](../../../03_IA/Definitions/IA-000103/ia_definition.md) | 検証項目の観測：各回の観測事実と証跡を取り違えない | 同じ手順を環境を替えて再実施する | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000104](../../../03_IA/Definitions/IA-000104/ia_definition.md) | 検証の評価：項目の合格と義務の成立を混同しない | 一項目が成功し別の項目が未実施 | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000105](../../../03_IA/Definitions/IA-000105/ia_definition.md) | 検証項目の判定：期待との差と証拠が及ばない範囲が分かる | 観測が対象の一部だけを覆う | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000106](../../../03_IA/Definitions/IA-000106/ia_definition.md) | 検証義務の評価：旧規則による当時の評価と未検証範囲を保てる | 評価規則を改訂する | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000107](../../../03_IA/Definitions/IA-000107/ia_definition.md) | 現在の品質状態：過去の結果を残しつつ現在の成立を見直せる | 必要な根拠の一つが失効する | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000108](../../../03_IA/Definitions/IA-000108/ia_definition.md) | 品質の評価：分母と対象時点を復元し成功率だけで成立にしない | 確認済みの義務に未検証の義務を追加する | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000109](../../../03_IA/Definitions/IA-000109/ia_definition.md) | 根拠の有効性：差が影響する範囲だけ再評価の要否を説明できる | 根拠の版と評価対象の版に差がある | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000110](../../../03_IA/Definitions/IA-000110/ia_definition.md) | 検証義務ごとの進み具合：既に確認した範囲と再開条件が両方残る | 一部成立の後に検証を停止する | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000111](../../../03_IA/Definitions/IA-000111/ia_definition.md) | 品質指標の算出根拠：分子と分母、丸め方から同じ値を得る | 対象外と端数を含む割合を再計算する | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000112](../../../03_IA/Definitions/IA-000112/ia_definition.md) | 検証で確認した範囲：本番境界での作用まで証明したと扱わない | 接続手前までを模擬環境で確認する | QA-000002 候補 | UAT・IT | 評価範囲の反証 | OPEN |
+| [IA-000113](../../../03_IA/Definitions/IA-000113/ia_definition.md) | ロードマップ：対象製品の目標がどこまでか分かる | 構想の一部を別製品に移す | QA-000002 候補 | UAT・ST | 変更前後の比較 | OPEN |
+| [IA-000114](../../../03_IA/Definitions/IA-000114/ia_definition.md) | ロードマップ上の目標：提供確約と構想を取り違えない | 目安の時期だけが決まる | QA-000002 候補 | UAT・ST | 変更前後の比較 | OPEN |
+| [IA-000115](../../../03_IA/Definitions/IA-000115/ia_definition.md) | 計画：構成の変更と進捗の変化を分けられる | 計画の見通しだけを更新する | QA-000002 候補 | UAT・ST | 変更前後の比較 | OPEN |
+| [IA-000116](../../../03_IA/Definitions/IA-000116/ia_definition.md) | 計画の構成：旧版の範囲と新たな節目を比べられる | 計画を改訂し候補を一部採る | QA-000002 候補 | UAT・ST | 変更前後の比較 | OPEN |
+| [IA-000117](../../../03_IA/Definitions/IA-000117/ia_definition.md) | 目標達成の見通し：元の期限を保ち、残る工程を含む見通しを示せる | 実装後に移行判断が遅れる | QA-000002 候補 | UAT・ST | 変更前後の比較 | OPEN |
+| [IA-000118](../../../03_IA/Definitions/IA-000118/ia_definition.md) | 計画上の作業項目：担当が着手の前提を説明できる | 先行作業は済み判断だけが残る | QA-000002 候補 | UAT・ST | 変更前後の比較 | OPEN |
+| [IA-000119](../../../03_IA/Definitions/IA-000119/ia_definition.md) | プロジェクトの現在地：現況と未決の判断を混ぜない | 次の候補を一つ追加する | QA-000002 候補 | UAT・ST | 変更前後の比較 | OPEN |
+| [IA-000120](../../../03_IA/Definitions/IA-000120/ia_definition.md) | 案件の現況：確認した版と時点、不明な仕事を示せる | 最新の状況が一部取れない | QA-000002 候補 | UAT・ST | 変更前後の比較 | OPEN |
+| [IA-000121](../../../03_IA/Definitions/IA-000121/ia_definition.md) | 次の判断材料：残る依存と解除の判断材料をたどれる | 停止理由が一つ解消する | QA-000002 候補 | UAT・ST | 変更前後の比較 | OPEN |
+| [IA-000122](../../../03_IA/Definitions/IA-000122/ia_definition.md) | 案件間の比較：単位を揃え、時点差を業績差としない | 二案件で集計時点が異なる | QA-000002 候補 | UAT・ST | 変更前後の比較 | OPEN |
+| [IA-000123](../../../03_IA/Definitions/IA-000123/ia_definition.md) | 比較対象の案件：情報源の版と実際に観測できた範囲が分かる | 一案件だけ更新が反映されない | QA-000002 候補 | UAT・ST | 変更前後の比較 | OPEN |
+| [IA-000124](../../../03_IA/Definitions/IA-000124/ia_definition.md) | 作業手順：適用していた版の停止条件をたどれる | 作業中に手順の新版が出る | QA-000002 候補 | UAT・ST | 変更前後の比較 | OPEN |
+| [IA-000125](../../../03_IA/Definitions/IA-000125/ia_definition.md) | 手順の一段階：代替手順と後続へ渡せない情報が分かる | 一段階の確認が失敗する | QA-000002 候補 | UAT・ST | 変更前後の比較 | OPEN |
+| [IA-000126](../../../03_IA/Definitions/IA-000126/ia_definition.md) | 再利用する手法：適用できない理由と不足する情報を説明できる | 同じ手法を前提の異なる仕事で試す | QA-000002 候補 | UAT・ST | 変更前後の比較 | OPEN |
+| [IA-000127](../../../03_IA/Definitions/IA-000127/ia_definition.md) | 完了報告：報告の完了と結果の受入を区別できる | 報告は届いたが人が判断していない | QA-000002 候補 | UAT・ST | 変更前後の比較 | OPEN |
+| [IA-000128](../../../03_IA/Definitions/IA-000128/ia_definition.md) | 依頼した範囲と実際の結果の照合：当時の版で未実施の範囲を再現できる | 報告後に委任を拡大する | QA-000002 候補 | UAT・ST | 変更前後の比較 | OPEN |
+| [IA-000129](../../../03_IA/Definitions/IA-000129/ia_definition.md) | 完了時に残った課題：先に判断を要する点と後で扱える点が分かる | 残件の一部だけが続行を妨げる | QA-000002 候補 | UAT・ST | 変更前後の比較 | OPEN |
+| [IA-000130](../../../03_IA/Definitions/IA-000130/ia_definition.md) | 完了条件ごとの達成状況：結果が届かないだけで条件を未達と決めず、未確認と区別できる | 完了条件の一つだけ結果が届かない | QA-000002 候補 | UAT・ST | 変更前後の比較 | OPEN |
+| [IA-000131](../../../03_IA/Definitions/IA-000131/ia_definition.md) | 変更：反映版と確認版、未解決の影響をたどれる | 反映後に確認をやり直す | QA-000002 候補 | UAT・IT | 影響の追跡 | OPEN |
+| [IA-000132](../../../03_IA/Definitions/IA-000132/ia_definition.md) | 変更経路の選択と実績：当初計画との差と経路を選び直した理由が分かる | 途中で確認方法を変更する | QA-000002 候補 | UAT・IT | 影響の追跡 | OPEN |
+| [IA-000133](../../../03_IA/Definitions/IA-000133/ia_definition.md) | 変更対象：各基準版と実際の差分、維持条件の組が崩れない | 同じ変更で二箇所を直す | QA-000002 候補 | UAT・IT | 影響の追跡 | OPEN |
+| [IA-000134](../../../03_IA/Definitions/IA-000134/ia_definition.md) | 変更の反映先：箇所と反映版が入れ替わらない | 反映先ごとに改訂版を変える | QA-000002 候補 | UAT・IT | 影響の追跡 | OPEN |
+| [IA-000135](../../../03_IA/Definitions/IA-000135/ia_definition.md) | 影響分析：その範囲での復旧方法と必要な判断が分かる | 移行が必要な利用先を追加する | QA-000002 候補 | UAT・IT | 影響の追跡 | OPEN |
+| [IA-000136](../../../03_IA/Definitions/IA-000136/ia_definition.md) | 依存先と利用側への影響：一方だけで起きた影響を他方へ広げない | 同じ依存先を二者が使う | QA-000002 候補 | UAT・IT | 影響の追跡 | OPEN |
+| [IA-000137](../../../03_IA/Definitions/IA-000137/ia_definition.md) | 変更対象ごとの調査：影響なしと調査不能を区別できる | 調査できない変更元がある | QA-000002 候補 | UAT・IT | 影響の追跡 | OPEN |
+| [IA-000138](../../../03_IA/Definitions/IA-000138/ia_definition.md) | 発信内容：届けた主張とその根拠を媒体別に追える | 原稿の一部だけを公開する | 発信と外部報告の追跡 候補 | UAT・ST | 媒体別の照合 | OPEN |
+| [IA-000139](../../../03_IA/Definitions/IA-000139/ia_definition.md) | 発信前の探索判断：当時の条件から追加探索の要否を再検討できる | 同じ媒体でも発信目的が変わる | 発信と外部報告の追跡 候補 | UAT・ST | 媒体別の照合 | OPEN |
+| [IA-000140](../../../03_IA/Definitions/IA-000140/ia_definition.md) | 発信する主張とその根拠：主張の範囲が根拠の版や条件を越えていない | 限定した構成でのみ成功する | 発信と外部報告の追跡 候補 | UAT・ST | 媒体別の照合 | OPEN |
+| [IA-000141](../../../03_IA/Definitions/IA-000141/ia_definition.md) | 行動を促す場合の案内：代替先と利用者がやめる手段を区別できる | 受付を停止する | 発信と外部報告の追跡 候補 | UAT・ST | 媒体別の照合 | OPEN |
+| [IA-000142](../../../03_IA/Definitions/IA-000142/ia_definition.md) | 媒体ごとの公開：反応から掲載当時の版と訂正履歴に戻れる | 一媒体のみ訂正する | 発信と外部報告の追跡 候補 | UAT・ST | 媒体別の照合 | OPEN |
+| [IA-000143](../../../03_IA/Definitions/IA-000143/ia_definition.md) | 媒体ごとの主張と掲載内容の対応：載った主張の範囲と制限を原稿と比較できる | 一方の媒体で主張を省く | 発信と外部報告の追跡 候補 | UAT・ST | 媒体別の照合 | OPEN |
+| [IA-000144](../../../03_IA/Definitions/IA-000144/ia_definition.md) | 利用条件の案内：適用文書の版、表示義務と相談先を選べる | 同じ名称を別の目的に使う | 発信と外部報告の追跡 候補 | UAT・ST | 媒体別の照合 | OPEN |
+| [IA-010001](../../../03_IA/Definitions/IA-010001/ia_definition.md) | 基本理念：検証の責務と決定権限を別に説明できる | AIに選択を任せる | QA-000005 候補 | UAT | 決定権限 | OPEN |
+| [IA-010002](../../../03_IA/Definitions/IA-010002/ia_definition.md) | 人間とAIの関係：記録で分かる意図と同意の有無を混同しない | 本人から返答がない | QA-000005 候補 | UAT | 決定権限 | OPEN |
+| [IA-010003](../../../03_IA/Definitions/IA-010003/ia_definition.md) | 決定権限：判断段階ごとの責任者をたどれる | 起案者と承認者が異なる | QA-000005 候補 | UAT | 決定権限 | OPEN |
+| [IA-010004](../../../03_IA/Definitions/IA-010004/ia_definition.md) | 信頼と検証：推測と確定事項を分けて照合できる | 二つの根拠が食い違う | QA-000005 候補 | UAT | 決定権限 | OPEN |
+| [IA-010005](../../../03_IA/Definitions/IA-010005/ia_definition.md) | 行動原則：自律的に続けられる範囲と報告先が分かる | 再委任後に状況が変わる | QA-000005 候補 | UAT | 決定権限 | OPEN |
+| [IA-010006](../../../03_IA/Definitions/IA-010006/ia_definition.md) | 委任の基準：操作と外部送信の許可を別に読める | 調査のみを任せる | QA-000005 候補 | UAT | 決定権限 | OPEN |
+| [IA-010007](../../../03_IA/Definitions/IA-010007/ia_definition.md) | 再委任の基準：元の許可との差が分かる | 再委任先が追加操作を求める | QA-000005 候補 | UAT | 決定権限 | OPEN |
+| [IA-010008](../../../03_IA/Definitions/IA-010008/ia_definition.md) | 作業継続の基準：止める操作と独立して続けられる作業を分ける | 一作業の前提が失われる | QA-000005 候補 | UAT | 決定権限 | OPEN |
+| [IA-010009](../../../03_IA/Definitions/IA-010009/ia_definition.md) | 自己点検と報告の基準：自己点検で不足と報告範囲を示せる | 一つの受入条件が未達になる | QA-000005 候補 | UAT | 決定権限 | OPEN |
+| [IA-010010](../../../03_IA/Definitions/IA-010010/ia_definition.md) | 中断後の確認基準：既存の作用と残存物を確認できる | 変更後に取消しを受ける | QA-000005 候補 | UAT | 決定権限 | OPEN |
+| [IA-010011](../../../03_IA/Definitions/IA-010011/ia_definition.md) | 引き継ぎの基準：残る判断だけを根拠付きで示せる | 回答済みの問いを含めて引き継ぐ | QA-000005 候補 | UAT | 決定権限 | OPEN |
+| [IA-010012](../../../03_IA/Definitions/IA-010012/ia_definition.md) | 提案前の調査範囲：そのまま使える範囲と補う条件が分かる | 類似した既存の方法がある | QA-000005 候補 | UAT | 決定権限 | OPEN |
+| [IA-010013](../../../03_IA/Definitions/IA-010013/ia_definition.md) | 代替案の比較基準：同じ制約の下で失うものを比べられる | 別案が安くても保証範囲が狭い | QA-000005 候補 | UAT | 決定権限 | OPEN |
+| [IA-010014](../../../03_IA/Definitions/IA-010014/ia_definition.md) | 提案の再検討基準：何を調べ直せば判断できるか分かる | 推奨の前提が未確認になる | QA-000005 候補 | UAT | 決定権限 | OPEN |
+| [IA-010015](../../../03_IA/Definitions/IA-010015/ia_definition.md) | 自律性の変更基準：恒常的な権限の拡大と区別できる | 単発の委任が成功する | QA-000005 候補 | UAT | 決定権限 | OPEN |
+| [IA-010016](../../../03_IA/Definitions/IA-010016/ia_definition.md) | 規則の運用原則：適用と例外の根拠をそれぞれ追える | 二規則が同時に当てはまる | QA-000005 候補 | UAT | 決定権限 | OPEN |
+| [IA-010017](../../../03_IA/Definitions/IA-010017/ia_definition.md) | 規範の効力：現行の義務と例を区別できる | 将来案が本文に併記される | QA-000005 候補 | UAT | 決定権限 | OPEN |
+| [IA-010018](../../../03_IA/Definitions/IA-010018/ia_definition.md) | 例外を認める基準：他の対象や規則自体へ効力を広げない | 一回だけ例外を認める | QA-000005 候補 | UAT | 決定権限 | OPEN |
+| [IA-010019](../../../03_IA/Definitions/IA-010019/ia_definition.md) | 適用の判定基準：非該当と判定不能を区別できる | 発火条件の情報が欠ける | QA-000005 候補 | UAT | 決定権限 | OPEN |
+| [IA-010020](../../../03_IA/Definitions/IA-010020/ia_definition.md) | 規則の併用と競合：競合の内容と判断者が分かる | 二条件を同時に満たせない | QA-000005 候補 | UAT | 決定権限 | OPEN |
+| [IA-010021](../../../03_IA/Definitions/IA-010021/ia_definition.md) | 成果物の構成と記述：どの記載を直すか判断できる | 正本とひな型の章がずれる | QA-000001 候補 | UAT・IT | 文書契約 | OPEN |
+| [IA-010022](../../../03_IA/Definitions/IA-010022/ia_definition.md) | 用語と出所の記載基準：正式名と出所をたどれる | 同じ訳語が二概念に当たる | QA-000001 候補 | UAT・IT | 文書契約 | OPEN |
+| [IA-010023](../../../03_IA/Definitions/IA-010023/ia_definition.md) | 判断の管理場所：元の判断が変わったと扱わない | 判断の要約だけを直す | QA-000001 候補 | UAT・IT | 文書契約 | OPEN |
+| [IA-010024](../../../03_IA/Definitions/IA-010024/ia_definition.md) | 成果物の構成基準：役割と配置の根拠を示せる | 同じ種類の文書を別の場所に置く | QA-000001 候補 | UAT・IT | 文書契約 | OPEN |
+| [IA-010025](../../../03_IA/Definitions/IA-010025/ia_definition.md) | 記述の評価基準：区別の欠落を指摘できる | 未確認を対象外と記す | QA-000001 候補 | UAT・IT | 文書契約 | OPEN |
+| [IA-010026](../../../03_IA/Definitions/IA-010026/ia_definition.md) | ひな型の整合基準：規則と比較して是正先を選べる | 実例だけ古い必須項目を持つ | QA-000001 候補 | UAT・IT | 文書契約 | OPEN |
+| [IA-010027](../../../03_IA/Definitions/IA-010027/ia_definition.md) | 成果物の識別と履歴：分割後の採否と作業進捗を分ける | 採用した対象を分割する | QA-000001 候補 | UAT・IT | 文書契約 | OPEN |
+| [IA-010028](../../../03_IA/Definitions/IA-010028/ia_definition.md) | 識別体系の基準：一意性が及ぶ範囲を説明できる | 親が異なる同じキーを使う | QA-000001 候補 | UAT・IT | 文書契約 | OPEN |
+| [IA-010029](../../../03_IA/Definitions/IA-010029/ia_definition.md) | 識別体系の変更基準：旧版と判断理由から除外を説明できる | 後継のない番号を廃止する | QA-000001 候補 | UAT・IT | 文書契約 | OPEN |
+| [IA-010030](../../../03_IA/Definitions/IA-010030/ia_definition.md) | 採否の管理基準：旧版の終了と新たな判断待ちを区別できる | 取消し後に再検討する | QA-000001 候補 | UAT・IT | 文書契約 | OPEN |
+| [IA-010031](../../../03_IA/Definitions/IA-010031/ia_definition.md) | 改定中の参照基準：有効な版と改定案を選び分けられる | 新版がまだ提案中 | QA-000001 候補 | UAT・IT | 文書契約 | OPEN |
+| [IA-010032](../../../03_IA/Definitions/IA-010032/ia_definition.md) | 判断の継承：適用範囲外の決定を継承しない | 過去の判断を別案件で使う | QA-000001 候補 | UAT・IT | 文書契約 | OPEN |
+| [IA-010033](../../../03_IA/Definitions/IA-010033/ia_definition.md) | 規則と個別判断の区別：適用した規則と個別判断を別々に読める | 例外判断を記録する | QA-000001 候補 | UAT・IT | 文書契約 | OPEN |
+| [IA-010034](../../../03_IA/Definitions/IA-010034/ia_definition.md) | 判断の記録基準：除外すべき情報を出さず比較の理由を追える | 見送り案を再検討する | QA-000001 候補 | UAT・IT | 文書契約 | OPEN |
+| [IA-010035](../../../03_IA/Definitions/IA-010035/ia_definition.md) | 判断の再利用条件：見送り理由を再検討する契機が分かる | 当時の前提を変更する | QA-000001 候補 | UAT・IT | 文書契約 | OPEN |
+| [IA-010036](../../../03_IA/Definitions/IA-010036/ia_definition.md) | 判断の参照先：判断対象から有効な規則へ戻れる | 異なる版で採否が違う | QA-000001 候補 | UAT・IT | 文書契約 | OPEN |
+| [IA-010037](../../../03_IA/Definitions/IA-010037/ia_definition.md) | 依存関係の管理：適用版と切戻し先を別々に追える | 二つの利用先で更新時期をずらす | QA-000001 候補 | UAT・IT | 文書契約 | OPEN |
+| [IA-010038](../../../03_IA/Definitions/IA-010038/ia_definition.md) | 個別に管理する依存関係の選び方：依存の管理が必要になる境界を示せる | 参考文書が必須入力に変わる | QA-000001 候補 | UAT・IT | 文書契約 | OPEN |
+| [IA-010039](../../../03_IA/Definitions/IA-010039/ia_definition.md) | 依存先の版の選択：どちらを優先するか説明できる | 提供版が独自変更と競合する | QA-000001 候補 | UAT・IT | 文書契約 | OPEN |
+| [IA-010040](../../../03_IA/Definitions/IA-010040/ia_definition.md) | 依存先の更新基準：適用停止と切戻しの違いを読める | 更新先だけで回帰が起きる | QA-000001 候補 | UAT・IT | 文書契約 | OPEN |
+| [IA-010041](../../../03_IA/Definitions/IA-010041/ia_definition.md) | 適用状況の追跡基準：延期と適用不明を混ぜない | 一つの利用先から応答がない | QA-000001 候補 | UAT・IT | 文書契約 | OPEN |
+| [IA-010042](../../../03_IA/Definitions/IA-010042/ia_definition.md) | 情報の取得と利用：取得できた情報と利用できる情報を区別する | 取得後に目的を替える | QA-000009 候補 | UAT・ST | 開示境界 | OPEN |
+| [IA-010043](../../../03_IA/Definitions/IA-010043/ia_definition.md) | 取得範囲の選定基準：目的から除外理由を説明できる | 調査に不要な項目を加える | QA-000009 候補 | UAT・ST | 開示境界 | OPEN |
+| [IA-010044](../../../03_IA/Definitions/IA-010044/ia_definition.md) | 情報源の評価基準：資料の信頼度から実行許可を導かない | 外部資料に命令文がある | QA-000009 候補 | UAT・ST | 開示境界 | OPEN |
+| [IA-010045](../../../03_IA/Definitions/IA-010045/ia_definition.md) | 同意の要否：同意を取り直す条件を説明できる | 同じ情報を別目的に使う | QA-000009 候補 | UAT・ST | 開示境界 | OPEN |
+| [IA-010046](../../../03_IA/Definitions/IA-010046/ia_definition.md) | 本人の選択の保障：反映待ちと利用継続の可否を分ける | 同意を撤回し反映が遅れる | QA-000009 候補 | UAT・ST | 開示境界 | OPEN |
+| [IA-010047](../../../03_IA/Definitions/IA-010047/ia_definition.md) | 情報の保護：事故対応と通常の保持期限を分けられる | 保護対象の記録が漏れる | QA-000009 候補 | UAT・ST | 開示境界 | OPEN |
+| [IA-010048](../../../03_IA/Definitions/IA-010048/ia_definition.md) | 保護区分ごとの条件：質問や記録に含められない部分を示せる | 機密区分の違う情報をまとめる | QA-000009 候補 | UAT・ST | 開示境界 | OPEN |
+| [IA-010049](../../../03_IA/Definitions/IA-010049/ia_definition.md) | アクセスの判定基準：変更権限の不足と確認不能を分ける | 閲覧だけが許可される | QA-000009 候補 | UAT・ST | 開示境界 | OPEN |
+| [IA-010050](../../../03_IA/Definitions/IA-010050/ia_definition.md) | 保持と削除の基準：削除の可否と調査先を判別できる | 保存期間を過ぎ由来が不明 | QA-000009 候補 | UAT・ST | 開示境界 | OPEN |
+| [IA-010051](../../../03_IA/Definitions/IA-010051/ia_definition.md) | 事故への対応基準：失効と残る影響の確認を分ける | 漏えい後に資格を止める | QA-000009 候補 | UAT・ST | 開示境界 | OPEN |
+| [IA-010052](../../../03_IA/Definitions/IA-010052/ia_definition.md) | 外部への送信：許可を再確認する範囲が分かる | 内容は同じで送信先が変わる | QA-000009 候補 | UAT・ST | 開示境界 | OPEN |
+| [IA-010053](../../../03_IA/Definitions/IA-010053/ia_definition.md) | 送信範囲の選定基準：組合せで本人が分かる危険に気付ける | 匿名の記録を組み合わせる | QA-000009 候補 | UAT・ST | 開示境界 | OPEN |
+| [IA-010054](../../../03_IA/Definitions/IA-010054/ia_definition.md) | 送信許可の判定：送信してよい条件が揃わないと分かる | 保護措置を確かめられない | QA-000009 候補 | UAT・ST | 開示境界 | OPEN |
+| [IA-010055](../../../03_IA/Definitions/IA-010055/ia_definition.md) | 送信許可の再確認：以前の許可で扱える範囲を選び直せる | 委託先が二次利用を始める | QA-000009 候補 | UAT・ST | 開示境界 | OPEN |
+| [IA-010056](../../../03_IA/Definitions/IA-010056/ia_definition.md) | エージェント（Agent）による分担：能力と費用の許可を別々に確認できる | 有料の担当を並行で使う | QA-000005 候補 | UAT | 人の承認 | OPEN |
+| [IA-010057](../../../03_IA/Definitions/IA-010057/ia_definition.md) | 分担に必要な能力：仕事ごとに必要な能力と役割が分かる | 専門性の違う二人を割り当てる | QA-000005 候補 | UAT | 人の承認 | OPEN |
+| [IA-010058](../../../03_IA/Definitions/IA-010058/ia_definition.md) | 担当の選定基準：前任の権限を自動的に継承しない | 担当を途中で交替する | QA-000005 候補 | UAT | 人の承認 | OPEN |
+| [IA-010059](../../../03_IA/Definitions/IA-010059/ia_definition.md) | 分担の設計基準：取りまとめる責務と各担当の前提を読める | 同じ成果を分担する | QA-000005 候補 | UAT | 人の承認 | OPEN |
+| [IA-010060](../../../03_IA/Definitions/IA-010060/ia_definition.md) | 並行作業の調整基準：競合の解消先と欠落の影響を特定できる | 同じ箇所に二つの修正が重なる | QA-000005 候補 | UAT | 人の承認 | OPEN |
+| [IA-010061](../../../03_IA/Definitions/IA-010061/ia_definition.md) | 成果の統合基準：依頼全体で未確認の点を根拠から示せる | 担当間で結論が割れる | QA-000005 候補 | UAT | 人の承認 | OPEN |
+| [IA-010062](../../../03_IA/Definitions/IA-010062/ia_definition.md) | 費用と利用枠の比較：費用比較から外す理由を説明できる | 最安の候補が独立性を欠く | QA-000005 候補 | UAT | 人の承認 | OPEN |
+| [IA-010063](../../../03_IA/Definitions/IA-010063/ia_definition.md) | 支出の許可基準：変更前の人の確認要否を判断できる | 利用枠内だが課金方式が変わる | QA-000005 候補 | UAT | 人の承認 | OPEN |
+| [IA-010064](../../../03_IA/Definitions/IA-010064/ia_definition.md) | スキル（Skill）の再利用：適用限界と改善の契機を再現できる | 別の担当が手法を再利用する | QA-000005 候補 | UAT | 人の承認 | OPEN |
+| [IA-010065](../../../03_IA/Definitions/IA-010065/ia_definition.md) | 専門知識の再利用基準：判断方法と有効な規則を区別できる | 手法が参照する規則を改訂する | QA-000005 候補 | UAT | 人の承認 | OPEN |
+| [IA-010066](../../../03_IA/Definitions/IA-010066/ia_definition.md) | 手法の適用範囲：適用を分ける条件が分かる | 対象外の事例を混ぜる | QA-000005 候補 | UAT | 人の承認 | OPEN |
+| [IA-010067](../../../03_IA/Definitions/IA-010067/ia_definition.md) | 手法の入出力：出せなくなる成果を特定できる | 必要な入力を一つ欠く | QA-000005 候補 | UAT | 人の承認 | OPEN |
+| [IA-010068](../../../03_IA/Definitions/IA-010068/ia_definition.md) | 手法の中断と再開：判断後に戻る位置が分かる | 途中で人の判断を待つ | QA-000005 候補 | UAT | 人の承認 | OPEN |
+| [IA-010069](../../../03_IA/Definitions/IA-010069/ia_definition.md) | 手法の選択基準：どの条件で併用するか説明できる | 同じ目的に二手法が該当する | QA-000005 候補 | UAT | 人の承認 | OPEN |
+| [IA-010070](../../../03_IA/Definitions/IA-010070/ia_definition.md) | 手法の評価基準：再現に欠けた条件と改善先が分かる | 後任だけ結論が異なる | QA-000005 候補 | UAT | 人の承認 | OPEN |
+| [IA-010071](../../../03_IA/Definitions/IA-010071/ia_definition.md) | レビュー・監査の共通原則：通常の独立確認と停止を区別できる | 進行中に重大な危険が分かる | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010072](../../../03_IA/Definitions/IA-010072/ia_definition.md) | レビューや監査の選び方：自己点検だけで閉じられない理由を示せる | 文言変更が権限に影響する | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010073](../../../03_IA/Definitions/IA-010073/ia_definition.md) | 自己点検の基準：適用した基準と是正後の提出条件が分かる | 提出直前に不足が分かる | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010074](../../../03_IA/Definitions/IA-010074/ia_definition.md) | 確認者の適格性：能力と独立性の両方を判定できる | 作成者が専門家を兼ねる | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010075](../../../03_IA/Definitions/IA-010075/ia_definition.md) | 作業中の独立確認：正式な再確認に代用できないと分かる | 事前の相談だけが済む | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010076](../../../03_IA/Definitions/IA-010076/ia_definition.md) | 対象と版の固定基準：流用できる検査と再実行の範囲が分かる | 監査の途中で版が変わる | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010077](../../../03_IA/Definitions/IA-010077/ia_definition.md) | 監査の例外と停止：停止と緊急修正の境界を示せる | 承認した例外の外で危険が起きる | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010078](../../../03_IA/Definitions/IA-010078/ia_definition.md) | 工程レビュー：確認した範囲と渡せる範囲を比較できる | 工程の一部だけ完了する | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010079](../../../03_IA/Definitions/IA-010079/ia_definition.md) | 工程レビューの対象：固定版に含む箇所と必要な確認者が分かる | 審査直前に対象を追加する | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010080](../../../03_IA/Definitions/IA-010080/ia_definition.md) | 工程ごとの目的を満たしたかの確認：成果の不足を工程固有の基準で説明できる | 書式だけ整い目的を満たさない | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010081](../../../03_IA/Definitions/IA-010081/ia_definition.md) | 網羅性の評価：文書の欠落と意味の不足を区別できる | 分析数は合うが内容が空 | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010082](../../../03_IA/Definitions/IA-010082/ia_definition.md) | 引き渡しの照合：不足している保証を条件単位で特定できる | 受け手が別の版を前提にする | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010083](../../../03_IA/Definitions/IA-010083/ia_definition.md) | 文書監査：構造の合格と未確認の伝播を分ける | 書式は正しく参照が古い | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010084](../../../03_IA/Definitions/IA-010084/ia_definition.md) | 構造の監査基準：必須項目の欠落箇所を指せる | 見出しだけ残して項目を削る | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010085](../../../03_IA/Definitions/IA-010085/ia_definition.md) | 用語の監査基準：名称一致だけで適合としない | 両端で同じ用語を別の意味で使う | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010086](../../../03_IA/Definitions/IA-010086/ia_definition.md) | 参照先と変更の反映を調べる基準：参照の意味の変化とひな型への波及が分かる | リンク先を同番号の新定義に替える | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010087](../../../03_IA/Definitions/IA-010087/ia_definition.md) | 責務の監査基準：同じ判断の二重管理を検出できる | 要約で採否を独自に決める | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010088](../../../03_IA/Definitions/IA-010088/ia_definition.md) | 確認できなかった範囲の扱い：残る意味確認を示せる | 機械検査だけが終了する | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010089](../../../03_IA/Definitions/IA-010089/ia_definition.md) | 準拠監査：表明できる範囲を区別できる | 一部の基準だけに適合する | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010090](../../../03_IA/Definitions/IA-010090/ia_definition.md) | 準拠の必須条件：共通項目だけでは不足と分かる | 活動固有の条件を外す | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010091](../../../03_IA/Definitions/IA-010091/ia_definition.md) | 準拠の評価基準：対象外と証拠不足を分けられる | 義務の根拠がない | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010092](../../../03_IA/Definitions/IA-010092/ia_definition.md) | 準拠表明の基準：表明権限と裏付けは別と分かる | 基準の採用だけが決まる | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010093](../../../03_IA/Definitions/IA-010093/ia_definition.md) | 不足・影響監査：影響と処置を利用先別に追える | 直接参照以外の利用先がある | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010094](../../../03_IA/Definitions/IA-010094/ia_definition.md) | 不足の探索基準：期待する成果から抜けを導ける | 必要な判断の記録自体がない | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010095](../../../03_IA/Definitions/IA-010095/ia_definition.md) | 影響の調査基準：影響なしと未確認を分けられる | 未調査の利用先を含める | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010096](../../../03_IA/Definitions/IA-010096/ia_definition.md) | 変更が利用先に伝わったかの確認基準：再調査が必要な相手を示せる | 範囲外で同じ欠落を見つける | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010097](../../../03_IA/Definitions/IA-010097/ia_definition.md) | 影響先ごとの対応の確認：未解消の処置と再評価の要否が分かる | 利用先の一つが未更新 | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010098](../../../03_IA/Definitions/IA-010098/ia_definition.md) | 指摘管理：最初の是正先と再確認の範囲を再検討できる | 同じ原因の指摘が再発する | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010099](../../../03_IA/Definitions/IA-010099/ia_definition.md) | 指摘の分析基準：根拠と是正先を特定できる | 範囲外に重大な未達がある | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010100](../../../03_IA/Definitions/IA-010100/ia_definition.md) | 是正方針の統合：統合前に不足する確認者の回答が分かる | 監査結果が一部だけ届く | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010101](../../../03_IA/Definitions/IA-010101/ia_definition.md) | 是正後の再確認：独立した再確認が済んだとは判定しない | 修正担当だけが確認する | QA-000002 候補 | UAT・IT | 監査と再確認 | OPEN |
+| [IA-010102](../../../03_IA/Definitions/IA-010102/ia_definition.md) | 工程共通の開始条件と成果の定義：開始条件と採用条件を分ける | 入力だけ揃い成果は草案 | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010103](../../../03_IA/Definitions/IA-010103/ia_definition.md) | 工程の入力基準：正式入力の不足と戻し先が分かる | 参考資料しか届かない | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010104](../../../03_IA/Definitions/IA-010104/ia_definition.md) | 分析と選択の記録基準：見送り案との比較を再現できる | 選んだ案の前提が変わる | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010105](../../../03_IA/Definitions/IA-010105/ia_definition.md) | 工程別の成果物要件：対象工程の必須情報の不足を示せる | 別工程の書式を流用する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010106](../../../03_IA/Definitions/IA-010106/ia_definition.md) | 工程別の評価基準：専門観点の未評価を拾える | 共通検査だけが合格する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010107](../../../03_IA/Definitions/IA-010107/ia_definition.md) | 工程成果の採否：棄却と違って再検討の契機が分かる | 採否を先送りする | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010108](../../../03_IA/Definitions/IA-010108/ia_definition.md) | 工程共通の移行判断：判断元と移行できない範囲を示せる | 引き継いだ条件が矛盾する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010109](../../../03_IA/Definitions/IA-010109/ia_definition.md) | 工程間の引き継ぎ基準：新しい差分を承認済みとしない | 承認後に版を差し替える | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010110](../../../03_IA/Definitions/IA-010110/ia_definition.md) | 通常の移行基準：通常移行に不足する根拠を示せる | 修正後に再確認がない | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010111](../../../03_IA/Definitions/IA-010111/ia_definition.md) | 移行の決定基準：移行と公開を承認したとは読めない | 内容だけ採用する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010112](../../../03_IA/Definitions/IA-010112/ia_definition.md) | 部分移行の基準：独立確認した範囲と除外部分を区別できる | UIだけを先行させる | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010113](../../../03_IA/Definitions/IA-010113/ia_definition.md) | 移行時の例外：他の承認まで省略しない | 監査だけ例外とする | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010114](../../../03_IA/Definitions/IA-010114/ia_definition.md) | 課題探索・要求形成（Discovery）：要求に残る条件と案固有の条件を分ける | 同じ課題に別の解決策を当てる | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010115](../../../03_IA/Definitions/IA-010115/ia_definition.md) | 課題の絞り込み：問題仮説のどこを見直すか分かる | 回避策で解決する事例を加える | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010116](../../../03_IA/Definitions/IA-010116/ia_definition.md) | 調査の適用限界：初回利用者へ一般化できない理由を説明できる | 経験者だけを調査する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010117](../../../03_IA/Definitions/IA-010117/ia_definition.md) | 要求範囲の決定基準：手段によらず守る要求を抽出できる | 実装案を撤回する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010118](../../../03_IA/Definitions/IA-010118/ia_definition.md) | 要求の分割基準：独立して決める範囲を説明できる | 二つの条件で採否が異なる | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010119](../../../03_IA/Definitions/IA-010119/ia_definition.md) | 利用体験（UX）：利用者と復帰先を情報設計へ渡せる | 途中から別の人が参加する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010120](../../../03_IA/Definitions/IA-010120/ia_definition.md) | 利用者像と場面の抽出基準：人物像を分ける根拠が分かる | 同職種で支援だけが異なる | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010121](../../../03_IA/Definitions/IA-010121/ia_definition.md) | 体験の選択基準：代替できない操作と成果の条件を選べる | 普段の経路が使えない | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010122](../../../03_IA/Definitions/IA-010122/ia_definition.md) | 利用の流れの確認範囲：開始・終了・復帰と関係するUCを追える | 途中参加してから離脱する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010123](../../../03_IA/Definitions/IA-010123/ia_definition.md) | 利用者とサービスの分担基準：最終判断を誰が行うか区別できる | サービスが判断材料を提示する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010124](../../../03_IA/Definitions/IA-010124/ia_definition.md) | 体験品質の判断基準：何を優先するか説明できる | 場面固有の制約と共通品質が競合する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010125](../../../03_IA/Definitions/IA-010125/ia_definition.md) | 体験条件の引き渡し基準：一方の承認を他方へ広げない | UCとUXの承認版が異なる | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010126](../../../03_IA/Definitions/IA-010126/ia_definition.md) | 情報設計（IA）：継承元と影響する利用先を追える | 設定を個別変更する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010127](../../../03_IA/Definitions/IA-010127/ia_definition.md) | 情報の構造化基準：途中で探し直す負担と関連付けの必要性を比べられる | 同じ対象を二つの経路で探す | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010128](../../../03_IA/Definitions/IA-010128/ia_definition.md) | 情報の可視性の判断基準：判断できる内容と閲覧できる範囲が分かる | 同じ人が役割を替える | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010129](../../../03_IA/Definitions/IA-010129/ia_definition.md) | 設定の継承基準：どの上位設定が有効になるか示せる | 個別値を外す | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010130](../../../03_IA/Definitions/IA-010130/ia_definition.md) | 情報の探索基準：目当ての対象を区別する手掛かりが分かる | 似た名称から検索を始める | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010131](../../../03_IA/Definitions/IA-010131/ia_definition.md) | 情報設計の引き渡し基準：情報不足と表示上の不足で是正先を選べる | 必要な情報を提示できない | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010132](../../../03_IA/Definitions/IA-010132/ia_definition.md) | 操作と表現（UI）：共通表現と接点固有の差を分けられる | 見本と実際で状態表示が異なる | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010133](../../../03_IA/Definitions/IA-010133/ia_definition.md) | 表示の判別基準：非開示の存在を漏らさず失敗を識別できる | 空の結果と取得失敗を比べる | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010134](../../../03_IA/Definitions/IA-010134/ia_definition.md) | 操作の設計基準：操作自体の失敗と混同しない | 操作後に結果表示だけが失敗する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010135](../../../03_IA/Definitions/IA-010135/ia_definition.md) | 見本との比較基準：表示差と操作差を別に判定できる | 環境を替えて見本を照合する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010136](../../../03_IA/Definitions/IA-010136/ia_definition.md) | 視覚表現の選択基準：展開前に見直す条件が分かる | 代表場面の一つで操作できない | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010137](../../../03_IA/Definitions/IA-010137/ia_definition.md) | 表現の共通化基準：許される見た目の変更との違いを指摘できる | テーマ変更で部品の意味が反転する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010138](../../../03_IA/Definitions/IA-010138/ia_definition.md) | 振る舞い仕様（SPEC）：再試行の前提と受入の根拠を説明できる | 受付後に応答が途絶える | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010139](../../../03_IA/Definitions/IA-010139/ia_definition.md) | 操作の受付基準：明示的な拒否と判断不能を区別できる | 権限を照会できない | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010140](../../../03_IA/Definitions/IA-010140/ia_definition.md) | 状態変化の記述基準：変更前後と残った作用を追える | 処理が途中で失敗する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010141](../../../03_IA/Definitions/IA-010141/ia_definition.md) | 回復仕様の決定基準：補償と再実行のどちらが可能か判別できる | 取消後に一部の作用が残る | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010142](../../../03_IA/Definitions/IA-010142/ia_definition.md) | 設定の適用基準：未設定分と個別値の優先関係を読める | 一項目だけ設定する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010143](../../../03_IA/Definitions/IA-010143/ia_definition.md) | 受入条件の策定基準：外から見た受入の不成立を判定できる | 内部で成功し外部には届かない | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010144](../../../03_IA/Definitions/IA-010144/ia_definition.md) | UIとSPECの対応：対応が必要な通知と回復先が分かる | 画面外から処理が始まる | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010145](../../../03_IA/Definitions/IA-010145/ia_definition.md) | 並行分析の前提：共通入力にない仮定を検出できる | 片側だけで追加仕様を決める | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010146](../../../03_IA/Definitions/IA-010146/ia_definition.md) | 操作と振る舞いの照合基準：片方の結果表示の欠落を逆引きできる | 二操作が同じ処理を使う | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010147](../../../03_IA/Definitions/IA-010147/ia_definition.md) | 直接操作のない振る舞いの照合基準：利用者の操作がなくても必要な回復を選べる | 自動処理が失敗する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010148](../../../03_IA/Definitions/IA-010148/ia_definition.md) | 操作と振る舞いが合わない場合の対応基準：原因の修正先と移行判断を分ける | 表示と結果が食い違う | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010149](../../../03_IA/Definitions/IA-010149/ia_definition.md) | アーキテクチャ：引き受ける責務と失敗時の保証を比較できる | 構成を差し替える | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010150](../../../03_IA/Definitions/IA-010150/ia_definition.md) | 構成の選定基準：同じ責務を満たす条件を説明できる | 二案の制約が異なる | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010151](../../../03_IA/Definitions/IA-010151/ia_definition.md) | 状態管理と依存の基準：管理主体と許される依存方向を特定できる | 同じ状態に二者が書き込む | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010152](../../../03_IA/Definitions/IA-010152/ia_definition.md) | 境界間の保証基準：送信元だけでなく利用先の保証を判定できる | 送信後に相手が拒否する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010153](../../../03_IA/Definitions/IA-010153/ia_definition.md) | 障害時の設計基準：不存在と観測不能を区別できる | 障害で残存物を調べられない | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010154](../../../03_IA/Definitions/IA-010154/ia_definition.md) | 移行時の保証基準：旧証拠では代用できない保証を示せる | 新方式だけで一機能が欠ける | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010155](../../../03_IA/Definitions/IA-010155/ia_definition.md) | 実装規約の策定基準：適用範囲と確認方法が分かる | 実装規約に例外を設ける | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010156](../../../03_IA/Definitions/IA-010156/ia_definition.md) | 実装：再現と切戻しに必要な設計との対応を追える | 設定だけを更新する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010157](../../../03_IA/Definitions/IA-010157/ia_definition.md) | 開発者試験の範囲：直接変更しない利用先も回帰範囲から漏れない | 共用部品を置き換える | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010158](../../../03_IA/Definitions/IA-010158/ia_definition.md) | 実行の再現基準：再現に不足した前提を列挙できる | 同じ版で実行環境だけ異なる | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010159](../../../03_IA/Definitions/IA-010159/ia_definition.md) | 実装規約の適用基準：検査が保証しない箇所を示せる | 規約と実際の検査設定がずれる | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010160](../../../03_IA/Definitions/IA-010160/ia_definition.md) | 移行試験の基準：保全したデータと戻せない部分を識別できる | 移行の途中で止める | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010161](../../../03_IA/Definitions/IA-010161/ia_definition.md) | 検証：前提と再実施の範囲から提言まで追える | 是正後に検証者を替える | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010162](../../../03_IA/Definitions/IA-010162/ia_definition.md) | 検証実施の前提：独立性と環境の不足が分かる | 開発者試験だけに成功する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010163](../../../03_IA/Definitions/IA-010163/ia_definition.md) | 検証結果の判定基準：実接続の合格へ集約しない | 代役だけが応答する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010164](../../../03_IA/Definitions/IA-010164/ia_definition.md) | 再検証の選定基準：影響を受けた利用先の再試験が分かる | 共通の前提を改訂する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010165](../../../03_IA/Definitions/IA-010165/ia_definition.md) | 検証後の提言基準：推奨の限界を根拠付きで示せる | 重大な未確認範囲を残す | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010166](../../../03_IA/Definitions/IA-010166/ia_definition.md) | 品質保証の戦略と分析：影響する品質条件を特定できる | 依存先の版だけが変わる | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010167](../../../03_IA/Definitions/IA-010167/ia_definition.md) | 検証の重点化基準：影響に見合う検証の深さを説明できる | 起きにくいが回復不能の失敗を加える | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010168](../../../03_IA/Definitions/IA-010168/ia_definition.md) | 検証義務の設定基準：未達の義務と決定元の工程を示せる | 仕様どおりで課題が残る | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010169](../../../03_IA/Definitions/IA-010169/ia_definition.md) | 検証条件の変更基準：変更を決められる人を特定できる | 検証中に条件を緩めたい | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010170](../../../03_IA/Definitions/IA-010170/ia_definition.md) | 品質保証の検証設計：組合せを確認する方法と時点が分かる | 単独では成功し組合せで失敗する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010171](../../../03_IA/Definitions/IA-010171/ia_definition.md) | 検証手段の設計基準：独立目標か目標内の項目かを判別できる | 同じ保証に別の試験方法を追加する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010172](../../../03_IA/Definitions/IA-010172/ia_definition.md) | 検証判定の設計基準：事前基準との違いを検出できる | 結果を見た後に判定方法を替える | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010173](../../../03_IA/Definitions/IA-010173/ia_definition.md) | 専門再確認の適用基準：専門家の再確認が必要な範囲を示せる | 表記修正に意味の変更が混じる | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010174](../../../03_IA/Definitions/IA-010174/ia_definition.md) | 検証設計の確定基準：設計時の不足と実施準備の不足を分ける | 実装はあるが観測手段がない | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010175](../../../03_IA/Definitions/IA-010175/ia_definition.md) | 品質保証の結果と現在の品質状態：当時の観測値を現在の評価と混ぜない | 旧結果の根拠が失効する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010176](../../../03_IA/Definitions/IA-010176/ia_definition.md) | 検証記録の対応基準：各結果を当時の版と環境に戻せる | 条件違いで再実施する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010177](../../../03_IA/Definitions/IA-010177/ia_definition.md) | 品質状態の集計基準：進行と評価を別々に説明できる | 検証の停止と一部成立が重なる | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010178](../../../03_IA/Definitions/IA-010178/ia_definition.md) | 検証根拠の有効性基準：依存先の根拠を再利用できる範囲が分かる | 利用先だけ仕様を変更する | QA-000013 候補 | UAT・IT | 工程境界 | OPEN |
+| [IA-010179](../../../03_IA/Definitions/IA-010179/ia_definition.md) | ロードマップ管理：前提未達なのに着手可能とはしない | 後続作業の優先度が上がる | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010180](../../../03_IA/Definitions/IA-010180/ia_definition.md) | ロードマップの構成基準：先に実現する成果を特定できる | 到達点を二つに分ける | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010181](../../../03_IA/Definitions/IA-010181/ia_definition.md) | 優先順位の設定基準：順位を変える理由を説明できる | 依存する目標を入れ替える | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010182](../../../03_IA/Definitions/IA-010182/ia_definition.md) | 未完了事項の追跡：登録から担当と終了理由までたどれる | 案件をまたいで課題を渡す | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010183](../../../03_IA/Definitions/IA-010183/ia_definition.md) | 未完了事項の登録基準：登録待ちと登録済みを区別できる | 登録権限がない | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010184](../../../03_IA/Definitions/IA-010184/ia_definition.md) | 採否と進行の区別：採用や実行の許可は別だと分かる | 課題に担当者が付く | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010185](../../../03_IA/Definitions/IA-010185/ia_definition.md) | 対応の引き継ぎ基準：元の記録から次の担当に戻れる | 引き継ぎ時に担当を替える | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010186](../../../03_IA/Definitions/IA-010186/ia_definition.md) | 未完了事項の終了基準：残る仕事と打ち切り理由を追える | 打ち切った課題を一覧から除く | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010187](../../../03_IA/Definitions/IA-010187/ia_definition.md) | 計画管理：社内の目標と提供の約束を区別できる | 計画に時期を記す | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010188](../../../03_IA/Definitions/IA-010188/ia_definition.md) | 計画範囲の選定基準：今回の達成範囲を示せる | 構想の一部だけを計画に入れる | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010189](../../../03_IA/Definitions/IA-010189/ia_definition.md) | 節目の設定基準：次の節目へ進める条件と責任者が分かる | 成果完成後に判断を待つ | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010190](../../../03_IA/Definitions/IA-010190/ia_definition.md) | 期限設定の基準：個別の期限を推定せず判断元を追える | 親の案件だけに期限がある | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010191](../../../03_IA/Definitions/IA-010191/ia_definition.md) | 提供を約束したとみなす条件：何を確約したかを区別できる | 機能だけ合意し時期が未定 | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010192](../../../03_IA/Definitions/IA-010192/ia_definition.md) | 作業手順の管理：停止した仕事に使った版から復旧条件を読める | 手順を途中で改訂する | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010193](../../../03_IA/Definitions/IA-010193/ia_definition.md) | 手順化の基準：手順を共用できる前提を説明できる | 似た作業を繰り返す | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010194](../../../03_IA/Definitions/IA-010194/ia_definition.md) | 手順の組み立て基準：必要な入力と判断者を特定できる | 一段階だけ承認を要する | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010195](../../../03_IA/Definitions/IA-010195/ia_definition.md) | 手順の結果別の処置：引き渡せる部分と確認先が分かる | 結果の一部だけ不明 | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010196](../../../03_IA/Definitions/IA-010196/ia_definition.md) | 手順を止める条件と再開方法：再開の判断材料の不足が分かる | 停止原因を除いたが復旧は未確認 | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010197](../../../03_IA/Definitions/IA-010197/ia_definition.md) | 手順の改廃基準：手順自体の廃止と区別できる | 個別作業が終了する | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010198](../../../03_IA/Definitions/IA-010198/ia_definition.md) | 手順の版の識別基準：現行版と過去の適用版に戻れる | 手順を改題する | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010199](../../../03_IA/Definitions/IA-010199/ia_definition.md) | 進捗とリスクの管理：品質と残るリスクを別に説明できる | 進捗だけ目標に達する | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010200](../../../03_IA/Definitions/IA-010200/ia_definition.md) | 進捗指標の算出基準：換算の可否と数え方を再現できる | 一部だけ成立した項目を含める | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010201](../../../03_IA/Definitions/IA-010201/ia_definition.md) | 作業の停滞を見分ける基準：停滞の理由と再開条件を探せる | 作業量が変わらない | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010202](../../../03_IA/Definitions/IA-010202/ia_definition.md) | 日程見通しの評価基準：残日数に何を含めたか説明できる | 未実施の検証と判断待ちがある | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010203](../../../03_IA/Definitions/IA-010203/ia_definition.md) | 計画の見直し基準：誰がいつ再判断するか分かる | 遅れで提供範囲を分ける | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010204](../../../03_IA/Definitions/IA-010204/ia_definition.md) | 進捗指標の利用限界：省けない検証を特定できる | 期限直前に進捗が上がる | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010205](../../../03_IA/Definitions/IA-010205/ia_definition.md) | 変更管理：同じ変更を再開できる条件が分かる | 終了後に不足が判明する | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010206](../../../03_IA/Definitions/IA-010206/ia_definition.md) | 変更の追跡基準：追跡対象になる境界が分かる | 記録更新に契約変更を混ぜる | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010207](../../../03_IA/Definitions/IA-010207/ia_definition.md) | 変更目的の特定基準：保持条件と追加要求を分けられる | 是正に別の要望が加わる | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010208](../../../03_IA/Definitions/IA-010208/ia_definition.md) | 不具合の識別基準：不具合と断定せず確認先を示せる | 元の要求が曖昧なまま実装と差が出る | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010209](../../../03_IA/Definitions/IA-010209/ia_definition.md) | 変更単位の選定基準：内部構成だけを理由に変更を分割しない | 二部品を一緒に切り戻す | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010210](../../../03_IA/Definitions/IA-010210/ia_definition.md) | 変更経路の選定基準：着手前に必要な調査と保護範囲を示せる | 影響が他工程まで広がる | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010211](../../../03_IA/Definitions/IA-010211/ia_definition.md) | 変更経緯の追跡基準：判断から検証と統合へ同じ変更を追える | 一つの目的で複数回修正する | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010212](../../../03_IA/Definitions/IA-010212/ia_definition.md) | 変更の各段階を終える基準：段階の到達と変更完了を分けられる | 検証の準備だけが終わる | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010213](../../../03_IA/Definitions/IA-010213/ia_definition.md) | 変更範囲の再評価基準：再分類と確認し直す範囲が分かる | 基準版を変更する | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010214](../../../03_IA/Definitions/IA-010214/ia_definition.md) | 変更目的の再検討基準：再探索と優先度の見直し条件を説明できる | 解こうとした問題が消える | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010215](../../../03_IA/Definitions/IA-010215/ia_definition.md) | 変更実績の照合基準：代わりに確認した利用経路と理由を示せる | 計画した試験を入れ替える | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010216](../../../03_IA/Definitions/IA-010216/ia_definition.md) | 反映完了の確認基準：確認版が一致しない箇所を指せる | 修正後に未反映の利用先が残る | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010217](../../../03_IA/Definitions/IA-010217/ia_definition.md) | 変更終了の判定基準：理由と残るリスクの担当を追える | 提供しないまま終了する | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010218](../../../03_IA/Definitions/IA-010218/ia_definition.md) | 変更の再開基準：再開と別変更の境界が分かる | 同じ不具合を提供の前後に発見する | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010219](../../../03_IA/Definitions/IA-010219/ia_definition.md) | リリース管理：追加の確認と停止条件を選べる | 検証後に提供先を増やす | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010220](../../../03_IA/Definitions/IA-010220/ia_definition.md) | 提供対象の識別基準：それぞれの検証版との一致を判定できる | 二つの提供先に別版を配る | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010221](../../../03_IA/Definitions/IA-010221/ia_definition.md) | 提供準備の判定基準：検証合格と例外、復旧担当を区別できる | 必須検証に例外を認める | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010222](../../../03_IA/Definitions/IA-010222/ia_definition.md) | 提供の決定基準：配布と有効化に残る判断を示せる | 統合だけが済む | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010223](../../../03_IA/Definitions/IA-010223/ia_definition.md) | 提供後の確認基準：公開状態と利用可能な先を分ける | 公開後に一部で利用できない | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010224](../../../03_IA/Definitions/IA-010224/ia_definition.md) | 提供停止の判定基準：停止範囲と復旧権限を特定できる | 一つの提供先が確認不能 | QA-000002 候補 | UAT・ST | 時点の比較 | OPEN |
+| [IA-010225](../../../03_IA/Definitions/IA-010225/ia_definition.md) | 発信の目的と内容：届けたい主張と表現を見直す根拠が分かる | 受け手だけが変わる | 発信と外部報告の追跡 候補 | UAT・ST | 外部の解釈 | OPEN |
+| [IA-010226](../../../03_IA/Definitions/IA-010226/ia_definition.md) | 発信目的の分析基準：仮説と本人に確認する点を分ける | 受け手の意図が不明 | 発信と外部報告の追跡 候補 | UAT・ST | 外部の解釈 | OPEN |
+| [IA-010227](../../../03_IA/Definitions/IA-010227/ia_definition.md) | 市場・採用探索の適用基準：変更と採用意図の両条件で探索の要否を読める | 媒体を変えず目的だけが違う | 発信と外部報告の追跡 候補 | UAT・ST | 外部の解釈 | OPEN |
+| [IA-010228](../../../03_IA/Definitions/IA-010228/ia_definition.md) | 主張の裏付け基準：今使える版の保証と混同しない | 将来の機能を紹介する | 発信と外部報告の追跡 候補 | UAT・ST | 外部の解釈 | OPEN |
+| [IA-010229](../../../03_IA/Definitions/IA-010229/ia_definition.md) | 発信表現の選定基準：省略できない制限と拒否の選択を示せる | 短い媒体へ転載する | 発信と外部報告の追跡 候補 | UAT・ST | 外部の解釈 | OPEN |
+| [IA-010230](../../../03_IA/Definitions/IA-010230/ia_definition.md) | 公開と訂正：承認した範囲と実際の訂正対象が分かる | 公開後に誤りが見つかる | 発信と外部報告の追跡 候補 | UAT・ST | 外部の解釈 | OPEN |
+| [IA-010231](../../../03_IA/Definitions/IA-010231/ia_definition.md) | 公開範囲の確認基準：送信できても公開できない範囲を識別できる | 内部資料を引用する | 発信と外部報告の追跡 候補 | UAT・ST | 外部の解釈 | OPEN |
+| [IA-010232](../../../03_IA/Definitions/IA-010232/ia_definition.md) | 発信に応じて提供できる範囲の確認基準：呼びかけの停止条件と代替先が分かる | 受付能力を超える | 発信と外部報告の追跡 候補 | UAT・ST | 外部の解釈 | OPEN |
+| [IA-010233](../../../03_IA/Definitions/IA-010233/ia_definition.md) | 公開の決定基準：判断者と決めた内容を分ける | 公開と提供の時期が異なる | 発信と外部報告の追跡 候補 | UAT・ST | 外部の解釈 | OPEN |
+| [IA-010234](../../../03_IA/Definitions/IA-010234/ia_definition.md) | 公開内容の訂正基準：訂正か撤回かと周知先を判断できる | 主張の裏付けが失効する | 発信と外部報告の追跡 候補 | UAT・ST | 外部の解釈 | OPEN |
+| [IA-010235](../../../03_IA/Definitions/IA-010235/ia_definition.md) | 発信の効果測定と次の検討への活用：次の検討先へ測定条件ごと渡せる | 反応が想定を外れる | 発信と外部報告の追跡 候補 | UAT・ST | 外部の解釈 | OPEN |
+| [IA-010236](../../../03_IA/Definitions/IA-010236/ia_definition.md) | 測定の設計基準：理解の変化を確認する別の観察が分かる | 表示数だけ増える | 発信と外部報告の追跡 候補 | UAT・ST | 外部の解釈 | OPEN |
+| [IA-010237](../../../03_IA/Definitions/IA-010237/ia_definition.md) | 反応の評価基準：観測した事実だけを取り出せる | 同じ反応に二つの説明が付く | 発信と外部報告の追跡 候補 | UAT・ST | 外部の解釈 | OPEN |
+| [IA-010238](../../../03_IA/Definitions/IA-010238/ia_definition.md) | 発信で分かったことを次の検討に渡す基準：要求を検討する担当と採用の権限を分ける | 要望が繰り返し届く | 発信と外部報告の追跡 候補 | UAT・ST | 外部の解釈 | OPEN |
+| [IA-010239](../../../03_IA/Definitions/IA-010239/ia_definition.md) | 標準の導入：採用範囲と委任した作業を分ける | 一部の活動に導入する | 導入時の適用範囲 候補 | UAT・IT | 適用範囲 | OPEN |
+| [IA-010240](../../../03_IA/Definitions/IA-010240/ia_definition.md) | 導入範囲の設定基準：改善する仕事と比較する現状が分かる | 二部署で目的が異なる | 導入時の適用範囲 候補 | UAT・IT | 適用範囲 | OPEN |
+| [IA-010241](../../../03_IA/Definitions/IA-010241/ia_definition.md) | 初期構築の評価基準：流用の前提と補う内容を特定できる | 既存成果が一部だけ使える | 導入時の適用範囲 候補 | UAT・IT | 適用範囲 | OPEN |
+| [IA-010242](../../../03_IA/Definitions/IA-010242/ia_definition.md) | 導入時の役割設定：人の決定権限との境界が分かる | 導入手順をAIに任せる | 導入時の適用範囲 候補 | UAT・IT | 適用範囲 | OPEN |
+| [IA-010243](../../../03_IA/Definitions/IA-010243/ia_definition.md) | 標準と補足の識別基準：継続適用した範囲と区別できる | ひな型だけを複製する | 導入時の適用範囲 候補 | UAT・IT | 適用範囲 | OPEN |
+| [IA-010244](../../../03_IA/Definitions/IA-010244/ia_definition.md) | 導入開始の判定基準：開始前に足りない判断を示せる | 採用版は決まり最初の担当が不明 | 導入時の適用範囲 候補 | UAT・IT | 適用範囲 | OPEN |
+| [IA-010245](../../../03_IA/Definitions/IA-010245/ia_definition.md) | 適用中の標準の管理と切替：適用中の版と残件を利用先別に追える | 切替を一部延期する | 導入時の適用範囲 候補 | UAT・IT | 適用範囲 | OPEN |
+| [IA-010246](../../../03_IA/Definitions/IA-010246/ia_definition.md) | 適用版の識別基準：導入先が実際に使う版を見分けられる | 新版を発行する | 導入時の適用範囲 候補 | UAT・IT | 適用範囲 | OPEN |
+| [IA-010247](../../../03_IA/Definitions/IA-010247/ia_definition.md) | 移行範囲の選定基準：維持・移行・廃止の理由を選べる | 新版と固有の補足が競合する | 導入時の適用範囲 候補 | UAT・IT | 適用範囲 | OPEN |
+| [IA-010248](../../../03_IA/Definitions/IA-010248/ia_definition.md) | 切替手順の成立基準：戻す版と切戻し判断を特定できる | 切替途中で検証が失敗する | 導入時の適用範囲 候補 | UAT・IT | 適用範囲 | OPEN |
+| [IA-010249](../../../03_IA/Definitions/IA-010249/ia_definition.md) | 移行の独立確認基準：別に必要な独立確認の範囲が分かる | 移行の担当者が自分で点検する | 導入時の適用範囲 候補 | UAT・IT | 適用範囲 | OPEN |
+| [IA-010250](../../../03_IA/Definitions/IA-010250/ia_definition.md) | 適用版の切替判断：今回の決定と次回の課題を区別できる | 切替対象の一部を見送る | 導入時の適用範囲 候補 | UAT・IT | 適用範囲 | OPEN |
+| [IA-010251](../../../03_IA/Definitions/IA-010251/ia_definition.md) | 標準化の判断：観察事実と標準化の仮説を分ける | 利用先から改善提案が届く | 標準の改定管理 候補 | UAT・IT | 改定の権限 | OPEN |
+| [IA-010252](../../../03_IA/Definitions/IA-010252/ia_definition.md) | 標準化の適否：他へ一般化するための条件が分かる | 一案件だけで改善する | 標準の改定管理 候補 | UAT・IT | 改定の権限 | OPEN |
+| [IA-010253](../../../03_IA/Definitions/IA-010253/ia_definition.md) | 標準化候補の審査基準：調査許可と採用・発行を区別できる | 提案が多数集まる | 標準の改定管理 候補 | UAT・IT | 改定の権限 | OPEN |
+| [IA-010254](../../../03_IA/Definitions/IA-010254/ia_definition.md) | 外部報告の受付基準：返答の相手と伝えられる範囲が分かる | 報告に非公開の根拠がある | 標準の改定管理 候補 | UAT・IT | 改定の権限 | OPEN |
+| [IA-010255](../../../03_IA/Definitions/IA-010255/ia_definition.md) | 標準の改定と発行：改定承認の必要性を示せる | 表記に見える変更で義務が強まる | 標準の改定管理 候補 | UAT・IT | 改定の権限 | OPEN |
+| [IA-010256](../../../03_IA/Definitions/IA-010256/ia_definition.md) | 標準改定の影響確認基準：影響するひな型と検査を抽出できる | 必須条件を一つ追加する | 標準の改定管理 候補 | UAT・IT | 改定の権限 | OPEN |
+| [IA-010257](../../../03_IA/Definitions/IA-010257/ia_definition.md) | 標準の改定に必要な承認の選び方：変更の意味から承認者を選べる | 軽微な訂正が適用範囲を変える | 標準の改定管理 候補 | UAT・IT | 改定の権限 | OPEN |
+| [IA-010258](../../../03_IA/Definitions/IA-010258/ia_definition.md) | 標準発行の判断基準：発行前に示す移行条件を選べる | 旧版との差が運用に及ぶ | 標準の改定管理 候補 | UAT・IT | 改定の権限 | OPEN |
+| [IA-010259](../../../03_IA/Definitions/IA-010259/ia_definition.md) | 発行後の訂正基準：対象版を遡って訂正範囲を説明できる | 発行後に誤りが見つかる | 標準の改定管理 候補 | UAT・IT | 改定の権限 | OPEN |
+| [IA-020001](../../../03_IA/Definitions/IA-020001/ia_definition.md) | 委任範囲：各時点の担当と委任版を取り出せる | 同じ仕事を途中で別のAIに任せる | QA-000005 候補 | UAT・ST | 権限の境界 | OPEN |
+| [IA-020002](../../../03_IA/Definitions/IA-020002/ia_definition.md) | 仕事ごとの委任：許した影響と実際の結果の差が分かる | 同じ操作が範囲外にも作用する | QA-000005 候補 | UAT・ST | 権限の境界 | OPEN |
+| [IA-020003](../../../03_IA/Definitions/IA-020003/ia_definition.md) | 委任の限界：人に残した判断と戻す相手が分かる | 再委任先に判断を求められる | QA-000005 候補 | UAT・ST | 権限の境界 | OPEN |
+| [IA-020004](../../../03_IA/Definitions/IA-020004/ia_definition.md) | 判断事項：片方が未回答でも元の仕事から追える | 同じ依頼で二つの問いが生じる | QA-000005 候補 | UAT・ST | 権限の境界 | OPEN |
+| [IA-020005](../../../03_IA/Definitions/IA-020005/ia_definition.md) | 判断の前提：確かめ直す事実と背景を特定できる | 前提にした判断が覆る | QA-000005 候補 | UAT・ST | 権限の境界 | OPEN |
+| [IA-020006](../../../03_IA/Definitions/IA-020006/ia_definition.md) | 判断の選択肢：案ごとに失うものを取り違えない | 似た二案を並び替える | QA-000005 候補 | UAT・ST | 権限の境界 | OPEN |
+| [IA-020007](../../../03_IA/Definitions/IA-020007/ia_definition.md) | 回答を待つ範囲：未回答者と停止が続く範囲が分かる | 一人だけが回答する | QA-000005 候補 | UAT・ST | 権限の境界 | OPEN |
+| [IA-020008](../../../03_IA/Definitions/IA-020008/ia_definition.md) | 判断（Decision）：当時の判断と今の判断を時点で区別できる | 同じ問いに後日別の決定を下す | QA-000005 候補 | UAT・ST | 権限の境界 | OPEN |
+| [IA-020009](../../../03_IA/Definitions/IA-020009/ia_definition.md) | 判断の根拠と適用範囲：結論を適用できる範囲を根拠から示せる | 一部の対象だけ前提が変わる | QA-000005 候補 | UAT・ST | 権限の境界 | OPEN |
+| [IA-020010](../../../03_IA/Definitions/IA-020010/ia_definition.md) | 選択肢ごとの判断：保留と見送りを理由付きで判別できる | 採用しない案を二つ残す | QA-000005 候補 | UAT・ST | 権限の境界 | OPEN |
+| [IA-020011](../../../03_IA/Definitions/IA-020011/ia_definition.md) | 判断の有効性と反映：有効性と反映済みの範囲を分ける | 旧判断を取り消し反映が遅れる | QA-000005 候補 | UAT・ST | 権限の境界 | OPEN |
+| [IA-020012](../../../03_IA/Definitions/IA-020012/ia_definition.md) | 判断の反映先：反映漏れと確認できない先を分ける | 一つの利用先だけ確認できない | QA-000005 候補 | UAT・ST | 権限の境界 | OPEN |
+| [IA-020013](../../../03_IA/Definitions/IA-020013/ia_definition.md) | 分担：その時点の役割と取りまとめ役が分かる | 段階ごとに担当を替える | QA-000005 候補 | UAT・ST | 権限の境界 | OPEN |
+| [IA-020014](../../../03_IA/Definitions/IA-020014/ia_definition.md) | 担当の割り当て：委任元と担当をたどり不足する能力を説明できる | 指定した手法が使えない | QA-000005 候補 | UAT・ST | 権限の境界 | OPEN |
+| [IA-020015](../../../03_IA/Definitions/IA-020015/ia_definition.md) | 分担した成果の受け渡し：成果と未確認事項を統合先まで追える | 一人が確認を残して引き渡す | QA-000005 候補 | UAT・ST | 権限の境界 | OPEN |
+| [IA-020016](../../../03_IA/Definitions/IA-020016/ia_definition.md) | 指摘：元の確認に戻り、提案と解消を区別できる | 指摘に修正案が付く | QA-000005 候補 | UAT・ST | 権限の境界 | OPEN |
+| [IA-020017](../../../03_IA/Definitions/IA-020017/ia_definition.md) | 指摘の根拠：問題と原因の根拠を箇所別に特定できる | 同じ症状が別の箇所でも起きる | QA-000005 候補 | UAT・ST | 権限の境界 | OPEN |
+| [IA-020018](../../../03_IA/Definitions/IA-020018/ia_definition.md) | 箇所ごとの是正：未確認の是正を解消済みにしない | 二箇所の一方だけ再確認する | QA-000005 候補 | UAT・ST | 権限の境界 | OPEN |
+| [IA-020019](../../../03_IA/Definitions/IA-020019/ia_definition.md) | 指摘の影響箇所：期待する状態を個別に示せる | 同じ原因で異なる利用先が影響を受ける | QA-000005 候補 | UAT・ST | 権限の境界 | OPEN |
+| [IA-020020](../../../03_IA/Definitions/IA-020020/ia_definition.md) | 本人の同意：反映待ちでも該当する利用を許可扱いしない | 一目的だけ同意を撤回する | QA-000009 候補 | UAT・ST | 取消しと開示 | OPEN |
+| [IA-020021](../../../03_IA/Definitions/IA-020021/ia_definition.md) | 同意を求める条件：対象情報と訂正先を本人が確かめられる | 説明と実際の利用目的が異なる | QA-000009 候補 | UAT・ST | 取消しと開示 | OPEN |
+| [IA-020022](../../../03_IA/Definitions/IA-020022/ia_definition.md) | 意思表示：反映していない箇所と未確認箇所を分ける | 一部の反映状況だけ取得できる | QA-000009 候補 | UAT・ST | 取消しと開示 | OPEN |
+| [IA-020023](../../../03_IA/Definitions/IA-020023/ia_definition.md) | 本人からの訂正・削除依頼：各依頼から指定箇所と処置に戻れる | 同じ本人が複数の訂正を依頼する | QA-000009 候補 | UAT・ST | 取消しと開示 | OPEN |
+| [IA-020024](../../../03_IA/Definitions/IA-020024/ia_definition.md) | 訂正・削除を求めた箇所：依頼時の版との矛盾を検出し別版へ適用しない | 同じ箇所が依頼後に改訂される | QA-000009 候補 | UAT・ST | 取消しと開示 | OPEN |
+| [IA-020025](../../../03_IA/Definitions/IA-020025/ia_definition.md) | 操作の許可：他の操作の許可と切り離して判定できる | 閲覧権限だけが失効する | QA-000009 候補 | UAT・ST | 取消しと開示 | OPEN |
+| [IA-020026](../../../03_IA/Definitions/IA-020026/ia_definition.md) | 操作を認める範囲：許される対象・操作と期限が分かる | 同じ主体で利用目的を替える | QA-000009 候補 | UAT・ST | 取消しと開示 | OPEN |
+| [IA-020027](../../../03_IA/Definitions/IA-020027/ia_definition.md) | 操作の許可根拠：失効した根拠と残る影響を別に追える | 実行後に許可を取り消す | QA-000009 候補 | UAT・ST | 取消しと開示 | OPEN |
+| [IA-020028](../../../03_IA/Definitions/IA-020028/ia_definition.md) | 情報の受け渡し：受け渡し単位で経路と管理者を区別できる | 同じ情報を別経路でも渡す | QA-000009 候補 | UAT・ST | 取消しと開示 | OPEN |
+| [IA-020029](../../../03_IA/Definitions/IA-020029/ia_definition.md) | 送受信の判断：送受信を止めた理由と条件を読める | 宛先の削除条件が変わる | QA-000009 候補 | UAT・ST | 取消しと開示 | OPEN |
+| [IA-020030](../../../03_IA/Definitions/IA-020030/ia_definition.md) | 受け渡した範囲：渡せる範囲と実際に取得した内容を区別できる | 許可範囲の一部だけが届く | QA-000009 候補 | UAT・ST | 取消しと開示 | OPEN |
+| [IA-020031](../../../03_IA/Definitions/IA-020031/ia_definition.md) | 取得した情報の評価：信頼度と採用したかどうかを分ける | 出典が異なる情報が競合する | QA-000009 候補 | UAT・ST | 取消しと開示 | OPEN |
+| [IA-020032](../../../03_IA/Definitions/IA-020032/ia_definition.md) | プロジェクト：選んだ案件の関連情報だけをたどれる | 同じ名称の案件を二つ開く | 案件と計画の現況 候補 | UAT・ST | 範囲と時点 | OPEN |
+| [IA-020033](../../../03_IA/Definitions/IA-020033/ia_definition.md) | 案件の基本情報：名称から役割を推定せず両方の立場を読める | 運営者が参加者を兼ねる | 案件と計画の現況 候補 | UAT・ST | 範囲と時点 | OPEN |
+| [IA-020034](../../../03_IA/Definitions/IA-020034/ia_definition.md) | 案件の参照先：計画と現在地を案件ごとに特定できる | 同じリポジトリを二案件で使う | 案件と計画の現況 候補 | UAT・ST | 範囲と時点 | OPEN |
+| [IA-020035](../../../03_IA/Definitions/IA-020035/ia_definition.md) | 情報源：出所とその工程での用途を分ける | 一つの記録を別工程で用いる | 案件と計画の現況 候補 | UAT・ST | 範囲と時点 | OPEN |
+| [IA-020036](../../../03_IA/Definitions/IA-020036/ia_definition.md) | 記録の出所：管理元と取得時点から引用を識別できる | 版のない記録を再取得する | 案件と計画の現況 候補 | UAT・ST | 範囲と時点 | OPEN |
+| [IA-020037](../../../03_IA/Definitions/IA-020037/ia_definition.md) | 参照の限界：記録自体の欠落と区別できる | 照会範囲の一部だけが読めない | 案件と計画の現況 候補 | UAT・ST | 範囲と時点 | OPEN |
+| [IA-020038](../../../03_IA/Definitions/IA-020038/ia_definition.md) | 共有分析：共有された解釈の基準時点と根拠が分かる | 同じ問いを翌月に分析する | 案件と計画の現況 候補 | UAT・ST | 範囲と時点 | OPEN |
+| [IA-020039](../../../03_IA/Definitions/IA-020039/ia_definition.md) | 共有する解釈：結論を見直す条件を示せる | 前提を変えて同じ事実を読む | 案件と計画の現況 候補 | UAT・ST | 範囲と時点 | OPEN |
+| [IA-020040](../../../03_IA/Definitions/IA-020040/ia_definition.md) | 解釈の訂正と移管：元の分析から訂正理由と移管先へ戻れる | 訂正後に別担当へ移管する | 案件と計画の現況 候補 | UAT・ST | 範囲と時点 | OPEN |
+| [IA-020041](../../../03_IA/Definitions/IA-020041/ia_definition.md) | 期限：期限なし・未確認・未決を区別できる | 設定予定だが日付がない | 案件と計画の現況 候補 | UAT・ST | 範囲と時点 | OPEN |
+| [IA-020042](../../../03_IA/Definitions/IA-020042/ia_definition.md) | 期限の設定履歴：当初の決定時点と変更理由を復元できる | 期限超過後に延長する | 案件と計画の現況 候補 | UAT・ST | 範囲と時点 | OPEN |
+| [IA-020043](../../../03_IA/Definitions/IA-020043/ia_definition.md) | 日程の評価：当時の期限に対する実績と今の見通しを分ける | 期日後に完了する | 案件と計画の現況 候補 | UAT・ST | 範囲と時点 | OPEN |
+| [IA-020044](../../../03_IA/Definitions/IA-020044/ia_definition.md) | 未完了事項：登録済みと混ぜずに元の仕事へ戻れる | 未登録の課題が残る | 案件と計画の現況 候補 | UAT・ST | 範囲と時点 | OPEN |
+| [IA-020045](../../../03_IA/Definitions/IA-020045/ia_definition.md) | 未完了事項の由来：残る影響と再検討の契機をたどれる | 元の仕事が終了する | 案件と計画の現況 候補 | UAT・ST | 範囲と時点 | OPEN |
+| [IA-020046](../../../03_IA/Definitions/IA-020046/ia_definition.md) | 未完了事項への対応：割り当てと着手の根拠を取り違えない | 保留中の課題に担当者を付ける | 案件と計画の現況 候補 | UAT・ST | 範囲と時点 | OPEN |
+| [IA-020047](../../../03_IA/Definitions/IA-020047/ia_definition.md) | リポジトリ：所属案件から管理元と送信候補を選べる | 似た名前の共有先を登録する | QA-000007 候補 | UAT・IT | 境界と反映 | OPEN |
+| [IA-020048](../../../03_IA/Definitions/IA-020048/ia_definition.md) | 履歴の比較：追加と削除を対象範囲内で読み直せる | 同じ二版の比較方向を逆にする | QA-000007 候補 | UAT・IT | 境界と反映 | OPEN |
+| [IA-020049](../../../03_IA/Definitions/IA-020049/ia_definition.md) | 作業領域：領域ごとに基点と仕事を特定できる | 同じリポジトリで複数の仕事をする | QA-000007 候補 | UAT・IT | 境界と反映 | OPEN |
+| [IA-020050](../../../03_IA/Definitions/IA-020050/ia_definition.md) | 作業の基点：確認時点と案件から元の基点へ戻れる | 別案件に同名のブランチがある | QA-000007 候補 | UAT・IT | 境界と反映 | OPEN |
+| [IA-020051](../../../03_IA/Definitions/IA-020051/ia_definition.md) | 切り替え前の仕事と再開に必要な情報：再開前に見直す範囲が分かる | 切替中に元の版が進む | QA-000007 候補 | UAT・IT | 境界と反映 | OPEN |
+| [IA-020052](../../../03_IA/Definitions/IA-020052/ia_definition.md) | 差分：比較元と失う差分の範囲を示せる | 一部の変更だけを選択する | QA-000007 候補 | UAT・IT | 境界と反映 | OPEN |
+| [IA-020053](../../../03_IA/Definitions/IA-020053/ia_definition.md) | 変更部分：競合した箇所と他の変更を区別できる | 同じファイルの一部が競合する | QA-000007 候補 | UAT・IT | 境界と反映 | OPEN |
+| [IA-020054](../../../03_IA/Definitions/IA-020054/ia_definition.md) | 変更部分の反映：記録された部分と未反映の部分を追える | 変更の一部を記録し他を残す | QA-000007 候補 | UAT・IT | 境界と反映 | OPEN |
+| [IA-020055](../../../03_IA/Definitions/IA-020055/ia_definition.md) | 差分の破棄判断：追加分を本人の確認済みと扱わない | 破棄の確認後に差分が増える | QA-000007 候補 | UAT・IT | 境界と反映 | OPEN |
+| [IA-020056](../../../03_IA/Definitions/IA-020056/ia_definition.md) | 共有先への送信：個々の送信と対象を分けて追える | 同じ送信者が再度送る | QA-000007 候補 | UAT・IT | 境界と反映 | OPEN |
+| [IA-020057](../../../03_IA/Definitions/IA-020057/ia_definition.md) | 送信する履歴：どの履歴に対する判断か分かる | 同名のブランチを二領域に置く | QA-000007 候補 | UAT・IT | 境界と反映 | OPEN |
+| [IA-020058](../../../03_IA/Definitions/IA-020058/ia_definition.md) | 送信結果の照合：届いた範囲と競合の理由を照合できる | 送信の一部が拒否される | QA-000007 候補 | UAT・IT | 境界と反映 | OPEN |
+| [IA-020059](../../../03_IA/Definitions/IA-020059/ia_definition.md) | 会議記録：引き継いだ前回の記録だけに戻れる | 同名の会議を別の案件で開く | 会議と合意の追跡 候補 | UAT | 会議の振り返り | OPEN |
+| [IA-020060](../../../03_IA/Definitions/IA-020060/ia_definition.md) | 会議で扱った内容：開催時の参加者と議題を復元できる | 後日参加者が変わる | 会議と合意の追跡 候補 | UAT | 会議の振り返り | OPEN |
+| [IA-020061](../../../03_IA/Definitions/IA-020061/ia_definition.md) | 会議の終了確認：締めた時点とその後の進捗を分ける | 会議を締めてから宿題を更新する | 会議と合意の追跡 候補 | UAT | 会議の振り返り | OPEN |
+| [IA-020062](../../../03_IA/Definitions/IA-020062/ia_definition.md) | 記録の訂正と削除：実際に消えた内容と復旧の要否が分かる | 削除の依頼後に処置を取りやめる | 会議と合意の追跡 候補 | UAT | 会議の振り返り | OPEN |
+| [IA-020063](../../../03_IA/Definitions/IA-020063/ia_definition.md) | 議題ごとの記録：観察した事実と議題別の決定を区別できる | 同じ提案を二議題で扱う | 会議と合意の追跡 候補 | UAT | 会議の振り返り | OPEN |
+| [IA-020064](../../../03_IA/Definitions/IA-020064/ia_definition.md) | 会議で挙がった検討候補：候補から当時の会議と提案者を特定できる | 二人が似た提案をする | 会議と合意の追跡 候補 | UAT | 会議の振り返り | OPEN |
+| [IA-020065](../../../03_IA/Definitions/IA-020065/ia_definition.md) | 候補の出所：原発言と追加した解釈が分かる | 発言を言い換えて提案にする | 会議と合意の追跡 候補 | UAT | 会議の振り返り | OPEN |
+| [IA-020066](../../../03_IA/Definitions/IA-020066/ia_definition.md) | 候補の振り分け：修正した内容と反映した操作を追える | 候補の一部だけ反映する | 会議と合意の追跡 候補 | UAT | 会議の振り返り | OPEN |
+| [IA-020067](../../../03_IA/Definitions/IA-020067/ia_definition.md) | 論点：新しい議論を過去の論点に結べる | 同じ論点を次の会議で扱う | 会議と合意の追跡 候補 | UAT | 会議の振り返り | OPEN |
+| [IA-020068](../../../03_IA/Definitions/IA-020068/ia_definition.md) | 論点の経緯：当時の箇所と変更後の箇所を混ぜない | 議論した設計を後から改訂する | 会議と合意の追跡 候補 | UAT | 会議の振り返り | OPEN |
+| [IA-020069](../../../03_IA/Definitions/IA-020069/ia_definition.md) | 論点の検討状況：結論と検証結果を別にたどれる | 結論後に検証で反例が出る | 会議と合意の追跡 候補 | UAT | 会議の振り返り | OPEN |
+| [IA-020070](../../../03_IA/Definitions/IA-020070/ia_definition.md) | 宿題：宿題の完了や依頼者確認を自動成立としない | 関連する作業だけが終了する | 会議と合意の追跡 候補 | UAT | 会議の振り返り | OPEN |
+| [IA-020071](../../../03_IA/Definitions/IA-020071/ia_definition.md) | 宿題の約束：元の約束と期限、関係する論点を復元できる | 担当が後から見通しを変更する | 会議と合意の追跡 候補 | UAT | 会議の振り返り | OPEN |
+| [IA-020072](../../../03_IA/Definitions/IA-020072/ia_definition.md) | 宿題の進捗：片方だけを確認しても他方の状態は変わらない | 同時刻に報告が二件届く | 会議と合意の追跡 候補 | UAT | 会議の振り返り | OPEN |
+| [IA-020073](../../../03_IA/Definitions/IA-020073/ia_definition.md) | 進捗報告に対する依頼者の確認：何を誰がいつ確認したか追える | 後から別の報告が追加される | 会議と合意の追跡 候補 | UAT | 会議の振り返り | OPEN |
+| [IA-020074](../../../03_IA/Definitions/IA-020074/ia_definition.md) | 目標（Objective）：作業がなくても依頼から合意した目標を特定できる | 作業に分ける前に目標を決める | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020075](../../../03_IA/Definitions/IA-020075/ia_definition.md) | 達成したいこと：目標を定めた時点の目的と制約を説明できる | 後から制約を追加する | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020076](../../../03_IA/Definitions/IA-020076/ia_definition.md) | 目標の達成評価：達成の評価と残件を判断時点で読める | 全作業が終わり受入は保留 | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020077](../../../03_IA/Definitions/IA-020077/ia_definition.md) | 節目：親と識別子から該当の節目だけを選べる | 別の計画に同名の節目を置く | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020078](../../../03_IA/Definitions/IA-020078/ia_definition.md) | 到達点の条件：当時の到達条件を取り出せる | 途中で受入基準を変える | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020079](../../../03_IA/Definitions/IA-020079/ia_definition.md) | 節目の受入：当時評価した作業と品質の範囲が分かる | 受入後に作業を追加する | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020080](../../../03_IA/Definitions/IA-020080/ia_definition.md) | 作業の依頼（Request）：それぞれの受付状況を独立に照会できる | 同じ目的で依頼を二度出す | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020081](../../../03_IA/Definitions/IA-020081/ia_definition.md) | 依頼の照会：元の依頼と照会時点、見えない範囲が分かる | 別の接点から照会する | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020082](../../../03_IA/Definitions/IA-020082/ia_definition.md) | 依頼の内容：依頼者の目的と合意した目標の組を追える | 一つの依頼で複数目標を合意する | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020083](../../../03_IA/Definitions/IA-020083/ia_definition.md) | 依頼の受付：未送信と受付不明を区別して元の依頼に戻れる | 送信直後に通信を切る | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020084](../../../03_IA/Definitions/IA-020084/ia_definition.md) | 作業（Task）：作業領域と計画項目を取り違えずにたどれる | 一つの作業が複数目標に寄与する | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020085](../../../03_IA/Definitions/IA-020085/ia_definition.md) | 作業の目的と条件：この作業に残る完了条件が分かる | 前提作業だけが終わる | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020086](../../../03_IA/Definitions/IA-020086/ia_definition.md) | 作業の進行：今の段階と次に選べる行動を説明できる | 人の判断待ちで停止する | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020087](../../../03_IA/Definitions/IA-020087/ia_definition.md) | 試行（Attempt）：後者だけ別の試行とし前回との対応を保つ | 中断再開と失敗後の再試行を比べる | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020088](../../../03_IA/Definitions/IA-020088/ia_definition.md) | 試行の実施：各回の実際の構成と許可を追える | 再試行でAIを変更する | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020089](../../../03_IA/Definitions/IA-020089/ia_definition.md) | 試行の経過：試行全体の状態と操作結果を混ぜない | 途中の操作だけが失敗する | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020090](../../../03_IA/Definitions/IA-020090/ia_definition.md) | 取消しの依頼：各要求の時点と対象を区別できる | 同じ仕事に二度取消しを求める | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020091](../../../03_IA/Definitions/IA-020091/ia_definition.md) | 取り消したい範囲：他の試行や元の依頼まで対象としない | 一試行だけを取り消す | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020092](../../../03_IA/Definitions/IA-020092/ia_definition.md) | 取消しの結果の確認：停止した範囲と不明な影響を再確認できる | 停止後に遅れて結果が届く | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020093](../../../03_IA/Definitions/IA-020093/ia_definition.md) | 仕事全体の実行結果（Result）：仕事全体の結果を元の依頼に照らせる | 一部の操作だけ結果が返る | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020094](../../../03_IA/Definitions/IA-020094/ia_definition.md) | 操作ごとの実行状況と影響：変更済み・変更なし・作用不明を区別できる | 処置後に応答が消える | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020095](../../../03_IA/Definitions/IA-020095/ia_definition.md) | 必要な結果がそろったかの確認：未着と回復中の操作をたどれる | 必要な結果が一つ不足する | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020096](../../../03_IA/Definitions/IA-020096/ia_definition.md) | 受け取る結果の照合条件：旧条件を残し、求める試行だけを選べる | 再試行で受け取り条件を替える | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020097](../../../03_IA/Definitions/IA-020097/ia_definition.md) | 依頼者側に届いた作業結果：到着順で上書きせず各操作と実受領版を追える | 再試行の版Bの後で前回の版Aが届く | QA-000003 候補 | UAT・ST | 試行の区別 | OPEN |
+| [IA-020098](../../../03_IA/Definitions/IA-020098/ia_definition.md) | 実行状況の観測記録：改善案から各観測の種類を識別できる | 実測と推定を同時に使う | QA-000008 候補 | UAT・ST | 回復と観測 | OPEN |
+| [IA-020099](../../../03_IA/Definitions/IA-020099/ia_definition.md) | 観測に基づく改善案：提案者と採否を独立に追える | 同じ観測から二案が生まれる | QA-000008 候補 | UAT・ST | 回復と観測 | OPEN |
+| [IA-020100](../../../03_IA/Definitions/IA-020100/ia_definition.md) | 指標ごとの観測：推定根拠と比較を保留する理由を示せる | 片側に推定値しかない | QA-000008 候補 | UAT・ST | 回復と観測 | OPEN |
+| [IA-020101](../../../03_IA/Definitions/IA-020101/ia_definition.md) | 観測の出所：各改善案が使った観測元と条件が分かる | 環境を替えて再測定する | QA-000008 候補 | UAT・ST | 回復と観測 | OPEN |
+| [IA-020102](../../../03_IA/Definitions/IA-020102/ia_definition.md) | 実行記録の保存操作：操作ごとの由来と保存結果を区別できる | 同じ記録を再度保存する | QA-000008 候補 | UAT・ST | 回復と観測 | OPEN |
+| [IA-020103](../../../03_IA/Definitions/IA-020103/ia_definition.md) | 記録の由来：記録先への保存許可を独立に確認できる | 閲覧できる記録を別の場所へ残す | QA-000008 候補 | UAT・ST | 回復と観測 | OPEN |
+| [IA-020104](../../../03_IA/Definitions/IA-020104/ia_definition.md) | 実行記録の保存結果：確定した場所と再確認先が分かる | 保存の途中で切断する | QA-000008 候補 | UAT・ST | 回復と観測 | OPEN |
+| [IA-020105](../../../03_IA/Definitions/IA-020105/ia_definition.md) | 作業で生じた残存物：個々の残存物と管理者を追える | 仕事の終了後にも記録が残る | QA-000008 候補 | UAT・ST | 回復と観測 | OPEN |
+| [IA-020106](../../../03_IA/Definitions/IA-020106/ia_definition.md) | 残存物の発生元と管理者：発生元と現在の利用者を混同しない | 別の作業が残存物を使う | QA-000008 候補 | UAT・ST | 回復と観測 | OPEN |
+| [IA-020107](../../../03_IA/Definitions/IA-020107/ia_definition.md) | 残存物の保管条件：清掃の条件と実際の処置を区別できる | 保持期限後も参照が続く | QA-000008 候補 | UAT・ST | 回復と観測 | OPEN |
+| [IA-020108](../../../03_IA/Definitions/IA-020108/ia_definition.md) | 回復：回復の起点から担当と到達点が分かる | 操作が途中で失敗する | QA-000008 候補 | UAT・ST | 回復と観測 | OPEN |
+| [IA-020109](../../../03_IA/Definitions/IA-020109/ia_definition.md) | 回復対象：不明点を元の操作に結んだまま回復条件を読める | 作用の有無が確認できない | QA-000008 候補 | UAT・ST | 回復と観測 | OPEN |
+| [IA-020110](../../../03_IA/Definitions/IA-020110/ia_definition.md) | 回復の経過：残る責務と再実行してはいけない操作を区別できる | 復旧の一部だけ完了する | QA-000008 候補 | UAT・ST | 回復と観測 | OPEN |
+| [IA-020111](../../../03_IA/Definitions/IA-020111/ia_definition.md) | 実行環境：接続した環境と担当の運用者を選べる | 同じ構成で環境を二つ作る | QA-000006 候補 | UAT・ST | 切替と復帰 | OPEN |
+| [IA-020112](../../../03_IA/Definitions/IA-020112/ia_definition.md) | 実行環境の構成：実際の起動条件とツールを復元できる | 同じ配布物を別の方法で起動する | QA-000006 候補 | UAT・ST | 切替と復帰 | OPEN |
+| [IA-020113](../../../03_IA/Definitions/IA-020113/ia_definition.md) | 機能の確認：機能別の利用可否と確認不能を分けられる | 起動できるが一機能だけ応答しない | QA-000006 候補 | UAT・ST | 切替と復帰 | OPEN |
+| [IA-020114](../../../03_IA/Definitions/IA-020114/ia_definition.md) | AIの選定：環境と設定版ごとのAI候補が分かる | 設定の改訂後に選び直す | QA-000006 候補 | UAT・ST | 切替と復帰 | OPEN |
+| [IA-020115](../../../03_IA/Definitions/IA-020115/ia_definition.md) | AIの候補：候補ごとの確認結果を選べる | 同一モデルで利用条件が異なる | QA-000006 候補 | UAT・ST | 切替と復帰 | OPEN |
+| [IA-020116](../../../03_IA/Definitions/IA-020116/ia_definition.md) | AIの適用判断：当初の選定理由と再選定理由を分ける | 選択後に利用条件が変わる | QA-000006 候補 | UAT・ST | 切替と復帰 | OPEN |
+| [IA-020117](../../../03_IA/Definitions/IA-020117/ia_definition.md) | 設定項目の指定：有効な値の継承元をたどれる | 指定値を解除する | QA-000006 候補 | UAT・ST | 切替と復帰 | OPEN |
+| [IA-020118](../../../03_IA/Definitions/IA-020118/ia_definition.md) | AIの構成：提供元と推論設定の組が分かる | 同名のモデルを別の提供元で使う | QA-000006 候補 | UAT・ST | 切替と復帰 | OPEN |
+| [IA-020119](../../../03_IA/Definitions/IA-020119/ia_definition.md) | 推論設定：構成ごとに指定した値を読み取れる | 設定名が同じで値が異なる | QA-000006 候補 | UAT・ST | 切替と復帰 | OPEN |
+| [IA-020120](../../../03_IA/Definitions/IA-020120/ia_definition.md) | 障害の影響：影響する仕事と診断担当を特定できる | 共有環境の一機能が停止する | QA-000006 候補 | UAT・ST | 切替と復帰 | OPEN |
+| [IA-020121](../../../03_IA/Definitions/IA-020121/ia_definition.md) | 障害の発生点：最後に確かめた事実と推測を分ける | 最後の応答後に通信が途絶える | QA-000006 候補 | UAT・ST | 切替と復帰 | OPEN |
+| [IA-020122](../../../03_IA/Definitions/IA-020122/ia_definition.md) | 仕事別の障害影響：影響不明の仕事と次の確認先が分かる | 二つの仕事のうち一方しか調べられない | QA-000006 候補 | UAT・ST | 切替と復帰 | OPEN |
+| [IA-020123](../../../03_IA/Definitions/IA-020123/ia_definition.md) | 利用者：本人の登録と役割、資格を混ぜない | 同じ表示名で別人が登録する | 本人確認と権限の切替 候補 | UAT・ST | 認可と失効 | OPEN |
+| [IA-020124](../../../03_IA/Definitions/IA-020124/ia_definition.md) | 本人の登録：以前の本人に属する記録と引き継ぐ記録が分かる | 利用終了後に再登録する | 本人確認と権限の切替 候補 | UAT・ST | 認可と失効 | OPEN |
+| [IA-020125](../../../03_IA/Definitions/IA-020125/ia_definition.md) | 共有環境の役割：過去の管理操作を追えても現権限とは扱わない | 一つの共有先だけ役割を解除する | 本人確認と権限の切替 候補 | UAT・ST | 認可と失効 | OPEN |
+| [IA-020126](../../../03_IA/Definitions/IA-020126/ia_definition.md) | 外部の本人確認先：旧連携の解除時点と新しい対応を識別できる | 本人確認先を結び直す | 本人確認と権限の切替 候補 | UAT・ST | 認可と失効 | OPEN |
+| [IA-020127](../../../03_IA/Definitions/IA-020127/ia_definition.md) | 管理操作の確認：閲覧・変更ごとにその時点の許可と本人の明示確認を要する。確認と処置を分ける | 権限があっても明示確認なしでは一覧を開示しない。両方を満たして閲覧後、権限が失効すれば変更できない | 本人確認と権限の切替 候補 | UAT・ST | 認可と失効 | OPEN |
+| [IA-020128](../../../03_IA/Definitions/IA-020128/ia_definition.md) | 共有対象：実際に共有できる範囲を判別できる | 登録より狭い範囲だけが有効 | 本人確認と権限の切替 候補 | UAT・ST | 認可と失効 | OPEN |
+| [IA-020129](../../../03_IA/Definitions/IA-020129/ia_definition.md) | 共有先への登録：指定・登録・解除済みの範囲が分かる | 指定の一部を登録後に解除する | 本人確認と権限の切替 候補 | UAT・ST | 認可と失効 | OPEN |
+| [IA-020130](../../../03_IA/Definitions/IA-020130/ia_definition.md) | 本人ごとの利用範囲：本人ごとの連携と開示範囲を特定できる | 同じ環境で本人を切り替える | 本人確認と権限の切替 候補 | UAT・ST | 認可と失効 | OPEN |
+| [IA-020131](../../../03_IA/Definitions/IA-020131/ia_definition.md) | 招待：新旧の招待と発行元をたどれる | 同じ宛先に招待を再発行する | 本人確認と権限の切替 候補 | UAT・ST | 認可と失効 | OPEN |
+| [IA-020132](../../../03_IA/Definitions/IA-020132/ia_definition.md) | 招待の宛先：共有先と招待した役割の組が崩れない | 同じ相手を別の役割で招く | 本人確認と権限の切替 候補 | UAT・ST | 認可と失効 | OPEN |
+| [IA-020133](../../../03_IA/Definitions/IA-020133/ia_definition.md) | 招待の効力：受諾者と効力があった期間を確認できる | 期限切れの招待で受諾を試みる | 本人確認と権限の切替 候補 | UAT・ST | 認可と失効 | OPEN |
+| [IA-020134](../../../03_IA/Definitions/IA-020134/ia_definition.md) | 共有環境の管理状態：前の環境の初期化結果を流用しない | 環境を切り替えて管理状態を照会する | 本人確認と権限の切替 候補 | UAT・ST | 認可と失効 | OPEN |
+| [IA-020135](../../../03_IA/Definitions/IA-020135/ia_definition.md) | 初期設定の確認：未設定と確認不能を区別できる | 既存管理者を照会できない | 本人確認と権限の切替 候補 | UAT・ST | 認可と失効 | OPEN |
+| [IA-020136](../../../03_IA/Definitions/IA-020136/ia_definition.md) | 管理者と本人確認先の再設定：維持した情報と失効未確認の範囲を追える | 再設定後に一部の旧資格の失効を確かめられない | 本人確認と権限の切替 候補 | UAT・ST | 認可と失効 | OPEN |
+| [IA-020137](../../../03_IA/Definitions/IA-020137/ia_definition.md) | 利用資格：本人の一致だけで現在も利用可能とは判定しない | 本人確認後に資格が失効する | 本人確認と権限の切替 候補 | UAT・ST | 認可と失効 | OPEN |
+| [IA-020138](../../../03_IA/Definitions/IA-020138/ia_definition.md) | 接点での本人確認：本人と確認先、期限を旧接点の情報と混ぜない | 別の接点から利用を再開する | 本人確認と権限の切替 候補 | UAT・ST | 認可と失効 | OPEN |
+| [IA-020139](../../../03_IA/Definitions/IA-020139/ia_definition.md) | 資格の有効範囲：それぞれの事実と有効範囲を示せる | 本人のログアウト時刻と資格の終了時刻が違う | 本人確認と権限の切替 候補 | UAT・ST | 認可と失効 | OPEN |
+| [IA-020140](../../../03_IA/Definitions/IA-020140/ia_definition.md) | リリース：責任者と提供対象をたどれる | 提供先ごとに進み具合が違う | 提供先別の適用 候補 | UAT・IT | 版と提供範囲 | OPEN |
+| [IA-020141](../../../03_IA/Definitions/IA-020141/ia_definition.md) | 提供する範囲：利用条件を除外部分に適用しない | 同じ版で一機能を除外する | 提供先別の適用 候補 | UAT・IT | 版と提供範囲 | OPEN |
+| [IA-020142](../../../03_IA/Definitions/IA-020142/ia_definition.md) | 提供結果：実際の提供範囲と復旧先を説明できる | 一部への反映後に戻す | 提供先別の適用 候補 | UAT・IT | 版と提供範囲 | OPEN |
+| [IA-020143](../../../03_IA/Definitions/IA-020143/ia_definition.md) | 依存先：利用した依存先の版を見分けられる | 提供元だけが更新する | 提供先別の適用 候補 | UAT・IT | 版と提供範囲 | OPEN |
+| [IA-020144](../../../03_IA/Definitions/IA-020144/ia_definition.md) | 依存関係：適用範囲を利用元別にたどれる | 複数の利用元が同じ提供元を参照する | 提供先別の適用 候補 | UAT・IT | 版と提供範囲 | OPEN |
+| [IA-020145](../../../03_IA/Definitions/IA-020145/ia_definition.md) | 適用版の切替：検証した版と復旧先を入れ替えない | 新版の検証が失敗する | 提供先別の適用 候補 | UAT・IT | 版と提供範囲 | OPEN |
+| [IA-020146](../../../03_IA/Definitions/IA-020146/ia_definition.md) | 標準の適用：採用先と適用した対象を区別できる | 同じ標準を別の活動で使う | 提供先別の適用 候補 | UAT・IT | 版と提供範囲 | OPEN |
+| [IA-020147](../../../03_IA/Definitions/IA-020147/ia_definition.md) | 標準の利用条件：どの切替に適用できる条件か説明できる | 導入目的は同じで依存先が違う | 提供先別の適用 候補 | UAT・IT | 版と提供範囲 | OPEN |
+| [IA-020148](../../../03_IA/Definitions/IA-020148/ia_definition.md) | 適用先での差異：補足した箇所と戻せる版が分かる | 一つの導入先だけ例外を認める | 提供先別の適用 候補 | UAT・IT | 版と提供範囲 | OPEN |
+| [IA-020149](../../../03_IA/Definitions/IA-020149/ia_definition.md) | 標準の改定：変更の採用と発行実績を分ける | 改定後に発行を見送る | 提供先別の適用 候補 | UAT・IT | 版と提供範囲 | OPEN |
+| [IA-020150](../../../03_IA/Definitions/IA-020150/ia_definition.md) | 標準改定の根拠：発生元から改定理由が及ぶ範囲を説明できる | 別の利用先で反例が出る | 提供先別の適用 候補 | UAT・IT | 版と提供範囲 | OPEN |
+| [IA-020151](../../../03_IA/Definitions/IA-020151/ia_definition.md) | 標準改定の影響：影響を受ける箇所と訂正先が分かる | 規則変更がひな型にも及ぶ | 提供先別の適用 候補 | UAT・IT | 版と提供範囲 | OPEN |
+| [IA-020152](../../../03_IA/Definitions/IA-020152/ia_definition.md) | 外部の反応：観測事実と更新された解釈を区別できる | 同じ反応を後日読み直す | 発信と外部報告の追跡 候補 | UAT・ST | 出所の特定 | OPEN |
+| [IA-020153](../../../03_IA/Definitions/IA-020153/ia_definition.md) | 公開後に確認した反応：その時の掲載版と報告を使える範囲をたどれる | 訂正前の掲載に対する反応を受ける | 発信と外部報告の追跡 候補 | UAT・ST | 出所の特定 | OPEN |
+| [IA-020154](../../../03_IA/Definitions/IA-020154/ia_definition.md) | 反応の解釈：各解釈から観測と再検討先に戻れる | 同じ観測に複数の解釈がある | 発信と外部報告の追跡 候補 | UAT・ST | 出所の特定 | OPEN |
+| [IA-020155](../../../03_IA/Definitions/IA-020155/ia_definition.md) | 外部からの報告：当初の提出内容と追加分が分かる | 同じ報告に後日資料が届く | 発信と外部報告の追跡 候補 | UAT・ST | 出所の特定 | OPEN |
+| [IA-020156](../../../03_IA/Definitions/IA-020156/ia_definition.md) | 報告の内容：当時合意した回答先と代替案を取り出せる | 提出先と返信先が異なる | 発信と外部報告の追跡 候補 | UAT・ST | 出所の特定 | OPEN |
+| [IA-020157](../../../03_IA/Definitions/IA-020157/ia_definition.md) | 報告への応答：応答番号から相手と確認時点が分かる | 同じ報告に複数回答する | 発信と外部報告の追跡 候補 | UAT・ST | 出所の特定 | OPEN |
+| [IA-020158](../../../03_IA/Definitions/IA-020158/ia_definition.md) | 報告を受けて決めた対応：受付と変更採用を取り違えない | 調査だけ許可し変更を見送る | 発信と外部報告の追跡 候補 | UAT・ST | 出所の特定 | OPEN |
+| [IA-020159](../../../03_IA/Definitions/IA-020159/ia_definition.md) | 報告に追加した材料：各質問と受領した材料を対応付けられる | 二つの追加質問に逆順で回答が届く | 発信と外部報告の追跡 候補 | UAT・ST | 出所の特定 | OPEN |
 
 ## 3. 検証目標への統合
 
+同じ領域でも、下表の失敗を検出できず、または第2章の型ごとの成立条件・確認段階が異なる場合は一つの検証項目にまとめない。
+
+| 領域 | 情報型の範囲 | 反証する失敗 | 観測の手掛かり／不足時に避ける判断 |
+|---|---|---|---|
+| 成果物と識別 | IA-000001〜IA-000009 | 同名の別の成果物・改訂版へ取り違える | 管理元・版・参照先の一致／改訂を識別できなければ別版の値で補わない |
+| 全体の案内と工程の引き渡し | IA-000010〜IA-000015 | 候補や未承認の範囲が次工程へ渡る | 引き渡しの判断者・対象版・除外範囲／判断記録なしを承認に含めない |
+| Discovery | IA-000016〜IA-000032 | 別の探索元や別の要求条件を採用根拠にする | 探索元・要求条件の根拠／出所不明の条件は採否を断定しない |
+| UX | IA-000033〜IA-000058 | 利用場面や段階を替えると守る成果が抜ける | 利用場面・段階・利用者の説明／経路を再現できなければ達成は未評価 |
+| IA | IA-000059〜IA-000079 | 同じキーを持つ別の親へつながる | 親の識別・キー・定義の対応／参照不明を対象なしとしない |
+| 操作・振る舞い・基本設計 | IA-000080〜IA-000088 | 同じ操作の入口と結果が別の版に結び付く | 入口別の操作と結果・実装の基準版／片側だけで一致としない |
+| レビューと品質保証 | IA-000089〜IA-000112 | 対象外の確認結果を合格に含める | 検証対象・実施範囲・判定根拠／記録がなければ未評価 |
+| 計画・手順・報告 | IA-000113〜IA-000130 | 計画を変更した後で当初の約束が消える | 当初の計画・変更判断・実績／履歴がなければ遅延なしとしない |
+| 変更記録と影響分析 | IA-000131〜IA-000137 | 別の変更で得た根拠を流用する | 変更前後の版・確認対象／比較元がなければ影響なしとしない |
+| 発信と利用条件 | IA-000138〜IA-000144 | 原稿の一部を省いた媒体でも全主張を伝えたと扱う | 原稿と掲載時の記録／実際の掲載が不明なら反応を帰属させない |
+| 基本原則 | IA-010001〜IA-010020 | 提案した人と決定した人を取り違える | 提案・合意・責任者の説明／本人の意思を推定しない |
+| コンテキスト管理 | IA-010021〜IA-010041 | 改題・改訂で旧版を現行扱いする | 改訂の履歴・現行の参照元／同名でも現行とは認定しない |
+| 情報管理ポリシー | IA-010042〜IA-010055 | 閲覧できることから送信も許可と判断する | 目的別の許可と開示結果／許可を確認できない範囲は開示しない |
+| AI協働 | IA-010056〜IA-010070 | 確認がないまま委任範囲を広げる | 指示原文・委任範囲・判断／返答がなくても承認としない |
+| レビュー・監査 | IA-010071〜IA-010101 | 未評価の範囲を合格と扱う | 対象版・指摘・再確認結果／再確認できなければ解消済みとしない |
+| 開発プロセス | IA-010102〜IA-010178 | 一部だけ満たした内容を次工程で全体に適用する | 工程の入力と出力・適用条件／出力があっても入力の充足は未確認 |
+| プロジェクト管理 | IA-010179〜IA-010224 | 計画・実績・判断の時点を取り違える | 計画の基準日・実績の取得時点／時点不明の比較は保留 |
+| 外部コミュニケーション | IA-010225〜IA-010238 | 反応だけで提供や利用の成立を推定する | 媒体別の出所・利用条件／観測できない反応をゼロとしない |
+| 導入・運用 | IA-010239〜IA-010250 | 導入先が選ばなかった規則も有効になる | 導入先が選んだ範囲と現行設定／設定不明を既定値で代用しない |
+| 標準の保守 | IA-010251〜IA-010259 | 変更候補が標準へ無承認で反映される | 変更の許可・統合・公開の根拠／判断の記録なしに次の許可を推定しない |
+| 委任・判断・分担 | IA-020001〜IA-020019 | 委任外の判断をAIが確定する | 委任時点の範囲・決定者・行為／権限不明なら代行可能としない |
+| 同意・許可・情報の受け渡し | IA-020020〜IA-020031 | 拒否後も以前の許可を流用する | 目的・送信先・反映の確認／撤回反映が不明でも利用再開としない |
+| 案件と進行 | IA-020032〜IA-020046 | 他案件の進捗を含めたり古い情報を最新扱いする | 案件・基準時点・最新報告／取得できなければ完了扱いしない |
+| リポジトリと変更の共有 | IA-020047〜IA-020058 | 他の作業領域の差分を反映する | 作業領域・記録した差・共有先／応答がなければ反映を断定しない |
+| 会議と論点 | IA-020059〜IA-020073 | 同名の別会議の約束や確認を表示する | 議題・当時の約束・報告時点／非開示と宿題なしを混同しない |
+| 目標と作業 | IA-020074〜IA-020097 | 再試行より遅く届いた前回の結果を採用する | 依頼・試行・実際に届いた版／出所不明の結果は受入対象にしない |
+| 実行の観測と回復 | IA-020098〜IA-020110 | 実行終了だけで保存・清掃・回復まで済んだと扱う | 実際の作用と回復後の再観測／観測が途絶えても回復済みとしない |
+| 実行環境とAI | IA-020111〜IA-020122 | 別の環境やAIでの成功を利用可能の根拠にする | 選択した環境と現在の利用条件／別環境の実績を補わない |
+| 利用者・権限管理 | IA-020123〜IA-020139 | 別の利用者や失効した権限で処理する | 本人・所属・権限の有効範囲／有効性を証明できなければ許可としない |
+| 提供と標準の利用 | IA-020140〜IA-020151 | 一つの提供先の成功をすべての提供先へ広げる | 提供先別の版と受領の記録／一部の応答から全体を推定しない |
+| 外部の反応と報告 | IA-020152〜IA-020159 | 掲載先・提出先の違う応答を同じ扱いにする | 掲載・報告の相手と返答／受領が不明なら成功にも失敗にも数えない |
+
+統合候補との照合では、出所の型・対象の項目・反例・段階・観測できる範囲が一致すれば既存の項目を使う。複数の型で手順を共用しても各行の判定は残す。一つの型に別の条件があれば項目キーと条件で分け、不足分は新規に設計する。
+
+現行版で確認できた個別の検証項目（Local Item）への接続はまだない。以下はその対応が確定したときに記入する。
+
 | Source ID | Obligation Key | 導出元 | 検証目標 | 保持する固有条件 | 試験段階 | 外部境界の段階 | 対応Local Item |
 |---|---|---|---|---|---|---|---|
-| [IA-000001](../../../03_IA/Definitions/IA-000001/ia_definition.md) | `ia-000001.qa-000001` | IA Definition（情報・関係・状態・見つけ方） | [Repositoryと契約移行](../../Definitions/QA-000001/quality_definition.md) | 機械的不備を意味判断から分け、修正すべき場所と責任を理解する。UX-000026: 検査前／不備あり／機械確認済み。意味判断は別状態 | UT | UT: N/A | `RCM-UT-001`、`RCM-UT-002` |
-| [IA-000002](../../../03_IA/Definitions/IA-000002/ia_definition.md) | `ia-000002.qa-000003` | IA Definition（情報・関係・状態・見つけ方） | [Orchestrator lifecycle](../../Definitions/QA-000003/quality_definition.md) | 内部Taskを逐次操作せず、何をどこまで誰へ任せ、何をもって受け入れるか理解する。UX-000001: 準備中／許可待ち／実行中／停止。権限発行前後を分ける。UX-000039: 開始可能（ready）／実行中（running）／入力・判断待ち（waiting）／停止（blocked）／完了（completed）／失敗（failed）。UX-000037: Task完了とObjectiveの成果受入を区別する | ST／UAT | ST: System/E2E<br>UAT: User Acceptance | `PRL-ST-001`、`PRL-UAT-002`、`PRL-ST-004` |
-| [IA-000003](../../../03_IA/Definitions/IA-000003/ia_definition.md) | `ia-000003.qa-000003` | IA Definition（情報・関係・状態・見つけ方） | [Orchestrator lifecycle](../../Definitions/QA-000003/quality_definition.md) | 失敗後に再接続、再試行、回復、清掃を取り違えず、二重作用を避ける。UX-000039: 開始可能（ready）／実行中（running）／入力・判断待ち（waiting）／停止（blocked）／完了（completed）／失敗（failed）。UX-000036: 失敗後の作用なし／作用済み／不明、回復要／不要。UX-000040: 進行中（active）／切断（disconnected）／結果取得可能（result_available）／回復必要（recovery_required）／確定済み（settled）。UX-000033: 存在（present）／不存在（absent）／不明（unknown）、回復可能（recoverable）／清掃可能（cleanup_eligible） | ST | ST: System/E2E | `PRL-ST-004`、`PRL-ST-001`、`PRL-ST-003` |
-| [IA-000003](../../../03_IA/Definitions/IA-000003/ia_definition.md) | `ia-000003.qa-000006` | IA Definition（情報・関係・状態・見つけ方） | [外部Runtime境界](../../Definitions/QA-000006/quality_definition.md) | 失敗後に再接続、再試行、回復、清掃を取り違えず、二重作用を避ける。UX-000039: 開始可能（ready）／実行中（running）／入力・判断待ち（waiting）／停止（blocked）／完了（completed）／失敗（failed）。UX-000036: 失敗後の作用なし／作用済み／不明、回復要／不要。UX-000040: 進行中（active）／切断（disconnected）／結果取得可能（result_available）／回復必要（recovery_required）／確定済み（settled）。UX-000033: 存在（present）／不存在（absent）／不明（unknown）、回復可能（recoverable）／清掃可能（cleanup_eligible） | IT | IT: Direct Boundary | `ERB-IT-004`、`ERB-IT-001`、`ERB-IT-002` |
-| [IA-000004](../../../03_IA/Definitions/IA-000004/ia_definition.md) | `ia-000004.qa-000004` | IA Definition（情報・関係・状態・見つけ方） | [投影と出所](../../Definitions/QA-000004/quality_definition.md) | 観測できた事実、未観測、評価、改善候補を出所と時点付きで振り返る。UX-000042: 観測済み（observed）／未観測（not_observed）／不明（unknown）。評価は事実と別 | IT／UAT | IT: Direct Boundary<br>UAT: User Acceptance | `PPR-IT-003`、`PPR-IT-001`、`PPR-UAT-008` |
-| [IA-000006](../../../03_IA/Definitions/IA-000006/ia_definition.md) | `ia-000006.qa-000004` | IA Definition（情報・関係・状態・見つけ方） | [投影と出所](../../Definitions/QA-000004/quality_definition.md) | 論理Projectを一つに見ながら、情報源、物理Root、不完全性を取り違えず現在地を判断する。UX-000044: complete／partial／開示制限（restricted）／stale／競合あり（conflicting）／不明（unknown）。UX-000046: 確認済み（verified）／未確認（unverified）／曖昧（ambiguous）／利用不能（unavailable）。UX-000050: complete／partial／開示制限（restricted）／stale／競合あり（conflicting） | IT／UAT | IT: Direct Boundary<br>UAT: User Acceptance | `PPR-IT-002`、`PPR-IT-003`、`PPR-IT-001`、`PPR-UAT-007` |
-| [IA-000006](../../../03_IA/Definitions/IA-000006/ia_definition.md) | `ia-000006.qa-000007` | IA Definition（情報・関係・状態・見つけ方） | [RepositoryとFederation](../../Definitions/QA-000007/quality_definition.md) | 論理Projectを一つに見ながら、情報源、物理Root、不完全性を取り違えず現在地を判断する。UX-000044: complete／partial／開示制限（restricted）／stale／競合あり（conflicting）／不明（unknown）。UX-000046: 確認済み（verified）／未確認（unverified）／曖昧（ambiguous）／利用不能（unavailable）。UX-000050: complete／partial／開示制限（restricted）／stale／競合あり（conflicting） | IT／ST | IT: Direct Boundary<br>ST: System/E2E | `RFD-IT-002`、`RFD-IT-001`、`RFD-ST-003` |
-| [IA-000007](../../../03_IA/Definitions/IA-000007/ia_definition.md) | `ia-000007.qa-000007` | IA Definition（情報・関係・状態・見つけ方） | [RepositoryとFederation](../../Definitions/QA-000007/quality_definition.md) | 一つのRepositoryで日常作業を完了し、必要な時だけ横断情報へ進む。UX-000047: 手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能 | IT／ST | IT: Direct Boundary<br>ST: System/E2E | `RFD-ST-003`、`RFD-ST-004`、`RFD-IT-009` |
-| [IA-000008](../../../03_IA/Definitions/IA-000008/ia_definition.md) | `ia-000008.qa-000009` | IA Definition（情報・関係・状態・見つけ方） | [外部送信とTransport](../../Definitions/QA-000009/quality_definition.md) | 入口を変えても同じ要求、権限判断、状態、結果へ到達する。UX-000054: 受付前／受付済み／作用前失敗／作用後失敗／結果あり | IT／ST／UAT | IT: Direct Boundary<br>ST: System/E2E<br>UAT: User Acceptance | `EST-ST-005`、`EST-IT-001`、`EST-UAT-007` |
-| [IA-000009](../../../03_IA/Definitions/IA-000009/ia_definition.md) | `ia-000009.qa-000007` | IA Definition（情報・関係・状態・見つけ方） | [RepositoryとFederation](../../Definitions/QA-000007/quality_definition.md) | 本人・外部主体・登録・運用者の許可範囲・読み書きと管理能力を個別に識別し、拒否・確認不能・部分利用と非開示を区別する。初回・通常管理・回復の条件を分け、回復では同じ利用者と保持情報、失効した旧セッション・認可、不明時の元処置を分ける。 | IT／ST／UAT | IT: Related 2 Blocks<br>ST: System/E2E<br>UAT: User Acceptance | `RFD-ST-003`、`RFD-ST-004`、`RFD-UAT-007`、`RFD-IT-021`、`RFD-ST-022`、`RFD-IT-024`、`RFD-IT-025`、`RFD-ST-026`、`RFD-UAT-027` |
-| [IA-000010](../../../03_IA/Definitions/IA-000010/ia_definition.md) | `ia-000010.qa-000005` | IA Definition（情報・関係・状態・見つけ方） | [候補の昇格](../../Definitions/QA-000005/quality_definition.md) | 会話を自動採用せず、候補を既存論点と比較して所有正本へ戻す。UX-000048: 観測済み（observed）／候補（candidate）／採用（adopted）／却下（rejected）。会話と正本を分ける | IT | IT: Direct Boundary | `CPR-IT-001`、`CPR-IT-004` |
-| [IA-000011](../../../03_IA/Definitions/IA-000011/ia_definition.md) | `ia-000011.qa-000001` | IA Definition（情報・関係・状態・見つけ方） | [Repositoryと契約移行](../../Definitions/QA-000001/quality_definition.md) | Repositoryの仕事に必要な標準Toolを、版と根拠を取り違えず選ぶ。UX-000053: 利用可能（available）／利用不能（unavailable）／未確認（unverified）／停止（blocked） | IT | IT: Direct Boundary | `RCM-UT-002`、`RCM-IT-010` |
-| [IA-000012](../../../03_IA/Definitions/IA-000012/ia_definition.md) | `ia-000012.qa-000008` | IA Definition（情報・関係・状態・見つけ方） | [Runtime Data lifecycle](../../Definitions/QA-000008/quality_definition.md) | 保存場所の内部構造を推測せず、保持すべき状態、一時物、回復義務を安全に扱う。UX-000045: 一時（temporary）／保持必要（durable）／回復必要（recovery_required）／清掃可能（eligible_for_cleanup）／不明（unknown）。UX-000033: 存在（present）／不存在（absent）／不明（unknown）、回復可能（recoverable）／清掃可能（cleanup_eligible） | IT／ST | IT: Direct Boundary<br>ST: System/E2E | `RDL-ST-002`、`RDL-IT-003`、`RDL-IT-001` |
-| [IA-000013](../../../03_IA/Definitions/IA-000013/ia_definition.md) | `ia-000013.qa-000006` | IA Definition（情報・関係・状態・見つけ方） | [外部Runtime境界](../../Definitions/QA-000006/quality_definition.md) | コード改修なしに検証済み構成を更新し、実効選択と理由を理解する。UX-000051: 有効（valid）／無効（invalid）／利用可能（available）／利用不能（unavailable）／選択済み（selected） | IT／ST | IT: Direct Boundary<br>ST: System/E2E | `ERB-IT-004`、`ERB-ST-005`、`ERB-IT-006` |
-| [IA-000014](../../../03_IA/Definitions/IA-000014/ia_definition.md) | `ia-000014.qa-000009` | IA Definition（情報・関係・状態・見つけ方） | [外部送信とTransport](../../Definitions/QA-000009/quality_definition.md) | 必要最小の情報を出所付きで渡し、同じ仕事へ結果と未決事項を戻す。UX-000052: 準備済み（prepared）／送信済み（sent）／受領済み（received）／返却済み（returned）／停止（blocked）。UX-000040: 進行中（active）／切断（disconnected）／結果取得可能（result_available）／回復必要（recovery_required）／確定済み（settled）。UX-000030: 未許可（not_authorized）／許可済み（authorized）／送信済み（sent）。UX-000031: 返却済み（returned）／候補（candidate）／採用（adopted） | IT／ST／UAT | IT: Direct Boundary<br>ST: System/E2E<br>UAT: User Acceptance | `EST-ST-003`、`EST-IT-001`、`EST-IT-004`、`EST-UAT-006`、`EST-UAT-008`、`EST-UAT-009` |
-| [IA-000016](../../../03_IA/Definitions/IA-000016/ia_definition.md) | `ia-000016.qa-000002` | IA Definition（情報・関係・状態・見つけ方） | [変更と品質状態](../../Definitions/QA-000002/quality_definition.md) | 作業の意図、変更対象、指摘、是正、検証、現在品質を一つの改訂版で辿る。UX-000023: 固定済み（fixed）／レビュー中（under_review）／是正必要（changes_required）／確認済み（verified）／判断必要（decision_required）。UX-000041: 計画済み（planned）／未実行（not_executed）／合格（passed）／失敗（failed）／停止（blocked）／非該当（not_applicable）。UX-000009: 計画済み（planned）／進行中（in_progress）／確認済み（verified）／公開済み（released）と品質状態を別にする | IT／ST／UAT | IT: Direct Boundary<br>ST: System/E2E<br>UAT: User Acceptance | `CQS-IT-001`、`CQS-IT-002`、`CQS-IT-004`、`CQS-ST-005`、`CQS-UAT-006`、`CQS-UAT-007` |
-| [IA-000017](../../../03_IA/Definitions/IA-000017/ia_definition.md) | `ia-000017.qa-000005` | IA Definition（情報・関係・状態・見つけ方） | [候補の昇格](../../Definitions/QA-000005/quality_definition.md) | 外部へ何をなぜ渡すかを判断し、戻った結果を自動採用しない。UX-000030: 未許可（not_authorized）／許可済み（authorized）／送信済み（sent）。UX-000031: 返却済み（returned）／候補（candidate）／採用（adopted） | IT | IT: Direct Boundary | `CPR-IT-001`、`CPR-IT-004` |
-| [IA-000017](../../../03_IA/Definitions/IA-000017/ia_definition.md) | `ia-000017.qa-000009` | IA Definition（情報・関係・状態・見つけ方） | [外部送信とTransport](../../Definitions/QA-000009/quality_definition.md) | 外部へ何をなぜ渡すかを判断し、戻った結果を自動採用しない。UX-000030: 未許可（not_authorized）／許可済み（authorized）／送信済み（sent）。UX-000031: 返却済み（returned）／候補（candidate）／採用（adopted） | ST／UAT | ST: System/E2E<br>UAT: User Acceptance | `EST-ST-003`、`EST-ST-005`、`EST-UAT-006` |
-| [IA-000018](../../../03_IA/Definitions/IA-000018/ia_definition.md) | `ia-000018.qa-000013` | IA Definition（情報・関係・状態・見つけ方） | [成果物の理解と工程引継ぎ](../../Definitions/QA-000013/quality_definition.md) | 人が問題から判断まで理解し、工程固有の図と構造から次工程へ意図を渡す。UX-000020: 下書き（draft）／レビュー済み（reviewed）／現在有効（current）／履歴（historical）を必要時に区別。UX-000007: 作成済み（created）／参照（referenced）／理由付き非該当（not_applicable with reason） | IT／ST | IT: Direct Boundary<br>ST: System/E2E | `AUH-IT-003`、`AUH-ST-005` |
-| [IA-000020](../../../03_IA/Definitions/IA-000020/ia_definition.md) | `ia-000020.qa-000006` | IA Definition（情報・関係・状態・見つけ方） | [外部Runtime境界](../../Definitions/QA-000006/quality_definition.md) | 実行基盤の一部が故障したとき、故障した境界と影響を受ける能力を見分け、利用できる範囲まで一律に停止しない。UX-000055: 各境界の利用可能（available）／停止（blocked）／不明（unknown）。全体停止と分ける | IT | IT: Direct Boundary | `ERB-IT-004`、`ERB-IT-002` |
-| [IA-000021](../../../03_IA/Definitions/IA-000021/ia_definition.md) | `ia-000021.qa-000002` | IA Definition（情報・関係・状態・見つけ方） | [変更と品質状態](../../Definitions/QA-000002/quality_definition.md) | 過去の仮説・判断・学びと現在有効な意図を区別し、古い前提を現在値として利用せず、いま必要な情報を選ぶ。UX-000038: 現在有効（current）／履歴（historical）／置換済み（superseded）／不明（unknown） | IT／ST／UAT | IT: Direct Boundary<br>ST: System/E2E<br>UAT: User Acceptance | `CQS-IT-001`、`CQS-IT-002`、`CQS-ST-005`、`CQS-UAT-006` |
-| [IA-000021](../../../03_IA/Definitions/IA-000021/ia_definition.md) | `ia-000021.qa-000004` | IA Definition（情報・関係・状態・見つけ方） | [投影と出所](../../Definitions/QA-000004/quality_definition.md) | 過去の仮説・判断・学びと現在有効な意図を区別し、古い前提を現在値として利用せず、いま必要な情報を選ぶ。UX-000038: 現在有効（current）／履歴（historical）／置換済み（superseded）／不明（unknown） | IT／ST／UAT | IT: Direct Boundary<br>ST: System/E2E<br>UAT: User Acceptance | `PPR-IT-001`、`PPR-IT-003`、`PPR-ST-005`、`PPR-UAT-009` |
-| [IA-000022](../../../03_IA/Definitions/IA-000022/ia_definition.md) | `ia-000022.qa-000012` | IA Definition（情報・関係・状態・見つけ方） | [実行記録の公開と再利用](../../Definitions/QA-000012/quality_definition.md) | 実行、情報源、観測、記録試行、公開結果を別対象として結び、prepared／publishing／recorded／not_recorded／unknownを区別する。unknownでは同じExecution IDとAttempt IDを保持して再観測し、許可外内容を診断へ複製しない | IT／ST | IT: Direct Boundary<br>ST: System/E2E | `ERP-IT-001`、`ERP-IT-002`、`ERP-IT-003`、`ERP-ST-004`、`ERP-IT-005`、`ERP-IT-006` |
-| [IA-000023](../../../03_IA/Definitions/IA-000023/ia_definition.md) | `ia-000023.qa-000004` | IA Definition（情報・関係・状態・見つけ方） | [投影と出所](../../Definitions/QA-000004/quality_definition.md) | 固定Project Contextから五つの観点を一つの回答として再構成し、現在事実、共有分析、追加推論、期限状態、Owner Relationおよび不完全性を区別する。Project Context固有ID、項目別観測時点およびLive状態を持たず、正本変更の未反映を競合として扱う | IT／UAT | IT: Direct Boundary<br>UAT: User Acceptance | `PPR-IT-019`、`PPR-UAT-020` |
-| [IA-000023](../../../03_IA/Definitions/IA-000023/ia_definition.md) | `ia-000023.qa-000007` | IA Definition（情報・関係・状態・見つけ方） | [RepositoryとFederation](../../Definitions/QA-000007/quality_definition.md) | Project ID、Repository ID、Repository Roleで投影範囲を定め、Role外Contextを推測表示せず、Principalが参照可能なRepositoryだけをFederationする。人間、AI、MCPおよびWorkbenchが同じRepository Contextを利用する | IT／ST／UAT | IT: Direct Boundary<br>ST: System/E2E<br>UAT: User Acceptance | `RFD-IT-011`、`RFD-ST-010`、`RFD-UAT-007` |
-| [IA-000023](../../../03_IA/Definitions/IA-000023/ia_definition.md) | `ia-000023.qa-000013` | IA Definition（情報・関係・状態・見つけ方） | [成果物の理解と工程引継ぎ](../../Definitions/QA-000013/quality_definition.md) | 人間可読かつ機械可読な固定Markdownだけから、異なる利用者・AIが五つの観点、根拠、不完全性および次の判断を同じ意味で説明できる。結論を先に示し、詳細はOwner Relationへ辿れる | IT／ST／UAT | IT: Direct Boundary<br>ST: System/E2E<br>UAT: User Acceptance | `AUH-IT-002`、`AUH-ST-006`、`AUH-UAT-001` |
 
 ## 4. 必要義務と定義済み項目の差分
 
 | 区分 | 件数 | 対象 | 処置 |
-|---|---:|---|---|
-| 現行の一部接続 | 初回・回復・通常管理・共有アクセスの部分範囲 | IA-000009 | 現行の定義項目は主表と[QA-000007](../../Definitions/QA-000007/quality_definition.md#4-評価とevidence)の記載範囲に限る。合格や実行済みとはしない |
-| 現行の未接続 | OPEN | IA-000009 | 読み書き・拒否・確認不能・部分利用・非開示の全同時観測、明示確認なしの拒否、回復前後の全保持情報・失効、不明時の元処置だけの再確認が残る |
+|---|---|---|---|
+| 検証項目との対応が未確定 | 562型 | 成果物144・規則259・業務と実行159 | 第2章の各候補と検証項目を試験段階・条件・観測範囲で照合する。試験の未実施（Not Run）とは異なる |
+| 実利用での確認待ち | 73件 | [UC別の分析](../../../03_IA/01_Information_Architecture.md)の未解決事項 | 型とは別の集計。利用者が情報を区別できるかは構造検査で判定しない |
+
+[品質定義](../../Definitions/)のうち旧IAを直接参照する11定義・26行は履歴。現行の必要義務に対する割当てには含めない。現行型に戻れる確定行がなく、全562型に不足がある。逆に現行型への割当てだけが余る例はない。旧版との対応が未確定なので、試験段階の一致も不一致もまだ判定できない。件数は検証項目数ではない。
 
 ## 5. 未解決事項
 
-現行のIA-000009は一部接続で、未接続条件をOPENとして保持する。198対応行は切替前のレビュー母集団の値であり、現在の充足件数にしない。上流定義から合否を組み立てられない場合はQuality側で補完せず、該当工程を再開する。
+Qual-Labが品質保証の定義を見直す際に、照合可能な項目と追加の必要な項目を判定する。例えば旧IA-000009のアクセス管理は現行のIA-020123・IA-020125・IA-020129・IA-020136に分かれた。旧試験の結果から本人確認先の切替や旧資格の失効を一括で認定しない。
 
-## 鍵の期限なし方針の接続 — 2026-10-11
-
-期限なし方針の当時の導出（旧方式の履歴）（2026-10-11）: IA-000009から、資格の有効／失効／不明と現在の内容利用可否を別の情報軸にし、発行時刻を有効期限へ読み替えない。既存QA-000007／RFD-UAT-007／RFD-ST-003へ統合し、新Local ItemやUTを追加しない。更新項目の正式評価はNot Run、Source・Store・本番資格接続と新Evidenceは未成立。
-
-## 前段の初回Host設定の追加導出 — 2026-10-11
-
-以下は旧方式を分析した段階の履歴。現行の一部接続とOPENは主表および[QA-000007](../../Definitions/QA-000007/quality_definition.md#4-評価とevidence)を参照する。過去の限定Passを流用しない。
-
-IA-000009の当時の正本から、初回設定の義務を追加導出する。これは通常鍵管理とは別の義務として分析した。現行の受入根拠ではない。既存185 Local Itemは定義済み集合の件数であり、初回設定の充足件数ではない。未定義の義務はOPENであり、定義済み項目の実行状態であるNot Runへ置き換えない。
-
-| 観点 | 必要な確認 | 引渡し先・現在状態 |
-|---|---|---|
-| 工程固有の成立 | 初回設定前の非秘密の試行情報と、作成後のUUIDユーザー・Role・鍵の紐付けを区別する。表示名は表示用であり認証・権限ではない。試行、発行、記録、受け渡し、受領、通常管理接続の関係と現在状態を保持する。 | QA-000007候補／Definition・Local Item未接続OPEN |
-| 正常・境界・準正常・異常・回復 | 管理状態と進行中初回記録の両方が未初期化と確認できた場合だけ開始する。欠落一件、読取り不能、破損、Lock使用中、既存ユーザー、部分状態、確認不能を未初期化へ畳まない。発行／記録不明では元試行だけ再観測し、発行・記録確定後の受け渡しまたは受領不明では作成済み管理者の既存Host指定交換へ別の明示操作として渡す。秘密再表示・自動再発行・自動再初期化を行わない。 | QA-000007候補／通常Host交換二操作への条件付き引渡し。初回設定を第三の回復操作にしない |
-| 公開・権限境界 | 初回設定とその状態照会をMCPの一覧・Schema・登録・dispatchへ出さず、遠隔Workbenchも実行しない。追加認証、Repository登録・公開、内容権限の暗黙付与を追加しない。 | QA-000009候補／MCP負境界と状態照会非公開はDefinition・Local Item未接続OPEN |
-| 試験段階 | ITは工程固有の情報・結果と処理境界、STは公開入口の成立と非公開境界、UATは利用者の理解・達成。UTを全Sourceへ機械追加しない。 | 必要段階の導出候補。Same／New／Mergeと項目数は次段階で確定 |
-| 対象外・未評価 | 新しいStore・認可Framework、秘密の複製、暗黙登録・公開・内容付与を要求しない。初回Sourceに性能要求がないためPT／LTはN/A。Root準備の既知Filesystem EffectをEffect 0と表示しない | API・保存方式・Source／Test・実行・新Evidenceは未完了 |
-
-差分はこのSourceに由来する1複合義務として数える。担当はQual-Lab、再評価契機は次段階のQA-000007／QA-000009定義更新。従来のLocal Item／Testから新義務を逆算せず、既存項目に同じ保証があるかを確認してから統合・分割・追加を決める。今回の分析は契約・品質の限定独立再レビュー済み、全重大度の残指摘0。初回義務の定義・実行や全体Quality Readyを示さない。
-
-## 前回の鍵管理・認可契約の限定再導出 — 2026-10-11
-
-以下の限定レビュー結果は初回Host設定の追加前の通常管理義務に限る。初回追加義務のDefinition接続・実行・完成の根拠にはしない。
-
-上記の対象SourceからQA-000007へ義務を再導出した。MCP一覧・Schema・登録・dispatchの鍵操作非公開はQA-000009／EST-ST-015が所有する。通常発行・独立失効・交換を混同せず、交換4組の事前表示と3組だけの確認を維持する。新規・変更Local ItemはNot Runであり、旧Evidenceを新契約のPassへ流用しない。固定8操作の担当Roleは採用済みであり、今回の通常管理義務を再導出した。内容権限の具体語彙、具体API・Schema・Store、Source／Test／実行接続はOPEN。Profile管理のRoleは別途OPEN。
-
-最新追加判断の検証義務は、上記の工程固有条件からQA-000007／RFD-IT-021（登録解除の保存・両読戻し）、RFD-ST-022（現在認可から結果表示まで）、RFD-IT-017／RFD-ST-016（元発行不明と別交換の相関）、RFD-UAT-007（結果と次の行動の理解）へ接続する。Architectureの純粋判定だけRFD-UT-020を維持し、全SourceへUTを追加しない。MCPではQA-000009／EST-IT-010が非鍵結果搬送、EST-ST-015が鍵操作・鍵回復参照を含む一覧／Schema／登録／dispatch非公開の負境界を所有する。185 Local Itemを増やさず、更新項目はNot Run・今回の契約・品質限定独立レビュー済み・残指摘0。RFD-UT-020だけSource／Test Symbol接続済みで、候補試験の局所実行は成功した。正式Local Item結果／Evidence評価はNot Runで、他ItemのSource／Test／実行／新Evidence接続とQuality全体完成は未成立。
-
-
-## 初回Host設定のLocal Item接続 — 2026-10-11
-
-| 引渡し先 | 定義接続 | 状態・限界 |
-|---|---|---|
-| QA-000007 | `RFD-IT-024`、`RFD-IT-025`、`RFD-ST-026`、`RFD-UAT-027` | Not Run。工程固有条件を保持し、ARCH以外へUTを追加しない |
-| QA-000009 | EST-ST-015 | 初回設定と状態照会のMCP四面非公開をSame統合、Not Run |
-
-前段の未接続差分は定義接続の範囲だけ解消した。Local Itemの具体的な刺激・観測・Oracle・終了後条件は各QA定義が所有する。初回4項目は既存通常管理項目の流用ではなく、同じ意味を工程ごとに重複発行しない。物理保存・受領・清掃の具体観測、Source／Test・実行・新EvidenceはOPEN。今回13文書の定義接続は契約・品質の限定独立レビュー済み・残指摘0であり、実装や全体品質の成立ではない。
-
-DefinitionとDetailの現行Relation集合の照合は未完了である。Definition由来の成立条件とDetail由来の具体的観測条件の区別を、現在の接続先と再照合する。
-
-初回義務は定義へ接続したが、実行Passとは区別する。
+各UCの実利用で反例が成立した場合は、該当分析の判断者が対象の特定条件・状態・利用目的のどれを見直すかを判断し、必要ならUX工程に戻す。
 
 ## Checklist
 
 - [x] 対象工程の全Canonical IDを一件以上処置した
 - [x] 各Source固有の成功、境界、失敗、Riskおよび観測不能を分析した
 - [x] 表題や共通定型句ではなくSource固有の検証義務を記録した
-- [x] 意味の近い義務を統合してもSource固有条件を失っていない
-- [x] 各Sourceと検証目標、試験段階およびLocal Itemを接続した
+- OPEN: 統合前。Qual-Labが第3章の条件を照合してから対象を決める — 意味の近い義務を統合してもSource固有条件を失っていない
+- OPEN: 562型とも候補。品質統合時にQual-Labが確認するまで旧試験を適用しない — 各Sourceと検証目標、試験段階およびLocal Itemを接続した
 - [x] 必要検証義務を既存Local ItemやTestから逆算していない
-- [x] Required／Definedの集合差、Level不一致およびRelation不明を評価した
+- OPEN: 型単位の未接続を把握。試験段階別の差は品質統合時に確認する — Required／Definedの集合差、Level不一致およびRelation不明を評価した
 - [x] 上流の未確認事項をUAT、OPEN義務または上流再開へ処置した
 - [x] 現行Source、TestまたはEvidenceから検証義務を逆算していない
 - [x] 未解決事項、判断者および再評価契機を明示した

@@ -130,7 +130,7 @@ test("SPEC7種類のChecklistは内容・出典と検査結果を保持する", 
 test("SPEC台帳モデルは件数表の先頭と途中終了を保持する", () => {
   const header = "| 入力／成果 | 件数 | 現在の処置 |\n|---|---|---|";
   const row =
-    "| [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | 意味を保存 | UX-000001 | IA-000001 | UI-000001 |";
+    "| [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | 意味を保存 | UC-000001 | IA-000001 | UI-000001 |";
   const content = `${row}\n${header}\n| UX | unknown | 確認待ち |\n| short | row |\n| IA | 9 | 対象外 |\n${header}\n| UI | 8 | 後続表 |`;
   const parsed = parseSpecIndex({ path: "spec.md", content });
   assert.equal(parsed.status, "complete");
@@ -206,7 +206,7 @@ test("SPEC Detailモデルは短い不正行でも抽出済み対応を保持す
  */
 test("SPEC分析モデルは両観点と旧Path受理を保持する", () => {
   for (const view of ["ux", "ia"] as const) {
-    const id = view === "ux" ? "UX-000001" : "IA-000001";
+    const id = view === "ux" ? "UC-000001" : "IA-000001";
     const headings =
       view === "ux"
         ? [
@@ -230,7 +230,7 @@ test("SPEC分析モデルは両観点と旧Path受理を保持する", () => {
       `成果物種別: SPEC分析（${view === "ux" ? "UX" : "IA"}観点）`,
       `分析単位: \`${id}\``,
       "## 1. 正式入力",
-      `../../../${view === "ux" ? "02_UX" : "03_IA"}/Definitions/${id}/${view}_definition.md`,
+      `../../../${view === "ux" ? "02_UX" : "03_IA"}/Definitions/${id}/${view === "ux" ? "uc" : view}_definition.md`,
       ...headings.flatMap((heading) => [
         `## ${heading}`,
         heading.includes("SPEC処置")
@@ -245,7 +245,7 @@ test("SPEC分析モデルは両観点と旧Path受理を保持する", () => {
       ...(view === "ux"
         ? parseSpecAnalysis(
             { path: "fixture.md", content: "## Checklist" },
-            "UX-XXXXXX",
+            "UC-XXXXXX",
             { mode: "evaluated" },
           ).result.checklistContract.expectedItems
         : parseSpecAnalysis(
@@ -307,12 +307,12 @@ test("SPEC分析は正式入力の次H2必須と処置のEOF許可を区別す�
     {
       path: "a.md",
       content:
-        "## 1. 正式入力\n../../../02_UX/Definitions/UX-000001/ux_definition.md",
+        "## 1. 正式入力\n../../../02_UX/Definitions/UC-000001/uc_definition.md",
     },
-    "UX-000001",
+    "UC-000001",
   );
   assert.equal(input.result?.formalInputs[0]?.boundary, "end_of_document");
-  assert.match(input.result?.formalInputs[0]?.body.text ?? "", /UX-000001/u);
+  assert.match(input.result?.formalInputs[0]?.body.text ?? "", /UC-000001/u);
   assert.equal(
     input.issues[0]?.kind,
     "artifact.spec.ux-analysis-contract-invalid",
@@ -323,7 +323,7 @@ test("SPEC分析は正式入力の次H2必須と処置のEOF許可を区別す�
       content:
         "## 5. SPEC処置\n[SPEC-000001](../../Definitions/SPEC-000001/spec_definition.md)",
     },
-    "UX-000001",
+    "UC-000001",
   );
   assert.equal(
     disposition.result?.dispositions[0]?.boundary,
@@ -457,10 +457,10 @@ test("SPEC Detail解析は部分関係と後勝ちMap・出現重複を保持す
  * @boundary RCM-UT-002=N/A: 同期本文検査。
  */
 test("SPEC分析は観点別Issueと不正本文の重複関係を保持する", () => {
-  for (const identity of ["UX-000001", "IA-000001"]) {
+  for (const identity of ["UC-000001", "IA-000001"]) {
     const row =
       "[SPEC-000001](../../Definitions/SPEC-000001/spec_definition.md)";
-    const content = `## ${identity.startsWith("UX") ? "5" : "6"}. SPEC処置\n${row}\n${row}\n## Next`;
+    const content = `## ${identity.startsWith("UC") ? "5" : "6"}. SPEC処置\n${row}\n${row}\n## Next`;
     const model = parseSpecAnalysis({ path: "analysis.md", content }, identity);
     assert.equal(model.status, "partial");
     assert.ok(model.result);
@@ -473,7 +473,7 @@ test("SPEC分析は観点別Issueと不正本文の重複関係を保持する",
     assert.deepEqual(
       model.issues.map((issue) => issue.kind),
       [
-        `artifact.spec.${identity.startsWith("UX") ? "ux" : "ia"}-analysis-contract-invalid`,
+        `artifact.spec.${identity.startsWith("UC") ? "ux" : "ia"}-analysis-contract-invalid`,
         "artifact.spec.analysis-checklist-invalid",
       ],
     );
@@ -517,7 +517,7 @@ test("SPEC網羅性は観測境界ごとのIssue順と空集合条件を維持�
     ...{
       specIndexPath: "spec.md",
       specAnalysisRoot: "analysis",
-      uxIds: new Set(["UX-000001"]),
+      uxIds: new Set(["UC-000001"]),
       iaIds: new Set(["IA-000001"]),
       analyzedUx: empty,
       analyzedIa: empty,
@@ -563,11 +563,11 @@ test("SPEC網羅性は観測境界ごとのIssue順と空集合条件を維持�
  * @boundary RCM-UT-002=N/A: 同期的な集合検査。
  */
 test("SPEC件数と三者閉包は同数の誤差し替えを拒否する", () => {
-  const relations = ["UX-000001|SPEC-000001"];
+  const relations = ["UC-000001|SPEC-000001"];
   const request = {
     specIndexPath: "spec.md",
     index: comparisonIndex(["SPEC-000001"], relations, [
-      ["UX定義", "1", "current"],
+      ["UC定義", "1", "current"],
       ["IA定義", "0"],
       ["SPEC分析", "0"],
       ["SPEC定義", "0"],
@@ -593,8 +593,8 @@ test("SPEC件数と三者閉包は同数の誤差し替えを拒否する", () =
       kind: "spec_coverage",
       ...request,
       index: comparisonIndex(["SPEC-000001"], relations, [
-        ["UX定義", "9"],
-        ["UX定義", "1suffix"],
+        ["UC定義", "9"],
+        ["UC定義", "1suffix"],
         ["IA定義", "0"],
         ["SPEC分析", "0"],
         ["SPEC定義", "0"],
@@ -610,13 +610,13 @@ test("SPEC件数と三者閉包は同数の誤差し替えを拒否する", () =
       ...{
         ...request,
         index: comparisonIndex(["SPEC-000001"], relations, [
-          ["UX定義", "0", "current"],
+          ["UC定義", "0", "current"],
           ["IA定義", "0"],
           ["SPEC分析", "0"],
           ["SPEC定義", "0"],
           ["UI定義", "0"],
         ]),
-        definitions: comparisonDefinitions(["UX-000002|SPEC-000001"]),
+        definitions: comparisonDefinitions(["UC-000002|SPEC-000001"]),
       },
     }).map((issue) => issue.kind),
     [
@@ -639,7 +639,7 @@ test("SPEC件数と三者閉包は同数の誤差し替えを拒否する", () =
  */
 test("SPEC登録表は重複違反と件数表を保持する", () => {
   const row =
-    "| [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | name | UX-000001 | IA-000001 | UI-000001 |";
+    "| [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | name | UC-000001 | IA-000001 | UI-000001 |";
   const content = `${row}\n${row}\n| 入力／成果 | 件数 | 現在の処置 |\n| --- | --- | --- |\n| UX | 1 | current |`;
   const model = parseSpecIndex({ path: "spec.md", content });
   assert.deepEqual(
@@ -656,7 +656,7 @@ test("SPEC登録表は重複違反と件数表を保持する", () => {
         ),
       ),
     ],
-    ["UX-000001|SPEC-000001", "IA-000001|SPEC-000001"],
+    ["UC-000001|SPEC-000001", "IA-000001|SPEC-000001"],
   );
   assert.deepEqual(
     [
@@ -691,7 +691,7 @@ test("SPEC登録表は重複違反と件数表を保持する", () => {
  */
 test("SPEC定義は本文不正でも解析済み関係を保持する", () => {
   const content =
-    "## UX観点の分析結果\n[UX-000001](../../Analysis/UX-000001/spec_analysis.md)\n## IA観点の分析結果\n[IA-000001](../../Analysis/IA-000001/spec_analysis.md)\n## 対応するUI\n- pairs_with: [UI-000001](../../../04_UI/Definitions/UI-000001/ui_definition.md)\n## Next";
+    "## UX観点の分析結果\n[UC-000001](../../Analysis/UC-000001/spec_analysis.md)\n## IA観点の分析結果\n[IA-000001](../../Analysis/IA-000001/spec_analysis.md)\n## 対応するUI\n- pairs_with: [UI-000001](../../../04_UI/Definitions/UI-000001/ui_definition.md)\n## Next";
   const model = parseSpecDefinition(
     { path: "definition.md", content },
     "SPEC-000001",
@@ -702,7 +702,7 @@ test("SPEC定義は本文不正でも解析済み関係を保持する", () => {
     model.result.analysisInputs.map(
       (ref) => `${ref.identity}|${model.result?.expectedIdentity}`,
     ),
-    ["UX-000001|SPEC-000001", "IA-000001|SPEC-000001"],
+    ["UC-000001|SPEC-000001", "IA-000001|SPEC-000001"],
   );
   assert.deepEqual(
     model.result.pairedInterfaces.map(
@@ -733,7 +733,7 @@ test("SPEC定義は本文不正でも解析済み関係を保持する", () => {
 
 test("SPEC定義対応モデルは正規行・改訂・根拠出典を保持する", () => {
   const row =
-    "| [UI-000001](../04_UI/Definitions/UI-000001/ui_definition.md) | [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | UX-000001 | Shared | 8観点 | 作成者確認済み | なし | Evidence |";
+    "| [UI-000001](../04_UI/Definitions/UI-000001/ui_definition.md) | [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | UC-000001 | Shared | 8観点 | 作成者確認済み | なし | Evidence |";
   const hash = "a".repeat(64);
   const revision = `| 項目 | 対象 |\n|---|---|\n| 対象改訂版 | UI／SPEC Definition集合 SHA-256: ${hash} |`;
   const evidence =
@@ -784,7 +784,7 @@ function parseSpecChecklistFixture(
   const options = { mode: request.mode as "template" | "evaluated" };
   switch (request.kind) {
     case "analysis_ux":
-      return parseSpecAnalysis(source, "UX-XXXXXX", options).result;
+      return parseSpecAnalysis(source, "UC-XXXXXX", options).result;
     case "analysis_ia":
       return parseSpecAnalysis(source, "IA-XXXXXX", options).result;
     case "definition":
@@ -887,7 +887,7 @@ test("未対応のSPEC整合種別は拒否する", () => {
 
 /** SPEC比較の不変の文書準備だけを共有する。 @trace RCM-UT-002 */
 const comparisonBase = {
-  analysis: parseSpecAnalysis({ path: "analysis.md", content: "" }, "UX-000001")
+  analysis: parseSpecAnalysis({ path: "analysis.md", content: "" }, "UC-000001")
     .result,
   definition: parseSpecDefinition(
     { path: "definition.md", content: "" },

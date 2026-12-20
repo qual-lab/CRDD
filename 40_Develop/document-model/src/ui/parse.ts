@@ -177,7 +177,7 @@ export function parseUiDefinition(
   const analysisInputs = {
     ux: captureDocumentReferences(
       uxBody,
-      /\[(UX-[0-9]{6})\]\(\.\.\/\.\.\/Analysis\/\1\/ui_analysis\.md\)/gu,
+      /\[(UC-[0-9]{6})\]\(\.\.\/\.\.\/Analysis\/\1\/ui_analysis\.md\)/gu,
     ),
     ia: captureDocumentReferences(
       iaBody,
@@ -293,7 +293,7 @@ export function parseUiAnalysis(
     path: captured.path,
     content: omitMarkdownCommentsAndFencedCode(captured.content),
   };
-  const view = expectedIdentity.startsWith("UX-") ? "ux" : "ia";
+  const view = expectedIdentity.startsWith("UC-") ? "ux" : "ia";
   const base = captureUiDocument(
     captured,
     {
@@ -415,7 +415,7 @@ export function parseUiIndex(
       identity,
       name: match.groups.name ?? "",
       definitionTarget: `Definitions/${identity}/ui_definition.md`,
-      uxIds: [...(match.groups.ux ?? "").matchAll(/UX-[0-9]{6}/gu)].map(
+      uxIds: [...(match.groups.ux ?? "").matchAll(/UC-[0-9]{6}/gu)].map(
         (item) => item[0],
       ),
       iaIds: [...(match.groups.ia ?? "").matchAll(/IA-[0-9]{6}/gu)].map(

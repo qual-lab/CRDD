@@ -17,12 +17,169 @@ import { iaChecklistItems } from "../../../src/ia/validation.ts";
 import {
   inspectIaConsistency,
   parseIaAnalysis,
+  parseUxJourneyDefinition,
   parseIaDefinition,
   parseIaIndex,
   parseIaObjectRelation,
   parseIaStateVisibility,
   parseIaStructureNavigation,
 } from "../../../src/index.ts";
+/**
+ * Journeyの開始・段階・復帰先は別々の集合に平坦化しない。
+ * @responsibility 同じ段階の別場面、成果の取り違え、他の流れへの復帰を検出する。
+ * @trace RCM-UT-002
+ * @precondition 採用された流れ・成果と分析の合成例。
+ * @stimulus 一つの対応だけを壊して検査する。
+ * @observation IAの局所診断。
+ * @oracle 正常例だけが一致し、未採用・不足・重複は一致しない。
+ * @cleanup N/A: メモリ内。
+ * @boundary RCM-UT-002=N/A: 取得済みモデル。
+ */
+test("UX別IA分析は開始場面と段階、成果、別の流れへの復帰を照合する", () => {
+  const identity = "UX-000001";
+  const base = parseUxJourneyDefinition(
+    { path: "ux_definition.md", content: "" },
+    identity,
+  ).result;
+  const journey = {
+    ...base,
+    decisionState: "採用" as const,
+    starts: [
+      { situation: "確認", stepId: "K002" },
+      { situation: "再開", stepId: "K002" },
+    ],
+    steps: [
+      { id: "K001", definitionIds: ["UC-000001", "UC-000002"] },
+      { id: "K002", definitionIds: [] },
+    ],
+    destinations: [
+      { from: "K001", journeyId: "UX-000002", stepId: "K001" },
+      { from: "K002", journeyId: "UX-000002", stepId: "K001" },
+    ],
+  };
+  const valid = `# IA分析: 進行の確認
+
+成果物種別: IA分析
+分析対象: [UX-000001](../../../02_UX/Definitions/UX-000001/ux_definition.md)
+
+---
+
+## 各段階での情報の利用と変化
+
+| 利用場面 | 開始段階 | 開始時に確かめる情報 |
+|---|---|---|
+| 確認 | K002 | 依頼 |
+| 再開 | K002 | 元の依頼 |
+
+| 段階 | 必要な情報 | 情報型 | 発生元・変化 | UC-ID |
+|---|---|---|---|---|
+| K001 | 依頼 | [IA-000179](../../02_Information_Model.md#object-179) | 本人が指定 | UC-000001<br>UC-000002 |
+| K002 | 受付 | [IA-000179](../../02_Information_Model.md#object-179) | 受付済み | — |
+
+---
+
+## 情報の引き継ぎと連続性
+
+元の依頼を確認する。
+
+---
+
+## 分岐・中断・復帰時の情報
+
+| 対象分岐 | 保持する情報 | 再確認する情報 | 欠落時の誤認 |
+|---|---|---|---|
+| K001→UX-000002/K001 | 依頼 | 受付 | 再依頼 |
+| K002→UX-000002/K001 | 依頼 | 結果 | 誤帰属 |
+
+---
+
+## 情報設計への反映
+
+| 分析対象 | 反映先 | 処置 | 理由・検証意図 |
+|---|---|---|---|
+| K001・K002 | [IA-000179](../../02_Information_Model.md#object-179) | 利用 | 同一性を確認 |
+| 受付 | [LIF-000001/K001](../../03_Information_Lifecycle.md#lif-000001-k001) | 利用 | 受付済みか |
+| 結果 | REL（未採番） | 新設案 | 依頼に戻れるか |
+
+| 未解決事項 | 処置状況 | 判断者・戻り先 | 影響・再開条件 |
+|---|---|---|---|
+| 受付の追跡 | 検討中 | IA担当・関係図 | 対応を確かめるまで保留 |
+
+---
+
+## Checklist
+
+- [x] 同じIDのUX定義と各段階が参照するUC定義を確認した
+- [x] すべての利用場面と直接開始の前提を確認した
+- [x] 全段階の情報型と成果の対応を確認した
+- [x] 情報の発生元、更新主体、状態の変化を確認した
+- [x] 担当・接点を替えても同じ対象と版を見分けられる
+- [x] 分岐・合流・失敗・取消・中断と終了の条件を確認した
+- [x] 別の流れへの引き継ぎと復帰先で必要な情報を照合した
+- [x] 反映先・処置と関係図で確かめる問いを示した
+- OPEN: 関係図の検討中 — 必要な設計への反映と未決事項の解消を確認した`;
+  const lifecycle =
+    '<a id="lif-000001"></a>\n\n### LIF-000001：受付\n\n<a id="lif-000001-k001"></a>\n\n#### K001：受付\n\n<a id="lif-000001-k002"></a>\n\n#### K002：結果';
+  const check = (content: string, adopted = true, lif = lifecycle) =>
+    inspectIaConsistency({
+      kind: "ia_input_analysis",
+      designSources: {
+        IA: '<a id="object-179"></a>\n\n#### IA-000179：依頼',
+        LIF: lif,
+        REL: "",
+      },
+      identity,
+      source: { content, path: "ia_analysis.md" },
+      journey: adopted ? journey : base,
+      outcomes: new Set(["UC-000001", "UC-000002"]),
+      journeys: new Map([
+        ["UX-000002", { ...journey, expectedIdentity: "UX-000002" }],
+      ]),
+    });
+  assert.deepEqual(check(valid), []);
+  assert.equal(check(valid, false).length, 1);
+  const planOnly = valid.replace(
+    /\| 未解決事項 \|[\s\S]*?\n\n/u,
+    "未解決事項：なし\n\n",
+  );
+  assert.deepEqual(check(planOnly), []);
+  assert.equal(
+    check(planOnly.replace("OPEN: 関係図の検討中 — ", "[x] ")).length,
+    1,
+  );
+  assert.equal(
+    check(
+      valid,
+      true,
+      lifecycle
+        .replace("#### K001", "#### K003")
+        .replace("#### K002", "#### K001")
+        .replace("#### K003", "#### K002"),
+    ).length,
+    1,
+  );
+  for (const [before, after] of [
+    ["再開 |", "確認 |"],
+    ["K001 | 依頼 | [IA", "K002 | 依頼 | [IA"],
+    ["<br>UC-000002", ""],
+    ["K002→", "K003→"],
+    ["K002→", "K001→"],
+    ["K001・K002 | [IA-000179]", "K001・K002 | [IA-000178]"],
+    ["K001・K002", "K001"],
+    ["K001・K002", "K001・K002・K999"],
+    ["| 利用 |", "| 未定 |"],
+    ["| 利用 |", "| - |"],
+    ["object-179", "object-178"],
+    ["LIF-000001/K001", "LIF-000001/K002"],
+    ["REL（未採番） | 新設案", "REL（不要） | 不要"],
+    ["OPEN: 関係図の検討中 — ", "[x] "],
+    ["IA担当・関係図", ""],
+    ["UX-000002/K001", "UX-000002/K002"],
+    ["UX-000001]", "UX-000002]"],
+    ["- [x]", "- [ ]"],
+  ] as const)
+    assert.equal(check(valid.replace(before, after)).length, 1, before);
+});
 
 /**
  * IA文書の内容と六種類のChecklist受付を検証する。
@@ -126,13 +283,13 @@ test("IA六種類のChecklistは内容・出典と検査結果を保持する", 
  */
 test("IA入口は重複関係を保持し、現在の段階で閉包を判定する", () => {
   const row =
-    "| [IA-000001](Definitions/IA-000001/ia_definition.md) | Project | UX-000001 |";
+    "| [IA-000001](Definitions/IA-000001/ia_definition.md) | Project | UC-000001 |";
   const index = parseIaIndex({
     path: "ia.md",
     content: `${row}\n${row}`,
   }).result;
   assert.deepEqual([...index.ids], ["IA-000001"]);
-  assert.deepEqual(index.pairs, ["UX-000001|IA-000001", "UX-000001|IA-000001"]);
+  assert.deepEqual(index.pairs, ["UC-000001|IA-000001", "UC-000001|IA-000001"]);
   assert.deepEqual(
     inspectIaConsistency({
       kind: "ia_index_coverage",
@@ -147,11 +304,11 @@ test("IA入口は重複関係を保持し、現在の段階で閉包を判定す
     index: index,
     analyses: [
       {
-        ...parseIaAnalysis({ path: "analysis.md", content: "" }, "UX-000001")
+        ...parseIaAnalysis({ path: "analysis.md", content: "" }, "UC-000001")
           .result,
         objects: new Set(),
         objectIdentities: new Map(),
-        pairs: ["UX-000001|IA-000001"],
+        pairs: ["UC-000001|IA-000001"],
         mappingKeys: [],
       },
     ],
@@ -161,7 +318,7 @@ test("IA入口は重複関係を保持し、現在の段階で閉包を判定す
           { path: "definition.md", content: "" },
           "IA-000001",
         ).result,
-        pairs: ["UX-000001|IA-000001"],
+        pairs: ["UC-000001|IA-000001"],
         mappingKeys: [],
       },
     ],
@@ -183,7 +340,7 @@ test("IA入口は重複関係を保持し、現在の段階で閉包を判定す
   assert.equal(
     inspectIaConsistency({
       kind: "ia_analysis_coverage",
-      expectedIds: new Set(["UX-000001"]),
+      expectedIds: new Set(["UC-000001"]),
       actualIds: new Set(),
       sourcePath: "ia.md",
     }).length,
@@ -217,16 +374,16 @@ test("IA本文不正でもObjectとIdentity／Relationを後続へ保持する",
 [IA-000001](../../Definitions/IA-000001/ia_definition.md)
 `,
     },
-    "UX-000001",
+    "UC-000001",
   );
   assert.equal(analysis.issues.length, 1);
   assert.equal(analysis.status, "partial");
-  assert.equal(analysis.result.expectedIdentity, "UX-000001");
+  assert.equal(analysis.result.expectedIdentity, "UC-000001");
   assert.equal(analysis.result.disposition.length, 1);
   assert.equal(Object.hasOwn(analysis.result, "issues"), false);
   assert.deepEqual([...analysis.result.objects], ["Project"]);
   assert.equal(analysis.result.objectIdentities.get("Project"), "Project ID");
-  assert.deepEqual(analysis.result.pairs, ["UX-000001|IA-000001"]);
+  assert.deepEqual(analysis.result.pairs, ["UC-000001|IA-000001"]);
   const definition = parseIaDefinition(
     {
       path: "definition.md",
@@ -236,9 +393,9 @@ test("IA本文不正でもObjectとIdentity／Relationを後続へ保持する",
 | Project（補足） | 対象 | Project ID |
 | Source Analysis Object | Canonical Object | 処置 | 判断理由 |
 | --- | --- | --- | --- |
-| UX-000001: Project | Project | Same | 同じ対象 |
+| UC-000001: Project | Project | Same | 同じ対象 |
 ## 情報源
-[UX-000001のIA分析](../../Analysis/UX-000001/ia_analysis.md)
+[UC-000001のIA分析](../../Analysis/UC-000001/ia_analysis.md)
 `,
     },
     "IA-000001",
@@ -252,7 +409,7 @@ test("IA本文不正でもObjectとIdentity／Relationを後続へ保持する",
   const index = parseIaIndex({
     path: "ia.md",
     content:
-      "| [IA-000001](Definitions/IA-000001/ia_definition.md) | Project | UX-000001 |",
+      "| [IA-000001](Definitions/IA-000001/ia_definition.md) | Project | UC-000001 |",
   }).result;
   assert.deepEqual(
     inspectIaConsistency({
@@ -351,12 +508,12 @@ test("IA定義は外部不成立と局所診断を一件へ統合する", () => 
     "## 状態・可視性・時間的な意味",
     "## 情報の優先度・まとまり・見つけ方・責任",
     "### 責任と判断権限",
-    "| 入力UX | 情報を作成・更新・提供する責任 | 意味・状態・次の行動を決める権限 |",
+    "| 入力UC | 情報を作成・更新・提供する責任 | 意味・状態・次の行動を決める権限 |",
     "ここで示す主体は、情報契約上必要な機能責任を表し、特定の人物・組織・Componentへの割当を確定しない。",
     "## 失敗・制約・未確認事項",
     "## 検証意図",
-    "| 入力UX | 重要場面 | 避ける失敗 | 品質期待 |",
-    "| 入力UX | UXから継承する確認事項 | 判断者 | 現在判定 | 未確認時の影響 |",
+    "| 入力UC | 重要場面 | 避ける失敗 | 品質期待 |",
+    "| 入力UC | UXから継承する確認事項 | 判断者 | 現在判定 | 未確認時の影響 |",
     "## 補足分析",
     "IA ID: `IA-000001`",
     "| 対象 | 利用者にとっての意味 | 識別・関係 |",
@@ -364,13 +521,13 @@ test("IA定義は外部不成立と局所診断を一件へ統合する", () => 
     "| Project | 対象 | Project ID |",
     "| Source Analysis Object | Canonical Object | 処置 | 判断理由 |",
     "| --- | --- | --- | --- |",
-    "| UX-000001: Project | Project | Same | 同じ対象 |",
+    "| UC-000001: Project | Project | Same | 同じ対象 |",
     "| Source Analysis Object | AnalysisのIdentity／Relation | Canonical Object | CanonicalのIdentity／Relation | 処置と理由 |",
     "| --- | --- | --- | --- | --- |",
-    "| UX-000001: Project | Project ID | Project | Project ID | 同じ意味 |",
+    "| UC-000001: Project | Project ID | Project | Project ID | 同じ意味 |",
     "[O: Project]",
     "## 情報源",
-    "[UX-000001のIA分析](../../Analysis/UX-000001/ia_analysis.md)",
+    "[UC-000001のIA分析](../../Analysis/UC-000001/ia_analysis.md)",
     "## 後続工程との関係",
     "| UI（UX＋IAの正式入力） | 仕様 |",
     "| SPEC（UX＋IAの正式入力） | 仕様 |",
@@ -387,13 +544,13 @@ test("IA定義は外部不成立と局所診断を一件へ統合する", () => 
     "| 情報Object | 利用者にとっての意味 | 同一性と関係の基準 |\n| --- | --- | --- |\n| Project | 対象 | Project ID |";
   const analysis = parseIaAnalysis(
     { path: "analysis.md", content: body },
-    "UX-000001",
+    "UC-000001",
   ).result;
   const altered = parseIaAnalysis(
     { path: "analysis.md", content: body.replace("Project ID", "別Identity") },
-    "UX-000001",
+    "UC-000001",
   ).result;
-  const good = new Map([["UX-000001", analysis]]);
+  const good = new Map([["UC-000001", analysis]]);
   assert.deepEqual(
     inspectIaConsistency({
       kind: "ia_definition",
@@ -404,10 +561,10 @@ test("IA定義は外部不成立と局所診断を一件へ統合する", () => 
   );
   for (const analyses of [
     new Map<string, typeof analysis>(),
-    new Map([["UX-000001", altered]]),
+    new Map([["UC-000001", altered]]),
     new Map([
-      ["UX-000001", analysis],
-      ["UX-000001", altered],
+      ["UC-000001", analysis],
+      ["UC-000001", altered],
     ]),
   ]) {
     const issues = inspectIaConsistency({
@@ -437,8 +594,8 @@ test("IA定義は外部不成立と局所診断を一件へ統合する", () => 
       kind: "ia_definition",
       definition: parsed,
       analyses: new Map([
-        ["UX-000001", altered],
-        ["UX-000001", analysis],
+        ["UC-000001", altered],
+        ["UC-000001", analysis],
       ]),
     }),
     [],
@@ -447,11 +604,11 @@ test("IA定義は外部不成立と局所診断を一件へ統合する", () => 
   const index = parseIaIndex({
     path: "ia.md",
     content:
-      "| [IA-000001](Definitions/IA-000001/ia_definition.md) | Project | UX-000001 |",
+      "| [IA-000001](Definitions/IA-000001/ia_definition.md) | Project | UC-000001 |",
   }).result;
   const paired = {
     ...analysis,
-    pairs: ["UX-000001|IA-000001"],
+    pairs: ["UC-000001|IA-000001"],
     mappingKeys: [parsed.result.mappingKeys[0] as string],
   };
   assert.deepEqual(
@@ -501,7 +658,7 @@ function parseDocumentFixture(
     case "state_visibility":
       return parseIaStateVisibility(source, { mode: request.mode }).result;
     case "analysis":
-      return parseIaAnalysis(source, "UX-XXXXXX", { mode: request.mode })
+      return parseIaAnalysis(source, "UC-XXXXXX", { mode: request.mode })
         .result;
     case "definition":
       return parseIaDefinition(source, "IA-XXXXXX", { mode: request.mode })

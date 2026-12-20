@@ -1,5 +1,7 @@
 # SPEC-000013 Meeting・Topicを維持し候補を所有正本へ昇格する
 
+> [再編前のIA番号](../../../99_Roadmap/Changes/CHG-000083/ia-cutover.md)を使った旧引き渡し範囲。現行IAの同番号には対応しない。新しい定義での再分析・検証は未実施。
+
 成果物種別: SPEC定義
 SPEC ID: `SPEC-000013`
 状態: Canonical
@@ -13,8 +15,8 @@ TopicとMeetingを同じApplication Capabilityから登録・編集・取得・�
 
 | UX分析 | 保持する利用者成果 |
 |---|---|
-| [UX-000048](../../Analysis/UX-000048/spec_analysis.md) | Meeting内容を候補化し採否を判断する |
-| [UX-000049](../../Analysis/UX-000049/spec_analysis.md) | TopicとMeetingを一通り扱い、正当な履歴を残して誤登録だけを安全に除く |
+| [UC-000034](../../Analysis/UC-000034/spec_analysis.md) | Meeting内容を候補化し採否を判断する |
+| [UC-000035](../../Analysis/UC-000035/spec_analysis.md) | TopicとMeetingを一通り扱い、正当な履歴を残して誤登録だけを安全に除く |
 
 ## IA観点の分析結果
 
@@ -79,14 +81,14 @@ Meetingの項目を継続論点または決定候補として扱う時、観察�
 
 正式入力に残る未確認事項を、解消済みとみなさず次のとおり継承する。
 
-### UX-000048から継承する確認事項
+### UC-000034から継承する確認事項
 
-正式入力: [UX-000048](../../../02_UX/Definitions/UX-000048/ux_definition.md)
+正式入力: [UC-000034](../../../02_UX/Definitions/UC-000034/uc_definition.md)
 
 未確認事項は、統合元の要求ごとに次を保持する。
 
 - REQ-000053: プロジェクト運営者／PMが「会議の内容を候補として整理し正本へつなぐ」を行う際の判断基準、許容負担、利用環境および失敗後の選択
-- 現在判定: 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。
+- 現在判定: 後続の実利用確認が必要。現在のUC定義をCanonical化する判断を止める事項ではない。
 - 確認事項: REQ-000053: プロジェクト運営者／PMが「会議の内容を候補として整理し正本へつなぐ」を行う際の判断基準、許容負担、利用環境および失敗後の選択
 - 判断者: プロジェクト運営者／PMを代表する利用者とQual-Lab。
 - 未確認時の影響: 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。
@@ -97,11 +99,11 @@ Meetingの項目を継続論点または決定候補として扱う時、観察�
 
 ### IA-000010から継承する確認事項
 
-正式入力: [IA-000010](../../../03_IA/Definitions/IA-000010/ia_definition.md)
+正式入力: [IA-000010](../../../03_IA/History/IA-000010/ia_definition.md)
 
 | 入力UX | UXから継承する確認事項 | 判断者 | 現在判定 | 未確認時の影響 |
 |---|---|---|---|---|
-| UX-000048 | REQ-000053: プロジェクト運営者／PMが「会議の内容を候補として整理し正本へつなぐ」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | プロジェクト運営者／PMを代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
+| UC-000034 | REQ-000053: プロジェクト運営者／PMが「会議の内容を候補として整理し正本へつなぐ」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | プロジェクト運営者／PMを代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUC定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
 
 IA固有の追加人間判断はない。これは入力UXの未確認事項が解消済みという意味ではない。正式入力にないObject、情報境界、所有責任または状態を追加する必要が生じた場合は人間の決定権限者へ戻す。UI／SPEC分析またはQuality Analysis / IAで対象・同一性・関係・状態・可視性・時間的な意味の不足または競合が判明した場合はIAを再開する。
 
@@ -121,25 +123,25 @@ IA固有の追加人間判断はない。これは入力UXの未確認事項が�
 
 ## 正式入力と変換根拠
 
-- 正式入力: [UX-000048](../../../02_UX/Definitions/UX-000048/ux_definition.md)
-- 正式入力: [UX-000049](../../../02_UX/Definitions/UX-000049/ux_definition.md)
-- 正式入力: [IA-000010](../../../03_IA/Definitions/IA-000010/ia_definition.md)
+- 正式入力: [UC-000034](../../../02_UX/Definitions/UC-000034/uc_definition.md)
+- 正式入力: [UC-000035](../../../02_UX/Definitions/UC-000035/uc_definition.md)
+- 正式入力: [IA-000010](../../../03_IA/History/IA-000010/ia_definition.md)
 
 次の分析記録は正式入力をこの工程の観点へ変換した根拠であり、正式入力そのものではない。
 
-- 変換根拠: [UX-000048のSPEC分析](../../Analysis/UX-000048/spec_analysis.md)
-- 変換根拠: [UX-000049のSPEC分析](../../Analysis/UX-000049/spec_analysis.md)
+- 変換根拠: [UC-000034のSPEC分析](../../Analysis/UC-000034/spec_analysis.md)
+- 変換根拠: [UC-000035のSPEC分析](../../Analysis/UC-000035/spec_analysis.md)
 - 変換根拠: [IA-000010のSPEC分析](../../Analysis/IA-000010/spec_analysis.md)
 
 ## 切替前の正式範囲の固定記録
 
 改番後の相対リンクはIDの照合用であり、リンク先の未承認稿を正式入力として採用しない。
 
-- UX-000048 の正式範囲: [切替前の UX-000014 の固定定義](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/02_UX/Definitions/UX-000014/ux_definition.md#利用者成果)の利用者成果と、変換根拠に反映済みの範囲。
-- UX-000049 の正式範囲: [切替前の UX-000033 の固定定義](https://github.com/qual-lab/CRDD/blob/8ffe6d1f66118c9b45f176ed7f745b520216d016/02_UX/Definitions/UX-000033/ux_definition.md#利用者成果)の利用者成果と、変換根拠に反映済みの範囲。
+- 旧UX-000048の正式範囲（下流への適用候補：UC-000034、再評価前）: [切替前の UX-000014 の固定定義](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/02_UX/Definitions/UX-000014/ux_definition.md#利用者成果)の利用者成果と、変換根拠に反映済みの範囲。
+- 旧UX-000049の正式範囲（下流への適用候補：UC-000035・UC-000036・UC-000037・UC-000038、再評価前）: [切替前の UX-000033 の固定定義](https://github.com/qual-lab/CRDD/blob/8ffe6d1f66118c9b45f176ed7f745b520216d016/02_UX/Definitions/UX-000033/ux_definition.md#利用者成果)の利用者成果と、変換根拠に反映済みの範囲。
 ## Checklist
 
-- [x] UX DefinitionとIA Definitionを正式入力とし、各分析記録を変換根拠として処置した
+- [x] UC DefinitionとIA Definitionを正式入力とし、各分析記録を変換根拠として処置した
 - [x] UX OutcomeとIA Information Contractを保持した
 - [x] Actor・Authority、Trigger、PreconditionおよびInput Validationを評価した
 - [x] Current State、Behavior、ResultおよびState Transitionを定義した

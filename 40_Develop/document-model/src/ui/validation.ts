@@ -62,12 +62,12 @@ export function validateUiAnalysis(
     model.dispositions.length === 1 ? model.dispositions[0]?.body.text : null;
   const isUxView = model.view === "ux";
   const sourcePattern = isUxView
-    ? /UX定義: \[(UX-[0-9]{6})[^\]]*\]\(\.\.\/\.\.\/\.\.\/02_UX\/Definitions\/(UX-[0-9]{6})\/ux_definition\.md\)/u
-    : /IA定義: \[(IA-[0-9]{6})[^\]]*\]\(\.\.\/\.\.\/\.\.\/03_IA\/Definitions\/(IA-[0-9]{6})\/ia_definition\.md\)/u;
+    ? /UC定義: \[(UC-[0-9]{6})[^\]]*\]\(\.\.\/\.\.\/\.\.\/02_UX\/Definitions\/(UC-[0-9]{6})\/uc_definition\.md\)/u
+    : /IA定義: \[(IA-[0-9]{6})[^\]]*\]\(\.\.\/\.\.\/\.\.\/03_IA\/(?:Definitions|History)\/(IA-[0-9]{6})\/ia_definition\.md\)/u;
   const sourceInput = inputSection?.match(sourcePattern);
   const oppositeInputPattern = isUxView
     ? /03_IA\/Definitions|IA-[0-9]{6}/u
-    : /02_UX\/Definitions|UX-[0-9]{6}/u;
+    : /02_UX\/Definitions|UC-[0-9]{6}/u;
   const viewPairs = isUxView ? analysisUxUi : analysisIaUi;
   for (const ref of model.targets)
     viewPairs.add(`${expectedInputId}|${ref.identity}`);
@@ -156,14 +156,14 @@ export function validateUiDefinition(
   const formalUxIds = new Set(
     [
       ...(formalSection?.matchAll(
-        /正式入力: \[(UX-[0-9]{6})\]\(\.\.\/\.\.\/\.\.\/02_UX\/Definitions\/\1\/ux_definition\.md\)/gu,
+        /正式入力: \[(UC-[0-9]{6})\]\(\.\.\/\.\.\/\.\.\/02_UX\/Definitions\/\1\/uc_definition\.md\)/gu,
       ) ?? []),
     ].map((match) => match[1]),
   );
   const formalIaIds = new Set(
     [
       ...(formalSection?.matchAll(
-        /正式入力: \[(IA-[0-9]{6})\]\(\.\.\/\.\.\/\.\.\/03_IA\/Definitions\/\1\/ia_definition\.md\)/gu,
+        /正式入力: \[(IA-[0-9]{6})\]\(\.\.\/\.\.\/\.\.\/03_IA\/(?:Definitions|History)\/\1\/ia_definition\.md\)/gu,
       ) ?? []),
     ].map((match) => match[1]),
   );
@@ -227,7 +227,7 @@ export function validateUiDefinition(
  */
 export function uiChecklistItems(kind: UiChecklistRequest["kind"]): string[] {
   const uiAnalysisUxChecklistItemTexts = [
-    "正式入力となるUX Definitionを一件だけ特定した",
+    "正式入力となるUC Definitionを一件だけ特定した",
     "UXの利用者、状況、目的、成果、重要場面および失敗を保持した",
     "必要な認識・操作・Feedbackを評価した",
     "状況による体験差を評価した",
@@ -257,7 +257,7 @@ export function uiChecklistItems(kind: UiChecklistRequest["kind"]): string[] {
   ];
 
   const uiDefinitionChecklistItemTexts = [
-    "UX DefinitionとIA Definitionを正式入力とし、各分析記録を変換根拠として処置した",
+    "UC DefinitionとIA Definitionを正式入力とし、各分析記録を変換根拠として処置した",
     "UX OutcomeとIA Information Contractを保持した",
     "Surface ResponsibilityとInformation Priorityを定義した",
     "Presentation、Interaction、Visible StateおよびFeedbackを定義した",

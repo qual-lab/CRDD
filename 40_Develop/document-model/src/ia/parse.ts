@@ -147,7 +147,7 @@ function captureIaProjection(source: ArtifactSource): IaCrossProjectionModel {
  * @responsibility IA本文と関係の既存判定を所有し、観測と表示を含めない。
  * @trace ARCH-000008
  * @input source: 取得済みIA入口本文。
- * @returns 登録ID集合、重複を保持する関係列、不正な入力UX行の有無。
+ * @returns 登録ID集合、重複を保持する関係列、不正な入力UC行の有無。
  * @precondition sourceは取得済みのIA入口本文である。
  * @postcondition 可視本文の既存行形式からだけ登録を抽出する。
  * @effect N/A: 入力と局所値だけを扱う純粋な同期処理。
@@ -173,7 +173,7 @@ export function parseIaIndex(
     );
     if (!row?.groups?.uxCell) continue;
     const iaId = row[1] as string;
-    const inputUxIds = [...row.groups.uxCell.matchAll(/UX-[0-9]{6}/gu)].map(
+    const inputUxIds = [...row.groups.uxCell.matchAll(/UC-[0-9]{6}/gu)].map(
       (match) => match[0],
     );
     if (
@@ -211,7 +211,7 @@ export function parseIaIndex(
  *
  * @responsibility IA本文と関係の既存判定を所有し、観測と表示を含めない。
  * @trace ARCH-000008
- * @input artifact: 取得済み本文。expectedUxId: Directoryで確認済みのUX ID。
+ * @input artifact: 取得済み本文。expectedUxId: Directoryで確認済みのUC ID。
  * @returns Object・Identity・関係・対応列と本文不正のIssue。
  * @precondition artifactは取得済みIA分析、expectedUxIdはDirectoryで確認済みのIDである。
  * @postcondition 不正本文でも抽出できたObjectと関係を後続へ保持する。
@@ -241,7 +241,7 @@ export function parseIaAnalysis(
     analysis,
   );
   const source = analysis.match(
-    /分析対象: \[(UX-[0-9]{6})\]\(\.\.\/\.\.\/\.\.\/02_UX\/Definitions\/(UX-[0-9]{6})\/ux_definition\.md\)/u,
+    /分析対象: \[(UC-[0-9]{6})\]\(\.\.\/\.\.\/\.\.\/02_UX\/Definitions\/(UC-[0-9]{6})\/uc_definition\.md\)/u,
   );
   const receivedMeaningSection = exactSecondLevelSection(
     analysis,
@@ -403,6 +403,11 @@ export function parseIaAnalysis(
         path: captured.path,
         content: analysis,
       }),
+      referencesFixedAnalysis: analysis
+        .split(/\r?\n/u)
+        .includes(
+          "旧個別定義の根拠：[旧引き渡し範囲の分析](ia_analysis.fixed.md)",
+        ),
       receivedMeaning: captureDocumentSections(
         { path: captured.path, content: analysis },
         "1. UXから受け取る意味",
@@ -488,7 +493,7 @@ export function parseIaDefinition(
     omitMarkdownCommentsOutsideFencedCode(definitionSource);
   const sourceSection = exactSecondLevelSection(definition, "情報源");
   for (const match of sourceSection?.matchAll(
-    /\[(UX-[0-9]{6})のIA分析\]\(\.\.\/\.\.\/Analysis\/(UX-[0-9]{6})\/ia_analysis\.md\)/gu,
+    /\[(UC-[0-9]{6})のIA分析\]\(\.\.\/\.\.\/Analysis\/(UC-[0-9]{6})\/ia_analysis\.md\)/gu,
   ) ?? [])
     if (match[1] === match[2]) {
       const pair = `${match[1]}|${expectedIaId}`;
@@ -523,7 +528,7 @@ export function parseIaDefinition(
     disposition,
     rationale,
   ] of definitionMappingRows) {
-    const match = sourceObject.match(/^(UX-[0-9]{6}): (.+)$/u);
+    const match = sourceObject.match(/^(UC-[0-9]{6}): (.+)$/u);
     if (
       !match ||
       !["Same", "Rename", "Merge", "Split"].includes(disposition) ||
@@ -622,16 +627,16 @@ export function parseIaDefinition(
     !definition.includes("## 情報の優先度・まとまり・見つけ方・責任") ||
     !definition.includes("### 責任と判断権限") ||
     !definition.includes(
-      "| 入力UX | 情報を作成・更新・提供する責任 | 意味・状態・次の行動を決める権限 |",
+      "| 入力UC | 情報を作成・更新・提供する責任 | 意味・状態・次の行動を決める権限 |",
     ) ||
     !definition.includes(
       "ここで示す主体は、情報契約上必要な機能責任を表し、特定の人物・組織・Componentへの割当を確定しない。",
     ) ||
     !definition.includes("## 失敗・制約・未確認事項") ||
     !definition.includes("## 検証意図") ||
-    !definition.includes("| 入力UX | 重要場面 | 避ける失敗 | 品質期待 |") ||
+    !definition.includes("| 入力UC | 重要場面 | 避ける失敗 | 品質期待 |") ||
     !definition.includes(
-      "| 入力UX | UXから継承する確認事項 | 判断者 | 現在判定 | 未確認時の影響 |",
+      "| 入力UC | UXから継承する確認事項 | 判断者 | 現在判定 | 未確認時の影響 |",
     ) ||
     !hasExactIaDownstream(handoffSection) ||
     !sourceSection ||

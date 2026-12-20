@@ -402,11 +402,11 @@ export function evaluateDefinitionPairEvidence(
     ui.correspondenceSections.get("## 正式入力と変換根拠")?.text ?? "";
   const specFormal =
     spec.correspondenceSections.get("## 正式入力と変換根拠")?.text ?? "";
-  const uiContext = new Set(uiFormal.match(/(?:UX|IA)-[0-9]{6}/gu) ?? []);
-  const specContext = new Set(specFormal.match(/(?:UX|IA)-[0-9]{6}/gu) ?? []);
+  const uiContext = new Set(uiFormal.match(/(?:UC|IA)-[0-9]{6}/gu) ?? []);
+  const specContext = new Set(specFormal.match(/(?:UC|IA)-[0-9]{6}/gu) ?? []);
   for (const id of uiContext) if (specContext.has(id)) expectedShared.add(id);
   const recordedShared = new Set(
-    (cells[2] as string).match(/(?:UX|IA)-[0-9]{6}/gu) ?? [],
+    (cells[2] as string).match(/(?:UC|IA)-[0-9]{6}/gu) ?? [],
   );
   const evidenceAnchor = `#${pair.uiId.toLowerCase()}${pair.specId.toLowerCase()}`;
   const evidenceRows = pair.evidenceRows.map((row) => row.cells);

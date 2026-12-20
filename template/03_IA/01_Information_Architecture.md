@@ -10,34 +10,44 @@
 [利用者が何を見分け、どの判断や行動へ進める必要があるかを、画面・DB・APIより先に説明する。]
 
 ```text
-承認済みのUX定義（正式入力）
-    ↓
- IA分析 ← Discoveryのドメイン理解を参照
+UC定義（UC-*）            UX定義（UX-*）
+    ↓ 必要な情報と理由          ↓ 段階間の引き継ぎと復帰
+UC別IA分析       ← 照合 →    UX別IA分析
     ↓
  IA定義 ─┬→ UI／SPEC
          └→ Quality Analysis / IA
 ```
 
 [Discoveryのドメイン理解](../01_Discovery/02_Domain_Understanding.md)は、承認された体験条件と現在の仕事を照合するために参照する。
-IAの正式入力は承認済みのUX定義だけとする。
+利用者像と[体験マップ](../02_UX/03_Journey_Map.md)は照合資料とし、両定義の不足を補わない。
 
 ## 2. 入力と網羅状況
 
 | 入力 | 件数 | 現在の処置 |
 |---|---:|---|
+| UC定義 | [n] | [全件分析済み／不足あり] |
+| UC別IA分析 | [n] | [成果ごとの情報需要] |
 | UX定義 | [n] | [全件分析済み／不足あり] |
-| IA分析 | [n] | [候補抽出・統合判断] |
+| UX別IA分析 | [n] | [段階・接続・復帰の網羅状況] |
 | IA定義 | [n] | [定義候補／採用後に現在有効な意味] |
 
 ## 3. IA定義台帳
 
-| IA | 利用者が見分ける情報 | 主な入力UX |
-|---|---|---|
-| [IA-XXXXXX](Definitions/IA-XXXXXX/ia_definition.md) | [意味] | [UX-ID] |
+| ID | 名称 | 採否 | 移行先（承認済み） |
+|---|---|---|---|
+| <a id="ia-xxxxxx"></a>[IA-XXXXXX](Definitions/IA-XXXXXX/ia_definition.md) | [名称] | 候補 | — |
+| <a id="lif-xxxxxx"></a>[LIF-XXXXXX](Definitions/LIF-XXXXXX/lif_definition.md) | [名称] | 候補 | — |
+| <a id="rel-xxxxxx"></a>[REL-XXXXXX](Definitions/REL-XXXXXX/rel_definition.md) | [名称] | 候補 | — |
+| <a id="map-xxxxxx"></a>[MAP-XXXXXX](Definitions/MAP-XXXXXX/map_definition.md) | [名称] | 候補 | — |
 
 ## 4. 全体の情報構造
 
-[個別定義を横断したオブジェクト・関係・導線を図で示す。]
+- [02_Information_Model.md](02_Information_Model.md)
+- [03_Information_Lifecycle.md](03_Information_Lifecycle.md)
+- [04_Information_Relationships.md](04_Information_Relationships.md)
+- [05_Information_Map.md](05_Information_Map.md)
+
+[利用者の判断を助ける関連性（REL-ID）と、複数の体験・問いを重ねる情報マップ（MAP-ID）を区別して案内する。UI分析に渡すマップの版と承認範囲を示す。]
 
 ## 5. 基本図の処置
 
@@ -58,16 +68,11 @@ IAの正式入力は承認済みのUX定義だけとする。
 
 [基本構造では保持できない対象固有の横断分析だけを記す。不要な場合は「なし」とする。]
 
+---
+
 ## Checklist
 
 ひな型では`[ ]`を未評価として残す。完成時は、処置済みを`[x]`、未完了を`OPEN: 理由 — 項目`、不適合を`FAIL: 理由 — 項目`、非該当を`N/A: 理由 — 項目`として評価する。
 
-- [ ] 全UX DefinitionをIA Analysisへ一件ずつ対応付けた
-- [ ] 全IA AnalysisをIA Definitionへ処置した
-- [ ] IA台帳とAnalysis／Definitionsの関係が一致する
-- [ ] 全体の情報構造を個別定義の第二の正本にしていない
-- [ ] 基本図を作成・既存参照・非該当・作成不能のいずれかへ処置した
-- [ ] 未確認事項、人間判断、IAへ戻す条件を明示した
-- [ ] UI／SPECとQuality Analysis / IAへの接続を区別した
-- [ ] Architecture／Sourceへの直接Handoffを作っていない
-- [ ] 補足分析へ必須情報を退避していない
+- [ ] 正式入力と分析の範囲を照合した
+- [ ] 各定義の採否と次工程への引き渡しを区別した

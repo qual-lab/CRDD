@@ -92,7 +92,7 @@
 
 ひな型では未評価のまま残し、完成時に評価する。
 
-- [ ] 全UX DefinitionとIA DefinitionをUI分析へ一件ずつ対応付けた
+- [ ] 全UC DefinitionとIA DefinitionをUI分析へ一件ずつ対応付けた
 - [ ] 全UI分析をUI Definitionへ処置した
 - [ ] UI台帳とAnalysis・Definitionsの関係が一致する
 - [ ] 横断成果物を個別UI定義の第二の正本にしていない

@@ -252,7 +252,7 @@ Project Viewの受入を代表例として、既存TestやLocal Itemを先に見
 |---|---|---|---|---|
 | [REQ-000007](../../../01_Discovery/Definitions/REQ-000007/requirement.md) | `req-000007.acceptance` | 欠測、制限、競合、古さを完全な現在値へ畳まず、根拠または次の判断対象へ進める。 | `PPR-UAT-007` | なし |
 | [UX-000009](https://github.com/qual-lab/CRDD/blob/e9947d4f733c3c46b90ee9f78c70898d1920bae9/02_UX/Definitions/UX-000009/ux_definition.md) | `ux-000009.current-view` | 現在の表示を信じる直前に、根拠、不完全性、観測時点を理解し、確認先を選べる。 | `PPR-UAT-007` | なし |
-| [IA-000006](../../../03_IA/Definitions/IA-000006/ia_definition.md) | `ia-000006.find-understand` | Project、Repository、Binding、Source、Coverage、状態を発見・識別・関連付けできる。 | `PPR-UAT-007` | なし |
+| [IA-000006](../../../03_IA/History/IA-000006/ia_definition.md) | `ia-000006.find-understand` | Project、Repository、Binding、Source、Coverage、状態を発見・識別・関連付けできる。 | `PPR-UAT-007` | なし |
 
 REQの成立条件・検証意図、UXの利用者成果・重要場面・失敗、IAの対象・Relation・状態・見つけ方から導出できたため、このPilotでは上流TemplateへUAT専用Propertyを追加しない。
 

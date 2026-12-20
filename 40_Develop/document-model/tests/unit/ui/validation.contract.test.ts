@@ -191,8 +191,8 @@ test("UI Detailモデルは出典と最後の抽出成立行を保持する", ()
  */
 test("UI台帳モデルは登録行の内容と未認識行を区別する", () => {
   const row =
-    "| [UI-000001](Definitions/UI-000001/ui_definition.md) | 利用者の判断 | UX-000001 | IA-000001 |";
-  const content = `${row}\n ${row}\n${row.replace("UX-000001", "—")}`;
+    "| [UI-000001](Definitions/UI-000001/ui_definition.md) | 利用者の判断 | UC-000001 | IA-000001 |";
+  const content = `${row}\n ${row}\n${row.replace("UC-000001", "—")}`;
   const parsed = parseUiIndex({ path: "ui.md", content });
   assert.equal(parsed.status, "partial");
   assert.equal(parsed.result.entries.length, 2);
@@ -221,7 +221,7 @@ test("UI台帳モデルは登録行の内容と未認識行を区別する", () 
  */
 test("UI分析モデルは観点別の内容と取得時の原文を保持する", () => {
   for (const view of ["ux", "ia"] as const) {
-    const id = view === "ux" ? "UX-000001" : "IA-000001";
+    const id = view === "ux" ? "UC-000001" : "IA-000001";
     const headings =
       view === "ux"
         ? [
@@ -241,7 +241,7 @@ test("UI分析モデルは観点別の内容と取得時の原文を保持する
       `成果物種別: UI分析（${view === "ux" ? "UX" : "IA"}観点）`,
       `分析単位: \`${id}\``,
       "## 1. 正式入力",
-      `${view === "ux" ? "UX" : "IA"}定義: [${id}](../../../${view === "ux" ? "02_UX" : "03_IA"}/Definitions/${id}/${view}_definition.md)`,
+      `${view === "ux" ? "UC" : "IA"}定義: [${id}](../../../${view === "ux" ? "02_UX" : "03_IA"}/Definitions/${id}/${view === "ux" ? "uc" : view}_definition.md)`,
       `## ${headings[0]}`,
       "| 意味 | 内容 |",
       "|---|---|",
@@ -264,7 +264,7 @@ test("UI分析モデルは観点別の内容と取得時の原文を保持する
       ...(view === "ux"
         ? parseUiAnalysis(
             { path: "fixture.md", content: "## Checklist" },
-            "UX-XXXXXX",
+            "UC-XXXXXX",
             { mode: "evaluated" },
           ).result.checklistContract.expectedItems
         : parseUiAnalysis(
@@ -320,8 +320,8 @@ test("UI分析モデルは観点別の内容と取得時の原文を保持する
  */
 test("UI分析は正式入力の不一致と欠測を消さない", () => {
   const content =
-    "## 1. 正式入力\nUX定義: [UX-000001](../../../02_UX/Definitions/UX-999999/ux_definition.md)\n## 5. UI処置\n[UI-000001](../../Definitions/UI-000001/ui_definition.md)";
-  const parsed = parseUiAnalysis({ path: "analysis.md", content }, "UX-000001");
+    "## 1. 正式入力\nUC定義: [UC-000001](../../../02_UX/Definitions/UX-999999/uc_definition.md)\n## 5. UI処置\n[UI-000001](../../Definitions/UI-000001/ui_definition.md)";
+  const parsed = parseUiAnalysis({ path: "analysis.md", content }, "UC-000001");
   assert.equal(parsed.status, "partial");
   assert.match(parsed.result?.formalInputs[0]?.body.text ?? "", /UX-999999/u);
   assert.equal(
@@ -446,9 +446,9 @@ test("UI定義モデルは意味と出典を保持し欠測を補完しない", 
         "## 状態と表示差",
         "取消は未定",
         "## UX観点の分析結果",
-        "[UX-000001](../../Analysis/UX-000001/ui_analysis.md)",
+        "[UC-000001](../../Analysis/UC-000001/ui_analysis.md)",
         "## UX観点の分析結果",
-        "[UX-000002](../../Analysis/UX-000002/ui_analysis.md)",
+        "[UC-000002](../../Analysis/UC-000002/ui_analysis.md)",
         "## 対応するSPEC",
         "- pairs_with: [SPEC-000001](../../../05_SPEC/Definitions/SPEC-000001/spec_definition.md)",
         "<!-- ## 視覚表現とアクセシビリティ -->",
@@ -496,12 +496,12 @@ test("UIの旧構文受理と意味の欠測を区別する", () => {
     "UI ID: `UI-000001`",
     "文中 ## 利用者成果",
     "## UX観点の分析結果",
-    "[UX-000001](../../Analysis/UX-000001/ui_analysis.md)",
+    "[UC-000001](../../Analysis/UC-000001/ui_analysis.md)",
     "## IA観点の分析結果",
     "[IA-000001](../../Analysis/IA-000001/ui_analysis.md)",
     "## 正式入力と変換根拠",
     "正式入力そのものではない",
-    "正式入力: [UX-000001](../../../02_UX/Definitions/UX-000001/ux_definition.md)",
+    "正式入力: [UC-000001](../../../02_UX/Definitions/UC-000001/uc_definition.md)",
     "正式入力: [IA-000001](../../../03_IA/Definitions/IA-000001/ia_definition.md)",
     ...[
       "両観点の統合判断",
@@ -610,7 +610,7 @@ test("未対応のUI整合種別は拒否する", () => {
  * @boundary RCM-UT-002=N/A: 同期モデル検査。
  */
 test("UI両観点と定義は不正本文でも関係を保持する", () => {
-  for (const id of ["UX-000001", "IA-000001"]) {
+  for (const id of ["UC-000001", "IA-000001"]) {
     const model = parseUiAnalysis(
       {
         path: id,
@@ -635,7 +635,7 @@ test("UI両観点と定義は不正本文でも関係を保持する", () => {
     {
       path: "definition.md",
       content:
-        "## UX観点の分析結果\n[UX-000001](../../Analysis/UX-000001/ui_analysis.md)\n## IA観点の分析結果\n[IA-000001](../../Analysis/IA-000001/ui_analysis.md)",
+        "## UX観点の分析結果\n[UC-000001](../../Analysis/UC-000001/ui_analysis.md)\n## IA観点の分析結果\n[IA-000001](../../Analysis/IA-000001/ui_analysis.md)",
     },
     "UI-000001",
   );
@@ -645,7 +645,7 @@ test("UI両観点と定義は不正本文でも関係を保持する", () => {
     model.result.analysisInputs.ux.map(
       (ref) => `${ref.identity}|${model.result?.expectedIdentity}`,
     ),
-    ["UX-000001|UI-000001"],
+    ["UC-000001|UI-000001"],
   );
   assert.deepEqual(
     model.result.analysisInputs.ia.map(
@@ -658,7 +658,7 @@ test("UI両観点と定義は不正本文でも関係を保持する", () => {
     inspectUiConsistency({
       kind: "ui_analysis_coverage",
       sourcePath: "ui.md",
-      uxIds: new Set(["UX-000001"]),
+      uxIds: new Set(["UC-000001"]),
       iaIds: new Set(["IA-000001"]),
       analysisUxIds: new Set(),
       analysisIaIds: new Set(),
@@ -806,7 +806,7 @@ function parseUiChecklistFixture(
   const options = { mode: request.mode as "template" | "evaluated" };
   switch (request.kind) {
     case "analysis_ux":
-      return parseUiAnalysis(source, "UX-XXXXXX", options).result;
+      return parseUiAnalysis(source, "UC-XXXXXX", options).result;
     case "analysis_ia":
       return parseUiAnalysis(source, "IA-XXXXXX", options).result;
     case "definition":
@@ -905,7 +905,7 @@ test("UIの完成Parseは内容と局所診断を分離し被覆診断を重複�
 const detailIndexBase = parseUiIndex({
   path: "index.md",
   content:
-    "| [UI-000001](Definitions/UI-000001/ui_definition.md) | name | UX-000001 | IA-000001 |",
+    "| [UI-000001](Definitions/UI-000001/ui_definition.md) | name | UC-000001 | IA-000001 |",
 }).result;
 /** 期待IDだけを差し替えた独立した台帳モデルを作る。 @trace RCM-UT-002 */
 function detailIndexFixture(ids: readonly string[]) {

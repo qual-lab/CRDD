@@ -9,7 +9,7 @@
 UXが求める利用者成果と、IAが定めた情報・状態・関係を別々に分析し、観測可能な契機、条件、状態、結果、失敗、回復および受入条件へ統合する。REQを直接入力にしない。
 
 ```text
-UX定義 ─→ UX観点のSPEC分析 ─┐
+UC定義 ─→ UX観点のSPEC分析 ─┐
                               ├─→ SPEC定義
 IA定義 ─→ IA観点のSPEC分析 ─┘
 
@@ -22,7 +22,7 @@ SPEC定義 ─→ SPEC Detail（BHV-*）
 
 | 入力／成果 | 件数 | 現在の処置 |
 |---|---:|---|
-| UX定義 | | 全件を`Analysis/UX-*/spec_analysis.md`で分析する |
+| UC定義 | | 全件を`Analysis/UC-*/spec_analysis.md`で分析する |
 | IA定義 | | 全件を`Analysis/IA-*/spec_analysis.md`で分析する |
 | SPEC分析 | | UX観点とIA観点を混ぜずに保持する |
 | SPEC定義 | | 独立して条件・状態・結果を変更／検証できる単位へ統合する |
@@ -31,7 +31,7 @@ SPEC定義 ─→ SPEC Detail（BHV-*）
 
 ## 3. SPEC定義台帳
 
-| SPEC | 観測可能な振る舞い契約 | 主な入力UX | 主な入力IA | 対応UI |
+| SPEC | 観測可能な振る舞い契約 | 主な入力UC | 主な入力IA | 対応UI |
 |---|---|---|---|---|
 | [SPEC-XXXXXX](Definitions/SPEC-XXXXXX/spec_definition.md) | | | | |
 
@@ -67,7 +67,7 @@ Detailの全体状態は[`Details/01_SPEC_Detail.md`](Details/01_SPEC_Detail.md)
 
 ひな型では未評価のまま残し、完成時に評価する。
 
-- [ ] 全UX DefinitionとIA DefinitionをSPEC分析へ一件ずつ対応付けた
+- [ ] 全UC DefinitionとIA DefinitionをSPEC分析へ一件ずつ対応付けた
 - [ ] 全SPEC分析をSPEC Definitionへ処置した
 - [ ] SPEC台帳とAnalysis・Definitionsの関係が一致する
 - [ ] 横断成果物を個別SPEC定義の第二の正本にしていない

@@ -1,5 +1,7 @@
 # UI-000008 共有ログイン・管理とアクセス回復
 
+> [再編前のIA番号](../../../99_Roadmap/Changes/CHG-000083/ia-cutover.md)を使った旧引き渡し範囲。現行IAの同番号には対応しない。新しい定義での再分析・検証は未実施。
+
 成果物種別: UI定義
 UI ID: `UI-000008`
 状態: Canonical
@@ -16,8 +18,8 @@ UI ID: `UI-000008`
 
 ## UX観点の分析結果
 
-- [UX-000058](../../Analysis/UX-000058/ui_analysis.md): 自身・現在の利用範囲・管理能力と、確認できなかった部分を見分ける。
-- [UX-000059](../../Analysis/UX-000059/ui_analysis.md): 信頼端末での最初の管理者設定、既存管理者の回復、通常の管理操作を区別する。旧方式の操作例とレビューは現行の契約に転用しない。
+- [UC-000050](../../Analysis/UC-000050/ui_analysis.md): 自身・現在の利用範囲・管理能力と、確認できなかった部分を見分ける。
+- [UC-000051](../../Analysis/UC-000051/ui_analysis.md): 信頼端末での最初の管理者設定、既存管理者の回復、通常の管理操作を区別する。旧方式の操作例とレビューは現行の契約に転用しない。
 
 ## IA観点の分析結果
 
@@ -117,9 +119,9 @@ UI ID: `UI-000008`
 
 ## 正式入力と変換根拠
 
-- 正式入力: [UX-000058](../../../02_UX/Definitions/UX-000058/ux_definition.md)
-- 正式入力: [UX-000059](../../../02_UX/Definitions/UX-000059/ux_definition.md)
-- 正式入力: [IA-000009](../../../03_IA/Definitions/IA-000009/ia_definition.md)
+- 正式入力: [UC-000050](../../../02_UX/Definitions/UC-000050/uc_definition.md)
+- 正式入力: [UC-000051](../../../02_UX/Definitions/UC-000051/uc_definition.md)
+- 正式入力: [IA-000009](../../../03_IA/History/IA-000009/ia_definition.md)
 
 各分析記録は変換根拠であり、正式入力そのものではない。UI定義は正式入力の成果と情報構造を統合し、SPEC、Architecture、Sourceまたは旧Evidenceから不足する意味を補完しない。
 
@@ -128,11 +130,11 @@ UI ID: `UI-000008`
 
 改番後の相対リンクはIDの照合用であり、リンク先の未承認稿を正式入力として採用しない。
 
-- UX-000058 の正式範囲: [限定承認された節](../../../02_UX/Definitions/UX-000058/ux_definition.md#accepted-shared-repository-access)のみ。
-- UX-000059 の正式範囲: [限定承認された節](../../../02_UX/Definitions/UX-000059/ux_definition.md#accepted-administration-and-recovery)のみ。
+- 旧UX-000058の正式範囲（下流への適用候補：UC-000050、再評価前）: [旧版の限定承認の記録](../../../02_UX/Definitions/UC-000050/uc_definition.md#accepted-shared-repository-access)のみ。
+- 旧UX-000059の正式範囲（下流への適用候補：UC-000051・UC-000052・UC-000053・UC-000054、再評価前）: [旧版の限定承認の記録](../../../02_UX/Definitions/UC-000051/uc_definition.md#accepted-administration-and-recovery)のみ。
 ## Checklist
 
-- [x] UX DefinitionとIA Definitionを正式入力とし、各分析記録を変換根拠として処置した
+- [x] UC DefinitionとIA Definitionを正式入力とし、各分析記録を変換根拠として処置した
 - [x] UX OutcomeとIA Information Contractを保持した
 - [x] Surface ResponsibilityとInformation Priorityを定義した
 - [x] Presentation、Interaction、Visible StateおよびFeedbackを定義した

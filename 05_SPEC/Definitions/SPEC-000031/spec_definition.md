@@ -1,5 +1,7 @@
 # SPEC-000031 Repository差分を選びCommit・通常Pushする
 
+> [再編前のIA番号](../../../99_Roadmap/Changes/CHG-000083/ia-cutover.md)を使った旧引き渡し範囲。現行IAの同番号には対応しない。新しい定義での再分析・検証は未実施。
+
 成果物種別: SPEC定義
 SPEC ID: `SPEC-000031`
 状態: Canonical
@@ -13,7 +15,7 @@ SPEC ID: `SPEC-000031`
 
 | UX分析 | 保持する利用者成果 |
 |---|---|
-| [UX-000056](../../Analysis/UX-000056/spec_analysis.md) | Projectの意味と作業差分を結び、共有対象を取り違えず通常Pushまで進む |
+| [UC-000027](../../Analysis/UC-000027/spec_analysis.md) | Projectの意味と作業差分を結び、共有対象を取り違えず通常Pushまで進む |
 
 ## IA観点の分析結果
 
@@ -76,9 +78,9 @@ Force Push、Branch作成、Merge、RebaseおよびRemote設定管理は対象�
 
 ## 未確認事項・人間判断・戻り条件
 
-### UX-000056から継承する確認事項
+### UC-000027から継承する確認事項
 
-正式入力: [UX-000056](../../../02_UX/Definitions/UX-000056/ux_definition.md)
+正式入力: [UC-000027](../../../02_UX/Definitions/UC-000027/uc_definition.md)
 
 - 部分Stage、Large Repository、認証失敗時の負担、既存Toolとの比較価値をWorkbench Pilotで確認する。
 - 判断者: 開発者、Project運営者／PM、Qual-Lab。
@@ -86,7 +88,7 @@ Force Push、Branch作成、Merge、RebaseおよびRemote設定管理は対象�
 
 ### IA-000007から継承する確認事項
 
-正式入力: [IA-000007](../../../03_IA/Definitions/IA-000007/ia_definition.md)
+正式入力: [IA-000007](../../../03_IA/History/IA-000007/ia_definition.md)
 
 Git Commitを業務Identityにせず、要求、受理、終了後観測の時点差を維持する。情報構造が不足する場合はIAを再開する。
 
@@ -104,12 +106,12 @@ Git Commitを業務Identityにせず、要求、受理、終了後観測の時�
 
 ## 正式入力と変換根拠
 
-- 正式入力: [UX-000056](../../../02_UX/Definitions/UX-000056/ux_definition.md)
-- 正式入力: [IA-000007](../../../03_IA/Definitions/IA-000007/ia_definition.md)
+- 正式入力: [UC-000027](../../../02_UX/Definitions/UC-000027/uc_definition.md)
+- 正式入力: [IA-000007](../../../03_IA/History/IA-000007/ia_definition.md)
 
 次の分析記録は正式入力をこの工程の観点へ変換した根拠であり、正式入力そのものではない。
 
-- 変換根拠: [UX-000056のSPEC分析](../../Analysis/UX-000056/spec_analysis.md)
+- 変換根拠: [UC-000027のSPEC分析](../../Analysis/UC-000027/spec_analysis.md)
 - 変換根拠: [IA-000007のSPEC分析](../../Analysis/IA-000007/spec_analysis.md)
 
 
@@ -117,10 +119,10 @@ Git Commitを業務Identityにせず、要求、受理、終了後観測の時�
 
 改番後の相対リンクはIDの照合用であり、リンク先の未承認稿を正式入力として採用しない。
 
-- UX-000056 の正式範囲: [切替前の UX-000034 の固定定義](https://github.com/qual-lab/CRDD/blob/8ffe6d1f66118c9b45f176ed7f745b520216d016/02_UX/Definitions/UX-000034/ux_definition.md#利用者成果)の利用者成果と、変換根拠に反映済みの範囲。
+- 旧UX-000056の正式範囲（下流への適用候補：UC-000027・UC-000029、再評価前）: [切替前の UX-000034 の固定定義](https://github.com/qual-lab/CRDD/blob/8ffe6d1f66118c9b45f176ed7f745b520216d016/02_UX/Definitions/UX-000034/ux_definition.md#利用者成果)の利用者成果と、変換根拠に反映済みの範囲。
 ## Checklist
 
-- [x] UX DefinitionとIA Definitionを正式入力とし、各分析記録を変換根拠として処置した
+- [x] UC DefinitionとIA Definitionを正式入力とし、各分析記録を変換根拠として処置した
 - [x] UX OutcomeとIA Information Contractを保持した
 - [x] Actor・Authority、Trigger、PreconditionおよびInput Validationを評価した
 - [x] Current State、Behavior、ResultおよびState Transitionを定義した

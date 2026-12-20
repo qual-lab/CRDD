@@ -215,16 +215,16 @@ export function parseUxHandoffDiagram(source: ArtifactSource): UxHandoffModel {
   });
   const comparisonLabels = entries.map(({ label }) => label);
   const expectedBranches = [
-    /^\s*├─→ IA\s+承認された体験条件を正式に渡す$/u,
+    /^\s*├─→ IA\s+承認された体験条件と利用の流れを渡す$/u,
     /^\s*├─→ Quality Analysis \/ UX\s+UX工程に伴走する検証義務分析$/u,
-    /^\s*└─→ UI \/ SPEC\s+IA完了後、UX定義とIA定義を使う$/u,
+    /^\s*└─→ UI \/ SPEC\s+IA完了後、UC定義とIA定義を入力とし、UX定義で流れを参照する$/u,
   ];
   const expectedFlow = [
     /^要求定義（REQ-\*）$/u,
     /^↓ 解く範囲と、どの案でも守る条件を受け取る$/u,
     /^利用者像 ⇄ 要求別UX分析 ← Discoveryのドメイン理解を参照$/u,
     /^↓ 提供する体験と成立条件を定める$/u,
-    /^UX定義（UX-\*） ⇄ 体験マップ（利用の流れ・提供責務・体験品質）$/u,
+    /^UC定義（UC-\*） ⇄ UX定義（UX-\*） ⇄ 体験マップ$/u,
     ...expectedBranches,
   ];
   const flow =

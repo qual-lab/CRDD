@@ -135,7 +135,7 @@ export function mapArchitectureDomainIssueToFinding(
 /**
  * IA本文・関係の中立Issueを現在の文書診断へ変換する。
  *
- * @responsibility IAの七種類の違反を、既存code・文言・四fieldへ対応付ける。
+ * @responsibility IAの違反を、既存code・文言・四fieldへ対応付ける。
  * @trace ARCH-000001
  * @input issue: IAモデル検査が返した中立Issue。
  * @returns 現在の文書診断。
@@ -164,6 +164,21 @@ export function mapIaDomainIssueToFinding(
           : `Each canonical IA unit must be self-contained, cite source analyses, keep exact downstream relations, and record its checklist (${reason ?? "structure"}).`;
       break;
     }
+    case "artifact.ia.input-analysis-invalid":
+      message =
+        issue.targetIdentity +
+        ": invalid IA analysis (" +
+        String(issue.details.field) +
+        ").";
+      break;
+    case "artifact.ia.journey-coverage-mismatch":
+      message =
+        "Each adopted Journey needs a corresponding IA analysis (expected " +
+        String(issue.details.expected) +
+        ", found " +
+        String(issue.details.actual) +
+        ").";
+      break;
     case "artifact.ia.analysis-coverage-mismatch":
       message =
         "Every canonical UX definition must have exactly one IA analysis.";
@@ -467,14 +482,14 @@ export function mapUxDomainIssueToFinding(
     case "artifact.ux.cross-projection-incomplete":
       code = "ux-cross-cutting-projection-incomplete";
       message =
-        issue.details.source === "scene_links"
-          ? "The Experience Map must cover its UX register through definition links in each scene's references."
-          : "Each cross-cutting UX projection must process every canonical UX ID exactly once in its dedicated mapping section.";
+        issue.details.source === "journey_steps"
+          ? "Each Journey must identify registered UX outcomes. Its steps and those of other Journeys must cover all adopted outcomes."
+          : "Each cross-cutting UX projection must process every canonical UC ID exactly once in its dedicated mapping section.";
       break;
     case "artifact.ux.persona-scene-coverage-mismatch":
       code = "ux-persona-scene-coverage-mismatch";
       message =
-        "The Experience Map index and each scene must agree on users, and each declared persona must have a scene.";
+        "The Journey Map and each Journey definition must agree on users, and each declared persona must have a Journey.";
       break;
     case "artifact.ux.requirement-formal-input-invalid":
       code = "ux-requirement-formal-input-invalid";
@@ -489,9 +504,20 @@ export function mapUxDomainIssueToFinding(
     case "artifact.ux.journey-relation-closure-mismatch":
       code = "ux-journey-relation-closure-mismatch";
       message =
-        issue.details.source === "scene_links"
-          ? "Each requirement analysis must link to actual Experience Map scenes and reach its UX definitions there or in scenes they link to directly."
-          : "The Experience Map and requirement analyses must form an exact, bidirectional (REQ, Journey) pair set.";
+        "Check analysis links and Journey branches. List every Journey with a specific channel and connect each Journey and UX outcome in a channel row through the steps of that row's Journeys.";
+      break;
+    case "artifact.ux.journey-register-mismatch":
+      code = "ux-journey-register-mismatch";
+      message =
+        "Register each Journey exactly once with its definition link, title and decision state.";
+      break;
+    case "artifact.ux.journey-definition-invalid":
+      code = "ux-journey-definition-invalid";
+      message = `Check the Journey header, situations and starting steps, diagram, outcome links and branches: ${stringDetail(issue, "invalidSections")}.`;
+      break;
+    case "artifact.ux.journey_definition-checklist-invalid":
+      code = "ux-checklist-contract-invalid";
+      message = `Each Journey definition must contain one evaluated Checklist (${stringDetail(issue, "checklistFailure")}).`;
       break;
     case "artifact.ux.analysis-contract-invalid":
       code = "ux-requirement-analysis-contract-invalid";
@@ -505,12 +531,12 @@ export function mapUxDomainIssueToFinding(
       break;
     case "artifact.ux.quality-expectations-structure-invalid":
       code = "ux-quality-expectations-structure-invalid";
-      message = `Check the common quality and priority tables and the quality items beneath each scene in the Experience Map: ${stringDetail(issue, "invalidSections")}.`;
+      message = `Check the Journey Map structure, common quality and priority tables: ${stringDetail(issue, "invalidSections")}.`;
       break;
     case "artifact.ux.map-handoff-invalid":
       code = "ux-downstream-handoff-invalid";
       message =
-        "The Experience Map must not hand off directly to Architecture or Verification.";
+        "The Journey Map must not hand off directly to Architecture or Verification.";
       break;
     case "artifact.ux.domain-understanding-contract-invalid":
       code = "ux-domain-understanding-contract-invalid";
@@ -528,7 +554,7 @@ export function mapUxDomainIssueToFinding(
     case "artifact.ux.analysis-relation-invalid":
       code = "ux-requirement-analysis-relation-invalid";
       message =
-        "Each UX requirement analysis must record New, Same, pending, or Not Applicable with a reason, and connect referenced UX outcomes to the matching Experience Map journey.";
+        "Each UX requirement analysis must record New, Same, pending, or Not Applicable with a reason, and connect referenced UX outcomes to the matching Journey definition.";
       break;
     case "artifact.ux.definition-contract-invalid":
       code = "ux-definition-contract-invalid";

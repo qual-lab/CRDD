@@ -13,7 +13,7 @@ SPEC ID: `SPEC-XXXXXX`
 
 | UX分析 | 保持する利用者成果 |
 |---|---|
-| [UX-XXXXXX](../../Analysis/UX-XXXXXX/spec_analysis.md) | |
+| [UC-XXXXXX](../../Analysis/UC-XXXXXX/spec_analysis.md) | |
 
 ## IA観点の分析結果
 
@@ -23,7 +23,7 @@ SPEC ID: `SPEC-XXXXXX`
 
 ## 両観点の統合判断
 
-UX成果とIA構造を、契機・条件・状態・結果へどう統合したかを示す。
+UC成果とIA構造を、契機・条件・状態・結果へどう統合したかを示す。
 
 ## 契機・事前条件・Authority
 
@@ -77,7 +77,7 @@ Architecture方式、実装、UI表現または試験手順を先取りしない
 
 | Source ID | 確認事項 | 判断者 | 現在の判断 | 未確認時の影響 | 再評価契機 |
 |---|---|---|---|---|---|
-| [UX-XXXXXX](../../../02_UX/Definitions/UX-XXXXXX/ux_definition.md) | [正式入力に残る確認事項] | [判断者] | [OPEN／解消済み] | [影響] | [再評価契機] |
+| [UC-XXXXXX](../../../02_UX/Definitions/UC-XXXXXX/uc_definition.md) | [正式入力に残る確認事項] | [判断者] | [OPEN／解消済み] | [影響] | [再評価契機] |
 | [IA-XXXXXX](../../../03_IA/Definitions/IA-XXXXXX/ia_definition.md) | [正式入力に残る確認事項] | [判断者] | [OPEN／解消済み] | [影響] | [再評価契機] |
 
 ### SPEC固有の追加判断
@@ -94,19 +94,19 @@ Architecture方式、実装、UI表現または試験手順を先取りしない
 
 ## 正式入力と変換根拠
 
-- 正式入力: [UX-XXXXXX](../../../02_UX/Definitions/UX-XXXXXX/ux_definition.md)
+- 正式入力: [UC-XXXXXX](../../../02_UX/Definitions/UC-XXXXXX/uc_definition.md)
 - 正式入力: [IA-XXXXXX](../../../03_IA/Definitions/IA-XXXXXX/ia_definition.md)
 
 以下は正式入力をSPECの責務へ変換した根拠であり、正式入力そのものではない。
 
-- UX観点の分析根拠: [UX-XXXXXX](../../Analysis/UX-XXXXXX/spec_analysis.md)
+- UX観点の分析根拠: [UC-XXXXXX](../../Analysis/UC-XXXXXX/spec_analysis.md)
 - IA観点の分析根拠: [IA-XXXXXX](../../Analysis/IA-XXXXXX/spec_analysis.md)
 
 ## Checklist
 
 ひな型では`[ ]`を未評価として残す。完成時は、処置済みを`[x]`、未完了を`OPEN: 理由 — 項目`、不適合を`FAIL: 理由 — 項目`、非該当を`N/A: 理由 — 項目`として評価する。
 
-- [ ] UX DefinitionとIA Definitionを正式入力とし、各分析記録を変換根拠として処置した
+- [ ] UC DefinitionとIA Definitionを正式入力とし、各分析記録を変換根拠として処置した
 - [ ] UX OutcomeとIA Information Contractを保持した
 - [ ] Actor・Authority、Trigger、PreconditionおよびInput Validationを評価した
 - [ ] Current State、Behavior、ResultおよびState Transitionを定義した

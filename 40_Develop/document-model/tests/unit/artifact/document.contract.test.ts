@@ -99,7 +99,7 @@ test("配布ひな型の宣言と適用条件は各文書Parseで局所検査す
 test("成果物名は安定ID禁止とEvidence文法の境界を維持する", () => {
   for (const [path, id] of [
     ["a/REQ-000001.md", "REQ-000001"],
-    ["REQ-000001_UX-000002.md", null],
+    ["REQ-000001_UC-000002.md", null],
     ["ARCH-000001.md", null],
     ["a/spec.md", null],
   ] as const) {
@@ -258,13 +258,13 @@ test("Headerと安定IDは取得範囲・欠落・全出現と所有を区別す
   assert.deepEqual(
     parseArtifact({
       path: "fixture.md",
-      content: "REQ-000001 REQ-000001\n```\nUX-000001\n```",
+      content: "REQ-000001 REQ-000001\n```\nUC-000001\n```",
     }).result.identity.occurrences,
-    ["REQ-000001", "REQ-000001", "UX-000001"],
+    ["REQ-000001", "REQ-000001", "UC-000001"],
   );
   const owners = new Map([
     ["REQ-000001", ["a.md:1", "b.md:2"]],
-    ["UX-000001", ["c.md:3"]],
+    ["UC-000001", ["c.md:3"]],
   ]);
   const issues = inspectDocumentRelations({
     kind: "identity_ownership",
@@ -1135,7 +1135,7 @@ test("Stable公開条件は正本文書・README・二言語日付・変更記�
  * @responsibility BOM・コメント・Fence・CRLF・重複と行位置を保持する。
  * @trace RCM-UT-002
  * @precondition 一般宣言・UX表宣言・非表示リンクを含む合成文書。
- * @stimulus Identity内容受付とUX台帳受付から観測する。
+ * @stimulus Identity内容受付とUC台帳受付から観測する。
  * @observation 原文・宣言・リンク・手動改訂と工程間Issueを取得する。
  * @oracle 汎用宣言にUX表を混ぜず、コードフェンス外コメント内リンクは旧通り検査する。
  * @cleanup N/A: 局所値のみ。
@@ -1145,7 +1145,7 @@ test("Identity内容は一般宣言とUX表宣言・rawリンクを分離する"
   const source = {
     path: "ux.md",
     content:
-      "\uFEFF# REQ-000001\r\nid: REQ-000001\r\n| `UX-000001` 説明 |\r\n| `UX-000001` 重複 |\r\n<!-- REQ-000001@2 [REQ-000001](../01_Discovery/Analysis/EXP-000001/exploration.md) -->\r\n```md\r\n| `UX-000002` 隠れた行 |\r\n[REQ-000002](../01_Discovery/Analysis/EXP-000002/exploration.md)\r\n```",
+      "\uFEFF# REQ-000001\r\nid: REQ-000001\r\n| `UC-000001` 説明 |\r\n| `UC-000001` 重複 |\r\n<!-- REQ-000001@2 [REQ-000001](../01_Discovery/Analysis/EXP-000001/exploration.md) -->\r\n```md\r\n| `UC-000002` 隠れた行 |\r\n[REQ-000002](../01_Discovery/Analysis/EXP-000002/exploration.md)\r\n```",
   };
   const parsed = parseArtifact(source);
   const ux = parseUxIndex(source).result;
@@ -1156,14 +1156,14 @@ test("Identity内容は一般宣言とUX表宣言・rawリンクを分離する"
     ["ux.md:2"],
   );
   assert.equal(
-    parsed.result.identity.stableIdDefinitions.has("UX-000001"),
+    parsed.result.identity.stableIdDefinitions.has("UC-000001"),
     false,
   );
-  assert.deepEqual(ux.identityDefinitions.get("UX-000001"), [
+  assert.deepEqual(ux.identityDefinitions.get("UC-000001"), [
     "ux.md:3",
     "ux.md:4",
   ]);
-  assert.equal(ux.identityDefinitions.has("UX-000002"), false);
+  assert.equal(ux.identityDefinitions.has("UC-000002"), false);
   assert.equal(parsed.result.identity.links.length, 1);
   assert.equal(parsed.result.identity.links[0]?.source.location.line, 5);
   assert.equal(parsed.result.identity.manualRevisions[0]?.location.line, 5);

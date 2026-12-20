@@ -28,7 +28,7 @@ export function inspectArtifactPlacement(
   request: Readonly<{ path: string; kind: "filename" | "evidence_name" }>,
 ): readonly DocumentIssue[] {
   const name = request.path.split("/").at(-1) ?? "";
-  const stableId = name.match(/\b(?:REQ|UX|IA|UI|SPEC)-\d{6}\b/gu)?.[0];
+  const stableId = name.match(/\b(?:REQ|UC|UX|IA|UI|SPEC)-\d{6}\b/gu)?.[0];
   if (request.kind === "filename")
     return stableId
       ? [
@@ -105,7 +105,7 @@ export function captureArtifactIdentity(
   const manualRevisions: DocumentText[] = [];
   const meaningfulText = omitMarkdownFencedCode(text);
   for (const match of meaningfulText.matchAll(
-    /\b(?:REQ|UX|IA|UI|SPEC)-\d{6}@\d+\b/gu,
+    /\b(?:REQ|UC|UX|IA|UI|SPEC)-\d{6}@\d+\b/gu,
   )) {
     manualRevisions.push({
       text: match[0],
@@ -127,8 +127,8 @@ export function captureArtifactIdentity(
     const line = definitionLines[lineIndex] as string;
     const match =
       line.match(
-        /^\s*(?:id|context_id):\s*((?:REQ|UX|IA|UI|SPEC)-\d{6})\s*$/u,
-      ) ?? line.match(/^#{1,6}\s+((?:REQ|UX|IA|UI|SPEC)-\d{6})(?:\s|$)/u);
+        /^\s*(?:id|context_id):\s*((?:REQ|UC|UX|IA|UI|SPEC)-\d{6})\s*$/u,
+      ) ?? line.match(/^#{1,6}\s+((?:REQ|UC|UX|IA|UI|SPEC)-\d{6})(?:\s|$)/u);
     if (!match) continue;
     const identity = match[1] as string;
     const definitions = stableIdDefinitions.get(identity) ?? [];
@@ -148,7 +148,7 @@ export function captureArtifactIdentity(
   for (const entry of markdown.entries) {
     if (!entry.outside) continue;
     for (const match of entry.text.matchAll(
-      /\[\x60?((?:REQ|UX|IA|UI|SPEC)-[0-9]{6})\x60?\]\(([^)]+)\)/gu,
+      /\[\x60?((?:REQ|UC|UX|IA|UI|SPEC)-[0-9]{6})\x60?\]\(([^)]+)\)/gu,
     ))
       links.push({
         identity: match[1] as string,
@@ -165,7 +165,7 @@ export function captureArtifactIdentity(
       source: captured,
       tableRows: captureDocumentTableRows(captured),
       occurrences: Array.from(
-        text.matchAll(/\b(?:REQ|UX|IA|UI|SPEC)-\d{6}\b/gu),
+        text.matchAll(/\b(?:REQ|UC|UX|IA|UI|SPEC)-\d{6}\b/gu),
         (match) => match[0],
       ),
       declarations,

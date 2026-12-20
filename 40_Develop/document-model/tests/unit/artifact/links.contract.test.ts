@@ -163,21 +163,21 @@ test("旧参照注記は可視Inline出現だけを分類し参照定義へ二�
  */
 test("旧参照は同じ出現の現在関係だけを除き誤用は局所Issueと通常関係を保持する", () => {
   const content =
-    "# History\n<!-- comment --> [旧参照][UX-000001](target.md) [UX-000001](target.md)\n";
+    "# History\n<!-- comment --> [旧参照][UC-000001](target.md) [UC-000001](target.md)\n";
   const historical = parseArtifact({ path: "Evidence/result.md", content });
   assert.equal(historical.result.relations.length, 1);
   assert.equal(historical.result.relations[0]?.location.line, 2);
-  const target = parseArtifact({ path: "target.md", content: "# UX-000001\n" });
+  const target = parseArtifact({ path: "target.md", content: "# UC-000001\n" });
   const graph = buildArtifactGraph({
     artifacts: [historical.result, target.result],
   });
   assert.ok(graph.result);
-  assert.deepEqual(graph.result.incoming.get("UX-000001"), [historical.result]);
+  assert.deepEqual(graph.result.incoming.get("UC-000001"), [historical.result]);
   for (const source of [
-    { path: "current.md", content: "[旧参照][UX-000001](target.md)" },
+    { path: "current.md", content: "[旧参照][UC-000001](target.md)" },
     {
       path: "Evidence/related.md",
-      content: "Related:\n- [旧参照][UX-000001](target.md)",
+      content: "Related:\n- [旧参照][UC-000001](target.md)",
     },
   ]) {
     const outcome = parseArtifact(source);

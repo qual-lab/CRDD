@@ -27,9 +27,9 @@
 
 | 先行対象 | 触る箇所と受入条件 |
 | --- | --- |
-| [旧035のIA分析](../../../03_IA/Analysis/UX-000059/ia_analysis.md) | 正式入力・採否・初回接続の節を確認し、旧接続鍵の分析・限定再レビューと、有効な情報上の保証を分離。歴史の引用は[旧UXの固定版](https://github.com/qual-lab/CRDD/blob/cdbca1106e486009ddfe3d551b2f62b26f18d230/02_UX/Definitions/UX-000035/ux_definition.md#一度の提示と最初の接続で完了する体験)へ結び、作業ツリーの新体験へ付け替えない |
-| [IA-000009](../../../03_IA/Definitions/IA-000009/ia_definition.md) | 「v0.22の現行範囲」を入口とし、「提示と初回接続確認の責任・導線」など旧鍵を前提にした節は履歴として区分。対象・識別・役割・情報の見え方・失敗・導線と受入条件のうち、現行として読める箇所だけ照合 |
-| [IA台帳](../../../03_IA/01_Information_Architecture.md)、[情報の単位と関係](../../../03_IA/02_Object_and_Relation_Model.md)、[情報の構造と導線](../../../03_IA/03_Information_Structure_and_Navigation.md)、[状態・可視性・責任](../../../03_IA/04_State_Visibility_and_Responsibility.md) | IA-000009に由来する台帳行、関係・導線・役割の投影だけを照合。旧鍵や旧管理権限を現行の表・図に残さず、他のIA定義の投影は対象外 |
+| [旧035のIA分析](../../../03_IA/Analysis/UC-000051/ia_analysis.md) | 正式入力・採否・初回接続の節を確認し、旧接続鍵の分析・限定再レビューと、有効な情報上の保証を分離。歴史の引用は[旧UXの固定版](https://github.com/qual-lab/CRDD/blob/cdbca1106e486009ddfe3d551b2f62b26f18d230/02_UX/Definitions/UX-000035/ux_definition.md#一度の提示と最初の接続で完了する体験)へ結び、作業ツリーの新体験へ付け替えない |
+| [IA-000009](../../../03_IA/History/IA-000009/ia_definition.md) | 「v0.22の現行範囲」を入口とし、「提示と初回接続確認の責任・導線」など旧鍵を前提にした節は履歴として区分。対象・識別・役割・情報の見え方・失敗・導線と受入条件のうち、現行として読める箇所だけ照合 |
+| [IA台帳](../../../03_IA/01_Information_Architecture.md)、[情報の単位と関係](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/03_IA/02_Object_and_Relation_Model.md)、[情報の構造と導線](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/03_IA/03_Information_Structure_and_Navigation.md)、[状態・可視性・責任](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/03_IA/04_State_Visibility_and_Responsibility.md) | IA-000009に由来する台帳行、関係・導線・役割の投影だけを照合。旧鍵や旧管理権限を現行の表・図に残さず、他のIA定義の投影は対象外 |
 
 照合する現行保証は、外部主体と安定した利用者の結び付き、管理できることと内容にアクセスできることの分離、未初期化時の初回設定と既存管理者の回復の区別である。
 回復時は同じ主体・役割・登録・データを維持し、失効した資格を使わず、途中・破損・競合・観測不能を未初期化扱いしない。
@@ -44,7 +44,7 @@ IAの先行是正だけでは、下流に残る旧鍵の誤接続は防げない
 
 | 旧035からの接続 | 同じ切替で確認・処置する範囲 |
 | --- | --- |
-| [UI分析](../../../04_UI/Analysis/UX-000059/ui_analysis.md)と[振る舞い仕様分析](../../../05_SPEC/Analysis/UX-000059/spec_analysis.md) | 「正式入力」、初回Host設定・一度提示・限定接続を扱う箇所。旧方式の本文を新しい番号の現行UXから導いたように付け替えない。現行保証を必要とする導線だけを同じ意味を確認できた固定入力へつなぐ |
+| [UI分析](../../../04_UI/Analysis/UC-000051/ui_analysis.md)と[振る舞い仕様分析](../../../05_SPEC/Analysis/UC-000051/spec_analysis.md) | 「正式入力」、初回Host設定・一度提示・限定接続を扱う箇所。旧方式の本文を新しい番号の現行UXから導いたように付け替えない。現行保証を必要とする導線だけを同じ意味を確認できた固定入力へつなぐ |
 | [UX品質分析](../../../07_Quality/Analysis/UX/quality_analysis.md)、[QA-000007](../../../07_Quality/Definitions/QA-000007/quality_definition.md)と[QA-000009](../../../07_Quality/Definitions/QA-000009/quality_definition.md) | `ux-000035.qa-000007` など現行の管理・回復の義務と、旧方式の分類・試験結果を区別。現行義務は同じ保証が残る範囲だけ改番し、旧鍵の試験・合格根拠を現方式へ継承しない |
 
 現行の入力先や同等の保証が確かめられない場合は、部分的に転送せず改番の切替を止める。
@@ -105,37 +105,37 @@ UI・振る舞い仕様の定義に含まれるID文字列を直すだけでも�
 
 | 旧UX-ID | 新UX-IDの候補 | 既存のIA定義 | 処置 |
 | --- | --- | --- | --- |
-| `UX-000001` | `UX-000024` | [IA-000001](../../../03_IA/Definitions/IA-000001/ia_definition.md) | 参照追従 |
-| `UX-000002` | `UX-000001` | [IA-000002](../../../03_IA/Definitions/IA-000002/ia_definition.md) | 参照追従 |
-| `UX-000003` | `UX-000036` | [IA-000002](../../../03_IA/Definitions/IA-000002/ia_definition.md)、[IA-000003](../../../03_IA/Definitions/IA-000003/ia_definition.md) | 参照追従 |
-| `UX-000004` | `UX-000033` | [IA-000003](../../../03_IA/Definitions/IA-000003/ia_definition.md) | 参照追従 |
-| `UX-000005` | `UX-000034` | [IA-000002](../../../03_IA/Definitions/IA-000002/ia_definition.md) | 参照追従 |
-| `UX-000006` | `UX-000039` | [IA-000004](../../../03_IA/Definitions/IA-000004/ia_definition.md) | 参照追従 |
-| `UX-000008` | `UX-000053` | [IA-000020](../../../03_IA/Definitions/IA-000020/ia_definition.md) | 全体診断の保持を反証して参照追従 |
-| `UX-000009` | `UX-000041` | [IA-000006](../../../03_IA/Definitions/IA-000006/ia_definition.md)、[IA-000023](../../../03_IA/Definitions/IA-000023/ia_definition.md) | 参照追従 |
-| `UX-000010` | `UX-000045` | [IA-000007](../../../03_IA/Definitions/IA-000007/ia_definition.md) | 参照追従 |
-| `UX-000011` | `UX-000043` | [IA-000006](../../../03_IA/Definitions/IA-000006/ia_definition.md) | 参照追従 |
-| `UX-000012` | `UX-000052` | [IA-000008](../../../03_IA/Definitions/IA-000008/ia_definition.md)、[IA-000023](../../../03_IA/Definitions/IA-000023/ia_definition.md) | 参照追従 |
-| `UX-000013` | `UX-000055` | [IA-000009](../../../03_IA/Definitions/IA-000009/ia_definition.md) | 参照追従 |
-| `UX-000014` | `UX-000046` | [IA-000010](../../../03_IA/Definitions/IA-000010/ia_definition.md) | 参照追従 |
-| `UX-000015` | `UX-000048` | [IA-000006](../../../03_IA/Definitions/IA-000006/ia_definition.md) | 参照追従 |
-| `UX-000016` | `UX-000051` | [IA-000011](../../../03_IA/Definitions/IA-000011/ia_definition.md) | 参照追従 |
-| `UX-000017` | `UX-000042` | [IA-000012](../../../03_IA/Definitions/IA-000012/ia_definition.md) | 参照追従 |
-| `UX-000018` | `UX-000049` | [IA-000013](../../../03_IA/Definitions/IA-000013/ia_definition.md) | 参照追従 |
-| `UX-000019` | `UX-000050` | [IA-000014](../../../03_IA/Definitions/IA-000014/ia_definition.md) | 参照追従 |
-| `UX-000021` | `UX-000037` | [IA-000003](../../../03_IA/Definitions/IA-000003/ia_definition.md)、[IA-000014](../../../03_IA/Definitions/IA-000014/ia_definition.md) | 参照追従 |
-| `UX-000022` | `UX-000030` | [IA-000003](../../../03_IA/Definitions/IA-000003/ia_definition.md)、[IA-000012](../../../03_IA/Definitions/IA-000012/ia_definition.md) | 参照追従 |
-| `UX-000023` | `UX-000022` | [IA-000016](../../../03_IA/Definitions/IA-000016/ia_definition.md) | 参照追従 |
-| `UX-000024` | `UX-000028` | [IA-000014](../../../03_IA/Definitions/IA-000014/ia_definition.md)、[IA-000017](../../../03_IA/Definitions/IA-000017/ia_definition.md) | 参照追従 |
-| `UX-000025` | `UX-000035` | [IA-000021](../../../03_IA/Definitions/IA-000021/ia_definition.md) | 参照追従 |
-| `UX-000026` | `UX-000038` | [IA-000016](../../../03_IA/Definitions/IA-000016/ia_definition.md) | 参照追従 |
-| `UX-000027` | `UX-000019` | [IA-000018](../../../03_IA/Definitions/IA-000018/ia_definition.md) | 参照追従 |
-| `UX-000028` | `UX-000044` | [IA-000018](../../../03_IA/Definitions/IA-000018/ia_definition.md) | 参照追従 |
-| `UX-000029` | `UX-000008` | [IA-000016](../../../03_IA/Definitions/IA-000016/ia_definition.md) | 参照追従 |
-| `UX-000032` | `UX-000040` | [IA-000022](../../../03_IA/Definitions/IA-000022/ia_definition.md) | 参照追従 |
-| `UX-000033` | `UX-000047` | [IA-000010](../../../03_IA/Definitions/IA-000010/ia_definition.md) | 参照追従 |
-| `UX-000034` | `UX-000054` | [IA-000006](../../../03_IA/Definitions/IA-000006/ia_definition.md)、[IA-000007](../../../03_IA/Definitions/IA-000007/ia_definition.md)、[IA-000023](../../../03_IA/Definitions/IA-000023/ia_definition.md) | 参照追従 |
-| `UX-000035` | `UX-000056` | [IA-000009](../../../03_IA/Definitions/IA-000009/ia_definition.md) | 先行是正後に参照追従 |
+| `UX-000001` | `UX-000024` | [IA-000001](../../../03_IA/History/IA-000001/ia_definition.md) | 参照追従 |
+| `UX-000002` | `UX-000001` | [IA-000002](../../../03_IA/History/IA-000002/ia_definition.md) | 参照追従 |
+| `UX-000003` | `UX-000036` | [IA-000002](../../../03_IA/History/IA-000002/ia_definition.md)、[IA-000003](../../../03_IA/History/IA-000003/ia_definition.md) | 参照追従 |
+| `UX-000004` | `UX-000033` | [IA-000003](../../../03_IA/History/IA-000003/ia_definition.md) | 参照追従 |
+| `UX-000005` | `UX-000034` | [IA-000002](../../../03_IA/History/IA-000002/ia_definition.md) | 参照追従 |
+| `UX-000006` | `UX-000039` | [IA-000004](../../../03_IA/History/IA-000004/ia_definition.md) | 参照追従 |
+| `UX-000008` | `UX-000053` | [IA-000020](../../../03_IA/History/IA-000020/ia_definition.md) | 全体診断の保持を反証して参照追従 |
+| `UX-000009` | `UX-000041` | [IA-000006](../../../03_IA/History/IA-000006/ia_definition.md)、[IA-000023](../../../03_IA/History/IA-000023/ia_definition.md) | 参照追従 |
+| `UX-000010` | `UX-000045` | [IA-000007](../../../03_IA/History/IA-000007/ia_definition.md) | 参照追従 |
+| `UX-000011` | `UX-000043` | [IA-000006](../../../03_IA/History/IA-000006/ia_definition.md) | 参照追従 |
+| `UX-000012` | `UX-000052` | [IA-000008](../../../03_IA/History/IA-000008/ia_definition.md)、[IA-000023](../../../03_IA/History/IA-000023/ia_definition.md) | 参照追従 |
+| `UX-000013` | `UX-000055` | [IA-000009](../../../03_IA/History/IA-000009/ia_definition.md) | 参照追従 |
+| `UX-000014` | `UX-000046` | [IA-000010](../../../03_IA/History/IA-000010/ia_definition.md) | 参照追従 |
+| `UX-000015` | `UX-000048` | [IA-000006](../../../03_IA/History/IA-000006/ia_definition.md) | 参照追従 |
+| `UX-000016` | `UX-000051` | [IA-000011](../../../03_IA/History/IA-000011/ia_definition.md) | 参照追従 |
+| `UX-000017` | `UX-000042` | [IA-000012](../../../03_IA/History/IA-000012/ia_definition.md) | 参照追従 |
+| `UX-000018` | `UX-000049` | [IA-000013](../../../03_IA/History/IA-000013/ia_definition.md) | 参照追従 |
+| `UX-000019` | `UX-000050` | [IA-000014](../../../03_IA/History/IA-000014/ia_definition.md) | 参照追従 |
+| `UX-000021` | `UX-000037` | [IA-000003](../../../03_IA/History/IA-000003/ia_definition.md)、[IA-000014](../../../03_IA/History/IA-000014/ia_definition.md) | 参照追従 |
+| `UX-000022` | `UX-000030` | [IA-000003](../../../03_IA/History/IA-000003/ia_definition.md)、[IA-000012](../../../03_IA/History/IA-000012/ia_definition.md) | 参照追従 |
+| `UX-000023` | `UX-000022` | [IA-000016](../../../03_IA/History/IA-000016/ia_definition.md) | 参照追従 |
+| `UX-000024` | `UX-000028` | [IA-000014](../../../03_IA/History/IA-000014/ia_definition.md)、[IA-000017](../../../03_IA/History/IA-000017/ia_definition.md) | 参照追従 |
+| `UX-000025` | `UX-000035` | [IA-000021](../../../03_IA/History/IA-000021/ia_definition.md) | 参照追従 |
+| `UX-000026` | `UX-000038` | [IA-000016](../../../03_IA/History/IA-000016/ia_definition.md) | 参照追従 |
+| `UX-000027` | `UX-000019` | [IA-000018](../../../03_IA/History/IA-000018/ia_definition.md) | 参照追従 |
+| `UX-000028` | `UX-000044` | [IA-000018](../../../03_IA/History/IA-000018/ia_definition.md) | 参照追従 |
+| `UX-000029` | `UX-000008` | [IA-000016](../../../03_IA/History/IA-000016/ia_definition.md) | 参照追従 |
+| `UX-000032` | `UX-000040` | [IA-000022](../../../03_IA/History/IA-000022/ia_definition.md) | 参照追従 |
+| `UX-000033` | `UX-000047` | [IA-000010](../../../03_IA/History/IA-000010/ia_definition.md) | 参照追従 |
+| `UX-000034` | `UX-000054` | [IA-000006](../../../03_IA/History/IA-000006/ia_definition.md)、[IA-000007](../../../03_IA/History/IA-000007/ia_definition.md)、[IA-000023](../../../03_IA/History/IA-000023/ia_definition.md) | 参照追従 |
+| `UX-000035` | `UX-000056` | [IA-000009](../../../03_IA/History/IA-000009/ia_definition.md) | 先行是正後に参照追従 |
 
 ## 適用順と停止条件
 

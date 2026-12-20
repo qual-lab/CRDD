@@ -159,7 +159,7 @@ test("UI診断は既存四項目を維持し未知分類を拒否する", () => 
   });
   const actualIssues = [
     ...index.issues,
-    ...parseUiAnalysis(source, "UX-000001").issues,
+    ...parseUiAnalysis(source, "UC-000001").issues,
     ...parseUiAnalysis(source, "IA-000001").issues,
     ...parseUiDefinition(source, "UI-000001").issues,
     ...inspectUiConsistency({
@@ -170,7 +170,7 @@ test("UI診断は既存四項目を維持し未知分類を拒否する", () => 
     ...inspectUiConsistency({
       kind: "ui_analysis_coverage",
       sourcePath: source.path,
-      uxIds: new Set(["UX-000001"]),
+      uxIds: new Set(["UC-000001"]),
       iaIds: new Set(["IA-000001"]),
       analysisUxIds: new Set(),
       analysisIaIds: new Set(),

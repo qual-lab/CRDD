@@ -5,6 +5,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { transferredIaIds } from "./ia.ts";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -97,7 +98,7 @@ export function inspectSpecRepository(
       "template",
       "05_SPEC",
       "Analysis",
-      "UX-XXXXXX",
+      "UC-XXXXXX",
       "spec_analysis.md",
     ),
     path.join(
@@ -213,7 +214,7 @@ export function inspectSpecRepository(
     };
     const error = (
       checklistKind === "analysis_ux"
-        ? parseSpecAnalysis(source, "UX-XXXXXX", { mode: "template" })
+        ? parseSpecAnalysis(source, "UC-XXXXXX", { mode: "template" })
         : checklistKind === "analysis_ia"
           ? parseSpecAnalysis(source, "IA-XXXXXX", { mode: "template" })
           : parseSpecDefinition(source, "SPEC-XXXXXX", { mode: "template" })
@@ -262,7 +263,7 @@ export function inspectSpecRepository(
       );
   }
 
-  const definitionIds = (base: string, prefix: "UX" | "IA", file: string) => {
+  const definitionIds = (base: string, prefix: "UC" | "IA", file: string) => {
     const result = new Set<string>();
     if (!lstatIfPresent(base)?.isDirectory()) return result;
     for (const entry of fs.readdirSync(base, { withFileTypes: true }))
@@ -278,14 +279,30 @@ export function inspectSpecRepository(
     adoptedUx ??
     definitionIds(
       path.join(root, "02_UX", "Definitions"),
-      "UX",
-      "ux_definition.md",
+      "UC",
+      "uc_definition.md",
     );
-  const iaIds = definitionIds(
-    path.join(root, "03_IA", "Definitions"),
-    "IA",
-    "ia_definition.md",
-  );
+  const receivedIa = transferredIaIds(root, "SPEC");
+  const historical = read(specIndexPath).includes("[再編前のIA番号](");
+  if (historical && receivedIa?.size)
+    add(
+      "error",
+      "spec-ia-analysis-coverage-mismatch",
+      relative(specIndexPath),
+      "移行済みのIAを旧版の分析で代替できません。",
+    );
+  const iaIds = historical
+    ? definitionIds(
+        path.join(root, "03_IA", "History"),
+        "IA",
+        "ia_definition.md",
+      )
+    : (receivedIa ??
+      definitionIds(
+        path.join(root, "03_IA", "Definitions"),
+        "IA",
+        "ia_definition.md",
+      ));
   const analyzedUx = new Set<string>();
   const analyzedIa = new Set<string>();
   const specAnalyses: SpecAnalysis[] = [];
@@ -294,7 +311,7 @@ export function inspectSpecRepository(
     for (const entry of fs.readdirSync(specAnalysisRoot, {
       withFileTypes: true,
     })) {
-      if (!entry.isDirectory() || !/^(UX|IA)-[0-9]{6}$/u.test(entry.name))
+      if (!entry.isDirectory() || !/^(UC|IA)-[0-9]{6}$/u.test(entry.name))
         continue;
       const analysisPath = path.join(
         specAnalysisRoot,
@@ -303,9 +320,20 @@ export function inspectSpecRepository(
       );
       if (!lstatIfPresent(analysisPath)?.isFile()) continue;
       const source = read(analysisPath);
-      const isUx = entry.name.startsWith("UX-");
+      const isUx = entry.name.startsWith("UC-");
       if (isUx) analyzedUx.add(entry.name);
       else analyzedIa.add(entry.name);
+      if (
+        entry.name.startsWith("IA-") &&
+        (historical !== read(analysisPath).includes("/03_IA/History/") ||
+          (historical && read(analysisPath).includes("/03_IA/Definitions/")))
+      )
+        add(
+          "error",
+          "spec-ia-analysis-contract-invalid",
+          relative(analysisPath),
+          "IAの参照版が台帳の対象版と一致しません。",
+        );
       const model = parseSpecAnalysis(
         { path: relative(analysisPath), content: source },
         entry.name,
@@ -357,6 +385,17 @@ export function inspectSpecRepository(
       if (!lstatIfPresent(definitionPath)?.isFile()) continue;
       actualIds.add(entry.name);
       const source = read(definitionPath);
+      if (
+        read(definitionPath).includes(
+          historical ? "/03_IA/Definitions/" : "/03_IA/History/",
+        )
+      )
+        add(
+          "error",
+          "spec-definition-contract-invalid",
+          relative(definitionPath),
+          "IAの参照版が台帳と異なります。",
+        );
       const model = parseSpecDefinition(
         { path: relative(definitionPath), content: source },
         entry.name,

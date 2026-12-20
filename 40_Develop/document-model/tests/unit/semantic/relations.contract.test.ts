@@ -371,7 +371,7 @@ test("UI対SPECは出現重複と双方向閉包を維持する", () => {
     registry: parseSpecIndex({
       path: "spec.md",
       content:
-        "| [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | name | UX-000001 | IA-000001 | UI-000001 |",
+        "| [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | name | UC-000001 | IA-000001 | UI-000001 |",
     }).result,
   };
   assert.deepEqual(
@@ -642,10 +642,10 @@ test("SPEC対応Evidenceは八観点の短絡と理由出現・改訂を保持�
     "Constraint",
   ];
   const row =
-    "| [UI-000001](../04_UI/Definitions/UI-000001/ui_definition.md) | [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | UX-000001／IA-000001 | Shared | 8観点 | 作成者確認済み | なし | [Evidence](#ui-000001spec-000001) |";
+    "| [UI-000001](../04_UI/Definitions/UI-000001/ui_definition.md) | [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | UC-000001／IA-000001 | Shared | 8観点 | 作成者確認済み | なし | [Evidence](#ui-000001spec-000001) |";
   const fingerprint = "a".repeat(64);
-  const uiSource = `# UI-000001 題名\n## 正式入力と変換根拠\nUX-000001 IA-000001\n${["状態と表示差", "操作とFeedback", "制約", "表示面と情報の優先順位"].map((heading) => `## ${heading}\n表示の根拠本文。`).join("\n")}`;
-  const specSource = `# SPEC-000001 題名\n## 正式入力と変換根拠\nUX-000001 IA-000001\n${["振る舞い・状態・結果", "契機・事前条件・Authority", "失敗・回復・副作用", "受入条件と検証義務", "制約"].map((heading) => `## ${heading}\n動作の根拠本文。`).join("\n")}`;
+  const uiSource = `# UI-000001 題名\n## 正式入力と変換根拠\nUC-000001 IA-000001\n${["状態と表示差", "操作とFeedback", "制約", "表示面と情報の優先順位"].map((heading) => `## ${heading}\n表示の根拠本文。`).join("\n")}`;
+  const specSource = `# SPEC-000001 題名\n## 正式入力と変換根拠\nUC-000001 IA-000001\n${["振る舞い・状態・結果", "契機・事前条件・Authority", "失敗・回復・副作用", "受入条件と検証義務", "制約"].map((heading) => `## ${heading}\n動作の根拠本文。`).join("\n")}`;
   const evidenceRows = lenses.map(
     (lens) =>
       `| ${lens} | UI-000001#root | SPEC-000001#root | 一致 | UI事実（UI-000001）「表示の根拠本文${lens}」／SPEC事実（SPEC-000001）「動作の根拠本文${lens}」／対応: 根拠を対応する${lens} |`,
@@ -715,7 +715,7 @@ test("SPEC対応Evidenceは八観点の短絡と理由出現・改訂を保持�
   const registry = parseSpecIndex({
     path: "registry.md",
     content:
-      "| [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | 意味 | UX-000001 | IA-000001 | UI-000001 |",
+      "| [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | 意味 | UC-000001 | IA-000001 | UI-000001 |",
   }).result;
   assert.ok(registry);
   const parsed = parseSpecDefinitionCorrespondence(artifact).result;

@@ -165,8 +165,9 @@ test("Package Rootは採用済みの固定公開集合だけを提供する", ()
     "parseUxAnalysis",
     "parseUxDefinition",
     "parseUxDomainUnderstanding",
-    "parseUxExperienceMap",
     "parseUxIndex",
+    "parseUxJourneyDefinition",
+    "parseUxJourneyMap",
     "parseUxPersonas",
     "parseUxQualityExpectations",
     "parseUxServiceBlueprint",
@@ -302,8 +303,9 @@ test("Package Rootは採用済みの固定公開集合だけを提供する", ()
     "UxAnalysisModel",
     "UxConsistencyRequest",
     "UxDefinitionModel",
-    "UxExperienceMap",
     "UxIndexModel",
+    "UxJourneyDefinition",
+    "UxJourneyMap",
     "UxPersonas",
     "UxQualityExpectations",
     "UxServiceBlueprint",
@@ -399,8 +401,9 @@ test("Package Rootは採用済みの固定公開集合だけを提供する", ()
     "parseUxAnalysis",
     "parseUxDefinition",
     "parseUxDomainUnderstanding",
-    "parseUxExperienceMap",
     "parseUxIndex",
+    "parseUxJourneyDefinition",
+    "parseUxJourneyMap",
     "parseUxPersonas",
     "parseUxQualityExpectations",
     "parseUxServiceBlueprint",
@@ -609,11 +612,11 @@ test("srcのDirectoryはCapability-firstかつ二階層以内に保つ", () => {
  */
 test("Artifactの公開操作から解析・Schema検証・関係Graphを利用する", () => {
   const parsed = domainLibrary.parseArtifact({
-    path: "02_UX/Definitions/UX-000001/ux_definition.md",
-    content: `# UX-000001 Sample
+    path: "02_UX/Definitions/UC-000001/uc_definition.md",
+    content: `# UC-000001 Sample
 
-成果物種別: UX定義
-UX ID: UX-000001
+成果物種別: UC定義
+UC ID: UC-000001
 状態: Canonical
 正式入力: REQ-000001
 
@@ -633,7 +636,7 @@ UX ID: UX-000001
 - OPEN: 人間確認待ち — 実利用を確認した
 `,
   }).result;
-  assert.equal(parsed.canonicalId, "UX-000001");
+  assert.equal(parsed.canonicalId, "UC-000001");
   assert.deepEqual(parsed.formalInputs, ["REQ-000001"]);
   assert.equal(parsed.status, "Canonical");
   assert.deepEqual(

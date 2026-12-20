@@ -4,6 +4,7 @@
  * @trace ARCH-000001
  */
 
+import { transferredIaIds } from "./ia.ts";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -68,7 +69,7 @@ export function inspectUiRepository(
       "template",
       "04_UI",
       "Analysis",
-      "UX-XXXXXX",
+      "UC-XXXXXX",
       "ui_analysis.md",
     ),
     path.join(
@@ -219,7 +220,7 @@ export function inspectUiRepository(
     };
     const error = (
       checklistKind === "analysis_ux"
-        ? parseUiAnalysis(source, "UX-XXXXXX", { mode: "template" })
+        ? parseUiAnalysis(source, "UC-XXXXXX", { mode: "template" })
         : checklistKind === "analysis_ia"
           ? parseUiAnalysis(source, "IA-XXXXXX", { mode: "template" })
           : parseUiDefinition(source, "UI-XXXXXX", { mode: "template" })
@@ -266,7 +267,7 @@ export function inspectUiRepository(
 
   const canonicalIds = (
     definitionsRoot: string,
-    prefix: "UX" | "IA",
+    prefix: "UC" | "IA",
     file: string,
   ) => {
     const ids = new Set<string>();
@@ -283,8 +284,23 @@ export function inspectUiRepository(
     return ids;
   };
   const uxIds =
-    adoptedUx ?? canonicalIds(uxDefinitionsRoot, "UX", "ux_definition.md");
-  const iaIds = canonicalIds(iaDefinitionsRoot, "IA", "ia_definition.md");
+    adoptedUx ?? canonicalIds(uxDefinitionsRoot, "UC", "uc_definition.md");
+  const receivedIa = transferredIaIds(root, "UI");
+  const historical = read(uiIndexPath).includes("[再編前のIA番号](");
+  if (historical && receivedIa?.size)
+    add(
+      "error",
+      "ui-ia-analysis-coverage-mismatch",
+      relative(uiIndexPath),
+      "移行済みのIAを旧版の分析で代替できません。",
+    );
+  const iaIds = historical
+    ? canonicalIds(
+        path.join(root, "03_IA", "History"),
+        "IA",
+        "ia_definition.md",
+      )
+    : (receivedIa ?? canonicalIds(iaDefinitionsRoot, "IA", "ia_definition.md"));
 
   const uiIndexSource = {
     path: relative(uiIndexPath),
@@ -330,7 +346,7 @@ export function inspectUiRepository(
     for (const entry of fs.readdirSync(uiAnalysisRoot, {
       withFileTypes: true,
     })) {
-      if (!entry.isDirectory() || !/^(UX|IA)-[0-9]{6}$/u.test(entry.name))
+      if (!entry.isDirectory() || !/^(UC|IA)-[0-9]{6}$/u.test(entry.name))
         continue;
       const analysisPath = path.join(
         uiAnalysisRoot,
@@ -338,12 +354,23 @@ export function inspectUiRepository(
         "ui_analysis.md",
       );
       if (!lstatIfPresent(analysisPath)?.isFile()) continue;
+      if (
+        entry.name.startsWith("IA-") &&
+        (historical !== read(analysisPath).includes("/03_IA/History/") ||
+          (historical && read(analysisPath).includes("/03_IA/Definitions/")))
+      )
+        add(
+          "error",
+          "ui-ia-analysis-contract-invalid",
+          relative(analysisPath),
+          "IAの参照版が台帳の対象版と一致しません。",
+        );
       const model = parseUiAnalysis(
         { path: relative(analysisPath), content: read(analysisPath) },
         entry.name,
       );
       if (model.result) uiAnalyses.push(model.result);
-      if (entry.name.startsWith("UX-")) analysisUxIds.add(entry.name);
+      if (entry.name.startsWith("UC-")) analysisUxIds.add(entry.name);
       else analysisIaIds.add(entry.name);
       for (const issue of model.issues) {
         const finding = mapUiDomainIssueToFinding(issue);
@@ -376,6 +403,17 @@ export function inspectUiRepository(
       );
       if (!lstatIfPresent(definitionPath)?.isFile()) continue;
       actualUiIds.add(entry.name);
+      if (
+        read(definitionPath).includes(
+          historical ? "/03_IA/Definitions/" : "/03_IA/History/",
+        )
+      )
+        add(
+          "error",
+          "ui-definition-contract-invalid",
+          relative(definitionPath),
+          "IAの参照版が台帳と異なります。",
+        );
       const model = parseUiDefinition(
         { path: relative(definitionPath), content: read(definitionPath) },
         entry.name,

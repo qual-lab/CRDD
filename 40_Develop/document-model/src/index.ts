@@ -104,7 +104,11 @@ export type {
   IaStateVisibility,
   IaStructureNavigation,
 } from "./ia/types.ts";
-export { inspectIaConsistency } from "./ia/validation.ts";
+export {
+  inspectIaConsistency,
+  inspectIaRegister,
+  readIaRows,
+} from "./ia/validation.ts";
 export { createMeetingOperations } from "./meeting/create-operations.ts";
 export { parseMeetingMarkdown } from "./meeting/parse.ts";
 export type {
@@ -134,6 +138,7 @@ export type {
 } from "./project-context/types.ts";
 export {
   parseQualityAnalysis,
+  validIaCoverageLinks,
   parseQualityCenter,
   parseQualityDefinition,
   parseQualityDetailAnalysis,
@@ -308,7 +313,8 @@ export {
   parseUxAnalysis,
   parseUxDefinition,
   parseUxDomainUnderstanding,
-  parseUxExperienceMap,
+  parseUxJourneyDefinition,
+  parseUxJourneyMap,
   parseUxIndex,
   parseUxPersonas,
   parseUxQualityExpectations,
@@ -318,7 +324,8 @@ export type {
   UxAnalysisModel,
   UxConsistencyRequest,
   UxDefinitionModel,
-  UxExperienceMap,
+  UxJourneyDefinition,
+  UxJourneyMap,
   UxIndexModel,
   UxPersonas,
   UxQualityExpectations,

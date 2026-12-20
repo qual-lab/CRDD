@@ -20,9 +20,12 @@ import path from "node:path";
 import test, { after } from "node:test";
 import { pathToFileURL } from "node:url";
 import {
+  inspectIaRegister,
+  validIaCoverageLinks,
   inspectDocumentRelations,
   parseArtifact,
 } from "@qual-lab/crdd-document-model";
+import { transferredIaIds } from "../../src/repository/ia.ts";
 // パッケージの関数と、この試験でCLIを起動するrunCheckerを区別する。
 import { runChecker as runDocumentChecker } from "../../src/cli/document.ts";
 import { mapArtifactDomainIssueToCheckerFinding } from "../../src/report/convert.ts";
@@ -33,6 +36,181 @@ import { createDocumentReferenceReader } from "../../src/repository/references.t
 import { inspectSpecRepository } from "../../src/repository/spec.ts";
 import { inspectUiRepository } from "../../src/repository/ui.ts";
 import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
+/**
+ * 採用Journeyの集合をUX集合に混ぜずに照合する。
+ * @responsibility 台帳・採否・K番号・ひな型と検査入口の接続を確認する。
+ * @trace AUH-IT-003
+ * @precondition UC-000001に対応する採用Journeyがある。
+ * @stimulus 分析の未配置、配置、段階誤り、採用取消を順に観測する。
+ * @observation CheckerのIA診断を取得する。
+ * @oracle 充足時だけJRNの不足が消え、旧UX分析では現行の不足は消えない。
+ * @cleanup 登録済みhookがfixtureを清掃する。
+ * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
+ */
+test("Host Process: IAのJourney分析は台帳・採用・段階と照合する", () => {
+  const root = iaReconstructionFixtureRoot();
+  const index = path.join(root, "02_UX", "01_User_Experience.md");
+  const input = path.join(
+    root,
+    "02_UX",
+    "Definitions",
+    "UX-000001",
+    "ux_definition.md",
+  );
+  const output = path.join(
+    root,
+    "03_IA",
+    "Analysis",
+    "UX-000001",
+    "ia_analysis.md",
+  );
+  write(
+    index,
+    fs.readFileSync(index, "utf8") +
+      `
+## UX台帳
+
+| UX ID | タイトル | 状態 |
+|---|---|---|
+| [UX-000001](Definitions/UX-000001/ux_definition.md) | 確認 | 採用 |
+`,
+  );
+  write(
+    input,
+    `# UX-000001 確認
+
+成果物種別: UX定義
+
+- UX ID: \`UX-000001\`
+- 状態: 採用
+
+## 誰が、何のために利用するか
+
+| 利用場面 | 開始段階 |
+|---|---|
+| 依頼を確認する | K001 |
+
+## どのように進むか
+
+| 段階 | 利用者成果 |
+|---|---|
+| <a id="k001"></a>K001 | [UC-000001：照会](../UC-000001/uc_definition.md) |
+
+## どこで分岐・中断・復帰するか
+
+- K001 終了する
+
+## この体験で特に守ること
+
+重複を防ぐ。
+`,
+  );
+  const codes = () => runChecker(root).report.findings.map((f) => f.code);
+  assert.ok(codes().includes("ia-journey-coverage-mismatch"));
+  const model = path.join(root, "03_IA/02_Information_Model.md");
+  write(model, '<a id="object-179"></a>\n\n#### IA-000179：依頼');
+  write(
+    path.join(root, "03_IA/03_Information_Lifecycle.md"),
+    '<a id="lif-000001"></a>\n\n### LIF-000001：受付\n\n<a id="lif-000001-k001"></a>\n\n#### K001：受付',
+  );
+  write(
+    path.join(root, "03_IA/04_Information_Relationships.md"),
+    '<a id="rel-000001"></a>\n\n### REL-000001：受付',
+  );
+  const resolveDesign = (text: string) =>
+    text
+      .replaceAll(
+        "IA-XXXXXX",
+        "[IA-000179](../../02_Information_Model.md#object-179)",
+      )
+      .replace(
+        "LIF-XXXXXX/K001",
+        "[LIF-000001/K001](../../03_Information_Lifecycle.md#lif-000001-k001)",
+      )
+      .replace(
+        "REL-XXXXXX",
+        "[REL-000001](../../04_Information_Relationships.md#rel-000001)",
+      )
+      .replace(/\| 未解決事項 \|[\s\S]*?\n\n/u, "未解決事項：なし\n\n");
+  const analysis = resolveDesign(
+    fs
+      .readFileSync(
+        path.join(root, "template/03_IA/Analysis/UX-XXXXXX/ia_analysis.md"),
+        "utf8",
+      )
+      .replace(/^ひな型では.*$/mu, "")
+      .replaceAll("- [ ] ", "- [x] ")
+      .replace("UX-XXXXXX/K002", "終了")
+      .replaceAll("UX-XXXXXX", "UX-000001")
+      .replace("UC-XXXXXX", "UC-000001")
+      .replace("[定義の利用場面]", "依頼を確認する")
+      .replaceAll(/\[(?!UX-000001|x\])[^\]\n]+\]/gu, "元の依頼"),
+  );
+  write(output, analysis);
+  const current = codes();
+  assert.ok(!current.includes("ia-input-analysis-invalid"));
+  assert.ok(!current.includes("ia-journey-coverage-mismatch"));
+  assert.ok(current.includes("ia-analysis-coverage-mismatch"));
+  const uxPath = output.replace("UX-000001", "UC-000001");
+  const ux = resolveDesign(
+    fs
+      .readFileSync(
+        path.join(root, "template/03_IA/Analysis/UC-XXXXXX/ia_analysis.md"),
+        "utf8",
+      )
+      .replace(/^ひな型では.*$/mu, "")
+      .replaceAll("- [ ] ", "- [x] ")
+      .replaceAll("UC-XXXXXX", "UC-000001")
+      .replaceAll(/\[(?!UC-000001|x\])[^\]\n]+\]/gu, "元の依頼"),
+  );
+  write(uxPath, ux);
+  const complete = codes();
+  assert.ok(!complete.includes("ia-analysis-coverage-mismatch"));
+  assert.ok(!complete.includes("ia-input-analysis-invalid"));
+  write(model, '<a id="object-179"></a>\n\n#### IA-000178：依頼');
+  assert.ok(codes().includes("ia-input-analysis-invalid"));
+  write(model, '<a id="object-179"></a>\n\n#### IA-000179：依頼');
+  write(
+    uxPath,
+    ux.replace(
+      "| 元の依頼 | 元の依頼 | 元の依頼 |",
+      "| 別の情報 | 元の依頼 | 元の依頼 |",
+    ),
+  );
+  assert.ok(codes().includes("ia-input-analysis-invalid"));
+  const extra = (name: string) =>
+    ux.replace(
+      "| 元の依頼 | [IA-",
+      "| " +
+        name +
+        " | [IA-000179](../../02_Information_Model.md#object-179) | 拡張 | 本人の識別 |\n| 元の依頼 | [IA-",
+    );
+  write(uxPath, extra("元の依頼"));
+  assert.deepEqual(codes(), complete);
+  write(uxPath, extra("別の情報"));
+  assert.ok(codes().includes("ia-input-analysis-invalid"));
+  write(
+    uxPath,
+    ux.replace(
+      "未解決事項：なし",
+      "未解決事項：なし\n\n|未解決事項|処置状況|判断者・戻り先|影響・再開条件|\n|---|---|---|---|\n|版|検討中|IA担当|確認待ち|",
+    ),
+  );
+  assert.ok(codes().includes("ia-input-analysis-invalid"));
+  const header = "## 1. UXから受け取る意味";
+  write(uxPath, ux + "\n<!--\n" + header + "\n-->\n~~~\n" + header + "\n~~~\n");
+  assert.deepEqual(codes(), complete);
+  fs.unlinkSync(uxPath);
+  assert.ok(codes().includes("ia-analysis-coverage-mismatch"));
+  write(output, analysis.replace("K001", "K002"));
+  assert.ok(codes().includes("ia-input-analysis-invalid"));
+  write(output, analysis);
+  write(
+    input,
+    fs.readFileSync(input, "utf8").replace("状態: 採用", "状態: 保留"),
+  );
+  assert.ok(codes().includes("ia-input-analysis-invalid"));
+});
 
 /**
  * 公開Parseとモデル間評価から試験用の観測列を組み立てる。
@@ -133,7 +311,7 @@ test("Checker固有Moduleは40_Develop/checkerだけが所有する", () => {
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus Domain成果物検査はMarkdownを解析してSchemaと関係を検査するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Schemaに適合するUX定義の解析でIssueは空になり、canonicalIdが"UX-000001"、formalInputsが["REQ-000001"]、statusが"Canonical"、Checklist結果が["passed","open"]となり、関係評価のIssueも空である。
+ * @oracle Schemaに適合するUC定義の解析でIssueは空になり、canonicalIdが"UC-000001"、formalInputsが["REQ-000001"]、statusが"Canonical"、Checklist結果が["passed","open"]となり、関係評価のIssueも空である。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
@@ -142,10 +320,10 @@ test("Domain成果物検査はMarkdownを解析してSchemaと関係を検査す
     sources: [
       {
         path: "sample.md",
-        content: `# UX-000001 Sample
+        content: `# UC-000001 Sample
 
-成果物種別: UX定義
-UX ID: UX-000001
+成果物種別: UC定義
+UC ID: UC-000001
 状態: Canonical
 正式入力: REQ-000001
 
@@ -169,7 +347,7 @@ UX ID: UX-000001
     schemas: [
       {
         id: "ux-definition",
-        matches: (artifact) => artifact.artifactType === "UX定義",
+        matches: (artifact) => artifact.artifactType === "UC定義",
         requiredProperties: ["artifactType", "canonicalId", "status"],
         requiredSections: ["Goal", "Checklist"],
         allowedStatuses: ["Canonical"],
@@ -177,7 +355,7 @@ UX ID: UX-000001
     ],
   });
   assert.deepEqual(result.issues, []);
-  assert.equal(result.artifacts[0]?.canonicalId, "UX-000001");
+  assert.equal(result.artifacts[0]?.canonicalId, "UC-000001");
   assert.deepEqual(result.artifacts[0]?.formalInputs, ["REQ-000001"]);
   assert.equal(result.artifacts[0]?.status, "Canonical");
   assert.deepEqual(
@@ -337,9 +515,9 @@ test("主要工程ひな型は工程責務と構造表現を維持する", () =>
       assert.ok(content.includes("|"), `${relativePath}: structured mapping`);
       assert.ok(content.includes("## 成果物一覧"), relativePath);
       assert.ok(content.includes("## 目指す利用体験"), relativePath);
-      assert.ok(content.includes("## UX台帳"), relativePath);
+      assert.ok(content.includes("## UC台帳"), relativePath);
       assert.ok(
-        content.includes("| UX ID | タイトル | 状態 | 要求ID |"),
+        content.includes("| UC ID | タイトル | 状態 | 要求ID |"),
         relativePath,
       );
       assert.ok(content.includes("（候補／採用／保留／棄却）"), relativePath);
@@ -393,9 +571,10 @@ test("主要工程ひな型は工程責務と構造表現を維持する", () =>
       "工程規則: `00_CRDD/21_Discovery.md#domain-understanding`",
     ],
     [
-      "template/02_UX/Definitions/UX-XXXXXX/ux_definition.md",
-      "成果物種別: UX定義",
+      "template/02_UX/Definitions/UC-XXXXXX/uc_definition.md",
+      "成果物種別: UC定義",
     ],
+    ["template/03_IA/Analysis/UC-XXXXXX/ia_analysis.md", "成果物種別: IA分析"],
     ["template/03_IA/Analysis/UX-XXXXXX/ia_analysis.md", "成果物種別: IA分析"],
     [
       "template/03_IA/Definitions/IA-XXXXXX/ia_definition.md",
@@ -1343,20 +1522,20 @@ test("Host Process: 工程基本図の必須列または閉じた処置語彙の
 });
 
 /**
- * IA分析は全UX定義を一件ずつ覆うを検証する。
+ * IA分析は全UC定義を一件ずつ覆うを検証する。
  *
- * @responsibility IA分析は全UX定義を一件ずつ覆うの合否判定を所有する。
+ * @responsibility IA分析は全UC定義を一件ずつ覆うの合否判定を所有する。
  * @trace AUH-IT-003
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus IA分析は全UX定義を一件ずつ覆うの対象操作を実行する。
+ * @stimulus IA分析は全UC定義を一件ずつ覆うの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle UX-000001のIA分析を削除した場合、"ia-analysis-coverage-mismatch"の診断が一件以上ある。
+ * @oracle UC-000001のIA分析を削除した場合、"ia-analysis-coverage-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Host Process: IA分析は全UX定義を一件ずつ覆う", () => {
+test("Host Process: IA分析は全UC定義を一件ずつ覆う", () => {
   const root = iaReconstructionFixtureRoot();
-  fs.rmSync(path.join(root, "03_IA", "Analysis", "UX-000001"), {
+  fs.rmSync(path.join(root, "03_IA", "Analysis", "UC-000001"), {
     recursive: true,
     force: true,
   });
@@ -1370,32 +1549,32 @@ test("Host Process: IA分析は全UX定義を一件ずつ覆う", () => {
 });
 
 /**
- * IA分析は同じUX定義を正式入力にするを検証する。
+ * IA分析は同じUC定義を正式入力にするを検証する。
  *
- * @responsibility IA分析は同じUX定義を正式入力にするの合否判定を所有する。
+ * @responsibility IA分析は同じUC定義を正式入力にするの合否判定を所有する。
  * @trace AUH-IT-003
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus IA分析は同じUX定義を正式入力にするの対象操作を実行する。
+ * @stimulus IA分析は同じUC定義を正式入力にするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle IA分析の正式入力をUX-000002へ置き換えた場合、"ia-analysis-contract-invalid"の診断が一件以上ある。
+ * @oracle IA分析の正式入力をUC-000002へ置き換えた場合、"ia-analysis-contract-invalid"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Host Process: IA分析は同じUX定義を正式入力にする", () => {
+test("Host Process: IA分析は同じUC定義を正式入力にする", () => {
   const root = iaReconstructionFixtureRoot();
   const analysisPath = path.join(
     root,
     "03_IA",
     "Analysis",
-    "UX-000001",
+    "UC-000001",
     "ia_analysis.md",
   );
   const analysis = fs.readFileSync(analysisPath, "utf8");
   write(
     analysisPath,
     analysis.replaceAll(
-      "UX-000001/ux_definition.md",
-      "UX-000002/ux_definition.md",
+      "UC-000001/uc_definition.md",
+      "UC-000002/uc_definition.md",
     ),
   );
   const result = runChecker(root);
@@ -1427,50 +1606,59 @@ test("Host Process: IA分析の実ひな型を埋めた成果物を受理する"
       "template",
       "03_IA",
       "Analysis",
-      "UX-XXXXXX",
+      "UC-XXXXXX",
       "ia_analysis.md",
     ),
     "utf8",
   );
-  const filled = template
-    .replaceAll("UX-XXXXXX", "UX-000001")
-    .replace("[分析名]", "試験用")
-    .replace("[このUXの利用者]", "試験利用者")
-    .replace("[このUXが必要になる場面]", "判断する時")
-    .replace("[利用者が達成したいこと]", "対象を理解する")
-    .replace("[利用者に起きる変化]", "次の行動を選べる")
-    .replace("[誤認や判断が生じる重要な時点]", "判断する直前")
-    .replace("[このUXで防ぐ失敗]", "不明を正常と誤認する")
-    .replace("[利用者成果を守る品質]", "根拠を失わない")
-    .replaceAll("[object A]", "対象")
-    .replaceAll("[object B]", "根拠")
-    .replace("[利用者がこの情報を見分ける理由]", "判断対象")
-    .replace("[同じものと別のものを区別する条件]", "安定IDで識別する")
-    .replace("[object Aとの関係、所属、情報源または時点]", "対象と情報源へ結ぶ")
-    .replace(
-      "| IA-XXXXXX | [分析で見つけたObject] | [Canonical候補] | Same／Rename／Merge／Split | [意味を維持して統合・分離する理由] |",
-      "| IA-000001 | 対象 | 対象 | Same | 同じ意味を保持する |\n| IA-000001 | 根拠 | 根拠 | Same | 同じ意味を保持する |",
-    )
-    .replace(
-      "[New／Same、接続するIA-ID、判断理由、未確認事項を記す。]",
-      "[IA-000001](../../Definitions/IA-000001/ia_definition.md)へ接続する。",
-    )
-    .replace(
-      "ひな型では`[ ]`を未評価として残す。完成時は、処置済みを`[x]`、未完了を`OPEN: 理由 — 項目`、不適合を`FAIL: 理由 — 項目`、非該当を`N/A: 理由 — 項目`として評価する。\n\n",
-      "",
-    )
-    .replaceAll("- [ ] ", "- [x] ");
   write(
-    path.join(root, "03_IA", "Analysis", "UX-000001", "ia_analysis.md"),
-    filled,
+    path.join(root, "03_IA/02_Information_Model.md"),
+    '<a id="object-179"></a>\n\n#### IA-000179：依頼',
   );
+  const filled = template
+    .replace(/^ひな型では.*$/mu, "")
+    .replaceAll("UC-XXXXXX", "UC-000001")
+    .replaceAll(/\[(?!UC-000001| )[^\]\n]+\](?!\()/gu, "確認材料")
+    .replaceAll("- [ ] ", "- [x] ")
+    .replace(
+      "IA-XXXXXX",
+      "[IA-000179](../../02_Information_Model.md#object-179)",
+    )
+    .replace("LIF-XXXXXX/K001 | 利用", "LIF（不要） | 不要")
+    .replace("REL-XXXXXX | 利用", "REL（不要） | 不要")
+    .replace(/\| 未解決事項 \|[\s\S]*?\n\n/u, "未解決事項：なし\n\n");
+  const dir = path.join(root, "03_IA", "Analysis", "UC-000001");
+  const current = path.join(dir, "ia_analysis.md");
+  const fixed = path.join(dir, "ia_analysis.fixed.md");
+  const previous = fs.readFileSync(current, "utf8");
+  write(current, filled);
   const result = runChecker(root);
   assert.ok(
     !result.report.findings.some(
-      (finding) => finding.code === "ia-analysis-contract-invalid",
+      (finding) => finding.code === "ia-input-analysis-invalid",
     ),
     `${result.stdout}\n${result.stderr}`,
   );
+  const reference =
+    "旧個別定義の根拠：[旧引き渡し範囲の分析](ia_analysis.fixed.md)";
+  const has = (code: string) =>
+    runChecker(root).report.findings.some((f) => f.code === code);
+  const closure = "ia-analysis-definition-closure-mismatch";
+  write(current, filled + "\n" + reference + "\n");
+  assert.ok(has("ia-cross-artifact-missing"));
+  write(fixed, previous.replaceAll("UC-000001", "UC-000002"));
+  assert.ok(has("ia-analysis-contract-invalid"));
+  write(fixed, previous.replace("## 2. 情報候補と関係", "## 欠落"));
+  assert.ok(has("ia-analysis-contract-invalid"));
+  write(fixed, previous);
+  assert.ok(!has(closure));
+  write(current, filled + "\n<!--\n" + reference + "\n-->\n");
+  assert.ok(has(closure));
+  write(
+    current,
+    filled.replace("## 成果に必要な情報", "## 欠落") + "\n" + reference + "\n",
+  );
+  assert.ok(has("ia-input-analysis-invalid"));
 });
 
 /**
@@ -1501,7 +1689,7 @@ test("Host Process: IA分析の縮小見出しと三列契約の欠落を拒否�
       root,
       "03_IA",
       "Analysis",
-      "UX-000001",
+      "UC-000001",
       "ia_analysis.md",
     );
     write(analysisPath, mutate(fs.readFileSync(analysisPath, "utf8")));
@@ -1523,7 +1711,7 @@ test("Host Process: IA分析の縮小見出しと三列契約の欠落を拒否�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IA正本は成果物別の可視で評価済みChecklistを必要とするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle IA台帳・UX-000001のIA分析・IA-000001のIA定義からChecklist節を除くと、それぞれ"ia-artifact-checklist-invalid"、"ia-analysis-contract-invalid"、"ia-definition-contract-invalid"の診断が一件以上出る。
+ * @oracle IA台帳・UC-000001のIA分析・IA-000001のIA定義からChecklist節を除くと、それぞれ"ia-artifact-checklist-invalid"、"ia-analysis-contract-invalid"、"ia-definition-contract-invalid"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
@@ -1534,7 +1722,7 @@ test("Host Process: IA正本は成果物別の可視で評価済みChecklistを�
       "ia-artifact-checklist-invalid",
     ],
     [
-      path.join("03_IA", "Analysis", "UX-000001", "ia_analysis.md"),
+      path.join("03_IA", "Analysis", "UC-000001", "ia_analysis.md"),
       "ia-analysis-contract-invalid",
     ],
     [
@@ -1614,7 +1802,7 @@ test("Host Process: IAひな型は未評価の正確なChecklist項目集合を�
  */
 test("Host Process: IAの後続関係表へArchitectureその他の直接Handoffを追加できない", () => {
   for (const relativePath of [
-    path.join("03_IA", "Analysis", "UX-000001", "ia_analysis.md"),
+    path.join("03_IA", "Analysis", "UC-000001", "ia_analysis.md"),
     path.join("03_IA", "Definitions", "IA-000001", "ia_definition.md"),
   ]) {
     const root = iaReconstructionFixtureRoot();
@@ -1719,7 +1907,7 @@ test("Host Process: IA分析Objectは全件を一意に処置する", () => {
       root,
       "03_IA",
       "Analysis",
-      "UX-000001",
+      "UC-000001",
       "ia_analysis.md",
     );
     write(analysisPath, mutate(fs.readFileSync(analysisPath, "utf8")));
@@ -1749,7 +1937,7 @@ test("Host Process: IA分析Objectは全件を一意に処置する", () => {
  */
 test("Host Process: IA定義Mappingは実在する分析ObjectとCanonical Objectだけを使う", () => {
   for (const mutate of [
-    (value: string) => value.replace("UX-000001: 根拠", "UX-000001: 偽Object"),
+    (value: string) => value.replace("UC-000001: 根拠", "UC-000001: 偽Object"),
     (value: string) =>
       value.replace(
         "| 根拠 | 判断を支える情報 | 対象と情報源へ結ぶ |",
@@ -1759,18 +1947,18 @@ test("Host Process: IA定義Mappingは実在する分析ObjectとCanonical Objec
     (value: string) => value.replace("[O: 根拠]", "[O: 偽Object]"),
     (value: string) =>
       value.replace(
-        "| UX-000001: 根拠 | 対象と情報源へ結ぶ | 根拠 | 対象と情報源へ結ぶ | Same。関係を維持する |\n",
+        "| UC-000001: 根拠 | 対象と情報源へ結ぶ | 根拠 | 対象と情報源へ結ぶ | Same。関係を維持する |\n",
         "",
       ),
     (value: string) =>
       value.replace(
-        "| UX-000001: 根拠 | 対象と情報源へ結ぶ | 根拠 | 対象と情報源へ結ぶ | Same。関係を維持する |",
-        "| UX-000001: 根拠 | 対象と情報源へ結ぶ | 根拠 | 対象と情報源へ結ぶ | Same。関係を維持する |\n| UX-000001: 根拠 | 対象と情報源へ結ぶ | 根拠 | 対象と情報源へ結ぶ | Same。重複行 |",
+        "| UC-000001: 根拠 | 対象と情報源へ結ぶ | 根拠 | 対象と情報源へ結ぶ | Same。関係を維持する |",
+        "| UC-000001: 根拠 | 対象と情報源へ結ぶ | 根拠 | 対象と情報源へ結ぶ | Same。関係を維持する |\n| UC-000001: 根拠 | 対象と情報源へ結ぶ | 根拠 | 対象と情報源へ結ぶ | Same。重複行 |",
       ),
     (value: string) =>
       value.replace(
-        "| UX-000001: 根拠 | 対象と情報源へ結ぶ | 根拠 | 対象と情報源へ結ぶ | Same。関係を維持する |",
-        "| UX-000001: 根拠 | 別の対象へ結ぶ | 根拠 | 対象と情報源へ結ぶ | Same。関係を維持する |",
+        "| UC-000001: 根拠 | 対象と情報源へ結ぶ | 根拠 | 対象と情報源へ結ぶ | Same。関係を維持する |",
+        "| UC-000001: 根拠 | 別の対象へ結ぶ | 根拠 | 対象と情報源へ結ぶ | Same。関係を維持する |",
       ),
     (value: string) =>
       value.replace("[O: 対象] --支えられる--> [O: 根拠]", "[O: 対象]"),
@@ -1857,7 +2045,7 @@ test("Host Process: IA台帳とIA定義Directoryは同じ集合を持つ", () =>
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IA分析の処置とIA定義の情報源はUXとIAの組で閉じるの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle IA分析の処置を追加せずに、UX-000001を情報源とするIA-000002を台帳と定義へ追加すると、"ia-analysis-definition-closure-mismatch"の診断が一件以上出る。
+ * @oracle IA分析の処置を追加せずに、UC-000001を情報源とするIA-000002を台帳と定義へ追加すると、"ia-analysis-definition-closure-mismatch"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
@@ -1866,11 +2054,11 @@ test("Host Process: IA分析の処置とIA定義の情報源はUXとIAの組で�
   const indexPath = path.join(root, "03_IA", "01_Information_Architecture.md");
   write(
     indexPath,
-    `${fs.readFileSync(indexPath, "utf8")}| [IA-000002](Definitions/IA-000002/ia_definition.md) | 追加情報 | UX-000001 |\n`,
+    `${fs.readFileSync(indexPath, "utf8")}| [IA-000002](Definitions/IA-000002/ia_definition.md) | 追加情報 | UC-000001 |\n`,
   );
   write(
     path.join(root, "03_IA", "Definitions", "IA-000002", "ia_definition.md"),
-    iaDefinition("IA-000002", "UX-000001"),
+    iaDefinition("IA-000002", "UC-000001"),
   );
   const result = runChecker(root);
   assert.ok(
@@ -1889,7 +2077,7 @@ test("Host Process: IA分析の処置とIA定義の情報源はUXとIAの組で�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IA台帳の入力UXも分析処置と定義情報源へ完全一致するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle IA台帳の入力UXをUX-000002へ書き換えると、"ia-analysis-definition-closure-mismatch"の診断が一件以上出る。
+ * @oracle IA台帳の入力UXをUC-000002へ書き換えると、"ia-analysis-definition-closure-mismatch"の診断が一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
@@ -1900,7 +2088,7 @@ test("Host Process: IA台帳の入力UXも分析処置と定義情報源へ完�
     indexPath,
     fs
       .readFileSync(indexPath, "utf8")
-      .replace("| UX-000001 |", "| UX-000002 |"),
+      .replace("| UC-000001 |", "| UC-000002 |"),
   );
   const result = runChecker(root);
   assert.ok(
@@ -1928,7 +2116,7 @@ test("Host Process: IA関係は分析処置節と定義情報源節の外へ移�
     const root = iaReconstructionFixtureRoot();
     const filePath =
       target === "analysis"
-        ? path.join(root, "03_IA", "Analysis", "UX-000001", "ia_analysis.md")
+        ? path.join(root, "03_IA", "Analysis", "UC-000001", "ia_analysis.md")
         : path.join(
             root,
             "03_IA",
@@ -1944,8 +2132,8 @@ test("Host Process: IA関係は分析処置節と定義情報源節の外へ移�
             "[IA-000001](../../Definitions/IA-000001/ia_definition.md)\n\n## 5. IA処置\n\n処置先を本文外へ移した。",
           )
         : source.replace(
-            "## 情報源\n\n- [UX-000001のIA分析](../../Analysis/UX-000001/ia_analysis.md)",
-            "- [UX-000001のIA分析](../../Analysis/UX-000001/ia_analysis.md)\n\n## 情報源\n\n情報源を本文外へ移した。",
+            "## 情報源\n\n- [UC-000001のIA分析](../../Analysis/UC-000001/ia_analysis.md)",
+            "- [UC-000001のIA分析](../../Analysis/UC-000001/ia_analysis.md)\n\n## 情報源\n\n情報源を本文外へ移した。",
           );
     write(filePath, moved);
     const result = runChecker(root);
@@ -1989,7 +2177,7 @@ test("Host Process: IA関係の重複行または対象節の重複を拒否す�
         root,
         "03_IA",
         "Analysis",
-        "UX-000001",
+        "UC-000001",
         "ia_analysis.md",
       );
       write(
@@ -2007,7 +2195,7 @@ test("Host Process: IA関係の重複行または対象節の重複を拒否す�
       );
       write(
         definitionPath,
-        `${fs.readFileSync(definitionPath, "utf8")}\n## 情報源\n\n- [UX-000001のIA分析](../../Analysis/UX-000001/ia_analysis.md)\n`,
+        `${fs.readFileSync(definitionPath, "utf8")}\n## 情報源\n\n- [UC-000001のIA分析](../../Analysis/UC-000001/ia_analysis.md)\n`,
       );
     },
   ]) {
@@ -2046,13 +2234,13 @@ test("Host Process: 非表示Markdownだけに置かれたIA台帳・処置・�
       file: (root) =>
         path.join(root, "03_IA", "01_Information_Architecture.md"),
       canonical:
-        "| [IA-000001](Definitions/IA-000001/ia_definition.md) | 試験用情報 | UX-000001 |",
+        "| [IA-000001](Definitions/IA-000001/ia_definition.md) | 試験用情報 | UC-000001 |",
       replacement: "台帳関係は表示されない例だけに置く。",
       hide: (value) => `\n\`\`\`text\n${value}\n\`\`\`\n`,
     },
     {
       file: (root) =>
-        path.join(root, "03_IA", "Analysis", "UX-000001", "ia_analysis.md"),
+        path.join(root, "03_IA", "Analysis", "UC-000001", "ia_analysis.md"),
       canonical:
         "## 5. IA処置\n\n[IA-000001](../../Definitions/IA-000001/ia_definition.md)へ接続する。",
       replacement: "## 5. 処置記録\n\n正式な処置節はない。",
@@ -2068,7 +2256,7 @@ test("Host Process: 非表示Markdownだけに置かれたIA台帳・処置・�
           "ia_definition.md",
         ),
       canonical:
-        "## 情報源\n\n- [UX-000001のIA分析](../../Analysis/UX-000001/ia_analysis.md)",
+        "## 情報源\n\n- [UC-000001のIA分析](../../Analysis/UC-000001/ia_analysis.md)",
       replacement: "## 参考記録\n\n正式な情報源節はない。",
       hide: (value) => `\n<!--\n${value}\n-->\n`,
     },
@@ -2117,7 +2305,7 @@ test("Host Process: 表示されるIA構造が正しければ非表示の偽構�
     root,
     "03_IA",
     "Analysis",
-    "UX-000001",
+    "UC-000001",
     "ia_analysis.md",
   );
   const definitionPath = path.join(
@@ -2129,7 +2317,7 @@ test("Host Process: 表示されるIA構造が正しければ非表示の偽構�
   );
   write(
     indexPath,
-    `${fs.readFileSync(indexPath, "utf8")}\n\`\`\`text\n| [IA-000001](Definitions/IA-000001/ia_definition.md) | 重複 | UX-000001 |\n\`\`\`\n`,
+    `${fs.readFileSync(indexPath, "utf8")}\n\`\`\`text\n| [IA-000001](Definitions/IA-000001/ia_definition.md) | 重複 | UC-000001 |\n\`\`\`\n`,
   );
   write(
     analysisPath,
@@ -2137,7 +2325,7 @@ test("Host Process: 表示されるIA構造が正しければ非表示の偽構�
   );
   write(
     definitionPath,
-    `${fs.readFileSync(definitionPath, "utf8")}\n<!--\n## 情報源\n\n- [UX-000002のIA分析](../../Analysis/UX-000002/ia_analysis.md)\n-->\n`,
+    `${fs.readFileSync(definitionPath, "utf8")}\n<!--\n## 情報源\n\n- [UC-000002のIA分析](../../Analysis/UC-000002/ia_analysis.md)\n-->\n`,
   );
   const result = runChecker(root);
   assert.ok(
@@ -2171,12 +2359,12 @@ test("Host Process: 未閉鎖HTMLコメントだけに置かれたIA構造を成
       file: (root: string) =>
         path.join(root, "03_IA", "01_Information_Architecture.md"),
       canonical:
-        "| [IA-000001](Definitions/IA-000001/ia_definition.md) | 試験用情報 | UX-000001 |",
+        "| [IA-000001](Definitions/IA-000001/ia_definition.md) | 試験用情報 | UC-000001 |",
       replacement: "台帳関係は未閉鎖コメント内だけに置く。",
     },
     {
       file: (root: string) =>
-        path.join(root, "03_IA", "Analysis", "UX-000001", "ia_analysis.md"),
+        path.join(root, "03_IA", "Analysis", "UC-000001", "ia_analysis.md"),
       canonical:
         "## 5. IA処置\n\n[IA-000001](../../Definitions/IA-000001/ia_definition.md)へ接続する。",
       replacement: "## 5. 処置記録\n\n正式な処置節はない。",
@@ -2191,7 +2379,7 @@ test("Host Process: 未閉鎖HTMLコメントだけに置かれたIA構造を成
           "ia_definition.md",
         ),
       canonical:
-        "## 情報源\n\n- [UX-000001のIA分析](../../Analysis/UX-000001/ia_analysis.md)",
+        "## 情報源\n\n- [UC-000001のIA分析](../../Analysis/UC-000001/ia_analysis.md)",
       replacement: "## 参考記録\n\n正式な情報源節はない。",
     },
   ];
@@ -2240,7 +2428,7 @@ test("Host Process: コメントとコードフェンスの入れ子は後続の
     const root = iaReconstructionFixtureRoot();
     for (const filePath of [
       path.join(root, "03_IA", "01_Information_Architecture.md"),
-      path.join(root, "03_IA", "Analysis", "UX-000001", "ia_analysis.md"),
+      path.join(root, "03_IA", "Analysis", "UC-000001", "ia_analysis.md"),
       path.join(root, "03_IA", "Definitions", "IA-000001", "ia_definition.md"),
     ])
       write(filePath, prefix + fs.readFileSync(filePath, "utf8"));
@@ -2543,7 +2731,7 @@ test("Host Process: Discoveryひな型のChecklist項目を後続Sectionへ移�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UX正本は成果物別の可視で評価済みのChecklistを必要とするの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle 未評価項目を残したUX分析とChecklist後に本文を続けたUX定義について、"ux-checklist-contract-invalid"の診断が"02_UX/Analysis/REQ-000001/ux_analysis.md"と"02_UX/Definitions/UX-000001/ux_definition.md"のそれぞれに一件以上出る。
+ * @oracle 未評価項目を残したUX分析とChecklist後に本文を続けたUC定義について、"ux-checklist-contract-invalid"の診断が"02_UX/Analysis/REQ-000001/ux_analysis.md"と"02_UX/Definitions/UC-000001/uc_definition.md"のそれぞれに一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
@@ -2572,17 +2760,17 @@ test("Host Process: UX正本は成果物別の可視で評価済みのChecklist�
     root,
     "02_UX",
     "Definitions",
-    "UX-000001",
-    "ux_definition.md",
+    "UC-000001",
+    "uc_definition.md",
   );
   write(
     definitionPath,
-    `# UX定義\n\n成果物種別: UX定義\nUX ID: \`UX-000001\`\n状態: Canonical\n\n${evaluatedChecklist(uxDefinitionChecklistTestItems)}\n\nChecklist後の本文。\n`,
+    `# UC定義\n\n成果物種別: UC定義\nUC ID: \`UC-000001\`\n状態: Canonical\n\n${evaluatedChecklist(uxDefinitionChecklistTestItems)}\n\nChecklist後の本文。\n`,
   );
   const result = runChecker(root);
   for (const expectedPath of [
     "02_UX/Analysis/REQ-000001/ux_analysis.md",
-    "02_UX/Definitions/UX-000001/ux_definition.md",
+    "02_UX/Definitions/UC-000001/uc_definition.md",
   ])
     assert.ok(
       result.report.findings.some(
@@ -2703,7 +2891,7 @@ test("Host Process: UXひな型のChecklist項目を後続Sectionへ移せない
 /**
  * UXの固定文書と体験マップに統合した品質期待の構造を検証する。
  *
- * @responsibility UX成果物とひな型それぞれの欠落診断を確かめる。
+ * @responsibility UC成果物とひな型それぞれの欠落診断を確かめる。
  * @trace AUH-IT-003
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UXの固定文書・ひな型を置かずに検査し、その後に新版を置く。
@@ -2734,7 +2922,7 @@ test("Host Process: UX固定文書の欠落・統合体験マップ・新しい�
     [
       "01_Discovery/02_Domain_Understanding.md",
       "02_UX/02_Personas.md",
-      "02_UX/03_Experience_Map.md",
+      "02_UX/03_Journey_Map.md",
     ],
   );
   assert.deepEqual(
@@ -2745,13 +2933,14 @@ test("Host Process: UX固定文書の欠落・統合体験マップ・新しい�
       "template/01_Discovery/02_Domain_Understanding.md",
       "template/02_UX/01_User_Experience.md",
       "template/02_UX/02_Personas.md",
-      "template/02_UX/03_Experience_Map.md",
+      "template/02_UX/03_Journey_Map.md",
       "template/02_UX/Analysis/REQ-XXXXXX/ux_analysis.md",
       "template/02_UX/Definitions/UX-XXXXXX/ux_definition.md",
+      "template/02_UX/Definitions/UC-XXXXXX/uc_definition.md",
     ],
   );
 
-  const map = "02_UX/03_Experience_Map.md";
+  const map = "02_UX/03_Journey_Map.md";
   const template = `template/${map}`;
   const invalid = "ux-quality-expectations-structure-invalid";
   for (const file of [map, template]) {
@@ -2779,17 +2968,20 @@ test("Host Process: UX固定文書の欠落・統合体験マップ・新しい�
       ],
       [
         source.replace(
-          /(^## 品質が両立しないときの優先判断)\r?\n[\s\S]*?(?=^## )/mu,
+          /(^## 体験品質が両立しない場合の優先判断)\r?\n[\s\S]*?(?=^## )/mu,
           '$1\n\n***\n<a id="empty"></a>\n\n',
         ),
         [invalid],
       ],
       [
-        source.replace("- 期待する体験品質", "<!-- - 期待する体験品質 -->"),
+        source.replace(
+          "## 利用者像ごとの主な体験",
+          "<!-- ## 利用者像ごとの主な体験 -->",
+        ),
         [invalid],
       ],
       [
-        source.replace(/^.*品質の目安で下流.*$/mu, ""),
+        source.replace(/^.*共通の品質をUC定義の成立条件.*$/mu, ""),
         [
           file === map
             ? "ux-checklist-contract-invalid"
@@ -2901,18 +3093,18 @@ test("Host Process: UX四章の条件参照を実際のREQ定義と照合する"
 });
 
 /**
- * 横断UX成果物は全UX IDを重複なく投影するを検証する。
+ * 横断UC成果物は全UC IDを重複なく投影するを検証する。
  *
- * @responsibility 横断UX成果物は全UX IDを重複なく投影するの合否判定を所有する。
+ * @responsibility 横断UC成果物は全UC IDを重複なく投影するの合否判定を所有する。
  * @trace AUH-IT-003
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 横断UX成果物は全UX IDを重複なく投影するの対象操作を実行する。
+ * @stimulus 横断UC成果物は全UC IDを重複なく投影するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle 利用者像に旧対応表は不要。体験マップで既知のUX定義が欠ける場合のみ該当診断を返す。
+ * @oracle 利用者像に旧対応表は不要。体験マップで既知のUC定義が欠ける場合のみ該当診断を返す。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Host Process: 体験マップは場面の参照からUX定義をたどれる", () => {
+test("Host Process: 体験マップは場面の参照からUC定義をたどれる", () => {
   const root = dispositionFixtureRoot();
   fs.mkdirSync(path.join(root, "02_UX", "Analysis"), { recursive: true });
   write(
@@ -2921,26 +3113,26 @@ test("Host Process: 体験マップは場面の参照からUX定義をたどれ�
   );
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
-    `# UX\n\n| UX ID | 元の要求 |\n|---|---|\n| \`UX-000001\` | \`REQ-000001\` |\n| \`UX-000002\` | \`REQ-000002\` |\n\n${evaluatedChecklist(uxIndexChecklistTestItems)}\n`,
+    "# UX\n\n## UC台帳\n\n| UC ID | タイトル | 状態 | 要求ID |\n|---|---|---|---|\n| UC-000001 | A | 採用 | REQ-000001 |\n| UC-000002 | B | 採用 | REQ-000002 |\n",
   );
+  write(path.join(root, "02_UX", "03_Journey_Map.md"), "# Map\n");
   write(
-    path.join(root, "02_UX", "03_Experience_Map.md"),
-    "# Map\n\n## 主な利用の流れ\n\n### 作業\n\n- 参照先\n  - [UX-000001：作業](Definitions/UX-000001/ux_definition.md)\n",
+    path.join(root, "02_UX", "Definitions", "UX-000001", "ux_definition.md"),
+    '## どのように進むか\n| 段階 | 利用者成果 |\n|---|---|\n| <a id="k001"></a>K001 | [UC-000001：A](../UC-000001/uc_definition.md) |\n',
   );
-
   const result = runChecker(root);
   assert.ok(
     result.report.findings.some(
       (finding) =>
         finding.code === "ux-cross-cutting-projection-incomplete" &&
-        finding.path === "02_UX/03_Experience_Map.md",
+        finding.path === "02_UX/03_Journey_Map.md",
     ),
     `${result.stdout}\n${result.stderr}`,
   );
 });
 
 /**
- * UX台帳と定義で同じ判断が一意に読めるかを照合する。
+ * UC台帳と定義で同じ判断が一意に読めるかを照合する。
  * @responsibility 候補自体と、状態の食い違い・台帳の重複を区別する。
  * @trace RCM-IT-005
  * @precondition 台帳の四行に対して候補の定義を三件用意する。
@@ -2950,33 +3142,33 @@ test("Host Process: 体験マップは場面の参照からUX定義をたどれ�
  * @cleanup 既存のfixtureが一時領域を回収する。
  * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
  */
-test("Host Process: UX台帳と定義の状態を一意に照合する", () => {
+test("Host Process: UC台帳と定義の状態を一意に照合する", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
     "# Discovery\n",
   );
-  const ids = ["UX-000001", "UX-000002", "UX-000003"];
+  const ids = ["UC-000001", "UC-000002", "UC-000003"];
   const row = (id: string, state: string) =>
-    `| [${id}](Definitions/${id}/ux_definition.md) | 題名 | ${state} | [REQ-000001](Analysis/REQ-000001/ux_analysis.md) |`;
+    `| [${id}](Definitions/${id}/uc_definition.md) | 題名 | ${state} | [REQ-000001](Analysis/REQ-000001/ux_analysis.md) |`;
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
     [
       "# UX",
-      "## UX台帳",
+      "## UC台帳",
       "",
-      "| UX ID | タイトル | 状態 | 要求ID |",
+      "| UC ID | タイトル | 状態 | 要求ID |",
       "|---|---|---|---|",
-      row("UX-000001", "候補"),
-      row("UX-000002", "採用"),
-      row("UX-000003", "候補"),
-      `  ${row("UX-000003", "採用")}`,
+      row("UC-000001", "候補"),
+      row("UC-000002", "採用"),
+      row("UC-000003", "候補"),
+      `  ${row("UC-000003", "採用")}`,
       "",
     ].join("\n"),
   );
   for (const id of ids)
     write(
-      path.join(root, "02_UX", "Definitions", id, "ux_definition.md"),
+      path.join(root, "02_UX", "Definitions", id, "uc_definition.md"),
       uxDefinitionContractFixture(id).replace("状態: 採用", "状態: 候補"),
     );
   const result = runChecker(root);
@@ -2986,7 +3178,7 @@ test("Host Process: UX台帳と定義の状態を一意に照合する", () => {
     .sort();
   assert.deepEqual(
     mismatch,
-    ids.slice(1).map((id) => `02_UX/Definitions/${id}/ux_definition.md`),
+    ids.slice(1).map((id) => `02_UX/Definitions/${id}/uc_definition.md`),
   );
 });
 
@@ -3040,7 +3232,7 @@ test("Host Process: UX入口ひな型だけでも工程図の直接移行を拒�
     [
       template.replace(
         "↓ 提供する体験と成立条件を定める",
-        "↓ UX定義をUIへ正式に渡す",
+        "↓ UC定義をUIへ正式に渡す",
       ),
       true,
     ],
@@ -3066,7 +3258,7 @@ test("Host Process: UX入口ひな型だけでも工程図の直接移行を拒�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus UXの正規Handoffへ言い換えた直接接続を追加できないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle UX索引・UX定義の正規Handoff行が存在し、その直後へ直接引渡し行を追加すると、"ux-downstream-handoff-invalid"の診断がそれぞれの変更Pathに一件以上出る。
+ * @oracle UX索引・UC定義の正規Handoff行が存在し、その直後へ直接引渡し行を追加すると、"ux-downstream-handoff-invalid"の診断がそれぞれの変更Pathに一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
@@ -3074,7 +3266,7 @@ test("Host Process: UXの正規Handoffへ言い換えた直接接続を追加で
   for (const [relativePath, insertionPoint] of [
     ["02_UX/01_User_Experience.md", "├─→ IA "],
     [
-      "02_UX/Definitions/UX-000001/ux_definition.md",
+      "02_UX/Definitions/UC-000001/uc_definition.md",
       "| SPEC（後続Contract Relation） |",
     ],
   ] as const) {
@@ -3140,7 +3332,7 @@ test("Host Process: 採用要求はすべてUX分析から省略できない", (
   );
   write(
     path.join(root, "02_UX", "Analysis", "REQ-000003", "ux_analysis.md"),
-    "# Analysis\n\n要求: `REQ-000003`\n\n## 利用者が得る成果と定義先\n\n- 定義先: `New → UX-000001` — Milestone。利用者が目的を委ねられる独立成果である。受入条件による委任を補う。\n",
+    "# Analysis\n\n要求: `REQ-000003`\n\n## 利用者が得る成果と定義先\n\n- 定義先: `New → UC-000001` — Milestone。利用者が目的を委ねられる独立成果である。受入条件による委任を補う。\n",
   );
   const result = runChecker(root);
   assert.ok(
@@ -3162,7 +3354,7 @@ test("Host Process: 採用要求はすべてUX分析から省略できない", (
   const uxIndexPath = path.join(root, "02_UX", "01_User_Experience.md");
   write(
     uxIndexPath,
-    `${fs.readFileSync(uxIndexPath, "utf8")}\n| [UX-999999](Definitions/UX-999999/ux_definition.md) | REQ-000003 |\n`,
+    `${fs.readFileSync(uxIndexPath, "utf8")}\n| [UX-999999](Definitions/UX-999999/uc_definition.md) | REQ-000003 |\n`,
   );
   const definitionCoverage = runChecker(root);
   assert.ok(
@@ -3615,18 +3807,18 @@ test("Host Process: UX分析は正しいHeaderに任意参照形式の別REQ Def
 });
 
 /**
- * CheckerはUX定義の意味重複を機械的な不正と断定しないを検証する。
+ * CheckerはUC定義の意味重複を機械的な不正と断定しないを検証する。
  *
- * @responsibility CheckerはUX定義の意味重複を機械的な不正と断定しないの合否判定を所有する。
+ * @responsibility CheckerはUC定義の意味重複を機械的な不正と断定しないの合否判定を所有する。
  * @trace AUH-IT-003
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus CheckerはUX定義の意味重複を機械的な不正と断定しないの対象操作を実行する。
+ * @stimulus CheckerはUC定義の意味重複を機械的な不正と断定しないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle 同じ定型本文を持つUX-000001とUX-000002があっても、"ux-definition-semantic-boilerplate-duplicate"の診断は出ない。
+ * @oracle 同じ定型本文を持つUC-000001とUC-000002があっても、"ux-definition-semantic-boilerplate-duplicate"の診断は出ない。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Host Process: CheckerはUX定義の意味重複を機械的な不正と断定しない", () => {
+test("Host Process: CheckerはUC定義の意味重複を機械的な不正と断定しない", () => {
   const root = dispositionFixtureRoot();
   fs.mkdirSync(path.join(root, "02_UX", "Analysis"), { recursive: true });
   write(
@@ -3635,11 +3827,11 @@ test("Host Process: CheckerはUX定義の意味重複を機械的な不正と断
   );
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
-    "# UX\n\n| 利用者成果 | Discovery要求候補 |\n|---|---|\n| `UX-000001` A | `REQ-000001` |\n| `UX-000002` B | `REQ-000001` |\n",
+    "# UX\n\n| 利用者成果 | Discovery要求候補 |\n|---|---|\n| `UC-000001` A | `REQ-000001` |\n| `UC-000002` B | `REQ-000001` |\n",
   );
-  for (const id of ["UX-000001", "UX-000002"])
+  for (const id of ["UC-000001", "UC-000002"])
     write(
-      path.join(root, "02_UX", "Definitions", id, "ux_definition.md"),
+      path.join(root, "02_UX", "Definitions", id, "uc_definition.md"),
       uxDefinitionContractFixture(id),
     );
   const result = runChecker(root);
@@ -3656,18 +3848,18 @@ test("Host Process: CheckerはUX定義の意味重複を機械的な不正と断
 });
 
 /**
- * UX定義は共通の四状態以外の値を拒否するを検証する。
+ * UC定義は共通の四状態以外の値を拒否するを検証する。
  *
- * @responsibility UX定義は共通の四状態以外の値を拒否するの合否判定を所有する。
+ * @responsibility UC定義は共通の四状態以外の値を拒否するの合否判定を所有する。
  * @trace RCM-IT-005
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus UX定義は共通の四状態以外の値を拒否するの対象操作を実行する。
+ * @stimulus UC定義は共通の四状態以外の値を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle 状態を"現行正本"としたUX定義に対し、"ux-definition-contract-invalid"の診断が一件以上ある。
+ * @oracle 状態を"現行正本"としたUC定義に対し、"ux-definition-contract-invalid"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
  */
-test("Host Process: UX定義は共通の四状態以外の値を拒否する", () => {
+test("Host Process: UC定義は共通の四状態以外の値を拒否する", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -3675,11 +3867,11 @@ test("Host Process: UX定義は共通の四状態以外の値を拒否する", (
   );
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
-    "# UX\n\n| 利用者成果 | Discovery要求候補 |\n|---|---|\n| `UX-000001` A | `REQ-000001` |\n",
+    "# UX\n\n| 利用者成果 | Discovery要求候補 |\n|---|---|\n| `UC-000001` A | `REQ-000001` |\n",
   );
   write(
-    path.join(root, "02_UX", "Definitions", "UX-000001", "ux_definition.md"),
-    uxDefinitionContractFixture("UX-000001").replace(
+    path.join(root, "02_UX", "Definitions", "UC-000001", "uc_definition.md"),
+    uxDefinitionContractFixture("UC-000001").replace(
       "状態: 採用",
       "状態: 現行正本",
     ),
@@ -3698,18 +3890,18 @@ test("Host Process: UX定義は共通の四状態以外の値を拒否する", (
 });
 
 /**
- * UX定義は状態Headerの重複を拒否するを検証する。
+ * UC定義は状態Headerの重複を拒否するを検証する。
  *
- * @responsibility UX定義は状態Headerの重複を拒否するの合否判定を所有する。
+ * @responsibility UC定義は状態Headerの重複を拒否するの合否判定を所有する。
  * @trace AUH-IT-003
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus UX定義は状態Headerの重複を拒否するの対象操作を実行する。
+ * @stimulus UC定義は状態Headerの重複を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle 状態Headerを二行持つUX定義に対し、"ux-definition-contract-invalid"の診断が一件以上ある。
+ * @oracle 状態Headerを二行持つUC定義に対し、"ux-definition-contract-invalid"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Host Process: UX定義は状態Headerの重複を拒否する", () => {
+test("Host Process: UC定義は状態Headerの重複を拒否する", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -3717,11 +3909,11 @@ test("Host Process: UX定義は状態Headerの重複を拒否する", () => {
   );
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
-    "# UX\n\n| 利用者成果 | Discovery要求候補 |\n|---|---|\n| `UX-000001` A | `REQ-000001` |\n",
+    "# UX\n\n| 利用者成果 | Discovery要求候補 |\n|---|---|\n| `UC-000001` A | `REQ-000001` |\n",
   );
   write(
-    path.join(root, "02_UX", "Definitions", "UX-000001", "ux_definition.md"),
-    uxDefinitionContractFixture("UX-000001").replace(
+    path.join(root, "02_UX", "Definitions", "UC-000001", "uc_definition.md"),
+    uxDefinitionContractFixture("UC-000001").replace(
       "状態: 採用",
       "状態: 採用\n状態: 現行正本",
     ),
@@ -3802,12 +3994,16 @@ test("Host Process: UX四章は図表なしで成立し、定義先の欠落や�
     source.split("\n").find((line) => line.startsWith("- 定義先:")) ?? "";
   assert.ok(disposition);
   for (const [replacement, malformed] of [
-    ["- 定義先: `Same → UX-000001` — 判断できる成果が同じ。", false],
-    ["- 定義先: `Not Applicable` — 利用者の成果の条件は変わらない。", false],
-    ["- 定義先: `Same → UX-000001`", true],
-    ["<!-- - 定義先: `Same → UX-000001` — 馴染みのない例。 -->", true],
+    ["- 定義先: `Same → UC-000001` — 判断できる成果が同じ（K001）", false],
     [
-      "- 定義先: `Same → UX-000001` — 成果。\n- 定義先: `New → UX-000001` — 重複。",
+      "- 定義先: `Not Applicable` — 利用者の成果の条件は変わらない（K001）",
+      false,
+    ],
+    ["- 定義先: `保留` — 判断待ち（K002）", true],
+    ["- 定義先: `Same → UC-000001`", true],
+    ["<!-- - 定義先: `Same → UC-000001` — 馴染みのない例。 -->", true],
+    [
+      "- 定義先: `Same → UC-000001` — 成果。\n- 定義先: `New → UC-000001` — 重複。",
       true,
     ],
   ] as const) {
@@ -3835,18 +4031,18 @@ test("Host Process: UX四章は図表なしで成立し、定義先の欠落や�
 });
 
 /**
- * UX台帳と要求分析のRelationが閉じていない状態を拒否するを検証する。
+ * UC台帳と要求分析のRelationが閉じていない状態を拒否するを検証する。
  *
- * @responsibility UX台帳と要求分析のRelationが閉じていない状態を拒否するの合否判定を所有する。
+ * @responsibility UC台帳と要求分析のRelationが閉じていない状態を拒否するの合否判定を所有する。
  * @trace AUH-IT-003
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus UX台帳と要求分析のRelationが閉じていない状態を拒否するの対象操作を実行する。
+ * @stimulus UC台帳と要求分析のRelationが閉じていない状態を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle 台帳のUX-000002と分析のUX-000001が一致しない場合、"ux-outcome-relation-closure-mismatch"の診断が"02_UX/01_User_Experience.md"に一件以上ある。
+ * @oracle 台帳のUC-000002と分析のUC-000001が一致しない場合、"ux-outcome-relation-closure-mismatch"の診断が"02_UX/01_User_Experience.md"に一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Host Process: UX台帳と要求分析のRelationが閉じていない状態を拒否する", () => {
+test("Host Process: UC台帳と要求分析のRelationが閉じていない状態を拒否する", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -3854,11 +4050,11 @@ test("Host Process: UX台帳と要求分析のRelationが閉じていない状�
   );
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
-    "# UX\n\n[REQ-000001](Analysis/REQ-000001/ux_analysis.md)\n\n| 利用者成果 | Discovery要求候補 |\n|---|---|\n| `UX-000002` 台帳だけの成果 | `REQ-000001` |\n",
+    "# UX\n\n[REQ-000001](Analysis/REQ-000001/ux_analysis.md)\n\n| 利用者成果 | Discovery要求候補 |\n|---|---|\n| `UC-000002` 台帳だけの成果 | `REQ-000001` |\n",
   );
   write(
     path.join(root, "02_UX", "Analysis", "REQ-000001", "ux_analysis.md"),
-    "# Analysis\n\n要求: `REQ-000001`\n\n## 利用者が得る成果と定義先\n\n- 定義先: `New → UX-000001` — 分析だけの成果。利用者の成果と失敗条件が独立しているため新規成果として確定する。要求固有の条件を補う。\n",
+    "# Analysis\n\n要求: `REQ-000001`\n\n## 利用者が得る成果と定義先\n\n- 定義先: `New → UC-000001` — 分析だけの成果。利用者の成果と失敗条件が独立しているため新規成果として確定する。要求固有の条件を補う。\n",
   );
   const result = runChecker(root);
   assert.ok(
@@ -3872,18 +4068,18 @@ test("Host Process: UX台帳と要求分析のRelationが閉じていない状�
 });
 
 /**
- * UX台帳と要求分析はID集合でなくREQとUXの組で閉じるを検証する。
+ * UC台帳と要求分析はID集合でなくREQとUXの組で閉じるを検証する。
  *
- * @responsibility UX台帳と要求分析はID集合でなくREQとUXの組で閉じるの合否判定を所有する。
+ * @responsibility UC台帳と要求分析はID集合でなくREQとUXの組で閉じるの合否判定を所有する。
  * @trace AUH-IT-003
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus UX台帳と要求分析はID集合でなくREQとUXの組で閉じるの対象操作を実行する。
+ * @stimulus UC台帳と要求分析はID集合でなくREQとUXの組で閉じるの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle ID集合は一致するがREQとUXの組が入れ替わった場合、"ux-outcome-relation-closure-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Host Process: UX台帳と要求分析はID集合でなくREQとUXの組で閉じる", () => {
+test("Host Process: UC台帳と要求分析はID集合でなくREQとUXの組で閉じる", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -3891,11 +4087,11 @@ test("Host Process: UX台帳と要求分析はID集合でなくREQとUXの組で
   );
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
-    "# UX\n\n[REQ-000001](Analysis/REQ-000001/ux_analysis.md)\n[REQ-000002](Analysis/REQ-000002/ux_analysis.md)\n\n| 利用者成果 | Discovery要求候補 |\n|---|---|\n| `UX-000001` A | `REQ-000001` |\n| `UX-000002` B | `REQ-000002` |\n",
+    "# UX\n\n[REQ-000001](Analysis/REQ-000001/ux_analysis.md)\n[REQ-000002](Analysis/REQ-000002/ux_analysis.md)\n\n| 利用者成果 | Discovery要求候補 |\n|---|---|\n| `UC-000001` A | `REQ-000001` |\n| `UC-000002` B | `REQ-000002` |\n",
   );
   for (const [req, ux] of [
-    ["REQ-000001", "UX-000002"],
-    ["REQ-000002", "UX-000001"],
+    ["REQ-000001", "UC-000002"],
+    ["REQ-000002", "UC-000001"],
   ])
     write(
       path.join(root, "02_UX", "Analysis", req, "ux_analysis.md"),
@@ -3911,22 +4107,22 @@ test("Host Process: UX台帳と要求分析はID集合でなくREQとUXの組で
 });
 
 /**
- * Canonical UX台帳の同一ID二重定義を拒否するを検証する。
+ * Canonical UC台帳の同一ID二重定義を拒否するを検証する。
  *
- * @responsibility Canonical UX台帳の同一ID二重定義を拒否するの合否判定を所有する。
+ * @responsibility Canonical UC台帳の同一ID二重定義を拒否するの合否判定を所有する。
  * @trace RCM-IT-005
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Canonical UX台帳の同一ID二重定義を拒否するの対象操作を実行する。
+ * @stimulus Canonical UC台帳の同一ID二重定義を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle 同じUX-000001を二行定義した台帳に対し、"duplicate-stable-id-definition"の診断がPathに"02_UX/01_User_Experience.md"を含む形で一件以上ある。
+ * @oracle 同じUC-000001を二行定義した台帳に対し、"duplicate-stable-id-definition"の診断がPathに"02_UX/01_User_Experience.md"を含む形で一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
  */
-test("Host Process: Canonical UX台帳の同一ID二重定義を拒否する", () => {
+test("Host Process: Canonical UC台帳の同一ID二重定義を拒否する", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
-    "# UX\n\n| 利用者成果 | Discovery要求候補 |\n|---|---|\n| `UX-000001` A | `REQ-000001` |\n| `UX-000001` B | `REQ-000002` |\n",
+    "# UX\n\n| 利用者成果 | Discovery要求候補 |\n|---|---|\n| `UC-000001` A | `REQ-000001` |\n| `UC-000001` B | `REQ-000002` |\n",
   );
   const result = runChecker(root);
   assert.ok(
@@ -3940,18 +4136,18 @@ test("Host Process: Canonical UX台帳の同一ID二重定義を拒否する", (
 });
 
 /**
- * Experience Mapと要求分析のJourney割当不一致を拒否するを検証する。
+ * Journey Mapと要求分析のJourney割当不一致を拒否するを検証する。
  *
- * @responsibility Experience Mapと要求分析のJourney割当不一致を拒否するの合否判定を所有する。
+ * @responsibility Journey Mapと要求分析のJourney割当不一致を拒否するの合否判定を所有する。
  * @trace AUH-IT-003
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Experience Mapと要求分析のJourney割当不一致を拒否するの対象操作を実行する。
+ * @stimulus Journey Mapと要求分析のJourney割当不一致を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Experience Mapと要求分析でJourneyの割当が異なる場合、"ux-journey-relation-closure-mismatch"の診断が一件以上ある。
+ * @oracle Journey Mapと要求分析でJourneyの割当が異なる場合、"ux-journey-relation-closure-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Host Process: Experience Mapと要求分析のJourney割当不一致を拒否する", () => {
+test("Host Process: Journey Mapと要求分析のJourney割当不一致を拒否する", () => {
   const root = dispositionFixtureRoot();
   write(
     path.join(root, "01_Discovery", "01_Product_Discovery.md"),
@@ -3959,15 +4155,25 @@ test("Host Process: Experience Mapと要求分析のJourney割当不一致を拒
   );
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
-    "# UX\n\n[REQ-000001](Analysis/REQ-000001/ux_analysis.md)\n\n| 利用者成果 | Discovery要求候補 |\n|---|---|\n| `UX-000001` A | `REQ-000001` |\n",
+    "# UX\n\n[REQ-000001](Analysis/REQ-000001/ux_analysis.md)\n\n| 利用者成果 | Discovery要求候補 |\n|---|---|\n| `UC-000001` A | `REQ-000001` |\n",
   );
   write(
-    path.join(root, "02_UX", "03_Experience_Map.md"),
-    "# Map\n\n## 主な利用の流れ\n\n### Projectの現在地を判断する\n\n- 参照先\n  - [UX-000001：現在地](Definitions/UX-000001/ux_definition.md)\n\n### Runtimeを導入する\n\n- 参照先\n  - [UX-000002：導入](Definitions/UX-000002/ux_definition.md)\n",
+    path.join(root, "02_UX", "03_Journey_Map.md"),
+    "# Map\n\n## 製品全体の体験構造\n\n```text\nUX-000001 Runtimeを導入する\n```\n\n## 利用者像ごとの主な体験\n",
   );
+  const journey = path.join(
+    root,
+    "02_UX",
+    "Definitions",
+    "UX-000001",
+    "ux_definition.md",
+  );
+  const definition =
+    '## どのように進むか\n| 段階 | 利用者成果 |\n|---|---|\n| <a id="k001"></a>K001 | [UC-000002：導入](../UC-000002/uc_definition.md) |\n';
+  write(journey, definition);
   write(
     path.join(root, "02_UX", "Analysis", "REQ-000001", "ux_analysis.md"),
-    "# Analysis\n\n要求: `REQ-000001`\n\n## 利用者が得る成果と定義先\n\n- 定義先: `New → UX-000001` — A。独立して確認する利用者成果として扱う。この要求の利用場面を補う。\n\n- 利用の流れの統合先: [Runtimeを導入する](../../03_Experience_Map.md#runtimeを導入する)\n",
+    "# Analysis\n\n要求: `REQ-000001`\n\n## 利用者が得る成果と定義先\n\n- 定義先: `New → UC-000001` — A。独立して確認する利用者成果として扱う。この要求の利用場面を補う。\n\n- 利用の流れの統合先: [UX-000001：Runtimeを導入する](../../Definitions/UX-000001/ux_definition.md)\n",
   );
   const result = runChecker(root);
   assert.ok(
@@ -3976,21 +4182,27 @@ test("Host Process: Experience Mapと要求分析のJourney割当不一致を拒
     ),
     `${result.stdout}\n${result.stderr}`,
   );
+  write(journey, definition.replaceAll("UC-000002", "UC-000001"));
+  assert.ok(
+    !runChecker(root).report.findings.some(
+      ({ code }) => code === "ux-journey-relation-closure-mismatch",
+    ),
+  );
 });
 
 /**
- * UI分析は全UX定義と全IA定義の構造・入力・関係を別々に閉じるを検証する。
+ * UI分析は全UC定義と全IA定義の構造・入力・関係を別々に閉じるを検証する。
  *
- * @responsibility UI分析は全UX定義と全IA定義の構造・入力・関係を別々に閉じるの合否判定を所有する。
+ * @responsibility UI分析は全UC定義と全IA定義の構造・入力・関係を別々に閉じるの合否判定を所有する。
  * @trace AUH-IT-003
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus UI分析は全UX定義と全IA定義の構造・入力・関係を別々に閉じるの対象操作を実行する。
+ * @stimulus UI分析は全UC定義と全IA定義の構造・入力・関係を別々に閉じるの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle 正しいfixtureでは"ui-"で始まる診断が出ず、UX-000001のUI分析を削除すると"ui-ux-analysis-coverage-mismatch"の診断が一件以上ある。
+ * @oracle 正しいfixtureでは"ui-"で始まる診断が出ず、UC-000001のUI分析を削除すると"ui-ux-analysis-coverage-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("Host Process: UI分析は全UX定義と全IA定義の構造・入力・関係を別々に閉じる", () => {
+test("Host Process: UI分析は全UC定義と全IA定義の構造・入力・関係を別々に閉じる", () => {
   const root = uiReconstructionFixtureRoot();
   const valid = runChecker(root);
   assert.ok(
@@ -3998,7 +4210,7 @@ test("Host Process: UI分析は全UX定義と全IA定義の構造・入力・関
     `${valid.stdout}\n${valid.stderr}`,
   );
 
-  fs.rmSync(path.join(root, "04_UI", "Analysis", "UX-000001"), {
+  fs.rmSync(path.join(root, "04_UI", "Analysis", "UC-000001"), {
     recursive: true,
     force: true,
   });
@@ -4027,7 +4239,7 @@ test("Host Process: UI分析・定義とひな型は成果物別の可視Checkli
   const root = uiReconstructionFixtureRoot();
   for (const [relativePath, expectedCode] of [
     [
-      "04_UI/Analysis/UX-000001/ui_analysis.md",
+      "04_UI/Analysis/UC-000001/ui_analysis.md",
       "ui-analysis-checklist-invalid",
     ],
     [
@@ -4170,14 +4382,14 @@ test("Host Process: UX観点のUI分析はIAまたはREQを正式入力へ追加
     root,
     "04_UI",
     "Analysis",
-    "UX-000001",
+    "UC-000001",
     "ui_analysis.md",
   );
   write(
     analysisPath,
     fs
       .readFileSync(analysisPath, "utf8")
-      .replace("- UX定義:", "- 要求: REQ-000001\n- UX定義:"),
+      .replace("- UC定義:", "- 要求: REQ-000001\n- UC定義:"),
   );
   const result = runChecker(root);
   assert.ok(
@@ -4196,7 +4408,7 @@ test("Host Process: UX観点のUI分析はIAまたはREQを正式入力へ追加
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus IA観点のUI分析はUXまたはREQを正式入力へ追加できないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle IA観点のUI分析へ要求とUX定義を正式入力として追加すると、"ui-ia-analysis-contract-invalid"の診断が一件以上ある。
+ * @oracle IA観点のUI分析へ要求とUC定義を正式入力として追加すると、"ui-ia-analysis-contract-invalid"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
@@ -4215,7 +4427,7 @@ test("Host Process: IA観点のUI分析はUXまたはREQを正式入力へ追加
       .readFileSync(analysisPath, "utf8")
       .replace(
         "- IA定義:",
-        "- 要求: REQ-000001\n- UX定義: UX-000001\n- IA定義:",
+        "- 要求: REQ-000001\n- UC定義: UC-000001\n- IA定義:",
       ),
   );
   const result = runChecker(root);
@@ -4332,7 +4544,7 @@ test("Host Process: UI台帳・分析・定義のUXとIA対応は完全一致す
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus SPEC分析はUX観点とIA観点を分けて全入力を閉じるの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle 正しいfixtureでは"spec-"で始まる診断が出ず、UX-000001のSPEC分析を削除すると"spec-ux-analysis-coverage-mismatch"の診断が一件以上ある。
+ * @oracle 正しいfixtureでは"spec-"で始まる診断が出ず、UC-000001のSPEC分析を削除すると"spec-ux-analysis-coverage-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
@@ -4343,7 +4555,7 @@ test("Host Process: SPEC分析はUX観点とIA観点を分けて全入力を閉�
     !valid.report.findings.some((finding) => finding.code.startsWith("spec-")),
     `${valid.stdout}\n${valid.stderr}`,
   );
-  fs.rmSync(path.join(root, "05_SPEC", "Analysis", "UX-000001"), {
+  fs.rmSync(path.join(root, "05_SPEC", "Analysis", "UC-000001"), {
     recursive: true,
     force: true,
   });
@@ -4372,7 +4584,7 @@ test("Host Process: SPEC分析・定義とひな型は成果物別の可視Check
   const root = specReconstructionFixtureRoot();
   for (const [relativePath, expectedCode] of [
     [
-      "05_SPEC/Analysis/UX-000001/spec_analysis.md",
+      "05_SPEC/Analysis/UC-000001/spec_analysis.md",
       "spec-analysis-checklist-invalid",
     ],
     [
@@ -5005,7 +5217,7 @@ test("Host Process: SPEC定義は正式入力・分析根拠・対応UI受入条
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus SPEC RootのCoverage件数は現行集合と一致するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle SPEC RootのUX定義件数を1から2へ変えると、"spec-root-coverage-count-mismatch"の診断が一件以上ある。
+ * @oracle SPEC RootのUC定義件数を1から2へ変えると、"spec-root-coverage-count-mismatch"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
@@ -5014,7 +5226,7 @@ test("Host Process: SPEC RootのCoverage件数は現行集合と一致する", (
   const file = path.join(root, "05_SPEC", "01_Behavior_Specification.md");
   write(
     file,
-    fs.readFileSync(file, "utf8").replace("| UX定義 | 1 |", "| UX定義 | 2 |"),
+    fs.readFileSync(file, "utf8").replace("| UC定義 | 1 |", "| UC定義 | 2 |"),
   );
   const result = runChecker(root);
   assert.ok(
@@ -5039,7 +5251,7 @@ test("Host Process: SPEC RootのCoverage件数は現行集合と一致する", (
  */
 test("Host Process: UI／SPEC対応Evidenceは共有集合・両側Anchor・固定改訂版を必要とする", () => {
   const mutations = [
-    ["UX-000001／IA-000001 | Shared", "UX-000001 | Shared"],
+    ["UC-000001／IA-000001 | Shared", "UC-000001 | Shared"],
     ["UI／SPEC Definition集合 SHA-256:", "曖昧な対象改訂版:"],
     [
       "[SPEC](Definitions/SPEC-000001/spec_definition.md#振る舞い状態結果)",
@@ -5122,7 +5334,7 @@ test("Host Process: UX観点のSPEC分析はIAまたはREQを正式入力へ追�
     root,
     "05_SPEC",
     "Analysis",
-    "UX-000001",
+    "UC-000001",
     "spec_analysis.md",
   );
   write(
@@ -5130,8 +5342,8 @@ test("Host Process: UX観点のSPEC分析はIAまたはREQを正式入力へ追�
     fs
       .readFileSync(file, "utf8")
       .replace(
-        "- UX定義:",
-        "- 要求: REQ-000001\n- IA定義: IA-000001\n- UX定義:",
+        "- UC定義:",
+        "- 要求: REQ-000001\n- IA定義: IA-000001\n- UC定義:",
       ),
   );
   const result = runChecker(root);
@@ -6529,7 +6741,7 @@ test("Host Process: Canonical定義に対応しない余分なArchitecture分析
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus SPEC処置の重複関係を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle UX-000001のSPEC分析でSPEC-000001の処置行を重複させると、"spec-analysis-relation-duplicate"のFindingが一件以上出る。
+ * @oracle UC-000001のSPEC分析でSPEC-000001の処置行を重複させると、"spec-analysis-relation-duplicate"のFindingが一件以上出る。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
@@ -6539,7 +6751,7 @@ test("Host Process: SPEC処置の重複関係を拒否する", () => {
     root,
     "05_SPEC",
     "Analysis",
-    "UX-000001",
+    "UC-000001",
     "spec_analysis.md",
   );
   write(
@@ -6839,10 +7051,10 @@ const discoveryRequirementChecklistTestItems = [
 
 const uxIndexChecklistTestItems = [
   "誰の何をなぜ良くする製品かを冒頭から短時間で理解できる",
-  "全REQに個別分析とUX処置があり全UX定義へ到達できる",
-  "UX成果と入力REQの関係および網羅状況を説明できる",
+  "全REQに個別分析とUX処置があり全UC定義へ到達できる",
+  "UC成果と入力REQの関係および網羅状況を説明できる",
   "個別分析と横断合成の詳細を複製せず関係と現在状態を示した",
-  "想定利用者、利用の流れ、提供責務および品質期待の横断成果物へ到達できる",
+  "全UX定義の登録・状態を照合し、利用者像から仕事の流れと提供責務、共通の体験品質へ進める",
   "未確認事項、戻り先および工程移行判断を区別した",
   "IAへの正式な引き渡しを明示した",
   "Quality Analysis / UXへの伴走入力を明示した",
@@ -6879,11 +7091,11 @@ const uxDefinitionChecklistTestItems = [
 function uxDefinitionContractFixture(id: string): string {
   const template = path.join(
     repositoryRoot,
-    "template/02_UX/Definitions/UX-XXXXXX/ux_definition.md",
+    "template/02_UX/Definitions/UC-XXXXXX/uc_definition.md",
   );
   return fs
     .readFileSync(template, "utf8")
-    .replaceAll("UX-XXXXXX", id)
+    .replaceAll("UC-XXXXXX", id)
     .replaceAll("REQ-XXXXXX", "REQ-000001")
     .replace("状態: （候補／採用／保留／棄却）", "状態: 採用")
     .replaceAll(/^- \[ \]/gmu, "- [x]");
@@ -6927,8 +7139,9 @@ function evaluatedChecklist(
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
 function checklistItemsFromTemplate(relativePath: string): string[] {
+  const previous = previousIaFixture(relativePath);
   return fs
-    .readFileSync(path.join(repositoryRoot, relativePath), "utf8")
+    .readFileSync(path.join(repositoryRoot, previous), "utf8")
     .split(/\r?\n/u)
     .flatMap((line) => {
       const item = /^- \[ \] (?<text>\S.*)$/u.exec(line)?.groups?.text;
@@ -6991,7 +7204,7 @@ function discoveryDefinition(
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
 function iaAnalysis(uxId: string, iaId: string): string {
-  return `# IA分析: 試験用\n\n成果物種別: IA分析\n分析対象: [${uxId}](../../../02_UX/Definitions/${uxId}/ux_definition.md)\n状態: 分析済み\n\n## 1. UXから受け取る意味\n\n| 観点 | この分析で受け取る内容 |\n|---|---|\n| 利用者 | 試験利用者 |\n| 場面 | 判断する時 |\n| 目的 | 対象を理解する |\n| 得たい結果 | 次の行動を選べる |\n| 重要場面 | 判断する直前 |\n| 避ける失敗 | 不明を正常と誤認する |\n| 守る品質 | 根拠を失わない |\n\n## 2. 情報候補と関係\n\n| 情報Object | 利用者にとっての意味 | 同一性と関係の基準 |\n|---|---|---|\n| 対象 | 判断対象 | 安定IDで識別する |\n| 根拠 | 判断を支える情報 | 対象と情報源へ結ぶ |\n\n\`\`\`text\n[O: 対象]\n   └─ 支えられる → [O: 根拠]\n\`\`\`\n\n図中の\`[O:]\`は情報Objectだけを表す。\n\n### Canonical化候補\n\n| 接続先 | 分析Object | Canonical Object | 処置 | 判断理由 |\n|---|---|---|---|---|\n| ${iaId} | 対象 | 対象 | Same | 同じ意味を保持する |\n| ${iaId} | 根拠 | 根拠 | Same | 同じ意味を保持する |\n\n## 3. 状態・可視性・導線・責任\n\n| 観点 | 分析結果 |\n|---|---|\n| 状態 | 未確認と確認済みを分ける |\n| 可視性 | 判断時に示す |\n| 導線 | 対象から根拠へ進む |\n| 責任 | 試験情報管理者が対象と根拠の同一性を保つ |\n| 時間的な意味 | 現在と不明を分ける |\n| 情報の優先度 | 判断対象を先に示す |\n| 情報のまとまり | 対象と根拠をまとめる |\n| 判断権限 | 試験承認者が意味と状態を確定し、利用者が次の行動を選ぶ |\n| 重要な失敗 | 不明を正常と誤認する |\n| 制約・対象外 | UIと実装を決めない |\n| 人間判断 | UXから継承する判断だけを保持する |\n| IAへ戻す条件 | 情報契約が不足した時 |\n| 検証意図 | 対象と根拠を区別できること |\n\n### 未確認事項と判断\n\n| 区分 | 内容 |\n|---|---|\n| UXから継承する確認事項 | 利用者が理解できるか |\n| 判断者 | 代表利用者 |\n| 現在判定 | 後続確認が必要 |\n| 未確認時の影響 | 定量条件を確定しない |\n| IAで追加した未確認事項 | なし |\n| IA固有の追加人間判断 | なし |\n\n## 4. 現実照合の参考情報（正式入力ではない）\n\nこの節は後続のReality Auditへ引き継ぐ参考情報であり、IA Candidateを導く正式入力ではない。\n\nなし。\n\n## 5. IA処置\n\n[${iaId}](../../Definitions/${iaId}/ia_definition.md)へ接続する。\n\n## 6. 後続工程が保持する意味\n\n| 接続先 | 保持する意味 |\n|---|---|\n| UI（UX＋IAの正式入力） | 情報の優先度を保持する |\n| SPEC（UX＋IAの正式入力） | 識別と状態を保持する |\n| Quality Analysis / IA（伴走） | 成立条件を保持する |\n\nArchitectureやSourceへ直接引き渡さない。\n\n## 7. 補足分析\n\nなし。\n\n${evaluatedChecklist(checklistItemsFromTemplate("template/03_IA/Analysis/UX-XXXXXX/ia_analysis.md"))}\n`;
+  return `# IA分析: 試験用\n\n成果物種別: IA分析\n分析対象: [${uxId}](../../../02_UX/Definitions/${uxId}/uc_definition.md)\n状態: 分析済み\n\n## 1. UXから受け取る意味\n\n| 観点 | この分析で受け取る内容 |\n|---|---|\n| 利用者 | 試験利用者 |\n| 場面 | 判断する時 |\n| 目的 | 対象を理解する |\n| 得たい結果 | 次の行動を選べる |\n| 重要場面 | 判断する直前 |\n| 避ける失敗 | 不明を正常と誤認する |\n| 守る品質 | 根拠を失わない |\n\n## 2. 情報候補と関係\n\n| 情報Object | 利用者にとっての意味 | 同一性と関係の基準 |\n|---|---|---|\n| 対象 | 判断対象 | 安定IDで識別する |\n| 根拠 | 判断を支える情報 | 対象と情報源へ結ぶ |\n\n\`\`\`text\n[O: 対象]\n   └─ 支えられる → [O: 根拠]\n\`\`\`\n\n図中の\`[O:]\`は情報Objectだけを表す。\n\n### Canonical化候補\n\n| 接続先 | 分析Object | Canonical Object | 処置 | 判断理由 |\n|---|---|---|---|---|\n| ${iaId} | 対象 | 対象 | Same | 同じ意味を保持する |\n| ${iaId} | 根拠 | 根拠 | Same | 同じ意味を保持する |\n\n## 3. 状態・可視性・導線・責任\n\n| 観点 | 分析結果 |\n|---|---|\n| 状態 | 未確認と確認済みを分ける |\n| 可視性 | 判断時に示す |\n| 導線 | 対象から根拠へ進む |\n| 責任 | 試験情報管理者が対象と根拠の同一性を保つ |\n| 時間的な意味 | 現在と不明を分ける |\n| 情報の優先度 | 判断対象を先に示す |\n| 情報のまとまり | 対象と根拠をまとめる |\n| 判断権限 | 試験承認者が意味と状態を確定し、利用者が次の行動を選ぶ |\n| 重要な失敗 | 不明を正常と誤認する |\n| 制約・対象外 | UIと実装を決めない |\n| 人間判断 | UXから継承する判断だけを保持する |\n| IAへ戻す条件 | 情報契約が不足した時 |\n| 検証意図 | 対象と根拠を区別できること |\n\n### 未確認事項と判断\n\n| 区分 | 内容 |\n|---|---|\n| UXから継承する確認事項 | 利用者が理解できるか |\n| 判断者 | 代表利用者 |\n| 現在判定 | 後続確認が必要 |\n| 未確認時の影響 | 定量条件を確定しない |\n| IAで追加した未確認事項 | なし |\n| IA固有の追加人間判断 | なし |\n\n## 4. 現実照合の参考情報（正式入力ではない）\n\nこの節は後続のReality Auditへ引き継ぐ参考情報であり、IA Candidateを導く正式入力ではない。\n\nなし。\n\n## 5. IA処置\n\n[${iaId}](../../Definitions/${iaId}/ia_definition.md)へ接続する。\n\n## 6. 後続工程が保持する意味\n\n| 接続先 | 保持する意味 |\n|---|---|\n| UI（UX＋IAの正式入力） | 情報の優先度を保持する |\n| SPEC（UX＋IAの正式入力） | 識別と状態を保持する |\n| Quality Analysis / IA（伴走） | 成立条件を保持する |\n\nArchitectureやSourceへ直接引き渡さない。\n\n## 7. 補足分析\n\nなし。\n\n${evaluatedChecklist(["正式入力となるUC Definitionを一件だけ特定した", "UXの利用者成果と重要な失敗を保持した", "情報候補と利用者にとっての意味を特定した", "同じ情報と異なる情報を識別する条件を処置した", "情報同士の関係を処置した", "全Canonical Object候補を分析Objectへ対応付け、暗黙の改名・分離・統合を残していない", "Identity／RelationをCanonical側で再解釈させない変換根拠を残した", "状態と可視性を処置した", "時間的な意味を処置した", "情報の優先度・まとまり・見つけ方を評価した", "情報の責任者と判断権限を分けて評価した", "機能責任と実際の人物・組織・Componentへの割当を区別した", "欠損・誤認・古さ・競合・曖昧性を評価した", "人間判断の必要性を評価した", "UXから継承する未確認事項・判断者・影響とIA固有事項を区別した", "UI・SPEC・Quality Analysis / IAへの接続を区別した", "情報構造の検証意図を評価した", "画面・Component・DB・API・Classを先取りしていない", "現行UI・Architecture・Sourceから意味を逆輸入していない", "補足分析へ必須情報を退避していない"])}\n`;
 }
 
 /**
@@ -7034,7 +7247,7 @@ function iaCrossArtifact(title: string, checklistTemplatePath: string): string {
  * @precondition 呼出し元Test Caseが必要な入力を渡す。
  * @stimulus iaReconstructionFixtureRootを呼び出す。
  * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle UX-000001・IA台帳・横断成果物4件・IA分析・IA-000001定義と現行IAひな型6件をそろえたIA再構築fixtureのRootを返す。
+ * @oracle UC-000001・IA台帳・横断成果物4件・IA分析・IA-000001定義と現行IAひな型6件をそろえたIA再構築fixtureのRootを返す。
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
@@ -7044,12 +7257,22 @@ function iaReconstructionFixtureRoot(): string {
   fs.rmSync(path.join(root, "00_CRDD"), { recursive: true, force: true });
   write(path.join(root, "01_Principles.md"), "# Principles\n");
   write(
-    path.join(root, "02_UX", "Definitions", "UX-000001", "ux_definition.md"),
-    "# UX-000001 試験用利用者成果\n",
+    path.join(root, "02_UX", "01_User_Experience.md"),
+    `# UX
+## UC台帳
+
+| UC ID | タイトル | 状態 | 要求ID |
+|---|---|---|---|
+| [UC-000001](Definitions/UC-000001/uc_definition.md) | 試験用 | 採用 | REQ-000001 |
+`,
+  );
+  write(
+    path.join(root, "02_UX", "Definitions", "UC-000001", "uc_definition.md"),
+    uxDefinitionContractFixture("UC-000001"),
   );
   write(
     path.join(root, "03_IA", "01_Information_Architecture.md"),
-    `# IA\n\n| IA | 利用者が見分ける情報 | 主な入力UX |\n|---|---|---|\n| [IA-000001](Definitions/IA-000001/ia_definition.md) | 試験用情報 | UX-000001 |\n\n${evaluatedChecklist(checklistItemsFromTemplate("template/03_IA/01_Information_Architecture.md"))}\n`,
+    `# IA\n\n| IA | 利用者が見分ける情報 | 主な入力UX |\n|---|---|---|\n| [IA-000001](Definitions/IA-000001/ia_definition.md) | 試験用情報 | UC-000001 |\n\n${evaluatedChecklist(checklistItemsFromTemplate("template/03_IA/01_Information_Architecture.md"))}\n`,
   );
   write(
     path.join(root, "03_IA", "02_Object_and_Relation_Model.md"),
@@ -7073,26 +7296,26 @@ function iaReconstructionFixtureRoot(): string {
     ),
   );
   write(
-    path.join(root, "03_IA", "Analysis", "UX-000001", "ia_analysis.md"),
-    iaAnalysis("UX-000001", "IA-000001").replace(
+    path.join(root, "03_IA", "Analysis", "UC-000001", "ia_analysis.md"),
+    iaAnalysis("UC-000001", "IA-000001").replace(
       "### 未確認事項と判断",
       "ここで示す主体は、情報契約上必要な機能責任を表し、特定の人物・組織・Componentへの割当を確定しない。後続工程は、この責任境界を保ったまま実際の主体へ割り当てる。\n\n### 未確認事項と判断",
     ),
   );
   write(
     path.join(root, "03_IA", "Definitions", "IA-000001", "ia_definition.md"),
-    iaDefinition("IA-000001", "UX-000001")
+    iaDefinition("IA-000001", "UC-000001")
       .replace(
         "## 失敗・制約・未確認事項",
         "ここで示す主体は、情報契約上必要な機能責任を表し、特定の人物・組織・Componentへの割当を確定しない。後続工程は、この責任境界を保ったまま実際の主体へ割り当てる。\n\n## 失敗・制約・未確認事項",
       )
       .replace(
-        "| UX-000001: 対象 | 対象 | Same | 同じ意味を保持する |",
-        "| UX-000001: 対象 | 対象 | Same | 同じ意味を保持する |\n| UX-000001: 根拠 | 根拠 | Same | 判断を支える情報を保持する |",
+        "| UC-000001: 対象 | 対象 | Same | 同じ意味を保持する |",
+        "| UC-000001: 対象 | 対象 | Same | 同じ意味を保持する |\n| UC-000001: 根拠 | 根拠 | Same | 判断を支える情報を保持する |",
       )
       .replace(
         "対象と関係を定義する。",
-        "### Identity／Relationの変換\n\n| Source Analysis Object | AnalysisのIdentity／Relation | Canonical Object | CanonicalのIdentity／Relation | 処置と理由 |\n|---|---|---|---|---|\n| UX-000001: 対象 | 安定IDで識別する | 対象 | 安定IDで識別する | Same。識別条件を維持する |\n| UX-000001: 根拠 | 対象と情報源へ結ぶ | 根拠 | 対象と情報源へ結ぶ | Same。関係を維持する |\n\n| 対象 | 利用者にとっての意味 | 識別・関係 |\n|---|---|---|\n| 対象 | 判断する対象 | 安定IDで識別する |\n| 根拠 | 判断を支える情報 | 対象と情報源へ結ぶ |\n\n```text\n[O: 対象] --支えられる--> [O: 根拠]\n```",
+        "### Identity／Relationの変換\n\n| Source Analysis Object | AnalysisのIdentity／Relation | Canonical Object | CanonicalのIdentity／Relation | 処置と理由 |\n|---|---|---|---|---|\n| UC-000001: 対象 | 安定IDで識別する | 対象 | 安定IDで識別する | Same。識別条件を維持する |\n| UC-000001: 根拠 | 対象と情報源へ結ぶ | 根拠 | 対象と情報源へ結ぶ | Same。関係を維持する |\n\n| 対象 | 利用者にとっての意味 | 識別・関係 |\n|---|---|---|\n| 対象 | 判断する対象 | 安定IDで識別する |\n| 根拠 | 判断を支える情報 | 対象と情報源へ結ぶ |\n\n```text\n[O: 対象] --支えられる--> [O: 根拠]\n```",
       ),
   );
   for (const relativePath of [
@@ -7100,15 +7323,85 @@ function iaReconstructionFixtureRoot(): string {
     "template/03_IA/02_Object_and_Relation_Model.md",
     "template/03_IA/03_Information_Structure_and_Navigation.md",
     "template/03_IA/04_State_Visibility_and_Responsibility.md",
+    "template/03_IA/Analysis/UC-XXXXXX/ia_analysis.md",
     "template/03_IA/Analysis/UX-XXXXXX/ia_analysis.md",
     "template/03_IA/Definitions/IA-XXXXXX/ia_definition.md",
   ])
     write(
       path.join(root, relativePath),
-      fs.readFileSync(path.join(repositoryRoot, relativePath), "utf8"),
+      fs.readFileSync(
+        path.join(repositoryRoot, previousIaFixture(relativePath)),
+        "utf8",
+      ),
     );
   return root;
 }
+
+/** 再編前の契約だけを旧試験データで検査する。分析は現在のひな型を使う。 */
+function previousIaFixture(p: string): string {
+  return p.startsWith("template/03_IA/") && !p.includes("/Analysis/")
+    ? p.replace(
+        "template/03_IA/",
+        "40_Develop/checker/tests/fixtures/ia-previous/",
+      ) + ".txt"
+    : p;
+}
+
+/**
+ * IA台帳と個別定義・移行先が一致するかを検査する。
+ * @responsibility 候補・履歴を正式入力に含めず、欠落と誤接続を検出する。
+ * @trace AUH-IT-003
+ * @precondition 検査用リポジトリを用意する。
+ * @stimulus 同じ番号の候補と履歴を置き、採用と移行先を変える。
+ * @observation 受信別の入力と文書構造診断。
+ * @oracle UIだけに移行したIDをSPECへ渡さず、台帳重複と定義欠落を拒否する。
+ * @cleanup fixtureの終了処理で除去する。
+ * @boundary AUH-IT-003=N/A: 取得済み文書と台帳の照合
+ */
+test("IA登録と移行を区別し、欠落・重複・別IDの定義を拒否する", () => {
+  const root = fixture();
+  const p = "01_Information_Architecture.md";
+  const file = path.join(root, "03_IA", p);
+  const row =
+    '| <a id="ia-000001"></a>[IA-000001](Definitions/IA-000001/ia_definition.md) | 情報 | 候補 | — |';
+  const ledger = "| ID | 名称 | 採否 | 移行先（承認済み） |\n" + row + "\n";
+  write(file, ledger);
+  write(path.join(root, "03_IA/History/IA-000001/ia_definition.md"), "# 旧版");
+  assert.equal(transferredIaIds(root, "UI")?.size, 0);
+  write(file, ledger.replace("候補 | —", "採用 | UI"));
+  assert.deepEqual([...(transferredIaIds(root, "UI") ?? [])], ["IA-000001"]);
+  assert.equal(transferredIaIds(root, "SPEC")?.size, 0);
+  const accepted = row.replace("候補 | —", "採用 | UI");
+  write(
+    file,
+    ledger + "<!--\n" + accepted + "\n-->\n```md\n" + accepted + "\n```\n",
+  );
+  assert.equal(transferredIaIds(root, "UI")?.size, 0);
+  write(file, ledger.replace(row, accepted.replaceAll(" | ", "|")));
+  assert.equal(transferredIaIds(root, "UI")?.size, 1);
+  write(file, ledger + accepted);
+  assert.equal(transferredIaIds(root, "UI")?.size, 0);
+  const current =
+    "| [IA-000001](../../../03_IA/Definitions/IA-000001/ia_definition.md) | OPEN |";
+  assert.ok(validIaCoverageLinks([current]));
+  assert.ok(
+    !validIaCoverageLinks([current, current.replace("OPEN", "別の分析")]),
+  );
+  assert.ok(!validIaCoverageLinks([current.replace("Definitions", "History")]));
+  assert.ok(
+    !validIaCoverageLinks([current.replace("/IA-000001/", "/IA-000002/")]),
+  );
+  const docs = new Map([[p, ledger + row]]);
+  const check = () => inspectIaRegister(docs).issues.map((x) => x.reason);
+  assert.ok(check().some((x) => x.includes("重複")));
+  assert.ok(
+    inspectIaRegister(docs).issues.some(
+      (x) => x.file.endsWith("ia_definition.md") && x.reason === "文書なし",
+    ),
+  );
+  docs.set("Definitions/IA-000001/ia_definition.md", "# IA-000002：情報\n");
+  assert.ok(check().includes("定義名: IA-000001"));
+});
 
 /**
  * completedChecklistのTest準備責務を実行する。
@@ -7148,7 +7441,7 @@ function completedChecklist(relativePath: string): string {
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
 function uxViewUiAnalysis(uxId: string, uiId: string): string {
-  return `# ${uxId}のUI分析\n\n成果物種別: UI分析（UX観点）\n分析単位: \`${uxId}\`\n状態: Candidate\n\n## 1. 正式入力\n\n- UX定義: [${uxId} 試験用](../../../02_UX/Definitions/${uxId}/ux_definition.md)\n\n## 2. UIへ引き継ぐ利用者成果\n\n利用者が対象を理解する。\n\n## 3. 必要な認識・操作・Feedback\n\n対象、操作、Feedbackを示す。\n\n## 4. 状況による体験差\n\nこのUXに必要な状況だけを区別する。\n\n## 5. UI処置\n\n- [${uiId} 試験用](../../Definitions/${uiId}/ui_definition.md) — \`New\`。独立した利用者成果として扱う。\n\n## 6. IA観点との統合時に確認すること\n\n情報構造と利用者成果が矛盾しないことを確認する。\n\n${completedChecklist("template/04_UI/Analysis/UX-XXXXXX/ui_analysis.md")}`;
+  return `# ${uxId}のUI分析\n\n成果物種別: UI分析（UX観点）\n分析単位: \`${uxId}\`\n状態: Candidate\n\n## 1. 正式入力\n\n- UC定義: [${uxId} 試験用](../../../02_UX/Definitions/${uxId}/uc_definition.md)\n\n## 2. UIへ引き継ぐ利用者成果\n\n利用者が対象を理解する。\n\n## 3. 必要な認識・操作・Feedback\n\n対象、操作、Feedbackを示す。\n\n## 4. 状況による体験差\n\nこのUXに必要な状況だけを区別する。\n\n## 5. UI処置\n\n- [${uiId} 試験用](../../Definitions/${uiId}/ui_definition.md) — \`New\`。独立した利用者成果として扱う。\n\n## 6. IA観点との統合時に確認すること\n\n情報構造と利用者成果が矛盾しないことを確認する。\n\n${completedChecklist("template/04_UI/Analysis/UC-XXXXXX/ui_analysis.md")}`;
 }
 
 /**
@@ -7180,7 +7473,7 @@ function iaViewUiAnalysis(iaId: string, uiId: string): string {
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
 function uiDefinition(uiId: string, uxId: string, iaId: string): string {
-  return `# ${uiId} 試験用Interface\n\n成果物種別: UI定義\nUI ID: \`${uiId}\`\n状態: Candidate\n\n## 利用者成果\n\n対象を理解できる。\n\n## UX観点の分析結果\n\n| UX分析 | このUIで保持する利用者成果 |\n|---|---|\n| [${uxId}](../../Analysis/${uxId}/ui_analysis.md) | 対象を理解する |\n\n## IA観点の分析結果\n\n| IA分析 | このUIで保持する情報構造 |\n|---|---|\n| [${iaId}](../../Analysis/${iaId}/ui_analysis.md) | 対象と状態を見分ける |\n\n## 両観点の統合判断\n\n利用者成果を情報構造によって判断可能にする。\n\n## 表示面と情報の優先順位\n\n対象、状態、根拠、行動の順に示す。\n\n## 操作とFeedback\n\n主要操作と結果を示す。\n\n## 状態と表示差\n\n通常と停止を区別する。\n\n## 視覚表現とアクセシビリティ\n\n色以外でも区別する。\n\n## 制約\n\n正本を複製しない。\n\n## UI／SPEC対応レビューへ渡す項目\n\n同じUXとIAについて、UIの観測点とSPEC側の未確定事項を渡す。\n\n## 正式入力と変換根拠\n\n- 正式入力: [${uxId}](../../../02_UX/Definitions/${uxId}/ux_definition.md)\n- 正式入力: [${iaId}](../../../03_IA/Definitions/${iaId}/ia_definition.md)\n\n以下は正式入力をUIの責務へ変換した根拠であり、正式入力そのものではない。\n\n- [${uxId}のUI分析](../../Analysis/${uxId}/ui_analysis.md)\n- [${iaId}のUI分析](../../Analysis/${iaId}/ui_analysis.md)\n\n${completedChecklist("template/04_UI/Definitions/UI-XXXXXX/ui_definition.md")}`;
+  return `# ${uiId} 試験用Interface\n\n成果物種別: UI定義\nUI ID: \`${uiId}\`\n状態: Candidate\n\n## 利用者成果\n\n対象を理解できる。\n\n## UX観点の分析結果\n\n| UX分析 | このUIで保持する利用者成果 |\n|---|---|\n| [${uxId}](../../Analysis/${uxId}/ui_analysis.md) | 対象を理解する |\n\n## IA観点の分析結果\n\n| IA分析 | このUIで保持する情報構造 |\n|---|---|\n| [${iaId}](../../Analysis/${iaId}/ui_analysis.md) | 対象と状態を見分ける |\n\n## 両観点の統合判断\n\n利用者成果を情報構造によって判断可能にする。\n\n## 表示面と情報の優先順位\n\n対象、状態、根拠、行動の順に示す。\n\n## 操作とFeedback\n\n主要操作と結果を示す。\n\n## 状態と表示差\n\n通常と停止を区別する。\n\n## 視覚表現とアクセシビリティ\n\n色以外でも区別する。\n\n## 制約\n\n正本を複製しない。\n\n## UI／SPEC対応レビューへ渡す項目\n\n同じUXとIAについて、UIの観測点とSPEC側の未確定事項を渡す。\n\n## 正式入力と変換根拠\n\n- 正式入力: [${uxId}](../../../02_UX/Definitions/${uxId}/uc_definition.md)\n- 正式入力: [${iaId}](../../../03_IA/Definitions/${iaId}/ia_definition.md)\n\n以下は正式入力をUIの責務へ変換した根拠であり、正式入力そのものではない。\n\n- [${uxId}のUI分析](../../Analysis/${uxId}/ui_analysis.md)\n- [${iaId}のUI分析](../../Analysis/${iaId}/ui_analysis.md)\n\n${completedChecklist("template/04_UI/Definitions/UI-XXXXXX/ui_definition.md")}`;
 }
 
 /**
@@ -7199,11 +7492,11 @@ function uiReconstructionFixtureRoot(): string {
   const root = iaReconstructionFixtureRoot();
   write(
     path.join(root, "04_UI", "01_User_Interface.md"),
-    "# UI\n\n| UI | 利用者が使うInterface契約 | 主な入力UX | 主な入力IA |\n|---|---|---|---|\n| [UI-000001](Definitions/UI-000001/ui_definition.md) | 試験用 | UX-000001 | IA-000001 |\n",
+    "# UI\n\n| UI | 利用者が使うInterface契約 | 主な入力UX | 主な入力IA |\n|---|---|---|---|\n| [UI-000001](Definitions/UI-000001/ui_definition.md) | 試験用 | UC-000001 | IA-000001 |\n",
   );
   write(
-    path.join(root, "04_UI", "Analysis", "UX-000001", "ui_analysis.md"),
-    uxViewUiAnalysis("UX-000001", "UI-000001"),
+    path.join(root, "04_UI", "Analysis", "UC-000001", "ui_analysis.md"),
+    uxViewUiAnalysis("UC-000001", "UI-000001"),
   );
   write(
     path.join(root, "04_UI", "Analysis", "IA-000001", "ui_analysis.md"),
@@ -7211,7 +7504,7 @@ function uiReconstructionFixtureRoot(): string {
   );
   write(
     path.join(root, "04_UI", "Definitions", "UI-000001", "ui_definition.md"),
-    uiDefinition("UI-000001", "UX-000001", "IA-000001"),
+    uiDefinition("UI-000001", "UC-000001", "IA-000001"),
   );
   write(
     path.join(root, "04_UI", "05_UI_SPEC_Handoff.md"),
@@ -7244,13 +7537,13 @@ function uiReconstructionFixtureRoot(): string {
       "template",
       "04_UI",
       "Analysis",
-      "UX-XXXXXX",
+      "UC-XXXXXX",
       "ui_analysis.md",
     ),
     fs.readFileSync(
       path.join(
         repositoryRoot,
-        "template/04_UI/Analysis/UX-XXXXXX/ui_analysis.md",
+        "template/04_UI/Analysis/UC-XXXXXX/ui_analysis.md",
       ),
       "utf8",
     ),
@@ -7305,15 +7598,15 @@ function uiReconstructionFixtureRoot(): string {
  */
 function specReconstructionFixtureRoot(): string {
   const root = uiReconstructionFixtureRoot();
-  const uxAnalysis = `# UX-000001のSPEC分析\n\n成果物種別: SPEC分析（UX観点）\n分析単位: \`UX-000001\`\n\n## 1. 正式入力\n\n- UX定義: [UX-000001 試験用](../../../02_UX/Definitions/UX-000001/ux_definition.md)\n\n## 2. 振る舞いへ引き継ぐ利用者成果\n\n成果を示す。\n\n## 3. 観測可能にする契機・結果・失敗\n\n結果を示す。\n\n## 4. 受入条件と適用範囲\n\n適用範囲を示す。\n\n## 5. SPEC処置\n\n| SPEC候補 | 処置 | 判断理由 |\n|---|---|---|\n| [SPEC-000001](../../Definitions/SPEC-000001/spec_definition.md) | New | 独立契約 |\n\n## 6. IA観点との統合時に確認すること\n\n情報構造と統合する。\n\n\n${completedChecklist("template/05_SPEC/Analysis/UX-XXXXXX/spec_analysis.md")}`;
+  const uxAnalysis = `# UC-000001のSPEC分析\n\n成果物種別: SPEC分析（UX観点）\n分析単位: \`UC-000001\`\n\n## 1. 正式入力\n\n- UC定義: [UC-000001 試験用](../../../02_UX/Definitions/UC-000001/uc_definition.md)\n\n## 2. 振る舞いへ引き継ぐ利用者成果\n\n成果を示す。\n\n## 3. 観測可能にする契機・結果・失敗\n\n結果を示す。\n\n## 4. 受入条件と適用範囲\n\n適用範囲を示す。\n\n## 5. SPEC処置\n\n| SPEC候補 | 処置 | 判断理由 |\n|---|---|---|\n| [SPEC-000001](../../Definitions/SPEC-000001/spec_definition.md) | New | 独立契約 |\n\n## 6. IA観点との統合時に確認すること\n\n情報構造と統合する。\n\n\n${completedChecklist("template/05_SPEC/Analysis/UC-XXXXXX/spec_analysis.md")}`;
   const iaAnalysis = `# IA-000001のSPEC分析\n\n成果物種別: SPEC分析（IA観点）\n分析単位: \`IA-000001\`\n\n## 1. 正式入力\n\n- IA定義: [IA-000001 試験用](../../../03_IA/Definitions/IA-000001/ia_definition.md)\n\n## 2. 利用場面ごとに保持する意味\n\n利用場面を示す。\n\n## 3. 対象・識別・関係\n\n情報を示す。\n\n## 4. 状態・可視性・時間的意味\n\n状態を示す。\n\n## 5. 導線・責任・失敗時の保持\n\n保持を示す。\n\n## 6. SPEC処置\n\n| SPEC候補 | 処置 | 判断理由 |\n|---|---|---|\n| [SPEC-000001](../../Definitions/SPEC-000001/spec_definition.md) | New | 独立契約 |\n\n## 7. UX観点との統合時に確認すること\n\n利用者成果と統合する。\n\n\n${completedChecklist("template/05_SPEC/Analysis/IA-XXXXXX/spec_analysis.md")}`;
-  const definition = `# SPEC-000001 試験用\n\n成果物種別: SPEC定義\nSPEC ID: \`SPEC-000001\`\n\n## 振る舞いの目的\n\n目的。\n\n## UX観点の分析結果\n\n[UX-000001](../../Analysis/UX-000001/spec_analysis.md)\n\n## IA観点の分析結果\n\n[IA-000001](../../Analysis/IA-000001/spec_analysis.md)\n\n## 両観点の統合判断\n\n統合する。\n\n## 契機・事前条件・Authority\n\n条件。\n\n## 振る舞い・状態・結果\n\n結果。\n\n## 失敗・回復・副作用\n\n失敗。\n\n## 受入条件と検証義務\n\n| 観点 | 受入条件 |\n|---|---|\n| 対応UI | [UI-000001](../../../04_UI/Definitions/UI-000001/ui_definition.md)の操作と結果が一致する |\n\n## 対応するUI\n\n- pairs_with: [UI-000001](../../../04_UI/Definitions/UI-000001/ui_definition.md)\n\n## 制約\n\n制約。\n\n## 正式入力と変換根拠\n\n- 正式入力: [UX-000001](../../../02_UX/Definitions/UX-000001/ux_definition.md)\n- 正式入力: [IA-000001](../../../03_IA/Definitions/IA-000001/ia_definition.md)\n\n以下は正式入力をSPECの責務へ変換した根拠であり、正式入力そのものではない。\n\n- [UX-000001のSPEC分析](../../Analysis/UX-000001/spec_analysis.md)\n- [IA-000001のSPEC分析](../../Analysis/IA-000001/spec_analysis.md)\n\n${completedChecklist("template/05_SPEC/Definitions/SPEC-XXXXXX/spec_definition.md")}`;
+  const definition = `# SPEC-000001 試験用\n\n成果物種別: SPEC定義\nSPEC ID: \`SPEC-000001\`\n\n## 振る舞いの目的\n\n目的。\n\n## UX観点の分析結果\n\n[UC-000001](../../Analysis/UC-000001/spec_analysis.md)\n\n## IA観点の分析結果\n\n[IA-000001](../../Analysis/IA-000001/spec_analysis.md)\n\n## 両観点の統合判断\n\n統合する。\n\n## 契機・事前条件・Authority\n\n条件。\n\n## 振る舞い・状態・結果\n\n結果。\n\n## 失敗・回復・副作用\n\n失敗。\n\n## 受入条件と検証義務\n\n| 観点 | 受入条件 |\n|---|---|\n| 対応UI | [UI-000001](../../../04_UI/Definitions/UI-000001/ui_definition.md)の操作と結果が一致する |\n\n## 対応するUI\n\n- pairs_with: [UI-000001](../../../04_UI/Definitions/UI-000001/ui_definition.md)\n\n## 制約\n\n制約。\n\n## 正式入力と変換根拠\n\n- 正式入力: [UC-000001](../../../02_UX/Definitions/UC-000001/uc_definition.md)\n- 正式入力: [IA-000001](../../../03_IA/Definitions/IA-000001/ia_definition.md)\n\n以下は正式入力をSPECの責務へ変換した根拠であり、正式入力そのものではない。\n\n- [UC-000001のSPEC分析](../../Analysis/UC-000001/spec_analysis.md)\n- [IA-000001のSPEC分析](../../Analysis/IA-000001/spec_analysis.md)\n\n${completedChecklist("template/05_SPEC/Definitions/SPEC-XXXXXX/spec_definition.md")}`;
   write(
     path.join(root, "05_SPEC", "01_Behavior_Specification.md"),
-    "# SPEC\n\n| 入力／成果 | 件数 | 現在の処置 |\n|---|---:|---|\n| UX定義 | 1 | 全件分析 |\n| IA定義 | 1 | 全件分析 |\n| SPEC分析 | 2 | 観点別 |\n| SPEC定義 | 1 | 統合 |\n| UI定義 | 1 | 対応 |\n\n| SPEC | 観測可能な振る舞い契約 | 主な入力UX | 主な入力IA | 対応UI |\n|---|---|---|---|---|\n| [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | 試験用 | UX-000001 | IA-000001 | UI-000001 |\n",
+    "# SPEC\n\n| 入力／成果 | 件数 | 現在の処置 |\n|---|---:|---|\n| UC定義 | 1 | 全件分析 |\n| IA定義 | 1 | 全件分析 |\n| SPEC分析 | 2 | 観点別 |\n| SPEC定義 | 1 | 統合 |\n| UI定義 | 1 | 対応 |\n\n| SPEC | 観測可能な振る舞い契約 | 主な入力UX | 主な入力IA | 対応UI |\n|---|---|---|---|---|\n| [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | 試験用 | UC-000001 | IA-000001 | UI-000001 |\n",
   );
   write(
-    path.join(root, "05_SPEC", "Analysis", "UX-000001", "spec_analysis.md"),
+    path.join(root, "05_SPEC", "Analysis", "UC-000001", "spec_analysis.md"),
     uxAnalysis,
   );
   write(
@@ -7332,7 +7625,7 @@ function specReconstructionFixtureRoot(): string {
   );
   write(
     path.join(root, "05_SPEC", "06_UI_SPEC_Correspondence.md"),
-    `# UI／SPEC対応\n\n## 1. レビュー対象\n\n| 項目 | 対象 |\n|---|---|\n| 対象改訂版 | UI／SPEC Definition集合 SHA-256: \`__FINGERPRINT__\` |\n\n| UI | SPEC | Shared UX／IA Context | Coverage分類 | 確認した観点 | 結果 | Gap Owner／人間判断 | Evidence |\n|---|---|---|---|---|---|---|---|\n| [UI-000001](../04_UI/Definitions/UI-000001/ui_definition.md) | [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | UX-000001／IA-000001 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし | [組別Evidence](#ui-000001spec-000001) |\n\n### UI-000001／SPEC-000001\n\n| 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |\n|---|---|---|---|---|\n| State | [UI](../04_UI/Definitions/UI-000001/ui_definition.md#状態と表示差) | [SPEC](Definitions/SPEC-000001/spec_definition.md#振る舞い状態結果) | 一致 | UI-000001の表示状態をSPEC-000001の振る舞い状態へ対応付ける |\n| Trigger | [UI](../04_UI/Definitions/UI-000001/ui_definition.md#操作とfeedback) | [SPEC](Definitions/SPEC-000001/spec_definition.md#契機事前条件authority) | 一致 | UI-000001の操作をSPEC-000001の契機と事前条件へ対応付ける |\n| Result | [UI](../04_UI/Definitions/UI-000001/ui_definition.md#操作とfeedback) | [SPEC](Definitions/SPEC-000001/spec_definition.md#振る舞い状態結果) | 一致 | SPEC-000001の結果をUI-000001のFeedbackとして示す |\n| Failure | [UI](../04_UI/Definitions/UI-000001/ui_definition.md#操作とfeedback) | [SPEC](Definitions/SPEC-000001/spec_definition.md#失敗回復副作用) | 一致 | SPEC-000001の失敗をUI-000001で成功へ丸めない |\n| Recovery | [UI](../04_UI/Definitions/UI-000001/ui_definition.md#状態と表示差) | [SPEC](Definitions/SPEC-000001/spec_definition.md#失敗回復副作用) | 一致 | SPEC-000001の戻り先をUI-000001の次の行動へ対応付ける |\n| Authority | [UI](../04_UI/Definitions/UI-000001/ui_definition.md#制約) | [SPEC](Definitions/SPEC-000001/spec_definition.md#契機事前条件authority) | 一致 | UI-000001の操作をSPEC-000001のAuthority内に限定する |\n| Visibility | [UI](../04_UI/Definitions/UI-000001/ui_definition.md#表示面と情報の優先順位) | [SPEC](Definitions/SPEC-000001/spec_definition.md#受入条件と検証義務) | 一致 | SPEC-000001の不足をUI-000001が隠さず示す |\n| Constraint | [UI](../04_UI/Definitions/UI-000001/ui_definition.md#制約) | [SPEC](Definitions/SPEC-000001/spec_definition.md#制約) | 一致 | UI-000001とSPEC-000001で上流制約を弱めない |\n\n${completedChecklist("template/05_SPEC/06_UI_SPEC_Correspondence.md")}`,
+    `# UI／SPEC対応\n\n## 1. レビュー対象\n\n| 項目 | 対象 |\n|---|---|\n| 対象改訂版 | UI／SPEC Definition集合 SHA-256: \`__FINGERPRINT__\` |\n\n| UI | SPEC | Shared UX／IA Context | Coverage分類 | 確認した観点 | 結果 | Gap Owner／人間判断 | Evidence |\n|---|---|---|---|---|---|---|---|\n| [UI-000001](../04_UI/Definitions/UI-000001/ui_definition.md) | [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | UC-000001／IA-000001 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし | [組別Evidence](#ui-000001spec-000001) |\n\n### UI-000001／SPEC-000001\n\n| 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |\n|---|---|---|---|---|\n| State | [UI](../04_UI/Definitions/UI-000001/ui_definition.md#状態と表示差) | [SPEC](Definitions/SPEC-000001/spec_definition.md#振る舞い状態結果) | 一致 | UI-000001の表示状態をSPEC-000001の振る舞い状態へ対応付ける |\n| Trigger | [UI](../04_UI/Definitions/UI-000001/ui_definition.md#操作とfeedback) | [SPEC](Definitions/SPEC-000001/spec_definition.md#契機事前条件authority) | 一致 | UI-000001の操作をSPEC-000001の契機と事前条件へ対応付ける |\n| Result | [UI](../04_UI/Definitions/UI-000001/ui_definition.md#操作とfeedback) | [SPEC](Definitions/SPEC-000001/spec_definition.md#振る舞い状態結果) | 一致 | SPEC-000001の結果をUI-000001のFeedbackとして示す |\n| Failure | [UI](../04_UI/Definitions/UI-000001/ui_definition.md#操作とfeedback) | [SPEC](Definitions/SPEC-000001/spec_definition.md#失敗回復副作用) | 一致 | SPEC-000001の失敗をUI-000001で成功へ丸めない |\n| Recovery | [UI](../04_UI/Definitions/UI-000001/ui_definition.md#状態と表示差) | [SPEC](Definitions/SPEC-000001/spec_definition.md#失敗回復副作用) | 一致 | SPEC-000001の戻り先をUI-000001の次の行動へ対応付ける |\n| Authority | [UI](../04_UI/Definitions/UI-000001/ui_definition.md#制約) | [SPEC](Definitions/SPEC-000001/spec_definition.md#契機事前条件authority) | 一致 | UI-000001の操作をSPEC-000001のAuthority内に限定する |\n| Visibility | [UI](../04_UI/Definitions/UI-000001/ui_definition.md#表示面と情報の優先順位) | [SPEC](Definitions/SPEC-000001/spec_definition.md#受入条件と検証義務) | 一致 | SPEC-000001の不足をUI-000001が隠さず示す |\n| Constraint | [UI](../04_UI/Definitions/UI-000001/ui_definition.md#制約) | [SPEC](Definitions/SPEC-000001/spec_definition.md#制約) | 一致 | UI-000001とSPEC-000001で上流制約を弱めない |\n\n${completedChecklist("template/05_SPEC/06_UI_SPEC_Correspondence.md")}`,
   );
   const correspondenceFixture = path.join(
     root,
@@ -7444,13 +7737,13 @@ function specReconstructionFixtureRoot(): string {
       "template",
       "05_SPEC",
       "Analysis",
-      "UX-XXXXXX",
+      "UC-XXXXXX",
       "spec_analysis.md",
     ),
     fs.readFileSync(
       path.join(
         repositoryRoot,
-        "template/05_SPEC/Analysis/UX-XXXXXX/spec_analysis.md",
+        "template/05_SPEC/Analysis/UC-XXXXXX/spec_analysis.md",
       ),
       "utf8",
     ),
@@ -7840,7 +8133,7 @@ test("Host Process: Architecture Readyは全Canonical IDのQuality Mappingと検
 
 | Source ID | 検証すべき意味 | 検証義務 | 検証目標 | Level | Type | 処置状態 |
 |---|---|---|---|---|---|---|
-| [UX-000001](../../../02_UX/Definitions/UX-000001/ux_definition.md) | 体験 | 保証 | [sample](../../Definitions/QA-000001/quality_definition.md) | ST／UAT | Experience | Mapped |
+| [UC-000001](../../../02_UX/Definitions/UC-000001/uc_definition.md) | 体験 | 保証 | [sample](../../Definitions/QA-000001/quality_definition.md) | ST／UAT | Experience | Mapped |
 | [IA-000001](../../../03_IA/Definitions/IA-000001/ia_definition.md) | 情報 | 保証 | [sample](../../Definitions/QA-000001/quality_definition.md) | IT／ST | Information | Mapped |
 | [UI-000001](../../../04_UI/Definitions/UI-000001/ui_definition.md) | UI | 保証 | [sample](../../Definitions/QA-000001/quality_definition.md) | IT／ST | Interface | Mapped |
 | [SPEC-000001](../../../05_SPEC/Definitions/SPEC-000001/spec_definition.md) | 振る舞い | 保証 | [sample](../../Definitions/QA-000001/quality_definition.md) | UT／IT | Behavior | Mapped |
@@ -7852,7 +8145,7 @@ test("Host Process: Architecture Readyは全Canonical IDのQuality Mappingと検
 
 | Source ID | Obligation Key | 導出元 | 検証目標 | 保持する固有条件 | 試験段階 | 外部境界の段階 | 対応Local Item |
 |---|---|---|---|---|---|---|---|
-| [UX-000001](../../../02_UX/Definitions/UX-000001/ux_definition.md) | \`ux-000001.qa-000001\` | UX Definition | [sample](../../Definitions/QA-000001/quality_definition.md) | 体験を保証する | ST／UAT | ST: System/E2E<br>UAT: User Acceptance | \`SAMPLE-ST-010\`、\`SAMPLE-UAT-011\` |
+| [UC-000001](../../../02_UX/Definitions/UC-000001/uc_definition.md) | \`uc-000001.qa-000001\` | UC Definition | [sample](../../Definitions/QA-000001/quality_definition.md) | 体験を保証する | ST／UAT | ST: System/E2E<br>UAT: User Acceptance | \`SAMPLE-ST-010\`、\`SAMPLE-UAT-011\` |
 | [IA-000001](../../../03_IA/Definitions/IA-000001/ia_definition.md) | \`ia-000001.qa-000001\` | IA Definition | [sample](../../Definitions/QA-000001/quality_definition.md) | 情報を保証する | IT／ST | IT: Direct Boundary<br>ST: System/E2E | \`SAMPLE-IT-001\`、\`SAMPLE-ST-010\` |
 | [UI-000001](../../../04_UI/Definitions/UI-000001/ui_definition.md) | \`ui-000001.qa-000001\` | UI Definition | [sample](../../Definitions/QA-000001/quality_definition.md) | UIを保証する | IT／ST | IT: Direct Boundary<br>ST: System/E2E | \`SAMPLE-IT-001\`、\`SAMPLE-ST-010\` |
 | [SPEC-000001](../../../05_SPEC/Definitions/SPEC-000001/spec_definition.md) | \`spec-000001.qa-000001\` | SPEC Definition | [sample](../../Definitions/QA-000001/quality_definition.md) | 振る舞いを保証する | UT／IT | UT: N/A<br>IT: Direct Boundary | \`SAMPLE-UT-012\`、\`SAMPLE-IT-001\` |
@@ -7886,7 +8179,7 @@ test("Host Process: Architecture Readyは全Canonical IDのQuality Mappingと検
     const summaryRows = summaryBlock
       .split(/\r?\n/u)
       .filter((line: string) =>
-        /^\|\s*\[(?:REQ|UX|IA|UI|SPEC|ARCH)-[0-9]{6}\]\(/u.test(line),
+        /^\|\s*\[(?:REQ|UC|UX|IA|UI|SPEC|ARCH)-[0-9]{6}\]\(/u.test(line),
       );
     const relationBlock =
       mappingValue.match(
@@ -7895,7 +8188,7 @@ test("Host Process: Architecture Readyは全Canonical IDのQuality Mappingと検
     const relationRows = relationBlock
       .split(/\r?\n/u)
       .filter((line: string) =>
-        /^\|\s*\[(?:REQ|UX|IA|UI|SPEC|ARCH)-[0-9]{6}\]\(/u.test(line),
+        /^\|\s*\[(?:REQ|UC|UX|IA|UI|SPEC|ARCH)-[0-9]{6}\]\(/u.test(line),
       );
     for (const prefix of ["REQ", "UX", "IA", "UI", "SPEC", "ARCH"]) {
       const phasePath = path.join(
@@ -8003,7 +8296,7 @@ Quality ID: \`QA-000001\`
 
 | Source ID | Obligation Key | 導出元 | 保持する固有条件 | 試験段階 | 対応Local Item |
 |---|---|---|---|---|---|
-| [UX-000001](../../../02_UX/Definitions/UX-000001/ux_definition.md) | \`ux-000001.qa-000001\` | UX Definition | 体験を保証する | ST／UAT | \`SAMPLE-ST-010\`、\`SAMPLE-UAT-011\` |
+| [UC-000001](../../../02_UX/Definitions/UC-000001/uc_definition.md) | \`uc-000001.qa-000001\` | UC Definition | 体験を保証する | ST／UAT | \`SAMPLE-ST-010\`、\`SAMPLE-UAT-011\` |
 | [IA-000001](../../../03_IA/Definitions/IA-000001/ia_definition.md) | \`ia-000001.qa-000001\` | IA Definition | 情報を保証する | IT／ST | \`SAMPLE-IT-001\`、\`SAMPLE-ST-010\` |
 | [UI-000001](../../../04_UI/Definitions/UI-000001/ui_definition.md) | \`ui-000001.qa-000001\` | UI Definition | UIを保証する | IT／ST | \`SAMPLE-IT-001\`、\`SAMPLE-ST-010\` |
 | [SPEC-000001](../../../05_SPEC/Definitions/SPEC-000001/spec_definition.md) | \`spec-000001.qa-000001\` | SPEC Definition | 振る舞いを保証する | UT／IT | \`SAMPLE-UT-012\`、\`SAMPLE-IT-001\` |
@@ -8704,7 +8997,7 @@ ${evaluatedChecklist(checklistItemsFromTemplate("template/07_Quality/Definitions
   );
 
   writeQualityMapping(
-    mapping.replace(/^\| \[UX-000001\].*\| UX Definition \|.*\r?\n/mu, ""),
+    mapping.replace(/^\| \[UC-000001\].*\| UC Definition \|.*\r?\n/mu, ""),
   );
   result = runChecker(root);
   assert.ok(
@@ -8718,7 +9011,7 @@ ${evaluatedChecklist(checklistItemsFromTemplate("template/07_Quality/Definitions
   writeQualityMapping(
     mapping.replace(
       "| 体験を保証する | ST／UAT | ST: System/E2E<br>UAT: User Acceptance | `SAMPLE-ST-010`、`SAMPLE-UAT-011` |",
-      "| 別表現の体験を保証する | ST／UAT | ST: System/E2E<br>UAT: User Acceptance | `SAMPLE-ST-010`、`SAMPLE-UAT-011` |\n| [UX-000001](../../../02_UX/Definitions/UX-000001/ux_definition.md) | `ux-000001.qa-000001` | UX Definition | [sample](../../Definitions/QA-000001/quality_definition.md) | 体験を保証する | ST／UAT | ST: System/E2E<br>UAT: User Acceptance | `SAMPLE-ST-010`、`SAMPLE-UAT-011` |",
+      "| 別表現の体験を保証する | ST／UAT | ST: System/E2E<br>UAT: User Acceptance | `SAMPLE-ST-010`、`SAMPLE-UAT-011` |\n| [UC-000001](../../../02_UX/Definitions/UC-000001/uc_definition.md) | `uc-000001.qa-000001` | UC Definition | [sample](../../Definitions/QA-000001/quality_definition.md) | 体験を保証する | ST／UAT | ST: System/E2E<br>UAT: User Acceptance | `SAMPLE-ST-010`、`SAMPLE-UAT-011` |",
     ),
   );
   result = runChecker(root);
@@ -8746,8 +9039,8 @@ ${evaluatedChecklist(checklistItemsFromTemplate("template/07_Quality/Definitions
 
   writeQualityMapping(
     mapping.replace(
-      "`ux-000001.qa-000001` | UX Definition |",
-      "`ux-000001.qa-000099` | UX Definition |",
+      "`uc-000001.qa-000001` | UC Definition |",
+      "`uc-000001.qa-000099` | UC Definition |",
     ),
   );
   result = runChecker(root);
@@ -8760,8 +9053,8 @@ ${evaluatedChecklist(checklistItemsFromTemplate("template/07_Quality/Definitions
 
   writeQualityMapping(
     mapping.replace(
-      "`ux-000001.qa-000001` | UX Definition |",
-      "`ux-000001.qa-000001` |  |",
+      "`uc-000001.qa-000001` | UC Definition |",
+      "`uc-000001.qa-000001` |  |",
     ),
   );
   result = runChecker(root);
@@ -8776,8 +9069,8 @@ ${evaluatedChecklist(checklistItemsFromTemplate("template/07_Quality/Definitions
   write(
     definitionPath,
     definition.replace(
-      "`ux-000001.qa-000001` | UX Definition |",
-      "`ux-000001.qa-000099` | UX Definition |",
+      "`uc-000001.qa-000001` | UC Definition |",
+      "`uc-000001.qa-000099` | UC Definition |",
     ),
   );
   result = runChecker(root);
@@ -9037,7 +9330,7 @@ Quality ID: \`QA-000002\`
 
 | Source ID | Obligation Key | 導出元 | 保持する固有条件 | 試験段階 | 対応Local Item |
 |---|---|---|---|---|---|
-| [UX-000001](../../../02_UX/Definitions/UX-000001/ux_definition.md) | \`ux-000001.qa-000002\` | UX Definition | 第二の体験条件を保証する | ST／UAT | \`SAMPLE-ST-002\`、\`SAMPLE-UAT-003\` |
+| [UC-000001](../../../02_UX/Definitions/UC-000001/uc_definition.md) | \`uc-000001.qa-000002\` | UC Definition | 第二の体験条件を保証する | ST／UAT | \`SAMPLE-ST-002\`、\`SAMPLE-UAT-003\` |
 
 ### Architecture詳細設計入力
 
@@ -9098,7 +9391,7 @@ ${evaluatedChecklist(checklistItemsFromTemplate("template/07_Quality/Definitions
     )
     .replace(
       "| [IA-000001](../../../03_IA/Definitions/IA-000001/ia_definition.md) | `ia-000001.qa-000001` | IA Definition | [sample](../../Definitions/QA-000001/quality_definition.md) | 情報を保証する | IT／ST | IT: Direct Boundary<br>ST: System/E2E | `SAMPLE-IT-001`、`SAMPLE-ST-010` |",
-      "| [UX-000001](../../../02_UX/Definitions/UX-000001/ux_definition.md) | `ux-000001.qa-000002` | UX Definition | [sample two](../../Definitions/QA-000002/quality_definition.md) | 第二の体験条件を保証する | ST／UAT | ST: System/E2E<br>UAT: User Acceptance | `SAMPLE-ST-002`、`SAMPLE-UAT-003` |\n| [IA-000001](../../../03_IA/Definitions/IA-000001/ia_definition.md) | `ia-000001.qa-000001` | IA Definition | [sample](../../Definitions/QA-000001/quality_definition.md) | 情報を保証する | IT／ST | IT: Direct Boundary<br>ST: System/E2E | `SAMPLE-IT-001`、`SAMPLE-ST-010` |",
+      "| [UC-000001](../../../02_UX/Definitions/UC-000001/uc_definition.md) | `uc-000001.qa-000002` | UC Definition | [sample two](../../Definitions/QA-000002/quality_definition.md) | 第二の体験条件を保証する | ST／UAT | ST: System/E2E<br>UAT: User Acceptance | `SAMPLE-ST-002`、`SAMPLE-UAT-003` |\n| [IA-000001](../../../03_IA/Definitions/IA-000001/ia_definition.md) | `ia-000001.qa-000001` | IA Definition | [sample](../../Definitions/QA-000001/quality_definition.md) | 情報を保証する | IT／ST | IT: Direct Boundary<br>ST: System/E2E | `SAMPLE-IT-001`、`SAMPLE-ST-010` |",
     )
     .replace(
       "| sample | Required | Required | Required | Required | N/A: 配置差なし |",
@@ -9174,7 +9467,7 @@ ${evaluatedChecklist(checklistItemsFromTemplate("template/07_Quality/Definitions
 
   writeQualityMapping(
     mapping
-      .replace(/^\| \[UX-000001\].*\r?\n/mu, "")
+      .replace(/^\| \[UC-000001\].*\r?\n/mu, "")
       .replace("## 4. 統合", "REQ-999999\n\n## 4. 統合"),
   );
   result = runChecker(root);
@@ -9186,7 +9479,7 @@ ${evaluatedChecklist(checklistItemsFromTemplate("template/07_Quality/Definitions
     `${result.stderr}\n${result.stdout}`,
   );
 
-  const firstMappingRow = mapping.match(/^\| \[UX-000001\].*$/mu)?.[0];
+  const firstMappingRow = mapping.match(/^\| \[UC-000001\].*$/mu)?.[0];
   assert.ok(firstMappingRow);
   writeQualityMapping(
     mapping.replace(firstMappingRow, `${firstMappingRow}\n${firstMappingRow}`),
@@ -12186,7 +12479,7 @@ test("Host Process: 安定コンテキストIDを含むファイル名を拒否�
  * @precondition Test Fileが構築するfixtureと入力を使用する。
  * @stimulus 安定コンテキストIDへ手動改訂番号を結合した表記を拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle "UX-000001@2"の表記に対し終了値1で、"stable-id-manual-revision"の診断が一件以上ある。
+ * @oracle "UC-000001@2"の表記に対し終了値1で、"stable-id-manual-revision"の診断が一件以上ある。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
@@ -12196,7 +12489,7 @@ test("Host Process: 安定コンテキストIDへ手動改訂番号を結合し�
   makeStructure(root);
   write(
     path.join(root, "02_UX", "01_User_Experience.md"),
-    "# UX\n\n| 利用者成果 |\n|---|\n| UX-000001@2 |\n",
+    "# UX\n\n| 利用者成果 |\n|---|\n| UC-000001@2 |\n",
   );
   const result = runChecker(root);
   assert.equal(result.status, 1);
