@@ -43,7 +43,8 @@ import {
   parseUiVisualBaseline,
   parseUxAnalysis,
   parseUxDefinition,
-  parseUxExperienceMap,
+  parseUxJourneyDefinition,
+  parseUxJourneyMap,
   parseUxIndex,
   parseUxPersonas,
   parseUxQualityExpectations,
@@ -52,8 +53,8 @@ import {
 import { captureQualityDocument } from "../../../src/quality/parse.ts";
 
 /**
- * 同じ受付の独立性を全工程の47種類で観測する。
- * @responsibility 七工程Ownerの全47種類を試験の比較対象へ組み立てる。
+ * 同じ受付の独立性を全工程の48種類で観測する。
+ * @responsibility 七工程Ownerの全48種類を試験の比較対象へ組み立てる。
  * @trace RCM-UT-001
  * @precondition 不完全な合成文書を受付へ渡す。
  * @stimulus 毎回の受付から期待項目を観測する。
@@ -68,7 +69,7 @@ function captureChecklistFixture() {
     content: "## Checklist\n- [ ] 不完全な試験項目",
   };
   return {
-    uiAnalysisUxChecklistItemTexts: parseUiAnalysis(source, "UX-XXXXXX", {
+    uiAnalysisUxChecklistItemTexts: parseUiAnalysis(source, "UC-XXXXXX", {
       mode: "template",
     }).result.checklistContract.expectedItems,
     uiAnalysisIaChecklistItemTexts: parseUiAnalysis(source, "IA-XXXXXX", {
@@ -94,7 +95,7 @@ function captureChecklistFixture() {
     uiSpecHandoffChecklistItemTexts: parseUiHandoff(source, {
       mode: "template",
     }).result.checklistContract.expectedItems,
-    specAnalysisUxChecklistItemTexts: parseSpecAnalysis(source, "UX-XXXXXX", {
+    specAnalysisUxChecklistItemTexts: parseSpecAnalysis(source, "UC-XXXXXX", {
       mode: "template",
     }).result.checklistContract.expectedItems,
     specAnalysisIaChecklistItemTexts: parseSpecAnalysis(source, "IA-XXXXXX", {
@@ -161,7 +162,12 @@ function captureChecklistFixture() {
       .checklistContract.expectedItems,
     uxPersonasChecklistItemTexts: parseUxPersonas(source, { mode: "template" })
       .result.checklistContract.expectedItems,
-    uxExperienceMapChecklistItemTexts: parseUxExperienceMap(source, {
+    uxJourneyDefinitionChecklistItemTexts: parseUxJourneyDefinition(
+      source,
+      "UX-XXXXXX",
+      { mode: "template" },
+    ).result.checklistContract.expectedItems,
+    uxJourneyMapChecklistItemTexts: parseUxJourneyMap(source, {
       mode: "template",
     }).result.checklistContract.expectedItems,
     uxServiceBlueprintChecklistItemTexts: parseUxServiceBlueprint(source, {
@@ -174,7 +180,7 @@ function captureChecklistFixture() {
     uxAnalysisChecklistItemTexts: parseUxAnalysis(source, "REQ-XXXXXX", {
       mode: "template",
     }).result.checklistContract.expectedItems,
-    uxDefinitionChecklistItemTexts: parseUxDefinition(source, "UX-XXXXXX", {
+    uxDefinitionChecklistItemTexts: parseUxDefinition(source, "UC-XXXXXX", {
       mode: "template",
     }).result.checklistContract.expectedItems,
     iaIndexChecklistItemTexts: parseIaIndex(source, { mode: "template" }).result
@@ -189,7 +195,7 @@ function captureChecklistFixture() {
     iaStateVisibilityChecklistItemTexts: parseIaStateVisibility(source, {
       mode: "template",
     }).result.checklistContract.expectedItems,
-    iaAnalysisChecklistItemTexts: parseIaAnalysis(source, "UX-XXXXXX", {
+    iaAnalysisChecklistItemTexts: parseIaAnalysis(source, "UC-XXXXXX", {
       mode: "template",
     }).result.checklistContract.expectedItems,
     iaDefinitionChecklistItemTexts: parseIaDefinition(source, "IA-XXXXXX", {
@@ -246,7 +252,7 @@ function captureChecklistFixture() {
 /**
  * 工程別期待項目の所有と呼出し独立性を検証する。
  *
- * @responsibility 全47種類の非空項目・派生列・共有配列不存在を確認する。
+ * @responsibility 全48種類の非空項目・派生列・共有配列不存在を確認する。
  * @trace RCM-UT-001
  * @precondition 同じ固定モデルを独立して二回構築する。
  * @stimulus 一回目だけの項目配列を変更する。
@@ -255,11 +261,11 @@ function captureChecklistFixture() {
  * @cleanup N/A: 局所配列だけを扱う。
  * @boundary RCM-UT-001=N/A: 文字列配列の局所計算。
  */
-test("工程Checklistは全47種類と呼出し間の独立性を維持する", () => {
+test("工程Checklistは全48種類と呼出し間の独立性を維持する", () => {
   const first = captureChecklistFixture();
   const second = captureChecklistFixture();
   assert.deepEqual(first, second);
-  assert.equal(Object.keys(first).length, 47);
+  assert.equal(Object.keys(first).length, 48);
   for (const [key, items] of Object.entries(first)) {
     assert.ok(items.length > 0, key);
     assert.ok(

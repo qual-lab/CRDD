@@ -1,12 +1,14 @@
 # IA-000023のSPEC分析
 
+> [再編前のIA番号](../../../99_Roadmap/Changes/CHG-000083/ia-cutover.md)を使った旧引き渡し範囲。現行IAの同番号には対応しない。新しい定義での再分析・検証は未実施。
+
 成果物種別: SPEC分析（IA観点）
 分析単位: `IA-000023`
 状態: 分析済み
 
 ## 1. 正式入力
 
-- IA定義: [IA-000023 標準Project Contextの情報定義](../../../03_IA/Definitions/IA-000023/ia_definition.md)
+- IA定義: [IA-000023 標準Project Contextの情報定義](../../../03_IA/History/IA-000023/ia_definition.md)
 
 UX、UIまたはREQを直接読んで不足を補完しない。
 
@@ -14,8 +16,8 @@ UX、UIまたはREQを直接読んで不足を補完しない。
 
 | 入力UX | 利用者／場面 | 保持する対象 | 区別する状態 | 根拠・判断への導線 |
 |---|---|---|---|---|
-| UX-000044 | プロジェクト運営者／PM／プロジェクト状況を確認する時 | Project Context Projection、現在事実、共有分析、期限状態 | current／conflicting／incomplete／unknown、set／not_set | 五つの観点からOwner Relation、判断、次の一手へ辿る |
-| UX-000054 | 開発者／Consumerを変えて同じ情報を読む時 | Project Context Projection | 利用可能／制限／不明 | 各Consumerから同じProject Contextへ辿る |
+| UC-000030 | プロジェクト運営者／PM／プロジェクト状況を確認する時 | Project Context Projection、現在事実、共有分析、期限状態 | current／conflicting／incomplete／unknown、set／not_set | 五つの観点からOwner Relation、判断、次の一手へ辿る |
+| UC-000028 | 開発者／Consumerを変えて同じ情報を読む時 | Project Context Projection | 利用可能／制限／不明 | 各Consumerから同じProject Contextへ辿る |
 
 ## 3. 対象・識別・関係
 

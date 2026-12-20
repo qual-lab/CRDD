@@ -11,11 +11,11 @@
 ## 1. 共通の正式入力
 
 ```text
-UX定義 ─→ UX観点のUI分析 ─┐
+UC定義 ─→ UX観点のUI分析 ─┐
                            ├─→ UI定義
 IA定義 ─→ IA観点のUI分析 ─┘
 
-UX定義 ─→ UX観点のSPEC分析 ─┐
+UC定義 ─→ UX観点のSPEC分析 ─┐
                              ├─→ SPEC定義
 IA定義 ─→ IA観点のSPEC分析 ─┘
 

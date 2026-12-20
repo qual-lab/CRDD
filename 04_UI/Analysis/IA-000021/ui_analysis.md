@@ -1,12 +1,14 @@
 # IA-000021のUI分析
 
+> [再編前のIA番号](../../../99_Roadmap/Changes/CHG-000083/ia-cutover.md)を使った旧引き渡し範囲。現行IAの同番号には対応しない。新しい定義での再分析・検証は未実施。
+
 成果物種別: UI分析（IA観点）
 分析単位: `IA-000021`
 状態: 分析済み
 
 ## 1. 正式入力
 
-- IA定義: [IA-000021 過去の判断と現在有効な意図](../../../03_IA/Definitions/IA-000021/ia_definition.md)
+- IA定義: [IA-000021 過去の判断と現在有効な意図](../../../03_IA/History/IA-000021/ia_definition.md)
 
 UXやREQを直接読んで不足を補完しない。この分析はIA定義から情報設計観点だけを導き、利用者成果と操作体験はUX観点の分析に委ねる。
 
@@ -28,7 +30,7 @@ UIでは「推論の背景（Reasoning Context）、過去値（Historical Value
 
 | 利用場面 | 最初に見分ける対象 | 区別する状態 | 次の導線 |
 |---|---|---|---|
-| `UX-000038`／CRDD作成者・保守者／過去判断を再利用または更新する時 | 推論の背景（Reasoning Context）、過去値（Historical Value）、現在有効な意図（Current Intent）、選択理由（Selection Reason）、改訂版（Revision） | 現在有効（current）／履歴（historical）／置換済み（superseded）／不明（unknown） | 現在の仕事→選択した情報→根拠→過去値比較 |
+| `UC-000025`／CRDD作成者・保守者／過去判断を再利用または更新する時 | 推論の背景（Reasoning Context）、過去値（Historical Value）、現在有効な意図（Current Intent）、選択理由（Selection Reason）、改訂版（Revision） | 現在有効（current）／履歴（historical）／置換済み（superseded）／不明（unknown） | 現在の仕事→選択した情報→根拠→過去値比較 |
 
 ```text
 過去の判断と現在有効な意図
@@ -48,7 +50,7 @@ UIでは「推論の背景（Reasoning Context）、過去値（Historical Value
 
 IA定義が要求する状態区分:
 
-- `UX-000038`: 現在有効（current）／履歴（historical）／置換済み（superseded）／不明（unknown）
+- `UC-000025`: 現在有効（current）／履歴（historical）／置換済み（superseded）／不明（unknown）
 
 IA定義が要求する導線と責任:
 
@@ -72,11 +74,11 @@ UX観点の分析が求める利用者成果、重要場面、操作およびFee
 
 ### IA-000021から継承する確認事項
 
-正式入力: [IA-000021](../../../03_IA/Definitions/IA-000021/ia_definition.md)
+正式入力: [IA-000021](../../../03_IA/History/IA-000021/ia_definition.md)
 
 | 入力UX | UXから継承する確認事項 | 判断者 | 現在判定 | 未確認時の影響 |
 |---|---|---|---|---|
-| UX-000038 | REQ-000001: CRDD作成者・保守者が「当時の仮説と現在有効な意図を区別する」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | CRDD作成者・保守者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
+| UC-000025 | REQ-000001: CRDD作成者・保守者が「当時の仮説と現在有効な意図を区別する」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | CRDD作成者・保守者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUC定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
 
 IA固有の追加人間判断はない。これは入力UXの未確認事項が解消済みという意味ではない。正式入力にないObject、情報境界、所有責任または状態を追加する必要が生じた場合は人間の決定権限者へ戻す。UI／SPEC分析またはQuality Analysis / IAで対象・同一性・関係・状態・可視性・時間的な意味の不足または競合が判明した場合はIAを再開する。
 

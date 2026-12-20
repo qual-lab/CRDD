@@ -67,7 +67,7 @@ function createHandoffTable(items: readonly string[]): string {
  * @cleanup N/A: 不変の入力だけを使う。
  * @boundary RCM-UT-002=N/A: Process内の純粋な検査。
  */
-test("UX成果物の四引渡し先は順序と三段階Section境界を保つ", () => {
+test("UC成果物の四引渡し先は順序と三段階Section境界を保つ", () => {
   const heading = "### 引渡し";
   const rows = [
     "IA（直後工程への正式な引き渡し）",

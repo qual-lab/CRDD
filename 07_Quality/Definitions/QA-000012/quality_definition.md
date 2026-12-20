@@ -1,5 +1,7 @@
 # QA-000012 実行記録の公開と再利用の検証定義
 
+> [再編前のIA番号](../../../99_Roadmap/Changes/CHG-000083/ia-cutover.md)を使った旧引き渡し範囲。現行IAの同番号には対応しない。新しい定義での再分析・検証は未実施。
+
 最終更新日: 2026-12-15
 
 ## 試行の終端と活動記録の分離
@@ -44,8 +46,8 @@ Quality ID: `QA-000012`
 | Source ID | Obligation Key | 導出元 | 保持する固有条件 | 試験段階 | 対応Local Item |
 |---|---|---|---|---|
 | [REQ-000050](../../../01_Discovery/Definitions/REQ-000050/requirement.md) | `req-000050.qa-000012` | Requirement Definition（成立条件・失敗・検証意図） | タスクの識別情報、実行者、時刻、結果、利用量等の観測事実を相関できる。別実行基盤またはTypeScriptアプリから同じ契約で記録・読取りできる。観測値、推定、改善候補、人間の採用判断を別状態として保つ。複数作成側、再試行、部分記録、並行書込み、途中失敗を与え、事実の同一性、欠測、保存後の比較可能性を観測する。生出力、秘密情報または不要な個人情報を一律収集しない | IT／UAT | `ERP-IT-001`、`ERP-IT-002`、`ERP-IT-003`、`ERP-IT-005`、`ERP-UAT-007`、`ERP-IT-007` |
-| [UX-000043](../../../02_UX/Definitions/UX-000043/ux_definition.md) | `ux-000043.qa-000012` | UX Definition（利用者成果・重要場面・重要な失敗） | 作成側が同じ実行、情報源、観測時点、観測状態および記録試行を対応付けて一度だけ依頼する。複数作成側、再送、並行書込みまたは途中失敗でも誤統合せず、結果不明では同じ実行と試行を再観測する。生出力、秘密情報または不要な個人情報を無条件に含めない | IT／ST／UAT | `ERP-IT-001`、`ERP-IT-002`、`ERP-IT-003`、`ERP-ST-004`、`ERP-IT-005`、`ERP-UAT-007`、`ERP-IT-008` |
-| [IA-000022](../../../03_IA/Definitions/IA-000022/ia_definition.md) | `ia-000022.qa-000012` | IA Definition（情報・関係・状態・見つけ方） | 実行、情報源、観測、記録試行、公開結果を別対象として結び、prepared／publishing／recorded／not_recorded／unknownを区別する。unknownでは同じExecution IDとAttempt IDを保持して再観測し、許可外内容を診断へ複製しない | IT／ST | `ERP-IT-001`、`ERP-IT-002`、`ERP-IT-003`、`ERP-ST-004`、`ERP-IT-005`、`ERP-IT-006` |
+| [UC-000062](../../../02_UX/Definitions/UC-000062/uc_definition.md) | `uc-000062.qa-000012` | UC Definition（利用者成果・重要場面・重要な失敗） | 作成側が同じ実行、情報源、観測時点、観測状態および記録試行を対応付けて一度だけ依頼する。複数作成側、再送、並行書込みまたは途中失敗でも誤統合せず、結果不明では同じ実行と試行を再観測する。生出力、秘密情報または不要な個人情報を無条件に含めない | IT／ST／UAT | `ERP-IT-001`、`ERP-IT-002`、`ERP-IT-003`、`ERP-ST-004`、`ERP-IT-005`、`ERP-UAT-007`、`ERP-IT-008` |
+| [IA-000022](../../../03_IA/History/IA-000022/ia_definition.md) | `ia-000022.qa-000012` | IA Definition（情報・関係・状態・見つけ方） | 実行、情報源、観測、記録試行、公開結果を別対象として結び、prepared／publishing／recorded／not_recorded／unknownを区別する。unknownでは同じExecution IDとAttempt IDを保持して再観測し、許可外内容を診断へ複製しない | IT／ST | `ERP-IT-001`、`ERP-IT-002`、`ERP-IT-003`、`ERP-ST-004`、`ERP-IT-005`、`ERP-IT-006` |
 | [UI-000020](../../../04_UI/Definitions/UI-000020/ui_definition.md) | `ui-000020.qa-000012` | UI Definition（認識・操作・Feedback・失敗表示） | 記録対象と許可範囲を確認して一度依頼し、recorded／not_recorded／unknownを同じExecution IDとAttempt IDへ結び付ける。unknownでは再発行せず再観測へ進み、秘密情報・生出力・不要な個人情報をFeedbackへ複製しない | IT／ST／UAT | `ERP-IT-001`、`ERP-IT-002`、`ERP-IT-003`、`ERP-ST-004`、`ERP-IT-005`、`ERP-UAT-007`、`ERP-IT-008` |
 | [SPEC-000030](../../../05_SPEC/Definitions/SPEC-000030/spec_definition.md) | `spec-000030.qa-000012` | SPEC Definition（正常・境界・失敗・観測不能・副作用） | 正常: 異なる作成側から同じ契約で記録し、取得側が意味を変えず比較できる。境界: 同一再送、複数作成側、並行書込み、部分記録を別Executionや完成記録へ誤統合しない。失敗: 途中失敗または衝突で中間物を完成記録として公開せず、別記録を上書きしない。観測不能: 保存Effect不明をnot_recordedへ丸めず、同じIdentityで再観測可能にする。副作用: 許可された実行記録領域への不変な記録だけで、Task、Provider、評価または他Sourceを変更しない。生Provider出力、秘密情報または不要な個人情報を一律に記録しない | IT／ST | `ERP-IT-001`、`ERP-IT-002`、`ERP-IT-003`、`ERP-ST-004`、`ERP-IT-005` |
 | [ARCH-000018](../../../06_Architecture/Definitions/ARCH-000018/architecture_definition.md) | `arch-000018.qa-000012` | Architecture Definition（責務・境界・状態・故障） | 異なる実行基盤またはTypeScriptアプリから受け取った観測事実をCanonical契約で検査し、並行書込みと途中失敗を安全に扱って不変に公開する。所有する責務: Canonical Event検査、同一性、並行公開、衝突再読取り、Effect不明時の回復参照。所有しない責務: Provider実行、Task状態更新、評価採用、読取りProjection、保存内容からの品質断定。SchemaまたはIdentity不一致と許可外情報はEffect前に拒否する。並行Writerは完成記録を上書きせず、途中失敗では一時物を公開しない。Effect不明では自動再発行せず、同じExecution IdentityとAttemptで再観測する。完了時はWriter handle、lock、一時物が残らない | UT／IT／ST | `ERP-IT-001`、`ERP-IT-002`、`ERP-IT-003`、`ERP-ST-004`、`ERP-IT-005`、`ERP-UT-006`、`ERP-IT-006`、`ERP-IT-008` |

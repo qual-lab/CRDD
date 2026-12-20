@@ -1,5 +1,7 @@
 # UI／SPEC対応
 
+> [再編前のIA番号](../99_Roadmap/Changes/CHG-000083/ia-cutover.md)を使った旧引き渡し範囲。現行IAの同番号には対応しない。新しい定義での再分析・検証は未実施。
+
 最終更新日: 2026-12-15
 
 状態: UX改番後の対象と指紋を識別した。現行29組の意味の再レビューと工程Exitは未判定。下記の引用・限定レビューはそれぞれの固定版の記録である。
@@ -9,7 +11,7 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 この文書はUI契約ReadyとSPEC Readyの後に行う対応レビューの正本である。UI工程全体のExitとは別に判定する。UI契約またはSPEC契約をここで再定義せず、同じUX／IA Contextから導いたPresentation ContractとBehavior Contractの対応だけを確認する。
 
 ```text
-          UX定義 + IA定義
+          UC定義 + IA定義
               /       \
              ▼         ▼
       UI契約Ready   SPEC Ready
@@ -28,7 +30,8 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 
 | 項目 | 対象 |
 |---|---|
-| 対象改訂版 | UI／SPEC Definition集合 SHA-256: 67a00e69bbdb34babd7abdcda91f2711975572bf0a6aff2eac2df8ff3d7c6a63。改番後の照合対象を識別する値。現行の意味のレビュー結果は未判定。 |
+| 対象改訂版 | UI／SPEC Definition集合 SHA-256: b9fb0510cd1e5628c9b7c4eccf01c1b22f50bab2ac75176f0a88b062992c7667。旧IAの参照を履歴に固定した後の照合対象。現行の意味のレビュー結果は未判定。 |
+| UC切替前の比較対象（履歴） | `67a00e69bbdb34babd7abdcda91f2711975572bf0a6aff2eac2df8ff3d7c6a63`。旧版の判断を新版に継承しない。 |
 | 改番直前の対象指紋（履歴） | `4f9314a9a8aee21568eaee453f2307dfacf7e42cda3b43227ea29af2f84e14ed`。Discoveryの参照更新を反映した対象識別値。 |
 | 改番前の29組レビューの元指紋（履歴） | `5112b73b9a1d2c84f2c5f2878807ff38efd351ad8cb481aa3a905860cd095794`。[固定記録 §1–3](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/05_SPEC/06_UI_SPEC_Correspondence.md#1-レビュー対象)で旧番号・引用・結果を確認する。UI-000016／SPEC-000021の依頼許可・送信範囲、UI-000006／SPEC-000031の共有Git送信、UI-000004／SPEC-000002の成果受入の差分照合はそれぞれ当時の対象に限る。 |
 | MCP管理一覧撤去の差分確認の基準版 | UI／SPEC Definition集合 SHA-256: `43d8e1ee0dca695e1a454bfaa7420ed6c37d9cec588ca12336a5afd0bc3355ae` |
@@ -47,35 +50,35 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 
 | UI | SPEC | Shared UX／IA Context | Coverage分類 | 確認した観点 | 結果 | Gap Owner／人間判断 | Evidence |
 |---|---|---|---|---|---|---|---|
-| [UI-000001](../04_UI/Definitions/UI-000001/ui_definition.md) | [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | UX-000026／IA-000001 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000001spec-000001) |
-| [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md) | UX-000001／IA-000002 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000002spec-000002) |
-| [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md) | [SPEC-000003](Definitions/SPEC-000003/spec_definition.md) | UX-000039／IA-000002／IA-000003 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000002spec-000003) |
-| [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md) | [SPEC-000028](Definitions/SPEC-000028/spec_definition.md) | UX-000039／IA-000003 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000002spec-000028) |
-| [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md) | [SPEC-000029](Definitions/SPEC-000029/spec_definition.md) | UX-000039／IA-000002 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000002spec-000029) |
-| [UI-000003](../04_UI/Definitions/UI-000003/ui_definition.md) | [SPEC-000004](Definitions/SPEC-000004/spec_definition.md) | UX-000036／UX-000033／IA-000003／IA-000012 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000003spec-000004) |
-| [UI-000003](../04_UI/Definitions/UI-000003/ui_definition.md) | [SPEC-000005](Definitions/SPEC-000005/spec_definition.md) | UX-000033／IA-000003／IA-000012 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000003spec-000005) |
-| [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md) | UX-000037／IA-000002 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000004spec-000002) |
-| [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md) | [SPEC-000006](Definitions/SPEC-000006/spec_definition.md) | UX-000037／UX-000044／UX-000056／IA-000002／IA-000006／IA-000023 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000004spec-000006) |
-| [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md) | [SPEC-000007](Definitions/SPEC-000007/spec_definition.md) | UX-000050／IA-000006 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000004spec-000007) |
-| [UI-000005](../04_UI/Definitions/UI-000005/ui_definition.md) | [SPEC-000008](Definitions/SPEC-000008/spec_definition.md) | UX-000042／IA-000004 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000005spec-000008) |
-| [UI-000005](../04_UI/Definitions/UI-000005/ui_definition.md) | [SPEC-000009](Definitions/SPEC-000009/spec_definition.md) | UX-000055／IA-000020 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000005spec-000009) |
-| [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md) | [SPEC-000010](Definitions/SPEC-000010/spec_definition.md) | UX-000047／UX-000046／UX-000056／IA-000006／IA-000007 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000006spec-000010) |
-| [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md) | [SPEC-000031](Definitions/SPEC-000031/spec_definition.md) | UX-000056／IA-000007 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000006spec-000031) |
-| [UI-000007](../04_UI/Definitions/UI-000007/ui_definition.md) | [SPEC-000011](Definitions/SPEC-000011/spec_definition.md) | UX-000054／IA-000008／IA-000023 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000007spec-000011) |
-| [UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md) | [SPEC-000012](Definitions/SPEC-000012/spec_definition.md) | UX-000058／UX-000059／IA-000009 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | 限定承認の現行入力と旧鍵の結果を混ぜず、UI／SPECの所有工程で再照合する | [組別Evidence](#ui-000008spec-000012) |
-| [UI-000009](../04_UI/Definitions/UI-000009/ui_definition.md) | [SPEC-000013](Definitions/SPEC-000013/spec_definition.md) | UX-000048／UX-000049／IA-000010 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000009spec-000013) |
-| [UI-000010](../04_UI/Definitions/UI-000010/ui_definition.md) | [SPEC-000014](Definitions/SPEC-000014/spec_definition.md) | UX-000053／IA-000011 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000010spec-000014) |
-| [UI-000010](../04_UI/Definitions/UI-000010/ui_definition.md) | [SPEC-000015](Definitions/SPEC-000015/spec_definition.md) | UX-000051／IA-000013 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000010spec-000015) |
-| [UI-000011](../04_UI/Definitions/UI-000011/ui_definition.md) | [SPEC-000005](Definitions/SPEC-000005/spec_definition.md) | UX-000045／UX-000033／IA-000012／IA-000003 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000011spec-000005) |
-| [UI-000011](../04_UI/Definitions/UI-000011/ui_definition.md) | [SPEC-000016](Definitions/SPEC-000016/spec_definition.md) | UX-000045／UX-000033／IA-000012／IA-000003 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000011spec-000016) |
-| [UI-000012](../04_UI/Definitions/UI-000012/ui_definition.md) | [SPEC-000017](Definitions/SPEC-000017/spec_definition.md) | UX-000052／UX-000040／IA-000014／IA-000003 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000012spec-000017) |
-| [UI-000015](../04_UI/Definitions/UI-000015/ui_definition.md) | [SPEC-000020](Definitions/SPEC-000020/spec_definition.md) | UX-000023／UX-000041／UX-000009／IA-000016 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000015spec-000020) |
-| [UI-000016](../04_UI/Definitions/UI-000016/ui_definition.md) | [SPEC-000021](Definitions/SPEC-000021/spec_definition.md) | UX-000030／IA-000014／IA-000017 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000016spec-000021) |
-| [UI-000016](../04_UI/Definitions/UI-000016/ui_definition.md) | [SPEC-000026](Definitions/SPEC-000026/spec_definition.md) | UX-000031／IA-000014／IA-000017 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000016spec-000026) |
-| [UI-000016](../04_UI/Definitions/UI-000016/ui_definition.md) | [SPEC-000027](Definitions/SPEC-000027/spec_definition.md) | UX-000031／IA-000014／IA-000017 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000016spec-000027) |
-| [UI-000017](../04_UI/Definitions/UI-000017/ui_definition.md) | [SPEC-000022](Definitions/SPEC-000022/spec_definition.md) | UX-000038／IA-000021 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000017spec-000022) |
-| [UI-000018](../04_UI/Definitions/UI-000018/ui_definition.md) | [SPEC-000023](Definitions/SPEC-000023/spec_definition.md) | UX-000020／UX-000007／IA-000018 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000018spec-000023) |
-| [UI-000020](../04_UI/Definitions/UI-000020/ui_definition.md) | [SPEC-000030](Definitions/SPEC-000030/spec_definition.md) | UX-000043／IA-000022 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000020spec-000030) |
+| [UI-000001](../04_UI/Definitions/UI-000001/ui_definition.md) | [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | UC-000020／IA-000001 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000001spec-000001) |
+| [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md) | UC-000040／IA-000002 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000002spec-000002) |
+| [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md) | [SPEC-000003](Definitions/SPEC-000003/spec_definition.md) | UC-000046／IA-000002／IA-000003 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000002spec-000003) |
+| [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md) | [SPEC-000028](Definitions/SPEC-000028/spec_definition.md) | UC-000046／IA-000003 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000002spec-000028) |
+| [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md) | [SPEC-000029](Definitions/SPEC-000029/spec_definition.md) | UC-000046／IA-000002 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000002spec-000029) |
+| [UI-000003](../04_UI/Definitions/UI-000003/ui_definition.md) | [SPEC-000004](Definitions/SPEC-000004/spec_definition.md) | UC-000048／UC-000060／IA-000003／IA-000012 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000003spec-000004) |
+| [UI-000003](../04_UI/Definitions/UI-000003/ui_definition.md) | [SPEC-000005](Definitions/SPEC-000005/spec_definition.md) | UC-000060／IA-000003／IA-000012 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000003spec-000005) |
+| [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md) | UC-000043／IA-000002 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000004spec-000002) |
+| [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md) | [SPEC-000006](Definitions/SPEC-000006/spec_definition.md) | UC-000043／UC-000030／UC-000027／IA-000002／IA-000006／IA-000023 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000004spec-000006) |
+| [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md) | [SPEC-000007](Definitions/SPEC-000007/spec_definition.md) | UC-000039／IA-000006 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000004spec-000007) |
+| [UI-000005](../04_UI/Definitions/UI-000005/ui_definition.md) | [SPEC-000008](Definitions/SPEC-000008/spec_definition.md) | UC-000063／IA-000004 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000005spec-000008) |
+| [UI-000005](../04_UI/Definitions/UI-000005/ui_definition.md) | [SPEC-000009](Definitions/SPEC-000009/spec_definition.md) | UC-000059／IA-000020 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000005spec-000009) |
+| [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md) | [SPEC-000010](Definitions/SPEC-000010/spec_definition.md) | UC-000026／UC-000031／UC-000027／IA-000006／IA-000007 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000006spec-000010) |
+| [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md) | [SPEC-000031](Definitions/SPEC-000031/spec_definition.md) | UC-000027／IA-000007 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000006spec-000031) |
+| [UI-000007](../04_UI/Definitions/UI-000007/ui_definition.md) | [SPEC-000011](Definitions/SPEC-000011/spec_definition.md) | UC-000028／IA-000008／IA-000023 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000007spec-000011) |
+| [UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md) | [SPEC-000012](Definitions/SPEC-000012/spec_definition.md) | UC-000050／UC-000051／IA-000009 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | 限定承認の現行入力と旧鍵の結果を混ぜず、UI／SPECの所有工程で再照合する | [組別Evidence](#ui-000008spec-000012) |
+| [UI-000009](../04_UI/Definitions/UI-000009/ui_definition.md) | [SPEC-000013](Definitions/SPEC-000013/spec_definition.md) | UC-000034／UC-000035／IA-000010 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000009spec-000013) |
+| [UI-000010](../04_UI/Definitions/UI-000010/ui_definition.md) | [SPEC-000014](Definitions/SPEC-000014/spec_definition.md) | UC-000055／IA-000011 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000010spec-000014) |
+| [UI-000010](../04_UI/Definitions/UI-000010/ui_definition.md) | [SPEC-000015](Definitions/SPEC-000015/spec_definition.md) | UC-000057／IA-000013 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000010spec-000015) |
+| [UI-000011](../04_UI/Definitions/UI-000011/ui_definition.md) | [SPEC-000005](Definitions/SPEC-000005/spec_definition.md) | UC-000061／UC-000060／IA-000012／IA-000003 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000011spec-000005) |
+| [UI-000011](../04_UI/Definitions/UI-000011/ui_definition.md) | [SPEC-000016](Definitions/SPEC-000016/spec_definition.md) | UC-000061／UC-000060／IA-000012／IA-000003 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000011spec-000016) |
+| [UI-000012](../04_UI/Definitions/UI-000012/ui_definition.md) | [SPEC-000017](Definitions/SPEC-000017/spec_definition.md) | UC-000044／UC-000049／IA-000014／IA-000003 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000012spec-000017) |
+| [UI-000015](../04_UI/Definitions/UI-000015/ui_definition.md) | [SPEC-000020](Definitions/SPEC-000020/spec_definition.md) | UC-000017／UC-000021／UC-000023／IA-000016 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000015spec-000020) |
+| [UI-000016](../04_UI/Definitions/UI-000016/ui_definition.md) | [SPEC-000021](Definitions/SPEC-000021/spec_definition.md) | UC-000067／IA-000014／IA-000017 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000016spec-000021) |
+| [UI-000016](../04_UI/Definitions/UI-000016/ui_definition.md) | [SPEC-000026](Definitions/SPEC-000026/spec_definition.md) | UC-000068／IA-000014／IA-000017 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000016spec-000026) |
+| [UI-000016](../04_UI/Definitions/UI-000016/ui_definition.md) | [SPEC-000027](Definitions/SPEC-000027/spec_definition.md) | UC-000068／IA-000014／IA-000017 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000016spec-000027) |
+| [UI-000017](../04_UI/Definitions/UI-000017/ui_definition.md) | [SPEC-000022](Definitions/SPEC-000022/spec_definition.md) | UC-000025／IA-000021 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000017spec-000022) |
+| [UI-000018](../04_UI/Definitions/UI-000018/ui_definition.md) | [SPEC-000023](Definitions/SPEC-000023/spec_definition.md) | UC-000003／UC-000018／IA-000018 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000018spec-000023) |
+| [UI-000020](../04_UI/Definitions/UI-000020/ui_definition.md) | [SPEC-000030](Definitions/SPEC-000030/spec_definition.md) | UC-000062／IA-000022 | Shared | 旧版の8観点は履歴参照。現行は未再確認 | Gap | UI／SPECの所有工程で現行対象を再照合する | [組別Evidence](#ui-000020spec-000030) |
 
 ## 3. 組別Evidence
 
@@ -83,7 +86,7 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 
 ### UI-000001／SPEC-000001
 
-共有Context: UX-000026、IA-000001
+共有Context: UC-000020、IA-000001
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -94,11 +97,11 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 | Recovery | [UI-000001](../04_UI/Definitions/UI-000001/ui_definition.md#状態と表示差) | [SPEC-000001](Definitions/SPEC-000001/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000001）「対象→指摘→場所→所有成果物」／SPEC事実（SPEC-000001）「本SPEC固有の回復経路は設けず、失敗理由と安全な戻り先を返す。」／対応: SPECが返す失敗理由と安全な戻り先を、UIの対象→指摘→場所→所有成果物の導線へ接続する。本SPEC固有の回復経路は追加しない。 |
 | Authority | [UI-000001](../04_UI/Definitions/UI-000001/ui_definition.md#制約) | [SPEC-000001](Definitions/SPEC-000001/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000001）「意味レビュー前に機械判定できる不備を落とす。UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。」／SPEC事実（SPEC-000001）「検査の実行者。指摘の意味判断や修正採用のAuthorityは発行しない」／対応: UIは検査実行だけを要求でき、指摘の採否や意味上の合否は人間のレビュー権限へ残す。 |
 | Visibility | [UI-000001](../04_UI/Definitions/UI-000001/ui_definition.md#表示面と情報の優先順位) | [SPEC-000001](Definitions/SPEC-000001/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000001）「検査対象: 確認する成果物または範囲／検査条件: 適用した機械規則／指摘: 条件に反した観測／修正責任: 正すべき正本」／SPEC事実（SPEC-000001）「正常: 同一入力では同じ検査結果を返し、機械的不備と人間の意味判断を混同しない／境界: 検査対象内／対象外、検査可能／検査不能を分け、対象外を変更しない／観測不能: 不明を正常・不存在・完了へ丸めず、実際の副作用「Repository内容を変更しない読取り検査」と矛盾する結果を返さない」／対応: UIの検査対象・検査条件・指摘・修正責任は、SPECの対象内外、検査可否、同一入力の検査結果を確認するために示す。人間の意味判断は機械検査結果へ含めない。 |
-| Constraint | [UI-000001](../04_UI/Definitions/UI-000001/ui_definition.md#制約) | [SPEC-000001](Definitions/SPEC-000001/spec_definition.md#制約) | 一致 | UI事実（UI-000001）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUX成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000001）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: 画面都合で検査契約や意味判断を追加せず、SPECも特定UI実装を要求しない。 |
+| Constraint | [UI-000001](../04_UI/Definitions/UI-000001/ui_definition.md#制約) | [SPEC-000001](Definitions/SPEC-000001/spec_definition.md#制約) | 一致 | UI事実（UI-000001）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUC成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000001）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: 画面都合で検査契約や意味判断を追加せず、SPECも特定UI実装を要求しない。 |
 
 ### UI-000002／SPEC-000002
 
-共有Context: UX-000001、IA-000002
+共有Context: UC-000040、IA-000002
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -109,11 +112,11 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 | Recovery | [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md#状態と表示差) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000002）「拒否時は同じ提案の範囲見直しへ戻る。受付後の結果不明はLifecycleへ追加せず、同じ依頼識別情報の再観測条件として示す」／SPEC事実（SPEC-000002）「受理前の拒否またはblockedは提案へ戻せる。」／対応: 受理前の拒否は同じ提案の修正へ戻す。受理後の結果不明は、未発行・受付済み・Task完了のいずれにも推定せず、同じ依頼識別情報で再観測する。表示しなくても次の判断が変わらない場合だけ追加Feedbackを作らず、Lifecycle状態へは昇格させない。 |
 | Authority | [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md#制約) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000002）「委任する。UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。」／SPEC事実（SPEC-000002）「Project運営者が委任範囲を決める。Runtimeは範囲を拡張しない」／対応: Project運営者の委任判断だけを受け付け、Runtimeや表示層が範囲を拡張しない。 |
 | Visibility | [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md#表示面と情報の優先順位) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000002）「目的、作業、決定権限、受入条件を別の対象として示す」／SPEC事実（SPEC-000002）「正常: 受理結果から実行対象・未委任判断・完了条件を一意に確認できる／境界: 委任範囲内／範囲外、判断主体一致／不一致を分け、未委任範囲を受理しない」／対応: 目的、範囲、担い手、決定権限、受入条件、受理結果を別項目で示す。 |
-| Constraint | [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md#制約) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#制約) | 一致 | UI事実（UI-000002）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUX成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000002）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: UIは委任の正本や業務判断を持たず、SPECは画面・Process・保存方式を固定しない。 |
+| Constraint | [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md#制約) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#制約) | 一致 | UI事実（UI-000002）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUC成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000002）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: UIは委任の正本や業務判断を持たず、SPECは画面・Process・保存方式を固定しない。 |
 
 ### UI-000002／SPEC-000003
 
-共有Context: UX-000039、IA-000002、IA-000003
+共有Context: UC-000046、IA-000002、IA-000003
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -124,11 +127,11 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 | Recovery | [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md#状態と表示差) | [SPEC-000003](Definitions/SPEC-000003/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000002）「Task→現在状態→判断要否→待機・入力へ進める」／SPEC事実（SPEC-000003）「失敗理由と安全な戻り先を返す。」／対応: SPECの失敗理由と安全な戻り先を、UIのTask→現在状態→判断要否→待機・入力の導線へ返す。本SPEC固有でない結果不明状態や回復経路は追加しない。 |
 | Authority | [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md#制約) | [SPEC-000003](Definitions/SPEC-000003/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000002）「状態と判断要否を見る。UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。」／SPEC事実（SPEC-000003）「Taskを閲覧できる主体。状態照会から取消・回復Authorityを推定しない」／対応: 状態照会は読取りAuthorityに限定し、Task変更や判断発行の権限を暗黙に与えない。 |
 | Visibility | [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md#表示面と情報の優先順位) | [SPEC-000003](Definitions/SPEC-000003/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000002）「作業（Task）、結果（Result）、次の行動（Next Action）を別の対象として示す」／SPEC事実（SPEC-000003）「正常: ready・running・waiting・blocked・completed・failedを観測根拠付きで区別する／境界: Task識別情報一致／不一致、観測済み／観測不能を分け、別Taskの状態を返さない」／対応: SPECのready・running・waiting・blocked・completed・failedを、UIのTask、Result、Next Actionへ観測根拠付きで分けて示す。別Taskまたは観測不能な状態を混ぜない。 |
-| Constraint | [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md#制約) | [SPEC-000003](Definitions/SPEC-000003/spec_definition.md#制約) | 一致 | UI事実（UI-000002）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUX成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000003）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: 表示が独自のTask状態を作らず、SPECもUI部品を実行状態の正本にしない。 |
+| Constraint | [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md#制約) | [SPEC-000003](Definitions/SPEC-000003/spec_definition.md#制約) | 一致 | UI事実（UI-000002）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUC成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000003）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: 表示が独自のTask状態を作らず、SPECもUI部品を実行状態の正本にしない。 |
 
 ### UI-000002／SPEC-000028
 
-共有Context: UX-000039、IA-000003
+共有Context: UC-000046、IA-000003
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -143,7 +146,7 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 
 ### UI-000002／SPEC-000029
 
-共有Context: UX-000039、IA-000002
+共有Context: UC-000046、IA-000002
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -158,7 +161,7 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 
 ### UI-000003／SPEC-000004
 
-共有Context: UX-000036、UX-000033、IA-000003、IA-000012
+共有Context: UC-000048、UC-000060、IA-000003、IA-000012
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -173,7 +176,7 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 
 ### UI-000003／SPEC-000005
 
-共有Context: UX-000033、IA-000003、IA-000012
+共有Context: UC-000060、IA-000003、IA-000012
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -188,7 +191,7 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 
 ### UI-000004／SPEC-000002
 
-共有Context: UX-000037、IA-000002
+共有Context: UC-000043、IA-000002
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -199,11 +202,11 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 | Recovery | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#状態と表示差) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000004）「該当するObjectiveの判断へ戻る導線を示す」／SPEC事実（SPEC-000002）「結果不明なら同じ判断を照会し、新たな判断や試行を自動で作らない」／対応: 同じObjectiveの根拠、受入条件と、その判断の結果に戻る。 |
 | Authority | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#制約) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000004）「対象ごとの受入Authorityを持つProject運営者にだけ示す」／SPEC事実（SPEC-000002）「現在の権限を持つProject運営者が委任範囲とObjectiveの成果受入を判断する」／対応: 権限のある人だけが判断し、表示や実行処理は代行しない。 |
 | Visibility | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#表示面と情報の優先順位) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000004）「対象リポジトリのロードマップ上のラベル」／SPEC事実（SPEC-000002）「Milestoneの進行状態はロードマップから読み、成果受入の結果で変更しない」／対応: 関連するMilestoneは、Taskの実行結果やObjectiveの成果受入と別に表示する。 |
-| Constraint | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#制約) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#制約) | 一致 | UI事実（UI-000004）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUX成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000002）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: 委任の提案・受付はUI-000002との組に限定し、受入判断の表示から新しい業務規則を作らない。 |
+| Constraint | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#制約) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#制約) | 一致 | UI事実（UI-000004）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUC成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000002）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: 委任の提案・受付はUI-000002との組に限定し、受入判断の表示から新しい業務規則を作らない。 |
 
 ### UI-000004／SPEC-000006
 
-共有Context: UX-000037、UX-000044、UX-000056、IA-000002、IA-000006、IA-000023
+共有Context: UC-000043、UC-000030、UC-000027、IA-000002、IA-000006、IA-000023
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -214,11 +217,11 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 | Recovery | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#状態と表示差) | [SPEC-000006](Definitions/SPEC-000006/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000004）「プロジェクト→現在投影→不足・競合→情報源→次の判断へ戻れる」／SPEC事実（SPEC-000006）「失敗理由と安全な戻り先を返す。」／対応: 不完全な投影から不足・競合・Source確認へ戻し、受入判断には流用しない。 |
 | Authority | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#制約) | [SPEC-000006](Definitions/SPEC-000006/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000004）「プロジェクトの現在地を根拠と不完全性付きで理解し、UIだけに正本変更権限を持たせない」／SPEC事実（SPEC-000006）「Project情報を閲覧できる主体。投影は正本変更Authorityを持たない」／対応: Project情報の読取りAuthorityだけを使い、投影から正本変更や受入権限を発行しない。 |
 | Visibility | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#表示面と情報の優先順位) | [SPEC-000006](Definitions/SPEC-000006/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000004）「プロジェクト、リポジトリ、読取り投影、対象範囲を別の対象として示す」／SPEC事実（SPEC-000006）「正常: 部分成功を完成へ畳まず、Source・Coverage・Freshnessへ戻れる／境界: Project一致／不一致、完全／欠測／古い／競合を分け、別Projectの情報を混ぜない」／対応: UIのProject・Repository・Projection・Coverageを、SPECのProject一致、Source、Coverage、Freshnessの確認へ接続する。別Projectの情報を混ぜず、正本にない非開示規則は追加しない。 |
-| Constraint | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#制約) | [SPEC-000006](Definitions/SPEC-000006/spec_definition.md#制約) | 一致 | UI事実（UI-000004）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUX成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000006）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: Objectiveの成果受入はSPEC-000002との組へ限定し、投影UIへ混ぜない。 |
+| Constraint | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#制約) | [SPEC-000006](Definitions/SPEC-000006/spec_definition.md#制約) | 一致 | UI事実（UI-000004）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUC成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000006）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: Objectiveの成果受入はSPEC-000002との組へ限定し、投影UIへ混ぜない。 |
 
 ### UI-000004／SPEC-000007
 
-共有Context: UX-000050、IA-000006
+共有Context: UC-000039、IA-000006
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -229,11 +232,11 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 | Recovery | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#状態と表示差) | [SPEC-000007](Definitions/SPEC-000007/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000004）「Portfolio→差→対象範囲（Coverage）→Project→情報源（Source）」／SPEC事実（SPEC-000007）「本SPEC固有の回復経路は設けず、失敗理由と安全な戻り先を返す。」／対応: 比較不能時は対象Project、Coverage、Sourceの確認へ戻す。 |
 | Authority | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#制約) | [SPEC-000007](Definitions/SPEC-000007/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000004）「複数プロジェクトを根拠付きで比較する。UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。」／SPEC事実（SPEC-000007）「各Projectを閲覧できる主体。比較から優先順位の決定を自動発行しない」／対応: 各Projectの読取りAuthorityだけを使い、比較から優先順位を自動決定しない。 |
 | Visibility | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#表示面と情報の優先順位) | [SPEC-000007](Definitions/SPEC-000007/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000004）「プロジェクト（Project）: 論理的な案件・活動／リポジトリ（Repository）: Projectの一部を所有する正本境界／結合情報（Binding）: Repositoryと検証済みRootの結合／プロジェクト項目: リポジトリが正本として所有する文書その他の項目／読取り投影（Projection）: 正本から導出した読取りView／対象範囲（Coverage）: 投影が扱えた範囲」／SPEC事実（SPEC-000007）「正常: 比較不能な項目を単一Scoreへ丸めず、掘り下げ可能な根拠を示す／境界: 閲覧可能／非開示、Coverage同等／相違を分け、非開示Projectの存在を漏らさない／観測不能: 不明を正常・不存在・完了へ丸めず、実際の副作用「読取り投影だけを返し、非開示Projectを探索・変更しない」と矛盾する結果を返さない」／対応: 値だけでなくCoverage、観測時点、根拠、比較不能理由を並べる。 |
-| Constraint | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#制約) | [SPEC-000007](Definitions/SPEC-000007/spec_definition.md#制約) | 一致 | UI事実（UI-000004）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUX成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000007）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: Project比較とObjective受入判断を分離し、表示から意思決定を自動発行しない。 |
+| Constraint | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#制約) | [SPEC-000007](Definitions/SPEC-000007/spec_definition.md#制約) | 一致 | UI事実（UI-000004）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUC成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000007）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: Project比較とObjective受入判断を分離し、表示から意思決定を自動発行しない。 |
 
 ### UI-000005／SPEC-000008
 
-共有Context: UX-000042、IA-000004
+共有Context: UC-000063、IA-000004
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -244,11 +247,11 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 | Recovery | [UI-000005](../04_UI/Definitions/UI-000005/ui_definition.md#状態と表示差) | [SPEC-000008](Definitions/SPEC-000008/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000005）「実行→観測→根拠→評価→改善候補」／SPEC事実（SPEC-000008）「本SPEC固有の回復経路は設けず、失敗理由と安全な戻り先を返す。」／対応: 不足時は同じ実行の観測Sourceまたは評価根拠へ戻す。 |
 | Authority | [UI-000005](../04_UI/Definitions/UI-000005/ui_definition.md#制約) | [SPEC-000008](Definitions/SPEC-000008/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000005）「実行事実を出所と観測時点付きで比較する。UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。」／SPEC事実（SPEC-000008）「実行記録を閲覧できる主体。評価の閲覧は評価採用Authorityを含まない」／対応: 診断は読取りに限定し、観測のために実行作用を再発行しない。 |
 | Visibility | [UI-000005](../04_UI/Definitions/UI-000005/ui_definition.md#表示面と情報の優先順位) | [SPEC-000008](Definitions/SPEC-000008/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000005）「実行（Execution）: 一回の実行／観測（Observation）: 観測した値と観測状態／情報源（Source）: 観測元／評価（Assessment）: 事実に対する評価／改善候補（Improvement Candidate）: 改善候補」／SPEC事実（SPEC-000008）「正常: 評価から元の観測へ戻れ、異なる実行主体の記録を意味を変えずに比較できる／境界: 観測済み／未観測／不明、事実／評価を分け、欠測を正常値へ補完しない／観測不能: 不明を正常・不存在・完了へ丸めず、実際の副作用「読取り専用。実行記録、対象Task、Providerを変更しない」と矛盾する結果を返さない」／対応: UIのExecution・Observation・Source・Assessment・Improvement Candidateを、SPECの観測済み／未観測／不明と事実／評価の区別に沿って示す。正本にない推定軸は追加しない。 |
-| Constraint | [UI-000005](../04_UI/Definitions/UI-000005/ui_definition.md#制約) | [SPEC-000008](Definitions/SPEC-000008/spec_definition.md#制約) | 一致 | UI事実（UI-000005）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUX成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000008）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: UIの診断表示をEvidence正本にせず、SPECも収集実装を固定しない。 |
+| Constraint | [UI-000005](../04_UI/Definitions/UI-000005/ui_definition.md#制約) | [SPEC-000008](Definitions/SPEC-000008/spec_definition.md#制約) | 一致 | UI事実（UI-000005）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUC成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000008）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: UIの診断表示をEvidence正本にせず、SPECも収集実装を固定しない。 |
 
 ### UI-000005／SPEC-000009
 
-共有Context: UX-000055、IA-000020
+共有Context: UC-000059、IA-000020
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -259,11 +262,11 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 | Recovery | [UI-000005](../04_UI/Definitions/UI-000005/ui_definition.md#状態と表示差) | [SPEC-000009](Definitions/SPEC-000009/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000005）「故障→境界→影響する能力→継続可能範囲→回復」／SPEC事実（SPEC-000009）「本SPEC固有の回復経路は設けず、失敗理由と安全な戻り先を返す。」／対応: SPECが返す失敗理由と安全な戻り先を、UIの故障→境界→影響する能力→継続可能範囲→回復の導線へ接続する。再観測・代替・停止の新しい入口は定義しない。 |
 | Authority | [UI-000005](../04_UI/Definitions/UI-000005/ui_definition.md#制約) | [SPEC-000009](Definitions/SPEC-000009/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000005）「故障した境界と影響する能力を特定する。UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。」／SPEC事実（SPEC-000009）「運用診断Capability。Provider Task、修復、再起動のAuthorityは含まない」／対応: 診断Capabilityだけを用い、UIから修復や再起動権限を暗黙発行しない。 |
 | Visibility | [UI-000005](../04_UI/Definitions/UI-000005/ui_definition.md#表示面と情報の優先順位) | [SPEC-000009](Definitions/SPEC-000009/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000005）「実行基盤: AIによる仕事を成立させる外部環境／境界: 認証、起動、取消、結果取得、回復のどこを確認したか／故障: 成立しなかった境界と観測根拠／利用可能能力: 故障後も続けられる仕事／回復経路: 故障した境界を安全に戻す方法」／SPEC事実（SPEC-000009）「正常: 原因未確定と確定済みを分け、Providerごとの差を保持する／境界: 診断対象内／対象外、原因確定／未確定を分け、診断から修復Effectを発行しない／観測不能: 不明を正常・不存在・完了へ丸めず、実際の副作用「許可された小規模Probeだけを実行し、Provider仕事や修復Effectを発行しない」と矛盾する結果を返さない」／対応: 境界名、能力、診断結果、観測不能、影響範囲を別に示す。 |
-| Constraint | [UI-000005](../04_UI/Definitions/UI-000005/ui_definition.md#制約) | [SPEC-000009](Definitions/SPEC-000009/spec_definition.md#制約) | 一致 | UI事実（UI-000005）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUX成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000009）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: 特定Platformの状態名を全環境へ一般化せず、診断と修復を分離する。 |
+| Constraint | [UI-000005](../04_UI/Definitions/UI-000005/ui_definition.md#制約) | [SPEC-000009](Definitions/SPEC-000009/spec_definition.md#制約) | 一致 | UI事実（UI-000005）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUC成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000009）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: 特定Platformの状態名を全環境へ一般化せず、診断と修復を分離する。 |
 
 ### UI-000006／SPEC-000010
 
-共有Context: UX-000047、UX-000046、UX-000056、IA-000006、IA-000007
+共有Context: UC-000026、UC-000031、UC-000027、IA-000006、IA-000007
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -274,11 +277,11 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 | Recovery | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#状態と表示差) | [SPEC-000010](Definitions/SPEC-000010/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000006）「Project→Repository→Binding→検証済みRoot／Repository→手元の正本→作業、必要時だけ横断表示」／SPEC事実（SPEC-000010）「本SPEC固有の回復経路は設けず、失敗理由と安全な戻り先を返す。」／対応: 曖昧時は候補の確認またはBinding設定へ戻し、別RepositoryへEffectを出さない。 |
 | Authority | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#制約) | [SPEC-000010](Definitions/SPEC-000010/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000006）「現在リポジトリだけで日常作業を完結する／プロジェクト・リポジトリ・基点フォルダを区別して対象を確認する。UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。」／SPEC事実（SPEC-000010）「現在Repositoryで作業する主体。別RepositoryへのAuthorityは発行しない」／対応: 検証済みBindingの範囲だけを利用し、UIからFilesystem権限を拡張しない。 |
 | Visibility | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#表示面と情報の優先順位) | [SPEC-000010](Definitions/SPEC-000010/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000006）「プロジェクト（Project）: 論理的な案件・活動／リポジトリ（Repository）: Projectの一部を所有する正本境界／結合情報（Binding）: Repositoryと検証済みRootの結合／プロジェクト項目: リポジトリが正本として所有する文書その他の項目／読取り投影（Projection）: 正本から導出した読取りView／対象範囲（Coverage）: 投影が扱えた範囲／手元の情報（Local Context）: 現在Repositoryが所有する正本／手元の作業（Local Work）: 手元で開始・完了できる仕事／リポジトリ横断情報源（Cross-repository Source）: 横断表示から得る追加情報／履歴管理能力（Version Control Capability）: 履歴を扱う差替可能な能力」／SPEC事実（SPEC-000010）「正常: 横断機能やCommit済み状態がなくてもRepository-local作業を開始できる／境界: 検証済みRoot／隣接Root、Binding一意／曖昧を分け、別Repositoryを選ばない／観測不能: 不明を正常・不存在・完了へ丸めず、実際の副作用「対象解決は読取り専用で、Repository・worktree・Git状態を変更しない」と矛盾する結果を返さない」／対応: Repository ID、Root、Binding状態、境界違反を表示する。 |
-| Constraint | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#制約) | [SPEC-000010](Definitions/SPEC-000010/spec_definition.md#制約) | 一致 | UI事実（UI-000006）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUX成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000010）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: Path表示をIdentityの代替にせず、解決方式を特定UIへ固定しない。 |
+| Constraint | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#制約) | [SPEC-000010](Definitions/SPEC-000010/spec_definition.md#制約) | 一致 | UI事実（UI-000006）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUC成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000010）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: Path表示をIdentityの代替にせず、解決方式を特定UIへ固定しない。 |
 
 ### UI-000006／SPEC-000031
 
-共有Context: UX-000056、IA-000007
+共有Context: UC-000027、IA-000007
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -293,7 +296,7 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 
 ### UI-000007／SPEC-000011
 
-共有Context: UX-000054、IA-000008、IA-000023
+共有Context: UC-000028、IA-000008、IA-000023
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -304,11 +307,11 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 | Recovery | [UI-000007](../04_UI/Definitions/UI-000007/ui_definition.md#状態と表示差) | [SPEC-000011](Definitions/SPEC-000011/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000007）「入口→同じ公開要求→Runtime→同じ結果」／SPEC事実（SPEC-000011）「本SPEC固有の回復経路は設けず、失敗理由と安全な戻り先を返す。」／対応: SPECが返す失敗理由と安全な戻り先を、UIの入口→同じ公開要求→Runtime→同じ結果の導線へ接続する。本SPEC固有の状態確認または回復経路は追加しない。 |
 | Authority | [UI-000007](../04_UI/Definitions/UI-000007/ui_definition.md#制約) | [SPEC-000011](Definitions/SPEC-000011/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000007）「通信方式を変えても同じ公開契約・入力・権限判断で操作する。UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。」／SPEC事実（SPEC-000011）「呼出し元の既存Authorityだけを搬送する。TransportはAuthorityを追加しない」／対応: TransportはApplication Authorityを増減せず、公開契約が許す操作だけを搬送する。 |
 | Visibility | [UI-000007](../04_UI/Definitions/UI-000007/ui_definition.md#表示面と情報の優先順位) | [SPEC-000011](Definitions/SPEC-000011/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000007）「公開依頼（Public Request）: 外部Actorの意図／公開契約（Public Contract）: 入力と結果の意味／通信手段（Transport）: 意味を運ぶ通信方式／作用状態（Effect State）: 作用発行の有無／公開結果（Public Result）: 利用者へ返る結果」／SPEC事実（SPEC-000011）「正常: 入口の違いでAuthorityや結果の意味が変わらない／境界: 対応Transport／未対応Transport、同義入力／不正入力を分け、入口固有値で意味を変えない／観測不能: 不明を正常・不存在・完了へ丸めず、実際の副作用「Transport自体は意味を変更しない。下流Effectは同じApplication契約で制御する」と矛盾する結果を返さない」／対応: 入口名より対象・状態・Effect既知性・結果を優先表示する。 |
-| Constraint | [UI-000007](../04_UI/Definitions/UI-000007/ui_definition.md#制約) | [SPEC-000011](Definitions/SPEC-000011/spec_definition.md#制約) | 一致 | UI事実（UI-000007）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUX成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000011）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: Transport固有形式を公開Application契約の意味へ持ち込まない。 |
+| Constraint | [UI-000007](../04_UI/Definitions/UI-000007/ui_definition.md#制約) | [SPEC-000011](Definitions/SPEC-000011/spec_definition.md#制約) | 一致 | UI事実（UI-000007）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUC成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000011）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: Transport固有形式を公開Application契約の意味へ持ち込まない。 |
 
 ### UI-000008／SPEC-000012
 
-共有Context: UX-000058、UX-000059、IA-000009
+共有Context: UC-000050、UC-000051、IA-000009
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -323,7 +326,7 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 
 ### UI-000009／SPEC-000013
 
-共有Context: UX-000048、UX-000049、IA-000010
+共有Context: UC-000034、UC-000035、IA-000010
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -338,7 +341,7 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 
 ### UI-000010／SPEC-000014
 
-共有Context: UX-000053、IA-000011
+共有Context: UC-000055、IA-000011
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -349,11 +352,11 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 | Recovery | [UI-000010](../04_UI/Definitions/UI-000010/ui_definition.md#状態と表示差) | [SPEC-000014](Definitions/SPEC-000014/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000010）「仕事→必要能力→登録Tool→配布根拠→起動」／SPEC事実（SPEC-000014）「本SPEC固有の回復経路は設けず、失敗理由と安全な戻り先を返す。」／対応: 解決不能時はRepository設定またはTool契約の確認へ戻す。 |
 | Authority | [UI-000010](../04_UI/Definitions/UI-000010/ui_definition.md#制約) | [SPEC-000014](Definitions/SPEC-000014/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000010）「固定Commitに対応するツール／実行基盤と利用可能性を知る。UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。」／SPEC事実（SPEC-000014）「Tool能力一覧を閲覧する主体。一覧取得はTool実行Authorityを発行しない」／対応: 検証済みRepositoryに許可されたToolだけを選択し、UIが実行資格を生成しない。 |
 | Visibility | [UI-000010](../04_UI/Definitions/UI-000010/ui_definition.md#表示面と情報の優先順位) | [SPEC-000014](Definitions/SPEC-000014/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000010）「利用能力（Capability）: Toolが提供する仕事上の能力／利用可否（Availability）: 現在利用可能か／実行権限（Authority）: 実行時に許される作用／配布物（Distribution）: 配布単位／配布目録（Manifest）: 配布内容と根拠／実行環境との結合（Runtime Binding）: 配布と実行環境の結合」／SPEC事実（SPEC-000014）「正常: 未登録能力を推測せず、版不一致や欠落を明示する／境界: 登録済み／未登録能力、改訂版一致／不一致を分け、候補提示から実行Authorityを発行しない／観測不能: 不明を正常・不存在・完了へ丸めず、実際の副作用「読取り専用で候補を返し、Toolまたは配布物を実行・変更しない」と矛盾する結果を返さない」／対応: Tool名、役割、適合条件、利用可否、入口を表示する。 |
-| Constraint | [UI-000010](../04_UI/Definitions/UI-000010/ui_definition.md#制約) | [SPEC-000014](Definitions/SPEC-000014/spec_definition.md#制約) | 一致 | UI事実（UI-000010）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUX成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000014）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: ランチャーや配置方式をTool意味契約と混同しない。 |
+| Constraint | [UI-000010](../04_UI/Definitions/UI-000010/ui_definition.md#制約) | [SPEC-000014](Definitions/SPEC-000014/spec_definition.md#制約) | 一致 | UI事実（UI-000010）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUC成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000014）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: ランチャーや配置方式をTool意味契約と混同しない。 |
 
 ### UI-000010／SPEC-000015
 
-共有Context: UX-000051、IA-000013
+共有Context: UC-000057、IA-000013
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -364,11 +367,11 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 | Recovery | [UI-000010](../04_UI/Definitions/UI-000010/ui_definition.md#状態と表示差) | [SPEC-000015](Definitions/SPEC-000015/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000010）「設定→検証→利用可能候補→選択→理由・再選定条件」／SPEC事実（SPEC-000015）「本SPEC固有の回復経路は設けず、失敗理由と安全な戻り先を返す。」／対応: 構成不正または利用不能時は設定修正か再選定へ戻す。 |
 | Authority | [UI-000010](../04_UI/Definitions/UI-000010/ui_definition.md#制約) | [SPEC-000015](Definitions/SPEC-000015/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000010）「AIモデル選択を検証可能な構成として更新する。UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。」／SPEC事実（SPEC-000015）「構成管理者が更新を採用し、Runtimeが検証済み構成から選択する」／対応: 利用者／運用者が許可した構成範囲内でRuntimeが選択し、UIはProvider権限を追加しない。 |
 | Visibility | [UI-000010](../04_UI/Definitions/UI-000010/ui_definition.md#表示面と情報の優先順位) | [SPEC-000015](Definitions/SPEC-000015/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000010）「AIモデル（Model）: 利用候補のAIモデル／構成（Configuration）: 許可候補と制約／作業上の役割（Task Role）: 実行・確認等の必要役割／利用可否（Availability）: 現在利用可能か／選択結果（Selection）: 今回の実効選択／再選定条件（Fallback Condition）: 再選定する条件」／SPEC事実（SPEC-000015）「正常: コード変更なしで構成を更新でき、選択理由と適用範囲を確認できる／境界: 許可値／未知値、利用可能／利用不能を分け、不正構成を暗黙fallbackしない／観測不能: 不明を正常・不存在・完了へ丸めず、実際の副作用「採用時だけ構成を保存する。選択はProvider実行Effectを発行しない」と矛盾する結果を返さない」／対応: 要求属性、候補、実効選択、理由、利用不能を区別して表示する。 |
-| Constraint | [UI-000010](../04_UI/Definitions/UI-000010/ui_definition.md#制約) | [SPEC-000015](Definitions/SPEC-000015/spec_definition.md#制約) | 一致 | UI事実（UI-000010）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUX成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000015）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: モデル名をコード契約へ固定せず、設定変更と実行結果を分離する。 |
+| Constraint | [UI-000010](../04_UI/Definitions/UI-000010/ui_definition.md#制約) | [SPEC-000015](Definitions/SPEC-000015/spec_definition.md#制約) | 一致 | UI事実（UI-000010）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUC成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000015）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: モデル名をコード契約へ固定せず、設定変更と実行結果を分離する。 |
 
 ### UI-000011／SPEC-000005
 
-共有Context: UX-000045、UX-000033、IA-000012、IA-000003
+共有Context: UC-000061、UC-000060、IA-000012、IA-000003
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -383,7 +386,7 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 
 ### UI-000011／SPEC-000016
 
-共有Context: UX-000045、UX-000033、IA-000012、IA-000003
+共有Context: UC-000061、UC-000060、IA-000012、IA-000003
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -398,7 +401,7 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 
 ### UI-000012／SPEC-000017
 
-共有Context: UX-000052、UX-000040、IA-000014、IA-000003
+共有Context: UC-000044、UC-000049、IA-000014、IA-000003
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -409,11 +412,11 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 | Recovery | [UI-000012](../04_UI/Definitions/UI-000012/ui_definition.md#状態と表示差) | [SPEC-000017](Definitions/SPEC-000017/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000012）「情報源→選択→仕事用情報一式（Context Package）→Task→結果（Result）→元の仕事／再接続→同じ依頼（Request）→現在権限→状態・結果→回復義務」／SPEC事実（SPEC-000017）「応答喪失またはEffect不明では同じ識別情報で再確認し、終了後確認まで回復義務を保持する。」／対応: 切断時は同じTaskの状態・結果取得へ戻り、新規実行で再開しない。 |
 | Authority | [UI-000012](../04_UI/Definitions/UI-000012/ui_definition.md#制約) | [SPEC-000017](Definitions/SPEC-000017/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000012）「必要な情報だけを出所付きで渡す／切断後に同じ依頼へ戻る。UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。」／SPEC事実（SPEC-000017）「送信・実行・結果閲覧を別に認可し、再接続は新規実行Authorityを発行しない」／対応: 現在Session GrantとTask Authorityの範囲だけで搬送し、引継ぎ先へ権限を増幅しない。 |
 | Visibility | [UI-000012](../04_UI/Definitions/UI-000012/ui_definition.md#表示面と情報の優先順位) | [SPEC-000017](Definitions/SPEC-000017/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000012）「仕事用情報一式（Context Package）: 選択した仕事用情報一式／情報源参照（Source Reference）: 出所と改訂版（Revision）／選択理由（Selection Reason）: 含めた理由／作業（Task）: 受け渡し先の仕事／引き渡し（Handoff）: 役割間の移送／結果（Result）: Taskから戻る成果と状態／判断（Decision）: 結果とともに元の仕事へ戻す判断・未解決事項／依頼（Request）: 利用者の同一依頼／試行（Attempt）: 依頼を実行した個別試行／外部作用（Effect）: 外部へ生じ得る変更／結果（Result）: 試行または依頼の結果／回復義務（Recovery Obligation）: 残存を処置し、終了後を確認するまで残る義務／回復処置（Recovery Action）: 回復義務を解消するために実行する行動／終了確認（Settlement Observation）: 回復後に残存や作用が解消したことの確認／次の行動（Next Action）: 現在許される行動」／SPEC事実（SPEC-000017）「正常: 情報搬送と実行、結果生成と結果帰還を別状態として返す／境界: Request Identity一致／不一致、接続中／切断、結果あり／未取得を分け、別依頼を再発行しない／観測不能: 不明を正常・不存在・完了へ丸めず、実際の副作用「許可時だけ情報搬送または結果取得を行う。応答喪失後はProvider Effectを再発行しない」と矛盾する結果を返さない」／対応: 情報搬送、実行、結果生成、結果返却、回復必要を別段階で示す。 |
-| Constraint | [UI-000012](../04_UI/Definitions/UI-000012/ui_definition.md#制約) | [SPEC-000017](Definitions/SPEC-000017/spec_definition.md#制約) | 一致 | UI事実（UI-000012）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUX成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000017）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: Agent名やTransport方式をTask Identityの代替にしない。 |
+| Constraint | [UI-000012](../04_UI/Definitions/UI-000012/ui_definition.md#制約) | [SPEC-000017](Definitions/SPEC-000017/spec_definition.md#制約) | 一致 | UI事実（UI-000012）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUC成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000017）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: Agent名やTransport方式をTask Identityの代替にしない。 |
 
 ### UI-000015／SPEC-000020
 
-共有Context: UX-000023、UX-000041、UX-000009、IA-000016
+共有Context: UC-000017、UC-000021、UC-000023、IA-000016
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -424,11 +427,11 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 | Recovery | [UI-000015](../04_UI/Definitions/UI-000015/ui_definition.md#状態と表示差) | [SPEC-000020](Definitions/SPEC-000020/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000015）「固定版→監査集合→統合方針→是正→再固定→判断／変更→不確実性→試験層→実行結果→現在保証／Roadmap→Change→対象ファイル→Evidence→Quality→Release」／SPEC事実（SPEC-000020）「本SPEC固有の回復経路は設けず、失敗理由と安全な戻り先を返す。」／対応: 指摘時は責務を持つ成果物の是正と新改訂版の再確認へ戻す。 |
 | Authority | [UI-000015](../04_UI/Definitions/UI-000015/ui_definition.md#制約) | [SPEC-000020](Definitions/SPEC-000020/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000015）「監査合意から是正・反証までを一つの改訂版で閉じる／試験層ごとの保証と未確認範囲を理解する／作業・変更・根拠・品質を役割別に辿る。UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。」／SPEC事実（SPEC-000020）「各レビューは所管範囲を評価し、人間が工程移行・採用・Releaseを決める」／対応: 採用・統合・リリース判断を担当権限者へ残し、UIや自動検査が代行しない。 |
 | Visibility | [UI-000015](../04_UI/Definitions/UI-000015/ui_definition.md#表示面と情報の優先順位) | [SPEC-000020](Definitions/SPEC-000020/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000015）「ロードマップ項目（Roadmap Item）: 未完了の仕事／変更（Change）: 採用した変更意図／変更ファイル（Changed File）: 変更が入ったファイル／改訂版（Revision）: 確認対象の固定版／指摘（Finding）: レビュー・監査の指摘／是正（Remediation）: 指摘への構造是正／試験層（Test Layer）: 確認の粒度／検証根拠（Evidence）: 実行条件と観測結果／品質状態（Quality State）: 現在の保証状態」／SPEC事実（SPEC-000020）「正常: 未実施・非該当・失敗・Passを区別し、人間判断が残る場合だけ提示する／境界: 未実施／非該当／失敗／Pass、現改訂版／旧改訂版を分け、一部結果を全体Passへ広げない／観測不能: 不明を正常・不存在・完了へ丸めず、実際の副作用「評価記録は更新できるが、Pass表示から統合・Release Effectを自動発行しない」と矛盾する結果を返さない」／対応: UIのRoadmap Item、Change、Changed File、Revision、Finding、Remediation、Test Layer、Evidence、Quality Stateを、SPECの現改訂版／旧改訂版と未実施／非該当／失敗／Passの区別に沿って示す。 |
-| Constraint | [UI-000015](../04_UI/Definitions/UI-000015/ui_definition.md#制約) | [SPEC-000020](Definitions/SPEC-000020/spec_definition.md#制約) | 一致 | UI事実（UI-000015）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUX成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000020）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: Git Commitや件数だけを品質証明にせず、各成果物の責務を第二の正本へ複製しない。 |
+| Constraint | [UI-000015](../04_UI/Definitions/UI-000015/ui_definition.md#制約) | [SPEC-000020](Definitions/SPEC-000020/spec_definition.md#制約) | 一致 | UI事実（UI-000015）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUC成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000020）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: Git Commitや件数だけを品質証明にせず、各成果物の責務を第二の正本へ複製しない。 |
 
 ### UI-000016／SPEC-000021
 
-共有Context: UX-000030、IA-000014、IA-000017
+共有Context: UC-000067、IA-000014、IA-000017
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -443,7 +446,7 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 
 ### UI-000016／SPEC-000026
 
-共有Context: UX-000031、IA-000014、IA-000017
+共有Context: UC-000068、IA-000014、IA-000017
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -458,7 +461,7 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 
 ### UI-000016／SPEC-000027
 
-共有Context: UX-000031、IA-000014、IA-000017
+共有Context: UC-000068、IA-000014、IA-000017
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -473,7 +476,7 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 
 ### UI-000017／SPEC-000022
 
-共有Context: UX-000038、IA-000021
+共有Context: UC-000025、IA-000021
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -484,11 +487,11 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 | Recovery | [UI-000017](../04_UI/Definitions/UI-000017/ui_definition.md#状態と表示差) | [SPEC-000022](Definitions/SPEC-000022/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000017）「現在の仕事→選択した情報→根拠→過去値比較」／SPEC事実（SPEC-000022）「本SPEC固有の回復経路は設けず、失敗理由と安全な戻り先を返す。」／対応: 不明時は置換関係または正本の確認へ戻す。 |
 | Authority | [UI-000017](../04_UI/Definitions/UI-000017/ui_definition.md#制約) | [SPEC-000022](Definitions/SPEC-000022/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000017）「当時の仮説と現在有効な意図を区別する。UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。」／SPEC事実（SPEC-000022）「履歴を閲覧する主体。参照から現在方針の採用Authorityを推定しない」／対応: 読取り解決だけを行い、UIが履歴を書換えたり有効性を宣言したりしない。 |
 | Visibility | [UI-000017](../04_UI/Definitions/UI-000017/ui_definition.md#表示面と情報の優先順位) | [SPEC-000022](Definitions/SPEC-000022/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000017）「推論の背景（Reasoning Context）: 当時の仮説、判断、学びが生じた背景／過去値（Historical Value）: 当時は有効だった内容／現在有効な意図（Current Intent）: 現在の仕事で有効な判断・方針／選択理由（Selection Reason）: なぜ今回その情報を使うか／有効性: 現在値、履歴、置換済み、不明の区別」／SPEC事実（SPEC-000022）「正常: Gitで再現できる状態を重複永続化せず、現在値と履歴を区別する／境界: 現在有効／置換済み／失効／不明を分け、過去情報を現在意図へ自動昇格しない／観測不能: 不明を正常・不存在・完了へ丸めず、実際の副作用「読取り解決だけを行い、Gitで再現可能な状態を重複保存・変更しない」と矛盾する結果を返さない」／対応: current・historical・superseded・unknownと置換先を明示する。 |
-| Constraint | [UI-000017](../04_UI/Definitions/UI-000017/ui_definition.md#制約) | [SPEC-000022](Definitions/SPEC-000022/spec_definition.md#制約) | 一致 | UI事実（UI-000017）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUX成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000022）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: 表示順やGit時刻を有効性の正本にせず、履歴と現行を同じ内容へ統合しない。 |
+| Constraint | [UI-000017](../04_UI/Definitions/UI-000017/ui_definition.md#制約) | [SPEC-000022](Definitions/SPEC-000022/spec_definition.md#制約) | 一致 | UI事実（UI-000017）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUC成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000022）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: 表示順やGit時刻を有効性の正本にせず、履歴と現行を同じ内容へ統合しない。 |
 
 ### UI-000018／SPEC-000023
 
-共有Context: UX-000020、UX-000007、IA-000018
+共有Context: UC-000003、UC-000018、IA-000018
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
@@ -499,11 +502,11 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 | Recovery | [UI-000018](../04_UI/Definitions/UI-000018/ui_definition.md#状態と表示差) | [SPEC-000023](Definitions/SPEC-000023/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000018）「問題と目的→判断→構造化詳細→根拠→次工程／上流意図→工程図→要素の意味→下流義務」／SPEC事実（SPEC-000023）「本SPEC固有の回復経路は設けず、失敗理由と安全な戻り先を返す。」／対応: 不足箇所から該当Artifactまたは上流Handoffへ戻す。 |
 | Authority | [UI-000018](../04_UI/Definitions/UI-000018/ui_definition.md#制約) | [SPEC-000023](Definitions/SPEC-000023/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000018）「課題と判断の物語から構造化詳細へ進む／工程固有の図から状態・関係・未接続を理解する。UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。」／SPEC事実（SPEC-000023）「工程成果物の作成者と確認者。Checker結果は意味採用Authorityを持たない」／対応: 検査は構造確認に限定し、内容採用や工程完了判断を自動発行しない。 |
 | Visibility | [UI-000018](../04_UI/Definitions/UI-000018/ui_definition.md#表示面と情報の優先順位) | [SPEC-000023](Definitions/SPEC-000023/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000018）「物語（Narrative）: 問題・目的・判断へ至る物語／構造化した詳細（Structured Detail）: 条件・関係・状態の構造表現／図（Diagram）: 工程の関係・流れを示す投影／図の要素（Diagram Element）: 図中の対象・関係／判断（Decision）: 採用した判断と理由／引継ぎ義務（Handoff Obligation）: 次工程が失ってはならない意味」／SPEC事実（SPEC-000023）「正常: 人間が理解する順序と機械的な関係閉包を両立する／境界: 必要図あり／作成不能、正式構造／説明例を分け、説明例を正本関係として検出しない／観測不能: 不明を正常・不存在・完了へ丸めず、実際の副作用「読取り検査だけを行い、文書内容や工程状態を自動変更しない」と矛盾する結果を返さない」／対応: 読者向け本文と検査結果を分離し、図の種類・凡例・非該当理由を示す。 |
-| Constraint | [UI-000018](../04_UI/Definitions/UI-000018/ui_definition.md#制約) | [SPEC-000023](Definitions/SPEC-000023/spec_definition.md#制約) | 一致 | UI事実（UI-000018）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUX成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000023）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: UIは正本・決定権限・独自Storeを持たず、SPECはAPI・Process・保存方式・画面・部品・実装技術を固定しない。この組で新しいTemplate規則は定義しない。 |
+| Constraint | [UI-000018](../04_UI/Definitions/UI-000018/ui_definition.md#制約) | [SPEC-000023](Definitions/SPEC-000023/spec_definition.md#制約) | 一致 | UI事実（UI-000018）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUC成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000023）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: UIは正本・決定権限・独自Storeを持たず、SPECはAPI・Process・保存方式・画面・部品・実装技術を固定しない。この組で新しいTemplate規則は定義しない。 |
 
 ### UI-000020／SPEC-000030
 
-共有Context: UX-000043、IA-000022
+共有Context: UC-000062、IA-000022
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|

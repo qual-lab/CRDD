@@ -376,7 +376,7 @@ skill_run:
   open_topics:
     - success_signal
   produced:
-    - id: UX-000004
+    - id: UC-000004
       revision: rev-4
       artifact_status: Draft
   route:
@@ -395,9 +395,10 @@ skill_run:
 - 継続、上位判断への移送、監査を担う実行の担当責任者
 - 実行した人間、エージェント契約、またはシステム
 
-安定コンテキストIDを付与するのは、[文書化](03_Documentation.md)の対象と割当基準を満たすREQ、UX、IA、UI、SPECだけである。
+安定コンテキストIDの種類と発行単位は[文書化](03_Documentation.md#8-stable-context-id)に従う。
 
-実行結果、未決事項、アーキテクチャ、根拠、判断、変更トレース、テスト等は、安定コンテキストIDを新設せず成果物参照で識別する。
+スキルの実行結果、未決事項、個々の根拠、判断、テストには新たに発行しない。
+関連する設計や変更記録は対象のIDで、実際に使った版は成果物参照で示す。
 
 ## 3.3. 一時停止・失敗・再開
 
@@ -408,7 +409,7 @@ resume:
   run_id: skill-run-20260717-001
   reason: external evidence pending
   input_revision:
-    - id: UX-000004
+    - id: UC-000004
       revision: rev-4
   completed:
     - target_user
@@ -719,7 +720,7 @@ handoff:
   scope:
     feature: Important Topic Review
   source_context:
-    - id: UX-000004
+    - id: UC-000004
   source_revision:
     type: git_commit
     value: <fixed-commit-sha>
@@ -750,7 +751,7 @@ handoff:
       reviewed:
         - perspective: primary_user_outcome
           reviewer: <independent reviewer>
-          capability_basis: 対象REQ、利用者根拠、UX成果を照合する評価方法と、その方法を対象へ適用した所見
+          capability_basis: 対象REQ、利用者根拠、UC成果を照合する評価方法と、その方法を対象へ適用した所見
           criteria: 22_UX.md「基礎」「成功と学び」と工程監査チェックリスト
           evidence: <artifact-reference-at-fixed-commit>
           result: Pass
@@ -776,7 +777,7 @@ handoff:
     - トピック / 根拠 / 判断の責務を分離する
   quality_assurance:
     obligation_references:
-      - UX-000004#verification-obligations
+      - UC-000004#verification-obligations
     verification_design_reference: 07_Quality/03_Verification_Design.md
     unresolved_verification_viewpoints:
       - Secondary actor journey

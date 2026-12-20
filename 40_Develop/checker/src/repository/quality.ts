@@ -492,7 +492,7 @@ export function inspectQualityRepository(
 
   const canonicalDefinitionSpecs = [
     ["01_Discovery", "REQ", "requirement.md"],
-    ["02_UX", "UX", "ux_definition.md"],
+    ["02_UX", "UC", "uc_definition.md"],
     ["03_IA", "IA", "ia_definition.md"],
     ["04_UI", "UI", "ui_definition.md"],
     ["05_SPEC", "SPEC", "spec_definition.md"],
@@ -504,7 +504,7 @@ export function inspectQualityRepository(
     prefix,
     definitionFile,
   ] of canonicalDefinitionSpecs) {
-    if (adopted && (prefix === "REQ" || prefix === "UX")) {
+    if (adopted && (prefix === "REQ" || prefix === "UC")) {
       for (const id of prefix === "REQ"
         ? adopted.requirements
         : adopted.outcomes)

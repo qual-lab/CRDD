@@ -15,7 +15,9 @@ import {
   parseUxAnalysis,
   parseUxDefinition,
   parseUxDomainUnderstanding,
-  parseUxExperienceMap,
+  parseUxJourneyMap,
+  parseUxJourneyDefinition,
+  type UxJourneyDefinition,
   parseUxIndex,
   parseUxPersonas,
   type UxAnalysisModel,
@@ -55,6 +57,8 @@ export function inspectDiscoveryUxRepository(
   | Readonly<{
       requirements: ReadonlySet<string>;
       outcomes: ReadonlySet<string>;
+      journeys: ReadonlyMap<string, UxJourneyDefinition>;
+      registeredJourneys: ReadonlyMap<string, UxJourneyDefinition>;
     }>
   | undefined {
   const add = (severity: string, code: string, file: string, message: string) =>
@@ -79,7 +83,7 @@ export function inspectDiscoveryUxRepository(
   const requirementsRoot = path.join(root, "02_UX", "Analysis");
   const uxDefinitionsRoot = path.join(root, "02_UX", "Definitions");
   const personasPath = path.join(root, "02_UX", "02_Personas.md");
-  const experienceMapPath = path.join(root, "02_UX", "03_Experience_Map.md");
+  const journeyMapPath = path.join(root, "02_UX", "03_Journey_Map.md");
   for (const [artifactPath, artifactKind] of [
     [uxIndexPath, "index"],
     [path.join(root, "template", "02_UX", "01_User_Experience.md"), "template"],
@@ -251,7 +255,7 @@ export function inspectDiscoveryUxRepository(
   for (const [uxArtifactPath, kind] of [
     [uxIndexPath, "index"],
     [personasPath, "personas"],
-    [experienceMapPath, "experience_map"],
+    [journeyMapPath, "journey_map"],
     [
       path.join(root, "01_Discovery", "02_Domain_Understanding.md"),
       "domain_understanding",
@@ -275,8 +279,8 @@ export function inspectDiscoveryUxRepository(
         ? parseUxIndex(source, { mode: "evaluated" })
         : kind === "personas"
           ? parseUxPersonas(source, { mode: "evaluated" })
-          : kind === "experience_map"
-            ? parseUxExperienceMap(source, { mode: "evaluated" })
+          : kind === "journey_map"
+            ? parseUxJourneyMap(source, { mode: "evaluated" })
             : parseUxDomainUnderstanding(source, { mode: "evaluated" });
     const checklistError = parsed.result.checklistContract.failure;
     if (checklistError)
@@ -286,7 +290,7 @@ export function inspectDiscoveryUxRepository(
         relative(uxArtifactPath),
         `Each canonical UX projection must contain one visible, fully evaluated artifact-specific Checklist (${checklistError}).`,
       );
-    if (kind === "domain_understanding" || kind === "experience_map")
+    if (kind === "domain_understanding" || kind === "journey_map")
       for (const issue of parsed.issues) {
         if (issue.reason.includes("checklist")) continue;
         const finding = mapUxDomainIssueToFinding(issue);
@@ -296,10 +300,7 @@ export function inspectDiscoveryUxRepository(
   for (const [uxTemplatePath, kind] of [
     [path.join(root, "template", "02_UX", "01_User_Experience.md"), "index"],
     [path.join(root, "template", "02_UX", "02_Personas.md"), "personas"],
-    [
-      path.join(root, "template", "02_UX", "03_Experience_Map.md"),
-      "experience_map",
-    ],
+    [path.join(root, "template", "02_UX", "03_Journey_Map.md"), "journey_map"],
     [
       path.join(root, "template", "01_Discovery", "02_Domain_Understanding.md"),
       "domain_understanding",
@@ -321,10 +322,21 @@ export function inspectDiscoveryUxRepository(
         "template",
         "02_UX",
         "Definitions",
+        "UC-XXXXXX",
+        "uc_definition.md",
+      ),
+      "definition",
+    ],
+    [
+      path.join(
+        root,
+        "template",
+        "02_UX",
+        "Definitions",
         "UX-XXXXXX",
         "ux_definition.md",
       ),
-      "definition",
+      "journey_definition",
     ],
   ] as const) {
     if (!lstatIfPresent(uxTemplatePath)?.isFile()) {
@@ -345,17 +357,21 @@ export function inspectDiscoveryUxRepository(
         ? parseUxIndex(source, { mode: "template" })
         : kind === "personas"
           ? parseUxPersonas(source, { mode: "template" })
-          : kind === "experience_map"
-            ? parseUxExperienceMap(source, { mode: "template" })
+          : kind === "journey_map"
+            ? parseUxJourneyMap(source, { mode: "template" })
             : kind === "domain_understanding"
               ? parseUxDomainUnderstanding(source, { mode: "template" })
               : kind === "analysis"
                 ? parseUxAnalysis(source, "REQ-XXXXXX", {
                     mode: "template",
                   })
-                : parseUxDefinition(source, "UX-XXXXXX", {
-                    mode: "template",
-                  });
+                : kind === "journey_definition"
+                  ? parseUxJourneyDefinition(source, "UX-XXXXXX", {
+                      mode: "template",
+                    })
+                  : parseUxDefinition(source, "UC-XXXXXX", {
+                      mode: "template",
+                    });
     const checklistError = parsed.result.checklistContract.failure;
     if (checklistError)
       add(
@@ -366,8 +382,10 @@ export function inspectDiscoveryUxRepository(
       );
     if (
       kind === "analysis" ||
+      kind === "index" ||
       kind === "domain_understanding" ||
-      kind === "experience_map" ||
+      kind === "journey_map" ||
+      kind === "journey_definition" ||
       kind === "definition"
     ) {
       for (const issue of parsed.issues) {
@@ -438,10 +456,10 @@ export function inspectDiscoveryUxRepository(
     content: uxIndex,
   }).result;
   const uxAnalyses: UxAnalysisModel[] = [];
-  const experienceMap = lstatIfPresent(experienceMapPath)?.isFile()
-    ? parseUxExperienceMap({
-        path: relative(experienceMapPath),
-        content: read(experienceMapPath),
+  const journeyMap = lstatIfPresent(journeyMapPath)?.isFile()
+    ? parseUxJourneyMap({
+        path: relative(journeyMapPath),
+        content: read(journeyMapPath),
       }).result
     : null;
   const personas = lstatIfPresent(personasPath)?.isFile()
@@ -556,16 +574,44 @@ export function inspectDiscoveryUxRepository(
     add(finding.severity, finding.code, finding.path, finding.message);
   }
   const adoptedOutcomes = new Set<string>();
+  const journeys: UxJourneyDefinition[] = [];
   const uxDefinitionIds = new Set<string>();
   if (lstatIfPresent(uxDefinitionsRoot)?.isDirectory()) {
     for (const entry of fs.readdirSync(uxDefinitionsRoot, {
       withFileTypes: true,
     })) {
-      if (!entry.isDirectory() || !/^UX-[0-9]{6}$/u.test(entry.name)) continue;
+      if (!entry.isDirectory()) continue;
+      if (/^UX-\d{6}$/u.test(entry.name)) {
+        const journeyPath = path.join(
+          uxDefinitionsRoot,
+          entry.name,
+          "ux_definition.md",
+        );
+        if (!lstatIfPresent(journeyPath)?.isFile()) {
+          add(
+            "error",
+            "ux-journey-definition-missing",
+            relative(journeyPath),
+            "Each UX directory must contain its journey definition.",
+          );
+          continue;
+        }
+        const parsed = parseUxJourneyDefinition(
+          { path: relative(journeyPath), content: read(journeyPath) },
+          entry.name,
+        );
+        journeys.push(parsed.result);
+        for (const issue of parsed.issues) {
+          const finding = mapUxDomainIssueToFinding(issue);
+          add(finding.severity, finding.code, finding.path, finding.message);
+        }
+        continue;
+      }
+      if (!/^UC-[0-9]{6}$/u.test(entry.name)) continue;
       const definitionPath = path.join(
         uxDefinitionsRoot,
         entry.name,
-        "ux_definition.md",
+        "uc_definition.md",
       );
       if (!lstatIfPresent(definitionPath)?.isFile()) continue;
       uxDefinitionIds.add(entry.name);
@@ -595,16 +641,35 @@ export function inspectDiscoveryUxRepository(
   }
   for (const issue of inspectUxConsistency({
     kind: "ux_relations",
-    format: "current",
+    journeys,
     uxIndexPath: relative(uxIndexPath),
-    experienceMapPath: relative(experienceMapPath),
+    journeyMapPath: relative(journeyMapPath),
     index: uxIndexModel,
     analyses: uxAnalyses,
-    experienceMap,
+    journeyMap,
     ...(personas === undefined ? {} : { personas }),
   })) {
     const finding = mapUxDomainIssueToFinding(issue);
     add(finding.severity, finding.code, finding.path, finding.message);
   }
-  return { requirements: adoptedRequirements, outcomes: adoptedOutcomes };
+  const adoptedJourneys = new Map<string, UxJourneyDefinition>();
+  for (const model of journeys) {
+    const rows = uxIndexModel.journeys.filter(
+      (row) => row.identity === model.expectedIdentity,
+    );
+    if (
+      model.decisionState === "採用" &&
+      rows.length === 1 &&
+      rows[0]?.decisionState === "採用"
+    )
+      adoptedJourneys.set(model.expectedIdentity, model);
+  }
+  return {
+    requirements: adoptedRequirements,
+    outcomes: adoptedOutcomes,
+    journeys: adoptedJourneys,
+    registeredJourneys: new Map(
+      journeys.map((item) => [item.expectedIdentity, item]),
+    ),
+  };
 }

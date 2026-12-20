@@ -45,7 +45,7 @@ v0.22では、Objective・Task・試行による作業管理、DirectとIsolatio
 
 | 作業 | 判断状態 | 対応状態 | 情報源 | 次の処置／再評価契機 |
 |---|---|---|---|---|
-| v0.22 全体ドキュメントの再設計と移行 | Adopted | In Progress | [CHG-000083](Changes/CHG-000083/change.md) | Discoveryは利用者の判断で区切った。次はUXから工程ごとに構成を見直す |
+| v0.22 全体ドキュメントの再設計と移行 | Adopted | In Progress | [CHG-000083](Changes/CHG-000083/change.md) | 担当：Qual-Lab。各工程の見直しと移行時に引き渡し範囲を確認する。[UXの効果検証](../07_Quality/Analysis/UX/quality_analysis.md#ux-follow-up)は対象場面を再現できる試作・実装時と、必要な利用・運用記録がそろった時に追跡し、変更完了後も残る分は完了前に別項目へ引き継ぐ |
 | v0.22 分割保存への統一と旧経路の撤去 | Adopted | In Progress | [CHG-000082](Changes/CHG-000082/change.md)、[保存設計](../06_Architecture/Details/execution-model/03_Repository_Storage.md) | 実行・回復・照会を分割保存へ統一し、旧保存と旧実行経路を撤去する |
 | v0.22 独立レビューと是正の周回 | Adopted | In Progress | [CHG-000082](Changes/CHG-000082/change.md)、[Task Architecture](../06_Architecture/Details/coordinator/03_Task_Architecture.md) | 編集→独立レビュー→是正→再レビューを上限まで繰り返し、上限では継続を判断する。最後のレビューの要約と指摘を試行の結果に残す。段階ごとの取消・中断・回収を閉じる |
 | v0.22 作業領域へのリポジトリ規則の受け渡しとサブモジュール | Adopted | In Progress | [CHG-000082](Changes/CHG-000082/change.md) | AIに作業領域直下の`AGENTS.md`を読ませる。サブモジュールをgitlinkどおりに展開し、追加・削除・版の切替えを公開操作から行えるようにする。段階8（D8）はVC・Server・MCP・Workbenchの実装と限定回帰まで進め、独立レビュー後の是正中。Workbenchの実ブラウザー試験・是正後の再レビュー・実通信の確認が残る |

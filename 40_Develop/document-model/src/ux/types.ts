@@ -60,11 +60,16 @@ export type UxIndexModel = UxDocument &
     }>[];
     ids: ReadonlySet<string>;
     requirementRelations: ReadonlySet<string>;
+    journeys: readonly Readonly<{
+      identity: string;
+      title: string;
+      decisionState: string;
+    }>[];
     identityDefinitions: ReadonlyMap<string, readonly string[]>;
   }>;
 
 /**
- * 横断UX成果物の選択区画・出現IDと出典を保持する。
+ * 横断UC成果物の選択区画・出現IDと出典を保持する。
  * @responsibility 旧substring見出し境界で得た内容を、照合結果と分けて保持する。
  * @trace ARCH-000008
  */
@@ -79,39 +84,47 @@ export type UxProjectionModel = Readonly<{
 }>;
 
 /**
- * Experience MapのJourney行とREQ参照を保持する。
- * @responsibility raw列位置・不正を含む行・出典と集合化後の関係を区別する。
+ * 体験マップで利用者像・チャネルからたどる定義を保持する。
  * @trace ARCH-000008
  */
-export type UxExperienceMap = UxDocument &
+export type UxJourneyMap = UxDocument &
   Readonly<{
-    projection: UxProjectionModel;
-    journeyHeadings: ReadonlySet<string>;
-    scenes?: readonly Readonly<{
-      title: string;
-      anchor: string;
-      definitionIds: readonly string[];
-      personaIds: readonly string[];
-      linkedSceneAnchors: readonly string[];
-    }>[];
-    personaIndex?: readonly Readonly<{
+    personaIndex: readonly Readonly<{
       personaId: string;
-      sceneAnchors: readonly string[];
+      journeyIds: readonly string[];
     }>[];
-    artifact: ArtifactModel;
-    source: ArtifactSource;
-    tableRows: readonly DocumentTableRow[];
-    entries: readonly Readonly<{
-      journey: string;
-      requirementIds: readonly string[];
-      cells: readonly string[];
-      source: DocumentText;
+    diagramJourneyIds: readonly string[];
+    channelIndex: readonly Readonly<{
+      journeyIds: readonly string[];
+      outcomeIds: readonly string[];
     }>[];
-    requirementRelations: ReadonlySet<string>;
   }>;
 
 /**
- * UX成果の明示本文・状態宣言・出典を保持する。
+ * 個別の利用の流れ。段階の識別子はこの定義内だけで有効。
+ * @trace ARCH-000008
+ */
+export type UxJourneyDefinition = UxDocument &
+  Readonly<{
+    expectedIdentity: string;
+    title: string;
+    decisionState: (typeof definitionStates)[number] | null;
+    personaIds: readonly string[];
+    mainChannel: "specific" | "unrestricted" | "undecided" | null;
+    starts: readonly Readonly<{ situation: string; stepId: string }>[];
+    steps: readonly Readonly<{
+      id: string;
+      definitionIds: readonly string[];
+    }>[];
+    destinations: readonly Readonly<{
+      from: string;
+      journeyId: string;
+      stepId: string;
+    }>[];
+  }>;
+
+/**
+ * UC成果の明示本文・状態宣言・出典を保持する。
  * @responsibility 原文の宣言と可視Artifactを区別し、採用・品質判断を生成しない。
  * @trace ARCH-000008
  */
@@ -197,7 +210,8 @@ export type UxChecklistRequest = Readonly<{
   kind:
     | "index"
     | "personas"
-    | "experience_map"
+    | "journey_map"
+    | "journey_definition"
     | "service_blueprint"
     | "quality_expectations"
     | "domain_understanding"
@@ -294,10 +308,10 @@ export type UxConsistencyRequest =
   | Readonly<{
       kind: "ux_relations";
       uxIndexPath: string;
-      experienceMapPath: string;
+      journeyMapPath: string;
       index: UxIndexModel;
       analyses: readonly UxAnalysisModel[];
-      experienceMap: UxExperienceMap | null;
-      format?: "current";
+      journeyMap: UxJourneyMap | null;
+      journeys: readonly UxJourneyDefinition[];
       personas?: UxPersonas;
     }>;

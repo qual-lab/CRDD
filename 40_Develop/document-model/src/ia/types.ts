@@ -3,6 +3,7 @@
  * @responsibility 取得済み内容・出典と局所条件を所有し、外部観測を行わない。
  * @trace ARCH-000008
  */
+import type { UxJourneyDefinition } from "../ux/types.ts";
 import type { DiagramDispositionParseResult } from "../artifact/phase-diagrams.ts";
 import type {
   ArtifactModel,
@@ -69,6 +70,7 @@ export type IaAnalysisModel = IaDocument &
     source: ArtifactSource;
     expectedIdentity: string;
     tableRows: readonly DocumentTableRow[];
+    referencesFixedAnalysis: boolean;
     receivedMeaning: readonly DocumentSection[];
     information: readonly DocumentSection[];
     state: readonly DocumentSection[];
@@ -194,6 +196,27 @@ export type IaStateVisibility = IaDocument &
  * @security 認可・実在・全品質の成立を保証しない。
  */
 export type IaConsistencyRequest =
+  | Readonly<{
+      kind: "ia_input_analysis";
+      designSources?: Readonly<{
+        IA: string;
+        LIF: string;
+        REL: string;
+        targets?: ReadonlyMap<string, string> | undefined;
+      }>;
+      source: ArtifactSource;
+      identity: string;
+      template?: boolean;
+      journey?: UxJourneyDefinition;
+      outcomes?: ReadonlySet<string>;
+      journeys?: ReadonlyMap<string, UxJourneyDefinition>;
+    }>
+  | Readonly<{
+      kind: "ia_journey_coverage";
+      expectedIds: ReadonlySet<string>;
+      actualIds: ReadonlySet<string>;
+      sourcePath: string;
+    }>
   | Readonly<{
       kind: "ia_analysis_coverage";
       expectedIds: ReadonlySet<string>;

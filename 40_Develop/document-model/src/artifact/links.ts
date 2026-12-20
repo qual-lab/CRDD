@@ -19,6 +19,16 @@ import type {
 const inlineLinkPattern = /(?<!!)\[[^\]]+\]\(([^)\n]+)\)/gu;
 
 /**
+ * 本文中のリンク位置を照合できるよう、改行と文字位置を保ってコード部分を隠す。
+ * @trace ARCH-000008
+ */
+export function maskMarkdownInlineCode(body: string): string {
+  return body.replace(/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/gu, (span) =>
+    span.replace(/[^\n]/g, " "),
+  );
+}
+
+/**
  * 表示される本文のインラインリンクと、各見出しレベルの直前出典を捕捉する。
  * @trace ARCH-000008
  * @boundary 一覧候補用の構文観測。Checkerの診断リンク集合には混ぜず、Path・認可も判断しない。
@@ -29,10 +39,7 @@ export function captureBodyInlineLinks(
   const body = omitMarkdownCommentsAndFencedCode(
     source.content.replace(/\r\n?/gu, "\n"),
   );
-  const visible = body.replace(
-    /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/gu,
-    (span) => span.replace(/[^\n]/g, " "),
-  );
+  const visible = maskMarkdownInlineCode(body);
   const visibleLines = visible.split("\n");
   const precedingHeadings = new Map<number, string>();
   const links: ArtifactModel["bodyInlineLinks"][number][] = [];

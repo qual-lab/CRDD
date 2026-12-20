@@ -897,7 +897,14 @@ export function inspectDocumentRepository(
     findings,
     resolveLocalTarget,
   );
-  inspectIaRepository(root, repositoryMode, findings, adopted?.outcomes);
+  inspectIaRepository(
+    root,
+    repositoryMode,
+    findings,
+    adopted?.outcomes,
+    adopted?.journeys,
+    adopted?.registeredJourneys,
+  );
   inspectUiRepository(root, repositoryMode, findings, adopted?.outcomes);
   inspectSpecRepository(root, repositoryMode, findings, adopted?.outcomes);
   inspectArchitectureRepository(root, repositoryMode, findings);

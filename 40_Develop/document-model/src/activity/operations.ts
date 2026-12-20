@@ -44,7 +44,7 @@ export const recordListQueryConstraints = Object.freeze({
     sorts: Object.freeze(["id_asc", "title_asc", "state_asc", "occurred_desc"]),
   }),
   relatedId: new RegExp(
-    `^\\s*(?:${recordIdAlternatives}|(?:REQ|UX|IA|UI|SPEC|ARCH|QA)-${recordIdNumberSource})\\s*$`,
+    `^\\s*(?:${recordIdAlternatives}|(?:REQ|UC|UX|IA|UI|SPEC|ARCH|QA)-${recordIdNumberSource})\\s*$`,
     "u",
   ),
   date: /^\d{4}-\d{2}-\d{2}$/u,

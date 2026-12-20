@@ -287,7 +287,7 @@ test("Qualityの閉包・集合・単位・件数Issueは旧診断の全fieldと
 test("UXとDiscoveryの被覆Issueは旧診断三種類へ接続する", () => {
   const index = {
     ...parseUxIndex({ path: "ux.md", content: "" }).result,
-    ids: new Set(["UX-000001"]),
+    ids: new Set(["UC-000001"]),
   };
   const discovery = parseDiscoveryIndex({
     path: "discovery.md",
@@ -699,7 +699,7 @@ test("SPEC定義対応の実Issueは三分類の旧診断へ届く", () => {
     registry: parseSpecIndex({
       path: "registry.md",
       content:
-        "| [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | 意味 | UX-000001 | IA-000001 | UI-000001 |",
+        "| [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | 意味 | UC-000001 | IA-000001 | UI-000001 |",
     }).result,
     actualFingerprint: actual,
   });
@@ -921,9 +921,9 @@ test("SPEC集合照合の実Issueは九分類の旧診断へ届く", () => {
  */
 test("SPEC本文の実Issueは六分類の旧診断へ届く", () => {
   const row =
-    "| [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | name | UX-000001 | IA-000001 | UI-000001 |";
+    "| [SPEC-000001](Definitions/SPEC-000001/spec_definition.md) | name | UC-000001 | IA-000001 | UI-000001 |";
   const issues = [
-    ...parseSpecAnalysis({ path: "analysis.md", content: "" }, "UX-000001")
+    ...parseSpecAnalysis({ path: "analysis.md", content: "" }, "UC-000001")
       .issues,
     ...parseSpecAnalysis({ path: "analysis.md", content: "" }, "IA-000001")
       .issues,
@@ -969,23 +969,23 @@ test("SPEC本文の実Issueは六分類の旧診断へ届く", () => {
 });
 
 /**
- * 正式入力と二関係閉包の実Issueを旧診断へ変換する。
+ * 正式入力と二関係閉包の実Issueを診断へ変換する。
  * @responsibility 三診断の全文・順序と位置を保持する。
  * @trace RCM-UT-002
  * @precondition 空本文・不正観測と空集合を用意する。
  * @stimulus DomainのIssueを表示へ変換する。
  * @observation 四field診断を取得する。
- * @oracle 正式入力・UX閉包・Journey閉包の旧code・文言と位置が一致する。
+ * @oracle 正式入力・UX閉包・Journey閉包のcode・文言と位置が一致する。
  * @cleanup N/A: 外部資源を作らない。
  * @boundary RCM-UT-002=N/A: 同期的なDomainと表示の接続。
  */
-test("UX正式入力と関係閉包の実Issueは旧診断を維持する", () => {
+test("UX正式入力と関係閉包の実Issueを対応する診断に変換する", () => {
   assert.deepEqual(
     inspectUxConsistency({
       kind: "ux_projection",
       projection: parseUxPersonas({ path: "projection.md", content: "" }).result
         .projection,
-      canonicalIds: new Set(["UX-000001"]),
+      canonicalIds: new Set(["UC-000001"]),
     }).map(mapUxDomainIssueToFinding),
     [
       {
@@ -993,7 +993,7 @@ test("UX正式入力と関係閉包の実Issueは旧診断を維持する", () =
         code: "ux-cross-cutting-projection-incomplete",
         path: "projection.md",
         message:
-          "Each cross-cutting UX projection must process every canonical UX ID exactly once in its dedicated mapping section.",
+          "Each cross-cutting UX projection must process every canonical UC ID exactly once in its dedicated mapping section.",
       },
     ],
   );
@@ -1017,10 +1017,11 @@ test("UX正式入力と関係閉包の実Issueは旧診断を維持する", () =
       kind: "ux_relations",
       ...{
         uxIndexPath: "ux.md",
-        experienceMapPath: "journey.md",
+        journeyMapPath: "journey.md",
         index: parseUxIndex({ path: "ux.md", content: "" }).result,
         analyses: [],
-        experienceMap: null,
+        journeyMap: null,
+        journeys: [],
       },
     }),
   ];
@@ -1044,7 +1045,7 @@ test("UX正式入力と関係閉包の実Issueは旧診断を維持する", () =
       code: "ux-journey-relation-closure-mismatch",
       path: "journey.md",
       message:
-        "The Experience Map and requirement analyses must form an exact, bidirectional (REQ, Journey) pair set.",
+        "Check analysis links and Journey branches. List every Journey with a specific channel and connect each Journey and UX outcome in a channel row through the steps of that row's Journeys.",
     },
   ]);
 });
@@ -1169,7 +1170,7 @@ test("UX分析の実Issueを四章の診断へ変換する", () => {
     ],
     [
       "ux-requirement-analysis-relation-invalid",
-      "Each UX requirement analysis must record New, Same, pending, or Not Applicable with a reason, and connect referenced UX outcomes to the matching Experience Map journey.",
+      "Each UX requirement analysis must record New, Same, pending, or Not Applicable with a reason, and connect referenced UX outcomes to the matching Journey definition.",
     ],
     [
       "ux-checklist-contract-invalid",
@@ -1196,20 +1197,20 @@ test("UX分析の実Issueを四章の診断へ変換する", () => {
 });
 
 /**
- * 実Domain生成のUX定義Issueを全種類変換する。
+ * 実Domain生成のUC定義Issueを全種類変換する。
  * @responsibility 定義専用文言と四field、未知kindと不足理由の拒否を確認する。
  * @trace RCM-UT-002
- * @precondition 空の合成UX定義を検査する。
+ * @precondition 空の合成UC定義を検査する。
  * @stimulus 全Issueを表示診断へ変換する。
  * @observation code・message・path・severityと不正入力例外を取得する。
  * @oracle 三診断を同じ順で四問・引渡し・Checklistの具体的な案内へ変換する。
  * @cleanup N/A: 外部資源を作成しない。
  * @boundary RCM-UT-002=N/A: 同期的なDomainと表示の接続。
  */
-test("UX定義の実Issueは四問・引渡し・Checklistを案内する", () => {
+test("UC定義の実Issueは四問・引渡し・Checklistを案内する", () => {
   const issues = parseUxDefinition(
     { path: "ux.md", content: "" },
-    "UX-000001",
+    "UC-000001",
   ).issues;
   const messages = [
     [
@@ -1565,7 +1566,7 @@ function observeArchitectureCrossFixture(
 
 /** SPEC比較の不変の文書準備だけを共有する。 @trace RCM-UT-002 */
 const comparisonBase = {
-  analysis: parseSpecAnalysis({ path: "analysis.md", content: "" }, "UX-000001")
+  analysis: parseSpecAnalysis({ path: "analysis.md", content: "" }, "UC-000001")
     .result,
   definition: parseSpecDefinition(
     { path: "definition.md", content: "" },

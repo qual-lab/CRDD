@@ -48,7 +48,7 @@ UI契約
 
 本書は第三の工程、第三の項目の決定権限、またはUIとSPECを統合した新しい安定コンテキストを作らない。本書の対応レビュー契約は規範であり、規範強度と運用規模は[文書化](03_Documentation.md#48-normative-language)に従う。UI工程の入口、網羅範囲、完了条件、ゲート、監査は[UI](25_UI.md#phase-process-contract)、振る舞い仕様工程は[振る舞い仕様](26_Behavior_Specification.md#phase-process-contract)を正本とする。
 
-UIとSPECは、同じUX定義とIA定義をそれぞれ別観点で全数分析する。UIは認識・操作・Feedbackへ、SPECは契機・条件・状態・結果へ統合する。片側の分析または定義を、もう片側の正式入力の代替にしない。両定義ができた後、`pairs_with`の多対多関係で対応レビューする。
+UIとSPECは、同じUC定義とIA定義をそれぞれ別観点で全数分析する。UIは認識・操作・Feedbackへ、SPECは契機・条件・状態・結果へ統合する。片側の分析または定義を、もう片側の正式入力の代替にしない。両定義ができた後、`pairs_with`の多対多関係で対応レビューする。
 
 対応レビュー成果物は末尾に可視の`## Checklist`を持ち、Shared Context、State、Interaction／Trigger、Result／Feedback、Failure／Recovery、Authority、Visibility、Constraint、CoverageおよびGap Ownerの自己確認結果を記録する。対応レビューは第三の仕様を作らず、GapをUI、SPEC、IAまたはUXのOwner工程へ戻す。
 
@@ -57,6 +57,8 @@ UIとSPECは、同じUX定義とIA定義をそれぞれ別観点で全数分析�
 # 2. UI・振る舞い仕様の対応レビュー契約
 
 ## 2.1. 入口契約
+
+両工程の利用者観点では、移行が承認されたUCごとに、利用するUXと段階を照合する。UCの達成条件と、複数の段階を通して守る体験品質・引き継ぎ・復帰条件を区別する。画面のない経路も対象とし、UIは操作と認識、SPECは取得・照合・拒否・回復の結果を扱う。未承認の候補は正式入力に加えない。
 
 対応レビューは対象範囲について、次を受け取る。
 

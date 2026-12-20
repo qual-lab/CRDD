@@ -150,7 +150,7 @@ function property(
  */
 function stableIds(value: string): string[] {
   return [
-    ...value.matchAll(/\b(?:REQ|UX|IA|UI|SPEC|ARCH|QA)-[0-9]{6}\b/gu),
+    ...value.matchAll(/\b(?:REQ|UC|UX|IA|UI|SPEC|ARCH|QA)-[0-9]{6}\b/gu),
   ].map((match) => match[0]);
 }
 
@@ -248,7 +248,7 @@ export function parseMarkdownArtifact(source: ArtifactSource): ArtifactModel {
   const canonicalId =
     property(
       lines,
-      "(?:要求ID|UX ID|IA ID|UI ID|SPEC ID|Architecture ID|Quality ID)",
+      "(?:要求ID|UC ID|UX ID|IA ID|UI ID|SPEC ID|Architecture ID|Quality ID)",
     ) ??
     stableIds(headingEntries[0]?.title ?? "")[0] ??
     null;

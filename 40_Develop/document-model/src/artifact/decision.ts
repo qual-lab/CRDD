@@ -63,7 +63,7 @@ export function parseDecisionState<T extends string>(
  */
 export function registerIdentity(
   cell: string | undefined,
-  prefix: "EXP" | "REQ" | "UX",
+  prefix: "EXP" | "REQ" | "UC" | "UX",
 ): string | undefined {
   const id =
     /^(?:\[([A-Z]+-\d{6})\]\([^\s()]+\)|\x60([A-Z]+-\d{6})\x60|([A-Z]+-\d{6}))$/u.exec(

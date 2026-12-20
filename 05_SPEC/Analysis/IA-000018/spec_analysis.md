@@ -1,12 +1,14 @@
 # IA-000018のSPEC分析
 
+> [再編前のIA番号](../../../99_Roadmap/Changes/CHG-000083/ia-cutover.md)を使った旧引き渡し範囲。現行IAの同番号には対応しない。新しい定義での再分析・検証は未実施。
+
 成果物種別: SPEC分析（IA観点）
 分析単位: `IA-000018`
 状態: 分析済み
 
 ## 1. 正式入力
 
-- IA定義: [IA-000018 物語・構造・図・引き渡す意図](../../../03_IA/Definitions/IA-000018/ia_definition.md)
+- IA定義: [IA-000018 物語・構造・図・引き渡す意図](../../../03_IA/History/IA-000018/ia_definition.md)
 
 UX、UIまたはREQを直接読んで不足を補完しない。この分析はIA定義から、振る舞いが区別すべき情報、状態、関係、可視性、導線、責任を導く。
 
@@ -16,8 +18,8 @@ UX、UIまたはREQを直接読んで不足を補完しない。この分析はI
 
 | 入力UX | 利用者／場面 | 保持する対象 | 区別する状態 | 根拠・判断への導線 |
 |---|---|---|---|---|
-| [UX-000020](../../../03_IA/Analysis/UX-000020/ia_analysis.md) | CRDD閲覧者／工程成果物を初めて読む時 | 物語（Narrative）、構造化した詳細（Structured Detail）、判断（Decision）、検証根拠（Evidence）、正本（Canonical Source） | 下書き（draft）／レビュー済み（reviewed）／現在有効（current）／履歴（historical）を必要時に区別 | 問題と目的→判断→構造化詳細→根拠→次工程 |
-| [UX-000007](../../../03_IA/Analysis/UX-000007/ia_analysis.md) | CRDD閲覧者／工程の入口・出口で成果物を渡す時 | 図（Diagram）、図の要素（Diagram Element）、上流での意味（Source Meaning）、引継ぎ義務（Handoff Obligation）、処置（Disposition） | 作成済み（created）／参照（referenced）／理由付き非該当（not_applicable with reason） | 上流意図→工程図→要素の意味→下流義務 |
+| [UC-000003](../../../03_IA/Analysis/UC-000003/ia_analysis.fixed.md) | CRDD閲覧者／工程成果物を初めて読む時 | 物語（Narrative）、構造化した詳細（Structured Detail）、判断（Decision）、検証根拠（Evidence）、正本（Canonical Source） | 下書き（draft）／レビュー済み（reviewed）／現在有効（current）／履歴（historical）を必要時に区別 | 問題と目的→判断→構造化詳細→根拠→次工程 |
+| [UC-000018](../../../03_IA/Analysis/UC-000018/ia_analysis.fixed.md) | CRDD閲覧者／工程の入口・出口で成果物を渡す時 | 図（Diagram）、図の要素（Diagram Element）、上流での意味（Source Meaning）、引継ぎ義務（Handoff Obligation）、処置（Disposition） | 作成済み（created）／参照（referenced）／理由付き非該当（not_applicable with reason） | 上流意図→工程図→要素の意味→下流義務 |
 
 この表は入力UXごとの意味保持先である。共有定義へ統合しても、各行の対象・状態・導線を共通語だけへ丸めない。
 
@@ -49,8 +51,8 @@ UX、UIまたはREQを直接読んで不足を補完しない。この分析はI
 
 入力UXで必要とされた状態は次のとおりである。状態実値を採用する場合は、下流工程で対応関係を定義し、この利用者向け区分を上書きしない。
 
-- `UX-000020`: 下書き（draft）／レビュー済み（reviewed）／現在有効（current）／履歴（historical）を必要時に区別
-- `UX-000007`: 作成済み（created）／参照（referenced）／理由付き非該当（not_applicable with reason）
+- `UC-000003`: 下書き（draft）／レビュー済み（reviewed）／現在有効（current）／履歴（historical）を必要時に区別
+- `UC-000018`: 作成済み（created）／参照（referenced）／理由付き非該当（not_applicable with reason）
 
 重要な状態、不足、判断要否は次の行動と同じ文脈で示す。観測不能を不存在や正常へ丸めない。
 
@@ -89,12 +91,12 @@ UX観点の利用者成果と組み合わせ、情報を保持するだけでな
 
 ### IA-000018から継承する確認事項
 
-正式入力: [IA-000018](../../../03_IA/Definitions/IA-000018/ia_definition.md)
+正式入力: [IA-000018](../../../03_IA/History/IA-000018/ia_definition.md)
 
 | 入力UX | UXから継承する確認事項 | 判断者 | 現在判定 | 未確認時の影響 |
 |---|---|---|---|---|
-| UX-000020 | REQ-000026: CRDD作成者・保守者が「課題と判断の物語から構造化詳細へ進む」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | CRDD閲覧者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
-| UX-000007 | REQ-000009: CRDD作成者・保守者が「工程固有の図から状態・関係・未接続を理解する」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | CRDD閲覧者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUX定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
+| UC-000003 | REQ-000026: CRDD作成者・保守者が「課題と判断の物語から構造化詳細へ進む」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | CRDD閲覧者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUC定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
+| UC-000018 | REQ-000009: CRDD作成者・保守者が「工程固有の図から状態・関係・未接続を理解する」を行う際の判断基準、許容負担、利用環境および失敗後の選択 | CRDD閲覧者を代表する利用者とQual-Lab。 | 後続の実利用確認が必要。現在のUC定義をCanonical化する判断を止める事項ではない。 | 利用者成果、重要場面、失敗および品質期待を仮説として保持し、定量条件や実現方式を確定しない。 |
 
 IA固有の追加人間判断はない。これは入力UXの未確認事項が解消済みという意味ではない。正式入力にないObject、情報境界、所有責任または状態を追加する必要が生じた場合は人間の決定権限者へ戻す。UI／SPEC分析またはQuality Analysis / IAで対象・同一性・関係・状態・可視性・時間的な意味の不足または競合が判明した場合はIAを再開する。
 

@@ -1,5 +1,7 @@
 # SPEC-000012 共有ログイン・現在認可とアクセス回復
 
+> [再編前のIA番号](../../../99_Roadmap/Changes/CHG-000083/ia-cutover.md)を使った旧引き渡し範囲。現行IAの同番号には対応しない。新しい定義での再分析・検証は未実施。
+
 成果物種別: SPEC定義
 SPEC ID: `SPEC-000012`
 状態: Canonical
@@ -12,8 +14,8 @@ SPEC ID: `SPEC-000012`
 
 ## UX観点の分析結果
 
-- [UX-000058](../../Analysis/UX-000058/spec_analysis.md): 自身の接続、リポジトリの利用、管理能力の違いと利用できない場合の処置を区別する。
-- [UX-000059](../../Analysis/UX-000059/spec_analysis.md): 通常管理、利用開始時の初回設定、既存管理者の回復をそれぞれ別とする。切替前の詳細と検証は履歴として扱う。
+- [UC-000050](../../Analysis/UC-000050/spec_analysis.md): 自身の接続、リポジトリの利用、管理能力の違いと利用できない場合の処置を区別する。
+- [UC-000051](../../Analysis/UC-000051/spec_analysis.md): 通常管理、利用開始時の初回設定、既存管理者の回復をそれぞれ別とする。切替前の詳細と検証は履歴として扱う。
 
 ## IA観点の分析結果
 
@@ -107,9 +109,9 @@ SPEC ID: `SPEC-000012`
 
 ## 正式入力と変換根拠
 
-- 正式入力: [UX-000058](../../../02_UX/Definitions/UX-000058/ux_definition.md)
-- 正式入力: [UX-000059](../../../02_UX/Definitions/UX-000059/ux_definition.md)
-- 正式入力: [IA-000009](../../../03_IA/Definitions/IA-000009/ia_definition.md)
+- 正式入力: [UC-000050](../../../02_UX/Definitions/UC-000050/uc_definition.md)
+- 正式入力: [UC-000051](../../../02_UX/Definitions/UC-000051/uc_definition.md)
+- 正式入力: [IA-000009](../../../03_IA/History/IA-000009/ia_definition.md)
 
 各分析記録は変換根拠であり、正式入力そのものではない。SPEC定義は正式入力の成果と情報構造を観測可能な振る舞いへ統合し、UI、Architecture、Sourceまたは旧Evidenceから不足する意味を補完しない。
 
@@ -118,11 +120,11 @@ SPEC ID: `SPEC-000012`
 
 改番後の相対リンクはIDの照合用であり、リンク先の未承認稿を正式入力として採用しない。
 
-- UX-000058 の正式範囲: [限定承認された節](../../../02_UX/Definitions/UX-000058/ux_definition.md#accepted-shared-repository-access)のみ。
-- UX-000059 の正式範囲: [限定承認された節](../../../02_UX/Definitions/UX-000059/ux_definition.md#accepted-administration-and-recovery)のみ。
+- 旧UX-000058の正式範囲（下流への適用候補：UC-000050、再評価前）: [旧版の限定承認の記録](../../../02_UX/Definitions/UC-000050/uc_definition.md#accepted-shared-repository-access)のみ。
+- 旧UX-000059の正式範囲（下流への適用候補：UC-000051・UC-000052・UC-000053・UC-000054、再評価前）: [旧版の限定承認の記録](../../../02_UX/Definitions/UC-000051/uc_definition.md#accepted-administration-and-recovery)のみ。
 ## Checklist
 
-- [x] UX DefinitionとIA Definitionを正式入力とし、各分析記録を変換根拠として処置した
+- [x] UC DefinitionとIA Definitionを正式入力とし、各分析記録を変換根拠として処置した
 - [x] UX OutcomeとIA Information Contractを保持した
 - [x] Actor・Authority、Trigger、PreconditionおよびInput Validationを評価した
 - [x] Current State、Behavior、ResultおよびState Transitionを定義した

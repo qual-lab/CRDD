@@ -54,7 +54,7 @@ export function validateSpecAnalysis(
   const isUx = model.view === "ux";
   const issues: DocumentIssue[] = [];
   const expectedInput = isUx
-    ? `../../../02_UX/Definitions/${identity}/ux_definition.md`
+    ? `../../../02_UX/Definitions/${identity}/uc_definition.md`
     : `../../../03_IA/Definitions/${identity}/ia_definition.md`;
   const requiredHeadings = isUx
     ? [
@@ -87,10 +87,14 @@ export function validateSpecAnalysis(
         : "成果物種別: SPEC分析（IA観点）",
     ) ||
     !source.includes(`分析単位: \u0060${identity}\u0060`) ||
-    !inputSection.includes(expectedInput) ||
+    (!inputSection.includes(expectedInput) &&
+      (isUx ||
+        !inputSection.includes(
+          expectedInput.replace("/Definitions/", "/History/"),
+        ))) ||
     (isUx
       ? /03_IA\/Definitions|IA-[0-9]{6}|REQ-[0-9]{6}/u
-      : /02_UX\/Definitions|UX-[0-9]{6}|REQ-[0-9]{6}/u
+      : /02_UX\/Definitions|UC-[0-9]{6}|REQ-[0-9]{6}/u
     ).test(inputSection) ||
     !requiredHeadings.every((heading) => source.includes(heading)) ||
     currentRelations.length === 0 ||
@@ -178,7 +182,7 @@ export function validateSpecDefinition(
     ].map((match) => match[1]),
   );
   const analysisUxIds = new Set(
-    [...uxInputSection.matchAll(/UX-[0-9]{6}/gu)].map((match) => match[0]),
+    [...uxInputSection.matchAll(/UC-[0-9]{6}/gu)].map((match) => match[0]),
   );
   const analysisIaIds = new Set(
     [...iaInputSection.matchAll(/IA-[0-9]{6}/gu)].map((match) => match[0]),
@@ -186,14 +190,14 @@ export function validateSpecDefinition(
   const formalUxIds = new Set(
     [
       ...formalSection.matchAll(
-        /正式入力: \[(UX-[0-9]{6})\]\(\.\.\/\.\.\/\.\.\/02_UX\/Definitions\/\1\/ux_definition\.md\)/gu,
+        /正式入力: \[(UC-[0-9]{6})\]\(\.\.\/\.\.\/\.\.\/02_UX\/Definitions\/\1\/uc_definition\.md\)/gu,
       ),
     ].map((match) => match[1]),
   );
   const formalIaIds = new Set(
     [
       ...formalSection.matchAll(
-        /正式入力: \[(IA-[0-9]{6})\]\(\.\.\/\.\.\/\.\.\/03_IA\/Definitions\/\1\/ia_definition\.md\)/gu,
+        /正式入力: \[(IA-[0-9]{6})\]\(\.\.\/\.\.\/\.\.\/03_IA\/(?:Definitions|History)\/\1\/ia_definition\.md\)/gu,
       ),
     ].map((match) => match[1]),
   );
@@ -269,7 +273,7 @@ export function specChecklistItems(
   kind: SpecChecklistRequest["kind"],
 ): string[] {
   const specAnalysisUxChecklistItemTexts = [
-    "正式入力となるUX Definitionを一件だけ特定した",
+    "正式入力となるUC Definitionを一件だけ特定した",
     "UXの利用者、状況、成果、重要場面、失敗および品質を保持した",
     "契機、結果、失敗および判断不能を観測可能な意味で評価した",
     "受入条件と適用範囲を評価した",
@@ -299,7 +303,7 @@ export function specChecklistItems(
   ];
 
   const specDefinitionChecklistItemTexts = [
-    "UX DefinitionとIA Definitionを正式入力とし、各分析記録を変換根拠として処置した",
+    "UC DefinitionとIA Definitionを正式入力とし、各分析記録を変換根拠として処置した",
     "UX OutcomeとIA Information Contractを保持した",
     "Actor・Authority、Trigger、PreconditionおよびInput Validationを評価した",
     "Current State、Behavior、ResultおよびState Transitionを定義した",
@@ -650,7 +654,7 @@ function inspectSpecCoverage(
     request;
   const indexCountRows = index.counts.map((entry) => entry.cells);
   const expectedIndexCounts = new Map([
-    ["UX定義", observedCounts.uxDefinitions],
+    ["UC定義", observedCounts.uxDefinitions],
     ["IA定義", observedCounts.iaDefinitions],
     ["SPEC分析", observedCounts.analyses],
     ["SPEC定義", observedCounts.definitions],

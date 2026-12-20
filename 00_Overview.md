@@ -76,7 +76,7 @@ CRDD準拠は、対象範囲と改訂版に適用される基準および根拠�
 |---|---|---|
 | `00_CRDD` | CRDD標準、共通実行契約、工程条項、監査契約 | 各正本文書（本書の3章を入口とする） |
 | `01_Discovery` | 起点、課題、情報源、根拠、不確実性、要求 | [課題探索・要求形成](21_Discovery.md) |
-| `02_UX` | アクター、成果、利用者体験の流れ、サービスブループリント、体験原則、体験表現意図（Experience Expression Intent） | [UX](22_UX.md) |
+| `02_UX` | 利用者像、ユースケース（UC）、一連の利用体験（UX）、各段階での分担、体験原則、体験表現意図（Experience Expression Intent） | [UX](22_UX.md) |
 | `03_IA` | オブジェクト、関係、責務、ナビゲーション、情報構造、情報提示の意味構造（Information Presentation Model） | [IA](23_IA.md) |
 | `04_UI` | 論理画面（Logical Screen）、具体的な表示構造（Presentation Realization）、インタラクション、フィードバック、視覚表現方針（Visual Direction）、UIテーマ（UI Theme）、UI部品（UI Component）/ UI設計パターン（UI Design Pattern）、デザインシステム参照実装（Design System Reference）、最終視覚表現（Final Visual）、UI素材（UI Asset） | [UI](25_UI.md) |
 | `05_SPEC` | 条件、システム状態、振る舞い、例外、受入条件 | [振る舞い仕様](26_Behavior_Specification.md) |
@@ -111,7 +111,7 @@ UIと振る舞い仕様は直列工程ではない。両者は[`24_UI_Behavior_S
 
 | 帯域 | 責務 |
 |---|---|
-| `00`–`03`、`04`§1～§11 | 基礎規範候補：概要、原則、用語、文書化、エージェント組織の共通原則 |
+| `00`–`03`、`04`§1～§11 | v0.18.0で公開した基礎規範：概要、原則、用語、文書化、エージェント組織の共通原則 |
 | `04`§12、`05` | 非規範Architecture Candidate：エージェント／プロバイダー実行経路、自律Operation、責務、安全、運用健全性、Forward Compatibility |
 | `04`§13～§15 | 共有境界：参照する規範原則または非規範Architectureの強度を継承 |
 | `06`–`09` | 予約 |
@@ -120,7 +120,7 @@ UIと振る舞い仕様は直列工程ではない。両者は[`24_UI_Behavior_S
 | `30`–`49` | 予約 |
 | `50`–`59` | 横断監査契約 |
 
-安定コンテキストIDの種類、付与境界、文書番号および成果物IDとの違いは[`03_Documentation.md`](03_Documentation.md#8-stable-context-id)を正本とする。`CHG-*`は変更トレースの成果物IDであり、安定コンテキストIDではない。
+安定コンテキストIDの種類と発行単位、文書番号や成果物参照との違いは[文書化](03_Documentation.md#8-stable-context-id)に従う。
 
 ## 3.2. 基礎原則、非規範Architecture候補と横断する決定権限
 

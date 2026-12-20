@@ -204,11 +204,11 @@ export function parseSpecDefinition(
   const analysisInputs = [
     ...captureDocumentReferences(
       sections.uxAnalysis[0]?.body ?? null,
-      /\[((?:UX|IA)-[0-9]{6})\]\(\.\.\/\.\.\/Analysis\/\1\/spec_analysis\.md\)/gu,
+      /\[((?:UC|IA)-[0-9]{6})\]\(\.\.\/\.\.\/Analysis\/\1\/spec_analysis\.md\)/gu,
     ),
     ...captureDocumentReferences(
       sections.iaAnalysis[0]?.body ?? null,
-      /\[((?:UX|IA)-[0-9]{6})\]\(\.\.\/\.\.\/Analysis\/\1\/spec_analysis\.md\)/gu,
+      /\[((?:UC|IA)-[0-9]{6})\]\(\.\.\/\.\.\/Analysis\/\1\/spec_analysis\.md\)/gu,
     ),
   ];
   const pairedInterfaces = captureDocumentReferences(
@@ -322,7 +322,7 @@ export function parseSpecAnalysis(
     path: captured.path,
     content: omitMarkdownCommentsAndFencedCode(captured.content),
   };
-  const view = expectedIdentity.startsWith("UX-") ? "ux" : "ia";
+  const view = expectedIdentity.startsWith("UC-") ? "ux" : "ia";
   const base = captureSpecDocument(
     captured,
     {
@@ -453,7 +453,7 @@ export function parseSpecIndex(
       identity,
       name: match.groups.name ?? "",
       definitionTarget: `Definitions/${identity}/spec_definition.md`,
-      uxIds: [...(match.groups.ux ?? "").matchAll(/UX-[0-9]{6}/gu)].map(
+      uxIds: [...(match.groups.ux ?? "").matchAll(/UC-[0-9]{6}/gu)].map(
         (item) => item[0],
       ),
       iaIds: [...(match.groups.ia ?? "").matchAll(/IA-[0-9]{6}/gu)].map(

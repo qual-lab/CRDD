@@ -166,7 +166,7 @@ export function validateDiscoveryDefinition(
     "## 関係",
   ];
   const hasPlaceholder =
-    /REQ-XXXXXX|EXP-XXXXXX|UX-XXXXXX|TODO|TBD|（要求名）|（探索名）/u.test(
+    /REQ-XXXXXX|EXP-XXXXXX|UC-XXXXXX|TODO|TBD|（要求名）|（探索名）/u.test(
       definition,
     );
   const sourceRelation = result.originReferences[0];

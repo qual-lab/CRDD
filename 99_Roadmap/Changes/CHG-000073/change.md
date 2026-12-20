@@ -39,7 +39,7 @@
 <summary>全ファイルを表示</summary>
 
 - [`01_Discovery/01_Product_Discovery.md`](<../../../01_Discovery/01_Product_Discovery.md>)
-- `01_Discovery/02_Product_Candidates.md`（当時のパス。[現行の将来候補一覧](../../../01_Discovery/99_Product_Candidates.md)）
+- `01_Discovery/02_Product_Candidates.md` → [`01_Discovery/99_Product_Candidates.md`](../../../01_Discovery/99_Product_Candidates.md)
 - `01_Discovery/Explorations/EXP-000001_Deterministic_Repository_Checks/exploration.md`（削除または旧Path）
 - [旧参照][`01_Discovery/Analysis/EXP-000001/exploration.md`](<../../../01_Discovery/Analysis/EXP-000001/exploration.md>)
 - `01_Discovery/Explorations/EXP-000002_Audit_and_Decision_Convergence/exploration.md`（削除または旧Path）
@@ -253,7 +253,7 @@
 - [`40_Develop/checker/tests/integration/crdd-check.contract.test.ts`](<../../../40_Develop/checker/tests/integration/crdd-check.contract.test.ts>)
 - [`02_UX/Definitions/UX-000032/ux_definition.md`](https://github.com/qual-lab/CRDD/blob/e9947d4f733c3c46b90ee9f78c70898d1920bae9/02_UX/Definitions/UX-000032/ux_definition.md)
 - [`03_IA/Analysis/UX-000032/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/e9947d4f733c3c46b90ee9f78c70898d1920bae9/03_IA/Analysis/UX-000032/ia_analysis.md)
-- [`03_IA/Definitions/IA-000022/ia_definition.md`](<../../../03_IA/Definitions/IA-000022/ia_definition.md>)
+- [`03_IA/Definitions/IA-000022/ia_definition.md`](<../../../03_IA/History/IA-000022/ia_definition.md>)
 - [`04_UI/Analysis/UX-000032/ui_analysis.md`](https://github.com/qual-lab/CRDD/blob/e9947d4f733c3c46b90ee9f78c70898d1920bae9/04_UI/Analysis/UX-000032/ui_analysis.md)
 - [`04_UI/Analysis/IA-000022/ui_analysis.md`](<../../../04_UI/Analysis/IA-000022/ui_analysis.md>)
 - [`04_UI/Definitions/UI-000020/ui_definition.md`](<../../../04_UI/Definitions/UI-000020/ui_definition.md>)
@@ -288,7 +288,7 @@
 - [`template/02_UX/01_User_Experience.md`](<../../../template/02_UX/01_User_Experience.md>)
 - `template/02_UX/Requirements/REQ-XXXXXX/user_experience.md`（削除または旧Path）
 - [`template/02_UX/Analysis/REQ-XXXXXX/ux_analysis.md`](<../../../template/02_UX/Analysis/REQ-XXXXXX/ux_analysis.md>)
-- [`template/02_UX/Definitions/UX-XXXXXX/ux_definition.md`](<../../../template/02_UX/Definitions/UX-XXXXXX/ux_definition.md>)
+- [`template/02_UX/Definitions/UX-XXXXXX/ux_definition.md`](<../../../template/02_UX/Definitions/UC-XXXXXX/uc_definition.md>)
 - `template/02_UX/Evidence/.gitkeep`（削除または旧Path）
 - `02_UX/Definitions/UX-000001/experience.md`（削除または旧Path）
 - `02_UX/Definitions/UX-000002/experience.md`（削除または旧Path）
@@ -322,9 +322,9 @@
 - `02_UX/Definitions/UX-000030/experience.md`（削除または旧Path）
 - `02_UX/Definitions/UX-000031/experience.md`（削除または旧Path）
 - [`03_IA/01_Information_Architecture.md`](<../../../03_IA/01_Information_Architecture.md>)
-- [`03_IA/02_Object_and_Relation_Model.md`](<../../../03_IA/02_Object_and_Relation_Model.md>)
-- [`03_IA/03_Information_Structure_and_Navigation.md`](<../../../03_IA/03_Information_Structure_and_Navigation.md>)
-- [`03_IA/04_State_Visibility_and_Responsibility.md`](<../../../03_IA/04_State_Visibility_and_Responsibility.md>)
+- [`03_IA/02_Object_and_Relation_Model.md`](<https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/03_IA/02_Object_and_Relation_Model.md>)
+- [`03_IA/03_Information_Structure_and_Navigation.md`](<https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/03_IA/03_Information_Structure_and_Navigation.md>)
+- [`03_IA/04_State_Visibility_and_Responsibility.md`](<https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/03_IA/04_State_Visibility_and_Responsibility.md>)
 - [`03_IA/Analysis/UX-000001/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/e9947d4f733c3c46b90ee9f78c70898d1920bae9/03_IA/Analysis/UX-000001/ia_analysis.md)
 - [`03_IA/Analysis/UX-000002/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/e9947d4f733c3c46b90ee9f78c70898d1920bae9/03_IA/Analysis/UX-000002/ia_analysis.md)
 - [`03_IA/Analysis/UX-000003/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/e9947d4f733c3c46b90ee9f78c70898d1920bae9/03_IA/Analysis/UX-000003/ia_analysis.md)
@@ -356,34 +356,34 @@
 - [`03_IA/Analysis/UX-000029/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/e9947d4f733c3c46b90ee9f78c70898d1920bae9/03_IA/Analysis/UX-000029/ia_analysis.md)
 - [旧版のパス: `03_IA/Analysis/UX-000030/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/e9947d4f733c3c46b90ee9f78c70898d1920bae9/03_IA/Analysis/UX-000030/ia_analysis.md)
 - [旧版のパス: `03_IA/Analysis/UX-000031/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/e9947d4f733c3c46b90ee9f78c70898d1920bae9/03_IA/Analysis/UX-000031/ia_analysis.md)
-- [`03_IA/Definitions/IA-000001/ia_definition.md`](<../../../03_IA/Definitions/IA-000001/ia_definition.md>)
-- [`03_IA/Definitions/IA-000002/ia_definition.md`](<../../../03_IA/Definitions/IA-000002/ia_definition.md>)
-- [`03_IA/Definitions/IA-000003/ia_definition.md`](<../../../03_IA/Definitions/IA-000003/ia_definition.md>)
-- [`03_IA/Definitions/IA-000004/ia_definition.md`](<../../../03_IA/Definitions/IA-000004/ia_definition.md>)
-- [旧参照][`03_IA/Definitions/IA-000005/ia_definition.md`](<../../../03_IA/Definitions/IA-000005/ia_definition.md>)
-- [`03_IA/Definitions/IA-000006/ia_definition.md`](<../../../03_IA/Definitions/IA-000006/ia_definition.md>)
-- [`03_IA/Definitions/IA-000007/ia_definition.md`](<../../../03_IA/Definitions/IA-000007/ia_definition.md>)
-- [`03_IA/Definitions/IA-000008/ia_definition.md`](<../../../03_IA/Definitions/IA-000008/ia_definition.md>)
+- [`03_IA/Definitions/IA-000001/ia_definition.md`](<../../../03_IA/History/IA-000001/ia_definition.md>)
+- [`03_IA/Definitions/IA-000002/ia_definition.md`](<../../../03_IA/History/IA-000002/ia_definition.md>)
+- [`03_IA/Definitions/IA-000003/ia_definition.md`](<../../../03_IA/History/IA-000003/ia_definition.md>)
+- [`03_IA/Definitions/IA-000004/ia_definition.md`](<../../../03_IA/History/IA-000004/ia_definition.md>)
+- [`03_IA/Definitions/IA-000005/ia_definition.md`](<https://github.com/qual-lab/CRDD/blob/26b85bd19019c603c590b863d4c733a2c70d5fee/03_IA/Definitions/IA-000005/ia_definition.md>)
+- [`03_IA/Definitions/IA-000006/ia_definition.md`](<../../../03_IA/History/IA-000006/ia_definition.md>)
+- [`03_IA/Definitions/IA-000007/ia_definition.md`](<../../../03_IA/History/IA-000007/ia_definition.md>)
+- [`03_IA/Definitions/IA-000008/ia_definition.md`](<../../../03_IA/History/IA-000008/ia_definition.md>)
 - [`03_IA/Definitions/IA-000009/ia_definition.md`](https://github.com/qual-lab/CRDD/blob/e9947d4f733c3c46b90ee9f78c70898d1920bae9/03_IA/Definitions/IA-000009/ia_definition.md)
-- [`03_IA/Definitions/IA-000010/ia_definition.md`](<../../../03_IA/Definitions/IA-000010/ia_definition.md>)
-- [`03_IA/Definitions/IA-000011/ia_definition.md`](<../../../03_IA/Definitions/IA-000011/ia_definition.md>)
-- [`03_IA/Definitions/IA-000012/ia_definition.md`](<../../../03_IA/Definitions/IA-000012/ia_definition.md>)
-- [`03_IA/Definitions/IA-000013/ia_definition.md`](<../../../03_IA/Definitions/IA-000013/ia_definition.md>)
-- [`03_IA/Definitions/IA-000014/ia_definition.md`](<../../../03_IA/Definitions/IA-000014/ia_definition.md>)
-- [旧参照][`03_IA/Definitions/IA-000015/ia_definition.md`](<../../../03_IA/Definitions/IA-000015/ia_definition.md>)
-- [`03_IA/Definitions/IA-000016/ia_definition.md`](<../../../03_IA/Definitions/IA-000016/ia_definition.md>)
-- [`03_IA/Definitions/IA-000017/ia_definition.md`](<../../../03_IA/Definitions/IA-000017/ia_definition.md>)
-- [`03_IA/Definitions/IA-000018/ia_definition.md`](<../../../03_IA/Definitions/IA-000018/ia_definition.md>)
-- [旧参照][`03_IA/Definitions/IA-000019/ia_definition.md`](<../../../03_IA/Definitions/IA-000019/ia_definition.md>)
-- [`03_IA/Definitions/IA-000020/ia_definition.md`](<../../../03_IA/Definitions/IA-000020/ia_definition.md>)
-- [`03_IA/Definitions/IA-000021/ia_definition.md`](<../../../03_IA/Definitions/IA-000021/ia_definition.md>)
+- [`03_IA/Definitions/IA-000010/ia_definition.md`](<../../../03_IA/History/IA-000010/ia_definition.md>)
+- [`03_IA/Definitions/IA-000011/ia_definition.md`](<../../../03_IA/History/IA-000011/ia_definition.md>)
+- [`03_IA/Definitions/IA-000012/ia_definition.md`](<../../../03_IA/History/IA-000012/ia_definition.md>)
+- [`03_IA/Definitions/IA-000013/ia_definition.md`](<../../../03_IA/History/IA-000013/ia_definition.md>)
+- [`03_IA/Definitions/IA-000014/ia_definition.md`](<../../../03_IA/History/IA-000014/ia_definition.md>)
+- [`03_IA/Definitions/IA-000015/ia_definition.md`](<https://github.com/qual-lab/CRDD/blob/26b85bd19019c603c590b863d4c733a2c70d5fee/03_IA/Definitions/IA-000015/ia_definition.md>)
+- [`03_IA/Definitions/IA-000016/ia_definition.md`](<../../../03_IA/History/IA-000016/ia_definition.md>)
+- [`03_IA/Definitions/IA-000017/ia_definition.md`](<../../../03_IA/History/IA-000017/ia_definition.md>)
+- [`03_IA/Definitions/IA-000018/ia_definition.md`](<../../../03_IA/History/IA-000018/ia_definition.md>)
+- [`03_IA/Definitions/IA-000019/ia_definition.md`](<https://github.com/qual-lab/CRDD/blob/26b85bd19019c603c590b863d4c733a2c70d5fee/03_IA/Definitions/IA-000019/ia_definition.md>)
+- [`03_IA/Definitions/IA-000020/ia_definition.md`](<../../../03_IA/History/IA-000020/ia_definition.md>)
+- [`03_IA/Definitions/IA-000021/ia_definition.md`](<../../../03_IA/History/IA-000021/ia_definition.md>)
 - [`07_Quality/03_Verification_Design.md`](<../../../07_Quality/03_Verification_Design.md>)
 - [`23_IA.md`](<../../../23_IA.md>)
 - `template/02_UX/Definitions/UX-XXXXXX/experience.md`（削除または旧Path）
 - [`template/03_IA/01_Information_Architecture.md`](<../../../template/03_IA/01_Information_Architecture.md>)
-- [`template/03_IA/02_Object_and_Relation_Model.md`](<../../../template/03_IA/02_Object_and_Relation_Model.md>)
-- [`template/03_IA/03_Information_Structure_and_Navigation.md`](<../../../template/03_IA/03_Information_Structure_and_Navigation.md>)
-- [`template/03_IA/04_State_Visibility_and_Responsibility.md`](<../../../template/03_IA/04_State_Visibility_and_Responsibility.md>)
+- [`template/03_IA/02_Object_and_Relation_Model.md`](<https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/template/03_IA/02_Object_and_Relation_Model.md>)
+- [`template/03_IA/03_Information_Structure_and_Navigation.md`](<https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/template/03_IA/03_Information_Structure_and_Navigation.md>)
+- [`template/03_IA/04_State_Visibility_and_Responsibility.md`](<https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/template/03_IA/04_State_Visibility_and_Responsibility.md>)
 - [`template/03_IA/Analysis/UX-XXXXXX/ia_analysis.md`](<../../../template/03_IA/Analysis/UX-XXXXXX/ia_analysis.md>)
 - [`template/03_IA/Definitions/IA-XXXXXX/ia_definition.md`](<../../../template/03_IA/Definitions/IA-XXXXXX/ia_definition.md>)
 - `template/03_IA/Evidence/.gitkeep`（削除または旧Path）
@@ -477,7 +477,7 @@
 - [`04_UI/Definitions/UI-000018/ui_definition.md`](<../../../04_UI/Definitions/UI-000018/ui_definition.md>)
 - [旧参照][`04_UI/Definitions/UI-000019/ui_definition.md`](<../../../04_UI/Definitions/UI-000019/ui_definition.md>)
 - [`template/04_UI/Analysis/IA-XXXXXX/ui_analysis.md`](<../../../template/04_UI/Analysis/IA-XXXXXX/ui_analysis.md>)
-- [`template/04_UI/Analysis/UX-XXXXXX/ui_analysis.md`](<../../../template/04_UI/Analysis/UX-XXXXXX/ui_analysis.md>)
+- [`template/04_UI/Analysis/UX-XXXXXX/ui_analysis.md`](<../../../template/04_UI/Analysis/UC-XXXXXX/ui_analysis.md>)
 - [`template/04_UI/Definitions/UI-XXXXXX/ui_definition.md`](<../../../template/04_UI/Definitions/UI-XXXXXX/ui_definition.md>)
 - `template/04_UI/Evidence/.gitkeep`（削除または旧Path）
 
@@ -571,7 +571,7 @@
 - [`06_Architecture/Details/checker/01_Architecture.md`](<../../../06_Architecture/Details/checker/01_Architecture.md>)
 - [`README.md`](<../../../README.md>)
 - [`template/05_SPEC/Analysis/IA-XXXXXX/spec_analysis.md`](<../../../template/05_SPEC/Analysis/IA-XXXXXX/spec_analysis.md>)
-- [`template/05_SPEC/Analysis/UX-XXXXXX/spec_analysis.md`](<../../../template/05_SPEC/Analysis/UX-XXXXXX/spec_analysis.md>)
+- [`template/05_SPEC/Analysis/UX-XXXXXX/spec_analysis.md`](<../../../template/05_SPEC/Analysis/UC-XXXXXX/spec_analysis.md>)
 - [`template/05_SPEC/Definitions/SPEC-XXXXXX/spec_definition.md`](<../../../template/05_SPEC/Definitions/SPEC-XXXXXX/spec_definition.md>)
 - `template/05_SPEC/Evidence/.gitkeep`（削除または旧Path）
 - [`06_Architecture/Analysis/UI-000001/architecture_analysis.md`](<../../../06_Architecture/Analysis/UI-000001/architecture_analysis.md>)
@@ -936,7 +936,7 @@
 - [`template/04_UI/04_Visual_and_Accessibility_Direction.md`](<../../../template/04_UI/04_Visual_and_Accessibility_Direction.md>)
 - [`template/04_UI/05_UI_SPEC_Handoff.md`](<../../../template/04_UI/05_UI_SPEC_Handoff.md>)
 - [`template/04_UI/Analysis/IA-XXXXXX/ui_analysis.md`](<../../../template/04_UI/Analysis/IA-XXXXXX/ui_analysis.md>)
-- [`template/04_UI/Analysis/UX-XXXXXX/ui_analysis.md`](<../../../template/04_UI/Analysis/UX-XXXXXX/ui_analysis.md>)
+- [`template/04_UI/Analysis/UX-XXXXXX/ui_analysis.md`](<../../../template/04_UI/Analysis/UC-XXXXXX/ui_analysis.md>)
 - [`template/04_UI/Definitions/UI-XXXXXX/ui_definition.md`](<../../../template/04_UI/Definitions/UI-XXXXXX/ui_definition.md>)
 - [`template/05_SPEC/01_Behavior_Specification.md`](<../../../template/05_SPEC/01_Behavior_Specification.md>)
 - [`template/05_SPEC/02_Use_Case_and_Behavior_Flow.md`](<../../../template/05_SPEC/02_Use_Case_and_Behavior_Flow.md>)
@@ -945,7 +945,7 @@
 - [`template/05_SPEC/05_Error_Effect_and_Recovery.md`](<../../../template/05_SPEC/05_Error_Effect_and_Recovery.md>)
 - [`template/05_SPEC/06_UI_SPEC_Correspondence.md`](<../../../template/05_SPEC/06_UI_SPEC_Correspondence.md>)
 - [`template/05_SPEC/Analysis/IA-XXXXXX/spec_analysis.md`](<../../../template/05_SPEC/Analysis/IA-XXXXXX/spec_analysis.md>)
-- [`template/05_SPEC/Analysis/UX-XXXXXX/spec_analysis.md`](<../../../template/05_SPEC/Analysis/UX-XXXXXX/spec_analysis.md>)
+- [`template/05_SPEC/Analysis/UX-XXXXXX/spec_analysis.md`](<../../../template/05_SPEC/Analysis/UC-XXXXXX/spec_analysis.md>)
 - [`template/05_SPEC/Definitions/SPEC-XXXXXX/spec_definition.md`](<../../../template/05_SPEC/Definitions/SPEC-XXXXXX/spec_definition.md>)
 - [`template/tools/crdd-check.ts`](<../../../template/tools/crdd-check.ts>)
 
