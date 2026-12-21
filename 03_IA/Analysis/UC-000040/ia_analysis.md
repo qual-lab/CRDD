@@ -39,6 +39,8 @@
 
 ## 情報設計への反映
 
+利用範囲の判断：委任範囲は前提。対象作業の照合はUC-000043と分担後のUC-000045が担う。参照する情報の例は[IA-020025 操作の許可](../../Definitions/IA-020025/ia_definition.md#利用範囲)。条件に応じて書き込むのは委任範囲の作成、仕事ごとの委任の作成。判断基準の例は[IA-010001 基本理念](../../Definitions/IA-010001/ia_definition.md#利用範囲)。
+
 利用経路の照合：[CH-000003](../CH-000003/ia_analysis.md)
 
 | 分析対象 | 反映先 | 処置 | 理由・検証意図 |
@@ -47,7 +49,7 @@
 | 許した作用と停止点 | [IA-020025](../../Definitions/IA-020025/ia_definition.md)<br>[IA-020003](../../Definitions/IA-020003/ia_definition.md) | 利用 | 操作の許可と人に残す判断を照合する |
 | 判断待ちと候補結果 | [IA-020004](../../Definitions/IA-020004/ia_definition.md)<br>[IA-020093](../../Definitions/IA-020093/ia_definition.md) | 利用 | 残る問いを処置の結果から区別する |
 | 本人の同意と操作の許可 | [LIF-020002/K002](../../Definitions/LIF-020002/lif_definition.md#lif-020002-k002) | 利用 | 許した作用と操作能力は別 |
-| 利用時の照合 | [REL-020016](../../Definitions/REL-020016/rel_definition.md) | 利用 | 節目で確認する作業を見分ける。次の節目に何が足りないか話せる。 |
+| 利用時の照合 | REL（不要） | 不要 | 委任範囲は前提。対象作業の照合はUC-000043と分担後のUC-000045が担う。 |
 
 照合する情報マップ：[MAP-000001](../../Definitions/MAP-000001/map_definition.md)、[MAP-000003](../../Definitions/MAP-000003/map_definition.md)、[MAP-000004](../../Definitions/MAP-000004/map_definition.md)　依頼に含まれていても別途許可が必要な操作は何か。
 

@@ -11,7 +11,13 @@
 
 適用場面：同じ接点を扱う操作と振る舞いの対応を決めるときや、一方を変更するとき
 
-関連する体験：[UC-000009](../../../02_UX/Definitions/UC-000009/uc_definition.md)、[UC-000018](../../../02_UX/Definitions/UC-000018/uc_definition.md)、[UC-000015](../../../02_UX/Definitions/UC-000015/uc_definition.md)、[UC-000013](../../../02_UX/Definitions/UC-000013/uc_definition.md)
+設計の根拠となる体験：[UC-000009](../../../02_UX/Definitions/UC-000009/uc_definition.md)、[UC-000018](../../../02_UX/Definitions/UC-000018/uc_definition.md)、[UC-000015](../../../02_UX/Definitions/UC-000015/uc_definition.md)、[UC-000013](../../../02_UX/Definitions/UC-000013/uc_definition.md)
+
+## 利用範囲
+
+| CH-ID | UC-ID | 組 | UX-ID・段階 | 操作主体 | 方式 | 対象操作 | 項目 | 用途 | 操作種別 | 利用条件 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CH-000002 | UC-000009 | A | UX-000102/K005 | 仕様を決める人 | 指定なし | 成功・失敗・取消の例を仕様と照らす | 型 | 適用 | 参照 | UIとSPECの対応を「成功・失敗・取消の例を仕様と照らす」の判断に用いる。適用条件を満たす場合に限る |
 
 ---
 

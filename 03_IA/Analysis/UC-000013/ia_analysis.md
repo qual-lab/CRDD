@@ -36,6 +36,8 @@
 
 ## 情報設計への反映
 
+利用範囲の判断：参照する情報の例は[IA-020008 判断（Decision）](../../Definitions/IA-020008/ia_definition.md#利用範囲)。この操作で情報を読むことから更新までは求めない。判断基準の例は[IA-010032 判断の継承](../../Definitions/IA-010032/ia_definition.md#利用範囲)。
+
 利用経路の照合：[CH-000002](../CH-000002/ia_analysis.md)
 
 | 分析対象 | 反映先 | 処置 | 理由・検証意図 |
@@ -45,7 +47,7 @@
 | 判断の有効性と反映 | [LIF-020001/K001](../../Definitions/LIF-020001/lif_definition.md#lif-020001-k001)<br>[LIF-020001/K002](../../Definitions/LIF-020001/lif_definition.md#lif-020001-k002) | 利用 | 旧判断が今も有効かを確かめ、変更後の各利用先の更新と分ける |
 | 以前の判断と前提 | [IA-020010](../../Definitions/IA-020010/ia_definition.md)<br>[IA-020004](../../Definitions/IA-020004/ia_definition.md)<br>[IA-020006](../../Definitions/IA-020006/ia_definition.md) | 利用 | 前提の変化で有力になった案から再検討できる。 |
 | 利用時の照合 | [REL-000001](../../Definitions/REL-000001/rel_definition.md) | 利用 | 変更時の判断と現在の前提を比べる。変化した前提だけを取り上げて判断を見直せる。 |
-| 利用時の照合 | [REL-020009](../../Definitions/REL-020009/rel_definition.md) | 利用 | 以前見送った案をもう一度検討する。前提の変化で有力になった案から再検討できる。 |
+| 利用時の照合 | [REL-020009](../../Definitions/REL-020009/rel_definition.md) | 利用 | 見送り時の根拠と変わった前提を同じ問いの判断者へ返す場合のみ。差し戻しで再採用とはしない。 |
 
 照合する情報マップ：[MAP-000001](../../Definitions/MAP-000001/map_definition.md)、[MAP-000002](../../Definitions/MAP-000002/map_definition.md)、[MAP-000003](../../Definitions/MAP-000003/map_definition.md)、[MAP-000004](../../Definitions/MAP-000004/map_definition.md)　前提が崩れた判断を特定して当時の案を再検討できるか。
 

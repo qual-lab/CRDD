@@ -14,7 +14,15 @@
 
 関連するライフサイクル：[LIF-020005：期限](../LIF-020005/lif_definition.md)
 
-関連する体験：[UC-000022](../../../02_UX/Definitions/UC-000022/uc_definition.md)、[UC-000030](../../../02_UX/Definitions/UC-000030/uc_definition.md)、[UC-000039](../../../02_UX/Definitions/UC-000039/uc_definition.md)、[UC-000032](../../../02_UX/Definitions/UC-000032/uc_definition.md)、[UC-000033](../../../02_UX/Definitions/UC-000033/uc_definition.md)
+設計の根拠となる体験：[UC-000022](../../../02_UX/Definitions/UC-000022/uc_definition.md)、[UC-000030](../../../02_UX/Definitions/UC-000030/uc_definition.md)、[UC-000039](../../../02_UX/Definitions/UC-000039/uc_definition.md)、[UC-000032](../../../02_UX/Definitions/UC-000032/uc_definition.md)、[UC-000033](../../../02_UX/Definitions/UC-000033/uc_definition.md)
+
+## 利用範囲
+
+| CH-ID | UC-ID | 組 | UX-ID・段階 | 操作主体 | 方式 | 対象操作 | 項目 | 用途 | 操作種別 | 利用条件 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CH-000002 | UC-000030 | A・B | UX-000108/K001 | 人・AI | 指定なし | 案件の現況を把握する | 型 | 適用 | 参照 | 進捗とリスクの管理を「案件の現況を把握する」の判断に用いる。適用条件を満たす場合に限る |
+| CH-000003 | UC-000030 | A・B | UX-000108/K001 | 人 | 指定なし | 案件の現況を把握する | 型 | 適用 | 参照 | 進捗とリスクの管理を「案件の現況を把握する」の判断に用いる。適用条件を満たす場合に限る |
+| CH-000004 | UC-000030 | A・B | UX-000108/K001 | 人 | 画面 | 案件の現況を把握する | 型 | 適用 | 参照 | 進捗とリスクの管理を「案件の現況を把握する」の判断に用いる。適用条件を満たす場合に限る |
 
 ---
 

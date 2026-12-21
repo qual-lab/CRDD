@@ -14,7 +14,14 @@
 
 関連するライフサイクル：[LIF-000001：探索記録と定義](../LIF-000001/lif_definition.md)
 
-関連する体験：[UC-000007](../../../02_UX/Definitions/UC-000007/uc_definition.md)、[UC-000018](../../../02_UX/Definitions/UC-000018/uc_definition.md)、[UC-000015](../../../02_UX/Definitions/UC-000015/uc_definition.md)、[UC-000014](../../../02_UX/Definitions/UC-000014/uc_definition.md)
+設計の根拠となる体験：[UC-000007](../../../02_UX/Definitions/UC-000007/uc_definition.md)、[UC-000018](../../../02_UX/Definitions/UC-000018/uc_definition.md)、[UC-000015](../../../02_UX/Definitions/UC-000015/uc_definition.md)、[UC-000014](../../../02_UX/Definitions/UC-000014/uc_definition.md)
+
+## 利用範囲
+
+| CH-ID | UC-ID | 組 | UX-ID・段階 | 操作主体 | 方式 | 対象操作 | 項目 | 用途 | 操作種別 | 利用条件 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CH-000002 | UC-000014 | B | UX-000104/K001 | 人・AI | 指定なし | 工程の現在地を読む・尋ねる | 型 | 適用 | 参照 | 工程共通の開始条件と成果の定義を「工程の現在地を読む・尋ねる」の判断に用いる。適用条件を満たす場合に限る |
+| CH-000003 | UC-000014 | B | UX-000104/K001 | 人 | 指定なし | 工程の現在地を読む・尋ねる | 型 | 適用 | 参照 | 工程共通の開始条件と成果の定義を「工程の現在地を読む・尋ねる」の判断に用いる。適用条件を満たす場合に限る |
 
 ---
 

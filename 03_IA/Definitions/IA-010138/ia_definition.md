@@ -15,7 +15,13 @@
 
 関連するライフサイクル：[LIF-020003：設定項目の指定と反映](../LIF-020003/lif_definition.md)、[LIF-020006：中断した処置の結果](../LIF-020006/lif_definition.md)
 
-関連する体験：[UC-000009](../../../02_UX/Definitions/UC-000009/uc_definition.md)、[UC-000048](../../../02_UX/Definitions/UC-000048/uc_definition.md)、[UC-000059](../../../02_UX/Definitions/UC-000059/uc_definition.md)
+設計の根拠となる体験：[UC-000009](../../../02_UX/Definitions/UC-000009/uc_definition.md)、[UC-000048](../../../02_UX/Definitions/UC-000048/uc_definition.md)、[UC-000059](../../../02_UX/Definitions/UC-000059/uc_definition.md)
+
+## 利用範囲
+
+| CH-ID | UC-ID | 組 | UX-ID・段階 | 操作主体 | 方式 | 対象操作 | 項目 | 用途 | 操作種別 | 利用条件 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CH-000002 | UC-000009 | A | UX-000102/K005 | 仕様を決める人 | 指定なし | 成功・失敗・取消の例を仕様と照らす | 型 | 適用 | 参照 | 振る舞い仕様（SPEC）を「成功・失敗・取消の例を仕様と照らす」の判断に用いる。適用条件を満たす場合に限る |
 
 ---
 

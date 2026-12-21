@@ -8,6 +8,40 @@
 
 ## 現在状態
 
+<a id="usage-review"></a>
+### 利用範囲と役割を含むUX・IAの採用と通常移行（2026-12-21）
+
+基準コミット a54b7d547。Qual-Labは、[16組の差し戻しと是正](channel-review/scope-return.md)を含む[再確認版](channel-review/scope-review.md) `6bc8a8375ca8ebcbb893d9f29445fcbb90635fe8f0c325af498ce474fff30eb1`（承認記帳前）について、対話で以下の4件を明示的に承認した。
+
+1. **UX採用**：73 UC・23 UX・8 CHの改訂版。宿題の依頼者による閲覧と確認の記入は別操作（組C・D）とし、閲覧だけで確認・受入としない。
+2. **UXからIAへの通常移行**：上記104定義の操作、主体、方式、段階とその条件を正式入力とする。未決の方式を追加指定しない。
+3. **IA採用**：104分析に基づく全638定義と固定文書。264場面の利用範囲・用途・操作種別、関連性の適用条件と[情報利用索引](../../../03_IA/01_Information_Architecture.md#情報利用索引)を含む。
+4. **IAからUI・SPECへの通常移行**：情報型566件・状態定義26件・関連性42件の計634件を共通入力とし、UIには情報マップ4件も渡す（計638件）。
+
+この判断は後続設計の完了、既存の検査指摘の解消、最終統合・リリースを意味しない。利用の役割だけで表示義務や権限を増やさない。
+
+従来形式では、各型に利用行または理由、各関連性に適用条件を補い、台帳の索引を再生成する。番号と四つの情報マップは維持する。
+
+このリポジトリでの再生成手順：ルートで次を実行し、出力したMarkdownだけで01の「情報利用索引」の本文を置き換える。他の節を置換しない。定義に誤りがある場合は先に定義を修正し、再生成後にCheckerを通す。UXは入力範囲と見出しの照合に使用し、分析本文は生成に使わない。
+
+```sh
+node --input-type=module -e "
+import fs from 'node:fs';
+import {inspectIaRegister} from './40_Develop/document-model/src/index.ts';
+const files=new Map();
+for(const dir of ['03_IA','02_UX/Definitions']){
+  for(const entry of fs.readdirSync(dir,{recursive:true})){
+    const path=entry.split(String.fromCharCode(92)).join('/');
+    if(path.endsWith('.md') && !path.startsWith('Analysis/'))
+      files.set((dir==='03_IA'?'':'../02_UX/Definitions/')+path,fs.readFileSync(dir+'/'+path,'utf8'));
+  }
+}
+const result=inspectIaRegister(files);
+const errors=result.issues.filter(i=>i.reason!=='情報利用索引が個別定義と一致しません');
+if(errors.length)throw Error(JSON.stringify(errors));
+console.log(result.projection);"
+```
+
 <a id="channel-ia-ui-spec"></a>
 ### 利用経路とモデル分類を反映したIAの採用とUI・SPECへの通常移行（2026-12-21）
 

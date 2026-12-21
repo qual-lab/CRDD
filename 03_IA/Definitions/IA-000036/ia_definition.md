@@ -25,10 +25,17 @@ K003はUX工程内で一意。IA-IDは型、CH-IDは個別の経路を区別す�
 経路は端末や連携方式と区別する。
 K002はこの経路を指定した[利用手段の必要性](../IA-000037/ia_definition.md)の逆引き。限定なし・未決を架空の経路として登録しない。
 
-関連する体験：[UC-000026](../../../02_UX/Definitions/UC-000026/uc_definition.md)、[UC-000044](../../../02_UX/Definitions/UC-000044/uc_definition.md)、[UC-000028](../../../02_UX/Definitions/UC-000028/uc_definition.md)
+設計の根拠となる体験：[UC-000026](../../../02_UX/Definitions/UC-000026/uc_definition.md)、[UC-000044](../../../02_UX/Definitions/UC-000044/uc_definition.md)、[UC-000028](../../../02_UX/Definitions/UC-000028/uc_definition.md)
 
 利用経路別の根拠：[CH-000001](../../Analysis/CH-000001/ia_analysis.md)、[CH-000002](../../Analysis/CH-000002/ia_analysis.md)、[CH-000003](../../Analysis/CH-000003/ia_analysis.md)、[CH-000004](../../Analysis/CH-000004/ia_analysis.md)、[CH-000005](../../Analysis/CH-000005/ia_analysis.md)、[CH-000006](../../Analysis/CH-000006/ia_analysis.md)、[CH-000007](../../Analysis/CH-000007/ia_analysis.md)、[CH-000008](../../Analysis/CH-000008/ia_analysis.md)
 
+
+## 利用範囲
+
+| CH-ID | UC-ID | 組 | UX-ID・段階 | 操作主体 | 方式 | 対象操作 | 項目 | 用途 | 操作種別 | 利用条件 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CH-000002 | UC-000007 | B | UX-000102/K007 | 体験設計者 | 指定なし | 比較条件と選んだ体験の理由を引き渡す | 型 | 直接利用 | 参照 | 対話で選択肢を絞っても、比較した日常の条件と見送った根拠を原文に残す。 |
+| CH-000003 | UC-000007 | A | UX-000102/K005 | 体験設計者 | 指定なし | 現状と候補で誰の手間が変わるか相談する | 型 | 直接利用 | 参照 | 対話で選択肢を絞っても、比較した日常の条件と見送った根拠を原文に残す。 |
 
 ---
 

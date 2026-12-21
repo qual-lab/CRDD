@@ -1,5 +1,7 @@
 # CRDDの利用体験
 
+> [経路を補った改訂版 6bc8a8375ca8](../99_Roadmap/Changes/CHG-000083/change.md#usage-review)：Qual-Labが採用し、IAへの通常移行を承認。
+
 > [利用経路の改定版 1f0b9ef5093e](../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
 承認者: Qual-Lab

@@ -14,7 +14,15 @@
 
 関連するライフサイクル：[LIF-000008：提供先ごとのリリース](../LIF-000008/lif_definition.md)
 
-関連する体験：[UC-000019](../../../02_UX/Definitions/UC-000019/uc_definition.md)、[UC-000056](../../../02_UX/Definitions/UC-000056/uc_definition.md)、[UC-000002](../../../02_UX/Definitions/UC-000002/uc_definition.md)、[UC-000020](../../../02_UX/Definitions/UC-000020/uc_definition.md)、[UC-000069](../../../02_UX/Definitions/UC-000069/uc_definition.md)、[UC-000058](../../../02_UX/Definitions/UC-000058/uc_definition.md)
+設計の根拠となる体験：[UC-000019](../../../02_UX/Definitions/UC-000019/uc_definition.md)、[UC-000056](../../../02_UX/Definitions/UC-000056/uc_definition.md)、[UC-000002](../../../02_UX/Definitions/UC-000002/uc_definition.md)、[UC-000020](../../../02_UX/Definitions/UC-000020/uc_definition.md)、[UC-000069](../../../02_UX/Definitions/UC-000069/uc_definition.md)、[UC-000058](../../../02_UX/Definitions/UC-000058/uc_definition.md)
+
+## 利用範囲
+
+| CH-ID | UC-ID | 組 | UX-ID・段階 | 操作主体 | 方式 | 対象操作 | 項目 | 用途 | 操作種別 | 利用条件 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CH-000001 | UC-000002 | A | UX-000101/K001 | AI | 指定なし | 現行の規則を特定する | 型 | 適用 | 参照 | 標準の改定と発行を「現行の規則を特定する」の判断に用いる。適用条件を満たす場合に限る |
+| CH-000002 | UC-000002 | A | UX-000101/K002 | 人・AI | 指定なし | 現行の規則を特定する | 型 | 直接利用 | 参照 | 現行の版と適用先を照合。発行条件は標準改定を扱う場合だけ |
+| CH-000002 | UC-000019 | A | UX-000105/K002 | 人・AI | 指定なし | 規則を改定対象として見直す | 型 | 直接利用 | 参照・更新 | 変更対象に選んだ規則の改定案。適用中の版は維持 |
 
 ---
 

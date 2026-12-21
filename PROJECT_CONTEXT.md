@@ -408,12 +408,12 @@ Version ControlのWorktree管理に続き、名前付きCandidateの明示固定
 
 | 順序 | 次の作業 | 完了条件・停止点 |
 |---|---|---|
-| 1 | [IAからUI・SPECへの通常移行](99_Roadmap/Changes/CHG-000083/change.md#ia-ui-spec-approval) | 96分析を基に634定義を採用。次はUI・SPECの再分析。情報マップ4件はUIに渡す。旧入力の分析は現行件数に含めない。[後続の品質統合・実利用の確認](99_Roadmap/Changes/CHG-000083/ia-transition-review.md)を追跡する。実環境の使用前に範囲を示して承認を得る |
+| 1 | [IAからUI・SPECへの通常移行](99_Roadmap/Changes/CHG-000083/change.md#usage-review) | 104分析を基に利用範囲を含む638定義を採用。共通入力は634件。次はUI・SPECの再分析。情報マップ4件はUIに渡す。旧入力の分析は現行件数に含めない。[後続の品質統合・実利用の確認](99_Roadmap/Changes/CHG-000083/ia-transition-review.md)を追跡する。実環境の使用前に範囲を示して承認を得る |
 | 2 | 変更履歴・READMEの仕上げと統合・リリースの判断 | 旧名の記録の片付けと統合・版・リリースは人間が判断する |
 
 Discovery・UXの見出しから章番号を外し、成果物のヘッダーを揃えた。
 UXの[体験マップ](02_UX/03_Journey_Map.md)は仕事の接続と共通品質を示す。
-[UC台帳](02_UX/01_User_Experience.md#uc台帳)の73件と[UX台帳](02_UX/01_User_Experience.md#ux台帳)の23件は[採用・IAへの通常移行を承認済み](99_Roadmap/Changes/CHG-000083/change.md#uc-ux-ia-approval)。IAでは分割後の23件を目的別に分析し、ほかのUC50件とUX23件も更新した。IAの採用・移行範囲は上表の判断による。[旧新対応](99_Roadmap/Changes/CHG-000083/ux-cutover.md)を参照。以下の承認・分析実績は切替前の版に限る。
+[UC台帳](02_UX/01_User_Experience.md#uc台帳)の73件と[UX台帳](02_UX/01_User_Experience.md#ux台帳)の23件、8件の利用チャネルは[採用・IAへの通常移行を承認済み](99_Roadmap/Changes/CHG-000083/change.md#usage-review)。IAでは264場面の情報利用索引を更新した。IAの採用・移行範囲は上表の判断による。[旧新対応](99_Roadmap/Changes/CHG-000083/ux-cutover.md)を参照。以下の承認・分析実績は切替前の版に限る。
 [UX定義59件の移行承認](99_Roadmap/Changes/CHG-000083/change.md#ux-ia-handoff)を維持し、[二系統の移行契約を再確認](99_Roadmap/Changes/CHG-000083/change.md#ia-dual-input)した。
 旧構成での試作記録（以下は当時の件数・判断）：[UX別59件・JRN別23件の分析](03_IA/01_Information_Architecture.md#成果と利用の流れからの分析)を情報モデルと[状態・遷移の候補](03_IA/03_Information_Lifecycle.md)に反映した。掲載版不明時は帰属を保留し、特定後に[JRN-000022/K008](02_UX/Definitions/UX-000122/ux_definition.md#k008)で再開する。[情報の関係図](03_IA/05_Information_Map.md)は製品全体5件とJourney別23件。全26件の状態定義と伝播・業務実行・発信の代表3件（主図・補助図の計5図）は、初回の人間レビューを反映して再確認待ち。残る25件は従来の書式で、新契約での正式移行は未実施。
 ドメイン理解はDiscoveryを正本にし、UXとIAは同じ文書を現状の照合に参照する。

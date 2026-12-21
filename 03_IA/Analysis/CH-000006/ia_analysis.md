@@ -3,7 +3,9 @@
 成果物種別: CH別IA分析
 
 - 分析対象: [CH-000006](../../../02_UX/Definitions/CH-000006/channel_definition.md)
-- 入力版・承認範囲・除外: [1f0b9ef5093e・承認範囲](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)。要求指定とUXで選んだ経路を含む。見送り・検討中の経路は除く。[利用段階の逆引き](../../../02_UX/03_Journey_Map.md#利用チャネルの全体像)
+- 入力版・承認範囲・除外: [6bc8a8375ca8・承認範囲](../../../99_Roadmap/Changes/CHG-000083/change.md#usage-review)。要求指定とUXで選んだ経路を含む。見送り・検討中の経路は除く。[利用段階の逆引き](../../../02_UX/03_Journey_Map.md#利用チャネルの全体像)
+
+> 差し戻し後の経路と役割を含む。表の「UXで採用」は製品の提供方針であり、要求による方式指定とは区別する。
 
 ## どの仕事を比較したか
 
@@ -23,7 +25,7 @@
 | [UC-000038](../UC-000038/ia_analysis.md) 会議記録・論点の削除 | [UX-000111](../UX-000111/ia_analysis.md) [K010](../../../02_UX/Definitions/UX-000111/ux_definition.md#k010) | 外部アプリ／HTTP API | 明示確認した一件と削除結果。提供義務（A・すべて）、利用者の選択（B・いずれか） | [成果の条件](../UC-000038/ia_analysis.md)・[引き継ぎ](../UX-000111/ia_analysis.md) |
 | [UC-000050](../UC-000050/ia_analysis.md) 許可対象を確認して利用する | [UX-000115](../UX-000115/ia_analysis.md) [K001](../../../02_UX/Definitions/UX-000115/ux_definition.md#k001)・[K002](../../../02_UX/Definitions/UX-000115/ux_definition.md#k002)・[K003](../../../02_UX/Definitions/UX-000115/ux_definition.md#k003) | AIツール／MCP | 外部ログイン後の本人と許可対象。提供義務（A・すべて）、利用者の選択（B・いずれか） | [成果の条件](../UC-000050/ia_analysis.md)・[引き継ぎ](../UX-000115/ia_analysis.md) |
 | [UC-000049](../UC-000049/ia_analysis.md) 共有先で切断した依頼を照会する | [UX-000115](../UX-000115/ia_analysis.md) [K007](../../../02_UX/Definitions/UX-000115/ux_definition.md#k007)・[K008](../../../02_UX/Definitions/UX-000115/ux_definition.md#k008) | AIツール／MCP | 依頼・試行・受領結果。提供義務（C・すべて）、利用者の選択（D・いずれか） | [成果の条件](../UC-000049/ia_analysis.md)・[引き継ぎ](../UX-000115/ia_analysis.md) |
-| [UC-000062](../UC-000062/ia_analysis.md) 実行の事実を記録し照会する | [UX-000118](../UX-000118/ia_analysis.md) [K001](../../../02_UX/Definitions/UX-000118/ux_definition.md#k001)・[K002](../../../02_UX/Definitions/UX-000118/ux_definition.md#k002) | 記録元のアプリ・ツール／方式指定なし | 別の実行環境やアプリでも同じ意味の実行・記録試行・保存結果。提供義務（A・すべて） | [成果の条件](../UC-000062/ia_analysis.md)・[引き継ぎ](../UX-000118/ia_analysis.md) |
+| [UC-000062](../UC-000062/ia_analysis.md) 実行の事実を記録し照会する | [UX-000118](../UX-000118/ia_analysis.md) [K001](../../../02_UX/Definitions/UX-000118/ux_definition.md#k001)・[K002](../../../02_UX/Definitions/UX-000118/ux_definition.md#k002)・[K003](../../../02_UX/Definitions/UX-000118/ux_definition.md#k003) | 記録元のアプリ・ツール／方式指定なし | 別の実行環境やアプリでも同じ意味の実行・記録試行・保存結果。提供義務（A・すべて） | [成果の条件](../UC-000062/ia_analysis.md)・[引き継ぎ](../UX-000118/ia_analysis.md) |
 
 ## 何を共通にし、何を分けるか
 
@@ -40,6 +42,8 @@
 | [CH-000003](../CH-000003/ia_analysis.md) 対話への回答 | 呼出主体と依頼者、受領先 | 本人に開示できる結果だけ | 届かなければ同じ依頼の受付を確認 |
 
 ## 情報設計への反映
+
+利用範囲の判断：操作主体と方式を対で絞る。会議の方式指定を実行記録に転用しない。直接扱う例は[IA-000119 プロジェクトの現在地](../../Definitions/IA-000119/ia_definition.md#利用範囲)。
 
 確認に使う項目：[IA-020062/K010](../../Definitions/IA-020062/ia_definition.md#ia-020062-k010) 対象の変更結果、[IA-020104/K003](../../Definitions/IA-020104/ia_definition.md#ia-020104-k003) 実行記録の保存状態、[IA-020083/K003](../../Definitions/IA-020083/ia_definition.md#ia-020083-k003) 依頼の受付状態。
 

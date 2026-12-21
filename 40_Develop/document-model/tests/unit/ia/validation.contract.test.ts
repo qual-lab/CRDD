@@ -8,6 +8,7 @@
  * @boundary RCM-UT-002=N/A: 取得済み合成本文の純粋な検査。
  */
 import assert from "node:assert/strict";
+import { projectUsage } from "../../../src/ia/usage.ts";
 import test from "node:test";
 import {
   inspectEvaluatedChecklist,
@@ -729,4 +730,134 @@ test("未対応のIA整合種別は拒否する", () => {
     () => inspectIaConsistency({ kind: "unknown" } as never),
     /ia_consistency_kind_invalid/u,
   );
+});
+
+/**
+ * @responsibility 組・方式・項目・採用範囲・逆引きの混同を拒否する。
+ * @trace RCM-UT-002
+ * @precondition 同じ組の二方式を採用し、片方のみが関連情報を要求する。
+ * @stimulus 主体と方式の交換、未登録項目、重複、索引改変、条件行欠落を試す。
+ * @observation 個別定義と台帳の指摘。
+ * @oracle 正しい組だけが成立し、別型の同一操作と親の不使用は両立する。
+ * @cleanup N/A: メモリ内。
+ * @boundary RCM-UT-002=N/A: 合成本文。
+ */
+test("情報利用索引は方式・主体・状態軸と関連性を同じ場面に保つ", () => {
+  const ux = "../02_UX/Definitions/";
+  const file = "Definitions/IA-800001/ia_definition.md";
+  const reg = "01_Information_Architecture.md";
+  const rel = "Definitions/REL-800001/rel_definition.md";
+  const head =
+    "| CH-ID | UC-ID | 組 | UX-ID・段階 | 操作主体 | 方式 | 対象操作 |";
+  const prefix = "| CH-800001 | UC-800001 | A | UX-800001/K001 | ";
+  const row =
+    prefix + "担当者 | 甲 | 比べる | K001 | 直接利用 | 参照 | 公開分 |";
+  const second = row.replace("担当者 | 甲", "運用者 | 乙");
+  const full =
+    "# IA-800001：記録\n| K001 | 状態 | LIF-800001/K001 | 1 |\n\n## 利用範囲\n\n" +
+    head +
+    " 項目 | 用途 | 操作種別 | 利用条件 |\n" +
+    row +
+    "\n" +
+    second;
+  const ch = ux + "CH-800001/channel_definition.md";
+  const base = new Map([
+    [ch, "# CH-800001 テスト\n- 状態: 採用"],
+    [
+      ux + "UC-800001/uc_definition.md",
+      "- 状態: 採用\n| 比べる | 提供義務 | A | すべて | CH-800001 | 担当者 | 甲 | 確認 |\n| 比べる | 提供義務 | A | すべて | CH-800001 | 運用者 | 乙 | 確認 |",
+    ],
+    [
+      ux + "UX-800001/ux_definition.md",
+      '- 状態: 採用\n<a id="k001"></a>\n| K001 | UC-800001 | CH-800001 | 引継ぎ | 復帰 |',
+    ],
+    [file, full],
+    [
+      "Definitions/IA-800002/ia_definition.md",
+      full.replace("IA-800001", "IA-800002"),
+    ],
+    [
+      "Definitions/IA-800003/ia_definition.md",
+      "# 親\n## 利用範囲\n対象外：集計にのみ使用",
+    ],
+    [
+      "Definitions/LIF-800001/lif_definition.md",
+      '<a id="lif-800001-k001"></a>',
+    ],
+    [
+      rel,
+      "# 関連性\nUX-800001/K001：UC-800001\nIA-800001\n## 適用する利用経路\n" +
+        head +
+        " 適用条件 |\n" +
+        prefix +
+        "担当者 | 甲 | 比べる | 開示範囲内 |",
+    ],
+    [
+      "Definitions/MAP-800001/map_definition.md",
+      "IA-800002、LIF-800001、REL-800001",
+    ],
+  ]);
+  const failures: string[] = [];
+  const check = (files: Map<string, string>) =>
+    projectUsage(files, false, (_, msg) => failures.push(msg));
+  const body = check(base);
+  assert.equal(failures.length, 1);
+  base.set(reg, "# 台帳\n## 情報利用索引\n" + body);
+  failures.length = 0;
+  assert.equal(check(base), body);
+  assert.deepEqual(failures, []);
+  assert.match(body, /LIF-800001\/K001/u);
+  assert.equal(body.match(/関連性：/gu)?.length, 1);
+  assert.match(body, /MAP-800001/u);
+  for (const [path, broken] of new Map([
+    [reg, ""],
+    [ch, "- 状態: 候補"],
+    [rel, "# なし"],
+  ])) {
+    failures.length = 0;
+    check(new Map(base).set(path, broken));
+    assert.ok(failures.length);
+  }
+  for (const bad of [
+    full.replace("担当者", "運用者"),
+    full.replace("甲", "乙"),
+    full.replace("K001 | 直接", "K009 | 直接"),
+    full + "\n" + row,
+    full.replace(row, ""),
+    full.replace("直接利用", "許可"),
+    "<!-- " + full + " -->",
+  ]) {
+    failures.length = 0;
+    check(new Map(base).set(file, bad));
+    assert.ok(failures.length);
+  }
+  const split = new Map(base);
+  split.delete(rel);
+  split.delete("Definitions/IA-800002/ia_definition.md");
+  const ucPath = ux + "UC-800001/uc_definition.md";
+  const uxPath = ux + "UX-800001/ux_definition.md";
+  split.set(
+    ucPath,
+    (base.get(ucPath) ?? "").replace(
+      "| 比べる | 提供義務 | A | すべて | CH-800001 | 運用者",
+      "| 消す | 提供義務 | A | すべて | CH-800001 | 運用者",
+    ),
+  );
+  split.set(
+    uxPath,
+    (base.get(uxPath) ?? "").replace("UC-800001 |", "UC-800001 比べる |") +
+      '\n<a id="k002"></a>\n| K002 | UC-800001 消す | CH-800001 | 引継ぎ | 復帰 |',
+  );
+  const deletion = second
+    .replace("K001", "K002")
+    .replace("比べる", "消す")
+    .replace("参照", "削除");
+  const ordered = full.replace(second, deletion);
+  split.set(file, ordered);
+  split.set(reg, "# 台帳\n## 情報利用索引\n" + check(split));
+  failures.length = 0;
+  check(split);
+  assert.deepEqual(failures, []);
+  check(split.set(file, ordered + "\n" + deletion.replace("K002", "K001")));
+  assert.match(failures.join("\n"), /未登録の利用場面/u);
 });

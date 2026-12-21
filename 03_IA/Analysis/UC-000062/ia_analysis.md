@@ -36,6 +36,8 @@
 
 ## 情報設計への反映
 
+利用範囲の判断：参照する情報の例は[IA-020098 実行状況の観測記録](../../Definitions/IA-020098/ia_definition.md#利用範囲)。条件に応じて書き込むのは実行記録の保存操作の作成。判断基準の例は[IA-010048 保護区分ごとの条件](../../Definitions/IA-010048/ia_definition.md#利用範囲)。
+
 利用経路の照合：[CH-000006](../CH-000006/ia_analysis.md)
 
 | 分析対象 | 反映先 | 処置 | 理由・検証意図 |
@@ -43,7 +45,7 @@
 | 記録対象と記録者 | [IA-020102](../../Definitions/IA-020102/ia_definition.md)<br>[IA-020103](../../Definitions/IA-020103/ia_definition.md) | 利用 | どの実行に起きた事実かを特定する |
 | 成立の証拠と観測の欠け | [IA-020104](../../Definitions/IA-020104/ia_definition.md)<br>[IA-020100](../../Definitions/IA-020100/ia_definition.md) | 利用 | 記録の完了と値が分かることを分ける |
 | 実行記録の成立 | [LIF-020013/K001](../../Definitions/LIF-020013/lif_definition.md#lif-020013-k001) | 利用 | 衝突や不明を新しい実行の記録にしない |
-| 利用時の照合 | [REL-020026](../../Definitions/REL-020026/rel_definition.md) | 利用 | 実行事実と保存の成否を照合する。実行のやり直しと記録の回復を分けて選べる。 |
+| 利用時の照合 | [REL-020026](../../Definitions/REL-020026/rel_definition.md) | 利用 | 記録元が保存操作と観測元・時点を照合し、競合した既存記録を照会する。再実行・再保存とは別。 |
 
 照合する情報マップ：[MAP-000004](../../Definitions/MAP-000004/map_definition.md)　実際の処置と記録の保存結果を区別できるか。
 

@@ -2,7 +2,7 @@
 
 承認者: Qual-Lab
 
-> 利用経路とモデル分類を反映したIA改定版は[採用・UIとSPECへの移行承認済み](../99_Roadmap/Changes/CHG-000083/change.md#channel-ia-ui-spec)。情報マップはUIのみの正式入力。
+> [利用範囲を含む改訂版 6bc8a8375ca8](../99_Roadmap/Changes/CHG-000083/change.md#usage-review)：Qual-Labが採用し、UI・SPECへの通常移行を承認。情報マップはUIのみに渡す。
 工程規則: [23_IA.md](../23_IA.md)
 
 ## 情報モデルの導出

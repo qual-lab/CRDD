@@ -36,6 +36,8 @@
 
 ## 情報設計への反映
 
+利用範囲の判断：人に判断が残る理由の照会ではなく、委任者がUC-000041で続行できる範囲を確かめる。AIへの質問では決定を発生させない。決定権限を適用することは、規則全文の提示や権限付与ではない。参照する情報の例は[IA-020004 判断事項](../../Definitions/IA-020004/ia_definition.md#利用範囲)。条件に応じて書き込むのは判断の根拠と適用範囲の作成、選択肢ごとの判断の作成、判断（Decision）の作成。判断基準の例は[IA-020025 操作の許可](../../Definitions/IA-020025/ia_definition.md#利用範囲)。
+
 利用経路の照合：[CH-000004](../CH-000004/ia_analysis.md)、[CH-000003](../CH-000003/ia_analysis.md)
 
 | 分析対象 | 反映先 | 処置 | 理由・検証意図 |
@@ -48,7 +50,6 @@
 | 問いと代替案 | [IA-000127](../../Definitions/IA-000127/ia_definition.md)<br>[IA-000129](../../Definitions/IA-000129/ia_definition.md)<br>[IA-020044](../../Definitions/IA-020044/ia_definition.md)<br>[IA-020045](../../Definitions/IA-020045/ia_definition.md) | 利用 | 引き取りが必要な仕事から担当を決められる。 |
 | 利用時の照合 | [REL-020010](../../Definitions/REL-020010/rel_definition.md) | 利用 | 回答で進められる範囲を確かめる。別の問いへの回答を待たずに進める仕事が分かる。 |
 | 利用時の照合 | [REL-020009](../../Definitions/REL-020009/rel_definition.md) | 利用 | 以前見送った案をもう一度検討する。前提の変化で有力になった案から再検討できる。 |
-| 利用時の照合 | [REL-020011](../../Definitions/REL-020011/rel_definition.md) | 利用 | 待ち時間に進められる仕事を探す。待ち時間を他の仕事に使える。 |
 | 利用時の照合 | [REL-020017](../../Definitions/REL-020017/rel_definition.md) | 利用 | 完了報告から次に片付ける仕事を選ぶ。引き取りが必要な仕事から担当を決められる。 |
 
 照合する情報マップ：[MAP-000001](../../Definitions/MAP-000001/map_definition.md)、[MAP-000003](../../Definitions/MAP-000003/map_definition.md)、[MAP-000004](../../Definitions/MAP-000004/map_definition.md)　以前見送った案と回答を待つ作業を判断ごとに見直せるか。

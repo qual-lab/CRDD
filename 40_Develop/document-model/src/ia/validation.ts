@@ -3,6 +3,7 @@
  * @responsibility 局所条件・観測事実・被覆と閉包を評価し、実体取得と工程横断の意味比較は行わない。
  * @trace ARCH-000008
  */
+import { projectUsage } from "./usage.ts";
 import {
   omitMarkdownCommentsAndFencedCode,
   isMarkdownTableSeparator,
@@ -1209,5 +1210,6 @@ export function inspectIaRegister(
     if (key.startsWith("MAP-") && !source.includes("title: " + key))
       fail(p, "図の識別子");
   }
-  return { issues, paths };
+  const projection = projectUsage(files, template, fail);
+  return { issues, paths, projection };
 }

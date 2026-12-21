@@ -34,6 +34,8 @@
 
 ## 情報設計への反映
 
+利用範囲の判断：K004はUC-000034の決定と根拠の紐付け。記録を変更せずに振り返るのはK007。参照する情報の例は[IA-020059 会議記録](../../Definitions/IA-020059/ia_definition.md#利用範囲)。この操作で情報を読むことから更新までは求めない。判断基準の例は[IA-010048 保護区分ごとの条件](../../Definitions/IA-010048/ia_definition.md#利用範囲)。
+
 利用経路の照合：[CH-000004](../CH-000004/ia_analysis.md)、[CH-000006](../CH-000006/ia_analysis.md)
 
 | 分析対象 | 反映先 | 処置 | 理由・検証意図 |
@@ -44,10 +46,10 @@
 | 状態の照合 | [LIF-020009/K002](../../Definitions/LIF-020009/lif_definition.md#lif-020009-k002)<br>[LIF-020009/K003](../../Definitions/LIF-020009/lif_definition.md#lif-020009-k003) | 利用 | 締めた時点と現在で宿題の状況が異なってよい |
 | 当時の約束と最新の進捗 | [IA-020073](../../Definitions/IA-020073/ia_definition.md) | 利用 | 同じ宿題への報告を番号で識別し、報告単位で依頼者の確認を記録する |
 | 当時の約束と最新の進捗 | [LIF-020009/K005](../../Definitions/LIF-020009/lif_definition.md#lif-020009-k005) | 利用 | 同じ宿題への報告を番号で識別し、報告単位で依頼者の確認を記録する |
+| 利用時の照合 | [REL-020003](../../Definitions/REL-020003/rel_definition.md) | 利用 | K007に限り同じ論点を扱った過去の会議を閲覧する。K004の記録は別操作 |
 | 会議当時の決定と宿題 | [IA-020067](../../Definitions/IA-020067/ia_definition.md)<br>[IA-020063](../../Definitions/IA-020063/ia_definition.md) | 利用 | 合意済みの点を飛ばし未決の部分に集中できる。 |
 | 利用時の照合 | [REL-020005](../../Definitions/REL-020005/rel_definition.md) | 利用 | 会議当時の約束と今の宿題を照合する。前回の約束から、次に確認すべき宿題が分かる。 |
 | 利用時の照合 | [REL-020001](../../Definitions/REL-020001/rel_definition.md) | 利用 | 前回から残る宿題を議題に戻す。持ち越した議題から会議を始められる。 |
-| 利用時の照合 | [REL-020003](../../Definitions/REL-020003/rel_definition.md) | 利用 | 同じ論点を扱った会議を振り返る。合意済みの点を飛ばし未決の部分に集中できる。 |
 
 照合する情報マップ：[MAP-000001](../../Definitions/MAP-000001/map_definition.md)、[MAP-000003](../../Definitions/MAP-000003/map_definition.md)、[MAP-000004](../../Definitions/MAP-000004/map_definition.md)　前回の約束から最新の報告と確認の有無が分かるか。
 

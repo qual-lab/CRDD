@@ -34,6 +34,8 @@
 
 ## 情報設計への反映
 
+利用範囲の判断：担当者は期限・宿題・関連作業を日程の判断者に渡す。節目への影響はUX-000109のUC-000033で判断し、期限の変更はUC-000032に分ける。[新しい報告の確認状態](../../Definitions/IA-020072/ia_definition.md#ia-020072-k008)は報告ごとに判定する。過去の確認を引き継がず、履歴不明を確認なしとしない。報告内容は担当者が追記し、以前の確認は参照だけにする。専用画面で依頼者は組Cで状況を読み、必要な場合だけ組Dで対象報告を指定する。参照する情報の例は[IA-020070 宿題](../../Definitions/IA-020070/ia_definition.md#利用範囲)。条件に応じて担当者は進捗を、依頼者は対象報告への確認を別々に追記する。判断基準の例は[IA-010201 作業の停滞を見分ける基準](../../Definitions/IA-010201/ia_definition.md#利用範囲)。
+
 利用経路の照合：[CH-000002](../CH-000002/ia_analysis.md)、[CH-000004](../CH-000004/ia_analysis.md)
 
 | 分析対象 | 反映先 | 処置 | 理由・検証意図 |
@@ -47,8 +49,7 @@
 | 引受元と約束 | [IA-020084](../../Definitions/IA-020084/ia_definition.md)<br>[IA-020086](../../Definitions/IA-020086/ia_definition.md) | 利用 | 作業が止まった理由に応じて支援できる。 |
 | 引受元と約束 | [IA-020041](../../Definitions/IA-020041/ia_definition.md)<br>[IA-020077](../../Definitions/IA-020077/ia_definition.md)<br>[IA-000116](../../Definitions/IA-000116/ia_definition.md) | 利用 | 日程を相談すべき節目に絞れる。 |
 | 利用時の照合 | [REL-020005](../../Definitions/REL-020005/rel_definition.md) | 利用 | 会議当時の約束と今の宿題を照合する。前回の約束から、次に確認すべき宿題が分かる。 |
-| 利用時の照合 | [REL-020006](../../Definitions/REL-020006/rel_definition.md) | 利用 | 宿題を進めている作業の状況を知る。作業が止まった理由に応じて支援できる。 |
-| 利用時の照合 | [REL-020007](../../Definitions/REL-020007/rel_definition.md) | 利用 | 宿題の遅れでどの節目が動くか見積もる。日程を相談すべき節目に絞れる。 |
+| 利用時の照合 | [REL-020006](../../Definitions/REL-020006/rel_definition.md) | 利用 | 依頼者が宿題に明示された作業を読める場合に限る。停止理由と報告を比べるだけで、確認の記入・受入にはしない。 |
 
 照合する情報マップ：[MAP-000001](../../Definitions/MAP-000001/map_definition.md)、[MAP-000003](../../Definitions/MAP-000003/map_definition.md)、[MAP-000004](../../Definitions/MAP-000004/map_definition.md)　宿題の報告と作業の進捗を別々に追えるか。
 

@@ -19,7 +19,7 @@
 UIとの対応は[操作と振る舞いの対応](../IA-000084/ia_definition.md)から逆にたどる。
 画面を介さない処置にUIを要求しない。
 
-関連する体験：[UC-000009](../../../02_UX/Definitions/UC-000009/uc_definition.md)、[UC-000048](../../../02_UX/Definitions/UC-000048/uc_definition.md)
+設計の根拠となる体験：[UC-000009](../../../02_UX/Definitions/UC-000009/uc_definition.md)、[UC-000048](../../../02_UX/Definitions/UC-000048/uc_definition.md)
 
 <details>
 <summary>直接参照した分析（1件）</summary>
@@ -27,6 +27,12 @@ UIとの対応は[操作と振る舞いの対応](../IA-000084/ia_definition.md)
 [UX-000102](../../Analysis/UX-000102/ia_analysis.md#情報設計への反映)
 
 </details>
+
+## 利用範囲
+
+| CH-ID | UC-ID | 組 | UX-ID・段階 | 操作主体 | 方式 | 対象操作 | 項目 | 用途 | 操作種別 | 利用条件 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CH-000002 | UC-000009 | A | UX-000102/K005 | 仕様を決める人 | 指定なし | 成功・失敗・取消の例を仕様と照らす | 型 | 直接利用 | 参照 | 振る舞いの保証範囲と対象外を同じ版の仕様から確かめる。 |
 
 ---
 

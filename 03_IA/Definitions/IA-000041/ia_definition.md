@@ -16,7 +16,7 @@
 体験を選ぶ場合は候補を示す。
 成果候補がなくても、運用者への影響・失敗時の体験・品質を検討したうえで非該当の理由を残す。
 
-関連する体験：[UC-000007](../../../02_UX/Definitions/UC-000007/uc_definition.md)、[UC-000018](../../../02_UX/Definitions/UC-000018/uc_definition.md)、[UC-000014](../../../02_UX/Definitions/UC-000014/uc_definition.md)
+設計の根拠となる体験：[UC-000007](../../../02_UX/Definitions/UC-000007/uc_definition.md)、[UC-000018](../../../02_UX/Definitions/UC-000018/uc_definition.md)、[UC-000014](../../../02_UX/Definitions/UC-000014/uc_definition.md)
 
 <details>
 <summary>直接参照した分析（1件）</summary>
@@ -24,6 +24,12 @@
 [UX-000102](../../Analysis/UX-000102/ia_analysis.md#情報設計への反映)
 
 </details>
+
+## 利用範囲
+
+| CH-ID | UC-ID | 組 | UX-ID・段階 | 操作主体 | 方式 | 対象操作 | 項目 | 用途 | 操作種別 | 利用条件 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CH-000002 | UC-000007 | B | UX-000102/K007 | 体験設計者 | 指定なし | 比較条件と選んだ体験の理由を引き渡す | 型 | 直接利用 | 参照 | 対話で選択肢を絞っても、比較した日常の条件と見送った根拠を原文に残す。 |
 
 ---
 

@@ -3,7 +3,7 @@
 成果物種別: CH別IA分析
 
 - 分析対象: [CH-000008](../../../02_UX/Definitions/CH-000008/channel_definition.md)
-- 入力版・承認範囲・除外: [1f0b9ef5093e・承認範囲](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)。要求指定とUXで選んだ経路を含む。見送り・検討中の経路は除く。[利用段階の逆引き](../../../02_UX/03_Journey_Map.md#利用チャネルの全体像)
+- 入力版・承認範囲・除外: [6bc8a8375ca8・承認範囲](../../../99_Roadmap/Changes/CHG-000083/change.md#usage-review)。要求指定とUXで選んだ経路を含む。見送り・検討中の経路は除く。[利用段階の逆引き](../../../02_UX/03_Journey_Map.md#利用チャネルの全体像)
 
 ## どの仕事を比較したか
 
@@ -27,6 +27,8 @@
 | [CH-000007](../CH-000007/ia_analysis.md) 個別の報告を照合 | 報告が指す媒体・掲載時点と対象版 | 出所と利用・開示許可 | 掲載版を特定できなければ帰属を保留 |
 
 ## 情報設計への反映
+
+利用範囲の判断：公開する主張と観測した反応を掲載時の版で結ぶ。訂正前の反応を移さない。直接扱う例は[IA-000138 発信内容](../../Definitions/IA-000138/ia_definition.md#利用範囲)。
 
 確認に使う項目：[IA-000142/K005](../../Definitions/IA-000142/ia_definition.md#ia-000142-k005) 掲載した原稿の版、[IA-000142/K007](../../Definitions/IA-000142/ia_definition.md#ia-000142-k007) 訂正履歴、[IA-020153/K001](../../Definitions/IA-020153/ia_definition.md#ia-020153-k001) 当時の掲載記録。
 

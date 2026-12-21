@@ -13,7 +13,14 @@
 
 関連する情報：[レビューと品質保証](../../02_Information_Model.md#group-123)
 
-関連する体験：[UC-000005](../../../02_UX/Definitions/UC-000005/uc_definition.md)、[UC-000022](../../../02_UX/Definitions/UC-000022/uc_definition.md)、[UC-000069](../../../02_UX/Definitions/UC-000069/uc_definition.md)、[UC-000021](../../../02_UX/Definitions/UC-000021/uc_definition.md)、[UC-000070](../../../02_UX/Definitions/UC-000070/uc_definition.md)
+設計の根拠となる体験：[UC-000005](../../../02_UX/Definitions/UC-000005/uc_definition.md)、[UC-000022](../../../02_UX/Definitions/UC-000022/uc_definition.md)、[UC-000069](../../../02_UX/Definitions/UC-000069/uc_definition.md)、[UC-000021](../../../02_UX/Definitions/UC-000021/uc_definition.md)、[UC-000070](../../../02_UX/Definitions/UC-000070/uc_definition.md)
+
+## 利用範囲
+
+| CH-ID | UC-ID | 組 | UX-ID・段階 | 操作主体 | 方式 | 対象操作 | 項目 | 用途 | 操作種別 | 利用条件 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CH-000002 | UC-000021 | A | UX-000105/K004 | 試験を選ぶ人 | 指定なし | 試験の根拠を読み、追加で確かめる範囲を選ぶ | 型 | 適用 | 参照 | 品質保証の戦略と分析を「試験の根拠を読み、追加で確かめる範囲を選ぶ」の判断に用いる。適用条件を満たす場合に限る |
+| CH-000002 | UC-000021 | A | UX-000105/K005 | 試験を選ぶ人 | 指定なし | 試験の根拠を読み、追加で確かめる範囲を選ぶ | 型 | 適用 | 参照 | 品質保証の戦略と分析を「試験の根拠を読み、追加で確かめる範囲を選ぶ」の判断に用いる。適用条件を満たす場合に限る |
 
 ---
 

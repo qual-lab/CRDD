@@ -14,7 +14,15 @@
 
 適用場面：操作と振る舞いの約束を、実現する側の責務や境界に分けるとき
 
-関連する体験：[UC-000009](../../../02_UX/Definitions/UC-000009/uc_definition.md)、[UC-000056](../../../02_UX/Definitions/UC-000056/uc_definition.md)、[UC-000013](../../../02_UX/Definitions/UC-000013/uc_definition.md)、[UC-000060](../../../02_UX/Definitions/UC-000060/uc_definition.md)、[UC-000059](../../../02_UX/Definitions/UC-000059/uc_definition.md)、[UC-000058](../../../02_UX/Definitions/UC-000058/uc_definition.md)
+設計の根拠となる体験：[UC-000009](../../../02_UX/Definitions/UC-000009/uc_definition.md)、[UC-000056](../../../02_UX/Definitions/UC-000056/uc_definition.md)、[UC-000013](../../../02_UX/Definitions/UC-000013/uc_definition.md)、[UC-000060](../../../02_UX/Definitions/UC-000060/uc_definition.md)、[UC-000059](../../../02_UX/Definitions/UC-000059/uc_definition.md)、[UC-000058](../../../02_UX/Definitions/UC-000058/uc_definition.md)
+
+## 利用範囲
+
+| CH-ID | UC-ID | 組 | UX-ID・段階 | 操作主体 | 方式 | 対象操作 | 項目 | 用途 | 操作種別 | 利用条件 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CH-000002 | UC-000018 | A | UX-000104/K008 | 後続工程の担当者 | 指定なし | 正式な成果物から引き渡し範囲を確認する | 型 | 直接利用 | 参照 | 引き継ぎ時の説明は承認済み範囲に限定し、照会結果だけで移行を決めない。 |
+| CH-000002 | UC-000018 | A | UX-000104/K009 | 後続工程の担当者 | 指定なし | 正式な成果物から引き渡し範囲を確認する | 型 | 直接利用 | 参照 | 引き継ぎ時の説明は承認済み範囲に限定し、照会結果だけで移行を決めない。 |
+| CH-000003 | UC-000018 | B | UX-000104/K008 | 後続工程の担当者 | 指定なし | 承認範囲と自分に残る判断を根拠付きで尋ねる | 型 | 直接利用 | 参照 | 引き継ぎ時の説明は承認済み範囲に限定し、照会結果だけで移行を決めない。 |
 
 ---
 
