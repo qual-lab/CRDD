@@ -14,7 +14,12 @@
 主要な流れでは、各UX-IDのつながりを示す。引き継ぎ先は各段階からたどる。
 利用者像ごとの入口は、個別定義で主な利用者を確かめ、[利用場面と開始段階の対応](../IA-000053/ia_definition.md)からたどる。
 
+K004の経路からK006の各段階と利用条件をたどり、UC・操作・主体・指定方式を逆引きする。要求由来とUXで選んだ経路を分ける。
+
 関連する体験：[UC-000007](../../../02_UX/Definitions/UC-000007/uc_definition.md)、[UC-000046](../../../02_UX/Definitions/UC-000046/uc_definition.md)、[UC-000049](../../../02_UX/Definitions/UC-000049/uc_definition.md)、[UC-000044](../../../02_UX/Definitions/UC-000044/uc_definition.md)
+
+利用経路別の根拠：[CH-000008](../../Analysis/CH-000008/ia_analysis.md)
+
 
 ---
 

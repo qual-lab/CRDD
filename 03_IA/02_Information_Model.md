@@ -1,13 +1,23 @@
 # CRDDの情報モデル
 
 承認者: Qual-Lab
+
+> 利用経路とモデル分類を反映したIA改定版は[採用・UIとSPECへの移行承認済み](../99_Roadmap/Changes/CHG-000083/change.md#channel-ia-ui-spec)。情報マップはUIのみの正式入力。
 工程規則: [23_IA.md](../23_IA.md)
 
-成果物・規則・業務で扱う情報の構成と、同じ対象を見分けるための条件を示す。
+## 情報モデルの導出
 
-- [成果物モデル](#成果物モデル)：何を作り、どこへ渡すか（例：[変更記録](Definitions/IA-000131/ia_definition.md)）
-- [規則モデル](#規則モデル)：どの場面で何に従うか（例：[変更管理](Definitions/IA-010205/ia_definition.md)）
-- [業務・実行情報モデル](#ツールの情報モデル)：何を一件として追うか（例：[作業領域](Definitions/IA-020049/ia_definition.md)と[差分](Definitions/IA-020052/ia_definition.md)）
+CRDDでは、情報の役割で三つのモデルに分けた。[標準の改定](Analysis/UX-000105/ia_analysis.md)という一つの仕事でも、次の三つは別々に変わる。
+
+| 情報モデル | 何をまとめるか | 標準を改定する例 |
+|---|---|---|
+| [規則モデル](#規則モデル) | 仕事に適用する手順や判断の基準 | [改定と発行の基準](Definitions/IA-010255/ia_definition.md)から、誰の承認が必要かを調べる |
+| [成果物モデル](#成果物モデル) | 作成し、評価や引き渡しの対象とするもの | [変更記録](Definitions/IA-000131/ia_definition.md)から、何をなぜ変え、何を維持するかを読む |
+| [業務・実行情報モデル](#業務・実行情報モデル) | 個々の仕事と、実際に起きたこと | [標準の改定](Definitions/IA-020149/ia_definition.md)から、同じ変更IDで対象版・影響先・発行実績を追う |
+
+変更記録があっても発行済みとは限らない。仕事別にまとめるだけでは、判断の基準と実績を見分けにくい。また、[規則を適用するAI](Analysis/CH-000001/ia_analysis.md)と[改定案を読む人](Analysis/CH-000002/ia_analysis.md)は同じ規則を参照する。適用中の版と改定案は区別し、経路ごとに正本を作らない。
+
+[現実の仕事](../01_Discovery/02_Domain_Understanding.md#ドメイン全体像)に沿う分類はモデル内の小分類に生かし、経路は利用条件として扱う。例えば[完了報告](Analysis/UC-000047/ia_analysis.md)は、[実行結果](Definitions/IA-020093/ia_definition.md)を参照し、[報告時点で何を達成できたか](Definitions/IA-000128/ia_definition.md)を伝える成果物である。[モデルをまたぐ関係](Definitions/MAP-000001/map_definition.md)は情報マップで確認できる。
 
 規則と各情報の成立条件は、該当する情報を扱うどのチャネルにも適用する。
 [利用チャネルの全体像](../02_UX/03_Journey_Map.md#利用チャネルの全体像)に沿い、特定の手段を指定するのは体験の成立に必要な範囲に限る。
@@ -81,7 +91,7 @@ MCPとHTTP APIは連携方式であり、利用者が直接使う手段とは区
 │   │   ├─ IA-000058：提供する支援
 │   │   ├─ IA-000046：未解決事項（共用）
 │   │   └─ IA-000015：他工程への引き渡し条件（共用）
-│   ├─ IA-000050：UC台帳とUX台帳
+│   ├─ IA-000050：UC・UX・CHの台帳
 │   ├─ IA-000051：体験マップ
 │   │   └─ IA-000056：体験品質
 │   │       └─ IA-000057：品質の優先判断
@@ -104,6 +114,12 @@ MCPとHTTP APIは連携方式であり、利用者が直接使う手段とは区
 │   │   ├─ IA-000067：分岐・復帰時の情報
 │   │   ├─ IA-000046：未解決事項（共用）
 │   │   └─ IA-000061：分析から設計への反映（共用）
+│   ├─ IA-000145：CH別IA分析
+│   │   ├─ IA-000146：利用経路ごとに比較する仕事
+│   │   ├─ IA-000147：経路で共通にする情報と相違点
+│   │   ├─ IA-000148：経路の切替時に照合する情報
+│   │   ├─ IA-000061：分析から設計への反映（共用）
+│   │   └─ IA-000046：未解決事項（共用）
 │   ├─ IA-000068：情報型の定義
 │   │   ├─ IA-000069：情報型の構成項目
 │   │   │   ├─ IA-000062：情報項目の指定（共用）
@@ -280,7 +296,7 @@ IDは発行元が管理し、参照する側が対象と必要な版を示す。
 UX担当は[要求定義](Definitions/IA-000028/ia_definition.md)を基に利用者・提供側と体験を確かめる。
 関係する現在の仕事や役割は[ドメイン理解](Definitions/IA-000019/ia_definition.md)と照合する。
 [体験マップ](Definitions/IA-000051/ia_definition.md)に製品全体のつながりと共通の品質を、[利用の流れ（Journey）](Definitions/IA-000052/ia_definition.md)の個別定義に段階とその流れに固有の品質を示す。
-[UC別IA分析](Definitions/IA-000059/ia_definition.md)には成果の条件、[UX別IA分析](Definitions/IA-000063/ia_definition.md)には仕事の流れと各段階で守る成果の条件を移行承認の範囲で渡す。品質分析には成立条件と反例を渡す。
+[UC別IA分析](Definitions/IA-000059/ia_definition.md)には成果の条件、[UX別IA分析](Definitions/IA-000063/ia_definition.md)には仕事の流れと各段階で守る成果の条件を移行承認の範囲で渡す。[CH別IA分析](Definitions/IA-000145/ia_definition.md)では、同じ経路を使う仕事の提供条件と、経路間で引き継ぐ情報を比較する。品質分析には成立条件と反例を渡す。
 品質条件が競合する場合は、判断者が優先する条件を決める。
 - [IA-000033：目指す利用体験](Definitions/IA-000033/ia_definition.md)
 - [IA-000034：利用者像](Definitions/IA-000034/ia_definition.md)
@@ -299,7 +315,7 @@ UX担当は[要求定義](Definitions/IA-000028/ia_definition.md)を基に利用
 - [IA-000047：UC定義](Definitions/IA-000047/ia_definition.md)
 - [IA-000048：体験の分岐](Definitions/IA-000048/ia_definition.md)
 - [IA-000049：失敗からの回復](Definitions/IA-000049/ia_definition.md)
-- [IA-000050：UC台帳とUX台帳](Definitions/IA-000050/ia_definition.md)
+- [IA-000050：UC・UX・CHの台帳](Definitions/IA-000050/ia_definition.md)
 - [IA-000051：体験マップ](Definitions/IA-000051/ia_definition.md)
 - [IA-000052：利用の流れ](Definitions/IA-000052/ia_definition.md)
 - [IA-000053：利用場面と開始段階の対応](Definitions/IA-000053/ia_definition.md)
@@ -324,6 +340,10 @@ IA完了後、移行を承認した範囲の[UC定義](Definitions/IA-000047/ia_
 - [IA-000065：利用場面ごとに開始時に確かめる情報](Definitions/IA-000065/ia_definition.md)
 - [IA-000066：段階間の引き継ぎ](Definitions/IA-000066/ia_definition.md)
 - [IA-000067：分岐・復帰時の情報](Definitions/IA-000067/ia_definition.md)
+- [IA-000145：CH別IA分析](Definitions/IA-000145/ia_definition.md)
+- [IA-000146：利用経路ごとに比較する仕事](Definitions/IA-000146/ia_definition.md)
+- [IA-000147：経路で共通にする情報と相違点](Definitions/IA-000147/ia_definition.md)
+- [IA-000148：経路の切替時に照合する情報](Definitions/IA-000148/ia_definition.md)
 - [IA-000068：情報型の定義](Definitions/IA-000068/ia_definition.md)
 - [IA-000069：情報型の構成項目](Definitions/IA-000069/ia_definition.md)
 - [IA-000070：状態の指定](Definitions/IA-000070/ia_definition.md)
@@ -1475,5 +1495,6 @@ UI担当と仕様担当は[操作と表現の定義](Definitions/IA-000080/ia_de
 
 ## Checklist
 
+- [x] 分類案を比較し、所属とモデル間の受け渡しを情報マップで確かめた
 - [x] 情報型の分類と包含元を照合した
 - [x] 参照先と識別条件を個別定義からたどれる

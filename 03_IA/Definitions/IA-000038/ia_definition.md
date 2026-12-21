@@ -7,6 +7,8 @@
 | <a id="ia-000038-k001"></a>K001 | 行為 | [IA-000039](../IA-000039/ia_definition.md) | 1 |
 | <a id="ia-000038-k002"></a>K002 | 移動と結果の受領 | [IA-000040](../IA-000040/ia_definition.md) | 0..N |
 
+K001で利用者の目的と実際の操作主体を区別する。移動や応答断で再確認する条件はK002に置く。
+
 関連する体験：[UC-000049](../../../02_UX/Definitions/UC-000049/uc_definition.md)、[UC-000026](../../../02_UX/Definitions/UC-000026/uc_definition.md)、[UC-000044](../../../02_UX/Definitions/UC-000044/uc_definition.md)、[UC-000028](../../../02_UX/Definitions/UC-000028/uc_definition.md)、[UC-000027](../../../02_UX/Definitions/UC-000027/uc_definition.md)、[UC-000029](../../../02_UX/Definitions/UC-000029/uc_definition.md)
 
 <details>
@@ -15,6 +17,9 @@
 [UC-000028](../../Analysis/UC-000028/ia_analysis.md#情報設計への反映)
 
 </details>
+
+利用経路別の根拠：[CH-000003](../../Analysis/CH-000003/ia_analysis.md)
+
 
 ---
 

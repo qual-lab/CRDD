@@ -16,6 +16,7 @@ import {
 import { iaChecklistItems } from "../../../src/ia/validation.ts";
 import {
   inspectIaConsistency,
+  inspectIaRegister,
   parseIaAnalysis,
   parseUxJourneyDefinition,
   parseIaDefinition,
@@ -24,6 +25,54 @@ import {
   parseIaStateVisibility,
   parseIaStructureNavigation,
 } from "../../../src/index.ts";
+/**
+ * 上位分類の名前や数を推定せず、02の冒頭の理由と確認項目を検査する。
+ * @responsibility 分類根拠の構造検査と分類判断を分ける。
+ * @trace RCM-UT-002
+ * @precondition 製品独自の一つのモデルだけを持つ02を用意する。
+ * @stimulus 節を削除・重複・移動し、本文を非表示にし、確認項目だけを除く。
+ * @observation 02の導出・Checklistに対する診断。
+ * @oracle 実体とひな型は正常例を受理し、欠落した場合のみ指摘する。
+ * @cleanup N/A: メモリ内。
+ * @boundary RCM-UT-002=N/A: 合成した本文のみ。
+ */
+test("情報モデルは製品ごとの導出理由を冒頭に示す", () => {
+  const path = "02_Information_Model.md";
+  const heading = "## 情報モデルの導出\n";
+  const reason = heading + "発注と受領は同じ注文を起点にまとめる。\n";
+  const item = "分類案を比較し、所属とモデル間の受け渡しを情報マップで確かめた";
+  for (const template of [false, true]) {
+    const mark = template ? "- [ ] " : "- [x] ";
+    const tail = [
+      "## Checklist",
+      template
+        ? "ひな型では`[ ]`を未評価として残す。完成時は、処置済みを`[x]`、未完了を`OPEN: 理由 — 項目`、不適合を`FAIL: 理由 — 項目`、非該当を`N/A: 理由 — 項目`として評価する。"
+        : "",
+      mark + item,
+      mark + "情報型の分類と包含元を照合した",
+      mark + "参照先と識別条件を個別定義からたどれる",
+    ].join("\n");
+    const check = (body: string, list = tail) =>
+      inspectIaRegister(
+        new Map([[path, "# 情報モデル\n" + body + list]]),
+        template,
+      ).issues.filter(
+        (i) => i.file === path && /導出|Checklist/u.test(i.reason),
+      );
+    assert.deepEqual(check(reason + "## 注文\n"), []);
+    for (const bad of [
+      "",
+      heading + "---\n",
+      heading + "<!-- 非表示 -->\n",
+      heading + "```text\n記入例\n```\n",
+      reason + reason,
+      "## 注文\n" + reason,
+    ])
+      assert.ok(check(bad).some((i) => i.reason.includes("導出")));
+    assert.ok(check(reason, tail.replace(mark + item, "")).length > 0);
+  }
+});
+
 /**
  * Journeyの開始・段階・復帰先は別々の集合に平坦化しない。
  * @responsibility 同じ段階の別場面、成果の取り違え、他の流れへの復帰を検出する。

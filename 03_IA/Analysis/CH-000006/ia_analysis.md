@@ -1,0 +1,62 @@
+# CH-000006 システム連携の情報設計分析
+
+成果物種別: CH別IA分析
+
+- 分析対象: [CH-000006](../../../02_UX/Definitions/CH-000006/channel_definition.md)
+- 入力版・承認範囲・除外: [1f0b9ef5093e・承認範囲](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)。要求指定とUXで選んだ経路を含む。見送り・検討中の経路は除く。[利用段階の逆引き](../../../02_UX/03_Journey_Map.md#利用チャネルの全体像)
+
+## どの仕事を比較したか
+
+| UC-ID・操作 | UX-ID・段階 | 主体・方式 | 必要な情報・利用条件 | 根拠となる分析 |
+|---|---|---|---|---|
+| [UC-000027](../UC-000027/ia_analysis.md) 専用画面なしで同じ文書・記録と公開済み機能を使う | [UX-000107](../UX-000107/ia_analysis.md) [K002](../../../02_UX/Definitions/UX-000107/ux_definition.md#k002)・[K003](../../../02_UX/Definitions/UX-000107/ux_definition.md#k003)・[K004](../../../02_UX/Definitions/UX-000107/ux_definition.md#k004) | AIツール／MCP | ブランチ・版・差分・ステージ・競合。提供義務（C・すべて） | [成果の条件](../UC-000027/ia_analysis.md)・[引き継ぎ](../UX-000107/ia_analysis.md) |
+| [UC-000027](../UC-000027/ia_analysis.md) 公開済みの差分照会・ステージ・解除・取り込み | [UX-000107](../UX-000107/ia_analysis.md) [K002](../../../02_UX/Definitions/UX-000107/ux_definition.md#k002)・[K003](../../../02_UX/Definitions/UX-000107/ux_definition.md#k003)・[K004](../../../02_UX/Definitions/UX-000107/ux_definition.md#k004) | 許可された既存連携元／HTTP API | ブランチ・版・差分・ステージ・競合。提供義務（D・すべて） | [成果の条件](../UC-000027/ia_analysis.md)・[引き継ぎ](../UX-000107/ia_analysis.md) |
+| [UC-000029](../UC-000029/ia_analysis.md) 専用画面なしで同じ文書・記録と公開済み機能を使う | [UX-000107](../UX-000107/ia_analysis.md) [K006](../../../02_UX/Definitions/UX-000107/ux_definition.md#k006) | AIツール／MCP | 共有先と送る版・反映結果。公開済みの操作・許可範囲に限る。提供義務（C・すべて） | [成果の条件](../UC-000029/ia_analysis.md)・[引き継ぎ](../UX-000107/ia_analysis.md) |
+| [UC-000029](../UC-000029/ia_analysis.md) 公開済みのコミット・設定済み送信先への通常送信 | [UX-000107](../UX-000107/ia_analysis.md) [K006](../../../02_UX/Definitions/UX-000107/ux_definition.md#k006) | 許可された既存連携元／HTTP API | 共有先と送る版・反映結果。公開済みの操作・許可範囲に限る。提供義務（D・すべて） | [成果の条件](../UC-000029/ia_analysis.md)・[引き継ぎ](../UX-000107/ia_analysis.md) |
+| [UC-000028](../UC-000028/ia_analysis.md) 会議記録・論点の登録、編集、削除、一覧、取得 | [UX-000111](../UX-000111/ia_analysis.md) [K001](../../../02_UX/Definitions/UX-000111/ux_definition.md#k001)・[K005](../../../02_UX/Definitions/UX-000111/ux_definition.md#k005)・[K009](../../../02_UX/Definitions/UX-000111/ux_definition.md#k009)・[K010](../../../02_UX/Definitions/UX-000111/ux_definition.md#k010)・[K011](../../../02_UX/Definitions/UX-000111/ux_definition.md#k011) | AIツール／MCP | 会議記録・論点と操作結果。提供義務（A・すべて）、利用者の選択（B・いずれか） | [成果の条件](../UC-000028/ia_analysis.md)・[引き継ぎ](../UX-000111/ia_analysis.md) |
+| [UC-000028](../UC-000028/ia_analysis.md) 会議記録・論点の登録、編集、削除、一覧、取得 | [UX-000111](../UX-000111/ia_analysis.md) [K001](../../../02_UX/Definitions/UX-000111/ux_definition.md#k001)・[K005](../../../02_UX/Definitions/UX-000111/ux_definition.md#k005)・[K009](../../../02_UX/Definitions/UX-000111/ux_definition.md#k009)・[K010](../../../02_UX/Definitions/UX-000111/ux_definition.md#k010)・[K011](../../../02_UX/Definitions/UX-000111/ux_definition.md#k011) | 外部アプリ／HTTP API | 会議記録・論点と操作結果。提供義務（A・すべて）、利用者の選択（B・いずれか） | [成果の条件](../UC-000028/ia_analysis.md)・[引き継ぎ](../UX-000111/ia_analysis.md) |
+| [UC-000035](../UC-000035/ia_analysis.md) 会議記録・論点の登録、編集、一覧、取得 | [UX-000111](../UX-000111/ia_analysis.md) [K001](../../../02_UX/Definitions/UX-000111/ux_definition.md#k001)・[K005](../../../02_UX/Definitions/UX-000111/ux_definition.md#k005)・[K009](../../../02_UX/Definitions/UX-000111/ux_definition.md#k009) | AIツール／MCP | 修正前の記録と反映先。提供義務（A・すべて）、利用者の選択（B・いずれか） | [成果の条件](../UC-000035/ia_analysis.md)・[引き継ぎ](../UX-000111/ia_analysis.md) |
+| [UC-000035](../UC-000035/ia_analysis.md) 会議記録・論点の登録、編集、一覧、取得 | [UX-000111](../UX-000111/ia_analysis.md) [K001](../../../02_UX/Definitions/UX-000111/ux_definition.md#k001)・[K005](../../../02_UX/Definitions/UX-000111/ux_definition.md#k005)・[K009](../../../02_UX/Definitions/UX-000111/ux_definition.md#k009) | 外部アプリ／HTTP API | 修正前の記録と反映先。提供義務（A・すべて）、利用者の選択（B・いずれか） | [成果の条件](../UC-000035/ia_analysis.md)・[引き継ぎ](../UX-000111/ia_analysis.md) |
+| [UC-000036](../UC-000036/ia_analysis.md) 会議記録の一覧、取得 | [UX-000111](../UX-000111/ia_analysis.md) [K007](../../../02_UX/Definitions/UX-000111/ux_definition.md#k007) | AIツール／MCP | 当時の約束・最新の報告・確認有無。提供義務（A・すべて）、利用者の選択（B・いずれか） | [成果の条件](../UC-000036/ia_analysis.md)・[引き継ぎ](../UX-000111/ia_analysis.md) |
+| [UC-000036](../UC-000036/ia_analysis.md) 会議記録の一覧、取得 | [UX-000111](../UX-000111/ia_analysis.md) [K007](../../../02_UX/Definitions/UX-000111/ux_definition.md#k007) | 外部アプリ／HTTP API | 当時の約束・最新の報告・確認有無。提供義務（A・すべて）、利用者の選択（B・いずれか） | [成果の条件](../UC-000036/ia_analysis.md)・[引き継ぎ](../UX-000111/ia_analysis.md) |
+| [UC-000038](../UC-000038/ia_analysis.md) 会議記録・論点の削除 | [UX-000111](../UX-000111/ia_analysis.md) [K010](../../../02_UX/Definitions/UX-000111/ux_definition.md#k010) | AIツール／MCP | 明示確認した一件と削除結果。提供義務（A・すべて）、利用者の選択（B・いずれか） | [成果の条件](../UC-000038/ia_analysis.md)・[引き継ぎ](../UX-000111/ia_analysis.md) |
+| [UC-000038](../UC-000038/ia_analysis.md) 会議記録・論点の削除 | [UX-000111](../UX-000111/ia_analysis.md) [K010](../../../02_UX/Definitions/UX-000111/ux_definition.md#k010) | 外部アプリ／HTTP API | 明示確認した一件と削除結果。提供義務（A・すべて）、利用者の選択（B・いずれか） | [成果の条件](../UC-000038/ia_analysis.md)・[引き継ぎ](../UX-000111/ia_analysis.md) |
+| [UC-000050](../UC-000050/ia_analysis.md) 許可対象を確認して利用する | [UX-000115](../UX-000115/ia_analysis.md) [K001](../../../02_UX/Definitions/UX-000115/ux_definition.md#k001)・[K002](../../../02_UX/Definitions/UX-000115/ux_definition.md#k002)・[K003](../../../02_UX/Definitions/UX-000115/ux_definition.md#k003) | AIツール／MCP | 外部ログイン後の本人と許可対象。提供義務（A・すべて）、利用者の選択（B・いずれか） | [成果の条件](../UC-000050/ia_analysis.md)・[引き継ぎ](../UX-000115/ia_analysis.md) |
+| [UC-000049](../UC-000049/ia_analysis.md) 共有先で切断した依頼を照会する | [UX-000115](../UX-000115/ia_analysis.md) [K007](../../../02_UX/Definitions/UX-000115/ux_definition.md#k007)・[K008](../../../02_UX/Definitions/UX-000115/ux_definition.md#k008) | AIツール／MCP | 依頼・試行・受領結果。提供義務（C・すべて）、利用者の選択（D・いずれか） | [成果の条件](../UC-000049/ia_analysis.md)・[引き継ぎ](../UX-000115/ia_analysis.md) |
+| [UC-000062](../UC-000062/ia_analysis.md) 実行の事実を記録し照会する | [UX-000118](../UX-000118/ia_analysis.md) [K001](../../../02_UX/Definitions/UX-000118/ux_definition.md#k001)・[K002](../../../02_UX/Definitions/UX-000118/ux_definition.md#k002) | 記録元のアプリ・ツール／方式指定なし | 別の実行環境やアプリでも同じ意味の実行・記録試行・保存結果。提供義務（A・すべて） | [成果の条件](../UC-000062/ia_analysis.md)・[引き継ぎ](../UX-000118/ia_analysis.md) |
+
+## 何を共通にし、何を分けるか
+
+| 比較した論点 | 共通に保つ意味 | 固有の差・開示範囲 | 判断理由・反例 |
+|---|---|---|---|
+| 会議の提供範囲と利用者の選択 | 会議記録と論点の各々で登録・編集・削除・一覧・取得を画面・MCP・HTTP APIのすべてに提供する（2×5×3＝30）。利用時は一つを選べる | 編集は基準版と反映差、削除は対象ごとの明示確認と影響先が要る | MCPの更新応答が途切れた後、応答がないだけで未反映と決めて再登録してしまう |
+| 呼出元と本人 | 依頼・操作・対象・結果の対応を本人の許可範囲で追う | 実行記録は別の環境・アプリから読み書きできることが必要。方式の指定はない | 会議で両方式が必要でも、別の仕事の方式や権限を増やさない。 |
+
+## 他の経路に移るとき何を照合するか
+
+| 相手CH-ID・接点 | 同じ対象を特定する情報 | 状態・時点・権限の再確認 | 確認不能時の扱い |
+|---|---|---|---|
+| [CH-000004](../CH-000004/ia_analysis.md) 画面で照会 | 元の依頼、対象ID・版、反映先 | 現在の権限と変更済みの範囲 | 照合不能なら結果不明を保ち再登録しない |
+| [CH-000003](../CH-000003/ia_analysis.md) 対話への回答 | 呼出主体と依頼者、受領先 | 本人に開示できる結果だけ | 届かなければ同じ依頼の受付を確認 |
+
+## 情報設計への反映
+
+確認に使う項目：[IA-020062/K010](../../Definitions/IA-020062/ia_definition.md#ia-020062-k010) 対象の変更結果、[IA-020104/K003](../../Definitions/IA-020104/ia_definition.md#ia-020104-k003) 実行記録の保存状態、[IA-020083/K003](../../Definitions/IA-020083/ia_definition.md#ia-020083-k003) 依頼の受付状態。
+
+| 不足・矛盾・判断 | IA-ID／項目 | LIF-ID・REL-ID・MAP-ID | 反映内容または変更不要の根拠 |
+|---|---|---|---|
+| 会議の提供範囲と利用者の選択 | [IA-000037](../../Definitions/IA-000037/ia_definition.md)、[IA-000039](../../Definitions/IA-000039/ia_definition.md)、[IA-000040](../../Definitions/IA-000040/ia_definition.md)、[IA-000054](../../Definitions/IA-000054/ia_definition.md) | [LIF-020006/K001](../../Definitions/LIF-020006/lif_definition.md#lif-020006-k001)、[REL-020008](../../Definitions/REL-020008/rel_definition.md) | 会議記録と論点の各々で登録・編集・削除・一覧・取得を画面・MCP・HTTP APIのすべてに提供する（2×5×3＝30）。利用時は一つを選べる。削除前に残す仕事を確認する。応答断なら同じ依頼・対象・版・反映先を照合し、不明な間は再処置しない。 |
+| 呼出元と本人 | [IA-000036](../../Definitions/IA-000036/ia_definition.md) K003、[IA-000037](../../Definitions/IA-000037/ia_definition.md) K009〜K017 | [LIF-020013/K001](../../Definitions/LIF-020013/lif_definition.md#lif-020013-k001)、[REL-020026](../../Definitions/REL-020026/rel_definition.md)、[MAP-000004](../../Definitions/MAP-000004/map_definition.md) | 実行記録は別の環境・アプリから読み書きできることが必要。方式の指定はない。UX-000118/K001・K002の連携操作と、K003での保存結果の確認を分ける。保存失敗を未実行としない。 |
+
+## 未決事項と下流への引き渡し
+
+画面への切替は一例。画面がなくても、許された連携先から元の依頼・対象・版と反映結果を確認できればよい。照合できない間は再処置しない。30条件とは別に拒否・競合・取消・遅延応答を試す。実行記録の方式と再試行条件はSPECで比較し、必要な提供範囲の変更はUXへ。
+
+UIは許された範囲で「会議の提供範囲と利用者の選択」の見分け方を、SPECは「呼出元と本人」の判断条件を照合する。品質保証では「MCPの更新応答が途切れた後、応答がないだけで未反映と決めて再登録してしまう」を反例とし、検証した対象版と検証手順の版を区別する。
+
+## Checklist
+
+- [x] 同じチャネルを利用する仕事を横断して比較した
+- [x] 共通条件・固有差・不足の判断を根拠へ戻せる
+- [x] 他経路との照合不能や許可の違いを確認した
+- [x] 定義への反映と未決事項を区別した

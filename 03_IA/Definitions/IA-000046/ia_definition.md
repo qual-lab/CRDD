@@ -14,7 +14,7 @@
 
 IA分析で未決の間は、検討中・確認待ち・差し戻し案などの状況を問いごとに持つ。分析の実施と問いの解消は別に判定する。
 
-包含元：[IA-000041 UX分析](../IA-000041/ia_definition.md)、[IA-000047 UC定義](../IA-000047/ia_definition.md)、[IA-000059 UC別IA分析](../IA-000059/ia_definition.md)、[IA-000063 UX別IA分析](../IA-000063/ia_definition.md)
+包含元：[IA-000041 UX分析](../IA-000041/ia_definition.md)、[IA-000047 UC定義](../IA-000047/ia_definition.md)、[IA-000059 UC別IA分析](../IA-000059/ia_definition.md)、[IA-000063 UX別IA分析](../IA-000063/ia_definition.md)、[IA-000145 CH別IA分析](../IA-000145/ia_definition.md)
 
 ---
 

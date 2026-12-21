@@ -1,5 +1,7 @@
 # CRDDの利用体験
 
+> [利用経路の改定版 1f0b9ef5093e](../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
+
 承認者: Qual-Lab
 工程規則: [22_UX.md](../22_UX.md)
 
@@ -32,6 +34,7 @@
 | [利用体験の全体像](03_Journey_Map.md) | 仕事のつながり、利用者像との対応、[利用チャネルの全体像](03_Journey_Map.md#利用チャネルの全体像)、共通の体験品質と優先判断 |
 | [UC台帳](#uc台帳) | 各要求の分析とUC定義の対応 |
 | [UX台帳](#ux台帳) | 仕事ごとの利用の流れと、各段階で得る成果 |
+| [CH台帳](#ch台帳) | 共通の利用経路と提供責任、採否 |
 
 ---
 
@@ -187,6 +190,45 @@
 | [UX-000121](Definitions/UX-000121/ux_definition.md) | 外部情報を送受信する | 採用 |
 | [UX-000122](Definitions/UX-000122/ux_definition.md) | 外に伝えて反応を次の検討に戻す | 採用 |
 | [UX-000123](Definitions/UX-000123/ux_definition.md) | 外から報告し対応の結果を受け取る | 採用 |
+
+---
+
+## CH台帳
+
+「UX提供案」は要求指定とは別にUXで選んだ提供条件。今回の承認範囲に含む。方式を指定していない操作に方式を追加しない。
+
+提供区分はチャネルの責任を見渡すための分類で、成果物の分類ではない。各定義の「提供責任の範囲」に分担を示す。
+
+- 開発標準の提供：規則、成果物・記録
+- ソフトウェアの利用：AI対話、専用操作画面、コマンド操作、システム連携
+- プロダクトの提供・運営：製品フィードバック、製品情報の公開。受付と回答、掲載と訂正は外部媒体と人の運営でも成立する。
+
+| CH ID | 名称 | 概要 | 状態 | 定義 |
+|---|---|---|---|---|
+| CH-000001 | 規則 | 作業に合う手順と制約を指示として適用する | 採用 | [定義](Definitions/CH-000001/channel_definition.md) |
+| CH-000002 | 成果物・記録 | 成果物や記録を直接読み書きして引き継ぐ | 採用 | [定義](Definitions/CH-000002/channel_definition.md) |
+| CH-000003 | AI対話 | 会話で相談し、作業を依頼し、結果を確かめる | 採用 | [定義](Definitions/CH-000003/channel_definition.md) |
+| CH-000004 | 専用操作画面 | 製品の画面で対象と現在の状態を見分けて操作する | 採用 | [定義](Definitions/CH-000004/channel_definition.md) |
+| CH-000005 | コマンド操作 | 操作と引数を指定し、実行結果を確かめる | 採用 | [定義](Definitions/CH-000005/channel_definition.md) |
+| CH-000006 | システム連携 | 製品の機能を呼び出して結果を受け取る | 採用 | [定義](Definitions/CH-000006/channel_definition.md) |
+| CH-000007 | 製品フィードバック | 要望、改善提案、不具合、利用結果を受け付け、受領・追加確認・対応と理由を返す | 採用 | [定義](Definitions/CH-000007/channel_definition.md) |
+| CH-000008 | 製品情報の公開 | 製品情報、利用条件、変更内容を届け、掲載を確かめて訂正する | 採用 | [定義](Definitions/CH-000008/channel_definition.md) |
+
+IA移行承認: CH-000001 [1f0b9ef5093e・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)
+
+IA移行承認: CH-000002 [1f0b9ef5093e・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)
+
+IA移行承認: CH-000003 [1f0b9ef5093e・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)
+
+IA移行承認: CH-000004 [1f0b9ef5093e・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)
+
+IA移行承認: CH-000005 [1f0b9ef5093e・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)
+
+IA移行承認: CH-000006 [1f0b9ef5093e・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)
+
+IA移行承認: CH-000007 [1f0b9ef5093e・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)
+
+IA移行承認: CH-000008 [1f0b9ef5093e・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)
 
 ---
 

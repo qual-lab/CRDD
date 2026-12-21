@@ -21,6 +21,9 @@ K009は利用場面・用途・根拠のUCが当該段階に合うものに限�
 
 包含元：[IA-000052 利用の流れ](../IA-000052/ia_definition.md)
 
+利用経路別の根拠：[CH-000004](../../Analysis/CH-000004/ia_analysis.md)、[CH-000006](../../Analysis/CH-000006/ia_analysis.md)
+
+
 ---
 
 ## Checklist

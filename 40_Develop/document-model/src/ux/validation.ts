@@ -1,3 +1,4 @@
+import { inspectChannelLinks } from "./channel.ts";
 /**
  * UXの固定Checklist・局所条件と取得済みモデルの整合を所有する。
  * @responsibility 局所条件・観測事実・被覆と閉包を評価し、実体取得と工程横断の意味比較は行わない。
@@ -268,6 +269,16 @@ export function inspectUxConsistency(
         });
       return issues;
     }
+    case "ux_channels":
+      return inspectChannelLinks(request.documents).map(
+        ({ path, message }) => ({
+          kind: "artifact.ux.channel-invalid",
+          targetIdentity: path,
+          location: { path },
+          reason: "channel-invalid",
+          details: { message },
+        }),
+      );
     case "ux_relations":
       return compareUxRelations(request);
     default:
