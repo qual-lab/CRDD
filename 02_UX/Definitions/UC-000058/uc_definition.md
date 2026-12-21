@@ -5,6 +5,8 @@
 - UC ID: `UC-000058`
 - 状態: 採用
 
+> [UX改訂版 8acc49e64957](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)：Qual-Labが利用区分を含めて採用し、IAへの移行を承認。
+
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
 ---
@@ -30,7 +32,7 @@
 | 場面・対象操作 | 条件の観点 | 組 | 組内の条件 | CH-ID | 操作主体 | 指定方式 | 根拠 |
 |---|---|---|---|---|---|---|---|
 | 更新前の版と復旧条件を読み返す | UX提供案 | A | すべて | [CH-000002 成果物・記録](../CH-000002/channel_definition.md) | 更新担当者 | 指定なし | [REQ-000016](../../Analysis/REQ-000016/ux_analysis.md) |
-| 以前の構成に戻し、復旧結果を確認する | UX提供案 | B | すべて | [CH-000005 コマンド操作](../CH-000005/channel_definition.md) | 更新担当者 | 指定なし | [REQ-000016](../../Analysis/REQ-000016/ux_analysis.md) |
+| 以前の構成に戻し、復旧結果を確認する | UX提供案 | B | すべて | [CH-000005/K002 コマンド操作](../CH-000005/channel_definition.md#ch-000005-k002) | 更新担当者 | 指定なし | [REQ-000016](../../Analysis/REQ-000016/ux_analysis.md) |
 
 ---
 

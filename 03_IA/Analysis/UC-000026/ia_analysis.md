@@ -38,6 +38,15 @@
 
 ## 情報設計への反映
 
+### 承認範囲の場面別照合
+
+[2026-12-21 Qual-Labの判断](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)に基づく差分。内部照合は表示や権限付与を意味しない。
+
+| 場面 | 主体・操作 | 利用する情報と処置 | 内部照合 | 照合条件・反例 |
+|---|---|---|---|---|
+| [17](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-17)・UX-000107/K001 | 手元の開発者・今回の場所と利用できる範囲を確かめる | [IA-020049](../../Definitions/IA-020049/ia_definition.md)・[IA-020113](../../Definitions/IA-020113/ia_definition.md) 参照 | [IA-020111](../../Definitions/IA-020111/ia_definition.md) | 手元で使える条件のみ。 共有が必要な処置だけを保留し、手元の作業は継続。 |
+| [18](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-18)・UX-000107/K005 | 手元の開発者・閉じる前に未処理の仕事を確認する | [IA-020049](../../Definitions/IA-020049/ia_definition.md)・[IA-020053](../../Definitions/IA-020053/ia_definition.md)・[IA-020094](../../Definitions/IA-020094/ia_definition.md) 参照 | [IA-020104](../../Definitions/IA-020104/ia_definition.md) | 未保存と結果未確認を区別。 再開時には保存記録と実行結果を別に照合。 |
+
 利用範囲の判断：手元だけで完結する作業には送信の事実がない。送信結果を調べるのはUC-000029。参照する情報の例は[IA-020049 作業領域](../../Definitions/IA-020049/ia_definition.md#利用範囲)。この操作で情報を読むことから更新までは求めない。判断基準の例は[IA-010049 アクセスの判定基準](../../Definitions/IA-010049/ia_definition.md#利用範囲)。
 
 利用経路の照合：[CH-000002](../CH-000002/ia_analysis.md)

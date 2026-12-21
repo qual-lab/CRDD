@@ -5,6 +5,8 @@
 - UC ID: `UC-000059`
 - 状態: 採用
 
+> [UX改訂版 8acc49e64957](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)：Qual-Labが利用区分を含めて採用し、IAへの移行を承認。
+
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
 ---
@@ -34,7 +36,7 @@ AIに作業を任せた人や実行環境を運用する人が、問題の影響
 | 場面・対象操作 | 条件の観点 | 組 | 組内の条件 | CH-ID | 操作主体 | 指定方式 | 根拠 |
 |---|---|---|---|---|---|---|---|
 | 画面が使えるときに停止の影響を受ける仕事を確認する | UX提供案 | A | すべて | [CH-000004 専用操作画面](../CH-000004/channel_definition.md) | 障害の調査者 | 指定なし | [REQ-000044](../../Analysis/REQ-000044/ux_analysis.md)・[REQ-000045](../../Analysis/REQ-000045/ux_analysis.md) |
-| 通常の入口を使わずに故障箇所を調べる | UX提供案 | B | すべて | [CH-000005 コマンド操作](../CH-000005/channel_definition.md) | 許可された運用者 | 指定なし | [REQ-000044](../../Analysis/REQ-000044/ux_analysis.md)・[REQ-000045](../../Analysis/REQ-000045/ux_analysis.md) |
+| 通常の入口を使わずに故障箇所を調べる | UX提供案 | B | すべて | [CH-000005/K002 コマンド操作](../CH-000005/channel_definition.md#ch-000005-k002) | 許可された運用者 | 指定なし | [REQ-000044](../../Analysis/REQ-000044/ux_analysis.md)・[REQ-000045](../../Analysis/REQ-000045/ux_analysis.md) |
 
 ---
 

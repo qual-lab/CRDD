@@ -5,6 +5,8 @@
 - UC ID: `UC-000036`
 - 状態: 採用
 
+> [UX改訂版 8acc49e64957](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)：Qual-Labが利用区分を含めて採用し、IAへの移行を承認。
+
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
 ---
@@ -28,11 +30,11 @@
 | 場面・対象操作 | 条件の観点 | 組 | 組内の条件 | CH-ID | 操作主体 | 指定方式 | 根拠 |
 |---|---|---|---|---|---|---|---|
 | 会議記録の一覧、取得 | 提供義務 | A | すべて | [CH-000004 専用操作画面](../CH-000004/channel_definition.md) | 人 | 画面 | REQ-000052/K005（[UC-000028](../UC-000028/uc_definition.md)） |
-| 会議記録の一覧、取得 | 提供義務 | A | すべて | [CH-000006 システム連携](../CH-000006/channel_definition.md) | AIツール | MCP | REQ-000052/K005（[UC-000028](../UC-000028/uc_definition.md)） |
-| 会議記録の一覧、取得 | 提供義務 | A | すべて | [CH-000006 システム連携](../CH-000006/channel_definition.md) | 外部アプリ | HTTP API | REQ-000052/K005（[UC-000028](../UC-000028/uc_definition.md)） |
+| 会議記録の一覧、取得 | 提供義務 | A | すべて | [CH-000006/K002 システム連携](../CH-000006/channel_definition.md#ch-000006-k002) | AIツール | MCP | REQ-000052/K005（[UC-000028](../UC-000028/uc_definition.md)） |
+| 会議記録の一覧、取得 | 提供義務 | A | すべて | [CH-000006/K001 システム連携](../CH-000006/channel_definition.md#ch-000006-k001) | 外部アプリ | HTTP API | REQ-000052/K005（[UC-000028](../UC-000028/uc_definition.md)） |
 | 会議記録の一覧、取得 | 利用者の選択 | B | いずれか | [CH-000004 専用操作画面](../CH-000004/channel_definition.md) | 人 | 画面 | REQ-000052/K005（[UC-000028](../UC-000028/uc_definition.md)） |
-| 会議記録の一覧、取得 | 利用者の選択 | B | いずれか | [CH-000006 システム連携](../CH-000006/channel_definition.md) | AIツール | MCP | REQ-000052/K005（[UC-000028](../UC-000028/uc_definition.md)） |
-| 会議記録の一覧、取得 | 利用者の選択 | B | いずれか | [CH-000006 システム連携](../CH-000006/channel_definition.md) | 外部アプリ | HTTP API | REQ-000052/K005（[UC-000028](../UC-000028/uc_definition.md)） |
+| 会議記録の一覧、取得 | 利用者の選択 | B | いずれか | [CH-000006/K002 システム連携](../CH-000006/channel_definition.md#ch-000006-k002) | AIツール | MCP | REQ-000052/K005（[UC-000028](../UC-000028/uc_definition.md)） |
+| 会議記録の一覧、取得 | 利用者の選択 | B | いずれか | [CH-000006/K001 システム連携](../CH-000006/channel_definition.md#ch-000006-k001) | 外部アプリ | HTTP API | REQ-000052/K005（[UC-000028](../UC-000028/uc_definition.md)） |
 
 会議の入口を替えても当時の約束と現在の報告・確認を区別する。宿題の更新まで広げない。
 

@@ -34,6 +34,15 @@
 
 ## 情報設計への反映
 
+### 承認範囲の場面別照合
+
+[2026-12-21 Qual-Labの判断](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)に基づく差分。内部照合は表示や権限付与を意味しない。
+
+| 場面 | 主体・操作 | 利用する情報と処置 | 内部照合 | 照合条件・反例 |
+|---|---|---|---|---|
+| [1](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-1)・UX-000116/K004 | 管理者・任意の承認者指定を記録・変更・解除する | [IA-020166](../../Definitions/IA-020166/ia_definition.md) 作成・更新 | [IA-020125](../../Definitions/IA-020125/ia_definition.md)・[IA-020127](../../Definitions/IA-020127/ia_definition.md)・[IA-020137](../../Definitions/IA-020137/ia_definition.md) | 指定なしも選べる。既存の判断履歴は上書きしない。 管理不能後の差し替え不可。通常の管理者変更も最後の一人を失わないか再判定。 |
+| [14](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-14)・UX-000116/K004 | 管理者・管理担当・許された範囲で登録先を再照合する | [IA-020129](../../Definitions/IA-020129/ia_definition.md) 参照・更新 | [IA-020047](../../Definitions/IA-020047/ia_definition.md)・[IA-020127](../../Definitions/IA-020127/ia_definition.md)・[IA-020130](../../Definitions/IA-020130/ia_definition.md) | 許可された登録に限定。 同名の別対象なら旧参照を保持。 |
+
 利用範囲の判断：一覧の閲覧・変更の都度、現在の権限と本人の明示確認が要る。[招待](../../Definitions/IA-020131/ia_definition.md#利用範囲)と[宛先](../../Definitions/IA-020132/ia_definition.md#利用範囲)を新規に記録し、管理者だけが未結び付けの招待を再発行して[旧招待の効力](../../Definitions/IA-020133/ia_definition.md#利用範囲)を失わせる。登録者の役割と操作時点の許可を区別する。参照する情報の例は[IA-020123 利用者](../../Definitions/IA-020123/ia_definition.md#利用範囲)。条件に応じて書き込むのは利用者の更新、共有環境の役割と共有先への登録の作成・更新、管理操作の確認の作成。判断基準の例は[IA-010003 決定権限](../../Definitions/IA-010003/ia_definition.md#利用範囲)。
 
 利用経路の照合：[CH-000004](../CH-000004/ia_analysis.md)

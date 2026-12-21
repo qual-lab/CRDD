@@ -67,6 +67,42 @@ test("利用チャネルの番号・組・必須方式・未決・分析を照�
     );
     assert.ok(inspectChannelLinks(altered).length > 0, from);
   }
+  // 同一経路の二方式。表示名だけが正しい別キーも拒否する。
+  const qualified = new Map(docs);
+  qualified.set(
+    file,
+    docs.get(file) +
+      '\n## 利用区分\n| <a id="ch-008100-k001"></a>K001 | 第一 | 提出 | 本人 | 外部 | 甲 |\n| <a id="ch-008100-k002"></a>K002 | 第二 | 受付 | 係員 | 内部 | 乙 |',
+  );
+  qualified.set(
+    index,
+    docs.get(index) +
+      "\n## 利用区分の索引\n| [CH-008100/K001](Definitions/CH-008100/channel_definition.md#ch-008100-k001) | 第一 |\n| [CH-008100/K002](Definitions/CH-008100/channel_definition.md#ch-008100-k002) | 第二 |",
+  );
+  const routes = (docs.get(uc) ?? "")
+    .split("\n")
+    .map((l) => {
+      const k = l.includes("甲") ? "001" : "002";
+      return l
+        .replace(ch + "]", ch + "/K" + k + "]")
+        .replace(".md)", ".md#ch-008100-k" + k + ")");
+    })
+    .join("\n");
+  qualified.set(uc, routes);
+  assert.deepEqual(inspectChannelLinks(qualified), []);
+  for (const [path, from, to] of [
+    [file, "K002", "K001"],
+    [index, "第一", "未登録"],
+    [uc, "/K001", "/K009"],
+    [uc, "#ch-008100-k001", "#ch-008100-k002"],
+    [uc, "甲", "乙"],
+  ] as const) {
+    const bad = new Map(qualified).set(
+      path,
+      (qualified.get(path) ?? "").replace(from, to),
+    );
+    assert.ok(inspectChannelLinks(bad).length, from);
+  }
   const adopted = new Map(
     [...docs].map(([p, s]) => [p, s.replace("候補", "採用")]),
   );
@@ -263,6 +299,28 @@ test("利用チャネルの番号・組・必須方式・未決・分析を照�
       (offers.get(target) ?? "").replace(from, to),
     );
     assert.ok(inspectChannelLinks(changed).length > 0, target + " " + from);
+  }
+  const pair = new Map(qualified);
+  const first =
+    "[CH-008100/K001](../CH-008100/channel_definition.md#ch-008100-k001)";
+  const next = first.replace("K001", "K002").replace("k001", "k002");
+  pair.set(uc, routes.replace("人 | 乙", "連携元 | 乙"));
+  const stage = (docs.get(journey) ?? "").replace(
+    "人 " + ref + " 甲・乙",
+    "人：" + first + "（甲）<br>連携元：" + next + "（乙）",
+  );
+  pair.set(journey, stage);
+  pair.set(
+    map,
+    (docs.get(map) ?? "").replace(ch, ch + "/K001・" + ch + "/K002"),
+  );
+  assert.deepEqual(inspectChannelLinks(pair), []);
+  for (const broken of [
+    stage.replace("（甲）", "（乙）").replace("（乙） |", "（甲） |"),
+    stage.replace("人：", "連携元："),
+    stage.replace("K002](", "K001]("),
+  ]) {
+    assert.ok(inspectChannelLinks(new Map(pair).set(journey, broken)).length);
   }
   const single = new Map(
     [...docs].map(([p, s]) => [

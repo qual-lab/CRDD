@@ -2,10 +2,11 @@
 
 承認者: Qual-Lab
 
-> [利用範囲を含む改訂版 6bc8a8375ca8](../99_Roadmap/Changes/CHG-000083/change.md#usage-review)：Qual-Labが採用し、UI・SPECへの通常移行を承認。情報マップはUIのみに渡す。
+> [改訂版の判断記録](../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)：Qual-Labが採用し、UIへ全範囲の移行を承認。今回のSPECへの移行範囲はSPEC検討時に判断する。
+> 旧版の履歴：[利用範囲を含む改訂版 6bc8a8375ca8](../99_Roadmap/Changes/CHG-000083/change.md#usage-review)：Qual-Labが採用し、UI・SPECへの通常移行を承認。情報マップはUIのみに渡す。
 工程規則: [23_IA.md](../23_IA.md)
 
-初回設定と回復はホスト側、日常管理は専用画面。経路の利用可否と[管理者の登録・資格](Definitions/LIF-020016/lif_definition.md)を混同しない。[応答断](Definitions/LIF-020006/lif_definition.md)も未実行とは限らない。
+初回設定と既存管理者本人の回復はホスト側、日常管理は専用画面。経路の利用可否と[管理者の登録・資格](Definitions/LIF-020016/lif_definition.md)を混同しない。[応答断](Definitions/LIF-020006/lif_definition.md)も未実行とは限らない。 別人への管理責任の再確立では、[指定の効力と管理の継続](Definitions/LIF-020018/lif_definition.md)を改めて確かめる。
 
 [情報モデル](02_Information_Model.md)のどの項目が、何によって変わるかを示す。
 同じ対象を追うときは矢印に沿って出来事を読み、記録から判定するときは表で条件を照合する。K番号は独立して変わる状態の軸を示す。
@@ -51,6 +52,8 @@
 - [LIF-020014：手元の変更と共有先への反映](Definitions/LIF-020014/lif_definition.md)
 - [LIF-020015：環境ごとの利用可否](Definitions/LIF-020015/lif_definition.md)
 - [LIF-020016：共有利用の開始と終了](Definitions/LIF-020016/lif_definition.md)
+- [LIF-020017：共有環境の稼働・利用可否と停止結果](Definitions/LIF-020017/lif_definition.md)
+- [LIF-020018：共有環境の管理継続と引き渡し](Definitions/LIF-020018/lif_definition.md)
 
 ---
 

@@ -1,5 +1,10 @@
 # CRDDの利用体験
 
+> [13件の改訂範囲と判断記録](../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)：2026-12-21、Qual-Labが対象の改訂を採用し、IAへの移行を承認。
+
+> [UX改訂版 8acc49e64957](../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)：Qual-Labが利用区分を含めて採用し、IAへの移行を承認。
+> UC-000074〜076とUX-000117/K015〜K018を含む。以下の過去の承認は各確認版の範囲に限る。
+
 > [経路を補った改訂版 6bc8a8375ca8](../99_Roadmap/Changes/CHG-000083/change.md#usage-review)：Qual-Labが採用し、IAへの通常移行を承認。
 
 > [利用経路の改定版 1f0b9ef5093e](../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
@@ -101,10 +106,10 @@
 | [UC-000046](Definitions/UC-000046/uc_definition.md) | 委任中の状態と判断要否を理解する | 採用 | [REQ-000045]<br>[REQ-000048] |
 | [UC-000047](Definitions/UC-000047/uc_definition.md) | AIの「完了」の報告をそのまま判断に使う | 採用 | [REQ-000022](Analysis/REQ-000022/ux_analysis.md) |
 | [UC-000048](Definitions/UC-000048/uc_definition.md) | 失敗後の再試行・回復を選ぶ | 採用 | [REQ-000045]<br>[REQ-000049] |
-| [UC-000049](Definitions/UC-000049/uc_definition.md) | 切断後も同じ依頼へ戻る | 採用 | [REQ-000049] |
+| [UC-000049](Definitions/UC-000049/uc_definition.md) | 切断後も同じ依頼へ戻る | 採用 | [REQ-000049]<br>[REQ-000045] |
 | [UC-000050](Definitions/UC-000050/uc_definition.md) | 許可されたリポジトリだけを共有Serverで利用する | 採用 | [REQ-000057] |
 | [UC-000051](Definitions/UC-000051/uc_definition.md) | 共有環境に最初の管理者を設定する | 採用 | [REQ-000057] |
-| [UC-000052](Definitions/UC-000052/uc_definition.md) | 共有環境の利用者や役割、登録先を管理する | 採用 | [REQ-000057] |
+| [UC-000052](Definitions/UC-000052/uc_definition.md) | 共有環境の利用者や役割、登録先を管理する | 採用 | [REQ-000057]<br>[REQ-000062] |
 | [UC-000053](Definitions/UC-000053/uc_definition.md) | 既存の管理者が共有環境の管理を再開する | 採用 | [REQ-000057] |
 | [UC-000054](Definitions/UC-000054/uc_definition.md) | 招待された本人が共有環境の利用を始める | 採用 | [REQ-000057] |
 | [UC-000055](Definitions/UC-000055/uc_definition.md) | 仕事に必要な標準ツールを迷わず選ぶ | 採用 | [REQ-000033](Analysis/REQ-000033/ux_analysis.md) |
@@ -126,11 +131,27 @@
 | [UC-000071](Definitions/UC-000071/uc_definition.md) | 外部の反応を結果と推測に分けて調べ直す | 採用 | [REQ-000037](Analysis/REQ-000037/ux_analysis.md) |
 | [UC-000072](Definitions/UC-000072/uc_definition.md) | 問題や提案を報告し、元の報告への回答を確かめる | 採用 | [REQ-000025] |
 | [UC-000073](Definitions/UC-000073/uc_definition.md) | 外からの報告を受け取り、対応と理由を返す | 採用 | [REQ-000025] |
+| [UC-000074](Definitions/UC-000074/uc_definition.md) | 設定済みの共有環境を起動し、利用開始を判断する | 採用 | [REQ-000059] |
+| [UC-000075](Definitions/UC-000075/uc_definition.md) | 共有環境で今使えるサービスと仕事を確かめる | 採用 | [REQ-000060] |
+| [UC-000076](Definitions/UC-000076/uc_definition.md) | 仕事への影響を判断し、共有環境を安全に停止する | 採用 | [REQ-000061] |
+| [UC-000077](Definitions/UC-000077/uc_definition.md) | 管理を継続できる人に引き継ぐ | 採用 | [REQ-000062] |
+| [UC-000078](Definitions/UC-000078/uc_definition.md) | 緊急失効の反映を確かめる | 採用 | [REQ-000062] |
+| [UC-000079](Definitions/UC-000079/uc_definition.md) | 管理不能後に別人への管理責任を再確立する | 採用 | [REQ-000062]<br>[REQ-000057] |
+| [UC-000080](Definitions/UC-000080/uc_definition.md) | 一人の利用を終え、残務を引き継ぐ | 採用 | [REQ-000063]<br>[REQ-000057] |
+| [UC-000081](Definitions/UC-000081/uc_definition.md) | 移行先で利用を再開できる範囲を決める | 採用 | [REQ-000064] |
+| [UC-000082](Definitions/UC-000082/uc_definition.md) | 共有環境を廃止し、残る責任の引き渡しを確かめる | 採用 | [REQ-000065] |
 
 [REQ-000016]: Analysis/REQ-000016/ux_analysis.md
 [REQ-000019]: Analysis/REQ-000019/ux_analysis.md
 [REQ-000025]: Analysis/REQ-000025/ux_analysis.md
 [REQ-000058]: Analysis/REQ-000058/ux_analysis.md
+[REQ-000059]: Analysis/REQ-000059/ux_analysis.md
+[REQ-000060]: Analysis/REQ-000060/ux_analysis.md
+[REQ-000061]: Analysis/REQ-000061/ux_analysis.md
+[REQ-000062]: Analysis/REQ-000062/ux_analysis.md
+[REQ-000063]: Analysis/REQ-000063/ux_analysis.md
+[REQ-000064]: Analysis/REQ-000064/ux_analysis.md
+[REQ-000065]: Analysis/REQ-000065/ux_analysis.md
 [REQ-000002]: Analysis/REQ-000002/ux_analysis.md
 [REQ-000006]: Analysis/REQ-000006/ux_analysis.md
 [REQ-000007]: Analysis/REQ-000007/ux_analysis.md
@@ -195,6 +216,17 @@
 
 ---
 
+## 利用区分の索引
+
+区分のある経路のみ掲載。提供区分（責任の分類）とは別で、経路単独は全区分指定ではない。
+
+| 経路・区分 | 利用区分 |
+|---|---|
+| [CH-000005/K001](Definitions/CH-000005/channel_definition.md#ch-000005-k001) | 単体ツール操作 |
+| [CH-000005/K002](Definitions/CH-000005/channel_definition.md#ch-000005-k002) | 導入・運用・保守操作 |
+| [CH-000006/K001](Definitions/CH-000006/channel_definition.md#ch-000006-k001) | HTTP API |
+| [CH-000006/K002](Definitions/CH-000006/channel_definition.md#ch-000006-k002) | MCP |
+
 ## CH台帳
 
 「UX提供案」は要求指定とは別にUXで選んだ提供条件。今回の承認範囲に含む。方式を指定していない操作に方式を追加しない。
@@ -216,21 +248,21 @@
 | CH-000007 | 製品フィードバック | 要望、改善提案、不具合、利用結果を受け付け、受領・追加確認・対応と理由を返す | 採用 | [定義](Definitions/CH-000007/channel_definition.md) |
 | CH-000008 | 製品情報の公開 | 製品情報、利用条件、変更内容を届け、掲載を確かめて訂正する | 採用 | [定義](Definitions/CH-000008/channel_definition.md) |
 
-IA移行承認: CH-000001 [1f0b9ef5093e・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)
+IA移行承認: CH-000001 [8acc49e64957・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)、[2026-12-21・対象操作の改訂](../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)
 
-IA移行承認: CH-000002 [1f0b9ef5093e・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)
+IA移行承認: CH-000002 [8acc49e64957・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)、[2026-12-21・対象操作の改訂](../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)
 
-IA移行承認: CH-000003 [1f0b9ef5093e・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)
+IA移行承認: CH-000003 [8acc49e64957・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)
 
-IA移行承認: CH-000004 [1f0b9ef5093e・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)
+IA移行承認: CH-000004 [8acc49e64957・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)、[2026-12-21・対象操作の改訂](../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)
 
-IA移行承認: CH-000005 [1f0b9ef5093e・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)
+IA移行承認: CH-000005 [8acc49e64957・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)、[2026-12-21・対象操作の改訂](../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)
 
-IA移行承認: CH-000006 [1f0b9ef5093e・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)
+IA移行承認: CH-000006 [8acc49e64957・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)、[2026-12-21・対象操作の改訂](../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)
 
-IA移行承認: CH-000007 [1f0b9ef5093e・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)
+IA移行承認: CH-000007 [8acc49e64957・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)
 
-IA移行承認: CH-000008 [1f0b9ef5093e・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)
+IA移行承認: CH-000008 [8acc49e64957・対象操作と除外範囲](../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)、[2026-12-21・対象操作の改訂](../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)
 
 ---
 

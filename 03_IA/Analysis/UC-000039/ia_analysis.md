@@ -38,6 +38,14 @@
 
 ## 情報設計への反映
 
+### 承認範囲の場面別照合
+
+[2026-12-21 Qual-Labの判断](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)に基づく既存条件の検証例。経路・提供義務・情報の利用を追加しない。
+
+| 場面 | 主体・操作 | 利用する情報と処置 | 内部照合 | 照合条件・反例 |
+|---|---|---|---|---|
+| [23](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-23)・UX-000112/K002 | 複数案件の管理者・終結・再開の根拠と時点を比較する | [IA-020032](../../Definitions/IA-020032/ia_definition.md)・[IA-020033](../../Definitions/IA-020033/ia_definition.md)・[IA-020035](../../Definitions/IA-020035/ia_definition.md)・[IA-020037](../../Definitions/IA-020037/ia_definition.md) 参照 | [IA-020130](../../Definitions/IA-020130/ia_definition.md) | 根拠の時点と開示境界。 資料や会話でも同じ基準で不明を扱う。 |
+
 利用範囲の判断：資料には[比較対象の案件](../../Definitions/IA-000123/ia_definition.md#利用範囲)ごとの時点・観測範囲・不足も残し、現在値と区別する。比較日と案件ごとの観測点を区別する。対話と画面での照会は資料への保存を兼ねない。参照する情報の例は[IA-000122 案件間の比較](../../Definitions/IA-000122/ia_definition.md#利用範囲)。条件に応じて書き込むのは案件間の比較の作成。判断基準の例は[IA-010049 アクセスの判定基準](../../Definitions/IA-010049/ia_definition.md#利用範囲)。
 
 利用経路の照合：[CH-000004](../CH-000004/ia_analysis.md)、[CH-000003](../CH-000003/ia_analysis.md)、[CH-000002](../CH-000002/ia_analysis.md)

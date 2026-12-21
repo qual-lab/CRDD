@@ -32,6 +32,14 @@
 
 ## 情報設計への反映
 
+### 承認範囲の場面別照合
+
+[2026-12-21 Qual-Labの判断](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)に基づく差分。内部照合は表示や権限付与を意味しない。
+
+| 場面 | 主体・操作 | 利用する情報と処置 | 内部照合 | 照合条件・反例 |
+|---|---|---|---|---|
+| [20](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-20)・UX-000122/K007 | 公開判断者・掲載担当者・取り下げの対象と反映結果を確認する | [IA-000142](../../Definitions/IA-000142/ia_definition.md) 参照・更新 | [IA-000143](../../Definitions/IA-000143/ia_definition.md) | 実際の反映と判断の時点を分ける。 結果不明なら同じ掲載先を再確認。 |
+
 利用範囲の判断：参照する情報の例は[IA-000138 発信内容](../../Definitions/IA-000138/ia_definition.md#利用範囲)。条件に応じて書き込むのは媒体ごとの公開の作成、媒体ごとの主張と掲載内容の対応の作成。判断基準の例は[IA-010230 公開と訂正](../../Definitions/IA-010230/ia_definition.md#利用範囲)。
 
 利用経路の照合：[CH-000008](../CH-000008/ia_analysis.md)

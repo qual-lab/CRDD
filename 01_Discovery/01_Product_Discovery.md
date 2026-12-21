@@ -1,6 +1,7 @@
 # Discovery
 
 承認者: Qual-Lab
+再探索13件の[採用・UX移行の承認（2026-12-21、Qual-Lab）](../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)
 工程規則: [21_Discovery.md](../21_Discovery.md)
 
 ```text
@@ -66,6 +67,11 @@
 | [EXP-000032](Analysis/EXP-000032/exploration.md) | プロジェクトの確認とGitの操作を、別々のツールを行き来せずに一か所でしたい | 完了 |
 | [EXP-000033](Analysis/EXP-000033/exploration.md) | 同じプロジェクトの中で、情報のクリアランスによって見せる範囲を分けたい | 完了 |
 | [EXP-000034](Analysis/EXP-000034/exploration.md) | 版や作業に期限がないと、間に合うかどうかを判断できない | 完了 |
+| [EXP-000035](Analysis/EXP-000035/exploration.md) | 共有の仕事場をいつ使えて、いつ安全に閉じられるか知りたい | 完了 |
+| [EXP-000036](Analysis/EXP-000036/exploration.md) | 管理者が交代しても、共有環境を管理できる人を失いたくない | 完了 |
+| [EXP-000037](Analysis/EXP-000037/exploration.md) | 利用を終えた人の資格と残った仕事を取り違えたくない | 完了 |
+| [EXP-000038](Analysis/EXP-000038/exploration.md) | 共有先を切り替えた後も同じ仕事を続けたい | 完了 |
+| [EXP-000039](Analysis/EXP-000039/exploration.md) | 共有をやめた後に誰も管理しない仕事を残したくない | 完了 |
 
 <a id="requirement-register"></a>
 
@@ -133,6 +139,13 @@
 | [REQ-000056](Definitions/REQ-000056/requirement.md) | 複数のリポジトリを、一つのプロジェクトとして扱える | 採用 | [EXP-000033](Analysis/EXP-000033/exploration.md) |
 | [REQ-000057](Definitions/REQ-000057/requirement.md) | 同じプロジェクトの中でも、人と権限に応じて見せる範囲を分けられる | 採用 | [EXP-000033](Analysis/EXP-000033/exploration.md) |
 | [REQ-000058](Definitions/REQ-000058/requirement.md) | 版や作業に期限を設定し、日程の危うさを判断できる | 採用 | [EXP-000034](Analysis/EXP-000034/exploration.md) |
+| [REQ-000059](Definitions/REQ-000059/requirement.md) | 設定済みの共有環境を起動し、利用を始めてよいか判断できる | 採用 | [EXP-000035](Analysis/EXP-000035/exploration.md) |
+| [REQ-000060](Definitions/REQ-000060/requirement.md) | 共有環境を変えずに、いま何が使えるかを自分の立場で確かめられる | 採用 | [EXP-000035](Analysis/EXP-000035/exploration.md) |
+| [REQ-000061](Definitions/REQ-000061/requirement.md) | 仕事への影響を見て共有環境を安全に停止し、残る処置を確認できる | 採用 | [EXP-000035](Analysis/EXP-000035/exploration.md) |
+| [REQ-000062](Definitions/REQ-000062/requirement.md) | 管理者の交代や緊急失効の後も、正当な管理を続けられる | 採用 | [EXP-000036](Analysis/EXP-000036/exploration.md) |
+| [REQ-000063](Definitions/REQ-000063/requirement.md) | 共有環境で一人の利用を終え、残った仕事を引き継げる | 採用 | [EXP-000037](Analysis/EXP-000037/exploration.md) |
+| [REQ-000064](Definitions/REQ-000064/requirement.md) | 共有環境の移行後に、引き継げた範囲と利用再開の可否を判断できる | 採用 | [EXP-000038](Analysis/EXP-000038/exploration.md) |
+| [REQ-000065](Definitions/REQ-000065/requirement.md) | 共有環境の利用を終了し、残る責任の引き渡しを確認できる | 採用 | [EXP-000039](Analysis/EXP-000039/exploration.md) |
 
 ---
 

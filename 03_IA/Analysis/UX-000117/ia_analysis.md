@@ -12,6 +12,10 @@
 | 初めて使うか、版や構成を見直す | K001 | 配布版と利用環境 |
 | 起動時や利用中に仕事が止まる、または停止の連絡を受ける | K007 | 停止した仕事・最後に確認した作用 |
 | 作業が終わるか、残ったものの確認を引き継ぐ | K012 | 生成元と保持の必要性 |
+| ホスト運用者が設定済みの共有環境を起動したい | K015 | 対象環境・運用資格・今回の起動 |
+| いま何が使えるかだけ知りたい。画面を取得できない場合を含む | K016 | 確認範囲・時点・本人の資格 |
+| 計画停止を判断する、または自分に関係する影響を知りたい | K017 | 集計時点・受付の変化・影響 |
+| 停止を依頼した後、結果や残った処置を確認し直したい | K018 | 停止依頼・観測・保全と再開条件 |
 
 | 段階 | 必要な情報 | 情報型 | 発生元・変化 | UC-ID |
 |---|---|---|---|---|
@@ -29,12 +33,19 @@
 | K012 | 所有と保持条件 | [IA-020106](../../Definitions/IA-020106/ia_definition.md)<br>[IA-020107](../../Definitions/IA-020107/ia_definition.md) | 担当が対象を選別 | UC-000061 |
 | K013 | 参照関係と清掃許可 | [IA-020107](../../Definitions/IA-020107/ia_definition.md)<br>[IA-020025](../../Definitions/IA-020025/ia_definition.md) | 運用者が削除可否を確認 | UC-000061<br>UC-000060 |
 | K014 | 処置後の残存 | [IA-020094](../../Definitions/IA-020094/ia_definition.md)<br>[IA-020107](../../Definitions/IA-020107/ia_definition.md) | 担当が観測結果を記録 | UC-000060 |
+| K015 | 対象環境・運用資格・今回の起動 | [IA-020160](../../Definitions/IA-020160/ia_definition.md)<br>[IA-020161](../../Definitions/IA-020161/ia_definition.md)<br>[IA-020025](../../Definitions/IA-020025/ia_definition.md)<br>[IA-020094](../../Definitions/IA-020094/ia_definition.md) | 運用者が起動結果を照合 | UC-000074 |
+| K016 | 確認範囲・時点・本人の資格 | [IA-020160](../../Definitions/IA-020160/ia_definition.md)<br>[IA-020161](../../Definitions/IA-020161/ia_definition.md)<br>[IA-020162](../../Definitions/IA-020162/ia_definition.md)<br>[IA-020025](../../Definitions/IA-020025/ia_definition.md)<br>[IA-020137](../../Definitions/IA-020137/ia_definition.md)<br>[IA-020113](../../Definitions/IA-020113/ia_definition.md) | 資格別に可否を照会 | UC-000075 |
+| K017 | 集計時点・受付の変化・影響 | [IA-020163](../../Definitions/IA-020163/ia_definition.md)<br>[IA-020164](../../Definitions/IA-020164/ia_definition.md)<br>[IA-020165](../../Definitions/IA-020165/ia_definition.md)<br>[IA-020025](../../Definitions/IA-020025/ia_definition.md)<br>[IA-020137](../../Definitions/IA-020137/ia_definition.md)<br>[IA-020083](../../Definitions/IA-020083/ia_definition.md)<br>[IA-020084](../../Definitions/IA-020084/ia_definition.md)<br>[IA-020087](../../Definitions/IA-020087/ia_definition.md)<br>[IA-020105](../../Definitions/IA-020105/ia_definition.md)<br>[IA-020108](../../Definitions/IA-020108/ia_definition.md) | 役割別に影響を再確認 | UC-000076 |
+| K018 | 停止依頼・観測・保全と再開条件 | [IA-020160](../../Definitions/IA-020160/ia_definition.md)<br>[IA-020163](../../Definitions/IA-020163/ia_definition.md)<br>[IA-020164](../../Definitions/IA-020164/ia_definition.md)<br>[IA-020165](../../Definitions/IA-020165/ia_definition.md)<br>[IA-020025](../../Definitions/IA-020025/ia_definition.md)<br>[IA-020094](../../Definitions/IA-020094/ia_definition.md)<br>[IA-020083](../../Definitions/IA-020083/ia_definition.md)<br>[IA-020084](../../Definitions/IA-020084/ia_definition.md)<br>[IA-020087](../../Definitions/IA-020087/ia_definition.md)<br>[IA-020105](../../Definitions/IA-020105/ia_definition.md)<br>[IA-020108](../../Definitions/IA-020108/ia_definition.md) | 運用者が同じ停止の実績を照会 | UC-000076 |
 
 ---
 
 ## 情報の引き継ぎと連続性
 
+K002・K006：代表ツールの試用結果から構成の有効化は判断しない。運用・回復に移るときは環境と有効版、処置権限を照合する。K007以降は停止した入口に依存しない。
+
 接点を替えるときの確認：K007 通常経路の停止中はホスト側の診断を使う。復旧確認後に同じ環境と仕事に戻し、観測不能なら清掃しない。
+K015〜K018：環境と観測時点を維持し、ホストには稼働と集計のみ、画面には本人または管理範囲だけ、代理には本人と呼び出し元の両方が許された範囲だけを渡す。初回接続前の案内は応答の証明にしない。
 
 構成の確認を引き継いでも、元の仕事の作用と再開条件を再評価する。回復に使う根拠は清掃担当にも識別できるようにする。
 
@@ -72,14 +83,37 @@
 | K014→K014 | 処置後の記録 | 観測可否 | 再削除 |
 | K014→UX-000114/K007 | 残った処置 | 受入条件 | 全件解決 |
 | K014→終了 | 不存在の証拠 | 確認した対象範囲 | 他の残存もなし |
+| K015→K016 | 起動操作と対象 | 今回の稼働・応答 | 二重起動 |
+| K016→K007 | 時点と症状 | 許された調査範囲 | 不通を停止と断定 |
+| K016→終了 | 本人別の確認結果 | 現在の資格 | 照会で実行を許可 |
+| K017→K018 | 判断の版 | 受付と保全の変化 | 古い判断で停止 |
+| K017→終了 | 延期の判断と不明な範囲 | 次の確認先 | 未集計をゼロ扱い |
+| K017→K017 | 判断の版と対象 | 受付や保全の変化 | 以前の判断で停止 |
+| K017→K016 | 元の仕事・確認範囲 | 利用可能な確認先 | 画面の取得失敗を停止と誤認 |
+| K018→K017 | 未依頼の確認と判断の版 | 受付増加・保全の変化 | 古い影響範囲で停止 |
+| K018→K018 | 停止操作の識別 | 実際の結果 | 重複依頼 |
+| K018→K009 | 元の仕事・試行と停止後の保全結果 | 再開の権限と条件 | 停止済みなら再開可能と誤認 |
+| K018→K015 | 停止確認 | 対象と再開条件 | 停止未確認で再起動 |
+| K018→K012 | 残存物と保全根拠 | 保持・回収の範囲 | 停止で全件回収 |
+| K018→UX-000116/K016 | 同じ廃止判断と停止実績、残務と保全状況 | 記録の引受範囲、旧入口の無効と確認結果 | 停止を廃止の完了とする。廃止のための停止を再起動する |
 
 ---
 
 ## 情報設計への反映
 
+### 再探索で照合した場面
+
+根拠：[2026-12-21 Qual-Labの判断](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)。行22〜27は既存条件の反証だけで、新しい提供義務・利用範囲ではない。
+
+| 場面 | 主体・操作 | 利用する情報と処置 | 内部照合 | 照合条件・反例 |
+|---|---|---|---|---|
+| [22](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-22)・UX-000117/K003 | 更新担当者・旧版を候補として評価する | [IA-020145](../../Definitions/IA-020145/ia_definition.md)・[IA-020146](../../Definitions/IA-020146/ia_definition.md) 参照 | [IA-020147](../../Definitions/IA-020147/ia_definition.md) | 復旧未確認を正常更新後の状態にしない。 失敗時のK005を使って無条件に戻さない。 |
+| [24](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-24)・UX-000117/K003 | 管理者・管理担当・共用環境を再利用できるか確認する | [IA-020111](../../Definitions/IA-020111/ia_definition.md)・[IA-020113](../../Definitions/IA-020113/ia_definition.md) 参照 | [IA-020137](../../Definitions/IA-020137/ia_definition.md) | 共有時に必要な資格に限る。 適合不明なら利用を保留。 |
+| [25](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-25)・UX-000117/K013 | 復旧担当者・仕事固有の残存物を見分ける | [IA-020105](../../Definitions/IA-020105/ia_definition.md)・[IA-020108](../../Definitions/IA-020108/ia_definition.md) 参照 | [IA-020111](../../Definitions/IA-020111/ia_definition.md) | 不明な所有物を破棄しない。 共用設備や不明な資源は残す。 |
+
 利用範囲の判断：K001の基盤の導入担当者（CH-000002）は[IA-020111 実行環境](../../Definitions/IA-020111/ia_definition.md#利用範囲)を参照、K013の実行環境の管理者（CH-000005）は[IA-020105 作業で生じた残存物](../../Definitions/IA-020105/ia_definition.md#利用範囲)を参照・削除する。段階のすべての情報を各経路の操作対象にはしない。
 
-利用経路の照合：[CH-000002](../CH-000002/ia_analysis.md)、[CH-000005](../CH-000005/ia_analysis.md)、[CH-000004](../CH-000004/ia_analysis.md)
+利用経路の照合：[CH-000002](../CH-000002/ia_analysis.md)、[CH-000005](../CH-000005/ia_analysis.md)、[CH-000004](../CH-000004/ia_analysis.md)、[CH-000006](../CH-000006/ia_analysis.md)
 
 | 分析対象 | 反映先 | 処置 | 理由・検証意図 |
 |---|---|---|---|
@@ -109,6 +143,12 @@
 | UX-000117 | [REL-020023](../../Definitions/REL-020023/rel_definition.md) | 利用 | 切替に失敗した環境を元に戻す。どの機能を試せば復旧を確かめられるか分かる。 |
 | UX-000117 | [REL-020025](../../Definitions/REL-020025/rel_definition.md) | 利用 | 清掃後も残る資源を特定する。元の仕事で使うものを残し、清掃対象を絞れる。 |
 | UX-000117 | [REL-020024](../../Definitions/REL-020024/rel_definition.md) | 利用 | 環境の不調時に使える代替手段を探す。同じ仕事を続けられる代替を選べる。 |
+| K015 | [IA-020160](../../Definitions/IA-020160/ia_definition.md)<br>[IA-020161](../../Definitions/IA-020161/ia_definition.md)<br>[IA-020025](../../Definitions/IA-020025/ia_definition.md)<br>[IA-020094](../../Definitions/IA-020094/ia_definition.md) | 利用 | 対象環境・運用資格・今回の起動を区別する |
+| K016 | [IA-020160](../../Definitions/IA-020160/ia_definition.md)<br>[IA-020161](../../Definitions/IA-020161/ia_definition.md)<br>[IA-020162](../../Definitions/IA-020162/ia_definition.md)<br>[IA-020025](../../Definitions/IA-020025/ia_definition.md)<br>[IA-020137](../../Definitions/IA-020137/ia_definition.md)<br>[IA-020113](../../Definitions/IA-020113/ia_definition.md) | 利用 | 確認範囲・時点・本人の資格を区別する |
+| K017 | [IA-020163](../../Definitions/IA-020163/ia_definition.md)<br>[IA-020164](../../Definitions/IA-020164/ia_definition.md)<br>[IA-020165](../../Definitions/IA-020165/ia_definition.md)<br>[IA-020025](../../Definitions/IA-020025/ia_definition.md)<br>[IA-020137](../../Definitions/IA-020137/ia_definition.md)<br>[IA-020083](../../Definitions/IA-020083/ia_definition.md)<br>[IA-020084](../../Definitions/IA-020084/ia_definition.md)<br>[IA-020087](../../Definitions/IA-020087/ia_definition.md)<br>[IA-020105](../../Definitions/IA-020105/ia_definition.md)<br>[IA-020108](../../Definitions/IA-020108/ia_definition.md) | 利用 | 集計時点・受付の変化・影響を区別する |
+| K018 | [IA-020160](../../Definitions/IA-020160/ia_definition.md)<br>[IA-020163](../../Definitions/IA-020163/ia_definition.md)<br>[IA-020164](../../Definitions/IA-020164/ia_definition.md)<br>[IA-020165](../../Definitions/IA-020165/ia_definition.md)<br>[IA-020025](../../Definitions/IA-020025/ia_definition.md)<br>[IA-020094](../../Definitions/IA-020094/ia_definition.md)<br>[IA-020083](../../Definitions/IA-020083/ia_definition.md)<br>[IA-020084](../../Definitions/IA-020084/ia_definition.md)<br>[IA-020087](../../Definitions/IA-020087/ia_definition.md)<br>[IA-020105](../../Definitions/IA-020105/ia_definition.md)<br>[IA-020108](../../Definitions/IA-020108/ia_definition.md) | 利用 | 停止依頼・観測・保全と再開条件を区別する |
+| 停止依頼の受付 | [LIF-020010/K001](../../Definitions/LIF-020010/lif_definition.md#lif-020010-k001) | 利用 | 受付は処理の完了ではない。全台稼働中でも処理中なら失敗とは判定せず、応答断なら同じ依頼を照会する |
+| 共有環境 | [LIF-020017/K001](../../Definitions/LIF-020017/lif_definition.md#lif-020017-k001)<br>[LIF-020017/K002](../../Definitions/LIF-020017/lif_definition.md#lif-020017-k002)<br>[LIF-020017/K003](../../Definitions/LIF-020017/lif_definition.md#lif-020017-k003)<br>[LIF-020017/K004](../../Definitions/LIF-020017/lif_definition.md#lif-020017-k004)<br>[REL-020034](../../Definitions/REL-020034/rel_definition.md)<br>[REL-020035](../../Definitions/REL-020035/rel_definition.md) | 新設 | 稼働と利用可否、停止と保全を照合する |
 
 照合する情報マップ：[MAP-000004](../../Definitions/MAP-000004/map_definition.md)　利用可能な構成から、再開できる仕事と清掃してよい範囲を区別できるか。
 

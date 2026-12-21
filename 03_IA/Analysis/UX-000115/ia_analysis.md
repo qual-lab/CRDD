@@ -11,6 +11,7 @@
 |---|---|---|
 | 共有環境の情報や作業が必要になる | K001 | 共有先と本人確認の方法 |
 | 依頼の処置を確認したい、または応答が途切れる | K007 | 元の依頼の手掛かりと今の本人 |
+| 外部ツールで受け付けた依頼を同じ経路で確かめ直す | K008 | 受付の根拠・元の依頼と対象・現在の照会権限 |
 
 | 段階 | 必要な情報 | 情報型 | 発生元・変化 | UC-ID |
 |---|---|---|---|---|
@@ -21,7 +22,7 @@
 | K005 | 受付・継続許可と実作用 | [IA-020083](../../Definitions/IA-020083/ia_definition.md)<br>[IA-020094](../../Definitions/IA-020094/ia_definition.md)<br>[IA-020130](../../Definitions/IA-020130/ia_definition.md)<br>[IA-020090](../../Definitions/IA-020090/ia_definition.md) | 実行役が失効時に取消を要求し結果の公開を停止 | UC-000050<br>UC-000044 |
 | K006 | 応答と受領範囲 | [IA-020097](../../Definitions/IA-020097/ia_definition.md) | 利用者が到着を確認 | UC-000044 |
 | K007 | 照会時の本人と許可 | [IA-020081](../../Definitions/IA-020081/ia_definition.md)<br>[IA-020130](../../Definitions/IA-020130/ia_definition.md) | 本人が再接続 | UC-000049<br>UC-000050 |
-| K008 | 受付を特定する根拠 | [IA-020081](../../Definitions/IA-020081/ia_definition.md)<br>[IA-020083](../../Definitions/IA-020083/ia_definition.md) | 照会で判明範囲を更新 | UC-000049<br>UC-000050 |
+| K008 | 受付を特定する根拠と、同じ依頼の確認済みの結果 | [IA-020081](../../Definitions/IA-020081/ia_definition.md)<br>[IA-020083](../../Definitions/IA-020083/ia_definition.md)<br>[IA-020080](../../Definitions/IA-020080/ia_definition.md)<br>[IA-020095](../../Definitions/IA-020095/ia_definition.md) | 外部ツールも実際に受付を引き受けた経路だけで、同じ依頼元・対象・現在権限を照合して確認範囲を更新する | UC-000049<br>UC-000050 |
 | K009 | 結果と残る処置 | [IA-020095](../../Definitions/IA-020095/ia_definition.md)<br>[IA-020096](../../Definitions/IA-020096/ia_definition.md)<br>[IA-020097](../../Definitions/IA-020097/ia_definition.md) | 利用者が確度を判別 | UC-000048<br>UC-000049 |
 | K010 | 戻った情報と根拠 | [IA-020030](../../Definitions/IA-020030/ia_definition.md)<br>[IA-020097](../../Definitions/IA-020097/ia_definition.md) | 委任元が版を照合 | UC-000044 |
 | K011 | 作業と試行の進行 | [IA-020086](../../Definitions/IA-020086/ia_definition.md)<br>[IA-020089](../../Definitions/IA-020089/ia_definition.md) | 担当が観測点を更新 | UC-000046 |
@@ -32,6 +33,8 @@
 ---
 
 ## 情報の引き継ぎと連続性
+
+K001〜K003・K007〜K008：共有ツールへの再接続時は本人・権限、共有先、元の依頼を再確認する。
 
 接点を替えるときの確認：K007 切断前の依頼を特定し、復帰先で本人と現在の資格を再確認する。接続成功だけでは再実行しない。
 
@@ -77,6 +80,15 @@
 
 ## 情報設計への反映
 
+### 再探索で照合した場面
+
+根拠：[2026-12-21 Qual-Labの判断](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)。行22〜27は既存条件の反証だけで、新しい提供義務・利用範囲ではない。
+
+| 場面 | 主体・操作 | 利用する情報と処置 | 内部照合 | 照合条件・反例 |
+|---|---|---|---|---|
+| [13](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-13)・UX-000115/K002 | AIツール・再接続先の許可範囲を確認する | [IA-020047](../../Definitions/IA-020047/ia_definition.md) 参照 | [IA-020025](../../Definitions/IA-020025/ia_definition.md)・[IA-020129](../../Definitions/IA-020129/ia_definition.md)・[IA-020130](../../Definitions/IA-020130/ia_definition.md) | 許可されない対象の識別情報を返さない。 対象を確認できなければ内容や存在を返さない。画面でも同じ境界。 |
+| [19](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-19)・UX-000115/K008 | 外部ツール・切断した依頼の受付と結果を再照会する | [IA-020080](../../Definitions/IA-020080/ia_definition.md)・[IA-020083](../../Definitions/IA-020083/ia_definition.md)・[IA-020095](../../Definitions/IA-020095/ia_definition.md) 参照 | [IA-020025](../../Definitions/IA-020025/ia_definition.md)・[IA-020094](../../Definitions/IA-020094/ia_definition.md)・[IA-020130](../../Definitions/IA-020130/ia_definition.md) | 受付を照合できる場合だけ。再実行権限を含まない。 応答がなくても同じ依頼に戻る。取消・再作成しない。 |
+
 利用範囲の判断：K008で本人と権限を照合して受付を調べ、K009で再試行・回復を判断する。K004の人（CH-000003）は[IA-020082 依頼の内容](../../Definitions/IA-020082/ia_definition.md#利用範囲)を参照、K008のAIツール（CH-000006）は[IA-020080 作業の依頼（Request）](../../Definitions/IA-020080/ia_definition.md#利用範囲)を参照する。段階のすべての情報を各経路の操作対象にはしない。
 
 利用経路の照合：[CH-000004](../CH-000004/ia_analysis.md)、[CH-000006](../CH-000006/ia_analysis.md)、[CH-000003](../CH-000003/ia_analysis.md)
@@ -97,6 +109,7 @@
 | K007 | [IA-020130](../../Definitions/IA-020130/ia_definition.md) | 拡張 | 再接続後の権限で照会範囲を絞る |
 | K008 | [IA-020081](../../Definitions/IA-020081/ia_definition.md) | 新設 | 受付が不明なまま再依頼しない |
 | K008 | [IA-020083](../../Definitions/IA-020083/ia_definition.md) | 利用 | 受付が不明なまま再依頼しない |
+| K008 | [IA-020080](../../Definitions/IA-020080/ia_definition.md)<br>[IA-020095](../../Definitions/IA-020095/ia_definition.md) | 利用 | 外部ツールからの照会後も同じ依頼と結果を結ぶ。元の受付や許可を確かめられなければ詳細を明かさず、取消や再発行もしない。 |
 | K009 | [IA-020095](../../Definitions/IA-020095/ia_definition.md) | 拡張 | 残った処置を結果ごとに追う |
 | K009 | [IA-020096](../../Definitions/IA-020096/ia_definition.md) | 新設 | 残った処置を結果ごとに追う |
 | K009 | [IA-020097](../../Definitions/IA-020097/ia_definition.md) | 拡張 | 残った処置を結果ごとに追う |

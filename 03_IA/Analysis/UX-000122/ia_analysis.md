@@ -71,6 +71,15 @@
 
 ## 情報設計への反映
 
+### 再探索で照合した場面
+
+根拠：[2026-12-21 Qual-Labの判断](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)。行22〜27は既存条件の反証だけで、新しい提供義務・利用範囲ではない。
+
+| 場面 | 主体・操作 | 利用する情報と処置 | 内部照合 | 照合条件・反例 |
+|---|---|---|---|---|
+| [20](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-20)・UX-000122/K007 | 公開判断者・掲載担当者・取り下げの対象と反映結果を確認する | [IA-000142](../../Definitions/IA-000142/ia_definition.md) 参照・更新 | [IA-000143](../../Definitions/IA-000143/ia_definition.md) | 実際の反映と判断の時点を分ける。 結果不明なら同じ掲載先を再確認。 |
+| [21](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-21)・UX-000122/K008 | 反応を調べる人・撤回前の反応を当時の掲載版で確かめる | [IA-020152](../../Definitions/IA-020152/ia_definition.md)・[IA-000142](../../Definitions/IA-000142/ia_definition.md) 参照 | [IA-000143](../../Definitions/IA-000143/ia_definition.md) | 掲載内容と当時の主張だけ。 不明な反応は帰属保留。 |
+
 利用範囲の判断：K002の見本を選ぶ人（CH-000002）は[IA-000082 見本の比較](../../Definitions/IA-000082/ia_definition.md#利用範囲)を参照、K010の反応の分析担当者（CH-000008）は[IA-000142 媒体ごとの公開](../../Definitions/IA-000142/ia_definition.md#利用範囲)を参照する。段階のすべての情報を各経路の操作対象にはしない。
 
 利用経路の照合：[CH-000002](../CH-000002/ia_analysis.md)、[CH-000008](../CH-000008/ia_analysis.md)
