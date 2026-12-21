@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000052`
 - 状態: 採用
+- 元の要求分析: [REQ-000057](../../Analysis/REQ-000057/ux_analysis.md)、[REQ-000062](../../Analysis/REQ-000062/ux_analysis.md)
 
 > [13件の改訂範囲と判断記録](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)：2026-12-21、Qual-Labが対象の改訂を採用し、IAへの移行を承認。
 
@@ -82,11 +83,6 @@
 | Quality Analysis / UX（伴走） | REQ-000057のK001・K002・K007・K008・K009・K010・K015・K016・K017・K018・K019について、上記の反例と実際の結果を照合する |
 | UI（後続Contract Relation） | 利用者や登録先を選び、変更前の役割と影響を確認する。サービスは対象と実際の反映範囲を返す。 |
 | SPEC（後続Contract Relation） | 閲覧と変更を分ける。管理の役割があってもリポジトリ内容への権限は増えない。 |
-
-### 関係
-
-- 元の要求分析: [REQ-000057](../../Analysis/REQ-000057/ux_analysis.md)、[REQ-000062](../../Analysis/REQ-000062/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

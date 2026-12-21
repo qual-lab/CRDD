@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000050`
 - 状態: 採用
+- 元の要求分析: [REQ-000057](../../Analysis/REQ-000057/ux_analysis.md)
 
 > [UX改訂版 8acc49e64957](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)：Qual-Labが利用区分を含めて採用し、IAへの移行を承認。
 
@@ -100,11 +101,6 @@
 | Quality Analysis / UX（伴走） | 読み取りだけ許される場合、確認できない場合、非開示対象の存在・名前・件数が漏れる場合を反証する |
 | UI（後続Contract Relation） | 内容アクセスと管理能力、拒否・確認不能・部分利用を見分けられ、非開示の範囲を漏らさない |
 | SPEC（後続Contract Relation） | 登録・運用者許可とは別に、本人の現在の読み書きの権限を確かめる |
-
-### 関係
-
-- 元の要求分析: [REQ-000057](../../Analysis/REQ-000057/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

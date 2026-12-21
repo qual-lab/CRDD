@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000008`
 - 状態: 採用
+- 元の要求分析: [REQ-000007](../../Analysis/REQ-000007/ux_analysis.md)、[REQ-000038](../../Analysis/REQ-000038/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -67,11 +68,6 @@
 | Quality Analysis / UX（伴走） | 配置変更に伴って当時と現在などの判断上の差が消えないこと |
 | UI（後続Contract Relation） | 情報の意味が保たれるかを比較できること。部品・配置・色は具体化するときに決める |
 | SPEC（後続Contract Relation） | 表示や保存の都合で意味を変えず、確認不能なら元の判断へ戻す条件 |
-
-### 関係
-
-- 元の要求分析: [REQ-000007](../../Analysis/REQ-000007/ux_analysis.md)、[REQ-000038](../../Analysis/REQ-000038/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

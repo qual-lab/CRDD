@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000049`
 - 状態: 採用
+- 元の要求分析: [REQ-000049](../../Analysis/REQ-000049/ux_analysis.md)、[REQ-000045](../../Analysis/REQ-000045/ux_analysis.md)
 
 > [13件の改訂範囲と判断記録](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)：2026-12-21、Qual-Labが対象の改訂を採用し、IAへの移行を承認。
 
@@ -80,11 +81,6 @@
 | Quality Analysis / UX（伴走） | 切断後の二重実行、古い権限、別依頼へ結び付くことを反証 |
 | UI（後続Contract Relation） | 識別が既知の場合と不明な受付、再照会と再実行を区別できること |
 | SPEC（後続Contract Relation） | 応答喪失から未実行を推定せず、許された範囲で元の依頼と結果へ戻すこと |
-
-### 関係
-
-- 元の要求分析: [REQ-000049](../../Analysis/REQ-000049/ux_analysis.md)、[REQ-000045](../../Analysis/REQ-000045/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

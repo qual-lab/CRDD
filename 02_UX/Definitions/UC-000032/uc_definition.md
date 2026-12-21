@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000032`
 - 状態: 採用
+- 元の要求分析: [REQ-000058](../../Analysis/REQ-000058/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -67,11 +68,6 @@
 | Quality Analysis / UX（伴走） | 版の期日だけを変更する。作業個別の期日と元の日付を保ち、未決と期限なしを分ける。 |
 | UI（後続Contract Relation） | 利用者が版と作業ごとの期日、未決・期限なしの違いと変更履歴を見分ける手掛かり |
 | SPEC（後続Contract Relation） | 「作業個別の期日と元の日付を保ち、未決と期限なしを分ける」を確かめられる結果と、未確認時の扱い |
-
-### 関係
-
-- 元の要求分析: [REQ-000058](../../Analysis/REQ-000058/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

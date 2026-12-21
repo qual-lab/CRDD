@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000048`
 - 状態: 採用
+- 元の要求分析: [REQ-000045](../../Analysis/REQ-000045/ux_analysis.md)、[REQ-000049](../../Analysis/REQ-000049/ux_analysis.md)
 
 > [UX改訂版 8acc49e64957](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)：Qual-Labが利用区分を含めて採用し、IAへの移行を承認。
 
@@ -68,11 +69,6 @@
 | Quality Analysis / UX（伴走） | 再発行による作用や結果の重複を反証 |
 | UI（後続Contract Relation） | 既知結果・不明・残存と次の選択を区別できること |
 | SPEC（後続Contract Relation） | 時間切れ、変更の成立、帰還の失敗、取消の確定を区別すること |
-
-### 関係
-
-- 元の要求分析: [REQ-000045](../../Analysis/REQ-000045/ux_analysis.md)、[REQ-000049](../../Analysis/REQ-000049/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

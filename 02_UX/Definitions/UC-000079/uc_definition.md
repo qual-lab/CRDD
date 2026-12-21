@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000079`
 - 状態: 採用
+- 元の要求分析: [REQ-000062](../../Analysis/REQ-000062/ux_analysis.md)、[REQ-000057](../../Analysis/REQ-000057/ux_analysis.md)
 
 > [13件の改訂範囲と判断記録](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)：2026-12-21、Qual-Labが対象の改訂を採用し、IAへの移行を承認。
 
@@ -68,11 +69,6 @@
 | Quality Analysis / UX（伴走） | 承認後に一人が退職する、元の管理者が復帰する、招待後に応答が切れる例で、再判断と結果照会を選び分けられるか。 |
 | UI（後続Contract Relation） | 未確認・失敗、承認・実施、引受け・前任の失効を区別 |
 | SPEC（後続Contract Relation） | 対象一人に限り双方の時点で再判定し、前提が変われば付与しない |
-
-### 関係
-
-- 元の要求分析: [REQ-000062](../../Analysis/REQ-000062/ux_analysis.md)、[REQ-000057](../../Analysis/REQ-000057/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

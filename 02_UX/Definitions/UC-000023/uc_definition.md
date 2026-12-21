@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000023`
 - 状態: 採用
+- 元の要求分析: [REQ-000011](../../Analysis/REQ-000011/ux_analysis.md)、[REQ-000021](../../Analysis/REQ-000021/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -77,11 +78,6 @@
 | --- | --- |
 | [REQ-000011](../../Analysis/REQ-000011/ux_analysis.md) | 一件の起点・判断・影響・確認・残った問題 |
 | [REQ-000021](../../Analysis/REQ-000021/ux_analysis.md) | 版の状態・含めた変更・対象版の根拠・現在の評価 |
-
-### 関係
-
-- 元の要求分析: [REQ-000011](../../Analysis/REQ-000011/ux_analysis.md)、[REQ-000021](../../Analysis/REQ-000021/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

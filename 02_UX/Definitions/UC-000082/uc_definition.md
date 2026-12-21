@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000082`
 - 状態: 採用
+- 元の要求分析: [REQ-000065](../../Analysis/REQ-000065/ux_analysis.md)
 
 > [13件の改訂範囲と判断記録](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)：2026-12-21、Qual-Labが対象の改訂を採用し、IAへの移行を承認。
 
@@ -64,11 +65,6 @@
 | Quality Analysis / UX（伴走） | 停止後に招待が有効、履歴の引受先なし、保全不明のいずれでも、閉鎖した画面なしに未完と次の確認先を判別できるか。 |
 | UI（後続Contract Relation） | 閉鎖前に渡す情報と閉鎖後の照会先 |
 | SPEC（後続Contract Relation） | 対象の終了判断に停止後の実績を結び、未確認なら廃止完了を返さない |
-
-### 関係
-
-- 元の要求分析: [REQ-000065](../../Analysis/REQ-000065/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

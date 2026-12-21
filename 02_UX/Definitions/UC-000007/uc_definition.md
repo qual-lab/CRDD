@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000007`
 - 状態: 採用
+- 元の要求分析: [REQ-000006](../../Analysis/REQ-000006/ux_analysis.md)、[REQ-000038](../../Analysis/REQ-000038/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -70,11 +71,6 @@ UXでは画面・部品・具体的な操作を先に決めず、採った体験
 | Quality Analysis / UX（伴走） | 人の判断権が便利さの陰に隠れず、各案を体験の目標に照らして比較できること |
 | UI（後続Contract Relation） | 利用前後の成果、負担を負う人、失敗後にどこへ戻るかを案ごとに見分けること |
 | SPEC（後続Contract Relation） | 案の採否と判断の分担が元の仕事に戻り、確認できない回復を成功にしない条件 |
-
-### 関係
-
-- 元の要求分析: [REQ-000006](../../Analysis/REQ-000006/ux_analysis.md)、[REQ-000038](../../Analysis/REQ-000038/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

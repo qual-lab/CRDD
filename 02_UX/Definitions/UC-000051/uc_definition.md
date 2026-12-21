@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000051`
 - 状態: 採用
+- 元の要求分析: [REQ-000057](../../Analysis/REQ-000057/ux_analysis.md)
 
 > [UX改訂版 8acc49e64957](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)：Qual-Labが利用区分を含めて採用し、IAへの移行を承認。
 
@@ -84,11 +85,6 @@
 | Quality Analysis / UX（伴走） | 初回設定が途中で止まる。未設定と確認できる場合だけ権限者が明示的に開始し、不明時は元の処置を調べる。 |
 | UI（後続Contract Relation） | 利用者が共有環境、未設定の根拠、初回設定を行った人と結果を見分ける手掛かり |
 | SPEC（後続Contract Relation） | 「未設定と確認できる場合だけ権限者が明示的に開始し、不明時は元の処置を調べる」を確かめられる結果と、未確認時の扱い |
-
-### 関係
-
-- 元の要求分析: [REQ-000057](../../Analysis/REQ-000057/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ### 一度の提示と最初の接続で完了する体験
 

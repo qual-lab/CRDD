@@ -5,7 +5,7 @@
 成果物種別: CH別IA分析
 
 - 分析対象: [CH-000006](../../../02_UX/Definitions/CH-000006/channel_definition.md)
-- 入力版・承認範囲・除外: [8acc49e64957・UX承認範囲](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)と[今回の改訂範囲・移行判断](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)。要求指定とUXで選んだ経路を含む。見送り・検討中の経路は除く。[利用段階の逆引き](../../../02_UX/03_Journey_Map.md#利用チャネルの全体像)
+- 入力版・承認範囲・除外: [8acc49e64957・UX承認範囲](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)と[改訂範囲・移行判断（2026-12-21 Qual-Lab）](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)。要求指定とUXで選んだ経路を含む。見送り・検討中の経路は除く。[利用段階の逆引き](../../../02_UX/03_Journey_Map.md#利用チャネルの全体像)
 
 > 差し戻し後の経路と役割を含む。表の「UXで採用」は製品の提供方針であり、要求による方式指定とは区別する。
 
@@ -49,26 +49,21 @@
 
 ## 情報設計への反映
 
-### 再探索で照合した場面
-
-根拠：[2026-12-21 Qual-Labの判断](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)。行22〜27は既存条件の反証だけで、新しい提供義務・利用範囲ではない。
-
-| 場面 | 主体・操作 | 利用する情報と処置 | 内部照合 | 照合条件・反例 |
-|---|---|---|---|---|
-| [13](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-13)・UX-000115/K002 | AIツール・再接続先の許可範囲を確認する | [IA-020047](../../Definitions/IA-020047/ia_definition.md) 参照 | [IA-020025](../../Definitions/IA-020025/ia_definition.md)・[IA-020129](../../Definitions/IA-020129/ia_definition.md)・[IA-020130](../../Definitions/IA-020130/ia_definition.md) | 許可されない対象の識別情報を返さない。 対象を確認できなければ内容や存在を返さない。画面でも同じ境界。 |
-| [19](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-19)・UX-000115/K008 | 外部ツール・切断した依頼の受付と結果を再照会する | [IA-020080](../../Definitions/IA-020080/ia_definition.md)・[IA-020083](../../Definitions/IA-020083/ia_definition.md)・[IA-020095](../../Definitions/IA-020095/ia_definition.md) 参照 | [IA-020025](../../Definitions/IA-020025/ia_definition.md)・[IA-020094](../../Definitions/IA-020094/ia_definition.md)・[IA-020130](../../Definitions/IA-020130/ia_definition.md) | 受付を照合できる場合だけ。再実行権限を含まない。 応答がなくても同じ依頼に戻る。取消・再作成しない。 |
-
 [IA-000036/K016](../../Definitions/IA-000036/ia_definition.md#ia-000036-k016)で区分の意味を識別し、[IA-000037/K018](../../Definitions/IA-000037/ia_definition.md#ia-000037-k018)で操作に必要な区分を参照する。UC-000062 は経路のみ指定し、区分は空とする。
 
 利用範囲の判断：操作主体と方式を対で絞る。会議の方式指定を実行記録に転用しない。直接扱う例は[IA-000119 プロジェクトの現在地](../../Definitions/IA-000119/ia_definition.md#利用範囲)。
 
 確認に使う項目：[IA-020062/K010](../../Definitions/IA-020062/ia_definition.md#ia-020062-k010) 対象の変更結果、[IA-020104/K003](../../Definitions/IA-020104/ia_definition.md#ia-020104-k003) 実行記録の保存状態、[IA-020083/K003](../../Definitions/IA-020083/ia_definition.md#ia-020083-k003) 依頼の受付状態。
 
+「—」は、この場面で状態・関連性・情報マップについて別の判断を加えないことを示す。
+
 | 不足・矛盾・判断 | IA-ID／項目 | LIF-ID・REL-ID・MAP-ID | 反映内容または変更不要の根拠 |
 |---|---|---|---|
 | 会議の提供範囲と利用者の選択 | [IA-000037](../../Definitions/IA-000037/ia_definition.md)、[IA-000039](../../Definitions/IA-000039/ia_definition.md)、[IA-000040](../../Definitions/IA-000040/ia_definition.md)、[IA-000054](../../Definitions/IA-000054/ia_definition.md) | [LIF-020006/K001](../../Definitions/LIF-020006/lif_definition.md#lif-020006-k001)、[REL-020008](../../Definitions/REL-020008/rel_definition.md) | 会議記録と論点の各々で登録・編集・削除・一覧・取得を画面・MCP・HTTP APIのすべてに提供する（2×5×3＝30）。利用時は一つを選べる。削除前に残す仕事を確認する。応答断なら同じ依頼・対象・版・反映先を照合し、不明な間は再処置しない。 |
 | 呼出元と本人 | [IA-000036](../../Definitions/IA-000036/ia_definition.md) K003、[IA-000037](../../Definitions/IA-000037/ia_definition.md) K009〜K017 | [LIF-020013/K001](../../Definitions/LIF-020013/lif_definition.md#lif-020013-k001)、[REL-020026](../../Definitions/REL-020026/rel_definition.md)、[MAP-000004](../../Definitions/MAP-000004/map_definition.md) | 実行記録は別の環境・アプリから読み書きできることが必要。方式の指定はない。UX-000118/K001・K002の連携操作と、K003での保存結果の確認を分ける。保存失敗を未実行としない。 |
 | 共有環境の利用 | [IA-020161](../../Definitions/IA-020161/ia_definition.md)、[IA-020137](../../Definitions/IA-020137/ia_definition.md) | [LIF-020017](../../Definitions/LIF-020017/lif_definition.md)、[MAP-000004](../../Definitions/MAP-000004/map_definition.md) | 実行記録の受領と異なり、本人に代わる可否照会では試行を作らない。方式指定なし。画面と同時に利用不能でも停止と決めない。 |
+| UC-000050・UX-000115/K002<br>CH-000006/K002：AIツール<br>[再接続先の許可範囲を確認する](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-13) | [IA-020047](../../Definitions/IA-020047/ia_definition.md) 参照<br>内部照合：[IA-020025](../../Definitions/IA-020025/ia_definition.md)・[IA-020129](../../Definitions/IA-020129/ia_definition.md)・[IA-020130](../../Definitions/IA-020130/ia_definition.md) | — | 許可されない対象の識別情報を返さない。対象を確認できなければ内容や存在を返さない。画面でも同じ境界。 |
+| UC-000049・UX-000115/K008<br>外部ツール<br>[切断後の再照会](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-19) | [IA-020080](../../Definitions/IA-020080/ia_definition.md)・[IA-020083](../../Definitions/IA-020083/ia_definition.md)・[IA-020095](../../Definitions/IA-020095/ia_definition.md) 参照<br>内部照合：[IA-020025](../../Definitions/IA-020025/ia_definition.md)・[IA-020094](../../Definitions/IA-020094/ia_definition.md)・[IA-020130](../../Definitions/IA-020130/ia_definition.md) | — | 応答がなくても同じ依頼に戻る。取消・再作成しない。 |
 
 ## 未決事項と下流への引き渡し
 

@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000033`
 - 状態: 採用
+- 元の要求分析: [REQ-000058](../../Analysis/REQ-000058/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -65,11 +66,6 @@
 | Quality Analysis / UX（伴走） | REQ-000058のK004・K005・K006・K007・K008・K010について、上記の反例と実際の結果を照合する |
 | UI（後続Contract Relation） | 版または項目を選ぶと、サービスがその期限、未完了の範囲、判断待ちと検証に必要な時間を示す。 |
 | SPEC（後続Contract Relation） | 期限がない場合や根拠が不足する場合は未評価に戻す。期限の変更やリスクを引き受ける判断は人に残す。 |
-
-### 関係
-
-- 元の要求分析: [REQ-000058](../../Analysis/REQ-000058/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

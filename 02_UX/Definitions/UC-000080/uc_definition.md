@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000080`
 - 状態: 採用
+- 元の要求分析: [REQ-000063](../../Analysis/REQ-000063/ux_analysis.md)、[REQ-000057](../../Analysis/REQ-000057/ux_analysis.md)
 
 > [13件の改訂範囲と判断記録](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)：2026-12-21、Qual-Labが対象の改訂を採用し、IAへの移行を承認。
 
@@ -63,11 +64,6 @@
 | Quality Analysis / UX（伴走） | 新旧の招待から復帰できる例と、資格終了後も引受待ちが残る例を区別できるか。 |
 | UI（後続Contract Relation） | 資格終了と残務引き渡しを別に示す |
 | SPEC（後続Contract Relation） | 失効反映と引受先の現在の権限を確認し、履歴を上書きしない |
-
-### 関係
-
-- 元の要求分析: [REQ-000063](../../Analysis/REQ-000063/ux_analysis.md)、[REQ-000057](../../Analysis/REQ-000057/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

@@ -290,7 +290,7 @@ export function inspectUxConsistency(
  * UXとJourneyの関係集合の閉包を検査する。
  * @responsibility 用途ごとに異なる非空条件と双方向包含を既存順で照合する。
  * @trace ARCH-000008
- * @input request: 二成果物の位置、入口・分析・Journeyモデル。
+ * @input request: 二成果物の位置、入口・分析・UC定義・Journeyモデル。
  * @returns UX、Journeyの順序付き中立Issue列。
  * @precondition 呼出し元が本文解析と旧Root観測を完了している。
  * @postcondition UXはID非空、Journeyは関係非空を要求し、既存のSet比較を維持する。
@@ -310,13 +310,20 @@ function compareUxRelations(
   const analysisRelationPairs = new Set(
     request.analyses.flatMap((model) => [...model.requirementRelations]),
   );
+  const reverseRelationPairs = new Set(
+    request.outcomes.flatMap(({ expectedIdentity, sourceRequirementIds }) =>
+      sourceRequirementIds.map((id) => `${id}|${expectedIdentity}`),
+    ),
+  );
   const issues: DocumentIssue[] = [];
   if (
     canonicalUxIds.size === 0 ||
-    [...canonicalRelationPairs].some(
-      (pair) => !analysisRelationPairs.has(pair),
-    ) ||
-    [...analysisRelationPairs].some((pair) => !canonicalRelationPairs.has(pair))
+    canonicalRelationPairs.size !== analysisRelationPairs.size ||
+    reverseRelationPairs.size !== analysisRelationPairs.size ||
+    [...analysisRelationPairs].some(
+      (pair) =>
+        !canonicalRelationPairs.has(pair) || !reverseRelationPairs.has(pair),
+    )
   )
     issues.push({
       kind: "artifact.ux.outcome-relation-closure-mismatch",

@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000013`
 - 状態: 採用
+- 元の要求分析: [REQ-000024](../../Analysis/REQ-000024/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -67,11 +68,6 @@
 | Quality Analysis / UX（伴走） | 報告、担当割当、監査完了だけで該当する判断を定める成果物に反映したと見なす例で反証する |
 | UI（後続Contract Relation） | 進捗を示す接点では、持ち主への返却、判断待ち、反映済みと未処置の行き先を明確にする |
 | SPEC（後続Contract Relation） | 既存の変更経路では、該当する判断を定める成果物の変更と下流への伝播を別に扱い、下流担当による無断の変更を承認扱いしない |
-
-### 関係
-
-- 元の要求分析: [REQ-000024](../../Analysis/REQ-000024/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

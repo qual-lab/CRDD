@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000040`
 - 状態: 採用
+- 元の要求分析: [REQ-000002](../../Analysis/REQ-000002/ux_analysis.md)、[REQ-000045](../../Analysis/REQ-000045/ux_analysis.md)、[REQ-000048](../../Analysis/REQ-000048/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -74,11 +75,6 @@ AIに仕事を委ねる人が、実行前に誰へ何をどこまで任せてよ
 | Quality Analysis / UX（伴走） | 許可範囲の暗黙拡張と人の判断の代行を反証 |
 | UI（後続Contract Relation） | 委任直前に許した範囲と止める境界を見分けられること |
 | SPEC（後続Contract Relation） | 範囲外・不明では作用の前に止まり、候補や停止後の選択を保持すること |
-
-### 関係
-
-- 元の要求分析: [REQ-000002](../../Analysis/REQ-000002/ux_analysis.md)、[REQ-000045](../../Analysis/REQ-000045/ux_analysis.md)、[REQ-000048](../../Analysis/REQ-000048/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

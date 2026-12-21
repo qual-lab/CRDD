@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000009`
 - 状態: 採用
+- 元の要求分析: [REQ-000008](../../Analysis/REQ-000008/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -70,11 +71,6 @@
 | Quality Analysis / UX（伴走） | 無応答を未処置と扱う、取消要求を作用なしと扱う、未決条件を実装が推測する例で反証する |
 | UI（後続Contract Relation） | 対象の製品に接点がある場合、開始前、処理中、結果不明で、見える根拠と利用者に可能な次の行動の違いを反映する |
 | SPEC（後続Contract Relation） | 対象の振る舞い仕様で、契機と許可、残る作用、確認・取消・再試行を確定する。決定作業そのものを製品動作にしない |
-
-### 関係
-
-- 元の要求分析: [REQ-000008](../../Analysis/REQ-000008/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

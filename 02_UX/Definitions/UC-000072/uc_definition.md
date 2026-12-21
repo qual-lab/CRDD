@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000072`
 - 状態: 採用
+- 元の要求分析: [REQ-000025](../../Analysis/REQ-000025/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -70,11 +71,6 @@ CRDD公式の受付先・名義・レビュー手順を採用先のリポジト�
 | Quality Analysis / UX（伴走） | REQ-000025のK001・K004・K005・K006・K007・K008・K009について、上記の反例と実際の結果を照合する |
 | UI（後続Contract Relation） | 利用者は窓口と提出可能な範囲を確かめる。サービスは元の報告に結び付けて受領、追加確認、処置と理由を示す。 |
 | SPEC（後続Contract Relation） | 受付が確認できなければ元の窓口へ戻る。提出や受付だけでは採用されない。 |
-
-### 関係
-
-- 元の要求分析: [REQ-000025](../../Analysis/REQ-000025/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

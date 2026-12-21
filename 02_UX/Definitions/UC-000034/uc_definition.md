@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000034`
 - 状態: 採用
+- 元の要求分析: [REQ-000053](../../Analysis/REQ-000053/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -68,11 +69,6 @@
 | Quality Analysis / UX（伴走） | 自動採用や、確認負担・影響不明による不成立を反証 |
 | UI（後続Contract Relation） | 候補の根拠、既存の行き先、採用後の変更の影響を確認できること |
 | SPEC（後続Contract Relation） | 候補保留、会議の締め、宿題の実行、権限ある人の反映を区別すること |
-
-### 関係
-
-- 元の要求分析: [REQ-000053](../../Analysis/REQ-000053/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

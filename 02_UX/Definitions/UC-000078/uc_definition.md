@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000078`
 - 状態: 採用
+- 元の要求分析: [REQ-000062](../../Analysis/REQ-000062/ux_analysis.md)
 
 > [13件の改訂範囲と判断記録](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)：2026-12-21、Qual-Labが対象の改訂を採用し、IAへの移行を承認。
 
@@ -62,11 +63,6 @@
 | Quality Analysis / UX（伴走） | 最後の管理者が承認者も兼ねるときに失効を優先し、承認は使えず、失効済みと管理不能を同時に把握できるか。 |
 | UI（後続Contract Relation） | 管理不能と失効未確認の違い |
 | SPEC（後続Contract Relation） | 後任不在を理由に正当な失効を延期しない |
-
-### 関係
-
-- 元の要求分析: [REQ-000062](../../Analysis/REQ-000062/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000044`
 - 状態: 採用
+- 元の要求分析: [REQ-000040](../../Analysis/REQ-000040/ux_analysis.md)、[REQ-000049](../../Analysis/REQ-000049/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -80,11 +81,6 @@
 | Quality Analysis / UX（伴走） | チャットからの読み書きや開始・照会・取消に転記や画面移動が必要になる例、秘密の値の混入、無条件の全量送信、許可の流用、情報の捏造、別タスクの結果や自動採用を反証 |
 | UI（後続Contract Relation） | 会話から元の依頼を見分け、何を渡し、何が戻り、不足や未確認点は何か判断できること |
 | SPEC（後続Contract Relation） | チャットAIからの読み書きと開始・照会・取消を保ち、許可前に送らず、受領を採用にせず、結果を元の依頼に結ぶこと。連携方式や補助の画面は選べる |
-
-### 関係
-
-- 元の要求分析: [REQ-000040](../../Analysis/REQ-000040/ux_analysis.md)、[REQ-000049](../../Analysis/REQ-000049/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

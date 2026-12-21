@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000029`
 - 状態: 採用
+- 元の要求分析: [REQ-000055](../../Analysis/REQ-000055/ux_analysis.md)
 
 > [UX改訂版 8acc49e64957](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)：Qual-Labが利用区分を含めて採用し、IAへの移行を承認。
 
@@ -73,11 +74,6 @@ CLIを使う場合も、同じ対象と結果をたどれる
 | Quality Analysis / UX（伴走） | REQ-000055のK002・K004・K005・K006・K007・K009・K010・K011について、上記の反例と実際の結果を照合する |
 | UI（後続Contract Relation） | 普段のツールまたは専用画面で設定済みの送信先・ブランチ・送る版を確かめ、人が送信を選ぶ。 |
 | SPEC（後続Contract Relation） | 人が許すのは示された版と送り先に限る。サービスは送信の受付と相手側の反映を分けて示す。 |
-
-### 関係
-
-- 元の要求分析: [REQ-000055](../../Analysis/REQ-000055/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

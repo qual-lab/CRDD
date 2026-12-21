@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000074`
 - 状態: 採用
+- 元の要求分析: [REQ-000059](../../Analysis/REQ-000059/ux_analysis.md)
 
 ---
 
@@ -62,11 +63,6 @@
 | Quality Analysis / UX（伴走） | 稼働済み・結果不明時に重複起動や仕事の複製がない |
 | UI（後続Contract Relation） | 今回の結果と次に確認する先 |
 | SPEC（後続Contract Relation） | 起動前の権限と停止確認、結果不明時の照合 |
-
-### 関係
-
-- 元の要求分析: [REQ-000059](../../Analysis/REQ-000059/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

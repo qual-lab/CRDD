@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000031`
 - 状態: 採用
+- 元の要求分析: [REQ-000049](../../Analysis/REQ-000049/ux_analysis.md)、[REQ-000056](../../Analysis/REQ-000056/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -68,11 +69,6 @@
 | Quality Analysis / UX（伴走） | 同名・似たパスや別改訂版の混入で対象を取り違えないこと、役割が重複して対象が定まらないときは発見順を問わず操作前に止まること |
 | UI（後続Contract Relation） | 実行・回復の直前に対象と情報源を確認できること |
 | SPEC（後続Contract Relation） | 元タスク・対象・改訂版を照合し、別の仕事の結果を混ぜないこと |
-
-### 関係
-
-- 元の要求分析: [REQ-000049](../../Analysis/REQ-000049/ux_analysis.md)、[REQ-000056](../../Analysis/REQ-000056/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

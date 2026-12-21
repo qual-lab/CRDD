@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000025`
 - 状態: 採用
+- 元の要求分析: [REQ-000001](../../Analysis/REQ-000001/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -69,11 +70,6 @@ AIの推論全文、秘密、確かめていない推測を引継ぎの名目で
 | Quality Analysis / UX（伴走） | 廃棄案の理由に触れず再提案したり、古い仮説を現在値として使ったりしないこと |
 | UI（後続Contract Relation） | 現在有効な意図と過去の判断を識別して根拠へ戻れること |
 | SPEC（後続Contract Relation） | 根拠が不明・競合するときに履歴を上書きせず、適用を保留して確認できる結果 |
-
-### 関係
-
-- 元の要求分析: [REQ-000001](../../Analysis/REQ-000001/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

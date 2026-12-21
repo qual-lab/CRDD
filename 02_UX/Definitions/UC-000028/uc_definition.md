@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000028`
 - 状態: 採用
+- 元の要求分析: [REQ-000029](../../Analysis/REQ-000029/ux_analysis.md)、[REQ-000052](../../Analysis/REQ-000052/ux_analysis.md)、[REQ-000055](../../Analysis/REQ-000055/ux_analysis.md)
 
 > [UX改訂版 8acc49e64957](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)：Qual-Labが利用区分を含めて採用し、IAへの移行を承認。
 
@@ -90,11 +91,6 @@
 | Quality Analysis / UX（伴走） | 会議記録・論点の操作の欠落、結果・取消・反映先の差、内部通知への依存や無関係な通知の混入、結果不明時の再実行を反証する |
 | UI（後続Contract Relation） | 接点ごとの表現差が、同じ仕事を別の結果と誤認させないこと |
 | SPEC（後続Contract Relation） | 会議記録・論点の5操作を画面・MCP・HTTP APIで提供し、他の操作も提供側の都合だけで限定しない。内部情報は操作・判断・回復に必要な範囲に限り、内部事情の知識がなくても画面や接続の終了、通信失敗、作用の発行と取消を区別できること |
-
-### 関係
-
-- 元の要求分析: [REQ-000029](../../Analysis/REQ-000029/ux_analysis.md)、[REQ-000052](../../Analysis/REQ-000052/ux_analysis.md)、[REQ-000055](../../Analysis/REQ-000055/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

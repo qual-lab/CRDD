@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000071`
 - 状態: 採用
+- 元の要求分析: [REQ-000037](../../Analysis/REQ-000037/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -67,11 +68,6 @@
 | Quality Analysis / UX（伴走） | 表示数や期間の違う割合から十分性・原因・要求を自動確定する例で反証する |
 | UI（後続Contract Relation） | 反応や学びを示す接点では、分かること、推測、別の説明、未確認の対象を読み分け、元の公開内容へ戻れるようにする |
 | SPEC（後続Contract Relation） | 既存の反応の扱いでは、観測を記録しても学びを採用したことにはせず、人が選ぶまでは探索・要求・表現の判断を変えない |
-
-### 関係
-
-- 元の要求分析: [REQ-000037](../../Analysis/REQ-000037/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

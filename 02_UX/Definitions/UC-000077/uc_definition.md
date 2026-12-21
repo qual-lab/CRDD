@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000077`
 - 状態: 採用
+- 元の要求分析: [REQ-000062](../../Analysis/REQ-000062/ux_analysis.md)
 
 > [13件の改訂範囲と判断記録](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)：2026-12-21、Qual-Labが対象の改訂を採用し、IAへの移行を承認。
 
@@ -62,11 +63,6 @@
 | Quality Analysis / UX（伴走） | 有効な別の管理者が残る場合と、その人も同時に解除される場合で、確定の可否が変わるか。招待の途中や一経路だけ反映待ちなら完了としないか。 |
 | UI（後続Contract Relation） | 交代前後の管理可能性と未反映の経路 |
 | SPEC（後続Contract Relation） | 同時解除後も継続できる場合だけ通常解除を確定する |
-
-### 関係
-
-- 元の要求分析: [REQ-000062](../../Analysis/REQ-000062/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

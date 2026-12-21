@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000019`
 - 状態: 採用
+- 元の要求分析: [REQ-000015](../../Analysis/REQ-000015/ux_analysis.md)、[REQ-000034](../../Analysis/REQ-000034/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -66,11 +67,6 @@
 | Quality Analysis / UX（伴走） | 軽い経路で重大影響が漏れる、または省略理由が消える例で反証する |
 | UI（後続Contract Relation） | 変更記録を表示する接点では、当初と変更後の経路、行う確認と行わない確認、残る判断を読めるようにする |
 | SPEC（後続Contract Relation） | 既存の変更経路では、不明なら仮分類のまま保ち、影響の変化で選び直しても過去の理由を消さない |
-
-### 関係
-
-- 元の要求分析: [REQ-000015](../../Analysis/REQ-000015/ux_analysis.md)、[REQ-000034](../../Analysis/REQ-000034/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

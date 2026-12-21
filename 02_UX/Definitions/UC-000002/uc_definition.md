@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000002`
 - 状態: 採用
+- 元の要求分析: [REQ-000014](../../Analysis/REQ-000014/ux_analysis.md)、[REQ-000018](../../Analysis/REQ-000018/ux_analysis.md)、[REQ-000020](../../Analysis/REQ-000020/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -73,11 +74,6 @@ AI向けの案内は共通の規則を写して第二の標準にせず、固有
 | Quality Analysis / UX（伴走） | 古い説明を現行として扱う、またはAI向けの補足が共通規則を上書きする例で反証する |
 | UI（後続Contract Relation） | 入口を表示する接点では、適用する規則を定める文書をたどれ、現行と廃止・履歴を見分けられるようにする |
 | SPEC（後続Contract Relation） | 規則を適用する既存の作業経路では、根拠が不明なら推測で決めず、適用する規則を管理する担当への確認を示す |
-
-### 関係
-
-- 元の要求分析: [REQ-000014](../../Analysis/REQ-000014/ux_analysis.md)、[REQ-000018](../../Analysis/REQ-000018/ux_analysis.md)、[REQ-000020](../../Analysis/REQ-000020/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

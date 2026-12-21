@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000061`
 - 状態: 採用
+- 元の要求分析: [REQ-000045](../../Analysis/REQ-000045/ux_analysis.md)
 
 > [UX改訂版 8acc49e64957](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)：Qual-Labが利用区分を含めて採用し、IAへの移行を承認。
 
@@ -67,11 +68,6 @@
 | Quality Analysis / UX（伴走） | 名前や経過時間だけでの清掃、回復資料の喪失、別の場所への波及を反証 |
 | UI（後続Contract Relation） | 記録と一時物を取り違えず、保持・回復・清掃を選べること |
 | SPEC（後続Contract Relation） | 対象と参照状態を確かめ、別の基点や無関係な対象へ処置しないこと |
-
-### 関係
-
-- 元の要求分析: [REQ-000045](../../Analysis/REQ-000045/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

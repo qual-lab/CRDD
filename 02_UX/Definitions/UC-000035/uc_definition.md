@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000035`
 - 状態: 採用
+- 元の要求分析: [REQ-000053](../../Analysis/REQ-000053/ux_analysis.md)
 
 > [UX改訂版 8acc49e64957](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)：Qual-Labが利用区分を含めて採用し、IAへの移行を承認。
 
@@ -83,11 +84,6 @@ Gitのコミットを書類や論点の業務上の識別子にせず、保存�
 | Quality Analysis / UX（伴走） | 決定を訂正して別の論点を更新する。元の会議と訂正理由を残し、別の論点の履歴を書き換えない。 |
 | UI（後続Contract Relation） | 利用者が会議と論点の識別、訂正前後の内容と根拠を見分ける手掛かり |
 | SPEC（後続Contract Relation） | 「元の会議と訂正理由を残し、別の論点の履歴を書き換えない」を確かめられる結果と、未確認時の扱い |
-
-### 関係
-
-- 元の要求分析: [REQ-000053](../../Analysis/REQ-000053/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

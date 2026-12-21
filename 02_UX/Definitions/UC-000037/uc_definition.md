@@ -6,6 +6,7 @@
 
 - UC ID: `UC-000037`
 - 状態: 採用
+- 元の要求分析: [REQ-000053](../../Analysis/REQ-000053/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -74,11 +75,6 @@ Gitのコミットを書類や論点の業務上の識別子にせず、保存�
 | Quality Analysis / UX（伴走） | REQ-000053のK003・K005・K006・K008・K009・K012・K014・K015・K016について、上記の反例と実際の結果を照合する |
 | UI（後続Contract Relation） | 担当者は元の会議・論点を確かめ、期限と次にすることを引き継ぐ。サービスは更新した宿題と反映範囲を返す。 |
 | SPEC（後続Contract Relation） | 報告する人と結果を受け入れる人を分ける。競合時は最新の担当と経緯を読み直し、反映不明なら再実行せず照会する。 |
-
-### 関係
-
-- 元の要求分析: [REQ-000053](../../Analysis/REQ-000053/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

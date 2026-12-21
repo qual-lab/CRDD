@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000015`
 - 状態: 採用
+- 元の要求分析: [REQ-000010](../../Analysis/REQ-000010/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -71,11 +72,6 @@
 | Quality Analysis / UX（伴走） | 古い版の確認や必須観点の未評価が通常合格に化けないかを反証する |
 | UI（後続Contract Relation） | 既存の接点で判断を示す場合、渡す、直す、戻す、対象を限る場合の違いと各処置の対象を明示する |
 | SPEC（後続Contract Relation） | 既存の判断経路では、誰がどの版を何の権限で判断したかと、判断後に引き渡し可能になる範囲を区別する。専用の承認機能は求めない |
-
-### 関係
-
-- 元の要求分析: [REQ-000010](../../Analysis/REQ-000010/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

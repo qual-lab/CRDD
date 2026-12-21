@@ -14,6 +14,7 @@ import {
   parseDiscoveryIndex,
   parseUxAnalysis,
   parseUxDefinition,
+  type UxDefinitionModel,
   parseUxDomainUnderstanding,
   parseUxJourneyMap,
   parseUxJourneyDefinition,
@@ -574,6 +575,7 @@ export function inspectDiscoveryUxRepository(
     add(finding.severity, finding.code, finding.path, finding.message);
   }
   const adoptedOutcomes = new Set<string>();
+  const outcomes: UxDefinitionModel[] = [];
   const journeys: UxJourneyDefinition[] = [];
   const uxDefinitionIds = new Set<string>();
   if (lstatIfPresent(uxDefinitionsRoot)?.isDirectory()) {
@@ -620,6 +622,7 @@ export function inspectDiscoveryUxRepository(
         { path: relative(definitionPath), content: definition },
         entry.name,
       );
+      outcomes.push(parsed.result);
       if (
         matchesState(uxIndexModel.entries, parsed.result, definitionPath) &&
         parsed.result.decisionState === "採用"
@@ -641,6 +644,7 @@ export function inspectDiscoveryUxRepository(
   }
   for (const issue of inspectUxConsistency({
     kind: "ux_relations",
+    outcomes,
     journeys,
     uxIndexPath: relative(uxIndexPath),
     journeyMapPath: relative(journeyMapPath),

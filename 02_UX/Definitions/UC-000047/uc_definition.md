@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000047`
 - 状態: 採用
+- 元の要求分析: [REQ-000022](../../Analysis/REQ-000022/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -69,11 +70,6 @@ AIに作業を任せた人・受け取る人が、「完了」を任せた範囲
 | Quality Analysis / UX（伴走） | 部分成功や代表一件の確認で、全体完了や移行済みを報告しないこと |
 | UI（後続Contract Relation） | 結論と次の選択を止める残件・影響を先に確認し、根拠へ戻れること |
 | SPEC（後続Contract Relation） | 完了、未達、未確認、利用側の移し残しを区別した結果 |
-
-### 関係
-
-- 元の要求分析: [REQ-000022](../../Analysis/REQ-000022/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

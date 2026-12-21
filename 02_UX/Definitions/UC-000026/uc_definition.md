@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000026`
 - 状態: 採用
+- 元の要求分析: [REQ-000051](../../Analysis/REQ-000051/ux_analysis.md)、[REQ-000055](../../Analysis/REQ-000055/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -70,11 +71,6 @@
 | Quality Analysis / UX（伴走） | 共有未設定や履歴障害が無関係な手元作業へ波及しないこと |
 | UI（後続Contract Relation） | 手元作業を続ける入口と、必要な時だけ使う横断入口を区別すること |
 | SPEC（後続Contract Relation） | 未コミットや共有停止でも対象内で作業を開始・終了できること |
-
-### 関係
-
-- 元の要求分析: [REQ-000051](../../Analysis/REQ-000051/ux_analysis.md)、[REQ-000055](../../Analysis/REQ-000055/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

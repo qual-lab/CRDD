@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000020`
 - 状態: 採用
+- 元の要求分析: [REQ-000035](../../Analysis/REQ-000035/ux_analysis.md)
 
 > [UX改訂版 8acc49e64957](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)：Qual-Labが利用区分を含めて採用し、IAへの移行を承認。
 
@@ -73,11 +74,6 @@ CRDDを採用するリポジトリへ、標準管理リポジトリ固有の置�
 | Quality Analysis / UX（伴走） | 同じ版・条件で同じ指摘に戻れ、機械で判定できる不備を繰り返し見逃さないこと。別の手段での確認と未確認を区別し、機械確認を人の判断に代えないこと |
 | UI（後続Contract Relation） | 形式不備・検査範囲と、意味を確かめる箇所の見分け方 |
 | SPEC（後続Contract Relation） | 同一条件の指摘と、機械で確かめられなかった範囲の区別 |
-
-### 関係
-
-- 元の要求分析: [REQ-000035](../../Analysis/REQ-000035/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

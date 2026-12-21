@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000010`
 - 状態: 採用
+- 元の要求分析: [REQ-000017](../../Analysis/REQ-000017/ux_analysis.md)、[REQ-000038](../../Analysis/REQ-000038/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -68,11 +69,6 @@ AIは案や差を示すが、美的な選択は人が行う。
 | Quality Analysis / UX（伴走） | 操作条件が違う見本を並べる。同じ条件にそろえるか、比較できない範囲を除いて選ぶ。 |
 | UI（後続Contract Relation） | 利用者が見本の版、利用条件、比較範囲と選択理由を見分ける手掛かり |
 | SPEC（後続Contract Relation） | 「同じ条件にそろえるか、比較できない範囲を除いて選ぶ」を確かめられる結果と、未確認時の扱い |
-
-### 関係
-
-- 元の要求分析: [REQ-000017](../../Analysis/REQ-000017/ux_analysis.md)、[REQ-000038](../../Analysis/REQ-000038/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

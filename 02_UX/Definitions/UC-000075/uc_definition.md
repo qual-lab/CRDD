@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000075`
 - 状態: 採用
+- 元の要求分析: [REQ-000060](../../Analysis/REQ-000060/ux_analysis.md)
 
 ---
 
@@ -76,11 +77,6 @@
 | Quality Analysis / UX（伴走） | 無応答・拒否・古い結果を停止や実行許可にしない |
 | UI（後続Contract Relation） | 確認できない範囲と、画面外でもたどれる問い合わせ先 |
 | SPEC（後続Contract Relation） | 権限に応じた照会と非開示、実行時の再判定 |
-
-### 関係
-
-- 元の要求分析: [REQ-000060](../../Analysis/REQ-000060/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

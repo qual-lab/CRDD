@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000036`
 - 状態: 採用
+- 元の要求分析: [REQ-000053](../../Analysis/REQ-000053/ux_analysis.md)
 
 > [UX改訂版 8acc49e64957](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)：Qual-Labが利用区分を含めて採用し、IAへの移行を承認。
 
@@ -71,11 +72,6 @@
 | Quality Analysis / UX（伴走） | REQ-000053のK001・K003・K005・K006・K009・K012・K014・K015・K016について、上記の反例と実際の結果を照合する |
 | UI（後続Contract Relation） | 画面・MCP・HTTP APIから閲覧できる会議記録を開く。議題からも会議を特定できる。サービスは閲覧を許された宿題について、担当・期限、最新の報告と依頼者の確認を分けて示す。 |
 | SPEC（後続Contract Relation） | 同名の案件を推測で結ばない。報告なし、宿題なし、照合不能を区別し、取得できなければ元の会議に戻る。 |
-
-### 関係
-
-- 元の要求分析: [REQ-000053](../../Analysis/REQ-000053/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000039`
 - 状態: 採用
+- 元の要求分析: [REQ-000054](../../Analysis/REQ-000054/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -70,11 +71,6 @@
 | Quality Analysis / UX（伴走） | 欠けや非開示対象の消去・漏えい、点数のみの断定を反証 |
 | UI（後続Contract Relation） | 比較値から不足の理由と注目する案件の根拠へ戻れること |
 | SPEC（後続Contract Relation） | 案件ごとに比較し、一覧で各案件の状態を正式に管理せず、一覧の操作で元の案件の状態を書き換えないこと |
-
-### 関係
-
-- 元の要求分析: [REQ-000054](../../Analysis/REQ-000054/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

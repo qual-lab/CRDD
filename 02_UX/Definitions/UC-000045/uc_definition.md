@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000045`
 - 状態: 採用
+- 元の要求分析: [REQ-000044](../../Analysis/REQ-000044/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -69,11 +70,6 @@ AI構成の選定・変更は[UC-000057](../UC-000057/uc_definition.md)、故障
 | Quality Analysis / UX（伴走） | 手送りの発生、独立性の喪失、許可のない役での続行、黙った代替、レビュー省略を反証する |
 | UI（後続Contract Relation） | 役ごとの条件、止まった段、対応する指摘、許された再開・中止を区別できること |
 | SPEC（後続Contract Relation） | 同じタスクで各段を進められ、役を変更しても起動・取消・結果の意味を変えず、許可の不足や未処理の指摘を完了にしない条件 |
-
-### 関係
-
-- 元の要求分析: [REQ-000044](../../Analysis/REQ-000044/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 
