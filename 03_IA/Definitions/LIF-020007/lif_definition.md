@@ -41,6 +41,9 @@ stateDiagram-v2
 
 </details>
 
+利用経路別の根拠：[CH-000007](../../Analysis/CH-000007/ia_analysis.md)
+
+
 ---
 
 ## Checklist

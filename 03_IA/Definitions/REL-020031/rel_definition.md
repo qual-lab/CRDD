@@ -15,6 +15,9 @@
 - 反例・確認方法：短文から省いた主張を後日に追加しても、訂正前の反応に含めない。版が不明なら観測に戻る。
 - 俯瞰図：[MAP-000002](../MAP-000002/map_definition.md)、[MAP-000004](../MAP-000004/map_definition.md)
 
+利用経路別の根拠：[CH-000008](../../Analysis/CH-000008/ia_analysis.md)
+
+
 ---
 
 ## Checklist

@@ -469,6 +469,10 @@ export function mapUxDomainIssueToFinding(
   let code: string;
   let message: string;
   switch (issue.kind) {
+    case "artifact.ux.channel-invalid":
+      code = "ux-channel-invalid";
+      message = String(issue.details.message);
+      break;
     case "artifact.ux.analysis-coverage-mismatch":
       code = "ux-requirement-analysis-coverage-mismatch";
       message =

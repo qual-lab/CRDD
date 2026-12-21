@@ -278,6 +278,7 @@ export type UxQualityExpectations = UxDocument &
  * @security 認可・実在・全品質の成立を保証しない。
  */
 export type UxConsistencyRequest =
+  | Readonly<{ kind: "ux_channels"; documents: ReadonlyMap<string, string> }>
   | Readonly<{
       kind: "ux_analysis_coverage";
       index: UxIndexModel;

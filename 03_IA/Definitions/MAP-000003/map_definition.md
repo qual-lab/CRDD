@@ -242,6 +242,9 @@ flowchart TB
 
 </details>
 
+利用経路別の根拠：[CH-000001](../../Analysis/CH-000001/ia_analysis.md)
+
+
 ---
 
 ## Checklist

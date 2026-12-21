@@ -10,10 +10,12 @@
 | <a id="ia-000005-k004"></a>K004 | 対象の種類 | 区分 | 1 |
 | <a id="ia-000005-k005"></a>K005 | 対応する定義 | 参照（[IA-000001](../IA-000001/ia_definition.md)） | 1 |
 
-LIF・REL・MAP、SCR・PRT・CMP、BHVなどは所有する工程と種類を添えて番号を読む。工程外から参照しても共通の安定IDにはならない。
-工程外から参照しても共通の安定IDにはならない。
+UX工程のCH、IA工程のLIF・REL・MAP、SCR・PRT・CMP、BHVなどは所有する工程と種類を添えて番号を読む。工程外から参照しても共通の安定IDにはならない。
 
 関連する体験：[UC-000008](../../../02_UX/Definitions/UC-000008/uc_definition.md)、[UC-000023](../../../02_UX/Definitions/UC-000023/uc_definition.md)
+
+利用経路別の根拠：[CH-000001](../../Analysis/CH-000001/ia_analysis.md)
+
 
 ---
 

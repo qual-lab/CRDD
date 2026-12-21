@@ -1,12 +1,14 @@
 # CRDDの情報アーキテクチャ
 
 承認者: Qual-Lab
+
+> 利用経路とモデル分類を反映したIA改定版は[採用・UIとSPECへの移行承認済み](../99_Roadmap/Changes/CHG-000083/change.md#channel-ia-ui-spec)。情報マップはUIのみの正式入力。
 工程規則: [23_IA.md](../23_IA.md)
 
 ```text
-UC定義（UC-*）            UX定義（UX-*）
-    ↓ 必要な情報と理由          ↓ 段階間の引き継ぎと復帰
-UC別IA分析       ← 照合 →    UX別IA分析
+UC定義（UC-*）            UX定義（UX-*）                 CH定義（CH-*）
+    ↓ 必要な情報と理由          ↓ 段階間の引き継ぎと復帰      ↓ 経路をまたぐ条件
+UC別IA分析       ← 照合 →    UX別IA分析      ← 照合 →    CH別IA分析
     ↓ 複数の体験で共有する情報をまとめ、区別が必要なものを分ける
 情報モデル（IA-*） ⇄ 情報のライフサイクル（LIF-*）／利用時の関連性（REL-*）
     ↓ 構造と利用目的を重ねて確認
@@ -27,6 +29,7 @@ IA定義の作成と並行 → Quality Analysis / IA  情報の見分け方や�
 |---|---|
 | [UC別IA分析](Analysis/) | 成果を得るために、何をどう見分ける必要があるか |
 | [UX別IA分析](Analysis/) | 各段階でどの情報を使い、途中からの開始や中断後も同じ仕事を続けられるか |
+| [CH別IA分析](#利用経路からの分析) | 同じ経路で何を共有し、別の経路に移るときに何を確かめ直すか |
 | [情報モデル](02_Information_Model.md) | 何を区別し、どう結び、誰が記録・閲覧・判断できるか |
 | [情報のライフサイクル](03_Information_Lifecycle.md) | いつ何が変わり、以前の情報をどこまで使えるか |
 | [利用時の関連性](04_Information_Relationships.md) | 何を併せて知れば、探す手間が減り次の判断がしやすくなるか |
@@ -36,6 +39,13 @@ IA定義の作成と並行 → Quality Analysis / IA  情報の見分け方や�
 ---
 
 ## IA台帳
+
+全638件を採用し、UIへ638件、SPECへ634件の通常移行を承認した。前回からの新設はIA-000145〜148、改訂は以下の39件。
+
+- IA：[IA-000005](#ia-000005)、[IA-000036](#ia-000036)、[IA-000037](#ia-000037)、[IA-000038](#ia-000038)、[IA-000039](#ia-000039)、[IA-000040](#ia-000040)、[IA-000046](#ia-000046)、[IA-000047](#ia-000047)、[IA-000050](#ia-000050)、[IA-000051](#ia-000051)、[IA-000054](#ia-000054)、[IA-000059](#ia-000059)、[IA-000061](#ia-000061)、[IA-000063](#ia-000063)、[IA-000068](#ia-000068)、[IA-010126](#ia-010126)、[IA-010127](#ia-010127)
+- LIF：[LIF-000002](#lif-000002)、[LIF-000009](#lif-000009)、[LIF-000010](#lif-000010)、[LIF-020006](#lif-020006)、[LIF-020007](#lif-020007)、[LIF-020009](#lif-020009)、[LIF-020011](#lif-020011)、[LIF-020013](#lif-020013)、[LIF-020016](#lif-020016)
+- REL：[REL-010001](#rel-010001)、[REL-020005](#rel-020005)、[REL-020008](#rel-020008)、[REL-020012](#rel-020012)、[REL-020015](#rel-020015)、[REL-020022](#rel-020022)、[REL-020025](#rel-020025)、[REL-020026](#rel-020026)、[REL-020031](#rel-020031)、[REL-020033](#rel-020033)
+- MAP：[MAP-000002](#map-000002)、[MAP-000003](#map-000003)、[MAP-000004](#map-000004)
 
 採否は各定義に対する判断。次工程の正式入力は、採用後に移行を承認した版・範囲だけとする。[旧定義・検討時の番号から探す](../99_Roadmap/Changes/CHG-000083/ia-cutover.md)。
 
@@ -93,7 +103,7 @@ IA定義の作成と並行 → Quality Analysis / IA  情報の見分け方や�
 | <a id="ia-000047"></a>[IA-000047](Definitions/IA-000047/ia_definition.md) | UC定義 | 採用 | UI、SPEC |
 | <a id="ia-000048"></a>[IA-000048](Definitions/IA-000048/ia_definition.md) | 体験の分岐 | 採用 | UI、SPEC |
 | <a id="ia-000049"></a>[IA-000049](Definitions/IA-000049/ia_definition.md) | 失敗からの回復 | 採用 | UI、SPEC |
-| <a id="ia-000050"></a>[IA-000050](Definitions/IA-000050/ia_definition.md) | UC台帳とUX台帳 | 採用 | UI、SPEC |
+| <a id="ia-000050"></a>[IA-000050](Definitions/IA-000050/ia_definition.md) | UC・UX・CHの台帳 | 採用 | UI、SPEC |
 | <a id="ia-000051"></a>[IA-000051](Definitions/IA-000051/ia_definition.md) | 体験マップ | 採用 | UI、SPEC |
 | <a id="ia-000052"></a>[IA-000052](Definitions/IA-000052/ia_definition.md) | 利用の流れ | 採用 | UI、SPEC |
 | <a id="ia-000053"></a>[IA-000053](Definitions/IA-000053/ia_definition.md) | 利用場面と開始段階の対応 | 採用 | UI、SPEC |
@@ -111,6 +121,10 @@ IA定義の作成と並行 → Quality Analysis / IA  情報の見分け方や�
 | <a id="ia-000065"></a>[IA-000065](Definitions/IA-000065/ia_definition.md) | 利用場面ごとに開始時に確かめる情報 | 採用 | UI、SPEC |
 | <a id="ia-000066"></a>[IA-000066](Definitions/IA-000066/ia_definition.md) | 段階間の引き継ぎ | 採用 | UI、SPEC |
 | <a id="ia-000067"></a>[IA-000067](Definitions/IA-000067/ia_definition.md) | 分岐・復帰時の情報 | 採用 | UI、SPEC |
+| <a id="ia-000145"></a>[IA-000145](Definitions/IA-000145/ia_definition.md) | CH別IA分析 | 採用 | UI、SPEC |
+| <a id="ia-000146"></a>[IA-000146](Definitions/IA-000146/ia_definition.md) | 利用経路ごとに比較する仕事 | 採用 | UI、SPEC |
+| <a id="ia-000147"></a>[IA-000147](Definitions/IA-000147/ia_definition.md) | 経路で共通にする情報と相違点 | 採用 | UI、SPEC |
+| <a id="ia-000148"></a>[IA-000148](Definitions/IA-000148/ia_definition.md) | 経路の切替時に照合する情報 | 採用 | UI、SPEC |
 | <a id="ia-000068"></a>[IA-000068](Definitions/IA-000068/ia_definition.md) | 情報型の定義 | 採用 | UI、SPEC |
 | <a id="ia-000069"></a>[IA-000069](Definitions/IA-000069/ia_definition.md) | 情報型の構成項目 | 採用 | UI、SPEC |
 | <a id="ia-000070"></a>[IA-000070](Definitions/IA-000070/ia_definition.md) | 状態の指定 | 採用 | UI、SPEC |
@@ -704,9 +718,24 @@ IA定義の作成と並行 → Quality Analysis / IA  情報の見分け方や�
 | <a id="map-000003"></a>[MAP-000003](Definitions/MAP-000003/map_definition.md) | 規則モデル全体 | 採用 | UI |
 | <a id="map-000004"></a>[MAP-000004](Definitions/MAP-000004/map_definition.md) | 業務・実行情報モデル全体 | 採用 | UI |
 
+### 利用経路からの分析
+
+[UX改定版の移行承認](../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)に基づき、73 UC・23 UX・8 CHを別々に分析する。要求で手段を限定しなかった39件にも、採用済みの製品方針を適用する。
+
+| 分析対象 | IA分析 |
+|---|---|
+| CH-000001 | [規則](Analysis/CH-000001/ia_analysis.md) |
+| CH-000002 | [成果物・記録](Analysis/CH-000002/ia_analysis.md) |
+| CH-000003 | [AI対話](Analysis/CH-000003/ia_analysis.md) |
+| CH-000004 | [専用操作画面](Analysis/CH-000004/ia_analysis.md) |
+| CH-000005 | [コマンド操作](Analysis/CH-000005/ia_analysis.md) |
+| CH-000006 | [システム連携](Analysis/CH-000006/ia_analysis.md) |
+| CH-000007 | [製品フィードバック](Analysis/CH-000007/ia_analysis.md) |
+| CH-000008 | [製品情報の公開](Analysis/CH-000008/ia_analysis.md) |
+
 ### 成果と利用の流れからの分析
 
-[通常移行を承認された正式入力](../99_Roadmap/Changes/CHG-000083/change.md#uc-ux-ia-approval)は[UC台帳](../02_UX/01_User_Experience.md#uc台帳)の73件と[UX台帳](../02_UX/01_User_Experience.md#ux台帳)の23件。分割した目的を別々に分析し、利用の流れでは各段階の情報と受け渡しを照合した。対応は[移行記録](../99_Roadmap/Changes/CHG-000083/ux-cutover.md)を参照。分析の作成と情報設計の採用は別である。
+各UCからは成果に必要な情報を、各UXからは段階・接点をまたぐ条件をたどる。[体験マップ](../02_UX/03_Journey_Map.md#利用チャネルの全体像)の逆引きと上の経路別分析を照合する。
 
 宿題ごとの報告と確認（[UX-000111](Analysis/UX-000111/ia_analysis.md#情報設計への反映)）は[IA-020073 進捗報告に対する依頼者の確認](Definitions/IA-020073/ia_definition.md)、本人からの依頼と箇所別の反映（[UX-000120](Analysis/UX-000120/ia_analysis.md#情報設計への反映)）は[IA-020023 本人からの訂正・削除依頼](Definitions/IA-020023/ia_definition.md)・[IA-020024 訂正・削除を求めた箇所](Definitions/IA-020024/ia_definition.md)で区別する。実際の利用で確かめる事項は各UC別分析に残す。
 
@@ -813,14 +842,16 @@ IA定義の作成と並行 → Quality Analysis / IA  情報の見分け方や�
 
 | 基本図 | 対象 | 目的 | 処置 | 現行図／一意な参照／理由 | 投影元改訂版 | 現在状態 | 未確認範囲 | 次の処置・再評価契機 |
 |---|---|---|---|---|---|---|---|---|
-| オブジェクト／関係図 | 3モデル | 領域を横断する共有 | 作成 | [4範囲の情報マップ](05_Information_Map.md) | 同じ改訂版の個別定義 | 採用 | 利用者による再確認 | 定義変更時に照合 |
-| 情報階層図 | 情報型 | 包含と共用 | 作成 | [モデル別ツリー](02_Information_Model.md) | 同じ改訂版の情報型 | 採用 | 分類の分かりやすさ | 包含変更時に照合 |
-| Navigation図 | 利用目的 | 判断に必要な情報への経路 | 既存参照 | [利用時の関連性](04_Information_Relationships.md)と[マップの点線](05_Information_Map.md#読み方) | 同じ改訂版の関連性 | 採用 | 探し直しの負担 | UIで比較 |
-| 可視性／状態概念図 | 状態軸 | 結果と確認時点を区別 | 既存参照 | [状態の判定・遷移](03_Information_Lifecycle.md)と[開示の制約](04_Information_Relationships.md#共通の制約) | 同じ改訂版の状態と関連性 | 採用 | 実際の見分けやすさ | 権限別の反例で確認 |
+| オブジェクト／関係図 | 3モデル | 領域を横断する共有 | 作成 | [4範囲の情報マップ](05_Information_Map.md) | 同じ改訂版の個別定義 | 候補 | 利用者による再確認 | 定義変更時に照合 |
+| 情報階層図 | 情報型 | 包含と共用 | 作成 | [モデル別ツリー](02_Information_Model.md) | 同じ改訂版の情報型 | 候補 | 分類の分かりやすさ | 包含変更時に照合 |
+| Navigation図 | 利用目的 | 判断に必要な情報への経路 | 既存参照 | [利用時の関連性](04_Information_Relationships.md)と[マップの点線](05_Information_Map.md#読み方) | 同じ改訂版の関連性 | 候補 | 探し直しの負担 | UIで比較 |
+| 可視性／状態概念図 | 状態軸 | 結果と確認時点を区別 | 既存参照 | [状態の判定・遷移](03_Information_Lifecycle.md)と[開示の制約](04_Information_Relationships.md#共通の制約) | 同じ改訂版の状態と関連性 | 候補 | 実際の見分けやすさ | 権限別の反例で確認 |
 
 ## 次工程で確認すること
 
-対象はUC別73件・UX別23件と、上記の個別定義。Qual-Labが[レビュー版の634定義を採用し、通常移行を承認](../99_Roadmap/Changes/CHG-000083/change.md#ia-ui-spec-approval)した。情報型562件・状態定義26件・関連性42件はUIとSPECの共通入力。情報マップ4件はUIのみの正式入力。実利用での効果と適合性は未評価。
+UC・UX別の照合に加えてCH別の差と反例を引き渡す。UIには承認範囲の4マップを含める。SPECは図を仕様とせず、操作・方式ごとに取得、拒否、取消、再試行の条件を照合する。品質保証では検証義務の出所と対象版、検証方法の版を区別する。
+
+[今回の移行対象](../99_Roadmap/Changes/CHG-000083/change.md#channel-ia-ui-spec)は、UC別73件・UX別23件・CH別8件の分析に基づく情報型566件・状態定義26件・関連性42件と、UIにのみ渡す情報マップ4件。実利用での効果と適合性は未評価。
 
 | 引き渡し先 | 入口と確認すること |
 |---|---|
@@ -832,7 +863,7 @@ IA定義の作成と並行 → Quality Analysis / IA  情報の見分け方や�
 
 ### UIと仕様で照合する条件
 
-対象版は[移行レビュー記録](../99_Roadmap/Changes/CHG-000083/ia-transition-review.md)で固定した一式。各分析の対象者・場面・優先度・用語と個別定義の制約を共通入力にする。承認された対象に限り、[UI](../25_UI.md)と[振る舞い仕様](../26_Behavior_Specification.md)で次を照合する。
+[再確認した版](../99_Roadmap/Changes/CHG-000083/channel-review/model-review.md)を使用する。各分析の対象者・場面・優先度・用語と個別定義の制約を共通入力にする。承認された対象に限り、[UI](../25_UI.md)と[振る舞い仕様](../26_Behavior_Specification.md)で次を照合する。
 
 | 場面 | UIで見分けられるようにすること | 仕様で決めること |
 |---|---|---|

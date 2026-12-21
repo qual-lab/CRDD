@@ -76,7 +76,7 @@ CRDD準拠は、対象範囲と改訂版に適用される基準および根拠�
 |---|---|---|
 | `00_CRDD` | CRDD標準、共通実行契約、工程条項、監査契約 | 各正本文書（本書の3章を入口とする） |
 | `01_Discovery` | 起点、課題、情報源、根拠、不確実性、要求 | [課題探索・要求形成](21_Discovery.md) |
-| `02_UX` | 利用者像、ユースケース（UC）、一連の利用体験（UX）、各段階での分担、体験原則、体験表現意図（Experience Expression Intent） | [UX](22_UX.md) |
+| `02_UX` | 利用者像、利用チャネル（CH）、ユースケース（UC）、一連の利用体験（UX）、各段階での分担、体験原則、体験表現意図（Experience Expression Intent） | [UX](22_UX.md) |
 | `03_IA` | オブジェクト、関係、責務、ナビゲーション、情報構造、情報提示の意味構造（Information Presentation Model） | [IA](23_IA.md) |
 | `04_UI` | 論理画面（Logical Screen）、具体的な表示構造（Presentation Realization）、インタラクション、フィードバック、視覚表現方針（Visual Direction）、UIテーマ（UI Theme）、UI部品（UI Component）/ UI設計パターン（UI Design Pattern）、デザインシステム参照実装（Design System Reference）、最終視覚表現（Final Visual）、UI素材（UI Asset） | [UI](25_UI.md) |
 | `05_SPEC` | 条件、システム状態、振る舞い、例外、受入条件 | [振る舞い仕様](26_Behavior_Specification.md) |

@@ -15,6 +15,8 @@
 - 反例・確認方法：保存だけを失敗させても未実行と決めず、元の観測に戻れる。
 - 俯瞰図：[MAP-000004](../MAP-000004/map_definition.md)
 
+利用経路別の根拠：[CH-000006](../../Analysis/CH-000006/ia_analysis.md)
+
 ---
 
 ## Checklist

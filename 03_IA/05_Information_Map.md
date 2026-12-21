@@ -1,9 +1,13 @@
 # 情報マップ（Information Map）
 
 承認者: Qual-Lab
+
+> 利用経路とモデル分類を反映したIA改定版は[採用・UIとSPECへの移行承認済み](../99_Roadmap/Changes/CHG-000083/change.md#channel-ia-ui-spec)。情報マップはUIのみの正式入力。
 工程規則: [23_IA.md](../23_IA.md)
 
-**一つの仕事を複数の立場から見たとき、どこで同じ情報を使い、どこでつながりが途切れるか。** まず全体を見て、詳しく確認したい範囲に移る。[4件とも採用し、UIへの通常移行を承認](../99_Roadmap/Changes/CHG-000083/change.md#ia-ui-spec-approval)した。画面構成や操作の決定はUIで行う。
+[成果物の流れ](Definitions/MAP-000002/map_definition.md)と[業務での利用](Definitions/MAP-000004/map_definition.md)を重ねて確認する。入口の数だけ記録や図を作らない。
+
+**一つの仕事を複数の立場から見たとき、どこで同じ情報を使い、どこでつながりが途切れるか。** まず全体を見て、詳しく確認したい範囲に移る。旧版で[4件とも採用し、UIへの通常移行を承認](../99_Roadmap/Changes/CHG-000083/change.md#ia-ui-spec-approval)した。画面構成や操作の決定はUIで行う。
 - [MAP-000001 CRDD全体の情報体系](Definitions/MAP-000001/map_definition.md)：判断の出所、設計の引き継ぎ、実行からの学びを横断する
 - [MAP-000002 成果物モデル全体](Definitions/MAP-000002/map_definition.md)：探索から実装の根拠と、各工程の検証義務が合流する場所
 - [MAP-000003 規則モデル全体](Definitions/MAP-000003/map_definition.md)：工程に共通する判断と、確認結果が次の活動を変える場所

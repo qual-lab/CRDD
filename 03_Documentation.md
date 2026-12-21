@@ -378,7 +378,7 @@ Discovery以降の主要工程は、前工程以前のContextを自工程の専�
 
 個別分析と個別定義の「成果物種別」は、原則として所有工程と役割を単独で識別できる`[正式工程名]分析`または`[正式工程名]定義`とする。
 `探索記録`、`要求定義`等の工程を特定できない名称へ丸めず、工程名を日本語の別名へ置き換えない。
-例外として、[UX](22_UX.md#利用者体験の流れとサービスブループリント)では、利用者成果を定めるUC定義と、仕事ごとの利用の流れ（Journey）を定めるUX定義を分ける。
+例外として、[UX](22_UX.md#利用者体験の流れとサービスブループリント)では、利用者成果を定めるUC定義と、仕事ごとの利用の流れ（Journey）を定めるUX定義を分け、共通の利用経路は利用チャネル定義に置く。
 両定義は[IAの入口契約](23_IA.md#phase-entry-contract)が定める範囲で引き渡し、配置や採用だけで移行を承認したとはみなさない。
 
 Discovery・UXの個別分析と個別定義は、タイトルの下に「成果物種別」を置き、その下に各工程が定めるIDまたは分析対象と必要な項目を箇条書きにする。
@@ -389,14 +389,14 @@ Discovery・UXの個別分析と個別定義は、タイトルの下に「成果
 | 所有工程 | `Analysis/`の成果物種別／ファイル名 | `Definitions/`の成果物種別／ファイル名 |
 |---|---|---|
 | Discovery | `Discovery分析`／`exploration.md` | `Discovery定義`／`requirement.md` |
-| UX | `UX分析`／`ux_analysis.md` | `UC定義`／`uc_definition.md`、`UX定義`／`ux_definition.md` |
+| UX | `UX分析`／`ux_analysis.md` | `UC定義`／`uc_definition.md`、`UX定義`／`ux_definition.md`、`利用チャネル定義`／`channel_definition.md` |
 | IA | `IA分析`／`ia_analysis.md` | `IA定義`／`ia_definition.md` |
 | UI | `UI分析`／`ui_analysis.md` | `UI定義`／`ui_definition.md` |
 | Architecture | `Architecture分析`／`architecture_analysis.md` | `Architecture定義`／`architecture_definition.md` |
 
 UX、IA、UIおよびSPECのファイル名は`[工程の短い識別子]_[analysis|definition].md`で対にする。
 UX工程では要求別のUX分析とUC定義からUX定義を組み立て、Journey専用のUX分析は設けない。
-IA工程ではUC-IDとUX-IDをそれぞれ分析単位とし、同じIDのフォルダに `ia_analysis.md` を置く。
+IA工程ではUC-ID・UX-ID・移行承認済みCH-IDをそれぞれ分析単位とし、同じIDのフォルダに `ia_analysis.md` を置く。
 Discoveryは探索過程の`EXP-*`と要求定義の`REQ-*`が別の成果物種別であるため、役割を直接読める`exploration.md`と`requirement.md`を用いる。
 Architectureは`arch`という別の略称を増やさず、工程名をそのまま使う`architecture_analysis.md`と`architecture_definition.md`で対にする。
 工程固有の役割をさらに区別する必要がある場合は、成果物種別を場当たり的に増やさず、その工程の正本で下位分類を定義する。
@@ -1096,7 +1096,7 @@ UX、IA、UI、振る舞い、アーキテクチャの責務や契約を変更�
 
 この10種類を共通の安定コンテキストIDとする。UCとUXはUX工程が各台帳で発行する。段階は `UX-ID/Kxxx` で参照する。
 種類ごとの発行条件は各工程と変更管理の規則に従い、全種類の作成を一律には求めない。
-工程固有のIDは共通の10種類に含めない。
+工程固有のIDは共通の10種類に含めない。利用チャネルのCH-IDは[UX](22_UX.md#利用チャネルの識別と引き渡し)で発行する。
 UIと振る舞い仕様の詳細を識別する `SCR`・`PRT`・`CMP`・`BHV` は[UI](25_UI.md)と[振る舞い仕様](26_Behavior_Specification.md)の規則で扱う。
 `ARC`、`DEC`、`EVD`、テスト用の接頭辞を共通の安定コンテキストIDとして新規発行しない。
 名称、画面名、日付、リリース、機能名をIDに埋め込まない。

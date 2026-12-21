@@ -652,6 +652,53 @@ export function inspectDiscoveryUxRepository(
     const finding = mapUxDomainIssueToFinding(issue);
     add(finding.severity, finding.code, finding.path, finding.message);
   }
+  const channelDocs = new Map<string, string>();
+  for (const file of [uxIndexPath, journeyMapPath]) {
+    if (lstatIfPresent(file)?.isFile())
+      channelDocs.set(relative(file), read(file));
+  }
+  for (const dir of [
+    uxDefinitionsRoot,
+    requirementsRoot,
+    path.join(root, "03_IA", "Analysis"),
+  ]) {
+    if (
+      !lstatIfPresent(path.dirname(dir))?.isDirectory() ||
+      !lstatIfPresent(dir)?.isDirectory()
+    )
+      continue;
+    for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!item.isDirectory()) continue;
+      const prefix = item.name.split("-")[0];
+      const name =
+        dir === requirementsRoot
+          ? prefix === "REQ"
+            ? "ux_analysis.md"
+            : undefined
+          : dir === uxDefinitionsRoot
+            ? prefix === "CH"
+              ? "channel_definition.md"
+              : prefix === "UC"
+                ? "uc_definition.md"
+                : prefix === "UX"
+                  ? "ux_definition.md"
+                  : undefined
+            : ["CH", "UC", "UX"].includes(prefix ?? "")
+              ? "ia_analysis.md"
+              : undefined;
+      if (!name) continue;
+      const file = path.join(dir, item.name, name);
+      if (lstatIfPresent(file)?.isFile())
+        channelDocs.set(relative(file), read(file));
+    }
+  }
+  for (const issue of inspectUxConsistency({
+    kind: "ux_channels",
+    documents: channelDocs,
+  })) {
+    const finding = mapUxDomainIssueToFinding(issue);
+    add(finding.severity, finding.code, finding.path, finding.message);
+  }
   const adoptedJourneys = new Map<string, UxJourneyDefinition>();
   for (const model of journeys) {
     const rows = uxIndexModel.journeys.filter(

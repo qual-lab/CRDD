@@ -41,10 +41,10 @@ UX-XXXXXX （利用者が成し遂げたい仕事）
 
 | 利用チャネル | 主な用途 | 該当Journey | 根拠となるUC定義 |
 |---|---|---|---|
-| （人が使う経路） | （どこで何を行うか） | [UX-XXXXXX：利用者が成し遂げたい仕事](Definitions/UX-XXXXXX/ux_definition.md) | [UC-XXXXXX：利用者成果名](Definitions/UC-XXXXXX/uc_definition.md) |
+| [CH-XXXXXX 〈名称〉](Definitions/CH-XXXXXX/channel_definition.md) | K001 〈用途・必須方式〉 | [UX-XXXXXX：利用者が成し遂げたい仕事](Definitions/UX-XXXXXX/ux_definition.md) | [UC-XXXXXX：利用者成果名](Definitions/UC-XXXXXX/uc_definition.md) |
 
 <!-- 主な利用チャネルに示した経路を用途ごとに載せ、その用途の段階で直接対応する流れとUC定義を同じ行に結ぶ。 -->
-<!-- 一部の用途が限定なし・未決でも明示した経路は載せる。限定なし・未決だけなら例示で補わない。端末・連携方式と区別し、比較候補は分析に残す。 -->
+<!-- 要求指定がなくてもUX提供案は「K001 UX提供案：操作」の形で載せる。提案のない限定なし・未決の流れは表外で理由を示す。一部の用途が限定なし・未決でも明示した経路は載せる。限定なし・未決だけなら例示で補わない。端末・連携方式と区別し、比較候補は分析に残す。 -->
 <!-- 掲載する経路が一つもないときだけ、表の行は「| 該当なし | 理由、影響、見直す条件 | — | — |」の一行とし、第2列を具体化する。 -->
 
 ---

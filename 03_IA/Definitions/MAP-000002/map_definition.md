@@ -39,17 +39,20 @@ flowchart TB
         I33["目指す体験"]
         I34["利用者像"]
         I35["利用場面"]
-        I36["チャネル"]
+        I36["利用チャネル CH-ID"]
+        I37["操作別の提供条件"]
+        I54["利用段階"]
         I38["接点"]
         I41["要求別の分析"]
         I47["UC定義"]
-        I50["UC・UX台帳"]
+        I50["UC・UX・CH台帳"]
         I52["UX定義"]
         I51["体験マップ"]
     end
     subgraph G4["情報設計"]
         I59["UC別IA分析"]
         I63["UX別IA分析"]
+        I145["CH別IA分析"]
         I78["IA台帳"]
         I68["情報型 IA-ID"]
         I75["状態定義 LIF-ID"]
@@ -215,6 +218,16 @@ flowchart TB
     I131 -.->|再利用の根拠 REL-000008| I102
     I20153 -.->|当時の主張 REL-020031| I143
     I20154 -.->|次の探索 REL-020032| I16
+    I50 -->|参照：CH-ID| I36
+    I47 -->|参照：操作と方式| I37
+    I37 -->|参照：経路| I36
+    I52 -->|包含：段階| I54
+    I54 -->|参照：その場の条件| I37
+    I14 ==>|IAへ：経路の承認範囲| I145
+    I36 ==>|CH-ID| I145
+    I59 -->|参照：経路の差| I145
+    I63 -->|参照：切替条件| I145
+    I145 ==>|共通情報と固有の差| I68
     linkStyle 106,107,108,109,110,111 stroke:#c65409,stroke-width:2px
 ```
 
@@ -235,7 +248,8 @@ flowchart TB
 
 - 成果物の識別と版：[IA-000010 用語](../IA-000010/ia_definition.md)、[IA-000011 案内と参照先](../IA-000011/ia_definition.md)、[IA-000012 工程の成果物一覧](../IA-000012/ia_definition.md)、[IA-000001 成果物](../IA-000001/ia_definition.md)、[IA-000002 成果物の版](../IA-000002/ia_definition.md)、[IA-000004 安定コンテキストID](../IA-000004/ia_definition.md)、[IA-000005 工程固有の識別子](../IA-000005/ia_definition.md)、[IA-000006 ローカルキー（ローカルID）](../IA-000006/ia_definition.md)
 - 探索と要求：[IA-000019 ドメイン理解](../IA-000019/ia_definition.md)、[IA-000016 探索記録](../IA-000016/ia_definition.md)、[IA-000030 探索台帳](../IA-000030/ia_definition.md)、[IA-000028 要求](../IA-000028/ia_definition.md)、[IA-000031 要求台帳](../IA-000031/ia_definition.md)、[IA-000029 要求条件](../IA-000029/ia_definition.md)、[IA-000032 将来検討する候補](../IA-000032/ia_definition.md)
-- 利用体験：[IA-000033 目指す利用体験](../IA-000033/ia_definition.md)、[IA-000034 利用者像](../IA-000034/ia_definition.md)、[IA-000035 利用場面](../IA-000035/ia_definition.md)、[IA-000036 利用チャネル](../IA-000036/ia_definition.md)、[IA-000038 接点](../IA-000038/ia_definition.md)、[IA-000041 UX分析](../IA-000041/ia_definition.md)、[IA-000047 UC定義](../IA-000047/ia_definition.md)、[IA-000050 UC台帳とUX台帳](../IA-000050/ia_definition.md)、[IA-000052 利用の流れ](../IA-000052/ia_definition.md)、[IA-000051 体験マップ](../IA-000051/ia_definition.md)
+- 経路の比較：[IA-000037 操作別の条件](../IA-000037/ia_definition.md)、[IA-000054 利用段階](../IA-000054/ia_definition.md)、[IA-000145 CH別IA分析](../IA-000145/ia_definition.md)。組内の選択と全方式の提供を区別する。
+- 利用体験：[IA-000033 目指す利用体験](../IA-000033/ia_definition.md)、[IA-000034 利用者像](../IA-000034/ia_definition.md)、[IA-000035 利用場面](../IA-000035/ia_definition.md)、[IA-000036 利用チャネル](../IA-000036/ia_definition.md)、[IA-000038 接点](../IA-000038/ia_definition.md)、[IA-000041 UX分析](../IA-000041/ia_definition.md)、[IA-000047 UC定義](../IA-000047/ia_definition.md)、[IA-000050 UC・UX・CHの台帳](../IA-000050/ia_definition.md)、[IA-000052 利用の流れ](../IA-000052/ia_definition.md)、[IA-000051 体験マップ](../IA-000051/ia_definition.md)
 - 情報設計：[IA-000059 UC別IA分析](../IA-000059/ia_definition.md)、[IA-000063 UX別IA分析](../IA-000063/ia_definition.md)、[IA-000078 IA台帳](../IA-000078/ia_definition.md)、[IA-000068 情報型の定義](../IA-000068/ia_definition.md)、[IA-000075 状態定義](../IA-000075/ia_definition.md)、[IA-000073 利用時に必要な情報の関連性](../IA-000073/ia_definition.md)、[IA-000074 情報マップ](../IA-000074/ia_definition.md)
 - 操作・振る舞いと基本設計：UI分析（入力は[IA-000080/K023](../IA-000080/ia_definition.md)）、[IA-000080 操作と表現の定義](../IA-000080/ia_definition.md)、[IA-000085 振る舞いの定義](../IA-000085/ia_definition.md)、[IA-000087 基本設計](../IA-000087/ia_definition.md)、[IA-000082 見本の比較](../IA-000082/ia_definition.md)
 - 計画と工程の引き渡し：[IA-000015 他工程への引き渡し条件](../IA-000015/ia_definition.md)、[IA-020008 判断（Decision）](../IA-020008/ia_definition.md)、[IA-000113 ロードマップ](../IA-000113/ia_definition.md)、[IA-000115 計画](../IA-000115/ia_definition.md)、[IA-000119 プロジェクトの現在地](../IA-000119/ia_definition.md)、[IA-000126 再利用する手法](../IA-000126/ia_definition.md)、[IA-000124 作業手順](../IA-000124/ia_definition.md)、[IA-000014 次の工程への引き渡し記録](../IA-000014/ia_definition.md)、[IA-000089 確認結果](../IA-000089/ia_definition.md)、[IA-000131 変更](../IA-000131/ia_definition.md)、[IA-000135 影響分析](../IA-000135/ia_definition.md)
@@ -273,6 +287,9 @@ flowchart TB
 - [UX-000123](../../Analysis/UX-000123/ia_analysis.md#情報設計への反映) 回答から報告時の事実・開示条件と対応結果へ戻れるか。
 
 </details>
+
+利用経路別の根拠：[CH-000002](../../Analysis/CH-000002/ia_analysis.md)、[CH-000008](../../Analysis/CH-000008/ia_analysis.md)
+
 
 ---
 

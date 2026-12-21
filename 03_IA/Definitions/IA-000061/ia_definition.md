@@ -16,7 +16,7 @@
 
 一つの対象と一つの反映先で一組。情報名はUC別IA分析の[情報名](../IA-000060/ia_definition.md#ia-000060-k010)、段階はUX-ID内の[段階キー](../IA-000054/ia_definition.md#ia-000054-k007)で特定する。未採番の新設案・不要の場合だけ参照を省く。一つの範囲に複数の問いを対応させる。範囲が違う場合は反映先を分け、関連性の採否とは別に追う。
 
-包含元：[IA-000059 UC別IA分析](../IA-000059/ia_definition.md)、[IA-000063 UX別IA分析](../IA-000063/ia_definition.md)
+包含元：[IA-000059 UC別IA分析](../IA-000059/ia_definition.md)、[IA-000063 UX別IA分析](../IA-000063/ia_definition.md)、[IA-000145 CH別IA分析](../IA-000145/ia_definition.md)
 
 <details>
 <summary>直接参照した分析（1件）</summary>

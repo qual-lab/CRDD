@@ -463,6 +463,127 @@ function inspectInputAnalysis(
     "\r",
     "",
   );
+  if (identity.startsWith("CH-")) {
+    const headings = [
+      "どの仕事を比較したか",
+      "何を共通にし、何を分けるか",
+      "他の経路に移るとき何を照合するか",
+      "情報設計への反映",
+      "未決事項と下流への引き渡し",
+    ];
+    const checks = [
+      "同じチャネルを利用する仕事を横断して比較した",
+      "共通条件・固有差・不足の判断を根拠へ戻せる",
+      "他経路との照合不能や許可の違いを確認した",
+      "定義への反映と未決事項を区別した",
+    ];
+    const columns = [
+      [
+        "UC-ID・操作",
+        "UX-ID・段階",
+        "主体・方式",
+        "必要な情報・利用条件",
+        "根拠となる分析",
+      ],
+      [
+        "比較した論点",
+        "共通に保つ意味",
+        "固有の差・開示範囲",
+        "判断理由・反例",
+      ],
+      [
+        "相手CH-ID・接点",
+        "同じ対象を特定する情報",
+        "状態・時点・権限の再確認",
+        "確認不能時の扱い",
+      ],
+      [
+        "不足・矛盾・判断",
+        "IA-ID／項目",
+        "LIF-ID・REL-ID・MAP-ID",
+        "反映内容または変更不要の根拠",
+      ],
+    ];
+    const invalid = (field: string) => [
+      iaIssue("input-analysis-invalid", source.path, identity, { field }),
+    ];
+    const reference = `- 分析対象: [${identity}](../../../02_UX/Definitions/${identity}/channel_definition.md)`;
+    const intro = text.split("\n## ")[0] ?? "";
+    if (
+      !text.startsWith("# " + identity + " ") ||
+      !intro.includes("成果物種別: CH別IA分析") ||
+      text
+        .split("\n")
+        .filter((l) => l.startsWith("- 分析対象:"))
+        .join() !== reference ||
+      !intro.includes(reference) ||
+      !/^- 入力版・承認範囲・除外: \S/mu.test(intro) ||
+      text
+        .split("\n")
+        .filter((l) => l.startsWith("## "))
+        .join("\n") !==
+        [...headings, "Checklist"].map((h) => "## " + h).join("\n") ||
+      (template
+        ? inspectTemplateChecklist(text, checks)
+        : inspectEvaluatedChecklist(text, checks))
+    )
+      return invalid("CH別の対象・版・章・Checklist");
+    const sections = headings.map(
+      (h) => exactSecondLevelSection(text, h)?.trim() ?? "",
+    );
+    const tables = columns.map((cols, i) => tableRows(sections[i] ?? "", cols));
+    if (
+      sections.some((s) => !s || s === "---") ||
+      tables.some(
+        (rows) =>
+          !rows.length ||
+          rows.some((r) =>
+            r.some((v) => !v.trim() || (!template && v.includes("〈"))),
+          ),
+      )
+    )
+      return invalid("CH別の比較・切替・反映");
+    if (template) return [];
+    for (const [ucCell = "", uxCell = "", , , sources = ""] of tables[0] ??
+      []) {
+      const uc = ucCell.match(/^\[(UC-\d{6})\]/u)?.[1];
+      const ux = uxCell.match(/^\[(UX-\d{6})\]/u)?.[1];
+      const keys = [...uxCell.matchAll(/\[(K\d{3})\]/gu)].map(
+        (m) => m[1] ?? "",
+      );
+      if (
+        !uc ||
+        !ux ||
+        !keys.length ||
+        (outcomes && !outcomes.has(uc)) ||
+        [uc, ux].some((k) => !sources.includes(`(../${k}/ia_analysis.md)`)) ||
+        keys.some(
+          (k) =>
+            !uxCell.includes(
+              `[${k}](../../../02_UX/Definitions/${ux}/ux_definition.md#${k.toLowerCase()})`,
+            ) ||
+            (journeys &&
+              !journeys
+                .get(ux)
+                ?.steps.some(
+                  (step) =>
+                    step.id === k && [...step.definitionIds].includes(uc),
+                )),
+        )
+      )
+        return invalid("CH別の比較元・利用段階");
+    }
+    const refs = request.designSources?.targets;
+    for (const [, types = "", cross = ""] of tables[3] ?? []) {
+      if (!/\[IA-\d{6}\]\(/u.test(types)) return invalid("CH別の反映先");
+      for (const [, id, path] of (types + " " + cross).matchAll(
+        /\[((?:IA|LIF|REL|MAP)-\d{6}(?:\/K\d{3})?)\]\(([^)]+)\)/gu,
+      ))
+        if (refs && (!id || !path || refs.get(id) !== path))
+          return invalid("CH別の反映先の参照");
+    }
+    return [];
+  }
   const flow = identity.startsWith("UX-");
   const headings = flow
     ? [
@@ -897,6 +1018,7 @@ export function inspectIaRegister(
       "各定義の採否と次工程への引き渡しを区別した",
     ],
     "2": [
+      "分類案を比較し、所属とモデル間の受け渡しを情報マップで確かめた",
       "情報型の分類と包含元を照合した",
       "参照先と識別条件を個別定義からたどれる",
     ],
@@ -987,6 +1109,21 @@ export function inspectIaRegister(
   for (const [n, k] of keys.entries()) {
     const idx = names[n + 1] as string;
     const index = visible(idx);
+    if (k === "IA") {
+      const heading = "情報モデルの導出";
+      const reason = exactSecondLevelSection(index, heading);
+      if (
+        index.match(/^## (.+)$/mu)?.[1]?.trim() !== heading ||
+        !reason
+          ?.split("\n")
+          .some(
+            (line) =>
+              !/^\s*(?:#|\||-{3,}|<|$)/u.test(line) &&
+              /[\p{L}\p{N}]/u.test(line),
+          )
+      )
+        fail(idx, "冒頭に情報モデルの導出と分類理由が必要です");
+    }
     const listed = new Set<string>();
     for (const [, key] of index.matchAll(
       /^- \[((?:IA|LIF|REL|MAP)-(?:\d{6}|XXXXXX))：/gmu,

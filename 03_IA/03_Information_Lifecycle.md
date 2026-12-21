@@ -1,7 +1,11 @@
 # 情報のライフサイクル
 
 承認者: Qual-Lab
+
+> 利用経路とモデル分類を反映したIA改定版は[採用・UIとSPECへの移行承認済み](../99_Roadmap/Changes/CHG-000083/change.md#channel-ia-ui-spec)。情報マップはUIのみの正式入力。
 工程規則: [23_IA.md](../23_IA.md)
+
+初回設定と回復はホスト側、日常管理は専用画面。経路の利用可否と[管理者の登録・資格](Definitions/LIF-020016/lif_definition.md)を混同しない。[応答断](Definitions/LIF-020006/lif_definition.md)も未実行とは限らない。
 
 [情報モデル](02_Information_Model.md)のどの項目が、何によって変わるかを示す。
 同じ対象を追うときは矢印に沿って出来事を読み、記録から判定するときは表で条件を照合する。K番号は独立して変わる状態の軸を示す。

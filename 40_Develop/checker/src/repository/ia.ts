@@ -180,7 +180,7 @@ export function inspectIaRepository(
           reason,
         );
     }
-    for (const k of ["UC", "UX"]) {
+    for (const k of ["UC", "UX", "CH"]) {
       const identity = k + "-XXXXXX";
       const file = path.join(
         root,
@@ -399,7 +399,7 @@ export function inspectIaRepository(
     for (const entry of fs.readdirSync(iaAnalysisRoot, {
       withFileTypes: true,
     })) {
-      if (!entry.isDirectory() || !/^(?:UC|UX)-[0-9]{6}$/u.test(entry.name))
+      if (!entry.isDirectory() || !/^(?:UC|UX|CH)-[0-9]{6}$/u.test(entry.name))
         continue;
       const analysisPath = path.join(
         iaAnalysisRoot,

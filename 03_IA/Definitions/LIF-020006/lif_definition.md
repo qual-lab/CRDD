@@ -43,6 +43,8 @@ stateDiagram-v2
 
 ## 状態間の制約・補足
 
+応答を受け取れなかっただけなら「結果不明」。別の接点で同じ依頼と対象版を照合し、実際に確認した範囲だけを判定する。閲覧できないことを「未実行」とせず、再試行を元の処置に上書きしない。
+
 実行を指示したかどうかと、実際に何が変わったかは別に確かめる。通信が切れたり取消しを依頼したりしても、未実行とは限らない。結果が不明な範囲は再実行せず、中断した操作を照会する。
 回復しても元の結果は書き換えない。回復担当は残る義務と再開条件を確認し、現在の権限で開示できる範囲だけを返す。
 
@@ -59,6 +61,9 @@ stateDiagram-v2
 [UX-000111](../../Analysis/UX-000111/ia_analysis.md#情報設計への反映)、[UX-000113](../../Analysis/UX-000113/ia_analysis.md#情報設計への反映)、[UX-000114](../../Analysis/UX-000114/ia_analysis.md#情報設計への反映)、[UX-000115](../../Analysis/UX-000115/ia_analysis.md#情報設計への反映)、[UX-000116](../../Analysis/UX-000116/ia_analysis.md#情報設計への反映)、[UX-000117](../../Analysis/UX-000117/ia_analysis.md#情報設計への反映)、[UX-000120](../../Analysis/UX-000120/ia_analysis.md#情報設計への反映)、[UX-000121](../../Analysis/UX-000121/ia_analysis.md#情報設計への反映)、[UC-000009](../../Analysis/UC-000009/ia_analysis.md#情報設計への反映)、[UC-000037](../../Analysis/UC-000037/ia_analysis.md#情報設計への反映)、[UC-000038](../../Analysis/UC-000038/ia_analysis.md#情報設計への反映)、[UC-000048](../../Analysis/UC-000048/ia_analysis.md#情報設計への反映)、[UC-000051](../../Analysis/UC-000051/ia_analysis.md#情報設計への反映)、[UC-000052](../../Analysis/UC-000052/ia_analysis.md#情報設計への反映)、[UC-000053](../../Analysis/UC-000053/ia_analysis.md#情報設計への反映)、[UC-000058](../../Analysis/UC-000058/ia_analysis.md#情報設計への反映)、[UC-000060](../../Analysis/UC-000060/ia_analysis.md#情報設計への反映)、[UC-000065](../../Analysis/UC-000065/ia_analysis.md#情報設計への反映)
 
 </details>
+
+利用経路別の根拠：[CH-000006](../../Analysis/CH-000006/ia_analysis.md)
+
 
 ---
 

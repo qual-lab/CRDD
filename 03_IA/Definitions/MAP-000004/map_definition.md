@@ -485,7 +485,12 @@ flowchart TB
 
 </details>
 
+利用経路別の根拠：[CH-000003](../../Analysis/CH-000003/ia_analysis.md)、[CH-000004](../../Analysis/CH-000004/ia_analysis.md)、[CH-000005](../../Analysis/CH-000005/ia_analysis.md)、[CH-000006](../../Analysis/CH-000006/ia_analysis.md)、[CH-000007](../../Analysis/CH-000007/ia_analysis.md)
+
+
 ---
+
+経路を替えたときの読み方：会議の更新を連携から依頼し、別の入口で同じ会議・版を照会する。応答の到着ではなく対象への反映を確かめる。作業の終了から宿題の完了や依頼者の確認を推定しない。[システム連携の比較](../../Analysis/CH-000006/ia_analysis.md)
 
 ## Checklist
 

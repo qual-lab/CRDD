@@ -10,7 +10,7 @@
 | <a id="ia-010126-k004"></a>K004 | 情報の見つけ方 | [IA-010130](../IA-010130/ia_definition.md) | 1 |
 | <a id="ia-010126-k005"></a>K005 | 引き渡しと不足の戻し先 | [IA-010131](../IA-010131/ia_definition.md) | 1 |
 
-適用場面：[UC定義](../IA-000047/ia_definition.md)と[UX定義](../IA-000052/ia_definition.md)から、成果に必要な情報と段階間の受け渡しを分析するとき
+適用場面：[UC定義](../IA-000047/ia_definition.md)、[UX定義](../IA-000052/ia_definition.md)、[利用チャネル定義](../IA-000036/ia_definition.md)から、成果に必要な情報、段階間の受け渡し、経路ごとの条件を照合し、製品全体の分類と所属を決めるとき
 
 関連する情報：[IA](../../02_Information_Model.md#group-148)
 
