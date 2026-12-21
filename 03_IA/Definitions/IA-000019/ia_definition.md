@@ -15,7 +15,13 @@
 | <a id="ia-000019-k018"></a>K018 | 根拠 | [IA-000021](../IA-000021/ia_definition.md) | 1..N |
 | <a id="ia-000019-k019"></a>K019 | 役割の分担 | [IA-000022](../IA-000022/ia_definition.md) | 0..N |
 
-関連する体験：[UC-000004](../../../02_UX/Definitions/UC-000004/uc_definition.md)、[UC-000007](../../../02_UX/Definitions/UC-000007/uc_definition.md)、[UC-000008](../../../02_UX/Definitions/UC-000008/uc_definition.md)
+設計の根拠となる体験：[UC-000004](../../../02_UX/Definitions/UC-000004/uc_definition.md)、[UC-000007](../../../02_UX/Definitions/UC-000007/uc_definition.md)、[UC-000008](../../../02_UX/Definitions/UC-000008/uc_definition.md)
+
+## 利用範囲
+
+| CH-ID | UC-ID | 組 | UX-ID・段階 | 操作主体 | 方式 | 対象操作 | 項目 | 用途 | 操作種別 | 利用条件 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CH-000003 | UC-000004 | A | UX-000102/K002 | 課題の当事者 | 指定なし | AIの理解を本人が訂正し、再提示を受ける | 型 | 直接利用 | 参照 | 面談か記録かは問わない。AIが言い直した内容と本人の訂正・確認を対にして残す。 |
 
 ---
 

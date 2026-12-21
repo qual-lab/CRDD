@@ -12,7 +12,13 @@
 
 適用場面：[成果物](../IA-000001/ia_definition.md)を新設・更新するとき、利用側にも同じ内容を書こうとするとき
 
-関連する体験：[UC-000008](../../../02_UX/Definitions/UC-000008/uc_definition.md)、[UC-000018](../../../02_UX/Definitions/UC-000018/uc_definition.md)、[UC-000023](../../../02_UX/Definitions/UC-000023/uc_definition.md)、[UC-000002](../../../02_UX/Definitions/UC-000002/uc_definition.md)、[UC-000003](../../../02_UX/Definitions/UC-000003/uc_definition.md)、[UC-000014](../../../02_UX/Definitions/UC-000014/uc_definition.md)
+設計の根拠となる体験：[UC-000008](../../../02_UX/Definitions/UC-000008/uc_definition.md)、[UC-000018](../../../02_UX/Definitions/UC-000018/uc_definition.md)、[UC-000023](../../../02_UX/Definitions/UC-000023/uc_definition.md)、[UC-000002](../../../02_UX/Definitions/UC-000002/uc_definition.md)、[UC-000003](../../../02_UX/Definitions/UC-000003/uc_definition.md)、[UC-000014](../../../02_UX/Definitions/UC-000014/uc_definition.md)
+
+## 利用範囲
+
+| CH-ID | UC-ID | 組 | UX-ID・段階 | 操作主体 | 方式 | 対象操作 | 項目 | 用途 | 操作種別 | 利用条件 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CH-000002 | UC-000003 | A | UX-000101/K002 | 人・AI | 指定なし | 見出しと具体例を読む | 型 | 直接利用 | 参照 | 文書内の見出しと原文の位置を保ち、要約から構造の根拠を復元できるようにする。 |
 
 ---
 

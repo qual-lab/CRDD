@@ -11,7 +11,13 @@
 
 適用場面：個別の是正から他の利用先にも共通する問題が見つかったとき
 
-関連する体験：[UC-000019](../../../02_UX/Definitions/UC-000019/uc_definition.md)、[UC-000073](../../../02_UX/Definitions/UC-000073/uc_definition.md)、[UC-000011](../../../02_UX/Definitions/UC-000011/uc_definition.md)、[UC-000068](../../../02_UX/Definitions/UC-000068/uc_definition.md)、[UC-000072](../../../02_UX/Definitions/UC-000072/uc_definition.md)
+設計の根拠となる体験：[UC-000019](../../../02_UX/Definitions/UC-000019/uc_definition.md)、[UC-000073](../../../02_UX/Definitions/UC-000073/uc_definition.md)、[UC-000011](../../../02_UX/Definitions/UC-000011/uc_definition.md)、[UC-000068](../../../02_UX/Definitions/UC-000068/uc_definition.md)、[UC-000072](../../../02_UX/Definitions/UC-000072/uc_definition.md)
+
+## 利用範囲
+
+| CH-ID | UC-ID | 組 | UX-ID・段階 | 操作主体 | 方式 | 対象操作 | 項目 | 用途 | 操作種別 | 利用条件 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CH-000002 | UC-000019 | A | UX-000105/K002 | 人・AI | 指定なし | 規則を改定対象として見直す | 型 | 適用 | 参照 | 標準化の判断を「規則を改定対象として見直す」の判断に用いる。適用条件を満たす場合に限る |
 
 ---
 

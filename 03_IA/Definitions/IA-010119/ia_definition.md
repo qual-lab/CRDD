@@ -16,7 +16,14 @@
 
 関連する情報：[UX](../../02_Information_Model.md#group-137)
 
-関連する体験：[UC-000007](../../../02_UX/Definitions/UC-000007/uc_definition.md)、[UC-000018](../../../02_UX/Definitions/UC-000018/uc_definition.md)、[UC-000015](../../../02_UX/Definitions/UC-000015/uc_definition.md)、[UC-000028](../../../02_UX/Definitions/UC-000028/uc_definition.md)
+設計の根拠となる体験：[UC-000007](../../../02_UX/Definitions/UC-000007/uc_definition.md)、[UC-000018](../../../02_UX/Definitions/UC-000018/uc_definition.md)、[UC-000015](../../../02_UX/Definitions/UC-000015/uc_definition.md)、[UC-000028](../../../02_UX/Definitions/UC-000028/uc_definition.md)
+
+## 利用範囲
+
+| CH-ID | UC-ID | 組 | UX-ID・段階 | 操作主体 | 方式 | 対象操作 | 項目 | 用途 | 操作種別 | 利用条件 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CH-000002 | UC-000007 | B | UX-000102/K007 | 体験設計者 | 指定なし | 比較条件と選んだ体験の理由を引き渡す | 型 | 適用 | 参照 | 利用体験（UX）を「比較条件と選んだ体験の理由を引き渡す」の判断に用いる。適用条件を満たす場合に限る |
+| CH-000003 | UC-000007 | A | UX-000102/K005 | 体験設計者 | 指定なし | 現状と候補で誰の手間が変わるか相談する | 型 | 適用 | 参照 | 利用体験（UX）を「現状と候補で誰の手間が変わるか相談する」の判断に用いる。適用条件を満たす場合に限る |
 
 ---
 

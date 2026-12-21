@@ -164,6 +164,24 @@ export function inspectIaRepository(
               "個別定義がありません。",
             );
         }
+      if (!template && lstatIfPresent(uxDefinitionsRoot)?.isDirectory()) {
+        for (const entry of fs.readdirSync(uxDefinitionsRoot, {
+          withFileTypes: true,
+        })) {
+          if (!entry.isDirectory() || !/^(UC|UX|CH)-\d{6}$/u.test(entry.name))
+            continue;
+          const kind = entry.name.startsWith("CH-")
+            ? "channel"
+            : entry.name.slice(0, 2).toLowerCase();
+          collect(
+            "../02_UX/Definitions/" +
+              entry.name +
+              "/" +
+              kind +
+              "_definition.md",
+          );
+        }
+      }
       const registry = inspectIaRegister(files, template);
       if (!template) targets = registry.paths;
       for (const { file, reason } of registry.issues)

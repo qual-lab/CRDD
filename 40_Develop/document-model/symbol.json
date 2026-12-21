@@ -904,6 +904,14 @@
       ]
     },
     {
+      "symbolId": "document-model.artifact-ia-usage",
+      "kind": "file",
+      "path": "src/ia/usage.ts",
+      "archIds": [
+        "ARCH-000008"
+      ]
+    },
+    {
       "symbolId": "document-model.artifact-ia",
       "kind": "file",
       "path": "src/ia/validation.ts",

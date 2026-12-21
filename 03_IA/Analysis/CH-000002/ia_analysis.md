@@ -3,7 +3,9 @@
 成果物種別: CH別IA分析
 
 - 分析対象: [CH-000002](../../../02_UX/Definitions/CH-000002/channel_definition.md)
-- 入力版・承認範囲・除外: [1f0b9ef5093e・承認範囲](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)。要求指定とUXで選んだ経路を含む。見送り・検討中の経路は除く。[利用段階の逆引き](../../../02_UX/03_Journey_Map.md#利用チャネルの全体像)
+- 入力版・承認範囲・除外: [6bc8a8375ca8・承認範囲](../../../99_Roadmap/Changes/CHG-000083/change.md#usage-review)。要求指定とUXで選んだ経路を含む。見送り・検討中の経路は除く。[利用段階の逆引き](../../../02_UX/03_Journey_Map.md#利用チャネルの全体像)
+
+> 差し戻し後の経路と役割を含む。表の「UXで採用」は製品の提供方針であり、要求による方式指定とは区別する。
 
 ## どの仕事を比較したか
 
@@ -27,6 +29,7 @@
 | [UC-000017](../UC-000017/ia_analysis.md) 同じ版の全結果と是正後の確認を照合する | [UX-000104](../UX-000104/ia_analysis.md) [K006](../../../02_UX/Definitions/UX-000104/ux_definition.md#k006)・[K010](../../../02_UX/Definitions/UX-000104/ux_definition.md#k010) | 監査担当者／方式指定なし | 固定版・必要な全結果・処置と再確認。UXで採用（A・すべて） | [成果の条件](../UC-000017/ia_analysis.md)・[引き継ぎ](../UX-000104/ia_analysis.md) |
 | [UC-000018](../UC-000018/ia_analysis.md) 正式な成果物から引き渡し範囲を確認する | [UX-000104](../UX-000104/ia_analysis.md) [K008](../../../02_UX/Definitions/UX-000104/ux_definition.md#k008)・[K009](../../../02_UX/Definitions/UX-000104/ux_definition.md#k009) | 後続工程の担当者／方式指定なし | 前工程の正式版・承認範囲・残件。UXで採用（A・すべて） | [成果の条件](../UC-000018/ia_analysis.md)・[引き継ぎ](../UX-000104/ia_analysis.md) |
 | [UC-000013](../UC-000013/ia_analysis.md) 根拠を上流へ差し戻す | [UX-000104](../UX-000104/ia_analysis.md) [K011](../../../02_UX/Definitions/UX-000104/ux_definition.md#k011) | 人・AI／方式指定なし | 見直しの根拠。提供義務（A・すべて） | [成果の条件](../UC-000013/ia_analysis.md)・[引き継ぎ](../UX-000104/ia_analysis.md) |
+| [UC-000013](../UC-000013/ia_analysis.md) 根拠を上流へ差し戻す | [UX-000106](../UX-000106/ia_analysis.md) [K004](../../../02_UX/Definitions/UX-000106/ux_definition.md#k004) | 人・AI／方式指定なし | 見送り当時の前提と現在の差。判断者に差し戻す根拠。提供義務（A・すべて） | [成果の条件](../UC-000013/ia_analysis.md)・[引き継ぎ](../UX-000106/ia_analysis.md) |
 | [UC-000019](../UC-000019/ia_analysis.md) 規則を改定対象として見直す | [UX-000105](../UX-000105/ia_analysis.md) [K002](../../../02_UX/Definitions/UX-000105/ux_definition.md#k002) | 人・AI／方式指定なし | 改定前の規則と差分。提供義務（A・すべて） | [成果の条件](../UC-000019/ia_analysis.md)・[引き継ぎ](../UX-000105/ia_analysis.md) |
 | [UC-000020](../UC-000020/ia_analysis.md) 検査結果と確認できなかった範囲を読む | [UX-000105](../UX-000105/ia_analysis.md) [K003](../../../02_UX/Definitions/UX-000105/ux_definition.md#k003) | 文書の作成者／方式指定なし | 対象版・検査範囲・結果と未確認箇所。UXで採用（B・すべて） | [成果の条件](../UC-000020/ia_analysis.md)・[引き継ぎ](../UX-000105/ia_analysis.md) |
 | [UC-000021](../UC-000021/ia_analysis.md) 試験の根拠を読み、追加で確かめる範囲を選ぶ | [UX-000105](../UX-000105/ia_analysis.md) [K004](../../../02_UX/Definitions/UX-000105/ux_definition.md#k004)・[K005](../../../02_UX/Definitions/UX-000105/ux_definition.md#k005) | 試験を選ぶ人／方式指定なし | 検証義務・試験層・対象版・未評価範囲。UXで採用（A・すべて） | [成果の条件](../UC-000021/ia_analysis.md)・[引き継ぎ](../UX-000105/ia_analysis.md) |
@@ -36,7 +39,7 @@
 | [UC-000023](../UC-000023/ia_analysis.md) 作業記録から変更理由をたどる | [UX-000106](../UX-000106/ia_analysis.md) [K001](../../../02_UX/Definitions/UX-000106/ux_definition.md#k001)・[K003](../../../02_UX/Definitions/UX-000106/ux_definition.md#k003) | 人・AI／方式指定なし | 変更記録と判断根拠。提供義務（A・すべて） | [成果の条件](../UC-000023/ia_analysis.md)・[引き継ぎ](../UX-000106/ia_analysis.md) |
 | [UC-000025](../UC-000025/ia_analysis.md) 以前の推論を次の仕事へ渡す | [UX-000106](../UX-000106/ia_analysis.md) [K002](../../../02_UX/Definitions/UX-000106/ux_definition.md#k002)・[K003](../../../02_UX/Definitions/UX-000106/ux_definition.md#k003) | 人・AI／方式指定なし | 推論の前提と時点。提供義務（A・すべて） | [成果の条件](../UC-000025/ia_analysis.md)・[引き継ぎ](../UX-000106/ia_analysis.md) |
 | [UC-000026](../UC-000026/ia_analysis.md) 共有環境なしで対象を開く | [UX-000107](../UX-000107/ia_analysis.md) [K001](../../../02_UX/Definitions/UX-000107/ux_definition.md#k001)・[K005](../../../02_UX/Definitions/UX-000107/ux_definition.md#k005) | 人・AI／方式指定なし | 手元の版と未コミットの変更。提供義務（A・すべて） | [成果の条件](../UC-000026/ia_analysis.md)・[引き継ぎ](../UX-000107/ia_analysis.md) |
-| [UC-000030](../UC-000030/ia_analysis.md) 案件の現況を把握する | [UX-000108](../UX-000108/ia_analysis.md) [K001](../../../02_UX/Definitions/UX-000108/ux_definition.md#k001) | 人・AI／方式指定なし | 同じ案件の時点と根拠。提供義務（A・すべて）、利用者の選択（B・いずれか） | [成果の条件](../UC-000030/ia_analysis.md)・[引き継ぎ](../UX-000108/ia_analysis.md) |
+| [UC-000030](../UC-000030/ia_analysis.md) 案件の現況を把握する | [UX-000108](../UX-000108/ia_analysis.md) [K001](../../../02_UX/Definitions/UX-000108/ux_definition.md#k001)・[K002](../../../02_UX/Definitions/UX-000108/ux_definition.md#k002)・[K003](../../../02_UX/Definitions/UX-000108/ux_definition.md#k003)・[K005](../../../02_UX/Definitions/UX-000108/ux_definition.md#k005) | 人・AI／方式指定なし | 同じ案件の時点と根拠。提供義務（A・すべて）、利用者の選択（B・いずれか） | [成果の条件](../UC-000030/ia_analysis.md)・[引き継ぎ](../UX-000108/ia_analysis.md) |
 | [UC-000032](../UC-000032/ia_analysis.md) 期限を置くかどうかの決定と根拠を記す | [UX-000109](../UX-000109/ia_analysis.md) [K002](../../../02_UX/Definitions/UX-000109/ux_definition.md#k002) | 計画担当者／方式指定なし | 版または作業・期日・変更理由・判断者。UXで採用（B・すべて） | [成果の条件](../UC-000032/ia_analysis.md)・[引き継ぎ](../UX-000109/ia_analysis.md) |
 | [UC-000024](../UC-000024/ia_analysis.md) 保留理由を記し、元の記録に結果を反映する | [UX-000110](../UX-000110/ia_analysis.md) [K002](../../../02_UX/Definitions/UX-000110/ux_definition.md#k002)・[K004](../../../02_UX/Definitions/UX-000110/ux_definition.md#k004) | 計画担当者／方式指定なし | 追跡先・保留理由・担当・見直し条件。UXで採用（A・すべて） | [成果の条件](../UC-000024/ia_analysis.md)・[引き継ぎ](../UX-000110/ia_analysis.md) |
 | [UC-000034](../UC-000034/ia_analysis.md) 会議当時の根拠と決定の反映先を照合する | [UX-000111](../UX-000111/ia_analysis.md) [K001](../../../02_UX/Definitions/UX-000111/ux_definition.md#k001)・[K004](../../../02_UX/Definitions/UX-000111/ux_definition.md#k004)・[K006](../../../02_UX/Definitions/UX-000111/ux_definition.md#k006) | 会議の参加者／方式指定なし | 会議と発言・候補・判断者・反映先。UXで採用（A・すべて） | [成果の条件](../UC-000034/ia_analysis.md)・[引き継ぎ](../UX-000111/ia_analysis.md) |
@@ -68,6 +71,8 @@
 | [CH-000004](../CH-000004/ia_analysis.md) 一覧から原本 | 案件・観測時点・比較条件 | 当時と現在の差、開示範囲 | 比較を保留し観測時点を示す |
 
 ## 情報設計への反映
+
+利用範囲の判断：規則の改定案、宿題の報告、比較結果は別の記録。追記と元の記録の置換を分ける。直接扱う例は[IA-000011 案内と参照先](../../Definitions/IA-000011/ia_definition.md#利用範囲)。
 
 確認に使う項目：[IA-000122/K005](../../Definitions/IA-000122/ia_definition.md#ia-000122-k005) 比較結果、[IA-000123/K004](../../Definitions/IA-000123/ia_definition.md#ia-000123-k004) 観測点、[IA-000014/K008](../../Definitions/IA-000014/ia_definition.md#ia-000014-k008) 移行判断。
 

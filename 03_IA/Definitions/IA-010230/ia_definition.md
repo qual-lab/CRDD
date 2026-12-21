@@ -13,7 +13,14 @@
 
 関連するライフサイクル：[LIF-000009：媒体ごとの公開と反応の帰属](../LIF-000009/lif_definition.md)
 
-関連する体験：[UC-000073](../../../02_UX/Definitions/UC-000073/uc_definition.md)、[UC-000069](../../../02_UX/Definitions/UC-000069/uc_definition.md)、[UC-000067](../../../02_UX/Definitions/UC-000067/uc_definition.md)、[UC-000070](../../../02_UX/Definitions/UC-000070/uc_definition.md)、[UC-000072](../../../02_UX/Definitions/UC-000072/uc_definition.md)
+設計の根拠となる体験：[UC-000073](../../../02_UX/Definitions/UC-000073/uc_definition.md)、[UC-000069](../../../02_UX/Definitions/UC-000069/uc_definition.md)、[UC-000067](../../../02_UX/Definitions/UC-000067/uc_definition.md)、[UC-000070](../../../02_UX/Definitions/UC-000070/uc_definition.md)、[UC-000072](../../../02_UX/Definitions/UC-000072/uc_definition.md)
+
+## 利用範囲
+
+| CH-ID | UC-ID | 組 | UX-ID・段階 | 操作主体 | 方式 | 対象操作 | 項目 | 用途 | 操作種別 | 利用条件 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CH-000008 | UC-000070 | A | UX-000122/K006 | 公開判断者・掲載担当者 | 指定なし | 承認した内容を掲載・訂正する | 型 | 適用 | 参照 | 公開と訂正を「承認した内容を掲載・訂正する」の判断に用いる。適用条件を満たす場合に限る |
+| CH-000008 | UC-000070 | A | UX-000122/K007 | 公開判断者・掲載担当者 | 指定なし | 承認した内容を掲載・訂正する | 型 | 適用 | 参照 | 公開と訂正を「承認した内容を掲載・訂正する」の判断に用いる。適用条件を満たす場合に限る |
 
 ---
 

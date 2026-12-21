@@ -36,6 +36,8 @@
 
 ## 情報設計への反映
 
+利用範囲の判断：参照する情報の例は[IA-020001 委任範囲](../../Definitions/IA-020001/ia_definition.md#利用範囲)。この操作で情報を読むことから更新までは求めない。判断基準の例は[IA-010003 決定権限](../../Definitions/IA-010003/ia_definition.md#利用範囲)。
+
 利用経路の照合：[CH-000003](../CH-000003/ia_analysis.md)、[CH-000004](../CH-000004/ia_analysis.md)
 
 | 分析対象 | 反映先 | 処置 | 理由・検証意図 |
@@ -46,6 +48,7 @@
 | 委任した作業 | [LIF-020011/K001](../../Definitions/LIF-020011/lif_definition.md#lif-020011-k001) | 利用 | 判断を待つ間に、停止した作業と継続できる作業を分ける |
 | 許可範囲と停止条件 | [IA-020008](../../Definitions/IA-020008/ia_definition.md)<br>[IA-020009](../../Definitions/IA-020009/ia_definition.md)<br>[IA-020010](../../Definitions/IA-020010/ia_definition.md)<br>[IA-020004](../../Definitions/IA-020004/ia_definition.md)<br>[IA-020006](../../Definitions/IA-020006/ia_definition.md) | 利用 | 前提の変化で有力になった案から再検討できる。 |
 | 利用時の照合 | [REL-020009](../../Definitions/REL-020009/rel_definition.md) | 利用 | 以前見送った案をもう一度検討する。前提の変化で有力になった案から再検討できる。 |
+| 利用時の照合 | [REL-020011](../../Definitions/REL-020011/rel_definition.md) | 利用 | 人に判断が残る理由の照会ではなく、委任者がUC-000041で続行できる範囲を確かめる。 |
 
 照合する情報マップ：[MAP-000003](../../Definitions/MAP-000003/map_definition.md)、[MAP-000004](../../Definitions/MAP-000004/map_definition.md)　人が許した探索範囲を実際の試行と照合できるか。
 

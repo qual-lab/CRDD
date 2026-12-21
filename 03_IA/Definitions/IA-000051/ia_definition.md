@@ -16,10 +16,16 @@
 
 K004の経路からK006の各段階と利用条件をたどり、UC・操作・主体・指定方式を逆引きする。要求由来とUXで選んだ経路を分ける。
 
-関連する体験：[UC-000007](../../../02_UX/Definitions/UC-000007/uc_definition.md)、[UC-000046](../../../02_UX/Definitions/UC-000046/uc_definition.md)、[UC-000049](../../../02_UX/Definitions/UC-000049/uc_definition.md)、[UC-000044](../../../02_UX/Definitions/UC-000044/uc_definition.md)
+設計の根拠となる体験：[UC-000007](../../../02_UX/Definitions/UC-000007/uc_definition.md)、[UC-000046](../../../02_UX/Definitions/UC-000046/uc_definition.md)、[UC-000049](../../../02_UX/Definitions/UC-000049/uc_definition.md)、[UC-000044](../../../02_UX/Definitions/UC-000044/uc_definition.md)
 
 利用経路別の根拠：[CH-000008](../../Analysis/CH-000008/ia_analysis.md)
 
+
+## 利用範囲
+
+| CH-ID | UC-ID | 組 | UX-ID・段階 | 操作主体 | 方式 | 対象操作 | 項目 | 用途 | 操作種別 | 利用条件 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CH-000002 | UC-000007 | B | UX-000102/K007 | 体験設計者 | 指定なし | 比較条件と選んだ体験の理由を引き渡す | 型 | 直接利用 | 参照 | 対話で選択肢を絞っても、比較した日常の条件と見送った根拠を原文に残す。 |
 
 ---
 

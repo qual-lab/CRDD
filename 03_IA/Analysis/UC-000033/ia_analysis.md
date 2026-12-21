@@ -34,6 +34,8 @@
 
 ## 情報設計への反映
 
+利用範囲の判断：参照する情報の例は[IA-020042 期限の設定履歴](../../Definitions/IA-020042/ia_definition.md#利用範囲)。この操作で情報を読むことから更新までは求めない。判断基準の例は[IA-010187 計画管理](../../Definitions/IA-010187/ia_definition.md#利用範囲)。
+
 利用経路の照合：[CH-000004](../CH-000004/ia_analysis.md)、[CH-000003](../CH-000003/ia_analysis.md)
 
 | 分析対象 | 反映先 | 処置 | 理由・検証意図 |
@@ -42,6 +44,7 @@
 | 残作業と見込みの根拠 | [IA-000117](../../Definitions/IA-000117/ia_definition.md)<br>[IA-000118](../../Definitions/IA-000118/ia_definition.md)<br>[IA-020043](../../Definitions/IA-020043/ia_definition.md) | 利用 | 確定した期日と実際の完了で判定し、予測とは区別する |
 | 状態の照合 | [LIF-020005/K001](../../Definitions/LIF-020005/lif_definition.md#lif-020005-k001)<br>[LIF-020005/K002](../../Definitions/LIF-020005/lif_definition.md#lif-020005-k002) | 利用 | 確定した期日と実際の完了で判定し、予測とは区別する |
 | 利用時の照合 | [REL-020013](../../Definitions/REL-020013/rel_definition.md) | 利用 | 期限の変更前後で遅れを確かめる。当初からの遅れとこれからの調整を分けて説明できる。 |
+| 利用時の照合 | [REL-020007](../../Definitions/REL-020007/rel_definition.md) | 利用 | 担当者は期限・宿題・関連作業を日程の判断者に渡す。節目への影響はUX-000109のUC-000033で判断し、期限の変更はUC-000032に分ける。 |
 
 照合する情報マップ：[MAP-000004](../../Definitions/MAP-000004/map_definition.md)　期限の変更前後で残作業と遅れを比較できるか。
 

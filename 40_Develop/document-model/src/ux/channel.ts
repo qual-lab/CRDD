@@ -3,6 +3,39 @@
  * @responsibility 経路の意味や承認を推定せず、明記された対応の欠落を返す。
  * @trace ARCH-000001
  */
+/**
+ * 段階で指定した経路・観点に対応する操作を選ぶ。
+ * @responsibility 操作名が一致する段階に、別操作の主体や方式を混ぜない。
+ * @trace ARCH-000001
+ * @param rows UCの経路条件。
+ * @param ch 利用経路。
+ * @param proposal UX提供案か。
+ * @param operation 接点の操作名。
+ * @returns 一致する行。接点が総称なら同じ経路・観点の行。
+ * @precondition 読取り済みのUC別の行。
+ * @postcondition 入力順を維持する。
+ * @effect なし。
+ * @failure 該当しなければ空。
+ * @invariant 提供義務とUX提供案を混在させない。
+ * @boundary 文書内の表のみ。
+ * @security 文字列の照合のみ。
+ * @concurrency 同期、共有状態なし。
+ */
+export function applicableRoutes(
+  rows: readonly string[][],
+  ch: string,
+  proposal: boolean,
+  operation: string,
+) {
+  const routes = rows.filter(
+    (r) =>
+      r[4]?.match(/CH-\d{6}\b/gu)?.includes(ch) &&
+      (r[1] === "UX提供案") === proposal,
+  );
+  const exact = routes.filter((r) => r[0] === operation);
+  return exact.length ? exact : routes;
+}
+
 type Issue = { path: string; message: string };
 
 /**
@@ -361,13 +394,12 @@ export function inspectChannelLinks(
           traced.add(uc + c);
           const trace = x + step + uc + c;
           stepKeys.add(trace);
-          const routes = (groups.get(uc) ?? []).filter(
-            (r) =>
-              refs(r[4] ?? "").has(c) && (r[1] === "UX提供案") === proposal,
+          const applicable = applicableRoutes(
+            groups.get(uc) ?? [],
+            c,
+            proposal,
+            operation,
           );
-          // まとめた接点名なら該当する提供条件を保ち、操作を明記した段階には他の操作を足さない。
-          const exact = routes.filter((r) => r[0] === operation);
-          const applicable = exact.length ? exact : routes;
           const ops = operations.get(trace) ?? new Set<string>();
           for (const row of applicable) ops.add(row[0] ?? "");
           operations.set(trace, ops);

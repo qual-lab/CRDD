@@ -16,7 +16,13 @@
 
 関連するライフサイクル：[LIF-020003：設定項目の指定と反映](../LIF-020003/lif_definition.md)
 
-関連する体験：[UC-000008](../../../02_UX/Definitions/UC-000008/uc_definition.md)、[UC-000018](../../../02_UX/Definitions/UC-000018/uc_definition.md)、[UC-000013](../../../02_UX/Definitions/UC-000013/uc_definition.md)
+設計の根拠となる体験：[UC-000008](../../../02_UX/Definitions/UC-000008/uc_definition.md)、[UC-000018](../../../02_UX/Definitions/UC-000018/uc_definition.md)、[UC-000013](../../../02_UX/Definitions/UC-000013/uc_definition.md)
+
+## 利用範囲
+
+| CH-ID | UC-ID | 組 | UX-ID・段階 | 操作主体 | 方式 | 対象操作 | 項目 | 用途 | 操作種別 | 利用条件 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CH-000002 | UC-000008 | A | UX-000102/K005 | 情報設計者 | 指定なし | 定義と関係図で情報の意味を突き合わせる | 型 | 適用 | 参照 | 情報設計（IA）を「定義と関係図で情報の意味を突き合わせる」の判断に用いる。適用条件を満たす場合に限る |
 
 ---
 

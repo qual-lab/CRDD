@@ -3,7 +3,7 @@
 成果物種別: CH別IA分析
 
 - 分析対象: [CH-000005](../../../02_UX/Definitions/CH-000005/channel_definition.md)
-- 入力版・承認範囲・除外: [1f0b9ef5093e・承認範囲](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)。要求指定とUXで選んだ経路を含む。見送り・検討中の経路は除く。[利用段階の逆引き](../../../02_UX/03_Journey_Map.md#利用チャネルの全体像)
+- 入力版・承認範囲・除外: [6bc8a8375ca8・承認範囲](../../../99_Roadmap/Changes/CHG-000083/change.md#usage-review)。要求指定とUXで選んだ経路を含む。見送り・検討中の経路は除く。[利用段階の逆引き](../../../02_UX/03_Journey_Map.md#利用チャネルの全体像)
 
 ## どの仕事を比較したか
 
@@ -36,6 +36,8 @@
 | [CH-000002](../CH-000002/ia_analysis.md) 検査記録へ戻る | 入力の版と検査対象範囲 | 実行時の版と現在の版の差 | 根拠不足を明記し必要箇所を再確認 |
 
 ## 情報設計への反映
+
+利用範囲の判断：初期登録時の未設定と回復時の旧資格を区別し、日常の管理権限を補わない。直接扱う例は[IA-000092 確認の前提](../../Definitions/IA-000092/ia_definition.md#利用範囲)。
 
 確認に使う項目：[IA-020134/K001](../../Definitions/IA-020134/ia_definition.md#ia-020134-k001) 初期化の確認、[IA-020136/K006](../../Definitions/IA-020136/ia_definition.md#ia-020136-k006) 旧資格の失効、[IA-020136/K007](../../Definitions/IA-020136/ia_definition.md#ia-020136-k007) 本人との結び付け。
 

@@ -34,6 +34,8 @@
 
 ## 情報設計への反映
 
+利用範囲の判断：課題の当事者がAIの理解を訂正するのはK002。K003で採用案と元の問題を比べるのはUC-000005。参照する情報の例は[IA-000016 探索記録](../../Definitions/IA-000016/ia_definition.md#利用範囲)。条件に応じて書き込むのは問題認識の確認の更新。判断基準の例は[IA-010114 課題探索・要求形成（Discovery）](../../Definitions/IA-010114/ia_definition.md#利用範囲)。
+
 利用経路の照合：[CH-000003](../CH-000003/ia_analysis.md)
 
 | 分析対象 | 反映先 | 処置 | 理由・検証意図 |
@@ -41,7 +43,7 @@
 | 観察と理解の訂正 | [IA-000016](../../Definitions/IA-000016/ia_definition.md)<br>[IA-000017](../../Definitions/IA-000017/ia_definition.md) | 利用 | 返した理解と訂正前後の差を残す |
 | 対照案と解く範囲 | [IA-000018](../../Definitions/IA-000018/ia_definition.md)<br>[IA-000028](../../Definitions/IA-000028/ia_definition.md) | 利用 | 選ばなかった理由から要求の根に戻る |
 | 探索記録と定義 | [LIF-000001/K001](../../Definitions/LIF-000001/lif_definition.md#lif-000001-k001) | 利用 | 探索の完了は解決の実証ではない |
-| 利用時の照合 | [REL-000004](../../Definitions/REL-000004/rel_definition.md) | 利用 | 採用案から元の困りごとを確かめる。利用者が解決を望んだ問題に絞って効果を確かめられる。 |
+| 利用時の照合 | REL（不要） | 不要 | 課題の当事者がAIの理解を訂正するのはK002。K003で採用案と元の問題を比べるのはUC-000005。 |
 
 照合する情報マップ：[MAP-000002](../../Definitions/MAP-000002/map_definition.md)、[MAP-000003](../../Definitions/MAP-000003/map_definition.md)　採った要求から実際の困りごとまで戻れるか。
 

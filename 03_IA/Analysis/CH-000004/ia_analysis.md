@@ -3,7 +3,9 @@
 成果物種別: CH別IA分析
 
 - 分析対象: [CH-000004](../../../02_UX/Definitions/CH-000004/channel_definition.md)
-- 入力版・承認範囲・除外: [1f0b9ef5093e・承認範囲](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)。要求指定とUXで選んだ経路を含む。見送り・検討中の経路は除く。[利用段階の逆引き](../../../02_UX/03_Journey_Map.md#利用チャネルの全体像)
+- 入力版・承認範囲・除外: [6bc8a8375ca8・承認範囲](../../../99_Roadmap/Changes/CHG-000083/change.md#usage-review)。要求指定とUXで選んだ経路を含む。見送り・検討中の経路は除く。[利用段階の逆引き](../../../02_UX/03_Journey_Map.md#利用チャネルの全体像)
+
+> 差し戻し後の経路と役割を含む。表の「UXで採用」は製品の提供方針であり、要求による方式指定とは区別する。
 
 ## どの仕事を比較したか
 
@@ -12,7 +14,7 @@
 | [UC-000006](../UC-000006/ia_analysis.md) 見直し時期を迎えた構想と判断状況を探す | [UX-000103](../UX-000103/ia_analysis.md) [K001](../../../02_UX/Definitions/UX-000103/ux_definition.md#k001)・[K002](../../../02_UX/Definitions/UX-000103/ux_definition.md#k002) | 計画担当者／方式指定なし | 構想・採用範囲・判断時点・次の観測。UXで採用（B・すべて） | [成果の条件](../UC-000006/ia_analysis.md)・[引き継ぎ](../UX-000103/ia_analysis.md) |
 | [UC-000027](../UC-000027/ia_analysis.md) ブランチと差分を確認する | [UX-000107](../UX-000107/ia_analysis.md) [K002](../../../02_UX/Definitions/UX-000107/ux_definition.md#k002)・[K003](../../../02_UX/Definitions/UX-000107/ux_definition.md#k003)・[K004](../../../02_UX/Definitions/UX-000107/ux_definition.md#k004) | 人／画面 | ブランチ・版・差分・ステージ・競合。提供義務（A・すべて） | [成果の条件](../UC-000027/ia_analysis.md)・[引き継ぎ](../UX-000107/ia_analysis.md) |
 | [UC-000029](../UC-000029/ia_analysis.md) 確定した変更を送信する | [UX-000107](../UX-000107/ia_analysis.md) [K006](../../../02_UX/Definitions/UX-000107/ux_definition.md#k006) | 人／画面 | 共有先と送る版・反映結果。公開済みの操作・許可範囲に限る。提供義務（A・すべて） | [成果の条件](../UC-000029/ia_analysis.md)・[引き継ぎ](../UX-000107/ia_analysis.md) |
-| [UC-000030](../UC-000030/ia_analysis.md) 案件の現況を把握する | [UX-000108](../UX-000108/ia_analysis.md) [K001](../../../02_UX/Definitions/UX-000108/ux_definition.md#k001) | 人／画面 | 同じ案件の時点と根拠。提供義務（A・すべて）、利用者の選択（B・いずれか） | [成果の条件](../UC-000030/ia_analysis.md)・[引き継ぎ](../UX-000108/ia_analysis.md) |
+| [UC-000030](../UC-000030/ia_analysis.md) 案件の現況を把握する | [UX-000108](../UX-000108/ia_analysis.md) [K001](../../../02_UX/Definitions/UX-000108/ux_definition.md#k001)・[K002](../../../02_UX/Definitions/UX-000108/ux_definition.md#k002)・[K003](../../../02_UX/Definitions/UX-000108/ux_definition.md#k003)・[K005](../../../02_UX/Definitions/UX-000108/ux_definition.md#k005) | 人／画面 | 同じ案件の時点と根拠。提供義務（A・すべて）、利用者の選択（B・いずれか） | [成果の条件](../UC-000030/ia_analysis.md)・[引き継ぎ](../UX-000108/ia_analysis.md) |
 | [UC-000027](../UC-000027/ia_analysis.md) ブランチと差分を確認する | [UX-000108](../UX-000108/ia_analysis.md) [K004](../../../02_UX/Definitions/UX-000108/ux_definition.md#k004) | 人／画面 | 選んだ作業先と差分。提供義務（A・すべて） | [成果の条件](../UC-000027/ia_analysis.md)・[引き継ぎ](../UX-000108/ia_analysis.md) |
 | [UC-000031](../UC-000031/ia_analysis.md) 案件に属する作業先と基点を選ぶ | [UX-000108](../UX-000108/ia_analysis.md) [K006](../../../02_UX/Definitions/UX-000108/ux_definition.md#k006) | 作業を依頼する人／方式指定なし | 案件・リポジトリ・基点・改訂版。UXで採用（A・すべて） | [成果の条件](../UC-000031/ia_analysis.md)・[引き継ぎ](../UX-000108/ia_analysis.md) |
 | [UC-000032](../UC-000032/ia_analysis.md) 版と作業を区別して期限を設定・変更する | [UX-000109](../UX-000109/ia_analysis.md) [K001](../../../02_UX/Definitions/UX-000109/ux_definition.md#k001)・[K002](../../../02_UX/Definitions/UX-000109/ux_definition.md#k002) | 計画担当者／方式指定なし | 版または作業・期日・変更理由・判断者。UXで採用（A・すべて） | [成果の条件](../UC-000032/ia_analysis.md)・[引き継ぎ](../UX-000109/ia_analysis.md) |
@@ -23,6 +25,8 @@
 | [UC-000034](../UC-000034/ia_analysis.md) 決定候補の採否と行き先を選び、反映を確認する | [UX-000111](../UX-000111/ia_analysis.md) [K002](../../../02_UX/Definitions/UX-000111/ux_definition.md#k002)・[K003](../../../02_UX/Definitions/UX-000111/ux_definition.md#k003)・[K011](../../../02_UX/Definitions/UX-000111/ux_definition.md#k011) | 会議の参加者／方式指定なし | 会議と発言・候補・判断者・反映先。UXで採用（B・すべて） | [成果の条件](../UC-000034/ia_analysis.md)・[引き継ぎ](../UX-000111/ia_analysis.md) |
 | [UC-000036](../UC-000036/ia_analysis.md) 会議記録の一覧、取得 | [UX-000111](../UX-000111/ia_analysis.md) [K007](../../../02_UX/Definitions/UX-000111/ux_definition.md#k007) | 人／画面 | 当時の約束・最新の報告・確認有無。提供義務（A・すべて）、利用者の選択（B・いずれか） | [成果の条件](../UC-000036/ia_analysis.md)・[引き継ぎ](../UX-000111/ia_analysis.md) |
 | [UC-000037](../UC-000037/ia_analysis.md) 引き受けた宿題を選び、報告と確認状況を確かめる | [UX-000111](../UX-000111/ia_analysis.md) [K008](../../../02_UX/Definitions/UX-000111/ux_definition.md#k008)・[K011](../../../02_UX/Definitions/UX-000111/ux_definition.md#k011) | 宿題の担当者／方式指定なし | 宿題・当時の約束・最新報告・依頼者確認。UXで採用（B・すべて） | [成果の条件](../UC-000037/ia_analysis.md)・[引き継ぎ](../UX-000111/ia_analysis.md) |
+| [UC-000037](../UC-000037/ia_analysis.md) 報告と結び付いた作業の進み具合と停止理由を見る | [UX-000111](../UX-000111/ia_analysis.md) [K008](../../../02_UX/Definitions/UX-000111/ux_definition.md#k008) | 宿題の依頼者／方式指定なし | 関連作業・報告番号・停止理由。閲覧で状態を変更しない。UXで採用（C・すべて） | [成果の条件](../UC-000037/ia_analysis.md)・[引き継ぎ](../UX-000111/ia_analysis.md) |
+| [UC-000037](../UC-000037/ia_analysis.md) 対象の報告を指定し、確認した内容を記録する | [UX-000111](../UX-000111/ia_analysis.md) [K008](../../../02_UX/Definitions/UX-000111/ux_definition.md#k008) | 宿題の依頼者／方式指定なし | 報告番号・確認者・時点・内容。閲覧とは別に記録。UXで採用（D・すべて） | [成果の条件](../UC-000037/ia_analysis.md)・[引き継ぎ](../UX-000111/ia_analysis.md) |
 | [UC-000038](../UC-000038/ia_analysis.md) 会議記録・論点の削除 | [UX-000111](../UX-000111/ia_analysis.md) [K010](../../../02_UX/Definitions/UX-000111/ux_definition.md#k010) | 人／画面 | 明示確認した一件と削除結果。提供義務（A・すべて）、利用者の選択（B・いずれか） | [成果の条件](../UC-000038/ia_analysis.md)・[引き継ぎ](../UX-000111/ia_analysis.md) |
 | [UC-000039](../UC-000039/ia_analysis.md) 複数案件を一覧で比べ、根拠を調べる先を選ぶ | [UX-000112](../UX-000112/ia_analysis.md) [K001](../../../02_UX/Definitions/UX-000112/ux_definition.md#k001)・[K002](../../../02_UX/Definitions/UX-000112/ux_definition.md#k002)・[K003](../../../02_UX/Definitions/UX-000112/ux_definition.md#k003) | 複数案件の管理者／方式指定なし | 閲覧可能な案件・比較基準・出所・時点・欠落。UXで採用（A・すべて） | [成果の条件](../UC-000039/ia_analysis.md)・[引き継ぎ](../UX-000112/ia_analysis.md) |
 | [UC-000041](../UC-000041/ia_analysis.md) 実行可能な範囲を照合し、続行の可否を確認する | [UX-000113](../UX-000113/ia_analysis.md) [K002](../../../02_UX/Definitions/UX-000113/ux_definition.md#k002)・[K005](../../../02_UX/Definitions/UX-000113/ux_definition.md#k005) | 委任者／方式指定なし | 元の依頼・許可範囲・人に残る判断。UXで採用（B・すべて） | [成果の条件](../UC-000041/ia_analysis.md)・[引き継ぎ](../UX-000113/ia_analysis.md) |
@@ -63,6 +67,8 @@
 | [CH-000005](../CH-000005/ia_analysis.md) 管理の再開 | 対象環境と既存管理者の登録 | 初回設定の事実、旧資格の失効 | 確認不能なら初期化しない |
 
 ## 情報設計への反映
+
+利用範囲の判断：宿題の確認と会議の編集で同じ会議記録を使っても、更新する項目は異なる。直接扱う例は[IA-000113 ロードマップ](../../Definitions/IA-000113/ia_definition.md#利用範囲)。
 
 確認に使う項目：[IA-020073/K002](../../Definitions/IA-020073/ia_definition.md#ia-020073-k002) 依頼者の確認時点、[IA-000123/K006](../../Definitions/IA-000123/ia_definition.md#ia-000123-k006) 観測範囲の不足、[IA-020062/K009](../../Definitions/IA-020062/ia_definition.md#ia-020062-k009) 権限者の確認。
 

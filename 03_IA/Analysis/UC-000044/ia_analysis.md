@@ -38,6 +38,8 @@
 
 ## 情報設計への反映
 
+利用範囲の判断：参照する情報の例は[IA-020082 依頼の内容](../../Definitions/IA-020082/ia_definition.md#利用範囲)。条件に応じて書き込むのは作業の依頼（Request）の作成、取消しの依頼の作成。判断基準の例は[IA-010008 作業継続の基準](../../Definitions/IA-010008/ia_definition.md#利用範囲)。
+
 利用経路の照合：[CH-000003](../CH-000003/ia_analysis.md)
 
 | 分析対象 | 反映先 | 処置 | 理由・検証意図 |
@@ -47,7 +49,7 @@
 | 元の依頼と戻った結果 | [IA-020081](../../Definitions/IA-020081/ia_definition.md) | 新設 | 受付・取消後の実作用と採用の違いを追う |
 | 元の依頼と戻った結果 | [IA-020097](../../Definitions/IA-020097/ia_definition.md) | 利用 | 受付・取消後の実作用と採用の違いを追う |
 | 依頼の受付と結果の受領 | [LIF-020010/K002](../../Definitions/LIF-020010/lif_definition.md#lif-020010-k002) | 利用 | 受領を実行成功や採用に読み替えない |
-| 利用時の照合 | [REL-020020](../../Definitions/REL-020020/rel_definition.md) | 利用 | 受け取った結果を今回の条件と照合する。不足した分だけを依頼し直せる。 |
+| 利用時の照合 | [REL-020020](../../Definitions/REL-020020/rel_definition.md) | 利用 | 元の会話で依頼・試行と届いた版を照会する場合。結果を受け取っても自動では採用しない。 |
 | 利用時の照合 | [REL-020019](../../Definitions/REL-020019/rel_definition.md) | 利用 | 切断前の依頼に戻って受付を調べる。切断前の会話を起点に仕事を続けられる。 |
 
 照合する情報マップ：[MAP-000001](../../Definitions/MAP-000001/map_definition.md)、[MAP-000003](../../Definitions/MAP-000003/map_definition.md)、[MAP-000004](../../Definitions/MAP-000004/map_definition.md)　手渡した情報と戻ってきた結果を同じ仕事に結べるか。

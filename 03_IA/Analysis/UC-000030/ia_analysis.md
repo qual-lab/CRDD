@@ -38,6 +38,8 @@
 
 ## 情報設計への反映
 
+利用範囲の判断：参照する情報の例は[IA-000119 プロジェクトの現在地](../../Definitions/IA-000119/ia_definition.md#利用範囲)。この操作で情報を読むことから更新までは求めない。判断基準の例は[IA-010199 進捗とリスクの管理](../../Definitions/IA-010199/ia_definition.md#利用範囲)。
+
 利用経路の照合：[CH-000002](../CH-000002/ia_analysis.md)、[CH-000003](../CH-000003/ia_analysis.md)、[CH-000004](../CH-000004/ia_analysis.md)
 
 | 分析対象 | 反映先 | 処置 | 理由・検証意図 |
@@ -46,8 +48,8 @@
 | 訂正前後の分析と前提 | [IA-020038](../../Definitions/IA-020038/ia_definition.md)<br>[IA-020039](../../Definitions/IA-020039/ia_definition.md)<br>[IA-020040](../../Definitions/IA-020040/ia_definition.md) | 利用 | 情報源が競合する範囲を明示する |
 | 未完了事項 | [LIF-000006/K001](../../Definitions/LIF-000006/lif_definition.md#lif-000006-k001) | 利用 | 残件の終了と集計から見えないことを分ける |
 | 進捗の範囲と停止理由 | [IA-020059](../../Definitions/IA-020059/ia_definition.md)<br>[IA-020032](../../Definitions/IA-020032/ia_definition.md)<br>[IA-020060](../../Definitions/IA-020060/ia_definition.md) | 利用 | 会議後に新しく分かったリスクに絞って相談できる。 |
-| 利用時の照合 | [REL-020012](../../Definitions/REL-020012/rel_definition.md) | 利用 | 進捗の要約から停止の根拠に戻る。誰のどの判断があれば仕事が進むか分かる。 |
-| 利用時の照合 | [REL-020002](../../Definitions/REL-020002/rel_definition.md) | 利用 | 会議から今の案件の状況を知る。会議後に新しく分かったリスクに絞って相談できる。 |
+| 利用時の照合 | [REL-020012](../../Definitions/REL-020012/rel_definition.md) | 利用 | 運営担当が同じ案件と時点の残件から停止理由と判断待ちを確かめる。記録不足と停止は別。 |
+| 利用時の照合 | [REL-020002](../../Definitions/REL-020002/rel_definition.md) | 利用 | 会議が属する案件に限り、当時の決定と現在の情報を時点・版で照合。現況の方が古ければ保留。 |
 
 照合する情報マップ：[MAP-000001](../../Definitions/MAP-000001/map_definition.md)、[MAP-000004](../../Definitions/MAP-000004/map_definition.md)　状況の基準時点から進行中の仕事と不足情報に戻れるか。
 

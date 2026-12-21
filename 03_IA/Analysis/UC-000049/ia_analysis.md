@@ -38,6 +38,8 @@
 
 ## 情報設計への反映
 
+利用範囲の判断：切断前の依頼へ戻る照会はK008。結果を見て再試行か回復か決めるK009はUC-000048。参照する情報の例は[IA-020080 作業の依頼（Request）](../../Definitions/IA-020080/ia_definition.md#利用範囲)。この操作で情報を読むことから更新までは求めない。判断基準の例は[IA-010010 中断後の確認基準](../../Definitions/IA-010010/ia_definition.md#利用範囲)。
+
 利用経路の照合：[CH-000003](../CH-000003/ia_analysis.md)、[CH-000004](../CH-000004/ia_analysis.md)、[CH-000006](../CH-000006/ia_analysis.md)
 
 | 分析対象 | 反映先 | 処置 | 理由・検証意図 |
@@ -48,7 +50,6 @@
 | 利用範囲と到着結果 | [IA-020130](../../Definitions/IA-020130/ia_definition.md) | 拡張 | 残る処置と開示可否を分ける |
 | 利用範囲と到着結果 | [IA-020097](../../Definitions/IA-020097/ia_definition.md)<br>[IA-020108](../../Definitions/IA-020108/ia_definition.md) | 利用 | 残る処置と開示可否を分ける |
 | 依頼の受付と結果の受領 | [LIF-020010/K001](../../Definitions/LIF-020010/lif_definition.md#lif-020010-k001) | 利用 | 受付不明を未実行と扱わない |
-| 利用時の照合 | [REL-020020](../../Definitions/REL-020020/rel_definition.md) | 利用 | 受け取った結果を今回の条件と照合する。不足した分だけを依頼し直せる。 |
 | 利用時の照合 | [REL-020019](../../Definitions/REL-020019/rel_definition.md) | 利用 | 切断前の依頼に戻って受付を調べる。切断前の会話を起点に仕事を続けられる。 |
 
 照合する情報マップ：[MAP-000001](../../Definitions/MAP-000001/map_definition.md)、[MAP-000003](../../Definitions/MAP-000003/map_definition.md)、[MAP-000004](../../Definitions/MAP-000004/map_definition.md)　切断前の依頼を再送せずに受付と結果を調べられるか。

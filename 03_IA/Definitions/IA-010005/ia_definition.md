@@ -19,7 +19,13 @@
 
 関連するライフサイクル：[LIF-020002：本人の同意と操作の許可](../LIF-020002/lif_definition.md)、[LIF-020006：中断した処置の結果](../LIF-020006/lif_definition.md)
 
-関連する体験：[UC-000040](../../../02_UX/Definitions/UC-000040/uc_definition.md)、[UC-000004](../../../02_UX/Definitions/UC-000004/uc_definition.md)、[UC-000042](../../../02_UX/Definitions/UC-000042/uc_definition.md)、[UC-000047](../../../02_UX/Definitions/UC-000047/uc_definition.md)、[UC-000011](../../../02_UX/Definitions/UC-000011/uc_definition.md)、[UC-000041](../../../02_UX/Definitions/UC-000041/uc_definition.md)、[UC-000048](../../../02_UX/Definitions/UC-000048/uc_definition.md)、[UC-000043](../../../02_UX/Definitions/UC-000043/uc_definition.md)、[UC-000046](../../../02_UX/Definitions/UC-000046/uc_definition.md)
+設計の根拠となる体験：[UC-000040](../../../02_UX/Definitions/UC-000040/uc_definition.md)、[UC-000004](../../../02_UX/Definitions/UC-000004/uc_definition.md)、[UC-000042](../../../02_UX/Definitions/UC-000042/uc_definition.md)、[UC-000047](../../../02_UX/Definitions/UC-000047/uc_definition.md)、[UC-000011](../../../02_UX/Definitions/UC-000011/uc_definition.md)、[UC-000041](../../../02_UX/Definitions/UC-000041/uc_definition.md)、[UC-000048](../../../02_UX/Definitions/UC-000048/uc_definition.md)、[UC-000043](../../../02_UX/Definitions/UC-000043/uc_definition.md)、[UC-000046](../../../02_UX/Definitions/UC-000046/uc_definition.md)
+
+## 利用範囲
+
+| CH-ID | UC-ID | 組 | UX-ID・段階 | 操作主体 | 方式 | 対象操作 | 項目 | 用途 | 操作種別 | 利用条件 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CH-000003 | UC-000040 | A | UX-000113/K001 | 人 | 指定なし | AIに直接依頼する | 型 | 適用 | 参照 | 行動原則を「AIに直接依頼する」の判断に用いる。適用条件を満たす場合に限る |
 
 ---
 

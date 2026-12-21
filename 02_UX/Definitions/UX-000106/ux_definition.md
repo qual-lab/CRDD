@@ -9,6 +9,8 @@
 
 ## 誰が、何のために利用するか
 
+> [経路を補った改訂版 6bc8a8375ca8](../../../99_Roadmap/Changes/CHG-000083/change.md#usage-review)：Qual-Labが採用し、IAへの通常移行を承認。
+
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
 主な利用者：[成果物の読者・引継ぎ担当](../../02_Personas.md#persona-handoff)、[品質判断担当](../../02_Personas.md#persona-evidence-decision)
@@ -76,6 +78,7 @@ K003 当時の判断と現在も有効な判断を見分け、当時の確認結
 |---|---|---|---|---|
 | [K001](#k001)・[K003](#k003) | [UC-000023](../UC-000023/uc_definition.md) 作業記録から変更理由をたどる | 変更を追う人。人・AI：[CH-000002 成果物・記録](../CH-000002/channel_definition.md) | 変更記録と判断根拠 | 元の変更に戻る |
 | [K002](#k002)・[K003](#k003) | [UC-000025](../UC-000025/uc_definition.md) 以前の推論を次の仕事へ渡す | 引継ぎ担当者。人・AI：[CH-000002 成果物・記録](../CH-000002/channel_definition.md) | 推論の前提と時点 | 現在値とは別に当時の記録へ戻る |
+| [K004](#k004) | [UC-000013](../UC-000013/uc_definition.md) 根拠を上流へ差し戻す | 判断を追う人。人・AI：[CH-000002 成果物・記録](../CH-000002/channel_definition.md) | 元の判断・見送り理由・変化した前提 | 判断元へ返し、回答までは当時の判断を書き換えない |
 
 ---
 

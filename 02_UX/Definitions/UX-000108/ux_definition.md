@@ -9,6 +9,8 @@
 
 ## 誰が、何のために利用するか
 
+> [経路を補った改訂版 6bc8a8375ca8](../../../99_Roadmap/Changes/CHG-000083/change.md#usage-review)：Qual-Labが採用し、IAへの通常移行を承認。
+
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
 主な利用者：[プロジェクト運営担当](../../02_Personas.md#persona-project)、[ローカル開発者](../../02_Personas.md#persona-local-work)、[共有環境の利用者](../../02_Personas.md#persona-shared-user)
@@ -102,7 +104,7 @@ K003 止まった理由や再開の条件から、確かめられた範囲で次
 
 | 段階キー | UC・接点 | 利用主体・CH-ID／未決理由 | 引き継ぐ対象と結果 | 中断・移動不能時の復帰先 |
 |---|---|---|---|---|
-| [K001](#k001) | [UC-000030](../UC-000030/uc_definition.md) 案件の現況を把握する | 案件担当者。人・AI：[CH-000002 成果物・記録](../CH-000002/channel_definition.md)<br>人：[CH-000003 AI対話](../CH-000003/channel_definition.md)<br>人：[CH-000004 専用操作画面](../CH-000004/channel_definition.md) | 同じ案件の時点と根拠 | 画面がなくても元の記録へ戻る |
+| [K001](#k001)・[K002](#k002)・[K003](#k003)・[K005](#k005) | [UC-000030](../UC-000030/uc_definition.md) 案件の現況を把握する | 案件担当者。人・AI：[CH-000002 成果物・記録](../CH-000002/channel_definition.md)<br>人：[CH-000003 AI対話](../CH-000003/channel_definition.md)<br>人：[CH-000004 専用操作画面](../CH-000004/channel_definition.md) | 同じ案件の時点と根拠 | 画面がなくても元の記録へ戻る |
 | [K004](#k004) | [UC-000027](../UC-000027/uc_definition.md) ブランチと差分を確認する | 開発者。人：[CH-000004 専用操作画面](../CH-000004/channel_definition.md) | 選んだ作業先と差分 | 未保存・未コミットの変更を保ち、元の案件へ戻る |
 | [K006](#k006) | [UC-000031](../UC-000031/uc_definition.md) 案件に属する作業先と基点を選ぶ | UX提供案：作業を依頼する人・[CH-000004 専用操作画面](../CH-000004/channel_definition.md) | 案件・リポジトリ・基点・改訂版 | 対応が曖昧なら選択に戻り、違う作業先で開始しない |
 

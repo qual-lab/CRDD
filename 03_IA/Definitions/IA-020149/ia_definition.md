@@ -14,9 +14,9 @@
 標準として発行した版と各利用先での[適用](../IA-020146/ia_definition.md)を区別する。
 保守担当が記録し、採用の決定者と利用側が確認する。
 
-利用チャネル：案内・変更記録の直接閲覧、AIを介した参照
+従来の利用条件（経路の割当ては下表を参照）：案内・変更記録の直接閲覧、AIを介した参照
 
-関連する体験：[UC-000019](../../../02_UX/Definitions/UC-000019/uc_definition.md)、[UC-000056](../../../02_UX/Definitions/UC-000056/uc_definition.md)、[UC-000013](../../../02_UX/Definitions/UC-000013/uc_definition.md)、[UC-000058](../../../02_UX/Definitions/UC-000058/uc_definition.md)
+設計の根拠となる体験：[UC-000019](../../../02_UX/Definitions/UC-000019/uc_definition.md)、[UC-000056](../../../02_UX/Definitions/UC-000056/uc_definition.md)、[UC-000013](../../../02_UX/Definitions/UC-000013/uc_definition.md)、[UC-000058](../../../02_UX/Definitions/UC-000058/uc_definition.md)
 
 <details>
 <summary>直接参照した分析（1件）</summary>
@@ -24,6 +24,12 @@
 [UX-000105](../../Analysis/UX-000105/ia_analysis.md#情報設計への反映)
 
 </details>
+
+## 利用範囲
+
+| CH-ID | UC-ID | 組 | UX-ID・段階 | 操作主体 | 方式 | 対象操作 | 項目 | 用途 | 操作種別 | 利用条件 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CH-000002 | UC-000019 | A | UX-000105/K002 | 人・AI | 指定なし | 規則を改定対象として見直す | 型 | 直接利用 | 参照 | 変更対象に選んだ規則の改定案。適用中の版は維持 |
 
 ---
 

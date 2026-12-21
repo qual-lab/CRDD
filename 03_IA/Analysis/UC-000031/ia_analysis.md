@@ -38,6 +38,8 @@
 
 ## 情報設計への反映
 
+利用範囲の判断：参照する情報の例は[IA-020032 プロジェクト](../../Definitions/IA-020032/ia_definition.md#利用範囲)。この操作で情報を読むことから更新までは求めない。判断基準の例は[IA-010049 アクセスの判定基準](../../Definitions/IA-010049/ia_definition.md#利用範囲)。
+
 利用経路の照合：[CH-000004](../CH-000004/ia_analysis.md)、[CH-000003](../CH-000003/ia_analysis.md)
 
 | 分析対象 | 反映先 | 処置 | 理由・検証意図 |
@@ -45,7 +47,7 @@
 | 案件と実際の作業場所 | [IA-020032](../../Definitions/IA-020032/ia_definition.md)<br>[IA-020047](../../Definitions/IA-020047/ia_definition.md)<br>[IA-020049](../../Definitions/IA-020049/ia_definition.md) | 利用 | 案件から対象の基点へ戻る |
 | 管理元と権限 | [IA-020050](../../Definitions/IA-020050/ia_definition.md)<br>[IA-020035](../../Definitions/IA-020035/ia_definition.md) | 利用 | 候補が競合したら判断元へ返す |
 | 本人の同意と操作の許可 | [LIF-020002/K002](../../Definitions/LIF-020002/lif_definition.md#lif-020002-k002) | 利用 | 同名の作業場所に許可を持ち越さない |
-| 利用時の照合 | [REL-020020](../../Definitions/REL-020020/rel_definition.md) | 利用 | 受け取った結果を今回の条件と照合する。不足した分だけを依頼し直せる。 |
+| 利用時の照合 | [REL-020020](../../Definitions/REL-020020/rel_definition.md) | 利用 | 会話で戻り先と受領版を照らす範囲だけ。基点の一致は完了条件の成立ではなく、受入評価はUC-000047。 |
 
 照合する情報マップ：[MAP-000001](../../Definitions/MAP-000001/map_definition.md)、[MAP-000003](../../Definitions/MAP-000003/map_definition.md)、[MAP-000004](../../Definitions/MAP-000004/map_definition.md)　案件とリポジトリと作業場所を取り違えずに選べるか。
 

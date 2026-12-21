@@ -1,5 +1,7 @@
 # CRDDの体験マップ
 
+> [経路を補った改訂版 6bc8a8375ca8](../99_Roadmap/Changes/CHG-000083/change.md#usage-review)：Qual-Labが採用し、IAへの通常移行を承認。
+
 > [利用経路の改定版 1f0b9ef5093e](../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
 承認者: Qual-Lab
@@ -149,7 +151,7 @@ UX-000123 外から報告し対応の結果を受け取る
 
 ## 利用チャネルの全体像
 
-「UX提供案」は要求で手段を限定しなかった操作についてUXで選んだ経路を表す。本版では採用・IA移行済み。見送り・要検討は含めず、利用者に全経路の併用を求めない。
+「UX提供案」は要求で手段を限定しなかった操作についてUXで選んだ経路を表す。宿題の依頼者による閲覧・確認の記入（組C・D）と今回補った段階も採用し、IAへの移行を承認した。見送り・要検討は含めず、利用者に全経路の併用を求めない。
 
 | 利用チャネル | 主な用途 | 該当Journey | 根拠となるUC定義 |
 |---|---|---|---|
@@ -160,12 +162,13 @@ UX-000123 外から報告し対応の結果を受け取る
 | [CH-000002 成果物・記録](Definitions/CH-000002/channel_definition.md) | K001 工程の現在地を読む・尋ねる | [UX-000104：確認して次の工程へ渡す](Definitions/UX-000104/ux_definition.md) | [UC-000014：工程の今の決定と未解決の点を把握する](Definitions/UC-000014/uc_definition.md) |
 | [CH-000002 成果物・記録](Definitions/CH-000002/channel_definition.md) | K004・K007 移行の根拠を照合する | [UX-000104：確認して次の工程へ渡す](Definitions/UX-000104/ux_definition.md) | [UC-000015：引き渡された根拠で次工程へ進むか判断する](Definitions/UC-000015/uc_definition.md) |
 | [CH-000002 成果物・記録](Definitions/CH-000002/channel_definition.md) | K011 根拠を上流へ差し戻す | [UX-000104：確認して次の工程へ渡す](Definitions/UX-000104/ux_definition.md) | [UC-000013：下流で分かったことを判断の持ち主へ戻す](Definitions/UC-000013/uc_definition.md) |
+| [CH-000002 成果物・記録](Definitions/CH-000002/channel_definition.md) | K004 根拠を上流へ差し戻す | [UX-000106：過去の判断と変更の根拠をたどる](Definitions/UX-000106/ux_definition.md) | [UC-000013：下流で分かったことを判断の持ち主へ戻す](Definitions/UC-000013/uc_definition.md) |
 | [CH-000002 成果物・記録](Definitions/CH-000002/channel_definition.md) | K002 規則を改定対象として見直す | [UX-000105：標準を変更・検証・公開する](Definitions/UX-000105/ux_definition.md) | [UC-000019：変更の影響に応じて確認と進め方を選ぶ](Definitions/UC-000019/uc_definition.md) |
 | [CH-000002 成果物・記録](Definitions/CH-000002/channel_definition.md) | K006・K008 検証結果を読み直す | [UX-000105：標準を変更・検証・公開する](Definitions/UX-000105/ux_definition.md) | [UC-000022：今の版の品質と未確認の範囲を判断する](Definitions/UC-000022/uc_definition.md) |
 | [CH-000002 成果物・記録](Definitions/CH-000002/channel_definition.md) | K001・K003 作業記録から変更理由をたどる | [UX-000106：過去の判断と変更の根拠をたどる](Definitions/UX-000106/ux_definition.md) | [UC-000023：作業・変更・根拠・品質を迷わず辿る](Definitions/UC-000023/uc_definition.md) |
 | [CH-000002 成果物・記録](Definitions/CH-000002/channel_definition.md) | K002・K003 以前の推論を次の仕事へ渡す | [UX-000106：過去の判断と変更の根拠をたどる](Definitions/UX-000106/ux_definition.md) | [UC-000025：過去の推論情報と現在値を区別する](Definitions/UC-000025/uc_definition.md) |
 | [CH-000002 成果物・記録](Definitions/CH-000002/channel_definition.md) | K001・K005 共有環境なしで対象を開く | [UX-000107：リポジトリで日常作業を進める](Definitions/UX-000107/ux_definition.md) | [UC-000026：リポジトリ単独で日常作業を続ける](Definitions/UC-000026/uc_definition.md) |
-| [CH-000002 成果物・記録](Definitions/CH-000002/channel_definition.md) | K001 案件の現況を把握する | [UX-000108：プロジェクトの現在地を判断する](Definitions/UX-000108/ux_definition.md) | [UC-000030：プロジェクトの現在地を根拠と不完全性付きで理解する](Definitions/UC-000030/uc_definition.md) |
+| [CH-000002 成果物・記録](Definitions/CH-000002/channel_definition.md) | K001・K002・K003・K005 案件の現況を把握する | [UX-000108：プロジェクトの現在地を判断する](Definitions/UX-000108/ux_definition.md) | [UC-000030：プロジェクトの現在地を根拠と不完全性付きで理解する](Definitions/UC-000030/uc_definition.md) |
 | [CH-000002 成果物・記録](Definitions/CH-000002/channel_definition.md) | K003・K008・K009 UX提供案：当初の問題と実績を読み比べ、未解消の点を残す | [UX-000102：課題を理解し解き方を決める](Definitions/UX-000102/ux_definition.md) | [UC-000005：作ったことと問題を解いたことを分けて判断する](Definitions/UC-000005/uc_definition.md) |
 | [CH-000002 成果物・記録](Definitions/CH-000002/channel_definition.md) | K004 UX提供案：構想と採用済みの範囲を記録で照合する | [UX-000102：課題を理解し解き方を決める](Definitions/UX-000102/ux_definition.md) | [UC-000006：長期の構想と採用済みの仕事を区別する](Definitions/UC-000006/uc_definition.md) |
 | [CH-000002 成果物・記録](Definitions/CH-000002/channel_definition.md) | K002・K003 UX提供案：構想と採用済みの範囲を記録で照合する | [UX-000103：長期の構想と採用済みの範囲を見直す](Definitions/UX-000103/ux_definition.md) | [UC-000006：長期の構想と採用済みの仕事を区別する](Definitions/UC-000006/uc_definition.md) |
@@ -202,9 +205,9 @@ UX-000123 外から報告し対応の結果を受け取る
 | [CH-000003 AI対話](Definitions/CH-000003/channel_definition.md) | K004・K007 移行の根拠を照合する | [UX-000104：確認して次の工程へ渡す](Definitions/UX-000104/ux_definition.md) | [UC-000015：引き渡された根拠で次工程へ進むか判断する](Definitions/UC-000015/uc_definition.md) |
 | [CH-000003 AI対話](Definitions/CH-000003/channel_definition.md) | K002・K003・K004 画面外で同じ記録と公開済み機能を使う | [UX-000107：リポジトリで日常作業を進める](Definitions/UX-000107/ux_definition.md) | [UC-000027：作業の目的を確かめて手元の差分を扱う](Definitions/UC-000027/uc_definition.md) |
 | [CH-000003 AI対話](Definitions/CH-000003/channel_definition.md) | K006 画面外で同じ記録と公開済み機能を使う | [UX-000107：リポジトリで日常作業を進める](Definitions/UX-000107/ux_definition.md) | [UC-000029：確定した変更を指定した共有先へ送る](Definitions/UC-000029/uc_definition.md) |
-| [CH-000003 AI対話](Definitions/CH-000003/channel_definition.md) | K001 案件の現況を把握する | [UX-000108：プロジェクトの現在地を判断する](Definitions/UX-000108/ux_definition.md) | [UC-000030：プロジェクトの現在地を根拠と不完全性付きで理解する](Definitions/UC-000030/uc_definition.md) |
+| [CH-000003 AI対話](Definitions/CH-000003/channel_definition.md) | K001・K002・K003・K005 案件の現況を把握する | [UX-000108：プロジェクトの現在地を判断する](Definitions/UX-000108/ux_definition.md) | [UC-000030：プロジェクトの現在地を根拠と不完全性付きで理解する](Definitions/UC-000030/uc_definition.md) |
 | [CH-000003 AI対話](Definitions/CH-000003/channel_definition.md) | K001 AIに直接依頼する | [UX-000113：人が必要な判断を行う](Definitions/UX-000113/ux_definition.md) | [UC-000040：委任範囲と権限を理解して任せる](Definitions/UC-000040/uc_definition.md) |
-| [CH-000003 AI対話](Definitions/CH-000003/channel_definition.md) | K002・K005・K010 会話から作業を開始・照会・取消する | [UX-000114：対話と構築を往復する](Definitions/UX-000114/ux_definition.md) | [UC-000044：必要な情報を渡し結果を同じ仕事へ戻す](Definitions/UC-000044/uc_definition.md) |
+| [CH-000003 AI対話](Definitions/CH-000003/channel_definition.md) | K002・K005・K007・K010 会話から作業を開始・照会・取消する | [UX-000114：対話と構築を往復する](Definitions/UX-000114/ux_definition.md) | [UC-000044：必要な情報を渡し結果を同じ仕事へ戻す](Definitions/UC-000044/uc_definition.md) |
 | [CH-000003 AI対話](Definitions/CH-000003/channel_definition.md) | K011 切断した依頼を照会する | [UX-000114：対話と構築を往復する](Definitions/UX-000114/ux_definition.md) | [UC-000049：切断後も同じ依頼へ戻る](Definitions/UC-000049/uc_definition.md) |
 | [CH-000003 AI対話](Definitions/CH-000003/channel_definition.md) | K004 会話から作業を開始・照会・取消する | [UX-000115：リモートで情報と結果へ戻る](Definitions/UX-000115/ux_definition.md) | [UC-000044：必要な情報を渡し結果を同じ仕事へ戻す](Definitions/UC-000044/uc_definition.md) |
 | [CH-000003 AI対話](Definitions/CH-000003/channel_definition.md) | K007・K008 切断した依頼を照会する | [UX-000115：リモートで情報と結果へ戻る](Definitions/UX-000115/ux_definition.md) | [UC-000049：切断後も同じ依頼へ戻る](Definitions/UC-000049/uc_definition.md) |
@@ -230,7 +233,7 @@ UX-000123 外から報告し対応の結果を受け取る
 | [CH-000003 AI対話](Definitions/CH-000003/channel_definition.md) | K005 UX提供案：外部情報の裏付けと未確認の点を問い直す | [UX-000121：外部情報を送受信する](Definitions/UX-000121/ux_definition.md) | [UC-000068：外部から得た情報を確かめ、採否を決める](Definitions/UC-000068/uc_definition.md) |
 | [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K002・K003・K004 ブランチと差分を確認する〔画面〕 | [UX-000107：リポジトリで日常作業を進める](Definitions/UX-000107/ux_definition.md) | [UC-000027：作業の目的を確かめて手元の差分を扱う](Definitions/UC-000027/uc_definition.md) |
 | [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K006 確定した変更を送信する〔画面〕 | [UX-000107：リポジトリで日常作業を進める](Definitions/UX-000107/ux_definition.md) | [UC-000029：確定した変更を指定した共有先へ送る](Definitions/UC-000029/uc_definition.md) |
-| [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K001 案件の現況を把握する〔画面〕 | [UX-000108：プロジェクトの現在地を判断する](Definitions/UX-000108/ux_definition.md) | [UC-000030：プロジェクトの現在地を根拠と不完全性付きで理解する](Definitions/UC-000030/uc_definition.md) |
+| [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K001・K002・K003・K005 案件の現況を把握する〔画面〕 | [UX-000108：プロジェクトの現在地を判断する](Definitions/UX-000108/ux_definition.md) | [UC-000030：プロジェクトの現在地を根拠と不完全性付きで理解する](Definitions/UC-000030/uc_definition.md) |
 | [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K004 ブランチと差分を確認する〔画面〕 | [UX-000108：プロジェクトの現在地を判断する](Definitions/UX-000108/ux_definition.md) | [UC-000027：作業の目的を確かめて手元の差分を扱う](Definitions/UC-000027/uc_definition.md) |
 | [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K001・K005・K009・K010・K011 会議記録・論点の登録、編集、削除、一覧、取得〔必須：画面〕 | [UX-000111：会議を閉じ論点と宿題を引き継ぐ](Definitions/UX-000111/ux_definition.md) | [UC-000028：入口を変えても同じ仕事を続ける](Definitions/UC-000028/uc_definition.md) |
 | [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K001・K005・K009 会議記録・論点の登録、編集、一覧、取得〔必須：画面〕 | [UX-000111：会議を閉じ論点と宿題を引き継ぐ](Definitions/UX-000111/ux_definition.md) | [UC-000035：会議記録と論点を登録し履歴を保って更新する](Definitions/UC-000035/uc_definition.md) |
@@ -248,6 +251,8 @@ UX-000123 外から報告し対応の結果を受け取る
 | [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K002・K003 UX提供案：残作業と期限を比べて見直す範囲を選ぶ | [UX-000109：期限を決めて日程の危うさを判断する](Definitions/UX-000109/ux_definition.md) | [UC-000033：残作業と期限から日程を見直すか判断する](Definitions/UC-000033/uc_definition.md) |
 | [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K002・K003・K011 UX提供案：決定候補の採否と行き先を選び、反映を確認する | [UX-000111：会議を閉じ論点と宿題を引き継ぐ](Definitions/UX-000111/ux_definition.md) | [UC-000034：会議の決定候補を整理し、採否と行き先を決める](Definitions/UC-000034/uc_definition.md) |
 | [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K008・K011 UX提供案：引き受けた宿題を選び、報告と確認状況を確かめる | [UX-000111：会議を閉じ論点と宿題を引き継ぐ](Definitions/UX-000111/ux_definition.md) | [UC-000037：宿題を引き受けて進み具合を報告する](Definitions/UC-000037/uc_definition.md) |
+| [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K008 UX提供案：報告と結び付いた作業の進み具合と停止理由を見る | [UX-000111：会議を閉じ論点と宿題を引き継ぐ](Definitions/UX-000111/ux_definition.md) | [UC-000037：宿題を引き受けて進み具合を報告する](Definitions/UC-000037/uc_definition.md) |
+| [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K008 UX提供案：対象の報告を指定し、確認した内容を記録する | [UX-000111：会議を閉じ論点と宿題を引き継ぐ](Definitions/UX-000111/ux_definition.md) | [UC-000037：宿題を引き受けて進み具合を報告する](Definitions/UC-000037/uc_definition.md) |
 | [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K001・K002・K003 UX提供案：複数案件を一覧で比べ、根拠を調べる先を選ぶ | [UX-000112：複数プロジェクトを比較する](Definitions/UX-000112/ux_definition.md) | [UC-000039：複数プロジェクトを根拠付きで比較する](Definitions/UC-000039/uc_definition.md) |
 | [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K002・K005 UX提供案：実行可能な範囲を照合し、続行の可否を確認する | [UX-000113：人が必要な判断を行う](Definitions/UX-000113/ux_definition.md) | [UC-000041：人が決めた範囲でAIに探索・実行を任せる](Definitions/UC-000041/uc_definition.md) |
 | [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K003・K004 UX提供案：重大な影響を確認し、判断事項ごとに回答する | [UX-000113：人が必要な判断を行う](Definitions/UX-000113/ux_definition.md) | [UC-000042：本当に人が決める事項をまとめて判断する](Definitions/UC-000042/uc_definition.md) |
@@ -285,7 +290,7 @@ UX-000123 外から報告し対応の結果を受け取る
 | [CH-000006 システム連携](Definitions/CH-000006/channel_definition.md) | K010 会議記録・論点の削除〔必須：MCP・HTTP API〕 | [UX-000111：会議を閉じ論点と宿題を引き継ぐ](Definitions/UX-000111/ux_definition.md) | [UC-000038：誤登録の影響を確認して削除する](Definitions/UC-000038/uc_definition.md) |
 | [CH-000006 システム連携](Definitions/CH-000006/channel_definition.md) | K001・K002・K003 許可対象を確認して利用する〔MCP〕 | [UX-000115：リモートで情報と結果へ戻る](Definitions/UX-000115/ux_definition.md) | [UC-000050：許可されたリポジトリだけを共有Serverで利用する](Definitions/UC-000050/uc_definition.md) |
 | [CH-000006 システム連携](Definitions/CH-000006/channel_definition.md) | K007・K008 切断した依頼を照会する〔MCP〕 | [UX-000115：リモートで情報と結果へ戻る](Definitions/UX-000115/ux_definition.md) | [UC-000049：切断後も同じ依頼へ戻る](Definitions/UC-000049/uc_definition.md) |
-| [CH-000006 システム連携](Definitions/CH-000006/channel_definition.md) | K001・K002 別の実行環境やアプリからも実行の事実を記録し照会する〔方式指定なし〕 | [UX-000118：実行の事実を記録して結果を確かめる](Definitions/UX-000118/ux_definition.md) | [UC-000062：実行事実を安全に記録して結果を確かめる](Definitions/UC-000062/uc_definition.md) |
+| [CH-000006 システム連携](Definitions/CH-000006/channel_definition.md) | K001・K002・K003 別の実行環境やアプリからも実行の事実を記録し照会する〔方式指定なし〕 | [UX-000118：実行の事実を記録して結果を確かめる](Definitions/UX-000118/ux_definition.md) | [UC-000062：実行事実を安全に記録して結果を確かめる](Definitions/UC-000062/uc_definition.md) |
 | [CH-000007 製品フィードバック](Definitions/CH-000007/channel_definition.md) | K001・K003・K005 不具合や提案を届けて回答を読む | [UX-000123：外から報告し対応の結果を受け取る](Definitions/UX-000123/ux_definition.md) | [UC-000072：問題や提案を報告し、元の報告への回答を確かめる](Definitions/UC-000072/uc_definition.md) |
 | [CH-000007 製品フィードバック](Definitions/CH-000007/channel_definition.md) | K002・K003・K004 利用結果や提案を受け付けて回答する | [UX-000123：外から報告し対応の結果を受け取る](Definitions/UX-000123/ux_definition.md) | [UC-000073：外からの報告を受け取り、対応と理由を返す](Definitions/UC-000073/uc_definition.md) |
 | [CH-000008 製品情報の公開](Definitions/CH-000008/channel_definition.md) | K003・K005 媒体向けの主張を準備する | [UX-000122：外に伝えて反応を次の検討に戻す](Definitions/UX-000122/ux_definition.md) | [UC-000069：発信する主張を根拠と照らして原稿にまとめる](Definitions/UC-000069/uc_definition.md) |

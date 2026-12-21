@@ -12,9 +12,15 @@
 
 成果と反例は、対象範囲に含まれるUC-IDごとにその定義を参照する。
 
-関連する体験：[UC-000005](../../../02_UX/Definitions/UC-000005/uc_definition.md)、[UC-000007](../../../02_UX/Definitions/UC-000007/uc_definition.md)、[UC-000022](../../../02_UX/Definitions/UC-000022/uc_definition.md)
+設計の根拠となる体験：[UC-000005](../../../02_UX/Definitions/UC-000005/uc_definition.md)、[UC-000007](../../../02_UX/Definitions/UC-000007/uc_definition.md)、[UC-000022](../../../02_UX/Definitions/UC-000022/uc_definition.md)
 
 包含元：[IA-000051 体験マップ](../IA-000051/ia_definition.md)、[IA-000052 利用の流れ](../IA-000052/ia_definition.md)
+
+## 利用範囲
+
+| CH-ID | UC-ID | 組 | UX-ID・段階 | 操作主体 | 方式 | 対象操作 | 項目 | 用途 | 操作種別 | 利用条件 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CH-000002 | UC-000007 | B | UX-000102/K007 | 体験設計者 | 指定なし | 比較条件と選んだ体験の理由を引き渡す | 型 | 直接利用 | 参照 | 対話で選択肢を絞っても、比較した日常の条件と見送った根拠を原文に残す。。記載元の定義・分析と対象の段階を保持 |
 
 ---
 

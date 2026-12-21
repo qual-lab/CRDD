@@ -21,7 +21,13 @@
 K006は、各段階が参照する[UC-ID](../IA-000054/ia_definition.md#ia-000054-k008)を集めて重複を除いたものとし、別に決めない。
 流れの採否と、参照するUCの採否は独立している。移行判断は各定義の版と範囲を指定した[引き渡し記録](../IA-000014/ia_definition.md)から、主な利用チャネルは各段階の用途別の条件から求める。
 
-関連する体験：[UC-000007](../../../02_UX/Definitions/UC-000007/uc_definition.md)、[UC-000046](../../../02_UX/Definitions/UC-000046/uc_definition.md)、[UC-000049](../../../02_UX/Definitions/UC-000049/uc_definition.md)、[UC-000044](../../../02_UX/Definitions/UC-000044/uc_definition.md)
+設計の根拠となる体験：[UC-000007](../../../02_UX/Definitions/UC-000007/uc_definition.md)、[UC-000046](../../../02_UX/Definitions/UC-000046/uc_definition.md)、[UC-000049](../../../02_UX/Definitions/UC-000049/uc_definition.md)、[UC-000044](../../../02_UX/Definitions/UC-000044/uc_definition.md)
+
+## 利用範囲
+
+| CH-ID | UC-ID | 組 | UX-ID・段階 | 操作主体 | 方式 | 対象操作 | 項目 | 用途 | 操作種別 | 利用条件 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CH-000002 | UC-000007 | B | UX-000102/K007 | 体験設計者 | 指定なし | 比較条件と選んだ体験の理由を引き渡す | 型 | 直接利用 | 参照 | 対話で選択肢を絞っても、比較した日常の条件と見送った根拠を原文に残す。 |
 
 ---
 
