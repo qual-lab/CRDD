@@ -29,6 +29,8 @@
 
 ## 情報の関係・状態・責任
 
+CH-000006/K002：共有先のツールでは本人と元の依頼を再照合する。再接続は新しい依頼ではない。
+
 利用経路による違い：会話で依頼した内容と共有先での受付を照合する。切断を未実行とみなさない。
 
 受付側が確認できた状態を返し、本人は現在許された結果だけを受け取る。
@@ -37,6 +39,16 @@
 ---
 
 ## 情報設計への反映
+
+### 承認範囲の場面別照合
+
+利用経路の照合：[CH-000006](../CH-000006/ia_analysis.md)。
+
+[2026-12-21 Qual-Labの判断](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)に基づく差分。内部照合は表示や権限付与を意味しない。
+
+| 場面 | 主体・操作 | 利用する情報と処置 | 内部照合 | 照合条件・反例 |
+|---|---|---|---|---|
+| [19](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-19)・UX-000115/K008 | 外部ツール・切断した依頼の受付と結果を再照会する | [IA-020080](../../Definitions/IA-020080/ia_definition.md)・[IA-020083](../../Definitions/IA-020083/ia_definition.md)・[IA-020095](../../Definitions/IA-020095/ia_definition.md) 参照 | [IA-020025](../../Definitions/IA-020025/ia_definition.md)・[IA-020094](../../Definitions/IA-020094/ia_definition.md)・[IA-020130](../../Definitions/IA-020130/ia_definition.md) | 受付を照合できる場合だけ。再実行権限を含まない。 応答がなくても同じ依頼に戻る。取消・再作成しない。 |
 
 利用範囲の判断：切断前の依頼へ戻る照会はK008。結果を見て再試行か回復か決めるK009はUC-000048。参照する情報の例は[IA-020080 作業の依頼（Request）](../../Definitions/IA-020080/ia_definition.md#利用範囲)。この操作で情報を読むことから更新までは求めない。判断基準の例は[IA-010010 中断後の確認基準](../../Definitions/IA-010010/ia_definition.md#利用範囲)。
 

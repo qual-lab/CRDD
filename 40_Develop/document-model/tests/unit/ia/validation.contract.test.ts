@@ -848,6 +848,42 @@ test("情報利用索引は方式・主体・状態軸と関連性を同じ場�
     (base.get(uxPath) ?? "").replace("UC-800001 |", "UC-800001 比べる |") +
       '\n<a id="k002"></a>\n| K002 | UC-800001 消す | CH-800001 | 引継ぎ | 復帰 |',
   );
+  const qualified = new Map(base);
+  const route = "CH-800001/K001";
+  qualified.set(
+    ch,
+    base.get(ch) +
+      '\n## 利用区分\n| <a id="ch-800001-k001"></a>K001 | 第一 | 提出 | 本人 | 外部 | 甲 |',
+  );
+  qualified.set(
+    uxPath,
+    (base.get(uxPath) ?? "").replace("CH-800001", route + "・CH-800001"),
+  );
+  for (const path of [
+    ucPath,
+    file,
+    rel,
+    "Definitions/IA-800002/ia_definition.md",
+  ]) {
+    qualified.set(path, (base.get(path) ?? "").replace("CH-800001", route));
+  }
+  const projected = check(qualified);
+  qualified.set(reg, "# 台帳\n## 情報利用索引\n" + projected);
+  failures.length = 0;
+  check(qualified);
+  assert.deepEqual(failures, []);
+  assert.equal(projected.match(/<summary>CH-/gu)?.length, 1);
+  assert.match(projected, /CH-800001\/K001 ／ UC-800001/u);
+  for (const path of [file, rel, ucPath, uxPath, ch]) {
+    failures.length = 0;
+    check(
+      new Map(qualified).set(
+        path,
+        (qualified.get(path) ?? "").replace(/\/K001|ch-800001-k001/u, ""),
+      ),
+    );
+    assert.ok(failures.length, path);
+  }
   const deletion = second
     .replace("K001", "K002")
     .replace("比べる", "消す")

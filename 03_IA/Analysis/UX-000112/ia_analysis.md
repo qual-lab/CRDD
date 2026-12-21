@@ -43,6 +43,14 @@
 
 ## 情報設計への反映
 
+### 再探索で照合した場面
+
+根拠：[2026-12-21 Qual-Labの判断](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)。行22〜27は既存条件の反証だけで、新しい提供義務・利用範囲ではない。
+
+| 場面 | 主体・操作 | 利用する情報と処置 | 内部照合 | 照合条件・反例 |
+|---|---|---|---|---|
+| [23](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-23)・UX-000112/K002 | 複数案件の管理者・終結・再開の根拠と時点を比較する | [IA-020032](../../Definitions/IA-020032/ia_definition.md)・[IA-020033](../../Definitions/IA-020033/ia_definition.md)・[IA-020035](../../Definitions/IA-020035/ia_definition.md)・[IA-020037](../../Definitions/IA-020037/ia_definition.md) 参照 | [IA-020130](../../Definitions/IA-020130/ia_definition.md) | 根拠の時点と開示境界。 資料や会話でも同じ基準で不明を扱う。 |
+
 利用範囲の判断：K004の複数案件の管理者（CH-000002）は[IA-000122 案件間の比較](../../Definitions/IA-000122/ia_definition.md#利用範囲)を参照・作成、K003の複数案件の管理者（CH-000004）は[IA-000122 案件間の比較](../../Definitions/IA-000122/ia_definition.md#利用範囲)を参照する。段階のすべての情報を各経路の操作対象にはしない。
 
 利用経路の照合：[CH-000004](../CH-000004/ia_analysis.md)、[CH-000003](../CH-000003/ia_analysis.md)、[CH-000002](../CH-000002/ia_analysis.md)

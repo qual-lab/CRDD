@@ -3,7 +3,7 @@
 成果物種別: CH別IA分析
 
 - 分析対象: [CH-000001](../../../02_UX/Definitions/CH-000001/channel_definition.md)
-- 入力版・承認範囲・除外: [6bc8a8375ca8・承認範囲](../../../99_Roadmap/Changes/CHG-000083/change.md#usage-review)。要求指定とUXで選んだ経路を含む。見送り・検討中の経路は除く。[利用段階の逆引き](../../../02_UX/03_Journey_Map.md#利用チャネルの全体像)
+- 入力版・承認範囲・除外: [8acc49e64957・UX承認範囲](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)と[今回の改訂範囲・移行判断](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)。要求指定とUXで選んだ経路を含む。見送り・検討中の経路は除く。[利用段階の逆引き](../../../02_UX/03_Journey_Map.md#利用チャネルの全体像)
 
 ## どの仕事を比較したか
 
@@ -25,6 +25,14 @@
 | [CH-000002](../CH-000002/ia_analysis.md) 改定案の閲覧 | 規則の所在・版と適用先 | 現行版と発効条件、承認者を確認 | 候補しか読めなければ適用を止める |
 
 ## 情報設計への反映
+
+### 再探索で照合した場面
+
+根拠：[2026-12-21 Qual-Labの判断](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)。行22〜27は既存条件の反証だけで、新しい提供義務・利用範囲ではない。
+
+| 場面 | 主体・操作 | 利用する情報と処置 | 内部照合 | 照合条件・反例 |
+|---|---|---|---|---|
+| [16](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-16)・UX-000101/K001 | AI・終了した指示を適用対象から外す | [IA-020146](../../Definitions/IA-020146/ia_definition.md) 適用・参照 | [IA-020145](../../Definitions/IA-020145/ia_definition.md) | 適用範囲の判定。全文表示の指示ではない。 後継不明なら旧規則を勝手に再適用しない。 |
 
 利用範囲の判断：規則の版と適用条件を特定する。現行の対象は一つで、別の仕事との比較は未評価。直接扱う例は[IA-000011 案内と参照先](../../Definitions/IA-000011/ia_definition.md#利用範囲)。
 

@@ -1,11 +1,15 @@
 # CRDDの情報モデル
 
+> [改訂版の判断記録](../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)：Qual-Labが採用し、UIへ全範囲の移行を承認。今回のSPECへの移行範囲はSPEC検討時に判断する。
+
 承認者: Qual-Lab
 
-> [利用範囲を含む改訂版 6bc8a8375ca8](../99_Roadmap/Changes/CHG-000083/change.md#usage-review)：Qual-Labが採用し、UI・SPECへの通常移行を承認。情報マップはUIのみに渡す。
+> 旧版の履歴：[利用範囲を含む改訂版 6bc8a8375ca8](../99_Roadmap/Changes/CHG-000083/change.md#usage-review)：Qual-Labが採用し、UI・SPECへの通常移行を承認。情報マップはUIのみに渡す。
 工程規則: [23_IA.md](../23_IA.md)
 
 ## 情報モデルの導出
+
+[利用チャネル](Definitions/IA-000036/ia_definition.md#ia-000036-k016)の区分を、[利用手段の必要性](Definitions/IA-000037/ia_definition.md#ia-000037-k018)から同じ経路の中で指定する。情報型の所属や同一性は変わらない。
 
 CRDDでは、情報の役割で三つのモデルに分けた。[標準の改定](Analysis/UX-000105/ia_analysis.md)という一つの仕事でも、次の三つは別々に変わる。
 
@@ -1236,6 +1240,19 @@ UI担当と仕様担当は[操作と表現の定義](Definitions/IA-000080/ia_de
 │   └─ IA-020120：障害の影響
 │       ├─ IA-020121：障害の発生点
 │       └─ IA-020122：仕事別の障害影響
+├─ 共有環境の運用
+│   ├─ IA-020160：共有サーバーの稼働確認
+│   ├─ IA-020161：サービスと仕事の利用可否
+│   ├─ IA-020162：接続できないときの利用案内
+│   ├─ IA-020163：受付済みの実行予定
+│   ├─ IA-020164：共有環境の停止判断と結果
+│   └─ IA-020165：停止による仕事への影響
+├─ 管理の継続と引き渡し
+│   ├─ IA-020166：再確立の事前指定
+│   ├─ IA-020167：管理責任の変更
+│   ├─ IA-020168：利用終了
+│   ├─ IA-020169：共有環境の移行
+│   └─ IA-020170：共有環境の廃止
 ├─ 利用者・権限管理
 │   ├─ IA-020123：利用者
 │   │   ├─ IA-020124：本人の登録
@@ -1443,6 +1460,19 @@ UI担当と仕様担当は[操作と表現の定義](Definitions/IA-000080/ia_de
 <a id="area-101"></a>
 
 <a id="group-191"></a>
+
+### 共有環境の運用
+- [IA-020160：共有サーバーの稼働確認](Definitions/IA-020160/ia_definition.md)
+- [IA-020161：サービスと仕事の利用可否](Definitions/IA-020161/ia_definition.md)
+- [IA-020162：接続できないときの利用案内](Definitions/IA-020162/ia_definition.md)
+- [IA-020163：受付済みの実行予定](Definitions/IA-020163/ia_definition.md)
+- [IA-020164：共有環境の停止判断と結果](Definitions/IA-020164/ia_definition.md)
+- [IA-020165：停止による仕事への影響](Definitions/IA-020165/ia_definition.md)
+- [IA-020166：再確立の事前指定](Definitions/IA-020166/ia_definition.md)
+- [IA-020167：管理責任の変更](Definitions/IA-020167/ia_definition.md)
+- [IA-020168：利用終了](Definitions/IA-020168/ia_definition.md)
+- [IA-020169：共有環境の移行](Definitions/IA-020169/ia_definition.md)
+- [IA-020170：共有環境の廃止](Definitions/IA-020170/ia_definition.md)
 
 ### 利用者・権限管理
 - [IA-020123：利用者](Definitions/IA-020123/ia_definition.md)

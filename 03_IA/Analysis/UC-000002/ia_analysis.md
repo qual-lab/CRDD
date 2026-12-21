@@ -36,6 +36,15 @@
 
 ## 情報設計への反映
 
+### 承認範囲の場面別照合
+
+[2026-12-21 Qual-Labの判断](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)に基づく差分。内部照合は表示や権限付与を意味しない。
+
+| 場面 | 主体・操作 | 利用する情報と処置 | 内部照合 | 照合条件・反例 |
+|---|---|---|---|---|
+| [15](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-15)・UX-000101/K002 | 適用先の責任者・標準の適用終了を記録する | [IA-020146](../../Definitions/IA-020146/ia_definition.md) 参照・更新 | [IA-020145](../../Definitions/IA-020145/ia_definition.md) | 過去の有効範囲は残す。 未確認の入口を残し、記録や他案件の設定を削除しない。 |
+| [16](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-16)・UX-000101/K001 | AI・終了した指示を適用対象から外す | [IA-020146](../../Definitions/IA-020146/ia_definition.md) 適用・参照 | [IA-020145](../../Definitions/IA-020145/ia_definition.md) | 適用範囲の判定。全文表示の指示ではない。 後継不明なら旧規則を勝手に再適用しない。 |
+
 利用範囲の判断：参照する情報の例は[IA-000011 案内と参照先](../../Definitions/IA-000011/ia_definition.md#利用範囲)。この操作で情報を読むことから更新までは求めない。判断基準の例は[IA-010255 標準の改定と発行](../../Definitions/IA-010255/ia_definition.md#利用範囲)。
 
 利用経路の照合：[CH-000001](../CH-000001/ia_analysis.md)、[CH-000002](../CH-000002/ia_analysis.md)

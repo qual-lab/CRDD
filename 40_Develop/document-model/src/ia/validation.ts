@@ -1174,7 +1174,7 @@ export function inspectIaRegister(
         const fields = body
           .split("\n")
           .map((l) => parseMarkdownTableRow(l))
-          .filter((r) => r?.[0]?.match(/K\d{3}$/u));
+          .filter((r) => r?.[0]?.match(/(?<!\/)K\d{3}$/u));
         if (
           fields.length !== found.size ||
           fields.some(

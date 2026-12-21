@@ -8,7 +8,7 @@ import {
   parseMarkdownTableRow,
 } from "../artifact/markdown.ts";
 
-import { applicableRoutes } from "../ux/channel.ts";
+import { applicableRoutes, channelKeys } from "../ux/channel.ts";
 
 const base = "CH-ID | UC-ID | 組 | UX-ID・段階 | 操作主体 | 方式 | 対象操作";
 const usage = "| " + base + " | 項目 | 用途 | 操作種別 | 利用条件 |";
@@ -91,9 +91,15 @@ export function projectUsage(
         const uc = r[1]?.match(/\bUC-\d{6}\b/u)?.[0];
         if (!uc) continue;
         for (const step of list(r[0] ?? "", /K\d{3}/gu)) {
-          for (const ch of list(r[2] ?? "", /CH-\d{6}/gu)) {
+          for (const ch of channelKeys(r[2] ?? "")) {
             if (
-              !inputs.has(ch) ||
+              !inputs.has(ch.slice(0, 9)) ||
+              (ch.includes("/") &&
+                !inputs
+                  .get(ch.slice(0, 9))
+                  ?.includes(
+                    'id="' + ch.toLowerCase().replace("/", "-") + '"',
+                  )) ||
               !body.includes('id="' + step.toLowerCase() + '"')
             )
               continue;
@@ -168,7 +174,7 @@ export function projectUsage(
     const fields = new Map<string, string[]>();
     if (!rel)
       for (const row of table(body)) {
-        const field = row[0]?.match(/K\d{3}$/u)?.[0];
+        const field = row[0]?.match(/(?<!\/)K\d{3}$/u)?.[0];
         if (field) fields.set(field, list(row[2] ?? "", /LIF-\d{6}\/K\d{3}/gu));
       }
     const seen = new Set<string>();
@@ -271,10 +277,10 @@ export function projectUsage(
     if (!active.has(key)) fail(ledger, "情報型未対応: " + key);
   const lines: string[] = [];
   const channels = [
-    ...new Set([...uses.keys()].map((k) => k.split("|")[0] ?? "")),
+    ...new Set([...uses.keys()].map((k) => k.slice(0, 9))),
   ].sort();
   for (const ch of channels) {
-    const group = [...uses.keys()].filter((k) => k.startsWith(ch + "|")).sort();
+    const group = [...uses.keys()].filter((k) => k.slice(0, 9) === ch).sort();
     lines.push(
       "<details>",
       "<summary>" +

@@ -54,6 +54,14 @@
 
 ## 情報設計への反映
 
+### 再探索で照合した場面
+
+根拠：[2026-12-21 Qual-Labの判断](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)。行22〜27は既存条件の反証だけで、新しい提供義務・利用範囲ではない。
+
+| 場面 | 主体・操作 | 利用する情報と処置 | 内部照合 | 照合条件・反例 |
+|---|---|---|---|---|
+| [12](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-12)・UX-000108/K006 | 作業を依頼する人・移転後の作業先を選び直す | [IA-020032](../../Definitions/IA-020032/ia_definition.md)・[IA-020047](../../Definitions/IA-020047/ia_definition.md) 参照 | [IA-020129](../../Definitions/IA-020129/ia_definition.md)・[IA-020130](../../Definitions/IA-020130/ia_definition.md) | 識別不能なら再指定。 不一致なら未特定で戻る。会話での選択にも同じ条件を適用。 |
+
 利用範囲の判断：K002で残件の根拠、K003で停止理由、K005で会議後の変化を同じ案件に照合する。K001の人・AI（CH-000002）は[IA-000119 プロジェクトの現在地](../../Definitions/IA-000119/ia_definition.md#利用範囲)を参照、K006の作業を依頼する人（CH-000004）は[IA-020032 プロジェクト](../../Definitions/IA-020032/ia_definition.md#利用範囲)を参照する。段階のすべての情報を各経路の操作対象にはしない。
 
 利用経路の照合：[CH-000002](../CH-000002/ia_analysis.md)、[CH-000003](../CH-000003/ia_analysis.md)、[CH-000004](../CH-000004/ia_analysis.md)

@@ -2,7 +2,8 @@
 
 承認者: Qual-Lab
 
-> [利用範囲を含む改訂版 6bc8a8375ca8](../99_Roadmap/Changes/CHG-000083/change.md#usage-review)：Qual-Labが採用し、UI・SPECへの通常移行を承認。情報マップはUIのみに渡す。
+> [改訂版の判断記録](../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)：Qual-Labが採用し、UIへ全範囲の移行を承認。今回のSPECへの移行範囲はSPEC検討時に判断する。
+> 旧版の履歴：[利用範囲を含む改訂版 6bc8a8375ca8](../99_Roadmap/Changes/CHG-000083/change.md#usage-review)：Qual-Labが採用し、UI・SPECへの通常移行を承認。情報マップはUIのみに渡す。
 工程規則: [23_IA.md](../23_IA.md)
 
 経路を変えるときは[比較の根拠](Definitions/REL-020015/rel_definition.md)や[削除の影響先](Definitions/REL-020008/rel_definition.md)を、移動先での権限内で照合する。必要性は閲覧許可を意味しない。
@@ -58,6 +59,10 @@
 - [REL-020023：切替に失敗した環境を元に戻す](Definitions/REL-020023/rel_definition.md)
 - [REL-020024：環境の不調時に使える代替手段を探す](Definitions/REL-020024/rel_definition.md)
 - [REL-020025：清掃後も残る資源を特定する](Definitions/REL-020025/rel_definition.md)
+- [REL-020034：今回の稼働から利用を案内できる範囲を確かめる](Definitions/REL-020034/rel_definition.md)
+- [REL-020035：停止前の判断と停止後に残る仕事を照合する](Definitions/REL-020035/rel_definition.md)
+- [REL-020036：交代後に誰が管理を続けられるか確かめる](Definitions/REL-020036/rel_definition.md)
+- [REL-020037：切替後も移行元に残る仕事を探す](Definitions/REL-020037/rel_definition.md)
 
 ## 実行の記録と、情報を利用する人の選択
 - [REL-020026：実行事実と保存の成否を照合する](Definitions/REL-020026/rel_definition.md)

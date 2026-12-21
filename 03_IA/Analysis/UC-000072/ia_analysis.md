@@ -32,6 +32,14 @@
 
 ## 情報設計への反映
 
+### 承認範囲の場面別照合
+
+[2026-12-21 Qual-Labの判断](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)に基づく既存条件の検証例。経路・提供義務・情報の利用を追加しない。
+
+| 場面 | 主体・操作 | 利用する情報と処置 | 内部照合 | 照合条件・反例 |
+|---|---|---|---|---|
+| [27](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-27)・UX-000123/K005 | 提出者・移転後の回答先で元の報告を確認する | [IA-020155](../../Definitions/IA-020155/ia_definition.md)・[IA-020157](../../Definitions/IA-020157/ia_definition.md) 参照 | [IA-020025](../../Definitions/IA-020025/ia_definition.md) | 自分の報告と実際に届いた回答のみ。 到達不明なら新規報告を強いず、案内した先へ照会。 |
+
 利用範囲の判断：参照する情報の例は[IA-020155 外部からの報告](../../Definitions/IA-020155/ia_definition.md#利用範囲)。条件に応じて書き込むのは外部からの報告の作成、報告の内容の作成、報告に追加した材料の作成。判断基準の例は[IA-010254 外部報告の受付基準](../../Definitions/IA-010254/ia_definition.md#利用範囲)。
 
 利用経路の照合：[CH-000007](../CH-000007/ia_analysis.md)

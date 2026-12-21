@@ -39,6 +39,8 @@ UX-XXXXXX （利用者が成し遂げたい仕事）
 
 ## 利用チャネルの全体像
 
+経路の列には「CH-ID[/K-ID] 名称」で段階の指定をすべて示し、区分指定時は該当行へリンクする。区分の指定がないときはCH-IDだけを示す。
+
 | 利用チャネル | 主な用途 | 該当Journey | 根拠となるUC定義 |
 |---|---|---|---|
 | [CH-XXXXXX 〈名称〉](Definitions/CH-XXXXXX/channel_definition.md) | K001 〈用途・必須方式〉 | [UX-XXXXXX：利用者が成し遂げたい仕事](Definitions/UX-XXXXXX/ux_definition.md) | [UC-XXXXXX：利用者成果名](Definitions/UC-XXXXXX/uc_definition.md) |

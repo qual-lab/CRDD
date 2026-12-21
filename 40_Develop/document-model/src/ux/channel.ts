@@ -3,6 +3,25 @@
  * @responsibility 経路の意味や承認を推定せず、明記された対応の欠落を返す。
  * @trace ARCH-000001
  */
+/** 表示された経路参照を取り出す。リンク先の親IDは別の経路に数えない。
+ * @responsibility 親だけの指定と区分付き指定を区別する。
+ * @trace ARCH-000001
+ * @param text 経路欄。
+ * @returns 経路または区分の集合。
+ * @precondition 表の一セル。
+ * @postcondition 親への展開なし。
+ * @effect なし。
+ * @failure 記載がなければ空。
+ * @invariant 段階キーとは結合しない。
+ * @boundary 表示文字列のみ。
+ * @security 入力を実行しない。
+ * @concurrency 同期。
+ */
+export function channelKeys(text: string) {
+  const visible = text.replace(/\]\([^)]+\)/gu, "]");
+  return new Set(visible.match(/\bCH-\d{6}\b(?:\/K\d{3}\b)?/gu) ?? []);
+}
+
 /**
  * 段階で指定した経路・観点に対応する操作を選ぶ。
  * @responsibility 操作名が一致する段階に、別操作の主体や方式を混ぜない。
@@ -29,8 +48,7 @@ export function applicableRoutes(
 ) {
   const routes = rows.filter(
     (r) =>
-      r[4]?.match(/CH-\d{6}\b/gu)?.includes(ch) &&
-      (r[1] === "UX提供案") === proposal,
+      channelKeys(r[4] ?? "").has(ch) && (r[1] === "UX提供案") === proposal,
   );
   const exact = routes.filter((r) => r[0] === operation);
   return exact.length ? exact : routes;
@@ -99,6 +117,8 @@ export function inspectChannelLinks(
     fail(index, "移行承認の重複・未登録・記載不足");
   if (!body.includes("## CH台帳") || ids.size !== ledger.length)
     fail(index, "CH台帳の欠落またはID重複");
+  const variants = new Map<string, string>();
+  const projection = new Set<string>();
   for (const [id = "", name = "", desc, state, link] of ledger) {
     const file = root + id + "/channel_definition.md",
       s = clean(file);
@@ -117,6 +137,36 @@ export function inspectChannelLinks(
       fail(file, "台帳のID・名称・状態・定義先と個別定義を照合してください");
     if (approved.has(id) && state !== "採用")
       fail(index, "採用されていないCHの移行です");
+    const parts = s.split("\n## 利用区分\n");
+    if (parts.length > 2) fail(file, "利用区分の章が重複しています");
+    for (const row of table(parts[1]?.split("\n## ")[0] ?? "")) {
+      const [cell, title, , , , method] = row;
+      if (cell === "K-ID") continue;
+      const k = cell?.match(/K\d{3}$/u)?.[0];
+      const ref = id + "/" + k;
+      const anchor = ref.replace("/", "-").toLowerCase();
+      if (
+        !k ||
+        k === "K000" ||
+        cell !== '<a id="' + anchor + '"></a>' + k ||
+        variants.has(ref) ||
+        row.length !== 6 ||
+        row.some((v) => !v)
+      )
+        fail(file, "利用区分のキー・境界・方式を確認してください：" + ref);
+      variants.set(ref, method ?? "");
+      projection.add(
+        "| [" +
+          ref +
+          "](Definitions/" +
+          id +
+          "/channel_definition.md#" +
+          anchor +
+          ") | " +
+          title +
+          " |",
+      );
+    }
     const ap = "03_IA/Analysis/" + id + "/ia_analysis.md";
     if (
       (docs.has(ap) || approved.has(id)) &&
@@ -125,6 +175,12 @@ export function inspectChannelLinks(
     )
       fail(ap, "CH別分析または対象定義への参照がありません");
   }
+  for (const line of (
+    body.split("\n## 利用区分の索引\n")[1]?.split("\n## ")[0] ?? ""
+  ).split("\n"))
+    if (line.startsWith("| [") && !projection.delete(line))
+      fail(index, "定義に一致しない利用区分の索引です");
+  if (projection.size) fail(index, "利用区分の索引が不足しています");
   const groups = new Map<string, string[][]>();
   const traced = new Set<string>(),
     stepKeys = new Set<string>();
@@ -138,6 +194,10 @@ export function inspectChannelLinks(
   for (const [path] of docs) {
     const s = clean(path),
       id = path.split("/")[2] ?? "";
+    for (const [key] of s
+      .replace(/\]\([^)]+\)/gu, "]")
+      .matchAll(/\bCH-\d{6}\/[\w-]*/gu))
+      if (!variants.has(key)) fail(path, "定義のない利用区分：" + key);
     if (path.startsWith("03_IA/Analysis/")) {
       if (id.startsWith("CH-") && !ids.has(id))
         fail(path, "未登録のCH別分析です");
@@ -155,9 +215,9 @@ export function inspectChannelLinks(
     if (id.startsWith("CH-") && !ids.has(id)) fail(path, "台帳にない経路です");
     for (const c of refs(s))
       if (!ids.has(c)) fail(path, c + " が台帳にありません");
-    for (const m of s.matchAll(/\[(CH-\d{6})[^\]]*\]\(([^)]+)\)/gu))
+    for (const m of s.matchAll(/\[(CH-\d{6})(\/K\d{3})?[^\]]*\]\(([^)]+)\)/gu))
       if (
-        m[2] !==
+        m[3] !==
         (path.startsWith(root)
           ? "../"
           : path.startsWith("03_IA/")
@@ -166,7 +226,8 @@ export function inspectChannelLinks(
               ? "../../Definitions/"
               : "Definitions/") +
           m[1] +
-          "/channel_definition.md"
+          "/channel_definition.md" +
+          (m[2] ? "#" + (m[1] + m[2]).replace("/", "-").toLowerCase() : "")
       )
         fail(path, "CH-IDと定義先が一致しません");
     if (!path.startsWith(root + "UC-")) continue;
@@ -181,12 +242,18 @@ export function inspectChannelLinks(
     for (const row of rows) {
       const [op, kind, key = "", mode = "", route = "", , , basis] = row,
         signature = [op, kind, mode].join("/");
+      const routeKey = [...channelKeys(route)][0] ?? "";
+      const specified = variants.get(routeKey);
+      if (specified && specified !== "—" && specified !== row[6])
+        fail(path, "指定方式が利用区分と一致しません：" + routeKey);
       if (
         row.some((v) => !v) ||
         !["提供義務", "UX提供案", "利用者の選択"].includes(kind ?? "") ||
         !["すべて", "いずれか"].includes(mode) ||
         refs(route).size !== 1 ||
-        !route.includes("/channel_definition.md)") ||
+        !/^\[CH-\d{6}(?:\/K\d{3})?(?: [^\]]+)?\]\([^)]+\/channel_definition\.md(?:#[^)]+)?\)$/u.test(
+          route,
+        ) ||
         !basis?.includes("REQ-") ||
         (g.has(key) && g.get(key) !== signature) ||
         seen.has(row.join("|"))
@@ -196,7 +263,7 @@ export function inspectChannelLinks(
         const sources = basis?.match(/REQ-\d{6}\b/gu) ?? [];
         if (!sources.length)
           fail(path, "UX提供案の要求別分析がありません：" + op);
-        for (const channel of refs(route)) {
+        for (const channel of channelKeys(route)) {
           for (const source of sources)
             proposed.add([source, id, channel, op].join("/"));
         }
@@ -244,7 +311,9 @@ export function inspectChannelLinks(
             mode.indexOf(proposalLabel) + proposalLabel.length,
           );
           for (const entry of entries.split(/<br\s*\/?>/u)) {
-            const parts = entry.trim().match(/^(CH-\d{6})\s+(.+)$/u);
+            const parts = entry
+              .trim()
+              .match(/^(CH-\d{6}(?:\/K\d{3})?)\s+(.+)$/u);
             if (
               !parts ||
               path !== "02_UX/Analysis/" + source + "/ux_analysis.md"
@@ -332,8 +401,9 @@ export function inspectChannelLinks(
             .some((l) => l.includes(">" + step + " |") && l.includes(uc))
         )
           fail(path, step + " のUC対応が一致しません");
-        for (const c of refs(how)) {
-          found.add(c);
+        for (const c of channelKeys(how)) {
+          const parent = c.slice(0, 9);
+          found.add(parent);
           const proposal =
             groups
               .get(uc)
@@ -341,7 +411,7 @@ export function inspectChannelLinks(
                 (r) =>
                   r[1] === "UX提供案" &&
                   r[0] === operation &&
-                  refs(r[4] ?? "").has(c),
+                  channelKeys(r[4] ?? "").has(c),
               ) ?? false;
           if (proposal !== how.startsWith(proposalLabel))
             fail(path, step + " のUX提供案と操作が一致しません：" + operation);
@@ -358,7 +428,7 @@ export function inspectChannelLinks(
                   (r) =>
                     r[1] === "UX提供案" &&
                     r[0] === operation &&
-                    refs(r[4] ?? "").has(c) &&
+                    channelKeys(r[4] ?? "").has(c) &&
                     r[5] === actor,
                 )
             )
@@ -371,7 +441,7 @@ export function inspectChannelLinks(
             if (
               !reverse.some(
                 ([ch, label, journey, target]) =>
-                  refs(ch ?? "").has(c) &&
+                  channelKeys(ch ?? "").has(c) &&
                   label?.split(proposalLabel)[1] === operation &&
                   label
                     .split(proposalLabel)[0]
@@ -400,6 +470,29 @@ export function inspectChannelLinks(
             proposal,
             operation,
           );
+          if (c.includes("/") && !proposal) {
+            const entries = how
+              .split(/<br\s*\/?>/u)
+              .filter((part) => channelKeys(part).has(c));
+            const matches = (part: string, row: string[]) => {
+              const actor = part.split("：[")[0]?.split("。").at(-1);
+              const via =
+                part
+                  .split("/channel_definition.md#")[1]
+                  ?.split(")（")[1]
+                  ?.split("）")[0] ?? "指定なし";
+              return actor === row[5] && via === row[6];
+            };
+            if (
+              applicable.some(
+                (row) => !entries.some((part) => matches(part, row)),
+              ) ||
+              entries.some(
+                (part) => !applicable.some((row) => matches(part, row)),
+              )
+            )
+              fail(path, step + " の区分・主体・方式が一致しません：" + c);
+          }
           const ops = operations.get(trace) ?? new Set<string>();
           for (const row of applicable) ops.add(row[0] ?? "");
           operations.set(trace, ops);
@@ -418,7 +511,7 @@ export function inspectChannelLinks(
             const mapped = reverse.find(
               (r) =>
                 !r[1]?.includes(proposalLabel) &&
-                r[0]?.includes(c) &&
+                channelKeys(r[0] ?? "").has(c) &&
                 r[1]?.includes(step) &&
                 r[2]?.includes(x) &&
                 r[3]?.includes(uc),
@@ -427,12 +520,12 @@ export function inspectChannelLinks(
               fail(path, step + " の指定方式が一致しません：" + m);
           }
           if (
-            !listed.has(c) ||
-            !groups.get(uc)?.some((row) => row[4]?.includes(c)) ||
+            !listed.has(parent) ||
+            !applicable.length ||
             !reverse.some(
               (r) =>
                 r[1]?.includes(proposalLabel) === proposal &&
-                r[0]?.includes(c) &&
+                channelKeys(r[0] ?? "").has(c) &&
                 r[1]?.includes(step) &&
                 r[2]?.includes(x) &&
                 r[3]?.includes(uc),
@@ -469,7 +562,7 @@ export function inspectChannelLinks(
   for (const [ch = "", label = "", x = "", u = ""] of reverse) {
     if (!label.includes(proposalLabel)) continue;
     const [keys = "", operation] = label.split(proposalLabel);
-    for (const c of refs(ch))
+    for (const c of channelKeys(ch))
       for (const step of keys.match(/K\d{3}/gu) ?? [])
         if (
           !mappedSteps.has(
@@ -485,11 +578,11 @@ export function inspectChannelLinks(
           fail(map, "利用段階にないUX提供案：" + label);
   }
   for (const [uc, rows] of groups)
-    for (const c of refs(rows.map((r) => r[4]).join(" ")))
+    for (const c of channelKeys(rows.map((r) => r[4]).join(" ")))
       if (!traced.has(uc + c) && docs.has(map))
         fail(map, uc + " の経路が利用段階にありません：" + c);
   for (const [ch = "", label = "", x = "", u = ""] of reverse)
-    for (const c of refs(ch))
+    for (const c of channelKeys(ch))
       for (const step of label.match(/K\d{3}/gu) ?? [])
         if (
           !stepKeys.has(
@@ -519,7 +612,8 @@ export function inspectChannelLinks(
         ux = journey.slice(1, 10);
       const op = contact.replace(/^\[[^\]]+\]\([^)]+\)\s*/u, "");
       for (const step of journey.match(/K\d{3}/gu) ?? []) {
-        if (!stepKeys.has(ux + step + uc + ch))
+        const ref: string = actor.match(/^(CH-\d{6}\/K\d{3})：/u)?.[1] ?? ch;
+        if (!ref.startsWith(ch) || !stepKeys.has(ux + step + uc + ref))
           fail(path, "UC・UX段階と異なる利用経路：" + step);
         const labels = condition.match(
           /(?:提供義務|UXで採用|利用者の選択)（[^（）]+・(?:すべて|いずれか)）/gu,
@@ -534,7 +628,8 @@ export function inspectChannelLinks(
       }
     }
     for (const trace of stepKeys) {
-      if (!trace.endsWith(ch)) continue;
+      const ref = trace.slice(22);
+      if (ref.slice(0, 9) !== ch) continue;
       const ux = trace.slice(0, 9),
         step = trace.slice(9, 13),
         uc = trace.slice(13, 22);
@@ -552,9 +647,13 @@ export function inspectChannelLinks(
         who = "",
         method = "",
       ] of groups.get(uc) ?? []) {
-        if (!refs(route).has(ch) || !operations.get(trace)?.has(op)) continue;
+        if (!channelKeys(route).has(ref) || !operations.get(trace)?.has(op))
+          continue;
         const actor =
-          who + "／" + (method === "指定なし" ? "方式指定なし" : method);
+          (ref === ch ? "" : ref + "：") +
+          who +
+          "／" +
+          (method === "指定なし" ? "方式指定なし" : method);
         const label = kind === "UX提供案" ? "UXで採用" : kind;
         const condition = `${label}（${group}・${mode}）`;
         if (!actual.delete(key(uc, ux, step, op, actor, condition)))

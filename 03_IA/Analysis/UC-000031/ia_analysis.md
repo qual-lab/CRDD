@@ -38,6 +38,14 @@
 
 ## 情報設計への反映
 
+### 承認範囲の場面別照合
+
+[2026-12-21 Qual-Labの判断](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)に基づく差分。内部照合は表示や権限付与を意味しない。
+
+| 場面 | 主体・操作 | 利用する情報と処置 | 内部照合 | 照合条件・反例 |
+|---|---|---|---|---|
+| [12](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-12)・UX-000108/K006 | 作業を依頼する人・移転後の作業先を選び直す | [IA-020032](../../Definitions/IA-020032/ia_definition.md)・[IA-020047](../../Definitions/IA-020047/ia_definition.md) 参照 | [IA-020129](../../Definitions/IA-020129/ia_definition.md)・[IA-020130](../../Definitions/IA-020130/ia_definition.md) | 識別不能なら再指定。 不一致なら未特定で戻る。会話での選択にも同じ条件を適用。 |
+
 利用範囲の判断：参照する情報の例は[IA-020032 プロジェクト](../../Definitions/IA-020032/ia_definition.md#利用範囲)。この操作で情報を読むことから更新までは求めない。判断基準の例は[IA-010049 アクセスの判定基準](../../Definitions/IA-010049/ia_definition.md#利用範囲)。
 
 利用経路の照合：[CH-000004](../CH-000004/ia_analysis.md)、[CH-000003](../CH-000003/ia_analysis.md)

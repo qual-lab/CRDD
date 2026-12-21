@@ -1,5 +1,10 @@
 # CRDDの体験マップ
 
+> [13件の改訂範囲と判断記録](../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)：2026-12-21、Qual-Labが対象の改訂を採用し、IAへの移行を承認。
+
+> [UX改訂版 8acc49e64957](../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)：Qual-Labが利用区分を含めて採用し、IAへの移行を承認。
+> 共有環境の通常運用を含む[UX改訂版](01_User_Experience.md)を採用し、IAへの移行を承認。
+
 > [経路を補った改訂版 6bc8a8375ca8](../99_Roadmap/Changes/CHG-000083/change.md#usage-review)：Qual-Labが採用し、IAへの通常移行を承認。
 
 > [利用経路の改定版 1f0b9ef5093e](../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
@@ -88,6 +93,9 @@ UX-000114 対話と構築を往復する
       同じ依頼で進み具合と確認結果を確かめる
 
 UX-000116 共有環境を利用できる状態に保つ
+  ├─ 管理継続・失効・再確立・利用終了 → 経路ごとの反映と残る責任を確認
+  ├─ 移行 → UX-000117で稼働を確認し、同じ仕事を再開できる範囲を判断
+  ├─ 廃止 → UX-000117で停止し、UX-000116で引き渡した記録から結果を確認
   ↓ 本人が使える範囲
 UX-000115 リモートで情報と結果へ戻る
 ```
@@ -103,6 +111,11 @@ UX-000119 実行結果を比べて運用を見直す
       UX-000117 実行基盤を導入・更新・回復する
       ↓
       使える構成と再開できる仕事を確かめる
+
+共有環境の日常運用（UX-000117）
+  ├─ 設定済みの環境を起動する → 使える範囲を確認する
+  ├─ 状態だけ確かめる → ここで終了、または調査を依頼する
+  └─ 停止の影響を調べる → 延期、または停止後の結果と残る処置を確かめる
 ```
 
 ### 情報を外部とやり取りする
@@ -132,7 +145,7 @@ UX-000123 外から報告し対応の結果を受け取る
 |---|---|
 | [CRDDの初回利用者](02_Personas.md#persona-first-use) | [UX-000101：必要な規則や根拠を読んで使う](Definitions/UX-000101/ux_definition.md)<br>[UX-000107：リポジトリで日常作業を進める](Definitions/UX-000107/ux_definition.md)<br>[UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) |
 | [ローカル開発者](02_Personas.md#persona-local-work) | [UX-000101：必要な規則や根拠を読んで使う](Definitions/UX-000101/ux_definition.md)<br>[UX-000105：標準を変更・検証・公開する](Definitions/UX-000105/ux_definition.md)<br>[UX-000107：リポジトリで日常作業を進める](Definitions/UX-000107/ux_definition.md)<br>[UX-000108：プロジェクトの現在地を判断する](Definitions/UX-000108/ux_definition.md) |
-| [共有環境の利用者](02_Personas.md#persona-shared-user) | [UX-000108：プロジェクトの現在地を判断する](Definitions/UX-000108/ux_definition.md)<br>[UX-000115：リモートで情報と結果へ戻る](Definitions/UX-000115/ux_definition.md)<br>[UX-000116：共有環境を利用できる状態に保つ](Definitions/UX-000116/ux_definition.md)<br>[UX-000120：データとAIの使われ方を確かめて許可を見直す](Definitions/UX-000120/ux_definition.md) |
+| [共有環境の利用者](02_Personas.md#persona-shared-user) | [UX-000108：プロジェクトの現在地を判断する](Definitions/UX-000108/ux_definition.md)<br>[UX-000115：リモートで情報と結果へ戻る](Definitions/UX-000115/ux_definition.md)<br>[UX-000116：共有環境を利用できる状態に保つ](Definitions/UX-000116/ux_definition.md)<br>[UX-000120：データとAIの使われ方を確かめて許可を見直す](Definitions/UX-000120/ux_definition.md)<br>[UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) |
 | [成果物の読者・引継ぎ担当](02_Personas.md#persona-handoff) | [UX-000101：必要な規則や根拠を読んで使う](Definitions/UX-000101/ux_definition.md)<br>[UX-000104：確認して次の工程へ渡す](Definitions/UX-000104/ux_definition.md)<br>[UX-000106：過去の判断と変更の根拠をたどる](Definitions/UX-000106/ux_definition.md)<br>[UX-000111：会議を閉じ論点と宿題を引き継ぐ](Definitions/UX-000111/ux_definition.md)<br>[UX-000114：対話と構築を往復する](Definitions/UX-000114/ux_definition.md) |
 | [設計担当](02_Personas.md#persona-design) | [UX-000102：課題を理解し解き方を決める](Definitions/UX-000102/ux_definition.md)<br>[UX-000104：確認して次の工程へ渡す](Definitions/UX-000104/ux_definition.md)<br>[UX-000105：標準を変更・検証・公開する](Definitions/UX-000105/ux_definition.md)<br>[UX-000122：外に伝えて反応を次の検討に戻す](Definitions/UX-000122/ux_definition.md) |
 | [プロダクト企画担当](02_Personas.md#persona-product-planning) | [UX-000102：課題を理解し解き方を決める](Definitions/UX-000102/ux_definition.md)<br>[UX-000103：長期の構想と採用済みの範囲を見直す](Definitions/UX-000103/ux_definition.md) |
@@ -141,8 +154,8 @@ UX-000123 外から報告し対応の結果を受け取る
 | [AIへの作業依頼者](02_Personas.md#persona-delegation) | [UX-000113：人が必要な判断を行う](Definitions/UX-000113/ux_definition.md)<br>[UX-000114：対話と構築を往復する](Definitions/UX-000114/ux_definition.md)<br>[UX-000115：リモートで情報と結果へ戻る](Definitions/UX-000115/ux_definition.md)<br>[UX-000120：データとAIの使われ方を確かめて許可を見直す](Definitions/UX-000120/ux_definition.md)<br>[UX-000121：外部情報を送受信する](Definitions/UX-000121/ux_definition.md) |
 | [プロジェクト運営担当](02_Personas.md#persona-project) | [UX-000108：プロジェクトの現在地を判断する](Definitions/UX-000108/ux_definition.md)<br>[UX-000109：期限を決めて日程の危うさを判断する](Definitions/UX-000109/ux_definition.md)<br>[UX-000110：後回しにした仕事を拾い結果まで追う](Definitions/UX-000110/ux_definition.md)<br>[UX-000111：会議を閉じ論点と宿題を引き継ぐ](Definitions/UX-000111/ux_definition.md)<br>[UX-000114：対話と構築を往復する](Definitions/UX-000114/ux_definition.md) |
 | [複数案件の確認担当](02_Personas.md#persona-portfolio) | [UX-000112：複数プロジェクトを比較する](Definitions/UX-000112/ux_definition.md) |
-| [実行環境の運用担当](02_Personas.md#persona-runtime) | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md)<br>[UX-000119：実行結果を比べて運用を見直す](Definitions/UX-000119/ux_definition.md) |
-| [共有環境の管理担当](02_Personas.md#persona-shared-management) | [UX-000116：共有環境を利用できる状態に保つ](Definitions/UX-000116/ux_definition.md) |
+| [実行環境の運用担当](02_Personas.md#persona-runtime) | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md)<br>[UX-000119：実行結果を比べて運用を見直す](Definitions/UX-000119/ux_definition.md)<br>[UX-000116：共有環境を利用できる状態に保つ](Definitions/UX-000116/ux_definition.md) |
+| [共有環境の管理担当](02_Personas.md#persona-shared-management) | [UX-000116：共有環境を利用できる状態に保つ](Definitions/UX-000116/ux_definition.md)<br>[UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) |
 | [発信・反応分析の担当](02_Personas.md#persona-publication) | [UX-000122：外に伝えて反応を次の検討に戻す](Definitions/UX-000122/ux_definition.md) |
 | [実行記録を組み込む担当](02_Personas.md#persona-execution-recording) | [UX-000118：実行の事実を記録して結果を確かめる](Definitions/UX-000118/ux_definition.md) |
 | [外部の報告者](02_Personas.md#persona-external-reporter) | [UX-000123：外から報告し対応の結果を受け取る](Definitions/UX-000123/ux_definition.md) |
@@ -151,7 +164,9 @@ UX-000123 外から報告し対応の結果を受け取る
 
 ## 利用チャネルの全体像
 
-「UX提供案」は要求で手段を限定しなかった操作についてUXで選んだ経路を表す。宿題の依頼者による閲覧・確認の記入（組C・D）と今回補った段階も採用し、IAへの移行を承認した。見送り・要検討は含めず、利用者に全経路の併用を求めない。
+[区分の索引](01_User_Experience.md#利用区分の索引)から同じ経路の条件を確認できる。区分キーと右の段階キーは別。方式指定なしの行は個々の方式の提供義務ではない。
+
+「UX提供案」は要求で手段を限定しなかった操作についてUXで選んだ経路を表す。宿題の依頼者による閲覧・確認の記入（組C・D）と基準版で補った段階も採用し、IAへの移行を承認した。見送り・要検討は含めず、利用者に全経路の併用を求めない。
 
 | 利用チャネル | 主な用途 | 該当Journey | 根拠となるUC定義 |
 |---|---|---|---|
@@ -200,6 +215,8 @@ UX-000123 外から報告し対応の結果を受け取る
 | [CH-000002 成果物・記録](Definitions/CH-000002/channel_definition.md) | K002 UX提供案：利用条件の原文と説明時の範囲を読み直す | [UX-000120：データとAIの使われ方を確かめて許可を見直す](Definitions/UX-000120/ux_definition.md) | [UC-000064：今のデータの使われ方とAIの動きを確認する](Definitions/UC-000064/uc_definition.md) |
 | [CH-000002 成果物・記録](Definitions/CH-000002/channel_definition.md) | K003 UX提供案：本人に開示できる依頼の控えと受付範囲を読む | [UX-000120：データとAIの使われ方を確かめて許可を見直す](Definitions/UX-000120/ux_definition.md) | [UC-000065：自分の情報の訂正や削除を依頼する](Definitions/UC-000065/uc_definition.md) |
 | [CH-000002 成果物・記録](Definitions/CH-000002/channel_definition.md) | K005・K006 UX提供案：出所と利用条件を読み、採否の理由を記す | [UX-000121：外部情報を送受信する](Definitions/UX-000121/ux_definition.md) | [UC-000068：外部から得た情報を確かめ、採否を決める](Definitions/UC-000068/uc_definition.md) |
+| [CH-000002 成果物・記録](Definitions/CH-000002/channel_definition.md) | K016 UX提供案：画面を開けないときに利用案内で次の確認先を調べる | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000075：共有環境で今使えるサービスと仕事を確かめる](Definitions/UC-000075/uc_definition.md) |
+| [CH-000002 成果物・記録](Definitions/CH-000002/channel_definition.md) | K016 UX提供案：廃止後に引き渡された結果を確認する | [UX-000116：共有環境を利用できる状態に保つ](Definitions/UX-000116/ux_definition.md) | [UC-000082：共有環境を廃止し、残る責任の引き渡しを確かめる](Definitions/UC-000082/uc_definition.md) |
 | [CH-000003 AI対話](Definitions/CH-000003/channel_definition.md) | K003 規則を開くかAIに手掛かりを尋ねる | [UX-000101：必要な規則や根拠を読んで使う](Definitions/UX-000101/ux_definition.md) | [UC-000001：小さな着手で今ある前提と次に調べることを知る](Definitions/UC-000001/uc_definition.md) |
 | [CH-000003 AI対話](Definitions/CH-000003/channel_definition.md) | K001 工程の現在地を読む・尋ねる | [UX-000104：確認して次の工程へ渡す](Definitions/UX-000104/ux_definition.md) | [UC-000014：工程の今の決定と未解決の点を把握する](Definitions/UC-000014/uc_definition.md) |
 | [CH-000003 AI対話](Definitions/CH-000003/channel_definition.md) | K004・K007 移行の根拠を照合する | [UX-000104：確認して次の工程へ渡す](Definitions/UX-000104/ux_definition.md) | [UC-000015：引き渡された根拠で次工程へ進むか判断する](Definitions/UC-000015/uc_definition.md) |
@@ -271,26 +288,47 @@ UX-000123 外から報告し対応の結果を受け取る
 | [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K003 UX提供案：自分の情報の訂正・削除を依頼する | [UX-000120：データとAIの使われ方を確かめて許可を見直す](Definitions/UX-000120/ux_definition.md) | [UC-000065：自分の情報の訂正や削除を依頼する](Definitions/UC-000065/uc_definition.md) |
 | [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K004・K005 UX提供案：利用許可を変更・撤回し、未反映の範囲を確かめる | [UX-000120：データとAIの使われ方を確かめて許可を見直す](Definitions/UX-000120/ux_definition.md) | [UC-000066：データやAIの利用許可を変更・撤回する](Definitions/UC-000066/uc_definition.md) |
 | [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K003・K004・K007 UX提供案：送信先と情報を確認し、許可と結果を照合する | [UX-000121：外部情報を送受信する](Definitions/UX-000121/ux_definition.md) | [UC-000067：外部に送る情報を許可した範囲にとどめる](Definitions/UC-000067/uc_definition.md) |
-| [CH-000005 コマンド操作](Definitions/CH-000005/channel_definition.md) | K003 最初の管理者を設定する〔ホスト端末〕 | [UX-000116：共有環境を利用できる状態に保つ](Definitions/UX-000116/ux_definition.md) | [UC-000051：共有環境に最初の管理者を設定する](Definitions/UC-000051/uc_definition.md) |
-| [CH-000005 コマンド操作](Definitions/CH-000005/channel_definition.md) | K005 管理を再開する〔ホスト端末〕 | [UX-000116：共有環境を利用できる状態に保つ](Definitions/UX-000116/ux_definition.md) | [UC-000053：既存の管理者が共有環境の管理を再開する](Definitions/UC-000053/uc_definition.md) |
-| [CH-000005 コマンド操作](Definitions/CH-000005/channel_definition.md) | K003 UX提供案：対象を指定して事前検査を実行する | [UX-000105：標準を変更・検証・公開する](Definitions/UX-000105/ux_definition.md) | [UC-000020：意味レビューへ集中できる事前確認](Definitions/UC-000020/uc_definition.md) |
-| [CH-000005 コマンド操作](Definitions/CH-000005/channel_definition.md) | K009・K010 UX提供案：許可された回復後に同じ仕事の再開可否を確認する | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000048：失敗後の再試行・回復を選ぶ](Definitions/UC-000048/uc_definition.md) |
-| [CH-000005 コマンド操作](Definitions/CH-000005/channel_definition.md) | K002・K006 UX提供案：同じ版に含まれる代表ツールを起動して結果を確かめる | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000055：仕事に必要な標準ツールを迷わず選ぶ](Definitions/UC-000055/uc_definition.md) |
-| [CH-000005 コマンド操作](Definitions/CH-000005/channel_definition.md) | K003・K006 UX提供案：候補を試し、現在有効な版と区別する | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000056：候補の版を評価し、有効にするか決める](Definitions/UC-000056/uc_definition.md) |
-| [CH-000005 コマンド操作](Definitions/CH-000005/channel_definition.md) | K003・K006 UX提供案：単体で手元の構成候補と実際の選択を照合する | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000057：AIモデル構成を安全に更新・選択する](Definitions/UC-000057/uc_definition.md) |
-| [CH-000005 コマンド操作](Definitions/CH-000005/channel_definition.md) | K005・K006 UX提供案：以前の構成に戻し、復旧結果を確認する | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000058：更新に失敗した環境を以前の版に戻す](Definitions/UC-000058/uc_definition.md) |
-| [CH-000005 コマンド操作](Definitions/CH-000005/channel_definition.md) | K007・K008 UX提供案：通常の入口を使わずに故障箇所を調べる | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000059：故障した境界と影響範囲を理解する](Definitions/UC-000059/uc_definition.md) |
-| [CH-000005 コマンド操作](Definitions/CH-000005/channel_definition.md) | K009・K013・K014 UX提供案：対象を再確認して回復・清掃し、残存を確かめる | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000060：残存資源を安全に回復・清掃する](Definitions/UC-000060/uc_definition.md) |
-| [CH-000005 コマンド操作](Definitions/CH-000005/channel_definition.md) | K013 UX提供案：使用状況を確認し、許可されたデータだけ手動で清掃する | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000061：実行時データを安全に保持・清掃する](Definitions/UC-000061/uc_definition.md) |
-| [CH-000006 システム連携](Definitions/CH-000006/channel_definition.md) | K002・K003・K004 画面外で同じ記録と公開済み機能を使う〔MCP〕。既存連携元の差分照会・ステージ・解除・取り込み〔HTTP API・維持案〕 | [UX-000107：リポジトリで日常作業を進める](Definitions/UX-000107/ux_definition.md) | [UC-000027：作業の目的を確かめて手元の差分を扱う](Definitions/UC-000027/uc_definition.md) |
-| [CH-000006 システム連携](Definitions/CH-000006/channel_definition.md) | K006 画面外で同じ記録と公開済み機能を使う〔MCP〕。既存連携元のコミット・設定済み送信先への通常送信〔HTTP API・維持案〕 | [UX-000107：リポジトリで日常作業を進める](Definitions/UX-000107/ux_definition.md) | [UC-000029：確定した変更を指定した共有先へ送る](Definitions/UC-000029/uc_definition.md) |
-| [CH-000006 システム連携](Definitions/CH-000006/channel_definition.md) | K001・K005・K009・K010・K011 会議記録・論点の登録、編集、削除、一覧、取得〔必須：MCP・HTTP API〕 | [UX-000111：会議を閉じ論点と宿題を引き継ぐ](Definitions/UX-000111/ux_definition.md) | [UC-000028：入口を変えても同じ仕事を続ける](Definitions/UC-000028/uc_definition.md) |
-| [CH-000006 システム連携](Definitions/CH-000006/channel_definition.md) | K001・K005・K009 会議記録・論点の登録、編集、一覧、取得〔必須：MCP・HTTP API〕 | [UX-000111：会議を閉じ論点と宿題を引き継ぐ](Definitions/UX-000111/ux_definition.md) | [UC-000035：会議記録と論点を登録し履歴を保って更新する](Definitions/UC-000035/uc_definition.md) |
-| [CH-000006 システム連携](Definitions/CH-000006/channel_definition.md) | K007 会議記録の一覧、取得〔必須：MCP・HTTP API〕 | [UX-000111：会議を閉じ論点と宿題を引き継ぐ](Definitions/UX-000111/ux_definition.md) | [UC-000036：会議当時の決定と現在の宿題を照合する](Definitions/UC-000036/uc_definition.md) |
-| [CH-000006 システム連携](Definitions/CH-000006/channel_definition.md) | K010 会議記録・論点の削除〔必須：MCP・HTTP API〕 | [UX-000111：会議を閉じ論点と宿題を引き継ぐ](Definitions/UX-000111/ux_definition.md) | [UC-000038：誤登録の影響を確認して削除する](Definitions/UC-000038/uc_definition.md) |
-| [CH-000006 システム連携](Definitions/CH-000006/channel_definition.md) | K001・K002・K003 許可対象を確認して利用する〔MCP〕 | [UX-000115：リモートで情報と結果へ戻る](Definitions/UX-000115/ux_definition.md) | [UC-000050：許可されたリポジトリだけを共有Serverで利用する](Definitions/UC-000050/uc_definition.md) |
-| [CH-000006 システム連携](Definitions/CH-000006/channel_definition.md) | K007・K008 切断した依頼を照会する〔MCP〕 | [UX-000115：リモートで情報と結果へ戻る](Definitions/UX-000115/ux_definition.md) | [UC-000049：切断後も同じ依頼へ戻る](Definitions/UC-000049/uc_definition.md) |
+| [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K016 UX提供案：管理範囲で使えるサービスと自分の仕事の可否を調べる | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000075：共有環境で今使えるサービスと仕事を確かめる](Definitions/UC-000075/uc_definition.md) |
+| [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K016 UX提供案：自分が使えるサービスと仕事の実行可否を調べる | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000075：共有環境で今使えるサービスと仕事を確かめる](Definitions/UC-000075/uc_definition.md) |
+| [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K016 UX提供案：利用者として自分の仕事の実行可否を調べる | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000075：共有環境で今使えるサービスと仕事を確かめる](Definitions/UC-000075/uc_definition.md) |
+| [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K017 UX提供案：管理を許された範囲の停止影響を確かめる | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000076：仕事への影響を判断し、共有環境を安全に停止する](Definitions/UC-000076/uc_definition.md) |
+| [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K017 UX提供案：自分の仕事への停止影響を確かめる | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000076：仕事への影響を判断し、共有環境を安全に停止する](Definitions/UC-000076/uc_definition.md) |
+| [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K004 UX提供案：任意の承認者指定を記録・変更・解除する | [UX-000116：共有環境を利用できる状態に保つ](Definitions/UX-000116/ux_definition.md) | [UC-000052：共有環境の利用者や役割、登録先を管理する](Definitions/UC-000052/uc_definition.md) |
+| [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K008 UX提供案：管理を継続できる人に引き継ぐ | [UX-000116：共有環境を利用できる状態に保つ](Definitions/UX-000116/ux_definition.md) | [UC-000077：管理を継続できる人に引き継ぐ](Definitions/UC-000077/uc_definition.md) |
+| [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K009 UX提供案：緊急失効の反映を確かめる | [UX-000116：共有環境を利用できる状態に保つ](Definitions/UX-000116/ux_definition.md) | [UC-000078：緊急失効の反映を確かめる](Definitions/UC-000078/uc_definition.md) |
+| [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K010 UX提供案：管理不能時に再確立を申請する | [UX-000116：共有環境を利用できる状態に保つ](Definitions/UX-000116/ux_definition.md) | [UC-000079：管理不能後に別人への管理責任を再確立する](Definitions/UC-000079/uc_definition.md) |
+| [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K011 UX提供案：別人への再確立の可否を決める | [UX-000116：共有環境を利用できる状態に保つ](Definitions/UX-000116/ux_definition.md) | [UC-000079：管理不能後に別人への管理責任を再確立する](Definitions/UC-000079/uc_definition.md) |
+| [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K012 UX提供案：承認後の本人確認と管理可否を確かめる | [UX-000116：共有環境を利用できる状態に保つ](Definitions/UX-000116/ux_definition.md) | [UC-000079：管理不能後に別人への管理責任を再確立する](Definitions/UC-000079/uc_definition.md) |
+| [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K013 UX提供案：一人の利用を終え、残務を引き継ぐ | [UX-000116：共有環境を利用できる状態に保つ](Definitions/UX-000116/ux_definition.md) | [UC-000080：一人の利用を終え、残務を引き継ぐ](Definitions/UC-000080/uc_definition.md) |
+| [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K014 UX提供案：移行先で利用を再開できる範囲を決める | [UX-000116：共有環境を利用できる状態に保つ](Definitions/UX-000116/ux_definition.md) | [UC-000081：移行先で利用を再開できる範囲を決める](Definitions/UC-000081/uc_definition.md) |
+| [CH-000004 専用操作画面](Definitions/CH-000004/channel_definition.md) | K015 UX提供案：廃止前に利用終了と引き渡しを確認する | [UX-000116：共有環境を利用できる状態に保つ](Definitions/UX-000116/ux_definition.md) | [UC-000082：共有環境を廃止し、残る責任の引き渡しを確かめる](Definitions/UC-000082/uc_definition.md) |
+| [CH-000005/K002 コマンド操作](Definitions/CH-000005/channel_definition.md#ch-000005-k002) | K003 最初の管理者を設定する〔ホスト端末〕 | [UX-000116：共有環境を利用できる状態に保つ](Definitions/UX-000116/ux_definition.md) | [UC-000051：共有環境に最初の管理者を設定する](Definitions/UC-000051/uc_definition.md) |
+| [CH-000005/K002 コマンド操作](Definitions/CH-000005/channel_definition.md#ch-000005-k002) | K005 管理を再開する〔ホスト端末〕 | [UX-000116：共有環境を利用できる状態に保つ](Definitions/UX-000116/ux_definition.md) | [UC-000053：既存の管理者が共有環境の管理を再開する](Definitions/UC-000053/uc_definition.md) |
+| [CH-000005/K001 コマンド操作](Definitions/CH-000005/channel_definition.md#ch-000005-k001) | K003 UX提供案：対象を指定して事前検査を実行する | [UX-000105：標準を変更・検証・公開する](Definitions/UX-000105/ux_definition.md) | [UC-000020：意味レビューへ集中できる事前確認](Definitions/UC-000020/uc_definition.md) |
+| [CH-000005/K002 コマンド操作](Definitions/CH-000005/channel_definition.md#ch-000005-k002) | K009・K010 UX提供案：許可された回復後に同じ仕事の再開可否を確認する | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000048：失敗後の再試行・回復を選ぶ](Definitions/UC-000048/uc_definition.md) |
+| [CH-000005/K001 コマンド操作](Definitions/CH-000005/channel_definition.md#ch-000005-k001) | K002・K006 UX提供案：同じ版に含まれる代表ツールを起動して結果を確かめる | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000055：仕事に必要な標準ツールを迷わず選ぶ](Definitions/UC-000055/uc_definition.md) |
+| [CH-000005/K002 コマンド操作](Definitions/CH-000005/channel_definition.md#ch-000005-k002) | K003・K006 UX提供案：候補を試し、現在有効な版と区別する | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000056：候補の版を評価し、有効にするか決める](Definitions/UC-000056/uc_definition.md) |
+| [CH-000005/K002 コマンド操作](Definitions/CH-000005/channel_definition.md#ch-000005-k002) | K003・K006 UX提供案：単体で手元の構成候補と実際の選択を照合する | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000057：AIモデル構成を安全に更新・選択する](Definitions/UC-000057/uc_definition.md) |
+| [CH-000005/K002 コマンド操作](Definitions/CH-000005/channel_definition.md#ch-000005-k002) | K005・K006 UX提供案：以前の構成に戻し、復旧結果を確認する | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000058：更新に失敗した環境を以前の版に戻す](Definitions/UC-000058/uc_definition.md) |
+| [CH-000005/K002 コマンド操作](Definitions/CH-000005/channel_definition.md#ch-000005-k002) | K007・K008 UX提供案：通常の入口を使わずに故障箇所を調べる | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000059：故障した境界と影響範囲を理解する](Definitions/UC-000059/uc_definition.md) |
+| [CH-000005/K002 コマンド操作](Definitions/CH-000005/channel_definition.md#ch-000005-k002) | K009・K013・K014 UX提供案：対象を再確認して回復・清掃し、残存を確かめる | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000060：残存資源を安全に回復・清掃する](Definitions/UC-000060/uc_definition.md) |
+| [CH-000005/K002 コマンド操作](Definitions/CH-000005/channel_definition.md#ch-000005-k002) | K013 UX提供案：使用状況を確認し、許可されたデータだけ手動で清掃する | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000061：実行時データを安全に保持・清掃する](Definitions/UC-000061/uc_definition.md) |
+| [CH-000005/K002 コマンド操作](Definitions/CH-000005/channel_definition.md#ch-000005-k002) | K015 UX提供案：設定済みの共有環境を起動して利用開始を判断する | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000074：設定済みの共有環境を起動し、利用開始を判断する](Definitions/UC-000074/uc_definition.md) |
+| [CH-000005/K002 コマンド操作](Definitions/CH-000005/channel_definition.md#ch-000005-k002) | K016 UX提供案：担当サーバーの稼働と必要なサービスの応答を確認する | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000075：共有環境で今使えるサービスと仕事を確かめる](Definitions/UC-000075/uc_definition.md) |
+| [CH-000005/K002 コマンド操作](Definitions/CH-000005/channel_definition.md#ch-000005-k002) | K017 UX提供案：仕事と受付への影響から停止するか決める | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000076：仕事への影響を判断し、共有環境を安全に停止する](Definitions/UC-000076/uc_definition.md) |
+| [CH-000005/K002 コマンド操作](Definitions/CH-000005/channel_definition.md#ch-000005-k002) | K018 UX提供案：停止を実施して結果と残る処置を確認する | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000076：仕事への影響を判断し、共有環境を安全に停止する](Definitions/UC-000076/uc_definition.md) |
+| [CH-000005/K002 コマンド操作](Definitions/CH-000005/channel_definition.md#ch-000005-k002) | K014 UX提供案：切替前後の稼働と未完了件数を確認する | [UX-000116：共有環境を利用できる状態に保つ](Definitions/UX-000116/ux_definition.md) | [UC-000081：移行先で利用を再開できる範囲を決める](Definitions/UC-000081/uc_definition.md) |
+| [CH-000006/K002 システム連携](Definitions/CH-000006/channel_definition.md#ch-000006-k002)<br>[CH-000006/K001 システム連携](Definitions/CH-000006/channel_definition.md#ch-000006-k001) | K002・K003・K004 画面外で同じ記録と公開済み機能を使う〔MCP〕。既存連携元の差分照会・ステージ・解除・取り込み〔HTTP API・維持案〕 | [UX-000107：リポジトリで日常作業を進める](Definitions/UX-000107/ux_definition.md) | [UC-000027：作業の目的を確かめて手元の差分を扱う](Definitions/UC-000027/uc_definition.md) |
+| [CH-000006/K002 システム連携](Definitions/CH-000006/channel_definition.md#ch-000006-k002)<br>[CH-000006/K001 システム連携](Definitions/CH-000006/channel_definition.md#ch-000006-k001) | K006 画面外で同じ記録と公開済み機能を使う〔MCP〕。既存連携元のコミット・設定済み送信先への通常送信〔HTTP API・維持案〕 | [UX-000107：リポジトリで日常作業を進める](Definitions/UX-000107/ux_definition.md) | [UC-000029：確定した変更を指定した共有先へ送る](Definitions/UC-000029/uc_definition.md) |
+| [CH-000006/K002 システム連携](Definitions/CH-000006/channel_definition.md#ch-000006-k002)<br>[CH-000006/K001 システム連携](Definitions/CH-000006/channel_definition.md#ch-000006-k001) | K001・K005・K009・K010・K011 会議記録・論点の登録、編集、削除、一覧、取得〔必須：MCP・HTTP API〕 | [UX-000111：会議を閉じ論点と宿題を引き継ぐ](Definitions/UX-000111/ux_definition.md) | [UC-000028：入口を変えても同じ仕事を続ける](Definitions/UC-000028/uc_definition.md) |
+| [CH-000006/K002 システム連携](Definitions/CH-000006/channel_definition.md#ch-000006-k002)<br>[CH-000006/K001 システム連携](Definitions/CH-000006/channel_definition.md#ch-000006-k001) | K001・K005・K009 会議記録・論点の登録、編集、一覧、取得〔必須：MCP・HTTP API〕 | [UX-000111：会議を閉じ論点と宿題を引き継ぐ](Definitions/UX-000111/ux_definition.md) | [UC-000035：会議記録と論点を登録し履歴を保って更新する](Definitions/UC-000035/uc_definition.md) |
+| [CH-000006/K002 システム連携](Definitions/CH-000006/channel_definition.md#ch-000006-k002)<br>[CH-000006/K001 システム連携](Definitions/CH-000006/channel_definition.md#ch-000006-k001) | K007 会議記録の一覧、取得〔必須：MCP・HTTP API〕 | [UX-000111：会議を閉じ論点と宿題を引き継ぐ](Definitions/UX-000111/ux_definition.md) | [UC-000036：会議当時の決定と現在の宿題を照合する](Definitions/UC-000036/uc_definition.md) |
+| [CH-000006/K002 システム連携](Definitions/CH-000006/channel_definition.md#ch-000006-k002)<br>[CH-000006/K001 システム連携](Definitions/CH-000006/channel_definition.md#ch-000006-k001) | K010 会議記録・論点の削除〔必須：MCP・HTTP API〕 | [UX-000111：会議を閉じ論点と宿題を引き継ぐ](Definitions/UX-000111/ux_definition.md) | [UC-000038：誤登録の影響を確認して削除する](Definitions/UC-000038/uc_definition.md) |
+| [CH-000006/K002 システム連携](Definitions/CH-000006/channel_definition.md#ch-000006-k002) | K001・K002・K003 許可対象を確認して利用する〔MCP〕 | [UX-000115：リモートで情報と結果へ戻る](Definitions/UX-000115/ux_definition.md) | [UC-000050：許可されたリポジトリだけを共有Serverで利用する](Definitions/UC-000050/uc_definition.md) |
+| [CH-000006/K002 システム連携](Definitions/CH-000006/channel_definition.md#ch-000006-k002) | K007・K008 切断した依頼を照会する〔MCP〕 | [UX-000115：リモートで情報と結果へ戻る](Definitions/UX-000115/ux_definition.md) | [UC-000049：切断後も同じ依頼へ戻る](Definitions/UC-000049/uc_definition.md) |
 | [CH-000006 システム連携](Definitions/CH-000006/channel_definition.md) | K001・K002・K003 別の実行環境やアプリからも実行の事実を記録し照会する〔方式指定なし〕 | [UX-000118：実行の事実を記録して結果を確かめる](Definitions/UX-000118/ux_definition.md) | [UC-000062：実行事実を安全に記録して結果を確かめる](Definitions/UC-000062/uc_definition.md) |
+| [CH-000006 システム連携](Definitions/CH-000006/channel_definition.md) | K016 UX提供案：許可された呼び出し元が依頼された操作の可否を調べる | [UX-000117：実行基盤を導入・更新・回復する](Definitions/UX-000117/ux_definition.md) | [UC-000075：共有環境で今使えるサービスと仕事を確かめる](Definitions/UC-000075/uc_definition.md) |
+| [CH-000006 システム連携](Definitions/CH-000006/channel_definition.md) | K008 UX提供案：切断した依頼の受付と結果を再照会する | [UX-000115：リモートで情報と結果へ戻る](Definitions/UX-000115/ux_definition.md) | [UC-000049：切断後も同じ依頼へ戻る](Definitions/UC-000049/uc_definition.md) |
 | [CH-000007 製品フィードバック](Definitions/CH-000007/channel_definition.md) | K001・K003・K005 不具合や提案を届けて回答を読む | [UX-000123：外から報告し対応の結果を受け取る](Definitions/UX-000123/ux_definition.md) | [UC-000072：問題や提案を報告し、元の報告への回答を確かめる](Definitions/UC-000072/uc_definition.md) |
 | [CH-000007 製品フィードバック](Definitions/CH-000007/channel_definition.md) | K002・K003・K004 利用結果や提案を受け付けて回答する | [UX-000123：外から報告し対応の結果を受け取る](Definitions/UX-000123/ux_definition.md) | [UC-000073：外からの報告を受け取り、対応と理由を返す](Definitions/UC-000073/uc_definition.md) |
 | [CH-000008 製品情報の公開](Definitions/CH-000008/channel_definition.md) | K003・K005 媒体向けの主張を準備する | [UX-000122：外に伝えて反応を次の検討に戻す](Definitions/UX-000122/ux_definition.md) | [UC-000069：発信する主張を根拠と照らして原稿にまとめる](Definitions/UC-000069/uc_definition.md) |
@@ -300,7 +338,7 @@ UX-000123 外から報告し対応の結果を受け取る
 **要求による指定とUX提供案**
 
 - [UX-000102/K001](Definitions/UX-000102/ux_definition.md#k001) の聞き取りと [UX-000116/K007](Definitions/UX-000116/ux_definition.md#k007) の招待の配送は手段を固定しない。AIによる再提示や共有画面での本人確認とは別の操作。
-- [39件の提供方針案](../99_Roadmap/Changes/CHG-000083/channel-review/ux-provision.md)は要求上は限定なし。前後の操作が別のUCで保証される場合はその条件を守る。すべての経路で全操作ができるという意味ではない。
+- [旧版の39件の提供方針案](../99_Roadmap/Changes/CHG-000083/channel-review/ux-provision.md)は要求上は限定なし。共有環境の起動・利用可否確認・停止の3件と、UC-000049・052・077〜082の8件を加え、計50件のUCにUX提供案がある。前後の操作が別のUCで保証される場合はその条件を守る。すべての経路で全操作ができるという意味ではない。
 
 ---
 

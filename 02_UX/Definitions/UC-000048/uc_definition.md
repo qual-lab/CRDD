@@ -5,6 +5,8 @@
 - UC ID: `UC-000048`
 - 状態: 採用
 
+> [UX改訂版 8acc49e64957](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)：Qual-Labが利用区分を含めて採用し、IAへの移行を承認。
+
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
 ---
@@ -31,7 +33,7 @@
 |---|---|---|---|---|---|---|---|
 | 切断前の依頼に戻り、前回の結果を尋ねる | UX提供案 | A | すべて | [CH-000003 AI対話](../CH-000003/channel_definition.md) | 再開を決める人 | 指定なし | [REQ-000045](../../Analysis/REQ-000045/ux_analysis.md)・[REQ-000049](../../Analysis/REQ-000049/ux_analysis.md) |
 | 残る作用を確認し、再試行か回復かを選ぶ | UX提供案 | B | すべて | [CH-000004 専用操作画面](../CH-000004/channel_definition.md) | 再開を決める人 | 指定なし | [REQ-000045](../../Analysis/REQ-000045/ux_analysis.md)・[REQ-000049](../../Analysis/REQ-000049/ux_analysis.md) |
-| 許可された回復後に同じ仕事の再開可否を確認する | UX提供案 | C | すべて | [CH-000005 コマンド操作](../CH-000005/channel_definition.md) | 復旧担当者 | 指定なし | [REQ-000045](../../Analysis/REQ-000045/ux_analysis.md)・[REQ-000049](../../Analysis/REQ-000049/ux_analysis.md) |
+| 許可された回復後に同じ仕事の再開可否を確認する | UX提供案 | C | すべて | [CH-000005/K002 コマンド操作](../CH-000005/channel_definition.md#ch-000005-k002) | 復旧担当者 | 指定なし | [REQ-000045](../../Analysis/REQ-000045/ux_analysis.md)・[REQ-000049](../../Analysis/REQ-000049/ux_analysis.md) |
 
 ---
 

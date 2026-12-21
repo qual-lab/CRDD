@@ -57,6 +57,12 @@
 
 ---
 
+## 利用区分の索引
+
+| 経路・区分 | 利用区分 |
+|---|---|
+| [CH-XXXXXX/K001](Definitions/CH-XXXXXX/channel_definition.md#ch-xxxxxx-k001) | 〈CH定義から投影。該当なしなら例を除く〉 |
+
 ## CH台帳
 
 <!-- 提供区分ごとに経路を案内し、責任範囲は各CH定義を参照する。 -->
