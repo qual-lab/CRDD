@@ -3,7 +3,7 @@
 成果物種別: CH別IA分析
 
 - 分析対象: [CH-000001](../../../02_UX/Definitions/CH-000001/channel_definition.md)
-- 入力版・承認範囲・除外: [8acc49e64957・UX承認範囲](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)と[今回の改訂範囲・移行判断](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)。要求指定とUXで選んだ経路を含む。見送り・検討中の経路は除く。[利用段階の逆引き](../../../02_UX/03_Journey_Map.md#利用チャネルの全体像)
+- 入力版・承認範囲・除外: [8acc49e64957・UX承認範囲](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)と[改訂範囲・移行判断（2026-12-21 Qual-Lab）](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)。要求指定とUXで選んだ経路を含む。見送り・検討中の経路は除く。[利用段階の逆引き](../../../02_UX/03_Journey_Map.md#利用チャネルの全体像)
 
 ## どの仕事を比較したか
 
@@ -26,22 +26,17 @@
 
 ## 情報設計への反映
 
-### 再探索で照合した場面
-
-根拠：[2026-12-21 Qual-Labの判断](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)。行22〜27は既存条件の反証だけで、新しい提供義務・利用範囲ではない。
-
-| 場面 | 主体・操作 | 利用する情報と処置 | 内部照合 | 照合条件・反例 |
-|---|---|---|---|---|
-| [16](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-16)・UX-000101/K001 | AI・終了した指示を適用対象から外す | [IA-020146](../../Definitions/IA-020146/ia_definition.md) 適用・参照 | [IA-020145](../../Definitions/IA-020145/ia_definition.md) | 適用範囲の判定。全文表示の指示ではない。 後継不明なら旧規則を勝手に再適用しない。 |
-
 利用範囲の判断：規則の版と適用条件を特定する。現行の対象は一つで、別の仕事との比較は未評価。直接扱う例は[IA-000011 案内と参照先](../../Definitions/IA-000011/ia_definition.md#利用範囲)。
 
 確認に使う項目：[IA-000011/K004](../../Definitions/IA-000011/ia_definition.md#ia-000011-k004) 案内の適用範囲、[IA-000014/K004](../../Definitions/IA-000014/ia_definition.md#ia-000014-k004) 引き渡す版。
+
+「—」は、この場面で状態・関連性・情報マップについて別の判断を加えないことを示す。
 
 | 不足・矛盾・判断 | IA-ID／項目 | LIF-ID・REL-ID・MAP-ID | 反映内容または変更不要の根拠 |
 |---|---|---|---|
 | 現行の規則が一意に決まるか | [IA-000005](../../Definitions/IA-000005/ia_definition.md)、[IA-000036](../../Definitions/IA-000036/ia_definition.md)、[IA-000039](../../Definitions/IA-000039/ia_definition.md) | [LIF-000010/K001](../../Definitions/LIF-000010/lif_definition.md#lif-000010-k001) | 規則名だけでなく正本・改訂版・適用範囲・有効時点を照合する。経路を替えてもこの状態の履歴を引き継ぐ。 |
 | 適用と改定 | [IA-000036](../../Definitions/IA-000036/ia_definition.md) K003、[IA-000037](../../Definitions/IA-000037/ia_definition.md) K009〜K017 | [REL-010001](../../Definitions/REL-010001/rel_definition.md)、[MAP-000003](../../Definitions/MAP-000003/map_definition.md) | レビュー権限は、改定を有効にする権限ではない。利用条件に主体と方式を残し、同じ対象の型を増やさない。 |
+| UC-000002・UX-000101/K001<br>AI<br>[終了した指示を適用対象から外す](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-16) | [IA-020146](../../Definitions/IA-020146/ia_definition.md) 適用・参照<br>内部照合：[IA-020145](../../Definitions/IA-020145/ia_definition.md) | — | 適用範囲の判定。全文表示の指示ではない。後継不明なら旧規則を勝手に再適用しない。 |
 
 ## 未決事項と下流への引き渡し
 

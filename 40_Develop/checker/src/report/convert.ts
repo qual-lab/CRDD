@@ -503,7 +503,7 @@ export function mapUxDomainIssueToFinding(
     case "artifact.ux.outcome-relation-closure-mismatch":
       code = "ux-outcome-relation-closure-mismatch";
       message =
-        "Canonical UX outcomes and requirement-analysis New/Same relations must form an exact, bidirectional (REQ, UX) pair set.";
+        "The UC register, requirement-analysis New/Same destinations, and source analysis links in UC headers must contain the same (REQ, UC) pairs.";
       break;
     case "artifact.ux.journey-relation-closure-mismatch":
       code = "ux-journey-relation-closure-mismatch";
@@ -558,12 +558,12 @@ export function mapUxDomainIssueToFinding(
     case "artifact.ux.analysis-relation-invalid":
       code = "ux-requirement-analysis-relation-invalid";
       message =
-        "Each UX requirement analysis must record New, Same, pending, or Not Applicable with a reason, and connect referenced UX outcomes to the matching Journey definition.";
+        "Record New, Same, pending, or Not Applicable with a reason. Link outcomes to their Journeys. Each channel comparison must use only conditions of the same REQ assigned to its referenced UC.";
       break;
     case "artifact.ux.definition-contract-invalid":
       code = "ux-definition-contract-invalid";
       message =
-        "Each UX definition must identify its outcome and state as list fields, expose the four questions in order, and place verification intent, unknowns, and source relations under the fourth question. 候補, 採用, 保留 and 棄却 are decision states, not handoff approval.";
+        "Each UC definition must list its ID and state, followed immediately by one source analysis field with distinct links. Keep the four questions in order, with verification intent and unknowns under the fourth question and no separate 関係 section. 候補, 採用, 保留 and 棄却 are decision states, not handoff approval.";
       break;
     case "artifact.ux.definition-handoff-invalid":
       code = "ux-downstream-handoff-invalid";

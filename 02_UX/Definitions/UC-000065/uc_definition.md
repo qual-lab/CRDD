@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000065`
 - 状態: 採用
+- 元の要求分析: [REQ-000019](../../Analysis/REQ-000019/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -62,11 +63,6 @@
 | Quality Analysis / UX（伴走） | REQ-000019のK001・K004・K005について、上記の反例と実際の結果を照合する |
 | UI（後続Contract Relation） | 根拠と見える範囲を読み、本人が依頼先と該当情報を選ぶ。サービスは依頼の受付と実際の変更を別々に示す。 |
 | SPEC（後続Contract Relation） | 本人が依頼しても、他者の記録を変える権限は得ない。結果が分からなければ元の依頼を照会する。 |
-
-### 関係
-
-- 元の要求分析: [REQ-000019](../../Analysis/REQ-000019/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

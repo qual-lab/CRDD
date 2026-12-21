@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000016`
 - 状態: 採用
+- 元の要求分析: [REQ-000012](../../Analysis/REQ-000012/ux_analysis.md)、[REQ-000031](../../Analysis/REQ-000031/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -67,11 +68,6 @@
 | Quality Analysis / UX（伴走） | 作成者の前提を写した確認や、専門観点の未評価を合格に混ぜる例で反証する、再評価が必要な例外をそのまま使う例も含む |
 | UI（後続Contract Relation） | 評価結果を示す接点では、どの観点を誰が何に基づいて確認済みかと、次に確認する箇所を読み分けられるようにする |
 | SPEC（後続Contract Relation） | 確認結果を扱う既存の経路では、必須観点の未評価を通常合格とせず、是正と再確認、専門評価と人の採用を区別する |
-
-### 関係
-
-- 元の要求分析: [REQ-000012](../../Analysis/REQ-000012/ux_analysis.md)、[REQ-000031](../../Analysis/REQ-000031/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

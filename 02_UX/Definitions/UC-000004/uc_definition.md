@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000004`
 - 状態: 採用
+- 元の要求分析: [REQ-000004](../../Analysis/REQ-000004/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -70,11 +71,6 @@ AIと整理する場面に限る。訂正を伝えられない一方的な要約
 | Quality Analysis / UX（伴走） | 根拠が不足した課題や機能案を、そのまま採用済み・解決済みとしないこと |
 | UI（後続Contract Relation） | 事実と仮説、案ごとの範囲と、まだ判断に足りないことを比較できること |
 | SPEC（後続Contract Relation） | 訂正後の理解を人に示し、沈黙や不足を同意にせず、採った問題と範囲を元の仕事へ結び付ける条件 |
-
-### 関係
-
-- 元の要求分析: [REQ-000004](../../Analysis/REQ-000004/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000018`
 - 状態: 採用
+- 元の要求分析: [REQ-000009](../../Analysis/REQ-000009/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -67,11 +68,6 @@
 | Quality Analysis / UX（伴走） | 必要な図・意味・検証の根拠が欠けていれば、概要を読めても不足に気づけること |
 | UI（後続Contract Relation） | 守る条件、委ねられた判断と不足の確認先を見分けられること |
 | SPEC（後続Contract Relation） | 根拠不足を引継ぎ完了とみなさず、質問先へ戻れる条件 |
-
-### 関係
-
-- 元の要求分析: [REQ-000009](../../Analysis/REQ-000009/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

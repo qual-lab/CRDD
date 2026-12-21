@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000022`
 - 状態: 採用
+- 元の要求分析: [REQ-000032](../../Analysis/REQ-000032/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -74,11 +75,6 @@
 | Quality Analysis / UX（伴走） | モデルの基準が正しいだけで製品も合格とする例、版違いと重大な未確認が隠れる例で反証する |
 | UI（後続Contract Relation） | 品質情報を画面で示す場合、数値から対象版、未評価の観点、残る影響、確かめ直すための検証設計や検証結果の記録へ戻れるようにする |
 | SPEC（後続Contract Relation） | 製品が評価情報を扱う範囲で、別の版や段階の結果を上書きせず、確定根拠と後から得た結果、未評価を区別する |
-
-### 関係
-
-- 元の要求分析: [REQ-000032](../../Analysis/REQ-000032/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

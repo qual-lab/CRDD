@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000042`
 - 状態: 採用
+- 元の要求分析: [REQ-000003](../../Analysis/REQ-000003/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -68,11 +69,6 @@ AIから選択を求められる人が、今本当に必要な判断だけを、
 | Quality Analysis / UX（伴走） | 聞き直し、判断の抱き合わせ、重大な影響や権限の食い違いの隠れを反証する |
 | UI（後続Contract Relation） | 概要から採否と推奨・影響が分かり、根拠を開いて個々に答えられること |
 | SPEC（後続Contract Relation） | 質問不要・判断待ち・材料不足・確定を区別し、既回答を再要求せず元の仕事へ反映する条件 |
-
-### 関係
-
-- 元の要求分析: [REQ-000003](../../Analysis/REQ-000003/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

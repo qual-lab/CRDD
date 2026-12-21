@@ -605,6 +605,7 @@ test("UX閉包は用途ごとの非空条件とIssue順を維持する", () => {
       requirementRelations: new Set<string>(),
     },
     analyses: [relationAnalysisFixture([], ["REQ-000001|UX-000001"])],
+    outcomes: [],
     journeys: [],
     journeyMap: null,
   };
@@ -801,6 +802,64 @@ test("UX分析は定義先の重複・理由の欠落と、四章の空欄を拒
 });
 
 /**
+ * どの条件がどの成果を支えるかを経路比較から推定しない。
+ * @trace RCM-UT-002
+ * @oracle 同じ条件を複数の成果に使えても、他の成果にだけ属する条件は混ぜられない。
+ */
+test("利用経路の比較では同じ要求の指定した定義先に属する条件だけを使える", () => {
+  const row =
+    "| REQ-000001/K002 | 担当者 | 調整 | 対話 | 待ち時間 | 相談 | [UC-000002](../../Definitions/UC-000002/uc_definition.md) |";
+  const content = analysisFixture()
+    .replace("## どんな体験を選ぶか", `## どんな体験を選ぶか\n\n${row}`)
+    .replace(
+      "- 定義先:",
+      "- 定義先: `Same → UC-000002` — 担当者が相談できる（K002）\n- 定義先:",
+    );
+  const inspect = (candidate: string) =>
+    parseUxAnalysis(
+      { path: "analysis.md", content: content.replace(row, candidate) },
+      "REQ-000001",
+    );
+  const partial = row.replaceAll("UC-000002", "UC-000001");
+  assert.deepEqual(inspect(row).issues, []);
+  assert.deepEqual(inspect(partial).issues, []);
+  assert.deepEqual(inspect(partial.replace("K002", "K001・K002")).issues, []);
+  assert.deepEqual(inspect("").issues, []);
+  const comparison = [
+    "| REQ-ID／条件 | 利用者・場面 | 達成すること | 候補経路・方式 | 外した場合の影響・代替案 | 製品の責任と判断理由 | 反映先UC／未決事項 |",
+    "|---|---|---|---|---|---|---|",
+    row,
+  ].join("\n");
+  assert.deepEqual(
+    inspect(`${comparison}\n\n| REQ-000001 | 別の判断の補足 |`).issues,
+    [],
+  );
+  for (const pending of ["未決：判断者に戻す", "保留", "対象外のため非該当"])
+    assert.deepEqual(inspect(row.replace(/\[UC-.*\)/u, pending)).issues, []);
+  for (const changed of [
+    comparison.replace("REQ-000001/K002", ""),
+    comparison.replace("REQ-000001/K002", "REQ-000001/K001"),
+    ...["", "—", "相談"].map((value) => row.replace(/\[UC-.*\)/u, value)),
+    row.replace("K002", "K001・K002"),
+    row.replace("K002", "K002・K002"),
+    row.replace("REQ-000001", "REQ-000002"),
+    row.replaceAll("UC-000002", "UC-000003"),
+    row.replace("UC-000002", "UC-000001"),
+  ]) {
+    const outcome = inspect(changed);
+    assert.deepEqual(
+      outcome.issues.map((issue) => issue.reason),
+      ["analysis-relation-invalid"],
+      changed,
+    );
+    assert.deepEqual(
+      outcome.result.requirementRelations,
+      new Set(["REQ-000001|UC-000001", "REQ-000001|UC-000002"]),
+    );
+  }
+});
+
+/**
  * UC定義の正常な生本文を合成する。
  * @responsibility 必須構造・引渡し表・評価済みChecklistを試験内で組み立てる。
  * @trace RCM-UT-002
@@ -821,9 +880,10 @@ test("UX分析は定義先の重複・理由の欠落と、四章の空欄を拒
  */
 function definitionFixture(): string {
   const sections = [
-    "- UC ID: `UC-000001`",
     "成果物種別: UC定義",
+    "- UC ID: `UC-000001`",
     "- 状態: 採用",
+    "- 元の要求分析: [REQ-000001](../../Analysis/REQ-000001/ux_analysis.md)",
     "## 誰が、どんな結果を得るか",
     "担当者は終わった仕事と残りの仕事を区別できる。",
     "## どう進み、何ができれば成立か",
@@ -839,8 +899,6 @@ function definitionFixture(): string {
     "- 判断者: 担当者",
     "- 未確認時の影響: 情報の表示方式を決めない",
     "- UX分析へ戻す条件: 担当する人や得る成果が変わるとき",
-    "### 関係",
-    "- 元の要求分析: [REQ-000001](../../Analysis/REQ-000001/ux_analysis.md)",
     "### 下流への引き渡し",
     "| 接続先 | 保持する意味 |",
     "|---|---|",
@@ -876,6 +934,7 @@ test("UC定義は正式状態・IDと可視の問いを確認する", () => {
   source.content = "changed";
   assert.notEqual(model.result.source.content, source.content);
   assert.equal(model.result.stateDeclarations.length, 1);
+  assert.deepEqual(model.result.sourceRequirementIds, ["REQ-000001"]);
   assert.equal(model.result.outcome.length, 1);
   assert.equal(model.result.expectedIdentity, "UC-000001");
   assert.equal(Object.hasOwn(model.result, "issues"), false);
@@ -893,6 +952,38 @@ test("UC定義は正式状態・IDと可視の問いを確認する", () => {
   const inspect = (body: string, id = "UC-000001") =>
     parseUxDefinition({ path: "ux.md", content: body }, id).issues;
   assert.deepEqual(inspect(content), []);
+  const link = "[REQ-000001](../../Analysis/REQ-000001/ux_analysis.md)";
+  const declaration = `- 元の要求分析: ${link}`;
+  const identity = "- UC ID: `UC-000001`";
+  const second = link.replaceAll("REQ-000001", "REQ-000002");
+  assert.deepEqual(inspect(content.replace(link, `${link}、${second}`)), []);
+  for (const body of [
+    content.replace(declaration, ""),
+    content
+      .replace(`${identity}\n`, "")
+      .replace(declaration, `${declaration}\n${identity}`),
+    content.replace(
+      `成果物種別: UC定義\n${identity}`,
+      `${identity}\n成果物種別: UC定義`,
+    ),
+    content.replace(declaration, `<!-- ${declaration} -->`),
+    content.replace(declaration, `~~~\n${declaration}\n~~~`),
+    content.replace(link, `${link}、${link}`),
+    content.replace(link, link.replace("REQ-000001", "REQ-000002")),
+    content.replace(link, `!${link}`),
+    content.replace(declaration, `${declaration}\n* 元の要求分析： ${second}`),
+    content.replace(declaration, `別の項目\n${declaration}`),
+    content.replace("## Checklist", "### 関係\n\n## Checklist"),
+    content.replace("## Checklist", `${declaration}\n## Checklist`),
+    content
+      .replace(declaration, "")
+      .replace("## Checklist", `### 関係\n${declaration}\n## Checklist`),
+  ]) {
+    assert.deepEqual(
+      inspect(body).map((issue) => issue.kind),
+      ["artifact.ux.definition-contract-invalid"],
+    );
+  }
   for (const state of ["保留", "棄却"])
     assert.deepEqual(
       inspect(content.replace("状態: 採用", `状態: ${state}`)),
@@ -1084,6 +1175,16 @@ test("体験マップから個別定義を介して成果を照合する", () =>
   ];
   const base = {
     kind: "ux_relations" as const,
+    outcomes: ["UC-000001", "UC-000002"].map(
+      (id) =>
+        parseUxDefinition(
+          {
+            path: `${id}.md`,
+            content: definitionFixture().replace("UC-000001", id),
+          },
+          id,
+        ).result,
+    ),
     uxIndexPath: "index.md",
     journeyMapPath: "map.md",
     index,
@@ -1095,6 +1196,21 @@ test("体験マップから個別定義を介して成果を照合する", () =>
   const check = (changes: Partial<typeof base>) =>
     inspectUxConsistency({ ...base, ...changes }).map((issue) => issue.reason);
   assert.deepEqual(check({}), []);
+  for (const sourceRequirementIds of [
+    [],
+    ["REQ-000002"],
+    ["REQ-000001", "REQ-000002"],
+  ])
+    assert.deepEqual(
+      check({
+        outcomes: base.outcomes.map((model) =>
+          model.expectedIdentity === "UC-000002"
+            ? { ...model, sourceRequirementIds }
+            : model,
+        ),
+      }),
+      ["outcome-relation-closure-mismatch"],
+    );
   assert.deepEqual(
     check({
       analyses: [
@@ -1203,6 +1319,9 @@ test("体験マップから個別定義を介して成果を照合する", () =>
   assert.deepEqual(
     check({
       journeys: absent,
+      outcomes: base.outcomes.filter(
+        (model) => model.expectedIdentity === "UC-000001",
+      ),
       analyses: [
         relationAnalysisFixture(
           ["REQ-000001|UC-000001"],

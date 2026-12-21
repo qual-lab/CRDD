@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000054`
 - 状態: 採用
+- 元の要求分析: [REQ-000057](../../Analysis/REQ-000057/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -70,11 +71,6 @@
 | Quality Analysis / UX（伴走） | REQ-000057のK001・K002・K003・K004・K005・K006・K009・K010・K012・K016・K019・K020について、上記の反例と実際の結果を照合する |
 | UI（後続Contract Relation） | 招待先で外部ログインを行い、サービスは招待と本人を照合する。期限切れや不一致なら利用を始めず、招待元へ戻す。 |
 | SPEC（後続Contract Relation） | 表示名の一致は本人確認にならない。登録する人と招待を受ける本人を分ける。 |
-
-### 関係
-
-- 元の要求分析: [REQ-000057](../../Analysis/REQ-000057/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

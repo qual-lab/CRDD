@@ -5,7 +5,7 @@
 成果物種別: CH別IA分析
 
 - 分析対象: [CH-000002](../../../02_UX/Definitions/CH-000002/channel_definition.md)
-- 入力版・承認範囲・除外: [8acc49e64957・UX承認範囲](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)と[今回の改訂範囲・移行判断](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)。要求指定とUXで選んだ経路を含む。見送り・検討中の経路は除く。[利用段階の逆引き](../../../02_UX/03_Journey_Map.md#利用チャネルの全体像)
+- 入力版・承認範囲・除外: [8acc49e64957・UX承認範囲](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)と[改訂範囲・移行判断（2026-12-21 Qual-Lab）](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)。要求指定とUXで選んだ経路を含む。見送り・検討中の経路は除く。[利用段階の逆引き](../../../02_UX/03_Journey_Map.md#利用チャネルの全体像)
 
 > 差し戻し後の経路と役割を含む。表の「UXで採用」は製品の提供方針であり、要求による方式指定とは区別する。
 
@@ -76,27 +76,23 @@
 
 ## 情報設計への反映
 
-### 再探索で照合した場面
-
-根拠：[2026-12-21 Qual-Labの判断](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)。行22〜27は既存条件の反証だけで、新しい提供義務・利用範囲ではない。
-
-| 場面 | 主体・操作 | 利用する情報と処置 | 内部照合 | 照合条件・反例 |
-|---|---|---|---|---|
-| [11](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-11)・UX-000116/K016 | 組織の引受担当者・廃止後に引き渡された結果を確認する | [IA-020170](../../Definitions/IA-020170/ia_definition.md) 参照・更新 | [IA-020164](../../Definitions/IA-020164/ia_definition.md)・[IA-020165](../../Definitions/IA-020165/ia_definition.md) | 受領範囲だけで確認結果を追記。元の権限を復活させない。 閉鎖した画面に依存しない。未確認なら指定済みの確認先に照会し、完了を保留。 |
-| [15](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-15)・UX-000101/K002 | 適用先の責任者・標準の適用終了を記録する | [IA-020146](../../Definitions/IA-020146/ia_definition.md) 参照・更新 | [IA-020145](../../Definitions/IA-020145/ia_definition.md) | 過去の有効範囲は残す。 未確認の入口を残し、記録や他案件の設定を削除しない。 |
-| [17](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-17)・UX-000107/K001 | 手元の開発者・今回の場所と利用できる範囲を確かめる | [IA-020049](../../Definitions/IA-020049/ia_definition.md)・[IA-020113](../../Definitions/IA-020113/ia_definition.md) 参照 | [IA-020111](../../Definitions/IA-020111/ia_definition.md) | 手元で使える条件のみ。 共有が必要な処置だけを保留し、手元の作業は継続。 |
-| [18](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-18)・UX-000107/K005 | 手元の開発者・閉じる前に未処理の仕事を確認する | [IA-020049](../../Definitions/IA-020049/ia_definition.md)・[IA-020053](../../Definitions/IA-020053/ia_definition.md)・[IA-020094](../../Definitions/IA-020094/ia_definition.md) 参照 | [IA-020104](../../Definitions/IA-020104/ia_definition.md) | 未保存と結果未確認を区別。 再開時には保存記録と実行結果を別に照合。 |
-| [22](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-22)・UX-000117/K003 | 更新担当者・旧版を候補として評価する | [IA-020145](../../Definitions/IA-020145/ia_definition.md)・[IA-020146](../../Definitions/IA-020146/ia_definition.md) 参照 | [IA-020147](../../Definitions/IA-020147/ia_definition.md) | 復旧未確認を正常更新後の状態にしない。 失敗時のK005を使って無条件に戻さない。 |
-
 利用範囲の判断：規則の改定案、宿題の報告、比較結果は別の記録。追記と元の記録の置換を分ける。直接扱う例は[IA-000011 案内と参照先](../../Definitions/IA-000011/ia_definition.md#利用範囲)。
 
 確認に使う項目：[IA-000122/K005](../../Definitions/IA-000122/ia_definition.md#ia-000122-k005) 比較結果、[IA-000123/K004](../../Definitions/IA-000123/ia_definition.md#ia-000123-k004) 観測点、[IA-000014/K008](../../Definitions/IA-000014/ia_definition.md#ia-000014-k008) 移行判断。
+
+「—」は、この場面で状態・関連性・情報マップについて別の判断を加えないことを示す。
+「反証」は既存の条件を確かめる例であり、提供義務や利用範囲を増やさない。
 
 | 不足・矛盾・判断 | IA-ID／項目 | LIF-ID・REL-ID・MAP-ID | 反映内容または変更不要の根拠 |
 |---|---|---|---|
 | 原本と後から作った要約 | [IA-000036](../../Definitions/IA-000036/ia_definition.md)、[IA-000037](../../Definitions/IA-000037/ia_definition.md)、[IA-000040](../../Definitions/IA-000040/ia_definition.md) | [LIF-000002/K001](../../Definitions/LIF-000002/lif_definition.md#lif-000002-k001) | 作成元、対象版、記録時点と責任者を保つ。経路を替えてもこの状態の履歴を引き継ぐ。 |
 | 根拠を開ける範囲 | [IA-000036](../../Definitions/IA-000036/ia_definition.md) K003、[IA-000037](../../Definitions/IA-000037/ia_definition.md) K009〜K017 | [REL-020015](../../Definitions/REL-020015/rel_definition.md)、[MAP-000002](../../Definitions/MAP-000002/map_definition.md) | 比較資料の配布先と各案件の閲覧範囲は一致するとは限らない。利用条件に主体と方式を残し、同じ対象の型を増やさない。 |
 | 共有環境の利用 | [IA-020162](../../Definitions/IA-020162/ia_definition.md) | [MAP-000004](../../Definitions/MAP-000004/map_definition.md) | 画面を開く前に読める案内は共有先と版で識別する。稼働状態そのものを転記しない。 |
+| UC-000082・UX-000116/K016<br>組織の引受担当者<br>[廃止後の結果確認](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-11) | [IA-020170](../../Definitions/IA-020170/ia_definition.md) 参照・更新<br>内部照合：[IA-020164](../../Definitions/IA-020164/ia_definition.md)・[IA-020165](../../Definitions/IA-020165/ia_definition.md) | — | 閉鎖した画面に依存しない。未確認なら指定済みの確認先に照会し、完了を保留。 |
+| UC-000002・UX-000101/K002<br>適用先の責任者<br>[標準の適用終了を記録する](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-15) | [IA-020146](../../Definitions/IA-020146/ia_definition.md) 参照・更新<br>内部照合：[IA-020145](../../Definitions/IA-020145/ia_definition.md) | — | 過去の有効範囲は残す。未確認の入口を残し、記録や他案件の設定を削除しない。 |
+| UC-000026・UX-000107/K001<br>手元の開発者<br>[今回の場所と利用できる範囲を確かめる](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-17) | [IA-020049](../../Definitions/IA-020049/ia_definition.md)・[IA-020113](../../Definitions/IA-020113/ia_definition.md) 参照<br>内部照合：[IA-020111](../../Definitions/IA-020111/ia_definition.md) | — | 手元で使える条件のみ。共有が必要な処置だけを保留し、手元の作業は継続。 |
+| UC-000026・UX-000107/K005<br>手元の開発者<br>[閉じる前に未処理の仕事を確認する](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-18) | [IA-020049](../../Definitions/IA-020049/ia_definition.md)・[IA-020053](../../Definitions/IA-020053/ia_definition.md)・[IA-020094](../../Definitions/IA-020094/ia_definition.md) 参照<br>内部照合：[IA-020104](../../Definitions/IA-020104/ia_definition.md) | — | 未保存と結果未確認を区別。再開時には保存記録と実行結果を別に照合。 |
+| 反証：UC-000056・UX-000117/K003<br>更新担当者<br>[旧版を候補として評価する](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-22) | [IA-020145](../../Definitions/IA-020145/ia_definition.md)・[IA-020146](../../Definitions/IA-020146/ia_definition.md) 参照<br>内部照合：[IA-020147](../../Definitions/IA-020147/ia_definition.md) | — | 復旧未確認を正常更新後の状態にしない。失敗時のK005を使って無条件に戻さない。 |
 
 ## 未決事項と下流への引き渡し
 

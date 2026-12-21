@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000053`
 - 状態: 採用
+- 元の要求分析: [REQ-000057](../../Analysis/REQ-000057/ux_analysis.md)
 
 > [UX改訂版 8acc49e64957](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)：Qual-Labが利用区分を含めて採用し、IAへの移行を承認。
 
@@ -68,11 +69,6 @@
 | Quality Analysis / UX（伴走） | REQ-000057のK001・K002・K010・K016・K017・K018について、上記の反例と実際の結果を照合する |
 | UI（後続Contract Relation） | 回復する権限を持つ人が対象と変更する結び付きを指定し、サービスが回復後の本人と利用可能な範囲を示す。 |
 | SPEC（後続Contract Relation） | 初回設定とは別に扱う。対象不明なら止め、応答がない場合は元の処置を調べる。 |
-
-### 関係
-
-- 元の要求分析: [REQ-000057](../../Analysis/REQ-000057/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

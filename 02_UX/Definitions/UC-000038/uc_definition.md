@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000038`
 - 状態: 採用
+- 元の要求分析: [REQ-000053](../../Analysis/REQ-000053/ux_analysis.md)
 
 > [UX改訂版 8acc49e64957](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)：Qual-Labが利用区分を含めて採用し、IAへの移行を承認。
 
@@ -76,11 +77,6 @@ Gitのコミットを書類や論点の業務上の識別子にせず、保存�
 | Quality Analysis / UX（伴走） | REQ-000053のK007・K008・K009・K010・K011・K012・K014・K015・K016・K017について、上記の反例と実際の結果を照合する |
 | UI（後続Contract Relation） | 画面・MCP・HTTP APIのいずれでも、サービスが許された範囲で削除対象と影響を示す。権限者が一件ずつ明示的に確認したものだけを削除し、処置後に参照元も確かめる。 |
 | SPEC（後続Contract Relation） | 正当な記録なら終了や訂正を選ぶ。影響不明なら削除を保留し、結果不明なら元の処置を照会する。 |
-
-### 関係
-
-- 元の要求分析: [REQ-000053](../../Analysis/REQ-000053/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

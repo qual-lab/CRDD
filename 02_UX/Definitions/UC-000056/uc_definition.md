@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000056`
 - 状態: 採用
+- 元の要求分析: [REQ-000016](../../Analysis/REQ-000016/ux_analysis.md)
 
 > [UX改訂版 8acc49e64957](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)：Qual-Labが利用区分を含めて採用し、IAへの移行を承認。
 
@@ -70,11 +71,6 @@
 | Quality Analysis / UX（伴走） | 候補の単体試験だけ通る。影響する利用先での結果と差を照合し、不足すれば有効にしない。 |
 | UI（後続Contract Relation） | 利用者が候補版、利用先、評価根拠と有効にする判断を見分ける手掛かり |
 | SPEC（後続Contract Relation） | 「影響する利用先での結果と差を照合し、不足すれば有効にしない」を確かめられる結果と、未確認時の扱い |
-
-### 関係
-
-- 元の要求分析: [REQ-000016](../../Analysis/REQ-000016/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000043`
 - 状態: 採用
+- 元の要求分析: [REQ-000048](../../Analysis/REQ-000048/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -65,11 +66,6 @@
 | Quality Analysis / UX（伴走） | 個別成功やタスク数を節目の完成とみなさないこと |
 | UI（後続Contract Relation） | 節目、統合、品質と判断待ちを分け、停止後も同じ判断へ戻れること |
 | SPEC（後続Contract Relation） | 許可内で進み、停止後は目的・受入条件・判断点を保って、やり直し・回復・再開を区別すること |
-
-### 関係
-
-- 元の要求分析: [REQ-000048](../../Analysis/REQ-000048/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

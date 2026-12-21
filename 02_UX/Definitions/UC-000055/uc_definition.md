@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000055`
 - 状態: 採用
+- 元の要求分析: [REQ-000033](../../Analysis/REQ-000033/ux_analysis.md)
 
 > [UX改訂版 8acc49e64957](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)：Qual-Labが利用区分を含めて採用し、IAへの移行を承認。
 
@@ -70,11 +71,6 @@
 | Quality Analysis / UX（伴走） | 版の不一致、欠落、改ざんと未登録能力を誤認しないこと。配布量やOS対応が導入をためらうほどの負担になっていないかも確かめる |
 | UI（後続Contract Relation） | 現在の版で使えるツールと、使えない理由を起動前に確かめられること |
 | SPEC（後続Contract Relation） | 欠落・改変・版の不一致では実行せず、別版へ黙って代替しないこと。利用可否と作用の許可の区別 |
-
-### 関係
-
-- 元の要求分析: [REQ-000033](../../Analysis/REQ-000033/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000030`
 - 状態: 採用
+- 元の要求分析: [REQ-000029](../../Analysis/REQ-000029/ux_analysis.md)、[REQ-000055](../../Analysis/REQ-000055/ux_analysis.md)、[REQ-000056](../../Analysis/REQ-000056/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -89,11 +90,6 @@ AIや画面を使えなくても同じ時点の根拠を直接確認する。
 | Quality Analysis / UX（伴走） | 情報の古さ・確認できない範囲・閲覧制限・食い違い・管理元の重複を完全な現在値にせず、共有分析の根拠や確認の有無を後から人が確かめられること。会議当時の結果と宿題の現状の両方に届くか、各項目を管理する元の記録を直接読む場合より負担が増えていないかも確かめる、訂正前後の差を根拠まで追えること |
 | UI（後続Contract Relation） | 現在地から許可範囲で根拠と次の仕事へ戻れ、判断材料不足を見分けられること |
 | SPEC（後続Contract Relation） | 同じ対象・時点の現在地や不足が入口によって変わらないこと |
-
-### 関係
-
-- 元の要求分析: [REQ-000029](../../Analysis/REQ-000029/ux_analysis.md)、[REQ-000055](../../Analysis/REQ-000055/ux_analysis.md)、[REQ-000056](../../Analysis/REQ-000056/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

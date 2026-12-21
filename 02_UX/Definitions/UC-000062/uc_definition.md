@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000062`
 - 状態: 採用
+- 元の要求分析: [REQ-000050](../../Analysis/REQ-000050/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -75,11 +76,6 @@
 | Quality Analysis / UX（伴走） | 再送・並行・途中失敗でも重複や上書きがなく、未観測を未記録と誤認しないこと、記録側で分析や採否を決めず報告額を実請求額と混同しないこと |
 | UI（後続Contract Relation） | 受付・保存・未記録・不明から、それぞれの次の行動を選べること |
 | SPEC（後続Contract Relation） | 同じ識別で再観測でき、記録権限を実行や他資料の変更へ広げない条件 |
-
-### 関係
-
-- 元の要求分析: [REQ-000050](../../Analysis/REQ-000050/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

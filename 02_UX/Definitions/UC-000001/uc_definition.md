@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000001`
 - 状態: 採用
+- 元の要求分析: [REQ-000027](../../Analysis/REQ-000027/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -66,11 +67,6 @@
 | Quality Analysis / UX（伴走） | 例が適用できないのにそのまま進む場合と、教材の要約が正式規則を弱める場合を反証する |
 | UI（後続Contract Relation） | 着手を案内する接点では、最初の一歩、例が合わないときに確かめる条件、適用する規則文書への参照を示す |
 | SPEC（後続Contract Relation） | 既存の着手案内では、案内だけで変更を承認したことにせず、不足や疑義は次に確認する規則文書へ戻す |
-
-### 関係
-
-- 元の要求分析: [REQ-000027](../../Analysis/REQ-000027/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000046`
 - 状態: 採用
+- 元の要求分析: [REQ-000045](../../Analysis/REQ-000045/ux_analysis.md)、[REQ-000048](../../Analysis/REQ-000048/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -65,11 +66,6 @@ AIに仕事を委ねた依頼者が応答を待つとき、複数の内部ログ
 | Quality Analysis / UX（伴走） | 古い観測や部分成功を進捗・全体完了と誤認させないこと |
 | UI（後続Contract Relation） | 仕事の状態から、待つか判断を返すかが分かること |
 | SPEC（後続Contract Relation） | 待機・停止・判断待ちと、再試行・回復・再開の区別 |
-
-### 関係
-
-- 元の要求分析: [REQ-000045](../../Analysis/REQ-000045/ux_analysis.md)、[REQ-000048](../../Analysis/REQ-000048/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

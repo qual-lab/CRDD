@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000068`
 - 状態: 採用
+- 元の要求分析: [REQ-000041](../../Analysis/REQ-000041/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -70,11 +71,6 @@
 | Quality Analysis / UX（伴走） | 出所のある回答でも未検証の部分や外部の指示に権限を与えないこと |
 | UI（後続Contract Relation） | 戻った候補を根拠と照らし、採用・保留・不採用を見分けられること |
 | SPEC（後続Contract Relation） | 元の仕事へ戻すことと、権限のある人が採用を決めることの分離 |
-
-### 関係
-
-- 元の要求分析: [REQ-000041](../../Analysis/REQ-000041/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000059`
 - 状態: 採用
+- 元の要求分析: [REQ-000044](../../Analysis/REQ-000044/ux_analysis.md)、[REQ-000045](../../Analysis/REQ-000045/ux_analysis.md)
 
 > [UX改訂版 8acc49e64957](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)：Qual-Labが利用区分を含めて採用し、IAへの移行を承認。
 
@@ -73,11 +74,6 @@ AIに作業を任せた人や実行環境を運用する人が、問題の影響
 | Quality Analysis / UX（伴走） | 各段階の停止と影響不明を区別し、不明な仕事を続行せず、無関係な仕事を止めないこと |
 | UI（後続Contract Relation） | 停止箇所、影響範囲、確認不能と続けられる仕事を見分けられること |
 | SPEC（後続Contract Relation） | 異なる段階の失敗と結果の確認不能を一律に扱わないこと |
-
-### 関係
-
-- 元の要求分析: [REQ-000044](../../Analysis/REQ-000044/ux_analysis.md)、[REQ-000045](../../Analysis/REQ-000045/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

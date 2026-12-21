@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000064`
 - 状態: 採用
+- 元の要求分析: [REQ-000019](../../Analysis/REQ-000019/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -67,11 +68,6 @@
 | Quality Analysis / UX（伴走） | 実際の利用と予定している用途が異なる。出所、利用先と現在の動作を見分け、予定や推測を実績と扱わない。 |
 | UI（後続Contract Relation） | 利用者が本人の情報、利用目的・開示先、観測した挙動と予定の区別を見分ける手掛かり |
 | SPEC（後続Contract Relation） | 「出所、利用先と現在の動作を見分け、予定や推測を実績と扱わない」を確かめられる結果と、未確認時の扱い |
-
-### 関係
-
-- 元の要求分析: [REQ-000019](../../Analysis/REQ-000019/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

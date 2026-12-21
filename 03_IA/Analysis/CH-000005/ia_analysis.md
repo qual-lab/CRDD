@@ -5,7 +5,7 @@
 成果物種別: CH別IA分析
 
 - 分析対象: [CH-000005](../../../02_UX/Definitions/CH-000005/channel_definition.md)
-- 入力版・承認範囲・除外: [8acc49e64957・UX承認範囲](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)と[今回の改訂範囲・移行判断](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)。要求指定とUXで選んだ経路を含む。見送り・検討中の経路は除く。[利用段階の逆引き](../../../02_UX/03_Journey_Map.md#利用チャネルの全体像)
+- 入力版・承認範囲・除外: [8acc49e64957・UX承認範囲](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)と[改訂範囲・移行判断（2026-12-21 Qual-Lab）](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)。要求指定とUXで選んだ経路を含む。見送り・検討中の経路は除く。[利用段階の逆引き](../../../02_UX/03_Journey_Map.md#利用チャネルの全体像)
 
 ## どの仕事を比較したか
 
@@ -46,26 +46,22 @@
 
 ## 情報設計への反映
 
-### 再探索で照合した場面
-
-根拠：[2026-12-21 Qual-Labの判断](../../../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)。行22〜27は既存条件の反証だけで、新しい提供義務・利用範囲ではない。
-
-| 場面 | 主体・操作 | 利用する情報と処置 | 内部照合 | 照合条件・反例 |
-|---|---|---|---|---|
-| [9](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-9)・UX-000116/K014 | ホスト運用者・切替前後の稼働と未完了件数を確認する | [IA-020160](../../Definitions/IA-020160/ia_definition.md)・[IA-020169](../../Definitions/IA-020169/ia_definition.md) 参照 | [IA-020161](../../Definitions/IA-020161/ia_definition.md)・[IA-020163](../../Definitions/IA-020163/ia_definition.md)・[IA-020165](../../Definitions/IA-020165/ia_definition.md) | 対象個体、受付状況と集計まで。個別内容を見せない。 構成や稼働だけで資格を有効にしない。接続不能ならUX-000117/K016へ。 |
-| [25](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-25)・UX-000117/K013 | 復旧担当者・仕事固有の残存物を見分ける | [IA-020105](../../Definitions/IA-020105/ia_definition.md)・[IA-020108](../../Definitions/IA-020108/ia_definition.md) 参照 | [IA-020111](../../Definitions/IA-020111/ia_definition.md) | 不明な所有物を破棄しない。 共用設備や不明な資源は残す。 |
-
 [IA-000036/K016](../../Definitions/IA-000036/ia_definition.md#ia-000036-k016)で区分の意味を識別し、[IA-000037/K018](../../Definitions/IA-000037/ia_definition.md#ia-000037-k018)で操作に必要な区分を参照する。ホスト端末の指定は区分そのものに含めない。
 
 利用範囲の判断：初期登録時の未設定と回復時の旧資格を区別し、日常の管理権限を補わない。直接扱う例は[IA-000092 確認の前提](../../Definitions/IA-000092/ia_definition.md#利用範囲)。
 
 確認に使う項目：[IA-020134/K001](../../Definitions/IA-020134/ia_definition.md#ia-020134-k001) 初期化の確認、[IA-020136/K006](../../Definitions/IA-020136/ia_definition.md#ia-020136-k006) 旧資格の失効、[IA-020136/K007](../../Definitions/IA-020136/ia_definition.md#ia-020136-k007) 本人との結び付け。
 
+「—」は、この場面で状態・関連性・情報マップについて別の判断を加えないことを示す。
+「反証」は既存の条件を確かめる例であり、提供義務や利用範囲を増やさない。
+
 | 不足・矛盾・判断 | IA-ID／項目 | LIF-ID・REL-ID・MAP-ID | 反映内容または変更不要の根拠 |
 |---|---|---|---|
 | 初回設定と回復 | [IA-000037](../../Definitions/IA-000037/ia_definition.md)、[IA-000039](../../Definitions/IA-000039/ia_definition.md)、[IA-000040](../../Definitions/IA-000040/ia_definition.md) | [LIF-020016/K001](../../Definitions/LIF-020016/lif_definition.md#lif-020016-k001)、[LIF-020016/K003](../../Definitions/LIF-020016/lif_definition.md#lif-020016-k003)、[REL-020022](../../Definitions/REL-020022/rel_definition.md) | ホスト・環境・管理者登録の対応と確認時点を保持する。初回設定の有無と、既存管理者の資格・旧資格の失効を別に確認する。 |
 | 手動確認と自動処理 | [IA-000036](../../Definitions/IA-000036/ia_definition.md) K003、[IA-000037](../../Definitions/IA-000037/ia_definition.md) K009〜K017 | [REL-020025](../../Definitions/REL-020025/rel_definition.md)、[MAP-000004](../../Definitions/MAP-000004/map_definition.md) | 検査では未検査範囲、清掃では残存と観測不能を区別する。清掃後はUX-000117/K014で資源ごとに発生元と処置結果を照合する。 |
 | 共有環境の利用 | [IA-020160](../../Definitions/IA-020160/ia_definition.md)、[IA-020161](../../Definitions/IA-020161/ia_definition.md)、[IA-020163](../../Definitions/IA-020163/ia_definition.md)、[IA-020164](../../Definitions/IA-020164/ia_definition.md)、[IA-020165](../../Definitions/IA-020165/ia_definition.md) | [LIF-020017](../../Definitions/LIF-020017/lif_definition.md)、[REL-020034](../../Definitions/REL-020034/rel_definition.md)、[REL-020035](../../Definitions/REL-020035/rel_definition.md)、[MAP-000004](../../Definitions/MAP-000004/map_definition.md) | 初期設定と起動、業務の停止とホストの停止を区別する。待機は試行開始前の予定を数え、個別の業務は見せない。 |
+| UC-000081・UX-000116/K014<br>CH-000005/K002：ホスト運用者<br>[切替前後の稼働と未完了件数](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-9) | [IA-020160](../../Definitions/IA-020160/ia_definition.md)・[IA-020169](../../Definitions/IA-020169/ia_definition.md) 参照<br>内部照合：[IA-020161](../../Definitions/IA-020161/ia_definition.md)・[IA-020163](../../Definitions/IA-020163/ia_definition.md)・[IA-020165](../../Definitions/IA-020165/ia_definition.md) | — | 構成や稼働だけで資格を有効にしない。接続不能ならUX-000117/K016へ。 |
+| 反証：UC-000060・UX-000117/K013<br>CH-000005/K002：復旧担当者<br>[仕事固有の残存物を見分ける](../../../99_Roadmap/Changes/CHG-000083/channel-review/ux-delta.md#row-25) | [IA-020105](../../Definitions/IA-020105/ia_definition.md)・[IA-020108](../../Definitions/IA-020108/ia_definition.md) 参照<br>内部照合：[IA-020111](../../Definitions/IA-020111/ia_definition.md) | — | 不明な所有物を破棄しない。共用設備や不明な資源は残す。 |
 
 ## 未決事項と下流への引き渡し
 

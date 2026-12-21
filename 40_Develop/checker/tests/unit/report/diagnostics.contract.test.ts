@@ -1015,6 +1015,7 @@ test("UX正式入力と関係閉包の実Issueを対応する診断に変換す�
     }),
     ...inspectUxConsistency({
       kind: "ux_relations",
+      outcomes: [],
       ...{
         uxIndexPath: "ux.md",
         journeyMapPath: "journey.md",
@@ -1038,7 +1039,7 @@ test("UX正式入力と関係閉包の実Issueを対応する診断に変換す�
       code: "ux-outcome-relation-closure-mismatch",
       path: "ux.md",
       message:
-        "Canonical UX outcomes and requirement-analysis New/Same relations must form an exact, bidirectional (REQ, UX) pair set.",
+        "The UC register, requirement-analysis New/Same destinations, and source analysis links in UC headers must contain the same (REQ, UC) pairs.",
     },
     {
       severity: "error",
@@ -1170,7 +1171,7 @@ test("UX分析の実Issueを四章の診断へ変換する", () => {
     ],
     [
       "ux-requirement-analysis-relation-invalid",
-      "Each UX requirement analysis must record New, Same, pending, or Not Applicable with a reason, and connect referenced UX outcomes to the matching Journey definition.",
+      "Record New, Same, pending, or Not Applicable with a reason. Link outcomes to their Journeys. Each channel comparison must use only conditions of the same REQ assigned to its referenced UC.",
     ],
     [
       "ux-checklist-contract-invalid",
@@ -1215,7 +1216,7 @@ test("UC定義の実Issueは四問・引渡し・Checklistを案内する", () =
   const messages = [
     [
       "ux-definition-contract-invalid",
-      "Each UX definition must identify its outcome and state as list fields, expose the four questions in order, and place verification intent, unknowns, and source relations under the fourth question. 候補, 採用, 保留 and 棄却 are decision states, not handoff approval.",
+      "Each UC definition must list its ID and state, followed immediately by one source analysis field with distinct links. Keep the four questions in order, with verification intent and unknowns under the fourth question and no separate 関係 section. 候補, 採用, 保留 and 棄却 are decision states, not handoff approval.",
     ],
     [
       "ux-downstream-handoff-invalid",

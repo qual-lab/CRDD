@@ -335,7 +335,7 @@ export function parseUxIndex(
  * @postcondition 本文不正でも後続検査を続行し、Checklist理由を保持する。
  * @effect N/A: 取得済み本文と局所値だけを扱う同期検査。
  * @failure 解析例外を伝播し、不正を成功へ補完しない。
- * @invariant 四問と第四問の子節を可視本文から照合する。採用状態の判定は書式と分ける。
+ * @invariant 冒頭の要求分析、四問と第四問の子節を可視本文から照合する。採用状態の判定は書式と分ける。
  * @boundary N/A: 同一Process内の本文意味検査。
  * @security 実在確認・認可・品質全体の成立を発行しない。
  * @concurrency N/A: 共有可変状態を持たない。
@@ -374,7 +374,6 @@ export function parseUxDefinition(
   );
   const verification = captureDocumentSections(visibleSource, "検証意図", 3);
   const handoff = captureDocumentSections(visibleSource, "下流への引き渡し", 3);
-  const relations = captureDocumentSections(visibleSource, "関係", 3);
   const handoffContract = parseUxHandoff(
     captured,
     "### 下流への引き渡し",
@@ -390,6 +389,19 @@ export function parseUxDefinition(
       (followingHeading === -1 || line <= followingHeading)
     );
   };
+  const sourceLabel = "- 元の要求分析: ";
+  const declarations = visibleLines.filter((line) =>
+    /^[ \t]*(?:(?:[-+*]|\d+[.)])[ \t]*)?元の要求分析[ \t]*[:：]/u.test(line),
+  );
+  const declaration = declarations[0] ?? "";
+  const sourceLink =
+    mode === "template"
+      ? /^\[(REQ-XXXXXX)\]\(\.\.\/\.\.\/Analysis\/\1\/ux_analysis\.md\)$/u
+      : /^\[(REQ-[0-9]{6})(?: [^\]\n]+)?\]\(\.\.\/\.\.\/Analysis\/\1\/ux_analysis\.md\)$/u;
+  const links = declaration.slice(sourceLabel.length).split("、");
+  const sourceRequirementIds = links
+    .map((link) => sourceLink.exec(link.trim())?.[1])
+    .filter((id) => id !== undefined);
   const result: UxDefinitionModel = {
     ...base,
     handoffContract: {
@@ -407,6 +419,7 @@ export function parseUxDefinition(
         },
       }),
     ),
+    sourceRequirementIds,
     outcome: outcome ?? [],
     flow: flow ?? [],
     boundary: boundary ?? [],
@@ -414,7 +427,6 @@ export function parseUxDefinition(
     unknown,
     verification,
     handoff,
-    relations,
   };
   const issues: DocumentIssue[] = [];
   const firstQuestion = outcome?.[0]?.heading.location.line ?? 1;
@@ -447,25 +459,20 @@ export function parseUxDefinition(
   const hasReturnCondition = unknownLines.some((line) =>
     /^- (?:戻り条件|Discoveryへ戻す条件|UX分析へ戻す条件):\s*\S/u.test(line),
   );
-  const sourceLabel = "- 元の要求分析: ";
-  const sourceLines = (relations[0]?.body.text ?? "")
-    .split("\n")
-    .filter((line) => line.startsWith(sourceLabel));
-  const sourceLink =
-    mode === "template"
-      ? /^\[REQ-XXXXXX\]\(\.\.\/\.\.\/Analysis\/REQ-XXXXXX\/ux_analysis\.md\)$/u
-      : /^\[(REQ-[0-9]{6})(?: [^\]\n]+)?\]\(\.\.\/\.\.\/Analysis\/\1\/ux_analysis\.md\)$/u;
   const hasSourceAnalysis =
-    sourceLines.length === 1 &&
-    sourceLines[0]
-      ?.slice(sourceLabel.length)
-      .split("、")
-      .every((link) => sourceLink.test(link.trim()));
+    declarations.length === 1 &&
+    state !== undefined &&
+    visibleLines[state.location.line - 2] === identities[0]?.[0] &&
+    visibleLines
+      .slice(0, state.location.line - 2)
+      .includes("成果物種別: UC定義") &&
+    visibleLines[state.location.line] === declaration &&
+    declaration.startsWith(sourceLabel) &&
+    sourceRequirementIds.length === links.length &&
+    new Set(sourceRequirementIds).size === links.length;
   if (
     identities.length !== 1 ||
     identities[0]?.[0].trimEnd() !== `- UC ID: \`${uxId}\`` ||
-    !/^- UC ID:.*$/mu.test(header) ||
-    !/^成果物種別: UC定義$/mu.test(header) ||
     !validState ||
     underlinedHeadings.size > 0 ||
     headings.length !== uxDefinitionQuestions.length ||
@@ -473,7 +480,8 @@ export function parseUxDefinition(
       (heading, index) => heading !== headings[index],
     ) ||
     ![outcome, flow, boundary].every((sections) => hasText(sections?.[0])) ||
-    ![verification, unknown, relations].every(isInAssessment) ||
+    ![verification, unknown].every(isInAssessment) ||
+    /^ {0,3}###[ \t]+関係(?:[ \t]+#+)?[ \t]*$/mu.test(visible) ||
     !hasText(verification[0]) ||
     !hasSourceAnalysis ||
     !hasUnknownFields ||
@@ -531,7 +539,7 @@ const uxDefinitionQuestions = [
  * @postcondition 本文不正でも関係抽出と後続検査を継続する。
  * @effect N/A: 既読本文と局所集合だけを扱う同期処理。
  * @failure 解析例外を伝播し不足情報を補完しない。
- * @invariant 生本文・可視Checklist・表列・重複処置・Issue順を変更しない。
+ * @invariant 条件とUCの対応は定義先だけから取得する。経路の比較から対応を追加しない。
  * @boundary N/A: 同一Process内のUX本文検査。
  * @security Path安全性・認可・品質全体の成立を発行しない。
  * @concurrency N/A: 共有可変状態を持たない。
@@ -635,6 +643,7 @@ export function parseUxAnalysis(
     .filter((line) => line.startsWith("- 定義先:"));
   let invalidOutcomes = outcomeLines.length === 0;
   const assigned = new Set<string>();
+  const outcomeConditions = new Map<string, ReadonlySet<string>>();
   for (const line of outcomeLines) {
     const keys = / — \S.*（(K\d{3}(?:・K\d{3})*)）$/u
       .exec(line)?.[1]
@@ -655,8 +664,41 @@ export function parseUxAnalysis(
     if (match[1]) {
       const key = `${requirementId}|${match[1]}`;
       if (requirementRelations.has(key)) invalidOutcomes = true;
-      else requirementRelations.add(key);
+      else {
+        requirementRelations.add(key);
+        outcomeConditions.set(match[1], new Set(keys));
+      }
     }
+  }
+  // 経路を比べる操作には、その成果に関わる条件の一部だけが効くことがある。
+  let nextComparisonRow = -1;
+  for (const { cells, location } of questions[2]?.[0]?.tableRows ?? []) {
+    const basis = cells[0] ?? "";
+    if (basis === "REQ-ID／条件" && cells[3] === "候補経路・方式") {
+      nextComparisonRow = location.line + 2;
+      continue;
+    }
+    if (location.line === nextComparisonRow) nextComparisonRow++;
+    else if (cells.length !== 7 || !/^REQ-\d/u.test(basis)) continue;
+    if (mode === "template") continue;
+    const destination = cells[6] ?? "";
+    const uc =
+      /^\[(UC-\d{6})\]\(\.\.\/\.\.\/Definitions\/\1\/uc_definition\.md\)$/u.exec(
+        destination,
+      )?.[1] ?? /^UC-\d{6}$/u.exec(destination)?.[0];
+    const conditions = uc ? outcomeConditions.get(uc) : conditionIds;
+    const evidence = /^(REQ-\d{6})\/(K\d{3}(?:・K\d{3})*)$/u.exec(basis);
+    const keys = evidence?.[2]?.split("・") ?? [];
+    if (
+      cells.length !== 7 ||
+      evidence?.[1] !== requirementId ||
+      new Set(keys).size !== keys.length ||
+      (!uc &&
+        (destination.includes("UC-") ||
+          !/(?:未決|保留|非該当|Not Applicable)/u.test(destination))) ||
+      keys.some((key) => !conditions?.has(key))
+    )
+      invalidOutcomes = true;
   }
   const journeyRelations = new Set<string>();
   let invalidJourneyLink = false;

@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000017`
 - 状態: 採用
+- 元の要求分析: [REQ-000028](../../Analysis/REQ-000028/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -69,11 +70,6 @@
 | Quality Analysis / UX（伴走） | 同じ版で合意・処置・反証を影響箇所ごとに照合できること。残る不確かさに応じて確認を選び直しても完成条件と独立性を保つこと |
 | UI（後続Contract Relation） | 未処置と今必要な判断から根拠へ戻れる表示 |
 | SPEC（後続Contract Relation） | 改訂版の違いと未処置を、完了と混同しない結果 |
-
-### 関係
-
-- 元の要求分析: [REQ-000028](../../Analysis/REQ-000028/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

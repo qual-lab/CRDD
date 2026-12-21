@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000067`
 - 状態: 採用
+- 元の要求分析: [REQ-000040](../../Analysis/REQ-000040/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -78,11 +79,6 @@
 | Quality Analysis / UX（伴走） | 許可の失効・用途変更・断片の組合せを見落とさず、同じ有効な許可を毎回取り直さないこと |
 | UI（後続Contract Relation） | 許可した範囲と送信対象の違い、停止の理由を送信前に見分けられること |
 | SPEC（後続Contract Relation） | 不明な場合の送信停止と、許可・実際の送信・未送信の区別 |
-
-### 関係
-
-- 元の要求分析: [REQ-000040](../../Analysis/REQ-000040/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

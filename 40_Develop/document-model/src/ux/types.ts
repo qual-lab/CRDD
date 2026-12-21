@@ -137,6 +137,7 @@ export type UxDefinitionModel = UxDocument &
     decisionState: (typeof definitionStates)[number] | null;
     tableRows: readonly DocumentTableRow[];
     stateDeclarations: readonly DocumentText[];
+    sourceRequirementIds: readonly string[];
     outcome: readonly DocumentSection[];
     flow: readonly DocumentSection[];
     boundary: readonly DocumentSection[];
@@ -144,7 +145,6 @@ export type UxDefinitionModel = UxDocument &
     unknown: readonly DocumentSection[];
     verification: readonly DocumentSection[];
     handoff: readonly DocumentSection[];
-    relations: readonly DocumentSection[];
     checklist: readonly DocumentSection[];
   }>;
 
@@ -312,6 +312,7 @@ export type UxConsistencyRequest =
       journeyMapPath: string;
       index: UxIndexModel;
       analyses: readonly UxAnalysisModel[];
+      outcomes: readonly UxDefinitionModel[];
       journeyMap: UxJourneyMap | null;
       journeys: readonly UxJourneyDefinition[];
       personas?: UxPersonas;

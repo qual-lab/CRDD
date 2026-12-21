@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000057`
 - 状態: 採用
+- 元の要求分析: [REQ-000044](../../Analysis/REQ-000044/ux_analysis.md)
 
 > [UX改訂版 8acc49e64957](../../../99_Roadmap/Changes/CHG-000083/channel-review/discovery-review.md#operations-ux)：Qual-Labが利用区分を含めて採用し、IAへの移行を承認。
 
@@ -72,11 +73,6 @@
 | Quality Analysis / UX（伴走） | 不明な設定の黙示代替や、未対応モデルを実行可能とする挙動を反証 |
 | UI（後続Contract Relation） | 確認済み候補、保留と変更後の実効選択を見分けられること |
 | SPEC（後続Contract Relation） | 設定管理と実行許可を分け、任意の実行ファイルや未確認の引数を許さず、起動・取消・結果の意味を維持すること |
-
-### 関係
-
-- 元の要求分析: [REQ-000044](../../Analysis/REQ-000044/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

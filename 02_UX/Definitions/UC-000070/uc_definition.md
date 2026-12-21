@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000070`
 - 状態: 採用
+- 元の要求分析: [REQ-000036](../../Analysis/REQ-000036/ux_analysis.md)
 
 > [利用経路の改定版 1f0b9ef5093e](../../../99_Roadmap/Changes/CHG-000083/change.md#channel-ux-ia)：Qual-Labが採用し、IAへの移行を承認。
 
@@ -70,11 +71,6 @@
 | Quality Analysis / UX（伴走） | REQ-000036のK001・K002・K003・K004・K005・K006・K007・K008について、上記の反例と実際の結果を照合する |
 | UI（後続Contract Relation） | サービスは原稿・根拠の版と提供条件を示す。承認後は媒体別に掲載された版を照合し、差があれば訂正や再判断に戻す。 |
 | SPEC（後続Contract Relation） | 原稿の完成と公開許可、実際の掲載を分ける。根拠や追加探索の要否が不明なら判断を保留する。 |
-
-### 関係
-
-- 元の要求分析: [REQ-000036](../../Analysis/REQ-000036/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 

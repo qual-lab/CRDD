@@ -4,6 +4,7 @@
 
 - UC ID: `UC-000076`
 - 状態: 採用
+- 元の要求分析: [REQ-000061](../../Analysis/REQ-000061/ux_analysis.md)
 
 ---
 
@@ -68,11 +69,6 @@
 | Quality Analysis / UX（伴走） | 停止中の変化、部分停止、保存や回収の未確認を識別 |
 | UI（後続Contract Relation） | 判断前の影響と実際の結果を立場別に区別 |
 | SPEC（後続Contract Relation） | 受付と実停止の照合、保全・再開・再評価の条件 |
-
-### 関係
-
-- 元の要求分析: [REQ-000061](../../Analysis/REQ-000061/ux_analysis.md)
-- 製品全体の整理: [想定利用者](../../02_Personas.md)、[利用体験の全体像](../../03_Journey_Map.md)
 
 ---
 
