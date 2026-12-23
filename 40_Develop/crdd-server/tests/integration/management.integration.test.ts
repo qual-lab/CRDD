@@ -284,14 +284,14 @@ for (const mode of ["local", "shared"] as const) {
         }).status,
         0,
       );
-      const logoDirectory = path.join(startup, "04_UI", "assets", "brand");
+      const logoDirectory = path.join(startup, "04_UI", "Assets", "Brand");
       fs.mkdirSync(logoDirectory, { recursive: true });
       fs.copyFileSync(
         path.join(
           repository,
           "04_UI",
-          "assets",
-          "brand",
+          "Assets",
+          "Brand",
           "crdd-brand-icon-512x512.jpg",
         ),
         path.join(logoDirectory, "crdd-brand-icon-512x512.jpg"),

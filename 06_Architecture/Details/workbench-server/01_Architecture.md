@@ -842,7 +842,7 @@ Workbenchは、Project Context、Topic、Meeting、Quality、正本Relation、Ta
 
 本番構成は、ループバックで待ち受けるNode HTTP Serverと、Reactで構成するブラウザーUIの組合せとする。単体と共有は同じ画面側の操作契約を利用する。共有の外部公開にはHTTPSの公開OriginとTLS終端が必要で、ループバックHTTPによる共有は同じ端末の利用者とサービスを信頼できる検証に限る。Viteはブラウザー用のビルドだけを所有し、認証、業務正本の読取り、書込みは所有しない。フルスタックフレームワークやデスクトップ包装は成立条件にしない。
 
-左上のブランド表示は[CRDD公式ロゴ](../../../04_UI/assets/brand/crdd-brand-icon-512x512.jpg)を使用する。文字、仮図形、絵文字または独自の類似画像へ置換しない。
+左上のブランド表示は[CRDD公式ロゴ](../../../04_UI/Assets/Brand/crdd-brand-icon-512x512.jpg)を使用する。文字、仮図形、絵文字または独自の類似画像へ置換しない。
 
 ## 2. 対応するArchitecture責務
 

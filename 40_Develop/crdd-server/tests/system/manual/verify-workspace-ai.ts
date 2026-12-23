@@ -155,8 +155,8 @@ function fixture(parent: string, mode: "direct" | "isolated") {
   fs.mkdirSync(paths.config, { recursive: true });
   const logo = path.join(
     "04_UI",
-    "assets",
-    "brand",
+    "Assets",
+    "Brand",
     "crdd-brand-icon-512x512.jpg",
   );
   fs.mkdirSync(path.dirname(path.join(root, logo)), { recursive: true });

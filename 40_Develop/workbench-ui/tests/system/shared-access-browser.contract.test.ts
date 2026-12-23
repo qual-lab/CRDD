@@ -61,8 +61,8 @@ const productionWorkbenchAssets = Object.freeze({
   logoFile: path.join(
     repositoryRoot,
     "04_UI",
-    "assets",
-    "brand",
+    "Assets",
+    "Brand",
     "crdd-brand-icon-512x512.jpg",
   ),
 });

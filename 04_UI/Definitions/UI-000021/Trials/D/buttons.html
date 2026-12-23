@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>D案 · 操作部品と一覧の比較</title>
+<link rel="stylesheet" href="../../../../Assets/Viewer/Styles/docs.css">
+<link rel="stylesheet" href="../Assets/Styles/themes.css">
+<link rel="stylesheet" href="../Assets/Styles/layout.css">
+<link rel="stylesheet" href="../Assets/Styles/work.css">
+<link rel="stylesheet" href="../Assets/Styles/comparison.css">
+<link rel="stylesheet" href="../Assets/Styles/monitor.css">
+<link rel="stylesheet" href="../../../../Design_System/Tokens/spacing.css">
+<link rel="stylesheet" href="../Assets/Styles/density.css">
+<link rel="stylesheet" href="../Assets/Styles/work-desk.css">
+<link rel="stylesheet" href="../Assets/Styles/work-views.css">
+<link rel="stylesheet" href="../Assets/Styles/daily-summary.css">
+<link rel="stylesheet" href="../Assets/Styles/work-graph.css">
+<link rel="stylesheet" href="../Assets/Styles/review-desk.css">
+<link rel="stylesheet" href="../Assets/Styles/topic-desk.css">
+<link rel="stylesheet" href="../Assets/Styles/access-desk.css">
+<link rel="stylesheet" href="../Assets/Styles/desk.css">
+<script defer src="../Assets/Scripts/icons.js"></script>
+<script defer src="../Assets/Scripts/button-controls.js"></script>
+<script defer src="../Assets/Scripts/button-review.js"></script>
+<style>
+html,body{margin:0;overflow:hidden}
+.product.samples{display:block;overflow:auto;height:100dvh}
+.samples .canvas{display:block;overflow:visible;padding:0 clamp(12px,2vw,32px) 28px}
+.samples .head{position:sticky;top:0;z-index:3;display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:14px 0;background:var(--canvas);border-bottom:1px solid var(--edge)}
+.samples .head strong{font-size:18px;margin-right:auto}
+.samples .head select{padding:6px;color:var(--ink);background:var(--surface);border:1px solid var(--edge);font:inherit}
+.samples a{color:var(--focus)}
+.samples h2{font-size:16px;margin:18px 0 6px}
+.samples p,.samples li{color:var(--muted);font-size:13px}
+.samples .matrix{max-height:57vh;overflow:auto;border:1px solid var(--edge);margin-top:8px}
+.samples table{border-spacing:0;width:100%;font-size:13px;line-height:1.5;white-space:nowrap}
+.samples :is(td,th){padding:8px;text-align:center;border-bottom:1px solid var(--line)}
+.samples th{position:sticky;background:var(--surface);top:0;z-index:2;text-align:center;font-weight:500}
+.samples tbody th{z-index:1;text-align:left;top:auto;left:0}
+.samples th small{display:block;color:var(--muted);font-size:12px}
+.samples .pairs{display:flex;flex-direction:row;flex-wrap:wrap;gap:16px;margin:10px 0}
+.samples .band{width:662px;max-width:100%}
+.samples .band+.band{width:364px}
+.samples .band>.rx-group,.samples .band>.rx-bar{border:1px solid var(--edge);margin-top:6px}
+.samples .band>.rx-bar{justify-content:space-between}
+.samples output{font-size:13px;color:var(--focus)}
+.samples details{margin:16px 0}
+.samples summary{cursor:pointer}
+.samples .matrix .rx{overflow:visible}
+.samples .matrix button{pointer-events:none}
+.samples{scroll-padding-top:9em}
+.samples .specimens{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:16px;overflow:visible;flex:none}
+.samples .specimens>div{min-width:0}
+.samples .list-head,.samples .marks{padding:10px 14px;font-size:13px}
+.samples .marks{display:flex;gap:12px;flex-wrap:wrap}
+.samples .marks b{margin-right:6px}
+.samples #states .rx-file{pointer-events:none}
+.samples .list-panel .rx-scroll{flex:none;max-height:200px}
+.samples .list-panel .rx-row{justify-content:flex-start}
+.samples .list-panel .rx-row>small:last-child{margin-left:auto}
+</style></head>
+<body><main class="product samples" data-plan="D" data-density="standard" data-theme="default"><div class="canvas">
+<div class="head"><strong>ボタンと一覧</strong>
+<nav><a href="#live">切替</a>　<a href="#states">行と変更種別</a>　<a href="#placement">絞り込みと外枠</a></nav>
+<a href="../../../../Design_System/Guidelines/usage.html#buttons" target="_blank" rel="noopener">使い方の候補 ↗</a>
+<label>見本のテーマ <select id="theme"><option value="default">Default</option><option value="cosmos">Cosmos</option><option value="holographic">Holographic</option><option value="snow">Snow White</option><option value="sky">Clear Sky</option><option value="lagoon">Deep Lagoon</option></select></label></div>
+<h2>操作の強さと状態</h2>
+<p>行ごとに使用先と実寸を表示。押下は押している瞬間、背景と枠で示すONは離した後も続く状態です。操作は表の下で試せます。</p>
+<div class="matrix" tabindex="0" role="region" aria-label="状態の比較"><table><thead><tr><th>用途・使用先</th><th>通常</th><th>ホバー</th><th>フォーカス</th><th>押下</th><th>無効</th></tr></thead><tbody inert></tbody></table></div>
+<h2>組み合わせを試す</h2>
+<p>標準 662px ／ 狭幅 364px（表示領域が狭ければ縮小）。各組は独立した模擬操作です。</p>
+<div class="rx pairs" id="live"></div>
+<output role="status">矢印で選択操作を開き、Escで閉じられます。</output>
+<h2 id="states">一覧行と変更種別</h2>
+<p>同じファイルで比較。選択は背景と左線、キーボードの焦点は枠だけで示します。</p>
+<div id="row-states" class="rx specimens"></div>
+<h2 id="placement">絞り込みと外枠</h2>
+<p>画面全体の条件はパネルの外、独立した一覧の検索は見出しの中。名前で検索して、行選択や0件時の外周も確認できます。</p>
+<div id="placements" class="rx specimens"></div>
+<details open><summary>画面別の差と判断事項</summary>
+<ul>
+<li>新規作成・追加・登録の入口はページ内でも詳細内でも同じ主操作（Primary）。判断や保存と並ぶ場合は、対象の見出しや入力欄との位置関係で区別します。作成する種類を選ぶメニューや表示倍率の「＋」は別の操作です。</li>
+<li>作業ツリーのステージ・解除は選択できる側のみ強調。破棄と設定の未保存変更の破棄は赤枠に統一。対象を明記する確認は維持。コミットとステージを同時に強調する妥当性は要判断。</li>
+<li>サマリーの判断への移動・ファイルの参照は確定操作ではない。ページ移動、排他的な表示選択、現在行の印は二値切替に含めない。実行状況は件数付きの入口。</li>
+<li>プロフィール・ユーザー管理・設定は入力欄に沿った余白。ログインの主操作は単一で広いため高さ48px。権限制限・初期状態は使えない操作を増やさない。全幅復帰は詳細内に限る。</li>
+<li>採否は保留。破棄と登録解除を同じ強さで扱うか、無効時の主操作を全画面で淡くするかは実画面で検討。</li>
+</ul></details></div></main></body></html>

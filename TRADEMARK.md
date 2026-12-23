@@ -31,8 +31,8 @@ These marks are claimed and protected to the extent available under applicable l
 
 The official CRDD brand icon supplied by Qual-Lab is stored in the following source-size variants:
 
-- [`crdd-brand-icon-512x512.jpg`](04_UI/assets/brand/crdd-brand-icon-512x512.jpg)
-- [`crdd-brand-icon-400x400.jpg`](04_UI/assets/brand/crdd-brand-icon-400x400.jpg)
+- [`crdd-brand-icon-512x512.jpg`](04_UI/Assets/Brand/crdd-brand-icon-512x512.jpg)
+- [`crdd-brand-icon-400x400.jpg`](04_UI/Assets/Brand/crdd-brand-icon-400x400.jpg)
 
 These files are resolution variants of the same CRDD mark, not separate marks. Their inclusion in the repository identifies the official source files and does not expand the permissions in §3 or remove the requirements in §4.
 

@@ -2,7 +2,7 @@
 
 Status: Non-normative Open Work Registry
 Owner: Qual-Lab
-Last Updated: 2026-12-17
+Last Updated: 2026-12-22
 Related:
 - [CRDD標準自身のDiscovery](../01_Discovery/01_Product_Discovery.md)
 - [Product候補登録](../01_Discovery/99_Product_Candidates.md)
@@ -110,6 +110,7 @@ v0.22では、Objective・Task・試行による作業管理、DirectとIsolatio
 | macOS対応 | Held | Unscheduled | [Product候補登録](../01_Discovery/99_Product_Candidates.md) | 実機Macまたは正式なmacOS実行環境を利用可能になった時点で、価値、対象構成、完成条件および版を再評価する |
 | Self-hosted Provider | Held | Unscheduled | [Product候補登録](../01_Discovery/99_Product_Candidates.md) | 既存Adapter・実行許可・隔離の根拠が得られた後に、価値、安全性、費用および責任主体を再評価する |
 | 高度な実行・計画最適化 | Held | Unscheduled | [Product候補登録](../01_Discovery/99_Product_Candidates.md) | 自律Operationの参照実証と実行評価から、人間判断と停止条件を保てる範囲を再評価する |
+| ドキュメントインデックス基盤の整備とFilesのDocuments View | Held | Unscheduled | [Product候補登録](../01_Discovery/99_Product_Candidates.md#保持中の候補) | 担当：Qual-Lab。台帳・相対リンクでの探索負担が増すか、横断検索・追跡の共通要件が具体化した時に、document-model・Checkerとの重複、差分更新、作業領域別の鮮度、権限、未完成文書の扱い、大規模時の費用を再評価する |
 | 複数Projectの横断調整・最適化 | Held | Unscheduled | [Product候補登録](../01_Discovery/99_Product_Candidates.md) | v0.22の読み取り専用Portfolio投影と後続の実行Evidenceを基に、Project間の優先順位、Capacity、投資判断およびEffect Authorityを別能力として採否する |
 | 動的Plugin探索・リモートPlugin配布 | Held | Unscheduled | [Product候補登録](../01_Discovery/99_Product_Candidates.md) | 固定の登録一覧で拡張が足りないことが実測された時に、発行元への信頼、配布、更新および任意のコード実行の境界を再評価する |
 | 複数組織向けの共有サーバー・画面 | Held | Unscheduled | [Product候補登録](../01_Discovery/99_Product_Candidates.md) | 共有サーバーを実際に運用した後に、組織間の分離、法務、運用主体、課金および事故対応を再評価する |

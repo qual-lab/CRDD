@@ -1,0 +1,79 @@
+/* D 案の標準密度。比較元には適用しない。 */
+.product[data-density="standard"] {
+  --gap: var(--frame-x);
+
+  /* 高倍率で操作列が本文を押し出す場合だけ、画面名より下を一緒に動かす。 */
+  & .work-area { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow: auto; }
+  & .work-area>:is(.subnav,.narrowTabs) { flex: none; }
+  & .work-area>:is(.duo,.panes) { flex: 1 0 16rem; min-height: 0; }
+  & .work-area :is(.detail,.scroll-list,.codebox) { overscroll-behavior-y: auto; }
+  & .choices>.scroll-list { margin-inline: 0; padding-inline: 0; }
+  & .choices>.scroll-list:focus-visible,
+  & .duo:where(:not(.compact,.timeline)) .choices .card:focus-visible { outline-offset: -2px; }
+  & .canvas { padding-bottom: var(--frame-y); }
+  & .titleline { min-height: 50px; }
+  & :is(.summary,.duo) { gap: var(--section-y) var(--panel-gap-x); }
+  & :is(.row,.heading,.item,.chip,.link,.flat,.micro,.deadline,h2) { gap: var(--control-gap); }
+  & :is(.chip,.flat) { padding: var(--cell-y) var(--cell-x); }
+  & :is(.task,.attempt-history summary,.item,.tree h3 .chip,.entry) { min-height: var(--row-min); }
+
+  /* 概要と判断欄 */
+  & .brief { gap: var(--section-y); }
+  & .context { padding-top: 0; }
+  & .stats { margin-top: var(--card-y); }
+  & .ai { padding: var(--card-y) var(--card-x); }
+  & .ai .wrap { margin-top: var(--control-gap); }
+  & .metrics { padding-top: var(--card-y); gap: var(--space-16); }
+  & .breakdown { margin-top: var(--control-gap); }
+  & .attention { --inset: var(--panel-x); }
+  & .attention>.heading { padding-block: var(--section-y) calc(var(--space-4) + var(--space-2)); }
+  & .attention>.scroll-list { padding-bottom: var(--section-y); }
+  & .decision { padding-bottom: var(--space-12); }
+  & .item { padding: var(--cell-y) var(--cell-x); }
+  & .item+.item::before { inset-inline: var(--cell-x); }
+
+  /* リリース、目標、作業、試行履歴 */
+  & .duo>.detail { padding: var(--panel-y) var(--panel-x); }
+  & .rule { margin-block: var(--space-16); }
+  & .milestone { margin-top: var(--space-12); }
+  & .card { padding: var(--space-8) var(--card-x); }
+  & .compact .card { padding: var(--cell-y) var(--cell-x); min-height: var(--row-min); }
+  & .tasklist { margin-block: var(--space-12) var(--space-16); }
+  & :is(.task,.attempt-history summary) { padding: var(--cell-y) var(--cell-x); gap: var(--control-gap); }
+  & .attempt-history { margin-block: var(--space-12); }
+  & .attempt-body { padding-block: var(--space-8); padding-right: var(--cell-x); }
+
+  /* 差分本文の行間は変えず、周囲の操作とファイル一覧を整理する。 */
+  & .subnav { margin-bottom: var(--space-12); }
+  & :is(.panes h3,.diffbar) { padding: var(--space-8); gap: var(--control-gap); }
+  & .entry { padding: var(--cell-y) var(--cell-x); }
+  & .code span { padding-inline: var(--cell-x); }
+  /* 線と丸の専用レーンを確保し、丸の中心は先頭行に合わせる。 */
+  & .graph-row { padding: var(--space-8) var(--cell-x) var(--space-8) var(--space-32); }
+  & .graph-row::after { top: var(--space-16); }
+
+  @media (min-width: 1101px) {
+    & .metrics>section+section { padding-left: var(--panel-x); }
+  }
+  @media (min-width: 881px) and (min-height: 591px) {
+    & .bar { padding-inline: var(--frame-x); gap: var(--space-16); }
+    & .monitor { gap: var(--control-gap); padding-inline: var(--cell-x); }
+    & .stats div+div { padding-left: var(--panel-x); }
+  }
+  @media (max-width: 570px) {
+    & .bar .chip { padding-inline: var(--space-4); gap: var(--space-2); }
+    & .task { grid-template-columns: auto minmax(0,1fr) auto; gap: var(--space-4); }
+  }
+  @media (max-height: 480px) {
+    & .canvas { padding-bottom: var(--space-4); }
+    & .titleline { min-height: 38px; }
+    & .subnav { margin-bottom: var(--space-4); }
+  }
+  @media (pointer: coarse) {
+    & :is(button,select,a,.attempt-history summary) {
+      min-height: var(--row-min);
+      min-width: var(--row-min);
+    }
+    & .titleline { padding-block: var(--space-4); }
+  }
+}

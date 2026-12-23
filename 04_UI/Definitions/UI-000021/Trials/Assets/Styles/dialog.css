@@ -1,0 +1,12 @@
+.product dialog{
+ --dialog-inset:clamp(14px,4vw,22px);
+ width:min(var(--dialog-width,420px),94vw);max-height:calc(100dvh - 40px);padding:0;
+ color:var(--ink);background:var(--floating);border:1px solid var(--edge);border-radius:var(--radius);
+}
+.product dialog[open]{display:flex;flex-direction:column;overflow:clip}
+.dialog-head,.dialog-controls{flex:none;padding-inline:var(--dialog-inset)}
+.dialog-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-block:14px 10px}
+.dialog-head h2{margin:0}
+.product .dialog-head button{display:grid;place-items:center;flex:none;width:32px;height:32px;padding:0}
+.dialog-controls{padding-bottom:10px}
+.dialog-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 var(--dialog-inset) var(--dialog-inset)}

@@ -1,0 +1,39 @@
+/* 標準密度の候補。配色と独立し、適用を選んだ面だけで有効にする。 */
+[data-density="standard"] {
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-32: 32px;
+
+  --frame-x: var(--space-20);
+  --frame-y: var(--space-20);
+  --panel-gap-x: var(--space-20);
+  --panel-x: var(--space-16);
+  --panel-y: var(--space-20);
+  --section-y: calc(var(--space-12) + var(--space-2));
+  --card-x: var(--space-16);
+  --card-y: calc(var(--space-8) + var(--space-2));
+  --cell-x: var(--space-8);
+  --cell-y: var(--space-4);
+  --control-gap: var(--space-8);
+  --row-min: var(--space-32);
+}
+
+@media (max-width: 880px) {
+  [data-density="standard"] {
+    --frame-x: var(--space-12);
+    --frame-y: var(--space-12);
+    --panel-x: var(--space-12);
+    --panel-y: var(--space-12);
+    --card-x: var(--space-12);
+  }
+}
+@media (pointer: coarse) {
+  [data-density="standard"] {
+    --row-min: calc(var(--space-32) + var(--space-12));
+  }
+}

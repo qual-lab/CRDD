@@ -31,8 +31,8 @@ const productionWorkbenchAssets = Object.freeze({
   logoFile: path.join(
     repositoryRoot,
     "04_UI",
-    "assets",
-    "brand",
+    "Assets",
+    "Brand",
     "crdd-brand-icon-512x512.jpg",
   ),
 });
@@ -204,7 +204,7 @@ test("Workbenchの概要・Project・Topic・Meetingを全表示Profileと実Bro
   let listenerState: Awaited<ReturnType<typeof observeLocalListener>> =
     "unknown";
   try {
-    await mkdir(path.join(fixture, "04_UI", "assets", "brand"), {
+    await mkdir(path.join(fixture, "04_UI", "Assets", "Brand"), {
       recursive: true,
     });
     await mkdir(path.join(fixture, "22_Topics", "TOPIC-000042"), {
@@ -234,15 +234,15 @@ test("Workbenchの概要・Project・Topic・Meetingを全表示Profileと実Bro
       path.join(
         repositoryRoot,
         "04_UI",
-        "assets",
-        "brand",
+        "Assets",
+        "Brand",
         "crdd-brand-icon-512x512.jpg",
       ),
       path.join(
         fixture,
         "04_UI",
-        "assets",
-        "brand",
+        "Assets",
+        "Brand",
         "crdd-brand-icon-512x512.jpg",
       ),
     );

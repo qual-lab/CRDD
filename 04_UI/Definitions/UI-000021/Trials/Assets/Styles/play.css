@@ -1,0 +1,163 @@
+@import "./attempt-history.css";
+@import "./dialog.css";
+/* 操作試作だけの調整。第3回の静止例と同じ文字・面・配色を使う。 */
+.product{height:100dvh;min-height:0;min-width:0;overflow:hidden;overflow-wrap:anywhere}
+button,select,input{font:inherit;color:inherit;background:transparent;border:0;min-width:0}
+button,select{cursor:pointer}
+button{display:inline-flex;align-items:center;gap:8px;text-align:left;padding:5px 8px;border-radius:3px}
+button:disabled{opacity:.48;cursor:not-allowed}
+button:not(:disabled):hover,select:hover{background:var(--hover)}
+.product :is(button,a,input,select,[tabindex="0"]):focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.product svg{flex:none}
+select,input,.chip,.monitor{border:1px solid var(--edge);padding:6px 10px;border-radius:4px}
+option{background:var(--panel);color:var(--strong)}
+select{appearance:none;padding-right:27px;max-width:100%;text-overflow:ellipsis}
+.select{position:relative;min-width:0;display:inline-flex}
+.select svg{position:absolute;pointer-events:none;right:8px;top:calc(50% - 6px)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.bar{flex:none;gap:6px;padding:0 18px;font-size:13px}
+.bar .push{gap:10px}
+.bar select{border-color:transparent}
+.bar select[data-choice=space]{max-width:145px}
+.bar .center{left:43%}
+.bar img{margin-right:4px}
+.bar i{margin:0 4px}
+.bar select option{color:var(--strong);background:var(--panel)}
+.alert{padding:6px 20px;background:var(--warning-fill,var(--raised));color:var(--warn)}
+footer{font-size:12px}
+.tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.jump,a{color:var(--focus);font-weight:500}
+.jump{padding-inline:4px}
+.chip,.tools{font-size:13px}
+[aria-pressed=true],[aria-current=page]{background:var(--selected);color:var(--focus)}
+.wide,.record,.metric,.line,.commit{width:100%}
+.wide,.metric{display:block;padding:0}
+.metric{padding:6px}
+.line{font-size:14px}
+.line .push{font-size:13px;color:var(--muted)}
+.ai p{margin:4px 0}
+.attempts{padding:8px 0}
+.attempts div{min-width:0}
+.unplanned:after{display:none}
+.desk,.desk aside,.column,.book,.book section,.page,.page article,.page aside{min-width:0;min-height:0}
+.desk{grid-template-rows:minmax(0,1fr) 40px;grid-template-columns:204px minmax(0,1fr) minmax(0,1.12fr)}
+.desk aside{padding:0}
+.desk aside>strong{flex:none;padding-inline:10px}
+.desk aside .nav-list{
+ flex-direction:column;align-items:stretch;gap:0;min-height:0;overflow:auto;overscroll-behavior:contain;
+ padding:0 10px 12px;font-weight:inherit
+}
+.navitem{padding:9px 12px;gap:10px;flex-shrink:0}
+.desk aside strong{margin:22px 12px 8px}
+.desk aside small,.results small{padding:16px 12px;line-height:1.8}
+.column{display:flex;flex-direction:column}
+.column article{overflow:auto;flex:1}
+.tabs{flex:none;height:48px;gap:4px;padding-right:8px}
+.tablist{display:flex;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;position:relative;align-self:stretch;margin-right:auto}
+.tabs>.icon,.tab{flex:none}
+.tab{white-space:nowrap;padding-inline:16px;border-radius:0}
+.tab[aria-current]{box-shadow:inset 0 3px var(--blue);background:var(--panel);font-weight:600}
+.icon{padding:7px}
+.log{gap:5px}
+.mobilebar{display:none}
+.book{padding:20px 24px}
+.book section{display:flex;flex-direction:column;padding:18px clamp(20px,4vw,68px) 0}
+.book .page{overflow:auto;padding:28px 6px 18px;flex:1;grid-template-columns:minmax(0,1fr) 27%;gap:5%;align-items:start}
+.book .folio{padding-bottom:10px}
+.page h1{font-size:clamp(30px,3vw,48px)}
+.page .jump{font-weight:600}
+.page aside{padding-left:26px}
+.page aside h3{margin-bottom:2px}
+.page aside p{margin:0 0 18px}
+.spine{justify-content:flex-start;flex-shrink:0;min-height:0;overflow:auto;letter-spacing:.08em}
+.spine span{text-orientation:mixed}
+nav{flex:none;gap:8px;overflow-x:auto;overflow-y:hidden}
+.plus{font-size:19px;color:var(--focus)}
+.page aside small{display:block;padding-bottom:20px}
+.page aside h3:not(:first-child){margin-top:14px}
+.desk .ai{margin-top:14px;padding:10px 14px}
+.desk h3{margin-top:20px}
+.desk .ai p{margin:0}
+.desk aside small{font-size:12px}
+.product .book .spine{border-radius:0}
+.spine:hover{color:var(--strong)}
+.bar select:focus-visible{outline-offset:0}
+.product nav{height:48px}
+.product .tools .chip{overflow-wrap:anywhere}
+nav button{flex:none}
+.other{padding:40px;flex:1;overflow:auto}
+.product dialog{--dialog-width:450px;max-height:85dvh}
+dialog::backdrop{background:rgba(5,14,24,.48)}
+dialog h2,.run-head h2{font-size:19px}
+.opts{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;margin-bottom:20px}
+.opts select,dialog input{width:100%}
+.results{display:grid;margin-top:12px}
+.results .wide{padding:10px 8px;border-bottom:1px solid var(--line)}
+#executions h3{margin-top:0}
+.run-row{text-align:left}
+
+/* 同じコミットとファイルを比較する。コードは面の中だけでスクロール。 */
+.commit{display:grid;gap:3px;padding:16px 8px;border-bottom:1px solid var(--line)}
+.entry{padding-inline:12px;font-size:14px}
+.chosen{background:var(--selected)}
+article h3 .chip{margin-left:14px}
+.diffbar,.row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.diffbar{font-size:14px;justify-content:space-between;border-top:1px solid var(--line);padding:18px 0 10px;margin-top:16px}
+.codebox{max-height:52dvh;overflow:auto;min-width:0;overscroll-behavior:contain}
+.hunk{font:13px/2 Consolas,monospace;padding-left:8px;background:var(--raised)}
+.codebox .code{display:flex;min-width:max-content;white-space:pre;border:0;padding:0}
+.codebox .code span{font:12px/26px Consolas,monospace;text-align:right;width:36px;padding-right:10px;flex:none;color:var(--muted)}
+.codebox .code code{font:13px/26px Consolas,monospace}
+.add{background:var(--added);color:var(--good)}
+.del{background:var(--removed);color:var(--bad)}
+.pairline{display:grid;grid-template-columns:1fr 1fr;min-width:max-content}
+.pairline>div+div{border-left:1px solid var(--edge)}
+.wrapcode :is(.code,code,.pairline,.pairline>div){min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:1220px){
+ .bar .center{display:none}
+ .desk{grid-template-columns:162px minmax(0,1fr) minmax(0,1fr)}
+ .desk article{padding:18px 15px}
+ .record{grid-template-columns:53px 1fr 64px 40px}
+ .attempts{gap:6px}
+ .attempts strong{font-size:19px}
+ .navitem{font-size:13px}
+ .spine{width:36px}
+}
+
+@media(max-width:880px){
+ .desk aside,.column:not(.active),.log,.spine,.bar .push label,footer>.push,.bar img,.bar i{display:none}
+ .mobilebar{display:flex;justify-content:space-between;align-items:center;padding:6px;gap:5px;background:var(--raised)}
+ .desk{display:flex}
+ .column{width:100%}
+ .bar{padding:4px;gap:1px}
+ .bar .push{gap:3px}
+ .bar select{padding:5px 14px 5px 4px}
+ .bar .select svg{right:0}
+ .bar .chip{white-space:nowrap;padding:5px 4px}
+ .book{padding:0}
+ .book section{border:0;padding:8px 10px 0}
+ .folio{gap:6px;font-size:12px}
+ .book .page{display:block;padding:20px 6px}
+ .page aside{border:0;border-top:1px solid var(--line);padding:18px 0 0;margin-top:28px}
+ .page article{font-size:14px}
+ .page h2{font-size:24px}
+ .product nav{padding-inline:8px;gap:3px;scrollbar-width:none}
+ .product nav .navitem:not([data-act="nav:home"],[data-act="nav:work"],[data-act="nav:tree"]){display:none}
+ .product nav .navitem{font-size:12px;padding:6px}
+ .product nav .navitem svg{display:none}
+ .product nav .jump{font-size:13px}
+ footer{padding:4px 16px}
+}
+@media(max-width:560px){
+ .bar .select{max-width:22vw}
+ .bar{font-size:12px}
+ .mobilebar .chip{font-size:12px;padding:6px}
+ .record{grid-template-columns:46px minmax(0,1fr) 60px 40px;font-size:12px}
+ .record small,.record time,.record .badge{font-size:12px}
+ .record .badge{padding:2px}
+ .line{gap:6px}
+ .desk article{padding:16px 12px}
+ .page h1{font-size:27px}
+ .folio b{display:none}
+ .spine{display:none}
+}

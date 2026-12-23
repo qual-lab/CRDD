@@ -1,0 +1,229 @@
+/* 閲覧用。製品のテーマとは別の名前空間に限定する。 */
+@font-face {
+  font-family:"VD Noto JP";
+  src:url("../Fonts/Noto_Sans_JP/NotoSansJP.woff2") format("woff2");
+  font-weight:100 900;
+  font-display:swap;
+}
+body{margin:0}
+[hidden]{display:none!important}
+.doc,.doc *{box-sizing:border-box}
+.doc{
+  --blue:#164dad;--ink:#20252c;--sub:#525e6c;--hair:#d8dce2;--pad:clamp(16px,3vw,48px);
+  min-height:100vh;padding:0 var(--pad) 32px;color:var(--ink);background:#f7f8fa;
+  font:400 14px/1.7 "VD Noto JP","Noto Sans JP","Noto Sans CJK JP","Yu Gothic UI",Meiryo,"Hiragino Sans",sans-serif;
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.doc :is(h1,h2,h3,p){margin:0}
+.doc h1{font-size:24px;line-height:1.4;font-weight:700;letter-spacing:-.025em}
+.doc h2{font-size:18px;line-height:1.55;font-weight:600;margin:18px 0 10px}
+.doc h3{font-size:15px;font-weight:600;margin:14px 0 5px}
+.doc :is(small,.muted,output,.eyebrow){font-size:12px;color:var(--sub);font-weight:400}
+.doc :is(a,summary){color:var(--blue);cursor:pointer;text-underline-offset:3px}
+.doc :focus-visible{outline:3px solid #245ec7;outline-offset:2px}
+.doc nav,.doc .routes,.doc .top,.doc .controls,.doc .caption,.doc .group,.doc nav strong{
+  display:flex;gap:10px;align-items:center;flex-wrap:wrap
+}
+.doc nav{background:#fff;margin-inline:calc(-1 * var(--pad));padding:0 var(--pad);min-height:58px;
+  border-bottom:1px solid var(--hair);font-size:13px;gap:18px;flex-wrap:nowrap}
+.doc nav strong{font-weight:700;font-size:17px;letter-spacing:-.025em;flex:none;gap:7px}
+.doc nav img{display:block;object-fit:contain;width:36px;height:36px}
+.doc .identity{flex:1;min-width:0;display:flex;gap:12px;align-items:center;border-left:1px solid var(--hair);padding-left:18px}
+.doc .identity summary{color:var(--ink);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.doc .identity summary:hover{text-decoration:underline}
+.doc .identity details[open] summary{white-space:normal}
+.doc .identity details{margin:0;min-width:0}
+.doc .identity small{flex:none}
+.doc .routes{margin-left:auto;flex:none;gap:22px}
+.doc .routes>*{color:var(--sub);padding:16px 0;border-bottom:2px solid transparent;text-decoration:none;font-weight:500}
+.doc .routes a:hover{color:var(--ink);border-color:#818999}
+.doc .routes [aria-current]{color:var(--blue);border-color:currentColor}
+.doc .top,.doc .caption{justify-content:space-between}
+.doc .top{margin:18px 0 14px}
+.doc .top>div:first-child{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+.doc .eyebrow{order:2}
+.doc .controls{font-size:13px;gap:8px}
+.doc :is(input,select,button),.doc .controls a,.doc .cta{
+  font-family:inherit;font-size:13px;font-weight:500;line-height:1.5;
+  border:1px solid #aeb6c1;color:var(--ink);background:#fff;border-radius:4px;
+  height:34px;max-width:100%;min-width:0;padding:4px 9px;cursor:pointer
+}
+.doc .controls a,.doc .cta{display:inline-flex;align-items:center;text-decoration:none;color:var(--blue)}
+.doc input{cursor:text;width:165px}
+.doc label{display:flex;gap:6px;align-items:center;max-width:100%;min-width:0;font-weight:500;color:var(--sub)}
+.doc :is(button,select,input,.controls a):not(:disabled):hover{border-color:#65768d;background:#f1f4f9}
+.doc button[aria-pressed=true],.doc button[aria-pressed=true]:hover{background:var(--blue);color:white;border-color:var(--blue)}
+.doc :disabled{border-style:dashed;background:#f3f4f6;color:#606977;cursor:not-allowed}
+
+.doc .tiles,.doc #views.pair,.doc .chapters{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.doc :is(.tile,.chapter,.viewer,.spec aside){background:#fff;border:1px solid var(--hair);border-radius:4px;min-width:0}
+.doc .caption{padding:10px 14px;border-top:1px solid var(--hair);font-size:13px}
+.doc .caption a:first-child{font-weight:600}
+.doc .thumb,.doc .stage,.doc .boardArea{position:relative;background-color:#ecedf0;background-image:radial-gradient(#d0d4da .85px,transparent 1px);background-size:18px 18px}
+.doc .thumb{aspect-ratio:1100/720;overflow:hidden;pointer-events:none}
+.doc .thumb iframe{width:1100px;height:720px}
+.doc iframe{display:block;border:none;transform-origin:top left;background:white}
+.doc .chapter,.doc .spec aside{padding:18px 20px}
+.doc .chapter h2,.doc .spec aside h2:first-child{margin:0 0 6px}
+.doc .stage{height:clamp(310px,64vh,900px);overflow:auto;display:flex;align-items:safe center;border-top:1px solid var(--hair)}
+.doc .pan{cursor:grab;touch-action:none;user-select:none;box-shadow:inset 0 0 0 2px var(--blue)}
+.doc .pan:active{cursor:grabbing}
+.doc .pan :is(iframe,.sheet){pointer-events:none}
+.doc .paper{flex:none;margin:auto;overflow:hidden;position:relative}
+
+.doc #views,.doc .spec>div{min-width:0}
+.doc .spec{display:grid;grid-template-columns:clamp(310px,26vw,410px) minmax(0,1fr);gap:20px;align-items:start}
+.doc .spec:has(.pair){grid-template-columns:100%}
+.doc .spec:has(.pair) aside{order:2;max-width:78ch}
+.doc .spec aside section{border-top:1px solid var(--hair);margin-top:14px}
+.doc .spec>div>.muted{display:block;margin-top:8px}
+.doc .spec aside h3{margin-top:10px}
+.doc .group{gap:10px}
+.doc .viewer .controls{padding:10px 12px;gap:10px 16px}
+.doc .boardTools .group+.group{border-left:1px solid var(--hair);padding-left:12px}
+.doc .group output{font-size:12px}
+.doc .conditions,.doc .position{max-width:100%}
+.doc .viewer .viewName{font-size:15px;margin:0;width:100%;padding:8px 12px 0}
+.doc .boardTools{background:#fff;border:1px solid var(--hair);border-bottom:none;padding:10px 14px;gap:10px 14px}
+.doc .boardTools .position{margin-left:auto}
+.doc .boardArea{height:calc(100vh - 210px);min-height:365px;overflow:auto;scrollbar-gutter:stable;border:1px solid var(--hair)}
+.doc .boardArea .paper{margin:0 auto}
+.doc .sheet{--columns:2;transform-origin:top left;padding:0 20px 22px;display:flow-root}
+.doc .boardArea .tiles{grid-template-columns:repeat(var(--columns),minmax(0,1fr))}
+.doc .boardArea .empty{padding:18px;text-align:center}
+.doc .guide{font-size:13px;max-width:52ch;position:relative}
+.doc .guide[open]{flex-basis:100%;padding:10px;background:white;border:1px solid var(--hair)}
+.doc .guide p{margin-top:5px}
+.doc .guide summary{color:var(--sub)}
+.doc #views.strip{grid-template-columns:repeat(auto-fit,minmax(max(23%,270px),1fr));gap:12px}
+.doc .strip .stage{height:clamp(220px,35vh,500px)}
+.doc .strip .controls{padding:8px 12px}
+.doc .strip .group{gap:6px}
+.doc .strip .group output{margin-left:auto}
+.doc .viewer .controls .group:only-child{width:100%}
+.doc .boardTools label,.doc .group label{flex-wrap:wrap}
+@media(max-width:1220px){
+  .doc .boardTools .group+.group{border:0;padding-left:0}
+  .doc .boardTools .position{margin-left:0}
+  .doc .group{gap:8px}
+}
+@media(max-width:960px){
+  .doc .spec,.doc .chapters{grid-template-columns:100%}
+  .doc .spec aside{order:2}
+  .doc nav{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;padding-top:8px}
+  .doc .identity{padding-left:12px;display:block}
+  .doc .routes{grid-column:1/-1;margin:0;gap:18px}
+  .doc .routes>*{padding:6px 0}
+  .doc .spec .stage{height:clamp(235px,46vh,490px)}
+}
+@media(max-width:720px){
+  .doc #views.pair,.doc #views.strip{grid-template-columns:100%}
+  .doc .top{margin:10px 0;gap:8px}
+  .doc .top>div:first-child{gap:6px 10px}
+  .doc .top h1{font-size:21px}
+  .doc nav strong{font-size:15px;gap:3px}
+  .doc nav img{width:29px;height:29px}
+  .doc .identity small{font-size:12px;white-space:normal}
+  .doc .boardTools,.doc .viewer .controls{padding:9px;gap:10px}
+  .doc .group{width:100%;gap:6px 9px}
+  .doc .group label{display:grid;font-size:13px;gap:2px}
+  .doc .group :is(select,button,input){padding-inline:6px}
+  .doc .group input{width:132px}
+  .doc .sheet{padding:0 8px 12px}
+  .doc .sheet h2{font-size:16px;margin:12px 0 8px}
+  .doc .boardArea{height:62vh}
+  .doc .strip .stage,.doc .viewer .stage{height:clamp(215px,33vh,360px)}
+  .doc .strip .group label{display:flex}
+  .doc .group{align-items:end}
+  .doc .spec .group+.group{border-top:1px solid var(--hair);padding-top:8px}
+  .doc .caption{padding:8px}
+  .doc .viewer .viewName{position:sticky;top:0;z-index:1;background:white;padding-block:6px}
+  .doc .viewer .controls a{height:34px}
+}
+/* 試行の順序と表示条件は共通。製品の配色には接続しない。 */
+.doc:has(.trialPanel:not([hidden])){--pad:clamp(12px,2vw,32px)}
+.doc:has(.trialPanel:not([hidden])) nav{min-height:50px;padding-block:5px}
+.doc .trialTools{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin:14px 0;background:white;border:1px solid var(--hair);border-radius:6px}
+.doc .trialTools>.group{gap:9px 24px;padding:10px 16px}
+.doc .trialTools>.group+.group{border-top:1px solid #e6e9ef}
+.doc .trialTools label{gap:10px;flex-wrap:nowrap}
+.doc .trialTools>.subject label{white-space:nowrap}
+.doc .trialTools select{min-width:98px}
+.doc .trialTools select:disabled{background:#f3f5f8;border-color:transparent;border-style:solid;color:#374255;opacity:1;appearance:none;cursor:default}
+.doc .trialTools .subject select{font-weight:600;min-width:min(220px,100%)}
+.doc .trialTools .subject select:disabled{background:white;padding:0;border:none;font-size:15px}
+.doc .modeTabs{display:flex;align-items:stretch;background:#eef1f5;border-radius:5px;padding:3px;gap:2px}
+.doc .modeTabs button{background:transparent;border-color:transparent;padding-inline:18px;color:var(--sub)}
+.doc .modeTabs [aria-selected=true]{color:var(--blue);background:white;border-color:#c8d3e7;font-weight:600}
+.doc .trialTools .position>button{margin-left:auto}
+.doc .trialTools .pair{gap:10px;width:auto}
+.doc .trialTools input[type=number]{width:80px}
+.doc .trialNote:not(:empty){margin:10px 0;color:var(--sub);font-size:13px}
+.doc .trialNote button{margin-left:10px}
+.doc .trialGrid{display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+.doc .trialGrid:is([data-count="2"],[data-count="4"]){grid-template-columns:repeat(2,minmax(0,1fr))}
+.doc .trialGrid[data-count="1"]{grid-template-columns:minmax(0,1fr)}
+.doc .trialGrid .caption{border-top:none;gap:6px;padding:9px 12px;min-height:52px}
+.doc .trialTitle{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px}
+.doc .trialTitle h2{font-size:16px;margin:0}
+.doc .trialGrid .stage{height:auto;aspect-ratio:1.6;max-height:70vh;min-height:196px}
+.doc .trialGrid[data-count="1"] .stage{aspect-ratio:auto;height:68vh}
+.doc .trialGrid output{display:block;text-align:right;padding:4px 12px}
+.doc .trialGrid .viewer:has(.unavailable){display:flex;flex-direction:column;align-self:stretch}
+.doc .trialGrid .unavailable{flex:1;margin:0;display:grid;place-items:center;min-height:200px;background:#f1f3f6;color:var(--sub);padding:18px}
+.doc .trialGrid .caption .controls{padding:0;gap:6px}
+.doc .trialGrid .caption .controls>*{height:32px}
+.doc .trialGrid .trialSetup{margin-right:12px;position:relative}
+.doc .trialSetup::after{content:"";position:absolute;right:-10px;top:4px;height:22px;border-right:1px solid var(--hair)}
+.doc .trialSetup:is(.configured,[aria-expanded=true]){background:#edf5ff;border-color:#7c9dc9;color:#114f86}
+.doc .trialGrid .controls a[aria-disabled=true]{color:var(--sub);opacity:.7}
+.doc .trialGrid .trialSettings{background:#f7f9fc;border-block:1px solid var(--hair);padding:12px 14px;display:grid;gap:12px;font-size:13px}
+.doc .trialGrid .trialSettings :is(.controls,.caption){padding:0;min-height:0;gap:8px}
+.doc .trialGrid .trialSettings :is(h3,p){margin:0}
+.doc .trialSettings p{color:var(--sub);line-height:1.65}
+.doc .trialChoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,184px),1fr));gap:10px 14px}
+.doc .trialChoices label{display:grid;gap:4px;min-width:0}
+.doc .trialChoices select{width:100%;max-width:100%;min-width:0}
+.doc .trialGrid .trialSettings .trialOnce{padding-top:12px;border-top:1px solid var(--hair)}
+.doc .trialGrid .trialApply{background:#195a93;color:white;border-color:#195a93}
+.doc .trialGrid .trialMessage{margin:0;padding:6px 12px;color:var(--sub);font-size:13px}
+.doc .trialGrid .trialApply:not(:disabled):hover{background:#134476;color:white}
+.doc .trialNotes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:30px clamp(28px,5vw,76px);width:min(100%,1220px);margin:12px auto 36px;overflow-wrap:anywhere}
+.doc .trialNotes h3,.doc .commonNotes>h4{font-size:18px;font-weight:600;margin:0 0 12px;border-top:1px solid var(--hair);padding-top:16px}
+.doc .trialNotes p{font-size:14px;line-height:1.85;margin:0}
+.doc .trialNotes .lead{font-size:17px;line-height:1.6;font-weight:500;color:var(--blue)}
+.doc .trialNotes h4:not(.commonNotes>h4){margin:18px 0 4px;font-size:15px;font-weight:600}
+.doc .commonNotes{grid-column:1/-1}
+.doc .sharedRules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:0 32px}
+.doc .trialNotes a{display:inline-block;font-size:13px;color:var(--blue);text-underline-offset:3px;padding:6px 14px 6px 0}
+@media(max-width:840px){.doc .trialNotes{grid-template-columns:minmax(0,1fr)}}
+.vd-warning{position:fixed;inset:auto 10px 10px;z-index:10000;margin:auto;width:fit-content;max-width:90%;font:14px/1.6 sans-serif;color:#573200;background:#fff4dc;border:1px solid #c79443;padding:8px 12px}
+.vd-warning button{margin-left:10px;cursor:pointer}
+@media(max-width:1210px){
+ .doc .trialGrid:not([data-count="1"]){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:800px){
+ .doc .trialGrid:not([data-count="1"]){grid-template-columns:minmax(0,1fr)}
+ .doc .trialTools>.group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;padding:8px 10px}
+ .doc .trialTools .subject{grid-template-columns:minmax(0,1fr)}
+ .doc .trialTools .subject label{display:flex}
+ .doc .trialTools .subject select{min-width:0;flex:1}
+ .doc .trialTools .pair{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .doc .trialTools label{display:grid;gap:2px}
+ .doc .trialTools select{width:100%;min-width:0}
+ .doc .trialTools .position>button{margin:0}
+ .doc .modeTabs button{flex:1;padding-inline:3px}
+ .doc .trialGrid .caption label{max-width:100%}
+ .doc .trialGrid .caption .controls{flex-wrap:wrap}
+}
+}
+
+.doc .trialRecord{margin:18px 0;line-height:1.8;overflow-wrap:anywhere;font-size:14px}
+.doc .trialRecord h3{font-size:18px}
+.doc .trialRecord p{max-width:84em}
+.doc .trialRecord summary{cursor:pointer;font-weight:600;color:var(--blue);padding:9px 0}
+.doc .trialRecord details{border-top:1px solid var(--hair)}
+.doc .trialRecord details details{margin-left:12px}
+.doc .recordTable{max-width:100%;overflow:auto}
+.doc .recordTable table{border-collapse:collapse;min-width: min(660px,100vw)}
+.doc .recordTable :is(th,td){min-width:8em;padding:6px 10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--hair)}

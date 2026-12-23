@@ -1,0 +1,39 @@
+/* 試行9：本文と意味のある参照先を一つの誌面に収める。 */
+[data-reading] .book{padding:0;background:var(--panel)}
+[data-reading] .book section{border:0;padding:14px clamp(18px,6vw,104px) 0}
+[data-reading] .folio{letter-spacing:normal;gap:8px;color:var(--strong)}
+[data-reading] .folio .push{flex:none;gap:2px}
+.subject{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.turn{min-height:34px}
+.visit-row{width:100%;padding:12px 6px;gap:14px;border-top:1px solid var(--line)}
+.visit-row small{flex:none}
+.visit-row:disabled{opacity:1}
+[data-reading] .page{padding-top:clamp(20px,4vh,48px);gap:6%;grid-template-columns:minmax(0,1fr) 28%}
+[data-reading] .page h1{font-size:clamp(28px,2.65vw,44px);letter-spacing:.015em}
+[data-reading] .page h2{font-size:clamp(23px,2.1vw,32px)}
+[data-reading] .page h3 span{font-weight:400;color:var(--muted);font-size:13px}
+[data-reading] .ruling{border-left:3px solid var(--warn);padding:7px 12px;background:var(--raised)}
+[data-reading] .ruling{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px}
+[data-reading] .ruling button{white-space:nowrap}
+[data-reading] .page h1{text-wrap:balance}
+[data-reading] h1 span{display:inline-block;max-width:100%}
+[data-reading] .page aside h3{margin:0 0 6px;color:var(--strong);font-size:16px}
+[data-reading] .page aside .ref{display:block;width:100%;padding:16px 4px;border-bottom:1px solid var(--line);color:var(--focus)}
+[data-reading] .ref strong{font-size:15px;font-weight:500}
+[data-reading] .ref svg{vertical-align:middle}
+[data-reading] .page aside .ref+h3{margin-top:32px}
+[data-reading] .page aside small{padding-bottom:4px}
+[data-reading] .page .essay{padding-top:18px;margin-top:16px}
+[data-reading] .page .essay p{margin:0 0 8px}
+[data-reading] .bar .center{display:none}
+@media(max-width:880px){
+ [data-reading] .book section{padding:6px 10px 0}
+ [data-reading] .page h1{font-size:25px}
+ [data-reading] .folio{padding-bottom:6px}
+ [data-reading] .page .essay{margin-top:12px}
+ [data-reading] .page p{margin-bottom:16px}
+ [data-reading] .page article>small{margin-bottom:8px}
+ [data-reading] .page h3 span{display:block}
+ [data-reading] .ruling small{padding-left:4px}
+ [data-reading] .ruling{padding-inline:6px}
+}

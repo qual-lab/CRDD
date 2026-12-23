@@ -1,0 +1,29 @@
+/* 記入用。製品の実物と共通規約へ置き換える。 */
+.product{box-sizing:border-box;min-height:100vh;padding-block:var(--page-block);padding-inline:var(--page-inline);background:var(--surface);color:var(--ink);font:18px/1.6 system-ui;overflow-wrap:anywhere}
+.product h1{margin:0 0 var(--gap);font-size:clamp(24px,4vw,48px)}
+.product p{max-width:58ch;color:var(--muted)}
+.product small{color:var(--accent);font-weight:700}
+.product details{border-block:1px solid var(--line);padding-block:var(--item-block)}
+.product summary{cursor:pointer;min-height:var(--hit)}
+.product :focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.product[data-variant=compact]{--item-block:0}
+.product:not([data-state=empty]) .empty,.product[data-state=empty] details{display:none}
+.product:not([data-data=long]) .long-name{display:none}
+.product .sample-list header{display:flex;min-height:var(--heading-min);align-items:center;justify-content:space-between;gap:var(--control-gap);flex-wrap:wrap;font-weight:600}
+.product .sample-list label{max-width:100%;font-size:1rem}
+.product .sample-list :is(input,button){box-sizing:border-box;max-width:100%;min-height:var(--hit);border:1px solid var(--accent);border-radius:4px;background:var(--surface);color:var(--ink);font:inherit;padding:4px 10px}
+.product .sample-list button{cursor:pointer;color:var(--accent)}
+.product .sample-list input:disabled{border-color:var(--line)}
+.product .list-body{margin-top:var(--gap);display:grid;min-height:clamp(8rem,40vh,24rem);border-block:1px solid var(--line)}
+.product .list-body details{border:none}
+.product .list-message{box-sizing:border-box;display:grid;place-content:center;justify-items:center;gap:var(--gap);text-align:center;color:var(--muted);font-size:1rem;padding-block:var(--gap);padding-inline:var(--content-inline)}
+.product p.list-message,.product .list-message p{margin:0;max-width:none}
+.product .sample-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--pane-gap)}
+.product .sample-columns>.list-message{grid-column:1/-1;min-height:clamp(8rem,40vh,24rem);border-block:1px solid var(--line)}
+.product[data-state=empty] .sample-columns .list-body,
+.product:not([data-state=partial]) .sample-columns .list-body .list-message,
+.product[data-state=partial] .sample-columns section:last-of-type details{display:none}
+@media(max-width:36rem){
+  .product:not([data-state=empty]) .sample-columns{grid-template-columns:1fr}
+  .product .list-body,.product .sample-columns>.list-message{min-height:8rem}
+}

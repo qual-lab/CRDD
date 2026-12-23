@@ -4,6 +4,8 @@
 状態: Canonical
 維持責任者: Qual-Lab
 
+正本の範囲は旧 v0.21 の意味・読み順と当時の確認記録。新体系の[共通設計案](../../Design_System/design_system.html)は別の判断対象であり、本書の判定を引き継がない。
+
 ## 1. 目的と適用範囲
 
 v0.21のCLI、MCP、Markdownおよび将来Surfaceへ共通する視覚・読み取り原則を固定する。Product固有GUIのArt Direction、色体系またはComponent外観は固定しない。

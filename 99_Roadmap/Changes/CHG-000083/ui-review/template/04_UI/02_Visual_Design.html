@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>視覚設計 · Visual Design</title><link rel="stylesheet" href="Assets/Viewer/Styles/docs.css">
+<link rel="stylesheet" href="Design_System/Tokens/values.css">
+<link rel="stylesheet" href="Design_System/Assets/Styles/appearance.css">
+<script defer src="Design_System/Themes/options.js"></script>
+<script defer src="Assets/Brand/identity.js"></script>
+<script defer src="Assets/Viewer/Scripts/docs.js"></script></head>
+<body data-version="〈版〉" data-id="Visual Design">
+<div class="doc">
+<nav aria-label="資料内"><strong>Visual Design</strong>
+<div class="routes"><a href="#board" aria-current="page">Board</a><a href="#trials">試行</a>
+
+<a href="Design_System/design_system.html">Design System</a></div></nav>
+<div class="boardPage">
+<div class="top"><div><h1 id="title">画面と共通設計</h1></div>
+</div>
+<details class="guide"><summary>使い方</summary><p>名前から仕様と実物へ。2種類なら「テーマ」で左右比較、3種類以上なら「全テーマ」も選択可能です。1種類ならテーマ比較はありません。Pan は移動後に解除してください。</p></details>
+<div id="tools" class="controls boardTools"></div>
+<div class="boardArea" tabindex="0" role="region" aria-label="見本の一覧。拡大時は矢印キーまたはPanで移動">
+<p class="empty" hidden>一致する項目がありません。検索条件を変えるか、Reset で戻ります。</p>
+<div class="paper"><div class="sheet">
+<h2 id="inventory">見本一覧</h2>
+<!-- 画面は所属する操作環境と領域を指定。共通設計は data-ui を付けない。 -->
+<article class="tile" data-ui="UI-XXXXXX　〈操作環境名〉" data-area="〈領域〉"><div class="thumb" aria-hidden="true"></div><div class="caption"><a href="Definitions/SCR-XXXXXX/screen_definition.html">SCR-XXXXXX　〈画面名〉</a><a href="Definitions/SCR-XXXXXX/screen_definition.html?mode=preview" target="_blank" rel="noopener">Preview ↗</a></div></article>
+<article class="tile"><div class="thumb" aria-hidden="true"></div><div class="caption"><a href="Design_System/CMP-XXXXXX/component_definition.html">CMP-XXXXXX　〈部品名〉</a><a href="Design_System/CMP-XXXXXX/component_definition.html?mode=preview" target="_blank" rel="noopener">Preview ↗</a></div></article>
+<article class="tile"><div class="thumb" aria-hidden="true"></div><div class="caption"><a href="Design_System/PAT-XXXXXX/pattern_definition.html">PAT-XXXXXX　〈パターン名〉</a><a href="Design_System/PAT-XXXXXX/pattern_definition.html?mode=preview" target="_blank" rel="noopener">Preview ↗</a></div></article>
+</div></div></div>
+<section id="checklist"><h2>Checklist</h2>
+<p>〈項目別に結果・根拠・対象版を記入。未確認はOPEN、非該当は理由を明示〉</p>
+<ul><li>[ ] 参照先・版・適用範囲と説明を照合した</li>
+<li>[ ] 実表示、狭幅・拡大、操作とアクセシビリティを確認した</li>
+<li>[ ] 投影の一致と未採用案の混入を確認した</li></ul></section>
+</div>
+<section hidden class="trialPanel" data-default="trials">
+<!-- 試行前の記入例。試作も比較・選定記録もない場合のみパネルと入口を外す。採用後はBoardを標準表示にし、記録と試行入口は残す。 -->
+<div class="controls trialTools"></div>
+<p class="trialNote" role="status"></p>
+<div class="trialGrid"></div>
+<section hidden class="trialRecord" data-unit="UI-XXXXXX">
+<h3>比較と選定</h3>
+<p>比較・選定記録の正本は、このHTML（02_Visual_Design.html）です。案をまたぐ条件・観察・人の選定結果と理由はここに、各案の変更履歴は単体表示の末尾に記します。採用後の設計本文は各定義を参照してください。</p>
+<ul>
+<li>対象: <a href="Definitions/UI-XXXXXX/ui_definition.md">UI-XXXXXX</a> 〈ベース設計の版・対象範囲〉</li>
+<li>中断と入力保護: 〈実際に失う入力・件数と残る範囲／外部影響・権限／直接操作と確認の区別／変更なし・原状復帰・各出口・失敗・復帰時の焦点と位置〉</li>
+<li>単体表示の末尾: 〈対象版・案の変更点・理由・残る判断をHTMLの履歴に新しい順で記載。旧版の起動リンクや画像は蓄積しない〉</li>
+<li>更新時の比較: 〈変更前後の版属性・同じ条件での観察・得失。管理対象は案ごとに最新版のみ。作業用の旧版は一時領域〉</li>
+<li>確認時の版: 〈案ごとの固定入口・実物の版属性、データの時点と再現条件。版を案の識別子に含めない〉</li>
+</ul>
+<p>画面の開始条件と製品共通の検証データセットを分け、各案に現行入口を1つ登録し、画面無し・未試作・該当なしを区別する。単体表示の実物の下に「設計意図」「デザインシステム案」として、案全体の仕事の起点・根拠・復帰と代償、視線の導き方・幅による変化とその理由を示す。共通の原則・実例と案別の適用差を分け、直近の差分だけにしない。試作と採用を混同しない。</p>
+<div class="recordTable" tabindex="0"><table><thead><tr><th>案・版と実物</th><th>種別</th><th>派生元の案・版</th><th>設計思想</th><th>主な変更点</th><th>状態</th></tr></thead><tbody>
+<tr><td>〈記号・名称・評価時の版と最新の実物への相対リンク〉</td><td>〈基準／再設計／独立探索／改善／統合〉</td><td>〈複数可・なければなし〉</td><td>〈得たい体験〉</td><td>〈差分の要旨〉</td><td>〈操作可／静止例、採否は選定結果へ〉</td></tr>
+</tbody></table></div>
+<p>〈場面キー・データ・テーマ等は比較条件を参照。評価時の版と再現条件、最新版では再現できない差を残す。実物の更新で評価時の版や選定結果を書き換えない。記号と種別を固定しない。〉</p><details><summary>試行の目的</summary>
+<p>〈この環境でどんな仕事の進め方を選ぶか。優先する判断、目指す印象と避ける印象、仮説を覆す観察。〉</p>
+</details>
+<details><summary>比較条件</summary>
+<h4>G2 共通の評価課題（仮）</h4>
+<div class="recordTable" tabindex="0"><table><thead><tr><th>仕事・上流条件の参照</th><th>開始状況から終了まで・復帰先</th><th>選ぶ理由と代表できない範囲</th></tr></thead><tbody>
+<tr><td>〈見方ごとに、誰が何を比べ、何を決めて操作するか。画面や経由順は指定しない〉</td><td>〈普段の入口と本人が知る手掛かり。見分ける対象・終了条件・再開する仕事は評価者用に区別〉</td><td>〈中心価値と反証場面。日常・横断・長時間・例外・俯瞰と詳細から選ぶ理由、偏り・人の確認と残る検証先〉</td></tr>
+</tbody></table></div>
+<h4>固定する条件</h4>
+<ul>
+<li>成立条件：〈全案で必須の条件と禁止事項。定義箇所と判定方法〉</li>
+<li>比較条件：〈案・版と場面、データ・権限、状態・異常、テーマ、端末・表示寸法、閲覧倍率とブラウザ拡大率、初期化から再表示までの操作。共通条件は一度だけ記し、案ごとの差を示す〉</li>
+<li>共通データの参照先：〈製品側の定義・生成元。標準と追加の各ID、対象範囲・基準時点・差分・欠測・照合する代表IDと集計。案別に値を転記しない〉</li>
+</ul>
+<h4>継承するデザイン資産と条件</h4>
+<div class="recordTable" tabindex="0"><table><thead><tr><th>資産・構想と版</th><th>適用する案</th><th>維持すること・変更できること</th></tr></thead><tbody>
+<tr><td>〈適用なしなら理由〉</td><td>〈案〉</td><td>〈指定の根拠〉</td></tr>
+</tbody></table></div>
+<h4>変更・比較する設計事項</h4>
+<p>〈構造・操作、表現思想・視覚設計、テーマのどれを変えられるか。上流への再検討事項は別にする〉</p>
+</details>
+<details><summary>G3 全体構想の探索</summary>
+<div class="recordTable" tabindex="0"><table><thead><tr><th>構想・発想の起点</th><th>狙う体験と主役・全体構造</th><th>印象と具体的な見せ方</th><th>期待価値・代償・不成立条件</th><th>選出／見送り理由</th></tr></thead><tbody>
+<tr><td>〈有力な対案も〉</td><td>〈人と製品の分担、常時見えるもの、移動・復帰〉</td><td>〈構図、読み順、文字・図像・密度、可視化〉</td><td>〈反証〉</td><td>〈差を生む前提〉</td></tr>
+</tbody></table></div>
+</details>
+<details><summary>デザイン案</summary>
+<ul>
+<li>基準案：〈指定、補完、表示や操作を直した後の課題。構想がないときの基準〉</li>
+<li>再設計案：〈基準案の前提・機会損失、再設計する範囲と理由、改善の判断方法〉</li>
+<li>独立探索案：〈上流から比較した複数の起点、既知の案の影響、独自の価値と棄却条件〉</li>
+</ul>
+<h4>各案で仕事が成立する方法</h4>
+<div class="recordTable" tabindex="0"><table><thead><tr><th>主要な仕事・上流参照</th><th>各案の入口 → 操作・判断 → 結果</th><th>切替・権限・例外・復帰</th><th>未試作／構想の不足</th></tr></thead><tbody>
+<tr><td>〈共通部分は参照〉</td><td>〈機能名の列挙だけにしない〉</td><td>〈保持する対象・作業〉</td><td>〈影響と戻り先〉</td></tr>
+</tbody></table></div>
+<p>〈案ごとの常設要素、入替単位、移動と再開の原理。異なる領域でどう機能するか〉</p>
+<h4>横断する視覚設計</h4>
+<p>〈狙う印象から、読み順・空間・文字・形・状態へ。別の表現方向との比較、各領域・詳細・パターン・部品への適用、継承と差分。テーマとは分ける〉</p>
+<h4>全体案の選出と反証</h4>
+<div class="recordTable" tabindex="0"><table><thead><tr><th>案</th><th>範囲の同等性</th><th>思想の独立性</th><th>視覚表現の探索</th><th>処置と理由</th></tr></thead><tbody>
+<tr><td>〈版〉</td><td>〈特徴的な機能を外して残る仕組み。基準案に追加するだけで済むか〉</td><td>〈選ぶ理由・失う価値〉</td><td>〈同色でも残る違い・表現の対案〉</td><td>〈全体／局所／再探索／保留〉</td></tr>
+</tbody></table></div>
+<h4>代表場面の再選定</h4>
+<p>〈仮課題ごとに継続・差替えの理由。全案を同条件で比べる場面、各案に不利な場面、別の仕事への展開、偏り・未代表範囲と人の確認。課題や条件変更はG2へ〉</p>
+<h4>初期試作の方向確認</h4>
+<div class="recordTable" tabindex="0"><table><thead><tr><th>案と版・参照先</th><th>同じ場面で何が違って見えるか</th><th>未操作・未確認</th><th>人の確認・再探索／比較試作への判断</th></tr></thead><tbody>
+<tr><td>〈代表例〉</td><td>〈説明前の印象と設計意図を分ける〉</td><td>〈限界〉</td><td>〈判断者と時点、保留可。採用とは別〉</td></tr>
+</tbody></table></div>
+</details>
+<details><summary>比較評価</summary>
+<p>〈比較条件から実物を開き、観察した結果を下表に記す。確認用画像や一時パスを並べない。画像の保持が必要な場合は用途・保存先・対象版を示す。再現できない差を明記し、初期試作で止めるときは以下を未実施とし、旧版の結果を流用しない〉</p>
+<h4>成立性</h4>
+<p>〈対象ごとに、操作環境・共通設計・個別設計または試作の版、テーマ、状態、表示条件、適用差と例外、再現可能な実物と実表示を対応付ける。採用版と候補、測定結果と人の判断は分ける。〉</p>
+<div class="recordTable" tabindex="0"><table><thead><tr><th>案・版</th><th>条件・シナリオ</th><th>判定・実測または確認先</th><th>不成立・未確認の処置</th></tr></thead><tbody>
+<tr><td>〈案〉</td><td>〈必須・継承・比較条件と現行の必須評価〉</td><td>〈PASS／FAIL／OPEN／理由付きN/A〉</td><td>〈再試行・却下・確認先〉</td></tr>
+</tbody></table></div>
+<p>〈書体と代替、可読性、対比、操作対象、情報のまとまり、状態識別、内容増加、読み順と焦点を確認。可変領域の実効幅・高さで空・大量・分割・開閉を比較。役割と内部処理名、権限外と一時不可を区別し、理由を読めるか。汎用Webでは折返し・狭幅、各境界の前後と一致、区間代表点、幅・高さの限界、実ブラウザの200%・400%拡大を条件別に記す。未確認の担当・影響・再評価条件、別場面への展開後の再確認先を示す。〉</p>
+<p>〈一覧・ツリー：対象なし／条件不一致／件数不明を再現した条件と、利用者が読み取れた理由・次の操作を記す。条件解除・再取得後の選択・焦点・閲覧位置を確認する。〉</p>
+<p>〈0件の実表示：一部だけ空／全体が空で、固定部分を除いたどの範囲に何組の案内が出たか。分割幅・スクロールバーの有無を変え、文字と操作が同じ軸に揃うか、案内全体が中央にあるかを確かめる。短い一覧は見出し下の左右、狭幅・拡大で収まらない場合は先頭と末尾の操作への到達を確認する。〉</p>
+<p>〈内容が増える領域では、スクロールの有無にかかわらず、収まる量とあふれる量で実操作を比較する。例：上下の一覧を同時に満たし、片方だけ末尾へ移動。バーが固定見出しの下から始まり、もう一方と画面全体が動かないか。狭幅・高さ不足・拡大時の末尾への到達と復帰も結果に含める。末尾が切れて到達できない場合は不適合とする。〉</p>
+<p>〈密度を比べる場合：頻繁に見比べる情報は何か。文字サイズ・行高・縦横の余白・操作対象寸法のどれを固定し、何を変えたか。全画面・分割・タッチでの表示量、必要な移動、まとまりと操作性の差。〉</p>
+<p>〈共通配置がある画面を同じ表示幅・倍率で切り替え、テーマや長い名称でも定位置を保てるか。幅変更・拡大・タッチ時は代替配置と到達性を確認する。〉</p>
+<div class="recordTable" tabindex="0"><table><thead><tr><th>画面・表示状態・条件</th><th>外周・区画間・本文開始位置</th><th>見出し高・共通操作</th><th>差の理由・判定</th></tr></thead><tbody>
+<tr><td>〈同じ役割を持つ画面ごと〉</td><td>〈基準辺、幅調整部分込みの実測値〉</td><td>〈端からの距離、寸法、間隔、表示順と焦点順〉</td><td>〈共通値の参照、例外、未確認〉</td></tr>
+</tbody></table></div>
+<h4>ボタンの横断比較</h4>
+<p>〈同じ定義を使う実例と統一候補を、同じテーマ・倍率で並べる。新規作成・追加・登録はページと詳細の両方を含める。該当する状態を示し、二値切替はオフとオンを別行にする。〉</p>
+<div class="recordTable" tabindex="0"><table><thead><tr><th>用途・使用先・版</th><th>通常</th><th>ホバー</th><th>焦点</th><th>押下</th><th>無効</th></tr></thead><tbody>
+<tr><td>〈画面・領域・操作〉</td><td>〈実例〉</td><td>〈反応範囲〉</td><td>〈焦点表示〉</td><td>〈押している間〉</td><td>〈理由と表示〉</td></tr>
+</tbody></table></div>
+<p>〈操作可能な見本と参照先、現状との差、例外の理由、未決事項。部品比較後に代表画面で確認した結果：対象と主操作を見つけられたか。隣接操作との混同、狭幅・拡大での位置ずれはないか。〉</p>
+<h4>操作性・情報配置</h4>
+<p>〈分割を使う場合は幅を調整し、ページで閉じる→表示、詳細内で最大化→分割復帰、全幅から閉じる→一覧のみ→再表示を試す。操作位置、分割比、選択・絞り込み・入力・閲覧位置・焦点の復元結果はどうか。製品が別タブを提供する場合は条件の引継ぎと双方の独立性を確かめる。〉</p>
+<p>〈画面名・手順を教えず、同一テーマで構造・操作、同一構造で視覚表現、同一設計でテーマを必要に応じて比べる。見方を変えて初めて読めた関係、共有する選択・条件、個別に戻る位置・展開、対象が見えないときの理由と復帰を照合する。〉</p>
+<p><strong>気づく → 探す → 特定する → 理解する → 行動する → 戻る</strong></p>
+<p>〈代表場面ごとに6段階を通して確認。共通結果はまとめ、差が出た段階を具体化する。件数が増える場合は通常量と重要な対象が先頭にない多件時を比較。名前・IDを知る場合と知らない場合、案内前と案内後を混ぜない。〉</p>
+<div class="recordTable" tabindex="0"><table><thead><tr><th>場面・案と版・条件の参照</th><th>段階と観察した事実</th><th>仕事への影響・原因仮説</th><th>未確認・再確認先</th></tr></thead><tbody>
+<tr><td>〈共通または案別の差〉</td><td>〈手掛かり、迷い・誤選択、支援の有無、結果と再開位置〉</td><td>〈例：案内後は正しく操作できたが、一覧では要対応の存在を見落とした〉</td><td>〈未到達の後続段階、非該当なら理由〉</td></tr>
+</tbody></table></div>
+<h4>ビジュアル・一貫性</h4>
+<p>〈方針→視覚設計→仕上げで何を改善したか。最初に目に入るもの、読み順、密度、整列、製品らしさ。装飾を外した比較、状態差・狭幅等の実表示、修正前後の確認先。提示順、初見か既経験か、観察と推測、比較の限界。選定者の実操作と分け、未観測の初見評価は未確認とする。〉</p>
+<h4>設計価値と代償</h4>
+<div class="recordTable" tabindex="0"><table><thead><tr><th>設計事項</th><th>各案の特徴・価値と観察根拠</th><th>課題・代償</th><th>継承・改善候補</th></tr></thead><tbody>
+<tr><td>〈判断に効く単位〉</td><td>〈どの条件で誰に有利か〉</td><td>〈失うもの〉</td><td>〈他案にも残したい価値〉</td></tr>
+</tbody></table></div>
+<h4>改善・統合した場合</h4>
+<p>〈変更前に、固有の体験・印象とそれを生む表現を分け、変えられる範囲を決める。維持・置換・撤廃の得失を比べる。派生元は案一覧を参照。個別の変更理由は単体表示末尾の変更履歴にだけ記し、下表から案・評価時の版で参照する。改修のたびに案全体の「設計意図」「デザインシステム案」を見直し、有効な判断と理由を残し、変更・撤廃を本文に反映する。〉</p>
+<div class="recordTable" tabindex="0"><table><thead><tr><th>対象案・評価時の版と比較先</th><th>比較条件</th><th>維持する価値</th><th>同条件での前後差</th><th>得失・選定根拠</th></tr></thead><tbody>
+<tr><td>〈案別履歴の対象版と比較した案・版〉</td><td>〈共通の条件・場面への参照〉</td><td>〈思想・体験・魅力〉</td><td>〈理解・操作・視認性・独自性・一貫性の観察〉</td><td>〈改善と新たな負担、選定への影響〉</td></tr>
+</tbody></table></div>
+</details>
+<details><summary>推奨案と判断根拠</summary>
+<p>〈比較範囲、推奨を左右した違い、他案を選ばない理由。必須・選定を左右する未確認は選定前に解消。詳細設計／実環境に残すものは影響・担当・引継ぎ先・再評価条件を示す。改善・統合／再探索／選定可能の理由を記し、判断が変わらなければ追加案は不要。〉</p>
+</details>
+<details><summary>人間による選定結果</summary>
+<p>〈判断者・時点・実際に操作した案と版・視覚評価・見直す条件。未判断は未判断。全体・操作・表現・テーマのうち判断に影響したものだけ。〉</p>
+<div class="recordTable" tabindex="0"><table><thead><tr><th>設計事項</th><th>採用元・版</th><th>採否</th><th>判断理由</th><th>適用範囲・条件</th><th>反映先</th></tr></thead><tbody>
+<tr><td>〈全体または要素〉</td><td>〈案・版〉</td><td>〈全体採用／部分採用／条件付き採用／見送り／保留／再試行〉</td><td>〈根拠〉</td><td>〈例外・再試行の仮説〉</td><td>〈所管定義・版〉</td></tr>
+</tbody></table></div>
+</details>
+<details><summary>設計への反映</summary>
+<p>〈改善・統合版の再評価と人の再選定を参照。選定表の反映先で、適用差分、試行用機能の分離、必要な状態再現、別場面の検証結果を確認。設計本文は転記しない。〉</p>
+<h4>補足</h4>
+<p>〈対象固有の前提がある場合のみ。〉</p>
+</details>
+<!-- 試行枠の任意機能。製品画面には試作操作を描かない。対象側で docs.js 読込後に
+window.installTrialSettings({read, apply, run}) を呼ぶ。read() は次の形のデータだけを返す。
+{fields:[{id:"state",label:"確認条件",options:{normal:"通常",empty:"空"},base:"normal",value:"normal",local:[]}],
+ actions:{receive:"更新を模擬"},dirty:false,hint:"復帰方法と制約"}
+識別子は半角英数字・ハイフン・下線。local は履歴依存で転送できない選択肢の識別子。
+apply(変更分, 初回か) は入力保護後に列挙値を反映し、run(操作ID) は一度だけ実行する。
+dirty は未保存の有無のみ。自由入力・認証情報を返さない。テーマとデータは上部の共通操作を使う。 -->
+<details><summary>Checklist</summary>
+<ul>
+<li>[ ] 製品・SCR・直接起動に試作専用操作がない。枠ごとの設定がある場合は開閉、入力保護、取消、当該枠だけの適用と初期化、独立タブの再現範囲と一回操作の非転送を確認した</li>
+</ul>
+<ul>
+<li>[ ] 仮課題の人による確認と、全体案を照合した後の代表場面の再選定を区別した</li>
+<li>[ ] 全体案の三条件と反証、初期表示に対する人の方向確認をたどれる</li>
+<li>[ ] 同一条件の試作を実際に比較し、一時画像がなくても実物・比較条件・案の差と必須評価の根拠をたどれる</li>
+<li>[ ] 採用一覧の更新後も、このHTMLから評価時の版・選定結果と案ごとの履歴をたどれる</li>
+<li>[ ] 代表場面の6段階で、自力でできたこと、支援が必要だったこと、未確認と非該当を区別した</li>
+<li>[ ] 全案の存在する全画面で全データセットを確認した。直接起動・遷移・別タブで条件を保ち、初期化で再現できる。画面無しと未対応の組を区別し、未確認・不成立の範囲を示した。</li>
+<li>[ ] 各案の「設計意図」「デザインシステム案」を実物（閲覧用HTMLでは単体表示、端末では実出力と終了結果）と照合し、変更履歴なしで案全体の仕事の流れと表現の理由が分かることを確認した</li>
+<li>[ ] 選定を妨げる未確認・不成立を残さず、人の実操作と最終版の選定を確認した</li>
+<li>[ ] 固有の設計と共通の設計への反映先、別場面での検証先を区別した</li>
+</ul>
+</details>
+</section>
+<script class="trialSources" type="application/json">
+[
+  {
+    "id": "UI-XXXXXX",
+    "name": "操作環境の例",
+    "principles": "重要な情報と主要操作を近くに配置し、状態は色と文字で示します。",
+    "typography": "本文と補足を区別し、長い名称を折り返せるようにします。",
+    "states": "空の結果と取得できない状態で案内と次の操作を変えます。",
+    "appearance": "テーマを替えても選択や警告の意味は変えません。",
+    "screens": {
+      "sample": "画面例"
+    },
+    "datasets": {"standard": "標準", "long": "長い名称"},
+    "plans": [
+      {
+        "id": "A",
+        "name": "A · 基準案",
+        "history": [["〈対象版・変更点〉","〈変更理由と残る判断点。新しいものから〉"]],
+        "intent": "一覧で対象を選び、根拠を読んでから判断します。",
+        "flow": "利用者が最初に見分ける対象と、仕事を始める位置を示します。",
+        "returnPath": "詳細の確認後は、選択した行とその周辺に戻ります。",
+        "tradeoff": "同時に読める利点が、本文幅が狭くなる負担に見合うかを比べます。",
+        "design": "一覧と詳細の見出しをそろえ、対応する情報を目で追えるようにします。",
+        "layout": "一覧を左、選択内容を右に置き、見出しの下だけをスクロールします。",
+        "hierarchy": "選択行は面と線で区別し、状態と次の操作を近づけます。",
+        "adaptation": "狭い画面では一覧と詳細を順に開き、選択を保って戻ります。",
+        "entry": "Definitions/SCR-XXXXXX/screen_definition.html",
+        "previews": {
+          "sample": "sample"
+        }
+      }
+    ]
+  }
+]
+</script>
+</section>
+</div></body></html>

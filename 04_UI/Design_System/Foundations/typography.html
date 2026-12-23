@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>文字設計と実寸見本 · CRDD 共通設計案</title>
+  <link rel="stylesheet" href="../../Assets/Viewer/Styles/docs.css">
+  <link rel="stylesheet" href="../Tokens/typography.css">
+</head>
+<body data-version="ds.1" data-id="Foundations">
+<div class="doc ds-guide">
+  <nav aria-label="共通設計">
+    <strong>Visual Design</strong>
+    <div class="routes">
+      <a href="../design_system.html">共通設計</a>
+      <a href="../Guidelines/usage.html">使い方</a>
+      <span aria-current="page">文字設計</span>
+    </div>
+  </nav>
+  <main>
+    <header>
+      <p class="stamp">CRDD　／　基礎設計　／　ds.1 候補</p>
+      <h1 id="title">文字の役割を読み分ける</h1>
+      <p>画面の日本語本文を基準にする。情報量が増えたら文字を縮める前に、見出し、行長、余白、詳細の開き方を見直す。端末の文字サイズは利用者の環境に従う。</p>
+    </header>
+    <section id="families" data-key="K001">
+      <h2>書体と配布の範囲</h2>
+      <dl>
+        <dt>製品用の候補</dt>
+        <dd>本案は端末にある Noto Sans JP を優先し、Noto Sans CJK JP、Yu Gothic UI、Hiragino Sans、システムの標準書体、サンセリフの順で補う。試作の字形との連続性を優先した案で、旧基準の先頭2書体を入れ替えた。</dd>
+        <dt>見出しと本文</dt>
+        <dd>基本は同系統にし、合成太字・斜体を使わない。見出しは大きさと余白でも区別する。明朝の併用は旧基準では不可。本案でも既定にせず、表現意図と対象を限定し、字形の欠け・折り返し・代替時の可読性を比較してから選ぶ。</dd>
+        <dt>識別子と数値</dt>
+        <dd>本文と同系統を使い、桁の比較には等幅数字を指定する。非対応の書体でも値と単位を対にして読む。コードの字位置を合わせる必要があれば、当該部分だけ等幅書体を別に評価する。</dd>
+        <dt>資料の表示</dt>
+        <dd>説明部分は閲覧用の Noto Sans JP（VD Noto JP）を使う。下の実寸見本は製品用候補の指定で、閲覧用の書体名や配布ファイルを参照しない。製品への書体同梱は未決。配布範囲・権利表示・必要な字種と太さを確認するまで同梱を前提にしない。</dd>
+      </dl>
+    </section>
+    <section id="scale" data-key="K002">
+      <h2>実寸見本</h2>
+      <p>右側（狭幅では各項目の下）が架空データの見本。値はCSSピクセルで、ブラウザの拡大率や利用者の文字設定によって見え方は変わる。</p>
+      <a href="../Tokens/typography.css">基本値と意味別トークンを開く</a>
+      <dl class="specimen crdd-type">
+        <dt>画面名<code>--type-display</code></dt>
+        <dd class="display">検査結果</dd>
+        <dt>詳細の表題<code>--type-page</code></dt>
+        <dd class="page">案内文の改訂</dd>
+        <dt>節の見出し<code>--type-section</code></dt>
+        <dd class="section">確認が必要な箇所</dd>
+        <dt>項目名・重要な短文<code>--type-item</code></dt>
+        <dd class="item">添付資料は未確認です</dd>
+        <dt>本文・通常の操作文<code>--type-body</code></dt>
+        <dd class="body">接続が切れました。再接続後に元の依頼を照会し、添付資料の確認結果を確かめてください。</dd>
+        <dt>短い案内<code>--type-nav</code></dt>
+        <dd class="menu">検査履歴　／　今回の結果</dd>
+        <dt>補足・取得時点<code>--type-meta</code></dt>
+        <dd class="meta figures">依頼 017　4月3日 15:30 取得</dd>
+      </dl>
+      <p class="crdd-type">数値比較の例：<span class="figures">前回 1.72 秒 ／ 今回 1.08 秒</span></p>
+      <p>旧基準の7段階を、役割ごとに選べる候補として残す。すべてを一画面に置く必要はない。常用本文は原則14px以上、補助情報は原則12px以上。短い案内を長文や主要な指示に流用しない。本文行高は1.65とし、長い説明は読みやすい行長に制限する。</p>
+    </section>
+    <section id="comparison" data-key="K003">
+      <h2>試作との違い</h2>
+      <p>比較対象は trial.9 の組合せ（Aは trial.6、Bは trial.8 から継承、C・Dは trial.9）。以下は宣言されたスタイルとの照合であり、すべての文字の実測や、試作の採用を意味しない。</p>
+      <dl>
+        <dt>本文と補足</dt>
+        <dd>試行版 trial.9 のA・Dは VD Noto JP、B・Cは同じ閲覧資材を別名で参照し、基本は14px・行高1.65。12pxの補足と13pxの短い案内を使う。旧画面の12pxは当時の絶対下限。本案では現行の工程規則に合わせ、例外には用途・視距離・表示環境・代替を示す。</dd>
+        <dt>狭幅時の差</dt>
+        <dd>A・Dの共通スタイルには570px以下で補足を11pxにする指定がある。既定の設計値には含めない。対象の表示有無・読める代替を確認し、原則に戻すか例外判断を求める。指定があるだけで許容済みとしない。</dd>
+        <dt>見出しと強調</dt>
+        <dd>Aの16px・18pxの見出し、B・Cの24pxの強調、幅に応じて変わる大見出しを照合した。30pxは広い面の表題候補で、可変の全範囲を固定値に置き換えない。Cの明朝系見出しも比較用の表現であり、共通採用していない。</dd>
+      </dl>
+    </section>
+    <section id="checklist" data-key="K004">
+      <h2>確認項目</h2>
+      <p>未確認（OPEN）：UI設計担当が製品へ適用するときに、書体の導入・未導入、必要な太さ、長い日本語、数値列と混在文字を実表示で確認する。狭幅と境界前後、ブラウザの200%・400%拡大を別々に扱い、欠落や重なりがあれば設計値を再検討する。</p>
+      <a href="../design_system.html#validation">適用と検証に戻る</a>
+    </section>
+  </main>
+</div>
+</body>
+</html>

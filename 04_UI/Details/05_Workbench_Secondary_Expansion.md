@@ -45,23 +45,13 @@ Project Workspace
 
 ## 3. Secondary Screenの成立確認
 
-| 画面候補 | 主な利用者成果 | A基調の成立 | 固有の変化 | Rendered View |
-|---|---|---|---|---|
-| Topic Detail | 経緯、判断、Relation、Actionを継続Contextとして理解する | PASS | 中央をDecision Stream＋Timelineに変更 | [PNG](Visual/workbench-hero/topic-detail.png)／[HTML](Visual/workbench-hero/topic-detail.html) |
-| Repository Worktree | Tree、Diff、Stage、Commit、Pushの現在状態を理解して安全に操作する | PASS | 中央をTree＋Diffへ変更し、右RailへBranchと破壊操作境界を置く | [PNG](Visual/workbench-hero/repository-worktree.png)／[HTML](Visual/workbench-hero/repository-worktree.html) |
-| Project Portfolio | 権限内の複数Projectを比較し、優先して見る対象を選ぶ | PASS | 中央をProject Card Gridへ変更し、欠測を正常値へ畳まない | [PNG](Visual/workbench-hero/project-portfolio.png)／[HTML](Visual/workbench-hero/project-portfolio.html) |
+以下は[旧試行の3画面（HTML・画像・共通CSS）](https://github.com/qual-lab/CRDD/tree/2505575ea7706aa98f75638c5fb7b7d4738cc8e8/04_UI/Details/Visual/workbench-hero)に対する判定である。
 
-### Topic Detail
-
-![Topic Detail](Visual/workbench-hero/topic-detail.png)
-
-### Repository Worktree
-
-![Repository Worktree](Visual/workbench-hero/repository-worktree.png)
-
-### Project Portfolio
-
-![Project Portfolio](Visual/workbench-hero/project-portfolio.png)
+| 画面候補 | 主な利用者成果 | A基調の成立 | 固有の変化 |
+|---|---|---|---|
+| Topic Detail | 経緯、判断、Relation、Actionを継続Contextとして理解する | PASS | 中央をDecision Stream＋Timelineに変更 |
+| Repository Worktree | Tree、Diff、Stage、Commit、Pushの現在状態を理解して安全に操作する | PASS | 中央をTree＋Diffへ変更し、右RailへBranchと破壊操作境界を置く |
+| Project Portfolio | 権限内の複数Projectを比較し、優先して見る対象を選ぶ | PASS | 中央をProject Card Gridへ変更し、欠測を正常値へ畳まない |
 
 ## 4. 発見したPattern候補
 

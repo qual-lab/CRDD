@@ -1,0 +1,121 @@
+.product .rx-switch,.product .rx-pop button{display:flex;align-items:center;gap:8px;font-weight:500;padding:6px;min-width:0;overflow-wrap:anywhere}
+.product .rx-switch{max-width:180px;overflow:hidden;white-space:nowrap}
+.product .rx-pop{position:fixed;width:min(306px,95vw);max-height:70vh;overflow:auto;z-index:22;padding:8px;background:var(--floating,var(--surface));color:var(--ink);border:1px solid var(--edge);box-shadow:0 5px 20px #00142420}
+.product .rx-pop button{width:100%;padding:10px}
+.product .rx-manage{color:var(--focus);border-bottom:1px solid var(--edge)}
+.rx,.rx-pane,.rx-group,.rx-stack{display:flex;flex-direction:column;min-height:0;min-width:0;flex:1}
+.rx{font-size:14px;line-height:1.55;gap:8px;overflow:hidden}
+.rx-grid{min-height:0;flex:1;display:grid;grid-template-columns:calc(var(--ratio) - var(--panel-gap-x)/2) var(--panel-gap-x) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.rx-grid.wide{grid-template-columns:100%}
+.rx-grid.wide>:not(:last-child){display:none}
+.rx-pane{background:var(--surface);border:1px solid var(--edge);border-radius:var(--radius);overflow:hidden}
+.rx-pane [data-posx=conflicts]{min-height:40px}
+.rx-group:has([data-posx=conflicts]){flex:0 1 27%}
+.rx-group.rx-fold{flex:none}
+.rx-stack{display:grid;grid-template-columns:minmax(0,1fr);overflow:hidden}
+.rx-scroll{overflow:auto;min-height:0;min-width:0;flex:1;overscroll-behavior:contain}
+.rx-pad{padding:12px 16px;overflow-wrap:anywhere}
+.rx [data-grip]{cursor:col-resize;display:grid;place-items:center;touch-action:none}
+.rx [data-grip=height]{cursor:row-resize}
+.rx [data-grip]:before{content:"";width:3px;height:38px;background:var(--edge);border-radius:3px}
+.rx [data-grip=height]:before{height:3px;width:38px}
+.rx [data-grip]:hover:before{background:var(--focus)}
+.rx-bar,.rx-note,.rx-mobile,.rx-pair{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap;flex:none}
+.rx-bar{padding:5px 9px;font-size:13px;border-bottom:1px solid var(--line)}
+.rx>.rx-bar{padding:2px 0;border:none}
+.rx>.rx-bar:first-child{min-height:46px}
+.rx>.rx-bar:first-child strong{font-size:20px;margin-right:14px}
+.rx-bar small,.rx-row small,.rx-pair small{font-size:12px;color:var(--muted)}
+.rx-bar>*{min-width:0;overflow-wrap:anywhere}
+.rx-bar small,.rx-row small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:42%}
+.rx .rx-group>.rx-bar,.rx-note,.rx-info summary,.rx-scroll article>.rx-bar{background:var(--aux,var(--hover))}
+.rx-note,.rx-info summary{padding:7px 12px;font-size:13px}
+.rx-call{padding:8px 12px;border-left:3px solid var(--warn);background:var(--warning-fill);color:var(--warn)}
+.rx-pair{padding:5px 0;align-items:baseline}
+.rx-pair small{width:130px;max-width:40%}
+.rx-pair span{flex:1;overflow-wrap:anywhere}
+.product :is(.rx,.rx-form,.dialog-body) :is(input:not([type=checkbox],[type=radio]),textarea,select),.product button[data-r]:not(.rx-row,.rx-switch,.rx-manage,.link,.entry,.rx-pop button){
+ border:1px solid var(--edge);border-radius:var(--control-radius);background:var(--surface);color:var(--ink);font:inherit;padding:5px 9px;max-width:100%}
+.rx input[type=search]{width:120px;flex:1;min-width:68px}
+.rx input,.rx textarea,.rx-form input{accent-color:var(--focus)}
+.rx-form label{display:block;margin-block:8px}
+.rx-form label input:not([type=checkbox],[type=radio]),.rx-form select,.rx textarea{width:100%}
+.rx-form [role=alert]{color:var(--bad)}
+.rx-refs label[hidden]{display:none}
+.rx-form>.rx-bar:last-child{margin-top:12px;border-top:1px solid var(--line);border-bottom:none;padding:12px 0 0}
+.product button[data-r].primary{background:var(--focus)!important;color:var(--surface)!important;font-weight:600!important}
+.product button[data-r].danger,.rx-del,.rx-minus{color:var(--bad)!important}
+.product button[data-r]:disabled{opacity:.52;cursor:not-allowed}
+.product button[data-r].link{color:var(--focus);padding:4px}
+.product button[data-r].rx-row{display:flex;width:100%;align-items:center;gap:8px;padding:8px 12px 8px 15px;font-size:14px;overflow-wrap:anywhere}
+.rx-row svg{flex:none}
+.rx-space-head,.rx-spaces{scrollbar-gutter:stable;container-type:inline-size}
+.rx-space-head{flex:none;overflow:hidden;border-bottom:1px solid var(--line);font-size:13px}
+.rx-space-head .rx-space-row{padding:5px 12px 5px 15px}
+.rx-space-head .rx-space-row,.product button[data-r].rx-space-row{
+ display:grid;grid-template-columns:minmax(0,1fr) 78px 78px 78px;gap:8px;text-align:left;align-items:center}
+.rx-space-row>span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.rx-space-name{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-width:0}
+.rx-space-name b{min-width:0}
+.rx-space-name small{max-width:none}
+@container (max-width:460px){
+ .rx-space-head .rx-space-row,.product button[data-r].rx-space-row{
+  grid-template-columns:minmax(0,1fr) 54px 54px 54px;font-size:12px;gap:5px;padding-inline:9px 6px}
+ .rx-space-name svg{display:none}
+ .rx-space-name b{font-size:13px}
+}
+.product button[data-r].on{background:var(--selected)!important;color:var(--strong)!important;border-color:var(--focus)!important}
+.product button[data-r]:not(:disabled,.primary,.rx-switch):hover{background:var(--hover)!important}
+.product :is(.rx,.rx-form,.rx-pop) :focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.rx h2{font-size:17px}
+.rx h3{font-size:15px;margin:12px 0 6px;color:var(--strong)}
+.rx-pad h3:not(:first-child){border-top:1px solid var(--line);padding-top:14px}
+.rx-pair span,.rx-doc,.rx-form{overflow-wrap:anywhere}
+.rx-path{flex:1 1 185px;min-width:0;overflow-wrap:anywhere;text-align:left;max-height:78px;overflow:auto}
+.product .rx-path button[data-r].link,.product .rx-doc button[data-r].link{display:inline-block;width:auto;max-width:100%;white-space:normal;overflow-wrap:anywhere;padding:2px}
+.rx-doc p{margin:10px 0}
+.rx-doc table{border-collapse:collapse}
+.rx-doc td{border:1px solid var(--edge);padding:6px}
+.rx-doc b,.rx-add{color:var(--good,var(--focus))}
+.rx-found{background:var(--selected);border-left:3px solid var(--focus)}
+.rx-info{flex:none;max-height:33%;overflow:auto}
+.rx-info summary{cursor:pointer}
+.rx-info p{margin:5px 12px}
+.rx-scroll article>.rx-bar{position:sticky;top:0;z-index:1;background:var(--panel,var(--surface));box-shadow:inset 0 -1px var(--edge)}
+.rx pre,.rx code{display:block;padding:5px 14px;margin:0;font:13px/1.65 Consolas,monospace;overflow:auto}
+.rx pre.wrap,.rx .wrap pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.rx code{background:var(--selected)}
+.rx .plus{background:color-mix(in srgb,var(--good) 14%,var(--surface))}
+.rx .minus{background:color-mix(in srgb,var(--bad) 12%,var(--surface))}
+.rx .split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.rx .split code{grid-column:1/-1}
+.rx footer{border-top:1px solid var(--edge)}
+.rx footer textarea{display:block;resize:none;height:66px}
+.rx-node{position:relative;color:var(--focus);align-self:stretch;display:grid;place-items:center}
+.rx-node:before{content:"";position:absolute;background:currentColor;inset:-10px calc(50% - .5px);width:1px}
+.product :is(.rx-pane,.canvas,.ac-list,.ac-body)>.rx-empty:only-child,.product .dy-plan>.rx-empty{flex:1 0 auto}
+.product :is(.rx-spaces,.ac-list,.ac-body):has(>.rx-empty:only-child){scrollbar-gutter:stable both-edges}
+.product .ws-items:has(>.rx-empty:only-child){flex:1;overflow:auto}
+.product :is(.rx-scroll,.ws-items,.wv-stack,.dy-items)>.rx-empty:only-child{min-height:100%}
+@media(max-width:880px){.product :is(.wv-stack,.dy-items)>.rx-empty:only-child{min-height:auto}}
+.rx-mobile{display:none}
+@media(max-width:880px){
+ .rx-grid,.rx-grid.three{grid-template-columns:100%}
+ .rx-grid .rx-pane,.rx-grid>[data-grip],.product .rx .rx-pc{display:none}
+ .rx-grid .rx-pane.current,.rx-mobile{display:flex}
+ .rx-grid.wide>.current{display:flex}
+ .rx{gap:4px;font-size:13px}
+ .rx>.rx-bar:first-child strong{font-size:16px;margin:0}
+ .rx-bar{gap:4px;padding:3px;font-size:12px}
+ .product .rx-switch{padding:2px;gap:2px;font-size:12px}
+ .rx .rx-bar button[data-r]{padding:4px 5px!important;min-height:31px}
+ .rx-row small{max-width:32%}
+ .rx-stack .rx-group>.rx-bar{min-height:36px}
+ .rx-pad{padding:8px}
+ .rx .rx-pair{gap:4px}
+ .rx .rx-pair small{width:96px}
+ .rx-info{max-height:26%}
+ .rx-info summary{padding:6px}
+ .rx .rx-scroll article>.rx-bar small{max-width:23%}
+ .rx .rx-scroll article>.rx-bar button{max-width:50%}
+}

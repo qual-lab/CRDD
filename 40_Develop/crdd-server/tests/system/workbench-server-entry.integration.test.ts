@@ -965,14 +965,14 @@ for (const mode of ["localhost", "public", "tls"] as const) {
           .status,
         0,
       );
-      const asset = path.join(startup, "04_UI", "assets", "brand");
+      const asset = path.join(startup, "04_UI", "Assets", "Brand");
       await mkdir(asset, { recursive: true });
       await copyFile(
         path.join(
           repositoryRoot,
           "04_UI",
-          "assets",
-          "brand",
+          "Assets",
+          "Brand",
           "crdd-brand-icon-512x512.jpg",
         ),
         path.join(asset, "crdd-brand-icon-512x512.jpg"),

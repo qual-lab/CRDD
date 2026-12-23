@@ -8602,7 +8602,7 @@ test("ローカルHTTPと共有MCPは試行を対象Repositoryと現在認可へ
   );
   const savedTask = fs.readFileSync(taskFile);
   const savedQueue = fs.readFileSync(queueFile);
-  const logo = "04_UI/assets/brand/crdd-brand-icon-512x512.jpg";
+  const logo = "04_UI/Assets/Brand/crdd-brand-icon-512x512.jpg";
   fs.mkdirSync(path.dirname(path.join(selected.target, logo)), {
     recursive: true,
   });
@@ -9957,7 +9957,7 @@ test("共有MCPの実行活動は明示Repositoryと現在のGitホスト権限�
       "completed",
     );
     try {
-      const logo = "04_UI/assets/brand/crdd-brand-icon-512x512.jpg";
+      const logo = "04_UI/Assets/Brand/crdd-brand-icon-512x512.jpg";
       fs.mkdirSync(path.dirname(path.join(b.target, logo)), {
         recursive: true,
       });
@@ -10540,7 +10540,7 @@ test("WorkspaceはWorkbenchとMCPから同じ現在認可・実Gitへ接続す�
       localResult.result?.structuredContent,
       JSON.stringify(localResult),
     );
-    const logo = "04_UI/assets/brand/crdd-brand-icon-512x512.jpg";
+    const logo = "04_UI/Assets/Brand/crdd-brand-icon-512x512.jpg";
     fs.mkdirSync(path.dirname(path.join(target.target, logo)), {
       recursive: true,
     });

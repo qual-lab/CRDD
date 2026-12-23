@@ -1,0 +1,35 @@
+.pin{display:flex;align-items:center;justify-content:space-between;background:var(--floating);border:1px solid var(--accent-line);border-left:3px solid var(--blue);padding:9px 16px;gap:12px;flex-wrap:wrap;position:sticky;top:0;z-index:1;margin:0 0 16px;font-size:13px}
+.pin svg{color:var(--focus)}
+.book{display:grid;grid-template-columns:minmax(225px,23%) minmax(0,1fr);gap:clamp(26px,5vw,85px)}
+.queue{position:sticky;top:12px;align-self:start}
+.queue h2{font-size:25px;margin-top:10px}
+.queue h4{margin:24px 0 8px;color:var(--muted);font-size:13px}
+.queue .row{margin-top:26px;gap:20px}
+.queue small{margin-top:5px}
+.folio{max-width:860px;padding:8px 12px}
+.folio h1{margin:16px 0 25px;font-size:clamp(21px,2.3vw,35px)}
+.narrative{border-left:2px solid var(--focus);padding:2px 18px}
+.narrative .eyeline{display:flex;align-items:center;gap:7px}
+.narrative p{margin-top:5px;color:var(--ink)}
+.proof{display:grid;border-left:1px solid var(--edge);padding-left:26px;margin:26px 0 0 5px;gap:22px}
+.proof section{position:relative;min-width:0}
+.proof section:before{content:"";position:absolute;left:-31px;top:7px;width:7px;height:7px;border:1px solid var(--focus);border-radius:50%;background:var(--canvas)}
+.proof h3{margin:6px 0;font-size:18px}
+.measure{display:grid;grid-template-columns:105px minmax(80px,340px) 46px;gap:6px;align-items:center;font-size:13px;margin:12px 0}
+.measure i{height:8px;background:var(--edge)}
+.measure i:nth-of-type(2){background:var(--warn)}
+.measure i:last-of-type{background:var(--good)}
+.notediff{background:var(--panel);padding:14px;border:1px solid var(--edge)}
+.notediff .codebox{max-height:40vh;margin:10px 0}
+@media(max-width:880px){
+ .pin{position:static;padding:9px;gap:3px}
+ .book{grid-template-columns:100%;gap:12px}
+ .queue{position:static;display:flex;flex-wrap:wrap;gap:8px}
+ .queue .eyeline,.queue h2,.queue h4,.queue p,.queue strong{display:none}
+ .queue .entry{padding:6px;width:auto;flex:auto}
+ .queue small,.queue .row{margin:0}
+ .folio{padding:0}
+ .proof{padding-left:12px}
+ .proof section:before{left:-17px}
+ .notediff{padding:6px}
+}
