@@ -14,7 +14,7 @@ process.env.CRDD_WORKBENCH_CLIENT_DIRECTORY ??= fileURLToPath(
 );
 process.env.CRDD_WORKBENCH_LOGO_FILE ??= fileURLToPath(
   new URL(
-    "../../04_UI/assets/brand/crdd-brand-icon-512x512.jpg",
+    "../../04_UI/Assets/Brand/crdd-brand-icon-512x512.jpg",
     import.meta.url,
   ),
 );

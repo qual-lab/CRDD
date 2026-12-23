@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>共通設計案 · CRDD</title>
+  <link rel="stylesheet" href="../Assets/Viewer/Styles/docs.css">
+  <link rel="stylesheet" href="Tokens/typography.css">
+</head>
+<body data-version="ds.1" data-id="Design System">
+<div class="doc ds-guide">
+  <nav aria-label="共通設計">
+    <strong>Visual Design</strong>
+    <div class="routes">
+      <span aria-current="page">共通設計</span>
+      <a href="Guidelines/usage.html">使い方</a>
+      <a href="Foundations/typography.html">文字設計</a>
+    </div>
+  </nav>
+  <main>
+    <header>
+      <p class="stamp">CRDD　／　共通設計（Design System）　／　ds.1 候補</p>
+      <h1 id="title">結果を確かめ、次の操作を選ぶ</h1>
+      <p>画面と端末で、人が判断するときの読み順と伝え方をそろえる。対象の一部しか確認できていないときも、何が分かり、どこまで操作できるかを先に示す。</p>
+    </header>
+    <section id="principles" data-key="K001">
+      <h2>設計原則</h2>
+      <div class="columns">
+        <div>
+          <ol>
+            <li><b>結論</b>　誰の、どの対象に何が起きたか。</li>
+            <li><b>状態</b>　不足、制限、判断の要否、確認時点。</li>
+            <li><b>主要操作</b>　今できる安全な次の一手。</li>
+            <li><b>根拠</b>　判断に使った版、範囲、確認先。</li>
+            <li><b>詳細</b>　経緯や内部の記録は必要なときに開く。</li>
+          </ol>
+        </div>
+        <div class="example crdd-type warning">
+          <p class="item">例　検査結果は一部未確認です</p>
+          <p>案内文の改訂版 3 のうち、本文は確認済みです。添付資料は接続が切れたため未確認です。</p>
+          <p>接続後に、元の検査結果を照会してください。</p>
+          <details>
+            <summary>確認範囲と根拠を読む</summary>
+            <p>照会番号 017 ／ 4月3日 15:30 取得。本文の参照先を照合しました。添付資料は結果を受信していません。検査のやり直しはまだ不要です。</p>
+          </details>
+        </div>
+      </div>
+      <p>判断を止める失敗・不明・制限・回復の必要性を、通常の成功より弱く見せない。強調色は注意と主要操作に絞り、文字とまとまりでも区別する。</p>
+      <h3>詳細を読む位置と判断の根拠（候補）</h3>
+      <p>識別・状態・主要操作を固定し、本文を連続して読めるようにする。長い場合は見出しへ移動し、現在地を示す。区切り線は大分類の間だけ。警告は理由・影響・操作をまとめ、過去の記録は要約から展開する。更新で閲覧位置を奪わない。</p>
+      <p>状態の件数は母集団・総数・条件内件数とともに示す。同じ状態を一つにまとめ、隙間や最低幅を設けず比率に応じた帯（初期値7px）にする。凡例には状態名・件数・絞り込みを用意し、色や区間の押しやすさに頼らない。0件と取得不能は別の文章で示す。達成率や見通しには転用しない。</p>
+    </section>
+    <section id="inheritance" data-key="K002">
+      <h2>資産と継承条件</h2>
+      <dl>
+        <dt>共通にするもの</dt>
+        <dd>v0.21の共通視覚基準から、読み順・状態の説明・操作支援を部分継承する。端末では人が読む出力に適用し、画面の位置や色を前提としない。</dd>
+        <dt>個別に決めるもの</dt>
+        <dd>画面構成、コマンドの引数、状態の意味と遷移、権限の判定はそれぞれの設計に従う。機械向けの通信形式や文書の章構成はここで決めない。</dd>
+        <dt>今回の提案範囲</dt>
+        <dd>旧画面基準の文字階層と公式素材の使用条件を引き継ぎ、書体の順序と寸法は再評価する。旧画面で選ばれた構成・配色や検証結果は継承しない。現在有効な設計は採用判断まで置き換えない。</dd>
+      </dl>
+    </section>
+    <section id="catalog" data-key="K003">
+      <h2>規格と実例</h2>
+      <div class="columns">
+        <div class="example">
+          <h3><a href="Guidelines/usage.html">状態・操作・ブランドの使い方</a></h3>
+          <p>確認待ちと失敗の書き分け、操作前の照合、制限時の開示、狭い画面での復帰、公式素材の扱い。</p>
+        </div>
+        <div class="example">
+          <h3><a href="Foundations/typography.html">文字設計と実寸見本</a></h3>
+          <p>書体の優先順位、本文・見出し・補助情報の使い分け、数値比較、試作との差。</p>
+          <a href="Tokens/typography.css">文字の設計値（CSS）</a>
+        </div>
+      </div>
+      <h3 id="spacing">余白と標準密度（候補）</h3>
+      <p>頻繁に照合する行は縦に近づけ、列と見出しの境界は残す。文字・行高・配色は変えず、読んで判断するまとまりと操作対象の広さを別々に確かめる。</p>
+      <p><a href="Tokens/spacing.css">余白の設計値（CSS）</a>：基本段階は 2 / 4 / 8 / 12 / 16 / 20 / 24 / 32 px。<code>data-density="standard"</code> を指定した作業面だけに適用する。内側の値は片側。</p>
+      <div class="columns">
+        <div class="example"><h4>横：領域を分ける</h4>
+          <p>外周・パネル間は20、パネル・カード内は16、一覧・アイコンと文字の間は8。幅が限られれば外周と面の内側を12にし、本文幅を優先する。</p></div>
+        <div class="example"><h4>縦：関係を示す</h4>
+          <p>パネル内は20（狭幅12）、節間14、カード内10、複数行8、一覧内4。行の最小高は32、タッチ主体では44。複数行や折り返しは自然に伸ばす。</p></div>
+      </div>
+      <p>この版に登録済みの部品・パターンや採用済みのテーマはない。例示した表示を共通利用の実績に数えない。</p>
+    </section>
+    <section id="validation" data-key="K004">
+      <h2>適用と検証</h2>
+      <p>比較するときは、共通設計の版、文字の設計値、対象の改訂版、テーマ、表示条件、データと権限を一組で示す。この資料の例は ds.1・明るい資料面・架空データ。製品の既定テーマではない。</p>
+      <p>配色や密度を変えても判断の順序や操作の意味は変えない。個別に上書きする場合は、利用側で対象と理由、影響、代替、再確認の条件を示す。書体・テーマ・提供範囲が変われば、影響する場面で再評価する。</p>
+    </section>
+    <section id="checklist" data-key="K005">
+      <h2>確認項目</h2>
+      <ul>
+        <li>照合済み：旧共通基準の読み順と5組の表示原則、旧画面基準の文字段階・ブランド条件を本案の各資料に対応付けた。</li>
+        <li>未確認（OPEN）：製品での実表示、別の作業での再利用、支援技術での操作。UI設計担当が適用先と版を固定して確認する。</li>
+        <li>未決（OPEN）：テーマ、部品、個別の例外と製品での採否。実例と検証結果をそろえてから人が判断する。</li>
+      </ul>
+    </section>
+  </main>
+</div>
+</body>
+</html>

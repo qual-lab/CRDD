@@ -37,7 +37,7 @@ const setupDirectories = new Set([
   ".crdd/works/tasks",
   ".crdd/workspaces",
   ".crdd/workspaces/direct.pending",
-  "04_UI/assets/brand",
+  "04_UI/Assets/Brand",
 ]);
 
 /** 再観測を、前に捕捉した同じ通常ディレクトリに結び付ける。 */

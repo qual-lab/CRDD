@@ -1,0 +1,85 @@
+/* ds.1 候補。製品を想定した見本の指定。閲覧用書体の登録・配布は行わない。 */
+.crdd-type {
+  --size-12: 12px;
+  --size-13: 13px;
+  --size-14: 14px;
+  --size-16: 16px;
+  --size-18: 18px;
+  --size-24: 24px;
+  --size-30: 30px;
+  --type-meta: var(--size-12);
+  --type-nav: var(--size-13);
+  --type-body: var(--size-14);
+  --type-item: var(--size-16);
+  --type-section: var(--size-18);
+  --type-page: var(--size-24);
+  --type-display: var(--size-30);
+  --type-sans: "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic UI", "Hiragino Sans", system-ui, sans-serif;
+  --type-leading: 1.65;
+  --type-leading-title: 1.5;
+  --type-figures: tabular-nums;
+  --type-synthesis: none;
+  font: 400 var(--type-body)/var(--type-leading) var(--type-sans);
+  font-synthesis: var(--type-synthesis);
+}
+.crdd-type .figures { font-variant-numeric: var(--type-figures) }
+.crdd-type .meta { font-size: var(--type-meta) }
+.crdd-type .menu { font-size: var(--type-nav) }
+.crdd-type .body { font-size: var(--type-body) }
+.crdd-type .item { font-size: var(--type-item) }
+.crdd-type .section { font-size: var(--type-section) }
+.crdd-type .page { font-size: var(--type-page) }
+.crdd-type .display { font-size: var(--type-display) }
+.crdd-type :is(.item,.section,.page,.display) { font-weight: 700; line-height: var(--type-leading-title) }
+
+/* 以下は資料の組版。製品のテーマ・配色・部品には適用しない。 */
+.ds-guide {
+  --step-1: 4px;
+  --step-2: 8px;
+  --step-3: 12px;
+  --step-4: 16px;
+  --step-5: 24px;
+  --inset: clamp(var(--step-3), 3vw, var(--step-5));
+  --rule: #788592;
+  --note: #075d56;
+  --caution: #843a10;
+  --sheet: #fff;
+}
+.ds-guide main { max-width: 72rem; margin: auto }
+.ds-guide .routes > * { display: inline-flex; align-items: center; min-height: 44px }
+.ds-guide .routes a { text-decoration: underline }
+.ds-guide main > header { padding-block: var(--step-5); border-bottom: 2px solid var(--ink) }
+.ds-guide main > header h1 { margin-block: var(--step-2); font-size: clamp(22px, 4vw, 32px) }
+.ds-guide .stamp { font-weight: 700; color: var(--note); letter-spacing: .06em }
+.ds-guide main > section { padding-block: var(--step-5); border-bottom: 1px solid var(--hair) }
+.ds-guide main h2 { margin: 0 0 var(--step-3) }
+.ds-guide main p { max-width: 48em }
+.ds-guide main p + p { margin-top: var(--step-2) }
+.ds-guide .columns { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,23rem),1fr)); gap: var(--step-4) }
+.ds-guide .example { background: var(--sheet); padding: var(--inset); border-left: 4px solid var(--note) }
+.ds-guide .warning { border-left-color: var(--caution) }
+.ds-guide .warning > :first-child { color: var(--caution) }
+.ds-guide .example > :first-child { margin-top: 0 }
+.ds-guide .example + .example { margin-top: var(--step-3) }
+.ds-guide .columns > .example { margin: 0 }
+.ds-guide main :is(ul,ol) { padding-inline-start: 1.45em; margin-block: var(--step-2) }
+.ds-guide main li + li { margin-top: var(--step-2) }
+.ds-guide main a { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; text-decoration: underline }
+.ds-guide main summary { padding-block: var(--step-3); min-height: 44px; text-decoration: underline }
+.ds-guide main details { margin-top: var(--step-3); border-top: 1px solid var(--rule) }
+.ds-guide main :is(a,summary):focus-visible { outline-offset: 1px }
+.ds-guide dl { display: grid; grid-template-columns: minmax(10rem,1fr) minmax(0,3fr); margin: 0 }
+.ds-guide dt, .ds-guide dd { padding: var(--step-3) 0; border-top: 1px solid var(--hair); margin: 0 }
+.ds-guide dt { padding-right: var(--step-3); font-weight: 700 }
+.ds-guide dt code { display: block; font: 400 13px/1.65 monospace; color: var(--sub) }
+.ds-guide .specimen { background: var(--sheet); padding: 0 var(--inset) }
+.ds-guide .specimen :nth-child(-n+2) { border-top: 0 }
+.ds-guide .mark { display: flex; align-items: center; gap: var(--step-4) }
+.ds-guide .mark img { flex: none; object-fit: contain }
+.ds-guide main :target { scroll-margin-top: var(--step-4) }
+@media (max-width: 640px) {
+  .ds-guide dl { display: block }
+  .ds-guide dt { padding: var(--step-3) 0 0 }
+  .ds-guide dd { padding: var(--step-1) 0 var(--step-3); border: 0 }
+  .ds-guide .routes { gap: var(--step-3) }
+}

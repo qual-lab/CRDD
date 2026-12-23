@@ -803,22 +803,22 @@ test("Token付きRepository操作で選択PathだけをStage・Commit・通常�
   const remote = remoteArea.path;
   let handle: Awaited<ReturnType<typeof startWorkbench>> | null = null;
   try {
-    await mkdir(path.join(fixture, "04_UI", "assets", "brand"), {
+    await mkdir(path.join(fixture, "04_UI", "Assets", "Brand"), {
       recursive: true,
     });
     await copyFile(
       path.join(
         repositoryRoot,
         "04_UI",
-        "assets",
-        "brand",
+        "Assets",
+        "Brand",
         "crdd-brand-icon-512x512.jpg",
       ),
       path.join(
         fixture,
         "04_UI",
-        "assets",
-        "brand",
+        "Assets",
+        "Brand",
         "crdd-brand-icon-512x512.jpg",
       ),
     );
@@ -1224,22 +1224,22 @@ test("WorkbenchからTopicを登録・表示・編集・削除する", async (t)
   const topic = (revision: number, state = "open") =>
     `# Workbench Topic\n\n成果物種別: Topic\nTopic ID: \`TOPIC-000042\`\nProject ID: \`qual-lab.crdd\`\n状態: \`${state}\`\n改訂: \`${revision}\`\n維持責任者: \`Project Operator\`\n\n## 1. 現在の論点\n\n### 結論\n\nWorkbench CRUDを確認する。\n\n## 3. 関係\n\n| 関係種別 | 対象ID／参照 | このTopicとの関係 |\n|---|---|---|\n| candidate | \`CHG-000010\` | 採用候補 |\n| related | \`TOPIC-999999\` | 欠落Relationの明示 |\n\n## 4. 次の行動\n\n| 行動 | Owner | 期限／再評価契機 | 完了条件 | 状態 |\n|---|---|---|---|---|\n| 確認する | PM | 次回 | 判断する | \`open\` |\n\n## 5. 終了・昇格\n\n| 項目 | 内容 |\n|---|---|\n| 処置 | \`N/A: open／waitingでは未処置\` |\n| 昇格先 | \`N/A: 未昇格\` |\n| 終了理由 | \`N/A: 未終了\` |\n| 残る影響 | \`N/A: 未終了\` |\n`;
   try {
-    await mkdir(path.join(fixture, "04_UI", "assets", "brand"), {
+    await mkdir(path.join(fixture, "04_UI", "Assets", "Brand"), {
       recursive: true,
     });
     await copyFile(
       path.join(
         repositoryRoot,
         "04_UI",
-        "assets",
-        "brand",
+        "Assets",
+        "Brand",
         "crdd-brand-icon-512x512.jpg",
       ),
       path.join(
         fixture,
         "04_UI",
-        "assets",
-        "brand",
+        "Assets",
+        "Brand",
         "crdd-brand-icon-512x512.jpg",
       ),
     );
@@ -1755,22 +1755,22 @@ test("WorkbenchからMeeting Outcomeを処置してCloseする", async () => {
   let handle: Awaited<ReturnType<typeof startWorkbench>> | null = null;
   const meeting = `# Workbench Meeting\n\n成果物種別: Meeting\nMeeting ID: \`MTG-000042\`\nProject ID: \`qual-lab.crdd\`\n状態: \`recorded\`\n開催日時: \`2026-09-27 10:00 JST\`\n改訂: \`1\`\n維持責任者: \`PM\`\n\n## 1. 目的と要約\n\n### 結論\n\nWorkbench Outcome処置を確認する。\n\n## 4. Outcome\n\n| Local ID | 種別 | 内容 | 状態 | Owner | 期限／再評価契機 | 追跡先 |\n|---|---|---|---|---|---|---|\n| \`OUT-001\` | Action | 確認する | \`pending\` | PM | 次回 | \`N/A: 未移管\` |\n\n## 5. Actionと移管\n\n| Outcome | 処置 | 追跡先 | 完了条件 | 結果 |\n|---|---|---|---|---|\n| \`OUT-001\` | | | | |\n\n## 6. Close・訂正\n\n| 項目 | 内容 |\n|---|---|\n| Close判定 | \`OPEN: Outcome処置後に評価する\` |\n| 未処置Outcome | \`OUT-001\` |\n| 訂正元／訂正先 | \`N/A: 訂正ではない\` |\n| 残る影響 | |\n`;
   try {
-    await mkdir(path.join(fixture, "04_UI", "assets", "brand"), {
+    await mkdir(path.join(fixture, "04_UI", "Assets", "Brand"), {
       recursive: true,
     });
     await copyFile(
       path.join(
         repositoryRoot,
         "04_UI",
-        "assets",
-        "brand",
+        "Assets",
+        "Brand",
         "crdd-brand-icon-512x512.jpg",
       ),
       path.join(
         fixture,
         "04_UI",
-        "assets",
-        "brand",
+        "Assets",
+        "Brand",
         "crdd-brand-icon-512x512.jpg",
       ),
     );
@@ -2416,22 +2416,22 @@ test("WorkbenchはRepository別AI設定と技術対応を分離して表示す�
   const fixture = area.path;
   let handle: Awaited<ReturnType<typeof startWorkbench>> | null = null;
   try {
-    await mkdir(path.join(fixture, "04_UI", "assets", "brand"), {
+    await mkdir(path.join(fixture, "04_UI", "Assets", "Brand"), {
       recursive: true,
     });
     await copyFile(
       path.join(
         repositoryRoot,
         "04_UI",
-        "assets",
-        "brand",
+        "Assets",
+        "Brand",
         "crdd-brand-icon-512x512.jpg",
       ),
       path.join(
         fixture,
         "04_UI",
-        "assets",
-        "brand",
+        "Assets",
+        "Brand",
         "crdd-brand-icon-512x512.jpg",
       ),
     );
@@ -2556,22 +2556,22 @@ test("WorkbenchはAI設定を本文だけで保存し、未確認の結果を再
   const fixture = area.path;
   let handle: Awaited<ReturnType<typeof startWorkbench>> | null = null;
   try {
-    await mkdir(path.join(fixture, "04_UI", "assets", "brand"), {
+    await mkdir(path.join(fixture, "04_UI", "Assets", "Brand"), {
       recursive: true,
     });
     await copyFile(
       path.join(
         repositoryRoot,
         "04_UI",
-        "assets",
-        "brand",
+        "Assets",
+        "Brand",
         "crdd-brand-icon-512x512.jpg",
       ),
       path.join(
         fixture,
         "04_UI",
-        "assets",
-        "brand",
+        "Assets",
+        "Brand",
         "crdd-brand-icon-512x512.jpg",
       ),
     );

@@ -1,0 +1,271 @@
+/* Workbench ローカル試行のみ。基礎色の出典と用途は Visual Design の案比較・表現と共通資産を参照。 */
+.product .repo-preview{grid-area:1/1/-1/-1;flex:1;display:flex;flex-direction:column;min-height:0;background:var(--canvas);color:var(--ink)}
+.product .repo-preview header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 18px;gap:8px;border-bottom:1px solid var(--line)}
+.product .repo-start{flex:1;display:grid;min-height:0;overflow:auto;padding:20px;text-align:center}
+.product .repo-start>div{margin:auto;max-width:32em;line-height:1.7}
+.product .repo-start svg{color:var(--focus)}
+.product .repo-start h2{display:block;font-size:18px;color:var(--strong);margin:12px 0 6px}
+.product .repo-start p{font-size:14px;color:var(--muted);margin:0 0 18px}
+.product .repo-start button{padding:8px 16px;border-radius:4px}
+.product .rx-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px;color:var(--muted);font-size:13px;font-weight:400;line-height:1.6;text-align:center;overflow-wrap:anywhere}
+.product .tree .scroll-list>.rx-empty:only-child{min-height:100%}
+.product .panes>.diff>.rx-empty:only-child{flex:1}
+.product {
+  --canvas: #050914;
+  --rail: #080f1e;
+  --panel: #091422;
+  --raised: #0d1a2c;
+  --hover: rgba(70,210,255,.06);
+  --selected: rgba(70,210,255,.10);
+  --line: rgba(70,210,255,.12);
+  --edge: rgba(70,210,255,.18);
+  --strong: rgba(236,248,255,.97);
+  --ink: rgba(196,224,242,.95);
+  --muted: rgba(196,224,242,.78);
+  --blue: rgb(70,210,255);
+  --green: rgb(114,245,188);
+  --amber: rgb(255,198,92);
+  --red: rgb(255,110,120);
+  color-scheme:dark;
+  --focus:color-mix(in srgb,var(--blue) 72%,var(--strong));
+  --ahead:var(--focus);
+  --track:var(--raised);
+  --menu-shadow:0 8px 24px #0002;
+  --good:color-mix(in srgb,var(--green) 72%,var(--strong));
+  --warn:color-mix(in srgb,var(--amber) 80%,var(--strong));
+  --bad:color-mix(in srgb,var(--red) 78%,var(--strong));
+  --fill:color-mix(in srgb,var(--blue) 12%, transparent);
+  --floating:color-mix(in srgb,var(--canvas) 96%,var(--strong));
+  --label:12px;
+  --gap:clamp(18px,2.35vw,42px);
+  /* 操作対象のカード、内容を読む面、常設バーを区別する。 */
+  --radius:8px;
+  --control-radius:5px;
+  --glass:none;
+  --surface:var(--panel);
+  --surface-line:var(--line);
+  --surface-shadow:none;
+  --card:var(--raised);
+  --card-line:rgba(70,210,255,.14);
+  --card-over:var(--line);
+  --card-over-line:rgba(70,210,255,.28);
+  --card-over-shadow:var(--surface-shadow);
+  --card-active-line:color-mix(in srgb,var(--focus) 72%,transparent);
+  --nav-over:var(--hover);
+  --nav-active:var(--selected);
+  --thumb:var(--edge);
+  --thumb-over:var(--accent-line);
+  --scroll-size:8px;
+  --accent-line:color-mix(in srgb,var(--blue) 36%,transparent);
+  --warning-fill:color-mix(in srgb,var(--amber) 10%,transparent);
+  --added:color-mix(in srgb,var(--green) 10%,transparent);
+  --removed:color-mix(in srgb,var(--red) 12%,transparent);
+}
+
+.product[data-theme="cosmos"] {
+  --canvas: #0e1120;
+  --rail: rgba(10, 16, 34, 0.68);
+  --panel: rgba(14, 22, 46, 0.62);
+  --raised: rgba(18, 28, 56, 0.56);
+  --hover: rgba(24, 36, 66, 0.65);
+  --selected: rgba(28, 42, 76, 0.70);
+  --line: rgba(80, 130, 220, 0.08);
+  --edge: rgba(80, 130, 220, 0.14);
+  --strong: #ffffff;
+  --ink: #eef1f8;
+  --muted: #ccd4e4;
+  --blue: #4e83cd;
+  --green: #2f9458;
+  --amber: #b87a20;
+  --red: #c56868;
+  /* 暗い半透明面上で、小さい状態名を読める明度にする。 */
+  --focus:color-mix(in srgb,var(--blue) 60%,var(--strong));
+  --warn:color-mix(in srgb,var(--amber) 62%,var(--strong));
+  --glass:blur(20px);
+  --chrome:rgba(32,35,50,.30);
+  --surface:rgba(32,35,50,.50);
+  --surface-line:rgba(140,150,180,.10);
+  --card:var(--surface);
+  --card-line:var(--surface-line);
+  --card-over:rgba(32,35,50,.80);
+  --card-over-line:rgba(100,160,255,.42);
+  --nav-over:rgba(80,130,220,.08);
+  --nav-active:rgba(90,159,255,.10);
+  --scroll-size:6px;
+  --thumb:rgba(80,130,220,.25);
+  --thumb-over:rgba(90,159,255,.45);
+  background-image:
+    radial-gradient(1.3px circle at 9% 23%,#e9efffb3,transparent),
+    radial-gradient(1px circle at 69% 74%,#cde1ffb0,transparent),
+    radial-gradient(1.5px circle at 31% 56%,#cad1ff80,transparent),
+    radial-gradient(1px circle at 93% 37%,#fff9,transparent),
+    radial-gradient(ellipse 58% 65% at 92% 4%,#3c5ab432,transparent),
+    radial-gradient(ellipse 66% 52% at 5% 95%,#324ba023,transparent);
+  background-size:327px 273px, 241px 379px, 507px 311px, 383px 217px, cover, cover;
+}
+
+.product[data-theme="holographic"] {
+  --canvas: #03050c;
+  --rail: rgba(0, 8, 22, 0.88);
+  --panel: rgba(0, 12, 30, 0.82);
+  --raised: rgba(0, 16, 38, 0.76);
+  --hover: rgba(0, 200, 255, 0.06);
+  --selected: rgba(0, 200, 255, 0.10);
+  --line: rgba(0, 200, 255, 0.15);
+  --edge: rgba(0, 200, 255, 0.28);
+  --strong: #e8f8ff;
+  --ink: #c0e0f0;
+  --muted: #7aaec8;
+  --blue: #00c8f0;
+  --green: #00e896;
+  --amber: #ff8c00;
+  --red: #ff4466;
+  --radius:0px;
+  --control-radius:0px;
+  --glass:blur(16px);
+  --chrome:rgba(0,8,22,.55);
+  --surface:rgba(0,12,28,.48);
+  --surface-line:rgba(0,200,255,.32);
+  --surface-shadow:0 0 12px #00c8ff0f, inset 0 0 20px #00c8ff08;
+  --card:var(--surface);
+  --card-line:var(--surface-line);
+  --card-over:rgba(0,16,36,.72);
+  --card-over-line:rgba(0,220,255,.55);
+  --card-over-shadow:0 0 20px #00c8ff24, inset 0 0 30px #00c8ff0d;
+  --card-active-line:var(--blue);
+  --signal-light:drop-shadow(0 0 4px var(--blue));
+  --corner-content:"";
+  --corner:linear-gradient(#00d4ffe6,#00d4ffe6);
+  --scroll-size:4px;
+  --thumb:rgba(0,200,255,.30);
+  --thumb-over:var(--card-over-line);
+  --grid:rgba(0,200,255,.03);
+  background-image:
+    linear-gradient(var(--grid) 1px,transparent 1px),
+    linear-gradient(90deg,var(--grid) 1px,transparent 1px),
+    radial-gradient(ellipse at center,#00c8ff12,transparent 65%),
+    radial-gradient(ellipse 29% 24% at 95% 5%,#a855f725,transparent),
+    radial-gradient(ellipse 21% 20% at 2% 96%,#00a0dc20,transparent);
+  background-size:40px 40px,40px 40px,cover,cover,cover;
+}
+
+/* 明色案は作業面を共有し、操作バーと選択・強調の彩度で区別する。 */
+.product:is([data-theme="snow"],[data-theme="sky"],[data-theme="lagoon"]) {
+  color-scheme:light;
+  --canvas:#fff;
+  --panel:var(--canvas);
+  --floating:var(--canvas);
+  --rail:var(--chrome);
+  --ink:var(--strong);
+  --radius:4px;
+  --control-radius:3px;
+  --card:var(--panel);
+  --card-line:var(--line);
+  --card-over:var(--hover);
+  --card-over-line:var(--accent-line);
+  --card-active-line:var(--blue);
+  --track:var(--line);
+  --menu-shadow:none;
+  --thumb:color-mix(in srgb,var(--muted) 56%,var(--raised));
+  --thumb-over:var(--muted);
+}
+
+.product[data-theme="snow"] {
+  --chrome:#eef1f5;
+  --raised:#f7f9fb;
+  --line:#d9e0e8;
+  --edge:#bac8d7;
+  --strong:#182536;
+  --muted:#536477;
+  --blue:#2563a6;
+  --focus:#20578f;
+  --hover:#edf3f9;
+  --selected:#e4eef9;
+  --green:#176957;
+  --amber:#874b0e;
+  --red:#a52f44;
+  --warning-fill:#fbf2e6;
+  --ahead:#6173ad;
+}
+
+.product[data-theme="sky"] {
+  --chrome:#e3f2fc;
+  --raised:#f4fafe;
+  --line:#c9dfef;
+  --edge:#9fc6e0;
+  --strong:#102a43;
+  --muted:#47647d;
+  --blue:#0078c8;
+  --focus:#005c9f;
+  --hover:#eaf6ff;
+  --selected:#cde9fc;
+  --green:#006958;
+  --amber:#8b4b00;
+  --red:#ae2544;
+  --warning-fill:#fff1da;
+  --ahead:#5769bd;
+}
+
+/* 操作領域の指定色は固定。作業面とバーでは前景色を独立させる。 */
+.product[data-theme="lagoon"] {
+  --chrome:#005862;
+  --chrome-text:#fff;
+  --chrome-good:#bcffcb;
+  --chrome-warn:#ffe1a5;
+  --chrome-over:#006571;
+  --chrome-active:#003239;
+  --chrome-line:#62969c;
+  --primary:var(--chrome);
+  --raised:#f5fafa;
+  --line:#c8dedc;
+  --edge:#97bfbd;
+  --strong:#003239;
+  --ink:#1b333b;
+  --muted:#465e62;
+  --blue:#006571;
+  --focus:var(--blue);
+  --hover:#edf8f7;
+  --selection-fill:#d4efec;
+  --selected:var(--selection-fill);
+  --green:#237336;
+  --amber:#935000;
+  --red:#ac2541;
+  --good:var(--green);
+  --warn:var(--amber);
+  --bad:var(--red);
+  --warning-fill:#fff4dc;
+  --ahead:#59549c;
+  --added:#e5f6e8;
+  --removed:#ffedf0;
+  --syntax-key:#624494;
+  --syntax-num:#8d430b;
+  --syntax-comment:#50686e;
+}
+.product[data-theme="lagoon"] :is(.rail,.bar){
+  color:var(--chrome-text);
+  --focus:var(--chrome-text);
+  --muted:var(--chrome-text);
+  --edge:var(--chrome-line);
+  --accent-line:var(--chrome-line);
+  --hover:var(--chrome-over);
+  --selected:var(--chrome-active);
+  --nav-active:var(--chrome-active);
+  --nav-over:var(--chrome-over);
+  --good:var(--chrome-good);
+  --warn:var(--chrome-warn);
+  --fill:var(--chrome-active);
+}
+.product[data-theme="lagoon"] .bar select:is(:hover,:open){background:var(--chrome-over)}
+.product[data-theme="lagoon"] .bar option{--focus:var(--blue);--selected:var(--selection-fill);--accent-line:var(--blue)}
+.product[data-theme="lagoon"] .bar .monitor[aria-expanded=true]{background:var(--chrome-active)}
+@media(max-width:880px){
+  .product[data-theme="lagoon"] .run-head{--focus:var(--chrome-text);--hover:var(--chrome-over)}
+  .product[data-theme="lagoon"] .run-head h2{color:var(--chrome-text)}
+}
+.product[data-theme="lagoon"] [data-act^="confirm:"]{background:var(--primary);color:var(--chrome-text)}
+.product[data-theme="lagoon"] [data-act^="confirm:"]:focus-visible{outline-color:var(--chrome-text);outline-offset:-4px}
+.product[data-theme="lagoon"] code::highlight(keyword){color:var(--syntax-key)}
+.product[data-theme="lagoon"] code::highlight(number){color:var(--syntax-num)}
+.product[data-theme="lagoon"] code::highlight(comment){color:var(--syntax-comment)}
+.product[data-theme="lagoon"] .rail{border-right-color:var(--chrome)}
+.product[data-theme="lagoon"] .bar{border-bottom-color:var(--chrome)}

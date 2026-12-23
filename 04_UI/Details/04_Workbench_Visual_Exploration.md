@@ -37,18 +37,7 @@ G2で採用したProject Workspaceについて、同じ情報責務と表示条�
 
 ## 4. Visual SourceとRendered View
 
-| Direction | Visual Source | Rendered View | Render条件 |
-|---|---|---|---|
-| A | [Decision Rail HTML](Visual/workbench-hero/direction-a.html) | [Decision Rail PNG](Visual/workbench-hero/direction-a.png) | 1440 × 960、100% |
-| B | [Context Canvas HTML](Visual/workbench-hero/direction-b.html) | [Context Canvas PNG](Visual/workbench-hero/direction-b.png) | 1440 × 960、100% |
-
-### Direction A — Decision Rail
-
-![Direction A — Decision Rail](Visual/workbench-hero/direction-a.png)
-
-### Direction B — Context Canvas
-
-![Direction B — Context Canvas](Visual/workbench-hero/direction-b.png)
+旧試行のA（Decision Rail）とB（Context Canvas）はともに1440 × 960、100%で比較した。[両案のHTML・画像・共通CSS（削除前の版）](https://github.com/qual-lab/CRDD/tree/2505575ea7706aa98f75638c5fb7b7d4738cc8e8/04_UI/Details/Visual/workbench-hero)と、[現在のWorkbench試行](../02_Visual_Design.html)は別の比較対象である。
 
 ## 5. 実画像による比較
 

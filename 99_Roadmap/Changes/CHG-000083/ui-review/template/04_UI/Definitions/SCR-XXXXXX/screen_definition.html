@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCR-XXXXXX 〈名称〉</title><link rel="stylesheet" href="../../Assets/Viewer/Styles/docs.css">
+<link rel="stylesheet" href="../../Design_System/Tokens/values.css">
+<link rel="stylesheet" href="../../Design_System/Assets/Styles/appearance.css">
+<script defer src="../../Design_System/Themes/options.js"></script>
+<script defer src="../../Assets/Brand/identity.js"></script>
+<script defer src="../../Assets/Viewer/Scripts/docs.js"></script>
+</head>
+<body data-version="〈版〉" data-id="SCR-XXXXXX">
+<div class="doc">
+<nav aria-label="資料内"><strong>Visual Design</strong>
+<div class="routes"><a href="../../02_Visual_Design.html">Board</a>
+<span aria-current="page">Docs</span>
+<a href="../../Design_System/design_system.html">Design System</a></div></nav>
+<div class="top"><div><div class="eyebrow">SCR-XXXXXX</div><h1 id="title">〈画面名〉</h1></div>
+<div id="tools" class="controls"></div></div>
+<div class="spec"><aside>
+<p>版：〈版と採否〉　根拠：〈該当箇所へリンク〉</p>
+<section id="purpose"><h2>目的と適用範囲</h2>
+<p>〈所属UI-ID／構成キー、対象場面、上流のUX・IA・状態・関連性の該当条件〉</p></section>
+<section id="structure"><h2>構成と表示条件</h2>
+<p id="K001">K001 〈領域と役割、入出力・長さ、表示・開示条件、操作と結果〉</p>
+<p>〈領域キーごとに固定部分と縦・横のスクロール範囲を示す。共通定義を参照し、幅・高さが不足したときの切替と復帰先を記す。〉</p>
+<p>〈一覧・ツリーの領域キー、取得範囲と検索条件、理由別の案内・許可する操作、復帰時に保つ選択と位置。0件のときは中央揃えの基準となる内容領域と、そこから除く固定部分を示す。共通設計との差分を明記する。〉</p>
+<p>〈Variant × Stateの必要な組合せと禁止条件、テーマ、Token、最小最大・伸縮・折返し〉</p>
+<p>〈ボタンごとに対象・結果・共通定義・表示可否・無効理由を対応付ける。詳細内の追加も主操作にし、保存や判断と並ぶ場合は見出し・近接・間隔で対象を区別する。破棄は失う範囲と確認条件を示す。〉</p>
+<p>〈共通配置の参照先と、この画面で異なる領域・理由。固有操作を加えたときの表示順と焦点順、端まで使う内容、狭幅・権限制限での代替と復帰先。〉</p></section>
+<section id="flow"><h2>操作と例外</h2>
+<p>〈入力・焦点・フィードバック、更新・競合、失敗・再確認・復帰、狭幅と読み上げ〉</p></section>
+<section id="references"><h2>適用と検証</h2>
+<p>〈CMP／PATの参照・差分、参照先・所属一覧への導線、復帰方法と復元する状態。遷移経路によらず同じ表示状態で操作位置を揃える〉</p>
+<p>〈検証条件と結果、判断記録への参照、未確認範囲。必要時のみ固有の補足〉</p></section>
+<section id="checklist"><h2>Checklist</h2>
+<p>〈項目別に結果・根拠・対象版を記入。未確認はOPEN、非該当は理由を明示〉</p>
+<ul><li>[ ] 参照先・版・適用範囲と説明を照合した</li>
+<li>[ ] 実表示、狭幅・拡大、操作とアクセシビリティを確認した</li>
+<li>[ ] 他画面と同じ条件で本文の開始位置と共通操作の位置・寸法を照合し、切替後も対象・入力・閲覧位置を維持できた</li>
+<li>[ ] 内容増加時にバーが固定部分にかからず、各領域の末尾まで操作できた</li>
+<li>[ ] 0件の案内と操作が内容領域の中央に揃い、狭幅・拡大時も先頭から最後の操作まで到達できた</li>
+<li>[ ] 空と取得不能を区別でき、条件の変更・解除後も目的の項目へ戻れた</li>
+<li>[ ] G5の別場面での実操作結果・例外・復帰を示した</li></ul></section>
+
+</aside><div><div id="views"></div>
+<p class="muted">Pan は移動後に解除。埋め込めない場合は <a href="?mode=preview" target="_blank" rel="noopener">見本を直接開く ↗</a></p></div></div></div>
+<!-- ここから実物。不要な軸は属性ごと外す。操作はこの定義に同梱。 -->
+<main hidden class="product" data-data-choices='{"standard":"標準","long":"長い名称"}' data-state-choices='{"ready":"通常","empty":"対象なし","filtered":"条件不一致","unavailable":"取得不能"}' data-variant-choices='{"standard":"標準","compact":"コンパクト"}'>
+<small>SCR-XXXXXX　/　記入用</small>
+<h1>〈画面名〉<span class="long-name"> · 長い名称の折り返しと操作領域の確保を確認するための例</span></h1>
+<section class="sample-list" aria-label="資料一覧">
+<header>資料一覧 <label>名前で検索 <input type="search" id="query"></label></header>
+<div class="list-body">
+<details><summary>設計メモ</summary><p>〈選択した資料の内容〉</p></details>
+<div class="list-message" hidden>
+<p role="status"></p>
+<button type="button" hidden>検索条件を解除</button>
+</div>
+</div>
+</section>
+<script>
+// 見本内の検索だけを模擬。Viewer の State は試行の開始条件。
+document.addEventListener("DOMContentLoaded", () => {
+  const root = document.querySelector(".product");
+  if (root.hidden) return;
+  const query = root.querySelector("#query");
+  const item = root.querySelector("details");
+  const message = root.querySelector(".list-message");
+  const clear = message.querySelector("button");
+  const initial = root.dataset.state;
+  query.disabled = initial === "empty" || initial === "unavailable";
+  if (initial === "filtered") query.value = "議事録";
+  function updateList() {
+    const miss = !query.disabled && !item.querySelector("summary").textContent.includes(query.value.trim());
+    item.hidden = query.disabled || miss;
+    message.hidden = !item.hidden;
+    clear.hidden = !miss;
+    message.querySelector("p").textContent = initial === "unavailable" ? "資料一覧を取得できませんでした。接続を確認してください。" :
+      initial === "empty" ? "登録された資料はありません。" : miss ? "検索条件に一致する資料はありません。" : "";
+  }
+  query.oninput = updateList;
+  clear.onclick = () => { query.value = ""; updateList(); query.focus(); };
+  updateList();
+});
+</script>
+</main></body></html>

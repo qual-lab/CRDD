@@ -1,0 +1,12 @@
+.product {
+  --surface:#fff; --ink:#162545; --muted:#425771; --line:#b8c6da; --accent:#2646b4;
+  /* 記入例。製品ごとに決め、配色だけを変えるときは維持する。 */
+  --gap:16px; --hit:44px;
+  --page-inline:clamp(18px,5vw,72px); --page-block:var(--page-inline);
+  --pane-gap:var(--gap); --content-inline:var(--gap);
+  --heading-min:var(--hit); --control-gap:var(--gap);
+  --item-block:var(--gap);
+}
+.product[data-theme=night]{--surface:#161c30;--ink:#f8faff;--muted:#c1cae6;--line:#535c82;--accent:#8cdfff}
+.product[data-theme=sand]{--surface:#fff7e5;--ink:#382705;--muted:#735831;--line:#d1b786;--accent:#974213}
+.product[data-theme=slate]{--surface:#233433;--ink:#edf5f4;--muted:#c0d6d6;--line:#6a9088;--accent:#9aebcf}

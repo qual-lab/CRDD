@@ -11,7 +11,7 @@
 - リリースレベル: `MINOR`への収載。ブランド素材だけからversionまたはReleaseを確定しない
 - リリース: `v0.19.0`（2026-09-05）
 
-正本: [商標方針](../../../TRADEMARK.md)、[UI素材](../../../04_UI/assets/brand)
+正本: [商標方針](../../../TRADEMARK.md)、[UI素材](../../../04_UI/Assets/Brand)
 
 ## 1. 契機と人間の判断
 
@@ -21,8 +21,8 @@ Qual-Labの人間の決定権限者は、提示した2枚の画像をCRDDのブ�
 
 ## 2. 変更内容
 
-- [`crdd-brand-icon-512x512.jpg`](../../../04_UI/assets/brand/crdd-brand-icon-512x512.jpg): JPEG、512×512 pixel
-- [`crdd-brand-icon-400x400.jpg`](../../../04_UI/assets/brand/crdd-brand-icon-400x400.jpg): JPEG、400×400 pixel
+- [`crdd-brand-icon-512x512.jpg`](../../../04_UI/Assets/Brand/crdd-brand-icon-512x512.jpg): JPEG、512×512 pixel
+- [`crdd-brand-icon-400x400.jpg`](../../../04_UI/Assets/Brand/crdd-brand-icon-400x400.jpg): JPEG、400×400 pixel
 - [商標方針](../../../TRADEMARK.md): 両ファイルを同じCRDDマークの解像度variantとして識別する
 
 
@@ -41,8 +41,8 @@ Qual-Labの人間の決定権限者は、提示した2枚の画像をCRDDのブ�
 - [`03_IA/01_Information_Architecture.md`](<../../../03_IA/01_Information_Architecture.md>)
 - [`04_Agent_Organization.md`](<../../../04_Agent_Organization.md>)
 - [`04_UI/01_User_Interface.md`](<../../../04_UI/01_User_Interface.md>)
-- [`04_UI/assets/brand/crdd-brand-icon-400x400.jpg`](<../../../04_UI/assets/brand/crdd-brand-icon-400x400.jpg>)
-- [`04_UI/assets/brand/crdd-brand-icon-512x512.jpg`](<../../../04_UI/assets/brand/crdd-brand-icon-512x512.jpg>)
+- [`04_UI/Assets/Brand/crdd-brand-icon-400x400.jpg`](<../../../04_UI/Assets/Brand/crdd-brand-icon-400x400.jpg>)
+- [`04_UI/Assets/Brand/crdd-brand-icon-512x512.jpg`](<../../../04_UI/Assets/Brand/crdd-brand-icon-512x512.jpg>)
 - [`05_Autonomous_Operation.md`](<../../../05_Autonomous_Operation.md>)
 - [`05_SPEC/01_Behavior_Specification.md`](<../../../05_SPEC/01_Behavior_Specification.md>)
 - [`06_Architecture/Details/coordinator/01_Architecture.md`](<../../../06_Architecture/Details/coordinator/01_Architecture.md>)
@@ -117,7 +117,7 @@ Repositoryへの収載は、[商標方針](../../../TRADEMARK.md)§3の許可を
 
 - 受領元とRepository内コピーのSHA-256が各画像で一致することを確認した。
 - JPEG形式と512×512／400×400 pixelの実寸を確認した。
-- `04_UI/assets/brand/`が視覚・UI素材の責務内であり、Runtime、WorkflowまたはRelease配布物の実装領域へ混在しないことを確認した。
+- `04_UI/Assets/Brand/`が視覚・UI素材の責務内であり、Runtime、WorkflowまたはRelease配布物の実装領域へ混在しないことを確認した。
 - 商標方針の相対リンク、同一マークの説明および権限非拡張を確認した。
 - CRDD全体Checkerで画像と本変更トレースを含む782 file、399 Markdown、2,822 linkを確認し、Error 0、Warning 0だった。
 

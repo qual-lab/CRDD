@@ -114,11 +114,11 @@ Breakpointごとに`直前／一致／直後`、各Layout区間に少なくと�
 ## 6. SourceとRendered View
 
 - 再現可能なVisual Source:
-- Rendered View:
+- Rendered View: 〈実表示を確認できる参照先。確認用の一時画像は参照しない〉
 - 対象改訂版:
-- Render条件:
+- Render条件: 〈案・場面、データ・状態、テーマ、表示寸法・倍率、初期化と再表示の手順、再現できない差〉
 
-Screenshotだけを唯一の正本にしない。
+Screenshotだけを唯一の正本にしない。再表示できる場合は条件別の画像を増やさず、実物と再現条件を参照し、実際の観察結果を残す。
 
 実Browser Zoomを自動観測する場合は、`node 00_CRDD/template/tools/crdd-visual-preview.ts verify-zoom --root <起動Directory相対のVisual Root> --documents <HTML相対Path一覧> --zooms 1,2,4 --width 1280 --height 960`を使用できる。一時領域は、省略時は起動Directoryの最寄りのRepository Root直下の`.crdd-tmp/tmp`を使い、`--temporary-directory <Root相対Path>`で明示もできる。絶対Path・Root外は起動前に拒否する。技術結果とHuman Direction Decisionを分け、専用Profile、Browser ProcessおよびPreview Listenerのcleanup結果もEvidenceへ含める。
 

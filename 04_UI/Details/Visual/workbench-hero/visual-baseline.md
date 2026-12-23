@@ -2,13 +2,15 @@
 
 状態: G5 Revalidation PASS
 
-この配下の試作HTML・対応する画像は、切替前の候補を示す設計記録である。試作HTMLの画面表示名は現行の製品名に合わせたが、画像は撮影当時のまま保持する。試作を現行画面の契約、認可の根拠にしない。[現行画面設計](../../02_Workbench_Screen_Architecture.md)を参照する。
+適用先はこの構成を指定する旧画面・既存の実装設計に限る。[新しい操作環境の候補](../../../Definitions/UI-000021/ui_definition.md)には構成や測定結果を自動適用しない。
+
+G5の判定は当時の試作に対するもので、[現在のWorkbench試行](../../../02_Visual_Design.html)の判定ではない。旧試作を現行画面の契約や認可の根拠にしない。[現行画面設計](../../02_Workbench_Screen_Architecture.md)を参照する。
 
 ## 1. 結論
 
 Workbenchは`A — Decision Rail`をVisual Baselineとする。暗色、高密度、判断優先の基調を用い、左Navigation、中央作業面、右Evidence Railで構成する。
 
-Workbench左上のBrand表示は、文字で作った代替Markを用いず、[CRDD公式ブランドアイコン](../../../assets/brand/crdd-brand-icon-512x512.jpg)の原本を縮小表示する。画像byte、色、形状および図柄をWorkbench側で改変しない。
+Workbench左上のBrand表示は、文字で作った代替Markを用いず、[CRDD公式ブランドアイコン](../../../Assets/Brand/crdd-brand-icon-512x512.jpg)の原本を縮小表示する。画像byte、色、形状および図柄をWorkbench側で改変しない。
 
 ## 2. Typography
 
@@ -23,7 +25,7 @@ Workbench左上のBrand表示は、文字で作った代替Markを用いず、[C
 
 | 項目 | Baseline | 例外／禁止 |
 |---|---|---|
-| 左上アイコン | `04_UI/assets/brand/crdd-brand-icon-512x512.jpg` | 別の文字Mark、CSSによる代替描画、色改変を行わない |
+| 左上アイコン | `04_UI/Assets/Brand/crdd-brand-icon-512x512.jpg` | 別の文字Mark、CSSによる代替描画、色改変を行わない |
 | 表示 | 33×33 CSS px、比率1:1、`object-fit: cover` | 非比例拡大縮小、切抜きの変更を行わない |
 | アクセシブル名 | `CRDD` | 装飾画像として無名にしない |
 
@@ -102,10 +104,8 @@ G5でDecision Rail Shell、Screen Context Header、Attention Treatment、Evidenc
 
 ## 7. Evidence
 
-- [Project Workspace](direction-a.png)
-- [Topic Detail](topic-detail.png)
-- [Repository Worktree](repository-worktree.png)
-- [Project Portfolio](project-portfolio.png)
+- [旧試作のHTML・画像・共通CSS（削除前の版）](https://github.com/qual-lab/CRDD/tree/2505575ea7706aa98f75638c5fb7b7d4738cc8e8/04_UI/Details/Visual/workbench-hero)。画像は撮影時の表示名を含み、後のHTMLとは異なる。
+- [ブラウザ拡大検証記録の指紋と一致するHTML・共通CSS](https://github.com/qual-lab/CRDD/tree/a565fb7f71b7464138a759081c87bdd020cb5470/04_UI/Details/Visual/workbench-hero)
 - [Secondary Screen Expansion](../../05_Workbench_Secondary_Expansion.md)
 - [実Browser Zoom検証](../../../../99_Roadmap/Changes/CHG-000081/Evidence/260927-1323_visual-browser-zoom.md)
 

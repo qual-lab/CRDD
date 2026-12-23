@@ -448,6 +448,7 @@ test("Allowlist外Routeを拒否し終了後Listenerを残さない", async () =
     "/package.json",
     "/../package.json",
     "/04_UI/assets/brand/crdd-brand-icon-512x512.jpg",
+    "/04_UI/Assets/Brand/crdd-brand-icon-512x512.jpg",
     "/openapi.json",
     "/docs",
     "/docs/swagger-ui-bundle.js",
