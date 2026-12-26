@@ -1,0 +1,2 @@
+/* Expansion Control の構造。2つの間隔は定義の Semantic Token。各ボタンの外観は Icon Button が持つ。 */
+.system .expansion-control{display:inline-flex;align-items:center;flex:none}

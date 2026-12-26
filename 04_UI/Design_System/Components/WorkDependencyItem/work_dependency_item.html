@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Work Dependency Item｜共通設計</title>
+<link rel="stylesheet" href="../../Assets/catalog.css">
+<link rel="stylesheet" href="../../Generated/themes.css">
+<link rel="stylesheet" href="../../Generated/system.css">
+<script src="../../Generated/navigation.js"></script>
+<link rel="stylesheet" href="../../Assets/reader.css">
+<script defer data-reader="system" data-base="../../" src="../../Assets/reader.js"></script></head><body data-key="Components/WorkDependencyItem" data-version="ds.6" data-part="WorkDependencyItem"><main>
+<h1>Work Dependency Item</h1>
+<p class="lead">依存関係の表示のまとまり（Milestone・Objective）の見出しを、Tree Item の Base の中で組み立てる Custom 部品。進み具合は Progress Bar で示し、値は利用側が渡す（算出できないときは 0% にしない）。</p>
+<div id="gallery"></div>
+<h2>使う場面と使い分け</h2>
+<p id="K001">K001 Work Dependency Item · Milestone＞Objective のまとまり＞Dependency の順に置く。Group の Variant と Accordion は使わない。見出しの選択と開閉を分け、閉じた見出しの中に選択があるときは印を残す。</p>
+<dl><dt>構成部品</dt><dd><a href="../../Components/Identifier/identifier.html">Identifier</a> ／ <a href="../../Components/Text/text.html">Text</a> ／ <a href="../../Components/Badge/badge.html">Badge</a> ／ <a href="../../Components/ProgressBar/progress_bar.html">Progress Bar</a></dd>
+<dt>構成・入出力</dt><dd><a href="WorkDependencyItem.tsx">型と構造</a> · <a href="workDependencyItem.definition.ts">描画属性</a> · Identifier / Name / Meta（状態・件数・判断待ち）</dd>
+<dt>検証範囲</dt><dd>操作見本は架空データ。実環境・実機・読み上げは未確認。</dd></dl>
+<details><summary>型と操作の入口</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">export type WorkProgress={title:string;done:number|null;total:number;value?:ReactNode;unavailable?:ReactNode;tone?:ProgressTone}
+export function WorkDependencyItem({identifier,name,status,count,attention,progress,level})</pre></details>
+<p class="sample-caption">設計案 · Components/WorkDependencyItem ／ ds.6（未承認）</p>
+</main><script src="../../Generated/system.js"></script><script src="../../Generated/gallery.js"></script></body></html>

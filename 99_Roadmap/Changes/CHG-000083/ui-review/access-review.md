@@ -2,7 +2,7 @@
 
 過去の操作経路は当時の記録。trial.23では試作設定を閲覧枠に移した。[現行の操作と検証範囲](review-results.md)。
 
-**人間の操作レビュー待ち。** [Viewer](../../../../04_UI/02_Visual_Design.html#trials) → 単体表示 → D・Summary・標準（D案内では「サマリー」）。[D案を直接開く](../../../../04_UI/Definitions/UI-000021/Trials/D/index.html?mode=preview&scene=summary)こともできる。[試す順序](../../../../04_UI/02_Visual_Design.html#trials)は案比較、個別の変更履歴は単体表示の末尾。現在の作業ツリー（基点 2505575、未コミットの試作を含む）。版は属性で、Viewerの対象・比較軸・登録画面は増やしていない。
+**人間の操作レビュー待ち。** [Viewer](../../../../04_UI/02_Visual_Design.html#trials) → 単体表示 → D・Summary・標準（D案内では「サマリー」）。[D案を直接開く](../../../../04_UI/Definitions/UI-000021/Trials/D/index.html)こともできる（当時の指定は `?mode=preview&scene=summary`）。[試す順序](../../../../04_UI/02_Visual_Design.html#trials)は案比較、個別の変更履歴は単体表示の末尾。現在の作業ツリー（基点 2505575、未コミットの試作を含む）。版は属性で、Viewerの対象・比較軸・登録画面は増やしていない。
 
 ## 第16回　日程・本人担当・詳細内編集（trial.21）
 

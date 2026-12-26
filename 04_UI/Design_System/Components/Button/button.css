@@ -1,0 +1,23 @@
+/* 操作の構造だけを置く。状態・寸法は各部品の定義から出力する。 */
+.system .action,.system .bulk{
+ display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;flex:none;
+ white-space:nowrap
+}
+.system .action{font:inherit;padding-block:0;cursor:pointer}
+.system .action.icon{padding:0;border:0}
+.system .action:disabled{cursor:not-allowed}
+.system .bulk>.action{border:0;color:inherit;height:100%}
+.system .bulk>.arrow{position:relative;padding:0}
+.system .bulk>.arrow:before{content:'';position:absolute;left:0;top:22.5%;height:55%;background:currentColor}
+.system .arrow[aria-expanded=true] svg{transform:rotate(180deg)}
+.system .bulk>.action:first-child{border-radius:var(--control-radius) 0 0 var(--control-radius)}
+.system .bulk>.arrow{border-radius:0 var(--control-radius) var(--control-radius) 0}
+/* 見本で右のメニューを開いたまま並べるとき。左右の外枠を保ち、メニューは外枠の下に出す（場所は見本が空けておく）。 */
+.system .bulk:has(>.options[data-pinned]){position:relative}
+.system .bulk>.options[data-pinned]{position:absolute;top:calc(100% + var(--bulk-offset));right:0;margin-top:0}
+.system .action.menu{border:none;justify-content:start;display:flex;align-items:center;width:100%}
+.system .action.menu[data-next]{border-block-end-style:solid}
+/* Menu Item の並び。本文は省略せず折り返し、補足と末尾の印は右へ寄せる。 */
+.system .action.menu .menu-label{flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:start}
+.system .action.menu :is(small,.menu-next){flex:none;margin-inline-start:auto}
+.system .action.menu small+.menu-next{margin-inline-start:0}

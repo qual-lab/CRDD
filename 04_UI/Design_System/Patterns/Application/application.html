@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Application｜共通設計</title>
+<link rel="stylesheet" href="../../Assets/catalog.css">
+<link rel="stylesheet" href="../../Generated/themes.css">
+<link rel="stylesheet" href="../../Generated/system.css">
+<script src="../../Generated/navigation.js"></script>
+<link rel="stylesheet" href="../../Assets/reader.css">
+<script defer data-reader="system" data-base="../../" src="../../Assets/reader.js"></script></head><body data-key="Patterns/Application" data-version="ds.6" data-part="Application"><main>
+<h1>Application</h1>
+<p class="lead">画面の外枠の方式。Base はどの製品にも共通する骨組み（上・横の帯と主領域の配置、画面全体を送らないこと、狭い幅の切替）を持ち、Workbench は Base の配置を使い、利用側が渡した中身から Title Bar・Function Bar・ロゴ・狭い幅の機能メニューを組み立てる。</p>
+<div id="gallery"></div>
+<h2>使う場面と使い分け</h2>
+<p id="K001">K001 Application · 配置と狭い幅の切替だけを持つ。画面名・権限・業務データ・遷移の判定、各バーの外観、見出し・条件・ペインの組立は持たず、利用側が渡す。</p>
+<h3 id="base">Application / Base</h3>
+<p>横の帯は左端の全高、上の帯は残りの幅、主領域（Main Content）は残りの全体に広げる。画面全体は送らず、領域ごとに送る。</p>
+<p>狭い幅では横の帯を外し、上の帯を全幅にする。どの幅を狭いとするかは利用側が決めて渡す。</p>
+<h3 id="workbench">Application / Workbench</h3>
+<p>利用側は Title Bar の中身（titleBarContent：leading・trailing）と機能の一覧（functionBarContent：items・secondary・profile・select）を渡す。Application が上の帯に Title Bar、横の帯に Function Bar と現在のブランドのロゴを組み立てる。配置と主領域の余白は Base と同じものを使う。</p>
+<p>狭い幅では Function Bar とロゴを外し、同じ一覧（機能・管理・本人の入口、現在地、可否、選択の処理）を Title Bar のメニューから選ぶ。ロゴは Title Bar へ移さない。</p>
+<p>Base と Workbench の入力は型で分ける。Base に titleBarContent・functionBarContent、Workbench に titleBar・functionBar を渡すと型の検査で拒む。製品名・権限・行き先・見本データ・幅の閾値は持たず、狭い幅の判定（narrow）は利用側が渡す。</p>
+<dl><dt>構成部品</dt><dd><a href="../../Components/TitleBar/title_bar.html">Title Bar</a> ／ <a href="../../Components/FunctionBar/function_bar.html">Function Bar</a> ／ <a href="../../Components/IconButton/icon_button.html">Icon Button</a>（Workbench の本人の入口）</dd>
+<dt>構成・入出力</dt><dd><a href="Application.tsx">型と構造</a> · <a href="application.definition.ts">描画属性</a> · Main</dd>
+<dt>検証範囲</dt><dd>操作見本は架空データ。実環境・実機・読み上げは未確認。</dd></dl>
+<details><summary>型と操作の入口</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">export function Application(props:ApplicationBaseProps|ApplicationWorkbenchProps)
+type Common={narrow?:boolean;label?:string;children:ReactNode}
+type ApplicationBaseProps=Common&amp;{variant?:'Base';titleBar:ReactNode;functionBar?:ReactNode}
+type ApplicationWorkbenchProps=Common&amp;{variant:'Workbench';titleBarContent:{label?;leading?;trailing?};functionBarContent:{label?;items:FunctionItem[];secondary?:FunctionItem[];profile?:{id;label;content};select:(id:string)=&gt;void}}</pre></details>
+<p class="sample-caption">設計案 · Patterns/Application ／ ds.6（未承認）</p>
+</main><script src="../../Generated/system.js"></script><script src="../../Generated/gallery.js"></script></body></html>

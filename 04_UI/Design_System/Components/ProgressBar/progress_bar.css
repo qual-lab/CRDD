@@ -1,0 +1,5 @@
+/* Progress Bar の構造。太さ・角・色は定義の Semantic Token。棒は置き場所の幅いっぱいに伸びる。利用側が公開入力 trackWidth で長さを渡したときは、棒をその長さ以上にする（中身の幅で決まる置き場所ではその長さになる）。--progress-value を渡したときは、値をその幅の枠に置く。 */
+.system .progress-bar{display:flex;align-items:center;min-width:0}
+.system .progress-bar-track{position:relative;flex:1 1 auto;min-width:var(--progress-track,var(--progress-track-min));overflow:hidden}
+.system .progress-bar-fill{position:absolute;inset-block:0;inset-inline-start:0}
+.system .progress-bar-value{font-variant-numeric:tabular-nums;white-space:nowrap;min-inline-size:var(--progress-value,auto)}

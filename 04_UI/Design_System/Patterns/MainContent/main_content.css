@@ -1,0 +1,12 @@
+/* Main Content の Base。狭い幅の切替の操作と、領域の並び（.division）の狭い幅の見せ方。どの幅を狭いとするかは利用側が決める。 */
+.system .main-content-switch{flex:none;margin-block-end:var(--main-content-switch-gap)}
+.system .division[data-narrow]{grid-template-columns:minmax(0,1fr)!important}
+.system .division[data-narrow]>[role=separator]{display:none}
+.system .division[data-narrow=stack]{height:auto;grid-auto-rows:auto;row-gap:var(--main-content-gap)}
+/* Main Content の骨組み。見出し・画面全体の条件はスクロールせず、本文だけが残りの高さを使う。 */
+.system .main-content{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+.system .main-content-header,.system .main-content-filter{flex:none}
+.system .main-content-filter{margin-block-end:var(--main-content-filter-gap)}
+.system .main-content-body{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+.system .main-content-body>.division{flex:1;height:auto}
+.system .main-content-body>.division>div>div{height:100%}

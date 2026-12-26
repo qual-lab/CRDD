@@ -1,0 +1,54 @@
+{
+  "text": {
+    "control-label":{"$type":"dimension","$value":"{text.meta}"},
+    "bar-meta":{"$type":"dimension","$value":"{text.micro}"},
+    "page-title":{"$type":"dimension","$value":{"value":16,"unit":"px"}},
+    "overview-title":{"$type":"dimension","$value":{"value":18,"unit":"px"}},
+    "admin-title":{"$type":"dimension","$value":{"value":16,"unit":"px"}},
+    "overlay-title":{"$type":"dimension","$value":{"value":16,"unit":"px"}},
+    "detail-title":{"$type":"dimension","$value":{"value":17,"unit":"px"}},
+    "scale-large":{"$type":"dimension","$value":{"value":17,"unit":"px"}},
+    "scale-xlarge":{"$type":"dimension","$value":{"value":18,"unit":"px"}},
+    "scale-xxlarge":{"$type":"dimension","$value":{"value":20,"unit":"px"}},
+    "work-title":{"$type":"dimension","$value":{"value":17,"unit":"px"}},
+    "metric":{"$type":"dimension","$value":{"value":19,"unit":"px"}},
+    "prose":{"$type":"dimension","$value":{"value":13,"unit":"px"}}
+  },
+  "space": {
+    "frame-x": {
+      "$type": "dimension",
+      "$value": {
+        "value": 12,
+        "unit": "px"
+      }
+    },
+    "frame-y": {
+      "$type": "dimension",
+      "$value": {
+        "value": 12,
+        "unit": "px"
+      }
+    },
+    "panel-x": {
+      "$type": "dimension",
+      "$value": {
+        "value": 12,
+        "unit": "px"
+      }
+    },
+    "panel-y": {
+      "$type": "dimension",
+      "$value": {
+        "value": 12,
+        "unit": "px"
+      }
+    },
+    "card-x": {
+      "$type": "dimension",
+      "$value": {
+        "value": 12,
+        "unit": "px"
+      }
+    }
+  }
+}

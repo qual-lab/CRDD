@@ -1,0 +1,9 @@
+/* Board Column の構造。見出しは上に残し、中身だけを縦にスクロールする。寸法・色は定義の Semantic Token。 */
+.system .board-column{display:flex;flex-direction:column;min-width:0;min-height:0;max-height:100%;border-style:solid}
+.system .board-column-header{display:flex;align-items:center;margin:0;font:inherit;text-align:start;border:0;border-bottom-style:solid;background:none;color:inherit}
+.system button.board-column-header{cursor:pointer;width:100%}
+.system .board-column-heading{margin:0;font:inherit}
+.system .board-column-title{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.system .board-column-count{font-variant-numeric:tabular-nums}
+.system .board-column-stack{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.system .board-column-stack[hidden]{display:none}

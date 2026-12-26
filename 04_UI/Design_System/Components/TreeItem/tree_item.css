@@ -1,0 +1,27 @@
+/* Tree Item の構造。寸法・色は定義の Semantic Token（--tree-indent・--tree-toggle・--tree-marker・--tree-mark を含む）。 */
+.system .tree-item{display:flex;align-items:center;min-width:0;cursor:pointer;background-color:var(--tree-bg,transparent)}
+.system :is(.tree-item,.tree-item-line):is([data-picked=true],[data-contains=true]){box-shadow:inset var(--tree-marker,0px) 0 var(--tree-mark,transparent)}
+.system .tree-item[aria-disabled=true]{cursor:default}
+.system .tree-item-lead{display:flex;align-items:center;min-width:0;flex:1 1 auto;padding-inline-start:calc(var(--tree-depth,0) * var(--tree-indent))}
+.system .tree-item-toggle{flex:none;display:inline-flex;align-items:center;justify-content:center;inline-size:var(--tree-toggle);align-self:stretch;padding:0;margin:0;border:0;background:none;color:inherit}
+.system .tree-item-toggle[data-expandable=true]{cursor:pointer}
+.system .tree-item-content{display:block;flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere}
+/* Grid：列は Tree Grid の --tree-columns に従う。 */
+.system .tree-item[data-variant=Grid]{display:grid;grid-template-columns:var(--tree-columns,minmax(0,1fr));align-items:center}
+.system .tree-item-cell{display:flex;align-items:center;min-width:0}
+.system .tree-item-cell[data-align=end]{justify-content:flex-end}
+.system .tree-item-cell[data-align=center]{justify-content:center}
+/* Timeline：名称の領域を左に固定し、時間の領域と同じ高さ・同じ順序で並べる。 */
+.system .tree-item[data-variant=Timeline]{display:grid;grid-template-columns:var(--timeline-name) minmax(0,1fr);align-items:stretch;padding:0}
+/* 行の面は透明にし、選択・Hover の面は名称と時間の領域に描く（時間の目盛りの線を隠さない）。行の区切りは下の線。 */
+.system .tree-item[data-variant=Timeline]{position:relative;z-index:1;background:transparent;border-bottom-style:solid}
+.system .tree-item[data-variant=Timeline] .tree-item-schedule{background-color:var(--tree-bg,transparent)}
+.system .tree-item-name{position:sticky;inset-inline-start:0;z-index:1;display:flex;align-items:center;min-width:0;padding-inline:var(--tree-name-x);background:linear-gradient(var(--tree-bg,transparent),var(--tree-bg,transparent)),var(--tree-name-base,transparent);box-shadow:inherit;border-inline-end:var(--tree-divider-width,0px) solid var(--tree-divider,transparent)}
+.system .tree-item-schedule{position:relative;min-width:0}
+/* Base：選択の面・状態は行の部分に描き、開いたときの内容は行の下に置く。焦点の輪は行の部分に描く。 */
+.system .tree-item[data-variant=Base]{display:block;background:none;outline:none}
+.system .tree-item-line{display:flex;align-items:center;min-width:0;background-color:var(--tree-bg,transparent)}
+.system .tree-item[data-variant=Base]:is(:focus-visible,[data-state=focus])>.tree-item-line{outline-style:solid;outline-offset:var(--tree-focus-inset)}
+.system .tree-item-below{cursor:auto}
+/* Base：内容が複数行に折り返しても、開閉の印は1行目の高さに置く。 */
+.system .tree-item[data-variant=Base] .tree-item-toggle{align-self:flex-start}

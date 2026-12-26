@@ -1,0 +1,76 @@
+/* 本文の入れ物。配置は共通枠の主領域（Main Content）に任せ、自身は箱を作らない。 */
+.desk{display:contents}
+
+
+.desk .slot{width:var(--Semantic-Base-Interactive-Control-Height)}
+.desk .status{padding:0 0 12px;min-height:52px}
+.desk .three-frame,.desk .division:not(.three){flex:1 1 0;height:auto}
+.desk .group{width:100%;gap:6px}
+/* 作業ツリーの上下の二区分。行の割当ては desk.tsx が開閉と比率から決める。分割の境界を隠しても行の位置を保つ。 */
+.desk .buckets{display:grid;flex:1 1 auto;min-width:0;min-height:0;grid-template-columns:minmax(0,1fr);container-type:inline-size}
+.desk .buckets>:nth-child(1){grid-row:1}
+.desk .buckets>:nth-child(2){grid-row:2}
+.desk .buckets>:nth-child(3){grid-row:3}
+.desk .buckets>.accordion-item{min-height:0}
+.desk .bucket-hidden{display:block;padding:4px 16px}
+
+
+
+
+
+
+
+.desk .three-frame,.desk .division:not(.three){min-height:0}
+@media(max-width:600px){.desk .group strong{flex-basis:auto}.desk .group .grow{display:none}}
+@container(max-width:465px){.desk .group strong{flex-basis:40%}.desk .group .grow{flex-basis:100%;height:0}.desk .group{row-gap:3px}}
+@media(max-width:1000px){.desk .three-frame,.desk .division:not(.three){min-height:0}}
+@media(max-width:520px){.desk .zone-header nav{order:1;width:100%}.desk .zone-header{padding-block:8px}.desk .status small{display:block}.desk .status{justify-content:space-between}}
+.system .proof{padding:4px 16px;}
+.system .proof+.crdd-workbench{height:calc(100dvh - 44px)}
+
+
+
+
+
+
+.desk .container[data-variant=Panel]>.container-footer{max-height:55%;overflow:auto}
+
+
+.desk .zone-header h1{white-space:nowrap}
+.desk .zone-header .tabs{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}
+/* 上部の帯に置く対象の切替（図柄・Select・種別の Badge）の並び。Select の内部には触れない。 */
+.desk .zone-header{flex-shrink:0}
+.desk .tools.status{flex:none}
+.desk .zone-main .container[data-variant=Panel]{min-height:0}
+.desk .zone-main .container[data-variant=Panel] code{overflow-wrap:anywhere}
+@media(max-width:880px){
+ .desk .main-content-body{overflow:auto}
+ .desk .zone-header .tabs{order:1;width:100%}
+ .desk .main-content-body>.division,.desk .three-frame{min-height:280px}
+ .desk .zone-main .status{font-size:var(--Semantic-Base-Typography-XXSmall-FontSize)}
+}
+@media(max-width:880px){
+ .system .desk .zone-header .tabs{flex-wrap:wrap;overflow:visible}
+ .system .desk .zone-header .tabs button{flex:1 0 29%}
+ .desk .status{padding-block:var(--tight-gap)}
+ .desk .status .tools{gap:var(--tight-gap)}
+ .desk .group .bulk{margin-right:auto}
+}
+.desk .mobile-switch{flex-basis:100%}
+@media(max-width:880px){
+ .system .desk .zone-header{min-height:0;padding-block:0;row-gap:0}
+ .system .desk .zone-header .tabs{gap:0}
+ .system .desk .zone-header .tabs button{flex:0 0 33.33%}
+ .system .desk .zone-header .tabs{justify-content:center}
+}
+.desk .commit-info{width:100%;max-height:20dvh;overflow:auto;overflow-wrap:anywhere}
+.desk .commit-info .accordion-body{display:grid;gap:6px}
+/* 差分の見出し（Panel の余白の内側）に置くため、Accordion Item の見出しの左右の余白を重ねず本文と揃える。 */
+.desk .commit-info p{margin-block:6px}
+.desk .three .container[data-variant=Panel]:has(.commit-info)>.container-header{max-height:65%;overflow:auto}
+.desk .three .container[data-variant=Panel]:has(.container-content[aria-label="コミットの内容"]) .filters{flex:1;min-width:12em}
+@container(min-width:320px){
+ .desk .three .group strong,.desk .three .group .grow{flex-basis:auto}
+}
+/* 文字の欄（パターン・サブモジュールの詳細）。段落と見出しの余白を重ねる（D と同じ）ため、Container の本文の中を通常のブロックの並びにする。 */
+.desk .pane-text{display:block;min-width:0}

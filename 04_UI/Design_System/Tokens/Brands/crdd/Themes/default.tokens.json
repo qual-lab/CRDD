@@ -1,0 +1,219 @@
+{
+  "color": {
+    "$type": "color",
+    "canvas": {
+      "$value": "{Primitive.Color.Navy.Midnight.Solid}"
+    },
+    "panel": {
+      "$value": "{Primitive.Color.Navy.Dark.Solid}"
+    },
+    "raised": {
+      "$value": "{Primitive.Color.Navy.Marine.Solid}"
+    },
+    "hover": {
+      "$value": "{Primitive.Color.Cyan.Bright.L1}"
+    },
+    "selected": {
+      "$value": "{Primitive.Color.Cyan.Bright.L2}"
+    },
+    "line": {
+      "$value": "{Primitive.Color.Cyan.Bright.L3}"
+    },
+    "edge": {
+      "$value": "{Primitive.Color.Cyan.Bright.L4}"
+    },
+    "strong": {
+      "$value": "{Primitive.Color.White.Frost.L5}"
+    },
+    "ink": {
+      "$value": "{Primitive.Color.Blue.Powder.L5}"
+    },
+    "muted": {
+      "$value": "{Primitive.Color.Blue.Powder.L4}"
+    },
+    "focus": {
+      "$value": "{Primitive.Color.Cyan.Sky.Solid}"
+    },
+    "good": {
+      "$value": "{Primitive.Color.Green.Mint.Solid}"
+    },
+    "warn": {
+      "$value": "{Primitive.Color.Yellow.Honey.Solid}"
+    },
+    "bad": {
+      "$value": "{Primitive.Color.Red.Peach.Solid}"
+    },
+    "chrome": {
+      "$value": "{Primitive.Color.Navy.Deep.Solid}"
+    },
+    "chrome-text": {
+      "$value": "{Primitive.Color.Blue.Powder.L5}"
+    },
+    "primary": {
+      "$value": "{Primitive.Color.Cyan.Sky.Solid}"
+    },
+    "added": {
+      "$value": "{Primitive.Color.Green.Spring.L2}"
+    },
+    "removed": {
+      "$value": "{Primitive.Color.Red.Coral.L2}"
+    },
+    "surface": {
+      "$value": "{Primitive.Color.Navy.Dark.Solid}"
+    },
+    "surface-line": {
+      "$value": "{Primitive.Color.Cyan.Bright.L3}"
+    },
+    "nav-active": {
+      "$value": "{Primitive.Color.Cyan.Bright.L2}"
+    },
+    "nav-over": {
+      "$value": "{Primitive.Color.Cyan.Bright.L1}"
+    },
+    "chrome-good": {
+      "$value": "{Primitive.Color.Green.Mint.Solid}"
+    },
+    "chrome-warn": {
+      "$value": "{Primitive.Color.Yellow.Honey.Solid}"
+    },
+    "chrome-edge": {
+      "$value": "{Primitive.Color.Cyan.Bright.L4}"
+    },
+    "thumb": {
+      "$value": "{Primitive.Color.Cyan.Bright.L4}"
+    },
+    "topbar": {
+      "$value": "{Primitive.Color.Navy.Dark.Solid}"
+    },
+    "track": {
+      "$value": "{Primitive.Color.Navy.Marine.Solid}"
+    },
+    "card": {
+      "$value": "{Primitive.Color.Navy.Marine.Solid}"
+    },
+    "accent-base": {
+      "$value": "{Primitive.Color.Cyan.Bright.Solid}"
+    },
+    "warning-base": {
+      "$value": "{Primitive.Color.Yellow.Amber.Solid}"
+    },
+    "ahead": {
+      "$value": "{Primitive.Color.Cyan.Sky.Solid}"
+    },
+    "card-line": {
+      "$value": "{Primitive.Color.Cyan.Bright.L3}"
+    },
+    "card-over": {
+      "$value": "{Primitive.Color.Cyan.Bright.L3}"
+    },
+    "card-over-line": {
+      "$value": "{Primitive.Color.Cyan.Bright.L5}"
+    },
+    "chrome-seam": {
+      "$value": "{Primitive.Color.Cyan.Bright.L3}"
+    }
+  },
+  "radius": {
+    "panel": {
+      "$type": "dimension",
+      "$value": {
+        "value": 8,
+        "unit": "px"
+      }
+    },
+    "control": {
+      "$type": "dimension",
+      "$value": {
+        "value": 6,
+        "unit": "px"
+      }
+    },
+    "floating": {
+      "$type": "dimension",
+      "$value": {
+        "value": 6,
+        "unit": "px"
+      }
+    },
+    "logo": {
+      "$type": "dimension",
+      "$value": {
+        "value": 6,
+        "unit": "px"
+      }
+    },
+    "thumb": {
+      "$type": "dimension",
+      "$value": {
+        "value": 6,
+        "unit": "px"
+      }
+    }
+  },
+  "size": {
+    "scroll-bar": {
+      "$type": "dimension",
+      "$value": {
+        "value": 8,
+        "unit": "px"
+      },
+      "$description": "スクロールバーの太さ（縦の幅・横の高さ）。発光の強いテーマほど細くする"
+    }
+  },
+  "blur": {
+    "backdrop": {
+      "$type": "dimension",
+      "$value": {
+        "value": 0,
+        "unit": "px"
+      },
+      "$description": "半透明の面の背景ぼかし。0 はぼかしなし（不透明な面のテーマ）"
+    }
+  },
+  "shadow": {
+    "surface": {
+      "$type": "shadow",
+      "$value": [],
+      "$description": "影なし（このテーマは影で奥行きを示さない）"
+    },
+    "card-hover": {
+      "$type": "shadow",
+      "$value": [],
+      "$description": "影なし（このテーマは影で奥行きを示さない）"
+    },
+    "floating": {
+      "$type": "shadow",
+      "$value": [
+        {
+          "color": {
+            "colorSpace": "srgb",
+            "components": [
+              0,
+              0,
+              0
+            ],
+            "alpha": 0.13333333333333333
+          },
+          "offsetX": {
+            "value": 0,
+            "unit": "px"
+          },
+          "offsetY": {
+            "value": 8,
+            "unit": "px"
+          },
+          "blur": {
+            "value": 24,
+            "unit": "px"
+          },
+          "spread": {
+            "value": 0,
+            "unit": "px"
+          },
+          "inset": false
+        }
+      ],
+      "$description": "浮遊面（メニュー・ポップオーバー）の下方向の影"
+    }
+  }
+}

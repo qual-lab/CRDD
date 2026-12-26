@@ -4,9 +4,185 @@
 状態: `Open`
 担当責任者: Qual-Lab
 対象版: `v0.22.0`
-最終更新日: 2026-12-23
+最終更新日: 2026-12-25
 
 ## 現在状態
+
+**2026-12-25　UI工程・Layout の再編と既存の部品の移行**　D案 trial.27 を基準に、Stack・Card・Panel・Scroll Area を Container へ統合し、Scroll Bar と Work Dependency Item を発行して、既存の利用側を移した（[記録](#layout-の再編と既存の部品の移行2026-12-25)）。人の正式承認前。
+
+**2026-12-25　UI工程・Tree・Board・Timeline・Dependency・Charts の再設計**　D案 trial.27 を基準に、階層・ボード・日程・依存・図表の部品を作業ツリーで再設計し、組み合わせた画面で D と比べた（[記録](#treeboardtimelinedependencycharts-の再設計2026-12-25)）。人の正式承認前。
+
+**2026-12-25　UI工程・Collections の再設計**　D案 trial.27 を基準に、Navigation の残課題、Collections の再設計、Feedback・Patterns の再分類を作業ツリーで行った（[記録](#collections-の再設計と-feedbackpatterns-の再分類2026-12-25)）。人の正式承認前。
+
+**2026-12-23　UI工程・選定後の配置更新**　D案 trial.27 は維持。共通設計と画面の生成を分離し、旧分類単位の参照を論理部品と利用目的単位へ移行。[配置・新旧対応・素材と実証の範囲](ui-review/review-results.md#split)を現時点の参照先とする。先行の部品4件の記録は移行元。定義発行は内容の最終承認・規則切替ではない。
+
+### 選定後の定義発行（2026-12-23）
+
+人が代表画面・部品・組み合わせの発行を明示許可。アストラが現物・旧定義と履歴を照合し、画面は既存最大 SCR-000020 の次、共通設計は既存実体なしから、[SCR-000021](../../../04_UI/Definitions/SCR-000021/screen_definition.html)、[CMP-000001〜000004・PAT-000001〜000005](../../../04_UI/Design_System/design_system.html#catalog) を各第1版として発行した。説明用の例示番号は既発行とせず、画面内は K001〜K005。PRT は追加しない。
+
+発行と内容の承認は別。選定済みの全体方針を具体化するが G1〜G3・G5 の未判定は残す。[照合と検証の入口](ui-review/README.md)から共通設計のレビューへ。全画面展開・本体移植・正式規則への切替は保留。
+
+### 定義版の整理と共通規則との照合（2026-12-25）
+
+人の確定判断⑤により、定義版の変更は原則として1リリースにつき変更した定義ごとに1回とする。
+最初の正式承認前の新しい定義は第1版候補、承認済みの定義の変更は承認版を保って一つの改版候補にまとめ、反復・レビューの回ごとに版を上げない。
+今回は正式承認の前のため、版番号を戻さず、一括でも上げない。
+旧来の「判断⑦を待つ」（版の扱い。typography-token-review.md の⑦で、8件の確定判断の⑦とは別）は、この判断で解消した。
+
+| 区分 | 現状 | 処置 |
+|---|---|---|
+| 承認済みの版 | CMP・PAT・SCR に人の内容承認の記録はない（発行の許可は2026-12-23、内容の承認とは別） | 全定義を最初の正式承認前の候補（第1版候補の扱い）とし、表示中の版番号は次の行のとおり据え置く |
+| 現在の候補の版 | CMP 1〜4、PAT 1〜4、SCR-000021 第6版。共通設計の資産版（ds.2〜ds.6）の回ごとに加算されてきた | 番号は据え置き、最初の正式承認の時点で第1版にする。そのとき定義の承認前の履歴は1行にまとめ、詳細は変更記録と Git の履歴に残し、承認前の候補の版と第1版の対応をこの変更記録に表で残す（人の判断、2026-12-25） |
+| 現行定義どうしの参照 | 版付き参照97件、SCR-000021 の usage.json 23件、生成物の70部品（2026-12-25 の Navigation の再編の後）は参照先の現行版と一致 | 是正なし |
+| 廃止定義の参照 | 廃止・移行済みの8定義に、参照先より1版古い参照が16件（ds.4 の廃止時点の版） | 廃止時点の記録として据え置き、第1版にするときも書き換えない（人の判断、2026-12-25）。検査は廃止定義を対象外にしている |
+| Navigation の再編での廃止 | CMP-000042 Navigation Item を Icon Button（CMP-000006）の Navigation に統合し、廃止・移行済みとした（上の8定義とは別の廃止） | 後継 CMP-000006。廃止時点の版（第1版）と統合前の履歴を残し、旧見本の URL は後継へ転送する |
+| 切替の時点 | 正式承認の前で、承認版に固定した参照はない | 承認後の改版で、承認版への固定と候補版への追従を分ける |
+
+試行の番号（trial.27）、設計候補の ID、資産版（ds.N）、定義版、製品のリリース番号（v0.22.0）は別の体系である。
+最初の正式承認で第1版にする扱いは、[規則案](ui-review/25_UI.md)と、ひな型（[部品](ui-review/template/04_UI/Definitions/CMP-XXXXXX/component_definition.md)・[組合せ](ui-review/template/04_UI/Definitions/PAT-XXXXXX/pattern_definition.md)の変更履歴、[画面](ui-review/template/04_UI/Definitions/SCR-XXXXXX/screen_definition.html)の版の欄）にも記した。
+レビュー資料の見出しで資産版と画面の版が同じ数で並ぶ箇所があり、同じ番号の体系と読み違えないよう注意する。
+
+共通規則との照合で見つけた食い違いと、最小の改定案（正式の規則は切り替えていない）：
+
+| 条項 | 食い違い | 最小の改定案 |
+|---|---|---|
+| [規則案](ui-review/25_UI.md)のひな型「構成の循環・重複・版違いは禁止」と、Definitions の照合（参照版＝参照先の現行版の完全一致） | 承認版に固定した参照と、同じ候補内の参照を区別できない。廃止定義の扱いが書かれていない | ひな型に「同じ改版候補の版か、切替前の承認版に固定するかを区別する」を加えた（規則案側で反映済み）。承認版と候補版を並べて持つ照合の拡張は、承認後の改版で必要になった時に判断する |
+| `25_UI.md`（正式）の定義の追跡 | 版を上げる時機の規則がない | 規則案に定義版の規則（1リリース1回、第1版候補、改版候補、レビューごとに上げない）を加えた |
+| `03_Documentation.md` §5.1 の状態の書き分け | UI の「発行済み・内容未承認」「廃止・移行済み」と、§5.1 の「候補・採用・保留・棄却」の語が違う | 発行済み・内容未承認＝候補、承認後＝採用（改版中も承認版は採用）、廃止・移行済み＝棄却と後継、の対応を規則案に記す |
+| `03_Documentation.md` §8.5、`02_Terminology.md` §2.7（安定 ID に手動の改訂番号を結合しない） | 直接の矛盾ではない（CMP・PAT・SCR は共通の安定 ID の種類に含まれない）が、「第N版」は ID と手動の版の組になる | 規則案に「定義版は承認の単位の番号で、内容の固定は Git の改訂版と変更トレースで行い、履歴の正本にしない」を加えた |
+
+### Main Content の再編とレスポンシブ設計（2026-12-26）
+
+人の指示により、主領域の方式を基本（Main Content / Base、PAT-000015）と派生（Single Pane View・Split View・Three Pane View）に再編し、狭い幅の見せ方と閲覧画面の表示幅を整えた。
+D案 trial.27 は観察だけに使い、切替の幅の値は引き継いでいない。
+定義版の番号は据え置き、試行の原本、`Tokens/spacing.css`、Primitive の142件、生成物は手で編集していない。
+正式の規則・配布用ひな型・製品への実装は変えていない。
+
+| 対象 | 処置 |
+|---|---|
+| 主領域の方式 | PAT-000015 を新たに発行し、PAT-000009・010 はその派生、PAT-000011 は PAT-000010 の派生として、派生元・受け継ぐもの・変えたものを定義に記した。番号の付け直しはしていない |
+| 狭い幅の方法 | Tabs・DrillDown・Stack を基本の決まりとして持ち、Split View は3つ、Three Pane View は DrillDown の二段重ねを選べるようにした。方法ごとの方式は作らない |
+| 表示幅 | 閲覧画面の表示幅を既定値8つと Custom（幅・高さを数値で指定）にした。旧 URL の幅の指定は読み替える |
+| レスポンシブ設計 | Guidelines に1ページを追加し、既定値の表と閲覧画面の一致を試験で確かめる |
+| 共通枠と画面 | 共通枠を UI-000021 の部品にし、SCR-000021 は主領域だけを定義する形に組み直した。画面ごとの方式と狭い幅の方法を UI-000021 に引き渡した |
+| 作業中の判断 | 図柄 20px、Navigation の 44×44 と現在地の印の位置、Work Dependency Item の列などを反映した |
+| 規則案・ひな型 | 規則案に主領域の方式と派生、狭い幅の方法、表示幅の既定値と切替の幅、製品の共通枠と画面、機械と目視の確かめ方を加えた。PAT・UI・SCR のひな型に派生と引渡しの欄を加えた |
+
+D との差、重なりの確認、検証の結果と人の判断を待つものは[確認結果](ui-review/review-results.md#main-content-responsive)に記録する。
+
+### App Structure・Viewer・Custom の再編（2026-12-26）
+
+人の指示により、Card と Dependency Node、App Structure、Select とボタン、Viewer と Zoom Control、データの図の系列の色、Custom の7部品を、D案 trial.27 を基準に再編した。
+Layout のレビューで人が判断した14件を反映した。
+定義版の番号は据え置き、対象資産版も ds.6 のままにした。
+D案 trial.27 の原本、`Tokens/spacing.css`、Primitive の142件、生成物は手で編集していない。
+正式の規則・配布用ひな型（`template/04_UI/`）・振る舞い仕様の正式値は変えていない。
+
+| 対象 | 処置 |
+|---|---|
+| Card・Dependency Node | 選べる Card は一つの押せる面にし、選べるのは本文だけにした（型と描画で保証）。Dependency Node の構成部品に Container と Text を加えた |
+| App Structure | Top Bar を Title Bar（CMP-000067）、Side Bar を Function Bar（CMP-000068）へ改名し、旧見本を転送した。Page Header（069）・Filter Bar（070）・Tool Bar（071）を整え、App Shell（PAT-000006）は配置だけを持つようにした。Expansion Control（CMP-000085）と Indicator（CMP-000086）を発行し、Notice（CMP-000018）を廃止した。分類に Data Display を加えた |
+| Select・ボタン | Select の OnBand・Inline を Plain に統合し、旧見本を転送した。共通の無効の見た目の判定に `data-disabled="true"` を加えた |
+| Viewer | Code・Diff・Markdown・Image Viewer（072〜075）は本体だけを持ち、操作帯は利用側が外に置く。Zoom Control（CMP-000087）を発行し、位置・倍率の移動の処理を Image Viewer と Dependency で共有した。構文の色は系列の色と同じ手順で作り、Lagoon だけの役割を撤去した。Markdown の解析は置き換えられる内部の処理にした |
+| 系列の色 | テーマのキー色と置く面から、系列の位置で決まった手順で作る。6テーマの固定の期待値で60色のうち57色が一致、3色は1チャンネルの1段の差 |
+| Custom | Execution Monitor（076）を作り直し、Work Tree Item（081）に Primary・Grid・Timeline の Variant を持たせ、Work Dependency Item（084）の見出しに Progress Bar の進み具合を加えた。表示の ID を TSK-・MLS-・OBJ-・ATM- にそろえた |
+| 利用側 | SCR-000021 の差分の表示、組立検証の依存関係の表示（見出しの進み具合、Expansion Control、図の外の1組の Zoom Control）を移した |
+| 規則案・ひな型 | 規則案に、選べるカード、入力欄の幅、表示の部品と操作帯、構成部品と部位名、版と履歴、Scroll Bar の適用範囲、行の下の本文の構造、図の位置の復元を加えた。部品・パターンのひな型に複合部品の記述観点と領域の行を加えた |
+| 14件の判断 | 番号ごとの維持・是正・引継ぎは[確認結果](ui-review/review-results.md#app-structure-viewers)に記録する |
+
+正式の `template/04_UI/` には、今回の作業の前からステージ済みの変更（部品定義のひな型に「Layout／Region」「Relations」の行を足す）が1件ある。
+今回は巻き戻さず、同じ観点を CHG 配下の改定候補のひな型へ収録した。
+正式側への切替は承認時に行う。
+
+旧新対応、D との比較、検証の結果は[確認結果](ui-review/review-results.md#app-structure-viewers)に記録する。
+正式規則の切替・本体実装・リリースは今回の判断に含めない。
+
+### Layout の再編と既存の部品の移行（2026-12-25）
+
+人の指示により、Layout の部品を再編し、既存の部品と利用側を移した。
+定義版の番号は据え置き、対象資産版も ds.6 のままにした。
+D案 trial.27 の原本、`Tokens/spacing.css`、Primitive の142件、生成物は手で編集していない。
+
+| 対象 | 処置 |
+|---|---|
+| Container | Stack（CMP-000061）を Container へ一般化し、Card（CMP-000062）・Panel（CMP-000004）・Scroll Area（CMP-000065）を統合した。Variant は Primary・Card・Panel、領域は見出し・本文・下部 |
+| Scroll Bar | CMP-000083 を発行した。標準のスクロールだけを使い、見た目を Token で持つ |
+| Divider・Splitter | Horizontal・Vertical にした。Splitter はキー・ドラッグの取消を持ち、比率は利用側が持つ |
+| Accordion・Accordion Item | Collections へ移した。図柄を右端へ、開閉の範囲と見出しの操作を分け、一括の操作は利用側へ移した |
+| Tree Item・Work Dependency Item | Tree Item に Base を加え、Work Dependency Item（CMP-000084、Custom）を発行した。公開は67部品・7方式 |
+| 利用側 | Work Card、Diff Viewer、SCR-000021、Split View・Three Pane View、組立検証の依存関係表示を移した |
+| 間隔 | Base に間隔の段階 L1〜L9 を加えた。意味の Token は1,186件から1,255件 |
+| 規則案・ひな型 | 規則案に配置の部品の原則を加え、部品のひな型の契約に領域と関連の行を加え、規則案のひな型に配置の部品の記入例を加えた |
+| 監査の是正 | 3つの監査の指摘を一つの方針にまとめ、各監査に整合を確かめてから直した（Scroll Bar の CSS の読込み、Splitter の押せる範囲、Hug、読み上げ名、選べる Card の型、記録の伝播ほか）。是正後の再レビューで見つかった Accordion Item の本文の領域の名前と強制配色の詳細度も直した。内訳は確認結果の「監査の是正」 |
+| 残る判断（人の判断） | 14件は人が判断した（Layout のレビュー）。反映は [App Structure・Viewer・Custom の再編](#app-structureviewercustom-の再編2026-12-26) と[確認結果](ui-review/review-results.md#app-structure-viewers) |
+
+旧新対応、移行の記録、D との比較、検証の結果は[確認結果](ui-review/review-results.md#layout-redesign)に記録する。
+正式規則の切替・本体実装・リリースは今回の判断に含めない。
+
+### Tree・Board・Timeline・Dependency・Charts の再設計（2026-12-25）
+
+人の指示により、Tree・Board・Timeline・Dependency・Charts を D案 trial.27 を基準に再設計した。
+定義版の番号は据え置き、対象資産版も ds.6 のままにした。
+D案 trial.27 の原本、Primitive の142件、Base の57役割、生成物は手で編集していない。
+
+| 対象 | 処置 |
+|---|---|
+| Tree・Tree Grid | Tree が可視行・開閉・選択・焦点・キーボード操作を持ち、Tree Grid は列の定義と上に残る見出しだけを加える。行は Tree Item の Grid。Tree Grid は独立した部品として維持する（人の判断） |
+| Timeline | 行を Tree Item の Timeline にし、階層と同じ可視行を使う。日・週・全期間、今日、前後、名称の幅、すべて展開を持つ。土日の塗りと、月・今日・名称の幅を左上の隅に置く |
+| Board | 項目の内容を Work Card（CMP-000082）へ移し、Board に前後の列の操作と利用側の操作の置き場所を加えた |
+| Dependency | Dependency Graph を Dependency（Charts、CMP-000055 を継承）、Graph Node を Dependency Node（CMP-000056 を継承）に改名し、Graph Edge（CMP-000057）を廃止して Edge の部位にした |
+| Charts | Distribution Bar を Bar Chart（CMP-000023 を継承）にし、Legend Item（CMP-000080）を発行した。系列の色はテーマのキー色一つから決まった手順で作る |
+| 製品固有の部品 | Work Tree Item（CMP-000081）と Work Card（CMP-000082）を Custom に発行した。公開は68部品・7方式（その後の Layout の再編で67部品） |
+| 閲覧画面 | Variations の見出しを結合せず、各行に Variant を示す。状況の名前は構造を表す名前にした（「未割当」を「最上位の葉」へ。人の判断）。重複した状況（一部展開とすべて展開、空の枝）は一つにまとめるか削除した |
+| 規則案・ひな型 | 規則案に Variations の見出しを結合しないこと、階層・日程の行、依存の図、データの図の色と凡例の規則を加え、ひな型の Variations の記入例を合わせた |
+| 次回に送ったもの（人の判断） | Tree Item への Base Variant の追加と、Base を使う Work Dependency Item の新設・Dependency の目標ごとの構成は、次の Layout の見直しで扱う（[Layout の再編](#layout-の再編と既存の部品の移行2026-12-25)で解消） |
+| Tree Grid の行の高さ（人の判断で今回の対象） | 取り消した調整を再評価し、Work Tree Item の中に識別子の行の高さと名称との間を持たせた。行は D 61.5px に対し 61.1px、見出しは39pxで一致 |
+| 監査の是正 | 3つの監査の指摘を一つの方針にまとめて直した（読み上げ、キー操作、今日の移動、祖先の展開、図の描画、記録の伝播）。内訳は確認結果の「監査の是正」 |
+
+ID・値・部位の対応、D との比較、系列の色、検証の結果は[確認結果](ui-review/review-results.md#work-views-redesign)に記録する。
+正式規則の切替・本体実装・リリースは今回の判断に含めない。
+
+### Collections の再設計と Feedback・Patterns の再分類（2026-12-25）
+
+人の指示により、Navigation の残課題、Collections の再設計、Feedback の分類の撤去、Patterns の再分類を D案 trial.27 を基準に行った。
+定義版は据え置き、最初の正式承認で第1版にする。
+D案 trial.27 の原本、Primitive の142件、生成物は手で編集していない。
+
+| 対象 | 処置 |
+|---|---|
+| Navigation の残課題 | Tabs は高さ36px・左右の余白10px・図柄との間隔6px・下線2pxとし、Icon Button と中心を揃えた。Menu Item に別画面へ進むコマンドの Variant（Next）を加えた。Breadcrumb は1行で、途中の階層を「…」のメニューにまとめ、切れた名前は Tooltip で示す |
+| Feedback の撤去 | Tooltip を PAT-000014 として Overlay へ移し、CMP-000033 を廃止・移行済みにした。Notice は App Structure、State View は Collections、Progress Bar は Charts へ移した |
+| Patterns の再分類 | Screen Layout（App Shell、Single Pane View、Split View、Three Pane View）と Overlay（Dialog、Popover、Tooltip）に分けた。Popover の CSS の所有を Popover に一本化した。Content Layout・Form Layout・Toast は後続の作業とし、公開の一覧に出さない |
+| List・List Item | List は集合・順序・グループ・選択を持ち、Variant は Primary と Section。List Row を List Item に改名し、CMP-000014 を継承した。List Item の Variant は Primary・Compact・Detailed・Base |
+| 製品固有の部品 | CMP-000077 Changed File Item、CMP-000078 Commit History Item、CMP-000079 Attention Item を発行した。公開は66部品・7方式（その後の Tree・Board・Timeline・Dependency・Charts の再設計で68部品） |
+| 画面での組立 | 変更ファイル・コミット履歴の一覧と除外パターンの一覧は、SCR-000021 で List と List Item を組み合わせて作る。Attention Item は Design System の見本だけで使い、画面での利用はない |
+| Table・State View | Table は静的な表として List と分け、Markdown の表も Table で描く。State View は7つの状態と、文言を必須とする形にした |
+| Select（人の判断） | Primary・Compact も Popover と Menu の独自のメニューで開く形にした。開いた一覧の表示と操作は Split Button・OnBand・Inline と同じになり、Variations に開閉状態 ON の行を加えた |
+| 規則案・ひな型 | 規則案に部品とパターンの分類、所有と閲覧での確認の12項目を加え、部品定義・パターン定義のひな型に対応する記入欄を加えた |
+
+ID の対応、追加した Token と理由、D との差は[確認結果](ui-review/review-results.md#collections-redesign)に記録する。
+正式規則の切替・本体実装・リリースは今回の判断に含めない。
+
+### Navigation の照合・再編と角丸の分割（2026-12-25）
+
+人の判断により、D案 trial.27 を基準に Navigation の5部品を照合し、分類と Token を組み替えた。
+定義版は据え置き、最初の正式承認で第1版にする。
+廃止定義の旧参照16件は廃止時点の記録として据え置き、角丸は用途ごとの Token に分けた。
+
+| 対象 | 処置 |
+|---|---|
+| 分類 | Navigation の分類を撤去した。Menu・Menu Item と Select・Checkbox・Checkbox Group・Radio Button・Radio Group・Segmented Control の6部品を Buttons へ、Tabs を Layout へ、Breadcrumb を App Structure へ移した。Selection の分類は作らない |
+| Tabs（CMP-000011） | Switch を Primary に改め、図柄を付けられるようにした。Anchor は D の寸法・文字・下線に合わせ、手動のスクロールに追従する |
+| Breadcrumb（CMP-000045） | URL への遷移は Link、表示中の階層の切替は操作とし、現在地は操作できない文字、区切りは読み上げない |
+| Menu・Menu Item（CMP-000043・044） | Menu は並び・間隔・キー、開閉・外枠・Esc は Popover が持つ。最初の焦点と無効の項目の飛ばしを実操作で確かめた |
+| Navigation Item（CMP-000042） | Icon Button の Navigation に統合して廃止・移行済みとした。公開する部品は65から64 |
+| 角丸 | 操作・浮く面・ロゴの印・スクロールバーのつまみを別の Token に分け、値は変えていない |
+| D との差の採否（人の判断） | Tabs の Primary の余白を 8/10px の候補にして D と比べる。Tabs の Hover の文字色、Menu Item の現在値の文字色と別画面へ進むコマンドの下の区切り線は D に合わせた。Menu の行の高さ34px、サイドバーとロゴの角丸6px は維持。焦点の色と位置は共通の焦点の規則を優先する。現在地の印の幅は List の選択の印と分けた（`size.rail-marker`、値は 3px のまま） |
+
+上の表の Tabs の余白と Breadcrumb の扱いは、2026-12-25 の [Collections の再設計](#collections-の再設計と-feedbackpatterns-の再分類2026-12-25)で置き換えた。
+
+旧新の Token の対応、D との差と許容した差は[確認結果](ui-review/review-results.md#navigation-transfer)に記録する。
+正式規則の切替・本体実装・リリースは今回の判断に含めない。
 
 ### Workbenchのデザイン選定（2026-12-23）
 
@@ -1074,6 +1250,13 @@ EXP-000022〜EXP-000034は、2026-12-17の利用者の回答で確認した。
   - REQ-000041のUXの分析と品質の対応は仮のものである
   - 品質の分析（`07_Quality/Analysis/REQ/quality_analysis.md`）では、REQ-000040の行に分けた条件（外から取った情報の扱い）が残ってREQ-000041の行と重なり、REQ-000045とREQ-000046は、統合前の要求ごとの行が同じ番号で複数残っている（旧43の再試験の範囲は、統合でREQ-000046の手段になった）。UXと品質の見直しで外す
 - UIと振る舞い仕様の対応の確認記録（`05_SPEC/06_UI_SPEC_Correspondence.md`）は、旧要求の一続きの廃止で対象の集合が変わり、固定した指紋と合わない。記録はそのまま残し、確かめ直す（担当：この変更の作業者。契機：UI・振る舞い仕様の見直し。それまでCheckerのエラーを残す）
+  - UI 工程の App Structure・Viewer・Custom の再編（2026-12-26）で `04_UI/Definitions/UI-000021/ui_definition.md` の共通枠の記述（Side Bar を Function Bar へ、Select の対象切替を Plain へ）を変えたため、UI／SPEC Definition 集合の指紋も変わる。
+    正式値は今回更新しない。
+    対象：UI-000021 と、それを含む UI／SPEC Definition 集合の指紋。
+    差の理由：部品の改名と Variant の統合に合わせた表記の追従で、画面の目的・利用者の操作の意味は変えていない。
+    再開条件：UI の人のレビューで今回の再編の採否が決まった後。
+    担当：下流の GAP 分析・是正の担当者。
+    再照合の方法：Checker の `ui-spec-correspondence-revision-invalid` で指紋を再計算し、UI-000021 の記述と対応する振る舞い仕様の組を確かめ直す。
 - UX-000036の下流（IA・UI・振る舞い仕様の分析と品質の対応）はまだない（担当：この変更の作業者。契機：各工程の見直し。それまでCheckerの網羅のエラーを残す）
 - ARCH-000002は上流の仕様・画面を持たないため、Architecture定義にUIとSPECの入力を求めるCheckerの決まりに合わない。原則の置き場所と決まりの扱いを決める（担当：この変更の作業者。契機：Architectureの見直し）
 - REQ-000044の中心（一つのタスクの中で役割を分け、手で切り替えずに実装・レビュー・是正を進める）に直接当たるUX定義がない。新しく作るかを決める（担当：この変更の作業者。契機：UXの見直し）
@@ -2394,6 +2577,14 @@ UX-000057の内容の採用と、対象版のIAへの正式な移行は別の判
 - 2026-12-15: 利用者が文書の見直しを別の変更として扱い、工程ごとに文書の形式から見直すと判断した。
 - 2026-12-15: 利用者が[Discoveryの見直し](#合意した方針2026-12-15)の方針に合意した。標準とツールの区別は台帳で扱わない。
 - 2026-12-17: 利用者がDiscoveryの区切りに関わる事項を判断した（[人の判断](#人の判断2026-12-17)）。
+- 2026-12-25: 利用者が Visual Design の8件（Split Button の左右、排他選択の焦点、選択項目の行の高さ、グループ部品の横軸、定義版、操作の角丸 6px、Select の OnBand・Inline、実際の無効）を確定した（[反映と確認](ui-review/review-results.md#8件の確定判断の反映)、[定義版の整理](#定義版の整理と共通規則との照合2026-12-25)）。
+- 2026-12-25: 利用者が残る3件（定義版は据え置いて最初の正式承認で第1版、廃止定義の旧参照16件の据え置き、角丸の Token の分割）を確定し、Navigation の照合・再編を指示した（[再編の記録](#navigation-の照合再編と角丸の分割2026-12-25)）。
+- 2026-12-25: 利用者が、最初の正式承認で第1版にするときの扱い（承認前の履歴を1行にまとめ、候補の版と第1版の対応を変更記録に残し、廃止定義の旧参照は書き換えない）と、Navigation の再編で残った D との差の採否を確定した（[再編の記録](#navigation-の照合再編と角丸の分割2026-12-25)）。
+- 2026-12-25: 利用者が Navigation の残課題、Collections の再設計、Feedback・Patterns の再分類を指示し、Select の Primary・Compact を Menu を使う独自のメニューにすることを確定した（[再設計の記録](#collections-の再設計と-feedbackpatterns-の再分類2026-12-25)）。
+- 2026-12-25: 利用者が D との差の2件（コミット履歴の行は共通の BodyLarge を維持して個別の行の高さを補正しない、除外パターンは MonoSmall の 12px・500 を維持）を現行維持とし、trial.27 からの意図的な正規化差分として記録するよう判断した（[D との差](ui-review/review-results.md#collections-redesign)）。正式承認・正式規則への切替・ステージ・コミット・プッシュは保留。
+- 2026-12-25: 利用者が Tree・Board・Timeline・Dependency・Charts の再設計を指示した。途中で、Tree Grid を独立した部品として維持すること、空の枝の見本の削除と「未割当」を「最上位の葉」へ改名すること、Tree Item への Base Variant の追加と Base を使う Work Dependency Item・Dependency の目標ごとの構成を次の Layout の見直しへ送ること、Tree Grid の行・見出しの高さは今回 D との差を是正することを判断した（[再設計の記録](#treeboardtimelinedependencycharts-の再設計2026-12-25)）。正式承認・正式規則への切替・ステージ・コミット・プッシュは保留。
+- 2026-12-25: 利用者が Layout の再編と既存の部品の移行を指示した（Stack・Card・Panel・Scroll Area を Container へ統合、Scroll Bar・Work Dependency Item の新設、Divider・Splitter の向き、Accordion の Collections への移動ほか）。
+  [記録](#layout-の再編と既存の部品の移行2026-12-25)。
 
 ### 自己点検と独立レビューの確認範囲
 
@@ -2512,6 +2703,20 @@ Phase／Gateを利用する場合だけ行を追加する。利用しない場�
 
 ## 後続対応 / ロードマップ
 
+- UI工程の Tree・Board・Timeline・Dependency・Charts の再設計で残した作業（[一覧](ui-review/review-results.md#work-views-redesign)の「残る差と後続」）：詳細の状態の内訳の組立（契機：画面の組立）、計算に使う寸法の予備の値と Token の一致の検査（契機：次の Design System の見直し）、Timeline・Board・Dependency の寸法の Token の読み直し（契機：条件で変える値を足す時点）。
+  担当：この変更の作業者。
+  Tree Item の Base Variant と、Work Dependency Item・Dependency の目標ごとの構成は、[Layout の再編](#layout-の再編と既存の部品の移行2026-12-25)で解消した。
+  名称の幅の表記、Dependency の向きの切替と選択への移動、ID の継承の読み方、汎用部品の見本の部品とデータは人の判断（2026-12-25）を反映した。
+  Container が Stack の ID を継承する読み方、Work Tree Item の値の付け方、最初の描画で祖先を開くかは、人が判断し、[App Structure・Viewer・Custom の再編](#app-structureviewercustom-の再編2026-12-26)で反映した。
+- UI工程の Layout の再編で残した作業（[一覧](ui-review/review-results.md#layout-redesign)の「残る差と後続」）：読み上げ・実機のタッチ、Scroll Bar の Hover・Pressed の実表示、依存の図の位置の復元の確認（契機：画面の組立と本体実装の確認）、汎用の見本のデータに残る製品の ID と、見本ページの型の記述の差の整理（契機：次の Design System の見直し）、見出しに長いメニューを置く場合の重なりの確認（契機：その時点）。
+  担当：この変更の作業者。
+  Layout のレビューで人の判断を待っていた14件は人が判断し、[App Structure・Viewer・Custom の再編](#app-structureviewercustom-の再編2026-12-26)で反映した（UI/SPEC の照合値は下の未決事項の後続へ引き継ぐ）。
+- UI工程の App Structure・Viewer・Custom の再編で残した作業（[一覧](ui-review/review-results.md#app-structure-viewers)の「残る差と後続」）：実機のタッチ・読み上げ・Safari と Firefox の表示、強制配色の実表示（契機：画面の組立と本体実装の確認）。
+  担当：この変更の作業者。
+  人の判断を待つもの：系列の色の3色の差、Markdown の解析を外部のものへ置き換えるか、Markdown の見出し H1 の 20px への正規化、Mermaid の描画範囲、Avatar の Filled、通知の受け先（Toast・Banner）、Title Bar のメニューの項目、Filter Bar の置き場所、Execution Monitor の幅・0件の文言・開いた起点の見た目・Progress Bar の見出し。
+  担当：人の決定権限者。
+  契機：この再編の人のレビュー。
+- UI工程の Collections の再設計で残した作業（[一覧](ui-review/review-results.md#collections-redesign)の「後続の作業」）：Content Layout・Form Layout・Toast、Notice の廃止、Banner、再読込のボタン、Tooltip・Popover の表示の制御、Progress Bar の詳細、Tree・Tree Grid・Board・Timeline・Dependency の0件の区分ごとの扱いの確認（0件の表示自体は再設計で加えた）、Execution Monitor・Filter Bar の構成部品の宣言漏れ。担当：この変更の作業者。契機：UI工程の次の Design System の見直し、または該当部品を画面で使う時点。
 - §4.4の構造上の制約をUX・IA・振る舞い仕様が受け継ぐ義務と置き場所（未決事項の「技術の原則・制約の行き先」と同じ問題）。UX・IA・振る舞い仕様の見直し（Discoveryの段階4・5の後）で決め、リリース前に解消する（担当：この変更の作業者）。解消できなければ、§4.4のArchitectureの行に適用保留の注記を付けてリリースする。その見直しまでに§4.4の制約を書いた要求からUXを作る場合は、その作業のレビューで制約が落ちていないかを個別に確認する（残存リスク：その見直しまでは下流で保持される保証がない）。
 - 規則の系統がUX以降のどの成果物として上流を受けるかの正本、下流から上流を指すつながりの置き場所、明らかな編集上の変更を対象外にする条件（`12_Change.md`に合わせ、能力の意味を変える変更だけ）を、規則の系統のUX・IAを見直すときに決める（担当：この変更の作業者、契機：UXの見直し）。
 - 変更履歴（CHANGELOG）の未リリースの節と、安定コンテキストIDの規則の変更の変更分類（規範か破壊的か。`19_Maintenance.md`）と、採用しているプロジェクトへの移行の評価（既存の探索記録の「採用した要求」と要求定義の「今の正本」の扱い、再編の例外）は、リリース前の仕上げで書く（担当：この変更の作業者、契機：リリース前の仕上げ）。

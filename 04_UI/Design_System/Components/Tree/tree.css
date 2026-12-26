@@ -1,0 +1,4 @@
+/* Tree の構造。行の見た目は Tree Item が持つ。 */
+.system .tree{display:block;min-width:0}
+/* Base で本文を持つとき、tree の所有関係だけを示す要素。大きさを持たず、読み上げの木構造（行の所有）だけに使う。 */
+.system .tree-owner{display:block;block-size:0;overflow:hidden}

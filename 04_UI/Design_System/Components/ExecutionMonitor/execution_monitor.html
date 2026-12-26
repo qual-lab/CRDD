@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Execution Monitor｜共通設計</title>
+<link rel="stylesheet" href="../../Assets/catalog.css">
+<link rel="stylesheet" href="../../Generated/themes.css">
+<link rel="stylesheet" href="../../Generated/system.css">
+<script src="../../Generated/navigation.js"></script>
+<link rel="stylesheet" href="../../Assets/reader.css">
+<script defer data-reader="system" data-base="../../" src="../../Assets/reader.js"></script></head><body data-key="Components/ExecutionMonitor" data-version="ds.6" data-part="ExecutionMonitor"><main>
+<h1>Execution Monitor</h1>
+<p class="lead">実行中・判断待ちの件数を Title Bar に示す入口と、作業領域ごとの実行の一覧。PC は Popover、狭い幅は全面の Dialog で開く。一覧の取得・権限・行き先の決定は注入。</p>
+<div id="gallery"></div>
+<h2>使う場面と使い分け</h2>
+<p id="K001">K001 Execution Monitor · 行は List Item で組み、選んだ行は作業領域・Task・試行を区別して利用側へ渡す。取得中・取得不能・閲覧範囲外は 0 件にしない。見本は行き先の画面へ未接続。</p>
+<dl><dt>構成部品</dt><dd><a href="../../Components/Text/text.html">Text</a> ／ <a href="../../Components/ListItem/list_item.html">List Item</a> ／ <a href="../../Components/List/list.html">List</a> ／ <a href="../../Components/Identifier/identifier.html">Identifier</a> ／ <a href="../../Components/Badge/badge.html">Badge</a> ／ <a href="../../Components/Divider/divider.html">Divider</a> ／ <a href="../../Components/StateView/state_view.html">State View</a> ／ <a href="../../Components/Icon/icon.html">Icon</a> ／ <a href="../../Components/Button/button.html">Button</a> ／ <a href="../../Components/IconButton/icon_button.html">Icon Button</a> ／ <a href="../../Components/Popover/popover.html">Popover</a> ／ <a href="../../Components/Dialog/dialog.html">Dialog</a> ／ <a href="../../Components/Tooltip/tooltip.html">Tooltip</a></dd>
+<dt>構成・入出力</dt><dd><a href="ExecutionMonitor.tsx">型と構造</a> · <a href="executionMonitor.definition.ts">描画属性</a> · Text</dd>
+<dt>検証範囲</dt><dd>操作見本は架空データ。実環境・実機・読み上げは未確認。</dd></dl>
+<details><summary>型と操作の入口</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">export type ExecutionState='Running'|'Waiting'
+export type ExecutionRun={key:string;workspace:string;task:{key:string;display:string};attempt:{key:string;display:string};title:string;state:ExecutionState;ai:string;phase:string;elapsed:string}
+export type ExecutionTarget={workspace:string;task:string;attempt:string}
+export type ExecutionSource={status:'Ready';runs:readonly ExecutionRun[]}|{status:'Loading'}|{status:'Failure'}|{status:'Denied'}
+export type ExecutionWorkspace={key:string;name:string}
+export function ExecutionMonitor({repository,workspaces,current,source,narrow=false,open,shown,note}:{repository:string;workspaces:readonly ExecutionWorkspace[];current:string;source:ExecutionSource;narrow?:boolean;open:(target:ExecutionTarget)=&gt;void;shown?:string;note?:ReactNode;pinned?:boolean})</pre></details>
+<p class="sample-caption">設計案 · Components/ExecutionMonitor ／ ds.6（未承認）</p>
+</main><script src="../../Generated/system.js"></script><script src="../../Generated/gallery.js"></script></body></html>

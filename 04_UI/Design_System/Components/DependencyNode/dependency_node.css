@@ -1,0 +1,5 @@
+/* Dependency Node の構造。操作面は Container の Card で、この部品は置き場所の大きさに合わせる。名称は2行で切り詰める。
+   選択・Hover・Pressed・Disabled・焦点の描画は Card が持ち、ここでは複製しない。寸法・色は定義の Semantic Token。 */
+.system .dependency-node{display:flex;box-sizing:border-box;inline-size:100%;block-size:100%;min-width:0}
+.system .dependency-node-meta{display:flex;justify-content:space-between;min-width:0}
+.system .dependency-node-label{display:-webkit-box;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}

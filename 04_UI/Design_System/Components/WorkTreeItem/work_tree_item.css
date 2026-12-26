@@ -1,0 +1,6 @@
+/* Work Tree Item の構造。名称は折り返し、Identifier と補足は2行目に並べる。Timeline は名称を1行に省略する。色・寸法は定義の Semantic Token。
+   Variant は自身の data-variant で決め、置き場所の行（Tree Item など）の属性をたどらない。 */
+.system .work-tree-item{display:grid;min-width:0}
+.system .work-tree-item-name{display:block;min-width:0;overflow-wrap:anywhere}
+.system .work-tree-item[data-variant=Timeline] .work-tree-item-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.system .work-tree-item-meta{display:flex;flex-wrap:wrap;align-items:baseline;min-width:0}

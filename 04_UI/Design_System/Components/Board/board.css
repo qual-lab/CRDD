@@ -1,0 +1,10 @@
+/* Board の構造。列の最小幅と間隔は定義の Semantic Token（--board-column・--board-gap）。 */
+.system .board{display:flex;flex-direction:column;height:100%;max-width:100%;min-height:0;min-width:0}
+.system .board-tools{flex:none;display:flex;align-items:center;gap:var(--board-gap)}
+.system .board-tools-end{margin-inline-start:auto;display:flex;align-items:center;gap:var(--board-gap)}
+.system .board-lanes{position:relative;flex:1 1 auto;display:grid;grid-auto-flow:column;align-items:stretch;min-height:0;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;
+ column-gap:var(--board-gap);grid-auto-columns:calc((100% + var(--board-gap)) / var(--board-visible,1) - var(--board-gap))}
+.system .board-lanes>.board-column{scroll-snap-align:start}
+.system .board[data-narrow=true]{height:auto}
+.system .board[data-narrow=true]>.board-lanes{display:flex;flex-direction:column;overflow:auto}
+.system .board[data-narrow=true] .board-column{max-height:none}

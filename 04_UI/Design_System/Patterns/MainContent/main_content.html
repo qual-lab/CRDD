@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Main Content｜共通設計</title>
+<link rel="stylesheet" href="../../Assets/catalog.css">
+<link rel="stylesheet" href="../../Generated/themes.css">
+<link rel="stylesheet" href="../../Generated/system.css">
+<script src="../../Generated/navigation.js"></script>
+<link rel="stylesheet" href="../../Assets/reader.css">
+<script defer data-reader="system" data-base="../../" src="../../Assets/reader.js"></script></head><body data-key="Patterns/MainContent" data-version="ds.6" data-part="MainContent"><main>
+<h1>Main Content</h1>
+<p class="lead">主領域の方式。Base は共通の決まり（領域ごとのスクロール、幅を変えても状態を保つこと、狭い幅の方法 Tabs・DrillDown・Stack）を持ち、Single Pane・Split Pane・Three Pane は Base を受け継いで領域の数と境界だけを変える。</p>
+<div id="gallery"></div>
+<h2>使う場面と使い分け</h2>
+<p id="K001">K001 Main Content · 一つの対象に集中するときは Single Pane、一覧を見ながら選んだ対象を読むときは Split Pane、一覧から中間の選択を経て詳細を読むときは Three Pane。狭い幅の方法は、対等な領域は Tabs、選んで一段ずつ進み戻る領域は DrillDown、順に読む領域は Stack。どの幅を狭いとするか（Breakpoint）は利用側が決める。</p>
+<h3 id="base">Main Content / Base</h3>
+<p>上から、見出し（Page Header、1面に1つ）・画面全体の条件（任意、Filter Bar）・本文（領域）の3つの領域を持つ。見出しと条件はスクロールせず、本文だけが残りの高さを使う。一覧ごとの条件は各一覧の見出しに置く。狭い幅の切替は本文の先頭（見出しの下）に出す。</p>
+<p>受け継ぐもの：領域ごとに本文だけをスクロールする、幅を変えても選択・入力・位置を失わない（領域は描いたまま見せ方だけを変える）、狭い幅の3つの方法。</p>
+<p>切替の操作は既存の部品（Tabs の Primary と Button）で組み、専用の切替部品を作らない。Tabs で切り替える領域は tabpanel になり、項目と aria-controls で対になる。見出しの表示の Tabs が本文全体を切り替える場合は、Main Content の panel で本文を tabpanel にする。</p>
+<h3 id="single-pane">Main Content / Single Pane</h3>
+<p>Base の見出し・条件・本文を受け継ぎ、本文の領域を一つにする。全幅と幅制限を選べ、狭い幅でも見せ方を変えない。</p>
+<h3 id="split-pane">Main Content / Split Pane</h3>
+<p>Base から受け継ぎ、二つの領域を境界（Splitter）で左右に分ける。主副は対等でもよく、分割・主のみ・副のみ、独立位置と幅の復元を持つ。領域内の上下の分割は別の境界とする。</p>
+<p>一覧と詳細の連動（useSplitPane）もこの Variant が持つ。狭い幅は Base の方法から利用側が選ぶ。</p>
+<h3 id="three-pane">Main Content / Three Pane</h3>
+<p>Split Pane を受け継ぎ、領域を三つにして境界を二つ持つ。各領域に最小幅を適用し、全列・左なし・右なし・中央のみ・右のみを選べる。</p>
+<p>狭い幅は DrillDown を二段重ね、一覧→中間→詳細と一段ずつ進み戻る。</p>
+<dl><dt>構成部品</dt><dd><a href="../../Components/Tabs/tabs.html">Tabs</a>、<a href="../../Components/Button/button.html">Button</a>、<a href="../../Components/Splitter/splitter.html">Splitter</a></dd>
+<dt>構成・入出力</dt><dd><a href="MainContent.tsx">型と構造（Base）</a> · <a href="SinglePane.tsx">Single Pane</a> · <a href="SplitPane.tsx">Split Pane</a> · <a href="ThreePane.tsx">Three Pane</a> · <a href="mainContent.definition.ts">描画属性</a></dd>
+<dt>検証範囲</dt><dd>操作見本は架空データ。実環境・実機・読み上げは未確認。</dd></dl>
+<details><summary>型と操作の入口</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">export function MainContent({header,filter,panel,children}:{header:ReactNode;filter?:ReactNode;panel?:{id:string;value:string};children:ReactNode})
+export type Narrow={method:'tabs'|'drilldown'|'stack';labels:readonly string[];active:number;change:(index:number)=>void}
+export function NarrowBar({narrow,panel}:{narrow:Narrow;panel?:string})
+export const showsPane=(narrow:Narrow|undefined,i:number)=>boolean
+export function SinglePane({limit=false,center=false,children}:{limit?:boolean;center?:boolean;children:React.ReactNode})
+export type Display='both'|'list'|'detail'
+export function SplitPane({display,children,ratio,resize,narrow}:{ratio?:number;resize?:(value:number)=>void;display:Display;children:[React.ReactNode,React.ReactNode];narrow?:Narrow})
+export function useSplitPane(narrow=false)
+export function ThreePane({display,hideFirst=false,phone,narrow,panel,children,memory}:{panel?:string;memory?:{current:[number,number,number[]]|null};display:Display;hideFirst?:boolean;phone?:number;narrow?:Narrow;children:[React.ReactNode,React.ReactNode,React.ReactNode]})</pre></details>
+<p class="sample-caption">設計案 · Patterns/MainContent ／ ds.6（未承認）</p>
+</main><script src="../../Generated/system.js"></script><script src="../../Generated/gallery.js"></script></body></html>

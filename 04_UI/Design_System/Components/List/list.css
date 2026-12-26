@@ -1,0 +1,7 @@
+/* List の構造。見出しの面・文字色・余白、グループ内の字下げ（--list-indent）は定義の Semantic Token。 */
+.system .list-body{display:grid;align-content:start;min-width:0}
+.system .list-section{display:grid;min-width:0}
+.system .list-section-header{display:flex;align-items:center;width:100%;text-align:start;border:0;margin:0;font:inherit;padding-inline:calc(var(--list-header-x) + var(--list-header-mark)) var(--list-header-x)}
+.system button.list-section-header{cursor:pointer}
+.system .list-section-name{min-width:0;overflow-wrap:anywhere}
+.system .list-section-extra{display:inline-flex;align-items:center;margin-inline-start:auto}

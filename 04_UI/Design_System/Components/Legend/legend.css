@@ -1,0 +1,4 @@
+/* Legend の構造。間隔は定義の Semantic Token。Spread は項目を両端に広げて並べる。 */
+.system .legend{display:flex;flex-wrap:wrap;align-items:center;min-width:0}
+.system .legend[data-variant=Vertical]{flex-direction:column;align-items:flex-start;flex-wrap:nowrap}
+.system .legend[data-variant=Spread]{justify-content:space-between}

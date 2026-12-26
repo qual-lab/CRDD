@@ -1,0 +1,6 @@
+/* Diff Viewer の構造。ファイルの見出しは Accordion Item、行の格子は Code Viewer と共有する内部描画。余白と面は定義の Semantic Token。外側の囲みは配置に関わらない。 */
+.system .diff-view{display:contents}
+.system .diff-view .patch{overflow-x:auto}
+.system .diff-view .diff-range{grid-column:1/-1;white-space:pre}
+.system .diff-view .patch-reveal{background:none;border:none}
+.system .diff-view .patch-reveal:hover{text-decoration:underline}

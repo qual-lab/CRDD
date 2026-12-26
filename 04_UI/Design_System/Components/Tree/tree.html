@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tree｜共通設計</title>
+<link rel="stylesheet" href="../../Assets/catalog.css">
+<link rel="stylesheet" href="../../Generated/themes.css">
+<link rel="stylesheet" href="../../Generated/system.css">
+<script src="../../Generated/navigation.js"></script>
+<link rel="stylesheet" href="../../Assets/reader.css">
+<script defer data-reader="system" data-base="../../" src="../../Assets/reader.js"></script></head><body data-key="Components/Tree" data-version="ds.6" data-part="Tree"><main>
+<h1>Tree</h1>
+<p class="lead">階層の基盤。安定した行 ID、親子、深さ、表示順、開いた枝、選択、焦点、祖先の展開、キーボード操作を持つ。</p>
+<div id="gallery"></div>
+<h2>使う場面と使い分け</h2>
+<p id="K001">K001 Tree · Tree Grid と Timeline は同じ可視行のモデルを直接使い、DOM を後から合わせない。</p>
+<dl><dt>構成部品</dt><dd><a href="../../Components/TreeItem/tree_item.html">Tree Item</a></dd>
+<dt>構成・入出力</dt><dd><a href="Tree.tsx">型と構造</a> · <a href="tree.definition.ts">描画属性</a> · Text</dd>
+<dt>検証範囲</dt><dd>操作見本は架空データ。実環境・実機・読み上げは未確認。</dd></dl>
+<details><summary>型と操作の入口</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">export type TreeNode={id:string;label:string;children?:readonly TreeNode[]}
+export function visibleRows(roots,expanded):VisibleRow[] · useTree(items,expansion,selected,select)
+export function Tree({label,items,selected,select,render,empty,expanded,defaultExpanded,change})</pre></details>
+<p class="sample-caption">設計案 · Components/Tree ／ ds.6（未承認）</p>
+</main><script src="../../Generated/system.js"></script><script src="../../Generated/gallery.js"></script></body></html>

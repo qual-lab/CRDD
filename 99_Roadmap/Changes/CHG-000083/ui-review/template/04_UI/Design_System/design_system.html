@@ -1,20 +1,12 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>共通設計 · Design System</title><link rel="stylesheet" href="../Assets/Viewer/Styles/docs.css">
-<link rel="stylesheet" href="../Design_System/Tokens/values.css">
-<link rel="stylesheet" href="../Design_System/Assets/Styles/appearance.css">
-<script defer src="../Design_System/Themes/options.js"></script>
-<script defer src="../Assets/Brand/identity.js"></script>
-<script defer src="../Assets/Viewer/Scripts/docs.js"></script></head>
-<body data-version="〈版〉" data-id="Design System">
-<div class="doc">
-<nav aria-label="資料内"><strong>Visual Design</strong>
-<div class="routes">
-
-<span aria-current="page">Design System</span></div></nav>
-<div class="top"><div><h1 id="title">共通設計</h1></div>
-</div>
-<p>〈適用する範囲・採否・版・根拠〉</p>
+<title>共通設計</title><link rel="stylesheet" href="Tokens/values.css">
+<link rel="stylesheet" href="Assets/Styles/appearance.css"><script src="./Assets/navigation.js"></script>
+<link rel="stylesheet" href="./Assets/reader.css">
+<script defer data-reader="system" data-base="./" src="./Assets/reader.js"></script></head>
+<body><main><h1>デザインコンセプト</h1>
+<p>〈完成像 → 領域と構成図 → 操作原則と外観 → 適用値 → パターン → 部品。再構成画面と同条件比較し、確認範囲・差と処置・未承認を明示〉</p><figure>〈共通設計で組み立てた完成例。全体／実寸〉<figcaption>〈現在地、読む順序、操作位置と維持する状態〉</figcaption></figure><a href="Guidelines/layout.html">構成を選ぶ</a>
+<p>〈対象・資産版・単独移送条件〉</p>
 <h2 id="principles">設計原則</h2>
 <p>〈体験意図、優先順位、避ける表現、共通操作〉</p>
 <p>〈余白と密度：利用頻度と同時に読む範囲、縦横別の近接・分離、操作対象の下限。画面外周、区画間、本文の内側、見出し高、操作寸法・間隔を用途別に分ける。配色から独立した設計値の参照先と、端末や用途による例外。〉</p>
@@ -24,15 +16,13 @@
 <p>〈二値切替は動作、アイコンは表示形式。強さとの組合せ、適用条件、例外の理由を示し、部品と操作群の見本へ案内する。〉</p>
 <h2 id="inheritance">資産と継承条件</h2>
 <p>〈新規／採用／拡張／部分継承、基準版、許可範囲、上書き、未解決〉</p>
-<h2 id="catalog">規格と実例</h2>
-<p>〈基礎設計・テーマ・横断規則の各HTMLへの案内〉</p>
-<p><a href="Tokens/values.css">トークン</a> · <a href="Themes/options.js">テーマ一覧</a></p>
-<ul><li><a href="CMP-XXXXXX/component_definition.html">CMP-XXXXXX 〈名称〉</a></li>
-<li><a href="PAT-XXXXXX/pattern_definition.html">PAT-XXXXXX 〈名称〉</a></li></ul>
-<h2 id="validation">適用と検証</h2>
-<p>〈テーマの不変条件、実表示、確認範囲、例外と再評価条件〉</p><section id="checklist"><h2>Checklist</h2>
-<p>〈項目別に結果・根拠・対象版を記入。未確認はOPEN、非該当は理由を明示〉</p>
-<ul><li>[ ] 参照先・版・適用範囲と説明を照合した</li>
-<li>[ ] 実表示、狭幅・拡大、操作とアクセシビリティを確認した</li>
-<li>[ ] 別条件での確認結果・適用限界と採否を区別した</li></ul></section>
-</div></body></html>
+<h2 id="foundations">規格と実例</h2>
+<p><a href="Tokens/index.html">基本色の管理と閲覧</a> · 〈テーマ・横断規則への案内〉</p>
+<p><a href="Tokens/values.css">トークン</a> · <a href="Guidelines/brand.html#themes">テーマ一覧</a></p>
+<p>〈役割ごとに固定値・参照・派生、適用条件と対象外、欠落・重複・範囲外・循環の検出を示す。複数条件を重ねた例と、一つの入力を変更したときの配布値、見本、利用部品の変化・不変範囲を確認する。合成後の状態と数値の照合は分ける。〉</p>
+<h2 id="catalog">一覧</h2><p>〈分類は一覧の表示属性。技術名と見本パスに含めない。同じ用途の差分ごとに通常・ホバー・焦点・押下・無効等を実寸で比較し、操作例を併置〉</p>
+<ul><li>入力：<a href="Components/Checkbox/checkbox.html">独立選択</a></li>
+<li>配置：<a href="Patterns/MainContent/main_content.html">Main Content</a></li></ul>
+<h2 id="materials">標準素材の例</h2><p>〈意味キー、用途、標準の出所・資産版・利用許諾、差替え可能範囲、単独移送。テーマで色を変え、形と操作名は保つ〉</p>
+<p>refresh ／ 更新 <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg>　24角、18px表示。装飾は二重に読み上げない。</p>
+</main></body></html>

@@ -1,0 +1,3 @@
+/* Work Card の構造。名称は折り返し、行の間は定義の Semantic Token。 */
+.system .work-card{display:grid;min-width:0;text-align:start}
+.system .work-card-name{overflow-wrap:anywhere;text-wrap:pretty;line-break:strict}

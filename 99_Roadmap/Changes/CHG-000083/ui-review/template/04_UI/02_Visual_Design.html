@@ -5,14 +5,16 @@
 <link rel="stylesheet" href="Design_System/Assets/Styles/appearance.css">
 <script defer src="Design_System/Themes/options.js"></script>
 <script defer src="Assets/Brand/identity.js"></script>
-<script defer src="Assets/Viewer/Scripts/docs.js"></script></head>
+<script defer src="Assets/Viewer/Scripts/docs.js"></script><script src="Design_System/Assets/navigation.js"></script>
+<link rel="stylesheet" href="Assets/Viewer/reader.css">
+<script defer data-reader="all" data-base="Design_System/" src="Assets/Viewer/reader.js"></script><script data-usage src="Definitions/Assets/usage.js"></script></head>
 <body data-version="〈版〉" data-id="Visual Design">
 <div class="doc">
 <nav aria-label="資料内"><strong>Visual Design</strong>
 <div class="routes"><a href="#board" aria-current="page">Board</a><a href="#trials">試行</a>
 
-<a href="Design_System/design_system.html">Design System</a></div></nav>
-<div class="boardPage">
+<a href="Design_System/design_system.html#materials">素材</a><a href="Design_System/design_system.html">Design System</a></div></nav>
+<div class="boardPage" hidden>
 <div class="top"><div><h1 id="title">画面と共通設計</h1></div>
 </div>
 <details class="guide"><summary>使い方</summary><p>名前から仕様と実物へ。2種類なら「テーマ」で左右比較、3種類以上なら「全テーマ」も選択可能です。1種類ならテーマ比較はありません。Pan は移動後に解除してください。</p></details>
@@ -21,10 +23,10 @@
 <p class="empty" hidden>一致する項目がありません。検索条件を変えるか、Reset で戻ります。</p>
 <div class="paper"><div class="sheet">
 <h2 id="inventory">見本一覧</h2>
-<!-- 画面は所属する操作環境と領域を指定。共通設計は data-ui を付けない。 -->
-<article class="tile" data-ui="UI-XXXXXX　〈操作環境名〉" data-area="〈領域〉"><div class="thumb" aria-hidden="true"></div><div class="caption"><a href="Definitions/SCR-XXXXXX/screen_definition.html">SCR-XXXXXX　〈画面名〉</a><a href="Definitions/SCR-XXXXXX/screen_definition.html?mode=preview" target="_blank" rel="noopener">Preview ↗</a></div></article>
-<article class="tile"><div class="thumb" aria-hidden="true"></div><div class="caption"><a href="Design_System/CMP-XXXXXX/component_definition.html">CMP-XXXXXX　〈部品名〉</a><a href="Design_System/CMP-XXXXXX/component_definition.html?mode=preview" target="_blank" rel="noopener">Preview ↗</a></div></article>
-<article class="tile"><div class="thumb" aria-hidden="true"></div><div class="caption"><a href="Design_System/PAT-XXXXXX/pattern_definition.html">PAT-XXXXXX　〈パターン名〉</a><a href="Design_System/PAT-XXXXXX/pattern_definition.html?mode=preview" target="_blank" rel="noopener">Preview ↗</a></div></article>
+<!-- 旧 #board 互換用の例。通常の目次登録には使用しない。 -->
+<article class="tile" data-ui="UI-XXXXXX　〈操作環境名〉" data-area="〈領域〉"><div class="thumb" aria-hidden="true"></div><div class="caption"><a data-doc href="Definitions/SCR-XXXXXX/screen_definition.html">SCR-XXXXXX　〈画面名〉</a><a data-preview href="Definitions/SCR-XXXXXX/screen_definition.html?mode=preview" target="_blank" rel="noopener">Preview ↗</a></div></article>
+<article class="tile"><div class="thumb" aria-hidden="true"></div><div class="caption"><a data-doc href="Design_System/Components/Checkbox/checkbox.html">CMP-XXXXXX 独立選択</a><a href="Definitions/CMP-XXXXXX/component_definition.md">定義</a><a data-preview href="Design_System/Components/Checkbox/checkbox.html?mode=preview" target="_blank" rel="noopener">Preview ↗</a></div></article>
+<article class="tile"><div class="thumb" aria-hidden="true"></div><div class="caption"><a data-doc href="Design_System/Patterns/MainContent/main_content.html">PAT-XXXXXX Main Content</a><a href="Definitions/PAT-XXXXXX/pattern_definition.md">定義</a><a data-preview href="Design_System/Patterns/MainContent/main_content.html?mode=preview" target="_blank" rel="noopener">Preview ↗</a></div></article>
 </div></div></div>
 <section id="checklist"><h2>Checklist</h2>
 <p>〈項目別に結果・根拠・対象版を記入。未確認はOPEN、非該当は理由を明示〉</p>
@@ -32,8 +34,8 @@
 <li>[ ] 実表示、狭幅・拡大、操作とアクセシビリティを確認した</li>
 <li>[ ] 投影の一致と未採用案の混入を確認した</li></ul></section>
 </div>
-<section hidden class="trialPanel" data-default="trials">
-<!-- 試行前の記入例。試作も比較・選定記録もない場合のみパネルと入口を外す。採用後はBoardを標準表示にし、記録と試行入口は残す。 -->
+<section hidden class="trialPanel">
+<!-- 試行前の記入例。試作も比較・選定記録もない場合のみパネルと入口を外す。採用後もデザインコンセプトを初回表示し、記録と試行入口は残す。 -->
 <div class="controls trialTools"></div>
 <p class="trialNote" role="status"></p>
 <div class="trialGrid"></div>
@@ -62,7 +64,7 @@
 <h4>固定する条件</h4>
 <ul>
 <li>成立条件：〈全案で必須の条件と禁止事項。定義箇所と判定方法〉</li>
-<li>比較条件：〈案・版と場面、データ・権限、状態・異常、テーマ、端末・表示寸法、閲覧倍率とブラウザ拡大率、初期化から再表示までの操作。共通条件は一度だけ記し、案ごとの差を示す〉</li>
+<li>比較条件：〈案・版と場面、データ・権限、状態・異常、ブランド（適用時の識別子・固定理由）とテーマ、端末・表示寸法、閲覧倍率とブラウザ拡大率、初期化から再表示までの操作。共通条件は一度だけ記し、案ごとの差を示す〉</li>
 <li>共通データの参照先：〈製品側の定義・生成元。標準と追加の各ID、対象範囲・基準時点・差分・欠測・照合する代表IDと集計。案別に値を転記しない〉</li>
 </ul>
 <h4>継承するデザイン資産と条件</h4>
@@ -147,7 +149,7 @@
 <p>〈比較範囲、推奨を左右した違い、他案を選ばない理由。必須・選定を左右する未確認は選定前に解消。詳細設計／実環境に残すものは影響・担当・引継ぎ先・再評価条件を示す。改善・統合／再探索／選定可能の理由を記し、判断が変わらなければ追加案は不要。〉</p>
 </details>
 <details><summary>人間による選定結果</summary>
-<p>〈判断者・時点・実際に操作した案と版・視覚評価・見直す条件。未判断は未判断。全体・操作・表現・テーマのうち判断に影響したものだけ。〉</p>
+<p>〈判断者・時点・選定理由・採用範囲と例外・参照素材を含む基準改訂・合意差・再組立の照合先・実際に操作した案と版・視覚評価・見直す条件。未判断は未判断。全体・操作・表現・テーマのうち判断に影響したものだけ。〉</p>
 <div class="recordTable" tabindex="0"><table><thead><tr><th>設計事項</th><th>採用元・版</th><th>採否</th><th>判断理由</th><th>適用範囲・条件</th><th>反映先</th></tr></thead><tbody>
 <tr><td>〈全体または要素〉</td><td>〈案・版〉</td><td>〈全体採用／部分採用／条件付き採用／見送り／保留／再試行〉</td><td>〈根拠〉</td><td>〈例外・再試行の仮説〉</td><td>〈所管定義・版〉</td></tr>
 </tbody></table></div>
@@ -176,6 +178,7 @@ dirty は未保存の有無のみ。自由入力・認証情報を返さない�
 <li>[ ] 代表場面の6段階で、自力でできたこと、支援が必要だったこと、未確認と非該当を区別した</li>
 <li>[ ] 全案の存在する全画面で全データセットを確認した。直接起動・遷移・別タブで条件を保ち、初期化で再現できる。画面無しと未対応の組を区別し、未確認・不成立の範囲を示した。</li>
 <li>[ ] 各案の「設計意図」「デザインシステム案」を実物（閲覧用HTMLでは単体表示、端末では実出力と終了結果）と照合し、変更履歴なしで案全体の仕事の流れと表現の理由が分かることを確認した</li>
+<li>[ ] 親名での移動と矢印での開閉、旧リンク、登録数、詳細と横断表の件数・別名・解決値の一致、提供元切替後の基本色不変と有効な列・採寸例を確認した</li>
 <li>[ ] 選定を妨げる未確認・不成立を残さず、人の実操作と最終版の選定を確認した</li>
 <li>[ ] 固有の設計と共通の設計への反映先、別場面での検証先を区別した</li>
 </ul>

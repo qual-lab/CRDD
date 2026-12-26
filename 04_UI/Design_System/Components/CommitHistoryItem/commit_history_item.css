@@ -1,0 +1,4 @@
+/* Commit History Item の構造。縦線は行の全高、節は中央。線の太さ・色、節の寸法・色、列の幅は定義の Semantic Token。 */
+.system .commit-lane{position:relative;display:grid;place-items:center;inline-size:var(--commit-lane);block-size:100%}
+.system .commit-lane::before{content:'';position:absolute;inset-block:0;inset-inline-start:calc(50% - var(--commit-line) / 2);inline-size:var(--commit-line);background:var(--commit-line-color)}
+.system .commit-node{position:relative;inline-size:var(--commit-node);block-size:var(--commit-node);border-radius:50%}

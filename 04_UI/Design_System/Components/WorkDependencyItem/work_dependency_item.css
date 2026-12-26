@@ -1,0 +1,7 @@
+/* Work Dependency Item の構造。名称は残りの幅で省略し、進み具合・状態・件数・印は右に寄せる。名称が最小の幅（定義の Name の MinWidth）まで縮んでも足りないときだけ、右の並びを次の行へ送る。色・間隔・幅は定義の Semantic Token。 */
+.system .work-dependency-item{display:flex;flex-wrap:wrap;align-items:baseline;min-width:0;flex:1 1 auto}
+.system .work-dependency-item-name{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.system .work-dependency-item-meta{display:flex;flex-wrap:wrap;align-items:baseline;margin-inline-start:auto;min-width:0}
+/* 状態・値・判断待ちは行をまたいで列が揃うよう、無いときも定義の幅の枠を残す。 */
+.system :is(.work-dependency-item-status,.work-dependency-item-attention){flex:none}
+.system .work-dependency-item-progress{display:inline-block;max-inline-size:100%;min-width:0}

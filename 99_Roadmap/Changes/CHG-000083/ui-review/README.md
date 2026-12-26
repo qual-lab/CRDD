@@ -1,5 +1,27 @@
 # UI工程の設計案｜何を試してから全体構成を決めるか
 
+[統合閲覧入口](../../../../04_UI/02_Visual_Design.html)で共通原則・部品・試行・発行済み画面を往復する。閲覧枠の編集元と単独配布は[規則改定案](25_UI.md#統合閲覧の入口と個別の使い方)を参照。
+
+[選定基準との再比較](review-results.md#ds6)では、選定時・移行前・候補を区別する。[外観の比較](../../../../04_UI/02_Visual_Design.html#combinations)は提供元とテーマを独立指定する。ひな型の例示登録は利用製品で置き換え、適用先の候補数と固定理由を確認する。
+
+## 選定後の確認順（ds.6・各定義の内容は未承認）
+
+1. [UI定義と構成キー](../../../../04_UI/Definitions/UI-000021/ui_definition.md#coverage)・[契約差](workbench-gap.md)
+2. [共通設計](../../../../04_UI/Design_System/design_system.html#concept) → [操作の状態](../../../../04_UI/Design_System/Components/Button/button.html)・[6テーマ](../../../../04_UI/Design_System/Tokens/semantic.html)・[選択と一括操作](../../../../04_UI/Design_System/Components/List/list.html)
+3. [D案とソース管理の組立比較](../../../../04_UI/02_Visual_Design.html#assembly)・[画面定義](../../../../04_UI/Definitions/SCR-000021/screen_definition.html)
+4. [使用箇所・局所に残した判断](../../../../04_UI/02_Visual_Design.html#inventory)
+5. [再現条件と検証の限界](review-results.md#ds6)・[コピーによる移植範囲](workbench-gap.md)
+6. [移行表・判断事項](review-results.md#d27-map)・[利用関係](../../../../04_UI/02_Visual_Design.html#usage)・[図柄](../../../../04_UI/Design_System/Assets/icons.html)・[差替え比較](../../../../04_UI/02_Visual_Design.html#combinations)。[組立後の照合](review-results.md#ds6)は65部品、6パターンを対象に、ソース管理（第6版）で直接18部品＋4パターン・間接のみ10件を使用（ds.6 の照合時点）。画面採否・別場面の評価は別。
+
+### Web版の変更・再生成と配布
+
+- 閲覧だけなら依存の導入は不要。単独配布は Design_System だけ。統合配布は04_UIの相対配置と両 Generated、書体・許諾を保持し、変更根拠を添える場合はCHGも同じ相対配置で含める。ZIP展開後に02を開く。依存展開物・キャッシュ・検証画像は入れない。
+- 編集は Node 24 環境で Design_System → Definitions の順。各直下で `npm ci` → `npm run typecheck` → `npm run build` → `npm test`。単独なら前者だけ。Reactは共通側だけで実行し画面を通常スクリプトで読む。後者には同階層の共通設計と製品Assetsが必要。画面やUI別のビルドは作らない。
+- 変更時は所有元から再生成。公開契約・構成・素材に影響するときは後者の検証と生成も行う。両 Generated は直接閲覧のためGit管理する。直接編集せず、競合は編集元で解消し再生成。再ビルドの一致を確認。図柄の形は標準素材かブランド指定だけを編集。色と寸法は Tokens 内の型付きファイル、適用順は resolver.json、派生式は derived.ts が編集元。Themes/modes.ts は既存の名前と型を提供し、複合効果は Themes/effects.css が担当。旧試行の同期用写しは固定し、配布書体と共に一致検査する。
+- ひな型は採番前の記入例。XXXXXX、技術名、資産版、利用辺を実際の契約に置換し、任意例は未使用なら削除する。Web版の実行例は上記2ルート。汎用ひな型に製品データや開発環境は同梱しない。
+
+## 選定時の比較と試行記録
+
 **Workbench：D案（trial.27）を正式採用。**　[案比較](../../../../04_UI/02_Visual_Design.html#trials)の下で4案の評価と選定理由を確認する。単体表示 → D → Workで4つの見方を切り替える。実物の下に設計意図・デザインシステム案・変更履歴。[動作確認と限界](review-results.md)。
 
 **業務IDをたどる**　[案比較](../../../../04_UI/02_Visual_Design.html#trials) → Dの単体表示 → Summary・標準（D案内では「サマリー」）を選択 → 公開判断／宿題 → 計画と作業で「184」を検索。[操作手順](../../../../04_UI/02_Visual_Design.html#trials)・[前回の確認範囲（trial.21）](access-review.md)。事前登録と共通ログインは招待必須の正式要件と異なる試作。
@@ -10,9 +32,11 @@
 
 [規則案と実施フロー](25_UI.md) → [操作環境の定義案](template/04_UI/Definitions/UI-XXXXXX/ui_definition.md) → [台帳案](template/04_UI/01_User_Interface.md)
 
-分析ひな型：[UC](template/04_UI/Analysis/UC-XXXXXX/ui_analysis.md)・[UX](template/04_UI/Analysis/UX-XXXXXX/ui_analysis.md)・[CH](template/04_UI/Analysis/CH-XXXXXX/ui_analysis.md)・[IA](template/04_UI/Analysis/IA-XXXXXX/ui_analysis.md)・[LIF](template/04_UI/Analysis/LIF-XXXXXX/ui_analysis.md)・[REL](template/04_UI/Analysis/REL-XXXXXX/ui_analysis.md)・[MAP](template/04_UI/Analysis/MAP-XXXXXX/ui_analysis.md)
+上流7種の分析ひな型：[UC](template/04_UI/Analysis/UC-XXXXXX/ui_analysis.md)・[UX](template/04_UI/Analysis/UX-XXXXXX/ui_analysis.md)・[CH](template/04_UI/Analysis/CH-XXXXXX/ui_analysis.md)・[IA](template/04_UI/Analysis/IA-XXXXXX/ui_analysis.md)・[LIF](template/04_UI/Analysis/LIF-XXXXXX/ui_analysis.md)・[REL](template/04_UI/Analysis/REL-XXXXXX/ui_analysis.md)・[MAP](template/04_UI/Analysis/MAP-XXXXXX/ui_analysis.md)
 
 [試行・比較・選定のひな型](template/04_UI/02_Visual_Design.html#trials)では、比較のために固定する条件と、案ごとに変える仮説を分ける。選定は人が行う。
+
+選定後は[構成要素の分析と記入例](25_UI.md#element-analysis)に従い、[UI定義](template/04_UI/Definitions/UI-XXXXXX/ui_definition.md#element-analysis)の第7・8・10章に適用差、分担と検証条件を残す。分析専用の成果物は要求しない。
 
 ## まず確認するもの
 
@@ -21,24 +45,25 @@
 ここに残すのは正式化前のひな型と、[フォルダ命名](03_Documentation.md)・UI工程の改定案を含むレビュー記録だけ。製品試作はUI工程から開く。
 
 1. [規則案](25_UI.md)と[新旧対応・検証結果](review-results.md)を読み、全体試行と正本の分け方を確認する。
-2. [汎用ひな型の試行例](template/04_UI/02_Visual_Design.html)をブラウザで直接開く。「Board」で設計見本へ。採用版がある製品は試行パネルの data-default を外し、採用版を標準入口にする。
+   Typography と Semantic Token の横断是正は[報告](typography-token-review.md)と[移行対応表](semantic-token-migration.md)で確認する。
+2. [汎用ひな型の試行例](template/04_UI/02_Visual_Design.html)をブラウザで直接開く。初回はデザインコンセプトから目次で設計見本・試行・画面へ移動する。旧Boardは旧リンク（`#board`）専用。
 3. [Workbenchで目指す体験](../../../../04_UI/Definitions/UI-000021/Trials/workbench-intent.md)と[CHGの実装差・版の比較](workbench-gap.md)を別々に確認する。人間レビューを経て製品の模擬試行に進んだ。
 
-[HTML入口のひな型](template/04_UI/02_Visual_Design.html)・[共通](template/04_UI/Design_System/design_system.html)・[部品](template/04_UI/Design_System/CMP-XXXXXX/component_definition.html)・[パターン](template/04_UI/Design_System/PAT-XXXXXX/pattern_definition.html)・[画面](template/04_UI/Definitions/SCR-XXXXXX/screen_definition.html) は記入用。ひな型だけで実物の表示・比較を試せる。まずBoardで「全体」を選び、分類・密度を切り替える。画面名からDocsを開き、幅と状態を選んで「比較軸 → 全テーマ」へ。Panは移動後に解除する。
+[HTML入口のひな型](template/04_UI/02_Visual_Design.html)・[共通](template/04_UI/Design_System/design_system.html)・[部品](template/04_UI/Definitions/CMP-XXXXXX/component_definition.md)・[パターン](template/04_UI/Definitions/PAT-XXXXXX/pattern_definition.md)・[画面](template/04_UI/Definitions/SCR-XXXXXX/screen_definition.html) は記入用。ひな型だけで実物の表示・比較を試せる。目次で画面名を選び、状態・幅・倍率を指定する。試行は案比較・テーマ比較・単体表示で確認する。複数の対応ブランドがあればブランド比較も使う。
 
 ## 別製品への適用
 
 1. ひな型の04_UIを一式で複製する。閲覧用の [共通資材](template/04_UI/Assets/Viewer/) は変更しない。見本や配布先の同名資材はこの複製で、独自に保守しない。[表示設定](template/04_UI/Assets/Brand/identity.js)は対象名・対象版・種類を指定し、任意のロゴは同階層に配置する（ファイル名は半角英数字・`_`・`.`・`-` のみ、PNG／JPEG／WebP。不要なら空欄）。資料版は各HTMLの data-version。CRDDの公式画像・名称を他製品に持ち込まない。
-2. [テーマ一覧](template/04_UI/Design_System/Themes/options.js)のキーと表示名、[値](template/04_UI/Design_System/Tokens/values.css)、[製品のスタイル](template/04_UI/Design_System/Assets/Styles/appearance.css)を定める。キーは英字始まりの一意な短名、既定は順序によらず `default`（Default）。テーマなしの製品は既定1件にする。
-3. 該当する定義フォルダの仮IDを置き換え、説明と main.product の中身を記入する。状態・種類・データは data-state-choices、data-variant-choices、data-data-choices にキーとラベルの空でないJSONオブジェクトを置く。使わない属性は外す。選択結果は同じ要素の data-state、data-variant、data-data、data-theme で利用する。模擬操作は定義側で閲覧用スクリプトの後に読み込み、単体表示時だけ実行する。遷移先に渡す値は許可したキーだけとする。
-4. 02の各 article.tile に定義から名称とリンクを投影し、画面は data-ui と data-area も付ける。共通側に画面一覧を置かない。未使用の仮行は除く。現段階ではこの投影は手動。画面がない場合も共通側から製品を読まない。
-5. 一式を別の場所に展開して02を直接起動し、定義単体・比較・戻り・初期化を確認する。独立移送には Design_System と Assets（Brandの設定、Viewerとその書体・利用条件） を同階層で渡す。
+2. [テーマ一覧](template/04_UI/Design_System/Themes/options.js)のキーと表示名、[値](template/04_UI/Design_System/Tokens/values.css)、[製品のスタイル](template/04_UI/Design_System/Assets/Styles/appearance.css)を定める。キーは英字始まりの一意な短名、既定は順序によらず `default`（Default）。テーマなしの製品は既定1件にする。同じ一覧の `designBrands` に識別子と名称、`defaultBrand` に既定識別子を指定する。
+3. 該当する定義フォルダの仮IDを置き換え、説明と main.product の中身を記入する。状態・種類・データは data-state-choices、data-variant-choices、data-data-choices にキーとラベルの空でないJSONオブジェクトを置く。使わない属性は外す。ブランドが適用される見本にだけ `data-brand-axis` を付ける。試行の `brands` は実際に対応する識別子を列挙し、固定の場合は1件とその理由を記す。試行全体が非適用なら `window.designBrands` を定義しない。登録があり案の `brands` を省略した場合は旧試行として既定ブランド固定、空配列は欠損とする。選択結果は同じ要素の data-state、data-variant、data-data、data-brand、data-theme で利用する。模擬操作は定義側で閲覧用スクリプトの後に読み込み、単体表示時だけ実行する。遷移先に渡す値は許可したキーだけとする。
+4. 共通設計は下位カタログ、試行は試行登録、画面は所属を持つ画面定義から目次へ反映する。下位の名称変更時は索引を再生成し、02の目次を手編集しない。[ひな型の目次例](template/04_UI/Design_System/Assets/navigation.js)の `uses` は定義の直接の構成部品を表す。詳細の第4章はここから利用先を逆引きする。[Checkbox](template/04_UI/Design_System/Components/Checkbox/checkbox.html) と [Main Content](template/04_UI/Design_System/Patterns/MainContent/main_content.html) の往復を確認する。
+5. 一式を別の場所に展開して02を直接起動し、定義単体・比較・戻り・初期化を確認する。独立移送はDesign_Systemだけで確認する。
 
 ## 試行を02に表示する
 
 [共通操作](25_UI.md#試行を閲覧する場合)は変更しない。ひな型02の `.trialSources` にUI-ID・名称、画面、データセット、案を登録する。案の `entry` は実物への固定相対参照1件。実物の版は `data-version` 属性で示し、`previews` は画面→開始条件（文字列）を指定し、対象の全データを共通適用する。画面キーなしは「画面無し」。旧形式（画面→データ→開始条件）は移行時の欠落（未試作）・明示的な null（該当なし）も判別する。操作を示すキーや任意のHTML、旧版の入口は登録せず、現行の参照を置換する。案全体の意図と表現はひな型の本文項目に投影する。共通原則と実例への参照は対象単位で共有する。
 
-比較・選定記録は[02のHTML自体を正本](25_UI.md#設計の正本と参照方向)とする。対象のUI-IDに対応する `.trialRecord` の「比較と選定」に評価時の版・条件・観察・人の判断を記入し、各案の `history` には単体表示末尾の変更履歴を新しい順で記す。Boardの更新時に記録を消さず、別のMarkdownには転記しない。
+比較・選定記録は[02のHTML自体を正本](25_UI.md#設計の正本と参照方向)とする。対象のUI-IDに対応する `.trialRecord` の「比較と選定」に評価時の版・条件・観察・人の判断を記入し、各案の `history` には単体表示末尾の変更履歴を新しい順で記す。目次の更新時に記録を消さず、別のMarkdownには転記しない。
 
 試作側は `mode=preview` と `theme` を受け取り、共通スクリプトで起動を通知する。開始条件は `scene`、製品共通のデータIDは `data` で渡す。ひな型は同一画面で標準と長い名称を比較できる。リポジトリ直下で `node 99_Roadmap/Changes/CHG-000083/ui-review/viewer-contract.test.cjs`（Windows・Edge）を実行し、[検証範囲](review-results.md)を確認する。閲覧にはブラウザ以外不要。
 

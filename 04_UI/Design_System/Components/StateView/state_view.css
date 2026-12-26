@@ -1,0 +1,6 @@
+/* State View の構造。中央に寄せ、背景・枠を持たない。領域の唯一の中身のときは領域を埋める。色・余白・間隔は定義の Semantic Token。 */
+.system .state-view{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-width:0}
+.system .state-view:only-child{min-height:100%}
+/* 置き場所から折り返しなしを継承しても、文言は領域の幅で折り返す。 */
+.system .state-view :is(.state-view-message,.state-view-description){margin:0;overflow-wrap:anywhere;white-space:normal}
+.system .state-view-icon,.system .state-view-action{display:inline-flex;align-items:center}

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCR-000021 ソース管理</title>
+<link rel="stylesheet" href="../../Assets/Viewer/Styles/docs.css">
+<link rel="stylesheet" href="../../Design_System/Generated/themes.css">
+<link rel="stylesheet" href="../../Design_System/Generated/system.css">
+<link rel="stylesheet" href="../Generated/SCR-000021.css">
+<script defer src="../../Design_System/Generated/themes.js"></script>
+<script defer src="../../Assets/Brand/identity.js"></script>
+<script defer src="../../Assets/Viewer/Scripts/docs.js"></script>
+<script defer src="../../Design_System/Generated/system.js"></script>
+<script defer src="../Generated/SCR-000021.js"></script><script data-usage src="../Generated/usage.js"></script>
+<link rel="stylesheet" href="../../Assets/Viewer/reader.css">
+<script defer data-reader="screen" data-base="../../Design_System/" src="../../Assets/Viewer/reader.js"></script></head>
+<body data-owner="UI-000021" data-id="SCR-000021" data-renderer="CMP-000006" data-icons="refresh open-detail close-detail detach maximize split right down previous-file next-file previous-change next-change" data-version="6">
+<div class="doc"><nav aria-label="資料内"><strong>Visual Design</strong>
+<div class="routes"><a href="../../02_Visual_Design.html#assembly">組立比較</a><span aria-current="page">画面定義</span><a href="../../Design_System/design_system.html#catalog">共通設計</a></div></nav>
+<div class="top"><div><div class="eyebrow">SCR-000021 ／ 第6版・内容未承認</div><h1 id="title">ソース管理</h1></div><div id="tools" class="controls"></div></div>
+<div class="spec"><aside>
+<section id="purpose"><h2>どの変更を確定するか</h2>
+<p><a href="../UI-000021/ui_definition.md#coverage">UI-000021 · K006／K015</a>。K010で選んだリポジトリと作業領域のうち、本人が読める範囲を確認し、対象差分を照合して確定または保留する。作業先と版の変更時は再照合する。</p></section>
+<section id="structure"><h2>表示と操作</h2>
+<p id="K001">作業ツリー：ステージ済みと未ステージを上下に等分し、本文だけを別々に送る。検索は両方、複数選択は一方だけ。隠れた選択を一括操作に含めない。各区画の表示件数を複数選択に渡す。0件なら新たな開始とメニューを止め、既に有効なモードの解除だけ残す。コミット対象は選択ではなくステージ全体。</p>
+<p id="K002">変更レビュー：Directとの共通祖先から確定分を読む。追跡先や未確定の変更を混ぜない。</p>
+<p id="K003">履歴：コミット、変更ファイル、差分の順に確認。コミット詳細の変更全体と選択分を区別する。列ごとに検索し、別の記録を選んだら両方にあるパスの選択だけを維持し、差分を切り替える。</p>
+<p id="K004">サブモジュール：子の状態と版を確認。取得と切替を分離。</p>
+<p id="K005">除外パターン：標準は読取専用。利用者区画とパス判定を分ける。</p>
+<p>共通枠とK001〜K005を組み立て、各表示を選定版と照合。画面外への業務遷移・実通信は含めない。</p>
+<p id="frame">共通枠は <a href="../UI-000021/ui_definition.md#common-frame">UI-000021 の共通枠の部品</a>を使い、現在地 <code>current="git"</code> と主領域の中身だけを渡す（<code>&lt;CrddWorkbench current="git"&gt;&lt;SourceControlContent/&gt;&lt;/CrddWorkbench&gt;</code>）。この画面は主領域（Page Header・条件・各表示の配置）と、コミット・ファイルの選択・絞り込み・差分・下書き・ペインの表示・確認を定義する。狭い幅・作業領域・別タブの共通の条件は共通枠から読み、未保存の判定を共通枠の作業領域の変更・機能の遷移へ渡す。主領域の方式と狭い幅の方法は <a href="../UI-000021/ui_definition.md#main-content">UI-000021 の引渡し</a>に従う。コミット履歴は Three Pane View の DrillDown を二段重ねる（履歴→変更→差分）方針とし、選定版の Tabs による切替との差として記録する（見本は変更しない）。</p></section>
+<section id="guard"><h2>復帰と入力保護</h2>
+<p>狭幅では「一覧へ」で復帰。左右比較と折り返しは独立。手元の破棄・部分置換・下書き消失では対象と残る範囲を確認。Escで取り止める。未取得・権限不足を空と区別し、処理不能時は実行しない。</p></section>
+<section><h2>利用範囲と移植</h2><p>第6版で共通枠、確定差分、子の取得・タグ切替、除外の追加削除・判定を追加。第5版は作業ツリーの上下と左右、履歴の二つの境界を個別に調整。履歴だけの開閉と狭幅の履歴・変更・差分を分離。第4版では上下の独立開閉、コミット入力の収納、選択数・変更行数と移動を追加。同一パスでも区分別に開閉する。入力を閉じると下書きが残る。比較例は一つのファイルに一つの変更ブロック。第3版では作業ツリーと履歴の変更記号・補足・差分、操作の焦点と説明を選定案に合わせた。第1版から K001 の破棄を <a href="../../Design_System/Components/Dialog/dialog.html">既存変更の破棄</a>へ分離。名称照合は不要のため、この経路では名称入力を使わない。入力中のメッセージは下書き保護、対象変更時は画面固有の再確認（対話部品を直接使い、破棄と区別）。通常のステージは即時。失敗では入力を残し対象と権限を再照合する。</p>
+<p>一覧の選択・焦点は画面、表示モードは一覧詳細、境界は直接使う分割部品。選択メニューは複数選択から内包。<a href="../../02_Visual_Design.html#usage">直接・内包利用と版</a>。模擬用の条件切替は製品外。ファイル行は選択操作でありチェック入力ではない。</p>
+<p>移植候補はWeb版のソース管理。画面第6版・参照定義の版を固定し、表示と操作通知を移す。見本・模擬応答・ブランドの検証例は除く。取得、対象版の再検査、差分操作、結果通知を接続して同じ条件で再確認する。実移植は未実施。</p></section>
+<section id="validation"><h2>試せる範囲</h2><p>ds.6 ／ <a href="usage.json">参照定義</a>。標準・多件は架空の内容。共通枠と5表示の代表操作を再構成。差分の「一覧で表示」は同じパスの行へ戻す。ファイル閲覧への接続、実際のGit操作・サブモジュールの追加削除・複雑な規則の照合は対象外。<a href="../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#ds6">基準・条件と観測</a>。長い名前の折り返し、独立検索、下書き、選択を確認。実認可、競合・回復、実機と読み上げは未評価。再読込で模擬変更は消える。</p></section>
+</aside><div><div id="views"></div></div></div></div>
+<main class="product" hidden data-brand-axis data-state-choices='{"tree":"作業ツリー","review":"変更レビュー","log":"コミット履歴","subs":"サブモジュール","ignore":"除外パターン"}' data-data-choices='{"standard":"標準","busy":"多件・長文","empty":"0件","loading":"未取得","failure":"取得失敗","denied":"権限不足"}'><div id="screen"></div></main>
+</body></html>

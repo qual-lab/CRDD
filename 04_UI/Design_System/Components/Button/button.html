@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Button｜共通設計</title>
+<link rel="stylesheet" href="../../Assets/catalog.css">
+<link rel="stylesheet" href="../../Generated/themes.css">
+<link rel="stylesheet" href="../../Generated/system.css">
+<script src="../../Generated/navigation.js"></script>
+<link rel="stylesheet" href="../../Assets/reader.css">
+<script defer data-reader="system" data-base="../../" src="../../Assets/reader.js"></script></head><body data-key="Components/Button" data-version="ds.6" data-part="Button"><main>
+<h1>Button</h1>
+<p class="lead">Primary／Secondary／Danger／Toggle。Ghostと文字リンク型の外観、密度の切替は持たない。Action／Toggle、選択中非活性・押下・Focus。Menuを分離しText/Labelを内部指定。</p>
+<div id="gallery"></div>
+<h2>使う場面と使い分け</h2>
+<p id="K001">K001 Button · Menuを分離しText/Labelを内部指定。</p>
+<dl><dt>構成部品</dt><dd><a href="../../Components/Text/text.html">Text</a></dd>
+<dt>構成・入出力</dt><dd><a href="Button.tsx">型と構造</a> · <a href="button.definition.ts">描画属性</a> · Container / Background / Border / Text / FocusRing</dd>
+<dt>検証範囲</dt><dd>操作見本は架空データ。実環境・実機・読み上げは未確認。</dd></dl>
+<details><summary>型と操作の入口</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">export type ButtonBase=Omit&lt;ComponentProps&lt;'button'>,'className'|'aria-pressed'>
+export type Behavior={behavior?:'Action';on?:never;change?:never}|{behavior:'Toggle';on:boolean;change:(next:boolean)=>void;onClick?:never}
+export type ButtonVariant='primary'|'secondary'|'danger'
+export function Button({variant='secondary',children,behavior,on,change,onClick,...props}:ButtonBase &amp; Behavior &amp; {variant?:ButtonVariant})</pre></details>
+<p class="sample-caption">設計案 · Components/Button ／ ds.6（未承認）</p>
+</main><script src="../../Generated/system.js"></script><script src="../../Generated/gallery.js"></script></body></html>

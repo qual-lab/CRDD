@@ -1,0 +1,34 @@
+/* Bar Chart の構造。棒の位置は計算値（--bar-start・--bar-size・--bar-lane）、太さ・角・色は定義の Semantic Token、系列の色は --bar-color。 */
+.system .bar-chart{display:grid;gap:var(--bar-gap);min-width:0}
+.system .bar-chart-plot{position:relative;display:grid;gap:var(--bar-gap);min-width:0}
+/* 横向き：名前・棒・値の3列を全区分で共有する。 */
+.system .bar-chart[data-orientation=horizontal] .bar-chart-plot{grid-template-columns:[label] auto [band] minmax(0,1fr) [value] auto;column-gap:var(--bar-label-gap)}
+.system .bar-chart[data-orientation=horizontal] .bar-chart-plot[data-labels=false]{grid-template-columns:[band] minmax(0,1fr) [value] auto}
+.system .bar-chart[data-orientation=horizontal] .bar-chart-datum{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:center;min-width:0}
+.system .bar-chart[data-orientation=horizontal] .bar-chart-label{grid-column:label}
+.system .bar-chart[data-orientation=horizontal] .bar-chart-band{grid-column:band}
+.system .bar-chart[data-orientation=horizontal] .bar-chart-datalabel{grid-column:value}
+.system .bar-chart[data-orientation=horizontal] .bar-chart-grid{position:relative;grid-column:band;pointer-events:none}
+.system .bar-chart-band{position:relative;display:block;block-size:var(--bar-thickness);overflow:hidden;background:transparent}
+.system .bar-chart[data-thin=true] .bar-chart-band{block-size:var(--bar-thin)}
+.system .bar-chart-band[data-track=true]{background:var(--bar-track)}
+/* 値があってすべて0の区分は（すべて欠測の区分は描かない）、溝の指定がなくても溝だけを描いて区分の存在を示す。 */
+.system .bar-chart-band[data-empty=true]{background:var(--bar-track)}
+.system .bar-chart-bar{position:absolute;inset-block:calc(var(--bar-lane) * 100% / var(--bar-lanes)) calc((var(--bar-lanes) - var(--bar-lane) - 1) * 100% / var(--bar-lanes));inset-inline-start:var(--bar-start);inline-size:var(--bar-size);background:var(--bar-color)}
+.system .bar-chart[data-variant=Grouped] .bar-chart-band{block-size:calc(var(--bar-thickness) * 2)}
+/* 縦向きの目盛りは棒の帯の行だけに重ね、目盛りの文字の分だけ左を空ける。 */
+.system .bar-chart[data-orientation=vertical] .bar-chart-grid{position:relative;grid-row:band;pointer-events:none}
+.system .bar-chart[data-orientation=vertical] .bar-chart-plot[data-axis=true]{padding-block-end:0;padding-inline-start:var(--bar-axis)}
+.system .bar-chart-plot[data-axis=true]{padding-block-end:var(--bar-tick)}
+.system .bar-chart-gridline{position:absolute;top:0;bottom:0;border-inline-start:var(--bar-grid-width) solid var(--bar-grid)}
+.system .bar-chart-ticklabel{position:absolute;bottom:calc(-1 * var(--bar-tick));transform:translateX(-50%);white-space:nowrap}
+.system .bar-chart-datalabel{font-variant-numeric:tabular-nums;white-space:nowrap}
+/* 縦向き：区分を横に並べ、棒は下から伸ばす。 */
+.system .bar-chart[data-orientation=vertical] .bar-chart-plot{grid-template-rows:[band] minmax(0,1fr) [value] auto [label] auto;grid-auto-columns:minmax(0,1fr);block-size:var(--bar-chart-height)}
+.system .bar-chart[data-orientation=vertical] .bar-chart-datum{display:grid;grid-row:1/-1;grid-template-rows:subgrid;justify-items:center;min-height:0}
+.system .bar-chart[data-orientation=vertical] .bar-chart-label{grid-row:3}
+.system .bar-chart[data-orientation=vertical] .bar-chart-datalabel{grid-row:2}
+.system .bar-chart[data-orientation=vertical] .bar-chart-band{grid-row:1;block-size:100%;inline-size:var(--bar-thickness)}
+.system .bar-chart[data-orientation=vertical] .bar-chart-bar{inset-inline:calc(var(--bar-lane) * 100% / var(--bar-lanes)) calc((var(--bar-lanes) - var(--bar-lane) - 1) * 100% / var(--bar-lanes));inset-block:auto var(--bar-start);inline-size:auto;block-size:var(--bar-size)}
+.system .bar-chart[data-orientation=vertical] .bar-chart-gridline{left:0;right:0;top:auto;bottom:auto;border-inline-start:0;border-block-start:var(--bar-grid-width) solid var(--bar-grid)}
+.system .bar-chart[data-orientation=vertical] .bar-chart-ticklabel{bottom:auto;left:0;transform:translate(-100%,-50%)}

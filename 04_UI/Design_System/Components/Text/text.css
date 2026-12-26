@@ -1,0 +1,5 @@
+/* 太さの指定は Variant の標準の太さを上書きし、Base の太さを直接参照する。数値は書かない。 */
+.system.system [data-text][data-weight=Regular]{font-weight:var(--Semantic-Base-Typography-Regular-FontWeight)}
+.system.system [data-text][data-weight=Medium]{font-weight:var(--Semantic-Base-Typography-Medium-FontWeight)}
+.system.system [data-text][data-weight=Semibold]{font-weight:var(--Semantic-Base-Typography-Semibold-FontWeight)}
+.system.system [data-text][data-weight=Bold]{font-weight:var(--Semantic-Base-Typography-Bold-FontWeight)}

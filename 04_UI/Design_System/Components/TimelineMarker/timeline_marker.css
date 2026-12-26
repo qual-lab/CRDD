@@ -1,0 +1,3 @@
+/* Timeline Marker の構造。中心を日付の位置に合わせ、Milestone は正方形を45度回す。寸法・色は定義の Semantic Token。 */
+.system .timeline-marker{position:absolute;top:50%;transform:translate(-50%,-50%);inline-size:var(--timeline-mark);block-size:var(--timeline-mark);border-radius:50%}
+.system .timeline-marker[data-variant=Milestone]{border-radius:0;transform:translate(-50%,-50%) rotate(45deg)}

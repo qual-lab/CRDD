@@ -1,0 +1,10 @@
+/* Line Chart の構造。座標は実際の幅から計算し、文字は拡大縮小しない。線・点・文字の色と太さは定義の Semantic Token、系列の色は --line-color。 */
+.system .line-chart{display:grid;min-width:0}
+.system .line-chart-plot{display:block;overflow:visible}
+.system .line-chart-line{fill:none;stroke:var(--line-color);stroke-width:var(--line-width);stroke-linejoin:round;stroke-linecap:round}
+.system .line-chart-series[data-dashed=true] .line-chart-line{stroke-dasharray:5 4;stroke-width:var(--line-dashed-width)}
+.system .line-chart-point{r:var(--line-point);fill:var(--line-color);stroke:var(--line-point-ring);stroke-width:2}
+.system .line-chart-series[data-dashed=true] .line-chart-point:not([data-isolated]){display:none}
+.system .line-chart-gridline,.system .line-chart-axis{fill:none;stroke-width:1}
+.system .line-chart-observed{fill:none;stroke-width:1;stroke-dasharray:3 3}
+.system .line-chart text{font:inherit;font-size:var(--line-text);font-variant-numeric:tabular-nums}

@@ -1,0 +1,4 @@
+/* Changed File Item の構造。ファイル名とフォルダーは自身の要素で1行に省略し、フォルダーは末尾側を残す。色・寸法は定義の Semantic Token。 */
+.system .changed-file-name,.system .changed-file-folder{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
+.system .changed-file-folder{direction:rtl;text-align:start;unicode-bidi:plaintext}
+.system .changed-file-status{display:inline-block;min-inline-size:1ch;text-align:center}

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Link｜共通設計</title>
+<link rel="stylesheet" href="../../Assets/catalog.css">
+<link rel="stylesheet" href="../../Generated/themes.css">
+<link rel="stylesheet" href="../../Generated/system.css">
+<script src="../../Generated/navigation.js"></script>
+<link rel="stylesheet" href="../../Assets/reader.css">
+<script defer data-reader="system" data-base="../../" src="../../Assets/reader.js"></script></head><body data-key="Components/Link" data-version="ds.6" data-part="Link"><main>
+<h1>Link</h1>
+<p class="lead">遷移だけを担う。内部は同じタブ、外部は別タブで開く。ダイアログ・展開・編集の開始は Button、別タブへの複製は Icon Button を使う。</p>
+<div id="gallery"></div>
+<h2>使う場面と使い分け</h2>
+<p id="K001">K001 Link · 実行操作をリンクに見せない。無効時は文字を残して灰色にし、移動を止める。理由は必要な場合だけ添える。</p>
+<dl><dt>構成部品</dt><dd><a href="../../Components/Text/text.html">Text</a> · <a href="../../Components/Icon/icon.html">Icon</a> · <a href="../../Components/Tooltip/tooltip.html">Tooltip</a></dd>
+<dt>構成・入出力</dt><dd><a href="Link.tsx">型と構造</a> · <a href="link.definition.ts">描画属性</a> · Text / Background / Container / FocusRing / Reason</dd>
+<dt>検証範囲</dt><dd>操作見本は架空データ。実環境・実機・読み上げは未確認。</dd></dl>
+<details><summary>型と操作の入口</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">type Content={children:ReactNode;icon?:IconKey|undefined;label?:undefined}|{children?:undefined;icon:IconKey;label:string}
+export function Link({href,children,icon,label:name,external=false,disabled=false,reason,textVariant:variant='BodyMedium',weight='Medium',onClick}:Content&amp;{onClick?:((e:MouseEvent&lt;HTMLAnchorElement>)=>void)|undefined;href:string;external?:boolean;disabled?:boolean;reason?:string|undefined;textVariant?:TextVariant;weight?:TextWeight})</pre></details>
+<p class="sample-caption">設計案 · Components/Link ／ ds.6（未承認）</p>
+</main><script src="../../Generated/system.js"></script><script src="../../Generated/gallery.js"></script></body></html>

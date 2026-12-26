@@ -1,0 +1,100 @@
+.system{
+ background:var(--canvas);color:var(--ink);color-scheme:dark;overflow-wrap:anywhere;
+ &,:where(*){box-sizing:border-box}
+ [hidden]{display:none!important}
+ :is(button,select,input,textarea){color:inherit;font:inherit}
+ :is(button,summary,select){cursor:pointer}
+ :is(:focus-visible,[data-state=focus],[data-focus=true]){outline:var(--focus-width) solid var(--Semantic-Base-Interactive-Focus-Color);outline-offset:-3px}
+ :is(h1,h2,h3){color:var(--strong);font-weight:var(--type-heading)}
+ :is(strong,summary){color:var(--strong);font-weight:var(--type-strong)}
+ small{font-size:var(--type-meta);color:var(--muted)}
+ .identifier{white-space:nowrap}
+ .identifier:has(>.identifier-part){white-space:normal}
+ .identifier-part{white-space:nowrap}
+ .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .ref-link{display:inline-flex;align-items:center;text-decoration:none;cursor:pointer}
+ /* Breadcrumb の構造。常に1行で高さを変えない。祖先は縮めず「…」へ畳み、最後に現在地の名称だけを省略する。色・寸法・余白は定義の Semantic Token。 */
+ /* 置き場所が grid・flex でも内容の幅で広がらず、置き場所の幅に収めてから畳む。 */
+ .crumb{min-width:0;max-width:100%}
+ .crumb ol{display:flex;flex-wrap:nowrap;align-items:center;list-style:none;margin:0;padding:0;min-width:0;overflow:clip;overflow-clip-margin:4px}
+ .crumb li{display:inline-flex;align-items:center;flex:none;white-space:nowrap}
+ .crumb li.crumb-here{flex:0 1 auto;min-width:0}
+ .crumb-current{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}
+ .crumb-step{background:none;border:0;cursor:pointer;text-align:start;white-space:nowrap}
+ .ref-link[aria-disabled=true]{cursor:not-allowed}
+ .ref-reason{margin-inline-start:4px}
+ .ref-link[aria-invalid=true]{cursor:auto}
+ /* Link は内側の余白を持たないため、焦点の輪を内側に引くと文字・図柄に重なる。余白を持つ部品と同じく輪が中身に重ならないよう外側に描く。 */
+ .ref-link:is(:focus-visible,[data-state=focus],[data-focus=true]){outline-offset:2px}
+ .grow{flex:1}
+ .tools,.tabs,.field{display:flex;align-items:center;gap:var(--gap);flex-wrap:wrap;min-width:0}
+ .filters{flex:1 1 230px}
+ .tabs button{display:inline-flex;align-items:center;justify-content:center;background:none;border:0;border-bottom-style:solid;border-top:var(--Semantic-Components-Tabs-Primary-Indicator-Width) solid transparent}
+ /* 入力の外枠・面・寸法・余白は各入力の定義の Semantic Token から出す。ここには構造だけを置く。 */
+ .field{flex-wrap:nowrap;box-sizing:border-box}
+ .field:has(input){flex:1 1 145px}
+ /* 焦点の枠は境界の内側に描き、Invalid の境界の色を隠さない。 */
+ .field:is(:has(> :is(input,select,textarea,.select-trigger):focus-visible),[data-focus=true]){outline-style:solid;outline-offset:-3px}
+ .field>:is(input,select,textarea,.select-trigger):focus-visible{outline:none}
+ /* Primary・Compact の Select は枠の中のボタンで一覧を開く。枠と面は Select の定義、ボタンは中身を並べるだけ。 */
+ .field>.select-trigger{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:1;min-width:0;height:100%;padding:0;border:0;background:transparent;text-align:start}
+ .field>.select-trigger>[data-text]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ @media(forced-colors:active){.field:is(:has(:focus-visible),[data-focus=true]){outline-color:Highlight}}
+ input,select,textarea{background:transparent;min-width:0;max-width:100%}
+ input,select{border:0;flex:1;height:100%}
+ option,dialog,.options{color:var(--ink);background:var(--canvas)}
+ .text-area{display:block;width:100%;box-sizing:border-box;resize:vertical}
+ dialog{max-width:min(92%,480px);border:var(--stroke) solid var(--edge);border-radius:var(--radius);padding:20px}
+ dialog::backdrop{background:#0007}
+ .division{display:grid;height:100%;min-height:0}
+ .division[data-display]:not([data-display=both]){grid-template-columns:minmax(0,1fr)!important}
+ .division>div{min-height:0;min-width:0}
+ progress{accent-color:var(--focus);background:var(--track);border:0;height:9px;border-radius:3px;max-width:100%;overflow:hidden;appearance:none}
+ progress::-webkit-progress-bar{background:transparent}
+ progress::-webkit-progress-value{background:var(--focus)}
+ progress::-moz-progress-bar{background:var(--focus)}
+ summary{padding:9px 12px;background:var(--raised)}
+ .increase{color:var(--good)}
+ .decrease{color:var(--bad)}
+}
+.system:is([data-mode=snow],[data-mode=sky],[data-mode=lagoon]){color-scheme:light}
+/* Application の配置。帯の面・文字・境界・幅・高さは各バーの定義が持つ（Title Bar・Function Bar）。ここは格子の位置だけ。 */
+.system .workspace{height:100%;display:grid;grid-template:auto minmax(0,1fr)/auto minmax(0,1fr)}
+.workspace>.zone-top{grid-area:1/2/2/3}
+
+
+
+.workspace>.zone-side{grid-area:1/1/3/2}
+
+
+.workspace>.zone-main{grid-area:2/2/3/3;min-width:0;display:flex;min-height:0;flex-direction:column}
+.system .zone-header{flex:none}
+.system .zone-header>strong{font-size:var(--type-section);margin-right:var(--gap)}
+.workspace .zone-filter{margin-bottom:var(--section-y)}
+.workspace .zone-main>.division{flex:1;height:auto}
+.workspace .zone-main>.division>div>div{height:100%}
+.workspace .change-stack{display:grid;grid-template-rows:auto repeat(2,minmax(0,1fr));height:100%;gap:var(--gap)}
+
+.workspace .inset{padding:var(--panel-y) var(--panel-x)}
+.workspace .inset h3{margin:0 0 var(--gap);font-size:var(--type-section)}
+.workspace .inset p{margin:0 0 1em}
+.workspace .evidence{display:grid;background:var(--raised);padding:var(--evidence-y) var(--panel-x);gap:var(--gap)}
+.workspace .evidence b{color:var(--focus);font-size:var(--type-page)}
+/* 狭い幅は Application 自身の data-narrow。Function Bar は Application が外し、Title Bar と主領域を全幅にする。 */
+.system .workspace[data-narrow=true]{grid-template:auto minmax(0,1fr)/minmax(0,1fr)}
+.workspace[data-narrow=true]>.zone-top{grid-area:1/1}
+.workspace[data-narrow=true]>.zone-main{grid-area:2/1}
+[data-narrow=true] .zone-header{padding-block:6px}
+[data-narrow=true] .zone-header strong{font-size:var(--type-body)}
+
+.system .workspace .inset h4{margin:var(--gap) 0}
+.system .signature{display:grid;place-items:center;min-height:32px}
+.system .brand-key{display:inline-block;width:1em;height:1em;background:var(--brand-mark)}
+.system .needs-action{color:var(--warn);background:var(--warning-fill);padding:var(--cell-y) var(--cell-x)}
+.system .zone-header h1{font-size:var(--Semantic-Base-Typography-XLarge-FontSize);margin:0 var(--frame-x) 0 0}
+.system [data-narrow=true] .zone-header h1{font-size:var(--type-section)}
+/* ブラウザの入力表示を通常のテキスト行ボックスに固定しない。 */
+.system.system .field input[data-text]::placeholder,
+.system.system .field select[data-text=Body]{line-height:normal}
+.system [data-text]{font-variant-numeric:var(--type-figures,tabular-nums)}
+.system :is([data-text=Code],[data-text=Identifier],[data-mark]){font-variant-numeric:normal}

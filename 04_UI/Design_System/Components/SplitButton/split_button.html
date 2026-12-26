@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Split Button｜共通設計</title>
+<link rel="stylesheet" href="../../Assets/catalog.css">
+<link rel="stylesheet" href="../../Generated/themes.css">
+<link rel="stylesheet" href="../../Generated/system.css">
+<script src="../../Generated/navigation.js"></script>
+<link rel="stylesheet" href="../../Assets/reader.css">
+<script defer data-reader="system" data-base="../../" src="../../Assets/reader.js"></script></head><body data-key="Components/SplitButton" data-version="ds.6" data-part="SplitButton"><main>
+<h1>Split Button</h1>
+<p class="lead">主操作とメニューの独立活性。0件OFFは両方無効、0件ONは左だけ有効。Escで閉じて右に焦点を戻す。左はToggle、右はメニュー。Action型は利用実績確認後。</p>
+<div id="gallery"></div>
+<h2>使う場面と使い分け</h2>
+<p id="K001">K001 Split Button · Action型は利用実績確認後。</p>
+<dl><dt>構成部品</dt><dd><a href="../../Components/Button/button.html">Button</a> ／ <a href="../../Components/Menu/menu.html">Menu</a> ／ <a href="../../Components/MenuItem/menu_item.html">Menu Item</a> ／ <a href="../../Components/Tooltip/tooltip.html">Tooltip</a> ／ <a href="../../Components/Icon/icon.html">Icon</a> ／ <a href="../../Components/Popover/popover.html">Popover</a></dd>
+<dt>構成・入出力</dt><dd><a href="SplitButton.tsx">型と構造</a> · <a href="splitButton.definition.ts">描画属性</a> · Container / Border / Background / Text / MainButton / MainBackground / MenuButton / MenuBackground / FocusRing / Divider</dd>
+<dt>検証範囲</dt><dd>操作見本は架空データ。実環境・実機・読み上げは未確認。</dd></dl>
+<details><summary>型と操作の入口</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">type Props={label:string;menuLabel:string;items:readonly {label:string;disabled:boolean;run:()=>void}[];on:boolean;change:(on:boolean)=>void;disabled?:boolean;toggleDisabled?:boolean;menuDisabled?:boolean;'data-state'?:string}
+export function SplitButton({label,menuLabel,items,on,change,disabled=false,toggleDisabled=false,menuDisabled=false,'data-state':state}:Props)</pre></details>
+<p class="sample-caption">設計案 · Components/SplitButton ／ ds.6（未承認）</p>
+</main><script src="../../Generated/system.js"></script><script src="../../Generated/gallery.js"></script></body></html>

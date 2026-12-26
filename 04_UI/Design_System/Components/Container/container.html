@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Container｜共通設計</title>
+<link rel="stylesheet" href="../../Assets/catalog.css">
+<link rel="stylesheet" href="../../Generated/themes.css">
+<link rel="stylesheet" href="../../Generated/system.css">
+<script src="../../Generated/navigation.js"></script>
+<link rel="stylesheet" href="../../Assets/reader.css">
+<script defer data-reader="system" data-base="../../" src="../../Assets/reader.js"></script></head><body data-key="Components/Container" data-version="ds.6" data-part="Container"><main>
+<h1>Container</h1>
+<p class="lead">並べる・まとめる・作業の領域を作る Layout の器。Primary（素の配置）・Card（情報のまとまり）・Panel（作業領域）。</p>
+<div id="gallery"></div>
+<h2>使う場面と使い分け</h2>
+<p id="K001">K001 Container · Header（任意）・Content（必須）・Footer（任意）。渡さない領域は余白も線も描かず、境界は Divider。Header と Footer は固定し、Content だけをスクロールする。Card の Selectable は既定で OFF、選択は親が持つ。開閉・分割の比率・戻す契機は利用側が持つ。旧 Stack・Card・Panel・Scroll Area の後継。選べる Card は一つの押せる面で、見出し・下部・スクロールを持たない。選択中は淡い選択面・左端の内側の 4px の印・通常の枠の色の四辺 2px の枠で示し、外寸・角丸・文字の位置を動かさない。未選択の強調の枠（emphasis）と操作面への入力（control）を受ける。スクロールする本文の読み上げ名は label か labelledBy（見出しの名前の id）で示す。</p>
+<dl><dt>構成部品</dt><dd><a href="../../Components/Divider/divider.html">Divider</a> ／ <a href="../../Components/ScrollBar/scroll_bar.html">Scroll Bar</a>（スクロールの見た目。DOM の子ではない）</dd>
+<dt>構成・入出力</dt><dd><a href="Container.tsx">型と構造</a> · <a href="container.definition.ts">描画属性</a> · Header / Content / Footer · Direction / Alignment / Justify / Wrap / Hug・Fill・Fixed / Gap / Padding · Scroll None・Vertical・Horizontal・Both</dd>
+<dt>検証範囲</dt><dd>操作見本は架空データ。実環境・実機・読み上げは未確認。</dd></dl>
+<details><summary>型と操作の入口</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">export type CardControl={ref?:Ref&lt;HTMLButtonElement&gt;|undefined;tabIndex?:number|undefined;onKeyDown?:((e:KeyboardEvent&lt;HTMLButtonElement&gt;)=&gt;void)|undefined;describedBy?:string|undefined;title?:string|undefined}
+type Common={
+ variant?:ContainerVariant
+ children?:ReactNode
+ /** 本文の並べ方。 */
+ direction?:Direction;align?:Alignment;justify?:Justify;wrap?:boolean
+ gap?:SpaceValue;padding?:Spacing
+ headerGap?:SpaceValue;headerPadding?:Spacing;footerGap?:SpaceValue;footerPadding?:Spacing
+ width?:Sizing;height?:Sizing;size?:{width?:string;height?:string}
+ scrollbar?:ScrollVisibility
+ scrollRef?:Ref&lt;ScrollHandle&gt;
+ /** 複数の領域の位置を利用側が持つ。ID が同じ間は再描画で位置を戻さない。 */
+ memory?:Map&lt;string,[number,number]&gt;;scrollId?:string
+ /** 領域の名前。スクロールする本文と選べる Card の読み上げに使う。 */
+ label?:string|undefined
+ /** スクロールする本文の読み上げ名を別の要素（見出しの名前など）の id で示す。label より優先する。 */
+ labelledBy?:string|undefined
+ as?:&#x27;div&#x27;|&#x27;section&#x27;|&#x27;article&#x27;|&#x27;aside&#x27;|&#x27;li&#x27;
+ selected?:boolean;select?:(()=&gt;void)|undefined;disabled?:boolean
+ /** Viewer の固定見本で状態を示す。 */
+ state?:&#x27;hover&#x27;|&#x27;press&#x27;|&#x27;focus&#x27;|undefined
+}
+/** 選べる Card（既定は選べない）は一つの押せる面で、見出し・下部・スクロールを持たない（中に区画や別の操作を入れない）。選択状態は親が持つ。 */
+type Props=Common&amp;({selectable?:false;header?:ReactNode;footer?:ReactNode;scroll?:ScrollAxis}|{variant:&#x27;Card&#x27;;selectable:true;header?:never;footer?:never;scroll?:never
+ /** 操作面への入力。 */
+ control?:CardControl|undefined
+ /** 未選択のときの強調の枠の色（CSS の色。利用側の Semantic Token の変数を渡す）。選択中は選択の表示を優先する。 */
+ emphasis?:string|undefined})
+export function Container({variant=&#x27;Primary&#x27;,header,footer,children,direction,align,justify,wrap=false,gap,padding,headerGap,headerPadding,footerGap,footerPadding,width,height,size,scroll=&#x27;None&#x27;,scrollbar=&#x27;Auto&#x27;,scrollRef,memory,scrollId,label,labelledBy,as=&#x27;div&#x27;,selectable=false,selected=false,select,disabled=false,state,...rest}:Props)</pre></details>
+<p class="sample-caption">設計案 · Components/Container ／ ds.6（未承認）</p>
+</main><script src="../../Generated/system.js"></script><script src="../../Generated/gallery.js"></script></body></html>

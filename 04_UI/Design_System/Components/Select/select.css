@@ -1,0 +1,10 @@
+/* Select の Plain の構造。枠と通常の背景を持たず、置いた場所の文字色（currentColor）を受け継ぐ。
+   Hover・Pressed の面と焦点の枠は、受け継いだ色に定義の Semantic Token（Overlay・FocusRing の Opacity）を掛けて描く。寸法も定義の Token。 */
+.system .select-plain{display:inline-flex;align-items:center;box-sizing:border-box;max-width:100%;min-width:0;margin:0;border:0;font:inherit;color:inherit;text-align:start;cursor:pointer;
+ background-color:color-mix(in srgb,currentColor calc(var(--select-plain-overlay,0) * 100%),transparent)}
+.system .select-plain>[data-text]{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.system .select-plain>svg{flex:none}
+.system .select-plain:disabled{cursor:default}
+.system .select-plain:is(:focus-visible,[data-state=focus],[data-focus=true]){outline-style:solid;
+ outline-color:color-mix(in srgb,currentColor calc(var(--select-plain-ring,1) * 100%),transparent)}
+@media(forced-colors:active){.system .select-plain:is(:focus-visible,[data-focus=true]){outline-color:Highlight}}

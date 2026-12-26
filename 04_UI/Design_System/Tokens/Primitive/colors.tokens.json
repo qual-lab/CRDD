@@ -1,0 +1,1449 @@
+{
+  "Primitive": {
+    "Color": {
+      "$type": "color",
+      "White": {
+        "Pure": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                1,
+                1,
+                1
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Frost": {
+          "L5": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.9254901960784314,
+                0.9725490196078431,
+                1
+              ],
+              "alpha": 0.97
+            }
+          }
+        },
+        "Pearl": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.9333333333333333,
+                0.9450980392156862,
+                0.9725490196078431
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Ice": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.9098039215686274,
+                0.9725490196078431,
+                1
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Snow": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.9686274509803922,
+                0.9764705882352941,
+                0.984313725490196
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Mist": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.9333333333333333,
+                0.9450980392156862,
+                0.9607843137254902
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Cloud": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.9568627450980393,
+                0.9803921568627451,
+                0.996078431372549
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Porcelain": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.9607843137254902,
+                0.9803921568627451,
+                0.9803921568627451
+              ],
+              "alpha": 1
+            }
+          }
+        }
+      },
+      "Gray": {
+        "Fog": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8509803921568627,
+                0.8784313725490196,
+                0.9098039215686274
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Silver": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8,
+                0.8313725490196079,
+                0.8941176470588236
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Steel": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.7294117647058823,
+                0.7843137254901961,
+                0.8431372549019608
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Ash": {
+          "L2": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.5490196078431373,
+                0.5882352941176471,
+                0.7058823529411765
+              ],
+              "alpha": 0.1
+            }
+          }
+        },
+        "Slate": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.3254901960784314,
+                0.39215686274509803,
+                0.4666666666666667
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Storm": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.2784313725490196,
+                0.39215686274509803,
+                0.49019607843137253
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Pewter": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.3137254901960784,
+                0.40784313725490196,
+                0.43137254901960786
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Graphite": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.27450980392156865,
+                0.3686274509803922,
+                0.3843137254901961
+              ],
+              "alpha": 1
+            }
+          }
+        }
+      },
+      "Transparent": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0,
+            0,
+            0
+          ],
+          "alpha": 0
+        }
+      },
+      "Navy": {
+        "Abyss": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.011764705882352941,
+                0.0196078431372549,
+                0.047058823529411764
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Midnight": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.0196078431372549,
+                0.03529411764705882,
+                0.0784313725490196
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Deep": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.03137254901960784,
+                0.058823529411764705,
+                0.11764705882352941
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Dark": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.03529411764705882,
+                0.0784313725490196,
+                0.13333333333333333
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Marine": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.050980392156862744,
+                0.10196078431372549,
+                0.17254901960784313
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Ink": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.054901960784313725,
+                0.06666666666666667,
+                0.12549019607843137
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Harbor": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.09411764705882353,
+                0.1450980392156863,
+                0.21176470588235294
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Ocean": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.06274509803921569,
+                0.16470588235294117,
+                0.2627450980392157
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Eclipse": {
+          "L4": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0,
+                0.03137254901960784,
+                0.08627450980392157
+              ],
+              "alpha": 0.55
+            }
+          }
+        },
+        "Trench": {
+          "L5": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0,
+                0.047058823529411764,
+                0.11764705882352941
+              ],
+              "alpha": 0.82
+            }
+          }
+        },
+        "Fjord": {
+          "L4": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0,
+                0.047058823529411764,
+                0.10980392156862745
+              ],
+              "alpha": 0.48
+            }
+          }
+        },
+        "Baltic": {
+          "L5": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0,
+                0.06274509803921569,
+                0.14901960784313725
+              ],
+              "alpha": 0.76
+            }
+          }
+        },
+        "Admiral": {
+          "L5": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0,
+                0.06274509803921569,
+                0.1411764705882353
+              ],
+              "alpha": 0.72
+            }
+          }
+        },
+        "Twilight": {
+          "L4": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.054901960784313725,
+                0.08627450980392157,
+                0.1803921568627451
+              ],
+              "alpha": 0.62
+            }
+          }
+        },
+        "Night": {
+          "L4": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.07058823529411765,
+                0.10980392156862745,
+                0.2196078431372549
+              ],
+              "alpha": 0.56
+            }
+          }
+        },
+        "Prussian": {
+          "L4": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.09411764705882353,
+                0.1411764705882353,
+                0.25882352941176473
+              ],
+              "alpha": 0.65
+            }
+          }
+        },
+        "Denim": {
+          "L5": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.10980392156862745,
+                0.16470588235294117,
+                0.2980392156862745
+              ],
+              "alpha": 0.7
+            }
+          }
+        },
+        "Charcoal": {
+          "L3": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.12549019607843137,
+                0.13725490196078433,
+                0.19607843137254902
+              ],
+              "alpha": 0.3
+            }
+          },
+          "L4": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": {
+                "$ref": "#/Primitive/Color/Navy/Charcoal/L3/$value/components"
+              },
+              "alpha": 0.5
+            }
+          },
+          "L5": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": {
+                "$ref": "#/Primitive/Color/Navy/Charcoal/L3/$value/components"
+              },
+              "alpha": 0.8
+            }
+          }
+        }
+      },
+      "Blue": {
+        "Snow": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.9294117647058824,
+                0.9529411764705882,
+                0.9764705882352941
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Ice": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.9176470588235294,
+                0.9647058823529412,
+                1
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Frost": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8941176470588236,
+                0.9333333333333333,
+                0.9764705882352941
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Breeze": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8901960784313725,
+                0.9490196078431372,
+                0.9882352941176471
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Pale": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.803921568627451,
+                0.9137254901960784,
+                0.9882352941176471
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Cloud": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.788235294117647,
+                0.8745098039215686,
+                0.9372549019607843
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Powder": {
+          "L4": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.7686274509803922,
+                0.8784313725490196,
+                0.9490196078431372
+              ],
+              "alpha": 0.78
+            }
+          },
+          "L5": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": {
+                "$ref": "#/Primitive/Color/Blue/Powder/L4/$value/components"
+              },
+              "alpha": 0.95
+            }
+          }
+        },
+        "Glacier": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.7529411764705882,
+                0.8784313725490196,
+                0.9411764705882353
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Sky": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.6235294117647059,
+                0.7764705882352941,
+                0.8784313725490196
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Mist": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.47843137254901963,
+                0.6823529411764706,
+                0.7843137254901961
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Sapphire": {
+          "L4": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.39215686274509803,
+                0.6274509803921569,
+                1
+              ],
+              "alpha": 0.42
+            }
+          }
+        },
+        "Azure": {
+          "L2": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.35294117647058826,
+                0.6235294117647059,
+                1
+              ],
+              "alpha": 0.1
+            }
+          },
+          "L4": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": {
+                "$ref": "#/Primitive/Color/Blue/Azure/L2/$value/components"
+              },
+              "alpha": 0.45
+            }
+          }
+        },
+        "Cornflower": {
+          "L1": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.3137254901960784,
+                0.5098039215686274,
+                0.8627450980392157
+              ],
+              "alpha": 0.08
+            }
+          },
+          "L2": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": {
+                "$ref": "#/Primitive/Color/Blue/Cornflower/L1/$value/components"
+              },
+              "alpha": 0.14
+            }
+          },
+          "L3": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": {
+                "$ref": "#/Primitive/Color/Blue/Cornflower/L1/$value/components"
+              },
+              "alpha": 0.25
+            }
+          }
+        },
+        "Cobalt": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.3058823529411765,
+                0.5137254901960784,
+                0.803921568627451
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Slate": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.3803921568627451,
+                0.45098039215686275,
+                0.6784313725490196
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Indigo": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.3411764705882353,
+                0.4117647058823529,
+                0.7411764705882353
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Bright": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0,
+                0.47058823529411764,
+                0.7843137254901961
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Royal": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.1450980392156863,
+                0.38823529411764707,
+                0.6509803921568628
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Deep": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0,
+                0.3607843137254902,
+                0.6235294117647059
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Steel": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.12549019607843137,
+                0.3411764705882353,
+                0.5607843137254902
+              ],
+              "alpha": 1
+            }
+          }
+        }
+      },
+      "Cyan": {
+        "Bright": {
+          "L1": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": {
+                "$ref": "#/Primitive/Color/Cyan/Bright/Solid/$value/components"
+              },
+              "alpha": 0.06
+            }
+          },
+          "L2": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": {
+                "$ref": "#/Primitive/Color/Cyan/Bright/Solid/$value/components"
+              },
+              "alpha": 0.1
+            }
+          },
+          "L3": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": {
+                "$ref": "#/Primitive/Color/Cyan/Bright/Solid/$value/components"
+              },
+              "alpha": 0.12
+            }
+          },
+          "L4": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": {
+                "$ref": "#/Primitive/Color/Cyan/Bright/Solid/$value/components"
+              },
+              "alpha": 0.18
+            }
+          },
+          "L5": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": {
+                "$ref": "#/Primitive/Color/Cyan/Bright/Solid/$value/components"
+              },
+              "alpha": 0.28
+            }
+          },
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.27450980392156865,
+                0.8235294117647058,
+                1
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Vivid": {
+          "L1": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0,
+                0.7843137254901961,
+                1
+              ],
+              "alpha": 0.06
+            }
+          },
+          "L2": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": {
+                "$ref": "#/Primitive/Color/Cyan/Vivid/L1/$value/components"
+              },
+              "alpha": 0.1
+            }
+          },
+          "L3": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": {
+                "$ref": "#/Primitive/Color/Cyan/Vivid/L1/$value/components"
+              },
+              "alpha": 0.15
+            }
+          },
+          "L4": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": {
+                "$ref": "#/Primitive/Color/Cyan/Vivid/L1/$value/components"
+              },
+              "alpha": 0.28
+            }
+          },
+          "L5": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": {
+                "$ref": "#/Primitive/Color/Cyan/Vivid/L1/$value/components"
+              },
+              "alpha": 0.32
+            }
+          }
+        },
+        "Electric": {
+          "L4": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0,
+                0.8627450980392157,
+                1
+              ],
+              "alpha": 0.55
+            }
+          }
+        },
+        "Turquoise": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0,
+                0.7843137254901961,
+                0.9411764705882353
+              ],
+              "alpha": 1
+            }
+          }
+        }
+      },
+      "Teal": {
+        "Mist": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.9294117647058824,
+                0.9725490196078431,
+                0.9686274509803922
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Pale": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8313725490196079,
+                0.9372549019607843,
+                0.9254901960784314
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Haze": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.7843137254901961,
+                0.8705882352941177,
+                0.8627450980392157
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Sage": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.592156862745098,
+                0.7490196078431373,
+                0.7411764705882353
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Steel": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.3843137254901961,
+                0.5882352941176471,
+                0.611764705882353
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Medium": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0,
+                0.396078431372549,
+                0.44313725490196076
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Dark": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0,
+                0.34509803921568627,
+                0.3843137254901961
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Deep": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0,
+                0.19607843137254902,
+                0.2235294117647059
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Ink": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.10588235294117647,
+                0.2,
+                0.23137254901960785
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Spruce": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.09019607843137255,
+                0.4117647058823529,
+                0.3411764705882353
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Emerald": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0,
+                0.4117647058823529,
+                0.34509803921568627
+              ],
+              "alpha": 1
+            }
+          }
+        }
+      },
+      "Green": {
+        "Pale": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8980392156862745,
+                0.9647058823529412,
+                0.9098039215686274
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Light": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.7372549019607844,
+                1,
+                0.796078431372549
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Spring": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.4470588235294118,
+                0.9607843137254902,
+                0.7372549019607844
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Emerald": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0,
+                0.9098039215686274,
+                0.5882352941176471
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Grass": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.1843137254901961,
+                0.5803921568627451,
+                0.34509803921568627
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Forest": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.13725490196078433,
+                0.45098039215686275,
+                0.21176470588235294
+              ],
+              "alpha": 1
+            }
+          }
+        }
+      },
+      "Yellow": {
+        "Butter": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                1,
+                0.9568627450980393,
+                0.8627450980392157
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Cream": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                1,
+                0.9450980392156862,
+                0.8549019607843137
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Straw": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                1,
+                0.8823529411764706,
+                0.6470588235294118
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Amber": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                1,
+                0.7764705882352941,
+                0.3607843137254902
+              ],
+              "alpha": 1
+            }
+          }
+        }
+      },
+      "Orange": {
+        "Cream": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.984313725490196,
+                0.9490196078431372,
+                0.9019607843137255
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Bright": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                1,
+                0.5490196078431373,
+                0
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Caramel": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.7215686274509804,
+                0.47843137254901963,
+                0.12549019607843137
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Ochre": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.5764705882352941,
+                0.3137254901960784,
+                0
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Copper": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.5450980392156862,
+                0.29411764705882354,
+                0
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Bronze": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.5294117647058824,
+                0.29411764705882354,
+                0.054901960784313725
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Rust": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.5529411764705883,
+                0.2627450980392157,
+                0.043137254901960784
+              ],
+              "alpha": 1
+            }
+          }
+        }
+      },
+      "Red": {
+        "Blush": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                1,
+                0.9294117647058824,
+                0.9411764705882353
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Coral": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                1,
+                0.43137254901960786,
+                0.47058823529411764
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Pink": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                1,
+                0.26666666666666666,
+                0.4
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Brick": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.7725490196078432,
+                0.40784313725490196,
+                0.40784313725490196
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Carmine": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.6745098039215687,
+                0.1450980392156863,
+                0.2549019607843137
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Crimson": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.6823529411764706,
+                0.1450980392156863,
+                0.26666666666666666
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Ruby": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.6470588235294118,
+                0.1843137254901961,
+                0.26666666666666666
+              ],
+              "alpha": 1
+            }
+          }
+        }
+      },
+      "Purple": {
+        "Lilac": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8509803921568627,
+                0.6862745098039216,
+                1
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Violet": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.6666666666666666,
+                0.4470588235294118,
+                0.9803921568627451
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Iris": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.34901960784313724,
+                0.32941176470588235,
+                0.611764705882353
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Grape": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.3843137254901961,
+                0.26666666666666666,
+                0.5803921568627451
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Plum": {
+          "Solid": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.396078431372549,
+                0.2196078431372549,
+                0.592156862745098
+              ],
+              "alpha": 1
+            }
+          }
+        }
+      }
+    }
+  }
+}

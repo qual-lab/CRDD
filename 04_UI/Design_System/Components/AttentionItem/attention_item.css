@@ -1,0 +1,2 @@
+/* Attention Item の構造。参照 ID は一件の途中で折り返さず、ID の間（←）で折り返す。色は定義の Semantic Token。 */
+.system .attention-reference{white-space:nowrap}

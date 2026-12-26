@@ -1,0 +1,8 @@
+/* Icon Button の構造。寸法・色は定義の Semantic Token。
+   Primary は置いた場所の文字色（currentColor）を受け継ぎ、Hover・Pressed の面と焦点の枠は受け継いだ色に定義の割合（Overlay・FocusRing の Opacity）を掛けて描く。 */
+.system .action.icon[data-variant=Primary]{color:inherit;background-color:color-mix(in srgb,currentColor calc(var(--icon-button-overlay,0) * 100%),transparent)}
+.system .action.icon[data-variant=Primary]:is(:focus-visible,[data-state=focus],[data-focus=true]){outline-color:color-mix(in srgb,currentColor calc(var(--icon-button-ring,1) * 100%),transparent)}
+/* Navigation。外寸は図柄と定義の余白で決まる。現在地の印はボタンの 65% の高さで、自身の外側の先頭（定義の距離だけ外）に置く（D trial.27 と同じく帯の端に寄せる）。 */
+.system .action.icon[data-variant=Navigation]{position:relative}
+.system .action.icon[data-variant=Navigation][aria-current]::before{content:"";position:absolute;inset-inline-start:calc(-1 * var(--nav-marker-offset,0px));height:65%;background:currentColor}
+@media(forced-colors:active){.system .action.icon[data-variant=Primary]:is(:focus-visible,[data-focus=true]){outline-color:Highlight}}

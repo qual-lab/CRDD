@@ -1,0 +1,10 @@
+/* Image Viewer の構造。表示領域が移動（スクロール）し、画像は倍率に応じた大きさで中央に置く。スクロールバーの外観は製品の .system 全体の規則に任せる。 */
+.system .image-view{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;height:100%}
+.system .image-view-canvas{flex:1;min-height:0;overflow:auto;cursor:grab;touch-action:none;position:relative}
+.system .image-view-canvas:active{cursor:grabbing}
+.system .image-view[data-checker=true] .image-view-canvas{background-image:conic-gradient(var(--image-view-checker-a) 25%,var(--image-view-checker-b) 0 50%,var(--image-view-checker-a) 0 75%,var(--image-view-checker-b) 0);background-size:var(--image-view-checker-size) var(--image-view-checker-size);background-attachment:local}
+.system .image-view-stage{position:relative}
+.system .image-view-frame{position:absolute;display:flex}
+.system .image-view-frame[data-loading]{visibility:hidden}
+.system .image-view-frame>*{user-select:none;-webkit-user-select:none}
+.system .image-view-state{position:absolute;inset:0;display:grid}

@@ -1,0 +1,17 @@
+/* Execution Monitor の構造。入口は置いた場所の文字色を受け継ぎ、面と焦点の枠はその色に定義の割合を掛けて描く。色・寸法は定義の Semantic Token。
+   狭い幅の間隔は帯（Title Bar）と同じ配置の値を使う。置き場所の要素は参照しない。 */
+.system .execution-monitor-trigger{display:inline-flex;align-items:center;gap:var(--gap);flex:none;min-width:0;box-sizing:border-box;margin:0;padding-block:0;padding-inline:var(--cell-x);
+ font:inherit;color:inherit;cursor:pointer;background-color:color-mix(in srgb,currentColor calc(var(--execution-monitor-overlay,0) * 100%),transparent)}
+.system .execution-monitor-trigger[data-narrow=true]{gap:var(--band-gap);padding-inline:var(--monitor-x)}
+.system .execution-monitor-trigger svg{flex:none}
+.system .execution-monitor-trigger:is(:focus-visible,[data-focus=true]){outline-style:solid}
+@media(forced-colors:active){.system .execution-monitor-trigger:is(:focus-visible,[data-focus=true]){outline-color:Highlight}}
+.system .execution-monitor-panel{display:grid;min-width:0}
+.system .execution-monitor-header,.system .execution-monitor-summary{display:flex;align-items:center;gap:var(--gap);min-width:0}
+.system .execution-monitor-summary{flex-wrap:wrap}
+.system .execution-monitor-repository{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-inline-end:auto}
+.system .execution-monitor-total{white-space:nowrap}
+.system .execution-monitor-detail{display:flex;flex-wrap:wrap;align-items:baseline;min-width:0}
+.system .execution-monitor-ids,.system .execution-monitor-elapsed{display:inline-flex;align-items:center;white-space:nowrap}
+.system .execution-monitor-state{white-space:nowrap}
+.system .execution-monitor-note{margin:0}

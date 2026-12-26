@@ -1,0 +1,5 @@
+/* Badge の Neutral。意味の色を持たず、置いた場所の文字色（currentColor）を受け継ぐ。意味の色（Accent など）は定義の Semantic Token が上書きする。
+   Filled の面は他の意味と同じく文字色の 10%。 */
+.system .tag[data-badge=Outlined]{border-color:currentColor}
+.system .tag[data-badge=Filled][data-meaning=neutral]{background-color:color-mix(in srgb,currentColor 10%,transparent)}
+.system .tag[data-badge=Dot]>.tag-mark{background-color:currentColor}

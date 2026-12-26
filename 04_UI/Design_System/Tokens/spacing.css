@@ -1,5 +1,5 @@
 /* 標準密度の候補。配色と独立し、適用を選んだ面だけで有効にする。 */
-[data-density="standard"] {
+.system, [data-density="standard"] {
   --space-2: 2px;
   --space-4: 4px;
   --space-8: 8px;
@@ -24,7 +24,7 @@
 }
 
 @media (max-width: 880px) {
-  [data-density="standard"] {
+  .system, [data-density="standard"] {
     --frame-x: var(--space-12);
     --frame-y: var(--space-12);
     --panel-x: var(--space-12);
@@ -33,7 +33,15 @@
   }
 }
 @media (pointer: coarse) {
-  [data-density="standard"] {
+  .system, [data-density="standard"] {
     --row-min: calc(var(--space-32) + var(--space-12));
   }
 }
+.system {
+ --outside:var(--frame-x); --between:var(--panel-gap-x); --inset:var(--panel-x);
+ --gap:var(--control-gap); --row:var(--row-min); --cell:var(--cell-y);
+ --control:34px; --icon-size:18px; --marker:3px; --stroke:1px; --focus-width:2px;
+ --header-height:60px; --bar-height:48px; --rail-width:56px;
+}
+@media(max-width:880px){.system{--panel-gap-x:var(--space-12)}}
+@media(pointer:coarse){.system{--control:var(--row-min)}}
