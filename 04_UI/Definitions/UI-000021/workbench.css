@@ -1,0 +1,4 @@
+/* UI-000021 の共通枠。Title Bar の中の名前の欄（図柄と選択）を一行に並べ、狭い幅では名前を省略する。 */
+.workbench-context{display:flex;align-items:center;gap:var(--Semantic-Base-Spacing-L2-Size);min-width:0}
+/* 共通枠は画面の高さいっぱいに置き、全体は送らない（主領域の各領域が送る）。 */
+.system.crdd-workbench{height:100dvh;overflow:hidden}

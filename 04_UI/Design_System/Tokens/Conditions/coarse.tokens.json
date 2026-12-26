@@ -1,0 +1,23 @@
+{
+  "size": {
+    "row-min": {
+      "$type": "dimension",
+      "$value": {
+        "value": 44,
+        "unit": "px"
+      }
+    },
+    "control": {
+      "$type": "dimension",
+      "$value": {"value":44,"unit":"px"}
+    },
+    "segment-compact": {
+      "$type": "dimension",
+      "$value": {"value":44,"unit":"px"}
+    },
+    "row-action": {
+      "$type": "dimension",
+      "$value": {"value":44,"unit":"px"}
+    }
+  }
+}

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Checkbox</title>
+<link rel="stylesheet" href="../../Tokens/values.css">
+<link rel="stylesheet" href="../../Assets/Styles/appearance.css"><script defer src="../../Themes/options.js"></script><script defer src="../../Assets/preview.js"></script><script src="../../Assets/navigation.js"></script>
+<link rel="stylesheet" href="../../Assets/reader.css">
+<link rel="stylesheet" href="../../Assets/examples.css">
+<script defer data-reader="system" data-base="../../" src="../../Assets/reader.js"></script></head>
+<body data-key="Components/Checkbox" data-version="example.1" data-part="Checkbox">
+<div class="vd-example"><h1>Checkbox</h1>
+<p>一つの項目を独立して選択・解除します。</p>
+<section id="preview" class="doc-section" tabindex="-1"><h2>Preview</h2><div class="vd-base"><main class="product"><form><label><input type="checkbox"> 補足を含める</label> <output>未選択</output>
+</form>
+<script>document.querySelector('.product form').onchange=()=>{document.querySelector('output').value=document.querySelector('.product input').checked?'選択':'未選択'}</script>
+</main></div></section>
+<section id="variants" class="doc-section" tabindex="-1"><h2>Variations</h2><p>選択の有無と変更可否</p><div class="vd-base" inert><div class="product"><table class="vd-states"><thead><tr><th scope="col">Variant</th><th scope="col">選択状態</th><th scope="col">Default</th><th scope="col">Disabled</th></tr></thead><tbody><tr><th scope="row">Primary</th><td>OFF</td><td><label><input type="checkbox"> 補足を含める</label></td><td><label><input type="checkbox" disabled> 補足を含める</label></td></tr><tr><th scope="row">Primary</th><td>ON</td><td><label><input type="checkbox" checked> 補足を含める</label></td><td><label><input type="checkbox" checked disabled> 補足を含める</label></td></tr></tbody></table></div></div><p>〈行は Variant、選択を持つ Variant があれば選択状態の列（OFF・ON）を設け、見出しは結合せず、同じ Variant が続く行にも各行に Variant を示し、セルは上詰めにする。選択を持たない行は「—」。列は一時的な状態で、ON の行は選択と組み合わせた状態を示す。焦点は列にせず表の近くの切替で重ね、無効の見本には描かない。非該当・未定義・未確認と確認先を明記〉</p><section id="purpose"><h3>目的と適用範囲</h3>
+<p>〈解決する課題・使わない条件・独立させる理由。用途の境界と例外を区別する〉</p></section>
+<section id="structure"><h3>構成と表示条件</h3>
+<p id="K001">K001 〈領域と役割、入出力・長さ、表示・開示条件、操作と結果〉</p>
+<p>〈内容があふれるとき、部品内で動かす範囲と親に任せる範囲を軸ごとに示す。固定した操作部にかからないようにバーの始点と終点を示す。〉</p>
+<p>〈0件の案内では、親から受け取る理由・文言・操作を示す。図記号・見出し・説明・操作を共通の中心線に揃え、短い領域の余白、折返し、読み上げを確認する。〉</p>
+<p>〈Variant × Stateの必要な組合せと禁止条件、テーマ、Token、最小最大・伸縮・折返し〉</p>
+<p>〈ボタンの場合：強さ、動作、文字・アイコンの組合せを示す。通常・ホバー・焦点・押下・無効を比較する。二値切替はラベルと寸法を固定し、オフとオンの違い、色以外の手掛かり、実際の状態と読み上げの一致を示す。タブや現在行の選択と混同しない。〉</p>
+<p>〈共通操作の部品では、図記号の寸法・押せる範囲・周囲の間隔を区別し、部品と親の担当を示す。各状態で操作結果が伝わる説明・読み上げ名と、非表示になるときの焦点の戻り先を記す。〉</p></section>
+<p>ラベル全体を押すか焦点を合わせて空白キーで一度だけ反転し、新しい値を一度通知。他項目は維持し、無効時は変更も通知もしない。長文は折り返し、名前とエラーを結び付ける。焦点やエラーは値ではない。確定と取消・保存失敗時の再開は利用側。集約の中間値は対象外。標準入力の図柄は環境により異なってよい。</p>
+<section id="flow"><h3>操作と例外</h3>
+<p>〈入力・焦点・フィードバック、更新・競合、失敗・再確認・復帰、狭幅と読み上げ〉</p></section>
+<section id="references"><h3>適用と検証</h3>
+<p>〈部品の反復根拠と状態一覧。見本と実利用を同じ編集元で確認。HTML本文と型・表示の編集元、生成時の出力先Generated、別場面の実測と未確認を示す。移植元・先・除外物・イベント接続・再移植差を記す〉</p>
+<p>〈共通資産への参照・版と適用限界。製品への逆参照は設けない〉</p>
+<p>〈統合・単独、幅・拡大、操作と復帰を点検し、固有の制約だけを使用例に添える〉</p></section>
+<!-- 定義側で確認する項目：<section id="checklist"><h3>Checklist</h3>
+<p>〈項目別に結果・根拠・対象版を記入。未確認はOPEN、非該当は理由を明示〉</p>
+<ul><li>[ ] 参照先・版・適用範囲と説明を照合した</li>
+<li>[ ] 実表示、狭幅・拡大、操作とアクセシビリティを確認した</li>
+<li>[ ] 親に組み込んでバーの範囲とキーボードでの到達を確認した</li>
+<li>[ ] 別条件での確認結果・適用限界と採否を区別した</li></ul></section> -->
+
+</section>
+<section id="tokens" class="doc-section" tabindex="-1"><h2>Tokens</h2>
+<p>この例には独自トークンがありません。<a href="../../Tokens/semantic.html">共通の意味別の値</a>を参照してください。</p>
+<!-- 独自の値がある場合は、横断表をこの所有者に絞って最初から表示。検索・Variant・開閉・完全名コピー・参照経路・全テーマ比較を表内で提供し、子の値は転記しない。 -->
+</section>
+<section id="relationships" class="doc-section" tabindex="-1"><h2>Relationships</h2>
+<dl class="relation-list"></dl></section></div></body></html>

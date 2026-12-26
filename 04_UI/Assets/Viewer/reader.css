@@ -1,0 +1,55 @@
+body.vd{margin:52px 0 0 256px;background:white}
+body.vd-closed{margin-left:0}
+.vd-top,.vd-side,.vd-path{font:400 14px/1.6 "VD Noto JP","Noto Sans JP",sans-serif;color:#263445;box-sizing:border-box}
+.vd-top,.vd-side{position:fixed;z-index:80;left:0}
+.vd-top{display:flex;align-items:center;padding:0 14px;gap:12px;top:0;width:100%;height:52px;background:white;border-bottom:1px solid #d8dce2;font-size:17px}
+.vd-top img{height:30px;width:30px;object-fit:contain}
+.vd-side{display:flex;flex-direction:column;top:52px;bottom:0;width:min(256px,100%);padding:14px 0 0;background:#f7f8fa;border-right:1px solid #d8dce2}
+.vd-side[hidden],.vd-frame[hidden]{display:none}
+.vd-side input{margin:0 12px;padding:7px 10px;border:1px solid #bfc9d5;background:white;border-radius:4px;font:inherit;min-width:0}
+.vd-tree{overflow:auto;overscroll-behavior:contain;padding:10px 12px 30px}
+.vd-row{display:flex;align-items:start;min-height:34px;margin-block:2px}
+.vd-row>a,.vd-row>button,.vd-top button{box-sizing:border-box;color:inherit;display:block;overflow-wrap:anywhere;cursor:pointer;font:inherit;text-align:left;background:none;border:none;padding:6px 4px;text-decoration:none;flex:1}
+.vd-row>.vd-fold{flex:0 0 22px;text-align:center;color:#647286}
+.vd-top button{flex:none;width:34px;text-align:center;line-height:22px}
+.vd-row>:is(a,button):hover,.vd-top button:hover{background:#e7edf5;color:#164dad}
+.vd-row.current{color:#164dad;background:#e2eeff;font-weight:600}
+:is(.vd-top,.vd-side) :focus-visible{outline:2px solid #164dad;outline-offset:-2px}
+.vd-path{color:#556477;font-size:13px;margin-bottom:12px;overflow-wrap:anywhere}
+.vd-frame{display:block;width:100%;height:calc(100dvh - 52px);border:0}
+:is(.vd,.vd-content)>.doc:not(.ds-guide){--pad:32px;background:white;padding-top:22px;min-height:0}
+:is(.vd,.vd-content)>.doc>nav{display:none}
+.vd-label{margin-bottom:16px}
+.vd .doc h1,.vd-content .doc h1{font-size:26px}
+.vd-content .doc:not(.ds-guide) .top{align-items:flex-start;flex-direction:column;gap:12px}
+.vd-content .doc .spec{display:flex;flex-direction:column;align-items:stretch}
+.vd-content .doc .spec aside{order:2;max-width:44em;border:0;padding:0}
+.vd .doc .trialTools{position:static}
+@media(max-width:800px){body.vd{margin-left:0}:is(.vd,.vd-content)>.doc:not(.ds-guide){--pad:16px}}
+.vd-content .doc .spec>div{width:100%}
+.vd-example,.vd-content>main:not(.product){overflow-wrap:anywhere}
+.vd-example{max-width:1280px;padding:24px clamp(16px,3vw,32px);font:15px/1.75 "Noto Sans JP",sans-serif}
+.vd-base{padding:16px;background:#f1f4f8}
+.vd-base>.product{min-height:128px;padding:24px;border:1px solid #ccd6e2}
+@media(max-width:480px){.vd-base{padding:10px}.vd-base>.product{padding:16px}}
+.vd-content>main:not(.product):not(:has(#gallery)):not(:has(.vd-path)){max-width:1280px}
+.vd-example .vd-base{background:var(--canvas,#f1f4f8)}
+.vd-example .vd-base>.product{border-color:var(--surface-line,#ccd6e2)}
+.vd-content .doc .spec aside{font-size:15px;line-height:1.75}
+.vd .doc .trialGrid .stage{width:100%;min-width:0}
+.vd :is(.part[id],details[id],section[id],h2[id],main[id]){scroll-margin-top:64px}
+body.vd-content{--top:0px;background:#fff;color:#243448;color-scheme:light}
+body.vd{--top:52px}
+.vd-content main>.vd-path,.vd-label>.vd-path,.vd-content>.doc>.vd-path{position:sticky;top:var(--top,0px);z-index:20;padding:10px 0;background:white;margin:0;line-height:1.6;border-bottom:1px solid #d9e3ed}
+.vd-path strong{color:#182f45}
+.vd-content>main:has(.vd-path){padding-top:0}
+.vd-content main>.vd-path+#page-tools:empty{display:none}
+.vd-content main:has(#page-tools) :is(h2,[id]):not(.system *){scroll-margin-top:calc(var(--top,0px) + var(--crumb,0px) + var(--tools,0px) + 54px)}
+.vd-content main>h1{padding-top:14px}
+.vd-frame{background:white}
+
+.vd-side .vd-row{min-height:31px;margin-block:1px;border-radius:4px}
+.vd-side .vd-row>a,.vd-side .vd-row>button{padding-block:5px}
+.vd-side .vd-row:has([aria-current=page]){box-shadow:inset 3px 0 #3072ad}
+.vd-tree{scrollbar-width:thin;scrollbar-color:#becddd transparent}
+.vd-top button:hover,.vd-tree .vd-row:hover{background-color:#e7f2ff}

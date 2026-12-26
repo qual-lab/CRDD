@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>見え方の比較｜Visual Design</title>
+<link rel="stylesheet" href="../Assets/catalog.css">
+<link rel="stylesheet" href="../Generated/themes.css">
+<link rel="stylesheet" href="../Generated/system.css">
+<link rel="stylesheet" href="../Assets/guidelines.css">
+<script src="../Generated/navigation.js"></script>
+<link rel="stylesheet" href="../Assets/reader.css">
+<script defer data-reader="system" data-base="../" src="../Assets/reader.js"></script></head><body data-version="ds.6" data-part="Combinations"><main>
+<h1 id="title">見え方の比較</h1>
+<p class="gl-en" lang="en">Appearance Comparison</p>
+<p class="lead">一方の条件を保って画面全体を比べます。
+操作は部品とパターンの見本で試せます。</p>
+<section id="conditions" class="gl-section">
+<h2>固定する条件</h2>
+<ul>
+<li>画面：計画と作業（一覧表示、先頭の目標を選択）</li>
+<li>データ：Atlas ／ ui-perf（分離）とメイン（直接）の検証データ</li>
+<li>幅：PC幅 1120px を表示幅に合わせて縮小。表示幅が540px以下のときは狭い幅 360px</li>
+<li>操作：比較中の画面は操作を受け付けません</li>
+</ul>
+</section>
+<section id="modes" class="gl-section">
+<h2>比べ方</h2>
+<div class="matrix gl-table"><table>
+<thead><tr><th>比べ方</th><th>固定するもの</th><th>変えるもの</th></tr></thead>
+<tbody>
+<tr id="single"><th scope="row">単体表示</th><td>ブランドとテーマ</td><td>なし（選んだ組み合わせを1つ表示）</td></tr>
+<tr id="theme"><th scope="row">テーマ比較</th><td>ブランド</td><td>そのブランドが持つテーマ</td></tr>
+<tr id="brand-compare"><th scope="row">ブランド比較</th><td>テーマ</td><td>そのテーマを持つブランド</td></tr>
+</tbody></table></div>
+<p>比べる対象が1件しかない比べ方と、候補が1件しかない選択欄は操作できません。
+上部の「単体表示」「テーマ比較」「ブランド比較」で切り替えます。</p>
+</section>
+<section id="compare" class="gl-section">
+<h2>比較</h2>
+<div data-live="compare"></div>
+</section>
+<div id="gallery"></div>
+</main><script src="../Generated/system.js"></script><script src="../Generated/gallery.js"></script></body></html>

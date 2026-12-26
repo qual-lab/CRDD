@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Accordion｜共通設計</title>
+<link rel="stylesheet" href="../../Assets/catalog.css">
+<link rel="stylesheet" href="../../Generated/themes.css">
+<link rel="stylesheet" href="../../Generated/system.css">
+<script src="../../Generated/navigation.js"></script>
+<link rel="stylesheet" href="../../Assets/reader.css">
+<script defer data-reader="system" data-base="../../" src="../../Assets/reader.js"></script></head><body data-key="Components/Accordion" data-version="ds.6" data-part="Accordion"><main>
+<h1>Accordion</h1>
+<p class="lead">Single（一つずつ）・Multiple（同時に複数）で見出しの中身を開く。開いている集合は安定した ID で取得・設定・復元できる。一括の操作のボタンは利用側の Tool Bar に置く。</p>
+<div id="gallery"></div>
+<h2>使う場面と使い分け</h2>
+<p id="K001">K001 Accordion · Single は「すべて開く」を持たない。一括の操作は利用側の Tool Bar に置く。</p>
+<dl><dt>構成部品</dt><dd><a href="../../Components/AccordionItem/accordion_item.html">Accordion Item</a></dd>
+<dt>構成・入出力</dt><dd><a href="Accordion.tsx">型と構造</a> · <a href="accordion.definition.ts">描画属性</a> · Text</dd>
+<dt>検証範囲</dt><dd>操作見本は架空データ。実環境・実機・読み上げは未確認。</dd></dl>
+<details><summary>型と操作の入口</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">export type AccordionMode=&#x27;Single&#x27;|&#x27;Multiple&#x27;
+export type AccordionEntry={id:string;title:ReactNode;supplement?:ReactNode;count?:ReactNode;actions?:ReactNode;disabled?:boolean;body:ReactNode}
+export type AccordionHandle={get:()=&gt;string[];set:(ids:string[])=&gt;void;expandAll?:()=&gt;void;collapseAll:()=&gt;void}
+type Controlled={expanded:string[];change:(ids:string[])=&gt;void;initial?:never}|{expanded?:never;change?:never;initial?:string[]}
+export function Accordion({items,mode=&#x27;Multiple&#x27;,trigger=&#x27;Header&#x27;,handle,expanded,change,initial=[]}:{items:AccordionEntry[];mode?:AccordionMode;trigger?:AccordionTrigger;handle?:Ref&lt;AccordionHandle&gt;}&amp;Controlled)</pre></details>
+<p class="sample-caption">設計案 · Components/Accordion ／ ds.6（未承認）</p>
+</main><script src="../../Generated/system.js"></script><script src="../../Generated/gallery.js"></script></body></html>

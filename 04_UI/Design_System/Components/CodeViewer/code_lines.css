@@ -1,0 +1,24 @@
+/* Code Viewer と Diff Viewer の内部描画の構造。一つの格子に行を並べ、左右比較でも対応する行の高さを格子の行でそろえる（独立した二つの表示にしない）。
+   列は行番号（max-content）と本文（折り返さないときは内容の幅、折り返すときは残りの幅）。文字・余白・色の Token は利用する Viewer の定義が持つ。 */
+.system .code-grid{display:grid;width:max-content;min-width:100%;align-content:start;--code-text:minmax(max-content,1fr)}
+.system .code-grid[data-wrap=true]{width:100%;--code-text:minmax(0,1fr)}
+.system .code-grid[data-columns=single]{grid-template-columns:max-content var(--code-text)}
+.system .code-grid[data-columns=unified]{grid-template-columns:max-content max-content var(--code-text)}
+.system .code-grid[data-columns=split]{grid-template-columns:max-content var(--code-text) max-content var(--code-text)}
+.system .code-grid[data-numbers=false][data-columns=single],.system .code-grid[data-numbers=false][data-columns=unified]{grid-template-columns:var(--code-text)}
+.system .code-grid[data-numbers=false][data-columns=split]{grid-template-columns:var(--code-text) var(--code-text)}
+.system .code-row{display:contents}
+.system .code-number{text-align:end;user-select:none;-webkit-user-select:none;font-variant-numeric:tabular-nums}
+.system .code-number::before{content:attr(data-n)}
+.system .code-cell{display:flex;min-width:0}
+.system .code-mark{flex:none;user-select:none;-webkit-user-select:none}
+.system .code-mark::before{content:attr(data-mark);white-space:pre}
+.system .code-text{display:block;white-space:pre;tab-size:4;min-width:0;flex:1}
+.system .code-grid[data-wrap=true] .code-text{white-space:pre-wrap;overflow-wrap:anywhere}
+/* 空行も一行の高さを保つ（幅のない文字は擬似要素で置き、コピーに含めない）。 */
+.system .code-text:empty::before{content:"\200b"}
+.system .code-text [data-syntax=keyword]{color:var(--syntax-keyword,inherit)}
+.system .code-text [data-syntax=function]{color:var(--syntax-function,inherit)}
+.system .code-text [data-syntax=type]{color:var(--syntax-type,inherit)}
+.system .code-text [data-syntax=number]{color:var(--syntax-number,inherit)}
+.system .code-text [data-syntax=string]{color:var(--syntax-string,inherit)}

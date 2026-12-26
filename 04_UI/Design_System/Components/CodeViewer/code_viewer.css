@@ -1,0 +1,4 @@
+/* Code Viewer の外枠。高さの指定に応じて中をスクロールする（スクロールバーの外観は製品の .system 全体の規則に任せる）。 */
+.system .code-view{display:block;min-width:0;overflow:auto;box-sizing:border-box}
+.system .code-view[data-height=Content]{overflow-y:visible;overflow-x:auto}
+.system .code-view>.state-view{height:100%}

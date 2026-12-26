@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Function Bar｜共通設計</title>
+<link rel="stylesheet" href="../../Assets/catalog.css">
+<link rel="stylesheet" href="../../Generated/themes.css">
+<link rel="stylesheet" href="../../Generated/system.css">
+<script src="../../Generated/navigation.js"></script>
+<link rel="stylesheet" href="../../Assets/reader.css">
+<script defer data-reader="system" data-base="../../" src="../../Assets/reader.js"></script></head><body data-key="Components/FunctionBar" data-version="ds.6" data-part="FunctionBar"><main>
+<h1>Function Bar</h1>
+<p class="lead">PC の左端に全高で置く機能の帯。ロゴ・主要な機能・下部の機能とプロフィールを縦に並べ、現在地を示す。</p>
+<div id="gallery"></div>
+<h2>使う場面と使い分け</h2>
+<p id="K001">K001 Function Bar · 各項目は Icon Button の Navigation で、現在地は Icon Button が示す。現在地・可否・選んだ後の遷移は利用側が渡す。狭い幅では Application がこの帯を外し、同じ機能群を Title Bar のメニューから選ぶ。下部のナビゲーションは作らない。展開版を先に作らない。</p>
+<dl><dt>構成部品</dt><dd><a href="../../Components/IconButton/icon_button.html">Icon Button</a> ／ <a href="../../Components/Icon/icon.html">Icon</a></dd>
+<dt>構成・入出力</dt><dd><a href="FunctionBar.tsx">型と構造</a> · <a href="functionBar.definition.ts">描画属性</a> · Logo / Plane / Background / Text / Border / Container</dd>
+<dt>検証範囲</dt><dd>操作見本は架空データ。実環境・実機・読み上げは未確認。</dd></dl>
+<details><summary>型と操作の入口</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">export type FunctionItem={id:string;label:string;icon:IconKey;current?:boolean|undefined;disabled?:boolean|undefined}
+export function FunctionBar({label='機能',logo,items,secondary=[],profile,select}:{label?:string;logo?:ReactNode;items:readonly FunctionItem[];secondary?:readonly FunctionItem[];profile?:ReactNode;select:(id:string)=&gt;void})</pre></details>
+<p class="sample-caption">設計案 · Components/FunctionBar ／ ds.6（未承認）</p>
+</main><script src="../../Generated/system.js"></script><script src="../../Generated/gallery.js"></script></body></html>

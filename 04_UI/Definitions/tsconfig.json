@@ -1,0 +1,39 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedIndexedAccess": true,
+    "verbatimModuleSyntax": true,
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "target": "ES2023",
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "jsx": "react-jsx",
+    "types": [
+      "node",
+      "vite/client"
+    ],
+    "paths": {
+      "react": [
+        "./node_modules/@types/react/index.d.ts"
+      ],
+      "react/*": [
+        "./node_modules/@types/react/*.d.ts"
+      ],
+      "react-dom/*": [
+        "./node_modules/@types/react-dom/*.d.ts"
+      ],
+      "@design": [
+        "../Design_System/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "*.ts",
+    "SCR-*/**/*.tsx",
+    "SCR-*/**/*.ts"
+  ]
+}

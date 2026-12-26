@@ -1,0 +1,27 @@
+/* 面が透ける背景は描画順と周期を含めて一つの効果とする。 */
+.system{
+ & :is(.container[data-variant=Panel],.zone-top,.zone-side,dialog,.options){backdrop-filter:var(--glass)}
+
+ & :is(dialog,.options){background:var(--floating)}
+}
+.system[data-mode=cosmos]{
+  background-image:
+    radial-gradient(1.3px circle at 9% 23%,#e9efffb3,transparent),
+    radial-gradient(1px circle at 69% 74%,#cde1ffb0,transparent),
+    radial-gradient(1.5px circle at 31% 56%,#cad1ff80,transparent),
+    radial-gradient(1px circle at 93% 37%,#fff9,transparent),
+    radial-gradient(ellipse 58% 65% at 92% 4%,#3c5ab432,transparent),
+    radial-gradient(ellipse 66% 52% at 5% 95%,#324ba023,transparent);
+  background-size:327px 273px, 241px 379px, 507px 311px, 383px 217px, cover, cover;
+}
+.system[data-mode=holographic]{
+  & .zone-top [data-icon=signal]{filter:drop-shadow(0 0 4px var(--accent-base))}
+  --grid:rgba(0,200,255,.03);
+  background-image:
+    linear-gradient(var(--grid) 1px,transparent 1px),
+    linear-gradient(90deg,var(--grid) 1px,transparent 1px),
+    radial-gradient(ellipse at center,#00c8ff12,transparent 65%),
+    radial-gradient(ellipse 29% 24% at 95% 5%,#a855f725,transparent),
+    radial-gradient(ellipse 21% 20% at 2% 96%,#00a0dc20,transparent);
+  background-size:40px 40px,40px 40px,cover,cover,cover;
+}

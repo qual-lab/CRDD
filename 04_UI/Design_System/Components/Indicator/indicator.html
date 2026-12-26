@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Indicator｜共通設計</title>
+<link rel="stylesheet" href="../../Assets/catalog.css">
+<link rel="stylesheet" href="../../Generated/themes.css">
+<link rel="stylesheet" href="../../Generated/system.css">
+<script src="../../Generated/navigation.js"></script>
+<link rel="stylesheet" href="../../Assets/reader.css">
+<script defer data-reader="system" data-base="../../" src="../../Assets/reader.js"></script></head><body data-key="Components/Indicator" data-version="ds.6" data-part="Indicator"><main>
+<h1>Indicator</h1>
+<p class="lead">他の要素の角（既定は左上）に重ねる小さな印。操作を奪わず、対象の大きさと位置を変えない。</p>
+<div id="gallery"></div>
+<h2>使う場面と使い分け</h2>
+<p id="K001">K001 Indicator · 色だけに頼らず、印の意味を対象の説明として読み上げる。見える文字の理由は利用側が対象の近くに置く。常設の帯で本文を上下に動かさない。Badge の Dot と違い、他の要素に重ね、文字を持たず、操作を受けない。</p>
+<dl><dt>構成部品</dt><dd>なし</dd>
+<dt>構成・入出力</dt><dd><a href="Indicator.tsx">型と構造</a> · <a href="indicator.definition.ts">描画属性</a> · Mark / Ring</dd>
+<dt>検証範囲</dt><dd>操作見本は架空データ。実環境・実機・読み上げは未確認。</dd></dl>
+<details><summary>型と操作の入口</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">export const indicatorMeanings=['Accent','Warning','Error'] as const
+export type IndicatorMeaning=typeof indicatorMeanings[number]
+export function Indicator({children,description,show=true,meaning='Accent',placement='TopStart'}:{children:ReactElement&lt;{'aria-describedby'?:string|undefined}&gt;;description:string;show?:boolean;meaning?:IndicatorMeaning;placement?:'TopStart'|'TopEnd'})</pre></details>
+<p class="sample-caption">設計案 · Components/Indicator ／ ds.6（未承認）</p>
+</main><script src="../../Generated/system.js"></script><script src="../../Generated/gallery.js"></script></body></html>

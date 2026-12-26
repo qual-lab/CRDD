@@ -1,0 +1,25 @@
+/* 検証画面の枠だけを置く。部品の見た目は Design System の CSS が持つ。寸法は trial.27 の左右の領域に合わせる。 */
+html,body{margin:0;height:100%}
+#root,#root>.system{height:100%}
+.frame{box-sizing:border-box;height:100%;display:grid;grid-template-columns:56px 1fr;grid-template-rows:minmax(0,1fr);background:var(--Semantic-Base-Structural-Canvas-Color)}
+.frame-rail{background:var(--Semantic-Base-Structural-Surface-Color)}
+.frame-main{display:grid;grid-template-rows:166px minmax(0,1fr);min-width:0;min-height:0}
+.frame-head{padding:20px 20px 0;display:flex;align-items:flex-start;gap:12px;color:var(--Semantic-Base-Structural-Muted-Color)}
+.frame-body{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:0 20px 20px;min-height:0}
+.frame-body[data-single=true]{grid-template-columns:1fr}
+.frame-pane{min-width:0;min-height:0;display:flex;flex-direction:column}
+.frame-pane>*{flex:1;min-height:0}
+.frame-pane>.frame-tools{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:46px}
+/* 狭い幅では一括の開閉・倍率・たどる表示の操作を折り返し、横にはみ出さない。 */
+/* 一覧の枠（trial.27 の list-panel に相当）。 */
+.frame-panel{display:flex;flex-direction:column;min-height:0;border:1px solid var(--Semantic-Base-Structural-Outline-Color);border-radius:4px;overflow:hidden}
+.frame-panel>*{flex:1;min-height:0}
+.frame-detail{border:1px solid var(--Semantic-Base-Structural-Outline-Color);border-radius:8px;padding:16px;color:var(--Semantic-Base-Structural-Foreground-Color)}
+.frame-summary{display:flex;flex-direction:column;gap:16px;overflow:auto;border:1px solid var(--Semantic-Base-Structural-Outline-Color);border-radius:8px;padding:16px}
+/* 依存の見出しと図を縦に並べ、領域の中でスクロールする。 */
+.frame-graph{overflow:auto}
+.frame-graph>.tree{flex:none}
+/* 図は内容の高さで描き、領域の高さを超える分は外側でスクロールする。 */
+.frame-graph .dependency{max-height:none}
+/* 凡例は図の欄の下に固定し、縦の余白を図の欄へ渡す（Legend の既定は伸びる）。 */
+.frame-pane>.legend{flex:none}

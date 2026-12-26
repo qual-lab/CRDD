@@ -1,0 +1,7 @@
+/* Timeline Bar の構造。縦は行の中央。高さ・最小幅・角・色は定義の Semantic Token。続く端は矢じりの形に切る。 */
+.system .timeline-bar{position:absolute;top:50%;transform:translateY(-50%);box-sizing:border-box}
+.system .timeline-bar[data-before=true]{clip-path:polygon(var(--timeline-notch) 0,100% 0,100% 100%,var(--timeline-notch) 100%,0 50%);border-start-start-radius:0;border-end-start-radius:0}
+.system .timeline-bar[data-after=true]{clip-path:polygon(0 0,calc(100% - var(--timeline-notch)) 0,100% 50%,calc(100% - var(--timeline-notch)) 100%,0 100%);border-start-end-radius:0;border-end-end-radius:0}
+.system .timeline-bar[data-before=true][data-after=true]{clip-path:polygon(var(--timeline-notch) 0,calc(100% - var(--timeline-notch)) 0,100% 50%,calc(100% - var(--timeline-notch)) 100%,var(--timeline-notch) 100%,0 50%)}
+.system .timeline-outside{position:absolute;top:50%;transform:translateY(-50%);white-space:nowrap}
+.system .timeline-outside[data-side=after]{transform:translate(-100%,-50%)}

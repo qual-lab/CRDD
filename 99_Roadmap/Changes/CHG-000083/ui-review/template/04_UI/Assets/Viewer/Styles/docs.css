@@ -158,6 +158,11 @@ body{margin:0}
 .doc .trialTools .position>button{margin-left:auto}
 .doc .trialTools .pair{gap:10px;width:auto}
 .doc .trialTools input[type=number]{width:80px}
+/* 表示幅の Custom の数値の欄。hidden を表示の指定で上書きしない。 */
+.doc .customSize{display:inline-flex;gap:8px;align-items:center}
+.doc .customSize[hidden]{display:none}
+.doc .customSize input{width:80px}
+.doc .viewportNote{align-self:center}
 .doc .trialNote:not(:empty){margin:10px 0;color:var(--sub);font-size:13px}
 .doc .trialNote button{margin-left:10px}
 .doc .trialGrid{display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
@@ -227,3 +232,8 @@ body{margin:0}
 .doc .recordTable{max-width:100%;overflow:auto}
 .doc .recordTable table{border-collapse:collapse;min-width: min(660px,100vw)}
 .doc .recordTable :is(th,td){min-width:8em;padding:6px 10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--hair)}
+.doc .conditions :disabled,.doc .modeTabs button:disabled,.doc select:disabled{opacity:1;color:#4b6174;-webkit-text-fill-color:currentColor;background:#edf2f6;cursor:default}
+.doc .conditions small{align-self:center;color:#485e72;font-size:12px}
+.doc .modeTabs{max-width:100%;flex-wrap:wrap}
+.doc .conditions label{max-width:100%}
+.doc .conditions select{min-width:0}

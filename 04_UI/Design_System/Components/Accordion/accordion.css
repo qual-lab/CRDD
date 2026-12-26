@@ -1,0 +1,2 @@
+/* Accordion は項目を縦に並べるだけ。項目どうしの境界は各項目の見出しの Divider。 */
+.system .accordion{display:flex;flex-direction:column;min-width:0}

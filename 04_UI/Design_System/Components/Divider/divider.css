@@ -1,0 +1,8 @@
+/* Divider の構造。色と太さは定義の Semantic Token（--rule-width）。 */
+.system .rule{display:block;flex:none;align-self:stretch}
+.system .rule[data-orientation=Horizontal]{block-size:var(--rule-width)}
+.system .rule[data-orientation=Vertical]{inline-size:var(--rule-width)}
+.system .rule[data-orientation=Horizontal][data-length=Fill]{inline-size:auto}
+.system .rule[data-orientation=Vertical][data-length=Fill]{block-size:auto}
+.system .rule[data-length=Fixed]{align-self:center}
+@media(forced-colors:active){.system .rule{background:CanvasText}}

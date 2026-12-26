@@ -1,0 +1,97 @@
+{
+  "frame": "UI-000021",
+  "parts": [
+    {
+      "id": "CMP-000022",
+      "revision": 2
+    },
+    {
+      "id": "CMP-000088",
+      "revision": 1
+    },
+    {
+      "id": "CMP-000005",
+      "revision": 3
+    },
+    {
+      "id": "CMP-000006",
+      "revision": 3
+    },
+    {
+      "id": "CMP-000046",
+      "revision": 1
+    },
+    {
+      "id": "CMP-000015",
+      "revision": 2
+    },
+    {
+      "id": "CMP-000014",
+      "revision": 3
+    },
+    {
+      "id": "CMP-000060",
+      "revision": 1
+    },
+    {
+      "id": "CMP-000061",
+      "revision": 1
+    },
+    {
+      "id": "CMP-000070",
+      "revision": 1
+    },
+    {
+      "id": "PAT-000015",
+      "revision": 1
+    },
+    {
+      "id": "CMP-000064",
+      "revision": 1
+    },
+    {
+      "id": "CMP-000073",
+      "revision": 1
+    },
+    {
+      "id": "CMP-000011",
+      "revision": 3
+    },
+    {
+      "id": "CMP-000034",
+      "revision": 2
+    },
+    {
+      "id": "CMP-000009",
+      "revision": 3
+    },
+    {
+      "id": "CMP-000010",
+      "revision": 3
+    },
+    {
+      "id": "CMP-000021",
+      "revision": 2
+    },
+    {
+      "id": "CMP-000077",
+      "revision": 1
+    },
+    {
+      "id": "CMP-000078",
+      "revision": 1
+    },
+    {
+      "id": "CMP-000012",
+      "revision": 2
+    },
+    {
+      "id": "CMP-000069",
+      "revision": 1
+    },
+    {
+      "id": "CMP-000085",
+      "revision": 1
+    }
+  ]
+}

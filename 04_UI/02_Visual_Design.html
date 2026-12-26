@@ -1,25 +1,71 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Workbench の試行比較 · Visual Design</title>
+<title>Visual Design</title>
 <link rel="stylesheet" href="Assets/Viewer/Styles/docs.css">
+<script defer src="Design_System/Generated/themes.js"></script>
 <script defer src="Assets/Brand/identity.js"></script>
-<script defer src="Assets/Viewer/Scripts/docs.js"></script></head>
+<script defer src="Assets/Viewer/Scripts/docs.js"></script><style>
+[data-index]{margin:10px 0}
+[data-index] summary{cursor:pointer;color:var(--blue);font-weight:600}
+.usage .part,.usage .uses,.usage .children{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:baseline}
+.usage .part,.usage .uses{padding:12px 8px;border-bottom:1px solid #ccd6e2;scroll-margin-top:18px}
+.usage .users,.usage .children{flex-basis:100%;font-size:13px}
+.usage .part:target{background:#eef5ff}
+.usage strong{flex:1 1 320px}
+#inventory td{padding:8px;border-bottom:1px solid #ccd6e2}
+</style><script src="Design_System/Generated/navigation.js"></script>
+<link rel="stylesheet" href="Assets/Viewer/reader.css">
+<script defer data-reader="all" data-base="Design_System/" src="Assets/Viewer/reader.js"></script></head>
 <body><div class="doc">
 <nav aria-label="資料内"><strong>Visual Design</strong>
+  <div class="routes"><a href="Design_System/design_system.html#concept">共通設計</a><a href="Design_System/design_system.html#catalog">部品と状態</a><a href="Design_System/Tokens/semantic.html">6テーマ</a><a href="Design_System/Patterns/MainContent/main_content.html#split-pane">組み合わせ</a><a href="#usage">利用関係</a><a href="Design_System/Assets/icons.html">図柄一覧</a><a href="#brand-proof">ブランド比較</a><a href="#inventory">適用先</a></div>
 </nav>
 <main class="trialPanel" id="trials">
 <div class="controls trialTools"></div>
 <p class="trialNote" role="status"></p>
+<div class="trialGrid"></div>
+<details data-assembly="UI-000021" id="assembly" data-datasets="standard busy load" style="margin-bottom:10px">
+ <summary style="cursor:pointer;font-weight:600;color:var(--blue)">ソース管理　採用D案と共通設計の組立検証</summary>
+ <p>共通枠とソース管理の5表示を比較。両枠で同じタブを選びます。上のテーマ・データ・表示幅・倍率を使用します。画面の切替とは独立した固定例です。実通信は対象外。</p>
+ <div hidden><a data-example href="Definitions/UI-000021/Trials/D/index.html?mode=preview&amp;scene=diff">D案 trial.27</a><a data-example href="Definitions/SCR-000021/screen_definition.html?mode=preview">SCR-000021 設計候補 ds.6</a></div>
+ <div class="assembly-pair"></div>
+ <p><a href="Definitions/SCR-000021/screen_definition.html">SCR-000021 ソース管理の定義・データ切替</a></p><a href="#usage">使用部品・パターンを見る</a></details>
+<p id="brand-proof"><a href="Design_System/Guidelines/combinations.html">ブランドとテーマを同じ画面で比較</a>。選定時の試行はブランド固定です。</p>
+<details id="usage" data-index><summary>画面・パターン・部品の利用関係</summary>
+<div class="usage"><h3>画面・部品が指定する図柄</h3><div data-materials></div></div><script data-usage src="Definitions/Generated/usage.js"></script></details>
+    <details id="inventory" data-index><summary>適用先と画面固有の判断</summary>
+      <h2>設計の適用先と残す違い</h2>
+      <p>D案の適用候補。<a href="#usage">画面の実利用</a>とは区別する。組立範囲は共通枠とソース管理の5表示。共通の操作・表示だけを定義し、権限・取得・更新は利用側に残す。</p>
+      <div style="overflow:auto"><table><thead><tr><th>領域</th><th>共通候補</th><th>状態と操作</th><th>局所に残す理由・未決</th></tr></thead><tbody>
+      <tr><td>共通枠・実行モニター</td><td><a href="Design_System/Patterns/Application/application.html">Application</a>、<a href="Design_System/Components/TitleBar/title_bar.html">Title Bar</a>、<a href="Design_System/Components/FunctionBar/function_bar.html">Function Bar</a>、<a href="Design_System/Components/IconButton/icon_button.html">Icon Button</a>（Navigation）、<a href="Design_System/Components/Select/select.html">Select</a>、<a href="Design_System/Components/ExecutionMonitor/execution_monitor.html">Execution Monitor</a>、<a href="Design_System/Components/Popover/popover.html">Popover</a>、<a href="Design_System/Components/Avatar/avatar.html">Avatar</a></td><td>対象・外観の選択、稼働と判断件数</td><td>同一リポジトリの権限、ポップオーバー／専用画面の切替は局所。取得範囲は要判断</td></tr>
+      <tr><td>サマリー</td><td><a href="Design_System/Patterns/MainContent/main_content.html#split-pane">Main Content / Split Pane</a>、<a href="Design_System/Components/LineChart/line_chart.html">Line Chart</a>、<a href="Design_System/Components/ProgressBar/progress_bar.html">Progress Bar</a>、<a href="Design_System/Components/BarChart/bar_chart.html">Bar Chart</a>、<a href="Design_System/Components/Legend/legend.html">Legend</a>、<a href="Design_System/Components/LegendItem/legend_item.html">Legend Item</a>、<a href="Design_System/Components/Indicator/indicator.html">Notice</a></td><td>左右の計画と現況、本人の判断と宿題、AI要約・欠測</td><td>進捗の重み、予測、集計時点は業務契約。要約は記録と区別</td></tr>
+      <tr><td>計画と作業／階層</td><td><a href="Design_System/Components/FilterBar/filter_bar.html">Filter Bar</a>、<a href="Design_System/Components/TreeGrid/tree_grid.html">Tree Grid</a>、<a href="Design_System/Components/TreeItem/tree_item.html">Tree Item</a>、<a href="Design_System/Components/WorkTreeItem/work_tree_item.html">Work Tree Item</a></td><td>検索・未所属・開閉・横断選択</td><td>列の定義と作業の表示内容は画面。可視行・開閉・選択・キーボード操作は Tree が持つ</td></tr>
+      <tr><td>日程</td><td><a href="Design_System/Components/Timeline/timeline.html">Timeline</a>、<a href="Design_System/Components/TreeItem/tree_item.html">Tree Item</a>、<a href="Design_System/Components/TimelineBar/timeline_bar.html">Timeline Bar</a>、<a href="Design_System/Components/TimelineMarker/timeline_marker.html">Timeline Marker</a>、<a href="Design_System/Components/SegmentedControl/segmented_control.html">Segmented Control</a>、<a href="Design_System/Components/WorkTreeItem/work_tree_item.html">Work Tree Item</a></td><td>固定軸、期間、期限点・範囲外表示</td><td>日・週・今日線・見出しの固定は Timeline。作業の日付と初期条件は画面</td></tr>
+      <tr><td>ボード</td><td><a href="Design_System/Components/Board/board.html">Board</a>、<a href="Design_System/Components/BoardColumn/board_column.html">Board Column</a>、<a href="Design_System/Components/Container/container.html">Container</a>（Card）、<a href="Design_System/Components/WorkCard/work_card.html">Work Card</a>、<a href="Design_System/Components/SegmentedControl/segmented_control.html">Segmented Control</a></td><td>独立列と対象別の件数</td><td>カードは行でなく状態別の面。選択背景の一律化対象外</td></tr>
+      <tr><td>依存関係</td><td><a href="Design_System/Components/Dependency/dependency.html">Dependency</a>、<a href="Design_System/Components/DependencyNode/dependency_node.html">Dependency Node</a>、<a href="Design_System/Components/Legend/legend.html">Legend</a>、<a href="Design_System/Components/LegendItem/legend_item.html">Legend Item</a>、<a href="Design_System/Components/BarChart/bar_chart.html">Bar Chart</a>、<a href="Design_System/Components/TreeItem/tree_item.html">Tree Item</a>（Base）、<a href="Design_System/Components/WorkDependencyItem/work_dependency_item.html">Work Dependency Item</a></td><td>配置の向き・移動と倍率</td><td>配置・配線・経路・パン・倍率は Dependency。まとまりの見出しは Work Dependency Item（Tree Item の Base の中）。範囲外の相手の文言は画面</td></tr>
+      <tr><td>判断・作業・試行詳細</td><td><a href="Design_System/Components/Tabs/tabs.html">Tabs</a>、<a href="Design_System/Components/Identifier/identifier.html">Identifier</a>、<a href="Design_System/Components/RadioGroup/radio_group.html">Radio Group</a>、<a href="Design_System/Components/DateField/date_field.html">Date Field</a></td><td>根拠、識別子、履歴、回答、適用失敗</td><td>受入条件、再試行、実行制御、番号と親子の契約は局所</td></tr>
+      <tr><td>トピック／宿題</td><td><a href="Design_System/Patterns/MainContent/main_content.html#split-pane">Main Content / Split Pane</a>、<a href="Design_System/Components/SegmentedControl/segmented_control.html">Segmented Control</a>、<a href="Design_System/Components/TextArea/text_area.html">Text Area</a></td><td>担当・依頼、期限、報告、元議題への参照</td><td>報告確認・完了とAIの整理は別の仕事</td></tr>
+      <tr><td>会議／議事録</td><td><a href="Design_System/Components/Checkbox/checkbox.html">Checkbox</a>、<a href="Design_System/Components/DateField/date_field.html">Date Field</a>、<a href="Design_System/Components/Dialog/dialog.html">Dialog</a></td><td>議題、報告、長文・履歴、全幅編集</td><td>版競合・開催時の参加者と現在権限の判定は局所</td></tr>
+      <tr><td>ファイル／コード・文書</td><td><a href="Design_System/Components/Tree/tree.html">Tree</a>、<a href="Design_System/Components/CodeViewer/code_viewer.html">Code Viewer</a>、<a href="Design_System/Components/MarkdownViewer/markdown_viewer.html">Markdown Viewer</a>、<a href="Design_System/Components/ImageViewer/image_viewer.html">Image Viewer</a></td><td>読取専用ツリー、目次・折り返し・本文検索</td><td>読込済み範囲と文書解釈、ファイル側のSは局所</td></tr>
+      <tr><td>ソース管理／作業ツリー</td><td><a href="Design_System/Patterns/MainContent/main_content.html#split-pane">Main Content / Split Pane</a>、<a href="Design_System/Components/List/list.html">List</a>、<a href="Design_System/Components/SplitButton/split_button.html">Split Button</a>、<a href="Design_System/Components/DiffViewer/diff_viewer.html">Diff Viewer</a>、<a href="Design_System/Components/Container/container.html">Container</a>、<a href="Design_System/Components/AccordionItem/accordion_item.html">Accordion Item</a>、<a href="Design_System/Components/Splitter/splitter.html">Splitter</a>、<a href="Design_System/Components/Dialog/dialog.html">Dialog</a></td><td>上下独立、同一側、非表示数、破棄・コミット</td><td>組立対象。部分変更消失・Git結果は未確定</td></tr>
+      <tr><td>変更レビュー</td><td><a href="Design_System/Components/FilterBar/filter_bar.html">Filter Bar</a>、<a href="Design_System/Components/DiffViewer/diff_viewer.html">Diff Viewer</a></td><td>確定変更の読取、0件、取得不能</td><td>共通祖先、Direct非該当は局所</td></tr>
+      <tr><td>コミット履歴</td><td><a href="Design_System/Patterns/MainContent/main_content.html#three-pane">Main Content / Three Pane</a>、<a href="Design_System/Components/List/list.html">List</a>、<a href="Design_System/Components/FilterBar/filter_bar.html">Filter Bar</a>、<a href="Design_System/Components/DiffViewer/diff_viewer.html">Diff Viewer</a></td><td>履歴と変更ファイルの独立検索</td><td>組立対象。コミット選択で差分を更新。送信操作なし</td></tr>
+      <tr><td>サブモジュール／除外パターン</td><td><a href="Design_System/Components/FilterBar/filter_bar.html">Filter Bar</a>、<a href="Design_System/Components/Dialog/dialog.html">Dialog</a></td><td>版の選択、読取専用区画・追加削除</td><td>版切替の消失とパス除外の判定は業務側</td></tr>
+      <tr><td>リポジトリ／ワークスペース管理</td><td><a href="Design_System/Patterns/MainContent/main_content.html#split-pane">Main Content / Split Pane</a>、<a href="Design_System/Components/Select/select.html">Select</a>、<a href="Design_System/Components/Dialog/dialog.html">Dialog</a></td><td>登録、追加、表示名と対象名確認</td><td>解除と実体削除の範囲、稼働と変更取得は別契約</td></tr>
+      <tr><td>設定／AI選択</td><td><a href="Design_System/Components/Tabs/tabs.html">Tabs</a>、<a href="Design_System/Components/Select/select.html">Select</a>、<a href="Design_System/Components/RadioGroup/radio_group.html">Radio Group</a>、<a href="Design_System/Components/Dialog/dialog.html">Dialog</a></td><td>分類・継承、詳細JSON、未保存差分</td><td>取消と外側の保存は別階層。モデル検証は局所</td></tr>
+      <tr><td>ユーザー管理／プロフィール</td><td><a href="Design_System/Components/Avatar/avatar.html">Avatar</a>、<a href="Design_System/Components/Dialog/dialog.html">Dialog</a></td><td>登録・期限・停止、本人の連携解除</td><td>昇格、外部同意、利用停止は別途認可</td></tr>
+      <tr><td>ログイン／初期／権限不足</td><td><a href="Design_System/Components/StateView/state_view.html">State View</a>、<a href="Design_System/Components/Button/button.html">Button</a></td><td>未登録・利用不可・接続失敗の区別</td><td>事前登録と旧招待の差は要判断。実認証・限定回復なし</td></tr>
+      </tbody></table></div>
+    </details>
 <details id="button-review" style="margin:8px 0 14px">
   <summary style="cursor:pointer;color:var(--blue);font-weight:600">D案の部品比較　ボタン・一覧行・絞り込み・外枠</summary>
   <iframe loading="lazy" title="D案のボタンと一覧の操作見本" style="width:100%;height:78vh;border:0;display:block;margin-top:8px" src="Definitions/UI-000021/Trials/D/buttons.html"></iframe>
 </details>
-<div class="trialGrid"></div>
 <section hidden class="trialRecord" data-unit="UI-000021">
 <h3>Workbenchの比較と選定</h3>
 <p><strong>2026-12-23　人による正式採用：D案「計画と作業を統合」（trial.27）。</strong> UI-000021の全体構成・操作方式・視覚表現はこの版を基準にします。A〜Cは比較のために残します。</p>
 <p>判断材料は、Aの機能別ナビゲーションを保ち、朝の判断と宿題を分けて把握できること、名前が分からない仕事も状態から探し、選択を保って計画と実行の根拠をたどれることです。Bの併読はPCで必要なときに別タブで行い、狭幅で並列表示を前提にしません。Cの問いを軸にした構成は、階層と移動先の分かりやすさに課題が残りました。</p>
-<p><a href="Definitions/UI-000021/ui_definition.md">UI-000021・G1候補</a>の現況・計画・判断・作業・変更（K001、K002、K004〜006）を比較。現行はA〜Cがtrial.23、Dがtrial.27。以下の比較はtrial.22での観察です。案名から現行の実物を開けます。案別の設計意図、共通設計案、変更理由は単体表示の末尾にあります。</p>
+<p><a href="Definitions/UI-000021/ui_definition.md">UI-000021・G4選定済み・個別設計候補</a>の現況・計画・判断・作業・変更（K001、K002、K004〜006）を比較。現行はA〜Cがtrial.23、Dがtrial.27。以下の比較はtrial.22での観察です。案名から現行の実物を開けます。案別の設計意図、共通設計案、変更理由は単体表示の末尾にあります。</p>
 <div class="recordTable" tabindex="0"><table><thead><tr><th>案・実物（各案の最新版）</th><th>種別・設計の基準</th><th>同じ仕事で役立つところ</th><th>代償と再確認点</th></tr></thead><tbody>
 <tr><td><a href="Definitions/UI-000021/Trials/A/index.html">A　機能切替</a></td><td>基準案・人の構想（6）</td><td>機能を選べば広い作業面を使える。要約の目標差から試行へ直行できる。</td><td>多件では右欄の判断の後ろに宿題が続く。急ぎの宿題も見に行くと気づけるか。</td></tr>
 <tr><td><a href="Definitions/UI-000021/Trials/B/index.html">B　並列作業</a></td><td>再設計・Aの往復負担から（8）</td><td>作業と変更を並べ、対象を替えても片側を残せる。広い画面では朝の一覧性も高い。</td><td>どちら側を替えるか選ぶ必要がある。狭幅では左右の切替になり、同時には読めない。</td></tr>
@@ -445,7 +491,7 @@
           "roadmap": "road",
           "source": "diff"
         },
-        "entry": "Definitions/UI-000021/Trials/A/index.html",
+        "brands": ["crdd"], "entry": "Definitions/UI-000021/Trials/A/index.html", "revision": "trial.23",
         "flow": "朝はSummaryでプロジェクトの目的と現在地を読み、右の判断事項と対応事項から、今日扱うものを選びます。計画を知りたいときはRoadmap、作業を調べるときはWorkへ。判断待ちのない日も、行き先が決まっていれば概要を経由する必要はありません。",
         "returnPath": "計画上の節目から目標を開き、作業、試行結果、変更差分へ進みます。逆に原因を先に調べたいときはSource Controlから履歴を開きます。作業から来た場合はその変更を直接示し、戻ったときは元の選択と展開位置を手掛かりにします。",
         "tradeoff": "初めてでも次に開く機能を予想できるか。長い差分を読んだ後、計画の期限や測定値を思い出すために何度も往復するなら、広い作業面と引き換えに失うものが大きくなります。",
@@ -471,7 +517,7 @@
           "source": "diff",
           "decision": "decision"
         },
-        "entry": "Definitions/UI-000021/Trials/B/index.html",
+        "brands": ["crdd"], "entry": "Definitions/UI-000021/Trials/B/index.html", "revision": "trial.23",
         "flow": "計画と公開判断、作業と試行、試行と差分。機能の一覧ではなく、いま照合したい二つの対象をひと組にして仕事を進めます。判断待ちがない日も、左で作業を探し、右に選んだ作業の資料を残せます。",
         "returnPath": "本文のリンクは反対側に、タブの追加は操作した側に開きます。左右を交換しても資料は組のまま扱い、別の組を調べた後はタブと読んでいた位置に戻ります。長い差分の途中で別の依頼を確認する場面が、この案の試しどころです。",
         "tradeoff": "測定値を覚えて画面を往復する負担は減ります。その代わりに、次にどちらが変わるのか、残したい資料をどこに置けばよいかを迷わず判断できる必要があります。",
@@ -498,7 +544,7 @@
           "source": "diff",
           "decision": "decision"
         },
-        "entry": "Definitions/UI-000021/Trials/C/index.html",
+        "brands": ["crdd"], "entry": "Definitions/UI-000021/Trials/C/index.html", "revision": "trial.23",
         "flow": "たとえば「このまま公開してよいか」。最初に人が答える問いと計測結果を読み、その後でAIの見立てを確かめます。上の機能から目的の資料を開くほか、対象名やIDで作業を検索し、計画に属さない単発作業からも読み始められます。",
         "returnPath": "上段は行き先、左に重なる背表紙は読んだ順です。左は親子関係ではありません。作業から試行、差分へ進んだら、直前の紙面か履歴から戻ります。別の資料を開いて分岐すると、そこから先の経路を置き換えます。",
         "tradeoff": "なぜこの資料を開いたかを説明しやすい反面、複数の値を一度に見比べるには不向きです。検索から直接開いたときにも、所属先と直前に読んだ資料を区別できるかが要点です。",
@@ -536,7 +582,7 @@
           "source": "diff"
         },
         "design": "同じ対象を見失わずに、全体と詳細を行き来できる作業面にする。",
-        "entry": "Definitions/UI-000021/Trials/D/index.html",
+        "brands": ["crdd"], "entry": "Definitions/UI-000021/Trials/D/index.html", "revision": "trial.27",
         "flow": "朝はサマリーの左で前回からの変化を読み、本人宛ての判断と本人が担当する未完了の宿題を期限超過、本日、その他の順に確認します。右は計画と実績の照合用です。左の選択で計画を置き換えません。「計画と作業」では状態の選択肢に件数を示し、対象の作業で判断の理由と影響を読み、根拠を確かめてから回答します。「トピック」で経緯、「宿題」で本人の約束、「会議」で当日の判断を読みます。報告ごとに依頼者の確認を残し、宿題の完了と分けます。",
         "returnPath": "計画専用のロードマップは置きません。「計画と作業」でマイルストーンから目標、タスク、試行へ進みます。「階層」で所属、「日程」で期間、「ボード」で状態、「依存関係」で先行・後続を確認します。未所属の目標と単発タスクにも直接入れます。変更の根拠は試行から該当する差分へ進みます。作業ツリーは手元の編集、変更レビューは分離環境で確定した変更全体、コミット履歴は個別の記録です。除外パターンは選択した規則と、入力したパスに働く規則を分けます。「ファイル」で現在の作業領域の原文に戻れます。上部の管理一覧で別の対象を調べても、明示して切り替えるまでは利用先を変えません。左下の設定は選択中のリポジトリ、ユーザー管理は共有環境、プロフィールは本人を対象にします。",
         "tradeoff": "Aの機能別の入口を残し、Bのように照合したいときだけ別タブを使います。普段の表示幅を失わずに済む一方、二つのタブで作業領域・対象・確認時点を取り違えないかが判断の分かれ目です。",
@@ -551,7 +597,7 @@
     "appearance": "暗色はDefault・Cosmos・Holographic。明色は白い作業面を保ち、操作部をSnow Whiteでは青みの灰色、Clear Skyでは空色、Deep Lagoonでは深い青緑にします。テーマを替えても選択や警告の意味は変えず、文字と輪郭を併用します。",
     "references": {
       "principles": "design_system.html#principles",
-      "typography": "Foundations/typography.html#scale",
+      "typography": "Tokens/semantic.html#scale",
       "states": "Guidelines/usage.html#states",
       "appearance": "Guidelines/usage.html#brand",
       "spacing": "design_system.html#spacing"

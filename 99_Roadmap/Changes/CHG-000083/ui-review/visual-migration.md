@@ -21,7 +21,7 @@
 | Workbench | 分類・処置 | 移管先・境界 |
 |---|---|---|
 | §1 結論 | 旧A（Decision Rail）の採用経緯。暗色・高密度の基調は旧設計の適用範囲に限る | [旧探索](../../../../04_UI/Details/04_Workbench_Visual_Exploration.md)と[試行比較](../../../../04_UI/02_Visual_Design.html#trials)。trial.8のA/B/Cとは別判断 |
-| §2 書体 | 旧主書体と代替順、見出し・明朝の扱い、数値の桁揃え、固定幅の必要性、存在しない太さの合成を再評価 | [文字設計](../../../../04_UI/Design_System/Foundations/typography.html)。実配布・書体欠落時と、閲覧枠自身の書体を区別 |
+| §2 書体 | 旧主書体と代替順、見出し・明朝の扱い、数値の桁揃え、固定幅の必要性、存在しない太さの合成を再評価 | [文字設計](../../../../04_UI/Design_System/Tokens/semantic.html#scale)。実配布・書体欠落時と、閲覧枠自身の書体を区別 |
 | §2 ブランド | 原本・名前・利用条件を照合。色・図柄・縦横比を保ち、文字やCSSで代替しない。旧33px角は配置別に再評価 | [公式素材](../../../../04_UI/Assets/Brand/)と使用指針。[商標条件](../../../../TRADEMARK.md)を維持 |
 | §2 文字段階 | 旧12／13／14／16／18／24／30pxを補助・操作・本文・項目・見出し等の用途別に照合。旧8〜11pxの不適合を再採用しない | [意味別の文字寸法](../../../../04_UI/Design_System/Tokens/typography.css)。旧Workbenchの12px絶対下限と、現行25の本文14px・補助12pxの原則と例外を区別 |
 | §3 構成・§4 優先順 | 左の移動・中央作業・右の根拠は構成候補。判断待ち・危険・失敗・欠測の優先と強調の節度は共通。権限・操作境界の確認、AIへの依頼と人の判断は環境固有 | [UI-000021](../../../../04_UI/Definitions/UI-000021/ui_definition.md)の構成・移動・共通操作・適用差。三列やカード配置を全画面に強制しない |
@@ -54,7 +54,7 @@
 |---|---|
 | [25](../../../../25_UI.md)の視覚設計の判定・§2.8〜2.11、[24](../../../../24_UI_Behavior_Specification.md)の禁止例、[27](../../../../27_Architecture.md)の入力。画面一覧と流れから代表画面を選び、独立した基準ファイルを参照 | 全体の目的・領域・流れを先に導き、仮課題を全体案と照合して代表場面を再選定。同条件で2案以上を表示し、人の選定後に別場面へ展開。単一の絵や一つの試行で全体の合格にしない。入力は共通・環境・個別の設計版と条件の組へ変更 |
 | 25の637・667・671行では複数画面での反復、24の305行では再利用の実証を部品の前提とする | 単独の利用先でも独立した責務・変更・検証が必要なら候補登録を認め、採用判断と共通利用確認を別にする。反復だけで登録しない。製品内の採用だけでは共通利用の実証にならない |
-| [旧ひな型](../../../../template/04_UI/)の入口、詳細一覧、視覚基準、領域・画面の適用と昇格、[部品の反復根拠](../../../../template/04_UI/Details/Components/CMP-XXXXXX/component.md) | 原則・設計値は共通設計、適用と差分は環境・画面・コマンド、試行根拠は比較記録、実測は検証記録へ。新[部品](template/04_UI/Design_System/CMP-XXXXXX/component_definition.html)・[パターン](template/04_UI/Design_System/PAT-XXXXXX/pattern_definition.html)の独立理由・採否・共通性の確認を照合 |
+| [旧ひな型](../../../../template/04_UI/)の入口、詳細一覧、視覚基準、領域・画面の適用と昇格、[部品の反復根拠](../../../../template/04_UI/Details/Components/CMP-XXXXXX/component.md) | 原則・設計値は共通設計、適用と差分は環境・画面・コマンド、試行根拠は比較記録、実測は検証記録へ。新[部品](template/04_UI/Definitions/CMP-XXXXXX/component_definition.md)・[パターン](template/04_UI/Definitions/PAT-XXXXXX/pattern_definition.md)の独立理由・採否・共通性の確認を照合 |
 | [旧検査](../../../../40_Develop/checker/src/repository/ui.ts)はひな型で固定名、製品では存在する場合に読取り。[解析](../../../../40_Develop/document-model/src/ui/parse.ts)・[検査項目](../../../../40_Develop/document-model/src/ui/validation.ts)は基準文書・画面・部品等の固有項目を持つ | [検査側](../../../../06_Architecture/Details/checker/01_Architecture.md)・[文書モデル側](../../../../06_Architecture/Details/document-model/01_Architecture.md)の契約、型・公開入口・報告変換、[結合試験](../../../../40_Develop/checker/tests/integration/crdd-check.contract.test.ts)、文書モデルの公開境界・確認表・UI検証と報告の単体試験をそろえる。旧版の正常／不備、不在・対象外・リンク除外、読取り回数、理由と相対位置、本文非開示を退行させない |
 
 **切替判定。** 旧契約と新候補を版・対象で分離し、固定名の不在だけで新形式へ自動移行しない。新形式では正本の欠落・組合せの版違い・採否混入・単一例での共通利用主張・実測と人の判断の混同を反例にする。構造と参照は検査、意味・代表性と実表示は専門確認で評価する。旧版の失敗を隠したり、新しい例の成功だけで既存検査を外したりしない。

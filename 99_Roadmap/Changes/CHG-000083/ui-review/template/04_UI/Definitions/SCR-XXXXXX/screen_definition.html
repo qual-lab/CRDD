@@ -6,32 +6,37 @@
 <script defer src="../../Design_System/Themes/options.js"></script>
 <script defer src="../../Assets/Brand/identity.js"></script>
 <script defer src="../../Assets/Viewer/Scripts/docs.js"></script>
-</head>
-<body data-version="〈版〉" data-id="SCR-XXXXXX">
+<script data-usage src="../Assets/usage.js"></script>
+<link rel="stylesheet" href="../../Assets/Viewer/reader.css">
+<script defer data-reader="screen" data-base="../../Design_System/" src="../../Assets/Viewer/reader.js"></script></head>
+<body data-owner="UI-XXXXXX" data-version="〈版〉" data-id="SCR-XXXXXX">
 <div class="doc">
 <nav aria-label="資料内"><strong>Visual Design</strong>
-<div class="routes"><a href="../../02_Visual_Design.html">Board</a>
+<div class="routes"><a href="../../02_Visual_Design.html">統合入口</a>
 <span aria-current="page">Docs</span>
 <a href="../../Design_System/design_system.html">Design System</a></div></nav>
 <div class="top"><div><div class="eyebrow">SCR-XXXXXX</div><h1 id="title">〈画面名〉</h1></div>
 <div id="tools" class="controls"></div></div>
 <div class="spec"><aside>
-<p>版：〈版と採否〉　根拠：〈該当箇所へリンク〉</p>
+<p>版：〈版と採否。最初の正式承認前は第1版候補とし、承認前に進めた番号は最初の正式承認の時点で第1版にする。そのとき承認前の履歴は1行にまとめ、候補の版と第1版の対応は変更記録に残す。承認後の変更は同じリリースの変更を一つの改版候補にまとめ、レビューの回ごとに版を上げない〉　根拠：〈該当箇所へリンク〉</p>
 <section id="purpose"><h2>目的と適用範囲</h2>
 <p>〈所属UI-ID／構成キー、対象場面、上流のUX・IA・状態・関連性の該当条件〉</p></section>
 <section id="structure"><h2>構成と表示条件</h2>
-<p id="K001">K001 〈領域と役割、入出力・長さ、表示・開示条件、操作と結果〉</p>
+<p id="K001">K001 〈構成要素の分析から引き継ぐ領域と役割、画面固有の判断、入出力・長さ、表示・開示条件、操作と結果〉</p>
 <p>〈領域キーごとに固定部分と縦・横のスクロール範囲を示す。共通定義を参照し、幅・高さが不足したときの切替と復帰先を記す。〉</p>
 <p>〈一覧・ツリーの領域キー、取得範囲と検索条件、理由別の案内・許可する操作、復帰時に保つ選択と位置。0件のときは中央揃えの基準となる内容領域と、そこから除く固定部分を示す。共通設計との差分を明記する。〉</p>
 <p>〈Variant × Stateの必要な組合せと禁止条件、テーマ、Token、最小最大・伸縮・折返し〉</p>
 <p>〈ボタンごとに対象・結果・共通定義・表示可否・無効理由を対応付ける。詳細内の追加も主操作にし、保存や判断と並ぶ場合は見出し・近接・間隔で対象を区別する。破棄は失う範囲と確認条件を示す。〉</p>
+<p>〈共通枠は UI 定義が所有する部品を使い、現在地と主領域の中身だけを渡す。この画面は主領域と画面固有の状態・操作だけを定義し、共通の状態の読み方と、未保存の判定を共通枠の対象の変更・遷移へ渡す方法を示す。主領域の方式、狭い幅の方法、切替の幅（内容の最小幅から決め、試行の観察値や表示幅の既定値を写さない）と、UI 定義の引渡しとの差を示す。幅を変えても保つ選択・入力・閲覧位置を記す。〉</p>
 <p>〈共通配置の参照先と、この画面で異なる領域・理由。固有操作を加えたときの表示順と焦点順、端まで使う内容、狭幅・権限制限での代替と復帰先。〉</p></section>
 <section id="flow"><h2>操作と例外</h2>
 <p>〈入力・焦点・フィードバック、更新・競合、失敗・再確認・復帰、狭幅と読み上げ〉</p></section>
+<p>記入例：資料一覧で補足を出力。<a href="../CMP-XXXXXX/component_definition.md">独立選択</a>を各項目に直接使い、<a href="../PAT-XXXXXX/pattern_definition.md">Main Content</a>で一覧と詳細の位置を制御。例では標準入力とラベルで同じ契約を確認する。出力候補、確定権限、失敗時の再開は画面側。第1版（example.1）の選択通知と取消を移植先で照合し、模擬値を除いて実際の出力に接続する。実行と認可は未検証。</p>
 <section id="references"><h2>適用と検証</h2>
+<p>〈主となる構成キーと参照キー、<a href="usage.json">直接使用する部品・パターンのID／定義版と、所属する UI 定義の共通枠への参照（frame）</a>（共通枠の利用は UI 定義の usage.json が持ち、同じ部品を直接と共通枠の両方で使う場合は両方に残す。間接使用は構成を再帰集計。条件付きで使わない直属の構成部品は当該参照の unused にIDを列挙し、理由を本文に記す。他の経路は維持）、画面側から逆引きする一覧。ID発行と設計承認は別。HTML本文と型・表示の編集元、生成先Definitions/Generated、別場面の実測と未確認を示す。移植元・先・除外物・イベント接続・再移植差を記す〉</p>
 <p>〈CMP／PATの参照・差分、参照先・所属一覧への導線、復帰方法と復元する状態。遷移経路によらず同じ表示状態で操作位置を揃える〉</p>
 <p>〈検証条件と結果、判断記録への参照、未確認範囲。必要時のみ固有の補足〉</p></section>
-<section id="checklist"><h2>Checklist</h2>
+<p>〈適用条件・権限・状態・操作の責任範囲。例：更新の素材キー refresh、ブランド未指定なら標準、使用するテーマで無効と焦点を確認。非適用のみ省略。単一・固定は実名、欠損は理由を付け非活性〉</p><p>〈実際の直接参照と版は usage.json のみ。内包は部品・方式の定義から逆引き。選定版・部品見本との同条件比較、再構成した範囲、固有差の理由と結果への参照。操作時の実際の配色・寸法・焦点・復帰の差、処置と未確認事項〉</p><section id="checklist"><h2>Checklist</h2>
 <p>〈項目別に結果・根拠・対象版を記入。未確認はOPEN、非該当は理由を明示〉</p>
 <ul><li>[ ] 参照先・版・適用範囲と説明を照合した</li>
 <li>[ ] 実表示、狭幅・拡大、操作とアクセシビリティを確認した</li>
@@ -50,7 +55,11 @@
 <section class="sample-list" aria-label="資料一覧">
 <header>資料一覧 <label>名前で検索 <input type="search" id="query"></label></header>
 <div class="list-body">
-<details><summary>設計メモ</summary><p>〈選択した資料の内容〉</p></details>
+<details><summary>設計メモ</summary><p>〈選択した資料の内容〉</p><form data-selection><fieldset><legend>出力に含める補足</legend>
+<label><input type="checkbox" name="notes"> 説明</label>
+<label><input type="checkbox" name="dates"> 更新日</label>
+<button type="reset">選択を取り消す</button>
+<output>0 件選択</output></fieldset></form></details>
 <div class="list-message" hidden>
 <p role="status"></p>
 <button type="button" hidden>検索条件を解除</button>
@@ -58,7 +67,11 @@
 </div>
 </section>
 <script>
-// 見本内の検索だけを模擬。Viewer の State は試行の開始条件。
+
+const fields=document.querySelector('[data-selection]');
+fields.onchange=()=>{ fields.querySelector('output').value=fields.querySelectorAll(':checked').length+' 件選択' };
+
+// 検索と選択を模擬。Viewer の State は試行の開始条件。
 document.addEventListener("DOMContentLoaded", () => {
   const root = document.querySelector(".product");
   if (root.hidden) return;
@@ -82,4 +95,4 @@ document.addEventListener("DOMContentLoaded", () => {
   updateList();
 });
 </script>
-</main></body></html>
+<p>〈共通枠・配置、利用部品と担当、状態・遷移・復帰、検証データと選定版に対応する表示条件、組立・未組立の境界、業務仕様と共通表現の差分〉</p></main></body></html>

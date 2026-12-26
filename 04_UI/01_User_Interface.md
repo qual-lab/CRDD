@@ -3,17 +3,17 @@
 <a id="environments"></a>
 ## 操作環境のベース設計（候補）
 
-[共通設計案と適用範囲](Design_System/design_system.html) · [画面とコマンド出力の使用指針](Design_System/Guidelines/usage.html)
+[選定後の構成判断](Definitions/UI-000021/ui_definition.md#elements) · [利用関係](02_Visual_Design.html#usage) · [移行と採番の記録](../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#d27-map) · [共通設計案と適用範囲](Design_System/design_system.html) · [画面とコマンド出力の使用指針](Design_System/Guidelines/usage.html)
 
 [正式入力の承認範囲](../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)は利用体験113件と情報設計655件。入力版は `2505575ea` の [UX](../02_UX/01_User_Experience.md)・[IA](../03_IA/01_Information_Architecture.md#情報利用索引)。[新体系の設計手順](../99_Roadmap/Changes/CHG-000083/ui-review/25_UI.md)を適用した。上流定義の採用と、以下の操作環境の採用は別の判断。
 
 | 操作環境 | 対応経路 | 目的／場面 | 設計と確認範囲 |
 |---|---|---|---|
-| [UI-000021 Workbench](Definitions/UI-000021/ui_definition.md) | CH-000004 | 40／92 | [G4：D案（trial.27）を正式採用](02_Visual_Design.html#trials)・個別設計は未確定 |
+| [UI-000021 Workbench](Definitions/UI-000021/ui_definition.md) | CH-000004 | 40／92 | [G4：D案（trial.27）を正式採用](02_Visual_Design.html#trials)・[SCR-000021 ソース管理](Definitions/SCR-000021/screen_definition.html)は内容未承認。G1〜G3・G5はOPEN |
 | [UI-000022 単体ツールCLI](Definitions/UI-000022/ui_definition.md) | CH-000005/K001 | 2／3 | G1候補・端末試行前 |
 | [UI-000023 導入・運用・保守CLI](Definitions/UI-000023/ui_definition.md) | CH-000005/K002 | 13／21 | G1候補・端末試行前 |
 
-各定義の「操作条件と根拠」から、領域ごとに対象操作と分析を確認できる。目的は環境間で重なる。画面・コマンドは未採番。Workbenchの案選定と、仕様との対応確定・工程移行の承認は別の判断。
+各定義の「操作条件と根拠」から、領域ごとに対象操作と分析を確認できる。目的は環境間で重なる。他の新体系の画面・コマンドは未採番。Workbenchの案選定と、仕様との対応確定・工程移行の承認は別の判断。
 
 ### 上流別の分析と適用先
 

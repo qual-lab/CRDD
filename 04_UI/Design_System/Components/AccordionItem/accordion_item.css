@@ -1,0 +1,17 @@
+/* Accordion Item の構造。見出しの面・余白・文字と図柄の色は定義の Semantic Token。
+   開閉の操作は名前の範囲（Header）か右端の図柄（Icon）。見出しの操作は開閉の範囲の外に置く。 */
+.system .accordion-item{display:flex;flex-direction:column;min-width:0;min-height:0}
+.system .accordion-item>.container{flex:1 1 auto}
+/* 入りきらないときは見出しの操作と図柄を次の行へ回し、名前と件数を1文字ずつ折り返さない。 */
+.system .accordion-item>.container>.container-header{flex-wrap:wrap;position:relative;isolation:isolate}
+.system .accordion-count{white-space:nowrap}
+.system .accordion-icon{margin-inline-start:auto}
+.system button.accordion-trigger::before{content:"";position:absolute;inset:0;z-index:-1}
+.system .accordion-trigger{display:flex;align-items:baseline;gap:inherit;flex:1 1 auto;min-width:0;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:start}
+.system button.accordion-trigger{cursor:pointer}
+.system .accordion-item[data-disabled] button.accordion-trigger,.system .accordion-item[data-disabled] .accordion-icon{cursor:not-allowed}
+.system .accordion-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.system .accordion-actions{display:flex;align-items:center;gap:inherit;flex:none}
+.system .accordion-icon{display:inline-flex;flex:none;cursor:pointer}
+.system .accordion-body[hidden]{display:none}
+.system .accordion-item[data-expanded=false]>.container>.container-content{flex:none}

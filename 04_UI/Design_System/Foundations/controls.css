@@ -1,0 +1,41 @@
+.system{
+ /* Checkbox・Radio Button の面・余白・無効・焦点の色と太さは各定義の Semantic Token。ここには構造だけを置く。 */
+ .choice:is(:has(input:focus-visible),[data-focus=true]){outline-style:solid;outline-offset:-2px}
+ .choice{display:flex;align-items:center;min-height:var(--row-action);cursor:pointer}
+ .choice:has(input:disabled){cursor:default}
+ .choice input:focus-visible{outline:none}
+ .choice input{flex:none;margin:0}
+ .choice small,.period small{display:block}
+ .radio,.checks{margin:0;min-inline-size:0;display:grid}
+ .calendar{display:grid;min-width:0}
+ .ds-icon{flex:none;object-fit:contain}
+ .ds-image[data-variant=Contain]{object-fit:contain}.ds-image[data-variant=Cover]{object-fit:cover}.ds-image[data-missing]{display:inline-grid;place-items:center}
+ .avatar{display:inline-grid;place-items:center;flex:none;overflow:hidden;border-style:solid}
+ .options .action{height:auto;min-height:var(--row-action);white-space:normal;text-align:start}
+ .manage{border-top:var(--stroke) solid var(--line)}
+
+ .sections,.calendar-grid{border:var(--stroke) solid var(--line);border-radius:var(--radius);overflow:hidden}
+ .sections nav{display:flex;flex-wrap:wrap;border-bottom:var(--stroke) solid var(--line)}
+ .sections button{border:0;border-bottom-style:solid;border-radius:0}
+ .period button,.duration{background:none;border:none;min-height:var(--row-action);padding:4px 8px}
+ .sections>div{height:180px;overflow:auto;position:relative;overscroll-behavior:contain}
+ .sections section{padding:0 12px 12px}
+ .sections h4{margin:0;padding:8px 0}
+ .shell{height:300px;display:grid;grid-template-rows:auto minmax(0,1fr);gap:12px}
+ .calendar-grid{overflow:auto;margin-top:10px}
+ .calendar-grid>div{display:grid;position:relative;isolation:isolate}
+ .calendar-grid>div>.action,.period button:first-child{position:sticky;left:0;background:var(--canvas);z-index:2;text-align:left;border-radius:0;border:none}
+ .period{display:contents}
+ .period button{border-top:var(--stroke) solid var(--line);position:relative}
+ .period[data-picked=true] button{background:var(--selected)}
+ .period button:first-child{background:var(--canvas)}
+ .period[data-picked=true] button:first-child{box-shadow:inset var(--marker) 0 var(--focus);background:var(--selected)}
+ .dates{display:flex;align-items:center;justify-content:space-around}
+ .dates small{flex:1;min-width:0;text-align:center}
+ .dates i{position:absolute;height:100%;bottom:0;border-left:1px dashed var(--warn);z-index:1;pointer-events:none}
+ .duration{display:block;width:100%;position:relative}
+ .duration span{position:absolute;top:calc(50% - 6px);height:12px;min-width:2px}
+ .duration span[data-left=true]{clip-path:polygon(0 0,100% 0,100% 100%,0 100%,6px 50%)}
+ .duration span[data-right=true]{clip-path:polygon(0 0,100% 0,calc(100% - 6px) 50%,100% 100%,0 100%)}
+ .duration span[data-left=true][data-right=true]{clip-path:polygon(0 0,100% 0,calc(100% - 6px) 50%,100% 100%,0 100%,6px 50%)}
+}

@@ -1,0 +1,187 @@
+{
+  "color": {
+    "$type": "color",
+    "canvas": {
+      "$value": "{Primitive.Color.White.Pure.Solid}"
+    },
+    "panel": {
+      "$value": "{Primitive.Color.White.Pure.Solid}"
+    },
+    "raised": {
+      "$value": "{Primitive.Color.White.Porcelain.Solid}"
+    },
+    "hover": {
+      "$value": "{Primitive.Color.Teal.Mist.Solid}"
+    },
+    "selected": {
+      "$value": "{Primitive.Color.Teal.Pale.Solid}"
+    },
+    "line": {
+      "$value": "{Primitive.Color.Teal.Haze.Solid}"
+    },
+    "edge": {
+      "$value": "{Primitive.Color.Teal.Sage.Solid}"
+    },
+    "strong": {
+      "$value": "{Primitive.Color.Teal.Deep.Solid}"
+    },
+    "ink": {
+      "$value": "{Primitive.Color.Teal.Ink.Solid}"
+    },
+    "muted": {
+      "$value": "{Primitive.Color.Gray.Graphite.Solid}"
+    },
+    "focus": {
+      "$value": "{Primitive.Color.Teal.Medium.Solid}"
+    },
+    "good": {
+      "$value": "{Primitive.Color.Green.Forest.Solid}"
+    },
+    "warn": {
+      "$value": "{Primitive.Color.Orange.Ochre.Solid}"
+    },
+    "bad": {
+      "$value": "{Primitive.Color.Red.Carmine.Solid}"
+    },
+    "chrome": {
+      "$value": "{Primitive.Color.Teal.Dark.Solid}"
+    },
+    "chrome-text": {
+      "$value": "{Primitive.Color.White.Pure.Solid}"
+    },
+    "primary": {
+      "$value": "{Primitive.Color.Teal.Dark.Solid}"
+    },
+    "added": {
+      "$value": "{Primitive.Color.Green.Pale.Solid}"
+    },
+    "removed": {
+      "$value": "{Primitive.Color.Red.Blush.Solid}"
+    },
+    "surface": {
+      "$value": "{Primitive.Color.White.Pure.Solid}"
+    },
+    "surface-line": {
+      "$value": "{Primitive.Color.Teal.Haze.Solid}"
+    },
+    "nav-active": {
+      "$value": "{Primitive.Color.Teal.Deep.Solid}"
+    },
+    "nav-over": {
+      "$value": "{Primitive.Color.Teal.Medium.Solid}"
+    },
+    "chrome-good": {
+      "$value": "{Primitive.Color.Green.Light.Solid}"
+    },
+    "chrome-warn": {
+      "$value": "{Primitive.Color.Yellow.Straw.Solid}"
+    },
+    "chrome-edge": {
+      "$value": "{Primitive.Color.Teal.Steel.Solid}"
+    },
+    "thumb-over": {
+      "$value": "{Primitive.Color.Gray.Graphite.Solid}"
+    },
+    "topbar": {
+      "$value": "{Primitive.Color.Teal.Dark.Solid}"
+    },
+    "track": {
+      "$value": "{Primitive.Color.Teal.Haze.Solid}"
+    },
+    "card": {
+      "$value": "{Primitive.Color.White.Pure.Solid}"
+    },
+    "ahead": {
+      "$value": "{Primitive.Color.Purple.Iris.Solid}"
+    },
+    "warning-fill": {
+      "$value": "{Primitive.Color.Yellow.Butter.Solid}"
+    },
+    "card-line": {
+      "$value": "{Primitive.Color.Teal.Haze.Solid}"
+    },
+    "card-over": {
+      "$value": "{Primitive.Color.Teal.Mist.Solid}"
+    },
+    "accent-base": {
+      "$value": "{Primitive.Color.Teal.Medium.Solid}"
+    },
+    "chrome-seam": {
+      "$value": "{Primitive.Color.Teal.Dark.Solid}"
+    }
+  },
+  "radius": {
+    "panel": {
+      "$type": "dimension",
+      "$value": {
+        "value": 4,
+        "unit": "px"
+      }
+    },
+    "control": {
+      "$type": "dimension",
+      "$value": {
+        "value": 6,
+        "unit": "px"
+      }
+    },
+    "floating": {
+      "$type": "dimension",
+      "$value": {
+        "value": 6,
+        "unit": "px"
+      }
+    },
+    "logo": {
+      "$type": "dimension",
+      "$value": {
+        "value": 6,
+        "unit": "px"
+      }
+    },
+    "thumb": {
+      "$type": "dimension",
+      "$value": {
+        "value": 6,
+        "unit": "px"
+      }
+    }
+  },
+  "size": {
+    "scroll-bar": {
+      "$type": "dimension",
+      "$value": {
+        "value": 8,
+        "unit": "px"
+      },
+      "$description": "スクロールバーの太さ（縦の幅・横の高さ）。発光の強いテーマほど細くする"
+    }
+  },
+  "blur": {
+    "backdrop": {
+      "$type": "dimension",
+      "$value": {
+        "value": 0,
+        "unit": "px"
+      },
+      "$description": "半透明の面の背景ぼかし。0 はぼかしなし（不透明な面のテーマ）"
+    }
+  },
+  "shadow": {
+    "surface": {
+      "$type": "shadow",
+      "$value": [],
+      "$description": "影なし（このテーマは影で奥行きを示さない）"
+    },
+    "card-hover": {
+      "$type": "shadow",
+      "$value": [],
+      "$description": "影なし（このテーマは影で奥行きを示さない）"
+    },
+    "floating": {
+      "$type": "shadow",
+      "$value": [],
+      "$description": "影なし（このテーマは影で奥行きを示さない）"
+    }
+  }
+}

@@ -12,7 +12,8 @@ function clearTheme(){
   document.querySelector(".vd-warning")?.remove();
   current.delete("theme");
   const url=new URL(location.href);
-  if(!url.searchParams.has("theme"))return;
+  if(!url.searchParams.has("theme")&&!url.searchParams.has("brand"))return;
+  url.searchParams.delete("brand");
   url.searchParams.delete("theme");
   try{history.replaceState(history.state,"",url)}catch{location.replace(url)}
 }
@@ -78,12 +79,54 @@ if(product){
     return;
   }
 }
-const options = {theme:themes};
+const registered=window.designBrands||{};
+const available=Object.fromEntries(Object.entries(registered).filter(([,v])=>!v.reason).map(([id,v])=>[id,v.name]));
+const options = {...(product?.hasAttribute("data-brand-axis")?{brand:available}:{}),theme:themes};
 for (const key of ["variant","state","data"]) {
   const choices = product?.getAttribute("data-"+key+"-choices");
   if (choices) options[key] = JSON.parse(choices);
 }
-const widths={"1440":"1440 × 900","1024":"1024 × 768","720":"720 × 900","390":"390 × 844"};
+// 表示幅の既定値。見本を確かめるための代表の大きさ（CSS px）で、Breakpoint ではない（Guidelines の「レスポンシブ設計」）。
+const viewports={
+  "desktop-wide":{name:"Desktop Wide",w:1920,h:1080,env:"大きな外部モニター",purpose:"広い画面で行の長さと余白が間延びしないか"},
+  "desktop":{name:"Desktop",w:1440,h:900,env:"一般的なデスクトップ・ノートPC",purpose:"標準の見え方"},
+  "laptop":{name:"Laptop",w:1280,h:640,env:"小さめのノートPC・高さの低い窓",purpose:"高さが低いときに主要な操作が隠れないか"},
+  "tablet-landscape":{name:"Tablet Landscape",w:1024,h:768,env:"タブレットの横向き・狭い窓",purpose:"広い画面の構成を保てるか"},
+  "tablet-portrait":{name:"Tablet Portrait",w:768,h:1024,env:"タブレットの縦向き",purpose:"狭い幅の方法へ切り替わるか"},
+  "mobile-large":{name:"Mobile Large",w:430,h:932,env:"大きめのスマートフォン",purpose:"狭い幅で一つの領域を読めるか"},
+  "mobile":{name:"Mobile",w:390,h:844,env:"標準的なスマートフォン",purpose:"狭い幅の標準の見え方"},
+  "mobile-compact":{name:"Mobile Compact",w:360,h:800,env:"小さめのスマートフォン",purpose:"既定で最も狭い幅で省略・はみ出しがないか"}
+};
+const widths={...Object.fromEntries(Object.entries(viewports).map(([k,v])=>[k,v.name+" · "+v.w+" × "+v.h])),custom:"Custom（数値で指定）"};
+const customLimit={w:[320,3840],h:[320,2160]};
+const zooms={fit:"Fit","0.25":"25%","0.5":"50%","0.75":"75%","1":"100%","1.5":"150%","2":"200%"};
+const viewportOf=(width,custom)=>viewports[width]||{name:"Custom",w:custom.w,h:custom.h};
+// URL の width は既定値の名前か幅の数値。既定値と同じ幅の数値（旧 1440 など）はその既定値、既定値にない数値（旧 720 など）は Custom として開き、高さは height（既定 900）。
+function restoreViewport(params){
+  const width=params.get("width"),w=Number(width),h=Number(params.get("height"));
+  const within=(n,[min,max])=>Number.isInteger(n)&&n>=min&&n<=max;
+  const preset=Object.hasOwn(viewports,width)?width:Object.keys(viewports).find(k=>String(viewports[k].w)===width);
+  if(preset)return {width:preset,custom:{w:viewports[preset].w,h:viewports[preset].h}};
+  if(within(w,customLimit.w))return {width:"custom",custom:{w,h:within(h,customLimit.h)?h:900}};
+  return {width:"desktop",custom:{w:1440,h:900}};
+}
+// 表示幅の選択。Custom のときだけ幅と高さの数値の欄を出す。数値の欄は表示幅の一部で、操作の項目を増やさない。
+function viewportField(row,state,change){
+  const select=field(row,"width","表示幅",widths,state.width,update);
+  const box=create("span",row,{className:"customSize",hidden:state.width!=="custom"});
+  const input=(label,key)=>create("input",create("label",box,{},label),{type:"number",step:1,min:customLimit[key][0],max:customLimit[key][1],required:true,value:state.custom[key],ariaLabel:"表示の"+label+"（"+customLimit[key].join("〜")+"px）",onchange:update});
+  const w=input("幅","w"),h=input("高さ","h");
+  const about=create("small",row,{className:"viewportNote"});
+  function describe(){const v=viewports[select.value];about.textContent=v?"想定："+v.env+"／確認："+v.purpose:"幅と高さを CSS px で指定";select.title=about.textContent}
+  function update(event){
+    if(event?.target===select&&select.value==="custom"&&viewports[state.width]){w.value=viewports[state.width].w;h.value=viewports[state.width].h}
+    box.hidden=select.value!=="custom";describe();
+    if(!box.hidden)for(const n of [w,h])if(!n.checkValidity()){n.reportValidity();return}
+    state.width=select.value;state.custom={w:Number(w.value),h:Number(h.value)};change();
+  }
+  describe();
+  return {select,get value(){return state.width},set disabled(x){select.disabled=w.disabled=h.disabled=x}};
+}
 
 function bindPan(area,pan) {
   pan.setAttribute("aria-pressed","false");
@@ -122,6 +165,7 @@ function field(row,key,label,values,start,change){
   const entries=Object.entries(values);
   if(key==="zoom")entries.sort(([a],[b])=>(a==="fit"?0:Number(a))-(b==="fit"?0:Number(b)));
   for(const [value,caption] of entries)s.add(new Option(caption,value,false,start===value));
+  s.disabled=entries.length<2;
   s.onchange=change;return s;
 }
 function heading(){
@@ -153,13 +197,12 @@ function cluster(line,kind,label){
   return create("div",line,{className:"group "+kind,role:"group",ariaLabel:label});
 }
 
-function fitFrame(area,paper,frame,readout,width,zoom){
-  const w=Number(width);
-  const h=({390:844,720:900,1024:768,1440:900})[w];
+function fitFrame(area,paper,frame,readout,size,zoom){
+  const {w,h}=size;
   const z=zoom==="fit"?Math.min(1,area.clientWidth/w,area.clientHeight/h):Number(zoom);
   Object.assign(frame.style,{width:w+"px",height:h+"px",transform:"scale("+z+")"});
   Object.assign(paper.style,{width:Math.floor(w*z)+"px",height:Math.floor(h*z)+"px"});
-  readout.textContent=w+" × "+h+" · "+Math.round(z*100)+"%";
+  readout.textContent=size.name+" "+w+" × "+h+" · "+Math.round(z*100)+"%";
 }
 
 // 試行は選択肢と相対参照のみ。操作体系は登録内容から生成しない。
@@ -198,8 +241,9 @@ function catalogOf(root){
     check(!Object.keys(unit.datasets).length||unit.datasets.standard==="標準","標準の検証データセット");
     unique(unit.plans,"案");
     for(const plan of unit.plans){
-      shape(plan,["id","name","entry","revision","history","previews","intent","flow","returnPath","tradeoff","design","layout","hierarchy","adaptation"]);
+      shape(plan,["id","name","brands","entry","revision","history","previews","intent","flow","returnPath","tradeoff","design","layout","hierarchy","adaptation"]);
       check(typeof plan.entry==="string"&&/^(?:[\w-]+\/)*[\w-]+\.html$/.test(plan.entry),"案の入口");
+      if("brands" in plan)check(Array.isArray(plan.brands)&&plan.brands.every(key)&&new Set(plan.brands).size===plan.brands.length,"ブランド指定");
       if("revision" in plan)check(text(plan.revision),"試行版");
       if("history" in plan)check(Array.isArray(plan.history)&&plan.history.every(item=>Array.isArray(item)&&item.length===2&&item.every(text)),"変更履歴");
       check(key(plan.id)&&text(plan.name),"案");
@@ -296,29 +340,120 @@ function trialSettings(frame,box,pan,open,name,url,reset,save){
   }
   return {connect,dirty:()=>state?.dirty,stop:()=>port?.close()};
 }
+// 組立比較と個別定義は、接続した見本から未保存の有無だけを受け取る。
+function watchDraft(frame,name){
+  let port,dirty=false;
+  const leave=e=>{if(dirty){e.preventDefault();e.returnValue=true}};
+  window.addEventListener("beforeunload",leave);
+  frame.onload=()=>{
+    port?.close();
+    const channel=new MessageChannel();
+    port=channel.port1;
+    port.onmessage=({data})=>{if(typeof data?.state?.dirty==="boolean")dirty=data.state.dirty};
+    frame.contentWindow.postMessage("visual-design:connect","*",[channel.port2]);
+  };
+  return {name,dirty:()=>dirty,stop(){window.removeEventListener("beforeunload",leave);frame.onload=null;port?.close()}};
+}
+function mayReplace(items){
+  const dirty=items.filter(f=>f.dirty()).map(f=>f.name);
+  return !dirty.length||confirm(dirty.join("、")+" の未保存の入力と下書きを破棄して開き直しますか？\nこの操作で実際のデータは変更されません。");
+}
 function trials(root){
+  const assemblyObservers=[];
+  for(const node of root.querySelectorAll("script[data-usage]")){
+    const box=root.querySelector(".usage")
+    if(!box)continue
+    if(!node.dataset.parts){box.textContent="利用索引を読み込めませんでした。";continue}
+    const {parts,screens,materials=[]}=JSON.parse(node.dataset.parts)
+    const byId=new Map(parts.map(p=>[p.id,p]))
+    const link=(row,url,label)=>create("a",row,{href:url,target:"_blank",rel:"noopener"},label)
+    function reaches(id,wanted,skip=[]){
+      return byId.get(id).components.some(child=>!skip.includes(child)&&(child===wanted||reaches(child,wanted)))
+    }
+    function renderPart(parent,part){
+      const row=create("div",parent,{className:"part",id:"ref-"+part.id})
+      create("strong",row,{},part.id+"　"+part.name+" · 第"+part.revision+"版")
+      if(/^(CMP|PAT)-\d{6}\/(component|pattern)_definition\.md$/.test(part.definition))
+        link(row,"Definitions/"+part.definition,"定義 MD ↗")
+      if(/^(Components|Patterns)\/\w+\/\w+\.html$/.test(part.sample))
+        link(row,"Design_System/"+part.sample,"見本 "+part.assetVersion+" ↗")
+      if(part.components.length){
+        const detail=create("div",row,{className:"children"})
+        create("span",detail,{},"構成部品")
+        for(const id of part.components)create("a",detail,{href:"#ref-"+id},byId.get(id).name)
+      }
+      const containers=parts.filter(p=>p.components.includes(part.id))
+      if(containers.length){
+        const used=create("div",row,{className:"via"})
+        create("span",used,{},"内包先：")
+        for(const p of containers)create("a",used,{href:"#ref-"+p.id},p.name+"　")
+      }
+      const users=create("div",row,{className:"users"})
+      for(const screen of screens){
+        if(!/^SCR-\d{6}$/.test(screen.id))continue
+        // frame は所属する UI 定義の共通枠を経由する利用で、画面の直接の利用とは分けて示す。
+        // 同じ部品へ直接と共通枠の両方から届く場合は経路をすべて示し、画面は一つとして数える。
+        const frame=screen.frame||[],shared=screen.owner+" の共通枠"
+        const use=[...(screen.parts.includes(part.id)?["直接"]:[]),...(frame.includes(part.id)?[shared]:[]),
+          ...screen.parts.filter(id=>reaches(id,part.id,screen.unused?.[id])).map(id=>id+" 経由"),
+          ...frame.filter(id=>reaches(id,part.id,screen.frameUnused?.[id])).map(id=>shared+"の "+id+" 経由")]
+        if(use.length)link(users,"Definitions/"+screen.id+"/screen_definition.html",screen.name+" ↗　"+use.join("・"))
+      }
+      if(!users.children.length)users.textContent="利用画面の登録なし"
+    }
+    for(const screen of screens){
+      const view=create("div",box,{className:"uses"})
+      create("strong",view,{},screen.name+" の直接参照")
+      for(const id of screen.parts)create("a",view,{href:"#ref-"+id},byId.get(id).name)
+      if(screen.frame?.length){
+        const shared=create("div",box,{className:"uses frame"})
+        create("strong",shared,{},screen.name+" の共通枠（"+screen.owner+"）経由")
+        for(const id of screen.frame)create("a",shared,{href:"#ref-"+id},byId.get(id).name)
+      }
+    }
+    for(const part of parts)renderPart(box,part)
+    const material=root.querySelector("[data-materials]")
+    if(material){
+      for(const {key,name,ids,renderers,rendererByOwner={}} of materials){
+        const row=create("div",material,{className:"uses"})
+        row.dataset.symbol=key
+        create("strong",row,{},name+"　"+key)
+        if(!ids.length){create("span",row,{},"画面への組込なし");continue}
+        for(const id of renderers)create("a",row,{href:"#ref-"+id},"描画："+byId.get(id).name)
+        for(const p of parts)if(ids.includes(p.id)){
+          create("a",row,{href:"#ref-"+p.id},"指定："+p.name)
+          for(const owner of parts.filter(x=>x.components.includes(p.id)&&screens.some(s=>s.parts.includes(x.id)&&!s.unused?.[x.id]?.includes(p.id)||(s.frame||[]).includes(x.id)&&!s.frameUnused?.[x.id]?.includes(p.id))))create("a",row,{href:"#ref-"+owner.id},owner.name)
+        }
+        const hits=(list,unused,id)=>list.some(src=>src===id||reaches(src,id,unused?.[src]))&&!unused?.[id]?.includes(rendererByOwner[id])
+        for(const s of screens)if(ids.includes(s.id)||ids.some(id=>hits(s.parts,s.unused,id)||hits(s.frame||[],s.frameUnused,id)))
+          link(row,"Definitions/"+s.id+"/screen_definition.html",s.name+" ↗")
+      }
+    }
+  }
   const bar=root.querySelector(".trialTools"),grid=root.querySelector(".trialGrid"),note=root.querySelector(".trialNote");
   let catalog;
   try{catalog=catalogOf(root)}catch(e){bar.replaceChildren();note.textContent=e.message;return}
-  const modes={plan:"案比較",theme:"テーマ比較",single:"単体表示"};
+  const modes={plan:"案比較",theme:"テーマ比較",brand:"ブランド比較",single:"単体表示"};
   const targets=Object.fromEntries(catalog.map(u=>[u.id,u.id+"："+u.name]));
   const palette=Object.keys(themes).length?{default:"Default",...themes}:{};
   const first=o=>Object.keys(o)[0];
   function defaults(u=catalog[0]){
-    return {unit:u?.id,mode:"plan",plan:u?.plans[0]?.id,theme:"default",screen:first(u?.screens||{}),
-      data:"standard",layout:"all",width:"1440",zoom:"fit",percent:100};
+    return {unit:u?.id,mode:"plan",brand:window.defaultBrand,plan:u?.plans[0]?.id,theme:"default",screen:first(u?.screens||{}),
+      data:"standard",layout:"all",width:"desktop",custom:{w:1440,h:900},zoom:"fit",percent:100};
   }
-  let st={...defaults(),theme:allowed("theme",palette)},back;
+  let st={...defaults(),...restoreViewport(current),brand:current.get("brand")||window.defaultBrand,theme:allowed("theme",palette)},back;
   const frames=[],conditionsByFrame=new Map();
-  function mayReplace(items=frames){
-    const dirty=items.filter(f=>f.dirty()).map(f=>f.name);
-    return !dirty.length||confirm(dirty.join("、")+" の未保存の入力と下書きを破棄して開き直しますか？\nこの操作で実際のデータは変更されません。");
-  }
+  const allowRender=()=>mayReplace([...frames,...assemblyObservers]);
   const unit=()=>catalog.find(u=>u.id===st.unit);
-  function resize(){for(const f of frames)f.size()}
+  function resize(){for(const f of frames)f.size();for(const item of assemblyObservers)item.update()}
+  root.addEventListener("reader-unit",event=>{
+    const {detail}=event;
+    if(detail!==st.unit&&catalog.some(u=>u.id===detail))change({target:{name:"unit",value:detail}});
+    if(detail&&detail!==st.unit)event.preventDefault();
+  });
   function change(e){
     const {name,value}=e.target;
-    if(!mayReplace()){e.target.value=st[name];return}
+    if(!allowRender()){e.target.value=st[name];e.stopPropagation?.();return}
     if(name==="unit"){st={...defaults(catalog.find(u=>u.id===value)),mode:st.mode,theme:st.theme};back=null}
     else st[name]=value;
     if(name==="first"&&st.second===value)delete st.second;
@@ -326,7 +461,7 @@ function trials(root){
     bar.querySelector('[name="'+name+'"]')?.focus({preventScroll:true});
   }
   function switchMode(mode,pick){
-    if(mode===st.mode||!mayReplace())return;
+    if(mode===st.mode||!allowRender())return;
     const returning=back?.state.mode===mode;
     let saved;
     if(returning){
@@ -347,10 +482,58 @@ function trials(root){
   }
   function render(){
     for(const f of frames.splice(0))f.stop();
+    for(const item of assemblyObservers.splice(0)){item.observer.disconnect();item.stop()}
     bar.replaceChildren();grid.replaceChildren();note.replaceChildren();
     const u=unit(),plans=u?.plans||[],names=Object.fromEntries(plans.map(p=>[p.id,p.name]));
-    const inputs={unit:targets,plan:names,theme:palette,screen:u?.screens||{},data:u?.datasets||{}};
+    const supported=plan=>plan?.brands??[window.defaultBrand];
+    const selected=plans.find(p=>p.id===st.plan);
+    const scope=st.mode==="plan"?plans:[selected];
+    const subset=list=>Object.fromEntries(Object.entries(available).filter(([id])=>list.every(p=>supported(p).includes(id))));
+    const common=subset(plans),brand=subset(scope);
+    const inputs={unit:targets,plan:names,brand,theme:palette,screen:u?.screens||{},data:u?.datasets||{}};
+    const hasBrand=!!window.designBrands;
+    const possible={plan:plans.length>1&&(!hasBrand||Object.keys(common).length>0),theme:Object.keys(palette).length>1,brand:Object.keys(subset([selected])).length>1,single:true};
+    if(!possible[st.mode]){
+      note.textContent="共通の比較候補が不足しているため単体表示に戻りました。";
+      st.mode="single";inputs.brand=subset([selected]);
+    }
+    const selection=window.designChoice(inputs.brand,st.brand,window.defaultBrand);
+    st.brand=selection.value;
     const single=st.mode==="single",options=inputs[st.mode]||{};
+    // 選定後の組立検証。試行の対象・案・比較軸には加えない。
+    for(const group of root.querySelectorAll("details[data-assembly]")){
+      const target=group.querySelector(".assembly-pair");
+      target.replaceChildren();
+      group.hidden=group.dataset.assembly!==u?.id||st.mode==="theme";
+      group.ontoggle=mount;
+      if(!group.hidden&&group.open)mount();
+      function mount(){
+        if(group.hidden||!group.open||target.childElementCount)return;
+        const data=group.dataset.datasets?.split(" ")||[];
+        if(!data.includes(st.data)){
+          create("p",target,{},"この検証データは組立未対応です。共通の検証データセットを変更してください。");return
+        }
+        for(const link of group.querySelectorAll("a[data-example]")){
+          const url=new URL(link.href);
+          url.searchParams.set("theme",st.theme);url.searchParams.set("data",st.data);
+          const name=link.textContent;
+          const box=create("section",target,{className:"viewer"});
+          const head=create("div",box,{className:"controls"});
+          create("strong",head,{},name+" · "+palette[st.theme]);
+          const pan=create("button",head,{type:"button"},"Pan");
+          create("a",head,{href:url.href,target:"_blank",rel:"noopener"},"別タブ ↗");
+          const output=create("small",head,{});
+          const area=create("div",box,{className:"stage"});
+          const paper=create("div",area,{className:"paper"});
+          const frame=create("iframe",paper,{title:name,src:url.href});
+          bindPan(area,pan);
+          const update=()=>fitFrame(area,paper,frame,output,viewportOf(st.width,st.custom),st.zoom==="custom"?st.percent/100:st.zoom);
+          const observer=new ResizeObserver(update);
+          observer.observe(area);
+          assemblyObservers.push({observer,update,...watchDraft(frame,name)});
+        }
+      }
+    }
     for(const section of root.querySelectorAll(".trialRecord")){
       const {unit:owner,log}=section.dataset;
       section.hidden=owner!==u?.id||(log?(!single||log!==st.plan):st.mode!=="plan");
@@ -359,7 +542,7 @@ function trials(root){
     function select(row,key,label,values,fixed){
       const n=Object.keys(values).length;
       if(!n)missing.push(label);
-      const valuesShown=!n?{"":"未登録"}:fixed?{"":fixed}:values;
+      const valuesShown=!n?{"":key==="brand"?"利用できる設定がありません":"未登録"}:fixed?{"":fixed}:values;
       const el=field(row,key,label,valuesShown,st[key],change);
       el.disabled=!n||!!fixed||n===1;
       return el;
@@ -369,18 +552,26 @@ function trials(root){
     const tabs=create("div",head,{className:"modeTabs",role:"tablist",ariaLabel:"表示モード"});
     for(const [id,name] of Object.entries(modes)){
       const tab=create("button",tabs,{type:"button",role:"tab",tabIndex:id===st.mode?0:-1,onclick:()=>switchMode(id)},name);
+      tab.disabled=!possible[id];if(id==="brand"&&!hasBrand)tab.hidden=true;
       tab.setAttribute("aria-selected",String(st.mode===id));
       tab.onkeydown=e=>{
-        const keys=Object.keys(modes),i=keys.indexOf(id);
-        const next={ArrowLeft:(i+2)%3,ArrowRight:(i+1)%3,Home:0,End:2}[e.key];
+        const keys=Object.keys(modes).filter(k=>possible[k]),i=keys.indexOf(id);
+        const next={ArrowLeft:(i+keys.length-1)%keys.length,ArrowRight:(i+1)%keys.length,Home:0,End:keys.length-1}[e.key];
         if(next!==undefined){e.preventDefault();switchMode(keys[next])}
       };
     }
     const conditions=cluster(bar,"conditions","プレビュー条件");
     select(conditions,"plan","案",names,st.mode==="plan"&&plans.length>1?"全案":"");
+    if(hasBrand)select(conditions,"brand","ブランド",inputs.brand,st.mode==="brand"?"全ブランド":"");
     select(conditions,"theme","テーマ",palette,st.mode==="theme"&&Object.keys(palette).length>1?"全テーマ":"");
     select(conditions,"screen","画面",inputs.screen);
     select(conditions,"data","検証データセット",inputs.data);
+    if(!possible.theme)create("small",conditions,{},"テーマ比較には2件以上必要です");
+    if(plans.length===1)create("small",conditions,{},"案比較には2案以上必要です");
+    if(hasBrand&&plans.length>1&&!Object.keys(common).length)create("small",conditions,{},"全案に共通するブランドがありません");
+    if(!possible.brand&&selection.value)create("small",conditions,{},supported(selected).length===1?"この試行はブランド固定":"ブランド比較には2件以上必要です");
+    if(!possible.plan&&plans.length>1)create("small",conditions,{},"全案に共通のブランドがありません。単体で案を選んでください。");
+    if(!possible.theme||plans.length===1)create("small",conditions,{},"比較には各軸で2件以上必要です");
     const control=cluster(bar,"position","表示操作");
     let keys=single?[null]:Object.keys(options);
     const lay=select(control,"layout","並べ方",keys.length>2?{all:"すべて",pair:"2つ選ぶ"}:{all:"すべて"},single?"適用なし":"");
@@ -392,8 +583,8 @@ function trials(root){
       select(pair,"first","左",options);select(pair,"second","右",rest);
       keys=[st.first,st.second];
     }
-    const width=field(control,"width","表示幅",widths,st.width,()=>{st.width=width.value;resize()});
-    const zoom=field(control,"zoom","倍率",{fit:"Fit","0.25":"25%","0.5":"50%","0.75":"75%","1":"100%","1.5":"150%","2":"200%",custom:"指定"},st.zoom,updateZoom);
+    const width=viewportField(control,st,resize);
+    const zoom=field(control,"zoom","倍率",{...zooms,custom:"指定"},st.zoom,updateZoom);
     const custom=create("label",control,{hidden:st.zoom!=="custom"},"％");
     const percent=create("input",custom,{type:"number",min:10,max:300,required:true,value:st.percent,ariaLabel:"倍率（10〜300%）"});
     percent.onchange=updateZoom;
@@ -402,7 +593,7 @@ function trials(root){
       if(!custom.hidden&&!percent.checkValidity()){percent.reportValidity();return}
       st.zoom=zoom.value;st.percent=Number(percent.value)||100;resize();
     }
-    create("button",control,{type:"button",onclick:()=>{if(!mayReplace())return;conditionsByFrame.clear();clearTheme();st=defaults();back=null;render();window.scrollTo(0,0)}},"初期化");
+    create("button",control,{type:"button",onclick:()=>{if(!allowRender())return;conditionsByFrame.clear();clearTheme();st=defaults();back=null;render();window.scrollTo(0,0)}},"初期化");
     if(missing.length){
       note.textContent=missing.join("・")+"が未登録です。";
       width.disabled=zoom.disabled=true;return;
@@ -417,7 +608,7 @@ function trials(root){
     }
     if(unsupported&&st.data!=="standard"){
       note.textContent=inputs.screen[st.screen]+" で「"+inputs.data[st.data]+"」を表示できない枠があります。";
-      create("button",note,{onclick:()=>{if(!mayReplace())return;st.data="standard";render()}},"標準に戻す");
+      create("button",note,{onclick:()=>{if(!allowRender())return;st.data="standard";render()}},"標準に戻す");
     }
   }
   function describe(plan){
@@ -472,7 +663,8 @@ function trials(root){
     if(replace)replace.replaceWith(box);
     const row=create("div",box,{className:"caption"});
     const title=create("div",row,{className:"trialTitle"});
-    create("h2",title,{},st.mode==="theme"?themes[pick.theme]:plan.name);
+    create("h2",title,{},st.mode==="brand"?available[pick.brand]:st.mode==="theme"?themes[pick.theme]:plan.name);
+    if(single&&plan.revision)create("small",title,{},"試行版 "+plan.revision);
     const actions=create("div",row,{className:"controls"});
     const failure=why=>create("p",box,{className:"unavailable",role:"status"},why);
     if(!Object.hasOwn(plan.previews,pick.screen)){
@@ -487,6 +679,7 @@ function trials(root){
     const url=new URL(plan.entry,location.href);
     url.searchParams.set("scene",scene);
     url.searchParams.set("data",pick.data);
+    if(plan.brands?.length>1)url.searchParams.set("brand",pick.brand);
     url.searchParams.set("mode","preview");url.searchParams.set("theme",pick.theme);
     const pan=create("button",actions,{type:"button"},"Pan");
     const key=url.href,launch=new URL(url);
@@ -519,7 +712,7 @@ function trials(root){
     const settings=trialSettings(frame,box,pan,open,name,url,reset,search=>conditionsByFrame.set(key,search));
     timer=setTimeout(failed,8000);
     window.addEventListener("message",ready);frame.src=launch.href;
-    function size(){fitFrame(area,paper,frame,output,st.width,st.zoom==="custom"?st.percent/100:st.zoom)}
+    function size(){fitFrame(area,paper,frame,output,viewportOf(st.width,st.custom),st.zoom==="custom"?st.percent/100:st.zoom)}
     const observer=new ResizeObserver(size);
     observer.observe(area);size();
     const item={area,size,box,name,dirty:settings.dirty,stop(){
@@ -535,28 +728,25 @@ function trials(root){
 function stage(box,source,initial,axis,all,savePick){
   const line=create("div",box,{className:"controls"});
   const controls={};
-  const labels={theme:"Theme",variant:"Variant",state:"State",data:"データ",width:"Viewport"};
-  const values={...options,width:widths};
+  const labels={brand:"ブランド",theme:"テーマ",variant:"差分",state:"状態",data:"データ",width:"表示幅"};
+  const values={...options,width:widths},vp={width:initial.width,custom:initial.custom};
   const name=axis?create("h2",box,{className:"viewName"}):null;
   if(name)box.prepend(name);
   const conditions=all?null:cluster(line,"conditions","見本条件");
   const position=cluster(line,"position","表示操作");
   for(const [key,list] of Object.entries(values)){
+    if(key==="width"){controls.width=all||(axis&&axis!==key)?{value:vp.width}:viewportField(position,vp,size);continue}
     if(all||(axis&&axis!==key)){
       controls[key]={value:initial[key]};
       continue;
     }
-    if(Object.keys(list).length===1){
-      controls[key]={value:Object.keys(list)[0]};
-      continue;
-    }
-    controls[key]=field(key==="width"?position:conditions,key,labels[key],list,initial[key]??(key==="width"?"1440":Object.keys(list)[0]),refresh);
+    controls[key]=field(key==="width"?position:conditions,key,labels[key],list,initial[key]??Object.keys(list)[0],refresh);
   }
-  const zoom=field(position,"zoom","Zoom",{fit:"Fit","0.25":"25%","0.5":"50%","1":"100%","1.5":"150%","2":"200%"},"fit",size);
+  const zoom=field(position,"zoom","倍率",zooms,"fit",size);
   create("button",position,{type:"button",onclick:()=>{zoom.value="1";size()}},"100%");
   const pan=create("button",position,{type:"button"},"Pan");
   pan.setAttribute("aria-pressed","false");
-  const open=create("a",position,{target:"_blank",rel:"noopener"},"単体で開く ↗");
+  const open=create("a",position,{target:"_blank",rel:"noopener"},"別タブ ↗");
   const readout=create("output",position);
   const area=create("div",box,{className:"stage",tabIndex:0});
   area.setAttribute("aria-label","見本。拡大時は矢印キーまたはPanで移動");
@@ -564,7 +754,7 @@ function stage(box,source,initial,axis,all,savePick){
   const frame=create("iframe",paper,{title:document.title+" 見本"});
   bindPan(area,pan);
 
-  function size(){fitFrame(area,paper,frame,readout,controls.width.value,zoom.value)}
+  function size(){fitFrame(area,paper,frame,readout,viewportOf(vp.width,vp.custom),zoom.value)}
   // 親子のDOMには触れず、当該見本が定義した公開用の選択値だけを許す。
   const picks=product.dataset.previewPicks?.split(",");
   let pick=initial.pick;
@@ -578,8 +768,14 @@ function stage(box,source,initial,axis,all,savePick){
     open.href=url.href;
   }
   if(picks)window.addEventListener("message",selected);
-  function refresh(){
-    if(name)name.textContent=themes[controls.theme.value]+(axis==="all"||axis==="theme"?"":" · "+values[axis][controls[axis].value]);
+  const guard=watchDraft(frame,document.title);
+  function refresh(event){
+    if(event?.target.name==="width"){size();return}
+    if(event&&!mayReplace([guard])){
+      event.target.value=new URL(open.href).searchParams.get(event.target.name);
+      return;
+    }
+    if(name)name.textContent=themes[controls.theme.value]+(axis==="all"||axis==="theme"?"":" · "+values[axis][vp&&axis==="width"?vp.width:controls[axis].value]);
     const url=new URL(source,location.href);
     url.search="?mode=preview";url.hash="";
     if(product.dataset.plan)for(const key of ["scene","data"]){
@@ -591,42 +787,74 @@ function stage(box,source,initial,axis,all,savePick){
   }
   const observer=new ResizeObserver(size);
   observer.observe(area);refresh();
-  return ()=>{observer.disconnect();window.removeEventListener("message",selected)};
+  return {...guard,viewport:vp,setCommon(key,value){controls[key].value=value;refresh()},stop(){guard.stop();observer.disconnect();window.removeEventListener("message",selected)}};
 }
 function docs(){
   const bar=document.querySelector("#tools"),view=document.querySelector("#views");
   const here=location.pathname.split("/").pop();
-  const base=Object.fromEntries(Object.entries(options).map(([k,v])=>[k,allowed(k,v)]));
-  base.width="1440";
+  const base=Object.fromEntries(Object.entries(options).map(([k,v])=>[k,window.designChoice(v,current.get(k),k==="brand"?window.defaultBrand:k==="theme"?"default":Object.keys(v)[0]).value]));
+  Object.assign(base,restoreViewport(current));
   base.pick=product.dataset.previewPicks?.split(",").find(v=>v===current.get("pick"));
   const axes={};
-  for (const [key,label] of Object.entries({theme:"テーマ",width:"表示幅",state:"状態",variant:"差分",data:"データ"})){
+  for (const [key,label] of Object.entries({brand:"ブランド",theme:"テーマ",width:"表示幅",state:"状態",variant:"差分",data:"データ"})){
     if (key==="width" || (options[key] && Object.keys(options[key]).length>1)) axes[key]=label;
   }
   if(Object.keys(themes).length>2) axes.all="全テーマ";
   let release=[];
-  const compare=product.dataset.plan?{value:"off"}:field(bar,"axis","比較軸",{off:"Docs",...axes},"off",render);
-  create("button",bar,{type:"button",onclick:()=>location.assign(here)},"Reset");
-  if(!product.dataset.plan)help(bar,"Reset は既定値へ。再読込はURLの指定に戻り、比較・倍率・移動量は保存しません。");
+  const compare=product.dataset.plan?{value:"off"}:field(bar,"axis","比較軸",{off:"単体",...axes},"off",render);
+  if(!product.dataset.plan)for(const key of ["brand","theme"]){
+    if(options[key]&&Object.keys(options[key]).length===1){
+      const name=key==="brand"?"ブランド":"テーマ";
+      create("option",compare,{disabled:true,value:key},name+"（1件のため比較不可）");
+    }
+  }
+  const shared=create("div",bar,{className:"conditions"});
+  let activeAxis=compare.value;
+  create("button",bar,{type:"button",onclick:()=>{if(mayReplace(release))location.replace(here+(current.has("embed")?"?embed=1":""))}},"初期化");
+  if(!product.dataset.plan)help(bar,"初期化で既定値へ。再読込はURLの指定に戻り、比較・倍率・移動量は保存しません。");
   function render(){
     // 比較に入る直前の条件を固定し、左右を別々に編集した値は基準へ逆流させない。
+    if(!mayReplace(release)){compare.value=activeAxis;return}
+    activeAxis=compare.value;
     if(view.children.length===1){
-      for(const el of view.querySelectorAll("select"))if(Object.hasOwn(base,el.name))base[el.name]=el.value;
+      for(const el of view.querySelectorAll("select"))if(Object.hasOwn(base,el.name)&&el.name!=="width")base[el.name]=el.value;
+      if(release[0]?.viewport)Object.assign(base,{width:release[0].viewport.width,custom:release[0].viewport.custom});
     }
-    for(const stop of release)stop();
+    for(const item of release)item.stop();
     view.replaceChildren();
+    if(Object.hasOwn(options,"brand")&&!Object.keys(available).length){
+      const empty=field(view,"brand","ブランド",{"":"利用できる設定がありません"},"",()=>{});empty.disabled=true;return
+    }
+    const missing=Object.keys(options).filter(k=>!Object.keys(options[k]).length);
+    if(missing.length){
+      for(const key of missing)field(view,key,labelsForMissing(key),{"":"利用できる設定がありません"},"",()=>{}).disabled=true;
+      return;
+    }
+    function labelsForMissing(key){return ({theme:"テーマ",data:"データ",state:"状態",variant:"差分"})[key]||key}
     const axis=compare.value==="off"?null:compare.value;
     const all=axis==="all";
+    shared.replaceChildren();
+    if(axis)for(const [key,label] of [["brand","ブランド"],["theme","テーマ"]]){
+      if(!options[key]||key===axis||(all&&key==="theme"))continue;
+      let applied=base[key];
+      field(shared,key,label,options[key],applied,e=>{
+        if(!mayReplace(release)){e.target.value=applied;return}
+        applied=e.target.value;
+        for(const stage of release)stage.setCommon(key,applied);
+      });
+    }
+    shared.hidden=!shared.children.length;
     view.classList.toggle("pair",!!axis);
     view.classList.toggle("strip",all);
     const setups=[{...base}];
     if(all){
       setups.splice(0,1,...Object.keys(themes).map(theme=>({...base,theme})));
     }else if(axis){
-      const values=axis==="width"?["1440","720"]:Object.keys(options[axis]);
+      const values=axis==="width"?["desktop","mobile"]:Object.keys(options[axis]);
       setups[0][axis]=values[0];setups.push({...base,[axis]:values[1]});
     }
     release=setups.map(setup=>stage(create("section",view,{className:"viewer"}),here,setup,axis,all,pick=>{base.pick=pick}));
+    return true;
   }
   render();
 }
@@ -664,7 +892,7 @@ function board(){
     for (const tile of tiles){
       const {ui,area:region}=tile.dataset;
       const title=!ui?"Design System":group.value==="ui"?ui:
-        ui+" / "+region+(group.value==="screen"?" / "+tile.querySelector("a").textContent:"");
+        ui+" / "+region+(group.value==="screen"?" / "+tile.querySelector(".caption").textContent:"");
       if(!buckets.has(title)){
         const section=create("section",sheet);
         create("h2",section,{},title);
@@ -692,7 +920,7 @@ function board(){
   }
   function refresh(){
     for (const tile of tiles){
-      const [doc,open]=tile.querySelectorAll("a");
+      const doc=tile.querySelector("[data-doc]")||tile.querySelector("a"),open=tile.querySelector("[data-preview]")||tile.querySelector("a:last-child");
       const url=new URL(doc.href);
       url.search="?theme="+encodeURIComponent(set.value);doc.href=url.href;
       url.searchParams.set("mode","preview");open.href=url.href;
@@ -720,7 +948,8 @@ function board(){
   layout();
 }
 
-if(!product||current.get("mode")!=="preview")heading();
+const reader=document.querySelector("script[data-reader]");
+if(!reader&&(!product||current.get("mode")!=="preview"))heading();
 if(product){
   for(const [key,list] of Object.entries(options))product.dataset[key]=allowed(key,list);
   if(current.get("mode")==="preview"){
@@ -733,7 +962,9 @@ if(product){
   if(root){
     let mounted=false;
     const show=()=>{
-      const visible=!overview||location.hash==="#trials"||(!location.hash&&root.dataset.default==="trials");
+      const comparison=[...root.querySelectorAll("details[data-assembly]")].find(item=>item.id&&"#"+item.id===location.hash);
+      let section=document.getElementById(location.hash.slice(1))?.closest("details[data-index]");
+      const visible=/^#ref-(CMP|PAT)-\d{6}$/.test(location.hash)||!!section||!!comparison||(!reader&&!overview)||/^#trials(?:\/|$)/.test(location.hash)||(!reader&&!location.hash&&root.dataset.default==="trials");
       root.hidden=!visible;
       if(overview){
         overview.hidden=visible;
@@ -743,8 +974,12 @@ if(product){
         }
       }
       if(visible&&!mounted){trials(root);mounted=true}
+      section??=document.getElementById(location.hash.slice(1))?.closest("details[data-index]");
+      if(section){section.open=true;document.getElementById(location.hash.slice(1)).scrollIntoView()}
+      if(comparison&&!comparison.hidden){comparison.open=true;comparison.scrollIntoView({block:"start"})}
     };
     show();
+    root.addEventListener("reader-unit",()=>{if(!mounted)show()});
     window.addEventListener("hashchange",show);
   }
   if(document.querySelector(".boardArea"))board();

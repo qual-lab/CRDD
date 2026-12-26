@@ -1,0 +1,35 @@
+{
+  "crdd": {
+    "name": "CRDD Workbench",
+    "logo": "crdd.jpg",
+    "image": "crdd-small.jpg",
+    "icons": {},
+    "defaultTheme": "default",
+    "themes": {
+      "default": {
+        "name": "Default",
+        "source": "default"
+      },
+      "cosmos": {
+        "name": "Cosmos",
+        "source": "cosmos"
+      },
+      "holographic": {
+        "name": "Holographic",
+        "source": "holographic"
+      },
+      "snow": {
+        "name": "Snow White",
+        "source": "snow"
+      },
+      "sky": {
+        "name": "Clear Sky",
+        "source": "sky"
+      },
+      "lagoon": {
+        "name": "Deep Lagoon",
+        "source": "lagoon"
+      }
+    }
+  }
+}

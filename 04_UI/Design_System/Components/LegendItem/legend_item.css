@@ -1,0 +1,16 @@
+/* Legend Item の構造。印の形・寸法・角・色の既定は定義の Semantic Token、系列の色は --legend-color。 */
+.system .legend-item{display:inline-flex;align-items:center;max-inline-size:100%;min-inline-size:0;margin:0;font:inherit;border:0;background-color:var(--legend-bg,transparent);color:inherit;text-align:start}
+.system button.legend-item{cursor:pointer}
+.system button.legend-item:disabled{cursor:not-allowed}
+.system .legend-item-marker{flex:none;display:inline-block;background:var(--legend-color,var(--legend-default))}
+.system .legend-item-marker[data-marker=Square]{inline-size:var(--legend-square);block-size:var(--legend-square)}
+.system .legend-item-marker[data-marker=Circle]{inline-size:var(--legend-circle);block-size:var(--legend-circle);border-radius:50%}
+.system .legend-item-marker[data-marker=Line]{inline-size:var(--legend-line);block-size:0;background:none;border-block-start:var(--legend-stroke) solid var(--legend-color,var(--legend-default))}
+.system .legend-item-marker[data-marker=Line][data-dashed=true]{border-block-start-style:dashed}
+.system .legend-item-marker[data-marker=Arrow]{position:relative;inline-size:var(--legend-line);block-size:0;background:none;border-block-start:var(--legend-stroke) solid var(--legend-color,var(--legend-default))}
+.system .legend-item-marker[data-marker=Arrow]::after{content:"";position:absolute;inset-inline-end:var(--legend-arrow-shift);top:calc(-1 * var(--legend-arrow-half));border-block:var(--legend-arrow-half) solid transparent;border-inline-start:var(--legend-arrow) solid var(--legend-color,var(--legend-default));transform:translateY(calc(var(--legend-stroke) / -2))}
+.system .legend-item-marker[data-marker=Arrow][data-active=true]{--legend-default:var(--legend-active);--legend-stroke:var(--legend-active-stroke)}
+.system .legend-item-value{font-variant-numeric:tabular-nums;color:var(--legend-value,inherit)}
+/* 長い名前は凡例の幅の中で折り返す（印と値は縮めない）。 */
+.system .legend-item-label{min-inline-size:0;white-space:normal;overflow-wrap:anywhere}
+.system .legend-item-value{flex:none}

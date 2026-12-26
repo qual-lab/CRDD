@@ -1,0 +1,7 @@
+/* Tree Grid の構造。見出しは縦に移動しても上に残す。列の幅は --tree-columns。色・余白は定義の Semantic Token。 */
+.system .tree-grid{container-type:inline-size;min-width:0;max-height:100%;display:flex;flex-direction:column}
+.system .tree-grid-scroll{overflow:auto;min-height:0;flex:1 1 auto}
+.system .tree-grid-header{position:sticky;top:0;z-index:2;background:linear-gradient(var(--tree-grid-header-color),var(--tree-grid-header-color)),var(--tree-grid-header-base);display:grid;grid-template-columns:var(--tree-columns);align-items:center;border-bottom-style:solid}
+.system .tree-grid-header [data-align=end],.system .tree-grid-value[data-align=end]{text-align:end;justify-self:end}
+.system .tree-grid-header [data-align=center],.system .tree-grid-value[data-align=center]{text-align:center;justify-self:center}
+.system .tree-grid-value{display:block;min-width:0;overflow-wrap:anywhere}

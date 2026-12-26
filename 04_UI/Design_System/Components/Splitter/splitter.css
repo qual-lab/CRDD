@@ -1,0 +1,12 @@
+/* Splitter の構造。占有の太さ・当たり判定・つまみの寸法と色は定義の Semantic Token（--split-*）。 */
+.system .split-handle{position:relative;z-index:1;display:grid;place-items:center;touch-action:none;box-sizing:border-box;flex:none}
+.system .split-handle[data-orientation=Vertical]{cursor:col-resize;inline-size:var(--split-band)}
+.system .split-handle[data-orientation=Horizontal]{cursor:row-resize;block-size:var(--split-band)}
+/* 当たり判定は占有より広く取れる。広げた分は隣の領域に重ねる透明な層で、隣の見出しより前に置く（z-index）。 */
+.system .split-handle::before{content:"";position:absolute;inset:0}
+.system .split-handle[data-orientation=Vertical]::before{inset-inline:calc((var(--split-band) - var(--split-hit))/2)}
+.system .split-handle[data-orientation=Horizontal]::before{inset-block:calc((var(--split-band) - var(--split-hit))/2)}
+.system .split-handle::after{content:""}
+.system .split-handle[data-orientation=Vertical]::after{inline-size:var(--split-grip-thickness);block-size:var(--split-grip-length)}
+.system .split-handle[data-orientation=Horizontal]::after{inline-size:var(--split-grip-length);block-size:var(--split-grip-thickness)}
+@media(forced-colors:active){.system .split-handle::after{background:CanvasText}}

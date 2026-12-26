@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ブランドとテーマ｜Visual Design</title>
+<link rel="stylesheet" href="../Assets/catalog.css">
+<link rel="stylesheet" href="../Generated/themes.css">
+<link rel="stylesheet" href="../Generated/system.css">
+<link rel="stylesheet" href="../Assets/guidelines.css">
+<script src="../Generated/navigation.js"></script>
+<link rel="stylesheet" href="../Assets/reader.css">
+<script defer data-reader="system" data-base="../" src="../Assets/reader.js"></script></head><body data-version="ds.6" data-part="Brand"><main>
+<h1 id="title">ブランドとテーマ</h1>
+<p class="gl-en" lang="en">Brand &amp; Theme</p>
+<p class="lead">一つの操作にも複数の設計が重なります。
+主操作を例に、書体・配色・余白をどこで決めるか見比べてください。</p>
+<nav class="guide-bar gl-toc" aria-label="このページの節"><a href="#layers">設計の重なり</a><a href="#brands">ブランド別のテーマ</a><a href="#themes">テーマ一覧</a><a href="#assets">素材と Token の所在</a></nav>
+<div id="gallery"></div>
+<section id="layers" class="gl-section">
+<h2>設計の重なり</h2>
+<ol class="token-path"><li>固定の色成分・ブランド色<br/>図柄・ロゴ・書体</li><li>→ 役割に参照を割当<br/>テーマごとの上書き</li><li>→ 透過面と背景効果を合成<br/>環境に応じた寸法</li><li>→ 部品と画面<br/>状態・操作を維持</li></ol>
+<div data-live="layers"></div>
+</section>
+<section id="brands" class="gl-section">
+<h2>ブランド別のテーマ</h2>
+<p>同じテーマ、同じ情報量で識別マークと書体を見比べます。
+ブランドごとに使えるテーマの一覧が決まり、テーマ名を選ぶと下のテーマ一覧へ移動します。
+選択肢が1件のブランド・テーマは切り替えられません。</p>
+<div data-live="brands"></div>
+</section>
+<section id="themes" class="gl-section">
+<h2>テーマ一覧</h2>
+<p>同じリポジトリ・作業先・目標を同じ幅で比較します。
+選んだブランドの各テーマで配色・形状・素材の違いを確認します。</p>
+<div data-live="themes"></div>
+</section>
+<section id="assets" class="gl-section">
+<h2>素材と Token の所在</h2>
+<p>ブランドの素材、書体、図柄の差替え、テーマごとの Token の所在を一覧にします。
+値の解決経路は<a href="structure.html#examples">デザインシステムの構造</a>で確認します。</p>
+<div data-live="assets"></div>
+<nav class="guide-bar"><a href="combinations.html">見え方の比較</a><a href="../Assets/icons.html#brand">素材</a><a href="../Tokens/primitive.html">色の参照先</a><a href="../Tokens/semantic.html#scale">文字</a></nav>
+</section>
+</main><script src="../Generated/system.js"></script><script src="../Generated/gallery.js"></script></body></html>

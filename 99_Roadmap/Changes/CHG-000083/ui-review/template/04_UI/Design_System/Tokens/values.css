@@ -1,5 +1,29 @@
+/* 架空の記入例。基本値の編集元が別にある場合は生成し、ここへ再入力しない。 */
 .product {
-  --surface:#fff; --ink:#162545; --muted:#425771; --line:#b8c6da; --accent:#2646b4;
+  --Primitive-Color-White-Pure-Solid:#fff;
+  --Primitive-Color-Navy-Dusk-Solid:#162545;
+  --Primitive-Color-Gray-Smoke-Solid:#425771;
+  --Primitive-Color-Gray-Haze-Solid:#b8c6da;
+  --Primitive-Color-Blue-Royal-Solid:#2646b4;
+  --Primitive-Color-Navy-Deep-Solid:#161c30;
+  --Primitive-Color-Blue-Ice-Solid:#f8faff;
+  --Primitive-Color-Blue-Mist-Solid:#c1cae6;
+  --Primitive-Color-Blue-Steel-Solid:#535c82;
+  --Primitive-Color-Cyan-Sky-Solid:#8cdfff;
+  --Primitive-Color-Yellow-Ivory-Solid:#fff7e5;
+  --Primitive-Color-Orange-Earth-Solid:#382705;
+  --Primitive-Color-Orange-Brown-Solid:#735831;
+  --Primitive-Color-Yellow-Pale-Solid:#d1b786;
+  --Primitive-Color-Orange-Rust-Solid:#974213;
+  --Primitive-Color-Navy-Slate-Solid:#233433;
+  --Primitive-Color-Blue-Frost-Solid:#edf5f4;
+  --Primitive-Color-Gray-Silver-Solid:#c0d6d6;
+  --Primitive-Color-Blue-Stone-Solid:#6a9088;
+  --Primitive-Color-Cyan-Ice-Solid:#9aebcf;
+}
+/* 用途は同じままテーマで割当だけを変更。 */
+.product {
+  --surface:var(--Primitive-Color-White-Pure-Solid); --ink:var(--Primitive-Color-Navy-Dusk-Solid); --muted:var(--Primitive-Color-Gray-Smoke-Solid); --line:var(--Primitive-Color-Gray-Haze-Solid); --accent:var(--Primitive-Color-Blue-Royal-Solid);
   /* 記入例。製品ごとに決め、配色だけを変えるときは維持する。 */
   --gap:16px; --hit:44px;
   --page-inline:clamp(18px,5vw,72px); --page-block:var(--page-inline);
@@ -7,6 +31,6 @@
   --heading-min:var(--hit); --control-gap:var(--gap);
   --item-block:var(--gap);
 }
-.product[data-theme=night]{--surface:#161c30;--ink:#f8faff;--muted:#c1cae6;--line:#535c82;--accent:#8cdfff}
-.product[data-theme=sand]{--surface:#fff7e5;--ink:#382705;--muted:#735831;--line:#d1b786;--accent:#974213}
-.product[data-theme=slate]{--surface:#233433;--ink:#edf5f4;--muted:#c0d6d6;--line:#6a9088;--accent:#9aebcf}
+.product[data-theme=night]{--surface:var(--Primitive-Color-Navy-Deep-Solid);--ink:var(--Primitive-Color-Blue-Ice-Solid);--muted:var(--Primitive-Color-Blue-Mist-Solid);--line:var(--Primitive-Color-Blue-Steel-Solid);--accent:var(--Primitive-Color-Cyan-Sky-Solid)}
+.product[data-theme=sand]{--surface:var(--Primitive-Color-Yellow-Ivory-Solid);--ink:var(--Primitive-Color-Orange-Earth-Solid);--muted:var(--Primitive-Color-Orange-Brown-Solid);--line:var(--Primitive-Color-Yellow-Pale-Solid);--accent:var(--Primitive-Color-Orange-Rust-Solid)}
+.product[data-theme=slate]{--surface:var(--Primitive-Color-Navy-Slate-Solid);--ink:var(--Primitive-Color-Blue-Frost-Solid);--muted:var(--Primitive-Color-Gray-Silver-Solid);--line:var(--Primitive-Color-Blue-Stone-Solid);--accent:var(--Primitive-Color-Cyan-Ice-Solid)}

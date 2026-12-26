@@ -1,0 +1,106 @@
+{
+  "version": "2025.10",
+  "$schema": "https://www.designtokens.org/schemas/2025.10/resolver.json",
+  "sets": {
+    "common": {
+      "sources": [
+        {
+          "$ref": "Primitive/colors.tokens.json"
+        },
+        {
+          "$ref": "../Generated/mixes.tokens.json"
+        },
+        {
+          "$ref": "Semantic/Base/layout.tokens.json"
+        }
+      ]
+    },
+    "brand": {
+      "sources": [
+        {
+          "$ref": "Brands/crdd/identity.tokens.json"
+        }
+      ]
+    }
+  },
+  "modifiers": {
+    "theme": {
+      "contexts": {
+        "default": [
+          {
+            "$ref": "Brands/crdd/Themes/default.tokens.json"
+          }
+        ],
+        "cosmos": [
+          {
+            "$ref": "Brands/crdd/Themes/cosmos.tokens.json"
+          }
+        ],
+        "holographic": [
+          {
+            "$ref": "Brands/crdd/Themes/holographic.tokens.json"
+          }
+        ],
+        "snow": [
+          {
+            "$ref": "Brands/crdd/Themes/snow.tokens.json"
+          }
+        ],
+        "sky": [
+          {
+            "$ref": "Brands/crdd/Themes/sky.tokens.json"
+          }
+        ],
+        "lagoon": [
+          {
+            "$ref": "Brands/crdd/Themes/lagoon.tokens.json"
+          }
+        ]
+      },
+      "default": "default"
+    },
+    "width": {
+      "contexts": {
+        "normal": [
+          {}
+        ],
+        "narrow": [
+          {
+            "$ref": "Conditions/narrow.tokens.json"
+          }
+        ]
+      },
+      "default": "normal"
+    },
+    "pointer": {
+      "contexts": {
+        "fine": [
+          {}
+        ],
+        "coarse": [
+          {
+            "$ref": "Conditions/coarse.tokens.json"
+          }
+        ]
+      },
+      "default": "fine"
+    }
+  },
+  "resolutionOrder": [
+    {
+      "$ref": "#/sets/common"
+    },
+    {
+      "$ref": "#/sets/brand"
+    },
+    {
+      "$ref": "#/modifiers/theme"
+    },
+    {
+      "$ref": "#/modifiers/width"
+    },
+    {
+      "$ref": "#/modifiers/pointer"
+    }
+  ]
+}

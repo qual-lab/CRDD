@@ -1,0 +1,58 @@
+/* Guidelines の親と子7ページだけが読む。部品・方式・Token のページには効かせない。 */
+.gl-en{margin:-4px 0 6px;color:#52687d;font-size:13px;letter-spacing:.02em}
+.gl-toc{position:static}
+.gl-toc a{font-size:14px}
+.gl-section{margin-block:28px;scroll-margin-top:calc(var(--crumb,0px) + var(--tools,0px) + 12px)}
+.gl-section h2{margin-top:0}
+.gl-note{color:#40566b;font-size:14px}
+.gl-table{max-height:none;margin:12px 0}
+.gl-table td,.gl-table th{min-width:96px;vertical-align:top;overflow-wrap:anywhere}
+.gl-table caption{text-align:start;padding:6px 0;font-size:14px}
+.gl-table code,.gl-facts code,.gl-chain code,.gl-pattern code{overflow-wrap:anywhere;word-break:break-word}
+.gl-pattern{font-size:15px;padding:10px 14px;background:#f1f6fa;border-inline-start:3px solid #08708d;max-width:none}
+.gl-counts{color:#40566b;font-size:14px}
+.gl-layers{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;counter-reset:layer;max-width:none}
+.gl-layers li{counter-increment:layer;display:grid;gap:4px;padding:12px 14px;border:1px solid #c3cfdd;border-radius:6px;background:#f7fafc;position:relative}
+.gl-layers li::before{content:counter(layer);position:absolute;right:10px;top:8px;font-size:12px;color:#536981}
+.gl-layers li span{font-size:13px;color:#40566b}
+.gl-layers [data-layer=brand],.gl-layers [data-layer=theme]{background:#fff6e5;border-color:#e6c27a}
+.gl-layers [data-layer=primitive],.gl-layers [data-layer=base],.gl-layers [data-layer=components]{background:#eaf5fb;border-color:#9cc6dc}
+.gl-chain{list-style:none;padding:0;display:grid;gap:6px;max-width:none}
+.gl-chain li{padding:8px 12px;background:#f1f6fa;border-inline-start:3px solid #08708d;overflow-wrap:anywhere}
+.gl-chain li+li{margin-inline-start:16px}
+.gl-facts{display:grid;grid-template-columns:minmax(0,12em) minmax(0,1fr);gap:8px 16px;max-width:none}
+.gl-facts dt{color:#40566b}
+.gl-facts dd{margin:0;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.gl-live{display:inline-flex;padding:8px;border-radius:6px;background:var(--canvas)}
+.gl-value{display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.gl-value i{display:inline-block;width:28px;height:16px;border:1px solid #80808066;border-radius:3px}
+.gl-plain{list-style:none;padding:0;margin:0}
+.gl-hero{margin:16px 0}
+.gl-hero figcaption{font-size:14px;color:#40566b;margin-top:8px}
+/* 狭い幅の方法の実物を並べる。各実物は自分の幅（360px）を持つ。 */
+.gl-methods{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px;align-items:start;max-width:none}
+.gl-methods h3{margin:0 0 8px}
+.gl-decisions{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;max-width:none}
+.gl-decisions li{padding:10px 12px;border:1px solid #c3cfdd;border-radius:6px}
+.gl-decisions p{margin:6px 0 0;font-size:14px}
+.gl-decisions button{font:inherit;font-weight:600;color:#084365;background:none;border:0;padding:0;cursor:pointer;text-align:start}
+.gl-decisions button:hover{text-decoration:underline}
+.gl-decisions small{font-weight:400;color:#536981}
+.narrow-sample{max-width:100%;overflow:auto}
+#modes tr[data-current] th{color:#084365;box-shadow:inset 3px 0 #08708d}
+/* パターン構成図：選ぶ理由と直接の利用関係を列で分ける */
+.route-map>div{align-items:start;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1.6fr)}
+.route-map>div>button{grid-row:1/span var(--rows,1);align-self:start}
+.route-pair{display:contents}
+.route-reason{display:grid;gap:2px}
+.route-reason small{font-size:12px;color:#536981}
+.route-uses a{display:inline-block;margin-right:12px}
+.route-examples{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding-top:6px;border-top:1px dashed #d6e0ea}
+.route-examples b{font-size:13px;font-weight:600;color:#40566b}
+@container(max-width:720px){
+ .route-map>div>button{grid-row:auto}
+ .route-examples{grid-column:auto}
+ .route-uses{padding-inline-start:16px}
+ .gl-facts{grid-template-columns:minmax(0,1fr)}
+}
+.theme-scenes article,[data-live=brands] article{scroll-margin-top:calc(var(--crumb,0px) + var(--tools,0px) + 12px)}

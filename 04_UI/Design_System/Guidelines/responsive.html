@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>レスポンシブ設計｜Visual Design</title>
+<link rel="stylesheet" href="../Assets/catalog.css">
+<link rel="stylesheet" href="../Generated/themes.css">
+<link rel="stylesheet" href="../Generated/system.css">
+<link rel="stylesheet" href="../Assets/guidelines.css">
+<script src="../Generated/navigation.js"></script>
+<link rel="stylesheet" href="../Assets/reader.css">
+<script defer data-reader="system" data-base="../" src="../Assets/reader.js"></script></head><body data-version="ds.6" data-part="Responsive"><main>
+<h1 id="title">レスポンシブ設計</h1>
+<p class="gl-en" lang="en">Responsive Design Guidelines</p>
+<p class="lead">表示幅が変わっても、同じ情報と操作に届き、選択と入力を失わないようにします。
+狭い幅の見せ方は主領域の方式が受け継ぐ3つの方法から選びます。</p>
+<nav class="guide-bar gl-toc" aria-label="このページの節"><a href="#terms">用語と単位</a><a href="#presets">確かめる表示幅</a><a href="#methods">狭い幅の方法</a><a href="#patterns">方式ごとの対応</a><a href="#controls">切替の操作</a><a href="#content">内容ごとの例</a><a href="#state">状態を保つ</a><a href="#verify">確かめ方</a></nav>
+<div id="gallery"></div>
+<section id="terms" class="gl-section">
+<h2>用語と単位</h2>
+<div class="matrix gl-table"><table>
+<thead><tr><th>用語</th><th>意味</th><th>決める場所</th></tr></thead>
+<tbody>
+<tr><th scope="row">表示幅の既定値（Viewport Preset）</th><td>見本を確かめるための代表の大きさ。端末や Breakpoint を表さない</td><td>Viewer の「表示幅」</td></tr>
+<tr><th scope="row">切替の幅（Breakpoint）</th><td>見せ方を切り替える境目の幅</td><td>各画面（SCR）。内容の最小幅から決め、既定値の寸法をそのまま使わない</td></tr>
+<tr><th scope="row">対応する表示幅（Supported Viewport）</th><td>崩れずに使えることを約束する幅の範囲</td><td>UI 定義と各画面</td></tr>
+</tbody></table></div>
+<p>幅は CSS px で書きます。
+端末の物理画素や拡大率（200% など）は、CSS px の幅が狭くなったものとして同じ規則で扱います。
+試行（Trial）で観察した値は観察の記録であり、そのまま切替の幅にはしません。</p>
+</section>
+<section id="presets" class="gl-section">
+<h2>確かめる表示幅</h2>
+<p>Viewer の「表示幅」で次の既定値を選びます。
+既定値にない幅（320px や 720px など）は Custom で幅と高さを数値で指定します。</p>
+<div class="matrix gl-table"><table>
+<thead><tr><th>名前</th><th>寸法</th><th>想定する環境</th><th>確かめること</th></tr></thead>
+<tbody>
+<tr><th scope="row">Desktop Wide</th><td>1920 × 1080</td><td>大きな外部モニター</td><td>広い画面で行の長さと余白が間延びしないか</td></tr>
+<tr><th scope="row">Desktop（既定）</th><td>1440 × 900</td><td>一般的なデスクトップ・ノートPC</td><td>標準の見え方</td></tr>
+<tr><th scope="row">Laptop</th><td>1280 × 640</td><td>小さめのノートPC・高さの低い窓</td><td>高さが低いときに主要な操作が隠れないか</td></tr>
+<tr><th scope="row">Tablet Landscape</th><td>1024 × 768</td><td>タブレットの横向き・狭い窓</td><td>広い画面の構成を保てるか</td></tr>
+<tr><th scope="row">Tablet Portrait</th><td>768 × 1024</td><td>タブレットの縦向き</td><td>狭い幅の方法へ切り替わるか</td></tr>
+<tr><th scope="row">Mobile Large</th><td>430 × 932</td><td>大きめのスマートフォン</td><td>狭い幅で一つの領域を読めるか</td></tr>
+<tr><th scope="row">Mobile</th><td>390 × 844</td><td>標準的なスマートフォン</td><td>狭い幅の標準の見え方</td></tr>
+<tr><th scope="row">Mobile Compact</th><td>360 × 800</td><td>小さめのスマートフォン</td><td>既定で最も狭い幅で省略・はみ出しがないか</td></tr>
+<tr><th scope="row">Custom</th><td>幅 320〜3840・高さ 320〜2160</td><td>任意</td><td>既定値の間の幅や、より狭い幅</td></tr>
+</tbody></table></div>
+<p>表示幅と倍率は別々に変えます。
+「Fit」は枠に収まる倍率、「100%」は原寸です。</p>
+</section>
+<section id="methods" class="gl-section">
+<h2>狭い幅の方法</h2>
+<p>方法ごとに独立した方式（PAT）は作らず、<a href="../Patterns/MainContent/main_content.html">Main Content / Base</a> の決まりとして各方式が受け継ぎます。</p>
+<div class="matrix gl-table"><table>
+<thead><tr><th>方法</th><th>使う場面</th><th>操作</th></tr></thead>
+<tbody>
+<tr><th scope="row">Tabs（切替）</th><td>対等な領域を一つずつ見る</td><td>上の Tabs で領域を選ぶ</td></tr>
+<tr><th scope="row">DrillDown（一段ずつ進む）</th><td>選んだ対象の詳細へ進み、一段ずつ戻る</td><td>一覧で選ぶと進み、「〜へ戻る」で一段戻る</td></tr>
+<tr><th scope="row">Stack（縦に積む）</th><td>順に読む領域</td><td>操作を持たず、上から順に読む</td></tr>
+</tbody></table></div>
+<p>下の実物は、それぞれの方法で一覧の選択と詳細のメモが残ることを確かめられます。</p>
+<div class="gl-methods"><div><h3>Tabs</h3><div data-live="tabs"></div></div><div><h3>DrillDown</h3><div data-live="drilldown"></div></div><div><h3>Stack</h3><div data-live="stack"></div></div></div>
+</section>
+<section id="patterns" class="gl-section">
+<h2>方式ごとの対応</h2>
+<div class="matrix gl-table"><table>
+<thead><tr><th>方式</th><th>広い幅</th><th>狭い幅</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="../Patterns/MainContent/main_content.html#single-pane">Main Content / Single Pane</a></th><td>一つの領域（全幅／幅制限）</td><td>見せ方を変えない</td></tr>
+<tr><th scope="row"><a href="../Patterns/MainContent/main_content.html#split-pane">Main Content / Split Pane</a></th><td>二つの領域を左右に分ける</td><td>Tabs・DrillDown・Stack から選ぶ</td></tr>
+<tr><th scope="row"><a href="../Patterns/MainContent/main_content.html#three-pane">Main Content / Three Pane</a></th><td>三つの領域を並べる</td><td>DrillDown を二段重ねる</td></tr>
+</tbody></table></div>
+<p>共通枠（Application）の狭い幅の切替は<a href="layout.html#narrow">画面構成</a>を参照します。</p>
+</section>
+<section id="controls" class="gl-section">
+<h2>切替の操作</h2>
+<p>切替の操作は既存の部品で組み、狭い幅の専用の部品は作りません。</p>
+<div class="matrix gl-table"><table>
+<thead><tr><th>目的</th><th>部品</th></tr></thead>
+<tbody>
+<tr><th scope="row">対等な領域を切り替える</th><td><a href="../Components/Tabs/tabs.html">Tabs</a>（Primary）</td></tr>
+<tr><th scope="row">縦に積んだ節へ移る</th><td><a href="../Components/Tabs/tabs.html">Tabs</a>（Anchor）</td></tr>
+<tr><th scope="row">同じ内容の見せ方を替える</th><td><a href="../Components/SegmentedControl/segmented_control.html">Segmented Control</a></td></tr>
+<tr><th scope="row">一段戻る・領域を開閉する</th><td><a href="../Components/Button/button.html">Button</a>・<a href="../Components/IconButton/icon_button.html">Icon Button</a></td></tr>
+<tr><th scope="row">入りきらない操作をまとめる</th><td><a href="../Components/Menu/menu.html">Menu</a></td></tr>
+</tbody></table></div>
+</section>
+<section id="content" class="gl-section">
+<h2>内容ごとの例</h2>
+<div class="matrix gl-table"><table>
+<thead><tr><th>内容</th><th>狭い幅での扱い</th></tr></thead>
+<tbody>
+<tr><th scope="row">表</th><td>優先する列を決め、識別する列を固定し、残りは横スクロールにする</td></tr>
+<tr><th scope="row">ツリー</th><td>字下げを保ち、長い名前は折り返すか省略して全文を読めるようにする</td></tr>
+<tr><th scope="row">ボード</th><td>列を縦に積む</td></tr>
+<tr><th scope="row">日程</th><td>表示する期間を短くする</td></tr>
+<tr><th scope="row">依存関係の図</th><td>向き（左右・上下）と倍率を変えられるようにする</td></tr>
+<tr><th scope="row">差分</th><td>左右の比較から一列の表示に替える</td></tr>
+</tbody></table></div>
+</section>
+<section id="state" class="gl-section">
+<h2>状態を保つ</h2>
+<p>幅を変えても、選択・入力・スクロール位置・開いた領域を保ちます。
+領域は描いたまま見せ方だけを変え、作り直しません。
+狭い幅で詳細を見ているときに広い幅へ戻したら、同じ対象の一覧と詳細を並べます。</p>
+</section>
+<section id="verify" class="gl-section">
+<h2>確かめ方</h2>
+<div class="matrix gl-table"><table>
+<thead><tr><th>確かめること</th><th>方法</th></tr></thead>
+<tbody>
+<tr><th scope="row">既定値の表と Viewer・ひな型の一致、目次の登録</th><td>機械の確認（試験）</td></tr>
+<tr><th scope="row">各表示幅での横スクロール・省略・はみ出し</th><td>機械の確認（実ブラウザーで要素の寸法を測る）と目視</td></tr>
+<tr><th scope="row">見え方の崩れ、テーマごとの見え方、200% の拡大</th><td>目視（各テーマ×各表示幅、実ブラウザーで 200%）</td></tr>
+<tr><th scope="row">幅を変えても状態が残ること</th><td>実物の操作（選んで入力し、幅を往復する）</td></tr>
+</tbody></table></div>
+</section>
+</main><script src="../Generated/system.js"></script><script src="../Generated/gallery.js"></script></body></html>

@@ -1,0 +1,22 @@
+/* Timeline の構造。見出しは上、名称は左に残す。日の幅・名称の幅は計算値、色・線・高さは定義の Semantic Token。 */
+.system .timeline{display:flex;flex-direction:column;min-width:0;min-height:0;max-height:100%}
+.system .timeline-tools{display:flex;flex-wrap:wrap;align-items:center;gap:var(--timeline-gap)}
+.system .timeline-period{display:inline-flex;align-items:center;margin-inline:auto}
+.system .timeline-scroll{overflow:auto;min-height:0;flex:1 1 auto;position:relative}
+.system .timeline-canvas{position:relative;min-width:calc(var(--timeline-name) + var(--timeline-days) * var(--timeline-tick));
+ background-image:repeating-linear-gradient(to right,var(--timeline-week-line) 0 var(--timeline-grid-width),transparent var(--timeline-grid-width) calc(7 * var(--timeline-tick))),repeating-linear-gradient(to right,var(--timeline-grid) 0 var(--timeline-grid-width),transparent var(--timeline-grid-width) var(--timeline-tick)),
+  repeating-linear-gradient(to right,transparent 0 calc(5 * var(--timeline-tick)),var(--timeline-weekend) calc(5 * var(--timeline-tick)) calc(7 * var(--timeline-tick)));
+ background-position:calc(var(--timeline-name) + var(--timeline-monday) * var(--timeline-tick)) 0,var(--timeline-name) 0,calc(var(--timeline-name) + (var(--timeline-monday) - 7) * var(--timeline-tick)) 0;
+ background-repeat:no-repeat;background-size:100% 100%,calc(100% - var(--timeline-name)) 100%,calc(100% - var(--timeline-name) + 7 * var(--timeline-tick)) 100%}
+/* 今日の見出しの文字は Today の文字色に従う。 */
+.system .timeline-date[data-today=true] *{color:inherit}
+.system .timeline-canvas[data-unit=all]{min-width:0;background-image:none}
+.system .timeline-axis{position:sticky;top:0;z-index:3;background:linear-gradient(var(--timeline-axis-color),var(--timeline-axis-color)),var(--timeline-axis-base);display:grid;grid-template-columns:var(--timeline-name) minmax(0,1fr);border-bottom-style:solid}
+.system .timeline-corner{position:sticky;inset-inline-start:0;z-index:1;display:flex;align-items:center;justify-content:space-between;background:inherit;border-inline-end-style:solid;min-width:0}
+.system .timeline-month{display:flex;flex-wrap:wrap;align-items:center;row-gap:0;min-width:0}
+.system .timeline-dates{position:relative;display:block}
+.system .timeline-date{position:absolute;top:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.system .timeline-canvas[data-unit=week] .timeline-date{align-items:flex-start;border-inline-start-style:solid}
+.system .timeline-all{display:flex;align-items:center;block-size:100%}
+.system .timeline-today{position:absolute;top:0;bottom:0;z-index:0;inline-size:0;border-inline-start-style:dashed;pointer-events:none}
+.system .timeline-unset{position:absolute;top:50%;transform:translateY(-50%);white-space:nowrap}

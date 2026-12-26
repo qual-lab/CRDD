@@ -1,0 +1,6 @@
+.system .hint{
+ position:fixed;inset:auto;margin:0;pointer-events:none;max-width:min(var(--hint-max),90vw);
+ background:var(--floating);color:var(--strong);
+ 
+ white-space:pre-line;overflow-wrap:anywhere;text-align:left
+}

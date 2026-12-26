@@ -1,0 +1,6 @@
+/* 擬似要素で描けないブラウザーは標準の指定で色だけを合わせる。擬似要素を描けるブラウザーには指定しない（指定すると擬似要素が無視される）。 */
+@supports not selector(::-webkit-scrollbar){.system *{scrollbar-width:thin;scrollbar-color:var(--Semantic-Components-ScrollBar-Vertical-Thumb-Color-Default) var(--Semantic-Components-ScrollBar-Vertical-Track-Color)}}
+.system ::-webkit-scrollbar-corner{background:transparent}
+/* 強制配色では利用者の環境の色を使う。 */
+/* 生成した Token の指定（.system.system *::-webkit-scrollbar-thumb:vertical など）（Hover・Pressed を含む）より高い詳細度にする（出力の順序に頼らない）。 */
+@media(forced-colors:active){.system.system.system.system *::-webkit-scrollbar-thumb:is(:vertical,:horizontal){background:CanvasText}.system.system.system.system *::-webkit-scrollbar-track:is(:vertical,:horizontal){background:Canvas}}

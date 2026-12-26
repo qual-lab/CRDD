@@ -1,0 +1,3 @@
+/* Popover の構造（重ね方・幅・スクロール・見本で開いたまま並べる形）。面・影・枠・余白の値は定義の Semantic Token。 */
+.system .options{display:grid;position:fixed;z-index:30;min-width:var(--options-min);max-width:min(var(--options-max),100vw - 2 * var(--options-edge));overflow:auto;overscroll-behavior:contain}
+.system .options[data-pinned]{position:static;box-shadow:none;width:max-content;max-width:var(--options-max)}

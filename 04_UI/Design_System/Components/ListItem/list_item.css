@@ -1,0 +1,12 @@
+/* List Item の構造。寸法・色は定義の Semantic Token（--item-x・--item-y・--item-marker を含む）。 */
+/* 長い名前は折り返す。親の nowrap を継がない（省略して1行にする部品は自分の部位で指定する）。 */
+.system .list-item{display:flex;align-items:center;width:100%;min-width:0;text-align:start;border:0;margin:0;font:inherit;white-space:normal;
+ padding-block:var(--item-y);padding-inline:calc(var(--item-x) + var(--list-indent,0px) + var(--item-marker,0px)) var(--item-x)}
+.system button.list-item{cursor:pointer}
+.system button.list-item:disabled{cursor:default}
+.system .list-item:is([aria-pressed=true]){box-shadow:inset var(--item-marker,0px) 0 var(--item-mark,transparent)}
+.system .list-item-content{display:grid;flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.system .list-item-leading{display:inline-flex;flex:none;align-items:center;justify-content:center}
+.system .list-item-leading[data-align=Stretch]{align-self:stretch;margin-block:calc(var(--item-y) * -1)}
+.system .list-item-trailing,.system .list-item-chevron{display:inline-flex;flex:none;align-items:center}
+.system .list-item-title,.system .list-item-overline,.system .list-item-supporting{display:block;min-width:0}

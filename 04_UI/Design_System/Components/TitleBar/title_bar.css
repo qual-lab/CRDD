@@ -1,0 +1,6 @@
+/* Title Bar の構造。面・文字・境界の色、高さ、横の余白は定義の Semantic Token。左の領域は縮められ、中の部品（Select の Plain など）が自身で名称を省略する。一覧を切らないよう overflow は隠さない。 */
+.system .title-bar{display:flex;align-items:center;gap:var(--gap);min-width:0;border-bottom-style:solid}
+.system .title-bar-leading{display:flex;align-items:center;gap:var(--gap);flex:1 1 auto;min-width:0}
+.system .title-bar-trailing{display:flex;align-items:center;gap:var(--gap);flex:none}
+.system.system .title-bar[data-narrow=true]{gap:var(--band-gap);padding-inline:var(--band-gap)}
+.system .title-bar[data-narrow=true] :is(.title-bar-leading,.title-bar-trailing){gap:var(--band-gap)}

@@ -1,0 +1,2 @@
+/* Zoom Control の構造。間隔は定義の Semantic Token。各ボタン・倍率の選択欄の外観は Icon Button・Select が持つ。 */
+.system .zoom-control{display:inline-flex;align-items:center;flex:none}

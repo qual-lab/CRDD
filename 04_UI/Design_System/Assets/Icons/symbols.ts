@@ -1,0 +1,66 @@
+// 用途で指定し、同じ形でも用途別に上書きできるようにする。
+export const symbols = {
+  'lock': {name:'鍵',path:'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3'},
+  'expand-all': {name:'全展開',path:'M5 9l7-7 7 7M5 15l7 7 7-7'},
+  'collapse-all': {name:'全折り畳み',path:'M5 3l7 7 7-7M5 21l7-7 7 7'},
+  'previous-column': {name:'前の列',path:'M15 5l-7 7 7 7'},
+  'next-column': {name:'次の列',path:'M9 5l7 7-7 7'},
+  'copy-id': {name:'IDをコピー',path:'M9 9h12v12H9zM15 6V3H3v12h3'},
+  'detach': {name:'別タブで開く',path:'M14 3h7v7M21 3L10 14M11 5H4v15h15v-7'},
+  'open-detail': {name:'詳細を開く',path:'M3 4h18v16H3zM14 4v16M10 9l-3 3 3 3'},
+  'close-detail': {name:'詳細を閉じる',path:'M3 4h18v16H3zM14 4v16M7 9l3 3-3 3'},
+  'maximize': {name:'全幅で表示',path:'M3 10V4h6m6 0h6v6m0 4v6h-6m-6 0H3v-6'},
+  'split': {name:'分割に戻す',path:'M3 4h18v16H3zM12 4v16'},
+  'up': {name:'上に開く',path:'M6 15l6-6 6 6'},
+  'users': {name:'利用者',path:'M4 20v-2a6 6 0 0 1 12 0v2M10 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8M16 4a4 4 0 0 1 0 7M17 13a6 6 0 0 1 4 6v1'},
+  'summary': {name:'サマリー',path:'M3 3h7v8H3z M14 3h7v5h-7z M3 15h7v6H3z M14 12h7v9h-7z'},
+  'road': {name:'計画',path:'M3 4h18M4 8h8v3H4z M10 14h10v3H10z M7 20h6'},
+  'work': {name:'作業',path:'M5 4h15v16H4V4z M8 2v4m8-4v4M8 13l3 3 5-6'},
+  'topics': {name:'トピック',path:'M3 4h18v13H10l-6 4v-4H3z M7 9h10m-10 4h6'},
+  'meet': {name:'会議',path:'M15 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 21v-2c0-7 16-7 16 0v2M18 5q5 4 0 7m2 3q3 2 2 5'},
+  'changes': {name:'変更',path:'M4 6h16l-4-4m4 16H4l4 4M20 6l-4 4M4 18l4-4'},
+  'files': {name:'ファイル',path:'M2 5h8l2 3h10v12H2zM3 11h18'},
+  'git': {name:'ソース管理',path:'M6 3v12m0-2C6 9 18 15 18 7M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0M21 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0'},
+  'repo': {name:'リポジトリ',path:'M5 19V5q0-2 3-2h11v18H7a2 2 0 0 1 0-4h12M9 7h6'},
+  'workspace': {name:'作業領域',path:'M2 6h8l2 2h10v12H2zM7 12l3 2-3 2m6 0h4'},
+  'settings': {name:'設定',path:'M3 6h4m4 0h10M3 12h11m4 0h3M3 18h6m4 0h8 M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M13 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0'},
+  'down': {name:'下に開く',path:'M6 9l6 6 6-6'},
+  'right': {name:'階層を開く',path:'M9 5l7 7-7 7'},
+  'go': {name:'進む',path:'M3 12h17m-7-7 7 7-7 7'},
+  'back': {name:'前へ',path:'M21 12H4m7 7-7-7 7-7'},
+  'close': {name:'閉じる',path:'M5 5l14 14M19 5L5 19'},
+  'spark': {name:'要約',path:'M10 4Q10 13 2 13Q10 13 10 22Q10 13 18 13Q10 13 10 4M19 2v6m-3-3h6'},
+  'monitor': {name:'実行モニター',path:'M4 4h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1M12 16v4m-4 0h8M7 12V9m5 3V7m5 5v-2'},
+  'signal': {name:'稼働',path:'M2 12h5l3-8 4 16 3-8h5'},
+  'refresh': {name:'更新',path:'M4 10a8 8 0 1 1 1 7M4 4v6h6'},
+  'time': {name:'時刻',path:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2'},
+  'check': {name:'確認',path:'M4 12l5 5L20 6'},
+  'warning': {name:'警告',path:'M12 3L2 21h20z M12 10v5 M12 17v2'},
+  'person': {name:'人物',path:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21v-1a8 8 0 0 1 16 0v1'},
+  'image-missing': {name:'画像なし',path:'M3 5h18v14H3z M3 16l5-5 4 4 2-2 4 4 M4 4l16 16'},
+  'zoom-out': {name:'縮小',path:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6M7 10h6'},
+  'zoom-in': {name:'拡大',path:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6M7 10h6M10 7v6'},
+  'zoom-fit': {name:'全体表示',path:'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6M8 8h8v8H8z'},
+  'previous-file': {name:'前のファイル',path:'M5 3h10l4 4v14H5z M9 15l3-3 3 3'},
+  'next-file': {name:'次のファイル',path:'M5 3h10l4 4v14H5z M9 12l3 3 3-3'},
+  'previous-change': {name:'前の変更',path:'M6 15l6-6 6 6M5 4h14'},
+  'next-change': {name:'次の変更',path:'M6 9l6 6 6-6M5 20h14'},
+  'flag': {name:'目印',path:'M5 22V3c5-4 9 4 15 0v11c-6 4-10-4-15 0'},
+  'menu': {name:'メニュー',path:'M3 6h18M3 12h18M3 18h18'},
+  'palette': {name:'外観',path:'M12 21a9 9 0 1 1 9-9q0 4-5 3t-2 4q1 2-2 2M6 11h1m2-4h1m4 0h1m2 4h1'},
+  'pin': {name:'固定',path:'M12 2l9 9-5 1-4 5-5-5 5-4zM3 21l6-6'},
+  'search': {name:'検索',path:'M16.2 9.6a6.6 6.6 0 1 1-13.2 0 6.6 6.6 0 1 1 13.2 0m-1.8 4.8 6 6'},
+  'sort': {name:'並べ替え',path:'M5 20V4L1 8m4-4 4 4M12 5h10M12 12h8M12 19h5'},
+  'hierarchy': {name:'階層',path:'M5 3h6v5H5zM5 8v11h7M5 12h7m0-2h8v4h-8zm0 7h8v4h-8z'},
+  'schedule': {name:'日程',path:'M4 2v20M7 5h8v3H7zm4 7h9v3h-9zM7 19h6'},
+  'board': {name:'ボード',path:'M3 4h4v16H3zm7 0h4v10h-4zm7 0h4v13h-4z'},
+  'dependency': {name:'依存関係',path:'M3 10h5v5H3zm13-7h5v5h-5zm0 13h5v5h-5zM8 12h4V5h4m-4 7v7h4'}
+} as const
+export type IconKey = keyof typeof symbols
+export const iconKeys=Object.keys(symbols) as IconKey[]
+export type IconOverrides=Partial<Record<IconKey,string>>
+export function validateIcons(map:IconOverrides){
+ for(const [key,path] of Object.entries(map)){
+  if(!Object.hasOwn(symbols,key)||!path||!/^M[\d\s.,MLHVCSQTAZ+-]+$/i.test(path))throw Error('図柄の指定不正: '+key)
+ }
+}

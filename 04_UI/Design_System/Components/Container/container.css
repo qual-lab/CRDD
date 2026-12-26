@@ -1,0 +1,44 @@
+/* Container の構造。寸法・色・既定の間隔は定義の Semantic Token（--cc-*・--ch-*・--cf-*）。
+   利用側の指定は --container-* で上書きする。0 は Token を持たず、構造の既定値で表す。 */
+.system .container{box-sizing:border-box;min-width:0;min-height:0;margin:0;font:inherit;color:inherit;text-align:start}
+.system .container[data-areas]{display:flex;flex-direction:column;overflow:hidden}
+.system .container-content{display:flex;box-sizing:border-box;min-width:0;min-height:0;gap:var(--container-gap,var(--cc-gap,0px));padding-inline:var(--container-x,var(--cc-x,0px));padding-block:var(--container-y,var(--cc-y,0px))}
+.system .container[data-areas]>.container-content{flex:1 1 auto}
+.system .container[data-areas]>.rule{flex:none}
+.system :is(.container-header,.container-footer){display:flex;align-items:center;flex-wrap:wrap;flex:none;min-width:0;box-sizing:border-box}
+.system .container-header{background-color:var(--container-header-background,var(--ch-bg,transparent));gap:var(--container-header-gap,var(--ch-gap,0px));padding-inline:var(--container-header-x,var(--ch-x,0px));padding-block:var(--container-header-y,var(--ch-y,0px))}
+.system .container-footer{gap:var(--container-footer-gap,var(--cf-gap,0px));padding-inline:var(--container-footer-x,var(--cf-x,0px));padding-block:var(--container-footer-y,var(--cf-y,0px))}
+/* 本文のスクロール。見出し・下部は固定し、本文だけが動く。 */
+.system .container-content[data-scroll=None]{overflow:visible}
+.system .container-content[data-scroll=Vertical]{overflow-x:hidden;overflow-y:auto}
+.system .container-content[data-scroll=Horizontal]{overflow-x:auto;overflow-y:hidden}
+.system .container-content[data-scroll=Both]{overflow:auto}
+.system .container-content[data-scrollbar=Always][data-scroll=Vertical]{overflow-y:scroll}
+.system .container-content[data-scrollbar=Always][data-scroll=Horizontal]{overflow-x:scroll}
+.system .container-content[data-scrollbar=Always][data-scroll=Both]{overflow:scroll}
+.system .container-content[data-scrollbar=Hidden]{scrollbar-width:none}
+.system .container-content[data-scrollbar=Hidden]::-webkit-scrollbar{display:none}
+/* 大きさ。指定しないときは並べ方の既定に従う。 */
+.system .container[data-width=Fill]{inline-size:100%;min-inline-size:0}
+.system .container[data-width=Hug]{inline-size:fit-content;flex:none}
+.system .container[data-height=Fill]{block-size:100%;min-block-size:0}
+.system .container[data-height=Hug]{block-size:fit-content}
+/* Card・Panel の外枠。色・幅・角丸は定義の Token。 */
+.system .container:is([data-variant=Card],[data-variant=Panel]){border-style:solid}
+.system .container[data-variant=Card]{position:relative;border-width:var(--Semantic-Components-Container-Card-Border-Width-Default)}
+/* Variant の既定の大きさ。詳細度を下げ、Width・Height の Hug・Fill・Fixed の指定を優先する。 */
+.system .container:where([data-variant=Card]){inline-size:100%}
+.system .container:where([data-variant=Panel]){block-size:100%;container-type:inline-size}
+/* 中身に合わせる幅では、幅の封じ込めを外す（封じ込めると中身の幅を測れない）。 */
+.system .container[data-variant=Panel][data-width=Hug]{container-type:normal}
+/* 選べる Card は押せる面。中に別の操作を置かない。選択は淡い選択面・左端の内側の印・四辺の太い枠で示し、文字の色・太さ・外寸・角丸・文字の位置は変えない。
+   太い枠は通常の枠の色のまま、通常の太さとの差を内側に重ねる（::after）。印は枠の上に描く（::before）。 */
+.system button.container{appearance:none;display:block;cursor:pointer}
+.system button.container.container-content{display:flex}
+.system button.container:disabled{cursor:not-allowed}
+.system button.container::after{content:"";position:absolute;inset:0;border:solid calc(var(--card-border,0px) - var(--Semantic-Components-Container-Card-Border-Width-Default));border-color:inherit;border-radius:inherit;pointer-events:none}
+.system button.container[data-emphasis]:not([aria-pressed=true]){border-color:var(--card-emphasis)}
+.system.system.system button.container[data-emphasis]:not([aria-pressed=true]):is(:hover,[data-state]){border-color:var(--card-emphasis)}
+.system button.container[aria-pressed=true]::before{content:"";position:absolute;z-index:1;inset-block:calc(-1 * var(--card-marker-offset));inset-inline-start:calc(-1 * var(--card-marker-offset));inline-size:var(--card-marker,0px);background:var(--card-mark,transparent);border-start-start-radius:inherit;border-end-start-radius:inherit}
+/* 表示だけの Card は押せる面ではないため、ポインターを重ねても既定の見た目のまま（Viewer の固定見本の状態は除く）。 */
+.system.system.system .container[data-variant=Card]:not(button):not([data-state]):hover{border-color:var(--Semantic-Components-Container-Card-Border-Color-Default);background-color:var(--Semantic-Components-Container-Card-Background-Color-Default);box-shadow:var(--Semantic-Components-Container-Card-Plane-Shadow-Default)}

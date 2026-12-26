@@ -3,30 +3,76 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>状態・操作・ブランドの使い方 · CRDD 共通設計案</title>
-  <link rel="stylesheet" href="../../Assets/Viewer/Styles/docs.css">
-  <link rel="stylesheet" href="../Tokens/typography.css">
-</head>
-<body data-version="ds.1" data-id="Guidelines">
-<div class="doc ds-guide">
-  <nav aria-label="共通設計">
-    <strong>Visual Design</strong>
-    <div class="routes">
-      <a href="../design_system.html">共通設計</a>
-      <span aria-current="page">使い方</span>
-      <a href="../Foundations/typography.html">文字設計</a>
-    </div>
-  </nav>
-  <main>
-    <header>
-      <p class="stamp">CRDD　／　使い方　／　ds.1 候補</p>
-      <h1 id="title">状態と行動を対にして伝える</h1>
-      <p>画面でも端末でも、状態語だけで終えず、何を確認できるかを添える。ここで示すのは表現例であり、情報設計で定める状態や仕様上の実行条件を増やすものではない。</p>
-    </header>
-    <section id="states" data-key="K001">
-      <h2>状態をどう書き分けるか</h2>
-      <p>旧共通基準の5組を、架空の検査を例に示す。組の中でも事実が異なるときは同じ語にまとめない。</p>
-      <dl>
+  <title>共通設計原則｜Visual Design</title>
+  <link rel="stylesheet" href="../Assets/catalog.css">
+  <link rel="stylesheet" href="../Generated/themes.css"><link rel="stylesheet" href="../Generated/system.css">
+  <link rel="stylesheet" href="../Assets/guidelines.css">
+<script src="../Generated/navigation.js"></script>
+<link rel="stylesheet" href="../Assets/reader.css">
+<script defer data-reader="system" data-base="../" src="../Assets/reader.js"></script></head>
+<body data-part="Principles" data-version="ds.6">
+<main>
+<h1 id="title">共通設計原則</h1>
+<p class="gl-en" lang="en">Design Principles</p>
+<p class="lead">今の状態がわかり、次の操作を選べるようにする。</p>
+<nav class="guide-bar gl-toc" aria-label="このページの節"><a href="#information">情報表現</a><a href="#placement">配置</a><a href="#operation">操作</a><a href="#states">状態</a><a href="#input">入力</a><a href="#transition">遷移</a><a href="#notification">通知</a><a href="#accessibility">アクセシビリティ</a></nav>
+<div id="gallery"></div>
+
+<section id="information" class="gl-section">
+<h2>1. 情報表現：色だけで区別しない</h2>
+<p>警告色と「判断待ち」のように、色と文字を併記します。
+選択は背景と左端の線で示し、行内の情報の色や太さは変えません。
+未取得の値は「0件」と区別し、件数は条件と一緒に読めるようにします。</p>
+<div data-live="information"></div>
+<p id="brand" data-key="K004"><a href="../Components/Badge/badge.html">状態の表示</a>　<a href="../Assets/icons.html#brand">ブランドと図柄</a>　<a href="../Tokens/primitive.html">配色</a></p>
+</section>
+
+<section id="placement" class="gl-section">
+<h2>2. 配置：操作の位置をそろえる</h2>
+<p>同じ画面では来た経路で操作を動かしません。
+例えば詳細の開閉はページ側、全幅と分割の切替は詳細側です。
+関連する情報は寄せ、別の仕事はペイン間の余白で分けます。</p>
+<div data-live="placement"></div>
+<p><a href="layout.html">画面構成</a>　<a href="../Patterns/MainContent/main_content.html#split-pane">一覧と詳細の往復</a></p>
+</section>
+
+<section id="operation" class="gl-section">
+<h2>3. 操作：強弱と焦点の位置を一定にする</h2>
+<p>画面で最も優先する操作だけを Primary にし、取り消せない操作は Danger で通常の操作から離します。
+一つの部品に操作対象が二つある場合は、左右を別の操作として扱い、焦点もそれぞれに置きます。
+例えば Split Button は左の主操作と右のメニューを別々に無効にでき、右を開閉しても左の選択は消えません。</p>
+<h3 id="exclusive-focus">排他選択の焦点</h3>
+<p>一つだけ選べる部品（Segmented Control、Radio Group など）では、キーボードの焦点は選択中で有効な項目に置きます。
+矢印キーで選択を移すと焦点も移り、Tab で離れて戻ると選択中の項目に戻ります。
+選択中の項目が無効、またはすべての項目が無効な場合は、無効な項目に焦点を置きません。
+複数選べる部品（Checkbox など）には、この排他の扱いを使いません。</p>
+<div data-live="operation"></div>
+<p id="buttons"><a href="../Components/Dialog/dialog.html">確認の配置</a>　<a href="../Components/Button/button.html">操作の強弱</a>　<a href="../Components/SegmentedControl/segmented_control.html">排他選択</a></p>
+</section>
+
+<section id="states" class="gl-section" data-key="K001">
+<h2>4. 状態：実物で再現し、結果を伝える</h2>
+<h3 id="state-reproduction">状態の再現</h3>
+<ul>
+<li>Disabled は実際に無効にし、クリック・Enter・Space が働かず、Tab では通過します。理由は色に頼らず、隣に文字で示します。</li>
+<li>ReadOnly は値を変えられませんが焦点を受け、値の選択と読み上げができます。</li>
+<li>Invalid はエラーの表示を保ったまま焦点を受けます。焦点の枠はエラーの表示に重ねて加え、置き換えません。</li>
+<li>Selected と Disabled が重なる場合は、選択の表示を残したまま無効にします。</li>
+</ul>
+<h3 id="comparison-axes">状態を比べる表の軸</h3>
+<ul>
+<li>縦軸は Variant・操作対象・選択状態・開閉状態です。横軸は Default・Hover・Pressed・Disabled などの操作状態です。</li>
+<li>グループ部品（Checkbox Group、Radio Group など）の横軸は、未選択・選択済み・無効な候補の混在・入力エラーなど、集合としての「状況」です。一つひとつの項目の Hover や Pressed は子の部品で確かめます。</li>
+<li>焦点は状態の列にしません。表の近くの切替で、焦点を受けられるセルにだけ重ねます。</li>
+<li>成り立たない組み合わせは「—」とし、未確認と区別します。</li>
+</ul>
+<h3 id="state-messages">状態と結果を伝える</h3>
+<p>まだ取得していない値は「0件」と区別します。
+結果が不明なときは「保存結果を確認できません」と伝え、照会できる場合は再送より先に案内します。
+保存済みなら再送で二重登録になるためです。</p>
+<div data-live="states"></div>
+<p><a href="../Components/StateView/state_view.html">理由と次の操作</a>　<a href="../Components/Indicator/indicator.html">更新が必要な印</a>　<a href="../Components/Text/text.html">件数の見せ方</a></p>
+<details><summary>画面・端末での伝え方と非開示条件</summary><dl>
         <dt>成功・利用可能</dt>
         <dd>「4月3日 15:30、改訂版 3 の本文の検査が終わりました」。入口の利用可否だけを確認した場合は「検査を開始できます」。結果を先取りしない。</dd>
         <dt>保留・待機</dt>
@@ -37,17 +83,7 @@
         <dd>「添付資料の結果は未取得です」。過去に取得できた場合は「最終確認は4月3日 15:30です。結果を再照会してください」。未取得を0件、古い記録を現在値と表示しない。</dd>
         <dt>利用制限</dt>
         <dd>「この操作は利用できません。利用条件を管理者に確認してください」。存在自体が非開示なら、対象名、件数、リンク、読み上げ用の説明からも推測させない。</dd>
-      </dl>
-    </section>
-    <section id="actions" data-key="K002">
-      <h2>照会・回復・取り消せない変更を分ける</h2>
-      <h3>入力・確認・通知の使い分け（組合せ候補）</h3>
-      <dl>
-        <dt>入力を続ける</dt><dd>短い入力は対象の近く、長文は履歴を併読できる編集面に置く。収納と破棄を区別し、未反映の入力・反映済みの下書き・保存した記録を混ぜない。</dd>
-        <dt>消失や重大な影響を確認する</dt><dd>対象と件数、消える内容、残る記録を具体化する。安全な「編集を続ける」に焦点を置き、「変更を破棄」と離す。Escは最前面だけ閉じ、編集位置へ戻す。権限付与や撤回できない送信は相手と効力を明示する。</dd>
-        <dt>結果を知らせる</dt><dd>通常の保存は差分を先に読めるようにし、実行後は対象の近くに結果を示す。一部反映・失敗・不明は短い通知だけで終えない。再照会できる対象と次の操作を残す。</dd>
-      </dl>
-      <div class="columns">
+      </dl><div class="columns">
         <div class="example warning crdd-type">
           <h3>画面例　保存結果は不明です</h3>
           <p>接続が切れたため、保存の反映を確認できません。</p>
@@ -65,46 +101,46 @@
         <li>まず「結果を照会する」など、状態を変えずに確認できる操作を示す。復帰後は対象、版、権限を照合し直す。</li>
         <li>回復には、戻せる範囲と残る影響を示す。「再実行」を照会の代わりにしない。</li>
         <li>削除などは通常の操作から離し、「記録を削除する」のように対象と動作を明示する。確定前に影響・復元可否・中止方法を示し、版が変われば確認に戻す。</li>
-      </ol>
-    </section>
-    <section id="accessibility" data-key="K003">
-      <h2>狭い画面と操作支援</h2>
-      <ul>
-        <li>結論と制限、次の操作を同じまとまりに置く。補足の根拠は見出しと余白で分ける。長文や一覧は折り返し・絞り込み・続きの表示で扱い、選択対象と位置を復帰時に保つ。</li>
-        <li>画面では文字と形を併用し、色・位置・アイコン・動きだけに頼らない。焦点には輪郭を付ける。視覚順、読み上げ順、キーボード移動順、端末の出力順で判断の順序を変えない。</li>
-        <li>同じ表示状態なら経路で操作配置を変えない。関連先や所属一覧への移動と、以前の閲覧状態の復元を分ける。一列でもキーボードで主要操作と根拠に到達でき、元の作業を再開できるようにする。詳細を閉じたら起点へ戻す。更新で焦点を奪わず、重要な変化と時点を読み上げでも識別できるようにする。</li>
-        <li>省略時は、許可された全文・正本・根拠を開ける経路を添える。端末では参照先と確認方法を文字で返し、ポインターでしか開けない説明を必須にしない。</li>
-      </ul>
-    </section>
-    <section id="brand" data-key="K004">
-      <h2>公式ブランド素材</h2>
-      <div class="mark example">
-        <img src="../../Assets/Brand/crdd-brand-icon-512x512.jpg" alt="CRDD" width="48" height="48">
-        <p>原本を縦横比 1:1 で縮小した資料用見本。表示する大きさを製品に指定するものではない。</p>
-      </div>
-      <p>製品側が共通の <code>Assets/Brand/</code> から利用許諾済みの原本を供給する。512角と400角は同じ図柄の解像度違い。原本の色・形・比率を保ち、切り抜き、文字やCSSでの代替、再圧縮や別管理をしない。識別に使う画像のアクセシブル名は「CRDD」。</p>
-      <p>旧画面の33×33 CSS pxは当時の配置での値。試作の32px・30pxも共通寸法に固定しない。変更時は余白、識別性、狭幅・拡大時の欠けを再評価し、押せる場合は画像と操作範囲を区別する。</p>
-      <p>提供元の <code>LICENSE</code>・<code>NOTICE</code>・<code>TRADEMARK.md</code> に従う。資料の利用許諾と商標の使用許可は別。製品側で配布先と用途ごとに条件を照合し、必要な許諾・表示をそろえる。確認できなければ素材を配布しない。</p>
-    </section>
-    <section id="buttons">
-      <h2>ボタンと操作群の使い分け</h2>
-      <p>部品（CMP）・パターン（PAT）の候補。正式採番・採用は未決。同一案の複数箇所での利用と、独立した利用先での共通性の確認は別。後者は未確認。</p>
-      <h3>部品候補：ボタン</h3>
-      <p>操作の強さ、二値の状態、アイコン表現は組み合わせ可能な属性。領域の主操作は塗り、補助操作は通常文字と細線、破棄は対象を表す動詞と警告色の細枠。新規作成・追加・登録の入口は、ページ、ペイン、セクションのどこでも主操作（Primary）とする。詳細内でタスク・記録・報告・分類を追加する場合も同じ。判断や保存と並ぶ場合は、対象の見出しと操作を近づけ、位置とまとまりで区別する。閲覧権限や無効条件は変えない。</p>
-      <p>作成対象の種類を選ぶメニューは選択肢として扱う。「＋」が付く操作でも拡大やステージは作成ではなく、それぞれの役割で強さを決める。</p>
-      <p>二値切替は固定ラベルと押下状態（aria-pressed）を一致させる。オフは透明、オンは選択背景・強調文字・細いアクセント枠。チェックや選択行の縦線は使わない。ホバー、押している瞬間、キーボード焦点、無効は状態とは別に表す。タブや排他的な選択とは区別する。アイコン単独は通常時の台座を省き、次の操作を読み上げ名と補足にする。</p>
-      <h3>パターン候補：一覧と操作群</h3>
-      <p>一つの一覧パネル（Panel）は親が外周と四隅を描き、見出しとスクロール本文の間は境界色の1 CSS pxを一本だけ通す。行と接合面は直角。スクロールバーの有無で端をずらさず、焦点枠やメニューを欠かさない。独立した列・カード・ノードはそれぞれの外形を保つ。</p>
-      <p>行の選択は背景と左線、ホバーは背景の濃さ、焦点は枠で示す。本文・補足・状態記号の色と太さを維持し、記号の意味は文字でも伝える。二値の選択モードと一括操作を並べる場合は外枠と選択背景を共有し、中央に短い縦線を置く。左右のホバーと焦点、押下とメニュー開閉（aria-expanded）は独立させる。</p>
-      <p>一覧全体の絞り込みは外、独立した複数の検索先は各一覧の見出し、詳細内の検索は詳細内に置く。表示数／対象数と選択数／表示数を区別する。解除はその範囲の条件だけに作用し、順序を保つ。</p>
-      <p>対象と件数を左、破棄と主操作を右に置く。選択モードと隣の選択メニューは別操作。メニュー開閉でモードを変えず、Escで起点へ。対象外は数を分け、一括操作に混ぜない。狭幅は幅で段を決め、状態で操作を移さない。表示形式を切り替えても選択と入力を維持する。</p>
-    </section>
-    <section id="checklist" data-key="K005">
-      <h2>確認項目</h2>
-      <p>旧共通基準の状態表現と操作支援、旧画面基準の強調と原本使用を照合。例は表示だけで、照会・保存・削除を実行しない。製品での非開示、焦点復帰、読み上げ、各テーマでの識別性は未確認（OPEN）。UI設計担当が適用時に確認する。</p>
-      <a href="../design_system.html#validation">適用と検証に戻る</a>
-    </section>
-  </main>
-</div>
-</body>
-</html>
+      </ol></details>
+</section>
+
+<section id="input" class="gl-section">
+<h2>5. 入力：名前を常に読めるようにする</h2>
+<p>入力の名前は常に読めるようにし、値や一時的な例で代用しません。
+入力欄は一枠で、焦点の枠を二重にしません。</p>
+<ul>
+<li>Select は使う場所で種類を選びます。Primary は通常の入力欄、Compact は絞り込みの条件や表示方向などの狭い場所、Plain は枠を持たず置いた場所の文字色を受け継ぐ選択で、操作帯の上や本文の文中に置きます。図柄や種別の Badge は Select の外側に置きます。</li>
+<li>Checkbox と Radio Button の行は、この Design System では PC で 36px、タッチ環境で 44px を標準にします。長いラベルや説明は行を伸ばして全文を表示し、固定の高さで切りません。</li>
+</ul>
+<h3 id="actions" data-key="K002">入力が消える直前に確認する</h3>
+<p>下書きを残して閉じるだけなら中断しません。
+入力を捨てるときは、失う範囲と残る内容を示し、最初に「編集を続ける」を選べるようにします。
+権限付与や取り消せない送信は、相手と影響も示します。</p>
+<p>下の見本では、変更なしで終了、変更を保持して閉じる、変更後に終了の順に試します。</p>
+<div data-live="input"></div>
+<p><a href="../Components/Dialog/dialog.html">入力保護の条件と構成部品</a>　<a href="../Components/Select/select.html">Select の種類</a></p>
+</section>
+
+<section id="transition" class="gl-section">
+<h2>6. 遷移：元の場所へ戻す</h2>
+<p>閉じたら元の選択、閲覧位置、焦点を保ちます。
+狭い幅の「一覧へ」は所属する一覧を開き、直前の閲覧状態はブラウザの戻る・進むで戻ります。
+別タブには見本の構成・対象・作業先・外観を渡し、未保存の入力は渡しません。</p>
+</section>
+
+<section id="notification" class="gl-section">
+<h2>7. 通知：焦点を奪わずに伝える</h2>
+<p>更新や保存の結果は、焦点を移さずに表示します。
+失敗では入力を残したことと次の操作を示します。
+入力を失う確認だけは背景を操作できなくし、取消や Esc で元の操作に戻します。</p>
+</section>
+
+<section id="accessibility" class="gl-section" data-key="K003">
+<h2>8. アクセシビリティ：狭い画面とキーボードでも迷わせない</h2>
+<p>一列でも結論、制限、次の操作の順に読めるようにします。
+更新で焦点を奪わず、省略した内容はキーボードでも全文を確認できるようにします。
+端末では確認先を文字で返します。</p>
+<p id="native"><a href="../Components/Checkbox/checkbox.html">入力と選択</a>　<a href="../Components/Tabs/tabs.html">節の移動</a>　<a href="../Patterns/Application/application.html">共通の操作位置</a></p>
+<p id="checklist" data-key="K005"><a href="layout.html">領域ごとの適用条件</a></p>
+</section>
+</main><script src="../Generated/system.js"></script><script src="../Generated/gallery.js"></script></body></html>

@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tokens｜Visual Design</title>
+<link rel="stylesheet" href="../Assets/catalog.css">
+<link rel="stylesheet" href="../Generated/themes.css">
+<link rel="stylesheet" href="../Generated/system.css">
+<script src="../Generated/navigation.js"></script>
+<link rel="stylesheet" href="../Assets/reader.css">
+<script defer data-reader="system" data-base="../" src="../Assets/reader.js"></script></head><body data-version="ds.6" data-part="Tokens"><main>
+<h1 id="title">Tokens</h1><section class="guide-bar"><a href="primitive.html">01　Primitive　固定色 →</a><a href="semantic.html">02　Semantic　役割と適用先 →</a></section><h2>値が画面に届くまで</h2><p>同時に変えたい領域だけ共通の役割（Base）にします。同じ色でも選択と焦点は別です。部品・方式は共通の役割、個別の基本色や混色式、型付きの数値、同じ用途内の状態参照を使い分けます。子の値は子が管理し、親は子の公開入力へ自身の Token を渡します（子の内部の変数を上書きしません）。</p><p>各 Variant は自身の Token で描きます。共通の値は Base（なければ先頭の Variant）が持ち、他の Variant は別名で受け継ぎます。別の部品の Variant の表現を受け継ぐ部品（例：Changed File Item / Primary は List Item / Primary）は、受け継ぐ属性を自身の Token の別名にし、変える属性（余白）だけを自身の値にします。幅・入力特性の条件は値の持ち主だけを変え、別名を固定値にしません。</p><p>共通値にブランド、提供中のテーマを順に適用し、幅・入力特性は独立に解決します。寸法は用途別に定義し、色の段階を流用しません。</p><h2>適用先からたどる</h2><p><a href="semantic.html#Semantic-Components-Button-Primary-Background-Color-Hover">Components / Button / Primary / Background / Color / Hover</a>　部品 → 種類 → 部位 → 属性 → 状態。種類は必須（固有名がなければ Primary）で、状態は差のある属性だけに付けます。</p><p>Figmaではコレクション Semantic に対し提供中のブランドとテーマの組だけをモードとします。色はRGBA、寸法はpxの数値、行高は倍率、書体は優先名（代替順は原本参照）。線種・影・混合式・動作は単純な変数では再現できません。実同期なし。</p><a href="../Generated/semantic.tokens.json">別名と適用先の配布データ</a>
+<div id="gallery"></div>
+
+</main><script src="../Generated/system.js"></script><script src="../Generated/gallery.js"></script></body></html>
