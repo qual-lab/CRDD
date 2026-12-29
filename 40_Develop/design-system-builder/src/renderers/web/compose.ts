@@ -11,6 +11,7 @@ import {
   type Act,
   type Bind,
   type Composed,
+  type Condition,
   type Each,
   type Event,
   isMarker,
@@ -80,6 +81,25 @@ const words = new Set(
     " ",
   ),
 );
+/** 置いた場所の条件を読む式。 */
+function conditionRead(on: Condition, need: (what: string) => string): string {
+  switch (on) {
+    case "Narrow":
+      return `${need("useNarrow")}()`;
+    case "Layer":
+      return `${need("useFloated")}()`;
+    case "ModalBlocked":
+      return "_modal.blocked";
+    case "Pressable":
+      return `${need("usePressable")}()`;
+    case "Locale":
+      return `${need("useLocale")}()`;
+    case "Brand":
+      return `${need("useBrandAsset")}()`;
+    case "Field":
+      return `${need("useField")}()!==undefined`;
+  }
+}
 /** 名前のない根に置いた部品か。 */
 const isWhole = (r: Resolved) =>
   r.kind === "part" && !(r.node as PartNode).part;
@@ -313,14 +333,14 @@ export function draw(g: Drawing): string {
               : `{${Object.entries(x as Record<string, unknown>)
                   .map(([k, v]) =>
                     typeof v === "string"
-                      ? field(k, v)
-                      : `${k}:${(v as string[]).map((y) => JSON.stringify(y)).join("|")}`,
+                      ? `readonly ${field(k, v)}`
+                      : `readonly ${k}:${(v as string[]).map((y) => JSON.stringify(y)).join("|")}`,
                   )
                   .join(";")}}`,
           )
           .join("|")
       : `{${Object.entries(t as Record<string, TypeName | InputSpec>)
-          .map(([k, v]) => typedField(k, specOf(v)))
+          .map(([k, v]) => `readonly ${typedField(k, specOf(v))}`)
           .join(";")}}`;
   const bound = (b: Bind) => {
     const [head = "", ...rest] = b.path.split("."),
@@ -1000,20 +1020,14 @@ export function draw(g: Drawing): string {
         : []),
     ];
   if (p.referred.size) lines.push(` const _id=${need("react", "useId")}()`);
+  /** 自分の中で開いた対話を、外の対話と見分ける。 */
+  const scoping = Object.values(conditions).includes("ModalBlocked");
+  if (scoping) {
+    need(web, "ModalScope");
+    lines.push(` const _modal=${need(web, "useModalScope")}()`);
+  }
   for (const [k, on] of Object.entries(conditions))
-    lines.push(
-      on === "Narrow"
-        ? ` const ${k}=${need(web, "useNarrow")}()`
-        : on === "Layer"
-          ? ` const ${k}=${need(web, "useFloated")}()`
-          : on === "Pressable"
-            ? ` const ${k}=${need(web, "usePressable")}()`
-            : on === "Locale"
-              ? ` const ${k}=${need(web, "useLocale")}()`
-              : on === "Brand"
-                ? ` const ${k}=${need(web, "useBrandAsset")}()`
-                : ` const ${k}=${need(web, "useField")}()!==undefined`,
-    );
+    lines.push(` const ${k}=${conditionRead(on, (x) => need(web, x))}`);
   if (g.reached.size)
     lines.push(
       ` const _places=${need(web, "usePlaces")}<${name}Places>(${JSON.stringify(name)},{${[
@@ -1335,7 +1349,7 @@ export function draw(g: Drawing): string {
     scopeText +
     `${component ? "export " : ""}function ${view}({${taken.join(",")}}:${received}){\n` +
     lines.join("\n") +
-    `\n return ${laid.startsWith("<") ? laid : `<>{${laid}}</>`}\n}\n` +
+    `\n return ${scoping ? `<ModalScope value={_modal.scope}>${laid.startsWith("<") ? laid : `{${laid}}`}</ModalScope>` : laid.startsWith("<") ? laid : `<>{${laid}}</>`}\n}\n` +
     wrapped
   );
 }

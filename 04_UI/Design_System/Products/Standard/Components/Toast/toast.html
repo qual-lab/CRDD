@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Toast｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/Toast" data-version="ds.6" data-part="Toast"><main>
+<h1>Toast</h1>
+<p class="lead">操作を止めずに、起きたことを一件だけ短く知らせます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>見た目と、閉じる操作だけを持つ。出す位置・順・消えるまでの時間は <a href="../../../../Products/Standard/Components/MessageArea/message_area.html">Message Area</a> が持つ。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<div class="recordTable"><table><thead><tr><th>知らせること</th><th>使うもの</th></tr></thead><tbody><tr><td>別の画面へ移った後に届く完了や、共通の操作の結果</td><td>Toast</td></tr><tr><td>入力の誤り</td><td>入力の付近（<a href="../../../../Products/Standard/Components/FormField/form_field.html">Form Field</a>）</td></tr><tr><td>取得できない・権限がない・設定していない</td><td><a href="../../../../Products/Standard/Components/StateView/state_view.html">State View</a></td></tr><tr><td>続ける前に答えが要ること</td><td><a href="../../../../Products/Standard/Components/Dialog/dialog.html">Dialog</a></td></tr></tbody></table></div>
+<ul><li>消えると困る内容には使わない。同じ内容を、後からも確かめられる場所に残す。</li></ul></section>
+<section><h2>設計根拠</h2>
+<ul><li>種別は図柄と文字の両方で示し、色だけに頼らない。</li><li>種別の色は、待つ順に関わらない。</li><li>一時通知の部品が無く、Notice（<code class="source">04_UI/Definitions/CMP-000018/component_definition.md</code>） の廃止以降は対象の近くの文字で代えていた。画面を替えた後の完了は、その方法では示せないため発行した。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>閉じる操作を常に置く。長い文は折り返し、閉じる操作を押し出さない。</li><li>読み上げの領域は、置く側が用意する。</li></ul></section><p class="sample-caption">CMP-000100%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/Toast ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000100/component_definition.md</code></p>
+</main></body></html>

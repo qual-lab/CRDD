@@ -21,12 +21,7 @@ import {
   generate,
   run,
 } from "../support/area.ts";
-import {
-  type Browser,
-  browserPath,
-  launch,
-  type Tab,
-} from "../support/browser.ts";
+import { browserPath, shareBrowser, type Tab } from "../support/browser.ts";
 import { child, minimal, writeDefinitions } from "../support/minimal.ts";
 const own = {
     id: "UI-000902",
@@ -324,8 +319,8 @@ const placing = (files: Files): Files => ({
 describe("見本の画面", {
   skip: browserPath() ? false : "ブラウザーがない（CRDD_BROWSER で指定できる）",
 }, () => {
-  let browser: Browser,
-    t: Tab,
+  const browser = shareBrowser("live-profile");
+  let t: Tab,
     page = "",
     part = "";
   const frame = "mode=preview",
@@ -387,10 +382,9 @@ describe("見本の画面", {
     const out = await built(root);
     page = join(out, "Screens/SCR-000901/index.html");
     part = join(out, "Products/Bazaar/Components/Placard/index.html");
-    browser = await launch(area("live-profile"));
     t = await browser.tab();
   });
-  after(() => browser?.close());
+  after(() => browser.close());
   for (const [name, view] of [
     ["画面だけの表示", "?view=single"],
     ["UI に置いた表示", ""],

@@ -31,6 +31,7 @@ export {
 export { useField } from "./field.ts";
 export { useFloated } from "./floated.ts";
 export { type Option, type Press, toOptions } from "./inputs.ts";
+export { ModalScope, useModalScope } from "./modal.tsx";
 export { brands, defaultBrand, type Mode } from "./modes.ts";
 export { useAfterUpdate, useOffered, usePlaces } from "./places.ts";
 export { Presence, useSettled } from "./presence.tsx";

@@ -1,6 +1,6 @@
 {
  "page": {
-  "category": "Application",
+  "category": "App Structure",
   "path": "Components/Application/application.html",
   "viewpoint": "Base で帯と主領域の配置を、Workbench で Title Bar・Function Bar・ロゴを入れた形を確かめ、幅を狭めても機能を選べるか確認します。",
   "format": "arrangement"

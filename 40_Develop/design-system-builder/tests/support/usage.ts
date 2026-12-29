@@ -7,7 +7,7 @@
 const list = (names: string): readonly string[] => names.split(" ");
 /** UI-000021 が直接置く部品。 */
 export const uiParts = list(
-    "Application Avatar Badge Divider ExecutionMonitor Frame Icon IconButton Menu MenuItem Popover Select",
+    "Application Avatar Badge Divider ExecutionMonitor Frame Icon IconButton Menu MenuItem MessageArea Popover Select Toast",
   ),
   /** SCR-000021 が直接置く部品。 */
   screenParts = list(

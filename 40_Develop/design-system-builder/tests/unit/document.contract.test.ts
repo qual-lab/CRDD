@@ -7,8 +7,8 @@
  * @boundary メモリ内。定義書のファイルだけは試験の作業領域に置く
  */
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import test, { after } from "node:test";
 import { articleOf, reachOf } from "../../src/build/article.ts";
 import {
@@ -17,10 +17,9 @@ import {
   leadOf,
   withoutLead,
 } from "../../src/registry/document.ts";
-const base = resolve(import.meta.dirname, "../../../../.crdd-tmp/tests");
-mkdirSync(base, { recursive: true });
-const area = mkdtempSync(join(base, "document-"));
-after(() => rmSync(area, { recursive: true, force: true }));
+import { area as open, clean } from "../support/area.ts";
+const area = open("document");
+after(clean);
 let turn = 0;
 const read = (body: string, head = "# CMP-000901 札\n\n") => {
     const dir = join(area, String(++turn), "CMP-000901");

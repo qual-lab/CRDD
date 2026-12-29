@@ -4309,7 +4309,8 @@
      "variant": "Primary",
      "when": "footer がある",
      "connects": {
-      "tabStop": "false"
+      "tabStop": "false",
+      "keepClear": "true"
      }
     }
    ],
@@ -4839,7 +4840,8 @@
       "role": "role",
       "label": "label",
       "memory": "memoryId",
-      "tabStop": "tabStop"
+      "tabStop": "tabStop",
+      "keepClear": "keepClear"
      }
     }
    ],
@@ -4877,6 +4879,10 @@
      "tabStop": {
       "type": "boolean?",
       "note": "スクロールする枠を Tab で入れる領域にするか。中に操作があり、そこから送れる枠だけ false にする"
+     },
+     "keepClear": {
+      "type": "boolean?",
+      "note": "上に重ねる共通の表示（通知など）に、この枠を覆わせない"
      },
      "children": {
       "type": "slot?"
@@ -16158,6 +16164,621 @@
    }
   },
   {
+   "id": "Application",
+   "parent": "components",
+   "name": "Application",
+   "path": "Components/Application/application.html",
+   "owner": "CMP-000093",
+   "category": "App Structure",
+   "lead": "画面の外枠として、機能の移動先と共通操作の帯と主領域を配置します。",
+   "relations": [
+    {
+     "id": "Frame",
+     "kind": "inherit",
+     "places": [
+      {
+       "of": "Frame.Base",
+       "part": "Base",
+       "uses": [
+        "Base"
+       ],
+       "variants": [
+        "Base",
+        "Workbench"
+       ],
+       "reason": "部品の枠に共通の属性"
+      }
+     ]
+    },
+    {
+     "id": "TitleBar",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "TitleBar.Primary",
+       "part": "TitleBar",
+       "uses": [
+        "Primary"
+       ],
+       "variants": [
+        "Workbench"
+       ],
+       "when": "variant が \"Workbench\"",
+       "parent": "Top",
+       "slot": "children"
+      }
+     ]
+    },
+    {
+     "id": "Icon",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Icon.Large",
+       "part": "Logo",
+       "uses": [
+        "Large"
+       ],
+       "variants": [
+        "Workbench"
+       ],
+       "parent": "FunctionBar",
+       "slot": "logo"
+      }
+     ]
+    },
+    {
+     "id": "IconButton",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "IconButton.Primary",
+       "part": "ProfileButton",
+       "uses": [
+        "Primary"
+       ],
+       "variants": [
+        "Workbench"
+       ],
+       "parent": "FunctionBar",
+       "slot": "profile"
+      }
+     ]
+    },
+    {
+     "id": "FunctionBar",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "FunctionBar.Primary",
+       "part": "FunctionBar",
+       "uses": [
+        "Primary"
+       ],
+       "variants": [
+        "Workbench"
+       ],
+       "when": "variant が \"Workbench\"",
+       "parent": "Side",
+       "slot": "children"
+      }
+     ]
+    }
+   ],
+   "structure": [
+    {
+     "id": "Container",
+     "kind": "built",
+     "part": "Container",
+     "depth": 0,
+     "of": "@Region"
+    },
+    {
+     "id": "Top",
+     "kind": "built",
+     "part": "Top",
+     "depth": 1,
+     "parent": "Container",
+     "slot": "children",
+     "of": "@Region"
+    },
+    {
+     "id": "TopContent",
+     "kind": "slot",
+     "part": "titleBar",
+     "depth": 2,
+     "parent": "Top",
+     "slot": "children",
+     "when": "variant が \"Base\""
+    },
+    {
+     "id": "TitleBar",
+     "kind": "part",
+     "part": "TitleBar",
+     "depth": 2,
+     "parent": "Top",
+     "slot": "children",
+     "of": "TitleBar.Primary",
+     "owner": "TitleBar",
+     "variant": "Primary",
+     "when": "variant が \"Workbench\"",
+     "connects": {
+      "narrow": "narrow",
+      "label": "titleBarContent.label",
+      "leading": "titleBarContent.leading",
+      "trailing": "titleBarContent.trailing",
+      "functions": "{label: functionBarContent.label、items: menu、onSelect: choose(起きた値1)}"
+     }
+    },
+    {
+     "id": "Side",
+     "kind": "built",
+     "part": "Side",
+     "depth": 1,
+     "parent": "Container",
+     "slot": "children",
+     "of": "@Region",
+     "when": "sideShown"
+    },
+    {
+     "id": "SideContent",
+     "kind": "slot",
+     "part": "functionBar",
+     "depth": 2,
+     "parent": "Side",
+     "slot": "children",
+     "when": "variant が \"Base\""
+    },
+    {
+     "id": "FunctionBar",
+     "kind": "part",
+     "part": "FunctionBar",
+     "depth": 2,
+     "parent": "Side",
+     "slot": "children",
+     "of": "FunctionBar.Primary",
+     "owner": "FunctionBar",
+     "variant": "Primary",
+     "when": "variant が \"Workbench\"",
+     "connects": {
+      "label": "functionBarContent.label",
+      "items": "entries",
+      "secondary": "functionBarContent.secondary",
+      "onSelect": "choose(起きた値1)",
+      "logo": "中身",
+      "profile": "functionBarContent.profile がある なら 中身、ほかは なし"
+     }
+    },
+    {
+     "id": "Logo",
+     "kind": "part",
+     "part": "Logo",
+     "depth": 3,
+     "parent": "FunctionBar",
+     "slot": "logo",
+     "of": "Icon.Large",
+     "owner": "Icon",
+     "variant": "Large",
+     "connects": {
+      "src": "brand.logo",
+      "label": "brand.name"
+     }
+    },
+    {
+     "id": "ProfileButton",
+     "kind": "part",
+     "part": "ProfileButton",
+     "depth": 3,
+     "parent": "FunctionBar",
+     "slot": "profile",
+     "of": "IconButton.Primary",
+     "owner": "IconButton",
+     "variant": "Primary",
+     "connects": {
+      "label": "functionBarContent.profile.label",
+      "onClick": "visit",
+      "children": "functionBarContent.profile.content"
+     }
+    },
+    {
+     "id": "Main",
+     "kind": "built",
+     "part": "Main",
+     "depth": 1,
+     "parent": "Container",
+     "slot": "children",
+     "of": "@Region",
+     "connects": {
+      "role": "\"Section\"",
+      "label": "label"
+     }
+    },
+    {
+     "id": "Common",
+     "kind": "built",
+     "part": "Common",
+     "depth": 1,
+     "parent": "Container",
+     "slot": "children",
+     "of": "@Region",
+     "when": "common がある",
+     "connects": {
+      "aboveClear": "true"
+     }
+    },
+    {
+     "id": "CommonContent",
+     "kind": "slot",
+     "part": "common",
+     "depth": 2,
+     "parent": "Common",
+     "slot": "children"
+    }
+   ],
+   "contract": {
+    "appearance": {
+     "variants": [
+      "Base",
+      "Workbench"
+     ]
+    },
+    "properties": {
+     "narrow": {
+      "type": "boolean",
+      "default": false,
+      "note": "狭い幅で見せるか。どの幅を狭いとするかは利用側が決めて渡す"
+     },
+     "label": {
+      "type": "text?",
+      "note": "主領域の名前（読み上げ）"
+     },
+     "children": {
+      "type": "slot"
+     },
+     "common": {
+      "type": "slot?",
+      "note": "主領域を替えても残す共通の表示。下端に重ね、置いたものの大きさだけを占める。覆わせない領域（Container の下部と、keepClear を渡した Frame）があれば、そのすぐ上に置く。渡さなければ領域を作らない"
+     },
+     "titleBar": {
+      "type": "slot",
+      "variants": [
+       "Base"
+      ],
+      "note": "上の帯"
+     },
+     "functionBar": {
+      "type": "slot?",
+      "variants": [
+       "Base"
+      ],
+      "note": "横の帯。狭い幅では外す"
+     },
+     "titleBarContent": {
+      "type": "WorkbenchTitleBarContent",
+      "variants": [
+       "Workbench"
+      ],
+      "note": "Title Bar に入れる中身。帯そのものは Application が組み立てる"
+     },
+     "functionBarContent": {
+      "type": "WorkbenchFunctionBarContent",
+      "variants": [
+       "Workbench"
+      ],
+      "note": "機能の一覧。広い幅の Function Bar と、狭い幅の Title Bar のメニューを同じ一覧から作る"
+     }
+    },
+    "events": {},
+    "methods": {}
+   }
+  },
+  {
+   "id": "MainContent",
+   "parent": "components",
+   "name": "Main Content",
+   "path": "Components/MainContent/main_content.html",
+   "owner": "CMP-000094",
+   "category": "App Structure",
+   "lead": "画面名と操作を見失わずに、残りの広さを仕事に使えるようにします。",
+   "relations": [
+    {
+     "id": "PageHeader",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "PageHeader.Primary",
+       "part": "PageHeader",
+       "uses": [
+        "Primary"
+       ],
+       "parent": "Area",
+       "slot": "header"
+      }
+     ]
+    },
+    {
+     "id": "Frame",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Frame.Primary",
+       "part": "Filter",
+       "uses": [
+        "Primary"
+       ],
+       "when": "filter がある",
+       "parent": "Area",
+       "slot": "header"
+      }
+     ]
+    },
+    {
+     "id": "TabPanel",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "TabPanel.Primary",
+       "part": "Body",
+       "uses": [
+        "Primary"
+       ],
+       "parent": "Area",
+       "slot": "children"
+      }
+     ]
+    },
+    {
+     "id": "Container",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Container.Base",
+       "part": "Area",
+       "uses": [
+        "Base"
+       ]
+      }
+     ]
+    }
+   ],
+   "structure": [
+    {
+     "id": "Area",
+     "kind": "part",
+     "part": "Area",
+     "depth": 0,
+     "of": "Container.Base",
+     "owner": "Container",
+     "variant": "Base"
+    },
+    {
+     "id": "PageHeader",
+     "kind": "part",
+     "part": "PageHeader",
+     "depth": 1,
+     "parent": "Area",
+     "slot": "header",
+     "of": "PageHeader.Primary",
+     "owner": "PageHeader",
+     "variant": "Primary",
+     "connects": {
+      "heading": "heading",
+      "narrow": "narrow"
+     }
+    },
+    {
+     "id": "Filter",
+     "kind": "part",
+     "part": "Filter",
+     "depth": 1,
+     "parent": "Area",
+     "slot": "header",
+     "of": "Frame.Primary",
+     "owner": "Frame",
+     "variant": "Primary",
+     "when": "filter がある"
+    },
+    {
+     "id": "Body",
+     "kind": "part",
+     "part": "Body",
+     "depth": 1,
+     "parent": "Area",
+     "slot": "children",
+     "of": "TabPanel.Primary",
+     "owner": "TabPanel",
+     "variant": "Primary",
+     "connects": {
+      "panel": "panel",
+      "tabStop": "false"
+     }
+    }
+   ],
+   "contract": {
+    "appearance": {
+     "variants": [
+      "Base"
+     ]
+    },
+    "properties": {
+     "title": {
+      "type": "slot",
+      "note": "画面名"
+     },
+     "heading": {
+      "type": "boolean",
+      "default": false,
+      "note": "画面名を、画面の見出し（h1）にするか"
+     },
+     "narrow": {
+      "type": "boolean",
+      "default": false,
+      "note": "狭い幅で見せるか。どの幅を狭いとするかは利用側が決めて渡す"
+     },
+     "views": {
+      "type": "slot?",
+      "note": "表示の切替（Tabs など）"
+     },
+     "actions": {
+      "type": "slot?",
+      "note": "画面全体への操作"
+     },
+     "filter": {
+      "type": "slot?",
+      "note": "画面全体に掛かる条件（Filter Bar など）。一つの一覧だけの条件は、その一覧に置く"
+     },
+     "panel": {
+      "type": "TabPanel.PanelLink?",
+      "note": "views の Tabs が本文全体を切り替えるときの、領域の名前と選択中の項目"
+     },
+     "children": {
+      "type": "slot",
+      "note": "本文。残りの高さを使い、標準では送らない"
+     }
+    },
+    "events": {},
+    "methods": {}
+   }
+  },
+  {
+   "id": "MessageArea",
+   "parent": "components",
+   "name": "MessageArea",
+   "path": "Components/MessageArea/message_area.html",
+   "owner": "CMP-000099",
+   "category": "App Structure",
+   "lead": "画面を替えても残る共通の位置で、届いた確認と通知を一件ずつ見せます。",
+   "relations": [
+    {
+     "id": "Frame",
+     "kind": "inherit",
+     "places": [
+      {
+       "of": "Frame.Base",
+       "part": "Primary",
+       "uses": [
+        "Base"
+       ],
+       "variants": [
+        "Primary"
+       ],
+       "reason": "部品の枠に共通の属性"
+      }
+     ]
+    }
+   ],
+   "structure": [
+    {
+     "id": "Container",
+     "kind": "built",
+     "part": "Container",
+     "depth": 0,
+     "of": "@Region",
+     "connects": {
+      "watch": "shown",
+      "onSettled": "settle"
+     }
+    },
+    {
+     "id": "Notices",
+     "kind": "built",
+     "part": "Notices",
+     "depth": 1,
+     "parent": "Container",
+     "slot": "children",
+     "of": "@Region",
+     "connects": {
+      "role": "\"Status\""
+     }
+    },
+    {
+     "id": "Notice",
+     "kind": "built",
+     "part": "Notice",
+     "depth": 2,
+     "parent": "Notices",
+     "slot": "children",
+     "of": "@Region",
+     "when": "shown がある かつ 「modal」でない",
+     "connects": {
+      "returnFocus": "true",
+      "duration": "time",
+      "onElapsed": "onElapsed(shown)",
+      "onPaused": "keep(shown、起きた値1)"
+     }
+    },
+    {
+     "id": "NoticeContent",
+     "kind": "slot",
+     "part": "children",
+     "depth": 3,
+     "parent": "Notice",
+     "slot": "children",
+     "connects": {
+      "shown": "shown"
+     }
+    },
+    {
+     "id": "Question",
+     "kind": "built",
+     "part": "Question",
+     "depth": 1,
+     "parent": "Container",
+     "slot": "children",
+     "of": "@Region",
+     "when": "shown がある かつ modal"
+    },
+    {
+     "id": "QuestionContent",
+     "kind": "slot",
+     "part": "children",
+     "depth": 2,
+     "parent": "Question",
+     "slot": "children",
+     "connects": {
+      "shown": "shown"
+     }
+    }
+   ],
+   "contract": {
+    "appearance": {
+     "variants": [
+      "Primary"
+     ]
+    },
+    "properties": {
+     "requests": {
+      "type": "MessageRequest[]",
+      "note": "待っている要求。着いた順に並べる。答えた・時間が過ぎた・有効でなくなった要求は、利用側が外す"
+     },
+     "kinds": {
+      "type": "MessageKind[]",
+      "note": "種類ごとの優先順位・見せる時間と、応答するまで操作を止めるか。構成の定義から作った一覧（messageKinds）を渡す"
+     },
+     "children": {
+      "type": "slot",
+      "properties": {
+       "shown": {
+        "type": "text",
+        "note": "見せる要求の id"
+       }
+      },
+      "note": "選んだ一件の中身。いつも一件だけを受ける"
+     }
+    },
+    "events": {
+     "onElapsed": {
+      "type": "event",
+      "args": [
+       "text"
+      ],
+      "note": "見せておく時間が過ぎた要求。取消でも同意でもない"
+     }
+    },
+    "methods": {}
+   }
+  },
+  {
    "id": "CodeViewer",
    "parent": "components",
    "name": "Code Viewer",
@@ -18486,13 +19107,13 @@
    }
   },
   {
-   "id": "Application",
+   "id": "Toast",
    "parent": "components",
-   "name": "Application",
-   "path": "Components/Application/application.html",
-   "owner": "CMP-000093",
-   "category": "Application",
-   "lead": "画面の外枠として、機能の移動先と共通操作の帯と主領域を配置します。",
+   "name": "Toast",
+   "path": "Components/Toast/toast.html",
+   "owner": "CMP-000100",
+   "category": "Overlay",
+   "lead": "操作を止めずに、起きたことを一件だけ短く知らせます。",
    "relations": [
     {
      "id": "Frame",
@@ -18500,34 +19121,14 @@
      "places": [
       {
        "of": "Frame.Base",
-       "part": "Base",
+       "part": "Primary",
        "uses": [
         "Base"
        ],
        "variants": [
-        "Base",
-        "Workbench"
-       ],
-       "reason": "部品の枠に共通の属性"
-      }
-     ]
-    },
-    {
-     "id": "TitleBar",
-     "kind": "compose",
-     "places": [
-      {
-       "of": "TitleBar.Primary",
-       "part": "TitleBar",
-       "uses": [
         "Primary"
        ],
-       "variants": [
-        "Workbench"
-       ],
-       "when": "variant が \"Workbench\"",
-       "parent": "Top",
-       "slot": "children"
+       "reason": "部品の枠に共通の属性"
       }
      ]
     },
@@ -18536,16 +19137,37 @@
      "kind": "compose",
      "places": [
       {
-       "of": "Icon.Large",
-       "part": "Logo",
+       "of": "Icon.Medium",
+       "part": "Icon",
        "uses": [
-        "Large"
+        "Medium"
        ],
-       "variants": [
-        "Workbench"
+       "parent": "Mark",
+       "slot": "children"
+      },
+      {
+       "of": "Icon.Small",
+       "part": "CloseIcon",
+       "uses": [
+        "Small"
        ],
-       "parent": "FunctionBar",
-       "slot": "logo"
+       "parent": "Close",
+       "slot": "children"
+      }
+     ]
+    },
+    {
+     "id": "Text",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Text.BodyMedium",
+       "part": "Body",
+       "uses": [
+        "BodyMedium"
+       ],
+       "parent": "Message",
+       "slot": "children"
       }
      ]
     },
@@ -18555,33 +19177,11 @@
      "places": [
       {
        "of": "IconButton.Primary",
-       "part": "ProfileButton",
+       "part": "Close",
        "uses": [
         "Primary"
        ],
-       "variants": [
-        "Workbench"
-       ],
-       "parent": "FunctionBar",
-       "slot": "profile"
-      }
-     ]
-    },
-    {
-     "id": "FunctionBar",
-     "kind": "compose",
-     "places": [
-      {
-       "of": "FunctionBar.Primary",
-       "part": "FunctionBar",
-       "uses": [
-        "Primary"
-       ],
-       "variants": [
-        "Workbench"
-       ],
-       "when": "variant が \"Workbench\"",
-       "parent": "Side",
+       "parent": "Container",
        "slot": "children"
       }
      ]
@@ -18593,347 +19193,128 @@
      "kind": "built",
      "part": "Container",
      "depth": 0,
-     "of": "@Region"
-    },
-    {
-     "id": "Top",
-     "kind": "built",
-     "part": "Top",
-     "depth": 1,
-     "parent": "Container",
-     "slot": "children",
-     "of": "@Region"
-    },
-    {
-     "id": "TopContent",
-     "kind": "slot",
-     "part": "titleBar",
-     "depth": 2,
-     "parent": "Top",
-     "slot": "children",
-     "when": "variant が \"Base\""
-    },
-    {
-     "id": "TitleBar",
-     "kind": "part",
-     "part": "TitleBar",
-     "depth": 2,
-     "parent": "Top",
-     "slot": "children",
-     "of": "TitleBar.Primary",
-     "owner": "TitleBar",
-     "variant": "Primary",
-     "when": "variant が \"Workbench\"",
+     "of": "@Region",
      "connects": {
-      "narrow": "narrow",
-      "label": "titleBarContent.label",
-      "leading": "titleBarContent.leading",
-      "trailing": "titleBarContent.trailing",
-      "functions": "{label: functionBarContent.label、items: menu、onSelect: choose(起きた値1)}"
+      "role": "\"Group\""
      }
     },
     {
-     "id": "Side",
+     "id": "Mark",
      "kind": "built",
-     "part": "Side",
+     "part": "Mark",
      "depth": 1,
      "parent": "Container",
      "slot": "children",
      "of": "@Region",
-     "when": "sideShown"
-    },
-    {
-     "id": "SideContent",
-     "kind": "slot",
-     "part": "functionBar",
-     "depth": 2,
-     "parent": "Side",
-     "slot": "children",
-     "when": "variant が \"Base\""
-    },
-    {
-     "id": "FunctionBar",
-     "kind": "part",
-     "part": "FunctionBar",
-     "depth": 2,
-     "parent": "Side",
-     "slot": "children",
-     "of": "FunctionBar.Primary",
-     "owner": "FunctionBar",
-     "variant": "Primary",
-     "when": "variant が \"Workbench\"",
+     "when": "icon がある",
      "connects": {
-      "label": "functionBarContent.label",
-      "items": "entries",
-      "secondary": "functionBarContent.secondary",
-      "onSelect": "choose(起きた値1)",
-      "logo": "中身",
-      "profile": "functionBarContent.profile がある なら 中身、ほかは なし"
+      "decorative": "true",
+      "kind": "tone"
      }
     },
     {
-     "id": "Logo",
+     "id": "Icon",
      "kind": "part",
-     "part": "Logo",
-     "depth": 3,
-     "parent": "FunctionBar",
-     "slot": "logo",
-     "of": "Icon.Large",
+     "part": "Icon",
+     "depth": 2,
+     "parent": "Mark",
+     "slot": "children",
+     "of": "Icon.Medium",
      "owner": "Icon",
-     "variant": "Large",
+     "variant": "Medium",
      "connects": {
-      "src": "brand.logo",
-      "label": "brand.name"
+      "icon": "icon"
      }
     },
     {
-     "id": "ProfileButton",
-     "kind": "part",
-     "part": "ProfileButton",
-     "depth": 3,
-     "parent": "FunctionBar",
-     "slot": "profile",
-     "of": "IconButton.Primary",
-     "owner": "IconButton",
-     "variant": "Primary",
-     "connects": {
-      "label": "functionBarContent.profile.label",
-      "onClick": "visit",
-      "children": "functionBarContent.profile.content"
-     }
-    },
-    {
-     "id": "Main",
+     "id": "Message",
      "kind": "built",
-     "part": "Main",
+     "part": "Message",
      "depth": 1,
      "parent": "Container",
      "slot": "children",
-     "of": "@Region",
-     "connects": {
-      "role": "\"Section\"",
-      "label": "label"
-     }
-    }
-   ],
-   "contract": {
-    "appearance": {
-     "variants": [
-      "Base",
-      "Workbench"
-     ]
-    },
-    "properties": {
-     "narrow": {
-      "type": "boolean",
-      "default": false,
-      "note": "狭い幅で見せるか。どの幅を狭いとするかは利用側が決めて渡す"
-     },
-     "label": {
-      "type": "text?",
-      "note": "主領域の名前（読み上げ）"
-     },
-     "children": {
-      "type": "slot"
-     },
-     "titleBar": {
-      "type": "slot",
-      "variants": [
-       "Base"
-      ],
-      "note": "上の帯"
-     },
-     "functionBar": {
-      "type": "slot?",
-      "variants": [
-       "Base"
-      ],
-      "note": "横の帯。狭い幅では外す"
-     },
-     "titleBarContent": {
-      "type": "WorkbenchTitleBarContent",
-      "variants": [
-       "Workbench"
-      ],
-      "note": "Title Bar に入れる中身。帯そのものは Application が組み立てる"
-     },
-     "functionBarContent": {
-      "type": "WorkbenchFunctionBarContent",
-      "variants": [
-       "Workbench"
-      ],
-      "note": "機能の一覧。広い幅の Function Bar と、狭い幅の Title Bar のメニューを同じ一覧から作る"
-     }
-    },
-    "events": {},
-    "methods": {}
-   }
-  },
-  {
-   "id": "MainContent",
-   "parent": "components",
-   "name": "Main Content",
-   "path": "Components/MainContent/main_content.html",
-   "owner": "CMP-000094",
-   "category": "Main Content",
-   "lead": "画面名と操作を見失わずに、残りの広さを仕事に使えるようにします。",
-   "relations": [
-    {
-     "id": "PageHeader",
-     "kind": "compose",
-     "places": [
-      {
-       "of": "PageHeader.Primary",
-       "part": "PageHeader",
-       "uses": [
-        "Primary"
-       ],
-       "parent": "Area",
-       "slot": "header"
-      }
-     ]
-    },
-    {
-     "id": "Frame",
-     "kind": "compose",
-     "places": [
-      {
-       "of": "Frame.Primary",
-       "part": "Filter",
-       "uses": [
-        "Primary"
-       ],
-       "when": "filter がある",
-       "parent": "Area",
-       "slot": "header"
-      }
-     ]
-    },
-    {
-     "id": "TabPanel",
-     "kind": "compose",
-     "places": [
-      {
-       "of": "TabPanel.Primary",
-       "part": "Body",
-       "uses": [
-        "Primary"
-       ],
-       "parent": "Area",
-       "slot": "children"
-      }
-     ]
-    },
-    {
-     "id": "Container",
-     "kind": "compose",
-     "places": [
-      {
-       "of": "Container.Base",
-       "part": "Area",
-       "uses": [
-        "Base"
-       ]
-      }
-     ]
-    }
-   ],
-   "structure": [
-    {
-     "id": "Area",
-     "kind": "part",
-     "part": "Area",
-     "depth": 0,
-     "of": "Container.Base",
-     "owner": "Container",
-     "variant": "Base"
-    },
-    {
-     "id": "PageHeader",
-     "kind": "part",
-     "part": "PageHeader",
-     "depth": 1,
-     "parent": "Area",
-     "slot": "header",
-     "of": "PageHeader.Primary",
-     "owner": "PageHeader",
-     "variant": "Primary",
-     "connects": {
-      "heading": "heading",
-      "narrow": "narrow"
-     }
-    },
-    {
-     "id": "Filter",
-     "kind": "part",
-     "part": "Filter",
-     "depth": 1,
-     "parent": "Area",
-     "slot": "header",
-     "of": "Frame.Primary",
-     "owner": "Frame",
-     "variant": "Primary",
-     "when": "filter がある"
+     "of": "@Region"
     },
     {
      "id": "Body",
      "kind": "part",
      "part": "Body",
-     "depth": 1,
-     "parent": "Area",
+     "depth": 2,
+     "parent": "Message",
      "slot": "children",
-     "of": "TabPanel.Primary",
-     "owner": "TabPanel",
+     "of": "Text.BodyMedium",
+     "owner": "Text",
+     "variant": "BodyMedium"
+    },
+    {
+     "id": "ActionContent",
+     "kind": "slot",
+     "part": "action",
+     "depth": 1,
+     "parent": "Container",
+     "slot": "children",
+     "when": "action がある"
+    },
+    {
+     "id": "Close",
+     "kind": "part",
+     "part": "Close",
+     "depth": 1,
+     "parent": "Container",
+     "slot": "children",
+     "of": "IconButton.Primary",
+     "owner": "IconButton",
      "variant": "Primary",
      "connects": {
-      "panel": "panel",
-      "tabStop": "false"
+      "label": "文言 Standard.Action.Close",
+      "onClick": "onClose"
+     }
+    },
+    {
+     "id": "CloseIcon",
+     "kind": "part",
+     "part": "CloseIcon",
+     "depth": 2,
+     "parent": "Close",
+     "slot": "children",
+     "of": "Icon.Small",
+     "owner": "Icon",
+     "variant": "Small",
+     "connects": {
+      "icon": "\"close\""
      }
     }
    ],
    "contract": {
     "appearance": {
      "variants": [
-      "Base"
+      "Primary"
      ]
     },
     "properties": {
-     "title": {
-      "type": "slot",
-      "note": "画面名"
+     "tone": {
+      "type": "ToastTone",
+      "default": "Accent",
+      "note": "知らせる内容の種別。待つ順とは関わらない"
      },
-     "heading": {
-      "type": "boolean",
-      "default": false,
-      "note": "画面名を、画面の見出し（h1）にするか"
-     },
-     "narrow": {
-      "type": "boolean",
-      "default": false,
-      "note": "狭い幅で見せるか。どの幅を狭いとするかは利用側が決めて渡す"
-     },
-     "views": {
-      "type": "slot?",
-      "note": "表示の切替（Tabs など）"
-     },
-     "actions": {
-      "type": "slot?",
-      "note": "画面全体への操作"
-     },
-     "filter": {
-      "type": "slot?",
-      "note": "画面全体に掛かる条件（Filter Bar など）。一つの一覧だけの条件は、その一覧に置く"
-     },
-     "panel": {
-      "type": "TabPanel.PanelLink?",
-      "note": "views の Tabs が本文全体を切り替えるときの、領域の名前と選択中の項目"
+     "icon": {
+      "type": "IconKey?",
+      "note": "種別を示す図柄。意味は本文が文字で持つ"
      },
      "children": {
-      "type": "slot",
-      "note": "本文。残りの高さを使い、標準では送らない"
+      "type": "slot"
+     },
+     "action": {
+      "type": "slot?",
+      "note": "知らせた内容について、すぐ行える操作。ここでしか行えない操作は置かない"
      }
     },
-    "events": {},
+    "events": {
+     "onClose": {
+      "type": "event",
+      "note": "閉じる要求"
+     }
+    },
     "methods": {}
    }
   },
@@ -22479,6 +22860,12 @@
    "id": "UI-000021",
    "name": "構成と利用関係",
    "path": "Screens/UI-000021/index.html"
+  },
+  {
+   "id": "UI-000021-flow",
+   "name": "画面遷移と確認・通知",
+   "listed": true,
+   "path": "Screens/UI-000021/flow.html"
   },
   {
    "id": "SCR-000021",

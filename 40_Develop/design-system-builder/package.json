@@ -9,8 +9,13 @@
     "format:check": "biome format .",
     "lint": "biome lint . --error-on-warnings",
     "build": "node ./bin/design-system-builder.ts build --root ../..",
+    "areas": "node ./scripts/areas.ts",
     "test": "npm run check && npm run test:run",
-    "test:run": "node --test \"./tests/unit/*.test.ts\" \"./tests/integration/**/*.test.ts\" \"./tests/system/**/*.test.ts\"",
+    "test:run": "node ./scripts/test.ts",
+    "test:unit": "node ./scripts/test.ts unit",
+    "test:integration": "node ./scripts/test.ts integration",
+    "test:system": "node ./scripts/test.ts system",
+    "test:sweep": "node ./scripts/test.ts sweep",
     "typecheck": "node ./scripts/typecheck.ts"
   },
   "engines": {

@@ -7,6 +7,8 @@
 /.crdd/*
 # Disposable CRDD scratch area (temporary files, test fixtures); never trust its content.
 /.crdd-tmp/
+# Previous design output kept beside the current one while the Design System Builder replaces it.
+/04_UI/Design_System.previous-*/
 /.env
 /.env-crdd
 

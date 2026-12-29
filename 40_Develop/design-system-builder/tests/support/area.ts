@@ -6,7 +6,7 @@
  * @scope 試験の準備と観測
  * @boundary 子プロセスとリポジトリ内の一時領域
  */
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   cpSync,
@@ -17,50 +17,105 @@ import {
   rmSync,
 } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import { openArea, type WorkArea } from "../../src/build/work-area.ts";
+import { inSlot } from "./slots.ts";
 export const builder = resolve(import.meta.dirname, "../.."),
   repository = resolve(builder, "../.."),
   definitions = join(repository, "04_UI/Definitions");
-const base = join(
-  repository,
-  `.crdd-tmp/tests/design-system-builder/${process.pid}-${Date.now()}`,
-);
-/** 空の作業領域。試験の終わりに clean で消す。 */
+/** 試験の作業領域を置く場所。DSB_TEST_BASE は、試験の入口そのものの試験が、外側の実行と場所を分けるために付ける。 */
+export const testBase =
+  process.env.DSB_TEST_BASE ??
+  join(repository, ".crdd-tmp/tests/design-system-builder");
+let held: WorkArea | undefined;
+/** 空の作業領域。使い終えたら release で、残りは試験の終わりに clean で消す。 */
 export function area(name: string): string {
-  const dir = join(base, name);
+  held ??= openArea(testBase, "test");
+  const dir = join(held.dir, name);
   mkdirSync(dir, { recursive: true });
   return dir;
 }
-export const clean = (): void =>
-  rmSync(base, {
+/** 使い終えた作業領域を、試験の途中で消す。 */
+export const release = (dir: string): void =>
+  rmSync(dir, {
     recursive: true,
     force: true,
     maxRetries: 10,
     retryDelay: 200,
   });
+/** 動いている（または、終わりを確かめられない）ブラウザーが使っているフォルダー。 */
+export const inUse = new Set<string>();
+/** 自分の作業領域を消す。残ったら、使ったものがまだ動いているため、試験の失敗にする。 */
+export function clean(): void {
+  if (!held) return;
+  if (inUse.size)
+    throw Error(
+      `終わりを確かめられないブラウザーがあるため、作業領域を残す ${[...inUse].join(" ")}`,
+    );
+  held.close();
+  if (existsSync(held.dir)) throw Error(`作業領域が残っている ${held.dir}`);
+  held = undefined;
+}
+/** 動いている子プロセス。 */
+const children = new Set<ChildProcess>();
+// 途中で落ちた試験も、自分の子プロセスを終わらせ、領域を消す。ブラウザーが開いたままなら、所在を示して残す。
+process.on("exit", () => {
+  for (const p of children) p.kill();
+  try {
+    clean();
+  } catch (e) {
+    process.stderr.write(`${(e as Error).message}\n`);
+  }
+});
 export type Result = { code: number; out: string; error: string };
-export function run(
+type Where = { cwd?: string; env?: Record<string, string> };
+/** 実物の定義一式からの生成か。架空の最小の定義は、数件しか持たない。 */
+function ofProduct(args: readonly string[]): boolean {
+  if (!args.includes("build")) return false;
+  const at = join(args[args.indexOf("--root") + 1] ?? "", "04_UI/Definitions");
+  return existsSync(at) && readdirSync(at).length > 30;
+}
+/** Node の子プロセスを動かす。同時に動く数は、呼ぶ側の並列度によらず、試験全体の枠で決まる。 */
+export const run = (
   args: readonly string[],
-  { cwd, env }: { cwd?: string; env?: Record<string, string> } = {},
-): Promise<Result> {
+  where: Where = {},
+): Promise<Result> => {
+  const work = () => inSlot("child", () => start(args, where));
+  // 狭い枠から先に取り、取った子プロセスの枠を待ちで塞がない。
+  return ofProduct(args) ? inSlot("product", work) : work();
+};
+/**
+ * 子プロセスの JavaScript のメモリーの上限（MiB）。
+ * 付けないと、空きの多い機器では回収が遅れ、画面の多い製品の生成が一件で数 GiB まで膨らむ。足りなければ、異常終了として試験が失敗する。
+ */
+const heap = "--max-old-space-size=1024";
+function start(args: readonly string[], { cwd, env }: Where): Promise<Result> {
   return new Promise((done, fail) => {
     const p = spawn(process.execPath, args, {
         ...(cwd ? { cwd } : {}),
-        env: { ...process.env, ...env },
+        env: {
+          ...process.env,
+          ...env,
+          NODE_OPTIONS: [env?.NODE_OPTIONS ?? process.env.NODE_OPTIONS, heap]
+            .filter(Boolean)
+            .join(" "),
+        },
         stdio: ["ignore", "pipe", "pipe"],
         windowsHide: true,
       }),
       out: Buffer[] = [],
       error: Buffer[] = [];
+    children.add(p);
     p.stdout.on("data", (x: Buffer) => out.push(x));
     p.stderr.on("data", (x: Buffer) => error.push(x));
     p.once("error", fail);
-    p.once("close", (code) =>
+    p.once("close", (code) => {
+      children.delete(p);
       done({
         code: code ?? -1,
         out: Buffer.concat(out).toString("utf8"),
         error: Buffer.concat(error).toString("utf8"),
-      }),
-    );
+      });
+    });
   });
 }
 export const cli = join(builder, "bin/design-system-builder.ts");
@@ -146,5 +201,9 @@ export async function evaluate(root: string, ui: string): Promise<Evaluated> {
       at,
     ]);
   if (r.code) throw Error(r.error);
-  return JSON.parse(readFileSync(join(at, "result.json"), "utf8")) as Evaluated;
+  const found = JSON.parse(
+    readFileSync(join(at, "result.json"), "utf8"),
+  ) as Evaluated;
+  release(at);
+  return found;
 }

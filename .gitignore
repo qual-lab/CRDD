@@ -15,6 +15,8 @@
 /.crdd/*
 # Disposable CRDD scratch area (temporary files, test fixtures); never trust its content.
 /.crdd-tmp/
+# Design System Builder が、差し替えの間だけ出力先の隣へ退避する旧版。
+/04_UI/Design_System.previous-*/
 /.env
 /.env-crdd
 

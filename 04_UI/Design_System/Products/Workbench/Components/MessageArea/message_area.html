@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MessageArea｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/MessageArea" data-version="ds.6" data-part="MessageArea"><main>
+<h1>MessageArea</h1>
+<p class="lead">画面を替えても残る共通の位置で、届いた確認と通知を一件ずつ見せます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>待つ順、割り込みと復帰、見せた時間を受け持つ。何を知らせるか、答えた後に何をするかは持たず、利用側が渡す。</p>
+<h3 id="K001">K001 見せる順</h3>
+<div class="recordTable"><table><thead><tr><th>決まり</th><th>内容</th></tr></thead><tbody><tr><td>待っている中から選ぶ順</td><td>優先順位（Critical・High・Normal・Low）、同じ優先順位の中の順（level の大きい方）、着いた順</td></tr><tr><td>見せている通知</td><td>より高い優先順位だけが割り込む。同じか低い優先順位は待つ</td></tr><tr><td>応答を待つ対話</td><td>Critical だけが割り込む。Critical を終えた後は、同じ対話へ先に戻る</td></tr><tr><td>Critical どうし</td><td>重ねずに、順に見せる</td></tr><tr><td>外の対話が開いている間</td><td>Critical だけを見せる。ほかは待つ</td></tr></tbody></table></div>
+<h3 id="K002">K002 見せる時間と終わり方</h3>
+<ul><li>時間が決まった通知は、見えていて、触れていない間だけ数える。割り込まれたときは、残りの時間から続ける。</li><li>時間が過ぎたことは onElapsed で知らせる。取消としても同意としても扱わない。</li><li>割り込まれて外れたことは、終わりではない。知らせずに待つ。</li><li>答えた要求と、有効でなくなった要求は、利用側が一覧から外す。外れた要求には戻らない。</li></ul></section>
+<section><h2>設計根拠</h2>
+<ul><li>受け取るのは要求のデータだけで、描いた中身は溜めない。見せるときに、いまの外観と言語で描く。</li><li>種類ごとの順と時間は、Message の定義から作った一覧で受ける。要求ごとには変えられない。</li><li>応答は、要求を持つ利用側が直接受ける。ここを通すと、種類ごとに決まる応答の型が失われるためである。</li><li>外の対話が開いているかは、描画の環境が実際の開閉から知らせる。画面からの開閉の連絡は受けない。</li><li>知らない種類の要求は見せない。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>一度に見せるのは一件だけである。</li><li>通知は、読み上げの領域の中に出す。対話は、開いたときに焦点を移す。</li><li>要求の id は、一覧の中で重ならないようにし、終えた id を別の要求に使い回さない。</li><li>見せるものがない間は大きさを持たず、下の操作を受け止めない。</li><li>見せている間は、通知の範囲だけ下の操作に重なる。</li></ul></section><p class="sample-caption">CMP-000099%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/MessageArea ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000099/component_definition.md</code></p>
+</main></body></html>

@@ -10,7 +10,6 @@ import {
   existsSync,
   readFileSync,
   readdirSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -19,6 +18,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseSync, transformSync } from "rolldown/utils";
 import { compose } from "../../src/build/product.ts";
+import { openArea } from "../../src/build/work-area.ts";
 import { fillString, isStr } from "../../src/contracts/strings.ts";
 import { generatedOf } from "../../src/build/prepare.ts";
 import { locateModule } from "../../src/registry/context.ts";
@@ -62,13 +62,16 @@ registerHooks({
 /** 製品の範囲ごとに中身が決まり、静的な型を持たない値。 */
 // biome-ignore lint/suspicious/noExplicitAny: 製品の範囲ごとに中身が決まるため
 export type Free = any;
-const area = join(
-  repository,
-  ".crdd-tmp/tests/design-system-builder/official",
-  String(process.pid),
+const area = openArea(
+  join(repository, ".crdd-tmp/tests/design-system-builder"),
+  "official",
 );
-process.on("exit", () => rmSync(area, { recursive: true, force: true }));
-export const { context } = await compose(definitionsRoot, "UI-000021", area);
+process.on("exit", area.close);
+export const { context } = await compose(
+  definitionsRoot,
+  "UI-000021",
+  join(area.dir, "work"),
+);
 export const product = context.product;
 export const load = (name: string): Promise<Free> => {
   const file = name.startsWith("@")

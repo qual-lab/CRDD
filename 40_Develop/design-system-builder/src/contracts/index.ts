@@ -41,6 +41,7 @@ export {
   type Test,
   type Value,
 } from "./composition.ts";
+export { messageKinds, messages } from "./messages.ts";
 export { assignSeriesColors, legendOf, syntaxColors } from "./series.ts";
 export type { InputSpec, Inputs, TypeName, Types } from "./shape.ts";
 export { solid } from "./token-types.ts";

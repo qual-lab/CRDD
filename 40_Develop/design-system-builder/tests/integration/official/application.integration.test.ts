@@ -9,8 +9,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { execFileSync } from "node:child_process";
+import { join } from "node:path";
+import { builder, run } from "../../support/area.ts";
 import { load, context, type Free, folder } from "../../support/official.ts";
 
 const { project } = await load("build/types");
@@ -41,7 +41,7 @@ test("Application は製品固有の名前・幅の閾値・行き先・画像�
   assert.equal(main[0].when, undefined);
 });
 
-test("Base と Workbench の入力は型で分かれ、矛盾する組合せを拒む", () => {
+test("Base と Workbench の入力は型で分かれ、矛盾する組合せを拒む", async () => {
   const dir = join(context.work, "application-contract");
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -78,20 +78,12 @@ export const rejected=[
     }),
   );
   try {
-    execFileSync(
-      process.execPath,
-      [
-        resolve(
-          import.meta.dirname,
-          "../../../node_modules/typescript/bin/tsc",
-        ),
-        "-p",
-        join(dir, "tsconfig.json"),
-      ],
-      { encoding: "utf8", stdio: "pipe" },
-    );
-  } catch (e) {
-    assert.fail(e.stdout + e.stderr);
+    const r = await run([
+      join(builder, "node_modules/typescript/bin/tsc"),
+      "-p",
+      join(dir, "tsconfig.json"),
+    ]);
+    assert.equal(r.code, 0, r.out + r.error);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

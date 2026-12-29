@@ -2138,25 +2138,25 @@
     {"args": [{"action": "refresh"}], "from": "loading", "returns": true, "set": "standard"},
     {"args": [{"action": "refresh"}], "from": {"model": {"status": "ready"}}, "returns": true},
     {
-     "args": [{"action": "stage", "paths": ["src/diff/render.ts"]}],
+     "args": [{"action": "stage", "paths": ["src/diff/render.ts"], "revision": 1}],
      "from": "standard",
      "returns": true,
      "set": "staged"
     },
     {
-     "args": [{"action": "unstage", "paths": ["src/diff/render.ts"]}],
+     "args": [{"action": "unstage", "paths": ["src/diff/render.ts"], "revision": 2}],
      "from": "staged",
      "returns": true,
      "set": "unstaged"
     },
     {
-     "args": [{"action": "unstage", "paths": ["src/diff/render.ts"]}],
+     "args": [{"action": "unstage", "paths": ["src/diff/render.ts"], "revision": 1}],
      "from": "standard",
      "returns": true,
      "set": "unstaged"
     },
     {
-     "args": [{"action": "discard", "paths": ["src/diff/render.ts"]}],
+     "args": [{"action": "discard", "paths": ["src/diff/render.ts"], "revision": 1}],
      "from": "standard",
      "returns": true,
      "set": "discarded"

@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { Definition } from "../contracts/attributes.ts";
 import { must } from "../contracts/must.ts";
 import { type Warning, warn, warnings } from "../contracts/notice.ts";
 import { type Stage, stageOf } from "../contracts/policy.ts";
@@ -34,9 +35,11 @@ import { variable } from "../renderers/web/bindings.ts";
 import type { Product as Listed } from "../viewer/common/index.ts";
 import { type Article, articleOf, chapterHtml, reachOf } from "./article.ts";
 import { bundle } from "./bundle.ts";
+import { flowBook } from "./flow.ts";
 import { generate, lay, show } from "./generate.ts";
 import { escapeHtml, page, source } from "./html.ts";
 import { type Materials, materialsOf } from "./icons.ts";
+import { limited } from "./limited.ts";
 import {
   type PageRecord,
   pagesOf,
@@ -45,7 +48,7 @@ import {
 } from "./pages.ts";
 import { generatedOf, prepare } from "./prepare.ts";
 import { sampleFile } from "./sample-folder.ts";
-import { writeScreens } from "./screens.ts";
+import { flowPath, writeScreens } from "./screens.ts";
 import { type Runtime, tokenFiles } from "./tokens.ts";
 import { writeTrials } from "./trials.ts";
 import { project } from "./types.ts";
@@ -53,6 +56,8 @@ import { wordsModule } from "./words.ts";
 
 const src = resolve(import.meta.dirname, ".."),
   slash = (p: string) => p.replaceAll("\\", "/");
+/** 同時に作る画面の束の数。増やすと、一つのプロセスの最大のメモリが画面の数に比例する。 */
+const screensTogether = 2;
 type Brand = {
   name: string;
   logo: string;
@@ -73,6 +78,8 @@ export async function compose(
   usage: Usage;
   index: StringIndex;
   materials: Materials;
+  definitions: readonly Definition[];
+  strings: Strings;
 }> {
   const context = prepare(root, id, area);
   register(context.modules);
@@ -142,7 +149,15 @@ export async function compose(
           `${total} 件のうち ${untranslated.length} 件は、仮文言で表示する`,
         );
     }
-  return { context, logical, usage, index, materials };
+  return {
+    context,
+    logical,
+    usage,
+    index,
+    materials,
+    definitions: structure.definitions,
+    strings,
+  };
 }
 export async function buildProduct(
   root: string,
@@ -150,12 +165,11 @@ export async function buildProduct(
   area: string,
   out: string,
 ): Promise<readonly Warning[]> {
-  const { context, logical, usage, index, materials } = await compose(
-      root,
-      id,
-      area,
-    ),
+  const { context, logical, usage, index, materials, definitions, strings } =
+      await compose(root, id, area),
     { product } = context,
+    // 画面遷移は、ページを書く生成だけが使う。
+    flow = flowBook(product, definitions, usage, strings),
     { ui, chain } = product,
     base = `Products/${ui.namespace}/`,
     dir = join(out, base);
@@ -186,20 +200,22 @@ export async function buildProduct(
   // どの部品も固有の CSS を持たないと、束は CSS を書き出さない。ページは必ず読むので、空のファイルを置く。
   if (!existsSync(join(dir, "system.css")))
     writeFileSync(join(dir, "system.css"), "");
-  await Promise.all([
-    bundle(context, runtime, join(src, "viewer/system/gallery.tsx"), {
-      dir,
-      name: "gallery",
-      global: "Gallery",
-      drawn,
-    }),
-    ...screens.map((s) =>
-      bundle(watched(context, s), runtime, launchOf(context, s), {
-        dir: join(out, dirname(s.path)),
-        name: s.id,
-        global: "Screen",
+  await limited(screensTogether, [
+    () =>
+      bundle(context, runtime, join(src, "viewer/system/gallery.tsx"), {
+        dir,
+        name: "gallery",
+        global: "Gallery",
         drawn,
       }),
+    ...screens.map(
+      (s) => () =>
+        bundle(watched(context, s), runtime, launchOf(context, s), {
+          dir: join(out, dirname(s.path)),
+          name: s.id,
+          global: "Screen",
+          drawn,
+        }),
     ),
   ]);
   const fonts = assets
@@ -307,6 +323,7 @@ export async function buildProduct(
     materials,
     out,
     noticed,
+    flow,
   );
   const trials = writeTrials(
     product,
@@ -379,6 +396,12 @@ export async function buildProduct(
             id: ui.id,
             name: "構成と利用関係",
             path: `Screens/${ui.id}/index.html`,
+          },
+          {
+            id: `${ui.id}-flow`,
+            name: "画面遷移と確認・通知",
+            listed: true,
+            path: flowPath(ui.id),
           },
           ...screens.map((s) => ({
             id: s.id,

@@ -10,6 +10,7 @@ export default {
   role:{type:'text?',of:['Group','Section','Region','Status','Alert','Paragraph','Heading1','Heading2','Heading3'],note:'枠の意味。省くと、意味を持たない領域。文字の大きさとは別に決める'},
   label:{type:'text?',note:'スクロールする枠と、意味を持つ枠の読み上げ名'},
   tabStop:{type:'boolean?',note:'スクロールする枠を Tab で入れる領域にするか。中に操作があり、そこから送れる枠だけ false にする'},
+  keepClear:{type:'boolean?',note:'上に重ねる共通の表示（通知など）に、この枠を覆わせない'},
   children:'slot?'
  },
  methods:{
@@ -90,5 +91,5 @@ export default {
    attr("Presence","ScaleY",{"Enter":"Value.1","Exit":"@Enter"})
   ]}
  },
- composition:{part:'Container',of:'@Region',props:{role:bind('role'),label:bind('label'),memory:bind('memoryId'),tabStop:bind('tabStop')},children:[{value:bind('children')}]}
+ composition:{part:'Container',of:'@Region',props:{role:bind('role'),label:bind('label'),memory:bind('memoryId'),tabStop:bind('tabStop'),keepClear:bind('keepClear')},children:[{value:bind('children')}]}
 } satisfies Definition

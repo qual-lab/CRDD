@@ -91,9 +91,33 @@
       ]
     },
     {
-      "symbolId": "design-system-builder.build.relations",
+      "symbolId": "design-system-builder.build.interrupt",
       "kind": "file",
-      "path": "src/build/relations.ts",
+      "path": "src/build/interrupt.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.limited",
+      "kind": "file",
+      "path": "src/build/limited.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.output",
+      "kind": "file",
+      "path": "src/build/output.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.work-area",
+      "kind": "file",
+      "path": "src/build/work-area.ts",
       "archIds": [
         "ARCH-000003"
       ]
@@ -996,6 +1020,21 @@
       ]
     },
     {
+      "symbolId": "design-system-builder.test.integration.official-sweep-color",
+      "kind": "test-suite",
+      "path": "tests/integration/official/sweep/color.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.color",
+        "design-system-builder.resolver.resolve"
+      ]
+    },
+    {
       "symbolId": "design-system-builder.test.integration.official-common",
       "kind": "test-suite",
       "path": "tests/integration/official/common.integration.test.ts",
@@ -1343,6 +1382,21 @@
       ]
     },
     {
+      "symbolId": "design-system-builder.test.system.official-sweep-viewing",
+      "kind": "test-suite",
+      "path": "tests/system/official/sweep/viewing.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-052"
+      ],
+      "verifies": [
+        "design-system-builder.viewer.viewer",
+        "design-system-builder.viewer.trials.compare"
+      ]
+    },
+    {
       "symbolId": "design-system-builder.test.unit.composition",
       "kind": "test-suite",
       "path": "tests/unit/composition.contract.test.ts",
@@ -1581,6 +1635,71 @@
       ]
     },
     {
+      "symbolId": "design-system-builder.test.system.replacement",
+      "kind": "test-suite",
+      "path": "tests/system/replacement.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-049"
+      ],
+      "verifies": [
+        "design-system-builder.build.output",
+        "design-system-builder.build.run",
+        "design-system-builder.command"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.work-area",
+      "kind": "test-suite",
+      "path": "tests/system/work-area.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-049"
+      ],
+      "verifies": [
+        "design-system-builder.build.interrupt",
+        "design-system-builder.build.work-area",
+        "design-system-builder.build.limited",
+        "design-system-builder.build.describe",
+        "design-system-builder.scripts.areas"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.run-control",
+      "kind": "test-suite",
+      "path": "tests/system/run-control.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-049"
+      ],
+      "verifies": [
+        "design-system-builder.scripts.test",
+        "design-system-builder.scripts.leftovers"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.agreement",
+      "kind": "test-suite",
+      "path": "tests/system/agreement.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-049"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.placement",
+        "design-system-builder.renderers.web.compose",
+        "design-system-builder.flow.tree"
+      ]
+    },
+    {
       "symbolId": "design-system-builder.test.system.fill",
       "kind": "test-suite",
       "path": "tests/system/fill.system.test.ts",
@@ -1653,6 +1772,70 @@
       "verifies": [
         "design-system-builder.build.product",
         "design-system-builder.renderers.web.connect"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.clear",
+      "kind": "test-suite",
+      "path": "tests/unit/clear.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-054"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.built-in.clear"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.verification.summary",
+      "kind": "verification-tool",
+      "path": "tests/support/summary.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-049"
+      ],
+      "verifies": []
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.summary",
+      "kind": "test-suite",
+      "path": "tests/unit/summary.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-054"
+      ],
+      "verifies": [
+        "design-system-builder.verification.summary"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.scripts.areas",
+      "kind": "file",
+      "path": "scripts/areas.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.scripts.leftovers",
+      "kind": "file",
+      "path": "scripts/leftovers.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.scripts.test",
+      "kind": "file",
+      "path": "scripts/test.ts",
+      "archIds": [
+        "ARCH-000003"
       ]
     },
     {
@@ -1795,6 +1978,14 @@
       "symbolId": "design-system-builder.renderers.web.built-in.canvas",
       "kind": "file",
       "path": "src/renderers/web/built-in/canvas.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.built-in.clear",
+      "kind": "file",
+      "path": "src/renderers/web/built-in/clear.ts",
       "archIds": [
         "ARCH-000003"
       ]
@@ -1987,6 +2178,102 @@
       "symbolId": "design-system-builder.viewer.system.traces",
       "kind": "file",
       "path": "src/viewer/system/traces.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.flow",
+      "kind": "file",
+      "path": "src/build/flow.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.messages",
+      "kind": "file",
+      "path": "src/contracts/messages.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.flow.explore",
+      "kind": "file",
+      "path": "src/flow/explore.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.flow.scenes",
+      "kind": "file",
+      "path": "src/flow/scenes.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.flow.script",
+      "kind": "file",
+      "path": "src/flow/script.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.flow.tree",
+      "kind": "file",
+      "path": "src/flow/tree.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.flow.units",
+      "kind": "file",
+      "path": "src/flow/units.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.flow.value",
+      "kind": "file",
+      "path": "src/flow/value.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.registry.messages",
+      "kind": "file",
+      "path": "src/registry/messages.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.modal",
+      "kind": "file",
+      "path": "src/renderers/web/modal.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.built-in.timed",
+      "kind": "file",
+      "path": "src/renderers/web/built-in/timed.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.screens.flow",
+      "kind": "file",
+      "path": "src/viewer/screens/flow.ts",
       "archIds": [
         "ARCH-000003"
       ]
@@ -2185,6 +2472,86 @@
       "verifies": [
         "design-system-builder.registry.collect",
         "design-system-builder.build.product"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-flow",
+      "kind": "test-suite",
+      "path": "tests/integration/official/flow.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.flow.scenes",
+        "design-system-builder.flow.explore",
+        "design-system-builder.build.flow"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-message",
+      "kind": "test-suite",
+      "path": "tests/integration/official/message.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.messages"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.flow",
+      "kind": "test-suite",
+      "path": "tests/system/flow.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-049"
+      ],
+      "verifies": [
+        "design-system-builder.flow.scenes",
+        "design-system-builder.flow.explore",
+        "design-system-builder.build.flow",
+        "design-system-builder.contracts.messages",
+        "design-system-builder.registry.messages"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.official-message",
+      "kind": "test-suite",
+      "path": "tests/system/official/message.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-052"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.messages",
+        "design-system-builder.renderers.web.modal",
+        "design-system-builder.renderers.web.built-in.timed",
+        "design-system-builder.renderers.web.built-in.clear"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.message",
+      "kind": "test-suite",
+      "path": "tests/unit/message.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-054"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.messages",
+        "design-system-builder.contracts.placement"
       ]
     }
   ]

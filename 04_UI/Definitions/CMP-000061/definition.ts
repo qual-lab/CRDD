@@ -116,7 +116,7 @@ export default {
      {part:'HorizontalBar',of:'ScrollBar.Horizontal'}
     ]},
     {part:'FooterDivider',of:'Divider.Horizontal',when:present('footer')},
-    {part:'Footer',of:'Frame.Primary',when:present('footer'),props:{tabStop:false},children:[{value:bind('footer')}]}
+    {part:'Footer',of:'Frame.Primary',when:present('footer'),props:{tabStop:false,keepClear:true},children:[{value:bind('footer')}]}
    ]}
  ]}
 } satisfies Definition

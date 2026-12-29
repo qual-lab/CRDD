@@ -30,6 +30,8 @@
 - 横の帯は左端の全高、上の帯は残りの幅の上端、主領域は残りの全体に広げる。
 - 画面全体は送らず、領域ごとに送る。
 - 狭い幅（narrow）では横の帯を外し、上の帯を全幅にする。
+- 画面を替えても残す表示は、共通の差し込み先（common）へ渡せる。渡さなければ領域を作らない。何を出すかは利用側が決める。
+- 共通の差し込み先は下端に重ねる。画面の下に固定した操作の行（[Container](../CMP-000061/component_definition.md) の下部と、keepClear を渡した [Frame](../CMP-000091/component_definition.md)）があれば、そのすぐ上に置き、行の高さや有無が変わると追従する。
 
 <a id="workbench"></a>
 ### Application / Workbench
@@ -62,7 +64,9 @@
 
 ## 履歴
 
-第4版（候補）　Workbench が利用側の中身（titleBarContent・functionBarContent）から Title Bar・Function Bar・ロゴ・狭い幅の機能メニューを組み立てる形にし、Base と Workbench の入力を型で分けた（[経緯](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#workbench-frame)）。
+第4版（候補）　画面を替えても残る表示の差し込み先（common）を加えた（[経緯](../../../99_Roadmap/Changes/CHG-000083/ui-review/messages-and-transitions.md)）。
+共通の差し込み先が、下に固定した操作の行を覆わないようにした（[経緯](../../../99_Roadmap/Changes/CHG-000083/ui-review/messages-and-transitions.md#notice-place)）。
+Workbench が利用側の中身（titleBarContent・functionBarContent）から Title Bar・Function Bar・ロゴ・狭い幅の機能メニューを組み立てる形にし、Base と Workbench の入力を型で分けた（[経緯](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#workbench-frame)）。
 PAT-000006 から移し、技術キーを `Patterns/Application` から `Components/Application` に変えた。設計の内容は変えていない。
 意匠と配置の差は、定義から生成する公開入力 appearance（部位 → 属性 → 状態）で受ける。
 Workbench の機能の選択の処理を functionBarContent の onSelect にした（旧 select）。

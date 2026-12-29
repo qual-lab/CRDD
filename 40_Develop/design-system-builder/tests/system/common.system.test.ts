@@ -18,6 +18,7 @@ import {
 import { basename, join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { pathToFileURL } from "node:url";
+import { ownerFile } from "../../src/build/work-area.ts";
 import { must } from "../../src/contracts/must.ts";
 import {
   area,
@@ -26,10 +27,17 @@ import {
   cli,
   definitions,
   generate,
+  release,
   repository,
   run,
 } from "../support/area.ts";
 import { minimal, writeDefinitions } from "../support/minimal.ts";
+import {
+  compare,
+  type Described,
+  explain,
+  type Summary,
+} from "../support/summary.ts";
 const workbench = "UI-000021",
   standard = "UI-000024",
   watch = pathToFileURL(join(builder, "tests/support/watch.ts")).href,
@@ -44,14 +52,6 @@ const workbench = "UI-000021",
     "sources.ts",
     "strings.ts",
   ];
-type Attribute = {
-  id: string;
-  path: string;
-  state: string;
-  type: string;
-  route: string[];
-  value: unknown;
-};
 type Relation = { id: string; kind: string; places: { part?: string }[] };
 type Subject = {
   id: string;
@@ -76,14 +76,12 @@ type Subject = {
 type Made = {
   list: { parts: string[]; environments: string[]; meanings: object };
   subjects: Record<string, Subject>;
-  values: Record<
-    string,
-    {
-      inherits: { of: string }[];
-      uses: Record<string, { of: string }>;
-      attributes: Attribute[];
-    }
-  >;
+  /** 全部の組の要約。実値は、検査を済ませて持ち帰らない。 */
+  summaries: Record<string, Summary>;
+  /** 欠けた値・経路の誤り・重複。 */
+  flaws: string[];
+  /** 選んだ組だけの実値。 */
+  values: Record<string, Described & { inherits: { of: string }[] }>;
   tokens: Record<string, Record<string, { $type: string; $value: unknown }>>;
 };
 type Seen = { touched: string[]; written: string[] };
@@ -96,11 +94,23 @@ async function watched(args: readonly string[], at = area("watched")) {
     r = await run(["--import", watch, ...args], { env: { DSB_WATCH: file } });
   return { ...r, ...data<Seen>(file) };
 }
-/** 共通の関数だけで、すべての情報を読む。 */
-async function ask(from: string, ui: string): Promise<Made> {
+/** 実値を確かめる組。 */
+const picked = [
+  "Button.Primary crdd/default",
+  "Button.Primary crdd/default narrow coarse",
+  "Button.Danger crdd/default",
+  "Frame.Base crdd/default",
+  "Frame.Primary crdd/default",
+];
+/** 共通の関数だけで、すべての情報を読む。keys は、実値で受け取る組。 */
+async function ask(
+  from: string,
+  ui: string,
+  keys: readonly string[] = picked,
+): Promise<Made> {
   const at = area(`ask-${++turn}`),
     out = join(at, "made.json"),
-    r = await watched([query, from, ui, join(at, "work"), out], at);
+    r = await watched([query, from, ui, join(at, "work"), out, ...keys], at);
   assert.equal(r.code, 0, r.error);
   assert.deepEqual(r.touched, []);
   assert.deepEqual(
@@ -109,7 +119,31 @@ async function ask(from: string, ui: string): Promise<Made> {
       .sort(),
     modules,
   );
-  return data<Made>(out);
+  const made = data<Made>(out);
+  release(at);
+  assert.deepEqual(made.flaws.slice(0, 20), []);
+  return made;
+}
+/** 二つの問い合わせの値がすべて同じこと。違えば、違う組だけを実値で読み直し、属性ごとの期待値と実値を示す。 */
+async function sameValues(
+  [expected, a]: readonly [Made, string],
+  [actual, b]: readonly [Made, string],
+  ui: string,
+): Promise<void> {
+  const found = compare(expected.summaries, actual.summaries);
+  if (!found.length) return;
+  const keys = found.slice(0, 3).map((d) => d.key),
+    [x, y] = await Promise.all([ask(a, ui, keys), ask(b, ui, keys)]);
+  assert.fail(
+    [
+      `値の違う組 ${found.length} 件`,
+      ...found.slice(0, 20).map((d) => `${d.key}：${d.kinds.join("・")}`),
+      ...keys.flatMap((k) => {
+        const [p, q] = [x.values[k], y.values[k]];
+        return p && q ? explain(k, p, q).slice(0, 20) : [];
+      }),
+    ].join("\n"),
+  );
 }
 /** 実物の定義の写し。見本・試作を入れないこともできる。 */
 function copied(name: string, samples: boolean): string {
@@ -197,7 +231,10 @@ describe("共通の処理は Web に依存しない", { concurrency: false }, ()
         assert.equal(r.code, 0, r.error);
         assert.deepEqual(r.touched, [], rest.join(" "));
         assert.deepEqual(
-          [...new Set(r.written.map((f) => basename(f)))].sort(),
+          [...new Set(r.written.map((f) => basename(f)))]
+            // 作業領域の持ち主の記録。
+            .filter((f) => f !== ownerFile)
+            .sort(),
           modules,
         );
         return JSON.parse(r.out) as unknown;
@@ -227,17 +264,20 @@ describe("共通の処理は Web に依存しない", { concurrency: false }, ()
   });
   test("全テーマ・4つの条件・全 Variant で値が欠けず、参照の経路と継承・構成・利用関係を読める", () => {
     for (const ui of [workbench, standard]) {
-      const { list, values, subjects } = made(ui);
-      assert.equal(
-        Object.keys(values).length,
-        list.parts.length * list.environments.length * 4,
+      // 値の欠け・経路の誤り・重複は、すべての組の実値を ask が確かめている。
+      const { list, summaries, subjects } = made(ui);
+      assert.deepEqual(
+        Object.keys(summaries).sort(),
+        list.parts
+          .flatMap((p) =>
+            list.environments.flatMap((e) =>
+              ["", " narrow", " coarse", " narrow coarse"].map(
+                (c) => `${p} ${e}${c}`,
+              ),
+            ),
+          )
+          .sort(),
       );
-      for (const [key, v] of Object.entries(values))
-        for (const a of v.attributes)
-          assert.ok(
-            a.value !== undefined && a.value !== null && a.route[0] === a.id,
-            `${key} ${a.path}`,
-          );
       for (const s of Object.values(subjects)) {
         assert.ok(Object.keys(s.interface).length, s.id);
         assert.ok(s.structure, s.id);
@@ -333,9 +373,14 @@ describe("共通の処理は Web に依存しない", { concurrency: false }, ()
       ask(from(whole), workbench),
       ask(from(bare), standard),
     ]);
-    assert.deepEqual(changed(a, made(workbench)), []);
-    assert.deepEqual(changed(b, made(workbench)), []);
-    assert.deepEqual(changed(c, made(standard)), []);
+    for (const [got, root, ui] of [
+      [a, bare, workbench],
+      [b, whole, workbench],
+      [c, bare, standard],
+    ] as const) {
+      await sameValues([made(ui), definitions], [got, from(root)], ui);
+      assert.deepEqual(changed(got, made(ui)), []);
+    }
     // 見本の欠落は、それを使う生成だけが見つける。
     const absent = await generate(bare, ["--ui", workbench]);
     assert.notEqual(absent.code, 0);
@@ -361,7 +406,9 @@ describe("共通の処理は Web に依存しない", { concurrency: false }, ()
       unit: "px",
     });
     assert.deepEqual(changed(token.subjects, made(workbench).subjects), []);
-    const moved = changed(token.values, made(workbench).values);
+    const moved = compare(made(workbench).summaries, token.summaries).map(
+      (d) => d.key,
+    );
     assert.ok(moved.some((k) => k.startsWith("Button.Toggle ")));
     assert.ok(!moved.some((k) => /^(?:IconButton|Text|Frame)\./.test(k)));
     edit(

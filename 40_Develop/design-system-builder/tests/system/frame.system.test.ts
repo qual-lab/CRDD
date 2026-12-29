@@ -12,12 +12,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { must } from "../../src/contracts/must.ts";
 import { area, builder, clean, run as runNode, walk } from "../support/area.ts";
-import {
-  browserPath,
-  launch,
-  type Browser,
-  type Tab,
-} from "../support/browser.ts";
+import { browserPath, shareBrowser, type Tab } from "../support/browser.ts";
 import {
   minimal,
   names,
@@ -230,14 +225,12 @@ function files(): Record<string, string> {
 }
 type Box = [x: number, y: number, w: number, h: number];
 describe("架空の部品の枠", { skip }, () => {
-  let browser: Browser, root: string, t: Tab, placed: string;
+  const browser = shareBrowser("frame-profile");
+  let root: string, t: Tab, placed: string;
   before(async () => {
     root = area("frame-view");
     writeDefinitions(root, files());
     const done = await Promise.allSettled([
-      launch(join(area("frame-profile"), "p")).then((b) => {
-        browser = b;
-      }),
       placedPage(root, "UI-000901", scenes, "frame-page").then((x) => {
         placed = x;
       }),
@@ -248,7 +241,7 @@ describe("架空の部品の枠", { skip }, () => {
     await t.until("document.querySelector('#gallery #made')");
   });
   after(async () => {
-    await browser?.close();
+    await browser.close();
     clean();
   });
   const run = <T>(code: string) =>

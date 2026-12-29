@@ -1,0 +1,793 @@
+{
+ "page": {
+  "category": "App Structure",
+  "path": "Components/MessageArea/message_area.html",
+  "viewpoint": "同時に届いた知らせが一件ずつ現れ、対話が開いている間は軽い知らせが待ち、閉じた後に続きから現れるか確認します。",
+  "format": "interaction"
+ },
+ "properties": {
+  "requests": [],
+  "open": false
+ },
+ "composition": {
+  "part": "Stage",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "Direction": "Vertical",
+    "Gap": "L3",
+    "WidthMode": "Fill",
+    "HeightMode": "Fill"
+   }
+  },
+  "children": [
+   {
+    "part": "Row",
+    "of": "Frame.Primary",
+    "appearance": {
+     "Container": {
+      "Direction": "Horizontal",
+      "Gap": "L2",
+      "Wrap": true
+     }
+    },
+    "children": [
+     {
+      "part": "Done",
+      "of": "Button.Secondary",
+      "props": {
+       "onClick": {
+        "$": "event",
+        "path": "send",
+        "args": [
+         [
+          {
+           "id": "done-1",
+           "kind": "done"
+          }
+         ]
+        ]
+       }
+      },
+      "children": [
+       {
+        "value": "完了を知らせる"
+       }
+      ]
+     },
+     {
+      "part": "Failed",
+      "of": "Button.Secondary",
+      "props": {
+       "onClick": {
+        "$": "event",
+        "path": "send",
+        "args": [
+         [
+          {
+           "id": "done-1",
+           "kind": "done"
+          },
+          {
+           "id": "failed-1",
+           "kind": "failed"
+          }
+         ]
+        ]
+       }
+      },
+      "children": [
+       {
+        "value": "完了と失敗を続けて知らせる"
+       }
+      ]
+     },
+     {
+      "part": "Asked",
+      "of": "Button.Secondary",
+      "props": {
+       "onClick": {
+        "$": "event",
+        "path": "send",
+        "args": [
+         [
+          {
+           "id": "ask-1",
+           "kind": "ask"
+          },
+          {
+           "id": "failed-1",
+           "kind": "failed"
+          }
+         ]
+        ]
+       }
+      },
+      "children": [
+       {
+        "value": "確認と失敗を知らせる"
+       }
+      ]
+     },
+     {
+      "part": "Ended",
+      "of": "Button.Secondary",
+      "props": {
+       "onClick": {
+        "$": "event",
+        "path": "send",
+        "args": [
+         [
+          {
+           "id": "ask-1",
+           "kind": "ask"
+          },
+          {
+           "id": "ended-1",
+           "kind": "ended"
+          }
+         ]
+        ]
+       }
+      },
+      "children": [
+       {
+        "value": "確認中に期限が切れる"
+       }
+      ]
+     },
+     {
+      "part": "Show",
+      "of": "Button.Secondary",
+      "props": {
+       "onClick": {
+        "$": "event",
+        "path": "begin"
+       }
+      },
+      "children": [
+       {
+        "value": "対話を開いて完了を知らせる"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "part": "Other",
+    "of": "Dialog.Primary",
+    "props": {
+     "title": "ほかの対話",
+     "open": {
+      "$": "bind",
+      "path": "open"
+     },
+     "cancel": {
+      "$": "event",
+      "path": "finish"
+     }
+    },
+    "children": [
+     {
+      "part": "OtherBody",
+      "of": "Frame.Primary",
+      "appearance": {
+       "Container": {
+        "Gap": "L4",
+        "WidthMode": "Fill"
+       }
+      },
+      "children": [
+       {
+        "part": "OtherText",
+        "of": "Text.BodyMedium",
+        "children": [
+         {
+          "value": "この対話を閉じるまで、完了の知らせは待ちます。"
+         }
+        ]
+       },
+       {
+        "part": "OtherClose",
+        "of": "Button.Secondary",
+        "props": {
+         "onClick": {
+          "$": "event",
+          "path": "finish"
+         }
+        },
+        "children": [
+         {
+          "value": "閉じる"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "part": "Area",
+    "of": "MessageArea.Primary",
+    "props": {
+     "requests": {
+      "$": "bind",
+      "path": "requests"
+     },
+     "onElapsed": {
+      "$": "event",
+      "path": "end",
+      "args": [
+       {
+        "$": "raised",
+        "at": 0
+       }
+      ]
+     },
+     "kinds": [
+      {
+       "kind": "done",
+       "priority": "Low",
+       "level": 0,
+       "modal": false,
+       "duration": 6000
+      },
+      {
+       "kind": "failed",
+       "priority": "High",
+       "level": 0,
+       "modal": false,
+       "duration": 12000
+      },
+      {
+       "kind": "ask",
+       "priority": "Normal",
+       "level": 0,
+       "modal": true
+      },
+      {
+       "kind": "ended",
+       "priority": "Critical",
+       "level": 0,
+       "modal": true
+      }
+     ]
+    },
+    "slots": {
+     "children": [
+      {
+       "group": [
+        {
+         "group": [
+          {
+           "part": "DoneToast",
+           "of": "Toast.Primary",
+           "when": {
+            "$": "equals",
+            "of": {
+             "$": "bind",
+             "path": "request.kind"
+            },
+            "to": "done"
+           },
+           "props": {
+            "tone": "Success",
+            "icon": "check",
+            "onClose": {
+             "$": "event",
+             "path": "end",
+             "args": [
+              {
+               "$": "bind",
+               "path": "request.id"
+              }
+             ]
+            }
+           },
+           "children": [
+            {
+             "value": "送信しました"
+            }
+           ]
+          },
+          {
+           "part": "FailedToast",
+           "of": "Toast.Primary",
+           "when": {
+            "$": "equals",
+            "of": {
+             "$": "bind",
+             "path": "request.kind"
+            },
+            "to": "failed"
+           },
+           "props": {
+            "tone": "Error",
+            "icon": "warning",
+            "onClose": {
+             "$": "event",
+             "path": "end",
+             "args": [
+              {
+               "$": "bind",
+               "path": "request.id"
+              }
+             ]
+            }
+           },
+           "children": [
+            {
+             "value": "保存できませんでした"
+            }
+           ]
+          },
+          {
+           "part": "AskDialog",
+           "of": "Dialog.Primary",
+           "when": {
+            "$": "equals",
+            "of": {
+             "$": "bind",
+             "path": "request.kind"
+            },
+            "to": "ask"
+           },
+           "props": {
+            "title": "続けますか",
+            "cancel": {
+             "$": "event",
+             "path": "end",
+             "args": [
+              {
+               "$": "bind",
+               "path": "request.id"
+              }
+             ]
+            }
+           },
+           "children": [
+            {
+             "part": "AskDialogBody",
+             "of": "Frame.Primary",
+             "appearance": {
+              "Container": {
+               "Gap": "L4",
+               "WidthMode": "Fill"
+              }
+             },
+             "children": [
+              {
+               "part": "AskDialogText",
+               "of": "Text.BodyMedium",
+               "children": [
+                {
+                 "value": "入力した内容は残ります。"
+                }
+               ]
+              },
+              {
+               "part": "AskDialogClose",
+               "of": "Button.Primary",
+               "props": {
+                "onClick": {
+                 "$": "event",
+                 "path": "end",
+                 "args": [
+                  {
+                   "$": "bind",
+                   "path": "request.id"
+                  }
+                 ]
+                }
+               },
+               "children": [
+                {
+                 "value": "確かめた"
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "part": "EndedDialog",
+           "of": "Dialog.Primary",
+           "when": {
+            "$": "equals",
+            "of": {
+             "$": "bind",
+             "path": "request.kind"
+            },
+            "to": "ended"
+           },
+           "props": {
+            "title": "作業を続けられません",
+            "cancel": {
+             "$": "event",
+             "path": "end",
+             "args": [
+              {
+               "$": "bind",
+               "path": "request.id"
+              }
+             ]
+            }
+           },
+           "children": [
+            {
+             "part": "EndedDialogBody",
+             "of": "Frame.Primary",
+             "appearance": {
+              "Container": {
+               "Gap": "L4",
+               "WidthMode": "Fill"
+              }
+             },
+             "children": [
+              {
+               "part": "EndedDialogText",
+               "of": "Text.BodyMedium",
+               "children": [
+                {
+                 "value": "もう一度始めてください。"
+                }
+               ]
+              },
+              {
+               "part": "EndedDialogClose",
+               "of": "Button.Primary",
+               "props": {
+                "onClick": {
+                 "$": "event",
+                 "path": "end",
+                 "args": [
+                  {
+                   "$": "bind",
+                   "path": "request.id"
+                  }
+                 ]
+                }
+               },
+               "children": [
+                {
+                 "value": "確かめた"
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ],
+         "each": {
+          "of": {
+           "$": "bind",
+           "path": "requests"
+          },
+          "as": "request",
+          "key": {
+           "$": "bind",
+           "path": "request.id"
+          },
+          "only": {
+           "$": "bind",
+           "path": "shown"
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "events": {
+  "send": [
+   {
+    "set": {
+     "requests": {
+      "$": "raised",
+      "at": 0
+     }
+    }
+   }
+  ],
+  "begin": [
+   {
+    "set": {
+     "open": true,
+     "requests": [
+      {
+       "id": "done-1",
+       "kind": "done"
+      }
+     ]
+    }
+   }
+  ],
+  "finish": [
+   {
+    "set": {
+     "open": false
+    }
+   }
+  ],
+  "end": [
+   {
+    "args": [
+     "done-1"
+    ],
+    "from": {
+     "requests": [
+      {
+       "id": "done-1",
+       "kind": "done"
+      }
+     ]
+    },
+    "set": {
+     "requests": []
+    }
+   },
+   {
+    "args": [
+     "done-1"
+    ],
+    "from": {
+     "requests": [
+      {
+       "id": "done-1",
+       "kind": "done"
+      },
+      {
+       "id": "failed-1",
+       "kind": "failed"
+      }
+     ]
+    },
+    "set": {
+     "requests": [
+      {
+       "id": "failed-1",
+       "kind": "failed"
+      }
+     ]
+    }
+   },
+   {
+    "args": [
+     "failed-1"
+    ],
+    "from": {
+     "requests": [
+      {
+       "id": "done-1",
+       "kind": "done"
+      },
+      {
+       "id": "failed-1",
+       "kind": "failed"
+      }
+     ]
+    },
+    "set": {
+     "requests": [
+      {
+       "id": "done-1",
+       "kind": "done"
+      }
+     ]
+    }
+   },
+   {
+    "args": [
+     "failed-1"
+    ],
+    "from": {
+     "requests": [
+      {
+       "id": "failed-1",
+       "kind": "failed"
+      }
+     ]
+    },
+    "set": {
+     "requests": []
+    }
+   },
+   {
+    "args": [
+     "ask-1"
+    ],
+    "from": {
+     "requests": [
+      {
+       "id": "ask-1",
+       "kind": "ask"
+      },
+      {
+       "id": "failed-1",
+       "kind": "failed"
+      }
+     ]
+    },
+    "set": {
+     "requests": [
+      {
+       "id": "failed-1",
+       "kind": "failed"
+      }
+     ]
+    }
+   },
+   {
+    "args": [
+     "failed-1"
+    ],
+    "from": {
+     "requests": [
+      {
+       "id": "ask-1",
+       "kind": "ask"
+      },
+      {
+       "id": "failed-1",
+       "kind": "failed"
+      }
+     ]
+    },
+    "set": {
+     "requests": [
+      {
+       "id": "ask-1",
+       "kind": "ask"
+      }
+     ]
+    }
+   },
+   {
+    "args": [
+     "ask-1"
+    ],
+    "from": {
+     "requests": [
+      {
+       "id": "ask-1",
+       "kind": "ask"
+      }
+     ]
+    },
+    "set": {
+     "requests": []
+    }
+   },
+   {
+    "args": [
+     "ask-1"
+    ],
+    "from": {
+     "requests": [
+      {
+       "id": "ask-1",
+       "kind": "ask"
+      },
+      {
+       "id": "ended-1",
+       "kind": "ended"
+      }
+     ]
+    },
+    "set": {
+     "requests": [
+      {
+       "id": "ended-1",
+       "kind": "ended"
+      }
+     ]
+    }
+   },
+   {
+    "args": [
+     "ended-1"
+    ],
+    "from": {
+     "requests": [
+      {
+       "id": "ask-1",
+       "kind": "ask"
+      },
+      {
+       "id": "ended-1",
+       "kind": "ended"
+      }
+     ]
+    },
+    "set": {
+     "requests": [
+      {
+       "id": "ask-1",
+       "kind": "ask"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "options": {
+  "待っている知らせ": {
+   "なし": {
+    "requests": []
+   },
+   "完了": {
+    "requests": [
+     {
+      "id": "done-1",
+      "kind": "done"
+     }
+    ]
+   },
+   "失敗": {
+    "requests": [
+     {
+      "id": "failed-1",
+      "kind": "failed"
+     }
+    ]
+   },
+   "完了と失敗": {
+    "requests": [
+     {
+      "id": "done-1",
+      "kind": "done"
+     },
+     {
+      "id": "failed-1",
+      "kind": "failed"
+     }
+    ]
+   },
+   "確認": {
+    "requests": [
+     {
+      "id": "ask-1",
+      "kind": "ask"
+     }
+    ]
+   },
+   "確認と失敗": {
+    "requests": [
+     {
+      "id": "ask-1",
+      "kind": "ask"
+     },
+     {
+      "id": "failed-1",
+      "kind": "failed"
+     }
+    ]
+   },
+   "確認中の期限切れ": {
+    "requests": [
+     {
+      "id": "ask-1",
+      "kind": "ask"
+     },
+     {
+      "id": "ended-1",
+      "kind": "ended"
+     }
+    ]
+   }
+  }
+ },
+ "view": {
+  "stacked": true,
+  "interactive": true,
+  "inline": [
+   "preview",
+   "card"
+  ]
+ }
+}

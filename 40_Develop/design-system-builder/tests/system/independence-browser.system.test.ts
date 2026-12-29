@@ -11,7 +11,7 @@ import { after, before, describe, test } from "node:test";
 import { cpSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { area, built, clean, repository } from "../support/area.ts";
-import { browserPath, launch, type Browser } from "../support/browser.ts";
+import { browserPath, shareBrowser } from "../support/browser.ts";
 import { child, minimal, writeDefinitions } from "../support/minimal.ts";
 const skip = browserPath()
   ? false
@@ -19,7 +19,7 @@ const skip = browserPath()
 type Page = { path: string; name: string; owner: string };
 describe("架空の定義の閲覧", { skip, concurrency: 3 }, () => {
   const roots = {} as { one: string; pair: string };
-  let browser: Browser;
+  const browser = shareBrowser("profile");
   before(async () => {
     roots.one = area("view-minimal");
     writeDefinitions(roots.one, minimal());
@@ -40,15 +40,12 @@ describe("架空の定義の閲覧", { skip, concurrency: 3 }, () => {
         join(r, "04_UI/02_Visual_Design.html"),
       );
     const done = await Promise.allSettled([
-      launch(join(area("profile"), "p")).then((b) => {
-        browser = b;
-      }),
       ...Object.values(roots).map((r) => built(r)),
     ]);
     for (const d of done) if (d.status === "rejected") throw d.reason;
   });
   after(async () => {
-    await browser?.close();
+    await browser.close();
     clean();
   });
   const entry = (r: string) => join(r, "04_UI/02_Visual_Design.html"),

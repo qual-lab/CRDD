@@ -237,15 +237,23 @@
  },
  "SourceControl.View.List": {
   "draft": "一覧",
-  "description": "狭い幅で、一覧を見せる切替"
+  "description": "一覧の領域の名前。狭い幅で戻る操作の名前にも使う"
  },
- "SourceControl.View.ToList": {
-  "draft": "一覧へ",
-  "description": "狭い幅で、詳細から一覧へ戻る操作"
+ "SourceControl.View.ShowSelected": {
+  "draft": "選択した差分を見る",
+  "description": "狭い幅で、選択を変えずに差分へ進む操作"
+ },
+ "SourceControl.View.ToCommit": {
+  "draft": "差分・コミットへ",
+  "description": "狭い幅の作業ツリーで、選んだ差分とコミットの入力へ進む操作"
+ },
+ "SourceControl.View.ToCommitDetail": {
+  "draft": "コミットの説明・差分へ",
+  "description": "狭い幅のコミット履歴で、選択を変えずに、コミットの説明と差分へ進む操作"
  },
  "SourceControl.View.Detail": {
   "draft": "詳細",
-  "description": "狭い幅で、詳細を見せる操作"
+  "description": "詳細の領域の名前。狭い幅の移動の読み上げにも使う"
  },
  "SourceControl.Change.Added": {
   "draft": "追加",
@@ -501,21 +509,13 @@
   "draft": "履歴を閉じる",
   "description": "コミットの一覧を隠す操作"
  },
- "SourceControl.History.Steps": {
-  "draft": "履歴の表示",
-  "description": "狭い幅で、履歴・変更・差分を選ぶ切替の名前"
- },
  "SourceControl.History.StepCommits": {
   "draft": "履歴",
-  "description": "狭い幅の切替と領域の名前。コミットの一覧"
- },
- "SourceControl.History.StepFiles": {
-  "draft": "変更",
-  "description": "狭い幅の切替。選んだコミットの変更ファイル"
+  "description": "コミットの一覧の領域の名前。狭い幅で戻る操作の名前にも使う"
  },
  "SourceControl.History.StepDiff": {
   "draft": "差分",
-  "description": "狭い幅の切替。選んだファイルの差分"
+  "description": "差分の領域の名前"
  },
  "SourceControl.Submodule.State": {
   "draft": "状態",
@@ -796,8 +796,8 @@
   "description": "Direct の作業領域で、変更レビュー以外を開いたとき。理由が分かる場合は、置いた側が渡した理由を示す"
  },
  "SourceControl.Result.Failed": {
-  "draft": "反映できませんでした。入力を保持しています。",
-  "description": "操作が受け入れられず、入力と選択を残したとき"
+  "draft": "反映を確認できませんでした。入力は残しています。更新して確かめてください。",
+  "description": "操作が断られた、受け付けただけ、または結果が分からず、入力と選択を残したとき"
  },
  "SourceControl.Result.Refreshed": {
   "draft": "表示を更新しました",
@@ -897,15 +897,15 @@
   "description": "書きかけの入力を残して、別の画面や作業領域へ移る前の確認"
  },
  "SourceControl.Message.LeaveDraft": {
-  "draft": "コミットメッセージの下書きを消して移ります。",
+  "draft": "移ると、コミットメッセージの下書きは失われます。",
   "description": "移ると失う入力。コミットメッセージだけがあるとき"
  },
  "SourceControl.Message.LeavePattern": {
-  "draft": "追加中の除外パターンを消して移ります。",
+  "draft": "移ると、追加中の除外パターンは失われます。",
   "description": "移ると失う入力。除外パターンだけがあるとき"
  },
  "SourceControl.Message.LeaveBoth": {
-  "draft": "コミットメッセージの下書きと追加中の除外パターンを消して移ります。",
+  "draft": "移ると、コミットメッセージの下書きと追加中の除外パターンは失われます。",
   "description": "移ると失う入力。両方があるとき"
  },
  "SourceControl.Message.DiscardAndLeave": {
@@ -927,6 +927,20 @@
    "paths": {
     "type": "list",
     "example": "src/a.ts、src/b.ts"
+   }
+  }
+ },
+ "SourceControl.Message.TargetChanged": {
+  "draft": "確認している間に対象が変わりました。キャンセルして、もう一度操作してください。",
+  "description": "元に戻せない操作の確認中に、対象が変わったとき"
+ },
+ "SourceControl.Message.Pushed": {
+  "draft": "{branch} をプッシュしました",
+  "description": "プッシュが相手に届いたと確かめられたときの知らせ",
+  "parameters": {
+   "branch": {
+    "type": "text",
+    "example": "feature/v0.22"
    }
   }
  }

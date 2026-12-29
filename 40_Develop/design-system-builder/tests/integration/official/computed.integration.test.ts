@@ -12,6 +12,7 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { must } from "../../../src/contracts/must.ts";
 import { load, product, said, type Free } from "../../support/official.ts";
+
 const { renderToStaticMarkup: html } = await import("react-dom/server"),
   { createElement: h } = await import("react"),
   { logical } = await load("generator/design"),
@@ -223,7 +224,7 @@ test("実行モニター：現在の作業領域を先頭に置き、取得で�
     );
   }
 });
-test("ソース管理：行ごとの選択と行数、確認の文、除外パターンの働きを決める", () => {
+test("ソース管理：行ごとの選択と行数、除外パターンの働きを決める", () => {
   const c = of("SCR-000021"),
     file = (path: string, kind: string, ...lines: Free[]) => ({
       path,
@@ -262,36 +263,4 @@ test("ソース管理：行ごとの選択と行数、確認の文、除外パ�
   ])
     assert.equal(c("ruleMeaning", { rule: { raw } }), text);
   assert.equal(c("ruleMeaning", { rule: undefined }), undefined);
-  const leave = (leaving: Free) => c("leaveText", { leaving });
-  assert.equal(leave(undefined), undefined);
-  assert.match(leave({ kind: "draft" }).loss, /ファイルは残ります/);
-  assert.equal(
-    leave({ kind: "leave", draft: true, pattern: true }).loss,
-    "コミットメッセージの下書きと追加中の除外パターンを消して移ります。",
-  );
-  assert.equal(
-    leave({ kind: "leave", draft: false, pattern: true }).loss,
-    "追加中の除外パターンを消して移ります。",
-  );
-  const lose = (losing: Free) => c("loseText", { losing }),
-    paths = { paths: ["a", "b"], partial: ["b"] };
-  assert.equal(lose(undefined), undefined);
-  assert.match(
-    lose({ kind: "discard", ...paths }).loss,
-    /^2件：a、b。.*失います/,
-  );
-  assert.match(
-    lose({ kind: "unstage", ...paths }).loss,
-    /^2件：a、b。b のステージだけの編集は失われます/,
-  );
-  assert.deepEqual(
-    ["discard", "unstage", "stage"].map(
-      (kind) => lose({ kind, ...paths }).action,
-    ),
-    ["変更を破棄", "ステージ解除", "置き換える"],
-  );
-  assert.match(
-    lose({ kind: "rule", raw: "*.log" }).loss,
-    /^\*\.log のみを利用者設定から削除/,
-  );
 });

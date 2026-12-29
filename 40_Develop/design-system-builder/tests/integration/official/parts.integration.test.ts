@@ -7,12 +7,11 @@
  * @boundary リポジトリ内の一時領域と子プロセス。ブラウザー・通信は使わない
  */
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { behave } from "../../../src/renderers/web/behave.ts";
-import { builder } from "../../support/area.ts";
+import { builder, run } from "../../support/area.ts";
 import { context, load, type Free } from "../../support/official.ts";
 const { renderToStaticMarkup: html } = await import("react-dom/server"),
   { createElement: h } = await import("react"),
@@ -156,7 +155,7 @@ test("Application：狭い幅で外す帯と、移すメニューの項目を、
     ],
   );
 });
-test("集合を利用側が持つ Accordion は、変更の通知と組でだけ使える", () => {
+test("集合を利用側が持つ Accordion は、変更の通知と組でだけ使える", async () => {
   const dir = join(context.work, "accordion-contract");
   mkdirSync(dir, { recursive: true });
   writeFileSync(
@@ -185,17 +184,12 @@ export const rejected=[
     }),
   );
   try {
-    execFileSync(
-      process.execPath,
-      [
-        join(builder, "node_modules/typescript/bin/tsc"),
-        "-p",
-        join(dir, "tsconfig.json"),
-      ],
-      { encoding: "utf8", stdio: "pipe" },
-    );
-  } catch (e) {
-    assert.fail(`${(e as Free).stdout}${(e as Free).stderr}`);
+    const r = await run([
+      join(builder, "node_modules/typescript/bin/tsc"),
+      "-p",
+      join(dir, "tsconfig.json"),
+    ]);
+    assert.equal(r.code, 0, r.out + r.error);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

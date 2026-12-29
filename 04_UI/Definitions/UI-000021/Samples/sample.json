@@ -113,9 +113,25 @@
    "loading": {"source": {"status": "Loading"}},
    "failure": {"source": {"status": "Failure"}},
    "denied": {"source": {"status": "Denied"}}
+  },
+  "届いた知らせ": {
+   "なし": {"requests": []},
+   "プッシュの完了": {"requests": [{"id": "push-1", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/ui-perf"}}]},
+   "プッシュの完了が二件": {"requests": [
+    {"id": "push-1", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/ui-perf"}},
+    {"id": "push-2", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/diff-cache"}}
+   ]}
   }
  },
  "events": {
+  "settleMessage": [
+   {"from": {"requests": [{"id": "push-1", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/ui-perf"}}]}, "set": {"requests": []}},
+   {"from": {"requests": [{"id": "push-2", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/diff-cache"}}]}, "set": {"requests": []}},
+   {"args": ["push-1", "closed"], "from": {"requests": [{"id": "push-1", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/ui-perf"}}, {"id": "push-2", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/diff-cache"}}]}, "set": {"requests": [{"id": "push-2", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/diff-cache"}}]}},
+   {"args": ["push-2", "closed"], "from": {"requests": [{"id": "push-1", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/ui-perf"}}, {"id": "push-2", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/diff-cache"}}]}, "set": {"requests": [{"id": "push-1", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/ui-perf"}}]}},
+   {"args": ["push-1", "elapsed"], "from": {"requests": [{"id": "push-1", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/ui-perf"}}, {"id": "push-2", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/diff-cache"}}]}, "set": {"requests": [{"id": "push-2", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/diff-cache"}}]}},
+   {"args": ["push-2", "elapsed"], "from": {"requests": [{"id": "push-1", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/ui-perf"}}, {"id": "push-2", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/diff-cache"}}]}, "set": {"requests": [{"id": "push-1", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/ui-perf"}}]}}
+  ],
   "moveTo": [
    {"args": ["summary"], "returns": "サマリー · この見本では行き先の画面へ未接続"},
    {"args": ["road"], "returns": "計画と作業 · この見本では行き先の画面へ未接続"},

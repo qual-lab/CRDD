@@ -8,14 +8,9 @@
  */
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { after, before, describe, test } from "node:test";
-import { area, clean, repository } from "../../support/area.ts";
-import {
-  type Browser,
-  browserPath,
-  launch,
-  type Tab,
-} from "../../support/browser.ts";
+import { after, describe, test } from "node:test";
+import { clean, repository } from "../../support/area.ts";
+import { browserPath, shareBrowser, type Tab } from "../../support/browser.ts";
 const page = join(
     repository,
     "04_UI/Design_System/Screens/SCR-000021/index.html",
@@ -38,6 +33,7 @@ return {
  type:(n,v)=>{const e=field(n),p=e.tagName==='TEXTAREA'?HTMLTextAreaElement:HTMLInputElement;e.focus();Object.getOwnPropertyDescriptor(p.prototype,'value').set.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}))},
  value:(n)=>field(n).value,
  text:()=>flat(root()),
+ focus:()=>document.activeElement===document.body?'（なし）':name(document.activeElement),
  dialog:()=>dialog()?{text:flat(dialog()),buttons:seen('button',dialog()).map(e=>name(e)+(e.disabled?'×':''))}:null,
  state:()=>{const x=flat(root()),at=(r)=>r.exec(x)?.[1]??'';return [at(/HEAD (\\S+)/),at(/ステージ済みの変更 (\\d+ \\/ \\d+)/),at(/未ステージの変更 (\\d+ \\/ \\d+)/)].join('｜')}
 }})()`,
@@ -52,12 +48,9 @@ const first = "e71bc28｜0 / 9｜1 / 10",
 describe("ソース管理の見本の操作列", {
   skip: browserPath() ? false : "ブラウザーがない（CRDD_BROWSER で指定できる）",
 }, () => {
-  let browser: Browser;
-  before(async () => {
-    browser = await launch(area("source-control-profile"));
-  });
+  const browser = shareBrowser("source-control-profile");
   after(async () => {
-    await browser?.close();
+    await browser.close();
     clean();
   });
   /** 見本を開き直してからの、一続きの操作。 */
@@ -121,7 +114,8 @@ describe("ソース管理の見本の操作列", {
         await s.act("press", "作業ツリー");
         await s.act("press", "M変更変更render.tssrc/diff/");
         await s.act("press", "＋ ステージ");
-        await s.refused(unusable);
+        // 要求は、コミットで替わった後の版を持つ。前の版への応答例は使わない。
+        await s.refused(absent);
         assert.match(await s.now(), /^local-1｜0 \/ 0｜/);
         await s.act("press", "コミット履歴");
         await s.says("5 / 5 件");
@@ -196,7 +190,7 @@ describe("ソース管理の見本の操作列", {
         await s.act("last", "追加");
         await s.refused("dist/");
         assert.equal(await s.value(add), "dist/");
-        await s.silent("反映できません");
+        await s.silent("反映を確認できません");
       },
     ],
     [
@@ -206,7 +200,7 @@ describe("ソース管理の見本の操作列", {
         await s.says("変更を取得できません。");
         await s.pick("応答条件", "v1");
         await s.act("press", "更新");
-        await s.says("反映できませんでした。");
+        await s.says("反映を確認できませんでした。");
         await s.says("変更を取得できません。");
         await s.pick("応答条件", "v0");
         await s.act("press", "更新");
@@ -272,6 +266,42 @@ describe("ソース管理の見本の操作列", {
       },
     ],
   ];
+  test("幅390pxでも、対象が変わったコミットは確かめ直してから確定し、焦点が行き場を失わない", async () => {
+    const t = await browser.tab(1440, 1000);
+    after(() => t.close());
+    await t.open(page, "?state=tree");
+    await t.until("!!document.querySelector('.system')", frame);
+    const s = steps(t),
+      focus = () => t.run<string>("h.focus()", frame);
+    await s.pick("表示幅", "mobile");
+    // 幅が替わってから、狭い幅の配置に描き直すまでに間がある。
+    await t.until(
+      "innerWidth===390&&[...document.querySelectorAll('button')].some(e=>e.checkVisibility()&&(e.getAttribute('aria-label')??e.textContent).includes('差分・コミットへ'))",
+      frame,
+    );
+    await t.run(helper, frame);
+    await s.act("press", "差分・コミットへ");
+    await s.act("press", "コミット ⌃");
+    await s.act("type", message, "見出し");
+    await s.pick("表示データ", "changed");
+    await s.act("press", "対象を再確認");
+    assert.match(
+      (await s.dialog())?.text ?? "",
+      /入力後に対象が変わりました 現在の/,
+    );
+    // 取り消すと、入力を保ち、押した操作へ戻る。
+    await s.act("answer", "キャンセル");
+    assert.equal(await s.dialog(), null);
+    assert.equal(await s.value(message), "見出し");
+    assert.equal(await focus(), "対象を再確認");
+    await s.act("press", "対象を再確認");
+    await s.act("answer", "この内容で確定");
+    assert.equal(await s.dialog(), null);
+    await s.says("コミットしました");
+    await s.silent("対象を再確認");
+    assert.equal(await focus(), "差分の内容");
+    assert.deepEqual([t.errors, t.requests], [[], []]);
+  });
   for (const [view, query] of [
     ["画面だけ", "&view=single"],
     ["置く UI を含む表示", ""],
@@ -280,6 +310,7 @@ describe("ソース管理の見本の操作列", {
       for (const [name, body] of cases)
         test(name, async () => {
           const t = await browser.tab(1440, 1000);
+          after(() => t.close());
           await t.open(page, `?state=tree${query}`);
           await t.until("!!document.querySelector('.system')", frame);
           await t.run(helper, frame);

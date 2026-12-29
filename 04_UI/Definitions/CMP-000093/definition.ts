@@ -13,6 +13,7 @@ export default {
   narrow:{type:'boolean',default:false,note:'狭い幅で見せるか。どの幅を狭いとするかは利用側が決めて渡す'},
   label:{type:'text?',note:'主領域の名前（読み上げ）'},
   children:'slot',
+  common:{type:'slot?',note:'主領域を替えても残す共通の表示。下端に重ね、置いたものの大きさだけを占める。覆わせない領域（Container の下部と、keepClear を渡した Frame）があれば、そのすぐ上に置く。渡さなければ領域を作らない'},
   titleBar:{type:'slot',variants:['Base'],note:'上の帯'},
   functionBar:{type:'slot?',variants:['Base'],note:'横の帯。狭い幅では外す'},
   titleBarContent:{type:'WorkbenchTitleBarContent',variants:['Workbench'],note:'Title Bar に入れる中身。帯そのものは Application が組み立てる'},
@@ -52,8 +53,9 @@ export default {
      profile:choose(present('functionBarContent.profile'),nodes({part:'ProfileButton',of:'IconButton.Primary',props:{label:bind('functionBarContent.profile.label'),onClick:event('visit'),children:bind('functionBarContent.profile.content')}}))
     }}
    ]},
-   {part:'Main',of:'@Region',props:{role:'Section',label:bind('label')},appearance:choose('narrow',{Column:1,Row:2},{Column:2,Row:2}),children:[{value:bind('children')}]}
+   {part:'Main',of:'@Region',props:{role:'Section',label:bind('label')},appearance:choose('narrow',{Column:1,Row:2},{Column:2,Row:2}),children:[{value:bind('children')}]},
+   {part:'Common',of:'@Region',when:present('common'),props:{aboveClear:true},appearance:choose('narrow',{Position:'Absolute',Left:0,Right:0,Bottom:0,ZIndex:1},{Position:'Absolute',Right:0,Bottom:0,ZIndex:1}),children:[{slot:'common',id:'CommonContent'}]}
   ]},
  // 上の帯・横の帯・主領域。横の帯は狭い幅で外す。
- layout:[{part:'TitleBar'},{part:'FunctionBar',variant:'Base',optional:true,when:'Wide'},{part:'FunctionBar',variant:'Workbench',when:'Wide'},{part:'Main'}]
+ layout:[{part:'TitleBar'},{part:'FunctionBar',variant:'Base',optional:true,when:'Wide'},{part:'FunctionBar',variant:'Workbench',when:'Wide'},{part:'Main'},{part:'Common',optional:true}]
 } satisfies Definition

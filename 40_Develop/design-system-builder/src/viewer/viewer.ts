@@ -7,6 +7,7 @@
 import "./viewer.css";
 import { installTrialSettings } from "./common/channel.ts";
 import { definition } from "./screens/definition.ts";
+import { flow } from "./screens/flow.ts";
 import { usage } from "./screens/usage.ts";
 import { page } from "./shell/page.ts";
 import { shell } from "./shell/shell.ts";
@@ -27,6 +28,7 @@ else {
   if (!preview) {
     start(".trialPanel", trials);
     start("[data-usage-index]", usage);
+    start("[data-flow]", flow);
     page();
   }
 }

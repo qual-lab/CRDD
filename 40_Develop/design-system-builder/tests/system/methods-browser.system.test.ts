@@ -10,12 +10,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { join } from "node:path";
 import { area, built, clean } from "../support/area.ts";
-import {
-  browserPath,
-  launch,
-  type Browser,
-  type Tab,
-} from "../support/browser.ts";
+import { browserPath, shareBrowser, type Tab } from "../support/browser.ts";
 import {
   annex,
   bazaar,
@@ -32,14 +27,12 @@ const skip = browserPath()
   ? false
   : "ブラウザーがない（CRDD_BROWSER で指定できる）";
 describe("公開の処理の実行", { skip, concurrency: 3 }, () => {
-  let browser: Browser, root: string, placed: string, pair: string;
+  const browser = shareBrowser("methods-profile");
+  let root: string, placed: string, pair: string;
   before(async () => {
     root = area("methods-view");
     writeDefinitions(root, withNested());
     const done = await Promise.allSettled([
-      launch(join(area("methods-profile"), "p")).then((b) => {
-        browser = b;
-      }),
       built(root),
       placedPage(root, bazaar.id, bench, "methods-page").then((x) => {
         placed = x;
@@ -51,7 +44,7 @@ describe("公開の処理の実行", { skip, concurrency: 3 }, () => {
     for (const d of done) if (d.status === "rejected") throw d.reason;
   });
   after(async () => {
-    await browser?.close();
+    await browser.close();
     clean();
   });
   const opened = async (): Promise<Tab> => {

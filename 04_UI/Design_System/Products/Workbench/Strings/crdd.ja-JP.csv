@@ -1,14 +1,19 @@
 ﻿"意味ID","所有","仮文言（原文）","訳 ja-JP","状態","意味と使う場面","引数","使う場所"
 "Standard.Action.Open","UI-000024","開く","","未翻訳（仮文言）","閉じた項目の中身を見せる操作。別の画面へ移る操作ではない","","CMP-000012 AccordionItem Toggle props.label（trigger が ""Icon""、かつ 「opened」でない）"
 "Standard.Action.Close","UI-000024","閉じる","","未翻訳（仮文言）","開いた項目や入力を閉じる操作。入力や変更を捨てる「破棄」、確認をやめる「キャンセル」とは違う","","CMP-000012 AccordionItem Toggle props.label（trigger が ""Icon""、かつ opened）
+CMP-000100 Toast Close props.label
 SCR-000021 ソース管理 RuleAddClose value（shown かつ page が ""ignore""、かつ adding.open）"
-"Standard.Action.Cancel","UI-000024","キャンセル","","未翻訳（仮文言）","確認をやめて元へ戻る操作。対象・入力・選択は変えない","","SCR-000021 ソース管理 LeaveDialogCancel value（leaveText がある）
-SCR-000021 ソース管理 LoseDialogCancel value（loseText がある）
-SCR-000021 ソース管理 RecheckCancel value（rechecking）"
+"Standard.Action.Cancel","UI-000024","キャンセル","","未翻訳（仮文言）","確認をやめて元へ戻る操作。対象・入力・選択は変えない","","SCR-000021 ソース管理 DiscardDraftCancel value（request.kind が ""Workbench.SourceControl.DiscardDraft""）
+SCR-000021 ソース管理 LeaveWithUnsavedChangesCancel value（request.kind が ""Workbench.SourceControl.LeaveWithUnsavedChanges""）
+SCR-000021 ソース管理 DeleteRuleCancel value（request.kind が ""Workbench.SourceControl.DeleteRule""）
+SCR-000021 ソース管理 DiscardChangesCancel value（request.kind が ""Workbench.SourceControl.DiscardChanges""）
+SCR-000021 ソース管理 UnstageWithLossCancel value（request.kind が ""Workbench.SourceControl.UnstageWithLoss""）
+SCR-000021 ソース管理 ReplaceStagedChangesCancel value（request.kind が ""Workbench.SourceControl.ReplaceStagedChanges""）
+SCR-000021 ソース管理 RecheckCommitCancel value（request.kind が ""Workbench.SourceControl.RecheckCommit""）"
 "Standard.Action.Add","UI-000024","追加","","未翻訳（仮文言）","入力した内容を一覧へ加える操作。差分で増えた行や、新しいファイルの状態ではない","","SCR-000021 ソース管理 RuleAddRun value（shown かつ page が ""ignore""、かつ adding.open）"
 "Standard.Action.Delete","UI-000024","削除","","未翻訳（仮文言）","登録した項目を取り除く操作。差分で消えた行や、消えたファイルの状態ではない","","SCR-000021 ソース管理 RuleDelete value（shown かつ page が ""ignore""、かつ rule がある かつ 「rule.locked」でない）
-SCR-000021 ソース管理 loseText"
-"Standard.Action.Discard","UI-000024","破棄","","未翻訳（仮文言）","入力中の内容を捨てる操作。登録済みの項目の削除ではない","","SCR-000021 ソース管理 leaveText"
+SCR-000021 ソース管理 DeleteRuleRun value（request.kind が ""Workbench.SourceControl.DeleteRule""）"
+"Standard.Action.Discard","UI-000024","破棄","","未翻訳（仮文言）","入力中の内容を捨てる操作。登録済みの項目の削除ではない","","SCR-000021 ソース管理 DiscardDraftRun value（request.kind が ""Workbench.SourceControl.DiscardDraft""）"
 "Standard.Action.Refresh","UI-000024","更新","","未翻訳（仮文言）","表示している内容を取得し直す操作。内容を書き換える操作ではない","","SCR-000021 ソース管理 Refresh props.label"
 "Standard.Action.OpenInNewTab","UI-000024","別タブで開く","","未翻訳（仮文言）","今の表示を別のタブに開く操作。Link の補足は Link.OpensNewTab","","SCR-000021 ソース管理 Detach props.label（「narrow」でない）"
 "Standard.Action.ClearFilter","UI-000024","絞り込みを解除","","未翻訳（仮文言）","検索語と条件をまとめて戻す操作。選択は変えない。戻した後に選択した項目まで移る操作は Dependency.ClearFilterAndFocus","","CMP-000070 FilterBar Reset value（reset がある）"
@@ -247,8 +252,8 @@ SCR-000021 ソース管理 chooseView"
 SCR-000021 ソース管理 Rules props.label（shown かつ page が ""ignore""）
 SCR-000021 ソース管理 RuleList props.label（shown かつ page が ""ignore""）
 SCR-000021 ソース管理 chooseView"
-"Workbench.SourceControl.View.CloseDetail","UI-000021","詳細を閉じる","","未翻訳（仮文言）","一覧だけを見せる操作","","SCR-000021 ソース管理 DetailToggle props.label（ready かつ 「narrow」でない、かつ 「detail」でない、かつ view が ""both""）"
-"Workbench.SourceControl.View.OpenDetail","UI-000021","詳細を開く","","未翻訳（仮文言）","一覧と詳細を並べる操作","","SCR-000021 ソース管理 DetailToggle props.label（ready かつ 「narrow」でない、かつ 「detail」でない、かつ 「view が ""both""」でない）"
+"Workbench.SourceControl.View.CloseDetail","UI-000021","詳細を閉じる","","未翻訳（仮文言）","一覧だけを見せる操作","","SCR-000021 ソース管理 DetailToggle props.label（divided かつ 「narrow」でない、かつ 「detail」でない、かつ view が ""both""）"
+"Workbench.SourceControl.View.OpenDetail","UI-000021","詳細を開く","","未翻訳（仮文言）","一覧と詳細を並べる操作","","SCR-000021 ソース管理 DetailToggle props.label（divided かつ 「narrow」でない、かつ 「detail」でない、かつ 「view が ""both""」でない）"
 "Workbench.SourceControl.View.WidenDetail","UI-000021","詳細を全幅で表示","","未翻訳（仮文言）","一覧を隠して詳細を広げる操作。倍率を合わせる「全体表示」とは違う","","SCR-000021 ソース管理 TreeWiden props.label（shown かつ page が ""tree""、かつ 「narrow」でない、かつ 「detail」でない）
 SCR-000021 ソース管理 ReviewWiden props.label（shown かつ page が ""review"" かつ model.base がある、かつ 「narrow」でない、かつ 「detail」でない）
 SCR-000021 ソース管理 LogWiden props.label（shown かつ log、かつ 「narrow」でない、かつ 「detail」でない）
@@ -259,14 +264,14 @@ SCR-000021 ソース管理 ReviewWiden props.label（shown かつ page が ""rev
 SCR-000021 ソース管理 LogWiden props.label（shown かつ log、かつ 「narrow」でない、かつ detail）
 SCR-000021 ソース管理 ChildWiden props.label（shown かつ page が ""subs""、かつ 「narrow」でない、かつ detail）
 SCR-000021 ソース管理 RuleWiden props.label（shown かつ page が ""ignore""、かつ 「narrow」でない、かつ detail）"
-"Workbench.SourceControl.View.List","UI-000021","一覧","","未翻訳（仮文言）","狭い幅で、一覧を見せる切替","","SCR-000021 ソース管理 NarrowList value（shown かつ narrow かつ 「log」でない、かつ 「detail」でない）
-SCR-000021 ソース管理 Tree props.regions.name（shown かつ page が ""tree""）
+"Workbench.SourceControl.View.List","UI-000021","一覧","","未翻訳（仮文言）","一覧の領域の名前。狭い幅で戻る操作の名前にも使う","","SCR-000021 ソース管理 Tree props.regions.name（shown かつ page が ""tree""）
 SCR-000021 ソース管理 Review props.regions.name（shown かつ page が ""review"" かつ model.base がある）
 SCR-000021 ソース管理 Subs props.regions.name（shown かつ page が ""subs""）
 SCR-000021 ソース管理 Ignore props.regions.name（shown かつ page が ""ignore""）"
-"Workbench.SourceControl.View.ToList","UI-000021","一覧へ","","未翻訳（仮文言）","狭い幅で、詳細から一覧へ戻る操作","","SCR-000021 ソース管理 NarrowBack value（shown かつ narrow かつ 「log」でない、かつ detail）"
-"Workbench.SourceControl.View.Detail","UI-000021","詳細","","未翻訳（仮文言）","狭い幅で、詳細を見せる操作","","SCR-000021 ソース管理 NarrowOpen value（shown かつ narrow かつ 「log」でない、かつ 「detail」でない）
-SCR-000021 ソース管理 Tree props.regions.name（shown かつ page が ""tree""）
+"Workbench.SourceControl.View.ShowSelected","UI-000021","選択した差分を見る","","未翻訳（仮文言）","狭い幅で、選択を変えずに差分へ進む操作","","SCR-000021 ソース管理 ReviewOnward value（shown かつ page が ""review"" かつ model.base がある、かつ narrow）"
+"Workbench.SourceControl.View.ToCommit","UI-000021","差分・コミットへ","","未翻訳（仮文言）","狭い幅の作業ツリーで、選んだ差分とコミットの入力へ進む操作","","SCR-000021 ソース管理 TreeOnward value（shown かつ page が ""tree""、かつ narrow）"
+"Workbench.SourceControl.View.ToCommitDetail","UI-000021","コミットの説明・差分へ","","未翻訳（仮文言）","狭い幅のコミット履歴で、選択を変えずに、コミットの説明と差分へ進む操作","","SCR-000021 ソース管理 LogOnward value（shown かつ log、かつ narrow）"
+"Workbench.SourceControl.View.Detail","UI-000021","詳細","","未翻訳（仮文言）","詳細の領域の名前。狭い幅の移動の読み上げにも使う","","SCR-000021 ソース管理 Tree props.regions.name（shown かつ page が ""tree""）
 SCR-000021 ソース管理 Review props.regions.name（shown かつ page が ""review"" かつ model.base がある）
 SCR-000021 ソース管理 Subs props.regions.name（shown かつ page が ""subs""）
 SCR-000021 ソース管理 Ignore props.regions.name（shown かつ page が ""ignore""）"
@@ -340,10 +345,10 @@ SCR-000021 ソース管理 ReviewNextChange props.label（shown かつ page が 
 SCR-000021 ソース管理 LogNextChange props.label（shown かつ log）"
 "Workbench.SourceControl.Stage.Add","UI-000021","ステージ","","未翻訳（仮文言）","選んだ変更を次のコミットに入れる操作","","SCR-000021 ソース管理 Stage value（shown かつ page が ""tree""）"
 "Workbench.SourceControl.Stage.Remove","UI-000021","ステージ解除","","未翻訳（仮文言）","選んだ変更を次のコミットから外す操作","","SCR-000021 ソース管理 Unstage value（shown かつ page が ""tree""）
-SCR-000021 ソース管理 loseText"
+SCR-000021 ソース管理 UnstageWithLossRun value（request.kind が ""Workbench.SourceControl.UnstageWithLoss""）"
 "Workbench.SourceControl.Stage.Discard","UI-000021","変更を破棄","","未翻訳（仮文言）","手元のファイルの変更を捨てる操作と、その確認の確定","","SCR-000021 ソース管理 DiscardFiles value（shown かつ page が ""tree""）
-SCR-000021 ソース管理 loseText"
-"Workbench.SourceControl.Stage.Replace","UI-000021","置き換える","","未翻訳（仮文言）","ステージだけにある編集を、手元の内容で上書きする確認の確定","","SCR-000021 ソース管理 loseText"
+SCR-000021 ソース管理 DiscardChangesRun value（request.kind が ""Workbench.SourceControl.DiscardChanges""）"
+"Workbench.SourceControl.Stage.Replace","UI-000021","置き換える","","未翻訳（仮文言）","ステージだけにある編集を、手元の内容で上書きする確認の確定","","SCR-000021 ソース管理 ReplaceStagedChangesRun value（request.kind が ""Workbench.SourceControl.ReplaceStagedChanges""）"
 "Workbench.SourceControl.Commit.Totals","UI-000021","ステージ済み {count} ファイル","","未翻訳（仮文言）","次のコミットに入るファイルの数。後ろに増減の行数が続く","{count} number 例 3","SCR-000021 ソース管理 CommitTotals value（shown かつ page が ""tree""）"
 "Workbench.SourceControl.Commit.Moved","UI-000021","ステージ内容が変わりました","","未翻訳（仮文言）","下書きを書き始めた後に、コミットの対象が変わったとき","","SCR-000021 ソース管理 CommitChanged value（shown かつ page が ""tree""、かつ commit.moved かつ commit.draft がある かつ commit.open）"
 "Workbench.SourceControl.Commit.Open","UI-000021","コミット","","未翻訳（仮文言）","コミットの入力を開く操作","","SCR-000021 ソース管理 CommitToggle value（shown かつ page が ""tree""、かつ 「commit.open」でない、かつ 「commit.draft がある」でない）"
@@ -354,7 +359,7 @@ SCR-000021 ソース管理 CommitMessage props.placeholder（shown かつ page �
 "Workbench.SourceControl.Commit.DiscardDraft","UI-000021","下書きを破棄","","未翻訳（仮文言）","書きかけのコミットメッセージを消す操作","","SCR-000021 ソース管理 DraftDiscard value（shown かつ page が ""tree""、かつ commit.open、かつ commit.draft がある）"
 "Workbench.SourceControl.Commit.Run","UI-000021","コミットする","","未翻訳（仮文言）","ステージ済みの変更をコミットとして確定する操作","","SCR-000021 ソース管理 CommitRun value（shown かつ page が ""tree""、かつ commit.open、かつ 「commit.moved」でない）"
 "Workbench.SourceControl.Commit.Recheck","UI-000021","対象を再確認","","未翻訳（仮文言）","コミットの前に、変わった対象を確かめる操作","","SCR-000021 ソース管理 CommitRun value（shown かつ page が ""tree""、かつ commit.open、かつ commit.moved）"
-"Workbench.SourceControl.Commit.ConfirmRun","UI-000021","この内容で確定","","未翻訳（仮文言）","再確認で示した対象でコミットする操作","","SCR-000021 ソース管理 RecheckRun value（rechecking）"
+"Workbench.SourceControl.Commit.ConfirmRun","UI-000021","この内容で確定","","未翻訳（仮文言）","再確認で示した対象でコミットする操作","","SCR-000021 ソース管理 RecheckCommitRun value（request.kind が ""Workbench.SourceControl.RecheckCommit""）"
 "Workbench.SourceControl.History.Commits","UI-000021","コミット","","未翻訳（仮文言）","コミットの一覧と、その領域の名前","","SCR-000021 ソース管理 Commits props.label（shown かつ log）
 SCR-000021 ソース管理 CommitsTitle value（shown かつ log）
 SCR-000021 ソース管理 CommitList props.label（shown かつ log）"
@@ -363,14 +368,10 @@ SCR-000021 ソース管理 CommitList props.label（shown かつ log）"
 "Workbench.SourceControl.History.Filter","UI-000021","件名・ID・作成者","","未翻訳（仮文言）","検索欄の名前。コミットを絞り込む","","SCR-000021 ソース管理 CommitFilter props.label（shown かつ log）"
 "Workbench.SourceControl.History.NoMatches","UI-000021","条件に一致するコミットはありません。","","未翻訳（仮文言）","コミットはあるが、検索に合うものがないとき","","SCR-000021 ソース管理 NoCommits props.message（shown かつ log、かつ model.history がある）"
 "Workbench.SourceControl.History.Empty","UI-000021","コミットがありません。","","未翻訳（仮文言）","履歴に一件もコミットがないとき","","SCR-000021 ソース管理 NoCommits props.message（shown かつ log、かつ 「model.history がある」でない）"
-"Workbench.SourceControl.History.Show","UI-000021","履歴を表示","","未翻訳（仮文言）","隠したコミットの一覧を見せる操作","","SCR-000021 ソース管理 HistoryToggle value（log かつ ready かつ 「narrow」でない かつ 「detail」でない、かつ historyHidden）"
-"Workbench.SourceControl.History.Hide","UI-000021","履歴を閉じる","","未翻訳（仮文言）","コミットの一覧を隠す操作","","SCR-000021 ソース管理 HistoryToggle value（log かつ ready かつ 「narrow」でない かつ 「detail」でない、かつ 「historyHidden」でない）"
-"Workbench.SourceControl.History.Steps","UI-000021","履歴の表示","","未翻訳（仮文言）","狭い幅で、履歴・変更・差分を選ぶ切替の名前","","SCR-000021 ソース管理 Steps props.label（log かつ ready かつ narrow）"
-"Workbench.SourceControl.History.StepCommits","UI-000021","履歴","","未翻訳（仮文言）","狭い幅の切替と領域の名前。コミットの一覧","","SCR-000021 ソース管理 Steps props.options.label（log かつ ready かつ narrow）
-SCR-000021 ソース管理 History props.regions.name（shown かつ log）"
-"Workbench.SourceControl.History.StepFiles","UI-000021","変更","","未翻訳（仮文言）","狭い幅の切替。選んだコミットの変更ファイル","","SCR-000021 ソース管理 Steps props.options.label（log かつ ready かつ narrow）"
-"Workbench.SourceControl.History.StepDiff","UI-000021","差分","","未翻訳（仮文言）","狭い幅の切替。選んだファイルの差分","","SCR-000021 ソース管理 Steps props.options.label（log かつ ready かつ narrow）
-SCR-000021 ソース管理 History props.regions.name（shown かつ log）"
+"Workbench.SourceControl.History.Show","UI-000021","履歴を表示","","未翻訳（仮文言）","隠したコミットの一覧を見せる操作","","SCR-000021 ソース管理 HistoryToggle value（log かつ divided かつ 「narrow」でない かつ 「detail」でない、かつ historyHidden）"
+"Workbench.SourceControl.History.Hide","UI-000021","履歴を閉じる","","未翻訳（仮文言）","コミットの一覧を隠す操作","","SCR-000021 ソース管理 HistoryToggle value（log かつ divided かつ 「narrow」でない かつ 「detail」でない、かつ 「historyHidden」でない）"
+"Workbench.SourceControl.History.StepCommits","UI-000021","履歴","","未翻訳（仮文言）","コミットの一覧の領域の名前。狭い幅で戻る操作の名前にも使う","","SCR-000021 ソース管理 History props.regions.name（shown かつ log）"
+"Workbench.SourceControl.History.StepDiff","UI-000021","差分","","未翻訳（仮文言）","差分の領域の名前","","SCR-000021 ソース管理 History props.regions.name（shown かつ log）"
 "Workbench.SourceControl.Submodule.State","UI-000021","状態","","未翻訳（仮文言）","サブモジュールの一覧を状態で絞り込む欄の名前","","SCR-000021 ソース管理 ChildState props.label（shown かつ page が ""subs""）"
 "Workbench.SourceControl.Submodule.AllStates","UI-000021","すべて","","未翻訳（仮文言）","状態で絞り込まない選択肢","","SCR-000021 ソース管理 childStates"
 "Workbench.SourceControl.Submodule.FetchRequired","UI-000021","取得が必要","","未翻訳（仮文言）","親が記録した版が手元にない子の状態","","SCR-000021 ソース管理 allChildren
@@ -434,44 +435,63 @@ SCR-000021 ソース管理 NoStandardRules props.message（shown かつ page が
 {tracking} text 例 origin/main 上流の名前か、未設定の表示","SCR-000021 ソース管理 Head value（shown かつ model.source がある かつ page が ""tree"" または page が ""log"" または page が ""subs""）"
 "Workbench.SourceControl.Status.ToTree","UI-000021","未コミットは作業ツリーへ","","未翻訳（仮文言）","変更レビューに出ない、コミット前の変更を見に行く操作","","SCR-000021 ソース管理 ToTree value（ready かつ page が ""review""）"
 "Workbench.SourceControl.Status.Loading","UI-000021","変更を確認しています。","","未翻訳（仮文言）","変更を取得している間。確認ダイアログで、対象をまだ読めていないときにも示す","","SCR-000021 ソース管理 Unready props.message（「ready」でない、かつ model.status が ""loading""）
-SCR-000021 ソース管理 LoseDialogUnread value（loseText がある、かつ 「ready」でない、かつ model.status が ""loading""）"
+SCR-000021 ソース管理 DeleteRuleUnread value（request.kind が ""Workbench.SourceControl.DeleteRule""、かつ 「ready」でない、かつ model.status が ""loading""）
+SCR-000021 ソース管理 DiscardChangesUnread value（request.kind が ""Workbench.SourceControl.DiscardChanges""、かつ 「ready」でない、かつ model.status が ""loading""）
+SCR-000021 ソース管理 UnstageWithLossUnread value（request.kind が ""Workbench.SourceControl.UnstageWithLoss""、かつ 「ready」でない、かつ model.status が ""loading""）
+SCR-000021 ソース管理 ReplaceStagedChangesUnread value（request.kind が ""Workbench.SourceControl.ReplaceStagedChanges""、かつ 「ready」でない、かつ model.status が ""loading""）
+SCR-000021 ソース管理 RecheckCommitLoss value（request.kind が ""Workbench.SourceControl.RecheckCommit""、かつ 「ready」でない、かつ model.status が ""loading""）"
 "Workbench.SourceControl.Status.Failure","UI-000021","変更を取得できません。","","未翻訳（仮文言）","変更を取得できないとき。確認ダイアログで、対象を読めないときにも示す","","SCR-000021 ソース管理 Unready props.message（「ready」でない、かつ 「model.status が ""loading""」でない、かつ model.status が ""failure""）
-SCR-000021 ソース管理 LoseDialogUnread value（loseText がある、かつ 「ready」でない、かつ 「model.status が ""loading""」でない、かつ model.status が ""failure""）"
+SCR-000021 ソース管理 DeleteRuleUnread value（request.kind が ""Workbench.SourceControl.DeleteRule""、かつ 「ready」でない、かつ 「model.status が ""loading""」でない、かつ model.status が ""failure""）
+SCR-000021 ソース管理 DiscardChangesUnread value（request.kind が ""Workbench.SourceControl.DiscardChanges""、かつ 「ready」でない、かつ 「model.status が ""loading""」でない、かつ model.status が ""failure""）
+SCR-000021 ソース管理 UnstageWithLossUnread value（request.kind が ""Workbench.SourceControl.UnstageWithLoss""、かつ 「ready」でない、かつ 「model.status が ""loading""」でない、かつ model.status が ""failure""）
+SCR-000021 ソース管理 ReplaceStagedChangesUnread value（request.kind が ""Workbench.SourceControl.ReplaceStagedChanges""、かつ 「ready」でない、かつ 「model.status が ""loading""」でない、かつ model.status が ""failure""）
+SCR-000021 ソース管理 RecheckCommitLoss value（request.kind が ""Workbench.SourceControl.RecheckCommit""、かつ 「ready」でない、かつ 「model.status が ""loading""」でない、かつ model.status が ""failure""）"
 "Workbench.SourceControl.Status.FailureAdvice","UI-000021","更新で再試行してください。","","未翻訳（仮文言）","変更を取得できないときの、次の行動","","SCR-000021 ソース管理 Unready props.description（「ready」でない、かつ 「model.status が ""loading""」でない、かつ model.status が ""failure""）"
 "Workbench.SourceControl.Status.Denied","UI-000021","この作業領域を読む権限がありません。","","未翻訳（仮文言）","変更を読む権限がないとき。操作を行う権限の話ではない。確認ダイアログで、対象を読めないときにも示す","","SCR-000021 ソース管理 Unready props.message（「ready」でない、かつ 「model.status が ""loading""」でない、かつ 「model.status が ""failure""」でない）
-SCR-000021 ソース管理 LoseDialogUnread value（loseText がある、かつ 「ready」でない、かつ 「model.status が ""loading""」でない、かつ 「model.status が ""failure""」でない）"
+SCR-000021 ソース管理 DeleteRuleUnread value（request.kind が ""Workbench.SourceControl.DeleteRule""、かつ 「ready」でない、かつ 「model.status が ""loading""」でない、かつ 「model.status が ""failure""」でない）
+SCR-000021 ソース管理 DiscardChangesUnread value（request.kind が ""Workbench.SourceControl.DiscardChanges""、かつ 「ready」でない、かつ 「model.status が ""loading""」でない、かつ 「model.status が ""failure""」でない）
+SCR-000021 ソース管理 UnstageWithLossUnread value（request.kind が ""Workbench.SourceControl.UnstageWithLoss""、かつ 「ready」でない、かつ 「model.status が ""loading""」でない、かつ 「model.status が ""failure""」でない）
+SCR-000021 ソース管理 ReplaceStagedChangesUnread value（request.kind が ""Workbench.SourceControl.ReplaceStagedChanges""、かつ 「ready」でない、かつ 「model.status が ""loading""」でない、かつ 「model.status が ""failure""」でない）
+SCR-000021 ソース管理 RecheckCommitLoss value（request.kind が ""Workbench.SourceControl.RecheckCommit""、かつ 「ready」でない、かつ 「model.status が ""loading""」でない、かつ 「model.status が ""failure""」でない）"
 "Workbench.SourceControl.Status.DeniedAdvice","UI-000021","作業領域の権限を確認してください。","","未翻訳（仮文言）","変更を読む権限がないときの、次の行動","","SCR-000021 ソース管理 Unready props.description（「ready」でない、かつ 「model.status が ""loading""」でない、かつ 「model.status が ""failure""」でない）"
 "Workbench.SourceControl.Status.NoBase","UI-000021","共通祖先を取得できません。","","未翻訳（仮文言）","比べる元のコミットが分からず、変更レビューを示せないとき","","SCR-000021 ソース管理 NoBase props.message（shown かつ page が ""review"" かつ 「model.base がある」でない）"
 "Workbench.SourceControl.Status.NoReview","UI-000021","Isolationを選ぶと共通祖先からの差分を確認できます。","","未翻訳（仮文言）","Direct の作業領域で変更レビューを開いたとき","","SCR-000021 ソース管理 MainSpace props.message（ready かつ main、かつ page が ""review""）"
 "Workbench.SourceControl.Status.NoContents","UI-000021","この作業領域に表示する内容はありません。","","未翻訳（仮文言）","Direct の作業領域で、変更レビュー以外を開いたとき。理由が分かる場合は、置いた側が渡した理由を示す","","SCR-000021 ソース管理 MainSpace props.message（ready かつ main、かつ 「page が ""review""」でない、かつ 「model.reason がある」でない）"
-"Workbench.SourceControl.Result.Failed","UI-000021","反映できませんでした。入力を保持しています。","","未翻訳（仮文言）","操作が受け入れられず、入力と選択を残したとき","","SCR-000021 ソース管理 dispatch
+"Workbench.SourceControl.Result.Failed","UI-000021","反映を確認できませんでした。入力は残しています。更新して確かめてください。","","未翻訳（仮文言）","操作が断られた、受け付けただけ、または結果が分からず、入力と選択を残したとき","","SCR-000021 ソース管理 dispatch
 SCR-000021 ソース管理 addRule
 SCR-000021 ソース管理 alignChild
 SCR-000021 ソース管理 switchChild
 SCR-000021 ソース管理 fetchChild
-SCR-000021 ソース管理 confirmLosing"
+SCR-000021 ソース管理 answer"
 "Workbench.SourceControl.Result.Refreshed","UI-000021","表示を更新しました","","未翻訳（仮文言）","内容を取得し直せたとき","","SCR-000021 ソース管理 dispatch"
 "Workbench.SourceControl.Result.Committed","UI-000021","コミットしました","","未翻訳（仮文言）","コミットできたとき","","SCR-000021 ソース管理 dispatch"
 "Workbench.SourceControl.Result.Processed","UI-000021","{count} 件を処理しました","","未翻訳（仮文言）","選んだファイルのステージ・解除・破棄ができたとき","{count} number 例 3","SCR-000021 ソース管理 dispatch"
 "Workbench.SourceControl.Result.Switched","UI-000021","親の変更を確認してください。自動ステージなし。","","未翻訳（仮文言）","子の版を切り替えられたとき。親の変更は自分でステージする","","SCR-000021 ソース管理 switchChild"
 "Workbench.SourceControl.Result.Fetched","UI-000021","子の版を取得しました。現在の版は変更していません。","","未翻訳（仮文言）","子の版の情報を取得できたとき","","SCR-000021 ソース管理 fetchChild"
-"Workbench.SourceControl.Message.DiscardChanges","UI-000021","変更を破棄しますか？","","未翻訳（仮文言）","手元のファイルの変更を捨てる前の確認","","SCR-000021 ソース管理 loseText"
+"Workbench.SourceControl.Message.DiscardChanges","UI-000021","変更を破棄しますか？","","未翻訳（仮文言）","手元のファイルの変更を捨てる前の確認","","SCR-000021 ソース管理 DiscardChangesDialog props.title（request.kind が ""Workbench.SourceControl.DiscardChanges""）"
 "Workbench.SourceControl.Message.DiscardChangesLoss","UI-000021","{count}件：{paths}。未ステージの変更と未追跡ファイルを失います。ステージ済みの内容は残ります。","","未翻訳（仮文言）","変更を捨てると失う内容と残る内容","{count} number 例 2
-{paths} list 例 src/a.ts、src/b.ts","SCR-000021 ソース管理 loseText"
-"Workbench.SourceControl.Message.Unstage","UI-000021","ステージを解除しますか？","","未翻訳（仮文言）","ステージだけにある編集を失う、ステージ解除の前の確認","","SCR-000021 ソース管理 loseText"
-"Workbench.SourceControl.Message.Replace","UI-000021","ステージ済みの内容を置き換えますか？","","未翻訳（仮文言）","ステージだけにある編集を失う、ステージの前の確認","","SCR-000021 ソース管理 loseText"
+{paths} list 例 src/a.ts、src/b.ts","SCR-000021 ソース管理 DiscardChangesLoss value（request.kind が ""Workbench.SourceControl.DiscardChanges""）"
+"Workbench.SourceControl.Message.Unstage","UI-000021","ステージを解除しますか？","","未翻訳（仮文言）","ステージだけにある編集を失う、ステージ解除の前の確認","","SCR-000021 ソース管理 UnstageWithLossDialog props.title（request.kind が ""Workbench.SourceControl.UnstageWithLoss""）"
+"Workbench.SourceControl.Message.Replace","UI-000021","ステージ済みの内容を置き換えますか？","","未翻訳（仮文言）","ステージだけにある編集を失う、ステージの前の確認","","SCR-000021 ソース管理 ReplaceStagedChangesDialog props.title（request.kind が ""Workbench.SourceControl.ReplaceStagedChanges""）"
 "Workbench.SourceControl.Message.StagedLoss","UI-000021","{count}件：{paths}。{partial} のステージだけの編集は失われます。作業中の内容は残ります。","","未翻訳（仮文言）","ステージ・解除で失う内容と残る内容","{count} number 例 2
 {paths} list 例 src/a.ts、src/b.ts
-{partial} list 例 src/a.ts ステージだけにある編集を持つファイル","SCR-000021 ソース管理 loseText"
-"Workbench.SourceControl.Message.DeleteRule","UI-000021","パターンを削除しますか？","","未翻訳（仮文言）","利用者が書いた除外パターンを消す前の確認","","SCR-000021 ソース管理 loseText"
-"Workbench.SourceControl.Message.DeleteRuleLoss","UI-000021","{pattern} のみを利用者設定から削除します。ファイルは残ります。","","未翻訳（仮文言）","除外パターンを消すと失う内容と残る内容","{pattern} text 例 dist/","SCR-000021 ソース管理 loseText"
-"Workbench.SourceControl.Message.DiscardDraft","UI-000021","下書きを破棄しますか？","","未翻訳（仮文言）","書きかけのコミットメッセージを消す前の確認","","SCR-000021 ソース管理 leaveText"
-"Workbench.SourceControl.Message.DiscardDraftLoss","UI-000021","コミットメッセージだけを消します。ファイルは残ります。","","未翻訳（仮文言）","下書きを消すと失う内容と残る内容","","SCR-000021 ソース管理 leaveText"
-"Workbench.SourceControl.Message.Leave","UI-000021","入力中の内容を破棄しますか？","","未翻訳（仮文言）","書きかけの入力を残して、別の画面や作業領域へ移る前の確認","","SCR-000021 ソース管理 leaveText"
-"Workbench.SourceControl.Message.LeaveDraft","UI-000021","コミットメッセージの下書きを消して移ります。","","未翻訳（仮文言）","移ると失う入力。コミットメッセージだけがあるとき","","SCR-000021 ソース管理 leaveText"
-"Workbench.SourceControl.Message.LeavePattern","UI-000021","追加中の除外パターンを消して移ります。","","未翻訳（仮文言）","移ると失う入力。除外パターンだけがあるとき","","SCR-000021 ソース管理 leaveText"
-"Workbench.SourceControl.Message.LeaveBoth","UI-000021","コミットメッセージの下書きと追加中の除外パターンを消して移ります。","","未翻訳（仮文言）","移ると失う入力。両方があるとき","","SCR-000021 ソース管理 leaveText"
-"Workbench.SourceControl.Message.DiscardAndLeave","UI-000021","破棄して移る","","未翻訳（仮文言）","書きかけの入力を捨てて、別の画面や作業領域へ移る確定","","SCR-000021 ソース管理 leaveText"
-"Workbench.SourceControl.Message.Moved","UI-000021","入力後に対象が変わりました","","未翻訳（仮文言）","コミットの対象が変わったため、確定の前に示す再確認の見出し","","SCR-000021 ソース管理 RecheckDialog props.title（rechecking）"
-"Workbench.SourceControl.Message.MovedAgain","UI-000021","最新の対象を確認し直してください。","","未翻訳（仮文言）","再確認の間に、対象がもう一度変わったか、取得できなくなったとき","","SCR-000021 ソース管理 RecheckText value（rechecking、かつ stale）"
-"Workbench.SourceControl.Message.CommitTargets","UI-000021","現在のステージ内容で確定します：{paths}","","未翻訳（仮文言）","再確認で示す、コミットの対象","{paths} list 例 src/a.ts、src/b.ts","SCR-000021 ソース管理 RecheckText value（rechecking、かつ 「stale」でない）"
+{partial} list 例 src/a.ts ステージだけにある編集を持つファイル","SCR-000021 ソース管理 UnstageWithLossLoss value（request.kind が ""Workbench.SourceControl.UnstageWithLoss""）
+SCR-000021 ソース管理 ReplaceStagedChangesLoss value（request.kind が ""Workbench.SourceControl.ReplaceStagedChanges""）"
+"Workbench.SourceControl.Message.DeleteRule","UI-000021","パターンを削除しますか？","","未翻訳（仮文言）","利用者が書いた除外パターンを消す前の確認","","SCR-000021 ソース管理 DeleteRuleDialog props.title（request.kind が ""Workbench.SourceControl.DeleteRule""）"
+"Workbench.SourceControl.Message.DeleteRuleLoss","UI-000021","{pattern} のみを利用者設定から削除します。ファイルは残ります。","","未翻訳（仮文言）","除外パターンを消すと失う内容と残る内容","{pattern} text 例 dist/","SCR-000021 ソース管理 DeleteRuleLoss value（request.kind が ""Workbench.SourceControl.DeleteRule""）"
+"Workbench.SourceControl.Message.DiscardDraft","UI-000021","下書きを破棄しますか？","","未翻訳（仮文言）","書きかけのコミットメッセージを消す前の確認","","SCR-000021 ソース管理 DiscardDraftDialog props.title（request.kind が ""Workbench.SourceControl.DiscardDraft""）"
+"Workbench.SourceControl.Message.DiscardDraftLoss","UI-000021","コミットメッセージだけを消します。ファイルは残ります。","","未翻訳（仮文言）","下書きを消すと失う内容と残る内容","","SCR-000021 ソース管理 DiscardDraftLoss value（request.kind が ""Workbench.SourceControl.DiscardDraft""）"
+"Workbench.SourceControl.Message.Leave","UI-000021","入力中の内容を破棄しますか？","","未翻訳（仮文言）","書きかけの入力を残して、別の画面や作業領域へ移る前の確認","","SCR-000021 ソース管理 LeaveWithUnsavedChangesDialog props.title（request.kind が ""Workbench.SourceControl.LeaveWithUnsavedChanges""）"
+"Workbench.SourceControl.Message.LeaveDraft","UI-000021","移ると、コミットメッセージの下書きは失われます。","","未翻訳（仮文言）","移ると失う入力。コミットメッセージだけがあるとき","","SCR-000021 ソース管理 LeaveWithUnsavedChangesLoss value（request.kind が ""Workbench.SourceControl.LeaveWithUnsavedChanges""、かつ 「request.args.draft かつ request.args.pattern」でない、かつ request.args.draft）"
+"Workbench.SourceControl.Message.LeavePattern","UI-000021","移ると、追加中の除外パターンは失われます。","","未翻訳（仮文言）","移ると失う入力。除外パターンだけがあるとき","","SCR-000021 ソース管理 LeaveWithUnsavedChangesLoss value（request.kind が ""Workbench.SourceControl.LeaveWithUnsavedChanges""、かつ 「request.args.draft かつ request.args.pattern」でない、かつ 「request.args.draft」でない）"
+"Workbench.SourceControl.Message.LeaveBoth","UI-000021","移ると、コミットメッセージの下書きと追加中の除外パターンは失われます。","","未翻訳（仮文言）","移ると失う入力。両方があるとき","","SCR-000021 ソース管理 LeaveWithUnsavedChangesLoss value（request.kind が ""Workbench.SourceControl.LeaveWithUnsavedChanges""、かつ request.args.draft かつ request.args.pattern）"
+"Workbench.SourceControl.Message.DiscardAndLeave","UI-000021","破棄して移る","","未翻訳（仮文言）","書きかけの入力を捨てて、別の画面や作業領域へ移る確定","","SCR-000021 ソース管理 LeaveWithUnsavedChangesRun value（request.kind が ""Workbench.SourceControl.LeaveWithUnsavedChanges""）"
+"Workbench.SourceControl.Message.Moved","UI-000021","入力後に対象が変わりました","","未翻訳（仮文言）","コミットの対象が変わったため、確定の前に示す再確認の見出し","","SCR-000021 ソース管理 RecheckCommitDialog props.title（request.kind が ""Workbench.SourceControl.RecheckCommit""）"
+"Workbench.SourceControl.Message.MovedAgain","UI-000021","最新の対象を確認し直してください。","","未翻訳（仮文言）","再確認の間に、対象がもう一度変わったか、取得できなくなったとき","","SCR-000021 ソース管理 RecheckCommitLoss value（request.kind が ""Workbench.SourceControl.RecheckCommit""、かつ 「「ready」でない」でない、かつ lapsed）"
+"Workbench.SourceControl.Message.CommitTargets","UI-000021","現在のステージ内容で確定します：{paths}","","未翻訳（仮文言）","再確認で示す、コミットの対象","{paths} list 例 src/a.ts、src/b.ts","SCR-000021 ソース管理 RecheckCommitLoss value（request.kind が ""Workbench.SourceControl.RecheckCommit""、かつ 「「ready」でない」でない、かつ 「lapsed」でない）"
+"Workbench.SourceControl.Message.TargetChanged","UI-000021","確認している間に対象が変わりました。キャンセルして、もう一度操作してください。","","未翻訳（仮文言）","元に戻せない操作の確認中に、対象が変わったとき","","SCR-000021 ソース管理 DeleteRuleLapsed value（request.kind が ""Workbench.SourceControl.DeleteRule""、かつ ready かつ lapsed）
+SCR-000021 ソース管理 DiscardChangesLapsed value（request.kind が ""Workbench.SourceControl.DiscardChanges""、かつ ready かつ lapsed）
+SCR-000021 ソース管理 UnstageWithLossLapsed value（request.kind が ""Workbench.SourceControl.UnstageWithLoss""、かつ ready かつ lapsed）
+SCR-000021 ソース管理 ReplaceStagedChangesLapsed value（request.kind が ""Workbench.SourceControl.ReplaceStagedChanges""、かつ ready かつ lapsed）"
+"Workbench.SourceControl.Message.Pushed","UI-000021","{branch} をプッシュしました","","未翻訳（仮文言）","プッシュが相手に届いたと確かめられたときの知らせ","{branch} text 例 feature/v0.22","UI-000021 Workbench SourceControlPushCompletedToast value（shownMessage.kind が ""Workbench.SourceControl.PushCompleted""）
+SCR-000021 ソース管理 Toast value"

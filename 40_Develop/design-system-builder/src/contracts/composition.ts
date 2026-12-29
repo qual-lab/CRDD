@@ -4,6 +4,7 @@
  * @responsibility 部品をどこに置き、何を渡し、どの条件で見せ、どの操作を外へ伝えるかを、描画の技術に依存しないデータとして表す。React・DOM・CSS・ブラウザーの処理は持たない。
  * @trace ARCH-000003
  */
+import type { MessageSpec } from "./messages.ts";
 import type {
   Contract,
   InputSpec,
@@ -155,6 +156,7 @@ export const placeConditions = {
   Narrow: "boolean",
   Field: "boolean",
   Layer: "boolean",
+  ModalBlocked: "boolean",
   Pressable: "boolean",
   Locale: "text",
   Brand: "BrandAsset",
@@ -179,6 +181,8 @@ export type Composed = {
   /** 宣言式（条件・比較・組み合わせ）だけで求める算出値。 */
   values?: Readonly<Record<string, Value>>;
   methods?: Readonly<Record<string, MethodSpec>>;
+  /** UI と画面が書いた、確認と通知。型と構成への展開は messages.ts が行う。 */
+  messages?: Readonly<Record<string, MessageSpec & { composition: Placed }>>;
   composition: Placed;
 };
 /** 状態の更新関数の名前。 */

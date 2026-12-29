@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { parseSync } from "vite";
 
-type Node = { type: string; start: number; end: number } & Record<
+export type Node = { type: string; start: number; end: number } & Record<
   string,
   unknown
 >;
@@ -208,6 +208,40 @@ function functionOf(
   }
   return undefined;
 }
+/** 定義の本文と、その中の関数の場所。 */
+export type Source = {
+  text: string;
+  top: readonly Node[];
+  /** properties の get・initial、methods の run。書いた項目と、その中の関数。 */
+  getter: (name: string) => Node | undefined;
+  initial: (name: string) => Node | undefined;
+  method: (name: string) => Node | undefined;
+  /** 名前で渡した関数の宣言。 */
+  functionOf: (x: Node | undefined) => Node | undefined;
+  main: Node | undefined;
+};
+export function sourceOf(file: string): Source {
+  const text = readFileSync(file, "utf8"),
+    { program } = parseSync(file, text),
+    top = program.body as unknown as readonly Node[],
+    main = top.find((s) => s.type === "ExportDefaultDeclaration"),
+    d = functionOf(main?.declaration as Node | undefined, top),
+    values = bare(itemOf(d, "properties")?.value),
+    acts = bare(itemOf(d, "methods")?.value);
+  return {
+    text,
+    top,
+    main,
+    functionOf: (x) => functionOf(x, top),
+    getter: (k) => itemOf(bare(itemOf(values, k)?.value), "get"),
+    initial: (k) => itemOf(bare(itemOf(values, k)?.value), "initial"),
+    method: (k) => {
+      const p = itemOf(acts, k),
+        inside = p?.method ? undefined : bare(p?.value);
+      return inside?.type === "ObjectExpression" ? itemOf(inside, "run") : p;
+    },
+  };
+}
 export type Rules = {
   /** 関数の名前 → 読む項目。初期値の関数は、状態の名前で持つ。 */
   reads: ReadonlyMap<string, Read>;
@@ -221,11 +255,7 @@ type Wanted = {
   exposes: readonly string[];
 };
 export function rulesOf(file: string, out: string, wanted: Wanted): Rules {
-  const text = readFileSync(file, "utf8"),
-    { program } = parseSync(file, text),
-    top = program.body as unknown as readonly Node[],
-    main = top.find((s) => s.type === "ExportDefaultDeclaration"),
-    d = functionOf(main?.declaration as Node | undefined, top),
+  const { text, top, main, getter, initial, method } = sourceOf(file),
     reads = new Map<string, Read>(),
     used = new Set<string>(wanted.exposes);
   const wrong = (what: string): never => {
@@ -244,22 +274,9 @@ export function rulesOf(file: string, out: string, wanted: Wanted): Rules {
       ? `${JSON.stringify(name)}:${f.async ? "async " : ""}function${body}`
       : `${JSON.stringify(name)}:${body}`;
   };
-  const values = bare(itemOf(d, "properties")?.value),
-    acts = bare(itemOf(d, "methods")?.value),
-    getters = wanted.getters.map((k) =>
-      take(k, itemOf(bare(itemOf(values, k)?.value), "get")),
-    ),
-    initials = wanted.initials.map((k) =>
-      take(k, itemOf(bare(itemOf(values, k)?.value), "initial")),
-    ),
-    methods = wanted.methods.map((k) => {
-      const p = itemOf(acts, k),
-        inside = p?.method ? undefined : bare(p?.value);
-      return take(
-        k,
-        inside?.type === "ObjectExpression" ? itemOf(inside, "run") : p,
-      );
-    });
+  const getters = wanted.getters.map((k) => take(k, getter(k))),
+    initials = wanted.initials.map((k) => take(k, initial(k))),
+    methods = wanted.methods.map((k) => take(k, method(k)));
   if (![getters, initials, methods, wanted.exposes].some((x) => x.length))
     return { reads, code: undefined };
   // 使う名前から、最上位の宣言をたどる。

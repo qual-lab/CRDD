@@ -73,7 +73,7 @@ test("UI と画面が直接使う部品は、人が確かめた一覧と一致�
   assert.deepEqual(keysOf(screen.parts), direct);
   const both = direct.filter((k) => frame.includes(k));
   assert.deepEqual(both, ["Frame", "Icon", "IconButton", "Select"]);
-  assert.equal(new Set([...direct, ...frame]).size, 33);
+  assert.equal(new Set([...direct, ...frame]).size, 35);
   const { paths, ...route } = whole.routes[idOf("Select")];
   assert.deepEqual(route, { direct: true, through: ["SCR-000021"] });
   assert.deepEqual(paths, [["SCR-000021"]]);

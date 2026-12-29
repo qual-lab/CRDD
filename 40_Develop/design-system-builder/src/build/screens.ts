@@ -10,8 +10,10 @@ import { must } from "../contracts/must.ts";
 import { type Warning, warningText } from "../contracts/notice.ts";
 import type { Product } from "../registry/collect.ts";
 import type { Usage } from "../registry/usage.ts";
+import type { FlowPage } from "../viewer/screens/flow.ts";
 import type { Usage as Shown } from "../viewer/screens/usage.ts";
 import { type Article, chapterHtml } from "./article.ts";
+import type { FlowBook } from "./flow.ts";
 import { data, escapeHtml, page, source, up } from "./html.ts";
 import type { Materials } from "./icons.ts";
 import { type PageRecord, pageOfScreen, type ScreenPage } from "./pages.ts";
@@ -28,6 +30,8 @@ const viewsFor = (s: ScreenPage): Record<string, string> => ({
   ),
   single: "画面だけ",
 });
+/** 画面遷移のページ。 */
+export const flowPath = (ui: string): string => `Screens/${ui}/flow.html`;
 export function writeScreens(
   { ui, placers }: Product,
   usage: Usage,
@@ -39,6 +43,7 @@ export function writeScreens(
   materials: Materials,
   out: string,
   warnings: readonly Warning[],
+  book: FlowBook,
 ): void {
   const base = `Products/${ui.namespace}/`;
   for (const s of screens) {
@@ -70,7 +75,7 @@ export function writeScreens(
         // 説明（.doc）と操作（#tools）・見本の並び（#views）を閲覧画面が使い、見本だけを開くときは説明を外して main.product を表示する。
         `\n<div class="doc"><div class="top"><div><div class="eyebrow">${s.id} ／ 第${s.revision}版・${escapeHtml(s.state)}</div><h1 id="title">${escapeHtml(d.name)}</h1></div><div id="tools" class="controls"></div></div>\n` +
           `<div class="spec"><aside>\n${article(d, path, []).map(chapterHtml).join("\n")}\n` +
-          `<p class="muted">${escapeHtml(s.assetVersion)} ／ ${source(label(s.id))} ／ <a href="${up(path)}Screens/${ui.id}/index.html#ref-${s.id}">直接・内包利用と版</a></p></aside>` +
+          `<p class="muted">${escapeHtml(s.assetVersion)} ／ ${source(label(s.id))} ／ <a href="${up(path)}Screens/${ui.id}/index.html#ref-${s.id}">直接・内包利用と版</a> ／ <a href="${up(path)}${flowPath(ui.id)}?scene=${s.id}">画面遷移</a></p></aside>` +
           '<div><div id="views"></div></div></div></div>\n' +
           `<main class="product" hidden data-id="${s.id}" data-view-choices="${escapeHtml(JSON.stringify(viewsFor(s)))}"` +
           (placed.length
@@ -138,6 +143,7 @@ export function writeScreens(
         "</p>"
       : "") +
     "<div data-views></div></section>\n" +
+    `<p><a href="flow.html">画面遷移と確認・通知</a>で、操作ごとの行き先と、出る確認を確かめられます。</p>` +
     '<section id="usage"><h2>部品と、使う UI・画面</h2><p>直接の利用と、画面や部品を経由する利用を分けて示します。同じ UI・画面へ複数の経路で届く部品も、利用者は一つとして数えます。</p><div class="usage"></div></section>\n' +
     '<section id="structure"><h2>構成</h2><p>UI と画面の定義から作った、配置・差し込み先・条件・繰り返しと、渡した値・通知の行き先です。</p><div data-structure></div></section>\n' +
     '<section id="interface"><h2>公開Interface</h2><p>UI と画面が外へ約束するものと、差し込み先が中身に求めるものです。定義から作っています。</p><div data-contract></div></section>\n' +
@@ -149,5 +155,51 @@ export function writeScreens(
   writeFileSync(
     join(out, path),
     page(path, `${name} の構成と利用関係`, {}, {}, body),
+  );
+  const shownFlow: FlowPage = {
+      ...book,
+      names: Object.fromEntries(
+        usage.views.map((v) => [
+          v.id,
+          v.id === ui.id ? name : v.name.replace(v.id, "").trim(),
+        ]),
+      ),
+      pages: Object.fromEntries([
+        ...screens.map((s) => [s.id, from(s.path)]),
+        [ui.id, "index.html"],
+      ]),
+      samples: Object.fromEntries(
+        screens.map((s) => [
+          s.id,
+          Object.entries(viewsFor(s)).map(([k, title]) => ({
+            name: title,
+            path: `${from(s.path)}?view=${encodeURIComponent(k)}`,
+          })),
+        ]),
+      ),
+    },
+    title = `${name} の画面遷移と確認・通知`;
+  writeFileSync(
+    join(out, flowPath(ui.id)),
+    page(
+      flowPath(ui.id),
+      title,
+      {},
+      {},
+      '<div class="doc"><main data-flow>\n<div class="top"><div><div class="eyebrow">' +
+        ui.id +
+        "</div><h1>" +
+        escapeHtml(title) +
+        "</h1></div></div>\n" +
+        '<section id="flow"><h2>画面遷移</h2><p>UI と画面の定義から作った図です。場面は、行き先として分かり、そこで確認や操作ができる表示の単位です。同時に見える並べ方の違いは、一つの場面として扱います。画面を開く・主表示を切り替えるなど、囲みの中へ入る移動は囲みで示し、線は引きません。場面を選ぶと、出入りする移動だけを強調し、下に条件と根拠を示します。</p>' +
+        '<div class="controls" data-flow-tools></div>' +
+        '<p class="flowLegend"><span class="sure">定義から確定した移動</span><span class="maybe">条件による候補</span><span class="out">続きは外が決める要求</span></p>' +
+        '<div class="flowBoard" data-flow-board role="group" aria-label="画面遷移の図"></div>' +
+        '<div class="flowDetail" data-flow-detail aria-live="polite"></div><div data-flow-list></div></section>\n' +
+        '<section id="messages"><h2>確認・通知の一覧</h2><p>UI と画面が名前を付けて書いた Message です。優先順位は Critical・High・Normal・Low の順で、同じ順位の中は数の大きいものを先に見せます。画面の中の結果・誤り・空の表示は含みません。</p><div data-flow-messages></div></section>\n' +
+        '<section id="limits"><h2>定義だけでは決まらない所</h2><p>外の処理の結果と、組み込む側が決める行き先は、ここでは確定しません。「入口だけ」には、行き先の画面がまだ定義にないものと、頼んだ後の表示を組み込む側が決めるものがあります。同じ画面のまま対象だけが替わる変更は、移動として示しません。画面全体を追いきれなかったときは、その所をこの一覧に示します。業務仕様（BHV）との明示の対応がないものは、結び付けずに残しています。</p><div data-flow-limits></div></section>\n' +
+        data("flowData", shownFlow) +
+        "</main></div>",
+    ),
   );
 }

@@ -21,90 +21,33 @@ import {
   ref,
   read,
 } from "../../support/theme.ts";
+import {
+  B,
+  C,
+  base,
+  env,
+  every,
+  ids,
+  logicalType,
+  made,
+  moved,
+  reaches,
+  run,
+  themes,
+  value,
+} from "../../support/colors.ts";
 import { copy, load, structure, entriesOf } from "../../support/official.ts";
 const { resolve } = await load("resolver/resolve");
 const { parse } = await load("contracts/json");
 const { definitions } = await load("@product/definitions");
-const { logical } = await load("registry/logical");
-const { idOf } = await load("contracts/attributes");
-const { valueAt, routeOf, derivedOf } = await load("generator/design");
+const { valueAt, routeOf } = await load("generator/design");
 const { evaluate, none } = await load("contracts/color");
-const { references, solid } = await load("contracts/token-types");
+const { solid } = await load("contracts/token-types");
 const { roles, prefix } = await load("@product/roles");
 const { catalog } = await load("@product/catalog");
 const { trail, palette, states, contrasts } = await load("resolver/palette");
 // 色の割り当て：値・参照・式の三つだけで決め、役割ごとに独立して、または意図した範囲だけ一緒に変わる。
-const base = resolve(),
-  themes = Object.keys(base.semantic.crdd),
-  B = "Semantic.Base.",
-  C = "Semantic.Components.",
-  red = color(1, 0, 0);
-const run = (files, mutate?) => resolve(patch(files, mutate));
-const env = (t) => ({ brand: "crdd", theme: t }),
-  conditions = [
-    {},
-    { narrow: true },
-    { coarse: true },
-    { narrow: true, coarse: true },
-  ];
-const ids = [...logical.nodes.values()].flatMap((n) =>
-  [...n.slots.values()].flatMap((s) =>
-    Object.keys(s.cells).map((state) => idOf(n, s.path, state)),
-  ),
-);
-const value = (r, id, t, c = {}) =>
-  JSON.stringify(
-    flat(
-      id.startsWith(B)
-        ? r.semantic.crdd[t].tokens[id].$value
-        : valueAt(r, id, env(t), c).$value,
-    ),
-  );
-const types = new Map(
-    [...logical.nodes.values()].flatMap((n) =>
-      [...n.slots.values()].flatMap((s) =>
-        Object.keys(s.cells).map((state) => [idOf(n, s.path, state), s.type]),
-      ),
-    ),
-  ),
-  logicalType = (id) => types.get(id);
-/** 標準から変わった論理 ID。 */
-const first = new Map(),
-  was = (t, c) => {
-    const k = t + JSON.stringify(c);
-    if (!first.has(k))
-      first.set(k, new Map(ids.map((id) => [id, value(base, id, t, c)])));
-    return first.get(k);
-  };
-const moved = (r, t, c = {}) =>
-  ids.filter((id) => value(r, id, t, c) !== was(t, c).get(id));
-const every = (name, token, check) => {
-  for (const t of themes)
-    check(run({ [theme(t)]: { [`${B + name}.Color`]: token } }), t);
-};
-/** 式の材料の ID。 */
-const made = (r, x, t) => {
-  const f = derivedOf(r, x, env(t));
-  return f
-    ? references(Array.isArray(f) ? "fill" : "color", f).map((x) => x.id)
-    : [];
-};
-/** 経路と式の材料に、その役割を含むか。 */
-const reaches = (r, id, to, t) => {
-  const seen = new Set();
-  const go = (x) => {
-    if (seen.has(x)) return false;
-    seen.add(x);
-    return (
-      x === to ||
-      routeOf(r, x, env(t)).some((y) => y === to) ||
-      made(r, x, t).some(go) ||
-      routeOf(r, x, env(t)).slice(1).some(go)
-    );
-  };
-  return go(id);
-};
-
+const red = color(1, 0, 0);
 test("成功だけを変えると、成功の文字と淡い面が追従し、差分の追加は変わらない。異常と削除、逆方向も同じ", () => {
   const find = (re) => ids.filter((id) => re.test(id));
   for (const [name, own, other] of [
@@ -190,40 +133,6 @@ test("項目ホバーは常設の面を変えず、画面下地は強調面の�
       value(base, `${B}Structural.Canvas.Color`, t),
     );
   });
-});
-const paths = new Map(),
-  routes = (t) => {
-    if (!paths.has(t))
-      paths.set(t, new Map(ids.map((x) => [x, routeOf(base, x, env(t))])));
-    return paths.get(t);
-  };
-test("共通の役割を一つ変えると、参照でつながる属性はすべて新しい色になり、つながらない属性とほかのテーマは変わらない", () => {
-  const token = color(0.123, 0.456, 0.789),
-    want = JSON.stringify(token.$value);
-  // 一つおきのテーマをまとめて変え、残りのテーマが変わらないことを同時に確かめる。
-  for (const name of Object.keys(roles)
-    .filter((k) => roles[k]?.type === "color")
-    .map((k) => k.slice(0, -6)))
-    for (const turn of [0, 1]) {
-      const id = `${B + name}.Color`,
-        on = themes.filter((_, i) => i % 2 === turn),
-        r = run(Object.fromEntries(on.map((t) => [theme(t), { [id]: token }])));
-      for (const t of themes.filter((t) => !on.includes(t)))
-        assert.deepEqual(
-          r.semantic.crdd[t],
-          base.semantic.crdd[t],
-          `${name} ${t}`,
-        );
-      for (const t of on)
-        for (const c of name === "Accent.Default" ? conditions : [{}])
-          for (const x of ids) {
-            const v = value(r, x, t, c);
-            if (routes(t).get(x).includes(id))
-              assert.equal(v, want, [name, t, x].join(" "));
-            else if (logicalType(x) !== "shadow" && v !== was(t, c).get(x))
-              assert(reaches(base, x, id, t), [name, t, x].join(" "));
-          }
-    }
 });
 test("ブランドの識別色は、テーマと部品の色・式の材料から参照できる", () => {
   const mark = base.marks.crdd.$value,

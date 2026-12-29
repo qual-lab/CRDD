@@ -1,0 +1,51 @@
+{
+ "page": {
+  "category": "Overlay",
+  "path": "Components/Toast/toast.html",
+  "viewpoint": "種別が図柄と文字の両方で分かり、長い文でも閉じる操作が残るか確認します。",
+  "format": "matrix"
+ },
+ "properties": {
+  "tone": "Success",
+  "icon": "check",
+  "children": "送信しました"
+ },
+ "options": {
+  "種別": {
+   "完了": {
+    "tone": "Success",
+    "icon": "check"
+   },
+   "注意": {
+    "tone": "Warning",
+    "icon": "warning"
+   },
+   "失敗": {
+    "tone": "Error",
+    "icon": "warning"
+   },
+   "補足": {
+    "tone": "Accent",
+    "icon": "flag"
+   }
+  },
+  "文の長さ": {
+   "短い": {
+    "children": "送信しました"
+   },
+   "長い": {
+    "children": "共有の設計書に関する三つの変更を送信しました。確認が終わるまで、元の版も残ります。"
+   }
+  }
+ },
+ "comparison": {
+  "rows": "種別",
+  "columns": "文の長さ"
+ },
+ "view": {
+  "inline": [
+   "preview",
+   "card"
+  ]
+ }
+}

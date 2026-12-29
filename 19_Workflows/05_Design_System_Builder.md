@@ -37,10 +37,40 @@ npm --prefix 00_CRDD/40_Develop/design-system-builder ci --omit=dev --install-li
   別の場所から実行する場合は`--root <対象>`を付ける。
 - 一つの製品だけを作り直す場合は`--ui <UI-ID>`を付ける。
   画面の定義を消した後や、所属を変えた後は、付けずに全体を作り直す。
-- 失敗すると終了値1で停止し、対象のIDと原因を示す。
-  前回の出力は残る。
+- 失敗すると終了値1で停止し、対象のIDと原因、前回の出力がどうなったかを示す。
+- 同じ出力先を別の生成が先に更新していたら、差し替えずに止まる。
+  もう一度実行する。
+- Ctrl+Cで中止すると、子プロセスの終わりを待って後始末し、終了値130で終わる。
 - `04_UI/Design_System/`は生成物だけを置く場所である。
   手で変更せず、定義を直して作り直す。
+
+### 前回の出力を戻す
+
+差し替えの途中で止まり、`04_UI/Design_System/`がなくなることがある。
+次の生成は始まる前に止まり、退避した旧版の場所を示す。
+
+1. ほかの生成が動いていないことを確かめる。
+2. 示された`Design_System.previous-…`（複数あれば、最も新しいと示されたもの）の名前を、`Design_System`に戻す。
+3. もう一度、生成する。
+
+旧版が要らなければ、退避したフォルダーを消してから生成する。
+
+`04_UI/Design_System/`があるのに`Design_System.previous-…`も残っているのは、差し替えた後に消せなかった旧版である。
+生成は成立しているため、公開先の中身を確かめてから消してよい。
+
+### 残った作業領域を調べる
+
+強制終了などで残った領域を、使用中・回収可能・復旧用・不明に分けて一覧にする。
+一覧を示すだけで、削除はしない。
+旧版は、既定の出力先の隣だけを見る。`--out`で別の場所へ生成したときは、その隣を自分で確かめる。
+
+```powershell
+npm --prefix 40_Develop/design-system-builder run areas
+```
+
+消してよいのは、回収可能と、中身を確かめて不要と分かった不明だけである。
+使用中は消さない。
+復旧用は、前の節に従って戻すか、不要と確かめるまで消さない。
 
 ## 閲覧
 
@@ -72,6 +102,23 @@ node template/tools/crdd-design-system-builder.ts describe --ui UI-000021 UDC-00
 現在の関係は、閲覧画面の「構成と利用関係」か、上の`describe`で確かめる。
 部品を変えるときは、`reaches`が示す影響先を確かめ、理由・影響・確認結果をCHGに残す。
 過去の定義との差はGit、版は各定義書の改訂履歴で確かめる。
+
+## 画面遷移と確認・通知を確かめる
+
+閲覧画面の「Screen Design」で、UIの「画面遷移と確認・通知」を開く。
+図と一覧は`definition.ts`から毎回作る。
+図だけを直すことはできない。
+
+| 見る所 | 分かること |
+|---|---|
+| 表示幅の切替 | 広い幅と狭い幅で違う段と、一段戻る操作 |
+| 場面を選ぶ | その場面から出る移動、操作、条件と、実際の見本 |
+| 移動の区分 | 定義から確定したもの、条件による候補、続きを外が決めるもの |
+| 未解決 | 着く先の定義がない入口と、定義だけでは決まらない経路。場所と理由が付く。「追いきれない」とあれば、その画面の図は一部である |
+| 確認・通知の一覧 | 種類ごとの文、使う部品、応答、見せる場所、順と時間 |
+
+確認・通知を足すときは、出す画面の`definition.ts`の`messages`へ書き、定義書にK番号と出す理由を書く。
+書き方は[設計書](../06_Architecture/Details/design-system-builder/01_Architecture.md#確認と通知message)に従う。
 
 ## 定義を足す
 
@@ -106,6 +153,35 @@ node template/tools/crdd-design-system-builder.ts describe --ui UI-000021 UDC-00
    画面は、「画面だけ」と、製品に置いた表示の両方を確かめる。
    「見本の対象外」が出た操作は、見本に例がないことを示す。
    確かめる必要があるときだけ、応答例を足す。
+
+<a id="run-tests"></a>
+
+## 試験を実行する
+
+CRDDのリポジトリでBuilderを変えたときに使う。
+必要な範囲を選び、最後に全体を1回通す。
+
+| 区分 | 使うとき | 実行 |
+|---|---|---|
+| 単体 | 書いている途中の確認 | `npm --prefix 40_Develop/design-system-builder run test:unit` |
+| 結合 | 定義・値・構成のつながりを確かめる | `npm --prefix 40_Develop/design-system-builder run test:integration` |
+| システム | 生成と、実際のブラウザーでの操作・描画を確かめる | `npm --prefix 40_Develop/design-system-builder run test:system` |
+| 網羅 | 全ページ・全テーマ・全幅を通す | `npm --prefix 40_Develop/design-system-builder run test:sweep` |
+| 全体 | 上の4区分をまとめて通す | `npm --prefix 40_Develop/design-system-builder run test:run` |
+
+一つのファイルだけなら、Builderのフォルダーで `node scripts/test.ts tests/system/fill.system.test.ts` のように選ぶ。
+`npm test` は、型・書式・lintの検査の後に全体を通す。
+
+- 同時に動かせる実行は一つである。
+  別の実行があるときは、始めずに終わる。
+  終わるのを待ってから、もう一度動かす。
+- 「残っているもの」が出たときは失敗である。
+  示されたプロセスと領域を確かめる。
+- 始めるときと終わるときに、強制終了した生成・問い合わせ・型検査が残した「回収可能」の領域も消す。
+  中を調べたいときは、先に写しておく。
+  退避した旧版と、使用中・不明の領域は消さない。
+- 同時の上限は、[設計書](../06_Architecture/Details/design-system-builder/01_Architecture.md#test-limits)に示す。
+  メモリーの少ない機器では、`DSB_CHILDREN`・`DSB_PRODUCTS`・`DSB_BROWSERS` を小さくする。
 
 ## 実際の定義で見る
 

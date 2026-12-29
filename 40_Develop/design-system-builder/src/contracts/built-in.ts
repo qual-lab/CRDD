@@ -506,6 +506,27 @@ const everyRegion: readonly Parts[] = [
         note: "この値が替わって描き終えるたびに、onSettled を知らせる",
       },
       onSettled: event(),
+      returnFocus: {
+        type: "boolean?",
+        note: "焦点が中にあるまま外れるとき、入る前の操作へ戻す",
+      },
+      keepClear: {
+        type: "boolean?",
+        note: "上に重ねる領域（aboveClear）に覆わせない。画面の下に置く操作の行など",
+      },
+      aboveClear: {
+        type: "boolean?",
+        note: "下端に重ねた領域を、同じ親の中の覆わせない領域（keepClear）のすぐ上へずらす",
+      },
+      duration: {
+        type: "number?",
+        note: "見せておく時間（ミリ秒）。見えていて、触れていない間だけ数える。省くと数えない",
+      },
+      onElapsed: { ...event(), note: "見せておく時間が過ぎた" },
+      onPaused: {
+        ...event("number"),
+        note: "時間が過ぎる前に外れたときの、残りの時間（ミリ秒）",
+      },
     },
   },
 ];

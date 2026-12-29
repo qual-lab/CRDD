@@ -8,15 +8,9 @@
  */
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { join } from "node:path";
 import { must } from "../../src/contracts/must.ts";
 import { area, clean, generate } from "../support/area.ts";
-import {
-  browserPath,
-  launch,
-  type Browser,
-  type Tab,
-} from "../support/browser.ts";
+import { browserPath, shareBrowser, type Tab } from "../support/browser.ts";
 import { minimal, names, writeDefinitions } from "../support/minimal.ts";
 import { placedPage } from "../support/page.ts";
 const skip = browserPath()
@@ -130,14 +124,12 @@ const flat = {
   },
   green = "rgb(0, 255, 0)";
 describe("架空の定義の塗り", { skip, concurrency: 2 }, () => {
-  let browser: Browser, placed: string;
+  const browser = shareBrowser("fill-profile");
+  let placed: string;
   before(async () => {
     const root = area("fill-view");
     writeDefinitions(root, shown());
     const done = await Promise.allSettled([
-      launch(join(area("fill-profile"), "p")).then((b) => {
-        browser = b;
-      }),
       placedPage(root, "UI-000901", turning, "fill-page").then((x) => {
         placed = x;
       }),
@@ -145,7 +137,7 @@ describe("架空の定義の塗り", { skip, concurrency: 2 }, () => {
     for (const d of done) if (d.status === "rejected") throw d.reason;
   });
   after(async () => {
-    await browser?.close();
+    await browser.close();
     clean();
   });
   const seen = (t: Tab, where: string) =>

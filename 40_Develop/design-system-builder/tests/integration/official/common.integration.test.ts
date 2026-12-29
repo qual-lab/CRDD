@@ -8,8 +8,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { run } from "../../support/area.ts";
 import { flat } from "../../support/theme.ts";
-import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve as resolvePath } from "node:path";
@@ -186,7 +186,7 @@ test("共通の定義は、選択子・CSS の変数・CSS の性質・React の
     })(program);
   }
 });
-test("画面の実装・見本・CSS・外部の部品を読めなくしても、構造・値・公開契約・参照の記録が同じになる", () => {
+test("画面の実装・見本・CSS・外部の部品を読めなくしても、構造・値・公開契約・参照の記録が同じになる", async () => {
   const file = join(context.work, "common-only.ts"),
     at = (f) => JSON.stringify(pathToFileURL(join(builder, "src", f)).href);
   writeFileSync(
@@ -201,14 +201,12 @@ const r=resolve(),h=x=>createHash('sha256').update(JSON.stringify(x)).digest('he
 console.log(JSON.stringify([logical.nodes.size,describe(r,'Container','Panel',{brand:'crdd',theme:'cosmos'},{narrow:true}),...[g.list,g.contract,g.text,r.entries,r.semantic].map(h)]))`,
   );
   try {
-    const run = (args) =>
-        JSON.parse(
-          execFileSync(process.execPath, args, {
-            encoding: "utf8",
-            maxBuffer: 1 << 28,
-          }),
-        ),
-      [size, panel, ...hashes] = run([file]);
+    const told = async (args) => {
+        const r = await run(args);
+        assert.equal(r.code, 0, r.error);
+        return JSON.parse(r.out);
+      },
+      [size, panel, ...hashes] = await told([file]);
     const made = generate(logical, r),
       h = (x) => createHash("sha256").update(JSON.stringify(x)).digest("hex"),
       here = JSON.parse(
@@ -229,7 +227,7 @@ console.log(JSON.stringify([logical.nodes.size,describe(r,'Container','Panel',{b
       [made.list, made.contract, made.text, r.entries, r.semantic].map(h),
     );
     // 問い合わせには、値に加えて、定義書の設計の本文が付く。
-    const { document, ...asked } = run([
+    const { document, ...asked } = await told([
       entry,
       "describe",
       "--ui",
@@ -474,7 +472,7 @@ test("入れ子の指定は、書いた属性とその追従だけを指定と�
     ).attributes.find((a) => a.path === "Header.Container.Gap").given,
   );
 });
-test("None と 0 は値の形で返り、未知のテーマ・条件は理由を示して拒む", () => {
+test("None と 0 は値の形で返り、未知のテーマ・条件は理由を示して拒む", async () => {
   const at = (given, k) =>
     describe(r, "Container", "Card", standard, {}, given).attributes.find(
       (a) => a.path === k,
@@ -502,23 +500,19 @@ test("None と 0 は値の形で返り、未知のテーマ・条件は理由を
     () => describe(r, "Container", "Card", { brand: "crdd", theme: "cosmo" }),
     /ブランド・テーマがない crdd\/cosmo/,
   );
-  const cli = spawnSync(
-    process.execPath,
-    [
-      entry,
-      "describe",
-      "--ui",
-      "UI-000021",
-      "--root",
-      repository,
-      "Container.Card",
-      "crdd/default",
-      "narow",
-    ],
-    { encoding: "utf8" },
-  );
-  assert.notEqual(cli.status, 0);
-  assert.match(cli.stderr, /条件は narrow・coarse だけを受ける narow/);
+  const cli = await run([
+    entry,
+    "describe",
+    "--ui",
+    "UI-000021",
+    "--root",
+    repository,
+    "Container.Card",
+    "crdd/default",
+    "narow",
+  ]);
+  assert.notEqual(cli.code, 0);
+  assert.match(cli.error, /条件は narrow・coarse だけを受ける narow/);
 });
 test("公開入力の検証は、画面のない場所でも誤りを知らせ、使わない", () => {
   const said = [],

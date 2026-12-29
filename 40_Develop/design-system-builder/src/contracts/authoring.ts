@@ -24,6 +24,7 @@ import {
   type SlotNode,
   type TextNode,
 } from "./composition.ts";
+import type { MessageSpec, MessagesNode } from "./messages.ts";
 import type { ScreenDefinition as NormalScreen } from "./screen.ts";
 import type { Contract, InputSpec, Pact, TypeName, Types } from "./shape.ts";
 import type { UIDefinition as NormalUI } from "./ui.ts";
@@ -109,7 +110,13 @@ export type Part = Omit<
 /** 名前のある配置。 */
 export type Named = { part: string } & Placing;
 type Group = Omit<GroupNode, "group"> & { group: readonly Placed[] };
-export type Placed = Part | TextNode | AgainNode | Group | SlotNode;
+export type Placed =
+  | Part
+  | TextNode
+  | AgainNode
+  | Group
+  | SlotNode
+  | (Common & MessagesNode);
 /** 部品の入力へ、中身として渡す配置。 */
 export const nodes = filled as unknown as (
   ...list: readonly Placed[]
@@ -132,11 +139,20 @@ export type Definition = Pick<
     styles: Styles;
     composition: Placed;
   };
+/** UI と画面が書く、確認と通知。名前は項目の名前で、種類（kind）は所有者の名前を付けて作る。 */
+export type Messages = Readonly<
+  Record<string, MessageSpec & { composition: Placed }>
+>;
 /** UI。composition を書いた UI は、部品・画面・ほかの UI を置いて描く。name は生成する描画の名前、surface は外観を適用する範囲。共通の標準のように描かない UI は、どれも書かない。 */
 export type UIDefinition = Omit<NormalUI, "view"> &
   Concepts &
-  Partial<Pick<NonNullable<NormalUI["view"]>, "name" | "surface">>;
+  Partial<Pick<NonNullable<NormalUI["view"]>, "name" | "surface">> & {
+    messages?: Messages;
+  };
 /** 画面。画面の全体か一部を表し、UI がほかの部品と同じように置く。置く側は、ここには書かない。 */
 export type ScreenDefinition = Concepts &
-  Pick<NormalScreen, "id" | "name"> & { composition: Placed };
+  Pick<NormalScreen, "id" | "name"> & {
+    messages?: Messages;
+    composition: Placed;
+  };
 export type { Common, Filled };

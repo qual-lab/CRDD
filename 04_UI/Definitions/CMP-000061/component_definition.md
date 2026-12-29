@@ -68,6 +68,7 @@ Layout の器で、外枠は Container が持つ。
 ### スクロール
 
 - Header と Footer は固定し、Content だけをスクロールする。
+- 下部（Footer）は、画面に重ねる共通の表示（通知など）に覆わせない。
 - Scroll は None・Vertical・Horizontal・Both、表示は Auto・Always・Hidden（Hidden でもスクロールする）。
 - スクロールする本文の読み上げ名は、名前（label）で示す。
 - Content は位置の取得・復元を持ち、安定した ID で戻して、描画し直しても位置を初期化しない。
@@ -107,3 +108,4 @@ Variant の Primary を Base にし、汎用の配置は [Frame](../CMP-000091/c
 スクロールバーの見た目は appearance の VerticalBar・HorizontalBar で受ける（旧 scrollBars）。
 見出し・下部の中身が空のときは、領域も区切り線も描かない。
 置いた側から呼べる処理（公開の Methods）として focus（本文へ焦点を移す）を加えた（旧 scrollRef）。
+下部を、重ねる共通の表示に覆わせないようにした（[経緯](../../../99_Roadmap/Changes/CHG-000083/ui-review/messages-and-transitions.md#notice-place)）。

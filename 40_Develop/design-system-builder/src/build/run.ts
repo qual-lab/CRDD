@@ -13,7 +13,6 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
-  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -29,13 +28,26 @@ import {
   definitionsOf,
   type UI,
 } from "../registry/collect.ts";
+import { limited } from "./limited.ts";
 import { checkLinks } from "./links.ts";
+import {
+  checkRetired,
+  incidental,
+  replaceOutput,
+  retiredOf,
+  vacant,
+  versionOf,
+} from "./output.ts";
 import { checkSampleFolders } from "./sample-folder.ts";
 import { buildViewer } from "./viewer.ts";
+import { openArea, workBase } from "./work-area.ts";
+
 export type Options = {
   /** 対象のリポジトリの先頭 */ root: string /** 一つの UI だけを作り直す */;
   ui?: string /** 出力先（既定は 04_UI/Design_System） */;
   out?: string;
+  /** 中止の合図。動いている子プロセスを終わらせ、後始末をしてから失敗を返す。 */
+  signal?: AbortSignal;
 };
 /** 実際の表記にそろえた場所。Windows では、同じファイルを大文字小文字の違う書き方で読むと別のモジュールになる。まだない場所は、実在する親でそろえる。 */
 function actual(at: string): string {
@@ -45,16 +57,21 @@ function actual(at: string): string {
   return up === full ? full : join(actual(up), basename(full));
 }
 const child = join(actual(import.meta.dirname), "child.ts");
-function run(args: readonly string[]): Promise<void> {
+/** 終了を見届けてから返る。中止したときも、子が書き終える前に作業領域を消さない。 */
+function run(args: readonly string[], signal?: AbortSignal): Promise<void> {
   return new Promise((done, fail) => {
+    signal?.throwIfAborted();
     const p = spawn(process.execPath, [child, ...args], {
         stdio: ["ignore", "ignore", "pipe"],
         windowsHide: true,
       }),
-      errors: Buffer[] = [];
+      errors: Buffer[] = [],
+      stop = () => p.kill();
+    signal?.addEventListener("abort", stop, { once: true });
     p.stderr.on("data", (x: Buffer) => errors.push(x));
     p.once("error", fail);
     p.once("close", (code) => {
+      signal?.removeEventListener("abort", stop);
       if (code === 0) done();
       else
         fail(
@@ -103,15 +120,18 @@ function copyAssets(uis: readonly UI[], out: string): void {
       }
 }
 const generated = [
-    "index.js",
-    "Assets",
-    "Products",
-    "Screens",
-    "Trials",
-    "Viewer",
-  ],
-  /** OS がフォルダーに付ける管理用のファイル。内容として数えない。 */
-  incidental = ["Thumbs.db", "desktop.ini", ".DS_Store"];
+  "index.js",
+  "Assets",
+  "Products",
+  "Screens",
+  "Trials",
+  "Viewer",
+];
+/** 同時に動かす、製品と閲覧画面の生成の数。製品の子プロセスは、画面の束をさらに並べて作る。 */
+const together = 3;
+/** 出力先。指定がなければ、対象のリポジトリの既定の場所。 */
+export const outputOf = ({ root, out }: Options): string =>
+  actual(out ?? join(root, "04_UI/Design_System"));
 /** 出力先は丸ごと入れ替える。定義や、生成物ではない内容を消さないように、始める前に確かめる。 */
 function replaceable(out: string, definitions: string): void {
   const inside = (from: string, to: string) => {
@@ -133,18 +153,15 @@ function replaceable(out: string, definitions: string): void {
       `出力先に、生成物ではない内容がある ${out} ${other.join("・") || "（前回の生成物ではない）"}`,
     );
 }
-export async function buildDesign({
-  root: given,
-  ui,
-  out: to = join(given, "04_UI/Design_System"),
-}: Options): Promise<{
+export async function buildDesign(options: Options): Promise<{
   out: string;
   products: readonly string[];
   /** 生成は止めないが、確かめたい点。 */
   warnings: readonly Warning[];
 }> {
-  const root = actual(given),
-    out = actual(to),
+  const { ui, signal } = options,
+    root = actual(options.root),
+    out = outputOf(options),
     definitions = actual(definitionsOf(root));
   checkSampleFolders(definitions);
   const c = collect(definitions),
@@ -160,69 +177,46 @@ export async function buildDesign({
         definitions +
         "（definition.ts を持つ UI が必要）",
     );
-  const area = join(
-      root,
-      `.crdd-tmp/tmp/design-system-builder/${process.pid}-${Date.now()}`,
-    ),
-    next = join(area, "next");
-  mkdirSync(next, { recursive: true });
+  checkRetired(out);
+  for (const x of retiredOf(out))
+    process.stderr.write(
+      `以前の差し替えの旧版が残っている。中を確かめ、不要なら消す ${x}\n`,
+    );
+  const seen = versionOf(out),
+    area = openArea(workBase(root), "build"),
+    next = join(area.dir, "next"),
+    work = join(area.dir, "work");
   try {
-    const partial = ui !== undefined && existsSync(join(out, "index.js"));
+    mkdirSync(next);
+    // 前回の出力の有無は、控えた版だけで決める。もう一度見に行くと、別の生成の差し替えの途中を「なし」と読み得る。
+    const partial = ui !== undefined && seen !== "" && seen !== vacant;
     if (partial) {
       cpSync(out, next, { recursive: true });
       clear(next, c, ui);
     }
-    // すべての終了を待ち、失敗は製品の順にまとめて示す（先に終わったものだけを示すと、理由が実行のたびに変わる）。
-    const failed = (
-      await Promise.allSettled([
-        ...(partial && existsSync(join(next, "Viewer/viewer.js"))
-          ? []
-          : [buildViewer(join(next, "Viewer"))]),
-        ...ids.map((id) =>
-          run(["product", definitions, id, join(area, "work"), next]),
-        ),
-      ])
-    ).flatMap((r) =>
-      r.status === "rejected"
-        ? [r.reason instanceof Error ? r.reason.message : String(r.reason)]
-        : [],
-    );
-    if (failed.length) throw Error(failed.join("\n"));
+    await limited(together, [
+      ...(partial && existsSync(join(next, "Viewer/viewer.js"))
+        ? []
+        : [() => buildViewer(join(next, "Viewer"))]),
+      ...ids.map(
+        (id) => () => run(["product", definitions, id, work, next], signal),
+      ),
+    ]);
+    signal?.throwIfAborted();
     // 定義を集めるときの注意は、子プロセスの側でも同じものが出る。
     taken();
     for (const id of ids)
       gather(
         JSON.parse(
-          readFileSync(noticesOf(join(area, "work"), id), "utf8"),
+          readFileSync(noticesOf(work, id), "utf8"),
         ) as readonly Warning[],
       );
     copyAssets([...new Set(ids.flatMap((id) => chainOf(c.uis, id)))], next);
     index(next);
     checkLinks(next, ["Products", "Trials", "Screens"]);
-    swap(next, out, area);
+    replaceOutput(next, out, seen);
     return { out, products: ids, warnings: taken() };
   } finally {
-    // 作業領域の削除は成否を変えない。残ったときは、所在を知らせる。
-    try {
-      rmSync(area, {
-        recursive: true,
-        force: true,
-        maxRetries: 10,
-        retryDelay: 100,
-      });
-    } catch {
-      process.stderr.write(`作業領域を消せなかった ${area}\n`);
-    }
-  }
-}
-function swap(next: string, out: string, area: string): void {
-  const old = join(area, "old");
-  mkdirSync(dirname(out), { recursive: true });
-  if (existsSync(out)) renameSync(out, old);
-  try {
-    renameSync(next, out);
-  } catch (e) {
-    if (existsSync(old)) renameSync(old, out);
-    throw e;
+    area.close();
   }
 }

@@ -19,7 +19,7 @@
 <h3 id="K001">K001 使い方と使い分け</h3>
 <p>どの製品にも共通する骨組みだけが要るときは Base、Title Bar・Function Bar・ロゴ・狭い幅の機能メニューまで組み立てるときは Workbench を選ぶ。</p>
 <h3 id="base">Application / Base</h3>
-<ul><li>横の帯は左端の全高、上の帯は残りの幅の上端、主領域は残りの全体に広げる。</li><li>画面全体は送らず、領域ごとに送る。</li><li>狭い幅（narrow）では横の帯を外し、上の帯を全幅にする。</li></ul>
+<ul><li>横の帯は左端の全高、上の帯は残りの幅の上端、主領域は残りの全体に広げる。</li><li>画面全体は送らず、領域ごとに送る。</li><li>狭い幅（narrow）では横の帯を外し、上の帯を全幅にする。</li><li>画面を替えても残す表示は、共通の差し込み先（common）へ渡せる。渡さなければ領域を作らない。何を出すかは利用側が決める。</li><li>共通の差し込み先は下端に重ねる。画面の下に固定した操作の行（<a href="../../../../Products/Standard/Components/Container/container.html">Container</a> の下部と、keepClear を渡した <a href="../../../../Products/Standard/Components/Frame/frame.html">Frame</a>）があれば、そのすぐ上に置き、行の高さや有無が変わると追従する。</li></ul>
 <h3 id="workbench">Application / Workbench</h3>
 <ul><li>配置・主領域の余白・狭い幅の切替は Base から受け継ぎ、複製しない。</li><li>利用側は Title Bar の中身（titleBarContent：leading・trailing）と機能の一覧（functionBarContent：items・secondary・profile・onSelect）を渡す。上の帯に Title Bar、横の帯に Function Bar と現在のブランドのロゴを組み立てる。</li><li>狭い幅では Function Bar とロゴを外し、同じ一覧（機能・管理・本人の入口、現在地、可否、選択の処理）を Title Bar のメニューから選ぶ。ロゴは Title Bar へ移さず、二重に表示しない。</li></ul></section>
 <section><h2>設計根拠</h2>

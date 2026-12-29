@@ -6,6 +6,7 @@
  * @scope Builder のソースと共通の入口
  * @boundary リポジトリ内の一時領域
  */
+
 import { must } from "../../src/contracts/must.ts";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
@@ -30,6 +31,7 @@ import type { Definition } from "../../src/contracts/attributes.ts";
 import type { UIDefinition } from "../../src/contracts/ui.ts";
 import { definitionOf } from "../../src/registry/collect.ts";
 import { kebab } from "../../src/renderers/web/automatic.ts";
+
 // biome-ignore lint/suspicious/noExplicitAny: 外部の構文の木は、種類を見てから読む
 type Free = any;
 const treeOf = (
@@ -98,6 +100,18 @@ const allowed: readonly {
     files: /^contracts\/normalize\.ts$/,
     code: /^"default",$/,
     reason: "公開入力の標準値の項目（default）。テーマの名前ではない",
+  },
+  {
+    word: "default",
+    files: /^flow\/tree\.ts$/,
+    code: /specOf\(input\)\.default;$|^: spec\.default;$/,
+    reason: "公開入力と状態の標準値の項目（default）。テーマの名前ではない",
+  },
+  {
+    word: "Identifier",
+    files: /^flow\/script\.ts$/,
+    code: /^case "Identifier":$|\b[xc]\.type === "Identifier"/,
+    reason: "定義の本文を読む構文木の種類。部品の名前ではない",
   },
   {
     word: "default",

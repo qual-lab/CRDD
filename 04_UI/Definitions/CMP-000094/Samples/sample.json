@@ -1,6 +1,6 @@
 {
  "page": {
-  "category": "Main Content",
+  "category": "App Structure",
   "path": "Components/MainContent/main_content.html",
   "viewpoint": "Variant を切り替え、狭い幅の方法（Tabs・DrillDown・Stack）でも選択と入力が残ることを確認します。",
   "format": "arrangement"

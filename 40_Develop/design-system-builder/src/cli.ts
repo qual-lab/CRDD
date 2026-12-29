@@ -4,12 +4,14 @@
  * @responsibility 引数を読み、生成または問い合わせを実行して結果を示す。
  * @trace ARCH-000003
  */
-import { rmdirSync, rmSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { interrupted, stoppable } from "./build/interrupt.ts";
 
 const usage =
   "使い方：crdd-design-system-builder build [--ui <UI-ID>] [--root <対象>] [--out <出力先>]\n　　　　crdd-design-system-builder describe --ui <UI-ID> [--root <対象>] [<ID> | <部品.Variant> [<ブランド/テーマ> [narrow] [coarse]]]";
+const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export async function main(argv: readonly string[]): Promise<number> {
   const read = () =>
     parseArgs({
@@ -42,44 +44,43 @@ export async function main(argv: readonly string[]): Promise<number> {
   }
   if (task !== "build" && ui) {
     const at = resolve(root),
-      area = join(
-        at,
-        ".crdd-tmp/tmp/design-system-builder/describe",
-        String(process.pid),
-      );
+      { openArea, workBase } = await import("./build/work-area.ts"),
+      { signal, release } = stoppable(),
+      area = openArea(workBase(at), "describe");
+    // 問い合わせは子プロセスを持たず、途中で止める所もないため、領域を消してすぐに終わる。
+    signal.addEventListener("abort", () => {
+      area.close();
+      process.exit(interrupted);
+    });
     try {
-      const { definitionsOf } = await import("./registry/collect.ts");
-      const { describeDesign } = await import("./build/describe.ts"),
-        found = await describeDesign(definitionsOf(at), ui, area, rest);
-      process.stdout.write(`${JSON.stringify(found, null, 1)}\n`);
+      const { definitionsOf } = await import("./registry/collect.ts"),
+        { openDesign } = await import("./build/describe.ts"),
+        design = await openDesign(definitionsOf(at), ui, area.dir);
+      process.stdout.write(
+        `${JSON.stringify(await design.describe(rest), null, 1)}\n`,
+      );
       return 0;
     } catch (e) {
-      process.stderr.write(`${e instanceof Error ? e.message : String(e)}\n`);
+      process.stderr.write(`${said(e)}\n`);
       return 1;
     } finally {
-      rmSync(area, { recursive: true, force: true });
-      // 同時に動くほかの実行が使っている間は、操作ごとのフォルダーを残す。
-      try {
-        rmdirSync(dirname(area));
-      } catch (e) {
-        if (
-          !["ENOENT", "ENOTEMPTY", "EEXIST", "EBUSY", "EPERM"].includes(
-            String((e as NodeJS.ErrnoException).code),
-          )
-        )
-          process.stderr.write(`${String(e)}\n`);
-      }
+      area.close();
+      release();
     }
   }
-  const start = Date.now();
+  const start = Date.now(),
+    { buildDesign, outputOf } = await import("./build/run.ts"),
+    { OutputError, placesOf } = await import("./build/output.ts"),
+    { warningText } = await import("./contracts/notice.ts"),
+    { signal, release } = stoppable(),
+    options = {
+      root: resolve(root),
+      signal,
+      ...(ui ? { ui } : {}),
+      ...(out ? { out: resolve(out) } : {}),
+    };
   try {
-    const { buildDesign } = await import("./build/run.ts"),
-      { warningText } = await import("./contracts/notice.ts"),
-      done = await buildDesign({
-        root: resolve(root),
-        ...(ui ? { ui } : {}),
-        ...(out ? { out: resolve(out) } : {}),
-      });
+    const done = await buildDesign(options);
     process.stdout.write(
       "生成 " +
         done.products.join("・") +
@@ -94,11 +95,23 @@ export async function main(argv: readonly string[]): Promise<number> {
     );
     return 0;
   } catch (e) {
+    // 前回の出力の所在は、確かめられたときだけ伝える。
+    const outcome =
+        e instanceof OutputError
+          ? e.outcome
+          : existsSync(outputOf(options))
+            ? "前回の出力はそのまま"
+            : "",
+      places = e instanceof OutputError ? "" : placesOf(outputOf(options));
     process.stderr.write(
-      "生成に失敗（前回の出力はそのまま）\n" +
-        (e instanceof Error ? e.message : String(e)) +
+      (signal.aborted ? "生成を中止した" : "生成に失敗") +
+        (outcome && `（${outcome}）`) +
+        (signal.aborted && !(e instanceof OutputError) ? "" : `\n${said(e)}`) +
+        (places && `\n${places}`) +
         "\n",
     );
-    return 1;
+    return signal.aborted ? interrupted : 1;
+  } finally {
+    release();
   }
 }

@@ -14,11 +14,13 @@ import type {
   ScreenDefinition as ScreenAuthored,
   UIDefinition as UIAuthored,
 } from "../contracts/authoring.ts";
+import type { Message } from "../contracts/messages.ts";
 import { must } from "../contracts/must.ts";
 import { normalizeScreen, normalizeUI } from "../contracts/normalize.ts";
 import { checkScreen, type ScreenDefinition } from "../contracts/screen.ts";
 import { checkUI, type UIDefinition } from "../contracts/ui.ts";
 import { checkAuthored } from "./authored.ts";
+import { spread } from "./messages.ts";
 export type Part = {
   id: string;
   key: string;
@@ -45,6 +47,8 @@ export type Product = {
   chain: readonly UI[];
   parts: readonly Part[];
   screens: readonly Screen[];
+  /** 範囲の UI と画面が書いた Message。 */
+  messages: readonly Message[];
   beside: Beside;
   /** 所属する画面を置く、ほかの製品の UI。画面の ID → UI の ID。表示は、その製品のページが持つ。 */
   placers: Readonly<Record<string, readonly string[]>>;
@@ -61,6 +65,8 @@ export type Collection = {
   uis: readonly UI[];
   parts: readonly Part[];
   screens: readonly Screen[];
+  /** UI と画面が書いた Message のすべて。 */
+  messages: readonly Message[];
   retired: Readonly<Record<string, readonly string[]>>;
 };
 export const json = <T = Record<string, unknown>>(file: string): T => {
@@ -208,7 +214,7 @@ function gather(root: string): Collection {
       });
     }
   }
-  return { root, uis, parts, screens, retired };
+  return { root, uis, parts, screens, messages: [], retired };
 }
 function check(c: Collection): Collection {
   const byId = new Map(c.uis.map((u) => [u.id, u])),
@@ -242,7 +248,7 @@ function check(c: Collection): Collection {
   for (const s of c.screens)
     if (!byId.has(s.ui)) throw Error(`所属先の UI がない ${s.id} → ${s.ui}`);
   for (const id of Object.keys(c.retired)) successor(c.retired, parts, [id]);
-  return { ...c, parts };
+  return spread({ ...c, parts });
 }
 /** 後継の後継をすべてたどり、現役の部品か「なし」に着くことを確かめる。
  *  廃止の記録は生成に使わない。共通の部品が製品の部品へ移った記録では、その製品の定義がこの一式になくても、共通の標準は生成できる（綴りの誤りはリポジトリのリンク検査で見つける）。 */
@@ -319,6 +325,11 @@ export function productOf(c: Collection, id: string): Product {
     chain,
     parts,
     screens,
+    messages: c.messages.filter((m) =>
+      [...chain, ...beside.uis, ...screens, ...beside.screens].some(
+        (x) => x.id === m.owner,
+      ),
+    ),
     beside,
     placers: placersOf(c, chain, screens),
   };

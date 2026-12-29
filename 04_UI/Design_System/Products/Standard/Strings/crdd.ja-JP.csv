@@ -1,6 +1,7 @@
 ﻿"意味ID","所有","仮文言（原文）","訳 ja-JP","状態","意味と使う場面","引数","使う場所"
 "Standard.Action.Open","UI-000024","開く","","未翻訳（仮文言）","閉じた項目の中身を見せる操作。別の画面へ移る操作ではない","","CMP-000012 AccordionItem Toggle props.label（trigger が ""Icon""、かつ 「opened」でない）"
-"Standard.Action.Close","UI-000024","閉じる","","未翻訳（仮文言）","開いた項目や入力を閉じる操作。入力や変更を捨てる「破棄」、確認をやめる「キャンセル」とは違う","","CMP-000012 AccordionItem Toggle props.label（trigger が ""Icon""、かつ opened）"
+"Standard.Action.Close","UI-000024","閉じる","","未翻訳（仮文言）","開いた項目や入力を閉じる操作。入力や変更を捨てる「破棄」、確認をやめる「キャンセル」とは違う","","CMP-000012 AccordionItem Toggle props.label（trigger が ""Icon""、かつ opened）
+CMP-000100 Toast Close props.label"
 "Standard.Action.Cancel","UI-000024","キャンセル","","未翻訳（仮文言）","確認をやめて元へ戻る操作。対象・入力・選択は変えない","",""
 "Standard.Action.Add","UI-000024","追加","","未翻訳（仮文言）","入力した内容を一覧へ加える操作。差分で増えた行や、新しいファイルの状態ではない","",""
 "Standard.Action.Delete","UI-000024","削除","","未翻訳（仮文言）","登録した項目を取り除く操作。差分で消えた行や、消えたファイルの状態ではない","",""

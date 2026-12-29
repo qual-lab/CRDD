@@ -53,6 +53,7 @@ Primary:{extends:{from:'Frame.Base',parts:['Container.Width','Plane.Opacity'],re
 - 並びの向きが Fill の枠どうしは、残りを比（WidthWeight・HeightWeight。標準は1）で分け合う。広い画面では 2:1、狭い画面では 1:1 のように、利用側が切り替えて渡す。比の 0 は残りを受け取らない指定で、隠す指定ではない。
 - 余白は四辺を別々に指定できる。軸（PaddingInline・PaddingBlock）の指定は、辺を指定していない側だけに効く。行と列の間隔（RowGap・ColumnGap）と Gap も同じ関係を持つ。
 - スクロールする枠は Tab で入れる領域になり、読み上げ名（label）を付ける。
+- keepClear を渡した枠は、画面に重ねる共通の表示（通知など）に覆わせない。画面の下に固定した操作の行に使う。
 - スクロールバーの色と太さは Scroll Bar が持つ。Scroll Bar も Frame の寸法を受け継ぐため、Frame からは使わず、Container の本文が渡す。
 - 指定のない Base は要素と子だけになり、大きさや変形の指定を出力しない。
 
@@ -114,3 +115,4 @@ Motion.Target に挙げた属性だけが動き、標準は何も動かさない
 置いた側から呼べる処理（公開の Methods）として focus を加え、位置は memoryId（覚える単位の名前）で保つ（旧 scrollRef・memory）。
 Variant を Base と Primary に分け、位置・重なり順・変形・動きを足した。
 見せ方（Visibility）と、残りを分ける比（WidthWeight・HeightWeight）を足した（[経緯](../../../99_Roadmap/Changes/CHG-000083/ui-review/layout-entries.md)）。
+重ねる表示に覆わせない指定（keepClear）を足した（[経緯](../../../99_Roadmap/Changes/CHG-000083/ui-review/messages-and-transitions.md#notice-place)）。

@@ -261,3 +261,62 @@ body.vd{--top:52px}
 :is(.usage,[data-views]) code{font-size:12px;color:#525e6c;overflow-wrap:anywhere}
 :is(.usage,[data-views]) a,[data-materials] a{color:#164dad}
 code.source{font-size:.92em;color:#525e6c;overflow-wrap:anywhere}
+/* 画面遷移の図と、移動・確認の一覧。 */
+.flowBoard{position:relative;overflow:auto;border:1px solid var(--hair);border-radius:6px;padding:16px 60px 16px 16px;background:#fbfcfe;max-height:78vh}
+.flowLines{position:absolute;inset:0 auto auto 0;pointer-events:none;z-index:1}
+.flowLine{fill:none;stroke:#4f7bb0;stroke-width:1.5;opacity:.75}
+.flowLine.maybe{stroke-dasharray:7 4}
+.flowLine.out{stroke:#7a828e;stroke-dasharray:2 4}
+.flowLine.on{stroke:#b04a00;stroke-width:2.5;opacity:1}
+.flowLine.off{opacity:.14}
+.flowLines marker path{fill:#4f7bb0}
+.flowLines marker.on path{fill:#b04a00}
+.flowColumns{display:flex;gap:110px;align-items:flex-start;width:max-content;min-width:100%}
+.flowColumn{display:grid;gap:12px;flex:none}
+.flowColumn h3{font-size:13px;margin:0;color:var(--sub);font-weight:600}
+.flowColumn.views{gap:20px}
+.flowBox{border:1px solid #b8c6d8;border-radius:6px;background:white;width:max-content;max-width:100%}
+.flowBox:is(.overlay,.message){border-style:dashed;border-color:#b57a2d;background:#fffaf1}
+.flowBox:is(.entry,.outside){border-style:dotted;border-color:#7a828e}
+.flowHead{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:6px 8px;max-width:340px}
+.flowHead button{font:inherit;font-weight:600;text-align:left;background:none;border:1px solid transparent;border-radius:4px;color:#164dad;cursor:pointer;padding:3px 5px;min-height:28px}
+.flowHead button:hover{background:#e7f2ff}
+.flowHead button[aria-current]{background:#fff0dc;border-color:#b04a00;color:#8a3a00}
+.flowHead small,.flowMove small,.flowMessage small{font-size:12px;color:#525e6c}
+.flowHead .flowFold{border-color:#bfc9d5;color:#374255;min-width:32px;text-align:center}
+.flowStart{background:#e6f3ea;border-radius:3px;padding:0 5px}
+.flowBody{display:flex;gap:56px;align-items:flex-start;padding:6px 40px 12px 12px}
+.flowInner{display:grid;gap:18px}
+.flowStages{display:flex;gap:56px}
+.flowOver{display:grid;gap:8px}
+.flowLegend{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:13px}
+.flowLegend span::before{content:"";display:inline-block;width:32px;margin-right:7px;vertical-align:middle;border-top:2px solid #4f7bb0}
+.flowLegend .maybe::before{border-top-style:dashed}
+.flowLegend .out::before{border-top:2px dotted #7a828e}
+.doc .flowJump,.doc .flowJump:hover{font:inherit;color:#164dad;background:none;border:none;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:2px 0;height:auto;min-height:0;text-align:left}
+.doc [data-flow-tools] input[type=checkbox]{width:18px;height:18px;min-height:0;cursor:pointer}
+.doc .flowDetail,.doc .flowMove .outside{color:#374255}
+.flowMove>summary>.conditional::after{content:"（条件による）";font-size:12px;color:#525e6c}
+.flowDetail:not(:empty){margin-top:16px;padding:4px 16px 10px;border-left:3px solid #b04a00;background:#fffaf4}
+.flowGroup{margin:14px 0}
+.flowGroup h4{margin:0 0 4px;font-size:14px}
+:is(.flowMove,.flowMessage,.flowTabs,.flowTerms){border-bottom:1px solid var(--hair);font-size:14px}
+:is(.flowMove,.flowMessage,.flowTabs,.flowTerms)>summary{cursor:pointer;padding:7px 4px;overflow-wrap:anywhere}
+:is(.flowMove,.flowMessage)>summary>*{margin-right:10px}
+.flowMessage code{font-size:12px;color:#525e6c}
+.flowTabs .flowMove{margin-left:18px}
+:is(.flowMove,.flowMessage,.flowDetail,.flowTerms) dl{display:grid;grid-template-columns:minmax(8em,auto) minmax(0,1fr);gap:4px 16px;margin:4px 4px 12px 18px;font-size:13px}
+:is(.flowMove,.flowMessage,.flowDetail,.flowTerms) dt{color:#525e6c}
+:is(.flowMove,.flowMessage,.flowDetail,.flowTerms) dd{margin:0;overflow-wrap:anywhere}
+.flowLinks{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px}
+:is(.flowBoard,.flowDetail,.flowMessage,[data-flow]) :focus-visible{outline:2px solid #164dad;outline-offset:1px}
+/* 狭い幅では、線の代わりに、選んだ場面の一覧で経路を追う。 */
+@media(max-width:720px){
+ .flowBoard{padding:10px;max-height:none}
+ .flowLines{display:none}
+ .flowColumns,.flowBody,.flowStages{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;width:auto}
+ .flowBody{padding:4px 8px 10px}
+ .flowBox{width:auto}
+ :is(.flowMove,.flowMessage,.flowDetail,.flowTerms) dl{grid-template-columns:minmax(0,1fr);margin-left:6px}
+ :is(.flowMove,.flowMessage,.flowDetail,.flowTerms) dt{font-weight:600}
+}

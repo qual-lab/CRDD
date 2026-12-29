@@ -6,10 +6,12 @@
  * @scope 04_UI/Definitions の全部品・全テーマ
  * @boundary リポジトリ内の一時領域。ブラウザー・Provider・通信は使わない
  */
+
 import { movable } from "../../../src/contracts/token-types.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { load, loading, entriesOf, type Free } from "../../support/official.ts";
+
 // 公開した寸法の属性が、実際に描く要素へ届くことを、全部品・全 Variant・入れ子の構成部位まで確かめる。型と ID があるのに描画へ届かない属性と、同じ要素を二つの経路から変えられる属性を見つける。
 // 開いたとき・折り畳んだときだけ描く部分も調べるため、最初の状態だけを差し替えて読み込む。
 const states = {
@@ -829,6 +831,16 @@ const F = {
       pinned: true,
       ...p,
     }),
+  "MessageArea.Primary": () => (p) =>
+    h(D.MessageArea, {
+      requests: [{ id: "a", kind: "k" }],
+      kinds: [{ kind: "k", priority: "Low", level: 0, modal: false }],
+      children: () => "x",
+      onElapsed: f,
+      ...p,
+    }),
+  "Toast.Primary": () => (p) =>
+    h(D.Toast, { onClose: f, icon: "check", action: () => "b", ...p }, "x"),
   "Tooltip.Primary": () => (p) =>
     h(D.Tooltip, { label: "l", children: () => "x", ...p }),
 };

@@ -14,6 +14,7 @@ import { after, before, describe, test } from "node:test";
 import { writeTrials } from "../../src/build/trials.ts";
 import type { Product } from "../../src/registry/collect.ts";
 import { area, clean } from "../support/area.ts";
+
 const id = "UI-000901",
   put = (file: string, body: string) => {
     mkdirSync(dirname(file), { recursive: true });
@@ -69,6 +70,7 @@ const write = (change: object = {}) => {
       parts: [],
       screens: [],
       beside: { uis: [], screens: [], owners: [] },
+      messages: [],
       placers: {},
     } satisfies Product,
     join(root, "out"),

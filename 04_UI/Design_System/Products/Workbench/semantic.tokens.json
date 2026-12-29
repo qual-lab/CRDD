@@ -11025,6 +11025,146 @@
           }
         }
       },
+      "MessageArea": {
+        "Primary": {
+          "Notice": {
+            "PaddingInline": {
+              "$type": "dimension",
+              "$value": "{Semantic.Base.Structural.Panel.PaddingInline}"
+            },
+            "PaddingBlock": {
+              "$type": "dimension",
+              "$value": "{Semantic.Base.Structural.Panel.PaddingBlock}"
+            }
+          }
+        }
+      },
+      "Toast": {
+        "Primary": {
+          "Plane": {
+            "Blur": {
+              "$type": "dimension",
+              "$value": "{Semantic.Base.Structural.Backdrop.Blur}"
+            },
+            "Shadow": {
+              "$type": "shadow",
+              "$value": "{Semantic.Base.Structural.Floating.Shadow}"
+            }
+          },
+          "Background": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": "{Semantic.Base.Structural.Floating.Color}"
+                }
+              ]
+            }
+          },
+          "Text": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": "{Semantic.Base.Structural.Strong.Color}"
+                }
+              ]
+            }
+          },
+          "Border": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": "{Semantic.Base.Structural.Outline.Color}"
+                }
+              ]
+            },
+            "Width": {
+              "$type": "dimension",
+              "$value": "{Semantic.Base.Structural.Divider.Width}"
+            },
+            "Style": {
+              "$type": "strokeStyle",
+              "$value": "solid"
+            }
+          },
+          "Container": {
+            "Radius": {
+              "$type": "dimension",
+              "$value": "{Semantic.Base.Structural.Surface.Radius}"
+            },
+            "MaxWidth": {
+              "$type": "dimension",
+              "$value": {
+                "value": 480,
+                "unit": "px"
+              }
+            },
+            "PaddingInline": {
+              "$type": "dimension",
+              "$value": "{Semantic.Base.Structural.Panel.PaddingInline}"
+            },
+            "PaddingBlock": {
+              "$type": "dimension",
+              "$value": {
+                "value": 8,
+                "unit": "px"
+              }
+            },
+            "Gap": {
+              "$type": "dimension",
+              "$value": {
+                "value": 12,
+                "unit": "px"
+              }
+            }
+          },
+          "Mark": {
+            "Fill": {
+              "Accent": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": "{Semantic.Base.Accent.Default.Color}"
+                  }
+                ]
+              },
+              "Success": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": "{Semantic.Base.Functional.Success.Color}"
+                  }
+                ]
+              },
+              "Warning": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": "{Semantic.Base.Functional.Warning.Color}"
+                  }
+                ]
+              },
+              "Error": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": "{Semantic.Base.Functional.Error.Color}"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
       "ExecutionMonitor": {
         "Primary": {
           "Overlay": {
@@ -22931,6 +23071,146 @@
                 }
               }
             },
+            "MessageArea": {
+              "Primary": {
+                "Notice": {
+                  "PaddingInline": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Panel.PaddingInline}"
+                  },
+                  "PaddingBlock": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Panel.PaddingBlock}"
+                  }
+                }
+              }
+            },
+            "Toast": {
+              "Primary": {
+                "Plane": {
+                  "Blur": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Backdrop.Blur}"
+                  },
+                  "Shadow": {
+                    "$type": "shadow",
+                    "$value": "{Semantic.Base.Structural.Floating.Shadow}"
+                  }
+                },
+                "Background": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Structural.Floating.Color}"
+                      }
+                    ]
+                  }
+                },
+                "Text": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Structural.Strong.Color}"
+                      }
+                    ]
+                  }
+                },
+                "Border": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Structural.Outline.Color}"
+                      }
+                    ]
+                  },
+                  "Width": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Divider.Width}"
+                  },
+                  "Style": {
+                    "$type": "strokeStyle",
+                    "$value": "solid"
+                  }
+                },
+                "Container": {
+                  "Radius": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Surface.Radius}"
+                  },
+                  "MaxWidth": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 480,
+                      "unit": "px"
+                    }
+                  },
+                  "PaddingInline": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Panel.PaddingInline}"
+                  },
+                  "PaddingBlock": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 8,
+                      "unit": "px"
+                    }
+                  },
+                  "Gap": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 12,
+                      "unit": "px"
+                    }
+                  }
+                },
+                "Mark": {
+                  "Fill": {
+                    "Accent": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Accent.Default.Color}"
+                        }
+                      ]
+                    },
+                    "Success": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Functional.Success.Color}"
+                        }
+                      ]
+                    },
+                    "Warning": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Functional.Warning.Color}"
+                        }
+                      ]
+                    },
+                    "Error": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Functional.Error.Color}"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
             "ExecutionMonitor": {
               "Primary": {
                 "Overlay": {
@@ -27208,6 +27488,52 @@
             ],
             "Semantic.Components.Count.Primary.Text.Fill": [
               "Semantic.Base.Structural.Muted.Color"
+            ],
+            "Semantic.Components.MessageArea.Primary.Notice.PaddingInline": [
+              "Semantic.Base.Structural.Panel.PaddingInline"
+            ],
+            "Semantic.Components.MessageArea.Primary.Notice.PaddingBlock": [
+              "Semantic.Base.Structural.Panel.PaddingBlock"
+            ],
+            "Semantic.Components.Toast.Primary.Plane.Blur": [
+              "Semantic.Base.Structural.Backdrop.Blur"
+            ],
+            "Semantic.Components.Toast.Primary.Plane.Shadow": [
+              "Semantic.Base.Structural.Floating.Shadow"
+            ],
+            "Semantic.Components.Toast.Primary.Background.Fill": [
+              "Semantic.Base.Structural.Floating.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Text.Fill": [
+              "Semantic.Base.Structural.Strong.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Border.Fill": [
+              "Semantic.Base.Structural.Outline.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Border.Width": [
+              "Semantic.Base.Structural.Divider.Width"
+            ],
+            "Semantic.Components.Toast.Primary.Border.Style": [],
+            "Semantic.Components.Toast.Primary.Container.Radius": [
+              "Semantic.Base.Structural.Surface.Radius"
+            ],
+            "Semantic.Components.Toast.Primary.Container.MaxWidth": [],
+            "Semantic.Components.Toast.Primary.Container.PaddingInline": [
+              "Semantic.Base.Structural.Panel.PaddingInline"
+            ],
+            "Semantic.Components.Toast.Primary.Container.PaddingBlock": [],
+            "Semantic.Components.Toast.Primary.Container.Gap": [],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Accent": [
+              "Semantic.Base.Accent.Default.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Success": [
+              "Semantic.Base.Functional.Success.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Warning": [
+              "Semantic.Base.Functional.Warning.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Error": [
+              "Semantic.Base.Functional.Error.Color"
             ],
             "Semantic.Components.ExecutionMonitor.Primary.Overlay.Opacity.Default": [],
             "Semantic.Components.ExecutionMonitor.Primary.Overlay.Opacity.Hover": [
@@ -38845,6 +39171,146 @@
                 }
               }
             },
+            "MessageArea": {
+              "Primary": {
+                "Notice": {
+                  "PaddingInline": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Panel.PaddingInline}"
+                  },
+                  "PaddingBlock": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Panel.PaddingBlock}"
+                  }
+                }
+              }
+            },
+            "Toast": {
+              "Primary": {
+                "Plane": {
+                  "Blur": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Backdrop.Blur}"
+                  },
+                  "Shadow": {
+                    "$type": "shadow",
+                    "$value": "{Semantic.Base.Structural.Floating.Shadow}"
+                  }
+                },
+                "Background": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Structural.Floating.Color}"
+                      }
+                    ]
+                  }
+                },
+                "Text": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Structural.Strong.Color}"
+                      }
+                    ]
+                  }
+                },
+                "Border": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Structural.Outline.Color}"
+                      }
+                    ]
+                  },
+                  "Width": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Divider.Width}"
+                  },
+                  "Style": {
+                    "$type": "strokeStyle",
+                    "$value": "solid"
+                  }
+                },
+                "Container": {
+                  "Radius": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Surface.Radius}"
+                  },
+                  "MaxWidth": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 480,
+                      "unit": "px"
+                    }
+                  },
+                  "PaddingInline": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Panel.PaddingInline}"
+                  },
+                  "PaddingBlock": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 8,
+                      "unit": "px"
+                    }
+                  },
+                  "Gap": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 12,
+                      "unit": "px"
+                    }
+                  }
+                },
+                "Mark": {
+                  "Fill": {
+                    "Accent": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Accent.Default.Color}"
+                        }
+                      ]
+                    },
+                    "Success": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Functional.Success.Color}"
+                        }
+                      ]
+                    },
+                    "Warning": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Functional.Warning.Color}"
+                        }
+                      ]
+                    },
+                    "Error": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Functional.Error.Color}"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
             "ExecutionMonitor": {
               "Primary": {
                 "Overlay": {
@@ -43114,6 +43580,52 @@
             ],
             "Semantic.Components.Count.Primary.Text.Fill": [
               "Semantic.Base.Structural.Muted.Color"
+            ],
+            "Semantic.Components.MessageArea.Primary.Notice.PaddingInline": [
+              "Semantic.Base.Structural.Panel.PaddingInline"
+            ],
+            "Semantic.Components.MessageArea.Primary.Notice.PaddingBlock": [
+              "Semantic.Base.Structural.Panel.PaddingBlock"
+            ],
+            "Semantic.Components.Toast.Primary.Plane.Blur": [
+              "Semantic.Base.Structural.Backdrop.Blur"
+            ],
+            "Semantic.Components.Toast.Primary.Plane.Shadow": [
+              "Semantic.Base.Structural.Floating.Shadow"
+            ],
+            "Semantic.Components.Toast.Primary.Background.Fill": [
+              "Semantic.Base.Structural.Floating.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Text.Fill": [
+              "Semantic.Base.Structural.Strong.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Border.Fill": [
+              "Semantic.Base.Structural.Outline.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Border.Width": [
+              "Semantic.Base.Structural.Divider.Width"
+            ],
+            "Semantic.Components.Toast.Primary.Border.Style": [],
+            "Semantic.Components.Toast.Primary.Container.Radius": [
+              "Semantic.Base.Structural.Surface.Radius"
+            ],
+            "Semantic.Components.Toast.Primary.Container.MaxWidth": [],
+            "Semantic.Components.Toast.Primary.Container.PaddingInline": [
+              "Semantic.Base.Structural.Panel.PaddingInline"
+            ],
+            "Semantic.Components.Toast.Primary.Container.PaddingBlock": [],
+            "Semantic.Components.Toast.Primary.Container.Gap": [],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Accent": [
+              "Semantic.Base.Accent.Default.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Success": [
+              "Semantic.Base.Functional.Success.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Warning": [
+              "Semantic.Base.Functional.Warning.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Error": [
+              "Semantic.Base.Functional.Error.Color"
             ],
             "Semantic.Components.ExecutionMonitor.Primary.Overlay.Opacity.Default": [],
             "Semantic.Components.ExecutionMonitor.Primary.Overlay.Opacity.Hover": [
@@ -54767,6 +55279,146 @@
                 }
               }
             },
+            "MessageArea": {
+              "Primary": {
+                "Notice": {
+                  "PaddingInline": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Panel.PaddingInline}"
+                  },
+                  "PaddingBlock": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Panel.PaddingBlock}"
+                  }
+                }
+              }
+            },
+            "Toast": {
+              "Primary": {
+                "Plane": {
+                  "Blur": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Backdrop.Blur}"
+                  },
+                  "Shadow": {
+                    "$type": "shadow",
+                    "$value": "{Semantic.Base.Structural.Floating.Shadow}"
+                  }
+                },
+                "Background": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Structural.Floating.Color}"
+                      }
+                    ]
+                  }
+                },
+                "Text": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Structural.Strong.Color}"
+                      }
+                    ]
+                  }
+                },
+                "Border": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Structural.Outline.Color}"
+                      }
+                    ]
+                  },
+                  "Width": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Divider.Width}"
+                  },
+                  "Style": {
+                    "$type": "strokeStyle",
+                    "$value": "solid"
+                  }
+                },
+                "Container": {
+                  "Radius": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Surface.Radius}"
+                  },
+                  "MaxWidth": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 480,
+                      "unit": "px"
+                    }
+                  },
+                  "PaddingInline": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Panel.PaddingInline}"
+                  },
+                  "PaddingBlock": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 8,
+                      "unit": "px"
+                    }
+                  },
+                  "Gap": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 12,
+                      "unit": "px"
+                    }
+                  }
+                },
+                "Mark": {
+                  "Fill": {
+                    "Accent": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Accent.Default.Color}"
+                        }
+                      ]
+                    },
+                    "Success": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Functional.Success.Color}"
+                        }
+                      ]
+                    },
+                    "Warning": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Functional.Warning.Color}"
+                        }
+                      ]
+                    },
+                    "Error": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Functional.Error.Color}"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
             "ExecutionMonitor": {
               "Primary": {
                 "Overlay": {
@@ -59100,6 +59752,52 @@
             ],
             "Semantic.Components.Count.Primary.Text.Fill": [
               "Semantic.Base.Structural.Muted.Color"
+            ],
+            "Semantic.Components.MessageArea.Primary.Notice.PaddingInline": [
+              "Semantic.Base.Structural.Panel.PaddingInline"
+            ],
+            "Semantic.Components.MessageArea.Primary.Notice.PaddingBlock": [
+              "Semantic.Base.Structural.Panel.PaddingBlock"
+            ],
+            "Semantic.Components.Toast.Primary.Plane.Blur": [
+              "Semantic.Base.Structural.Backdrop.Blur"
+            ],
+            "Semantic.Components.Toast.Primary.Plane.Shadow": [
+              "Semantic.Base.Structural.Floating.Shadow"
+            ],
+            "Semantic.Components.Toast.Primary.Background.Fill": [
+              "Semantic.Base.Structural.Floating.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Text.Fill": [
+              "Semantic.Base.Structural.Strong.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Border.Fill": [
+              "Semantic.Base.Structural.Outline.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Border.Width": [
+              "Semantic.Base.Structural.Divider.Width"
+            ],
+            "Semantic.Components.Toast.Primary.Border.Style": [],
+            "Semantic.Components.Toast.Primary.Container.Radius": [
+              "Semantic.Base.Structural.Surface.Radius"
+            ],
+            "Semantic.Components.Toast.Primary.Container.MaxWidth": [],
+            "Semantic.Components.Toast.Primary.Container.PaddingInline": [
+              "Semantic.Base.Structural.Panel.PaddingInline"
+            ],
+            "Semantic.Components.Toast.Primary.Container.PaddingBlock": [],
+            "Semantic.Components.Toast.Primary.Container.Gap": [],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Accent": [
+              "Semantic.Base.Accent.Default.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Success": [
+              "Semantic.Base.Functional.Success.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Warning": [
+              "Semantic.Base.Functional.Warning.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Error": [
+              "Semantic.Base.Functional.Error.Color"
             ],
             "Semantic.Components.ExecutionMonitor.Primary.Overlay.Opacity.Default": [],
             "Semantic.Components.ExecutionMonitor.Primary.Overlay.Opacity.Hover": [
@@ -70371,6 +71069,146 @@
                 }
               }
             },
+            "MessageArea": {
+              "Primary": {
+                "Notice": {
+                  "PaddingInline": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Panel.PaddingInline}"
+                  },
+                  "PaddingBlock": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Panel.PaddingBlock}"
+                  }
+                }
+              }
+            },
+            "Toast": {
+              "Primary": {
+                "Plane": {
+                  "Blur": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Backdrop.Blur}"
+                  },
+                  "Shadow": {
+                    "$type": "shadow",
+                    "$value": "{Semantic.Base.Structural.Floating.Shadow}"
+                  }
+                },
+                "Background": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Structural.Floating.Color}"
+                      }
+                    ]
+                  }
+                },
+                "Text": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Structural.Strong.Color}"
+                      }
+                    ]
+                  }
+                },
+                "Border": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Structural.Outline.Color}"
+                      }
+                    ]
+                  },
+                  "Width": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Divider.Width}"
+                  },
+                  "Style": {
+                    "$type": "strokeStyle",
+                    "$value": "solid"
+                  }
+                },
+                "Container": {
+                  "Radius": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Surface.Radius}"
+                  },
+                  "MaxWidth": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 480,
+                      "unit": "px"
+                    }
+                  },
+                  "PaddingInline": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Panel.PaddingInline}"
+                  },
+                  "PaddingBlock": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 8,
+                      "unit": "px"
+                    }
+                  },
+                  "Gap": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 12,
+                      "unit": "px"
+                    }
+                  }
+                },
+                "Mark": {
+                  "Fill": {
+                    "Accent": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Accent.Default.Color}"
+                        }
+                      ]
+                    },
+                    "Success": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Functional.Success.Color}"
+                        }
+                      ]
+                    },
+                    "Warning": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Functional.Warning.Color}"
+                        }
+                      ]
+                    },
+                    "Error": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Functional.Error.Color}"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
             "ExecutionMonitor": {
               "Primary": {
                 "Overlay": {
@@ -74649,6 +75487,52 @@
             ],
             "Semantic.Components.Count.Primary.Text.Fill": [
               "Semantic.Base.Structural.Muted.Color"
+            ],
+            "Semantic.Components.MessageArea.Primary.Notice.PaddingInline": [
+              "Semantic.Base.Structural.Panel.PaddingInline"
+            ],
+            "Semantic.Components.MessageArea.Primary.Notice.PaddingBlock": [
+              "Semantic.Base.Structural.Panel.PaddingBlock"
+            ],
+            "Semantic.Components.Toast.Primary.Plane.Blur": [
+              "Semantic.Base.Structural.Backdrop.Blur"
+            ],
+            "Semantic.Components.Toast.Primary.Plane.Shadow": [
+              "Semantic.Base.Structural.Floating.Shadow"
+            ],
+            "Semantic.Components.Toast.Primary.Background.Fill": [
+              "Semantic.Base.Structural.Floating.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Text.Fill": [
+              "Semantic.Base.Structural.Strong.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Border.Fill": [
+              "Semantic.Base.Structural.Outline.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Border.Width": [
+              "Semantic.Base.Structural.Divider.Width"
+            ],
+            "Semantic.Components.Toast.Primary.Border.Style": [],
+            "Semantic.Components.Toast.Primary.Container.Radius": [
+              "Semantic.Base.Structural.Surface.Radius"
+            ],
+            "Semantic.Components.Toast.Primary.Container.MaxWidth": [],
+            "Semantic.Components.Toast.Primary.Container.PaddingInline": [
+              "Semantic.Base.Structural.Panel.PaddingInline"
+            ],
+            "Semantic.Components.Toast.Primary.Container.PaddingBlock": [],
+            "Semantic.Components.Toast.Primary.Container.Gap": [],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Accent": [
+              "Semantic.Base.Accent.Default.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Success": [
+              "Semantic.Base.Functional.Success.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Warning": [
+              "Semantic.Base.Functional.Warning.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Error": [
+              "Semantic.Base.Functional.Error.Color"
             ],
             "Semantic.Components.ExecutionMonitor.Primary.Overlay.Opacity.Default": [],
             "Semantic.Components.ExecutionMonitor.Primary.Overlay.Opacity.Hover": [
@@ -85920,6 +86804,146 @@
                 }
               }
             },
+            "MessageArea": {
+              "Primary": {
+                "Notice": {
+                  "PaddingInline": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Panel.PaddingInline}"
+                  },
+                  "PaddingBlock": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Panel.PaddingBlock}"
+                  }
+                }
+              }
+            },
+            "Toast": {
+              "Primary": {
+                "Plane": {
+                  "Blur": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Backdrop.Blur}"
+                  },
+                  "Shadow": {
+                    "$type": "shadow",
+                    "$value": "{Semantic.Base.Structural.Floating.Shadow}"
+                  }
+                },
+                "Background": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Structural.Floating.Color}"
+                      }
+                    ]
+                  }
+                },
+                "Text": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Structural.Strong.Color}"
+                      }
+                    ]
+                  }
+                },
+                "Border": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Structural.Outline.Color}"
+                      }
+                    ]
+                  },
+                  "Width": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Divider.Width}"
+                  },
+                  "Style": {
+                    "$type": "strokeStyle",
+                    "$value": "solid"
+                  }
+                },
+                "Container": {
+                  "Radius": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Surface.Radius}"
+                  },
+                  "MaxWidth": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 480,
+                      "unit": "px"
+                    }
+                  },
+                  "PaddingInline": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Panel.PaddingInline}"
+                  },
+                  "PaddingBlock": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 8,
+                      "unit": "px"
+                    }
+                  },
+                  "Gap": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 12,
+                      "unit": "px"
+                    }
+                  }
+                },
+                "Mark": {
+                  "Fill": {
+                    "Accent": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Accent.Default.Color}"
+                        }
+                      ]
+                    },
+                    "Success": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Functional.Success.Color}"
+                        }
+                      ]
+                    },
+                    "Warning": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Functional.Warning.Color}"
+                        }
+                      ]
+                    },
+                    "Error": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Functional.Error.Color}"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
             "ExecutionMonitor": {
               "Primary": {
                 "Overlay": {
@@ -90198,6 +91222,52 @@
             ],
             "Semantic.Components.Count.Primary.Text.Fill": [
               "Semantic.Base.Structural.Muted.Color"
+            ],
+            "Semantic.Components.MessageArea.Primary.Notice.PaddingInline": [
+              "Semantic.Base.Structural.Panel.PaddingInline"
+            ],
+            "Semantic.Components.MessageArea.Primary.Notice.PaddingBlock": [
+              "Semantic.Base.Structural.Panel.PaddingBlock"
+            ],
+            "Semantic.Components.Toast.Primary.Plane.Blur": [
+              "Semantic.Base.Structural.Backdrop.Blur"
+            ],
+            "Semantic.Components.Toast.Primary.Plane.Shadow": [
+              "Semantic.Base.Structural.Floating.Shadow"
+            ],
+            "Semantic.Components.Toast.Primary.Background.Fill": [
+              "Semantic.Base.Structural.Floating.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Text.Fill": [
+              "Semantic.Base.Structural.Strong.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Border.Fill": [
+              "Semantic.Base.Structural.Outline.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Border.Width": [
+              "Semantic.Base.Structural.Divider.Width"
+            ],
+            "Semantic.Components.Toast.Primary.Border.Style": [],
+            "Semantic.Components.Toast.Primary.Container.Radius": [
+              "Semantic.Base.Structural.Surface.Radius"
+            ],
+            "Semantic.Components.Toast.Primary.Container.MaxWidth": [],
+            "Semantic.Components.Toast.Primary.Container.PaddingInline": [
+              "Semantic.Base.Structural.Panel.PaddingInline"
+            ],
+            "Semantic.Components.Toast.Primary.Container.PaddingBlock": [],
+            "Semantic.Components.Toast.Primary.Container.Gap": [],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Accent": [
+              "Semantic.Base.Accent.Default.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Success": [
+              "Semantic.Base.Functional.Success.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Warning": [
+              "Semantic.Base.Functional.Warning.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Error": [
+              "Semantic.Base.Functional.Error.Color"
             ],
             "Semantic.Components.ExecutionMonitor.Primary.Overlay.Opacity.Default": [],
             "Semantic.Components.ExecutionMonitor.Primary.Overlay.Opacity.Hover": [
@@ -101493,6 +102563,146 @@
                 }
               }
             },
+            "MessageArea": {
+              "Primary": {
+                "Notice": {
+                  "PaddingInline": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Panel.PaddingInline}"
+                  },
+                  "PaddingBlock": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Panel.PaddingBlock}"
+                  }
+                }
+              }
+            },
+            "Toast": {
+              "Primary": {
+                "Plane": {
+                  "Blur": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Backdrop.Blur}"
+                  },
+                  "Shadow": {
+                    "$type": "shadow",
+                    "$value": "{Semantic.Base.Structural.Floating.Shadow}"
+                  }
+                },
+                "Background": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Structural.Floating.Color}"
+                      }
+                    ]
+                  }
+                },
+                "Text": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Structural.Strong.Color}"
+                      }
+                    ]
+                  }
+                },
+                "Border": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Structural.Outline.Color}"
+                      }
+                    ]
+                  },
+                  "Width": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Divider.Width}"
+                  },
+                  "Style": {
+                    "$type": "strokeStyle",
+                    "$value": "solid"
+                  }
+                },
+                "Container": {
+                  "Radius": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Surface.Radius}"
+                  },
+                  "MaxWidth": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 480,
+                      "unit": "px"
+                    }
+                  },
+                  "PaddingInline": {
+                    "$type": "dimension",
+                    "$value": "{Semantic.Base.Structural.Panel.PaddingInline}"
+                  },
+                  "PaddingBlock": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 8,
+                      "unit": "px"
+                    }
+                  },
+                  "Gap": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 12,
+                      "unit": "px"
+                    }
+                  }
+                },
+                "Mark": {
+                  "Fill": {
+                    "Accent": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Accent.Default.Color}"
+                        }
+                      ]
+                    },
+                    "Success": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Functional.Success.Color}"
+                        }
+                      ]
+                    },
+                    "Warning": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Functional.Warning.Color}"
+                        }
+                      ]
+                    },
+                    "Error": {
+                      "$type": "fill",
+                      "$value": [
+                        {
+                          "kind": "solid",
+                          "color": "{Semantic.Base.Functional.Error.Color}"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
             "ExecutionMonitor": {
               "Primary": {
                 "Overlay": {
@@ -105773,6 +106983,52 @@
             ],
             "Semantic.Components.Count.Primary.Text.Fill": [
               "Semantic.Base.Structural.Muted.Color"
+            ],
+            "Semantic.Components.MessageArea.Primary.Notice.PaddingInline": [
+              "Semantic.Base.Structural.Panel.PaddingInline"
+            ],
+            "Semantic.Components.MessageArea.Primary.Notice.PaddingBlock": [
+              "Semantic.Base.Structural.Panel.PaddingBlock"
+            ],
+            "Semantic.Components.Toast.Primary.Plane.Blur": [
+              "Semantic.Base.Structural.Backdrop.Blur"
+            ],
+            "Semantic.Components.Toast.Primary.Plane.Shadow": [
+              "Semantic.Base.Structural.Floating.Shadow"
+            ],
+            "Semantic.Components.Toast.Primary.Background.Fill": [
+              "Semantic.Base.Structural.Floating.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Text.Fill": [
+              "Semantic.Base.Structural.Strong.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Border.Fill": [
+              "Semantic.Base.Structural.Outline.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Border.Width": [
+              "Semantic.Base.Structural.Divider.Width"
+            ],
+            "Semantic.Components.Toast.Primary.Border.Style": [],
+            "Semantic.Components.Toast.Primary.Container.Radius": [
+              "Semantic.Base.Structural.Surface.Radius"
+            ],
+            "Semantic.Components.Toast.Primary.Container.MaxWidth": [],
+            "Semantic.Components.Toast.Primary.Container.PaddingInline": [
+              "Semantic.Base.Structural.Panel.PaddingInline"
+            ],
+            "Semantic.Components.Toast.Primary.Container.PaddingBlock": [],
+            "Semantic.Components.Toast.Primary.Container.Gap": [],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Accent": [
+              "Semantic.Base.Accent.Default.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Success": [
+              "Semantic.Base.Functional.Success.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Warning": [
+              "Semantic.Base.Functional.Warning.Color"
+            ],
+            "Semantic.Components.Toast.Primary.Mark.Fill.Error": [
+              "Semantic.Base.Functional.Error.Color"
             ],
             "Semantic.Components.ExecutionMonitor.Primary.Overlay.Opacity.Default": [],
             "Semantic.Components.ExecutionMonitor.Primary.Overlay.Opacity.Hover": [
@@ -132596,6 +133852,358 @@
         "target": ".count",
         "cssProperty": "color",
         "local": "--bind-Count-Text-Fill"
+      },
+      {
+        "key": "Semantic.Components.MessageArea.Primary.Notice.PaddingInline",
+        "owner": "MessageArea",
+        "variant": "Primary",
+        "part": "Notice",
+        "property": "PaddingInline",
+        "state": "",
+        "alias": "Semantic.Base.Structural.Panel.PaddingInline",
+        "recipe": "Base.Structural.Panel.PaddingInline",
+        "type": "dimension",
+        "origin": "own",
+        "by": {
+          "owner": "MessageArea",
+          "variant": "Primary"
+        },
+        "target": ".message-area-notice",
+        "cssProperty": "paddingInline",
+        "local": "--bind-MessageArea-Notice-PaddingInline"
+      },
+      {
+        "key": "Semantic.Components.MessageArea.Primary.Notice.PaddingBlock",
+        "owner": "MessageArea",
+        "variant": "Primary",
+        "part": "Notice",
+        "property": "PaddingBlock",
+        "state": "",
+        "alias": "Semantic.Base.Structural.Panel.PaddingBlock",
+        "recipe": "Base.Structural.Panel.PaddingBlock",
+        "type": "dimension",
+        "origin": "own",
+        "by": {
+          "owner": "MessageArea",
+          "variant": "Primary"
+        },
+        "target": ".message-area-notice",
+        "cssProperty": "paddingBlock",
+        "local": "--bind-MessageArea-Notice-PaddingBlock"
+      },
+      {
+        "key": "Semantic.Components.Toast.Primary.Plane.Blur",
+        "owner": "Toast",
+        "variant": "Primary",
+        "part": "Plane",
+        "property": "Blur",
+        "state": "",
+        "alias": "Semantic.Base.Structural.Backdrop.Blur",
+        "recipe": "Base.Structural.Backdrop.Blur",
+        "type": "dimension",
+        "origin": "own",
+        "by": {
+          "owner": "Toast",
+          "variant": "Primary"
+        },
+        "target": ".toast",
+        "cssProperty": "backdropFilter",
+        "local": "--bind-Toast-Plane-Blur"
+      },
+      {
+        "key": "Semantic.Components.Toast.Primary.Plane.Shadow",
+        "owner": "Toast",
+        "variant": "Primary",
+        "part": "Plane",
+        "property": "Shadow",
+        "state": "",
+        "alias": "Semantic.Base.Structural.Floating.Shadow",
+        "recipe": "Base.Structural.Floating.Shadow",
+        "type": "shadow",
+        "origin": "own",
+        "by": {
+          "owner": "Toast",
+          "variant": "Primary"
+        },
+        "target": ".toast",
+        "cssProperty": "boxShadow",
+        "local": "--bind-Toast-Plane-Shadow"
+      },
+      {
+        "key": "Semantic.Components.Toast.Primary.Background.Fill",
+        "owner": "Toast",
+        "variant": "Primary",
+        "part": "Background",
+        "property": "Fill",
+        "state": "",
+        "alias": "",
+        "recipe": "Solid(Base.Structural.Floating.Color)",
+        "type": "fill",
+        "role": "Surface",
+        "origin": "own",
+        "by": {
+          "owner": "Toast",
+          "variant": "Primary"
+        },
+        "target": ".toast",
+        "cssProperty": "background",
+        "local": "--bind-Toast-Background-Fill"
+      },
+      {
+        "key": "Semantic.Components.Toast.Primary.Text.Fill",
+        "owner": "Toast",
+        "variant": "Primary",
+        "part": "Text",
+        "property": "Fill",
+        "state": "",
+        "alias": "",
+        "recipe": "Solid(Base.Structural.Strong.Color)",
+        "type": "fill",
+        "role": "Text",
+        "origin": "own",
+        "by": {
+          "owner": "Toast",
+          "variant": "Primary"
+        },
+        "target": ".toast",
+        "cssProperty": "color",
+        "local": "--bind-Toast-Text-Fill"
+      },
+      {
+        "key": "Semantic.Components.Toast.Primary.Border.Fill",
+        "owner": "Toast",
+        "variant": "Primary",
+        "part": "Border",
+        "property": "Fill",
+        "state": "",
+        "alias": "",
+        "recipe": "Solid(Base.Structural.Outline.Color)",
+        "type": "fill",
+        "role": "Line",
+        "origin": "own",
+        "by": {
+          "owner": "Toast",
+          "variant": "Primary"
+        },
+        "target": ".toast",
+        "cssProperty": "borderColor",
+        "local": "--bind-Toast-Border-Fill"
+      },
+      {
+        "key": "Semantic.Components.Toast.Primary.Border.Width",
+        "owner": "Toast",
+        "variant": "Primary",
+        "part": "Border",
+        "property": "Width",
+        "state": "",
+        "alias": "Semantic.Base.Structural.Divider.Width",
+        "recipe": "Base.Structural.Divider.Width",
+        "type": "dimension",
+        "role": "Line",
+        "origin": "own",
+        "by": {
+          "owner": "Toast",
+          "variant": "Primary"
+        },
+        "target": ".toast",
+        "cssProperty": "borderWidth",
+        "local": "--bind-Toast-Border-Width"
+      },
+      {
+        "key": "Semantic.Components.Toast.Primary.Border.Style",
+        "owner": "Toast",
+        "variant": "Primary",
+        "part": "Border",
+        "property": "Style",
+        "state": "",
+        "alias": "",
+        "recipe": "Value.Solid",
+        "type": "strokeStyle",
+        "role": "Line",
+        "origin": "own",
+        "by": {
+          "owner": "Toast",
+          "variant": "Primary"
+        },
+        "target": ".toast",
+        "cssProperty": "borderStyle",
+        "local": "--bind-Toast-Border-Style"
+      },
+      {
+        "key": "Semantic.Components.Toast.Primary.Container.Radius",
+        "owner": "Toast",
+        "variant": "Primary",
+        "part": "Container",
+        "property": "Radius",
+        "state": "",
+        "alias": "Semantic.Base.Structural.Surface.Radius",
+        "recipe": "Base.Structural.Surface.Radius",
+        "type": "dimension",
+        "origin": "own",
+        "by": {
+          "owner": "Toast",
+          "variant": "Primary"
+        },
+        "target": ".toast",
+        "cssProperty": "borderRadius",
+        "local": "--bind-Toast-Container-Radius"
+      },
+      {
+        "key": "Semantic.Components.Toast.Primary.Container.MaxWidth",
+        "owner": "Toast",
+        "variant": "Primary",
+        "part": "Container",
+        "property": "MaxWidth",
+        "state": "",
+        "alias": "",
+        "recipe": "Value.480px",
+        "type": "dimension",
+        "origin": "own",
+        "by": {
+          "owner": "Toast",
+          "variant": "Primary"
+        },
+        "inherited": "Semantic.Components.Frame.Base.Container.MaxWidth",
+        "target": "",
+        "cssProperty": "maxWidth",
+        "common": true
+      },
+      {
+        "key": "Semantic.Components.Toast.Primary.Container.PaddingInline",
+        "owner": "Toast",
+        "variant": "Primary",
+        "part": "Container",
+        "property": "PaddingInline",
+        "state": "",
+        "alias": "Semantic.Base.Structural.Panel.PaddingInline",
+        "recipe": "Base.Structural.Panel.PaddingInline",
+        "type": "dimension",
+        "origin": "own",
+        "by": {
+          "owner": "Toast",
+          "variant": "Primary"
+        },
+        "target": ".toast",
+        "cssProperty": "paddingInline",
+        "local": "--bind-Toast-Container-PaddingInline"
+      },
+      {
+        "key": "Semantic.Components.Toast.Primary.Container.PaddingBlock",
+        "owner": "Toast",
+        "variant": "Primary",
+        "part": "Container",
+        "property": "PaddingBlock",
+        "state": "",
+        "alias": "",
+        "recipe": "Value.8px",
+        "type": "dimension",
+        "origin": "own",
+        "by": {
+          "owner": "Toast",
+          "variant": "Primary"
+        },
+        "target": ".toast",
+        "cssProperty": "paddingBlock",
+        "local": "--bind-Toast-Container-PaddingBlock"
+      },
+      {
+        "key": "Semantic.Components.Toast.Primary.Container.Gap",
+        "owner": "Toast",
+        "variant": "Primary",
+        "part": "Container",
+        "property": "Gap",
+        "state": "",
+        "alias": "",
+        "recipe": "Value.12px",
+        "type": "dimension",
+        "origin": "own",
+        "by": {
+          "owner": "Toast",
+          "variant": "Primary"
+        },
+        "target": ".toast",
+        "cssProperty": "gap",
+        "local": "--bind-Toast-Container-Gap"
+      },
+      {
+        "key": "Semantic.Components.Toast.Primary.Mark.Fill.Accent",
+        "owner": "Toast",
+        "variant": "Primary",
+        "part": "Mark",
+        "property": "Fill",
+        "state": "Accent",
+        "alias": "",
+        "recipe": "Solid(Base.Accent.Default.Color)",
+        "type": "fill",
+        "role": "Text",
+        "origin": "own",
+        "by": {
+          "owner": "Toast",
+          "variant": "Primary"
+        },
+        "target": ".toast-mark",
+        "cssProperty": "color",
+        "local": "--bind-Toast-Mark-Fill-Accent"
+      },
+      {
+        "key": "Semantic.Components.Toast.Primary.Mark.Fill.Success",
+        "owner": "Toast",
+        "variant": "Primary",
+        "part": "Mark",
+        "property": "Fill",
+        "state": "Success",
+        "alias": "",
+        "recipe": "Solid(Base.Functional.Success.Color)",
+        "type": "fill",
+        "role": "Text",
+        "origin": "own",
+        "by": {
+          "owner": "Toast",
+          "variant": "Primary"
+        },
+        "target": ".toast-mark",
+        "cssProperty": "color",
+        "local": "--bind-Toast-Mark-Fill-Success"
+      },
+      {
+        "key": "Semantic.Components.Toast.Primary.Mark.Fill.Warning",
+        "owner": "Toast",
+        "variant": "Primary",
+        "part": "Mark",
+        "property": "Fill",
+        "state": "Warning",
+        "alias": "",
+        "recipe": "Solid(Base.Functional.Warning.Color)",
+        "type": "fill",
+        "role": "Text",
+        "origin": "own",
+        "by": {
+          "owner": "Toast",
+          "variant": "Primary"
+        },
+        "target": ".toast-mark",
+        "cssProperty": "color",
+        "local": "--bind-Toast-Mark-Fill-Warning"
+      },
+      {
+        "key": "Semantic.Components.Toast.Primary.Mark.Fill.Error",
+        "owner": "Toast",
+        "variant": "Primary",
+        "part": "Mark",
+        "property": "Fill",
+        "state": "Error",
+        "alias": "",
+        "recipe": "Solid(Base.Functional.Error.Color)",
+        "type": "fill",
+        "role": "Text",
+        "origin": "own",
+        "by": {
+          "owner": "Toast",
+          "variant": "Primary"
+        },
+        "target": ".toast-mark",
+        "cssProperty": "color",
+        "local": "--bind-Toast-Mark-Fill-Error"
       },
       {
         "key": "Semantic.Components.ExecutionMonitor.Primary.Overlay.Opacity.Default",

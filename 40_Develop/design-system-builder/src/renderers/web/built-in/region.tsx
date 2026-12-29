@@ -24,10 +24,12 @@ import { useBackToClose } from "../back.ts";
 import { ChoiceName, FieldScope, NameScope, useField } from "../field.ts";
 import { Floated } from "../floated.ts";
 import type { Press } from "../inputs.ts";
+import { ModalScope, useOccupying } from "../modal.tsx";
 import { Presence } from "../presence.tsx";
 import { nestedControls, Pressable } from "../pressable.ts";
 import { useRegionId, useRemembered } from "../region.tsx";
 import { Canvas, type CanvasProps } from "./canvas.tsx";
+import { useClear } from "./clear.ts";
 import { type Dragged, useDrag } from "./drag.ts";
 import { enter, pick, showPicked, type Way } from "./enter.ts";
 import { Flow } from "./flow.ts";
@@ -40,6 +42,7 @@ import {
   keyed,
   useElement,
 } from "./shared.ts";
+import { type Timed, useTimed } from "./timed.ts";
 
 type Tag = keyof HTMLElementTagNameMap;
 /** 列の幅を中身の比で決める表の中か。中の行・セルも、表の要素で描く。 */
@@ -117,7 +120,8 @@ export type RegionRole = keyof typeof roles | "Target" | "ScrollBar" | "Canvas";
 export type RegionProps = Common &
   Focused &
   CanvasProps &
-  Omit<Floating, "onDismiss"> & {
+  Omit<Floating, "onDismiss"> &
+  Timed & {
     ref?: Ref<never> | undefined;
     role?: RegionRole | undefined;
     children?: ReactNode;
@@ -125,6 +129,9 @@ export type RegionProps = Common &
     inert?: boolean | undefined;
     onDrag?: Dragged | undefined;
     selectable?: boolean | undefined;
+    returnFocus?: boolean | undefined;
+    keepClear?: boolean | undefined;
+    aboveClear?: boolean | undefined;
     watch?: unknown;
     onSettled?: (() => void) | undefined;
     // 送り
@@ -296,7 +303,11 @@ function Area(p: RegionProps) {
   }, [at, sized]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: watch の値が替わったときだけ知らせる
   useEffect(() => afterward(() => told.current.onSettled?.()), [watch]);
-  const top = role === "Popup" || role === "Tooltip";
+  useTimed(at, p);
+  useReturn(at, !!p.returnFocus);
+  useClear(at, { keepClear: !!p.keepClear, aboveClear: !!p.aboveClear });
+  const { scope, occupy } = useOccupying(),
+    top = role === "Popup" || role === "Tooltip";
   useFloating(at, top ? p : idle, role === "Tooltip", look.style?.maxBlockSize);
   useLayoutEffect(() => {
     const el = at.current;
@@ -304,12 +315,14 @@ function Area(p: RegionProps) {
     const dialog = el as HTMLDialogElement,
       origin = document.activeElement;
     dialog.showModal();
+    const release = occupy();
     return () => {
+      release();
       dialog.close();
       if (origin instanceof HTMLElement && origin.isConnected)
         origin.focus({ preventScroll: true });
     };
-  }, [at, tag]);
+  }, [at, tag, occupy]);
   const own = useId(),
     { id, "aria-labelledby": named, "aria-describedby": spokenBy } = look,
     link = useMemo(
@@ -507,7 +520,13 @@ function Area(p: RegionProps) {
       ) : top || tag === "dialog" ? (
         // 重ねた面の中の入力は、外側の範囲の入力ではない。
         <Floated.Provider value={tag === "dialog" || p.anchor !== undefined}>
-          <FieldScope value={undefined}>{p.children}</FieldScope>
+          <FieldScope value={undefined}>
+            {tag === "dialog" ? (
+              <ModalScope value={scope}>{p.children}</ModalScope>
+            ) : (
+              p.children
+            )}
+          </FieldScope>
         </Floated.Provider>
       ) : role === "RadioGroup" ? (
         <ChoiceName value={own}>{p.children}</ChoiceName>
@@ -536,6 +555,32 @@ function Area(p: RegionProps) {
   ) : (
     placed
   );
+}
+/** 焦点が中にあるまま外れるとき、入る前の操作へ戻す。 */
+function useReturn(at: { current: HTMLElement | null }, on: boolean): void {
+  useLayoutEffect(() => {
+    const el = at.current;
+    if (!on || !el) return;
+    let origin: EventTarget | null = null;
+    const entered = (e: FocusEvent) => {
+      // 別の窓から戻ったときは、元の操作が分からない。入る前に覚えたものを残す。
+      if (
+        e.relatedTarget instanceof HTMLElement &&
+        !el.contains(e.relatedTarget)
+      )
+        origin = e.relatedTarget;
+    };
+    el.addEventListener("focusin", entered);
+    return () => {
+      el.removeEventListener("focusin", entered);
+      if (
+        el.contains(document.activeElement) &&
+        origin instanceof HTMLElement &&
+        origin.isConnected
+      )
+        origin.focus({ preventScroll: true });
+    };
+  }, [at, on]);
 }
 /** この領域の中の文字を選んでいるか。 */
 function picking(el: Element): boolean {

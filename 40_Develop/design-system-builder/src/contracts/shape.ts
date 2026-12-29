@@ -346,7 +346,11 @@ function outer(from: Shape, to: Shape): string | undefined {
   return;
 }
 /** 所有者の名前を付けた型。所有者の外で、その所有者の types の名前を指すために使う。 */
-const ownedType = (name: TypeName, owner: string, types: Types): TypeName =>
+export const ownedType = (
+  name: TypeName,
+  owner: string,
+  types: Types,
+): TypeName =>
   name.replace(/[A-Za-z][A-Za-z0-9]*(?:\.[A-Z][A-Za-z0-9]*)?/g, (x) =>
     Object.hasOwn(types, x) ? `${owner}.${x}` : x,
   );

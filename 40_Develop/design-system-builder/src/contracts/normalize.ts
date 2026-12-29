@@ -15,6 +15,7 @@ import type {
   Concepts,
   Definition,
   Extend,
+  Messages,
   Method,
   Named,
   Placed,
@@ -597,20 +598,27 @@ export function normalize(d: Definition): Normal {
   };
 }
 /** UI・画面に共通の部分。置いた部品の値は公開 Props（appearance）で渡すため、omit は書けない。 */
-function composedOf(d: Concepts, at: string): Composed {
+function composedOf(
+  d: Concepts & { messages?: Messages },
+  at: string,
+): Composed {
   if (!object(d.composition)) throw Error(`構成（composition）がない ${at}`);
   const used = new Set<string>(),
     composition = pactsIn(d.composition, at, d.interfaces ?? {}, used),
+    messages = d.messages && pactsIn(d.messages, at, d.interfaces ?? {}, used),
     { inputs, ...rest } = valuesOf(d, at, used);
   return {
     ...(d.types ? { types: d.types } : {}),
     inputs,
     ...filled(rest),
+    ...(messages
+      ? { messages: messages as NonNullable<Composed["messages"]> }
+      : {}),
     composition: composition as Laid,
   };
 }
 /** 描く UI だけが書く項目。 */
-const viewed = ["name", "surface", ...concepts];
+const viewed = ["name", "surface", "messages", ...concepts];
 export function normalizeUI(d: UIDefinition, at: string): NormalUI {
   if (!object(d)) return d as NormalUI;
   const all = Object.entries(d),
@@ -636,6 +644,6 @@ export function normalizeUI(d: UIDefinition, at: string): NormalUI {
 }
 export function normalizeScreen(d: ScreenDefinition, at: string): NormalScreen {
   if (!object(d)) return d as NormalScreen;
-  only(d, ["id", "name", ...concepts], at);
+  only(d, ["id", "name", "messages", ...concepts], at);
   return { id: d.id, name: d.name, ...composedOf(d, at) };
 }

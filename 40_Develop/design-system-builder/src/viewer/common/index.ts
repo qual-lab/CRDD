@@ -31,7 +31,13 @@ export type Brand = {
   logo?: string;
   themes: Record<string, { name: string }>;
 };
-export type Place = { id: string; name: string; path: string };
+export type Place = {
+  id: string;
+  name: string;
+  path: string;
+  /** 番号を持たない、生成した一覧。 */
+  listed?: true;
+};
 export type Product = {
   id: string;
   namespace: string;
@@ -102,11 +108,11 @@ export function nodesOf(p: Product): Node[] {
   if (p.screens.length) {
     add("screens", "", "Screens");
     for (const s of p.screens) {
-      const frame = s.id.startsWith("UI-");
+      const own = s.id === p.id;
       add(
         s.id,
-        frame ? "screens" : p.id,
-        frame ? `${s.id}：${s.name}` : `${s.name} · ${s.id}`,
+        own ? "screens" : p.id,
+        own ? `${s.id}：${s.name}` : s.listed ? s.name : `${s.name} · ${s.id}`,
         s.path,
       );
     }

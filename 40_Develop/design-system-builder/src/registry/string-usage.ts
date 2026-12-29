@@ -705,6 +705,15 @@ export function stringSubjects(
       ...subject,
       id,
       dir,
+      // 共通の位置へ出す Message は、置く UI の構成へ移っている。書いた画面の利用としても数える。
+      also: {
+        ...subject.also,
+        ...Object.fromEntries(
+          product.messages
+            .filter((m) => m.owner === id && m.spec.common)
+            .map((m) => [m.kind, m.spec.composition as unknown as Value]),
+        ),
+      },
     })),
   ];
 }

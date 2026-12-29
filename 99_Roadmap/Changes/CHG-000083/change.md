@@ -112,6 +112,9 @@ Slotの件数・公開契約の差は[公開Interfaceの自動生成とSlotの�
 初期値を書く場所と、配置で決めた属性の公開は、[スタイル初期値の一本化](ui-review/initial-values.md)に記録する。
 部品ごとの描画・CSSの廃止と、組み込みの描画5種への統一は、[組み込みの描画5種と、設計定義の一本化](ui-review/built-in-parts.md)に記録する。
 見本を各IDの一つのJSONへまとめたことと、応答が前提とする値は、[見本の一本化と、応答の前提](ui-review/samples.md)に記録する。
+ソース管理の狭い幅の段を標準の部品へ戻したこと、確認と通知（Message）の書き方、定義から画面遷移図を作る仕組みは、[標準レイアウト・Message・画面遷移図の設計](ui-review/messages-and-transitions.md)に記録する。
+Builder の、旧版の保護・同時の実行・試験の負荷の改善と、通知の位置の是正は、[仕上げと Builder の改善](ui-review/messages-and-transitions.md#builder-hardening)に記録する。
+試験の同時実行と資源の上限の見直しは、[試験の実行方式と資源の見直し](ui-review/messages-and-transitions.md#test-resources)に記録する。
 新しく作るときの規定12項目・手順・終える条件は、[規則改定案の基盤の規定](ui-review/25_UI.md#foundation-rules)にまとめた。
 
 ### 色の割当の再整理とColor Palette（2026-12-27）
@@ -2872,6 +2875,12 @@ Phase／Gateを利用する場合だけ行を追加する。利用しない場�
   担当：この変更の作業者。
   契機：UI工程の規則の改定と、画面の組立・本体実装の確認。
   UI-000021とSCR-000021の向きの差を採用する判断は、[採用記録の廃止](#adopted-relations-removal)で不要になった。
+- UI工程の確認・通知（Message）と画面遷移図で残した作業（[一覧](ui-review/messages-and-transitions.md#remaining)）：実機のタッチ・読み上げ・Safari と Firefox での確認、`SPEC-000031`・`BHV-000031` が指す旧番号の UI との対応、拒否と結果不明の知らせ方（契機：UI・SPEC の再分析と本体実装）。
+  担当：この変更の作業者。
+  人の判断を待つもの：画面の外を開く `openSource` の開き方。
+  担当：人の決定権限者。
+  契機：この変更の人のレビュー。
+- Design System Builder の改善で残した作業（[一覧](ui-review/messages-and-transitions.md#builder-hardening)の「残る範囲」）：画面遷移の抽出の時間の見直し（担当：この変更の作業者。契機：全画面の組立）。
 - UI工程の組み込みの描画と見本の一本化で残した作業（[描画](ui-review/built-in-parts.md)、[見本](ui-review/samples.md)）：実機のタッチ・読み上げ・Safari と Firefox での確認、規則とひな型の正式側への反映。
   担当：この変更の作業者。正式側への反映は、人の決定権限者の承認の後に行う。
   契機：UI工程の規則の承認と、画面の本体実装の確認。
@@ -2903,7 +2912,7 @@ Phase／Gateを利用する場合だけ行を追加する。利用しない場�
   人の判断を待つもの：系列の色の3色の差、Markdown の解析を外部のものへ置き換えるか、Markdown の見出し H1 の 20px への正規化、Mermaid の描画範囲、Avatar の Filled、通知の受け先（Toast・Banner）、Title Bar のメニューの項目、Filter Bar の置き場所、Execution Monitor の幅・0件の文言・開いた起点の見た目・Progress Bar の見出し。
   担当：人の決定権限者。
   契機：この再編の人のレビュー。
-- UI工程の Collections の再設計で残した作業（[一覧](ui-review/review-results.md#collections-redesign)の「後続の作業」）：Content Layout・Form Layout・Toast、Notice の廃止、Banner、再読込のボタン、Tooltip・Popover の表示の制御、Progress Bar の詳細、Tree・Tree Grid・Board・Timeline・Dependency の0件の区分ごとの扱いの確認（0件の表示自体は再設計で加えた）、Execution Monitor・Filter Bar の構成部品の宣言漏れ。担当：この変更の作業者。契機：UI工程の次の Design System の見直し、または該当部品を画面で使う時点。
+- UI工程の Collections の再設計で残した作業（[一覧](ui-review/review-results.md#collections-redesign)の「後続の作業」）：Content Layout・Form Layout、Notice の廃止、Banner、再読込のボタン、Tooltip・Popover の表示の制御、Progress Bar の詳細、Tree・Tree Grid・Board・Timeline・Dependency の0件の区分ごとの扱いの確認（0件の表示自体は再設計で加えた）、Execution Monitor・Filter Bar の構成部品の宣言漏れ。担当：この変更の作業者。契機：UI工程の次の Design System の見直し、または該当部品を画面で使う時点。
 - §4.4の構造上の制約をUX・IA・振る舞い仕様が受け継ぐ義務と置き場所（未決事項の「技術の原則・制約の行き先」と同じ問題）。UX・IA・振る舞い仕様の見直し（Discoveryの段階4・5の後）で決め、リリース前に解消する（担当：この変更の作業者）。解消できなければ、§4.4のArchitectureの行に適用保留の注記を付けてリリースする。その見直しまでに§4.4の制約を書いた要求からUXを作る場合は、その作業のレビューで制約が落ちていないかを個別に確認する（残存リスク：その見直しまでは下流で保持される保証がない）。
 - 規則の系統がUX以降のどの成果物として上流を受けるかの正本、下流から上流を指すつながりの置き場所、明らかな編集上の変更を対象外にする条件（`12_Change.md`に合わせ、能力の意味を変える変更だけ）を、規則の系統のUX・IAを見直すときに決める（担当：この変更の作業者、契機：UXの見直し）。
 - 変更履歴（CHANGELOG）の未リリースの節と、安定コンテキストIDの規則の変更の変更分類（規範か破壊的か。`19_Maintenance.md`）と、採用しているプロジェクトへの移行の評価（既存の探索記録の「採用した要求」と要求定義の「今の正本」の扱い、再編の例外）は、リリース前の仕上げで書く（担当：この変更の作業者、契機：リリース前の仕上げ）。

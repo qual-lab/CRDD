@@ -10,12 +10,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { area, built, clean } from "../support/area.ts";
-import {
-  type Browser,
-  browserPath,
-  launch,
-  type Tab,
-} from "../support/browser.ts";
+import { browserPath, shareBrowser, type Tab } from "../support/browser.ts";
 import { hall, study } from "../support/methods.ts";
 import { writeDefinitions } from "../support/minimal.ts";
 import { dictionaryOf, withStrings } from "../support/strings.ts";
@@ -23,7 +18,8 @@ const skip = browserPath()
   ? false
   : "ブラウザーがない（CRDD_BROWSER で指定できる）";
 describe("文言の表示", { skip, concurrency: 3 }, () => {
-  let browser: Browser, root: string;
+  const browser = shareBrowser("strings-profile");
+  let root: string;
   before(async () => {
     root = area("strings-view");
     writeDefinitions(root, {
@@ -34,20 +30,16 @@ describe("文言の表示", { skip, concurrency: 3 }, () => {
       [dictionaryOf("UI-000902", "nova", "en-US")]:
         '{"Format.Rooms":"{count} rooms: {rooms}"}',
     });
-    const done = await Promise.allSettled([
-      launch(join(area("strings-profile"), "p")).then((b) => {
-        browser = b;
-      }),
-      built(root),
-    ]);
+    const done = await Promise.allSettled([built(root)]);
     for (const d of done) if (d.status === "rejected") throw d.reason;
   });
   after(async () => {
-    await browser?.close();
+    await browser.close();
     clean();
   });
   const open = async (path: string, query = "", width = 1200): Promise<Tab> => {
       const t = await browser.tab(width, 900);
+      after(() => t.close());
       await t.open(join(root, "04_UI/Design_System", path), query);
       return t;
     },

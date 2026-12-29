@@ -19,12 +19,7 @@ import {
   run as runNode,
   walk,
 } from "../support/area.ts";
-import {
-  browserPath,
-  launch,
-  type Browser,
-  type Tab,
-} from "../support/browser.ts";
+import { browserPath, shareBrowser, type Tab } from "../support/browser.ts";
 import { loom, looms, withLoom } from "../support/built-in.ts";
 import { writeDefinitions } from "../support/minimal.ts";
 import { placedPage } from "../support/page.ts";
@@ -41,14 +36,12 @@ const edited = (from: string, to: string) => {
   return { ...files, [at]: old.replace(from, () => to) };
 };
 describe("組み込み5種だけの部品", { skip }, () => {
-  let browser: Browser, t: Tab, placed: string;
+  const browser = shareBrowser("loom-profile");
+  let t: Tab, placed: string;
   before(async () => {
     const root = area("loom-view");
     writeDefinitions(root, withLoom());
     const done = await Promise.allSettled([
-      launch(join(area("loom-profile"), "p")).then((b) => {
-        browser = b;
-      }),
       placedPage(root, "UI-000901", looms, "loom-page").then((x) => {
         placed = x;
       }),
@@ -59,7 +52,7 @@ describe("組み込み5種だけの部品", { skip }, () => {
     await t.until("document.querySelector('#gallery #wide')");
   });
   after(async () => {
-    await browser?.close();
+    await browser.close();
   });
   const run = <T>(code: string) =>
       t.run<T>(

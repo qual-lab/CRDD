@@ -505,7 +505,7 @@ export function plan(
   /** 接続の先の型。見つからなければ知らせる。 */
   const reach = (
     b: Bind,
-    { scope: s, given }: Told,
+    { scope: s, given, fixed }: Told,
     at: string,
   ): InputSpec | undefined => {
     const [head = "", ...rest] = b.path.split("."),
@@ -554,23 +554,57 @@ export function plan(
         spec = undefined;
         continue;
       }
-      const found = spots.flatMap((t) =>
-        Array.isArray(t)
-          ? (t as readonly unknown[])
-              .filter((x) => typeof x === "object")
-              .map((x) => (x as Record<string, unknown>)[key])
-          : [(t as Record<string, unknown>)[key]],
-      );
-      const hit = found.find((x) => x !== undefined);
+      const path = [head, ...rest.slice(0, steps.length - 1)].join("."),
+        all = spots.flatMap((t) =>
+          (Array.isArray(t) ? (t as readonly unknown[]) : [t]).filter(
+            (x): x is Readonly<Record<string, unknown>> =>
+              !!x && typeof x === "object",
+          ),
+        ),
+        // 条件で種類を決めた場所では、その種類の記録だけを見る。
+        kinds = all.filter((x) =>
+          Object.entries(x).every(([k, list]) => {
+            const only = fixed.get(`${path}.${k}`);
+            return (
+              only === undefined ||
+              !Array.isArray(list) ||
+              (list as readonly unknown[]).includes(only)
+            );
+          }),
+        ),
+        found = kinds.map((x) => x[key]),
+        hits = found.filter((x) => x !== undefined),
+        [hit] = hits;
       if (hit === undefined) {
-        fail(at, `型にない項目 ${b.path}`);
+        fail(
+          at,
+          all.some((x) => x[key] !== undefined)
+            ? `この種類にない項目 ${b.path}`
+            : `型にない項目 ${b.path}`,
+        );
+        return;
+      }
+      if (hits.length < found.length) {
+        fail(
+          at,
+          `一部の種類だけが持つ項目 ${b.path}（when と equals で種類を決めた中で読む）`,
+        );
         return;
       }
       spec =
         typeof hit === "string"
-          ? { type: hit }
+          ? // 種類ごとに型が違う項目は、どれかの型とする。
+            {
+              type: hits.every((x) => x === hit)
+                ? hit
+                : hits.every((x) => typeof x === "string")
+                  ? `${[...new Set(hits.map((x) => String(x).replace(/\?$/, "")))].join("|")}${hits.some((x) => String(x).endsWith("?")) ? "?" : ""}`
+                  : "unknown",
+            }
           : Array.isArray(hit)
-            ? undefined
+            ? hits.every(Array.isArray)
+              ? fieldOf([...new Set(hits.flat())])
+              : undefined
             : (hit as InputSpec);
     }
     loose.set(b, steps);
@@ -579,6 +613,8 @@ export function plan(
   type Told = {
     scope: Scope;
     given: ReadonlySet<string>;
+    /** 条件で一つに決まった値。種類を持つ記録の、どの種類かを見分ける。 */
+    fixed: ReadonlyMap<string, string | number>;
     /** 囲む繰り返しのキー。 */
     keys: readonly Value[];
     /** 置かれないことがあるか。 */
@@ -990,14 +1026,23 @@ export function plan(
         typeOf(t, told, at);
     }
   }
-  /** 条件が成り立つ場所で、値があると分かる接続。 */
+  /** 条件が成り立つ場所で、値があると分かる接続と、一つに決まる値。 */
   function narrow(t: Test | undefined, told: Told): Told {
     const found: string[] = [],
+      fixed = new Map(told.fixed),
       look = (x: Test): void => {
         if (x.$ === "present" && isMarker(x.of) && x.of.$ === "bind")
           found.push(x.of.path);
         else if (x.$ === "bind") found.push(x.path);
-        else if (x.$ === "all") x.of.forEach(look);
+        else if (
+          x.$ === "equals" &&
+          isMarker(x.of) &&
+          x.of.$ === "bind" &&
+          (typeof x.to === "string" || typeof x.to === "number")
+        ) {
+          found.push(x.of.path);
+          fixed.set(x.of.path, x.to);
+        } else if (x.$ === "all") x.of.forEach(look);
       };
     if (t) look(t);
     // 奥の項目があれば、手前の値もある。
@@ -1006,7 +1051,7 @@ export function plan(
       return keys.map((_, i) => keys.slice(0, i + 1).join("."));
     });
     return all.length
-      ? { ...told, given: new Set([...told.given, ...all]) }
+      ? { ...told, fixed, given: new Set([...told.given, ...all]) }
       : told;
   }
   function each(e: Each, told: Told, at: string): Told {
@@ -1858,7 +1903,13 @@ export function plan(
       }
     );
   }
-  const told: Told = { scope, given: new Set(), keys: [], loose: false };
+  const told: Told = {
+    scope,
+    given: new Set(),
+    fixed: new Map(),
+    keys: [],
+    loose: false,
+  };
   for (const [k, v] of Object.entries(values)) {
     bare = true;
     const s = typeOf(v, told, `${where} ${k}`),
