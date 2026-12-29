@@ -1,0 +1,144 @@
+{
+ "page": {
+  "category": "Collections",
+  "path": "Components/StateView/state_view.html",
+  "viewpoint": "7つの状態ごとに、文言のみ・説明つき・操作つきの構成を比べます。操作は意味の通る状態だけに置きます。",
+  "format": "content"
+ },
+ "properties": {
+  "kind": "Empty",
+  "message": "資料はまだありません。",
+  "details": "資料を追加すると、ここに表示されます。",
+  "action": "資料を追加",
+  "form": "words"
+ },
+ "composition": {
+  "group": [
+   {
+    "part": "Subject",
+    "of": "StateView.Primary",
+    "props": {
+     "kind": {"$": "bind", "path": "kind"},
+     "message": {"$": "bind", "path": "message"},
+     "description": {
+      "$": "choose",
+      "when": {"$": "equals", "of": {"$": "bind", "path": "form"}, "to": "words"},
+      "to": "",
+      "other": {"$": "bind", "path": "details"}
+     }
+    },
+    "slots": {
+     "action": [
+      {
+       "part": "Act",
+       "of": "Button.Secondary",
+       "when": {
+        "$": "all",
+        "of": [
+         {"$": "equals", "of": {"$": "bind", "path": "form"}, "to": "act"},
+         {"$": "present", "of": {"$": "bind", "path": "action"}}
+        ]
+       },
+       "props": {"onClick": {"$": "event", "path": "run", "args": [{"$": "bind", "path": "action"}]}},
+       "children": [{"value": {"$": "bind", "path": "action"}}]
+      }
+     ]
+    }
+   },
+   {
+    "part": "NoAction",
+    "of": "Text.BodySmall",
+    "when": {
+     "$": "all",
+     "of": [
+      {"$": "equals", "of": {"$": "bind", "path": "form"}, "to": "act"},
+      {"$": "not", "of": {"$": "present", "of": {"$": "bind", "path": "action"}}}
+     ]
+    },
+    "children": [{"value": "この状態は操作を持たない。"}]
+   }
+  ]
+ },
+ "options": {
+  "状態": {
+   "データなし": {"kind": "Empty", "message": "資料はまだありません。", "details": "資料を追加すると、ここに表示されます。", "action": "資料を追加"},
+   "絞り込みで0件": {
+    "kind": "NoResults",
+    "message": "条件に一致する資料はありません。",
+    "details": "検索語や絞り込みの条件を変えてください。",
+    "action": "条件を解除"
+   },
+   "未選択": {"kind": "Unselected", "message": "資料を選択してください。", "details": "一覧から選ぶと、内容をここに表示します。", "action": ""},
+   "読込中": {"kind": "Loading", "message": "資料を読み込んでいます。", "details": "完了するまで、表示している内容は変わりません。", "action": ""},
+   "取得失敗": {"kind": "Failure", "message": "資料を取得できません。", "details": "接続を確認して、もう一度試してください。", "action": "再試行"},
+   "権限なし": {"kind": "Denied", "message": "この資料を見る権限がありません。", "details": "必要な場合は管理者に依頼してください。", "action": ""},
+   "オフライン": {"kind": "Offline", "message": "オフラインのため取得できません。", "details": "接続が戻ると再取得できます。", "action": "再試行"}
+  },
+  "構成": {"文言のみ": {"form": "words"}, "説明つき": {"form": "more"}, "操作つき": {"form": "act"}}
+ },
+ "card": {
+  "set": {
+   "kind": "Failure",
+   "message": "資料を取得できません。",
+   "details": "接続を確認して、もう一度試してください。",
+   "action": "再試行",
+   "form": "more"
+  }
+ },
+ "comparison": {
+  "properties": {
+   "kind": "Empty",
+   "message": "資料はまだありません。",
+   "details": "資料を追加すると、ここに表示されます。",
+   "action": "資料を追加",
+   "form": "words"
+  },
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {"value": 240, "unit": "px"},
+     "MaxWidth": {"value": 100, "unit": "%"}
+    }
+   },
+   "children": [
+    {
+     "part": "Subject",
+     "of": "StateView.Primary",
+     "props": {
+      "kind": {"$": "bind", "path": "kind"},
+      "message": {"$": "bind", "path": "message"},
+      "description": {
+       "$": "choose",
+       "when": {"$": "equals", "of": {"$": "bind", "path": "form"}, "to": "words"},
+       "to": "",
+       "other": {"$": "bind", "path": "details"}
+      }
+     },
+     "slots": {
+      "action": [
+       {
+        "part": "Act",
+        "of": "Button.Secondary",
+        "when": {
+         "$": "all",
+         "of": [
+          {"$": "equals", "of": {"$": "bind", "path": "form"}, "to": "act"},
+          {"$": "present", "of": {"$": "bind", "path": "action"}}
+         ]
+        },
+        "props": {"onClick": {"$": "event", "path": "run", "args": [{"$": "bind", "path": "action"}]}},
+        "children": [{"value": {"$": "bind", "path": "action"}}]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "rows": "状態",
+  "columns": "構成",
+  "except": [{"状態": "未選択", "構成": "操作つき"}, {"状態": "読込中", "構成": "操作つき"}, {"状態": "権限なし", "構成": "操作つき"}]
+ }
+}

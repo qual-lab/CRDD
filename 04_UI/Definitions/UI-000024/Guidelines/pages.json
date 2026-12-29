@@ -1,0 +1,75 @@
+[
+ {
+  "order": 0,
+  "id": "guidelines",
+  "part": "Guidelines",
+  "name": "Guidelines",
+  "file": "index.html",
+  "path": "Guidelines/index.html",
+  "parent": ""
+ },
+ {
+  "order": 20,
+  "id": "structure",
+  "part": "Structure",
+  "name": "デザインシステムの構造",
+  "file": "structure.html",
+  "path": "Guidelines/structure.html",
+  "question": "値と部品がどうつながるか",
+  "answer": "Brand・Theme・Token・部品・画面の責務と、Button の高さ・背景色の解決経路",
+  "parent": "guidelines"
+ },
+ {
+  "order": 50,
+  "id": "responsive",
+  "part": "Responsive",
+  "name": "レスポンシブ設計",
+  "file": "responsive.html",
+  "path": "Guidelines/responsive.html",
+  "question": "表示幅が変わったときにどう見せるか",
+  "answer": "確かめる表示幅、狭い幅の方法（Tabs・DrillDown・Stack）、方式ごとの対応、状態を保つこと、確かめ方",
+  "parent": "guidelines"
+ },
+ {
+  "order": 60,
+  "id": "principles",
+  "part": "Principles",
+  "name": "共通設計原則",
+  "file": "usage.html",
+  "path": "Guidelines/usage.html",
+  "question": "状態・操作・焦点をどう扱うか",
+  "answer": "情報表現、配置、操作、状態、入力、遷移、通知、アクセシビリティの原則",
+  "parent": "guidelines"
+ },
+ {
+  "order": 70,
+  "id": "brand",
+  "part": "Brand",
+  "name": "ブランドとテーマ",
+  "file": "brand.html",
+  "path": "Guidelines/brand.html",
+  "question": "ブランドとテーマで何が変わるか",
+  "answer": "ブランド別のテーマ群、テーマ一覧、素材と Token の所在",
+  "parent": ""
+ },
+ {
+  "order": 80,
+  "id": "combinations",
+  "part": "Combinations",
+  "name": "見え方の比較",
+  "file": "combinations.html",
+  "path": "Guidelines/combinations.html",
+  "question": "見え方を条件をそろえて比べたい",
+  "answer": "単体表示・テーマ比較・ブランド比較",
+  "parent": "brand"
+ },
+ {
+  "order": 100,
+  "id": "tokens",
+  "part": "Tokens",
+  "name": "Tokens",
+  "file": "tokens.html",
+  "path": "Tokens/index.html",
+  "parent": ""
+ }
+]

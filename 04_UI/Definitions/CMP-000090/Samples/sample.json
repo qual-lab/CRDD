@@ -1,0 +1,45 @@
+{
+ "page": {
+  "category": "Overlay",
+  "path": "Components/Tooltip/tooltip.html",
+  "viewpoint": "ポインターまたは Tab で表示し、Esc で説明だけを閉じます。",
+  "format": "interaction"
+ },
+ "properties": {"told": ""},
+ "composition": {
+  "part": "Row",
+  "of": "Frame.Primary",
+  "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}},
+  "children": [
+   {
+    "part": "Tip",
+    "of": "Tooltip.Primary",
+    "props": {"label": "最新の集計を取得します", "description": true},
+    "children": [
+     {
+      "part": "Count",
+      "of": "Button.Secondary",
+      "props": {"onClick": {"$": "event", "path": "press"}},
+      "children": [{"value": "再集計"}]
+     }
+    ]
+   },
+   {
+    "part": "Mark",
+    "of": "IconButton.Primary",
+    "props": {"label": "再集計", "onClick": {"$": "event", "path": "press"}},
+    "children": [{"part": "MarkIcon", "of": "Icon.Small", "props": {"icon": "refresh"}}]
+   },
+   {
+    "part": "Told",
+    "of": "Text.BodySmall",
+    "when": {"$": "present", "of": {"$": "bind", "path": "told"}},
+    "props": {"role": "Status"},
+    "children": [{"value": {"$": "bind", "path": "told"}}]
+   }
+  ]
+ },
+ "events": {"press": [{"set": {"told": "再集計を押しました"}}]},
+ "card": {"set": {}},
+ "view": {"stacked": true, "interactive": true, "inline": ["preview", "card"]}
+}

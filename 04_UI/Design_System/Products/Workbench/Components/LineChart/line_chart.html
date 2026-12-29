@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Line Chart｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/LineChart" data-version="ds.6" data-part="LineChart"><main>
+<h1>Line Chart</h1>
+<p class="lead">同じ時点の複数の系列の推移を重ねて読みます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>観測日・目盛・単位・終点の値を示す。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>複数の系列の推移を、折れ線の図で重ねて読むときに使う。0件・取得失敗は State View で示す。</p>
+<div class="recordTable"><table><thead><tr><th>系列</th><th>線</th></tr></thead><tbody><tr><td>計画</td><td>破線</td></tr><tr><td>実績</td><td>実線</td></tr></tbody></table></div></section>
+<section><h2>設計根拠</h2>
+<ul><li>目盛・単位・終点の値は、直接の名前として文字で示す。</li><li>系列の色は自動配色か意味色とする。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>欠測は 0 で結ばない。欠測に挟まれた1点は、実線・破線とも点の印で描く。</li><li>実績を観測日より先へ延ばさない。</li><li>文字は図の幅で拡大縮小しない。</li></ul></section><p class="sample-caption">CMP-000058%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/LineChart ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000058/component_definition.md</code></p>
+</main></body></html>

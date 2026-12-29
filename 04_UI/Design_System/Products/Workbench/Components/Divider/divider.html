@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Divider｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/Divider" data-version="ds.6" data-part="Divider"><main>
+<h1>Divider</h1>
+<p class="lead">隣り合う情報や操作のまとまりを区切ります。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>領域の境界を示すだけの装飾の線で、操作はしない。前後の間隔は親の gap が持つ。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<div class="recordTable"><table><thead><tr><th>使うもの</th><th>場面</th></tr></thead><tbody><tr><td>Horizontal</td><td>水平の区切り</td></tr><tr><td>Vertical</td><td>垂直の区切り</td></tr><tr><td>Splitter</td><td>操作できる境界（この部品を使わない）</td></tr></tbody></table></div>
+<p>Container の見出し・本文・下部の境界にも使う。</p></section>
+<section><h2>設計根拠</h2>
+<ul><li>装飾の線と操作用の境界を区別する。</li><li>色と太さは、Base の共通の区切り線を別名で参照する。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>状態は Default だけを持つ。</li><li>長さは Frame と同じ寸法の決まりに従い、Fill（親いっぱい。標準）と Fixed（指定した長さ）がある。</li></ul></section><p class="sample-caption">CMP-000063%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/Divider ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000063/component_definition.md</code></p>
+</main></body></html>

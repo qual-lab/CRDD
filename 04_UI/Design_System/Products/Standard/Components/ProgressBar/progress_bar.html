@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Progress Bar｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/ProgressBar" data-version="ds.6" data-part="ProgressBar"><main>
+<h1>Progress Bar</h1>
+<p class="lead">一つの値の進み具合を全体に対する割合で示します。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>Variant は Primary だけとする。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>一つの値の進み具合を示す場面で使う。推移や状態の内訳は Line Chart・Bar Chart で示し、これで代用しない。</p>
+<p>見出し（例：完了）は既定で棒の左に出す。何の進み具合かが置き場所から分かるときは隠して、読み上げの名前だけに使える。</p></section>
+<section><h2>設計根拠</h2>
+<p>色の Default／Success／Warning／Error は利用側が決め、100％でも自動で変えない（Success にしない）。</p></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>分母がある 0％と、算出できない場合を区別する。</li><li>棒は置き場所の幅に伸び、置き場所が棒の最小の長さ・値の枠の最小の幅を appearance で渡したときはその長さにする。</li></ul></section><p class="sample-caption">CMP-000017%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/ProgressBar ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000017/component_definition.md</code></p>
+</main></body></html>

@@ -1,0 +1,732 @@
+{
+ "page": {
+  "category": "Main Content",
+  "path": "Components/MainContent/main_content.html",
+  "viewpoint": "Variant を切り替え、狭い幅の方法（Tabs・DrillDown・Stack）でも選択と入力が残ることを確認します。",
+  "format": "arrangement"
+ },
+ "types": {"method": "SplitView.SplitMethod"},
+ "properties": {
+  "kind": "2列",
+  "placing": "全幅",
+  "tools": true,
+  "filtered": false,
+  "tab": "list",
+  "query": "",
+  "hide": false,
+  "doc": 0,
+  "update": 0,
+  "fileName": "月次報告",
+  "method": "Tabs",
+  "step": 0,
+  "five": [
+   {"id": "n0", "title": "展示企画書"},
+   {"id": "n1", "title": "予算見積書"},
+   {"id": "n2", "title": "搬入計画"},
+   {"id": "n3", "title": "案内状"},
+   {"id": "n4", "title": "会場図"}
+  ],
+  "chosen": "n0",
+  "narrowMemo": ""
+ },
+ "composition": {
+  "group": [
+   {
+    "part": "Wide",
+    "of": "Frame.Primary",
+    "when": {"$": "not", "of": {"$": "equals", "of": {"$": "bind", "path": "kind"}, "to": "狭い幅"}},
+    "appearance": {"Container": {"HeightMode": "Fixed", "Height": {"value": 380, "unit": "px"}}},
+    "children": [
+     {
+      "part": "Main",
+      "of": "MainContent.Base",
+      "props": {
+       "panel": {
+        "$": "choose",
+        "when": {"$": "bind", "path": "tools"},
+        "to": {"name": "main-views", "value": {"$": "bind", "path": "tab"}}
+       }
+      },
+      "slots": {
+       "title": [{"part": "Title", "of": "Text.HeadingLarge", "children": [{"value": "資料"}]}],
+       "views": [
+        {
+         "part": "Views",
+         "of": "Tabs.Primary",
+         "when": {"$": "bind", "path": "tools"},
+         "props": {
+          "label": "表示",
+          "value": {"$": "bind", "path": "tab"},
+          "options": [{"id": "list", "label": "一覧"}, {"id": "date", "label": "日程"}],
+          "panel": "main-views"
+         }
+        }
+       ],
+       "actions": [
+        {
+         "part": "Hide",
+         "of": "Button.Secondary",
+         "when": {
+          "$": "all",
+          "of": [
+           {"$": "bind", "path": "tools"},
+           {"$": "equals", "of": {"$": "bind", "path": "kind"}, "to": "3列"}
+          ]
+         },
+         "props": {
+          "onClick": {
+           "$": "event",
+           "path": "toggle",
+           "args": [{"$": "not", "of": {"$": "bind", "path": "hide"}}]
+          }
+         },
+         "children": [
+          {"value": {"$": "choose", "when": {"$": "bind", "path": "hide"}, "to": "履歴を表示", "other": "履歴を隠す"}}
+         ]
+        },
+        {
+         "part": "Refresh",
+         "of": "Button.Secondary",
+         "when": {
+          "$": "all",
+          "of": [
+           {"$": "bind", "path": "tools"},
+           {"$": "not", "of": {"$": "equals", "of": {"$": "bind", "path": "kind"}, "to": "3列"}}
+          ]
+         },
+         "props": {"onClick": {"$": "event", "path": "refresh"}},
+         "children": [{"value": "更新"}]
+        }
+       ],
+       "filter": [
+        {
+         "part": "MainFilter",
+         "of": "FilterBar.Primary",
+         "when": {"$": "bind", "path": "filtered"},
+         "props": {"value": {"$": "bind", "path": "query"}, "label": "資料名", "shown": 3, "total": 3}
+        }
+       ]
+      },
+      "children": [
+       {
+        "part": "Full",
+        "of": "Frame.Primary",
+        "when": {
+         "$": "all",
+         "of": [
+          {"$": "equals", "of": {"$": "bind", "path": "kind"}, "to": "1つ"},
+          {"$": "equals", "of": {"$": "bind", "path": "placing"}, "to": "全幅"}
+         ]
+        },
+        "appearance": {"Container": {"HeightMode": "Fill"}},
+        "children": [
+         {
+          "part": "FullForm",
+          "of": "Container.Panel",
+          "props": {"label": "資料"},
+          "slots": {
+           "header": [
+            {
+             "part": "FullFormName",
+             "of": "Text.BodyLarge",
+             "props": {"weight": "Semibold"},
+             "children": [{"value": "資料"}]
+            }
+           ]
+          },
+          "children": [
+           {
+            "part": "FullFileName",
+            "of": "TextField.Primary",
+            "props": {"label": "資料名", "value": {"$": "bind", "path": "fileName"}}
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "part": "Limit",
+        "of": "Frame.Primary",
+        "when": {
+         "$": "all",
+         "of": [
+          {"$": "equals", "of": {"$": "bind", "path": "kind"}, "to": "1つ"},
+          {"$": "equals", "of": {"$": "bind", "path": "placing"}, "to": "幅を抑える"}
+         ]
+        },
+        "appearance": {"Container": {"HeightMode": "Fill", "Align": "Center"}},
+        "children": [
+         {
+          "part": "LimitIn",
+          "of": "Frame.Primary",
+          "appearance": {
+           "Container": {
+            "WidthMode": "Fixed",
+            "Width": {"value": 480, "unit": "px"},
+            "MaxWidth": {"value": 100, "unit": "%"},
+            "HeightMode": "Fill"
+           }
+          },
+          "children": [
+           {
+            "part": "LimitForm",
+            "of": "Container.Panel",
+            "props": {"label": "資料"},
+            "slots": {
+             "header": [
+              {
+               "part": "LimitFormName",
+               "of": "Text.BodyLarge",
+               "props": {"weight": "Semibold"},
+               "children": [{"value": "資料"}]
+              }
+             ]
+            },
+            "children": [
+             {
+              "part": "LimitFileName",
+              "of": "TextField.Primary",
+              "props": {"label": "資料名", "value": {"$": "bind", "path": "fileName"}}
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "part": "Center",
+        "of": "Frame.Primary",
+        "when": {
+         "$": "all",
+         "of": [
+          {"$": "equals", "of": {"$": "bind", "path": "kind"}, "to": "1つ"},
+          {"$": "equals", "of": {"$": "bind", "path": "placing"}, "to": "中央"}
+         ]
+        },
+        "appearance": {"Container": {"HeightMode": "Fill", "Align": "Center", "Justify": "Center"}},
+        "children": [
+         {
+          "part": "CenterIn",
+          "of": "Frame.Primary",
+          "appearance": {
+           "Container": {
+            "WidthMode": "Fixed",
+            "Width": {"value": 480, "unit": "px"},
+            "MaxWidth": {"value": 100, "unit": "%"}
+           }
+          },
+          "children": [
+           {
+            "part": "CenterForm",
+            "of": "Container.Panel",
+            "props": {"label": "資料"},
+            "slots": {
+             "header": [
+              {
+               "part": "CenterFormName",
+               "of": "Text.BodyLarge",
+               "props": {"weight": "Semibold"},
+               "children": [{"value": "資料"}]
+              }
+             ]
+            },
+            "children": [
+             {
+              "part": "CenterFileName",
+              "of": "TextField.Primary",
+              "props": {"label": "資料名", "value": {"$": "bind", "path": "fileName"}}
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "part": "Two",
+        "of": "SplitView.Primary",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "kind"}, "to": "2列"},
+        "props": {"memoryId": "two", "regions": [{"name": "資料", "min": 30}, {"name": "詳細", "min": 30}]},
+        "slots": {
+         "children": [
+          {
+           "part": "TwoList",
+           "of": "Container.Panel",
+           "props": {"label": "資料"},
+           "appearance": {
+            "Content": {
+             "Container": {
+              "PaddingInline": "None",
+              "PaddingBlock": "None",
+              "Gap": "None",
+              "Scroll": "Vertical"
+             }
+            }
+           },
+           "slots": {
+            "header": [
+             {
+              "part": "TwoListTitle",
+              "of": "Text.BodyLarge",
+              "props": {"weight": "Semibold"},
+              "children": [{"value": "資料"}]
+             }
+            ]
+           },
+           "children": [
+            {
+             "part": "TwoDoc0",
+             "of": "ListItem.Primary",
+             "props": {
+              "title": "会場の案内",
+              "selected": {"$": "equals", "of": {"$": "bind", "path": "doc"}, "to": 0},
+              "onSelect": {"$": "event", "path": "pickDoc", "args": [0]}
+             }
+            },
+            {
+             "part": "TwoDoc1",
+             "of": "ListItem.Primary",
+             "props": {
+              "title": "受付の手順",
+              "selected": {"$": "equals", "of": {"$": "bind", "path": "doc"}, "to": 1},
+              "onSelect": {"$": "event", "path": "pickDoc", "args": [1]}
+             }
+            },
+            {
+             "part": "TwoDoc2",
+             "of": "ListItem.Primary",
+             "props": {
+              "title": "備品の一覧",
+              "selected": {"$": "equals", "of": {"$": "bind", "path": "doc"}, "to": 2},
+              "onSelect": {"$": "event", "path": "pickDoc", "args": [2]}
+             }
+            }
+           ]
+          },
+          {
+           "part": "TwoDetail",
+           "of": "Container.Panel",
+           "props": {"label": "詳細"},
+           "appearance": {"Content": {"Container": {"Scroll": "Vertical"}}},
+           "slots": {
+            "header": [
+             {
+              "part": "TwoName0",
+              "of": "Text.BodyLarge",
+              "when": {"$": "equals", "of": {"$": "bind", "path": "doc"}, "to": 0},
+              "props": {"weight": "Semibold"},
+              "children": [{"value": "会場の案内"}]
+             },
+             {
+              "part": "TwoName1",
+              "of": "Text.BodyLarge",
+              "when": {"$": "equals", "of": {"$": "bind", "path": "doc"}, "to": 1},
+              "props": {"weight": "Semibold"},
+              "children": [{"value": "受付の手順"}]
+             },
+             {
+              "part": "TwoName2",
+              "of": "Text.BodyLarge",
+              "when": {"$": "equals", "of": {"$": "bind", "path": "doc"}, "to": 2},
+              "props": {"weight": "Semibold"},
+              "children": [{"value": "備品の一覧"}]
+             }
+            ]
+           },
+           "children": [
+            {
+             "part": "TwoUpdate0",
+             "of": "Text.BodyMedium",
+             "when": {"$": "equals", "of": {"$": "bind", "path": "update"}, "to": 0},
+             "children": [{"value": "案内状を更新"}]
+            },
+            {
+             "part": "TwoUpdate1",
+             "of": "Text.BodyMedium",
+             "when": {"$": "equals", "of": {"$": "bind", "path": "update"}, "to": 1},
+             "children": [{"value": "配置図を追加"}]
+            },
+            {
+             "part": "TwoUpdate2",
+             "of": "Text.BodyMedium",
+             "when": {"$": "equals", "of": {"$": "bind", "path": "update"}, "to": 2},
+             "children": [{"value": "会場図を修正"}]
+            }
+           ]
+          }
+         ]
+        }
+       },
+       {
+        "part": "Three",
+        "of": "SplitView.Primary",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "kind"}, "to": "3列"},
+        "props": {
+         "memoryId": "three",
+         "regions": [
+          {
+           "name": "履歴",
+           "weight": 24,
+           "min": 18,
+           "visibility": {
+            "$": "choose",
+            "when": {"$": "not", "of": {"$": "bind", "path": "hide"}},
+            "to": "Visible",
+            "other": "Collapsed"
+           }
+          },
+          {
+           "name": "資料",
+           "weight": {"$": "choose", "when": {"$": "bind", "path": "hide"}, "to": 38, "other": 28},
+           "keep": true
+          },
+          {
+           "name": "詳細",
+           "weight": {"$": "choose", "when": {"$": "bind", "path": "hide"}, "to": 62, "other": 48},
+           "min": 22
+          }
+         ]
+        },
+        "slots": {
+         "children": [
+          {
+           "part": "Log",
+           "of": "Container.Panel",
+           "props": {"label": "履歴"},
+           "appearance": {
+            "Content": {
+             "Container": {
+              "PaddingInline": "None",
+              "PaddingBlock": "None",
+              "Gap": "None",
+              "Scroll": "Vertical"
+             }
+            }
+           },
+           "slots": {
+            "header": [
+             {
+              "part": "LogTitle",
+              "of": "Text.BodyLarge",
+              "props": {"weight": "Semibold"},
+              "children": [{"value": "履歴"}]
+             }
+            ]
+           },
+           "children": [
+            {
+             "part": "Log0",
+             "of": "ListItem.Primary",
+             "props": {
+              "title": "案内状を更新",
+              "selected": {"$": "equals", "of": {"$": "bind", "path": "update"}, "to": 0},
+              "onSelect": {"$": "event", "path": "pickUpdate", "args": [0]}
+             }
+            },
+            {
+             "part": "Log1",
+             "of": "ListItem.Primary",
+             "props": {
+              "title": "配置図を追加",
+              "selected": {"$": "equals", "of": {"$": "bind", "path": "update"}, "to": 1},
+              "onSelect": {"$": "event", "path": "pickUpdate", "args": [1]}
+             }
+            },
+            {
+             "part": "Log2",
+             "of": "ListItem.Primary",
+             "props": {
+              "title": "会場図を修正",
+              "selected": {"$": "equals", "of": {"$": "bind", "path": "update"}, "to": 2},
+              "onSelect": {"$": "event", "path": "pickUpdate", "args": [2]}
+             }
+            }
+           ]
+          },
+          {
+           "part": "ThreeList",
+           "of": "Container.Panel",
+           "props": {"label": "資料"},
+           "appearance": {
+            "Content": {
+             "Container": {
+              "PaddingInline": "None",
+              "PaddingBlock": "None",
+              "Gap": "None",
+              "Scroll": "Vertical"
+             }
+            }
+           },
+           "slots": {
+            "header": [
+             {
+              "part": "ThreeListTitle",
+              "of": "Text.BodyLarge",
+              "props": {"weight": "Semibold"},
+              "children": [{"value": "資料"}]
+             }
+            ]
+           },
+           "children": [
+            {
+             "part": "ThreeDoc0",
+             "of": "ListItem.Primary",
+             "props": {
+              "title": "会場の案内",
+              "selected": {"$": "equals", "of": {"$": "bind", "path": "doc"}, "to": 0},
+              "onSelect": {"$": "event", "path": "pickDoc", "args": [0]}
+             }
+            },
+            {
+             "part": "ThreeDoc1",
+             "of": "ListItem.Primary",
+             "props": {
+              "title": "受付の手順",
+              "selected": {"$": "equals", "of": {"$": "bind", "path": "doc"}, "to": 1},
+              "onSelect": {"$": "event", "path": "pickDoc", "args": [1]}
+             }
+            },
+            {
+             "part": "ThreeDoc2",
+             "of": "ListItem.Primary",
+             "props": {
+              "title": "備品の一覧",
+              "selected": {"$": "equals", "of": {"$": "bind", "path": "doc"}, "to": 2},
+              "onSelect": {"$": "event", "path": "pickDoc", "args": [2]}
+             }
+            }
+           ]
+          },
+          {
+           "part": "ThreeDetail",
+           "of": "Container.Panel",
+           "props": {"label": "詳細"},
+           "appearance": {"Content": {"Container": {"Scroll": "Vertical"}}},
+           "slots": {
+            "header": [
+             {
+              "part": "ThreeName0",
+              "of": "Text.BodyLarge",
+              "when": {"$": "equals", "of": {"$": "bind", "path": "doc"}, "to": 0},
+              "props": {"weight": "Semibold"},
+              "children": [{"value": "会場の案内"}]
+             },
+             {
+              "part": "ThreeName1",
+              "of": "Text.BodyLarge",
+              "when": {"$": "equals", "of": {"$": "bind", "path": "doc"}, "to": 1},
+              "props": {"weight": "Semibold"},
+              "children": [{"value": "受付の手順"}]
+             },
+             {
+              "part": "ThreeName2",
+              "of": "Text.BodyLarge",
+              "when": {"$": "equals", "of": {"$": "bind", "path": "doc"}, "to": 2},
+              "props": {"weight": "Semibold"},
+              "children": [{"value": "備品の一覧"}]
+             }
+            ]
+           },
+           "children": [
+            {
+             "part": "ThreeUpdate0",
+             "of": "Text.BodyMedium",
+             "when": {"$": "equals", "of": {"$": "bind", "path": "update"}, "to": 0},
+             "children": [{"value": "案内状を更新"}]
+            },
+            {
+             "part": "ThreeUpdate1",
+             "of": "Text.BodyMedium",
+             "when": {"$": "equals", "of": {"$": "bind", "path": "update"}, "to": 1},
+             "children": [{"value": "配置図を追加"}]
+            },
+            {
+             "part": "ThreeUpdate2",
+             "of": "Text.BodyMedium",
+             "when": {"$": "equals", "of": {"$": "bind", "path": "update"}, "to": 2},
+             "children": [{"value": "会場図を修正"}]
+            }
+           ]
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "part": "Small",
+    "of": "Frame.Primary",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "kind"}, "to": "狭い幅"},
+    "appearance": {
+     "$": "choose",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "method"}, "to": "Stack"},
+     "to": {
+      "Container": {
+       "WidthMode": "Fixed",
+       "Width": {"value": 360, "unit": "px"},
+       "MaxWidth": {"value": 100, "unit": "%"}
+      }
+     },
+     "other": {
+      "Container": {
+       "WidthMode": "Fixed",
+       "Width": {"value": 360, "unit": "px"},
+       "MaxWidth": {"value": 100, "unit": "%"},
+       "HeightMode": "Fixed",
+       "Height": {"value": 420, "unit": "px"}
+      }
+     }
+    },
+    "children": [
+     {
+      "part": "SmallMain",
+      "of": "MainContent.Base",
+      "props": {"narrow": true},
+      "slots": {
+       "title": [
+        {
+         "part": "SmallTitle",
+         "of": "Text.BodyLarge",
+         "props": {"weight": "Semibold"},
+         "children": [{"value": "資料"}]
+        }
+       ],
+       "filter": [
+        {
+         "part": "SmallFilter",
+         "of": "FilterBar.Primary",
+         "when": {"$": "bind", "path": "filtered"},
+         "props": {"value": {"$": "bind", "path": "query"}, "label": "資料名", "shown": 5, "total": 5}
+        }
+       ]
+      },
+      "children": [
+       {
+        "part": "Narrow",
+        "of": "SplitView.Primary",
+        "identity": {"$": "bind", "path": "method"},
+        "props": {
+         "narrow": {
+          "method": {"$": "bind", "path": "method"},
+          "active": {"$": "bind", "path": "step"},
+          "onChange": {"$": "event", "path": "move", "args": [{"$": "raised", "at": 0}]}
+         },
+         "regions": [{"name": "一覧"}, {"name": "詳細"}]
+        },
+        "slots": {
+         "children": [
+          {
+           "part": "NarrowList",
+           "of": "Container.Panel",
+           "props": {"label": "一覧"},
+           "appearance": {
+            "Content": {
+             "Container": {
+              "PaddingInline": "None",
+              "PaddingBlock": "None",
+              "Gap": "None",
+              "Scroll": "Vertical"
+             }
+            }
+           },
+           "slots": {
+            "header": [
+             {
+              "part": "NarrowListTitle",
+              "of": "Text.BodyLarge",
+              "props": {"weight": "Semibold"},
+              "children": [{"value": "一覧"}]
+             }
+            ]
+           },
+           "children": [
+            {
+             "part": "NarrowRow",
+             "of": "ListItem.Primary",
+             "each": {"of": {"$": "bind", "path": "five"}, "as": "n", "key": {"$": "bind", "path": "n.id"}},
+             "props": {
+              "title": {"$": "bind", "path": "n.title"},
+              "selected": {
+               "$": "equals",
+               "of": {"$": "bind", "path": "n.id"},
+               "to": {"$": "bind", "path": "chosen"}
+              },
+              "onSelect": {
+               "$": "event",
+               "path": "take",
+               "args": [
+                {"$": "bind", "path": "n.id"},
+                {
+                 "$": "choose",
+                 "when": {"$": "equals", "of": {"$": "bind", "path": "method"}, "to": "DrillDown"},
+                 "to": 1,
+                 "other": {"$": "bind", "path": "step"}
+                }
+               ]
+              }
+             }
+            }
+           ]
+          },
+          {
+           "part": "NarrowDetail",
+           "of": "Container.Panel",
+           "props": {"label": "詳細"},
+           "appearance": {"Content": {"Container": {"Scroll": "Vertical"}}},
+           "slots": {
+            "header": [
+             {
+              "part": "NarrowTitle",
+              "of": "Text.BodyLarge",
+              "each": {
+               "of": {"$": "bind", "path": "five"},
+               "as": "n",
+               "key": {"$": "bind", "path": "n.id"},
+               "only": {"$": "bind", "path": "chosen"}
+              },
+              "props": {"weight": "Semibold"},
+              "children": [{"value": {"$": "bind", "path": "n.title"}}]
+             }
+            ]
+           },
+           "children": [
+            {
+             "part": "NarrowMemo",
+             "of": "TextField.Primary",
+             "props": {"label": "控え", "value": {"$": "bind", "path": "narrowMemo"}}
+            }
+           ]
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "events": {
+  "move": [{"set": {"step": {"$": "raised", "at": 0}}}],
+  "take": [{"set": {"chosen": {"$": "raised", "at": 0}, "step": {"$": "raised", "at": 1}}}],
+  "pickDoc": [{"set": {"doc": {"$": "raised", "at": 0}}}],
+  "pickUpdate": [{"set": {"update": {"$": "raised", "at": 0}}}],
+  "toggle": [{"set": {"hide": {"$": "raised", "at": 0}}}]
+ },
+ "options": {
+  "本文": {"2列": {"kind": "2列"}, "3列": {"kind": "3列"}, "1つ": {"kind": "1つ"}, "狭い幅": {"kind": "狭い幅"}},
+  "一つの領域": {"全幅": {"placing": "全幅"}, "幅を抑える": {"placing": "幅を抑える"}, "中央": {"placing": "中央"}},
+  "見出しの操作": {"あり": {"tools": true}, "なし": {"tools": false}},
+  "画面全体の条件": {"なし": {"filtered": false}, "あり": {"filtered": true}},
+  "狭い幅の方法": {
+   "Tabs": {"method": "Tabs", "step": 0},
+   "DrillDown": {"method": "DrillDown", "step": 0},
+   "Stack": {"method": "Stack", "step": 0}
+  }
+ },
+ "when": {"一つの領域": {"本文": ["1つ"]}, "見出しの操作": {"本文": ["2列", "3列", "1つ"]}, "狭い幅の方法": {"本文": ["狭い幅"]}},
+ "view": {"wide": true}
+}

@@ -1,0 +1,933 @@
+{
+ "Entity.Repository": {
+  "draft": "リポジトリ",
+  "description": "版を管理する単位。選択欄の名前"
+ },
+ "Entity.Workspace": {
+  "draft": "作業領域",
+  "description": "リポジトリの中で作業する場所（Direct・Isolation）。選択欄の名前。画面の幅の「領域」ではない"
+ },
+ "Appearance.Label": {
+  "draft": "外観",
+  "description": "配色などの見た目を選ぶ欄とメニューの名前"
+ },
+ "Function.Summary": {
+  "draft": "サマリー",
+  "description": "機能の名前。今日の状況と判断待ちをまとめて見る"
+ },
+ "Function.Plan": {
+  "draft": "計画と作業",
+  "description": "機能の名前。計画とその作業の進みを扱う"
+ },
+ "Function.Topics": {
+  "draft": "トピック",
+  "description": "機能の名前。議題を扱う"
+ },
+ "Function.Meetings": {
+  "draft": "会議",
+  "description": "機能の名前。会議を扱う"
+ },
+ "Function.Files": {
+  "draft": "ファイル",
+  "description": "機能の名前。リポジトリのファイルを読む"
+ },
+ "Function.SourceControl": {
+  "draft": "ソース管理",
+  "description": "機能の名前と、その画面の見出し。変更・履歴・サブモジュールを扱う"
+ },
+ "Function.Users": {
+  "draft": "ユーザー管理",
+  "description": "利用者と権限を扱う画面の名前"
+ },
+ "Function.Settings": {
+  "draft": "設定",
+  "description": "製品の設定を行う画面の名前。除外パターンの「利用者設定」とは違う"
+ },
+ "Function.Profile": {
+  "draft": "プロフィール",
+  "description": "本人の情報を扱う画面の名前"
+ },
+ "Execution.Monitor": {
+  "draft": "実行モニター",
+  "description": "作業領域ごとの実行の状況を示す一覧の名前"
+ },
+ "Execution.CloseMonitor": {
+  "draft": "実行モニターを閉じる",
+  "description": "実行の一覧を閉じる操作"
+ },
+ "Execution.Running": {
+  "draft": "実行中",
+  "description": "作業が動いている状態と、その件数の名前"
+ },
+ "Execution.Waiting": {
+  "draft": "判断待ち",
+  "description": "人の判断を待って止まっている状態と、その件数の名前"
+ },
+ "Execution.Counts": {
+  "draft": "実行中 {running}、判断待ち {waiting}",
+  "description": "動いている数と、判断を待っている数。どちらかが 1 以上のとき",
+  "parameters": {
+   "running": {
+    "type": "number",
+    "example": "2"
+   },
+   "waiting": {
+    "type": "number",
+    "example": "1"
+   }
+  }
+ },
+ "Execution.NoneActive": {
+  "draft": "実行・判断待ちなし",
+  "description": "取得でき、動いている作業も判断待ちもないとき"
+ },
+ "Execution.Fetching": {
+  "draft": "取得中",
+  "description": "実行の状況を取得している間の、短い表示"
+ },
+ "Execution.Unavailable": {
+  "draft": "取得不能",
+  "description": "実行の状況を取得できないときの、短い表示"
+ },
+ "Execution.OutOfScope": {
+  "draft": "閲覧範囲外",
+  "description": "実行の状況を見る権限がないときの、短い表示"
+ },
+ "Execution.Summary": {
+  "draft": "{workspace}：{current}\n{repository}：{whole}",
+  "description": "入口の説明。今の作業領域とリポジトリ全体の状況を一行ずつ示す",
+  "parameters": {
+   "workspace": {
+    "type": "text",
+    "example": "ui-perf"
+   },
+   "current": {
+    "type": "text",
+    "example": "実行中 1、判断待ち 0"
+   },
+   "repository": {
+    "type": "text",
+    "example": "Atlas"
+   },
+   "whole": {
+    "type": "text",
+    "example": "実行中 2、判断待ち 1"
+   }
+  }
+ },
+ "Execution.Entrance": {
+  "draft": "実行モニター · {workspace}：{current} ／ {repository}：{whole}",
+  "description": "入口の読み上げ名。機能の名前と状況を一行で示す",
+  "parameters": {
+   "workspace": {
+    "type": "text",
+    "example": "ui-perf"
+   },
+   "current": {
+    "type": "text",
+    "example": "実行中 1、判断待ち 0"
+   },
+   "repository": {
+    "type": "text",
+    "example": "Atlas"
+   },
+   "whole": {
+    "type": "text",
+    "example": "実行中 2、判断待ち 1"
+   }
+  }
+ },
+ "Execution.ByWorkspace": {
+  "draft": "作業領域ごとの実行",
+  "description": "実行の一覧の読み上げ名"
+ },
+ "Execution.CurrentWorkspace": {
+  "draft": "現在",
+  "description": "一覧の中で、今開いている作業領域を示す印"
+ },
+ "Execution.LoadingMessage": {
+  "draft": "実行の状況を取得しています。",
+  "description": "一覧を取得している間"
+ },
+ "Execution.FailureMessage": {
+  "draft": "実行の状況を取得できません。",
+  "description": "一覧を取得できないとき"
+ },
+ "Execution.FailureAdvice": {
+  "draft": "時間をおいて開き直してください。",
+  "description": "一覧を取得できないときの、次の行動"
+ },
+ "Execution.DeniedMessage": {
+  "draft": "このリポジトリの実行を閲覧する権限がありません。",
+  "description": "一覧を見る権限がないとき。実行する権限の話ではない"
+ },
+ "Execution.EmptyMessage": {
+  "draft": "実行中・判断待ちの作業はありません。",
+  "description": "リポジトリの全体に、動いている作業も判断待ちもないとき"
+ },
+ "Execution.EmptyWorkspaceMessage": {
+  "draft": "この作業領域に実行中・判断待ちの作業はありません。",
+  "description": "ほかの作業領域にはあり、今の作業領域にはないとき"
+ },
+ "Attention.Overdue": {
+  "draft": "期限切れ",
+  "description": "期限を過ぎた判断待ち・宿題"
+ },
+ "Attention.DueToday": {
+  "draft": "今日が期限",
+  "description": "今日が期限の判断待ち・宿題"
+ },
+ "Attention.DueLater": {
+  "draft": "期限",
+  "description": "明日以降が期限の判断待ち・宿題。日付の前に読み上げる"
+ },
+ "Attention.Requester": {
+  "draft": "依頼元　{requester}",
+  "description": "宿題を頼んだ人や場",
+  "parameters": {
+   "requester": {
+    "type": "text",
+    "example": "田中"
+   }
+  }
+ },
+ "Attention.Origin": {
+  "draft": "元",
+  "description": "参照 ID の並びで、元になった議題などの前に読み上げる語"
+ },
+ "SourceControl.View.Label": {
+  "draft": "表示",
+  "description": "ソース管理の中の表示を選ぶ切替の名前"
+ },
+ "SourceControl.View.Tree": {
+  "draft": "作業ツリー",
+  "description": "ステージ済みと未ステージの変更を扱う表示の名前"
+ },
+ "SourceControl.View.Review": {
+  "draft": "変更レビュー",
+  "description": "共通祖先からのコミット済みの変更を読む表示の名前"
+ },
+ "SourceControl.View.History": {
+  "draft": "コミット履歴",
+  "description": "コミットの一覧と内容を読む表示の名前"
+ },
+ "SourceControl.View.Submodules": {
+  "draft": "サブモジュール",
+  "description": "子のリポジトリの版を扱う表示と、その一覧の名前。変更ファイルの種別は Change.Submodule"
+ },
+ "SourceControl.View.Ignore": {
+  "draft": "除外パターン",
+  "description": "Git の管理から外すパターンを扱う表示と、その一覧の名前"
+ },
+ "SourceControl.View.CloseDetail": {
+  "draft": "詳細を閉じる",
+  "description": "一覧だけを見せる操作"
+ },
+ "SourceControl.View.OpenDetail": {
+  "draft": "詳細を開く",
+  "description": "一覧と詳細を並べる操作"
+ },
+ "SourceControl.View.WidenDetail": {
+  "draft": "詳細を全幅で表示",
+  "description": "一覧を隠して詳細を広げる操作。倍率を合わせる「全体表示」とは違う"
+ },
+ "SourceControl.View.RestoreSplit": {
+  "draft": "分割に戻す",
+  "description": "広げた詳細を、一覧と並べた表示へ戻す操作"
+ },
+ "SourceControl.View.List": {
+  "draft": "一覧",
+  "description": "狭い幅で、一覧を見せる切替"
+ },
+ "SourceControl.View.ToList": {
+  "draft": "一覧へ",
+  "description": "狭い幅で、詳細から一覧へ戻る操作"
+ },
+ "SourceControl.View.Detail": {
+  "draft": "詳細",
+  "description": "狭い幅で、詳細を見せる操作"
+ },
+ "SourceControl.Change.Added": {
+  "draft": "追加",
+  "description": "ファイルの変更の種別。新しく加わったファイル"
+ },
+ "SourceControl.Change.Modified": {
+  "draft": "変更",
+  "description": "ファイルの変更の種別。中身が変わったファイル"
+ },
+ "SourceControl.Change.Deleted": {
+  "draft": "削除",
+  "description": "ファイルの変更の種別。消えたファイル。消す操作や、差分の行ではない"
+ },
+ "SourceControl.Change.Renamed": {
+  "draft": "名前変更",
+  "description": "ファイルの変更の種別。名前や場所が変わったファイル"
+ },
+ "SourceControl.Change.Untracked": {
+  "draft": "未追跡",
+  "description": "ファイルの変更の種別。Git がまだ管理していないファイル"
+ },
+ "SourceControl.Change.Conflicted": {
+  "draft": "競合",
+  "description": "ファイルの変更の種別。取り込みで食い違い、解決が要るファイル"
+ },
+ "SourceControl.Change.Submodule": {
+  "draft": "サブモジュール",
+  "description": "ファイルの変更の種別。子のリポジトリの版の変更"
+ },
+ "SourceControl.Change.Unknown": {
+  "draft": "種別不明",
+  "description": "ファイルの変更の種別を判定できないとき"
+ },
+ "SourceControl.Change.Files": {
+  "draft": "変更ファイル",
+  "description": "変更のあるファイルの一覧と領域の名前"
+ },
+ "SourceControl.Change.Contents": {
+  "draft": "変更内容",
+  "description": "差分の見出し。比べる両側の名前を示せないとき"
+ },
+ "SourceControl.Change.TreeRegion": {
+  "draft": "作業ツリーの変更",
+  "description": "ステージ済みと未ステージの一覧を収めた面の名前"
+ },
+ "SourceControl.Change.Staged": {
+  "draft": "ステージ済みの変更",
+  "description": "次のコミットに入る変更の一覧の名前"
+ },
+ "SourceControl.Change.Unstaged": {
+  "draft": "未ステージの変更",
+  "description": "次のコミットに入らない変更の一覧の名前"
+ },
+ "SourceControl.Change.HeadToStage": {
+  "draft": "HEAD → ステージ",
+  "description": "差分の見出し。最後のコミットとステージを比べている"
+ },
+ "SourceControl.Change.StageToTree": {
+  "draft": "ステージ → 作業ツリー",
+  "description": "差分の見出し。ステージと手元のファイルを比べている"
+ },
+ "SourceControl.Change.FilterTree": {
+  "draft": "ステージ済み・未ステージのファイル名・パス",
+  "description": "検索欄の名前。作業ツリーの両方の一覧を絞り込む"
+ },
+ "SourceControl.Change.FilterCommitFiles": {
+  "draft": "このコミットのファイル名・パス",
+  "description": "検索欄の名前。選んだコミットの変更ファイルを絞り込む"
+ },
+ "SourceControl.Change.FilterReview": {
+  "draft": "ファイル名・パス",
+  "description": "検索欄の名前。変更レビューのファイルを絞り込む"
+ },
+ "SourceControl.Change.HiddenFiles": {
+  "draft": "表示 {shown} / {total} 件　非表示の選択 {hidden} 件（操作対象外）",
+  "description": "検索で隠れたファイルがあるときの案内。隠れた選択は操作の対象にならない",
+  "parameters": {
+   "shown": {
+    "type": "number",
+    "example": "2"
+   },
+   "total": {
+    "type": "number",
+    "example": "5"
+   },
+   "hidden": {
+    "type": "number",
+    "example": "1"
+   }
+  }
+ },
+ "SourceControl.Change.HiddenSelection": {
+  "draft": "非表示の選択 {hidden} 件",
+  "description": "検索で隠れている、選択中のファイルの数",
+  "parameters": {
+   "hidden": {
+    "type": "number",
+    "example": "1"
+   }
+  }
+ },
+ "SourceControl.Change.NoCommitSelected": {
+  "draft": "コミットを選択してください。",
+  "description": "コミットを選んでいないときの、変更ファイルの一覧"
+ },
+ "SourceControl.Change.NoMatches": {
+  "draft": "条件に一致する変更はありません。",
+  "description": "変更はあるが、検索に合うものがないとき"
+ },
+ "SourceControl.Change.NoFiles": {
+  "draft": "表示する変更はありません。",
+  "description": "一覧の範囲（ステージ済み・未ステージ・選んだコミット）に変更がないとき"
+ },
+ "SourceControl.Change.NoReviewFiles": {
+  "draft": "変更はありません。",
+  "description": "共通祖先からのコミット済みの変更が一件もないとき"
+ },
+ "SourceControl.Diff.Compare": {
+  "draft": "左右比較",
+  "description": "差分を変更前と変更後の左右に並べる切替"
+ },
+ "SourceControl.Diff.Wrap": {
+  "draft": "折り返し",
+  "description": "長い行を折り返す切替"
+ },
+ "SourceControl.Diff.FileCount": {
+  "draft": "選択 {count} ファイル",
+  "description": "差分に示しているファイルの数",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "3"
+   }
+  }
+ },
+ "SourceControl.Diff.Expansion": {
+  "draft": "変更ファイルの開閉",
+  "description": "差分のファイルをまとめて開閉する操作の組の名前"
+ },
+ "SourceControl.Diff.PreviousFile": {
+  "draft": "前のファイル",
+  "description": "差分の中で、一つ前のファイルへ移る操作"
+ },
+ "SourceControl.Diff.NextFile": {
+  "draft": "次のファイル",
+  "description": "差分の中で、一つ先のファイルへ移る操作"
+ },
+ "SourceControl.Diff.PreviousChange": {
+  "draft": "前の変更",
+  "description": "差分の中で、一つ前の変更箇所へ移る操作"
+ },
+ "SourceControl.Diff.NextChange": {
+  "draft": "次の変更",
+  "description": "差分の中で、一つ先の変更箇所へ移る操作"
+ },
+ "SourceControl.Stage.Add": {
+  "draft": "ステージ",
+  "description": "選んだ変更を次のコミットに入れる操作"
+ },
+ "SourceControl.Stage.Remove": {
+  "draft": "ステージ解除",
+  "description": "選んだ変更を次のコミットから外す操作"
+ },
+ "SourceControl.Stage.Discard": {
+  "draft": "変更を破棄",
+  "description": "手元のファイルの変更を捨てる操作と、その確認の確定"
+ },
+ "SourceControl.Stage.Replace": {
+  "draft": "置き換える",
+  "description": "ステージだけにある編集を、手元の内容で上書きする確認の確定"
+ },
+ "SourceControl.Commit.Totals": {
+  "draft": "ステージ済み {count} ファイル",
+  "description": "次のコミットに入るファイルの数。後ろに増減の行数が続く",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "3"
+   }
+  }
+ },
+ "SourceControl.Commit.Moved": {
+  "draft": "ステージ内容が変わりました",
+  "description": "下書きを書き始めた後に、コミットの対象が変わったとき"
+ },
+ "SourceControl.Commit.Open": {
+  "draft": "コミット",
+  "description": "コミットの入力を開く操作"
+ },
+ "SourceControl.Commit.OpenDraft": {
+  "draft": "コミット（下書き）",
+  "description": "書きかけのメッセージがある、コミットの入力を開く操作"
+ },
+ "SourceControl.Commit.CloseInput": {
+  "draft": "入力を閉じる",
+  "description": "コミットの入力を閉じる操作。書きかけは残る"
+ },
+ "SourceControl.Commit.Message": {
+  "draft": "コミットメッセージ",
+  "description": "コミットの説明を書く欄の名前"
+ },
+ "SourceControl.Commit.DiscardDraft": {
+  "draft": "下書きを破棄",
+  "description": "書きかけのコミットメッセージを消す操作"
+ },
+ "SourceControl.Commit.Run": {
+  "draft": "コミットする",
+  "description": "ステージ済みの変更をコミットとして確定する操作"
+ },
+ "SourceControl.Commit.Recheck": {
+  "draft": "対象を再確認",
+  "description": "コミットの前に、変わった対象を確かめる操作"
+ },
+ "SourceControl.Commit.ConfirmRun": {
+  "draft": "この内容で確定",
+  "description": "再確認で示した対象でコミットする操作"
+ },
+ "SourceControl.History.Commits": {
+  "draft": "コミット",
+  "description": "コミットの一覧と、その領域の名前"
+ },
+ "SourceControl.History.Detail": {
+  "draft": "コミット詳細",
+  "description": "選んだコミットの説明の見出し"
+ },
+ "SourceControl.History.FileCount": {
+  "draft": "変更全体 {count} ファイル",
+  "description": "選んだコミットの変更ファイルの総数",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "8"
+   }
+  }
+ },
+ "SourceControl.History.Filter": {
+  "draft": "件名・ID・作成者",
+  "description": "検索欄の名前。コミットを絞り込む"
+ },
+ "SourceControl.History.NoMatches": {
+  "draft": "条件に一致するコミットはありません。",
+  "description": "コミットはあるが、検索に合うものがないとき"
+ },
+ "SourceControl.History.Empty": {
+  "draft": "コミットがありません。",
+  "description": "履歴に一件もコミットがないとき"
+ },
+ "SourceControl.History.Show": {
+  "draft": "履歴を表示",
+  "description": "隠したコミットの一覧を見せる操作"
+ },
+ "SourceControl.History.Hide": {
+  "draft": "履歴を閉じる",
+  "description": "コミットの一覧を隠す操作"
+ },
+ "SourceControl.History.Steps": {
+  "draft": "履歴の表示",
+  "description": "狭い幅で、履歴・変更・差分を選ぶ切替の名前"
+ },
+ "SourceControl.History.StepCommits": {
+  "draft": "履歴",
+  "description": "狭い幅の切替と領域の名前。コミットの一覧"
+ },
+ "SourceControl.History.StepFiles": {
+  "draft": "変更",
+  "description": "狭い幅の切替。選んだコミットの変更ファイル"
+ },
+ "SourceControl.History.StepDiff": {
+  "draft": "差分",
+  "description": "狭い幅の切替。選んだファイルの差分"
+ },
+ "SourceControl.Submodule.State": {
+  "draft": "状態",
+  "description": "サブモジュールの一覧を状態で絞り込む欄の名前"
+ },
+ "SourceControl.Submodule.AllStates": {
+  "draft": "すべて",
+  "description": "状態で絞り込まない選択肢"
+ },
+ "SourceControl.Submodule.FetchRequired": {
+  "draft": "取得が必要",
+  "description": "親が記録した版が手元にない子の状態"
+ },
+ "SourceControl.Submodule.NotExpanded": {
+  "draft": "未展開",
+  "description": "手元にまだファイルを展開していない子の状態"
+ },
+ "SourceControl.Submodule.VersionDiffers": {
+  "draft": "版違い",
+  "description": "子の現在の版が、親の記録と違う状態"
+ },
+ "SourceControl.Submodule.Expanded": {
+  "draft": "展開済み",
+  "description": "子の現在の版が、親の記録と同じ状態"
+ },
+ "SourceControl.Submodule.Filter": {
+  "draft": "名前・パス検索",
+  "description": "検索欄の名前。サブモジュールを絞り込む"
+ },
+ "SourceControl.Submodule.Empty": {
+  "draft": "サブモジュールはありません。",
+  "description": "子が一件もないとき"
+ },
+ "SourceControl.Submodule.NoMatches": {
+  "draft": "条件に一致するサブモジュールはありません。",
+  "description": "子はあるが、条件に合うものがないとき"
+ },
+ "SourceControl.Submodule.Unselected": {
+  "draft": "子を選択してください",
+  "description": "子を選んでいないときの詳細"
+ },
+ "SourceControl.Submodule.Reference": {
+  "draft": "参照しているコミット",
+  "description": "子の版を示す領域と見出し"
+ },
+ "SourceControl.Submodule.Recorded": {
+  "draft": "親に記録した版　{version}",
+  "description": "親のリポジトリが記録している子の版",
+  "parameters": {
+   "version": {
+    "type": "text",
+    "example": "9f2c1ab"
+   }
+  }
+ },
+ "SourceControl.Submodule.Present": {
+  "draft": "子の現在の版　{version}",
+  "description": "手元の子の版",
+  "parameters": {
+   "version": {
+    "type": "text",
+    "example": "9f2c1ab",
+    "note": "版か、未展開の表示"
+   }
+  }
+ },
+ "SourceControl.Submodule.Dirty": {
+  "draft": "子の変更　未コミットあり",
+  "description": "子に、コミットしていない変更があること"
+ },
+ "SourceControl.Submodule.Clean": {
+  "draft": "子の変更　なし",
+  "description": "子に、コミットしていない変更がないこと"
+ },
+ "SourceControl.Submodule.DirtyAdvice": {
+  "draft": "子の未コミット変更を整理してください。",
+  "description": "子に変更が残り、版を変えられないときの案内"
+ },
+ "SourceControl.Submodule.Align": {
+  "draft": "親の記録に合わせる",
+  "description": "子の版を、親が記録した版へ戻す操作"
+ },
+ "SourceControl.Submodule.ChooseVersion": {
+  "draft": "版を切り替え",
+  "description": "子の版を選ぶ欄を開く操作"
+ },
+ "SourceControl.Submodule.Tag": {
+  "draft": "タグ",
+  "description": "子の版を選ぶ欄の名前"
+ },
+ "SourceControl.Submodule.Switch": {
+  "draft": "切り替える",
+  "description": "選んだ版へ子を切り替える操作"
+ },
+ "SourceControl.Submodule.Fetch": {
+  "draft": "子の版を取得",
+  "description": "子の新しい版の情報を取得する操作。現在の版は変えない"
+ },
+ "SourceControl.Ignore.Own": {
+  "draft": "利用者設定",
+  "description": "利用者が書いた除外パターンの組と、規則の出どころ"
+ },
+ "SourceControl.Ignore.Standard": {
+  "draft": "CRDD標準",
+  "description": "標準で決まっている除外パターンの組と、規則の出どころ。製品の標準の名前であり、ブランドによって訳を変えられる"
+ },
+ "SourceControl.Ignore.Filter": {
+  "draft": "パターンを検索",
+  "description": "検索欄の名前。除外パターンを絞り込む"
+ },
+ "SourceControl.Ignore.Expansion": {
+  "draft": "除外パターンの開閉",
+  "description": "除外パターンの組をまとめて開閉する操作の組の名前"
+ },
+ "SourceControl.Ignore.NoOwn": {
+  "draft": "利用者設定はありません。",
+  "description": "利用者が書いたパターンが一件もないとき"
+ },
+ "SourceControl.Ignore.NoMatches": {
+  "draft": "一致する設定はありません。",
+  "description": "パターンはあるが、検索に合うものがないとき"
+ },
+ "SourceControl.Ignore.Detail": {
+  "draft": "パターンの詳細",
+  "description": "選んだパターンの詳細の領域の名前"
+ },
+ "SourceControl.Ignore.Unselected": {
+  "draft": "パターンを選択してください。",
+  "description": "パターンを選んでいないときの詳細"
+ },
+ "SourceControl.Ignore.Line": {
+  "draft": "{line} 行目",
+  "description": "選んだパターンの、設定ファイルの中の行",
+  "parameters": {
+   "line": {
+    "type": "number",
+    "example": "12"
+   }
+  }
+ },
+ "SourceControl.Ignore.Meaning": {
+  "draft": "{effect} · {target}",
+  "description": "パターンの働きと対象",
+  "parameters": {
+   "effect": {
+    "type": "text",
+    "example": "除外"
+   },
+   "target": {
+    "type": "text",
+    "example": "フォルダ"
+   }
+  }
+ },
+ "SourceControl.Ignore.Excludes": {
+  "draft": "除外",
+  "description": "一致した項目を Git の管理から外すパターン"
+ },
+ "SourceControl.Ignore.Includes": {
+  "draft": "再包含",
+  "description": "外した項目を、もう一度 Git の管理に入れるパターン"
+ },
+ "SourceControl.Ignore.Folder": {
+  "draft": "フォルダ",
+  "description": "フォルダだけに一致するパターン"
+ },
+ "SourceControl.Ignore.Matching": {
+  "draft": "パターンに一致する項目",
+  "description": "ファイルとフォルダの両方に一致するパターン"
+ },
+ "SourceControl.Ignore.Judge": {
+  "draft": "判定",
+  "description": "パスが除外されるかを調べる操作"
+ },
+ "SourceControl.Ignore.JudgedPath": {
+  "draft": "パスの除外判定",
+  "description": "調べるパスを書く欄の名前"
+ },
+ "SourceControl.Ignore.RelativePath": {
+  "draft": "リポジトリ相対パス",
+  "description": "調べるパスを書く欄の、書き方の案内"
+ },
+ "SourceControl.Ignore.Start": {
+  "draft": "パターンを追加",
+  "description": "除外パターンの入力を開く操作"
+ },
+ "SourceControl.Ignore.Pattern": {
+  "draft": "利用者設定に追加",
+  "description": "加えるパターンを書く欄の名前"
+ },
+ "SourceControl.Ignore.Duplicate": {
+  "draft": "利用者設定に同じパターンがあります。",
+  "description": "入力したパターンが、すでに登録されているとき"
+ },
+ "SourceControl.Operation.Fetch": {
+  "draft": "フェッチ",
+  "description": "上流の情報を取得する操作。手元の内容は変えない"
+ },
+ "SourceControl.Operation.Pull": {
+  "draft": "プル",
+  "description": "上流の変更を取得して取り込む操作"
+ },
+ "SourceControl.Operation.Push": {
+  "draft": "プッシュ",
+  "description": "手元のコミットを上流へ送る操作"
+ },
+ "SourceControl.Operation.Merge": {
+  "draft": "マージ",
+  "description": "ほかの作業領域の変更を取り込む操作"
+ },
+ "SourceControl.Status.Comparison": {
+  "draft": "比較元　Directとの共通祖先 {base} → {branch} {head}　コミット済みの変更のみ",
+  "description": "変更レビューが比べている範囲",
+  "parameters": {
+   "base": {
+    "type": "text",
+    "example": "a1b2c3d"
+   },
+   "branch": {
+    "type": "text",
+    "example": "feature/table"
+   },
+   "head": {
+    "type": "text",
+    "example": "e4f5a6b"
+   }
+  }
+ },
+ "SourceControl.Status.Head": {
+  "draft": "HEAD {head}　追跡先　{tracking}",
+  "description": "今のコミットと、対応する上流のブランチ",
+  "parameters": {
+   "head": {
+    "type": "text",
+    "example": "e4f5a6b"
+   },
+   "tracking": {
+    "type": "text",
+    "example": "origin/main",
+    "note": "上流の名前か、未設定の表示"
+   }
+  }
+ },
+ "SourceControl.Status.ToTree": {
+  "draft": "未コミットは作業ツリーへ",
+  "description": "変更レビューに出ない、コミット前の変更を見に行く操作"
+ },
+ "SourceControl.Status.Loading": {
+  "draft": "変更を確認しています。",
+  "description": "変更を取得している間。確認ダイアログで、対象をまだ読めていないときにも示す"
+ },
+ "SourceControl.Status.Failure": {
+  "draft": "変更を取得できません。",
+  "description": "変更を取得できないとき。確認ダイアログで、対象を読めないときにも示す"
+ },
+ "SourceControl.Status.FailureAdvice": {
+  "draft": "更新で再試行してください。",
+  "description": "変更を取得できないときの、次の行動"
+ },
+ "SourceControl.Status.Denied": {
+  "draft": "この作業領域を読む権限がありません。",
+  "description": "変更を読む権限がないとき。操作を行う権限の話ではない。確認ダイアログで、対象を読めないときにも示す"
+ },
+ "SourceControl.Status.DeniedAdvice": {
+  "draft": "作業領域の権限を確認してください。",
+  "description": "変更を読む権限がないときの、次の行動"
+ },
+ "SourceControl.Status.NoBase": {
+  "draft": "共通祖先を取得できません。",
+  "description": "比べる元のコミットが分からず、変更レビューを示せないとき"
+ },
+ "SourceControl.Status.NoReview": {
+  "draft": "Isolationを選ぶと共通祖先からの差分を確認できます。",
+  "description": "Direct の作業領域で変更レビューを開いたとき"
+ },
+ "SourceControl.Status.NoContents": {
+  "draft": "この作業領域に表示する内容はありません。",
+  "description": "Direct の作業領域で、変更レビュー以外を開いたとき。理由が分かる場合は、置いた側が渡した理由を示す"
+ },
+ "SourceControl.Result.Failed": {
+  "draft": "反映できませんでした。入力を保持しています。",
+  "description": "操作が受け入れられず、入力と選択を残したとき"
+ },
+ "SourceControl.Result.Refreshed": {
+  "draft": "表示を更新しました",
+  "description": "内容を取得し直せたとき"
+ },
+ "SourceControl.Result.Committed": {
+  "draft": "コミットしました",
+  "description": "コミットできたとき"
+ },
+ "SourceControl.Result.Processed": {
+  "draft": "{count} 件を処理しました",
+  "description": "選んだファイルのステージ・解除・破棄ができたとき",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "3"
+   }
+  }
+ },
+ "SourceControl.Result.Switched": {
+  "draft": "親の変更を確認してください。自動ステージなし。",
+  "description": "子の版を切り替えられたとき。親の変更は自分でステージする"
+ },
+ "SourceControl.Result.Fetched": {
+  "draft": "子の版を取得しました。現在の版は変更していません。",
+  "description": "子の版の情報を取得できたとき"
+ },
+ "SourceControl.Message.DiscardChanges": {
+  "draft": "変更を破棄しますか？",
+  "description": "手元のファイルの変更を捨てる前の確認"
+ },
+ "SourceControl.Message.DiscardChangesLoss": {
+  "draft": "{count}件：{paths}。未ステージの変更と未追跡ファイルを失います。ステージ済みの内容は残ります。",
+  "description": "変更を捨てると失う内容と残る内容",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "2"
+   },
+   "paths": {
+    "type": "list",
+    "example": "src/a.ts、src/b.ts"
+   }
+  }
+ },
+ "SourceControl.Message.Unstage": {
+  "draft": "ステージを解除しますか？",
+  "description": "ステージだけにある編集を失う、ステージ解除の前の確認"
+ },
+ "SourceControl.Message.Replace": {
+  "draft": "ステージ済みの内容を置き換えますか？",
+  "description": "ステージだけにある編集を失う、ステージの前の確認"
+ },
+ "SourceControl.Message.StagedLoss": {
+  "draft": "{count}件：{paths}。{partial} のステージだけの編集は失われます。作業中の内容は残ります。",
+  "description": "ステージ・解除で失う内容と残る内容",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "2"
+   },
+   "paths": {
+    "type": "list",
+    "example": "src/a.ts、src/b.ts"
+   },
+   "partial": {
+    "type": "list",
+    "example": "src/a.ts",
+    "note": "ステージだけにある編集を持つファイル"
+   }
+  }
+ },
+ "SourceControl.Message.DeleteRule": {
+  "draft": "パターンを削除しますか？",
+  "description": "利用者が書いた除外パターンを消す前の確認"
+ },
+ "SourceControl.Message.DeleteRuleLoss": {
+  "draft": "{pattern} のみを利用者設定から削除します。ファイルは残ります。",
+  "description": "除外パターンを消すと失う内容と残る内容",
+  "parameters": {
+   "pattern": {
+    "type": "text",
+    "example": "dist/"
+   }
+  }
+ },
+ "SourceControl.Message.DiscardDraft": {
+  "draft": "下書きを破棄しますか？",
+  "description": "書きかけのコミットメッセージを消す前の確認"
+ },
+ "SourceControl.Message.DiscardDraftLoss": {
+  "draft": "コミットメッセージだけを消します。ファイルは残ります。",
+  "description": "下書きを消すと失う内容と残る内容"
+ },
+ "SourceControl.Message.Leave": {
+  "draft": "入力中の内容を破棄しますか？",
+  "description": "書きかけの入力を残して、別の画面や作業領域へ移る前の確認"
+ },
+ "SourceControl.Message.LeaveDraft": {
+  "draft": "コミットメッセージの下書きを消して移ります。",
+  "description": "移ると失う入力。コミットメッセージだけがあるとき"
+ },
+ "SourceControl.Message.LeavePattern": {
+  "draft": "追加中の除外パターンを消して移ります。",
+  "description": "移ると失う入力。除外パターンだけがあるとき"
+ },
+ "SourceControl.Message.LeaveBoth": {
+  "draft": "コミットメッセージの下書きと追加中の除外パターンを消して移ります。",
+  "description": "移ると失う入力。両方があるとき"
+ },
+ "SourceControl.Message.DiscardAndLeave": {
+  "draft": "破棄して移る",
+  "description": "書きかけの入力を捨てて、別の画面や作業領域へ移る確定"
+ },
+ "SourceControl.Message.Moved": {
+  "draft": "入力後に対象が変わりました",
+  "description": "コミットの対象が変わったため、確定の前に示す再確認の見出し"
+ },
+ "SourceControl.Message.MovedAgain": {
+  "draft": "最新の対象を確認し直してください。",
+  "description": "再確認の間に、対象がもう一度変わったか、取得できなくなったとき"
+ },
+ "SourceControl.Message.CommitTargets": {
+  "draft": "現在のステージ内容で確定します：{paths}",
+  "description": "再確認で示す、コミットの対象",
+  "parameters": {
+   "paths": {
+    "type": "list",
+    "example": "src/a.ts、src/b.ts"
+   }
+  }
+ }
+}

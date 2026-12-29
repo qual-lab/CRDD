@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Identifier｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/Identifier" data-version="ds.6" data-part="Identifier"><main>
+<h1>Identifier</h1>
+<p class="lead">記録を一意に指定できる番号を、名称に添えます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>記録を一意に指定できる番号を、名称に添える場面で使う。</p>
+<div class="recordTable"><table><thead><tr><th>Variant</th><th>使い分け</th></tr></thead><tbody><tr><td>Primary</td><td>表示だけ</td></tr><tr><td>Copyable</td><td>コピーの Icon Button を加える</td></tr></tbody></table></div>
+<p>押せる面（選べる Card・押せる行）の中では、Copyable でもコピーの操作を出さず表示だけにする（操作を入れ子にしない）。</p></section>
+<section><h2>設計根拠</h2>
+<ul><li>MonoSmall（12px・太さ500）で表示し、原本の 12.5px と専用の値は持たない（意図的な正規化）。</li><li>コピーの有無は構造と提供する機能が変わるため Variant とした。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>1つのIDの途中では折り返さず、複合IDは区切りで折り返す。</li><li>Copyable は表示と異なるコピー文字列を指定できる。</li><li>コピーの成功を通知し、失敗時は手動で選べる。</li><li>コピーは親の選択や遷移を妨げない。</li></ul></section><p class="sample-caption">CMP-000015%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/Identifier ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000015/component_definition.md</code></p>
+</main></body></html>

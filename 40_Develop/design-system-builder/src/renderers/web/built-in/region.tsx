@@ -1,0 +1,544 @@
+/**
+ * 組み込みの領域（@Region）。
+ *
+ * @responsibility 役割に合う要素と読み上げの属性を選び、押す・焦点・送り・実寸・描き終えた後の知らせを共通の動作で行う。部品の構造と判断は持たない。
+ * @trace ARCH-000003
+ */
+import {
+  createContext,
+  createElement,
+  type MouseEvent,
+  type ReactNode,
+  type Ref,
+  type SyntheticEvent,
+  useContext,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useBackToClose } from "../back.ts";
+import { ChoiceName, FieldScope, NameScope, useField } from "../field.ts";
+import { Floated } from "../floated.ts";
+import type { Press } from "../inputs.ts";
+import { Presence } from "../presence.tsx";
+import { nestedControls, Pressable } from "../pressable.ts";
+import { useRegionId, useRemembered } from "../region.tsx";
+import { Canvas, type CanvasProps } from "./canvas.tsx";
+import { type Dragged, useDrag } from "./drag.ts";
+import { enter, pick, showPicked, type Way } from "./enter.ts";
+import { Flow } from "./flow.ts";
+import { type Floating, Target, useFloating } from "./layer.tsx";
+import {
+  afterward,
+  attributesOf,
+  type Common,
+  type Focused,
+  keyed,
+  useElement,
+} from "./shared.ts";
+
+type Tag = keyof HTMLElementTagNameMap;
+/** 列の幅を中身の比で決める表の中か。中の行・セルも、表の要素で描く。 */
+const Tabled = createContext(false);
+const tabled: Partial<Record<string, Tag>> = {
+  Table: "table",
+  RowGroup: "tbody",
+  Row: "tr",
+  ColumnHeader: "th",
+  RowHeader: "th",
+  Cell: "td",
+};
+/** 役割 → 要素と、読み上げの役割。要素だけで意味が決まるものは、役割を付けない。 */
+const roles = {
+  None: ["div"],
+  Group: ["div", "group"],
+  Section: ["section"],
+  Region: ["div", "region"],
+  Navigation: ["nav"],
+  Header: ["header"],
+  Footer: ["footer"],
+  Main: ["main"],
+  Aside: ["aside"],
+  Article: ["article"],
+  Figure: ["figure"],
+  Status: ["div", "status"],
+  Alert: ["div", "alert"],
+  Paragraph: ["p"],
+  Heading1: ["h1"],
+  Heading2: ["h2"],
+  Heading3: ["h3"],
+  Heading4: ["h4"],
+  Heading5: ["h5"],
+  Heading6: ["h6"],
+  Quote: ["blockquote"],
+  Bullets: ["ul"],
+  Numbers: ["ol"],
+  Point: ["li"],
+  Label: ["label"],
+  Field: ["div"],
+  Fieldset: ["fieldset"],
+  Caption: ["legend"],
+  RadioGroup: ["fieldset", "radiogroup"],
+  Picture: ["div", "img"],
+  Button: ["button"],
+  Link: ["a"],
+  List: ["div", "list"],
+  ListItem: ["div", "listitem"],
+  Option: ["button", "option"],
+  TabList: ["div", "tablist"],
+  Tab: ["button", "tab"],
+  TabPanel: ["div", "tabpanel"],
+  Menu: ["div", "menu"],
+  MenuItem: ["button", "menuitem"],
+  Toolbar: ["div", "toolbar"],
+  Table: ["div", "table"],
+  RowGroup: ["div", "rowgroup"],
+  Row: ["div", "row"],
+  ColumnHeader: ["div", "columnheader"],
+  RowHeader: ["div", "rowheader"],
+  Cell: ["div", "cell"],
+  GridCell: ["div", "gridcell"],
+  Tree: ["div", "tree"],
+  TreeGrid: ["div", "treegrid"],
+  TreeItem: ["div", "treeitem"],
+  Separator: ["div", "separator"],
+  ProgressBar: ["div", "progressbar"],
+  Rule: ["span"],
+  Hit: ["div"],
+  Popup: ["div", "group"],
+  Tooltip: ["div", "tooltip"],
+  Dialog: ["dialog"],
+} as const satisfies Readonly<Record<string, readonly [Tag, string?]>>;
+export type RegionRole = keyof typeof roles | "Target" | "ScrollBar" | "Canvas";
+export type RegionProps = Common &
+  Focused &
+  CanvasProps &
+  Omit<Floating, "onDismiss"> & {
+    ref?: Ref<never> | undefined;
+    role?: RegionRole | undefined;
+    children?: ReactNode;
+    busy?: boolean | undefined;
+    inert?: boolean | undefined;
+    onDrag?: Dragged | undefined;
+    selectable?: boolean | undefined;
+    watch?: unknown;
+    onSettled?: (() => void) | undefined;
+    // 送り
+    memory?: string | undefined;
+    memoryLocal?: boolean | undefined;
+    onFocused?: (() => void) | undefined;
+    first?: number | undefined;
+    onScroll?: ((x: number, y: number) => void) | undefined;
+    onContent?: ((width: number, height: number) => void) | undefined;
+    // 操作
+    disabled?: boolean | undefined;
+    // 移る操作（Link）では、true と答えると移らない。
+    onPress?: ((press: Press) => unknown) | undefined;
+    isolated?: boolean | undefined;
+    fielded?: boolean | undefined;
+    pressed?: boolean | undefined;
+    selected?: boolean | undefined;
+    expanded?: boolean | undefined;
+    controls?: string | undefined;
+    owns?: string | undefined;
+    popup?: "Menu" | "Dialog" | "List" | undefined;
+    to?: string | undefined;
+    external?: boolean | undefined;
+    // 数量・位置
+    value?: number | undefined;
+    min?: number | undefined;
+    max?: number | undefined;
+    valueLabel?: string | undefined;
+    level?: number | undefined;
+    position?: number | undefined;
+    count?: number | undefined;
+    span?: number | undefined;
+    panel?: string | undefined;
+    item?: string | undefined;
+    names?: string | undefined;
+    invalid?: boolean | undefined;
+    orientation?: "Horizontal" | "Vertical" | undefined;
+    // 起点・重なり
+    onPoint?: ((on: boolean) => void) | undefined;
+    onReach?: ((on: boolean) => void) | undefined;
+    onDismiss?:
+      | ((why: "Escape" | "Outside" | "Moved" | "Back") => void)
+      | undefined;
+    backToClose?: boolean | undefined;
+    onReopen?: (() => void) | undefined;
+  };
+const halt = (e: SyntheticEvent) => e.stopPropagation();
+/** 押したときの修飾キー。 */
+const modifiers = ({ ctrlKey, metaKey, shiftKey }: Press): Press => ({
+  ctrlKey,
+  metaKey,
+  shiftKey,
+});
+/** 浮かせない領域。 */
+const idle: Floating = { open: false };
+const popups = { Menu: "menu", Dialog: "dialog", List: "listbox" } as const;
+const scrolls = (at: () => HTMLElement) => ({
+  scrollTo: (x: number, y: number) => at().scrollTo(x, y),
+  holds: () => at().contains(document.activeElement),
+  scrolled: () => [at().scrollLeft, at().scrollTop],
+  enter: (way: string) => enter(at(), way as Way),
+  visit: (to: string) => location.assign(to),
+  pick: (index?: number) => pick(at(), index),
+  showPicked: (place?: string) => showPicked(at(), place),
+});
+export function Region(p: RegionProps) {
+  // 送りの棒は、置いた領域が描く。
+  if (p.role === "ScrollBar") return null;
+  return p.role === "Canvas" ? (
+    <Canvas {...p} />
+  ) : p.role === "Target" ? (
+    <Target {...p} />
+  ) : p.role === "Dialog" ? (
+    <Modal {...p} />
+  ) : (
+    <Area {...p} />
+  );
+}
+/** 最前面の対話。開いている間だけ描き、閉じると、開く前の操作へ焦点を戻す。 */
+function Modal({
+  ref,
+  open = true,
+  backToClose,
+  onDismiss,
+  onReopen,
+  ...p
+}: RegionProps) {
+  const dismiss = useBackToClose({
+      open,
+      enabled: !!backToClose,
+      onClose: () => onDismiss?.("Escape"),
+      onReopen,
+    }),
+    inner = useRef<object | null>(null);
+  useImperativeHandle(ref as Ref<object> | undefined, () => ({
+    focus: () => (inner.current as { focus?: () => void } | null)?.focus?.(),
+    dismiss,
+  }));
+  return (
+    <Presence>
+      {open && <Area {...p} ref={inner as Ref<never>} onDismiss={dismiss} />}
+    </Presence>
+  );
+}
+function Area(p: RegionProps) {
+  const role = (p.role ?? "None") as keyof typeof roles,
+    fitted = useContext(Tabled) || p.appearance?.Tracks === "Content",
+    [usual, meant] = roles[role] as readonly [Tag, string?],
+    tag = (fitted && tabled[role]) || usual,
+    spoken = tag === usual ? meant : undefined,
+    flow = useContext(Flow),
+    regionId = useRegionId(),
+    around = useContext(NameScope),
+    outer = useField(),
+    name: Tag = tag === "div" && flow ? "span" : tag,
+    { at, attach } = useElement<HTMLElement>(p.ref, p, scrolls),
+    look = attributesOf(p, "Region", "ui-region"),
+    shared = useRemembered<[number, number]>("scroll"),
+    [local] = useState(() => new Map<string, [number, number]>()),
+    memory = p.memoryLocal ? local : shared,
+    { memory: kept, onContent, onSettled, watch } = p,
+    scroll = (look as Record<string, unknown>)["data-scroll"],
+    scrolling = scroll !== undefined && scroll !== "None",
+    button = tag === "button",
+    anchor = tag === "a",
+    // 要素そのものが操作を持たない役割では、押す操作とキーを補う。
+    pointed = !button && !anchor && p.onPress !== undefined,
+    helped = pointed && role !== "Hit",
+    drag = useDrag(p.onDrag);
+  // 閉じている間（送らない間）に位置が詰まるため、送れるようになったときも戻す。名前が替わり、覚えた位置がなければ、先頭から見せる。
+  const under = useRef(kept);
+  useLayoutEffect(() => {
+    const saved = scrolling && kept !== undefined && memory.get(kept);
+    if (saved) at.current?.scrollTo(...saved);
+    else if (scrolling && under.current !== kept) at.current?.scrollTo(0, 0);
+    under.current = kept;
+  }, [at, kept, memory, scrolling]);
+  const told = useRef({ onContent, onSettled });
+  useLayoutEffect(() => {
+    told.current = { onContent, onSettled };
+  });
+  const sized = onContent !== undefined;
+  useLayoutEffect(() => {
+    const el = at.current;
+    if (!sized || !el) return;
+    let was = "";
+    const tell = () => {
+        const now = `${el.scrollWidth} ${el.scrollHeight}`;
+        if (now === was) return;
+        was = now;
+        afterward(() =>
+          told.current.onContent?.(el.scrollWidth, el.scrollHeight),
+        );
+      },
+      seen = new ResizeObserver(tell),
+      follow = () => {
+        seen.disconnect();
+        seen.observe(el);
+        for (const x of el.children) seen.observe(x);
+        tell();
+      },
+      changed = new MutationObserver(follow);
+    follow();
+    changed.observe(el, { childList: true });
+    return () => {
+      seen.disconnect();
+      changed.disconnect();
+    };
+  }, [at, sized]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: watch の値が替わったときだけ知らせる
+  useEffect(() => afterward(() => told.current.onSettled?.()), [watch]);
+  const top = role === "Popup" || role === "Tooltip";
+  useFloating(at, top ? p : idle, role === "Tooltip", look.style?.maxBlockSize);
+  useLayoutEffect(() => {
+    const el = at.current;
+    if (tag !== "dialog" || !el) return;
+    const dialog = el as HTMLDialogElement,
+      origin = document.activeElement;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      if (origin instanceof HTMLElement && origin.isConnected)
+        origin.focus({ preventScroll: true });
+    };
+  }, [at, tag]);
+  const own = useId(),
+    { id, "aria-labelledby": named, "aria-describedby": spokenBy } = look,
+    link = useMemo(
+      () => ({
+        id: id ?? "",
+        labelId: named ?? "",
+        describedBy: spokenBy,
+      }),
+      [id, named, spokenBy],
+    );
+  const press = (e: MouseEvent) => {
+    if (p.isolated) e.stopPropagation();
+    if (p.disabled) {
+      e.preventDefault();
+      return;
+    }
+    // 中の文字を選んでいる間は、押した操作にしない。
+    if (pointed && at.current && picking(at.current)) return;
+    if (p.onPress?.(modifiers(e)) === true && anchor) e.preventDefault();
+  };
+  const shown = role === "None" || role === "Group",
+    selected = shown ? undefined : p.selected;
+  useLayoutEffect(() => {
+    const nested = button && at.current?.querySelector(nestedControls);
+    if (nested)
+      console.error(
+        `押せる領域の中に別の操作は置けません: ${nested.outerHTML.slice(0, 80)}`,
+      );
+  });
+  const numeric = role === "ProgressBar" || role === "Separator",
+    stop =
+      p.tabStop === undefined
+        ? helped
+          ? 0
+          : undefined
+        : p.tabStop
+          ? 0
+          : button || anchor || role !== "None"
+            ? -1
+            : undefined,
+    region = scrolling && p.tabStop !== false && role === "None";
+  const attributes: Record<string, unknown> = {
+    ...look,
+    ref: attach,
+    role: region ? "region" : spoken,
+    // 開いたダイアログは、中の最初の操作へ焦点が移る。枠そのものでは止まらない。
+    tabIndex:
+      scrolling && p.tabStop === undefined && role !== "Dialog" ? 0 : stop,
+    "aria-invalid": p.invalid || undefined,
+    "aria-busy": p.busy || undefined,
+    "aria-pressed": p.pressed,
+    "aria-selected": selected,
+    "data-on": (shown && p.selected) || undefined,
+    "aria-expanded": p.expanded,
+    "aria-controls": p.controls,
+    "aria-owns": p.owns || undefined,
+    "aria-haspopup": p.popup && popups[p.popup],
+    "aria-level": p.level,
+    "aria-posinset": p.position,
+    "aria-setsize": p.count,
+    "aria-colspan": p.span,
+    "aria-orientation": p.orientation?.toLowerCase(),
+    "aria-valuetext": p.valueLabel,
+    ...(numeric
+      ? {
+          "aria-valuemin": p.min,
+          "aria-valuemax": p.max,
+          "aria-valuenow": p.value,
+        }
+      : {}),
+    ...drag.events,
+    inert: p.inert || undefined,
+    "data-drag": p.onDrag ? true : undefined,
+    // 押したことを外側へ伝えないとき、押し始めと Enter・Space も伝えない。ほかのキーは、置いた面へそのまま伝える。
+    ...(p.isolated ? { onPointerDown: halt } : {}),
+    "data-press": pointed || undefined,
+    "data-over":
+      (p.decorative &&
+        p.appearance?.Position === "Absolute" &&
+        p.onPress === undefined) ||
+      undefined,
+    "data-selectable": p.selectable,
+    htmlFor: p.names,
+    start: p.first === 1 ? undefined : p.first,
+    onFocus: p.onFocused
+      ? (e: SyntheticEvent) => {
+          p.onFocus?.();
+          if (e.target === e.currentTarget) p.onFocused?.();
+        }
+      : p.onFocus,
+    onBlur: p.onBlur,
+    onKeyDown: keyed(
+      p.onDrag
+        ? (key, shift, ctrl) =>
+            (key === "Escape" && !!at.current && drag.cancel(at.current)) ||
+            p.onKey?.(key, shift, ctrl)
+        : p.onKey,
+      !!p.ownKeys,
+      helped && !p.disabled
+        ? (e) => {
+            if (e.target !== e.currentTarget || !/^(Enter| )$/.test(e.key))
+              return;
+            e.preventDefault();
+            p.onPress?.(modifiers(e));
+          }
+        : p.isolated
+          ? (e) => {
+              if (/^(Enter| )$/.test(e.key)) e.stopPropagation();
+            }
+          : undefined,
+    ),
+    onClick: p.onPress || p.isolated ? press : undefined,
+    onScroll:
+      kept !== undefined || p.onScroll
+        ? () => {
+            const el = at.current;
+            if (!el) return;
+            if (kept !== undefined)
+              memory.set(kept, [el.scrollLeft, el.scrollTop]);
+            p.onScroll?.(el.scrollLeft, el.scrollTop);
+          }
+        : undefined,
+  };
+  // 項目と本文は、置いた部品が違っても、画面の中の名前で結ぶ。
+  if (p.panel !== undefined) {
+    const target = regionId(p.panel),
+      tab = `${target}-tab-${p.item}`;
+    if (role === "Tab") {
+      attributes.id = tab;
+      attributes["aria-controls"] = target;
+    } else {
+      attributes.id = target;
+      attributes["aria-labelledby"] = tab;
+    }
+  }
+  // 意味を持たない領域は、読み上げの名前を持てない。
+  if ((role === "None" && !region) || role === "Field")
+    for (const k of ["aria-label", "aria-labelledby", "aria-describedby"])
+      attributes[k] = undefined;
+  if (region && !p.label && !look["aria-labelledby"])
+    attributes["aria-labelledby"] = around;
+  // 範囲の入力として働く操作は、範囲の名前と説明を受ける。
+  if (p.fielded && outer) {
+    const both = (...ids: readonly unknown[]) =>
+      ids.filter(Boolean).join(" ") || undefined;
+    attributes.id = outer.id;
+    attributes["aria-label"] = undefined;
+    attributes["aria-labelledby"] = both(
+      outer.labelId,
+      attributes["aria-labelledby"],
+    );
+    attributes["aria-describedby"] = both(
+      attributes["aria-describedby"],
+      outer.describedBy,
+    );
+  }
+  // 名前の側が指す ID は、中の入力が持つ。
+  if (role === "Field") attributes.id = undefined;
+  if (role === "Rule") {
+    attributes["data-rule"] = true;
+    attributes["aria-hidden"] = true;
+  }
+  if (top) attributes["data-layer"] = true;
+  if (top && p.anchor !== undefined) attributes.popover = "manual";
+  if (tag === "dialog")
+    attributes.onCancel = (e: Event) => {
+      e.preventDefault();
+      p.onDismiss?.("Escape");
+    };
+  if (button) {
+    attributes.type = "button";
+    // 焦点を残して止める操作は、読み上げと見た目だけを無効にする。
+    if (p.tabStop) attributes["aria-disabled"] = p.disabled || undefined;
+    else attributes.disabled = p.disabled;
+  } else if (p.disabled) attributes["aria-disabled"] = true;
+  if (anchor) {
+    if (p.to !== undefined && !p.disabled) attributes.href = p.to;
+    // 移る先を外した無効のリンクも、リンクとして読み上げる。
+    if (p.disabled) attributes.role = "link";
+    if (p.external) {
+      attributes.target = "_blank";
+      attributes.rel = "noopener noreferrer";
+    }
+  }
+  if (tag === "th") attributes.scope = role === "RowHeader" ? "row" : "col";
+  if (tag === "td" || tag === "th") {
+    attributes.colSpan = p.span;
+    attributes["aria-colspan"] = undefined;
+  }
+  const made = createElement(
+      name,
+      attributes,
+      role === "Field" ? (
+        <FieldScope value={link}>{p.children}</FieldScope>
+      ) : top || tag === "dialog" ? (
+        // 重ねた面の中の入力は、外側の範囲の入力ではない。
+        <Floated.Provider value={tag === "dialog" || p.anchor !== undefined}>
+          <FieldScope value={undefined}>{p.children}</FieldScope>
+        </Floated.Provider>
+      ) : role === "RadioGroup" ? (
+        <ChoiceName value={own}>{p.children}</ChoiceName>
+      ) : (
+        p.children
+      ),
+    ),
+    inline = /^(p|button|label|legend|h[1-6])$/.test(tag);
+  const placed =
+    inline && !flow ? (
+      <Flow.Provider value={true}>{made}</Flow.Provider>
+    ) : flow && tag === "dialog" ? (
+      <Flow.Provider value={false}>{made}</Flow.Provider>
+    ) : (
+      made
+    );
+  // 表の外の部品へは続けず、セルの中から元の描き方に戻す。
+  if (tag === "table" || (fitted && /^t[dh]$/.test(tag)))
+    return <Tabled.Provider value={tag === "table"}>{placed}</Tabled.Provider>;
+  return role === "None" && look["aria-labelledby"] ? (
+    <NameScope.Provider value={look["aria-labelledby"]}>
+      {placed}
+    </NameScope.Provider>
+  ) : helped || button ? (
+    <Pressable.Provider value={true}>{placed}</Pressable.Provider>
+  ) : (
+    placed
+  );
+}
+/** この領域の中の文字を選んでいるか。 */
+function picking(el: Element): boolean {
+  const s = getSelection();
+  return !!s && !s.isCollapsed && el.contains(s.anchorNode);
+}

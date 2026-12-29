@@ -1,0 +1,317 @@
+{
+ "page": {
+  "category": "Layout",
+  "path": "Components/ScrollBar/scroll_bar.html",
+  "viewpoint": "実際にスクロールし、Thumb の Default・Hover・Pressed と、表示の Auto・Always・Hidden を比べます。",
+  "format": "interaction"
+ },
+ "types": {
+  "axis": {"type": "text", "of": ["Vertical", "Horizontal", "Both"]},
+  "bar": {"type": "text", "of": ["Auto", "Always", "Hidden"]}
+ },
+ "properties": {
+  "axis": "Vertical",
+  "items": [
+   {"id": 0, "text": "項目 1 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 1, "text": "項目 2 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 2, "text": "項目 3 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 3, "text": "項目 4 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 4, "text": "項目 5 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 5, "text": "項目 6 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 6, "text": "項目 7 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 7, "text": "項目 8 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 8, "text": "項目 9 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 9, "text": "項目 10 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 10, "text": "項目 11 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 11, "text": "項目 12 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 12, "text": "項目 13 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 13, "text": "項目 14 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 14, "text": "項目 15 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 15, "text": "項目 16 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 16, "text": "項目 17 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 17, "text": "項目 18 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 18, "text": "項目 19 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 19, "text": "項目 20 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 20, "text": "項目 21 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 21, "text": "項目 22 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 22, "text": "項目 23 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 23, "text": "項目 24 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 24, "text": "項目 25 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 25, "text": "項目 26 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 26, "text": "項目 27 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 27, "text": "項目 28 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 28, "text": "項目 29 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+   {"id": 29, "text": "項目 30 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"}
+  ],
+  "bar": "Auto"
+ },
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {"value": 360, "unit": "px"},
+    "MaxWidth": {"value": 100, "unit": "%"},
+    "HeightMode": "Fixed",
+    "Height": {"value": 200, "unit": "px"}
+   },
+   "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+  },
+  "children": [
+   {
+    "part": "List",
+    "of": "Container.Base",
+    "props": {"label": "準備の項目"},
+    "appearance": {
+     "Container": {"HeightMode": "Fill"},
+     "Content": {
+      "Container": {
+       "Scroll": {"$": "bind", "path": "axis"},
+       "Scrollbar": {"$": "bind", "path": "bar"},
+       "Align": "Start",
+       "Gap": "L4"
+      }
+     }
+    },
+    "children": [
+     {
+      "part": "Line",
+      "of": "Text.BodyLarge",
+      "each": {"of": {"$": "bind", "path": "items"}, "as": "x", "key": {"$": "bind", "path": "x.id"}},
+      "props": {
+       "lines": {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "axis"}, "to": "Vertical"},
+        "to": "Natural",
+        "other": "Keep"
+       }
+      },
+      "children": [
+       {
+        "value": {
+         "$": "concat",
+         "of": [
+          {"$": "bind", "path": "x.text"},
+          {
+           "$": "choose",
+           "when": {"$": "equals", "of": {"$": "bind", "path": "axis"}, "to": "Vertical"},
+           "to": "",
+           "other": "（横に長い行）"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "options": {
+  "方向": {
+   "Vertical": {
+    "axis": "Vertical",
+    "items": [
+     {"id": 0, "text": "項目 1 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 1, "text": "項目 2 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 2, "text": "項目 3 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 3, "text": "項目 4 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 4, "text": "項目 5 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 5, "text": "項目 6 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 6, "text": "項目 7 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 7, "text": "項目 8 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 8, "text": "項目 9 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 9, "text": "項目 10 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 10, "text": "項目 11 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 11, "text": "項目 12 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 12, "text": "項目 13 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 13, "text": "項目 14 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 14, "text": "項目 15 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 15, "text": "項目 16 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 16, "text": "項目 17 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 17, "text": "項目 18 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 18, "text": "項目 19 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 19, "text": "項目 20 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 20, "text": "項目 21 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 21, "text": "項目 22 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 22, "text": "項目 23 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 23, "text": "項目 24 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 24, "text": "項目 25 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 25, "text": "項目 26 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 26, "text": "項目 27 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 27, "text": "項目 28 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 28, "text": "項目 29 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 29, "text": "項目 30 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"}
+    ]
+   },
+   "Horizontal": {
+    "axis": "Horizontal",
+    "items": [
+     {"id": 0, "text": "項目 1 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 1, "text": "項目 2 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 2, "text": "項目 3 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 3, "text": "項目 4 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"}
+    ]
+   },
+   "Both": {
+    "axis": "Both",
+    "items": [
+     {"id": 0, "text": "項目 1 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 1, "text": "項目 2 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 2, "text": "項目 3 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 3, "text": "項目 4 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 4, "text": "項目 5 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 5, "text": "項目 6 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 6, "text": "項目 7 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 7, "text": "項目 8 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 8, "text": "項目 9 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 9, "text": "項目 10 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 10, "text": "項目 11 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 11, "text": "項目 12 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 12, "text": "項目 13 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 13, "text": "項目 14 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 14, "text": "項目 15 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 15, "text": "項目 16 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 16, "text": "項目 17 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 17, "text": "項目 18 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 18, "text": "項目 19 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 19, "text": "項目 20 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 20, "text": "項目 21 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 21, "text": "項目 22 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 22, "text": "項目 23 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 23, "text": "項目 24 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 24, "text": "項目 25 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 25, "text": "項目 26 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 26, "text": "項目 27 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 27, "text": "項目 28 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 28, "text": "項目 29 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+     {"id": 29, "text": "項目 30 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"}
+    ]
+   }
+  },
+  "表示": {"Auto": {"bar": "Auto"}, "Always": {"bar": "Always"}, "Hidden": {"bar": "Hidden"}}
+ },
+ "card": {
+  "set": {
+   "items": [
+    {"id": 0, "text": "項目 1 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+    {"id": 1, "text": "項目 2 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+    {"id": 2, "text": "項目 3 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+    {"id": 3, "text": "項目 4 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+    {"id": 4, "text": "項目 5 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+    {"id": 5, "text": "項目 6 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+    {"id": 6, "text": "項目 7 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"},
+    {"id": 7, "text": "項目 8 · 会場の候補と搬入の段取りを比べて、当日の配置図に反映する"}
+   ]
+  }
+ },
+ "comparison": {
+  "properties": {"shape": "Vertical", "state": "Default"},
+  "composition": {
+   "group": [
+    {
+     "part": "VerticalBar",
+     "of": "Frame.Primary",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Vertical"},
+     "appearance": {
+      "Container": {
+       "WidthMode": "Fixed",
+       "Width": "Semantic.Components.ScrollBar.Vertical.Container.Width",
+       "HeightMode": "Fixed",
+       "Height": {"value": 96, "unit": "px"}
+      },
+      "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+     },
+     "children": [
+      {
+       "part": "VerticalThumb",
+       "of": "Frame.Primary",
+       "appearance": {
+        "Container": {
+         "WidthMode": "Fixed",
+         "Width": "Semantic.Components.ScrollBar.Vertical.Container.Width",
+         "HeightMode": "Fixed",
+         "Height": {"value": 40, "unit": "%"},
+         "Position": "Absolute",
+         "Anchor": "TopLeft",
+         "Y": {"value": 20, "unit": "px"},
+         "Radius": "Semantic.Components.ScrollBar.Vertical.Thumb.Radius"
+        },
+        "Background": {
+         "Fill": {
+          "$": "choose",
+          "when": {"$": "equals", "of": {"$": "bind", "path": "state"}, "to": "Hover"},
+          "to": "Semantic.Components.ScrollBar.Vertical.Thumb.Fill.Hover",
+          "other": {
+           "$": "choose",
+           "when": {"$": "equals", "of": {"$": "bind", "path": "state"}, "to": "Pressed"},
+           "to": "Semantic.Components.ScrollBar.Vertical.Thumb.Fill.Pressed",
+           "other": "Semantic.Components.ScrollBar.Vertical.Thumb.Fill.Default"
+          }
+         }
+        }
+       },
+       "children": []
+      }
+     ]
+    },
+    {
+     "part": "HorizontalBar",
+     "of": "Frame.Primary",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Horizontal"},
+     "appearance": {
+      "Container": {
+       "HeightMode": "Fixed",
+       "Height": "Semantic.Components.ScrollBar.Horizontal.Container.Height",
+       "WidthMode": "Fixed",
+       "Width": {"value": 140, "unit": "px"}
+      },
+      "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+     },
+     "children": [
+      {
+       "part": "HorizontalThumb",
+       "of": "Frame.Primary",
+       "appearance": {
+        "Container": {
+         "HeightMode": "Fixed",
+         "Height": "Semantic.Components.ScrollBar.Horizontal.Container.Height",
+         "WidthMode": "Fixed",
+         "Width": {"value": 40, "unit": "%"},
+         "Position": "Absolute",
+         "Anchor": "TopLeft",
+         "X": {"value": 28, "unit": "px"},
+         "Radius": "Semantic.Components.ScrollBar.Horizontal.Thumb.Radius"
+        },
+        "Background": {
+         "Fill": {
+          "$": "choose",
+          "when": {"$": "equals", "of": {"$": "bind", "path": "state"}, "to": "Hover"},
+          "to": "Semantic.Components.ScrollBar.Horizontal.Thumb.Fill.Hover",
+          "other": {
+           "$": "choose",
+           "when": {"$": "equals", "of": {"$": "bind", "path": "state"}, "to": "Pressed"},
+           "to": "Semantic.Components.ScrollBar.Horizontal.Thumb.Fill.Pressed",
+           "other": "Semantic.Components.ScrollBar.Horizontal.Thumb.Fill.Default"
+          }
+         }
+        }
+       },
+       "children": []
+      }
+     ]
+    }
+   ]
+  },
+  "rows": {
+   "label": "Variant",
+   "choices": {"Vertical": {"shape": "Vertical"}, "Horizontal": {"shape": "Horizontal"}}
+  },
+  "columns": {
+   "label": "Thumb",
+   "choices": {"Default": {"state": "Default"}, "Hover": {"state": "Hover"}, "Pressed": {"state": "Pressed"}}
+  },
+  "note": "実物のスクロールバーはブラウザーが描く擬似要素で、Hover・Pressed の状態を固定できない。ここでは Track の太さ・色と Thumb の色・角丸を Token の値で描いた見本で示し、つまみの長さと位置は仮の値。実際の見た目と操作は Preview でスクロールして確かめる。焦点はスクロールする本文が持つ。"
+ }
+}

@@ -1,0 +1,107 @@
+{
+ "page": {
+  "category": "Inputs",
+  "path": "Components/FormField/form_field.html",
+  "viewpoint": "必須かどうか（構成）を行、通常・エラー・無効を列にして、項目名・説明・エラー文の並びを比べます。入力して確かめるときは Preview を使います。",
+  "format": "interaction"
+ },
+ "properties": {"value": "月次報告", "must": false, "off": false},
+ "composition": {
+  "part": "Name",
+  "of": "FormField.Primary",
+  "props": {
+   "label": "表示名",
+   "description": "一覧に表示する名前",
+   "required": {"$": "bind", "path": "must"},
+   "disabled": {"$": "bind", "path": "off"},
+   "error": {"$": "bind", "path": "error"}
+  },
+  "children": [
+   {
+    "part": "Input",
+    "of": "TextField.Primary",
+    "props": {
+     "label": "表示名",
+     "value": {"$": "bind", "path": "value"},
+     "required": {"$": "bind", "path": "required"},
+     "disabled": {"$": "bind", "path": "disabled"},
+     "invalid": {"$": "bind", "path": "invalid"}
+    }
+   }
+  ]
+ },
+ "options": {
+  "状態": {
+   "通常": {"value": "月次報告", "error": ""},
+   "エラー（必須の空欄）": {"value": "", "error": "名前を入力してください"},
+   "エラー（40文字超）": {"value": "2026年度第1四半期の月次報告と来期の計画の確認事項および各部署からの共有事項のまとめ", "error": "40文字以内にしてください"},
+   "未操作の空欄": {"value": "", "error": ""},
+   "無効": {"value": "月次報告", "error": "", "off": true}
+  },
+  "構成": {"任意": {"must": false}, "必須": {"must": true}}
+ },
+ "view": {"width": 360},
+ "comparison": {
+  "properties": {"must": false, "off": false, "wrong": false},
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {"value": 180, "unit": "px"},
+     "MaxWidth": {"value": 100, "unit": "%"}
+    }
+   },
+   "children": [
+    {
+     "part": "Field",
+     "of": "FormField.Primary",
+     "props": {
+      "label": "定員",
+      "required": {"$": "bind", "path": "must"},
+      "disabled": {"$": "bind", "path": "off"},
+      "description": {
+       "$": "choose",
+       "when": {"$": "bind", "path": "must"},
+       "to": "1〜200の半角数字",
+       "other": "空欄なら上限なし"
+      },
+      "error": {
+       "$": "choose",
+       "when": {"$": "bind", "path": "wrong"},
+       "to": {
+        "$": "choose",
+        "when": {"$": "bind", "path": "must"},
+        "to": "定員を入力してください",
+        "other": "半角数字で入力してください"
+       },
+       "other": ""
+      }
+     },
+     "children": [
+      {
+       "part": "Input",
+       "of": "TextField.Primary",
+       "props": {
+        "label": "定員",
+        "value": {
+         "$": "choose",
+         "when": {"$": "bind", "path": "wrong"},
+         "to": {"$": "choose", "when": {"$": "bind", "path": "must"}, "to": "", "other": "三十"},
+         "other": "30"
+        },
+        "required": {"$": "bind", "path": "required"},
+        "disabled": {"$": "bind", "path": "disabled"},
+        "invalid": {"$": "bind", "path": "invalid"},
+        "onChange": {"$": "event", "path": "typed"}
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "rows": {"label": "構成", "choices": {"任意": {"must": false}, "必須": {"must": true}}},
+  "columns": {"label": "状態", "choices": {"通常": {}, "エラー": {"wrong": true}, "無効": {"off": true}}}
+ }
+}

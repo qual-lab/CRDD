@@ -1,0 +1,172 @@
+{
+ "page": {
+  "category": "Collections",
+  "path": "Components/Timeline/timeline.html",
+  "viewpoint": "日・週・全期間、今日、前後の移動、名称の幅を切り替え、期間・期限・節目・未設定・範囲外を見分けます。",
+  "format": "interaction"
+ },
+ "properties": {
+  "items": {"$": "sample", "path": "UI-000024/sample.data.plan.items"},
+  "open": {"$": "sample", "path": "UI-000024/sample.data.plan.all"},
+  "at": "A-12",
+  "unit": "day",
+  "facts": {"$": "sample", "path": "UI-000024/sample.data.plan.facts"}
+ },
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {"value": 760, "unit": "px"},
+    "MaxWidth": {"value": 100, "unit": "%"},
+    "HeightMode": "Fixed",
+    "Height": {"value": 330, "unit": "px"}
+   }
+  },
+  "children": [
+   {
+    "part": "Dates",
+    "of": "Timeline.Primary",
+    "props": {
+     "label": "準備の日程",
+     "items": {"$": "bind", "path": "items"},
+     "defaultExpanded": {"$": "bind", "path": "open"},
+     "selected": {"$": "bind", "path": "at"},
+     "onSelect": {"$": "event", "path": "pick"},
+     "today": 20558,
+     "initialUnit": {"$": "bind", "path": "unit"}
+    },
+    "slots": {
+     "render": [
+      {
+       "part": "Heavy",
+       "of": "Text.BodyLarge",
+       "when": {"$": "bind", "path": "h.group"},
+       "each": {
+        "of": {"$": "bind", "path": "facts"},
+        "as": "h",
+        "key": {"$": "bind", "path": "h.id"},
+        "only": {"$": "bind", "path": "row.node.id"}
+       },
+       "props": {"weight": "Medium"},
+       "children": [{"value": {"$": "bind", "path": "row.node.label"}}]
+      },
+      {
+       "part": "Name",
+       "of": "Text.BodyLarge",
+       "when": {"$": "not", "of": {"$": "bind", "path": "n.group"}},
+       "each": {
+        "of": {"$": "bind", "path": "facts"},
+        "as": "n",
+        "key": {"$": "bind", "path": "n.id"},
+        "only": {"$": "bind", "path": "row.node.id"}
+       },
+       "children": [{"value": {"$": "bind", "path": "row.node.label"}}]
+      }
+     ],
+     "empty": [
+      {"part": "Empty", "of": "StateView.Primary", "props": {"kind": "Empty", "message": "表示する項目はありません。"}}
+     ]
+    }
+   }
+  ]
+ },
+ "events": {"pick": [{"set": {"at": {"$": "raised", "at": 0}}}]},
+ "options": {
+  "単位": {"日": {"unit": "day"}, "週": {"unit": "week"}, "全期間": {"unit": "all"}},
+  "状況": {
+   "通常": {
+    "items": {"$": "sample", "path": "UI-000024/sample.data.plan.items"},
+    "open": {"$": "sample", "path": "UI-000024/sample.data.plan.all"}
+   },
+   "長い名前": {"items": {"$": "sample", "path": "UI-000024/sample.data.plan.long"}, "open": ["G-1", "G-2"]},
+   "0件": {"items": [], "open": []}
+  }
+ },
+ "comparison": {
+  "properties": {
+   "items": {"$": "sample", "path": "UI-000024/sample.data.plan.items"},
+   "open": {"$": "sample", "path": "UI-000024/sample.data.plan.all"},
+   "at": "A-12",
+   "unit": "day",
+   "facts": {"$": "sample", "path": "UI-000024/sample.data.plan.facts"}
+  },
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {"value": 640, "unit": "px"},
+     "MaxWidth": {"value": 100, "unit": "%"},
+     "HeightMode": "Fixed",
+     "Height": {"value": 330, "unit": "px"}
+    }
+   },
+   "children": [
+    {
+     "part": "Dates",
+     "of": "Timeline.Primary",
+     "props": {
+      "label": "準備の日程",
+      "items": {"$": "bind", "path": "items"},
+      "defaultExpanded": {"$": "bind", "path": "open"},
+      "selected": {"$": "bind", "path": "at"},
+      "onSelect": {"$": "event", "path": "pick"},
+      "today": 20558,
+      "initialUnit": {"$": "bind", "path": "unit"}
+     },
+     "slots": {
+      "render": [
+       {
+        "part": "Heavy",
+        "of": "Text.BodyLarge",
+        "when": {"$": "bind", "path": "h.group"},
+        "each": {
+         "of": {"$": "bind", "path": "facts"},
+         "as": "h",
+         "key": {"$": "bind", "path": "h.id"},
+         "only": {"$": "bind", "path": "row.node.id"}
+        },
+        "props": {"weight": "Medium"},
+        "children": [{"value": {"$": "bind", "path": "row.node.label"}}]
+       },
+       {
+        "part": "Name",
+        "of": "Text.BodyLarge",
+        "when": {"$": "not", "of": {"$": "bind", "path": "n.group"}},
+        "each": {
+         "of": {"$": "bind", "path": "facts"},
+         "as": "n",
+         "key": {"$": "bind", "path": "n.id"},
+         "only": {"$": "bind", "path": "row.node.id"}
+        },
+        "children": [{"value": {"$": "bind", "path": "row.node.label"}}]
+       }
+      ],
+      "empty": [
+       {"part": "Empty", "of": "StateView.Primary", "props": {"kind": "Empty", "message": "表示する項目はありません。"}}
+      ]
+     }
+    }
+   ]
+  },
+  "events": {"pick": [{"set": {"at": {"$": "raised", "at": 0}}}]},
+  "columns": {
+   "label": "状況",
+   "choices": {
+    "日": {"unit": "day"},
+    "週": {"unit": "week"},
+    "全期間": {"unit": "all"},
+    "長い名前": {
+     "items": {"$": "sample", "path": "UI-000024/sample.data.plan.long"},
+     "open": ["G-1", "G-2"],
+     "unit": "day"
+    },
+    "0件": {"items": [], "open": [], "unit": "day"}
+   }
+  }
+ },
+ "view": {"wide": true}
+}

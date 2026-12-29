@@ -1,0 +1,73 @@
+<h1 id="title">Tokens</h1><section class="guide-bar"><a href="palette.html">01　Color Palette　テーマごとの配色 →</a><a href="semantic.html">02　Semantic　役割と適用先 →</a></section><h2>値が画面に届くまで</h2><p>同時に変えたい領域だけ共通の役割（Base）にします。同じ色でも選択と焦点は別です。部品は共通の役割、共通の役割から作る式（混色・透過）、型付きの数値、同じ用途内の状態参照、テーマが決める値（<code>Value.Theme</code>）を使い分けます。子の値は子が管理し、親は子の公開入力へ自身の Token を渡します（子の内部の変数を上書きしません）。</p><p>各 Variant は自身の Token で描きます。共通の値は Base（なければ先頭の Variant）が持ち、他の Variant は別名で受け継ぎます。別の部品の Variant の表現を受け継ぐ部品（例：Identifier / Primary は Text / MonoSmall）は、受け継ぐ属性を自身の Token の別名にし、変える属性だけを自身の値にします。幅・入力特性の条件は値の持ち主だけを変え、別名を固定値にしません。</p><p>共通値にブランド、提供中のテーマを順に適用し、幅・入力特性は独立に解決します。寸法は用途別に定義し、色の段階を流用しません。</p><h2>適用先からたどる</h2><p><a href="semantic.html#Semantic-Components-Button-Primary-Background-Fill-Hover">Components / Button / Primary / Background / Fill / Hover</a>　部品 → 種類 → 部位 → 属性 → 状態。種類は必須（固有名がなければ Primary）で、状態は差のある属性だけに付けます。</p><a href="../semantic.tokens.json">別名と適用先の配布データ</a>
+<section id="edit"><h2>色とテーマの変え方</h2>
+<p>色は、役割や部品の ID へテーマごとに割り当てます。
+色に名前を付けて台帳へ登録する手順はありません。
+<a href="palette.html">Color Palette</a> は割り当てた結果から作るので、手で直しません。</p>
+<table><thead><tr><th>書き方（<code>$value</code>）</th><th>使うとき</th></tr></thead><tbody>
+<tr><td>型付きの色<br><code>{"colorSpace":"srgb","components":[1,0.96,0.86],"alpha":1}</code></td><td>そのテーマだけの色を決める</td></tr>
+<tr><td>参照<br><code>"{Semantic.Base.Functional.Warning.Color}"</code></td><td>参照先と一緒に変えたい。判断は「<a href="#edit-alias">参照にするか、値を直接書くか</a>」</td></tr>
+<tr><td>混色<br><code>{"mix":["{Semantic.Base.Accent.Default.Color}",82,{"colorSpace":"srgb","components":[0.1,0.15,0.2],"alpha":1}]}</code></td><td>元の色との関係を保って、濃さや明るさを変えたい。数字は左の割合（%）。一緒に変わってほしい色だけを参照にし、濃さを変えるためだけの材料は色の値で書く。<code>"opaque":true</code> を足すと不透明にする</td></tr>
+<tr><td>透過<br><code>{"opacity":["{Semantic.Base.Functional.Success.Color}",10]}</code></td><td>元の色の淡い面にしたい。数字は残す割合（%）</td></tr>
+</tbody></table>
+<h3 id="edit-alias">参照にするか、値を直接書くか</h3>
+<p>参照（Alias）を設定する前に、参照先の値を将来変えたとき、利用箇所も一緒に変わってほしいかを確かめます。
+今の値が一致することだけを理由に、参照を結びません。
+色・塗り・寸法のどれも同じです。
+直接の参照だけでなく、混色・透過・グラデーションの各停止色など、式の材料にする参照にも当てはめます。
+役割の名前が違っても、意図して一緒に変える設計なら参照できます。</p>
+<table><thead><tr><th>変更したい範囲</th><th>選び方</th><th>例</th></tr></thead><tbody>
+<tr><td>共通の意味を持ち、まとめて変えたい</td><td>該当する Semantic を参照する</td><td>表の行の区切りを、標準の区切り線に追従させる</td></tr>
+<tr><td>一つの層の色だけを連動させたい</td><td><code>Fill</code> の中から <code>Color</code> を参照する</td><td>背景の最下層を <code>Structural.Canvas.Color</code> に追従させる</td></tr>
+<tr><td>層の構成や順序もまとめて変えたい</td><td><code>Fill</code> 全体を参照する</td><td>複数の面で同じ背景の表現を共有する</td></tr>
+<tr><td>このテーマの装飾だけを独立して変えたい</td><td>テーマの該当箇所に値を直接書く</td><td>Holographic の背景のグリッド線を、区切り線から独立させる</td></tr>
+<tr><td>複数の箇所で共有する、独立した意味が生まれた</td><td>今ある役割を確かめ、必要なら適切な持ち主の Semantic を足す</td><td>製品に固有の意味なら、製品の側で管理する</td></tr>
+</tbody></table>
+<table><thead><tr><th>判断</th><th>今の定義での例</th></tr></thead><tbody>
+<tr><td>常に一緒に変える</td><td><code>Functional.Invalid.Color</code> は、どのテーマでも <code>Functional.Error.Color</code> を参照する。共通の定義に書く</td></tr>
+<tr><td>このテーマだけで揃える</td><td><code>Interactive.Link.Color</code> は、強調色と揃えるテーマだけが、自分のファイルで <code>Accent.Default.Color</code> を参照する</td></tr>
+<tr><td>独立して変える</td><td><code>Interactive.Disabled.Color</code> は、補足文字と同じ値でも、テーマごとに値を直接書く</td></tr>
+<tr><td>実際に共有が必要になるまで部品内に置く</td><td>構文の色は、Code Viewer と Diff Viewer が同じ配色を使うため、<code>Syntax.Primary.Color</code> に置いた。一つの部品だけが使う間は、その部品の属性に書く</td></tr>
+</tbody></table>
+<p>レビューでは「何を変えたら、どこまで一緒に変わるべきか」と「変わってはいけない箇所はどこか」を確かめます。
+例えば <code>Structural.Divider.Color</code> を変えると、表の区切り線は変わり、Holographic の背景のグリッドは変わりません。</p>
+<h3 id="edit-fill">色（Color）と塗り（Fill）の使い分け</h3>
+<p>共通の役割の色は <code>Color</code>、部品の面・文字・線へ色を使う属性は <code>Fill</code> です。
+<code>Fill</code> の値は層の配列で、下から上の順に書きます。上の表の書き方は、層の中の <code>color</code> に使います。</p>
+<table><thead><tr><th>層の書き方</th><th>使うとき</th></tr></thead><tbody>
+<tr><td>一色<br><code>[{"kind":"solid","color":"{Semantic.Base.Accent.Default.Color}"}]</code></td><td>部品の色のほとんど。定義（definition.ts）では <code>solid('Base.Accent.Default.Color')</code></td></tr>
+<tr><td>線状・放射状<br><code>{"kind":"linear","angle":180,"stops":[…]}</code>・<code>{"kind":"radial",…}</code></td><td>色が場所で変わる面。画面の背景（<code>Structural.Canvas.Fill</code>）など。文字・線・図柄には使えず、生成時に知らせて止める</td></tr>
+<tr><td>別の塗り全体<br><code>"{Semantic.Components.…Fill}"</code></td><td>塗り全体を同じにしたい。層の中の色へは参照できない</td></tr>
+<tr><td>なし<br><code>[]</code>（定義では <code>'Value.None'</code>）</td><td>何も塗らない</td></tr>
+</tbody></table>
+<p>直したら、<code>node template/tools/crdd-design-system-builder.ts build</code> を実行すると、部品と資料の両方へ反映されます。
+続けて <code>40_Develop/design-system-builder</code> で <code>npm test</code> を実行します。
+今の色やテーマの数を期待値に持つ試験が止まったら、意図した変更だけかを確かめて期待値を直します。</p>
+<h3 id="edit-color">例1：新しい色を足す</h3>
+<p>Deep Lagoon の「項目ホバー」を変える例です。
+<code>Brands/crdd/Themes/lagoon.tokens.json</code> の同じ ID の値を書き換えます。
+この役割に従う部品だけが変わります。</p>
+<pre><code>{"Semantic":{"Base":{"Interactive":{"ItemHover":{"Color":{
+  "$type":"color","$value":{"colorSpace":"srgb","components":[0.91,0.96,0.95],"alpha":1}
+}}}}}}</code></pre>
+<h3 id="edit-exception">例2：1つのテーマだけ例外にする</h3>
+<p>成功の Badge の文字だけを、そのテーマで濃くする例です。
+部品の属性の ID を、テーマのファイルへ書きます。
+ほかのテーマ、ほかの部品、共通の役割は変わりません。
+この指定を消すと、標準の参照へ戻ります。</p>
+<pre><code>{"Semantic":{"Components":{"Badge":{"Filled":{"Text":{"Fill":{"Success":{
+  "$type":"fill","$value":[{"kind":"solid","color":{"mix":["{Semantic.Base.Functional.Success.Color}",80,{"colorSpace":"srgb","components":[0,0.2,0.22],"alpha":1}]}}]
+}}}}}}}}</code></pre>
+<h3 id="edit-theme">例3：テーマを足す</h3>
+<ol><li><code>Brands/{brand}/Themes/{theme}.tokens.json</code> を作り、必須の役割の色・角丸・ぼかし・影を書きます。
+今あるテーマのファイルを写して直すと、書き漏れがありません。
+必須なのは、<code>Tokens/semantic-base.tokens.json</code> で <code>required</code> が <code>theme</code> の役割と、部品の <code>definition.ts</code> で <code>Value.Theme</code> と書いた属性です。</li>
+<li><code>Brands/{brand}/brand.json</code> の <code>themes</code> へ表示名を足します。</li>
+<li>もう一度作り直します。
+足りない色があれば、テーマと ID を示して止まります。別のテーマの色では補いません。</li></ol>
+<p>部品の色の多くは共通の役割から決まります。<code>Value.Theme</code> と書いた属性だけは、テーマのファイルで部品の ID へ値を書きます。足りないものは、テーマと名前を示して生成が止まります。</p>
+<h3 id="edit-role">共通の役割と部品の ID のどちらに書くか</h3>
+<ul><li>複数の部品を同じ理由で一緒に変えたいときは、共通の役割へ書きます。</li>
+<li>一つの部品だけを変えたいときは、その部品の ID へ書きます。</li>
+<li>一つのテーマの装飾だけに使う値は、共通の役割を増やさず、そのテーマのファイルへ直接書きます。</li>
+<li>今たまたま同じ色でも、変える理由が違えば分けておきます（<a href="#edit-alias">判断の基準</a>）。例：正常と追加、異常と削除、項目ホバーと常設の面。</li></ul></section>
+<div id="gallery"></div>

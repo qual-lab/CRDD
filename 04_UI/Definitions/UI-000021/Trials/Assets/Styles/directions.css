@@ -1,4 +1,4 @@
-@font-face{font-family:Workbench;src:url(../../../../../Assets/Viewer/Fonts/Noto_Sans_JP/NotoSansJP.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:Workbench;src:url(../Fonts/Noto_Sans_JP/NotoSansJP.woff2) format("woff2");font-weight:100 900;font-display:swap}
 *{box-sizing:border-box}
 body,h1,h2,h3,p{margin:0}
 .product{display:flex;flex-direction:column;min-height:100vh;min-width:1200px;background:var(--canvas);color:var(--ink);font:400 14px/1.65 Workbench,sans-serif;font-variant-numeric:tabular-nums}

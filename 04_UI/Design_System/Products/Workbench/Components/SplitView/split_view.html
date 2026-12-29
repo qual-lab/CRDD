@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Split View｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/SplitView" data-version="ds.6" data-part="SplitView"><main>
+<h1>Split View</h1>
+<p class="lead">左右または上下に並べた領域の広さを、境界を動かして変えながら使います。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>配分・境界・動かした後の記憶・狭い幅での切替を持つ。領域に何を置くか、どの領域を見せるかは利用側が決め、各領域の送り方と開閉は中身が持つ。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<div class="recordTable"><table><thead><tr><th>場面</th><th>使うもの</th></tr></thead><tbody><tr><td>二つ以上の領域を左右・上下に並べ、広さを変える</td><td>Split View</td></tr><tr><td>左右と上下を組み合わせる</td><td>領域の中に Split View を置く</td></tr><tr><td>並べるだけで、境界も記憶も要らない</td><td><a href="../../../../Products/Workbench/Components/Frame/frame.html">Frame</a> の WidthMode・HeightMode と比（WidthWeight・HeightWeight）</td></tr><tr><td>画面の見出しと本文の組み立て</td><td><a href="../../../../Products/Workbench/Components/MainContent/main_content.html">Main Content</a></td></tr><tr><td>境界だけが要る</td><td><a href="../../../../Products/Workbench/Components/Splitter/splitter.html">Splitter</a></td></tr></tbody></table></div>
+<h3 id="K002">K002 領域の長さ</h3>
+<div class="recordTable"><table><thead><tr><th>指定（mode）</th><th>最初の長さ</th><th>境界を動かした後</th></tr></thead><tbody><tr><td>Fill</td><td>残りを <code>weight</code> の比で分ける</td><td>並びに対する割合で覚える</td></tr><tr><td>Fixed</td><td><code>length</code>（px）</td><td>動かした px で覚える</td></tr><tr><td>Hug</td><td>中身に合わせる</td><td>動かした px に固定する。<code>reset</code> で中身に合わせた長さへ戻る</td></tr></tbody></table></div>
+<ul><li>割合は、境界を除いた並びの長さを 100 とする。</li><li><code>min</code> は境界を動かせる最小の割合、<code>keep</code> は最小の長さ（Region.MinWidth・MinHeight）を保つ指定。<code>keep</code> の領域が入りきらないときは、並び全体を送る。</li><li>境界を動かせるか（<code>adjustable</code>）は、長さの決め方とは別に指定する。</li></ul>
+<h3 id="K003">K003 見せ方と境界</h3>
+<div class="recordTable"><table><thead><tr><th>領域の状態</th><th>場所</th><th>両隣の境界</th><th>覚えた配分</th></tr></thead><tbody><tr><td>Visible</td><td>使う</td><td>動かせる</td><td>使う</td></tr><tr><td>Hidden</td><td>残す</td><td>残すが動かせない</td><td>使う</td></tr><tr><td>Collapsed</td><td>空ける</td><td>置かない</td><td>見せる領域の組み合わせごとに別に覚える</td></tr><tr><td>閉じている（<code>folded</code>）</td><td>見出しの長さ</td><td>置かない</td><td>変えない。開き直すと元へ戻る</td></tr></tbody></table></div>
+<ul><li>見せる領域が一つ以下のときは、境界を置かない。</li><li>どの状態でも中身の実体を保つため、入力・選択・送った位置が残る。</li><li>焦点のある領域を空けたときは、見えている最初の領域へ焦点を移す。利用側が別の行き先を決めているときは、その行き先を優先する。</li></ul>
+<h3 id="narrow">K004 狭い幅</h3>
+<p>どの幅を狭いとするかは利用側が決め、<code>narrow</code> を渡している間だけ、次の方法で見せる。</p>
+<div class="recordTable"><table><thead><tr><th>方法</th><th>場面</th><th>操作</th></tr></thead><tbody><tr><td>Tabs</td><td>対等な領域を切り替える</td><td>上の Tabs で領域を選ぶ</td></tr><tr><td>DrillDown</td><td>選んで一段ずつ進む</td><td>「〜へ戻る」で一段ずつ戻る</td></tr><tr><td>Stack</td><td>順に読む</td><td>操作を持たず、縦に積む</td></tr></tbody></table></div>
+<p>切替の操作を別の場所に置くときは、<code>narrow</code> を使わず、領域の Visibility と <code>panel</code>（Tabs との対応）を渡す。</p></section>
+<section><h2>設計根拠</h2>
+<ul><li>覚えるのは利用者が動かした希望の配分だけとし、幅・最小の長さ・開閉による補正では書き換えない。広い幅へ戻すと、元の配分に戻る。</li><li>三つ以上の領域で途中の境界を動かしたときは、後ろの最後の Fill が残りを受け取り、間の領域の広さを保つ。</li><li>境界の並び・配分・最小の計算は<code>definition.ts</code> の処理とし、描画は実寸の測定と入力だけを受け持つ。</li><li>配分の値を利用側が持つときは <code>sizes</code> と <code>onSizesChange</code> を渡す。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>境界はドラッグ・矢印キー・Home・End で動かし、ドラッグ中の Esc と取消では始める前の配分へ戻す。</li><li>境界は、直前の領域の名前と、いまの値・最小・最大を読み上げへ渡す。</li><li><code>memoryId</code> を渡すと、閉じてから開き直しても配分が戻る。</li></ul></section><p class="sample-caption">CMP-000092%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/SplitView ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000092/component_definition.md</code></p>
+</main></body></html>

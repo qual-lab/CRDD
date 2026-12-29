@@ -1,0 +1,176 @@
+{
+ "page": {
+  "category": "Charts",
+  "path": "Components/LineChart/line_chart.html",
+  "viewpoint": "計画は破線、実績は実線です。欠測を 0 で結ばず、観測日より先へ実績を延ばさないことを確かめます。",
+  "format": "content"
+ },
+ "properties": {
+  "points": [
+   {"x": "4/8", "values": {"plan": 10, "actual": 8}},
+   {"x": "4/10", "values": {"plan": 25, "actual": 20}},
+   {"x": "4/12", "values": {"plan": 40, "actual": 31}},
+   {"x": "4/14", "values": {"plan": 55, "actual": 44}},
+   {"x": "4/16", "values": {"plan": 70, "actual": 60}},
+   {"x": "4/18", "values": {"plan": 85, "actual": null}},
+   {"x": "4/20", "values": {"plan": 100, "actual": null}}
+  ]
+ },
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {"value": 480, "unit": "px"},
+    "MaxWidth": {"value": 100, "unit": "%"}
+   }
+  },
+  "children": [
+   {
+    "part": "Lines",
+    "of": "LineChart.Primary",
+    "props": {
+     "label": "完了した項目の割合",
+     "series": [{"id": "plan", "label": "計画", "dashed": true}, {"id": "actual", "label": "実績", "until": 4}],
+     "points": {"$": "bind", "path": "points"},
+     "observed": 4,
+     "max": 100,
+     "unit": "%"
+    },
+    "slots": {
+     "empty": [
+      {"part": "None", "of": "StateView.Primary", "props": {"kind": "Empty", "message": "推移を描く記録はありません。"}}
+     ],
+     "failure": [
+      {"part": "Failed", "of": "StateView.Primary", "props": {"kind": "Failure", "message": "推移を取得できません。"}}
+     ],
+     "legend": [
+      {
+       "part": "Names",
+       "of": "Legend.Primary",
+       "props": {"label": "系列"},
+       "children": [
+        {
+         "part": "Entry",
+         "of": "LegendItem.Line",
+         "each": {"of": {"$": "bind", "path": "colors"}, "as": "s", "key": {"$": "bind", "path": "s.id"}},
+         "props": {
+          "label": {"$": "bind", "path": "s.label"},
+          "color": {"$": "bind", "path": "s.color"},
+          "dashed": {"$": "equals", "of": {"$": "bind", "path": "s.id"}, "to": "plan"}
+         }
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "options": {
+  "状況": {
+   "通常": {
+    "points": [
+     {"x": "4/8", "values": {"plan": 10, "actual": 8}},
+     {"x": "4/10", "values": {"plan": 25, "actual": 20}},
+     {"x": "4/12", "values": {"plan": 40, "actual": 31}},
+     {"x": "4/14", "values": {"plan": 55, "actual": 44}},
+     {"x": "4/16", "values": {"plan": 70, "actual": 60}},
+     {"x": "4/18", "values": {"plan": 85, "actual": null}},
+     {"x": "4/20", "values": {"plan": 100, "actual": null}}
+    ]
+   },
+   "欠測あり": {
+    "points": [
+     {"x": "4/8", "values": {"plan": 10, "actual": 8}},
+     {"x": "4/10", "values": {"plan": 25, "actual": 20}},
+     {"x": "4/12", "values": {"plan": 40, "actual": null}},
+     {"x": "4/14", "values": {"plan": 55, "actual": 44}},
+     {"x": "4/16", "values": {"plan": 70, "actual": 60}},
+     {"x": "4/18", "values": {"plan": 85, "actual": null}},
+     {"x": "4/20", "values": {"plan": 100, "actual": null}}
+    ]
+   },
+   "0件": {"points": []},
+   "取得失敗": {"points": null},
+   "すべて0": {
+    "points": [
+     {"x": "4/8", "values": {"plan": 0, "actual": 0}},
+     {"x": "4/10", "values": {"plan": 0, "actual": 0}},
+     {"x": "4/12", "values": {"plan": 0, "actual": 0}},
+     {"x": "4/14", "values": {"plan": 0, "actual": 0}},
+     {"x": "4/16", "values": {"plan": 0, "actual": 0}},
+     {"x": "4/18", "values": {"plan": 0, "actual": null}},
+     {"x": "4/20", "values": {"plan": 0, "actual": null}}
+    ]
+   }
+  }
+ },
+ "comparison": {
+  "properties": {
+   "points": [
+    {"x": "4/8", "values": {"plan": 10, "actual": 8}},
+    {"x": "4/10", "values": {"plan": 25, "actual": 20}},
+    {"x": "4/12", "values": {"plan": 40, "actual": 31}},
+    {"x": "4/14", "values": {"plan": 55, "actual": 44}},
+    {"x": "4/16", "values": {"plan": 70, "actual": 60}},
+    {"x": "4/18", "values": {"plan": 85, "actual": null}},
+    {"x": "4/20", "values": {"plan": 100, "actual": null}}
+   ]
+  },
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {"value": 380, "unit": "px"},
+     "MaxWidth": {"value": 100, "unit": "%"}
+    }
+   },
+   "children": [
+    {
+     "part": "Lines",
+     "of": "LineChart.Primary",
+     "props": {
+      "label": "完了した項目の割合",
+      "series": [{"id": "plan", "label": "計画", "dashed": true}, {"id": "actual", "label": "実績", "until": 4}],
+      "points": {"$": "bind", "path": "points"},
+      "observed": 4,
+      "max": 100,
+      "unit": "%"
+     },
+     "slots": {
+      "empty": [
+       {"part": "None", "of": "StateView.Primary", "props": {"kind": "Empty", "message": "推移を描く記録はありません。"}}
+      ],
+      "failure": [
+       {"part": "Failed", "of": "StateView.Primary", "props": {"kind": "Failure", "message": "推移を取得できません。"}}
+      ],
+      "legend": [
+       {
+        "part": "Names",
+        "of": "Legend.Primary",
+        "props": {"label": "系列"},
+        "children": [
+         {
+          "part": "Entry",
+          "of": "LegendItem.Line",
+          "each": {"of": {"$": "bind", "path": "colors"}, "as": "s", "key": {"$": "bind", "path": "s.id"}},
+          "props": {
+           "label": {"$": "bind", "path": "s.label"},
+           "color": {"$": "bind", "path": "s.color"},
+           "dashed": {"$": "equals", "of": {"$": "bind", "path": "s.id"}, "to": "plan"}
+          }
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "columns": "状況"
+ }
+}

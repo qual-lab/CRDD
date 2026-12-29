@@ -1,0 +1,160 @@
+{
+ "page": {
+  "category": "Custom",
+  "path": "Components/ChangedFileItem/changed_file_item.html",
+  "viewpoint": "変更の種別ごとの印の色が、Hover・選択・焦点でも保たれることを確かめます。",
+  "format": "states"
+ },
+ "types": {"files.kind": "ChangedFileItem.ChangeKind"},
+ "properties": {
+  "files": [
+   {"path": "src/diff/render.ts", "kind": "Added"},
+   {"path": "tests/initial.spec.ts", "kind": "Modified", "lines": {"added": 12, "removed": 3}},
+   {"path": "04_UI/Design_System/Components/ListItem/ListItem.tsx", "kind": "Deleted"},
+   {"path": "README.md", "kind": "Renamed"}
+  ],
+  "at": "src/diff/render.ts"
+ },
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {"value": 360, "unit": "px"},
+    "MaxWidth": {"value": 100, "unit": "%"}
+   }
+  },
+  "children": [
+   {
+    "part": "Files",
+    "of": "List.Primary",
+    "props": {"label": "変更"},
+    "children": [
+     {
+      "part": "File",
+      "of": "ChangedFileItem.Primary",
+      "each": {"of": {"$": "bind", "path": "files"}, "as": "f", "key": {"$": "bind", "path": "f.path"}},
+      "props": {
+       "kind": {"$": "bind", "path": "f.kind"},
+       "path": {"$": "bind", "path": "f.path"},
+       "lines": {"$": "bind", "path": "f.lines"},
+       "selected": {"$": "equals", "of": {"$": "bind", "path": "f.path"}, "to": {"$": "bind", "path": "at"}},
+       "onSelect": {"$": "event", "path": "pick", "args": [{"$": "bind", "path": "f.path"}]}
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "events": {"pick": [{"set": {"at": {"$": "raised", "at": 0}}}]},
+ "options": {
+  "種別": {
+   "A 追加": {
+    "files": [
+     {"path": "src/diff/render.ts", "kind": "Added"},
+     {"path": "tests/initial.spec.ts", "kind": "Modified", "lines": {"added": 12, "removed": 3}},
+     {"path": "04_UI/Design_System/Components/ListItem/ListItem.tsx", "kind": "Deleted"},
+     {"path": "README.md", "kind": "Renamed"}
+    ]
+   },
+   "M 変更": {
+    "files": [
+     {"path": "src/diff/render.ts", "kind": "Modified"},
+     {"path": "tests/initial.spec.ts", "kind": "Deleted", "lines": {"added": 12, "removed": 3}},
+     {"path": "04_UI/Design_System/Components/ListItem/ListItem.tsx", "kind": "Renamed"},
+     {"path": "README.md", "kind": "Untracked"}
+    ]
+   },
+   "D 削除": {
+    "files": [
+     {"path": "src/diff/render.ts", "kind": "Deleted"},
+     {"path": "tests/initial.spec.ts", "kind": "Renamed", "lines": {"added": 12, "removed": 3}},
+     {"path": "04_UI/Design_System/Components/ListItem/ListItem.tsx", "kind": "Untracked"},
+     {"path": "README.md", "kind": "Conflicted"}
+    ]
+   },
+   "R 名前変更": {
+    "files": [
+     {"path": "src/diff/render.ts", "kind": "Renamed"},
+     {"path": "tests/initial.spec.ts", "kind": "Untracked", "lines": {"added": 12, "removed": 3}},
+     {"path": "04_UI/Design_System/Components/ListItem/ListItem.tsx", "kind": "Conflicted"},
+     {"path": "README.md", "kind": "Submodule"}
+    ]
+   },
+   "? 未追跡": {
+    "files": [
+     {"path": "src/diff/render.ts", "kind": "Untracked"},
+     {"path": "tests/initial.spec.ts", "kind": "Conflicted", "lines": {"added": 12, "removed": 3}},
+     {"path": "04_UI/Design_System/Components/ListItem/ListItem.tsx", "kind": "Submodule"},
+     {"path": "README.md", "kind": "Unknown"}
+    ]
+   },
+   "! 競合": {
+    "files": [
+     {"path": "src/diff/render.ts", "kind": "Conflicted"},
+     {"path": "tests/initial.spec.ts", "kind": "Submodule", "lines": {"added": 12, "removed": 3}},
+     {"path": "04_UI/Design_System/Components/ListItem/ListItem.tsx", "kind": "Unknown"},
+     {"path": "README.md", "kind": "Added"}
+    ]
+   },
+   "S サブモジュール": {
+    "files": [
+     {"path": "src/diff/render.ts", "kind": "Submodule"},
+     {"path": "tests/initial.spec.ts", "kind": "Unknown", "lines": {"added": 12, "removed": 3}},
+     {"path": "04_UI/Design_System/Components/ListItem/ListItem.tsx", "kind": "Added"},
+     {"path": "README.md", "kind": "Modified"}
+    ]
+   },
+   "— 種別不明": {
+    "files": [
+     {"path": "src/diff/render.ts", "kind": "Unknown"},
+     {"path": "tests/initial.spec.ts", "kind": "Added", "lines": {"added": 12, "removed": 3}},
+     {"path": "04_UI/Design_System/Components/ListItem/ListItem.tsx", "kind": "Modified"},
+     {"path": "README.md", "kind": "Deleted"}
+    ]
+   }
+  }
+ },
+ "comparison": {
+  "properties": {"kind": "Added", "on": false},
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {"value": 200, "unit": "px"},
+     "MaxWidth": {"value": 100, "unit": "%"}
+    }
+   },
+   "children": [
+    {
+     "part": "File",
+     "of": "ChangedFileItem.Primary",
+     "props": {
+      "kind": {"$": "bind", "path": "kind"},
+      "path": "src/diff/render.ts",
+      "lines": {"added": 12, "removed": 3},
+      "selected": {"$": "bind", "path": "on"},
+      "onSelect": {"$": "event", "path": "press"}
+     }
+    }
+   ]
+  },
+  "rows": {
+   "label": "変更の種別",
+   "choices": {
+    "A 追加": {"kind": "Added"},
+    "M 変更": {"kind": "Modified"},
+    "D 削除": {"kind": "Deleted"},
+    "R 名前変更": {"kind": "Renamed"},
+    "? 未追跡": {"kind": "Untracked"},
+    "! 競合": {"kind": "Conflicted"},
+    "S サブモジュール": {"kind": "Submodule"},
+    "— 種別不明": {"kind": "Unknown"}
+   }
+  },
+  "columns": {"label": "選択状態", "choices": {"未選択": {"on": false}, "選択中": {"on": true}}}
+ }
+}

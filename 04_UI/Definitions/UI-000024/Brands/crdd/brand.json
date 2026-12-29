@@ -1,0 +1,27 @@
+{
+  "name": "CRDD",
+  "logo": "crdd.jpg",
+  "image": "crdd-small.jpg",
+  "icons": {},
+  "defaultTheme": "default",
+  "themes": {
+    "default": {
+      "name": "Default"
+    },
+    "cosmos": {
+      "name": "Cosmos"
+    },
+    "holographic": {
+      "name": "Holographic"
+    },
+    "snow": {
+      "name": "Snow White"
+    },
+    "sky": {
+      "name": "Clear Sky"
+    },
+    "lagoon": {
+      "name": "Deep Lagoon"
+    }
+  }
+}

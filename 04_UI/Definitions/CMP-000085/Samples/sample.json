@@ -1,0 +1,198 @@
+{
+ "page": {
+  "category": "Buttons",
+  "path": "Components/ExpansionControl/expansion_control.html",
+  "viewpoint": "組は押せる・展開済み・折り畳み済み・対象なしの可否を、行の図柄は閉じた・開いた向きを比べます。",
+  "format": "states"
+ },
+ "properties": {"shape": "Primary", "open": false, "count": 1, "none": false},
+ "composition": {
+  "group": [
+   {
+    "part": "Both",
+    "of": "Frame.Primary",
+    "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L2"}},
+    "children": [
+     {
+      "part": "All",
+      "of": "ExpansionControl.Primary",
+      "props": {
+       "label": "資料の開閉",
+       "onExpand": {"$": "event", "path": "fold", "args": [3]},
+       "onCollapse": {"$": "event", "path": "fold", "args": [0]},
+       "canExpand": {
+        "$": "all",
+        "of": [
+         {"$": "not", "of": {"$": "bind", "path": "none"}},
+         {"$": "not", "of": {"$": "equals", "of": {"$": "bind", "path": "count"}, "to": 3}}
+        ]
+       },
+       "canCollapse": {
+        "$": "all",
+        "of": [
+         {"$": "not", "of": {"$": "bind", "path": "none"}},
+         {"$": "not", "of": {"$": "equals", "of": {"$": "bind", "path": "count"}, "to": 0}}
+        ]
+       }
+      }
+     },
+     {
+      "part": "Told",
+      "of": "Text.BodySmall",
+      "props": {"role": "Status"},
+      "children": [
+       {
+        "value": {
+         "$": "choose",
+         "when": {"$": "bind", "path": "none"},
+         "to": "開閉できる項目なし",
+         "other": {"$": "concat", "of": ["開いている項目 ", {"$": "bind", "path": "count"}, " / 3"]}
+        }
+       }
+      ]
+     }
+    ],
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Primary"}
+   },
+   {
+    "part": "Item",
+    "of": "Frame.Primary",
+    "appearance": {"Container": {"Gap": "L2"}},
+    "children": [
+     {
+      "part": "Head",
+      "of": "Frame.Primary",
+      "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L2"}},
+      "children": [
+       {
+        "part": "One",
+        "of": "ExpansionControl.Item",
+        "props": {
+         "expanded": {"$": "bind", "path": "open"},
+         "label": {"$": "choose", "when": {"$": "bind", "path": "open"}, "to": "閉じる", "other": "開く"},
+         "onToggle": {
+          "$": "event",
+          "path": "toggle",
+          "args": [{"$": "not", "of": {"$": "bind", "path": "open"}}]
+         }
+        }
+       },
+       {
+        "part": "Place",
+        "of": "Text.BodyMedium",
+        "props": {"weight": "Semibold"},
+        "children": [{"value": "会場の候補"}]
+       }
+      ]
+     },
+     {
+      "part": "Halls",
+      "of": "Text.BodyMedium",
+      "when": {"$": "bind", "path": "open"},
+      "children": [{"value": "本館 3階・西館 1階・オンライン"}]
+     }
+    ],
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Item"}
+   }
+  ]
+ },
+ "events": {
+  "fold": [{"set": {"count": {"$": "raised", "at": 0}}}],
+  "toggle": [{"set": {"open": {"$": "raised", "at": 0}}}]
+ },
+ "options": {
+  "Variant": {"Primary": {"shape": "Primary"}, "Item": {"shape": "Item"}},
+  "状況": {
+   "両方押せる": {"count": 1, "none": false},
+   "すべて展開済み": {"count": 3, "none": false},
+   "すべて折り畳み済み": {"count": 0, "none": false},
+   "対象なし": {"count": 0, "none": true}
+  }
+ },
+ "when": {"状況": {"Variant": ["Primary"]}},
+ "card": {"set": {}},
+ "states": {
+  "properties": {"shape": "Primary", "open": false, "count": 1, "none": false},
+  "composition": {
+   "group": [
+    {
+     "part": "Both",
+     "of": "Frame.Primary",
+     "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L2"}},
+     "children": [
+      {
+       "part": "All",
+       "of": "ExpansionControl.Primary",
+       "props": {
+        "label": "資料の開閉",
+        "onExpand": {"$": "event", "path": "fold", "args": [3]},
+        "onCollapse": {"$": "event", "path": "fold", "args": [0]},
+        "canExpand": {
+         "$": "all",
+         "of": [
+          {"$": "not", "of": {"$": "bind", "path": "none"}},
+          {"$": "not", "of": {"$": "equals", "of": {"$": "bind", "path": "count"}, "to": 3}}
+         ]
+        },
+        "canCollapse": {
+         "$": "all",
+         "of": [
+          {"$": "not", "of": {"$": "bind", "path": "none"}},
+          {"$": "not", "of": {"$": "equals", "of": {"$": "bind", "path": "count"}, "to": 0}}
+         ]
+        }
+       }
+      },
+      {
+       "part": "Told",
+       "of": "Text.BodySmall",
+       "props": {"role": "Status"},
+       "children": [
+        {
+         "value": {
+          "$": "choose",
+          "when": {"$": "bind", "path": "none"},
+          "to": "開閉できる項目なし",
+          "other": {"$": "concat", "of": ["開いている項目 ", {"$": "bind", "path": "count"}, " / 3"]}
+         }
+        }
+       ]
+      }
+     ],
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Primary"}
+    },
+    {
+     "part": "ItemOnly",
+     "of": "ExpansionControl.Item",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Item"},
+     "props": {
+      "expanded": {"$": "bind", "path": "open"},
+      "label": {"$": "choose", "when": {"$": "bind", "path": "open"}, "to": "閉じる", "other": "開く"},
+      "onToggle": {
+       "$": "event",
+       "path": "toggle",
+       "args": [{"$": "not", "of": {"$": "bind", "path": "open"}}]
+      }
+     }
+    }
+   ]
+  },
+  "variants": {"Primary": {"shape": "Primary"}, "Item": {"shape": "Item"}},
+  "only": ["Default"],
+  "targetLabel": "状況",
+  "targets": {
+   "Primary": [
+    {"id": "s0", "label": "両方押せる", "set": {"Default": {"count": 1, "none": false}}},
+    {"id": "s1", "label": "すべて展開済み", "set": {"Default": {"count": 3, "none": false}}},
+    {"id": "s2", "label": "すべて折り畳み済み", "set": {"Default": {"count": 0, "none": false}}},
+    {"id": "s3", "label": "対象なし", "set": {"Default": {"count": 0, "none": true}}}
+   ],
+   "Item": [
+    {"id": "closed", "label": "閉じている", "set": {"Default": {"open": false}}},
+    {"id": "open", "label": "開いている", "set": {"Default": {"open": true}}}
+   ]
+  },
+  "note": "Item は置き場所の行の文字色を受け継ぐ。単独で押せる形（label と onToggle を渡す）は Icon Button の状態をそのまま使う。"
+ },
+ "view": {"inline": ["preview", "card"]}
+}

@@ -1,0 +1,238 @@
+{
+ "page": {
+  "category": "Data Display",
+  "path": "Components/Icon/icon.html",
+  "viewpoint": "寸法の Variant ごとに代表の図柄とブランドの印を並べ、小さい寸法でも見分けられるか確認します。",
+  "format": "content"
+ },
+ "properties": {"icon": "refresh", "label": "更新"},
+ "options": {
+  "図柄": {
+   "更新": {"icon": "refresh", "label": "更新"},
+   "鍵": {"icon": "lock", "label": "鍵"},
+   "検索": {"icon": "search", "label": "検索"},
+   "設定": {"icon": "settings", "label": "設定"},
+   "展開": {"icon": "down", "label": "展開"}
+  }
+ },
+ "card": {
+  "properties": {"logo": {"$": "viewing", "path": "logo"}, "brand": {"$": "viewing", "path": "brandName"}},
+  "composition": {
+   "group": [
+    {"part": "Lock", "of": "Icon.Small", "props": {"icon": "lock", "label": "読取専用"}},
+    {"part": "Refresh", "of": "Icon.Small", "props": {"icon": "refresh", "label": "更新"}},
+    {"part": "Search", "of": "Icon.Small", "props": {"icon": "search", "label": "検索"}},
+    {
+     "part": "BrandLogo",
+     "of": "Icon.Large",
+     "props": {"src": {"$": "bind", "path": "logo"}, "label": {"$": "bind", "path": "brand"}}
+    }
+   ]
+  }
+ },
+ "comparison": {
+  "rows": {
+   "label": "Variant",
+   "choices": {
+    "XXSmall": {"size": "XXSmall"},
+    "XSmall": {"size": "XSmall"},
+    "Small": {"size": "Small"},
+    "Medium": {"size": "Medium"},
+    "Large": {"size": "Large"},
+    "XLarge": {"size": "XLarge"},
+    "XXLarge": {"size": "XXLarge"}
+   }
+  },
+  "columns": {
+   "label": "図柄",
+   "choices": {
+    "検索": {"icon": "search", "brand": false},
+    "更新": {"icon": "refresh", "brand": false},
+    "設定": {"icon": "settings", "brand": false},
+    "展開": {"icon": "down", "brand": false},
+    "ブランド": {"brand": true}
+   }
+  },
+  "meta": {"paths": ["Container.Width", "Container.Height"], "separator": " × "},
+  "properties": {
+   "size": "Small",
+   "logo": {"$": "viewing", "path": "logo"},
+   "brandName": {"$": "viewing", "path": "brandName"},
+   "icon": "search",
+   "brand": false
+  },
+  "composition": {
+   "group": [
+    {
+     "part": "MarkXXSmall",
+     "of": "Icon.XXSmall",
+     "when": {
+      "$": "all",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "size"}, "to": "XXSmall"},
+       {"$": "not", "of": {"$": "bind", "path": "brand"}}
+      ]
+     },
+     "props": {"icon": {"$": "bind", "path": "icon"}}
+    },
+    {
+     "part": "BrandXXSmall",
+     "of": "Icon.XXSmall",
+     "when": {
+      "$": "all",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "size"}, "to": "XXSmall"},
+       {"$": "bind", "path": "brand"}
+      ]
+     },
+     "props": {"src": {"$": "bind", "path": "logo"}, "label": {"$": "bind", "path": "brandName"}}
+    },
+    {
+     "part": "MarkXSmall",
+     "of": "Icon.XSmall",
+     "when": {
+      "$": "all",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "size"}, "to": "XSmall"},
+       {"$": "not", "of": {"$": "bind", "path": "brand"}}
+      ]
+     },
+     "props": {"icon": {"$": "bind", "path": "icon"}}
+    },
+    {
+     "part": "BrandXSmall",
+     "of": "Icon.XSmall",
+     "when": {
+      "$": "all",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "size"}, "to": "XSmall"},
+       {"$": "bind", "path": "brand"}
+      ]
+     },
+     "props": {"src": {"$": "bind", "path": "logo"}, "label": {"$": "bind", "path": "brandName"}}
+    },
+    {
+     "part": "MarkSmall",
+     "of": "Icon.Small",
+     "when": {
+      "$": "all",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "size"}, "to": "Small"},
+       {"$": "not", "of": {"$": "bind", "path": "brand"}}
+      ]
+     },
+     "props": {"icon": {"$": "bind", "path": "icon"}}
+    },
+    {
+     "part": "BrandSmall",
+     "of": "Icon.Small",
+     "when": {
+      "$": "all",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "size"}, "to": "Small"},
+       {"$": "bind", "path": "brand"}
+      ]
+     },
+     "props": {"src": {"$": "bind", "path": "logo"}, "label": {"$": "bind", "path": "brandName"}}
+    },
+    {
+     "part": "MarkMedium",
+     "of": "Icon.Medium",
+     "when": {
+      "$": "all",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "size"}, "to": "Medium"},
+       {"$": "not", "of": {"$": "bind", "path": "brand"}}
+      ]
+     },
+     "props": {"icon": {"$": "bind", "path": "icon"}}
+    },
+    {
+     "part": "BrandMedium",
+     "of": "Icon.Medium",
+     "when": {
+      "$": "all",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "size"}, "to": "Medium"},
+       {"$": "bind", "path": "brand"}
+      ]
+     },
+     "props": {"src": {"$": "bind", "path": "logo"}, "label": {"$": "bind", "path": "brandName"}}
+    },
+    {
+     "part": "MarkLarge",
+     "of": "Icon.Large",
+     "when": {
+      "$": "all",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "size"}, "to": "Large"},
+       {"$": "not", "of": {"$": "bind", "path": "brand"}}
+      ]
+     },
+     "props": {"icon": {"$": "bind", "path": "icon"}}
+    },
+    {
+     "part": "BrandLarge",
+     "of": "Icon.Large",
+     "when": {
+      "$": "all",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "size"}, "to": "Large"},
+       {"$": "bind", "path": "brand"}
+      ]
+     },
+     "props": {"src": {"$": "bind", "path": "logo"}, "label": {"$": "bind", "path": "brandName"}}
+    },
+    {
+     "part": "MarkXLarge",
+     "of": "Icon.XLarge",
+     "when": {
+      "$": "all",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "size"}, "to": "XLarge"},
+       {"$": "not", "of": {"$": "bind", "path": "brand"}}
+      ]
+     },
+     "props": {"icon": {"$": "bind", "path": "icon"}}
+    },
+    {
+     "part": "BrandXLarge",
+     "of": "Icon.XLarge",
+     "when": {
+      "$": "all",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "size"}, "to": "XLarge"},
+       {"$": "bind", "path": "brand"}
+      ]
+     },
+     "props": {"src": {"$": "bind", "path": "logo"}, "label": {"$": "bind", "path": "brandName"}}
+    },
+    {
+     "part": "MarkXXLarge",
+     "of": "Icon.XXLarge",
+     "when": {
+      "$": "all",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "size"}, "to": "XXLarge"},
+       {"$": "not", "of": {"$": "bind", "path": "brand"}}
+      ]
+     },
+     "props": {"icon": {"$": "bind", "path": "icon"}}
+    },
+    {
+     "part": "BrandXXLarge",
+     "of": "Icon.XXLarge",
+     "when": {
+      "$": "all",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "size"}, "to": "XXLarge"},
+       {"$": "bind", "path": "brand"}
+      ]
+     },
+     "props": {"src": {"$": "bind", "path": "logo"}, "label": {"$": "bind", "path": "brandName"}}
+    }
+   ]
+  }
+ },
+ "view": {"inline": ["preview", "card"]}
+}

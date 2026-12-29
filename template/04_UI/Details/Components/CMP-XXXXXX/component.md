@@ -23,6 +23,8 @@ Component ID: `CMP-XXXXXX`
 | Failure／Recovery | |
 | Accessibility | |
 | Visual Token／Baseline | |
+| Layout／Region | |
+| Relations | |
 
 ## 3. 利用規則と禁止事項
 

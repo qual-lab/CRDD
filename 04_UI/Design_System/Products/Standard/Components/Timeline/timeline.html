@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Timeline｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/Timeline" data-version="ds.6" data-part="Timeline"><main>
+<h1>Timeline</h1>
+<p class="lead">Tree の行を共通の日付軸に並べます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>行は Tree と同じ可視行で、時間の軸へ広げる。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<div class="recordTable"><table><thead><tr><th>示すもの</th><th>使う部品</th></tr></thead><tbody><tr><td>期間</td><td>Timeline Bar</td></tr><tr><td>期限</td><td>Timeline Marker の Primary</td></tr><tr><td>節目</td><td>Timeline Marker の Milestone</td></tr><tr><td>未設定</td><td>文字</td></tr></tbody></table></div>
+<ul><li>表示の範囲は、日・週・全期間から選ぶ。</li><li>今日への移動、前後の移動、名称の幅（小／中／大）の切替、すべて展開を持つ。</li></ul></section>
+<section><h2>設計根拠</h2>
+<ul><li>名称の領域と時間の領域は、同じ ID・高さ・順序で並べる。</li><li>見出し（月・日・曜日、今日の印、週の境）は上に、名称は左に残す。</li><li>名称の幅の切替は左上の隅に、表示中の月と今日とともに置く。</li><li>土日の列は薄く塗る。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>名称の領域と時間の領域のどちらを押しても、その行を選択する。</li><li>すべて展開・すべて折り畳みは Expansion Control で示す。開いていない枝がないときは「すべて展開」、開いた枝がないときは「すべて折り畳み」を無効にする。</li><li>期間・期限・節目・未設定・範囲外を区別する。</li><li>期間・期限・節目の読み上げ名と範囲外の文字は、種類と日付で示す。種類の文言は利用側が渡せる（既定は期間・期限・節目）。</li></ul></section><p class="sample-caption">CMP-000053%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/Timeline ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000053/component_definition.md</code></p>
+</main></body></html>

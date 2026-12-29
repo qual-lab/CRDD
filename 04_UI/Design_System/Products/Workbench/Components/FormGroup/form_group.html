@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Form Group｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/FormGroup" data-version="ds.6" data-part="FormGroup"><main>
+<h1>Form Group</h1>
+<p class="lead">関連する入力欄を共通の見出しでまとめます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>見出し（legend）と任意の説明を持つ fieldset で、項目群の整列・列幅・折返しを扱う。条件分岐は利用側が持つ。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<div class="recordTable"><table><thead><tr><th>決めること</th><th>使うもの</th></tr></thead><tbody><tr><td>関連する入力欄を縦に並べる</td><td>Form Group の Vertical</td></tr><tr><td>関連する入力欄を横に並べる</td><td>Form Group の Horizontal</td></tr><tr><td>列数・画面幅に応じた配分</td><td>Form Layout</td></tr><tr><td>項目の検証やエラー</td><td>各 Form Field</td></tr></tbody></table></div></section>
+<section><h2>設計根拠</h2>
+<ul><li>狭い幅は表示の条件であり、Variant にしない。</li><li>外観の Token は共有し、Horizontal が Vertical の値を参照する。</li><li>外枠・余白・間隔は Form Group の Token が持つ。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>横配置は狭い幅で縦に折り返し、項目の幅を固定しない。</li><li>自分の幅を持たず、置き場所の幅に合わせる（入力欄の幅は置き場所が決める）。</li></ul></section><p class="sample-caption">CMP-000038%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/FormGroup ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000038/component_definition.md</code></p>
+</main></body></html>

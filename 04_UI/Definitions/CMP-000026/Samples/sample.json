@@ -1,0 +1,56 @@
+{
+ "page": {
+  "category": "Buttons",
+  "path": "Components/RadioGroup/radio_group.html",
+  "viewpoint": "選択中の候補を外し、自動で別の値にならないことを確認します。",
+  "format": "interaction"
+ },
+ "properties": {"value": null, "removed": false, "off": false},
+ "composition": {
+  "group": [
+   {
+    "part": "Versions",
+    "of": "RadioGroup.Primary",
+    "props": {
+     "label": "確認する版",
+     "description": "選んだ版を会議の資料にします",
+     "value": {"$": "bind", "path": "value"},
+     "options": {
+      "$": "choose",
+      "when": {"$": "bind", "path": "removed"},
+      "to": [
+       {"id": "b", "label": "第2版・校正と図版の差し替えを反映した確認用の版"},
+       {"id": "c", "label": "第3版（非公開）", "disabled": {"$": "bind", "path": "off"}}
+      ],
+      "other": [
+       {"id": "a", "label": "第1版", "description": "公開済み"},
+       {"id": "b", "label": "第2版・校正と図版の差し替えを反映した確認用の版"},
+       {"id": "c", "label": "第3版（非公開）", "disabled": {"$": "bind", "path": "off"}}
+      ]
+     }
+    }
+   },
+   {
+    "part": "Remove",
+    "of": "Button.Secondary",
+    "props": {"onClick": {"$": "event", "path": "remove", "args": [{"$": "bind", "path": "removed"}]}},
+    "children": [
+     {
+      "value": {"$": "choose", "when": {"$": "bind", "path": "removed"}, "to": "候補を戻す", "other": "第1版を候補から外す"}
+     }
+    ]
+   }
+  ]
+ },
+ "events": {
+  "remove": [{"args": [false], "set": {"removed": true}}, {"args": [true], "set": {"removed": false}}]
+ },
+ "options": {
+  "状況": {
+   "未選択": {"value": null, "removed": false, "off": false},
+   "選択済み": {"value": "b", "removed": false, "off": false},
+   "無効候補": {"value": "b", "removed": false, "off": true},
+   "候補消失": {"value": "a", "removed": true, "off": false}
+  }
+ }
+}

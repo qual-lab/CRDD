@@ -37,7 +37,7 @@ function reveal(id,side=0){
 }
 function header8(){
  const spaces=s.repo==="Atlas"?{"ui-perf":"ui-perf",direct:spaceLabel("direct"),docs:"docs-rev"}:{direct:"Direct"};
- return `<header class="bar"><img src="../../../../Assets/Brand/crdd-brand-icon-512x512.jpg" alt="CRDD">
+ return `<header class="bar"><img src="../Assets/Brand/crdd-brand-icon-512x512.jpg" alt="CRDD">
  ${choose("repo",{Atlas:"Atlas",Orbit:"Orbit"},s.repo,"リポジトリ")}<i></i>${choose("space",spaces,s.space,"作業領域")}
  ${outsideTrial()?"":desk?'<span class="center">Atlas Review　 /　 作業デスク</span>':btn("search",icon("repo")+" 対象を探す　 作業、変更…","center")}
  <span class="push">${choose("theme",window.designThemes,theme,"テーマ")}${monitorButton()}</span></header>

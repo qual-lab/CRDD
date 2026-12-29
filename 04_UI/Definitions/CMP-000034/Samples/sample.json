@@ -1,0 +1,285 @@
+{
+ "page": {
+  "category": "Data Display",
+  "path": "Components/Text/text.html",
+  "viewpoint": "文字の大きさと太さを比較できます。●は標準の太さです。",
+  "format": "text"
+ },
+ "properties": {"shape": "BodyLarge", "words": "月次報告を確認する", "loose": false},
+ "composition": {
+  "part": "Fit",
+  "of": "Frame.Primary",
+  "appearance": {
+   "$": "choose",
+   "when": {"$": "present", "of": {"$": "bind", "path": "lines"}},
+   "to": {"Container": {"WidthMode": "Fixed", "Width": {"value": 240, "unit": "px"}}},
+   "other": {"Container": {"WidthMode": "Hug"}}
+  },
+  "children": [
+   {
+    "part": "DisplayLargeWords",
+    "of": "Text.DisplayLarge",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "DisplayLarge"},
+    "props": {"weight": {"$": "bind", "path": "weight"}, "lines": {"$": "bind", "path": "lines"}},
+    "children": [{"value": {"$": "bind", "path": "words"}}],
+    "appearance": {
+     "$": "choose",
+     "when": {"$": "bind", "path": "loose"},
+     "to": {"Text": {"LineHeight": "Semantic.Base.Typography.XXLarge.LineHeight"}},
+     "other": {}
+    }
+   },
+   {
+    "part": "HeadingLargeWords",
+    "of": "Text.HeadingLarge",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "HeadingLarge"},
+    "props": {"weight": {"$": "bind", "path": "weight"}, "lines": {"$": "bind", "path": "lines"}},
+    "children": [{"value": {"$": "bind", "path": "words"}}],
+    "appearance": {
+     "$": "choose",
+     "when": {"$": "bind", "path": "loose"},
+     "to": {"Text": {"LineHeight": "Semantic.Base.Typography.XXLarge.LineHeight"}},
+     "other": {}
+    }
+   },
+   {
+    "part": "HeadingMediumWords",
+    "of": "Text.HeadingMedium",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "HeadingMedium"},
+    "props": {"weight": {"$": "bind", "path": "weight"}, "lines": {"$": "bind", "path": "lines"}},
+    "children": [{"value": {"$": "bind", "path": "words"}}],
+    "appearance": {
+     "$": "choose",
+     "when": {"$": "bind", "path": "loose"},
+     "to": {"Text": {"LineHeight": "Semantic.Base.Typography.XXLarge.LineHeight"}},
+     "other": {}
+    }
+   },
+   {
+    "part": "HeadingSmallWords",
+    "of": "Text.HeadingSmall",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "HeadingSmall"},
+    "props": {"weight": {"$": "bind", "path": "weight"}, "lines": {"$": "bind", "path": "lines"}},
+    "children": [{"value": {"$": "bind", "path": "words"}}],
+    "appearance": {
+     "$": "choose",
+     "when": {"$": "bind", "path": "loose"},
+     "to": {"Text": {"LineHeight": "Semantic.Base.Typography.XXLarge.LineHeight"}},
+     "other": {}
+    }
+   },
+   {
+    "part": "BodyLargeWords",
+    "of": "Text.BodyLarge",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "BodyLarge"},
+    "props": {"weight": {"$": "bind", "path": "weight"}, "lines": {"$": "bind", "path": "lines"}},
+    "children": [{"value": {"$": "bind", "path": "words"}}],
+    "appearance": {
+     "$": "choose",
+     "when": {"$": "bind", "path": "loose"},
+     "to": {"Text": {"LineHeight": "Semantic.Base.Typography.XXLarge.LineHeight"}},
+     "other": {}
+    }
+   },
+   {
+    "part": "BodyMediumWords",
+    "of": "Text.BodyMedium",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "BodyMedium"},
+    "props": {"weight": {"$": "bind", "path": "weight"}, "lines": {"$": "bind", "path": "lines"}},
+    "children": [{"value": {"$": "bind", "path": "words"}}],
+    "appearance": {
+     "$": "choose",
+     "when": {"$": "bind", "path": "loose"},
+     "to": {"Text": {"LineHeight": "Semantic.Base.Typography.XXLarge.LineHeight"}},
+     "other": {}
+    }
+   },
+   {
+    "part": "BodySmallWords",
+    "of": "Text.BodySmall",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "BodySmall"},
+    "props": {"weight": {"$": "bind", "path": "weight"}, "lines": {"$": "bind", "path": "lines"}},
+    "children": [{"value": {"$": "bind", "path": "words"}}],
+    "appearance": {
+     "$": "choose",
+     "when": {"$": "bind", "path": "loose"},
+     "to": {"Text": {"LineHeight": "Semantic.Base.Typography.XXLarge.LineHeight"}},
+     "other": {}
+    }
+   },
+   {
+    "part": "MonoMediumWords",
+    "of": "Text.MonoMedium",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "MonoMedium"},
+    "props": {"weight": {"$": "bind", "path": "weight"}, "lines": {"$": "bind", "path": "lines"}},
+    "children": [{"value": {"$": "bind", "path": "words"}}],
+    "appearance": {
+     "$": "choose",
+     "when": {"$": "bind", "path": "loose"},
+     "to": {"Text": {"LineHeight": "Semantic.Base.Typography.XXLarge.LineHeight"}},
+     "other": {}
+    }
+   },
+   {
+    "part": "MonoSmallWords",
+    "of": "Text.MonoSmall",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "MonoSmall"},
+    "props": {"weight": {"$": "bind", "path": "weight"}, "lines": {"$": "bind", "path": "lines"}},
+    "children": [{"value": {"$": "bind", "path": "words"}}],
+    "appearance": {
+     "$": "choose",
+     "when": {"$": "bind", "path": "loose"},
+     "to": {"Text": {"LineHeight": "Semantic.Base.Typography.XXLarge.LineHeight"}},
+     "other": {}
+    }
+   }
+  ]
+ },
+ "options": {
+  "Variant": {
+   "DisplayLarge": {"shape": "DisplayLarge", "words": "展示会"},
+   "HeadingLarge": {"shape": "HeadingLarge", "words": "月次報告を確認する"},
+   "HeadingMedium": {"shape": "HeadingMedium", "words": "月次報告を確認する"},
+   "HeadingSmall": {"shape": "HeadingSmall", "words": "月次報告を確認する"},
+   "BodyLarge": {"shape": "BodyLarge", "words": "月次報告を確認する"},
+   "BodyMedium": {"shape": "BodyMedium", "words": "月次報告を確認する"},
+   "BodySmall": {"shape": "BodySmall", "words": "月次報告を確認する"},
+   "MonoMedium": {"shape": "MonoMedium", "words": "const total = 128"},
+   "MonoSmall": {"shape": "MonoSmall", "words": "ITEM-000184"}
+  },
+  "Weight": {
+   "標準": {},
+   "Regular": {"weight": "Regular"},
+   "Medium": {"weight": "Medium"},
+   "Semibold": {"weight": "Semibold"},
+   "Bold": {"weight": "Bold"}
+  },
+  "行間": {"既定": {"loose": false}, "上書き例": {"loose": true}},
+  "収め方": {
+   "標準": {},
+   "One": {"lines": "One"},
+   "OneEnd": {"lines": "OneEnd"},
+   "Keep": {"lines": "Keep"},
+   "Anywhere": {"lines": "Anywhere"},
+   "Natural": {"lines": "Natural"}
+  },
+  "内容": {
+   "標準": {},
+   "和文": {"words": "月次報告を確認する"},
+   "英数字": {"words": "Spring Expo 2026"},
+   "長文": {"words": "月次報告の内容と前回からの変更点を確認し、次の会議までに担当者へ結果を共有します。月次報告の内容と前回からの変更点を確認し、次の会議までに担当者へ結果を共有します。"},
+   "件数": {"words": "128 件"},
+   "コード": {"words": "const total = 128"}
+  }
+ },
+ "start": {"Variant": "BodyLarge"},
+ "resets": {"Variant": {"Weight": "標準"}},
+ "card": {
+  "composition": {
+   "part": "Column",
+   "of": "Frame.Primary",
+   "appearance": {"Container": {"Gap": "L2"}},
+   "children": [
+    {"part": "Head", "of": "Text.HeadingSmall", "children": [{"value": "月次報告"}]},
+    {"part": "Body", "of": "Text.BodyLarge", "children": [{"value": "前月からの変更点を確認します。"}]},
+    {"part": "Note", "of": "Text.BodySmall", "children": [{"value": "最終更新　12月23日"}]}
+   ]
+  }
+ },
+ "comparison": {
+  "properties": {"shape": "BodyLarge", "words": "報告 Aa 123"},
+  "composition": {
+   "group": [
+    {
+     "part": "DisplayLargeWords",
+     "of": "Text.DisplayLarge",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "DisplayLarge"},
+     "props": {"weight": {"$": "bind", "path": "weight"}},
+     "children": [{"value": {"$": "bind", "path": "words"}}]
+    },
+    {
+     "part": "HeadingLargeWords",
+     "of": "Text.HeadingLarge",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "HeadingLarge"},
+     "props": {"weight": {"$": "bind", "path": "weight"}},
+     "children": [{"value": {"$": "bind", "path": "words"}}]
+    },
+    {
+     "part": "HeadingMediumWords",
+     "of": "Text.HeadingMedium",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "HeadingMedium"},
+     "props": {"weight": {"$": "bind", "path": "weight"}},
+     "children": [{"value": {"$": "bind", "path": "words"}}]
+    },
+    {
+     "part": "HeadingSmallWords",
+     "of": "Text.HeadingSmall",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "HeadingSmall"},
+     "props": {"weight": {"$": "bind", "path": "weight"}},
+     "children": [{"value": {"$": "bind", "path": "words"}}]
+    },
+    {
+     "part": "BodyLargeWords",
+     "of": "Text.BodyLarge",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "BodyLarge"},
+     "props": {"weight": {"$": "bind", "path": "weight"}},
+     "children": [{"value": {"$": "bind", "path": "words"}}]
+    },
+    {
+     "part": "BodyMediumWords",
+     "of": "Text.BodyMedium",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "BodyMedium"},
+     "props": {"weight": {"$": "bind", "path": "weight"}},
+     "children": [{"value": {"$": "bind", "path": "words"}}]
+    },
+    {
+     "part": "BodySmallWords",
+     "of": "Text.BodySmall",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "BodySmall"},
+     "props": {"weight": {"$": "bind", "path": "weight"}},
+     "children": [{"value": {"$": "bind", "path": "words"}}]
+    },
+    {
+     "part": "MonoMediumWords",
+     "of": "Text.MonoMedium",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "MonoMedium"},
+     "props": {"weight": {"$": "bind", "path": "weight"}},
+     "children": [{"value": {"$": "bind", "path": "words"}}]
+    },
+    {
+     "part": "MonoSmallWords",
+     "of": "Text.MonoSmall",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "MonoSmall"},
+     "props": {"weight": {"$": "bind", "path": "weight"}},
+     "children": [{"value": {"$": "bind", "path": "words"}}]
+    }
+   ]
+  },
+  "rows": {
+   "label": "Variant",
+   "choices": {
+    "DisplayLarge": {"shape": "DisplayLarge"},
+    "HeadingLarge": {"shape": "HeadingLarge"},
+    "HeadingMedium": {"shape": "HeadingMedium"},
+    "HeadingSmall": {"shape": "HeadingSmall"},
+    "BodyLarge": {"shape": "BodyLarge"},
+    "BodyMedium": {"shape": "BodyMedium"},
+    "BodySmall": {"shape": "BodySmall"},
+    "MonoMedium": {"shape": "MonoMedium"},
+    "MonoSmall": {"shape": "MonoSmall"}
+   }
+  },
+  "columns": {
+   "label": "Weight",
+   "choices": {
+    "Regular": {"weight": "Regular"},
+    "Medium": {"weight": "Medium"},
+    "Semibold": {"weight": "Semibold"},
+    "Bold": {"weight": "Bold"}
+   }
+  },
+  "meta": {"paths": ["Text.FontSize", "Text.LineHeight"], "separator": " / "},
+  "standard": {"value": "Text.FontWeight", "by": "Weight.FontWeight"}
+ },
+ "view": {"inline": ["preview", "card"], "hint": "行間の上書き例は、この見本だけの指定です。"}
+}

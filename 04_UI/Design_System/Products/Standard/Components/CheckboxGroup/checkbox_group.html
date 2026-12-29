@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Checkbox Group｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/CheckboxGroup" data-version="ds.6" data-part="CheckboxGroup"><main>
+<h1>Checkbox Group</h1>
+<p class="lead">同じ質問に対して複数の項目を選べるようにします。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>複数の項目の選択と、その件数、グループ全体のエラーを扱う。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>同じ質問に対して複数の項目を選べるときに使う。選択は0・一部・全件のいずれも取れ、項目単位で無効にできる。</p></section>
+<section><h2>設計根拠</h2>
+<ul><li>件数は見出しから分ける。</li><li>未選択・複数選択などの状況の名前は、Variant や Token の状態にしない。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>件数は「選択 N 件（変更できない k 件を含む）／全 M 件」と表示する。選べない項目が選択済みのときも件数に含め、変更できない件数を併記する。</li><li>グループ全体のエラーは fieldset に関連付け、項目ごとのエラーと分ける。</li></ul></section><p class="sample-caption">CMP-000040%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/CheckboxGroup ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000040/component_definition.md</code></p>
+</main></body></html>

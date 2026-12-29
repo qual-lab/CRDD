@@ -108,6 +108,7 @@ test("全Toolの結合ブロックはArchitecture、Lifecycle、実在ITへ閉�
       "configuration-model",
       "coordinator",
       "crdd-server",
+      "design-system-builder",
       "docker-isolation",
       "document-model",
       "execution-intelligence",

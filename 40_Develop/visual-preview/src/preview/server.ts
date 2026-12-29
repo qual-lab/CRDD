@@ -131,14 +131,14 @@ function pathInside(root: string, candidate: string): boolean {
  * @failure Header送信後に呼ばれた場合はNode HTTP境界の失敗を呼出し側へ返す。
  * @invariant CORS許可Headerを追加しない。
  * @boundary Node HTTP Response境界。
- * @security 外部読込み、Frame埋込み、MIME推測およびReferrer送信を制限する。
+ * @security 外部読込み、別の配信元からのFrame埋込み、MIME推測およびReferrer送信を制限する。同じ配信元の埋込みは、配信する文書どうしの表示に使う。
  * @concurrency 複数要求で共有可変状態を使用しない。
  */
 function setCommonHeaders(response: ServerResponse): void {
   response.setHeader("Cache-Control", "no-store");
   response.setHeader(
     "Content-Security-Policy",
-    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'",
   );
   response.setHeader("Referrer-Policy", "no-referrer");
   response.setHeader("X-Content-Type-Options", "nosniff");

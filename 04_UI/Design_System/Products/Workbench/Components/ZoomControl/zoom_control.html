@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zoom Control｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/ZoomControl" data-version="ds.6" data-part="ZoomControl"><main>
+<h1>Zoom Control</h1>
+<p class="lead">画像や図の表示倍率を段階で変え、全体表示へ戻します。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>縮小・倍率の選択・拡大・全体表示を組にした、汎用の独立した複合部品。拡縮する表示と操作帯の配置は利用側が持つ。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>画像や図など、拡縮する表示（Image Viewer・Dependency）の倍率を操作するときに使う。Variant は Primary だけとする。</p>
+<div class="recordTable"><table><thead><tr><th>操作</th><th>使う部品</th></tr></thead><tbody><tr><td>縮小・拡大・全体表示</td><td>Icon Button</td></tr><tr><td>倍率の選択</td><td>Select（Compact）</td></tr></tbody></table></div>
+<p>全体表示（fit）は、渡したときだけ置く。組全体の無効（disabled）は、対象がないときに使う。</p></section>
+<section><h2>設計根拠</h2>
+<ul><li>刻みと次の段の計算は内部の共有 module（Contracts/zoom.ts）が持ち、Image Viewer・Dependency の拡縮も同じ規則を使う。</li><li>自身の Token は Primary の Container.Gap（<code>space.tight-gap</code>）だけとする。ボタンと選択欄の寸法・状態・焦点は、Icon Button と Select の Token をそのまま使う。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>対象（どの表示を拡縮するか）・現在の倍率・許容範囲（min・max）・押した後の処理（onChange・fit）は、利用側が渡す。</li><li>倍率は百分率（100 が原寸）で、刻みは 10・25・50・75・100・125・150・175・200・300・400・600・800% とし、許容範囲で絞る。</li><li>段の間（連続操作で得た 73% など）からは、押した方向の次の段へ進む。段の間の倍率もそのまま表示し、選択肢に加える。</li></ul>
+<div class="recordTable"><table><thead><tr><th>状態</th><th>表し方</th></tr></thead><tbody><tr><td>Default</td><td>標準</td></tr><tr><td>Minimum・Maximum</td><td>下限・上限で、該当する操作（縮小・拡大）のボタンだけを実際の無効にする</td></tr><tr><td>Disabled</td><td>組全体を実際の無効にする</td></tr></tbody></table></div></section><p class="sample-caption">CMP-000087%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/ZoomControl ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000087/component_definition.md</code></p>
+</main></body></html>

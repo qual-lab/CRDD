@@ -1,0 +1,116 @@
+{
+ "page": {
+  "category": "Buttons",
+  "path": "Components/SplitButton/split_button.html",
+  "viewpoint": "左側のモード切替と、右側の一括操作の開閉を別々に試します。",
+  "format": "states"
+ },
+ "properties": {"pressed": false, "n": 0},
+ "composition": {
+  "group": [
+   {
+    "part": "Bulk",
+    "of": "SplitButton.Primary",
+    "props": {
+     "label": "複数選択",
+     "menuLabel": "選択操作",
+     "pressed": {"$": "bind", "path": "pressed"},
+     "toggleDisabled": {"$": "bind", "path": "left"},
+     "menuDisabled": {"$": "bind", "path": "right"},
+     "items": [
+      {
+       "label": "すべて選択",
+       "disabled": {
+        "$": "any",
+        "of": [
+         {"$": "not", "of": {"$": "bind", "path": "pressed"}},
+         {"$": "equals", "of": {"$": "bind", "path": "n"}, "to": 3}
+        ]
+       },
+       "run": {"$": "event", "path": "all"}
+      },
+      {
+       "label": "選択解除",
+       "disabled": {
+        "$": "any",
+        "of": [
+         {"$": "not", "of": {"$": "bind", "path": "pressed"}},
+         {"$": "equals", "of": {"$": "bind", "path": "n"}, "to": 0}
+        ]
+       },
+       "run": {"$": "event", "path": "none"}
+      }
+     ]
+    }
+   },
+   {
+    "part": "Selected",
+    "of": "Count.Primary",
+    "props": {"mode": "Selected", "value": {"$": "bind", "path": "n"}, "total": 3}
+   }
+  ]
+ },
+ "events": {"pressedChanged": [{"set": {"n": 0}}], "all": [{"set": {"n": 3}}], "none": [{"set": {"n": 0}}]},
+ "options": {
+  "初期選択": {"OFF": {"pressed": false, "n": 0}, "ON": {"pressed": true, "n": 0}},
+  "無効": {
+   "なし": {"left": false, "right": false},
+   "左": {"left": true, "right": false},
+   "右": {"left": false, "right": true}
+  }
+ },
+ "states": {
+  "properties": {"pressed": false, "open": false, "left": false, "right": false},
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed", "Width": {"value": 148, "unit": "px"}, "Align": "End", "HeightMode": "Fixed",
+     "Height": {
+      "$": "choose",
+      "when": {"$": "bind", "path": "open"},
+      "to": {"value": 120, "unit": "px"},
+      "other": {"value": 36, "unit": "px"}
+     }
+    }
+   },
+   "children": [
+    {
+     "part": "Bulk",
+     "of": "SplitButton.Primary",
+     "props": {
+      "label": "複数選択",
+      "menuLabel": "選択操作",
+      "pressed": {"$": "bind", "path": "pressed"},
+      "toggleDisabled": {"$": "bind", "path": "left"},
+      "menuDisabled": {"$": "bind", "path": "right"},
+      "pinned": {"$": "bind", "path": "open"},
+      "items": [
+       {"label": "すべて選択", "disabled": false, "run": {"$": "event", "path": "pick"}},
+       {"label": "選択解除", "disabled": false, "run": {"$": "event", "path": "pick"}}
+      ]
+     }
+    }
+   ]
+  },
+  "only": ["Default", "Hover", "Pressed", "Disabled"],
+  "targetLabel": "操作対象",
+  "targets": [
+   {
+    "id": "main",
+    "label": "左・主操作",
+    "at": {"role": "button", "name": "複数選択"},
+    "set": {"Selected": {"pressed": true}, "Disabled": {"left": true}}
+   },
+   {
+    "id": "menu",
+    "label": "右・メニュー",
+    "at": {"role": "button", "name": "選択操作"},
+    "set": {"Expanded": {"open": true}, "Disabled": {"right": true}}
+   }
+  ],
+  "note": "焦点は比較する側のボタンに重ねる。右の開閉状態 ON でも、焦点は開いたメニューの中の項目ではなく、メニューを開いたトリガーに重ねる（メニューを開いても焦点はトリガーに残る）。"
+ },
+ "view": {"inline": ["preview", "card"]}
+}

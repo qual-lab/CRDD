@@ -1,0 +1,665 @@
+{
+ "page": {
+  "category": "Custom",
+  "path": "Components/ExecutionMonitor/execution_monitor.html",
+  "viewpoint": "通常・実行中のみ・判断待ちのみ・0件・取得中・取得不能・閲覧範囲外を切り替え、件数と作業領域ごとの内訳を確認します。",
+  "format": "interaction"
+ },
+ "types": {"source": "ExecutionMonitor.ExecutionSource"},
+ "properties": {
+  "source": {
+   "status": "Ready",
+   "runs": [
+    {
+     "key": "r1",
+     "workspace": "ui-perf",
+     "task": {"key": "task184", "display": "TSK-000184"},
+     "attempt": {"key": "atm184-2", "display": "ATM-000002"},
+     "title": "差分の初期描画を短縮",
+     "state": "Waiting",
+     "ai": "Claude",
+     "phase": "レビュー",
+     "elapsed": "12分"
+    },
+    {
+     "key": "r2",
+     "workspace": "ui-perf",
+     "task": {"key": "task223", "display": "TSK-000223"},
+     "attempt": {"key": "atm223-1", "display": "ATM-000001"},
+     "title": "権限照合",
+     "state": "Running",
+     "ai": "Codex",
+     "phase": "編集",
+     "elapsed": "4分"
+    },
+    {
+     "key": "r3",
+     "workspace": "main",
+     "task": {"key": "task231", "display": "TSK-000231"},
+     "attempt": {"key": "atm231-1", "display": "ATM-000001"},
+     "title": "配布物照合",
+     "state": "Running",
+     "ai": "Codex",
+     "phase": "是正",
+     "elapsed": "38分"
+    }
+   ]
+  },
+  "narrow": false,
+  "target": {"workspace": "", "task": "", "attempt": ""}
+ },
+ "composition": {
+  "part": "Column",
+  "of": "Frame.Primary",
+  "appearance": {"Container": {"Gap": "L4"}},
+  "children": [
+   {
+    "part": "Area",
+    "of": "Frame.Primary",
+    "appearance": {
+     "$": "choose",
+     "when": {"$": "bind", "path": "narrow"},
+     "to": {
+      "Container": {
+       "WidthMode": "Fixed",
+       "Width": {"value": 390, "unit": "px"},
+       "MaxWidth": {"value": 100, "unit": "%"}
+      }
+     },
+     "other": {"Container": {"WidthMode": "Fill"}}
+    },
+    "children": [
+     {
+      "part": "Bar",
+      "of": "TitleBar.Primary",
+      "props": {"narrow": {"$": "bind", "path": "narrow"}},
+      "slots": {
+       "trailing": [
+        {
+         "part": "Monitor",
+         "of": "ExecutionMonitor.Primary",
+         "props": {
+          "repository": "Atlas",
+          "workspaces": [{"key": "main", "name": "メイン"}, {"key": "ui-perf", "name": "ui-perf"}],
+          "current": "ui-perf",
+          "source": {"$": "bind", "path": "source"},
+          "narrow": {"$": "bind", "path": "narrow"},
+          "shown": "atm184-2",
+          "onOpen": {"$": "event", "path": "open", "args": [{"$": "raised", "at": 0}]}
+         },
+         "slots": {"note": [{"value": "閲覧できる実行のみ。見本では行き先の画面へ移らず、選んだ行を下に示します。"}]}
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "part": "Told",
+    "of": "Text.BodySmall",
+    "when": {"$": "present", "of": {"$": "bind", "path": "target.workspace"}},
+    "props": {"role": "Status"},
+    "children": [
+     {
+      "value": {
+       "$": "concat",
+       "of": [
+        "選んだ行：作業領域 ",
+        {"$": "bind", "path": "target.workspace"},
+        " · Task ",
+        {"$": "bind", "path": "target.task"},
+        " · 試行 ",
+        {"$": "bind", "path": "target.attempt"},
+        "（見本は未接続）"
+       ]
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "events": {"open": [{"set": {"target": {"$": "raised", "at": 0}}}]},
+ "options": {
+  "表示例": {
+   "通常": {
+    "source": {
+     "status": "Ready",
+     "runs": [
+      {
+       "key": "r1",
+       "workspace": "ui-perf",
+       "task": {"key": "task184", "display": "TSK-000184"},
+       "attempt": {"key": "atm184-2", "display": "ATM-000002"},
+       "title": "差分の初期描画を短縮",
+       "state": "Waiting",
+       "ai": "Claude",
+       "phase": "レビュー",
+       "elapsed": "12分"
+      },
+      {
+       "key": "r2",
+       "workspace": "ui-perf",
+       "task": {"key": "task223", "display": "TSK-000223"},
+       "attempt": {"key": "atm223-1", "display": "ATM-000001"},
+       "title": "権限照合",
+       "state": "Running",
+       "ai": "Codex",
+       "phase": "編集",
+       "elapsed": "4分"
+      },
+      {
+       "key": "r3",
+       "workspace": "main",
+       "task": {"key": "task231", "display": "TSK-000231"},
+       "attempt": {"key": "atm231-1", "display": "ATM-000001"},
+       "title": "配布物照合",
+       "state": "Running",
+       "ai": "Codex",
+       "phase": "是正",
+       "elapsed": "38分"
+      }
+     ]
+    }
+   },
+   "長い題名": {
+    "source": {
+     "status": "Ready",
+     "runs": [
+      {
+       "key": "r1",
+       "workspace": "ui-perf",
+       "task": {"key": "task184", "display": "TSK-000184"},
+       "attempt": {"key": "atm184-2", "display": "ATM-000002"},
+       "title": "差分の初期描画を短縮し、変更されたすべての資料を確認する",
+       "state": "Waiting",
+       "ai": "Claude",
+       "phase": "レビュー",
+       "elapsed": "12分"
+      },
+      {
+       "key": "r2",
+       "workspace": "ui-perf",
+       "task": {"key": "task223", "display": "TSK-000223"},
+       "attempt": {"key": "atm223-1", "display": "ATM-000001"},
+       "title": "権限照合",
+       "state": "Running",
+       "ai": "Codex",
+       "phase": "編集",
+       "elapsed": "4分"
+      },
+      {
+       "key": "r3",
+       "workspace": "main",
+       "task": {"key": "task231", "display": "TSK-000231"},
+       "attempt": {"key": "atm231-1", "display": "ATM-000001"},
+       "title": "配布物照合",
+       "state": "Running",
+       "ai": "Codex",
+       "phase": "是正",
+       "elapsed": "38分"
+      }
+     ]
+    }
+   },
+   "実行中のみ": {
+    "source": {
+     "status": "Ready",
+     "runs": [
+      {
+       "key": "r2",
+       "workspace": "ui-perf",
+       "task": {"key": "task223", "display": "TSK-000223"},
+       "attempt": {"key": "atm223-1", "display": "ATM-000001"},
+       "title": "権限照合",
+       "state": "Running",
+       "ai": "Codex",
+       "phase": "編集",
+       "elapsed": "4分"
+      },
+      {
+       "key": "r3",
+       "workspace": "main",
+       "task": {"key": "task231", "display": "TSK-000231"},
+       "attempt": {"key": "atm231-1", "display": "ATM-000001"},
+       "title": "配布物照合",
+       "state": "Running",
+       "ai": "Codex",
+       "phase": "是正",
+       "elapsed": "38分"
+      }
+     ]
+    }
+   },
+   "判断待ちのみ": {
+    "source": {
+     "status": "Ready",
+     "runs": [
+      {
+       "key": "r1",
+       "workspace": "ui-perf",
+       "task": {"key": "task184", "display": "TSK-000184"},
+       "attempt": {"key": "atm184-2", "display": "ATM-000002"},
+       "title": "差分の初期描画を短縮",
+       "state": "Waiting",
+       "ai": "Claude",
+       "phase": "レビュー",
+       "elapsed": "12分"
+      }
+     ]
+    }
+   },
+   "0件": {"source": {"status": "Ready", "runs": []}},
+   "取得中": {"source": {"status": "Loading"}},
+   "取得不能": {"source": {"status": "Failure"}},
+   "閲覧範囲外": {"source": {"status": "Denied"}}
+  },
+  "幅": {"通常": {"narrow": false}, "狭い幅": {"narrow": true}}
+ },
+ "card": {"set": {}},
+ "states": {
+  "types": {"source": "ExecutionMonitor.ExecutionSource"},
+  "properties": {
+   "source": {
+    "status": "Ready",
+    "runs": [
+     {
+      "key": "r1",
+      "workspace": "ui-perf",
+      "task": {"key": "task184", "display": "TSK-000184"},
+      "attempt": {"key": "atm184-2", "display": "ATM-000002"},
+      "title": "差分の初期描画を短縮",
+      "state": "Waiting",
+      "ai": "Claude",
+      "phase": "レビュー",
+      "elapsed": "12分"
+     },
+     {
+      "key": "r2",
+      "workspace": "ui-perf",
+      "task": {"key": "task223", "display": "TSK-000223"},
+      "attempt": {"key": "atm223-1", "display": "ATM-000001"},
+      "title": "権限照合",
+      "state": "Running",
+      "ai": "Codex",
+      "phase": "編集",
+      "elapsed": "4分"
+     },
+     {
+      "key": "r3",
+      "workspace": "main",
+      "task": {"key": "task231", "display": "TSK-000231"},
+      "attempt": {"key": "atm231-1", "display": "ATM-000001"},
+      "title": "配布物照合",
+      "state": "Running",
+      "ai": "Codex",
+      "phase": "是正",
+      "elapsed": "38分"
+     }
+    ]
+   },
+   "open": false
+  },
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "$": "choose",
+    "when": {"$": "bind", "path": "open"},
+    "to": {"Container": {"WidthMode": "Fixed", "Width": {"value": 460, "unit": "px"}}},
+    "other": {"Container": {"WidthMode": "Fixed", "Width": {"value": 300, "unit": "px"}}}
+   },
+   "children": [
+    {
+     "part": "Bar",
+     "of": "TitleBar.Primary",
+     "slots": {
+      "trailing": [
+       {
+        "part": "End",
+        "of": "Frame.Primary",
+        "appearance": {"Container": {"Align": "End"}},
+        "children": [
+         {
+          "part": "Monitor",
+          "of": "ExecutionMonitor.Primary",
+          "props": {
+           "repository": "Atlas",
+           "workspaces": [{"key": "main", "name": "メイン"}, {"key": "ui-perf", "name": "ui-perf"}],
+           "current": "ui-perf",
+           "source": {"$": "bind", "path": "source"},
+           "pinned": {"$": "bind", "path": "open"},
+           "onOpen": {"$": "event", "path": "go"}
+          }
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "only": ["Default", "Hover", "Pressed"],
+  "targetLabel": "データの状況",
+  "at": {"role": "button"},
+  "targets": [
+   {
+    "id": "m0",
+    "label": "通常",
+    "set": {
+     "Default": {
+      "source": {
+       "status": "Ready",
+       "runs": [
+        {
+         "key": "r1",
+         "workspace": "ui-perf",
+         "task": {"key": "task184", "display": "TSK-000184"},
+         "attempt": {"key": "atm184-2", "display": "ATM-000002"},
+         "title": "差分の初期描画を短縮",
+         "state": "Waiting",
+         "ai": "Claude",
+         "phase": "レビュー",
+         "elapsed": "12分"
+        },
+        {
+         "key": "r2",
+         "workspace": "ui-perf",
+         "task": {"key": "task223", "display": "TSK-000223"},
+         "attempt": {"key": "atm223-1", "display": "ATM-000001"},
+         "title": "権限照合",
+         "state": "Running",
+         "ai": "Codex",
+         "phase": "編集",
+         "elapsed": "4分"
+        },
+        {
+         "key": "r3",
+         "workspace": "main",
+         "task": {"key": "task231", "display": "TSK-000231"},
+         "attempt": {"key": "atm231-1", "display": "ATM-000001"},
+         "title": "配布物照合",
+         "state": "Running",
+         "ai": "Codex",
+         "phase": "是正",
+         "elapsed": "38分"
+        }
+       ]
+      }
+     },
+     "Hover": {
+      "source": {
+       "status": "Ready",
+       "runs": [
+        {
+         "key": "r1",
+         "workspace": "ui-perf",
+         "task": {"key": "task184", "display": "TSK-000184"},
+         "attempt": {"key": "atm184-2", "display": "ATM-000002"},
+         "title": "差分の初期描画を短縮",
+         "state": "Waiting",
+         "ai": "Claude",
+         "phase": "レビュー",
+         "elapsed": "12分"
+        },
+        {
+         "key": "r2",
+         "workspace": "ui-perf",
+         "task": {"key": "task223", "display": "TSK-000223"},
+         "attempt": {"key": "atm223-1", "display": "ATM-000001"},
+         "title": "権限照合",
+         "state": "Running",
+         "ai": "Codex",
+         "phase": "編集",
+         "elapsed": "4分"
+        },
+        {
+         "key": "r3",
+         "workspace": "main",
+         "task": {"key": "task231", "display": "TSK-000231"},
+         "attempt": {"key": "atm231-1", "display": "ATM-000001"},
+         "title": "配布物照合",
+         "state": "Running",
+         "ai": "Codex",
+         "phase": "是正",
+         "elapsed": "38分"
+        }
+       ]
+      }
+     },
+     "Pressed": {
+      "source": {
+       "status": "Ready",
+       "runs": [
+        {
+         "key": "r1",
+         "workspace": "ui-perf",
+         "task": {"key": "task184", "display": "TSK-000184"},
+         "attempt": {"key": "atm184-2", "display": "ATM-000002"},
+         "title": "差分の初期描画を短縮",
+         "state": "Waiting",
+         "ai": "Claude",
+         "phase": "レビュー",
+         "elapsed": "12分"
+        },
+        {
+         "key": "r2",
+         "workspace": "ui-perf",
+         "task": {"key": "task223", "display": "TSK-000223"},
+         "attempt": {"key": "atm223-1", "display": "ATM-000001"},
+         "title": "権限照合",
+         "state": "Running",
+         "ai": "Codex",
+         "phase": "編集",
+         "elapsed": "4分"
+        },
+        {
+         "key": "r3",
+         "workspace": "main",
+         "task": {"key": "task231", "display": "TSK-000231"},
+         "attempt": {"key": "atm231-1", "display": "ATM-000001"},
+         "title": "配布物照合",
+         "state": "Running",
+         "ai": "Codex",
+         "phase": "是正",
+         "elapsed": "38分"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "id": "m2",
+    "label": "実行中のみ",
+    "set": {
+     "Default": {
+      "source": {
+       "status": "Ready",
+       "runs": [
+        {
+         "key": "r2",
+         "workspace": "ui-perf",
+         "task": {"key": "task223", "display": "TSK-000223"},
+         "attempt": {"key": "atm223-1", "display": "ATM-000001"},
+         "title": "権限照合",
+         "state": "Running",
+         "ai": "Codex",
+         "phase": "編集",
+         "elapsed": "4分"
+        },
+        {
+         "key": "r3",
+         "workspace": "main",
+         "task": {"key": "task231", "display": "TSK-000231"},
+         "attempt": {"key": "atm231-1", "display": "ATM-000001"},
+         "title": "配布物照合",
+         "state": "Running",
+         "ai": "Codex",
+         "phase": "是正",
+         "elapsed": "38分"
+        }
+       ]
+      }
+     },
+     "Hover": {
+      "source": {
+       "status": "Ready",
+       "runs": [
+        {
+         "key": "r2",
+         "workspace": "ui-perf",
+         "task": {"key": "task223", "display": "TSK-000223"},
+         "attempt": {"key": "atm223-1", "display": "ATM-000001"},
+         "title": "権限照合",
+         "state": "Running",
+         "ai": "Codex",
+         "phase": "編集",
+         "elapsed": "4分"
+        },
+        {
+         "key": "r3",
+         "workspace": "main",
+         "task": {"key": "task231", "display": "TSK-000231"},
+         "attempt": {"key": "atm231-1", "display": "ATM-000001"},
+         "title": "配布物照合",
+         "state": "Running",
+         "ai": "Codex",
+         "phase": "是正",
+         "elapsed": "38分"
+        }
+       ]
+      }
+     },
+     "Pressed": {
+      "source": {
+       "status": "Ready",
+       "runs": [
+        {
+         "key": "r2",
+         "workspace": "ui-perf",
+         "task": {"key": "task223", "display": "TSK-000223"},
+         "attempt": {"key": "atm223-1", "display": "ATM-000001"},
+         "title": "権限照合",
+         "state": "Running",
+         "ai": "Codex",
+         "phase": "編集",
+         "elapsed": "4分"
+        },
+        {
+         "key": "r3",
+         "workspace": "main",
+         "task": {"key": "task231", "display": "TSK-000231"},
+         "attempt": {"key": "atm231-1", "display": "ATM-000001"},
+         "title": "配布物照合",
+         "state": "Running",
+         "ai": "Codex",
+         "phase": "是正",
+         "elapsed": "38分"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "id": "m3",
+    "label": "判断待ちのみ",
+    "set": {
+     "Default": {
+      "source": {
+       "status": "Ready",
+       "runs": [
+        {
+         "key": "r1",
+         "workspace": "ui-perf",
+         "task": {"key": "task184", "display": "TSK-000184"},
+         "attempt": {"key": "atm184-2", "display": "ATM-000002"},
+         "title": "差分の初期描画を短縮",
+         "state": "Waiting",
+         "ai": "Claude",
+         "phase": "レビュー",
+         "elapsed": "12分"
+        }
+       ]
+      }
+     },
+     "Hover": {
+      "source": {
+       "status": "Ready",
+       "runs": [
+        {
+         "key": "r1",
+         "workspace": "ui-perf",
+         "task": {"key": "task184", "display": "TSK-000184"},
+         "attempt": {"key": "atm184-2", "display": "ATM-000002"},
+         "title": "差分の初期描画を短縮",
+         "state": "Waiting",
+         "ai": "Claude",
+         "phase": "レビュー",
+         "elapsed": "12分"
+        }
+       ]
+      }
+     },
+     "Pressed": {
+      "source": {
+       "status": "Ready",
+       "runs": [
+        {
+         "key": "r1",
+         "workspace": "ui-perf",
+         "task": {"key": "task184", "display": "TSK-000184"},
+         "attempt": {"key": "atm184-2", "display": "ATM-000002"},
+         "title": "差分の初期描画を短縮",
+         "state": "Waiting",
+         "ai": "Claude",
+         "phase": "レビュー",
+         "elapsed": "12分"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "id": "m4",
+    "label": "0件",
+    "set": {
+     "Default": {"source": {"status": "Ready", "runs": []}},
+     "Hover": {"source": {"status": "Ready", "runs": []}},
+     "Pressed": {"source": {"status": "Ready", "runs": []}}
+    }
+   },
+   {
+    "id": "m5",
+    "label": "取得中",
+    "set": {
+     "Default": {"source": {"status": "Loading"}},
+     "Hover": {"source": {"status": "Loading"}},
+     "Pressed": {"source": {"status": "Loading"}}
+    }
+   },
+   {
+    "id": "m6",
+    "label": "取得不能",
+    "set": {
+     "Default": {"source": {"status": "Failure"}},
+     "Hover": {"source": {"status": "Failure"}},
+     "Pressed": {"source": {"status": "Failure"}}
+    }
+   },
+   {
+    "id": "m7",
+    "label": "閲覧範囲外",
+    "set": {
+     "Default": {"source": {"status": "Denied"}},
+     "Hover": {"source": {"status": "Denied"}},
+     "Pressed": {"source": {"status": "Denied"}}
+    }
+   },
+   {"id": "opened", "label": "通常（開いた状態）", "states": ["Default"], "set": {"Default": {"open": true}}}
+  ],
+  "note": "焦点は帯の上の入口に重ねる。開いた状態では、実際には焦点が一覧の閉じる操作へ移る（Preview で確かめる）。"
+ },
+ "view": {"stacked": true}
+}

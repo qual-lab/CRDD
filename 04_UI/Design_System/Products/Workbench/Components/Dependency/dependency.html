@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dependency｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/Dependency" data-version="ds.6" data-part="Dependency"><main>
+<h1>Dependency</h1>
+<p class="lead">依存の向きを持つ項目の前後関係と影響範囲をたどります。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>配置・経路・分岐と合流・配線・表示範囲・パン・拡大縮小を持つ。項目の表示と操作は <a href="../../../../Products/Workbench/Components/DependencyNode/dependency_node.html">Dependency Node</a> が持つ。絞り込みの解除・親の展開・選択の指定（reveal）と、まとまりの見出しは利用側が持つ。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>依存の向きを持つ項目の前後関係をたどる場面で使う。依存だけを配線し、関連の参照は配線しない。</p>
+<p>配置の向きは、自動・縦方向・横方向から選ぶ。自動は、描画領域の幅が 1020px 未満で縦、それ以上で横にする。</p>
+<p>倍率の操作は Zoom Control で行い、置き方は次から選ぶ。</p>
+<div class="recordTable"><table><thead><tr><th>置き方</th><th>使い方</th></tr></thead><tbody><tr><td>図の中の Zoom Control</td><td>その図だけを操作する</td></tr><tr><td>図の外の1組の Zoom Control</td><td>複数の図を操作する。内部の Zoom Control を外し（zoomTools=false）、焦点・ポインターが入った図を対象にする。対象の切替は利用側が行う（公開の処理 zoomTo・fit と、onZoomChange・activate）</td></tr></tbody></table></div></section>
+<section><h2>設計根拠</h2>
+<ul><li>旧 Dependency Graph の責務を引き継ぎ、項目の間の線（旧 Graph Edge）は Edge の部位として持つ。</li><li>移動と拡大縮小の計算・入力は、Image Viewer と共有する内部 module とする。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<h3>選択と経路</h3>
+<ul><li>選択の経路を他の配線と区別する。</li><li>選択した項目への移動を持つ。選択した項目が表示に含まれないときは「絞り込みを解除して選択へ」とする。</li><li>範囲外の依存は、向き・相手・件数・移動先を示す。</li></ul>
+<h3>位置と倍率の保持</h3>
+<ul><li>別の項目を選んでも、表示の位置・パン・倍率を変えない。</li><li>経路だけの表示から戻ると、前の位置と倍率へ戻す。</li><li>図ごとの倍率・位置・向きは安定ID（memoryId）ごとに保ち、折り畳みからの再展開や対象の切替の後に戻す。</li></ul>
+<h3>移動と拡大縮小</h3>
+<ul><li>倍率は通常 25〜200% とし、全体表示は 150% を上限とする。全体表示が下限を下回る大きな図でも全体を収める。</li><li>移動はドラッグ・一本指、拡縮は焦点中のホイール・二本指・＋／−で行い、ページのスクロールやブラウザーの拡大を奪わない。</li><li>ダブルクリック／ダブルタップで原寸と全体表示を切り替える。</li><li>連続した拡縮はポインターの位置、ボタンでの拡縮は表示の中央を基準にする。</li><li>項目の上から始めたドラッグは移動に使わず、項目の選択と競合させない。</li></ul></section><p class="sample-caption">CMP-000055%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/Dependency ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000055/component_definition.md</code></p>
+</main></body></html>

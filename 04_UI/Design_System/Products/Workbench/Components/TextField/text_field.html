@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Text Field｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/TextField" data-version="ds.6" data-part="TextField"><main>
+<h1>Text Field</h1>
+<p class="lead">短い文字列を入力します。候補を絞るときは検索用の欄を選びます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>自分の幅は持たず、置き場所の幅に合わせる（入力欄の幅は置き場所が決める）。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<div class="recordTable"><table><thead><tr><th>Variant</th><th>場面</th></tr></thead><tbody><tr><td>Primary</td><td>短い文字列の入力</td></tr><tr><td>Search</td><td>候補を絞る検索。先頭に虫眼鏡の印を持つ</td></tr></tbody></table></div>
+<p>読取専用（ReadOnly）は、値を選択・複写でき、Tab で到達できる点で無効（Disabled）と分ける。</p></section>
+<section><h2>設計根拠</h2>
+<ul><li>Variant は上の二つとする。trial.27 では Standard（現 Primary）／Search。</li><li>単行の入力欄の外寸は標準操作高に合わせ、中身を上下中央に置く。</li><li>消去ボタンは独自に作らず、Search はブラウザー標準の消去だけを使う。独自の消去を重ねない。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>入力種別、消去、読取専用、無効、Invalid、Focus を扱う。</li><li>読取専用の見た目は、通常の境界を保つ。</li><li>Invalid は境界の色で示す。</li><li>Focus の枠は外周に一重とし、境界の内側に描いて Invalid の色を隠さない。</li></ul></section><p class="sample-caption">CMP-000009%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/TextField ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000009/component_definition.md</code></p>
+</main></body></html>

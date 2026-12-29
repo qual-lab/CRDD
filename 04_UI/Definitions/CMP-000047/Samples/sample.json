@@ -1,0 +1,81 @@
+{
+ "page": {
+  "category": "Collections",
+  "path": "Components/Table/table.html",
+  "viewpoint": "データなし・絞り込みで0件のときも列見出しを残し、本文の位置に理由を示すことを確かめます。",
+  "format": "content"
+ },
+ "properties": {"scene": "all"},
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {"value": 260, "unit": "px"},
+    "MaxWidth": {"value": 100, "unit": "%"}
+   }
+  },
+  "children": [
+   {
+    "part": "Docs",
+    "of": "Table.Primary",
+    "props": {
+     "label": "資料",
+     "headers": ["名前", "担当", "版"],
+     "rows": {
+      "$": "choose",
+      "when": {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "all"},
+      "to": [{"id": "a", "cells": ["展示企画書", "企画", "第2版"]}, {"id": "b", "cells": ["予算見積書", "経理", "第1版"]}],
+      "other": []
+     }
+    },
+    "slots": {
+     "empty": [
+      {
+       "part": "None",
+       "of": "StateView.Primary",
+       "when": {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "none"},
+       "props": {"kind": "Empty", "message": "資料はまだありません。"}
+      },
+      {
+       "part": "NoHits",
+       "of": "StateView.Primary",
+       "when": {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "filtered"},
+       "props": {"kind": "NoResults", "message": "条件に一致する資料はありません。"},
+       "slots": {
+        "action": [
+         {
+          "part": "Reset",
+          "of": "Button.Secondary",
+          "props": {"onClick": {"$": "event", "path": "reset"}},
+          "children": [{"value": "条件を解除"}]
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "events": {"reset": [{"set": {"scene": "all"}}]},
+ "options": {"表示": {"通常": {"scene": "all"}, "データなし": {"scene": "none"}, "絞り込みで0件": {"scene": "filtered"}}},
+ "card": {
+  "composition": {
+   "part": "Tasks",
+   "of": "Table.Primary",
+   "props": {
+    "label": "担当と状態",
+    "headers": ["担当", "対応", "状態"],
+    "rows": [
+     {"id": "a", "cells": ["A", "変更を共有", "未完了"]},
+     {"id": "b", "cells": ["B", "関係者に報告", "未完了"]},
+     {"id": "c", "cells": ["C", "完了済み", "完了"]}
+    ]
+   }
+  }
+ },
+ "comparison": {"columns": "表示"},
+ "view": {"stacked": true}
+}

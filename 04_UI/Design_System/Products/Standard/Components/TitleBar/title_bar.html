@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Title Bar｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/TitleBar" data-version="ds.6" data-part="TitleBar"><main>
+<h1>Title Bar</h1>
+<p class="lead">画面を移動しても使う対象の選択や共通操作を置きます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>画面上部の帯に、左の領域（leading）・右の領域（trailing）と、狭い幅での機能メニューの入口を配置する。対象の切替（リポジトリ・作業先）・表示の設定（テーマ）・状況の表示（実行モニター）などの中身・値・処理は利用側が渡し、この部品は持たない。どの幅を狭いとするかと、機能を選んだ後の遷移も利用側が決める。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>Application が画面の上端に置く。</p>
+<div class="recordTable"><table><thead><tr><th>置くもの</th><th>置き場所</th></tr></thead><tbody><tr><td>画面を移動しても使う対象の選択・共通操作</td><td>左右の領域</td></tr><tr><td>狭い幅での機能の選択</td><td>先頭の機能メニューの入口。Function Bar に渡すのと同じ機能群から選ぶ</td></tr><tr><td>ブランドロゴ</td><td>ここには置かない（Function Bar が持つ）</td></tr></tbody></table></div></section>
+<section><h2>設計根拠</h2>
+<ul><li>汎用の部品なので、製品固有の部品を名指しで前提にしない。</li><li>Variant は Primary だけとし、狭い幅は Variant ではなく表示の条件（narrow）とする。</li><li>狭い幅の入口は Icon Button から Menu を開く形とし、値の選択の Select にはしない。</li><li>下端の境界（Border）は旧 App Shell の Seam から移し、帯の外観を親から指定しない。</li><li>高さは <code>size.bar-height</code> を Container.MinHeight として帯自身に付け、<code>.workspace</code> の変数を上書きしない。</li><li>狭い幅では横の余白と間隔を Base の段階（<code>Narrow.Gap</code>・<code>Narrow.PaddingInline</code>）へ詰める（D trial.27 の狭い幅の余白 4px に合わせた）。</li><li>画面の上端の帯という設計対象を引き継ぐため、旧 Top Bar（技術キー <code>Components/TopBar</code>）の ID を継承し、中身を利用側へ移した汎用の帯として改名した。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>幅が足りないときは左の領域を縮め、中の部品（Select の Plain など）が自身で名称を省略する。右の領域と入口は残す。</li><li>入口の Menu は現在地を示し、現在地を押し直しても遷移しない。</li><li>入口に組み合わせる各部品の状態と焦点は、その部品に任せる。</li></ul></section><p class="sample-caption">CMP-000067%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/TitleBar ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000067/component_definition.md</code></p>
+</main></body></html>

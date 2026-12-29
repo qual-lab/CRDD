@@ -1,0 +1,196 @@
+{
+ "page": {
+  "category": "Buttons",
+  "path": "Components/Select/select.html",
+  "viewpoint": "候補を開き、現在値と選べない項目を確認します。狭い場所では小型表示を比較します。",
+  "format": "interaction"
+ },
+ "properties": {
+  "label": "表示",
+  "value": "self",
+  "options": [{"id": "all", "label": "全員"}, {"id": "self", "label": "自分"}]
+ },
+ "options": {
+  "Variant": {
+   "Primary": {
+    "variant": "Primary",
+    "label": "表示",
+    "options": [{"id": "all", "label": "全員"}, {"id": "self", "label": "自分"}],
+    "value": "self"
+   },
+   "Compact": {
+    "variant": "Compact",
+    "label": "表示",
+    "options": [{"id": "all", "label": "全員"}, {"id": "self", "label": "自分"}],
+    "value": "self"
+   },
+   "Plain": {
+    "variant": "Plain",
+    "label": "施設",
+    "options": [
+     {"id": "main", "label": "本館"},
+     {"id": "west", "label": "西館 ・ 共同利用施設と貸出資料の確認窓口", "supplement": "共同利用"},
+     {"id": "east", "label": "東館（休止）", "disabled": true}
+    ],
+    "value": "main"
+   }
+  },
+  "操作": {"操作可": {}, "無効": {"disabled": true}}
+ },
+ "card": {
+  "properties": {"place": "main", "at": "main"},
+  "composition": {
+   "part": "Column",
+   "of": "Frame.Primary",
+   "appearance": {"Container": {"Gap": "L4"}},
+   "children": [
+    {
+     "part": "Row",
+     "of": "Frame.Primary",
+     "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}},
+     "children": [
+      {"part": "PlaceName", "of": "Text.BodySmall", "children": [{"value": "施設"}]},
+      {
+       "part": "Place",
+       "of": "Select.Plain",
+       "props": {
+        "label": "施設",
+        "value": {"$": "bind", "path": "place"},
+        "options": [
+         {"id": "main", "label": "本館"},
+         {"id": "west", "label": "西館 ・ 共同利用施設と貸出資料の確認窓口", "supplement": "共同利用"},
+         {"id": "east", "label": "東館（休止）", "disabled": true}
+        ],
+        "manage": {"$": "event", "path": "manage"}
+       }
+      },
+      {"part": "FarName", "of": "Text.BodySmall", "children": [{"value": "参照先"}]},
+      {
+       "part": "Far",
+       "of": "Select.Plain",
+       "props": {
+        "label": "参照先",
+        "value": "east",
+        "options": [
+         {"id": "main", "label": "本館", "disabled": true},
+         {"id": "west", "label": "西館 ・ 共同利用施設と貸出資料の確認窓口", "supplement": "共同利用", "disabled": true},
+         {"id": "east", "label": "東館（休止）", "disabled": true}
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "part": "Shown",
+     "of": "Select.Compact",
+     "props": {
+      "label": "表示",
+      "value": {"$": "bind", "path": "at"},
+      "options": [{"id": "main", "label": "メイン"}, {"id": "local", "label": "検証"}]
+     }
+    },
+    {
+     "part": "Hall",
+     "of": "Select.Primary",
+     "props": {
+      "label": "会場",
+      "value": {"$": "bind", "path": "at"},
+      "options": [{"id": "main", "label": "本館"}, {"id": "local", "label": "西館"}]
+     }
+    }
+   ]
+  }
+ },
+ "states": {
+  "properties": {"shape": "Primary", "band": false, "off": false, "bad": false, "open": false},
+  "composition": {
+   "group": [
+    {
+     "part": "PrimaryChoice",
+     "of": "Select.Primary",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Primary"},
+     "props": {
+      "label": "表示",
+      "value": "all",
+      "options": [{"id": "all", "label": "全員"}, {"id": "self", "label": "自分"}],
+      "disabled": {"$": "bind", "path": "off"},
+      "invalid": {"$": "bind", "path": "bad"},
+      "pinned": {"$": "bind", "path": "open"}
+     }
+    },
+    {
+     "part": "CompactChoice",
+     "of": "Select.Compact",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Compact"},
+     "props": {
+      "label": "表示",
+      "value": "all",
+      "options": [{"id": "all", "label": "全員"}, {"id": "self", "label": "自分"}],
+      "disabled": {"$": "bind", "path": "off"},
+      "invalid": {"$": "bind", "path": "bad"},
+      "pinned": {"$": "bind", "path": "open"}
+     }
+    },
+    {
+     "part": "PlainChoice",
+     "of": "Select.Plain",
+     "when": {
+      "$": "all",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Plain"},
+       {"$": "not", "of": {"$": "bind", "path": "band"}}
+      ]
+     },
+     "props": {
+      "label": "施設",
+      "value": "main",
+      "options": [{"id": "main", "label": "本館"}, {"id": "west", "label": "西館", "supplement": "共同利用"}],
+      "disabled": {"$": "bind", "path": "off"},
+      "pinned": {"$": "bind", "path": "open"}
+     }
+    },
+    {
+     "part": "Band",
+     "of": "TitleBar.Primary",
+     "when": {
+      "$": "all",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Plain"},
+       {"$": "bind", "path": "band"}
+      ]
+     },
+     "props": {"label": "施設の帯"},
+     "slots": {
+      "leading": [
+       {
+        "part": "BandChoice",
+        "of": "Select.Plain",
+        "props": {
+         "label": "施設",
+         "value": "main",
+         "options": [{"id": "main", "label": "本館"}, {"id": "west", "label": "西館", "supplement": "共同利用"}],
+         "disabled": {"$": "bind", "path": "off"},
+         "pinned": {"$": "bind", "path": "open"}
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "variants": {"Primary": {"shape": "Primary"}, "Compact": {"shape": "Compact"}, "Plain": {"shape": "Plain"}},
+  "set": {"Disabled": {"off": true}, "Invalid": {"bad": true}, "Expanded": {"open": true}},
+  "only": ["Default", "Hover", "Pressed", "Disabled", "Invalid"],
+  "targetLabel": "置き場所",
+  "targets": {
+   "Primary": [{"id": "", "label": "—", "set": {"Expanded": {"open": true}}}],
+   "Compact": [{"id": "", "label": "—", "set": {"Expanded": {"open": true}}}],
+   "Plain": [
+    {"id": "surface", "label": "通常の面", "set": {"Expanded": {"open": true}}},
+    {"id": "band", "label": "帯の上", "set": {"Default": {"band": true}, "Expanded": {"open": true}}}
+   ]
+  },
+  "note": "開閉状態 ON は、どの Variant も同じ独自のメニューを開いたまま並べ、現在値を示す。Plain は置いた場所の文字色を受け継ぐため、通常の面と帯の面の両方に載せて示す。開いた一覧は通常面の前景へ戻る。"
+ },
+ "view": {"width": 360}
+}

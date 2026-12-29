@@ -1,0 +1,295 @@
+{
+ "page": {
+  "category": "Inputs",
+  "path": "Components/FormGroup/form_group.html",
+  "viewpoint": "縦に並べる Vertical と横に並べる Horizontal を同じ幅で比べます。狭い幅での折り返しは Preview の表示幅で確かめます。",
+  "format": "arrangement"
+ },
+ "properties": {"shape": "Vertical", "name": "定例会議", "start": "2026-04-03T10:00", "place": "a"},
+ "composition": {
+  "group": [
+   {
+    "part": "VerticalGroup",
+    "of": "FormGroup.Vertical",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Vertical"},
+    "props": {"label": "会議の登録", "description": "日時は地域を含めて保存します"},
+    "children": [
+     {
+      "part": "VerticalName",
+      "of": "FormField.Primary",
+      "props": {"label": "会議名", "required": true},
+      "children": [
+       {
+        "part": "VerticalNameInput",
+        "of": "TextField.Primary",
+        "props": {
+         "label": "会議名",
+         "value": {"$": "bind", "path": "name"},
+         "required": {"$": "bind", "path": "required"},
+         "disabled": {"$": "bind", "path": "disabled"},
+         "invalid": {"$": "bind", "path": "invalid"}
+        }
+       }
+      ]
+     },
+     {
+      "part": "VerticalStart",
+      "of": "FormField.Primary",
+      "props": {"label": "開始"},
+      "children": [
+       {
+        "part": "VerticalStartInput",
+        "of": "DateField.DateTime",
+        "props": {
+         "label": "開始",
+         "region": "日本時間",
+         "value": {"$": "bind", "path": "start"},
+         "required": {"$": "bind", "path": "required"},
+         "disabled": {"$": "bind", "path": "disabled"},
+         "invalid": {"$": "bind", "path": "invalid"}
+        }
+       }
+      ]
+     },
+     {
+      "part": "VerticalPlace",
+      "of": "FormField.Primary",
+      "props": {"label": "場所"},
+      "children": [
+       {
+        "part": "VerticalPlaceInput",
+        "of": "Select.Primary",
+        "props": {
+         "label": "場所",
+         "value": {"$": "bind", "path": "place"},
+         "options": [{"id": "a", "label": "本館 3階"}, {"id": "b", "label": "オンライン"}],
+         "required": {"$": "bind", "path": "required"},
+         "disabled": {"$": "bind", "path": "disabled"},
+         "invalid": {"$": "bind", "path": "invalid"}
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "part": "HorizontalGroup",
+    "of": "FormGroup.Horizontal",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Horizontal"},
+    "props": {"label": "会議の登録", "description": "日時は地域を含めて保存します"},
+    "children": [
+     {
+      "part": "HorizontalName",
+      "of": "FormField.Primary",
+      "props": {"label": "会議名", "required": true},
+      "children": [
+       {
+        "part": "HorizontalNameInput",
+        "of": "TextField.Primary",
+        "props": {
+         "label": "会議名",
+         "value": {"$": "bind", "path": "name"},
+         "required": {"$": "bind", "path": "required"},
+         "disabled": {"$": "bind", "path": "disabled"},
+         "invalid": {"$": "bind", "path": "invalid"}
+        }
+       }
+      ]
+     },
+     {
+      "part": "HorizontalStart",
+      "of": "FormField.Primary",
+      "props": {"label": "開始"},
+      "children": [
+       {
+        "part": "HorizontalStartInput",
+        "of": "DateField.DateTime",
+        "props": {
+         "label": "開始",
+         "region": "日本時間",
+         "value": {"$": "bind", "path": "start"},
+         "required": {"$": "bind", "path": "required"},
+         "disabled": {"$": "bind", "path": "disabled"},
+         "invalid": {"$": "bind", "path": "invalid"}
+        }
+       }
+      ]
+     },
+     {
+      "part": "HorizontalPlace",
+      "of": "FormField.Primary",
+      "props": {"label": "場所"},
+      "children": [
+       {
+        "part": "HorizontalPlaceInput",
+        "of": "Select.Primary",
+        "props": {
+         "label": "場所",
+         "value": {"$": "bind", "path": "place"},
+         "options": [{"id": "a", "label": "本館 3階"}, {"id": "b", "label": "オンライン"}],
+         "required": {"$": "bind", "path": "required"},
+         "disabled": {"$": "bind", "path": "disabled"},
+         "invalid": {"$": "bind", "path": "invalid"}
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "options": {"Variant": {"Vertical": {"shape": "Vertical"}, "Horizontal": {"shape": "Horizontal"}}},
+ "card": {
+  "properties": {"shown": "", "team": "企画室"},
+  "composition": {
+   "part": "Person",
+   "of": "FormGroup.Vertical",
+   "props": {"label": "ユーザー情報"},
+   "children": [
+    {
+     "part": "Shown",
+     "of": "FormField.Primary",
+     "props": {
+      "label": "表示名",
+      "required": true,
+      "description": "一覧に表示する名前",
+      "error": {
+       "$": "choose",
+       "when": {"$": "present", "of": {"$": "bind", "path": "shown"}},
+       "to": "",
+       "other": "名前を入力してください"
+      }
+     },
+     "children": [
+      {
+       "part": "ShownInput",
+       "of": "TextField.Primary",
+       "props": {
+        "label": "表示名",
+        "value": {"$": "bind", "path": "shown"},
+        "required": {"$": "bind", "path": "required"},
+        "disabled": {"$": "bind", "path": "disabled"},
+        "invalid": {"$": "bind", "path": "invalid"}
+       }
+      }
+     ]
+    },
+    {
+     "part": "Team",
+     "of": "TextField.Primary",
+     "props": {"label": "所属", "value": {"$": "bind", "path": "team"}}
+    }
+   ]
+  }
+ },
+ "states": {
+  "properties": {"shape": "Vertical", "name": "定例会議", "place": "a"},
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {"value": 480, "unit": "px"},
+     "MaxWidth": {"value": 100, "unit": "%"}
+    }
+   },
+   "children": [
+    {
+     "part": "VerticalGroup",
+     "of": "FormGroup.Vertical",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Vertical"},
+     "props": {"label": "会議の登録"},
+     "children": [
+      {
+       "part": "VerticalName",
+       "of": "FormField.Primary",
+       "props": {"label": "会議名"},
+       "children": [
+        {
+         "part": "VerticalNameInput",
+         "of": "TextField.Primary",
+         "props": {
+          "label": "会議名",
+          "value": {"$": "bind", "path": "name"},
+          "required": {"$": "bind", "path": "required"},
+          "disabled": {"$": "bind", "path": "disabled"},
+          "invalid": {"$": "bind", "path": "invalid"}
+         }
+        }
+       ]
+      },
+      {
+       "part": "VerticalPlace",
+       "of": "FormField.Primary",
+       "props": {"label": "場所"},
+       "children": [
+        {
+         "part": "VerticalPlaceInput",
+         "of": "Select.Primary",
+         "props": {
+          "label": "場所",
+          "value": {"$": "bind", "path": "place"},
+          "options": [{"id": "a", "label": "本館 3階"}, {"id": "b", "label": "オンライン"}],
+          "required": {"$": "bind", "path": "required"},
+          "disabled": {"$": "bind", "path": "disabled"},
+          "invalid": {"$": "bind", "path": "invalid"}
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "part": "HorizontalGroup",
+     "of": "FormGroup.Horizontal",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Horizontal"},
+     "props": {"label": "会議の登録"},
+     "children": [
+      {
+       "part": "HorizontalName",
+       "of": "FormField.Primary",
+       "props": {"label": "会議名"},
+       "children": [
+        {
+         "part": "HorizontalNameInput",
+         "of": "TextField.Primary",
+         "props": {
+          "label": "会議名",
+          "value": {"$": "bind", "path": "name"},
+          "required": {"$": "bind", "path": "required"},
+          "disabled": {"$": "bind", "path": "disabled"},
+          "invalid": {"$": "bind", "path": "invalid"}
+         }
+        }
+       ]
+      },
+      {
+       "part": "HorizontalPlace",
+       "of": "FormField.Primary",
+       "props": {"label": "場所"},
+       "children": [
+        {
+         "part": "HorizontalPlaceInput",
+         "of": "Select.Primary",
+         "props": {
+          "label": "場所",
+          "value": {"$": "bind", "path": "place"},
+          "options": [{"id": "a", "label": "本館 3階"}, {"id": "b", "label": "オンライン"}],
+          "required": {"$": "bind", "path": "required"},
+          "disabled": {"$": "bind", "path": "disabled"},
+          "invalid": {"$": "bind", "path": "invalid"}
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "variants": {"Vertical": {"shape": "Vertical"}, "Horizontal": {"shape": "Horizontal"}},
+  "only": ["Default"],
+  "note": "狭い幅での折り返しは表示の条件なので、Preview の表示幅で確かめる。"
+ },
+ "view": {"width": 480}
+}

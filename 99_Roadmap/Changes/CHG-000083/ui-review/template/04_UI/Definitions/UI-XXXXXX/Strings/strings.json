@@ -1,0 +1,36 @@
+{
+  "App.Name": {
+    "draft": "資料の確認",
+    "description": "製品の名前。上の帯と、読み上げる主領域の名前に使う"
+  },
+  "Record.Search": {
+    "draft": "名前で検索",
+    "description": "資料の一覧を名前で絞り込む入力欄の名前"
+  },
+  "Record.ClearSearch": {
+    "draft": "検索条件を解除",
+    "description": "条件に一致する資料がないときに、検索語を消す操作"
+  },
+  "Record.Updated": {
+    "draft": "{date} 更新",
+    "description": "資料の行に示す更新日",
+    "parameters": {
+      "date": {
+        "type": "text",
+        "example": "2026/04/12"
+      }
+    }
+  },
+  "Record.Failure": {
+    "draft": "資料一覧を取得できませんでした。接続を確認してください。",
+    "description": "一覧の取得に失敗したとき。資料が0件のときと区別する"
+  },
+  "Record.Empty": {
+    "draft": "登録された資料はありません。",
+    "description": "資料が一件もないとき。検索の結果が0件のときと区別する"
+  },
+  "Record.NoMatches": {
+    "draft": "検索条件に一致する資料はありません。",
+    "description": "資料はあるが、検索条件に一致しないとき"
+  }
+}

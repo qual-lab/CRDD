@@ -1,0 +1,410 @@
+{
+ "page": {
+  "category": "Viewers",
+  "path": "Components/DiffViewer/diff_viewer.html",
+  "viewpoint": "左右比較と折り返しを別々に切り替え、ファイルごとの開閉を試します。",
+  "format": "interaction"
+ },
+ "properties": {
+  "files": [
+   {
+    "path": "src/diff/render.ts",
+    "hunks": [
+     {
+      "start": {"before": 3, "after": 3},
+      "lines": [
+       {"before": "import {rows} from \"./rows\"", "after": "import {rows} from \"./rows\""},
+       {"before": "const limit = 50", "after": null},
+       {"before": null, "after": "const limit = 100"},
+       {"before": "export function page() {", "after": "export function page() {"}
+      ]
+     },
+     {
+      "start": {"before": 20, "after": 20},
+      "lines": [
+       {"before": "  return rows", "after": "  return rows"},
+       {"before": "    .slice(0, limit)", "after": "    .filter(row => row.visible)"},
+       {"before": null, "after": "    .slice(0, limit) // 表示する項目を先頭から最大100件にしぼり、残りは次のページで読み込む"}
+      ]
+     }
+    ]
+   },
+   {
+    "path": "src/preview/render.ts",
+    "lines": [
+     {"before": "const limit = 50", "after": "const limit = 100"},
+     {"before": "return rows", "after": "return rows.filter(row => row.visible).slice(0, limit)"},
+     {"before": null, "after": "// 非表示の項目を除いた先頭100件を返す"}
+    ]
+   },
+   {
+    "path": "tests/initial.spec.ts",
+    "hunks": [
+     {
+      "start": {"before": 3, "after": 3},
+      "lines": [
+       {"before": "import {rows} from \"./rows\"", "after": "import {rows} from \"./rows\""},
+       {"before": "const limit = 50", "after": null},
+       {"before": null, "after": "const limit = 100"},
+       {"before": "export function page() {", "after": "export function page() {"}
+      ]
+     },
+     {
+      "start": {"before": 20, "after": 20},
+      "lines": [
+       {"before": "  return rows", "after": "  return rows"},
+       {"before": "    .slice(0, limit)", "after": "    .filter(row => row.visible)"},
+       {"before": null, "after": "    .slice(0, limit) // 表示する項目を先頭から最大100件にしぼり、残りは次のページで読み込む"}
+      ]
+     }
+    ]
+   },
+   {
+    "path": "src/list/filter.ts",
+    "lines": [
+     {"before": "const limit = 50", "after": "const limit = 100"},
+     {"before": "return rows", "after": "return rows.filter(row => row.visible).slice(0, limit)"},
+     {"before": null, "after": "// 非表示の項目を除いた先頭100件を返す"}
+    ]
+   },
+   {
+    "path": "docs/guide/関連資料と対象のとても長い名前/編集内容を確認する.md",
+    "hunks": [
+     {
+      "start": {"before": 3, "after": 3},
+      "lines": [
+       {"before": "import {rows} from \"./rows\"", "after": "import {rows} from \"./rows\""},
+       {"before": "const limit = 50", "after": null},
+       {"before": null, "after": "const limit = 100"},
+       {"before": "export function page() {", "after": "export function page() {"}
+      ]
+     },
+     {
+      "start": {"before": 20, "after": 20},
+      "lines": [
+       {"before": "  return rows", "after": "  return rows"},
+       {"before": "    .slice(0, limit)", "after": "    .filter(row => row.visible)"},
+       {"before": null, "after": "    .slice(0, limit) // 表示する項目を先頭から最大100件にしぼり、残りは次のページで読み込む"}
+      ]
+     }
+    ]
+   }
+  ],
+  "split": false,
+  "wrap": false,
+  "numbers": true,
+  "summary": {
+   "files": 0,
+   "open": 0,
+   "canExpand": false,
+   "canCollapse": false,
+   "previousFile": false,
+   "nextFile": false,
+   "previousChange": false,
+   "nextChange": false
+  }
+ },
+ "composition": {
+  "part": "View",
+  "of": "Frame.Primary",
+  "appearance": {"Container": {"HeightMode": "Fixed", "Height": {"value": 460, "unit": "px"}}},
+  "children": [
+   {
+    "part": "Diff",
+    "of": "DiffViewer",
+    "variant": {"$": "choose", "when": {"$": "bind", "path": "split"}, "to": "Split", "other": "Primary"},
+    "props": {
+     "files": {"$": "bind", "path": "files"},
+     "status": {"$": "bind", "path": "status"},
+     "wrap": {"$": "bind", "path": "wrap"},
+     "lineNumbers": {"$": "bind", "path": "numbers"},
+     "onStatusChange": {"$": "event", "path": "report"}
+    },
+    "slots": {
+     "header": [
+      {
+       "part": "Band",
+       "of": "Frame.Primary",
+       "appearance": {"Container": {"WidthMode": "Fill", "Gap": "L2"}},
+       "children": [
+        {
+         "part": "Top",
+         "of": "Frame.Primary",
+         "appearance": {
+          "Container": {
+           "WidthMode": "Fill",
+           "Direction": "Horizontal",
+           "Align": "Center",
+           "Justify": "SpaceBetween",
+           "Wrap": true,
+           "Gap": "L4"
+          }
+         },
+         "children": [
+          {
+           "part": "Range",
+           "of": "Text.BodyLarge",
+           "props": {"weight": "Semibold"},
+           "children": [{"value": "変更前 → 変更後"}]
+          },
+          {
+           "part": "Shows",
+           "of": "Frame.Primary",
+           "appearance": {
+            "Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}
+           },
+           "children": [
+            {
+             "part": "Split",
+             "of": "Button.Toggle",
+             "props": {"pressed": {"$": "bind", "path": "split"}},
+             "children": [{"value": "左右比較"}]
+            },
+            {
+             "part": "Wrap",
+             "of": "Button.Toggle",
+             "props": {"pressed": {"$": "bind", "path": "wrap"}},
+             "children": [{"value": "折り返し"}]
+            },
+            {
+             "part": "Numbers",
+             "of": "Button.Toggle",
+             "props": {"pressed": {"$": "bind", "path": "numbers"}},
+             "children": [{"value": "行番号"}]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "part": "Bottom",
+         "of": "Frame.Primary",
+         "appearance": {
+          "Container": {
+           "WidthMode": "Fill",
+           "Direction": "Horizontal",
+           "Align": "Center",
+           "Justify": "SpaceBetween",
+           "Wrap": true,
+           "Gap": "L4"
+          }
+         },
+         "children": [
+          {
+           "part": "Chosen",
+           "of": "Text.BodySmall",
+           "children": [
+            {"value": {"$": "concat", "of": ["選択 ", {"$": "bind", "path": "summary.files"}, " ファイル"]}}
+           ]
+          },
+          {
+           "part": "Moves",
+           "of": "Frame.Primary",
+           "appearance": {
+            "Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L2"}
+           },
+           "children": [
+            {
+             "part": "Folds",
+             "of": "ExpansionControl.Primary",
+             "props": {
+              "label": "ファイルの開閉",
+              "onExpand": {"$": "call", "path": "Diff.expandAll"},
+              "onCollapse": {"$": "call", "path": "Diff.collapseAll"},
+              "canExpand": {"$": "bind", "path": "summary.canExpand"},
+              "canCollapse": {"$": "bind", "path": "summary.canCollapse"}
+             }
+            },
+            {
+             "part": "Files",
+             "of": "Frame.Primary",
+             "props": {"role": "Group", "label": "ファイルの移動"},
+             "appearance": {"Container": {"Direction": "Horizontal"}},
+             "children": [
+              {
+               "part": "FileBack",
+               "of": "IconButton.Primary",
+               "props": {
+                "label": "前のファイル",
+                "disabled": {"$": "not", "of": {"$": "bind", "path": "summary.previousFile"}},
+                "onClick": {"$": "call", "path": "Diff.move", "args": ["file", -1]}
+               },
+               "children": [{"part": "FileBackIcon", "of": "Icon.Small", "props": {"icon": "previous-file"}}]
+              },
+              {
+               "part": "FileNext",
+               "of": "IconButton.Primary",
+               "props": {
+                "label": "次のファイル",
+                "disabled": {"$": "not", "of": {"$": "bind", "path": "summary.nextFile"}},
+                "onClick": {"$": "call", "path": "Diff.move", "args": ["file", 1]}
+               },
+               "children": [{"part": "FileNextIcon", "of": "Icon.Small", "props": {"icon": "next-file"}}]
+              }
+             ]
+            },
+            {
+             "part": "Changes",
+             "of": "Frame.Primary",
+             "props": {"role": "Group", "label": "変更の移動"},
+             "appearance": {"Container": {"Direction": "Horizontal"}},
+             "children": [
+              {
+               "part": "ChangeBack",
+               "of": "IconButton.Primary",
+               "props": {
+                "label": "前の変更",
+                "disabled": {"$": "not", "of": {"$": "bind", "path": "summary.previousChange"}},
+                "onClick": {"$": "call", "path": "Diff.move", "args": ["change", -1]}
+               },
+               "children": [
+                {"part": "ChangeBackIcon", "of": "Icon.Small", "props": {"icon": "previous-change"}}
+               ]
+              },
+              {
+               "part": "ChangeNext",
+               "of": "IconButton.Primary",
+               "props": {
+                "label": "次の変更",
+                "disabled": {"$": "not", "of": {"$": "bind", "path": "summary.nextChange"}},
+                "onClick": {"$": "call", "path": "Diff.move", "args": ["change", 1]}
+               },
+               "children": [{"part": "ChangeNextIcon", "of": "Icon.Small", "props": {"icon": "next-change"}}]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "events": {"report": [{"set": {"summary": {"$": "raised", "at": 0}}}]},
+ "options": {
+  "Variant": {"Primary": {"split": false}, "Split": {"split": true}},
+  "表示": {
+   "複数": {
+    "files": [
+     {
+      "path": "src/diff/render.ts",
+      "hunks": [
+       {
+        "start": {"before": 3, "after": 3},
+        "lines": [
+         {"before": "import {rows} from \"./rows\"", "after": "import {rows} from \"./rows\""},
+         {"before": "const limit = 50", "after": null},
+         {"before": null, "after": "const limit = 100"},
+         {"before": "export function page() {", "after": "export function page() {"}
+        ]
+       },
+       {
+        "start": {"before": 20, "after": 20},
+        "lines": [
+         {"before": "  return rows", "after": "  return rows"},
+         {"before": "    .slice(0, limit)", "after": "    .filter(row => row.visible)"},
+         {"before": null, "after": "    .slice(0, limit) // 表示する項目を先頭から最大100件にしぼり、残りは次のページで読み込む"}
+        ]
+       }
+      ]
+     },
+     {
+      "path": "src/preview/render.ts",
+      "lines": [
+       {"before": "const limit = 50", "after": "const limit = 100"},
+       {"before": "return rows", "after": "return rows.filter(row => row.visible).slice(0, limit)"},
+       {"before": null, "after": "// 非表示の項目を除いた先頭100件を返す"}
+      ]
+     },
+     {
+      "path": "tests/initial.spec.ts",
+      "hunks": [
+       {
+        "start": {"before": 3, "after": 3},
+        "lines": [
+         {"before": "import {rows} from \"./rows\"", "after": "import {rows} from \"./rows\""},
+         {"before": "const limit = 50", "after": null},
+         {"before": null, "after": "const limit = 100"},
+         {"before": "export function page() {", "after": "export function page() {"}
+        ]
+       },
+       {
+        "start": {"before": 20, "after": 20},
+        "lines": [
+         {"before": "  return rows", "after": "  return rows"},
+         {"before": "    .slice(0, limit)", "after": "    .filter(row => row.visible)"},
+         {"before": null, "after": "    .slice(0, limit) // 表示する項目を先頭から最大100件にしぼり、残りは次のページで読み込む"}
+        ]
+       }
+      ]
+     },
+     {
+      "path": "src/list/filter.ts",
+      "lines": [
+       {"before": "const limit = 50", "after": "const limit = 100"},
+       {"before": "return rows", "after": "return rows.filter(row => row.visible).slice(0, limit)"},
+       {"before": null, "after": "// 非表示の項目を除いた先頭100件を返す"}
+      ]
+     },
+     {
+      "path": "docs/guide/関連資料と対象のとても長い名前/編集内容を確認する.md",
+      "hunks": [
+       {
+        "start": {"before": 3, "after": 3},
+        "lines": [
+         {"before": "import {rows} from \"./rows\"", "after": "import {rows} from \"./rows\""},
+         {"before": "const limit = 50", "after": null},
+         {"before": null, "after": "const limit = 100"},
+         {"before": "export function page() {", "after": "export function page() {"}
+        ]
+       },
+       {
+        "start": {"before": 20, "after": 20},
+        "lines": [
+         {"before": "  return rows", "after": "  return rows"},
+         {"before": "    .slice(0, limit)", "after": "    .filter(row => row.visible)"},
+         {"before": null, "after": "    .slice(0, limit) // 表示する項目を先頭から最大100件にしぼり、残りは次のページで読み込む"}
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "単一": {
+    "files": [
+     {
+      "path": "src/diff/render.ts",
+      "hunks": [
+       {
+        "start": {"before": 3, "after": 3},
+        "lines": [
+         {"before": "import {rows} from \"./rows\"", "after": "import {rows} from \"./rows\""},
+         {"before": "const limit = 50", "after": null},
+         {"before": null, "after": "const limit = 100"},
+         {"before": "export function page() {", "after": "export function page() {"}
+        ]
+       },
+       {
+        "start": {"before": 20, "after": 20},
+        "lines": [
+         {"before": "  return rows", "after": "  return rows"},
+         {"before": "    .slice(0, limit)", "after": "    .filter(row => row.visible)"},
+         {"before": null, "after": "    .slice(0, limit) // 表示する項目を先頭から最大100件にしぼり、残りは次のページで読み込む"}
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "未選択": {"files": []},
+   "差分なし": {"files": [], "status": "Empty"},
+   "取得不能": {"files": [], "status": "Error"}
+  }
+ },
+ "card": {"set": {}},
+ "view": {"previewOnly": true, "stacked": true, "wide": true}
+}

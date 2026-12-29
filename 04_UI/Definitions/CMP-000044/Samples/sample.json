@@ -1,0 +1,110 @@
+{
+ "page": {
+  "category": "Buttons",
+  "path": "Components/MenuItem/menu_item.html",
+  "viewpoint": "選択の有無と、一時的なホバーや押下を比べます。",
+  "format": "states"
+ },
+ "properties": {"shape": "Primary", "on": false},
+ "composition": {
+  "group": [
+   {
+    "part": "Hall",
+    "of": "MenuItem.Primary",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Primary"},
+    "props": {
+     "current": {"$": "bind", "path": "on"},
+     "supplement": "常設",
+     "onClick": {"$": "event", "path": "press", "args": [{"$": "not", "of": {"$": "bind", "path": "on"}}]}
+    },
+    "children": [{"value": "本館"}]
+   },
+   {
+    "part": "Manage",
+    "of": "MenuItem.Next",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Next"},
+    "props": {
+     "icon": "settings",
+     "onClick": {"$": "event", "path": "press", "args": [{"$": "not", "of": {"$": "bind", "path": "on"}}]}
+    },
+    "children": [{"value": "施設を管理"}]
+   }
+  ]
+ },
+ "events": {"press": [{"set": {"on": {"$": "raised", "at": 0}}}]},
+ "options": {
+  "Variant": {"Primary": {"shape": "Primary"}, "Next": {"shape": "Next"}},
+  "初期選択": {"なし": {"on": false}, "あり": {"on": true}}
+ },
+ "when": {"初期選択": {"Variant": ["Primary"]}},
+ "card": {
+  "properties": {"shape": "Primary", "on": false},
+  "composition": {
+   "group": [
+    {
+     "part": "Hall",
+     "of": "MenuItem.Primary",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Primary"},
+     "props": {
+      "current": {"$": "bind", "path": "on"},
+      "supplement": "常設",
+      "onClick": {"$": "event", "path": "press", "args": [{"$": "not", "of": {"$": "bind", "path": "on"}}]}
+     },
+     "children": [{"value": "本館"}]
+    },
+    {
+     "part": "Manage",
+     "of": "MenuItem.Next",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Next"},
+     "props": {
+      "icon": "settings",
+      "onClick": {"$": "event", "path": "press", "args": [{"$": "not", "of": {"$": "bind", "path": "on"}}]}
+     },
+     "children": [{"value": "施設を管理"}]
+    }
+   ]
+  },
+  "events": {"press": [{"set": {"on": {"$": "raised", "at": 0}}}]}
+ },
+ "states": {
+  "properties": {"shape": "Primary", "on": false, "off": false},
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {"value": 180, "unit": "px"},
+     "MaxWidth": {"value": 100, "unit": "%"}
+    }
+   },
+   "children": [
+    {
+     "group": [
+      {
+       "part": "Hall",
+       "of": "MenuItem.Primary",
+       "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Primary"},
+       "props": {
+        "current": {"$": "bind", "path": "on"},
+        "supplement": "常設",
+        "disabled": {"$": "bind", "path": "off"}
+       },
+       "children": [{"value": "本館"}]
+      },
+      {
+       "part": "Manage",
+       "of": "MenuItem.Next",
+       "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Next"},
+       "props": {"icon": "settings", "disabled": {"$": "bind", "path": "off"}},
+       "children": [{"value": "施設を管理"}]
+      }
+     ]
+    }
+   ]
+  },
+  "variants": {"Primary": {"shape": "Primary"}, "Next": {"shape": "Next"}},
+  "set": {"Selected": {"on": true}, "Disabled": {"off": true}}
+ },
+ "view": {"inline": ["preview", "card"]}
+}

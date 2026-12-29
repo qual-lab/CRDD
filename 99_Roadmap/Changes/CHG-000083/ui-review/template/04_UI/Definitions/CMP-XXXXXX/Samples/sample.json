@@ -1,0 +1,14 @@
+{
+ "page": {
+  "category": "Content",
+  "path": "Components/Caption/index.html",
+  "viewpoint": "〈見本でどの違いを比べるか〉",
+  "format": "matrix"
+ },
+ "properties": {"title": "設計メモ"},
+ "options": {
+  "補足": {"あり": {"supporting": "確認の記録と理由"}, "なし": {}},
+  "長さ": {"標準": {}, "長い": {"title": "長い名称の折り返しと操作領域の確保を確認するための資料"}}
+ },
+ "comparison": {"rows": "長さ", "columns": "補足"}
+}

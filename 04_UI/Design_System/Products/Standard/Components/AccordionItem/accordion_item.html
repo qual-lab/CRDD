@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Accordion Item｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/AccordionItem" data-version="ds.6" data-part="AccordionItem"><main>
+<h1>Accordion Item</h1>
+<p class="lead">一つの見出しで補足内容を開閉します。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>見出し・本文・下部は Container、境界は Divider を使う。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>一つの見出しで補足内容を開閉する場面で使う。Accordion（Collections）の項目として、また単独でも使う。Variant は Primary だけとする。</p>
+<div class="recordTable"><table><thead><tr><th>開閉の範囲</th><th>開閉の操作になる場所</th></tr></thead><tbody><tr><td>Header</td><td>名前の範囲</td></tr><tr><td>Icon</td><td>図柄だけ</td></tr></tbody></table></div></section>
+<section><h2>設計根拠</h2>
+<p>図柄は右端に置き、閉じて右・開いて下を示す（選定案は左端で、右端へ変更した）。</p></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>開閉（Expanded）の OFF・ON と、Default・Hover・Pressed・Disabled を持ち、焦点は重ねる。</li><li>名前・補足・件数・見出しの操作は、開閉と分ける。</li><li>Disabled は開閉だけを止め、見出しの操作は止めない。</li><li>本文は開いたときだけ示し、必要なら本文だけをスクロールする。</li></ul></section><p class="sample-caption">CMP-000012%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/AccordionItem ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000012/component_definition.md</code></p>
+</main></body></html>

@@ -1,0 +1,48 @@
+{
+ "page": {
+  "category": "Charts",
+  "path": "Components/ProgressBar/progress_bar.html",
+  "viewpoint": "色は利用側が決め、100％でも自動で変わりません。分母がある 0％と算出できない場合を区別します。",
+  "format": "content"
+ },
+ "properties": {"title": "確認済み", "total": 30, "done": 19},
+ "options": {
+  "色": "tone",
+  "状況": {
+   "進行中": {"total": 30, "done": 19},
+   "0%": {"total": 30, "done": 0},
+   "100%": {"total": 30, "done": 30},
+   "算出不能": {"total": 0, "done": null}
+  }
+ },
+ "comparison": {
+  "rows": "色",
+  "columns": "状況",
+  "properties": {"title": "確認済み", "total": 30, "done": 19, "tone": "Default"},
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {"value": 260, "unit": "px"},
+     "MaxWidth": {"value": 100, "unit": "%"}
+    }
+   },
+   "children": [
+    {
+     "part": "Bar",
+     "of": "ProgressBar.Primary",
+     "props": {
+      "title": {"$": "bind", "path": "title"},
+      "total": {"$": "bind", "path": "total"},
+      "done": {"$": "bind", "path": "done"},
+      "tone": {"$": "bind", "path": "tone"}
+     }
+    }
+   ]
+  },
+  "types": {"tone": "ProgressBar.ProgressTone"}
+ },
+ "view": {"width": 360}
+}

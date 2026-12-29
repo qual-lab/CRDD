@@ -1,0 +1,187 @@
+{
+ "page": {
+  "category": "App Structure",
+  "path": "Components/Breadcrumb/breadcrumb.html",
+  "viewpoint": "移動できる祖先と、末尾の現在地を読み分けます。",
+  "format": "content"
+ },
+ "properties": {
+  "here": "受付と休憩スペースの配置を見直した会場図の改訂版.pdf",
+  "up": ["共有", "資料", "2026年度", "春の展示会", "会場と設営", "配置図", "改訂の記録"],
+  "folder": false,
+  "levels": [
+   {"name": "共有", "up": []},
+   {"name": "資料", "up": ["共有"]},
+   {"name": "2026年度", "up": ["共有", "資料"]},
+   {"name": "春の展示会", "up": ["共有", "資料", "2026年度"]},
+   {"name": "会場と設営", "up": ["共有", "資料", "2026年度", "春の展示会"]},
+   {"name": "配置図", "up": ["共有", "資料", "2026年度", "春の展示会", "会場と設営"]},
+   {"name": "改訂の記録", "up": ["共有", "資料", "2026年度", "春の展示会", "会場と設営", "配置図"]}
+  ]
+ },
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {"value": 720, "unit": "px"},
+    "MaxWidth": {"value": 100, "unit": "%"},
+    "Gap": "L4"
+   }
+  },
+  "children": [
+   {
+    "part": "Way",
+    "of": "Breadcrumb.Primary",
+    "when": {"$": "not", "of": {"$": "bind", "path": "folder"}},
+    "props": {
+     "label": "表示中の位置",
+     "parents": {
+      "$": "repeat",
+      "each": {"of": {"$": "bind", "path": "up"}, "as": "name", "key": {"$": "bind", "path": "name"}},
+      "item": {
+       "label": {"$": "bind", "path": "name"},
+       "onSelect": {"$": "event", "path": "open", "args": [{"$": "bind", "path": "name"}]}
+      }
+     },
+     "current": {"$": "bind", "path": "here"}
+    }
+   },
+   {
+    "part": "Folder",
+    "of": "Breadcrumb.Primary",
+    "when": {"$": "bind", "path": "folder"},
+    "each": {
+     "of": {"$": "bind", "path": "levels"},
+     "as": "level",
+     "key": {"$": "bind", "path": "level.name"},
+     "only": {"$": "bind", "path": "here"}
+    },
+    "props": {
+     "label": "表示中の位置",
+     "parents": {
+      "$": "repeat",
+      "each": {"of": {"$": "bind", "path": "level.up"}, "as": "name", "key": {"$": "bind", "path": "name"}},
+      "item": {
+       "label": {"$": "bind", "path": "name"},
+       "onSelect": {"$": "event", "path": "open", "args": [{"$": "bind", "path": "name"}]}
+      }
+     },
+     "current": {"$": "bind", "path": "level.name"}
+    }
+   },
+   {
+    "part": "Told",
+    "of": "Text.BodySmall",
+    "props": {"role": "Status"},
+    "children": [
+     {
+      "value": {
+       "$": "concat",
+       "of": [
+        "表示中：",
+        {"$": "bind", "path": "here"},
+        {"$": "choose", "when": {"$": "bind", "path": "folder"}, "to": "（フォルダー）", "other": ""}
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "part": "Back",
+    "of": "Button.Secondary",
+    "props": {
+     "disabled": {"$": "not", "of": {"$": "bind", "path": "folder"}},
+     "onClick": {"$": "event", "path": "back", "args": ["受付と休憩スペースの配置を見直した会場図の改訂版.pdf"]}
+    },
+    "appearance": {"Container": {"WidthMode": "Hug"}},
+    "children": [{"value": "最初の位置に戻す"}]
+   },
+   {
+    "part": "Pages",
+    "of": "Breadcrumb.Primary",
+    "props": {
+     "label": "ページの位置",
+     "parents": [{"label": "資料", "href": "#crumb-records"}, {"label": "2026年度", "href": "#crumb-2026"}],
+     "current": "春の展示会の会場図と搬入の手順"
+    }
+   }
+  ]
+ },
+ "events": {
+  "open": [{"set": {"here": {"$": "raised", "at": 0}, "folder": true}}],
+  "back": [{"set": {"here": {"$": "raised", "at": 0}, "folder": false}}]
+ },
+ "states": {
+  "properties": {"depth": "only"},
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {"value": 360, "unit": "px"},
+     "MaxWidth": {"value": 100, "unit": "%"}
+    }
+   },
+   "children": [
+    {
+     "part": "Only",
+     "of": "Breadcrumb.Primary",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "depth"}, "to": "only"},
+     "props": {"label": "表示中の位置", "parents": [], "current": "README.md"}
+    },
+    {
+     "part": "Normal",
+     "of": "Breadcrumb.Primary",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "depth"}, "to": "normal"},
+     "props": {
+      "label": "表示中の位置",
+      "parents": [
+       {"label": "資料", "onSelect": {"$": "event", "path": "open", "args": ["資料"]}},
+       {"label": "2026年度", "onSelect": {"$": "event", "path": "open", "args": ["2026年度"]}},
+       {"label": "春の展示会", "onSelect": {"$": "event", "path": "open", "args": ["春の展示会"]}}
+      ],
+      "current": "会場図.pdf"
+     }
+    },
+    {
+     "part": "Deep",
+     "of": "Breadcrumb.Primary",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "depth"}, "to": "deep"},
+     "props": {
+      "label": "表示中の位置",
+      "parents": [
+       {"label": "資料", "onSelect": {"$": "event", "path": "open", "args": ["資料"]}},
+       {"label": "2026年度", "onSelect": {"$": "event", "path": "open", "args": ["2026年度"]}},
+       {"label": "春の展示会", "onSelect": {"$": "event", "path": "open", "args": ["春の展示会"]}},
+       {"label": "会場と設営", "onSelect": {"$": "event", "path": "open", "args": ["会場と設営"]}},
+       {"label": "配置図", "onSelect": {"$": "event", "path": "open", "args": ["配置図"]}},
+       {"label": "改訂の記録", "onSelect": {"$": "event", "path": "open", "args": ["改訂の記録"]}}
+      ],
+      "current": "受付と休憩スペースの配置を見直した会場図の改訂版.pdf"
+     }
+    }
+   ]
+  },
+  "only": ["Default", "Hover"],
+  "targetLabel": "階層",
+  "note": "比べる対象は現在地の直前の祖先。現在地だけの階層は Hover を持たない。",
+  "targets": [
+   {"id": "only", "label": "現在地のみ", "states": ["Default"], "set": {"Default": {"depth": "only"}}},
+   {
+    "id": "normal",
+    "label": "標準",
+    "set": {"Default": {"depth": "normal"}},
+    "at": {"role": "button", "name": "春の展示会"}
+   },
+   {
+    "id": "deep",
+    "label": "深い階層・長い名前",
+    "set": {"Default": {"depth": "deep"}},
+    "at": {"role": "button", "name": "改訂の記録"}
+   }
+  ]
+ }
+}

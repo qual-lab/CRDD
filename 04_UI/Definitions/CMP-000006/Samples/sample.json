@@ -1,0 +1,183 @@
+{
+ "page": {
+  "category": "Buttons",
+  "path": "Components/IconButton/icon_button.html",
+  "viewpoint": "更新のような一回の操作、設定を保持する切替、Function Bar の現在地を区別します。中身の Avatar や状態の違いは Preview で確かめます。",
+  "format": "states"
+ },
+ "properties": {"content": "Icon", "name": "更新", "mode": "Action", "off": false, "on": false},
+ "composition": {
+  "group": [
+   {
+    "part": "IconRefresh",
+    "of": "IconButton.Primary",
+    "when": {
+     "$": "all",
+     "of": [
+      {"$": "equals", "of": {"$": "bind", "path": "mode"}, "to": "Action"},
+      {"$": "equals", "of": {"$": "bind", "path": "content"}, "to": "Icon"}
+     ]
+    },
+    "props": {
+     "label": {"$": "bind", "path": "name"},
+     "disabled": {"$": "bind", "path": "off"},
+     "onClick": {"$": "event", "path": "run"}
+    },
+    "children": [{"part": "RefreshMark", "of": "Icon.Small", "props": {"icon": "refresh"}}]
+   },
+   {
+    "part": "IconAutomatic",
+    "of": "IconButton.Toggle",
+    "when": {
+     "$": "all",
+     "of": [
+      {"$": "equals", "of": {"$": "bind", "path": "mode"}, "to": "Toggle"},
+      {"$": "equals", "of": {"$": "bind", "path": "content"}, "to": "Icon"}
+     ]
+    },
+    "props": {
+     "label": {"$": "bind", "path": "name"},
+     "disabled": {"$": "bind", "path": "off"},
+     "pressed": {"$": "bind", "path": "on"}
+    },
+    "children": [{"part": "AutomaticMark", "of": "Icon.Small", "props": {"icon": "refresh"}}]
+   },
+   {
+    "part": "AvatarRefresh",
+    "of": "IconButton.Primary",
+    "when": {
+     "$": "all",
+     "of": [
+      {"$": "equals", "of": {"$": "bind", "path": "mode"}, "to": "Action"},
+      {"$": "equals", "of": {"$": "bind", "path": "content"}, "to": "Avatar"}
+     ]
+    },
+    "props": {
+     "label": {"$": "bind", "path": "name"},
+     "disabled": {"$": "bind", "path": "off"},
+     "onClick": {"$": "event", "path": "run"}
+    },
+    "children": [{"part": "RefreshFace", "of": "Avatar.Medium", "props": {"initials": "YK"}}]
+   },
+   {
+    "part": "AvatarAutomatic",
+    "of": "IconButton.Toggle",
+    "when": {
+     "$": "all",
+     "of": [
+      {"$": "equals", "of": {"$": "bind", "path": "mode"}, "to": "Toggle"},
+      {"$": "equals", "of": {"$": "bind", "path": "content"}, "to": "Avatar"}
+     ]
+    },
+    "props": {
+     "label": {"$": "bind", "path": "name"},
+     "disabled": {"$": "bind", "path": "off"},
+     "pressed": {"$": "bind", "path": "on"}
+    },
+    "children": [{"part": "AutomaticFace", "of": "Avatar.Medium", "props": {"initials": "YK"}}]
+   }
+  ]
+ },
+ "options": {
+  "中身": {"Icon": {"content": "Icon"}, "Avatar": {"content": "Avatar"}},
+  "動作": {"Action": {"mode": "Action", "name": "更新"}, "Toggle": {"mode": "Toggle", "name": "自動更新"}},
+  "操作": {"操作可": {"off": false}, "無効": {"off": true}}
+ },
+ "card": {
+  "properties": {"on": false, "at": "files"},
+  "composition": {
+   "group": [
+    {
+     "part": "Automatic",
+     "of": "IconButton.Toggle",
+     "props": {"label": "自動更新", "pressed": {"$": "bind", "path": "on"}},
+     "children": [{"part": "AutomaticMark", "of": "Icon.Small", "props": {"icon": "refresh"}}]
+    },
+    {
+     "part": "Refresh",
+     "of": "IconButton.Primary",
+     "props": {"label": "更新", "onClick": {"$": "event", "path": "run"}},
+     "children": [{"part": "Mark", "of": "Icon.Small", "props": {"icon": "refresh"}}]
+    },
+    {
+     "part": "Rail",
+     "of": "FunctionBar.Primary",
+     "props": {
+      "items": [
+       {
+        "id": "summary",
+        "label": "概要",
+        "icon": "summary",
+        "current": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "summary"}
+       },
+       {
+        "id": "files",
+        "label": "資料",
+        "icon": "files",
+        "current": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "files"}
+       },
+       {
+        "id": "topics",
+        "label": "連絡",
+        "icon": "topics",
+        "current": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "topics"}
+       }
+      ],
+      "onSelect": {"$": "event", "path": "go"}
+     }
+    }
+   ]
+  },
+  "events": {"go": [{"set": {"at": {"$": "raised", "at": 0}}}]}
+ },
+ "states": {
+  "properties": {"shape": "Primary", "on": false, "off": false},
+  "composition": {
+   "group": [
+    {
+     "part": "Refresh",
+     "of": "IconButton.Primary",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Primary"},
+     "props": {"label": "更新", "disabled": {"$": "bind", "path": "off"}},
+     "children": [{"part": "RefreshMark", "of": "Icon.Small", "props": {"icon": "refresh"}}]
+    },
+    {
+     "part": "Automatic",
+     "of": "IconButton.Toggle",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Toggle"},
+     "props": {
+      "label": "自動更新",
+      "disabled": {"$": "bind", "path": "off"},
+      "pressed": {"$": "bind", "path": "on"}
+     },
+     "children": [{"part": "Mark", "of": "Icon.Small", "props": {"icon": "refresh"}}]
+    },
+    {
+     "part": "Rail",
+     "of": "FunctionBar.Primary",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Navigation"},
+     "props": {
+      "items": [
+       {
+        "id": "files",
+        "label": "資料",
+        "icon": "files",
+        "current": {"$": "bind", "path": "on"},
+        "disabled": {"$": "bind", "path": "off"}
+       }
+      ],
+      "onSelect": {"$": "event", "path": "go"}
+     }
+    }
+   ]
+  },
+  "variants": {
+   "Primary": {"shape": "Primary"},
+   "Toggle": {"shape": "Toggle"},
+   "Navigation": {"shape": "Navigation"}
+  },
+  "set": {"Selected": {"on": true}, "Disabled": {"off": true}},
+  "note": "Navigation は帯（Function Bar）の上に置いて、現在地の印・図柄・Hover・焦点を帯の色と合わせて比べる。現在地は Toggle の選択ではない。"
+ },
+ "view": {"inline": ["preview", "card"]}
+}

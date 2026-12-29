@@ -1,0 +1,145 @@
+{
+ "page": {
+  "category": "Layout",
+  "path": "Components/TabPanel/tab_panel.html",
+  "viewpoint": "本文を一つだけ置く方式と、項目ごとに置く方式で、選んだ項目の本文が読み上げと Tab の移動に正しく結ばれることを確かめます。",
+  "format": "interaction"
+ },
+ "properties": {"apart": false, "tab": "summary", "memoSummary": "", "memoHistory": "", "memoFiles": ""},
+ "composition": {
+  "part": "Column",
+  "of": "Frame.Primary",
+  "appearance": {"Container": {"Gap": "L4"}},
+  "children": [
+   {
+    "part": "Tabs",
+    "of": "Tabs.Primary",
+    "when": {"$": "not", "of": {"$": "bind", "path": "apart"}},
+    "props": {
+     "label": "資料の表示",
+     "value": {"$": "bind", "path": "tab"},
+     "options": [
+      {"id": "summary", "label": "概要"},
+      {"id": "history", "label": "履歴"},
+      {"id": "files", "label": "資料"}
+     ],
+     "panel": "shared-panel"
+    }
+   },
+   {
+    "part": "Body",
+    "of": "TabPanel.Primary",
+    "when": {"$": "not", "of": {"$": "bind", "path": "apart"}},
+    "props": {"panel": {"name": "shared-panel", "value": {"$": "bind", "path": "tab"}}},
+    "children": [
+     {
+      "part": "BodySummary",
+      "of": "Text.BodyMedium",
+      "when": {"$": "equals", "of": {"$": "bind", "path": "tab"}, "to": "summary"},
+      "children": [{"value": "展示の目的と日程"}]
+     },
+     {
+      "part": "BodyHistory",
+      "of": "Text.BodyMedium",
+      "when": {"$": "equals", "of": {"$": "bind", "path": "tab"}, "to": "history"},
+      "children": [{"value": "先週までの変更"}]
+     },
+     {
+      "part": "BodyFiles",
+      "of": "Text.BodyMedium",
+      "when": {"$": "equals", "of": {"$": "bind", "path": "tab"}, "to": "files"},
+      "children": [{"value": "会場図と案内状"}]
+     }
+    ]
+   },
+   {
+    "part": "EachTabs",
+    "of": "Tabs.Primary",
+    "when": {"$": "bind", "path": "apart"},
+    "props": {
+     "label": "資料の表示",
+     "value": {"$": "bind", "path": "tab"},
+     "options": [
+      {"id": "summary", "label": "概要", "panel": "panel-summary"},
+      {"id": "history", "label": "履歴", "panel": "panel-history"},
+      {"id": "files", "label": "資料", "panel": "panel-files"}
+     ]
+    }
+   },
+   {
+    "part": "PanelSummary",
+    "of": "TabPanel.Primary",
+    "when": {"$": "bind", "path": "apart"},
+    "props": {"panel": {"name": "panel-summary", "value": "summary"}, "tabStop": false},
+    "appearance": {
+     "Container": {
+      "Visibility": {
+       "$": "choose",
+       "when": {"$": "equals", "of": {"$": "bind", "path": "tab"}, "to": "summary"},
+       "to": "Visible",
+       "other": "Collapsed"
+      }
+     }
+    },
+    "children": [
+     {"part": "WordsSummary", "of": "Text.BodyMedium", "children": [{"value": "展示の目的と日程"}]},
+     {
+      "part": "MemoSummary",
+      "of": "TextField.Primary",
+      "props": {"label": "展示の目的と日程のメモ", "value": {"$": "bind", "path": "memoSummary"}}
+     }
+    ]
+   },
+   {
+    "part": "PanelHistory",
+    "of": "TabPanel.Primary",
+    "when": {"$": "bind", "path": "apart"},
+    "props": {"panel": {"name": "panel-history", "value": "history"}, "tabStop": false},
+    "appearance": {
+     "Container": {
+      "Visibility": {
+       "$": "choose",
+       "when": {"$": "equals", "of": {"$": "bind", "path": "tab"}, "to": "history"},
+       "to": "Visible",
+       "other": "Collapsed"
+      }
+     }
+    },
+    "children": [
+     {"part": "WordsHistory", "of": "Text.BodyMedium", "children": [{"value": "先週までの変更"}]},
+     {
+      "part": "MemoHistory",
+      "of": "TextField.Primary",
+      "props": {"label": "先週までの変更のメモ", "value": {"$": "bind", "path": "memoHistory"}}
+     }
+    ]
+   },
+   {
+    "part": "PanelFiles",
+    "of": "TabPanel.Primary",
+    "when": {"$": "bind", "path": "apart"},
+    "props": {"panel": {"name": "panel-files", "value": "files"}, "tabStop": false},
+    "appearance": {
+     "Container": {
+      "Visibility": {
+       "$": "choose",
+       "when": {"$": "equals", "of": {"$": "bind", "path": "tab"}, "to": "files"},
+       "to": "Visible",
+       "other": "Collapsed"
+      }
+     }
+    },
+    "children": [
+     {"part": "WordsFiles", "of": "Text.BodyMedium", "children": [{"value": "会場図と案内状"}]},
+     {
+      "part": "MemoFiles",
+      "of": "TextField.Primary",
+      "props": {"label": "会場図と案内状のメモ", "value": {"$": "bind", "path": "memoFiles"}}
+     }
+    ]
+   }
+  ]
+ },
+ "options": {"本文": {"一つを共有": {"apart": false}, "項目ごと": {"apart": true}}},
+ "card": {"set": {}}
+}

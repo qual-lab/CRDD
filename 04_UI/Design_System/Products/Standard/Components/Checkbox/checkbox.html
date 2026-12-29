@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Checkbox｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/Checkbox" data-version="ds.6" data-part="Checkbox"><main>
+<h1>Checkbox</h1>
+<p class="lead">一つの設定の有無を切り替えます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>一つの設定の有無を切り替える場面で使う。選択はネイティブの checked で示し、選択の Variant を作らない。中間状態は該当時のみ使う。</p></section>
+<section><h2>設計根拠</h2>
+<ul><li>チェックの印は 16px とし、Label の書式は Text の BodyMedium に揃える。</li><li>行の最小の高さは標準操作高（PC 36px、タッチ環境 44px）で、印は 16px のまま、長いラベルや説明では行を伸ばす。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>未選択／選択と無効の組合せ、項目の Invalid、Focus を持つ。</li><li>名前は label の文だけとし、説明を名前に混ぜない。</li><li>説明とエラーを持つ場合は、別の id で <code>aria-describedby</code> に入れる。</li></ul></section><p class="sample-caption">CMP-000025%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/Checkbox ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000025/component_definition.md</code></p>
+</main></body></html>

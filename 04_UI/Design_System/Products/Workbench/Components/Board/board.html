@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Board｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/Board" data-version="ds.6" data-part="Board"><main>
+<h1>Board</h1>
+<p class="lead">状態ごとの列に対象を並べて見渡します。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>列の並び・順序と横の移動を持つ。列の名前・順序・カードは利用側が渡す。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>状態ごとの列に対象を並べて見渡すときに使う。</p>
+<div class="recordTable"><table><thead><tr><th>組み立てるもの</th><th>使うもの</th></tr></thead><tbody><tr><td>列</td><td>Board Column</td></tr><tr><td>項目</td><td>利用側が Work Card（Container の Card）などで組み立てる</td></tr></tbody></table></div>
+<p>利用側の操作（表示する対象の切替など）は、前後の列の操作と同じ行の末尾に置ける。</p></section>
+<section><h2>設計根拠</h2>
+<p>ドラッグ操作は持たない。</p></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>列の幅は、画面の幅と列の最小幅から見える列数を決めて等分する。残りは前後の列の操作と横の移動で送る。</li><li>前後の操作は端で使えない。</li><li>各列は独立して縦にスクロールする。</li><li>狭い幅では列を縦に積み、列を開閉して読む。</li><li>選んだ項目へ戻るときは、その列とカードを見える位置へ送る。</li></ul></section><p class="sample-caption">CMP-000051%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/Board ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000051/component_definition.md</code></p>
+</main></body></html>

@@ -1,0 +1,150 @@
+{
+ "page": {
+  "category": "Layout",
+  "path": "Components/Tabs/tabs.html",
+  "viewpoint": "タブによる内容の切替と、同じページ内の移動を区別します。",
+  "format": "interaction"
+ },
+ "properties": {"view": "tree", "page": "tree"},
+ "composition": {
+  "part": "Column",
+  "of": "Frame.Primary",
+  "appearance": {"Container": {"Gap": "L8"}},
+  "children": [
+   {
+    "part": "View",
+    "of": "Frame.Primary",
+    "appearance": {"Container": {"Gap": "L4"}},
+    "children": [
+     {
+      "part": "ViewTabs",
+      "of": "Tabs.Primary",
+      "props": {
+       "label": "表示の切替",
+       "value": {"$": "bind", "path": "view"},
+       "options": [
+        {"id": "tree", "label": "階層", "icon": "hierarchy"},
+        {"id": "date", "label": "日程", "icon": "schedule"},
+        {"id": "board", "label": "ボード", "icon": "board"},
+        {"id": "graph", "label": "依存関係", "icon": "dependency"}
+       ],
+       "panel": "tabs-view"
+      }
+     },
+     {
+      "part": "ViewPanel",
+      "of": "TabPanel.Primary",
+      "props": {"panel": {"name": "tabs-view", "value": {"$": "bind", "path": "view"}}},
+      "children": [
+       {
+        "part": "ViewTree",
+        "of": "Text.BodySmall",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "tree"},
+        "children": [{"value": "階層を表示中"}]
+       },
+       {
+        "part": "ViewDate",
+        "of": "Text.BodySmall",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "date"},
+        "children": [{"value": "日程を表示中"}]
+       },
+       {
+        "part": "ViewBoard",
+        "of": "Text.BodySmall",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "board"},
+        "children": [{"value": "ボードを表示中"}]
+       },
+       {
+        "part": "ViewGraph",
+        "of": "Text.BodySmall",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "graph"},
+        "children": [{"value": "依存関係を表示中"}]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "part": "Page",
+    "of": "Frame.Primary",
+    "appearance": {"Container": {"Gap": "L4"}},
+    "children": [
+     {
+      "part": "PageTabs",
+      "of": "Tabs.Primary",
+      "props": {
+       "label": "資料の表示",
+       "value": {"$": "bind", "path": "page"},
+       "options": [
+        {"id": "tree", "label": "一覧"},
+        {"id": "review", "label": "確認待ち"},
+        {"id": "log", "label": "履歴"},
+        {"id": "subs", "label": "添付"},
+        {"id": "ignore", "label": "保管"}
+       ],
+       "panel": "tabs-page"
+      }
+     },
+     {
+      "part": "PagePanel",
+      "of": "TabPanel.Primary",
+      "props": {"panel": {"name": "tabs-page", "value": {"$": "bind", "path": "page"}}},
+      "children": [
+       {
+        "part": "PageTree",
+        "of": "Text.BodySmall",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "page"}, "to": "tree"},
+        "children": [{"value": "一覧を表示中"}]
+       },
+       {
+        "part": "PageReview",
+        "of": "Text.BodySmall",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "page"}, "to": "review"},
+        "children": [{"value": "確認待ちを表示中"}]
+       },
+       {
+        "part": "PageLog",
+        "of": "Text.BodySmall",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "page"}, "to": "log"},
+        "children": [{"value": "履歴を表示中"}]
+       },
+       {
+        "part": "PageSubs",
+        "of": "Text.BodySmall",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "page"}, "to": "subs"},
+        "children": [{"value": "添付を表示中"}]
+       },
+       {
+        "part": "PageIgnore",
+        "of": "Text.BodySmall",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "page"}, "to": "ignore"},
+        "children": [{"value": "保管を表示中"}]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "states": {
+  "properties": {"at": "tree"},
+  "composition": {
+   "part": "View",
+   "of": "Tabs.Primary",
+   "props": {
+    "label": "表示の切替",
+    "value": {"$": "bind", "path": "at"},
+    "options": [
+     {"id": "tree", "label": "階層", "icon": "hierarchy"},
+     {"id": "date", "label": "日程", "icon": "schedule"},
+     {"id": "board", "label": "ボード", "icon": "board"},
+     {"id": "graph", "label": "依存関係", "icon": "dependency"}
+    ]
+   }
+  },
+  "set": {"Selected": {"at": "date"}},
+  "only": ["Default", "Hover"],
+  "at": {"role": "tab", "name": "日程"},
+  "note": "比べる対象は2番目の項目（日程）。Pressed は Hover と同じ見た目で、項目ごとの無効は持たない。"
+ }
+}

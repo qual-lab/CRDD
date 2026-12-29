@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Work Tree Item｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/WorkTreeItem" data-version="ds.6" data-part="WorkTreeItem"><main>
+<h1>Work Tree Item</h1>
+<p class="lead">作業の名称・識別子・状態・補足を、階層の一行の中で組み立てます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>計画と作業の一行の内容を、Tree Item の中で組み立てる Custom 部品。名称・Identifier・状態（Badge の Dot）・補足を持つ。行の操作は Tree Item が持ち、この部品は遷移・判定を持たない。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>Variant は、置く行に合わせて利用側が明示する（既定は Primary）。行の中の表現だけが変わる。</p>
+<div class="recordTable"><table><thead><tr><th>Variant</th><th>置く行</th><th>違い</th></tr></thead><tbody><tr><td>Primary</td><td>単独の行・Tree</td><td>名称と識別子の間・識別子の行の最小高を持たない</td></tr><tr><td>Grid</td><td>列を持つ行</td><td>名称と識別子の間（1px）と、識別子の行の最小高（21px）を持つ</td></tr><tr><td>Timeline</td><td>日程の行</td><td>名称と識別子の間・識別子の行の最小高を持たず、名称を1行に省略する</td></tr></tbody></table></div></section>
+<section><h2>設計根拠</h2>
+<p>Variant は自身の属性で決め、置き場所の行の属性をたどらない。</p></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>Milestone・Objective・Task の階層で、名称の強さを変える。</li><li>絞り込みで親が見えないときは、親の表示を前に置く。</li><li>状態の名前と意味色、補足の文言は、利用側が渡す。</li></ul></section><p class="sample-caption">UDC-000005%uFF08%u6240%u5C5E%20UI-000021%u30FBWorkbench%uFF09 ／ Components/WorkTreeItem ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/UDC-000005/component_definition.md</code></p>
+</main></body></html>

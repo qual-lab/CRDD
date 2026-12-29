@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Table｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/Table" data-version="ds.6" data-part="Table"><main>
+<h1>Table</h1>
+<p class="lead">複数の記録を共通の列で比較します。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>静的な表の見出し（Header）・行（Row）・セル（Cell）を持つ。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<div class="recordTable"><table><thead><tr><th>場面</th><th>使うもの</th></tr></thead><tbody><tr><td>静的な表（Markdown の表を含む）</td><td>Table</td></tr><tr><td>並べ替え・選択・編集・列の固定が要る一覧</td><td>Table ではなく、別のデータグリッド（Table はこれらを持たない）</td></tr></tbody></table></div></section>
+<section><h2>設計根拠</h2>
+<ul><li>List に統合しない。</li><li>Markdown から描画する表も、見た目は Table が持つ。</li><li>Header・Row・Cell は Table の部位であり、別に登録しない。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>行が0件のときは見出しを残し、本文の位置に利用側が渡す State View を置く。</li><li>見出しのセルには文字以外の要素も置け、列ごとに揃え（左・中央・右）を指定できる。</li></ul></section><p class="sample-caption">CMP-000047%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/Table ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000047/component_definition.md</code></p>
+</main></body></html>

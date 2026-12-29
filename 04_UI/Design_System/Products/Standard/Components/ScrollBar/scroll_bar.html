@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scroll Bar｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/ScrollBar" data-version="ds.6" data-part="ScrollBar"><main>
+<h1>Scroll Bar</h1>
+<p class="lead">スクロールできる内容の位置と量を示します。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>標準のスクロールに見た目だけを与え、独自の DOM やドラッグを持たない。方向と表示は Container が決める。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>Container のスクロールする内容に使う。Variant は Vertical・Horizontal で、Container の指定に従う。</p>
+<div class="recordTable"><table><thead><tr><th>Container の指定</th><th>選べる値</th></tr></thead><tbody><tr><td>Scroll（方向）</td><td>None・Vertical・Horizontal・Both</td></tr><tr><td>Visibility（表示）</td><td>Auto・Always・Hidden。Hidden でもスクロールできる</td></tr></tbody></table></div></section>
+<section><h2>設計根拠</h2>
+<ul><li>Container は太さ、Track は色、Thumb は Default・Hover・Pressed の色と角丸を持つ。</li><li>標準テーマの選定案の値は、太さ 8px、Track は透明、Thumb は 18%・Hover 36% とする。Thumb の Pressed（56%）は新しく設計した。</li><li>太さはテーマにより 4px・6px になる。</li><li>製品の見た目は、製品の範囲（.system）の全域に付ける。Viewer の枠と、.system の中にある Visual Design の閲覧の道具（Variations の表・見本の枠）には及ぼさず、閲覧側が自身の細いバーを指定する。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>無効の状態（Disabled）は持たない。</li><li>焦点は、スクロールする本文（Content）が受ける。</li><li>対応する環境では擬似要素、それ以外は標準の CSS（scrollbar-width・scrollbar-color）で描く。</li></ul></section><p class="sample-caption">CMP-000083%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/ScrollBar ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000083/component_definition.md</code></p>
+</main></body></html>

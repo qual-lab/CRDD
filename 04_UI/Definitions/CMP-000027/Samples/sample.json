@@ -1,0 +1,37 @@
+{
+ "page": {
+  "category": "Inputs",
+  "path": "Components/DateField/date_field.html",
+  "viewpoint": "日付のみと時刻付きで、空欄や変更不可の扱いを比較します。",
+  "format": "interaction"
+ },
+ "properties": {"label": "提出期限", "value": "2026-04-15", "region": "日本時間"},
+ "options": {
+  "Variant": {
+   "Date": {
+    "variant": "Date",
+    "label": "提出期限",
+    "value": "2026-04-15",
+    "min": "2026-04-01",
+    "max": "2026-06-30"
+   },
+   "DateTime": {"variant": "DateTime", "label": "会議の開始", "value": "2026-04-03T10:00", "region": "日本時間"}
+  },
+  "状態": {
+   "入力可": {},
+   "エラー": {"value": "", "error": "期間内の日付を入力してください"},
+   "読取専用": {"readOnly": true},
+   "無効": {"disabled": true}
+  }
+ },
+ "card": {"set": {}},
+ "states": {
+  "variants": {
+   "Date": {"label": "提出期限", "value": "2026-04-15"},
+   "DateTime": {"label": "会議の開始", "value": "2026-04-03T10:00", "region": "日本時間"}
+  },
+  "only": ["Default", "ReadOnly", "Disabled", "Invalid"],
+  "note": "カレンダーの図柄から開く一覧はブラウザーが描くため固定できない。開閉は Preview で操作して確かめる。"
+ },
+ "view": {"width": 360}
+}

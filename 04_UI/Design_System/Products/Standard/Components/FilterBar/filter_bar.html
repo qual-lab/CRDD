@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Filter Bar｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/FilterBar" data-version="ds.6" data-part="FilterBar"><main>
+<h1>Filter Bar</h1>
+<p class="lead">一覧の対象を絞り、該当数を確認します。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>検索欄・追加の条件（children）・まとめて戻す操作・件数を並べる。条件の意味・適用・戻し方は利用側が決める。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<div class="recordTable"><table><thead><tr><th>場面</th><th>置き場所</th></tr></thead><tbody><tr><td>通常</td><td>パネル外</td></tr><tr><td>列ごとに絞り込む</td><td>列内</td></tr></tbody></table></div>
+<div class="recordTable"><table><thead><tr><th>戻すもの</th><th>使う操作</th></tr></thead><tbody><tr><td>検索語</td><td>検索欄（Text Field の Search）の×</td></tr><tr><td>条件をまとめて</td><td>「絞り込みを解除」。利用側が reset を渡したときだけ示す</td></tr></tbody></table></div>
+<p>一覧への操作群を置くときは、actions を渡す。</p></section>
+<section><h2>設計根拠</h2>
+<ul><li>Variant は Primary だけとする。</li><li>区切り線は Separator の部位（Separator.Container.HeightMode など）で受ける。</li><li>折り返しの基準の幅は Bar.Width で持つ。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>actions を渡すと、Divider で区切った後に操作群を置く。</li><li>幅が足りないときは折り返す。</li></ul></section><p class="sample-caption">CMP-000070%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/FilterBar ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000070/component_definition.md</code></p>
+</main></body></html>

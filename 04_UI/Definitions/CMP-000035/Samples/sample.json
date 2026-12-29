@@ -1,0 +1,99 @@
+{
+ "page": {
+  "category": "Data Display",
+  "path": "Components/Link/link.html",
+  "viewpoint": "状態ごとの見え方を比較します。移動を止めた無効（Disabled）と、参照先を確認できない不正な URL（Invalid、警告の図柄付き）を区別して示します。",
+  "format": "interaction"
+ },
+ "properties": {"href": "#gallery", "external": false, "off": false, "shape": "both"},
+ "composition": {
+  "group": [
+   {
+    "part": "Words",
+    "of": "Link.Primary",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "text"},
+    "props": {
+     "href": {"$": "bind", "path": "href"},
+     "external": {"$": "bind", "path": "external"},
+     "disabled": {"$": "bind", "path": "off"},
+     "reason": {"$": "choose", "when": {"$": "bind", "path": "off"}, "to": "権限がありません"}
+    },
+    "children": [{"value": "資料を確認"}]
+   },
+   {
+    "part": "Both",
+    "of": "Link.Primary",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "both"},
+    "props": {
+     "icon": "files",
+     "href": {"$": "bind", "path": "href"},
+     "external": {"$": "bind", "path": "external"},
+     "disabled": {"$": "bind", "path": "off"},
+     "reason": {"$": "choose", "when": {"$": "bind", "path": "off"}, "to": "権限がありません"}
+    },
+    "children": [{"value": "資料を確認"}]
+   },
+   {
+    "part": "Mark",
+    "of": "Link.Primary",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "icon"},
+    "props": {
+     "icon": "files",
+     "label": "資料を確認",
+     "href": {"$": "bind", "path": "href"},
+     "external": {"$": "bind", "path": "external"},
+     "disabled": {"$": "bind", "path": "off"},
+     "reason": {"$": "choose", "when": {"$": "bind", "path": "off"}, "to": "権限がありません"}
+    }
+   }
+  ]
+ },
+ "options": {
+  "移動先": {
+   "ページ内": {"href": "#gallery", "external": false},
+   "別タブ": {"href": "../../Tokens/index.html", "external": true},
+   "不正なURL": {"href": "", "external": false}
+  },
+  "内容": {"文字": {"shape": "text"}, "図柄と文字": {"shape": "both"}, "図柄": {"shape": "icon"}},
+  "操作": {"操作可": {"off": false}, "無効": {"off": true}}
+ },
+ "card": {
+  "composition": {
+   "part": "Row",
+   "of": "Frame.Primary",
+   "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}},
+   "children": [
+    {"part": "Inner", "of": "Link.Primary", "props": {"href": "#gallery"}, "children": [{"value": "内部：実物へ"}]},
+    {
+     "part": "Outer",
+     "of": "Link.Primary",
+     "props": {"external": true, "href": "../../Tokens/index.html"},
+     "children": [{"value": "別タブ：Tokens"}]
+    },
+    {
+     "part": "Off",
+     "of": "Link.Primary",
+     "props": {"disabled": true, "reason": "権限がありません", "href": "#gallery"},
+     "children": [{"value": "無効：実物へ"}]
+    },
+    {"part": "Bad", "of": "Link.Primary", "props": {"href": ""}, "children": [{"value": "不正なURL：未設定"}]}
+   ]
+  }
+ },
+ "states": {
+  "properties": {"href": "#gallery", "off": false},
+  "composition": {
+   "part": "Subject",
+   "of": "Link.Primary",
+   "props": {
+    "icon": "files",
+    "href": {"$": "bind", "path": "href"},
+    "disabled": {"$": "bind", "path": "off"},
+    "reason": {"$": "choose", "when": {"$": "bind", "path": "off"}, "to": "閲覧権限がありません"}
+   },
+   "children": [{"value": "資料を確認"}]
+  },
+  "set": {"Disabled": {"off": true}, "Invalid": {"href": ""}}
+ },
+ "view": {"inline": ["preview"]}
+}

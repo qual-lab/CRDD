@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Avatar｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/Avatar" data-version="ds.6" data-part="Avatar"><main>
+<h1>Avatar</h1>
+<p class="lead">人物を名前の横で識別できるようにします。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>操作は持たず、クリックの責任は外側が持つ。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>人物を名前の横で識別できるようにする場面で使う。押せる場所にするときは Icon Button の子にする。</p>
+<div class="recordTable"><table><thead><tr><th>Variant</th><th>寸法（px）</th></tr></thead><tbody><tr><td>Small</td><td>24</td></tr><tr><td>Medium</td><td>32</td></tr><tr><td>Large</td><td>40</td></tr><tr><td>XLarge</td><td>48</td></tr></tbody></table></div></section>
+<section><h2>設計根拠</h2>
+<ul><li>原本の 34px は Medium 32 に揃えた（意図的な正規化）。</li><li>原本はサイドバー（枠付き・強調色）と利用者一覧・プロフィール（枠なし・選択面）で外観が違い、サイドバーの枠付き（Outlined）の円形に統一した。</li><li>枠線は全サイズ 2px とした（原本は 1px）。等倍表示では 1px の半透明の線が円に沿って途切れて見えたためで、意図的な変更である。</li><li>面は強調面を内容の面に混ぜた不透明の色にし、帯の上など置いた面の色に頼らずに頭文字を読めるようにする（置き場所から色を変えない）。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>画像（Image の Cover）、頭文字（Text、最大2文字）、人物の図柄（Icon）の順で表示する。</li><li>頭文字は呼出し側が作る。</li><li>文字の太さは Regular を明示し、親から受け継がない。</li><li>画像の読込に失敗したら Image の欠損表示ではなく頭文字へ切り替え、代替表示を二重にしない。</li></ul></section><p class="sample-caption">CMP-000029%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/Avatar ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000029/component_definition.md</code></p>
+</main></body></html>

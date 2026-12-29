@@ -1,0 +1,153 @@
+{
+ "page": {
+  "category": "Collections",
+  "path": "Components/Tree/tree.html",
+  "viewpoint": "開閉と選択は別の操作です。すべて閉じる・展開・検索で親がない結果・最上位の葉・1件・深い階層・長い名前・0件を比べます。子を持たない行は、親になれる種類の行でも、葉と同じく開閉を出しません。",
+  "format": "interaction"
+ },
+ "properties": {
+  "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.展開.items"},
+  "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.展開.open"},
+  "at": "A-12"
+ },
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {"value": 320, "unit": "px"},
+    "MaxWidth": {"value": 100, "unit": "%"}
+   }
+  },
+  "children": [
+   {
+    "part": "Work",
+    "of": "Tree.Primary",
+    "props": {
+     "label": "準備の階層",
+     "items": {"$": "bind", "path": "items"},
+     "defaultExpanded": {"$": "bind", "path": "open"},
+     "selected": {"$": "bind", "path": "at"},
+     "onSelect": {"$": "event", "path": "pick"}
+    },
+    "slots": {
+     "empty": [
+      {"part": "Empty", "of": "StateView.Primary", "props": {"kind": "Empty", "message": "表示する項目はありません。"}}
+     ]
+    }
+   }
+  ]
+ },
+ "events": {"pick": [{"set": {"at": {"$": "raised", "at": 0}}}]},
+ "options": {
+  "状況": {
+   "展開": {
+    "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.展開.items"},
+    "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.展開.open"}
+   },
+   "すべて閉じる": {
+    "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.すべて閉じる.items"},
+    "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.すべて閉じる.open"}
+   },
+   "検索で親なし": {
+    "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.検索で親なし.items"},
+    "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.検索で親なし.open"}
+   },
+   "最上位の葉": {
+    "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.最上位の葉.items"},
+    "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.最上位の葉.open"}
+   },
+   "1件": {
+    "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.1件.items"},
+    "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.1件.open"}
+   },
+   "深い階層": {
+    "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.深い階層.items"},
+    "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.深い階層.open"}
+   },
+   "長い名前": {
+    "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.長い名前.items"},
+    "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.長い名前.open"}
+   },
+   "0件": {
+    "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.0件.items"},
+    "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.0件.open"}
+   }
+  }
+ },
+ "comparison": {
+  "properties": {
+   "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.展開.items"},
+   "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.展開.open"},
+   "at": "A-12"
+  },
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {"value": 260, "unit": "px"},
+     "MaxWidth": {"value": 100, "unit": "%"}
+    }
+   },
+   "children": [
+    {
+     "part": "Work",
+     "of": "Tree.Primary",
+     "props": {
+      "label": "準備の階層",
+      "items": {"$": "bind", "path": "items"},
+      "defaultExpanded": {"$": "bind", "path": "open"},
+      "selected": {"$": "bind", "path": "at"},
+      "onSelect": {"$": "event", "path": "pick"}
+     },
+     "slots": {
+      "empty": [
+       {"part": "Empty", "of": "StateView.Primary", "props": {"kind": "Empty", "message": "表示する項目はありません。"}}
+      ]
+     }
+    }
+   ]
+  },
+  "events": {"pick": [{"set": {"at": {"$": "raised", "at": 0}}}]},
+  "columns": {
+   "label": "状況",
+   "choices": {
+    "すべて閉じる": {
+     "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.すべて閉じる.items"},
+     "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.すべて閉じる.open"}
+    },
+    "展開": {
+     "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.展開.items"},
+     "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.展開.open"}
+    },
+    "検索で親なし": {
+     "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.検索で親なし.items"},
+     "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.検索で親なし.open"}
+    },
+    "最上位の葉": {
+     "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.最上位の葉.items"},
+     "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.最上位の葉.open"}
+    },
+    "1件": {
+     "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.1件.items"},
+     "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.1件.open"}
+    },
+    "深い階層": {
+     "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.深い階層.items"},
+     "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.深い階層.open"}
+    },
+    "長い名前": {
+     "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.長い名前.items"},
+     "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.長い名前.open"}
+    },
+    "0件": {
+     "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.0件.items"},
+     "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.0件.open"}
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,164 @@
+{
+ "page": {
+  "category": "Collections",
+  "path": "Components/Board/board.html",
+  "viewpoint": "列は横に送り、各列は列の中で縦に送ります。狭い幅では列を開閉し、選んだカードへ戻ることを確かめます。",
+  "format": "arrangement"
+ },
+ "properties": {
+  "lanes": {"$": "sample", "path": "UI-000024/sample.data.plan.lanes.通常"},
+  "narrow": false,
+  "at": "A-12",
+  "open0": false,
+  "open1": false,
+  "open2": true,
+  "open3": false,
+  "open4": false
+ },
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {
+     "$": "choose",
+     "when": {"$": "bind", "path": "narrow"},
+     "to": {"value": 360, "unit": "px"},
+     "other": {"value": 760, "unit": "px"}
+    },
+    "MaxWidth": {"value": 100, "unit": "%"},
+    "HeightMode": "Fixed",
+    "Height": {
+     "$": "choose",
+     "when": {"$": "bind", "path": "narrow"},
+     "to": {"value": 520, "unit": "px"},
+     "other": {"value": 300, "unit": "px"}
+    }
+   }
+  },
+  "children": [
+   {
+    "part": "Work",
+    "of": "Board.Primary",
+    "props": {
+     "label": "状態ごとの項目",
+     "lanes": {
+      "$": "repeat",
+      "each": {"of": {"$": "bind", "path": "lanes"}, "as": "lane", "key": {"$": "bind", "path": "lane.id"}},
+      "item": {
+       "id": {"$": "bind", "path": "lane.id"},
+       "title": {"$": "bind", "path": "lane.title"},
+       "empty": {
+        "$": "nodes",
+        "nodes": [
+         {"part": "None", "of": "StateView.Primary", "props": {"kind": "Empty", "message": "この状態の項目はありません。"}}
+        ]
+       },
+       "items": {
+        "$": "repeat",
+        "each": {"of": {"$": "bind", "path": "lane.cards"}, "as": "c", "key": {"$": "bind", "path": "c.id"}},
+        "item": {
+         "$": "nodes",
+         "nodes": [
+          {
+           "part": "Card",
+           "of": "Container.Card",
+           "props": {
+            "selectable": true,
+            "label": {"$": "bind", "path": "c.label"},
+            "selected": {
+             "$": "equals",
+             "of": {"$": "bind", "path": "c.id"},
+             "to": {"$": "bind", "path": "at"}
+            },
+            "onSelect": {"$": "event", "path": "pick", "args": [{"$": "bind", "path": "c.id"}]}
+           },
+           "children": [
+            {
+             "part": "Name",
+             "of": "Text.BodyLarge",
+             "props": {"weight": "Medium"},
+             "children": [{"value": {"$": "bind", "path": "c.label"}}]
+            },
+            {"part": "Code", "of": "Identifier.Primary", "props": {"value": {"$": "bind", "path": "c.id"}}},
+            {"part": "Meta", "of": "Text.BodySmall", "children": [{"value": {"$": "bind", "path": "c.meta"}}]}
+           ]
+          }
+         ]
+        }
+       }
+      }
+     },
+     "expanded": [
+      {"$": "choose", "when": {"$": "bind", "path": "open0"}, "to": "未着手", "other": ""},
+      {"$": "choose", "when": {"$": "bind", "path": "open1"}, "to": "進行中", "other": ""},
+      {"$": "choose", "when": {"$": "bind", "path": "open2"}, "to": "確認待ち", "other": ""},
+      {"$": "choose", "when": {"$": "bind", "path": "open3"}, "to": "遅れ", "other": ""},
+      {"$": "choose", "when": {"$": "bind", "path": "open4"}, "to": "完了", "other": ""}
+     ],
+     "onToggle": {
+      "$": "event",
+      "path": "fold",
+      "args": [
+       {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "raised", "at": 0}, "to": "未着手"},
+        "to": {"$": "not", "of": {"$": "bind", "path": "open0"}},
+        "other": {"$": "bind", "path": "open0"}
+       },
+       {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "raised", "at": 0}, "to": "進行中"},
+        "to": {"$": "not", "of": {"$": "bind", "path": "open1"}},
+        "other": {"$": "bind", "path": "open1"}
+       },
+       {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "raised", "at": 0}, "to": "確認待ち"},
+        "to": {"$": "not", "of": {"$": "bind", "path": "open2"}},
+        "other": {"$": "bind", "path": "open2"}
+       },
+       {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "raised", "at": 0}, "to": "遅れ"},
+        "to": {"$": "not", "of": {"$": "bind", "path": "open3"}},
+        "other": {"$": "bind", "path": "open3"}
+       },
+       {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "raised", "at": 0}, "to": "完了"},
+        "to": {"$": "not", "of": {"$": "bind", "path": "open4"}},
+        "other": {"$": "bind", "path": "open4"}
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ "events": {
+  "pick": [{"set": {"at": {"$": "raised", "at": 0}}}],
+  "fold": [
+   {
+    "set": {
+     "open0": {"$": "raised", "at": 0},
+     "open1": {"$": "raised", "at": 1},
+     "open2": {"$": "raised", "at": 2},
+     "open3": {"$": "raised", "at": 3},
+     "open4": {"$": "raised", "at": 4}
+    }
+   }
+  ]
+ },
+ "options": {
+  "状況": {
+   "通常": {"lanes": {"$": "sample", "path": "UI-000024/sample.data.plan.lanes.通常"}, "narrow": false},
+   "空の列": {"lanes": {"$": "sample", "path": "UI-000024/sample.data.plan.lanes.空の列"}, "narrow": false},
+   "狭い幅": {"lanes": {"$": "sample", "path": "UI-000024/sample.data.plan.lanes.通常"}, "narrow": true},
+   "0件": {"lanes": {"$": "sample", "path": "UI-000024/sample.data.plan.lanes.0件"}, "narrow": false}
+  }
+ },
+ "comparison": {"columns": "状況"},
+ "view": {"wide": true}
+}

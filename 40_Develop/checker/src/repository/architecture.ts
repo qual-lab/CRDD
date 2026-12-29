@@ -18,6 +18,7 @@ import {
   parseArchitectureDetail,
   parseArchitectureDetailMap,
   parseArchitectureIndex,
+  parseUiDefinition,
 } from "@qual-lab/crdd-document-model";
 import { mapArchitectureDomainIssueToFinding } from "../report/convert.ts";
 import type { DocumentFinding } from "../report/types.ts";
@@ -215,7 +216,22 @@ export function inspectArchitectureRepository(
         result.add(entry.name);
     return result;
   };
-  const uiIds = definitionIds("04_UI", "UI", "ui_definition.md");
+  // 画面を持たないUIは共通の設計だけを所有し、Architectureの分析入力にならない。
+  const uiIds = new Set(
+    [...definitionIds("04_UI", "UI", "ui_definition.md")].filter((id) => {
+      const file = path.join(
+        root,
+        "04_UI",
+        "Definitions",
+        id,
+        "ui_definition.md",
+      );
+      return parseUiDefinition(
+        { path: relative(file), content: read(file) },
+        id,
+      ).result.hasScreens;
+    }),
+  );
   const specIds = definitionIds("05_SPEC", "SPEC", "spec_definition.md");
   const analysisRoot = path.join(root, "06_Architecture", "Analysis");
   const analyses: ArchitectureAnalysis[] = [];

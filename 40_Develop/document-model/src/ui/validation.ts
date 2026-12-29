@@ -21,7 +21,7 @@ import type {
  */
 export function validateUiIndex(model: UiIndex): readonly DocumentIssue[] {
   return model.entries.flatMap((entry) =>
-    entry.uxIds.length === 0 || entry.iaIds.length === 0
+    entry.hasScreens && (entry.uxIds.length === 0 || entry.iaIds.length === 0)
       ? [
           {
             kind: "artifact.ui.registry-row-invalid",
@@ -177,6 +177,25 @@ export function validateUiDefinition(
       .filter((key) => key.endsWith(`|${expectedUiId}`))
       .map((key) => key.split("|")[0] as string),
   );
+  if (!model.hasScreens) {
+    const headings = model.syntaxTokens.map(({ text }) => text.trim());
+    if (
+      !headings.includes(`UI ID: \u0060${expectedUiId}\u0060`) ||
+      ["## 役割", "## 画面を持たない理由", "## 受け継ぐ側", "## 制約"].some(
+        (heading) => headings.filter((text) => text === heading).length !== 1,
+      ) ||
+      model.uxAnalysis.length > 0 ||
+      model.iaAnalysis.length > 0
+    )
+      issues.push({
+        kind: "artifact.ui.definition-contract-invalid",
+        targetIdentity: source.path,
+        location: { path: source.path },
+        reason: "definition-contract-invalid",
+        details: {},
+      });
+    return issues;
+  }
   const isFormalInputMismatch =
     !formalSection?.includes("正式入力そのものではない") ||
     formalUxIds.size !== analysisUxIds.size ||
@@ -271,6 +290,14 @@ export function uiChecklistItems(kind: UiChecklistRequest["kind"]): string[] {
     "Behavior Rule、Architecture方式またはSource実装を先取りしていない",
     "Visual ArtifactだけでContractを代替していない",
     "補足定義へ必須情報を退避していない",
+  ];
+
+  const uiDefinitionWithoutScreensChecklistItemTexts = [
+    "画面を持たない理由と、受け継ぐ側のUIを示した",
+    "共通の設計だけを所有し、特定の製品・画面の意味を含めていない",
+    "構成部品・値・素材・実装で、受け継ぐ側を参照していない",
+    "画面・UX分析・IA分析を持つようになった場合に通常のUI定義へ戻す条件を示した",
+    "Open・GapとOwner工程へ戻す条件を明示した",
   ];
 
   const uiDetailIndexChecklistItemTexts = [
@@ -382,6 +409,7 @@ export function uiChecklistItems(kind: UiChecklistRequest["kind"]): string[] {
     analysis_ux: uiAnalysisUxChecklistItemTexts,
     analysis_ia: uiAnalysisIaChecklistItemTexts,
     definition: uiDefinitionChecklistItemTexts,
+    definition_without_screens: uiDefinitionWithoutScreensChecklistItemTexts,
     detail_index: uiDetailIndexChecklistItemTexts,
     area: uiAreaChecklistItemTexts,
     screen: uiScreenChecklistItemTexts,
@@ -494,7 +522,11 @@ export function inspectUiConsistency(
       );
     case "ui_detail_coverage": {
       const { detail, index } = request;
-      const actualIds = new Set(index.entries.map((entry) => entry.identity));
+      const actualIds = new Set(
+        index.entries
+          .filter((entry) => entry.hasScreens)
+          .map((entry) => entry.identity),
+      );
       const model = detail.result;
       const ids = model.entries.map((entry) => entry.identity);
       const invalid = detail.issues.find(
@@ -676,7 +708,15 @@ function inspectUiRelations(
   );
   const definitionUxUi = new Set(definitionUxUiKeys);
   const definitionIaUi = new Set(definitionIaUiKeys);
+  const declaredScreens = new Map(
+    index.entries.map((entry) => [entry.identity, entry.hasScreens]),
+  );
   if (
+    definitions.some(
+      (model) =>
+        (declaredScreens.get(model.expectedIdentity) ?? model.hasScreens) !==
+        model.hasScreens,
+    ) ||
     registryUxUiKeys.length !== registryUxUi.size ||
     registryIaUiKeys.length !== registryIaUi.size ||
     analysisUxUiKeys.length !== analysisUxUi.size ||

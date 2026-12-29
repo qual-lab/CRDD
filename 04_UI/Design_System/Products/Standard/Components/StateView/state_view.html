@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>State View｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/StateView" data-version="ds.6" data-part="StateView"><main>
+<h1>State View</h1>
+<p class="lead">情報が表示されない理由を利用者に伝えます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>どの状態で出すか、文言、操作の有無は利用側が決める。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>内容を表示できない理由を、その領域の中で伝えるときに使う。</p>
+<div class="recordTable"><table><thead><tr><th>状態</th><th>場面</th></tr></thead><tbody><tr><td>Empty</td><td>データなし</td></tr><tr><td>NoResults</td><td>絞り込みで0件</td></tr><tr><td>Unselected</td><td>未選択</td></tr><tr><td>Loading</td><td>読込中</td></tr><tr><td>Failure</td><td>取得失敗</td></tr><tr><td>Denied</td><td>権限なし</td></tr><tr><td>Offline</td><td>オフライン</td></tr></tbody></table></div>
+<ul><li>Collection の0件は、各 Collection の本文の位置に置き、見出し・絞り込み・操作は残す。</li><li>折り畳みは0件ではない。</li><li>文言（Message）は必須、説明（Description）・図柄（Icon）・操作（Action）は任意。操作は必要なときだけ置く。</li></ul></section>
+<section><h2>設計根拠</h2>
+<ul><li>公開部品として Collections に置く。</li><li>状態の名前を見出しとして自動で出さず、文言と重複させない。</li><li>状態ごとに色・図柄を足さない。</li><li>選定案に合わせ、弱い文字色の13px、余白16px、間隔8px、背景と枠なし、中央寄せとする。</li><li>Primary と別に Inline の Variant は設けず、置き場所の広さは利用側の領域が決める。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>変化を通知するのは Loading・NoResults（status）と Failure（alert）だけとし、ほかの状態は通知しない。</li><li>焦点は中の操作が持つ。</li><li>余白は State View 自身の値で持ち、狭い幅でも16pxを保つ。</li></ul></section><p class="sample-caption">CMP-000060%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/StateView ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000060/component_definition.md</code></p>
+</main></body></html>

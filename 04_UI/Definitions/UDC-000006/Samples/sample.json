@@ -1,0 +1,101 @@
+{
+ "page": {
+  "category": "Custom",
+  "path": "Components/WorkCard/work_card.html",
+  "viewpoint": "判断待ち・受入・先行待ちの注意と、未選択・選択中を比べます。",
+  "format": "content"
+ },
+ "properties": {"name": "初期描画を短縮", "at": "t184"},
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {"value": 240, "unit": "px"},
+    "MaxWidth": {"value": 100, "unit": "%"},
+    "Gap": "L2"
+   }
+  },
+  "children": [
+   {
+    "part": "First",
+    "of": "WorkCard.Primary",
+    "props": {
+     "identifier": "TSK-000184",
+     "name": {"$": "bind", "path": "name"},
+     "meta": "佐藤 · 4/16",
+     "attention": "判断待ち",
+     "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "t184"},
+     "onSelect": {"$": "event", "path": "pick", "args": ["t184"]}
+    }
+   },
+   {
+    "part": "Second",
+    "of": "WorkCard.Primary",
+    "props": {
+     "identifier": "TSK-000185",
+     "name": "計測ログを共通化",
+     "meta": "鈴木 · 4/12",
+     "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "t185"},
+     "onSelect": {"$": "event", "path": "pick", "args": ["t185"]}
+    }
+   }
+  ]
+ },
+ "events": {"pick": [{"set": {"at": {"$": "raised", "at": 0}}}]},
+ "options": {"内容": {"標準": {"name": "初期描画を短縮"}, "長い名前": {"name": "公開前の確認として、検索結果の初期表示と大容量の資料の読込みを同じ条件で計測し直す"}}},
+ "comparison": {
+  "properties": {"name": "初期描画を短縮", "on": false, "slim": false},
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {
+      "$": "choose",
+      "when": {"$": "bind", "path": "slim"},
+      "to": {"value": 150, "unit": "px"},
+      "other": {"value": 220, "unit": "px"}
+     }
+    }
+   },
+   "children": [
+    {
+     "part": "Card",
+     "of": "WorkCard.Primary",
+     "props": {
+      "identifier": "TSK-000184",
+      "name": {"$": "bind", "path": "name"},
+      "meta": "佐藤 · 4/16",
+      "attention": {"$": "bind", "path": "attention"},
+      "selected": {"$": "bind", "path": "on"},
+      "onSelect": {"$": "event", "path": "press"}
+     }
+    }
+   ]
+  },
+  "rows": {
+   "label": "注意",
+   "choices": {
+    "なし（未選択）": {"on": false},
+    "なし（選択中）": {"on": true},
+    "判断待ち（未選択）": {"on": false, "attention": "判断待ち"},
+    "判断待ち（選択中）": {"on": true, "attention": "判断待ち"},
+    "受入（未選択）": {"on": false, "attention": "受入"},
+    "受入（選択中）": {"on": true, "attention": "受入"},
+    "先行待ち（未選択）": {"on": false, "attention": "先行待ち"},
+    "先行待ち（選択中）": {"on": true, "attention": "先行待ち"}
+   }
+  },
+  "columns": {
+   "label": "名称・幅",
+   "choices": {
+    "標準": {"name": "初期描画を短縮", "slim": false},
+    "長い名前": {"name": "公開前の確認として、検索結果の初期表示と大容量の資料の読込みを同じ条件で計測し直す", "slim": false},
+    "狭い幅": {"name": "初期描画を短縮", "slim": true}
+   }
+  }
+ }
+}

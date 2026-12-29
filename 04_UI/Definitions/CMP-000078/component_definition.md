@@ -4,10 +4,12 @@
 
 - CMP ID: `CMP-000078`
 - 定義版: 1
-- 状態: 発行済み・内容未承認
+- 状態: 廃止・移行済み
+- 後継: [UDC-000003](../UDC-000003/component_definition.md)
+- 移行の理由: Workbenchだけで使うため、製品固有の部品へ移した。
 - 技術キー: `Components/CommitHistoryItem`
 - 対象資産版: `ds.6`
-- 操作見本: [Commit History Item](../../Design_System/Components/CommitHistoryItem/commit_history_item.html)
+- 操作見本: [Commit History Item](../../Design_System/Products/Workbench/Components/CommitHistoryItem/commit_history_item.html)
 
 ## 目的と採否
 
@@ -26,11 +28,17 @@ List Item を使う製品固有の部品（Custom）として、業務の意味�
 
 ## 共通利用と検証
 
-[直接・間接利用](../../02_Visual_Design.html#usage)は画面登録から確認する。試行での利用を複数画面への組込実績とは扱わない。[対応表と未確認範囲](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#d27-map)。
+[直接・間接利用](../../02_Visual_Design.html#UI-000021~usage)は画面登録から確認する。試行での利用を複数画面への組込実績とは扱わない。[対応表と未確認範囲](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#d27-map)。
 
 ## 変更履歴
 
 第1版（候補）　構成部品を自身が直接使う部品に限った（Text は List Item・Identifier を経由する利用として導出する）。
 継承の判断：List Item・Tree Item・Container 等をそのまま置き、それらの属性を変えないため、継承ではなく利用とする。
+意匠と配置の差は、定義から生成する公開入力 appearance（部位 → 属性 → 状態）で受ける。
+選択の処理を onSelect にした（旧 select）。
+見本の操作中の見た目は、公開入力を持たず、閲覧画面が固定する。
+寸法は [Frame](../CMP-000091/component_definition.md) から受け継ぎ、構成部品の属性は部位ごとの ID で受ける。
+大きさは部品自身の Container だけで指定し、行（Row）の寸法としては公開しない。
+この部品が決して描かない部位の属性は、理由を定義に書いて公開から外した。
 
 第1版　List Item を使う Custom 部品として発行。

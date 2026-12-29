@@ -1,0 +1,299 @@
+{
+  "Semantic": {
+    "Components": {
+      "ExecutionMonitor": {
+        "Primary": {
+          "Border": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      0.3843137254901961,
+                      0.5882352941176471,
+                      0.611764705882353
+                    ],
+                    "alpha": 1
+                  }
+                }
+              ]
+            }
+          },
+          "Running": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      0.7372549019607844,
+                      1,
+                      0.796078431372549
+                    ],
+                    "alpha": 1
+                  }
+                }
+              ]
+            }
+          },
+          "Waiting": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      1,
+                      0.8823529411764706,
+                      0.6470588235294118
+                    ],
+                    "alpha": 1
+                  }
+                }
+              ]
+            }
+          },
+          "RunState": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      0.13725490196078433,
+                      0.45098039215686275,
+                      0.21176470588235294
+                    ],
+                    "alpha": 1
+                  }
+                }
+              ]
+            }
+          },
+          "WaitState": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      0.5764705882352941,
+                      0.3137254901960784,
+                      0
+                    ],
+                    "alpha": 1
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "ChangedFileItem": {
+        "Primary": {
+          "Status": {
+            "Fill": {
+              "Added": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "mix": [
+                        "{Semantic.Base.Change.Added.Color}",
+                        74,
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            0,
+                            0.19607843137254902,
+                            0.2235294117647059
+                          ],
+                          "alpha": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "Modified": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "colorSpace": "srgb",
+                      "components": [
+                        0.4265882352941176,
+                        0.2831372549019608,
+                        0.05811764705882353
+                      ],
+                      "alpha": 1
+                    }
+                  }
+                ]
+              },
+              "Deleted": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "mix": [
+                        "{Semantic.Base.Change.Removed.Color}",
+                        74,
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            0,
+                            0.19607843137254902,
+                            0.2235294117647059
+                          ],
+                          "alpha": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "Renamed": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "mix": [
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            0.396078431372549,
+                            0.2196078431372549,
+                            0.592156862745098
+                          ],
+                          "alpha": 1
+                        },
+                        74,
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            0,
+                            0.19607843137254902,
+                            0.2235294117647059
+                          ],
+                          "alpha": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "Untracked": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "mix": [
+                        "{Semantic.Base.Structural.Muted.Color}",
+                        74,
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            0,
+                            0.19607843137254902,
+                            0.2235294117647059
+                          ],
+                          "alpha": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "Conflicted": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "mix": [
+                        "{Semantic.Base.Functional.Warning.Color}",
+                        74,
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            0,
+                            0.19607843137254902,
+                            0.2235294117647059
+                          ],
+                          "alpha": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "Submodule": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "mix": [
+                        "{Semantic.Base.Structural.Foreground.Color}",
+                        74,
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            0,
+                            0.19607843137254902,
+                            0.2235294117647059
+                          ],
+                          "alpha": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "Unknown": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "mix": [
+                        "{Semantic.Base.Structural.Muted.Color}",
+                        74,
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            0,
+                            0.19607843137254902,
+                            0.2235294117647059
+                          ],
+                          "alpha": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

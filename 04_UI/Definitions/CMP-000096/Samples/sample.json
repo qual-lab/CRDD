@@ -1,0 +1,119 @@
+{
+ "page": {
+  "category": "Layout",
+  "path": "Components/SectionNavigation/section_navigation.html",
+  "viewpoint": "節を押したときと手でスクロールしたときの現在地を比べ、短い最後の節も現在地になるか確認します。",
+  "format": "interaction"
+ },
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {"Container": {"HeightMode": "Fixed", "Height": {"value": 220, "unit": "px"}}},
+  "children": [
+   {
+    "part": "Sections",
+    "of": "SectionNavigation.Primary",
+    "identity": {"$": "bind", "path": "first"},
+    "props": {
+     "label": "詳細内",
+     "defaultValue": {"$": "bind", "path": "first"},
+     "sections": [
+      {
+       "id": "summary",
+       "title": "概要",
+       "content": {
+        "$": "nodes",
+        "nodes": [
+         {
+          "part": "SummaryBody",
+          "of": "Frame.Primary",
+          "appearance": {"Container": {"Gap": "L2"}},
+          "children": [
+           {"part": "Summary0", "of": "Text.BodyMedium", "children": [{"value": "展示会の目的と背景（1）"}]},
+           {"part": "Summary1", "of": "Text.BodyMedium", "children": [{"value": "展示会の目的と背景（2）"}]},
+           {"part": "Summary2", "of": "Text.BodyMedium", "children": [{"value": "展示会の目的と背景（3）"}]},
+           {"part": "Summary3", "of": "Text.BodyMedium", "children": [{"value": "展示会の目的と背景（4）"}]}
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "id": "schedule",
+       "title": "日程",
+       "content": {
+        "$": "nodes",
+        "nodes": [
+         {
+          "part": "ScheduleBody",
+          "of": "Frame.Primary",
+          "appearance": {"Container": {"Gap": "L2"}},
+          "children": [
+           {"part": "Schedule0", "of": "Text.BodyMedium", "children": [{"value": "準備と当日の日程（1）"}]},
+           {"part": "Schedule1", "of": "Text.BodyMedium", "children": [{"value": "準備と当日の日程（2）"}]},
+           {"part": "Schedule2", "of": "Text.BodyMedium", "children": [{"value": "準備と当日の日程（3）"}]}
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "id": "venue",
+       "title": "会場",
+       "content": {
+        "$": "nodes",
+        "nodes": [
+         {
+          "part": "VenueBody",
+          "of": "Frame.Primary",
+          "appearance": {"Container": {"Gap": "L2"}},
+          "children": [
+           {"part": "Venue0", "of": "Text.BodyMedium", "children": [{"value": "会場の配置と設備（1）"}]},
+           {"part": "Venue1", "of": "Text.BodyMedium", "children": [{"value": "会場の配置と設備（2）"}]},
+           {"part": "Venue2", "of": "Text.BodyMedium", "children": [{"value": "会場の配置と設備（3）"}]},
+           {"part": "Venue3", "of": "Text.BodyMedium", "children": [{"value": "会場の配置と設備（4）"}]},
+           {"part": "Venue4", "of": "Text.BodyMedium", "children": [{"value": "会場の配置と設備（5）"}]},
+           {"part": "Venue5", "of": "Text.BodyMedium", "children": [{"value": "会場の配置と設備（6）"}]}
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "id": "inquiry",
+       "title": "問い合わせ",
+       "content": {
+        "$": "nodes",
+        "nodes": [{"part": "Inquiry0", "of": "Text.BodyMedium", "children": [{"value": "問い合わせの窓口（1）"}]}]
+       }
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "properties": {"first": "summary"},
+ "options": {"最初の現在地": {"概要": {"first": "summary"}, "会場": {"first": "venue"}}},
+ "states": {
+  "properties": {"first": "summary"},
+  "composition": {
+   "part": "Sections",
+   "of": "SectionNavigation.Primary",
+   "identity": {"$": "bind", "path": "first"},
+   "props": {
+    "label": "詳細内",
+    "defaultValue": {"$": "bind", "path": "first"},
+    "sections": [
+     {"id": "summary", "title": "概要", "content": {"$": "nodes", "nodes": []}},
+     {"id": "schedule", "title": "日程", "content": {"$": "nodes", "nodes": []}},
+     {"id": "venue", "title": "会場", "content": {"$": "nodes", "nodes": []}},
+     {"id": "inquiry", "title": "問い合わせ", "content": {"$": "nodes", "nodes": []}}
+    ]
+   }
+  },
+  "set": {"Selected": {"first": "schedule"}},
+  "only": ["Default", "Hover"],
+  "at": {"role": "button", "name": "日程"},
+  "note": "比べる対象は2番目の項目（日程）。Pressed は Hover と同じ見た目で、項目ごとの無効は持たない。"
+ }
+}

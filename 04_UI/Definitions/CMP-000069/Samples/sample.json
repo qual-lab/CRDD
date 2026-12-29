@@ -1,0 +1,74 @@
+{
+ "page": {
+  "category": "App Structure",
+  "path": "Components/PageHeader/page_header.html",
+  "viewpoint": "表示を切り替え、更新し、タイトル・表示の切替・右側の操作が幅に応じてどこに並ぶか確認します。",
+  "format": "arrangement"
+ },
+ "properties": {"view": "list", "detail": true},
+ "composition": {
+  "part": "Head",
+  "of": "PageHeader.Primary",
+  "slots": {
+   "title": [{"part": "Title", "of": "Text.HeadingLarge", "children": [{"value": "展示会の準備"}]}],
+   "views": [
+    {
+     "part": "Views",
+     "of": "Tabs.Primary",
+     "props": {
+      "label": "表示",
+      "value": {"$": "bind", "path": "view"},
+      "options": [{"id": "list", "label": "一覧"}, {"id": "date", "label": "日程"}]
+     }
+    }
+   ],
+   "actions": [
+    {
+     "part": "Refresh",
+     "of": "IconButton.Primary",
+     "props": {"label": "更新", "onClick": {"$": "event", "path": "refresh"}},
+     "children": [{"part": "RefreshIcon", "of": "Icon.Small", "props": {"icon": "refresh"}}]
+    },
+    {
+     "part": "Detail",
+     "of": "IconButton.Primary",
+     "props": {
+      "label": {"$": "choose", "when": {"$": "bind", "path": "detail"}, "to": "詳細を閉じる", "other": "詳細を開く"},
+      "onClick": {
+       "$": "event",
+       "path": "toggle",
+       "args": [{"$": "not", "of": {"$": "bind", "path": "detail"}}]
+      }
+     },
+     "children": [
+      {
+       "part": "DetailIcon",
+       "of": "Icon.Small",
+       "props": {
+        "icon": {
+         "$": "choose",
+         "when": {"$": "bind", "path": "detail"},
+         "to": "close-detail",
+         "other": "open-detail"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "part": "Apart",
+     "of": "IconButton.Primary",
+     "props": {"label": "別タブで開く", "onClick": {"$": "event", "path": "apart"}},
+     "children": [{"part": "ApartIcon", "of": "Icon.Small", "props": {"icon": "detach"}}]
+    }
+   ]
+  }
+ },
+ "events": {"toggle": [{"set": {"detail": {"$": "raised", "at": 0}}}]},
+ "options": {
+  "表示": {"一覧": {"view": "list"}, "日程": {"view": "date"}},
+  "詳細": {"開く": {"detail": true}, "閉じる": {"detail": false}}
+ },
+ "card": {"set": {}},
+ "view": {"previewOnly": true, "stacked": true}
+}

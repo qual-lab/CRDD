@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Image｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/Image" data-version="ds.6" data-part="Image"><main>
+<h1>Image</h1>
+<p class="lead">説明に必要な画像を文中に配置します。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>操作と装飾（角丸・枠・背景・影・余白）は持たず、装飾は親が決める。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>ブランド素材（ロゴなど）は形状で使い分ける。</p>
+<div class="recordTable"><table><thead><tr><th>素材</th><th>使うもの</th></tr></thead><tbody><tr><td>正方形の印</td><td>Icon</td></tr><tr><td>横長・任意寸法の素材</td><td>Image</td></tr></tbody></table></div>
+<p>Variant は収め方で選ぶ。</p>
+<div class="recordTable"><table><thead><tr><th>Variant</th><th>収め方</th></tr></thead><tbody><tr><td>Contain</td><td>全体を枠に収める</td></tr><tr><td>Cover</td><td>枠を埋め、はみ出しを切り取る</td></tr></tbody></table></div></section>
+<section><h2>設計根拠</h2>
+<ul><li>収め方は設計時に選び、外観と見せる範囲が変わるため Variant とした。</li><li>装飾は親が決めるため、Image 固有の Token は持たない。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>寸法は任意で、呼出し側が指定する。</li><li>代替文を必須とする。</li><li>読込に失敗したら、同じ領域を保って欠損の図柄を出し、代替文を名前と補足に使う。親が代替表示を渡したらそれを優先する。</li><li>src を変えれば表示し直す。</li><li>読み込んだ画像の原寸と、読み込めなかったことを利用側へ知らせる。拡大・縮小・位置は利用側が持つ。</li></ul></section><p class="sample-caption">CMP-000037%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/Image ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000037/component_definition.md</code></p>
+</main></body></html>

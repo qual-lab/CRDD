@@ -1,0 +1,62 @@
+{
+ "page": {
+  "category": "App Structure",
+  "path": "Components/ToolBar/tool_bar.html",
+  "viewpoint": "操作を試し、幅を変えて群の区切りと折返しを確認します。",
+  "format": "arrangement"
+ },
+ "properties": {"count": 0},
+ "composition": {
+  "part": "Bar",
+  "of": "ToolBar.Primary",
+  "props": {
+   "label": "資料の操作",
+   "groups": [
+    {
+     "$": "nodes",
+     "nodes": [
+      {
+       "part": "Refresh",
+       "of": "Button.Secondary",
+       "props": {"onClick": {"$": "event", "path": "refresh"}},
+       "children": [{"value": "更新"}]
+      }
+     ]
+    },
+    {
+     "$": "nodes",
+     "nodes": [
+      {
+       "part": "All",
+       "of": "Button.Secondary",
+       "props": {"onClick": {"$": "event", "path": "select", "args": [10]}},
+       "children": [{"value": "すべて選択"}]
+      },
+      {
+       "part": "Clear",
+       "of": "Button.Secondary",
+       "props": {
+        "disabled": {"$": "equals", "of": {"$": "bind", "path": "count"}, "to": 0},
+        "onClick": {"$": "event", "path": "select", "args": [0]}
+       },
+       "children": [{"value": "選択を解除"}]
+      }
+     ]
+    }
+   ]
+  },
+  "slots": {
+   "end": [
+    {
+     "part": "Count",
+     "of": "Badge.Outlined",
+     "children": [{"value": {"$": "concat", "of": ["選択 ", {"$": "bind", "path": "count"}]}}]
+    }
+   ]
+  }
+ },
+ "events": {"select": [{"set": {"count": {"$": "raised", "at": 0}}}]},
+ "options": {"選択件数": {"0 件": {"count": 0}, "10 件": {"count": 10}}},
+ "card": {"set": {}},
+ "view": {"previewOnly": true, "stacked": true}
+}

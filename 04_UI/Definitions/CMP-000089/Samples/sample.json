@@ -1,0 +1,48 @@
+{
+ "page": {
+  "category": "Overlay",
+  "path": "Components/Popover/popover.html",
+  "viewpoint": "開いた位置と外側を選んだ場合の閉じ方、Esc 後のフォーカスを確認します。",
+  "format": "interaction"
+ },
+ "properties": {"text": "確認中 2 件", "note": ""},
+ "composition": {
+  "part": "Row",
+  "of": "Frame.Primary",
+  "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}},
+  "children": [
+   {
+    "part": "Pop",
+    "of": "Popover.Primary",
+    "props": {"label": "確認中の作業"},
+    "slots": {
+     "trigger": [
+      {
+       "part": "Open",
+       "of": "Button.Secondary",
+       "props": {"onClick": {"$": "event", "path": "toggle"}},
+       "children": [{"value": "状況を見る"}]
+      }
+     ]
+    },
+    "children": [
+     {"part": "Words", "of": "Text.BodyMedium", "children": [{"value": {"$": "bind", "path": "text"}}]},
+     {
+      "part": "Close",
+      "of": "Button.Secondary",
+      "props": {"onClick": {"$": "event", "path": "close"}},
+      "children": [{"value": "閉じる"}]
+     }
+    ]
+   },
+   {
+    "part": "Note",
+    "of": "TextField.Primary",
+    "props": {"label": "メモ", "value": {"$": "bind", "path": "note"}}
+   }
+  ]
+ },
+ "options": {"内容": {"短文": {"text": "確認中 2 件"}, "長文": {"text": "確認中の資料が2件あります。資料一覧で内容と提出期限を確認してください。"}}},
+ "card": {"set": {"text": "確認中の資料が2件あります。資料一覧で内容と提出期限を確認してください。"}},
+ "view": {"stacked": true, "interactive": true}
+}

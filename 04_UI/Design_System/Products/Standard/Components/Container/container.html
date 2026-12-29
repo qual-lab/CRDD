@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Container｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/Container" data-version="ds.6" data-part="Container"><main>
+<h1>Container</h1>
+<p class="lead">見出し・本文・下部の領域を持つまとまりや作業の領域を作ります。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>Layout の器で、外枠は Container が持つ。開閉・分割の比率・戻す契機と、Card の選択は利用側（親）が持つ。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<div class="recordTable"><table><thead><tr><th>使うもの</th><th>場面</th></tr></thead><tbody><tr><td>Base</td><td>見出し・本文・下部の構造だけが要るとき</td></tr><tr><td>Card</td><td>情報のまとまり。選べるかは任意</td></tr><tr><td>Panel</td><td>作業領域</td></tr><tr><td><a href="../../../../Products/Standard/Components/Frame/frame.html">Frame</a></td><td>領域の構造が要らず、並べるだけの配置（この部品を使わない）</td></tr></tbody></table></div>
+<div class="recordTable"><table><thead><tr><th>Card の種類</th><th>持てるもの</th></tr></thead><tbody><tr><td>選べない Card（静的。既定）</td><td>見出し・下部・子の操作を持てる</td></tr><tr><td>選べる Card（Selectable）</td><td>本文（Content）だけ。見出し・下部・内部のスクロール・子の独立した操作を持たず、中に区画や別の操作を入れない</td></tr></tbody></table></div></section>
+<section><h2>設計根拠</h2>
+<h3>構造と見た目</h3>
+<ul><li>Card と Panel は Base を受け継ぐ。</li><li>3つの領域はそれぞれ Frame とし、上下の境界は Divider で示す。</li><li>画面ごとに背景や角丸を上書きしない。</li></ul>
+<h3>選択の表示</h3>
+<ul><li>選べる Card は一つの押せる面とし、入れ子のボタンを作らない。</li><li>選択中は、淡い選択面、左端の内側の 4px の印、通常の枠の色の四辺 2px の枠で示す。未選択は通常の 1px の枠で、印を描かない。</li><li>選択しても文字の色と太さは変えない。</li><li>選択を切り替えても外寸・角丸・文字の位置・接続点を動かさない（太い枠は通常の太さとの差を内側に描く）。</li><li>選択の表示は選べる Card すべての正本で、Work Card・Dependency Node などの複合部品は描画を複製しない。</li></ul>
+<h3>旧部品の統合</h3>
+<ul><li>旧 Stack（本CMP）を一般化し、旧 Card（CMP-000062）・Panel（CMP-000004）・Scroll Area（CMP-000065）を統合した。</li><li>従来の Stack の並べる役割を含めて一般化したため、Stack の ID（CMP-000061）を継承した。並べる役割はその後 Frame へ分けた。</li><li>旧 Card・Panel・Scroll Area は廃止・移行済みの定義として残し、ID を再利用しない。</li><li>旧見本（Stack・Card・Panel・Scroll Area）は公開前のため転送ページを置かず、参照は Container の見本へ書き換えた。</li><li>旧 Panel の Flat・Joined・Stacked は Variant として追加せず、実利用を確認して移した。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<h3>領域と配置</h3>
+<ul><li>領域は見出し（Header、任意）・本文（Content、必須）・下部（Footer、任意）。渡さない領域は余白も線も描かない。</li><li>配置は Direction・Alignment・Justify・Wrap・大きさ（Hug・Fill・Fixed）・Gap・Padding で指定する。</li><li>並べ方・余白・大きさ・外観は、領域ごとに公開入力（appearance）で変える。</li><li>間隔と余白は Base の段階 L1〜L9 を使い、指定しない（Variant・領域の既定）と None（0）を区別する。</li></ul>
+<h3>スクロール</h3>
+<ul><li>Header と Footer は固定し、Content だけをスクロールする。</li><li>Scroll は None・Vertical・Horizontal・Both、表示は Auto・Always・Hidden（Hidden でもスクロールする）。</li><li>スクロールする本文の読み上げ名は、名前（label）で示す。</li><li>Content は位置の取得・復元を持ち、安定した ID で戻して、描画し直しても位置を初期化しない。</li></ul>
+<h3>選べる Card</h3>
+<ul><li>状態は Default・Hover・Pressed・Disabled で、焦点は重ねる。</li><li>型で見出し・下部・スクロールを禁じる。中に操作できる要素が置かれたときは警告する。</li><li>描画では、中の部品へ押せる面の中であることを伝える（中の Identifier はコピーの操作を出さない）。</li><li>操作面への入力（control：焦点の移動・キー操作・読み上げの説明）と、未選択のときの強調の枠（emphasized、色は appearance の Emphasis.Fill）を型付きで受ける。</li><li>強調の枠は選択の表示より弱く、選択中は選択の表示を優先する。</li></ul></section><p class="sample-caption">CMP-000061%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/Container ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000061/component_definition.md</code></p>
+</main></body></html>

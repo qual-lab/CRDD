@@ -4,10 +4,12 @@
 
 - CMP ID: `CMP-000076`
 - 定義版: 1
-- 状態: 発行済み・内容未承認
+- 状態: 廃止・移行済み
+- 後継: [UDC-000001](../UDC-000001/component_definition.md)
+- 移行の理由: Workbenchだけで使うため、製品固有の部品へ移した。
 - 技術キー: `Components/ExecutionMonitor`
 - 対象資産版: `ds.6`
-- 操作見本: [Execution Monitor](../../Design_System/Components/ExecutionMonitor/execution_monitor.html)
+- 操作見本: [Execution Monitor](../../Design_System/Products/Workbench/Components/ExecutionMonitor/execution_monitor.html)
 - 素材キー: signal flag monitor repo time close back down
 - 描画部品: CMP-000021
 
@@ -42,10 +44,16 @@ PC は Popover、狭い幅は全面の Dialog で開く。
 
 ## 共通利用と検証
 
-[直接・間接利用](../../02_Visual_Design.html#usage)は画面登録から確認する。試行での利用を複数画面への組込実績とは扱わない。[対応表と未確認範囲](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#d27-map)。
+[直接・間接利用](../../02_Visual_Design.html#UI-000021~usage)は画面登録から確認する。試行での利用を複数画面への組込実績とは扱わない。[対応表と未確認範囲](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#d27-map)。
 
 ## 変更履歴
 
 第1版（候補）　選定案から独立抽出し、Title Bar の入口・PC の Popover・狭い幅の全面の Dialog・List Item の行で作り直した。
 構成部品から Menu・Menu Item を外し、配置先の親からの規則を撤去した。
 構成部品の重ね表示（Dialog・Popover・Tooltip）を Components へ移した後継に付け替えた。
+意匠と配置の差は、定義から生成する公開入力 appearance（部位 → 属性 → 状態）で受ける。
+開く処理を onOpen にした（旧 open）。
+件数の間の区切り線の長さを自身の Token にした。
+寸法は [Frame](../CMP-000091/component_definition.md) から受け継ぎ、構成部品の属性は部位ごとの ID で受ける。
+この部品が決して描かない部位の属性は、理由を定義に書いて公開から外した。
+区切り線の属性を、Divider と同じ Separator.Container で受ける（旧 Separator.HeightMode）。

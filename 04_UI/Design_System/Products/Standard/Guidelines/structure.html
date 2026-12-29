@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>デザインシステムの構造｜Standard</title>
+<link rel="stylesheet" href="../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../Products/Standard/guidelines.css">
+<link rel="stylesheet" href="../../../Viewer/viewer.css">
+<script defer src="../../../index.js"></script>
+<script defer src="../../../Products/Standard/system.js"></script>
+<script defer src="../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../Viewer/viewer.js"></script>
+</head><body data-version="ds.6" data-part="Structure"><main>
+<h1 id="title">デザインシステムの構造</h1>
+<p class="gl-en" lang="en">Design System Structure</p>
+<p class="lead">ブランドとテーマが決めた値を、部品・画面がどの順で受け取るかを示します。
+部品の見た目を変えるときに、どの層を直せばよいかをここで判断します。</p>
+<nav class="guide-bar gl-toc" aria-label="このページの節"><a href="#overview">全体図</a><a href="#roles">責務</a><a href="#definitions">定義の構造</a><a href="#inputs">使う場所だけの差</a><a href="#examples">Token の実例</a><a href="#brand-theme-assets">Brand・Theme・Assets の関係</a></nav>
+
+<section id="overview" class="gl-section">
+<h2>1. 全体図</h2>
+<p>値は上から下へ受け渡され、画面は部品を組み合わせて作ります。
+値を受け取る層は参照先を指定し、参照される層は受け取る層を知りません。</p>
+<ol class="gl-layers" aria-label="層の並び">
+<li data-layer="brand"><strong>Brand（ブランド）</strong><span>識別色・ロゴ・書体・図柄の差替え</span></li>
+<li data-layer="theme"><strong>Theme（テーマ）</strong><span>役割ごとの色（値・参照・式）、角丸（共通の操作の角丸は全テーマで同じ値）、素材の上書き</span></li>
+<li data-layer="base"><strong>Semantic Base（共通の意味）</strong><span>操作の高さ・焦点・面・線など、部品をまたぐ値</span></li>
+<li data-layer="components"><strong>Semantic Components（部品の意味）</strong><span>部品の Variant・部位・属性・状態ごとの値</span></li>
+<li data-layer="cmp"><strong>部品（Components）</strong><span>入力・状態・見た目・配置・操作を一つの定義に持つ。画面の枠と主領域の並びも部品として持つ</span></li>
+<li data-layer="scr"><strong>画面（Screens）</strong><span>部品を選び、業務の内容と権限を持つ</span></li>
+</ol>
+<p class="gl-note">狭い幅・タッチの条件は寸法と文字の大きさだけを置き換え、色と意味は変えません。
+条件で変わる値は、それぞれの共通の役割か部品の属性が持ちます。</p>
+</section>
+
+<section id="roles" class="gl-section">
+<h2>2. 責務</h2>
+<p>各層は自分の決めることだけを持ち、他の層の値を書き換えません。</p>
+<div class="matrix gl-table"><table>
+<thead><tr><th>層</th><th>決めること</th><th>決めないこと</th><th>正本の場所</th></tr></thead>
+<tbody>
+<tr><th scope="row">Brand</th><td>識別色、ロゴと画像、書体、図柄の差替え、使えるテーマの一覧、ブランド全体で部品の標準を変えるときの公開デザイン属性ごとの差</td><td>テーマごとの色の割当、部品の構造と属性の追加</td><td><code>Brands/{brand}/identity.tokens.json</code>、<code>Brands/{brand}/brand.json</code></td></tr>
+<tr><th scope="row">Theme</th><td>面・操作・選択・状態の役割に、色の値・ほかの役割への参照・式を割り当てる、角丸（共通の操作の角丸は全テーマで同じ値）、部品がテーマに任せた属性の値（必須）、必要な場合だけ公開デザイン属性ごとの差</td><td>役割の追加、部品の構造と属性の追加</td><td><code>Brands/{brand}/Themes/{theme}.tokens.json</code></td></tr>
+<tr><th scope="row">Semantic Base</th><td>共通の役割の ID・型・用途・標準の参照、操作の高さ、焦点の太さ、余白、文字</td><td>テーマごとの色の値、部品固有の部位</td><td><code>Tokens/semantic-base.tokens.json</code>、条件の意味は <code>definition.ts</code></td></tr>
+<tr><th scope="row">Semantic Components</th><td>部品の Variant・部位・属性・状態ごとの参照先</td><td>色の値を直接持つこと（共通の役割の参照か、それを材料にした式で受け取る。独立させる属性は、テーマが必ず決めると宣言する）</td><td><code>{部品の ID}/definition.ts</code></td></tr>
+<tr><th scope="row">部品</th><td>状態の再現、操作、キーボード、読み上げ。画面の枠と主領域では、領域の並び、開閉、一覧と詳細の往復、狭い幅での切替</td><td>業務の文言、権限、取得の方法</td><td><code>{部品の ID}/definition.ts</code></td></tr>
+<tr><th scope="row">画面</th><td>使う部品、業務の内容、権限、データ</td><td>共通の値の上書き</td><td><code>{画面の ID}/definition.ts</code>、定義書</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="definitions" class="gl-section">
+<h2>3. 定義の構造</h2>
+<p>部品は、共通の部品（CMP）と、製品に固有の部品（UDC）に分かれます。
+どちらも同じ形の定義を、ID ごとのフォルダーに持ちます。
+定義書は目的・使い分け・根拠・保証を、<code>definition.ts</code> は設計のすべてを、<code>sample.json</code> は見本を持ちます。
+公開入力・型・使う部品の一覧・Web の描画は、<code>definition.ts</code> から作るため、別に書きません。</p>
+<div class="matrix gl-table"><table>
+<thead><tr><th>定義</th><th>持つ内容</th><th>例（Button）</th></tr></thead>
+<tbody>
+<tr><th scope="row">定義書</th><td>ID、所属、定義版、状態、技術キー、対象資産版、操作見本</td><td><code>CMP-000005</code>、技術キー <code>Components/Button</code></td></tr>
+<tr><th scope="row">設計の定義</th><td>入力・状態・算出値（<code>properties</code>）、継承と値（<code>styles</code>）、配置・条件・接続（<code>composition</code>）、処理（<code>methods</code>）、通知（<code>events</code>）</td><td><code>CMP-000005/definition.ts</code></td></tr>
+<tr><th scope="row">見本</th><td>掲載情報、公開入力の具体例、通知への応答例、比べる軸</td><td><code>CMP-000005/Samples/sample.json</code></td></tr>
+<tr><th scope="row">Token</th><td>一つの部位の一つの属性の値。状態があれば状態ごとに分かれる</td><td><code>Semantic/Components/Button/Primary/Container/Height</code></td></tr>
+</tbody></table></div>
+<h3 id="token-id">Token ID の形</h3>
+<p class="gl-pattern"><code>Semantic/Components/{部品}/{Variant}/{Part}/{Property}[/{State}]</code></p>
+<div class="matrix gl-table"><table>
+<thead><tr><th>区切り</th><th>意味</th><th>例</th></tr></thead>
+<tbody>
+<tr><th scope="row">{部品}</th><td>部品の技術名</td><td><code>Button</code></td></tr>
+<tr><th scope="row">{Variant}</th><td>見た目の種類。比較の縦軸になる</td><td><code>Primary</code>、<code>Secondary</code>、<code>Danger</code>、<code>Toggle</code></td></tr>
+<tr><th scope="row">{Part}</th><td>部品の中の部位</td><td><code>Container</code>、<code>Background</code>、<code>Border</code>、<code>Text</code>、<code>FocusRing</code></td></tr>
+<tr><th scope="row">{Property}</th><td>部位の属性</td><td><code>Height</code>、<code>Fill</code>、<code>Radius</code>、<code>Opacity</code></td></tr>
+<tr><th scope="row">[/{State}]</th><td>状態で値が変わる場合だけ付く。焦点は状態に含めず、FocusRing の部位で持つ</td><td><code>Default</code>、<code>Hover</code>、<code>Pressed</code>、<code>Disabled</code>、<code>Selected</code>、<code>Invalid</code>、<code>ReadOnly</code></td></tr>
+</tbody></table></div>
+<div data-live="counts"></div>
+</section>
+
+<section id="inputs" class="gl-section">
+<h2>4. 使う場所だけの差</h2>
+<p>部品は、自身・継承・利用のすべての属性を公開入力 <code>appearance</code> で受けます。
+形は「部位 → 属性（→ 状態）」で、型と一覧は定義から生成します。
+部品ごとの一覧と参照の経路は、各部品のページの Tokens の節で確かめられます。</p>
+<div class="matrix gl-table"><table>
+<thead><tr><th>差の種類</th><th>書く場所</th><th>例</th></tr></thead>
+<tbody>
+<tr><th scope="row">別の部品の設計を続けて引き継ぐ</th><td><code>styles</code> の <code>extends</code></td><td>Identifier は Text の等幅の書式を引き継ぎ、並びと余白を自身で持つ</td></tr>
+<tr><th scope="row">使う部品の初期値の差</th><td><code>styles</code> の <code>tokens</code> に、配置の名前から始まる経路で書く。使う部品の公開属性は、部位ごとの ID へ自動で展開し、利用する側も変えられる</td><td>Diff Viewer がファイルの見出し（<code>File/Region/Header</code>）の余白を決める</td></tr>
+<tr><th scope="row">部品が状態や計算から決める差</th><td><code>composition</code> の配置の <code>appearance</code>。書いた属性だけは、その部品の公開入力と ID に現れない</td><td>計算した割合を、置いた枠の幅にする場合</td></tr>
+<tr><th scope="row">テーマだけの差</th><td>テーマの Token ファイルに、変える論理 ID だけを書く。部品・画面のソースは変えない</td><td><code>Semantic/Components/Container/Panel/Header/Background/Fill</code></td></tr>
+<tr><th scope="row">置いた場所だけの差</th><td>置く側の <code>composition</code> の <code>appearance</code>（置いた部品の公開入力）</td><td><code>{part:'Views',of:'Tabs.Primary',appearance:{List:{Gap:'L2'}}}</code></td></tr>
+</tbody></table></div>
+<p>渡さない属性と <code>undefined</code> は、その幅・テーマで有効な標準値へ戻ります。
+<code>0</code> と <code>false</code> は有効な値です。
+受け取れない値は知らせて捨て、その部品が決めた初期値を使います。
+指定は置いた部品だけに効き、兄弟・入れ子・継承元には届きません。
+状態の値が別の状態を参照しているときだけ、参照先への指定に追従します。</p>
+<h3 id="frame-origin">継承と利用の経路</h3>
+<p>枠を持つ部品は、大きさ・位置・変形・不透明度・動きの属性を、<code>extends</code> に書いた継承元（Frame の Base、または別の部品）から受け継ぎます。
+書いていない継承は起きません。
+一部だけを受け継ぐときは、<code>parts</code> に属性と理由を書きます。
+構成部品は部位ごとに別の ID を持つため、同じ部品を三か所で使っても値は混ざりません。
+参照は一段ずつ進み、途中の部位の値を飛ばしません。</p>
+<p class="gl-pattern"><code>Container/Panel/Header/Background/Fill → Container/Base/Header/Background/Fill → Frame/Primary/Background/Fill</code></p>
+<p>上流の差は参照を保つ下流へ届き、自身の値を持つ枝で止まります。
+CSS へ出力するのは値を持つ所と描く所だけで、残りの ID は一覧（<code>logical.tokens.json</code>）と閲覧で追えます。</p>
+<p>利用先が持っていても、その部品が決して描かない部位・属性は、定義の <code>omit</code> に理由を書いて外します。
+外した属性は ID も型も持たず、指定すると誤りとして知らせます。
+条件によって描く部位は外しません。
+部位そのものが部品の根になるときは、大きさの指定を部品自身の <code>Container</code> だけにします。
+利用先の寸法の標準も引き継ぐときは <code>root</code> を書き、引き継がないときは <code>omit</code> で寸法を外します。</p>
+<h3 id="priority">同じ属性の優先順</h3>
+<ol>
+<li>置いた場所の <code>appearance</code>（辺・行・列の指定は、軸や全体の指定に優先する）</li>
+<li>テーマの差（同じ ID がブランドにもあるときはテーマ）</li>
+<li>幅・入力方式の条件（余白・寸法・文字の大きさの標準値だけが変わる）</li>
+<li>テーマ・ブランドの標準値</li>
+</ol>
+<p>列挙値と真偽値は、幅・入力方式では変わりません。
+部品が構成部品へ渡す標準値は 2 以下の順で決まり、置いた場所の指定とは扱いません。</p>
+<h3 id="placed-parts">置いた部品の初期値と、その場で決める値</h3>
+<p><a href="../Components/SplitButton/split_button.html">Split Button</a> は、Frame の Base から枠の属性を受け継ぎ、ボタン・ツールチップ・ポップオーバー・メニューを置いています。</p>
+<div class="matrix gl-table"><table>
+<thead><tr><th>決め方</th><th>Split Button での例</th><th>使う側から変えられるか</th></tr></thead>
+<tbody>
+<tr><th scope="row">受け継いだ属性の初期値</th><td>枠の高さ（<code>Container.Height</code>）を、共通の操作の高さにする</td><td>変えられる</td></tr>
+<tr><th scope="row">置いた部品の初期値</th><td>左のボタンだけ、枠線をなくす（<code>MainButton.Border.Width</code>）。部品の Button と、ほかの場所に置いたボタンは変わらない</td><td>変えられる</td></tr>
+<tr><th scope="row">その場で決める値</th><td>左のボタンの角丸を、いまの枠の角丸に合わせる（配置の <code>appearance</code>）</td><td>変えられない。書いた属性だけが、公開入力に現れない</td></tr>
+</tbody></table></div>
+<h3 id="screen-css">画面の配置</h3>
+<p>画面（UI・SCR）は CSS・class・style を持ちません。
+並べるときは Frame、領域を作るときは Container、上下に分けるときは Split View、主領域は Main Content を使い、足りない機能は責務を持つ部品の公開契約へ足します。</p>
+<p class="gl-note">部品の内部の class・属性・変数を、使う側の CSS から指定しません。足りない差は、部品の定義に属性を足して公開します。</p>
+</section>
+
+<section id="examples" class="gl-section">
+<h2>5. Token の実例</h2>
+<p>次の値は、ビルドで生成した定義を表示時に読み、実際に描いた部品と照らし合わせています。</p>
+<h3 id="example-height">実例1：Button の高さ</h3>
+<p>Button の高さは部品では決めず、共通の操作の高さを参照します。
+共通の値を変えると、同じ値を参照するすべての部品がそろって変わります。</p>
+<div data-live="height"></div>
+<h3 id="example-background">実例2：Button の背景色を6テーマで比べる</h3>
+<p>背景色は共通の役割を参照し、その役割の色をテーマが決めます。
+部品の定義は同じまま、テーマを替えると役割の色だけが替わります。</p>
+<div data-live="background"></div>
+<div id="gallery"></div>
+</section>
+
+<section id="brand-theme-assets" class="gl-section">
+<h2>6. Brand・Theme・Assets の関係</h2>
+<p>ブランドは使えるテーマの一覧と素材を持ちます。
+テーマはブランドの中で色の割当を替え、必要な場合だけロゴや図柄を上書きします。
+素材のファイルは、所有する UI の <code>Assets/</code> に置き、Token からはファイル名だけで参照します。</p>
+<ul>
+<li><code>Assets/Logos/</code>：ロゴと画像</li>
+<li><code>Assets/Fonts/</code>：書体のファイルと利用条件</li>
+<li><code>Assets/Icons/symbols.json</code>：共通図柄。ブランドとテーマは同じ名前で差し替える</li>
+</ul>
+<div data-live="assets"></div>
+<p>テーマごとの見え方は <a href="brand.html#themes">ブランドとテーマ</a>、配色は <a href="../Tokens/palette.html">Color Palette</a>、役割と部品の値は <a href="../Tokens/semantic.html">Semantic</a> で確認します。</p>
+</section>
+</main></body></html>

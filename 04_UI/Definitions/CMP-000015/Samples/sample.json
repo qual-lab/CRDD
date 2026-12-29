@@ -1,0 +1,22 @@
+{
+ "page": {
+  "category": "Data Display",
+  "path": "Components/Identifier/identifier.html",
+  "viewpoint": "表示だけの Primary と、コピー操作を加えた Copyable を比較します。",
+  "format": "content"
+ },
+ "properties": {"value": "ITEM-000184"},
+ "card": {
+  "composition": {
+   "part": "Row",
+   "of": "Frame.Primary",
+   "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}},
+   "children": [
+    {"part": "Before", "of": "Text.BodyLarge", "children": [{"value": "依頼番号"}]},
+    {"part": "Code", "of": "Identifier.Copyable", "props": {"value": "ITEM-000184"}}
+   ]
+  }
+ },
+ "states": {},
+ "view": {"inline": ["preview", "card"]}
+}

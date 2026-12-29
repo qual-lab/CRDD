@@ -1,0 +1,671 @@
+/**
+ * 一つの製品の出力。
+ *
+ * @responsibility 論理・値・描画の束を作り、ページ・素材・試行・画面・索引を書く。製品ごとに別のプロセスで動かし、モジュールの表を混ぜない。
+ * @trace ARCH-000003
+ */
+
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { must } from "../contracts/must.ts";
+import { type Warning, warn, warnings } from "../contracts/notice.ts";
+import { type Stage, stageOf } from "../contracts/policy.ts";
+import { type Base, prefix } from "../contracts/roles.ts";
+import { type Strings, stringState } from "../contracts/strings.ts";
+import { type Asset, assetsOf } from "../registry/assets.ts";
+import { type Context, fromWork, head, put } from "../registry/context.ts";
+import { kept, withoutLead } from "../registry/document.ts";
+import { register } from "../registry/hooks.ts";
+import {
+  type StringIndex,
+  stringIndex,
+  translationSheet,
+} from "../registry/string-index.ts";
+import { stringReport } from "../registry/string-usage.ts";
+import { nameOf, type Usage, usageOf } from "../registry/usage.ts";
+import { variable } from "../renderers/web/bindings.ts";
+import type { Product as Listed } from "../viewer/common/index.ts";
+import { type Article, articleOf, chapterHtml, reachOf } from "./article.ts";
+import { bundle } from "./bundle.ts";
+import { generate, lay, show } from "./generate.ts";
+import { escapeHtml, page, source } from "./html.ts";
+import { type Materials, materialsOf } from "./icons.ts";
+import {
+  type PageRecord,
+  pagesOf,
+  type ScreenPage,
+  screensOf,
+} from "./pages.ts";
+import { generatedOf, prepare } from "./prepare.ts";
+import { sampleFile } from "./sample-folder.ts";
+import { writeScreens } from "./screens.ts";
+import { type Runtime, tokenFiles } from "./tokens.ts";
+import { writeTrials } from "./trials.ts";
+import { project } from "./types.ts";
+import { wordsModule } from "./words.ts";
+
+const src = resolve(import.meta.dirname, ".."),
+  slash = (p: string) => p.replaceAll("\\", "/");
+type Brand = {
+  name: string;
+  logo: string;
+  image: string;
+  reason?: string;
+  defaultTheme: string;
+  assets: Record<string, string>;
+  themes: Record<string, { name: string; logo?: string; image?: string }>;
+};
+/** 定義から、公開契約・描き方・型検査の設定までを作業領域へ作る。 */
+export async function compose(
+  root: string,
+  id: string,
+  area: string,
+): Promise<{
+  context: Context;
+  logical: string;
+  usage: Usage;
+  index: StringIndex;
+  materials: Materials;
+}> {
+  const context = prepare(root, id, area);
+  register(context.modules);
+  const { logical: structure } = (await import(
+    "../registry/logical.ts"
+  )) as typeof import("../registry/logical.ts");
+  const { layeredOf, movesIn, resolve } = (await import(
+      "../resolver/resolve.ts"
+    )) as typeof import("../resolver/resolve.ts"),
+    resolved = resolve(),
+    moves = movesIn(resolved);
+  const { strings } = (await import(
+      pathToFileURL(must(context.modules["@product/strings"])).href
+    )) as { strings: Strings },
+    report = stringReport(strings, context.product, structure.definitions);
+  put(
+    join(context.work, "words.ts"),
+    wordsModule(
+      strings,
+      fromWork(context.work)(join(src, "contracts/strings.ts")),
+    ),
+  );
+  await generate(context, structure.definitions, moves, strings);
+  await lay(context, structure.definitions, moves, strings);
+  await show(context, structure.definitions, moves);
+  const { symbols } = (await import(
+    pathToFileURL(must(context.modules["@crdd/design/icons"])).href
+  )) as { symbols: Record<string, { name: string }> };
+  const usage = usageOf(context.product, structure.definitions),
+    materials = materialsOf(context.product, usage, symbols);
+  const index = stringIndex(strings, report, usage);
+  put(
+    join(context.work, "string-index.ts"),
+    `${head}import type {StringIndex} from ${fromWork(context.work)(join(src, "registry/string-index.ts"))}\nexport const index:StringIndex=${JSON.stringify(index)}\n`,
+  );
+  const { published } = (await import(
+      "../generator/appearance.ts"
+    )) as typeof import("../generator/appearance.ts"),
+    { appearance, logical } = published();
+  put(join(context.work, "appearance.ts"), appearance);
+  const { drawing, measuresOf, standardsOf } = (await import(
+    "../renderers/web/table.ts"
+  )) as typeof import("../renderers/web/table.ts");
+  put(
+    join(context.work, "drawing.ts"),
+    drawing(
+      undefined,
+      Object.fromEntries(layeredOf(resolved)),
+      standardsOf(resolved),
+      measuresOf(resolved),
+    ),
+  );
+  project(context);
+  // 訳がなくても生成は止めず、件数だけを知らせる。
+  for (const [brand, locales] of Object.entries(strings.locales))
+    for (const locale of locales) {
+      const { total, untranslated } = stringState(strings, {
+        brand,
+        locale,
+      });
+      if (untranslated.length)
+        warn(
+          "untranslated",
+          id,
+          "Strings",
+          `${brand} ${locale}`,
+          `${total} 件のうち ${untranslated.length} 件は、仮文言で表示する`,
+        );
+    }
+  return { context, logical, usage, index, materials };
+}
+export async function buildProduct(
+  root: string,
+  id: string,
+  area: string,
+  out: string,
+): Promise<readonly Warning[]> {
+  const { context, logical, usage, index, materials } = await compose(
+      root,
+      id,
+      area,
+    ),
+    { product } = context,
+    { ui, chain } = product,
+    base = `Products/${ui.namespace}/`,
+    dir = join(out, base);
+  const { input } = (await import(
+    pathToFileURL(must(context.modules["@product/runtime"])).href
+  )) as { input: Runtime & { brands: Record<string, Brand> } };
+  for (const [key, b] of Object.entries(input.brands))
+    if (b.reason)
+      throw Error(`ブランドが使えない ${ui.id} ${key}：${b.reason}`);
+  const ids = new Map(product.parts.map((p) => [p.key, p.id])),
+    noticed = warnings().map((w) => {
+      const id = ids.get(must(w.owner.split(/[ .]/)[0]));
+      return id ? { ...w, owner: `${id} ${w.owner}` } : w;
+    }),
+    pages = pagesOf(product, usage, noticed),
+    screens = screensOf(product, usage),
+    assets = chain.flatMap(assetsOf),
+    name = nameOf(ui);
+  mkdirSync(dir, { recursive: true });
+  // Web の描画の束が先。閲覧画面と画面は、その公開名だけを使う。
+  const runtime = `export const input=${JSON.stringify(input)}`,
+    drawn = await bundle(
+      context,
+      runtime,
+      join(src, "viewer/system/system.ts"),
+      { dir, name: "system", global: "Design" },
+    );
+  // どの部品も固有の CSS を持たないと、束は CSS を書き出さない。ページは必ず読むので、空のファイルを置く。
+  if (!existsSync(join(dir, "system.css")))
+    writeFileSync(join(dir, "system.css"), "");
+  await Promise.all([
+    bundle(context, runtime, join(src, "viewer/system/gallery.tsx"), {
+      dir,
+      name: "gallery",
+      global: "Gallery",
+      drawn,
+    }),
+    ...screens.map((s) =>
+      bundle(watched(context, s), runtime, launchOf(context, s), {
+        dir: join(out, dirname(s.path)),
+        name: s.id,
+        global: "Screen",
+        drawn,
+      }),
+    ),
+  ]);
+  const fonts = assets
+    .filter((a) => a.kind === "Fonts")
+    .map(
+      (a) =>
+        "@font-face{font-family:'" +
+        a.family +
+        "';font-weight:" +
+        a.weight +
+        ";font-display:swap;src:url(../../Assets/" +
+        a.namespace +
+        "/Fonts/" +
+        a.file +
+        ")}\n",
+    )
+    .join("");
+  const write = (path: string, body: string) => {
+    const file = join(dir, path);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, body);
+  };
+  write("themes.css", fonts + input.css);
+  // 翻訳する人へ渡す一覧。定義の辞書は書き換えない。
+  for (const [brand, locales] of Object.entries(index.strings.locales))
+    for (const locale of locales)
+      write(
+        `Strings/${brand}.${locale}.csv`,
+        translationSheet(index, { brand, locale }),
+      );
+  // 見本台の色。閲覧画面の CSS は、部品・役割の名前を持たず、この名前だけを使う。
+  const { stage } = (await import(
+      pathToFileURL(must(context.modules["@product/stage"])).href
+    )) as { stage: Stage },
+    { base: common } = (await import(
+      pathToFileURL(must(context.modules["@product/roles"])).href
+    )) as { base: Base };
+  write(
+    "stage.css",
+    ".system{" +
+      Object.entries(stageOf(stage, common.canvas))
+        .map(([k, id]) => `--stage-${k}:var(${variable(prefix + id)})`)
+        .join(";") +
+      (stage.corner
+        ? `;--stage-corner:var(${variable(prefix + stage.corner)})`
+        : "") +
+      "}\n",
+  );
+  for (const f of ["catalog.css", "guidelines.css"])
+    cpSync(join(src, "viewer/system", f), join(dir, f));
+  for (const [f, body] of Object.entries({
+    ...tokenFiles(input),
+    "logical.tokens.json": logical,
+  }))
+    write(f, body);
+  const label = (at: string) => {
+    const p = product.parts.find((x) => x.id === at),
+      d =
+        p?.dir ??
+        must(
+          [
+            ...chain,
+            ...product.screens,
+            ...product.beside.uis,
+            ...product.beside.screens,
+          ].find((x) => x.id === at),
+        ).dir;
+    return (
+      slash(relative(resolve(context.definitions, "../.."), d)) +
+      "/" +
+      (p ? "component" : at.startsWith("UI") ? "ui" : "screen") +
+      "_definition.md"
+    );
+  };
+  const known = new Map([
+      ...pages.flatMap((p) =>
+        p.parent === "components"
+          ? [[label(p.owner), base + p.path] as const]
+          : [],
+      ),
+      ...screens.map((s) => [label(s.id), s.path] as const),
+    ]),
+    inside = new Set(pages.map((p) => p.path)),
+    article: Article = (d, path, omit) =>
+      articleOf(
+        d,
+        omit,
+        reachOf({ path, file: label(d.id), base, known, pages: inside }),
+      );
+  for (const p of pages)
+    write(
+      p.path,
+      pageOf(p, base, pages, usage.parts, ui.namespace, label, article, () =>
+        assetsPage(assets, input.brands),
+      ),
+    );
+  writeScreens(
+    product,
+    usage,
+    screens,
+    pages,
+    name,
+    label,
+    article,
+    materials,
+    out,
+    noticed,
+  );
+  const trials = writeTrials(
+    product,
+    out,
+    Object.fromEntries(
+      Object.entries(input.brands).map(([k, b]) => [k, Object.keys(b.themes)]),
+    ),
+  );
+  const listed: Listed = {
+    id: ui.id,
+    namespace: ui.namespace,
+    name,
+    base,
+    defaultBrand: input.defaultBrand,
+    brands: Object.fromEntries(
+      Object.entries(input.brands).map(([k, b]) => [
+        k,
+        {
+          name: b.name,
+          defaultTheme: b.defaultTheme,
+          ...(b.reason ? { reason: b.reason } : {}),
+          logo: `Assets/${b.assets[b.image]}`,
+          themes: Object.fromEntries(
+            Object.entries(b.themes).map(([t, x]) => [t, { name: x.name }]),
+          ),
+        },
+      ]),
+    ),
+    pages: pages.map(
+      ({
+        id: key,
+        parent,
+        name: title,
+        path,
+        owner,
+        category,
+        lead,
+        relations,
+        structure,
+        contract,
+        custom,
+        notices,
+      }) => ({
+        id: key,
+        parent,
+        name: title,
+        path,
+        owner,
+        ...(category ? { category } : {}),
+        ...(lead ? { lead } : {}),
+        ...(relations ? { relations } : {}),
+        ...(structure ? { structure } : {}),
+        ...(contract ? { contract } : {}),
+        ...(custom ? { custom } : {}),
+        ...(notices ? { notices } : {}),
+      }),
+    ),
+    trials: trials
+      ? [
+          {
+            id: ui.id,
+            name: trials.name,
+            path: `Trials/${ui.id}/index.html`,
+          },
+        ]
+      : [],
+    screens: usage.views.length
+      ? [
+          {
+            id: ui.id,
+            name: "構成と利用関係",
+            path: `Screens/${ui.id}/index.html`,
+          },
+          ...screens.map((s) => ({
+            id: s.id,
+            name: s.name.replace(s.id, "").trim(),
+            path: s.path,
+          })),
+        ]
+      : [],
+  };
+  write("product.json", `${JSON.stringify(listed, null, 1)}\n`);
+  return noticed;
+}
+/** 対象の画面だけを、表示されたことを知らせる包みに替えた参照の表。その画面の見本の束だけに使う。 */
+function watched(context: Context, s: ScreenPage): Context {
+  const real = generatedOf(context.work, s.id),
+    { product } = context,
+    { name } = must(
+      [...product.screens, ...product.beside.screens].find(
+        (x) => x.id === s.id,
+      ),
+    ).definition,
+    file = join(context.work, "screens", `${s.id}.seen.tsx`),
+    from = (to: string) => JSON.stringify(slash(to));
+  put(
+    file,
+    "// 生成物。design-system-builder が構成から作る。手で変更しない。\n" +
+      `import type {Ref} from "react"\nimport {useSeen} from ${from(join(src, "viewer/screens/seen.ts"))}\n` +
+      `import {${name} as Own,type ${name}Props} from ${from(real)}\n` +
+      `export * from ${from(real)}\n` +
+      `export function ${name}({ref,...props}:${name}Props&{ref?:Ref<object>}){return <Own {...props} ref={useSeen(ref)}/>}\n`,
+  );
+  return {
+    ...context,
+    modules: Object.fromEntries(
+      Object.entries(context.modules).map(([k, at]) => [
+        k,
+        at === real ? file : at,
+      ]),
+    ),
+  };
+}
+/** 画面の見本の束の入口。単体の見本と、置く側の UI の見本を、構成の逆引きから並べる。 */
+function launchOf(context: Context, s: ScreenPage): string {
+  const file = join(context.work, "screens", `${s.id}.tsx`),
+    { chain } = context.product,
+    from = (to: string) =>
+      JSON.stringify(
+        slash(relative(dirname(file), to)).replace(/^(?!\.)/, "./"),
+      ),
+    dirs = new Map(chain.map((u) => [u.id, u.dir])),
+    nameOfSample = (id: string) => id.replace("-", "_"),
+    // JSON の見本は、生成したモジュールから起動する。
+    opened = (id: string, home: string, name: string): string | undefined => {
+      if (existsSync(join(home, sampleFile)))
+        return (
+          `import {made as ${name}Made,scenes as ${name}Scenes} from ${from(join(context.work, "samples", `${id}.ts`))}\n` +
+          `const ${name}=screenOf(${name}Made,${name}Scenes,asks)\n`
+        );
+      return;
+    },
+    samples = [...new Set(s.launches.map((l) => l.from))].flatMap((id) => {
+      const text = opened(id, must(dirs.get(id)), nameOfSample(id));
+      return text ? [{ id, text }] : [];
+    }),
+    own = opened(s.id, s.dir, "sample");
+  if (!own) throw Error(`画面の見本がない ${s.id}/${sampleFile}`);
+  put(
+    file,
+    "// 生成物。design-system-builder が構成から作る。手で変更しない。\n" +
+      `import {open} from ${from(join(src, "viewer/screens/launch.tsx"))}\n` +
+      `import {screenOf} from ${from(join(src, "viewer/screens/live-screen.tsx"))}\n` +
+      // 未保存の有無は、対象の画面が公開する処理に尋ねる。
+      "const asks:string|undefined=sampleMade.view.unsaved\n" +
+      own +
+      samples.map((x) => x.text).join("") +
+      `open(sample,[${s.launches
+        .map(
+          (l) =>
+            `{...${JSON.stringify(l)}${samples.some((x) => x.id === l.from) ? `,sample:${nameOfSample(l.from)}` : ""}}`,
+        )
+        .join(",")}])\n`,
+  );
+  return file;
+}
+function pageOf(
+  p: PageRecord,
+  base: string,
+  pages: readonly PageRecord[],
+  parts: ReturnType<typeof usageOf>["parts"],
+  namespace: string,
+  label: (id: string) => string,
+  article: Article,
+  assets: () => string,
+): string {
+  const at = base + p.path,
+    styles = ["themes.css", "system.css"].map((f) => base + f),
+    scripts = ["system.js", "gallery.js"].map((f) => base + f);
+  styles.unshift(`${base}catalog.css`, `${base}stage.css`);
+  if (p.parent === "components") {
+    const r = must(parts.find((x) => x.part.id === p.owner)),
+      { part } = r;
+    const caption =
+      '<p class="sample-caption">' +
+      [
+        `${part.id}（所属 ${part.ui}・${part.namespace}）`,
+        `Components/${part.key}`,
+        r.assetVersion,
+        r.state,
+      ]
+        .map(escape)
+        .join(" ／ ") +
+      " ／ " +
+      source(label(part.id)) +
+      "</p>";
+    return page(
+      at,
+      `${p.name}｜${namespace}`,
+      {
+        "data-key": `Components/${part.key}`,
+        "data-version": r.assetVersion,
+        "data-part": part.key,
+      },
+      { styles, scripts },
+      "<main>\n<h1>" +
+        escapeHtml(p.name) +
+        '</h1>\n<p class="lead">' +
+        escapeHtml(p.lead ?? "") +
+        '</p>\n<div id="gallery"></div>\n' +
+        article(withoutLead(r.document), at, kept)
+          .filter((c) => c.html)
+          .map(chapterHtml)
+          .join("\n") +
+        caption +
+        "\n</main>",
+    );
+  }
+  const versions = [...new Set(parts.map((x) => x.assetVersion))],
+    attributes = {
+      "data-version": versions.length === 1 ? must(versions[0]) : "",
+      "data-part": p.part,
+    };
+  if (p.source) {
+    const rows = pages
+      .filter((x) => x.question)
+      .map(
+        (x) =>
+          '<tr id="read-' +
+          x.id +
+          '"><td>' +
+          escapeHtml(must(x.question)) +
+          '</td><td><a href="' +
+          up(p.path) +
+          x.path +
+          '">' +
+          escapeHtml(x.name) +
+          "</a></td><td>" +
+          escapeHtml(x.answer ?? "") +
+          "</td></tr>",
+      )
+      .join("\n");
+    const body = readFileSync(p.source, "utf8").replace(
+      "<!-- pages -->",
+      () => rows,
+    );
+    return page(
+      at,
+      `${p.name}｜${namespace}`,
+      attributes,
+      { styles: [...styles, `${base}guidelines.css`], scripts },
+      `<main>\n${body}</main>`,
+    );
+  }
+  const extra =
+    p.id === "semantic"
+      ? '<p class="lead">表示範囲は標準幅・標準入力。幅・ポインターによる差は下の採寸例で確認できます。</p>'
+      : "";
+  return page(
+    at,
+    `${p.name}｜${namespace}`,
+    attributes,
+    { styles, scripts },
+    '<main>\n<h1 id="title">' +
+      escapeHtml(p.name) +
+      '</h1><p class="lead">' +
+      escapeHtml(p.lead ?? "") +
+      "</p>\n" +
+      (p.id === "assets"
+        ? assets()
+        : p.id === "tokens"
+          ? "<ul>" +
+            pages
+              .filter((x) => x.parent === p.id)
+              .map(
+                (x) =>
+                  '<li><a href="' +
+                  up(p.path) +
+                  x.path +
+                  '">' +
+                  escapeHtml(x.name) +
+                  "</a></li>",
+              )
+              .join("") +
+            "</ul>"
+          : extra +
+            '<div id="gallery"></div>\n' +
+            (p.id === "semantic" ? '<div id="scale"></div>' : "")) +
+      "\n</main>",
+  );
+}
+const up = (path: string) => "../".repeat(path.split("/").length - 1);
+/** 素材の一覧。実体の所属と、それを割り当てたブランド・テーマを分けて示す。 */
+function assetsPage(
+  assets: readonly Asset[],
+  brands: Readonly<Record<string, Brand>>,
+): string {
+  const root = "../../../Assets/",
+    assigned = (a: Asset) =>
+      Object.values(brands).flatMap((b) => {
+        const ref = `${a.namespace}/${a.kind}/${a.file}`,
+          is = (f: string | undefined) =>
+            f !== undefined && b.assets[f] === ref;
+        return [
+          ...(is(b.logo) || is(b.image) ? [b.name] : []),
+          ...Object.values(b.themes)
+            .filter((t) => is(t.logo) || is(t.image))
+            .map((t) => `${b.name} / ${t.name}`),
+        ];
+      });
+  const group = (kind: Asset["kind"], title: string) => {
+    const list = assets.filter((a) => a.kind === kind);
+    return (
+      '<h2 id="' +
+      kind.toLowerCase() +
+      '">' +
+      title +
+      "</h2>\n" +
+      (list.length
+        ? "<table><thead><tr><th>" +
+          (kind === "Fonts" ? "書体見本" : "見本") +
+          "</th><th>名前</th><th>所属</th><th>" +
+          (kind === "Fonts" ? "指定名" : "割り当て") +
+          "</th><th>出典・権利表記</th></tr></thead><tbody>\n" +
+          list
+            .map((a) => {
+              const at = `${root + a.namespace}/${kind}/`;
+              return (
+                "<tr><td>" +
+                (kind === "Fonts"
+                  ? "<span style=\"font:400 18px '" +
+                    escapeHtml(must(a.family)) +
+                    "'\">永あア亜 Aa 012</span>"
+                  : '<img src="' +
+                    at +
+                    escapeHtml(a.file) +
+                    '" alt="" width="64" height="64">') +
+                "</td><td>" +
+                escapeHtml(a.name) +
+                "<br><code>" +
+                escapeHtml(a.file) +
+                "</code></td><td>" +
+                escapeHtml(`${a.ui} ${a.namespace}`) +
+                "</td><td>" +
+                escapeHtml(
+                  kind === "Fonts"
+                    ? must(a.family)
+                    : assigned(a).join("、") || "なし",
+                ) +
+                "</td><td>" +
+                escapeHtml(a.source) +
+                "<br>" +
+                escapeHtml(a.license) +
+                (a.notice
+                  ? ` <a href="${at}${escapeHtml(a.notice)}">表記の全文</a>`
+                  : "") +
+                "</td></tr>"
+              );
+            })
+            .join("\n") +
+          "\n</tbody></table>"
+        : "<p>登録なし</p>") +
+      "\n"
+    );
+  };
+  return (
+    group("Logos", "Logos") +
+    '<h2 id="icons">Icons</h2>\n<p><a href="../Icons/index.html">図柄の一覧</a>で用途・上書き・利用先を確認できます。</p>\n' +
+    group("Images", "Images") +
+    group("Fonts", "Fonts")
+  );
+}

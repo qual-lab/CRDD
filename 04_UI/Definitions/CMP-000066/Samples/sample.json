@@ -1,0 +1,96 @@
+{
+ "page": {
+  "category": "Collections",
+  "path": "Components/Accordion/accordion.html",
+  "viewpoint": "Single と Multiple で開き方を比べ、開いている項目の集合を確かめます。",
+  "format": "interaction"
+ },
+ "properties": {"open": ["議事録"], "mode": "Multiple", "trigger": "Header"},
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {"value": 440, "unit": "px"},
+    "MaxWidth": {"value": 100, "unit": "%"},
+    "Gap": "L4"
+   }
+  },
+  "children": [
+   {
+    "part": "Row",
+    "of": "Frame.Primary",
+    "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}},
+    "children": [
+     {
+      "part": "All",
+      "of": "ExpansionControl.Primary",
+      "props": {
+       "label": "資料の開閉",
+       "onExpand": {"$": "call", "path": "Files.expandAll"},
+       "onCollapse": {"$": "call", "path": "Files.collapseAll"},
+       "canExpand": {"$": "equals", "of": {"$": "bind", "path": "mode"}, "to": "Multiple"},
+       "canCollapse": {"$": "present", "of": {"$": "bind", "path": "open"}}
+      }
+     },
+     {
+      "part": "Told",
+      "of": "Text.BodySmall",
+      "props": {"role": "Status"},
+      "children": [
+       {
+        "value": {
+         "$": "choose",
+         "when": {"$": "present", "of": {"$": "bind", "path": "open"}},
+         "to": "開いている項目",
+         "other": "開いている項目はありません"
+        }
+       }
+      ]
+     },
+     {
+      "part": "Opened",
+      "of": "Badge.Outlined",
+      "each": {"of": {"$": "bind", "path": "open"}, "as": "o", "key": {"$": "bind", "path": "o"}},
+      "children": [{"value": {"$": "bind", "path": "o"}}]
+     }
+    ]
+   },
+   {
+    "part": "Files",
+    "of": "Accordion.Primary",
+    "identity": {"$": "bind", "path": "mode"},
+    "props": {
+     "mode": {"$": "bind", "path": "mode"},
+     "trigger": {"$": "bind", "path": "trigger"},
+     "items": [
+      {"id": "月次報告", "title": "月次報告", "supplement": "第2版", "count": "3 件", "body": "前月からの変更点と確認事項。"},
+      {"id": "議事録", "title": "議事録", "count": "2 件", "body": "定例会議の記録と確認事項の一覧。"},
+      {"id": "保管資料", "title": "保管資料（変更不可）", "disabled": true, "body": "過去の版。開閉できない。"},
+      {"id": "添付資料", "title": "添付資料", "body": "図版と配布資料。"}
+     ],
+     "expanded": {"$": "bind", "path": "open"}
+    }
+   }
+  ]
+ },
+ "options": {
+  "Mode": {"Multiple": {"mode": "Multiple", "open": ["議事録"]}, "Single": {"mode": "Single", "open": ["議事録"]}},
+  "開閉の操作": "trigger"
+ },
+ "card": {
+  "composition": {
+   "part": "Files",
+   "of": "Accordion.Primary",
+   "props": {
+    "items": [
+     {"id": "a", "title": "変更を共有", "body": "月次報告・議事録・添付資料"},
+     {"id": "b", "title": "関係者に報告", "body": "月次報告・議事録・添付資料"},
+     {"id": "c", "title": "完了済み", "body": "月次報告・議事録・添付資料"}
+    ]
+   }
+  }
+ },
+ "view": {"stacked": true}
+}

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tree Grid｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/TreeGrid" data-version="ds.6" data-part="TreeGrid"><main>
+<h1>Tree Grid</h1>
+<p class="lead">階層を保ったまま列ごとに値を比較します。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>Tree に、列の定義・幅・揃え・固定した見出しを加える。列の名前と内容は利用側が渡す。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>階層を保ったまま、列ごとに値を比較するときに使う。行は Tree Item の Grid で、Tree と同じ可視行・開閉・選択・キーボード操作を使う。</p></section>
+<section><h2>設計根拠</h2>
+<ul><li>Tree と Tree Item を使うが、列の定義と上に残る見出しを独立して変更・検証するため、独立した部品として維持する（人の判断、2026-12-25）。</li><li>業務の列（名称・状態など）を固定の列として既定で持たない。</li><li>行の DOM を後から合わせない。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>列の幅は数値（論理寸法）で渡す。省くと、先頭の列は残りの幅を使い、ほかの列は内容に合わせる。</li><li>長い文を入れる列は、名称の列がつぶれないように幅を決める。</li><li>狭い幅では、列ごとに指定した幅（hideBelow）で列を隠す。名称の列は常に残す。</li></ul></section><p class="sample-caption">CMP-000050%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/TreeGrid ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000050/component_definition.md</code></p>
+</main></body></html>

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Markdown Viewer｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/MarkdownViewer" data-version="ds.6" data-part="MarkdownViewer"><main>
+<h1>Markdown Viewer</h1>
+<p class="lead">見出しに沿って文書を読み、関連資料を参照します。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>目次データ・アンカーへの移動・検索の一致の強調と前後の移動を提供する。目次の表示・検索欄・原文の切替は持たず、利用側に置く。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>見出しに沿って文書を読み、関連資料を参照する場面で使う。Variant は Primary だけとする。文書の中の要素は、次の部品と文字で描く。</p>
+<div class="recordTable"><table><thead><tr><th>要素</th><th>描き方</th></tr></thead><tbody><tr><td>見出し H1〜H3</td><td>Heading Large・Medium・Small</td></tr><tr><td>見出し H4〜H6</td><td>Body Large・Medium・Small の太字</td></tr><tr><td>本文</td><td>Body Large</td></tr><tr><td>行内のコード</td><td>Mono Medium</td></tr><tr><td>表（見出し行と区切り行を持つもの）</td><td>Table。見た目は Table の定義に従う</td></tr><tr><td>画像</td><td>Image</td></tr><tr><td>コードブロック</td><td>Code Viewer（行番号なし、高さは内容に追従）</td></tr><tr><td>Mermaid</td><td>簡易の内部描画</td></tr></tbody></table></div></section>
+<section><h2>設計根拠</h2>
+<p>解析と描画を分け、解析は置き換えられる内部 module とする。</p></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>HTML は実行せず、原文のまま示す。</li><li>Mermaid を描画できないときは、原文を示す。</li><li>プレビューと原文の切替や、別の文書から戻ったときは、位置を保つ。</li><li>相対パス・アンカー・重複した見出し・明示アンカー・画像の欠損・リンク切れ・権限不足・作業領域外を区別する。</li></ul></section><p class="sample-caption">CMP-000074%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/MarkdownViewer ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000074/component_definition.md</code></p>
+</main></body></html>

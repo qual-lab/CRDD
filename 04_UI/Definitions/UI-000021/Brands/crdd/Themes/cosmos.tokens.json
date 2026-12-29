@@ -1,0 +1,280 @@
+{
+  "Semantic": {
+    "Components": {
+      "ChangedFileItem": {
+        "Primary": {
+          "Status": {
+            "Fill": {
+              "Added": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "mix": [
+                        "{Semantic.Base.Change.Added.Color}",
+                        74,
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            1,
+                            1,
+                            1
+                          ],
+                          "alpha": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "Modified": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "colorSpace": "srgb",
+                      "components": [
+                        0.8722556862745098,
+                        0.7607043137254903,
+                        0.5987749019607844
+                      ],
+                      "alpha": 1
+                    }
+                  }
+                ]
+              },
+              "Deleted": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "mix": [
+                        "{Semantic.Base.Change.Removed.Color}",
+                        74,
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            1,
+                            1,
+                            1
+                          ],
+                          "alpha": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "Renamed": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "mix": [
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            0.8509803921568627,
+                            0.6862745098039216,
+                            1
+                          ],
+                          "alpha": 1
+                        },
+                        74,
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            1,
+                            1,
+                            1
+                          ],
+                          "alpha": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "Untracked": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "mix": [
+                        "{Semantic.Base.Structural.Muted.Color}",
+                        74,
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            1,
+                            1,
+                            1
+                          ],
+                          "alpha": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "Conflicted": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "mix": [
+                        "{Semantic.Base.Functional.Warning.Color}",
+                        74,
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            1,
+                            1,
+                            1
+                          ],
+                          "alpha": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "Submodule": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "mix": [
+                        "{Semantic.Base.Structural.Foreground.Color}",
+                        74,
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            1,
+                            1,
+                            1
+                          ],
+                          "alpha": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "Unknown": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "mix": [
+                        "{Semantic.Base.Structural.Muted.Color}",
+                        74,
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            1,
+                            1,
+                            1
+                          ],
+                          "alpha": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "ExecutionMonitor": {
+        "Primary": {
+          "Running": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      0.4127058823529412,
+                      0.6978823529411765,
+                      0.5284705882352941
+                    ],
+                    "alpha": 1
+                  }
+                }
+              ]
+            }
+          },
+          "Waiting": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      0.8273725490196078,
+                      0.6766274509803922,
+                      0.4578039215686275
+                    ],
+                    "alpha": 1
+                  }
+                }
+              ]
+            }
+          },
+          "RunState": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      0.4127058823529412,
+                      0.6978823529411765,
+                      0.5284705882352941
+                    ],
+                    "alpha": 1
+                  }
+                }
+              ]
+            }
+          },
+          "WaitState": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      0.8273725490196078,
+                      0.6766274509803922,
+                      0.4578039215686275
+                    ],
+                    "alpha": 1
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

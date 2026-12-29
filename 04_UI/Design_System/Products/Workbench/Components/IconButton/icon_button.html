@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Icon Button｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/IconButton" data-version="ds.6" data-part="IconButton"><main>
+<h1>Icon Button</h1>
+<p class="lead">繰り返し使う操作を、図柄だけで簡潔に示します。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>操作領域、状態（Hover・Pressed・Disabled・Selected・Focus）、Tooltip、読み上げる名前を持つ。中身は Icon または Avatar を子として一つだけ受け取る（受け取る部品は組み立てる側の直接利用として数える）。操作できる要素を中に入れず、汎用の入れ物にしない。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<div class="recordTable"><table><thead><tr><th>Variant</th><th>場面</th><th>behavior</th></tr></thead><tbody><tr><td>Primary</td><td>一回の操作</td><td>省略する（型の値は Action）</td></tr><tr><td>Toggle</td><td>設定を保つ切替</td><td>Toggle</td></tr><tr><td>Navigation</td><td>Function Bar の機能の入口</td><td>Navigation</td></tr></tbody></table></div>
+<ul><li>behavior で一つだけ選ぶ。</li><li>Navigation は現在地を aria-current で示し、Toggle の選択（aria-pressed）とは異なる。現在地を押し直しても外れない。</li><li>プロフィールのような人物の入口も、専用部品を作らず Icon Button と Avatar で組む。</li><li>置き場所（ツール帯など）は Variant にしない。</li></ul></section>
+<section><h2>設計根拠</h2>
+<h3>外寸</h3>
+<p>外寸は、固定の幅・高さを持たず、中身の寸法と上下左右の余白から決まる。図柄の寸法は中身の Variant が決める。</p>
+<div class="recordTable"><table><thead><tr><th>Variant</th><th>中身</th><th>外寸</th></tr></thead><tbody><tr><td>Primary・Toggle</td><td>Icon 20px</td><td>36px</td></tr><tr><td>Primary・Toggle</td><td>Icon 16px</td><td>32px</td></tr><tr><td>Primary・Toggle</td><td>Avatar 32px</td><td>48px</td></tr><tr><td>Navigation</td><td>Icon の Small、余白は自身の12px</td><td>44px の正方形</td></tr></tbody></table></div>
+<p>Navigation の外寸は画面の高さでは変えない。D trial.27 は幅 44px 固定・高さを画面の高さに応じて 31〜46px で変えていたが、他の Icon Button と決め方を揃える利用者の判断による。</p>
+<h3>Navigation の現在地</h3>
+<ul><li>現在地の縦の印・面と aria-current は、Navigation が自身で持つ。</li><li>印は自身の外側の先頭に置く（D trial.27 と同じく帯の端に寄せる）。</li><li>印の幅と外側へ出す距離（6px）は Token、高さは構造として持つ。</li><li>外側へ出す距離は帯の幅とボタンの幅の差の半分に当たり、帯の幅を変えるときは合わせて見直す。</li><li>旧 CMP-000042（<code class="source">04_UI/Definitions/CMP-000042/component_definition.md</code>） Navigation Item を Navigation として統合した。</li></ul>
+<h3>色</h3>
+<ul><li>通常時は台座なし。</li><li>Primary は置いた場所の文字色を図柄と焦点の枠に受け継ぎ、Hover は受け継いだ色を10%、Pressed は15%重ねる。</li><li>Toggle の図柄の色は Icon.Fill として Icon Button が持ち、Avatar の色・枠・文字は Avatar が持つ。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>どの Variant も、Tooltip・読み上げる名前・無効・Focus を持つ。</li><li>aria-current と aria-pressed を同時に持つ組合せは型で禁止する。</li></ul></section><p class="sample-caption">CMP-000006%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/IconButton ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000006/component_definition.md</code></p>
+</main></body></html>

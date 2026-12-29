@@ -7,7 +7,7 @@
 - 状態: 廃止・移行済み
 - 後継: PAT-000015
 
-現行参照：[Main Content](../PAT-000015/pattern_definition.md) の Variant「Three Pane」（技術キー `Patterns/MainContent`、[操作見本](../../Design_System/Patterns/MainContent/main_content.html#three-pane)）。
+現行参照：[Split View](../CMP-000092/component_definition.md)（[操作見本](../../Design_System/Products/Standard/Components/SplitView/split_view.html)）。
 廃止の理由：主領域の方式を一つの Pattern に集め、領域の数の違いを Variant とした（[経緯](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#patterns-overlay)）。
 以下は廃止前の履歴。
 - 技術キー: `Patterns/ThreePaneView`
@@ -31,7 +31,7 @@
 
 ## 共通利用と検証
 
-[直接・間接利用](../../02_Visual_Design.html#usage)は画面登録から確認する。試行での利用を複数画面への組込実績とは扱わない。[対応表と未確認範囲](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#d27-map)。
+[直接・間接利用](../../02_Visual_Design.html#UI-000021~usage)は画面登録から確認する。試行での利用を複数画面への組込実績とは扱わない。[対応表と未確認範囲](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#d27-map)。
 
 ## 変更履歴
 

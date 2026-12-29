@@ -6,7 +6,7 @@ CHG-000083 · [移行案](work-migration.md)／[試作と再現条件](../../../
 |---|---|---|
 | 上流と計画 | 是正案を作成。正式切替待ち | 旧情報型・利用場面・旧54行の差は移行案を参照 |
 | Workbench | 試作のみ変更済み | UI-000021 の Trials/D/index.html、work-desk.js・css、work-sample.js、共通ナビゲーションとモニターの分岐、Viewerの比較先。以前のDは D/index.html |
-| 共通表現 | 候補追記済み | [共通原則](../../../../04_UI/Design_System/design_system.html#principles)。画面別の内容は試作側 |
+| 共通表現 | 候補追記済み | [共通原則](../../../../04_UI/Design_System/Products/Workbench/Guidelines/index.html#read-principles)。画面別の内容は試作側 |
 | 保存・操作 | 現行充足と本体改修待ちを下表で分離 | 操作可否と段階の例示であり、本物の認可、永続化、依存検査、自動分解、移行を行わない |
 
 ## 実装境界と是正案（レビュー用・本体未変更）

@@ -1,0 +1,35 @@
+[
+ {
+  "order": 10,
+  "id": "concept",
+  "part": "Concept",
+  "name": "デザインコンセプト",
+  "file": "concept.html",
+  "path": "Guidelines/concept.html",
+  "question": "何を目指した画面か",
+  "answer": "完成イメージと、領域ごとの設計判断の対応",
+  "parent": "guidelines"
+ },
+ {
+  "order": 30,
+  "id": "layout",
+  "part": "Layout",
+  "name": "画面構成",
+  "file": "layout.html",
+  "path": "Guidelines/layout.html",
+  "question": "画面の枠をどう組むか",
+  "answer": "共通枠の領域、操作帯、スクロールの範囲、狭い幅での切替",
+  "parent": "guidelines"
+ },
+ {
+  "order": 40,
+  "id": "map",
+  "part": "Map",
+  "name": "領域と部品の構成図",
+  "file": "map.html",
+  "path": "Guidelines/map.html",
+  "question": "領域にどの部品を使うか",
+  "answer": "領域から枠・主領域の部品を選ぶ理由と、それらが構成部品として使う部品",
+  "parent": "guidelines"
+ }
+]

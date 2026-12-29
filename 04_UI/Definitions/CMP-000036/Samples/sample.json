@@ -1,0 +1,47 @@
+{
+ "page": {
+  "category": "Data Display",
+  "path": "Components/Badge/badge.html",
+  "viewpoint": "分類と状態を見分けるための記号の有無を比較します。",
+  "format": "badge"
+ },
+ "properties": {"children": "確認状況", "tone": "Neutral"},
+ "options": {
+  "意味": {
+   "通常": {"tone": "Neutral"},
+   "注目": {"tone": "Accent"},
+   "成功": {"tone": "Success"},
+   "注意": {"tone": "Warning"},
+   "異常": {"tone": "Error"},
+   "補足": {"tone": "Muted"}
+  }
+ },
+ "when": {"意味": {"Variant": ["Dot"]}},
+ "card": {
+  "composition": {
+   "part": "Row",
+   "of": "Frame.Primary",
+   "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}},
+   "children": [
+    {"part": "One", "of": "Badge.Outlined", "children": [{"value": "未確認"}]},
+    {"part": "Two", "of": "Badge.Dot", "props": {"tone": "Success"}, "children": [{"value": "確認済み"}]},
+    {"part": "Three", "of": "Badge.Dot", "props": {"tone": "Warning"}, "children": [{"value": "要確認"}]}
+   ]
+  }
+ },
+ "comparison": {
+  "rows": "Variant",
+  "columns": {
+   "label": "State",
+   "choices": {
+    "Neutral": {"tone": "Neutral"},
+    "Accent": {"tone": "Accent"},
+    "Success": {"tone": "Success"},
+    "Warning": {"tone": "Warning"},
+    "Error": {"tone": "Error"},
+    "Muted": {"tone": "Muted"}
+   }
+  }
+ },
+ "view": {"inline": ["preview", "card"]}
+}

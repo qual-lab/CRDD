@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frame｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/Frame" data-version="ds.6" data-part="Frame"><main>
+<h1>Frame</h1>
+<p class="lead">要素を横並び・縦積みに配置し、寸法・余白・面を一つの枠で決めます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>ほかの部品は、枠に共通の属性をここから受け継ぐ。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<div class="recordTable"><table><thead><tr><th>使うもの</th><th>場面</th></tr></thead><tbody><tr><td>Primary（標準）</td><td>横並び・縦積み・余白・スクロール・外観が要る枠。指定を省くとこれになる</td></tr><tr><td>Base</td><td>大きさ・位置・変形・不透明度・動きだけを決めたい場所。並びは子自身が決める</td></tr><tr><td>Container</td><td>見出し・本文・下部の領域が要るとき</td></tr><tr><td>Tool Bar</td><td>同じ対象への操作のまとまり</td></tr></tbody></table></div>
+<p>見本の「軽い枠との比較」と「置き方の比較」で違いを見比べる。</p>
+<pre><code>&lt;Frame variant=&quot;Base&quot; appearance={{Container:{WidthMode:'Fixed',Width:{value:160,unit:'px'}},Plane:{Opacity:.6}}}&gt;</code></pre></section>
+<section><h2>設計根拠</h2>
+<ul><li>透明・装飾なし・余白なしの縦積みを標準にし、置いただけで見た目が変わらないようにする。</li><li>部品の枠に共通の属性は Base だけが持つ。部品は自身の <code>definition.ts</code> に継承元を書いて受け継ぎ、書かない部品へ自動では入らない。</li><li>Base に属性を足すと、全体を受け継いだ部品へ届く。範囲を絞った部品は、その範囲の理由を見直して決める。</li></ul>
+<pre><code>Primary:{extends:{from:'Frame.Base',reason:'部品の枠に共通の属性'},tokens:[…]}
+// 一部だけを受け継ぐときは、範囲と理由を書く
+Primary:{extends:{from:'Frame.Base',parts:['Container.Width','Plane.Opacity'],reason:'長さは分ける領域に従う…'},tokens:[…]}</code></pre></section>
+<section><h2>適用条件・保証</h2>
+<h3>寸法・余白・スクロール</h3>
+<ul><li>寸法の方式は、Auto（置き場所の通常の動き）・Hug（中身）・Fill（並びの残り。並びと交わる向きは枠いっぱい）・Fixed（指定した寸法）の4つ。</li><li>寸法（Width・Height）は Fixed のときだけ効き、上限と下限（Min・Max）はどの方式とも組み合わせられる。</li><li>並びの向きが Fill の枠どうしは、残りを比（WidthWeight・HeightWeight。標準は1）で分け合う。広い画面では 2:1、狭い画面では 1:1 のように、利用側が切り替えて渡す。比の 0 は残りを受け取らない指定で、隠す指定ではない。</li><li>余白は四辺を別々に指定できる。軸（PaddingInline・PaddingBlock）の指定は、辺を指定していない側だけに効く。行と列の間隔（RowGap・ColumnGap）と Gap も同じ関係を持つ。</li><li>スクロールする枠は Tab で入れる領域になり、読み上げ名（label）を付ける。</li><li>スクロールバーの色と太さは Scroll Bar が持つ。Scroll Bar も Frame の寸法を受け継ぐため、Frame からは使わず、Container の本文が渡す。</li><li>指定のない Base は要素と子だけになり、大きさや変形の指定を出力しない。</li></ul>
+<h3>見せ方</h3>
+<div class="recordTable"><table><thead><tr><th>Visibility</th><th>見た目</th><th>場所</th><th>操作・読み上げ</th><th>中身の状態</th></tr></thead><tbody><tr><td>Visible（標準）</td><td>出す</td><td>使う</td><td>届く</td><td>保つ</td></tr><tr><td>Hidden</td><td>出さない</td><td>残す</td><td>届かない</td><td>保つ</td></tr><tr><td>Collapsed</td><td>出さない</td><td>空ける</td><td>届かない</td><td>保つ</td></tr></tbody></table></div>
+<p>隠した枠の中に焦点があるときの行き先は、枠ではなく利用側（並びを持つ部品や画面）が決める。</p>
+<h3>位置・重なり順・変形・不透明度</h3>
+<p>使う場所の <code>appearance</code> で指定する。</p>
+<pre><code>&lt;Frame appearance={{Container:{Position:'Absolute',Anchor:'BottomRight',X:{value:16,unit:'px'},Y:{value:16,unit:'px'}}}}&gt;
+&lt;Frame appearance={{Container:{Rotate:8,ScaleX:1.1,ScaleY:1.1},Plane:{Opacity:.8}}}&gt;</code></pre>
+<ul><li>Position を Absolute にすると並びから外れ、隣は空いた場所を使う。基準は、いちばん近い Frame・Container の枠。</li><li>X・Y は基準点（Anchor）から内側へのずれ。Left・Right・Top・Bottom は辺からの距離で、指定した軸では基準点に優先する。両端を指定すると伸び縮みする。</li><li>変形は拡縮、回転、移動の順に、部品全体へ一度だけ効く。並びの中で占める場所は変えない。</li><li>ZIndex は同じ枠の中の順だけを決める。Dialog・Popover・Tooltip の上には出せない。</li><li>Plane.Opacity は文字や中の部品も含めた全体に掛かる。面だけを透かすときは塗りの透明度を使う。</li></ul>
+<h3>動き</h3>
+<p>Motion.Target に挙げた属性だけが動き、標準は何も動かさない。動かせるのは Opacity・TranslateX・TranslateY・Rotate・ScaleX・ScaleY の6つで、塗りや大きさはその場で切り替わる。</p>
+<pre><code>// 状態の間
+&lt;Button appearance={{Container:{ScaleX:{Hover:1.05,Pressed:.95},ScaleY:{Hover:1.05,Pressed:.95}},Plane:{Opacity:{Pressed:.8}},
+ Motion:{Target:['ScaleX','ScaleY','Opacity'],Duration:{value:200,unit:'ms'},Easing:'EaseOut'}}}&gt;
+// 表示の出入り。Presence には、表示中の姿との差を書く
+&lt;Presence&gt;{open&amp;&amp;&lt;Frame appearance={{Motion:{Target:['Opacity','TranslateY'],Duration:{value:200,unit:'ms'}},
+ Presence:{Opacity:{Enter:0},TranslateY:{Enter:{value:16,unit:'px'}}}}}&gt;…&lt;/Frame&gt;}&lt;/Presence&gt;</code></pre>
+<ul><li>Exit を書かなければ Enter の逆向きに消える。消える途中の中身は操作も読み上げも受けず、もう一度開くと今の姿から戻る。</li><li>Duration の標準は0で、0なら Delay も待たずに切り替わる。利用者が動きを減らす設定にしているときも同じ。</li><li>最初の表示、描き直し、テーマの切替では動かない。</li><li>構成の定義では、条件（when）を書いた配置に Motion を指定すれば出入りが動く。繰り返し（each）の増減は動かない。見本など、コードで組み立てるときは Presence で囲む。</li><li>動きを指定した枠と変形した枠は、中の固定配置（position:fixed）の基準になる。</li></ul></section><p class="sample-caption">CMP-000091%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/Frame ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000091/component_definition.md</code></p>
+</main></body></html>

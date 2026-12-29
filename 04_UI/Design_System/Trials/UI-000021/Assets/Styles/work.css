@@ -1,0 +1,111 @@
+@import "./attempt-history.css";
+.duo{display:grid;grid-template-columns:minmax(240px,30%) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:var(--gap)}
+.choices,.panes>section:not(.diff,.tree),.tree>div{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0;min-width:0}
+.choices>.heading{margin-bottom:12px}
+.road-filter{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 14px;color:var(--muted);font-size:13px}
+.road-filter select{color:var(--strong);background:var(--panel);padding:5px 30px 5px 10px;border:1px solid var(--edge)}
+.subnav{flex-wrap:wrap}
+.choices>.scroll-list{display:grid;gap:6px;align-content:start;padding:5px 8px 0 5px;margin:-5px -8px 0 -5px}
+.product .card{width:100%;display:grid;gap:4px;padding:13px 16px;position:relative}
+.card>span,.task>span:first-child{font-size:13px;color:var(--muted)}
+.product .chosen,.product button[aria-pressed=true]{border-color:var(--accent-line);background:var(--selected);box-shadow:var(--selection-mark)}
+/* カード表示だけに質感を与え、時系列・一覧は行のままにする。 */
+.product .duo:where(:not(.compact,.timeline)) .card{
+  border:1px solid var(--card-line);
+  border-radius:var(--radius);
+  background:var(--card);
+  backdrop-filter:var(--glass);
+  box-shadow:var(--surface-shadow);
+}
+@media(prefers-reduced-motion:no-preference){
+  .product .card{transition:background-color .15s,border-color .15s,box-shadow .15s}
+}
+.product .duo:where(:not(.compact,.timeline)) .card:is(:hover,:focus-visible){
+  background-color:var(--card-over);
+  border-color:var(--card-over-line);
+  box-shadow:var(--card-over-shadow);
+}
+.product .duo:where(:not(.compact,.timeline)) .card[aria-pressed=true]{
+  background-color:var(--selected);
+  border-color:var(--card-active-line);
+}
+.product .card[aria-pressed=true]>span:first-child{color:var(--focus);font-weight:600}
+.product .duo:where(:not(.compact,.timeline)) .card:focus-visible{outline-offset:2px}
+.product :is(.compact,.timeline) .card:hover:not([aria-pressed=true]){background:var(--hover)}
+.product .duo:where(:not(.compact,.timeline)) .card:is(:hover,:focus-visible)::after{
+  content:var(--corner-content,none);
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background:
+    var(--corner,none) left top, var(--corner,none) left top,
+    var(--corner,none) right top, var(--corner,none) right top,
+    var(--corner,none) left bottom, var(--corner,none) left bottom,
+    var(--corner,none) right bottom, var(--corner,none) right bottom;
+  background-size:14px 2px,2px 14px;
+  background-repeat:no-repeat;
+}
+.product .detail h1{font-size:23px;margin:10px 0}
+.detail{padding:clamp(18px,2.6vw,42px)}
+.detail p{margin-bottom:20px}
+.rule{border-top:1px solid var(--line);margin:26px 0}
+.milestone{display:grid;grid-template-columns:78px 1fr;margin-top:24px}
+.milestone time{color:var(--muted)}
+.milestone .link{white-space:normal}
+.tasklist{margin:20px 0 28px}
+.product .task{width:100%;padding:12px;display:grid;grid-template-columns:56px 1fr auto;gap:10px;align-items:center;border-bottom:1px solid var(--line)}
+.attempt-body h3{margin:12px 0 4px}
+.subnav{margin-bottom:18px}
+.panes{display:flex;border:1px solid var(--line);background:var(--panel)}
+.panes section{min-width:130px;border-right:1px solid var(--line);overflow:hidden}
+.panes section:not(.diff){resize:horizontal;width:min(320px,28%);max-width:40%}
+.panes section:nth-child(2):not(.diff){width:min(240px,23%)}
+.panes h3{font-size:14px;padding:12px;background:var(--raised)}
+.product .entry{width:100%;display:block;padding:13px 15px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.entry b,.entry small{display:block}
+.entry b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.panes>.tree{display:grid;grid-template-rows:repeat(2,minmax(0,1fr))}
+.tree>div+div{border-top:1px solid var(--edge)}
+.panes section>h3,.tree h3{background:var(--floating)}
+.tree h3{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
+.tree h3 .chip{font-size:13px;min-height:28px}
+.tree p{padding:10px 14px;font-size:13px}
+.panes .diff{min-width:0}
+.diffbar{flex:none}
+.diff{flex:1;display:flex;flex-direction:column}
+.diffbar{padding:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.diffbar .row{margin-left:auto}
+.codebox{overflow:auto;flex:1;background:var(--canvas);font:13px/2 Consolas,monospace}
+.code{display:flex;min-width:max-content;white-space:pre}
+.code span{padding:0 16px;color:var(--muted)}
+.code code{font:inherit}
+.wrapcode .code{min-width:0;white-space:pre-wrap}
+.pairline{display:grid;grid-template-columns:1fr 1fr;min-width:max-content}
+.wrapcode .pairline{min-width:0}
+.add{background:var(--added);color:var(--good)}
+.del{background:var(--removed);color:var(--bad)}
+.hunk{padding:2px 12px;background:var(--fill)}
+@media(max-width:880px){
+ .duo{grid-template-columns:100%}
+ .duo>*{grid-area:1/1}
+ .duo[data-column=list]>.detail,.duo[data-column=detail]>.choices{visibility:hidden}
+ .product .card{padding:10px;gap:0}
+ .panes section:not(.diff){width:100%!important;max-width:none;resize:none;max-height:none}
+ .detail{padding:12px}
+ .product .task{padding:9px;gap:5px}
+}
+.compact .card{border:none;border-radius:0;padding:10px 12px}
+.compact .scroll-list{gap:2px}
+.compact .card{display:flex;flex-wrap:wrap;gap:4px 12px}
+.timeline .scroll-list{gap:0}
+.product .graph-row{position:relative;padding:13px 15px 13px 34px}
+.graph-row:before{content:"";position:absolute;top:0;bottom:0;left:16px;border-left:1px solid var(--accent-line)}
+.graph-row:after{content:"";position:absolute;top:21px;left:13px;width:7px;height:7px;border-radius:50%;background:var(--canvas);border:1.5px solid var(--focus)}
+.graph-row.chosen:after{background:var(--focus)}
+.canvas:focus{outline:none}
+.product .narrowTabs{display:none}
+@media(max-width:880px){
+ .product .narrowTabs{display:flex;flex-wrap:wrap;margin-bottom:8px}
+ .panes:not([data-mobile=diff]) .diff,.panes:not([data-mobile=commits]) section:first-child,.panes:not([data-mobile=files]) section:nth-child(2):not(.diff){display:none}
+}

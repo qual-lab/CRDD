@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Menu Item｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/MenuItem" data-version="ds.6" data-part="MenuItem"><main>
+<h1>Menu Item</h1>
+<p class="lead">メニュー内で一つの操作や選択肢を示します。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>項目自身が持つのは、状態（Hover・Pressed・Disabled・選択中）と並び（先頭の印・図柄、本文、補足、末尾の印）である。呼出し側は内容だけを渡す。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<div class="recordTable"><table><thead><tr><th>Variant</th><th>場面</th></tr></thead><tbody><tr><td>Primary</td><td>メニュー内の一つの操作や選択肢</td></tr><tr><td>Next</td><td>別画面へ進むコマンド。選択肢の前に置く</td></tr></tbody></table></div></section>
+<section><h2>設計根拠</h2>
+<ul><li>Next は、強調色・14px の文字、末尾の「›」、下の区切り線を持つ。</li><li>先頭の「✓」と末尾の「›」は、呼出し側ではなく Menu Item が描く。</li><li>子の名称を業務依存にしない。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>選択中は選択肢の現在値で、キーボードの焦点とは別に示す。</li><li>Next と管理コマンドは選択中を持たない。</li><li>本文は省略せず折り返す。</li></ul></section><p class="sample-caption">CMP-000044%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/MenuItem ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000044/component_definition.md</code></p>
+</main></body></html>

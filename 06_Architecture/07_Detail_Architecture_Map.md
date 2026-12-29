@@ -55,6 +55,7 @@ Quality／Development
 | [Repository保存](./Details/execution-model/03_Repository_Storage.md) | ARCH-000009、ARCH-000011、ARCH-000013、ARCH-000016 | 各保存Ownerの配置・保持・実体・清掃。現在のModel境界は新3Ownerの01を正本とする | 既存契約維持、Owner移管の限定確認中 |
 | [semantic-coverage](Details/semantic-coverage/01_Architecture.md) | ARCH-000008 | Domain Modelによる意味・関係・Coverage・保存とCheckerによる起動・診断。独立Packageではない | Canonical |
 | [verification-runner](Details/verification-runner/01_Architecture.md) | ARCH-000003 | 文書モデルの試験台帳、Checkerの回帰選定・段階計画と、実行者による試験実行・記録の境界 | Canonical |
+| [design-system-builder](Details/design-system-builder/01_Architecture.md) | ARCH-000003 | UIの定義の検査、値の解決、Web描画と閲覧画面の生成 | Candidate |
 | [visual-preview](Details/visual-preview/01_Architecture.md) | ARCH-000003 | Repository内Visual成果物のlocalhost限定・読取り専用Preview | Canonical |
 | [version-control](Details/version-control/01_Architecture.md) | ARCH-000002、ARCH-000009、ARCH-000016 | Repository Root、履歴境界、Binding、完全性入力、差替可能なPort | Canonical |
 | [workbench-server](Details/workbench-server/01_Architecture.md) | ARCH-000005、ARCH-000006、ARCH-000009、ARCH-000010、ARCH-000012、ARCH-000013、ARCH-000015、ARCH-000016 | Project運営、Repository作業、AI依頼および接続設定を既存公開契約から表示・操作するLocal Web Surface | Candidate |
@@ -66,7 +67,7 @@ Quality／Development
 |---|---|---|
 | ARCH-000001 | [機械検査と文書検査](Definitions/ARCH-000001/architecture_definition.md) | checker、document-model |
 | ARCH-000002 | [契約移行と利用側閉包](Definitions/ARCH-000002/architecture_definition.md) | checker、contract-migration、document-model、version-control |
-| ARCH-000003 | [変更・監査・試験・品質の閉包](Definitions/ARCH-000003/architecture_definition.md) | quality-change-control、verification-runner、visual-preview |
+| ARCH-000003 | [変更・監査・試験・品質の閉包](Definitions/ARCH-000003/architecture_definition.md) | quality-change-control、verification-runner、visual-preview、design-system-builder |
 | ARCH-000004 | [Project実行](Definitions/ARCH-000004/architecture_definition.md) | ai-adapter、coordinator、execution-model、configuration-model、docker-isolation、lock |
 | ARCH-000005 | [Project・Portfolio状態投影と受入判断記録](Definitions/ARCH-000005/architecture_definition.md) | coordinator、document-model、execution-model、mcp-server、workbench-server |
 | ARCH-000006 | [Topic・Meeting Lifecycleと正本への引渡し](Definitions/ARCH-000006/architecture_definition.md) | document-model、workbench-server、lock |

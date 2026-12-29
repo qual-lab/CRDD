@@ -526,6 +526,99 @@ test("UIの旧構文受理と意味の欠測を区別する", () => {
 });
 
 /**
+ * 画面を持たないUIの局所契約と台帳の対応を検証する。
+ * @responsibility 分析の省略を、明示した種別と台帳の両方が揃う場合だけ受理する。
+ * @trace RCM-UT-002
+ * @precondition 画面なしと明示した定義、必須節・ID・Checklistの欠落、分析の混入、台帳だけ・定義だけの宣言を用意する。
+ * @stimulus 定義・台帳を解析し、関係閉包とDetail被覆を比較する。
+ * @observation 種別、Issueの種類と件数を取得する。
+ * @oracle 正しい組は指摘0。欠落・混入・片側だけの宣言は不正となり、通常のUIの条件は変わらない。
+ * @cleanup N/A: 局所値だけを使う。
+ * @boundary RCM-UT-002=N/A: 同期モデル検査。
+ */
+test("画面を持たないUIは定義と台帳の両方の明示で受理する", () => {
+  const empty = parseUiDefinition(
+    { path: "ui.md", content: "成果物種別: UI定義（画面なし）" },
+    "UI-000001",
+  ).result.checklistContract.expectedItems;
+  const lines = [
+    "成果物種別: UI定義（画面なし）",
+    "UI ID: `UI-000001`",
+    "## 役割",
+    "## 画面を持たない理由",
+    "## 受け継ぐ側",
+    "## 制約",
+    "## Checklist",
+    ...empty.map((item) => `- [x] ${item}`),
+  ];
+  const define = (content: readonly string[]) =>
+    parseUiDefinition(
+      { path: "ui.md", content: content.join("\n") },
+      "UI-000001",
+    );
+  const shared = define(lines);
+  assert.equal(shared.result.hasScreens, false);
+  assert.deepEqual(shared.issues, []);
+  for (const line of lines.slice(1, 6))
+    assert.deepEqual(
+      define(lines.filter((item) => item !== line)).issues.map(
+        (issue) => issue.reason,
+      ),
+      ["definition-contract-invalid"],
+      line,
+    );
+  assert.deepEqual(
+    define(lines.slice(0, -1)).issues.map((issue) => issue.reason),
+    ["definition-checklist-invalid"],
+  );
+  assert.ok(
+    define([...lines, "## UX観点の分析結果"]).issues.some(
+      (issue) => issue.reason === "definition-contract-invalid",
+    ),
+  );
+  const normal = define(["成果物種別: UI定義", ...lines.slice(1)]);
+  assert.equal(normal.result.hasScreens, true);
+  assert.ok(
+    normal.issues.some(
+      (issue) => issue.reason === "definition-contract-invalid",
+    ),
+  );
+
+  const index = (cell: string) =>
+    parseUiIndex({
+      path: "index.md",
+      content: `| [UI-000001](Definitions/UI-000001/ui_definition.md) | Standard | ${cell} | ${cell} |`,
+    });
+  const relations = (
+    registry: ReturnType<typeof index>,
+    definition: typeof shared,
+  ) =>
+    inspectUiConsistency({
+      kind: "ui_relations",
+      sourcePath: "index.md",
+      index: registry.result,
+      analyses: [],
+      definitions: [definition.result],
+    }).length;
+  assert.deepEqual(index("画面なし").issues, []);
+  assert.equal(index("—").issues.length, 1);
+  assert.equal(relations(index("画面なし"), shared), 0);
+  assert.equal(relations(index("—"), shared), 1);
+  assert.equal(relations(index("画面なし"), normal), 1);
+  assert.equal(
+    inspectUiConsistency({
+      kind: "ui_detail_coverage",
+      detail: parseUiDetailIndex({
+        path: "detail.md",
+        content: "状態: Canonical",
+      }),
+      index: index("画面なし").result,
+    }).length,
+    0,
+  );
+});
+
+/**
  * 不正行の件数と重複した関係を保持する。
  * @responsibility Setで消える関係重複と行Issueの順序を検査する。
  * @trace RCM-UT-002

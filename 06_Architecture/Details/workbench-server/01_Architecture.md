@@ -842,7 +842,7 @@ Workbenchは、Project Context、Topic、Meeting、Quality、正本Relation、Ta
 
 本番構成は、ループバックで待ち受けるNode HTTP Serverと、Reactで構成するブラウザーUIの組合せとする。単体と共有は同じ画面側の操作契約を利用する。共有の外部公開にはHTTPSの公開OriginとTLS終端が必要で、ループバックHTTPによる共有は同じ端末の利用者とサービスを信頼できる検証に限る。Viteはブラウザー用のビルドだけを所有し、認証、業務正本の読取り、書込みは所有しない。フルスタックフレームワークやデスクトップ包装は成立条件にしない。
 
-左上のブランド表示は[CRDD公式ロゴ](../../../04_UI/Assets/Brand/crdd-brand-icon-512x512.jpg)を使用する。文字、仮図形、絵文字または独自の類似画像へ置換しない。
+左上のブランド表示は[CRDD公式ロゴ](../../../04_UI/Definitions/UI-000024/Assets/Logos/crdd.jpg)を使用する。文字、仮図形、絵文字または独自の類似画像へ置換しない。
 
 ## 2. 対応するArchitecture責務
 
@@ -1115,7 +1115,7 @@ WorkbenchとMCPは管理者の初期登録・再紐付けを実行せず、旧�
 
 - Visual Baselineは[Direction A](../../../04_UI/Details/Visual/workbench-hero/visual-baseline.md)を使用する。
 - FontはNoto Sans CJKを基準とし、存在しないWeightの合成を無効にする。
-- 左上のApplication Brandには`crdd-brand-icon-512x512.jpg`を表示する。
+- 左上のApplication Brandには`crdd.jpg`を表示する。
 - Assetが取得不能な場合は、壊れた画像のまま成功表示せず、Brand Asset failureを診断可能にする。類似アイコンを自動生成しない。
 - 320〜1920 CSS pxと100%／200%／400% Browser Zoomの評価契約をProductionへ継承する。
 - 汎用Web ProductとしてDesktop、Tablet、Mobile相当Profileをすべて評価する。全Profile Passを必須にせず、人間が理由付きで許容した不適合を明示する。

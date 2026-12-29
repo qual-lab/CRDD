@@ -1,0 +1,166 @@
+{
+ "page": {
+  "category": "App Structure",
+  "path": "Components/TitleBar/title_bar.html",
+  "viewpoint": "幅を変え、狭い幅で機能メニューの入口が出ることと、名称の省略を確認します。",
+  "format": "arrangement"
+ },
+ "properties": {"at": "files", "place": "main", "ran": "", "narrow": false},
+ "composition": {
+  "group": [
+   {
+    "part": "ShelfWide",
+    "of": "Frame.Primary",
+    "when": {"$": "not", "of": {"$": "bind", "path": "narrow"}},
+    "appearance": {
+     "Container": {
+      "WidthMode": "Fixed",
+      "Width": {"value": 900, "unit": "px"},
+      "MaxWidth": {"value": 100, "unit": "%"}
+     }
+    },
+    "children": [
+     {
+      "part": "BarWide",
+      "of": "TitleBar.Primary",
+      "props": {
+       "narrow": false,
+       "functions": {
+        "items": [
+         {
+          "id": "summary",
+          "label": "概要",
+          "current": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "summary"}
+         },
+         {
+          "id": "files",
+          "label": "資料",
+          "current": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "files"}
+         },
+         {
+          "id": "topics",
+          "label": "連絡",
+          "current": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "topics"}
+         }
+        ],
+        "onSelect": {"$": "event", "path": "go"}
+       }
+      },
+      "slots": {
+       "leading": [
+        {
+         "part": "PlaceWide",
+         "of": "Select.Plain",
+         "props": {
+          "label": "施設",
+          "value": {"$": "bind", "path": "place"},
+          "options": [{"id": "main", "label": "本館"}, {"id": "west", "label": "西館 ・ 共同利用施設と貸出資料の確認窓口"}]
+         }
+        }
+       ],
+       "trailing": [
+        {
+         "part": "SearchWide",
+         "of": "IconButton.Primary",
+         "props": {"label": "検索", "onClick": {"$": "event", "path": "run", "args": ["検索"]}},
+         "children": [{"part": "SearchWideIcon", "of": "Icon.Small", "props": {"icon": "search"}}]
+        },
+        {
+         "part": "MeWide",
+         "of": "IconButton.Primary",
+         "props": {"label": "プロフィール", "onClick": {"$": "event", "path": "run", "args": ["プロフィール"]}},
+         "children": [{"part": "FaceWide", "of": "Avatar.Small", "props": {"initials": "YK"}}]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "part": "ShelfNarrow",
+    "of": "Frame.Primary",
+    "when": {"$": "bind", "path": "narrow"},
+    "appearance": {
+     "Container": {
+      "WidthMode": "Fixed",
+      "Width": {"value": 390, "unit": "px"},
+      "MaxWidth": {"value": 100, "unit": "%"}
+     }
+    },
+    "children": [
+     {
+      "part": "BarNarrow",
+      "of": "TitleBar.Primary",
+      "props": {
+       "narrow": true,
+       "functions": {
+        "items": [
+         {
+          "id": "summary",
+          "label": "概要",
+          "current": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "summary"}
+         },
+         {
+          "id": "files",
+          "label": "資料",
+          "current": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "files"}
+         },
+         {
+          "id": "topics",
+          "label": "連絡",
+          "current": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "topics"}
+         }
+        ],
+        "onSelect": {"$": "event", "path": "go"}
+       }
+      },
+      "slots": {
+       "leading": [
+        {
+         "part": "PlaceNarrow",
+         "of": "Select.Plain",
+         "props": {
+          "label": "施設",
+          "value": {"$": "bind", "path": "place"},
+          "options": [{"id": "main", "label": "本館"}, {"id": "west", "label": "西館 ・ 共同利用施設と貸出資料の確認窓口"}]
+         }
+        }
+       ],
+       "trailing": [
+        {
+         "part": "SearchNarrow",
+         "of": "IconButton.Primary",
+         "props": {"label": "検索", "onClick": {"$": "event", "path": "run", "args": ["検索"]}},
+         "children": [{"part": "SearchNarrowIcon", "of": "Icon.Small", "props": {"icon": "search"}}]
+        },
+        {
+         "part": "MeNarrow",
+         "of": "IconButton.Primary",
+         "props": {"label": "プロフィール", "onClick": {"$": "event", "path": "run", "args": ["プロフィール"]}},
+         "children": [{"part": "FaceNarrow", "of": "Avatar.Small", "props": {"initials": "YK"}}]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "part": "Told",
+    "of": "Text.BodySmall",
+    "when": {"$": "present", "of": {"$": "bind", "path": "ran"}},
+    "props": {"role": "Status"},
+    "children": [{"value": {"$": "concat", "of": ["選んだ項目：", {"$": "bind", "path": "ran"}]}}]
+   }
+  ]
+ },
+ "events": {
+  "go": [{"set": {"at": {"$": "raised", "at": 0}}}],
+  "run": [{"set": {"ran": {"$": "raised", "at": 0}}}]
+ },
+ "options": {
+  "施設": {"本館": {"place": "main"}, "長い名前": {"place": "west"}},
+  "幅": {"広い": {"narrow": false}, "狭い": {"narrow": true}}
+ },
+ "card": {"set": {}},
+ "view": {"previewOnly": true, "stacked": true}
+}

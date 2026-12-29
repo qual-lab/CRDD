@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Function Bar｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/FunctionBar" data-version="ds.6" data-part="FunctionBar"><main>
+<h1>Function Bar</h1>
+<p class="lead">主要機能を常に同じ場所から開けるようにします。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>PC の左端に全高で置く機能の帯に、上からロゴ（logo）、主要な機能（items）、下部の機能（secondary）、プロフィール（profile）を縦に並べる。どれを現在地にするか・権限による可否・選んだ後の遷移と、プロフィールの Avatar は利用側が渡す。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<div class="recordTable"><table><thead><tr><th>幅</th><th>機能の選び方</th></tr></thead><tbody><tr><td>PC</td><td>Application が左端の全高に置くこの帯から選ぶ</td></tr><tr><td>狭い幅</td><td>Application がこの帯を外し、同じ機能群を Title Bar のメニューから選ぶ</td></tr></tbody></table></div>
+<ul><li>下部のナビゲーションは作らない。</li><li>展開版を先に作らない。</li></ul></section>
+<section><h2>設計根拠</h2>
+<ul><li>Variant は Primary だけとする。</li><li>各項目は Icon Button の Navigation とし、現在地の印・面はその Token をそのまま使って、ここで上書きしない。</li><li>Logo.Radius は左上のロゴの表示枠だけに付け、画像素材・プロフィールの Avatar・現在地の印には広げない。</li><li>右端の境界（Border）は旧 App Shell の Seam から移す。</li><li>幅は <code>size.rail-width</code> を Container.Width として帯自身に付け、<code>.workspace</code> の変数を上書きしない。</li><li>画面の左端の全高に置く機能の帯という設計対象を引き継ぐため、旧 Side Bar（技術キー <code>Components/SideBar</code>）の ID を継承して改名した。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<p>現在地の印・面と、読み上げの現在地（aria-current）は、各項目の Icon Button が持つ。</p></section><p class="sample-caption">CMP-000068%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/FunctionBar ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000068/component_definition.md</code></p>
+</main></body></html>

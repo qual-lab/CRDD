@@ -5567,7 +5567,7 @@ Source構造規約の第1段階は未完了。文書整備・限定独立再レ�
 
 Workbenchを、独自の正本やAuthorityを持たない薄い利用面として実装する。Production形態はTypeScriptのNode localhost ServerとReact Browser UIとし、ViteはBrowser BundleのBuildだけを所有する。同じ画面契約を将来のRemote CROSでも再利用できるようにし、Next.js等のFull-stack FrameworkやElectron等のDesktop包装は現在の成立条件へ含めない。
 
-左上のブランド表示には、[CRDD公式ロゴ](../../../04_UI/Assets/Brand/crdd-brand-icon-512x512.jpg)を使用する。文字、仮図形、絵文字または類似アイコンで代替しない。
+左上のブランド表示には、[CRDD公式ロゴ](../../../04_UI/Definitions/UI-000024/Assets/Logos/crdd.jpg)を使用する。文字、仮図形、絵文字または類似アイコンで代替しない。
 
 ## 現在状態と構造変更
 

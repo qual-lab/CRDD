@@ -188,7 +188,9 @@ CLIはSIGINT／SIGTERMの競合を一回のcloseへ畳む。Library Handleのclo
 - Rootおよび要求Path内のSymbolic Link／Junctionを追跡しない。
 - 通常Fileだけを返し、Directory一覧や暗黙のIndex解決を行わない。
 - GET／HEAD以外を拒否し、Filesystemへ書き込まない。
-- CORS許可を付けず、Cache、MIME推測、Referrer、Frame埋込みを制限する。
+- CORS許可を付けず、Cache、MIME推測、Referrerを制限する。
+- Frame埋込みは同じ配信元の文書どうしだけに許可し、別の配信元からの埋込みを拒否する。
+  視覚設計の入口が、配信する各ページを枠で開くためである。
 - 公開結果、HealthおよびErrorへAbsolute Pathを含めない。
 - Zoom検証は通常Browser Profile、Browser拡張、外部Networkおよび`file://`を使用しない。
 - DevTools Portは専用Browserが一時発行したlocalhost Endpointだけを使用し、結果へ公開しない。

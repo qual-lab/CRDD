@@ -1,0 +1,294 @@
+{
+ "page": {
+  "category": "Buttons",
+  "path": "Components/Menu/menu.html",
+  "viewpoint": "選べる項目を切り替え、現在値と無効な項目を区別します。",
+  "format": "interaction"
+ },
+ "properties": {"at": "main", "ran": ""},
+ "composition": {
+  "part": "Column",
+  "of": "Frame.Primary",
+  "appearance": {"Container": {"Gap": "L4"}},
+  "children": [
+   {
+    "part": "Row",
+    "of": "Frame.Primary",
+    "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}},
+    "children": [
+     {
+      "part": "Bulk",
+      "of": "Popover.Primary",
+      "props": {"label": "一括操作"},
+      "slots": {
+       "trigger": [
+        {
+         "part": "BulkOpen",
+         "of": "Button.Secondary",
+         "props": {"onClick": {"$": "event", "path": "toggle"}},
+         "children": [{"value": "一括操作 ▾"}]
+        }
+       ]
+      },
+      "children": [
+       {
+        "part": "BulkMenu",
+        "of": "Menu.Primary",
+        "children": [
+         {
+          "part": "Approve",
+          "of": "MenuItem.Primary",
+          "props": {
+           "onClick": {
+            "$": "sequence",
+            "events": [{"$": "event", "path": "close"}, {"$": "event", "path": "run", "args": ["一括で承認"]}]
+           }
+          },
+          "children": [{"value": "一括で承認"}]
+         },
+         {
+          "part": "Return",
+          "of": "MenuItem.Primary",
+          "props": {"disabled": true},
+          "children": [{"value": "一括で差し戻す"}]
+         },
+         {
+          "part": "Clear",
+          "of": "MenuItem.Primary",
+          "props": {
+           "onClick": {
+            "$": "sequence",
+            "events": [{"$": "event", "path": "close"}, {"$": "event", "path": "run", "args": ["選択を解除"]}]
+           }
+          },
+          "children": [{"value": "選択を解除"}]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "part": "Hall",
+      "of": "Popover.Primary",
+      "props": {"label": "施設"},
+      "slots": {
+       "trigger": [
+        {
+         "part": "HallOpen",
+         "of": "Button.Secondary",
+         "props": {"onClick": {"$": "event", "path": "toggle"}},
+         "children": [{"value": "施設 ▾"}]
+        }
+       ]
+      },
+      "children": [
+       {
+        "part": "HallMenu",
+        "of": "Menu.Primary",
+        "children": [
+         {
+          "part": "Manage",
+          "of": "MenuItem.Next",
+          "props": {
+           "icon": "settings",
+           "onClick": {
+            "$": "sequence",
+            "events": [{"$": "event", "path": "close"}, {"$": "event", "path": "run", "args": ["施設を管理"]}]
+           }
+          },
+          "children": [{"value": "施設を管理"}]
+         },
+         {
+          "part": "HallMain",
+          "of": "MenuItem.Primary",
+          "props": {
+           "current": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "main"},
+           "supplement": "常設",
+           "onClick": {
+            "$": "sequence",
+            "events": [
+             {"$": "event", "path": "close"},
+             {"$": "event", "path": "pick", "args": ["main", "本館 を選択"]}
+            ]
+           }
+          },
+          "children": [{"value": "本館"}]
+         },
+         {
+          "part": "HallWest",
+          "of": "MenuItem.Primary",
+          "props": {
+           "current": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "west"},
+           "supplement": "共同利用",
+           "onClick": {
+            "$": "sequence",
+            "events": [
+             {"$": "event", "path": "close"},
+             {"$": "event", "path": "pick", "args": ["west", "西館 を選択"]}
+            ]
+           }
+          },
+          "children": [{"value": "西館"}]
+         },
+         {
+          "part": "HallEast",
+          "of": "MenuItem.Primary",
+          "props": {
+           "current": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "east"},
+           "supplement": "常設",
+           "disabled": true
+          },
+          "children": [{"value": "東館（休止）"}]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "part": "Off",
+      "of": "Popover.Primary",
+      "props": {"label": "全て無効"},
+      "slots": {
+       "trigger": [
+        {
+         "part": "OffOpen",
+         "of": "Button.Secondary",
+         "props": {"onClick": {"$": "event", "path": "toggle"}},
+         "children": [{"value": "全て無効 ▾"}]
+        }
+       ]
+      },
+      "children": [
+       {
+        "part": "OffMenu",
+        "of": "Menu.Primary",
+        "children": [
+         {
+          "part": "OffApprove",
+          "of": "MenuItem.Primary",
+          "props": {"disabled": true},
+          "children": [{"value": "一括で承認"}]
+         },
+         {
+          "part": "OffReturn",
+          "of": "MenuItem.Primary",
+          "props": {"disabled": true},
+          "children": [{"value": "一括で差し戻す"}]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "part": "Told",
+    "of": "Text.BodySmall",
+    "props": {"role": "Status"},
+    "children": [
+     {
+      "value": {
+       "$": "choose",
+       "when": {"$": "present", "of": {"$": "bind", "path": "ran"}},
+       "to": {"$": "concat", "of": ["実行：", {"$": "bind", "path": "ran"}]},
+       "other": "まだ実行していません"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "events": {
+  "run": [{"set": {"ran": {"$": "raised", "at": 0}}}],
+  "pick": [{"set": {"at": {"$": "raised", "at": 0}, "ran": {"$": "raised", "at": 1}}}]
+ },
+ "states": {
+  "properties": {"scene": "commands"},
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {"value": 260, "unit": "px"},
+     "MaxWidth": {"value": 100, "unit": "%"},
+     "PaddingBlock": "L4"
+    }
+   },
+   "children": [
+    {
+     "part": "Commands",
+     "of": "Menu.Primary",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "commands"},
+     "children": [
+      {"part": "A1", "of": "MenuItem.Primary", "children": [{"value": "一括で承認"}]},
+      {
+       "part": "A2",
+       "of": "MenuItem.Primary",
+       "props": {"disabled": true},
+       "children": [{"value": "一括で差し戻す"}]
+      },
+      {"part": "A3", "of": "MenuItem.Primary", "children": [{"value": "選択を解除"}]}
+     ]
+    },
+    {
+     "part": "Choices",
+     "of": "Menu.Primary",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "choices"},
+     "children": [
+      {"part": "B1", "of": "MenuItem.Next", "props": {"icon": "settings"}, "children": [{"value": "施設を管理"}]},
+      {
+       "part": "B2",
+       "of": "MenuItem.Primary",
+       "props": {"current": true, "supplement": "常設"},
+       "children": [{"value": "本館"}]
+      },
+      {"part": "B3", "of": "MenuItem.Primary", "props": {"supplement": "共同利用"}, "children": [{"value": "西館"}]}
+     ]
+    },
+    {
+     "part": "Long",
+     "of": "Menu.Primary",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "long"},
+     "children": [
+      {
+       "part": "C1",
+       "of": "MenuItem.Primary",
+       "props": {"disabled": true},
+       "children": [{"value": "権限がないため開けない施設（閲覧のみ）"}]
+      },
+      {"part": "C2", "of": "MenuItem.Primary", "children": [{"value": "展示資料と貸出記録をまとめて管理する長い名前の施設"}]},
+      {
+       "part": "C3",
+       "of": "MenuItem.Primary",
+       "props": {"disabled": true},
+       "children": [{"value": "アーカイブ済み"}]
+      }
+     ]
+    }
+   ]
+  },
+  "only": ["Default"],
+  "targetLabel": "場面",
+  "targets": [
+   {
+    "id": "commands",
+    "label": "コマンド（無効を含む）",
+    "set": {"Default": {"scene": "commands"}},
+    "at": {"role": "button", "name": "一括で承認"}
+   },
+   {
+    "id": "choices",
+    "label": "管理・現在値・補足",
+    "set": {"Default": {"scene": "choices"}},
+    "at": {"role": "button", "name": "本館"}
+   },
+   {
+    "id": "long",
+    "label": "長い名前と無効",
+    "set": {"Default": {"scene": "long"}},
+    "at": {"role": "button", "name": "展示資料と貸出記録をまとめて管理する長い名前の施設"}
+   }
+  ]
+ }
+}

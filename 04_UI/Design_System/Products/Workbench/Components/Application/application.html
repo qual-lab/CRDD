@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Application｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/Application" data-version="ds.6" data-part="Application"><main>
+<h1>Application</h1>
+<p class="lead">画面の外枠として、機能の移動先と共通操作の帯と主領域を配置します。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>配置と狭い幅の切替だけを持つ。画面名・権限・業務データ・遷移の判定・行き先・幅の閾値と、見出し・条件・ペインの組立は持たず、利用側が渡す。主領域の中身は <a href="../../../../Products/Workbench/Components/MainContent/main_content.html">Main Content</a> で画面が組む。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>どの製品にも共通する骨組みだけが要るときは Base、Title Bar・Function Bar・ロゴ・狭い幅の機能メニューまで組み立てるときは Workbench を選ぶ。</p>
+<h3 id="base">Application / Base</h3>
+<ul><li>横の帯は左端の全高、上の帯は残りの幅の上端、主領域は残りの全体に広げる。</li><li>画面全体は送らず、領域ごとに送る。</li><li>狭い幅（narrow）では横の帯を外し、上の帯を全幅にする。</li></ul>
+<h3 id="workbench">Application / Workbench</h3>
+<ul><li>配置・主領域の余白・狭い幅の切替は Base から受け継ぎ、複製しない。</li><li>利用側は Title Bar の中身（titleBarContent：leading・trailing）と機能の一覧（functionBarContent：items・secondary・profile・onSelect）を渡す。上の帯に Title Bar、横の帯に Function Bar と現在のブランドのロゴを組み立てる。</li><li>狭い幅では Function Bar とロゴを外し、同じ一覧（機能・管理・本人の入口、現在地、可否、選択の処理）を Title Bar のメニューから選ぶ。ロゴは Title Bar へ移さず、二重に表示しない。</li></ul></section>
+<section><h2>設計根拠</h2>
+<ul><li>二つの Variant は同じ関数（Application）の variant で選び、別の部品や継承にしない。</li><li>アプリの共通枠は、Application / Base → Application / Workbench → 製品の UI 定義 → SCR の順に段階づける。製品固有の共通枠（リポジトリ・作業領域の選択、外観、実行モニター、機能一覧、プロフィール）は UI 定義が持つ。</li><li>旧版が内蔵していた機能の Tabs・作業先の Select・更新・詳細の開閉・別タブ・一覧と詳細の分割は利用側（SCR）へ移した。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>狭い幅の判定（narrow）は利用側が決めて渡す。</li><li>Base と Workbench の入力は型で分ける。Base に titleBarContent・functionBarContent、Workbench に titleBar・functionBar を渡すと型の検査で拒む。</li><li>自身の Token は主領域の余白（Main.PaddingBlock・Main.PaddingInline）だけとする。各バーの境界は Title Bar・Function Bar の Border が持ち、親から子の外観を指定しない。</li><li>格子は Function Bar の幅と Title Bar の高さを各バーの寸法から決め（auto）、<code>.workspace</code> の変数を上書きしない。</li><li>画面の領域を示す class 名（zone-top・zone-side・zone-main）は、共通設計の見本の領域表示が参照するため維持する。</li></ul></section><p class="sample-caption">CMP-000093%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/Application ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000093/component_definition.md</code></p>
+</main></body></html>

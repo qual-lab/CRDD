@@ -1,0 +1,5 @@
+[
+ {"kind":"Logos","file":"crdd.jpg","name":"CRDD ブランドアイコン（512×512）","source":"Qual-Lab が提供する公式の図柄","license":"TRADEMARK.md の条件に従う"},
+ {"kind":"Logos","file":"crdd-small.jpg","name":"CRDD ブランドアイコン（400×400）","source":"Qual-Lab が提供する公式の図柄（同じ図柄の解像度違い）","license":"TRADEMARK.md の条件に従う"},
+ {"kind":"Fonts","file":"Noto_Sans_JP/NotoSansJP.woff2","name":"Noto Sans JP","source":"同梱の OFL.txt の権利表記を参照","license":"SIL Open Font License 1.1","notice":"Noto_Sans_JP/OFL.txt","family":"Noto Sans JP","weight":"100 900"}
+]

@@ -1,0 +1,1365 @@
+{
+  "Semantic": {
+    "Base": {
+      "Structural": {
+        "Canvas": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.054901960784313725,
+                0.06666666666666667,
+                0.12549019607843137
+              ],
+              "alpha": 1
+            }
+          },
+          "Fill": {
+            "$type": "fill",
+            "$value": [
+              {
+                "kind": "solid",
+                "color": "{Semantic.Base.Structural.Canvas.Color}"
+              },
+              {
+                "kind": "radial",
+                "shape": "ellipse",
+                "center": {
+                  "x": {
+                    "value": 5,
+                    "unit": "%"
+                  },
+                  "y": {
+                    "value": 95,
+                    "unit": "%"
+                  }
+                },
+                "radius": {
+                  "x": {
+                    "value": 66,
+                    "unit": "%"
+                  },
+                  "y": {
+                    "value": 52,
+                    "unit": "%"
+                  }
+                },
+                "stops": [
+                  {
+                    "color": {
+                      "colorSpace": "srgb",
+                      "components": [
+                        0.19607843137254902,
+                        0.29411764705882354,
+                        0.6274509803921569
+                      ],
+                      "alpha": 0.13725490196078433
+                    }
+                  },
+                  {
+                    "color": {
+                      "colorSpace": "srgb",
+                      "components": [
+                        0,
+                        0,
+                        0
+                      ],
+                      "alpha": 0
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "radial",
+                "shape": "ellipse",
+                "center": {
+                  "x": {
+                    "value": 92,
+                    "unit": "%"
+                  },
+                  "y": {
+                    "value": 4,
+                    "unit": "%"
+                  }
+                },
+                "radius": {
+                  "x": {
+                    "value": 58,
+                    "unit": "%"
+                  },
+                  "y": {
+                    "value": 65,
+                    "unit": "%"
+                  }
+                },
+                "stops": [
+                  {
+                    "color": {
+                      "colorSpace": "srgb",
+                      "components": [
+                        0.23529411764705882,
+                        0.35294117647058826,
+                        0.7058823529411765
+                      ],
+                      "alpha": 0.19607843137254902
+                    }
+                  },
+                  {
+                    "color": {
+                      "colorSpace": "srgb",
+                      "components": [
+                        0,
+                        0,
+                        0
+                      ],
+                      "alpha": 0
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "radial",
+                "shape": "circle",
+                "center": {
+                  "x": {
+                    "value": 93,
+                    "unit": "%"
+                  },
+                  "y": {
+                    "value": 37,
+                    "unit": "%"
+                  }
+                },
+                "radius": {
+                  "value": 1,
+                  "unit": "px"
+                },
+                "stops": [
+                  {
+                    "color": {
+                      "colorSpace": "srgb",
+                      "components": [
+                        1,
+                        1,
+                        1
+                      ],
+                      "alpha": 0.6
+                    }
+                  },
+                  {
+                    "color": {
+                      "colorSpace": "srgb",
+                      "components": [
+                        0,
+                        0,
+                        0
+                      ],
+                      "alpha": 0
+                    }
+                  }
+                ],
+                "size": {
+                  "width": {
+                    "value": 383,
+                    "unit": "px"
+                  },
+                  "height": {
+                    "value": 217,
+                    "unit": "px"
+                  }
+                }
+              },
+              {
+                "kind": "radial",
+                "shape": "circle",
+                "center": {
+                  "x": {
+                    "value": 31,
+                    "unit": "%"
+                  },
+                  "y": {
+                    "value": 56,
+                    "unit": "%"
+                  }
+                },
+                "radius": {
+                  "value": 1.5,
+                  "unit": "px"
+                },
+                "stops": [
+                  {
+                    "color": {
+                      "colorSpace": "srgb",
+                      "components": [
+                        0.792156862745098,
+                        0.8196078431372549,
+                        1
+                      ],
+                      "alpha": 0.5019607843137255
+                    }
+                  },
+                  {
+                    "color": {
+                      "colorSpace": "srgb",
+                      "components": [
+                        0,
+                        0,
+                        0
+                      ],
+                      "alpha": 0
+                    }
+                  }
+                ],
+                "size": {
+                  "width": {
+                    "value": 507,
+                    "unit": "px"
+                  },
+                  "height": {
+                    "value": 311,
+                    "unit": "px"
+                  }
+                }
+              },
+              {
+                "kind": "radial",
+                "shape": "circle",
+                "center": {
+                  "x": {
+                    "value": 69,
+                    "unit": "%"
+                  },
+                  "y": {
+                    "value": 74,
+                    "unit": "%"
+                  }
+                },
+                "radius": {
+                  "value": 1,
+                  "unit": "px"
+                },
+                "stops": [
+                  {
+                    "color": {
+                      "colorSpace": "srgb",
+                      "components": [
+                        0.803921568627451,
+                        0.8823529411764706,
+                        1
+                      ],
+                      "alpha": 0.6901960784313725
+                    }
+                  },
+                  {
+                    "color": {
+                      "colorSpace": "srgb",
+                      "components": [
+                        0,
+                        0,
+                        0
+                      ],
+                      "alpha": 0
+                    }
+                  }
+                ],
+                "size": {
+                  "width": {
+                    "value": 241,
+                    "unit": "px"
+                  },
+                  "height": {
+                    "value": 379,
+                    "unit": "px"
+                  }
+                }
+              },
+              {
+                "kind": "radial",
+                "shape": "circle",
+                "center": {
+                  "x": {
+                    "value": 9,
+                    "unit": "%"
+                  },
+                  "y": {
+                    "value": 23,
+                    "unit": "%"
+                  }
+                },
+                "radius": {
+                  "value": 1.3,
+                  "unit": "px"
+                },
+                "stops": [
+                  {
+                    "color": {
+                      "colorSpace": "srgb",
+                      "components": [
+                        0.9137254901960784,
+                        0.9372549019607843,
+                        1
+                      ],
+                      "alpha": 0.7019607843137254
+                    }
+                  },
+                  {
+                    "color": {
+                      "colorSpace": "srgb",
+                      "components": [
+                        0,
+                        0,
+                        0
+                      ],
+                      "alpha": 0
+                    }
+                  }
+                ],
+                "size": {
+                  "width": {
+                    "value": 327,
+                    "unit": "px"
+                  },
+                  "height": {
+                    "value": 273,
+                    "unit": "px"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "Surface": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.054901960784313725,
+                0.08627450980392157,
+                0.1803921568627451
+              ],
+              "alpha": 0.62
+            }
+          },
+          "Radius": {
+            "$type": "dimension",
+            "$value": {
+              "value": 8,
+              "unit": "px"
+            }
+          },
+          "Shadow": {
+            "$type": "shadow",
+            "$value": [],
+            "$description": "影なし（このテーマは影で奥行きを示さない）"
+          }
+        },
+        "PanelSurface": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.12549019607843137,
+                0.13725490196078433,
+                0.19607843137254902
+              ],
+              "alpha": 0.5
+            }
+          }
+        },
+        "Raised": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.07058823529411765,
+                0.10980392156862745,
+                0.2196078431372549
+              ],
+              "alpha": 0.56
+            }
+          }
+        },
+        "SubtleSurface": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.09411764705882353,
+                0.1411764705882353,
+                0.25882352941176473
+              ],
+              "alpha": 0.65
+            }
+          }
+        },
+        "Floating": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "mix": [
+                "{Semantic.Base.Structural.Canvas.Color}",
+                96,
+                {
+                  "colorSpace": "srgb",
+                  "components": [
+                    1,
+                    1,
+                    1
+                  ],
+                  "alpha": 1
+                }
+              ]
+            }
+          },
+          "Radius": {
+            "$type": "dimension",
+            "$value": {
+              "value": 6,
+              "unit": "px"
+            }
+          },
+          "Shadow": {
+            "$type": "shadow",
+            "$value": [
+              {
+                "color": {
+                  "colorSpace": "srgb",
+                  "components": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "alpha": 0.13333333333333333
+                },
+                "offsetX": {
+                  "value": 0,
+                  "unit": "px"
+                },
+                "offsetY": {
+                  "value": 8,
+                  "unit": "px"
+                },
+                "blur": {
+                  "value": 24,
+                  "unit": "px"
+                },
+                "spread": {
+                  "value": 0,
+                  "unit": "px"
+                },
+                "inset": false
+              }
+            ],
+            "$description": "浮遊面（メニュー・ポップオーバー）の下方向の影"
+          }
+        },
+        "OnBand": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.9333333333333333,
+                0.9450980392156862,
+                0.9725490196078431
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Foreground": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.9333333333333333,
+                0.9450980392156862,
+                0.9725490196078431
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Strong": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                1,
+                1,
+                1
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Muted": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8,
+                0.8313725490196079,
+                0.8941176470588236
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Divider": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.3137254901960784,
+                0.5098039215686274,
+                0.8627450980392157
+              ],
+              "alpha": 0.08
+            }
+          }
+        },
+        "BandDivider": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.5490196078431373,
+                0.5882352941176471,
+                0.7058823529411765
+              ],
+              "alpha": 0.1
+            }
+          }
+        },
+        "Outline": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.3137254901960784,
+                0.5098039215686274,
+                0.8627450980392157
+              ],
+              "alpha": 0.14
+            }
+          }
+        },
+        "Backdrop": {
+          "Blur": {
+            "$type": "dimension",
+            "$value": {
+              "value": 20,
+              "unit": "px"
+            },
+            "$description": "半透明の面の背景ぼかし。0 はぼかしなし（不透明な面のテーマ）"
+          }
+        }
+      },
+      "Accent": {
+        "Vivid": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.3058823529411765,
+                0.5137254901960784,
+                0.803921568627451
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Default": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "mix": [
+                "{Semantic.Base.Accent.Vivid.Color}",
+                60,
+                {
+                  "colorSpace": "srgb",
+                  "components": [
+                    1,
+                    1,
+                    1
+                  ],
+                  "alpha": 1
+                }
+              ]
+            }
+          }
+        },
+        "OnAccent": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.054901960784313725,
+                0.06666666666666667,
+                0.12549019607843137
+              ],
+              "alpha": 1
+            }
+          }
+        }
+      },
+      "Interactive": {
+        "Link": {
+          "Color": {
+            "$type": "color",
+            "$value": "{Semantic.Base.Accent.Default.Color}"
+          }
+        },
+        "Disabled": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8,
+                0.8313725490196079,
+                0.8941176470588236
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Focus": {
+          "Color": {
+            "$type": "color",
+            "$value": "{Semantic.Base.Accent.Default.Color}"
+          }
+        },
+        "FocusOnBand": {
+          "Color": {
+            "$type": "color",
+            "$value": "{Semantic.Base.Structural.OnBand.Color}"
+          }
+        },
+        "ActionHover": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "mix": [
+                "{Semantic.Base.Accent.Default.Color}",
+                13,
+                "{Semantic.Base.Structural.Canvas.Color}"
+              ]
+            }
+          }
+        },
+        "ItemHover": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.09411764705882353,
+                0.1411764705882353,
+                0.25882352941176473
+              ],
+              "alpha": 0.65
+            }
+          }
+        },
+        "Selected": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.10980392156862745,
+                0.16470588235294117,
+                0.2980392156862745
+              ],
+              "alpha": 0.7
+            }
+          }
+        },
+        "OnSelected": {
+          "Color": {
+            "$type": "color",
+            "$value": "{Semantic.Base.Accent.Default.Color}"
+          }
+        },
+        "Indicator": {
+          "Color": {
+            "$type": "color",
+            "$value": "{Semantic.Base.Accent.Default.Color}"
+          }
+        },
+        "SelectedHover": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "mix": [
+                "{Semantic.Base.Accent.Default.Color}",
+                15,
+                "{Semantic.Base.Interactive.Selected.Color}"
+              ]
+            }
+          }
+        },
+        "Control": {
+          "Radius": {
+            "$type": "dimension",
+            "$value": {
+              "value": 6,
+              "unit": "px"
+            }
+          }
+        }
+      },
+      "Functional": {
+        "Success": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "mix": [
+                {
+                  "colorSpace": "srgb",
+                  "components": [
+                    0.1843137254901961,
+                    0.5803921568627451,
+                    0.34509803921568627
+                  ],
+                  "alpha": 1
+                },
+                72,
+                {
+                  "colorSpace": "srgb",
+                  "components": [
+                    1,
+                    1,
+                    1
+                  ],
+                  "alpha": 1
+                }
+              ]
+            }
+          }
+        },
+        "Warning": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "mix": [
+                {
+                  "colorSpace": "srgb",
+                  "components": [
+                    0.7215686274509804,
+                    0.47843137254901963,
+                    0.12549019607843137
+                  ],
+                  "alpha": 1
+                },
+                62,
+                {
+                  "colorSpace": "srgb",
+                  "components": [
+                    1,
+                    1,
+                    1
+                  ],
+                  "alpha": 1
+                }
+              ]
+            }
+          }
+        },
+        "Error": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "mix": [
+                {
+                  "colorSpace": "srgb",
+                  "components": [
+                    0.7725490196078432,
+                    0.40784313725490196,
+                    0.40784313725490196
+                  ],
+                  "alpha": 1
+                },
+                78,
+                {
+                  "colorSpace": "srgb",
+                  "components": [
+                    1,
+                    1,
+                    1
+                  ],
+                  "alpha": 1
+                }
+              ]
+            }
+          }
+        },
+        "Danger": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8225882352941176,
+                0.5381176470588236,
+                0.5381176470588236
+              ],
+              "alpha": 1
+            }
+          }
+        }
+      },
+      "Change": {
+        "Added": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "mix": [
+                {
+                  "colorSpace": "srgb",
+                  "components": [
+                    0.1843137254901961,
+                    0.5803921568627451,
+                    0.34509803921568627
+                  ],
+                  "alpha": 1
+                },
+                72,
+                {
+                  "colorSpace": "srgb",
+                  "components": [
+                    1,
+                    1,
+                    1
+                  ],
+                  "alpha": 1
+                }
+              ]
+            }
+          }
+        },
+        "Removed": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "mix": [
+                {
+                  "colorSpace": "srgb",
+                  "components": [
+                    0.7725490196078432,
+                    0.40784313725490196,
+                    0.40784313725490196
+                  ],
+                  "alpha": 1
+                },
+                78,
+                {
+                  "colorSpace": "srgb",
+                  "components": [
+                    1,
+                    1,
+                    1
+                  ],
+                  "alpha": 1
+                }
+              ]
+            }
+          }
+        }
+      },
+      "Data": {
+        "Primary": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.5835294117647059,
+                0.7082352941176471,
+                0.8823529411764706
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Secondary": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8,
+                0.8313725490196079,
+                0.8941176470588236
+              ],
+              "alpha": 1
+            }
+          }
+        }
+      },
+      "Syntax": {
+        "Primary": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.5835294117647059,
+                0.7082352941176471,
+                0.8823529411764706
+              ],
+              "alpha": 1
+            }
+          }
+        }
+      }
+    },
+    "Components": {
+      "Button": {
+        "Primary": {
+          "Background": {
+            "Fill": {
+              "Hover": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "colorSpace": "srgb",
+                      "components": [
+                        1,
+                        1,
+                        1
+                      ],
+                      "alpha": 1
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "IconButton": {
+        "Navigation": {
+          "Background": {
+            "Fill": {
+              "Hover": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "colorSpace": "srgb",
+                      "components": [
+                        0.3137254901960784,
+                        0.5098039215686274,
+                        0.8627450980392157
+                      ],
+                      "alpha": 0.08
+                    }
+                  }
+                ]
+              },
+              "Selected": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "colorSpace": "srgb",
+                      "components": [
+                        0.35294117647058826,
+                        0.6235294117647059,
+                        1
+                      ],
+                      "alpha": 0.1
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "TitleBar": {
+        "Primary": {
+          "Background": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      0.12549019607843137,
+                      0.13725490196078433,
+                      0.19607843137254902
+                    ],
+                    "alpha": 0.3
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "FunctionBar": {
+        "Primary": {
+          "Background": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      0.12549019607843137,
+                      0.13725490196078433,
+                      0.19607843137254902
+                    ],
+                    "alpha": 0.3
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "ScrollBar": {
+        "Vertical": {
+          "Thumb": {
+            "Fill": {
+              "Default": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "colorSpace": "srgb",
+                      "components": [
+                        0.3137254901960784,
+                        0.5098039215686274,
+                        0.8627450980392157
+                      ],
+                      "alpha": 0.25
+                    }
+                  }
+                ]
+              },
+              "Hover": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "colorSpace": "srgb",
+                      "components": [
+                        0.35294117647058826,
+                        0.6235294117647059,
+                        1
+                      ],
+                      "alpha": 0.45
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "Container": {
+            "Width": {
+              "$type": "dimension",
+              "$value": {
+                "value": 6,
+                "unit": "px"
+              },
+              "$description": "スクロールバーの太さ（縦の幅・横の高さ）。発光の強いテーマほど細くする"
+            }
+          }
+        },
+        "Horizontal": {
+          "Container": {
+            "Height": {
+              "$type": "dimension",
+              "$value": {
+                "value": 6,
+                "unit": "px"
+              },
+              "$description": "スクロールバーの太さ（縦の幅・横の高さ）。発光の強いテーマほど細くする"
+            }
+          }
+        }
+      },
+      "Container": {
+        "Card": {
+          "Border": {
+            "Fill": {
+              "Default": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "colorSpace": "srgb",
+                      "components": [
+                        0.5490196078431373,
+                        0.5882352941176471,
+                        0.7058823529411765
+                      ],
+                      "alpha": 0.1
+                    }
+                  }
+                ]
+              },
+              "Hover": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "colorSpace": "srgb",
+                      "components": [
+                        0.39215686274509803,
+                        0.6274509803921569,
+                        1
+                      ],
+                      "alpha": 0.42
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "Background": {
+            "Fill": {
+              "Hover": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "colorSpace": "srgb",
+                      "components": [
+                        0.12549019607843137,
+                        0.13725490196078433,
+                        0.19607843137254902
+                      ],
+                      "alpha": 0.8
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "ListItem": {
+        "Primary": {
+          "SupportingText": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "mix": [
+                      "{Semantic.Base.Structural.Muted.Color}",
+                      82,
+                      {
+                        "colorSpace": "srgb",
+                        "components": [
+                          1,
+                          1,
+                          1
+                        ],
+                        "alpha": 1
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "Detailed": {
+          "SupportingText": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "mix": [
+                      "{Semantic.Base.Structural.Muted.Color}",
+                      82,
+                      {
+                        "colorSpace": "srgb",
+                        "components": [
+                          1,
+                          1,
+                          1
+                        ],
+                        "alpha": 1
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "Timeline": {
+        "Primary": {
+          "TodayLine": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      0.8273725490196078,
+                      0.6766274509803922,
+                      0.4578039215686275
+                    ],
+                    "alpha": 1
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "Dependency": {
+        "Primary": {
+          "Dot": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      0.3137254901960784,
+                      0.5098039215686274,
+                      0.8627450980392157
+                    ],
+                    "alpha": 0.08
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "BarChart": {
+        "Primary": {
+          "Track": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      0.3137254901960784,
+                      0.5098039215686274,
+                      0.8627450980392157
+                    ],
+                    "alpha": 0.08
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "DiffViewer": {
+        "Primary": {
+          "Range": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      0.10980392156862745,
+                      0.16470588235294117,
+                      0.2980392156862745
+                    ],
+                    "alpha": 0.7
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "MarkdownViewer": {
+        "Primary": {
+          "InlineCode": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      0.10980392156862745,
+                      0.16470588235294117,
+                      0.2980392156862745
+                    ],
+                    "alpha": 0.7
+                  }
+                }
+              ]
+            }
+          },
+          "Match": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      0.10980392156862745,
+                      0.16470588235294117,
+                      0.2980392156862745
+                    ],
+                    "alpha": 0.7
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

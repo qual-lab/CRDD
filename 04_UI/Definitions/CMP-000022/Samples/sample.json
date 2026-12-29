@@ -1,0 +1,32 @@
+{
+ "page": {
+  "category": "Inputs",
+  "path": "Components/TextArea/text_area.html",
+  "viewpoint": "改行できる入力欄と、内容を変更できない欄を比較します。",
+  "format": "interaction"
+ },
+ "properties": {"label": "本文", "value": "月次報告"},
+ "options": {
+  "内容": {
+   "本文": {},
+   "JSON": {
+    "label": "設定（JSON）",
+    "code": true,
+    "rows": 6,
+    "value": "{\n  \"capacity\": 120,\n  \"rooms\": [\"本館 3階\"]\n}"
+   }
+  },
+  "状態": {
+   "入力可": {},
+   "エラー": {"value": "", "invalid": true},
+   "読取専用": {"readOnly": true},
+   "無効": {"disabled": true}
+  }
+ },
+ "card": {"set": {"value": "月次報告"}},
+ "states": {
+  "properties": {"value": "月次報告\n前回からの変更点", "rows": 2},
+  "only": ["Default", "ReadOnly", "Disabled", "Invalid"]
+ },
+ "view": {"width": 360}
+}

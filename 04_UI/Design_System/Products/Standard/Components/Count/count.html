@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Count｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/Count" data-version="ds.6" data-part="Count"><main>
+<h1>Count</h1>
+<p class="lead">総数のうち、いま何件を示しているか、何件を選んでいるかを伝えます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>数え方は利用側が決める。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<div class="recordTable"><table><thead><tr><th>数えるもの</th><th>mode</th></tr></thead><tbody><tr><td>総数のうち、絞り込みの後に表示している件数</td><td>Shown（標準）</td></tr><tr><td>総数のうち、選んでいる件数</td><td>Selected</td></tr></tbody></table></div>
+<ul><li>作業領域の見出しに置くときは、見出しの名前と行の高さをそろえるため、置く側が <code>Label.Text.LineHeight</code> を渡す。</li></ul></section>
+<section><h2>設計根拠</h2>
+<ul><li>文の形は製品の文言（<code>Standard.Count.Shown</code>・<code>Standard.Selection.Count</code>）が持ち、文字を組み立てない。</li><li>書式は <a href="../../../../Products/Standard/Components/Text/text.html">Text</a> の BodySmall、色は補足の文字と同じ色とする。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>0件も件数として示す。未取得の間は、0件と混同しないよう置かない。</li><li>件数が変わると、いまの操作を妨げずに読み上げる。</li></ul></section><p class="sample-caption">CMP-000098%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/Count ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000098/component_definition.md</code></p>
+</main></body></html>

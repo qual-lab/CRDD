@@ -1,0 +1,154 @@
+{
+ "page": {
+  "category": "Custom",
+  "path": "Components/AttentionItem/attention_item.html",
+  "viewpoint": "期限切れ・今日・それ以降の3段階を比べます。",
+  "format": "states"
+ },
+ "types": {"tasks.due": "AttentionItem.Due"},
+ "properties": {
+  "tasks": [
+   {
+    "due": "Overdue",
+    "deadline": "4月10日 期限切れ",
+    "references": ["OBJ-000021"],
+    "title": "公開前の確認を終える",
+    "supporting": "判断待ち · 担当 山田",
+    "chevron": true
+   },
+   {
+    "due": "Today",
+    "deadline": "今日 17:00",
+    "references": ["TOPIC-000012 / 宿題 #2", "TOPIC-000012 / 議題 1"],
+    "title": "会場図の最終版を共有する",
+    "requester": "佐藤",
+    "chevron": false
+   },
+   {
+    "due": "Later",
+    "deadline": "4月18日",
+    "references": ["TOPIC-000013 / 宿題 #1", "TOPIC-000013 / 議題 3"],
+    "title": "次回の会議資料を準備する",
+    "requester": "山田",
+    "chevron": false
+   }
+  ],
+  "at": "公開前の確認を終える"
+ },
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {"value": 360, "unit": "px"},
+    "MaxWidth": {"value": 100, "unit": "%"}
+   }
+  },
+  "children": [
+   {
+    "part": "Tasks",
+    "of": "List.Primary",
+    "props": {"label": "判断待ち・宿題"},
+    "children": [
+     {
+      "part": "Task",
+      "of": "AttentionItem.Primary",
+      "each": {"of": {"$": "bind", "path": "tasks"}, "as": "k", "key": {"$": "bind", "path": "k.title"}},
+      "props": {
+       "due": {"$": "bind", "path": "k.due"},
+       "deadline": {"$": "bind", "path": "k.deadline"},
+       "references": {"$": "bind", "path": "k.references"},
+       "title": {"$": "bind", "path": "k.title"},
+       "supporting": {"$": "bind", "path": "k.supporting"},
+       "requester": {"$": "bind", "path": "k.requester"},
+       "chevron": {"$": "bind", "path": "k.chevron"},
+       "selected": {"$": "equals", "of": {"$": "bind", "path": "k.title"}, "to": {"$": "bind", "path": "at"}},
+       "onSelect": {"$": "event", "path": "pick", "args": [{"$": "bind", "path": "k.title"}]}
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "events": {"pick": [{"set": {"at": {"$": "raised", "at": 0}}}]},
+ "comparison": {
+  "properties": {
+   "due": "Overdue",
+   "deadline": "4月10日 期限切れ",
+   "references": ["OBJ-000021"],
+   "title": "公開前の確認を終える",
+   "chevron": true,
+   "on": false
+  },
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {"value": 240, "unit": "px"},
+     "MaxWidth": {"value": 100, "unit": "%"}
+    }
+   },
+   "children": [
+    {
+     "part": "Task",
+     "of": "AttentionItem.Primary",
+     "props": {
+      "due": {"$": "bind", "path": "due"},
+      "deadline": {"$": "bind", "path": "deadline"},
+      "references": {"$": "bind", "path": "references"},
+      "title": {"$": "bind", "path": "title"},
+      "supporting": {"$": "bind", "path": "supporting"},
+      "requester": {"$": "bind", "path": "requester"},
+      "chevron": {"$": "bind", "path": "chevron"},
+      "selected": {"$": "bind", "path": "on"},
+      "onSelect": {"$": "event", "path": "press"}
+     }
+    }
+   ]
+  },
+  "rows": {
+   "label": "内容",
+   "choices": {
+    "判断待ち（未選択）": {
+     "supporting": "判断待ち · 担当 山田",
+     "references": ["OBJ-000021"],
+     "title": "公開前の確認を終える",
+     "chevron": true,
+     "on": false
+    },
+    "判断待ち（選択中）": {
+     "supporting": "判断待ち · 担当 山田",
+     "references": ["OBJ-000021"],
+     "title": "公開前の確認を終える",
+     "chevron": true,
+     "on": true
+    },
+    "宿題（未選択）": {
+     "requester": "佐藤",
+     "references": ["TOPIC-000012 / 宿題 #2", "TOPIC-000012 / 議題 1"],
+     "title": "会場図の最終版を共有する",
+     "chevron": false,
+     "on": false
+    },
+    "宿題（選択中）": {
+     "requester": "佐藤",
+     "references": ["TOPIC-000012 / 宿題 #2", "TOPIC-000012 / 議題 1"],
+     "title": "会場図の最終版を共有する",
+     "chevron": false,
+     "on": true
+    }
+   }
+  },
+  "columns": {
+   "label": "期限",
+   "choices": {
+    "期限切れ": {"due": "Overdue", "deadline": "4月10日 期限切れ"},
+    "今日": {"due": "Today", "deadline": "今日 17:00"},
+    "それ以降": {"due": "Later", "deadline": "4月18日"}
+   }
+  }
+ }
+}

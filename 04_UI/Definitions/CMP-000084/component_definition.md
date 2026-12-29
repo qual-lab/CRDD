@@ -4,10 +4,12 @@
 
 - CMP ID: `CMP-000084`
 - 定義版: 1
-- 状態: 発行済み・内容未承認
+- 状態: 廃止・移行済み
+- 後継: [UDC-000007](../UDC-000007/component_definition.md)
+- 移行の理由: Workbenchだけで使うため、製品固有の部品へ移した。
 - 技術キー: `Components/WorkDependencyItem`
 - 対象資産版: `ds.6`
-- 操作見本: [Work Dependency Item](../../Design_System/Components/WorkDependencyItem/work_dependency_item.html)
+- 操作見本: [Work Dependency Item](../../Design_System/Products/Workbench/Components/WorkDependencyItem/work_dependency_item.html)
 
 ## 目的と採否
 
@@ -33,9 +35,13 @@ Milestone ＞ Objective のまとまり ＞ Dependency の順に置き、Group �
 
 ## 共通利用と検証
 
-[直接・間接利用](../../02_Visual_Design.html#usage)は画面登録から確認する。試行での利用を複数画面への組込実績とは扱わない。[対応表と未確認範囲](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#d27-map)。
+[直接・間接利用](../../02_Visual_Design.html#UI-000021~usage)は画面登録から確認する。試行での利用を複数画面への組込実績とは扱わない。[対応表と未確認範囲](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#d27-map)。
 
 ## 変更履歴
 
 第1版（候補）　依存関係の表示のまとまりの見出しとして発行し、見出しに Progress Bar の進み具合を加えた。
-進み具合の棒の長さと数値の幅を Progress Bar の公開入力（trackWidth・valueWidth）で渡す。
+進み具合の棒の長さと数値の幅を Progress Bar の公開入力 appearance（Track.MinWidth・Value.MinWidth）で渡す。
+意匠と配置の差は、定義から生成する公開入力 appearance（部位 → 属性 → 状態）で受ける。
+寸法は [Frame](../CMP-000091/component_definition.md) から受け継ぎ、構成部品の属性は部位ごとの ID で受ける。
+この部品が決して描かない部位の属性は、理由を定義に書いて公開から外した。
+進み具合の属性を、部位 Progress で受ける（旧 ProgressValue・ProgressTrack）。

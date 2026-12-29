@@ -1,0 +1,12 @@
+{
+ "page": {
+  "category": "Collections",
+  "path": "Components/Count/count.html",
+  "viewpoint": "表示中と選択中で文の形が変わり、0件も件数として読めるか確認します。",
+  "format": "matrix"
+ },
+ "properties": {"value": 3, "total": 12},
+ "options": {"数える対象": "mode", "件数": {"一部": {"value": 3}, "0件": {"value": 0}, "全件": {"value": 12}}},
+ "comparison": {"rows": "数える対象", "columns": "件数"},
+ "view": {"inline": ["preview", "card"]}
+}

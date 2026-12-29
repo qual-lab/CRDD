@@ -1,0 +1,340 @@
+{
+ "page": {
+  "category": "Charts",
+  "path": "Components/DependencyNode/dependency_node.html",
+  "viewpoint": "未選択・選択中・下流（選択の後続）を比べます。",
+  "format": "states"
+ },
+ "types": {"facts.tone": "Badge.BadgeTone"},
+ "properties": {
+  "kind": "one",
+  "nodes": {"$": "sample", "path": "UI-000024/sample.data.plan.nodes"},
+  "at": "A-12",
+  "path": false,
+  "far": false,
+  "direction": "horizontal",
+  "low": false,
+  "facts": {"$": "sample", "path": "UI-000024/sample.data.plan.facts"},
+  "target0": "A",
+  "zoomANow": {"value": 100, "min": 25, "max": 200, "fit": false},
+  "zoomBNow": {"value": 100, "min": 25, "max": 200, "fit": false}
+ },
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {"value": 860, "unit": "px"},
+    "MaxWidth": {"value": 100, "unit": "%"},
+    "HeightMode": "Fixed",
+    "Height": {
+     "$": "choose",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "kind"}, "to": "pair"},
+     "to": {"value": 560, "unit": "px"},
+     "other": {
+      "$": "choose",
+      "when": {"$": "bind", "path": "low"},
+      "to": {"value": 160, "unit": "px"},
+      "other": {"value": 380, "unit": "px"}
+     }
+    }
+   }
+  },
+  "children": [
+   {
+    "part": "Links",
+    "of": "Dependency.Primary",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "kind"}, "to": "one"},
+    "identity": {"$": "bind", "path": "direction"},
+    "props": {
+     "label": "準備の依存",
+     "items": {
+      "$": "repeat",
+      "each": {"of": {"$": "bind", "path": "nodes"}, "as": "n", "key": {"$": "bind", "path": "n.id"}},
+      "item": {
+       "id": {"$": "bind", "path": "n.id"},
+       "label": {"$": "bind", "path": "n.label"},
+       "meta": {
+        "$": "nodes",
+        "nodes": [
+         {"part": "Code", "of": "Identifier.Primary", "props": {"value": {"$": "bind", "path": "n.id"}}},
+         {
+          "part": "State",
+          "of": "Badge.Dot",
+          "each": {
+           "of": {"$": "bind", "path": "facts"},
+           "as": "f",
+           "key": {"$": "bind", "path": "f.id"},
+           "only": {"$": "bind", "path": "n.id"}
+          },
+          "props": {"tone": {"$": "bind", "path": "f.tone"}},
+          "children": [{"value": {"$": "bind", "path": "f.status"}}]
+         }
+        ]
+       }
+      }
+     },
+     "edges": {"$": "sample", "path": "UI-000024/sample.data.plan.links"},
+     "selected": {"$": "bind", "path": "at"},
+     "onSelect": {"$": "event", "path": "pick"},
+     "pathOnly": {"$": "bind", "path": "path"},
+     "reveal": {"$": "event", "path": "reveal"},
+     "external": {
+      "$": "choose",
+      "when": {"$": "bind", "path": "far"},
+      "to": [
+       {
+        "id": "x1",
+        "direction": "in",
+        "text": "受付の人員を決める B-07",
+        "go": {"$": "event", "path": "go", "args": ["B-07"]}
+       },
+       {
+        "id": "x2",
+        "direction": "out",
+        "text": "片付けを手配する B-12",
+        "go": {"$": "event", "path": "go", "args": ["B-12"]}
+       }
+      ],
+      "other": []
+     },
+     "initialDirection": {"$": "bind", "path": "direction"}
+    },
+    "slots": {
+     "empty": [
+      {"part": "None", "of": "StateView.Primary", "props": {"kind": "Empty", "message": "依存のある項目はありません。"}}
+     ]
+    }
+   },
+   {
+    "part": "Chain",
+    "of": "Dependency.Primary",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "kind"}, "to": "chain"},
+    "props": {
+     "label": "長い連鎖の依存",
+     "items": {"$": "sample", "path": "UI-000024/sample.data.plan.chain"},
+     "edges": {"$": "sample", "path": "UI-000024/sample.data.plan.chainLinks"},
+     "onSelect": {"$": "event", "path": "pick"},
+     "initialDirection": "horizontal",
+     "legend": null
+    }
+   },
+   {
+    "part": "Pair",
+    "of": "Frame.Primary",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "kind"}, "to": "pair"},
+    "appearance": {"Container": {"HeightMode": "Fill", "Gap": "L4"}},
+    "children": [
+     {
+      "part": "ATools",
+      "of": "Frame.Primary",
+      "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": false, "Gap": "L4"}},
+      "children": [
+       {
+        "part": "AZoom",
+        "of": "ZoomControl.Primary",
+        "props": {
+         "label": "対象の図の表示倍率（上の図）",
+         "value": {"$": "bind", "path": "zoomANow.value"},
+         "min": {"$": "bind", "path": "zoomANow.min"},
+         "max": {"$": "bind", "path": "zoomANow.max"},
+         "onChange": {"$": "call", "path": "ALinks.zoomTo", "args": [{"$": "raised", "at": 0}]},
+         "fit": {"$": "call", "path": "ALinks.fit"}
+        }
+       },
+       {"part": "ATarget", "of": "Text.BodySmall", "children": [{"value": "対象：上の図"}]}
+      ],
+      "when": {"$": "equals", "of": {"$": "bind", "path": "target0"}, "to": "A"}
+     },
+     {
+      "part": "BTools",
+      "of": "Frame.Primary",
+      "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": false, "Gap": "L4"}},
+      "children": [
+       {
+        "part": "BZoom",
+        "of": "ZoomControl.Primary",
+        "props": {
+         "label": "対象の図の表示倍率（下の図）",
+         "value": {"$": "bind", "path": "zoomBNow.value"},
+         "min": {"$": "bind", "path": "zoomBNow.min"},
+         "max": {"$": "bind", "path": "zoomBNow.max"},
+         "onChange": {"$": "call", "path": "BLinks.zoomTo", "args": [{"$": "raised", "at": 0}]},
+         "fit": {"$": "call", "path": "BLinks.fit"}
+        }
+       },
+       {"part": "BTarget", "of": "Text.BodySmall", "children": [{"value": "対象：下の図"}]}
+      ],
+      "when": {"$": "equals", "of": {"$": "bind", "path": "target0"}, "to": "B"}
+     },
+     {
+      "part": "ASide",
+      "of": "Frame.Primary",
+      "appearance": {
+       "$": "choose",
+       "when": {"$": "equals", "of": {"$": "bind", "path": "target0"}, "to": "A"},
+       "to": {
+        "Container": {"HeightMode": "Fill"},
+        "Border": {
+         "Width": "Semantic.Base.Structural.Divider.Width",
+         "Fill": {"kind": "solid", "color": "Semantic.Base.Accent.Default.Color"}
+        }
+       },
+       "other": {"Container": {"HeightMode": "Fill"}}
+      },
+      "children": [
+       {"part": "ATitle", "of": "Text.BodySmall", "children": [{"value": "準備の依存（上）"}]},
+       {
+        "part": "ALinks",
+        "of": "Dependency.Primary",
+        "props": {
+         "label": "準備の依存（上）",
+         "items": {
+          "$": "repeat",
+          "each": {"of": {"$": "bind", "path": "nodes"}, "as": "n", "key": {"$": "bind", "path": "n.id"}},
+          "item": {
+           "id": {"$": "bind", "path": "n.id"},
+           "label": {"$": "bind", "path": "n.label"},
+           "meta": {
+            "$": "nodes",
+            "nodes": [
+             {"part": "ACode", "of": "Identifier.Primary", "props": {"value": {"$": "bind", "path": "n.id"}}},
+             {
+              "part": "AState",
+              "of": "Badge.Dot",
+              "each": {
+               "of": {"$": "bind", "path": "facts"},
+               "as": "f",
+               "key": {"$": "bind", "path": "f.id"},
+               "only": {"$": "bind", "path": "n.id"}
+              },
+              "props": {"tone": {"$": "bind", "path": "f.tone"}},
+              "children": [{"value": {"$": "bind", "path": "f.status"}}]
+             }
+            ]
+           }
+          }
+         },
+         "edges": {"$": "sample", "path": "UI-000024/sample.data.plan.links"},
+         "selected": {"$": "bind", "path": "at"},
+         "onSelect": {"$": "event", "path": "pick"},
+         "zoomTools": false,
+         "onZoomChange": {"$": "event", "path": "zoomA"},
+         "activate": {"$": "event", "path": "target", "args": ["A"]},
+         "initialDirection": "horizontal"
+        }
+       }
+      ]
+     },
+     {
+      "part": "BSide",
+      "of": "Frame.Primary",
+      "appearance": {
+       "$": "choose",
+       "when": {"$": "equals", "of": {"$": "bind", "path": "target0"}, "to": "B"},
+       "to": {
+        "Container": {"HeightMode": "Fill"},
+        "Border": {
+         "Width": "Semantic.Base.Structural.Divider.Width",
+         "Fill": {"kind": "solid", "color": "Semantic.Base.Accent.Default.Color"}
+        }
+       },
+       "other": {"Container": {"HeightMode": "Fill"}}
+      },
+      "children": [
+       {"part": "BTitle", "of": "Text.BodySmall", "children": [{"value": "準備の依存（下）"}]},
+       {
+        "part": "BLinks",
+        "of": "Dependency.Primary",
+        "props": {
+         "label": "準備の依存（下）",
+         "items": {
+          "$": "repeat",
+          "each": {"of": {"$": "bind", "path": "nodes"}, "as": "n", "key": {"$": "bind", "path": "n.id"}},
+          "item": {
+           "id": {"$": "bind", "path": "n.id"},
+           "label": {"$": "bind", "path": "n.label"},
+           "meta": {
+            "$": "nodes",
+            "nodes": [
+             {"part": "BCode", "of": "Identifier.Primary", "props": {"value": {"$": "bind", "path": "n.id"}}},
+             {
+              "part": "BState",
+              "of": "Badge.Dot",
+              "each": {
+               "of": {"$": "bind", "path": "facts"},
+               "as": "f",
+               "key": {"$": "bind", "path": "f.id"},
+               "only": {"$": "bind", "path": "n.id"}
+              },
+              "props": {"tone": {"$": "bind", "path": "f.tone"}},
+              "children": [{"value": {"$": "bind", "path": "f.status"}}]
+             }
+            ]
+           }
+          }
+         },
+         "edges": {"$": "sample", "path": "UI-000024/sample.data.plan.links"},
+         "selected": {"$": "bind", "path": "at"},
+         "onSelect": {"$": "event", "path": "pick"},
+         "zoomTools": false,
+         "onZoomChange": {"$": "event", "path": "zoomB"},
+         "activate": {"$": "event", "path": "target", "args": ["B"]},
+         "initialDirection": "horizontal"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "events": {
+  "pick": [{"set": {"at": {"$": "raised", "at": 0}}}],
+  "reveal": [{"set": {"nodes": {"$": "sample", "path": "UI-000024/sample.data.plan.nodes"}}}],
+  "zoomA": [{"set": {"zoomANow": {"$": "raised", "at": 0}}}],
+  "zoomB": [{"set": {"zoomBNow": {"$": "raised", "at": 0}}}],
+  "target": [{"set": {"target0": {"$": "raised", "at": 0}}}]
+ },
+ "states": {
+  "properties": {"on": false, "down": false},
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {"value": 212, "unit": "px"},
+     "MaxWidth": {"value": 100, "unit": "%"},
+     "HeightMode": "Fixed",
+     "Height": {"value": 80, "unit": "px"}
+    }
+   },
+   "children": [
+    {
+     "part": "Node",
+     "of": "DependencyNode.Primary",
+     "props": {
+      "label": "会場を予約する",
+      "selected": {"$": "bind", "path": "on"},
+      "downstream": {"$": "bind", "path": "down"},
+      "focused": true
+     },
+     "slots": {
+      "meta": [
+       {"part": "Code", "of": "Identifier.Primary", "props": {"value": "A-12"}},
+       {"part": "State", "of": "Badge.Dot", "props": {"tone": "Warning"}, "children": [{"value": "確認待ち"}]}
+      ]
+     }
+    }
+   ]
+  },
+  "set": {"Selected": {"on": true}},
+  "targetLabel": "関係",
+  "targets": [
+   {"id": "other", "label": "関係なし", "set": {"Selected": {"on": true}}},
+   {"id": "down", "label": "下流（選択の後続）", "set": {"Default": {"down": true}}, "states": ["Default", "Hover"]}
+  ]
+ }
+}

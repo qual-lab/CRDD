@@ -12,10 +12,10 @@
 
 | 移植元（[現行の再抽出・検証](review-results.md#ds6)／[前回の画面別範囲](review-results.md#reproduction)） | コピー範囲と移植先候補 | 除外・未接続 |
 |---|---|---|
-| [現行部品・パターン](../../../../04_UI/Design_System/design_system.html#catalog) | 共通入口 index.ts の依存一式（生成時の登録情報 catalog.ts・Contracts/ を含む。66部品・7パターンの型・実装・CSS、Assets/Icons/symbols.ts、Foundations/base.css・controls.css・compositions.css、Tokens 配下の条件解決・型・配色と typography.css、Themes/modes.ts・roles.ts・effects.css、ブランド別素材）。workbench-ui の src 配下で共通化。生成したテーマCSSのフォント相対配置と許諾も維持 | 閲覧用HTML、一覧用 gallery・comparison・guide・values、Viewer、Trials、生成済みReactバンドルは移さない。本体側は単一の React で再生成し、参照名 @design を移植先へ解決する。DTCGの解決は生成時のみ。選定版専用の spacing.css は移植しない。直接のファイル閲覧、複数ブロックの実差分、失効・競合時の処置は下流照合待ち |
-| [SCR-000021](../../../../04_UI/Definitions/SCR-000021/screen_definition.html) | desk.tsx・desk.css・model.ts・exclude.ts（除外判定は見本の対応範囲のみ。本体は実判定へ接続。Git記号の意味、権限と適用対象は画面側。操作は意味キーで渡し、提供元の形・ロゴと許諾を別途接続） を src のソース管理領域へ。表示モデルと execute に更新・ステージ／解除・破棄・コミット・別タブを接続 | screen.tsx・example.ts は模擬専用。実処理の非同期結果、再認可、途中失敗、二重送信、競合、古い結果の棄却、別タブの閲覧状態複製は未接続。見本の別タブは初期条件で独立起動する |
+| [現行部品](../../../../04_UI/Design_System/Products/Workbench/Components/index.html) | 各部品（Standard の69部品、Workbench の7部品）の `definition.ts` と `Web/`。UI-000024 の `Tokens/`・`Brands/`・`Conditions/`・`Assets/`・`Web/`、UI-000021 の `Brands/`・`Web/`。生成した `Design_System/Products/Workbench/` の `system.css`・`themes.css`。workbench-ui の src 配下で共通化する。書体の相対配置と許諾を維持する | 閲覧用HTML、`gallery.js`、`Viewer/`、各定義の `Samples/`、`Trials/`、生成済みの `system.js` は移さない。本体側は単一の React で再生成し、公開入口 `@crdd/design` を移植先へ解決する。DTCGの解決は生成時のみ。選定版専用の spacing.css は移植しない。直接のファイル閲覧、複数ブロックの実差分、失効・競合時の処置は下流照合待ち |
+| [SCR-000021](../../../../04_UI/Definitions/SCR-000021/screen_definition.md) | desk.tsx・layout.ts・model.ts・exclude.ts（除外判定は見本の対応範囲のみ。本体は実判定へ接続。Git記号の意味、権限と適用対象は画面側。操作は意味キーで渡し、提供元の形・ロゴと許諾を別途接続） を src のソース管理領域へ。表示モデルと execute に更新・ステージ／解除・破棄・コミット・別タブを接続 | screen.tsx・example.ts は模擬専用。実処理の非同期結果、再認可、途中失敗、二重送信、競合、古い結果の棄却、別タブの閲覧状態複製は未接続。見本の別タブは初期条件で独立起動する |
 
-[代表画面の利用](../../../../04_UI/02_Visual_Design.html#usage)は直接18部品・4パターン、間接のみ10件（ds.6 の照合時点）。内包分は構成と不使用の条件から取得。分割境界は作業ツリーの上下で直接利用し、左右と履歴では配置方式が利用する。破棄確認は対話表示の補助処理。名称入力はこの画面で使わない。実行中の変更・競合時の保護は本体側で再評価する。
+[代表画面の利用](../../../../04_UI/02_Visual_Design.html#UI-000021~usage)の内訳は、同じ場所で現在の登録から表示する。内包分は構成と不使用の条件から取得。上下の境界は Split View、左右と履歴の境界は Main Content が利用する。破棄確認は対話表示の補助処理。名称入力はこの画面で使わない。実行中の変更・競合時の保護は本体側で再評価する。
 
 再移植時は移植元ID・版、初回コピー、現行の移植先を突合し、現地の変更を上書きしない。作業ツリーと履歴で共通の選択・差分・分割を確認したが、実際の変更属性・ファイル内容や履歴の取得保証は含まない。
 

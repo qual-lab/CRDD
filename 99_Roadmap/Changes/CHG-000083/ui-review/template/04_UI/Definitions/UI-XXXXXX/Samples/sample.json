@@ -1,0 +1,7 @@
+{
+ "with": ["SCR-XXXXXX"],
+ "properties": {
+  "brand": {"$": "viewing", "path": "brand"},
+  "theme": {"$": "viewing", "path": "theme"}
+ }
+}

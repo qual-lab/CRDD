@@ -1,0 +1,69 @@
+/* 用紙の端と、実際に開いた資料の背表紙を区別する。 */
+[data-edition] .book{
+  --paper-edge:color-mix(in srgb,var(--blue) 16%,var(--panel));
+  padding:clamp(12px,2.4vh,26px) clamp(16px,3vw,54px) 18px;background:var(--raised);
+}
+[data-edition] .book section{
+  border:1px solid var(--edge);position:relative;padding:14px clamp(24px,4vw,72px) 0;
+  box-shadow:4px 4px var(--paper-edge),5px 5px var(--edge),9px 9px var(--panel),10px 10px var(--edge);
+}
+[data-edition] .folio{gap:18px;border-color:var(--blue)}
+[data-edition] .leaf-id{font-size:13px;color:var(--blue);white-space:nowrap}
+[data-edition] .subject{font-family:Georgia,"Yu Mincho",serif;font-size:17px}
+[data-edition] .page{
+  padding:0;gap:4%;grid-template-columns:minmax(0,1fr) minmax(240px,28%);
+  overflow:hidden;align-items:stretch;grid-template-rows:minmax(0,1fr);
+}
+[data-edition] .page article,[data-edition] .page aside{
+  overflow:auto;padding:clamp(18px,3vh,34px) 10px 22px 0;
+}
+[data-edition] .page aside{padding-left:clamp(16px,2vw,34px)}
+[data-edition] .page:focus-visible{outline:1px solid var(--focus);outline-offset:-1px}
+[data-edition] .page article>small:first-child{letter-spacing:.1em}
+[data-edition] .page h1{font-size:clamp(29px,2.7vw,46px);letter-spacing:.03em}
+[data-edition] .page .essay{border-top:1px solid var(--edge)}
+[data-edition] .page h2{font-size:clamp(21px,1.9vw,30px)}
+[data-edition] .binding{
+  flex:none;width:clamp(43px,3.9vw,64px);flex-direction:column;align-self:stretch;
+  padding:17px 0;gap:12px;margin-block:36px 6px;
+  border-radius:3px 0 0 0;border:1px solid var(--edge);border-right:none;
+  background:color-mix(in srgb,var(--blue) 5%,var(--panel));color:var(--strong);
+  box-shadow:inset -5px 0 var(--line);
+}
+[data-edition] .binding:nth-last-child(3){margin-block:23px 4px}
+[data-edition] .binding:nth-last-child(2){margin-block:11px 2px;background:var(--panel)}
+[data-edition] .binding b{font:italic 23px Georgia,serif;color:var(--blue)}
+[data-edition] .binding small{font-size:12px;border-block:1px solid var(--edge);padding:4px 0}
+[data-edition] .binding span{
+  min-height:0;writing-mode:vertical-rl;letter-spacing:.12em;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;font:600 16px Georgia,"Yu Mincho",serif;
+}
+[data-edition] .binding svg{margin-top:auto;color:var(--blue)}
+[data-edition] .binding:is(:hover,:focus-visible){background:var(--paper-edge);color:var(--focus)}
+@media(min-width:1150px){
+  [data-design="C"][data-edition] .bar .center{display:flex;padding:4px 18px;white-space:nowrap}
+  [data-edition] nav .jump{display:none}
+}
+@media(max-width:880px),(max-height:440px){
+  [data-edition] .book{padding:9px 14px 11px 7px;flex-direction:column}
+  [data-edition] .book section{padding:6px 8px 0;box-shadow:3px 3px var(--paper-edge),5px 5px var(--edge)}
+  [data-edition] .binding{display:none}
+  [data-edition] .binding:nth-last-child(2){
+    display:flex;flex-direction:row;margin:0 10px;padding:4px 8px;width:auto;
+    gap:8px;background:var(--paper-edge);border:1px solid var(--edge);border-bottom:0;box-shadow:none;
+  }
+  [data-edition] .binding b{font-size:16px}
+  [data-edition] .binding span{writing-mode:horizontal-tb;font-size:13px;letter-spacing:normal}
+  [data-edition] .binding small{border:none;padding:0;flex:none}
+  [data-edition] .binding svg{margin:auto 0 auto auto}
+  [data-edition] .folio{gap:6px}
+  [data-edition] .subject{font-size:14px}
+  [data-edition] .folio .jump{font-size:12px;gap:3px}
+  [data-edition] .page{display:block;overflow:auto}
+  [data-edition] .page article,[data-edition] .page aside{overflow:visible;padding:16px 6px 8px}
+  [data-edition] .page h1{font-size:25px}
+}
+@media(max-height:440px){
+  [data-edition] .binding:nth-last-child(2),[data-edition] footer{display:none}
+  [data-edition] .bar,[data-edition] nav{height:40px}
+}

@@ -1,0 +1,204 @@
+{
+ "page": {
+  "category": "Viewers",
+  "path": "Components/MarkdownViewer/markdown_viewer.html",
+  "viewpoint": "ページ内の移動と、参照先が見つからない場合を比較します。",
+  "format": "interaction"
+ },
+ "types": {"summary": "MarkdownViewer.MarkdownViewerSummary"},
+ "properties": {
+  "source": "# 展示会の準備\n\nこの文書は **準備の手順** と *確認の観点* をまとめます。行内のコードは `npm run build` のように示します。\n\n## 目次から移動する\n\n- [手順](#手順) へ移動する\n- [二つ目の手順](#手順-1) へ移動する（重複した見出し）\n- [明示アンカー](#custom-anchor) へ移動する\n- [存在しない見出し](#ない見出し)\n\n## 手順\n\n1. 会場を予約する\n2. 案内状を送る\n   - 送付先を確かめる\n\n## 手順\n\n| 項目 | 担当 | 件数 |\n|:--|:-:|--:|\n| **会場** | 山田 | 2 |\n| 案内状 \\| 送付 | `佐藤` | 120 |\n\n<a id=\"custom-anchor\"></a>\n\n### 参照\n\n- [同じ階層の資料](report.md)\n- [上の階層の資料](../plan/schedule.md#日程)\n- [リンク切れ](missing.md)\n- [権限のない資料](private.md)\n- [作業領域外](../../outside.md)\n- [絶対パス](/etc/hosts)\n\n> 引用：作業領域の外は開きません。\n\n```ts\nconst limit = 100\n```\n\n```mermaid\ngraph LR\n受付 --> 確認 --> 公開\n```\n\n```mermaid\nsequenceDiagram\nA->>B: 未対応の図\n```\n\n![グラフ](chart.svg) ![欠けた画像](lost.png)\n\n<b onclick=\"alert(1)\">HTML は原文として示す</b>\n\n#### 補足（H4）\n\n##### 注記（H5）\n\n###### 付記（H6）",
+  "raw": false,
+  "query": "",
+  "opened": "",
+  "section": "",
+  "summary": {"toc": [], "matches": 0, "current": 0}
+ },
+ "composition": {
+  "part": "Column",
+  "of": "Frame.Primary",
+  "appearance": {"Container": {"Gap": "L4"}},
+  "children": [
+   {
+    "part": "Row",
+    "of": "Frame.Primary",
+    "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}},
+    "children": [
+     {
+      "part": "Raw",
+      "of": "Button.Toggle",
+      "props": {"pressed": {"$": "bind", "path": "raw"}},
+      "children": [{"value": "原文"}]
+     },
+     {
+      "part": "Toc",
+      "of": "Select.Compact",
+      "props": {
+       "label": "目次",
+       "value": {"$": "bind", "path": "section"},
+       "options": {
+        "$": "repeat",
+        "each": {"of": {"$": "bind", "path": "summary.toc"}, "as": "x", "key": {"$": "bind", "path": "x.id"}},
+        "item": {
+         "id": {"$": "bind", "path": "x.id"},
+         "label": {
+          "$": "concat",
+          "of": [
+           {
+            "$": "choose",
+            "when": {"$": "equals", "of": {"$": "bind", "path": "x.level"}, "to": 1},
+            "to": "",
+            "other": {
+             "$": "choose",
+             "when": {"$": "equals", "of": {"$": "bind", "path": "x.level"}, "to": 2},
+             "to": "　",
+             "other": {
+              "$": "choose",
+              "when": {"$": "equals", "of": {"$": "bind", "path": "x.level"}, "to": 3},
+              "to": "　　",
+              "other": "　　　"
+             }
+            }
+           },
+           {"$": "bind", "path": "x.text"}
+          ]
+         }
+        }
+       },
+       "disabled": {
+        "$": "any",
+        "of": [
+         {"$": "bind", "path": "raw"},
+         {"$": "not", "of": {"$": "present", "of": {"$": "bind", "path": "summary.toc"}}}
+        ]
+       },
+       "onChange": {
+        "$": "sequence",
+        "events": [
+         {"$": "event", "path": "choose", "args": [{"$": "raised", "at": 0}]},
+         {"$": "call", "path": "Doc.jump", "args": [{"$": "raised", "at": 0}]}
+        ]
+       }
+      }
+     },
+     {
+      "part": "Find",
+      "of": "TextField.Search",
+      "props": {"label": "ページ内検索", "value": {"$": "bind", "path": "query"}}
+     },
+     {
+      "part": "Hits",
+      "of": "Text.BodySmall",
+      "when": {"$": "present", "of": {"$": "bind", "path": "query"}},
+      "children": [
+       {
+        "value": {
+         "$": "concat",
+         "of": [
+          {"$": "bind", "path": "summary.current"},
+          " / ",
+          {"$": "bind", "path": "summary.matches"},
+          " 件"
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "part": "Back",
+      "of": "IconButton.Primary",
+      "props": {
+       "label": "前の一致",
+       "disabled": {"$": "equals", "of": {"$": "bind", "path": "summary.matches"}, "to": 0},
+       "onClick": {"$": "call", "path": "Doc.find", "args": [-1]}
+      },
+      "children": [{"part": "BackIcon", "of": "Icon.Small", "props": {"icon": "up"}}]
+     },
+     {
+      "part": "Next",
+      "of": "IconButton.Primary",
+      "props": {
+       "label": "次の一致",
+       "disabled": {"$": "equals", "of": {"$": "bind", "path": "summary.matches"}, "to": 0},
+       "onClick": {"$": "call", "path": "Doc.find", "args": [1]}
+      },
+      "children": [{"part": "NextIcon", "of": "Icon.Small", "props": {"icon": "down"}}]
+     }
+    ]
+   },
+   {
+    "part": "View",
+    "of": "Frame.Primary",
+    "appearance": {"Container": {"HeightMode": "Fixed", "Height": {"value": 360, "unit": "px"}}},
+    "children": [
+     {
+      "part": "Doc",
+      "of": "MarkdownViewer.Primary",
+      "props": {
+       "source": {"$": "bind", "path": "source"},
+       "status": {"$": "bind", "path": "status"},
+       "path": "docs/guide.md",
+       "raw": {"$": "bind", "path": "raw"},
+       "query": {"$": "bind", "path": "query"},
+       "onStatusChange": {"$": "event", "path": "report"},
+       "follow": {"$": "event", "path": "follow", "args": [{"$": "raised", "at": 0}]},
+       "image": {"$": "event", "path": "image", "args": [{"$": "raised", "at": 1}]}
+      }
+     }
+    ]
+   },
+   {
+    "part": "Opened",
+    "of": "Text.BodySmall",
+    "when": {"$": "present", "of": {"$": "bind", "path": "opened"}},
+    "props": {"role": "Status"},
+    "children": [{"value": {"$": "concat", "of": ["開いた参照先：", {"$": "bind", "path": "opened"}, "（見本は未接続）"]}}]
+   }
+  ]
+ },
+ "events": {
+  "choose": [{"set": {"section": {"$": "raised", "at": 0}}}],
+  "report": [{"set": {"summary": {"$": "raised", "at": 0}}}],
+  "follow": [
+   {
+    "args": [{"kind": "file", "path": "docs/report.md"}],
+    "from": {},
+    "returns": "opened",
+    "set": {"opened": "docs/report.md"}
+   },
+   {
+    "args": [{"kind": "file", "path": "plan/schedule.md", "anchor": "日程"}],
+    "from": {},
+    "returns": "opened",
+    "set": {"opened": "plan/schedule.md#日程"}
+   },
+   {"args": [{"kind": "file", "path": "docs/missing.md"}], "returns": "missing"},
+   {"args": [{"kind": "file", "path": "docs/private.md"}], "returns": "denied"},
+   {"args": [{"kind": "outside", "href": "../../outside.md"}], "returns": "outside"},
+   {"args": [{"kind": "outside", "href": "/etc/hosts"}], "returns": "outside"}
+  ],
+  "image": [
+   {
+    "args": ["chart.svg"],
+    "returns": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20160%2060%22%3E%3Crect%20width%3D%22160%22%20height%3D%2260%22%20fill%3D%22%23005862%22%2F%3E%3Cpath%20d%3D%22M10%2045L60%2030%2090%2035%20150%2012%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%223%22%2F%3E%3C%2Fsvg%3E"
+   },
+   {"args": ["lost.png"], "returns": null}
+  ]
+ },
+ "options": {
+  "内容": {
+   "標準": {
+    "source": "# 展示会の準備\n\nこの文書は **準備の手順** と *確認の観点* をまとめます。行内のコードは `npm run build` のように示します。\n\n## 目次から移動する\n\n- [手順](#手順) へ移動する\n- [二つ目の手順](#手順-1) へ移動する（重複した見出し）\n- [明示アンカー](#custom-anchor) へ移動する\n- [存在しない見出し](#ない見出し)\n\n## 手順\n\n1. 会場を予約する\n2. 案内状を送る\n   - 送付先を確かめる\n\n## 手順\n\n| 項目 | 担当 | 件数 |\n|:--|:-:|--:|\n| **会場** | 山田 | 2 |\n| 案内状 \\| 送付 | `佐藤` | 120 |\n\n<a id=\"custom-anchor\"></a>\n\n### 参照\n\n- [同じ階層の資料](report.md)\n- [上の階層の資料](../plan/schedule.md#日程)\n- [リンク切れ](missing.md)\n- [権限のない資料](private.md)\n- [作業領域外](../../outside.md)\n- [絶対パス](/etc/hosts)\n\n> 引用：作業領域の外は開きません。\n\n```ts\nconst limit = 100\n```\n\n```mermaid\ngraph LR\n受付 --> 確認 --> 公開\n```\n\n```mermaid\nsequenceDiagram\nA->>B: 未対応の図\n```\n\n![グラフ](chart.svg) ![欠けた画像](lost.png)\n\n<b onclick=\"alert(1)\">HTML は原文として示す</b>\n\n#### 補足（H4）\n\n##### 注記（H5）\n\n###### 付記（H6）"
+   },
+   "長文": {
+    "source": "# 展示会の準備\n\nこの文書は **準備の手順** と *確認の観点* をまとめます。行内のコードは `npm run build` のように示します。\n\n## 目次から移動する\n\n- [手順](#手順) へ移動する\n- [二つ目の手順](#手順-1) へ移動する（重複した見出し）\n- [明示アンカー](#custom-anchor) へ移動する\n- [存在しない見出し](#ない見出し)\n\n## 手順\n\n1. 会場を予約する\n2. 案内状を送る\n   - 送付先を確かめる\n\n## 手順\n\n| 項目 | 担当 | 件数 |\n|:--|:-:|--:|\n| **会場** | 山田 | 2 |\n| 案内状 \\| 送付 | `佐藤` | 120 |\n\n<a id=\"custom-anchor\"></a>\n\n### 参照\n\n- [同じ階層の資料](report.md)\n- [上の階層の資料](../plan/schedule.md#日程)\n- [リンク切れ](missing.md)\n- [権限のない資料](private.md)\n- [作業領域外](../../outside.md)\n- [絶対パス](/etc/hosts)\n\n> 引用：作業領域の外は開きません。\n\n```ts\nconst limit = 100\n```\n\n```mermaid\ngraph LR\n受付 --> 確認 --> 公開\n```\n\n```mermaid\nsequenceDiagram\nA->>B: 未対応の図\n```\n\n![グラフ](chart.svg) ![欠けた画像](lost.png)\n\n<b onclick=\"alert(1)\">HTML は原文として示す</b>\n\n#### 補足（H4）\n\n##### 注記（H5）\n\n###### 付記（H6）\n\n準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。\n\n準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。\n\n準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。\n\n準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。\n\n準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。\n\n準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。\n\n準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。\n\n準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。\n\n準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。\n\n準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。\n\n準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。\n\n準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。準備の手順を確かめます。\n\n"
+   },
+   "空": {"source": ""},
+   "読込中": {"source": null, "status": "Loading"},
+   "取得不能": {"source": null, "status": "Error"},
+   "権限不足": {"source": null, "status": "Denied"}
+  }
+ },
+ "card": {"set": {}},
+ "view": {"previewOnly": true, "stacked": true}
+}

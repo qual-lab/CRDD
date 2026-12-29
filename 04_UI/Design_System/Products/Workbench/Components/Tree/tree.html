@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tree｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/Tree" data-version="ds.6" data-part="Tree"><main>
+<h1>Tree</h1>
+<p class="lead">親を開いて必要な枝だけをたどります。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>階層の基盤として、次を持つ。</p>
+<ul><li>安定した行 ID、親子、深さ、可視の行の表示順</li><li>開いた枝、選択、焦点、祖先の展開</li><li>キーボード操作（上下・左右・Home・End・Enter・Space）</li></ul>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>親を開いて必要な枝だけをたどるときに使う。</p>
+<div class="recordTable"><table><thead><tr><th>担うこと</th><th>担当</th></tr></thead><tbody><tr><td>階層と可視行のモデル</td><td>Tree</td></tr><tr><td>行の見た目</td><td>Tree Item</td></tr><tr><td>名称の中身</td><td>利用側の render が組み立てる</td></tr><tr><td>0件の表示</td><td>State View</td></tr></tbody></table></div></section>
+<section><h2>設計根拠</h2>
+<p>Tree Grid と Timeline は同じ可視行のモデルを直接使い、DOM を後から合わせない。</p></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>開閉と選択は別の操作で、開閉を押しても選択は変わらない。</li><li>Base で行の下に本文を持つときは、tree は行（treeitem）だけを所有し（aria-owns）、本文は tree の外の関連領域とする。</li><li>本文に焦点があるまま枝を閉じたら、焦点を見出しの行へ戻す。</li></ul></section><p class="sample-caption">CMP-000048%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/Tree ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000048/component_definition.md</code></p>
+</main></body></html>

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Badge｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/Badge" data-version="ds.6" data-part="Badge"><main>
+<h1>Badge</h1>
+<p class="lead">分類や短い状態を添えます。意味を色でも補いたい場合は Dot を使います。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>状態を短く示す表示専用の部品で、操作状態は持たない。業務状態から意味への変換は利用側が持つ。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>分類や短い状態を添えるときに使う。種類（Variant）と状態（State）を組み合わせて選ぶ（24通り）。</p>
+<div class="recordTable"><table><thead><tr><th>選ぶもの</th><th>値</th></tr></thead><tbody><tr><td>種類（Variant）</td><td>Outlined・Filled・Dot・Plain。意味を色でも補いたい場合は Dot</td></tr><tr><td>状態（State）</td><td>Neutral・Accent・Success・Warning・Error・Muted</td></tr></tbody></table></div></section>
+<section><h2>設計根拠</h2>
+<ul><li>部位は、全種類の Container・Text、Filled だけの Background、Outlined だけの Border、Dot だけの Mark とする。Plain の Container は独自の値を持たないため、Token を作らない。</li><li>文字は、Outlined と Filled が BodySmall、Dot と Plain が BodyMedium。</li><li>原本と異なる値へ正規化した。Filled の 13px・太さ600 は 12px・太さ500、Outlined の角丸5px は 3px とした。</li><li>Outlined の行高 1.65 は是正前の値を維持した。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>Neutral は意味の色を持たず、置いた場所の文字色を受け継ぐ（帯の上でも、親から色を指定しない）。</li><li>Accent・Success・Warning・Error・Muted の意味の色は、帯の上でも保つ。</li></ul></section><p class="sample-caption">CMP-000036%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/Badge ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000036/component_definition.md</code></p>
+</main></body></html>

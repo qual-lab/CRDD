@@ -1,0 +1,14 @@
+{
+ "page": {
+  "category": "App Structure",
+  "path": "Components/FilterBar/filter_bar.html",
+  "viewpoint": "画面全体はパネル外、特定の一覧だけならその見出し内に置きます。置き場所の違いは Preview で切り替えて確認します。",
+  "format": "arrangement"
+ },
+ "properties": {"$": "sample", "path": "UI-000024/sample.data.panes.filter.properties"},
+ "composition": {"$": "sample", "path": "UI-000024/sample.data.panes.filter.composition"},
+ "events": {"$": "sample", "path": "UI-000024/sample.data.panes.filter.events"},
+ "options": {"対象": {"一覧全体": {"outside": true}, "列内": {"outside": false}}},
+ "card": {"set": {"outside": true}},
+ "view": {"previewOnly": true, "stacked": true, "wide": true, "hint": "検索語は「会場」「配布」「該当なし」で結果が変わります。"}
+}

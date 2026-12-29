@@ -1,0 +1,59 @@
+{
+ "page": {
+  "category": "Buttons",
+  "path": "Components/ZoomControl/zoom_control.html",
+  "viewpoint": "下限・上限・段の間の倍率・無効で、押せる操作を比べます。",
+  "format": "states"
+ },
+ "properties": {"value": 100, "off": false, "told": ""},
+ "composition": {
+  "part": "Row",
+  "of": "Frame.Primary",
+  "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L2"}},
+  "children": [
+   {
+    "part": "Zoom",
+    "of": "ZoomControl.Primary",
+    "props": {
+     "label": "画像の表示倍率",
+     "value": {"$": "bind", "path": "value"},
+     "min": 25,
+     "max": 400,
+     "disabled": {"$": "bind", "path": "off"},
+     "onChange": {"$": "event", "path": "zoom"},
+     "fit": {"$": "event", "path": "fit"}
+    }
+   },
+   {
+    "part": "Told",
+    "of": "Text.BodySmall",
+    "props": {"role": "Status"},
+    "children": [
+     {
+      "value": {
+       "$": "choose",
+       "when": {"$": "bind", "path": "off"},
+       "to": "対象なし",
+       "other": {"$": "concat", "of": ["25〜400%", {"$": "bind", "path": "told"}]}
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "events": {
+  "zoom": [{"set": {"value": {"$": "raised", "at": 0}, "told": ""}}],
+  "fit": [{"set": {"value": 100, "told": " ・ 全体表示にしました"}}]
+ },
+ "options": {
+  "状況": {
+   "標準": {"value": 100, "off": false},
+   "下限": {"value": 25, "off": false},
+   "上限": {"value": 400, "off": false},
+   "段の間": {"value": 73, "off": false},
+   "無効": {"value": 100, "off": true}
+  }
+ },
+ "card": {"set": {}},
+ "view": {"inline": ["preview", "card"]}
+}

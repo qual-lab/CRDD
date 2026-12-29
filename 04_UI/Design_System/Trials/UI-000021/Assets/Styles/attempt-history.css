@@ -1,0 +1,15 @@
+.attempt-history{margin-block:16px}
+.product .attempt-history>h3{margin:0 0 8px;color:var(--strong)}
+.attempt-history details{border-bottom:1px solid var(--line)}
+.attempt-history summary{
+ display:grid;grid-template-columns:16px auto minmax(0,1fr);align-items:center;gap:10px;cursor:pointer;
+ padding:10px 8px;min-height:44px;font-size:14px;color:var(--muted)
+}
+.attempt-history summary::-webkit-details-marker{display:none}
+.attempt-history details[open]>summary{background:var(--selected)}
+.attempt-history summary:hover,.attempt-history details[open]>summary:hover{background:var(--hover)}
+.attempt-history summary:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.attempt-history summary strong{color:var(--strong);font-weight:600}
+.attempt-history summary svg{color:var(--focus)}
+.attempt-history details[open]>summary svg{transform:rotate(90deg)}
+.attempt-body{padding:14px 10px 16px clamp(10px,3vw,34px)}

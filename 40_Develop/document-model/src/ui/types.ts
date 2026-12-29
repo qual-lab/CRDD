@@ -24,6 +24,8 @@ import type {
  */
 export type UiDefinition = UiDocument &
   Readonly<{
+    /** 画面を持たず、ほかのUIが受け継ぐ共通の設計だけを所有するUIはfalse。 */
+    hasScreens: boolean;
     correspondenceTitle: DocumentText | null;
     correspondenceSections: ReadonlyMap<string, DocumentText>;
     artifact: ArtifactModel;
@@ -104,6 +106,7 @@ export type UiIndex = Readonly<{
     definitionTarget: string;
     uxIds: readonly string[];
     iaIds: readonly string[];
+    hasScreens: boolean;
     cells: readonly string[];
     location: DocumentText["location"];
   }>[];
@@ -186,6 +189,7 @@ export type UiChecklistRequest = Readonly<{
     | "analysis_ux"
     | "analysis_ia"
     | "definition"
+    | "definition_without_screens"
     | "detail_index"
     | "area"
     | "screen"

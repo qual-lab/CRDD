@@ -1,0 +1,109 @@
+{
+ "page": {
+  "category": "Custom",
+  "path": "Components/CommitHistoryItem/commit_history_item.html",
+  "viewpoint": "行の高さが違っても縦線が切れず、選択・Hover で動かないことを確かめます。",
+  "format": "states"
+ },
+ "properties": {
+  "commits": [
+   {"title": "CHG-000083 の照合結果を反映", "author": "山田", "when": "4月12日 10:20", "id": "a1b2c3d"},
+   {"title": "一覧の行の高さを揃え、長い件名が折り返したときも履歴の線をつなげる", "author": "佐藤", "when": "4月11日 18:05", "id": "e4f5a6b"},
+   {"title": "初期構成", "author": "山田", "when": "4月10日 09:00", "id": "c7d8e9f"}
+  ],
+  "at": "a1b2c3d"
+ },
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {"value": 360, "unit": "px"},
+    "MaxWidth": {"value": 100, "unit": "%"}
+   }
+  },
+  "children": [
+   {
+    "part": "Commits",
+    "of": "List.Primary",
+    "props": {"label": "コミット"},
+    "children": [
+     {
+      "part": "Commit",
+      "of": "CommitHistoryItem.Primary",
+      "each": {"of": {"$": "bind", "path": "commits"}, "as": "c", "key": {"$": "bind", "path": "c.id"}},
+      "props": {
+       "title": {"$": "bind", "path": "c.title"},
+       "author": {"$": "bind", "path": "c.author"},
+       "when": {"$": "bind", "path": "c.when"},
+       "id": {"$": "bind", "path": "c.id"},
+       "selected": {"$": "equals", "of": {"$": "bind", "path": "c.id"}, "to": {"$": "bind", "path": "at"}},
+       "onSelect": {"$": "event", "path": "pick", "args": [{"$": "bind", "path": "c.id"}]}
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "events": {"pick": [{"set": {"at": {"$": "raised", "at": 0}}}]},
+ "comparison": {
+  "properties": {
+   "commits": [{"title": "CHG-000083 の照合結果を反映", "author": "山田", "when": "4月12日 10:20", "id": "a1b2c3d"}],
+   "at": ""
+  },
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {"value": 220, "unit": "px"},
+     "MaxWidth": {"value": 100, "unit": "%"}
+    }
+   },
+   "children": [
+    {
+     "part": "Commits",
+     "of": "List.Primary",
+     "props": {"label": "コミット"},
+     "children": [
+      {
+       "part": "Commit",
+       "of": "CommitHistoryItem.Primary",
+       "each": {"of": {"$": "bind", "path": "commits"}, "as": "c", "key": {"$": "bind", "path": "c.id"}},
+       "props": {
+        "title": {"$": "bind", "path": "c.title"},
+        "author": {"$": "bind", "path": "c.author"},
+        "when": {"$": "bind", "path": "c.when"},
+        "id": {"$": "bind", "path": "c.id"},
+        "selected": {"$": "equals", "of": {"$": "bind", "path": "c.id"}, "to": {"$": "bind", "path": "at"}},
+        "onSelect": {"$": "event", "path": "pick", "args": [{"$": "bind", "path": "c.id"}]}
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "events": {"pick": [{"set": {"at": {"$": "raised", "at": 0}}}]},
+  "rows": {
+   "label": "場面",
+   "choices": {
+    "1件": {
+     "commits": [{"title": "CHG-000083 の照合結果を反映", "author": "山田", "when": "4月12日 10:20", "id": "a1b2c3d"}]
+    },
+    "高さの違う2件の連続": {
+     "commits": [
+      {"title": "一覧の行の高さを揃え、長い件名が折り返したときも履歴の線をつなげる", "author": "佐藤", "when": "4月11日 18:05", "id": "e4f5a6b"},
+      {"title": "CHG-000083 の照合結果を反映", "author": "山田", "when": "4月12日 10:20", "id": "a1b2c3d"}
+     ]
+    }
+   }
+  },
+  "columns": {
+   "label": "選択状態",
+   "choices": {"未選択": {"at": ""}, "1件目を選択中": {"at": "a1b2c3d"}, "長い件名を選択中": {"at": "e4f5a6b"}}
+  },
+  "except": [{"場面": "1件", "選択状態": "長い件名を選択中"}]
+ }
+}

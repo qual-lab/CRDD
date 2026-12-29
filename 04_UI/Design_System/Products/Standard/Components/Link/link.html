@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Link｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/Link" data-version="ds.6" data-part="Link"><main>
+<h1>Link</h1>
+<p class="lead">別の資料やページ内の参照先へ移動します。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>遷移だけを担い、<code>a</code> 要素で包む。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<div class="recordTable"><table><thead><tr><th>場面</th><th>使うもの</th></tr></thead><tbody><tr><td>別の資料やページ内の参照先へ移動する</td><td>Link</td></tr><tr><td>ダイアログ・展開・編集を始める</td><td>Button</td></tr><tr><td>別タブへ複製する</td><td>Icon Button</td></tr></tbody></table></div>
+<p>実行操作をリンクに見せない。Variant は Primary だけで、内容は文字・図柄・両方から選ぶ。</p></section>
+<section><h2>設計根拠</h2>
+<ul><li>原本は全て button 要素で、多くは下線がなく（ファイル本文と依存参照だけに下線）、Hover は背景だけが変わる。このため、Hover は背景、Pressed は Hover と同じにした（意図的な正規化）。</li><li>不正な URL は状態 Invalid とし、無効（Disabled）と区別する。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<h3>移動と名前</h3>
+<ul><li>内部は同じタブ、外部は別タブで開く。</li><li>図柄だけのリンクは、読み上げる名前を必須にする。</li><li>文字の選択・コピーは妨げない。</li></ul>
+<h3>状態</h3>
+<p>状態は Default・Hover・Pressed・Disabled・Invalid とし、Focus は重ねて示す。</p>
+<ul><li>Hover は背景だけを変え、文字色・下線は変えない。Invalid には Hover の背景を付けない。</li><li>Disabled は文字を残して灰色にし、移動を止め、支援技術へ無効を伝える。Tab で通過させ、クリック・Enter でも移動しない。</li><li>Disabled の理由は必要な場合だけ添え、焦点に頼らず、リンクの隣に文字で示す。</li><li>Invalid は検査で拒否した参照先（移動先が不明なリンク、不正な URL）で、元の名前を残して Disabled と同じ灰色にし、警告の図柄を添える。警告を示したまま到達でき、理由は Tooltip で示す。</li></ul></section><p class="sample-caption">CMP-000035%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/Link ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000035/component_definition.md</code></p>
+</main></body></html>

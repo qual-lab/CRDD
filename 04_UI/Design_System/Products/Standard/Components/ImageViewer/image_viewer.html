@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Image Viewer｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/ImageViewer" data-version="ds.6" data-part="ImageViewer"><main>
+<h1>Image Viewer</h1>
+<p class="lead">画像の細部を拡大して確認します。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>画像の中央配置・全体表示・原寸・移動・拡大縮小・市松の背景の切替を持つ。倍率の操作帯（Zoom Control 等）は持たず、利用側に置く。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>画像の細部を拡大して確かめる場面で使う。Variant は Primary だけとする。</p>
+<div class="recordTable"><table><thead><tr><th>操作</th><th>結果</th></tr></thead><tbody><tr><td>ドラッグ・一本指・矢印キー</td><td>移動</td></tr><tr><td>焦点中のホイール・二本指・＋／−</td><td>拡縮</td></tr><tr><td>ダブルクリック／ダブルタップ</td><td>原寸と全体表示の切替</td></tr></tbody></table></div></section>
+<section><h2>設計根拠</h2>
+<p>位置と倍率の計算・入力は、Dependency と共有する内部 module とする。</p></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>原寸を 100% とする。</li><li>初期表示は全体表示とし、全体表示は原寸を超えない。</li><li>倍率の範囲は、10% と全体表示の小さい方から 800% までとする。</li><li>状態は Default・Loading・Error・Unselected とし、読込中・取得不能・未選択を区別する。</li></ul></section><p class="sample-caption">CMP-000075%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/ImageViewer ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000075/component_definition.md</code></p>
+</main></body></html>

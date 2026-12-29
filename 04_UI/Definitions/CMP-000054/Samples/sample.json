@@ -1,0 +1,148 @@
+{
+ "page": {
+  "category": "Collections",
+  "path": "Components/TimelineMarker/timeline_marker.html",
+  "viewpoint": "範囲内と範囲外を比べ、範囲外は向きと元の日付で示すことを確かめます。",
+  "format": "content"
+ },
+ "properties": {"shape": "Primary", "at": 0.3, "span": [0, 1], "part": "全体"},
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {"value": 360, "unit": "px"},
+    "MaxWidth": {"value": 100, "unit": "%"},
+    "Gap": "L4"
+   }
+  },
+  "children": [
+   {
+    "part": "Row",
+    "of": "Frame.Primary",
+    "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}},
+    "children": [
+     {
+      "part": "Show0",
+      "of": "Button.Toggle",
+      "props": {
+       "pressed": {"$": "equals", "of": {"$": "bind", "path": "part"}, "to": "全体"},
+       "onPressedChange": {"$": "event", "path": "show", "args": ["全体", [0, 1]]}
+      },
+      "children": [{"value": "全体"}]
+     },
+     {
+      "part": "Show1",
+      "of": "Button.Toggle",
+      "props": {
+       "pressed": {"$": "equals", "of": {"$": "bind", "path": "part"}, "to": "後半"},
+       "onPressedChange": {"$": "event", "path": "show", "args": ["後半", [0.4, 1]]}
+      },
+      "children": [{"value": "後半"}]
+     },
+     {
+      "part": "Show2",
+      "of": "Button.Toggle",
+      "props": {
+       "pressed": {"$": "equals", "of": {"$": "bind", "path": "part"}, "to": "前半"},
+       "onPressedChange": {"$": "event", "path": "show", "args": ["前半", [0, 0.4]]}
+      },
+      "children": [{"value": "前半"}]
+     }
+    ]
+   },
+   {
+    "part": "Track",
+    "of": "Frame.Primary",
+    "appearance": {
+     "Container": {"HeightMode": "Fixed", "Height": {"value": 32, "unit": "px"}, "WidthMode": "Fill"},
+     "Background": {"Fill": {"kind": "solid", "color": "Semantic.Base.Structural.Raised.Color"}}
+    },
+    "children": [
+     {
+      "part": "PrimaryMark",
+      "of": "TimelineMarker.Primary",
+      "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Primary"},
+      "props": {
+       "at": {"$": "bind", "path": "at"},
+       "window": {"$": "bind", "path": "span"},
+       "dateText": "4/12",
+       "label": "期限"
+      }
+     },
+     {
+      "part": "MilestoneMark",
+      "of": "TimelineMarker.Milestone",
+      "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Milestone"},
+      "props": {
+       "at": {"$": "bind", "path": "at"},
+       "window": {"$": "bind", "path": "span"},
+       "dateText": "4/12",
+       "label": "節目"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "events": {"show": [{"set": {"part": {"$": "raised", "at": 0}, "span": {"$": "raised", "at": 1}}}]},
+ "options": {"Variant": {"Primary": {"shape": "Primary"}, "Milestone": {"shape": "Milestone"}}},
+ "comparison": {
+  "properties": {"shape": "Primary", "at": 0.5, "span": [0, 1]},
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {"value": 180, "unit": "px"},
+     "MaxWidth": {"value": 100, "unit": "%"}
+    }
+   },
+   "children": [
+    {
+     "part": "Track",
+     "of": "Frame.Primary",
+     "appearance": {
+      "Container": {"HeightMode": "Fixed", "Height": {"value": 32, "unit": "px"}, "WidthMode": "Fill"},
+      "Background": {"Fill": {"kind": "solid", "color": "Semantic.Base.Structural.Raised.Color"}}
+     },
+     "children": [
+      {
+       "part": "PrimaryMark",
+       "of": "TimelineMarker.Primary",
+       "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Primary"},
+       "props": {
+        "at": {"$": "bind", "path": "at"},
+        "window": {"$": "bind", "path": "span"},
+        "dateText": "4/12",
+        "label": "期限"
+       }
+      },
+      {
+       "part": "MilestoneMark",
+       "of": "TimelineMarker.Milestone",
+       "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Milestone"},
+       "props": {
+        "at": {"$": "bind", "path": "at"},
+        "window": {"$": "bind", "path": "span"},
+        "dateText": "4/12",
+        "label": "節目"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "rows": "Variant",
+  "columns": {
+   "label": "状況",
+   "choices": {
+    "範囲内": {"at": 0.5, "span": [0, 1]},
+    "範囲より前": {"at": 0.1, "span": [0.4, 1]},
+    "範囲より後": {"at": 0.9, "span": [0, 0.5]}
+   }
+  }
+ }
+}

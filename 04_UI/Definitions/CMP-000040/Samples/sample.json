@@ -1,0 +1,71 @@
+{
+ "page": {
+  "category": "Buttons",
+  "path": "Components/CheckboxGroup/checkbox_group.html",
+  "viewpoint": "選択を追加・解除し、他の選択と無効な項目が変わらないことを確認します。",
+  "format": "interaction"
+ },
+ "properties": {
+  "label": "当日の持ち物",
+  "value": [],
+  "options": [
+   {"id": "h1", "label": "名札を用意する"},
+   {"id": "h2", "label": "資料の図版を差し替える"},
+   {"id": "h3", "label": "対応済みの確認（変更不可）", "disabled": false},
+   {"id": "h4", "label": "会場の予約を確認する"}
+  ],
+  "must": false
+ },
+ "composition": {
+  "part": "Items",
+  "of": "CheckboxGroup.Primary",
+  "props": {
+   "label": {"$": "bind", "path": "label"},
+   "options": {"$": "bind", "path": "options"},
+   "value": {"$": "bind", "path": "value"},
+   "error": {
+    "$": "choose",
+    "when": {
+     "$": "all",
+     "of": [
+      {"$": "bind", "path": "must"},
+      {"$": "not", "of": {"$": "present", "of": {"$": "bind", "path": "value"}}}
+     ]
+    },
+    "to": "当日の持ち物を1件以上選んでください"
+   }
+  }
+ },
+ "options": {
+  "状況": {
+   "未選択": {"value": []},
+   "複数選択": {"value": ["h1", "h2"]},
+   "無効項目混在": {
+    "value": ["h1", "h3"],
+    "options": [
+     {"id": "h1", "label": "名札を用意する"},
+     {"id": "h2", "label": "資料の図版を差し替える"},
+     {"id": "h3", "label": "対応済みの確認（変更不可）", "disabled": true},
+     {"id": "h4", "label": "会場の予約を確認する"}
+    ]
+   },
+   "検証エラー": {"value": [], "must": true}
+  }
+ },
+ "card": {
+  "properties": {"value": ["a"]},
+  "composition": {
+   "part": "Items",
+   "of": "CheckboxGroup.Primary",
+   "props": {
+    "label": "当日の持ち物",
+    "value": {"$": "bind", "path": "value"},
+    "options": [
+     {"id": "a", "label": "変更を共有"},
+     {"id": "b", "label": "関係者に報告"},
+     {"id": "c", "label": "完了済み", "disabled": true}
+    ]
+   }
+  }
+ }
+}

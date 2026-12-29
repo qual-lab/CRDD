@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Code Viewer｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/CodeViewer" data-version="ds.6" data-part="CodeViewer"><main>
+<h1>Code Viewer</h1>
+<p class="lead">行番号を見ながらコードを読みます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>原文・コードを読み取り専用で示す。折返し・行番号・構文色は入力で決め、切替のボタンは持たない。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>原文やコードを読む場面で使い、単なる Text とは役割を区別する。</p>
+<div class="recordTable"><table><thead><tr><th>決めるもの</th><th>決め方</th></tr></thead><tbody><tr><td>行番号</td><td>既定で表示する。表示しないこともできる</td></tr><tr><td>高さ</td><td>内容に追従する。領域いっぱい・固定にするときは appearance の Container.HeightMode・Height で指定する</td></tr><tr><td>行の高さ</td><td>置く文脈が決める</td></tr></tbody></table></div></section>
+<section><h2>設計根拠</h2>
+<ul><li>行の格子と構文の区分は Diff Viewer と共有する内部描画とし、公開の部品にはしない。</li><li>構文色はテーマのキー色と描画面から決める。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>折返しの継続行には行番号を重ねない。</li><li>コピーには行番号・装飾を含めない。</li><li>取得不能（null）と空を区別する。</li><li>対応しない言語は、区分のない原文で示す。</li></ul></section><p class="sample-caption">CMP-000072%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/CodeViewer ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000072/component_definition.md</code></p>
+</main></body></html>

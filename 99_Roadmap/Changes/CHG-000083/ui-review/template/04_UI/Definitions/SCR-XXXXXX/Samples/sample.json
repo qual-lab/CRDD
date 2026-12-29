@@ -1,0 +1,24 @@
+{
+ "properties": {"$": "sample", "path": "SCR-XXXXXX/sample.data.standard"},
+ "data": {
+  "standard": {
+   "records": [
+    {"id": "1", "name": "設計メモ", "updated": "2026-04-12"},
+    {"id": "2", "name": "確認の記録", "updated": "2026-04-12"}
+   ],
+   "status": "ready"
+  }
+ },
+ "options": {
+  "表示データ": {
+   "標準": "standard",
+   "長い名称": {
+    "records": [{"id": "1", "name": "長い名称の折り返しと操作領域の確保を確認するための資料", "updated": "2026-04-12"}]
+   },
+   "対象なし": {"records": []},
+   "条件不一致": {"initialQuery": "議事録"},
+   "取得不能": {"status": "unavailable"}
+  }
+ },
+ "view": {"address": {"表示データ": "data"}, "begin": ["表示データ"]}
+}

@@ -1,0 +1,60 @@
+{
+ "page": {
+  "category": "Collections",
+  "path": "Components/AccordionItem/accordion_item.html",
+  "viewpoint": "開閉と Default・Hover・Pressed・Disabled、開閉の範囲（Header・Icon）を比べます。",
+  "format": "interaction"
+ },
+ "properties": {
+  "title": "資料",
+  "supplement": "第2版",
+  "count": "3 件",
+  "children": "月次報告・議事録・添付資料",
+  "expanded": false
+ },
+ "options": {
+  "開閉の操作": "trigger",
+  "初期表示": {"閉じる": {"expanded": false}, "開く": {"expanded": true}},
+  "無効": {"なし": {}, "あり": {"disabled": true}}
+ },
+ "card": {
+  "composition": {
+   "part": "Files",
+   "of": "AccordionItem.Primary",
+   "props": {"title": "添付資料"},
+   "children": [{"value": "月次報告.pdf"}]
+  }
+ },
+ "states": {
+  "properties": {"open": false, "off": false},
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {"value": 260, "unit": "px"},
+     "MaxWidth": {"value": 100, "unit": "%"}
+    }
+   },
+   "children": [
+    {
+     "part": "Files",
+     "of": "AccordionItem.Primary",
+     "props": {
+      "title": "資料",
+      "count": "3 件",
+      "expanded": {"$": "bind", "path": "open"},
+      "disabled": {"$": "bind", "path": "off"}
+     },
+     "children": [{"value": "月次報告・議事録・添付資料"}]
+    }
+   ]
+  },
+  "set": {"Expanded": {"open": true}, "Disabled": {"off": true}},
+  "only": ["Default", "Hover", "Pressed", "Disabled"],
+  "openDisabled": true,
+  "note": "開閉の操作は Header（名前の範囲）。Icon（右端の図柄だけ）は Preview で切り替えて確かめる。無効は開閉だけを止め、本文は読める。"
+ },
+ "view": {"inline": ["preview"]}
+}

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Multi Selection Control｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/MultiSelectionControl" data-version="ds.6" data-part="MultiSelectionControl"><main>
+<h1>Multi Selection Control</h1>
+<p class="lead">一つずつ選ぶか、複数をまとめて選ぶかを切り替え、すべて選択・選択解除を行います。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>何を選んでいるか（選択の実体）は利用側が持ち、件数だけを受け取る。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<ul><li>一覧の見出しの操作として置き、同じ見出しに <a href="../../../../Products/Workbench/Components/Count/count.html">Count</a> で選択件数を示す。</li><li>一覧に限らず、件数を数えられる対象の選択に使える。</li><li>切替とメニューの中身がほかの操作のときは、<a href="../../../../Products/Workbench/Components/SplitButton/split_button.html">Split Button</a> を使う。</li></ul></section>
+<section><h2>設計根拠</h2>
+<ul><li>一覧の外に置く操作のため、<a href="../../../../Products/Workbench/Components/List/list.html">List</a> の部位に数えない。</li><li>枠・切替・メニューは Split Button をそのまま使い、自身の Token を持たない。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<div class="recordTable"><table><thead><tr><th>場面</th><th>切替</th><th>すべて選択</th><th>選択解除</th></tr></thead><tbody><tr><td>一つずつ選ぶ状態</td><td>使える</td><td>使えない</td><td>使えない</td></tr><tr><td>複数選択で、選択が0件</td><td>使える</td><td>使える</td><td>使えない</td></tr><tr><td>複数選択で、一部を選択</td><td>使える</td><td>使える</td><td>使える</td></tr><tr><td>複数選択で、全件を選択</td><td>使える</td><td>使えない</td><td>使える</td></tr><tr><td>対象が0件で、一つずつ選ぶ状態</td><td>使えない</td><td>メニューを開けない</td><td>メニューを開けない</td></tr><tr><td>複数選択の途中で対象が0件になった</td><td>解除のために使える</td><td>メニューを開けない</td><td>メニューを開けない</td></tr><tr><td>無効</td><td>使えない</td><td>メニューを開けない</td><td>メニューを開けない</td></tr></tbody></table></div></section><p class="sample-caption">CMP-000097%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/MultiSelectionControl ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000097/component_definition.md</code></p>
+</main></body></html>

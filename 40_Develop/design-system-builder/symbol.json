@@ -1,0 +1,2191 @@
+{
+  "contract": "crdd/reality-symbol-manifest",
+  "subsystem": "design-system-builder",
+  "symbols": [
+    {
+      "symbolId": "design-system-builder.cli.entry",
+      "kind": "file",
+      "path": "bin/design-system-builder.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.command",
+      "kind": "file",
+      "path": "src/cli.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.bundle",
+      "kind": "file",
+      "path": "src/build/bundle.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.child",
+      "kind": "file",
+      "path": "src/build/child.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.article",
+      "kind": "file",
+      "path": "src/build/article.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.icons",
+      "kind": "file",
+      "path": "src/build/icons.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.describe",
+      "kind": "file",
+      "path": "src/build/describe.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.generate",
+      "kind": "file",
+      "path": "src/build/generate.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.html",
+      "kind": "file",
+      "path": "src/build/html.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.links",
+      "kind": "file",
+      "path": "src/build/links.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.product",
+      "kind": "file",
+      "path": "src/build/product.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.relations",
+      "kind": "file",
+      "path": "src/build/relations.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.run",
+      "kind": "file",
+      "path": "src/build/run.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.screens",
+      "kind": "file",
+      "path": "src/build/screens.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.tokens",
+      "kind": "file",
+      "path": "src/build/tokens.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.trials",
+      "kind": "file",
+      "path": "src/build/trials.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.types",
+      "kind": "file",
+      "path": "src/build/types.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.viewer",
+      "kind": "file",
+      "path": "src/build/viewer.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.appearance",
+      "kind": "file",
+      "path": "src/contracts/appearance.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.attributes",
+      "kind": "file",
+      "path": "src/contracts/attributes.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.color",
+      "kind": "file",
+      "path": "src/contracts/color.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.composition",
+      "kind": "file",
+      "path": "src/contracts/composition.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.environment",
+      "kind": "file",
+      "path": "src/contracts/environment.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.evaluate",
+      "kind": "file",
+      "path": "src/contracts/evaluate.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.icons",
+      "kind": "file",
+      "path": "src/contracts/icons.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.index",
+      "kind": "file",
+      "path": "src/contracts/index.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.json",
+      "kind": "file",
+      "path": "src/contracts/json.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.must",
+      "kind": "file",
+      "path": "src/contracts/must.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.notice",
+      "kind": "file",
+      "path": "src/contracts/notice.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.placement",
+      "kind": "file",
+      "path": "src/contracts/placement.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.policy",
+      "kind": "file",
+      "path": "src/contracts/policy.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.portable",
+      "kind": "file",
+      "path": "src/contracts/portable.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.series",
+      "kind": "file",
+      "path": "src/contracts/series.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.relations",
+      "kind": "file",
+      "path": "src/contracts/relations.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.roles",
+      "kind": "file",
+      "path": "src/contracts/roles.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.root",
+      "kind": "file",
+      "path": "src/contracts/root.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.screen",
+      "kind": "file",
+      "path": "src/contracts/screen.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.shape",
+      "kind": "file",
+      "path": "src/contracts/shape.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.ui",
+      "kind": "file",
+      "path": "src/contracts/ui.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.generator.appearance",
+      "kind": "file",
+      "path": "src/generator/appearance.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.generator.design",
+      "kind": "file",
+      "path": "src/generator/design.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.outside",
+      "kind": "file",
+      "path": "src/build/outside.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.registry.assets",
+      "kind": "file",
+      "path": "src/registry/assets.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.registry.collect",
+      "kind": "file",
+      "path": "src/registry/collect.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.registry.document",
+      "kind": "file",
+      "path": "src/registry/document.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.registry.compositions",
+      "kind": "file",
+      "path": "src/registry/compositions.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.registry.context",
+      "kind": "file",
+      "path": "src/registry/context.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.registry.hooks",
+      "kind": "file",
+      "path": "src/registry/hooks.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.registry.logical",
+      "kind": "file",
+      "path": "src/registry/logical.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.pages",
+      "kind": "file",
+      "path": "src/build/pages.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.registry.sources",
+      "kind": "file",
+      "path": "src/registry/sources.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.starts",
+      "kind": "file",
+      "path": "src/build/starts.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.registry.usage",
+      "kind": "file",
+      "path": "src/registry/usage.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.appearance",
+      "kind": "file",
+      "path": "src/renderers/web/appearance.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.assets",
+      "kind": "file",
+      "path": "src/renderers/web/assets.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.compiler",
+      "kind": "file",
+      "path": "src/renderers/web/compiler.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.compose",
+      "kind": "file",
+      "path": "src/renderers/web/compose.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.behave",
+      "kind": "file",
+      "path": "src/renderers/web/behave.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.connect",
+      "kind": "file",
+      "path": "src/renderers/web/connect.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.css",
+      "kind": "file",
+      "path": "src/renderers/web/css.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.environment",
+      "kind": "file",
+      "path": "src/renderers/web/environment.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.index",
+      "kind": "file",
+      "path": "src/renderers/web/index.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.inputs",
+      "kind": "file",
+      "path": "src/renderers/web/inputs.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.modes",
+      "kind": "file",
+      "path": "src/renderers/web/modes.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.panzoom",
+      "kind": "file",
+      "path": "src/renderers/web/panzoom.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.present",
+      "kind": "file",
+      "path": "src/renderers/web/present.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.pressable",
+      "kind": "file",
+      "path": "src/renderers/web/pressable.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.stylesheet",
+      "kind": "file",
+      "path": "src/renderers/web/stylesheet.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.elements",
+      "kind": "file",
+      "path": "src/renderers/web/elements.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.table",
+      "kind": "file",
+      "path": "src/renderers/web/table.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.use-pan-zoom",
+      "kind": "file",
+      "path": "src/renderers/web/use-pan-zoom.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.zoom",
+      "kind": "file",
+      "path": "src/contracts/zoom.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.resolver.palette",
+      "kind": "file",
+      "path": "src/resolver/palette.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.resolver.resolve",
+      "kind": "file",
+      "path": "src/resolver/resolve.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.common.channel",
+      "kind": "file",
+      "path": "src/viewer/common/channel.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.common.choice",
+      "kind": "file",
+      "path": "src/viewer/common/choice.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.common.dom",
+      "kind": "file",
+      "path": "src/viewer/common/dom.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.common.index",
+      "kind": "file",
+      "path": "src/viewer/common/index.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.common.stage",
+      "kind": "file",
+      "path": "src/viewer/common/stage.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.common.structure",
+      "kind": "file",
+      "path": "src/viewer/common/structure.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.common.viewport",
+      "kind": "file",
+      "path": "src/viewer/common/viewport.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.screens.definition",
+      "kind": "file",
+      "path": "src/viewer/screens/definition.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.screens.launch",
+      "kind": "file",
+      "path": "src/viewer/screens/launch.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.screens.seen",
+      "kind": "file",
+      "path": "src/viewer/screens/seen.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.screens.usage",
+      "kind": "file",
+      "path": "src/viewer/screens/usage.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.shell.page",
+      "kind": "file",
+      "path": "src/viewer/shell/page.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.shell.shell",
+      "kind": "file",
+      "path": "src/viewer/shell/shell.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.shell.state",
+      "kind": "file",
+      "path": "src/viewer/shell/state.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.shell.tree",
+      "kind": "file",
+      "path": "src/viewer/shell/tree.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.axes",
+      "kind": "file",
+      "path": "src/viewer/system/axes.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.catalog-page",
+      "kind": "file",
+      "path": "src/viewer/system/catalog-page.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.comparison",
+      "kind": "file",
+      "path": "src/viewer/system/comparison.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.detail",
+      "kind": "file",
+      "path": "src/viewer/system/detail.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.gallery",
+      "kind": "file",
+      "path": "src/viewer/system/gallery.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.guide",
+      "kind": "file",
+      "path": "src/viewer/system/guide.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.guides",
+      "kind": "file",
+      "path": "src/viewer/system/guides.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.host",
+      "kind": "file",
+      "path": "src/viewer/system/host.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.logical-book",
+      "kind": "file",
+      "path": "src/viewer/system/logical-book.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.opening",
+      "kind": "file",
+      "path": "src/viewer/system/opening.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.palette-book",
+      "kind": "file",
+      "path": "src/viewer/system/palette-book.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.product",
+      "kind": "file",
+      "path": "src/viewer/system/product.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.sample",
+      "kind": "file",
+      "path": "src/viewer/system/sample.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.semantic-book",
+      "kind": "file",
+      "path": "src/viewer/system/semantic-book.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.system",
+      "kind": "file",
+      "path": "src/viewer/system/system.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.token-path",
+      "kind": "file",
+      "path": "src/viewer/system/token-path.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.variants",
+      "kind": "file",
+      "path": "src/viewer/system/variants.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.trials.catalog",
+      "kind": "file",
+      "path": "src/viewer/trials/catalog.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.trials.compare",
+      "kind": "file",
+      "path": "src/viewer/trials/compare.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.trials.notes",
+      "kind": "file",
+      "path": "src/viewer/trials/notes.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.trials.settings",
+      "kind": "file",
+      "path": "src/viewer/trials/settings.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.viewer",
+      "kind": "file",
+      "path": "src/viewer/viewer.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.rules",
+      "kind": "file",
+      "path": "src/build/rules.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.authoring",
+      "kind": "file",
+      "path": "src/contracts/authoring.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.normalize",
+      "kind": "file",
+      "path": "src/contracts/normalize.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.back",
+      "kind": "file",
+      "path": "src/renderers/web/back.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.region",
+      "kind": "file",
+      "path": "src/renderers/web/region.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.places",
+      "kind": "file",
+      "path": "src/renderers/web/places.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.contrast",
+      "kind": "test-suite",
+      "path": "tests/integration/contrast.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-048"
+      ],
+      "verifies": [
+        "design-system-builder.resolver.palette"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-application",
+      "kind": "test-suite",
+      "path": "tests/integration/official/application.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.registry.context"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-boundary",
+      "kind": "test-suite",
+      "path": "tests/integration/official/boundary.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.registry.context"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-color",
+      "kind": "test-suite",
+      "path": "tests/integration/official/color.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.color",
+        "design-system-builder.resolver.resolve"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-common",
+      "kind": "test-suite",
+      "path": "tests/integration/official/common.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.generator.design"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-composition",
+      "kind": "test-suite",
+      "path": "tests/integration/official/composition.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.compose"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-computed",
+      "kind": "test-suite",
+      "path": "tests/integration/official/computed.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.behave"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-dependency",
+      "kind": "test-suite",
+      "path": "tests/integration/official/dependency.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.registry.collect",
+        "design-system-builder.registry.context"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-frame",
+      "kind": "test-suite",
+      "path": "tests/integration/official/frame.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.resolver.resolve"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-inheritance",
+      "kind": "test-suite",
+      "path": "tests/integration/official/inheritance.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.attributes",
+        "design-system-builder.resolver.resolve"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-navigation",
+      "kind": "test-suite",
+      "path": "tests/integration/official/navigation.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.build.pages"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-palette",
+      "kind": "test-suite",
+      "path": "tests/integration/official/palette.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.resolver.palette"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-reach",
+      "kind": "test-suite",
+      "path": "tests/integration/official/reach.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.generator.appearance"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-resolver",
+      "kind": "test-suite",
+      "path": "tests/integration/official/resolver.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.resolver.resolve"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-responsive",
+      "kind": "test-suite",
+      "path": "tests/integration/official/responsive.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.resolver.resolve"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-semantic",
+      "kind": "test-suite",
+      "path": "tests/integration/official/semantic.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.resolver.resolve"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-series",
+      "kind": "test-suite",
+      "path": "tests/integration/official/series.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.series"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-source-control",
+      "kind": "test-suite",
+      "path": "tests/integration/official/source-control.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.behave"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-system",
+      "kind": "test-suite",
+      "path": "tests/integration/official/system.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.build.product"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-usage",
+      "kind": "test-suite",
+      "path": "tests/integration/official/usage.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.registry.usage"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-viewers",
+      "kind": "test-suite",
+      "path": "tests/integration/official/viewers.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.index"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-web",
+      "kind": "test-suite",
+      "path": "tests/integration/official/web.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.connect",
+        "design-system-builder.renderers.web.stylesheet"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.trials",
+      "kind": "test-suite",
+      "path": "tests/integration/trials.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-053"
+      ],
+      "verifies": [
+        "design-system-builder.build.trials",
+        "design-system-builder.build.links"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.independence-browser",
+      "kind": "test-suite",
+      "path": "tests/system/independence-browser.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-050"
+      ],
+      "verifies": [
+        "design-system-builder.build.viewer",
+        "design-system-builder.viewer.viewer"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.methods-browser",
+      "kind": "test-suite",
+      "path": "tests/system/methods-browser.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-050"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.back",
+        "design-system-builder.renderers.web.behave",
+        "design-system-builder.renderers.web.places"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.independence",
+      "kind": "test-suite",
+      "path": "tests/system/independence.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-049"
+      ],
+      "verifies": [
+        "design-system-builder.command",
+        "design-system-builder.build.run"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.methods",
+      "kind": "test-suite",
+      "path": "tests/system/methods.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-049"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.normalize",
+        "design-system-builder.registry.authored",
+        "design-system-builder.renderers.web.compose"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.official-viewing",
+      "kind": "test-suite",
+      "path": "tests/system/official/viewing.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-052"
+      ],
+      "verifies": [
+        "design-system-builder.viewer.viewer",
+        "design-system-builder.viewer.trials.compare"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.composition",
+      "kind": "test-suite",
+      "path": "tests/unit/composition.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-054"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.placement",
+        "design-system-builder.contracts.portable"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.definition-names",
+      "kind": "test-suite",
+      "path": "tests/unit/definition-names.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-045"
+      ],
+      "verifies": [
+        "design-system-builder.registry.collect"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.demands",
+      "kind": "test-suite",
+      "path": "tests/unit/demands.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-046"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.placement"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.interface",
+      "kind": "test-suite",
+      "path": "tests/unit/interface.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-046"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.interface"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.roles",
+      "kind": "test-suite",
+      "path": "tests/unit/roles.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-046"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.attributes"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.sizes",
+      "kind": "test-suite",
+      "path": "tests/unit/sizes.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-047"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.attributes"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.interface",
+      "kind": "file",
+      "path": "src/contracts/interface.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.moved",
+      "kind": "file",
+      "path": "src/contracts/moved.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.field",
+      "kind": "file",
+      "path": "src/renderers/web/field.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.target",
+      "kind": "file",
+      "path": "src/renderers/web/target.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.common.contract",
+      "kind": "file",
+      "path": "src/viewer/common/contract.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.prepare",
+      "kind": "file",
+      "path": "src/build/prepare.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.style-properties",
+      "kind": "file",
+      "path": "src/contracts/style-properties.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.token-types",
+      "kind": "file",
+      "path": "src/contracts/token-types.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.bindings",
+      "kind": "file",
+      "path": "src/renderers/web/bindings.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.presence",
+      "kind": "file",
+      "path": "src/renderers/web/presence.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.catalog",
+      "kind": "file",
+      "path": "src/viewer/system/catalog.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.fill",
+      "kind": "file",
+      "path": "src/viewer/system/fill.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.css",
+      "kind": "test-suite",
+      "path": "tests/integration/css.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.generator.appearance",
+        "design-system-builder.renderers.web.css"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-acceptance",
+      "kind": "test-suite",
+      "path": "tests/integration/official/acceptance.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.generator.appearance"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-propagation",
+      "kind": "test-suite",
+      "path": "tests/integration/official/propagation.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.compiler"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.common",
+      "kind": "test-suite",
+      "path": "tests/system/common.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-049"
+      ],
+      "verifies": [
+        "design-system-builder.build.describe"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.fill",
+      "kind": "test-suite",
+      "path": "tests/system/fill.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-050"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.compiler",
+        "design-system-builder.contracts.token-types"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.frame",
+      "kind": "test-suite",
+      "path": "tests/system/frame.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-050"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.compose",
+        "design-system-builder.renderers.web.presence"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.fill",
+      "kind": "test-suite",
+      "path": "tests/unit/fill.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-054"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.token-types",
+        "design-system-builder.renderers.web.bindings"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.frame",
+      "kind": "test-suite",
+      "path": "tests/unit/frame.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-054"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.style-properties",
+        "design-system-builder.contracts.root"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.output",
+      "kind": "test-suite",
+      "path": "tests/unit/output.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-054"
+      ],
+      "verifies": [
+        "design-system-builder.build.product",
+        "design-system-builder.renderers.web.connect"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.scripts.typecheck",
+      "kind": "file",
+      "path": "scripts/typecheck.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.words",
+      "kind": "file",
+      "path": "src/build/words.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.strings",
+      "kind": "file",
+      "path": "src/contracts/strings.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.registry.string-index",
+      "kind": "file",
+      "path": "src/registry/string-index.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.registry.string-usage",
+      "kind": "file",
+      "path": "src/registry/string-usage.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.registry.strings",
+      "kind": "file",
+      "path": "src/registry/strings.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.say",
+      "kind": "file",
+      "path": "src/renderers/web/say.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.locale",
+      "kind": "file",
+      "path": "src/viewer/system/locale.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.string-book",
+      "kind": "file",
+      "path": "src/viewer/system/string-book.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.sample-folder",
+      "kind": "file",
+      "path": "src/build/sample-folder.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.build.samples",
+      "kind": "file",
+      "path": "src/build/samples.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.built-in",
+      "kind": "file",
+      "path": "src/contracts/built-in.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.guide",
+      "kind": "file",
+      "path": "src/contracts/guide.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.sample",
+      "kind": "file",
+      "path": "src/contracts/sample.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.registry.authored",
+      "kind": "file",
+      "path": "src/registry/authored.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.adopt",
+      "kind": "file",
+      "path": "src/renderers/web/adopt.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.automatic",
+      "kind": "file",
+      "path": "src/renderers/web/automatic.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.built-in.canvas",
+      "kind": "file",
+      "path": "src/renderers/web/built-in/canvas.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.built-in.drag",
+      "kind": "file",
+      "path": "src/renderers/web/built-in/drag.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.built-in.enter",
+      "kind": "file",
+      "path": "src/renderers/web/built-in/enter.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.built-in.flow",
+      "kind": "file",
+      "path": "src/renderers/web/built-in/flow.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.built-in.image",
+      "kind": "file",
+      "path": "src/renderers/web/built-in/image.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.built-in.index",
+      "kind": "file",
+      "path": "src/renderers/web/built-in/index.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.built-in.input",
+      "kind": "file",
+      "path": "src/renderers/web/built-in/input.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.built-in.into-view",
+      "kind": "file",
+      "path": "src/renderers/web/built-in/into-view.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.built-in.layer",
+      "kind": "file",
+      "path": "src/renderers/web/built-in/layer.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.built-in.region",
+      "kind": "file",
+      "path": "src/renderers/web/built-in/region.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.built-in.shape",
+      "kind": "file",
+      "path": "src/renderers/web/built-in/shape.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.built-in.shared",
+      "kind": "file",
+      "path": "src/renderers/web/built-in/shared.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.built-in.structure",
+      "kind": "file",
+      "path": "src/renderers/web/built-in/structure.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.built-in.surface",
+      "kind": "file",
+      "path": "src/renderers/web/built-in/surface.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.built-in.text",
+      "kind": "file",
+      "path": "src/renderers/web/built-in/text.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.floated",
+      "kind": "file",
+      "path": "src/renderers/web/floated.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.states",
+      "kind": "file",
+      "path": "src/renderers/web/states.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.screens.live-screen",
+      "kind": "file",
+      "path": "src/viewer/screens/live-screen.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.areas",
+      "kind": "file",
+      "path": "src/viewer/system/areas.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.icons",
+      "kind": "file",
+      "path": "src/viewer/system/icons.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.live",
+      "kind": "file",
+      "path": "src/viewer/system/live.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.measures",
+      "kind": "file",
+      "path": "src/viewer/system/measures.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.own",
+      "kind": "file",
+      "path": "src/viewer/system/own.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.placed",
+      "kind": "file",
+      "path": "src/viewer/system/placed.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.system.traces",
+      "kind": "file",
+      "path": "src/viewer/system/traces.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.strings-browser",
+      "kind": "test-suite",
+      "path": "tests/system/strings-browser.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-050"
+      ],
+      "verifies": [
+        "design-system-builder.viewer.system.string-book",
+        "design-system-builder.renderers.web.say"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.strings",
+      "kind": "test-suite",
+      "path": "tests/system/strings.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-049"
+      ],
+      "verifies": [
+        "design-system-builder.registry.strings",
+        "design-system-builder.registry.string-usage",
+        "design-system-builder.registry.string-index"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.strings",
+      "kind": "test-suite",
+      "path": "tests/unit/strings.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-055"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.strings",
+        "design-system-builder.registry.string-index"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-allocation",
+      "kind": "test-suite",
+      "path": "tests/integration/official/allocation.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-053"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.compose"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-parts",
+      "kind": "test-suite",
+      "path": "tests/integration/official/parts.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.behave",
+        "design-system-builder.renderers.web.compose"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.document",
+      "kind": "test-suite",
+      "path": "tests/unit/document.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-056"
+      ],
+      "verifies": [
+        "design-system-builder.registry.document",
+        "design-system-builder.build.article"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.built-in",
+      "kind": "test-suite",
+      "path": "tests/system/built-in.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-050"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.built-in",
+        "design-system-builder.renderers.web.built-in.index",
+        "design-system-builder.renderers.web.compose"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.built-in",
+      "kind": "test-suite",
+      "path": "tests/unit/built-in.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-054"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.built-in"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.icons",
+      "kind": "test-suite",
+      "path": "tests/unit/icons.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-054"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.placement"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.sample",
+      "kind": "test-suite",
+      "path": "tests/unit/sample.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-054"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.sample",
+        "design-system-builder.build.samples"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.sample",
+      "kind": "test-suite",
+      "path": "tests/system/sample.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-049"
+      ],
+      "verifies": [
+        "design-system-builder.build.sample-folder",
+        "design-system-builder.build.samples",
+        "design-system-builder.viewer.system.live",
+        "design-system-builder.viewer.common.channel"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.official-source-control",
+      "kind": "test-suite",
+      "path": "tests/system/official/source-control.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-052"
+      ],
+      "verifies": [
+        "design-system-builder.viewer.system.live",
+        "design-system-builder.viewer.screens.live-screen"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.official-template",
+      "kind": "test-suite",
+      "path": "tests/system/official/template.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-049"
+      ],
+      "verifies": [
+        "design-system-builder.registry.collect",
+        "design-system-builder.build.product"
+      ]
+    }
+  ]
+}

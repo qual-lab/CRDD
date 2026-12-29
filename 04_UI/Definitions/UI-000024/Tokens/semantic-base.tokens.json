@@ -1,0 +1,1604 @@
+{
+  "$extensions": {
+    "design": {
+      "groups": [
+        {
+          "name": "背景・面",
+          "faces": true
+        },
+        {
+          "name": "文字・境界"
+        },
+        {
+          "name": "強調・操作"
+        },
+        {
+          "name": "機能・変更"
+        },
+        {
+          "name": "データ"
+        },
+        {
+          "name": "構文"
+        }
+      ],
+      "contrasts": [
+        {
+          "name": "共通の役割",
+          "kind": "text",
+          "front": [
+            "Structural.Foreground.Color",
+            "Structural.Strong.Color",
+            "Structural.Muted.Color",
+            "Interactive.Link.Color",
+            "Functional.Success.Color",
+            "Functional.Warning.Color",
+            "Functional.Error.Color",
+            "Change.Added.Color",
+            "Change.Removed.Color"
+          ],
+          "back": [
+            "Structural.Canvas.Color",
+            "Structural.Surface.Color",
+            "Structural.PanelSurface.Color"
+          ]
+        },
+        {
+          "name": "控えめな面の文字",
+          "kind": "text",
+          "front": [
+            "Structural.Foreground.Color",
+            "Structural.Strong.Color",
+            "Structural.Muted.Color"
+          ],
+          "back": [
+            "Structural.SubtleSurface.Color"
+          ]
+        },
+        {
+          "name": "選択した面の文字",
+          "kind": "text",
+          "front": [
+            "Interactive.OnSelected.Color"
+          ],
+          "back": [
+            "Interactive.Selected.Color"
+          ]
+        },
+        {
+          "name": "強調した面の文字",
+          "kind": "text",
+          "front": [
+            "Accent.OnAccent.Color"
+          ],
+          "back": [
+            "Accent.Default.Color"
+          ]
+        },
+        {
+          "name": "焦点の線",
+          "kind": "graphic",
+          "front": [
+            "Interactive.Focus.Color"
+          ],
+          "back": [
+            "Structural.Canvas.Color",
+            "Structural.Surface.Color",
+            "Structural.PanelSurface.Color"
+          ]
+        }
+      ]
+    }
+  },
+  "Semantic": {
+    "Base": {
+      "Structural": {
+        "$extensions": {
+          "design": {
+            "group": "文字・境界"
+          }
+        },
+        "Canvas": {
+          "Color": {
+            "$type": "color",
+            "$description": "画面下地",
+            "$extensions": {
+              "design": {
+                "change": "最背面の基準を全画面で揃える",
+                "required": "theme",
+                "group": "背景・面",
+                "canvas": true
+              }
+            }
+          },
+          "Fill": {
+            "$type": "fill",
+            "$value": [
+              {
+                "kind": "solid",
+                "color": "{Semantic.Base.Structural.Canvas.Color}"
+              }
+            ],
+            "$description": "画面の背景の塗り",
+            "$extensions": {
+              "design": {
+                "change": "画面全体の背景の描き方を、下地の色と一緒に揃える",
+                "group": "背景・面",
+                "backdrop": true
+              }
+            }
+          }
+        },
+        "Surface": {
+          "Color": {
+            "$type": "color",
+            "$description": "一覧の面",
+            "$extensions": {
+              "design": {
+                "change": "表やツリーの読み取り面を揃える",
+                "required": "theme",
+                "group": "背景・面"
+              }
+            }
+          },
+          "Radius": {
+            "$type": "dimension",
+            "$description": "面の角丸",
+            "$extensions": {
+              "design": {
+                "change": "大きな面の角の造形を揃える",
+                "required": "theme"
+              }
+            }
+          },
+          "Shadow": {
+            "$type": "shadow",
+            "$description": "面の影",
+            "$extensions": {
+              "design": {
+                "change": "通常面の影と発光の強さを揃える",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "PanelSurface": {
+          "Color": {
+            "$type": "color",
+            "$description": "パネルの面",
+            "$extensions": {
+              "design": {
+                "change": "枠で囲む領域と、その上に重ねる差分の行・人の図柄の下地を揃える。一覧の面とは別に変える",
+                "required": "theme",
+                "group": "背景・面"
+              }
+            }
+          }
+        },
+        "Raised": {
+          "Color": {
+            "$type": "color",
+            "$description": "見出し面",
+            "$extensions": {
+              "design": {
+                "change": "面の中に一段の高低差をつける",
+                "required": "theme",
+                "group": "背景・面"
+              }
+            }
+          }
+        },
+        "SubtleSurface": {
+          "Color": {
+            "$type": "color",
+            "$description": "控えめな常設面",
+            "$extensions": {
+              "design": {
+                "change": "引用・コード・常設の見出し・差分の空白のように、操作と関係なく見えている面を揃える",
+                "required": "theme",
+                "group": "背景・面"
+              }
+            }
+          }
+        },
+        "Floating": {
+          "Color": {
+            "$type": "color",
+            "$description": "浮遊面",
+            "$extensions": {
+              "design": {
+                "change": "重なる面の透け方を統一する",
+                "group": "背景・面",
+                "required": "theme"
+              }
+            }
+          },
+          "Radius": {
+            "$type": "dimension",
+            "$description": "浮く面の角丸",
+            "$extensions": {
+              "design": {
+                "change": "補足表示やメニューなど浮く面の角の造形を、操作の角丸と独立して揃える",
+                "required": "theme"
+              }
+            }
+          },
+          "Shadow": {
+            "$type": "shadow",
+            "$description": "浮遊物の影",
+            "$extensions": {
+              "design": {
+                "change": "浮いた面の奥行きを通常面と別に調整する",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "OnBand": {
+          "Color": {
+            "$type": "color",
+            "$description": "帯上の文字",
+            "$extensions": {
+              "design": {
+                "change": "帯上の文字と図像を一緒に調整する",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "Foreground": {
+          "Color": {
+            "$type": "color",
+            "$description": "標準文字",
+            "$extensions": {
+              "design": {
+                "change": "通常の文字と図像の明度を揃える",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "Strong": {
+          "Color": {
+            "$type": "color",
+            "$description": "強調文字",
+            "$extensions": {
+              "design": {
+                "change": "強調文字の明度を揃える",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "Muted": {
+          "Color": {
+            "$type": "color",
+            "$description": "補足文字",
+            "$extensions": {
+              "design": {
+                "change": "補足情報の優先度を揃える",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "Divider": {
+          "Color": {
+            "$type": "color",
+            "$description": "区切り線",
+            "$extensions": {
+              "design": {
+                "change": "面の内側を弱く区切る",
+                "required": "theme"
+              }
+            }
+          },
+          "Width": {
+            "$type": "dimension",
+            "$value": {
+              "value": 1,
+              "unit": "px"
+            },
+            "$description": "通常線幅",
+            "$extensions": {
+              "design": {
+                "change": "通常の罫線の太さを揃える"
+              }
+            }
+          }
+        },
+        "BandDivider": {
+          "Color": {
+            "$type": "color",
+            "$description": "帯の境界",
+            "$extensions": {
+              "design": {
+                "change": "上部の帯と機能帯が、作業面と接する線を揃える",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "Outline": {
+          "Color": {
+            "$type": "color",
+            "$description": "操作枠",
+            "$extensions": {
+              "design": {
+                "change": "操作対象や浮遊面の輪郭を揃える",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "Region": {
+          "MinWidth": {
+            "$type": "dimension",
+            "$value": {
+              "value": 276,
+              "unit": "px"
+            },
+            "$description": "領域の最小の幅（276px）",
+            "$extensions": {
+              "design": {
+                "change": "並べた領域の選択操作と件数が隠れない幅をそろえる"
+              }
+            }
+          },
+          "MinHeight": {
+            "$type": "dimension",
+            "$value": {
+              "value": 280,
+              "unit": "px"
+            },
+            "$description": "領域の最小の高さ（280px）",
+            "$extensions": {
+              "design": {
+                "change": "低い画面でも領域の見出しと数行の本文が同時に見える高さをそろえる"
+              }
+            }
+          }
+        },
+        "Backdrop": {
+          "Blur": {
+            "$type": "dimension",
+            "$description": "背景ぼかし",
+            "$extensions": {
+              "design": {
+                "change": "テーマ全体の背景の透け方を揃える",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "Frame": {
+          "PaddingInline": {
+            "$type": "dimension",
+            "$value": {
+              "value": 20,
+              "unit": "px"
+            },
+            "$description": "画面の外枠の左右の余白",
+            "$extensions": {
+              "design": {
+                "change": "上部の帯と作業面の左右の端を揃える",
+                "conditions": {
+                  "narrow": {
+                    "value": 12,
+                    "unit": "px"
+                  }
+                }
+              }
+            }
+          },
+          "PaddingBlock": {
+            "$type": "dimension",
+            "$value": {
+              "value": 20,
+              "unit": "px"
+            },
+            "$description": "画面の外枠の上下の余白",
+            "$extensions": {
+              "design": {
+                "change": "画面の外枠の余白を狭い幅で一緒に詰める",
+                "conditions": {
+                  "narrow": {
+                    "value": 12,
+                    "unit": "px"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "Panel": {
+          "PaddingInline": {
+            "$type": "dimension",
+            "$value": {
+              "value": 16,
+              "unit": "px"
+            },
+            "$description": "枠で囲む領域の左右の余白",
+            "$extensions": {
+              "design": {
+                "change": "囲まれた領域の本文の左右の端を揃える",
+                "conditions": {
+                  "narrow": {
+                    "value": 12,
+                    "unit": "px"
+                  }
+                }
+              }
+            }
+          },
+          "PaddingBlock": {
+            "$type": "dimension",
+            "$value": {
+              "value": 20,
+              "unit": "px"
+            },
+            "$description": "枠で囲む領域の上下の余白",
+            "$extensions": {
+              "design": {
+                "change": "囲まれた領域の本文の上下の余白を揃える",
+                "conditions": {
+                  "narrow": {
+                    "value": 12,
+                    "unit": "px"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "Cell": {
+          "PaddingInline": {
+            "$type": "dimension",
+            "$value": {
+              "value": 8,
+              "unit": "px"
+            },
+            "$description": "表・一覧・欄の一ますの左右の余白",
+            "$extensions": {
+              "design": {
+                "change": "表・ツリー・コードなど、行と列を持つ表示の列の間隔を揃える"
+              }
+            }
+          },
+          "PaddingBlock": {
+            "$type": "dimension",
+            "$value": {
+              "value": 4,
+              "unit": "px"
+            },
+            "$description": "表・一覧・欄の一ますの上下の余白",
+            "$extensions": {
+              "design": {
+                "change": "表・ツリー・コードなど、行と列を持つ表示の行の詰まり方を揃える"
+              }
+            }
+          }
+        },
+        "Tight": {
+          "Gap": {
+            "$type": "dimension",
+            "$value": {
+              "value": 4,
+              "unit": "px"
+            },
+            "$description": "ひとまとまりの要素の狭い間隔",
+            "$extensions": {
+              "design": {
+                "change": "見出しと欄、項目どうしなど、同じまとまりの中の間隔を揃える"
+              }
+            }
+          }
+        },
+        "Code": {
+          "PaddingInline": {
+            "$type": "dimension",
+            "$value": {
+              "value": 14,
+              "unit": "px"
+            },
+            "$description": "コードの左右の余白",
+            "$extensions": {
+              "design": {
+                "change": "コード・差分・文書内のコードの文字の始まる位置を揃える"
+              }
+            }
+          }
+        },
+        "TreeRow": {
+          "Height": {
+            "$type": "dimension",
+            "$value": {
+              "value": 39,
+              "unit": "px"
+            },
+            "$description": "ツリーの行の高さ",
+            "$extensions": {
+              "design": {
+                "change": "ツリーと、列を持つツリーの行を同じ高さにする"
+              }
+            }
+          }
+        }
+      },
+      "Accent": {
+        "$extensions": {
+          "design": {
+            "group": "強調・操作"
+          }
+        },
+        "Vivid": {
+          "Color": {
+            "$type": "color",
+            "$description": "強調の元色",
+            "$extensions": {
+              "design": {
+                "change": "淡い面・枠・発光を作る鮮やかな強調色を揃える。文字に使う強調とは明度が違う",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "Default": {
+          "Color": {
+            "$type": "color",
+            "$description": "強調",
+            "$extensions": {
+              "design": {
+                "change": "進捗や注目箇所にテーマの強調色を通す",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "OnAccent": {
+          "Color": {
+            "$type": "color",
+            "$description": "強調面の文字",
+            "$extensions": {
+              "design": {
+                "change": "強調の面に載せる文字を、画面の下地と独立して読めるようにする",
+                "required": "theme"
+              }
+            }
+          }
+        }
+      },
+      "Interactive": {
+        "$extensions": {
+          "design": {
+            "group": "強調・操作"
+          }
+        },
+        "Link": {
+          "Color": {
+            "$type": "color",
+            "$description": "リンクの文字",
+            "$extensions": {
+              "design": {
+                "change": "リンクと現在地への経路の文字を揃える",
+                "group": "文字・境界",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "Disabled": {
+          "Color": {
+            "$type": "color",
+            "$description": "無効文字",
+            "$extensions": {
+              "design": {
+                "change": "無効文字を補足文字と独立して調整する",
+                "required": "theme"
+              }
+            }
+          },
+          "Opacity": {
+            "$type": "number",
+            "$value": 0.52,
+            "$description": "無効時の濃さ",
+            "$extensions": {
+              "design": {
+                "change": "無効時の減衰を統一し親子で二重に掛けない"
+              }
+            }
+          }
+        },
+        "Focus": {
+          "Color": {
+            "$type": "color",
+            "$description": "フォーカス",
+            "$extensions": {
+              "design": {
+                "change": "キーボードの現在位置を揃える",
+                "required": "theme"
+              }
+            }
+          },
+          "Width": {
+            "$type": "dimension",
+            "$value": {
+              "value": 2,
+              "unit": "px"
+            },
+            "$description": "フォーカス幅",
+            "$extensions": {
+              "design": {
+                "change": "フォーカス線の太さを罫線と独立させる"
+              }
+            }
+          },
+          "Offset": {
+            "$type": "dimension",
+            "$value": {
+              "value": 2,
+              "unit": "px"
+            },
+            "$description": "フォーカスの外側の間隔",
+            "$extensions": {
+              "design": {
+                "change": "部品の外側に描くフォーカス線と部品の間を揃える"
+              }
+            }
+          }
+        },
+        "FocusOnBand": {
+          "Color": {
+            "$type": "color",
+            "$description": "帯上のフォーカス",
+            "$extensions": {
+              "design": {
+                "change": "帯上では通常面と別にリングの視認性を確保する",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "ActionHover": {
+          "Color": {
+            "$type": "color",
+            "$description": "操作ホバー",
+            "$extensions": {
+              "design": {
+                "change": "押せる操作の反応を揃える",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "ItemHover": {
+          "Color": {
+            "$type": "color",
+            "$description": "項目ホバー",
+            "$extensions": {
+              "design": {
+                "change": "選択候補を指したときの反応を揃える",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "Selected": {
+          "Color": {
+            "$type": "color",
+            "$description": "選択面",
+            "$extensions": {
+              "design": {
+                "change": "選択した面の地色を揃える",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "OnSelected": {
+          "Color": {
+            "$type": "color",
+            "$description": "選択文字",
+            "$extensions": {
+              "design": {
+                "change": "選択面に載せる前景の明度を揃える",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "Indicator": {
+          "Color": {
+            "$type": "color",
+            "$description": "選択マーク",
+            "$extensions": {
+              "design": {
+                "change": "選択記号と選択線の強さを揃える",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "SelectedHover": {
+          "Color": {
+            "$type": "color",
+            "$description": "選択中ホバー",
+            "$extensions": {
+              "design": {
+                "change": "選択中でもポインターの移動が分かるようにする",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "Control": {
+          "Height": {
+            "$type": "dimension",
+            "$value": {
+              "value": 36,
+              "unit": "px"
+            },
+            "$description": "標準操作高",
+            "$extensions": {
+              "design": {
+                "change": "並べたボタン・単一行入力・選択欄を同じ高さにする",
+                "conditions": {
+                  "coarse": {
+                    "value": 44,
+                    "unit": "px"
+                  }
+                }
+              }
+            }
+          },
+          "Radius": {
+            "$type": "dimension",
+            "$description": "操作の角丸",
+            "$extensions": {
+              "design": {
+                "change": "操作部品の角の造形を揃える",
+                "required": "theme"
+              }
+            }
+          },
+          "Gap": {
+            "$type": "dimension",
+            "$value": {
+              "value": 8,
+              "unit": "px"
+            },
+            "$description": "並べた操作・表示の間隔",
+            "$extensions": {
+              "design": {
+                "change": "同じ列に並ぶ操作と表示の間隔を揃える"
+              }
+            }
+          }
+        },
+        "FocusInset": {
+          "Offset": {
+            "$type": "dimension",
+            "$value": {
+              "value": -2,
+              "unit": "px"
+            },
+            "$description": "フォーカスの内側の位置",
+            "$extensions": {
+              "design": {
+                "change": "面の内側に描くフォーカス線の位置を揃える"
+              }
+            }
+          }
+        },
+        "Field": {
+          "PaddingInline": {
+            "$type": "dimension",
+            "$value": {
+              "value": 8,
+              "unit": "px"
+            },
+            "$description": "入力欄の左右の余白",
+            "$extensions": {
+              "design": {
+                "change": "文字・日付・選択の入力欄で、文字の始まる位置を揃える"
+              }
+            }
+          }
+        },
+        "Item": {
+          "PaddingInline": {
+            "$type": "dimension",
+            "$value": {
+              "value": 12,
+              "unit": "px"
+            },
+            "$description": "一覧の項目の左右の余白",
+            "$extensions": {
+              "design": {
+                "change": "一覧と項目の文字の始まる位置を揃える"
+              }
+            }
+          },
+          "PaddingBlock": {
+            "$type": "dimension",
+            "$value": {
+              "value": 8,
+              "unit": "px"
+            },
+            "$description": "一覧の項目の上下の余白",
+            "$extensions": {
+              "design": {
+                "change": "一覧と項目の行の詰まり方を揃える"
+              }
+            }
+          }
+        },
+        "Row": {
+          "MinHeight": {
+            "$type": "dimension",
+            "$value": {
+              "value": 32,
+              "unit": "px"
+            },
+            "$description": "押せる行の最小の高さ",
+            "$extensions": {
+              "design": {
+                "change": "一覧・ツリー・経路の行を、同じ押しやすさにする",
+                "conditions": {
+                  "coarse": {
+                    "value": 44,
+                    "unit": "px"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "RowAction": {
+          "Height": {
+            "$type": "dimension",
+            "$value": {
+              "value": 34,
+              "unit": "px"
+            },
+            "$description": "行として並ぶ操作の高さ",
+            "$extensions": {
+              "design": {
+                "change": "メニューの項目と、並べた操作の行の高さを揃える",
+                "conditions": {
+                  "coarse": {
+                    "value": 44,
+                    "unit": "px"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "Marker": {
+          "Width": {
+            "$type": "dimension",
+            "$value": {
+              "value": 3,
+              "unit": "px"
+            },
+            "$description": "選択を示す線の太さ",
+            "$extensions": {
+              "design": {
+                "change": "一覧とツリーで、選択を示す線の太さを揃える"
+              }
+            }
+          }
+        },
+        "Check": {
+          "Size": {
+            "$type": "dimension",
+            "$value": {
+              "value": 16,
+              "unit": "px"
+            },
+            "$description": "選択の図形の大きさ",
+            "$extensions": {
+              "design": {
+                "change": "チェックとラジオの図形の大きさを揃える"
+              }
+            }
+          }
+        },
+        "CurrentHover": {
+          "Opacity": {
+            "$type": "number",
+            "$value": 0.1,
+            "$description": "文字色を薄く敷く操作のホバーの濃さ",
+            "$extensions": {
+              "design": {
+                "change": "置いた面の文字色で反応を示す操作の濃さを揃える"
+              }
+            }
+          }
+        },
+        "CurrentPress": {
+          "Opacity": {
+            "$type": "number",
+            "$value": 0.15,
+            "$description": "文字色を薄く敷く操作の押下の濃さ",
+            "$extensions": {
+              "design": {
+                "change": "置いた面の文字色で反応を示す操作の濃さを揃える"
+              }
+            }
+          }
+        }
+      },
+      "Functional": {
+        "$extensions": {
+          "design": {
+            "group": "機能・変更"
+          }
+        },
+        "Success": {
+          "Color": {
+            "$type": "color",
+            "$description": "正常",
+            "$extensions": {
+              "design": {
+                "change": "正常・成功の意味を統一する",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "Warning": {
+          "Color": {
+            "$type": "color",
+            "$description": "注意",
+            "$extensions": {
+              "design": {
+                "change": "注意を促す意味を統一する",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "Error": {
+          "Color": {
+            "$type": "color",
+            "$description": "異常",
+            "$extensions": {
+              "design": {
+                "change": "処理に失敗したことを示す",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "Invalid": {
+          "Color": {
+            "$type": "color",
+            "$value": "{Semantic.Base.Functional.Error.Color}",
+            "$description": "入力エラー",
+            "$extensions": {
+              "design": {
+                "change": "修正すべき入力箇所を示す"
+              }
+            }
+          }
+        },
+        "Danger": {
+          "Color": {
+            "$type": "color",
+            "$description": "破壊操作",
+            "$extensions": {
+              "design": {
+                "change": "データを失いうる操作を示す",
+                "required": "theme"
+              }
+            }
+          }
+        }
+      },
+      "Change": {
+        "$extensions": {
+          "design": {
+            "group": "機能・変更"
+          }
+        },
+        "Added": {
+          "Color": {
+            "$type": "color",
+            "$description": "追加",
+            "$extensions": {
+              "design": {
+                "change": "変更の追加の記号・行・増加数を揃える。成功とは独立",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "Removed": {
+          "Color": {
+            "$type": "color",
+            "$description": "削除",
+            "$extensions": {
+              "design": {
+                "change": "変更の削除の記号・行・減少数を揃える。異常とは独立",
+                "required": "theme"
+              }
+            }
+          }
+        }
+      },
+      "Data": {
+        "$extensions": {
+          "design": {
+            "group": "データ"
+          }
+        },
+        "Primary": {
+          "Color": {
+            "$type": "color",
+            "$description": "主系列",
+            "$extensions": {
+              "design": {
+                "change": "主系列と対応する凡例を連動させる",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "Secondary": {
+          "Color": {
+            "$type": "color",
+            "$description": "補助系列",
+            "$extensions": {
+              "design": {
+                "change": "補助系列と対応する凡例を連動させる",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "Line": {
+          "Width": {
+            "$type": "dimension",
+            "$value": {
+              "value": 2,
+              "unit": "px"
+            },
+            "$description": "系列の線の太さ",
+            "$extensions": {
+              "design": {
+                "change": "線のグラフと対応する凡例の線を同じ太さにする"
+              }
+            }
+          }
+        },
+        "LineHighlight": {
+          "Width": {
+            "$type": "dimension",
+            "$value": {
+              "value": 3,
+              "unit": "px"
+            },
+            "$description": "注目した系列の線の太さ",
+            "$extensions": {
+              "design": {
+                "change": "線のグラフと対応する凡例の、注目した線を同じ太さにする"
+              }
+            }
+          }
+        }
+      },
+      "Syntax": {
+        "$extensions": {
+          "design": {
+            "group": "構文"
+          }
+        },
+        "Primary": {
+          "Color": {
+            "$type": "color",
+            "$description": "構文の色を作る元の色",
+            "$extensions": {
+              "design": {
+                "change": "コードと差分の構文の色を、グラフの系列や操作の強調と独立して揃える",
+                "required": "theme"
+              }
+            }
+          }
+        }
+      },
+      "Typography": {
+        "Sans": {
+          "FontFamily": {
+            "$type": "fontFamily",
+            "$description": "標準書体",
+            "$extensions": {
+              "design": {
+                "change": "製品全体の標準書体を切り替える",
+                "required": "brand"
+              }
+            }
+          }
+        },
+        "Mono": {
+          "FontFamily": {
+            "$type": "fontFamily",
+            "$value": [
+              "Consolas",
+              "monospace"
+            ],
+            "$description": "等幅書体",
+            "$extensions": {
+              "design": {
+                "change": "コード・識別子で等幅の字形を揃える"
+              }
+            }
+          }
+        },
+        "XXSmall": {
+          "FontSize": {
+            "$type": "dimension",
+            "$value": {
+              "value": 12,
+              "unit": "px"
+            },
+            "$description": "文字サイズ XXSmall",
+            "$extensions": {
+              "design": {
+                "change": "文字の階層をこの段階で揃える"
+              }
+            }
+          },
+          "LineHeight": {
+            "$type": "number",
+            "$value": "{Semantic.Base.Typography.Compact.LineHeight}",
+            "$description": "標準行高 XXSmall",
+            "$extensions": {
+              "design": {
+                "change": "この段階の文字の標準行高をサイズと対で揃える"
+              }
+            }
+          }
+        },
+        "XSmall": {
+          "FontSize": {
+            "$type": "dimension",
+            "$value": {
+              "value": 13,
+              "unit": "px"
+            },
+            "$description": "文字サイズ XSmall",
+            "$extensions": {
+              "design": {
+                "change": "文字の階層をこの段階で揃える"
+              }
+            }
+          },
+          "LineHeight": {
+            "$type": "number",
+            "$value": "{Semantic.Base.Typography.Compact.LineHeight}",
+            "$description": "標準行高 XSmall",
+            "$extensions": {
+              "design": {
+                "change": "この段階の文字の標準行高をサイズと対で揃える"
+              }
+            }
+          }
+        },
+        "Small": {
+          "FontSize": {
+            "$type": "dimension",
+            "$value": {
+              "value": 14,
+              "unit": "px"
+            },
+            "$description": "文字サイズ Small",
+            "$extensions": {
+              "design": {
+                "change": "文字の階層をこの段階で揃える"
+              }
+            }
+          },
+          "LineHeight": {
+            "$type": "number",
+            "$value": 1.65,
+            "$description": "標準行高 Small",
+            "$extensions": {
+              "design": {
+                "change": "この段階の文字の標準行高をサイズと対で揃える"
+              }
+            }
+          }
+        },
+        "Medium": {
+          "FontSize": {
+            "$type": "dimension",
+            "$value": {
+              "value": 16,
+              "unit": "px"
+            },
+            "$description": "文字サイズ Medium",
+            "$extensions": {
+              "design": {
+                "change": "文字の階層をこの段階で揃える"
+              }
+            }
+          },
+          "LineHeight": {
+            "$type": "number",
+            "$value": "{Semantic.Base.Typography.Compact.LineHeight}",
+            "$description": "標準行高 Medium",
+            "$extensions": {
+              "design": {
+                "change": "この段階の文字の標準行高をサイズと対で揃える"
+              }
+            }
+          },
+          "FontWeight": {
+            "$type": "fontWeight",
+            "$value": 500,
+            "$description": "太さ Medium",
+            "$extensions": {
+              "design": {
+                "change": "同じ太さの指定を製品全体で揃える"
+              }
+            }
+          }
+        },
+        "Large": {
+          "FontSize": {
+            "$type": "dimension",
+            "$value": {
+              "value": 18,
+              "unit": "px"
+            },
+            "$description": "文字サイズ Large",
+            "$extensions": {
+              "design": {
+                "change": "文字の階層をこの段階で揃える",
+                "conditions": {
+                  "narrow": {
+                    "value": 17,
+                    "unit": "px"
+                  }
+                }
+              }
+            }
+          },
+          "LineHeight": {
+            "$type": "number",
+            "$value": "{Semantic.Base.Typography.Title.LineHeight}",
+            "$description": "標準行高 Large",
+            "$extensions": {
+              "design": {
+                "change": "この段階の文字の標準行高をサイズと対で揃える"
+              }
+            }
+          }
+        },
+        "XLarge": {
+          "FontSize": {
+            "$type": "dimension",
+            "$value": {
+              "value": 20,
+              "unit": "px"
+            },
+            "$description": "文字サイズ XLarge",
+            "$extensions": {
+              "design": {
+                "change": "文字の階層をこの段階で揃える",
+                "conditions": {
+                  "narrow": {
+                    "value": 18,
+                    "unit": "px"
+                  }
+                }
+              }
+            }
+          },
+          "LineHeight": {
+            "$type": "number",
+            "$value": "{Semantic.Base.Typography.Title.LineHeight}",
+            "$description": "標準行高 XLarge",
+            "$extensions": {
+              "design": {
+                "change": "この段階の文字の標準行高をサイズと対で揃える"
+              }
+            }
+          }
+        },
+        "XXLarge": {
+          "FontSize": {
+            "$type": "dimension",
+            "$value": {
+              "value": 24,
+              "unit": "px"
+            },
+            "$description": "文字サイズ XXLarge",
+            "$extensions": {
+              "design": {
+                "change": "文字の階層をこの段階で揃える",
+                "conditions": {
+                  "narrow": {
+                    "value": 20,
+                    "unit": "px"
+                  }
+                }
+              }
+            }
+          },
+          "LineHeight": {
+            "$type": "number",
+            "$value": 1.35,
+            "$description": "標準行高 XXLarge",
+            "$extensions": {
+              "design": {
+                "change": "この段階の文字の標準行高をサイズと対で揃える"
+              }
+            }
+          }
+        },
+        "Regular": {
+          "FontWeight": {
+            "$type": "fontWeight",
+            "$value": 400,
+            "$description": "太さ Regular",
+            "$extensions": {
+              "design": {
+                "change": "同じ太さの指定を製品全体で揃える"
+              }
+            }
+          }
+        },
+        "Semibold": {
+          "FontWeight": {
+            "$type": "fontWeight",
+            "$value": 600,
+            "$description": "太さ Semibold",
+            "$extensions": {
+              "design": {
+                "change": "同じ太さの指定を製品全体で揃える"
+              }
+            }
+          }
+        },
+        "Bold": {
+          "FontWeight": {
+            "$type": "fontWeight",
+            "$value": 700,
+            "$description": "太さ Bold",
+            "$extensions": {
+              "design": {
+                "change": "同じ太さの指定を製品全体で揃える"
+              }
+            }
+          }
+        },
+        "Control": {
+          "FontSize": {
+            "$type": "dimension",
+            "$value": {
+              "value": 13,
+              "unit": "px"
+            },
+            "$description": "操作と移動の文字サイズ",
+            "$extensions": {
+              "design": {
+                "change": "メニュー・タブ・経路・補足の文字の大きさを揃える"
+              }
+            }
+          }
+        },
+        "Body": {
+          "FontSize": {
+            "$type": "dimension",
+            "$value": {
+              "value": 14,
+              "unit": "px"
+            },
+            "$description": "操作の中の本文の文字サイズ",
+            "$extensions": {
+              "design": {
+                "change": "カードの見出しとメニューの本文の文字の大きさを揃える"
+              }
+            }
+          }
+        },
+        "Heading": {
+          "LineHeight": {
+            "$type": "number",
+            "$value": 1.5,
+            "$description": "領域の見出しの行高",
+            "$extensions": {
+              "design": {
+                "change": "開閉・カード・補足の見出しの行高を揃える"
+              }
+            }
+          }
+        },
+        "Code": {
+          "FontSize": {
+            "$type": "dimension",
+            "$value": {
+              "value": 13,
+              "unit": "px"
+            },
+            "$description": "コードの文字サイズ",
+            "$extensions": {
+              "design": {
+                "change": "コードと差分の文字の大きさを揃える"
+              }
+            }
+          }
+        },
+        "Compact": {
+          "LineHeight": {
+            "$type": "number",
+            "$value": 1.55,
+            "$description": "詰めた行高",
+            "$extensions": {
+              "design": {
+                "change": "XXSmall・XSmall・Medium の行高を一緒に変える"
+              }
+            }
+          }
+        },
+        "Title": {
+          "LineHeight": {
+            "$type": "number",
+            "$value": 1.4,
+            "$description": "見出しの行高",
+            "$extensions": {
+              "design": {
+                "change": "Large・XLarge の行高を一緒に変える"
+              }
+            }
+          }
+        }
+      },
+      "Spacing": {
+        "$extensions": {
+          "design": {
+            "steps": true
+          }
+        },
+        "L1": {
+          "Size": {
+            "$type": "dimension",
+            "$value": {
+              "value": 2,
+              "unit": "px"
+            },
+            "$description": "間隔 L1（2px）",
+            "$extensions": {
+              "design": {
+                "change": "Gap と Padding の段階をこの値で揃える"
+              }
+            }
+          }
+        },
+        "L2": {
+          "Size": {
+            "$type": "dimension",
+            "$value": {
+              "value": 4,
+              "unit": "px"
+            },
+            "$description": "間隔 L2（4px）",
+            "$extensions": {
+              "design": {
+                "change": "Gap と Padding の段階をこの値で揃える"
+              }
+            }
+          }
+        },
+        "L3": {
+          "Size": {
+            "$type": "dimension",
+            "$value": {
+              "value": 6,
+              "unit": "px"
+            },
+            "$description": "間隔 L3（6px）",
+            "$extensions": {
+              "design": {
+                "change": "Gap と Padding の段階をこの値で揃える"
+              }
+            }
+          }
+        },
+        "L4": {
+          "Size": {
+            "$type": "dimension",
+            "$value": {
+              "value": 8,
+              "unit": "px"
+            },
+            "$description": "間隔 L4（8px）",
+            "$extensions": {
+              "design": {
+                "change": "Gap と Padding の段階をこの値で揃える"
+              }
+            }
+          }
+        },
+        "L5": {
+          "Size": {
+            "$type": "dimension",
+            "$value": {
+              "value": 10,
+              "unit": "px"
+            },
+            "$description": "間隔 L5（10px）",
+            "$extensions": {
+              "design": {
+                "change": "Gap と Padding の段階をこの値で揃える"
+              }
+            }
+          }
+        },
+        "L6": {
+          "Size": {
+            "$type": "dimension",
+            "$value": {
+              "value": 12,
+              "unit": "px"
+            },
+            "$description": "間隔 L6（12px）",
+            "$extensions": {
+              "design": {
+                "change": "Gap と Padding の段階をこの値で揃える"
+              }
+            }
+          }
+        },
+        "L7": {
+          "Size": {
+            "$type": "dimension",
+            "$value": {
+              "value": 14,
+              "unit": "px"
+            },
+            "$description": "間隔 L7（14px）",
+            "$extensions": {
+              "design": {
+                "change": "Gap と Padding の段階をこの値で揃える"
+              }
+            }
+          }
+        },
+        "L8": {
+          "Size": {
+            "$type": "dimension",
+            "$value": {
+              "value": 16,
+              "unit": "px"
+            },
+            "$description": "間隔 L8（16px）",
+            "$extensions": {
+              "design": {
+                "change": "Gap と Padding の段階をこの値で揃える"
+              }
+            }
+          }
+        },
+        "L9": {
+          "Size": {
+            "$type": "dimension",
+            "$value": {
+              "value": 20,
+              "unit": "px"
+            },
+            "$description": "間隔 L9（20px）",
+            "$extensions": {
+              "design": {
+                "change": "Gap と Padding の段階をこの値で揃える"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

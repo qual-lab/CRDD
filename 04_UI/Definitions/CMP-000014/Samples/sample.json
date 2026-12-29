@@ -1,0 +1,397 @@
+{
+ "page": {
+  "category": "Collections",
+  "path": "Components/ListItem/list_item.html",
+  "viewpoint": "Variant ごとに未選択・選択中と Hover・押下・無効を比べ、文字の色と太さが変わらないことを確かめます。",
+  "format": "states"
+ },
+ "properties": {"shape": "Primary", "at": 0},
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {"value": 360, "unit": "px"},
+    "MaxWidth": {"value": 100, "unit": "%"}
+   }
+  },
+  "children": [
+   {
+    "part": "Items",
+    "of": "List.Primary",
+    "props": {"label": "資料"},
+    "children": [
+     {
+      "group": [
+       {
+        "part": "Primary0",
+        "of": "ListItem.Primary",
+        "props": {
+         "title": "展示企画書",
+         "supporting": "企画 / 第2版",
+         "chevron": true,
+         "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 0},
+         "onSelect": {"$": "event", "path": "pick", "args": [0]}
+        },
+        "slots": {"leading": [{"part": "Primary0Icon", "of": "Icon.Small", "props": {"icon": "files"}}]}
+       },
+       {
+        "part": "Primary1",
+        "of": "ListItem.Primary",
+        "props": {
+         "title": "予算見積書",
+         "supporting": "経理 / 第1版",
+         "chevron": true,
+         "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 1},
+         "onSelect": {"$": "event", "path": "pick", "args": [1]}
+        },
+        "slots": {"leading": [{"part": "Primary1Icon", "of": "Icon.Small", "props": {"icon": "files"}}]}
+       },
+       {
+        "part": "Primary2",
+        "of": "ListItem.Primary",
+        "props": {
+         "title": "搬入計画",
+         "supporting": "会場 / 第3版",
+         "chevron": true,
+         "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 2},
+         "onSelect": {"$": "event", "path": "pick", "args": [2]}
+        },
+        "slots": {"leading": [{"part": "Primary2Icon", "of": "Icon.Small", "props": {"icon": "files"}}]}
+       }
+      ],
+      "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Primary"}
+     },
+     {
+      "group": [
+       {
+        "part": "Compact0",
+        "of": "ListItem.Compact",
+        "props": {
+         "title": "展示企画書",
+         "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 0},
+         "onSelect": {"$": "event", "path": "pick", "args": [0]}
+        }
+       },
+       {
+        "part": "Compact1",
+        "of": "ListItem.Compact",
+        "props": {
+         "title": "予算見積書",
+         "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 1},
+         "onSelect": {"$": "event", "path": "pick", "args": [1]}
+        }
+       },
+       {
+        "part": "Compact2",
+        "of": "ListItem.Compact",
+        "props": {
+         "title": "搬入計画",
+         "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 2},
+         "onSelect": {"$": "event", "path": "pick", "args": [2]}
+        }
+       }
+      ],
+      "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Compact"}
+     },
+     {
+      "group": [
+       {
+        "part": "Detailed0",
+        "of": "ListItem.Detailed",
+        "props": {
+         "title": "展示企画書",
+         "supporting": "企画 / 第2版",
+         "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 0},
+         "onSelect": {"$": "event", "path": "pick", "args": [0]}
+        },
+        "slots": {
+         "overline": [
+          {"value": "4月10日　"},
+          {"part": "Detailed0Code", "of": "Identifier.Primary", "props": {"value": "ITEM-000180"}}
+         ]
+        }
+       },
+       {
+        "part": "Detailed1",
+        "of": "ListItem.Detailed",
+        "props": {
+         "title": "予算見積書",
+         "supporting": "経理 / 第1版",
+         "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 1},
+         "onSelect": {"$": "event", "path": "pick", "args": [1]}
+        },
+        "slots": {
+         "overline": [
+          {"value": "4月11日　"},
+          {"part": "Detailed1Code", "of": "Identifier.Primary", "props": {"value": "ITEM-000181"}}
+         ]
+        }
+       },
+       {
+        "part": "Detailed2",
+        "of": "ListItem.Detailed",
+        "props": {
+         "title": "搬入計画",
+         "supporting": "会場 / 第3版",
+         "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 2},
+         "onSelect": {"$": "event", "path": "pick", "args": [2]}
+        },
+        "slots": {
+         "overline": [
+          {"value": "4月12日　"},
+          {"part": "Detailed2Code", "of": "Identifier.Primary", "props": {"value": "ITEM-000182"}}
+         ]
+        }
+       }
+      ],
+      "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Detailed"}
+     },
+     {
+      "group": [
+       {
+        "part": "Base0",
+        "of": "ListItem.Base",
+        "props": {
+         "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 0},
+         "onSelect": {"$": "event", "path": "pick", "args": [0]}
+        },
+        "children": [
+         {
+          "part": "Base0Row",
+          "of": "Frame.Primary",
+          "appearance": {
+           "Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}
+          },
+          "children": [
+           {
+            "part": "Base0Name",
+            "of": "Text.BodyLarge",
+            "props": {"weight": "Medium"},
+            "children": [{"value": "展示企画書"}]
+           },
+           {
+            "part": "Base0State",
+            "of": "Badge.Dot",
+            "props": {"tone": "Warning"},
+            "children": [{"value": "確認待ち"}]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "part": "Base1",
+        "of": "ListItem.Base",
+        "props": {
+         "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 1},
+         "onSelect": {"$": "event", "path": "pick", "args": [1]}
+        },
+        "children": [
+         {
+          "part": "Base1Row",
+          "of": "Frame.Primary",
+          "appearance": {
+           "Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}
+          },
+          "children": [
+           {
+            "part": "Base1Name",
+            "of": "Text.BodyLarge",
+            "props": {"weight": "Medium"},
+            "children": [{"value": "予算見積書"}]
+           },
+           {
+            "part": "Base1State",
+            "of": "Badge.Dot",
+            "props": {"tone": "Success"},
+            "children": [{"value": "完了"}]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "part": "Base2",
+        "of": "ListItem.Base",
+        "props": {
+         "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 2},
+         "onSelect": {"$": "event", "path": "pick", "args": [2]}
+        },
+        "children": [
+         {
+          "part": "Base2Row",
+          "of": "Frame.Primary",
+          "appearance": {
+           "Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}
+          },
+          "children": [
+           {
+            "part": "Base2Name",
+            "of": "Text.BodyLarge",
+            "props": {"weight": "Medium"},
+            "children": [{"value": "搬入計画"}]
+           },
+           {
+            "part": "Base2State",
+            "of": "Badge.Dot",
+            "props": {"tone": "Success"},
+            "children": [{"value": "完了"}]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Base"}
+     }
+    ]
+   }
+  ]
+ },
+ "events": {"pick": [{"set": {"at": {"$": "raised", "at": 0}}}]},
+ "options": {
+  "Variant": {
+   "Primary": {"shape": "Primary", "at": 0},
+   "Compact": {"shape": "Compact", "at": 0},
+   "Detailed": {"shape": "Detailed", "at": 0},
+   "Base": {"shape": "Base", "at": 0}
+  }
+ },
+ "card": {
+  "properties": {"at": 0},
+  "composition": {
+   "group": [
+    {
+     "part": "Item0",
+     "of": "ListItem.Primary",
+     "props": {
+      "title": "来月の展示計画と広報日程",
+      "supporting": "資料 / 第1版",
+      "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 0},
+      "onSelect": {"$": "event", "path": "pick", "args": [0]}
+     },
+     "slots": {
+      "leading": [
+       {"part": "State0", "of": "Badge.Dot", "props": {"tone": "Warning"}, "children": [{"value": "確認待ち"}]}
+      ]
+     }
+    },
+    {
+     "part": "Item1",
+     "of": "ListItem.Primary",
+     "props": {
+      "title": "施設予約の変更",
+      "supporting": "資料 / 第2版",
+      "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 1},
+      "onSelect": {"$": "event", "path": "pick", "args": [1]}
+     },
+     "slots": {
+      "leading": [
+       {"part": "State1", "of": "Badge.Dot", "props": {"tone": "Success"}, "children": [{"value": "完了"}]}
+      ]
+     }
+    }
+   ]
+  },
+  "events": {"pick": [{"set": {"at": {"$": "raised", "at": 0}}}]}
+ },
+ "states": {
+  "properties": {"shape": "Primary", "on": false, "off": false},
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {"value": 184, "unit": "px"},
+     "MaxWidth": {"value": 100, "unit": "%"}
+    }
+   },
+   "children": [
+    {
+     "part": "Primary0",
+     "of": "ListItem.Primary",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Primary"},
+     "props": {
+      "title": "展示企画書",
+      "supporting": "企画 / 第2版",
+      "chevron": true,
+      "selected": {"$": "bind", "path": "on"},
+      "disabled": {"$": "bind", "path": "off"},
+      "onSelect": {"$": "event", "path": "pick"}
+     },
+     "slots": {"leading": [{"part": "Primary0Icon", "of": "Icon.Small", "props": {"icon": "files"}}]}
+    },
+    {
+     "part": "Compact0",
+     "of": "ListItem.Compact",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Compact"},
+     "props": {
+      "title": "展示企画書",
+      "selected": {"$": "bind", "path": "on"},
+      "disabled": {"$": "bind", "path": "off"},
+      "onSelect": {"$": "event", "path": "pick"}
+     }
+    },
+    {
+     "part": "Detailed0",
+     "of": "ListItem.Detailed",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Detailed"},
+     "props": {
+      "title": "展示企画書",
+      "supporting": "企画 / 第2版",
+      "selected": {"$": "bind", "path": "on"},
+      "disabled": {"$": "bind", "path": "off"},
+      "onSelect": {"$": "event", "path": "pick"}
+     },
+     "slots": {
+      "overline": [
+       {"value": "4月10日　"},
+       {"part": "Detailed0Code", "of": "Identifier.Primary", "props": {"value": "ITEM-000180"}}
+      ]
+     }
+    },
+    {
+     "part": "Base0",
+     "of": "ListItem.Base",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Base"},
+     "props": {
+      "selected": {"$": "bind", "path": "on"},
+      "disabled": {"$": "bind", "path": "off"},
+      "onSelect": {"$": "event", "path": "pick"}
+     },
+     "children": [
+      {
+       "part": "Base0Row",
+       "of": "Frame.Primary",
+       "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}},
+       "children": [
+        {
+         "part": "Base0Name",
+         "of": "Text.BodyLarge",
+         "props": {"weight": "Medium"},
+         "children": [{"value": "展示企画書"}]
+        },
+        {
+         "part": "Base0State",
+         "of": "Badge.Dot",
+         "props": {"tone": "Warning"},
+         "children": [{"value": "確認待ち"}]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "variants": {
+   "Primary": {"shape": "Primary"},
+   "Compact": {"shape": "Compact"},
+   "Detailed": {"shape": "Detailed"},
+   "Base": {"shape": "Base"}
+  },
+  "set": {"Selected": {"on": true}, "Disabled": {"off": true}}
+ }
+}

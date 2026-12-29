@@ -1,0 +1,103 @@
+{
+ "page": {
+  "category": "Data Display",
+  "path": "Components/Image/image.html",
+  "viewpoint": "画像の形ごとに Contain と Cover の収まり方と、読込失敗の表示を比べます。拡大して読む場合は Image Viewer を選びます。",
+  "format": "content"
+ },
+ "properties": {
+  "shape": "Contain",
+  "alt": "来場者数の推移",
+  "src": {"$": "sample", "path": "UI-000024/sample.data.pictures.横長"}
+ },
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {"value": 240, "unit": "px"},
+    "MaxWidth": {"value": 100, "unit": "%"},
+    "HeightMode": "Fixed",
+    "Height": {"value": 160, "unit": "px"}
+   },
+   "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+  },
+  "children": [
+   {
+    "part": "Contain",
+    "of": "Image.Contain",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Contain"},
+    "props": {"src": {"$": "bind", "path": "src"}, "alt": {"$": "bind", "path": "alt"}},
+    "appearance": {"Container": {"HeightMode": "Fill"}}
+   },
+   {
+    "part": "Cover",
+    "of": "Image.Cover",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Cover"},
+    "props": {"src": {"$": "bind", "path": "src"}, "alt": {"$": "bind", "path": "alt"}},
+    "appearance": {"Container": {"HeightMode": "Fill"}}
+   }
+  ]
+ },
+ "options": {
+  "Variant": {"Contain": {"shape": "Contain"}, "Cover": {"shape": "Cover"}},
+  "形": {
+   "横長": {"src": {"$": "sample", "path": "UI-000024/sample.data.pictures.横長"}},
+   "正方形": {"src": {"$": "sample", "path": "UI-000024/sample.data.pictures.正方形"}},
+   "縦長": {"src": {"$": "sample", "path": "UI-000024/sample.data.pictures.縦長"}},
+   "読込失敗": {"src": {"$": "sample", "path": "UI-000024/sample.data.pictures.読込失敗"}}
+  },
+  "代替文": {"短文": {"alt": "来場者数の推移"}, "長文": {"alt": "第3四半期の来場者数と問い合わせの件数を週ごとに比べた図。前四半期より問い合わせが減っている。"}}
+ },
+ "card": {
+  "composition": {
+   "part": "Chart",
+   "of": "Image.Contain",
+   "props": {
+    "src": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20120%22%3E%3Crect%20width%3D%22320%22%20height%3D%22120%22%20fill%3D%22%23005862%22%2F%3E%3Cpath%20d%3D%22M20%2080L110%2065%20155%2070%20300%2022%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%223%22%2F%3E%3C%2Fsvg%3E",
+    "alt": "進捗の推移"
+   },
+   "appearance": {"Container": {"WidthMode": "Fixed", "Width": {"value": 240, "unit": "px"}}}
+  }
+ },
+ "comparison": {
+  "properties": {
+   "shape": "Contain",
+   "alt": "来場者数の推移",
+   "src": {"$": "sample", "path": "UI-000024/sample.data.pictures.横長"}
+  },
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {"value": 96, "unit": "px"},
+     "MaxWidth": {"value": 100, "unit": "%"},
+     "HeightMode": "Fixed",
+     "Height": {"value": 64, "unit": "px"}
+    },
+    "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+   },
+   "children": [
+    {
+     "part": "Contain",
+     "of": "Image.Contain",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Contain"},
+     "props": {"src": {"$": "bind", "path": "src"}, "alt": {"$": "bind", "path": "alt"}},
+     "appearance": {"Container": {"HeightMode": "Fill"}}
+    },
+    {
+     "part": "Cover",
+     "of": "Image.Cover",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Cover"},
+     "props": {"src": {"$": "bind", "path": "src"}, "alt": {"$": "bind", "path": "alt"}},
+     "appearance": {"Container": {"HeightMode": "Fill"}}
+    }
+   ]
+  },
+  "rows": "Variant",
+  "columns": "形"
+ }
+}

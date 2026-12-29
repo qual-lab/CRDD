@@ -1,0 +1,42 @@
+{
+ "page": {
+  "category": "Buttons",
+  "path": "Components/Button/button.html",
+  "viewpoint": "操作の優先度と取り消した場合の影響で外観を選びます。",
+  "format": "action"
+ },
+ "properties": {"children": "保存", "pressed": false},
+ "options": {
+  "Variant": {
+   "Secondary": {"variant": "Secondary", "children": "保存"},
+   "Primary": {"variant": "Primary", "children": "保存"},
+   "Danger": {"variant": "Danger", "children": "変更を破棄"},
+   "Toggle": {"variant": "Toggle", "children": "折り返し"}
+  },
+  "操作": {"操作可": {}, "無効": {"disabled": true}},
+  "選択": {"OFF": {"pressed": false}, "ON": {"pressed": true}}
+ },
+ "when": {"選択": {"Variant": ["Toggle"]}},
+ "card": {
+  "composition": {
+   "part": "Row",
+   "of": "Frame.Primary",
+   "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}},
+   "children": [
+    {"part": "Save", "of": "Button.Primary", "children": [{"value": "保存"}]},
+    {"part": "Cancel", "of": "Button.Secondary", "children": [{"value": "キャンセル"}]},
+    {"part": "Delete", "of": "Button.Danger", "children": [{"value": "削除"}]}
+   ]
+  }
+ },
+ "states": {
+  "variants": {
+   "Primary": {"children": "実行"},
+   "Secondary": {"children": "実行"},
+   "Danger": {"children": "変更を破棄"},
+   "Toggle": {"children": "折り返し", "pressed": false}
+  },
+  "set": {"Selected": {"pressed": true}}
+ },
+ "view": {"inline": ["preview", "card"], "hint": "実行した操作と回数は、見本の下に示します。Toggle は、押すたびに選択と解除が切り替わります。"}
+}

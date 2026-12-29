@@ -1,0 +1,354 @@
+{
+  "Semantic": {
+    "Components": {
+      "ChangedFileItem": {
+        "Primary": {
+          "Status": {
+            "Fill": {
+              "Added": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "mix": [
+                        "{Semantic.Base.Change.Added.Color}",
+                        74,
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            0.9098039215686274,
+                            0.9725490196078431,
+                            1
+                          ],
+                          "alpha": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "Modified": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "colorSpace": "srgb",
+                      "components": [
+                        0.9632000000000001,
+                        0.7218196078431374,
+                        0.40800000000000003
+                      ],
+                      "alpha": 1
+                    }
+                  }
+                ]
+              },
+              "Deleted": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "mix": [
+                        "{Semantic.Base.Change.Removed.Color}",
+                        74,
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            0.9098039215686274,
+                            0.9725490196078431,
+                            1
+                          ],
+                          "alpha": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "Renamed": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "mix": [
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            0.8509803921568627,
+                            0.6862745098039216,
+                            1
+                          ],
+                          "alpha": 1
+                        },
+                        74,
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            0.9098039215686274,
+                            0.9725490196078431,
+                            1
+                          ],
+                          "alpha": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "Untracked": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "mix": [
+                        "{Semantic.Base.Structural.Muted.Color}",
+                        74,
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            0.9098039215686274,
+                            0.9725490196078431,
+                            1
+                          ],
+                          "alpha": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "Conflicted": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "mix": [
+                        "{Semantic.Base.Functional.Warning.Color}",
+                        74,
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            0.9098039215686274,
+                            0.9725490196078431,
+                            1
+                          ],
+                          "alpha": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "Submodule": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "mix": [
+                        "{Semantic.Base.Structural.Foreground.Color}",
+                        74,
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            0.9098039215686274,
+                            0.9725490196078431,
+                            1
+                          ],
+                          "alpha": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "Unknown": {
+                "$type": "fill",
+                "$value": [
+                  {
+                    "kind": "solid",
+                    "color": {
+                      "mix": [
+                        "{Semantic.Base.Structural.Muted.Color}",
+                        74,
+                        {
+                          "colorSpace": "srgb",
+                          "components": [
+                            0.9098039215686274,
+                            0.9725490196078431,
+                            1
+                          ],
+                          "alpha": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "ExecutionMonitor": {
+        "Primary": {
+          "RunningIcon": {
+            "Plane": {
+              "Shadow": {
+                "$type": "shadow",
+                "$value": [
+                  {
+                    "color": {
+                  "colorSpace": "srgb",
+                  "components": [
+                    0,
+                    0.7843137254901961,
+                    0.9411764705882353
+                  ],
+                  "alpha": 1
+                },
+                    "inset": false,
+                    "offsetX": {
+                      "value": 0,
+                      "unit": "px"
+                    },
+                    "offsetY": {
+                      "value": 0,
+                      "unit": "px"
+                    },
+                    "blur": {
+                      "value": 4,
+                      "unit": "px"
+                    },
+                    "spread": {
+                      "value": 0,
+                      "unit": "px"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "NarrowRunningIcon": {
+            "Plane": {
+              "Shadow": {
+                "$type": "shadow",
+                "$value": [
+                  {
+                    "color": {
+                  "colorSpace": "srgb",
+                  "components": [
+                    0,
+                    0.7843137254901961,
+                    0.9411764705882353
+                  ],
+                  "alpha": 1
+                },
+                    "inset": false,
+                    "offsetX": {
+                      "value": 0,
+                      "unit": "px"
+                    },
+                    "offsetY": {
+                      "value": 0,
+                      "unit": "px"
+                    },
+                    "blur": {
+                      "value": 4,
+                      "unit": "px"
+                    },
+                    "spread": {
+                      "value": 0,
+                      "unit": "px"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "Running": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      0.2547450980392157,
+                      0.9273725490196079,
+                      0.703529411764706
+                    ],
+                    "alpha": 1
+                  }
+                }
+              ]
+            }
+          },
+          "Waiting": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      0.9819607843137256,
+                      0.6337254901960785,
+                      0.2
+                    ],
+                    "alpha": 1
+                  }
+                }
+              ]
+            }
+          },
+          "RunState": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      0.2547450980392157,
+                      0.9273725490196079,
+                      0.703529411764706
+                    ],
+                    "alpha": 1
+                  }
+                }
+              ]
+            }
+          },
+          "WaitState": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      0.9819607843137256,
+                      0.6337254901960785,
+                      0.2
+                    ],
+                    "alpha": 1
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

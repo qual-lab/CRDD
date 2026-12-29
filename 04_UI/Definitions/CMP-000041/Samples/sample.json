@@ -1,0 +1,95 @@
+{
+ "page": {
+  "category": "Buttons",
+  "path": "Components/RadioButton/radio_button.html",
+  "viewpoint": "通常と無効の見え方を比較します。選択の切替は Preview で確かめます。",
+  "format": "interaction"
+ },
+ "properties": {"at": "a", "off": false},
+ "composition": {
+  "part": "Versions",
+  "of": "Frame.Primary",
+  "props": {"role": "Group", "label": "確認する版"},
+  "children": [
+   {
+    "part": "First",
+    "of": "RadioButton.Primary",
+    "props": {
+     "id": "a",
+     "label": "第1版",
+     "description": "公開済み",
+     "checked": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "a"},
+     "disabled": {"$": "bind", "path": "off"},
+     "onChange": {"$": "event", "path": "pick"}
+    }
+   },
+   {
+    "part": "Second",
+    "of": "RadioButton.Primary",
+    "props": {
+     "id": "b",
+     "label": "第2版",
+     "checked": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "b"},
+     "onChange": {"$": "event", "path": "pick"}
+    }
+   }
+  ]
+ },
+ "events": {"pick": [{"set": {"at": {"$": "raised", "at": 0}}}]},
+ "options": {"操作": {"操作可": {"off": false}, "無効": {"off": true}}},
+ "card": {
+  "properties": {"at": "b"},
+  "composition": {
+   "group": [
+    {
+     "part": "Onea",
+     "of": "RadioButton.Primary",
+     "props": {
+      "id": "a",
+      "label": "変更を共有",
+      "checked": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "a"},
+      "onChange": {"$": "event", "path": "pick"}
+     }
+    },
+    {
+     "part": "Oneb",
+     "of": "RadioButton.Primary",
+     "props": {
+      "id": "b",
+      "label": "関係者に報告",
+      "checked": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "b"},
+      "onChange": {"$": "event", "path": "pick"}
+     }
+    },
+    {
+     "part": "Onec",
+     "of": "RadioButton.Primary",
+     "props": {
+      "id": "c",
+      "label": "完了済み",
+      "checked": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "c"},
+      "onChange": {"$": "event", "path": "pick"},
+      "disabled": true
+     }
+    }
+   ]
+  },
+  "events": {"pick": [{"set": {"at": {"$": "raised", "at": 0}}}]}
+ },
+ "states": {
+  "properties": {"on": false, "off": false},
+  "composition": {
+   "part": "Subject",
+   "of": "RadioButton.Primary",
+   "props": {
+    "id": "a",
+    "label": "第1版",
+    "checked": {"$": "bind", "path": "on"},
+    "disabled": {"$": "bind", "path": "off"}
+   }
+  },
+  "set": {"Selected": {"on": true}, "Disabled": {"off": true}},
+  "only": ["Default", "Hover", "Disabled"]
+ },
+ "view": {"inline": ["preview"]}
+}

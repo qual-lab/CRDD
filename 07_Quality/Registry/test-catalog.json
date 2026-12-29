@@ -75,6 +75,22 @@
       }
     },
     {
+      "id": "design-system-builder",
+      "root": "40_Develop/design-system-builder",
+      "runner": "node_test",
+      "coverage": {
+        "implementation": [
+          "src/**/*.ts",
+          "src/**/*.tsx",
+          "bin/**"
+        ],
+        "tests": [
+          "tests/**/*.test.ts"
+        ],
+        "exclude": []
+      }
+    },
+    {
       "id": "docker-isolation",
       "root": "40_Develop/docker-isolation",
       "runner": "node_test",
@@ -1100,6 +1116,74 @@
         "configuration_identity_preserved",
         "owned_handles_closed"
       ]
+    },
+    {
+      "id": "design-system-builder:definition-resolution",
+      "owner": "design-system-builder",
+      "architectureAnchor": "06_Architecture/Details/design-system-builder/01_Architecture.md#4-flow",
+      "responsibilities": [
+        "definition_registration",
+        "value_resolution",
+        "invalid_definition_rejection"
+      ],
+      "externalBoundaries": [
+        "repository_filesystem"
+      ],
+      "lifecycleProfile": "read_only_boundary",
+      "testIds": [
+        "design-system-builder:integration:contrast",
+        "design-system-builder:integration:official-acceptance",
+        "design-system-builder:integration:official-application",
+        "design-system-builder:integration:official-boundary",
+        "design-system-builder:integration:official-color",
+        "design-system-builder:integration:official-common",
+        "design-system-builder:integration:official-composition",
+        "design-system-builder:integration:official-computed",
+        "design-system-builder:integration:official-dependency",
+        "design-system-builder:integration:official-frame",
+        "design-system-builder:integration:official-inheritance",
+        "design-system-builder:integration:official-navigation",
+        "design-system-builder:integration:official-palette",
+        "design-system-builder:integration:official-propagation",
+        "design-system-builder:integration:official-reach",
+        "design-system-builder:integration:official-resolver",
+        "design-system-builder:integration:official-responsive",
+        "design-system-builder:integration:official-semantic",
+        "design-system-builder:integration:official-series",
+        "design-system-builder:integration:official-system",
+        "design-system-builder:integration:official-usage",
+        "design-system-builder:integration:official-viewers",
+        "design-system-builder:integration:official-source-control"
+      ],
+      "postconditions": [
+        "source_definitions_unchanged",
+        "invalid_definition_reported_with_owner_and_path"
+      ]
+    },
+    {
+      "id": "design-system-builder:output-construction",
+      "owner": "design-system-builder",
+      "architectureAnchor": "06_Architecture/Details/design-system-builder/01_Architecture.md#5-lifecycle",
+      "responsibilities": [
+        "web_rendering_compile",
+        "viewer_construction",
+        "output_replacement"
+      ],
+      "externalBoundaries": [
+        "repository_filesystem",
+        "node_child_process"
+      ],
+      "lifecycleProfile": "external_effect_operation",
+      "testIds": [
+        "design-system-builder:integration:css",
+        "design-system-builder:integration:official-web",
+        "design-system-builder:integration:trials"
+      ],
+      "postconditions": [
+        "failure_keeps_last_output",
+        "temporary_area_removed",
+        "owned_process_absent"
+      ]
     }
   ],
   "integrationCorridors": [
@@ -1537,6 +1621,21 @@
         "fixed_configuration_root_preserved",
         "consumer_configuration_values_preserved",
         "execution_authority_not_conferred"
+      ]
+    },
+    {
+      "id": "design-system-builder:definition-to-output",
+      "architectureAnchor": "06_Architecture/Details/design-system-builder/01_Architecture.md#4-flow",
+      "blockPath": [
+        "design-system-builder:definition-resolution",
+        "design-system-builder:output-construction"
+      ],
+      "testIds": [
+        "design-system-builder:integration:official-system"
+      ],
+      "postconditions": [
+        "output_follows_given_definitions",
+        "failure_keeps_last_output"
       ]
     }
   ],
@@ -10363,6 +10462,1044 @@
         "rest_and_mcp_return_same_page",
         "read_authorization_preserved",
         "owned_fixture_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:contrast",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/contrast.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "contrast"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "nested_backdrop_resolved_with_reason",
+        "unevaluated_pairs_have_reason"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-application",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/application.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "application"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-boundary",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/boundary.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "boundary"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-color",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/color.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "color"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-common",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/common.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "common"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-composition",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/composition.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "composition"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "composition_is_data_only_and_drives_relations_and_drawing"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-computed",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/computed.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "computed"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "computed_values_are_pure_and_correct_at_boundaries"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-source-control",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/source-control.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "source-control"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "requests_and_kept_input_match_result",
+        "leave_confirmation_transitions_once"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-dependency",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/dependency.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "dependency"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-frame",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/frame.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "frame"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-inheritance",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/inheritance.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "inheritance"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-navigation",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/navigation.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "navigation"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-palette",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/palette.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "palette"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-reach",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/reach.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "reach"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-resolver",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/resolver.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "resolver"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-responsive",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/responsive.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "responsive"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-semantic",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/semantic.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "semantic"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-series",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/series.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "series"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-system",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/system.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "system"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-usage",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/usage.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "usage"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-allocation",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/allocation.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "allocation"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-parts",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/parts.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "parts"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-viewers",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/viewers.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "viewers"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-web",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/web.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "web"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:trials",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/trials.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "trials"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "invalid_trial_registration_rejected_with_owner_and_path"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:independence-browser",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/independence-browser.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "independence-browser"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "file_url_output_works_without_network",
+        "browser_process_tree_absent",
+        "browser_profile_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:methods-browser",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/methods-browser.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "methods"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "public_methods_reach_exact_placement",
+        "browser_process_tree_absent",
+        "browser_profile_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:independence",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/independence.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "independence"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "output_follows_given_definitions",
+        "failure_keeps_last_output",
+        "source_definitions_unchanged",
+        "temporary_area_removed"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:methods",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/methods.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "methods"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "invalid_method_calls_rejected_with_owner",
+        "missing_implementation_rejected_by_typecheck"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:official-viewing",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/official/viewing.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "viewing"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "viewer_selection_restored",
+        "trial_runs_match_same_sample",
+        "browser_process_tree_absent",
+        "browser_profile_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:unit:composition",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/unit/composition.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "design-system-builder",
+        "composition"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "valid_composition_round_trips_and_errors_name_owner_and_path"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:unit:definition-names",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/unit/definition-names.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "design-system-builder",
+        "definition-names"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "definition_owned_names_absent_from_builder"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:unit:demands",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/unit/demands.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "design-system-builder",
+        "demands"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "valid_composition_round_trips_and_errors_name_owner_and_path"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:unit:interface",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/unit/interface.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "design-system-builder",
+        "interface"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "valid_composition_round_trips_and_errors_name_owner_and_path"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:unit:roles",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/unit/roles.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "design-system-builder",
+        "roles"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "explicit_role_wins_over_part_name"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:unit:sizes",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/unit/sizes.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "design-system-builder",
+        "sizes"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "shared_sizes_follow_policy_provider_only"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:css",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/css.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "css"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "connected_css_properties_accept_attribute_values"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-acceptance",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/acceptance.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "acceptance"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:official-propagation",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/propagation.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "propagation"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "shared_token_change_reaches_only_attributes_with_shared_meaning",
+        "missing_theme_value_named_and_rejected"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:common",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/common.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "common"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "query_reads_definitions_only",
+        "query_result_independent_of_web_implementation",
+        "owned_process_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:fill",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/fill.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "fill"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "computed_fill_follows_definition",
+        "browser_process_tree_absent",
+        "browser_profile_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:strings",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/strings.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "strings"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "string_errors_stop_generation",
+        "untranslated_strings_do_not_stop_generation",
+        "owned_process_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:strings-browser",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/strings-browser.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "strings"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "locale_reaches_every_text",
+        "browser_process_tree_absent",
+        "browser_profile_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:frame",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/frame.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "frame"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "placement_and_motion_follow_definition",
+        "browser_process_tree_absent",
+        "browser_profile_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:unit:fill",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/unit/fill.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "design-system-builder",
+        "fill"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "fill_layers_follow_target_support"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:unit:strings",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/unit/strings.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "design-system-builder",
+        "strings"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "strings_resolve_without_other_locales"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:unit:document",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/unit/document.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "design-system-builder",
+        "document"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "definition_document_read_without_silent_loss"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:unit:icons",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/unit/icons.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "design-system-builder",
+        "icons"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "icon_uses_follow_actual_references"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:unit:frame",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/unit/frame.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "design-system-builder",
+        "frame"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "frame_values_follow_declared_range"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:unit:output",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/unit/output.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "design-system-builder",
+        "output"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "undeclared_attribute_emits_no_output"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:built-in",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/built-in.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "built-in"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "built_in_elements_follow_definition",
+        "browser_process_tree_absent",
+        "browser_profile_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:sample",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/sample.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "sample"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "stray_sample_files_rejected_with_owner",
+        "unmatched_sample_operation_leaves_values",
+        "owned_process_absent",
+        "browser_process_tree_absent",
+        "browser_profile_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:official-source-control",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/official/source-control.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "source-control"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "sample_operations_stay_consistent",
+        "browser_process_tree_absent",
+        "browser_profile_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:official-template",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/official/template.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "template"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": ["templates_build_and_typecheck"],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:unit:built-in",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/unit/built-in.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "design-system-builder",
+        "built-in"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "valid_composition_round_trips_and_errors_name_owner_and_path"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:unit:sample",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/unit/sample.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "design-system-builder",
+        "sample"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "sample_response_matches_declared_premise"
       ],
       "mandatoryByDefault": true
     }

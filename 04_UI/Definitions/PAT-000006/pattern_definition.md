@@ -4,10 +4,12 @@
 
 - PAT ID: `PAT-000006`
 - 定義版: 4
-- 状態: 発行済み・内容未承認
+- 状態: 廃止・移行済み
+- 後継: [CMP-000093](../CMP-000093/component_definition.md)
+- 移行の理由: 組合せ（PAT）の種別をやめ、共通の部品（CMP）へ統合した。
 - 技術キー: `Patterns/Application`
 - 対象資産版: `ds.6`
-- 操作見本: [Application](../../Design_System/Patterns/Application/application.html)
+- 操作見本: [Application](../../Design_System/Products/Standard/Components/Application/application.html)
 
 ## 目的と採否
 
@@ -46,10 +48,11 @@
 - [CMP-000067](../CMP-000067/component_definition.md) 第1版
 - [CMP-000068](../CMP-000068/component_definition.md) 第1版
 - [CMP-000006](../CMP-000006/component_definition.md) 第3版
+- [CMP-000021](../CMP-000021/component_definition.md) 第2版
 
 ## 依存と適用条件
 
-Token は Main.PaddingBlock と Main.PaddingInline だけで、主領域の余白に付ける（Base の値を Workbench が受け継ぐ）。
+自身の Token は Main.PaddingBlock と Main.PaddingInline だけで、主領域の余白に付ける（Base の値を Workbench が受け継ぐ）。
 旧版の Seam.Color（各バーの境界）は Title Bar・Function Bar の Border へ移し、親から子の外観を指定しない。
 格子は Function Bar の幅と Title Bar の高さを各バーの寸法から決め（auto）、`.workspace` の変数を上書きしない。
 画面の領域を示す class 名（zone-top・zone-side・zone-main）は、共通設計の見本の領域表示が参照するため維持する。
@@ -57,16 +60,19 @@ Relationships は、Title Bar・Function Bar と本人の入口の Icon Button �
 
 ## 共通利用と検証
 
-[直接・間接利用](../../02_Visual_Design.html#usage)は画面登録から確認する。
+[直接・間接利用](../../02_Visual_Design.html#UI-000021~usage)は画面登録から確認する。
 試行での利用を複数画面への組込実績とは扱わない。
 [対応表と未確認範囲](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#d27-map)。
 
 ## 変更履歴
 
 第4版（候補）　Workbench が利用側の中身（titleBarContent・functionBarContent）から Title Bar・Function Bar・ロゴ・狭い幅の機能メニューを組み立てる形にし、Base と Workbench の入力を型で分けた（[経緯](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#workbench-frame)）。
+意匠と配置の差は、定義から生成する公開入力 appearance（部位 → 属性 → 状態）で受ける。
+Workbench の機能の選択の処理を functionBarContent の onSelect にした（旧 select）。
 責務を再配置し、配置と狭い幅の切替だけを持つ外枠にした。
 画面名・作業先・更新・詳細の開閉・別タブ・分割の内蔵を利用側へ移し、各バーの境界（Seam）を Title Bar・Function Bar へ移した。
 名称を App Shell から Application に変え（技術キー `Patterns/AppShell` → `Patterns/Application`）、Variant を Base・Workbench に分けた（[経緯](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#patterns-overlay)）。
+寸法は [Frame](../CMP-000091/component_definition.md) から受け継ぎ、構成部品の属性は部位ごとの ID で受ける。
 
 第3版（候補）　共通枠の対象選択・機能移動・主領域を組み立て、完成例と構造の対応を確認できるようにした。
 

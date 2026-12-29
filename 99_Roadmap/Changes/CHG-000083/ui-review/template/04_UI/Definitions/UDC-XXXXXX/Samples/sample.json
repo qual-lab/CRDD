@@ -1,0 +1,11 @@
+{
+ "page": {
+  "category": "Custom",
+  "path": "Components/RecordRow/index.html",
+  "viewpoint": "〈見本でどの違いを比べるか〉",
+  "format": "matrix"
+ },
+ "properties": {"name": "設計メモ"},
+ "options": {"更新日": {"あり": {"updated": "2026-04-12"}, "なし": {}}},
+ "comparison": {"columns": "更新日"}
+}

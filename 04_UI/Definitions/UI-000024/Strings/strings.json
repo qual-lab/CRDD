@@ -1,0 +1,670 @@
+{
+ "Action.Open": {
+  "draft": "開く",
+  "description": "閉じた項目の中身を見せる操作。別の画面へ移る操作ではない"
+ },
+ "Action.Close": {
+  "draft": "閉じる",
+  "description": "開いた項目や入力を閉じる操作。入力や変更を捨てる「破棄」、確認をやめる「キャンセル」とは違う"
+ },
+ "Action.Cancel": {
+  "draft": "キャンセル",
+  "description": "確認をやめて元へ戻る操作。対象・入力・選択は変えない"
+ },
+ "Action.Add": {
+  "draft": "追加",
+  "description": "入力した内容を一覧へ加える操作。差分で増えた行や、新しいファイルの状態ではない"
+ },
+ "Action.Delete": {
+  "draft": "削除",
+  "description": "登録した項目を取り除く操作。差分で消えた行や、消えたファイルの状態ではない"
+ },
+ "Action.Discard": {
+  "draft": "破棄",
+  "description": "入力中の内容を捨てる操作。登録済みの項目の削除ではない"
+ },
+ "Action.Refresh": {
+  "draft": "更新",
+  "description": "表示している内容を取得し直す操作。内容を書き換える操作ではない"
+ },
+ "Action.OpenInNewTab": {
+  "draft": "別タブで開く",
+  "description": "今の表示を別のタブに開く操作。Link の補足は Link.OpensNewTab"
+ },
+ "Action.ClearFilter": {
+  "draft": "絞り込みを解除",
+  "description": "検索語と条件をまとめて戻す操作。選択は変えない。戻した後に選択した項目まで移る操作は Dependency.ClearFilterAndFocus"
+ },
+ "Action.Manage": {
+  "draft": "{name}を管理",
+  "description": "対象の登録や設定を行う画面へ移る操作",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "リポジトリ",
+    "note": "管理する対象の名前"
+   }
+  }
+ },
+ "Action.ExpandAll": {
+  "draft": "すべて展開",
+  "description": "並んだ項目をすべて開く操作"
+ },
+ "Action.CollapseAll": {
+  "draft": "すべて折り畳み",
+  "description": "並んだ項目をすべて閉じる操作"
+ },
+ "Action.SelectAll": {
+  "draft": "すべて選択",
+  "description": "一覧に見えている項目をすべて選ぶ操作"
+ },
+ "Action.ClearSelection": {
+  "draft": "選択解除",
+  "description": "選んだ項目をすべて外す操作。検索や絞り込みは変えない"
+ },
+ "State.Required": {
+  "draft": "必須",
+  "description": "入力が必要な項目の読み上げの説明"
+ },
+ "State.RequiredMark": {
+  "draft": "（必須）",
+  "description": "入力欄の名前のすぐ後に添える、入力が必要な印。読み上げは State.Required や入力欄の属性が担う"
+ },
+ "State.Unselected": {
+  "draft": "未選択",
+  "description": "選択欄で、まだ何も選んでいない状態。値が決まっていない「未設定」とは違う"
+ },
+ "State.Unset": {
+  "draft": "未設定",
+  "description": "値がまだ決められていない状態。選ぶ前の「未選択」、計算できない「未算出」とは違う"
+ },
+ "State.Uncalculated": {
+  "draft": "未算出",
+  "description": "割合や合計をまだ計算できない状態。0 とは違う"
+ },
+ "State.NoValue": {
+  "draft": "値なし",
+  "description": "グラフのその系列に、示せる値がないこと。0 とは違う"
+ },
+ "State.ReadOnly": {
+  "draft": "読み取り専用",
+  "description": "見るだけで変更できないこと。権限がない場合に限らない"
+ },
+ "State.None": {
+  "draft": "なし",
+  "description": "並べる対象が一件もないこと"
+ },
+ "Format.Labeled": {
+  "draft": "{label}：{value}",
+  "description": "名前と、その今の値を続けて読み上げる書き方",
+  "parameters": {
+   "label": {
+    "type": "text",
+    "example": "外観"
+   },
+   "value": {
+    "type": "text",
+    "example": "Cosmos"
+   }
+  }
+ },
+ "Format.Qualified": {
+  "draft": "{label}（{detail}）",
+  "description": "名前に、区別のための補足を添える書き方",
+  "parameters": {
+   "label": {
+    "type": "text",
+    "example": "画像"
+   },
+   "detail": {
+    "type": "text",
+    "example": "構成図"
+   }
+  }
+ },
+ "Format.LabeledValues": {
+  "draft": "{label}：{values}",
+  "description": "名前と、並んだ値を続けて読み上げる書き方。グラフの読み上げに使う",
+  "parameters": {
+   "label": {
+    "type": "text",
+    "example": "4月"
+   },
+   "values": {
+    "type": "list",
+    "example": "完了 3件、未完了 2件"
+   }
+  }
+ },
+ "Format.List": {
+  "draft": "{values}",
+  "description": "名前のない並びを続けて読み上げる書き方。グラフの読み上げに使う",
+  "parameters": {
+   "values": {
+    "type": "list",
+    "example": "完了 3件、未完了 2件"
+   }
+  }
+ },
+ "Count.Total": {
+  "draft": "{total} 件",
+  "description": "対象の総数",
+  "parameters": {
+   "total": {
+    "type": "number",
+    "example": "12"
+   }
+  }
+ },
+ "Count.Shown": {
+  "draft": "{shown} / {total} 件",
+  "description": "見えている数と総数。絞り込みで隠れた項目がある",
+  "parameters": {
+   "shown": {
+    "type": "number",
+    "example": "3"
+   },
+   "total": {
+    "type": "number",
+    "example": "12"
+   }
+  }
+ },
+ "Selection.Count": {
+  "draft": "{selected} / {total} 件選択",
+  "description": "一覧で選んだ数と、選べる総数",
+  "parameters": {
+   "selected": {
+    "type": "number",
+    "example": "2"
+   },
+   "total": {
+    "type": "number",
+    "example": "12"
+   }
+  }
+ },
+ "Selection.Choices": {
+  "draft": "選択 {selected} 件／全 {total} 件",
+  "description": "選択肢の組で選んだ数と、選択肢の総数",
+  "parameters": {
+   "selected": {
+    "type": "number",
+    "example": "2"
+   },
+   "total": {
+    "type": "number",
+    "example": "5"
+   }
+  }
+ },
+ "Selection.ChoicesWithFixed": {
+  "draft": "選択 {selected} 件（変更できない {fixed} 件を含む）／全 {total} 件",
+  "description": "選択肢の組で選んだ数。利用者が外せない選択を含む",
+  "parameters": {
+   "selected": {
+    "type": "number",
+    "example": "3"
+   },
+   "fixed": {
+    "type": "number",
+    "example": "1"
+   },
+   "total": {
+    "type": "number",
+    "example": "5"
+   }
+  }
+ },
+ "Selection.Lost": {
+  "draft": "選択した候補がなくなりました。選び直してください。",
+  "description": "選んでいた値が選択肢から消えたときの案内"
+ },
+ "Selection.Multiple": {
+  "draft": "複数選択",
+  "description": "一度に複数の項目を選べるようにする切替"
+ },
+ "Selection.Menu": {
+  "draft": "選択操作",
+  "description": "すべて選択・選択解除を収めたメニューの名前"
+ },
+ "Navigation.BackTo": {
+  "draft": "{name}へ戻る",
+  "description": "狭い幅で、前の領域へ戻る操作",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "一覧",
+    "note": "戻る先の領域の名前"
+   }
+  }
+ },
+ "Navigation.PreviousColumn": {
+  "draft": "前の列",
+  "description": "横に並んだ列を、一つ前へ送る操作"
+ },
+ "Navigation.NextColumn": {
+  "draft": "次の列",
+  "description": "横に並んだ列を、一つ先へ送る操作"
+ },
+ "Navigation.CommonActions": {
+  "draft": "共通の操作",
+  "description": "画面の上端の帯の読み上げ名"
+ },
+ "Navigation.Functions": {
+  "draft": "機能",
+  "description": "製品の機能を選ぶ案内の読み上げ名"
+ },
+ "Layout.ShownRegion": {
+  "draft": "表示する領域",
+  "description": "狭い幅で、見せる領域を選ぶ切替の名前"
+ },
+ "Layout.Contents": {
+  "draft": "{name}の内容",
+  "description": "スクロールする本文の読み上げ名",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "変更ファイル",
+    "note": "面の名前"
+   }
+  }
+ },
+ "Layout.RegionWidth": {
+  "draft": "{name}の幅",
+  "description": "領域の境を動かして幅を変える操作の名前",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "一覧",
+    "note": "境の直前の領域の名前"
+   }
+  }
+ },
+ "Layout.RegionHeight": {
+  "draft": "{name}の高さ",
+  "description": "領域の境を動かして高さを変える操作の名前",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "確認済み",
+    "note": "境の直前の領域の名前"
+   }
+  }
+ },
+ "View.Zoom": {
+  "draft": "表示倍率",
+  "description": "縮小・倍率・拡大・全体表示の組の名前"
+ },
+ "View.ZoomOut": {
+  "draft": "縮小",
+  "description": "倍率を一段下げる操作"
+ },
+ "View.Scale": {
+  "draft": "倍率",
+  "description": "倍率を選ぶ欄の名前"
+ },
+ "View.ZoomIn": {
+  "draft": "拡大",
+  "description": "倍率を一段上げる操作"
+ },
+ "View.Fit": {
+  "draft": "全体表示",
+  "description": "内容の全体が収まる倍率にする操作。領域を広げる「全幅表示」とは違う"
+ },
+ "Identifier.Copy": {
+  "draft": "{id} をコピー",
+  "description": "識別子を写す操作",
+  "parameters": {
+   "id": {
+    "type": "text",
+    "example": "TASK-000012"
+   }
+  }
+ },
+ "Identifier.Copied": {
+  "draft": "コピーしました",
+  "description": "識別子を写せたときの知らせ"
+ },
+ "Identifier.CopyManually": {
+  "draft": "手動でコピー",
+  "description": "識別子を写せなかったときに、欄から選んで写してもらう案内"
+ },
+ "Identifier.CopySource": {
+  "draft": "コピーするID",
+  "description": "写せなかったときに示す、識別子の欄の読み上げ名"
+ },
+ "Breadcrumb.Label": {
+  "draft": "所属",
+  "description": "今の対象がどこに属するかを示す並びの読み上げ名"
+ },
+ "Breadcrumb.Omitted": {
+  "draft": "省略した階層",
+  "description": "幅が足りずに畳んだ階層の一覧の名前"
+ },
+ "Breadcrumb.ShowOmitted": {
+  "draft": "省略した階層を表示",
+  "description": "畳んだ階層の一覧を開く操作"
+ },
+ "Link.Broken": {
+  "draft": "参照先を確認できません",
+  "description": "参照先の書き方が正しくなく、移動できないリンクの説明"
+ },
+ "Link.OpensNewTab": {
+  "draft": "（別タブで開く）",
+  "description": "別のタブで開くリンクの名前に添える補足"
+ },
+ "Image.Missing": {
+  "draft": "画像を表示できません",
+  "description": "代替テキストのない画像を表示できないときの読み上げ名"
+ },
+ "Timeline.Kind.Span": {
+  "draft": "期間",
+  "description": "開始日と終了日を持つ予定"
+ },
+ "Timeline.Kind.Due": {
+  "draft": "期限",
+  "description": "終了日だけを持つ予定"
+ },
+ "Timeline.Kind.Milestone": {
+  "draft": "節目",
+  "description": "幅を持たない区切りの日"
+ },
+ "Timeline.Hierarchy": {
+  "draft": "階層の開閉",
+  "description": "日程の行の階層をまとめて開閉する操作の組の名前"
+ },
+ "Timeline.Today": {
+  "draft": "今日",
+  "description": "今日の日付が見える位置へ移す操作"
+ },
+ "Timeline.TodayDate": {
+  "draft": "今日 {date}",
+  "description": "見出しに示す今日の日付",
+  "parameters": {
+   "date": {
+    "type": "text",
+    "example": "17日",
+    "note": "ロケールの書き方にした日"
+   }
+  }
+ },
+ "Timeline.Whole": {
+  "draft": "全期間",
+  "description": "日程の全体を一度に表示する切替と、その見出し"
+ },
+ "Timeline.Previous": {
+  "draft": "前の期間",
+  "description": "表示する日付を前へ送る操作"
+ },
+ "Timeline.Next": {
+  "draft": "次の期間",
+  "description": "表示する日付を先へ送る操作"
+ },
+ "Timeline.Unit": {
+  "draft": "日程の単位",
+  "description": "目盛りを日と週から選ぶ切替の名前"
+ },
+ "Timeline.UnitDay": {
+  "draft": "日",
+  "description": "目盛りを一日ごとにする選択肢"
+ },
+ "Timeline.UnitWeek": {
+  "draft": "週",
+  "description": "目盛りを一週ごとにする選択肢"
+ },
+ "Timeline.NameWidth": {
+  "draft": "名称の幅",
+  "description": "日程の左に置く名称の列の幅を選ぶ切替の名前"
+ },
+ "Timeline.NameNarrow": {
+  "draft": "小",
+  "description": "名称の列を狭くする選択肢"
+ },
+ "Timeline.NameMedium": {
+  "draft": "中",
+  "description": "名称の列を標準の幅にする選択肢"
+ },
+ "Timeline.NameWide": {
+  "draft": "大",
+  "description": "名称の列を広くする選択肢"
+ },
+ "Timeline.MonthsWithinYear": {
+  "draft": "{year}{start} – {end}",
+  "description": "見えている期間が同じ年の中で月をまたぐときの見出し。年と月は、ロケールの書き方にした文字を渡す",
+  "parameters": {
+   "year": {
+    "type": "text",
+    "example": "2026年"
+   },
+   "start": {
+    "type": "text",
+    "example": "7月"
+   },
+   "end": {
+    "type": "text",
+    "example": "8月"
+   }
+  }
+ },
+ "Dependency.Relation": {
+  "draft": "先行：{before}。後続：{after}。",
+  "description": "項目の先行と後続の読み上げ。配線を読み上げない代わりに示す",
+  "parameters": {
+   "before": {
+    "type": "list",
+    "example": "設計、調査"
+   },
+   "after": {
+    "type": "list",
+    "example": "実装"
+   }
+  }
+ },
+ "Dependency.FocusSelection": {
+  "draft": "選択へ",
+  "description": "選択した項目を見える位置へ移す操作"
+ },
+ "Dependency.ClearFilterAndFocus": {
+  "draft": "絞り込みを解除して選択へ",
+  "description": "隠れている選択項目を、絞り込みを解いてから見える位置へ移す操作。解くだけの操作は Action.ClearFilter"
+ },
+ "Dependency.SelectedPath": {
+  "draft": "選択した項目の依存",
+  "description": "凡例。選択した項目の先行と後続につながる配線"
+ },
+ "Dependency.OtherPath": {
+  "draft": "その他の依存",
+  "description": "凡例。選択した項目につながらない配線"
+ },
+ "Dependency.Direction": {
+  "draft": "表示方向",
+  "description": "図の並びの向きを選ぶ欄の名前"
+ },
+ "Dependency.AutoVertical": {
+  "draft": "自動・縦",
+  "description": "幅に合わせて決める向き。今は縦"
+ },
+ "Dependency.AutoHorizontal": {
+  "draft": "自動・横",
+  "description": "幅に合わせて決める向き。今は横"
+ },
+ "Dependency.Vertical": {
+  "draft": "縦方向",
+  "description": "図をいつも縦に並べる選択肢"
+ },
+ "Dependency.Horizontal": {
+  "draft": "横方向",
+  "description": "図をいつも横に並べる選択肢"
+ },
+ "Dependency.Zoom": {
+  "draft": "依存の表示倍率",
+  "description": "依存の図の倍率の操作の組の名前"
+ },
+ "Dependency.Outside": {
+  "draft": "範囲外の依存 {count}件",
+  "description": "図に出していない項目との依存の数",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "2"
+   }
+  }
+ },
+ "Dependency.Legend": {
+  "draft": "配線の凡例",
+  "description": "配線の見分け方の読み上げ名"
+ },
+ "CodeViewer.Label": {
+  "draft": "コード",
+  "description": "コードの表示の読み上げ名"
+ },
+ "CodeViewer.Failure": {
+  "draft": "内容を取得できません。",
+  "description": "ファイルの内容を取得できないとき"
+ },
+ "CodeViewer.Empty": {
+  "draft": "内容がありません（空のファイル）。",
+  "description": "取得でき、中身が空のファイルだったとき"
+ },
+ "DiffViewer.Label": {
+  "draft": "差分",
+  "description": "変更前後の比較の読み上げ名"
+ },
+ "DiffViewer.Removed": {
+  "draft": "削除",
+  "description": "差分で消えた行の読み上げ。項目を消す操作や、消えたファイルの状態ではない"
+ },
+ "DiffViewer.Added": {
+  "draft": "追加",
+  "description": "差分で増えた行の読み上げ。項目を加える操作や、増えたファイルの状態ではない"
+ },
+ "DiffViewer.Unselected": {
+  "draft": "比較するファイルを選択してください。",
+  "description": "比べるファイルを選んでいないとき"
+ },
+ "DiffViewer.Empty": {
+  "draft": "差分はありません。",
+  "description": "比べた結果、違いがなかったとき。一覧に変更がない場合とは違う"
+ },
+ "DiffViewer.Failure": {
+  "draft": "差分を取得できません。",
+  "description": "比べる内容を取得できないとき"
+ },
+ "DiffViewer.Reveal": {
+  "draft": "一覧で表示",
+  "description": "差分のファイルを、一覧の中で示す操作"
+ },
+ "DiffViewer.RevealFile": {
+  "draft": "{path} を一覧で表示",
+  "description": "差分のファイルを一覧の中で示す操作の読み上げ名",
+  "parameters": {
+   "path": {
+    "type": "text",
+    "example": "src/view/Table.tsx"
+   }
+  }
+ },
+ "DiffViewer.FileDiff": {
+  "draft": "{path} の差分",
+  "description": "一つのファイルの差分の読み上げ名",
+  "parameters": {
+   "path": {
+    "type": "text",
+    "example": "src/view/Table.tsx"
+   }
+  }
+ },
+ "MarkdownViewer.Label": {
+  "draft": "文書",
+  "description": "文書の表示の読み上げ名"
+ },
+ "MarkdownViewer.Table": {
+  "draft": "表 {headers}",
+  "description": "文書の中の表の読み上げ名",
+  "parameters": {
+   "headers": {
+    "type": "list",
+    "example": "項目、状態"
+   }
+  }
+ },
+ "MarkdownViewer.Loading": {
+  "draft": "文書を読み込んでいます。",
+  "description": "文書を取得している間"
+ },
+ "MarkdownViewer.Denied": {
+  "draft": "権限がないため読み取れません。",
+  "description": "文書を読む権限がないとき"
+ },
+ "MarkdownViewer.Unselected": {
+  "draft": "表示する文書を選択してください。",
+  "description": "文書を選んでいないとき"
+ },
+ "MarkdownViewer.Failure": {
+  "draft": "文書を取得できません。",
+  "description": "文書を取得できないとき。権限がない場合は Denied"
+ },
+ "MarkdownViewer.Empty": {
+  "draft": "内容がありません（空の文書）。",
+  "description": "取得でき、中身が空の文書だったとき"
+ },
+ "MarkdownViewer.Source": {
+  "draft": "{name}の原文",
+  "description": "描画する前の文書の読み上げ名",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "文書"
+   }
+  }
+ },
+ "MarkdownViewer.MissingAnchor": {
+  "draft": "参照先の見出しが見つかりません。",
+  "description": "文書の中の見出しへのリンクで、行き先がないとき"
+ },
+ "MarkdownViewer.MissingFile": {
+  "draft": "リンク切れ · ファイルがありません。",
+  "description": "リンクしたファイルがないとき"
+ },
+ "MarkdownViewer.DeniedFile": {
+  "draft": "権限がないため開けません。",
+  "description": "リンクしたファイルを開く権限がないとき"
+ },
+ "MarkdownViewer.OutsideFile": {
+  "draft": "作業領域外のため開けません。",
+  "description": "リンクしたファイルが、扱える範囲の外にあるとき"
+ },
+ "MarkdownViewer.Diagram": {
+  "draft": "図",
+  "description": "文書の中の図の読み上げ名"
+ },
+ "MarkdownViewer.DiagramFailure": {
+  "draft": "図を描けないため原文を示します。",
+  "description": "図の書き方を解釈できず、描く前の文字を示すとき"
+ },
+ "MarkdownViewer.DiagramSource": {
+  "draft": "図の原文",
+  "description": "描けなかった図の、描く前の文字の読み上げ名"
+ },
+ "ImageViewer.Label": {
+  "draft": "画像",
+  "description": "画像の表示の読み上げ名"
+ },
+ "ImageViewer.Role": {
+  "draft": "画像の表示",
+  "description": "画像を動かし、拡大縮小できる領域の種類の読み上げ"
+ },
+ "ImageViewer.Loading": {
+  "draft": "画像を読み込んでいます。",
+  "description": "画像を取得している間"
+ },
+ "ImageViewer.Unselected": {
+  "draft": "表示する画像を選択してください。",
+  "description": "画像を選んでいないとき"
+ },
+ "ImageViewer.Failure": {
+  "draft": "画像を取得できません。",
+  "description": "画像を取得できないとき"
+ }
+}

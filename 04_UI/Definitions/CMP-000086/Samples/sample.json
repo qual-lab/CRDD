@@ -1,0 +1,60 @@
+{
+ "page": {
+  "category": "Layout",
+  "path": "Components/Indicator/indicator.html",
+  "viewpoint": "意味と置き場所を変え、対象の操作と読み上げが変わらないことを確かめます。",
+  "format": "states"
+ },
+ "properties": {"tone": "Accent", "why": "新しい変更があります", "place": "TopStart", "show": true, "told": ""},
+ "composition": {
+  "part": "Row",
+  "of": "Frame.Primary",
+  "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L2"}},
+  "children": [
+   {
+    "part": "Mark",
+    "of": "Indicator.Primary",
+    "props": {
+     "tone": {"$": "bind", "path": "tone"},
+     "placement": {"$": "bind", "path": "place"},
+     "show": {"$": "bind", "path": "show"},
+     "description": {"$": "concat", "of": ["更新が必要：", {"$": "bind", "path": "why"}]}
+    },
+    "children": [
+     {
+      "part": "Refresh",
+      "of": "IconButton.Primary",
+      "props": {"label": "更新", "onClick": {"$": "event", "path": "press"}},
+      "children": [{"part": "RefreshIcon", "of": "Icon.Small", "props": {"icon": "refresh"}}]
+     }
+    ]
+   },
+   {
+    "part": "Why",
+    "of": "Text.BodySmall",
+    "when": {"$": "bind", "path": "show"},
+    "children": [{"value": {"$": "bind", "path": "why"}}]
+   },
+   {
+    "part": "Told",
+    "of": "Text.BodySmall",
+    "when": {"$": "present", "of": {"$": "bind", "path": "told"}},
+    "props": {"role": "Status"},
+    "children": [{"value": {"$": "bind", "path": "told"}}]
+   }
+  ]
+ },
+ "events": {"press": [{"set": {"told": "更新を押しました"}}]},
+ "options": {
+  "意味": {
+   "Accent": {"tone": "Accent", "why": "新しい変更があります"},
+   "Warning": {"tone": "Warning", "why": "前回の取得から時間が経っています"},
+   "Error": {"tone": "Error", "why": "前回の取得に失敗しました"}
+  },
+  "置き場所": {"TopStart": {"place": "TopStart"}, "TopEnd": {"place": "TopEnd"}},
+  "表示": {"あり": {"show": true}, "なし": {"show": false}}
+ },
+ "card": {"set": {}},
+ "comparison": {"rows": "置き場所", "columns": "意味"},
+ "view": {"inline": ["preview", "card"]}
+}

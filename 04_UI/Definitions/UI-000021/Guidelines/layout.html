@@ -1,0 +1,69 @@
+<h1 id="title">画面構成</h1>
+<p class="gl-en" lang="en">Screen Structure</p>
+<p class="lead">2つの情報を並べて読むか、選択と詳細を連動させるかを決めます。</p>
+<nav class="guide-bar gl-toc" aria-label="このページの節"><a href="#areas">共通枠の領域</a><a href="#bands">操作帯</a><a href="#scroll">スクロール</a><a href="#narrow">狭い幅での対応</a><a href="#relations">関係の変え方</a><a href="#placing">画面の置き方</a></nav>
+<div id="gallery"></div>
+<section id="areas" class="gl-section">
+<h2>共通枠（Application）の領域</h2>
+<p>上の見本で「構造を表示」を選ぶと、番号の領域を枠で示します。</p>
+<p>Application / Workbench を選ぶと、Title Bar・Function Bar・ロゴ・狭い幅の機能メニューは Application が組み立てます。製品の UI 定義は各バーの中身と機能の一覧を渡し、現在地の機能に応じた画面を主領域に置きます。</p>
+<div class="matrix gl-table"><table>
+<thead><tr><th>領域</th><th>置くもの</th><th>数と位置</th></tr></thead>
+<tbody>
+<tr><th scope="row">Title Bar</th><td>リポジトリと作業先の種別、外観、実行中と判断待ちの件数。狭い幅では機能メニューの入口</td><td>Function Bar を除く上端に1つ。全機能に効く操作だけを置く</td></tr>
+<tr><th scope="row">Function Bar</th><td>機能の移動先と現在地、ロゴ、プロフィール</td><td>左端に全高で固定の1列。機能内の表示切替は置かない</td></tr>
+<tr><th scope="row">Main Contents</th><td>機能ごとの1面。見出し・条件・ペイン</td><td>Title Bar と Function Bar を除く残りの全体</td></tr>
+<tr><th scope="row">Overlay</th><td>メニュー、短い補足、入力を失う確認</td><td>必要なときだけ他の領域に重ねる</td></tr>
+</tbody></table></div>
+</section>
+<section id="bands" class="gl-section">
+<h2>操作帯</h2>
+<p>Page Header は1面に1つ固定し、左からタイトル、任意の表示切替、更新、詳細の開閉、別タブの順に並べます。
+詳細を全幅にしたときは開閉の位置を空け、分割に戻す操作は詳細側に置きます。
+条件と件数は Filter Area に置き、一覧ごとの条件と選択・件数・一括操作は各一覧の見出しに置きます。</p>
+</section>
+<section id="scroll" class="gl-section">
+<h2>スクロール</h2>
+<p>共通枠、操作帯、各ペインの見出しは固定し、長い本文だけをスクロールします。
+一覧を日程や階層の表示に替えても、同じ対象と条件、選択を保ちます。
+全画面にペインを足して読み切る長さを伸ばす必要はありません。</p>
+</section>
+<section id="narrow" class="gl-section">
+<h2>狭い幅での対応</h2>
+<p>狭い幅では Function Bar を外し、同じ機能群を Title Bar の機能メニューから選びます。
+下部のナビゲーションは置きません。
+主領域の狭い幅の見せ方（Tabs・DrillDown・Stack）と確かめる表示幅は<a href="responsive.html">レスポンシブ設計</a>にまとめます。
+下の実物は一覧と詳細を DrillDown で見せる例で、上の見本と独立して操作できます。</p>
+<div data-live="narrow"></div>
+</section>
+<section id="relations" class="gl-section">
+<h2>同じ枠で、関係を変える</h2>
+<p>サマリーの右は独立した計画です。
+対象が変わっても位置を保ちます。
+計画と作業は一覧から日程へ替えても同じ目標を参照します。
+ソース管理は絞り込みと複数選択を変更一覧に限定し、右には表示中の選択分だけを並べます。
+複数の一覧を置くときは選択・件数・一括操作を各一覧の見出しに置き、異なる一覧の選択を混ぜません。</p>
+<p>別タブは見本の構成・対象・作業先・外観を対象にし、未保存の入力は渡しません。</p>
+<h2 id="compose">新しい一覧と詳細を組むとき</h2>
+<p>選択が右側の対象を決めるなら<a href="../Components/SplitView/split_view.html">一覧と詳細</a>を使い、相互に独立して読むだけなら分割だけを使います。
+幅は利用者の調整を保持します。</p>
+<p>共通条件はパネル外、片方だけを探す条件はその一覧内に置きます。
+<a href="../Tokens/semantic.html#spacing">外周と内側の実寸</a>と<a href="../Components/Container/container.html">外枠と領域の組み方</a>を確認します。</p>
+<a href="map.html">領域ごとに部品を選ぶ →</a>
+</section>
+<section id="placing" class="gl-section">
+<h2>画面をアプリケーションに置く</h2>
+<p>Workbench は、主領域に<a href="../../../Screens/SCR-000021/index.html">ソース管理</a>を置き、作業領域・幅・表示するデータを渡します。
+ソース管理は、置かれる先を知らず、必要なことを要求として外へ伝えます。</p>
+<div class="matrix gl-table"><table>
+<thead><tr><th>ソース管理が伝えること</th><th>Workbench が行うこと</th></tr></thead>
+<tbody>
+<tr><th scope="row">ステージ・コミットなどの要求（<code>execute</code>）、別の画面を開く要求（<code>open</code>）、除外の理由の問い合わせ（<code>inquire</code>）</th><td>起動する側へそのまま中継し、答えを返す。結果は、次に渡すデータで画面に表れる</td></tr>
+<tr><th scope="row">別タブで開く要求（<code>detach</code>）</th><td>いまの対象・作業領域・外観を添えて、起動する側へ頼む</td></tr>
+<tr><th scope="row">離れる前の確認への答え（<code>decideLeave</code>）</th><td>待っている移動と照らし合わせ、同じ移動への答えのときだけ動かす</td></tr>
+</tbody></table></div>
+<p>離れてよいという答えと、実際に移れたことは別です。
+ソース管理は破棄への同意だけを返して入力を保ち、Workbench が移動に成功して画面が替わったときに入力が消えます。
+移動に失敗したときは、入力したまま同じ画面に残ります。</p>
+<p>画面の見本は、「画面だけ」と「Workbench 込み」のどちらでも同じ応答例で動きます。</p>
+</section>

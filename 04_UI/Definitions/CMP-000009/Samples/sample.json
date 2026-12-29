@@ -1,0 +1,26 @@
+{
+ "page": {
+  "category": "Inputs",
+  "path": "Components/TextField/text_field.html",
+  "viewpoint": "入力できる状態と、値の確認だけができる状態を比べます。",
+  "format": "field"
+ },
+ "properties": {"label": "件名", "value": "月次報告"},
+ "options": {
+  "Variant": {
+   "Primary": {"variant": "Primary", "label": "件名"},
+   "Search": {"variant": "Search", "label": "資料を検索"}
+  },
+  "状態": {
+   "入力可": {},
+   "エラー": {"value": "", "invalid": true},
+   "読取専用": {"readOnly": true},
+   "無効": {"disabled": true}
+  }
+ },
+ "states": {
+  "only": ["Default", "ReadOnly", "Disabled", "Invalid"],
+  "variants": {"Primary": {"label": "件名"}, "Search": {"label": "資料を検索", "value": "月次"}}
+ },
+ "view": {"width": 360}
+}

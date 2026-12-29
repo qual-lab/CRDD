@@ -15,7 +15,7 @@ function shell(){
  const nav=Object.entries(names).filter(([k])=>!window.reviewDesk||k!=='changes').map(([k,v])=>btn("nav:"+k,icon(k,21),"railbtn",`aria-label="${v}${available[k]?"":"（未実装）"}" data-tip="${v}${available[k]?"":" · 未実装"}" ${available[k]?"":"aria-disabled=true"} ${(s.page==="execution"?"work":s.page==="actions"&&window.reviewDesk?"topics":s.page)===k?"aria-current=page":""}`)).join("");
  const spaceOptions=s.repo==="Atlas"?{"ui-perf":"ui-perf","direct":s.direct||"Direct","docs":"docs-rev"}:{direct:"Direct"};
  return `<aside class="rail">
- <img src="../../../../Assets/Brand/crdd-brand-icon-512x512.jpg" alt="CRDD">
+ <img src="../Assets/Brand/crdd-brand-icon-512x512.jpg" alt="CRDD">
  <nav aria-label="機能">${managementSample?btn("nav:summary",icon("summary",21),"railbtn",'aria-label="サマリー" data-tip="サマリー"'):nav}</nav><div class="spacer"></div>
  ${is("read")||window.reviewDesk?"":btn("admin",icon("repo",20),"railbtn",'aria-label="リポジトリ管理" data-tip="管理 · 未実装" aria-disabled=true')}
  ${window.accessDesk?.rail()??btn("settings",icon("settings",20),"railbtn",'aria-label="設定" data-tip="設定"')}

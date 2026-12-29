@@ -1,0 +1,87 @@
+{
+ "page": {
+  "category": "Viewers",
+  "path": "Components/CodeViewer/code_viewer.html",
+  "viewpoint": "長い行の折り返しを切り替え、行の対応を確認します。",
+  "format": "interaction"
+ },
+ "properties": {
+  "code": "import {rows} from \"./rows\"\n\n/** 表示する項目を先頭から最大100件にしぼる。 */\nexport function page(limit: number = 100): Row[] {\n\tconst visible = rows.filter(row => row.visible)\n\treturn visible.slice(0, limit)\n}",
+  "language": "typescript",
+  "wrap": false,
+  "numbers": true,
+  "color": true
+ },
+ "composition": {
+  "part": "Column",
+  "of": "Frame.Primary",
+  "appearance": {"Container": {"Gap": "L4"}},
+  "children": [
+   {
+    "part": "Row",
+    "of": "Frame.Primary",
+    "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}},
+    "children": [
+     {
+      "part": "Wrap",
+      "of": "Button.Toggle",
+      "props": {"pressed": {"$": "bind", "path": "wrap"}},
+      "children": [{"value": "折り返し"}]
+     },
+     {
+      "part": "Numbers",
+      "of": "Button.Toggle",
+      "props": {"pressed": {"$": "bind", "path": "numbers"}},
+      "children": [{"value": "行番号"}]
+     },
+     {
+      "part": "Color",
+      "of": "Button.Toggle",
+      "props": {"pressed": {"$": "bind", "path": "color"}},
+      "children": [{"value": "構文色"}]
+     }
+    ]
+   },
+   {
+    "part": "View",
+    "of": "Frame.Primary",
+    "appearance": {"Container": {"HeightMode": "Fixed", "Height": {"value": 220, "unit": "px"}}},
+    "children": [
+     {
+      "part": "Code",
+      "of": "CodeViewer.Primary",
+      "props": {
+       "code": {"$": "bind", "path": "code"},
+       "language": {"$": "bind", "path": "language"},
+       "wrap": {"$": "bind", "path": "wrap"},
+       "lineNumbers": {"$": "bind", "path": "numbers"},
+       "highlight": {"$": "bind", "path": "color"}
+      },
+      "appearance": {"Container": {"HeightMode": "Fill"}}
+     }
+    ]
+   }
+  ]
+ },
+ "options": {
+  "内容": {
+   "TypeScript": {
+    "code": "import {rows} from \"./rows\"\n\n/** 表示する項目を先頭から最大100件にしぼる。 */\nexport function page(limit: number = 100): Row[] {\n\tconst visible = rows.filter(row => row.visible)\n\treturn visible.slice(0, limit)\n}",
+    "language": "typescript"
+   },
+   "空行・タブ・日本語": {"code": "# 手順\n\n\t1. 会場を予約する\n\n\t2. 案内状を送る（日本語と English が混在）\n\n", "language": "shell"},
+   "長い行": {
+    "code": "const message = \"会場の候補を比べ、配置図に反映してから関係者へ共有します。会場の候補を比べ、配置図に反映してから関係者へ共有します。会場の候補を比べ、配置図に反映してから関係者へ共有します。会場の候補を比べ、配置図に反映してから関係者へ共有します。\"\nconst next = 1",
+    "language": "javascript"
+   },
+   "未知の言語": {
+    "code": "IDENTIFICATION DIVISION.\nPROGRAM-ID. HELLO.\nPROCEDURE DIVISION.\n    DISPLAY \"こんにちは\".",
+    "language": "cobol"
+   },
+   "空": {"code": "", "language": "typescript"},
+   "取得不能": {"code": null, "language": "typescript"}
+  }
+ },
+ "card": {"set": {}},
+ "view": {"previewOnly": true, "stacked": true}
+}

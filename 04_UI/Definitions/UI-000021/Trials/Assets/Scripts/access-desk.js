@@ -12,7 +12,7 @@ window.accessDesk=(()=>{
  const states={pending:"初回ログイン待ち",expired:"登録期限切れ",active:"利用中"};
  const start=Date.parse("2026-12-23T10:00:00+09:00"),week=168*3600000;
  const date=n=>new Date(n+9*3600000).toISOString().slice(0,16).replaceAll("-","/").replace("T","　")+"（JST）";
- const logo='<img width="32" height="32" src="../../../../Assets/Brand/crdd-brand-icon-512x512.jpg" alt="">';
+ const logo='<img width="32" height="32" src="../Assets/Brand/crdd-brand-icon-512x512.jpg" alt="">';
  const url="https://workbench.example.invalid/";
  const narrow=matchMedia("(max-width:880px)");
  let users,actorId,now,registered,loginAs,condition,scope,confirmed,selected,filter,editing,draft,layouts,notice,events,loginNote,links,revision;
@@ -257,7 +257,7 @@ window.accessDesk=(()=>{
  function gate(){
   if(actorId!==null&&actorId!==1){
    if(!["welcome","users"].includes(s.page))s.page="welcome";
-   app.innerHTML='<aside class="rail"><img src="../../../../Assets/Brand/crdd-brand-icon-512x512.jpg" alt="CRDD"><div class="spacer"></div>'+ (admin()?btn("users",icon("users"),"railbtn",'aria-label="ユーザー管理" data-tip="ユーザー管理"'):"")+btn("profile",avatar(),"avatar",'aria-label="プロフィール"')+'</aside>'+
+   app.innerHTML='<aside class="rail"><img src="../Assets/Brand/crdd-brand-icon-512x512.jpg" alt="CRDD"><div class="spacer"></div>'+ (admin()?btn("users",icon("users"),"railbtn",'aria-label="ユーザー管理" data-tip="ユーザー管理"'):"")+btn("profile",avatar(),"avatar",'aria-label="プロフィール"')+'</aside>'+
     '<header class="bar">'+(admin()?btn("users","ユーザー管理","chip mobile"):"")+btn("profile","プロフィール","chip mobile")+'<div class="spacer"></div>'+B("logout","ログアウト","chip")+'</header><div class="canvas" tabindex="-1"></div><dialog></dialog>';
    show();return true;
   }

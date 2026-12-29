@@ -1,0 +1,451 @@
+{
+ "page": {
+  "category": "Custom",
+  "path": "Components/WorkDependencyItem/work_dependency_item.html",
+  "viewpoint": "見出しの選択と開閉を分け、閉じた見出しに選択を含む印を比べます。",
+  "format": "content"
+ },
+ "types": {
+  "groups.level": {"type": "text", "of": ["Milestone", "Objective"]},
+  "groups.status": "WorkTreeItem.WorkStatus",
+  "groups.progress": "WorkDependencyItem.WorkProgress",
+  "g21.tone": "Badge.BadgeTone",
+  "g22.tone": "Badge.BadgeTone"
+ },
+ "properties": {
+  "groups": [
+   {
+    "id": "ms1",
+    "shown": "MLS-000001",
+    "level": "Milestone",
+    "status": {"label": "計画中", "tone": "Accent"},
+    "count": "2 目標",
+    "attention": "判断待ち 1",
+    "progress": {"title": "完了", "done": 1, "total": 2, "unit": "目標"}
+   },
+   {
+    "id": "obj21",
+    "shown": "OBJ-000021",
+    "level": "Objective",
+    "status": {"label": "進行中", "tone": "Accent"},
+    "count": "4 タスク",
+    "attention": "判断待ち 1",
+    "progress": {"title": "完了", "done": 2, "total": 4, "unit": "タスク"}
+   },
+   {
+    "id": "obj22",
+    "shown": "OBJ-000022",
+    "level": "Objective",
+    "status": {"label": "実行終了", "tone": "Success"},
+    "count": "2 タスク",
+    "progress": {"title": "完了", "done": 2, "total": 2, "unit": "タスク", "tone": "Success"}
+   }
+  ],
+  "g21": [
+   {"id": "t182", "shown": "TSK-000182", "label": "計測条件を定義", "status": "完了", "tone": "Success"},
+   {"id": "t184", "shown": "TSK-000184", "label": "初期描画を短縮", "status": "判断待ち", "tone": "Warning"},
+   {"id": "t185", "shown": "TSK-000185", "label": "計測ログを共通化", "status": "完了", "tone": "Success"},
+   {"id": "t186", "shown": "TSK-000186", "label": "結果を比べる", "status": "未着手", "tone": "Muted"}
+  ],
+  "g22": [
+   {"id": "t190", "shown": "TSK-000190", "label": "読込みの再試行を整理", "status": "完了", "tone": "Success"},
+   {"id": "t191", "shown": "TSK-000191", "label": "失敗時の表示を確認", "status": "完了", "tone": "Success"}
+  ],
+  "open": ["ms1"],
+  "at": "obj21",
+  "active": "obj21",
+  "nowG21": {"value": 100, "min": 25, "max": 200, "fit": false},
+  "nowG22": {"value": 100, "min": 25, "max": 200, "fit": false},
+  "slim": false
+ },
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {
+     "$": "choose",
+     "when": {"$": "bind", "path": "slim"},
+     "to": {"value": 360, "unit": "px"},
+     "other": {"value": 720, "unit": "px"}
+    },
+    "MaxWidth": {"value": 100, "unit": "%"},
+    "Gap": "L2"
+   }
+  },
+  "children": [
+   {
+    "part": "G21Tools",
+    "of": "Frame.Primary",
+    "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": false, "Gap": "L4"}},
+    "children": [
+     {
+      "part": "G21Zoom",
+      "of": "ZoomControl.Primary",
+      "props": {
+       "label": "依存の表示倍率（検索結果をすぐに表示する）",
+       "value": {"$": "bind", "path": "nowG21.value"},
+       "min": {"$": "bind", "path": "nowG21.min"},
+       "max": {"$": "bind", "path": "nowG21.max"},
+       "onChange": {"$": "call", "path": "G21.zoomTo", "args": [{"$": "raised", "at": 0}]},
+       "fit": {"$": "call", "path": "G21.fit"}
+      }
+     },
+     {"part": "G21Target", "of": "Text.BodySmall", "children": [{"value": "対象：検索結果をすぐに表示する"}]}
+    ],
+    "when": {"$": "equals", "of": {"$": "bind", "path": "active"}, "to": "obj21"}
+   },
+   {
+    "part": "G22Tools",
+    "of": "Frame.Primary",
+    "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": false, "Gap": "L4"}},
+    "children": [
+     {
+      "part": "G22Zoom",
+      "of": "ZoomControl.Primary",
+      "props": {
+       "label": "依存の表示倍率（資料の読込みを安定させる）",
+       "value": {"$": "bind", "path": "nowG22.value"},
+       "min": {"$": "bind", "path": "nowG22.min"},
+       "max": {"$": "bind", "path": "nowG22.max"},
+       "onChange": {"$": "call", "path": "G22.zoomTo", "args": [{"$": "raised", "at": 0}]},
+       "fit": {"$": "call", "path": "G22.fit"}
+      }
+     },
+     {"part": "G22Target", "of": "Text.BodySmall", "children": [{"value": "対象：資料の読込みを安定させる"}]}
+    ],
+    "when": {"$": "equals", "of": {"$": "bind", "path": "active"}, "to": "obj22"}
+   },
+   {
+    "part": "Groups",
+    "of": "Tree.Base",
+    "props": {
+     "label": "依存関係のまとまり",
+     "items": [
+      {
+       "id": "ms1",
+       "label": "春の公開",
+       "children": [{"id": "obj21", "label": "検索結果をすぐに表示する"}, {"id": "obj22", "label": "資料の読込みを安定させる"}]
+      }
+     ],
+     "folds": ["obj21", "obj22"],
+     "expanded": {"$": "bind", "path": "open"},
+     "selected": {"$": "bind", "path": "at"},
+     "onSelect": {"$": "event", "path": "pick", "args": [{"$": "raised", "at": 0}]},
+     "trail": {
+      "$": "choose",
+      "when": {
+       "$": "any",
+       "of": [
+        {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "t182"},
+        {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "t184"},
+        {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "t185"},
+        {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "t186"}
+       ]
+      },
+      "to": ["ms1", "obj21"],
+      "other": {
+       "$": "choose",
+       "when": {
+        "$": "any",
+        "of": [
+         {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "t190"},
+         {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "t191"}
+        ]
+       },
+       "to": ["ms1", "obj22"],
+       "other": []
+      }
+     }
+    },
+    "slots": {
+     "render": [
+      {
+       "part": "Head",
+       "of": "WorkDependencyItem.Primary",
+       "each": {
+        "of": {"$": "bind", "path": "groups"},
+        "as": "g",
+        "key": {"$": "bind", "path": "g.id"},
+        "only": {"$": "bind", "path": "row.node.id"}
+       },
+       "props": {
+        "identifier": {"$": "bind", "path": "g.shown"},
+        "name": {"$": "bind", "path": "row.node.label"},
+        "level": {"$": "bind", "path": "g.level"},
+        "status": {"$": "bind", "path": "g.status"},
+        "count": {"$": "bind", "path": "g.count"},
+        "attention": {"$": "bind", "path": "g.attention"},
+        "progress": {"$": "bind", "path": "g.progress"}
+       }
+      }
+     ],
+     "below": [
+      {
+       "part": "G21Area",
+       "of": "Frame.Primary",
+       "when": {"$": "equals", "of": {"$": "bind", "path": "row.node.id"}, "to": "obj21"},
+       "appearance": {
+        "Container": {"HeightMode": "Fixed", "Height": {"value": 240, "unit": "px"}, "PaddingBlock": "L2"}
+       },
+       "children": [
+        {
+         "part": "G21",
+         "of": "Dependency.Primary",
+         "props": {
+          "label": "検索結果をすぐに表示するの依存",
+          "items": {
+           "$": "repeat",
+           "each": {"of": {"$": "bind", "path": "g21"}, "as": "n", "key": {"$": "bind", "path": "n.id"}},
+           "item": {
+            "id": {"$": "bind", "path": "n.id"},
+            "label": {"$": "bind", "path": "n.label"},
+            "meta": {
+             "$": "nodes",
+             "nodes": [
+              {
+               "part": "G21Code",
+               "of": "Identifier.Primary",
+               "props": {"value": {"$": "bind", "path": "n.shown"}}
+              },
+              {
+               "part": "G21State",
+               "of": "Badge.Dot",
+               "props": {"tone": {"$": "bind", "path": "n.tone"}},
+               "children": [{"value": {"$": "bind", "path": "n.status"}}]
+              }
+             ]
+            }
+           }
+          },
+          "edges": [
+           {"from": "t182", "to": "t184"},
+           {"from": "t184", "to": "t186"},
+           {"from": "t185", "to": "t186"}
+          ],
+          "selected": {
+           "$": "choose",
+           "when": {
+            "$": "any",
+            "of": [
+             {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "t182"},
+             {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "t184"},
+             {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "t185"},
+             {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "t186"}
+            ]
+           },
+           "to": {"$": "bind", "path": "at"}
+          },
+          "onSelect": {"$": "event", "path": "pick", "args": [{"$": "raised", "at": 0}]},
+          "initialDirection": "horizontal",
+          "memoryId": "obj21",
+          "zoomTools": false,
+          "onZoomChange": {"$": "event", "path": "zoomG21", "args": [{"$": "raised", "at": 0}]},
+          "activate": {"$": "event", "path": "target", "args": ["obj21"]}
+         }
+        }
+       ]
+      },
+      {
+       "part": "G22Area",
+       "of": "Frame.Primary",
+       "when": {"$": "equals", "of": {"$": "bind", "path": "row.node.id"}, "to": "obj22"},
+       "appearance": {
+        "Container": {"HeightMode": "Fixed", "Height": {"value": 240, "unit": "px"}, "PaddingBlock": "L2"}
+       },
+       "children": [
+        {
+         "part": "G22",
+         "of": "Dependency.Primary",
+         "props": {
+          "label": "資料の読込みを安定させるの依存",
+          "items": {
+           "$": "repeat",
+           "each": {"of": {"$": "bind", "path": "g22"}, "as": "n", "key": {"$": "bind", "path": "n.id"}},
+           "item": {
+            "id": {"$": "bind", "path": "n.id"},
+            "label": {"$": "bind", "path": "n.label"},
+            "meta": {
+             "$": "nodes",
+             "nodes": [
+              {
+               "part": "G22Code",
+               "of": "Identifier.Primary",
+               "props": {"value": {"$": "bind", "path": "n.shown"}}
+              },
+              {
+               "part": "G22State",
+               "of": "Badge.Dot",
+               "props": {"tone": {"$": "bind", "path": "n.tone"}},
+               "children": [{"value": {"$": "bind", "path": "n.status"}}]
+              }
+             ]
+            }
+           }
+          },
+          "edges": [{"from": "t190", "to": "t191"}],
+          "selected": {
+           "$": "choose",
+           "when": {
+            "$": "any",
+            "of": [
+             {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "t190"},
+             {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "t191"}
+            ]
+           },
+           "to": {"$": "bind", "path": "at"}
+          },
+          "onSelect": {"$": "event", "path": "pick", "args": [{"$": "raised", "at": 0}]},
+          "initialDirection": "horizontal",
+          "memoryId": "obj22",
+          "zoomTools": false,
+          "onZoomChange": {"$": "event", "path": "zoomG22", "args": [{"$": "raised", "at": 0}]},
+          "activate": {"$": "event", "path": "target", "args": ["obj22"]}
+         }
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "events": {
+  "pick": [{"set": {"at": {"$": "raised", "at": 0}}}],
+  "target": [{"set": {"active": {"$": "raised", "at": 0}}}],
+  "zoomG21": [{"set": {"nowG21": {"$": "raised", "at": 0}}}],
+  "zoomG22": [{"set": {"nowG22": {"$": "raised", "at": 0}}}]
+ },
+ "options": {
+  "初期表示": {
+   "閉じる": {"open": ["ms1"]},
+   "目標を開く": {"open": ["ms1", "obj21"]},
+   "すべて開く": {"open": ["ms1", "obj21", "obj22"]}
+  },
+  "表示幅": {"標準": {"slim": false}, "狭い幅": {"slim": true}}
+ },
+ "comparison": {
+  "properties": {
+   "level": "Milestone",
+   "shown": "MLS-000001",
+   "name": "春の公開",
+   "status": {"label": "計画中", "tone": "Accent"},
+   "count": "2 目標",
+   "done": 1,
+   "total": 2,
+   "unit": "目標",
+   "on": false,
+   "holds": false,
+   "long": false,
+   "unknown": false,
+   "slim": false
+  },
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {
+      "$": "choose",
+      "when": {"$": "bind", "path": "slim"},
+      "to": {"value": 280, "unit": "px"},
+      "other": {"value": 460, "unit": "px"}
+     }
+    }
+   },
+   "children": [
+    {
+     "part": "Rows",
+     "of": "Tree.Base",
+     "props": {
+      "label": "見本",
+      "items": [{"id": "a", "label": "項目"}],
+      "folds": ["a"],
+      "defaultExpanded": [],
+      "selected": {"$": "choose", "when": {"$": "bind", "path": "on"}, "to": "a"},
+      "trail": {"$": "choose", "when": {"$": "bind", "path": "holds"}, "to": ["a"], "other": []},
+      "onSelect": {"$": "event", "path": "press"}
+     },
+     "slots": {
+      "render": [
+       {
+        "part": "Head",
+        "of": "WorkDependencyItem.Primary",
+        "props": {
+         "identifier": {"$": "bind", "path": "shown"},
+         "name": {
+          "$": "concat",
+          "of": [
+           {"$": "bind", "path": "name"},
+           {
+            "$": "choose",
+            "when": {"$": "bind", "path": "long"},
+            "to": "（公開前の確認として、検索結果の初期表示と大容量の資料の読込みを同じ条件で計測し直す）",
+            "other": ""
+           }
+          ]
+         },
+         "level": {"$": "bind", "path": "level"},
+         "status": {"$": "bind", "path": "status"},
+         "count": {"$": "bind", "path": "count"},
+         "attention": "判断待ち 1",
+         "progress": {
+          "title": "完了",
+          "done": {
+           "$": "choose",
+           "when": {"$": "bind", "path": "unknown"},
+           "to": null,
+           "other": {"$": "bind", "path": "done"}
+          },
+          "total": {"$": "bind", "path": "total"},
+          "unit": {"$": "bind", "path": "unit"}
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "rows": {
+   "label": "階層",
+   "choices": {
+    "Milestone": {
+     "level": "Milestone",
+     "shown": "MLS-000001",
+     "name": "春の公開",
+     "status": {"label": "計画中", "tone": "Accent"},
+     "count": "2 目標",
+     "done": 1,
+     "total": 2,
+     "unit": "目標"
+    },
+    "Objective": {
+     "level": "Objective",
+     "shown": "OBJ-000021",
+     "name": "検索結果をすぐに表示する",
+     "status": {"label": "進行中", "tone": "Accent"},
+     "count": "4 タスク",
+     "done": 2,
+     "total": 4,
+     "unit": "タスク"
+    }
+   }
+  },
+  "columns": {
+   "label": "状況",
+   "choices": {
+    "未選択": {"on": false, "holds": false, "long": false, "unknown": false, "slim": false},
+    "選択中": {"on": true, "holds": false, "long": false, "unknown": false, "slim": false},
+    "選択を含む（閉じた枝）": {"on": false, "holds": true, "long": false, "unknown": false, "slim": false},
+    "長い名前": {"on": false, "holds": false, "long": true, "unknown": false, "slim": false},
+    "未算出": {"on": false, "holds": false, "long": false, "unknown": true, "slim": false},
+    "狭い幅": {"on": false, "holds": false, "long": false, "unknown": false, "slim": true}
+   }
+  },
+  "note": "Tree Item の Base の中に置く。選択を含む印は、閉じた枝の中（行の下の依存の図など）に選択があるときの左端の印で、背景は変えない。進み具合の値は利用側が渡し、未算出は 0% として描かない。"
+ },
+ "view": {"wide": true}
+}

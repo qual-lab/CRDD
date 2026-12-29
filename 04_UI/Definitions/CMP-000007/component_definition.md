@@ -18,7 +18,7 @@
 
 ## 共通利用と検証
 
-組み合わせでの利用：DiffViewing。別画面での共通性、支援技術、実サービスは未評価。[利用関係](../../02_Visual_Design.html#usage)・[確認結果と移行表](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#split)。
+組み合わせでの利用：DiffViewing。別画面での共通性、支援技術、実サービスは未評価。[利用関係](../../02_Visual_Design.html#UI-000021~usage)・[確認結果と移行表](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#split)。
 
 ## 変更履歴
 

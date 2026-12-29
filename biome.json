@@ -10,6 +10,7 @@
     "includes": [
       "40_Develop/**/*.{ts,mjs,cjs}",
       "40_Develop/workbench-ui/src/**/*.tsx",
+      "40_Develop/design-system-builder/src/**/*.tsx",
       "40_Develop/*/tests/**/*.tsx",
       "template/tools/**/*.{ts,mjs,cjs}",
       "!!.crdd",
@@ -23,6 +24,7 @@
     "includes": [
       "40_Develop/**/*.ts",
       "40_Develop/workbench-ui/src/**/*.tsx",
+      "40_Develop/design-system-builder/src/**/*.tsx",
       "template/tools/**/*.ts"
     ],
     "indentStyle": "space",
@@ -57,5 +59,19 @@
       "semicolons": "always",
       "trailingCommas": "all"
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "40_Develop/design-system-builder/src/**/*.tsx",
+        "40_Develop/design-system-builder/src/**/*.ts"
+      ],
+      "linter": {
+        "rules": {
+          "correctness": { "useExhaustiveDependencies": "error" },
+          "suspicious": { "noArrayIndexKey": "error" }
+        }
+      }
+    }
+  ]
 }

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Accordion｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/Accordion" data-version="ds.6" data-part="Accordion"><main>
+<h1>Accordion</h1>
+<p class="lead">複数の見出しから必要な内容を開きます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>Accordion Item を並べ、開いている項目の集合を持つ。一括の操作のボタンは部品に含めず、利用側の Tool Bar に置く。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<div class="recordTable"><table><thead><tr><th>開き方</th><th>場面</th><th>全展開</th></tr></thead><tbody><tr><td>Single</td><td>一つずつ開く</td><td>持たない</td></tr><tr><td>Multiple</td><td>複数を同時に開く</td><td>持つ</td></tr></tbody></table></div></section>
+<section><h2>設計根拠</h2>
+<ul><li>Variant は Primary だけとする。</li><li>見出しの選択と開閉を分ける。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>開いている項目の集合は、安定した ID で取得・外部から設定・復元できる。</li><li>個別と全体を開閉する（Single は全展開を持たない）。</li><li>Single では、初期値に複数の ID があるときは先頭を、開く操作と外部からの設定では最後の ID を残す。</li></ul></section><p class="sample-caption">CMP-000066%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/Accordion ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000066/component_definition.md</code></p>
+</main></body></html>

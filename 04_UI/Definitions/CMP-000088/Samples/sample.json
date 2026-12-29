@@ -1,0 +1,46 @@
+{
+ "page": {
+  "category": "Overlay",
+  "path": "Components/Dialog/dialog.html",
+  "viewpoint": "取消しと入力を破棄する場合を区別し、Esc で起点に戻れるか確認します。",
+  "format": "interaction"
+ },
+ "properties": {"open": false, "name": "月次報告", "full": false},
+ "composition": {
+  "group": [
+   {
+    "part": "Show",
+    "of": "Button.Secondary",
+    "props": {"onClick": {"$": "event", "path": "show", "args": [true]}},
+    "children": [{"value": "詳細を開く"}]
+   },
+   {
+    "part": "Detail",
+    "of": "Dialog.Primary",
+    "props": {
+     "title": "資料の詳細",
+     "open": {"$": "bind", "path": "open"},
+     "cancel": {"$": "event", "path": "show", "args": [false]},
+     "full": {"$": "bind", "path": "full"}
+    },
+    "children": [
+     {
+      "part": "Name",
+      "of": "TextField.Primary",
+      "props": {"label": "件名", "value": {"$": "bind", "path": "name"}}
+     },
+     {
+      "part": "Close",
+      "of": "Button.Secondary",
+      "props": {"onClick": {"$": "event", "path": "show", "args": [false]}},
+      "children": [{"value": "閉じる"}]
+     }
+    ]
+   }
+  ]
+ },
+ "events": {"show": [{"set": {"open": {"$": "raised", "at": 0}}}]},
+ "options": {"大きさ": {"標準": {"full": false}, "画面いっぱい": {"full": true}}},
+ "card": {"$": "sample", "path": "UI-000024/sample.data.dialogs.flows"},
+ "view": {"stacked": true, "interactive": true, "inline": ["preview", "card"]}
+}

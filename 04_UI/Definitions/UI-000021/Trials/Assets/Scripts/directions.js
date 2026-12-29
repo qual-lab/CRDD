@@ -6,7 +6,7 @@ main.dataset.theme=Object.hasOwn(window.designThemes,q.get("theme"))?q.get("them
 const title=home?"Atlas Review":task?"依存関係の棚卸し":"差分の初期描画を短縮";
 const file="src/diff/render.ts",edition=home?"v1.8":task?"T-203":"T-184";
 const chip=(x,c="")=>`<span class="badge ${c}">${x}</span>`;
-const header=`<header><img src="../../../../Assets/Brand/crdd-brand-icon-512x512.jpg" alt="CRDD">
+const header=`<header><img src="../Assets/Brand/crdd-brand-icon-512x512.jpg" alt="CRDD">
 <b>Atlas</b>${icon("down",14)}<i></i><b>ui-perf</b>${icon("down",14)}
 ${desk?`<span class="center">Atlas Review　 /　 作業デスク</span>`:`<span class="center">${icon("repo")} 対象を探す　　作業、会議、ファイル…</span>`}
 <span class="push">${icon("signal",19)} 実行中　│　実行 3　 判断待ち 1</span><i></i>YK</header>`;

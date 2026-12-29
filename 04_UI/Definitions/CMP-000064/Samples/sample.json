@@ -1,0 +1,264 @@
+{
+ "page": {
+  "category": "Layout",
+  "path": "Components/Splitter/splitter.html",
+  "viewpoint": "Horizontal と Vertical で、ドラッグ・矢印キー・Home／End と Esc による取消を確かめます。",
+  "format": "interaction"
+ },
+ "properties": {"shape": "Vertical", "value": 40, "off": false},
+ "composition": {
+  "group": [
+   {
+    "part": "VerticalArea",
+    "of": "Frame.Primary",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Vertical"},
+    "appearance": {
+     "Container": {
+      "WidthMode": "Fixed",
+      "Width": {"value": 480, "unit": "px"},
+      "MaxWidth": {"value": 100, "unit": "%"},
+      "HeightMode": "Fixed",
+      "Height": {"value": 220, "unit": "px"},
+      "Direction": "Horizontal"
+     },
+     "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+    },
+    "children": [
+     {
+      "part": "VerticalFirst",
+      "of": "Frame.Primary",
+      "appearance": {
+       "Container": {
+        "WidthMode": "Fixed",
+        "Width": {"value": {"$": "bind", "path": "value"}, "unit": "%"},
+        "HeightMode": "Fill",
+        "Align": "Center",
+        "Justify": "Center"
+       },
+       "Background": {"Fill": {"kind": "solid", "color": "Semantic.Base.Structural.Raised.Color"}}
+      },
+      "children": [{"part": "VerticalFirstName", "of": "Text.BodyMedium", "children": [{"value": "一覧"}]}]
+     },
+     {
+      "part": "VerticalLine",
+      "of": "Splitter.Vertical",
+      "props": {
+       "value": {"$": "bind", "path": "value"},
+       "label": "一覧の幅",
+       "disabled": {"$": "bind", "path": "off"},
+       "length": {"$": "event", "path": "length"}
+      }
+     },
+     {
+      "part": "VerticalLast",
+      "of": "Frame.Primary",
+      "appearance": {
+       "Container": {"WidthMode": "Fill", "HeightMode": "Fill", "Align": "Center", "Justify": "Center"},
+       "Background": {"Fill": {"kind": "solid", "color": "Semantic.Base.Structural.Raised.Color"}}
+      },
+      "children": [{"part": "VerticalLastName", "of": "Text.BodyMedium", "children": [{"value": "詳細"}]}]
+     }
+    ]
+   },
+   {
+    "part": "HorizontalArea",
+    "of": "Frame.Primary",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Horizontal"},
+    "appearance": {
+     "Container": {
+      "WidthMode": "Fixed",
+      "Width": {"value": 480, "unit": "px"},
+      "MaxWidth": {"value": 100, "unit": "%"},
+      "HeightMode": "Fixed",
+      "Height": {"value": 220, "unit": "px"},
+      "Direction": "Vertical"
+     },
+     "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+    },
+    "children": [
+     {
+      "part": "HorizontalFirst",
+      "of": "Frame.Primary",
+      "appearance": {
+       "Container": {
+        "HeightMode": "Fixed",
+        "Height": {"value": {"$": "bind", "path": "value"}, "unit": "%"},
+        "WidthMode": "Fill",
+        "Align": "Center",
+        "Justify": "Center"
+       },
+       "Background": {"Fill": {"kind": "solid", "color": "Semantic.Base.Structural.Raised.Color"}}
+      },
+      "children": [{"part": "HorizontalFirstName", "of": "Text.BodyMedium", "children": [{"value": "上"}]}]
+     },
+     {
+      "part": "HorizontalLine",
+      "of": "Splitter.Horizontal",
+      "props": {
+       "value": {"$": "bind", "path": "value"},
+       "label": "上の領域の高さ",
+       "disabled": {"$": "bind", "path": "off"},
+       "length": {"$": "event", "path": "length"}
+      }
+     },
+     {
+      "part": "HorizontalLast",
+      "of": "Frame.Primary",
+      "appearance": {
+       "Container": {"WidthMode": "Fill", "HeightMode": "Fill", "Align": "Center", "Justify": "Center"},
+       "Background": {"Fill": {"kind": "solid", "color": "Semantic.Base.Structural.Raised.Color"}}
+      },
+      "children": [{"part": "HorizontalLastName", "of": "Text.BodyMedium", "children": [{"value": "下"}]}]
+     }
+    ]
+   },
+   {
+    "part": "Told",
+    "of": "Text.BodySmall",
+    "props": {"role": "Status"},
+    "children": [
+     {
+      "value": {
+       "$": "concat",
+       "of": [
+        {
+         "$": "choose",
+         "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Vertical"},
+         "to": "一覧の幅 ",
+         "other": "上の領域の高さ "
+        },
+        {"$": "bind", "path": "value"},
+        "%"
+       ]
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "events": {"length": [{"returns": 480}]},
+ "options": {
+  "Variant": {
+   "Vertical": {"shape": "Vertical", "value": 40},
+   "Horizontal": {"shape": "Horizontal", "value": 40}
+  },
+  "境界の操作": {"できる": {"off": false}, "できない": {"off": true}}
+ },
+ "card": {"$": "sample", "path": "UI-000024/sample.data.panes.split"},
+ "states": {
+  "properties": {"shape": "Vertical", "value": 40, "off": false},
+  "composition": {
+   "group": [
+    {
+     "part": "VerticalArea",
+     "of": "Frame.Primary",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Vertical"},
+     "appearance": {
+      "Container": {
+       "WidthMode": "Fixed",
+       "Width": {"value": 200, "unit": "px"},
+       "MaxWidth": {"value": 100, "unit": "%"},
+       "HeightMode": "Fixed",
+       "Height": {"value": 96, "unit": "px"},
+       "Direction": "Horizontal"
+      },
+      "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+     },
+     "children": [
+      {
+       "part": "VerticalFirst",
+       "of": "Frame.Primary",
+       "appearance": {
+        "Container": {
+         "WidthMode": "Fixed",
+         "Width": {"value": {"$": "bind", "path": "value"}, "unit": "%"},
+         "HeightMode": "Fill",
+         "Align": "Center",
+         "Justify": "Center"
+        },
+        "Background": {"Fill": {"kind": "solid", "color": "Semantic.Base.Structural.Raised.Color"}}
+       },
+       "children": [{"part": "VerticalFirstName", "of": "Text.BodyMedium", "children": [{"value": "一覧"}]}]
+      },
+      {
+       "part": "VerticalLine",
+       "of": "Splitter.Vertical",
+       "props": {
+        "value": {"$": "bind", "path": "value"},
+        "label": "一覧の幅",
+        "disabled": {"$": "bind", "path": "off"},
+        "length": {"$": "event", "path": "length"}
+       }
+      },
+      {
+       "part": "VerticalLast",
+       "of": "Frame.Primary",
+       "appearance": {
+        "Container": {"WidthMode": "Fill", "HeightMode": "Fill", "Align": "Center", "Justify": "Center"},
+        "Background": {"Fill": {"kind": "solid", "color": "Semantic.Base.Structural.Raised.Color"}}
+       },
+       "children": [{"part": "VerticalLastName", "of": "Text.BodyMedium", "children": [{"value": "詳細"}]}]
+      }
+     ]
+    },
+    {
+     "part": "HorizontalArea",
+     "of": "Frame.Primary",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Horizontal"},
+     "appearance": {
+      "Container": {
+       "WidthMode": "Fixed",
+       "Width": {"value": 200, "unit": "px"},
+       "MaxWidth": {"value": 100, "unit": "%"},
+       "HeightMode": "Fixed",
+       "Height": {"value": 96, "unit": "px"},
+       "Direction": "Vertical"
+      },
+      "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+     },
+     "children": [
+      {
+       "part": "HorizontalFirst",
+       "of": "Frame.Primary",
+       "appearance": {
+        "Container": {
+         "HeightMode": "Fixed",
+         "Height": {"value": {"$": "bind", "path": "value"}, "unit": "%"},
+         "WidthMode": "Fill",
+         "Align": "Center",
+         "Justify": "Center"
+        },
+        "Background": {"Fill": {"kind": "solid", "color": "Semantic.Base.Structural.Raised.Color"}}
+       },
+       "children": [{"part": "HorizontalFirstName", "of": "Text.BodyMedium", "children": [{"value": "上"}]}]
+      },
+      {
+       "part": "HorizontalLine",
+       "of": "Splitter.Horizontal",
+       "props": {
+        "value": {"$": "bind", "path": "value"},
+        "label": "上の領域の高さ",
+        "disabled": {"$": "bind", "path": "off"},
+        "length": {"$": "event", "path": "length"}
+       }
+      },
+      {
+       "part": "HorizontalLast",
+       "of": "Frame.Primary",
+       "appearance": {
+        "Container": {"WidthMode": "Fill", "HeightMode": "Fill", "Align": "Center", "Justify": "Center"},
+        "Background": {"Fill": {"kind": "solid", "color": "Semantic.Base.Structural.Raised.Color"}}
+       },
+       "children": [{"part": "HorizontalLastName", "of": "Text.BodyMedium", "children": [{"value": "下"}]}]
+      }
+     ]
+    }
+   ]
+  },
+  "events": {"length": [{"returns": 200}]},
+  "variants": {"Vertical": {"shape": "Vertical"}, "Horizontal": {"shape": "Horizontal"}},
+  "only": ["Default", "Hover", "Pressed"],
+  "at": {"role": "separator"}
+ },
+ "view": {"wide": true, "hint": "ドラッグ・矢印・Home／End で動かせます。ドラッグ中の Esc で元へ戻ります。"}
+}

@@ -1,0 +1,494 @@
+{
+ "page": {
+  "category": "Application",
+  "path": "Components/Application/application.html",
+  "viewpoint": "Base で帯と主領域の配置を、Workbench で Title Bar・Function Bar・ロゴを入れた形を確かめ、幅を狭めても機能を選べるか確認します。",
+  "format": "arrangement"
+ },
+ "properties": {
+  "shape": "Base",
+  "narrow": {"$": "viewing", "path": "narrow"},
+  "small": false,
+  "area": "records",
+  "hall": "main",
+  "view": "both",
+  "told": ""
+ },
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "$": "choose",
+   "when": {"$": "bind", "path": "small"},
+   "to": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {"value": 390, "unit": "px"},
+     "MaxWidth": {"value": 100, "unit": "%"}
+    }
+   },
+   "other": {"Container": {"WidthMode": "Fill"}}
+  },
+  "children": [
+   {
+    "part": "Base",
+    "of": "Application.Base",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Base"},
+    "props": {"narrow": {"$": "bind", "path": "narrow"}, "label": "主領域"},
+    "slots": {
+     "titleBar": [
+      {
+       "part": "Top",
+       "of": "Frame.Primary",
+       "appearance": {
+        "Container": {
+         "WidthMode": "Fill",
+         "HeightMode": "Fill",
+         "Align": "Center",
+         "Justify": "Center",
+         "PaddingInline": "L2",
+         "PaddingBlock": "L2"
+        },
+        "Border": {
+         "Width": "Semantic.Base.Structural.Divider.Width",
+         "Fill": {"kind": "solid", "color": "Semantic.Base.Accent.Default.Color"}
+        }
+       },
+       "children": [{"part": "TopName", "of": "Text.BodyMedium", "children": [{"value": "上の帯"}]}]
+      }
+     ],
+     "functionBar": [
+      {
+       "part": "Side",
+       "of": "Frame.Primary",
+       "appearance": {
+        "Container": {
+         "WidthMode": "Fill",
+         "HeightMode": "Fill",
+         "Align": "Center",
+         "Justify": "Center",
+         "PaddingInline": "L2",
+         "PaddingBlock": "L2"
+        },
+        "Border": {
+         "Width": "Semantic.Base.Structural.Divider.Width",
+         "Fill": {"kind": "solid", "color": "Semantic.Base.Accent.Default.Color"}
+        }
+       },
+       "children": [{"part": "SideName", "of": "Text.BodyMedium", "children": [{"value": "横の帯"}]}]
+      }
+     ]
+    },
+    "children": [
+     {
+      "part": "Space",
+      "of": "Frame.Primary",
+      "appearance": {
+       "Container": {
+        "WidthMode": "Fill",
+        "HeightMode": "Fill",
+        "Align": "Center",
+        "Justify": "Center",
+        "PaddingInline": "L2",
+        "PaddingBlock": "L2"
+       },
+       "Border": {
+        "Width": "Semantic.Base.Structural.Divider.Width",
+        "Fill": {"kind": "solid", "color": "Semantic.Base.Accent.Default.Color"}
+       }
+      },
+      "children": [
+       {"part": "SpaceName", "of": "Text.BodyMedium", "children": [{"value": "主領域（Main Content）"}]}
+      ]
+     }
+    ]
+   },
+   {
+    "part": "Bench",
+    "of": "Application.Workbench",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Workbench"},
+    "props": {
+     "narrow": {"$": "bind", "path": "narrow"},
+     "label": {
+      "$": "choose",
+      "when": {"$": "equals", "of": {"$": "bind", "path": "area"}, "to": "records"},
+      "to": "資料",
+      "other": "連絡"
+     },
+     "titleBarContent": {
+      "leading": {
+       "$": "nodes",
+       "nodes": [
+        {
+         "part": "Hall",
+         "of": "Select.Plain",
+         "props": {
+          "label": "施設",
+          "value": {"$": "bind", "path": "hall"},
+          "options": [{"id": "main", "label": "本館"}, {"id": "west", "label": "西館"}]
+         }
+        }
+       ]
+      }
+     },
+     "functionBarContent": {
+      "items": [
+       {
+        "id": "records",
+        "label": "資料",
+        "icon": "files",
+        "current": {"$": "equals", "of": {"$": "bind", "path": "area"}, "to": "records"}
+       },
+       {
+        "id": "messages",
+        "label": "連絡",
+        "icon": "topics",
+        "current": {"$": "equals", "of": {"$": "bind", "path": "area"}, "to": "messages"}
+       }
+      ],
+      "secondary": [{"id": "settings", "label": "設定", "icon": "settings"}],
+      "profile": {
+       "id": "profile",
+       "label": "プロフィール",
+       "content": {
+        "$": "nodes",
+        "nodes": [{"part": "Me", "of": "Avatar.Medium", "props": {"initials": "SK"}}]
+       }
+      },
+      "onSelect": {"$": "event", "path": "go", "args": [{"$": "raised", "at": 0}]}
+     }
+    },
+    "children": [
+     {
+      "part": "Main",
+      "of": "MainContent.Base",
+      "props": {"narrow": {"$": "bind", "path": "narrow"}},
+      "slots": {
+       "title": [
+        {
+         "part": "Title",
+         "of": "Text.BodyLarge",
+         "props": {"weight": "Semibold"},
+         "children": [
+          {
+           "value": {
+            "$": "choose",
+            "when": {"$": "equals", "of": {"$": "bind", "path": "area"}, "to": "records"},
+            "to": "資料",
+            "other": "連絡"
+           }
+          }
+         ]
+        }
+       ],
+       "actions": [
+        {
+         "part": "Refresh",
+         "of": "IconButton.Primary",
+         "props": {"label": "更新", "onClick": {"$": "event", "path": "refresh"}},
+         "children": [{"part": "RefreshIcon", "of": "Icon.Small", "props": {"icon": "refresh"}}]
+        },
+        {
+         "part": "Detail",
+         "of": "IconButton.Primary",
+         "when": {
+          "$": "all",
+          "of": [
+           {"$": "not", "of": {"$": "bind", "path": "narrow"}},
+           {"$": "not", "of": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"}}
+          ]
+         },
+         "props": {
+          "label": {
+           "$": "choose",
+           "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "both"},
+           "to": "詳細を閉じる",
+           "other": "詳細を開く"
+          },
+          "onClick": {
+           "$": "event",
+           "path": "show",
+           "args": [
+            {
+             "$": "choose",
+             "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "both"},
+             "to": "list",
+             "other": "both"
+            }
+           ]
+          }
+         },
+         "children": [
+          {
+           "part": "DetailIcon",
+           "of": "Icon.Small",
+           "props": {
+            "icon": {
+             "$": "choose",
+             "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "both"},
+             "to": "close-detail",
+             "other": "open-detail"
+            }
+           }
+          }
+         ]
+        },
+        {
+         "part": "Apart",
+         "of": "IconButton.Primary",
+         "when": {"$": "not", "of": {"$": "bind", "path": "narrow"}},
+         "props": {"label": "別タブで開く", "onClick": {"$": "event", "path": "apart"}},
+         "children": [{"part": "ApartIcon", "of": "Icon.Small", "props": {"icon": "detach"}}]
+        }
+       ]
+      },
+      "children": [
+       {
+        "part": "Split",
+        "of": "SplitView.Primary",
+        "props": {
+         "regions": [
+          {
+           "name": "一覧",
+           "min": 30,
+           "visibility": {
+            "$": "choose",
+            "when": {
+             "$": "not",
+             "of": {
+              "$": "equals",
+              "of": {
+               "$": "choose",
+               "when": {
+                "$": "all",
+                "of": [
+                 {"$": "bind", "path": "narrow"},
+                 {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "both"}
+                ]
+               },
+               "to": "list",
+               "other": {"$": "bind", "path": "view"}
+              },
+              "to": "detail"
+             }
+            },
+            "to": "Visible",
+            "other": "Collapsed"
+           }
+          },
+          {
+           "name": "詳細",
+           "min": 30,
+           "visibility": {
+            "$": "choose",
+            "when": {
+             "$": "all",
+             "of": [
+              {
+               "$": "not",
+               "of": {
+                "$": "equals",
+                "of": {
+                 "$": "choose",
+                 "when": {
+                  "$": "all",
+                  "of": [
+                   {"$": "bind", "path": "narrow"},
+                   {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "both"}
+                  ]
+                 },
+                 "to": "list",
+                 "other": {"$": "bind", "path": "view"}
+                },
+                "to": "list"
+               }
+              }
+             ]
+            },
+            "to": "Visible",
+            "other": "Collapsed"
+           }
+          }
+         ]
+        },
+        "slots": {
+         "children": [
+          {
+           "part": "ListArea",
+           "of": "Frame.Primary",
+           "children": [
+            {
+             "part": "Open",
+             "of": "Button.Secondary",
+             "props": {
+              "onClick": {
+               "$": "event",
+               "path": "show",
+               "args": [
+                {"$": "choose", "when": {"$": "bind", "path": "narrow"}, "to": "detail", "other": "both"}
+               ]
+              }
+             },
+             "children": [
+              {
+               "value": {
+                "$": "choose",
+                "when": {"$": "equals", "of": {"$": "bind", "path": "area"}, "to": "records"},
+                "to": "春の展示会 · 会場図",
+                "other": "展示品の搬入時刻について"
+               }
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "part": "DetailArea",
+           "of": "Frame.Primary",
+           "appearance": {"Container": {"Gap": "L4"}},
+           "children": [
+            {
+             "part": "DetailHead",
+             "of": "Frame.Primary",
+             "appearance": {
+              "Container": {
+               "Direction": "Horizontal",
+               "Align": "Center",
+               "Justify": "SpaceBetween",
+               "WidthMode": "Fill"
+              }
+             },
+             "children": [
+              {
+               "part": "DetailName",
+               "of": "Text.BodyLarge",
+               "props": {"weight": "Semibold"},
+               "children": [{"value": "詳細"}]
+              },
+              {
+               "part": "ToList",
+               "of": "Button.Secondary",
+               "when": {"$": "bind", "path": "narrow"},
+               "props": {"onClick": {"$": "event", "path": "show", "args": ["list"]}},
+               "children": [{"value": "一覧へ"}]
+              },
+              {
+               "part": "Wide",
+               "of": "IconButton.Primary",
+               "when": {"$": "not", "of": {"$": "bind", "path": "narrow"}},
+               "props": {
+                "label": {
+                 "$": "choose",
+                 "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"},
+                 "to": "分割に戻す",
+                 "other": "詳細を全幅で表示"
+                },
+                "onClick": {
+                 "$": "event",
+                 "path": "show",
+                 "args": [
+                  {
+                   "$": "choose",
+                   "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"},
+                   "to": "both",
+                   "other": "detail"
+                  }
+                 ]
+                }
+               },
+               "children": [
+                {
+                 "part": "WideIcon",
+                 "of": "Icon.Small",
+                 "props": {
+                  "icon": {
+                   "$": "choose",
+                   "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"},
+                   "to": "split",
+                   "other": "maximize"
+                  }
+                 }
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "part": "Where",
+             "of": "Text.BodyMedium",
+             "children": [
+              {
+               "value": {
+                "$": "concat",
+                "of": [
+                 {
+                  "$": "choose",
+                  "when": {"$": "equals", "of": {"$": "bind", "path": "hall"}, "to": "main"},
+                  "to": "本館",
+                  "other": "西館"
+                 },
+                 " ／ ",
+                 {
+                  "$": "choose",
+                  "when": {"$": "equals", "of": {"$": "bind", "path": "area"}, "to": "records"},
+                  "to": "資料",
+                  "other": "連絡"
+                 }
+                ]
+               }
+              }
+             ]
+            },
+            {
+             "part": "Body",
+             "of": "Text.BodyMedium",
+             "children": [
+              {
+               "value": {
+                "$": "choose",
+                "when": {"$": "equals", "of": {"$": "bind", "path": "area"}, "to": "records"},
+                "to": "受付と休憩スペースは北口に設置します。",
+                "other": "午前9時に東口へ集合してください。"
+               }
+              }
+             ]
+            },
+            {
+             "part": "Told",
+             "of": "Text.BodySmall",
+             "when": {"$": "present", "of": {"$": "bind", "path": "told"}},
+             "props": {"role": "Status"},
+             "children": [{"value": {"$": "bind", "path": "told"}}]
+            }
+           ]
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "events": {
+  "go": [
+   {"args": ["records"], "set": {"area": "records"}},
+   {"args": ["messages"], "set": {"area": "messages"}}
+  ],
+  "show": [{"set": {"view": {"$": "raised", "at": 0}}}],
+  "refresh": [{"set": {"told": "更新しました"}}]
+ },
+ "options": {
+  "Variant": {"Base": {"shape": "Base"}, "Workbench": {"shape": "Workbench"}},
+  "初期表示": {"資料": {"area": "records"}, "連絡": {"area": "messages"}},
+  "幅": {
+   "画面に合わせる": {"narrow": {"$": "viewing", "path": "narrow"}, "small": false},
+   "狭い幅": {"narrow": true, "small": true}
+  }
+ },
+ "when": {"初期表示": {"Variant": ["Workbench"]}},
+ "card": {"set": {"shape": "Workbench"}},
+ "view": {"stacked": true, "wide": true},
+ "comparison": {"rows": "Variant", "layout": "stacked"}
+}

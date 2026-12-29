@@ -1,0 +1,272 @@
+/**
+ * 束を作る。
+ *
+ * @responsibility 描画（部品・CSS）と、それを使う閲覧画面・画面は、別の入口から別々に作る。
+ * @trace ARCH-000003
+ */
+
+import { existsSync, readFileSync } from "node:fs";
+import { isBuiltin } from "node:module";
+import { dirname, resolve } from "node:path";
+import react from "@vitejs/plugin-react";
+import { build, type InlineConfig, type Plugin, parseSync } from "vite";
+import { must } from "../contracts/must.ts";
+import { type Context, locateModule } from "../registry/context.ts";
+
+const home = resolve(import.meta.dirname, "../.."),
+  slash = (p: string) => p.replaceAll("\\", "/");
+/** 描画の束を使う側から見た、共有する実体。React と部品の Context を二重に持たせない。 */
+const shared: Readonly<Record<string, string>> = {
+  "shared:design": "Design",
+  "shared:react": "Design.React",
+  "shared:jsx": "Design.jsx",
+  "shared:dom": "Design.dom",
+};
+const reactParts: Readonly<Record<string, string>> = {
+  react: "shared:react",
+  "react/jsx-runtime": "shared:jsx",
+  "react-dom/client": "shared:dom",
+  "react-dom": "shared:design",
+};
+const host = slash(resolve(home, "src/viewer/system/system.ts"));
+/** 描画の束が公開するもの。UI・画面の描画は、使う側の束へ入れる。 */
+function isShared(name: string): boolean {
+  return (
+    /^@crdd\/design\/(web|icons|parts|host)$/.test(name) ||
+    /^@ui\/\w+\/(?!ui$|screens\/)/.test(name)
+  );
+}
+const ownHost = (name: string, importer: string) =>
+  name === "./system.ts" && slash(resolve(importer, "..", name)) === host;
+/** 使う側の参照が、描画の束の公開名にあることを確かめる。束の中では未定義の値になるだけで、止まらないため。 */
+function surfaceCheck(surface: readonly string[]): Plugin {
+  return {
+    name: "design-surface",
+    enforce: "post",
+    transform(code, id) {
+      for (const s of this.parse(code).body) {
+        if (
+          (s.type !== "ImportDeclaration" &&
+            s.type !== "ExportNamedDeclaration") ||
+          !s.source
+        )
+          continue;
+        const from = String(s.source.value);
+        if (
+          !isShared(from) &&
+          !ownHost(from, id) &&
+          reactParts[from] !== "shared:design"
+        )
+          continue;
+        for (const x of s.specifiers) {
+          const at =
+            x.type === "ImportSpecifier"
+              ? x.imported
+              : x.type === "ExportSpecifier"
+                ? x.local
+                : undefined;
+          const name = at && ("name" in at ? at.name : at.value);
+          if (name && !surface.includes(name))
+            throw Error(
+              "描画の束が公開していない名前 " +
+                name +
+                "（" +
+                from +
+                "） ← " +
+                slash(id),
+            );
+        }
+      }
+    },
+  };
+}
+/** 閲覧画面の実体。描画の束の入口（system.ts）と、そこから公開する表示領域（host.ts）は、束の一部として含む。 */
+const isViewing = (file: string) =>
+  file.startsWith(`${slash(resolve(home, "src/viewer"))}/`) &&
+  file !== host &&
+  file !== slash(resolve(home, "src/viewer/system/host.ts"));
+/** CSS の @import の先も含めて、閲覧画面の CSS を取り込んでいないか。取り込む経路を返す。 */
+function borrowed(file: string, path: readonly string[] = []): string[] {
+  const route = [...path, slash(file)];
+  if (isViewing(slash(file))) return route;
+  if (path.includes(slash(file)) || !existsSync(file)) return [];
+  for (const [, to] of readFileSync(file, "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .matchAll(/@import\s+(?:url\(\s*)?["']?([^"')\s;]+)/g)) {
+    const found = borrowed(resolve(dirname(file), must(to)), route);
+    if (found.length) return found;
+  }
+  return [];
+}
+/** 定義側は node_modules を持たない場所にある。React は Builder の一つだけを使う。 */
+function linked({ modules }: Context, runtime: string, share: boolean): Plugin {
+  const data = slash(must(modules["@product/runtime"]));
+  return {
+    name: "design-modules",
+    enforce: "pre",
+    async resolveId(name, importer) {
+      if (share) {
+        if (reactParts[name]) return { id: reactParts[name], external: true };
+        if (isShared(name) || ownHost(name, importer ?? ""))
+          return { id: "shared:design", external: true };
+      }
+      if (/^@(product|ui|crdd\/design)(\/|$)/.test(name)) {
+        const file = locateModule(modules, name);
+        if (!file) throw Error(`参照先がない ${name} ← ${importer}`);
+        return slash(file);
+      }
+      if (isBuiltin(name))
+        throw Error(
+          `ブラウザーの束に Node.js の処理が入る ${name} ← ${importer}`,
+        );
+      if (
+        /^react(-dom)?(\/|$)/.test(name) &&
+        importer &&
+        !importer.startsWith(slash(home))
+      )
+        return this.resolve(name, resolve(home, "src/build/bundle.ts"), {
+          skipSelf: true,
+        });
+      return;
+    },
+    // ブラウザーへは、Node.js の処理ではなく解決済みの値だけを渡す。
+    load(id) {
+      return slash(id) === data ? runtime : undefined;
+    },
+  };
+}
+/** 定義（構成・属性・方針）と、その書き方、定義から組み立てる構造のファイル。 */
+const isDefining = (file: string) =>
+  file === slash(resolve(home, "src/registry/logical.ts")) ||
+  /\/(?:CMP|UDC|UI|SCR)-\d{6}\/.*\.ts$/.test(file) ||
+  file.startsWith(`${slash(resolve(home, "src/contracts"))}/`);
+type Node = { type: string; start: number; end: number };
+/** 関数の中を除いて、呼び出しか、ほかの値の展開があるか。どちらも、束からは影響の有無が分からない。 */
+function calls(x: unknown): boolean {
+  if (Array.isArray(x)) return x.some(calls);
+  if (!x || typeof x !== "object") return false;
+  const { type } = x as Partial<Node>;
+  if (type === "ArrowFunctionExpression" || type === "FunctionExpression")
+    return false;
+  return (
+    type === "CallExpression" ||
+    type === "NewExpression" ||
+    type === "SpreadElement" ||
+    Object.values(x).some(calls)
+  );
+}
+/** 定義の値は、作るだけで外に影響しない。使わない値を束が落とせるように、それを束へ伝える。
+ *  表示用の計算だけを読む描画へ、構成と属性の定義を配らないため。値も、値を作る式も変えない。 */
+const definitionData: Plugin = {
+  name: "design-definition-data",
+  enforce: "pre",
+  transform(code, id) {
+    if (!isDefining(slash(id))) return;
+    const found: Node[] = [];
+    for (const s of parseSync(id, code).program.body) {
+      if (s.type === "ExportDefaultDeclaration") found.push(s.declaration);
+      const d = s.type === "ExportNamedDeclaration" ? s.declaration : s;
+      if (d?.type === "VariableDeclaration")
+        for (const x of d.declarations) if (x.init) found.push(x.init);
+    }
+    let out = code;
+    for (const x of found.filter(calls).sort((a, b) => b.start - a.start))
+      out = `${out.slice(0, x.start)}/* @__PURE__ */ (() => (${out.slice(x.start, x.end)}))()${out.slice(x.end)}`;
+    return { code: out, map: null, moduleSideEffects: false };
+  },
+};
+export type Bundled = {
+  exports: readonly string[];
+  modules: readonly string[];
+};
+/** 描画の束にある React と部品の描画を、使う側の束がもう一度取り込んでいないこと。二つあると、部品どうしの Context が別物になる。
+ *  React を使わない定数だけの .ts（定義と描画が同じ表を読むもの）は、二つあっても同じ値なので数えない。 */
+function twice(drawn: Bundled, used: readonly string[]): string[] {
+  const one = new Set(drawn.modules);
+  return used.filter(
+    (m) =>
+      one.has(m) &&
+      (/\/node_modules\/(?:react|react-dom|scheduler)\//.test(m) ||
+        (/\/generated\//.test(m) &&
+          (m.endsWith(".tsx") ||
+            /from\s*['"]react/.test(readFileSync(m, "utf8"))))),
+  );
+}
+/** drawn（描画の束）を渡すと、使う側の束として参照と重複を照合する。渡さなければ、描画の束そのものを作る。 */
+export async function bundle(
+  context: Context,
+  runtime: string,
+  entry: string,
+  out: { dir: string; name: string; global: string; drawn?: Bundled },
+): Promise<Bundled> {
+  const share = out.drawn !== undefined;
+  const config: InlineConfig = {
+    root: home,
+    configFile: false,
+    publicDir: false,
+    logLevel: "warn",
+    plugins: [
+      linked(context, runtime, share),
+      definitionData,
+      react(),
+      ...(out.drawn ? [surfaceCheck(out.drawn.exports)] : []),
+    ],
+    define: { "process.env.NODE_ENV": '"production"' },
+    build: {
+      outDir: out.dir,
+      emptyOutDir: false,
+      copyPublicDir: false,
+      modulePreload: false,
+      target: "es2022",
+      lib: {
+        entry,
+        name: out.global,
+        formats: ["iife"],
+        fileName: () => `${out.name}.js`,
+        cssFileName: out.name,
+      },
+      rollupOptions: { output: { globals: { ...shared } } },
+    },
+  };
+  const result = await build(config),
+    chunks = (Array.isArray(result) ? result : [result])
+      .flatMap((r) => ("output" in r ? r.output : []))
+      .filter((c) => c.type === "chunk");
+  const made = {
+      exports: chunks.flatMap((c) => c.exports),
+      modules: chunks.flatMap((c) => c.moduleIds.map(slash)),
+    },
+    again = out.drawn ? twice(out.drawn, made.modules) : [];
+  // 直接の参照は読み込みの時点で止める。ここでは、中継のファイルと CSS を経由した取り込みを見つける。
+  const indirect = share
+    ? []
+    : made.modules
+        .map((m) => m.replace(/^\0/, "").replace(/\?.*$/, ""))
+        .flatMap((m) =>
+          m.endsWith(".css") ? [borrowed(m)] : isViewing(m) ? [[m]] : [],
+        )
+        .filter((r) => r.length);
+  // 定義の一覧を読むのは閲覧画面だけ。描画と画面の束には、表示用の計算だけが入る。
+  const marks = slash(resolve(home, "src/contracts/composition.ts")),
+    reads = made.modules.includes(
+      slash(must(context.modules["@product/definitions"])),
+    );
+  if (
+    !reads &&
+    chunks.some((c) =>
+      Object.entries(c.modules).some(
+        ([m, x]) => slash(m) === marks && x.renderedLength > 0,
+      ),
+    )
+  )
+    throw Error(
+      `構成の定義が描画の束に残る ${out.name}：${made.modules.filter((m) => /\/(?:UDC|CMP|UI|SCR)-\d{6}\/definition\.ts$/.test(m)).join("・")}（最上位の値を分割して受け取らず、一つの名前で受ける）`,
+    );
+  if (indirect.length)
+    throw Error(
+      `描画から閲覧画面への参照 ${indirect.map((r) => r.join(" → ")).join("・")}`,
+    );
+  if (again.length)
+    throw Error(`描画の束と二重に取り込む ${out.name}：${again.join("・")}`);
+  return made;
+}

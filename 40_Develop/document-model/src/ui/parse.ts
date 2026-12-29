@@ -229,16 +229,20 @@ export function parseUiDefinition(
         },
       }
     : null;
+  const hasScreens = !lines.some(
+    ({ text }) => text.trim() === "成果物種別: UI定義（画面なし）",
+  );
   const base = captureUiDocument(
     captured,
     {
-      kind: "definition",
+      kind: hasScreens ? "definition" : "definition_without_screens",
       mode: options.mode === undefined ? "evaluated" : options.mode,
     },
     visible.content,
   );
   const model: UiDefinition = {
     ...base,
+    hasScreens,
     correspondenceTitle,
     correspondenceSections,
     expectedIdentity,
@@ -420,6 +424,10 @@ export function parseUiIndex(
       ),
       iaIds: [...(match.groups.ia ?? "").matchAll(/IA-[0-9]{6}/gu)].map(
         (item) => item[0],
+      ),
+      hasScreens: !(
+        match.groups.ux?.trim() === "画面なし" &&
+        match.groups.ia?.trim() === "画面なし"
       ),
       cells: row.cells,
       location: row.location,

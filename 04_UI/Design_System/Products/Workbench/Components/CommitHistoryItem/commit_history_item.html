@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Commit History Item｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/CommitHistoryItem" data-version="ds.6" data-part="CommitHistoryItem"><main>
+<h1>Commit History Item</h1>
+<p class="lead">コミットの件名・作成者・日時と履歴のつながりを読みます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>List Item の Primary に、履歴のつながりを示す縦の線と節の印を加えて一行を表す。分岐・合流の図は持たない。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>コミット履歴の行に使う。</p>
+<div class="recordTable"><table><thead><tr><th>位置</th><th>置くもの</th></tr></thead><tbody><tr><td>先頭（Leading、Stretch）</td><td>1px の縦の線と、上下の中央の節の印</td></tr><tr><td>表題</td><td>件名</td></tr><tr><td>補足</td><td>作成者と日時</td></tr><tr><td>末尾</td><td>ID</td></tr></tbody></table></div></section>
+<section><h2>設計根拠</h2>
+<p>List Item を使う製品固有の部品（Custom）として、業務の意味の表現を汎用部品と分けて独立に変更・検証するため登録する。</p></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>縦の線は行の上下の端までつなぎ、行の間に隙間を作らず、行の高さが違っても切れない。</li><li>縦の線は選択・Hover で動かない。</li><li>線と印は装飾として読み上げから外す。</li></ul></section><p class="sample-caption">UDC-000003%uFF08%u6240%u5C5E%20UI-000021%u30FBWorkbench%uFF09 ／ Components/CommitHistoryItem ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/UDC-000003/component_definition.md</code></p>
+</main></body></html>

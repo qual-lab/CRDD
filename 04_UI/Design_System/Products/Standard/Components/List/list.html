@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>List｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/List" data-version="ds.6" data-part="List"><main>
+<h1>List</h1>
+<p class="lead">複数の記録から、確認したい対象を選びます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>集合・順序・グループ・選択の方式を持つ。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<div class="recordTable"><table><thead><tr><th>Variant</th><th>場面</th></tr></thead><tbody><tr><td>Primary</td><td>一つの並び</td></tr><tr><td>Section</td><td>見出し付きのグループの並び</td></tr></tbody></table></div></section>
+<section><h2>設計根拠</h2>
+<ul><li>選択なし・単一・複数は、利用側が指定する振る舞いとして扱い、Variant にしない。</li><li>範囲選択、グループ内の一括選択、絞り込み外の選択の区別を共通に持つ。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>Section は、グループの見出し（名前・件数・補足・開閉）とグループ内の字下げを持つ。件数は、絞り込み中に表示件数と総数を示す。</li><li>0件の表示は State View を利用側が渡す。Section ではグループごとに0件を示せる。</li><li>畳んだグループを0件と扱わない。</li></ul></section><p class="sample-caption">CMP-000046%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/List ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000046/component_definition.md</code></p>
+</main></body></html>

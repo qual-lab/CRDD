@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Text Area｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/TextArea" data-version="ds.6" data-part="TextArea"><main>
+<h1>Text Area</h1>
+<p class="lead">段落を含む文章やメモを編集します。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>下書き管理は外側が持つ。自分の幅は持たず、置き場所の幅に合わせる（入力欄の幅は置き場所が決める）。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>段落を含む文章やメモを編集する場面で、単独でも Form Field の中でも使う。設定の JSON などコードを書く欄は、<code>code</code> で等幅の書体にする。</p></section>
+<section><h2>設計根拠</h2>
+<p>高さは標準操作高（単行の操作高）に固定せず、行数（rows、既定3行）と最小高から始めて、利用者が縦にだけ伸縮できる。</p></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>未保存、読取専用、選択位置の復帰を扱う。</li><li>読取専用・無効・Invalid の扱いは Text Field と同じにする。</li><li>書体は Text（本文または等幅）が決める。</li></ul></section><p class="sample-caption">CMP-000022%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/TextArea ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000022/component_definition.md</code></p>
+</main></body></html>

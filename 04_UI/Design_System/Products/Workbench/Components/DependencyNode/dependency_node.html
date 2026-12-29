@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dependency Node｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/DependencyNode" data-version="ds.6" data-part="DependencyNode"><main>
+<h1>Dependency Node</h1>
+<p class="lead">依存の中の一つの項目を表します。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>名称（2行まで）と、利用側が渡す補足（Identifier・状態など）を子として載せる。関係線の強調、座標、配置・配線、後続の判定、項目間の移動は <a href="../../../../Products/Workbench/Components/Dependency/dependency.html">Dependency</a> が持ち、項目はグラフの知識を持たない。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>Dependency の一つの項目を表示し、操作するときに使う。大きさは置き場所（Dependency の配置）に合わせ、項目自身には幅を持たせない。</p></section>
+<section><h2>設計根拠</h2>
+<ul><li><a href="../../../../Products/Workbench/Components/Container/container.html">Container</a> の Card（選べる）を一つの操作面として使う。選択・Hover・Pressed・Disabled・焦点の描画は Card に任せ、選択用の描画を複製しない。</li><li>固有の差は、未選択の後続の枠（選択マークの色の 65%、1px、印なし）と内側の間隔だけとする。</li><li>旧 Graph Node の責務を引き継ぐ。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>後続の枠は通常の枠と二重に描かない。選択と重なったら Card の選択の表示を優先し、焦点はどちらにも重ねる。</li><li>状態の Badge は親から色を変えない。</li></ul></section><p class="sample-caption">CMP-000056%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/DependencyNode ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000056/component_definition.md</code></p>
+</main></body></html>

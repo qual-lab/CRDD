@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tool Bar｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/ToolBar" data-version="ds.6" data-part="ToolBar"><main>
+<h1>Tool Bar</h1>
+<p class="lead">同じ対象に作用する操作を一列にまとめます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>操作群・区切り・折返しの配置だけを持つ。操作の意味・可否・処理と、どの操作をどの群に置くかは利用側が渡す。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>同じ対象に作用する操作を並べるときに使う。構成は、日程・Graph・Files で異なる。</p>
+<div class="recordTable"><table><thead><tr><th>置くもの</th><th>渡し方</th></tr></thead><tbody><tr><td>操作のまとまり</td><td>groups。群ごとに区切って並ぶ</td></tr><tr><td>右端へ寄せる末尾の群</td><td>end</td></tr></tbody></table></div></section>
+<section><h2>設計根拠</h2>
+<ul><li>Variant は Primary だけとする。</li><li>群の区切りは Divider の Vertical とし、Separator の部位（Separator.Container.HeightMode など）で受ける。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>幅が足りないときは群ごとに折り返す。</li><li>label を渡すと、群全体を一つのまとまり（group）として読み上げる。</li></ul></section><p class="sample-caption">CMP-000071%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/ToolBar ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000071/component_definition.md</code></p>
+</main></body></html>

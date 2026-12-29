@@ -13,6 +13,10 @@ CRDD自身（このフォルダ内のメソドロジー文書）の変更履歴�
 
 ### Unreleased
 
+- Added the Design System Builder. `node template/tools/crdd-design-system-builder.ts build` generates values, components, and a browser view that opens from `file:` out of the UI definitions in `04_UI/Definitions/`. Projects that do not use it need no change. See the [workflow](19_Workflows/05_Design_System_Builder.md).
+- Added a UI definition template for a shared design that has no screens of its own (`ui_definition_without_screens.md`). The repository checks accept it without UX or IA analysis, screens, or trials. Existing UI definitions need no change.
+- The visual-preview localhost server now lets its own pages embed each other in frames. Embedding from any other origin is still refused.
+- The CRDD brand icons moved to `04_UI/Definitions/UI-000024/Assets/Logos/`. Update direct references to `04_UI/Assets/Brand/`.
 - Before presenting a recommendation, including advice and review fixes, apply the [shared proposal checks](11_Skill.md#before-proposal). Approval authority is unchanged.
   - From v0.21.0 to the v0.22.0 candidate: `change_classification: breaking`, `migration_required: true`
   - Check migration criteria even when retaining local instructions. Update workflows that skip the checks or defer them until after the decision or initial proposal, including advice without a formal review.
@@ -1156,6 +1160,10 @@ The following describes the historical v0.1.0 files and does not describe the cu
 
 ### 未リリース
 
+- Design System Builderを追加した。`node template/tools/crdd-design-system-builder.ts build`で、UIの定義（`04_UI/Definitions/`）から値・部品・`file:`で開ける閲覧画面を生成する。使わないプロジェクトの対応は不要。[手順](19_Workflows/05_Design_System_Builder.md)を参照する。
+- 画面を持たない共通の設計のために、UI定義のひな型（`ui_definition_without_screens.md`）を追加した。リポジトリの検査は、UX・IAの分析、画面、試行がなくても受け付ける。既存のUI定義の対応は不要。
+- visual-previewのlocalhost配信で、同じ配信元の文書どうしを枠で開けるようにした。別の配信元からの埋込みは引き続き拒む。
+- CRDDのブランドアイコンを`04_UI/Definitions/UI-000024/Assets/Logos/`へ移した。`04_UI/Assets/Brand/`を直接参照している場合は書き換える。
 - 助言やレビューでの是正案も含め、判断を伴う案を示す前に[共通の確認](11_Skill.md#before-proposal)を行う。承認権限は変更なし
   - v0.21.0からv0.22.0候補へ：`change_classification: breaking`、`migration_required: true`
   - 既存の案内を維持する場合も移行完了の条件を確認する。専門判断前や案の初回提示前に確認を済ませていない運用は、レビューのない助言も含めて更新する

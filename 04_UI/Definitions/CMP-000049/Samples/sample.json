@@ -1,0 +1,518 @@
+{
+ "page": {
+  "category": "Collections",
+  "path": "Components/TreeItem/tree_item.html",
+  "viewpoint": "葉と子を持つ項目で、未選択・選択中と開閉を比べ、名称の開始位置がそろうことを確かめます。",
+  "format": "states"
+ },
+ "properties": {
+  "shape": "Primary",
+  "at": "a",
+  "open": ["b"],
+  "rows": [
+   {
+    "id": "b",
+    "label": "案内の準備",
+    "children": [{"id": "a", "label": "案内文を下書きする"}, {"id": "c", "label": "申込みの受付を用意する"}]
+   }
+  ],
+  "dated": [
+   {
+    "id": "b",
+    "label": "案内の準備",
+    "start": 20556,
+    "end": 20571,
+    "children": [
+     {"id": "a", "label": "案内文を下書きする", "start": 20556, "end": 20561},
+     {"id": "c", "label": "申込みの受付を用意する", "start": 20559, "end": 20563}
+    ]
+   }
+  ]
+ },
+ "composition": {
+  "group": [
+   {
+    "part": "A",
+    "of": "Frame.Primary",
+    "appearance": {
+     "Container": {
+      "WidthMode": "Fixed",
+      "Width": {"value": 280, "unit": "px"},
+      "MaxWidth": {"value": 100, "unit": "%"}
+     }
+    },
+    "children": [
+     {
+      "part": "Tree",
+      "of": "Tree.Primary",
+      "props": {
+       "items": {"$": "bind", "path": "rows"},
+       "label": "見本",
+       "selected": {"$": "bind", "path": "at"},
+       "expanded": {"$": "bind", "path": "open"},
+       "onSelect": {"$": "event", "path": "pick"},
+       "onExpandedChange": {"$": "event", "path": "fold"}
+      }
+     }
+    ],
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Primary"}
+   },
+   {
+    "part": "B",
+    "of": "Frame.Primary",
+    "appearance": {
+     "Container": {
+      "WidthMode": "Fixed",
+      "Width": {"value": 360, "unit": "px"},
+      "MaxWidth": {"value": 100, "unit": "%"}
+     }
+    },
+    "children": [
+     {
+      "part": "Grid",
+      "of": "TreeGrid.Primary",
+      "props": {
+       "items": {"$": "bind", "path": "rows"},
+       "columns": [
+        {
+         "id": "name",
+         "label": "名称",
+         "render": {"$": "nodes", "nodes": [{"value": {"$": "bind", "path": "row.node.label"}}]}
+        },
+        {
+         "id": "state",
+         "label": "状態",
+         "width": 106,
+         "render": {
+          "$": "nodes",
+          "nodes": [
+           {
+            "part": "State",
+            "of": "Badge.Dot",
+            "props": {
+             "tone": {
+              "$": "choose",
+              "when": {"$": "equals", "of": {"$": "bind", "path": "row.node.id"}, "to": "c"},
+              "to": "Error",
+              "other": "Accent"
+             }
+            },
+            "children": [
+             {
+              "value": {
+               "$": "choose",
+               "when": {"$": "equals", "of": {"$": "bind", "path": "row.node.id"}, "to": "c"},
+               "to": "遅れ",
+               "other": "進行中"
+              }
+             }
+            ]
+           }
+          ]
+         }
+        }
+       ],
+       "label": "見本",
+       "selected": {"$": "bind", "path": "at"},
+       "expanded": {"$": "bind", "path": "open"},
+       "onSelect": {"$": "event", "path": "pick"},
+       "onExpandedChange": {"$": "event", "path": "fold"}
+      }
+     }
+    ],
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Grid"}
+   },
+   {
+    "part": "C",
+    "of": "Frame.Primary",
+    "appearance": {
+     "Container": {
+      "WidthMode": "Fixed",
+      "Width": {"value": 560, "unit": "px"},
+      "MaxWidth": {"value": 100, "unit": "%"},
+      "HeightMode": "Fixed",
+      "Height": {"value": 200, "unit": "px"}
+     }
+    },
+    "children": [
+     {
+      "part": "Dates",
+      "of": "Timeline.Primary",
+      "props": {
+       "items": {"$": "bind", "path": "dated"},
+       "today": 20558,
+       "label": "見本",
+       "selected": {"$": "bind", "path": "at"},
+       "expanded": {"$": "bind", "path": "open"},
+       "onSelect": {"$": "event", "path": "pick"},
+       "onExpandedChange": {"$": "event", "path": "fold"}
+      },
+      "slots": {"render": [{"value": {"$": "bind", "path": "row.node.label"}}]}
+     }
+    ],
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Timeline"}
+   },
+   {
+    "part": "D",
+    "of": "Frame.Primary",
+    "appearance": {
+     "Container": {
+      "WidthMode": "Fixed",
+      "Width": {"value": 280, "unit": "px"},
+      "MaxWidth": {"value": 100, "unit": "%"}
+     }
+    },
+    "children": [
+     {
+      "part": "Base",
+      "of": "Tree.Base",
+      "props": {
+       "items": [{"id": "b", "label": "案内の準備"}, {"id": "a", "label": "案内文を下書きする"}],
+       "folds": ["b"],
+       "label": "見本",
+       "selected": {"$": "bind", "path": "at"},
+       "expanded": {"$": "bind", "path": "open"},
+       "onSelect": {"$": "event", "path": "pick"},
+       "onExpandedChange": {"$": "event", "path": "fold"}
+      },
+      "slots": {
+       "render": [
+        {
+         "part": "LineRow",
+         "of": "Frame.Primary",
+         "appearance": {
+          "Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}
+         },
+         "children": [
+          {
+           "part": "Line",
+           "of": "Text.BodyLarge",
+           "children": [{"value": {"$": "bind", "path": "row.node.label"}}]
+          },
+          {
+           "part": "Now",
+           "of": "Badge.Dot",
+           "when": {"$": "equals", "of": {"$": "bind", "path": "row.node.id"}, "to": "b"},
+           "props": {"tone": "Accent"},
+           "children": [{"value": "進行中"}]
+          }
+         ]
+        }
+       ],
+       "below": [
+        {
+         "part": "Below",
+         "of": "Frame.Primary",
+         "appearance": {"Container": {"PaddingInlineStart": "L8", "PaddingBlock": "L2"}},
+         "children": [
+          {
+           "part": "More",
+           "of": "Text.BodySmall",
+           "children": [{"value": "行の下に置く内容（図・説明など）。行の選択・状態の表示には含めない。"}]
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Base"}
+   }
+  ]
+ },
+ "events": {
+  "pick": [{"set": {"at": {"$": "raised", "at": 0}}}],
+  "fold": [{"set": {"open": {"$": "raised", "at": 0}}}]
+ },
+ "options": {
+  "Variant": {
+   "Primary": {"shape": "Primary"},
+   "Grid": {"shape": "Grid"},
+   "Timeline": {"shape": "Timeline"},
+   "Base": {"shape": "Base"}
+  }
+ },
+ "states": {
+  "properties": {
+   "shape": "Primary",
+   "at": "a",
+   "open": ["b"],
+   "rows": [
+    {
+     "id": "b",
+     "label": "案内の準備",
+     "children": [{"id": "a", "label": "案内文を下書きする"}, {"id": "c", "label": "申込みの受付を用意する"}]
+    }
+   ],
+   "dated": [
+    {
+     "id": "b",
+     "label": "案内の準備",
+     "start": 20556,
+     "end": 20571,
+     "children": [
+      {"id": "a", "label": "案内文を下書きする", "start": 20556, "end": 20561},
+      {"id": "c", "label": "申込みの受付を用意する", "start": 20559, "end": 20563}
+     ]
+    }
+   ]
+  },
+  "composition": {
+   "group": [
+    {
+     "part": "A",
+     "of": "Frame.Primary",
+     "appearance": {
+      "Container": {
+       "WidthMode": "Fixed",
+       "Width": {"value": 280, "unit": "px"},
+       "MaxWidth": {"value": 100, "unit": "%"}
+      }
+     },
+     "children": [
+      {
+       "part": "Tree",
+       "of": "Tree.Primary",
+       "props": {
+        "items": {"$": "bind", "path": "rows"},
+        "label": "見本",
+        "selected": {"$": "bind", "path": "at"},
+        "expanded": {"$": "bind", "path": "open"},
+        "onSelect": {"$": "event", "path": "pick"},
+        "onExpandedChange": {"$": "event", "path": "fold"}
+       }
+      }
+     ],
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Primary"}
+    },
+    {
+     "part": "B",
+     "of": "Frame.Primary",
+     "appearance": {
+      "Container": {
+       "WidthMode": "Fixed",
+       "Width": {"value": 360, "unit": "px"},
+       "MaxWidth": {"value": 100, "unit": "%"}
+      }
+     },
+     "children": [
+      {
+       "part": "Grid",
+       "of": "TreeGrid.Primary",
+       "props": {
+        "items": {"$": "bind", "path": "rows"},
+        "columns": [
+         {
+          "id": "name",
+          "label": "名称",
+          "render": {"$": "nodes", "nodes": [{"value": {"$": "bind", "path": "row.node.label"}}]}
+         },
+         {
+          "id": "state",
+          "label": "状態",
+          "width": 106,
+          "render": {
+           "$": "nodes",
+           "nodes": [
+            {
+             "part": "State",
+             "of": "Badge.Dot",
+             "props": {
+              "tone": {
+               "$": "choose",
+               "when": {"$": "equals", "of": {"$": "bind", "path": "row.node.id"}, "to": "c"},
+               "to": "Error",
+               "other": "Accent"
+              }
+             },
+             "children": [
+              {
+               "value": {
+                "$": "choose",
+                "when": {"$": "equals", "of": {"$": "bind", "path": "row.node.id"}, "to": "c"},
+                "to": "遅れ",
+                "other": "進行中"
+               }
+              }
+             ]
+            }
+           ]
+          }
+         }
+        ],
+        "label": "見本",
+        "selected": {"$": "bind", "path": "at"},
+        "expanded": {"$": "bind", "path": "open"},
+        "onSelect": {"$": "event", "path": "pick"},
+        "onExpandedChange": {"$": "event", "path": "fold"}
+       }
+      }
+     ],
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Grid"}
+    },
+    {
+     "part": "C",
+     "of": "Frame.Primary",
+     "appearance": {
+      "Container": {
+       "WidthMode": "Fixed",
+       "Width": {"value": 560, "unit": "px"},
+       "MaxWidth": {"value": 100, "unit": "%"},
+       "HeightMode": "Fixed",
+       "Height": {"value": 200, "unit": "px"}
+      }
+     },
+     "children": [
+      {
+       "part": "Dates",
+       "of": "Timeline.Primary",
+       "props": {
+        "items": {"$": "bind", "path": "dated"},
+        "today": 20558,
+        "label": "見本",
+        "selected": {"$": "bind", "path": "at"},
+        "expanded": {"$": "bind", "path": "open"},
+        "onSelect": {"$": "event", "path": "pick"},
+        "onExpandedChange": {"$": "event", "path": "fold"}
+       },
+       "slots": {"render": [{"value": {"$": "bind", "path": "row.node.label"}}]}
+      }
+     ],
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Timeline"}
+    },
+    {
+     "part": "D",
+     "of": "Frame.Primary",
+     "appearance": {
+      "Container": {
+       "WidthMode": "Fixed",
+       "Width": {"value": 280, "unit": "px"},
+       "MaxWidth": {"value": 100, "unit": "%"}
+      }
+     },
+     "children": [
+      {
+       "part": "Base",
+       "of": "Tree.Base",
+       "props": {
+        "items": [{"id": "b", "label": "案内の準備"}, {"id": "a", "label": "案内文を下書きする"}],
+        "folds": ["b"],
+        "label": "見本",
+        "selected": {"$": "bind", "path": "at"},
+        "expanded": {"$": "bind", "path": "open"},
+        "onSelect": {"$": "event", "path": "pick"},
+        "onExpandedChange": {"$": "event", "path": "fold"}
+       },
+       "slots": {
+        "render": [
+         {
+          "part": "LineRow",
+          "of": "Frame.Primary",
+          "appearance": {
+           "Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}
+          },
+          "children": [
+           {
+            "part": "Line",
+            "of": "Text.BodyLarge",
+            "children": [{"value": {"$": "bind", "path": "row.node.label"}}]
+           },
+           {
+            "part": "Now",
+            "of": "Badge.Dot",
+            "when": {"$": "equals", "of": {"$": "bind", "path": "row.node.id"}, "to": "b"},
+            "props": {"tone": "Accent"},
+            "children": [{"value": "進行中"}]
+           }
+          ]
+         }
+        ],
+        "below": [
+         {
+          "part": "Below",
+          "of": "Frame.Primary",
+          "appearance": {"Container": {"PaddingInlineStart": "L8", "PaddingBlock": "L2"}},
+          "children": [
+           {
+            "part": "More",
+            "of": "Text.BodySmall",
+            "children": [{"value": "行の下に置く内容（図・説明など）。行の選択・状態の表示には含めない。"}]
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ],
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Base"}
+    }
+   ]
+  },
+  "variants": {
+   "Primary": {"shape": "Primary"},
+   "Grid": {"shape": "Grid"},
+   "Timeline": {"shape": "Timeline"},
+   "Base": {"shape": "Base"}
+  },
+  "targetLabel": "項目",
+  "targets": {
+   "Primary": [
+    {
+     "id": "leaf",
+     "label": "葉",
+     "at": {"role": "treeitem", "name": "案内文を下書きする"},
+     "set": {"Default": {"at": "none"}, "Selected": {"at": "a"}}
+    },
+    {
+     "id": "branch",
+     "label": "子を持つ",
+     "at": {"role": "treeitem", "name": "案内の準備"},
+     "set": {"Default": {"at": "none", "open": []}, "Selected": {"at": "b"}, "Expanded": {"open": ["b"]}}
+    }
+   ],
+   "Grid": [
+    {
+     "id": "leaf",
+     "label": "葉",
+     "at": {"role": "row", "name": "案内文を下書きする"},
+     "set": {"Default": {"at": "none"}, "Selected": {"at": "a"}}
+    },
+    {
+     "id": "branch",
+     "label": "子を持つ",
+     "at": {"role": "row", "name": "案内の準備"},
+     "set": {"Default": {"at": "none", "open": []}, "Selected": {"at": "b"}, "Expanded": {"open": ["b"]}}
+    }
+   ],
+   "Timeline": [
+    {
+     "id": "leaf",
+     "label": "葉",
+     "at": {"role": "row", "name": "案内文を下書きする"},
+     "set": {"Default": {"at": "none"}, "Selected": {"at": "a"}}
+    },
+    {
+     "id": "branch",
+     "label": "子を持つ",
+     "at": {"role": "row", "name": "案内の準備"},
+     "set": {"Default": {"at": "none", "open": []}, "Selected": {"at": "b"}, "Expanded": {"open": ["b"]}}
+    }
+   ],
+   "Base": [
+    {
+     "id": "leaf",
+     "label": "葉",
+     "at": {"role": "treeitem", "name": "案内文を下書きする"},
+     "set": {"Default": {"at": "none"}, "Selected": {"at": "a"}}
+    },
+    {
+     "id": "branch",
+     "label": "子を持つ",
+     "at": {"role": "treeitem", "name": "案内の準備"},
+     "set": {"Default": {"at": "none", "open": []}, "Selected": {"at": "b"}, "Expanded": {"open": ["b"]}}
+    }
+   ]
+  },
+  "note": "焦点は行に重ねる。開閉の操作は行の中の別の操作で、Tab では移らず、行で → ← を押して開閉する。開閉を押しても選択は変わらない。Base は、開いたときに子の行の代わりに行の下の内容を示す。"
+ }
+}

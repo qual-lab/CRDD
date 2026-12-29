@@ -88,6 +88,14 @@ export function inspectUiRepository(
       "UI-XXXXXX",
       "ui_definition.md",
     ),
+    path.join(
+      root,
+      "template",
+      "04_UI",
+      "Definitions",
+      "UI-XXXXXX",
+      "ui_definition_without_screens.md",
+    ),
   ];
   const uiProjectionTemplates = [
     path.join(root, "template", "04_UI", "01_User_Interface.md"),
@@ -212,6 +220,7 @@ export function inspectUiRepository(
     [requiredTemplates[0], "analysis_ux"],
     [requiredTemplates[1], "analysis_ia"],
     [requiredTemplates[2], "definition"],
+    [requiredTemplates[3], "definition"],
   ] as const) {
     if (!lstatIfPresent(templatePath)?.isFile()) continue;
     const source = {

@@ -4,10 +4,12 @@
 
 - CMP ID: `CMP-000082`
 - 定義版: 1
-- 状態: 発行済み・内容未承認
+- 状態: 廃止・移行済み
+- 後継: [UDC-000006](../UDC-000006/component_definition.md)
+- 移行の理由: Workbenchだけで使うため、製品固有の部品へ移した。
 - 技術キー: `Components/WorkCard`
 - 対象資産版: `ds.6`
-- 操作見本: [Work Card](../../Design_System/Components/WorkCard/work_card.html)
+- 操作見本: [Work Card](../../Design_System/Products/Workbench/Components/WorkCard/work_card.html)
 
 ## 目的と採否
 
@@ -29,10 +31,15 @@ Container の Card（Selectable）・Identifier・Text を使い、Identifier・
 
 ## 共通利用と検証
 
-[直接・間接利用](../../02_Visual_Design.html#usage)は画面登録から確認する。試行での利用を複数画面への組込実績とは扱わない。[対応表と未確認範囲](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#d27-map)。
+[直接・間接利用](../../02_Visual_Design.html#UI-000021~usage)は画面登録から確認する。試行での利用を複数画面への組込実績とは扱わない。[対応表と未確認範囲](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#d27-map)。
 
 ## 変更履歴
 
 第1版（候補）　Tree・Board・Timeline・Dependency・Charts の再設計で発行し、Card（CMP-000062）から Container の Card（Selectable）へ移行した。
 選択の表示を Card の描画に任せ、中の Identifier はコピーの操作を出さないようにした。
 継承の判断：List Item・Tree Item・Container 等をそのまま置き、それらの属性を変えないため、継承ではなく利用とする。
+意匠と配置の差は、定義から生成する公開入力 appearance（部位 → 属性 → 状態）で受ける。
+選択の処理を onSelect にした（旧 select）。
+寸法は [Frame](../CMP-000091/component_definition.md) から受け継ぎ、構成部品の属性は部位ごとの ID で受ける。
+大きさは部品自身の Container だけで指定し、カード（Card）の寸法としては公開しない。
+この部品が決して描かない部位の属性は、理由を定義に書いて公開から外した。

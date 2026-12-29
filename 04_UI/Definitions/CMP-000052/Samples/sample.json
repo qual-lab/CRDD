@@ -1,0 +1,261 @@
+{
+ "page": {
+  "category": "Collections",
+  "path": "Components/BoardColumn/board_column.html",
+  "viewpoint": "見出しと件数を残し、0件でも列を消さないこと、開閉とカードの選択が別の操作であることを確かめます。",
+  "format": "arrangement"
+ },
+ "properties": {
+  "lanes": {"$": "sample", "path": "UI-000024/sample.data.plan.lanes.通常"},
+  "narrow": true,
+  "at": "A-12",
+  "open0": false,
+  "open1": false,
+  "open2": true,
+  "open3": false,
+  "open4": false
+ },
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {
+     "$": "choose",
+     "when": {"$": "bind", "path": "narrow"},
+     "to": {"value": 360, "unit": "px"},
+     "other": {"value": 760, "unit": "px"}
+    },
+    "MaxWidth": {"value": 100, "unit": "%"},
+    "HeightMode": "Fixed",
+    "Height": {
+     "$": "choose",
+     "when": {"$": "bind", "path": "narrow"},
+     "to": {"value": 520, "unit": "px"},
+     "other": {"value": 300, "unit": "px"}
+    }
+   }
+  },
+  "children": [
+   {
+    "part": "Work",
+    "of": "Board.Primary",
+    "props": {
+     "label": "状態ごとの項目",
+     "lanes": {
+      "$": "repeat",
+      "each": {"of": {"$": "bind", "path": "lanes"}, "as": "lane", "key": {"$": "bind", "path": "lane.id"}},
+      "item": {
+       "id": {"$": "bind", "path": "lane.id"},
+       "title": {"$": "bind", "path": "lane.title"},
+       "empty": {
+        "$": "nodes",
+        "nodes": [
+         {"part": "None", "of": "StateView.Primary", "props": {"kind": "Empty", "message": "この状態の項目はありません。"}}
+        ]
+       },
+       "items": {
+        "$": "repeat",
+        "each": {"of": {"$": "bind", "path": "lane.cards"}, "as": "c", "key": {"$": "bind", "path": "c.id"}},
+        "item": {
+         "$": "nodes",
+         "nodes": [
+          {
+           "part": "Card",
+           "of": "Container.Card",
+           "props": {
+            "selectable": true,
+            "label": {"$": "bind", "path": "c.label"},
+            "selected": {
+             "$": "equals",
+             "of": {"$": "bind", "path": "c.id"},
+             "to": {"$": "bind", "path": "at"}
+            },
+            "onSelect": {"$": "event", "path": "pick", "args": [{"$": "bind", "path": "c.id"}]}
+           },
+           "children": [
+            {
+             "part": "Name",
+             "of": "Text.BodyLarge",
+             "props": {"weight": "Medium"},
+             "children": [{"value": {"$": "bind", "path": "c.label"}}]
+            },
+            {"part": "Code", "of": "Identifier.Primary", "props": {"value": {"$": "bind", "path": "c.id"}}},
+            {"part": "Meta", "of": "Text.BodySmall", "children": [{"value": {"$": "bind", "path": "c.meta"}}]}
+           ]
+          }
+         ]
+        }
+       }
+      }
+     },
+     "expanded": [
+      {"$": "choose", "when": {"$": "bind", "path": "open0"}, "to": "未着手", "other": ""},
+      {"$": "choose", "when": {"$": "bind", "path": "open1"}, "to": "進行中", "other": ""},
+      {"$": "choose", "when": {"$": "bind", "path": "open2"}, "to": "確認待ち", "other": ""},
+      {"$": "choose", "when": {"$": "bind", "path": "open3"}, "to": "遅れ", "other": ""},
+      {"$": "choose", "when": {"$": "bind", "path": "open4"}, "to": "完了", "other": ""}
+     ],
+     "onToggle": {
+      "$": "event",
+      "path": "fold",
+      "args": [
+       {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "raised", "at": 0}, "to": "未着手"},
+        "to": {"$": "not", "of": {"$": "bind", "path": "open0"}},
+        "other": {"$": "bind", "path": "open0"}
+       },
+       {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "raised", "at": 0}, "to": "進行中"},
+        "to": {"$": "not", "of": {"$": "bind", "path": "open1"}},
+        "other": {"$": "bind", "path": "open1"}
+       },
+       {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "raised", "at": 0}, "to": "確認待ち"},
+        "to": {"$": "not", "of": {"$": "bind", "path": "open2"}},
+        "other": {"$": "bind", "path": "open2"}
+       },
+       {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "raised", "at": 0}, "to": "遅れ"},
+        "to": {"$": "not", "of": {"$": "bind", "path": "open3"}},
+        "other": {"$": "bind", "path": "open3"}
+       },
+       {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "raised", "at": 0}, "to": "完了"},
+        "to": {"$": "not", "of": {"$": "bind", "path": "open4"}},
+        "other": {"$": "bind", "path": "open4"}
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ "events": {
+  "pick": [{"set": {"at": {"$": "raised", "at": 0}}}],
+  "fold": [
+   {
+    "set": {
+     "open0": {"$": "raised", "at": 0},
+     "open1": {"$": "raised", "at": 1},
+     "open2": {"$": "raised", "at": 2},
+     "open3": {"$": "raised", "at": 3},
+     "open4": {"$": "raised", "at": 4}
+    }
+   }
+  ]
+ },
+ "comparison": {
+  "properties": {
+   "cards": [
+    {"id": "A-12", "label": "会場を予約する", "meta": "佐藤 · 4/16"},
+    {"id": "A-13", "label": "確認する項目 2", "meta": "佐藤 · 4/16"}
+   ],
+   "count": 2,
+   "tall": false,
+   "folds": false,
+   "open": true
+  },
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "$": "choose",
+    "when": {"$": "bind", "path": "tall"},
+    "to": {
+     "Container": {
+      "WidthMode": "Fixed",
+      "Width": {"value": 240, "unit": "px"},
+      "HeightMode": "Fixed",
+      "Height": {"value": 260, "unit": "px"}
+     }
+    },
+    "other": {"Container": {"WidthMode": "Fixed", "Width": {"value": 240, "unit": "px"}}}
+   },
+   "children": [
+    {
+     "part": "Lane",
+     "of": "BoardColumn.Primary",
+     "props": {
+      "title": "確認待ち",
+      "count": {"$": "bind", "path": "count"},
+      "collapsible": {"$": "bind", "path": "folds"},
+      "expanded": {"$": "bind", "path": "open"},
+      "onToggle": {"$": "event", "path": "toggle"}
+     },
+     "slots": {
+      "empty": [
+       {"part": "None", "of": "StateView.Primary", "props": {"kind": "Empty", "message": "この状態の項目はありません。"}}
+      ]
+     },
+     "children": [
+      {
+       "part": "Card",
+       "of": "Container.Card",
+       "each": {"of": {"$": "bind", "path": "cards"}, "as": "c", "key": {"$": "bind", "path": "c.id"}},
+       "props": {
+        "selectable": true,
+        "label": {"$": "bind", "path": "c.label"},
+        "selected": false,
+        "onSelect": {"$": "event", "path": "pick"}
+       },
+       "children": [
+        {
+         "part": "Name",
+         "of": "Text.BodyLarge",
+         "props": {"weight": "Medium"},
+         "children": [{"value": {"$": "bind", "path": "c.label"}}]
+        },
+        {"part": "Code", "of": "Identifier.Primary", "props": {"value": {"$": "bind", "path": "c.id"}}},
+        {"part": "Meta", "of": "Text.BodySmall", "children": [{"value": {"$": "bind", "path": "c.meta"}}]}
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "rows": {
+   "label": "開閉",
+   "choices": {
+    "開閉なし": {"folds": false, "open": true},
+    "開閉あり（閉じる）": {"folds": true, "open": false},
+    "開閉あり（開く）": {"folds": true, "open": true}
+   }
+  },
+  "columns": {
+   "label": "状況",
+   "choices": {
+    "カードあり": {
+     "cards": [
+      {"id": "A-12", "label": "会場を予約する", "meta": "佐藤 · 4/16"},
+      {"id": "A-13", "label": "確認する項目 2", "meta": "佐藤 · 4/16"}
+     ],
+     "count": 2,
+     "tall": false
+    },
+    "0件": {"cards": [], "count": 0, "tall": false},
+    "多数（列の中で送る）": {
+     "cards": [
+      {"id": "A-12", "label": "会場を予約する", "meta": "佐藤 · 4/16"},
+      {"id": "A-13", "label": "確認する項目 2", "meta": "佐藤 · 4/16"},
+      {"id": "A-14", "label": "確認する項目 3", "meta": "佐藤 · 4/16"},
+      {"id": "A-15", "label": "確認する項目 4", "meta": "佐藤 · 4/16"},
+      {"id": "A-16", "label": "確認する項目 5", "meta": "佐藤 · 4/16"},
+      {"id": "A-17", "label": "確認する項目 6", "meta": "佐藤 · 4/16"},
+      {"id": "A-18", "label": "確認する項目 7", "meta": "佐藤 · 4/16"},
+      {"id": "A-19", "label": "確認する項目 8", "meta": "佐藤 · 4/16"},
+      {"id": "A-20", "label": "確認する項目 9", "meta": "佐藤 · 4/16"}
+     ],
+     "count": 9,
+     "tall": true
+    }
+   }
+  }
+ }
+}

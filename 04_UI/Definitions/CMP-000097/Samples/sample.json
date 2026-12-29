@@ -1,0 +1,100 @@
+{
+ "page": {
+  "category": "Collections",
+  "path": "Components/MultiSelectionControl/multi_selection_control.html",
+  "viewpoint": "対象が0件・一部・全件のときに選べる操作と、複数選択の途中で0件になっても解除できることを確かめます。",
+  "format": "interaction"
+ },
+ "properties": {"count": 3, "selected": 0, "on": false, "off": false},
+ "composition": {
+  "part": "Row",
+  "of": "Frame.Primary",
+  "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L2"}},
+  "children": [
+   {
+    "part": "Several",
+    "of": "MultiSelectionControl.Primary",
+    "props": {
+     "count": {"$": "bind", "path": "count"},
+     "selectedCount": {"$": "bind", "path": "selected"},
+     "pressed": {"$": "bind", "path": "on"},
+     "disabled": {"$": "bind", "path": "off"},
+     "onPressedChange": {
+      "$": "event",
+      "path": "mode",
+      "args": [
+       {"$": "raised", "at": 0},
+       {"$": "choose", "when": {"$": "raised", "at": 0}, "to": {"$": "bind", "path": "selected"}, "other": 0}
+      ]
+     },
+     "apply": {
+      "$": "event",
+      "path": "apply",
+      "args": [
+       {"$": "choose", "when": {"$": "raised", "at": 0}, "to": {"$": "bind", "path": "count"}, "other": 0}
+      ]
+     }
+    }
+   },
+   {
+    "part": "Count",
+    "of": "Count.Primary",
+    "props": {
+     "mode": "Selected",
+     "value": {"$": "bind", "path": "selected"},
+     "total": {"$": "bind", "path": "count"}
+    }
+   }
+  ]
+ },
+ "events": {
+  "mode": [{"set": {"on": {"$": "raised", "at": 0}, "selected": {"$": "raised", "at": 1}}}],
+  "apply": [{"set": {"selected": {"$": "raised", "at": 0}}}]
+ },
+ "options": {
+  "場面": {
+   "単一選択": {"count": 3, "selected": 0, "on": false, "off": false},
+   "0件を選択中": {"count": 3, "selected": 0, "on": true, "off": false},
+   "一部を選択中": {"count": 3, "selected": 1, "on": true, "off": false},
+   "全件を選択中": {"count": 3, "selected": 3, "on": true, "off": false},
+   "対象が0件": {"count": 0, "selected": 0, "on": false, "off": false},
+   "選択モード中に0件": {"count": 0, "selected": 0, "on": true, "off": false},
+   "無効": {"count": 3, "selected": 1, "on": true, "off": true}
+  }
+ },
+ "card": {"set": {"count": 3, "selected": 1, "on": true, "off": false}},
+ "comparison": {
+  "properties": {"count": 3, "selected": 0, "on": false, "off": false},
+  "composition": {
+   "part": "Several",
+   "of": "MultiSelectionControl.Primary",
+   "props": {
+    "count": {"$": "bind", "path": "count"},
+    "selectedCount": {"$": "bind", "path": "selected"},
+    "pressed": {"$": "bind", "path": "on"},
+    "disabled": {"$": "bind", "path": "off"},
+    "onPressedChange": {
+     "$": "event",
+     "path": "mode",
+     "args": [
+      {"$": "raised", "at": 0},
+      {"$": "choose", "when": {"$": "raised", "at": 0}, "to": {"$": "bind", "path": "selected"}, "other": 0}
+     ]
+    },
+    "apply": {
+     "$": "event",
+     "path": "apply",
+     "args": [
+      {"$": "choose", "when": {"$": "raised", "at": 0}, "to": {"$": "bind", "path": "count"}, "other": 0}
+     ]
+    }
+   }
+  },
+  "events": {
+   "mode": [{"set": {"on": {"$": "raised", "at": 0}, "selected": {"$": "raised", "at": 1}}}],
+   "apply": [{"set": {"selected": {"$": "raised", "at": 0}}}]
+  },
+  "columns": "場面"
+ },
+ "view": {"inline": ["preview", "card"]}
+}

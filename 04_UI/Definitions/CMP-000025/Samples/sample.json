@@ -1,0 +1,52 @@
+{
+ "page": {
+  "category": "Buttons",
+  "path": "Components/Checkbox/checkbox.html",
+  "viewpoint": "選択と解除を試し、変更できない項目の選択状態と比較します。",
+  "format": "interaction"
+ },
+ "properties": {"label": "完了分を含める", "checked": false},
+ "options": {
+  "操作": {"操作可": {}, "無効": {"disabled": true}},
+  "選択": {"OFF": {"checked": false}, "ON": {"checked": true}}
+ },
+ "card": {
+  "properties": {"first": true, "second": false, "third": false},
+  "composition": {
+   "group": [
+    {
+     "part": "First",
+     "of": "Checkbox.Primary",
+     "props": {"label": "前回の確認事項を引き継ぐ", "checked": {"$": "bind", "path": "first"}}
+    },
+    {
+     "part": "Second",
+     "of": "Checkbox.Primary",
+     "props": {"label": "別の担当者が記録した長い名前の調査項目も次の会議の議題に含める", "checked": {"$": "bind", "path": "second"}}
+    },
+    {
+     "part": "Done",
+     "of": "Checkbox.Primary",
+     "props": {"label": "対応済み（選択不可）", "checked": false, "disabled": true}
+    },
+    {
+     "part": "Files",
+     "of": "Checkbox.Primary",
+     "props": {"label": "確認資料を添える", "checked": false, "disabled": true, "error": "参照できる資料がありません"}
+    },
+    {"part": "Fixed", "of": "Checkbox.Primary", "props": {"label": "変更不可", "checked": true, "disabled": true}},
+    {
+     "part": "Need",
+     "of": "Checkbox.Primary",
+     "props": {
+      "label": "条件",
+      "checked": {"$": "bind", "path": "third"},
+      "error": {"$": "choose", "when": {"$": "not", "of": {"$": "bind", "path": "third"}}, "to": "選択してください"}
+     }
+    }
+   ]
+  }
+ },
+ "states": {"only": ["Default", "Hover", "Disabled"]},
+ "view": {"inline": ["preview"]}
+}

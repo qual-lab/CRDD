@@ -1,0 +1,218 @@
+{
+ "page": {
+  "category": "Buttons",
+  "path": "Components/SegmentedControl/segmented_control.html",
+  "viewpoint": "同じ内容の表示方法を選びます。内容自体の切替にはタブを使います。",
+  "format": "interaction"
+ },
+ "properties": {"shape": "Primary", "unit": "d", "width": "medium", "some": false},
+ "composition": {
+  "group": [
+   {
+    "part": "Unit",
+    "of": "SegmentedControl.Primary",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Primary"},
+    "props": {
+     "label": "日程の単位",
+     "value": {"$": "bind", "path": "unit"},
+     "options": {
+      "$": "choose",
+      "when": {"$": "bind", "path": "some"},
+      "to": [{"id": "d", "label": "日"}, {"id": "w", "label": "週", "disabled": true}],
+      "other": [{"id": "d", "label": "日"}, {"id": "w", "label": "週"}]
+     }
+    }
+   },
+   {
+    "part": "Width",
+    "of": "SegmentedControl.Compact",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Compact"},
+    "props": {
+     "label": "名称列の幅",
+     "value": {"$": "bind", "path": "width"},
+     "options": {
+      "$": "choose",
+      "when": {"$": "bind", "path": "some"},
+      "to": [
+       {"id": "small", "label": "小", "disabled": true},
+       {"id": "medium", "label": "中"},
+       {"id": "large", "label": "大"}
+      ],
+      "other": [{"id": "small", "label": "小"}, {"id": "medium", "label": "中"}, {"id": "large", "label": "大"}]
+     }
+    }
+   }
+  ]
+ },
+ "options": {
+  "Variant": {
+   "Primary": {"shape": "Primary", "unit": "d", "width": "medium"},
+   "Compact": {"shape": "Compact", "unit": "d", "width": "medium"}
+  },
+  "候補": {"すべて有効": {"some": false}, "一つ無効": {"some": true}}
+ },
+ "card": {
+  "properties": {"unit": "d", "width": "medium", "kind": "goal"},
+  "composition": {
+   "part": "Column",
+   "of": "Frame.Primary",
+   "appearance": {"Container": {"Gap": "L4"}},
+   "children": [
+    {
+     "part": "Unit",
+     "of": "Frame.Primary",
+     "appearance": {"Container": {"Gap": "L2"}},
+     "children": [
+      {"part": "UnitName", "of": "Text.BodySmall", "children": [{"value": "日程の単位"}]},
+      {
+       "part": "UnitChoice",
+       "of": "SegmentedControl.Primary",
+       "props": {
+        "label": "日程の単位",
+        "value": {"$": "bind", "path": "unit"},
+        "options": [{"id": "d", "label": "日"}, {"id": "w", "label": "週"}]
+       }
+      }
+     ]
+    },
+    {
+     "part": "Width",
+     "of": "Frame.Primary",
+     "appearance": {"Container": {"Gap": "L2"}},
+     "children": [
+      {"part": "WidthName", "of": "Text.BodySmall", "children": [{"value": "名称列の幅"}]},
+      {
+       "part": "WidthChoice",
+       "of": "SegmentedControl.Compact",
+       "props": {
+        "label": "名称列の幅",
+        "value": {"$": "bind", "path": "width"},
+        "options": [
+         {"id": "small", "label": "小"},
+         {"id": "medium", "label": "中"},
+         {"id": "large", "label": "大", "disabled": true}
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "part": "Kind",
+     "of": "Frame.Primary",
+     "appearance": {"Container": {"Gap": "L2"}},
+     "children": [
+      {"part": "KindName", "of": "Text.BodySmall", "children": [{"value": "表示対象"}]},
+      {
+       "part": "KindChoice",
+       "of": "SegmentedControl.Primary",
+       "props": {
+        "label": "表示対象",
+        "value": {"$": "bind", "path": "kind"},
+        "options": [{"id": "goal", "label": "展示品"}, {"id": "task", "label": "備品"}]
+       }
+      }
+     ]
+    },
+    {
+     "part": "Shown",
+     "of": "Text.BodySmall",
+     "props": {"role": "Status"},
+     "children": [
+      {
+       "value": {
+        "$": "concat",
+        "of": [
+         {
+          "$": "choose",
+          "when": {"$": "equals", "of": {"$": "bind", "path": "unit"}, "to": "d"},
+          "to": "日ごと",
+          "other": "週ごと"
+         },
+         "・列幅 ",
+         {
+          "$": "choose",
+          "when": {"$": "equals", "of": {"$": "bind", "path": "width"}, "to": "small"},
+          "to": "小",
+          "other": {
+           "$": "choose",
+           "when": {"$": "equals", "of": {"$": "bind", "path": "width"}, "to": "medium"},
+           "to": "中",
+           "other": "大"
+          }
+         },
+         "・",
+         {
+          "$": "choose",
+          "when": {"$": "equals", "of": {"$": "bind", "path": "kind"}, "to": "goal"},
+          "to": "展示品",
+          "other": "備品"
+         },
+         "を表示"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "states": {
+  "properties": {"shape": "Primary", "at": "w", "column": "small", "off": false},
+  "composition": {
+   "group": [
+    {
+     "part": "Unit",
+     "of": "SegmentedControl.Primary",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Primary"},
+     "props": {
+      "label": "日程の単位",
+      "value": {"$": "bind", "path": "at"},
+      "options": {
+       "$": "choose",
+       "when": {"$": "bind", "path": "off"},
+       "to": [{"id": "d", "label": "日", "disabled": true}, {"id": "w", "label": "週"}],
+       "other": [{"id": "d", "label": "日"}, {"id": "w", "label": "週"}]
+      }
+     }
+    },
+    {
+     "part": "Width",
+     "of": "SegmentedControl.Compact",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Compact"},
+     "props": {
+      "label": "名称列の幅",
+      "value": {"$": "bind", "path": "column"},
+      "options": {
+       "$": "choose",
+       "when": {"$": "bind", "path": "off"},
+       "to": [
+        {"id": "small", "label": "小"},
+        {"id": "medium", "label": "中", "disabled": true},
+        {"id": "large", "label": "大"}
+       ],
+       "other": [{"id": "small", "label": "小"}, {"id": "medium", "label": "中"}, {"id": "large", "label": "大"}]
+      }
+     }
+    }
+   ]
+  },
+  "variants": {"Primary": {"shape": "Primary"}, "Compact": {"shape": "Compact"}},
+  "set": {"Selected": {"at": "d", "column": "medium"}, "Disabled": {"off": true}},
+  "only": ["Default", "Hover", "Pressed", "Disabled"],
+  "focusDisabled": true,
+  "targetLabel": "対象の項目",
+  "targets": {
+   "Primary": [
+    {"id": "unit", "label": "日", "at": {"role": "radio", "name": "日"}, "set": {"Selected": {"at": "d"}}}
+   ],
+   "Compact": [
+    {
+     "id": "width",
+     "label": "中",
+     "at": {"role": "radio", "name": "中"},
+     "set": {"Selected": {"column": "medium"}}
+    }
+   ]
+  }
+ }
+}

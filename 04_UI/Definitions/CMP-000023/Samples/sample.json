@@ -1,0 +1,673 @@
+{
+ "page": {
+  "category": "Charts",
+  "path": "Components/BarChart/bar_chart.html",
+  "viewpoint": "Primary・Grouped・Stacked・PercentStacked で、通常・0件・取得失敗・すべて0を比べます。系列の色は並べ替えても変わりません。",
+  "format": "content"
+ },
+ "properties": {"shape": "Primary", "situation": "通常", "orientation": "horizontal"},
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {"value": 420, "unit": "px"},
+    "MaxWidth": {"value": 100, "unit": "%"}
+   }
+  },
+  "children": [
+   {
+    "part": "PrimaryChart",
+    "of": "BarChart.Primary",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Primary"},
+    "props": {
+     "label": "月ごとの項目",
+     "orientation": {"$": "bind", "path": "orientation"},
+     "series": [{"id": "s0", "label": "会場"}],
+     "data": {
+      "$": "choose",
+      "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "取得失敗"},
+      "to": null,
+      "other": {
+       "$": "choose",
+       "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "0件"},
+       "to": [],
+       "other": {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "すべて0"},
+        "to": [
+         {"id": "o0", "label": "4月", "values": {"s0": 0}},
+         {"id": "o1", "label": "5月", "values": {"s0": 0}},
+         {"id": "o2", "label": "6月", "values": {"s0": 0}}
+        ],
+        "other": [
+         {"id": "o0", "label": "4月", "values": {"s0": 6}},
+         {"id": "o1", "label": "5月", "values": {"s0": 2}},
+         {"id": "o2", "label": "6月", "values": {"s0": 1}}
+        ]
+       }
+      }
+     },
+     "track": true,
+     "axis": true,
+     "values": true,
+     "unit": "件"
+    },
+    "slots": {
+     "empty": [
+      {
+       "part": "PrimaryEmpty",
+       "of": "StateView.Primary",
+       "props": {"kind": "Empty", "message": "集計する項目はありません。"}
+      }
+     ],
+     "failure": [
+      {
+       "part": "PrimaryFailure",
+       "of": "StateView.Primary",
+       "props": {"kind": "Failure", "message": "集計を取得できません。"}
+      }
+     ]
+    }
+   },
+   {
+    "part": "GroupedChart",
+    "of": "BarChart.Grouped",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Grouped"},
+    "props": {
+     "label": "月ごとの項目",
+     "orientation": {"$": "bind", "path": "orientation"},
+     "series": [{"id": "s0", "label": "会場"}, {"id": "s1", "label": "案内"}, {"id": "s2", "label": "備品"}],
+     "data": {
+      "$": "choose",
+      "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "取得失敗"},
+      "to": null,
+      "other": {
+       "$": "choose",
+       "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "0件"},
+       "to": [],
+       "other": {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "すべて0"},
+        "to": [
+         {"id": "o0", "label": "4月", "values": {"s0": 0, "s1": 0, "s2": 0}},
+         {"id": "o1", "label": "5月", "values": {"s0": 0, "s1": 0, "s2": 0}},
+         {"id": "o2", "label": "6月", "values": {"s0": 0, "s1": 0, "s2": 0}}
+        ],
+        "other": [
+         {"id": "o0", "label": "4月", "values": {"s0": 6, "s1": 3, "s2": 2}},
+         {"id": "o1", "label": "5月", "values": {"s0": 2, "s1": 5, "s2": 1}},
+         {"id": "o2", "label": "6月", "values": {"s0": 1, "s1": 0, "s2": 0}}
+        ]
+       }
+      }
+     },
+     "track": false,
+     "axis": true,
+     "values": true,
+     "unit": "件"
+    },
+    "slots": {
+     "empty": [
+      {
+       "part": "GroupedEmpty",
+       "of": "StateView.Primary",
+       "props": {"kind": "Empty", "message": "集計する項目はありません。"}
+      }
+     ],
+     "failure": [
+      {
+       "part": "GroupedFailure",
+       "of": "StateView.Primary",
+       "props": {"kind": "Failure", "message": "集計を取得できません。"}
+      }
+     ],
+     "legend": [
+      {
+       "part": "GroupedSeries",
+       "of": "Legend.Primary",
+       "props": {"label": "系列"},
+       "children": [
+        {
+         "part": "GroupedEntry",
+         "of": "LegendItem.Square",
+         "each": {"of": {"$": "bind", "path": "colors"}, "as": "s", "key": {"$": "bind", "path": "s.id"}},
+         "props": {"label": {"$": "bind", "path": "s.label"}, "color": {"$": "bind", "path": "s.color"}}
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "part": "StackedChart",
+    "of": "BarChart.Stacked",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Stacked"},
+    "props": {
+     "label": "月ごとの項目",
+     "orientation": {"$": "bind", "path": "orientation"},
+     "series": {"$": "sample", "path": "UI-000024/sample.data.plan.series"},
+     "data": {
+      "$": "choose",
+      "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "取得失敗"},
+      "to": null,
+      "other": {
+       "$": "choose",
+       "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "0件"},
+       "to": [],
+       "other": {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "すべて0"},
+        "to": [
+         {
+          "id": "o0",
+          "label": "4月",
+          "values": {"done": 0, "running": 0, "waiting": 0, "blocked": 0, "idle": 0}
+         },
+         {
+          "id": "o1",
+          "label": "5月",
+          "values": {"done": 0, "running": 0, "waiting": 0, "blocked": 0, "idle": 0}
+         },
+         {
+          "id": "o2",
+          "label": "6月",
+          "values": {"done": 0, "running": 0, "waiting": 0, "blocked": 0, "idle": 0}
+         }
+        ],
+        "other": [
+         {
+          "id": "o0",
+          "label": "4月",
+          "values": {"done": 6, "running": 3, "waiting": 2, "blocked": 1, "idle": 4}
+         },
+         {
+          "id": "o1",
+          "label": "5月",
+          "values": {"done": 2, "running": 5, "waiting": 1, "blocked": 0, "idle": 3}
+         },
+         {
+          "id": "o2",
+          "label": "6月",
+          "values": {"done": 1, "running": 0, "waiting": 0, "blocked": 0, "idle": 9}
+         }
+        ]
+       }
+      }
+     },
+     "track": false,
+     "axis": true,
+     "values": true,
+     "unit": "件"
+    },
+    "slots": {
+     "empty": [
+      {
+       "part": "StackedEmpty",
+       "of": "StateView.Primary",
+       "props": {"kind": "Empty", "message": "集計する項目はありません。"}
+      }
+     ],
+     "failure": [
+      {
+       "part": "StackedFailure",
+       "of": "StateView.Primary",
+       "props": {"kind": "Failure", "message": "集計を取得できません。"}
+      }
+     ],
+     "legend": [
+      {
+       "part": "StackedSeries",
+       "of": "Legend.Primary",
+       "props": {"label": "系列"},
+       "children": [
+        {
+         "part": "StackedEntry",
+         "of": "LegendItem.Square",
+         "each": {"of": {"$": "bind", "path": "colors"}, "as": "s", "key": {"$": "bind", "path": "s.id"}},
+         "props": {"label": {"$": "bind", "path": "s.label"}, "color": {"$": "bind", "path": "s.color"}}
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "part": "PercentStackedChart",
+    "of": "BarChart.PercentStacked",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "PercentStacked"},
+    "props": {
+     "label": "月ごとの項目",
+     "orientation": {"$": "bind", "path": "orientation"},
+     "series": {"$": "sample", "path": "UI-000024/sample.data.plan.series"},
+     "data": {
+      "$": "choose",
+      "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "取得失敗"},
+      "to": null,
+      "other": {
+       "$": "choose",
+       "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "0件"},
+       "to": [],
+       "other": {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "すべて0"},
+        "to": [
+         {
+          "id": "o0",
+          "label": "4月",
+          "values": {"done": 0, "running": 0, "waiting": 0, "blocked": 0, "idle": 0}
+         },
+         {
+          "id": "o1",
+          "label": "5月",
+          "values": {"done": 0, "running": 0, "waiting": 0, "blocked": 0, "idle": 0}
+         },
+         {
+          "id": "o2",
+          "label": "6月",
+          "values": {"done": 0, "running": 0, "waiting": 0, "blocked": 0, "idle": 0}
+         }
+        ],
+        "other": [
+         {
+          "id": "o0",
+          "label": "4月",
+          "values": {"done": 6, "running": 3, "waiting": 2, "blocked": 1, "idle": 4}
+         },
+         {
+          "id": "o1",
+          "label": "5月",
+          "values": {"done": 2, "running": 5, "waiting": 1, "blocked": 0, "idle": 3}
+         },
+         {
+          "id": "o2",
+          "label": "6月",
+          "values": {"done": 1, "running": 0, "waiting": 0, "blocked": 0, "idle": 9}
+         }
+        ]
+       }
+      }
+     },
+     "track": false,
+     "axis": false,
+     "values": true,
+     "unit": "件"
+    },
+    "slots": {
+     "empty": [
+      {
+       "part": "PercentStackedEmpty",
+       "of": "StateView.Primary",
+       "props": {"kind": "Empty", "message": "集計する項目はありません。"}
+      }
+     ],
+     "failure": [
+      {
+       "part": "PercentStackedFailure",
+       "of": "StateView.Primary",
+       "props": {"kind": "Failure", "message": "集計を取得できません。"}
+      }
+     ],
+     "legend": [
+      {
+       "part": "PercentStackedSeries",
+       "of": "Legend.Primary",
+       "props": {"label": "系列"},
+       "children": [
+        {
+         "part": "PercentStackedEntry",
+         "of": "LegendItem.Square",
+         "each": {"of": {"$": "bind", "path": "colors"}, "as": "s", "key": {"$": "bind", "path": "s.id"}},
+         "props": {"label": {"$": "bind", "path": "s.label"}, "color": {"$": "bind", "path": "s.color"}}
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "options": {
+  "Variant": {
+   "Primary": {"shape": "Primary"},
+   "Grouped": {"shape": "Grouped"},
+   "Stacked": {"shape": "Stacked"},
+   "PercentStacked": {"shape": "PercentStacked"}
+  },
+  "向き": {"横": {"orientation": "horizontal"}, "縦": {"orientation": "vertical"}},
+  "状況": {
+   "通常": {"situation": "通常"},
+   "0件": {"situation": "0件"},
+   "取得失敗": {"situation": "取得失敗"},
+   "すべて0": {"situation": "すべて0"}
+  }
+ },
+ "comparison": {
+  "properties": {"shape": "Primary", "situation": "通常", "orientation": "horizontal"},
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {"value": 300, "unit": "px"},
+     "MaxWidth": {"value": 100, "unit": "%"}
+    }
+   },
+   "children": [
+    {
+     "part": "PrimaryChart",
+     "of": "BarChart.Primary",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Primary"},
+     "props": {
+      "label": "月ごとの項目",
+      "orientation": {"$": "bind", "path": "orientation"},
+      "series": [{"id": "s0", "label": "会場"}],
+      "data": {
+       "$": "choose",
+       "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "取得失敗"},
+       "to": null,
+       "other": {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "0件"},
+        "to": [],
+        "other": {
+         "$": "choose",
+         "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "すべて0"},
+         "to": [
+          {"id": "o0", "label": "4月", "values": {"s0": 0}},
+          {"id": "o1", "label": "5月", "values": {"s0": 0}},
+          {"id": "o2", "label": "6月", "values": {"s0": 0}}
+         ],
+         "other": [
+          {"id": "o0", "label": "4月", "values": {"s0": 6}},
+          {"id": "o1", "label": "5月", "values": {"s0": 2}},
+          {"id": "o2", "label": "6月", "values": {"s0": 1}}
+         ]
+        }
+       }
+      },
+      "track": true,
+      "axis": true,
+      "values": true,
+      "unit": "件"
+     },
+     "slots": {
+      "empty": [
+       {
+        "part": "PrimaryEmpty",
+        "of": "StateView.Primary",
+        "props": {"kind": "Empty", "message": "集計する項目はありません。"}
+       }
+      ],
+      "failure": [
+       {
+        "part": "PrimaryFailure",
+        "of": "StateView.Primary",
+        "props": {"kind": "Failure", "message": "集計を取得できません。"}
+       }
+      ]
+     }
+    },
+    {
+     "part": "GroupedChart",
+     "of": "BarChart.Grouped",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Grouped"},
+     "props": {
+      "label": "月ごとの項目",
+      "orientation": {"$": "bind", "path": "orientation"},
+      "series": [{"id": "s0", "label": "会場"}, {"id": "s1", "label": "案内"}, {"id": "s2", "label": "備品"}],
+      "data": {
+       "$": "choose",
+       "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "取得失敗"},
+       "to": null,
+       "other": {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "0件"},
+        "to": [],
+        "other": {
+         "$": "choose",
+         "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "すべて0"},
+         "to": [
+          {"id": "o0", "label": "4月", "values": {"s0": 0, "s1": 0, "s2": 0}},
+          {"id": "o1", "label": "5月", "values": {"s0": 0, "s1": 0, "s2": 0}},
+          {"id": "o2", "label": "6月", "values": {"s0": 0, "s1": 0, "s2": 0}}
+         ],
+         "other": [
+          {"id": "o0", "label": "4月", "values": {"s0": 6, "s1": 3, "s2": 2}},
+          {"id": "o1", "label": "5月", "values": {"s0": 2, "s1": 5, "s2": 1}},
+          {"id": "o2", "label": "6月", "values": {"s0": 1, "s1": 0, "s2": 0}}
+         ]
+        }
+       }
+      },
+      "track": false,
+      "axis": true,
+      "values": true,
+      "unit": "件"
+     },
+     "slots": {
+      "empty": [
+       {
+        "part": "GroupedEmpty",
+        "of": "StateView.Primary",
+        "props": {"kind": "Empty", "message": "集計する項目はありません。"}
+       }
+      ],
+      "failure": [
+       {
+        "part": "GroupedFailure",
+        "of": "StateView.Primary",
+        "props": {"kind": "Failure", "message": "集計を取得できません。"}
+       }
+      ],
+      "legend": [
+       {
+        "part": "GroupedSeries",
+        "of": "Legend.Primary",
+        "props": {"label": "系列"},
+        "children": [
+         {
+          "part": "GroupedEntry",
+          "of": "LegendItem.Square",
+          "each": {"of": {"$": "bind", "path": "colors"}, "as": "s", "key": {"$": "bind", "path": "s.id"}},
+          "props": {"label": {"$": "bind", "path": "s.label"}, "color": {"$": "bind", "path": "s.color"}}
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "part": "StackedChart",
+     "of": "BarChart.Stacked",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Stacked"},
+     "props": {
+      "label": "月ごとの項目",
+      "orientation": {"$": "bind", "path": "orientation"},
+      "series": {"$": "sample", "path": "UI-000024/sample.data.plan.series"},
+      "data": {
+       "$": "choose",
+       "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "取得失敗"},
+       "to": null,
+       "other": {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "0件"},
+        "to": [],
+        "other": {
+         "$": "choose",
+         "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "すべて0"},
+         "to": [
+          {
+           "id": "o0",
+           "label": "4月",
+           "values": {"done": 0, "running": 0, "waiting": 0, "blocked": 0, "idle": 0}
+          },
+          {
+           "id": "o1",
+           "label": "5月",
+           "values": {"done": 0, "running": 0, "waiting": 0, "blocked": 0, "idle": 0}
+          },
+          {
+           "id": "o2",
+           "label": "6月",
+           "values": {"done": 0, "running": 0, "waiting": 0, "blocked": 0, "idle": 0}
+          }
+         ],
+         "other": [
+          {
+           "id": "o0",
+           "label": "4月",
+           "values": {"done": 6, "running": 3, "waiting": 2, "blocked": 1, "idle": 4}
+          },
+          {
+           "id": "o1",
+           "label": "5月",
+           "values": {"done": 2, "running": 5, "waiting": 1, "blocked": 0, "idle": 3}
+          },
+          {
+           "id": "o2",
+           "label": "6月",
+           "values": {"done": 1, "running": 0, "waiting": 0, "blocked": 0, "idle": 9}
+          }
+         ]
+        }
+       }
+      },
+      "track": false,
+      "axis": true,
+      "values": true,
+      "unit": "件"
+     },
+     "slots": {
+      "empty": [
+       {
+        "part": "StackedEmpty",
+        "of": "StateView.Primary",
+        "props": {"kind": "Empty", "message": "集計する項目はありません。"}
+       }
+      ],
+      "failure": [
+       {
+        "part": "StackedFailure",
+        "of": "StateView.Primary",
+        "props": {"kind": "Failure", "message": "集計を取得できません。"}
+       }
+      ],
+      "legend": [
+       {
+        "part": "StackedSeries",
+        "of": "Legend.Primary",
+        "props": {"label": "系列"},
+        "children": [
+         {
+          "part": "StackedEntry",
+          "of": "LegendItem.Square",
+          "each": {"of": {"$": "bind", "path": "colors"}, "as": "s", "key": {"$": "bind", "path": "s.id"}},
+          "props": {"label": {"$": "bind", "path": "s.label"}, "color": {"$": "bind", "path": "s.color"}}
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "part": "PercentStackedChart",
+     "of": "BarChart.PercentStacked",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "PercentStacked"},
+     "props": {
+      "label": "月ごとの項目",
+      "orientation": {"$": "bind", "path": "orientation"},
+      "series": {"$": "sample", "path": "UI-000024/sample.data.plan.series"},
+      "data": {
+       "$": "choose",
+       "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "取得失敗"},
+       "to": null,
+       "other": {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "0件"},
+        "to": [],
+        "other": {
+         "$": "choose",
+         "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "すべて0"},
+         "to": [
+          {
+           "id": "o0",
+           "label": "4月",
+           "values": {"done": 0, "running": 0, "waiting": 0, "blocked": 0, "idle": 0}
+          },
+          {
+           "id": "o1",
+           "label": "5月",
+           "values": {"done": 0, "running": 0, "waiting": 0, "blocked": 0, "idle": 0}
+          },
+          {
+           "id": "o2",
+           "label": "6月",
+           "values": {"done": 0, "running": 0, "waiting": 0, "blocked": 0, "idle": 0}
+          }
+         ],
+         "other": [
+          {
+           "id": "o0",
+           "label": "4月",
+           "values": {"done": 6, "running": 3, "waiting": 2, "blocked": 1, "idle": 4}
+          },
+          {
+           "id": "o1",
+           "label": "5月",
+           "values": {"done": 2, "running": 5, "waiting": 1, "blocked": 0, "idle": 3}
+          },
+          {
+           "id": "o2",
+           "label": "6月",
+           "values": {"done": 1, "running": 0, "waiting": 0, "blocked": 0, "idle": 9}
+          }
+         ]
+        }
+       }
+      },
+      "track": false,
+      "axis": false,
+      "values": true,
+      "unit": "件"
+     },
+     "slots": {
+      "empty": [
+       {
+        "part": "PercentStackedEmpty",
+        "of": "StateView.Primary",
+        "props": {"kind": "Empty", "message": "集計する項目はありません。"}
+       }
+      ],
+      "failure": [
+       {
+        "part": "PercentStackedFailure",
+        "of": "StateView.Primary",
+        "props": {"kind": "Failure", "message": "集計を取得できません。"}
+       }
+      ],
+      "legend": [
+       {
+        "part": "PercentStackedSeries",
+        "of": "Legend.Primary",
+        "props": {"label": "系列"},
+        "children": [
+         {
+          "part": "PercentStackedEntry",
+          "of": "LegendItem.Square",
+          "each": {"of": {"$": "bind", "path": "colors"}, "as": "s", "key": {"$": "bind", "path": "s.id"}},
+          "props": {"label": {"$": "bind", "path": "s.label"}, "color": {"$": "bind", "path": "s.color"}}
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "rows": "Variant",
+  "columns": "状況"
+ }
+}

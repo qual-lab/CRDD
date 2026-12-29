@@ -965,17 +965,26 @@ for (const mode of ["localhost", "public", "tls"] as const) {
           .status,
         0,
       );
-      const asset = path.join(startup, "04_UI", "Assets", "Brand");
+      const asset = path.join(
+        startup,
+        "04_UI",
+        "Definitions",
+        "UI-000024",
+        "Assets",
+        "Logos",
+      );
       await mkdir(asset, { recursive: true });
       await copyFile(
         path.join(
           repositoryRoot,
           "04_UI",
+          "Definitions",
+          "UI-000024",
           "Assets",
-          "Brand",
-          "crdd-brand-icon-512x512.jpg",
+          "Logos",
+          "crdd.jpg",
         ),
-        path.join(asset, "crdd-brand-icon-512x512.jpg"),
+        path.join(asset, "crdd.jpg"),
       );
       const port = await availableEntryPort();
       if (mode === "tls") tls = await createEntryTlsProxy(port);

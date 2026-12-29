@@ -196,6 +196,11 @@ test("通常FileだけをGET／HEADで配信し共通Security Headerを返す", 
     assert.equal(html.headers["content-type"], "text/html; charset=utf-8");
     assert.equal(html.headers["cache-control"], "no-store");
     assert.equal(html.headers["x-content-type-options"], "nosniff");
+    // 配信する文書どうしは枠で開け、別の配信元からは埋め込めない。
+    assert.match(
+      String(html.headers["content-security-policy"]),
+      /(?:^|; )frame-ancestors 'self'$/u,
+    );
     assert.equal(html.headers["access-control-allow-origin"], undefined);
 
     const head = await requestRaw(handle.baseUrl, "/assets/style.css", "HEAD");

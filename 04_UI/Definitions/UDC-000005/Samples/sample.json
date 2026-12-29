@@ -1,0 +1,312 @@
+{
+ "page": {
+  "category": "Custom",
+  "path": "Components/WorkTreeItem/work_tree_item.html",
+  "viewpoint": "Milestone・Objective・Task の名称の強さと、状態・補足の有無を比べます。",
+  "format": "content"
+ },
+ "types": {"facts.level": "WorkTreeItem.WorkLevel", "facts.tone": "Badge.BadgeTone"},
+ "properties": {
+  "items": [
+   {
+    "id": "ms1",
+    "label": "春の公開",
+    "children": [
+     {
+      "id": "obj21",
+      "label": "検索結果をすぐに表示する",
+      "children": [
+       {"id": "t182", "label": "計測条件を定義"},
+       {"id": "t184", "label": "初期描画を短縮"},
+       {"id": "t185", "label": "計測ログを共通化"}
+      ]
+     }
+    ]
+   }
+  ],
+  "facts": [
+   {"id": "ms1", "shown": "MLS-000001", "level": "Milestone", "status": "", "tone": "Neutral"},
+   {"id": "obj21", "shown": "OBJ-000021", "level": "Objective", "status": "判断待ち", "tone": "Warning"},
+   {"id": "t182", "shown": "TSK-000182", "level": "Task", "status": "完了", "tone": "Success"},
+   {"id": "t184", "shown": "TSK-000184", "level": "Task", "status": "判断待ち", "tone": "Warning"},
+   {"id": "t185", "shown": "TSK-000185", "level": "Task", "status": "完了", "tone": "Success"}
+  ],
+  "at": "t184"
+ },
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {"value": 640, "unit": "px"},
+    "MaxWidth": {"value": 100, "unit": "%"},
+    "HeightMode": "Fixed",
+    "Height": {"value": 260, "unit": "px"}
+   }
+  },
+  "children": [
+   {
+    "part": "Work",
+    "of": "TreeGrid.Primary",
+    "props": {
+     "label": "作業の一覧",
+     "items": {"$": "bind", "path": "items"},
+     "defaultExpanded": ["ms1", "obj21"],
+     "selected": {"$": "bind", "path": "at"},
+     "onSelect": {"$": "event", "path": "pick"},
+     "columns": [
+      {
+       "id": "name",
+       "label": "名称",
+       "render": {
+        "$": "nodes",
+        "nodes": [
+         {
+          "part": "Name",
+          "of": "WorkTreeItem.Grid",
+          "each": {
+           "of": {"$": "bind", "path": "facts"},
+           "as": "n",
+           "key": {"$": "bind", "path": "n.id"},
+           "only": {"$": "bind", "path": "row.node.id"}
+          },
+          "props": {
+           "name": {"$": "bind", "path": "row.node.label"},
+           "identifier": {"$": "bind", "path": "n.shown"},
+           "level": {"$": "bind", "path": "n.level"}
+          }
+         }
+        ]
+       }
+      },
+      {
+       "id": "status",
+       "label": "状態",
+       "width": 110,
+       "render": {
+        "$": "nodes",
+        "nodes": [
+         {
+          "part": "Status",
+          "of": "Badge.Dot",
+          "when": {"$": "present", "of": {"$": "bind", "path": "s.status"}},
+          "each": {
+           "of": {"$": "bind", "path": "facts"},
+           "as": "s",
+           "key": {"$": "bind", "path": "s.id"},
+           "only": {"$": "bind", "path": "row.node.id"}
+          },
+          "props": {"tone": {"$": "bind", "path": "s.tone"}},
+          "children": [{"value": {"$": "bind", "path": "s.status"}}]
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "events": {"pick": [{"set": {"at": {"$": "raised", "at": 0}}}]},
+ "comparison": {
+  "properties": {
+   "shape": "Primary",
+   "rows": [{"id": "a", "label": "項目"}],
+   "label": "初期描画を短縮",
+   "code": "TSK-000184",
+   "level": "Task",
+   "state": false,
+   "extra": false
+  },
+  "composition": {
+   "group": [
+    {
+     "part": "PrimaryArea",
+     "of": "Frame.Primary",
+     "appearance": {
+      "Container": {
+       "WidthMode": "Fixed",
+       "Width": {"value": 280, "unit": "px"},
+       "MaxWidth": {"value": 100, "unit": "%"}
+      }
+     },
+     "children": [
+      {
+       "part": "Tree",
+       "of": "Tree.Primary",
+       "props": {
+        "label": "見本",
+        "items": {"$": "bind", "path": "rows"},
+        "selected": null,
+        "onSelect": {"$": "event", "path": "press"}
+       },
+       "slots": {
+        "render": [
+         {
+          "part": "PrimaryName",
+          "of": "WorkTreeItem.Primary",
+          "props": {
+           "name": {"$": "bind", "path": "label"},
+           "identifier": {"$": "bind", "path": "code"},
+           "level": {"$": "bind", "path": "level"},
+           "status": {
+            "$": "choose",
+            "when": {"$": "bind", "path": "state"},
+            "to": {"label": "判断待ち", "tone": "Warning"}
+           }
+          },
+          "slots": {"supplement": [{"value": "試行 2", "when": {"$": "bind", "path": "extra"}}]}
+         }
+        ]
+       }
+      }
+     ],
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Primary"}
+    },
+    {
+     "part": "GridArea",
+     "of": "Frame.Primary",
+     "appearance": {
+      "Container": {
+       "WidthMode": "Fixed",
+       "Width": {"value": 360, "unit": "px"},
+       "MaxWidth": {"value": 100, "unit": "%"}
+      }
+     },
+     "children": [
+      {
+       "part": "Grid",
+       "of": "TreeGrid.Primary",
+       "props": {
+        "label": "見本",
+        "items": {"$": "bind", "path": "rows"},
+        "selected": null,
+        "onSelect": {"$": "event", "path": "press"},
+        "columns": [
+         {
+          "id": "name",
+          "label": "名称",
+          "render": {
+           "$": "nodes",
+           "nodes": [
+            {
+             "part": "GridName",
+             "of": "WorkTreeItem.Grid",
+             "props": {
+              "name": {"$": "bind", "path": "label"},
+              "identifier": {"$": "bind", "path": "code"},
+              "level": {"$": "bind", "path": "level"}
+             },
+             "slots": {"supplement": [{"value": "試行 2", "when": {"$": "bind", "path": "extra"}}]}
+            }
+           ]
+          }
+         },
+         {
+          "id": "state",
+          "label": "状態",
+          "width": 106,
+          "render": {
+           "$": "nodes",
+           "nodes": [
+            {
+             "part": "State",
+             "of": "Badge.Dot",
+             "when": {"$": "bind", "path": "state"},
+             "props": {"tone": "Warning"},
+             "children": [{"value": "判断待ち"}]
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Grid"}
+    },
+    {
+     "part": "TimelineArea",
+     "of": "Frame.Primary",
+     "appearance": {
+      "Container": {
+       "WidthMode": "Fixed",
+       "Width": {"value": 560, "unit": "px"},
+       "MaxWidth": {"value": 100, "unit": "%"},
+       "HeightMode": "Fixed",
+       "Height": {"value": 150, "unit": "px"}
+      }
+     },
+     "children": [
+      {
+       "part": "Dates",
+       "of": "Timeline.Primary",
+       "props": {
+        "label": "見本",
+        "items": [{"id": "a", "label": "項目", "start": 20556, "end": 20561}],
+        "today": 20558,
+        "selected": null,
+        "onSelect": {"$": "event", "path": "press"}
+       },
+       "slots": {
+        "render": [
+         {
+          "part": "TimelineName",
+          "of": "WorkTreeItem.Timeline",
+          "props": {
+           "name": {"$": "bind", "path": "label"},
+           "identifier": {"$": "bind", "path": "code"},
+           "level": {"$": "bind", "path": "level"},
+           "status": {
+            "$": "choose",
+            "when": {"$": "bind", "path": "state"},
+            "to": {"label": "判断待ち", "tone": "Warning"}
+           }
+          },
+          "slots": {"supplement": [{"value": "試行 2", "when": {"$": "bind", "path": "extra"}}]}
+         }
+        ]
+       }
+      }
+     ],
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Timeline"}
+    }
+   ]
+  },
+  "rows": {
+   "label": "Variant・階層",
+   "choices": {
+    "Primary / Milestone": {"shape": "Primary", "label": "春の公開", "code": "MLS-000001", "level": "Milestone"},
+    "Primary / Objective": {
+     "shape": "Primary",
+     "label": "検索結果をすぐに表示する",
+     "code": "OBJ-000021",
+     "level": "Objective"
+    },
+    "Primary / Task": {"shape": "Primary", "label": "初期描画を短縮", "code": "TSK-000184", "level": "Task"},
+    "Grid / Milestone": {"shape": "Grid", "label": "春の公開", "code": "MLS-000001", "level": "Milestone"},
+    "Grid / Objective": {"shape": "Grid", "label": "検索結果をすぐに表示する", "code": "OBJ-000021", "level": "Objective"},
+    "Grid / Task": {"shape": "Grid", "label": "初期描画を短縮", "code": "TSK-000184", "level": "Task"},
+    "Timeline / Milestone": {"shape": "Timeline", "label": "春の公開", "code": "MLS-000001", "level": "Milestone"},
+    "Timeline / Objective": {
+     "shape": "Timeline",
+     "label": "検索結果をすぐに表示する",
+     "code": "OBJ-000021",
+     "level": "Objective"
+    },
+    "Timeline / Task": {"shape": "Timeline", "label": "初期描画を短縮", "code": "TSK-000184", "level": "Task"}
+   }
+  },
+  "columns": {
+   "label": "構成",
+   "choices": {
+    "名称と識別子": {"state": false, "extra": false},
+    "状態つき": {"state": true, "extra": false},
+    "状態と補足": {"state": true, "extra": true},
+    "長い名前": {"state": false, "extra": false, "label": "公開前の確認として、検索結果の初期表示と大容量の資料の読込みを同じ条件で計測し直す"}
+   }
+  }
+ },
+ "view": {"wide": true}
+}

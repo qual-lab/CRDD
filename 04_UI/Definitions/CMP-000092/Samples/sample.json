@@ -1,0 +1,830 @@
+{
+ "page": {
+  "category": "Layout",
+  "path": "Components/SplitView/split_view.html",
+  "viewpoint": "領域の数・向き・寸法の決め方を変えて境界を動かし、隠す・閉じる・狭い幅にした後に、元の配分と入力が戻ることを確かめます。",
+  "format": "arrangement"
+ },
+ "types": {
+  "method": "SplitView.SplitMethod",
+  "list1": "SplitView.SplitRegion[]",
+  "list2": "SplitView.SplitRegion[]",
+  "list3": "SplitView.SplitRegion[]",
+  "list4": "SplitView.SplitRegion[]"
+ },
+ "properties": {
+  "scene": "並べる",
+  "count": 2,
+  "direction": "Horizontal",
+  "list1": [{"name": "資料", "min": 12}],
+  "list2": [{"name": "資料", "min": 12}, {"name": "版", "min": 12}],
+  "list3": [{"name": "資料", "min": 12}, {"name": "版", "min": 12}, {"name": "比較", "min": 12}],
+  "list4": [
+   {"name": "資料", "min": 12},
+   {"name": "版", "min": 12},
+   {"name": "比較", "min": 12},
+   {"name": "メモ", "min": 12}
+  ],
+  "adjustable": true,
+  "hide": false,
+  "unfold0": true,
+  "unfold1": true,
+  "sizes": [],
+  "method": "Tabs",
+  "step": 0,
+  "five": [
+   {"id": "n0", "title": "展示企画書"},
+   {"id": "n1", "title": "予算見積書"},
+   {"id": "n2", "title": "搬入計画"},
+   {"id": "n3", "title": "案内状"},
+   {"id": "n4", "title": "会場図"}
+  ],
+  "chosen": "n0",
+  "narrowMemo": "",
+  "note0": "",
+  "note1": "",
+  "note2": "",
+  "note3": ""
+ },
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {
+     "$": "choose",
+     "when": {
+      "$": "any",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "開閉"},
+       {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "狭い幅"}
+      ]
+     },
+     "to": {"value": 360, "unit": "px"},
+     "other": {"value": 760, "unit": "px"}
+    },
+    "MaxWidth": {"value": 100, "unit": "%"},
+    "HeightMode": "Fixed",
+    "Height": {"value": 320, "unit": "px"}
+   }
+  },
+  "children": [
+   {
+    "part": "Split1",
+    "of": "SplitView.Primary",
+    "when": {
+     "$": "all",
+     "of": [
+      {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "並べる"},
+      {"$": "equals", "of": {"$": "bind", "path": "count"}, "to": 1}
+     ]
+    },
+    "props": {
+     "direction": {"$": "bind", "path": "direction"},
+     "adjustable": {"$": "bind", "path": "adjustable"},
+     "memoryId": "columns",
+     "regions": {
+      "$": "repeat",
+      "each": {
+       "of": {"$": "bind", "path": "list1"},
+       "as": "r",
+       "key": {"$": "bind", "path": "r.name"},
+       "index": "k"
+      },
+      "item": {
+       "name": {"$": "bind", "path": "r.name"},
+       "min": {"$": "bind", "path": "r.min"},
+       "weight": {"$": "bind", "path": "r.weight"},
+       "mode": {"$": "bind", "path": "r.mode"},
+       "length": {"$": "bind", "path": "r.length"},
+       "keep": {"$": "bind", "path": "r.keep"},
+       "visibility": {
+        "$": "choose",
+        "when": {
+         "$": "not",
+         "of": {
+          "$": "all",
+          "of": [{"$": "bind", "path": "hide"}, {"$": "equals", "of": {"$": "bind", "path": "k"}, "to": 0}]
+         }
+        },
+        "to": "Visible",
+        "other": "Collapsed"
+       }
+      }
+     }
+    },
+    "slots": {
+     "children": [
+      {
+       "part": "Cell10",
+       "of": "Container.Panel",
+       "props": {"label": "資料"},
+       "slots": {
+        "header": [
+         {
+          "part": "Cell10Name",
+          "of": "Text.BodyLarge",
+          "props": {"weight": "Semibold"},
+          "children": [{"value": "資料"}]
+         }
+        ]
+       },
+       "children": [
+        {
+         "part": "Cell10Note",
+         "of": "TextField.Primary",
+         "props": {"label": "資料の控え", "value": {"$": "bind", "path": "note0"}}
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "part": "Split2",
+    "of": "SplitView.Primary",
+    "when": {
+     "$": "all",
+     "of": [
+      {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "並べる"},
+      {"$": "equals", "of": {"$": "bind", "path": "count"}, "to": 2}
+     ]
+    },
+    "props": {
+     "direction": {"$": "bind", "path": "direction"},
+     "adjustable": {"$": "bind", "path": "adjustable"},
+     "memoryId": "columns",
+     "regions": {
+      "$": "repeat",
+      "each": {
+       "of": {"$": "bind", "path": "list2"},
+       "as": "r",
+       "key": {"$": "bind", "path": "r.name"},
+       "index": "k"
+      },
+      "item": {
+       "name": {"$": "bind", "path": "r.name"},
+       "min": {"$": "bind", "path": "r.min"},
+       "weight": {"$": "bind", "path": "r.weight"},
+       "mode": {"$": "bind", "path": "r.mode"},
+       "length": {"$": "bind", "path": "r.length"},
+       "keep": {"$": "bind", "path": "r.keep"},
+       "visibility": {
+        "$": "choose",
+        "when": {
+         "$": "not",
+         "of": {
+          "$": "all",
+          "of": [{"$": "bind", "path": "hide"}, {"$": "equals", "of": {"$": "bind", "path": "k"}, "to": 0}]
+         }
+        },
+        "to": "Visible",
+        "other": "Collapsed"
+       }
+      }
+     }
+    },
+    "slots": {
+     "children": [
+      {
+       "part": "Cell20",
+       "of": "Container.Panel",
+       "props": {"label": "資料"},
+       "slots": {
+        "header": [
+         {
+          "part": "Cell20Name",
+          "of": "Text.BodyLarge",
+          "props": {"weight": "Semibold"},
+          "children": [{"value": "資料"}]
+         }
+        ]
+       },
+       "children": [
+        {
+         "part": "Cell20Note",
+         "of": "TextField.Primary",
+         "props": {"label": "資料の控え", "value": {"$": "bind", "path": "note0"}}
+        }
+       ]
+      },
+      {
+       "part": "Cell21",
+       "of": "Container.Panel",
+       "props": {"label": "版"},
+       "slots": {
+        "header": [
+         {
+          "part": "Cell21Name",
+          "of": "Text.BodyLarge",
+          "props": {"weight": "Semibold"},
+          "children": [{"value": "版"}]
+         }
+        ]
+       },
+       "children": [
+        {
+         "part": "Cell21Note",
+         "of": "TextField.Primary",
+         "props": {"label": "版の控え", "value": {"$": "bind", "path": "note1"}}
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "part": "Split3",
+    "of": "SplitView.Primary",
+    "when": {
+     "$": "all",
+     "of": [
+      {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "並べる"},
+      {"$": "equals", "of": {"$": "bind", "path": "count"}, "to": 3}
+     ]
+    },
+    "props": {
+     "direction": {"$": "bind", "path": "direction"},
+     "adjustable": {"$": "bind", "path": "adjustable"},
+     "memoryId": "columns",
+     "regions": {
+      "$": "repeat",
+      "each": {
+       "of": {"$": "bind", "path": "list3"},
+       "as": "r",
+       "key": {"$": "bind", "path": "r.name"},
+       "index": "k"
+      },
+      "item": {
+       "name": {"$": "bind", "path": "r.name"},
+       "min": {"$": "bind", "path": "r.min"},
+       "weight": {"$": "bind", "path": "r.weight"},
+       "mode": {"$": "bind", "path": "r.mode"},
+       "length": {"$": "bind", "path": "r.length"},
+       "keep": {"$": "bind", "path": "r.keep"},
+       "visibility": {
+        "$": "choose",
+        "when": {
+         "$": "not",
+         "of": {
+          "$": "all",
+          "of": [{"$": "bind", "path": "hide"}, {"$": "equals", "of": {"$": "bind", "path": "k"}, "to": 0}]
+         }
+        },
+        "to": "Visible",
+        "other": "Collapsed"
+       }
+      }
+     }
+    },
+    "slots": {
+     "children": [
+      {
+       "part": "Cell30",
+       "of": "Container.Panel",
+       "props": {"label": "資料"},
+       "slots": {
+        "header": [
+         {
+          "part": "Cell30Name",
+          "of": "Text.BodyLarge",
+          "props": {"weight": "Semibold"},
+          "children": [{"value": "資料"}]
+         }
+        ]
+       },
+       "children": [
+        {
+         "part": "Cell30Note",
+         "of": "TextField.Primary",
+         "props": {"label": "資料の控え", "value": {"$": "bind", "path": "note0"}}
+        }
+       ]
+      },
+      {
+       "part": "Cell31",
+       "of": "Container.Panel",
+       "props": {"label": "版"},
+       "slots": {
+        "header": [
+         {
+          "part": "Cell31Name",
+          "of": "Text.BodyLarge",
+          "props": {"weight": "Semibold"},
+          "children": [{"value": "版"}]
+         }
+        ]
+       },
+       "children": [
+        {
+         "part": "Cell31Note",
+         "of": "TextField.Primary",
+         "props": {"label": "版の控え", "value": {"$": "bind", "path": "note1"}}
+        }
+       ]
+      },
+      {
+       "part": "Cell32",
+       "of": "Container.Panel",
+       "props": {"label": "比較"},
+       "slots": {
+        "header": [
+         {
+          "part": "Cell32Name",
+          "of": "Text.BodyLarge",
+          "props": {"weight": "Semibold"},
+          "children": [{"value": "比較"}]
+         }
+        ]
+       },
+       "children": [
+        {
+         "part": "Cell32Note",
+         "of": "TextField.Primary",
+         "props": {"label": "比較の控え", "value": {"$": "bind", "path": "note2"}}
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "part": "Split4",
+    "of": "SplitView.Primary",
+    "when": {
+     "$": "all",
+     "of": [
+      {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "並べる"},
+      {"$": "equals", "of": {"$": "bind", "path": "count"}, "to": 4}
+     ]
+    },
+    "props": {
+     "direction": {"$": "bind", "path": "direction"},
+     "adjustable": {"$": "bind", "path": "adjustable"},
+     "memoryId": "columns",
+     "regions": {
+      "$": "repeat",
+      "each": {
+       "of": {"$": "bind", "path": "list4"},
+       "as": "r",
+       "key": {"$": "bind", "path": "r.name"},
+       "index": "k"
+      },
+      "item": {
+       "name": {"$": "bind", "path": "r.name"},
+       "min": {"$": "bind", "path": "r.min"},
+       "weight": {"$": "bind", "path": "r.weight"},
+       "mode": {"$": "bind", "path": "r.mode"},
+       "length": {"$": "bind", "path": "r.length"},
+       "keep": {"$": "bind", "path": "r.keep"},
+       "visibility": {
+        "$": "choose",
+        "when": {
+         "$": "not",
+         "of": {
+          "$": "all",
+          "of": [{"$": "bind", "path": "hide"}, {"$": "equals", "of": {"$": "bind", "path": "k"}, "to": 0}]
+         }
+        },
+        "to": "Visible",
+        "other": "Collapsed"
+       }
+      }
+     }
+    },
+    "slots": {
+     "children": [
+      {
+       "part": "Cell40",
+       "of": "Container.Panel",
+       "props": {"label": "資料"},
+       "slots": {
+        "header": [
+         {
+          "part": "Cell40Name",
+          "of": "Text.BodyLarge",
+          "props": {"weight": "Semibold"},
+          "children": [{"value": "資料"}]
+         }
+        ]
+       },
+       "children": [
+        {
+         "part": "Cell40Note",
+         "of": "TextField.Primary",
+         "props": {"label": "資料の控え", "value": {"$": "bind", "path": "note0"}}
+        }
+       ]
+      },
+      {
+       "part": "Cell41",
+       "of": "Container.Panel",
+       "props": {"label": "版"},
+       "slots": {
+        "header": [
+         {
+          "part": "Cell41Name",
+          "of": "Text.BodyLarge",
+          "props": {"weight": "Semibold"},
+          "children": [{"value": "版"}]
+         }
+        ]
+       },
+       "children": [
+        {
+         "part": "Cell41Note",
+         "of": "TextField.Primary",
+         "props": {"label": "版の控え", "value": {"$": "bind", "path": "note1"}}
+        }
+       ]
+      },
+      {
+       "part": "Cell42",
+       "of": "Container.Panel",
+       "props": {"label": "比較"},
+       "slots": {
+        "header": [
+         {
+          "part": "Cell42Name",
+          "of": "Text.BodyLarge",
+          "props": {"weight": "Semibold"},
+          "children": [{"value": "比較"}]
+         }
+        ]
+       },
+       "children": [
+        {
+         "part": "Cell42Note",
+         "of": "TextField.Primary",
+         "props": {"label": "比較の控え", "value": {"$": "bind", "path": "note2"}}
+        }
+       ]
+      },
+      {
+       "part": "Cell43",
+       "of": "Container.Panel",
+       "props": {"label": "メモ"},
+       "slots": {
+        "header": [
+         {
+          "part": "Cell43Name",
+          "of": "Text.BodyLarge",
+          "props": {"weight": "Semibold"},
+          "children": [{"value": "メモ"}]
+         }
+        ]
+       },
+       "children": [
+        {
+         "part": "Cell43Note",
+         "of": "TextField.Primary",
+         "props": {"label": "メモの控え", "value": {"$": "bind", "path": "note3"}}
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "part": "Folding",
+    "of": "SplitView.Primary",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "開閉"},
+    "props": {
+     "direction": "Vertical",
+     "regions": [
+      {"name": "確認済み", "min": 25, "folded": {"$": "not", "of": {"$": "bind", "path": "unfold0"}}},
+      {"name": "未確認", "min": 25, "folded": {"$": "not", "of": {"$": "bind", "path": "unfold1"}}}
+     ]
+    },
+    "slots": {
+     "children": [
+      {
+       "part": "Fold0",
+       "of": "AccordionItem.Primary",
+       "props": {"title": "確認済み", "count": "5 件", "expanded": {"$": "bind", "path": "unfold0"}},
+       "appearance": {
+        "Container": {"HeightMode": "Fill"},
+        "Region": {"Content": {"Container": {"Scroll": "Vertical"}}}
+       },
+       "children": [
+        {
+         "part": "Rows0",
+         "of": "List.Primary",
+         "props": {"label": "確認済み"},
+         "children": [
+          {"part": "Row00", "of": "ListItem.Compact", "props": {"title": "会場の案内"}},
+          {"part": "Row01", "of": "ListItem.Compact", "props": {"title": "受付の手順"}},
+          {"part": "Row02", "of": "ListItem.Compact", "props": {"title": "備品の一覧"}},
+          {"part": "Row03", "of": "ListItem.Compact", "props": {"title": "当日の連絡先"}},
+          {"part": "Row04", "of": "ListItem.Compact", "props": {"title": "配布資料"}}
+         ]
+        }
+       ]
+      },
+      {
+       "part": "Fold1",
+       "of": "AccordionItem.Primary",
+       "props": {"title": "未確認", "count": "5 件", "expanded": {"$": "bind", "path": "unfold1"}},
+       "appearance": {
+        "Container": {"HeightMode": "Fill"},
+        "Region": {"Content": {"Container": {"Scroll": "Vertical"}}}
+       },
+       "children": [
+        {
+         "part": "Rows1",
+         "of": "List.Primary",
+         "props": {"label": "未確認"},
+         "children": [
+          {"part": "Row10", "of": "ListItem.Compact", "props": {"title": "座席の配置"}},
+          {"part": "Row11", "of": "ListItem.Compact", "props": {"title": "機材の点検"}},
+          {"part": "Row12", "of": "ListItem.Compact", "props": {"title": "撮影の許可"}},
+          {"part": "Row13", "of": "ListItem.Compact", "props": {"title": "片付けの分担"}},
+          {"part": "Row14", "of": "ListItem.Compact", "props": {"title": "来場者の動線"}}
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "part": "Narrow",
+    "of": "SplitView.Primary",
+    "identity": {"$": "bind", "path": "method"},
+    "props": {
+     "narrow": {
+      "method": {"$": "bind", "path": "method"},
+      "active": {"$": "bind", "path": "step"},
+      "onChange": {"$": "event", "path": "move", "args": [{"$": "raised", "at": 0}]}
+     },
+     "regions": [{"name": "一覧"}, {"name": "詳細"}]
+    },
+    "slots": {
+     "children": [
+      {
+       "part": "NarrowList",
+       "of": "Container.Panel",
+       "props": {"label": "一覧"},
+       "appearance": {
+        "Content": {
+         "Container": {"PaddingInline": "None", "PaddingBlock": "None", "Gap": "None", "Scroll": "Vertical"}
+        }
+       },
+       "slots": {
+        "header": [
+         {
+          "part": "NarrowListTitle",
+          "of": "Text.BodyLarge",
+          "props": {"weight": "Semibold"},
+          "children": [{"value": "一覧"}]
+         }
+        ]
+       },
+       "children": [
+        {
+         "part": "NarrowRow",
+         "of": "ListItem.Primary",
+         "each": {"of": {"$": "bind", "path": "five"}, "as": "n", "key": {"$": "bind", "path": "n.id"}},
+         "props": {
+          "title": {"$": "bind", "path": "n.title"},
+          "selected": {
+           "$": "equals",
+           "of": {"$": "bind", "path": "n.id"},
+           "to": {"$": "bind", "path": "chosen"}
+          },
+          "onSelect": {
+           "$": "event",
+           "path": "take",
+           "args": [
+            {"$": "bind", "path": "n.id"},
+            {
+             "$": "choose",
+             "when": {"$": "equals", "of": {"$": "bind", "path": "method"}, "to": "DrillDown"},
+             "to": 1,
+             "other": {"$": "bind", "path": "step"}
+            }
+           ]
+          }
+         }
+        }
+       ]
+      },
+      {
+       "part": "NarrowDetail",
+       "of": "Container.Panel",
+       "props": {"label": "詳細"},
+       "appearance": {"Content": {"Container": {"Scroll": "Vertical"}}},
+       "slots": {
+        "header": [
+         {
+          "part": "NarrowTitle",
+          "of": "Text.BodyLarge",
+          "each": {
+           "of": {"$": "bind", "path": "five"},
+           "as": "n",
+           "key": {"$": "bind", "path": "n.id"},
+           "only": {"$": "bind", "path": "chosen"}
+          },
+          "props": {"weight": "Semibold"},
+          "children": [{"value": {"$": "bind", "path": "n.title"}}]
+         }
+        ]
+       },
+       "children": [
+        {
+         "part": "NarrowMemo",
+         "of": "TextField.Primary",
+         "props": {"label": "控え", "value": {"$": "bind", "path": "narrowMemo"}}
+        }
+       ]
+      }
+     ]
+    },
+    "when": {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "狭い幅"}
+   },
+   {
+    "part": "Held",
+    "of": "Frame.Primary",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "利用側が持つ"},
+    "appearance": {"Container": {"Gap": "L4", "HeightMode": "Fill"}},
+    "children": [
+     {
+      "part": "HeldBar",
+      "of": "Frame.Primary",
+      "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}},
+      "children": [
+       {
+        "part": "Third",
+        "of": "Button.Secondary",
+        "props": {
+         "onClick": {
+          "$": "event",
+          "path": "size",
+          "args": [[{"region": 0, "size": 35}, {"region": 1, "size": 65}]]
+         }
+        },
+        "children": [{"value": "35 対 65"}]
+       },
+       {
+        "part": "First",
+        "of": "Button.Secondary",
+        "props": {"onClick": {"$": "event", "path": "size", "args": [[]]}},
+        "children": [{"value": "初期の配分"}]
+       }
+      ]
+     },
+     {
+      "part": "HeldSplit",
+      "of": "SplitView.Primary",
+      "props": {
+       "sizes": {"$": "bind", "path": "sizes"},
+       "regions": [{"name": "資料", "min": 20}, {"name": "版", "min": 20}]
+      },
+      "slots": {
+       "children": [
+        {
+         "part": "Held0",
+         "of": "Container.Panel",
+         "props": {"label": "資料"},
+         "slots": {
+          "header": [
+           {
+            "part": "Held0Name",
+            "of": "Text.BodyLarge",
+            "props": {"weight": "Semibold"},
+            "children": [{"value": "資料"}]
+           }
+          ]
+         },
+         "children": [
+          {
+           "part": "Held0Note",
+           "of": "TextField.Primary",
+           "props": {"label": "資料の控え", "value": {"$": "bind", "path": "note0"}}
+          }
+         ]
+        },
+        {
+         "part": "Held1",
+         "of": "Container.Panel",
+         "props": {"label": "版"},
+         "slots": {
+          "header": [
+           {
+            "part": "Held1Name",
+            "of": "Text.BodyLarge",
+            "props": {"weight": "Semibold"},
+            "children": [{"value": "版"}]
+           }
+          ]
+         },
+         "children": [
+          {
+           "part": "Held1Note",
+           "of": "TextField.Primary",
+           "props": {"label": "版の控え", "value": {"$": "bind", "path": "note1"}}
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "events": {
+  "move": [{"set": {"step": {"$": "raised", "at": 0}}}],
+  "take": [{"set": {"chosen": {"$": "raised", "at": 0}, "step": {"$": "raised", "at": 1}}}],
+  "size": [{"set": {"sizes": {"$": "raised", "at": 0}}}]
+ },
+ "options": {
+  "場面": {
+   "並べる": {"scene": "並べる"},
+   "開閉": {"scene": "開閉"},
+   "狭い幅": {"scene": "狭い幅"},
+   "利用側が持つ": {"scene": "利用側が持つ"}
+  },
+  "領域の数": {"2つ": {"count": 2}, "3つ": {"count": 3}, "4つ": {"count": 4}, "1つ": {"count": 1}},
+  "向き": {"左右": {"direction": "Horizontal"}, "上下": {"direction": "Vertical"}},
+  "寸法": {
+   "均等": {
+    "list1": [{"name": "資料", "min": 12}],
+    "list2": [{"name": "資料", "min": 12}, {"name": "版", "min": 12}],
+    "list3": [{"name": "資料", "min": 12}, {"name": "版", "min": 12}, {"name": "比較", "min": 12}],
+    "list4": [
+     {"name": "資料", "min": 12},
+     {"name": "版", "min": 12},
+     {"name": "比較", "min": 12},
+     {"name": "メモ", "min": 12}
+    ]
+   },
+   "比で分ける": {
+    "list1": [{"name": "資料", "min": 12, "weight": 3}],
+    "list2": [{"name": "資料", "min": 12, "weight": 3}, {"name": "版", "min": 12, "weight": 7}],
+    "list3": [
+     {"name": "資料", "min": 12, "weight": 3},
+     {"name": "版", "min": 12, "weight": 7},
+     {"name": "比較", "min": 12, "weight": 5}
+    ],
+    "list4": [
+     {"name": "資料", "min": 12, "weight": 3},
+     {"name": "版", "min": 12, "weight": 7},
+     {"name": "比較", "min": 12, "weight": 5},
+     {"name": "メモ", "min": 12, "weight": 5}
+    ]
+   },
+   "固定と中身": {
+    "list1": [{"name": "資料", "mode": "Fixed", "length": 180, "min": 10}],
+    "list2": [{"name": "資料", "mode": "Fixed", "length": 180, "min": 10}, {"name": "版", "mode": "Hug"}],
+    "list3": [
+     {"name": "資料", "mode": "Fixed", "length": 180, "min": 10},
+     {"name": "版", "mode": "Hug"},
+     {"name": "比較", "min": 15}
+    ],
+    "list4": [
+     {"name": "資料", "mode": "Fixed", "length": 180, "min": 10},
+     {"name": "版", "mode": "Hug"},
+     {"name": "比較", "min": 15},
+     {"name": "メモ", "min": 15}
+    ]
+   },
+   "最小を保つ": {
+    "list1": [{"name": "資料", "min": 12}],
+    "list2": [{"name": "資料", "min": 12}, {"name": "版", "min": 12, "keep": true}],
+    "list3": [{"name": "資料", "min": 12}, {"name": "版", "min": 12, "keep": true}, {"name": "比較", "min": 12}],
+    "list4": [
+     {"name": "資料", "min": 12},
+     {"name": "版", "min": 12, "keep": true},
+     {"name": "比較", "min": 12},
+     {"name": "メモ", "min": 12}
+    ]
+   }
+  },
+  "境界": {"動かせる": {"adjustable": true}, "動かせない": {"adjustable": false}},
+  "先頭の領域": {"見せる": {"hide": false}, "隠す": {"hide": true}},
+  "初期の開閉": {
+   "両方開く": {"unfold0": true, "unfold1": true},
+   "上を閉じる": {"unfold0": false, "unfold1": true},
+   "下を閉じる": {"unfold0": true, "unfold1": false},
+   "両方閉じる": {"unfold0": false, "unfold1": false}
+  },
+  "狭い幅の方法": {
+   "Tabs": {"method": "Tabs", "step": 0},
+   "DrillDown": {"method": "DrillDown", "step": 0},
+   "Stack": {"method": "Stack", "step": 0}
+  }
+ },
+ "when": {
+  "領域の数": {"場面": ["並べる"]},
+  "向き": {"場面": ["並べる"]},
+  "寸法": {"場面": ["並べる"]},
+  "境界": {"場面": ["並べる"]},
+  "先頭の領域": {"場面": ["並べる"]},
+  "初期の開閉": {"場面": ["開閉"]},
+  "狭い幅の方法": {"場面": ["狭い幅"]}
+ },
+ "card": {"set": {"count": 3}},
+ "view": {"wide": true}
+}

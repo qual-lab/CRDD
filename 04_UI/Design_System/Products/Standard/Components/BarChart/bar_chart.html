@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bar Chart｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/BarChart" data-version="ds.6" data-part="BarChart"><main>
+<h1>Bar Chart</h1>
+<p class="lead">区分ごとの値を棒の長さで比べます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>凡例とは独立する。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>区分ごとの値を棒の長さで比べる場面で使う。</p>
+<ul><li>Variant は Primary・Grouped・Stacked・PercentStacked から選び、向きは横・縦から選ぶ。</li><li>100％の積み上げは PercentStacked で示す。</li><li>円グラフは持たない。</li><li>0件・取得失敗は State View で示す。</li></ul></section>
+<section><h2>設計根拠</h2>
+<ul><li>旧 Distribution Bar を一般化した。</li><li>系列の色は、元の系列集合に対する ID の位置で自動に決め、並べ替え・絞り込み・追加でも変えない。部位 Series の色から生成し、標準は Semantic/Base/Data/Primary/Color とする。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>意味色は系列ごとに指定できる。</li><li>軸（Axis・GridLine・TickLabel）・値の文字（DataLabel）・溝（Track）は指定とする。</li><li>欠測は 0 と区別して描かない。</li><li>値があってすべて0の区分は溝だけを描き、すべて欠測の区分は描かない。</li></ul></section><p class="sample-caption">CMP-000023%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/BarChart ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000023/component_definition.md</code></p>
+</main></body></html>

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tabs｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/Tabs" data-version="ds.6" data-part="Tabs"><main>
+<h1>Tabs</h1>
+<p class="lead">同じ作業の中で、表示する内容を切り替えます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>表示する内容は含まず、選択の状態は利用側が持つ。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<div class="recordTable"><table><thead><tr><th>場面</th><th>使うもの</th></tr></thead><tbody><tr><td>同じ場所の内容を切り替える</td><td>Tabs。押した項目だけを選択中にする</td></tr><tr><td>続けて読める内容の、節の間を移る</td><td><a href="../../../../Products/Workbench/Components/SectionNavigation/section_navigation.html">Section Navigation</a></td></tr></tbody></table></div>
+<p>計画と作業の表示切替のように項目に図柄（Icon の Small）を付けられ、ソース管理の表示切替のように文字だけでもよい。</p>
+<h3 id="K002">K002 読み上げとキーボード</h3>
+<ul><li>項目は tablist・tab で、内容は <a href="../../../../Products/Workbench/Components/TabPanel/tab_panel.html">Tab Panel</a> に置く。両方に同じ領域の名前を渡すと、各項目が aria-controls で内容を指す。</li><li>Tab キーで選択中の項目にだけ入り、←→・Home・End で項目を移ると同時に選ぶ。</li></ul></section>
+<section><h2>設計根拠</h2>
+<ul><li>Tab Item は内部の構成要素であり、別に登録しない。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<p>Pressed は Hover と同じ見た目を受け継ぐ。読み上げとキーボードの約束は <a href="#K002">K002</a> を参照する。</p></section><p class="sample-caption">CMP-000011%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/Tabs ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000011/component_definition.md</code></p>
+</main></body></html>

@@ -1,0 +1,93 @@
+{
+ "page": {
+  "category": "Layout",
+  "path": "Components/Divider/divider.html",
+  "viewpoint": "Horizontal と Vertical、長さの Fill と Fixed を比較します。",
+  "format": "arrangement"
+ },
+ "properties": {"shape": "Horizontal", "fixed": false},
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "$": "choose",
+   "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Vertical"},
+   "to": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {"value": 200, "unit": "px"},
+     "HeightMode": "Fixed",
+     "Height": {"value": 96, "unit": "px"},
+     "Direction": "Horizontal",
+     "Align": "Center",
+     "Gap": "L4"
+    },
+    "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+   },
+   "other": {
+    "Container": {"WidthMode": "Fixed", "Width": {"value": 200, "unit": "px"}, "Gap": "L4"},
+    "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+   }
+  },
+  "children": [
+   {"part": "Mine", "of": "Text.BodyMedium", "children": [{"value": "担当分"}]},
+   {
+    "part": "HorizontalFill",
+    "of": "Divider.Horizontal",
+    "when": {
+     "$": "all",
+     "of": [
+      {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Horizontal"},
+      {"$": "not", "of": {"$": "bind", "path": "fixed"}}
+     ]
+    }
+   },
+   {
+    "part": "HorizontalFixed",
+    "of": "Divider.Horizontal",
+    "when": {
+     "$": "all",
+     "of": [
+      {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Horizontal"},
+      {"$": "bind", "path": "fixed"}
+     ]
+    },
+    "appearance": {"Container": {"WidthMode": "Fixed", "Width": {"value": 32, "unit": "%"}}}
+   },
+   {
+    "part": "VerticalFill",
+    "of": "Divider.Vertical",
+    "when": {
+     "$": "all",
+     "of": [
+      {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Vertical"},
+      {"$": "not", "of": {"$": "bind", "path": "fixed"}}
+     ]
+    }
+   },
+   {
+    "part": "VerticalFixed",
+    "of": "Divider.Vertical",
+    "when": {
+     "$": "all",
+     "of": [
+      {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Vertical"},
+      {"$": "bind", "path": "fixed"}
+     ]
+    },
+    "appearance": {"Container": {"HeightMode": "Fixed", "Height": {"value": 66.66666666666667, "unit": "%"}}}
+   },
+   {"part": "Asked", "of": "Text.BodyMedium", "children": [{"value": "依頼分"}]}
+  ]
+ },
+ "options": {
+  "Variant": {"Horizontal": {"shape": "Horizontal"}, "Vertical": {"shape": "Vertical"}},
+  "Length": {"Fill": {"fixed": false}, "Fixed": {"fixed": true}}
+ },
+ "card": {"composition": {"$": "sample", "path": "CMP-000061/sample.card.composition"}},
+ "comparison": {
+  "rows": "Variant",
+  "columns": "Length",
+  "note": "Fixed の長さは利用側が appearance で渡す（見本は 64px になる割合）。前後の間隔は親の gap が持つ。"
+ }
+}

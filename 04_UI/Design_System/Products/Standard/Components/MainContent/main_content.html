@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Main Content｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/MainContent" data-version="ds.6" data-part="MainContent"><main>
+<h1>Main Content</h1>
+<p class="lead">画面名と操作を見失わずに、残りの広さを仕事に使えるようにします。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p><a href="../../../../Products/Standard/Components/Application/application.html">Application</a> の主領域に置く。画面の見出し（<a href="../../../../Products/Standard/Components/PageHeader/page_header.html">Page Header</a>）と画面全体の条件を上に固定し、残りの高さを本文に使う。本文に何をどう並べるかは、利用側が組む。</p>
+<h3 id="K001">K001 本文の組み立て</h3>
+<div class="recordTable"><table><thead><tr><th>本文</th><th>使うもの</th><th>狭い幅</th></tr></thead><tbody><tr><td>一つの領域を全幅で使う</td><td>領域をそのまま置く</td><td>見せ方を変えない</td></tr><tr><td>一つの領域の読み幅を抑える、中央に寄せる</td><td><a href="../../../../Products/Standard/Components/Frame/frame.html">Frame</a> の MaxWidth（48em）と Align・Justify</td><td>見せ方を変えない</td></tr><tr><td>二つの領域を左右に分ける</td><td><a href="../../../../Products/Standard/Components/SplitView/split_view.html">Split View</a></td><td>Tabs・DrillDown・Stack から選ぶ</td></tr><tr><td>三つの領域を並べる</td><td>Split View。間の領域は最小の幅を保つ（<code>keep</code>）</td><td>DrillDown を二段重ねるか、Tabs で切り替える</td></tr><tr><td>順に読む領域を縦に積む</td><td>Frame の縦の並び</td><td>見せ方を変えない</td></tr></tbody></table></div>
+<p>各組み立ては<a href="../../../../Products/Standard/Components/MainContent/main_content.html">操作見本</a>と<a href="../../../../Products/Standard/Guidelines/responsive.html#patterns">レスポンシブ設計</a>で確かめられる。</p>
+<h3 id="K002">K002 上に固定するもの</h3>
+<ul><li>画面名（<code>title</code>）は必ず渡す。見出しの階層は、渡す要素で利用側が決める。</li><li>表示の切替（<code>views</code>）が本文全体を切り替えるときは、<code>panel</code> に Tabs と同じ領域の名前と選択中の項目を渡す。</li><li>画面全体に掛かる条件だけを <code>filter</code> に置く。一つの一覧だけの条件は、その一覧の見出しに置く。</li><li>作業の状態や結果の知らせは、固定せず本文に置く。</li></ul></section>
+<section><h2>設計根拠</h2>
+<ul><li>枠と本文は <a href="../../../../Products/Standard/Components/Container/container.html">Container</a> の Base、見出しは Page Header を使い、同じ構造を持ち直さない。</li><li>見出しの帯は、Page Header が並びと余白を持つため、Container の標準の横並び・折返し・境界線を使わない。</li><li>領域を並べる方式は Split View と Frame が持つ。Main Content は領域の数を知らない。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>見出しと条件はスクロールしない。本文は標準では送らず、各領域が自分の本文を送る。低い画面で本文全体を送るときは、<code>Body.Container.Scroll</code> を渡す。</li><li>面・境界線・角丸を持たず、本文に置いた面の影を切らない。</li><li>どの幅を狭いとするか（Breakpoint）は利用側が決める。</li></ul></section><p class="sample-caption">CMP-000094%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/MainContent ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000094/component_definition.md</code></p>
+</main></body></html>

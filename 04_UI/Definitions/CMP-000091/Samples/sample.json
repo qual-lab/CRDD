@@ -1,0 +1,743 @@
+{
+ "page": {
+  "category": "Layout",
+  "path": "Components/Frame/frame.html",
+  "viewpoint": "向きと寸法の方式（Auto・Hug・Fill・Fixed）を変え、並びの中での広がり方を比べます。",
+  "format": "arrangement"
+ },
+ "types": {
+  "direction": {"type": "text", "of": ["Horizontal", "Vertical"]},
+  "middle": {"type": "text", "of": ["Fill", "Hug", "Fixed", "Auto"]},
+  "align": {"type": "text?", "of": ["Start", "Center", "End", "Stretch", "Baseline"]},
+  "justify": {"type": "text?", "of": ["Start", "Center", "End", "SpaceBetween"]},
+  "gap": {"type": "text", "of": ["None", "L2", "L4", "L8"]}
+ },
+ "properties": {
+  "scene": "並びと寸法",
+  "direction": "Horizontal",
+  "middle": "Fill",
+  "wrap": false,
+  "gap": "L4",
+  "pad": "なし",
+  "open": false,
+  "checked": false,
+  "pressed": ""
+ },
+ "composition": {
+  "group": [
+   {
+    "part": "Area",
+    "of": "Frame.Primary",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "並びと寸法"},
+    "appearance": {
+     "$": "choose",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "direction"}, "to": "Horizontal"},
+     "to": {
+      "Container": {
+       "WidthMode": "Fixed",
+       "Width": {"value": 480, "unit": "px"},
+       "MaxWidth": {"value": 100, "unit": "%"}
+      },
+      "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+     },
+     "other": {
+      "Container": {
+       "WidthMode": "Fixed",
+       "Width": {"value": 480, "unit": "px"},
+       "MaxWidth": {"value": 100, "unit": "%"},
+       "HeightMode": "Fixed",
+       "Height": {"value": 260, "unit": "px"}
+      },
+      "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+     }
+    },
+    "children": [
+     {
+      "part": "Three",
+      "of": "Frame.Primary",
+      "appearance": {
+       "$": "choose",
+       "when": {"$": "equals", "of": {"$": "bind", "path": "pad"}, "to": "四辺"},
+       "to": {
+        "Container": {
+         "WidthMode": "Fill",
+         "HeightMode": {
+          "$": "choose",
+          "when": {"$": "equals", "of": {"$": "bind", "path": "direction"}, "to": "Horizontal"},
+          "to": "Auto",
+          "other": "Fill"
+         },
+         "Direction": {"$": "bind", "path": "direction"},
+         "Align": {"$": "bind", "path": "align"},
+         "Justify": {"$": "bind", "path": "justify"},
+         "Wrap": {"$": "bind", "path": "wrap"},
+         "Gap": {"$": "bind", "path": "gap"},
+         "PaddingInline": "L4",
+         "PaddingBlock": "L4"
+        }
+       },
+       "other": {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "pad"}, "to": "開始側だけ"},
+        "to": {
+         "Container": {
+          "WidthMode": "Fill",
+          "HeightMode": {
+           "$": "choose",
+           "when": {"$": "equals", "of": {"$": "bind", "path": "direction"}, "to": "Horizontal"},
+           "to": "Auto",
+           "other": "Fill"
+          },
+          "Direction": {"$": "bind", "path": "direction"},
+          "Align": {"$": "bind", "path": "align"},
+          "Justify": {"$": "bind", "path": "justify"},
+          "Wrap": {"$": "bind", "path": "wrap"},
+          "Gap": {"$": "bind", "path": "gap"},
+          "PaddingInlineStart": "L8",
+          "PaddingBlockStart": "L4"
+         }
+        },
+        "other": {
+         "Container": {
+          "WidthMode": "Fill",
+          "HeightMode": {
+           "$": "choose",
+           "when": {"$": "equals", "of": {"$": "bind", "path": "direction"}, "to": "Horizontal"},
+           "to": "Auto",
+           "other": "Fill"
+          },
+          "Direction": {"$": "bind", "path": "direction"},
+          "Align": {"$": "bind", "path": "align"},
+          "Justify": {"$": "bind", "path": "justify"},
+          "Wrap": {"$": "bind", "path": "wrap"},
+          "Gap": {"$": "bind", "path": "gap"}
+         }
+        }
+       }
+      },
+      "children": [
+       {
+        "part": "First",
+        "of": "Frame.Primary",
+        "appearance": {
+         "$": "choose",
+         "when": {"$": "equals", "of": {"$": "bind", "path": "direction"}, "to": "Horizontal"},
+         "to": {
+          "Container": {"PaddingInline": "L4", "PaddingBlock": "L2", "WidthMode": "Hug"},
+          "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+         },
+         "other": {
+          "Container": {"PaddingInline": "L4", "PaddingBlock": "L2", "HeightMode": "Hug"},
+          "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+         }
+        },
+        "children": [{"part": "FirstName", "of": "Text.BodyLarge", "children": [{"value": "会場"}]}]
+       },
+       {
+        "part": "Middle",
+        "of": "Frame.Primary",
+        "appearance": {
+         "$": "choose",
+         "when": {"$": "equals", "of": {"$": "bind", "path": "direction"}, "to": "Horizontal"},
+         "to": {
+          "$": "choose",
+          "when": {"$": "equals", "of": {"$": "bind", "path": "middle"}, "to": "Fixed"},
+          "to": {
+           "Container": {
+            "PaddingInline": "L4",
+            "PaddingBlock": "L2",
+            "WidthMode": "Fixed",
+            "Width": {"value": 160, "unit": "px"}
+           },
+           "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+          },
+          "other": {
+           "Container": {
+            "PaddingInline": "L4",
+            "PaddingBlock": "L2",
+            "WidthMode": {"$": "bind", "path": "middle"}
+           },
+           "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+          }
+         },
+         "other": {
+          "$": "choose",
+          "when": {"$": "equals", "of": {"$": "bind", "path": "middle"}, "to": "Fixed"},
+          "to": {
+           "Container": {
+            "PaddingInline": "L4",
+            "PaddingBlock": "L2",
+            "HeightMode": "Fixed",
+            "Height": {"value": 96, "unit": "px"}
+           },
+           "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+          },
+          "other": {
+           "Container": {
+            "PaddingInline": "L4",
+            "PaddingBlock": "L2",
+            "HeightMode": {"$": "bind", "path": "middle"}
+           },
+           "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+          }
+         }
+        },
+        "children": [
+         {
+          "part": "MiddleName",
+          "of": "Text.BodyLarge",
+          "children": [{"value": {"$": "concat", "of": ["案内の準備（", {"$": "bind", "path": "middle"}, "）"]}}]
+         }
+        ]
+       },
+       {
+        "part": "Last",
+        "of": "Frame.Primary",
+        "appearance": {
+         "$": "choose",
+         "when": {"$": "equals", "of": {"$": "bind", "path": "direction"}, "to": "Horizontal"},
+         "to": {
+          "Container": {"PaddingInline": "L4", "PaddingBlock": "L2", "WidthMode": "Hug"},
+          "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+         },
+         "other": {
+          "Container": {"PaddingInline": "L4", "PaddingBlock": "L2", "HeightMode": "Hug"},
+          "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+         }
+        },
+        "children": [{"part": "LastName", "of": "Text.BodyLarge", "children": [{"value": "備品"}]}]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "part": "Bare",
+    "of": "Frame.Primary",
+    "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L8"}},
+    "children": [
+     {
+      "part": "Bare1",
+      "of": "Frame.Base",
+      "children": [
+       {"part": "A1", "of": "Text.BodyLarge", "children": [{"value": "会場の準備"}]},
+       {"part": "B1", "of": "Text.BodyLarge", "children": [{"value": "備品の確認"}]}
+      ]
+     },
+     {
+      "part": "Bare2",
+      "of": "Frame.Primary",
+      "appearance": {"Container": {"Gap": "L4"}},
+      "children": [
+       {"part": "A2", "of": "Text.BodyLarge", "children": [{"value": "会場の準備"}]},
+       {"part": "B2", "of": "Text.BodyLarge", "children": [{"value": "備品の確認"}]}
+      ]
+     },
+     {
+      "part": "Bare3",
+      "of": "Frame.Base",
+      "appearance": {
+       "Container": {"WidthMode": "Fixed", "Width": {"value": 160, "unit": "px"}, "Rotate": 4},
+       "Plane": {"Opacity": 0.6}
+      },
+      "children": [
+       {"part": "A3", "of": "Text.BodyLarge", "children": [{"value": "会場の準備"}]},
+       {"part": "B3", "of": "Text.BodyLarge", "children": [{"value": "備品の確認"}]}
+      ]
+     }
+    ],
+    "when": {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "軽い枠との比較"}
+   },
+   {
+    "part": "Spots",
+    "of": "Frame.Primary",
+    "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L8"}},
+    "children": [
+     {
+      "part": "Spot1",
+      "of": "Frame.Primary",
+      "appearance": {
+       "Container": {"WidthMode": "Fixed", "Width": {"value": 264, "unit": "px"}},
+       "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+      },
+      "children": [
+       {
+        "part": "Spot1In",
+        "of": "Frame.Primary",
+        "appearance": {
+         "Container": {
+          "Direction": "Horizontal",
+          "Align": "Center",
+          "Gap": "L4",
+          "PaddingInline": "L4",
+          "HeightMode": "Fixed",
+          "Height": {"value": 160, "unit": "px"}
+         }
+        },
+        "children": [
+         {
+          "part": "Mine1",
+          "of": "Frame.Primary",
+          "appearance": {
+           "Container": {
+            "WidthMode": "Fixed",
+            "Width": {"value": 96, "unit": "px"},
+            "HeightMode": "Fixed",
+            "Height": {"value": 56, "unit": "px"},
+            "PaddingInline": "L2"
+           },
+           "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+          },
+          "children": [{"value": "通常"}]
+         },
+         {
+          "part": "Next1",
+          "of": "Frame.Primary",
+          "appearance": {
+           "Container": {
+            "WidthMode": "Fixed",
+            "Width": {"value": 96, "unit": "px"},
+            "HeightMode": "Fixed",
+            "Height": {"value": 56, "unit": "px"},
+            "PaddingInline": "L2"
+           },
+           "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+          },
+          "children": [{"value": "隣の枠"}]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "part": "Spot2",
+      "of": "Frame.Primary",
+      "appearance": {
+       "Container": {"WidthMode": "Fixed", "Width": {"value": 264, "unit": "px"}},
+       "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+      },
+      "children": [
+       {
+        "part": "Spot2In",
+        "of": "Frame.Primary",
+        "appearance": {
+         "Container": {
+          "Direction": "Horizontal",
+          "Align": "Center",
+          "Gap": "L4",
+          "PaddingInline": "L4",
+          "HeightMode": "Fixed",
+          "Height": {"value": 160, "unit": "px"}
+         }
+        },
+        "children": [
+         {
+          "part": "Mine2",
+          "of": "Frame.Primary",
+          "appearance": {
+           "Container": {
+            "WidthMode": "Fixed",
+            "Width": {"value": 96, "unit": "px"},
+            "HeightMode": "Fixed",
+            "Height": {"value": 56, "unit": "px"},
+            "PaddingInline": "L2",
+            "Position": "Absolute",
+            "Anchor": "BottomRight",
+            "X": {"value": 8, "unit": "px"},
+            "Y": {"value": 8, "unit": "px"}
+           },
+           "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+          },
+          "children": [{"value": "右下へ置く"}]
+         },
+         {
+          "part": "Next2",
+          "of": "Frame.Primary",
+          "appearance": {
+           "Container": {
+            "WidthMode": "Fixed",
+            "Width": {"value": 96, "unit": "px"},
+            "HeightMode": "Fixed",
+            "Height": {"value": 56, "unit": "px"},
+            "PaddingInline": "L2"
+           },
+           "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+          },
+          "children": [{"value": "隣の枠"}]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "part": "Spot3",
+      "of": "Frame.Primary",
+      "appearance": {
+       "Container": {"WidthMode": "Fixed", "Width": {"value": 264, "unit": "px"}},
+       "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+      },
+      "children": [
+       {
+        "part": "Spot3In",
+        "of": "Frame.Primary",
+        "appearance": {
+         "Container": {
+          "Direction": "Horizontal",
+          "Align": "Center",
+          "Gap": "L4",
+          "PaddingInline": "L4",
+          "HeightMode": "Fixed",
+          "Height": {"value": 160, "unit": "px"}
+         }
+        },
+        "children": [
+         {
+          "part": "Mine3",
+          "of": "Frame.Primary",
+          "appearance": {
+           "Container": {
+            "WidthMode": "Fixed",
+            "Width": {"value": 96, "unit": "px"},
+            "HeightMode": "Fixed",
+            "Height": {"value": 56, "unit": "px"},
+            "PaddingInline": "L2",
+            "Rotate": 8,
+            "ScaleX": 1.1,
+            "ScaleY": 1.1
+           },
+           "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+          },
+          "children": [{"value": "回して広げる"}]
+         },
+         {
+          "part": "Next3",
+          "of": "Frame.Primary",
+          "appearance": {
+           "Container": {
+            "WidthMode": "Fixed",
+            "Width": {"value": 96, "unit": "px"},
+            "HeightMode": "Fixed",
+            "Height": {"value": 56, "unit": "px"},
+            "PaddingInline": "L2"
+           },
+           "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+          },
+          "children": [{"value": "隣の枠"}]
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "when": {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "置き方の比較"}
+   },
+   {
+    "part": "Pressing",
+    "of": "Frame.Primary",
+    "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}},
+    "children": [
+     {
+      "part": "Moving",
+      "of": "Button.Primary",
+      "props": {"onClick": {"$": "event", "path": "press", "args": ["動きのある操作"]}},
+      "appearance": {
+       "Container": {"ScaleX": {"Hover": 1.05, "Pressed": 0.95}, "ScaleY": {"Hover": 1.05, "Pressed": 0.95}},
+       "Plane": {"Opacity": {"Pressed": 0.8}},
+       "Motion": {
+        "Target": ["ScaleX", "ScaleY", "Opacity"],
+        "Duration": {"value": 200, "unit": "ms"},
+        "Easing": "EaseOut"
+       }
+      },
+      "children": [{"value": "動きのある操作"}]
+     },
+     {
+      "part": "Still",
+      "of": "Button.Secondary",
+      "props": {"onClick": {"$": "event", "path": "press", "args": ["動きのない操作"]}},
+      "children": [{"value": "動きのない操作"}]
+     },
+     {
+      "part": "Pressed",
+      "of": "Text.BodySmall",
+      "when": {"$": "present", "of": {"$": "bind", "path": "pressed"}},
+      "props": {"role": "Status"},
+      "children": [{"value": {"$": "concat", "of": ["押した操作：", {"$": "bind", "path": "pressed"}]}}]
+     }
+    ],
+    "when": {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "状態の動き"}
+   },
+   {
+    "part": "Notice",
+    "of": "Frame.Primary",
+    "appearance": {"Container": {"Gap": "L4", "HeightMode": "Fixed", "Height": {"value": 180, "unit": "px"}}},
+    "children": [
+     {
+      "part": "NoticeRow",
+      "of": "Frame.Primary",
+      "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}},
+      "children": [
+       {
+        "part": "Toggle",
+        "of": "Button.Secondary",
+        "props": {
+         "onClick": {
+          "$": "event",
+          "path": "toggle",
+          "args": [{"$": "not", "of": {"$": "bind", "path": "open"}}]
+         }
+        },
+        "children": [
+         {"value": {"$": "choose", "when": {"$": "bind", "path": "open"}, "to": "知らせを閉じる", "other": "知らせを開く"}}
+        ]
+       },
+       {
+        "part": "Checked",
+        "of": "Text.BodySmall",
+        "when": {"$": "bind", "path": "checked"},
+        "props": {"role": "Status"},
+        "children": [{"value": "確認しました"}]
+       }
+      ]
+     },
+     {
+      "part": "Told",
+      "of": "Frame.Primary",
+      "when": {"$": "bind", "path": "open"},
+      "props": {"role": "Status"},
+      "appearance": {
+       "Container": {
+        "WidthMode": "Fixed",
+        "Width": {"value": 280, "unit": "px"},
+        "PaddingInline": "L4",
+        "PaddingBlock": "L4",
+        "Gap": "L2"
+       },
+       "Border": {"Width": "Semantic.Base.Structural.Divider.Width"},
+       "Motion": {
+        "Target": ["Opacity", "TranslateY"],
+        "Duration": {"value": 200, "unit": "ms"},
+        "Easing": "EaseOut"
+       },
+       "Presence": {"Opacity": {"Enter": 0}, "TranslateY": {"Enter": {"value": 16, "unit": "px"}}}
+      },
+      "children": [
+       {"part": "ToldText", "of": "Text.BodyLarge", "children": [{"value": "会場の準備が終わりました"}]},
+       {
+        "part": "Check",
+        "of": "Button.Secondary",
+        "props": {"onClick": {"$": "event", "path": "check"}},
+        "children": [{"value": "確認する"}]
+       }
+      ]
+     }
+    ],
+    "when": {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "出入りの動き"}
+   }
+  ]
+ },
+ "events": {
+  "press": [{"set": {"pressed": {"$": "raised", "at": 0}}}],
+  "toggle": [{"set": {"open": {"$": "raised", "at": 0}}}],
+  "check": [{"set": {"checked": true}}]
+ },
+ "options": {
+  "見本": {
+   "並びと寸法": {"scene": "並びと寸法"},
+   "軽い枠との比較": {"scene": "軽い枠との比較"},
+   "置き方の比較": {"scene": "置き方の比較"},
+   "状態の動き": {"scene": "状態の動き"},
+   "出入りの動き": {"scene": "出入りの動き"}
+  },
+  "Direction": {"Horizontal": {"direction": "Horizontal"}, "Vertical": {"direction": "Vertical"}},
+  "中央の寸法": {
+   "Fill": {"middle": "Fill"},
+   "Hug": {"middle": "Hug"},
+   "Fixed": {"middle": "Fixed"},
+   "Auto": {"middle": "Auto"}
+  },
+  "Align": {
+   "既定": {},
+   "Start": {"align": "Start"},
+   "Center": {"align": "Center"},
+   "End": {"align": "End"},
+   "Stretch": {"align": "Stretch"},
+   "Baseline": {"align": "Baseline"}
+  },
+  "Justify": {
+   "既定": {},
+   "Start": {"justify": "Start"},
+   "Center": {"justify": "Center"},
+   "End": {"justify": "End"},
+   "SpaceBetween": {"justify": "SpaceBetween"}
+  },
+  "Wrap": {"OFF": {"wrap": false}, "ON": {"wrap": true}},
+  "Gap": {"L4": {"gap": "L4"}, "None": {"gap": "None"}, "L2": {"gap": "L2"}, "L8": {"gap": "L8"}},
+  "Padding": {"なし": {"pad": "なし"}, "四辺": {"pad": "四辺"}, "開始側だけ": {"pad": "開始側だけ"}}
+ },
+ "when": {
+  "Direction": {"見本": ["並びと寸法"]},
+  "中央の寸法": {"見本": ["並びと寸法"]},
+  "Align": {"見本": ["並びと寸法"]},
+  "Justify": {"見本": ["並びと寸法"]},
+  "Wrap": {"見本": ["並びと寸法"]},
+  "Gap": {"見本": ["並びと寸法"]},
+  "Padding": {"見本": ["並びと寸法"]}
+ },
+ "comparison": {
+  "types": {
+   "direction": {"type": "text", "of": ["Horizontal", "Vertical"]},
+   "middle": {"type": "text", "of": ["Fill", "Hug", "Fixed", "Auto"]},
+   "align": {"type": "text?", "of": ["Start", "Center", "End", "Stretch", "Baseline"]},
+   "justify": {"type": "text?", "of": ["Start", "Center", "End", "SpaceBetween"]},
+   "gap": {"type": "text", "of": ["None", "L2", "L4", "L8"]}
+  },
+  "properties": {"direction": "Horizontal", "middle": "Fill", "wrap": false, "gap": "L4"},
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "$": "choose",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "direction"}, "to": "Horizontal"},
+    "to": {
+     "Container": {
+      "WidthMode": "Fixed",
+      "Width": {"value": 360, "unit": "px"},
+      "MaxWidth": {"value": 100, "unit": "%"}
+     },
+     "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+    },
+    "other": {
+     "Container": {
+      "WidthMode": "Fixed",
+      "Width": {"value": 360, "unit": "px"},
+      "MaxWidth": {"value": 100, "unit": "%"},
+      "HeightMode": "Fixed",
+      "Height": {"value": 260, "unit": "px"}
+     },
+     "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+    }
+   },
+   "children": [
+    {
+     "part": "Three",
+     "of": "Frame.Primary",
+     "appearance": {
+      "Container": {
+       "WidthMode": "Fill",
+       "HeightMode": {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "direction"}, "to": "Horizontal"},
+        "to": "Auto",
+        "other": "Fill"
+       },
+       "Direction": {"$": "bind", "path": "direction"},
+       "Align": {"$": "bind", "path": "align"},
+       "Justify": {"$": "bind", "path": "justify"},
+       "Wrap": {"$": "bind", "path": "wrap"},
+       "Gap": {"$": "bind", "path": "gap"}
+      }
+     },
+     "children": [
+      {
+       "part": "First",
+       "of": "Frame.Primary",
+       "appearance": {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "direction"}, "to": "Horizontal"},
+        "to": {
+         "Container": {"PaddingInline": "L4", "PaddingBlock": "L2", "WidthMode": "Hug"},
+         "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+        },
+        "other": {
+         "Container": {"PaddingInline": "L4", "PaddingBlock": "L2", "HeightMode": "Hug"},
+         "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+        }
+       },
+       "children": [{"part": "FirstName", "of": "Text.BodyLarge", "children": [{"value": "会場"}]}]
+      },
+      {
+       "part": "Middle",
+       "of": "Frame.Primary",
+       "appearance": {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "direction"}, "to": "Horizontal"},
+        "to": {
+         "$": "choose",
+         "when": {"$": "equals", "of": {"$": "bind", "path": "middle"}, "to": "Fixed"},
+         "to": {
+          "Container": {
+           "PaddingInline": "L4",
+           "PaddingBlock": "L2",
+           "WidthMode": "Fixed",
+           "Width": {"value": 160, "unit": "px"}
+          },
+          "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+         },
+         "other": {
+          "Container": {
+           "PaddingInline": "L4",
+           "PaddingBlock": "L2",
+           "WidthMode": {"$": "bind", "path": "middle"}
+          },
+          "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+         }
+        },
+        "other": {
+         "$": "choose",
+         "when": {"$": "equals", "of": {"$": "bind", "path": "middle"}, "to": "Fixed"},
+         "to": {
+          "Container": {
+           "PaddingInline": "L4",
+           "PaddingBlock": "L2",
+           "HeightMode": "Fixed",
+           "Height": {"value": 96, "unit": "px"}
+          },
+          "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+         },
+         "other": {
+          "Container": {
+           "PaddingInline": "L4",
+           "PaddingBlock": "L2",
+           "HeightMode": {"$": "bind", "path": "middle"}
+          },
+          "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+         }
+        }
+       },
+       "children": [
+        {
+         "part": "MiddleName",
+         "of": "Text.BodyLarge",
+         "children": [{"value": {"$": "concat", "of": ["案内の準備（", {"$": "bind", "path": "middle"}, "）"]}}]
+        }
+       ]
+      },
+      {
+       "part": "Last",
+       "of": "Frame.Primary",
+       "appearance": {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "direction"}, "to": "Horizontal"},
+        "to": {
+         "Container": {"PaddingInline": "L4", "PaddingBlock": "L2", "WidthMode": "Hug"},
+         "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+        },
+        "other": {
+         "Container": {"PaddingInline": "L4", "PaddingBlock": "L2", "HeightMode": "Hug"},
+         "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+        }
+       },
+       "children": [{"part": "LastName", "of": "Text.BodyLarge", "children": [{"value": "備品"}]}]
+      }
+     ]
+    }
+   ]
+  },
+  "rows": {"label": "並び", "choices": {"横並び": {"direction": "Horizontal"}, "縦積み": {"direction": "Vertical"}}},
+  "columns": {
+   "label": "中央の寸法",
+   "choices": {"Hug": {"middle": "Hug"}, "Fill": {"middle": "Fill"}, "Fixed": {"middle": "Fixed"}}
+  }
+ }
+}

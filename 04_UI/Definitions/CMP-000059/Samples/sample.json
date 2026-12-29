@@ -1,0 +1,231 @@
+{
+ "page": {
+  "category": "Charts",
+  "path": "Components/Legend/legend.html",
+  "viewpoint": "横・縦・両端の配置で、0 と値なし、長い名前の折り返しを比べます。",
+  "format": "content"
+ },
+ "types": {"entries.color": "Color"},
+ "properties": {
+  "shape": "Primary",
+  "at": "",
+  "entries": [
+   {"id": "done", "label": "完了", "color": "Semantic.Base.Functional.Success.Color", "value": 12, "off": false},
+   {"id": "running", "label": "進行中", "color": "Semantic.Base.Accent.Default.Color", "value": 4, "off": false},
+   {
+    "id": "waiting",
+    "label": "確認待ち",
+    "color": "Semantic.Base.Functional.Warning.Color",
+    "value": 3,
+    "off": false
+   },
+   {"id": "blocked", "label": "遅れ", "color": "Semantic.Base.Functional.Error.Color", "value": 1, "off": false},
+   {"id": "idle", "label": "未着手", "color": "Semantic.Base.Structural.Muted.Color", "value": 5, "off": false}
+  ],
+  "narrow": false
+ },
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "$": "choose",
+   "when": {"$": "bind", "path": "narrow"},
+   "to": {"Container": {"WidthMode": "Fixed", "Width": {"value": 260, "unit": "px"}, "Gap": "L4"}},
+   "other": {"Container": {"WidthMode": "Fixed", "Width": {"value": 420, "unit": "px"}, "Gap": "L4"}}
+  },
+  "children": [
+   {
+    "group": [
+     {
+      "part": "PrimaryLegend",
+      "of": "Legend.Primary",
+      "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Primary"},
+      "props": {"label": "状態の内訳"},
+      "children": [
+       {
+        "part": "PrimaryEntry",
+        "of": "LegendItem.Square",
+        "each": {"of": {"$": "bind", "path": "entries"}, "as": "s", "key": {"$": "bind", "path": "s.id"}},
+        "props": {
+         "label": {"$": "bind", "path": "s.label"},
+         "value": {"$": "bind", "path": "s.value"},
+         "color": {"$": "bind", "path": "s.color"},
+         "disabled": {"$": "bind", "path": "s.off"},
+         "onSelect": {"$": "event", "path": "pick", "args": [{"$": "bind", "path": "s.label"}]}
+        }
+       }
+      ]
+     },
+     {
+      "part": "VerticalLegend",
+      "of": "Legend.Vertical",
+      "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Vertical"},
+      "props": {"label": "状態の内訳"},
+      "children": [
+       {
+        "part": "VerticalEntry",
+        "of": "LegendItem.Square",
+        "each": {"of": {"$": "bind", "path": "entries"}, "as": "s", "key": {"$": "bind", "path": "s.id"}},
+        "props": {
+         "label": {"$": "bind", "path": "s.label"},
+         "value": {"$": "bind", "path": "s.value"},
+         "color": {"$": "bind", "path": "s.color"},
+         "disabled": {"$": "bind", "path": "s.off"},
+         "onSelect": {"$": "event", "path": "pick", "args": [{"$": "bind", "path": "s.label"}]}
+        }
+       }
+      ]
+     },
+     {
+      "part": "SpreadLegend",
+      "of": "Legend.Spread",
+      "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Spread"},
+      "props": {"label": "状態の内訳"},
+      "children": [
+       {
+        "part": "SpreadEntry",
+        "of": "LegendItem.Square",
+        "each": {"of": {"$": "bind", "path": "entries"}, "as": "s", "key": {"$": "bind", "path": "s.id"}},
+        "props": {
+         "label": {"$": "bind", "path": "s.label"},
+         "value": {"$": "bind", "path": "s.value"},
+         "color": {"$": "bind", "path": "s.color"},
+         "disabled": {"$": "bind", "path": "s.off"},
+         "onSelect": {"$": "event", "path": "pick", "args": [{"$": "bind", "path": "s.label"}]}
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "part": "Told",
+    "of": "Text.BodySmall",
+    "props": {"role": "Status"},
+    "children": [
+     {
+      "value": {
+       "$": "choose",
+       "when": {"$": "present", "of": {"$": "bind", "path": "at"}},
+       "to": {"$": "concat", "of": ["絞り込み：", {"$": "bind", "path": "at"}]},
+       "other": "項目を押すと絞り込みます"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "events": {"pick": [{"set": {"at": {"$": "raised", "at": 0}}}]},
+ "options": {
+  "Variant": {
+   "Primary": {"shape": "Primary"},
+   "Vertical": {"shape": "Vertical"},
+   "Spread": {"shape": "Spread"}
+  },
+  "内容": {
+   "件数": {
+    "entries": [
+     {
+      "id": "done",
+      "label": "完了",
+      "color": "Semantic.Base.Functional.Success.Color",
+      "value": 12,
+      "off": false
+     },
+     {
+      "id": "running",
+      "label": "進行中",
+      "color": "Semantic.Base.Accent.Default.Color",
+      "value": 4,
+      "off": false
+     },
+     {
+      "id": "waiting",
+      "label": "確認待ち",
+      "color": "Semantic.Base.Functional.Warning.Color",
+      "value": 3,
+      "off": false
+     },
+     {
+      "id": "blocked",
+      "label": "遅れ",
+      "color": "Semantic.Base.Functional.Error.Color",
+      "value": 1,
+      "off": false
+     },
+     {"id": "idle", "label": "未着手", "color": "Semantic.Base.Structural.Muted.Color", "value": 5, "off": false}
+    ],
+    "narrow": false
+   },
+   "0を含む": {
+    "entries": [
+     {
+      "id": "done",
+      "label": "完了",
+      "color": "Semantic.Base.Functional.Success.Color",
+      "value": 12,
+      "off": false
+     },
+     {"id": "running", "label": "進行中", "color": "Semantic.Base.Accent.Default.Color", "value": 0, "off": true},
+     {
+      "id": "waiting",
+      "label": "確認待ち",
+      "color": "Semantic.Base.Functional.Warning.Color",
+      "value": 3,
+      "off": false
+     },
+     {
+      "id": "blocked",
+      "label": "遅れ",
+      "color": "Semantic.Base.Functional.Error.Color",
+      "value": 0,
+      "off": true
+     },
+     {"id": "idle", "label": "未着手", "color": "Semantic.Base.Structural.Muted.Color", "value": 5, "off": false}
+    ],
+    "narrow": false
+   },
+   "長い名前": {
+    "entries": [
+     {
+      "id": "done",
+      "label": "完了（展示会の当日までに確認する項目）",
+      "color": "Semantic.Base.Functional.Success.Color",
+      "value": 12,
+      "off": false
+     },
+     {
+      "id": "running",
+      "label": "進行中（展示会の当日までに確認する項目）",
+      "color": "Semantic.Base.Accent.Default.Color",
+      "value": 4,
+      "off": false
+     },
+     {
+      "id": "waiting",
+      "label": "確認待ち（展示会の当日までに確認する項目）",
+      "color": "Semantic.Base.Functional.Warning.Color",
+      "value": 3,
+      "off": false
+     },
+     {
+      "id": "blocked",
+      "label": "遅れ（展示会の当日までに確認する項目）",
+      "color": "Semantic.Base.Functional.Error.Color",
+      "value": 1,
+      "off": false
+     },
+     {
+      "id": "idle",
+      "label": "未着手（展示会の当日までに確認する項目）",
+      "color": "Semantic.Base.Structural.Muted.Color",
+      "value": 5,
+      "off": false
+     }
+    ],
+    "narrow": true
+   }
+  }
+ },
+ "comparison": {"rows": "Variant", "columns": "内容"}
+}

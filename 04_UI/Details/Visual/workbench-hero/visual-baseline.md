@@ -10,7 +10,7 @@ G5の判定は当時の試作に対するもので、[現在のWorkbench試行](
 
 Workbenchは`A — Decision Rail`をVisual Baselineとする。暗色、高密度、判断優先の基調を用い、左Navigation、中央作業面、右Evidence Railで構成する。
 
-Workbench左上のBrand表示は、文字で作った代替Markを用いず、[CRDD公式ブランドアイコン](../../../Assets/Brand/crdd-brand-icon-512x512.jpg)の原本を縮小表示する。画像byte、色、形状および図柄をWorkbench側で改変しない。
+Workbench左上のBrand表示は、文字で作った代替Markを用いず、[CRDD公式ブランドアイコン](../../../Definitions/UI-000024/Assets/Logos/crdd.jpg)の原本を縮小表示する。画像byte、色、形状および図柄をWorkbench側で改変しない。
 
 ## 2. Typography
 
@@ -25,7 +25,7 @@ Workbench左上のBrand表示は、文字で作った代替Markを用いず、[C
 
 | 項目 | Baseline | 例外／禁止 |
 |---|---|---|
-| 左上アイコン | `04_UI/Assets/Brand/crdd-brand-icon-512x512.jpg` | 別の文字Mark、CSSによる代替描画、色改変を行わない |
+| 左上アイコン | `04_UI/Definitions/UI-000024/Assets/Logos/crdd.jpg` | 別の文字Mark、CSSによる代替描画、色改変を行わない |
 | 表示 | 33×33 CSS px、比率1:1、`object-fit: cover` | 非比例拡大縮小、切抜きの変更を行わない |
 | アクセシブル名 | `CRDD` | 装飾画像として無名にしない |
 

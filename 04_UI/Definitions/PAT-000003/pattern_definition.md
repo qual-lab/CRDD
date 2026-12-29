@@ -7,7 +7,7 @@
 - 状態: 廃止・移行済み
 - 後継: PAT-000010 PAT-000011
 
-現行参照：[Main Content / Split Pane](../PAT-000015/pattern_definition.md#split-pane)、[Main Content / Three Pane](../PAT-000015/pattern_definition.md#three-pane)。以下は分割・統合前の履歴。
+現行参照：[Main Content](../CMP-000094/component_definition.md#k001)、[Split View](../CMP-000092/component_definition.md)。以下は分割・統合前の履歴。
 - 技術キー: `Patterns/MasterDetail`
 - 対象資産版: `ds.4`
 - 旧版の操作見本は上記の後継へ統合。
@@ -23,7 +23,7 @@
 
 ## 共通利用と検証
 
-ソース管理の画面から直接利用。別画面での共通性、支援技術、実サービスは未評価。[利用関係](../../02_Visual_Design.html#usage)・[確認結果と移行表](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#split)。
+ソース管理の画面から直接利用。別画面での共通性、支援技術、実サービスは未評価。[利用関係](../../02_Visual_Design.html#UI-000021~usage)・[確認結果と移行表](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#split)。
 
 ## 変更履歴
 

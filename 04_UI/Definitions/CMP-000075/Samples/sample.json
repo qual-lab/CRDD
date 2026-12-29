@@ -1,0 +1,115 @@
+{
+ "page": {
+  "category": "Viewers",
+  "path": "Components/ImageViewer/image_viewer.html",
+  "viewpoint": "表示倍率を変え、全体と細部を見比べます。",
+  "format": "interaction"
+ },
+ "properties": {
+  "src": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%221200%22%20height%3D%22480%22%20viewBox%3D%220%200%201200%20480%22%3E%3Crect%20width%3D%221200%22%20height%3D%22480%22%20fill%3D%22%23005862%22%2F%3E%3Cpath%20d%3D%22M40%20400L360%20300%20560%20340%201160%2080%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%228%22%2F%3E%3Ctext%20x%3D%22200%22%20y%3D%2280%22%20font-size%3D%2230%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E1%3C%2Ftext%3E%3Ctext%20x%3D%22600%22%20y%3D%2280%22%20font-size%3D%2230%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E2%3C%2Ftext%3E%3Ctext%20x%3D%221000%22%20y%3D%2280%22%20font-size%3D%2230%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E3%3C%2Ftext%3E%3Ctext%20x%3D%22200%22%20y%3D%22240%22%20font-size%3D%2230%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E4%3C%2Ftext%3E%3Ctext%20x%3D%22600%22%20y%3D%22240%22%20font-size%3D%2230%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E5%3C%2Ftext%3E%3Ctext%20x%3D%221000%22%20y%3D%22240%22%20font-size%3D%2230%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E6%3C%2Ftext%3E%3Ctext%20x%3D%22200%22%20y%3D%22400%22%20font-size%3D%2230%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E7%3C%2Ftext%3E%3Ctext%20x%3D%22600%22%20y%3D%22400%22%20font-size%3D%2230%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E8%3C%2Ftext%3E%3Ctext%20x%3D%221000%22%20y%3D%22400%22%20font-size%3D%2230%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E9%3C%2Ftext%3E%3C%2Fsvg%3E",
+  "alt": "横長の見本の画像",
+  "checker": false,
+  "zoom": {"value": 100, "min": 10, "max": 800, "fit": true}
+ },
+ "composition": {
+  "part": "Column",
+  "of": "Frame.Primary",
+  "appearance": {"Container": {"Gap": "L4"}},
+  "children": [
+   {
+    "part": "Row",
+    "of": "Frame.Primary",
+    "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}},
+    "children": [
+     {
+      "part": "Zoom",
+      "of": "ZoomControl.Primary",
+      "props": {
+       "label": "画像の表示倍率",
+       "value": {"$": "bind", "path": "zoom.value"},
+       "min": {"$": "bind", "path": "zoom.min"},
+       "max": {"$": "bind", "path": "zoom.max"},
+       "disabled": {"$": "not", "of": {"$": "present", "of": {"$": "bind", "path": "src"}}},
+       "onChange": {"$": "call", "path": "Picture.zoomTo", "args": [{"$": "raised", "at": 0}]},
+       "fit": {"$": "call", "path": "Picture.fit"}
+      }
+     },
+     {
+      "part": "Actual",
+      "of": "Button.Toggle",
+      "props": {
+       "pressed": {
+        "$": "all",
+        "of": [
+         {"$": "not", "of": {"$": "bind", "path": "zoom.fit"}},
+         {"$": "equals", "of": {"$": "bind", "path": "zoom.value"}, "to": 100}
+        ]
+       },
+       "disabled": {"$": "not", "of": {"$": "present", "of": {"$": "bind", "path": "src"}}},
+       "onPressedChange": {"$": "call", "path": "Picture.actual"}
+      },
+      "children": [{"value": "原寸"}]
+     },
+     {
+      "part": "Checker",
+      "of": "Button.Toggle",
+      "props": {"pressed": {"$": "bind", "path": "checker"}},
+      "children": [{"value": "市松の背景"}]
+     }
+    ]
+   },
+   {
+    "part": "View",
+    "of": "Frame.Primary",
+    "appearance": {"Container": {"HeightMode": "Fixed", "Height": {"value": 320, "unit": "px"}}},
+    "children": [
+     {
+      "part": "Picture",
+      "of": "ImageViewer.Primary",
+      "identity": {"$": "bind", "path": "alt"},
+      "props": {
+       "src": {"$": "bind", "path": "src"},
+       "alt": {"$": "bind", "path": "alt"},
+       "checker": {"$": "bind", "path": "checker"},
+       "onZoomChange": {"$": "event", "path": "zoomed"}
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "events": {"zoomed": [{"set": {"zoom": {"$": "raised", "at": 0}}}]},
+ "options": {
+  "画像": {
+   "横長": {
+    "src": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%221200%22%20height%3D%22480%22%20viewBox%3D%220%200%201200%20480%22%3E%3Crect%20width%3D%221200%22%20height%3D%22480%22%20fill%3D%22%23005862%22%2F%3E%3Cpath%20d%3D%22M40%20400L360%20300%20560%20340%201160%2080%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%228%22%2F%3E%3Ctext%20x%3D%22200%22%20y%3D%2280%22%20font-size%3D%2230%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E1%3C%2Ftext%3E%3Ctext%20x%3D%22600%22%20y%3D%2280%22%20font-size%3D%2230%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E2%3C%2Ftext%3E%3Ctext%20x%3D%221000%22%20y%3D%2280%22%20font-size%3D%2230%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E3%3C%2Ftext%3E%3Ctext%20x%3D%22200%22%20y%3D%22240%22%20font-size%3D%2230%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E4%3C%2Ftext%3E%3Ctext%20x%3D%22600%22%20y%3D%22240%22%20font-size%3D%2230%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E5%3C%2Ftext%3E%3Ctext%20x%3D%221000%22%20y%3D%22240%22%20font-size%3D%2230%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E6%3C%2Ftext%3E%3Ctext%20x%3D%22200%22%20y%3D%22400%22%20font-size%3D%2230%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E7%3C%2Ftext%3E%3Ctext%20x%3D%22600%22%20y%3D%22400%22%20font-size%3D%2230%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E8%3C%2Ftext%3E%3Ctext%20x%3D%221000%22%20y%3D%22400%22%20font-size%3D%2230%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E9%3C%2Ftext%3E%3C%2Fsvg%3E",
+    "alt": "横長の見本の画像",
+    "checker": false
+   },
+   "縦長": {
+    "src": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22360%22%20height%3D%22900%22%20viewBox%3D%220%200%20360%20900%22%3E%3Crect%20width%3D%22360%22%20height%3D%22900%22%20fill%3D%22%232d4f8a%22%2F%3E%3Ctext%20x%3D%2260%22%20y%3D%22150%22%20font-size%3D%2212%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E1%3C%2Ftext%3E%3Ctext%20x%3D%22180%22%20y%3D%22150%22%20font-size%3D%2212%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E2%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%22150%22%20font-size%3D%2212%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E3%3C%2Ftext%3E%3Ctext%20x%3D%2260%22%20y%3D%22450%22%20font-size%3D%2212%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E4%3C%2Ftext%3E%3Ctext%20x%3D%22180%22%20y%3D%22450%22%20font-size%3D%2212%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E5%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%22450%22%20font-size%3D%2212%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E6%3C%2Ftext%3E%3Ctext%20x%3D%2260%22%20y%3D%22750%22%20font-size%3D%2212%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E7%3C%2Ftext%3E%3Ctext%20x%3D%22180%22%20y%3D%22750%22%20font-size%3D%2212%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E8%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%22750%22%20font-size%3D%2212%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E9%3C%2Ftext%3E%3C%2Fsvg%3E",
+    "alt": "縦長の見本の画像",
+    "checker": false
+   },
+   "小さい画像": {
+    "src": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22120%22%20height%3D%2280%22%20viewBox%3D%220%200%20120%2080%22%3E%3Crect%20width%3D%22120%22%20height%3D%2280%22%20fill%3D%22%237a4b00%22%2F%3E%3Ccircle%20cx%3D%2260%22%20cy%3D%2240%22%20r%3D%2224%22%20fill%3D%22white%22%2F%3E%3C%2Fsvg%3E",
+    "alt": "小さい画像の見本の画像",
+    "checker": false
+   },
+   "大きい画像": {
+    "src": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2212000%22%20height%3D%226000%22%20viewBox%3D%220%200%2012000%206000%22%3E%3Crect%20width%3D%2212000%22%20height%3D%226000%22%20fill%3D%22%233b5d3a%22%2F%3E%3Ctext%20x%3D%222000%22%20y%3D%221000%22%20font-size%3D%22300%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E1%3C%2Ftext%3E%3Ctext%20x%3D%226000%22%20y%3D%221000%22%20font-size%3D%22300%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E2%3C%2Ftext%3E%3Ctext%20x%3D%2210000%22%20y%3D%221000%22%20font-size%3D%22300%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E3%3C%2Ftext%3E%3Ctext%20x%3D%222000%22%20y%3D%223000%22%20font-size%3D%22300%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E4%3C%2Ftext%3E%3Ctext%20x%3D%226000%22%20y%3D%223000%22%20font-size%3D%22300%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E5%3C%2Ftext%3E%3Ctext%20x%3D%2210000%22%20y%3D%223000%22%20font-size%3D%22300%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E6%3C%2Ftext%3E%3Ctext%20x%3D%222000%22%20y%3D%225000%22%20font-size%3D%22300%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E7%3C%2Ftext%3E%3Ctext%20x%3D%226000%22%20y%3D%225000%22%20font-size%3D%22300%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E8%3C%2Ftext%3E%3Ctext%20x%3D%2210000%22%20y%3D%225000%22%20font-size%3D%22300%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3E9%3C%2Ftext%3E%3C%2Fsvg%3E",
+    "alt": "大きい画像の見本の画像",
+    "checker": false
+   },
+   "透過": {
+    "src": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22400%22%20height%3D%22300%22%20viewBox%3D%220%200%20400%20300%22%3E%3Ccircle%20cx%3D%22200%22%20cy%3D%22150%22%20r%3D%22110%22%20fill%3D%22%23c2410c%22%20fill-opacity%3D%220.7%22%2F%3E%3C%2Fsvg%3E",
+    "alt": "透過の見本の画像",
+    "checker": true
+   },
+   "欠損": {"src": "data:image/png;base64,AAAA", "alt": "欠損の見本の画像", "checker": false},
+   "未選択": {"src": null, "alt": "未選択の見本の画像", "checker": false}
+  }
+ },
+ "card": {"set": {}},
+ "view": {"previewOnly": true, "stacked": true}
+}

@@ -1,0 +1,587 @@
+{
+ "page": {
+  "category": "Layout",
+  "path": "Components/Container/container.html",
+  "viewpoint": "Base・Card・Panel で、見出し・本文・下部の有無、向き・揃え・間隔・余白とスクロールを比べます。",
+  "format": "arrangement"
+ },
+ "types": {
+  "direction": {"type": "text?", "of": ["Horizontal", "Vertical"]},
+  "align": {"type": "text?", "of": ["Start", "Center", "End", "Stretch", "Baseline"]},
+  "justify": {"type": "text?", "of": ["Start", "Center", "End", "SpaceBetween"]},
+  "gap": {"type": "text?", "of": ["None", "L2", "L4", "L8"]},
+  "padding": {"type": "text?", "of": ["None", "L2", "L4", "L8"]}
+ },
+ "properties": {
+  "shape": "Base",
+  "areas": false,
+  "many": false,
+  "items": [
+   {"id": 0, "text": "会場 1", "size": "BodyLarge"},
+   {"id": 1, "text": "案内 2", "size": "HeadingSmall"},
+   {"id": 2, "text": "備品 3", "size": "BodySmall"}
+  ],
+  "wrap": false,
+  "direction": "Vertical"
+ },
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {"value": 480, "unit": "px"},
+    "MaxWidth": {"value": 100, "unit": "%"},
+    "HeightMode": "Fixed",
+    "Height": {"value": 260, "unit": "px"}
+   },
+   "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+  },
+  "children": [
+   {
+    "part": "Base",
+    "of": "Container.Base",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Base"},
+    "props": {"label": "準備の項目"},
+    "appearance": {
+     "Container": {"HeightMode": "Fill"},
+     "Content": {
+      "Container": {
+       "Direction": {"$": "bind", "path": "direction"},
+       "Wrap": {"$": "bind", "path": "wrap"},
+       "Align": {"$": "bind", "path": "align"},
+       "Justify": {"$": "bind", "path": "justify"},
+       "Gap": {"$": "bind", "path": "gap"},
+       "PaddingInline": {"$": "bind", "path": "padding"},
+       "PaddingBlock": {"$": "bind", "path": "padding"},
+       "Scroll": {
+        "$": "choose",
+        "when": {"$": "bind", "path": "many"},
+        "to": {
+         "$": "choose",
+         "when": {
+          "$": "any",
+          "of": [
+           {
+            "$": "all",
+            "of": [
+             {"$": "equals", "of": {"$": "bind", "path": "direction"}, "to": "Horizontal"},
+             {"$": "not", "of": {"$": "bind", "path": "wrap"}}
+            ]
+           },
+           {
+            "$": "all",
+            "of": [
+             {"$": "not", "of": {"$": "equals", "of": {"$": "bind", "path": "direction"}, "to": "Horizontal"}},
+             {"$": "bind", "path": "wrap"}
+            ]
+           }
+          ]
+         },
+         "to": "Horizontal",
+         "other": "Vertical"
+        },
+        "other": "None"
+       }
+      }
+     }
+    },
+    "slots": {
+     "header": [
+      {
+       "part": "BaseHead",
+       "of": "Text.BodyLarge",
+       "when": {"$": "bind", "path": "areas"},
+       "props": {"weight": "Semibold"},
+       "children": [{"value": "準備の項目"}]
+      }
+     ],
+     "footer": [
+      {
+       "part": "BaseFoot",
+       "of": "Text.BodySmall",
+       "when": {"$": "bind", "path": "areas"},
+       "children": [
+        {"value": {"$": "choose", "when": {"$": "bind", "path": "many"}, "to": "24 件", "other": "3 件"}}
+       ]
+      }
+     ]
+    },
+    "children": [
+     {
+      "part": "BaseCell",
+      "of": "Frame.Primary",
+      "each": {"of": {"$": "bind", "path": "items"}, "as": "x", "key": {"$": "bind", "path": "x.id"}},
+      "appearance": {
+       "Container": {"WidthMode": "Hug", "PaddingInline": "L2", "PaddingBlock": "L2"},
+       "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+      },
+      "children": [
+       {
+        "part": "BaseBodyLarge",
+        "of": "Text.BodyLarge",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "x.size"}, "to": "BodyLarge"},
+        "children": [{"value": {"$": "bind", "path": "x.text"}}]
+       },
+       {
+        "part": "BaseHeadingSmall",
+        "of": "Text.HeadingSmall",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "x.size"}, "to": "HeadingSmall"},
+        "children": [{"value": {"$": "bind", "path": "x.text"}}]
+       },
+       {
+        "part": "BaseBodySmall",
+        "of": "Text.BodySmall",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "x.size"}, "to": "BodySmall"},
+        "children": [{"value": {"$": "bind", "path": "x.text"}}]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "part": "Card",
+    "of": "Container.Card",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Card"},
+    "props": {"label": "準備の項目"},
+    "appearance": {
+     "Container": {"HeightMode": "Fill"},
+     "Content": {
+      "Container": {
+       "Direction": {"$": "bind", "path": "direction"},
+       "Wrap": {"$": "bind", "path": "wrap"},
+       "Align": {"$": "bind", "path": "align"},
+       "Justify": {"$": "bind", "path": "justify"},
+       "Gap": {"$": "bind", "path": "gap"},
+       "PaddingInline": {"$": "bind", "path": "padding"},
+       "PaddingBlock": {"$": "bind", "path": "padding"},
+       "Scroll": {
+        "$": "choose",
+        "when": {"$": "bind", "path": "many"},
+        "to": {
+         "$": "choose",
+         "when": {
+          "$": "any",
+          "of": [
+           {
+            "$": "all",
+            "of": [
+             {"$": "equals", "of": {"$": "bind", "path": "direction"}, "to": "Horizontal"},
+             {"$": "not", "of": {"$": "bind", "path": "wrap"}}
+            ]
+           },
+           {
+            "$": "all",
+            "of": [
+             {"$": "not", "of": {"$": "equals", "of": {"$": "bind", "path": "direction"}, "to": "Horizontal"}},
+             {"$": "bind", "path": "wrap"}
+            ]
+           }
+          ]
+         },
+         "to": "Horizontal",
+         "other": "Vertical"
+        },
+        "other": "None"
+       }
+      }
+     }
+    },
+    "slots": {
+     "header": [
+      {
+       "part": "CardHead",
+       "of": "Text.BodyLarge",
+       "when": {"$": "bind", "path": "areas"},
+       "props": {"weight": "Semibold"},
+       "children": [{"value": "準備の項目"}]
+      }
+     ],
+     "footer": [
+      {
+       "part": "CardFoot",
+       "of": "Text.BodySmall",
+       "when": {"$": "bind", "path": "areas"},
+       "children": [
+        {"value": {"$": "choose", "when": {"$": "bind", "path": "many"}, "to": "24 件", "other": "3 件"}}
+       ]
+      }
+     ]
+    },
+    "children": [
+     {
+      "part": "CardCell",
+      "of": "Frame.Primary",
+      "each": {"of": {"$": "bind", "path": "items"}, "as": "x", "key": {"$": "bind", "path": "x.id"}},
+      "appearance": {
+       "Container": {"WidthMode": "Hug", "PaddingInline": "L2", "PaddingBlock": "L2"},
+       "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+      },
+      "children": [
+       {
+        "part": "CardBodyLarge",
+        "of": "Text.BodyLarge",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "x.size"}, "to": "BodyLarge"},
+        "children": [{"value": {"$": "bind", "path": "x.text"}}]
+       },
+       {
+        "part": "CardHeadingSmall",
+        "of": "Text.HeadingSmall",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "x.size"}, "to": "HeadingSmall"},
+        "children": [{"value": {"$": "bind", "path": "x.text"}}]
+       },
+       {
+        "part": "CardBodySmall",
+        "of": "Text.BodySmall",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "x.size"}, "to": "BodySmall"},
+        "children": [{"value": {"$": "bind", "path": "x.text"}}]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "part": "Panel",
+    "of": "Container.Panel",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Panel"},
+    "props": {"label": "準備の項目"},
+    "appearance": {
+     "Container": {"HeightMode": "Fill"},
+     "Content": {
+      "Container": {
+       "Direction": {"$": "bind", "path": "direction"},
+       "Wrap": {"$": "bind", "path": "wrap"},
+       "Align": {"$": "bind", "path": "align"},
+       "Justify": {"$": "bind", "path": "justify"},
+       "Gap": {"$": "bind", "path": "gap"},
+       "PaddingInline": {"$": "bind", "path": "padding"},
+       "PaddingBlock": {"$": "bind", "path": "padding"},
+       "Scroll": {
+        "$": "choose",
+        "when": {"$": "bind", "path": "many"},
+        "to": {
+         "$": "choose",
+         "when": {
+          "$": "any",
+          "of": [
+           {
+            "$": "all",
+            "of": [
+             {"$": "equals", "of": {"$": "bind", "path": "direction"}, "to": "Horizontal"},
+             {"$": "not", "of": {"$": "bind", "path": "wrap"}}
+            ]
+           },
+           {
+            "$": "all",
+            "of": [
+             {"$": "not", "of": {"$": "equals", "of": {"$": "bind", "path": "direction"}, "to": "Horizontal"}},
+             {"$": "bind", "path": "wrap"}
+            ]
+           }
+          ]
+         },
+         "to": "Horizontal",
+         "other": "Vertical"
+        },
+        "other": "None"
+       }
+      }
+     }
+    },
+    "slots": {
+     "header": [
+      {
+       "part": "PanelHead",
+       "of": "Text.BodyLarge",
+       "when": {"$": "bind", "path": "areas"},
+       "props": {"weight": "Semibold"},
+       "children": [{"value": "準備の項目"}]
+      }
+     ],
+     "footer": [
+      {
+       "part": "PanelFoot",
+       "of": "Text.BodySmall",
+       "when": {"$": "bind", "path": "areas"},
+       "children": [
+        {"value": {"$": "choose", "when": {"$": "bind", "path": "many"}, "to": "24 件", "other": "3 件"}}
+       ]
+      }
+     ]
+    },
+    "children": [
+     {
+      "part": "PanelCell",
+      "of": "Frame.Primary",
+      "each": {"of": {"$": "bind", "path": "items"}, "as": "x", "key": {"$": "bind", "path": "x.id"}},
+      "appearance": {
+       "Container": {"WidthMode": "Hug", "PaddingInline": "L2", "PaddingBlock": "L2"},
+       "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+      },
+      "children": [
+       {
+        "part": "PanelBodyLarge",
+        "of": "Text.BodyLarge",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "x.size"}, "to": "BodyLarge"},
+        "children": [{"value": {"$": "bind", "path": "x.text"}}]
+       },
+       {
+        "part": "PanelHeadingSmall",
+        "of": "Text.HeadingSmall",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "x.size"}, "to": "HeadingSmall"},
+        "children": [{"value": {"$": "bind", "path": "x.text"}}]
+       },
+       {
+        "part": "PanelBodySmall",
+        "of": "Text.BodySmall",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "x.size"}, "to": "BodySmall"},
+        "children": [{"value": {"$": "bind", "path": "x.text"}}]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "options": {
+  "Variant": {"Base": {"shape": "Base"}, "Card": {"shape": "Card"}, "Panel": {"shape": "Panel"}},
+  "見出しと下部": {"なし": {"areas": false}, "あり": {"areas": true}},
+  "本文の量": {
+   "少ない": {
+    "many": false,
+    "items": [
+     {"id": 0, "text": "会場 1", "size": "BodyLarge"},
+     {"id": 1, "text": "案内 2", "size": "HeadingSmall"},
+     {"id": 2, "text": "備品 3", "size": "BodySmall"}
+    ]
+   },
+   "多い": {
+    "many": true,
+    "items": [
+     {"id": 0, "text": "会場 1", "size": "BodyLarge"},
+     {"id": 1, "text": "案内 2", "size": "HeadingSmall"},
+     {"id": 2, "text": "備品 3", "size": "BodySmall"},
+     {"id": 3, "text": "会場 4", "size": "BodyLarge"},
+     {"id": 4, "text": "案内 5", "size": "HeadingSmall"},
+     {"id": 5, "text": "備品 6", "size": "BodySmall"},
+     {"id": 6, "text": "会場 7", "size": "BodyLarge"},
+     {"id": 7, "text": "案内 8", "size": "HeadingSmall"},
+     {"id": 8, "text": "備品 9", "size": "BodySmall"},
+     {"id": 9, "text": "会場 10", "size": "BodyLarge"},
+     {"id": 10, "text": "案内 11", "size": "HeadingSmall"},
+     {"id": 11, "text": "備品 12", "size": "BodySmall"},
+     {"id": 12, "text": "会場 13", "size": "BodyLarge"},
+     {"id": 13, "text": "案内 14", "size": "HeadingSmall"},
+     {"id": 14, "text": "備品 15", "size": "BodySmall"},
+     {"id": 15, "text": "会場 16", "size": "BodyLarge"},
+     {"id": 16, "text": "案内 17", "size": "HeadingSmall"},
+     {"id": 17, "text": "備品 18", "size": "BodySmall"},
+     {"id": 18, "text": "会場 19", "size": "BodyLarge"},
+     {"id": 19, "text": "案内 20", "size": "HeadingSmall"},
+     {"id": 20, "text": "備品 21", "size": "BodySmall"},
+     {"id": 21, "text": "会場 22", "size": "BodyLarge"},
+     {"id": 22, "text": "案内 23", "size": "HeadingSmall"},
+     {"id": 23, "text": "備品 24", "size": "BodySmall"}
+    ]
+   }
+  },
+  "Direction": {"Vertical": {"direction": "Vertical"}, "Horizontal": {"direction": "Horizontal"}},
+  "Alignment": {
+   "既定": {},
+   "Start": {"align": "Start"},
+   "Center": {"align": "Center"},
+   "End": {"align": "End"},
+   "Stretch": {"align": "Stretch"},
+   "Baseline": {"align": "Baseline"}
+  },
+  "Justify": {
+   "既定": {},
+   "Start": {"justify": "Start"},
+   "Center": {"justify": "Center"},
+   "End": {"justify": "End"},
+   "SpaceBetween": {"justify": "SpaceBetween"}
+  },
+  "Wrap": {"OFF": {"wrap": false}, "ON": {"wrap": true}},
+  "Gap": {"既定": {}, "None": {"gap": "None"}, "L2": {"gap": "L2"}, "L4": {"gap": "L4"}, "L8": {"gap": "L8"}},
+  "Padding": {
+   "既定": {},
+   "None": {"padding": "None"},
+   "L2": {"padding": "L2"},
+   "L4": {"padding": "L4"},
+   "L8": {"padding": "L8"}
+  }
+ },
+ "card": {
+  "composition": {
+   "part": "Row",
+   "of": "Frame.Primary",
+   "appearance": {"Container": {"Direction": "Horizontal", "Align": "Center", "Wrap": true, "Gap": "L4"}},
+   "children": [
+    {"part": "Mine", "of": "Text.BodyMedium", "children": [{"value": "担当分"}]},
+    {"part": "Line", "of": "Divider.Vertical"},
+    {"part": "Asked", "of": "Text.BodyMedium", "children": [{"value": "依頼分"}]},
+    {
+     "part": "Refresh",
+     "of": "Button.Secondary",
+     "props": {"onClick": {"$": "event", "path": "refresh"}},
+     "children": [{"value": "更新"}]
+    },
+    {"part": "Changed", "of": "Badge.Outlined", "children": [{"value": "変更 0"}]}
+   ]
+  }
+ },
+ "states": {
+  "properties": {"shape": "Base", "can": false, "on": false, "off": false, "areas": false},
+  "composition": {
+   "group": [
+    {
+     "part": "CardArea",
+     "of": "Frame.Primary",
+     "appearance": {
+      "Container": {
+       "WidthMode": "Fixed",
+       "Width": {"value": 200, "unit": "px"},
+       "MaxWidth": {"value": 100, "unit": "%"}
+      }
+     },
+     "children": [
+      {
+       "part": "Plain",
+       "of": "Container.Card",
+       "when": {"$": "not", "of": {"$": "bind", "path": "can"}},
+       "children": [
+        {
+         "part": "PlainName",
+         "of": "Text.BodyLarge",
+         "props": {"weight": "Medium"},
+         "children": [{"value": "会場を予約する"}]
+        },
+        {"part": "PlainCode", "of": "Identifier.Primary", "props": {"value": "A-12"}}
+       ]
+      },
+      {
+       "part": "Choice",
+       "of": "Container.Card",
+       "when": {"$": "bind", "path": "can"},
+       "props": {
+        "selectable": true,
+        "selected": {"$": "bind", "path": "on"},
+        "disabled": {"$": "bind", "path": "off"},
+        "onSelect": {"$": "event", "path": "pick"},
+        "label": "会場を予約する"
+       },
+       "children": [
+        {
+         "part": "ChoiceName",
+         "of": "Text.BodyLarge",
+         "props": {"weight": "Medium"},
+         "children": [{"value": "会場を予約する"}]
+        },
+        {"part": "ChoiceCode", "of": "Identifier.Primary", "props": {"value": "A-12"}}
+       ]
+      }
+     ],
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Card"}
+    },
+    {
+     "part": "PanelArea",
+     "of": "Frame.Primary",
+     "appearance": {
+      "Container": {
+       "WidthMode": "Fixed",
+       "Width": {"value": 220, "unit": "px"},
+       "MaxWidth": {"value": 100, "unit": "%"},
+       "HeightMode": "Fixed",
+       "Height": {"value": 150, "unit": "px"}
+      }
+     },
+     "children": [
+      {
+       "part": "Panel",
+       "of": "Container.Panel",
+       "props": {"label": "資料"},
+       "slots": {
+        "header": [
+         {
+          "part": "PanelHead",
+          "of": "Text.BodyLarge",
+          "when": {"$": "bind", "path": "areas"},
+          "props": {"weight": "Semibold"},
+          "children": [{"value": "資料"}]
+         }
+        ],
+        "footer": [
+         {
+          "part": "PanelFoot",
+          "of": "Text.BodySmall",
+          "when": {"$": "bind", "path": "areas"},
+          "children": [{"value": "2 件"}]
+         }
+        ]
+       },
+       "children": [
+        {
+         "part": "PanelName",
+         "of": "Text.BodyLarge",
+         "props": {"weight": "Medium"},
+         "children": [{"value": "会場を予約する"}]
+        },
+        {"part": "PanelCode", "of": "Identifier.Primary", "props": {"value": "A-12"}}
+       ]
+      }
+     ],
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Panel"}
+    },
+    {
+     "part": "BaseArea",
+     "of": "Frame.Primary",
+     "appearance": {
+      "Container": {
+       "WidthMode": "Fixed",
+       "Width": {"value": 160, "unit": "px"},
+       "MaxWidth": {"value": 100, "unit": "%"}
+      },
+      "Border": {"Width": "Semantic.Base.Structural.Divider.Width"}
+     },
+     "children": [
+      {
+       "part": "Base",
+       "of": "Container.Base",
+       "children": [
+        {"part": "BaseWord0", "of": "Text.BodyMedium", "children": [{"value": "会場"}]},
+        {"part": "BaseWord1", "of": "Text.BodyMedium", "children": [{"value": "案内"}]},
+        {"part": "BaseWord2", "of": "Text.BodyMedium", "children": [{"value": "備品"}]}
+       ]
+      }
+     ],
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Base"}
+    }
+   ]
+  },
+  "variants": {"Base": {"shape": "Base"}, "Card": {"shape": "Card"}, "Panel": {"shape": "Panel"}},
+  "only": ["Default", "Hover", "Pressed", "Disabled"],
+  "targetLabel": "構成",
+  "targets": {
+   "Card": [
+    {"id": "static", "label": "Selectable OFF", "states": ["Default"]},
+    {
+     "id": "select",
+     "label": "Selectable ON",
+     "set": {
+      "Default": {"can": true},
+      "Hover": {"can": true},
+      "Pressed": {"can": true},
+      "Disabled": {"can": true, "off": true},
+      "Selected": {"can": true, "on": true}
+     }
+    }
+   ],
+   "Panel": [
+    {"id": "plain", "label": "Header・Footer なし", "states": ["Default"]},
+    {"id": "areas", "label": "Header・Footer あり", "states": ["Default"], "set": {"Default": {"areas": true}}}
+   ],
+   "Base": [{"id": "plain", "label": "—", "states": ["Default"]}]
+  },
+  "note": "選べない Card は押せる面ではないため、Hover・Pressed でも既定の見た目のまま（—）。選択状態は親が持ち、Card は選択の表示だけを受け取る。"
+ }
+}

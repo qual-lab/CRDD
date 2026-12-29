@@ -1,0 +1,477 @@
+﻿"意味ID","所有","仮文言（原文）","訳 ja-JP","状態","意味と使う場面","引数","使う場所"
+"Standard.Action.Open","UI-000024","開く","","未翻訳（仮文言）","閉じた項目の中身を見せる操作。別の画面へ移る操作ではない","","CMP-000012 AccordionItem Toggle props.label（trigger が ""Icon""、かつ 「opened」でない）"
+"Standard.Action.Close","UI-000024","閉じる","","未翻訳（仮文言）","開いた項目や入力を閉じる操作。入力や変更を捨てる「破棄」、確認をやめる「キャンセル」とは違う","","CMP-000012 AccordionItem Toggle props.label（trigger が ""Icon""、かつ opened）
+SCR-000021 ソース管理 RuleAddClose value（shown かつ page が ""ignore""、かつ adding.open）"
+"Standard.Action.Cancel","UI-000024","キャンセル","","未翻訳（仮文言）","確認をやめて元へ戻る操作。対象・入力・選択は変えない","","SCR-000021 ソース管理 LeaveDialogCancel value（leaveText がある）
+SCR-000021 ソース管理 LoseDialogCancel value（loseText がある）
+SCR-000021 ソース管理 RecheckCancel value（rechecking）"
+"Standard.Action.Add","UI-000024","追加","","未翻訳（仮文言）","入力した内容を一覧へ加える操作。差分で増えた行や、新しいファイルの状態ではない","","SCR-000021 ソース管理 RuleAddRun value（shown かつ page が ""ignore""、かつ adding.open）"
+"Standard.Action.Delete","UI-000024","削除","","未翻訳（仮文言）","登録した項目を取り除く操作。差分で消えた行や、消えたファイルの状態ではない","","SCR-000021 ソース管理 RuleDelete value（shown かつ page が ""ignore""、かつ rule がある かつ 「rule.locked」でない）
+SCR-000021 ソース管理 loseText"
+"Standard.Action.Discard","UI-000024","破棄","","未翻訳（仮文言）","入力中の内容を捨てる操作。登録済みの項目の削除ではない","","SCR-000021 ソース管理 leaveText"
+"Standard.Action.Refresh","UI-000024","更新","","未翻訳（仮文言）","表示している内容を取得し直す操作。内容を書き換える操作ではない","","SCR-000021 ソース管理 Refresh props.label"
+"Standard.Action.OpenInNewTab","UI-000024","別タブで開く","","未翻訳（仮文言）","今の表示を別のタブに開く操作。Link の補足は Link.OpensNewTab","","SCR-000021 ソース管理 Detach props.label（「narrow」でない）"
+"Standard.Action.ClearFilter","UI-000024","絞り込みを解除","","未翻訳（仮文言）","検索語と条件をまとめて戻す操作。選択は変えない。戻した後に選択した項目まで移る操作は Dependency.ClearFilterAndFocus","","CMP-000070 FilterBar Reset value（reset がある）"
+"Standard.Action.Manage","UI-000024","{name}を管理","","未翻訳（仮文言）","対象の登録や設定を行う画面へ移る操作","{name} text 例 リポジトリ 管理する対象の名前","CMP-000010 Select ManageItem value（manage がある）"
+"Standard.Action.ExpandAll","UI-000024","すべて展開","","未翻訳（仮文言）","並んだ項目をすべて開く操作","","CMP-000085 ExpansionControl Expand props.label（variant が ""Primary""）"
+"Standard.Action.CollapseAll","UI-000024","すべて折り畳み","","未翻訳（仮文言）","並んだ項目をすべて閉じる操作","","CMP-000085 ExpansionControl Collapse props.label（variant が ""Primary""）"
+"Standard.Action.SelectAll","UI-000024","すべて選択","","未翻訳（仮文言）","一覧に見えている項目をすべて選ぶ操作","","CMP-000097 MultiSelectionControl Control props.items.label"
+"Standard.Action.ClearSelection","UI-000024","選択解除","","未翻訳（仮文言）","選んだ項目をすべて外す操作。検索や絞り込みは変えない","","CMP-000097 MultiSelectionControl Control props.items.label"
+"Standard.State.Required","UI-000024","必須","","未翻訳（仮文言）","入力が必要な項目の読み上げの説明","","CMP-000010 Select Required value（required）"
+"Standard.State.RequiredMark","UI-000024","（必須）","","未翻訳（仮文言）","入力欄の名前のすぐ後に添える、入力が必要な印。読み上げは State.Required や入力欄の属性が担う","","CMP-000027 DateField RequiredMark value（「inField」でない、かつ required）
+CMP-000039 FormField Required value（required）"
+"Standard.State.Unselected","UI-000024","未選択","","未翻訳（仮文言）","選択欄で、まだ何も選んでいない状態。値が決まっていない「未設定」とは違う","","CMP-000010 Select shown（「current がある」でない）"
+"Standard.State.Unset","UI-000024","未設定","","未翻訳（仮文言）","値がまだ決められていない状態。選ぶ前の「未選択」、計算できない「未算出」とは違う","","CMP-000053 Timeline unset の既定値
+SCR-000021 ソース管理 Head value の引数 tracking（shown かつ model.source がある かつ page が ""tree"" または page が ""log"" または page が ""subs""、かつ 「model.source.tracking がある」でない）"
+"Standard.State.Uncalculated","UI-000024","未算出","","未翻訳（仮文言）","割合や合計をまだ計算できない状態。0 とは違う","","CMP-000017 ProgressBar Unavailable value（「amount がある」でない、かつ 「unavailable がある」でない）"
+"Standard.State.NoValue","UI-000024","値なし","","未翻訳（仮文言）","グラフのその系列に、示せる値がないこと。0 とは違う","","CMP-000023 BarChart Row props.label の引数 values（plan がある、かつ 「row.reading がある」でない、かつ row.label がある、かつ 「one.text がある」でない）
+CMP-000023 BarChart Row props.label の引数 values（plan がある、かつ 「row.reading がある」でない、かつ 「row.label がある」でない、かつ 「one.text がある」でない）
+CMP-000058 LineChart Plot props.label の引数 values（plan がある、かつ 「line.end がある」でない）"
+"Standard.State.ReadOnly","UI-000024","読み取り専用","","未翻訳（仮文言）","見るだけで変更できないこと。権限がない場合に限らない","","SCR-000021 ソース管理 LockText value（shown かつ page が ""ignore""）
+SCR-000021 ソース管理 RuleActions value（shown かつ page が ""ignore""、かつ rule がある かつ rule.locked）"
+"Standard.State.None","UI-000024","なし","","未翻訳（仮文言）","並べる対象が一件もないこと","","CMP-000055 Dependency Node props.description の引数 before（「card.before がある」でない）
+CMP-000055 Dependency Node props.description の引数 after（「card.after がある」でない）"
+"Standard.Format.Labeled","UI-000024","{label}：{value}","","未翻訳（仮文言）","名前と、その今の値を続けて読み上げる書き方","{label} text 例 外観
+{value} text 例 Cosmos","CMP-000010 Select Container props.label（「framed」でない）
+UI-000021 Workbench ThemeButton props.label（narrow）"
+"Standard.Format.Qualified","UI-000024","{label}（{detail}）","","未翻訳（仮文言）","名前に、区別のための補足を添える書き方","{label} text 例 画像
+{detail} text 例 構成図","CMP-000027 DateField named（region がある）
+CMP-000074 MarkdownViewer Listing props.label（readable かつ 「raw」でない かつ doc.nodes がある、かつ node.type が ""CodeBlock""、かつ node.language がある）
+CMP-000075 ImageViewer Canvas props.label"
+"Standard.Format.LabeledValues","UI-000024","{label}：{values}","","未翻訳（仮文言）","名前と、並んだ値を続けて読み上げる書き方。グラフの読み上げに使う","{label} text 例 4月
+{values} list 例 完了 3件、未完了 2件","CMP-000023 BarChart Row props.label（plan がある、かつ 「row.reading がある」でない、かつ row.label がある）
+CMP-000058 LineChart Plot props.label（plan がある）"
+"Standard.Format.List","UI-000024","{values}","","未翻訳（仮文言）","名前のない並びを続けて読み上げる書き方。グラフの読み上げに使う","{values} list 例 完了 3件、未完了 2件","CMP-000023 BarChart Row props.label（plan がある、かつ 「row.reading がある」でない、かつ 「row.label がある」でない）"
+"Standard.Count.Total","UI-000024","{total} 件","","未翻訳（仮文言）","対象の総数","{total} number 例 12","CMP-000046 List Count value（variant が ""Section"" かつ sections がある、かつ section.onToggle がある、かつ section.count がある、かつ section.count.shown が section.count.total）
+CMP-000046 List PlainCount value（variant が ""Section"" かつ sections がある、かつ 「section.onToggle がある」でない、かつ section.count がある、かつ section.count.shown が section.count.total）"
+"Standard.Count.Shown","UI-000024","{shown} / {total} 件","","未翻訳（仮文言）","見えている数と総数。絞り込みで隠れた項目がある","{shown} number 例 3
+{total} number 例 12","CMP-000046 List Count value（variant が ""Section"" かつ sections がある、かつ section.onToggle がある、かつ section.count がある、かつ 「section.count.shown が section.count.total」でない）
+CMP-000046 List PlainCount value（variant が ""Section"" かつ sections がある、かつ 「section.onToggle がある」でない、かつ section.count がある、かつ 「section.count.shown が section.count.total」でない）
+CMP-000098 Count Label value（「mode が ""Selected""」でない）"
+"Standard.Selection.Count","UI-000024","{selected} / {total} 件選択","","未翻訳（仮文言）","一覧で選んだ数と、選べる総数","{selected} number 例 2
+{total} number 例 12","CMP-000098 Count Label value（mode が ""Selected""）"
+"Standard.Selection.Choices","UI-000024","選択 {selected} 件／全 {total} 件","","未翻訳（仮文言）","選択肢の組で選んだ数と、選択肢の総数","{selected} number 例 2
+{total} number 例 5","CMP-000040 CheckboxGroup Count value（fixed が 0）"
+"Standard.Selection.ChoicesWithFixed","UI-000024","選択 {selected} 件（変更できない {fixed} 件を含む）／全 {total} 件","","未翻訳（仮文言）","選択肢の組で選んだ数。利用者が外せない選択を含む","{selected} number 例 3
+{fixed} number 例 1
+{total} number 例 5","CMP-000040 CheckboxGroup Count value（「fixed が 0」でない）"
+"Standard.Selection.Lost","UI-000024","選択した候補がなくなりました。選び直してください。","","未翻訳（仮文言）","選んでいた値が選択肢から消えたときの案内","","CMP-000026 RadioGroup fault（「error がある」でない、かつ lost）"
+"Standard.Selection.Multiple","UI-000024","複数選択","","未翻訳（仮文言）","一度に複数の項目を選べるようにする切替","","CMP-000097 MultiSelectionControl Control props.label"
+"Standard.Selection.Menu","UI-000024","選択操作","","未翻訳（仮文言）","すべて選択・選択解除を収めたメニューの名前","","CMP-000097 MultiSelectionControl Control props.menuLabel"
+"Standard.Navigation.BackTo","UI-000024","{name}へ戻る","","未翻訳（仮文言）","狭い幅で、前の領域へ戻る操作","{name} text 例 一覧 戻る先の領域の名前","CMP-000092 SplitView BackButton value（back がある）"
+"Standard.Navigation.PreviousColumn","UI-000024","前の列","","未翻訳（仮文言）","横に並んだ列を、一つ前へ送る操作","","CMP-000051 Board StepButton props.label（paging または tools がある、かつ paging）"
+"Standard.Navigation.NextColumn","UI-000024","次の列","","未翻訳（仮文言）","横に並んだ列を、一つ先へ送る操作","","CMP-000051 Board NextButton props.label（paging または tools がある、かつ paging）"
+"Standard.Navigation.CommonActions","UI-000024","共通の操作","","未翻訳（仮文言）","画面の上端の帯の読み上げ名","","CMP-000067 TitleBar label の既定値"
+"Standard.Navigation.Functions","UI-000024","機能","","未翻訳（仮文言）","製品の機能を選ぶ案内の読み上げ名","","CMP-000067 TitleBar menuLabel（「functions.label がある」でない）
+CMP-000068 FunctionBar label の既定値"
+"Standard.Layout.ShownRegion","UI-000024","表示する領域","","未翻訳（仮文言）","狭い幅で、見せる領域を選ぶ切替の名前","","CMP-000092 SplitView Tabs props.label（switched）"
+"Standard.Layout.Contents","UI-000024","{name}の内容","","未翻訳（仮文言）","スクロールする本文の読み上げ名","{name} text 例 変更ファイル 面の名前","CMP-000061 Container Content props.label（「pressable」でない、かつ label がある）
+CMP-000096 SectionNavigation Content props.label"
+"Standard.Layout.RegionWidth","UI-000024","{name}の幅","","未翻訳（仮文言）","領域の境を動かして幅を変える操作の名前","{name} text 例 一覧 境の直前の領域の名前","CMP-000092 SplitView ColumnSplitter props.label（pane.edge がある かつ along が ""Width""）"
+"Standard.Layout.RegionHeight","UI-000024","{name}の高さ","","未翻訳（仮文言）","領域の境を動かして高さを変える操作の名前","{name} text 例 確認済み 境の直前の領域の名前","CMP-000092 SplitView RowSplitter props.label（pane.edge がある かつ along が ""Height""）"
+"Standard.View.Zoom","UI-000024","表示倍率","","未翻訳（仮文言）","縮小・倍率・拡大・全体表示の組の名前","","CMP-000087 ZoomControl label の既定値"
+"Standard.View.ZoomOut","UI-000024","縮小","","未翻訳（仮文言）","倍率を一段下げる操作","","CMP-000087 ZoomControl Shrink props.label"
+"Standard.View.Scale","UI-000024","倍率","","未翻訳（仮文言）","倍率を選ぶ欄の名前","","CMP-000087 ZoomControl Scale props.label"
+"Standard.View.ZoomIn","UI-000024","拡大","","未翻訳（仮文言）","倍率を一段上げる操作","","CMP-000087 ZoomControl Enlarge props.label"
+"Standard.View.Fit","UI-000024","全体表示","","未翻訳（仮文言）","内容の全体が収まる倍率にする操作。領域を広げる「全幅表示」とは違う","","CMP-000087 ZoomControl FitButton props.label（fit がある）"
+"Standard.Identifier.Copy","UI-000024","{id} をコピー","","未翻訳（仮文言）","識別子を写す操作","{id} text 例 TASK-000012","CMP-000015 Identifier Copy props.label（variant が ""Copyable"" かつ 「inside」でない）"
+"Standard.Identifier.Copied","UI-000024","コピーしました","","未翻訳（仮文言）","識別子を写せたときの知らせ","","CMP-000015 Identifier Result value（variant が ""Copyable"" かつ 「inside」でない かつ copied が true）"
+"Standard.Identifier.CopyManually","UI-000024","手動でコピー","","未翻訳（仮文言）","識別子を写せなかったときに、欄から選んで写してもらう案内","","CMP-000015 Identifier Manual value（variant が ""Copyable"" かつ 「inside」でない かつ copied が false）"
+"Standard.Identifier.CopySource","UI-000024","コピーするID","","未翻訳（仮文言）","写せなかったときに示す、識別子の欄の読み上げ名","","CMP-000015 Identifier Source props.label（variant が ""Copyable"" かつ 「inside」でない かつ copied が false）"
+"Standard.Breadcrumb.Label","UI-000024","所属","","未翻訳（仮文言）","今の対象がどこに属するかを示す並びの読み上げ名","","CMP-000045 Breadcrumb label の既定値"
+"Standard.Breadcrumb.Omitted","UI-000024","省略した階層","","未翻訳（仮文言）","幅が足りずに畳んだ階層の一覧の名前","","CMP-000045 Breadcrumb Popover props.label（x.more）"
+"Standard.Breadcrumb.ShowOmitted","UI-000024","省略した階層を表示","","未翻訳（仮文言）","畳んだ階層の一覧を開く操作","","CMP-000045 Breadcrumb More props.label（x.more）"
+"Standard.Link.Broken","UI-000024","参照先を確認できません","","未翻訳（仮文言）","参照先の書き方が正しくなく、移動できないリンクの説明","","CMP-000035 Link broken
+CMP-000035 Link valid"
+"Standard.Link.OpensNewTab","UI-000024","（別タブで開く）","","未翻訳（仮文言）","別のタブで開くリンクの名前に添える補足","","CMP-000035 Link newTab
+CMP-000035 Link valid"
+"Standard.Image.Missing","UI-000024","画像を表示できません","","未翻訳（仮文言）","代替テキストのない画像を表示できないときの読み上げ名","","CMP-000037 Image Missing props.label（「shown」でない かつ 「fallback がある」でない、かつ 「alt がある」でない）"
+"Standard.Timeline.Kind.Span","UI-000024","期間","","未翻訳（仮文言）","開始日と終了日を持つ予定","","CMP-000053 Timeline Bar props.label（mark.kind が ""Span""、かつ 「kinds がある」でない）"
+"Standard.Timeline.Kind.Due","UI-000024","期限","","未翻訳（仮文言）","終了日だけを持つ予定","","CMP-000053 Timeline Marker props.label（mark.kind が ""Due""、かつ 「kinds がある」でない）"
+"Standard.Timeline.Kind.Milestone","UI-000024","節目","","未翻訳（仮文言）","幅を持たない区切りの日","","CMP-000053 Timeline MilestoneMarker props.label（mark.kind が ""Milestone""、かつ 「kinds がある」でない）"
+"Standard.Timeline.Hierarchy","UI-000024","階層の開閉","","未翻訳（仮文言）","日程の行の階層をまとめて開閉する操作の組の名前","","CMP-000053 Timeline Disclosure props.label"
+"Standard.Timeline.Today","UI-000024","今日","","未翻訳（仮文言）","今日の日付が見える位置へ移す操作","","CMP-000053 Timeline TodayButton value"
+"Standard.Timeline.TodayDate","UI-000024","今日 {date}","","未翻訳（仮文言）","見出しに示す今日の日付","{date} text 例 17日 ロケールの書き方にした日","CMP-000053 Timeline TodayLabel value（todayAt がある）"
+"Standard.Timeline.Whole","UI-000024","全期間","","未翻訳（仮文言）","日程の全体を一度に表示する切替と、その見出し","","CMP-000053 Timeline WholeButton value
+CMP-000053 Timeline WholeLabel value（unit が ""all""）"
+"Standard.Timeline.Previous","UI-000024","前の期間","","未翻訳（仮文言）","表示する日付を前へ送る操作","","CMP-000053 Timeline PeriodButton props.label"
+"Standard.Timeline.Next","UI-000024","次の期間","","未翻訳（仮文言）","表示する日付を先へ送る操作","","CMP-000053 Timeline NextButton props.label"
+"Standard.Timeline.Unit","UI-000024","日程の単位","","未翻訳（仮文言）","目盛りを日と週から選ぶ切替の名前","","CMP-000053 Timeline Unit props.label"
+"Standard.Timeline.UnitDay","UI-000024","日","","未翻訳（仮文言）","目盛りを一日ごとにする選択肢","","CMP-000053 Timeline Unit props.options.label"
+"Standard.Timeline.UnitWeek","UI-000024","週","","未翻訳（仮文言）","目盛りを一週ごとにする選択肢","","CMP-000053 Timeline Unit props.options.label"
+"Standard.Timeline.NameWidth","UI-000024","名称の幅","","未翻訳（仮文言）","日程の左に置く名称の列の幅を選ぶ切替の名前","","CMP-000053 Timeline NameWidth props.label"
+"Standard.Timeline.NameNarrow","UI-000024","小","","未翻訳（仮文言）","名称の列を狭くする選択肢","","CMP-000053 Timeline NameWidth props.options.label"
+"Standard.Timeline.NameMedium","UI-000024","中","","未翻訳（仮文言）","名称の列を標準の幅にする選択肢","","CMP-000053 Timeline NameWidth props.options.label"
+"Standard.Timeline.NameWide","UI-000024","大","","未翻訳（仮文言）","名称の列を広くする選択肢","","CMP-000053 Timeline NameWidth props.options.label"
+"Standard.Timeline.MonthsWithinYear","UI-000024","{year}{start} – {end}","","未翻訳（仮文言）","見えている期間が同じ年の中で月をまたぐときの見出し。年と月は、ロケールの書き方にした文字を渡す","{year} text 例 2026年
+{start} text 例 7月
+{end} text 例 8月","CMP-000053 Timeline month"
+"Standard.Dependency.Relation","UI-000024","先行：{before}。後続：{after}。","","未翻訳（仮文言）","項目の先行と後続の読み上げ。配線を読み上げない代わりに示す","{before} list 例 設計、調査
+{after} list 例 実装","CMP-000055 Dependency Node props.description"
+"Standard.Dependency.FocusSelection","UI-000024","選択へ","","未翻訳（仮文言）","選択した項目を見える位置へ移す操作","","CMP-000055 Dependency FocusButton value（「selected がある かつ 「shown」でない」でない、かつ 「ownFocus がある」でない）"
+"Standard.Dependency.ClearFilterAndFocus","UI-000024","絞り込みを解除して選択へ","","未翻訳（仮文言）","隠れている選択項目を、絞り込みを解いてから見える位置へ移す操作。解くだけの操作は Action.ClearFilter","","CMP-000055 Dependency FocusButton value（selected がある かつ 「shown」でない、かつ 「otherFocus がある」でない）"
+"Standard.Dependency.SelectedPath","UI-000024","選択した項目の依存","","未翻訳（仮文言）","凡例。選択した項目の先行と後続につながる配線","","CMP-000055 Dependency LegendItem props.label（「legend が null」でない、かつ 「pathText がある」でない）"
+"Standard.Dependency.OtherPath","UI-000024","その他の依存","","未翻訳（仮文言）","凡例。選択した項目につながらない配線","","CMP-000055 Dependency OtherItem props.label（「legend が null」でない、かつ 「restText がある」でない）"
+"Standard.Dependency.Direction","UI-000024","表示方向","","未翻訳（仮文言）","図の並びの向きを選ぶ欄の名前","","CMP-000055 Dependency Direction props.label"
+"Standard.Dependency.AutoVertical","UI-000024","自動・縦","","未翻訳（仮文言）","幅に合わせて決める向き。今は縦","","CMP-000055 Dependency Direction props.options.label（narrow）"
+"Standard.Dependency.AutoHorizontal","UI-000024","自動・横","","未翻訳（仮文言）","幅に合わせて決める向き。今は横","","CMP-000055 Dependency Direction props.options.label（「narrow」でない）"
+"Standard.Dependency.Vertical","UI-000024","縦方向","","未翻訳（仮文言）","図をいつも縦に並べる選択肢","","CMP-000055 Dependency Direction props.options.label"
+"Standard.Dependency.Horizontal","UI-000024","横方向","","未翻訳（仮文言）","図をいつも横に並べる選択肢","","CMP-000055 Dependency Direction props.options.label"
+"Standard.Dependency.Zoom","UI-000024","依存の表示倍率","","未翻訳（仮文言）","依存の図の倍率の操作の組の名前","","CMP-000055 Dependency Zoom props.label（zoomTools かつ zoom がある）"
+"Standard.Dependency.Outside","UI-000024","範囲外の依存 {count}件","","未翻訳（仮文言）","図に出していない項目との依存の数","{count} number 例 2","CMP-000055 Dependency ExternalLabel value（external がある かつ 「pathOnly」でない）"
+"Standard.Dependency.Legend","UI-000024","配線の凡例","","未翻訳（仮文言）","配線の見分け方の読み上げ名","","CMP-000055 Dependency Legend props.label（「legend が null」でない）"
+"Standard.CodeViewer.Label","UI-000024","コード","","未翻訳（仮文言）","コードの表示の読み上げ名","","CMP-000072 CodeViewer label の既定値
+CMP-000074 MarkdownViewer Listing props.label の引数 label（readable かつ 「raw」でない かつ doc.nodes がある、かつ node.type が ""CodeBlock""、かつ node.language がある）
+CMP-000074 MarkdownViewer Listing props.label（readable かつ 「raw」でない かつ doc.nodes がある、かつ node.type が ""CodeBlock""、かつ 「node.language がある」でない）"
+"Standard.CodeViewer.Failure","UI-000024","内容を取得できません。","","未翻訳（仮文言）","ファイルの内容を取得できないとき","","CMP-000072 CodeViewer State props.message（「variant が ""Line""」でない、かつ 「shown」でない、かつ code が null）"
+"Standard.CodeViewer.Empty","UI-000024","内容がありません（空のファイル）。","","未翻訳（仮文言）","取得でき、中身が空のファイルだったとき","","CMP-000072 CodeViewer State props.message（「variant が ""Line""」でない、かつ 「shown」でない、かつ 「code が null」でない）"
+"Standard.DiffViewer.Label","UI-000024","差分","","未翻訳（仮文言）","変更前後の比較の読み上げ名","","CMP-000073 DiffViewer label の既定値"
+"Standard.DiffViewer.Removed","UI-000024","削除","","未翻訳（仮文言）","差分で消えた行の読み上げ。項目を消す操作や、消えたファイルの状態ではない","","CMP-000073 DiffViewer Mark props.label（「trouble がある」でない、かつ 「cell.empty」でない、かつ cell.change が ""Removed""）"
+"Standard.DiffViewer.Added","UI-000024","追加","","未翻訳（仮文言）","差分で増えた行の読み上げ。項目を加える操作や、増えたファイルの状態ではない","","CMP-000073 DiffViewer Mark props.label（「trouble がある」でない、かつ 「cell.empty」でない、かつ 「cell.change が ""Removed""」でない、かつ cell.change が ""Added""）"
+"Standard.DiffViewer.Unselected","UI-000024","比較するファイルを選択してください。","","未翻訳（仮文言）","比べるファイルを選んでいないとき","","CMP-000073 DiffViewer State message value（trouble がある、かつ 「message がある」でない、かつ 「trouble が ""Error""」でない、かつ 「trouble が ""Empty""」でない）"
+"Standard.DiffViewer.Empty","UI-000024","差分はありません。","","未翻訳（仮文言）","比べた結果、違いがなかったとき。一覧に変更がない場合とは違う","","CMP-000073 DiffViewer State message value（trouble がある、かつ 「message がある」でない、かつ 「trouble が ""Error""」でない、かつ trouble が ""Empty""）"
+"Standard.DiffViewer.Failure","UI-000024","差分を取得できません。","","未翻訳（仮文言）","比べる内容を取得できないとき","","CMP-000073 DiffViewer State message value（trouble がある、かつ 「message がある」でない、かつ trouble が ""Error""）"
+"Standard.DiffViewer.Reveal","UI-000024","一覧で表示","","未翻訳（仮文言）","差分のファイルを、一覧の中で示す操作","","CMP-000073 DiffViewer Reveal value（「trouble がある」でない、かつ reveal がある）"
+"Standard.DiffViewer.RevealFile","UI-000024","{path} を一覧で表示","","未翻訳（仮文言）","差分のファイルを一覧の中で示す操作の読み上げ名","{path} text 例 src/view/Table.tsx","CMP-000073 DiffViewer Reveal props.label（「trouble がある」でない、かつ reveal がある）"
+"Standard.DiffViewer.FileDiff","UI-000024","{path} の差分","","未翻訳（仮文言）","一つのファイルの差分の読み上げ名","{path} text 例 src/view/Table.tsx","CMP-000073 DiffViewer Patch props.label（「trouble がある」でない）"
+"Standard.MarkdownViewer.Label","UI-000024","文書","","未翻訳（仮文言）","文書の表示の読み上げ名","","CMP-000074 MarkdownViewer label の既定値"
+"Standard.MarkdownViewer.Table","UI-000024","表 {headers}","","未翻訳（仮文言）","文書の中の表の読み上げ名","{headers} list 例 項目、状態","CMP-000074 MarkdownViewer Table props.label（readable かつ 「raw」でない かつ doc.nodes がある、かつ node.type が ""Table""）"
+"Standard.MarkdownViewer.Loading","UI-000024","文書を読み込んでいます。","","未翻訳（仮文言）","文書を取得している間","","CMP-000074 MarkdownViewer State props.message（「readable」でない、かつ status が ""Loading""）"
+"Standard.MarkdownViewer.Denied","UI-000024","権限がないため読み取れません。","","未翻訳（仮文言）","文書を読む権限がないとき","","CMP-000074 MarkdownViewer State props.message（「readable」でない、かつ 「status が ""Loading""」でない、かつ status が ""Denied""）"
+"Standard.MarkdownViewer.Unselected","UI-000024","表示する文書を選択してください。","","未翻訳（仮文言）","文書を選んでいないとき","","CMP-000074 MarkdownViewer State props.message（「readable」でない、かつ 「status が ""Loading""」でない、かつ 「status が ""Denied""」でない、かつ status が ""Unselected""）"
+"Standard.MarkdownViewer.Failure","UI-000024","文書を取得できません。","","未翻訳（仮文言）","文書を取得できないとき。権限がない場合は Denied","","CMP-000074 MarkdownViewer State props.message（「readable」でない、かつ 「status が ""Loading""」でない、かつ 「status が ""Denied""」でない、かつ 「status が ""Unselected""」でない）"
+"Standard.MarkdownViewer.Empty","UI-000024","内容がありません（空の文書）。","","未翻訳（仮文言）","取得でき、中身が空の文書だったとき","","CMP-000074 MarkdownViewer EmptyState props.message（readable かつ 「raw」でない かつ 「doc.nodes がある」でない）"
+"Standard.MarkdownViewer.Source","UI-000024","{name}の原文","","未翻訳（仮文言）","描画する前の文書の読み上げ名","{name} text 例 文書","CMP-000074 MarkdownViewer Raw props.label（readable かつ raw）"
+"Standard.MarkdownViewer.MissingAnchor","UI-000024","参照先の見出しが見つかりません。","","未翻訳（仮文言）","文書の中の見出しへのリンクで、行き先がないとき","","CMP-000074 MarkdownViewer Notice value（readable かつ notice がある、かつ notice が ""Anchor""）"
+"Standard.MarkdownViewer.MissingFile","UI-000024","リンク切れ · ファイルがありません。","","未翻訳（仮文言）","リンクしたファイルがないとき","","CMP-000074 MarkdownViewer Notice value（readable かつ notice がある、かつ 「notice が ""Anchor""」でない、かつ notice が ""missing""）"
+"Standard.MarkdownViewer.DeniedFile","UI-000024","権限がないため開けません。","","未翻訳（仮文言）","リンクしたファイルを開く権限がないとき","","CMP-000074 MarkdownViewer Notice value（readable かつ notice がある、かつ 「notice が ""Anchor""」でない、かつ 「notice が ""missing""」でない、かつ notice が ""denied""）"
+"Standard.MarkdownViewer.OutsideFile","UI-000024","作業領域外のため開けません。","","未翻訳（仮文言）","リンクしたファイルが、扱える範囲の外にあるとき","","CMP-000074 MarkdownViewer Notice value（readable かつ notice がある、かつ 「notice が ""Anchor""」でない、かつ 「notice が ""missing""」でない、かつ 「notice が ""denied""」でない）"
+"Standard.MarkdownViewer.Diagram","UI-000024","図","","未翻訳（仮文言）","文書の中の図の読み上げ名","","CMP-000074 MarkdownViewer Diagram props.label（readable かつ 「raw」でない かつ doc.nodes がある、かつ node.type が ""Flow""）"
+"Standard.MarkdownViewer.DiagramFailure","UI-000024","図を描けないため原文を示します。","","未翻訳（仮文言）","図の書き方を解釈できず、描く前の文字を示すとき","","CMP-000074 MarkdownViewer DiagramNotice value（readable かつ 「raw」でない かつ doc.nodes がある、かつ node.type が ""Unsupported""）"
+"Standard.MarkdownViewer.DiagramSource","UI-000024","図の原文","","未翻訳（仮文言）","描けなかった図の、描く前の文字の読み上げ名","","CMP-000074 MarkdownViewer DiagramSource props.label（readable かつ 「raw」でない かつ doc.nodes がある、かつ node.type が ""Unsupported""）"
+"Standard.ImageViewer.Label","UI-000024","画像","","未翻訳（仮文言）","画像の表示の読み上げ名","","CMP-000075 ImageViewer label の既定値"
+"Standard.ImageViewer.Role","UI-000024","画像の表示","","未翻訳（仮文言）","画像を動かし、拡大縮小できる領域の種類の読み上げ","","CMP-000075 ImageViewer Canvas props.purpose"
+"Standard.ImageViewer.Loading","UI-000024","画像を読み込んでいます。","","未翻訳（仮文言）","画像を取得している間","","CMP-000075 ImageViewer State props.message（shown がある、かつ 「shown が ""Error""」でない、かつ shown が ""Loading""）"
+"Standard.ImageViewer.Unselected","UI-000024","表示する画像を選択してください。","","未翻訳（仮文言）","画像を選んでいないとき","","CMP-000075 ImageViewer State props.message（shown がある、かつ 「shown が ""Error""」でない、かつ 「shown が ""Loading""」でない）"
+"Standard.ImageViewer.Failure","UI-000024","画像を取得できません。","","未翻訳（仮文言）","画像を取得できないとき","","CMP-000075 ImageViewer State props.message（shown がある、かつ shown が ""Error""）"
+"Workbench.Entity.Repository","UI-000021","リポジトリ","","未翻訳（仮文言）","版を管理する単位。選択欄の名前","","UI-000021 Workbench RepositorySelect props.label"
+"Workbench.Entity.Workspace","UI-000021","作業領域","","未翻訳（仮文言）","リポジトリの中で作業する場所（Direct・Isolation）。選択欄の名前。画面の幅の「領域」ではない","","UI-000021 Workbench WorkspaceSelect props.label"
+"Workbench.Appearance.Label","UI-000021","外観","","未翻訳（仮文言）","配色などの見た目を選ぶ欄とメニューの名前","","UI-000021 Workbench ThemeMenu props.label（narrow）
+UI-000021 Workbench ThemeButton props.label の引数 label（narrow）
+UI-000021 Workbench ThemeSelect props.label（「narrow」でない）"
+"Workbench.Function.Summary","UI-000021","サマリー","","未翻訳（仮文言）","機能の名前。今日の状況と判断待ちをまとめて見る","","UI-000021 Workbench Application props.functionBarContent.items.label
+UI-000021 Workbench name"
+"Workbench.Function.Plan","UI-000021","計画と作業","","未翻訳（仮文言）","機能の名前。計画とその作業の進みを扱う","","UI-000021 Workbench Application props.functionBarContent.items.label
+UI-000021 Workbench name"
+"Workbench.Function.Topics","UI-000021","トピック","","未翻訳（仮文言）","機能の名前。議題を扱う","","UI-000021 Workbench Application props.functionBarContent.items.label
+UI-000021 Workbench name"
+"Workbench.Function.Meetings","UI-000021","会議","","未翻訳（仮文言）","機能の名前。会議を扱う","","UI-000021 Workbench Application props.functionBarContent.items.label
+UI-000021 Workbench name"
+"Workbench.Function.Files","UI-000021","ファイル","","未翻訳（仮文言）","機能の名前。リポジトリのファイルを読む","","UI-000021 Workbench Application props.functionBarContent.items.label
+UI-000021 Workbench name"
+"Workbench.Function.SourceControl","UI-000021","ソース管理","","未翻訳（仮文言）","機能の名前と、その画面の見出し。変更・履歴・サブモジュールを扱う","","UI-000021 Workbench Application props.functionBarContent.items.label
+UI-000021 Workbench name
+SCR-000021 ソース管理 Title value"
+"Workbench.Function.Users","UI-000021","ユーザー管理","","未翻訳（仮文言）","利用者と権限を扱う画面の名前","","UI-000021 Workbench Application props.functionBarContent.secondary.label"
+"Workbench.Function.Settings","UI-000021","設定","","未翻訳（仮文言）","製品の設定を行う画面の名前。除外パターンの「利用者設定」とは違う","","UI-000021 Workbench Application props.functionBarContent.secondary.label"
+"Workbench.Function.Profile","UI-000021","プロフィール","","未翻訳（仮文言）","本人の情報を扱う画面の名前","","UI-000021 Workbench Application props.functionBarContent.profile.label"
+"Workbench.Execution.Monitor","UI-000021","実行モニター","","未翻訳（仮文言）","作業領域ごとの実行の状況を示す一覧の名前","","UDC-000001 ExecutionMonitor Popover props.label（「narrow」でない）
+UDC-000001 ExecutionMonitor TitleTint value（「narrow」でない）
+UDC-000001 ExecutionMonitor Dialog props.title（narrow）"
+"Workbench.Execution.CloseMonitor","UI-000021","実行モニターを閉じる","","未翻訳（仮文言）","実行の一覧を閉じる操作","","UDC-000001 ExecutionMonitor CloseButton props.label（「narrow」でない）
+UDC-000001 ExecutionMonitor BackButton value（narrow）"
+"Workbench.Execution.Running","UI-000021","実行中","","未翻訳（仮文言）","作業が動いている状態と、その件数の名前","","UDC-000001 ExecutionMonitor RunTotalLabel value（「narrow」でない）
+UDC-000001 ExecutionMonitor RunStateTint value（「narrow」でない、かつ runs がある、かつ run.state が ""Running""）
+UDC-000001 ExecutionMonitor NarrowRunTotalLabel value（narrow）
+UDC-000001 ExecutionMonitor NarrowRunStateTint value（narrow、かつ runs がある、かつ run.state が ""Running""）"
+"Workbench.Execution.Waiting","UI-000021","判断待ち","","未翻訳（仮文言）","人の判断を待って止まっている状態と、その件数の名前","","UDC-000001 ExecutionMonitor WaitTotalLabel value（「narrow」でない）
+UDC-000001 ExecutionMonitor WaitStateTint value（「narrow」でない、かつ runs がある、かつ run.state が ""Waiting""）
+UDC-000001 ExecutionMonitor NarrowWaitTotalLabel value（narrow）
+UDC-000001 ExecutionMonitor NarrowWaitStateTint value（narrow、かつ runs がある、かつ run.state が ""Waiting""）"
+"Workbench.Execution.Counts","UI-000021","実行中 {running}、判断待ち {waiting}","","未翻訳（仮文言）","動いている数と、判断を待っている数。どちらかが 1 以上のとき","{running} number 例 2
+{waiting} number 例 1","UDC-000001 ExecutionMonitor summary
+UDC-000001 ExecutionMonitor entranceName"
+"Workbench.Execution.NoneActive","UI-000021","実行・判断待ちなし","","未翻訳（仮文言）","取得でき、動いている作業も判断待ちもないとき","","UDC-000001 ExecutionMonitor summary
+UDC-000001 ExecutionMonitor entranceName"
+"Workbench.Execution.Fetching","UI-000021","取得中","","未翻訳（仮文言）","実行の状況を取得している間の、短い表示","","UDC-000001 ExecutionMonitor status
+UDC-000001 ExecutionMonitor summary
+UDC-000001 ExecutionMonitor entranceName"
+"Workbench.Execution.Unavailable","UI-000021","取得不能","","未翻訳（仮文言）","実行の状況を取得できないときの、短い表示","","UDC-000001 ExecutionMonitor status
+UDC-000001 ExecutionMonitor summary
+UDC-000001 ExecutionMonitor entranceName"
+"Workbench.Execution.OutOfScope","UI-000021","閲覧範囲外","","未翻訳（仮文言）","実行の状況を見る権限がないときの、短い表示","","UDC-000001 ExecutionMonitor status
+UDC-000001 ExecutionMonitor summary
+UDC-000001 ExecutionMonitor entranceName"
+"Workbench.Execution.Summary","UI-000021","{workspace}：{current}
+{repository}：{whole}","","未翻訳（仮文言）","入口の説明。今の作業領域とリポジトリ全体の状況を一行ずつ示す","{workspace} text 例 ui-perf
+{current} text 例 実行中 1、判断待ち 0
+{repository} text 例 Atlas
+{whole} text 例 実行中 2、判断待ち 1","UDC-000001 ExecutionMonitor summary"
+"Workbench.Execution.Entrance","UI-000021","実行モニター · {workspace}：{current} ／ {repository}：{whole}","","未翻訳（仮文言）","入口の読み上げ名。機能の名前と状況を一行で示す","{workspace} text 例 ui-perf
+{current} text 例 実行中 1、判断待ち 0
+{repository} text 例 Atlas
+{whole} text 例 実行中 2、判断待ち 1","UDC-000001 ExecutionMonitor entranceName"
+"Workbench.Execution.ByWorkspace","UI-000021","作業領域ごとの実行","","未翻訳（仮文言）","実行の一覧の読み上げ名","","UDC-000001 ExecutionMonitor List props.label（「narrow」でない、かつ runs がある）
+UDC-000001 ExecutionMonitor NarrowList props.label（narrow、かつ runs がある）"
+"Workbench.Execution.CurrentWorkspace","UI-000021","現在","","未翻訳（仮文言）","一覧の中で、今開いている作業領域を示す印","","UDC-000001 ExecutionMonitor CurrentMark value（「narrow」でない、かつ runs がある、かつ place.current）
+UDC-000001 ExecutionMonitor NarrowCurrentMark value（narrow、かつ runs がある、かつ place.current）"
+"Workbench.Execution.LoadingMessage","UI-000021","実行の状況を取得しています。","","未翻訳（仮文言）","一覧を取得している間","","UDC-000001 ExecutionMonitor Loading props.message（「narrow」でない、かつ source.status が ""Loading""）
+UDC-000001 ExecutionMonitor NarrowLoading props.message（narrow、かつ source.status が ""Loading""）"
+"Workbench.Execution.FailureMessage","UI-000021","実行の状況を取得できません。","","未翻訳（仮文言）","一覧を取得できないとき","","UDC-000001 ExecutionMonitor Failure props.message（「narrow」でない、かつ source.status が ""Failure""）
+UDC-000001 ExecutionMonitor NarrowFailure props.message（narrow、かつ source.status が ""Failure""）"
+"Workbench.Execution.FailureAdvice","UI-000021","時間をおいて開き直してください。","","未翻訳（仮文言）","一覧を取得できないときの、次の行動","","UDC-000001 ExecutionMonitor Failure props.description（「narrow」でない、かつ source.status が ""Failure""）
+UDC-000001 ExecutionMonitor NarrowFailure props.description（narrow、かつ source.status が ""Failure""）"
+"Workbench.Execution.DeniedMessage","UI-000021","このリポジトリの実行を閲覧する権限がありません。","","未翻訳（仮文言）","一覧を見る権限がないとき。実行する権限の話ではない","","UDC-000001 ExecutionMonitor Denied props.message（「narrow」でない、かつ source.status が ""Denied""）
+UDC-000001 ExecutionMonitor NarrowDenied props.message（narrow、かつ source.status が ""Denied""）"
+"Workbench.Execution.EmptyMessage","UI-000021","実行中・判断待ちの作業はありません。","","未翻訳（仮文言）","リポジトリの全体に、動いている作業も判断待ちもないとき","","UDC-000001 ExecutionMonitor Empty props.message（「narrow」でない、かつ source.status が ""Ready"" かつ 「runs がある」でない）
+UDC-000001 ExecutionMonitor NarrowEmpty props.message（narrow、かつ source.status が ""Ready"" かつ 「runs がある」でない）"
+"Workbench.Execution.EmptyWorkspaceMessage","UI-000021","この作業領域に実行中・判断待ちの作業はありません。","","未翻訳（仮文言）","ほかの作業領域にはあり、今の作業領域にはないとき","","UDC-000001 ExecutionMonitor PlaceEmpty props.message（「narrow」でない、かつ runs がある）
+UDC-000001 ExecutionMonitor NarrowPlaceEmpty props.message（narrow、かつ runs がある）"
+"Workbench.Attention.Overdue","UI-000021","期限切れ","","未翻訳（仮文言）","期限を過ぎた判断待ち・宿題","","UDC-000004 AttentionItem dueName"
+"Workbench.Attention.DueToday","UI-000021","今日が期限","","未翻訳（仮文言）","今日が期限の判断待ち・宿題","","UDC-000004 AttentionItem dueName"
+"Workbench.Attention.DueLater","UI-000021","期限","","未翻訳（仮文言）","明日以降が期限の判断待ち・宿題。日付の前に読み上げる","","UDC-000004 AttentionItem dueName"
+"Workbench.Attention.Requester","UI-000021","依頼元　{requester}","","未翻訳（仮文言）","宿題を頼んだ人や場","{requester} text 例 田中","UDC-000004 AttentionItem Row supporting value（requester がある）"
+"Workbench.Attention.Origin","UI-000021","元","","未翻訳（仮文言）","参照 ID の並びで、元になった議題などの前に読み上げる語","","UDC-000004 AttentionItem Origin value（references がある、かつ 「index が 0」でない）"
+"Workbench.SourceControl.View.Label","UI-000021","表示","","未翻訳（仮文言）","ソース管理の中の表示を選ぶ切替の名前","","SCR-000021 ソース管理 Views props.label"
+"Workbench.SourceControl.View.Tree","UI-000021","作業ツリー","","未翻訳（仮文言）","ステージ済みと未ステージの変更を扱う表示の名前","","SCR-000021 ソース管理 Views props.options.label
+SCR-000021 ソース管理 chooseView"
+"Workbench.SourceControl.View.Review","UI-000021","変更レビュー","","未翻訳（仮文言）","共通祖先からのコミット済みの変更を読む表示の名前","","SCR-000021 ソース管理 Views props.options.label
+SCR-000021 ソース管理 chooseView"
+"Workbench.SourceControl.View.History","UI-000021","コミット履歴","","未翻訳（仮文言）","コミットの一覧と内容を読む表示の名前","","SCR-000021 ソース管理 Views props.options.label
+SCR-000021 ソース管理 chooseView"
+"Workbench.SourceControl.View.Submodules","UI-000021","サブモジュール","","未翻訳（仮文言）","子のリポジトリの版を扱う表示と、その一覧の名前。変更ファイルの種別は Change.Submodule","","SCR-000021 ソース管理 Views props.options.label
+SCR-000021 ソース管理 Children props.label（shown かつ page が ""subs""）
+SCR-000021 ソース管理 ChildList props.label（shown かつ page が ""subs""）
+SCR-000021 ソース管理 chooseView"
+"Workbench.SourceControl.View.Ignore","UI-000021","除外パターン","","未翻訳（仮文言）","Git の管理から外すパターンを扱う表示と、その一覧の名前","","SCR-000021 ソース管理 Views props.options.label
+SCR-000021 ソース管理 Rules props.label（shown かつ page が ""ignore""）
+SCR-000021 ソース管理 RuleList props.label（shown かつ page が ""ignore""）
+SCR-000021 ソース管理 chooseView"
+"Workbench.SourceControl.View.CloseDetail","UI-000021","詳細を閉じる","","未翻訳（仮文言）","一覧だけを見せる操作","","SCR-000021 ソース管理 DetailToggle props.label（ready かつ 「narrow」でない、かつ 「detail」でない、かつ view が ""both""）"
+"Workbench.SourceControl.View.OpenDetail","UI-000021","詳細を開く","","未翻訳（仮文言）","一覧と詳細を並べる操作","","SCR-000021 ソース管理 DetailToggle props.label（ready かつ 「narrow」でない、かつ 「detail」でない、かつ 「view が ""both""」でない）"
+"Workbench.SourceControl.View.WidenDetail","UI-000021","詳細を全幅で表示","","未翻訳（仮文言）","一覧を隠して詳細を広げる操作。倍率を合わせる「全体表示」とは違う","","SCR-000021 ソース管理 TreeWiden props.label（shown かつ page が ""tree""、かつ 「narrow」でない、かつ 「detail」でない）
+SCR-000021 ソース管理 ReviewWiden props.label（shown かつ page が ""review"" かつ model.base がある、かつ 「narrow」でない、かつ 「detail」でない）
+SCR-000021 ソース管理 LogWiden props.label（shown かつ log、かつ 「narrow」でない、かつ 「detail」でない）
+SCR-000021 ソース管理 ChildWiden props.label（shown かつ page が ""subs""、かつ 「narrow」でない、かつ 「detail」でない）
+SCR-000021 ソース管理 RuleWiden props.label（shown かつ page が ""ignore""、かつ 「narrow」でない、かつ 「detail」でない）"
+"Workbench.SourceControl.View.RestoreSplit","UI-000021","分割に戻す","","未翻訳（仮文言）","広げた詳細を、一覧と並べた表示へ戻す操作","","SCR-000021 ソース管理 TreeWiden props.label（shown かつ page が ""tree""、かつ 「narrow」でない、かつ detail）
+SCR-000021 ソース管理 ReviewWiden props.label（shown かつ page が ""review"" かつ model.base がある、かつ 「narrow」でない、かつ detail）
+SCR-000021 ソース管理 LogWiden props.label（shown かつ log、かつ 「narrow」でない、かつ detail）
+SCR-000021 ソース管理 ChildWiden props.label（shown かつ page が ""subs""、かつ 「narrow」でない、かつ detail）
+SCR-000021 ソース管理 RuleWiden props.label（shown かつ page が ""ignore""、かつ 「narrow」でない、かつ detail）"
+"Workbench.SourceControl.View.List","UI-000021","一覧","","未翻訳（仮文言）","狭い幅で、一覧を見せる切替","","SCR-000021 ソース管理 NarrowList value（shown かつ narrow かつ 「log」でない、かつ 「detail」でない）
+SCR-000021 ソース管理 Tree props.regions.name（shown かつ page が ""tree""）
+SCR-000021 ソース管理 Review props.regions.name（shown かつ page が ""review"" かつ model.base がある）
+SCR-000021 ソース管理 Subs props.regions.name（shown かつ page が ""subs""）
+SCR-000021 ソース管理 Ignore props.regions.name（shown かつ page が ""ignore""）"
+"Workbench.SourceControl.View.ToList","UI-000021","一覧へ","","未翻訳（仮文言）","狭い幅で、詳細から一覧へ戻る操作","","SCR-000021 ソース管理 NarrowBack value（shown かつ narrow かつ 「log」でない、かつ detail）"
+"Workbench.SourceControl.View.Detail","UI-000021","詳細","","未翻訳（仮文言）","狭い幅で、詳細を見せる操作","","SCR-000021 ソース管理 NarrowOpen value（shown かつ narrow かつ 「log」でない、かつ 「detail」でない）
+SCR-000021 ソース管理 Tree props.regions.name（shown かつ page が ""tree""）
+SCR-000021 ソース管理 Review props.regions.name（shown かつ page が ""review"" かつ model.base がある）
+SCR-000021 ソース管理 Subs props.regions.name（shown かつ page が ""subs""）
+SCR-000021 ソース管理 Ignore props.regions.name（shown かつ page が ""ignore""）"
+"Workbench.SourceControl.Change.Added","UI-000021","追加","","未翻訳（仮文言）","ファイルの変更の種別。新しく加わったファイル","","UDC-000002 ChangedFileItem changeName"
+"Workbench.SourceControl.Change.Modified","UI-000021","変更","","未翻訳（仮文言）","ファイルの変更の種別。中身が変わったファイル","","UDC-000002 ChangedFileItem changeName"
+"Workbench.SourceControl.Change.Deleted","UI-000021","削除","","未翻訳（仮文言）","ファイルの変更の種別。消えたファイル。消す操作や、差分の行ではない","","UDC-000002 ChangedFileItem changeName"
+"Workbench.SourceControl.Change.Renamed","UI-000021","名前変更","","未翻訳（仮文言）","ファイルの変更の種別。名前や場所が変わったファイル","","UDC-000002 ChangedFileItem changeName"
+"Workbench.SourceControl.Change.Untracked","UI-000021","未追跡","","未翻訳（仮文言）","ファイルの変更の種別。Git がまだ管理していないファイル","","UDC-000002 ChangedFileItem changeName"
+"Workbench.SourceControl.Change.Conflicted","UI-000021","競合","","未翻訳（仮文言）","ファイルの変更の種別。取り込みで食い違い、解決が要るファイル","","UDC-000002 ChangedFileItem changeName"
+"Workbench.SourceControl.Change.Submodule","UI-000021","サブモジュール","","未翻訳（仮文言）","ファイルの変更の種別。子のリポジトリの版の変更","","UDC-000002 ChangedFileItem changeName"
+"Workbench.SourceControl.Change.Unknown","UI-000021","種別不明","","未翻訳（仮文言）","ファイルの変更の種別を判定できないとき","","UDC-000002 ChangedFileItem changeName"
+"Workbench.SourceControl.Change.Files","UI-000021","変更ファイル","","未翻訳（仮文言）","変更のあるファイルの一覧と領域の名前","","SCR-000021 ソース管理 ReviewFiles props.label（shown かつ page が ""review"" かつ model.base がある）
+SCR-000021 ソース管理 ReviewTitle value（shown かつ page が ""review"" かつ model.base がある）
+SCR-000021 ソース管理 ReviewList props.label（shown かつ page が ""review"" かつ model.base がある）
+SCR-000021 ソース管理 History props.regions.name（shown かつ log）
+SCR-000021 ソース管理 CommitFilesPane props.label（shown かつ log）
+SCR-000021 ソース管理 FilesTitle value（shown かつ log）
+SCR-000021 ソース管理 CommittedList props.label（shown かつ log）"
+"Workbench.SourceControl.Change.Contents","UI-000021","変更内容","","未翻訳（仮文言）","差分の見出し。比べる両側の名前を示せないとき","","SCR-000021 ソース管理 ReviewBandName value（shown かつ page が ""review"" かつ model.base がある）
+SCR-000021 ソース管理 LogBandName value（shown かつ log、かつ 「current.parent がある」でない）"
+"Workbench.SourceControl.Change.TreeRegion","UI-000021","作業ツリーの変更","","未翻訳（仮文言）","ステージ済みと未ステージの一覧を収めた面の名前","","SCR-000021 ソース管理 WorkingTree props.label（shown かつ page が ""tree""）"
+"Workbench.SourceControl.Change.Staged","UI-000021","ステージ済みの変更","","未翻訳（仮文言）","次のコミットに入る変更の一覧の名前","","SCR-000021 ソース管理 TreeSplit props.regions.name（shown かつ page が ""tree""）
+SCR-000021 ソース管理 StagedTitle value（shown かつ page が ""tree""）
+SCR-000021 ソース管理 StagedList props.label（shown かつ page が ""tree""）"
+"Workbench.SourceControl.Change.Unstaged","UI-000021","未ステージの変更","","未翻訳（仮文言）","次のコミットに入らない変更の一覧の名前","","SCR-000021 ソース管理 TreeSplit props.regions.name（shown かつ page が ""tree""）
+SCR-000021 ソース管理 UnstagedTitle value（shown かつ page が ""tree""）
+SCR-000021 ソース管理 UnstagedList props.label（shown かつ page が ""tree""）"
+"Workbench.SourceControl.Change.HeadToStage","UI-000021","HEAD → ステージ","","未翻訳（仮文言）","差分の見出し。最後のコミットとステージを比べている","","SCR-000021 ソース管理 TreeBandName value（shown かつ page が ""tree""、かつ group が ""index""）"
+"Workbench.SourceControl.Change.StageToTree","UI-000021","ステージ → 作業ツリー","","未翻訳（仮文言）","差分の見出し。ステージと手元のファイルを比べている","","SCR-000021 ソース管理 TreeBandName value（shown かつ page が ""tree""、かつ 「group が ""index""」でない）"
+"Workbench.SourceControl.Change.FilterTree","UI-000021","ステージ済み・未ステージのファイル名・パス","","未翻訳（仮文言）","検索欄の名前。作業ツリーの両方の一覧を絞り込む","","SCR-000021 ソース管理 TreeFilter props.label（shown かつ page が ""tree""）"
+"Workbench.SourceControl.Change.FilterCommitFiles","UI-000021","このコミットのファイル名・パス","","未翻訳（仮文言）","検索欄の名前。選んだコミットの変更ファイルを絞り込む","","SCR-000021 ソース管理 FileFilter props.label（shown かつ log）"
+"Workbench.SourceControl.Change.FilterReview","UI-000021","ファイル名・パス","","未翻訳（仮文言）","検索欄の名前。変更レビューのファイルを絞り込む","","SCR-000021 ソース管理 ReviewFilter props.label（shown かつ page が ""review"" かつ model.base がある）"
+"Workbench.SourceControl.Change.HiddenFiles","UI-000021","表示 {shown} / {total} 件　非表示の選択 {hidden} 件（操作対象外）","","未翻訳（仮文言）","検索で隠れたファイルがあるときの案内。隠れた選択は操作の対象にならない","{shown} number 例 2
+{total} number 例 5
+{hidden} number 例 1","SCR-000021 ソース管理 StagedHiddenText value（shown かつ page が ""tree""、かつ 「index.shown が index.total」でない）
+SCR-000021 ソース管理 UnstagedHiddenText value（shown かつ page が ""tree""、かつ 「changes.shown が changes.total」でない）
+SCR-000021 ソース管理 CommittedHiddenText value（shown かつ log、かつ 「history.shown が history.total」でない）"
+"Workbench.SourceControl.Change.HiddenSelection","UI-000021","非表示の選択 {hidden} 件","","未翻訳（仮文言）","検索で隠れている、選択中のファイルの数","{hidden} number 例 1","SCR-000021 ソース管理 ReviewActions value（shown かつ page が ""review"" かつ model.base がある、かつ 「review.hidden が 0」でない）"
+"Workbench.SourceControl.Change.NoCommitSelected","UI-000021","コミットを選択してください。","","未翻訳（仮文言）","コミットを選んでいないときの、変更ファイルの一覧","","SCR-000021 ソース管理 CommittedEmpty props.message（shown かつ log、かつ 「current がある」でない）"
+"Workbench.SourceControl.Change.NoMatches","UI-000021","条件に一致する変更はありません。","","未翻訳（仮文言）","変更はあるが、検索に合うものがないとき","","SCR-000021 ソース管理 StagedEmpty props.message（shown かつ page が ""tree""、かつ 「index.shown が index.total」でない）
+SCR-000021 ソース管理 UnstagedEmpty props.message（shown かつ page が ""tree""、かつ 「changes.shown が changes.total」でない）
+SCR-000021 ソース管理 NoReviews props.message（shown かつ page が ""review"" かつ model.base がある、かつ model.review がある）
+SCR-000021 ソース管理 CommittedEmpty props.message（shown かつ log、かつ 「「current がある」でない」でない、かつ 「history.shown が history.total」でない）"
+"Workbench.SourceControl.Change.NoFiles","UI-000021","表示する変更はありません。","","未翻訳（仮文言）","一覧の範囲（ステージ済み・未ステージ・選んだコミット）に変更がないとき","","SCR-000021 ソース管理 StagedEmpty props.message（shown かつ page が ""tree""、かつ 「「index.shown が index.total」でない」でない）
+SCR-000021 ソース管理 UnstagedEmpty props.message（shown かつ page が ""tree""、かつ 「「changes.shown が changes.total」でない」でない）
+SCR-000021 ソース管理 CommittedEmpty props.message（shown かつ log、かつ 「「current がある」でない」でない、かつ 「「history.shown が history.total」でない」でない）"
+"Workbench.SourceControl.Change.NoReviewFiles","UI-000021","変更はありません。","","未翻訳（仮文言）","共通祖先からのコミット済みの変更が一件もないとき","","SCR-000021 ソース管理 NoReviews props.message（shown かつ page が ""review"" かつ model.base がある、かつ 「model.review がある」でない）"
+"Workbench.SourceControl.Diff.Compare","UI-000021","左右比較","","未翻訳（仮文言）","差分を変更前と変更後の左右に並べる切替","","SCR-000021 ソース管理 TreeCompare value（shown かつ page が ""tree""）
+SCR-000021 ソース管理 ReviewCompare value（shown かつ page が ""review"" かつ model.base がある）
+SCR-000021 ソース管理 LogCompare value（shown かつ log）"
+"Workbench.SourceControl.Diff.Wrap","UI-000021","折り返し","","未翻訳（仮文言）","長い行を折り返す切替","","SCR-000021 ソース管理 TreeWrap value（shown かつ page が ""tree""）
+SCR-000021 ソース管理 ReviewWrap value（shown かつ page が ""review"" かつ model.base がある）
+SCR-000021 ソース管理 LogWrap value（shown かつ log）"
+"Workbench.SourceControl.Diff.FileCount","UI-000021","選択 {count} ファイル","","未翻訳（仮文言）","差分に示しているファイルの数","{count} number 例 3","SCR-000021 ソース管理 TreeBandCount value（shown かつ page が ""tree""）
+SCR-000021 ソース管理 ReviewBandCount value（shown かつ page が ""review"" かつ model.base がある）
+SCR-000021 ソース管理 LogBandCount value（shown かつ log）"
+"Workbench.SourceControl.Diff.Expansion","UI-000021","変更ファイルの開閉","","未翻訳（仮文言）","差分のファイルをまとめて開閉する操作の組の名前","","SCR-000021 ソース管理 TreeExpansion props.label（shown かつ page が ""tree""）
+SCR-000021 ソース管理 ReviewExpansion props.label（shown かつ page が ""review"" かつ model.base がある）
+SCR-000021 ソース管理 LogExpansion props.label（shown かつ log）"
+"Workbench.SourceControl.Diff.PreviousFile","UI-000021","前のファイル","","未翻訳（仮文言）","差分の中で、一つ前のファイルへ移る操作","","SCR-000021 ソース管理 TreePreviousFile props.label（shown かつ page が ""tree""）
+SCR-000021 ソース管理 ReviewPreviousFile props.label（shown かつ page が ""review"" かつ model.base がある）
+SCR-000021 ソース管理 LogPreviousFile props.label（shown かつ log）"
+"Workbench.SourceControl.Diff.NextFile","UI-000021","次のファイル","","未翻訳（仮文言）","差分の中で、一つ先のファイルへ移る操作","","SCR-000021 ソース管理 TreeNextFile props.label（shown かつ page が ""tree""）
+SCR-000021 ソース管理 ReviewNextFile props.label（shown かつ page が ""review"" かつ model.base がある）
+SCR-000021 ソース管理 LogNextFile props.label（shown かつ log）"
+"Workbench.SourceControl.Diff.PreviousChange","UI-000021","前の変更","","未翻訳（仮文言）","差分の中で、一つ前の変更箇所へ移る操作","","SCR-000021 ソース管理 TreePreviousChange props.label（shown かつ page が ""tree""）
+SCR-000021 ソース管理 ReviewPreviousChange props.label（shown かつ page が ""review"" かつ model.base がある）
+SCR-000021 ソース管理 LogPreviousChange props.label（shown かつ log）"
+"Workbench.SourceControl.Diff.NextChange","UI-000021","次の変更","","未翻訳（仮文言）","差分の中で、一つ先の変更箇所へ移る操作","","SCR-000021 ソース管理 TreeNextChange props.label（shown かつ page が ""tree""）
+SCR-000021 ソース管理 ReviewNextChange props.label（shown かつ page が ""review"" かつ model.base がある）
+SCR-000021 ソース管理 LogNextChange props.label（shown かつ log）"
+"Workbench.SourceControl.Stage.Add","UI-000021","ステージ","","未翻訳（仮文言）","選んだ変更を次のコミットに入れる操作","","SCR-000021 ソース管理 Stage value（shown かつ page が ""tree""）"
+"Workbench.SourceControl.Stage.Remove","UI-000021","ステージ解除","","未翻訳（仮文言）","選んだ変更を次のコミットから外す操作","","SCR-000021 ソース管理 Unstage value（shown かつ page が ""tree""）
+SCR-000021 ソース管理 loseText"
+"Workbench.SourceControl.Stage.Discard","UI-000021","変更を破棄","","未翻訳（仮文言）","手元のファイルの変更を捨てる操作と、その確認の確定","","SCR-000021 ソース管理 DiscardFiles value（shown かつ page が ""tree""）
+SCR-000021 ソース管理 loseText"
+"Workbench.SourceControl.Stage.Replace","UI-000021","置き換える","","未翻訳（仮文言）","ステージだけにある編集を、手元の内容で上書きする確認の確定","","SCR-000021 ソース管理 loseText"
+"Workbench.SourceControl.Commit.Totals","UI-000021","ステージ済み {count} ファイル","","未翻訳（仮文言）","次のコミットに入るファイルの数。後ろに増減の行数が続く","{count} number 例 3","SCR-000021 ソース管理 CommitTotals value（shown かつ page が ""tree""）"
+"Workbench.SourceControl.Commit.Moved","UI-000021","ステージ内容が変わりました","","未翻訳（仮文言）","下書きを書き始めた後に、コミットの対象が変わったとき","","SCR-000021 ソース管理 CommitChanged value（shown かつ page が ""tree""、かつ commit.moved かつ commit.draft がある かつ commit.open）"
+"Workbench.SourceControl.Commit.Open","UI-000021","コミット","","未翻訳（仮文言）","コミットの入力を開く操作","","SCR-000021 ソース管理 CommitToggle value（shown かつ page が ""tree""、かつ 「commit.open」でない、かつ 「commit.draft がある」でない）"
+"Workbench.SourceControl.Commit.OpenDraft","UI-000021","コミット（下書き）","","未翻訳（仮文言）","書きかけのメッセージがある、コミットの入力を開く操作","","SCR-000021 ソース管理 CommitToggle value（shown かつ page が ""tree""、かつ 「commit.open」でない、かつ commit.draft がある）"
+"Workbench.SourceControl.Commit.CloseInput","UI-000021","入力を閉じる","","未翻訳（仮文言）","コミットの入力を閉じる操作。書きかけは残る","","SCR-000021 ソース管理 CommitToggle value（shown かつ page が ""tree""、かつ commit.open）"
+"Workbench.SourceControl.Commit.Message","UI-000021","コミットメッセージ","","未翻訳（仮文言）","コミットの説明を書く欄の名前","","SCR-000021 ソース管理 CommitMessage props.label（shown かつ page が ""tree""、かつ commit.open）
+SCR-000021 ソース管理 CommitMessage props.placeholder（shown かつ page が ""tree""、かつ commit.open）"
+"Workbench.SourceControl.Commit.DiscardDraft","UI-000021","下書きを破棄","","未翻訳（仮文言）","書きかけのコミットメッセージを消す操作","","SCR-000021 ソース管理 DraftDiscard value（shown かつ page が ""tree""、かつ commit.open、かつ commit.draft がある）"
+"Workbench.SourceControl.Commit.Run","UI-000021","コミットする","","未翻訳（仮文言）","ステージ済みの変更をコミットとして確定する操作","","SCR-000021 ソース管理 CommitRun value（shown かつ page が ""tree""、かつ commit.open、かつ 「commit.moved」でない）"
+"Workbench.SourceControl.Commit.Recheck","UI-000021","対象を再確認","","未翻訳（仮文言）","コミットの前に、変わった対象を確かめる操作","","SCR-000021 ソース管理 CommitRun value（shown かつ page が ""tree""、かつ commit.open、かつ commit.moved）"
+"Workbench.SourceControl.Commit.ConfirmRun","UI-000021","この内容で確定","","未翻訳（仮文言）","再確認で示した対象でコミットする操作","","SCR-000021 ソース管理 RecheckRun value（rechecking）"
+"Workbench.SourceControl.History.Commits","UI-000021","コミット","","未翻訳（仮文言）","コミットの一覧と、その領域の名前","","SCR-000021 ソース管理 Commits props.label（shown かつ log）
+SCR-000021 ソース管理 CommitsTitle value（shown かつ log）
+SCR-000021 ソース管理 CommitList props.label（shown かつ log）"
+"Workbench.SourceControl.History.Detail","UI-000021","コミット詳細","","未翻訳（仮文言）","選んだコミットの説明の見出し","","SCR-000021 ソース管理 CommitDetail props.title（shown かつ log、かつ current がある）"
+"Workbench.SourceControl.History.FileCount","UI-000021","変更全体 {count} ファイル","","未翻訳（仮文言）","選んだコミットの変更ファイルの総数","{count} number 例 8","SCR-000021 ソース管理 CommitFiles value（shown かつ log、かつ current がある）"
+"Workbench.SourceControl.History.Filter","UI-000021","件名・ID・作成者","","未翻訳（仮文言）","検索欄の名前。コミットを絞り込む","","SCR-000021 ソース管理 CommitFilter props.label（shown かつ log）"
+"Workbench.SourceControl.History.NoMatches","UI-000021","条件に一致するコミットはありません。","","未翻訳（仮文言）","コミットはあるが、検索に合うものがないとき","","SCR-000021 ソース管理 NoCommits props.message（shown かつ log、かつ model.history がある）"
+"Workbench.SourceControl.History.Empty","UI-000021","コミットがありません。","","未翻訳（仮文言）","履歴に一件もコミットがないとき","","SCR-000021 ソース管理 NoCommits props.message（shown かつ log、かつ 「model.history がある」でない）"
+"Workbench.SourceControl.History.Show","UI-000021","履歴を表示","","未翻訳（仮文言）","隠したコミットの一覧を見せる操作","","SCR-000021 ソース管理 HistoryToggle value（log かつ ready かつ 「narrow」でない かつ 「detail」でない、かつ historyHidden）"
+"Workbench.SourceControl.History.Hide","UI-000021","履歴を閉じる","","未翻訳（仮文言）","コミットの一覧を隠す操作","","SCR-000021 ソース管理 HistoryToggle value（log かつ ready かつ 「narrow」でない かつ 「detail」でない、かつ 「historyHidden」でない）"
+"Workbench.SourceControl.History.Steps","UI-000021","履歴の表示","","未翻訳（仮文言）","狭い幅で、履歴・変更・差分を選ぶ切替の名前","","SCR-000021 ソース管理 Steps props.label（log かつ ready かつ narrow）"
+"Workbench.SourceControl.History.StepCommits","UI-000021","履歴","","未翻訳（仮文言）","狭い幅の切替と領域の名前。コミットの一覧","","SCR-000021 ソース管理 Steps props.options.label（log かつ ready かつ narrow）
+SCR-000021 ソース管理 History props.regions.name（shown かつ log）"
+"Workbench.SourceControl.History.StepFiles","UI-000021","変更","","未翻訳（仮文言）","狭い幅の切替。選んだコミットの変更ファイル","","SCR-000021 ソース管理 Steps props.options.label（log かつ ready かつ narrow）"
+"Workbench.SourceControl.History.StepDiff","UI-000021","差分","","未翻訳（仮文言）","狭い幅の切替。選んだファイルの差分","","SCR-000021 ソース管理 Steps props.options.label（log かつ ready かつ narrow）
+SCR-000021 ソース管理 History props.regions.name（shown かつ log）"
+"Workbench.SourceControl.Submodule.State","UI-000021","状態","","未翻訳（仮文言）","サブモジュールの一覧を状態で絞り込む欄の名前","","SCR-000021 ソース管理 ChildState props.label（shown かつ page が ""subs""）"
+"Workbench.SourceControl.Submodule.AllStates","UI-000021","すべて","","未翻訳（仮文言）","状態で絞り込まない選択肢","","SCR-000021 ソース管理 childStates"
+"Workbench.SourceControl.Submodule.FetchRequired","UI-000021","取得が必要","","未翻訳（仮文言）","親が記録した版が手元にない子の状態","","SCR-000021 ソース管理 allChildren
+SCR-000021 ソース管理 childStates"
+"Workbench.SourceControl.Submodule.NotExpanded","UI-000021","未展開","","未翻訳（仮文言）","手元にまだファイルを展開していない子の状態","","SCR-000021 ソース管理 ChildRecordText value の引数 version（shown かつ page が ""subs""、かつ child がある、かつ 「child.head がある」でない）
+SCR-000021 ソース管理 allChildren
+SCR-000021 ソース管理 childStates"
+"Workbench.SourceControl.Submodule.VersionDiffers","UI-000021","版違い","","未翻訳（仮文言）","子の現在の版が、親の記録と違う状態","","SCR-000021 ソース管理 allChildren
+SCR-000021 ソース管理 childStates"
+"Workbench.SourceControl.Submodule.Expanded","UI-000021","展開済み","","未翻訳（仮文言）","子の現在の版が、親の記録と同じ状態","","SCR-000021 ソース管理 allChildren
+SCR-000021 ソース管理 childStates"
+"Workbench.SourceControl.Submodule.Filter","UI-000021","名前・パス検索","","未翻訳（仮文言）","検索欄の名前。サブモジュールを絞り込む","","SCR-000021 ソース管理 ChildFilter props.label（shown かつ page が ""subs""）"
+"Workbench.SourceControl.Submodule.Empty","UI-000021","サブモジュールはありません。","","未翻訳（仮文言）","子が一件もないとき","","SCR-000021 ソース管理 NoChildren props.message（shown かつ page が ""subs""、かつ childTotal が 0）"
+"Workbench.SourceControl.Submodule.NoMatches","UI-000021","条件に一致するサブモジュールはありません。","","未翻訳（仮文言）","子はあるが、条件に合うものがないとき","","SCR-000021 ソース管理 NoChildren props.message（shown かつ page が ""subs""、かつ 「childTotal が 0」でない）"
+"Workbench.SourceControl.Submodule.Unselected","UI-000021","子を選択してください","","未翻訳（仮文言）","子を選んでいないときの詳細","","SCR-000021 ソース管理 ChildText value（shown かつ page が ""subs""、かつ 「child がある」でない）"
+"Workbench.SourceControl.Submodule.Reference","UI-000021","参照しているコミット","","未翻訳（仮文言）","子の版を示す領域と見出し","","SCR-000021 ソース管理 ChildDetail props.label（shown かつ page が ""subs""）
+SCR-000021 ソース管理 ChildHeadingText value（shown かつ page が ""subs""、かつ child がある）"
+"Workbench.SourceControl.Submodule.Recorded","UI-000021","親に記録した版　{version}","","未翻訳（仮文言）","親のリポジトリが記録している子の版","{version} text 例 9f2c1ab","SCR-000021 ソース管理 ChildRecordText value（shown かつ page が ""subs""、かつ child がある）"
+"Workbench.SourceControl.Submodule.Present","UI-000021","子の現在の版　{version}","","未翻訳（仮文言）","手元の子の版","{version} text 例 9f2c1ab 版か、未展開の表示","SCR-000021 ソース管理 ChildRecordText value（shown かつ page が ""subs""、かつ child がある）"
+"Workbench.SourceControl.Submodule.Dirty","UI-000021","子の変更　未コミットあり","","未翻訳（仮文言）","子に、コミットしていない変更があること","","SCR-000021 ソース管理 ChildRecordText value（shown かつ page が ""subs""、かつ child がある、かつ child.dirty）"
+"Workbench.SourceControl.Submodule.Clean","UI-000021","子の変更　なし","","未翻訳（仮文言）","子に、コミットしていない変更がないこと","","SCR-000021 ソース管理 ChildRecordText value（shown かつ page が ""subs""、かつ child がある、かつ 「child.dirty」でない）"
+"Workbench.SourceControl.Submodule.DirtyAdvice","UI-000021","子の未コミット変更を整理してください。","","未翻訳（仮文言）","子に変更が残り、版を変えられないときの案内","","SCR-000021 ソース管理 ChildText value（shown かつ page が ""subs""、かつ child がある、かつ child.dirty）"
+"Workbench.SourceControl.Submodule.Align","UI-000021","親の記録に合わせる","","未翻訳（仮文言）","子の版を、親が記録した版へ戻す操作","","SCR-000021 ソース管理 ChildAlign value（shown かつ page が ""subs""、かつ child がある）"
+"Workbench.SourceControl.Submodule.ChooseVersion","UI-000021","版を切り替え","","未翻訳（仮文言）","子の版を選ぶ欄を開く操作","","SCR-000021 ソース管理 ChildSwitch value（shown かつ page が ""subs""、かつ child がある）"
+"Workbench.SourceControl.Submodule.Tag","UI-000021","タグ","","未翻訳（仮文言）","子の版を選ぶ欄の名前","","SCR-000021 ソース管理 ChildTag props.label（shown かつ page が ""subs""、かつ child がある、かつ versions.open）"
+"Workbench.SourceControl.Submodule.Switch","UI-000021","切り替える","","未翻訳（仮文言）","選んだ版へ子を切り替える操作","","SCR-000021 ソース管理 ChildSwitchRun value（shown かつ page が ""subs""、かつ child がある、かつ versions.open）"
+"Workbench.SourceControl.Submodule.Fetch","UI-000021","子の版を取得","","未翻訳（仮文言）","子の新しい版の情報を取得する操作。現在の版は変えない","","SCR-000021 ソース管理 ChildFetch value（shown かつ page が ""subs""、かつ child がある）"
+"Workbench.SourceControl.Ignore.Own","UI-000021","利用者設定","","未翻訳（仮文言）","利用者が書いた除外パターンの組と、規則の出どころ","","SCR-000021 ソース管理 RuleList props.sections.name（shown かつ page が ""ignore""）
+SCR-000021 ソース管理 ruleSource"
+"Workbench.SourceControl.Ignore.Standard","UI-000021","CRDD標準","","未翻訳（仮文言）","標準で決まっている除外パターンの組と、規則の出どころ。製品の標準の名前であり、ブランドによって訳を変えられる","","SCR-000021 ソース管理 RuleList props.sections.name（shown かつ page が ""ignore""）
+SCR-000021 ソース管理 ruleSource"
+"Workbench.SourceControl.Ignore.Filter","UI-000021","パターンを検索","","未翻訳（仮文言）","検索欄の名前。除外パターンを絞り込む","","SCR-000021 ソース管理 RuleFilter props.label（shown かつ page が ""ignore""）"
+"Workbench.SourceControl.Ignore.Expansion","UI-000021","除外パターンの開閉","","未翻訳（仮文言）","除外パターンの組をまとめて開閉する操作の組の名前","","SCR-000021 ソース管理 RuleExpansion props.label（shown かつ page が ""ignore""）"
+"Workbench.SourceControl.Ignore.NoOwn","UI-000021","利用者設定はありません。","","未翻訳（仮文言）","利用者が書いたパターンが一件もないとき","","SCR-000021 ソース管理 NoOwnRules props.message（shown かつ page が ""ignore""、かつ ownRules.total が 0）
+SCR-000021 ソース管理 NoStandardRules props.message（shown かつ page が ""ignore""、かつ standardRules.total が 0）"
+"Workbench.SourceControl.Ignore.NoMatches","UI-000021","一致する設定はありません。","","未翻訳（仮文言）","パターンはあるが、検索に合うものがないとき","","SCR-000021 ソース管理 NoOwnRules props.message（shown かつ page が ""ignore""、かつ 「ownRules.total が 0」でない）
+SCR-000021 ソース管理 NoStandardRules props.message（shown かつ page が ""ignore""、かつ 「standardRules.total が 0」でない）"
+"Workbench.SourceControl.Ignore.Detail","UI-000021","パターンの詳細","","未翻訳（仮文言）","選んだパターンの詳細の領域の名前","","SCR-000021 ソース管理 RuleDetail props.label（shown かつ page が ""ignore""）"
+"Workbench.SourceControl.Ignore.Unselected","UI-000021","パターンを選択してください。","","未翻訳（仮文言）","パターンを選んでいないときの詳細","","SCR-000021 ソース管理 RuleText value（shown かつ page が ""ignore""、かつ 「rule がある」でない かつ 「adding.open」でない）"
+"Workbench.SourceControl.Ignore.Line","UI-000021","{line} 行目","","未翻訳（仮文言）","選んだパターンの、設定ファイルの中の行","{line} number 例 12","SCR-000021 ソース管理 RuleMeaningText value（shown かつ page が ""ignore""、かつ rule がある）"
+"Workbench.SourceControl.Ignore.Meaning","UI-000021","{effect} · {target}","","未翻訳（仮文言）","パターンの働きと対象","{effect} text 例 除外
+{target} text 例 フォルダ","SCR-000021 ソース管理 ruleMeaning"
+"Workbench.SourceControl.Ignore.Excludes","UI-000021","除外","","未翻訳（仮文言）","一致した項目を Git の管理から外すパターン","","SCR-000021 ソース管理 ruleMeaning"
+"Workbench.SourceControl.Ignore.Includes","UI-000021","再包含","","未翻訳（仮文言）","外した項目を、もう一度 Git の管理に入れるパターン","","SCR-000021 ソース管理 ruleMeaning"
+"Workbench.SourceControl.Ignore.Folder","UI-000021","フォルダ","","未翻訳（仮文言）","フォルダだけに一致するパターン","","SCR-000021 ソース管理 ruleMeaning"
+"Workbench.SourceControl.Ignore.Matching","UI-000021","パターンに一致する項目","","未翻訳（仮文言）","ファイルとフォルダの両方に一致するパターン","","SCR-000021 ソース管理 ruleMeaning"
+"Workbench.SourceControl.Ignore.Judge","UI-000021","判定","","未翻訳（仮文言）","パスが除外されるかを調べる操作","","SCR-000021 ソース管理 Judge value（shown かつ page が ""ignore""）"
+"Workbench.SourceControl.Ignore.JudgedPath","UI-000021","パスの除外判定","","未翻訳（仮文言）","調べるパスを書く欄の名前","","SCR-000021 ソース管理 JudgedPath props.label（shown かつ page が ""ignore""）"
+"Workbench.SourceControl.Ignore.RelativePath","UI-000021","リポジトリ相対パス","","未翻訳（仮文言）","調べるパスを書く欄の、書き方の案内","","SCR-000021 ソース管理 JudgedPath props.placeholder（shown かつ page が ""ignore""）"
+"Workbench.SourceControl.Ignore.Start","UI-000021","パターンを追加","","未翻訳（仮文言）","除外パターンの入力を開く操作","","SCR-000021 ソース管理 StartRule value（shown かつ page が ""ignore""）"
+"Workbench.SourceControl.Ignore.Pattern","UI-000021","利用者設定に追加","","未翻訳（仮文言）","加えるパターンを書く欄の名前","","SCR-000021 ソース管理 RulePattern props.label（shown かつ page が ""ignore""、かつ adding.open）"
+"Workbench.SourceControl.Ignore.Duplicate","UI-000021","利用者設定に同じパターンがあります。","","未翻訳（仮文言）","入力したパターンが、すでに登録されているとき","","SCR-000021 ソース管理 adding"
+"Workbench.SourceControl.Operation.Fetch","UI-000021","フェッチ","","未翻訳（仮文言）","上流の情報を取得する操作。手元の内容は変えない","","SCR-000021 ソース管理 Fetch value（shown かつ page が ""tree"" または page が ""log"" または page が ""subs""）"
+"Workbench.SourceControl.Operation.Pull","UI-000021","プル","","未翻訳（仮文言）","上流の変更を取得して取り込む操作","","SCR-000021 ソース管理 Pull value（shown かつ page が ""tree"" または page が ""log"" または page が ""subs""）"
+"Workbench.SourceControl.Operation.Push","UI-000021","プッシュ","","未翻訳（仮文言）","手元のコミットを上流へ送る操作","","SCR-000021 ソース管理 Push value（shown かつ page が ""tree"" または page が ""log"" または page が ""subs""）"
+"Workbench.SourceControl.Operation.Merge","UI-000021","マージ","","未翻訳（仮文言）","ほかの作業領域の変更を取り込む操作","","SCR-000021 ソース管理 Merge value（shown かつ page が ""tree"" または page が ""log"" または page が ""subs""）"
+"Workbench.SourceControl.Status.Comparison","UI-000021","比較元　Directとの共通祖先 {base} → {branch} {head}　コミット済みの変更のみ","","未翻訳（仮文言）","変更レビューが比べている範囲","{base} text 例 a1b2c3d
+{branch} text 例 feature/table
+{head} text 例 e4f5a6b","SCR-000021 ソース管理 Status value（shown かつ page が ""review"" かつ model.base がある かつ model.source がある）"
+"Workbench.SourceControl.Status.Head","UI-000021","HEAD {head}　追跡先　{tracking}","","未翻訳（仮文言）","今のコミットと、対応する上流のブランチ","{head} text 例 e4f5a6b
+{tracking} text 例 origin/main 上流の名前か、未設定の表示","SCR-000021 ソース管理 Head value（shown かつ model.source がある かつ page が ""tree"" または page が ""log"" または page が ""subs""）"
+"Workbench.SourceControl.Status.ToTree","UI-000021","未コミットは作業ツリーへ","","未翻訳（仮文言）","変更レビューに出ない、コミット前の変更を見に行く操作","","SCR-000021 ソース管理 ToTree value（ready かつ page が ""review""）"
+"Workbench.SourceControl.Status.Loading","UI-000021","変更を確認しています。","","未翻訳（仮文言）","変更を取得している間。確認ダイアログで、対象をまだ読めていないときにも示す","","SCR-000021 ソース管理 Unready props.message（「ready」でない、かつ model.status が ""loading""）
+SCR-000021 ソース管理 LoseDialogUnread value（loseText がある、かつ 「ready」でない、かつ model.status が ""loading""）"
+"Workbench.SourceControl.Status.Failure","UI-000021","変更を取得できません。","","未翻訳（仮文言）","変更を取得できないとき。確認ダイアログで、対象を読めないときにも示す","","SCR-000021 ソース管理 Unready props.message（「ready」でない、かつ 「model.status が ""loading""」でない、かつ model.status が ""failure""）
+SCR-000021 ソース管理 LoseDialogUnread value（loseText がある、かつ 「ready」でない、かつ 「model.status が ""loading""」でない、かつ model.status が ""failure""）"
+"Workbench.SourceControl.Status.FailureAdvice","UI-000021","更新で再試行してください。","","未翻訳（仮文言）","変更を取得できないときの、次の行動","","SCR-000021 ソース管理 Unready props.description（「ready」でない、かつ 「model.status が ""loading""」でない、かつ model.status が ""failure""）"
+"Workbench.SourceControl.Status.Denied","UI-000021","この作業領域を読む権限がありません。","","未翻訳（仮文言）","変更を読む権限がないとき。操作を行う権限の話ではない。確認ダイアログで、対象を読めないときにも示す","","SCR-000021 ソース管理 Unready props.message（「ready」でない、かつ 「model.status が ""loading""」でない、かつ 「model.status が ""failure""」でない）
+SCR-000021 ソース管理 LoseDialogUnread value（loseText がある、かつ 「ready」でない、かつ 「model.status が ""loading""」でない、かつ 「model.status が ""failure""」でない）"
+"Workbench.SourceControl.Status.DeniedAdvice","UI-000021","作業領域の権限を確認してください。","","未翻訳（仮文言）","変更を読む権限がないときの、次の行動","","SCR-000021 ソース管理 Unready props.description（「ready」でない、かつ 「model.status が ""loading""」でない、かつ 「model.status が ""failure""」でない）"
+"Workbench.SourceControl.Status.NoBase","UI-000021","共通祖先を取得できません。","","未翻訳（仮文言）","比べる元のコミットが分からず、変更レビューを示せないとき","","SCR-000021 ソース管理 NoBase props.message（shown かつ page が ""review"" かつ 「model.base がある」でない）"
+"Workbench.SourceControl.Status.NoReview","UI-000021","Isolationを選ぶと共通祖先からの差分を確認できます。","","未翻訳（仮文言）","Direct の作業領域で変更レビューを開いたとき","","SCR-000021 ソース管理 MainSpace props.message（ready かつ main、かつ page が ""review""）"
+"Workbench.SourceControl.Status.NoContents","UI-000021","この作業領域に表示する内容はありません。","","未翻訳（仮文言）","Direct の作業領域で、変更レビュー以外を開いたとき。理由が分かる場合は、置いた側が渡した理由を示す","","SCR-000021 ソース管理 MainSpace props.message（ready かつ main、かつ 「page が ""review""」でない、かつ 「model.reason がある」でない）"
+"Workbench.SourceControl.Result.Failed","UI-000021","反映できませんでした。入力を保持しています。","","未翻訳（仮文言）","操作が受け入れられず、入力と選択を残したとき","","SCR-000021 ソース管理 dispatch
+SCR-000021 ソース管理 addRule
+SCR-000021 ソース管理 alignChild
+SCR-000021 ソース管理 switchChild
+SCR-000021 ソース管理 fetchChild
+SCR-000021 ソース管理 confirmLosing"
+"Workbench.SourceControl.Result.Refreshed","UI-000021","表示を更新しました","","未翻訳（仮文言）","内容を取得し直せたとき","","SCR-000021 ソース管理 dispatch"
+"Workbench.SourceControl.Result.Committed","UI-000021","コミットしました","","未翻訳（仮文言）","コミットできたとき","","SCR-000021 ソース管理 dispatch"
+"Workbench.SourceControl.Result.Processed","UI-000021","{count} 件を処理しました","","未翻訳（仮文言）","選んだファイルのステージ・解除・破棄ができたとき","{count} number 例 3","SCR-000021 ソース管理 dispatch"
+"Workbench.SourceControl.Result.Switched","UI-000021","親の変更を確認してください。自動ステージなし。","","未翻訳（仮文言）","子の版を切り替えられたとき。親の変更は自分でステージする","","SCR-000021 ソース管理 switchChild"
+"Workbench.SourceControl.Result.Fetched","UI-000021","子の版を取得しました。現在の版は変更していません。","","未翻訳（仮文言）","子の版の情報を取得できたとき","","SCR-000021 ソース管理 fetchChild"
+"Workbench.SourceControl.Message.DiscardChanges","UI-000021","変更を破棄しますか？","","未翻訳（仮文言）","手元のファイルの変更を捨てる前の確認","","SCR-000021 ソース管理 loseText"
+"Workbench.SourceControl.Message.DiscardChangesLoss","UI-000021","{count}件：{paths}。未ステージの変更と未追跡ファイルを失います。ステージ済みの内容は残ります。","","未翻訳（仮文言）","変更を捨てると失う内容と残る内容","{count} number 例 2
+{paths} list 例 src/a.ts、src/b.ts","SCR-000021 ソース管理 loseText"
+"Workbench.SourceControl.Message.Unstage","UI-000021","ステージを解除しますか？","","未翻訳（仮文言）","ステージだけにある編集を失う、ステージ解除の前の確認","","SCR-000021 ソース管理 loseText"
+"Workbench.SourceControl.Message.Replace","UI-000021","ステージ済みの内容を置き換えますか？","","未翻訳（仮文言）","ステージだけにある編集を失う、ステージの前の確認","","SCR-000021 ソース管理 loseText"
+"Workbench.SourceControl.Message.StagedLoss","UI-000021","{count}件：{paths}。{partial} のステージだけの編集は失われます。作業中の内容は残ります。","","未翻訳（仮文言）","ステージ・解除で失う内容と残る内容","{count} number 例 2
+{paths} list 例 src/a.ts、src/b.ts
+{partial} list 例 src/a.ts ステージだけにある編集を持つファイル","SCR-000021 ソース管理 loseText"
+"Workbench.SourceControl.Message.DeleteRule","UI-000021","パターンを削除しますか？","","未翻訳（仮文言）","利用者が書いた除外パターンを消す前の確認","","SCR-000021 ソース管理 loseText"
+"Workbench.SourceControl.Message.DeleteRuleLoss","UI-000021","{pattern} のみを利用者設定から削除します。ファイルは残ります。","","未翻訳（仮文言）","除外パターンを消すと失う内容と残る内容","{pattern} text 例 dist/","SCR-000021 ソース管理 loseText"
+"Workbench.SourceControl.Message.DiscardDraft","UI-000021","下書きを破棄しますか？","","未翻訳（仮文言）","書きかけのコミットメッセージを消す前の確認","","SCR-000021 ソース管理 leaveText"
+"Workbench.SourceControl.Message.DiscardDraftLoss","UI-000021","コミットメッセージだけを消します。ファイルは残ります。","","未翻訳（仮文言）","下書きを消すと失う内容と残る内容","","SCR-000021 ソース管理 leaveText"
+"Workbench.SourceControl.Message.Leave","UI-000021","入力中の内容を破棄しますか？","","未翻訳（仮文言）","書きかけの入力を残して、別の画面や作業領域へ移る前の確認","","SCR-000021 ソース管理 leaveText"
+"Workbench.SourceControl.Message.LeaveDraft","UI-000021","コミットメッセージの下書きを消して移ります。","","未翻訳（仮文言）","移ると失う入力。コミットメッセージだけがあるとき","","SCR-000021 ソース管理 leaveText"
+"Workbench.SourceControl.Message.LeavePattern","UI-000021","追加中の除外パターンを消して移ります。","","未翻訳（仮文言）","移ると失う入力。除外パターンだけがあるとき","","SCR-000021 ソース管理 leaveText"
+"Workbench.SourceControl.Message.LeaveBoth","UI-000021","コミットメッセージの下書きと追加中の除外パターンを消して移ります。","","未翻訳（仮文言）","移ると失う入力。両方があるとき","","SCR-000021 ソース管理 leaveText"
+"Workbench.SourceControl.Message.DiscardAndLeave","UI-000021","破棄して移る","","未翻訳（仮文言）","書きかけの入力を捨てて、別の画面や作業領域へ移る確定","","SCR-000021 ソース管理 leaveText"
+"Workbench.SourceControl.Message.Moved","UI-000021","入力後に対象が変わりました","","未翻訳（仮文言）","コミットの対象が変わったため、確定の前に示す再確認の見出し","","SCR-000021 ソース管理 RecheckDialog props.title（rechecking）"
+"Workbench.SourceControl.Message.MovedAgain","UI-000021","最新の対象を確認し直してください。","","未翻訳（仮文言）","再確認の間に、対象がもう一度変わったか、取得できなくなったとき","","SCR-000021 ソース管理 RecheckText value（rechecking、かつ stale）"
+"Workbench.SourceControl.Message.CommitTargets","UI-000021","現在のステージ内容で確定します：{paths}","","未翻訳（仮文言）","再確認で示す、コミットの対象","{paths} list 例 src/a.ts、src/b.ts","SCR-000021 ソース管理 RecheckText value（rechecking、かつ 「stale」でない）"

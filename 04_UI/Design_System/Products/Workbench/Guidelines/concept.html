@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>デザインコンセプト｜Workbench</title>
+<link rel="stylesheet" href="../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../Products/Workbench/guidelines.css">
+<link rel="stylesheet" href="../../../Viewer/viewer.css">
+<script defer src="../../../index.js"></script>
+<script defer src="../../../Products/Workbench/system.js"></script>
+<script defer src="../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../Viewer/viewer.js"></script>
+</head><body data-version="ds.6" data-part="Concept"><main>
+<h1 id="title">デザインコンセプト</h1>
+<p class="gl-en" lang="en">Design Concept</p>
+<p class="lead">人が作業の状況をつかみ、根拠を見比べ、必要な判断をその場で行えるようにします。</p>
+<p>完成イメージは、選定した D案（trial.27）を正式に採用した Workbench の「計画と作業」です。
+下の番号は、完成イメージの領域と設計判断の対応です。
+番号を選ぶと、完成イメージの該当する領域を示します。</p>
+<div id="gallery"></div>
+<h2 id="decisions-title">完成イメージの設計判断</h2>
+<ol id="decisions" class="gl-decisions">
+<li data-area="top"><button type="button" data-area="top">1　対象と環境 <small>Title Bar</small></button><p>作業先と種別を先に確かめ、別の環境で操作する誤りを防ぎます。</p></li>
+<li data-area="side"><button type="button" data-area="side">2　機能の移動 <small>Function Bar</small></button><p>機能間を移動しても、現在地は同じ位置で確認できます。</p></li>
+<li data-area="main"><button type="button" data-area="main">3　仕事の範囲 <small>Main Contents</small></button><p>関連する情報は寄せ、別の仕事はペイン間の余白で分けます。</p></li>
+<li data-area="header"><button type="button" data-area="header">4　表示と操作 <small>Page Header</small></button><p>頻繁な操作を右端へ置き、たどった経路で順序を変えません。</p></li>
+<li data-area="filter"><button type="button" data-area="filter">5　対象を絞る <small>Filter Area</small></button><p>条件と件数を一緒に読み、対象外と未取得を区別します。</p></li>
+<li data-area="list"><button type="button" data-area="list">6　一覧の操作 <small>Primary Pane</small></button><p>行間を詰めても名称と状態を分け、表示を替えても選択を保ちます。</p></li>
+<li data-area="detail"><button type="button" data-area="detail">7　根拠と判断 <small>Detail Pane</small></button><p>上から結果、根拠、次の操作の順に読みます。テーマが変わっても順序は同じです。</p></li>
+<li data-area="overlay"><button type="button" data-area="overlay">8　編集の保護 <small>Overlay</small></button><p>入力を失う直前だけ確認し、閉じると元の操作に焦点が戻ります。</p></li>
+</ol>
+<h2 id="scope">次の画面を設計する</h2>
+<p>リポジトリと作業先を起点に、対象を探す領域と、判断に必要な情報を読む領域を決めます。
+机上では並べ、狭い画面では同じ対象へ戻れる順序でつなぎます。</p>
+<p><a href="layout.html">画面構成を選ぶ →</a>　<a href="map.html">領域と部品の構成図 →</a>　<a href="structure.html">デザインシステムの構造 →</a></p>
+<p id="inheritance">画面の位置を持たない端末では、結果・範囲・次の操作の順だけを共有します。
+コマンドの引数、機械出力、個別の権限・業務条件は対象側の契約です。</p>
+<nav class="guide-bar"><a id="principles" href="usage.html">共通設計原則</a><a id="spacing" href="../Tokens/semantic.html#spacing">余白</a><a id="catalog" href="../Components/index.html">部品一覧</a><a id="inventory" href="../Components/Application/application.html">画面の枠</a></nav>
+<footer id="validation" class="sample-caption">共通設計 ds.6 ／ 個別設計は未承認</footer>
+</main></body></html>

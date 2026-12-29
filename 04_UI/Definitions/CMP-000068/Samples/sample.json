@@ -1,0 +1,78 @@
+{
+ "page": {
+  "category": "App Structure",
+  "path": "Components/FunctionBar/function_bar.html",
+  "viewpoint": "現在地と選べる移動先を図柄と説明で確認します。",
+  "format": "arrangement"
+ },
+ "properties": {
+  "at": "summary",
+  "logo": {"$": "viewing", "path": "logo"},
+  "brand": {"$": "viewing", "path": "brandName"}
+ },
+ "composition": {
+  "part": "Side",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {"HeightMode": "Fixed", "Height": {"value": 300, "unit": "px"}, "WidthMode": "Hug"}
+  },
+  "children": [
+   {
+    "part": "Bar",
+    "of": "FunctionBar.Primary",
+    "props": {
+     "items": [
+      {
+       "id": "summary",
+       "label": "概要",
+       "icon": "summary",
+       "current": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "summary"}
+      },
+      {
+       "id": "files",
+       "label": "資料",
+       "icon": "files",
+       "current": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "files"}
+      },
+      {
+       "id": "topics",
+       "label": "連絡",
+       "icon": "topics",
+       "current": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "topics"}
+      }
+     ],
+     "secondary": [
+      {
+       "id": "settings",
+       "label": "設定",
+       "icon": "settings",
+       "current": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": "settings"}
+      }
+     ],
+     "onSelect": {"$": "event", "path": "go"}
+    },
+    "slots": {
+     "logo": [
+      {
+       "part": "Logo",
+       "of": "Icon.Large",
+       "props": {"src": {"$": "bind", "path": "logo"}, "label": {"$": "bind", "path": "brand"}}
+      }
+     ],
+     "profile": [
+      {
+       "part": "Me",
+       "of": "IconButton.Primary",
+       "props": {"label": "プロフィール", "onClick": {"$": "event", "path": "go", "args": ["profile"]}},
+       "children": [{"part": "Face", "of": "Avatar.Medium", "props": {"initials": "YK"}}]
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "events": {"go": [{"set": {"at": {"$": "raised", "at": 0}}}]},
+ "options": {"現在地": {"概要": {"at": "summary"}, "資料": {"at": "files"}}},
+ "card": {"set": {}},
+ "view": {"previewOnly": true, "stacked": true}
+}

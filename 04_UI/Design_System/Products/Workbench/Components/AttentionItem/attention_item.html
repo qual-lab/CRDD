@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Attention Item｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/AttentionItem" data-version="ds.6" data-part="AttentionItem"><main>
+<h1>Attention Item</h1>
+<p class="lead">判断待ち・宿題を期限の近さと一緒に読みます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>期限のある項目の一行を、List Item の Detailed で表す。期限の3段階の色はこの部品が持ち、どの段階に当たるかは利用側が判定する。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>判断待ち・宿題の行に使う。</p>
+<div class="recordTable"><table><thead><tr><th>位置</th><th>置くもの</th></tr></thead><tbody><tr><td>上の補足</td><td>期限（13px）と参照の Identifier</td></tr><tr><td>表題（14px・600）</td><td>項目の表題</td></tr><tr><td>下の補足（13px）</td><td>補足。宿題には依頼元を添える</td></tr><tr><td>Chevron</td><td>遷移する行だけに出す</td></tr></tbody></table></div>
+<p>参照は複数を渡せ、宿題は「宿題の ID ← 元の議題の ID」のようにそれぞれを別の Identifier で示す。</p></section>
+<section><h2>設計根拠</h2>
+<p>List Item を使う製品固有の部品（Custom）として、業務の意味の表現を汎用部品と分けて独立に変更・検証するため登録する。</p></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>期限は、期限切れ・今日・それ以降の3段階で色を持ち、期限切れは太字にする。</li><li>段階の名前は部品が読み上げ用の文字で出し、色だけに頼らない。</li><li>間隔は 3px、行の高さは中身に合わせて変わる。</li><li>行の中に別の操作を置かない。</li></ul></section><p class="sample-caption">UDC-000004%uFF08%u6240%u5C5E%20UI-000021%u30FBWorkbench%uFF09 ／ Components/AttentionItem ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/UDC-000004/component_definition.md</code></p>
+</main></body></html>

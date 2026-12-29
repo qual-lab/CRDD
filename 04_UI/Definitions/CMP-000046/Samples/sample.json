@@ -1,0 +1,949 @@
+{
+ "page": {
+  "category": "Collections",
+  "path": "Components/List/list.html",
+  "viewpoint": "Primary と Section で、データなし・絞り込みで0件・グループの一部が0件のときの表示を比べます。",
+  "format": "interaction"
+ },
+ "properties": {
+  "shape": "Primary",
+  "shown": "all",
+  "several": false,
+  "plain": false,
+  "on0": false,
+  "on1": false,
+  "on2": false,
+  "on3": false,
+  "on4": false,
+  "on5": false,
+  "closed0": false,
+  "closed1": false
+ },
+ "composition": {
+  "group": [
+   {
+    "part": "One",
+    "of": "Frame.Primary",
+    "appearance": {
+     "Container": {
+      "WidthMode": "Fixed",
+      "Width": {"value": 360, "unit": "px"},
+      "MaxWidth": {"value": 100, "unit": "%"}
+     }
+    },
+    "children": [
+     {
+      "part": "Docs",
+      "of": "List.Primary",
+      "props": {"label": "資料"},
+      "slots": {
+       "empty": [
+        {
+         "part": "NoDocs",
+         "of": "StateView.Primary",
+         "when": {"$": "equals", "of": {"$": "bind", "path": "shown"}, "to": "none"},
+         "props": {"kind": "Empty", "message": "資料はまだありません。", "description": "資料を追加すると、ここに表示されます。"}
+        },
+        {
+         "part": "NoHits",
+         "of": "StateView.Primary",
+         "when": {"$": "equals", "of": {"$": "bind", "path": "shown"}, "to": "filtered"},
+         "props": {"kind": "NoResults", "message": "条件に一致する資料はありません。"},
+         "slots": {
+          "action": [
+           {
+            "part": "NoHitsReset",
+            "of": "Button.Secondary",
+            "props": {"onClick": {"$": "event", "path": "reset"}},
+            "children": [{"value": "条件を解除"}]
+           }
+          ]
+         }
+        }
+       ]
+      },
+      "children": [
+       {
+        "group": [
+         {
+          "part": "Doc0",
+          "of": "ListItem.Primary",
+          "props": {
+           "title": "展示企画書",
+           "supporting": "企画 / 第2版",
+           "selected": {"$": "bind", "path": "on0"},
+           "onSelect": {
+            "$": "choose",
+            "when": {"$": "bind", "path": "several"},
+            "to": {
+             "$": "event",
+             "path": "choose",
+             "args": [
+              {"$": "not", "of": {"$": "bind", "path": "on0"}},
+              {"$": "bind", "path": "on1"},
+              {"$": "bind", "path": "on2"},
+              false,
+              false,
+              false
+             ]
+            },
+            "other": {
+             "$": "event",
+             "path": "press0",
+             "args": [{"$": "raised", "at": 0}, {"$": "not", "of": {"$": "bind", "path": "on0"}}]
+            }
+           }
+          }
+         },
+         {
+          "part": "Doc1",
+          "of": "ListItem.Primary",
+          "props": {
+           "title": "予算見積書",
+           "supporting": "経理 / 第1版",
+           "selected": {"$": "bind", "path": "on1"},
+           "onSelect": {
+            "$": "choose",
+            "when": {"$": "bind", "path": "several"},
+            "to": {
+             "$": "event",
+             "path": "choose",
+             "args": [
+              {"$": "bind", "path": "on0"},
+              {"$": "not", "of": {"$": "bind", "path": "on1"}},
+              {"$": "bind", "path": "on2"},
+              false,
+              false,
+              false
+             ]
+            },
+            "other": {
+             "$": "event",
+             "path": "press1",
+             "args": [{"$": "raised", "at": 0}, {"$": "not", "of": {"$": "bind", "path": "on1"}}]
+            }
+           }
+          }
+         },
+         {
+          "part": "Doc2",
+          "of": "ListItem.Primary",
+          "props": {
+           "title": "搬入計画",
+           "supporting": "会場 / 第3版",
+           "selected": {"$": "bind", "path": "on2"},
+           "onSelect": {
+            "$": "choose",
+            "when": {"$": "bind", "path": "several"},
+            "to": {
+             "$": "event",
+             "path": "choose",
+             "args": [
+              {"$": "bind", "path": "on0"},
+              {"$": "bind", "path": "on1"},
+              {"$": "not", "of": {"$": "bind", "path": "on2"}},
+              false,
+              false,
+              false
+             ]
+            },
+            "other": {
+             "$": "event",
+             "path": "press2",
+             "args": [{"$": "raised", "at": 0}, {"$": "not", "of": {"$": "bind", "path": "on2"}}]
+            }
+           }
+          }
+         }
+        ],
+        "when": {
+         "$": "all",
+         "of": [
+          {"$": "equals", "of": {"$": "bind", "path": "shown"}, "to": "all"},
+          {"$": "not", "of": {"$": "bind", "path": "plain"}}
+         ]
+        }
+       },
+       {
+        "group": [
+         {"part": "Plain0", "of": "ListItem.Primary", "props": {"title": "展示企画書", "supporting": "企画 / 第2版"}},
+         {"part": "Plain1", "of": "ListItem.Primary", "props": {"title": "予算見積書", "supporting": "経理 / 第1版"}},
+         {"part": "Plain2", "of": "ListItem.Primary", "props": {"title": "搬入計画", "supporting": "会場 / 第3版"}}
+        ],
+        "when": {
+         "$": "all",
+         "of": [
+          {"$": "equals", "of": {"$": "bind", "path": "shown"}, "to": "all"},
+          {"$": "bind", "path": "plain"}
+         ]
+        }
+       }
+      ]
+     }
+    ],
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Primary"}
+   },
+   {
+    "part": "Two",
+    "of": "Frame.Primary",
+    "appearance": {
+     "Container": {
+      "WidthMode": "Fixed",
+      "Width": {"value": 360, "unit": "px"},
+      "MaxWidth": {"value": 100, "unit": "%"}
+     }
+    },
+    "children": [
+     {
+      "part": "Rules",
+      "of": "List.Section",
+      "props": {
+       "label": "資料の分類",
+       "sections": [
+        {
+         "id": "共有資料",
+         "name": "共有資料",
+         "count": {
+          "shown": {
+           "$": "choose",
+           "when": {
+            "$": "any",
+            "of": [
+             {"$": "equals", "of": {"$": "bind", "path": "shown"}, "to": "filtered"},
+             {"$": "equals", "of": {"$": "bind", "path": "shown"}, "to": "none"}
+            ]
+           },
+           "to": 0,
+           "other": 3
+          },
+          "total": {
+           "$": "choose",
+           "when": {"$": "equals", "of": {"$": "bind", "path": "shown"}, "to": "none"},
+           "to": 0,
+           "other": 3
+          }
+         },
+         "expanded": {"$": "not", "of": {"$": "bind", "path": "closed0"}},
+         "onToggle": {
+          "$": "event",
+          "path": "fold0",
+          "args": [{"$": "not", "of": {"$": "bind", "path": "closed0"}}]
+         },
+         "empty": {
+          "$": "nodes",
+          "nodes": [
+           {
+            "part": "NoRules",
+            "of": "StateView.Primary",
+            "when": {"$": "equals", "of": {"$": "bind", "path": "shown"}, "to": "none"},
+            "props": {"kind": "Empty", "message": "共有資料はありません。"}
+           },
+           {
+            "part": "NoRules0",
+            "of": "StateView.Primary",
+            "when": {"$": "equals", "of": {"$": "bind", "path": "shown"}, "to": "filtered"},
+            "props": {"kind": "NoResults", "message": "条件に一致する資料はありません。"},
+            "slots": {
+             "action": [
+              {
+               "part": "NoRules0Reset",
+               "of": "Button.Secondary",
+               "props": {"onClick": {"$": "event", "path": "reset"}},
+               "children": [{"value": "条件を解除"}]
+              }
+             ]
+            }
+           }
+          ]
+         },
+         "children": {
+          "$": "nodes",
+          "nodes": [
+           {
+            "group": [
+             {
+              "part": "File0",
+              "of": "ListItem.Compact",
+              "props": {
+               "selected": {"$": "bind", "path": "on0"},
+               "onSelect": {
+                "$": "choose",
+                "when": {"$": "bind", "path": "several"},
+                "to": {
+                 "$": "event",
+                 "path": "choose",
+                 "args": [
+                  {"$": "not", "of": {"$": "bind", "path": "on0"}},
+                  {"$": "bind", "path": "on1"},
+                  {"$": "bind", "path": "on2"},
+                  false,
+                  false,
+                  false
+                 ]
+                },
+                "other": {"$": "event", "path": "choose", "args": [true, false, false, false, false, false]}
+               }
+              },
+              "slots": {
+               "title": [{"part": "File0Name", "of": "Text.MonoSmall", "children": [{"value": "会場図.pdf"}]}]
+              }
+             },
+             {
+              "part": "File1",
+              "of": "ListItem.Compact",
+              "props": {
+               "selected": {"$": "bind", "path": "on1"},
+               "onSelect": {
+                "$": "choose",
+                "when": {"$": "bind", "path": "several"},
+                "to": {
+                 "$": "event",
+                 "path": "choose",
+                 "args": [
+                  {"$": "bind", "path": "on0"},
+                  {"$": "not", "of": {"$": "bind", "path": "on1"}},
+                  {"$": "bind", "path": "on2"},
+                  false,
+                  false,
+                  false
+                 ]
+                },
+                "other": {"$": "event", "path": "choose", "args": [false, true, false, false, false, false]}
+               }
+              },
+              "slots": {
+               "title": [{"part": "File1Name", "of": "Text.MonoSmall", "children": [{"value": "配置図.pdf"}]}]
+              }
+             },
+             {
+              "part": "File2",
+              "of": "ListItem.Compact",
+              "props": {
+               "selected": {"$": "bind", "path": "on2"},
+               "onSelect": {
+                "$": "choose",
+                "when": {"$": "bind", "path": "several"},
+                "to": {
+                 "$": "event",
+                 "path": "choose",
+                 "args": [
+                  {"$": "bind", "path": "on0"},
+                  {"$": "bind", "path": "on1"},
+                  {"$": "not", "of": {"$": "bind", "path": "on2"}},
+                  false,
+                  false,
+                  false
+                 ]
+                },
+                "other": {"$": "event", "path": "choose", "args": [false, false, true, false, false, false]}
+               }
+              },
+              "slots": {
+               "title": [{"part": "File2Name", "of": "Text.MonoSmall", "children": [{"value": "案内状.docx"}]}]
+              }
+             }
+            ],
+            "when": {
+             "$": "all",
+             "of": [
+              {
+               "$": "not",
+               "of": {
+                "$": "any",
+                "of": [
+                 {"$": "equals", "of": {"$": "bind", "path": "shown"}, "to": "filtered"},
+                 {"$": "equals", "of": {"$": "bind", "path": "shown"}, "to": "none"}
+                ]
+               }
+              },
+              {"$": "not", "of": {"$": "bind", "path": "plain"}}
+             ]
+            }
+           },
+           {
+            "group": [
+             {
+              "part": "Fixed0",
+              "of": "ListItem.Compact",
+              "slots": {
+               "title": [{"part": "Fixed0Name", "of": "Text.MonoSmall", "children": [{"value": "会場図.pdf"}]}]
+              }
+             },
+             {
+              "part": "Fixed1",
+              "of": "ListItem.Compact",
+              "slots": {
+               "title": [{"part": "Fixed1Name", "of": "Text.MonoSmall", "children": [{"value": "配置図.pdf"}]}]
+              }
+             },
+             {
+              "part": "Fixed2",
+              "of": "ListItem.Compact",
+              "slots": {
+               "title": [{"part": "Fixed2Name", "of": "Text.MonoSmall", "children": [{"value": "案内状.docx"}]}]
+              }
+             }
+            ],
+            "when": {
+             "$": "all",
+             "of": [
+              {
+               "$": "not",
+               "of": {
+                "$": "any",
+                "of": [
+                 {"$": "equals", "of": {"$": "bind", "path": "shown"}, "to": "filtered"},
+                 {"$": "equals", "of": {"$": "bind", "path": "shown"}, "to": "none"}
+                ]
+               }
+              },
+              {"$": "bind", "path": "plain"}
+             ]
+            }
+           }
+          ]
+         }
+        },
+        {
+         "id": "保管資料",
+         "name": "保管資料",
+         "count": {
+          "shown": {
+           "$": "choose",
+           "when": {
+            "$": "any",
+            "of": [{"$": "equals", "of": {"$": "bind", "path": "shown"}, "to": "filtered"}]
+           },
+           "to": 0,
+           "other": 3
+          },
+          "total": 3
+         },
+         "expanded": {"$": "not", "of": {"$": "bind", "path": "closed1"}},
+         "onToggle": {
+          "$": "event",
+          "path": "fold1",
+          "args": [{"$": "not", "of": {"$": "bind", "path": "closed1"}}]
+         },
+         "empty": {
+          "$": "nodes",
+          "nodes": [
+           {
+            "part": "NoRules1",
+            "of": "StateView.Primary",
+            "when": {"$": "equals", "of": {"$": "bind", "path": "shown"}, "to": "filtered"},
+            "props": {"kind": "NoResults", "message": "条件に一致する資料はありません。"},
+            "slots": {
+             "action": [
+              {
+               "part": "NoRules1Reset",
+               "of": "Button.Secondary",
+               "props": {"onClick": {"$": "event", "path": "reset"}},
+               "children": [{"value": "条件を解除"}]
+              }
+             ]
+            }
+           }
+          ]
+         },
+         "children": {
+          "$": "nodes",
+          "nodes": [
+           {
+            "group": [
+             {
+              "part": "File3",
+              "of": "ListItem.Compact",
+              "props": {
+               "selected": {"$": "bind", "path": "on3"},
+               "onSelect": {
+                "$": "choose",
+                "when": {"$": "bind", "path": "several"},
+                "to": {
+                 "$": "event",
+                 "path": "choose",
+                 "args": [
+                  false,
+                  false,
+                  false,
+                  {"$": "not", "of": {"$": "bind", "path": "on3"}},
+                  {"$": "bind", "path": "on4"},
+                  {"$": "bind", "path": "on5"}
+                 ]
+                },
+                "other": {"$": "event", "path": "choose", "args": [false, false, false, true, false, false]}
+               }
+              },
+              "slots": {
+               "title": [
+                {"part": "File3Name", "of": "Text.MonoSmall", "children": [{"value": "2025年度の報告書.pdf"}]}
+               ]
+              }
+             },
+             {
+              "part": "File4",
+              "of": "ListItem.Compact",
+              "props": {
+               "selected": {"$": "bind", "path": "on4"},
+               "onSelect": {
+                "$": "choose",
+                "when": {"$": "bind", "path": "several"},
+                "to": {
+                 "$": "event",
+                 "path": "choose",
+                 "args": [
+                  false,
+                  false,
+                  false,
+                  {"$": "bind", "path": "on3"},
+                  {"$": "not", "of": {"$": "bind", "path": "on4"}},
+                  {"$": "bind", "path": "on5"}
+                 ]
+                },
+                "other": {"$": "event", "path": "choose", "args": [false, false, false, false, true, false]}
+               }
+              },
+              "slots": {
+               "title": [{"part": "File4Name", "of": "Text.MonoSmall", "children": [{"value": "過去の配置図.pdf"}]}]
+              }
+             },
+             {
+              "part": "File5",
+              "of": "ListItem.Compact",
+              "props": {
+               "selected": {"$": "bind", "path": "on5"},
+               "onSelect": {
+                "$": "choose",
+                "when": {"$": "bind", "path": "several"},
+                "to": {
+                 "$": "event",
+                 "path": "choose",
+                 "args": [
+                  false,
+                  false,
+                  false,
+                  {"$": "bind", "path": "on3"},
+                  {"$": "bind", "path": "on4"},
+                  {"$": "not", "of": {"$": "bind", "path": "on5"}}
+                 ]
+                },
+                "other": {"$": "event", "path": "choose", "args": [false, false, false, false, false, true]}
+               }
+              },
+              "slots": {
+               "title": [
+                {"part": "File5Name", "of": "Text.MonoSmall", "children": [{"value": "議事録の控え.docx"}]}
+               ]
+              }
+             }
+            ],
+            "when": {
+             "$": "all",
+             "of": [
+              {
+               "$": "not",
+               "of": {
+                "$": "any",
+                "of": [{"$": "equals", "of": {"$": "bind", "path": "shown"}, "to": "filtered"}]
+               }
+              },
+              {"$": "not", "of": {"$": "bind", "path": "plain"}}
+             ]
+            }
+           },
+           {
+            "group": [
+             {
+              "part": "Fixed3",
+              "of": "ListItem.Compact",
+              "slots": {
+               "title": [
+                {"part": "Fixed3Name", "of": "Text.MonoSmall", "children": [{"value": "2025年度の報告書.pdf"}]}
+               ]
+              }
+             },
+             {
+              "part": "Fixed4",
+              "of": "ListItem.Compact",
+              "slots": {
+               "title": [
+                {"part": "Fixed4Name", "of": "Text.MonoSmall", "children": [{"value": "過去の配置図.pdf"}]}
+               ]
+              }
+             },
+             {
+              "part": "Fixed5",
+              "of": "ListItem.Compact",
+              "slots": {
+               "title": [
+                {"part": "Fixed5Name", "of": "Text.MonoSmall", "children": [{"value": "議事録の控え.docx"}]}
+               ]
+              }
+             }
+            ],
+            "when": {
+             "$": "all",
+             "of": [
+              {
+               "$": "not",
+               "of": {
+                "$": "any",
+                "of": [{"$": "equals", "of": {"$": "bind", "path": "shown"}, "to": "filtered"}]
+               }
+              },
+              {"$": "bind", "path": "plain"}
+             ]
+            }
+           }
+          ]
+         },
+         "extra": {
+          "$": "nodes",
+          "nodes": [
+           {"part": "Lock", "of": "Icon.XSmall", "props": {"icon": "lock"}},
+           {"part": "ReadOnly", "of": "Text.BodySmall", "children": [{"value": "読み取り専用"}]}
+          ]
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Section"}
+   }
+  ]
+ },
+ "events": {
+  "choose": [
+   {
+    "set": {
+     "on0": {"$": "raised", "at": 0},
+     "on1": {"$": "raised", "at": 1},
+     "on2": {"$": "raised", "at": 2},
+     "on3": {"$": "raised", "at": 3},
+     "on4": {"$": "raised", "at": 4},
+     "on5": {"$": "raised", "at": 5}
+    }
+   }
+  ],
+  "reset": [{"set": {"shown": "all"}}],
+  "fold0": [{"set": {"closed0": {"$": "raised", "at": 0}}}],
+  "fold1": [{"set": {"closed1": {"$": "raised", "at": 0}}}],
+  "press0": [
+   {
+    "args": [{"ctrlKey": false, "metaKey": false, "shiftKey": false}, true],
+    "set": {"on0": true, "on1": false, "on2": false}
+   },
+   {
+    "args": [{"ctrlKey": false, "metaKey": false, "shiftKey": false}, false],
+    "set": {"on0": true, "on1": false, "on2": false}
+   },
+   {"args": [{"ctrlKey": true, "metaKey": false, "shiftKey": false}, true], "set": {"on0": true}},
+   {"args": [{"ctrlKey": true, "metaKey": false, "shiftKey": false}, false], "set": {"on0": false}}
+  ],
+  "press1": [
+   {
+    "args": [{"ctrlKey": false, "metaKey": false, "shiftKey": false}, true],
+    "set": {"on0": false, "on1": true, "on2": false}
+   },
+   {
+    "args": [{"ctrlKey": false, "metaKey": false, "shiftKey": false}, false],
+    "set": {"on0": false, "on1": true, "on2": false}
+   },
+   {"args": [{"ctrlKey": true, "metaKey": false, "shiftKey": false}, true], "set": {"on1": true}},
+   {"args": [{"ctrlKey": true, "metaKey": false, "shiftKey": false}, false], "set": {"on1": false}}
+  ],
+  "press2": [
+   {
+    "args": [{"ctrlKey": false, "metaKey": false, "shiftKey": false}, true],
+    "set": {"on0": false, "on1": false, "on2": true}
+   },
+   {
+    "args": [{"ctrlKey": false, "metaKey": false, "shiftKey": false}, false],
+    "set": {"on0": false, "on1": false, "on2": true}
+   },
+   {"args": [{"ctrlKey": true, "metaKey": false, "shiftKey": false}, true], "set": {"on2": true}},
+   {"args": [{"ctrlKey": true, "metaKey": false, "shiftKey": false}, false], "set": {"on2": false}}
+  ]
+ },
+ "options": {
+  "Variant": {"Primary": {"shape": "Primary"}, "Section": {"shape": "Section"}},
+  "選択方式": {
+   "単一": {"several": false, "plain": false},
+   "複数": {"several": true, "plain": false},
+   "選択なし": {"several": false, "plain": true}
+  },
+  "表示": {"通常": {"shown": "all"}, "データなし": {"shown": "none"}, "絞り込みで0件": {"shown": "filtered"}}
+ },
+ "card": {"$": "sample", "path": "UI-000024/sample.data.panes.filter"},
+ "comparison": {
+  "properties": {"shape": "Primary", "scene": "all"},
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {"value": 200, "unit": "px"},
+     "MaxWidth": {"value": 100, "unit": "%"}
+    }
+   },
+   "children": [
+    {
+     "part": "Docs",
+     "of": "List.Primary",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Primary"},
+     "props": {"label": "資料"},
+     "slots": {
+      "empty": [
+       {
+        "part": "NoDocs",
+        "of": "StateView.Primary",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "none"},
+        "props": {"kind": "Empty", "message": "資料はまだありません。"}
+       },
+       {
+        "part": "NoHits",
+        "of": "StateView.Primary",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "filtered"},
+        "props": {"kind": "NoResults", "message": "条件に一致する資料はありません。"},
+        "slots": {
+         "action": [
+          {
+           "part": "NoHitsReset",
+           "of": "Button.Secondary",
+           "props": {"onClick": {"$": "event", "path": "reset"}},
+           "children": [{"value": "条件を解除"}]
+          }
+         ]
+        }
+       }
+      ]
+     },
+     "children": [
+      {
+       "group": [
+        {
+         "part": "Doc0",
+         "of": "ListItem.Primary",
+         "props": {
+          "title": "展示企画書",
+          "supporting": "企画 / 第2版",
+          "selected": true,
+          "onSelect": {"$": "event", "path": "pick"}
+         }
+        },
+        {
+         "part": "Doc1",
+         "of": "ListItem.Primary",
+         "props": {
+          "title": "予算見積書",
+          "supporting": "経理 / 第1版",
+          "selected": false,
+          "onSelect": {"$": "event", "path": "pick"}
+         }
+        }
+       ],
+       "when": {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "all"}
+      }
+     ]
+    },
+    {
+     "part": "Rules",
+     "of": "List.Section",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Section"},
+     "props": {
+      "label": "資料の分類",
+      "sections": [
+       {
+        "id": "共有資料",
+        "name": "共有資料",
+        "count": {
+         "shown": {
+          "$": "choose",
+          "when": {
+           "$": "any",
+           "of": [
+            {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "filtered"},
+            {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "none"},
+            {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "part"}
+           ]
+          },
+          "to": 0,
+          "other": 2
+         },
+         "total": {
+          "$": "choose",
+          "when": {
+           "$": "any",
+           "of": [
+            {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "none"},
+            {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "part"}
+           ]
+          },
+          "to": 0,
+          "other": 2
+         }
+        },
+        "onToggle": {"$": "event", "path": "fold"},
+        "empty": {
+         "$": "nodes",
+         "nodes": [
+          {
+           "part": "SomeEmpty",
+           "of": "StateView.Primary",
+           "when": {
+            "$": "any",
+            "of": [
+             {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "none"},
+             {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "part"}
+            ]
+           },
+           "props": {"kind": "Empty", "message": "共有資料はありません。"}
+          },
+          {
+           "part": "Some0",
+           "of": "StateView.Primary",
+           "when": {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "filtered"},
+           "props": {"kind": "NoResults", "message": "条件に一致する資料はありません。"},
+           "slots": {
+            "action": [
+             {
+              "part": "Some0Reset",
+              "of": "Button.Secondary",
+              "props": {"onClick": {"$": "event", "path": "reset"}},
+              "children": [{"value": "条件を解除"}]
+             }
+            ]
+           }
+          }
+         ]
+        },
+        "children": {
+         "$": "nodes",
+         "nodes": [
+          {
+           "group": [
+            {
+             "part": "Some0File0",
+             "of": "ListItem.Compact",
+             "props": {"selected": true, "onSelect": {"$": "event", "path": "pick"}},
+             "slots": {
+              "title": [{"part": "Some0Name0", "of": "Text.MonoSmall", "children": [{"value": "会場図.pdf"}]}]
+             }
+            },
+            {
+             "part": "Some0File1",
+             "of": "ListItem.Compact",
+             "props": {"selected": false, "onSelect": {"$": "event", "path": "pick"}},
+             "slots": {
+              "title": [{"part": "Some0Name1", "of": "Text.MonoSmall", "children": [{"value": "配置図.pdf"}]}]
+             }
+            }
+           ],
+           "when": {
+            "$": "not",
+            "of": {
+             "$": "any",
+             "of": [
+              {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "filtered"},
+              {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "none"},
+              {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "part"}
+             ]
+            }
+           }
+          }
+         ]
+        }
+       },
+       {
+        "id": "保管資料",
+        "name": "保管資料",
+        "count": {
+         "shown": {
+          "$": "choose",
+          "when": {
+           "$": "any",
+           "of": [{"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "filtered"}]
+          },
+          "to": 0,
+          "other": 2
+         },
+         "total": 2
+        },
+        "onToggle": {"$": "event", "path": "fold"},
+        "empty": {
+         "$": "nodes",
+         "nodes": [
+          {
+           "part": "Some1",
+           "of": "StateView.Primary",
+           "when": {"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "filtered"},
+           "props": {"kind": "NoResults", "message": "条件に一致する資料はありません。"},
+           "slots": {
+            "action": [
+             {
+              "part": "Some1Reset",
+              "of": "Button.Secondary",
+              "props": {"onClick": {"$": "event", "path": "reset"}},
+              "children": [{"value": "条件を解除"}]
+             }
+            ]
+           }
+          }
+         ]
+        },
+        "children": {
+         "$": "nodes",
+         "nodes": [
+          {
+           "group": [
+            {
+             "part": "Some1File0",
+             "of": "ListItem.Compact",
+             "props": {"selected": false, "onSelect": {"$": "event", "path": "pick"}},
+             "slots": {
+              "title": [
+               {"part": "Some1Name0", "of": "Text.MonoSmall", "children": [{"value": "2025年度の報告書.pdf"}]}
+              ]
+             }
+            },
+            {
+             "part": "Some1File1",
+             "of": "ListItem.Compact",
+             "props": {"selected": false, "onSelect": {"$": "event", "path": "pick"}},
+             "slots": {
+              "title": [{"part": "Some1Name1", "of": "Text.MonoSmall", "children": [{"value": "過去の配置図.pdf"}]}]
+             }
+            }
+           ],
+           "when": {
+            "$": "not",
+            "of": {
+             "$": "any",
+             "of": [{"$": "equals", "of": {"$": "bind", "path": "scene"}, "to": "filtered"}]
+            }
+           }
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "rows": "Variant",
+  "columns": {
+   "label": "場面",
+   "choices": {
+    "通常": {"scene": "all"},
+    "データなし": {"scene": "none"},
+    "絞り込みで0件": {"scene": "filtered"},
+    "グループの一部が0件": {"scene": "part"}
+   }
+  },
+  "except": [{"Variant": "Primary", "場面": "グループの一部が0件"}]
+ },
+ "view": {"stacked": true, "hint": "単一選択の一覧は、Ctrl を押しながら選ぶと選択を足し引きします（Primary）。範囲選択は見本の対象外です。"}
+}

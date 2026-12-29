@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Expansion Control｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/ExpansionControl" data-version="ds.6" data-part="ExpansionControl"><main>
+<h1>Expansion Control</h1>
+<p class="lead">項目をまとめて開閉する組と、行ごとに開閉する図柄をそろえます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>開閉の操作の図柄と名前を一か所でそろえる汎用の部品。どの項目を開閉するか（対象の集合）・押せるかどうか（canExpand・canCollapse）・押した後の処理は、利用側が渡す。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<div class="recordTable"><table><thead><tr><th>Variant</th><th>使う場面</th><th>この部品が持つもの</th></tr></thead><tbody><tr><td>Primary</td><td>項目をまとめて開閉する</td><td>「すべて展開」と「すべて折り畳み」の2つの Icon Button の組。図柄は expand-all・collapse-all に固定し、名前もそろえる</td></tr><tr><td>Item</td><td>行ごとに開閉する</td><td>図柄・向き・読み上げ名だけ。閉じているとき右（right）、開いているとき下（down）を向く</td></tr></tbody></table></div>
+<p>Item は、渡すものによって役割が変わる。</p>
+<div class="recordTable"><table><thead><tr><th>label と onToggle</th><th>役割</th></tr></thead><tbody><tr><td>渡す</td><td>開閉の Icon Button（aria-expanded 付き）</td></tr><tr><td>渡さない</td><td>行の操作に添える飾り（読み上げない）</td></tr></tbody></table></div></section>
+<section><h2>設計根拠</h2>
+<ul><li>図柄は Icon の Small（20px）に固定する。行・見出しに組み込む図柄は Small、文字の並びの中に置く Link・Identifier だけ XSmall という利用者の判断による。</li><li>自身の Token は Primary の Container.Gap（<code>space.tight-gap</code>）だけとする。Item は自身の値を持たず、色は置き場所の行の文字色を受け継ぐ。</li><li>寸法と構成部品の属性は、Primary・Item とも継承と部位の ID で受ける。</li><li>ボタンの寸法・状態・焦点は、Icon Button の Token をそのまま使う。</li><li>利用先ごとに並べていた2つの Icon Button の組を、この部品へ置き換えた。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>押せないときは実際の無効にする。</li><li>組の読み上げ名（label）は利用側が渡す（例：「変更ファイルの開閉」）。</li><li>Item の開閉の状態と処理は、行（Tree Item・Accordion Item・Board Column・List の節）が持つ。</li></ul></section><p class="sample-caption">CMP-000085%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/ExpansionControl ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000085/component_definition.md</code></p>
+</main></body></html>

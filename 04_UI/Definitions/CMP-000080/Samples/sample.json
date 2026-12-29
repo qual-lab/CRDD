@@ -1,0 +1,159 @@
+{
+ "page": {
+  "category": "Charts",
+  "path": "Components/LegendItem/legend_item.html",
+  "viewpoint": "Square・Circle・Line・Arrow の印で、押せる項目と表示だけの項目を比べます。表示だけの項目は無効の見た目を持ちません。",
+  "format": "states"
+ },
+ "types": {"$": "sample", "path": "UI-000024/sample.data.legends.counts.types"},
+ "properties": {"$": "sample", "path": "UI-000024/sample.data.legends.counts.properties"},
+ "composition": {"$": "sample", "path": "UI-000024/sample.data.legends.counts.composition"},
+ "events": {"$": "sample", "path": "UI-000024/sample.data.legends.counts.events"},
+ "states": {
+  "properties": {"shape": "Square", "still": false, "off": false},
+  "composition": {
+   "group": [
+    {
+     "part": "SquarePress",
+     "of": "LegendItem.Square",
+     "when": {
+      "$": "all",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Square"},
+       {"$": "not", "of": {"$": "bind", "path": "still"}}
+      ]
+     },
+     "props": {
+      "label": "完了",
+      "value": {"$": "choose", "when": {"$": "bind", "path": "off"}, "to": 0, "other": 12},
+      "color": "Semantic.Base.Functional.Success.Color",
+      "disabled": {"$": "bind", "path": "off"},
+      "onSelect": {"$": "event", "path": "pick", "args": ["Square"]}
+     }
+    },
+    {
+     "part": "CirclePress",
+     "of": "LegendItem.Circle",
+     "when": {
+      "$": "all",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Circle"},
+       {"$": "not", "of": {"$": "bind", "path": "still"}}
+      ]
+     },
+     "props": {
+      "label": "完了",
+      "value": {"$": "choose", "when": {"$": "bind", "path": "off"}, "to": 0, "other": 12},
+      "color": "Semantic.Base.Functional.Success.Color",
+      "disabled": {"$": "bind", "path": "off"},
+      "onSelect": {"$": "event", "path": "pick", "args": ["Circle"]}
+     }
+    },
+    {
+     "part": "LinePress",
+     "of": "LegendItem.Line",
+     "when": {
+      "$": "all",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Line"},
+       {"$": "not", "of": {"$": "bind", "path": "still"}}
+      ]
+     },
+     "props": {
+      "label": "完了",
+      "value": {"$": "choose", "when": {"$": "bind", "path": "off"}, "to": 0, "other": 12},
+      "color": "Semantic.Base.Functional.Success.Color",
+      "disabled": {"$": "bind", "path": "off"},
+      "onSelect": {"$": "event", "path": "pick", "args": ["Line"]}
+     }
+    },
+    {
+     "part": "SquareStill",
+     "of": "LegendItem.Square",
+     "when": {
+      "$": "all",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Square"},
+       {"$": "bind", "path": "still"}
+      ]
+     },
+     "props": {
+      "label": "完了",
+      "value": {"$": "choose", "when": {"$": "bind", "path": "off"}, "to": 0, "other": 12},
+      "color": "Semantic.Base.Functional.Success.Color",
+      "disabled": {"$": "bind", "path": "off"}
+     }
+    },
+    {
+     "part": "CircleStill",
+     "of": "LegendItem.Circle",
+     "when": {
+      "$": "all",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Circle"},
+       {"$": "bind", "path": "still"}
+      ]
+     },
+     "props": {
+      "label": "完了",
+      "value": {"$": "choose", "when": {"$": "bind", "path": "off"}, "to": 0, "other": 12},
+      "color": "Semantic.Base.Functional.Success.Color",
+      "disabled": {"$": "bind", "path": "off"}
+     }
+    },
+    {
+     "part": "LineStill",
+     "of": "LegendItem.Line",
+     "when": {
+      "$": "all",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Line"},
+       {"$": "bind", "path": "still"}
+      ]
+     },
+     "props": {
+      "label": "完了",
+      "value": {"$": "choose", "when": {"$": "bind", "path": "off"}, "to": 0, "other": 12},
+      "color": "Semantic.Base.Functional.Success.Color",
+      "disabled": {"$": "bind", "path": "off"}
+     }
+    },
+    {
+     "part": "ArrowStill",
+     "of": "LegendItem.Arrow",
+     "when": {
+      "$": "all",
+      "of": [
+       {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Arrow"},
+       {"$": "bind", "path": "still"}
+      ]
+     },
+     "props": {"label": "その他の依存"}
+    }
+   ]
+  },
+  "variants": {
+   "Square": {"shape": "Square"},
+   "Circle": {"shape": "Circle"},
+   "Line": {"shape": "Line"},
+   "Arrow": {"shape": "Arrow"}
+  },
+  "set": {"Disabled": {"off": true}},
+  "targetLabel": "操作",
+  "targets": {
+   "Square": [
+    {"id": "button", "label": "押せる"},
+    {"id": "display", "label": "表示だけ", "states": ["Default"], "set": {"Default": {"still": true}}}
+   ],
+   "Circle": [
+    {"id": "button", "label": "押せる"},
+    {"id": "display", "label": "表示だけ", "states": ["Default"], "set": {"Default": {"still": true}}}
+   ],
+   "Line": [
+    {"id": "button", "label": "押せる"},
+    {"id": "display", "label": "表示だけ", "states": ["Default"], "set": {"Default": {"still": true}}}
+   ],
+   "Arrow": [{"id": "display", "label": "表示だけ", "states": ["Default"], "set": {"Default": {"still": true}}}]
+  }
+ }
+}

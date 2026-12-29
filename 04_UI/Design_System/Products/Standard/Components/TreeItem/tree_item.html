@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tree Item｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/TreeItem" data-version="ds.6" data-part="TreeItem"><main>
+<h1>Tree Item</h1>
+<p class="lead">階層の一行です。Primary・Grid・Timeline・Base の4つの並べ方を持ちます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>行の深さ・開閉・選択を持つ。名称・状態などの内容は利用側が渡す。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<div class="recordTable"><table><thead><tr><th>Variant</th><th>場面</th></tr></thead><tbody><tr><td>Primary</td><td>Tree の行</td></tr><tr><td>Grid</td><td>Tree Grid の行</td></tr><tr><td>Timeline</td><td>名称の領域と時間の領域を持つ行</td></tr><tr><td>Base</td><td>行の中の配置と、開いたときに行の下に出す内容を利用側が渡す行</td></tr></tbody></table></div></section>
+<section><h2>設計根拠</h2>
+<ul><li>部位は Indent・Disclosure・Content とする。Content は、Grid では Cell、Timeline では NameArea と時間の領域になる。</li><li>Base は、インデント・開閉・選択の面・Hover・焦点・キーだけを持つ。</li><li>葉は開閉の印を出さず、名称の開始位置を子を持つ項目とそろえる。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>状態は未選択・選択中 × Default・Hover とし、焦点は重ねる。</li><li>選択は背景と左端の印で示し、文字の色と太さは変えない。</li><li>閉じた枝の中に選択があるときは、背景を変えずに左端の印だけを残す。</li><li>開閉の印は行の中の別の操作で、押しても選択しない。</li><li>Base で開いた行の下の本文は treeitem の外の関連領域（role=region、名前は見出しの行）に置き、図や操作を見出しの treeitem の中に入れない。</li></ul></section><p class="sample-caption">CMP-000049%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/TreeItem ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000049/component_definition.md</code></p>
+</main></body></html>

@@ -189,6 +189,7 @@ UIと振る舞い仕様は直列工程ではない。両者は[`24_UI_Behavior_S
 | `template/` | プロジェクトへCRDDを導入するためのひな型とAI入口ファイル |
 | `template/tools/crdd-check.ts` | 現行の採用プロジェクト向けChecker配布正本。v0.21では[CHG-000076](99_Roadmap/Changes/CHG-000076/change.md)により、自身が属する検証済みCRDD基準版Rootの`40_Develop/checker`へ接続する薄い起動入口へ移行する |
 | `template/tools/crdd-server.ts` | clone／submodule利用者向けのServer起動入口。Workbench・HTTP API・MCPを同一Processで扱い、Coordinatorの診断・回復・保守・認証の管理サブコマンドも受け付ける |
+| `template/tools/crdd-design-system-builder.ts` | UIの定義（`04_UI/Definitions/`）から、値・部品・画面の描画と閲覧画面を`04_UI/Design_System/`へ生成する入口。設計の採否と、本番向けライブラリの出力は所有しない |
 | `template/tools/crdd-visual-preview.ts` | Repository内のVisual成果物を実Browserで確認するためのlocalhost限定・読取り専用Preview入口。Visual評価、合否およびEvidenceは所有しない |
 | `40_Develop/checker/bin/checker.ts` | Checker公開Use Caseを呼び出すCRDD標準リポジトリ用の薄いCLI入口。実装正本は`40_Develop/checker/src`に置く |
 | `06_Architecture/99_Coding_Standards.md` | CRDD公式Repositoryの内部ツールに適用するファイル、フォルダ、TypeScript／Rust識別子、試験名および機械識別子（machine identifier）の命名正本 |

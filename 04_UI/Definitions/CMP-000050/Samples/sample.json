@@ -1,0 +1,399 @@
+{
+ "page": {
+  "category": "Collections",
+  "path": "Components/TreeGrid/tree_grid.html",
+  "viewpoint": "列の幅と配置は利用側が決めます。狭い幅で列が隠れても、名称の列は残ることを確かめます。",
+  "format": "interaction"
+ },
+ "types": {"facts.tone": "Badge.BadgeTone"},
+ "properties": {
+  "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.展開.items"},
+  "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.展開.open"},
+  "at": "A-12",
+  "facts": {"$": "sample", "path": "UI-000024/sample.data.plan.facts"}
+ },
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {"value": 640, "unit": "px"},
+    "MaxWidth": {"value": 100, "unit": "%"},
+    "HeightMode": "Fixed",
+    "Height": {"value": 260, "unit": "px"}
+   }
+  },
+  "children": [
+   {
+    "part": "Work",
+    "of": "TreeGrid.Primary",
+    "props": {
+     "label": "準備の一覧",
+     "items": {"$": "bind", "path": "items"},
+     "columns": [
+      {
+       "id": "name",
+       "label": "名称",
+       "render": {
+        "$": "nodes",
+        "nodes": [
+         {
+          "part": "Heavy",
+          "of": "Text.BodyLarge",
+          "when": {"$": "bind", "path": "h.group"},
+          "each": {
+           "of": {"$": "bind", "path": "facts"},
+           "as": "h",
+           "key": {"$": "bind", "path": "h.id"},
+           "only": {"$": "bind", "path": "row.node.id"}
+          },
+          "props": {"weight": "Medium"},
+          "children": [{"value": {"$": "bind", "path": "row.node.label"}}]
+         },
+         {
+          "part": "Name",
+          "of": "Text.BodyLarge",
+          "when": {"$": "not", "of": {"$": "bind", "path": "n.group"}},
+          "each": {
+           "of": {"$": "bind", "path": "facts"},
+           "as": "n",
+           "key": {"$": "bind", "path": "n.id"},
+           "only": {"$": "bind", "path": "row.node.id"}
+          },
+          "children": [{"value": {"$": "bind", "path": "row.node.label"}}]
+         }
+        ]
+       }
+      },
+      {
+       "id": "id",
+       "label": "ID",
+       "width": 64,
+       "hideBelow": 480,
+       "render": {
+        "$": "nodes",
+        "nodes": [
+         {
+          "part": "Code",
+          "of": "Identifier.Primary",
+          "props": {"value": {"$": "bind", "path": "row.node.id"}}
+         }
+        ]
+       }
+      },
+      {
+       "id": "status",
+       "label": "状態",
+       "width": 100,
+       "render": {
+        "$": "nodes",
+        "nodes": [
+         {
+          "part": "Status",
+          "of": "Badge.Dot",
+          "when": {"$": "bind", "path": "s.shown"},
+          "each": {
+           "of": {"$": "bind", "path": "facts"},
+           "as": "s",
+           "key": {"$": "bind", "path": "s.id"},
+           "only": {"$": "bind", "path": "row.node.id"}
+          },
+          "props": {"tone": {"$": "bind", "path": "s.tone"}},
+          "children": [{"value": {"$": "bind", "path": "s.status"}}]
+         }
+        ]
+       }
+      },
+      {
+       "id": "owner",
+       "label": "担当",
+       "width": 64,
+       "hideBelow": 560,
+       "render": {
+        "$": "nodes",
+        "nodes": [
+         {
+          "part": "Owner",
+          "of": "Text.BodyMedium",
+          "each": {
+           "of": {"$": "bind", "path": "facts"},
+           "as": "o",
+           "key": {"$": "bind", "path": "o.id"},
+           "only": {"$": "bind", "path": "row.node.id"}
+          },
+          "children": [{"value": {"$": "bind", "path": "o.owner"}}]
+         }
+        ]
+       }
+      },
+      {
+       "id": "due",
+       "label": "期限",
+       "width": 66,
+       "hideBelow": 395,
+       "render": {
+        "$": "nodes",
+        "nodes": [
+         {
+          "part": "Due",
+          "of": "Text.BodyMedium",
+          "each": {
+           "of": {"$": "bind", "path": "facts"},
+           "as": "d",
+           "key": {"$": "bind", "path": "d.id"},
+           "only": {"$": "bind", "path": "row.node.id"}
+          },
+          "children": [{"value": {"$": "bind", "path": "d.due"}}]
+         }
+        ]
+       }
+      }
+     ],
+     "defaultExpanded": {"$": "bind", "path": "open"},
+     "selected": {"$": "bind", "path": "at"},
+     "onSelect": {"$": "event", "path": "pick"}
+    },
+    "slots": {
+     "empty": [
+      {"part": "Empty", "of": "StateView.Primary", "props": {"kind": "Empty", "message": "表示する項目はありません。"}}
+     ]
+    }
+   }
+  ]
+ },
+ "events": {"pick": [{"set": {"at": {"$": "raised", "at": 0}}}]},
+ "options": {
+  "状況": {
+   "展開": {
+    "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.展開.items"},
+    "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.展開.open"}
+   },
+   "すべて閉じる": {
+    "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.すべて閉じる.items"},
+    "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.すべて閉じる.open"}
+   },
+   "検索で親なし": {
+    "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.検索で親なし.items"},
+    "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.検索で親なし.open"}
+   },
+   "最上位の葉": {
+    "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.最上位の葉.items"},
+    "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.最上位の葉.open"}
+   },
+   "1件": {
+    "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.1件.items"},
+    "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.1件.open"}
+   },
+   "深い階層": {
+    "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.深い階層.items"},
+    "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.深い階層.open"}
+   },
+   "長い名前": {
+    "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.長い名前.items"},
+    "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.長い名前.open"}
+   },
+   "0件": {
+    "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.0件.items"},
+    "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.0件.open"}
+   }
+  }
+ },
+ "comparison": {
+  "types": {"facts.tone": "Badge.BadgeTone"},
+  "properties": {
+   "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.展開.items"},
+   "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.展開.open"},
+   "at": "A-12",
+   "facts": {"$": "sample", "path": "UI-000024/sample.data.plan.facts"},
+   "narrow": false
+  },
+  "composition": {
+   "part": "Area",
+   "of": "Frame.Primary",
+   "appearance": {
+    "Container": {
+     "WidthMode": "Fixed",
+     "Width": {
+      "$": "choose",
+      "when": {"$": "bind", "path": "narrow"},
+      "to": {"value": 380, "unit": "px"},
+      "other": {"value": 520, "unit": "px"}
+     },
+     "MaxWidth": {"value": 100, "unit": "%"},
+     "HeightMode": "Fixed",
+     "Height": {"value": 260, "unit": "px"}
+    }
+   },
+   "children": [
+    {
+     "part": "Work",
+     "of": "TreeGrid.Primary",
+     "props": {
+      "label": "準備の一覧",
+      "items": {"$": "bind", "path": "items"},
+      "columns": [
+       {
+        "id": "name",
+        "label": "名称",
+        "render": {
+         "$": "nodes",
+         "nodes": [
+          {
+           "part": "Heavy",
+           "of": "Text.BodyLarge",
+           "when": {"$": "bind", "path": "h.group"},
+           "each": {
+            "of": {"$": "bind", "path": "facts"},
+            "as": "h",
+            "key": {"$": "bind", "path": "h.id"},
+            "only": {"$": "bind", "path": "row.node.id"}
+           },
+           "props": {"weight": "Medium"},
+           "children": [{"value": {"$": "bind", "path": "row.node.label"}}]
+          },
+          {
+           "part": "Name",
+           "of": "Text.BodyLarge",
+           "when": {"$": "not", "of": {"$": "bind", "path": "n.group"}},
+           "each": {
+            "of": {"$": "bind", "path": "facts"},
+            "as": "n",
+            "key": {"$": "bind", "path": "n.id"},
+            "only": {"$": "bind", "path": "row.node.id"}
+           },
+           "children": [{"value": {"$": "bind", "path": "row.node.label"}}]
+          }
+         ]
+        }
+       },
+       {
+        "id": "id",
+        "label": "ID",
+        "width": 64,
+        "hideBelow": 480,
+        "render": {
+         "$": "nodes",
+         "nodes": [
+          {
+           "part": "Code",
+           "of": "Identifier.Primary",
+           "props": {"value": {"$": "bind", "path": "row.node.id"}}
+          }
+         ]
+        }
+       },
+       {
+        "id": "status",
+        "label": "状態",
+        "width": 100,
+        "render": {
+         "$": "nodes",
+         "nodes": [
+          {
+           "part": "Status",
+           "of": "Badge.Dot",
+           "when": {"$": "bind", "path": "s.shown"},
+           "each": {
+            "of": {"$": "bind", "path": "facts"},
+            "as": "s",
+            "key": {"$": "bind", "path": "s.id"},
+            "only": {"$": "bind", "path": "row.node.id"}
+           },
+           "props": {"tone": {"$": "bind", "path": "s.tone"}},
+           "children": [{"value": {"$": "bind", "path": "s.status"}}]
+          }
+         ]
+        }
+       },
+       {
+        "id": "owner",
+        "label": "担当",
+        "width": 64,
+        "hideBelow": 560,
+        "render": {
+         "$": "nodes",
+         "nodes": [
+          {
+           "part": "Owner",
+           "of": "Text.BodyMedium",
+           "each": {
+            "of": {"$": "bind", "path": "facts"},
+            "as": "o",
+            "key": {"$": "bind", "path": "o.id"},
+            "only": {"$": "bind", "path": "row.node.id"}
+           },
+           "children": [{"value": {"$": "bind", "path": "o.owner"}}]
+          }
+         ]
+        }
+       },
+       {
+        "id": "due",
+        "label": "期限",
+        "width": 66,
+        "hideBelow": 395,
+        "render": {
+         "$": "nodes",
+         "nodes": [
+          {
+           "part": "Due",
+           "of": "Text.BodyMedium",
+           "each": {
+            "of": {"$": "bind", "path": "facts"},
+            "as": "d",
+            "key": {"$": "bind", "path": "d.id"},
+            "only": {"$": "bind", "path": "row.node.id"}
+           },
+           "children": [{"value": {"$": "bind", "path": "d.due"}}]
+          }
+         ]
+        }
+       }
+      ],
+      "defaultExpanded": {"$": "bind", "path": "open"},
+      "selected": {"$": "bind", "path": "at"},
+      "onSelect": {"$": "event", "path": "pick"}
+     },
+     "slots": {
+      "empty": [
+       {"part": "Empty", "of": "StateView.Primary", "props": {"kind": "Empty", "message": "表示する項目はありません。"}}
+      ]
+     }
+    }
+   ]
+  },
+  "events": {"pick": [{"set": {"at": {"$": "raised", "at": 0}}}]},
+  "columns": {
+   "label": "状況",
+   "choices": {
+    "展開": {
+     "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.展開.items"},
+     "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.展開.open"}
+    },
+    "最上位の葉": {
+     "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.最上位の葉.items"},
+     "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.最上位の葉.open"}
+    },
+    "深い階層": {
+     "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.深い階層.items"},
+     "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.深い階層.open"}
+    },
+    "長い名前": {
+     "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.長い名前.items"},
+     "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.長い名前.open"}
+    },
+    "0件": {
+     "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.0件.items"},
+     "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.0件.open"}
+    },
+    "狭い幅": {
+     "items": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.展開.items"},
+     "open": {"$": "sample", "path": "UI-000024/sample.data.plan.scenes.展開.open"},
+     "narrow": true
+    }
+   }
+  }
+ },
+ "view": {"wide": true}
+}

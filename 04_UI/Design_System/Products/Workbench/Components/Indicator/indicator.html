@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Indicator｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/Indicator" data-version="ds.6" data-part="Indicator"><main>
+<h1>Indicator</h1>
+<p class="lead">他の要素に重ねて、確認が必要なことを小さな印で知らせます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>対象の角に印を重ね、印の意味を対象の説明として付ける。見える文字で理由を示す場合は、利用側が対象の近くに置く。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<p>他の要素（対象）に、確認が必要なこと（例：更新が必要）を知らせる印を重ねるときに使う。Badge は文字を持つ流れの中の要素で、Indicator は他の要素に重ね、文字を持たず、操作を受けない。</p>
+<div class="recordTable"><table><thead><tr><th>選ぶもの</th><th>選び方</th></tr></thead><tbody><tr><td>Variant</td><td>Primary だけ</td></tr><tr><td>置き場所</td><td>左上（TopStart）を基本とし、右上（TopEnd）も選べる。Variant ではなく利用側が指定する</td></tr><tr><td>種別</td><td>Accent・Warning・Error（<code>data-meaning</code>）。意味上の種別で、状態として持つ</td></tr></tbody></table></div>
+<p>部位名としての Indicator（Checkbox・Tabs・List Item・Tree Item・Card などの印）と、Base の Interactive.Indicator.Color とは別のもので、この部品に置き換えない。</p></section>
+<section><h2>設計根拠</h2>
+<ul><li>廃止した Notice（CMP-000018）の用途の移行先として追加した。Notice の用途のうち「更新が必要」を、共通の更新ボタンに重ねる印と近くの理由の文字で受ける。</li><li>Badge との上の違いから、Badge の Dot の Variant にはしない。</li><li>Token は Primary の Mark.Fill（Accent・Warning・Error）、Mark.Width、Mark.Height、Mark.Radius、Ring.Fill、Ring.Width とする。</li><li>Mark の寸法は、新しい <code>size.indicator-mark</code>（8px）と <code>size.indicator-mark-radius</code>（4px）を使う。</li><li>Ring は置いた場所の面との境目を作り、<code>Base.Structural.Surface.Color</code> を使う。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>印は操作を受けず（ポインターを通す）、操作の状態を持たない。</li><li>対象の大きさ・位置・Tab の順序を変えない。</li><li>常設の帯のように本文を上下に動かさない。</li><li>色だけに頼らないよう、印の意味（description）を対象の説明（aria-describedby）として読み上げる。</li><li>show が false のときは、印も説明も付けない。</li><li>強制配色では、印を CanvasText で描く。</li><li>利用側は、説明を受け取れる一つの要素（例：Icon Button、共通の更新ボタン）を対象とし、子として渡す。</li></ul></section><p class="sample-caption">CMP-000086%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/Indicator ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000086/component_definition.md</code></p>
+</main></body></html>

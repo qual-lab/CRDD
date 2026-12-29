@@ -284,17 +284,26 @@ for (const mode of ["local", "shared"] as const) {
         }).status,
         0,
       );
-      const logoDirectory = path.join(startup, "04_UI", "Assets", "Brand");
+      const logoDirectory = path.join(
+        startup,
+        "04_UI",
+        "Definitions",
+        "UI-000024",
+        "Assets",
+        "Logos",
+      );
       fs.mkdirSync(logoDirectory, { recursive: true });
       fs.copyFileSync(
         path.join(
           repository,
           "04_UI",
+          "Definitions",
+          "UI-000024",
           "Assets",
-          "Brand",
-          "crdd-brand-icon-512x512.jpg",
+          "Logos",
+          "crdd.jpg",
         ),
-        path.join(logoDirectory, "crdd-brand-icon-512x512.jpg"),
+        path.join(logoDirectory, "crdd.jpg"),
       );
       const forbiddenBody =
         "BROKEN STARTUP REPOSITORY CONTENT MUST NOT BE READ";
