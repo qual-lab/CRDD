@@ -13,7 +13,6 @@ import {
 } from "react";
 import type { Measures, TypeLine } from "../../contracts/guide.ts";
 import { must } from "../../contracts/must.ts";
-import { variable } from "../../renderers/web/bindings.ts";
 import { guide } from "./guide.ts";
 import { Placed } from "./placed.tsx";
 import { rootPath } from "./product.tsx";
@@ -23,6 +22,7 @@ import {
   narrowWidth,
   semantic,
   useBrand,
+  variable,
 } from "./system.ts";
 import { Fixed } from "./variants.tsx";
 

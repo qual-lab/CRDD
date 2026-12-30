@@ -11,8 +11,14 @@ import { join, resolve } from "node:path";
 import type { Owner } from "../src/build/work-area.ts";
 
 export type Running = { pid: number; started: number; command: string };
-/** 動いているプロセス。調べられなければ undefined。 */
+/** 動いているプロセス。調べられなければ undefined。自分が入っていない一覧は、信用しない。 */
 export function processes(): Running[] | undefined {
+  const found = listed();
+  return found?.some((p) => p.pid === process.pid) ? found : undefined;
+}
+/** 一覧を待つ長さの上限（ミリ秒）。 */
+const timeout = 60_000;
+function listed(): Running[] | undefined {
   try {
     if (process.platform === "win32") {
       const text = execFileSync(
@@ -23,13 +29,14 @@ export function processes(): Running[] | undefined {
           "-Command",
           "[Console]::OutputEncoding=[Text.Encoding]::UTF8;Get-CimInstance Win32_Process|Where-Object{$_.CreationDate}|ForEach-Object{[pscustomobject]@{pid=$_.ProcessId;started=([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds();command=[string]$_.CommandLine}}|ConvertTo-Json -Compress",
         ],
-        { encoding: "utf8", maxBuffer: 2 ** 28, windowsHide: true },
+        { encoding: "utf8", maxBuffer: 2 ** 28, windowsHide: true, timeout },
       );
       return JSON.parse(text) as Running[];
     }
     return execFileSync("ps", ["-eo", "pid=,etimes=,args="], {
       encoding: "utf8",
       maxBuffer: 2 ** 28,
+      timeout,
     })
       .split("\n")
       .flatMap((l) => {
@@ -52,6 +59,15 @@ export function processes(): Running[] | undefined {
 const slash = (p: string) => p.replaceAll("\\", "/").toLowerCase();
 /** 記録した開始時刻と、OS の時刻のずれの許容。 */
 const near = 5000;
+/** 記録したプロセスが、まだ動いているか。番号の使い回しなら、今のプロセスは必ず記録より後に始まっている。逆のずれは時計の変更などで起き得て、終わったとは言えない。 */
+function aliveOf(
+  { pid, started }: { pid: number; started: number },
+  running: readonly Running[],
+): "使用中" | "不明" | "終わった" {
+  const same = running.find((p) => p.pid === pid);
+  if (!same || same.started > started + near) return "終わった";
+  return same.started < started - near ? "不明" : "使用中";
+}
 export function stateOf(
   dir: string,
   owner: Owner | undefined,
@@ -65,8 +81,9 @@ export function stateOf(
   )
     return "使用中";
   if (!owner || !running || owner.host !== hostname()) return "不明";
-  const same = running.find((p) => p.pid === owner.pid);
-  // 番号の使い回しなら、今のプロセスは必ず記録より後に始まっている。逆のずれは時計の変更などで起き得て、終わったとは言えない。
-  if (!same || same.started > owner.started + near) return "回収可能";
-  return same.started < owner.started - near ? "不明" : "使用中";
+  // 終わりを確かめられなかった子も、持ち主と同じように見る。
+  const states = [owner, ...(owner.left ?? [])].map((x) => aliveOf(x, running));
+  return (
+    (["使用中", "不明"] as const).find((s) => states.includes(s)) ?? "回収可能"
+  );
 }

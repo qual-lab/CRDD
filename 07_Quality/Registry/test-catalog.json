@@ -11052,6 +11052,7 @@
         "flow_follows_each_definition_change",
         "no_renderer_loaded_for_extraction",
         "invalid_message_stops_generation",
+        "cost_and_cutoff_reported_per_screen",
         "temporary_area_removed"
       ],
       "mandatoryByDefault": true
@@ -11360,6 +11361,63 @@
         "other_run_area_untouched",
         "browser_process_tree_absent",
         "browser_profile_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:partial",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/partial.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "partial"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "current_viewer_replaces_older_viewer",
+        "missing_viewer_style_restored",
+        "previous_output_restored_on_failure",
+        "temporary_area_removed"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:bundle",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/bundle.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "bundle"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "shared_modules_absent_from_screen_bundle"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:unit:reuse",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/unit/reuse.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "design-system-builder",
+        "reuse"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "reused_value_equals_fresh_value"
       ],
       "mandatoryByDefault": true
     },

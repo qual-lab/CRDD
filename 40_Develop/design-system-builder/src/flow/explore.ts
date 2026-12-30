@@ -4,6 +4,7 @@
  * @responsibility 見える表示を左右する状態だけを選び、操作の処理を読んで次の状態を作る。画面を開かず、利用者の処理も実行しない。
  * @trace ARCH-000003
  */
+import { Paths, Reuse } from "./reuse.ts";
 import { Cut, Impossible, invoke, type Names, Thrown } from "./script.ts";
 import {
   type Elem,
@@ -18,10 +19,13 @@ import {
 } from "./tree.ts";
 import {
   type Act,
+  alike,
   branches,
   Choice,
   denied,
   type Effect,
+  Lent,
+  lent,
   newAct,
   sourcesOf,
   TooMany,
@@ -77,6 +81,14 @@ export type Step = {
 export type Stuck = { elem: Elem; event: string; from: Point; reason: string };
 /** 利用者の操作でない通知で起きる、表示の変化。 */
 export type Drift = { elem: Elem; event: string; from: Point; to: Point };
+/** 一つの画面を調べるのにかかった量。計測に使い、結果は左右しない。 */
+type Cost = {
+  seconds: number;
+  /** 組み立てた構成木の数。 */
+  trees: number;
+  /** 使い回しをやめ、初めからやり直したか。 */
+  restarted: boolean;
+};
 export type Explored = {
   root: Unit;
   points: readonly Point[];
@@ -89,6 +101,7 @@ export type Explored = {
   outer: ReadonlyMap<string, readonly V[]>;
   /** 外から受ける値のうち、開いた後も見える表示を左右するもの。最初の状態を決めるだけのものは入らない。 */
   live: ReadonlySet<string>;
+  cost: Cost;
 };
 const most = 1500;
 /** 領域が見えるか。部品は、根の領域の見え方で決まる。 */
@@ -213,9 +226,42 @@ const loose = (v: V): boolean =>
 /** 見える表示を左右する値と、外からの値が比べられている値。 */
 type Traced = { keys: ReadonlySet<string>; outer: Map<string, Set<V>> };
 export function explore(root: Unit, units: Units, width: boolean): Explored {
+  const from = performance.now(),
+    cost: Cost = { seconds: 0, trees: 0, restarted: false },
+    done = (found: Explored): Explored => {
+      cost.seconds = (performance.now() - from) / 1000;
+      return found;
+    };
+  try {
+    return done(traceAll(root, units, width, cost, new Reuse()));
+  } catch (e) {
+    // 使い回す値を書き換える定義や、持ち主を引き直せない中身があるときは、状態ごとに初めから求める。
+    if (!(e instanceof Lent)) throw e;
+    cost.restarted = true;
+    return done(traceAll(root, units, width, cost));
+  }
+}
+function traceAll(
+  root: Unit,
+  units: Units,
+  width: boolean,
+  cost: Cost,
+  reuse?: Reuse,
+): Explored {
   let traced: Traced = { keys: new Set(), outer: new Map() };
+  const tops = new Map<Unit, Names>();
+  lent.out = new WeakSet();
   for (;;) {
-    const made = pass(root, units, width, traced);
+    // 使い回さないときは、本文の最上位の値も、たどり直すたびに求める。
+    const made = pass(
+      root,
+      units,
+      width,
+      traced,
+      reuse ? tops : new Map(),
+      cost,
+      reuse,
+    );
     if (!("more" in made)) return made;
     // 奥の表示が、別の状態に左右されていた。それも選んで、初めからたどり直す。
     traced = made.more;
@@ -227,12 +273,14 @@ function pass(
   units: Units,
   width: boolean,
   { keys: tracked, outer }: Traced,
+  tops: Map<Unit, Names>,
+  cost: Cost,
+  reuse: Reuse | undefined,
 ): Explored | { more: Traced } {
-  const tops = new Map<Unit, Names>(),
-    more: Traced & { keys: Set<string> } = {
-      keys: new Set(tracked),
-      outer: new Map([...outer].map(([k, v]) => [k, new Set(v)])),
-    };
+  const more: Traced & { keys: Set<string> } = {
+    keys: new Set(tracked),
+    outer: new Map([...outer].map(([k, v]) => [k, new Set(v)])),
+  };
   let grown = false;
   const learn = (tree: Tree) => {
     const { from, same: equal } = sources(tree);
@@ -254,16 +302,26 @@ function pass(
       more.outer.set(k, known);
     }
   };
-  const trees = new Map<string, Point>(),
+  const changes = new Map<Point, Map<string, State>>(),
+    /** 一度調べた状態。名前へ直す前に引く。 */
+    named = new Map<State, Point>(),
+    /** 姿を求めるのに引いた状態から、前に作った姿を引く。 */
+    trees = new Paths<Point>((a, b) => a === b),
     canonical = new Map<string, Point>(),
     make = (state: State): Point => {
-      const raw = [...state]
-          .map(([k, v]) => `${k}=${textOf(v)}`)
-          .sort()
-          .join("\n"),
-        known = trees.get(raw);
-      if (known) return known;
-      const tree = new Tree(root, units, state, tracked, tops),
+      const same = named.get(state) ?? built(state);
+      named.set(state, same);
+      return same;
+    },
+    built = (state: State): Point => {
+      const of = (on: { value: V } | undefined) => on && textOf(on.value),
+        held = (key: string) =>
+          state.has(key) ? textOf(state.get(key)) : undefined,
+        // 使い回さないときは、姿も状態ごとに求める。
+        known = reuse && trees.find(held);
+      if (known) return known.result;
+      cost.trees++;
+      const tree = new Tree(root, units, state, tracked, tops, reuse),
         key = [...tree.held.values()]
           .filter((h) => tracked.has(h.key))
           .map((h) => {
@@ -276,7 +334,16 @@ function pass(
         found = canonical.get(key),
         point = found ?? { key, state, tree, look: lookOf(tree), start: false };
       if (!found) canonical.set(key, point);
-      trees.set(raw, point);
+      trees.keep(
+        [
+          // 幅は、姿が使わなくても分ける。
+          [widthKey, held(widthKey)],
+          ...[...tree.used]
+            .filter(([k]) => k !== widthKey)
+            .map(([k, on]) => [k, of(on)] as const),
+        ],
+        point,
+      );
       if (!found) learn(tree);
       return point;
     },
@@ -434,6 +501,7 @@ function pass(
     ...(short ? { short } : {}),
     outer: new Map([...outer].map(([k, v]) => [k, [...v]])),
     live,
+    cost,
   };
 
   function run(p: Point, op: Operation): readonly Step[] {
@@ -452,7 +520,7 @@ function pass(
         }
         if (act.later.length) {
           // 表示が確定した後の処理は、新しい姿の部品へ届く。
-          const { tree } = make(settled(p, moved(p, act)));
+          const { tree } = make(after(p, act));
           p.tree.now = tree;
           try {
             for (let f = act.later.shift(); f; f = act.later.shift())
@@ -481,7 +549,7 @@ function pass(
           ...(of.same ? { same: of.same } : {}),
         }),
       );
-      for (const to of split(settled(p, moved(p, b.value)), when))
+      for (const to of split(after(p, b.value), when))
         made.push({
           elem: op.elem,
           event: op.event,
@@ -493,6 +561,21 @@ function pass(
     }
     return made;
   }
+  /** 処理の後の状態。同じ姿から同じ値へ替えるなら、結果も同じになる。 */
+  function after(p: Point, act: Act): State {
+    const known = changes.get(p) ?? new Map<string, State>(),
+      key = [...act.pending]
+        .filter(([k]) => tracked.has(k))
+        .map(([k, v]) => `${k}=${textOf(v)}`)
+        .join("\n");
+    changes.set(p, known);
+    let state = known.get(key);
+    if (!state) {
+      state = settled(p, moved(p, act));
+      known.set(key, state);
+    }
+    return state;
+  }
   /** 続きを読めなかった枝。後で上書きされるかが分からないので、それまでの変化も移動にしない。 */
   function stopped(act: Act): void {
     act.pending.clear();
@@ -500,8 +583,8 @@ function pass(
   }
   /** 替えた状態を反映する。見える表示に関わらない、決まらない値は持ち越さない。 */
   function moved(p: Point, act: Act): State {
-    const next = new Map(p.state),
-      doubtful: string[] = [];
+    let next = new Map(p.state);
+    const doubtful: string[] = [];
     for (const [k, to] of act.pending) {
       if (!tracked.has(k)) continue;
       const h = p.tree.held.get(k),
@@ -515,17 +598,23 @@ function pass(
         to.key.includes(old.key)
           ? new Unknown(`${k}′`, { label: h?.name ?? k, from: [k] })
           : to;
-      next.set(k, v);
+      // 決まった初期値へ戻すことは、替えていないことと同じ。
+      if (
+        inst &&
+        h &&
+        !inst.unit.subject.states?.[h.name]?.initial &&
+        alike(v, p.tree.initial(inst, h.name))
+      )
+        next.delete(k);
+      else next.set(k, v);
       if (loose(v) && !p.tree.held.get(k)?.choices) doubtful.push(k);
     }
     for (const k of doubtful) {
       const without = new Map(next);
       if (p.state.has(k)) without.set(k, p.state.get(k));
       else without.delete(k);
-      if (make(without).look.key === make(next).look.key) {
-        next.clear();
-        for (const [x, v] of without) next.set(x, v);
-      }
+      // 調べた状態は書き換えない。前に調べた姿と食い違う。
+      if (make(without).look.key === make(next).look.key) next = without;
     }
     return next;
   }

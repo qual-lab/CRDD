@@ -107,6 +107,14 @@
       ]
     },
     {
+      "symbolId": "design-system-builder.build.process",
+      "kind": "file",
+      "path": "src/build/process.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
       "symbolId": "design-system-builder.build.output",
       "kind": "file",
       "path": "src/build/output.ts",
@@ -1680,7 +1688,51 @@
       ],
       "verifies": [
         "design-system-builder.scripts.test",
-        "design-system-builder.scripts.leftovers"
+        "design-system-builder.scripts.leftovers",
+        "design-system-builder.build.process"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.partial",
+      "kind": "test-suite",
+      "path": "tests/system/partial.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-049"
+      ],
+      "verifies": [
+        "design-system-builder.build.limited",
+        "design-system-builder.build.work-area"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.bundle",
+      "kind": "test-suite",
+      "path": "tests/integration/bundle.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.build.bundle"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.reuse",
+      "kind": "test-suite",
+      "path": "tests/unit/reuse.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-054"
+      ],
+      "verifies": [
+        "design-system-builder.flow.reuse"
       ]
     },
     {
@@ -1818,6 +1870,14 @@
       "symbolId": "design-system-builder.scripts.areas",
       "kind": "file",
       "path": "scripts/areas.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.scripts.flow",
+      "kind": "file",
+      "path": "scripts/flow.ts",
       "archIds": [
         "ARCH-000003"
       ]
@@ -2207,6 +2267,14 @@
       ]
     },
     {
+      "symbolId": "design-system-builder.flow.reuse",
+      "kind": "file",
+      "path": "src/flow/reuse.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
       "symbolId": "design-system-builder.flow.scenes",
       "kind": "file",
       "path": "src/flow/scenes.ts",
@@ -2519,7 +2587,8 @@
         "design-system-builder.flow.explore",
         "design-system-builder.build.flow",
         "design-system-builder.contracts.messages",
-        "design-system-builder.registry.messages"
+        "design-system-builder.registry.messages",
+        "design-system-builder.flow.reuse"
       ]
     },
     {

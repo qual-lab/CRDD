@@ -5,7 +5,7 @@
  * @trace ARCH-000003
  */
 import { spawn } from "node:child_process";
-import { existsSync, globSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, globSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
@@ -46,6 +46,14 @@ const home = resolve(import.meta.dirname, ".."),
     : Object.keys(tiers),
   began = Date.now();
 
+/** フォルダーが作られた時刻。調べている間に消えたものは、残っていないものとして扱う。 */
+const bornOf = (path: string): number => {
+  try {
+    return statSync(path).birthtimeMs;
+  } catch {
+    return 0;
+  }
+};
 const slash = (p: string) => p.replaceAll("\\", "/").toLowerCase();
 /**
  * 持ち主の終わった試験の領域を消し、試験の場所に残ったものを返す。
@@ -78,28 +86,31 @@ function recover(): {
       } catch {
         state = "消せない";
       }
-    if (!owner || owner.started < began) continue;
+    // 記録を書く前に落ちた試験の領域は、作られた時刻で見分ける。
+    if ((owner?.started ?? bornOf(path)) < began) continue;
     if (path.startsWith(base)) left.push(`作業領域 ${state} ${path}`);
     // 生成の作業領域は、試験の外の生成も使うため、失敗とはせず、所在だけを知らせる。
     else others.push(`${state} ${path}`);
   }
   return { left, others, running };
 }
-/** この実行が残したもの。終わりの遅れるプロセスを、少しの間だけ待つ。 */
-async function leftovers(): Promise<string[]> {
+/** 残りの確かめを、やり直す回数と、やり直しを始める期限（ミリ秒）。終わりの遅れるプロセスと、一時的に調べられないときのため。 */
+const turns = 10,
+  limit = 120_000;
+/** この実行が残したもの。unsure なら、動いているプロセスを調べられず、残りがないとは言えない。 */
+async function leftovers(): Promise<{ left: string[]; unsure: boolean }> {
+  const until = Date.now() + limit;
   for (let turn = 0; ; turn++) {
     const { left, others, running } = recover();
-    if (!running)
-      console.error("動いているプロセスを調べられず、残りを確かめられない");
     for (const p of running ?? [])
       if (p.started >= began && slash(p.command).includes(slash(base)))
         left.push(`プロセス ${p.pid} ${p.command.slice(0, 160)}`);
-    if (!left.length || turn === 10) {
+    if ((running && !left.length) || turn === turns || Date.now() > until) {
       if (others.length)
         console.log(
           `この実行の間に始まった生成の作業領域がある。ほかの生成でなければ確かめる\n${others.join("\n")}`,
         );
-      return left;
+      return { left, unsure: !running };
     }
     await wait(1000);
   }
@@ -161,13 +172,23 @@ async function main(): Promise<number> {
     }),
     seconds = ((performance.now() - from) / 1000).toFixed(1);
   leave.cut();
-  const left = await leftovers();
+  const { left, unsure } = await leftovers();
   await leave();
+  const bad = [
+      ...(code ? ["試験の失敗"] : []),
+      ...(left.length ? ["残りがある"] : []),
+      ...(unsure ? ["残りを確かめられない"] : []),
+    ],
+    verdict = stopped ? "中断" : bad.length ? "失敗" : "成功";
   console.log(
-    `\n${[...names, ...chosen].join("・")} ${code ? "失敗" : "成功"} ${seconds} 秒（同時の上限 試験ファイル ${together}・ブラウザー ${limits.browser}・子プロセス ${limits.child}（実物の生成 ${limits.product}））`,
+    `\n${[...names, ...chosen].join("・")} ${verdict}${bad.length ? `（${bad.join("・")}）` : ""} ${seconds} 秒（同時の上限 試験ファイル ${together}・ブラウザー ${limits.browser}・子プロセス ${limits.child}（実物の生成 ${limits.product}））`,
   );
   if (left.length) console.error(`残っているもの\n${left.join("\n")}`);
+  if (unsure)
+    console.error(
+      `動いているプロセスを調べられず、残りがないことを確かめられない。${base} と、動いている node・ブラウザーを確かめる`,
+    );
   if (stopped) return interrupted;
-  return code || left.length ? 1 : 0;
+  return bad.length ? 1 : 0;
 }
 process.exitCode = await main();

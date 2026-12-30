@@ -7,11 +7,11 @@
  * @boundary 子プロセスとリポジトリ内の一時領域。ブラウザー・通信は使わない
  */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import type { FlowBook } from "../../src/build/flow.ts";
-import { area, clean, generate, run } from "../support/area.ts";
+import { area, builder, clean, generate, run } from "../support/area.ts";
 import { harbor, options, quay, tools, withFlow } from "../support/flow.ts";
 import { writeDefinitions } from "../support/minimal.ts";
 import { change } from "../support/strings.ts";
@@ -25,13 +25,24 @@ async function extract(files: Record<string, string>) {
   const root = area(`flow-${++made}`),
     at = area(`flow-${made}-out`);
   writeDefinitions(root, files);
-  const r = await run([
-    join(import.meta.dirname, "../support/flow-of.ts"),
-    join(root, "04_UI/Definitions"),
-    quay,
-    at,
-  ]);
+  const by = (to: string, ...way: readonly string[]) =>
+      run([
+        join(import.meta.dirname, "../support/flow-of.ts"),
+        join(root, "04_UI/Definitions"),
+        quay,
+        to,
+        ...way,
+      ]),
+    each = area(`flow-${made}-each`),
+    // 使い回しが結果を変えないことを、どの事例でも確かめる。
+    [r, fresh] = await Promise.all([by(at), by(each, "fresh")]);
+  assert.equal(r.code, fresh.code, fresh.error);
   if (r.code) return { error: r.error };
+  assert.equal(
+    readFileSync(join(at, "flow.json"), "utf8"),
+    readFileSync(join(each, "flow.json"), "utf8"),
+    "使い回しで結果が変わった",
+  );
   return JSON.parse(readFileSync(join(at, "flow.json"), "utf8")) as {
     book: FlowBook;
     read: string[];
@@ -148,6 +159,232 @@ test("行き先・条件・応答・節を一つだけ変えると、その線�
     lost: ["section Quay→sound 音"],
     added: ["go Quay→設定 音"],
   });
+});
+test("算出値が、ほかの算出値の並びを書き換えても、状態ごとに初めから求めたときと同じ結果になる", async () => {
+  // 使い回した並びをもう一度書き換えると、step を替えた姿で順が入れ替わり、行き先が変わる。
+  const got = await edited([
+    [
+      screen,
+      `import type {HarborMethods as Methods,`,
+      `import type {HarborMethods as Methods,HarborScope as Scope,`,
+    ],
+    [
+      screen,
+      "text:{type:'text',state:true,default:''}",
+      "text:{type:'text',state:true,default:''},pages:{type:'text[]',get:()=>['log','map']},first:{type:'text',get:({pages,step}:Scope)=>step?(pages as string[]).reverse()[0]:''}",
+    ],
+    [screen, "when:equals('page','map')", "when:equals('page',bind('first'))"],
+  ]);
+  assert.deepEqual(against(got), { lost: [], added: [] });
+});
+/** 見せる段を、並びから求めた値で決める。結果の比較は extract が行う。 */
+const twin = "UDC-000914/definition.ts",
+  staged = (properties: string, given: string, top = ""): Edits => [
+    [twin, "export default ", `${top}\nexport default `],
+    [twin, "at:'text'}", `at:'text',${properties}}`],
+    [twin, "equals('at','near')", "equals('shown','near')"],
+    [twin, "equals('at','far')", "equals('shown','far')"],
+    ...(given
+      ? ([
+          [
+            screen,
+            "props:{at:bind('step'),",
+            `props:{at:bind('step'),${given}`,
+          ],
+        ] as Edits)
+      : []),
+  ];
+test("並びの同じ項目かを比べる算出値でも、状態ごとに初めから求めたときと同じ結果になる", async () => {
+  const got = await edited([
+    [twin, "properties:{near", "types:{Mark:{id:'text'}},properties:{near"],
+    ...staged(
+      "order:{type:'Mark[]',default:[]},current:{type:'Mark?',get:({order}:any)=>order.find((x:any)=>x.id==='a')},shown:{type:'text',get:({order,current,at}:any)=>order.indexOf(current)===0?at:'near'}",
+      "order:[{id:'a'},{id:'b'}],",
+    ),
+  ]);
+  assert.deepEqual(against(got), { lost: [], added: [] });
+});
+test("渡した並びを、覚える前に書き換える算出値でも、同じ結果になる", async () => {
+  const got = await edited([
+    [screen, "import {bind,equals,", "import {bind,choose,equals,"],
+    ...staged(
+      "order:{type:'text[]',default:[]},shown:{type:'text',get:({order}:any)=>order.reverse()[0]}",
+      "order:choose(equals('step','near'),['far','near'],['near','far']),",
+    ),
+  ]);
+  assert.deepEqual(against(got), { lost: [], added: [] });
+});
+test("本文の最上位の集まりを、処理や算出値が書き換えても、同じ結果になる", async () => {
+  const held = (top: string, place: string, more: Edits = []): Edits => [
+    [screen, "let made=0", `let made=0\n${top}`],
+    [
+      screen,
+      "text:{type:'text',state:true,default:''}",
+      `text:{type:'text',state:true,default:''},place:{type:'text',get:({step}:any)=>${place}}`,
+    ],
+    [screen, "props:{at:bind('step'),", "props:{at:bind('place'),"],
+    // 書いた後を、別の状態として調べる。
+    [
+      screen,
+      "children:[{value:'捨てる'}]",
+      "children:[{value:'捨てる'}],when:bind('text')",
+    ],
+    ...more,
+  ];
+  const [kept, turned] = await Promise.all([
+    edited(
+      held("const done=new Set<string>()", "done.has('x')?'near':step", [
+        [
+          screen,
+          "write({setText}:Methods){",
+          "write({setText}:Methods){done.add('x');",
+        ],
+      ]),
+    ),
+    edited(held("const turn=['near','far']", "step&&turn.reverse()[0]")),
+  ]);
+  // 書換えが、図へ届いている事例であること。
+  for (const got of [kept, turned])
+    assert.notDeepEqual(against(got), { lost: [], added: [] });
+});
+test("関数の中に閉じた値や、取り出した処理が持つ値を書き換えても、同じ結果になる", async () => {
+  for (const [top, place, write] of [
+    [
+      "const memo=(()=>{const s=new Set<string>();return {add:(x:string)=>{s.add(x)},has:(x:string)=>s.has(x)}})()",
+      "memo.has('x')?'near':step",
+      "memo.add('x');",
+    ],
+    [
+      "const flag=(()=>{let on=false;return {turn:()=>{on=true},is:()=>on}})()",
+      "flag.is()?'near':step",
+      "flag.turn();",
+    ],
+    [
+      "const first=(()=>{const s=new Set<string>();return (x:string)=>{const is=s.has(x);s.add(x);return is}})()",
+      "first(step)?'near':step",
+    ],
+    [
+      "const mark=(()=>{const seen:string[]=[];return (x:string)=>{seen.push(x);return seen.length}})()",
+      "mark(step)>2?'near':step",
+    ],
+    [
+      "const hit=(()=>{const re=/a/g;return (x:string)=>re.test(x)})()",
+      "hit(step)?step:'near'",
+    ],
+    ["const next=(()=>{let n=0;return ()=>++n})()", "next()>2?'near':step"],
+    [
+      "const next=(()=>{let n=0;return (_:string)=>++n})().bind(null,'x')",
+      "next()>2?'near':step",
+    ],
+    [
+      "const turn=(['near','far'] as any).reverse.bind(['near','far'])",
+      "step&&turn()[0]",
+    ],
+  ] as const)
+    await edited([
+      [screen, "let made=0", `let made=0\n${top}`],
+      [
+        screen,
+        "text:{type:'text',state:true,default:''}",
+        `text:{type:'text',state:true,default:''},place:{type:'text',get:({step}:any)=>${place}}`,
+      ],
+      [screen, "props:{at:bind('step'),", "props:{at:bind('place'),"],
+      [
+        screen,
+        "children:[{value:'捨てる'}]",
+        "children:[{value:'捨てる'}],when:bind('text')",
+      ],
+      ...(write
+        ? ([
+            [
+              screen,
+              "write({setText}:Methods){",
+              `write({setText}:Methods){${write}`,
+            ],
+          ] as Edits)
+        : []),
+    ]);
+});
+test("書き方の違う「同じ物か」の比較でも、同じ結果になる", async () => {
+  for (const same of [
+    "Object.is(order[0],current)",
+    "new Set(order).delete(current)",
+    "new Set(order).difference(new Set([current])).size<2",
+    "new Map(order.map((x:any)=>[x,1])).set(current,2).size===2",
+    "new Map([[order[0],1],[current,2]]).size===1",
+    "(()=>{let is=false;try{try{is=order[0]===current}finally{throw Error('x')}}catch{}return is})()",
+    "(()=>{let is=false;try{try{throw Error('y')}catch{is=order[0]===current}finally{throw Error('x')}}catch{}return is})()",
+  ]) {
+    const got = await edited([
+      [twin, "properties:{near", "types:{Mark:{id:'text'}},properties:{near"],
+      ...staged(
+        `order:{type:'Mark[]',default:[]},current:{type:'Mark?',get:({order}:any)=>order.find((x:any)=>x.id==='a')},shown:{type:'text',get:({order,current,at}:any)=>${same}?at:'near'}`,
+        "order:[{id:'a'},{id:'b'}],",
+      ),
+    ]);
+    assert.deepEqual(against(got), { lost: [], added: [] }, same);
+  }
+});
+test("決まらない値を集まりに入れても、同じ結果になる", async () => {
+  for (const same of [
+    "new Set([order[0],current.v]).size===1",
+    "new Map([[order[0],1],[current.v,2]]).size===1",
+    "new Set(order).add(current.v).size===1",
+    "new Set(order).delete(current.v)",
+    "new Set(order).union(new Set([current.v])).size===1",
+    "new Set(order).has(current.v)",
+    "order.indexOf(current.v)===0",
+    "order[0]===current.v",
+  ])
+    await edited([
+      [twin, "properties:{near", "types:{Mark:{v:'text'}},properties:{near"],
+      ...staged(
+        `order:{type:'text[]',default:[]},current:{type:'Mark',get:({order}:any)=>({v:order[0]})},shown:{type:'text',get:({order,current,at}:any)=>${same}?at:'near'}`,
+        "order:[bind('text')],",
+      ),
+    ]);
+});
+test("公開入力の既定の並びを書き換える算出値でも、定義を変えず、姿ごとに同じ値から求める", async () => {
+  const got = await edited(
+    staged(
+      "order:{type:'text[]',default:['near','far','far']},shown:{type:'text',get:({order,at}:any)=>{order.push(order.shift());return at&&order[0]}}",
+      "",
+    ),
+  );
+  // どの姿でも一つだけ回り、奥の段が見えたままになる。
+  assert.deepEqual(against(got), {
+    lost: [
+      `advance ${near}→${far} 奥へ`,
+      `back ${far}→${near} 戻る`,
+      `go ${far}→${near} 手前へ`,
+      `issue ${far}→捨てますか 捨てる`,
+      `answer 捨てますか→${near} 捨てる yes`,
+    ],
+    added: [
+      "issue 地図→捨てますか 捨てる",
+      "answer 捨てますか→origin 捨てる yes",
+    ],
+  });
+});
+test("途中で読めなかった値を、決まった後の状態へ持ち越さない", async () => {
+  const got = await edited([
+    [
+      twin,
+      "at:'text'}",
+      "at:'text',list:{type:'unknown',state:true,default:['a']},rows:{type:'unknown',get:({list}:any)=>list.map((x:any)=>x)},one:{type:'unknown',get:bind('rows.0')},some:{type:'boolean',get:({list}:any)=>list.length>0},shown:{type:'text',get:({one}:any)=>one==='a'?'ok':'none'}}",
+    ],
+    [
+      twin,
+      "equals('at','near')",
+      "all(equals('at','near'),equals('shown','ok'),bind('some'))",
+    ],
+    [
+      twin,
+      "equals('at','far')",
+      "all(equals('at','far'),equals('shown','ok'),bind('some'))",
+    ],
+  ]);
+  assert.deepEqual(against(got), { lost: [], added: [] });
 });
 /** 「書く」の処理を差し替える。答えを返す要求 ask も使えるようにする。 */
 const writing = (body: string, returns = "text?"): Edits => [
@@ -434,6 +671,15 @@ test("置く側が断れる切替は確定にせず、時間で起きる切替�
         `composition:{group:[${flags.map((i) => `{part:'K${i}',of:'Knob.Primary',props:{onTap:event('t${i}')},children:[{value:'k${i}'}]},{part:'H${i}',of:'Hatch.Primary',when:all('v${i}',equals('page','zz${i}')),props:{title:'h',onShut:event('t${i}')}},`).join("")}`,
       ],
     ];
+  // 計測の入口も、生成と同じ抽出から、画面ごとの量と打ち切りの理由を示す。
+  const root = area("flow-cost");
+  writeDefinitions(root, change(withFlow(), many));
+  const measured = run([
+    join(builder, "scripts/flow.ts"),
+    quay,
+    "--root",
+    root,
+  ]);
   const [refused, elapsed, large] = await Promise.all(
     [wanted, timed, many].map(async (edits) => {
       const r = await extract(change(withFlow(), edits));
@@ -446,6 +692,19 @@ test("置く側が断れる切替は確定にせず、時間で起きる切替�
     }),
   );
   assert.ok(refused && elapsed && large);
+  const cost = await measured,
+    row = (id: string) =>
+      cost.out.split("\n").find((x) => x.startsWith(`| ${id} |`)) ?? "";
+  assert.equal(cost.code, 0, cost.error);
+  assert.match(row(quay), /\| なし \| なし \|$/);
+  assert.match(
+    row(harbor),
+    /\| 1500 \|.*\| 画面全体：表示の組み合わせが 1500 を超える \|$/,
+  );
+  assert.deepEqual(
+    readdirSync(join(root, ".crdd-tmp/tmp/design-system-builder")),
+    [],
+  );
   const shift = refused.moves.filter((x) => /港$|設定$|港 |設定 /.test(x));
   assert.ok(shift?.length);
   assert.ok(

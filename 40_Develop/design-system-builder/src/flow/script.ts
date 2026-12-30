@@ -7,16 +7,22 @@
 import type { Node } from "../build/rules.ts";
 import { isStr, str } from "../contracts/strings.ts";
 import {
+  Around,
   branches,
   type Change,
   Choice,
   denied,
   derived,
   Fn,
+  identical,
   itemOf,
   joined,
+  Lent,
+  lent,
+  matched,
   newAct,
   oneOf,
+  placed,
   type Run,
   Scope,
   same,
@@ -29,13 +35,14 @@ import {
 
 let made = 0;
 /** 名前の範囲。 */
-export class Names {
+export class Names extends Around {
   /** 作った順。 */
   readonly born = ++made;
   readonly own = new Map<string, V>();
   readonly outer: Names | undefined;
   readonly find: ((name: string) => V) | undefined;
   constructor(outer?: Names, find?: (name: string) => V) {
+    super();
     this.outer = outer;
     this.find = find;
   }
@@ -50,6 +57,8 @@ export class Names {
       this.outer.write(name, v, run);
       return;
     }
+    // 使い回している処理が抱える名前。
+    if (lent.out.has(this)) throw new Lent();
     const was = this.own.get(name),
       { trial } = run;
     if (trial && this.born <= trial.since)
@@ -110,8 +119,14 @@ function cut(run: Run, reason: string): never {
   run.unread(reason);
   throw new Cut(reason);
 }
-/** 並び・組・集まりの中身が替わる前に、戻し方を覚える。試しに読む間に作ったものは、外から見えないので覚えない。 */
-function keep(of: object, run: Run): void {
+/** 使い回している値を書き換える処理に当たれば、使い回さずに求め直す。 */
+const kept = (of: V): void => {
+  if (of && typeof of === "object" && lent.out.has(of)) throw new Lent();
+};
+/** 並び・組・集まりの中身が替わる前に、戻し方を覚える。使い回している値なら、書き換えずに求め直す。試しに読む間に作ったものは、外から見えないので覚えない。 */
+function keep(of: object, run: Run, name?: string): void {
+  if (of instanceof RegExp && name === "lastIndex") lent.placed.set(of, run);
+  else kept(of);
   if (!run.trial || run.trial.own.has(of)) return;
   const was = (
       of instanceof Set || of instanceof Map ? [...of] : Object.entries(of)
@@ -280,20 +295,38 @@ export function member(of: V, name: string, run: Run): V {
   if (x instanceof Fn) {
     if (x.items && Object.hasOwn(x.items, name)) return x.items[name];
     if (name === "call")
-      return new Fn(x.name, (args, inner) => x.call(args.slice(1), inner));
+      return new Fn(
+        x.name,
+        (args, inner) => x.call(args.slice(1), inner),
+        undefined,
+        undefined,
+        [x],
+      );
     if (name === "apply")
-      return new Fn(x.name, (args, inner) => {
-        const given = inner.settle(args[1]);
-        return x.call(
-          Array.isArray(given) ? given : given === undefined ? [] : [given],
-          inner,
-        );
-      });
+      return new Fn(
+        x.name,
+        (args, inner) => {
+          const given = inner.settle(args[1]);
+          return x.call(
+            Array.isArray(given) ? given : given === undefined ? [] : [given],
+            inner,
+          );
+        },
+        undefined,
+        undefined,
+        [x],
+      );
     if (name === "bind")
       return new Fn(
         x.name,
         ([, ...first]) =>
-          new Fn(x.name, (args, inner) => x.call([...first, ...args], inner)),
+          new Fn(
+            x.name,
+            (args, inner) => x.call([...first, ...args], inner),
+            undefined,
+            undefined,
+            [x, ...first],
+          ),
       );
     return new Unknown(`${x.name}.${name}`, { label: `${x.name}.${name}` });
   }
@@ -302,110 +335,128 @@ export function member(of: V, name: string, run: Run): V {
     const from = Object.keys(x).findLast((k) => k.startsWith("…"));
     if (from) return member((x as Record<string, V>)[from], name, run);
   }
+  if (x instanceof RegExp && name === "lastIndex") placed(x, run);
   const native = (x as Record<string, V>)[name];
   if (typeof native !== "function") return native;
   // 組み込みの処理。渡した関数の答えは、枝ごとに決める。
-  return new Fn(name, (args, inner) => {
-    if (mutates.test(name) && typeof x === "object") keep(x, inner);
-    if (
-      !(
-        Array.isArray(x) ||
-        typeof x === "string" ||
-        x instanceof Set ||
-        x instanceof Map
-      )
-    ) {
-      const given = args.map((a) => inner.settle(a));
-      if (!given.every(settledAll)) {
-        handed(name, given, inner, []);
-        return derived(
-          `${x instanceof RegExp ? x : textOf(x)}.${name}(${given.map((a) => textOf(a)).join(",")})`,
-          `${x instanceof RegExp ? x : textOf(x, true)}.${name}(${given.map((a) => textOf(a, true)).join(",")})`,
-          ...given,
-        );
+  return new Fn(
+    name,
+    (args, inner) => {
+      if (mutates.test(name) && typeof x === "object") keep(x, inner);
+      if (x instanceof RegExp) placed(x, inner);
+      // match と replace は、g が付いていれば初めから照合する。
+      for (const a of args)
+        if (a instanceof RegExp && !(a.global && name !== "matchAll"))
+          placed(a, inner);
+      if (typeof x === "object" && (sought.test(name) || paired.test(name))) {
+        const to = inner.settle(args[0]),
+          given = paired.test(name) ? itemsOf(to) : [to];
+        const same = Array.isArray(x) ? identical : matched;
+        for (const y of itemsOf(x)) for (const z of given) same(y, z);
       }
-    }
-    if (x instanceof Set || x instanceof Map) {
-      const at = inner.settle(args[0]),
-        keys: V[] = [...x.keys()],
-        plain = (v: V) => v === null || typeof v !== "object";
-      if (/^(?:has|get)$/.test(name) && !(plain(at) && keys.every(plain)))
-        return name === "has"
-          ? found(keys, at, inner)
-          : derived(
-              `${textOf(x)}.get(${textOf(at)})`,
-              `${textOf(at, true)} で引いた値`,
-              at,
-              keys,
-              [...x.values()],
-            );
-    }
-    if (
-      (Array.isArray(x) || typeof x === "string") &&
-      !(Array.isArray(x) && /^(?:push|unshift)$/.test(name))
-    ) {
-      const settled = args.map((a) => inner.settle(a));
-      if (settled.some((a) => a instanceof Unknown)) {
-        if (Array.isArray(x) && name === "includes")
+      if (
+        !(
+          Array.isArray(x) ||
+          typeof x === "string" ||
+          x instanceof Set ||
+          x instanceof Map
+        )
+      ) {
+        const given = args.map((a) => inner.settle(a));
+        if (!given.every(settledAll)) {
+          handed(name, given, inner, []);
+          return derived(
+            `${x instanceof RegExp ? x : textOf(x)}.${name}(${given.map((a) => textOf(a)).join(",")})`,
+            `${x instanceof RegExp ? x : textOf(x, true)}.${name}(${given.map((a) => textOf(a, true)).join(",")})`,
+            ...given,
+          );
+        }
+      }
+      if (x instanceof Set || x instanceof Map) {
+        const at = inner.settle(args[0]),
+          keys: V[] = [...x.keys()],
+          plain = (v: V) => v === null || typeof v !== "object";
+        if (/^(?:has|get)$/.test(name) && !(plain(at) && keys.every(plain)))
+          return name === "has"
+            ? found(keys, at, inner)
+            : derived(
+                `${textOf(x)}.get(${textOf(at)})`,
+                `${textOf(at, true)} で引いた値`,
+                at,
+                keys,
+                [...x.values()],
+              );
+      }
+      if (
+        (Array.isArray(x) || typeof x === "string") &&
+        !(Array.isArray(x) && /^(?:push|unshift)$/.test(name))
+      ) {
+        const settled = args.map((a) => inner.settle(a));
+        if (settled.some((a) => a instanceof Unknown)) {
+          if (Array.isArray(x) && name === "includes")
+            return found(x, settled[0], inner);
+          return derived(
+            `${textOf(x)}.${name}(${settled.map((a) => textOf(a)).join(",")})`,
+            `${name}(${settled.map((a) => textOf(a, true)).join(",")})`,
+            x,
+            ...settled,
+          );
+        }
+        if (
+          Array.isArray(x) &&
+          name === "join" &&
+          x.some((y) => typeof y === "object")
+        )
+          return derived(`${textOf(x)}.join`, "つなげた文字", x);
+        if (
+          Array.isArray(x) &&
+          name === "includes" &&
+          x.some((y) => y instanceof Unknown)
+        )
           return found(x, settled[0], inner);
-        return derived(
-          `${textOf(x)}.${name}(${settled.map((a) => textOf(a)).join(",")})`,
-          `${name}(${settled.map((a) => textOf(a, true)).join(",")})`,
-          x,
-          ...settled,
-        );
+        if (
+          Array.isArray(x) &&
+          /^(?:indexOf|lastIndexOf)$/.test(name) &&
+          x.some((y) => y instanceof Unknown)
+        )
+          return derived(
+            `${textOf(x)}.${name}(${textOf(settled[0])})`,
+            `${textOf(settled[0], true)} の位置`,
+            x,
+          );
       }
-      if (
-        Array.isArray(x) &&
-        name === "join" &&
-        x.some((y) => typeof y === "object")
-      )
-        return derived(`${textOf(x)}.join`, "つなげた文字", x);
-      if (
-        Array.isArray(x) &&
-        name === "includes" &&
-        x.some((y) => y instanceof Unknown)
-      )
-        return found(x, settled[0], inner);
-      if (
-        Array.isArray(x) &&
-        /^(?:indexOf|lastIndexOf)$/.test(name) &&
-        x.some((y) => y instanceof Unknown)
-      )
-        return derived(
-          `${textOf(x)}.${name}(${textOf(settled[0])})`,
-          `${textOf(settled[0], true)} の位置`,
-          x,
-        );
-    }
-    const test =
-      /^(?:filter|find|findLast|findIndex|findLastIndex|some|every)$/;
-    const passed = args.map((a) => {
-      const f = inner.settle(a);
-      if (!(f instanceof Fn)) return f;
-      return (...given: V[]) => {
-        const answer = f.call(given, inner);
-        if (test.test(name)) return inner.yes(answer);
-        if (/^(?:sort|toSorted)$/.test(name))
-          return typeof answer === "number" ? answer : 0;
-        return answer instanceof Object && name === "flatMap"
-          ? inner.settle(answer)
-          : answer;
-      };
-    });
-    try {
-      const made = (native as (...a: V[]) => V).apply(x, passed);
-      return /^(?:map|filter|slice|concat|flat|flatMap|split|to(?:Sorted|Reversed|Spliced))$/.test(
-        name,
-      )
-        ? fresh(made, inner)
-        : made;
-    } catch (e) {
-      if (e instanceof TypeError)
-        return derived(`${textOf(x)}.${name}`, name, x, ...args);
-      throw e;
-    }
-  });
+      const test =
+        /^(?:filter|find|findLast|findIndex|findLastIndex|some|every)$/;
+      const passed = args.map((a) => {
+        const f = inner.settle(a);
+        if (!(f instanceof Fn)) return f;
+        return (...given: V[]) => {
+          const answer = f.call(given, inner);
+          if (test.test(name)) return inner.yes(answer);
+          if (/^(?:sort|toSorted)$/.test(name))
+            return typeof answer === "number" ? answer : 0;
+          return answer instanceof Object && name === "flatMap"
+            ? inner.settle(answer)
+            : answer;
+        };
+      });
+      try {
+        const made = (native as (...a: V[]) => V).apply(x, passed);
+        return /^(?:map|filter|slice|concat|flat|flatMap|split|to(?:Sorted|Reversed|Spliced))$/.test(
+          name,
+        )
+          ? fresh(made, inner)
+          : made;
+      } catch (e) {
+        if (e instanceof TypeError)
+          return derived(`${textOf(x)}.${name}`, name, x, ...args);
+        throw e;
+      }
+    },
+    undefined,
+    undefined,
+    [x],
+  );
 }
 const found = (of: readonly V[], v: V, run: Run): V =>
   of.some((x) => run.yes(same(run.settle(x), v)));
@@ -483,6 +534,9 @@ function statics(name: string, of: object): Readonly<Record<string, V>> {
                 const shape =
                   name === "Object" &&
                   /^(?:entries|keys|values|fromEntries|assign)$/.test(k);
+                if (name === "Object" && k === "is")
+                  identical(given[0], given[1]);
+                if (name === "Object" && alters.test(k)) kept(given[0]);
                 if (name === "Object" && k === "assign") {
                   const [to] = given;
                   if (given.some((x) => x instanceof Unknown))
@@ -567,12 +621,11 @@ function assign(p: Node, v: V, at: Names, run: Run, fresh: boolean): void {
     case "MemberExpression": {
       const of = evaluate(node(p.object), at, run);
       if (of && typeof of === "object" && !(of instanceof Unknown)) {
-        keep(of, run);
-        (of as Record<string, V>)[
-          p.computed
-            ? String(evaluate(node(p.property), at, run))
-            : (node(p.property).name as string)
-        ] = v;
+        const name = p.computed
+          ? String(evaluate(node(p.property), at, run))
+          : (node(p.property).name as string);
+        keep(of, run, name);
+        (of as Record<string, V>)[name] = v;
       }
     }
   }
@@ -585,6 +638,27 @@ const nameOf = (p: Node, at: Names, run: Run): string => {
 };
 const mutates =
   /^(?:push|pop|shift|unshift|splice|sort|reverse|fill|copyWithin|add|set|delete|clear)$/;
+/** 中の項目と同じ物かで、結果が決まる処理。 */
+const sought = /^(?:includes|indexOf|lastIndexOf|add|delete|set)$/;
+/** 二つの集まりの項目を、同じ物かで比べる処理。 */
+const paired =
+  /^(?:union|intersection|difference|symmetricDifference|isSubsetOf|isSupersetOf|isDisjointFrom)$/;
+/** 同じ物かで見分ける項目。組の集まりでは鍵。 */
+const itemsOf = (v: V): readonly V[] =>
+  v instanceof Map || v instanceof Set
+    ? [...v.keys()]
+    : Array.isArray(v)
+      ? v
+      : [];
+/** 同じ物は一つにまとまるため、どの二つも比べる。 */
+const distinct = (items: readonly V[]): void => {
+  const things = items.filter((v) => v && typeof v === "object");
+  for (const [i, x] of things.entries())
+    for (const y of things.slice(0, i)) matched(x, y);
+};
+/** 渡した組そのものを変える Object の処理。 */
+const alters =
+  /^(?:definePropert(?:y|ies)|setPrototypeOf|freeze|seal|preventExtensions)$/;
 /** 並び・文字・集まりなどの、組み込みの処理の名前。 */
 const builtIn = new Set(
   [
@@ -654,13 +728,19 @@ function writes(x: unknown, at: Names): boolean {
 export function functionOf(f: Node, at: Names, name = "関数"): Fn {
   // 互いに呼び合う関数は、調べている間は書き換え得るものとして読む。
   let known: boolean | undefined;
-  return new Fn(name, reading(f, at, name), undefined, () => {
-    if (known === undefined) {
-      known = true;
-      known = writes(f.body, at);
-    }
-    return known;
-  });
+  return new Fn(
+    name,
+    reading(f, at, name),
+    undefined,
+    () => {
+      if (known === undefined) {
+        known = true;
+        known = writes(f.body, at);
+      }
+      return known;
+    },
+    [at],
+  );
 }
 const reading =
   (f: Node, at: Names, name: string) =>
@@ -838,14 +918,20 @@ function execute(s: Node, at: Names, run: Run): End {
           run.doubt("外への要求が誤りを投げたときの枝（catch）は追っていない");
         return end;
       } catch (e) {
-        on = !(e instanceof Cut);
+        // 使い回しをやめるときも、続きを読まずに初めからやり直す。
+        on = !(e instanceof Cut || e instanceof Lent);
         if (!on) throw e;
         const h = s.handler ? node(s.handler) : undefined;
         if (!(e instanceof Thrown) || !h) throw e;
         const inner = new Names(at);
         if (h.param)
           assign(node(h.param), new Unknown("error"), inner, run, true);
-        return execute(node(h.body), inner, run);
+        try {
+          return execute(node(h.body), inner, run);
+        } catch (e) {
+          on = !(e instanceof Lent);
+          throw e;
+        }
       } finally {
         if (on && s.finalizer) execute(node(s.finalizer), at, run);
       }
@@ -1093,6 +1179,9 @@ export function evaluate(x: Node, at: Names, run: Run): V {
         given = list(x.arguments).map(settled),
         [first] = given;
       handed(name, given, run, []);
+      if (name === "Set" && Array.isArray(first)) distinct(first);
+      if (name === "Map" && Array.isArray(first))
+        distinct(first.map((x) => (Array.isArray(x) ? x[0] : undefined)));
       if (/^(?:Weak)?(?:Set|Map)$/.test(name))
         return !name.startsWith("Weak") &&
           (first === undefined || Array.isArray(first))

@@ -15,13 +15,13 @@ import {
 import { must } from "../../contracts/must.ts";
 import type { Find, Patch } from "../../contracts/sample.ts";
 import { logical } from "../../registry/logical.ts";
-import { variable } from "../../renderers/web/bindings.ts";
 import {
   createPortal,
   type Mode,
   narrowWidth,
   useBrand,
   useSettled,
+  variable,
 } from "./system.ts";
 import type { Comparison } from "./variants.tsx";
 

@@ -5,7 +5,6 @@
  * @trace ARCH-000003
  */
 
-import { spawn } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -38,6 +37,7 @@ import {
   vacant,
   versionOf,
 } from "./output.ts";
+import { failed, runNode } from "./process.ts";
 import { checkSampleFolders } from "./sample-folder.ts";
 import { buildViewer } from "./viewer.ts";
 import { openArea, workBase } from "./work-area.ts";
@@ -57,31 +57,36 @@ function actual(at: string): string {
   return up === full ? full : join(actual(up), basename(full));
 }
 const child = join(actual(import.meta.dirname), "child.ts");
-/** 終了を見届けてから返る。中止したときも、子が書き終える前に作業領域を消さない。 */
-function run(args: readonly string[], signal?: AbortSignal): Promise<void> {
-  return new Promise((done, fail) => {
-    signal?.throwIfAborted();
-    const p = spawn(process.execPath, [child, ...args], {
-        stdio: ["ignore", "ignore", "pipe"],
-        windowsHide: true,
-      }),
-      errors: Buffer[] = [],
-      stop = () => p.kill();
-    signal?.addEventListener("abort", stop, { once: true });
-    p.stderr.on("data", (x: Buffer) => errors.push(x));
-    p.once("error", fail);
-    p.once("close", (code) => {
-      signal?.removeEventListener("abort", stop);
-      if (code === 0) done();
-      else
-        fail(
-          Error(
-            Buffer.concat(errors).toString("utf8").trim() ||
-              `子プロセスの失敗 ${code}`,
-          ),
-        );
-    });
-  });
+/** 使い終えた値を片付け始める大きさ（MB）。指定しないと、機器の持つメモリに応じて、不要な値を抱えたまま膨らむ。呼ぶ側が環境変数 NODE_OPTIONS で決めていれば、それに従う。 */
+const memory = /--max[-_]old[-_]space[-_]size/.test(
+  process.env.NODE_OPTIONS ?? "",
+)
+  ? []
+  : ["--max-old-space-size=2048"];
+/** 製品の子プロセスを動かす。理由を伝えずに異常終了したときは、どの製品かと、分かる対処を添える。 */
+async function run(
+  id: string,
+  args: readonly string[],
+  signal?: AbortSignal,
+): Promise<void> {
+  const { code, error } = await runNode(
+    [...memory, child, ...args],
+    signal ? { signal } : {},
+  );
+  signal?.throwIfAborted();
+  if (!code) return;
+  if (error.includes(failed(id))) throw Error(error);
+  throw Error(
+    [
+      `${failed(id)}子プロセスの異常終了（終了値 ${code}）`,
+      ...(/heap out of memory/.test(error)
+        ? [
+            "メモリの上限に達した。環境変数 NODE_OPTIONS=--max-old-space-size=<MB> で上限を増やす",
+          ]
+        : []),
+      error,
+    ].join("\n"),
+  );
 }
 /** 製品ごとの索引を一つにまとめる。UI の ID の順で、製品の名前では並べない。 */
 function index(out: string): void {
@@ -98,10 +103,11 @@ function index(out: string): void {
     `window.visualIndex=${JSON.stringify({ products })};\n`,
   );
 }
-/** 製品の持ち分だけを消す。共有の素材は、他の製品が使うため残す。 */
+/** 作り直すもの（製品の持ち分と閲覧画面）だけを消す。共有の素材は、他の製品が使うため残す。 */
 function clear(out: string, c: Collection, id: string): void {
   const ui = must(c.uis.find((u) => u.id === id));
   for (const at of [
+    "Viewer",
     `Products/${ui.namespace}`,
     `Trials/${id}`,
     `Screens/${id}`,
@@ -195,11 +201,10 @@ export async function buildDesign(options: Options): Promise<{
       clear(next, c, ui);
     }
     await limited(together, [
-      ...(partial && existsSync(join(next, "Viewer/viewer.js"))
-        ? []
-        : [() => buildViewer(join(next, "Viewer"))]),
+      // 閲覧画面は、いまの版で毎回作る。前回のものを残すと、作り直したページと版が食い違う。
+      () => buildViewer(join(next, "Viewer")),
       ...ids.map(
-        (id) => () => run(["product", definitions, id, work, next], signal),
+        (id) => () => run(id, ["product", definitions, id, work, next], signal),
       ),
     ]);
     signal?.throwIfAborted();
@@ -216,6 +221,9 @@ export async function buildDesign(options: Options): Promise<{
     checkLinks(next, ["Products", "Trials", "Screens"]);
     replaceOutput(next, out, seen);
     return { out, products: ids, warnings: taken() };
+  } catch (e) {
+    area.protect(e);
+    throw e;
   } finally {
     area.close();
   }

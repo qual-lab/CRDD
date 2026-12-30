@@ -10,7 +10,7 @@ import {
   type FillLayer,
   flatColor,
 } from "../../contracts/token-types.ts";
-import { planesCSS, valueCSS } from "../../renderers/web/bindings.ts";
+import { planesCSS, valueCSS } from "./system.ts";
 
 const length = ({ value, unit }: { value: number; unit: string }) =>
   value + unit;

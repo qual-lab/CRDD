@@ -104,7 +104,7 @@ const allowed: readonly {
   {
     word: "default",
     files: /^flow\/tree\.ts$/,
-    code: /specOf\(input\)\.default;$|^: spec\.default;$/,
+    code: /this\.#authored\((?:specOf\(input\)|spec)\.default\);$/,
     reason: "公開入力と状態の標準値の項目（default）。テーマの名前ではない",
   },
   {

@@ -15,7 +15,7 @@ import {
   type StringBook,
   type Strings,
 } from "../contracts/strings.ts";
-import { explore } from "../flow/explore.ts";
+import { type Explored, explore } from "../flow/explore.ts";
 import {
   type Flow,
   flowOf,
@@ -146,6 +146,8 @@ export function flowBook(
   definitions: readonly Definition[],
   usage: Usage,
   strings: Strings,
+  /** 画面を一つ調べ終えるたびに受け取る。かかった量の計測に使う。 */
+  seen: (found: Explored) => void = () => {},
 ): FlowBook {
   const { units, views } = unitsOf(product, definitions),
     brand = must(Object.keys(strings.locales)[0]),
@@ -162,6 +164,7 @@ export function flowBook(
     ),
     shells = uis.map((v) => {
       const explored = explore(v, units, true);
+      seen(explored);
       return { explored, flow: flowOf(explored, shown, say, name) };
     });
   const flows = [
@@ -173,6 +176,7 @@ export function flowBook(
           widths = new Map(
             shells.flatMap((x) => [...widthsFrom(x.explored, v.id)]),
           );
+        seen(explored);
         return shells.reduce(
           (f, x) => relayed(f, x.flow),
           flowOf(explored, shown, say, name, widths),

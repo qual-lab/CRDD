@@ -354,8 +354,15 @@ export const ownedType = (
   name.replace(/[A-Za-z][A-Za-z0-9]*(?:\.[A-Z][A-Za-z0-9]*)?/g, (x) =>
     Object.hasOwn(types, x) ? `${owner}.${x}` : x,
   );
-/** 所有者の外から読む types。項目の型にも、所有者の名前を付ける。 */
+const owned = new WeakMap<Types, Map<string, Types>>();
+/** 所有者の外から読む types。項目の型にも、所有者の名前を付ける。同じ定義からは同じ物を返す。 */
 export const ownedTypes = (owner: string, types: Types): Types => {
+  const all = owned.get(types) ?? new Map<string, Types>(),
+    made = all.get(owner) ?? outsideTypes(owner, types);
+  owned.set(types, all.set(owner, made));
+  return made;
+};
+const outsideTypes = (owner: string, types: Types): Types => {
   const field = (x: unknown): unknown =>
     typeof x === "string"
       ? ownedType(x, owner, types)

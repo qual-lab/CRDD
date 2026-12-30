@@ -29,6 +29,7 @@ export async function limited<T>(
       failed
         .map(({ reason: e }) => (e instanceof Error ? e.message : String(e)))
         .join("\n"),
+      { cause: new AggregateError(failed.map((r) => r.reason)) },
     );
   return results.map((r) => (r as PromiseFulfilledResult<T>).value);
 }

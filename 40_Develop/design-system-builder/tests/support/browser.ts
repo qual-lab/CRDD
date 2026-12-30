@@ -114,8 +114,10 @@ export async function launch(profile: string): Promise<Browser> {
     // 本体の終わり。入出力の後始末は、遅れて手を離す子プロセスを待つため、判定に使わない。
     gone = new Promise<void>((r) => {
       p.once("exit", () => r());
-      // 起動できなかったときは、終わりの通知が来ない。
-      p.once("error", () => r());
+      // 起動できなかったときは、終わりの通知が来ない。番号があれば、止める要求の失敗で、まだ動いている。
+      p.on("error", () => {
+        if (p.pid === undefined) r();
+      });
     });
   let seq = 0,
     ended: Error | undefined,
@@ -125,8 +127,8 @@ export async function launch(profile: string): Promise<Browser> {
   // 試験のプロセスが先に落ちても、ブラウザーを残さない。
   process.once("exit", stop);
   // 起動の失敗と、終わった後の書込みは、待っている要求の失敗として伝える。
-  p.once("error", (e) => {
-    ended = e;
+  p.on("error", (e) => {
+    if (p.pid === undefined) ended = e;
   });
   input.on("error", () => {});
   output.on("data", (x: Buffer) => {

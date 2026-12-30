@@ -172,10 +172,12 @@ export function reduced<K>(
     a: ReadonlyMap<K, boolean>,
     b: ReadonlyMap<K, boolean>,
     except?: K,
-  ) =>
-    [...a].every(([k, is]) =>
-      k === except ? b.get(k) === !is : b.get(k) === is,
-    );
+  ) => {
+    if (a.size > b.size) return false;
+    for (const [k, is] of a)
+      if (b.get(k) !== (k === except ? !is : is)) return false;
+    return true;
+  };
   while (again) {
     again = false;
     // k を反対にしても、ほかの組が同じ結果を示すなら、k は要らない。
@@ -207,6 +209,17 @@ const wordsIn = (e: Elem): readonly V[] => [
     x.role === "Tooltip" || x.props.decorative === true ? [] : wordsIn(x),
   ),
 ];
+/** 同じ対象には、一度だけ求める。たどり終えた姿は変わらない。 */
+function once<K extends object, T>(make: (of: K) => T): (of: K) => T {
+  const known = new Map<K, T>();
+  return (of) => {
+    const old = known.get(of);
+    if (old !== undefined) return old;
+    const v = make(of);
+    known.set(of, v);
+    return v;
+  };
+}
 const unique = <T>(list: Iterable<T>): readonly T[] => [...new Set(list)];
 
 export function flowOf(
@@ -230,7 +243,11 @@ export function flowOf(
     }
     return;
   };
-  const labelOf = (e: Elem): string => {
+  /** 場所から、置いたものを引く。 */
+  const placedIn = once(
+    (p: Point) => new Map(p.tree.elems.toReversed().map((e) => [e.path, e])),
+  );
+  const labelOf = once((e: Elem): string => {
       if (e.props.label !== undefined) return say(e.props.label);
       // 長い行は、始めの文字で見分ける。
       const text = unique(wordsIn(e).map(say))
@@ -238,7 +255,7 @@ export function flowOf(
         .reduce((all, x) => (all.length > 24 ? all : `${all} ${x}`), "")
         .trim();
       return text || e.id;
-    },
+    }),
     /** 並んだ領域の名前。領域を作った並びに名前があれば、それを使う。 */
     regionOf = (e: Elem, i: number, count: number): string => {
       for (const k of e.rows) {
@@ -290,11 +307,8 @@ export function flowOf(
           `${textOf(e.props.panel)}=${textOf(e.props.item)}`,
           labelOf(e),
         );
-  const chains = new Map<Point, readonly Spot[]>();
   /** 重ねた表示を除いた、いま見えている場面。外側から並べる。 */
-  const base = (p: Point): readonly Spot[] => {
-    const known = chains.get(p);
-    if (known) return known;
+  const base = once((p: Point): readonly Spot[] => {
     const inner: Spot[] = [];
     for (const e of p.look.views)
       if (e.unit)
@@ -329,8 +343,9 @@ export function flowOf(
         basis: "並んだ領域のうち、どの状態でも一つだけが見え、操作で替わる",
       });
     }
-    const at = (s: Spot) => (s.elem ? p.tree.elems.indexOf(s.elem) : -1);
-    const list: readonly Spot[] = [
+    const order = new Map(p.tree.elems.map((e, i) => [e, i])),
+      at = (s: Spot) => (s.elem && order.get(s.elem)) ?? -1;
+    return [
       {
         id: root.id,
         kind: "view",
@@ -340,9 +355,7 @@ export function flowOf(
       },
       ...inner.sort((a, b) => at(a) - at(b)),
     ];
-    chains.set(p, list);
-    return list;
-  };
+  });
   const messageAt = (e: Elem): Shown | undefined => {
     for (const x of [...pathTo(e)].reverse())
       for (const m of messages)
@@ -438,10 +451,10 @@ export function flowOf(
   const stack = (p: Point) =>
     p.look.overlays.filter((e) => !overs.get(e.path)?.folded);
   /** その状態の場面。いちばん手前の重ねた表示か、下の場面。 */
-  const front = (p: Point): readonly Spot[] => {
+  const front = once((p: Point): readonly Spot[] => {
     const top = stack(p).at(-1);
     return top ? [...base(p), overSpot(top)] : base(p);
-  };
+  });
   /** 操作する要素を含む、いちばん内側の場面。 */
   const inside = (p: Point, e: Elem): Spot => {
     const up = pathTo(e),
@@ -526,27 +539,42 @@ export function flowOf(
     scenes.set(id, x);
     return x;
   };
+  /** 外から受ける値の名前。現在地の印と比べる。 */
+  const given = unique([
+    ...explored.outer.keys(),
+    ...points.flatMap((p) =>
+      [...p.state.keys()].filter(
+        (k) => k !== widthKey && !p.tree.held.get(k)?.state,
+      ),
+    ),
+  ]);
+  /** 現在地の印を持つ操作の、姿ごとの印。 */
+  const marks = new Map<string, readonly { is: boolean; at: Point }[]>(),
+    marksOf = (path: string) => {
+      const list =
+        marks.get(path) ??
+        points.flatMap((at) => {
+          const x = placedIn(at).get(path);
+          return x && "current" in x.props
+            ? [{ is: !!x.props.current, at }]
+            : [];
+        });
+      marks.set(path, list);
+      return list;
+    };
   // 現在地の印が、外から受ける値とそろう操作。要求の値から、行き先の表示を確かめられる。
   const placeOf = (e: Elem, to: V): Point[] | undefined => {
     if (to === undefined || to instanceof Unknown || typeof to === "object")
       return;
-    for (const k of explored.outer.keys()) lookFor.add(k);
-    for (const p of points)
-      for (const [k] of p.state)
-        if (k !== widthKey && !p.tree.held.get(k)?.state) lookFor.add(k);
-    for (const k of lookFor) {
-      const seen = points.flatMap((p) => {
-        const x = p.tree.elems.find((y) => y.path === e.path);
-        return x && "current" in x.props
-          ? [{ is: !!x.props.current, on: p.state.get(k) === to }]
-          : [];
-      });
-      if (seen.some((x) => x.is) && seen.every((x) => x.is === x.on))
-        return points.filter((p) => p.start && p.state.get(k) === to);
-    }
-    return;
+    const seen = marksOf(e.path);
+    if (!seen.some((x) => x.is)) return;
+    const k = given.find((k) =>
+      seen.every((x) => x.is === (x.at.state.get(k) === to)),
+    );
+    return k === undefined
+      ? undefined
+      : points.filter((p) => p.start && p.state.get(k) === to);
   };
-  const lookFor = new Set<string>();
 
   type Raw = {
     to: string;
@@ -961,7 +989,7 @@ export function flowOf(
     if (s.single || s.shown.size < 2) continue;
     const [p] = s.points,
       w = p && widthOf(p),
-      elem = p?.tree.elems.find((e) => e.path === s.path);
+      elem = p && placedIn(p).get(s.path);
     if (!p || !elem) continue;
     const scene = inside(p, elem).id,
       id = `${s.path}\n${s.shown.size}`,

@@ -18,6 +18,7 @@ const home = resolve(import.meta.dirname, "../.."),
 /** 描画の束を使う側から見た、共有する実体。React と部品の Context を二重に持たせない。 */
 const shared: Readonly<Record<string, string>> = {
   "shared:design": "Design",
+  "shared:built-in": "Design.builtIn",
   "shared:react": "Design.React",
   "shared:jsx": "Design.jsx",
   "shared:dom": "Design.dom",
@@ -28,18 +29,32 @@ const reactParts: Readonly<Record<string, string>> = {
   "react-dom/client": "shared:dom",
   "react-dom": "shared:design",
 };
-const host = slash(resolve(home, "src/viewer/system/system.ts"));
-/** 描画の束が公開するもの。UI・画面の描画は、使う側の束へ入れる。 */
-function isShared(name: string): boolean {
-  return (
+const host = slash(resolve(home, "src/viewer/system/system.ts")),
+  builtIn = slash(resolve(home, "src/renderers/web/built-in/index.ts")),
+  web = slash(resolve(home, "src/renderers/web/index.ts"));
+/** 描画の束が公開するもの。UI・画面の描画は、使う側の束へ入れる。相対の書き方でも、指すファイルで見分ける。 */
+function sharedOf(name: string, importer = ""): string | undefined {
+  if (reactParts[name]) return reactParts[name];
+  if (name === "@crdd/design/built-in") return "shared:built-in";
+  if (
     /^@crdd\/design\/(web|icons|parts|host)$/.test(name) ||
     /^@ui\/\w+\/(?!ui$|screens\/)/.test(name)
-  );
+  )
+    return "shared:design";
+  if (!name.startsWith(".")) return;
+  const file = slash(resolve(dirname(importer), name));
+  return file === builtIn
+    ? "shared:built-in"
+    : file === host || file === web
+      ? "shared:design"
+      : undefined;
 }
-const ownHost = (name: string, importer: string) =>
-  name === "./system.ts" && slash(resolve(importer, "..", name)) === host;
 /** 使う側の参照が、描画の束の公開名にあることを確かめる。束の中では未定義の値になるだけで、止まらないため。 */
-function surfaceCheck(surface: readonly string[]): Plugin {
+function surfaceCheck(drawn: Bundled): Plugin {
+  const surfaces: Readonly<Record<string, readonly string[]>> = {
+    "shared:design": drawn.exports,
+    "shared:built-in": drawn.builtIn,
+  };
   return {
     name: "design-surface",
     enforce: "post",
@@ -47,17 +62,19 @@ function surfaceCheck(surface: readonly string[]): Plugin {
       for (const s of this.parse(code).body) {
         if (
           (s.type !== "ImportDeclaration" &&
-            s.type !== "ExportNamedDeclaration") ||
+            s.type !== "ExportNamedDeclaration" &&
+            s.type !== "ExportAllDeclaration") ||
           !s.source
         )
           continue;
-        const from = String(s.source.value);
-        if (
-          !isShared(from) &&
-          !ownHost(from, id) &&
-          reactParts[from] !== "shared:design"
-        )
-          continue;
+        const from = String(s.source.value),
+          surface = surfaces[sharedOf(from, id) ?? ""];
+        if (!surface) continue;
+        // どの名前を渡すかが、束を作る時点で決まらない。
+        if (s.type === "ExportAllDeclaration")
+          throw Error(
+            `描画の束の名前をまとめて公開し直せない ${from} ← ${slash(id)}`,
+          );
         for (const x of s.specifiers) {
           const at =
             x.type === "ImportSpecifier"
@@ -65,6 +82,10 @@ function surfaceCheck(surface: readonly string[]): Plugin {
               : x.type === "ExportSpecifier"
                 ? x.local
                 : undefined;
+          if (x.type === "ImportDefaultSpecifier")
+            throw Error(
+              `描画の束を、名前を示さずに参照する ${from} ← ${slash(id)}`,
+            );
           const name = at && ("name" in at ? at.name : at.value);
           if (name && !surface.includes(name))
             throw Error(
@@ -106,9 +127,8 @@ function linked({ modules }: Context, runtime: string, share: boolean): Plugin {
     enforce: "pre",
     async resolveId(name, importer) {
       if (share) {
-        if (reactParts[name]) return { id: reactParts[name], external: true };
-        if (isShared(name) || ownHost(name, importer ?? ""))
-          return { id: "shared:design", external: true };
+        const id = sharedOf(name, importer);
+        if (id) return { id, external: true };
       }
       if (/^@(product|ui|crdd\/design)(\/|$)/.test(name)) {
         const file = locateModule(modules, name);
@@ -177,16 +197,31 @@ const definitionData: Plugin = {
 };
 export type Bundled = {
   exports: readonly string[];
+  /** 組み込みの描画要素の公開名。 */
+  builtIn: readonly string[];
+  /** 束に入ったモジュール。 */
   modules: readonly string[];
+  /** そのうち、使う所がなくて落とされたものを除く。 */
+  kept: readonly string[];
 };
-/** 描画の束にある React と部品の描画を、使う側の束がもう一度取り込んでいないこと。二つあると、部品どうしの Context が別物になる。
- *  React を使わない定数だけの .ts（定義と描画が同じ表を読むもの）は、二つあっても同じ値なので数えない。 */
-function twice(drawn: Bundled, used: readonly string[]): string[] {
-  const one = new Set(drawn.modules);
-  return used.filter(
+/** 描画の束にある React・部品の描画・製品のデータを、使う側の束がもう一度取り込んでいないこと。二つあると、部品どうしの Context が別物になり、画面の数だけ同じデータを配る。
+ *  定義の書き方（contracts と @crdd/design）と、React を使わない定数だけの .ts（定義と描画が同じ表を読むもの）は、小さく、二つあっても同じ値なので数えない。 */
+function twice({ modules, work }: Context, drawn: Bundled, used: Bundled) {
+  const one = new Set(drawn.modules),
+    kept = new Set(used.kept),
+    both = new Set(drawn.kept),
+    made = slash(resolve(work)),
+    writing = slash(must(modules["@crdd/design"])),
+    drawing = `${slash(resolve(home, "src/renderers"))}/`;
+  return used.modules.filter(
     (m) =>
       one.has(m) &&
-      (/\/node_modules\/(?:react|react-dom|scheduler)\//.test(m) ||
+      ((kept.has(m) &&
+        both.has(m) &&
+        (m === host ||
+          m.startsWith(drawing) ||
+          (dirname(m) === made && m !== writing))) ||
+        /\/node_modules\/(?:react|react-dom|scheduler)\//.test(m) ||
         (/\/generated\//.test(m) &&
           (m.endsWith(".tsx") ||
             /from\s*['"]react/.test(readFileSync(m, "utf8"))))),
@@ -200,6 +235,7 @@ export async function bundle(
   out: { dir: string; name: string; global: string; drawn?: Bundled },
 ): Promise<Bundled> {
   const share = out.drawn !== undefined;
+  let offered: readonly string[] = [];
   const config: InlineConfig = {
     root: home,
     configFile: false,
@@ -209,7 +245,13 @@ export async function bundle(
       linked(context, runtime, share),
       definitionData,
       react(),
-      ...(out.drawn ? [surfaceCheck(out.drawn.exports)] : []),
+      ...(out.drawn ? [surfaceCheck(out.drawn)] : []),
+      {
+        name: "design-built-in",
+        buildEnd() {
+          if (!share) offered = this.getModuleInfo(builtIn)?.exports ?? [];
+        },
+      },
     ],
     define: { "process.env.NODE_ENV": '"production"' },
     build: {
@@ -234,9 +276,15 @@ export async function bundle(
       .filter((c) => c.type === "chunk");
   const made = {
       exports: chunks.flatMap((c) => c.exports),
+      builtIn: offered,
       modules: chunks.flatMap((c) => c.moduleIds.map(slash)),
+      kept: chunks.flatMap((c) =>
+        Object.entries(c.modules)
+          .filter(([, x]) => x.renderedLength > 0)
+          .map(([m]) => slash(m)),
+      ),
     },
-    again = out.drawn ? twice(out.drawn, made.modules) : [];
+    again = out.drawn ? twice(context, out.drawn, made) : [];
   // 直接の参照は読み込みの時点で止める。ここでは、中継のファイルと CSS を経由した取り込みを見つける。
   const indirect = share
     ? []

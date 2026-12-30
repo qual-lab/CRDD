@@ -7,6 +7,7 @@
 import { writeFileSync } from "node:fs";
 import { must } from "../contracts/must.ts";
 import { noticesOf, warnings, warningText } from "../contracts/notice.ts";
+import { failed } from "./process.ts";
 import { buildProduct, compose } from "./product.ts";
 
 const [task, root, id, area, out] = process.argv.slice(2);
@@ -24,8 +25,7 @@ try {
   } else throw Error(`子プロセスの指定が不正 ${task}`);
 } catch (e) {
   process.stderr.write(
-    (id ?? "") +
-      " の生成に失敗：" +
+    failed(id ?? "") +
       (e instanceof Error ? (e.stack ?? e.message) : String(e)) +
       "\n",
   );

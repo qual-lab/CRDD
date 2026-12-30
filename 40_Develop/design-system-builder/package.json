@@ -10,6 +10,7 @@
     "lint": "biome lint . --error-on-warnings",
     "build": "node ./bin/design-system-builder.ts build --root ../..",
     "areas": "node ./scripts/areas.ts",
+    "flow": "node ./scripts/flow.ts",
     "test": "npm run check && npm run test:run",
     "test:run": "node ./scripts/test.ts",
     "test:unit": "node ./scripts/test.ts unit",

@@ -8,7 +8,13 @@
  */
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
@@ -177,12 +183,7 @@ for(let n=0;n<20;n++){most=Math.max(most,readdirSync(marks).length);await new Pr
       assert.deepEqual(used.filter(alive), used);
       r.p.kill("SIGKILL");
       await until("使っていたプロセスの終わり", () => !used.some(alive));
-      const calm = join(at, "calm.test.ts");
-      writeFileSync(
-        calm,
-        `import {test} from "node:test";test("何もしない",()=>{})`,
-      );
-      const next = entry(at, calm);
+      const next = entry(at, calm(at));
       assert.equal(await next.code, 0, next.said());
       assert.deepEqual(left(at), []);
     }));
@@ -244,6 +245,58 @@ test("残す",()=>{const p=spawn(process.execPath,["-e","setTimeout(()=>{},12000
       if (alive(pid)) process.kill(pid, "SIGKILL");
       await until("残した子の終わり", () => !alive(pid));
     }
+  });
+  /** 入口が動いているプロセスを調べる処理を、始めの fails 回だけ失敗させる。 */
+  const blind = (fails: number, how: string) =>
+    `--import=data:text/javascript,${encodeURIComponent(
+      `import cp from "node:child_process";import {syncBuiltinESMExports as sync} from "node:module";if(process.argv[1]?.endsWith("test.ts")&&!process.execArgv.includes("--test")){const run=cp.execFileSync;let n=0;cp.execFileSync=(f,...a)=>{if(++n<=${fails}){${how}}return run(f,...a)};sync()}`,
+    )}`;
+  const calm = (at: string, body = "") => {
+    const file = join(at, "calm.test.ts");
+    writeFileSync(
+      file,
+      `import {test} from "node:test";import {mkdirSync} from "node:fs";test("何もしない",()=>{${body}})`,
+    );
+    return file;
+  };
+  test("動いているプロセスを調べられないまま終わるときは、試験が通っていても失敗とし、表示と終了値をそろえる", async () => {
+    for (const [name, how] of [
+      ["error", 'throw Error("調べられない")'],
+      // 自分さえ入っていない一覧は、調べられたことにしない。
+      ["empty", 'return process.platform==="win32"?"[]":""'],
+    ] as const) {
+      const at = area(`run-blind-${name}`),
+        kept = join(at, "base", "test-unknown");
+      mkdirSync(kept, { recursive: true });
+      const r = start(at, [blind(1e9, how), "scripts/test.ts", calm(at)]);
+      assert.equal(await r.code, 1, r.said());
+      assert.match(r.said(), /失敗（残りを確かめられない）/);
+      assert.doesNotMatch(r.said(), /成功/);
+      assert.match(r.said(), /残りがないことを確かめられない/);
+      assert.ok(existsSync(kept), "持ち主の分からない領域は消さない");
+    }
+  });
+  test("一時的に調べられないだけなら、やり直して確かめ、成功とする", async () => {
+    const at = area("run-blind-once"),
+      r = start(at, [
+        blind(3, 'throw Error("調べられない")'),
+        "scripts/test.ts",
+        calm(at),
+      ]);
+    assert.equal(await r.code, 0, r.said());
+    assert.match(r.said(), /成功/);
+  });
+  test("持ち主の記録がないまま残った領域も、この実行の間に作られたものは、残りとして示す", async () => {
+    const at = area("run-unowned"),
+      made = join(at, "base", "test-halfway"),
+      r = entry(
+        at,
+        calm(at, `mkdirSync(${JSON.stringify(made)},{recursive:true})`),
+      );
+    assert.equal(await r.code, 1, r.said());
+    assert.match(r.said(), /失敗（残りがある）/);
+    assert.ok(r.said().includes(made));
+    assert.ok(existsSync(made));
   });
   test("ない区分は、使える区分を示して止める", async () => {
     const r = entry(area("run-unknown"), "everything");

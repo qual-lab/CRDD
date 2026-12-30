@@ -1,6 +1,6 @@
 /**
  * @packageDocumentation
- * @responsibility 一つの UI の遷移の抽出結果を書き出す子プロセス。描画の技術（React・DOM）を読み込めば止め、抽出が定義だけで済むことも確かめる。
+ * @responsibility 一つの UI の遷移の抽出結果を書き出す子プロセス。描画の技術（React・DOM）を読み込めば止め、抽出が定義だけで済むことも確かめる。fresh を付けると、状態をまたぐ使い回しをせずに求める。
  * @trace ERB-ST-049
  * @level ST
  * @scope 試験の準備と観測
@@ -9,10 +9,11 @@
 import { writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { join } from "node:path";
-const [definitions, ui, area] = process.argv.slice(2) as [
+const [definitions, ui, area, fresh] = process.argv.slice(2) as [
   string,
   string,
   string,
+  string?,
 ];
 const read: string[] = [];
 registerHooks({
@@ -34,11 +35,15 @@ const { logical } = await import("../../src/registry/logical.ts"),
     pathToFileURL(must(context.modules["@product/strings"])).href
   ),
   { usageOf } = await import("../../src/registry/usage.ts"),
-  { flowBook } = await import("../../src/build/flow.ts");
-const book = flowBook(
-  context.product,
-  logical.definitions,
-  usageOf(context.product, logical.definitions),
-  strings,
-);
+  { flowBook } = await import("../../src/build/flow.ts"),
+  { Paths } = await import("../../src/flow/reuse.ts"),
+  { Lent } = await import("../../src/flow/value.ts"),
+  usage = usageOf(context.product, logical.definitions);
+if (fresh) {
+  // はじめの構成木を引く所で使い回しをやめさせ、構成木も値も、状態ごとに初めから求める。
+  Paths.prototype.find = () => {
+    throw new Lent();
+  };
+}
+const book = flowBook(context.product, logical.definitions, usage, strings);
 writeFileSync(join(area, "flow.json"), JSON.stringify({ book, read }));

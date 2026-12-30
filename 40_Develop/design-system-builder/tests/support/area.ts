@@ -107,7 +107,13 @@ function start(args: readonly string[], { cwd, env }: Where): Promise<Result> {
     children.add(p);
     p.stdout.on("data", (x: Buffer) => out.push(x));
     p.stderr.on("data", (x: Buffer) => error.push(x));
-    p.once("error", fail);
+    // 番号があれば起動している。止める要求の失敗では、終わりを待つ。
+    p.on("error", (e) => {
+      if (p.pid === undefined) {
+        children.delete(p);
+        fail(e);
+      }
+    });
     p.once("close", (code) => {
       children.delete(p);
       done({

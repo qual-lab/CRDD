@@ -115,6 +115,7 @@ Slotの件数・公開契約の差は[公開Interfaceの自動生成とSlotの�
 ソース管理の狭い幅の段を標準の部品へ戻したこと、確認と通知（Message）の書き方、定義から画面遷移図を作る仕組みは、[標準レイアウト・Message・画面遷移図の設計](ui-review/messages-and-transitions.md)に記録する。
 Builder の、旧版の保護・同時の実行・試験の負荷の改善と、通知の位置の是正は、[仕上げと Builder の改善](ui-review/messages-and-transitions.md#builder-hardening)に記録する。
 試験の同時実行と資源の上限の見直しは、[試験の実行方式と資源の見直し](ui-review/messages-and-transitions.md#test-resources)に記録する。
+異常時の処理、画面遷移の抽出の時間、生成物の重複の見直しと実測は、[異常時の処理・生成の速さ・生成物の重複の見直し](ui-review/messages-and-transitions.md#generation-review)に記録する。
 新しく作るときの規定12項目・手順・終える条件は、[規則改定案の基盤の規定](ui-review/25_UI.md#foundation-rules)にまとめた。
 
 ### 色の割当の再整理とColor Palette（2026-12-27）
@@ -2880,7 +2881,7 @@ Phase／Gateを利用する場合だけ行を追加する。利用しない場�
   人の判断を待つもの：画面の外を開く `openSource` の開き方。
   担当：人の決定権限者。
   契機：この変更の人のレビュー。
-- Design System Builder の改善で残した作業（[一覧](ui-review/messages-and-transitions.md#builder-hardening)の「残る範囲」）：画面遷移の抽出の時間の見直し（担当：この変更の作業者。契機：全画面の組立）。
+- Design System Builder の改善で残した作業（[一覧](ui-review/messages-and-transitions.md#generation-review)の「残る範囲」）：変わらない画面の遷移を前回の出力から使う差分生成は、利用者の判断で見送った。再検討の契機は、実際の画面で全体の生成が続けて60秒を超えるか、編集と作り直しの繰り返しが開発を妨げたとき（25画面ほどを目安。担当：この変更の作業者）。実際の画面での性能の測定は、⑥の進行に合わせて行う。
 - UI工程の組み込みの描画と見本の一本化で残した作業（[描画](ui-review/built-in-parts.md)、[見本](ui-review/samples.md)）：実機のタッチ・読み上げ・Safari と Firefox での確認、規則とひな型の正式側への反映。
   担当：この変更の作業者。正式側への反映は、人の決定権限者の承認の後に行う。
   契機：UI工程の規則の承認と、画面の本体実装の確認。

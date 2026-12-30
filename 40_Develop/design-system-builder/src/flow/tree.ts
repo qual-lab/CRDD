@@ -27,6 +27,7 @@ import {
   type Target,
 } from "../contracts/placement.ts";
 import { isEventType, opened, shapeOf, specOf } from "../contracts/shape.ts";
+import type { Reuse } from "./reuse.ts";
 import {
   common,
   evaluate,
@@ -39,10 +40,13 @@ import {
 import {
   branches,
   Choice,
+  Content,
   denied,
   derived,
   Fn,
   joined,
+  Lent,
+  lend,
   oneOf,
   type Run,
   Scope,
@@ -66,17 +70,8 @@ export type Unit = {
   selects?: Definition["selects"];
 };
 export type Units = (t: Pick<Target, "id" | "owner">) => Unit;
-/** 差し込む中身。 */
-export class Content {
-  readonly nodes: readonly Resolved[];
-  readonly scope: Local;
-  constructor(nodes: readonly Resolved[], scope: Local) {
-    this.nodes = nodes;
-    this.scope = scope;
-  }
-}
 type Vars = Readonly<Record<string, V>>;
-type Local = {
+export type Local = {
   inst: Inst;
   vars: Vars;
   /** 囲む繰り返しのキー。 */
@@ -160,6 +155,17 @@ export function choicesOf(
   const { choices } = opened(shapeOf(type), types ?? {});
   return choices ? [...choices, ...optional] : undefined;
 }
+/** 繰り返しを除いた配置。項目ごとに分けた後は、繰り返しをもう一度たどらない。同じ配置には同じ物を返す。 */
+const bares = new WeakMap<Resolved, readonly Resolved[]>();
+const bare = (r: Resolved): readonly Resolved[] => {
+  const known = bares.get(r) ?? [
+    { ...r, node: { ...r.node, each: undefined } as never },
+  ];
+  bares.set(r, known);
+  return known;
+};
+/** 枝をたどりきれなかった印。 */
+const tooMany = Symbol("tooMany");
 /** 値を条件として読んだ真偽。 */
 const truth = (v: V): V => {
   if (v instanceof Choice) {
@@ -193,18 +199,28 @@ export class Tree {
   readonly open = new Map<string, Held>();
   /** 出てきた状態と、外から受ける値。 */
   readonly held = new Map<string, Held>();
+  /** 姿を求めるために引いた状態と、その値。引いた順に並ぶ。ほかの状態が違っても、同じ姿になる。 */
+  readonly used = new Map<string, { value: V } | undefined>();
+  readonly #own = new Set<Inst>();
+  readonly #twice = new Set<string>();
+  readonly #copies = new Map<object, object>();
   readonly #units: Units;
   readonly #state: ReadonlyMap<string, V>;
   readonly #tracked: ReadonlySet<string>;
   readonly #tops: Map<Unit, Names>;
+  readonly #reuse: Reuse | undefined;
   #reads: { state: Set<string>; given: Set<string> }[] = [];
+  /** 使い回すために記録している、求めている途中の値。 */
+  readonly #making: { inst: Inst; reads: Map<string, V>; sure: boolean }[] = [];
   constructor(
     root: Unit,
     units: Units,
     state: ReadonlyMap<string, V>,
     tracked: ReadonlySet<string>,
     tops: Map<Unit, Names>,
+    reuse?: Reuse,
   ) {
+    this.#reuse = reuse;
     this.#units = units;
     this.#state = state;
     this.#tracked = tracked;
@@ -250,8 +266,17 @@ export class Tree {
       }),
     );
   }
+  /** 状態の値を引く。持たないときは undefined。 */
+  #given(key: string): { value: V } | undefined {
+    const on = this.#state.has(key)
+      ? { value: this.#state.get(key) }
+      : undefined;
+    if (!this.used.has(key)) this.used.set(key, on);
+    return on;
+  }
   #valueOf(key: string, label: string): V {
-    if (this.#state.has(key)) return this.#state.get(key);
+    const own = this.#given(key);
+    if (own) return own.value;
     const held = must(this.held.get(key));
     if (this.#tracked.has(key) && held.choices) this.open.set(key, held);
     return new Unknown(key, { label, from: [key] });
@@ -274,8 +299,20 @@ export class Tree {
       memo: new Map(),
       spots: new Map(),
     };
+    if (this.insts.has(path)) this.#twice.add(path);
     this.insts.set(path, inst);
+    this.#own.add(inst);
     return inst;
+  }
+  /** 中身の持ち主の、いまの姿での置いたもの。 */
+  #ownerOf(inst: Inst): Inst {
+    if (this.#own.has(inst)) return inst;
+    // 同じ場所に二つ以上あると、どちらの中身かが場所だけでは決まらない。
+    const now = this.#twice.has(inst.path)
+      ? undefined
+      : this.insts.get(inst.path);
+    if (now?.unit !== inst.unit) throw new Lent();
+    return now;
   }
   /** 定義の本文の、最上位の名前。 */
   #top(unit: Unit): Names {
@@ -316,6 +353,8 @@ export class Tree {
             }
             if (made instanceof Unknown) made = made.named(name);
             names.own.set(name, made);
+            // 本文の最上位の値は、どの状態の姿からも同じ物として見える。
+            if (this.#reuse) lend(made);
             return made;
           }
         }
@@ -326,6 +365,46 @@ export class Tree {
   }
   /** 定義の中の名前の値。 */
   read(inst: Inst, name: string): V {
+    const on = this.#making.at(-1);
+    if (on && on.inst !== inst) on.sure = false;
+    let v: V;
+    try {
+      v = this.#read(inst, name);
+    } catch (e) {
+      // 値を読めずに終わったことは、読んだ値として比べられない。
+      if (on) on.sure = false;
+      throw e;
+    }
+    // 読んだ後に書き換えられると、読んだときの値と比べられなくなる。
+    if (this.#reuse) lend(v);
+    if (on?.sure && !on.reads.has(name)) on.reads.set(name, v);
+    return v;
+  }
+  /** 読む値がすべて同じなら、ほかの状態で求めた結果を使う。 */
+  #reused(inst: Inst, slot: string, make: () => V): V {
+    const all = this.#reuse;
+    // 同じ場所に二つ以上あると、覚えた結果がどちらのものかを場所で分けられない。
+    if (!all || this.#twice.has(inst.path)) return make();
+    const key = `${inst.unit.id} ${inst.path}.${slot}`,
+      // 比べるために読む値も、求めるときと同じように、いまの姿で読んだものとして記録する。
+      on = { inst, reads: new Map<string, V>(), sure: true };
+    this.#making.push(on);
+    try {
+      const known = all.find(key, (name) => this.read(inst, name));
+      if (known) return known.result;
+      const made = make();
+      if (on.sure) all.keep(key, [...on.reads], made);
+      return made;
+    } finally {
+      this.#making.pop();
+    }
+  }
+  /** いま求めている値を、覚えない。 */
+  #unsure(): void {
+    const on = this.#making.at(-1);
+    if (on) on.sure = false;
+  }
+  #read(inst: Inst, name: string): V {
     const { subject, plan, id } = inst.unit,
       key = `${inst.path}.${name}`;
     if (name === "variant" && inst.variant !== undefined) return inst.variant;
@@ -349,7 +428,8 @@ export class Tree {
         state: true,
         ...(choices ? { choices } : {}),
       });
-      if (this.#state.has(key)) return this.#state.get(key);
+      const own = this.#given(key);
+      if (own) return own.value;
       if (!this.#tracked.has(key)) return this.#valueOf(key, name);
       const first = this.initial(inst, name);
       // 値の決まらない並びや文字は、決まらないまま持つ。
@@ -359,7 +439,7 @@ export class Tree {
     if (on) {
       if (on === "Narrow") {
         this.#touch(widthKey);
-        return this.#state.get(widthKey);
+        return this.#given(widthKey)?.value;
       }
       if (on === "Layer") {
         for (let e = inst.at; e; e = e.up)
@@ -374,10 +454,12 @@ export class Tree {
         this.#settled(inst, name, inst.unit.source.getter(name)),
       );
     if (Object.hasOwn(plan.values, name))
-      return this.#kept(inst, name, () => {
-        const v = this.value(plan.values[name], this.#local(inst));
-        return v instanceof Unknown ? v.named(name) : v;
-      });
+      return this.#kept(inst, name, () =>
+        this.#reused(inst, name, () => {
+          const v = this.value(plan.values[name], this.#local(inst));
+          return v instanceof Unknown ? v.named(name) : v;
+        }),
+      );
     const method = subject.methods?.[name];
     if (method)
       return new Fn(name, (args, run) => {
@@ -392,7 +474,7 @@ export class Tree {
         return f ? f.call([this.#scope(inst), ...args], run) : undefined;
       });
     const input = subject.inputs?.[name];
-    if (input !== undefined) return specOf(input).default;
+    if (input !== undefined) return this.#authored(specOf(input).default);
     return new Unknown(key, { label: name });
   }
   #touch(key: string): void {
@@ -425,11 +507,28 @@ export class Tree {
   initial(inst: Inst, name: string): V {
     const spec = must(inst.unit.subject.states?.[name]);
     return spec.initial
-      ? this.#settled(inst, name, inst.unit.source.initial(name))
-      : spec.default;
+      ? this.#settled(inst, name, inst.unit.source.initial(name), "=")
+      : this.#authored(spec.default);
+  }
+  /** 定義に書いた既定の値。使い回さないときは、処理が書き換えても定義が変わらないように、姿ごとに一つの写しを渡す。 */
+  #authored(v: V): V {
+    if (this.#reuse || !v || typeof v !== "object") return v;
+    const copy = this.#copies.get(v) ?? structuredClone(v);
+    this.#copies.set(v, copy);
+    return copy;
   }
   /** 算出値・初期値の関数の値。枝によって違う所だけを、決まらない値にする。 */
-  #settled(inst: Inst, name: string, p: Node | undefined): V {
+  #settled(inst: Inst, name: string, p: Node | undefined, as = ""): V {
+    const v = this.#reused(inst, name + as, () => this.#worked(inst, name, p));
+    // 枝をたどりきれないときは、読んだ状態のすべてに左右されるとみなす。
+    return v === tooMany
+      ? new Unknown(`${inst.path}.${name}`, {
+          label: name,
+          from: this.#reads.at(-1)?.state ?? [],
+        })
+      : v;
+  }
+  #worked(inst: Inst, name: string, p: Node | undefined): V {
     const f = this.#function(inst.unit, p),
       key = `${inst.path}.${name}`;
     if (!f) return new Unknown(key, { label: name });
@@ -447,11 +546,7 @@ export class Tree {
       }, 64).filter((x) => x.value !== failed);
     } catch (e) {
       if (!(e instanceof TooMany)) throw e;
-      // 枝をたどりきれないときは、読んだ状態のすべてに左右されるとみなす。
-      return new Unknown(key, {
-        label: name,
-        from: this.#reads.at(-1)?.state ?? [],
-      });
+      return tooMany;
     }
     if (!list.length) return new Unknown(key, { label: name });
     const from = new Set(
@@ -510,6 +605,7 @@ export class Tree {
   now: Tree = this;
   /** 置いたものの、公開の処理。 */
   #places(inst: Inst): Scope {
+    this.#unsure();
     return new Scope((id, run) => {
       const at = this.now.insts.get(inst.path),
         spots = at?.spots.get(id) ?? [],
@@ -818,13 +914,9 @@ export class Tree {
             return { list: when === false ? [] : [this.#content(x, at)] };
           }
           const rows = this.#items(n.each, at),
-            // 項目ごとに分けた後は、繰り返しをもう一度たどらない。
-            bare: Resolved = {
-              ...must(r),
-              node: { ...must(r).node, each: undefined } as never,
-            };
+            nodes = bare(must(r));
           return {
-            list: rows.items.map((y) => new Content([bare], y.at)),
+            list: rows.items.map((y) => new Content(nodes, y.at)),
             ...(rows.whole ? {} : { open: rows }),
           };
         },
@@ -881,7 +973,12 @@ export class Tree {
     if (v instanceof Content)
       this.#nodes(
         v.nodes,
-        { ...v.scope, vars: { ...v.scope.vars, ...more } },
+        {
+          ...v.scope,
+          // ほかの状態で求めた中身でも、いまの姿の持ち主の値で置く。
+          inst: this.#ownerOf(v.scope.inst),
+          vars: { ...v.scope.vars, ...more },
+        },
         up,
         hidden,
         when,

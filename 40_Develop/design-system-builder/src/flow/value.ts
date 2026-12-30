@@ -5,6 +5,8 @@
  * @trace ARCH-000003
  */
 import { isMarker, isStr } from "../contracts/composition.ts";
+import type { Resolved } from "../contracts/placement.ts";
+import type { Local } from "./tree.ts";
 
 /** 静的には決まらない値。key は同じ値かを見分ける名前、label は説明、from はこの値を左右する状態・外からの値。 */
 export class Unknown {
@@ -69,6 +71,11 @@ export class Unknown {
     });
   }
 }
+/** 処理が外側に持つ名前の範囲。 */
+export abstract class Around {
+  abstract readonly own: ReadonlyMap<string, V>;
+  abstract readonly outer: Around | undefined;
+}
 /** 呼べるもの。 */
 export class Fn {
   readonly call: (args: readonly V[], run: Run) => V;
@@ -77,16 +84,20 @@ export class Fn {
   readonly items: Readonly<Record<string, V>> | undefined;
   /** 外の値を書き換え得るか。定義の関数だけが持つ。 */
   readonly writes: (() => boolean) | undefined;
+  /** 呼ぶ間に読み書きできる、外側の名前と値。 */
+  readonly held: readonly (Around | V)[];
   constructor(
     name: string,
     call: (args: readonly V[], run: Run) => V,
     items?: Readonly<Record<string, V>>,
     writes?: () => boolean,
+    held: readonly (Around | V)[] = [],
   ) {
     this.name = name;
     this.call = call;
     this.items = items;
     this.writes = writes;
+    this.held = held;
   }
 }
 /** 名前で読むもの（処理が受け取る値の組・置いた部品の入口）。 */
@@ -108,6 +119,128 @@ export class Choice {
   }
 }
 export type V = unknown;
+/** 差し込む中身。 */
+export class Content {
+  readonly nodes: readonly Resolved[];
+  readonly scope: Local;
+  constructor(nodes: readonly Resolved[], scope: Local) {
+    this.nodes = nodes;
+    this.scope = scope;
+  }
+}
+/** 状態をまたいで使い回している値の入れ物。一つの画面を調べる間だけのもので、調べ始めるときに空にする。使い回さないときは、何も入らない。 */
+export const lent = {
+  out: new WeakSet<object>(),
+  /** g・y の付いた表現の、照合を始める位置を最後に決めた枝。 */
+  placed: new WeakMap<RegExp, Run>(),
+};
+/** 使い回した値では、状態ごとに求めたときと同じ結果になるかが分からない。使い回さずに、初めから求め直す。 */
+export class Lent extends Error {}
+/** 項目を並べて比べられる、並びか組か。 */
+export const itemized = (v: object): boolean =>
+  Array.isArray(v) || Object.getPrototypeOf(v) === Object.prototype;
+const list = (a: Iterable<V>, b: Iterable<V>): boolean => {
+  const [x, y] = [[...a], [...b]];
+  return x.length === y.length && x.every((v, i) => alike(v, y[i]));
+};
+/** 名前・説明・元のすべてが同じ値か。条件の説明にも使うため、名前だけでは同じとしない。 */
+export function alike(a: V, b: V): boolean {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (a instanceof Unknown)
+    return (
+      b instanceof Unknown &&
+      a.key === b.key &&
+      a.label === b.label &&
+      a.noted === b.noted &&
+      a.count === b.count &&
+      list(a.from, b.from) &&
+      alike(a.denied, b.denied) &&
+      alike(a.same, b.same) &&
+      alike(a.has, b.has) &&
+      alike(a.join, b.join) &&
+      alike(a.parts, b.parts) &&
+      alike(a.item, b.item)
+    );
+  if (a instanceof Choice)
+    return (
+      b instanceof Choice &&
+      alike(a.when, b.when) &&
+      alike(a.to, b.to) &&
+      alike(a.other, b.other)
+    );
+  // 差し込む中身は、置くときに持ち主を今の姿から引き直すため、持ち主の場所で比べる。
+  if (a instanceof Content) {
+    if (!(b instanceof Content)) return false;
+    const [x, y] = [a.scope, b.scope];
+    return (
+      a.nodes === b.nodes &&
+      x.inst.path === y.inst.path &&
+      x.inst.unit === y.inst.unit &&
+      alike(x.keys, y.keys) &&
+      alike(x.vars, y.vars) &&
+      list(x.rows ?? [], y.rows ?? [])
+    );
+  }
+  // 集まりや処理は、中を比べられないため、同じ物のときだけ同じとする。
+  if (!itemized(a) || !itemized(b) || Array.isArray(a) !== Array.isArray(b))
+    return false;
+  // 空きのある並びは、項目が同じでも長さが違う。
+  if (Array.isArray(a) && a.length !== (b as V[]).length) return false;
+  const [x, y] = [Object.entries(a), Object.entries(b)];
+  return (
+    x.length === y.length &&
+    x.every(([k, v], i) => k === y[i]?.[0] && alike(v, y[i]?.[1]))
+  );
+}
+/** 状態をまたいで使い回す値の中の入れ物に、書換えと、同じ物かの比較を見つける印を付ける。 */
+export function lend(v: V | Around): void {
+  if (!v || typeof v !== "object" || lent.out.has(v)) return;
+  lent.out.add(v);
+  if (v instanceof Around) {
+    // 最上位の名前は書き換えられず、値は求めたときに印を付ける。
+    if (!v.outer) return;
+    for (const x of v.own.values()) lend(x);
+    lend(v.outer);
+    return;
+  }
+  // 印や処理は書き換わらない。中に持つ値だけをたどる。
+  if (v instanceof Unknown) lend(v.item);
+  else if (v instanceof Choice) for (const x of [v.to, v.other]) lend(x);
+  else if (v instanceof Fn) for (const x of [v.items, ...v.held]) lend(x);
+  else if (v instanceof Content) lend(v.scope.vars);
+  else if (v instanceof Set || v instanceof Map)
+    for (const x of [...v].flat()) lend(x);
+  else if (!(v instanceof Scope)) for (const x of Object.values(v)) lend(x);
+}
+/** g・y の付いた表現は、照合した位置を自分に覚える。使い回した表現の位置を、この枝で決めずに読むと、前の照合に左右される。 */
+export function placed(of: RegExp, run: Run): void {
+  if (
+    (of.global || of.sticky) &&
+    lent.out.has(of) &&
+    lent.placed.get(of) !== run
+  )
+    throw new Lent();
+}
+/** 同じ物か。使い回した物は、状態ごとに求めれば別の物になり得るため、中身が同じでも、同じ物かは分からない。 */
+export function identical(a: V, b: V): boolean {
+  // 決まらない値は、物ではなく名前で見分ける。
+  const named = (v: V): boolean => v instanceof Unknown || v instanceof Choice;
+  if (!named(a) && !named(b)) matched(a, b);
+  return a === b;
+}
+/** 組み込みの集まり（Set・Map）が、同じ物として一つにまとめるか。決まらない値も、物として見分ける。 */
+export function matched(a: V, b: V): void {
+  if (
+    a &&
+    b &&
+    typeof a === "object" &&
+    typeof b === "object" &&
+    (lent.out.has(a) || lent.out.has(b)) &&
+    alike(a, b)
+  )
+    throw new Lent();
+}
 /** 追うのをやめた。枝が多すぎるか、読めない書き方がある。 */
 export class TooMany extends Error {}
 /** 同じ値について既に決めたことから、決まる答え。 */
@@ -366,7 +499,7 @@ export function same(a: V, b: V): V {
         a,
         b,
       );
-    return a === b;
+    return identical(a, b);
   }
   if (textOf(a) === textOf(b)) return true;
   const [of, to] = a instanceof Unknown ? [a, b] : [b as Unknown, a];
