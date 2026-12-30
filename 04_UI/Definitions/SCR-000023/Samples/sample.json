@@ -1,0 +1,47 @@
+{
+ "properties": {
+  "model": {
+   "status": "NotAvailable",
+   "link": "Unlinked",
+   "choices": []
+  },
+  "permitted": {
+   "repositories": false,
+   "workspaces": false,
+   "users": false
+  },
+  "narrow": {
+   "$": "viewing",
+   "path": "narrow"
+  }
+ },
+ "options": {
+  "状態": {
+   "利用可能な登録先なし（未連携）": {"model": {"status": "NotAvailable", "link": "Unlinked", "choices": []}},
+   "利用可能な登録先なし（連携済み）": {"model": {"status": "NotAvailable", "link": "Linked", "choices": []}},
+   "照会中": {"model": {"status": "Loading", "link": "Linked", "choices": []}},
+   "取得失敗": {"model": {"status": "Failure", "link": "Unknown", "choices": []}},
+   "登録なし": {"model": {"status": "NotRegistered", "link": "Linked", "choices": []}},
+   "管理のみ": {"model": {"status": "ManageOnly", "link": "Linked", "choices": []}},
+   "作業領域なし": {"model": {"status": "NoWorkspace", "link": "Linked", "choices": []}},
+   "作業先を失った": {"model": {"status": "Lost", "link": "Linked", "choices": [{"id": "atlas", "name": "Atlas"}, {"id": "beacon", "name": "Beacon"}]}},
+   "選ぶ前": {"model": {"status": "Choosing", "link": "Linked", "choices": [{"id": "atlas", "name": "Atlas"}, {"id": "beacon", "name": "Beacon"}]}},
+   "単体利用の登録なし": {"model": {"status": "NotRegistered", "choices": []}}
+  },
+  "管理の入口": {
+   "なし": {"permitted": {"repositories": false, "workspaces": false, "users": false}},
+   "すべて": {"permitted": {"repositories": true, "workspaces": true, "users": true}}
+  }
+ },
+ "events": {
+  "inquire": [
+   {"from": {"model": {"status": "NotAvailable"}}, "set": {"model": {"status": "Choosing", "link": "Linked", "choices": [{"id": "atlas", "name": "Atlas"}, {"id": "beacon", "name": "Beacon"}]}}},
+   {"from": {"model": {"status": "Failure"}}, "set": {"model": {"status": "Choosing", "link": "Linked", "choices": [{"id": "atlas", "name": "Atlas"}, {"id": "beacon", "name": "Beacon"}]}}},
+   {"from": {"model": {"status": "Choosing"}}, "set": {"model": {"status": "Choosing", "link": "Linked", "choices": [{"id": "atlas", "name": "Atlas"}, {"id": "beacon", "name": "Beacon"}]}}},
+   {"from": {"model": {"status": "NotRegistered"}}, "set": {"model": {"status": "Loading", "link": "Linked", "choices": []}}},
+   {"from": {"model": {"status": "ManageOnly"}}, "set": {"model": {"status": "Loading", "link": "Linked", "choices": []}}},
+   {"from": {"model": {"status": "NoWorkspace"}}, "set": {"model": {"status": "Loading", "link": "Linked", "choices": []}}},
+   {"from": {"model": {"status": "Lost"}}, "set": {"model": {"status": "Loading", "link": "Linked", "choices": []}}}
+  ]
+ }
+}

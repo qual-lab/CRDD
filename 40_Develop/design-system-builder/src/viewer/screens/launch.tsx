@@ -40,8 +40,8 @@ function Alone({ children }: { children: ReactNode }) {
   );
 }
 /** 開けない・表示されない理由。別の画面や空の表示を、成功に見せない。 */
-const Lack = ({ children }: { children: string }) => (
-  <p role="alert">{children}</p>
+const Lack = ({ children }: { children: ReactNode }) => (
+  <div role="alert">{children}</div>
 );
 /** 置く側の見本。対象の画面が出るまで、経路と条件を示す。 */
 function Placed({ way, children }: { way: Way; children: ReactNode }) {
@@ -50,9 +50,13 @@ function Placed({ way, children }: { way: Way; children: ReactNode }) {
     <>
       {!shown && (
         <Lack>
-          {`対象の画面を表示していません。経路：${way.from} の ${way.at}。` +
-            (way.when ? `条件：${way.when}。` : "") +
-            `見本の操作で開くか、開いた状態の開始値を ${way.from}/Samples の starts に書きます。`}
+          いまの見本の状態では、対象の画面を表示していません。
+          <details>
+            <summary>表示される条件</summary>
+            {`経路：${way.from} の ${way.at}。` +
+              (way.when ? `条件：${way.when}。` : "") +
+              `見本の操作で開くか、開いた状態の開始値を ${way.from}/Samples の starts に書きます。`}
+          </details>
         </Lack>
       )}
       {children}

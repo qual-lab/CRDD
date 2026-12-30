@@ -38,7 +38,7 @@ export default {
  },
  composition:{part:'Container',of:'@Region',
   appearance:choose('narrow',{Tracks:['Fill'],RowTracks:['Auto','Fill'],HeightMode:'Fill'},{Tracks:['Auto','Fill'],RowTracks:['Auto','Fill'],HeightMode:'Fill'}),children:[
-   {part:'Top',of:'@Region',appearance:choose('narrow',{Column:1,Row:1},{Column:2,Row:1}),children:[
+   {part:'Top',of:'@Region',props:{keepClear:true},appearance:choose('narrow',{Column:1,Row:1},{Column:2,Row:1}),children:[
     {slot:'titleBar',id:'TopContent',when:equals('variant','Base')},
     {part:'TitleBar',of:'TitleBar.Primary',when:equals('variant','Workbench'),props:{
      narrow:bind('narrow'),label:bind('titleBarContent.label'),leading:bind('titleBarContent.leading'),trailing:bind('titleBarContent.trailing'),
@@ -54,7 +54,7 @@ export default {
     }}
    ]},
    {part:'Main',of:'@Region',props:{role:'Section',label:bind('label')},appearance:choose('narrow',{Column:1,Row:2},{Column:2,Row:2}),children:[{value:bind('children')}]},
-   {part:'Common',of:'@Region',when:present('common'),props:{aboveClear:true},appearance:choose('narrow',{Position:'Absolute',Left:0,Right:0,Bottom:0,ZIndex:1},{Position:'Absolute',Right:0,Bottom:0,ZIndex:1}),children:[{slot:'common',id:'CommonContent'}]}
+   {part:'Common',of:'@Region',when:present('common'),props:{aboveClear:true},appearance:choose('narrow',{Position:'Absolute',Left:0,Bottom:0,ZIndex:1},{Position:'Absolute',Right:0,Bottom:0,ZIndex:1}),children:[{slot:'common',id:'CommonContent'}]}
   ]},
  // 上の帯・横の帯・主領域。横の帯は狭い幅で外す。
  layout:[{part:'TitleBar'},{part:'FunctionBar',variant:'Base',optional:true,when:'Wide'},{part:'FunctionBar',variant:'Workbench',when:'Wide'},{part:'Main'},{part:'Common',optional:true}]

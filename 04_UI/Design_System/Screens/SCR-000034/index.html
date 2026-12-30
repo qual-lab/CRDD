@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCR-000034 プロフィール</title>
+<link rel="stylesheet" href="../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../Viewer/viewer.css">
+<script defer src="../../index.js"></script>
+<script defer src="../../Products/Workbench/system.js"></script>
+<script defer src="../../Screens/SCR-000034/SCR-000034.js"></script>
+<script defer src="../../Viewer/viewer.js"></script>
+</head><body data-owner="UI-000021" data-id="SCR-000034">
+<div class="doc"><div class="top"><div><div class="eyebrow">SCR-000034 ／ 第1版・内容未承認</div><h1 id="title">プロフィール</h1></div><div id="tools" class="controls"></div></div>
+<div class="spec"><aside>
+<section id="purpose"><h2>概要と責務</h2>
+<p>本人が、自分の役割と連携を確かめ、連携の変更とログアウトを行う画面。対応する設計判断は UI-000021 の K016・K017。</p>
+<h3 id="frame">置く側との分担</h3>
+<div class="recordTable"><table><thead><tr><th>担当</th><th>決めること</th></tr></thead><tbody><tr><td>置く側の UI</td><td>重ねて開く・閉じる、閉じた後の復帰、未保存の入力の確認、ログアウト後の表示</td></tr><tr><td>この画面</td><td>本人・役割・連携・ログアウトの内容と、連携を外す前の確認</td></tr></tbody></table></div>
+<ul><li>起動に要る値は、本人の状態（<code>model</code>）だけとする。使用先・ソース管理・実行の一覧を受け取らない。</li><li>限定と通常のどちらからでも、同じ内容で開く。</li><li>開閉は、使用先・現在地・入力を変えない。</li></ul></section>
+<section><h2>設計根拠</h2>
+<h3 id="K001">K001 本人と役割</h3>
+<ul><li>名前と、共有環境での役割（管理者・管理担当・開発者）を示す。単体利用では「単体利用」と示す。</li><li>役割は、リポジトリの内容を使える権限ではないことを、連携の区画と分けて示す。</li></ul>
+<h3 id="K002">K002 Gitホスト連携と解除</h3>
+<ul><li>本人の確認（Google）と Gitホストの連携は、別のものとして示す。連携を外しても、本人の登録は残る。</li><li>連携済み・未連携・確かめられない・処理中を分ける。確かめられないときに、未連携とは示さない。</li><li>外す前に、使えなくなるものと残るものを示して確かめる。未保存の入力を失うおそれがあれば、同じ確認の中で伝え、確認を二つ重ねない。</li><li>連携と解除は、同じ場所の一つの操作とする。状態が変わっても、焦点を失わない。</li><li>外した後に、Gitホスト側の失効まで確かめられないときは、そのことを残して示す。</li><li>連携に失敗したら、理由を同じ区画に示し、元の状態を保つ。始められなかった理由は要求の答えとして、始めた後に分かった理由は連携の状態と一緒に受け取る。</li><li>処理中は、操作に「処理しています」と示し、焦点を残したまま受けない。</li><li>状態を確かめられないときの操作は「連携をやり直す」とし、未連携のときの「連携する」と分ける。</li></ul>
+<h3 id="K003">K003 ログアウト</h3>
+<ul><li>共有環境だけに置く。単体利用では出さない。</li><li>未保存の入力があれば、共通枠が離脱の確認を一度だけ出す。取り消すと、この画面と入力はそのまま残る。</li><li>失う入力がないときは、確認せずにログアウトする。</li><li>できなかったときは、理由をこの画面に示し、ログアウトしたとは示さない。</li><li>結果を待つ間（<code>signingOut</code>）は、待っていることを操作に示し、二度頼まない。</li><li>外部のアカウントのログアウトと、動いている作業の停止は含まない。</li></ul>
+<h3 id="K004">K004 本人の手続きへの入口</h3>
+<ul><li>自分のデータと依頼（K017）への入口を置く。プロフィールの表示で、その手続きを代替しない。</li><li>画面は未接続のため、開けないことと理由をこの画面に示す。</li></ul></section>
+<section id="guard"><h2>適用条件・保証</h2>
+<ul><li>連携の処理中は、連携の操作を二重に始めない。</li><li>本人が替わったら、前の本人の失敗と確認を残さない。</li><li>狭い幅でも、同じ順で一つの列に示す。</li></ul></section>
+<section id="validation"><h2>検証・未決事項</h2>
+<div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>未接続</td><td>実際の Gitホストの連携と解除、ログアウト、本人の手続きの画面</td></tr><tr><td>D案との差</td><td>連携を始める前の確認は置かない。外部の画面で本人が許可するため、確認が重なる</td></tr><tr><td>未評価</td><td>外部側の失効の確認方法、読み上げ、実機</td></tr></tbody></table></div></section>
+<section><h2>履歴</h2>
+<p>第1版（候補）　D案のプロフィールの表示から起こした。</p></section>
+<p class="muted">ds.6 ／ <code class="source">04_UI/Definitions/SCR-000034/screen_definition.md</code> ／ <a href="../../Screens/UI-000021/index.html#ref-SCR-000034">直接・内包利用と版</a> ／ <a href="../../Screens/UI-000021/flow.html?scene=SCR-000034">画面遷移</a></p></aside><div><div id="views"></div></div></div></div>
+<main class="product" hidden data-id="SCR-000034" data-view-choices="{&quot;UI-000021.ProfileScreen&quot;:&quot;UI-000021 を含む&quot;,&quot;single&quot;:&quot;画面だけ&quot;}"><div id="screen"></div></main>
+</body></html>

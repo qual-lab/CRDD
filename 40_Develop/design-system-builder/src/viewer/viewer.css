@@ -267,6 +267,7 @@ code.source{font-size:.92em;color:#525e6c;overflow-wrap:anywhere}
 .flowLine{fill:none;stroke:#4f7bb0;stroke-width:1.5;opacity:.75}
 .flowLine.maybe{stroke-dasharray:7 4}
 .flowLine.out{stroke:#7a828e;stroke-dasharray:2 4}
+.flowLine.within{stroke:#b57a2d;stroke-dasharray:10 3 2 3}
 .flowLine.on{stroke:#b04a00;stroke-width:2.5;opacity:1}
 .flowLine.off{opacity:.14}
 .flowLines marker path{fill:#4f7bb0}
@@ -293,6 +294,7 @@ code.source{font-size:.92em;color:#525e6c;overflow-wrap:anywhere}
 .flowLegend span::before{content:"";display:inline-block;width:32px;margin-right:7px;vertical-align:middle;border-top:2px solid #4f7bb0}
 .flowLegend .maybe::before{border-top-style:dashed}
 .flowLegend .out::before{border-top:2px dotted #7a828e}
+.flowLegend .within::before{border:0;height:2px;background:repeating-linear-gradient(90deg,#b57a2d 0 10px,transparent 10px 13px,#b57a2d 13px 15px,transparent 15px 18px)}
 .doc .flowJump,.doc .flowJump:hover{font:inherit;color:#164dad;background:none;border:none;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:2px 0;height:auto;min-height:0;text-align:left}
 .doc [data-flow-tools] input[type=checkbox]{width:18px;height:18px;min-height:0;cursor:pointer}
 .doc .flowDetail,.doc .flowMove .outside{color:#374255}

@@ -638,10 +638,15 @@ describe("正式な定義の閲覧", { skip, concurrency: 3 }, () => {
       assert.deepEqual([...trace.direct].sort(), screenParts.map(idOf).sort());
       assert.deepEqual([...trace.frame].sort(), uiParts.map(idOf).sort());
       // 向きは UI → 画面だけ。画面の側には、逆引きした配置と条件を示す。
-      assert.deepEqual(trace.placed, ["SCR-000021"]);
+      assert.deepEqual([...trace.placed].sort(), [
+        "SCR-000021",
+        "SCR-000022",
+        "SCR-000023",
+        "SCR-000034",
+      ]);
       assert.equal(
         trace.above,
-        'UI-000021 の SourceControl（current が "git"）',
+        'UI-000021 の SourceControl（access.stage が "Work" かつ current が "git" かつ sourceModel がある）',
       );
       const usersOf = (id) => trace.parts.find((x) => x.id === id).users;
       // UI と画面の両方が直接使う部品（Select）は、UI では画面を通る経路も分けて示す。
@@ -660,8 +665,13 @@ describe("正式な定義の閲覧", { skip, concurrency: 3 }, () => {
         splitter,
       );
       // Title Bar・Function Bar は Application / Workbench が組み立てるため、UI の直接の部品ではなく Application の構成部品として数える（二重に数えない）。
-      for (const id of ["CMP-000067", "CMP-000068"])
-        assert.deepEqual(usersOf(id), { "UI-000021": ["CMP-000093 経由"] }, id);
+      // ログインの前だけは、Application / Base に、UI が Title Bar を直に置く。
+      assert.deepEqual(usersOf("CMP-000067"), {
+        "UI-000021": ["直接", "CMP-000093 経由"],
+      });
+      assert.deepEqual(usersOf("CMP-000068"), {
+        "UI-000021": ["CMP-000093 経由"],
+      });
       assert.deepEqual(usersOf("CMP-000093"), { "UI-000021": ["直接"] });
       assert(
         await run(() =>
@@ -1865,7 +1875,7 @@ describe("正式な定義の閲覧", { skip, concurrency: 3 }, () => {
               .map((e) => e.getAttribute("aria-label"))
               .find((x) => x?.startsWith("作業領域：")),
             told: [...document.querySelectorAll("output,[role=status]")].some(
-              (e) => e.textContent.includes("未接続"),
+              (e) => e.textContent.includes("作業先は変えていません"),
             ),
           }));
       if (!(await run(() => !!document.querySelector("textarea"))))
@@ -1878,9 +1888,10 @@ describe("正式な定義の閲覧", { skip, concurrency: 3 }, () => {
         ).set.call(e, "書きかけ");
         e.dispatchEvent(new Event("input", { bubbles: true }));
       });
-      // 見本では「ファイル」への移動が受け付けられない。取り消しても、破棄して続けても、入力は残る。
+      // 見本の spec-draft は、確認の後に断られる。取り消しても、破棄して続けても、入力は残る。
       for (const answer of ["キャンセル", "破棄して移る"]) {
-        await press("ファイル");
+        await press("作業領域：");
+        await press("spec-draft", true);
         await press(answer);
         const now = await seen();
         assert.equal(now.draft, "書きかけ", answer);

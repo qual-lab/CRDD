@@ -3,48 +3,19 @@
  * @responsibility 確認と通知を実際に操作し、確認の文・取消・Esc・二度押しと、失う内容のない操作の直行、割り込みと残り時間、画面を離れた後の通知を確かめる。
  * @trace ERB-ST-052
  * @level ST
- * @scope 生成済みの MessageArea とソース管理の見本。画面を離れる場面は、応答例だけを替えた一時の生成物
+ * @scope 生成済みの MessageArea とソース管理の見本
  * @boundary 実際のブラウザー。file: だけを開き、通信はすべて遮断する
  */
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
-import {
-  area,
-  built,
-  clean,
-  copyDefinitions,
-  repository,
-} from "../../support/area.ts";
+import { clean, repository } from "../../support/area.ts";
 import { browserPath, shareBrowser, type Tab } from "../../support/browser.ts";
+import { operating } from "../../support/operate.ts";
 const design = join(repository, "04_UI/Design_System"),
   screen = "Screens/SCR-000021/index.html",
   part = "Products/Standard/Components/MessageArea/message_area.html",
-  whole = "?mode=preview&brand=crdd&theme=default",
-  helper = `window.h=(()=>{
-const flat=(e)=>e.innerText.replace(/\\s+/g,' ').trim(),
- name=(e)=>(e.getAttribute('aria-label')??(e.labels?.length?[...e.labels].map(l=>l.textContent).join(' '):e.textContent)).trim(),
- seen=(q,at=document)=>[...at.querySelectorAll(q)].filter(e=>e.checkVisibility()),
- one=(q,n,at)=>{const all=seen(q,at),e=all.find(e=>name(e)===n)??all.find(e=>name(e).startsWith(n));if(!e)throw Error('ない '+n+'／'+all.map(name).join('｜'));return e},
- press=(e)=>{e.focus();e.click()},
- dialog=()=>[...document.querySelectorAll('dialog[open]')].at(-1),
- field=(n)=>one('input:not([type]),input[type=text],textarea',n);
-return {
- press:(n)=>press(one('button',n)),
- answer:(n)=>press(one('button',n,dialog())),
- twice:(n)=>{const e=one('button',n,dialog());e.click();e.click()},
- escape:()=>dialog().dispatchEvent(new Event('cancel',{cancelable:true})),
- leave:()=>document.activeElement?.blur(),
- type:(n,v)=>{const e=field(n),p=e.tagName==='TEXTAREA'?HTMLTextAreaElement:HTMLInputElement;e.focus();Object.getOwnPropertyDescriptor(p.prototype,'value').set.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}))},
- pick:(n)=>press(seen('button').filter(e=>e.textContent.includes(n)).at(-1)),
- text:()=>flat(document.querySelector('.system')??document.body),
- asked:()=>dialog()?flat(dialog()):'',
- told:()=>seen('[role=status]').map(flat).filter(Boolean),
- focus:()=>document.activeElement===document.body?'（なし）':name(document.activeElement),
- bottom:()=>{const area=[...document.querySelectorAll('[role=status]')].map(e=>e.parentElement),w=innerWidth,h=innerHeight,found=[];
-  for(let x=4;x<w;x+=12)for(let y=h-60;y<h;y+=6){const e=document.elementFromPoint(x,y);if(e?.className?.includes?.('application-common')||area.includes(e)&&e.closest('.application-common'))found.push([x,y])}return found.length}
-}})()`;
+  whole = "?mode=preview&brand=crdd&theme=default";
 describe("確認と通知の操作", {
   // どの試験も、別のタブで開き直してから操作する。
   concurrency: 3,
@@ -55,31 +26,7 @@ describe("確認と通知の操作", {
     await browser.close();
     clean();
   });
-  const opened = async (
-    page: string,
-    query: string,
-    root = design,
-    width = 1440,
-    height = 1000,
-  ) => {
-    const t = await browser.tab(width, height);
-    // 済んだ試験のページを残すと、描画のプロセスが試験の数だけ増える。
-    after(() => t.close());
-    await t.open(join(root, page), query);
-    await t.until("document.querySelectorAll('button').length>2");
-    await t.run(helper);
-    return Object.assign(t, {
-      act: async (kind: string, ...args: string[]) => {
-        await t.run(`(h.${kind}(${args.map((a) => JSON.stringify(a))}),1)`);
-        await t.run(
-          "new Promise(r=>requestAnimationFrame(()=>setTimeout(()=>requestAnimationFrame(()=>r(1)),60)))",
-        );
-      },
-      asked: () => t.run<string>("h.asked()"),
-      tells: async (x: string) =>
-        (await t.run<string[]>("h.told()")).some((s) => s.includes(x)),
-    });
-  };
+  const opened = operating(browser, design);
   const quiet = (t: Tab) => assert.deepEqual([t.errors, t.requests], [[], []]),
     wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   type Opened = Awaited<ReturnType<typeof opened>>;
@@ -286,7 +233,7 @@ describe("確認と通知の操作", {
       quiet(t);
     }
   });
-  const pushedQuery = `${whole}&state=tree&v2=v1`,
+  const pushedQuery = `${whole}&state=tree&notice=v1`,
     pushed = "feature/ui-perf をプッシュしました",
     onward = "差分・コミットへ",
     named = (n: string) =>
@@ -294,16 +241,16 @@ describe("確認と通知の操作", {
     /** 操作の全体が画面の中で見え、上に何も重なっていない。 */
     clear = (n: string) =>
       `(()=>{const b=${named(n)},r=b.getBoundingClientRect();return [[r.left+3,r.top+3],[r.right-3,r.top+3],[r.left+3,r.bottom-3],[r.right-3,r.bottom-3]].every(([x,y])=>b.contains(document.elementFromPoint(x,y)))})()`;
-  /** 幅・高さと、下の操作の行の操作。最後の二つは、1280×800 の拡大200%と、1280×1024 の拡大400%の広さ。 */
-  for (const [width, height, main] of [
-    [320, 640, onward],
-    [390, 844, onward],
-    [880, 800, onward],
-    [1440, 900, "コミット ⌃"],
-    [640, 400, onward],
-    [320, 256, onward],
+  /** 幅・高さと、下の操作の行の操作。near は、その行のすぐ上に空きがあるか。最後の二つは、1280×800 の拡大200%と、1280×1024 の拡大400%の広さ。 */
+  for (const [width, height, main, near] of [
+    [320, 640, onward, false],
+    [390, 844, onward, true],
+    [880, 800, onward, true],
+    [1440, 900, "コミット ⌃", true],
+    [640, 400, onward, false],
+    [320, 256, onward, false],
   ] as const)
-    test(`通知は下の操作の行のすぐ上に出て、主操作・閉じる操作・焦点を隠さない（${width}×${height}）`, async () => {
+    test(`通知は下の操作の行より上に出て、主操作・閉じる操作・焦点を隠さない（${width}×${height}）`, async () => {
       const t = await opened(screen, pushedQuery, design, width, height);
       assert.equal(await t.tells(pushed), true);
       // 低い画面では、焦点を移すと、下の操作の行まで送られる。
@@ -313,7 +260,7 @@ describe("確認と通知の操作", {
       const gap = await t.run<number>(
         `Math.round(${named(main)}.getBoundingClientRect().top-document.querySelector('.application-common').getBoundingClientRect().bottom)`,
       );
-      assert.ok(gap >= 0 && gap <= 16, `すぐ上 ${gap}`);
+      assert.ok(gap >= 0 && (!near || gap <= 16), `すぐ上 ${gap}`);
       // 通知を出したまま、下の操作を使える。
       await t.act("press", main);
       assert.equal(await t.tells(pushed), true);
@@ -336,6 +283,79 @@ describe("確認と通知の操作", {
     await t.act("press", "コミット ⌃");
     await t.until(clear("コミットする"));
     assert.ok((await t.run<number>(lift)) > 100);
+    quiet(t);
+  });
+  for (const [width, height, go, names] of [
+    [
+      320,
+      640,
+      [],
+      ["複数選択", "選択操作", "変更を破棄", "＋ ステージ", onward],
+    ],
+    [
+      320,
+      640,
+      [onward, "コミット ⌃"],
+      ["次のファイル", "次の変更", "入力を閉じる"],
+    ],
+  ] as const)
+    test(`知らせは、一覧の途中や差分の上に固定した操作も隠さない（${width}×${height}・${go.length ? "差分" : "一覧"}）`, async () => {
+      const t = await opened(screen, pushedQuery, design, width, height);
+      for (const n of go) await t.act("press", n);
+      await t.act("leave");
+      assert.equal(await t.tells(pushed), true);
+      for (const n of names) assert.equal(await t.run(clear(n)), true, n);
+      assert.equal(await t.run(clear("閉じる")), true, "閉じる操作");
+      quiet(t);
+    });
+  test("知らせの外側では、下の操作をそのまま押せる", async () => {
+    const t = await opened(screen, pushedQuery, design, 880, 800);
+    await t.act("leave");
+    assert.equal(
+      await t.run(
+        "(()=>{const c=document.querySelector('.application-common'),r=c.getBoundingClientRect(),e=document.elementFromPoint(innerWidth-20,(r.top+r.bottom)/2);return r.width>0&&!!e&&!c.contains(e)})()",
+      ),
+      true,
+    );
+    quiet(t);
+  });
+  test("一覧の行へ焦点を移すと知らせがよけ、知らせの中へ移しても動かず、閉じられる", async () => {
+    const t = await opened(screen, pushedQuery, design, 390, 844),
+      top =
+        "Math.round(document.querySelector('.application-common').getBoundingClientRect().top)",
+      rows = [
+        "work-graph",
+        "work-desk",
+        "work.css",
+        "work-views",
+        "work.spec",
+        "uc_definition",
+        "new.ts",
+      ],
+      row = (n: string) =>
+        `[...document.querySelectorAll('.system [aria-selected],.system [role=option],.system button')].filter(e=>e.checkVisibility()&&e.textContent.includes(${JSON.stringify(n)})).at(-1)`,
+      places = new Set<number>();
+    for (const n of rows) {
+      await t.run(`(${row(n)}.focus(),1)`);
+      await t.act("text");
+      assert.equal(
+        await t.run(
+          `(()=>{const e=document.activeElement,r=e.getBoundingClientRect(),c=document.querySelector('.application-common').getBoundingClientRect();return e.textContent.includes(${JSON.stringify(n)})&&(r.bottom<=c.top+1||r.top>=c.bottom-1)})()`,
+        ),
+        true,
+        n,
+      );
+      places.add(await t.run<number>(top));
+    }
+    assert.ok(places.size > 1, "よけた行と、よけなかった行がある");
+    await t.run(`(${row("work-graph")}.focus(),1)`);
+    await t.act("text");
+    const before = await t.run<number>(top);
+    await t.run(`(${named("閉じる")}.focus(),1)`);
+    await t.act("text");
+    assert.equal(await t.run<number>(top), before, "押す前に動かない");
+    await t.act("press", "閉じる");
+    assert.equal(await t.tells(pushed), false);
     quiet(t);
   });
   test("失う内容のないステージ解除は、確認を出さずに進む", async () => {
@@ -420,22 +440,8 @@ describe("確認と通知の操作", {
     quiet(b);
   });
   test("プッシュの完了は、操作した画面がなくなった後も共通の位置に残る", async () => {
-    const root = area("message-left"),
-      file = join(root, "04_UI/Definitions/UI-000021/Samples/sample.json");
-    copyDefinitions(root, () => true);
-    const made = JSON.parse(readFileSync(file, "utf8"));
-    // 応答例だけを替える。見本の行き先に画面を足さず、今の画面を外す。
-    made.events.moveTo = [
-      { args: ["road"], from: {}, set: { current: "road" } },
-      ...made.events.moveTo.filter(
-        (x: { args: string[] }) => x.args[0] !== "road",
-      ),
-    ];
-    writeFileSync(file, JSON.stringify(made));
-    const out = await built(root),
-      query = `${whole}&state=tree&v2=v1`,
-      pushed = "feature/ui-perf をプッシュしました";
-    const t = await opened(screen, query, out);
+    const pushed = "feature/ui-perf をプッシュしました",
+      t = await opened(screen, `${whole}&state=tree&notice=v1`);
     assert.equal(await t.tells(pushed), true);
     await t.act("press", "計画と作業");
     assert.ok(
@@ -443,8 +449,13 @@ describe("確認と通知の操作", {
       "操作した画面は外れた",
     );
     assert.equal(await t.tells(pushed), true, "離れた後も残る");
-    await t.act("press", "閉じる");
-    assert.equal(await t.tells(pushed), false);
+    // 使用先を替えると外し、同じ使用先へ戻っても、済んだ知らせを見せ直さない。
+    await t.act("press", "リポジトリ");
+    await t.act("pick", "Beacon");
+    assert.equal(await t.tells(pushed), false, "別の使用先");
+    await t.act("press", "リポジトリ");
+    await t.act("pick", "Atlas");
+    assert.equal(await t.tells(pushed), false, "戻った後");
     quiet(t);
   });
 });

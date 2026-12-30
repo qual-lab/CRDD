@@ -33,6 +33,7 @@ import { useClear } from "./clear.ts";
 import { type Dragged, useDrag } from "./drag.ts";
 import { enter, pick, showPicked, type Way } from "./enter.ts";
 import { Flow } from "./flow.ts";
+import { resume } from "./focus.ts";
 import { type Floating, Target, useFloating } from "./layer.tsx";
 import {
   afterward,
@@ -210,7 +211,7 @@ export function Region(p: RegionProps) {
     <Area {...p} />
   );
 }
-/** 最前面の対話。開いている間だけ描き、閉じると、開く前の操作へ焦点を戻す。 */
+/** 最前面の対話。開いている間だけ描き、閉じると、開く前の操作か、それが消えていれば頼まれた行き先へ焦点を移す。 */
 function Modal({
   ref,
   open = true,
@@ -319,8 +320,7 @@ function Area(p: RegionProps) {
     return () => {
       release();
       dialog.close();
-      if (origin instanceof HTMLElement && origin.isConnected)
-        origin.focus({ preventScroll: true });
+      resume(origin);
     };
   }, [at, tag, occupy]);
   const own = useId(),

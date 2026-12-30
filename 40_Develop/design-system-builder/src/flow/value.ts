@@ -29,6 +29,8 @@ export class Unknown {
   readonly count: string | undefined;
   /** 並びのときの、代表の項目。 */
   readonly item: V;
+  /** 並びのときの、現れ得るすべての項目。条件によって入る項目が違うだけの並びが持つ。 */
+  readonly rows: readonly Row[] | undefined;
   constructor(
     key: string,
     more: {
@@ -42,6 +44,7 @@ export class Unknown {
       noted?: boolean;
       count?: string;
       item?: V;
+      rows?: readonly Row[] | undefined;
     } = {},
   ) {
     this.key = key;
@@ -55,6 +58,7 @@ export class Unknown {
     this.noted = more.noted ?? false;
     this.count = more.count;
     this.item = more.item;
+    this.rows = more.rows;
   }
   named(label: string): Unknown {
     return new Unknown(this.key, {
@@ -68,6 +72,7 @@ export class Unknown {
       noted: this.noted,
       ...(this.count ? { count: this.count } : {}),
       item: this.item,
+      rows: this.rows,
     });
   }
 }
@@ -119,6 +124,8 @@ export class Choice {
   }
 }
 export type V = unknown;
+/** 並びの一件と、入るために要る条件。 */
+export type Row = { readonly value: V; readonly when: readonly Unknown[] };
 /** 差し込む中身。 */
 export class Content {
   readonly nodes: readonly Resolved[];
@@ -160,7 +167,8 @@ export function alike(a: V, b: V): boolean {
       alike(a.has, b.has) &&
       alike(a.join, b.join) &&
       alike(a.parts, b.parts) &&
-      alike(a.item, b.item)
+      alike(a.item, b.item) &&
+      alike(a.rows, b.rows)
     );
   if (a instanceof Choice)
     return (
@@ -205,7 +213,7 @@ export function lend(v: V | Around): void {
     return;
   }
   // 印や処理は書き換わらない。中に持つ値だけをたどる。
-  if (v instanceof Unknown) lend(v.item);
+  if (v instanceof Unknown) for (const x of [v.item, v.rows]) lend(x);
   else if (v instanceof Choice) for (const x of [v.to, v.other]) lend(x);
   else if (v instanceof Fn) for (const x of [v.items, ...v.held]) lend(x);
   else if (v instanceof Content) lend(v.scope.vars);
@@ -410,6 +418,8 @@ export function branches<T>(
 }
 const plain = (v: V): v is Record<string, V> =>
   !!v && typeof v === "object" && Object.getPrototypeOf(v) === Object.prototype;
+/** 形を見分ける組の説明。決まらない項目を並べずに、見分ける名前だけを示す。 */
+export const titles = new WeakMap<object, string>();
 /** 値の名前。同じ値かの比較と、条件の説明に使う。 */
 export function textOf(v: V, label = false): string {
   if (v instanceof Unknown) return label ? v.label : v.key;
@@ -418,6 +428,8 @@ export function textOf(v: V, label = false): string {
   if (v instanceof Fn) return `${v.name}()`;
   if (isStr(v as never)) return `文言 ${(v as { id: string }).id}`;
   if (Array.isArray(v)) return `[${v.map((x) => textOf(x, label)).join(",")}]`;
+  const title = label && plain(v) ? titles.get(v) : undefined;
+  if (title) return title;
   if (plain(v))
     return `{${Object.entries(v)
       .map(([k, x]) => `${k}:${textOf(x, label)}`)
@@ -471,6 +483,41 @@ export function joined(list: readonly V[], other: () => Unknown): V {
     );
   }
   return other();
+}
+/** 並びの項目。項目の決まらない並びは、読めない。 */
+export const rowsOf = (v: V): readonly Row[] | undefined =>
+  Array.isArray(v)
+    ? v.map((value) => ({ value, when: [] }))
+    : v instanceof Unknown
+      ? v.rows
+      : undefined;
+/** 枝ごとに入る項目の違う並びを、項目ごとに、入る枝のすべてに共通の条件を付けてまとめる。 */
+export function gathered(
+  list: readonly Branch<V>[],
+): readonly Row[] | undefined {
+  const found = new Map<string, { value: V; when: Map<string, Unknown> }>();
+  for (const { value, asked } of list) {
+    const rows = rowsOf(value);
+    if (!rows) return undefined;
+    const facts = asked.map((x) => (x.is ? x.of : (denied(x.of) as Unknown)));
+    // 同じ項目が二つある並びは、項目ごとに分けられない。
+    if (new Set(rows.map((r) => textOf(r.value))).size < rows.length)
+      return undefined;
+    for (const r of rows) {
+      const key = textOf(r.value),
+        when = new Map([...facts, ...r.when].map((u) => [u.key, u])),
+        known = found.get(key);
+      if (!known) {
+        found.set(key, { value: r.value, when });
+        continue;
+      }
+      for (const k of known.when.keys()) if (!when.has(k)) known.when.delete(k);
+    }
+  }
+  return [...found.values()].map(({ value, when }) => ({
+    value,
+    when: [...when.values()],
+  }));
 }
 /** 決まらない値の項目。 */
 export const itemOf = (u: Unknown, k: string): Unknown =>

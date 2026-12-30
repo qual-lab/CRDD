@@ -40,9 +40,13 @@ function attach(to: Ref<never> | undefined, handle: Handle): () => void {
 }
 const keyOf = (name: string, keys: readonly Key[]) =>
   JSON.stringify([name, ...keys]);
+/** 契約に対応する配置。place は、所有者の中で配置を見分ける名前。 */
+type Supporter = { place: string; methods: Handle };
 export type Places<T> = {
   /** 処理が受け取る、配置の名前 → 公開の処理。 */
   children: T;
+  /** 契約の名前 → 対応する配置のうち、いま表示しているもの。 */
+  supporters: Readonly<Record<string, readonly Supporter[]>>;
   /** 配置へ渡す ref。initial は、置いたときに焦点を移すか。also は、同じ入口を受け取る差し込み先。 */
   ref: (
     name: string,
@@ -51,10 +55,11 @@ export type Places<T> = {
     also?: Ref<never> | undefined,
   ) => (handle: unknown) => () => void;
 };
-/** 所有者の一つの表示が持つ、配置の一覧。owner は誤りの説明に使う。 */
+/** 所有者の一つの表示が持つ、配置の一覧。owner は誤りの説明に使う。gathers は、契約ごとの対応する配置。 */
 export function usePlaces<T>(
   owner: string,
   places: Readonly<Record<string, How>>,
+  gathers: Readonly<Record<string, readonly string[]>> = {},
 ): Places<T> {
   const [made] = useState(() => {
     const now = new Map<string, Handle>(),
@@ -63,7 +68,27 @@ export function usePlaces<T>(
       outer = new Map<string, Ref<never> | undefined>(),
       /** 置いてから外れるまでの配置。同じ配置の入口が作り直されても、置き直したとは数えない。 */
       shown = new Set<string>(),
-      children = {};
+      children = {},
+      supporters = {};
+    // 読むたびに、そのとき表示しているものを集める。
+    for (const [pact, names] of Object.entries(gathers))
+      Object.defineProperty(supporters, pact, {
+        enumerable: true,
+        get: () =>
+          names.flatMap((name) =>
+            [...now].flatMap(([key, methods]) => {
+              const [own, ...keys] = JSON.parse(key) as [string, ...Key[]];
+              return own === name
+                ? [
+                    {
+                      place: [own, ...keys.map(encodeURIComponent)].join("/"),
+                      methods,
+                    },
+                  ]
+                : [];
+            }),
+          ),
+      });
     for (const [name, how] of Object.entries(places)) {
       const one = (...keys: readonly Key[]) => now.get(keyOf(name, keys));
       Object.defineProperty(children, name, {
@@ -117,7 +142,7 @@ export function usePlaces<T>(
       }
       return found;
     };
-    return { children: children as T, ref };
+    return { children: children as T, supporters, ref };
   });
   return made;
 }

@@ -9,7 +9,7 @@
 <script defer src="../../Screens/SCR-000021/SCR-000021.js"></script>
 <script defer src="../../Viewer/viewer.js"></script>
 </head><body data-owner="UI-000021" data-id="SCR-000021">
-<div class="doc"><div class="top"><div><div class="eyebrow">SCR-000021 ／ 第6版・内容未承認</div><h1 id="title">ソース管理</h1></div><div id="tools" class="controls"></div></div>
+<div class="doc"><div class="top"><div><div class="eyebrow">SCR-000021 ／ 第7版・内容未承認</div><h1 id="title">ソース管理</h1></div><div id="tools" class="controls"></div></div>
 <div class="spec"><aside>
 <section id="purpose"><h2>概要と責務</h2>
 <p>どの変更を確定するかを決める画面。</p>
@@ -17,7 +17,7 @@
 <h3 id="frame">置く側との分担</h3>
 <p>どの UI からも置ける主領域の画面で、置く側の ID・経路・機能の値を持たない。</p>
 <div class="recordTable"><table><thead><tr><th>担当</th><th>決めること</th></tr></thead><tbody><tr><td>置く側の UI</td><td>配置、表示の条件、渡す値。<code>composition</code> に書く</td></tr><tr><td>この画面</td><td>主領域（Page Header・条件・各表示の配置）、コミット・ファイルの選択・絞り込み・差分・下書き・ペインの表示・確認</td></tr></tbody></table></div>
-<ul><li>狭い幅・作業領域・通知は、公開入力で受ける。</li><li>別タブで開く求めと、離脱の確認の答えは、通知で返す。</li><li>未保存の有無と確認の開始は、公開の処理 <code>unsaved</code>・<code>confirmLeave</code> で置く側が使う。</li><li>主領域の方式と狭い幅の方法は、UI-000021 の引渡し（<code class="source">04_UI/Definitions/UI-000021/ui_definition.md</code>）に従う。</li><li>画面の外への業務の遷移と実際の通信は含めない。</li></ul></section>
+<ul><li>狭い幅・作業領域は、公開入力で受ける。</li><li>共通枠の移動や使用先の変更の結果は、受け取らない。共通枠が自分の位置で示す。</li><li>別タブで開く求めと、離脱の確認の答えは、通知で返す。別タブへは、表示・版・選択中のファイルとコミットを渡し、入力は渡さない。</li><li>未保存の有無と確認の開始は、公開の処理 <code>unsaved</code>・<code>confirmLeave</code> で置く側が使う。確認には番号と目的を受け取り、答え（<code>decideLeave</code>）に同じ番号を付けて返す。</li><li>主領域の方式と狭い幅の方法は、UI-000021 の引渡し（<code class="source">04_UI/Definitions/UI-000021/ui_definition.md</code>）に従う。</li><li>画面の外への業務の遷移と実際の通信は含めない。</li></ul></section>
 <section id="structure"><h2>設計根拠</h2>
 <p>表示ごとに、何を対象にし、何を混ぜないかを決める。</p>
 <h3 id="K001">K001 作業ツリー</h3>
@@ -38,7 +38,7 @@
 <h4 id="K006">K006 下書きの破棄</h4>
 <p>書きかけのコミットメッセージだけを消す。ファイルとステージは残るため、消えるのが下書きだけであることを示す。</p>
 <h4 id="K007">K007 未保存の入力を残した離脱</h4>
-<p>機能の移動・作業領域の変更・実行の表示の前に、置く側の求めで出す。下書きだけ・除外パターンの入力だけ・両方を、一つの確認の文の違いとして扱う。同意は移動の成立ではない。移れなかったときは入力を残し、理由を示す。</p>
+<p>機能・使用先・実行・履歴の移動とログアウトの前に、置く側の求めで出す。下書きだけ・除外パターンの入力だけ・両方を、一つの確認の文の違いとして扱う。続けると行う操作は、置く側が目的（<code>LeavePurpose</code>）で渡す。画面の移動・使用先の変更は「破棄して移る」、ログアウトは「破棄してログアウト」と示す。同意は移動の成立ではない。移れなかったときは入力を残し、理由を示す。</p>
 <h4 id="K008">K008 除外パターンの削除</h4>
 <p>利用者が書いたルールだけを対象にする。ファイルは消えないことを示す。</p>
 <h4 id="K009">K009 変更の破棄</h4>
@@ -50,7 +50,7 @@
 <h4 id="K012">K012 コミット前の再確認</h4>
 <p>下書きを書いた後に対象が変わったときに出す。確定できるのは、確認が示した版のままで、コミットできる対象が残っている間だけとする。使えないときは、版が変わったのか、対象を読めないのかを分けて示す。破棄ではないため、主の操作として示す。</p>
 <h4 id="K013">K013 プッシュの完了</h4>
-<p>相手に届いたと確かめられたときだけ、共通の位置で知らせる。受け付けただけ・断られた・結果が分からないときは、完了として知らせない。別の画面へ移っても届く。別の作業領域を見ている間は見せない。</p>
+<p>相手に届いたと確かめられたときだけ、共通の位置で知らせる。受け付けただけ・断られた・結果が分からないときは、完了として知らせない。別の画面へ移っても届く。使用先か本人が替わったら見せず、戻っても見せ直さない（UI-000021 の K023（<code class="source">04_UI/Definitions/UI-000021/ui_definition.md#k023</code>））。</p>
 <h3>部品との分担</h3>
 <ul><li>一覧の選択と焦点は画面、表示の方式と境界（左右・上下）は Split View、見出し・切替・本文の配置は Main Content が持つ。</li><li>ファイルの行は選択の操作で、チェックの入力ではない。</li><li>同じパスでも、区分ごとに開閉する。</li><li>左右の比較と折り返しは、互いに独立させる。</li></ul></section>
 <section id="guard"><h2>適用条件・保証</h2>
@@ -61,6 +61,7 @@
 <ul><li>標準・多件は架空の内容。</li><li>K001〜K005 の代表の操作を再構成し、各表示を選定版と照合した。UI-000021 を含む表示では、共通の操作（外観・作業領域・機能の移動）も試せる。差分の「一覧で表示」は、同じパスの行へ戻す。</li><li>長い名前の折り返し、独立した検索、下書き、選択を確認した（基準・条件と観測（<code class="source">99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#ds6</code>））。</li><li>比較の例は、一つのファイルに一つの変更ブロック。</li><li>再読込で、模擬の変更は消える。</li></ul>
 <div class="recordTable"><table><thead><tr><th>未確認・対象外</th><th>範囲</th></tr></thead><tbody><tr><td>対象外</td><td>ファイル閲覧への接続、実際の Git 操作、サブモジュールの追加と削除、複雑なルールの照合</td></tr><tr><td>未評価</td><td>実際の認可、競合と回復、実機と読み上げ</td></tr><tr><td>未実施</td><td>実際の移植</td></tr></tbody></table></div></section>
 <section><h2>履歴</h2>
+<p>第7版（候補）　共通枠の結果を受け取る入力をなくし、別タブへ渡す条件に版と選択中の対象を加えた。K001〜K013 の番号と意味は変えていない。</p>
 <p>第6版（候補）　狭い幅の進退を Split View の標準の操作へそろえ、確認と通知を名前の付いた定義（K006〜K013）にした。見せる本文がないときの操作と、作業領域を替えた後に残る選択をなくした（経緯（<code class="source">99_Roadmap/Changes/CHG-000083/ui-review/messages-and-transitions.md</code>））。この画面の設計の本文を、HTML からこの定義書へ移した。閲覧の HTML は定義書と定義から生成する。HTML から移した本文は、移すときには内容・保証・K-ID を変えていない。その後に足した内容（K006〜K013 など）は、この版の候補である。</p></section>
 <p class="muted">ds.6 ／ <code class="source">04_UI/Definitions/SCR-000021/screen_definition.md</code> ／ <a href="../../Screens/UI-000021/index.html#ref-SCR-000021">直接・内包利用と版</a> ／ <a href="../../Screens/UI-000021/flow.html?scene=SCR-000021">画面遷移</a></p></aside><div><div id="views"></div></div></div></div>
 <main class="product" hidden data-id="SCR-000021" data-view-choices="{&quot;UI-000021.SourceControl&quot;:&quot;UI-000021 を含む&quot;,&quot;single&quot;:&quot;画面だけ&quot;}"><div id="screen"></div></main>

@@ -295,10 +295,15 @@ export function flow(root: HTMLElement): void {
         d = `M${a.right} ${y1}C${x + m} ${y1} ${x + m} ${y2} ${b.right} ${y2}`;
       }
       const sure = l.items.some((m) => m.grade === "confirmed"),
-        out = l.items.every((m) => m.grade === "outside");
+        out = l.items.every((m) => m.grade === "outside"),
+        // 閉じた場面の中の確認・重ねた表示へ出るだけで、その場面へは移らない。
+        within = l.items.every((m) => {
+          const s = scenes.get(m.to);
+          return s && m.to !== l.to && over(s);
+        });
       svg("path", paper, {
         d,
-        class: `flowLine ${out ? "out" : sure ? "sure" : "maybe"}${on ? " on" : selected ? " off" : ""}`,
+        class: `flowLine ${out ? "out" : sure ? "sure" : "maybe"}${within ? " within" : ""}${on ? " on" : selected ? " off" : ""}`,
         "marker-end": `url(#flowArrow${on ? "on" : ""})`,
       });
     }

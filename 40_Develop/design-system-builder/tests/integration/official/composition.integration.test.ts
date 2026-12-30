@@ -30,6 +30,7 @@ import { must } from "../../../src/contracts/must.ts";
 import { plan, subjectOf } from "../../../src/contracts/placement.ts";
 import { relationsOf } from "../../../src/contracts/relations.ts";
 import { structureOf, subjectFrom } from "../../../src/contracts/portable.ts";
+
 const read = (f: string) => readFileSync(f, "utf8"),
   { logical } = await load("generator/design"),
   entry = placeable(product, logical.definitions),
@@ -252,7 +253,11 @@ test("ID を渡すと、描画を作らずに公開入力・構成・利用関�
     {
       from: "UI-000021",
       places: [
-        { in: "UI-000021", at: "SourceControl", when: 'current が "git"' },
+        {
+          in: "UI-000021",
+          at: "SourceControl",
+          when: 'access.stage が "Work" かつ current が "git" かつ sourceModel がある',
+        },
       ],
     },
   ]);

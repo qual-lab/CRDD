@@ -8,6 +8,7 @@ import { headOf, type Message } from "../contracts/messages.ts";
 import {
   type Asked,
   type Explored,
+  orderKey,
   type Point,
   pathTo,
   type Step,
@@ -307,11 +308,14 @@ export function flowOf(
           `${textOf(e.props.panel)}=${textOf(e.props.item)}`,
           labelOf(e),
         );
+  /** 要素を中に持つ、重ねた表示。 */
+  const covering = (p: Point, e: Elem): Elem | undefined =>
+    p.look.overlays.find((o) => pathTo(e).includes(o));
   /** 重ねた表示を除いた、いま見えている場面。外側から並べる。 */
   const base = once((p: Point): readonly Spot[] => {
     const inner: Spot[] = [];
     for (const e of p.look.views)
-      if (e.unit)
+      if (e.unit && !covering(p, e))
         inner.push({
           id: e.unit.id,
           kind: "view",
@@ -544,7 +548,7 @@ export function flowOf(
     ...explored.outer.keys(),
     ...points.flatMap((p) =>
       [...p.state.keys()].filter(
-        (k) => k !== widthKey && !p.tree.held.get(k)?.state,
+        (k) => k !== widthKey && k !== orderKey && !p.tree.held.get(k)?.state,
       ),
     ),
   ]);
@@ -563,7 +567,7 @@ export function flowOf(
       return list;
     };
   // 現在地の印が、外から受ける値とそろう操作。要求の値から、行き先の表示を確かめられる。
-  const placeOf = (e: Elem, to: V): Point[] | undefined => {
+  const placeOf = (e: Elem, to: V, now: Point): Point[] | undefined => {
     if (to === undefined || to instanceof Unknown || typeof to === "object")
       return;
     const seen = marksOf(e.path);
@@ -573,7 +577,16 @@ export function flowOf(
     );
     return k === undefined
       ? undefined
-      : points.filter((p) => p.start && p.state.get(k) === to);
+      : points.filter(
+          (p) =>
+            p.start &&
+            p.state.get(k) === to &&
+            // 行き先のほかに外から受ける値は、変わらないものとして探す。
+            given.every(
+              (x) =>
+                x === k || textOf(p.state.get(x)) === textOf(now.state.get(x)),
+            ),
+        );
   };
 
   type Raw = {
@@ -654,13 +667,14 @@ export function flowOf(
       if (x.kind === "ask") {
         const to = x.args.length === 1 ? x.args[0] : undefined,
           args = x.args.map((a) => say(a)),
-          found = placeOf(elem, to);
+          found = placeOf(elem, to, p);
         if (found?.length) {
           for (const t of found) {
             if (widthOf(t) !== width) continue;
             const chain = base(t),
               dest = chain[1];
-            if (dest) {
+            // いま見えている画面は、その値で現れる行き先とは言えない。
+            if (dest && !base(p).some((x) => x.id === dest.id)) {
               add({
                 ...more,
                 to: dest.id,
@@ -753,7 +767,13 @@ export function flowOf(
       a = before.at(-1) as Spot,
       b = after.at(-1) as Spot;
     const over = (x: Spot) => x.kind === "overlay" || x.kind === "message";
-    if (over(b) && b.id !== a.id) {
+    // 重ねた表示を閉じて、その下に開いていた表示へ戻る。
+    const under =
+      over(a) &&
+      over(b) &&
+      b.id !== a.id &&
+      stack(p).some((e) => overSpot(e).id === b.id);
+    if (over(b) && b.id !== a.id && !under) {
       add({
         ...more,
         to: b.id,
@@ -761,7 +781,7 @@ export function flowOf(
       });
       return done;
     }
-    if (over(a) && !over(b)) {
+    if (over(a) && (!over(b) || under)) {
       const m = a.elem && messageAt(a.elem)?.message;
       let answer: string | undefined;
       if (m)
@@ -891,11 +911,16 @@ export function flowOf(
       all.every((t) => t.get(k) === is),
     );
     // 済んだ操作を二度使わないための条件は、行き先を分けない。移るどの枝でも「まだ済ませていない」なら、操作できる条件とする。
-    for (const k of noted) {
-      const [one, ...more] = unique(g.raw.map((r) => r.term.get(k)));
-      if (one === false && !more.length && !need.some((n) => n[0] === k))
-        need.push([k, one]);
-    }
+    const open = [...noted].filter((k) => g.raw.every((r) => !r.term.get(k))),
+      whole = open.filter((k) => g.raw.every((r) => r.term.has(k)));
+    // 同じ操作でも、確認の引数が違うと条件は別になる。枝ごとにどれか一つがあれば、合わせて一つとみなす。
+    const guards = whole.length
+      ? whole
+      : g.raw.every((r) => open.some((k) => r.term.has(k)))
+        ? open
+        : [];
+    for (const k of guards)
+      if (!need.some((n) => n[0] === k)) need.push([k, false]);
     for (const key of by) {
       const list = g.raw.filter(
           (r) => `${r.to}\n${r.kind}\n${r.answer}` === key,
@@ -942,7 +967,7 @@ export function flowOf(
           owner: viewOf(g.elem.inst).unit.id,
         },
         ...(g.through ? { through: g.through } : {}),
-        need: [...need.map(said), ...state],
+        need: [...unique(need.map(said)), ...state],
         when,
         ...(one.answer ? { answer: one.answer } : {}),
         ...(one.args

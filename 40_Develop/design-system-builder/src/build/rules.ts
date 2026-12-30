@@ -86,14 +86,16 @@ export type Read = {
   whole: boolean;
   /** 置いた部品（children）から呼ぶ、配置と処理の名前。whole は、名前で書いていない読み方がある。 */
   places: Places;
+  /** 契約に対応する配置の一覧（supporters）から読む、契約の名前。 */
+  pacts: Pick<Places, "names" | "whole">;
 };
 type Places = {
   names: Set<string>;
   calls: [place: string, method: string][];
   whole: boolean;
 };
-/** 関数の中の、children.<配置>.<処理> の読み方。 */
-function placesOf(f: Node): Places {
+/** 関数の中の、children.<配置>.<処理> の読み方。from は、項目を読む引数の名前。 */
+function placesOf(f: Node, from = "children"): Places {
   const found: Places = { names: new Set(), calls: [], whole: false };
   const fromPattern = (p: unknown): void => {
     if (!isNode(p) || p.type !== "ObjectPattern") {
@@ -106,7 +108,7 @@ function placesOf(f: Node): Places {
       else found.names.add(k);
     }
   };
-  /** children.X か children.X(…) の、X。 */
+  /** <from>.X か <from>.X(…) の、X。 */
   const placeOf = (x: unknown): string | undefined => {
     let at = bare(x);
     if (at?.type === "ChainExpression") at = bare(at.expression);
@@ -116,7 +118,7 @@ function placesOf(f: Node): Places {
       !at.computed &&
       isNode(at.object) &&
       at.object.type === "Identifier" &&
-      at.object.name === "children"
+      at.object.name === from
       ? ((at.property as Node).name as string)
       : undefined;
   };
@@ -127,7 +129,7 @@ function placesOf(f: Node): Places {
     }
     if (!isNode(x)) return;
     if (x.type === "Identifier") {
-      if (x.name === "children") found.whole = true;
+      if (x.name === from) found.whole = true;
       return;
     }
     if (x.type === "MemberExpression" && !x.computed) {
@@ -143,7 +145,7 @@ function placesOf(f: Node): Places {
       x.type === "VariableDeclarator" &&
       isNode(x.init) &&
       x.init.type === "Identifier" &&
-      x.init.name === "children"
+      x.init.name === from
     ) {
       fromPattern(x.id);
       return;
@@ -158,10 +160,10 @@ function placesOf(f: Node): Places {
   const [first, ...rest] = f.params as readonly Node[];
   if (isNode(first) && first.type === "ObjectPattern")
     for (const q of first.properties as readonly Node[])
-      if (q.type === "Property" && keyOf(q) === "children" && isNode(q.value)) {
+      if (q.type === "Property" && keyOf(q) === from && isNode(q.value)) {
         if (q.value.type !== "Identifier") fromPattern(q.value);
         // 別の名前で受けたときは、どの配置を呼ぶかを追わず、すべてに入口を付ける。
-        else if (q.value.name !== "children") found.whole = true;
+        else if (q.value.name !== from) found.whole = true;
       }
   look(rest);
   look(f.body);
@@ -174,20 +176,30 @@ function readsOf(f: Node | undefined): Read {
     names: new Set(),
     whole: true,
     places: { ...noPlaces(), whole: true },
+    pacts: { ...noPlaces(), whole: true },
   });
   if (!f || !/Function/.test(f.type)) return all();
   const [first] = f.params as readonly Node[];
-  if (!first) return { names: new Set(), whole: false, places: noPlaces() };
+  if (!first)
+    return {
+      names: new Set(),
+      whole: false,
+      places: noPlaces(),
+      pacts: noPlaces(),
+    };
   const pattern = first.type === "AssignmentPattern" ? first.left : first;
   if (!isNode(pattern) || pattern.type !== "ObjectPattern") return all();
   const names = (pattern.properties as readonly Node[]).map((q) =>
     q.type === "Property" ? keyOf(q) : undefined,
   );
-  const whole = names.includes(undefined);
+  const whole = names.includes(undefined),
+    read = (from: string) =>
+      names.includes(from) ? placesOf(f, from) : { ...noPlaces(), whole };
   return {
     names: new Set(names.filter((n) => n !== undefined)),
     whole,
-    places: names.includes("children") ? placesOf(f) : { ...noPlaces(), whole },
+    places: read("children"),
+    pacts: read("supporters"),
   };
 }
 /** 関数を外へ書いた定義（名前で渡したもの）は、同じファイルの宣言をたどる。 */

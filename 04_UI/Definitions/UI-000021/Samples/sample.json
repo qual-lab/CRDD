@@ -1,113 +1,189 @@
 {
  "with": ["SCR-000021"],
  "properties": {
+  "brand": {
+   "id": {"$": "viewing", "path": "brand"},
+   "themes": {"$": "viewing", "path": "themes"}
+  },
+  "initialTheme": {
+   "$": "viewing",
+   "path": "theme"
+  },
+  "locale": {
+   "$": "viewing",
+   "path": "locale"
+  },
+  "access": {
+   "$": "sample",
+   "path": "UI-000021/sample.data.first"
+  },
   "current": "git",
-  "brand": {"id": {"$": "viewing", "path": "brand"}, "themes": {"$": "viewing", "path": "themes"}},
-  "initialTheme": {"$": "viewing", "path": "theme"},
-  "locale": {"$": "viewing", "path": "locale"},
-  "repository": {"id": "atlas", "name": "Atlas"},
-  "workspaces": [
-   {"id": "main", "name": "メイン", "kind": "Direct"},
-   {"id": "ui-perf", "name": "ui-perf", "kind": "Isolation"}
-  ],
-  "initialWorkspace": "ui-perf",
-  "initials": "YK",
+  "profile": {
+   "$": "sample",
+   "path": "UI-000021/sample.data.owner"
+  },
+  "permitted": {
+   "$": "sample",
+   "path": "UI-000021/sample.data.every"
+  },
+  "repositories": {
+   "$": "sample",
+   "path": "UI-000021/sample.data.repositories"
+  },
+  "workspaces": {
+   "$": "sample",
+   "path": "UI-000021/sample.data.atlasSpaces"
+  },
   "source": {
    "status": "Ready",
-   "runs": [
-    {
-     "key": "run-184",
-     "workspace": "ui-perf",
-     "task": {"key": "task-184", "display": "TSK-000184"},
-     "attempt": {"key": "attempt-184-1", "display": "ATM-000001"},
-     "title": "差分の初期描画を短縮",
-     "state": "Waiting",
-     "ai": "Claude",
-     "phase": "レビュー",
-     "elapsed": "6分"
-    },
-    {
-     "key": "run-223",
-     "workspace": "ui-perf",
-     "task": {"key": "task-223", "display": "TSK-000223"},
-     "attempt": {"key": "attempt-223-2", "display": "ATM-000002"},
-     "title": "権限照合",
-     "state": "Running",
-     "ai": "Codex",
-     "phase": "是正",
-     "elapsed": "11分"
-    },
-    {
-     "key": "run-224",
-     "workspace": "ui-perf",
-     "task": {"key": "task-224", "display": "TSK-000224"},
-     "attempt": {"key": "attempt-224-3", "display": "ATM-000003"},
-     "title": "表示検証",
-     "state": "Running",
-     "ai": "Claude",
-     "phase": "編集",
-     "elapsed": "16分"
-    },
-    {
-     "key": "run-225",
-     "workspace": "ui-perf",
-     "task": {"key": "task-225", "display": "TSK-000225"},
-     "attempt": {"key": "attempt-225-1", "display": "ATM-000001"},
-     "title": "委任範囲の確認",
-     "state": "Waiting",
-     "ai": "Codex",
-     "phase": "レビュー",
-     "elapsed": "21分"
-    },
-    {
-     "key": "run-231",
-     "workspace": "main",
-     "task": {"key": "task-231", "display": "TSK-000231"},
-     "attempt": {"key": "attempt-231-2", "display": "ATM-000002"},
-     "title": "配布物照合",
-     "state": "Running",
-     "ai": "Claude",
-     "phase": "編集",
-     "elapsed": "26分"
-    },
-    {
-     "key": "run-232",
-     "workspace": "main",
-     "task": {"key": "task-232", "display": "TSK-000232"},
-     "attempt": {"key": "attempt-232-3", "display": "ATM-000003"},
-     "title": "手順の検証",
-     "state": "Running",
-     "ai": "Codex",
-     "phase": "是正",
-     "elapsed": "31分"
-    },
-    {
-     "key": "run-204",
-     "workspace": "main",
-     "task": {"key": "task-204", "display": "TSK-000204"},
-     "attempt": {"key": "attempt-204-1", "display": "ATM-000001"},
-     "title": "公開前の回帰テスト",
-     "state": "Running",
-     "ai": "Claude",
-     "phase": "編集",
-     "elapsed": "36分"
-    },
-    {
-     "key": "run-205",
-     "workspace": "main",
-     "task": {"key": "task-205", "display": "TSK-000205"},
-     "attempt": {"key": "attempt-205-2", "display": "ATM-000002"},
-     "title": "導入手順のリンクを検査",
-     "state": "Running",
-     "ai": "Codex",
-     "phase": "レビュー",
-     "elapsed": "41分"
-    }
-   ]
+   "runs": {"$": "sample", "path": "UI-000021/sample.data.runs"}
   },
-  "monitorNote": "閲覧できる実行のみ。この見本では行き先の画面へ移りません。"
+  "initialProfile": false,
+  "sourceOpenings": {
+   "fetch": "Within",
+   "pull": "Within",
+   "push": "Within",
+   "merge": "Same",
+   "reference": "Separate"
+  },
+  "monitorNote": "閲覧できる実行のみ。この見本では、行き先の画面は未接続です。"
+ },
+ "data": {
+  "runs": [
+   {"key": "run-184", "workspace": "ui-perf", "task": {"key": "task-184", "display": "TSK-000184"}, "attempt": {"key": "attempt-184-1", "display": "ATM-000001"}, "title": "差分の初期描画を短縮", "state": "Waiting", "ai": "Claude", "phase": "レビュー", "elapsed": "6分"},
+   {"key": "run-223", "workspace": "ui-perf", "task": {"key": "task-223", "display": "TSK-000223"}, "attempt": {"key": "attempt-223-2", "display": "ATM-000002"}, "title": "権限照合", "state": "Running", "ai": "Codex", "phase": "是正", "elapsed": "11分"},
+   {"key": "run-224", "workspace": "ui-perf", "task": {"key": "task-224", "display": "TSK-000224"}, "attempt": {"key": "attempt-224-3", "display": "ATM-000003"}, "title": "表示検証", "state": "Running", "ai": "Claude", "phase": "編集", "elapsed": "16分"},
+   {"key": "run-225", "workspace": "ui-perf", "task": {"key": "task-225", "display": "TSK-000225"}, "attempt": {"key": "attempt-225-1", "display": "ATM-000001"}, "title": "委任範囲の確認", "state": "Waiting", "ai": "Codex", "phase": "レビュー", "elapsed": "21分"},
+   {"key": "run-231", "workspace": "main", "task": {"key": "task-231", "display": "TSK-000231"}, "attempt": {"key": "attempt-231-2", "display": "ATM-000002"}, "title": "配布物照合", "state": "Running", "ai": "Claude", "phase": "編集", "elapsed": "26分"},
+   {"key": "run-232", "workspace": "main", "task": {"key": "task-232", "display": "TSK-000232"}, "attempt": {"key": "attempt-232-3", "display": "ATM-000003"}, "title": "手順の検証", "state": "Running", "ai": "Codex", "phase": "是正", "elapsed": "31分"},
+   {"key": "run-204", "workspace": "main", "task": {"key": "task-204", "display": "TSK-000204"}, "attempt": {"key": "attempt-204-1", "display": "ATM-000001"}, "title": "公開前の回帰テスト", "state": "Running", "ai": "Claude", "phase": "編集", "elapsed": "36分"},
+   {"key": "run-205", "workspace": "main", "task": {"key": "task-205", "display": "TSK-000205"}, "attempt": {"key": "attempt-205-2", "display": "ATM-000002"}, "title": "導入手順のリンクを検査", "state": "Running", "ai": "Codex", "phase": "レビュー", "elapsed": "41分"}
+  ],
+  "repositories": [
+   {"id": "atlas", "name": "Atlas"},
+   {"id": "beacon", "name": "Beacon"},
+   {"id": "cinder", "name": "Cinder"}
+  ],
+  "atlasSpaces": [
+   {"id": "main", "name": "メイン", "kind": "Direct"},
+   {"id": "ui-perf", "name": "ui-perf", "kind": "Isolation"},
+   {"id": "spec-draft", "name": "spec-draft", "kind": "Isolation"}
+  ],
+  "beaconSpaces": [
+   {"id": "main", "name": "メイン", "kind": "Direct"}
+  ],
+  "first": {
+   "stage": "Work",
+   "session": "p1",
+   "scope": "s1",
+   "repository": {"id": "atlas", "name": "Atlas"},
+   "workspace": {"id": "ui-perf", "name": "ui-perf", "kind": "Isolation"}
+  },
+  "direct": {
+   "stage": "Work",
+   "session": "p1",
+   "scope": "s2",
+   "repository": {"id": "atlas", "name": "Atlas"},
+   "workspace": {"id": "main", "name": "メイン", "kind": "Direct"}
+  },
+  "isolated": {
+   "stage": "Work",
+   "session": "p1",
+   "scope": "s3",
+   "repository": {"id": "atlas", "name": "Atlas"},
+   "workspace": {"id": "ui-perf", "name": "ui-perf", "kind": "Isolation"}
+  },
+  "other": {
+   "stage": "Work",
+   "session": "p1",
+   "scope": "s4",
+   "repository": {"id": "beacon", "name": "Beacon"},
+   "workspace": {"id": "main", "name": "メイン", "kind": "Direct"}
+  },
+  "choosing": {
+   "stage": "Start",
+   "session": "p1",
+   "scope": "s5",
+   "start": {"choices": [{"id": "atlas", "name": "Atlas"}, {"id": "beacon", "name": "Beacon"}], "status": "Choosing", "link": "Linked"}
+  },
+  "owner": {
+   "id": "yk",
+   "name": "山田 香織",
+   "initials": "YK",
+   "role": "Administrator",
+   "link": {"status": "Linked", "account": "kaori-yamada"}
+  },
+  "member": {
+   "id": "yk",
+   "name": "山田 香織",
+   "initials": "YK",
+   "role": "Developer",
+   "link": {"status": "Unlinked"}
+  },
+  "memberLinked": {
+   "id": "yk",
+   "name": "山田 香織",
+   "initials": "YK",
+   "role": "Developer",
+   "link": {"status": "Linked", "account": "kaori-yamada"}
+  },
+  "memberUnlinked": {
+   "id": "yk",
+   "name": "山田 香織",
+   "initials": "YK",
+   "role": "Developer",
+   "link": {"status": "Unlinked", "residual": true}
+  },
+  "ownerUnlinked": {
+   "id": "yk",
+   "name": "山田 香織",
+   "initials": "YK",
+   "role": "Administrator",
+   "link": {"status": "Unlinked", "residual": true}
+  },
+  "none": {
+   "repositories": false,
+   "workspaces": false,
+   "users": false,
+   "settings": false
+  },
+  "every": {
+   "repositories": true,
+   "workspaces": true,
+   "users": true,
+   "settings": true
+  },
+  "push1": {
+   "id": "push-1",
+   "kind": "Workbench.SourceControl.PushCompleted",
+   "args": {"scope": "s1", "branch": "feature/ui-perf"}
+  },
+  "push2": {
+   "id": "push-2",
+   "kind": "Workbench.SourceControl.PushCompleted",
+   "args": {"scope": "s1", "branch": "feature/diff-cache"}
+  }
  },
  "options": {
+  "開いた所": {
+   "here": {},
+   "git": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "git", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}},
+   "summary": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "summary", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}},
+   "direct": {"access": {"$": "sample", "path": "UI-000021/sample.data.direct"}, "current": "git", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}},
+   "standalone": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "git", "profile": {"id": "yk", "name": "山田 香織", "initials": "YK"}, "permitted": {"repositories": true, "workspaces": true, "users": false, "settings": true}},
+   "signIn": {"access": {"stage": "SignIn", "session": "p0", "scope": "s0", "signIn": {"status": "Ready"}}, "current": "start", "profile": {"$": "sample", "path": "UI-000021/sample.data.member"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.none"}},
+   "expired": {"access": {"stage": "SignIn", "session": "p0", "scope": "s9", "signIn": {"status": "Ready", "ended": "Expired"}}, "current": "start", "profile": {"$": "sample", "path": "UI-000021/sample.data.member"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.none"}},
+   "signInOnly": {"access": {"stage": "SignIn", "session": "p0", "scope": "s10", "signIn": {"status": "Ready"}}, "current": "start", "profile": {"$": "sample", "path": "UI-000021/sample.data.memberLinked"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.none"}},
+   "signInGiven": {"access": {"stage": "SignIn", "session": "p0", "scope": "s11", "signIn": {"status": "Ready"}}, "current": "start", "profile": {"$": "sample", "path": "UI-000021/sample.data.memberLinked"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.none"}},
+   "linkOne": {"access": {"stage": "Start", "session": "p1", "scope": "s13", "start": {"choices": [], "status": "NotAvailable", "link": "Unlinked"}}, "current": "start", "profile": {"$": "sample", "path": "UI-000021/sample.data.member"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.none"}},
+   "unlinked": {"access": {"stage": "Start", "session": "p1", "scope": "s6", "start": {"choices": [], "status": "NotAvailable", "link": "Unlinked"}}, "current": "start", "profile": {"$": "sample", "path": "UI-000021/sample.data.member"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.none"}},
+   "manageOnly": {"access": {"stage": "Start", "session": "p1", "scope": "s6", "start": {"choices": [], "status": "ManageOnly", "link": "Linked"}}, "current": "start", "profile": {"id": "yk", "name": "山田 香織", "initials": "YK", "role": "Manager", "link": {"status": "Linked", "account": "kaori-yamada"}}, "permitted": {"repositories": true, "workspaces": false, "users": true, "settings": false}},
+   "notRegistered": {"access": {"stage": "Start", "session": "p1", "scope": "s6", "start": {"choices": [], "status": "NotRegistered", "link": "Linked"}}, "current": "start", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}},
+   "noWorkspace": {"access": {"stage": "Start", "session": "p1", "scope": "s6", "start": {"choices": [], "status": "NoWorkspace", "link": "Linked"}}, "current": "start", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}},
+   "startFailure": {"access": {"stage": "Start", "session": "p1", "scope": "s6", "start": {"choices": [], "status": "Failure", "link": "Unknown"}}, "current": "start", "profile": {"id": "yk", "name": "山田 香織", "initials": "YK", "role": "Developer", "link": {"status": "Unknown"}}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.none"}},
+   "lost": {"access": {"stage": "Start", "session": "p1", "scope": "s6", "start": {"choices": [{"id": "atlas", "name": "Atlas"}, {"id": "beacon", "name": "Beacon"}], "status": "Lost", "link": "Linked"}}, "current": "start", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}},
+   "lostOne": {"access": {"stage": "Start", "session": "p1", "scope": "s12", "start": {"choices": [{"id": "beacon", "name": "Beacon"}], "status": "Lost", "link": "Linked"}}, "current": "start", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}}
+  },
   "表示データ": {
    "empty": {"source": {"status": "Ready", "runs": []}},
    "loading": {"source": {"status": "Loading"}},
@@ -116,37 +192,182 @@
   },
   "届いた知らせ": {
    "なし": {"requests": []},
-   "プッシュの完了": {"requests": [{"id": "push-1", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/ui-perf"}}]},
-   "プッシュの完了が二件": {"requests": [
-    {"id": "push-1", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/ui-perf"}},
-    {"id": "push-2", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/diff-cache"}}
-   ]}
+   "プッシュの完了": {"requests": [{"$": "sample", "path": "UI-000021/sample.data.push1"}]},
+   "プッシュの完了が二件": {"requests": [{"$": "sample", "path": "UI-000021/sample.data.push1"}, {"$": "sample", "path": "UI-000021/sample.data.push2"}]}
+  },
+  "操作の開き方（個別には未決）": {
+   "操作ごとに分ける例": {"sourceOpenings": {"fetch": "Within", "pull": "Within", "push": "Within", "merge": "Same", "reference": "Separate"}},
+   "すべて別に開く": {"sourceOpenings": {"fetch": "Separate", "pull": "Separate", "push": "Separate", "merge": "Separate", "reference": "Separate"}},
+   "すべて同じ画面で移る": {"sourceOpenings": {"fetch": "Same", "pull": "Same", "push": "Same", "merge": "Same", "reference": "Same"}}
+  }
+ },
+ "starts": {
+  "SignIn": {
+   "access": {"stage": "SignIn", "session": "p0", "scope": "s0", "signIn": {"status": "Ready"}},
+   "current": "start",
+   "profile": {"$": "sample", "path": "UI-000021/sample.data.member"},
+   "permitted": {"$": "sample", "path": "UI-000021/sample.data.none"}
+  },
+  "GettingStarted": {
+   "access": {"stage": "Start", "session": "p1", "scope": "s6", "start": {"choices": [], "status": "NotAvailable", "link": "Unlinked"}},
+   "current": "start",
+   "profile": {"$": "sample", "path": "UI-000021/sample.data.member"},
+   "permitted": {"$": "sample", "path": "UI-000021/sample.data.none"}
+  },
+  "SourceControl": {},
+  "ProfileScreen": {
+   "access": {"stage": "Start", "session": "p1", "scope": "s6", "start": {"choices": [], "status": "NotAvailable", "link": "Unlinked"}},
+   "current": "start",
+   "profile": {"$": "sample", "path": "UI-000021/sample.data.member"},
+   "permitted": {"$": "sample", "path": "UI-000021/sample.data.none"},
+   "initialProfile": true
+  }
+ },
+ "when": {
+  "表示データ": {
+   "開いた所": ["here", "git", "summary", "direct", "standalone"]
   }
  },
  "events": {
   "settleMessage": [
-   {"from": {"requests": [{"id": "push-1", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/ui-perf"}}]}, "set": {"requests": []}},
-   {"from": {"requests": [{"id": "push-2", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/diff-cache"}}]}, "set": {"requests": []}},
-   {"args": ["push-1", "closed"], "from": {"requests": [{"id": "push-1", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/ui-perf"}}, {"id": "push-2", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/diff-cache"}}]}, "set": {"requests": [{"id": "push-2", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/diff-cache"}}]}},
-   {"args": ["push-2", "closed"], "from": {"requests": [{"id": "push-1", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/ui-perf"}}, {"id": "push-2", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/diff-cache"}}]}, "set": {"requests": [{"id": "push-1", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/ui-perf"}}]}},
-   {"args": ["push-1", "elapsed"], "from": {"requests": [{"id": "push-1", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/ui-perf"}}, {"id": "push-2", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/diff-cache"}}]}, "set": {"requests": [{"id": "push-2", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/diff-cache"}}]}},
-   {"args": ["push-2", "elapsed"], "from": {"requests": [{"id": "push-1", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/ui-perf"}}, {"id": "push-2", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/diff-cache"}}]}, "set": {"requests": [{"id": "push-1", "kind": "Workbench.SourceControl.PushCompleted", "args": {"workspace": "ui-perf", "branch": "feature/ui-perf"}}]}}
+   {"from": {"requests": [{"$": "sample", "path": "UI-000021/sample.data.push1"}]}, "set": {"requests": []}},
+   {"from": {"requests": [{"$": "sample", "path": "UI-000021/sample.data.push2"}]}, "set": {"requests": []}},
+   {"args": ["push-1", "closed"], "from": {"requests": [{"$": "sample", "path": "UI-000021/sample.data.push1"}, {"$": "sample", "path": "UI-000021/sample.data.push2"}]}, "set": {"requests": [{"$": "sample", "path": "UI-000021/sample.data.push2"}]}},
+   {"args": ["push-2", "closed"], "from": {"requests": [{"$": "sample", "path": "UI-000021/sample.data.push1"}, {"$": "sample", "path": "UI-000021/sample.data.push2"}]}, "set": {"requests": [{"$": "sample", "path": "UI-000021/sample.data.push1"}]}},
+   {"args": ["push-1", "elapsed"], "from": {"requests": [{"$": "sample", "path": "UI-000021/sample.data.push1"}, {"$": "sample", "path": "UI-000021/sample.data.push2"}]}, "set": {"requests": [{"$": "sample", "path": "UI-000021/sample.data.push2"}]}},
+   {"args": ["push-2", "elapsed"], "from": {"requests": [{"$": "sample", "path": "UI-000021/sample.data.push1"}, {"$": "sample", "path": "UI-000021/sample.data.push2"}]}, "set": {"requests": [{"$": "sample", "path": "UI-000021/sample.data.push1"}]}}
+  ],
+  "signIn": [
+   {"from": {"access": {"stage": "SignIn", "scope": "s0", "signIn": {"status": "Ready"}}}, "set": {"access": {"stage": "SignIn", "session": "p0", "scope": "s0", "signIn": {"status": "Failed", "reason": "Refused"}}}},
+   {"from": {"access": {"stage": "SignIn", "scope": "s8", "signIn": {"status": "Ready"}}}, "set": {"access": {"stage": "SignIn", "session": "p0", "scope": "s0", "signIn": {"status": "Failed", "reason": "Refused"}}}},
+   {"from": {"access": {"stage": "SignIn", "scope": "s9", "signIn": {"status": "Ready"}}}, "set": {"access": {"stage": "SignIn", "session": "p0", "scope": "s0", "signIn": {"status": "Failed", "reason": "Refused"}}}},
+   {"from": {"access": {"stage": "SignIn", "scope": "s10", "signIn": {"status": "Ready"}}}, "set": {"access": {"$": "sample", "path": "UI-000021/sample.data.other"}, "current": "summary", "workspaces": {"$": "sample", "path": "UI-000021/sample.data.beaconSpaces"}, "source": {"status": "Ready", "runs": []}}},
+   {"from": {"access": {"stage": "SignIn", "scope": "s11", "signIn": {"status": "Ready"}}}, "set": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "git", "workspaces": {"$": "sample", "path": "UI-000021/sample.data.atlasSpaces"}, "source": {"status": "Ready", "runs": {"$": "sample", "path": "UI-000021/sample.data.runs"}}}},
+   {"from": {"access": {"stage": "SignIn", "scope": "s0", "signIn": {"status": "Failed"}}}, "set": {"access": {"stage": "Start", "session": "p1", "scope": "s6", "start": {"choices": [], "status": "NotAvailable", "link": "Unlinked"}}, "current": "start", "profile": {"$": "sample", "path": "UI-000021/sample.data.member"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.none"}}}
+  ],
+  "inquireTargets": [
+   {"from": {"access": {"stage": "Start", "start": {"status": "NotAvailable", "link": "Linked"}}}, "set": {"access": {"$": "sample", "path": "UI-000021/sample.data.choosing"}}},
+   {"from": {"access": {"stage": "Start", "start": {"status": "NotAvailable", "link": "Unlinked"}}}, "set": {"access": {"stage": "Start", "session": "p1", "scope": "s6", "start": {"choices": [], "status": "NotAvailable", "link": "Unlinked"}}}},
+   {"from": {"access": {"stage": "Start", "start": {"status": "Failure"}}}, "set": {"access": {"$": "sample", "path": "UI-000021/sample.data.choosing"}, "profile": {"$": "sample", "path": "UI-000021/sample.data.memberLinked"}}},
+   {"from": {"access": {"stage": "Start", "start": {"status": "Choosing"}}}, "set": {"access": {"$": "sample", "path": "UI-000021/sample.data.choosing"}}},
+   {"from": {"access": {"stage": "Start", "scope": "s6", "start": {"status": "Lost"}}}, "set": {"access": {"stage": "Start", "session": "p1", "scope": "s6", "start": {"choices": [{"id": "atlas", "name": "Atlas"}, {"id": "beacon", "name": "Beacon"}], "status": "Lost", "link": "Linked"}}}},
+   {"from": {"access": {"stage": "Start", "scope": "s12", "start": {"status": "Lost"}}}, "set": {"access": {"stage": "Start", "session": "p1", "scope": "s12", "start": {"choices": [{"id": "beacon", "name": "Beacon"}], "status": "Lost", "link": "Linked"}}}},
+   {"from": {"access": {"stage": "Start", "start": {"status": "ManageOnly"}}}, "set": {"access": {"stage": "Start", "session": "p1", "scope": "s6", "start": {"choices": [], "status": "ManageOnly", "link": "Linked"}}}},
+   {"from": {"access": {"stage": "Start", "start": {"status": "NotRegistered"}}}, "set": {"access": {"stage": "Start", "session": "p1", "scope": "s6", "start": {"choices": [], "status": "NotRegistered", "link": "Linked"}}}},
+   {"from": {"access": {"stage": "Start", "start": {"status": "NoWorkspace"}}}, "set": {"access": {"stage": "Start", "session": "p1", "scope": "s6", "start": {"choices": [], "status": "NoWorkspace", "link": "Linked"}}}}
+  ],
+  "checkTarget": [
+   {"args": [{"repository": "atlas"}]},
+   {"args": [{"repository": "beacon"}]},
+   {"args": [{"repository": "atlas", "workspace": "main"}]},
+   {"args": [{"repository": "atlas", "workspace": "ui-perf"}]},
+   {"args": [{"repository": "atlas", "workspace": "spec-draft"}]},
+   {"args": [{"repository": "cinder"}], "returns": "Cinder を使う権限を確認できませんでした。作業先は変えていません。"}
+  ],
+  "changeTarget": [
+   {"args": [{"repository": "atlas", "workspace": "main"}], "from": {}, "set": {"access": {"$": "sample", "path": "UI-000021/sample.data.direct"}}},
+   {"args": [{"repository": "atlas", "workspace": "ui-perf"}], "from": {}, "set": {"access": {"$": "sample", "path": "UI-000021/sample.data.isolated"}}},
+   {"args": [{"repository": "atlas", "workspace": "spec-draft"}], "from": {}, "returns": "spec-draft は、確認している間に破棄されました。作業先は変えていません。"},
+   {"args": [{"repository": "atlas"}], "from": {"access": {"stage": "Work"}}, "set": {"access": {"$": "sample", "path": "UI-000021/sample.data.isolated"}, "workspaces": {"$": "sample", "path": "UI-000021/sample.data.atlasSpaces"}, "source": {"status": "Ready", "runs": {"$": "sample", "path": "UI-000021/sample.data.runs"}}}},
+   {"args": [{"repository": "beacon"}], "from": {"access": {"stage": "Work"}}, "set": {"access": {"$": "sample", "path": "UI-000021/sample.data.other"}, "workspaces": {"$": "sample", "path": "UI-000021/sample.data.beaconSpaces"}, "source": {"status": "Ready", "runs": []}}},
+   {"args": [{"repository": "atlas"}], "from": {"access": {"stage": "Start"}}, "set": {"access": {"$": "sample", "path": "UI-000021/sample.data.isolated"}, "current": "summary", "workspaces": {"$": "sample", "path": "UI-000021/sample.data.atlasSpaces"}, "source": {"status": "Ready", "runs": {"$": "sample", "path": "UI-000021/sample.data.runs"}}}},
+   {"args": [{"repository": "beacon"}], "from": {"access": {"stage": "Start"}}, "set": {"access": {"$": "sample", "path": "UI-000021/sample.data.other"}, "current": "summary", "workspaces": {"$": "sample", "path": "UI-000021/sample.data.beaconSpaces"}, "source": {"status": "Ready", "runs": []}}}
   ],
   "moveTo": [
-   {"args": ["summary"], "returns": "サマリー · この見本では行き先の画面へ未接続"},
-   {"args": ["road"], "returns": "計画と作業 · この見本では行き先の画面へ未接続"},
-   {"args": ["topics"], "returns": "トピック · この見本では行き先の画面へ未接続"},
-   {"args": ["meet"], "returns": "会議 · この見本では行き先の画面へ未接続"},
-   {"args": ["files"], "returns": "ファイル · この見本では行き先の画面へ未接続"},
-   {"args": ["git"], "returns": "ソース管理 · この見本では行き先の画面へ未接続"},
-   {"args": ["users"], "returns": "ユーザー管理 · この見本では行き先の画面へ未接続"},
-   {"args": ["settings"], "returns": "設定 · この見本では行き先の画面へ未接続"},
-   {"args": ["profile"], "returns": "プロフィール · この見本では行き先の画面へ未接続"},
-   {"args": ["repositories"], "returns": "リポジトリ管理 · この見本では行き先の画面へ未接続"},
-   {"args": ["workspaces"], "returns": "作業領域管理 · この見本では行き先の画面へ未接続"}
+   {"args": ["summary"], "from": {}, "set": {"current": "summary"}},
+   {"args": ["road"], "from": {}, "set": {"current": "road", "reached": {"workspace": "", "task": "", "attempt": ""}}},
+   {"args": ["topics"], "from": {}, "set": {"current": "topics"}},
+   {"args": ["meet"], "from": {}, "set": {"current": "meet"}},
+   {"args": ["files"], "from": {}, "set": {"current": "files"}},
+   {"args": ["git"], "from": {}, "set": {"current": "git"}},
+   {"args": ["repositories"], "from": {}, "set": {"current": "repositories"}},
+   {"args": ["workspaces"], "from": {}, "set": {"current": "workspaces"}},
+   {"args": ["users"], "from": {}, "set": {"current": "users"}},
+   {"args": ["settings"], "from": {}, "set": {"current": "settings"}},
+   {"args": ["start"], "from": {}, "set": {"current": "start"}}
   ],
-  "openTarget": [{"returns": "選んだ実行 · この見本では行き先へ未接続"}],
-  "detach": [{"again": [{"$": "raised", "at": 0}, {"key": "theme", "value": {"$": "raised", "at": 1}}]}]
+  "openTarget": [
+   {"args": [{"workspace": "ui-perf", "task": "task-184", "attempt": "attempt-184-1"}], "from": {"access": {"workspace": {"id": "ui-perf"}}}, "set": {"current": "road", "reached": {"$": "raised", "at": 0}}},
+   {"args": [{"workspace": "ui-perf", "task": "task-184", "attempt": "attempt-184-1"}], "from": {"access": {"workspace": {"id": "main"}}}, "set": {"current": "road", "reached": {"$": "raised", "at": 0}, "access": {"$": "sample", "path": "UI-000021/sample.data.isolated"}}},
+   {"args": [{"workspace": "ui-perf", "task": "task-223", "attempt": "attempt-223-2"}], "from": {"access": {"workspace": {"id": "ui-perf"}}}, "set": {"current": "road", "reached": {"$": "raised", "at": 0}}},
+   {"args": [{"workspace": "ui-perf", "task": "task-223", "attempt": "attempt-223-2"}], "from": {"access": {"workspace": {"id": "main"}}}, "set": {"current": "road", "reached": {"$": "raised", "at": 0}, "access": {"$": "sample", "path": "UI-000021/sample.data.isolated"}}},
+   {"args": [{"workspace": "ui-perf", "task": "task-224", "attempt": "attempt-224-3"}], "from": {"access": {"workspace": {"id": "ui-perf"}}}, "set": {"current": "road", "reached": {"$": "raised", "at": 0}}},
+   {"args": [{"workspace": "ui-perf", "task": "task-224", "attempt": "attempt-224-3"}], "from": {"access": {"workspace": {"id": "main"}}}, "set": {"current": "road", "reached": {"$": "raised", "at": 0}, "access": {"$": "sample", "path": "UI-000021/sample.data.isolated"}}},
+   {"args": [{"workspace": "ui-perf", "task": "task-225", "attempt": "attempt-225-1"}], "from": {"access": {"workspace": {"id": "ui-perf"}}}, "set": {"current": "road", "reached": {"$": "raised", "at": 0}}},
+   {"args": [{"workspace": "ui-perf", "task": "task-225", "attempt": "attempt-225-1"}], "from": {"access": {"workspace": {"id": "main"}}}, "set": {"current": "road", "reached": {"$": "raised", "at": 0}, "access": {"$": "sample", "path": "UI-000021/sample.data.isolated"}}},
+   {"args": [{"workspace": "main", "task": "task-231", "attempt": "attempt-231-2"}], "from": {"access": {"workspace": {"id": "main"}}}, "set": {"current": "road", "reached": {"$": "raised", "at": 0}}},
+   {"args": [{"workspace": "main", "task": "task-231", "attempt": "attempt-231-2"}], "from": {"access": {"workspace": {"id": "ui-perf"}}}, "set": {"current": "road", "reached": {"$": "raised", "at": 0}, "access": {"$": "sample", "path": "UI-000021/sample.data.direct"}}},
+   {"args": [{"workspace": "main", "task": "task-232", "attempt": "attempt-232-3"}], "from": {"access": {"workspace": {"id": "main"}}}, "set": {"current": "road", "reached": {"$": "raised", "at": 0}}},
+   {"args": [{"workspace": "main", "task": "task-232", "attempt": "attempt-232-3"}], "from": {"access": {"workspace": {"id": "ui-perf"}}}, "set": {"current": "road", "reached": {"$": "raised", "at": 0}, "access": {"$": "sample", "path": "UI-000021/sample.data.direct"}}},
+   {"args": [{"workspace": "main", "task": "task-204", "attempt": "attempt-204-1"}], "from": {"access": {"workspace": {"id": "main"}}}, "set": {"current": "road", "reached": {"$": "raised", "at": 0}}},
+   {"args": [{"workspace": "main", "task": "task-204", "attempt": "attempt-204-1"}], "from": {"access": {"workspace": {"id": "ui-perf"}}}, "set": {"current": "road", "reached": {"$": "raised", "at": 0}, "access": {"$": "sample", "path": "UI-000021/sample.data.direct"}}},
+   {"args": [{"workspace": "main", "task": "task-205", "attempt": "attempt-205-2"}], "from": {"access": {"workspace": {"id": "main"}}}, "set": {"current": "road", "reached": {"$": "raised", "at": 0}}},
+   {"args": [{"workspace": "main", "task": "task-205", "attempt": "attempt-205-2"}], "from": {"access": {"workspace": {"id": "ui-perf"}}}, "set": {"current": "road", "reached": {"$": "raised", "at": 0}, "access": {"$": "sample", "path": "UI-000021/sample.data.direct"}}}
+  ],
+  "openSource": [
+   {"args": [{"to": "fetch"}], "from": {"sourceOpenings": {"fetch": "Separate"}}, "returns": "元の画面を残して、別に開きます。この見本では、開く先の画面へ未接続です。"},
+   {"args": [{"to": "pull"}], "from": {"sourceOpenings": {"pull": "Separate"}}, "returns": "元の画面を残して、別に開きます。この見本では、開く先の画面へ未接続です。"},
+   {"args": [{"to": "push"}], "from": {"sourceOpenings": {"push": "Separate"}}, "returns": "元の画面を残して、別に開きます。この見本では、開く先の画面へ未接続です。"},
+   {"args": [{"to": "merge"}], "from": {"sourceOpenings": {"merge": "Separate"}}, "returns": "元の画面を残して、別に開きます。この見本では、開く先の画面へ未接続です。"},
+   {"args": [{"to": "reference", "reference": "TSK-000184 / ATM-000002"}], "from": {"sourceOpenings": {"reference": "Separate"}}, "returns": "元の画面を残して、別に開きます。この見本では、開く先の画面へ未接続です。"},
+   {"args": [{"to": "reference", "reference": "TSK-000184 / ATM-000001"}], "from": {"sourceOpenings": {"reference": "Separate"}}, "returns": "元の画面を残して、別に開きます。この見本では、開く先の画面へ未接続です。"},
+   {"args": [{"to": "reference", "reference": "TSK-000192 / ATM-000001"}], "from": {"sourceOpenings": {"reference": "Separate"}}, "returns": "元の画面を残して、別に開きます。この見本では、開く先の画面へ未接続です。"},
+   {"args": [{"to": "reference", "reference": "TSK-000185"}], "from": {"sourceOpenings": {"reference": "Separate"}}, "returns": "元の画面を残して、別に開きます。この見本では、開く先の画面へ未接続です。"},
+   {"args": [{"to": "fetch"}], "from": {"sourceOpenings": {"fetch": "Within"}}, "returns": "元の画面のまま、この中で確かめます。この見本では、確認の表示へ未接続です。"},
+   {"args": [{"to": "pull"}], "from": {"sourceOpenings": {"pull": "Within"}}, "returns": "元の画面のまま、この中で確かめます。この見本では、確認の表示へ未接続です。"},
+   {"args": [{"to": "push"}], "from": {"sourceOpenings": {"push": "Within"}}, "returns": "元の画面のまま、この中で確かめます。この見本では、確認の表示へ未接続です。"},
+   {"args": [{"to": "fetch"}], "from": {"sourceOpenings": {"fetch": "Same"}}, "returns": "フェッチの画面は、この見本では未接続です。元の画面に残りました。"},
+   {"args": [{"to": "pull"}], "from": {"sourceOpenings": {"pull": "Same"}}, "returns": "プルの画面は、この見本では未接続です。元の画面に残りました。"},
+   {"args": [{"to": "push"}], "from": {"sourceOpenings": {"push": "Same"}}, "returns": "プッシュの画面は、この見本では未接続です。元の画面に残りました。"},
+   {"args": [{"to": "merge"}], "from": {"sourceOpenings": {"merge": "Same"}}, "returns": "マージの画面は、この見本では未接続です。元の画面に残りました。"},
+   {"args": [{"to": "reference", "reference": "TSK-000184 / ATM-000002"}], "from": {"sourceOpenings": {"reference": "Same"}}, "set": {"current": "road", "reached": {"workspace": "", "task": "", "attempt": ""}}},
+   {"args": [{"to": "reference", "reference": "TSK-000184 / ATM-000001"}], "from": {"sourceOpenings": {"reference": "Same"}}, "set": {"current": "road", "reached": {"workspace": "", "task": "", "attempt": ""}}},
+   {"args": [{"to": "reference", "reference": "TSK-000192 / ATM-000001"}], "from": {"sourceOpenings": {"reference": "Same"}}, "set": {"current": "road", "reached": {"workspace": "", "task": "", "attempt": ""}}},
+   {"args": [{"to": "reference", "reference": "TSK-000185"}], "from": {"sourceOpenings": {"reference": "Same"}}, "set": {"current": "road", "reached": {"workspace": "", "task": "", "attempt": ""}}}
+  ],
+  "signOut": [
+   {"from": {}, "set": {"access": {"stage": "SignIn", "session": "p0", "scope": "s8", "signIn": {"status": "Ready", "ended": "SignedOut"}}, "current": "start", "initialProfile": false}}
+  ],
+  "connectHost": [
+   {"from": {"access": {"stage": "Start", "scope": "s13"}}, "set": {"profile": {"$": "sample", "path": "UI-000021/sample.data.memberLinked"}, "access": {"$": "sample", "path": "UI-000021/sample.data.choosing"}}},
+   {"from": {"access": {"stage": "Start", "scope": "s6"}, "profile": {"role": "Administrator", "link": {"status": "Unlinked"}}}, "set": {"profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "access": {"stage": "Start", "session": "p1", "scope": "s6", "start": {"choices": [], "status": "NotAvailable", "link": "Linked"}}}},
+   {"from": {"access": {"stage": "Start", "scope": "s7"}, "profile": {"role": "Administrator", "link": {"status": "Unlinked"}}}, "set": {"profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "access": {"stage": "Start", "session": "p1", "scope": "s6", "start": {"choices": [], "status": "NotAvailable", "link": "Linked"}}}},
+   {"from": {"access": {"stage": "Start", "scope": "s6"}, "profile": {"role": "Developer", "link": {"status": "Unlinked"}}}, "set": {"profile": {"$": "sample", "path": "UI-000021/sample.data.memberLinked"}, "access": {"stage": "Start", "session": "p1", "scope": "s6", "start": {"choices": [], "status": "NotAvailable", "link": "Linked"}}}},
+   {"from": {"access": {"stage": "Start", "scope": "s7"}, "profile": {"role": "Developer", "link": {"status": "Unlinked"}}}, "set": {"profile": {"$": "sample", "path": "UI-000021/sample.data.memberLinked"}, "access": {"stage": "Start", "session": "p1", "scope": "s6", "start": {"choices": [], "status": "NotAvailable", "link": "Linked"}}}},
+   {"from": {"access": {"stage": "Start", "scope": "s6"}, "profile": {"role": "Developer", "link": {"status": "Unknown"}}}, "set": {"profile": {"$": "sample", "path": "UI-000021/sample.data.memberLinked"}, "access": {"stage": "Start", "session": "p1", "scope": "s6", "start": {"choices": [], "status": "NotAvailable", "link": "Linked"}}}},
+   {"from": {"access": {"stage": "Start", "scope": "s7"}, "profile": {"role": "Developer", "link": {"status": "Unknown"}}}, "set": {"profile": {"$": "sample", "path": "UI-000021/sample.data.memberLinked"}, "access": {"stage": "Start", "session": "p1", "scope": "s6", "start": {"choices": [], "status": "NotAvailable", "link": "Linked"}}}},
+   {"from": {"access": {"stage": "Start", "scope": "s6"}, "profile": {"role": "Manager", "link": {"status": "Unlinked"}}}, "set": {"profile": {"id": "yk", "name": "山田 香織", "initials": "YK", "role": "Manager", "link": {"status": "Linked", "account": "kaori-yamada"}}, "access": {"stage": "Start", "session": "p1", "scope": "s6", "start": {"choices": [], "status": "ManageOnly", "link": "Linked"}}}},
+   {"from": {"access": {"stage": "Start", "scope": "s7"}, "profile": {"role": "Manager", "link": {"status": "Unlinked"}}}, "set": {"profile": {"id": "yk", "name": "山田 香織", "initials": "YK", "role": "Manager", "link": {"status": "Linked", "account": "kaori-yamada"}}, "access": {"stage": "Start", "session": "p1", "scope": "s6", "start": {"choices": [], "status": "ManageOnly", "link": "Linked"}}}}
+  ],
+  "disconnectHost": [
+   {"from": {"profile": {"role": "Administrator"}}, "set": {"profile": {"$": "sample", "path": "UI-000021/sample.data.ownerUnlinked"}, "access": {"stage": "Start", "session": "p1", "scope": "s7", "start": {"choices": [], "status": "NotAvailable", "link": "Unlinked"}}, "current": "start"}},
+   {"from": {"profile": {"role": "Developer"}}, "set": {"profile": {"$": "sample", "path": "UI-000021/sample.data.memberUnlinked"}, "access": {"stage": "Start", "session": "p1", "scope": "s7", "start": {"choices": [], "status": "NotAvailable", "link": "Unlinked"}}, "current": "start"}},
+   {"from": {"profile": {"role": "Manager"}}, "set": {"profile": {"id": "yk", "name": "山田 香織", "initials": "YK", "role": "Manager", "link": {"status": "Unlinked", "residual": true}}, "access": {"stage": "Start", "session": "p1", "scope": "s7", "start": {"choices": [], "status": "NotAvailable", "link": "Unlinked"}}, "current": "start"}}
+  ],
+  "openPersonal": [
+   {"returns": "「自分のデータと依頼」の画面は、まだ接続していません。"}
+  ],
+  "detach": [
+   {"from": {"access": {"workspace": {"id": "ui-perf"}}}, "again": [{"$": "raised", "at": 0}, {"key": "theme", "value": {"$": "raised", "at": 1}}, {"key": "entry", "value": "git"}]},
+   {"from": {"access": {"workspace": {"id": "main"}}}, "again": [{"$": "raised", "at": 0}, {"key": "theme", "value": {"$": "raised", "at": 1}}, {"key": "entry", "value": "direct"}]}
+  ]
+ },
+ "view": {
+  "address": {
+   "状態": "state",
+   "表示データ": "data",
+   "応答条件": "case",
+   "開いた所": "entry",
+   "操作の開き方（個別には未決）": "opening",
+   "届いた知らせ": "notice"
+  },
+  "begin": ["状態"],
+  "names": {
+   "状態": {"tree": {"$": "str", "id": "Workbench.SourceControl.View.Tree"}, "review": {"$": "str", "id": "Workbench.SourceControl.View.Review"}, "log": {"$": "str", "id": "Workbench.SourceControl.View.History"}, "subs": {"$": "str", "id": "Workbench.SourceControl.View.Submodules"}, "ignore": {"$": "str", "id": "Workbench.SourceControl.View.Ignore"}},
+   "表示データ": {"standard": "標準", "busy": "多件・長文", "empty": "0件", "loading": "未取得", "failure": "取得失敗", "denied": "権限不足", "changed": "別の操作で版が進んだ"},
+   "開いた所": {"here": "この画面の最初", "git": "ソース管理へ直行", "summary": "通常の最初（サマリー・未接続）", "direct": "Direct の作業領域", "standalone": "単体利用", "signIn": "ログイン", "expired": "本人の確認の期限切れ", "signInOnly": "ログイン：使える作業先が一つ", "signInGiven": "ログイン：行き先を指定（ソース管理）", "linkOne": "利用開始：連携すると作業先を選べる", "unlinked": "利用開始：未連携", "manageOnly": "利用開始：管理のみ", "notRegistered": "利用開始：登録なし", "noWorkspace": "利用開始：作業領域なし", "startFailure": "利用開始：取得失敗", "lost": "利用開始：作業先を失った", "lostOne": "利用開始：作業先を失った（残りは一つ）"}
+  },
+  "hint": "「開いた所」で始める場面を選べます。「ログイン」は、一度目だけ失敗する見本です。「ログイン：」で始まる二つは、そのまま進みます。リポジトリの Cinder と作業領域の spec-draft は、使えないときの見本です。"
  },
  "guide": {
   "scenes": {

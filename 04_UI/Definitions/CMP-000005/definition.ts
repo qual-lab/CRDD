@@ -1,4 +1,4 @@
-import {attr,bind,type Definition,event,solid} from '@crdd/design'
+import {any,attr,bind,choose,type Definition,event,solid} from '@crdd/design'
 import type {ButtonMethods as Methods} from '@ui/Standard/Button'
 // 4つの Variant に共通する寸法・角丸・線・焦点・無効は、先頭の Primary に値を置き、他は別名で参照する。
 // 文字の書式は Text の BodyMedium（Primary だけ太さ Semibold）を使い、Button では文字の大きさを持たない。
@@ -8,6 +8,7 @@ export default {
   behavior:{type:'text?',of:['Action','Toggle']},
   pressed:{type:'boolean',variants:['Toggle'],note:'切替の、入っているか'},
   disabled:'boolean?',
+  unavailable:{type:'boolean?',note:'いまは押せない操作として読み上げるか。焦点は受けるため、押した後に押せなくなっても焦点を失わない'},
   title:'text?',
   children:'slot',
   expanded:{type:'boolean?',note:'この操作が開閉するものが開いているか'},
@@ -76,7 +77,7 @@ export default {
   'Secondary, Danger, Toggle':{extends:{from:'Primary',parts:['Container','@Frame.Base'],reason:'枠の属性は Primary と同じ'}}
  },
  composition:{part:'Button',of:'@Region',
-  props:{role:'Button',pressed:bind('pressed'),disabled:bind('disabled'),title:bind('title'),label:bind('label'),expanded:bind('expanded'),onPress:event('press')},
+  props:{role:'Button',pressed:bind('pressed'),disabled:any('disabled','unavailable'),tabStop:choose('unavailable',true),title:bind('title'),label:bind('label'),expanded:bind('expanded'),onPress:event('press')},
   appearance:{Direction:'Horizontal',Align:'Center',Justify:'Center',Flow:'Inline'},
   children:[{part:'Label',of:'Text.BodyMedium',props:{lines:'Keep'},children:[{value:bind('children')}]}]
  }

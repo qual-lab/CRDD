@@ -68,21 +68,25 @@ test("別の対話が操作を止めている間は、Critical だけを見せ�
   assert.equal(chosen("a:High0", { ...more, shown: "a" }), undefined);
   assert.equal(chosen("a:High0 b:Critical0?", more), "b");
 });
-test("別の作業領域の知らせは見せず、終わりは一件に一度だけ伝える", () => {
-  const request = (id: string, workspace: string) => ({
+test("別の本人・使用先で起きた知らせは見せず、同じ使用先へ戻っても見せ直さず、終わりは一件に一度だけ伝える", () => {
+  // scope は、本人か使用先が替わるたびに新しくなる番号。
+  const request = (id: string, scope: string) => ({
       id,
       kind: "Workbench.SourceControl.PushCompleted",
-      args: { workspace, branch: "b" },
+      args: { scope, branch: "b" },
     }),
-    requests = [request("p1", "ui-perf"), request("p2", "main")];
+    requests = [request("p1", "1"), request("p2", "2")];
   let ended: string[] = [];
-  const told = (id: string) =>
+  const told = (scope: string, refused?: Free) =>
     ui.properties.told
-      .get({ requests, workspace: { id }, ended })
+      .get({ requests, refused, access: { scope }, ended })
       .map((x: Free) => x.id);
+  assert.deepEqual([told("1"), told("2"), told("3")], [["p1"], ["p2"], []]);
+  // 移動を断られた理由は、起きたときの使用先でだけ、先に着いた知らせとして見せる。
+  const refused = { id: "m", args: { scope: "1" } };
   assert.deepEqual(
-    [told("ui-perf"), told("main"), told("ほか")],
-    [["p1"], ["p2"], []],
+    [told("1", refused), told("2", refused)],
+    [["m", "p1"], ["p2"]],
   );
   const sent: Free[] = [],
     settle = (id: string, how: string, list = requests) =>
@@ -104,7 +108,7 @@ test("別の作業領域の知らせは見せず、終わりは一件に一度�
   settle("p2", "elapsed");
   // 渡す側が、外す前に同じ番号の値を作り直しても、もう一度は見せず、伝えない。
   settle("p1", "closed", structuredClone(requests));
-  assert.deepEqual([told("ui-perf"), told("main")], [[], []]);
+  assert.deepEqual([told("1"), told("2")], [[], []]);
   assert.deepEqual(sent, [
     ["p1", "closed"],
     ["p2", "elapsed"],

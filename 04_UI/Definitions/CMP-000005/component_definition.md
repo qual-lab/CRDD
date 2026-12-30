@@ -40,6 +40,8 @@ Menu は分離し、Text・Label は内部で指定する。
 
 - 操作の種類は、一回の操作（Action）と切替（Toggle）の二つ。
 - 選択中の無効、押下、Focus の状態を持つ。
+- 押せない間も焦点を残す操作には、`disabled`ではなく`unavailable`を使う。
+  押した結果を待つ間のように、押した後に押せなくなる操作がこれに当たる。
 
 ## 検証・未決事項
 
@@ -57,6 +59,7 @@ Menu は分離し、Text・Label は内部で指定する。
 Split Button・Menu Item の配置の規則を Button の CSS から分けた。
 寸法は [Frame](../CMP-000091/component_definition.md) から受け継ぎ、構成部品の属性は部位ごとの ID で受ける。
 置いた側から呼べる処理（公開の Methods）として focus を加えた。
+焦点を残したまま押せなくする入力として unavailable を加えた。
 
 第3版　CMP-000005・CMP-000007 の責務を再配置。
 

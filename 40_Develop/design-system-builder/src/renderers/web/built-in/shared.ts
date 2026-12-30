@@ -15,6 +15,7 @@ import {
 } from "react";
 import type { Derived, Root } from "../appearance.ts";
 import type { Kind } from "../bindings.ts";
+import { take } from "./focus.ts";
 import { type Look, surface } from "./surface.ts";
 
 /** 生成したコードが、契約の入力と一緒に渡すもの。 */
@@ -109,13 +110,6 @@ export type Reach = {
   measure: () => readonly number[];
   reveal: (at?: number) => void;
 };
-/** 焦点を移す。Tab で入らない領域も、処理からは受ける。 */
-function take(el: HTMLElement | SVGElement): void {
-  el.focus({ preventScroll: true });
-  if (document.activeElement === el || el.hasAttribute("tabindex")) return;
-  el.tabIndex = -1;
-  el.focus({ preventScroll: true });
-}
 /** 描いた後の処理から知らせる。受け取る側が誤りで止まっても、描いた画面を外さず、操作の知らせと同じ実行時の誤りとして示す。 */
 export function afterward(tell: () => void): void {
   try {

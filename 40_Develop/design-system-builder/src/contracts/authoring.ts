@@ -104,7 +104,8 @@ export type Part = Omit<
   Partial<Placing> &
   Below & {
     part?: string;
-    /** 置いたものが対応してもよい契約（interfaces）の名前。対応するなら、契約の処理と通知がすべてそろうことを確かめる。 */
+    /** 置いたものが対応する契約（interfaces）の名前。契約の処理と通知がすべてそろうことを確かめ、処理が受け取る supporters.<契約> の一覧へ加える。
+     *  契約の処理か通知を持つものを置いて、ここに書かなければ、書き忘れとして止める。 */
     supports?: readonly string[];
   };
 /** 名前のある配置。 */

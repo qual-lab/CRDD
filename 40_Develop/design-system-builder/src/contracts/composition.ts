@@ -149,8 +149,8 @@ export type MethodSpec = Contract & {
   public?: true;
   run: Run;
 };
-/** 処理だけが受け取る、決まった名前。children は置いた部品の公開の処理、afterUpdate は表示が確定した後に行う処理の予約。 */
-export const reserved = ["children", "afterUpdate"] as const;
+/** 処理だけが受け取る、決まった名前。children は置いた部品の公開の処理、supporters は契約に対応する配置の一覧、afterUpdate は表示が確定した後に行う処理の予約。 */
+export const reserved = ["children", "supporters", "afterUpdate"] as const;
 /** 置いた場所の条件と、受け取る値の型。 */
 export const placeConditions = {
   Narrow: "boolean",
@@ -183,6 +183,8 @@ export type Composed = {
   methods?: Readonly<Record<string, MethodSpec>>;
   /** UI と画面が書いた、確認と通知。型と構成への展開は messages.ts が行う。 */
   messages?: Readonly<Record<string, MessageSpec & { composition: Placed }>>;
+  /** この定義の契約（interfaces）。配置の対応の漏れと、契約ごとの一覧に使う。 */
+  pacts?: Readonly<Record<string, Pact>>;
   composition: Placed;
 };
 /** 状態の更新関数の名前。 */

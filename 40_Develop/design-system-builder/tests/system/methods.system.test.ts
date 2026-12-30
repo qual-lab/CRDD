@@ -240,6 +240,57 @@ describe("公開の処理の書き間違いは、生成が止める", { concurre
       /UI-000902[\s\S]*frame（→ /,
     ],
     [
+      "契約の処理を持つ画面を置いて、対応を書き忘れる",
+      [[at(hall), "supports:['Parting'],", ""]],
+      /UI-000902 Study：Study は契約 Parting の unsaved・ask・decide を持つのに、配置の supports に Parting がない/,
+    ],
+    [
+      "ほかの配置には書き、もう一つに書き忘れる",
+      [
+        [
+          at(hall),
+          "decide:event('decide')}},",
+          "decide:event('decide')}},{part:'Annex',of:'SCR-000901',props:{dirty:false,items:[],room:bind('room'),decide:event('decide')}},",
+        ],
+      ],
+      /UI-000902 Annex：Study は契約 Parting の [\s\S]*supports に Parting がない/,
+    ],
+    [
+      "契約の一部だけを持つ画面を置いて、対応を書かない",
+      [
+        [at(study), " ask:{public:true,run(", " ask:{run("],
+        [at(hall), "supports:['Parting'],", ""],
+      ],
+      /UI-000902[\s\S]*Study は契約 Parting の unsaved・decide を持つのに/,
+    ],
+    [
+      "契約の処理も通知も持たない画面に、対応を書く",
+      [
+        [
+          at(hall),
+          "composition:{group:[",
+          "composition:{group:[{part:'Lone',of:'SCR-000902',supports:['Parting'],props:{note:'控え'}},",
+        ],
+      ],
+      /UI-000902 Lone：Lone は、supports に書いた契約 Parting の処理も通知も持たない/,
+    ],
+    [
+      "ない契約の一覧を読む",
+      [
+        [
+          at(hall),
+          "if(!children.Study?.unsaved())",
+          "if(!children.Study?.unsaved()&&!supporters.Leaving.length)",
+        ],
+        [
+          at(hall),
+          "run({children,setGoing",
+          "run({children,supporters,setGoing",
+        ],
+      ],
+      /契約がない UI-000902[\s\S]*supporters\.Leaving/,
+    ],
+    [
       "登録のない契約への対応",
       [[at(hall), "supports:['Parting']", "supports:['Leaving']"]],
       /UI-000902[\s\S]*Leaving/,

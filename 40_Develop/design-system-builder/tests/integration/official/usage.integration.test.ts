@@ -69,11 +69,26 @@ const parsed = (file: string, body: string) =>
   });
 test("UI と画面が直接使う部品は、人が確かめた一覧と一致し、画面を通って届く部品を経路と分けて示す", () => {
   assert.deepEqual(keysOf(whole.parts), frame);
-  assert.deepEqual(whole.views, ["SCR-000021"]);
+  assert.deepEqual([...whole.views].sort(), [
+    "SCR-000021",
+    "SCR-000022",
+    "SCR-000023",
+    "SCR-000034",
+  ]);
   assert.deepEqual(keysOf(screen.parts), direct);
   const both = direct.filter((k) => frame.includes(k));
-  assert.deepEqual(both, ["Frame", "Icon", "IconButton", "Select"]);
-  assert.equal(new Set([...direct, ...frame]).size, 35);
+  assert.deepEqual(both, [
+    "Button",
+    "Dialog",
+    "Frame",
+    "Icon",
+    "IconButton",
+    "MainContent",
+    "Select",
+    "StateView",
+    "Text",
+  ]);
+  assert.equal(new Set([...direct, ...frame]).size, 36);
   const { paths, ...route } = whole.routes[idOf("Select")];
   assert.deepEqual(route, { direct: true, through: ["SCR-000021"] });
   assert.deepEqual(paths, [["SCR-000021"]]);
@@ -88,7 +103,11 @@ test("UI と画面が直接使う部品は、人が確かめた一覧と一致�
     {
       from: "UI-000021",
       places: [
-        { in: "UI-000021", at: "SourceControl", when: 'current が "git"' },
+        {
+          in: "UI-000021",
+          at: "SourceControl",
+          when: 'access.stage が "Work" かつ current が "git" かつ sourceModel がある',
+        },
       ],
     },
   ]);

@@ -516,7 +516,7 @@ const everyRegion: readonly Parts[] = [
       },
       aboveClear: {
         type: "boolean?",
-        note: "下端に重ねた領域を、同じ親の中の覆わせない領域（keepClear）のすぐ上へずらす",
+        note: "下端に重ねた領域を、同じ親の中の覆わせない領域（keepClear）と、焦点のある要素のすぐ上へずらす",
       },
       duration: {
         type: "number?",

@@ -159,10 +159,19 @@ export function suppliedOf(
 ): Supplied {
   const key = JSON.stringify([all, start]);
   if (was?.key === key) return was;
+  const first = startOf(m);
   return {
     key,
     all,
-    given: { ...valuesOf(m, all), ...start },
+    // 開始値は、置く画面を開くためのもの。利用者が最初の候補から選び直した値は、その上に重ねる。
+    given: Object.assign(
+      { ...valuesOf(m, all), ...start },
+      ...Object.entries(m.options).map(([label, list]) =>
+        shows(m, label, all) && all[label] !== first[label]
+          ? list[all[label] ?? ""]
+          : {},
+      ),
+    ),
     fresh: Object.entries(m.options).flatMap(([label, list]) =>
       was && was.all[label] !== all[label]
         ? Object.keys(list[all[label] ?? ""] ?? {})

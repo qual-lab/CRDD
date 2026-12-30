@@ -23,7 +23,9 @@ import {
   newAct,
   oneOf,
   placed,
+  type Row,
   type Run,
+  rowsOf,
   Scope,
   same,
   sourcesOf,
@@ -1007,13 +1009,20 @@ export function evaluate(x: Node, at: Names, run: Run): V {
     }
     case "ArrayExpression": {
       const made: V[] = [];
-      let open: Unknown | undefined;
+      let open: Unknown | undefined,
+        rows: readonly Row[] | undefined = [];
+      const add = (v: V): void => {
+        const more = rowsOf(v);
+        rows = rows && more && [...rows, ...more];
+      };
       for (const e of list(x.elements)) {
         if (e?.type !== "SpreadElement") {
           made.push(e ? on(e) : undefined);
+          add([made.at(-1)]);
           continue;
         }
         const v = settled(e.argument);
+        add(v);
         if (v instanceof Unknown) open = v;
         else made.push(...(v as Iterable<V>));
       }
@@ -1025,6 +1034,7 @@ export function evaluate(x: Node, at: Names, run: Run): V {
               label: open.label,
               from: [open, ...made].flatMap((v) => [...sourcesOf(v)]),
               item: open.item,
+              rows,
             },
           )
         : fresh(made, run);
@@ -1160,6 +1170,18 @@ export function evaluate(x: Node, at: Names, run: Run): V {
               from: of.from,
               count: of.count ?? of.key,
               item: made,
+              rows: of.rows?.map((r) => ({
+                value: mapped(
+                  new Unknown(of.key, {
+                    label: of.label,
+                    from: of.from,
+                    item: r.value,
+                  }),
+                  given[0] as Fn,
+                  run,
+                ),
+                when: r.when,
+              })),
             });
           }
           handed(`${of.label}.${name}`, given, run, [oneOf(of), 0]);

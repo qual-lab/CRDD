@@ -1,0 +1,554 @@
+/**
+ * @packageDocumentation
+ * @responsibility Workbench の共通枠が、ソース管理のデータがなくても段階ごとの表示を決め、どの移動でも、使えるかの確認・未保存の確認・成立を一度ずつの順に行い、断られたときに元の対象と入力を保つことを確かめる。
+ * @trace ERB-IT-051
+ * @level IT
+ * @scope UI-000021 の算出値・処理
+ * @boundary 純粋計算。ブラウザー・Git・通信は使わない
+ */
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { test } from "node:test";
+import { pathToFileURL } from "node:url";
+import {
+  definitionsRoot,
+  entriesOf,
+  type Free,
+  load,
+  said,
+} from "../../support/official.ts";
+
+const { behave } = await load("renderers/web/behave"),
+  { default: ui } = await import(
+    pathToFileURL(join(definitionsRoot, "UI-000021/definition.ts")).href
+  ),
+  getters = Object.fromEntries(
+    entriesOf(ui.properties).flatMap(([k, p]) =>
+      typeof p.get === "function" ? [[k, p.get]] : [],
+    ),
+  ),
+  methods = Object.fromEntries(
+    entriesOf(ui.methods).map(([k, m]) => [
+      k,
+      typeof m === "function" ? m : m.run,
+    ]),
+  ),
+  none = {
+    repositories: false,
+    workspaces: false,
+    users: false,
+    settings: false,
+  },
+  work = {
+    stage: "Work",
+    session: "1",
+    scope: "1",
+    repository: { id: "atlas", name: "Atlas" },
+    workspace: { id: "main", name: "main", kind: "Direct" },
+  };
+/** 操作ごとの開き方。省いた操作は、すべて同じ開き方にする。 */
+const ways = (all: string, more: Free = {}): Free => ({
+  fetch: all,
+  pull: all,
+  push: all,
+  merge: all,
+  reference: all,
+  ...more,
+});
+/** 共通枠を一つ動かす。sent は外へ頼んだこと、says は外の答え、content は置いた画面。 */
+function opened(more: Free = {}) {
+  const world: Free = {
+      access: work,
+      permitted: none,
+      current: "git",
+      repositories: [],
+      workspaces: [],
+      requests: [],
+      sourceModel: {},
+      sourceOpenings: ways("Separate"),
+      brand: { id: "b", themes: [{ id: "t", name: "T" }] },
+      initialTheme: "t",
+      ...more,
+    },
+    state: Free = {
+      pending: undefined,
+      refused: undefined,
+      previous: undefined,
+      profileOpen: false,
+      signOutFailure: undefined,
+      risk: false,
+      firstScope: "1",
+      entering: false,
+      settledIn: false,
+      profileInside: false,
+      ended: [],
+    },
+    sent: string[] = [],
+    says: Free = {},
+    screen: { content: Free; beside: Free } = {
+      content: undefined,
+      beside: undefined,
+    },
+    later: (() => void)[] = [],
+    events = Object.fromEntries(
+      Object.keys(ui.events).map((k) => [
+        k,
+        (...args: Free[]) => {
+          sent.push([k, ...args.map((x) => JSON.stringify(x))].join(" "));
+          const answer = says[k];
+          return typeof answer === "function" ? answer(...args) : answer;
+        },
+      ]),
+    ),
+    setters = Object.fromEntries(
+      Object.keys(state).map((k) => [
+        `set${k[0]?.toUpperCase()}${k.slice(1)}`,
+        (v: Free) => {
+          state[k] = typeof v === "function" ? v(state[k]) : v;
+        },
+      ]),
+    ),
+    now = (): Free =>
+      behave(
+        { getters, methods },
+        { ...world, ...state },
+        {
+          ...setters,
+          ...events,
+          supporters: {
+            get LeaveGuard() {
+              return Object.entries(screen).flatMap(([place, methods]) =>
+                methods ? [{ place, methods }] : [],
+              );
+            },
+          },
+          children: {
+            ...(world.access.stage === "Start"
+              ? {
+                  GettingStarted: {
+                    resume: () => void sent.push("焦点：利用開始"),
+                  },
+                }
+              : { VacancyBody: { focus: () => void sent.push("焦点：内容") } }),
+          },
+          afterUpdate: (run: () => void) => void later.push(run),
+        },
+      );
+  return {
+    world,
+    state,
+    sent,
+    says,
+    screen,
+    get: (name: string) => now()[name],
+    act: (name: string, ...args: Free[]) => {
+      const made = now()[name](...args);
+      for (const run of later.splice(0)) run();
+      return made;
+    },
+    /** 頼んだことを取り出して、空にする。 */
+    took: () => sent.splice(0),
+  };
+}
+/** 未保存の入力を持つ画面。asks は、確認を求められた回数。 */
+const editor = () => {
+  const made = {
+    asks: 0,
+    draft: "書きかけ",
+    unsaved: () => !!made.draft,
+    turns: [] as string[],
+    purpose: "",
+    confirmLeave: (turn: string, purpose: string) => {
+      made.purpose = purpose;
+      made.asks++;
+      made.turns.push(turn);
+    },
+    /** 最後に頼まれた確認の番号。 */
+    turn: () => made.turns.at(-1),
+  };
+  return made;
+};
+const target = { repository: "beacon" },
+  run = { workspace: "main", task: "t", attempt: "a" },
+  /** すべての移動。名前・操作・成立で頼むこと。 */
+  moves: readonly [string, (s: ReturnType<typeof opened>) => void, string][] = [
+    ["機能", (s) => s.act("navigate", "files"), 'moveTo "files"'],
+    ["管理", (s) => s.act("navigate", "users"), 'moveTo "users"'],
+    [
+      "リポジトリ",
+      (s) => s.act("changeRepository", "beacon"),
+      `changeTarget ${JSON.stringify(target)}`,
+    ],
+    [
+      "作業領域",
+      (s) => s.act("changeWorkspace", "perf"),
+      'changeTarget {"repository":"atlas","workspace":"perf"}',
+    ],
+    ["実行", (s) => s.act("openRun", run), `openTarget ${JSON.stringify(run)}`],
+    ["履歴", (s) => s.act("travel", "h1"), 'resume "h1"'],
+    ["ログアウト", (s) => s.act("requestSignOut"), "signOut"],
+    [
+      "同じ画面で開く外の操作",
+      (s) => {
+        s.world.sourceOpenings = ways("Separate", { push: "Same" });
+        s.act("openFromSource", { to: "push" });
+      },
+      'openSource {"to":"push"}',
+    ],
+  ],
+  moved = (s: ReturnType<typeof opened>) =>
+    s.took().filter((x) => !x.startsWith("checkTarget"));
+
+test("本人の確認の前と作業先が決まる前は、案件・作業領域・Git の情報がなくても、表示を決められる", () => {
+  const only = {
+      current: undefined,
+      sourceModel: undefined,
+      repositories: undefined,
+      workspaces: [],
+      source: undefined,
+    },
+    entrance = opened({
+      ...only,
+      access: { stage: "SignIn", session: "0", scope: "0", signIn: {} },
+    }),
+    start = opened({
+      ...only,
+      current: "start",
+      access: { stage: "Start", session: "1", scope: "1", start: {} },
+    });
+  for (const s of [entrance, start]) {
+    assert.equal(s.get("vacancy"), undefined);
+    assert.deepEqual(
+      [s.get("told"), s.get("monitored"), s.get("managing")],
+      [[], [], []],
+    );
+  }
+  // 管理だけを許された本人には、その入口だけを出す。業務の移動先は作らない。
+  start.world.permitted = { ...none, users: true };
+  assert.deepEqual(
+    start.get("managing").map((x: Free) => x.id),
+    ["users"],
+  );
+  start.act("changeRepository", "atlas");
+  start.act("changeWorkspace", "main");
+  assert.deepEqual(start.took(), []);
+});
+test("どの移動も、未保存の入力がなければ確かめずに一度だけ成立させる", () => {
+  for (const [name, go, want] of moves)
+    for (const content of [undefined, { ...editor(), unsaved: () => false }]) {
+      const s = opened();
+      s.screen.content = content;
+      go(s);
+      assert.deepEqual(moved(s), [want], name);
+      assert.equal(s.state.pending, undefined, name);
+    }
+});
+test("どの移動も、未保存の入力があれば確認を一度だけ出し、続けたときだけ、一度だけ成立させる", () => {
+  for (const [name, go, want] of moves) {
+    const s = opened(),
+      page = editor();
+    s.screen.content = page;
+    assert.equal(s.act("unsaved"), true, "外からの照会と同じ判定");
+    go(s);
+    assert.deepEqual([moved(s), page.asks], [[], 1], name);
+    const asked = page.turn();
+    s.act("decideLeave", asked, false);
+    s.act("decideLeave", asked, true);
+    assert.deepEqual([moved(s), s.state.pending], [[], undefined], name);
+    go(s);
+    const again = page.turn(),
+      waiting = s.state.pending;
+    s.act("decideLeave", again, true);
+    // 表示へ反映する前に、同じ答えがもう一度届いても動かさない。
+    s.state.pending = waiting;
+    s.act("decideLeave", again, true);
+    assert.deepEqual([moved(s), page.asks], [[want], 2], name);
+    // 同意しただけでは、共通枠は入力を消さない。
+    assert.equal(page.draft, "書きかけ", name);
+  }
+});
+test("待っている移動は一つだけで、置き換わった確認と古い答えは使わない", () => {
+  const s = opened(),
+    page = editor();
+  s.screen.content = page;
+  s.act("navigate", "files");
+  const first = page.turn();
+  s.act("navigate", "topics");
+  s.act("decideLeave", first, true);
+  assert.deepEqual(moved(s), []);
+  s.act("decideLeave", page.turn(), true);
+  assert.deepEqual(moved(s), ['moveTo "topics"']);
+  // 確認の途中で未保存がなくなり、別の移動をしたら、残っていた確認への答えは使わない。
+  s.act("navigate", "files");
+  const stale = page.turn();
+  page.draft = "";
+  s.act("navigate", "meet");
+  s.act("decideLeave", stale, true);
+  assert.deepEqual(moved(s), ['moveTo "meet"']);
+  // 確認を求められてすぐ答える画面の答えも、待っている移動に届く。
+  page.draft = "書きかけ";
+  page.confirmLeave = (turn: string) => s.act("decideLeave", turn, true);
+  s.act("navigate", "files");
+  assert.deepEqual(
+    [moved(s), s.state.pending],
+    [['moveTo "files"'], undefined],
+  );
+});
+test("同時に置いた編集画面は、置いた順に一つずつ確かめ、すべての同意がそろったときだけ移る", () => {
+  const s = opened(),
+    [a, b] = [editor(), editor()];
+  Object.assign(s.screen, { content: a, beside: b });
+  s.act("navigate", "files");
+  assert.deepEqual([a.asks, b.asks], [1, 0], "確認を重ねない");
+  const first = a.turn();
+  s.act("decideLeave", first, true);
+  assert.deepEqual([moved(s), a.asks, b.asks], [[], 1, 1]);
+  // 前の画面の遅れた答えを、次の画面への答えに使わない。
+  s.act("decideLeave", first, true);
+  assert.deepEqual(moved(s), []);
+  // 確認の途中で別の移動を求めると、開いている確認と同じ画面から確かめ直す。
+  s.act("navigate", "topics");
+  assert.deepEqual([a.asks, b.asks], [1, 2]);
+  s.act("decideLeave", b.turn(), true);
+  assert.deepEqual([moved(s), a.asks], [[], 2]);
+  s.act("decideLeave", a.turn(), true);
+  assert.deepEqual(moved(s), ['moveTo "topics"']);
+  // 一つでも取り消せば、移動の全体をやめる。同意した画面にも、次の移動では改めて確かめる。
+  s.act("navigate", "files");
+  s.act("decideLeave", a.turn(), true);
+  s.act("decideLeave", b.turn(), false);
+  assert.deepEqual([moved(s), s.state.pending], [[], undefined]);
+  s.act("navigate", "files");
+  assert.equal(a.asks, 4);
+  // 未保存の入力がある画面だけを確かめる。外からの照会は、どれか一つにあれば true を返す。
+  a.draft = "";
+  s.act("navigate", "meet");
+  assert.deepEqual([a.asks, s.act("unsaved")], [4, true]);
+  s.act("decideLeave", b.turn(), true);
+  assert.deepEqual(moved(s), ['moveTo "meet"']);
+});
+test("使えない作業先は、確認の前に断り、確認の後に断られたときも、理由を示して元の対象を保つ", () => {
+  const s = opened(),
+    page = editor();
+  s.screen.content = page;
+  s.says.checkTarget = "権限がない";
+  s.act("changeRepository", "beacon");
+  assert.deepEqual([moved(s), page.asks], [[], 0]);
+  assert.deepEqual(
+    [s.state.refused.args, s.get("told").length],
+    [{ scope: "1", text: "権限がない" }, 1],
+  );
+  // 次の移動を始めたら、前の理由は残さない。
+  s.says.checkTarget = undefined;
+  s.act("changeRepository", "beacon");
+  assert.equal(s.state.refused, undefined);
+  s.says.changeTarget = "確認の間に消えた";
+  s.act("decideLeave", page.turn(), true);
+  assert.equal(s.state.refused.args.text, "確認の間に消えた");
+  assert.equal(page.draft, "書きかけ");
+  // 使用先が替わった後は、前の理由を見せない。
+  s.world.access = { ...work, scope: "2" };
+  assert.deepEqual(s.get("told"), []);
+  // いまと同じ対象と現在地では、確かめも頼みもしない。
+  s.took();
+  s.act("changeRepository", "atlas");
+  s.act("changeWorkspace", "main");
+  s.act("navigate", "git");
+  assert.deepEqual([s.took(), page.asks], [[], 1]);
+});
+test("別の作業領域の実行も、確認の前に使えるかを確かめ、同じ作業領域の実行では確かめない", () => {
+  const s = opened(),
+    page = editor(),
+    away = { ...run, workspace: "perf" };
+  s.screen.content = page;
+  s.says.checkTarget = ({ workspace }: Free) =>
+    workspace === "perf" ? "破棄された" : undefined;
+  s.act("openRun", away);
+  assert.deepEqual(
+    [s.took(), page.asks, s.state.refused.args.text],
+    [
+      ['checkTarget {"repository":"atlas","workspace":"perf"}'],
+      0,
+      "破棄された",
+    ],
+  );
+  s.act("openRun", run);
+  assert.deepEqual([s.took(), page.asks], [[], 1]);
+});
+test("確かめる画面が答える前に消えたら、移動をやめる", () => {
+  const s = opened(),
+    page = editor();
+  // 確認を頼むまでの間に、画面が外れる。
+  let reads = 0;
+  Object.defineProperty(s.screen, "content", {
+    enumerable: true,
+    get: () => (reads++ ? undefined : page),
+  });
+  s.act("navigate", "files");
+  assert.deepEqual([page.asks, s.state.pending, moved(s)], [0, undefined, []]);
+});
+test("開いた直後は焦点を動かさず、段階が外から替わって現れた画面と、操作して移った画面には移す", () => {
+  const s = opened();
+  assert.equal(s.get("landing"), false);
+  s.world.access = { stage: "SignIn", session: "2", scope: "2", signIn: {} };
+  assert.equal(s.get("landing"), true);
+  // 作業先が一つに決まり、自動で作業へ進んだときも同じ。
+  s.world.access = { ...work, scope: "3" };
+  assert.equal(s.get("landing"), true);
+  // その段階で利用者が帯から移った後は、使用先が替わっても、焦点を帯に残す。
+  s.act("navigate", "files");
+  s.world.access = { ...work, scope: "4" };
+  assert.equal(s.get("landing"), false);
+  s.act("enter", "git");
+  assert.equal(s.get("landing"), true);
+});
+test("プロフィールを開いている間に作業へ進み、内容の中の操作から開いていれば、閉じたときの焦点を、いま示している画面に任せる", () => {
+  const start = { stage: "Start", session: "1", scope: "0", start: {} };
+  for (const [inside, next, want] of [
+    [true, work, ["焦点：内容"]],
+    [true, start, ["焦点：利用開始"]],
+    [false, work, []],
+  ] as const) {
+    const s = opened({ access: start, current: "start" });
+    s.act("openProfile", inside);
+    s.world.access = next;
+    s.act("closeProfile");
+    assert.deepEqual([s.state.profileOpen, s.took()], [false, want]);
+  }
+});
+test("行き先の処理が失敗しても、待っている移動は残さず、もう一度移れば改めて確かめる", () => {
+  const s = opened(),
+    page = editor();
+  s.screen.content = page;
+  s.says.moveTo = () => {
+    throw Error("行き先の故障");
+  };
+  s.act("navigate", "files");
+  assert.throws(() => s.act("decideLeave", page.turn(), true), /行き先の故障/);
+  assert.equal(s.state.pending, undefined);
+  s.act("navigate", "files");
+  assert.equal(page.asks, 2);
+});
+test("操作ごとに開き方を分けられ、確かめるのは、元の画面を外して移る操作だけ", () => {
+  const s = opened({
+      sourceOpenings: ways("Within", { merge: "Same", reference: "Separate" }),
+    }),
+    page = editor();
+  s.screen.content = page;
+  for (const to of ["fetch", "pull", "push"]) s.act("openFromSource", { to });
+  s.act("openFromSource", { to: "reference", reference: "TSK" });
+  assert.equal(moved(s).length, 4);
+  assert.equal(page.asks, 0);
+  s.act("openFromSource", { to: "merge" });
+  assert.deepEqual([moved(s), page.asks], [[], 1]);
+  s.act("decideLeave", page.turn(), true);
+  assert.deepEqual(moved(s), ['openSource {"to":"merge"}']);
+});
+test("確認には、続けると行う操作を伝える。ログアウトだけを、ほかの移動と分ける", () => {
+  for (const [name, go] of moves) {
+    const s = opened(),
+      page = editor();
+    s.screen.content = page;
+    go(s);
+    assert.equal(
+      page.purpose,
+      name === "ログアウト" ? "SignOut" : "Move",
+      name,
+    );
+  }
+});
+test("元の画面を残して開くときは確かめず、開けなかった理由を画面へ返す", () => {
+  const s = opened(),
+    page = editor();
+  s.screen.content = page;
+  s.says.openSource = "開けない";
+  assert.equal(s.act("openFromSource", { to: "push" }), "開けない");
+  assert.deepEqual(
+    [moved(s), page.asks, s.state.pending],
+    [['openSource {"to":"push"}'], 0, undefined],
+  );
+});
+test("プロフィールは現在地を変えずに開き、ログアウトの失敗は、その中に理由を示す", () => {
+  const s = opened(),
+    page = editor();
+  s.screen.content = page;
+  s.act("navigate", "profile");
+  assert.deepEqual(
+    [s.took(), page.asks, s.state.profileOpen, s.state.risk],
+    [[], 0, true, true],
+  );
+  s.says.signOut = "通信できない";
+  s.act("requestSignOut");
+  s.act("decideLeave", page.turn(), true);
+  assert.deepEqual(
+    [s.state.signOutFailure, s.state.refused, s.state.profileOpen],
+    ["通信できない", undefined, true],
+  );
+  s.act("closeProfile");
+  // 受け付けた後に届いた失敗も、同じ所に示す。結果を待つ間は、二度頼まない。
+  s.state.signOutFailure = undefined;
+  s.world.signOutProblem = "期限切れ";
+  assert.equal(s.get("signOutReason"), "期限切れ");
+  s.world.signOutProblem = undefined;
+  s.took();
+  s.world.signingOut = true;
+  s.world.signOutProblem = "前の失敗";
+  assert.equal(s.get("signOutReason"), undefined, "待つ間は出さない");
+  s.act("requestSignOut");
+  assert.deepEqual(s.took(), []);
+  s.world.signingOut = false;
+  s.world.signOutProblem = undefined;
+  s.state.signOutFailure = "通信できない";
+  s.act("openProfile");
+  assert.equal(s.state.signOutFailure, undefined, "前の失敗を残さない");
+});
+test("画面のない行き先は、予定先と戻る所を示し、許可を失った管理は内容の代わりに理由を示す", () => {
+  const s = opened({ current: "files" }),
+    of = (k: string) => said(s.get("vacancy")?.[k]);
+  assert.match(of("message"), /ファイル.*接続していません/);
+  assert.equal(s.get("back"), undefined);
+  s.state.previous = "git";
+  assert.equal(s.get("back").id, "git");
+  s.world.current = "git";
+  assert.equal(s.get("vacancy"), undefined);
+  s.world.sourceModel = undefined;
+  assert.equal(s.get("vacancy").kind, "Loading");
+  s.world.current = "users";
+  assert.equal(s.get("vacancy").kind, "Denied");
+  s.world.permitted = { ...none, users: true };
+  assert.equal(s.get("vacancy").kind, "Unselected");
+  // 許可を失った管理へは戻らない。
+  s.state.previous = "settings";
+  assert.equal(s.get("back"), undefined);
+  // 作業先がないときの戻り先は、利用開始だけ。
+  s.world.access = { stage: "Start", session: "1", scope: "1", start: {} };
+  assert.equal(s.get("back").id, "start");
+  // 作業先がないうちに許可を失った管理も、理由を示す。使用中の作業先があるようには書かない。
+  s.world.permitted = none;
+  assert.equal(s.get("vacancy").kind, "Denied");
+  assert.doesNotMatch(of("advice"), /使用中の作業先/);
+  // いまいる所へは「戻る」を出さない。
+  s.world.access = work;
+  s.world.current = "git";
+  s.state.previous = "git";
+  assert.equal(s.get("back"), undefined);
+});
+test("最初に選ぶ対象は、作業領域の番号が同じでも、リポジトリが違えば渡さない", () => {
+  const position = { workspace: "main", path: "src/a.ts" },
+    s = opened({ sourcePosition: { repository: "atlas", position } });
+  assert.deepEqual(s.get("startPosition"), position);
+  s.world.access = {
+    ...work,
+    scope: "2",
+    repository: { id: "beacon", name: "Beacon" },
+  };
+  assert.equal(s.get("startPosition"), undefined);
+});
+test("別に開く表示へは、条件・外観・使用先だけを渡し、入力は渡さない", () => {
+  const s = opened();
+  s.screen.content = editor();
+  s.act("detachScreen", [{ key: "state", value: "log" }]);
+  assert.deepEqual(s.took(), [
+    'detach [{"key":"state","value":"log"}] "t" {"repository":"atlas","workspace":"main"}',
+  ]);
+});

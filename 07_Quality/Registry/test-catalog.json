@@ -10739,6 +10739,25 @@
       "mandatoryByDefault": true
     },
     {
+      "id": "design-system-builder:integration:official-workbench",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/official/workbench.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "message"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "movement_succeeds_once_after_all_editors_agree",
+        "refused_or_cancelled_movement_keeps_target_and_input"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
       "id": "design-system-builder:integration:official-message",
       "owner": "design-system-builder",
       "path": "40_Develop/design-system-builder/tests/integration/official/message.integration.test.ts",
@@ -11459,6 +11478,24 @@
       "mandatoryByDefault": true
     },
     {
+      "id": "design-system-builder:unit:focus",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/unit/focus.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "design-system-builder",
+        "focus"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "focus_resumed_after_dialog_closed"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
       "id": "design-system-builder:unit:summary",
       "owner": "design-system-builder",
       "path": "40_Develop/design-system-builder/tests/unit/summary.contract.test.ts",
@@ -11741,6 +11778,48 @@
       "humanInput": false,
       "postconditions": [
         "sample_operations_stay_consistent",
+        "browser_process_tree_absent",
+        "browser_profile_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:official-entry",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/official/entry.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "message"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "entry_stages_show_only_permitted_scope",
+        "profile_open_and_close_keeps_input",
+        "browser_process_tree_absent",
+        "browser_profile_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:official-leaving",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/official/leaving.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "message"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "supporting_editor_is_asked_without_manual_registration",
+        "missing_support_declaration_stops_generation",
         "browser_process_tree_absent",
         "browser_profile_absent"
       ],

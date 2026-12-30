@@ -2,7 +2,6 @@
  "properties": {
   "workspace": {"id": "ui-perf", "name": "ui-perf", "kind": "Isolation"},
   "narrow": {"$": "viewing", "path": "narrow"},
-  "notice": {"text": "", "n": 0},
   "model": {"$": "sample", "path": "SCR-000021/sample.data.standard.model"},
   "initialView": "tree"
  },

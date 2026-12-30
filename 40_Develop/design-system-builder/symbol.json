@@ -1841,6 +1841,20 @@
       ]
     },
     {
+      "symbolId": "design-system-builder.test.unit.focus",
+      "kind": "test-suite",
+      "path": "tests/unit/focus.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-054"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.built-in.focus"
+      ]
+    },
+    {
       "symbolId": "design-system-builder.verification.summary",
       "kind": "verification-tool",
       "path": "tests/support/summary.ts",
@@ -2070,6 +2084,14 @@
       "symbolId": "design-system-builder.renderers.web.built-in.flow",
       "kind": "file",
       "path": "src/renderers/web/built-in/flow.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.built-in.focus",
+      "kind": "file",
+      "path": "src/renderers/web/built-in/focus.ts",
       "archIds": [
         "ARCH-000003"
       ]
@@ -2589,6 +2611,49 @@
         "design-system-builder.contracts.messages",
         "design-system-builder.registry.messages",
         "design-system-builder.flow.reuse"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.integration.official-workbench",
+      "kind": "test-suite",
+      "path": "tests/integration/official/workbench.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.placement"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.official-entry",
+      "kind": "test-suite",
+      "path": "tests/system/official/entry.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-052"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.compose"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.official-leaving",
+      "kind": "test-suite",
+      "path": "tests/system/official/leaving.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-052"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.placement",
+        "design-system-builder.renderers.web.places"
       ]
     },
     {

@@ -27,7 +27,7 @@
 <h3 id="narrow">K004 狭い幅</h3>
 <p>どの幅を狭いとするかは利用側が決め、<code>narrow</code> を渡している間だけ、次の方法で見せる。</p>
 <div class="recordTable"><table><thead><tr><th>方法</th><th>場面</th><th>操作</th></tr></thead><tbody><tr><td>Tabs</td><td>対等な領域を切り替える</td><td>上の Tabs で領域を選ぶ</td></tr><tr><td>DrillDown</td><td>選んで一段ずつ進む</td><td>「〜へ戻る」で一段ずつ戻る</td></tr><tr><td>Stack</td><td>順に読む</td><td>操作を持たず、縦に積む</td></tr></tbody></table></div>
-<p>切替の操作を別の場所に置くときは、<code>narrow</code> を使わず、領域の Visibility と <code>panel</code>（Tabs との対応）を渡す。</p></section>
+<p>「〜へ戻る」は、画面に重ねる共通の表示（通知など）に覆わせない。切替の操作を別の場所に置くときは、<code>narrow</code> を使わず、領域の Visibility と <code>panel</code>（Tabs との対応）を渡す。</p></section>
 <section><h2>設計根拠</h2>
 <ul><li>覚えるのは利用者が動かした希望の配分だけとし、幅・最小の長さ・開閉による補正では書き換えない。広い幅へ戻すと、元の配分に戻る。</li><li>三つ以上の領域で途中の境界を動かしたときは、後ろの最後の Fill が残りを受け取り、間の領域の広さを保つ。</li><li>境界の並び・配分・最小の計算は<code>definition.ts</code> の処理とし、描画は実寸の測定と入力だけを受け持つ。</li><li>配分の値を利用側が持つときは <code>sizes</code> と <code>onSizesChange</code> を渡す。</li></ul></section>
 <section><h2>適用条件・保証</h2>

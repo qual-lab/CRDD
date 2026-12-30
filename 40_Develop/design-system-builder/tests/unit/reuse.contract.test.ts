@@ -77,6 +77,7 @@ test("決まらない値は、名前・説明・元・条件のすべてで比�
     { noted: true },
     { count: "x" },
     { item: 1 },
+    { rows: [{ value: 1, when: [] }] },
   ])
     assert.ok(!alike(make(), make(more)), JSON.stringify(more));
   // 項目を増やしたら、比べる所にも足す。
@@ -91,6 +92,7 @@ test("決まらない値は、名前・説明・元・条件のすべてで比�
     "label",
     "noted",
     "parts",
+    "rows",
     "same",
   ]);
   assert.ok(!alike(new Choice(make(), 1, 2), new Choice(make(), 1, 3)));

@@ -15,6 +15,7 @@ import { area, builder, clean, generate, run } from "../support/area.ts";
 import { harbor, options, quay, tools, withFlow } from "../support/flow.ts";
 import { writeDefinitions } from "../support/minimal.ts";
 import { change } from "../support/strings.ts";
+
 after(clean);
 const screen = `${harbor}/definition.ts`,
   shell = `${quay}/definition.ts`;
@@ -718,6 +719,109 @@ test("置く側が断れる切替は確定にせず、時間で起きる切替�
   assert.ok(!elapsed.moves.some((x) => x.includes("日誌→捨てますか")));
   assert.ok(large.doubts.some((x) => /追いきれない.*1500/.test(x)));
   assert.ok(large.moves.length > 1, "分かった所までは示す");
+});
+/** 段階によって形の違う入力と、条件によって入る項目の違う並びを持つ外枠。 */
+const doors: Edits = [
+  [shell, "import {bind,", "import {all,bind,"],
+  [
+    shell,
+    "import type {QuayViewMethods as Methods}",
+    "import type {QuayViewMethods as Methods,QuayViewScope as Scope}",
+  ],
+  [
+    shell,
+    " properties:{place:",
+    ` types:{
+  Door:[{stage:['Shut'],why:'text'},{stage:['Open'],who:'text'}],
+  Way:{id:'text',label:'text'}
+ },
+ properties:{door:'Door',extra:'boolean',
+  ways:{type:'Way[]',get:({door,extra}:Scope)=>[...door.stage==='Open'?[{id:'attic',label:'屋根裏'}]:[],...extra?[{id:'cellar',label:'地下'}]:[]]},
+  signs:{type:'Way[]',get:({ways}:Scope)=>ways.map(x=>({id:x.id,label:x.label}))},
+  place:`,
+  ],
+  [
+    shell,
+    "when:equals('place','harbor')}",
+    "when:all(equals('door.stage','Open'),equals('place','harbor'))}",
+  ],
+  [
+    shell,
+    "when:equals('place','options')}",
+    "when:all(equals('door.stage','Open'),equals('place','options'))},{part:'Way',of:'Knob.Primary',each:{of:bind('signs'),as:'way',key:bind('way.id')},props:{onTap:event('depart',bind('way.id'))},children:[{value:bind('way.label')}]},{part:'Why',of:'Knob.Primary',when:equals('door.stage','Shut'),props:{onTap:event('depart','bell')},children:[{value:'呼び鈴'}]}",
+  ],
+];
+test("段階によって形の違う入力は段階ごとに分け、条件で入る項目は、項目ごとに名前と条件を示す", async () => {
+  const r = await extract(change(withFlow(), doors));
+  assert.equal(r.error, undefined);
+  const { book } = r as { book: FlowBook },
+    got = lines(book),
+    [ui] = book.flows,
+    /** 同じ操作から出る、一つずつの行き先。 */
+    of = (label: string) => got.filter((x) => x.includes(` ${label}`));
+  assert.deepEqual(
+    [of("屋根裏"), of("地下"), of("呼び鈴")],
+    [
+      ["ask Quay→屋根裏 屋根裏 ［outside］"],
+      ["ask Quay→地下 地下 要 extra ［outside］"],
+      ["ask Quay→呼び鈴 呼び鈴 ［outside］"],
+    ],
+  );
+  assert.ok(!got.some((x) => x.includes("の一件")), "項目を一つにまとめない");
+  // 画面を置かない段階があっても、画面どうしの移動は変わらない。
+  assert.deepEqual(
+    got.filter((x) => x.startsWith("go Quay→")),
+    ["港", "設定"].map(
+      (x) => `go Quay→${x} ${x} 要 door が Open ［conditional］`,
+    ),
+  );
+  assert.deepEqual(
+    ui?.scenes.filter((s) => s.kind === "view").map((s) => [s.id, s.up]),
+    [
+      [quay, undefined],
+      [harbor, quay],
+      [options, quay],
+    ],
+    "同時に見えない画面を、互いの中に置かない",
+  );
+});
+test("重ねた表示は開いた順に扱い、上の確認に答えると、下の表示へ戻る", async () => {
+  const got = await edited([
+    [shell, "import {bind,", "import {bind,call,"],
+    [
+      shell,
+      "place:{type:'text',state:true,default:'harbor'}",
+      "place:{type:'text',state:true,default:'harbor'},box:{type:'boolean',state:true,default:false}",
+    ],
+    [
+      shell,
+      " methods:{\n",
+      " methods:{\n  lid:{args:['boolean'],run({setBox}:Methods,on:boolean){setBox(on)}},\n",
+    ],
+    [
+      shell,
+      "when:equals('place','options')}",
+      "when:equals('place','options')},{part:'Open',of:'Knob.Primary',props:{onTap:event('lid',true)},children:[{value:'箱を開く'}]},{part:'Box',of:'Hatch.Primary',when:bind('box'),props:{title:'箱',onShut:event('lid',false)},children:[{part:'Ask',of:'Knob.Primary',props:{onTap:call('Harbor.drop')},children:[{value:'聞く'}]}]}",
+    ],
+    [
+      screen,
+      "drop({setRequest}:Methods){setRequest({id:'n'+(++made),kind:'Quay.Harbor.Drop'})}",
+      "drop:{public:true,run({setRequest}:Methods){setRequest({id:'n'+(++made),kind:'Quay.Harbor.Drop'})}}",
+    ],
+  ]);
+  // 箱は確認より後に置くが、箱の中から開いた確認が上になる。
+  const { lost, added } = against(got);
+  assert.deepEqual(lost, []);
+  assert.deepEqual(
+    [...new Set(added)],
+    [
+      "open Quay→箱 箱を開く",
+      "cancel 箱→origin 箱",
+      "issue 箱→捨てますか 聞く 要 place が harbor ［conditional］",
+      // 箱の下で段が替わっても、見えるのは箱なので、行き先は箱へ戻ること。
+      "answer 捨てますか→origin 捨てる yes",
+    ],
+  );
 });
 test("段の名前は、領域を作った並びだけから取る", async () => {
   // 件数が同じでも、関係のない一覧の名前を使わない。

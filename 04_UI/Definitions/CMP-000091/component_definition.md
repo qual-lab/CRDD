@@ -53,7 +53,7 @@ Primary:{extends:{from:'Frame.Base',parts:['Container.Width','Plane.Opacity'],re
 - 並びの向きが Fill の枠どうしは、残りを比（WidthWeight・HeightWeight。標準は1）で分け合う。広い画面では 2:1、狭い画面では 1:1 のように、利用側が切り替えて渡す。比の 0 は残りを受け取らない指定で、隠す指定ではない。
 - 余白は四辺を別々に指定できる。軸（PaddingInline・PaddingBlock）の指定は、辺を指定していない側だけに効く。行と列の間隔（RowGap・ColumnGap）と Gap も同じ関係を持つ。
 - スクロールする枠は Tab で入れる領域になり、読み上げ名（label）を付ける。
-- keepClear を渡した枠は、画面に重ねる共通の表示（通知など）に覆わせない。画面の下に固定した操作の行に使う。
+- keepClear を渡した枠は、画面に重ねる共通の表示（通知など）に覆わせない。送らずに固定した操作の行に使う。
 - スクロールバーの色と太さは Scroll Bar が持つ。Scroll Bar も Frame の寸法を受け継ぐため、Frame からは使わず、Container の本文が渡す。
 - 指定のない Base は要素と子だけになり、大きさや変形の指定を出力しない。
 

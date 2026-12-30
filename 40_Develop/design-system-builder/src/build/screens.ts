@@ -193,7 +193,7 @@ export function writeScreens(
         "</h1></div></div>\n" +
         '<section id="flow"><h2>画面遷移</h2><p>UI と画面の定義から作った図です。場面は、行き先として分かり、そこで確認や操作ができる表示の単位です。同時に見える並べ方の違いは、一つの場面として扱います。画面を開く・主表示を切り替えるなど、囲みの中へ入る移動は囲みで示し、線は引きません。場面を選ぶと、出入りする移動だけを強調し、下に条件と根拠を示します。</p>' +
         '<div class="controls" data-flow-tools></div>' +
-        '<p class="flowLegend"><span class="sure">定義から確定した移動</span><span class="maybe">条件による候補</span><span class="out">続きは外が決める要求</span></p>' +
+        '<p class="flowLegend"><span class="sure">定義から確定した移動</span><span class="maybe">条件による候補</span><span class="within">閉じた画面の中の、確認・重ねた表示</span><span class="out">続きは外が決める要求</span></p>' +
         '<div class="flowBoard" data-flow-board role="group" aria-label="画面遷移の図"></div>' +
         '<div class="flowDetail" data-flow-detail aria-live="polite"></div><div data-flow-list></div></section>\n' +
         '<section id="messages"><h2>確認・通知の一覧</h2><p>UI と画面が名前を付けて書いた Message です。優先順位は Critical・High・Normal・Low の順で、同じ順位の中は数の大きいものを先に見せます。画面の中の結果・誤り・空の表示は含みません。</p><div data-flow-messages></div></section>\n' +

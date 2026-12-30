@@ -1,0 +1,38 @@
+{
+ "properties": {
+  "model": {
+   "id": "yk",
+   "name": "山田 香織",
+   "initials": "YK",
+   "role": "Developer",
+   "link": {"status": "Linked", "account": "kaori-yamada"}
+  },
+  "risk": false
+ },
+ "options": {
+  "本人": {
+   "連携済み": {"model": {"id": "yk", "name": "山田 香織", "initials": "YK", "role": "Developer", "link": {"status": "Linked", "account": "kaori-yamada"}}},
+   "未連携": {"model": {"id": "yk", "name": "山田 香織", "initials": "YK", "role": "Developer", "link": {"status": "Unlinked"}}},
+   "解除の後・外部は未確認": {"model": {"id": "yk", "name": "山田 香織", "initials": "YK", "role": "Developer", "link": {"status": "Unlinked", "residual": true}}},
+   "状態を確認できない": {"model": {"id": "yk", "name": "山田 香織", "initials": "YK", "role": "Manager", "link": {"status": "Unknown"}}},
+   "処理中": {"model": {"id": "yk", "name": "山田 香織", "initials": "YK", "role": "Administrator", "link": {"status": "Working"}}},
+   "単体利用": {"model": {"id": "yk", "name": "山田 香織", "initials": "YK"}}
+  },
+  "未保存の入力": {
+   "なし": {"risk": false},
+   "あり": {"risk": true}
+  }
+ },
+ "events": {
+  "connect": [
+   {"from": {"model": {"link": {"status": "Unlinked"}}}, "set": {"model": {"id": "yk", "name": "山田 香織", "initials": "YK", "role": "Developer", "link": {"status": "Linked", "account": "kaori-yamada"}}}},
+   {"from": {"model": {"link": {"status": "Unknown"}}}, "returns": "Gitホストへ接続できませんでした。連携の状態は変わっていません。"}
+  ],
+  "disconnect": [
+   {"from": {}, "set": {"model": {"id": "yk", "name": "山田 香織", "initials": "YK", "role": "Developer", "link": {"status": "Unlinked", "residual": true}}}}
+  ],
+  "openPersonal": [
+   {"returns": "「自分のデータと依頼」の画面は、まだ接続していません。"}
+  ]
+ }
+}

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCR-000022 ログイン</title>
+<link rel="stylesheet" href="../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../Viewer/viewer.css">
+<script defer src="../../index.js"></script>
+<script defer src="../../Products/Workbench/system.js"></script>
+<script defer src="../../Screens/SCR-000022/SCR-000022.js"></script>
+<script defer src="../../Viewer/viewer.js"></script>
+</head><body data-owner="UI-000021" data-id="SCR-000022">
+<div class="doc"><div class="top"><div><div class="eyebrow">SCR-000022 ／ 第1版・内容未承認</div><h1 id="title">ログイン</h1></div><div id="tools" class="controls"></div></div>
+<div class="spec"><aside>
+<section id="purpose"><h2>概要と責務</h2>
+<p>共有環境を使う本人を、外部のログインで確かめる画面。対応する設計判断は UI-000021 の K016 と K019（<code class="source">04_UI/Definitions/UI-000021/ui_definition.md#k019</code>）。単体利用では置かない。</p>
+<h3 id="frame">置く側との分担</h3>
+<div class="recordTable"><table><thead><tr><th>担当</th><th>決めること</th></tr></thead><tbody><tr><td>置く側の UI</td><td>表示の条件、渡す状態、本人を確かめた後の行き先</td></tr><tr><td>この画面</td><td>案内の文、ログインの操作、待っている間と失敗の見せ方</td></tr></tbody></table></div>
+<ul><li>起動に要る値は、いまの状態（<code>model</code>）だけとする。リポジトリ・作業領域・実行の一覧を受け取らない。</li><li>案件名、件数、前回の選択、ほかの利用者の情報を出さない。</li><li>パスワードなどの資格は入力させない。本人の確認は、外部のログインの画面で行う。</li><li>操作は、外部のログインを始める要求（<code>signIn</code>）だけとする。</li><li>操作した所が消えてこの画面になったときは、置く側が <code>focus</code> で、ログインの操作へ焦点を移す。</li></ul></section>
+<section><h2>設計根拠</h2>
+<h3 id="K001">K001 外部のログイン</h3>
+<ul><li>主の操作は「Google でログイン」の一つにする。</li><li>外部の画面の答えを待つ間は、待っていることを示し、始め直せるようにする。外部の画面を閉じただけで、この画面から進めなくなることを防ぐ。</li><li>ログアウトした後と、本人の確認の期限が切れた後は、その事実を同じ場所で伝える。外部のアカウントからログアウトしたとは示さない。</li></ul>
+<h3 id="K002">K002 初回の本人照合</h3>
+<ul><li>初めての利用では、外部で確かめた本人と、管理者が登録した内容を照合する。</li><li>照合の間は、焦点を残したまま操作を受けず、外部のログインの待ちとは別の文で示す。</li><li>照合が済むまで、利用を始めたと示さない。</li></ul>
+<h3 id="K003">K003 失敗とやり直し</h3>
+<div class="recordTable"><table><thead><tr><th>起きたこと</th><th>示すこと</th></tr></thead><tbody><tr><td>本人が外部のログインを取り消した</td><td>取り消したこと。もう一度始められる</td></tr><tr><td>外部のログインか共有環境につながらない</td><td>結果を確かめられないこと。ログインできたとも、登録がないとも示さない</td></tr><tr><td>照合で使えなかった</td><td>ログインできなかったことと、管理者への問い合わせ</td></tr></tbody></table></div>
+<ul><li>照合で使えなかった理由（未登録・期限切れ・別の本人・停止）は、分けて示さない。確かめていない人に、登録の有無を知らせないためである。</li><li>どの失敗からも、同じ操作でやり直せる。</li></ul></section>
+<section id="guard"><h2>適用条件・保証</h2>
+<ul><li>操作は、待っている間を含めて二重に始まらない。始め直しは、前の答えを使わない新しい要求とする。遅れて届いた前の答えを捨てるのは、組み込む側とする。</li><li>失敗は、現れたことを読み上げる。</li><li>始める操作は、状態が変わっても同じ場所の一つの操作のままにし、焦点を失わない。</li><li>狭い幅でも、案内・操作・失敗を一つの列で読める。</li></ul></section>
+<section id="validation"><h2>検証・未決事項</h2>
+<div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>未接続</td><td>実際の Google の認証、登録との照合、期限の判定</td></tr><tr><td>旧い契約との差</td><td>D案の「登録したメールアドレスと初回の期限」は、招待の契約（UC-000054）との対応をまだ決めていない。文は D案に合わせた候補</td></tr><tr><td>未評価</td><td>読み上げ、実機</td></tr></tbody></table></div></section>
+<section><h2>履歴</h2>
+<p>第1版（候補）　D案のログインの表示から起こした。</p></section>
+<p class="muted">ds.6 ／ <code class="source">04_UI/Definitions/SCR-000022/screen_definition.md</code> ／ <a href="../../Screens/UI-000021/index.html#ref-SCR-000022">直接・内包利用と版</a> ／ <a href="../../Screens/UI-000021/flow.html?scene=SCR-000022">画面遷移</a></p></aside><div><div id="views"></div></div></div></div>
+<main class="product" hidden data-id="SCR-000022" data-view-choices="{&quot;UI-000021.SignIn&quot;:&quot;UI-000021 を含む&quot;,&quot;single&quot;:&quot;画面だけ&quot;}"><div id="screen"></div></main>
+</body></html>

@@ -190,7 +190,7 @@ export default {
  },
  composition:{part:'Container',of:'@Region',appearance:{RowGap:style('Switch.Gap')},children:[
   {part:'Tabs',of:'Tabs.Primary',when:bind('switched'),omit:[{parts:['Icon'],reason:'領域の切替に図柄を置かない'}],props:{label:str('Standard.Layout.ShownRegion'),options:bind('tabs'),value:concat(bind('narrow.active')),onChange:event('choose')}},
-  {part:'BackButton',of:'Button.Secondary',when:present('back'),appearance:{Container:{WidthMode:'Hug'}},props:{onClick:event('retreat')},children:[{value:str('Standard.Navigation.BackTo',{name:bind('back')})}]},
+  {part:'BackRow',of:'@Region',when:present('back'),props:{keepClear:true},appearance:{WidthMode:'Hug'},children:[{part:'BackButton',of:'Button.Secondary',appearance:{Container:{WidthMode:'Hug'}},props:{onClick:event('retreat')},children:[{value:str('Standard.Navigation.BackTo',{name:bind('back')})}]}]},
   // 最小の長さを保つ領域が入りきらないときは、並び全体を送る。
   {part:'Body',of:'@Region',props:{tabStop:false,watch:bind('seen'),onSettled:event('rescue')},appearance:{HeightMode:'Fill',Scroll:choose(bind('floor'),'Both')},children:[
    {part:'Track',of:'@Region',props:{watch:bind('layout'),onSettled:event('survey'),onMeasure:event('survey')},

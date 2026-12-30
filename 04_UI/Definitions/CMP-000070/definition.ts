@@ -7,7 +7,8 @@ export default {
   total:'number',
   label:'text',
   actions:{type:'slot?',note:'区切りの後に置く、一覧への操作群'},
-  children:{type:'slot?',note:'追加の条件'}
+  children:{type:'slot?',note:'追加の条件'},
+  keepClear:{type:'boolean?',note:'上に重ねる共通の表示（通知など）に、この帯を覆わせない。送らずに固定した所へ置くときに渡す'}
  },
  events:{
   onChange:{args:['text']},
@@ -23,7 +24,7 @@ export default {
   ]}
  },
  // 検索語の消去は検索欄の Search 自身が持つ。まとめて戻す操作は、戻す条件があるときだけ利用側が渡す。
- composition:{part:'Bar',of:'@Region',appearance:{Direction:'Horizontal',Align:'Center',Wrap:true,WidthMode:'Fill'},children:[
+ composition:{part:'Bar',of:'@Region',props:{keepClear:bind('keepClear')},appearance:{Direction:'Horizontal',Align:'Center',Wrap:true,WidthMode:'Fill'},children:[
   {part:'Search',of:'TextField.Search',props:{label:bind('label'),value:bind('value'),onChange:event('onChange')}},
   {value:bind('children')},
   {part:'Reset',of:'Button.Secondary',when:present('reset'),props:{onClick:event('reset')},children:[{value:str('Standard.Action.ClearFilter')}]},

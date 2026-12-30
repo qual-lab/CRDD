@@ -594,6 +594,7 @@ export function normalize(d: Definition): Normal {
     inputs,
     ...filled(rest),
     ...(Object.keys(methods).length ? { methods } : {}),
+    ...(d.interfaces ? { pacts: d.interfaces } : {}),
     composition: placed.laid,
   };
 }
@@ -614,6 +615,7 @@ function composedOf(
     ...(messages
       ? { messages: messages as NonNullable<Composed["messages"]> }
       : {}),
+    ...(d.interfaces ? { pacts: d.interfaces } : {}),
     composition: composition as Laid,
   };
 }

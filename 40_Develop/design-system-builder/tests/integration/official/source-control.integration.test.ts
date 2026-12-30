@@ -3,7 +3,7 @@
  * @responsibility 正式なソース管理の画面の処理を、見本（sample.json）の応答例と組み合わせて動かし、対象の版の照合・要求の失敗・隠れた選択で、利用者の入力と選択を失わず、確認した対象だけを要求することを確かめる。
  * @trace ERB-IT-051
  * @level IT
- * @scope SCR-000021 の算出値・処理と、応答例。UI-000021 の離脱の確認
+ * @scope SCR-000021 の算出値・処理と、応答例
  * @boundary 純粋計算。ブラウザー・Git・通信は使わない
  */
 import assert from "node:assert/strict";
@@ -116,11 +116,12 @@ function opened(data = "standard", more: Free = {}) {
         open: () => undefined,
         inquire: (about: Free) =>
           owner ? undefined : replied("inquire", world.model, [about]).returns,
-        decideLeave: (go: boolean) => decided.push(go),
+        decideLeave: (turn: string, go: boolean) => decided.push([turn, go]),
         children: {
           UnstagedList: place("UnstagedList"),
           StagedList: place("StagedList"),
           RuleList: place("RuleList"),
+          StatusArea: place("StatusArea"),
         },
         afterUpdate: (run: () => void) => later.push(run),
       },
@@ -348,18 +349,32 @@ test("離脱の確認は、消える入力を示して置いた側へ一度だ�
       return structuredClone(rest);
     },
     before = kept();
-  s.act("confirmLeave");
-  assert.deepEqual(s.state.request.args, { draft: true, pattern: true });
+  s.act("confirmLeave", "1", "SignOut");
+  assert.deepEqual(s.state.request.args, {
+    turn: "1",
+    purpose: "SignOut",
+    draft: true,
+    pattern: true,
+  });
   replying(s, "cancel");
   assert.deepEqual(
     [s.decided, s.state.draft, s.state.pattern],
-    [[false], "見出し", "*.log"],
+    [[["1", false]], "見出し", "*.log"],
   );
-  s.act("confirmLeave");
+  s.act("confirmLeave", "2", "Move");
   const asked = replying(s, "confirm");
   replying(s, "confirm", asked);
   // 移れたかどうかは置いた側だけが知る。移れなかったときに失わないよう、画面は答えるだけで何も消さない。
-  assert.deepEqual([s.decided, kept()], [[false, true], before]);
+  assert.deepEqual(
+    [s.decided, kept()],
+    [
+      [
+        ["1", false],
+        ["2", true],
+      ],
+      before,
+    ],
+  );
   // 下書きだけの破棄は、その場で消し、置いた側へ答えない。追加中のパターンは残す。
   s.act("discardDraft");
   replying(s, "confirm");
@@ -477,147 +492,7 @@ test("表示を移って戻ると、その表示の選択と見せ方に戻り�
     ["detail", [list[1]], undefined],
   );
 });
-test("UI は、待っている変更を一つだけ持ち、続行で一度だけ移り、古い移動先と遅れた答えを実行しない", async () => {
-  const { default: ui } = await import(
-      pathToFileURL(join(dir, "../UI-000021/definition.ts")).href
-    ),
-    run = Object.fromEntries(
-      entriesOf(ui.methods).map(([k, m]) => [
-        k,
-        typeof m === "function" ? m : m.run,
-      ]),
-    ),
-    moved: Free[] = [],
-    opened: Free[] = [],
-    state: Free = { chosenSpace: undefined, pending: undefined, notices: [] };
-  let content: Free,
-    broken = false,
-    asks = 0;
-  // 表示へ反映した後の処理は、呼んだ処理が終わってから実行する。
-  const later: (() => void)[] = [];
-  const act = (name: string, ...args: Free[]) => {
-    behave(
-      { getters: {}, methods: run },
-      {
-        current: "source-control",
-        workspace: { id: "ui-perf" },
-        pending: state.pending,
-      },
-      {
-        setPending: (v: Free) => {
-          state.pending = v;
-        },
-        setChosenSpace: (v: Free) => {
-          state.chosenSpace = v;
-        },
-        setNotice: (v: Free) => state.notices.push(v({ text: "", n: 0 }).text),
-        moveTo: (id: Free) => {
-          moved.push(id);
-          if (broken) throw Error("行き先の故障");
-          return "未接続";
-        },
-        openTarget: (target: Free) => {
-          opened.push(target);
-          return undefined;
-        },
-        children: { SourceControl: content },
-        afterUpdate: (run: () => void) => void later.push(run),
-      },
-    )[name](...args);
-    for (const run of later.splice(0)) run();
-  };
-  // 画面を置いていない機能と、未保存のない画面では、そのまま移る。
-  act("navigate", "files");
-  content = { unsaved: () => false, confirmLeave: () => asks++ };
-  act("navigate", "summary");
-  assert.deepEqual([moved, asks], [["files", "summary"], 0]);
-  assert.deepEqual(state.notices, ["未接続", "未接続"]);
-  content = { unsaved: () => true, confirmLeave: () => asks++ };
-  act("navigate", "files");
-  act("changeSpace", "main");
-  assert.deepEqual([moved.length, asks], [2, 2]);
-  // 二つ目の要求が、待っていた一つ目を置き換える。置き換わった確認への答えは使わない。
-  const latest = state.pending;
-  act("decideLeave", { to: "function", id: "files" }, true);
-  assert.deepEqual([state.pending, state.chosenSpace], [latest, undefined]);
-  act("decideLeave", latest, true);
-  act("decideLeave", latest, true);
-  assert.deepEqual([moved.length, state.chosenSpace], [2, "main"]);
-  // 状態が替わる前に同じ答えが二度届いても、二度は動かない。
-  state.chosenSpace = undefined;
-  state.pending = latest;
-  act("decideLeave", latest, true);
-  assert.equal(state.chosenSpace, undefined);
-  state.pending = undefined;
-  // 取り消した後の答えも、画面が替わった後の答えも、動かさない。
-  act("navigate", "files");
-  const dropped = state.pending;
-  act("decideLeave", dropped, false);
-  act("decideLeave", dropped, true);
-  assert.deepEqual([moved.length, state.pending], [2, undefined]);
-  // 確認を求められてすぐ答える画面の答えも、待っている変更に届く。
-  content = {
-    unsaved: () => true,
-    confirmLeave: () => act("decideLeave", state.pending, true),
-  };
-  act("navigate", "files");
-  assert.deepEqual([moved.length, state.pending], [3, undefined]);
-  // 確認の途中で未保存がなくなり、別の移動をしたら、残っていた確認への答えは使わない。
-  content = { unsaved: () => true, confirmLeave: () => {} };
-  act("navigate", "summary");
-  const stale = state.pending;
-  content = { unsaved: () => false, confirmLeave: () => {} };
-  act("navigate", "files");
-  act("decideLeave", stale, true);
-  assert.deepEqual([moved.length, state.pending], [4, undefined]);
-  content = { unsaved: () => true, confirmLeave: () => asks++ };
-  // 実行モニターからの遷移も、いまの画面を離れるため、同じ確認を通す。
-  const target = { workspace: "main", task: "t", attempt: "a" };
-  act("openRun", target);
-  assert.deepEqual([opened.length, asks], [0, 4]);
-  act("decideLeave", state.pending, true);
-  assert.deepEqual(opened, [target]);
-  // 行き先の故障でも、待っている変更は残さない。同じ行き先へもう一度移れば、改めて確認する。
-  broken = true;
-  act("navigate", "files");
-  assert.throws(() => act("decideLeave", state.pending, true), /行き先の故障/);
-  assert.equal(state.pending, undefined);
-  broken = false;
-  act("navigate", "files");
-  assert.equal(asks, 6);
-  act("decideLeave", state.pending, false);
-  content = undefined;
-  act("openRun", target);
-  assert.deepEqual([opened.length, asks], [2, 6]);
-});
-test("外の操作を開くとき、元の画面が残るなら確かめず、外して移るなら、組み込む側が事前に一度だけ確かめる", async () => {
-  const { default: ui } = await import(
-      pathToFileURL(join(dir, "../UI-000021/definition.ts")).href
-    ),
-    unsaved = (open: boolean) =>
-      ui.methods.unsaved.run({
-        children: open ? { SourceControl: { unsaved: () => true } } : {},
-      });
-  let asks = 0,
-    shown = true,
-    agree = false;
-  /** 組み込む側の、二つの開き方。どちらも openSource の答えとして、開かなかった理由を返す。 */
-  const separate = () => undefined,
-    instead = () => {
-      if (unsaved(shown)) {
-        asks++;
-        if (!agree) return "取り止めた";
-      }
-      shown = false;
-      return undefined;
-    };
-  assert.deepEqual([separate(), asks, shown], [undefined, 0, true]);
-  assert.deepEqual([instead(), asks, shown], ["取り止めた", 1, true]);
-  agree = true;
-  assert.deepEqual([instead(), asks, shown], [undefined, 2, false]);
-  // 未保存の入力がなければ、外して移るときも確かめない。
-  assert.deepEqual([instead(), asks], [undefined, 2]);
-  // この画面は、どちらの開き方でも、自分からは確認を出さない。
+test("外の操作・参照を頼むとき、この画面は自分から確認を出さず、入力も消さない", () => {
   const s = opened();
   drafted(s);
   s.act("leaveFor", { to: "push" });
@@ -635,4 +510,41 @@ test("一括の選択は、隠れた分を残し、別の一覧の選択を引�
   assert.deepEqual(pick(s, "b", "3", true), { group: "b", ids: ["3"] });
   assert.deepEqual(bulk(s, "a", ["1", "2"], true).ids, ["4", "1", "2"]);
   assert.deepEqual(bulk(s, "a", ["1", "2"], false).ids, ["4"]);
+});
+test("別に開いた表示の最初の選択は、作業領域が同じときだけ使う", () => {
+  const at = { group: "unstaged", path: "src/a.ts", commit: "c1" },
+    begin = (workspace: string) => {
+      const { chosen, chosenCommit } = opened("standard", {
+        initialPosition: { ...at, workspace },
+      }).state;
+      return [chosen, chosenCommit];
+    };
+  assert.deepEqual(begin("wsp"), [
+    { group: "unstaged", ids: ["src/a.ts"] },
+    "c1",
+  ]);
+  assert.deepEqual(begin("other"), [undefined, undefined]);
+});
+
+test("内容へ焦点を移すとき、まだ示せない間は、内容に替わっても残る状態の行へ移す", () => {
+  for (const [more, to] of [
+    [{}, "UnstagedList"],
+    [{ status: "loading" }, "StatusArea"],
+    [{ status: "failure" }, "StatusArea"],
+  ] as const) {
+    const s = opened();
+    s.world.model = { ...s.world.model, ...more };
+    s.act("focus");
+    assert.deepEqual(
+      s.focus.map((x) => x[0]),
+      [to],
+    );
+  }
+  const s = opened("standard", { initialView: "review" });
+  s.world.model = { ...s.world.model, base: undefined };
+  s.act("focus");
+  assert.deepEqual(
+    s.focus.map((x) => x[0]),
+    ["StatusArea"],
+  );
 });

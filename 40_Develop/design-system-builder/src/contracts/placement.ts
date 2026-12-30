@@ -62,6 +62,7 @@ import {
   ownedContract,
   ownedInput,
   ownedTypes,
+  type Pact,
   passed,
   type Shape,
   shapeOf,
@@ -110,6 +111,12 @@ export type Place = {
   loose: boolean;
   /** 囲む繰り返しのキー。外側から順。 */
   keys: readonly Value[];
+};
+/** 契約に対応する配置。lacks は、契約の処理か通知を持つのに、対応を書いていない配置。 */
+export type Supporters = {
+  pact: Pact;
+  places: readonly string[];
+  lacks: readonly string[];
 };
 export type Slot = {
   /** 差し込み先が値を渡す・処理を求めるか。中身は、受け取るものを名前で読む関数になる。 */
@@ -252,6 +259,8 @@ export type Plan = {
   filled: ReadonlySet<Placed>;
   /** 公開の処理を呼べる配置。 */
   places: ReadonlyMap<string, Place>;
+  /** 契約の名前 → 対応する配置。 */
+  supporters: ReadonlyMap<string, Supporters>;
   /** 構成が直に呼ぶか、置いたときに焦点を移す配置。 */
   reached: ReadonlySet<string>;
   /** ほかの配置の名前や説明になる配置 → 囲む繰り返しのキー。 */
@@ -336,6 +345,12 @@ export function plan(
     heard = new Set<InputSpec>(),
     borrowed = new Map<string, Types | undefined>(),
     places = new Map<string, Place>(),
+    supporters = new Map(
+      Object.entries(subject.pacts ?? {}).map(([k, pact]) => [
+        k,
+        { pact, places: [] as string[], lacks: [] as string[] },
+      ]),
+    ),
     reached = new Set<string>(),
     calls: (() => void)[] = [],
     wants = new Map<Event, number>(),
@@ -1147,29 +1162,49 @@ export function plan(
         ownedContract(m, t.owner, t.types),
       ]),
     );
-  /** 直に置いたものが、対応してもよい契約に合うこと。差し込み先の中身と同じ検査を使う。契約にない処理と、対応しないものは、誤りにしない。 */
+  /** 直に置いたものが、書いた契約に対応すること。差し込み先の中身と同じ検査を使う。契約にない処理は、誤りにしない。
+   *  何が置かれるかが決まっているため、対応しないものへの記載と、対応するものの書き忘れも見つける。 */
   function agree(
     supports: NonNullable<PartNode["supports"]>,
     props: Readonly<Record<string, Value>>,
     target: Target,
+    id: string,
     at: string,
   ): void {
     const events = Object.entries(target.inputs ?? {}).flatMap(([k, x]) => {
       const s = ownedInput(x, target.owner, target.types);
       return isEventType(s.type) ? [[k, s] as const] : [];
     });
-    for (const w of fit(
-      { type: "slot", supports },
-      {
+    const content = {
         methods: offeredBy(target),
         hidden: target.hidden,
         heard: new Set(
           events.flatMap(([k]) => (props[k] === undefined ? [] : [k])),
         ),
       },
-      look,
-    ).wrong)
-      fail(at, `${target.owner}：${w}`);
+      { wrong, served } = fit({ type: "slot", supports }, content, look);
+    for (const w of wrong) fail(at, `${target.owner}：${w}`);
+    for (const [name, x] of supporters) {
+      if (Object.hasOwn(supports, name)) {
+        if (served.includes(name)) x.places.push(id);
+        else
+          fail(
+            at,
+            `${target.owner} は、supports に書いた契約 ${name} の処理も通知も持たない`,
+          );
+        continue;
+      }
+      const has = [
+        ...Object.keys(x.pact.methods ?? {}).filter((k) =>
+          Object.hasOwn(content.methods, k),
+        ),
+        ...Object.keys(x.pact.events ?? {}).filter((k) => content.heard.has(k)),
+      ];
+      if (has.length)
+        x.lacks.push(
+          `${at}：${target.owner} は契約 ${name} の ${has.join("・")} を持つのに、配置の supports に ${name} がない`,
+        );
+    }
     for (const [name, p] of Object.entries(supports))
       for (const [k, own] of events) {
         const wanted = p.events?.[k],
@@ -1781,7 +1816,8 @@ export function plan(
           )
             fail(at, `必須の入力がない ${target.owner}.${k}`);
         }
-        if (own.supports) agree(own.supports, own.props ?? {}, target, at);
+        if (own.supports || supporters.size)
+          agree(own.supports ?? {}, own.props ?? {}, target, must(id), at);
       }
     } else if (kind === "group") {
       slots.set(
@@ -1980,6 +2016,7 @@ export function plan(
     strings,
     filled,
     places,
+    supporters,
     reached,
     referred,
     names,

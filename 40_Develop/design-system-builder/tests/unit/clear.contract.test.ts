@@ -34,6 +34,26 @@ test("避けた先で重なる領域も避け、並びの順によらない", ()
   assert.equal(liftOf(own, 50, list), 100);
   assert.equal(liftOf(own, 50, [...list].reverse()), 100);
 });
+test("焦点のある要素も避け、空いた所がなければ、焦点を隠さず、覆わせない領域への重なりが最も小さい所に置く", () => {
+  const row = box(0, 750, 390, 800),
+    focused = box(20, 690, 200, 720);
+  assert.equal(liftOf(own, 50, [row], focused), 110);
+  assert.equal(liftOf(own, 50, [], box(20, 750, 200, 780)), 50);
+  // 重ならない焦点では動かさない。
+  assert.equal(liftOf(own, 50, [], box(20, 100, 200, 140)), 0);
+  // 上に空きがない。焦点のすぐ下まで上げ、下端の行への重なりを減らす。
+  assert.equal(liftOf(own, 660, [row], focused), 20);
+  // 上の行と下の行に挟まれ、空きが知らせより低い。上の行のすぐ下が、最も重ならない。
+  assert.equal(
+    liftOf(own, 0, [box(0, 0, 390, 700), box(0, 730, 100, 800)]),
+    40,
+  );
+  // 空きが知らせより低い。操作の多い行より、少ない行に重ねる。
+  assert.equal(
+    liftOf(own, 600, [box(0, 690, 390, 800), box(0, 600, 100, 640)]),
+    110,
+  );
+});
 test("避けきれない高さでは、置いた場所の上端までに止める", () => {
   assert.equal(liftOf(own, 700, [box(0, 720, 390, 800)]), 40);
   assert.equal(liftOf(own, 760, [box(0, 720, 390, 800)]), 0);

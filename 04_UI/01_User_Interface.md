@@ -9,7 +9,7 @@
 
 | 操作環境 | 対応経路 | 目的／場面 | 設計と確認範囲 |
 |---|---|---|---|
-| [UI-000021 Workbench](Definitions/UI-000021/ui_definition.md) | CH-000004 | 40／92 | [G4：D案（trial.27）を正式採用](02_Visual_Design.html#trials)・[SCR-000021 ソース管理](Definitions/SCR-000021/screen_definition.md)は内容未承認。G1〜G3・G5はOPEN |
+| [UI-000021 Workbench](Definitions/UI-000021/ui_definition.md) | CH-000004 | 40／92 | [G4：D案（trial.27）を正式採用](02_Visual_Design.html#trials)・[SCR-000021 ソース管理](Definitions/SCR-000021/screen_definition.md)・[SCR-000022 ログイン](Definitions/SCR-000022/screen_definition.md)・[SCR-000023 利用開始](Definitions/SCR-000023/screen_definition.md)・[SCR-000034 プロフィール](Definitions/SCR-000034/screen_definition.md)は内容未承認。G1〜G3・G5はOPEN |
 | [UI-000022 単体ツールCLI](Definitions/UI-000022/ui_definition.md) | CH-000005/K001 | 2／3 | G1候補・端末試行前 |
 | [UI-000023 導入・運用・保守CLI](Definitions/UI-000023/ui_definition.md) | CH-000005/K002 | 13／21 | G1候補・端末試行前 |
 

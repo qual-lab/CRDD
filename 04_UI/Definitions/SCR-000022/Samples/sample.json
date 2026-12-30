@@ -1,0 +1,29 @@
+{
+ "properties": {
+  "model": {
+   "status": "Ready"
+  }
+ },
+ "options": {
+  "状態": {
+   "はじめ": {"model": {"status": "Ready"}},
+   "ログアウトした後": {"model": {"status": "Ready", "ended": "SignedOut"}},
+   "期限切れの後": {"model": {"status": "Ready", "ended": "Expired"}},
+   "外部の答えを待つ": {"model": {"status": "Waiting"}},
+   "初回の照合": {"model": {"status": "Matching"}},
+   "取り消した": {"model": {"status": "Failed", "reason": "Cancelled"}},
+   "結果が分からない": {"model": {"status": "Failed", "reason": "Unavailable"}},
+   "照合で使えない": {"model": {"status": "Failed", "reason": "Refused"}}
+  }
+ },
+ "events": {
+  "signIn": [
+   {"from": {"model": {"status": "Ready"}}, "set": {"model": {"status": "Waiting"}}},
+   {"from": {"model": {"status": "Failed"}}, "set": {"model": {"status": "Waiting"}}},
+   {"from": {"model": {"status": "Waiting"}}, "set": {"model": {"status": "Waiting"}}}
+  ]
+ },
+ "view": {
+  "hint": "「Google でログイン」を押すと、答えを待つ表示になります。初回の照合・失敗は「状態」で切り替えます。"
+ }
+}

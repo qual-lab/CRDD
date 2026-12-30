@@ -1,5 +1,5 @@
 import {all,any,bind,call,choose,concat,equals,event,messages,nodes,not,present,raised,repeat,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
-import type {Child,ChildState,Command,Destination,Display,FileAction,FileChange,Group,Kind,Listing,Message,MessageAnswer,Model,Origin,RowList,Rule,RulePart,Selection,SourceControlMethods as Methods,SourceControlScope as Scope,TermPart} from '@ui/Workbench/screens/SCR-000021'
+import type {Child,ChildState,Command,Destination,Display,FileAction,FileChange,Group,Kind,LeavePurpose,Listing,Message,MessageAnswer,Model,Origin,RowList,Rule,RulePart,Selection,SourceControlMethods as Methods,SourceControlScope as Scope,TermPart} from '@ui/Workbench/screens/SCR-000021'
 import type {DiffViewerSummary} from '@ui/Standard/DiffViewer'
 import type {Press} from '@crdd/design/parts'
 /** 表示の並びと名前。切替の項目と、見本で選ぶ状態が、同じものを使う。 */
@@ -51,7 +51,7 @@ const listed=(files:readonly FileChange[],query:string,group:string,picked:Selec
 const firstPick=(view:View,changes:readonly FileChange[],history:readonly FileChange[]):Selection=>
  view==='log'?{group:'history',ids:pathsOf(history.slice(0,3))}:{group:'changes',ids:pathsOf(changes.slice(0,1))}
 /** 初期値を求めるときに読める公開入力。 */
-type Start=Pick<Scope,'model'|'initialView'|'notice'>
+type Start=Pick<Scope,'model'|'workspace'|'initialView'|'initialPosition'>
 const failed=str('Workbench.SourceControl.Result.Failed')
 /** 要求の一時的な番号。同じ種類の確認を、もう一度出したものと見分ける。 */
 let issued=0
@@ -122,6 +122,10 @@ const notice=(id:string,role:'Status'|'Alert',when:Test,...children:readonly Pla
 const frame=(id:string,container:Value,children:readonly Placed[],props?:Box):Placed=>({
  part:id,of:'Frame.Primary',appearance:{Container:container},children,...(props?{props}:{})
 })
+/** 離れると失う入力の文。両方・下書き・除外パターンの順に渡す。 */
+const losing=(both:Value,draft:Value,pattern:Value):Value=>choose(all('args.draft','args.pattern'),both,choose('args.draft',draft,pattern))
+/** 送らずに固定した操作の行。共通の知らせに覆わせない。 */
+const fixed:Box={keepClear:true}
 const text=(id:string,variant:string,children:Value|readonly Placed[],props?:Box):Placed=>({
  part:id,of:'Text.'+variant,children:Array.isArray(children)?children as readonly Placed[]:[words(children as Value)],...(props?{props}:{})
 })
@@ -164,7 +168,7 @@ const onward=(id:string,label:Value,props:Box={}):Placed=>button(id,'Secondary',
 const widen=(side:string):Placed=>iconButton(side+'Widen',choose('detail','split','maximize'),choose('detail',str('Workbench.SourceControl.View.RestoreSplit'),str('Workbench.SourceControl.View.WidenDetail')),
  event('switchPane',choose('detail','both','detail')),{when:not('narrow')})
 const filter=(id:string,part:string,label:Value,shown:Value,total:Value,props?:Box):Placed=>({
- part:id,of:'FilterBar',props:{label,value:bind('terms.'+part),onChange:event('search',part,raised()),shown,total,...props}
+ part:id,of:'FilterBar',props:{...fixed,label,value:bind('terms.'+part),onChange:event('search',part,raised()),shown,total,...props}
 })
 const selectedFiles=(id:string,shown:Value,total:Value):Placed=>({part:id,of:'Count',props:{mode:'Selected',value:shown,total},appearance:{Label:{Text:{LineHeight:'Semantic.Base.Typography.Heading.LineHeight'}}}})
 const move=(side:string,id:string,label:Value,icon:string,able:string,kind:'file'|'change',step:1|-1)=>
@@ -183,7 +187,7 @@ const band=(side:string,title:Value):Placed=>frame(side+'Band',{...stack,Gap:'L2
   move(side,'PreviousChange',str('Workbench.SourceControl.Diff.PreviousChange'),'previous-change','previousChange','change',-1),
   move(side,'NextChange',str('Workbench.SourceControl.Diff.NextChange'),'next-change','nextChange','change',1)
  ])])
-])
+],fixed)
 /** 差分。header は操作帯の前に置く中身。 */
 const difference=(side:string,title:Value,props:Box,{header,footer,limits=footerLimit,identity}:{header?:readonly Placed[];footer?:readonly Placed[];limits?:Value;identity?:Value}={}):Placed=>({
  part:side+'Diff',of:'DiffViewer.Primary',variant:choose('split','Split','Primary'),...(identity===undefined?{}:{identity}),
@@ -224,7 +228,7 @@ const section=(g:'index'|'changes',title:Value,...actions:readonly Placed[]):Pla
  slots:{
   title:[text(sideOf[g]+'Title','BodyMedium',title,{weight:'Bold'})],
   count:[selectedFiles(sideOf[g]+'Count',bind(g+'.active.length'),bind(g+'.shown'))],
-  actions:[selection(g),...actions],
+  actions:[frame(sideOf[g]+'Actions',{...cluster,WidthMode:'Hug'},[selection(g),...actions],fixed)],
   children:listing(g,title)
  }
 })
@@ -446,7 +450,6 @@ export default {
  types:{
   WorkspaceKind:['Direct','Isolation'],
   Workspace:{id:'text',name:'text',kind:'WorkspaceKind'},
-  Notice:{text:'str',n:'number'},
   Detail:{key:'text',value:'text'},
   View:views.map(v=>v.id),
   Kind:['A','M','D','R','?','!','S'],
@@ -464,9 +467,11 @@ export default {
    {action:['stage','unstage','discard'],paths:'text[]',revision:'number'},{action:['commit'],message:'text',revision:'number'},{action:['refresh']},
    {action:['exclude'],pattern:'text'},{action:['include'],pattern:'text'},{action:['switch'],name:'text',version:'text'},{action:['fetch'],name:'text'}
   ],
+  LeavePurpose:['Move','SignOut'],
   Destination:[{to:['fetch','pull','push','merge']},{to:['reference'],reference:'text'}],
   Inquiry:[{about:['pattern'],pattern:'text'},{about:['path'],path:'text'}],
   Group:['index','changes','history'],
+  Position:{workspace:'text',group:'Group?',path:'text?',commit:'text?'},
   Listing:{files:'FileChange[]',shown:'number',total:'number',active:'text[]',hidden:'number',multi:'boolean',folded:'boolean'},
   Tally:{shown:'number',total:'number'},
   Terms:{tree:'text',commits:'text',files:'text',review:'text',subs:'text',ignore:'text'},
@@ -492,22 +497,22 @@ export default {
  properties:{
   narrow:{type:'boolean',note:'一覧と詳細の片方だけを見せる、狭い幅か'},
   workspace:{type:'Workspace',note:'対象の作業領域'},
-  notice:{type:'Notice',note:'置いた側の操作の結果。n が変わると、新しい通知として示す'},
   model:{type:'Model',note:'表示する対象。取得中・取得不能・権限なしも、この値の状態で渡す'},
   initialView:{type:'View',default:'tree',note:'最初の表示'},
+  initialPosition:{type:'Position?',note:'最初に選ぶファイルとコミット。別に開いた表示が、元の位置から始めるために使う。作業領域（workspace）が違えば使わない'},
   // 表示と選択。
   page:{type:'View',state:true,initial:({initialView}:Start)=>initialView},
   // 選択・検索・段は、対象の作業領域のもの。作業領域が替われば初めへ戻す。
   // 選ぶ前（値がない間）は、読んだ時点の対象の先頭を選んだものとして扱う。作業領域が替わった瞬間の、取得中や前の対象の値から初めの選択を作らない。
-  chosen:{type:'Selection?',state:true,resets:['workspace.id'],note:'利用者が選んだ変更ファイル。検索で隠れたものも保つ'},
+  chosen:{type:'Selection?',state:true,initial:({workspace,initialPosition:at}:Start)=>at?.workspace===workspace.id&&at.group&&at.path?{group:at.group,ids:[at.path]}:undefined,resets:['workspace.id'],note:'利用者が選んだ変更ファイル。検索で隠れたものも保つ'},
   left:{type:'Left[]',state:true,default:[],resets:['workspace.id'],note:'離れた表示の、選択と見せ方。戻ったときに復元する'},
   anchor:{type:'Anchor?',state:true,resets:['workspace.id'],note:'範囲選択の起点'},
   multi:{type:'Flags',state:true,resets:['workspace.id'],initial:()=>({index:false,changes:false,history:true}),note:'複数選択にしている一覧'},
   folded:{type:'Flags',state:true,initial:()=>({index:false,changes:false,history:false})},
   terms:{type:'Terms',state:true,resets:['workspace.id'],initial:()=>({tree:'',commits:'',files:'',review:'',subs:'',ignore:''})},
   display:{type:'Display',state:true,default:'both',resets:['narrow','workspace.id'],note:'選んだ見せ方。幅や作業領域が変わったら、両方を並べる見せ方から始める。幅の変化では選択・入力を保つ'},
-  result:{type:'str',state:true,resets:['notice.n','workspace.id'],initial:({notice}:Start)=>notice.text,note:'直前の操作の結果。置いた側の操作の結果も、新しい順で同じ場所に示す'},
-  chosenCommit:{type:'text?',state:true,resets:['workspace.id']},
+  result:{type:'str',state:true,default:'',resets:['workspace.id'],note:'この画面で行った直前の操作の結果'},
+  chosenCommit:{type:'text?',state:true,initial:({workspace,initialPosition:at}:Start)=>at?.workspace===workspace.id?at.commit:undefined,resets:['workspace.id']},
   detailOpen:{type:'boolean',state:true,default:true},
   historyHidden:{type:'boolean',state:true,default:false},
   column:{type:'number',state:true,default:0,resets:['workspace.id'],note:'狭い幅の履歴で、一覧の側に見せる段（0 は履歴、1 は変更）'},
@@ -603,7 +608,7 @@ export default {
   open:{args:['Destination'],returns:'text?',note:'画面の外の操作・参照への移動。移らなかったときに知らせる文を返す'},
   inquire:{args:['Inquiry'],returns:'text?',note:'除外の問い合わせ。パターンは追加できない理由、パスは除外の判定の文を返す。判定の規則は画面の外が持つ'},
   detach:{args:['Detail[]'],note:'今の表示を表す条件を添えて、同じ画面を別に開くよう求める'},
-  decideLeave:{args:['boolean'],note:'confirmLeave への答え。true なら入力を破棄して離れてよく、false ならとどまる。答えた時点では入力を消さない。移れなければ、入力・選択・検証の結果はそのまま残る'}
+  decideLeave:{args:['text','boolean'],note:'confirmLeave への答え。頼まれたときの番号を添える。true なら入力を破棄して離れてよく、false ならとどまる。答えた時点では入力を消さない。移れなければ、入力・選択・検証の結果はそのまま残る'}
  },
  // 処理は、利用者の操作ごとに分ける。外への要求は execute・open・inquire だけを通す。
  methods:{
@@ -616,6 +621,10 @@ export default {
    setAnchor(undefined);setPage(next);setColumn(0);setResult('');setOrigins([]);setChosen(old?.chosen)
    setDisplay(narrow?'list':old?.display??'both')
   }},
+  focus:{public:true,note:'内容へ焦点を移す。操作した所が消えた後の行き先に使う。取得中など、内容をまだ示せないときは、内容に替わっても残る、上の状態の行へ移す',run:({shown,page,model,step,focusStep,children}:Methods)=>{
+   if(shown&&!(page==='review'&&!model.base))focusStep(step)
+   else children.StatusArea?.focus()
+  }},
   switchPane:{args:['Display'],note:'広い幅で、一覧と詳細の見せ方を変え、焦点を移す',run:({setDisplay,focusPane,afterUpdate}:Methods,to:Display)=>{setDisplay(to);afterUpdate(()=>focusPane(to))}},
   switchStep:{args:['number'],note:'狭い幅の段を変え、焦点を移す',run:({log,step,lastStep,setColumn,setDisplay,focusStep,afterUpdate}:Methods,to:number)=>{
    if(to===step)return
@@ -626,6 +635,15 @@ export default {
    setOrigins(old=>[...old.slice(0,step),origin]);switchStep(step+1)
   }},
   hideHistory:{args:['boolean'],run:({setHistoryHidden}:Methods,on:boolean)=>setHistoryHidden(on)},
+  detachView:{note:'表示・版・選択中の対象を添える。入力と確認は渡さない',run:({page,model,picked,current,log,detach}:Methods)=>{
+   const [path]=picked.ids
+   detach([
+    {key:'state',value:page},
+    ...model.source?[{key:'head',value:model.source.head}]:[],
+    ...path&&(page==='tree'||log)?[{key:'group',value:picked.group},{key:'path',value:path}]:[],
+    ...log&&current?[{key:'commit',value:current.id}]:[]
+   ])
+  }},
   leaveFor:{args:['Destination'],run:({open,setResult}:Methods,target:Destination)=>{const text=open(target);if(text)setResult(text)}},
   search:{args:['TermPart','text'],run:({setTerms}:Methods,part:TermPart,value:string)=>setTerms(old=>({...old,[part]:value}))},
   chooseFile:{args:['Group','text','Press'],note:'修飾キーで、複数・範囲の選択にする',run:({index,changes,history,multi,setMulti,picked,setChosen,anchor,setAnchor,narrow,advance}:Methods,group:Group,path:string,e:Press)=>{
@@ -731,15 +749,15 @@ export default {
   }},
   // 置いた側が、この画面を離れる前に使う。離れる先は置いた側が持ち、画面は利用者の答えだけを返す。
   unsaved:{public:true,returns:'boolean',note:'未保存の入力があるか',run:({draft,pattern}:Methods)=>!!draft||!!pattern},
-  confirmLeave:{public:true,note:'失う内容を示して利用者に確かめ、decideLeave で答える',run({draft,pattern,setRequest}:Methods){setRequest({id:newId(),kind:'Workbench.SourceControl.LeaveWithUnsavedChanges',args:{draft:!!draft,pattern:!!pattern}})}},
+  confirmLeave:{public:true,args:['text','LeavePurpose'],note:'失う内容と目的を示して利用者に確かめ、受け取った番号を添えて decideLeave で答える',run({draft,pattern,setRequest}:Methods,turn:string,purpose:LeavePurpose){setRequest({id:newId(),kind:'Workbench.SourceControl.LeaveWithUnsavedChanges',args:{turn,purpose,draft:!!draft,pattern:!!pattern}})}},
   answer:{args:['MessageAnswer'],note:'確認への答え。待っている確認と違う答えと、二度目の答えは使わない。確定は、対象が確認を出したときのままの間だけ行う',run:({request,setRequest,ready,lapsed,commit,draft,setDraft,decideLeave,dispatch,execute,setChosenRule,setResult,setJudged,narrow,afterUpdate,children}:Methods,to:MessageAnswer)=>{
    if(!request||request.id!==to.id||answered.has(request))return
-   const go=to.answer==='confirm',leave=request.kind==='Workbench.SourceControl.LeaveWithUnsavedChanges',draftOnly=request.kind==='Workbench.SourceControl.DiscardDraft'
+   const go=to.answer==='confirm',leave=request.kind==='Workbench.SourceControl.LeaveWithUnsavedChanges'?request:undefined,draftOnly=request.kind==='Workbench.SourceControl.DiscardDraft'
    if(go&&!leave&&!draftOnly&&(!ready||lapsed))return
    if(go&&request.kind==='Workbench.SourceControl.RecheckCommit'&&!commit.ready)return
    answered.add(request);setRequest(undefined)
    // 離れる確認では破棄への同意だけを返し、入力は消さない。移れたときに、画面が外れるか、作業領域が替わって消える。
-   if(leave){decideLeave(go);return}
+   if(leave){decideLeave(leave.args.turn,go);return}
    if(!go)return
    switch(request.kind){
     case 'Workbench.SourceControl.DiscardDraft':setDraft('');afterUpdate(()=>children.CommitToggle?.focus());return
@@ -783,10 +801,11 @@ export default {
  },
  messages:{
   DiscardDraft:{key:'K006',note:'書きかけのコミットメッセージだけを消す前',events:asked,priority:'Normal',composition:confirm({title:str('Workbench.SourceControl.Message.DiscardDraft'),loss:str('Workbench.SourceControl.Message.DiscardDraftLoss'),action:str('Standard.Action.Discard')})},
-  LeaveWithUnsavedChanges:{key:'K007',note:'未保存の入力を残したまま、別の画面・作業領域・実行へ移る前',args:{draft:'boolean',pattern:'boolean'},events:asked,priority:'Normal',composition:confirm({
+  LeaveWithUnsavedChanges:{key:'K007',note:'未保存の入力を残したまま、別の画面・作業領域・実行へ移るか、ログアウトする前。文は目的（purpose）で替える',args:{turn:'text',purpose:'LeavePurpose',draft:'boolean',pattern:'boolean'},events:asked,priority:'Normal',composition:confirm({
    title:str('Workbench.SourceControl.Message.Leave'),
-   loss:choose(all('args.draft','args.pattern'),str('Workbench.SourceControl.Message.LeaveBoth'),choose('args.draft',str('Workbench.SourceControl.Message.LeaveDraft'),str('Workbench.SourceControl.Message.LeavePattern'))),
-   action:str('Workbench.SourceControl.Message.DiscardAndLeave')
+   loss:choose(equals('args.purpose','SignOut'),losing(str('Workbench.SourceControl.Message.SignOutBoth'),str('Workbench.SourceControl.Message.SignOutDraft'),str('Workbench.SourceControl.Message.SignOutPattern')),
+    losing(str('Workbench.SourceControl.Message.LeaveBoth'),str('Workbench.SourceControl.Message.LeaveDraft'),str('Workbench.SourceControl.Message.LeavePattern'))),
+   action:choose(equals('args.purpose','SignOut'),str('Workbench.SourceControl.Message.DiscardAndSignOut'),str('Workbench.SourceControl.Message.DiscardAndLeave'))
   })},
   DeleteRule:{key:'K008',note:'利用者が書いた除外パターンを消す前。標準のパターンは消せない',args:{pattern:'text'},events:asked,priority:'Normal',composition:lose(str('Workbench.SourceControl.Message.DeleteRule'),str('Workbench.SourceControl.Message.DeleteRuleLoss',{pattern:bind('args.pattern')}),str('Standard.Action.Delete'))},
   DiscardChanges:{key:'K009',note:'手元のファイルの変更を捨てる前',args:aimed,events:asked,priority:'Normal',composition:lose(str('Workbench.SourceControl.Message.DiscardChanges'),str('Workbench.SourceControl.Message.DiscardChangesLoss',{count:bind('args.paths.length'),paths:bind('args.paths')}),str('Workbench.SourceControl.Stage.Discard'))},
@@ -797,7 +816,7 @@ export default {
    loss:choose(not('ready'),unread,choose('lapsed',str('Workbench.SourceControl.Message.MovedAgain'),str('Workbench.SourceControl.Message.CommitTargets',{paths:bind('stagedPaths')}))),
    action:str('Workbench.SourceControl.Commit.ConfirmRun'),tone:'Primary',able:all('ready',not('lapsed'),'commit.ready')
   })},
-  PushCompleted:{key:'K013',note:'プッシュが相手に届いたと確かめられたとき。受け付けただけの間は出さない',args:{workspace:'text',branch:'text'},events:{close:{note:'閉じる'}},priority:'Low',duration:6000,common:true,
+  PushCompleted:{key:'K013',note:'プッシュが相手に届いたと確かめられたとき。受け付けただけの間は出さない',args:{scope:'text',branch:'text'},events:{close:{note:'閉じる'}},priority:'Low',duration:6000,common:true,
    composition:{part:'Toast',of:'Toast.Primary',props:{tone:'Success',icon:'check',onClose:event('close')},children:[words(str('Workbench.SourceControl.Message.Pushed',{branch:bind('args.branch')}))]}}
  },
  composition:{group:[
@@ -815,7 +834,7 @@ export default {
        iconButton('DetailToggle',choose(equals('view','both'),'close-detail','open-detail'),choose(equals('view','both'),str('Workbench.SourceControl.View.CloseDetail'),str('Workbench.SourceControl.View.OpenDetail')),
         event('switchPane',choose(equals('view','both'),'list','both')),{when:not('detail')})
       ],when:all('divided',not('narrow'))},
-      iconButton('Detach','detach',str('Standard.Action.OpenInNewTab'),event('detach',[{key:'state',value:bind('page')}]),{when:not('narrow')})
+      iconButton('Detach','detach',str('Standard.Action.OpenInNewTab'),event('detachView'),{when:not('narrow')})
      ],
    children:[
     frame('StatusArea',choose('narrow',{Gap:'L4',PaddingBlock:'L2'},{Gap:'L4',PaddingBlockStart:'L1',PaddingBlockEnd:'L7'}),[
@@ -830,7 +849,7 @@ export default {
       ],when:all('shown',present('model.source'),on('tree','log','subs'))},
       frame('Result',{WidthMode:'Fill'},[words(bind('result'))],{role:'Status'}),
       button('ToTree','Secondary',str('Workbench.SourceControl.Status.ToTree'),event('switchView','tree'),{when:all('ready',on('review'))}),
-      {...frame('GitActions',choose('narrow',tight,row),[git('Fetch','fetch',str('Workbench.SourceControl.Operation.Fetch')),git('Pull','pull',str('Workbench.SourceControl.Operation.Pull')),git('Push','push',str('Workbench.SourceControl.Operation.Push')),git('Merge','merge',str('Workbench.SourceControl.Operation.Merge'))]),when:all('shown',on('tree','log','subs'))},
+      {...frame('GitActions',choose('narrow',tight,row),[git('Fetch','fetch',str('Workbench.SourceControl.Operation.Fetch')),git('Pull','pull',str('Workbench.SourceControl.Operation.Pull')),git('Push','push',str('Workbench.SourceControl.Operation.Push')),git('Merge','merge',str('Workbench.SourceControl.Operation.Merge'))],fixed),when:all('shown',on('tree','log','subs'))},
       button('StartRule','Primary',concat('＋ ',str('Workbench.SourceControl.Ignore.Start')),event('startRule'),{when:all('shown',on('ignore'))})
      ])
     ]),

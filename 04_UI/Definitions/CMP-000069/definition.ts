@@ -39,10 +39,10 @@ export default {
   {part:'Title',of:'@Region',when:not('heading'),appearance:{Text:{Fill:style('Title.Fill'),FontSize:choose('narrow',style('NarrowTitle.FontSize'),style('Title.FontSize'))}},children:[{value:bind('title')}]},
   // 見出しの文字の大きさは中に置く文字が決め、ここでは行の高さの基準と、右隣との間だけを決める。
   {part:'Heading',of:'@Region',when:bind('heading'),props:{role:'Heading1'},appearance:{Text:{Fill:style('Heading.Fill'),FontSize:choose('narrow',style('Title.FontSize'),style('Heading.FontSize'))}},children:[{value:bind('title')}]},
-  {part:'Views',of:'@Region',when:present('views'),children:[{value:bind('views')}]},
+  {part:'Views',of:'@Region',when:present('views'),props:{keepClear:true},children:[{value:bind('views')}]},
   {group:[
    {part:'Spacer',of:'@Region',appearance:{WidthMode:'Fill'}},
-   {part:'Actions',of:'@Region',appearance:row,children:[{value:bind('actions')}]}
+   {part:'Actions',of:'@Region',props:{keepClear:true},appearance:row,children:[{value:bind('actions')}]}
   ],when:present('actions')}
  ]}
 } satisfies Definition

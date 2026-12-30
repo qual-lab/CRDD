@@ -407,6 +407,7 @@ const drawn = (s: Subject): string => {
     exposes: [],
     selects: () => undefined,
     reached: new Set(),
+    gathers: new Map(),
     defers: false,
     typesOf: () => undefined,
   });

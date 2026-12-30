@@ -37,10 +37,10 @@ function rulesFor(
   where: string,
   dir: string,
   s: Subject,
-  p: Pick<Plan, "idle" | "reached" | "places" | "placements">,
+  p: Pick<Plan, "idle" | "reached" | "places" | "placements" | "supporters">,
   out: string,
   exposes: readonly string[],
-): Pick<Drawing, "reached" | "defers"> {
+): Pick<Drawing, "reached" | "defers" | "gathers"> {
   const initials = Object.entries(s.states ?? {}).flatMap(([k, x]) =>
       x.initial ? [k] : [],
     ),
@@ -153,12 +153,29 @@ function rulesFor(
     else wrong.push(`${where}：${unusedText(s, k)}`);
   // 使わない算出値・処理の中の誤りも、使うものと同じに調べる。
   for (const k of [...idle]) visit(k);
-  const reached = new Set(p.reached);
+  const reached = new Set(p.reached),
+    gathers = new Map<string, readonly string[]>(),
+    /** 契約に対応する配置へ入口を付け、一覧にする。 */
+    gather = (pact: string, k: string): void => {
+      const x = p.supporters.get(pact);
+      if (!x) wrong.push(`契約がない ${where} の ${k} → supporters.${pact}`);
+      else if (!Object.keys(x.pact.methods ?? {}).length)
+        wrong.push(
+          `処理のない契約は、対応する配置を集められない ${where} の ${k} → supporters.${pact}`,
+        );
+      else {
+        gathers.set(pact, x.places);
+        for (const id of x.places) reached.add(id);
+      }
+    };
   let defers = false;
   for (const k of Object.keys(s.methods ?? {})) {
     const r = reads.get(k);
     if (!r) continue;
     if (r.whole || r.names.has("afterUpdate")) defers = true;
+    for (const n of r.pacts.names) gather(n, k);
+    if (r.pacts.whole)
+      for (const [n, x] of p.supporters) if (x.pact.methods) gather(n, k);
     if (r.places.whole) for (const id of p.places.keys()) reached.add(id);
     for (const id of r.places.names) {
       const known = p.placements.some((x) => x.id === id);
@@ -176,8 +193,17 @@ function rulesFor(
         );
     }
   }
+  // 契約は、対応する配置のすべてに書く。自身の差し込み先の中身だけに求める契約は、配置とは関わらないため調べない。
+  const asked = new Set(
+    Object.values(s.inputs ?? {}).flatMap((x) =>
+      typeof x === "string" ? [] : Object.keys(x.supports ?? {}),
+    ),
+  );
+  for (const [n, x] of p.supporters)
+    if (x.places.length || gathers.has(n) || !asked.has(n))
+      wrong.push(...x.lacks);
   if (wrong.length) throw Error(`構成が不正\n${wrong.join("\n")}`);
-  return { reached, defers };
+  return { reached, defers, gathers };
 }
 /** 通知か。 */
 const eventIn = (x: Inputs[string] | undefined): boolean =>
@@ -198,7 +224,7 @@ function drawingOf(
   definitions: readonly Definition[],
   given: Pick<
     Drawing,
-    "name" | "subject" | "plan" | "component" | "reached" | "defers"
+    "name" | "subject" | "plan" | "component" | "reached" | "defers" | "gathers"
   >,
   file: string,
   exposes: readonly string[],
@@ -272,7 +298,7 @@ export async function generate(
         file = generatedOf(context.work, p.key);
       checkStrings(strings, made);
       const exposes = await exposesOf(p.dir);
-      const { reached, defers } = rulesFor(
+      const { reached, defers, gathers } = rulesFor(
         p.id,
         p.dir,
         s,
@@ -293,6 +319,7 @@ export async function generate(
               component: d,
               reached,
               defers,
+              gathers,
             },
             file,
             exposes,
@@ -418,6 +445,7 @@ export async function show(
               subject,
               plan: made,
               reached: made.reached,
+              gathers: new Map(),
               defers: false,
             },
             file,

@@ -195,6 +195,8 @@ export type Drawing = {
   component?: Definition;
   /** 処理・call・最初の焦点が使う配置。 */
   reached: ReadonlySet<string>;
+  /** 処理が一覧で読む契約 → 対応する配置。 */
+  gathers: ReadonlyMap<string, readonly string[]>;
   /** 表示が確定した後の処理を予約するか。 */
   defers: boolean;
   /** 参照の名前（入口 → import 元）。 */
@@ -1028,7 +1030,7 @@ export function draw(g: Drawing): string {
   }
   for (const [k, on] of Object.entries(conditions))
     lines.push(` const ${k}=${conditionRead(on, (x) => need(web, x))}`);
-  if (g.reached.size)
+  if (g.reached.size || g.gathers.size)
     lines.push(
       ` const _places=${need(web, "usePlaces")}<${name}Places>(${JSON.stringify(name)},{${[
         ...g.reached,
@@ -1037,7 +1039,9 @@ export function draw(g: Drawing): string {
           const x = must(p.places.get(id));
           return `${id}:"${x.keys.length ? "Each" : x.loose ? "Sometimes" : "Always"}"`;
         })
-        .join(",")}})`,
+        .join(
+          ",",
+        )}}${g.gathers.size ? `,${JSON.stringify(Object.fromEntries(g.gathers))}` : ""})`,
     );
   if (g.defers) lines.push(` const _later=${need(web, "useAfterUpdate")}()`);
   for (const [k, s] of Object.entries(states)) {
@@ -1070,7 +1074,10 @@ export function draw(g: Drawing): string {
         )}}},{${[...scoped, ...(measured.length ? [`styles:look.styles(${JSON.stringify(measured)})`] : [])].join(",")}},{${[
         ...Object.keys(states).map(setterOf),
         ...notices,
-        ...(g.reached.size ? ["children:_places.children"] : []),
+        ...(g.reached.size || g.gathers.size
+          ? ["children:_places.children"]
+          : []),
+        ...(g.gathers.size ? ["supporters:_places.supporters"] : []),
         ...(g.defers ? ["afterUpdate:_later"] : []),
       ].join(",")}})`,
     );
@@ -1158,6 +1165,18 @@ export function draw(g: Drawing): string {
           ([k, m]) => ` ${k}:${signature(m.args, m.returns)}`,
         ),
         ` /** 置いた部品の公開の処理。 */\n children:${name}Places`,
+        ...(p.supporters.size
+          ? [
+              ` /** 契約に対応する配置のうち、いま表示しているもの。置いた順に並び、place は配置を見分ける名前。 */\n supporters:{${[
+                ...p.supporters,
+              ]
+                .map(
+                  ([k, x]) =>
+                    `readonly ${k}:readonly {readonly place:string;readonly methods:${handleType(x.pact.methods ?? {})}}[]`,
+                )
+                .join(";")}}`,
+            ]
+          : []),
         " /** 表示が確定した後に、一度だけ行う。その前に外れたら行わない。 */\n afterUpdate:(run:()=>void)=>void",
       ].join("\n")}\n}\n`
     : "";

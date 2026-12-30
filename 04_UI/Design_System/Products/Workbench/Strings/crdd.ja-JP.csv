@@ -2,6 +2,7 @@
 "Standard.Action.Open","UI-000024","開く","","未翻訳（仮文言）","閉じた項目の中身を見せる操作。別の画面へ移る操作ではない","","CMP-000012 AccordionItem Toggle props.label（trigger が ""Icon""、かつ 「opened」でない）"
 "Standard.Action.Close","UI-000024","閉じる","","未翻訳（仮文言）","開いた項目や入力を閉じる操作。入力や変更を捨てる「破棄」、確認をやめる「キャンセル」とは違う","","CMP-000012 AccordionItem Toggle props.label（trigger が ""Icon""、かつ opened）
 CMP-000100 Toast Close props.label
+UI-000021 Workbench CloseProfile value（「access.stage が ""SignIn""」でない かつ profile がある）
 SCR-000021 ソース管理 RuleAddClose value（shown かつ page が ""ignore""、かつ adding.open）"
 "Standard.Action.Cancel","UI-000024","キャンセル","","未翻訳（仮文言）","確認をやめて元へ戻る操作。対象・入力・選択は変えない","","SCR-000021 ソース管理 DiscardDraftCancel value（request.kind が ""Workbench.SourceControl.DiscardDraft""）
 SCR-000021 ソース管理 LeaveWithUnsavedChangesCancel value（request.kind が ""Workbench.SourceControl.LeaveWithUnsavedChanges""）
@@ -9,7 +10,8 @@ SCR-000021 ソース管理 DeleteRuleCancel value（request.kind が ""Workbench
 SCR-000021 ソース管理 DiscardChangesCancel value（request.kind が ""Workbench.SourceControl.DiscardChanges""）
 SCR-000021 ソース管理 UnstageWithLossCancel value（request.kind が ""Workbench.SourceControl.UnstageWithLoss""）
 SCR-000021 ソース管理 ReplaceStagedChangesCancel value（request.kind が ""Workbench.SourceControl.ReplaceStagedChanges""）
-SCR-000021 ソース管理 RecheckCommitCancel value（request.kind が ""Workbench.SourceControl.RecheckCommit""）"
+SCR-000021 ソース管理 RecheckCommitCancel value（request.kind が ""Workbench.SourceControl.RecheckCommit""）
+SCR-000034 プロフィール UnlinkCancel value（request.kind が ""Workbench.Profile.Unlink""）"
 "Standard.Action.Add","UI-000024","追加","","未翻訳（仮文言）","入力した内容を一覧へ加える操作。差分で増えた行や、新しいファイルの状態ではない","","SCR-000021 ソース管理 RuleAddRun value（shown かつ page が ""ignore""、かつ adding.open）"
 "Standard.Action.Delete","UI-000024","削除","","未翻訳（仮文言）","登録した項目を取り除く操作。差分で消えた行や、消えたファイルの状態ではない","","SCR-000021 ソース管理 RuleDelete value（shown かつ page が ""ignore""、かつ rule がある かつ 「rule.locked」でない）
 SCR-000021 ソース管理 DeleteRuleRun value（request.kind が ""Workbench.SourceControl.DeleteRule""）"
@@ -38,7 +40,7 @@ SCR-000021 ソース管理 RuleActions value（shown かつ page が ""ignore""�
 CMP-000055 Dependency Node props.description の引数 after（「card.after がある」でない）"
 "Standard.Format.Labeled","UI-000024","{label}：{value}","","未翻訳（仮文言）","名前と、その今の値を続けて読み上げる書き方","{label} text 例 外観
 {value} text 例 Cosmos","CMP-000010 Select Container props.label（「framed」でない）
-UI-000021 Workbench ThemeButton props.label（narrow）"
+UI-000021 Workbench ThemeButton props.label（「access.stage が ""SignIn""」でない、かつ narrow）"
 "Standard.Format.Qualified","UI-000024","{label}（{detail}）","","未翻訳（仮文言）","名前に、区別のための補足を添える書き方","{label} text 例 画像
 {detail} text 例 構成図","CMP-000027 DateField named（region がある）
 CMP-000074 MarkdownViewer Listing props.label（readable かつ 「raw」でない かつ doc.nodes がある、かつ node.type が ""CodeBlock""、かつ node.language がある）
@@ -159,27 +161,50 @@ CMP-000074 MarkdownViewer Listing props.label（readable かつ 「raw」でな�
 "Standard.ImageViewer.Loading","UI-000024","画像を読み込んでいます。","","未翻訳（仮文言）","画像を取得している間","","CMP-000075 ImageViewer State props.message（shown がある、かつ 「shown が ""Error""」でない、かつ shown が ""Loading""）"
 "Standard.ImageViewer.Unselected","UI-000024","表示する画像を選択してください。","","未翻訳（仮文言）","画像を選んでいないとき","","CMP-000075 ImageViewer State props.message（shown がある、かつ 「shown が ""Error""」でない、かつ 「shown が ""Loading""」でない）"
 "Standard.ImageViewer.Failure","UI-000024","画像を取得できません。","","未翻訳（仮文言）","画像を取得できないとき","","CMP-000075 ImageViewer State props.message（shown がある、かつ shown が ""Error""）"
-"Workbench.Entity.Repository","UI-000021","リポジトリ","","未翻訳（仮文言）","版を管理する単位。選択欄の名前","","UI-000021 Workbench RepositorySelect props.label"
-"Workbench.Entity.Workspace","UI-000021","作業領域","","未翻訳（仮文言）","リポジトリの中で作業する場所（Direct・Isolation）。選択欄の名前。画面の幅の「領域」ではない","","UI-000021 Workbench WorkspaceSelect props.label"
-"Workbench.Appearance.Label","UI-000021","外観","","未翻訳（仮文言）","配色などの見た目を選ぶ欄とメニューの名前","","UI-000021 Workbench ThemeMenu props.label（narrow）
-UI-000021 Workbench ThemeButton props.label の引数 label（narrow）
-UI-000021 Workbench ThemeSelect props.label（「narrow」でない）"
-"Workbench.Function.Summary","UI-000021","サマリー","","未翻訳（仮文言）","機能の名前。今日の状況と判断待ちをまとめて見る","","UI-000021 Workbench Application props.functionBarContent.items.label
-UI-000021 Workbench name"
-"Workbench.Function.Plan","UI-000021","計画と作業","","未翻訳（仮文言）","機能の名前。計画とその作業の進みを扱う","","UI-000021 Workbench Application props.functionBarContent.items.label
-UI-000021 Workbench name"
-"Workbench.Function.Topics","UI-000021","トピック","","未翻訳（仮文言）","機能の名前。議題を扱う","","UI-000021 Workbench Application props.functionBarContent.items.label
-UI-000021 Workbench name"
-"Workbench.Function.Meetings","UI-000021","会議","","未翻訳（仮文言）","機能の名前。会議を扱う","","UI-000021 Workbench Application props.functionBarContent.items.label
-UI-000021 Workbench name"
-"Workbench.Function.Files","UI-000021","ファイル","","未翻訳（仮文言）","機能の名前。リポジトリのファイルを読む","","UI-000021 Workbench Application props.functionBarContent.items.label
-UI-000021 Workbench name"
-"Workbench.Function.SourceControl","UI-000021","ソース管理","","未翻訳（仮文言）","機能の名前と、その画面の見出し。変更・履歴・サブモジュールを扱う","","UI-000021 Workbench Application props.functionBarContent.items.label
+"Workbench.Entity.Repository","UI-000021","リポジトリ","","未翻訳（仮文言）","版を管理する単位。選択欄の名前","","UI-000021 Workbench RepositorySelect props.label（「access.stage が ""SignIn""」でない、かつ access.stage が ""Work""）"
+"Workbench.Entity.Workspace","UI-000021","作業領域","","未翻訳（仮文言）","リポジトリの中で作業する場所（Direct・Isolation）。選択欄の名前。画面の幅の「領域」ではない","","UI-000021 Workbench WorkspaceSelect props.label（「access.stage が ""SignIn""」でない、かつ access.stage が ""Work""）"
+"Workbench.Appearance.Label","UI-000021","外観","","未翻訳（仮文言）","配色などの見た目を選ぶ欄とメニューの名前","","UI-000021 Workbench ThemeMenu props.label（「access.stage が ""SignIn""」でない、かつ narrow）
+UI-000021 Workbench ThemeButton props.label の引数 label（「access.stage が ""SignIn""」でない、かつ narrow）
+UI-000021 Workbench ThemeSelect props.label（「access.stage が ""SignIn""」でない、かつ 「narrow」でない）"
+"Workbench.Function.Summary","UI-000021","サマリー","","未翻訳（仮文言）","機能の名前。今日の状況と判断待ちをまとめて見る","","UI-000021 Workbench Application props.functionBarContent.items.label（「access.stage が ""SignIn""」でない、かつ access.stage が ""Work""）
 UI-000021 Workbench name
+UI-000021 Workbench managing
+UI-000021 Workbench back"
+"Workbench.Function.Plan","UI-000021","計画と作業","","未翻訳（仮文言）","機能の名前。計画とその作業の進みを扱う","","UI-000021 Workbench Application props.functionBarContent.items.label（「access.stage が ""SignIn""」でない、かつ access.stage が ""Work""）
+UI-000021 Workbench name
+UI-000021 Workbench managing
+UI-000021 Workbench back"
+"Workbench.Function.Topics","UI-000021","トピック","","未翻訳（仮文言）","機能の名前。議題を扱う","","UI-000021 Workbench Application props.functionBarContent.items.label（「access.stage が ""SignIn""」でない、かつ access.stage が ""Work""）
+UI-000021 Workbench name
+UI-000021 Workbench managing
+UI-000021 Workbench back"
+"Workbench.Function.Meetings","UI-000021","会議","","未翻訳（仮文言）","機能の名前。会議を扱う","","UI-000021 Workbench Application props.functionBarContent.items.label（「access.stage が ""SignIn""」でない、かつ access.stage が ""Work""）
+UI-000021 Workbench name
+UI-000021 Workbench managing
+UI-000021 Workbench back"
+"Workbench.Function.Files","UI-000021","ファイル","","未翻訳（仮文言）","機能の名前。リポジトリのファイルを読む","","UI-000021 Workbench Application props.functionBarContent.items.label（「access.stage が ""SignIn""」でない、かつ access.stage が ""Work""）
+UI-000021 Workbench name
+UI-000021 Workbench managing
+UI-000021 Workbench back"
+"Workbench.Function.SourceControl","UI-000021","ソース管理","","未翻訳（仮文言）","機能の名前と、その画面の見出し。変更・履歴・サブモジュールを扱う","","UI-000021 Workbench Application props.functionBarContent.items.label（「access.stage が ""SignIn""」でない、かつ access.stage が ""Work""）
+UI-000021 Workbench name
+UI-000021 Workbench managing
+UI-000021 Workbench back
 SCR-000021 ソース管理 Title value"
-"Workbench.Function.Users","UI-000021","ユーザー管理","","未翻訳（仮文言）","利用者と権限を扱う画面の名前","","UI-000021 Workbench Application props.functionBarContent.secondary.label"
-"Workbench.Function.Settings","UI-000021","設定","","未翻訳（仮文言）","製品の設定を行う画面の名前。除外パターンの「利用者設定」とは違う","","UI-000021 Workbench Application props.functionBarContent.secondary.label"
-"Workbench.Function.Profile","UI-000021","プロフィール","","未翻訳（仮文言）","本人の情報を扱う画面の名前","","UI-000021 Workbench Application props.functionBarContent.profile.label"
+"Workbench.Function.Users","UI-000021","ユーザー管理","","未翻訳（仮文言）","利用者と権限を扱う画面の名前","","UI-000021 Workbench name
+UI-000021 Workbench vacancy
+UI-000021 Workbench managing
+UI-000021 Workbench back
+SCR-000023 利用開始 Users value（permitted.users かつ model.status が ""ManageOnly""）"
+"Workbench.Function.Settings","UI-000021","設定","","未翻訳（仮文言）","製品の設定を行う画面の名前。除外パターンの「利用者設定」とは違う","","UI-000021 Workbench name
+UI-000021 Workbench vacancy
+UI-000021 Workbench managing
+UI-000021 Workbench back"
+"Workbench.Function.Profile","UI-000021","プロフィール","","未翻訳（仮文言）","本人の情報を扱う画面の名前","","UI-000021 Workbench Application props.functionBarContent.profile.label（「access.stage が ""SignIn""」でない、かつ profile がある）
+UI-000021 Workbench ProfileDialog props.title（「access.stage が ""SignIn""」でない かつ profile がある）
+UI-000021 Workbench name
+UI-000021 Workbench managing
+UI-000021 Workbench back"
 "Workbench.Execution.Monitor","UI-000021","実行モニター","","未翻訳（仮文言）","作業領域ごとの実行の状況を示す一覧の名前","","UDC-000001 ExecutionMonitor Popover props.label（「narrow」でない）
 UDC-000001 ExecutionMonitor TitleTint value（「narrow」でない）
 UDC-000001 ExecutionMonitor Dialog props.title（narrow）"
@@ -481,11 +506,15 @@ SCR-000021 ソース管理 ReplaceStagedChangesLoss value（request.kind が ""W
 "Workbench.SourceControl.Message.DeleteRuleLoss","UI-000021","{pattern} のみを利用者設定から削除します。ファイルは残ります。","","未翻訳（仮文言）","除外パターンを消すと失う内容と残る内容","{pattern} text 例 dist/","SCR-000021 ソース管理 DeleteRuleLoss value（request.kind が ""Workbench.SourceControl.DeleteRule""）"
 "Workbench.SourceControl.Message.DiscardDraft","UI-000021","下書きを破棄しますか？","","未翻訳（仮文言）","書きかけのコミットメッセージを消す前の確認","","SCR-000021 ソース管理 DiscardDraftDialog props.title（request.kind が ""Workbench.SourceControl.DiscardDraft""）"
 "Workbench.SourceControl.Message.DiscardDraftLoss","UI-000021","コミットメッセージだけを消します。ファイルは残ります。","","未翻訳（仮文言）","下書きを消すと失う内容と残る内容","","SCR-000021 ソース管理 DiscardDraftLoss value（request.kind が ""Workbench.SourceControl.DiscardDraft""）"
-"Workbench.SourceControl.Message.Leave","UI-000021","入力中の内容を破棄しますか？","","未翻訳（仮文言）","書きかけの入力を残して、別の画面や作業領域へ移る前の確認","","SCR-000021 ソース管理 LeaveWithUnsavedChangesDialog props.title（request.kind が ""Workbench.SourceControl.LeaveWithUnsavedChanges""）"
-"Workbench.SourceControl.Message.LeaveDraft","UI-000021","移ると、コミットメッセージの下書きは失われます。","","未翻訳（仮文言）","移ると失う入力。コミットメッセージだけがあるとき","","SCR-000021 ソース管理 LeaveWithUnsavedChangesLoss value（request.kind が ""Workbench.SourceControl.LeaveWithUnsavedChanges""、かつ 「request.args.draft かつ request.args.pattern」でない、かつ request.args.draft）"
-"Workbench.SourceControl.Message.LeavePattern","UI-000021","移ると、追加中の除外パターンは失われます。","","未翻訳（仮文言）","移ると失う入力。除外パターンだけがあるとき","","SCR-000021 ソース管理 LeaveWithUnsavedChangesLoss value（request.kind が ""Workbench.SourceControl.LeaveWithUnsavedChanges""、かつ 「request.args.draft かつ request.args.pattern」でない、かつ 「request.args.draft」でない）"
-"Workbench.SourceControl.Message.LeaveBoth","UI-000021","移ると、コミットメッセージの下書きと追加中の除外パターンは失われます。","","未翻訳（仮文言）","移ると失う入力。両方があるとき","","SCR-000021 ソース管理 LeaveWithUnsavedChangesLoss value（request.kind が ""Workbench.SourceControl.LeaveWithUnsavedChanges""、かつ request.args.draft かつ request.args.pattern）"
-"Workbench.SourceControl.Message.DiscardAndLeave","UI-000021","破棄して移る","","未翻訳（仮文言）","書きかけの入力を捨てて、別の画面や作業領域へ移る確定","","SCR-000021 ソース管理 LeaveWithUnsavedChangesRun value（request.kind が ""Workbench.SourceControl.LeaveWithUnsavedChanges""）"
+"Workbench.SourceControl.Message.Leave","UI-000021","入力中の内容を破棄しますか？","","未翻訳（仮文言）","書きかけの入力を残して、別の画面や作業領域へ移るか、ログアウトする前の確認","","SCR-000021 ソース管理 LeaveWithUnsavedChangesDialog props.title（request.kind が ""Workbench.SourceControl.LeaveWithUnsavedChanges""）"
+"Workbench.SourceControl.Message.LeaveDraft","UI-000021","移ると、コミットメッセージの下書きは失われます。","","未翻訳（仮文言）","移ると失う入力。コミットメッセージだけがあるとき","","SCR-000021 ソース管理 LeaveWithUnsavedChangesLoss value（request.kind が ""Workbench.SourceControl.LeaveWithUnsavedChanges""、かつ 「request.args.purpose が ""SignOut""」でない、かつ 「request.args.draft かつ request.args.pattern」でない、かつ request.args.draft）"
+"Workbench.SourceControl.Message.LeavePattern","UI-000021","移ると、追加中の除外パターンは失われます。","","未翻訳（仮文言）","移ると失う入力。除外パターンだけがあるとき","","SCR-000021 ソース管理 LeaveWithUnsavedChangesLoss value（request.kind が ""Workbench.SourceControl.LeaveWithUnsavedChanges""、かつ 「request.args.purpose が ""SignOut""」でない、かつ 「request.args.draft かつ request.args.pattern」でない、かつ 「request.args.draft」でない）"
+"Workbench.SourceControl.Message.LeaveBoth","UI-000021","移ると、コミットメッセージの下書きと追加中の除外パターンは失われます。","","未翻訳（仮文言）","移ると失う入力。両方があるとき","","SCR-000021 ソース管理 LeaveWithUnsavedChangesLoss value（request.kind が ""Workbench.SourceControl.LeaveWithUnsavedChanges""、かつ 「request.args.purpose が ""SignOut""」でない、かつ request.args.draft かつ request.args.pattern）"
+"Workbench.SourceControl.Message.SignOutDraft","UI-000021","ログアウトすると、コミットメッセージの下書きは失われます。","","未翻訳（仮文言）","ログアウトすると失う入力。コミットメッセージだけがあるとき","","SCR-000021 ソース管理 LeaveWithUnsavedChangesLoss value（request.kind が ""Workbench.SourceControl.LeaveWithUnsavedChanges""、かつ request.args.purpose が ""SignOut""、かつ 「request.args.draft かつ request.args.pattern」でない、かつ request.args.draft）"
+"Workbench.SourceControl.Message.SignOutPattern","UI-000021","ログアウトすると、追加中の除外パターンは失われます。","","未翻訳（仮文言）","ログアウトすると失う入力。除外パターンだけがあるとき","","SCR-000021 ソース管理 LeaveWithUnsavedChangesLoss value（request.kind が ""Workbench.SourceControl.LeaveWithUnsavedChanges""、かつ request.args.purpose が ""SignOut""、かつ 「request.args.draft かつ request.args.pattern」でない、かつ 「request.args.draft」でない）"
+"Workbench.SourceControl.Message.SignOutBoth","UI-000021","ログアウトすると、コミットメッセージの下書きと追加中の除外パターンは失われます。","","未翻訳（仮文言）","ログアウトすると失う入力。両方があるとき","","SCR-000021 ソース管理 LeaveWithUnsavedChangesLoss value（request.kind が ""Workbench.SourceControl.LeaveWithUnsavedChanges""、かつ request.args.purpose が ""SignOut""、かつ request.args.draft かつ request.args.pattern）"
+"Workbench.SourceControl.Message.DiscardAndSignOut","UI-000021","破棄してログアウト","","未翻訳（仮文言）","書きかけの入力を捨てて、ログアウトする確定","","SCR-000021 ソース管理 LeaveWithUnsavedChangesRun value（request.kind が ""Workbench.SourceControl.LeaveWithUnsavedChanges""、かつ request.args.purpose が ""SignOut""）"
+"Workbench.SourceControl.Message.DiscardAndLeave","UI-000021","破棄して移る","","未翻訳（仮文言）","書きかけの入力を捨てて、別の画面や作業領域へ移る確定","","SCR-000021 ソース管理 LeaveWithUnsavedChangesRun value（request.kind が ""Workbench.SourceControl.LeaveWithUnsavedChanges""、かつ 「request.args.purpose が ""SignOut""」でない）"
 "Workbench.SourceControl.Message.Moved","UI-000021","入力後に対象が変わりました","","未翻訳（仮文言）","コミットの対象が変わったため、確定の前に示す再確認の見出し","","SCR-000021 ソース管理 RecheckCommitDialog props.title（request.kind が ""Workbench.SourceControl.RecheckCommit""）"
 "Workbench.SourceControl.Message.MovedAgain","UI-000021","最新の対象を確認し直してください。","","未翻訳（仮文言）","再確認の間に、対象がもう一度変わったか、取得できなくなったとき","","SCR-000021 ソース管理 RecheckCommitLoss value（request.kind が ""Workbench.SourceControl.RecheckCommit""、かつ 「「ready」でない」でない、かつ lapsed）"
 "Workbench.SourceControl.Message.CommitTargets","UI-000021","現在のステージ内容で確定します：{paths}","","未翻訳（仮文言）","再確認で示す、コミットの対象","{paths} list 例 src/a.ts、src/b.ts","SCR-000021 ソース管理 RecheckCommitLoss value（request.kind が ""Workbench.SourceControl.RecheckCommit""、かつ 「「ready」でない」でない、かつ 「lapsed」でない）"
@@ -493,5 +522,117 @@ SCR-000021 ソース管理 ReplaceStagedChangesLoss value（request.kind が ""W
 SCR-000021 ソース管理 DiscardChangesLapsed value（request.kind が ""Workbench.SourceControl.DiscardChanges""、かつ ready かつ lapsed）
 SCR-000021 ソース管理 UnstageWithLossLapsed value（request.kind が ""Workbench.SourceControl.UnstageWithLoss""、かつ ready かつ lapsed）
 SCR-000021 ソース管理 ReplaceStagedChangesLapsed value（request.kind が ""Workbench.SourceControl.ReplaceStagedChanges""、かつ ready かつ lapsed）"
-"Workbench.SourceControl.Message.Pushed","UI-000021","{branch} をプッシュしました","","未翻訳（仮文言）","プッシュが相手に届いたと確かめられたときの知らせ","{branch} text 例 feature/v0.22","UI-000021 Workbench SourceControlPushCompletedToast value（shownMessage.kind が ""Workbench.SourceControl.PushCompleted""）
+"Workbench.SourceControl.Message.Pushed","UI-000021","{branch} をプッシュしました","","未翻訳（仮文言）","プッシュが相手に届いたと確かめられたときの知らせ","{branch} text 例 feature/v0.22","UI-000021 Workbench SourceControlPushCompletedToast value（「access.stage が ""SignIn""」でない、かつ shownMessage.kind が ""Workbench.SourceControl.PushCompleted""）
 SCR-000021 ソース管理 Toast value"
+"Workbench.Function.Repositories","UI-000021","リポジトリ管理","","未翻訳（仮文言）","リポジトリの登録と解除を扱う画面の名前","","UI-000021 Workbench name
+UI-000021 Workbench vacancy
+UI-000021 Workbench managing
+UI-000021 Workbench back
+SCR-000023 利用開始 Repositories value（permitted.repositories かつ model.status が ""NotRegistered"" または model.status が ""NotAvailable"" または model.status が ""ManageOnly""）"
+"Workbench.Function.Workspaces","UI-000021","作業領域管理","","未翻訳（仮文言）","作業領域の追加と破棄を扱う画面の名前","","UI-000021 Workbench name
+UI-000021 Workbench vacancy
+UI-000021 Workbench managing
+UI-000021 Workbench back
+SCR-000023 利用開始 Workspaces value（permitted.workspaces かつ model.status が ""NoWorkspace""）"
+"Workbench.Shell.Product","UI-000021","CRDD Workbench","","未翻訳（仮文言）","製品の名前。本人を確かめる前の帯に出す","","UI-000021 Workbench Product value（access.stage が ""SignIn""）"
+"Workbench.Shell.Unconnected","UI-000021","{name}の画面は、まだ接続していません","","未翻訳（仮文言）","選んだ行き先に、置く画面がないとき。行き先の名前を示す","{name} text 例 サマリー","UI-000021 Workbench vacancy"
+"Workbench.Shell.UnconnectedAdvice","UI-000021","予定先は「{name}」です。内容は取得も表示もしていません。機能の一覧から、別の画面を選べます。","","未翻訳（仮文言）","未接続の行き先の説明。何が起きていて、どう戻れるか","{name} text 例 サマリー","UI-000021 Workbench vacancy"
+"Workbench.Shell.UnconnectedStart","UI-000021","予定先は「{name}」です。内容は取得も表示もしていません。","","未翻訳（仮文言）","作業先が決まる前に、未接続の管理を開いたときの説明","{name} text 例 ユーザー管理","UI-000021 Workbench vacancy"
+"Workbench.Shell.ChosenRun","UI-000021","選んだ実行：{task} / {attempt}","","未翻訳（仮文言）","実行モニターから移ったときに、選んだ Task と試行の番号を残す","{task} text 例 TSK-000184
+{attempt} text 例 ATM-000001","UI-000021 Workbench ChosenRun value（「access.stage が ""SignIn""」でない、かつ vacancy がある、かつ chosenRun がある）"
+"Workbench.Shell.Closed","UI-000021","{name}は、今の権限では開けません","","未翻訳（仮文言）","開いていた管理の画面の資格がなくなったとき","{name} text 例 ユーザー管理","UI-000021 Workbench vacancy"
+"Workbench.Shell.ClosedAdvice","UI-000021","管理の内容は閉じました。使用中の作業先は変わっていません。","","未翻訳（仮文言）","管理の資格だけがなくなったときの説明","","UI-000021 Workbench vacancy"
+"Workbench.Shell.ClosedStart","UI-000021","管理の内容は閉じました。利用開始から、次の操作を選べます。","","未翻訳（仮文言）","作業先が決まる前に、管理の資格がなくなったときの説明","","UI-000021 Workbench vacancy"
+"Workbench.Shell.Return","UI-000021","{name}へ戻る","","未翻訳（仮文言）","未接続・権限のない画面から、前にいた画面へ戻る操作","{name} text 例 ソース管理","UI-000021 Workbench back"
+"Workbench.Shell.NotReady","UI-000021","{name}の内容を、まだ受け取っていません","","未翻訳（仮文言）","使用中の機能の対象が渡されていないとき","{name} text 例 ソース管理","UI-000021 Workbench vacancy"
+"Workbench.SignIn.Title","UI-000021","ログイン","","未翻訳（仮文言）","本人を確かめる画面の見出し","","UI-000021 Workbench Entrance props.label（access.stage が ""SignIn""）
+SCR-000022 ログイン Card props.label
+SCR-000022 ログイン TitleText value"
+"Workbench.SignIn.Guide","UI-000021","管理者が登録したメールアドレスの Google アカウントでログインしてください。","","未翻訳（仮文言）","使うアカウントの案内","","SCR-000022 ログイン GuideText value"
+"Workbench.SignIn.Start","UI-000021","Google でログイン","","未翻訳（仮文言）","外部のログインを始める操作","","SCR-000022 ログイン Start value（「model.status が ""Waiting"" または model.status が ""Failed""」でない）"
+"Workbench.SignIn.Restart","UI-000021","もう一度 Google でログイン","","未翻訳（仮文言）","外部のログインを始め直す操作。待っている間と、失敗の後に使う","","SCR-000022 ログイン Start value（model.status が ""Waiting"" または model.status が ""Failed""）"
+"Workbench.SignIn.Accounts","UI-000021","Gmail または Google Workspace に対応","","未翻訳（仮文言）","使えるアカウントの種類","","SCR-000022 ログイン Accounts value"
+"Workbench.SignIn.FirstTitle","UI-000021","初めて利用する方へ","","未翻訳（仮文言）","初回の案内の見出し","","SCR-000022 ログイン FirstTitleText value"
+"Workbench.SignIn.FirstGuide","UI-000021","初回ログイン時に登録情報と Google アカウントを紐付けます。登録期限が切れた場合は管理者にお問い合わせください。","","未翻訳（仮文言）","初回の照合と、期限が切れたときの案内","","SCR-000022 ログイン FirstGuideText value"
+"Workbench.SignIn.Waiting","UI-000021","Google の画面で操作を続けてください。画面を閉じた場合は、やり直せます。","","未翻訳（仮文言）","外部のログインの答えを待つ間","","SCR-000022 ログイン progress"
+"Workbench.SignIn.Matching","UI-000021","登録情報と照合しています。","","未翻訳（仮文言）","初回の本人を、登録した内容と照合する間","","SCR-000022 ログイン progress"
+"Workbench.SignIn.Cancelled","UI-000021","ログインを取り消しました。","","未翻訳（仮文言）","本人が外部のログインを取り消したとき","","SCR-000022 ログイン failure"
+"Workbench.SignIn.Unavailable","UI-000021","ログインの結果を確認できませんでした。接続を確認して、もう一度お試しください。","","未翻訳（仮文言）","外部のログインか共有環境につながらず、結果が分からないとき","","SCR-000022 ログイン failure"
+"Workbench.SignIn.Refused","UI-000021","ログインできませんでした。アカウントを確認し、解決しない場合は管理者にお問い合わせください。","","未翻訳（仮文言）","照合で使えなかったとき。登録の有無や期限切れなどの理由は示さない","","SCR-000022 ログイン failure"
+"Workbench.SignIn.SignedOut","UI-000021","ログアウトしました。Google アカウントのログイン状態は変えていません。","","未翻訳（仮文言）","ログアウトした直後","","SCR-000022 ログイン ending"
+"Workbench.SignIn.Expired","UI-000021","本人の確認の期限が切れました。もう一度ログインしてください。","","未翻訳（仮文言）","使っている間に本人の資格が切れたとき","","SCR-000022 ログイン ending"
+"Workbench.GettingStarted.Title","UI-000021","利用開始","","未翻訳（仮文言）","本人を確かめた後、作業先が決まるまでの画面の見出し","","UI-000021 Workbench name
+UI-000021 Workbench managing
+UI-000021 Workbench back
+SCR-000023 利用開始 Title value"
+"Workbench.GettingStarted.LinkGuide","UI-000021","連携はプロフィールで変えられます。","","未翻訳（仮文言）","連携の状態に添える、変える場所の案内","","SCR-000023 利用開始 LinkGuide value（linked がある）"
+"Workbench.GettingStarted.Linked","UI-000021","連携済み","","未翻訳（仮文言）","Gitホストと連携している","","SCR-000023 利用開始 linked"
+"Workbench.GettingStarted.Unlinked","UI-000021","未連携","","未翻訳（仮文言）","Gitホストと連携していない","","SCR-000023 利用開始 linked"
+"Workbench.GettingStarted.LinkUnknown","UI-000021","確認できません","","未翻訳（仮文言）","Gitホストの連携の状態を確かめられない","","SCR-000023 利用開始 linked"
+"Workbench.GettingStarted.Loading","UI-000021","使える作業先を調べています","","未翻訳（仮文言）","作業先を照会している間","","SCR-000023 利用開始 kind
+SCR-000023 利用開始 situation"
+"Workbench.GettingStarted.Failure","UI-000021","使える作業先を確認できませんでした","","未翻訳（仮文言）","照会に失敗したとき。登録がないとは示さない","","SCR-000023 利用開始 kind
+SCR-000023 利用開始 situation"
+"Workbench.GettingStarted.FailureAdvice","UI-000021","登録がないとは限りません。接続を確認して、もう一度調べてください。","","未翻訳（仮文言）","照会に失敗したときの説明","","SCR-000023 利用開始 kind
+SCR-000023 利用開始 situation"
+"Workbench.GettingStarted.NotRegistered","UI-000021","リポジトリがまだ登録されていません","","未翻訳（仮文言）","登録が一つもないとき","","SCR-000023 利用開始 kind
+SCR-000023 利用開始 situation"
+"Workbench.GettingStarted.NotRegisteredAdvice","UI-000021","登録は、管理できる人が行います。登録した後に、もう一度調べてください。","","未翻訳（仮文言）","登録がないときの説明","","SCR-000023 利用開始 kind
+SCR-000023 利用開始 situation"
+"Workbench.GettingStarted.NotAvailable","UI-000021","あなたが使えるリポジトリがありません","","未翻訳（仮文言）","この本人が使える登録先がないとき。ほかの登録の有無は示さない","","SCR-000023 利用開始 kind
+SCR-000023 利用開始 situation"
+"Workbench.GettingStarted.NotAvailableAdvice","UI-000021","連携しているGitホストのアカウントと、リポジトリの権限を確認してください。","","未翻訳（仮文言）","使える登録先がないときの説明","","SCR-000023 利用開始 kind
+SCR-000023 利用開始 situation"
+"Workbench.GettingStarted.NeedsLink","UI-000021","リポジトリを使えるか、まだ確認できません","","未翻訳（仮文言）","Gitホストと連携していないため、使えるかを確かめられないとき","","SCR-000023 利用開始 situation"
+"Workbench.GettingStarted.UncheckedLink","UI-000021","連携の状態を確認できないため、使えるリポジトリも確認できません","","未翻訳（仮文言）","Gitホストの連携の状態が分からないとき","","SCR-000023 利用開始 situation"
+"Workbench.GettingStarted.NeedsLinkAdvice","UI-000021","プロフィールで Gitホストの連携を確認してから、もう一度調べてください。","","未翻訳（仮文言）","連携を確かめられないときの説明","","SCR-000023 利用開始 situation"
+"Workbench.GettingStarted.ManageOnly","UI-000021","管理の操作だけができます","","未翻訳（仮文言）","管理の資格はあるが、リポジトリの内容を使えないとき","","SCR-000023 利用開始 kind
+SCR-000023 利用開始 situation"
+"Workbench.GettingStarted.ManageOnlyAdvice","UI-000021","リポジトリの内容を見るには、Gitホストの権限が必要です。","","未翻訳（仮文言）","管理だけができるときの説明","","SCR-000023 利用開始 kind
+SCR-000023 利用開始 situation"
+"Workbench.GettingStarted.NoWorkspace","UI-000021","使える作業領域がありません","","未翻訳（仮文言）","リポジトリは使えるが、作業領域がないとき","","SCR-000023 利用開始 kind
+SCR-000023 利用開始 situation"
+"Workbench.GettingStarted.NoWorkspaceAdvice","UI-000021","作業領域を用意した後に、もう一度調べてください。","","未翻訳（仮文言）","作業領域がないときの説明","","SCR-000023 利用開始 kind
+SCR-000023 利用開始 situation"
+"Workbench.GettingStarted.Lost","UI-000021","前に使っていた作業先を使えなくなりました","","未翻訳（仮文言）","選んでいた作業先が消えたか、権限がなくなったとき","","SCR-000023 利用開始 kind
+SCR-000023 利用開始 situation"
+"Workbench.GettingStarted.LostAdvice","UI-000021","別の作業先へ自動では替えていません。使う作業先を選んでください。","","未翻訳（仮文言）","選んでいた作業先が消えたときの説明","","SCR-000023 利用開始 kind
+SCR-000023 利用開始 situation"
+"Workbench.GettingStarted.Choosing","UI-000021","使う作業先を選んでください","","未翻訳（仮文言）","使える作業先が複数あり、まだ選んでいないとき","","SCR-000023 利用開始 kind
+SCR-000023 利用開始 situation"
+"Workbench.GettingStarted.Available","UI-000021","使えるリポジトリ","","未翻訳（仮文言）","この本人が使えるリポジトリの一覧の名前","","SCR-000023 利用開始 Choices props.label（choices がある）
+SCR-000023 利用開始 ChoicesTitle value（choices がある）"
+"Workbench.GettingStarted.Use","UI-000021","{name} を使う","","未翻訳（仮文言）","使うリポジトリを選ぶ操作","{name} text 例 Atlas","SCR-000023 利用開始 Choice value（choices がある）"
+"Workbench.GettingStarted.OpenProfile","UI-000021","プロフィールを開く","","未翻訳（仮文言）","本人と連携の表示を開く操作","","SCR-000023 利用開始 Profile value（linked がある かつ model.status が ""NotAvailable"" または model.status が ""ManageOnly"" または model.status が ""Failure""）"
+"Workbench.GettingStarted.Inquire","UI-000021","もう一度調べる","","未翻訳（仮文言）","使える作業先を再び照会する操作","","SCR-000023 利用開始 Again value"
+"Workbench.Profile.Administrator","UI-000021","管理者","","未翻訳（仮文言）","共有環境での役割","","SCR-000034 プロフィール role"
+"Workbench.Profile.Manager","UI-000021","管理担当","","未翻訳（仮文言）","共有環境での役割","","SCR-000034 プロフィール role"
+"Workbench.Profile.Developer","UI-000021","開発者","","未翻訳（仮文言）","共有環境での役割","","SCR-000034 プロフィール role"
+"Workbench.Profile.Standalone","UI-000021","単体利用","","未翻訳（仮文言）","共有環境を使わず、一人のPCで使っていること","","SCR-000034 プロフィール role"
+"Workbench.Profile.Host","UI-000021","Gitホスト連携","","未翻訳（仮文言）","本人のGitホストのアカウントとの連携。区画と項目の名前","","SCR-000023 利用開始 LinkName value（linked がある）
+SCR-000034 プロフィール Host props.label（model.link がある）
+SCR-000034 プロフィール HostTitleText value（model.link がある）"
+"Workbench.Profile.HostName","UI-000021","GitHub","","未翻訳（仮文言）","連携先のGitホストの名前","","SCR-000034 プロフィール HostStateName value（model.link がある）"
+"Workbench.Profile.HostGuide","UI-000021","Gitホストの連携は本人のログインとは別です。","","未翻訳（仮文言）","連携とログインの違いの説明","","SCR-000034 プロフィール HostGuide value（model.link がある）"
+"Workbench.Profile.Account","UI-000021","連携アカウント","","未翻訳（仮文言）","連携しているGitホストのアカウント","","SCR-000034 プロフィール HostAccountName value（model.link がある、かつ account がある）"
+"Workbench.Profile.Linked","UI-000021","連携済み","","未翻訳（仮文言）","Gitホストと連携している","","SCR-000034 プロフィール linkState"
+"Workbench.Profile.Unlinked","UI-000021","未連携","","未翻訳（仮文言）","Gitホストと連携していない","","SCR-000034 プロフィール linkState"
+"Workbench.Profile.LinkUnknown","UI-000021","確認できません","","未翻訳（仮文言）","連携しているかを確かめられない","","SCR-000034 プロフィール linkState"
+"Workbench.Profile.LinkWorking","UI-000021","処理しています","","未翻訳（仮文言）","連携か解除の結果を待っている","","SCR-000034 プロフィール HostAction value（model.link がある、かつ 「model.link.status が ""Linked""」でない、かつ model.link.status が ""Working""）
+SCR-000034 プロフィール linkState"
+"Workbench.Profile.Connect","UI-000021","連携する","","未翻訳（仮文言）","Gitホストとの連携を始める操作","","SCR-000034 プロフィール HostAction value（model.link がある、かつ 「model.link.status が ""Linked""」でない、かつ 「model.link.status が ""Working""」でない、かつ 「model.link.status が ""Unknown""」でない）"
+"Workbench.Profile.Reconnect","UI-000021","連携をやり直す","","未翻訳（仮文言）","連携の状態を確かめられないときに、連携を始める操作","","SCR-000034 プロフィール HostAction value（model.link がある、かつ 「model.link.status が ""Linked""」でない、かつ 「model.link.status が ""Working""」でない、かつ model.link.status が ""Unknown""）"
+"Workbench.Profile.Disconnect","UI-000021","連携を解除","","未翻訳（仮文言）","Gitホストとの連携を外す操作","","SCR-000034 プロフィール HostAction value（model.link がある、かつ model.link.status が ""Linked""）
+SCR-000034 プロフィール UnlinkRun value（request.kind が ""Workbench.Profile.Unlink""）"
+"Workbench.Profile.Residual","UI-000021","外部側の失効は未確認です。Gitホスト側の接続を確認してください。","","未翻訳（仮文言）","連携を外した後、Gitホスト側で無効になったかまで確かめられないとき","","SCR-000034 プロフィール Residual value（model.link がある、かつ residual）"
+"Workbench.Profile.UnlinkTitle","UI-000021","Gitホスト連携を解除しますか？","","未翻訳（仮文言）","連携を外す前の確認の見出し","","SCR-000034 プロフィール UnlinkDialog props.title（request.kind が ""Workbench.Profile.Unlink""）"
+"Workbench.Profile.UnlinkLoss","UI-000021","リポジトリの内容を使えなくなることがあります。Google の本人登録は維持します。","","未翻訳（仮文言）","連携を外すと使えなくなるものと、残るもの","","SCR-000034 プロフィール UnlinkLoss value（request.kind が ""Workbench.Profile.Unlink""）"
+"Workbench.Profile.UnlinkRisk","UI-000021","使えなくなると、保存していない入力も失われます。","","未翻訳（仮文言）","未保存の入力があるときに、連携を外す確認へ加える文","","SCR-000034 プロフィール UnlinkRisk value（request.kind が ""Workbench.Profile.Unlink""、かつ request.args.risk）"
+"Workbench.Profile.Personal","UI-000021","本人の手続き","","未翻訳（仮文言）","自分のデータと依頼を扱う入口の区画","","SCR-000034 プロフィール Personal props.label
+SCR-000034 プロフィール PersonalTitleText value"
+"Workbench.Profile.OpenPersonal","UI-000021","自分のデータと依頼","","未翻訳（仮文言）","自分のデータの使われ方と、訂正などの依頼を扱う画面を開く操作","","SCR-000034 プロフィール OpenPersonal value"
+"Workbench.Profile.Session","UI-000021","共有環境のログイン","","未翻訳（仮文言）","ログアウトの区画の名前","","SCR-000034 プロフィール Session props.label（shared）
+SCR-000034 プロフィール SessionTitleText value（shared）"
+"Workbench.Profile.SessionGuide","UI-000021","ログアウトしても、動いている作業は止まりません。","","未翻訳（仮文言）","ログアウトで変わらないことの説明","","SCR-000034 プロフィール SessionGuide value（shared）"
+"Workbench.Profile.SignOut","UI-000021","ログアウト","","未翻訳（仮文言）","共有環境の利用を終える操作","","SCR-000034 プロフィール SignOut value（shared、かつ 「signingOut」でない）"
+"Workbench.Profile.SigningOut","UI-000021","ログアウトしています","","未翻訳（仮文言）","ログアウトの結果を待っている間の、操作の表示","","SCR-000034 プロフィール SignOut value（shared、かつ signingOut）"

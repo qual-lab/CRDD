@@ -128,8 +128,10 @@ const chain = (e: Elem): readonly Elem[] => {
   return list;
 };
 export const pathTo = chain;
-/** 並びの要素と、その中の見え方。 */
-function lookOf(tree: Tree): Look {
+/** 重ねた表示を、開いた順に並べた名前。二つ以上を開いているときだけ、状態に持つ。 */
+export const orderKey = "(重なり)";
+/** 並びの要素と、その中の見え方。重ねた表示は、開いた順が分かればその順に、分からなければ置いた順に並べる。 */
+function lookOf(tree: Tree, order?: V): Look {
   const views: Elem[] = [],
     panels: Elem[] = [],
     overlays: Elem[] = [],
@@ -155,6 +157,10 @@ function lookOf(tree: Tree): Look {
         all: list,
         shown: list.filter((x) => seenOf(x) !== false),
       });
+  }
+  if (typeof order === "string") {
+    const list = order.split("\n");
+    overlays.sort((a, b) => list.indexOf(a.path) - list.indexOf(b.path));
   }
   return {
     views,
@@ -328,16 +334,25 @@ function pass(
             const inst = tree.insts.get(h.key.slice(0, h.key.lastIndexOf(".")));
             return `${h.key}=${inst ? textOf(tree.read(inst, h.name)) : ""}`;
           })
-          .concat(`${widthKey}=${textOf(state.get(widthKey))}`)
+          .concat(
+            [widthKey, orderKey].map((k) => `${k}=${textOf(state.get(k))}`),
+          )
           .sort()
           .join("\n"),
         found = canonical.get(key),
-        point = found ?? { key, state, tree, look: lookOf(tree), start: false };
+        point = found ?? {
+          key,
+          state,
+          tree,
+          look: lookOf(tree, state.get(orderKey)),
+          start: false,
+        };
       if (!found) canonical.set(key, point);
       trees.keep(
         [
-          // 幅は、姿が使わなくても分ける。
+          // 幅と重なりの順は、姿が使わなくても分ける。
           [widthKey, held(widthKey)],
+          [orderKey, held(orderKey)],
           ...[...tree.used]
             .filter(([k]) => k !== widthKey)
             .map(([k, on]) => [k, of(on)] as const),
@@ -554,12 +569,26 @@ function pass(
           elem: op.elem,
           event: op.event,
           from: p,
-          to: to.point,
+          to: piled(p, to.point),
           when: to.when,
           effects: b.value.effects,
         });
     }
     return made;
+  }
+  /** 前から開いていた表示の上に、新しく開いた表示を重ねる。 */
+  function piled(p: Point, q: Point): Point {
+    const now = q.look.overlays.map((e) => e.path),
+      old = p.look.overlays.map((e) => e.path).filter((x) => now.includes(x)),
+      order =
+        now.length > 1
+          ? [...old, ...now.filter((x) => !old.includes(x))].join("\n")
+          : undefined;
+    if (q.state.get(orderKey) === order) return q;
+    const state = new Map(q.state);
+    if (order === undefined) state.delete(orderKey);
+    else state.set(orderKey, order);
+    return make(state);
   }
   /** 処理の後の状態。同じ姿から同じ値へ替えるなら、結果も同じになる。 */
   function after(p: Point, act: Act): State {

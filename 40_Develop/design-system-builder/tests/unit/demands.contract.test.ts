@@ -424,13 +424,13 @@ describe("UI が置く画面は、部品と同じ検査を通る", () => {
           told: { args: ["boolean"], run },
         },
       } as Partial<UIDefinition>).replace(/^.*状態・処理に使わない.*$/m, "");
-  test("離脱の確認などの契約は、対応しないか、すべてそろえる。関係のない公開の処理は妨げない", () => {
+  test("離脱の確認などの契約は、書いた配置がすべてそろえる。対応しないものへの記載を止め、関係のない公開の処理は妨げない", () => {
     const told = { answer: event("told") };
-    assert.equal(placed(kept({}), {}).includes("Guard"), false);
-    assert.equal(
-      placed(kept({ refresh: { public: true, run } })).includes("Guard"),
-      false,
-    );
+    for (const none of [{}, { refresh: { public: true, run } }] as const)
+      assert.match(
+        placed(kept(none), {}),
+        /supports に書いた契約 Guard の処理も通知も持たない/,
+      );
     assert.equal(placed(kept(whole, answer), told), "");
     assert.equal(
       placed(kept({ ...whole, refresh: { public: true, run } }, answer), told),

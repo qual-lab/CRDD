@@ -44,16 +44,19 @@ import {
   denied,
   derived,
   Fn,
+  gathered,
   joined,
   Lent,
   lend,
   oneOf,
+  type Row,
   type Run,
   Scope,
   same,
   sourcesOf,
   TooMany,
   textOf,
+  titles,
   Unknown,
   type V,
 } from "./value.ts";
@@ -155,6 +158,48 @@ export function choicesOf(
   const { choices } = opened(shapeOf(type), types ?? {});
   return choices ? [...choices, ...optional] : undefined;
 }
+/** 一つの名前で形を見分ける組の、形ごとの値。見分ける名前だけが決まり、ほかの項目は決まらない。 */
+function casesOf(
+  type: string,
+  types: Subject["types"],
+  key: string,
+  label: string,
+): readonly V[] | undefined {
+  const shape = shapeOf(type),
+    [only] = shape.any,
+    spec: unknown = only && !only.list && types?.[only.name];
+  if (shape.any.length !== 1 || !Array.isArray(spec) || spec.length < 2) return;
+  const forms = spec as readonly Record<string, unknown>[];
+  if (forms.some((x) => !x || typeof x !== "object")) return;
+  const told = (x: Record<string, unknown>, k: string): string | undefined => {
+      const v = x[k];
+      return Array.isArray(v) && v.length === 1 ? textOf(v[0]) : undefined;
+    },
+    by = Object.keys(forms[0] ?? {}).find(
+      (k) =>
+        forms.every((x) => told(x, k) !== undefined) &&
+        new Set(forms.map((x) => told(x, k))).size === forms.length,
+    );
+  if (!by) return;
+  return [
+    ...forms.map((x) => {
+      const made = Object.fromEntries(
+        Object.keys(x).map((k) => [
+          k,
+          k === by
+            ? (x[k] as readonly V[])[0]
+            : new Unknown(`${key}.${k}`, {
+                label: `${label}.${k}`,
+                from: [key],
+              }),
+        ]),
+      );
+      titles.set(made, told(x, by) ?? "");
+      return made;
+    }),
+    ...(shape.optional ? [undefined] : []),
+  ];
+}
 /** 繰り返しを除いた配置。項目ごとに分けた後は、繰り返しをもう一度たどらない。同じ配置には同じ物を返す。 */
 const bares = new WeakMap<Resolved, readonly Resolved[]>();
 const bare = (r: Resolved): readonly Resolved[] => {
@@ -253,7 +298,8 @@ export class Tree {
             }),
           ];
         const key = `${unit.id}.${k}`,
-          choices = choicesOf(s.type, s.of, types);
+          choices =
+            choicesOf(s.type, s.of, types) ?? casesOf(s.type, types, key, k);
         this.held.set(key, {
           key,
           name: k,
@@ -557,7 +603,7 @@ export class Tree {
     );
     const made = joined(
       list.map((x) => x.value),
-      () => new Unknown(key, { label: name, from }),
+      () => new Unknown(key, { label: name, from, rows: gathered(list) }),
     );
     return made instanceof Unknown ? made.named(name) : made;
   }
@@ -591,6 +637,13 @@ export class Tree {
       if (name === "children" && !inst.unit.subject.inputs?.children)
         return this.#places(inst);
       if (name === "children" && run.act) return this.#places(inst);
+      if (name === "supporters")
+        return new Scope((pact, by) =>
+          this.now.insts
+            .get(inst.path)
+            ?.unit.plan.supporters.get(pact)
+            ?.places.flatMap((id) => this.#supporters(inst, id, by)),
+        );
       if (name === "afterUpdate")
         return new Fn(name, ([f], inner) => {
           inner.act?.later.push(f);
@@ -624,6 +677,19 @@ export class Tree {
           })
         : handle(spots[0]);
     });
+  }
+  /** 契約に対応する配置のうち、いま置いているもの。 */
+  #supporters(inst: Inst, id: string, run: Run): V[] {
+    return (this.now.insts.get(inst.path)?.spots.get(id) ?? []).flatMap((s) =>
+      s.when.some((u) => !run.decide(u))
+        ? []
+        : [
+            {
+              place: [id, ...s.keys.map(encodeURIComponent)].join("/"),
+              methods: this.now.#handle(s),
+            },
+          ],
+    );
   }
   #handle(s: Spot): Scope {
     const { inst, elem } = s;
@@ -797,7 +863,14 @@ export class Tree {
           : new Unknown(`${list.key}…`, {
               label: list.key,
               from: list.from,
-              item: this.value(m.item, must(list.items[0]).at),
+              ...(list.apart
+                ? {
+                    rows: list.items.map((x) => ({
+                      value: this.value(m.item, x.at),
+                      when: x.when,
+                    })),
+                  }
+                : { item: this.value(m.item, must(list.items[0]).at) }),
             });
       }
       case "nodes": {
@@ -829,6 +902,8 @@ export class Tree {
   ): {
     items: readonly { at: Local; when: readonly Unknown[] }[];
     whole: boolean;
+    /** 数は決まらないが、現れ得る項目は分かる。 */
+    apart: boolean;
     key: string;
     from: readonly string[];
   } {
@@ -838,15 +913,25 @@ export class Tree {
           ? new Unknown(textOf(of), {
               label: textOf(of.when, true),
               from: sourcesOf(of),
+              rows: gathered([
+                { value: of.to, asked: [{ of: of.when, is: true }] },
+                { value: of.other, asked: [{ of: of.when, is: false }] },
+              ]),
             })
           : of,
       open = list instanceof Unknown,
-      all = open ? [oneOf(list)] : ((list ?? []) as readonly V[]);
+      rows = open ? list.rows : undefined,
+      all: readonly Row[] =
+        rows ??
+        (open ? [oneOf(list)] : ((list ?? []) as readonly V[])).map(
+          (value) => ({ value, when: [] }),
+        );
     return {
       whole: !open,
+      apart: !!rows,
       key: open ? list.label : "",
       from: [...sourcesOf(list)],
-      items: all.flatMap((x, i) => {
+      items: all.flatMap(({ value: x, when }, i) => {
         const inner: Local = {
             ...at,
             vars: {
@@ -863,10 +948,10 @@ export class Tree {
           {
             at: {
               ...inner,
-              keys: [...at.keys, open ? "*" : textOf(key)],
+              keys: [...at.keys, open && !rows ? "*" : textOf(key)],
               rows: this.#rowsOf(e, at),
             },
-            when: only instanceof Unknown ? [only] : [],
+            when: only instanceof Unknown ? [...when, only] : when,
           },
         ];
       }),

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCR-000023 利用開始</title>
+<link rel="stylesheet" href="../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../Viewer/viewer.css">
+<script defer src="../../index.js"></script>
+<script defer src="../../Products/Workbench/system.js"></script>
+<script defer src="../../Screens/SCR-000023/SCR-000023.js"></script>
+<script defer src="../../Viewer/viewer.js"></script>
+</head><body data-owner="UI-000021" data-id="SCR-000023">
+<div class="doc"><div class="top"><div><div class="eyebrow">SCR-000023 ／ 第1版・内容未承認</div><h1 id="title">利用開始</h1></div><div id="tools" class="controls"></div></div>
+<div class="spec"><aside>
+<section id="purpose"><h2>概要と責務</h2>
+<p>本人は確かめたが、作業先が決まっていないときに、足りないものと次の操作を示す画面。対応する設計判断は UI-000021 の K016 と K019（<code class="source">04_UI/Definitions/UI-000021/ui_definition.md#k019</code>）。</p>
+<h3 id="frame">置く側との分担</h3>
+<div class="recordTable"><table><thead><tr><th>担当</th><th>決めること</th></tr></thead><tbody><tr><td>置く側の UI</td><td>表示の条件、渡す状態、許可された管理の入口、プロフィールの表示、使用先の変更</td></tr><tr><td>この画面</td><td>状態ごとの文と、その状態で意味のある操作</td></tr></tbody></table></div>
+<ul><li>起動に要る値は、いまの状態（<code>model</code>）と許可された管理の入口（<code>permitted</code>）だけとする。</li><li>使用先が決まるまで、リポジトリの内容・件数・実行の状況を出さない。</li><li>選べる作業先があるときも、名前だけを示す。</li></ul></section>
+<section><h2>設計根拠</h2>
+<h3 id="K001">K001 本人連携の確認</h3>
+<ul><li>リポジトリを使えるかは、本人の Gitホスト連携で決まる。連携済み・未連携・確かめられないを分けて示す。</li><li>連携の操作はプロフィールに一つだけ置き、この画面からは開くだけにする。</li><li>単体利用では、連携を求めない。</li></ul>
+<h3 id="K002">K002 未登録と管理のみ</h3>
+<div class="recordTable"><table><thead><tr><th>状態</th><th>示すこと</th><th>操作</th></tr></thead><tbody><tr><td>照会中 <code>Loading</code></td><td>使える作業先を調べていること</td><td>なし。再照会は、焦点を残したまま受けない</td></tr><tr><td>取得失敗 <code>Failure</code></td><td>確かめられなかったこと。登録がないとは示さない</td><td>プロフィール、再照会</td></tr><tr><td>登録なし <code>NotRegistered</code></td><td>リポジトリがまだ登録されていないこと</td><td>許可されていればリポジトリ管理、再照会</td></tr><tr><td>利用可能な登録先なし <code>NotAvailable</code></td><td>連携済みなら、この本人が使えるリポジトリがないこと。未連携と、連携を確かめられないときは、使えるかを確認できないこと</td><td>プロフィール、許可されていればリポジトリ管理、再照会</td></tr><tr><td>管理のみ <code>ManageOnly</code></td><td>管理の操作はできるが、リポジトリの内容は見られないこと</td><td>許可されていればリポジトリ管理・ユーザー管理、プロフィール、再照会</td></tr><tr><td>作業領域なし <code>NoWorkspace</code></td><td>リポジトリは使えるが、作業領域がないこと</td><td>許可されていれば作業領域管理、再照会</td></tr><tr><td>選択消失 <code>Lost</code></td><td>前に使っていた作業先を、いまは使えないこと</td><td>使える作業先の選択、再照会</td></tr><tr><td>選ぶ前 <code>Choosing</code></td><td>使える作業先があり、まだ選んでいないこと</td><td>使える作業先の選択、再照会</td></tr></tbody></table></div>
+<ul><li>管理の資格があることだけで、業務の内容を見せない。</li><li>ほかの人だけが使える登録の名前と数を、この本人に示さない。</li><li>連携がないために確かめられないことを、使えるリポジトリがないことと言い替えない。</li><li>許可されていない管理の入口は、無効にして出すのではなく、出さない。</li></ul>
+<h3 id="K003">K003 作業先の再照会</h3>
+<ul><li>連携や登録を変えた後に、同じ画面からもう一度調べられる。</li><li>使える作業先が見つかっても、複数あるときは勝手に選ばず、名前で選ばせる（<code>choices</code>）。</li><li>初めて使うときに作業先が一つに決まれば、この画面で選ばせずに進む（共通枠の K019（<code class="source">04_UI/Definitions/UI-000021/ui_definition.md#auto-target</code>））。</li><li>作業先を失った（<code>Lost</code>）ときは、残りが一つでも、選ぶまで替えない。</li><li>選んだ後の移動は、共通枠の使用先の変更（K020（<code class="source">04_UI/Definitions/UI-000021/ui_definition.md#k020</code>））を通す。移れなければ、この画面に残る。</li></ul></section>
+<section id="guard"><h2>適用条件・保証</h2>
+<ul><li>照会中は再照会を二重に始めない。</li><li>状態が変わったことを読み上げる。</li><li>単体で開いたときも、共通枠の値なしで表示と操作を確かめられる。</li></ul></section>
+<section id="validation"><h2>検証・未決事項</h2>
+<div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>未接続</td><td>実際の照会、連携と権限の判定、リポジトリ管理・作業領域管理の画面</td></tr><tr><td>未評価</td><td>読み上げ（照会中の二重の読み上げと、失敗から結果へ直接替わるときを含む）、実機</td></tr></tbody></table></div></section>
+<section><h2>履歴</h2>
+<p>第1版（候補）　D案の「ログインしました」の表示を、理由ごとの状態に分けた。</p></section>
+<p class="muted">ds.6 ／ <code class="source">04_UI/Definitions/SCR-000023/screen_definition.md</code> ／ <a href="../../Screens/UI-000021/index.html#ref-SCR-000023">直接・内包利用と版</a> ／ <a href="../../Screens/UI-000021/flow.html?scene=SCR-000023">画面遷移</a></p></aside><div><div id="views"></div></div></div></div>
+<main class="product" hidden data-id="SCR-000023" data-view-choices="{&quot;UI-000021.GettingStarted&quot;:&quot;UI-000021 を含む&quot;,&quot;single&quot;:&quot;画面だけ&quot;}"><div id="screen"></div></main>
+</body></html>

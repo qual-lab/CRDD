@@ -894,7 +894,7 @@
  },
  "SourceControl.Message.Leave": {
   "draft": "入力中の内容を破棄しますか？",
-  "description": "書きかけの入力を残して、別の画面や作業領域へ移る前の確認"
+  "description": "書きかけの入力を残して、別の画面や作業領域へ移るか、ログアウトする前の確認"
  },
  "SourceControl.Message.LeaveDraft": {
   "draft": "移ると、コミットメッセージの下書きは失われます。",
@@ -907,6 +907,22 @@
  "SourceControl.Message.LeaveBoth": {
   "draft": "移ると、コミットメッセージの下書きと追加中の除外パターンは失われます。",
   "description": "移ると失う入力。両方があるとき"
+ },
+ "SourceControl.Message.SignOutDraft": {
+  "draft": "ログアウトすると、コミットメッセージの下書きは失われます。",
+  "description": "ログアウトすると失う入力。コミットメッセージだけがあるとき"
+ },
+ "SourceControl.Message.SignOutPattern": {
+  "draft": "ログアウトすると、追加中の除外パターンは失われます。",
+  "description": "ログアウトすると失う入力。除外パターンだけがあるとき"
+ },
+ "SourceControl.Message.SignOutBoth": {
+  "draft": "ログアウトすると、コミットメッセージの下書きと追加中の除外パターンは失われます。",
+  "description": "ログアウトすると失う入力。両方があるとき"
+ },
+ "SourceControl.Message.DiscardAndSignOut": {
+  "draft": "破棄してログアウト",
+  "description": "書きかけの入力を捨てて、ログアウトする確定"
  },
  "SourceControl.Message.DiscardAndLeave": {
   "draft": "破棄して移る",
@@ -943,5 +959,365 @@
     "example": "feature/v0.22"
    }
   }
+ },
+ "Function.Repositories": {
+  "draft": "リポジトリ管理",
+  "description": "リポジトリの登録と解除を扱う画面の名前"
+ },
+ "Function.Workspaces": {
+  "draft": "作業領域管理",
+  "description": "作業領域の追加と破棄を扱う画面の名前"
+ },
+ "Shell.Product": {
+  "draft": "CRDD Workbench",
+  "description": "製品の名前。本人を確かめる前の帯に出す"
+ },
+ "Shell.Unconnected": {
+  "draft": "{name}の画面は、まだ接続していません",
+  "description": "選んだ行き先に、置く画面がないとき。行き先の名前を示す",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "サマリー"
+   }
+  }
+ },
+ "Shell.UnconnectedAdvice": {
+  "draft": "予定先は「{name}」です。内容は取得も表示もしていません。機能の一覧から、別の画面を選べます。",
+  "description": "未接続の行き先の説明。何が起きていて、どう戻れるか",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "サマリー"
+   }
+  }
+ },
+ "Shell.UnconnectedStart": {
+  "draft": "予定先は「{name}」です。内容は取得も表示もしていません。",
+  "description": "作業先が決まる前に、未接続の管理を開いたときの説明",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "ユーザー管理"
+   }
+  }
+ },
+ "Shell.ChosenRun": {
+  "draft": "選んだ実行：{task} / {attempt}",
+  "description": "実行モニターから移ったときに、選んだ Task と試行の番号を残す",
+  "parameters": {
+   "task": {
+    "type": "text",
+    "example": "TSK-000184"
+   },
+   "attempt": {
+    "type": "text",
+    "example": "ATM-000001"
+   }
+  }
+ },
+ "Shell.Closed": {
+  "draft": "{name}は、今の権限では開けません",
+  "description": "開いていた管理の画面の資格がなくなったとき",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "ユーザー管理"
+   }
+  }
+ },
+ "Shell.ClosedAdvice": {
+  "draft": "管理の内容は閉じました。使用中の作業先は変わっていません。",
+  "description": "管理の資格だけがなくなったときの説明"
+ },
+ "Shell.ClosedStart": {
+  "draft": "管理の内容は閉じました。利用開始から、次の操作を選べます。",
+  "description": "作業先が決まる前に、管理の資格がなくなったときの説明"
+ },
+ "Shell.Return": {
+  "draft": "{name}へ戻る",
+  "description": "未接続・権限のない画面から、前にいた画面へ戻る操作",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "ソース管理"
+   }
+  }
+ },
+ "Shell.NotReady": {
+  "draft": "{name}の内容を、まだ受け取っていません",
+  "description": "使用中の機能の対象が渡されていないとき",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "ソース管理"
+   }
+  }
+ },
+ "SignIn.Title": {
+  "draft": "ログイン",
+  "description": "本人を確かめる画面の見出し"
+ },
+ "SignIn.Guide": {
+  "draft": "管理者が登録したメールアドレスの Google アカウントでログインしてください。",
+  "description": "使うアカウントの案内"
+ },
+ "SignIn.Start": {
+  "draft": "Google でログイン",
+  "description": "外部のログインを始める操作"
+ },
+ "SignIn.Restart": {
+  "draft": "もう一度 Google でログイン",
+  "description": "外部のログインを始め直す操作。待っている間と、失敗の後に使う"
+ },
+ "SignIn.Accounts": {
+  "draft": "Gmail または Google Workspace に対応",
+  "description": "使えるアカウントの種類"
+ },
+ "SignIn.FirstTitle": {
+  "draft": "初めて利用する方へ",
+  "description": "初回の案内の見出し"
+ },
+ "SignIn.FirstGuide": {
+  "draft": "初回ログイン時に登録情報と Google アカウントを紐付けます。登録期限が切れた場合は管理者にお問い合わせください。",
+  "description": "初回の照合と、期限が切れたときの案内"
+ },
+ "SignIn.Waiting": {
+  "draft": "Google の画面で操作を続けてください。画面を閉じた場合は、やり直せます。",
+  "description": "外部のログインの答えを待つ間"
+ },
+ "SignIn.Matching": {
+  "draft": "登録情報と照合しています。",
+  "description": "初回の本人を、登録した内容と照合する間"
+ },
+ "SignIn.Cancelled": {
+  "draft": "ログインを取り消しました。",
+  "description": "本人が外部のログインを取り消したとき"
+ },
+ "SignIn.Unavailable": {
+  "draft": "ログインの結果を確認できませんでした。接続を確認して、もう一度お試しください。",
+  "description": "外部のログインか共有環境につながらず、結果が分からないとき"
+ },
+ "SignIn.Refused": {
+  "draft": "ログインできませんでした。アカウントを確認し、解決しない場合は管理者にお問い合わせください。",
+  "description": "照合で使えなかったとき。登録の有無や期限切れなどの理由は示さない"
+ },
+ "SignIn.SignedOut": {
+  "draft": "ログアウトしました。Google アカウントのログイン状態は変えていません。",
+  "description": "ログアウトした直後"
+ },
+ "SignIn.Expired": {
+  "draft": "本人の確認の期限が切れました。もう一度ログインしてください。",
+  "description": "使っている間に本人の資格が切れたとき"
+ },
+ "GettingStarted.Title": {
+  "draft": "利用開始",
+  "description": "本人を確かめた後、作業先が決まるまでの画面の見出し"
+ },
+ "GettingStarted.LinkGuide": {
+  "draft": "連携はプロフィールで変えられます。",
+  "description": "連携の状態に添える、変える場所の案内"
+ },
+ "GettingStarted.Linked": {
+  "draft": "連携済み",
+  "description": "Gitホストと連携している"
+ },
+ "GettingStarted.Unlinked": {
+  "draft": "未連携",
+  "description": "Gitホストと連携していない"
+ },
+ "GettingStarted.LinkUnknown": {
+  "draft": "確認できません",
+  "description": "Gitホストの連携の状態を確かめられない"
+ },
+ "GettingStarted.Loading": {
+  "draft": "使える作業先を調べています",
+  "description": "作業先を照会している間"
+ },
+ "GettingStarted.Failure": {
+  "draft": "使える作業先を確認できませんでした",
+  "description": "照会に失敗したとき。登録がないとは示さない"
+ },
+ "GettingStarted.FailureAdvice": {
+  "draft": "登録がないとは限りません。接続を確認して、もう一度調べてください。",
+  "description": "照会に失敗したときの説明"
+ },
+ "GettingStarted.NotRegistered": {
+  "draft": "リポジトリがまだ登録されていません",
+  "description": "登録が一つもないとき"
+ },
+ "GettingStarted.NotRegisteredAdvice": {
+  "draft": "登録は、管理できる人が行います。登録した後に、もう一度調べてください。",
+  "description": "登録がないときの説明"
+ },
+ "GettingStarted.NotAvailable": {
+  "draft": "あなたが使えるリポジトリがありません",
+  "description": "この本人が使える登録先がないとき。ほかの登録の有無は示さない"
+ },
+ "GettingStarted.NotAvailableAdvice": {
+  "draft": "連携しているGitホストのアカウントと、リポジトリの権限を確認してください。",
+  "description": "使える登録先がないときの説明"
+ },
+ "GettingStarted.NeedsLink": {
+  "draft": "リポジトリを使えるか、まだ確認できません",
+  "description": "Gitホストと連携していないため、使えるかを確かめられないとき"
+ },
+ "GettingStarted.UncheckedLink": {
+  "draft": "連携の状態を確認できないため、使えるリポジトリも確認できません",
+  "description": "Gitホストの連携の状態が分からないとき"
+ },
+ "GettingStarted.NeedsLinkAdvice": {
+  "draft": "プロフィールで Gitホストの連携を確認してから、もう一度調べてください。",
+  "description": "連携を確かめられないときの説明"
+ },
+ "GettingStarted.ManageOnly": {
+  "draft": "管理の操作だけができます",
+  "description": "管理の資格はあるが、リポジトリの内容を使えないとき"
+ },
+ "GettingStarted.ManageOnlyAdvice": {
+  "draft": "リポジトリの内容を見るには、Gitホストの権限が必要です。",
+  "description": "管理だけができるときの説明"
+ },
+ "GettingStarted.NoWorkspace": {
+  "draft": "使える作業領域がありません",
+  "description": "リポジトリは使えるが、作業領域がないとき"
+ },
+ "GettingStarted.NoWorkspaceAdvice": {
+  "draft": "作業領域を用意した後に、もう一度調べてください。",
+  "description": "作業領域がないときの説明"
+ },
+ "GettingStarted.Lost": {
+  "draft": "前に使っていた作業先を使えなくなりました",
+  "description": "選んでいた作業先が消えたか、権限がなくなったとき"
+ },
+ "GettingStarted.LostAdvice": {
+  "draft": "別の作業先へ自動では替えていません。使う作業先を選んでください。",
+  "description": "選んでいた作業先が消えたときの説明"
+ },
+ "GettingStarted.Choosing": {
+  "draft": "使う作業先を選んでください",
+  "description": "使える作業先が複数あり、まだ選んでいないとき"
+ },
+ "GettingStarted.Available": {
+  "draft": "使えるリポジトリ",
+  "description": "この本人が使えるリポジトリの一覧の名前"
+ },
+ "GettingStarted.Use": {
+  "draft": "{name} を使う",
+  "description": "使うリポジトリを選ぶ操作",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "Atlas"
+   }
+  }
+ },
+ "GettingStarted.OpenProfile": {
+  "draft": "プロフィールを開く",
+  "description": "本人と連携の表示を開く操作"
+ },
+ "GettingStarted.Inquire": {
+  "draft": "もう一度調べる",
+  "description": "使える作業先を再び照会する操作"
+ },
+ "Profile.Administrator": {
+  "draft": "管理者",
+  "description": "共有環境での役割"
+ },
+ "Profile.Manager": {
+  "draft": "管理担当",
+  "description": "共有環境での役割"
+ },
+ "Profile.Developer": {
+  "draft": "開発者",
+  "description": "共有環境での役割"
+ },
+ "Profile.Standalone": {
+  "draft": "単体利用",
+  "description": "共有環境を使わず、一人のPCで使っていること"
+ },
+ "Profile.Host": {
+  "draft": "Gitホスト連携",
+  "description": "本人のGitホストのアカウントとの連携。区画と項目の名前"
+ },
+ "Profile.HostName": {
+  "draft": "GitHub",
+  "description": "連携先のGitホストの名前"
+ },
+ "Profile.HostGuide": {
+  "draft": "Gitホストの連携は本人のログインとは別です。",
+  "description": "連携とログインの違いの説明"
+ },
+ "Profile.Account": {
+  "draft": "連携アカウント",
+  "description": "連携しているGitホストのアカウント"
+ },
+ "Profile.Linked": {
+  "draft": "連携済み",
+  "description": "Gitホストと連携している"
+ },
+ "Profile.Unlinked": {
+  "draft": "未連携",
+  "description": "Gitホストと連携していない"
+ },
+ "Profile.LinkUnknown": {
+  "draft": "確認できません",
+  "description": "連携しているかを確かめられない"
+ },
+ "Profile.LinkWorking": {
+  "draft": "処理しています",
+  "description": "連携か解除の結果を待っている"
+ },
+ "Profile.Connect": {
+  "draft": "連携する",
+  "description": "Gitホストとの連携を始める操作"
+ },
+ "Profile.Reconnect": {
+  "draft": "連携をやり直す",
+  "description": "連携の状態を確かめられないときに、連携を始める操作"
+ },
+ "Profile.Disconnect": {
+  "draft": "連携を解除",
+  "description": "Gitホストとの連携を外す操作"
+ },
+ "Profile.Residual": {
+  "draft": "外部側の失効は未確認です。Gitホスト側の接続を確認してください。",
+  "description": "連携を外した後、Gitホスト側で無効になったかまで確かめられないとき"
+ },
+ "Profile.UnlinkTitle": {
+  "draft": "Gitホスト連携を解除しますか？",
+  "description": "連携を外す前の確認の見出し"
+ },
+ "Profile.UnlinkLoss": {
+  "draft": "リポジトリの内容を使えなくなることがあります。Google の本人登録は維持します。",
+  "description": "連携を外すと使えなくなるものと、残るもの"
+ },
+ "Profile.UnlinkRisk": {
+  "draft": "使えなくなると、保存していない入力も失われます。",
+  "description": "未保存の入力があるときに、連携を外す確認へ加える文"
+ },
+ "Profile.Personal": {
+  "draft": "本人の手続き",
+  "description": "自分のデータと依頼を扱う入口の区画"
+ },
+ "Profile.OpenPersonal": {
+  "draft": "自分のデータと依頼",
+  "description": "自分のデータの使われ方と、訂正などの依頼を扱う画面を開く操作"
+ },
+ "Profile.Session": {
+  "draft": "共有環境のログイン",
+  "description": "ログアウトの区画の名前"
+ },
+ "Profile.SessionGuide": {
+  "draft": "ログアウトしても、動いている作業は止まりません。",
+  "description": "ログアウトで変わらないことの説明"
+ },
+ "Profile.SignOut": {
+  "draft": "ログアウト",
+  "description": "共有環境の利用を終える操作"
+ },
+ "Profile.SigningOut": {
+  "draft": "ログアウトしています",
+  "description": "ログアウトの結果を待っている間の、操作の表示"
  }
 }

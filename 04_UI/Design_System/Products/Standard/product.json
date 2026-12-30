@@ -184,7 +184,8 @@
      "connects": {
       "role": "\"Button\"",
       "pressed": "pressed",
-      "disabled": "disabled",
+      "disabled": "disabled または unavailable",
+      "tabStop": "unavailable なら true、ほかは なし",
       "title": "title",
       "label": "label",
       "expanded": "expanded",
@@ -232,6 +233,10 @@
      },
      "disabled": {
       "type": "boolean?"
+     },
+     "unavailable": {
+      "type": "boolean?",
+      "note": "いまは押せない操作として読み上げるか。焦点は受けるため、押した後に押せなくなっても焦点を失わない"
      },
      "title": {
       "type": "text?"
@@ -4927,8 +4932,7 @@
        "uses": [
         "Secondary"
        ],
-       "when": "back がある",
-       "parent": "Container",
+       "parent": "BackRow",
        "slot": "children"
       }
      ]
@@ -5002,16 +5006,28 @@
      }
     },
     {
+     "id": "BackRow",
+     "kind": "built",
+     "part": "BackRow",
+     "depth": 1,
+     "parent": "Container",
+     "slot": "children",
+     "of": "@Region",
+     "when": "back がある",
+     "connects": {
+      "keepClear": "true"
+     }
+    },
+    {
      "id": "BackButton",
      "kind": "part",
      "part": "BackButton",
-     "depth": 1,
-     "parent": "Container",
+     "depth": 2,
+     "parent": "BackRow",
      "slot": "children",
      "of": "Button.Secondary",
      "owner": "Button",
      "variant": "Secondary",
-     "when": "back がある",
      "connects": {
       "onClick": "retreat"
      }
@@ -15773,7 +15789,10 @@
      "parent": "Header",
      "slot": "children",
      "of": "@Region",
-     "when": "views がある"
+     "when": "views がある",
+     "connects": {
+      "keepClear": "true"
+     }
     },
     {
      "id": "Spacer",
@@ -15791,7 +15810,10 @@
      "depth": 1,
      "parent": "Header",
      "slot": "children",
-     "of": "@Region"
+     "of": "@Region",
+     "connects": {
+      "keepClear": "true"
+     }
     }
    ],
    "contract": {
@@ -15920,7 +15942,10 @@
      "kind": "built",
      "part": "Bar",
      "depth": 0,
-     "of": "@Region"
+     "of": "@Region",
+     "connects": {
+      "keepClear": "keepClear"
+     }
     },
     {
      "id": "Search",
@@ -16006,6 +16031,10 @@
      "children": {
       "type": "slot?",
       "note": "追加の条件"
+     },
+     "keepClear": {
+      "type": "boolean?",
+      "note": "上に重ねる共通の表示（通知など）に、この帯を覆わせない。送らずに固定した所へ置くときに渡す"
      }
     },
     "events": {
@@ -16259,7 +16288,10 @@
      "depth": 1,
      "parent": "Container",
      "slot": "children",
-     "of": "@Region"
+     "of": "@Region",
+     "connects": {
+      "keepClear": "true"
+     }
     },
     {
      "id": "TopContent",
