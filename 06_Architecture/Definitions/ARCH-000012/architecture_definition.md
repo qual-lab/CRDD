@@ -57,6 +57,9 @@ HTTPとMCPは同じCRDD機能への別の公開入口とする。共通接続だ
 
 `service/` は通信形式に依存しない機能別の接続を担当する。同じ操作はHTTPとMCPから同じ実装に接続し、機能を両方へ一律に公開することまでは要求しない。HTTP応答の構築と型はServerが持ち、Workbench固有の受信・表示前検査は `workbench-ui` が持つ。
 
+Workbenchの画面の設計を確かめる試験は、`40_Develop/workbench-ui/tests/`が持つ。
+Builderとの分担は、[Design System Builderの設計書](../../Details/design-system-builder/01_Architecture.md#test-owners)に従う。
+
 製品のコマンド起動は `./cli` が指す [`bin/crdd-server.ts`](../../../40_Develop/crdd-server/bin/crdd-server.ts) が受け付ける。パッケージのルートは [クライアント向け応答型](../../../40_Develop/crdd-server/src/index.ts) だけを公開する。MCPのToolは既存のMCP通信入口から利用する。HTTPおよびMCPの実装を直接インポートするパッケージ入口は設けない。
 
 サーバーのSourceは `src/<責務>/<ファイル>` までとする。両通信方式は[実行操作の対象と権限](../../../40_Develop/crdd-server/src/session/access.ts)を共用し、[実行定義](../../../40_Develop/crdd-server/src/service/definition.ts)、[Task試行の受付・記録照会と実行管理](../../../40_Develop/crdd-server/src/service/attempt.ts)、[判断](../../../40_Develop/crdd-server/src/service/decision.ts)、[認可済みプロジェクト](../../../40_Develop/crdd-server/src/service/project-context.ts)の各所有元を直接使う。起動組立ては `app.ts`、Expressルート・操作別受付・Workbench静的配信・HTTP接続と取消は `transport/http.ts`、開発用のOpenAPIとSwagger UIは `transport/openapi.ts` が所有する。ブラウザーセッション・Git連携・管理の経路は `transport/catalog.ts` に置く。HTTP登録と外部認証の戻り先生成で同じ定義を参照し、外部認証の戻り先はGET専用でWorkbenchの経路型に含めない。ログイン・ログアウトとGit連携の処置は `session/api-session.ts` に置く。OpenAPIで公開する操作は、Express登録で使う操作行からHTTPメソッド、Path、説明、入出力および失敗の意味を取り出す。MCPに共通する操作の名前・説明・スキーマも操作表を参照する。OpenAPI側で操作別の契約を再定義せず、公開用の経路への結合と共有403の補足だけを行う。入力検査や認可は生成しない。MCPの共通受付・Tool配送は `transport/mcp.ts`、HTTPと標準入出力の搬送はそれぞれの入口、共有OAuthの発行と保存は `session/` が所有する。Workbenchが受信する応答の検査からServerの起動や保存処理へ実行依存しない。通信方式に固有の認可・取消・応答は各入口に残す。公開Subpathには物理配置を露出しない。

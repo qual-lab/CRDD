@@ -141,49 +141,90 @@ function presented(f: Flow): Shown {
     })),
   };
 }
-export function flowBook(
-  product: Product,
-  definitions: readonly Definition[],
-  usage: Usage,
-  strings: Strings,
-  /** 画面を一つ調べ終えるたびに受け取る。かかった量の計測に使う。 */
-  seen: (found: Explored) => void = () => {},
-): FlowBook {
+/** 遷移を求めるのに読むもの。 */
+export type Reading = {
+  product: Product;
+  definitions: readonly Definition[];
+  usage: Usage;
+  strings: Strings;
+};
+/** 画面を一つ調べ終えるたびに受け取る。かかった量の計測に使う。 */
+type Seen = (found: Explored) => void;
+/** UI の遷移と、置いた画面へ渡す値のうち、幅を表すもの。 */
+export type Shell = {
+  flow: Flow;
+  widths: ReadonlyMap<string, ReturnType<typeof widthsFrom>>;
+};
+function viewsIn({ product, definitions, usage, strings }: Reading) {
   const { units, views } = unitsOf(product, definitions),
-    brand = must(Object.keys(strings.locales)[0]),
-    say = sayer(strings, { brand, locale: strings.defaultLocale }),
     names = new Map(
       usage.views.map((v) => [v.id, v.name.replace(v.id, "").trim()]),
     ),
-    name = (id: string) => names.get(id) ?? id,
-    all = views().filter((v) => names.has(v.id)),
-    uis = all.filter((v) => v.kind === "ui"),
-    screens = all.filter((v) => v.kind === "screen"),
-    shown = shownIn(
+    all = views().filter((v) => names.has(v.id));
+  return {
+    units,
+    all,
+    uis: all.filter((v) => v.kind === "ui"),
+    screens: all.filter((v) => v.kind === "screen"),
+    say: sayer(strings, {
+      brand: must(Object.keys(strings.locales)[0]),
+      locale: strings.defaultLocale,
+    }),
+    name: (id: string) => names.get(id) ?? id,
+    shown: shownIn(
       product.messages,
       (id) => product.screens.find((s) => s.id === id)?.ui,
     ),
-    shells = uis.map((v) => {
-      const explored = explore(v, units, true);
-      seen(explored);
-      // たどった姿は大きい。後で使う幅だけを取り出し、姿は残さない。
-      return {
-        flow: flowOf(explored, shown, say, name),
-        widths: new Map(screens.map((x) => [x.id, widthsFrom(explored, x.id)])),
-      };
-    });
-  const flows = [
-    ...shells.map((x) => x.flow),
-    ...screens.map((v) => {
-      const explored = explore(v, units, false),
-        widths = new Map(shells.flatMap((x) => [...must(x.widths.get(v.id))]));
-      seen(explored);
-      return shells.reduce(
-        (f, x) => relayed(f, x.flow),
-        flowOf(explored, shown, say, name, widths),
-      );
-    }),
-  ].map(presented);
+  };
+}
+/** UI の共通の枠の遷移。 */
+export function shellsOf(from: Reading, seen: Seen = () => {}): Shell[] {
+  const { units, uis, screens, shown, say, name } = viewsIn(from);
+  return uis.map((v) => {
+    const explored = explore(v, units, true);
+    seen(explored);
+    // たどった姿は大きい。後で使う幅だけを取り出し、姿は残さない。
+    return {
+      flow: flowOf(explored, shown, say, name),
+      widths: new Map(screens.map((x) => [x.id, widthsFrom(explored, x.id)])),
+    };
+  });
+}
+/** 画面ごとの探索。共通の枠の結果を待たずに調べられる。 */
+export function exploredScreens(
+  from: Reading,
+  seen: Seen = () => {},
+): Explored[] {
+  const { units, screens } = viewsIn(from);
+  return screens.map((v) => {
+    const explored = explore(v, units, false);
+    seen(explored);
+    return explored;
+  });
+}
+export function flowBook(from: Reading, seen: Seen = () => {}): FlowBook {
+  return bookOf(from, shellsOf(from, seen), exploredScreens(from, seen));
+}
+/** 枠と画面の結果を結び、図に出す形にする。 */
+export function bookOf(
+  from: Reading,
+  shells: readonly Shell[],
+  screens: readonly Explored[],
+): FlowBook {
+  const { product, usage, strings } = from,
+    { all, shown, say, name } = viewsIn(from),
+    brand = must(Object.keys(strings.locales)[0]),
+    flows = [
+      ...shells.map((x) => x.flow),
+      ...screens.map((explored) => {
+        const { id } = explored.root,
+          widths = new Map(shells.flatMap((x) => [...must(x.widths.get(id))]));
+        return shells.reduce(
+          (f, x) => relayed(f, x.flow),
+          flowOf(explored, shown, say, name, widths),
+        );
+      }),
+    ].map(presented);
   const messages = product.messages.map((m: Message): MessageRow => {
     const { spec } = m,
       c = spec.composition,

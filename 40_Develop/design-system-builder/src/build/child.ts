@@ -7,6 +7,7 @@
 import { writeFileSync } from "node:fs";
 import { must } from "../contracts/must.ts";
 import { noticesOf, warnings, warningText } from "../contracts/notice.ts";
+import { produceLibrary } from "./library.ts";
 import { failed } from "./process.ts";
 import { buildProduct, compose } from "./product.ts";
 
@@ -22,7 +23,9 @@ try {
   else if (task === "compose") {
     await compose(must(root), must(id), must(area));
     for (const w of warnings()) process.stderr.write(`${warningText(w)}\n`);
-  } else throw Error(`子プロセスの指定が不正 ${task}`);
+  } else if (task === "library")
+    await produceLibrary(must(root), must(id), must(area), must(out));
+  else throw Error(`子プロセスの指定が不正 ${task}`);
 } catch (e) {
   process.stderr.write(
     failed(id ?? "") +

@@ -32,8 +32,28 @@ const drawn = await bundle(
     { dir: out, name: "system", global: "Design" },
   ),
   made: Record<string, { js?: string; error?: string }> = {},
-  // <src> は、入口から見た相対の場所にする。
-  at = relative(area, src).replaceAll("\\", "/");
+  // <src> は、入口から見た相対の場所、<work> は、作った描画の場所にする。
+  at = relative(area, src).replaceAll("\\", "/"),
+  generated = join(context.work, "generated").replaceAll("\\", "/"),
+  views = Object.fromEntries(
+    Object.keys(context.modules)
+      .filter((k) => /^@ui\/\w+\/(?:ui$|screens\/)/.test(k))
+      .map((k, i) => [k, `View${i}`]),
+  ),
+  main = join(area, "application.tsx");
+writeFileSync(
+  main,
+  `export * from "${at}/viewer/screens/launch.tsx"\n${Object.entries(views)
+    .map(([k, v]) => `export * as ${v} from "${k}"\n`)
+    .join("")}`,
+);
+const application = await bundle(context, runtime, main, {
+  dir: out,
+  name: "application",
+  global: "Assembly",
+  drawn,
+  publishes: views,
+});
 for (const [name, body] of Object.entries(
   JSON.parse(readFileSync(join(area, "entries.json"), "utf8")) as Record<
     string,
@@ -41,13 +61,17 @@ for (const [name, body] of Object.entries(
   >,
 )) {
   const entry = join(area, `${name}.tsx`);
-  writeFileSync(entry, body.replaceAll("<src>", at));
+  writeFileSync(
+    entry,
+    body.replaceAll("<src>", at).replaceAll("<work>", generated),
+  );
   try {
     await bundle(context, runtime, entry, {
       dir: out,
       name,
       global: "Screen",
       drawn,
+      application,
     });
     made[name] = { js: readFileSync(join(out, `${name}.js`), "utf8") };
   } catch (e) {

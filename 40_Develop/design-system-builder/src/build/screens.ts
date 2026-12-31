@@ -68,9 +68,15 @@ export function writeScreens(
           styles: [
             `${base}themes.css`,
             `${base}system.css`,
-            ...(existsSync(join(out, css)) ? [css] : []),
+            ...[`${base}application.css`, css].filter((x) =>
+              existsSync(join(out, x)),
+            ),
           ],
-          scripts: [`${base}system.js`, `${dirname(path)}/${s.id}.js`],
+          scripts: [
+            `${base}system.js`,
+            `${base}application.js`,
+            `${dirname(path)}/${s.id}.js`,
+          ],
         },
         // 説明（.doc）と操作（#tools）・見本の並び（#views）を閲覧画面が使い、見本だけを開くときは説明を外して main.product を表示する。
         `\n<div class="doc"><div class="top"><div><div class="eyebrow">${s.id} ／ 第${s.revision}版・${escapeHtml(s.state)}</div><h1 id="title">${escapeHtml(d.name)}</h1></div><div id="tools" class="controls"></div></div>\n` +

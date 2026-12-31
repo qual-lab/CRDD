@@ -14,13 +14,12 @@ import {
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { Definition } from "../contracts/attributes.ts";
 import { must } from "../contracts/must.ts";
 import { type Warning, warn, warnings } from "../contracts/notice.ts";
 import { type Stage, stageOf } from "../contracts/policy.ts";
 import { type Base, prefix } from "../contracts/roles.ts";
 import { type Strings, stringState } from "../contracts/strings.ts";
-import { type Asset, assetsOf } from "../registry/assets.ts";
+import { type Asset, assetsOf, fontFaces } from "../registry/assets.ts";
 import { type Context, fromWork, head, put } from "../registry/context.ts";
 import { kept, withoutLead } from "../registry/document.ts";
 import { register } from "../registry/hooks.ts";
@@ -35,7 +34,7 @@ import { variable } from "../renderers/web/bindings.ts";
 import type { Product as Listed } from "../viewer/common/index.ts";
 import { type Article, articleOf, chapterHtml, reachOf } from "./article.ts";
 import { bundle } from "./bundle.ts";
-import { flowBook } from "./flow.ts";
+import { extractFlows, type Extraction } from "./flow-thread.ts";
 import { generate, lay, show } from "./generate.ts";
 import { escapeHtml, page, source } from "./html.ts";
 import { type Materials, materialsOf } from "./icons.ts";
@@ -78,8 +77,6 @@ export async function compose(
   usage: Usage;
   index: StringIndex;
   materials: Materials;
-  definitions: readonly Definition[];
-  strings: Strings;
 }> {
   const context = prepare(root, id, area);
   register(context.modules);
@@ -155,8 +152,6 @@ export async function compose(
     usage,
     index,
     materials,
-    definitions: structure.definitions,
-    strings,
   };
 }
 export async function buildProduct(
@@ -165,11 +160,27 @@ export async function buildProduct(
   area: string,
   out: string,
 ): Promise<readonly Warning[]> {
-  const { context, logical, usage, index, materials, definitions, strings } =
-      await compose(root, id, area),
+  // 画面遷移は、ページを書く生成だけが使う。
+  const flows = extractFlows({ root, id, area });
+  try {
+    return await produce(root, id, area, out, flows.book);
+  } finally {
+    await flows.stop();
+  }
+}
+async function produce(
+  root: string,
+  id: string,
+  area: string,
+  out: string,
+  flows: Extraction["book"],
+): Promise<readonly Warning[]> {
+  const { context, logical, usage, index, materials } = await compose(
+      root,
+      id,
+      area,
+    ),
     { product } = context,
-    // 画面遷移は、ページを書く生成だけが使う。
-    flow = flowBook(product, definitions, usage, strings),
     { ui, chain } = product,
     base = `Products/${ui.namespace}/`,
     dir = join(out, base);
@@ -200,6 +211,17 @@ export async function buildProduct(
   // どの部品も固有の CSS を持たないと、束は CSS を書き出さない。ページは必ず読むので、空のファイルを置く。
   if (!existsSync(join(dir, "system.css")))
     writeFileSync(join(dir, "system.css"), "");
+  // 画面の見本は、UI と全画面の描画を一つの束から使う。画面ごとに持たせると、画面の数の二乗で増える。
+  const views = viewsOfApplication(context),
+    application = screens.length
+      ? await bundle(watched(context), runtime, applicationOf(context, views), {
+          dir,
+          name: "application",
+          global: "Assembly",
+          drawn,
+          publishes: views,
+        })
+      : undefined;
   await limited(screensTogether, [
     () =>
       bundle(context, runtime, join(src, "viewer/system/gallery.tsx"), {
@@ -210,35 +232,21 @@ export async function buildProduct(
       }),
     ...screens.map(
       (s) => () =>
-        bundle(watched(context, s), runtime, launchOf(context, s), {
+        bundle(context, runtime, launchOf(context, s), {
           dir: join(out, dirname(s.path)),
           name: s.id,
           global: "Screen",
           drawn,
+          ...(application ? { application } : {}),
         }),
     ),
   ]);
-  const fonts = assets
-    .filter((a) => a.kind === "Fonts")
-    .map(
-      (a) =>
-        "@font-face{font-family:'" +
-        a.family +
-        "';font-weight:" +
-        a.weight +
-        ";font-display:swap;src:url(../../Assets/" +
-        a.namespace +
-        "/Fonts/" +
-        a.file +
-        ")}\n",
-    )
-    .join("");
   const write = (path: string, body: string) => {
     const file = join(dir, path);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, body);
   };
-  write("themes.css", fonts + input.css);
+  write("themes.css", fontFaces(assets, "../../Assets/") + input.css);
   // 翻訳する人へ渡す一覧。定義の辞書は書き換えない。
   for (const [brand, locales] of Object.entries(index.strings.locales))
     for (const locale of locales)
@@ -323,7 +331,7 @@ export async function buildProduct(
     materials,
     out,
     noticed,
-    flow,
+    await flows,
   );
   const trials = writeTrials(
     product,
@@ -414,73 +422,102 @@ export async function buildProduct(
   write("product.json", `${JSON.stringify(listed, null, 1)}\n`);
   return noticed;
 }
-/** 対象の画面だけを、表示されたことを知らせる包みに替えた参照の表。その画面の見本の束だけに使う。 */
-function watched(context: Context, s: ScreenPage): Context {
-  const real = generatedOf(context.work, s.id),
-    { product } = context,
-    { name } = must(
-      [...product.screens, ...product.beside.screens].find(
-        (x) => x.id === s.id,
-      ),
-    ).definition,
-    file = join(context.work, "screens", `${s.id}.seen.tsx`),
-    from = (to: string) => JSON.stringify(slash(to));
-  put(
-    file,
-    "// 生成物。design-system-builder が構成から作る。手で変更しない。\n" +
-      `import type {Ref} from "react"\nimport {useSeen} from ${from(join(src, "viewer/screens/seen.ts"))}\n` +
-      `import {${name} as Own,type ${name}Props} from ${from(real)}\n` +
-      `export * from ${from(real)}\n` +
-      `export function ${name}({ref,...props}:${name}Props&{ref?:Ref<object>}){return <Own {...props} ref={useSeen(ref)}/>}\n`,
-  );
+/** 画面を、表示されたことを画面の ID で知らせる包みに替えた参照の表。見本のアプリケーションの束だけに使う。 */
+function watched(context: Context): Context {
+  const { product, work } = context,
+    from = (to: string) => JSON.stringify(slash(to)),
+    wrapped = new Map(
+      [...product.screens, ...product.beside.screens].map((s) => {
+        const real = generatedOf(work, s.id),
+          { name } = s.definition,
+          file = join(work, "screens", `${s.id}.seen.tsx`);
+        put(
+          file,
+          `${head}import type {Ref} from "react"\nimport {useSeen} from ${from(join(src, "viewer/screens/seen.ts"))}\n` +
+            `import {${name} as Own,type ${name}Props} from ${from(real)}\n` +
+            `export * from ${from(real)}\n` +
+            `export function ${name}({ref,...props}:${name}Props&{ref?:Ref<object>}){return <Own {...props} ref={useSeen(${JSON.stringify(s.id)},ref)}/>}\n`,
+        );
+        return [real, file];
+      }),
+    );
   return {
     ...context,
     modules: Object.fromEntries(
       Object.entries(context.modules).map(([k, at]) => [
         k,
-        at === real ? file : at,
+        wrapped.get(at) ?? at,
       ]),
     ),
   };
 }
-/** 画面の見本の束の入口。単体の見本と、置く側の UI の見本を、構成の逆引きから並べる。 */
-function launchOf(context: Context, s: ScreenPage): string {
-  const file = join(context.work, "screens", `${s.id}.tsx`),
-    { chain } = context.product,
-    from = (to: string) =>
-      JSON.stringify(
-        slash(relative(dirname(file), to)).replace(/^(?!\.)/, "./"),
-      ),
-    dirs = new Map(chain.map((u) => [u.id, u.dir])),
-    nameOfSample = (id: string) => id.replace("-", "_"),
-    // JSON の見本は、生成したモジュールから起動する。
-    opened = (id: string, home: string, name: string): string | undefined => {
-      if (existsSync(join(home, sampleFile)))
-        return (
-          `import {made as ${name}Made,scenes as ${name}Scenes} from ${from(join(context.work, "samples", `${id}.ts`))}\n` +
-          `const ${name}=screenOf(${name}Made,${name}Scenes,asks)\n`
-        );
-      return;
-    },
-    samples = [...new Set(s.launches.map((l) => l.from))].flatMap((id) => {
-      const text = opened(id, must(dirs.get(id)), nameOfSample(id));
-      return text ? [{ id, text }] : [];
+/** ID を、束の公開名にする。 */
+const keyOf = (id: string) => id.replaceAll("-", "_");
+/** アプリケーションの束が公開する、UI・画面の描画。参照の名前 → 公開名。 */
+const viewsOfApplication = ({ modules, work, product }: Context) => {
+  const ids = [
+      ...product.chain,
+      ...product.beside.uis,
+      ...product.screens,
+      ...product.beside.screens,
+    ].map((x) => x.id),
+    named = new Map(ids.map((id) => [generatedOf(work, id), keyOf(id)]));
+  return Object.fromEntries(
+    Object.entries(modules).flatMap(([name, at]) => {
+      const key = named.get(at);
+      return key ? [[name, key] as const] : [];
     }),
-    own = opened(s.id, s.dir, "sample");
-  if (!own) throw Error(`画面の見本がない ${s.id}/${sampleFile}`);
+  );
+};
+/** 見本を作った所有者か。共有のデータだけを持つ UI には、描く見本がない。 */
+const sampled = (work: string, id: string) =>
+  existsSync(join(work, "samples", `${id}.ts`));
+/** 見本のアプリケーションの束の入口。UI と全画面の描画、UI の見本、起動の処理を、製品に一つだけ置く。 */
+function applicationOf(
+  { product, work }: Context,
+  views: Readonly<Record<string, string>>,
+): string {
+  const file = join(work, "screens", "application.tsx"),
+    from = (to: string) => JSON.stringify(slash(to));
   put(
     file,
-    "// 生成物。design-system-builder が構成から作る。手で変更しない。\n" +
-      `import {open} from ${from(join(src, "viewer/screens/launch.tsx"))}\n` +
-      `import {screenOf} from ${from(join(src, "viewer/screens/live-screen.tsx"))}\n` +
+    head +
+      `export {open} from ${from(join(src, "viewer/screens/launch.tsx"))}\n` +
+      `export {screenOf} from ${from(join(src, "viewer/screens/live-screen.tsx"))}\n` +
+      Object.entries(views)
+        .map(
+          ([name, key]) => `export * as ${key} from ${JSON.stringify(name)}\n`,
+        )
+        .join("") +
+      product.chain
+        .filter((u) => sampled(work, u.id))
+        .map(
+          (u) =>
+            `export * as ${keyOf(u.id)}_sample from ${from(join(work, "samples", `${u.id}.ts`))}\n`,
+        )
+        .join(""),
+  );
+  return file;
+}
+/** 画面の見本の束の入口。固有の見本だけを持ち、置く側の UI の見本はアプリケーションの束から使う。 */
+function launchOf({ work }: Context, s: ScreenPage): string {
+  const file = join(work, "screens", `${s.id}.tsx`),
+    from = (to: string) => JSON.stringify(slash(to));
+  if (!existsSync(join(s.dir, sampleFile)))
+    throw Error(`画面の見本がない ${s.id}/${sampleFile}`);
+  put(
+    file,
+    head +
+      `import {made,scenes} from ${from(join(work, "samples", `${s.id}.ts`))}\n` +
+      "declare const Assembly:any\n" +
+      `const {open,screenOf}=Assembly,method=made.view.unsaved,\n` +
       // 未保存の有無は、対象の画面が公開する処理に尋ねる。
-      "const asks:string|undefined=sampleMade.view.unsaved\n" +
-      own +
-      samples.map((x) => x.text).join("") +
-      `open(sample,[${s.launches
+      `  asks=method===undefined?undefined:{id:${JSON.stringify(s.id)},method},\n` +
+      "  of=(x:{made:unknown;scenes:unknown})=>screenOf(x.made,x.scenes,asks)\n" +
+      `open(of({made,scenes}),[${s.launches
         .map(
           (l) =>
-            `{...${JSON.stringify(l)}${samples.some((x) => x.id === l.from) ? `,sample:${nameOfSample(l.from)}` : ""}}`,
+            `{...${JSON.stringify(l)}${sampled(work, l.from) ? `,sample:of(Assembly.${keyOf(l.from)}_sample)` : ""}}`,
         )
         .join(",")}],${JSON.stringify(s.id)})\n`,
   );

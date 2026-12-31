@@ -70,7 +70,10 @@ export function project(context: Context): string {
           paths,
         },
         include,
-        exclude: [`${at(join(root, "tests"))}/**/official`],
+        // 正式な定義の値を扱う試験は、緩めた設定で別に確かめる（scripts/typecheck.ts）。
+        exclude: ["integration", "system"].map(
+          (level) => `${at(join(root, "tests", level))}/official`,
+        ),
       },
       null,
       1,

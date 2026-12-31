@@ -277,6 +277,9 @@ function once<K extends object, T>(make: (of: K) => T): (of: K) => T {
     return v;
   };
 }
+/** 名前が path で始まるときの、その続き。 */
+const within = (path: string, key: string): string =>
+  key.startsWith(path) ? key.slice(path.length) : "";
 const unique = <T>(list: Iterable<T>): readonly T[] => [...new Set(list)];
 
 export function flowOf(
@@ -997,7 +1000,11 @@ export function flowOf(
     );
     if (!off.length) return [];
     const yes = [...on],
-      keys = unique([...g.points].flatMap((p) => [...p.tree.held.keys()])),
+      views = unique([...g.points].flatMap((p) => p.look.views)),
+      // 置いた画面の中の値は、その画面の側で示す。ここでは、画面が置かれているかで分ける。
+      keys = unique(
+        [...g.points].flatMap((p) => [...p.tree.held.keys()]),
+      ).filter((k) => !views.some((v) => /^[./]/.test(within(v.path, k)))),
       value = (p: Point, k: string) => p.tree.heldValue(k)?.value;
     for (const k of keys) {
       const a = unique(yes.map((p) => textOf(value(p, k)))),
@@ -1009,6 +1016,18 @@ export function flowOf(
           ).join("・")}`,
         ];
     }
+    const placed = (p: Point, path: string) =>
+        p.look.views.some((v) => v.path === path),
+      shown = unique(
+        views
+          .filter(
+            (v) =>
+              yes.every((p) => placed(p, v.path)) &&
+              !off.some((p) => placed(p, v.path)),
+          )
+          .map((v) => must(v.unit).id),
+      );
+    if (shown.length) return [`${shown.map(name).join("・")} を表示している`];
     return ["いまの表示による"];
   };
   const said = ([k, is]: readonly [string, boolean]): string => {

@@ -21,19 +21,24 @@ export const failed = (id: string): string => `${id} の生成に失敗：`;
 /** 止めた後、終わりを待つ長さと、止め直す間隔（ミリ秒）。 */
 const patience = 15_000,
   again = 1000;
-/** Node の子プロセスを動かし、終了値と、標準エラーの内容（show なら、そのまま表示して空）を返す。 */
+/** Node の子プロセスを動かし、終了値と、標準エラーの内容（show なら、そのまま表示して空）を返す。標準出力は、keep を付けたときだけ読む。 */
 export function runNode(
   args: readonly string[],
-  { signal, show = false }: { signal?: AbortSignal; show?: boolean } = {},
-): Promise<{ code: number; error: string }> {
+  {
+    signal,
+    show = false,
+    keep = false,
+  }: { signal?: AbortSignal; show?: boolean; keep?: boolean } = {},
+): Promise<{ code: number; error: string; out: string }> {
   return new Promise((done, fail) => {
     signal?.throwIfAborted();
     const started = Date.now(),
       p = spawn(process.execPath, args, {
-        stdio: show ? "inherit" : ["ignore", "ignore", "pipe"],
+        stdio: show ? "inherit" : ["ignore", keep ? "pipe" : "ignore", "pipe"],
         windowsHide: true,
       }),
-      errors: Buffer[] = [];
+      errors: Buffer[] = [],
+      said: Buffer[] = [];
     let refused = "",
       timer: NodeJS.Timeout | undefined;
     const settle = (end: () => void) => {
@@ -53,6 +58,7 @@ export function runNode(
           }
           // 終わらない子に、呼んだ側の終わりまで待たせない。
           p.unref();
+          p.stdout?.destroy();
           p.stderr?.destroy();
           settle(() =>
             fail(
@@ -66,6 +72,7 @@ export function runNode(
         }, again);
       };
     signal?.addEventListener("abort", stop, { once: true });
+    p.stdout?.on("data", (x: Buffer) => said.push(x));
     p.stderr?.on("data", (x: Buffer) => errors.push(x));
     p.on("error", (e) => {
       // 番号がなければ、起動していない。あれば、止める要求の失敗で、子はまだ動いている。
@@ -77,6 +84,7 @@ export function runNode(
         done({
           code: code ?? 1,
           error: Buffer.concat(errors).toString("utf8").trim(),
+          out: Buffer.concat(said).toString("utf8").trim(),
         }),
       ),
     );

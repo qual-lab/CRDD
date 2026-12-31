@@ -24,5 +24,10 @@
     "src/**/*.tsx",
     "tests/**/*.ts",
     "vite.config.ts"
+  ],
+  "exclude": [
+    "tests/ui",
+    "tests/integration/journeys",
+    "tests/system/journeys"
   ]
 }

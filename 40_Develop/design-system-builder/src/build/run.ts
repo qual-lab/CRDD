@@ -27,6 +27,7 @@ import {
   definitionsOf,
   type UI,
 } from "../registry/collect.ts";
+import { checkLibrary } from "./library.ts";
 import { limited } from "./limited.ts";
 import { checkLinks } from "./links.ts";
 import {
@@ -62,7 +63,7 @@ const memory = /--max[-_]old[-_]space[-_]size/.test(
   process.env.NODE_OPTIONS ?? "",
 )
   ? []
-  : ["--max-old-space-size=2048"];
+  : ["--max-old-space-size=1536"];
 /** 製品の子プロセスを動かす。理由を伝えずに異常終了したときは、どの製品かと、分かる対処を添える。 */
 async function run(
   id: string,
@@ -75,11 +76,13 @@ async function run(
   );
   signal?.throwIfAborted();
   if (!code) return;
-  if (error.includes(failed(id))) throw Error(error);
   throw Error(
     [
-      `${failed(id)}子プロセスの異常終了（終了値 ${code}）`,
-      ...(/heap out of memory/.test(error)
+      ...(error.includes(failed(id))
+        ? []
+        : [`${failed(id)}子プロセスの異常終了（終了値 ${code}）`]),
+      // プロセスごと落ちることも、中のスレッドだけが落ちて子が理由を伝えることもある。
+      ...(/heap out of memory|ERR_WORKER_OUT_OF_MEMORY/.test(error)
         ? [
             "メモリの上限に達した。環境変数 NODE_OPTIONS=--max-old-space-size=<MB> で上限を増やす",
           ]
@@ -138,14 +141,18 @@ const together = 3;
 /** 出力先。指定がなければ、対象のリポジトリの既定の場所。 */
 export const outputOf = ({ root, out }: Options): string =>
   actual(out ?? join(root, "04_UI/Design_System"));
-/** 出力先は丸ごと入れ替える。定義や、生成物ではない内容を消さないように、始める前に確かめる。 */
-function replaceable(out: string, definitions: string): void {
+/** 出力先は丸ごと入れ替えるため、定義のフォルダーと重ねない。 */
+function apart(out: string, definitions: string): void {
   const inside = (from: string, to: string) => {
     const at = relative(from, to);
     return !at || !/^(?:\.\.(?:[\\/]|$)|[A-Za-z]:|[\\/])/.test(at);
   };
   if (inside(out, definitions) || inside(definitions, out))
     throw Error(`出力先が定義のフォルダーと重なる ${out}`);
+}
+/** 定義や、生成物ではない内容を消さないように、始める前に確かめる。 */
+function replaceable(out: string, definitions: string): void {
+  apart(out, definitions);
   if (!existsSync(out)) return;
   if (!statSync(out).isDirectory())
     throw Error(`出力先がフォルダーではない ${out}`);
@@ -221,6 +228,42 @@ export async function buildDesign(options: Options): Promise<{
     checkLinks(next, ["Products", "Trials", "Screens"]);
     replaceOutput(next, out, seen);
     return { out, products: ids, warnings: taken() };
+  } catch (e) {
+    area.protect(e);
+    throw e;
+  } finally {
+    area.close();
+  }
+}
+/** 一つの UI の UI-lib を作り、出力先を入れ替える。出力先は、呼ぶ側が必ず決める。 */
+export async function buildLibrary({
+  signal,
+  ui,
+  ...options
+}: Required<Pick<Options, "root" | "ui" | "out">> &
+  Pick<Options, "signal">): Promise<{ out: string }> {
+  const root = actual(options.root),
+    out = actual(options.out),
+    definitions = actual(definitionsOf(root));
+  checkSampleFolders(definitions);
+  chainOf(collect(definitions).uis, ui);
+  apart(out, definitions);
+  checkRetired(out);
+  // 版を控えてから中身を確かめる。間に手で変えられたら、差し替えの照合が止める。
+  const seen = versionOf(out);
+  checkLibrary(out, ui);
+  const area = openArea(workBase(root), "library"),
+    next = join(area.dir, "next");
+  try {
+    mkdirSync(next);
+    await run(
+      ui,
+      ["library", definitions, ui, join(area.dir, "work"), next],
+      signal,
+    );
+    signal?.throwIfAborted();
+    replaceOutput(next, out, seen);
+    return { out };
   } catch (e) {
     area.protect(e);
     throw e;

@@ -85,14 +85,16 @@ test("計算を一つ変えると描画の束だけに反映され、束に定�
   writeDefinitions(other, { ...files, [at]: next });
   const [a, b] = await Promise.all([built(root), built(other)]),
     js = (out: string) => read(join(out, "Products/Bazaar/system.js")),
+    application = read(join(a, "Products/Bazaar/application.js")),
     screen = read(join(a, "Screens/SCR-000901/SCR-000901.js"));
   assert.ok(!js(a).includes("〆") && js(b).includes("〆"));
   assert.equal(
     read(join(a, "Products/Bazaar/system.css")),
     read(join(b, "Products/Bazaar/system.css")),
   );
-  assert.ok(screen.includes("の棚"));
-  for (const body of [js(a), screen])
+  // 画面の描画は、製品に一つのアプリケーションの束だけが持つ。
+  assert.ok(application.includes("の棚") && !screen.includes("の棚"));
+  for (const body of [js(a), application, screen])
     assert.doesNotMatch(
       body,
       /\$:\s*[`"'](?:bind|event|choose|present)|構成が不正|node:fs/,

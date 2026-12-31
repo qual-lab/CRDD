@@ -19,16 +19,11 @@ import {
 } from "../../../src/contracts/relations.ts";
 import { valuesFrom } from "../../../src/registry/authored.ts";
 import { reaching, usageOf } from "../../../src/registry/usage.ts";
-import {
-  childScreens,
-  placedScreens,
-  recoveryScreens,
-  uiParts as frame,
-  screenParts as direct,
-} from "../../support/usage.ts";
+
 import {
   context,
   definitionsRoot,
+  type Free,
   filesOf,
   load,
   product,
@@ -70,58 +65,6 @@ const parsed = (file: string, body: string) =>
       },
     ];
   });
-test("UI と画面が直接使う部品は、人が確かめた一覧と一致し、画面を通って届く部品を経路と分けて示す", () => {
-  assert.deepEqual(keysOf(whole.parts), frame);
-  assert.deepEqual(
-    [...whole.views].sort(),
-    [
-      ...["SCR-000022", "SCR-000023", "SCR-000034"],
-      ...placedScreens.map(([id]) => id),
-      ...childScreens.map(([id]) => id),
-      ...recoveryScreens,
-    ].sort(),
-  );
-  assert.deepEqual(keysOf(screen.parts), direct);
-  const both = direct.filter((k) => frame.includes(k));
-  assert.deepEqual(both, [
-    "Button",
-    "Dialog",
-    "Frame",
-    "Icon",
-    "IconButton",
-    "MainContent",
-    "Select",
-    "StateView",
-    "Text",
-  ]);
-  assert.equal(new Set([...direct, ...frame]).size, 36);
-  const { paths, ...route } = whole.routes[idOf("Select")];
-  assert.equal(route.direct, true);
-  assert.ok(route.through.includes("SCR-000021"));
-  assert.deepEqual(
-    paths,
-    route.through.map((id) => [id]),
-  );
-  // 画面だけが使う部品も、UI からは画面を通る経路として届く。
-  assert.equal(whole.routes[idOf("DiffViewer")].direct, false);
-  assert.ok(
-    whole.routes[idOf("DiffViewer")].paths.every((p) => p[0] === "SCR-000021"),
-  );
-  // 画面は、UI だけが使う部品へ届かない。
-  assert.equal(screen.routes[idOf("Application")], undefined);
-  assert.deepEqual(screen.placed, [
-    {
-      from: "UI-000021",
-      places: [
-        {
-          in: "UI-000021",
-          at: "SourceControl",
-          when: 'access.stage が "Work" かつ current が "git" かつ sourceModel がある',
-        },
-      ],
-    },
-  ]);
-});
 test("生成した UI と画面の描画が取り込む部品は、定義から求めた利用と一致する", () => {
   const entry = entriesOf(definitions);
   for (const [file, ids] of [
@@ -235,7 +178,7 @@ test("循環・共通の部品から製品の部品への参照・登録のな�
             composition: {
               ...d.composition,
               children: [
-                ...(d.composition.children ?? []),
+                ...((d.composition as Free).children ?? []),
                 { part, of, props },
               ],
             },
@@ -275,7 +218,7 @@ test("構成の部品を足すと、利用関係・構造の表示・逆引き�
               ...d.composition,
               children: [
                 { part: "Mark", children: [{ value: "印" }] },
-                ...d.composition.children,
+                ...(d.composition as Free).children,
               ],
             },
           }

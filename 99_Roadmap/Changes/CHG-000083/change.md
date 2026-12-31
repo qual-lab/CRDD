@@ -116,6 +116,7 @@ Slotの件数・公開契約の差は[公開Interfaceの自動生成とSlotの�
 Builder の、旧版の保護・同時の実行・試験の負荷の改善と、通知の位置の是正は、[仕上げと Builder の改善](ui-review/messages-and-transitions.md#builder-hardening)に記録する。
 試験の同時実行と資源の上限の見直しは、[試験の実行方式と資源の見直し](ui-review/messages-and-transitions.md#test-resources)に記録する。
 異常時の処理、画面遷移の抽出の時間、生成物の重複の見直しと実測は、[異常時の処理・生成の速さ・生成物の重複の見直し](ui-review/messages-and-transitions.md#generation-review)に記録する。
+生成物の構造、遷移の抽出、製品へ組み込む描画（UI-lib）、試験の持ち主の見直しは、[その記録](ui-review/messages-and-transitions.md#structure-review)に記録する。
 Workbench の共通枠と全33画面の設計（⑥）は、[Workbenchの共通枠と全画面の設計](ui-review/workbench-shell.md)に記録する。
 人のレビューは、その[案内](ui-review/workbench-shell.md#human-review)から始める。
 新しく作るときの規定12項目・手順・終える条件は、[規則改定案の基盤の規定](ui-review/25_UI.md#foundation-rules)にまとめた。
@@ -2882,7 +2883,9 @@ Phase／Gateを利用する場合だけ行を追加する。利用しない場�
   担当：この変更の作業者。
   画面の外を開く `openSource` の開き方は、操作の性質で使い分ける（[人の判断の反映](ui-review/workbench-shell.md)の7章）。
   操作ごとの割当は⑥-4で候補を決め、[人の判断](ui-review/workbench-shell.md#review-decisions)を待つ。
-- Design System Builder の改善で残した作業（[一覧](ui-review/messages-and-transitions.md#generation-review)の「残る範囲」）：変わらない画面の遷移を前回の出力から使う差分生成は、利用者の判断で見送った。再検討の契機は、実際の画面で全体の生成が続けて60秒を超えるか、編集と作り直しの繰り返しが開発を妨げたとき（25画面ほどを目安。担当：この変更の作業者）。33画面での生成は約210〜260秒で、契機に達した。見直すかは⑥の最終レビューで決める（[計測と推奨](ui-review/workbench-shell.md#progress)）。
+- Design System Builder の改善で残した作業（[一覧](ui-review/messages-and-transitions.md#generation-review)の「残る範囲」）：変わらない画面の遷移を前回の出力から使う差分生成は、利用者の判断で見送った。再検討の契機は、実際の画面で全体の生成が続けて60秒を超えるか、編集と作り直しの繰り返しが開発を妨げたとき（25画面ほどを目安。担当：この変更の作業者）。33画面での生成が約210〜260秒で契機に達したため、差分生成ではなく全体の生成そのものを見直し、約90秒になった。引き続き作らないことを推奨する（[計測と推奨](ui-review/messages-and-transitions.md#structure-review)）。
+- 画面遷移の抽出の構造の見直し（[残件](ui-review/messages-and-transitions.md#structure-review)の「残る範囲」）：共通ナビゲーションの遷移の表し方と、状態を探索する仕方を、別の作業として検討する。共通の枠は探索の上限の約82%を使っており、一部の形では行き先が図に出ない（契機：利用者が検討の開始を指示したとき。画面や枠の状態を増やす変更の前には、始めるかどうかを利用者へ確認する。担当：この変更の作業者）。
+- Workbench の試験が Builder の内部を読む[一時的な例外](../../../06_Architecture/Details/design-system-builder/01_Architecture.md#test-internal-exception)の廃止と、Checker が Builder の変更から Workbench の試験を選べるようにすること（契機：⑥の画面を正式に採用し、UI-lib を製品へ置くとき。担当：この変更の作業者）。
 - Workbench の全33画面（⑥）は、[人のレビュー待ち](ui-review/workbench-shell.md#human-review)である。残した作業（[一覧](ui-review/workbench-shell.md)の「残る範囲」）の担当と契機は一覧に書く。
 - 共通部品の視覚的な調整課題は、[一覧](ui-review/workbench-shell.md#visual-issues)に集め、⑥-7で横断して確かめた。直すかどうかは[人の判断](ui-review/workbench-shell.md#review-decisions)を待つ。
   通常の利用で操作できなくなること、入力が消えることだけは、見つけた時点で直す。

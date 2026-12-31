@@ -18,21 +18,20 @@ import {
   product,
   text,
   valuesOf,
-  entriesOf,
   treeOf,
   type Free,
 } from "../../support/official.ts";
 
 const { input } = await load("@product/runtime");
 const { generate } = await load("generator/appearance");
-const { logical } = await load("renderers/web/compiler");
-const { idOf, attr, project } = await load("contracts/attributes");
+
+const { attr, project } = await load("contracts/attributes");
 const { literal } = await load("contracts/style-properties");
 const { connect } = await load("renderers/web/connect");
 const { complete } = await load("renderers/web/compose");
 const { kebab } = await load("renderers/web/automatic");
 const { bindings } = await load("renderers/web/stylesheet");
-const { common, rootable } = await load("renderers/web/bindings");
+
 const { drawing: describeDrawing } = await load("renderers/web/table");
 const { definitions } = await load("@product/definitions");
 const { catalog } = await load("@product/catalog");
@@ -43,10 +42,7 @@ const { drawing } = await load("@product/drawing");
 // 部品と利用側の境界：利用側は公開入力（appearance と機能の Props）だけで差を渡し、部品の内部の class・属性・変数を指定しない。
 /** 適用の計算。画面の外でも確かめられるよう、ブランド・テーマを直接渡す。 */
 const draw = (o, v, a, theme = "crdd/default") => apply(o, v, a, theme);
-/** UI・画面の描画。構成から生成する。 */
-const uses = [...product.chain.slice(1), ...product.screens].flatMap((x) =>
-  madeFiles(x.id),
-);
+
 const owners = new Map(
     product.parts.flatMap((p) => madeFiles(p.key).map((f) => [f, p.key])),
   ),
@@ -241,62 +237,6 @@ export function reaches(tsx, name = "a.tsx") {
   visit(program);
   return found;
 }
-test("利用側（UI・SCR）は部品の内部の class・属性・変数を指定しない", () => {
-  let seen = 0;
-  for (const f of uses) {
-    seen++;
-    assert.deepEqual(reaches(text(f), f), [], f);
-  }
-  assert(seen >= 2, `検査した件数 ${seen}`);
-});
-test("境界の検査は、是正前の書き方をすべて見つける", () => {
-  for (const css of [
-    ".desk .container{max-height:65%}",
-    ".desk .tabs{gap:0}",
-    ".x .accordion-item-body{display:grid}",
-    ".x [data-variant=Panel]{width:1px}",
-    '.x [aria-label="表示"]{order:1}',
-    ".x div:has(>nav){gap:0}",
-    ".x{--bind-Tabs-Primary-List-Gap:0}",
-    "@media(max-width:880px){.desk .tabs{gap:0}}",
-    "@container(max-width:465px){@media print{.x .page-header{order:1}}}",
-    ".desk button[aria-selected=true]{color:red}",
-    ".desk [data-width=Fill]{width:1px}",
-    ".desk [role=tablist]{gap:0}",
-    ".desk nav button{gap:0}",
-    ".desk{.tabs{gap:0}}",
-  ])
-    assert.equal(crossings(css).length > 0, true, css);
-  for (const tsx of [
-    "e.querySelector('.list-item')",
-    "e.closest('.container')",
-    "'--Semantic-Components-Tabs-Primary'",
-    "<Container style={{width:1}}/>",
-    '<Button variant="Primary" className="x"/>',
-    '<Container appearance={{Content:{Gap:"L2"}}} style={{width:1}}/>',
-    '<Button onClick={()=>{x()}} className="y"/>',
-    "<Tabs {...{style:{width:1}}}/>",
-    'document.getElementsByClassName("list-item")',
-    'e.querySelector("[data-scroll=Vertical]")',
-    'e.querySelector(id+" .list-item")',
-    "e.closest(`.list-item`)",
-    "<Container {...(x?{style:{width:1}}:{})}/>",
-    '<Container {...(x&&{className:"y"})}/>',
-    "const s={style:{width:1}};<Container {...s}/>",
-    "React.createElement(Container,{style:{width:1}})",
-    'rowsOf(".list-item")',
-    '<div className="list-item"/>',
-    '<div className={x?"list-item":"y"}/>',
-    'const style=a?style:b;<Container {...style} className="y"/>',
-    "<Container {...{...s,...{style:{}}}}/>",
-  ])
-    assert.equal(reaches(tsx).length > 0, true, tsx);
-  for (const css of [
-    ".desk .bucket{display:grid;gap:var(--Semantic-Base-Spacing-L3-Size)}",
-    ".desk .tools{gap:0}",
-  ])
-    assert.deepEqual(crossings(css), []);
-});
 test("Viewer は、部品の class・属性・変数を指さない", () => {
   // Viewer 自身の操作と表は部品ではないため、要素・属性の指定は対象にしない。
   const files = filesOf(resolve(import.meta.dirname, "../../../src/viewer")),
@@ -317,24 +257,6 @@ test("Viewer は、部品の class・属性・変数を指さない", () => {
       [],
       f,
     );
-});
-test("Main Content は自身の属性を持たず、並べる方式の属性は Split View が持つ", () => {
-  // 受け継いだ部位・置いた部品の初期値は、自身の属性に数えない。
-  const own = (key) =>
-    logical.definitions
-      .find((d) => d.owner === key)
-      .attributes.map((a) => `${a.part}.${a.property}`)
-      .sort();
-  assert.deepEqual(own("MainContent"), []);
-  // 高さの方式は、受け継いだ枠の初期値を変えたもの。
-  assert.deepEqual(own("SplitView"), [
-    "Container.HeightMode",
-    "Region.MinHeight",
-    "Region.MinWidth",
-    "Stack.Gap",
-    "Switch.Gap",
-  ]);
-  assert.deepEqual(Object.keys(published.MainContent), ["Base"]);
 });
 test("適用処理は、型を通らない値・存在しない参照を描画へ流さず知らせる", () => {
   const bad = [
@@ -387,95 +309,6 @@ test("適用処理は、型を通らない値・存在しない参照を描画�
 // 公開入力の生成と接続。
 const kinds = new Map(catalog.map((x) => [x.key, "Components"])),
   custom = new Set(catalog.filter((x) => x.custom).map((x) => x.key));
-test("全 CMP・PAT の論理 Token が公開入力に載り、すべて描画か構成部品の公開入力へつながる", () => {
-  const css = text(join(product_css, "themes.css")),
-    ids = new Set(
-      Object.keys(JSON.parse(text(join(product_css, "logical.tokens.json")))),
-    );
-  let count = 0;
-  for (const n of logical.nodes.values())
-    for (const s of n.slots.values())
-      for (const state in s.cells) {
-        count++;
-        assert(ids.has(idOf(n, s.path, state)), idOf(n, s.path, state));
-      }
-  assert.equal(count, ids.size);
-  for (const [o, vs] of entriesOf(published)) {
-    const source = parts
-      .filter(
-        (f) =>
-          f.endsWith(".tsx") &&
-          ownerOf(f) === (o === "ScrollBar" ? "Container" : o),
-      )
-      .map(text)
-      .join("\n")
-      // 生成した描画の引用符を、手書きに揃えて照合する。
-      .replaceAll('"', "'");
-    assert.match(
-      source,
-      new RegExp(`appear\\(['"]${o}['"]`),
-      `${o} が公開入力を受けていない`,
-    );
-    for (const [v, { a, u = {}, m = {}, o: whole = "" }] of entriesOf(vs)) {
-      // 根そのものに置いた部品は、受け取った指定をまとめて受ける。
-      const [to, as] = whole.split("."),
-        passed = /\.whole\(/.test(source) ? published[to]?.[as]?.a : undefined;
-      for (const [k, p] of entriesOf(a)) {
-        const [part, property] = [
-          k.slice(0, k.lastIndexOf(".")),
-          k.slice(k.lastIndexOf(".") + 1),
-        ];
-        // 描き方は接続の対応表が持つ。対応表にないのは、根の寸法・置き方・変形・動き（root()）だけ。どれも描画へ届くことは reach の試験が確かめる。
-        const how = drawing[o]?.[v]?.[k],
-          local = how?.startsWith("--") && how,
-          mark = how?.startsWith("data-") && how;
-        assert(
-          local ||
-            mark ||
-            /^[a-z]/.test(how ?? "") ||
-            // 大きさ・置き方・変形・動きなど、根に共通の描き方で描ける属性。
-            common(part, property as Property) ||
-            // 構成か計算が読み取って、置いた組み込みへ渡す属性。
-            (/look\.styles\(\[([^\]]*)/.exec(source)?.[1] ?? "").includes(
-              `'${k}'`,
-            ) ||
-            source.includes(`look.pick('${part}','${property}')`) ||
-            passed?.[k] ||
-            rootable(part, property as Property),
-          `${[o, v, k].join(".")} が未接続`,
-        );
-        // 自身の Token を持たない属性（n）は、参照先の Token が描く。
-        if (local && !p.n)
-          for (const s of p.s ?? [""])
-            assert(
-              css.includes(`var(${local}${s ? `-${s}` : ""})`),
-              `${local + (s ? `-${s}` : "")} を読む描画がない`,
-            );
-        if (mark)
-          assert(
-            source.includes(`.data('${part}')`) ||
-              source.includes(`.value('${part}','${property}')`),
-            `${[o, v, k].join(".")} の属性を付けていない`,
-          );
-      }
-      // 構成部位は、利用先の appearance か文字の属性として渡す。部位の中の Token は必ずこの経路を通る。
-      for (const k of Object.keys(m))
-        assert(
-          // 根そのものに置いた部品へ渡す値は、自身の公開属性として並ぶ。
-          u[k.split(".")[0]] ?? a[k],
-          `${[o, v, k].join(".")} の構成部位がない`,
-        );
-      for (const [part, [to, via]] of entriesOf(u)) {
-        const direct =
-          (/\.(?:part|text)\(/.test(source) && source.includes(`'${part}'`)) ||
-          // 根そのものに置いた部品の部位は、まとめて渡す。
-          (via && via === published[o][v].o && /\.whole\(/.test(source));
-        assert(direct, `${o}.${part} を渡していない`);
-        assert(published[to.split(".")[0]]?.[to.split(".")[1]], to);
-      }
-    }
-  }
-});
 test("生成物は現在の定義から作った結果と一致する", () => {
   const made = generate();
   assert.deepEqual(

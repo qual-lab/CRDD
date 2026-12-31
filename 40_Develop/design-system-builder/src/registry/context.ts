@@ -167,7 +167,7 @@ export function prepare(root: string, id: string, area: string): Context {
   put(
     join(work, "design.ts"),
     head +
-      "import {typedStr} from " +
+      "import {typedStr,type StrOf} from " +
       from(join(src, "contracts/strings.ts")) +
       "\nexport * from " +
       from(join(src, "contracts/index.ts")) +
@@ -180,7 +180,7 @@ export function prepare(root: string, id: string, area: string): Context {
               .join(";")}}\n`,
         )
         .join("") +
-      "}\nexport const str=typedStr<StringIds>()\n",
+      "}\nexport const str:StrOf<StringIds>=typedStr<StringIds>()\n",
   );
   put(
     join(work, "strings.ts"),

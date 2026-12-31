@@ -46,7 +46,7 @@ const failed = (owner, change) => {
   try {
     connect(logical, edit(owner, change));
   } catch (e) {
-    return e.message;
+    return (e as Error).message;
   }
   return "";
 };
@@ -109,7 +109,7 @@ test("接続を一つ外すと、描けない部品・Variant・部位・属性�
           connections.filter((c) => c.owner !== "Divider"),
         );
       } catch (e) {
-        return e.message;
+        return (e as Error).message;
       }
     })(),
     /Divider \/ Horizontal \/ Line/,

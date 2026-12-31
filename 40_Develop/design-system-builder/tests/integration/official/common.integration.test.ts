@@ -92,7 +92,7 @@ function reachable(entries) {
   entries.map((f) => resolvePath(builder, "src", f)).forEach(visit);
   return {
     files: [...files]
-      .map((f) => relative(repository, f).replaceAll("\\", "/"))
+      .map((f) => relative(repository, String(f)).replaceAll("\\", "/"))
       .sort(),
     outside: [...outside].sort(),
   };

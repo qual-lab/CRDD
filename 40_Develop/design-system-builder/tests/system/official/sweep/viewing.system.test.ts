@@ -11,8 +11,34 @@ import fs from "node:fs";
 import p from "node:path";
 import { after, describe, test } from "node:test";
 import { browserPath } from "../../../support/browser.ts";
-import { definitionsRoot, output } from "../../../support/official.ts";
+import {
+  type Free,
+  definitionsRoot,
+  output,
+} from "../../../support/official.ts";
 import { viewing } from "../../../support/viewing.ts";
+// 試作のページが置く名前。
+declare const actual: Free,
+  attemptCommit: Free,
+  business: Free,
+  commits: Free,
+  currentPlan: Free,
+  measure: Free,
+  myDecisions: Free,
+  objectiveIds: Free,
+  objectiveRoad: Free,
+  observedAt: Free,
+  plan: Free,
+  planned: Free,
+  readingBody: Free,
+  reviewDesk: Free,
+  s: Free,
+  sample: Free,
+  sampleKey: Free,
+  series: Free,
+  tasks: Free,
+  visibleRuns: Free,
+  workDesk: Free;
 const wb = JSON.parse(
     fs.readFileSync(
       p.join(definitionsRoot, "UI-000021/Trials/trials.json"),

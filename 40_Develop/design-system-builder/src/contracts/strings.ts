@@ -52,10 +52,15 @@ type Filled<P> = [Params<P>] extends [never]
   : keyof P extends never
     ? []
     : [params: Params<P>];
-/** 製品の辞書にある意味 ID と、その引数だけを受ける str を作る。作る値は str と同じ。 */
+/** 製品の辞書にある意味 ID と、その引数だけを受ける str。 */
+export type StrOf<S extends StringSignatures> = <K extends keyof S & string>(
+  id: K,
+  ...params: Filled<S[K]>
+) => Str;
+/** 製品の辞書から str を作る。作る値は str と同じ。 */
 export const typedStr =
-  <S extends StringSignatures>() =>
-  <K extends keyof S & string>(id: K, ...params: Filled<S[K]>): Str =>
+  <S extends StringSignatures>(): StrOf<S> =>
+  (id, ...params) =>
     str(id, params[0] as Str["params"]);
 /** 引数の型。list は、並んだ文字をロケールの書き方でつなぐ。日付や単位は、表示する文字に直してから text として渡す。 */
 export type ParameterType = "number" | "text" | "list";

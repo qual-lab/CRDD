@@ -5,9 +5,11 @@
  * @trace ARCH-000003
  */
 import { must } from "../contracts/must.ts";
+import { Omission } from "./omission.ts";
 import { Paths, Reuse } from "./reuse.ts";
 import { Cut, Impossible, invoke, type Names, Thrown } from "./script.ts";
 import {
+  choicesOf,
   type Elem,
   formsOf,
   type Held,
@@ -107,9 +109,20 @@ export type Explored = {
   live: ReadonlySet<string>;
   cost: Cost;
 };
+/** 姿の名前と、その姿を求めるのに読まなかった状態。 */
+type Shown = {
+  key: string;
+  /** 状態の鍵と、その姿での初めの値。 */
+  hidden: readonly (readonly [string, string | undefined])[];
+};
+/** 着いた姿で、持ち主が置かれている状態と、初めへ戻す状態の、元の値。 */
+type Landing = {
+  kept: ReadonlySet<string>;
+  resets: ReadonlyMap<string, readonly string[]>;
+};
 const most = 1500;
 /** 次に調べる先にならなかった、途中の姿を控えておく数。姿は大きいので、古いものから手放し、要るときに作り直す。 */
-const spare = 16;
+const spare = 50;
 /** 領域が見えるか。部品は、根の領域の見え方で決まる。 */
 function seenOf(e: Elem): V | undefined {
   if (e.visible !== undefined) return e.visible;
@@ -291,6 +304,8 @@ type Traced = {
   outer: Map<string, Set<V>>;
   /** keys のうち、最初の状態を決めるだけのもの。 */
   begins: ReadonlySet<string>;
+  /** 置いた画面の中で、処理が呼ぶため省けない配置。 */
+  needs: ReadonlySet<string>;
 };
 export function explore(root: Unit, units: Units, width: boolean): Explored {
   const from = performance.now(),
@@ -315,7 +330,12 @@ function traceAll(
   cost: Cost,
   reuse?: Reuse,
 ): Explored {
-  let traced: Traced = { keys: new Set(), outer: new Map(), begins: new Set() };
+  let traced: Traced = {
+    keys: new Set(),
+    outer: new Map(),
+    begins: new Set(),
+    needs: new Set(),
+  };
   const tops = new Map<Unit, Names>();
   lent.out = new WeakSet();
   for (;;) {
@@ -339,17 +359,25 @@ function pass(
   root: Unit,
   units: Units,
   width: boolean,
-  { keys: tracked, outer, begins }: Traced,
+  { keys: tracked, outer, begins, needs }: Traced,
   tops: Map<Unit, Names>,
   cost: Cost,
   reuse: Reuse | undefined,
 ): Explored | { more: Traced } {
-  const more: Traced & { keys: Set<string>; begins: Set<string> } = {
-    keys: new Set(tracked),
-    outer: new Map([...outer].map(([k, v]) => [k, new Set(v)])),
-    begins: new Set(begins),
-  };
+  const omission = new Omission(units, needs),
+    more: Traced & { keys: Set<string>; begins: Set<string> } = {
+      keys: new Set(tracked),
+      outer: new Map([...outer].map(([k, v]) => [k, new Set(v)])),
+      begins: new Set(begins),
+      needs: new Set(needs),
+    };
   let grown = false;
+  /** 状態か、省けない配置が見つかったか。見つかった分を加えて、初めからたどり直す。 */
+  const lacking = (): boolean => {
+    if (!omission.missed.size) return grown;
+    more.needs = new Set([...needs, ...omission.missed]);
+    return true;
+  };
   const learn = (tree: Tree) => {
     const { from, same: equal } = sources(tree);
     // 姿を求める間に読まない状態は、いまの値で見え方を変えない。ほかの状態へ写した値の、元としてだけ残っている。
@@ -388,7 +416,15 @@ function pass(
     /** 一度調べた状態。名前へ直す前に引く。 */
     named = new WeakMap<State, Point>(),
     /** 姿を求めるのに引いた状態から、前に作った姿を引く。 */
-    trees = new Paths<Made>((a, b) => a === b),
+    trees = new Paths<Shown>((a, b) => a === b),
+    /** 今は読まれないが、操作で替えた状態。開いた後の表示を分けるため、別の状態として扱う。初めの値へ戻したものは、替えていないものと同じ。 */
+    unseen = (state: State, { hidden }: Shown): string =>
+      hidden
+        .map(([k, first]) => {
+          const now = state.has(k) ? textOf(state.get(k)) : first;
+          return now === first ? "" : `\n${k}=${now}`;
+        })
+        .join(""),
     canonical = new Map<string, Made>(),
     /** 途中の姿。作った順に並ぶ。 */
     passing = new Set<Made>(),
@@ -412,10 +448,12 @@ function pass(
           state.has(key) ? textOf(state.get(key)) : undefined,
         // 使い回さないときは、姿も状態ごとに求める。
         known = reuse && trees.find(held);
-      if (known?.result.point) return known.result.point;
+      const same =
+        known && canonical.get(known.result.key + unseen(state, known.result));
+      if (same?.point) return same.point;
       cost.trees++;
-      const tree = new Tree(root, units, state, tracked, tops, reuse),
-        key = [...tree.held.values()]
+      const tree = new Tree(root, units, state, tracked, tops, reuse, omission),
+        base = [...tree.held.values()]
           .filter((h) => tracked.has(h.key))
           .map((h) => {
             const inst = tree.insts.get(h.key.slice(0, h.key.lastIndexOf(".")));
@@ -426,6 +464,23 @@ function pass(
           )
           .sort()
           .join("\n"),
+        // 初めの値を求める間にも読んだ状態が増えるため、姿が読んだ分を先に決める。
+        read = new Set(tree.used.keys()),
+        shown: Shown = {
+          key: base,
+          hidden: [...tracked].flatMap((k) => {
+            const at = k.lastIndexOf("."),
+              path = k.slice(0, at),
+              name = k.slice(at + 1),
+              inst = tree.insts.get(path),
+              spec = inst?.unit.subject.states?.[name];
+            if (read.has(k) || !(spec || tree.omitted(path))) return [];
+            const first =
+              inst && spec ? textOf(tree.untouched(inst, name)) : undefined;
+            return [[k, first] as const];
+          }),
+        },
+        key = shown.key + unseen(state, shown),
         found = canonical.get(key),
         point = found?.point ?? {
           key,
@@ -448,7 +503,7 @@ function pass(
             .filter(([k]) => k !== widthKey)
             .map(([k, on]) => [k, of(on)] as const),
         ],
-        made,
+        shown,
       );
       if (!found) learn(tree);
       return point;
@@ -458,8 +513,11 @@ function pass(
     /** 操作の処理に使える姿。調べ終えて軽くした姿は、作り直す。 */
     whole = (p: Point): Tree => {
       if (!p.tree.light) return p.tree;
-      const tree =
-        again.get(p) ?? new Tree(root, units, p.state, tracked, tops, reuse);
+      let tree = again.get(p);
+      if (!tree) {
+        cost.trees++;
+        tree = new Tree(root, units, p.state, tracked, tops, reuse, omission);
+      }
       again.delete(p);
       again.set(p, tree);
       const [oldest] = again.keys();
@@ -476,6 +534,8 @@ function pass(
         throw new TooMany("最初に選べる値の組み合わせが 512 を超える");
       const point = make(state),
         { tree } = point;
+      // 足りないものが見つかった探索は、初めからたどり直す。残りの組み合わせは作らない。
+      if (lacking()) return [];
       let held: Held | undefined, list: readonly V[] | undefined;
       // 状態の最初の値は、それを決める入力を先に分ければ決まることがある。
       const opens = [...tree.open.values()].filter(
@@ -510,29 +570,50 @@ function pass(
         ),
       );
     };
+  /**
+   * 着いた姿の、状態の片付けに要る分。姿ごとに一度だけ求めて残す。
+   * 行き先は、どの姿からも繰り返し着く。姿そのものを残すと大きく、手放すと、着くたびに作り直すことになる。
+   */
+  const landings = new Map<string, Landing>(),
+    landing = (state: State): Landing => {
+      const point = make(state),
+        known = landings.get(point.key);
+      if (known) return known;
+      const tree = whole(point),
+        kept = new Set<string>(),
+        resets = new Map<string, readonly string[]>();
+      for (const k of tracked) {
+        const path = k.slice(0, k.lastIndexOf(".")),
+          inst = tree.insts.get(path);
+        if (inst || tree.omitted(path)) kept.add(k);
+        const from = inst?.unit.subject.states?.[k.slice(path.length + 1)];
+        if (inst && from?.resets?.length)
+          resets.set(
+            k,
+            from.resets.map((r) => textOf(tree.path(inst, r))),
+          );
+      }
+      const made = { kept, resets };
+      landings.set(point.key, made);
+      return made;
+    };
   /** 元の値が変わったとき、初めへ戻す状態。画面から外れたものの状態は残さない。 */
   const settled = (before: Point, state: State): State => {
-    const tree = whole(make(state)),
+    const { kept, resets } = landing(state),
       next = new Map(state);
-    for (const k of state.keys()) {
-      if (k === widthKey || outer.has(k)) continue;
-      const inst = tree.insts.get(k.slice(0, k.lastIndexOf(".")));
-      if (!inst) next.delete(k);
-    }
-    for (const [path, inst] of tree.insts) {
-      const old = before.tree.insts.get(path);
-      if (!old) continue;
-      for (const [name, s] of Object.entries(inst.unit.subject.states ?? {})) {
-        const key = `${path}.${name}`;
-        if (!s.resets?.length || !next.has(key)) continue;
-        if (
-          s.resets.some(
-            (r) =>
-              textOf(before.tree.path(old, r)) !== textOf(tree.path(inst, r)),
-          )
+    for (const k of state.keys())
+      if (k !== widthKey && !outer.has(k) && !kept.has(k)) next.delete(k);
+    for (const [key, now] of resets) {
+      const path = key.slice(0, key.lastIndexOf(".")),
+        old = before.tree.insts.get(path);
+      if (!old || !next.has(key)) continue;
+      const from = old.unit.subject.states?.[key.slice(path.length + 1)];
+      if (
+        from?.resets?.some(
+          (r, i) => textOf(before.tree.path(old, r)) !== now[i],
         )
-          next.delete(key);
-      }
+      )
+        next.delete(key);
     }
     return next.size === state.size ? state : next;
   };
@@ -618,9 +699,10 @@ function pass(
       break;
     }
     points.push(p);
-    if (grown) return { more };
+    if (lacking()) return { more };
     if (p.tree.light) {
-      p.tree = new Tree(root, units, p.state, tracked, tops, reuse);
+      cost.trees++;
+      p.tree = new Tree(root, units, p.state, tracked, tops, reuse, omission);
       p.look = lookOf(p.tree, p.state.get(orderKey));
     }
     const reached = new Set([p.look.key]);
@@ -665,7 +747,7 @@ function pass(
           live.add(k);
     }
   }
-  if (grown) return { more };
+  if (lacking()) return { more };
   return {
     root,
     points,
@@ -818,7 +900,15 @@ function pass(
       )
         next.delete(k);
       else next.set(k, v);
-      if (loose(v) && !p.tree.held.get(k)?.choices) doubtful.push(k);
+      // 今の姿が読まない状態も、宣言した型で選べる値が決まるなら、替えたことを持ち越す。
+      const { subject } = inst?.unit ?? {},
+        spec = subject?.states?.[k.slice(k.lastIndexOf(".") + 1)];
+      if (
+        loose(v) &&
+        !h?.choices &&
+        !(spec && choicesOf(spec.type, spec.of, subject?.types))
+      )
+        doubtful.push(k);
     }
     for (const k of doubtful) {
       const without = new Map(next);

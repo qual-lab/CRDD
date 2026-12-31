@@ -11,6 +11,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import type { FlowBook } from "../../src/build/flow.ts";
+import { limited } from "../../src/build/limited.ts";
 import { area, builder, clean, generate, run } from "../support/area.ts";
 import { harbor, options, quay, tools, withFlow } from "../support/flow.ts";
 import { writeDefinitions } from "../support/minimal.ts";
@@ -44,11 +45,14 @@ async function extract(files: Record<string, string>) {
     readFileSync(join(each, "flow.json"), "utf8"),
     "使い回しで結果が変わった",
   );
-  return JSON.parse(readFileSync(join(at, "flow.json"), "utf8")) as {
-    book: FlowBook;
-    read: string[];
-    states: Record<string, number>;
-    error?: undefined;
+  return {
+    ...(JSON.parse(readFileSync(join(at, "flow.json"), "utf8")) as {
+      book: FlowBook;
+      read: string[];
+      states: Record<string, number>;
+    }),
+    omitted: Number(readFileSync(join(at, "omitted.json"), "utf8")),
+    error: undefined,
   };
 }
 const edited = async (edits: Edits): Promise<string[]> => {
@@ -970,6 +974,150 @@ test("表示に関わらない状態の作り方と、置いた画面の中の�
       ],
     ]);
   assert.deepEqual(against(got), { lost: [], added: [] });
+});
+test("置いた画面の中で図に出ない配置は組み立てを省き、重ねる表示・処理が呼ぶ配置・差し込んだ中身は、省かずに同じ結果を得る", async () => {
+  const at = `${options}/definition.ts`,
+    row = "{part:'Rows',of:'Shelf.Primary'",
+    idle = `{part:'Idle',of:'Shelf.Primary',props:{rows:[{id:'x',name:'控え'}]}},`,
+    head: Edits = [
+      [at, "import {type", "import {bind,event,nodes,present,type"],
+      [
+        at,
+        "name:'Options',",
+        "name:'Options',properties:{open:{type:'boolean',state:true,default:false}},",
+      ],
+      [
+        at,
+        "methods:{visit",
+        "methods:{show({setOpen}:Methods){setOpen(true)},hide({setOpen}:Methods){setOpen(false)},visit",
+      ],
+    ],
+    knob =
+      "{part:'Show',of:'Knob.Primary',props:{onTap:event('show')},children:[{value:'開く'}]},",
+    hatch =
+      "{part:'Ask',of:'Hatch.Primary',when:present('open'),props:{title:'細かい設定',onShut:event('hide')},children:[{value:'本文'}]}";
+  const of = async (edits: Edits) => {
+    const r = await extract(change(withFlow(), edits));
+    assert.equal(r.error, undefined);
+    const { book, omitted } = r as { book: FlowBook; omitted: number };
+    return { lines: lines(book), omitted };
+  };
+  const [plain, called, laid, slotted, passed] = await Promise.all([
+    of([[at, row, idle + row]]),
+    // 書き方のために先に見分けられず、一度は省いた配置を、処理が呼ぶ。
+    of([
+      [at, "children.Rows.visit(id)", "const all=children;all.Rows.visit(id)"],
+    ]),
+    of([...head, [at, row, `${idle}${knob}${hatch},${row}`]]),
+    // 部品の枠へ差し込んだ中の、重ねる表示。
+    of([
+      ...head,
+      [
+        at,
+        row,
+        `${idle}${knob}{part:'Wrap',of:'Deck.Primary',props:{name:'D',value:'a'},children:[${hatch}]},${row}`,
+      ],
+    ]),
+    // 値で渡した中の、重ねる表示。
+    of([
+      ...head,
+      [
+        at,
+        row,
+        `${idle}${knob}{part:'Pair',of:'Twin.Primary',props:{at:'near',near:nodes(${hatch}),far:'奥',onReturn:event('hide')}},${row}`,
+      ],
+    ]),
+  ]);
+  assert.deepEqual(against(plain.lines), { lost: [], added: [] });
+  assert.ok(plain.omitted > 0, "省いた配置がない");
+  assert.deepEqual(against(called.lines), { lost: [], added: [] });
+  assert.ok(called.omitted > 0, "省いてから、組み立て直していない");
+  // 重ねる表示の出し方が、直接・枠の中・値のどれでも、図は同じになる。
+  assert.ok(
+    laid.lines.some((x) => x.includes("細かい設定")),
+    laid.lines.join("\n"),
+  );
+  assert.deepEqual(slotted.lines, laid.lines);
+  assert.deepEqual(
+    passed.lines.filter((x) => x.includes("細かい設定")),
+    laid.lines.filter((x) => x.includes("細かい設定")),
+  );
+});
+test("今は見えない所で使う状態を操作で替えても、替えた後に開く表示を落とさない", async () => {
+  const tap = (id: string, label: string, to: string) =>
+      `{part:'${id}',of:'Knob.Primary',props:{onTap:event('${to}')},children:[{value:'${label}'}]}`,
+    rows = (name: string) =>
+      `{part:'Rows',of:'Shelf.Primary',props:{rows:[{id:'look',name:${name}}]}}`,
+    inside = (body: string) =>
+      `{part:'Body',of:'Deck.Primary',props:{name:'M',value:'v'},children:[${body}]}`,
+    hatch = (id: string, when: string, title: string) =>
+      `{part:'${id}',of:'Hatch.Primary',when:${when},props:{title:'${title}',onShut:event('shut')},children:[{value:'y'}]}`,
+    two = hatch("Two", "equals('mode','b')", "二つ目"),
+    plain = {
+      states: "mode:{type:'text',state:true,default:'a'}",
+      arm: "{public:true,run({setMode}:Methods){setMode('b')}}",
+      later: two,
+      events: "",
+      call: "arm({children}:Methods){children.Options.arm()}",
+    },
+    // ほかの隠れた状態から決まる、初めの値がある。
+    derived = {
+      ...plain,
+      states: `${plain.states},kind:{type:'text',state:true,initial:({mode}:{mode:string})=>mode==='zz'?'c':'k'}`,
+      later: `${hatch("Three", "equals('kind','c')", "三つ目")},${two}`,
+    },
+    // 外の答えで決まる真偽を入れる。
+    asked = {
+      states: "mode:{type:'boolean',state:true,default:false}",
+      arm: "{public:true,args:['boolean'],run({setMode}:Methods,to:boolean){setMode(to)}}",
+      later: hatch("Two", "bind('mode')", "二つ目"),
+      events: "events:{query:{returns:'boolean'}},",
+      call: "arm({children,query}:Methods){children.Options.arm(query())}",
+    };
+  // 替えた値を読む配置が、どこにもない・省かれない・省かれる、のどれでも同じになる。
+  const cases = [
+    [plain, rows("'x'")],
+    [plain, rows("bind('mode')")],
+    [plain, inside(rows("'x'"))],
+    [plain, inside(rows("bind('mode')"))],
+    [derived, inside(rows("'x'"))],
+    [derived, inside(rows("bind('mode')"))],
+    [asked, inside(rows("'x'"))],
+    [asked, inside(rows("choose('mode','p','q')"))],
+  ] as const;
+  const wrong = await limited(
+    3,
+    cases.map(([kind, body]) => async () => {
+      const files = withFlow();
+      files[shell] = `import {event,type UIDefinition} from '@crdd/design'
+import type {QuayViewMethods as Methods} from '@ui/Quay/ui'
+export default {id:'${quay}',name:'QuayView',namespace:'Quay',inherits:'UI-000901',defaultLocale:'ja-JP',${kind.events}
+ methods:{${kind.call},ask({children}:Methods){children.Options.ask()}},
+ composition:{group:[${tap("Arm", "備える", "arm")},${tap("Ask", "開く", "ask")},{part:'Options',of:'${options}'}]}
+} satisfies UIDefinition
+`;
+      files[`${options}/definition.ts`] =
+        `import {bind,choose,equals,event,type ScreenDefinition} from '@crdd/design'
+import type {OptionsMethods as Methods} from '@ui/Quay/screens/${options}'
+export default {id:'${options}',name:'Options',
+ properties:{${kind.states},open:{type:'boolean',state:true,default:false}},
+ methods:{arm:${kind.arm},ask:{public:true,run({setOpen}:Methods){setOpen(true)}},shut({setOpen}:Methods){setOpen(false)}},
+ composition:{group:[${body},{part:'One',of:'Hatch.Primary',when:bind('open'),props:{title:'一つ目',onShut:event('shut')},children:[{value:'z'},${kind.later}]}]}
+} satisfies ScreenDefinition
+`;
+      const r = await extract(files);
+      assert.equal(r.error, undefined);
+      const got = lines((r as { book: FlowBook }).book).filter((x) =>
+        x.endsWith("［conditional］"),
+      );
+      return ["一つ目", "二つ目"].every((to) =>
+        got.some((x) => x.startsWith(`open Quay→${to} 開く`)),
+      )
+        ? []
+        : [`${kind.states} ${body}\n${got.join("\n")}`];
+    }),
+  );
+  assert.deepEqual(wrong.flat(), []);
 });
 test("成否だけを答える通知へ渡す値は、行き先とみなさない", async () => {
   const got = await edited([

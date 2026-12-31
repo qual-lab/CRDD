@@ -11,8 +11,16 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { area, clean, run } from "../support/area.ts";
-import { minimal, writeDefinitions } from "../support/minimal.ts";
+import { child, minimal, writeDefinitions } from "../support/minimal.ts";
 after(clean);
+/** 画面を一つ持つ、架空の製品。 */
+const bazaar = {
+  id: "UI-000902",
+  namespace: "Bazaar",
+  udc: "UDC-000901",
+  key: "Placard",
+  scr: "SCR-000901",
+};
 const entries = {
   // 同じ入口の、四つの書き方。
   ways: `import {brands as a} from '<src>/viewer/system/system.ts'
@@ -33,16 +41,24 @@ export const seen=Region`,
   dom: `import D from 'react-dom'
 export const seen=D`,
   star: `export * from '@crdd/design/web'`,
+  view: `import * as View from '@ui/Bazaar/screens/SCR-000901'
+export const seen=View`,
+  copy: `import * as View from '<work>/SCR-000901.tsx'
+export const seen=View`,
+  launch: `import {open} from '<src>/viewer/screens/launch.tsx'
+export const seen=open`,
+  lost: `import {Lost} from '@ui/Bazaar/screens/SCR-000901'
+export const seen=Lost`,
 };
 let made: Record<keyof typeof entries, { js?: string; error?: string }>;
 before(async () => {
   const at = area("bundle-shared");
-  writeDefinitions(at, minimal());
+  writeDefinitions(at, { ...minimal(), ...child(bazaar) });
   writeFileSync(join(at, "entries.json"), JSON.stringify(entries));
   const r = await run([
     join(import.meta.dirname, "../support/bundle-child.ts"),
     join(at, "04_UI/Definitions"),
-    "UI-000901",
+    "UI-000902",
     at,
   ]);
   assert.equal(r.code, 0, r.error);
@@ -83,5 +99,22 @@ test("束の中で未定義の値になる参照は、書き方によらず止�
   assert.match(
     made.star.error ?? "",
     /まとめて公開し直せない @crdd\/design\/web.*star\.tsx/,
+  );
+});
+test("UI・画面の描画は、アプリケーションの束から使い、画面の束へ取り込まない", () => {
+  const { js = "", error } = made.view;
+  assert.equal(error, undefined);
+  assert.ok(js.length < 2000, `${js.length} 文字`);
+  assert.match(js, /Assembly\.View\d/);
+  assert.match(made.lost.error ?? "", /公開していない名前 Lost/);
+});
+test("UI の描画や起動の処理を画面の束がもう一度取り込むと、ファイルを示して止まる", () => {
+  assert.match(
+    made.copy.error ?? "",
+    /アプリケーションの束と二重に取り込む copy：.*SCR-000901\.tsx/,
+  );
+  assert.match(
+    made.launch.error ?? "",
+    /アプリケーションの束と二重に取り込む launch：.*launch\.tsx/,
   );
 });

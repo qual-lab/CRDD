@@ -1132,28 +1132,32 @@
       "lifecycleProfile": "read_only_boundary",
       "testIds": [
         "design-system-builder:integration:contrast",
-        "design-system-builder:integration:official-acceptance",
-        "design-system-builder:integration:official-application",
+        "workbench-ui:integration:ui-acceptance",
+        "workbench-ui:integration:ui-application",
         "design-system-builder:integration:official-boundary",
-        "design-system-builder:integration:official-color",
+        "workbench-ui:integration:ui-boundary",
+        "workbench-ui:integration:ui-color",
         "design-system-builder:integration:official-common",
         "design-system-builder:integration:official-composition",
-        "design-system-builder:integration:official-computed",
+        "workbench-ui:integration:ui-computed",
         "design-system-builder:integration:official-dependency",
-        "design-system-builder:integration:official-frame",
-        "design-system-builder:integration:official-inheritance",
+        "workbench-ui:integration:ui-frame",
+        "workbench-ui:integration:ui-inheritance",
         "design-system-builder:integration:official-navigation",
         "design-system-builder:integration:official-palette",
-        "design-system-builder:integration:official-propagation",
-        "design-system-builder:integration:official-reach",
-        "design-system-builder:integration:official-resolver",
-        "design-system-builder:integration:official-responsive",
-        "design-system-builder:integration:official-semantic",
-        "design-system-builder:integration:official-series",
+        "workbench-ui:integration:ui-palette",
+        "workbench-ui:integration:ui-propagation",
+        "workbench-ui:integration:ui-reach",
+        "workbench-ui:integration:ui-resolver",
+        "workbench-ui:integration:ui-responsive",
+        "workbench-ui:integration:ui-semantic",
+        "workbench-ui:integration:ui-series",
         "design-system-builder:integration:official-system",
+        "workbench-ui:integration:ui-system",
         "design-system-builder:integration:official-usage",
-        "design-system-builder:integration:official-viewers",
-        "design-system-builder:integration:official-source-control"
+        "workbench-ui:integration:ui-usage",
+        "workbench-ui:integration:ui-viewers",
+        "workbench-ui:integration:ui-source-control"
       ],
       "postconditions": [
         "source_definitions_unchanged",
@@ -1167,7 +1171,8 @@
       "responsibilities": [
         "web_rendering_compile",
         "viewer_construction",
-        "output_replacement"
+        "output_replacement",
+        "product_library_construction"
       ],
       "externalBoundaries": [
         "repository_filesystem",
@@ -1631,7 +1636,8 @@
         "design-system-builder:output-construction"
       ],
       "testIds": [
-        "design-system-builder:integration:official-system"
+        "design-system-builder:integration:official-system",
+        "workbench-ui:integration:ui-system"
       ],
       "postconditions": [
         "output_follows_given_definitions",
@@ -10485,13 +10491,13 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:integration:official-application",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/integration/official/application.integration.test.ts",
+      "id": "workbench-ui:integration:ui-application",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/application.integration.test.ts",
       "level": "integration",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
         "application"
       ],
       "environment": "local_component_boundary",
@@ -10521,13 +10527,49 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:integration:official-color",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/integration/official/color.integration.test.ts",
+      "id": "workbench-ui:integration:ui-boundary",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/boundary.integration.test.ts",
       "level": "integration",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
+        "boundary"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "workbench-ui:integration:ui-builder-references",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/builder-references.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "workbench-ui",
+        "package-boundary"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "builder_references_limited_to_listed_files"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "workbench-ui:integration:ui-color",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/color.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "workbench-ui",
         "color"
       ],
       "environment": "local_component_boundary",
@@ -10539,13 +10581,13 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:integration:official-sweep-color",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/integration/official/sweep/color.integration.test.ts",
+      "id": "workbench-ui:integration:ui-sweep-color",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/sweep/color.integration.test.ts",
       "level": "integration",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
         "color",
         "sweep"
       ],
@@ -10594,13 +10636,13 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:integration:official-computed",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/integration/official/computed.integration.test.ts",
+      "id": "workbench-ui:integration:ui-computed",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/computed.integration.test.ts",
       "level": "integration",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
         "computed"
       ],
       "environment": "local_component_boundary",
@@ -10612,13 +10654,13 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:integration:official-source-control",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/integration/official/source-control.integration.test.ts",
+      "id": "workbench-ui:integration:ui-source-control",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/source-control.integration.test.ts",
       "level": "integration",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
         "source-control"
       ],
       "environment": "local_component_boundary",
@@ -10649,13 +10691,13 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:integration:official-frame",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/integration/official/frame.integration.test.ts",
+      "id": "workbench-ui:integration:ui-frame",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/frame.integration.test.ts",
       "level": "integration",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
         "frame"
       ],
       "environment": "local_component_boundary",
@@ -10667,13 +10709,13 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:integration:official-inheritance",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/integration/official/inheritance.integration.test.ts",
+      "id": "workbench-ui:integration:ui-inheritance",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/inheritance.integration.test.ts",
       "level": "integration",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
         "inheritance"
       ],
       "environment": "local_component_boundary",
@@ -10721,13 +10763,31 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:integration:official-reach",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/integration/official/reach.integration.test.ts",
+      "id": "workbench-ui:integration:ui-palette",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/palette.integration.test.ts",
       "level": "integration",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
+        "palette"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "workbench-ui:integration:ui-reach",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/reach.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "workbench-ui",
         "reach"
       ],
       "environment": "local_component_boundary",
@@ -10739,13 +10799,13 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:integration:official-workbench",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/integration/official/workbench.integration.test.ts",
+      "id": "workbench-ui:integration:journeys-workbench",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/integration/journeys/workbench.integration.test.ts",
       "level": "integration",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
         "message"
       ],
       "environment": "local_component_boundary",
@@ -10758,13 +10818,13 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:integration:official-message",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/integration/official/message.integration.test.ts",
+      "id": "workbench-ui:integration:ui-message",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/message.integration.test.ts",
       "level": "integration",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
         "message"
       ],
       "environment": "local_component_boundary",
@@ -10777,13 +10837,13 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:integration:official-flow",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/integration/official/flow.integration.test.ts",
+      "id": "workbench-ui:integration:journeys-flow",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/integration/journeys/flow.integration.test.ts",
       "level": "integration",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
         "flow"
       ],
       "environment": "local_component_boundary",
@@ -10796,13 +10856,13 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:integration:official-resolver",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/integration/official/resolver.integration.test.ts",
+      "id": "workbench-ui:integration:ui-resolver",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/resolver.integration.test.ts",
       "level": "integration",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
         "resolver"
       ],
       "environment": "local_component_boundary",
@@ -10814,13 +10874,13 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:integration:official-responsive",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/integration/official/responsive.integration.test.ts",
+      "id": "workbench-ui:integration:ui-responsive",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/responsive.integration.test.ts",
       "level": "integration",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
         "responsive"
       ],
       "environment": "local_component_boundary",
@@ -10832,13 +10892,13 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:integration:official-semantic",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/integration/official/semantic.integration.test.ts",
+      "id": "workbench-ui:integration:ui-semantic",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/semantic.integration.test.ts",
       "level": "integration",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
         "semantic"
       ],
       "environment": "local_component_boundary",
@@ -10850,13 +10910,13 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:integration:official-series",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/integration/official/series.integration.test.ts",
+      "id": "workbench-ui:integration:ui-series",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/series.integration.test.ts",
       "level": "integration",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
         "series"
       ],
       "environment": "local_component_boundary",
@@ -10886,6 +10946,24 @@
       "mandatoryByDefault": true
     },
     {
+      "id": "workbench-ui:integration:ui-system",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/system.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "workbench-ui",
+        "system"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
       "id": "design-system-builder:integration:official-usage",
       "owner": "design-system-builder",
       "path": "40_Develop/design-system-builder/tests/integration/official/usage.integration.test.ts",
@@ -10904,13 +10982,31 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:integration:official-allocation",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/integration/official/allocation.integration.test.ts",
+      "id": "workbench-ui:integration:ui-usage",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/usage.integration.test.ts",
       "level": "integration",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
+        "usage"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "official_definitions_consistent_with_generated_contract"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "workbench-ui:integration:ui-allocation",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/allocation.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "workbench-ui",
         "allocation"
       ],
       "environment": "local_component_boundary",
@@ -10922,13 +11018,13 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:integration:official-parts",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/integration/official/parts.integration.test.ts",
+      "id": "workbench-ui:integration:ui-parts",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/parts.integration.test.ts",
       "level": "integration",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
         "parts"
       ],
       "environment": "local_component_boundary",
@@ -10940,13 +11036,13 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:integration:official-viewers",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/integration/official/viewers.integration.test.ts",
+      "id": "workbench-ui:integration:ui-viewers",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/viewers.integration.test.ts",
       "level": "integration",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
         "viewers"
       ],
       "environment": "local_component_boundary",
@@ -11034,9 +11130,9 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:system:independence",
+      "id": "design-system-builder:system:official-independence",
       "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/system/independence.system.test.ts",
+      "path": "40_Develop/design-system-builder/tests/system/official/independence.system.test.ts",
       "level": "system",
       "kind": "integration",
       "semanticTags": [
@@ -11119,6 +11215,27 @@
       "mandatoryByDefault": true
     },
     {
+      "id": "workbench-ui:system:ui-viewing",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/system/viewing.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "workbench-ui",
+        "viewing"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "drawn_parts_operate_once_and_keep_input",
+        "drawn_parts_fit_given_width",
+        "browser_process_tree_absent",
+        "browser_profile_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
       "id": "design-system-builder:system:official-sweep-viewing",
       "owner": "design-system-builder",
       "path": "40_Develop/design-system-builder/tests/system/official/sweep/viewing.system.test.ts",
@@ -11180,7 +11297,7 @@
     {
       "id": "design-system-builder:unit:definition-names",
       "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/unit/definition-names.contract.test.ts",
+      "path": "40_Develop/design-system-builder/tests/unit/official/definition-names.contract.test.ts",
       "level": "unit",
       "kind": "contract",
       "semanticTags": [
@@ -11286,13 +11403,13 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:integration:official-acceptance",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/integration/official/acceptance.integration.test.ts",
+      "id": "workbench-ui:integration:ui-acceptance",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/acceptance.integration.test.ts",
       "level": "integration",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
         "acceptance"
       ],
       "environment": "local_component_boundary",
@@ -11304,13 +11421,13 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:integration:official-propagation",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/integration/official/propagation.integration.test.ts",
+      "id": "workbench-ui:integration:ui-propagation",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/propagation.integration.test.ts",
       "level": "integration",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
         "propagation"
       ],
       "environment": "local_component_boundary",
@@ -11535,9 +11652,9 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:system:common",
+      "id": "design-system-builder:system:official-common",
       "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/system/common.system.test.ts",
+      "path": "40_Develop/design-system-builder/tests/system/official/common.system.test.ts",
       "level": "system",
       "kind": "integration",
       "semanticTags": [
@@ -11551,6 +11668,25 @@
         "query_reads_definitions_only",
         "query_result_independent_of_web_implementation",
         "owned_process_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:official-typecheck",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/official/typecheck.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "typecheck"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "missing_target_is_failure",
+        "temporary_area_removed"
       ],
       "mandatoryByDefault": true
     },
@@ -11785,13 +11921,13 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:system:official-source-control",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/system/official/source-control.system.test.ts",
+      "id": "workbench-ui:system:ui-source-control",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/system/source-control.system.test.ts",
       "level": "system",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
         "source-control"
       ],
       "environment": "fixed_system_runtime",
@@ -11805,13 +11941,13 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:system:official-entry",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/system/official/entry.system.test.ts",
+      "id": "workbench-ui:system:journeys-entry",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/system/journeys/entry.system.test.ts",
       "level": "system",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
         "message"
       ],
       "environment": "fixed_system_runtime",
@@ -11826,13 +11962,13 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:system:official-leaving",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/system/official/leaving.system.test.ts",
+      "id": "workbench-ui:system:journeys-leaving",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/system/journeys/leaving.system.test.ts",
       "level": "system",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
         "message"
       ],
       "environment": "fixed_system_runtime",
@@ -11847,13 +11983,13 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:system:official-journeys",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/system/official/journeys.system.test.ts",
+      "id": "workbench-ui:system:journeys-journeys",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/system/journeys/journeys.system.test.ts",
       "level": "system",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
         "journey"
       ],
       "environment": "fixed_system_runtime",
@@ -11874,13 +12010,13 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "design-system-builder:system:official-message",
-      "owner": "design-system-builder",
-      "path": "40_Develop/design-system-builder/tests/system/official/message.system.test.ts",
+      "id": "workbench-ui:system:journeys-message",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/system/journeys/message.system.test.ts",
       "level": "system",
       "kind": "integration",
       "semanticTags": [
-        "design-system-builder",
+        "workbench-ui",
         "message"
       ],
       "environment": "fixed_system_runtime",
@@ -11943,6 +12079,105 @@
       "humanInput": false,
       "postconditions": [
         "sample_response_matches_declared_premise"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:integration:flow-thread",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/integration/flow-thread.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "flow"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "threaded_flow_equals_sequential_flow",
+        "extraction_thread_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:library",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/library.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "library"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "library_reproducible_at_any_place",
+        "product_written_files_kept",
+        "viewer_and_sample_absent_from_library",
+        "temporary_area_removed"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:official-affected",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/official/affected.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "selection"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "tests_naming_reached_definitions_selected",
+        "owned_process_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "workbench-ui:system:ui-library",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/system/library.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "workbench-ui",
+        "library"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "every_published_drawing_loads_in_product_type_settings",
+        "representative_part_and_screen_drawn_without_viewer",
+        "temporary_area_removed"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:scale",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/scale.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "scale"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "screen_output_independent_of_screen_count",
+        "shared_output_grows_with_added_screens_only",
+        "shell_states_bounded_by_destinations"
       ],
       "mandatoryByDefault": true
     }

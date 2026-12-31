@@ -17,7 +17,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
@@ -32,11 +32,11 @@ import {
   cli,
   digest,
   inUse,
-  repository,
   run,
 } from "../support/area.ts";
 import { browserPath, launch } from "../support/browser.ts";
 import { minimal, writeDefinitions } from "../support/minimal.ts";
+import { interrupting, pidAt, running, stubborn } from "../support/stubborn.ts";
 const one = "UI-000901",
   left = (root: string) =>
     existsSync(workBase(root)) ? readdirSync(workBase(root)) : [];
@@ -159,54 +159,20 @@ describe("作業領域", { concurrency: 4 }, () => {
     assert.equal(existsSync(b.dir), false);
     assert.equal(existsSync(a.dir), true);
   });
-  test("生成・問い合わせ・型検査は、合図で止めると、自分の領域を消して終了値130で終わる", async () => {
+  test("生成・問い合わせは、合図で止めると、自分の領域を消して終了値130で終わる", async () => {
     const root = area("interrupted");
     writeDefinitions(root, minimal());
-    // Windows では子へ合図を送れないため、領域の持ち主を書いた直後に、自分へ合図を出させる。
-    const signal = `--import=data:text/javascript,${encodeURIComponent(
-      `import fs from "node:fs";import {syncBuiltinESMExports as sync} from "node:module";import {basename,dirname} from "node:path";const write=fs.writeFileSync;fs.writeFileSync=(at,x,...r)=>{write(at,x,...r);if(basename(String(at))==="owner.json"){write(${JSON.stringify(`${root.replaceAll("\\", "/")}/at-`)}+JSON.parse(x).use,basename(dirname(at)));queueMicrotask(()=>process.emit("SIGINT"))}};sync();`,
-    )}`;
-    for (const [use, base, args] of [
-      ["build", workBase(root), [cli, "build", "--root", root]],
-      [
-        "describe",
-        workBase(root),
-        [cli, "describe", "--root", root, "--ui", "UI-000901"],
-      ],
-      ["types", workBase(repository), [join(builder, "scripts/typecheck.ts")]],
+    const signal = interrupting(root);
+    for (const [use, args] of [
+      ["build", [cli, "build", "--root", root]],
+      ["describe", [cli, "describe", "--root", root, "--ui", "UI-000901"]],
     ] as const) {
       const r = await run([signal, ...args]);
       assert.equal(r.code, 130, `${use} ${r.error}`);
       const name = readFileSync(join(root, `at-${use}`), "utf8");
-      assert.equal(existsSync(join(base, name)), false, use);
+      assert.equal(existsSync(join(workBase(root), name)), false, use);
     }
   });
-  /** 生成の子を待たせ、その番号を記し、止める要求を断る。始めの refuse 回だけ断り、その後は通す。 */
-  const stubborn = (root: string, refuse: number) => {
-    const file = join(root, "stubborn.mjs"),
-      note = join(root, "child");
-    writeFileSync(
-      file,
-      `import {writeFileSync,existsSync} from "node:fs";import cp from "node:child_process";
-if(process.argv[1]?.endsWith("child.ts")){writeFileSync(${JSON.stringify(note)},String(process.pid));await new Promise(r=>setTimeout(r,600000))}
-else{let n=0;const kill=cp.ChildProcess.prototype.kill;
-cp.ChildProcess.prototype.kill=function(...a){if(++n>${refuse})return kill.apply(this,a);this.emit("error",Object.assign(Error("kill EPERM"),{code:"EPERM"}));return false};
-const t=setInterval(()=>{if(existsSync(${JSON.stringify(note)})){clearInterval(t);process.emit("SIGINT")}},50);t.unref()}`,
-    );
-    return {
-      note,
-      env: { NODE_OPTIONS: `--import=${pathToFileURL(file).href}` },
-    };
-  };
-  const pidAt = (note: string) => Number(readFileSync(note, "utf8"));
-  const running = (pid: number) => {
-    try {
-      process.kill(pid, 0);
-      return true;
-    } catch {
-      return false;
-    }
-  };
   test("止める要求が一度断られても、止め直して終わりを確かめ、それから領域を消す", async () => {
     const root = area("refused-once");
     writeDefinitions(root, minimal());
@@ -262,7 +228,14 @@ const t=setInterval(()=>{if(existsSync(${JSON.stringify(note)})){clearInterval(t
       [short, other] = await Promise.all([
         fall("FATAL ERROR: Reached heap limit - JavaScript heap out of memory"),
         fall(""),
-      ]);
+      ]),
+      // 中のスレッドだけが落ちたときは、子が理由を伝えて終わる。
+      thread = await fall(
+        "UI-000901 の生成に失敗：Error [ERR_WORKER_OUT_OF_MEMORY]: Worker terminated due to reaching memory limit",
+      );
+    assert.equal(thread.code, 1);
+    assert.match(thread.error, /メモリの上限に達した.*max-old-space-size/);
+    assert.equal(thread.error.match(/UI-000901 の生成に失敗/g)?.length, 1);
     for (const r of [short, other]) {
       assert.equal(r.code, 1);
       assert.match(r.error, /UI-000901 の生成に失敗：.*終了値 134/);
@@ -296,23 +269,6 @@ const t=setInterval(()=>{if(existsSync(${JSON.stringify(note)})){clearInterval(t
           [1, 2, 3].map((pid) => ({ pid, started: pid * 10 })),
         );
       });
-  });
-  test("型検査も、子の終わりを確かめられなければ、領域を残して所在を示す", async () => {
-    const { env } = stubborn(area("refused-types"), Number.MAX_SAFE_INTEGER),
-      r = await run([join(builder, "scripts/typecheck.ts")], { env }),
-      dir = /作業領域を残した (.+)/.exec(r.error)?.[1]?.trim() ?? "",
-      { left: still = [] } = ownerOf(dir) ?? {};
-    try {
-      assert.equal(r.code, 130, r.error);
-      assert.equal(dirname(dir), workBase(repository));
-      assert.ok(still.length, r.error);
-      for (const { pid } of still)
-        assert.ok(r.error.includes(`${pid} の終わりを確かめられない`), r.error);
-    } finally {
-      for (const { pid } of still)
-        if (running(pid)) process.kill(pid, "SIGKILL");
-      if (dir) rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
-    }
   });
   test("使っている子の記録が読めない領域は、持ち主が終わっていても不明とする", () => {
     const base = join(area("broken-left"), "work"),

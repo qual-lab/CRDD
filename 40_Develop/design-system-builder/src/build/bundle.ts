@@ -49,11 +49,19 @@ function sharedOf(name: string, importer = ""): string | undefined {
       ? "shared:design"
       : undefined;
 }
-/** 使う側の参照が、描画の束の公開名にあることを確かめる。束の中では未定義の値になるだけで、止まらないため。 */
-function surfaceCheck(drawn: Bundled): Plugin {
+/** 画面の束から見た、アプリケーションの束が公開する描画（UI・画面）の参照。 */
+const viewed = (key: string) => `shared:view:${key}`;
+/** 使う側の参照が、共有する束の公開名にあることを確かめる。束の中では未定義の値になるだけで、止まらないため。 */
+function surfaceCheck(
+  drawn: Bundled,
+  views: Readonly<Record<string, View>>,
+): Plugin {
   const surfaces: Readonly<Record<string, readonly string[]>> = {
     "shared:design": drawn.exports,
     "shared:built-in": drawn.builtIn,
+    ...Object.fromEntries(
+      Object.values(views).map((v) => [viewed(v.key), v.exports]),
+    ),
   };
   return {
     name: "design-surface",
@@ -68,7 +76,9 @@ function surfaceCheck(drawn: Bundled): Plugin {
         )
           continue;
         const from = String(s.source.value),
-          surface = surfaces[sharedOf(from, id) ?? ""];
+          own = views[from],
+          surface =
+            surfaces[own ? viewed(own.key) : (sharedOf(from, id) ?? "")];
         if (!surface) continue;
         // どの名前を渡すかが、束を作る時点で決まらない。
         if (s.type === "ExportAllDeclaration")
@@ -120,14 +130,20 @@ function borrowed(file: string, path: readonly string[] = []): string[] {
   return [];
 }
 /** 定義側は node_modules を持たない場所にある。React は Builder の一つだけを使う。 */
-function linked({ modules }: Context, runtime: string, share: boolean): Plugin {
+function linked(
+  { modules }: Context,
+  runtime: string,
+  share: boolean,
+  views: Readonly<Record<string, View>>,
+): Plugin {
   const data = slash(must(modules["@product/runtime"]));
   return {
     name: "design-modules",
     enforce: "pre",
     async resolveId(name, importer) {
       if (share) {
-        const id = sharedOf(name, importer);
+        const own = views[name],
+          id = own ? viewed(own.key) : sharedOf(name, importer);
         if (id) return { id, external: true };
       }
       if (/^@(product|ui|crdd\/design)(\/|$)/.test(name)) {
@@ -195,10 +211,18 @@ const definitionData: Plugin = {
     return { code: out, map: null, moduleSideEffects: false };
   },
 };
+/** アプリケーションの束が公開する、UI・画面の描画の一つ。 */
+export type View = {
+  /** 公開名。 */
+  key: string;
+  exports: readonly string[];
+};
 export type Bundled = {
   exports: readonly string[];
   /** 組み込みの描画要素の公開名。 */
   builtIn: readonly string[];
+  /** 参照の名前 → 公開する UI・画面の描画。アプリケーションの束だけが持つ。 */
+  views: Readonly<Record<string, View>>;
   /** 束に入ったモジュール。 */
   modules: readonly string[];
   /** そのうち、使う所がなくて落とされたものを除く。 */
@@ -227,14 +251,33 @@ function twice({ modules, work }: Context, drawn: Bundled, used: Bundled) {
             /from\s*['"]react/.test(readFileSync(m, "utf8"))))),
   );
 }
-/** drawn（描画の束）を渡すと、使う側の束として参照と重複を照合する。渡さなければ、描画の束そのものを作る。 */
+/** アプリケーションの束が持つ描画・見本・起動の処理を、画面の束がもう一度取り込んでいないこと。画面の数だけ、UI 全体を配ることになる。
+ *  見本の書き方（contracts）は、React も状態も持たず、二つあっても同じ値なので数えない。 */
+function copied(application: Bundled, used: Bundled): readonly string[] {
+  const one = new Set(application.kept),
+    writing = `${slash(resolve(home, "src/contracts"))}/`;
+  return used.kept.filter(
+    (m) => one.has(m) && !m.startsWith("\0") && !m.startsWith(writing),
+  );
+}
+/** drawn（描画の束）を渡すと、使う側の束として参照と重複を照合する。渡さなければ、描画の束そのものを作る。
+ *  application を渡すと画面の束として、UI・画面の描画もそこから使う。publishes を渡すとアプリケーションの束として、参照の名前ごとの公開名を控える。 */
 export async function bundle(
   context: Context,
   runtime: string,
   entry: string,
-  out: { dir: string; name: string; global: string; drawn?: Bundled },
+  out: {
+    dir: string;
+    name: string;
+    global: string;
+    drawn?: Bundled;
+    application?: Bundled;
+    publishes?: Readonly<Record<string, string>>;
+  },
 ): Promise<Bundled> {
-  const share = out.drawn !== undefined;
+  const share = out.drawn !== undefined,
+    views = out.application?.views ?? {},
+    published: Record<string, View> = {};
   let offered: readonly string[] = [];
   const config: InlineConfig = {
     root: home,
@@ -242,14 +285,23 @@ export async function bundle(
     publicDir: false,
     logLevel: "warn",
     plugins: [
-      linked(context, runtime, share),
+      linked(context, runtime, share, views),
       definitionData,
       react(),
-      ...(out.drawn ? [surfaceCheck(out.drawn)] : []),
+      ...(out.drawn ? [surfaceCheck(out.drawn, views)] : []),
       {
         name: "design-built-in",
-        buildEnd() {
+        buildEnd(error) {
+          // 束を作れなかったときは、その理由をそのまま伝える。
+          if (error) return;
           if (!share) offered = this.getModuleInfo(builtIn)?.exports ?? [];
+          for (const [name, key] of Object.entries(out.publishes ?? {}))
+            published[name] = {
+              key,
+              exports:
+                must(this.getModuleInfo(slash(must(context.modules[name]))))
+                  .exports ?? [],
+            };
         },
       },
     ],
@@ -267,7 +319,19 @@ export async function bundle(
         fileName: () => `${out.name}.js`,
         cssFileName: out.name,
       },
-      rollupOptions: { output: { globals: { ...shared } } },
+      rollupOptions: {
+        output: {
+          globals: {
+            ...shared,
+            ...Object.fromEntries(
+              Object.values(views).map((v) => [
+                viewed(v.key),
+                `Assembly.${v.key}`,
+              ]),
+            ),
+          },
+        },
+      },
     },
   };
   const result = await build(config),
@@ -277,6 +341,7 @@ export async function bundle(
   const made = {
       exports: chunks.flatMap((c) => c.exports),
       builtIn: offered,
+      views: published,
       modules: chunks.flatMap((c) => c.moduleIds.map(slash)),
       kept: chunks.flatMap((c) =>
         Object.entries(c.modules)
@@ -284,7 +349,8 @@ export async function bundle(
           .map(([m]) => slash(m)),
       ),
     },
-    again = out.drawn ? twice(context, out.drawn, made) : [];
+    again = out.drawn ? twice(context, out.drawn, made) : [],
+    shipped = out.application ? copied(out.application, made) : [];
   // 直接の参照は読み込みの時点で止める。ここでは、中継のファイルと CSS を経由した取り込みを見つける。
   const indirect = share
     ? []
@@ -316,5 +382,58 @@ export async function bundle(
     );
   if (again.length)
     throw Error(`描画の束と二重に取り込む ${out.name}：${again.join("・")}`);
+  if (shipped.length)
+    throw Error(
+      `アプリケーションの束と二重に取り込む ${out.name}：${shipped.join("・")}`,
+    );
   return made;
+}
+/** 製品の実装へ渡すモジュール。描画の束と同じ準備を通し、公開する描画ごとに一つのファイルにする。React は製品のものを使い、共有する処理は二重に持たせない。 */
+export async function bundleLibrary(
+  context: Context,
+  runtime: string,
+  entries: Readonly<Record<string, string>>,
+  dir: string,
+): Promise<void> {
+  const result = await build({
+      root: home,
+      configFile: false,
+      publicDir: false,
+      logLevel: "warn",
+      plugins: [linked(context, runtime, false, {}), definitionData, react()],
+      define: { "process.env.NODE_ENV": '"production"' },
+      build: {
+        outDir: dir,
+        emptyOutDir: false,
+        copyPublicDir: false,
+        modulePreload: false,
+        target: "es2022",
+        minify: false,
+        cssCodeSplit: false,
+        lib: {
+          entry: { ...entries },
+          formats: ["es"],
+          fileName: (_, name) => `${name}.js`,
+          cssFileName: "tokens/components",
+        },
+        rollupOptions: {
+          external: /^react(-dom)?(\/|$)/,
+          // 元のファイルの場所を書き残さない。作業領域の名前が入り、作り直すたびに中身が変わる。
+          experimental: { attachDebugInfo: "none" },
+          // 公開する描画のファイルに、実体をそのまま置く。中継だけのファイルを作らない。
+          preserveEntrySignatures: "allow-extension",
+          output: { chunkFileNames: "shared/[name].js" },
+        },
+      },
+    }),
+    modules = (Array.isArray(result) ? result : [result])
+      .flatMap((r) => ("output" in r ? r.output : []))
+      .flatMap((c) => (c.type === "chunk" ? c.moduleIds : []))
+      .map((m) => slash(m).replace(/^\0/, "").replace(/\?.*$/, "")),
+    samples = `${slash(resolve(context.work, "samples"))}/`,
+    alien = modules.filter((m) => isViewing(m) || m.startsWith(samples));
+  if (alien.length)
+    throw Error(
+      `製品へ渡す描画に、閲覧画面か見本が入る ${[...new Set(alien)].join("・")}`,
+    );
 }

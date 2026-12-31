@@ -123,16 +123,28 @@
       "symbolId": "workbench-ui.test.integration.view-response",
       "kind": "test-suite",
       "path": "tests/integration/view-response.contract.test.ts",
-      "qaIds": ["QA-000006"],
-      "localTestIds": ["ERB-IT-021"],
-      "verifies": ["workbench-ui.presentation.view-validation"]
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-021"
+      ],
+      "verifies": [
+        "workbench-ui.presentation.view-validation"
+      ]
     },
     {
       "symbolId": "workbench-ui.test.integration.artifact-presentation",
       "kind": "test-suite",
       "path": "tests/integration/artifact-presentation.contract.test.ts",
-      "qaIds": ["QA-000007", "QA-000009"],
-      "localTestIds": ["EST-IT-002", "RFD-IT-024"],
+      "qaIds": [
+        "QA-000007",
+        "QA-000009"
+      ],
+      "localTestIds": [
+        "EST-IT-002",
+        "RFD-IT-024"
+      ],
       "verifies": [
         "crdd-server.presentation.client-model",
         "workbench-ui.presentation.view-validation",
@@ -143,19 +155,26 @@
       "symbolId": "workbench-ui.management.contract",
       "kind": "file",
       "path": "src/api/response.ts",
-      "archIds": ["ARCH-000013"]
+      "archIds": [
+        "ARCH-000013"
+      ]
     },
     {
       "symbolId": "workbench-ui.management.permissions",
       "kind": "file",
       "path": "src/api/access.ts",
-      "archIds": ["ARCH-000013"]
+      "archIds": [
+        "ARCH-000013"
+      ]
     },
     {
       "symbolId": "workbench-ui.presentation.view-validation",
       "kind": "file",
       "path": "src/api/response.ts",
-      "archIds": ["ARCH-000005", "ARCH-000012"]
+      "archIds": [
+        "ARCH-000005",
+        "ARCH-000012"
+      ]
     },
     {
       "symbolId": "workbench-ui.presentation.workspace-panel",
@@ -170,13 +189,18 @@
       "symbolId": "workbench-ui.presentation.workspace-diff",
       "kind": "file",
       "path": "src/components/workspace-diff.tsx",
-      "archIds": ["ARCH-000012"]
+      "archIds": [
+        "ARCH-000012"
+      ]
     },
     {
       "symbolId": "workbench-ui.presentation.repository-operation",
       "kind": "file",
       "path": "src/api/repository.ts",
-      "archIds": ["ARCH-000009", "ARCH-000012"]
+      "archIds": [
+        "ARCH-000009",
+        "ARCH-000012"
+      ]
     },
     {
       "symbolId": "workbench-ui.presentation.record-operation-panel",
@@ -277,13 +301,17 @@
       "symbolId": "workbench-ui.presentation.start-document",
       "kind": "file",
       "path": "src/index.html",
-      "archIds": ["ARCH-000012"]
+      "archIds": [
+        "ARCH-000012"
+      ]
     },
     {
       "symbolId": "workbench-ui.presentation.stylesheet",
       "kind": "file",
       "path": "src/styles/workbench.css",
-      "archIds": ["ARCH-000012"]
+      "archIds": [
+        "ARCH-000012"
+      ]
     },
     {
       "symbolId": "workbench-ui.presentation.browser-client",
@@ -382,7 +410,9 @@
       "symbolId": "workbench-ui.presentation.components.work-definition-controls",
       "kind": "file",
       "path": "src/components/work-definition-controls.tsx",
-      "archIds": ["ARCH-000012"]
+      "archIds": [
+        "ARCH-000012"
+      ]
     },
     {
       "symbolId": "workbench-ui.presentation.components.ai-profiles",
@@ -454,7 +484,9 @@
       "symbolId": "workbench-ui.presentation.ai-selection-response",
       "kind": "file",
       "path": "src/api/ai-selection.ts",
-      "archIds": ["ARCH-000012"]
+      "archIds": [
+        "ARCH-000012"
+      ]
     },
     {
       "symbolId": "workbench-ui.test.integration.profile-presentation",
@@ -490,6 +522,475 @@
         "workbench-ui.presentation.queries",
         "workbench-ui.presentation.mutations",
         "workbench-ui.presentation.repository-operation"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.journeys-flow",
+      "kind": "test-suite",
+      "path": "tests/integration/journeys/flow.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.flow.scenes",
+        "design-system-builder.flow.explore",
+        "design-system-builder.build.flow"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.journeys-workbench",
+      "kind": "test-suite",
+      "path": "tests/integration/journeys/workbench.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.placement"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.system.journeys-entry",
+      "kind": "test-suite",
+      "path": "tests/system/journeys/entry.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-052"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.compose"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.system.journeys-journeys",
+      "kind": "test-suite",
+      "path": "tests/system/journeys/journeys.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-052"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.placement",
+        "design-system-builder.renderers.web.places"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.system.journeys-leaving",
+      "kind": "test-suite",
+      "path": "tests/system/journeys/leaving.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-052"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.placement",
+        "design-system-builder.renderers.web.places"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.system.journeys-message",
+      "kind": "test-suite",
+      "path": "tests/system/journeys/message.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-052"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.messages",
+        "design-system-builder.renderers.web.modal",
+        "design-system-builder.renderers.web.built-in.timed",
+        "design-system-builder.renderers.web.built-in.clear"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-acceptance",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/acceptance.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.generator.appearance"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-allocation",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/allocation.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-053"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.compose"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-application",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/application.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.registry.context"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-boundary",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/boundary.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.registry.context"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-builder-references",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/builder-references.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.registry.usage"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-color",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/color.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.color",
+        "design-system-builder.resolver.resolve"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-computed",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/computed.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.behave"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-frame",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/frame.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.resolver.resolve"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-inheritance",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/inheritance.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.attributes",
+        "design-system-builder.resolver.resolve"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-message",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/message.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.messages"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-palette",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/palette.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.resolver.palette"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-parts",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/parts.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.behave",
+        "design-system-builder.renderers.web.compose"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-propagation",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/propagation.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.compiler"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-reach",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/reach.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.generator.appearance"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-resolver",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/resolver.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.resolver.resolve"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-responsive",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/responsive.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.resolver.resolve"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-semantic",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/semantic.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.resolver.resolve"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-series",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/series.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.series"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-source-control",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/source-control.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.behave"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-sweep-color",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/sweep/color.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.color",
+        "design-system-builder.resolver.resolve"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-system",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/system.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.build.product"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-usage",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/usage.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.registry.usage"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-viewers",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/viewers.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.index"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.system.ui-library",
+      "kind": "test-suite",
+      "path": "tests/ui/system/library.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-052"
+      ],
+      "verifies": [
+        "design-system-builder.build.library"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.system.ui-source-control",
+      "kind": "test-suite",
+      "path": "tests/ui/system/source-control.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-052"
+      ],
+      "verifies": [
+        "design-system-builder.viewer.system.live",
+        "design-system-builder.viewer.screens.live-screen"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.system.ui-viewing",
+      "kind": "test-suite",
+      "path": "tests/ui/system/viewing.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-052"
+      ],
+      "verifies": [
+        "design-system-builder.viewer.viewer",
+        "design-system-builder.viewer.trials.compare"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.scripts.test-design",
+      "kind": "file",
+      "path": "scripts/test-design.ts",
+      "archIds": [
+        "ARCH-000012"
       ]
     }
   ]

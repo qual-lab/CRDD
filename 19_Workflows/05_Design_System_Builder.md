@@ -2,7 +2,7 @@
 
 状態: 現行の操作手順
 担当責任者: Qual-Lab
-最終更新日: 2026-12-29
+最終更新日: 2026-12-31
 
 部品・ブランド・画面の定義（`04_UI/Definitions/`）から、値・描画・閲覧画面を`04_UI/Design_System/`へ生成する手順を示す。
 定義の書き方と責務の範囲は[設計書](../06_Architecture/Details/design-system-builder/01_Architecture.md)を正本とする。
@@ -168,12 +168,24 @@ npm --prefix 40_Develop/design-system-builder run flow -- UI-000021
    「見本の対象外」が出た操作は、見本に例がないことを示す。
    確かめる必要があるときだけ、応答例を足す。
 
+## 製品へ組み込む描画を作る
+
+製品のフロントエンドが読み込む描画（UI-lib）は、出力先を指定して作る。
+
+```powershell
+node template/tools/crdd-design-system-builder.ts library --root . --ui UI-000021 --out <出力先>
+```
+
+- 出力先は、生成したものだけを置くフォルダーにする。
+  製品が書いたファイルや手で変えた生成物があれば、名前を挙げて止まる。
+- 中身は[設計書](../06_Architecture/Details/design-system-builder/01_Architecture.md#ui-library)に示す。
+
 <a id="run-tests"></a>
 
 ## 試験を実行する
 
 CRDDのリポジトリでBuilderを変えたときに使う。
-必要な範囲を選び、最後に全体を1回通す。
+必要な範囲を選び、最後に「Builder全体」と「製品全体」を、順に1回ずつ通す。
 
 | 区分 | 使うとき | 実行 |
 |---|---|---|
@@ -181,10 +193,15 @@ CRDDのリポジトリでBuilderを変えたときに使う。
 | 結合 | 定義・値・構成のつながりを確かめる | `npm --prefix 40_Develop/design-system-builder run test:integration` |
 | システム | 生成と、実際のブラウザーでの操作・描画を確かめる | `npm --prefix 40_Develop/design-system-builder run test:system` |
 | 網羅 | 全ページ・全テーマ・全幅を通す | `npm --prefix 40_Develop/design-system-builder run test:sweep` |
-| 全体 | 上の4区分をまとめて通す | `npm --prefix 40_Develop/design-system-builder run test:run` |
+| Builder全体 | 上の4区分をまとめて通す | `npm --prefix 40_Develop/design-system-builder run test:run` |
+| 製品の部品・画面 | 部品・テーマ・画面の定義と表示、UI-libを確かめる | `npm --prefix 40_Develop/workbench-ui run test:design:ui` |
+| 製品の画面をまたぐ操作 | 離れる確認、画面の移動、遷移図を確かめる | `npm --prefix 40_Develop/workbench-ui run test:design:journeys` |
+| 製品の網羅 | 全配色を通す | `npm --prefix 40_Develop/workbench-ui run test:design:sweep` |
+| 製品全体 | 上の3区分をまとめて通す | `npm --prefix 40_Develop/workbench-ui run test:design` |
 
 一つのファイルだけなら、Builderのフォルダーで `node scripts/test.ts tests/system/fill.system.test.ts` のように選ぶ。
-`npm test` は、型・書式・lintの検査の後に全体を通す。
+Builderの`npm test`は、型・書式・lintの検査の後にBuilder全体を通す。
+`workbench-ui`の`npm test`は、製品の設計の試験を含まない。
 
 - 同時に動かせる実行は一つである。
   別の実行があるときは、始めずに終わる。

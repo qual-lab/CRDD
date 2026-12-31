@@ -70,3 +70,12 @@ export function assetsOf(ui: UI): Asset[] {
       );
   return list.map((a) => ({ ui: ui.id, namespace: ui.namespace, ...a }));
 }
+/** 登録した書体を読み込む CSS。at は、CSS から見た素材の置き場所。 */
+export const fontFaces = (assets: readonly Asset[], at: string): string =>
+  assets
+    .filter((a) => a.kind === "Fonts")
+    .map(
+      (a) =>
+        `@font-face{font-family:'${a.family}';font-weight:${a.weight};font-display:swap;src:url(${at}${a.namespace}/Fonts/${a.file})}\n`,
+    )
+    .join("");

@@ -10,7 +10,7 @@ import { parseArgs } from "node:util";
 import { interrupted, stoppable } from "./build/interrupt.ts";
 
 const usage =
-  "使い方：crdd-design-system-builder build [--ui <UI-ID>] [--root <対象>] [--out <出力先>]\n　　　　crdd-design-system-builder describe --ui <UI-ID> [--root <対象>] [<ID> | <部品.Variant> [<ブランド/テーマ> [narrow] [coarse]]]";
+  "使い方：crdd-design-system-builder build [--ui <UI-ID>] [--root <対象>] [--out <出力先>]\n　　　　crdd-design-system-builder library --ui <UI-ID> --out <製品の中の出力先> [--root <対象>]\n　　　　crdd-design-system-builder describe --ui <UI-ID> [--root <対象>] [<ID> | <部品.Variant> [<ブランド/テーマ> [narrow] [coarse]]]";
 const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export async function main(argv: readonly string[]): Promise<number> {
   const read = () =>
@@ -37,12 +37,16 @@ export async function main(argv: readonly string[]): Promise<number> {
   const [task, ...rest] = positionals;
   if (
     (ui !== undefined && !/^UI-\d{6}$/.test(ui)) ||
-    !(task === "build" ? !rest.length : ui && !out && task === "describe")
+    !(task === "build"
+      ? !rest.length
+      : task === "library"
+        ? ui && out && !rest.length
+        : ui && !out && task === "describe")
   ) {
     process.stderr.write(`${usage}\n`);
     return 2;
   }
-  if (task !== "build" && ui) {
+  if (task === "describe" && ui) {
     const at = resolve(root),
       { openArea, workBase } = await import("./build/work-area.ts"),
       { signal, release } = stoppable(),
@@ -69,7 +73,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     }
   }
   const start = Date.now(),
-    { buildDesign, outputOf } = await import("./build/run.ts"),
+    { buildDesign, buildLibrary, outputOf } = await import("./build/run.ts"),
     { OutputError, placesOf } = await import("./build/output.ts"),
     { warningText } = await import("./contracts/notice.ts"),
     { signal, release } = stoppable(),
@@ -80,6 +84,13 @@ export async function main(argv: readonly string[]): Promise<number> {
       ...(out ? { out: resolve(out) } : {}),
     };
   try {
+    if (task === "library" && ui && out) {
+      const made = await buildLibrary({ ...options, ui, out: resolve(out) });
+      process.stdout.write(
+        `生成 ${ui} の UI-lib → ${made.out}（${((Date.now() - start) / 1000).toFixed(1)} 秒）\n`,
+      );
+      return 0;
+    }
     const done = await buildDesign(options);
     process.stdout.write(
       "生成 " +

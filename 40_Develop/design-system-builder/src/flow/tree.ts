@@ -27,6 +27,7 @@ import {
   type Target,
 } from "../contracts/placement.ts";
 import { isEventType, opened, shapeOf, specOf } from "../contracts/shape.ts";
+import type { Omission } from "./omission.ts";
 import type { Reuse } from "./reuse.ts";
 import {
   common,
@@ -98,6 +99,8 @@ export type Elem = {
   when: readonly Unknown[];
   /** 見える条件を書いた領域が、見えるか。 */
   visible?: V;
+  /** 重ねた表示の中か。 */
+  over: boolean;
   /** 閉じている・隠している所の中か。 */
   hidden: boolean;
   words: V[];
@@ -130,6 +133,10 @@ export type Inst = {
       >
     | undefined;
   spots: Map<string, Spot[]> | undefined;
+  /** この中に、中身の組み立てを省いた配置があるか。 */
+  cut: boolean;
+  /** 置いた画面の中か。その画面へ中身を渡していれば、省ける所を構成だけでは見分けられない。 */
+  within: "root" | "view" | "filled";
 };
 /** 状態・外から受ける値の宣言。 */
 export type Held = {
@@ -258,6 +265,26 @@ export function formsOf(
   ];
   return { by, values };
 }
+/** 状態を替える処理の名前と、その状態。 */
+const settersOf = (unit: Unit): ReadonlyMap<string, string> => {
+  const known =
+    setters.get(unit) ??
+    new Map(
+      Object.keys(unit.subject.states ?? {}).map((k) => [setterOf(k), k]),
+    );
+  setters.set(unit, known);
+  return known;
+};
+const setters = new WeakMap<Unit, ReadonlyMap<string, string>>();
+/** 値の中に、差し込む中身があるか。 */
+const filled = (v: V): boolean =>
+  v instanceof Content ||
+  (v instanceof Choice
+    ? filled(v.to) || filled(v.other)
+    : !!v &&
+      typeof v === "object" &&
+      !(v instanceof Unknown || v instanceof Fn || v instanceof Scope) &&
+      Object.values(v).some(filled));
 /** 繰り返しを除いた配置。項目ごとに分けた後は、繰り返しをもう一度たどらない。同じ配置には同じ物を返す。 */
 const bares = new WeakMap<Resolved, readonly Resolved[]>();
 const bare = (r: Resolved): readonly Resolved[] => {
@@ -326,6 +353,9 @@ export class Tree {
   readonly #tracked: ReadonlySet<string>;
   readonly #tops: Map<Unit, Names>;
   readonly #reuse: Reuse | undefined;
+  readonly #omission: Omission | undefined;
+  /** 省いた配置の場所と、その持ち主・ID。 */
+  readonly #omitted = new Map<string, { unit: Unit; id: string }>();
   #reads: { state: Set<string>; given: Set<string> }[] = [];
   /** 要素を手放した後に答える、状態と外からの値。手放す前は持たない。 */
   #left: ReadonlyMap<string, { value: V }> | undefined;
@@ -338,7 +368,9 @@ export class Tree {
     tracked: ReadonlySet<string>,
     tops: Map<Unit, Names>,
     reuse?: Reuse,
+    omission?: Omission,
   ) {
+    this.#omission = omission;
     this.#reuse = reuse;
     this.#units = units;
     this.#state = state;
@@ -473,6 +505,15 @@ export class Tree {
       at,
       memo: undefined,
       spots: undefined,
+      cut: false,
+      within:
+        !at || (unit.kind === "part" && at.inst.within === "root")
+          ? "root"
+          : unit.kind === "part"
+            ? at.inst.within
+            : at.inst.within === "filled" || Object.values(props).some(filled)
+              ? "filled"
+              : "view",
     };
     if (this.insts.has(path)) this.#twice.add(path);
     this.insts.set(path, inst);
@@ -698,6 +739,21 @@ export class Tree {
       ? this.#settled(inst, name, inst.unit.source.initial(name), "=")
       : this.#authored(spec.default);
   }
+  /** 表示に使われていない状態の、いまの初めの値。姿が読んだ状態には数えない。値を求めるのに使った元だけは、姿を使い回す条件に残る。 */
+  untouched(inst: Inst, name: string): V {
+    const { held, open, deciding } = this,
+      before = [[...held], [...open], [...deciding]] as const;
+    try {
+      return this.initial(inst, name);
+    } finally {
+      held.clear();
+      for (const [k, h] of before[0]) held.set(k, h);
+      open.clear();
+      for (const [k, h] of before[1]) open.set(k, h);
+      deciding.clear();
+      for (const k of before[2]) deciding.add(k);
+    }
+  }
   /** 定義に書いた既定の値。使い回さないときは、処理が書き換えても定義が変わらないように、姿ごとに一つの写しを渡す。 */
   #authored(v: V): V {
     if (this.#reuse || !v || typeof v !== "object") return v;
@@ -751,8 +807,7 @@ export class Tree {
   }
   /** 関数が受け取る値の組。 */
   #scope(inst: Inst): Scope {
-    const states = inst.unit.subject.states ?? {},
-      setters = new Map(Object.keys(states).map((k) => [setterOf(k), k]));
+    const setters = settersOf(inst.unit);
     return new Scope((name, run) => {
       const state = setters.get(name);
       if (state)
@@ -807,7 +862,9 @@ export class Tree {
     return new Scope((id, run) => {
       const at = this.now.insts.get(inst.path),
         spots = at?.spots?.get(id) ?? [],
-        keyed = inst.unit.plan.places.get(id)?.keys.length;
+        place = inst.unit.plan.places.get(id),
+        keyed = place?.keys.length;
+      if (at?.cut && place) this.#omission?.need(inst.unit, id);
       const handle = (s: Spot | undefined): V => {
         if (!s || s.when.some((u) => !run.decide(u))) return undefined;
         return this.now.#handle(s);
@@ -825,7 +882,9 @@ export class Tree {
   }
   /** 契約に対応する配置のうち、いま置いているもの。 */
   #supporters(inst: Inst, id: string, run: Run): V[] {
-    return (this.now.insts.get(inst.path)?.spots?.get(id) ?? []).flatMap((s) =>
+    const at = this.now.insts.get(inst.path);
+    if (at?.cut) this.#omission?.need(inst.unit, id);
+    return (at?.spots?.get(id) ?? []).flatMap((s) =>
       s.when.some((u) => !run.decide(u))
         ? []
         : [
@@ -1307,6 +1366,15 @@ export class Tree {
     }
     return undefined;
   }
+  /** 省いた所にある場所か。あれば、そこを必要とする。 */
+  omitted(path: string): boolean {
+    for (const [at, { unit, id }] of this.#omitted)
+      if (path === at || path.startsWith(`${at}/`)) {
+        this.#omission?.need(unit, id);
+        return true;
+      }
+    return false;
+  }
   #place(
     r: Resolved,
     n: PartNode,
@@ -1317,8 +1385,36 @@ export class Tree {
   ): void {
     const { inst } = at,
       id = r.id ?? "",
-      path = `${inst.path}/${id}${at.keys.length ? `#${at.keys.join("#")}` : ""}`,
-      given = Object.fromEntries(
+      path = `${inst.path}/${id}${at.keys.length ? `#${at.keys.join("#")}` : ""}`;
+    // 置いた画面の、重ねた表示の外は、置く側の図に出ない。あることだけを残す。
+    // 部品の中の枠には、画面の中身が差し込まれる。省くのは、中身まで調べられる、画面自身の配置だけにする。
+    if (
+      this.#omission &&
+      inst.unit.kind !== "part" &&
+      inst.within === "view" &&
+      up &&
+      !up.over &&
+      up.inst.within === "view" &&
+      this.#omission.quiet(inst.unit, r)
+    ) {
+      inst.cut = true;
+      this.#omitted.set(path, { unit: inst.unit, id });
+      up.inside.push({
+        path,
+        id,
+        inst,
+        up,
+        props: placed,
+        when,
+        over: false,
+        hidden,
+        words: none,
+        inside: none,
+        rows: nothing,
+      });
+      return;
+    }
+    const given = Object.fromEntries(
         Object.entries(n.props ?? {})
           .filter(([, v]) => v !== undefined)
           .map(([k, v]) => [k, this.value(v, at)]),
@@ -1341,6 +1437,7 @@ export class Tree {
       up,
       props: given,
       when,
+      over: up?.over ?? false,
       hidden,
       words: [],
       inside: [],
@@ -1358,6 +1455,7 @@ export class Tree {
               ? "None"
               : textOf(given.role, true);
       else elem.role = must(n.of).slice(1);
+      if (elem.role === "Dialog") elem.over = true;
       this.#spot(at, id, { elem }, when);
       let out = hidden;
       if (seen !== undefined) {

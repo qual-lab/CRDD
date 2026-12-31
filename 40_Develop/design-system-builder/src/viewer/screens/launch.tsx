@@ -44,8 +44,16 @@ const Lack = ({ children }: { children: ReactNode }) => (
   <div role="alert">{children}</div>
 );
 /** 置く側の見本。対象の画面が出るまで、経路と条件を示す。 */
-function Placed({ way, children }: { way: Way; children: ReactNode }) {
-  const shown = useShown();
+function Placed({
+  way,
+  of,
+  children,
+}: {
+  way: Way;
+  of: string;
+  children: ReactNode;
+}) {
+  const shown = useShown(of);
   return (
     <>
       {!shown && (
@@ -111,7 +119,7 @@ export function open(
     return;
   }
   root.render(
-    <Placed way={way}>
+    <Placed way={way} of={of}>
       <way.sample.View start={start} of={of} />
     </Placed>,
   );

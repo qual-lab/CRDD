@@ -301,6 +301,6 @@ test("残す",()=>{const p=spawn(process.execPath,["-e","setTimeout(()=>{},12000
   test("ない区分は、使える区分を示して止める", async () => {
     const r = entry(area("run-unknown"), "everything");
     assert.equal(await r.code, 2);
-    assert.match(r.said(), /unit・integration・system・sweep/);
+    assert.match(r.said(), /使えるのは generic:unit・generic:integration・/);
   });
 });

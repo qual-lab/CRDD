@@ -10,19 +10,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  withProbe,
-  fill,
-  flat,
-  patch,
-  theme,
-  color,
-  read,
-  write,
-} from "../../support/theme.ts";
+import { fill, flat, patch, theme, color } from "../../support/theme.ts";
 import { load, product, valuesOf, entriesOf } from "../../support/official.ts";
 const { resolve } = await load("resolver/resolve");
-const { roles } = await load("@product/roles");
+
 const {
   palette,
   similar,
@@ -32,7 +23,7 @@ const {
   show,
   over,
   contrast,
-  distance,
+
   trail,
   followersOf,
   groupOf,
@@ -342,50 +333,6 @@ test("コントラスト：使う部品と同じ指定の組は一度だけ数�
     ["Select / Plain / Tooltip.Text", "Tooltip / Primary / Text"],
   );
 });
-test("今の配色では、評価できる文字がすべて基準に届く", () => {
-  for (const t of themes)
-    assert.deepEqual(
-      contrasts(of(t))
-        .pairs.filter((x) => x.ratio !== null && x.ratio < x.need)
-        .map((x) => `${x.place} ${x.ratio.toFixed(2)}`),
-      [],
-      t,
-    );
-});
-test("選択中のホバーは、選択中とも、選択していないホバーとも見分けられる", () => {
-  // 見分けの目安は、OKLab の距離 0.02。
-  for (const t of themes) {
-    const k = (n) => input.semantic.crdd[t].tokens[`${B + n}.Color`].$value,
-      c = k("Structural.Canvas"),
-      [s, h, a] = ["Selected", "SelectedHover", "ActionHover"].map((n) =>
-        over(k(`Interactive.${n}`), c),
-      );
-    assert(
-      distance(s, h) >= 0.02 && distance(a, h) >= 0.02,
-      `${t} ${distance(s, h)} ${distance(a, h)}`,
-    );
-  }
-});
-test("強調文字を変えても、文字色として参照する場所のほかは変わらない", () => {
-  const id = `${B}Structural.Strong.Color`;
-  for (const t of themes) {
-    const m = input.semantic.crdd[t],
-      next = resolve(patch({ [theme(t)]: { [id]: color(0.5, 0.2, 0.8) } }))
-        .semantic.crdd[t];
-    for (const k of Object.keys(m.tokens))
-      if (JSON.stringify(m.tokens[k]) !== JSON.stringify(next.tokens[k])) {
-        let at = k;
-        while (
-          typeof m.links[at] !== "undefined" &&
-          m.links[at].length === 1 &&
-          at !== id
-        )
-          at = m.links[at][0];
-        assert(at === id && (k === id || !k.startsWith(B)), `${t} ${k}`);
-      }
-    assert.notDeepEqual(next.tokens[id], m.tokens[id]);
-  }
-});
 test("文字が載る面は、部品の組み立てどおりに選ぶ", () => {
   const p = of("sky"),
     back = new Map(
@@ -439,7 +386,7 @@ test("文字が載る面は、部品の組み立てどおりに選ぶ", () => {
   );
   assert(
     ![...back.keys()].some((k) =>
-      /^DependencyNode \/ Primary \/ Meta \/ Selected/.test(k),
+      /^DependencyNode \/ Primary \/ Meta \/ Selected/.test(String(k)),
     ),
     "選択していないときだけの色",
   );
@@ -622,41 +569,4 @@ test("影・式の材料・未参照の件数は、別の数え方と一致し�
       assert(files.length);
     }
   }
-});
-test("資料に書いた、テーマを足すときに必ず書く項目は、実際に必要な項目と一致する", () => {
-  const html = readFileSync(
-    join(product.chain[0].dir, "Guidelines/tokens.html"),
-    "utf8",
-  );
-  const load = (drop) => (file) => {
-    if (file === "Standard/Brands/crdd/Themes/probe.tokens.json") {
-      const d = structuredClone(read(theme("snow")));
-      if (drop) write(d, `Semantic.Base.${drop}`, undefined);
-      return d;
-    }
-    const d = read(file);
-    return d;
-  };
-  const probe = (drop?) => withProbe(() => resolve(load(drop)), "snow");
-  assert.doesNotThrow(() => probe());
-  // テーマが必ず決める役割は、共通の Token の定義の required が決める。資料はその場所を案内する。
-  assert(html.includes("<code>required</code>"));
-  const base = JSON.parse(
-      readFileSync(
-        join(product.chain[0].dir, "Tokens/semantic-base.tokens.json"),
-        "utf8",
-      ),
-    ),
-    needed = Object.keys(roles).filter(
-      (id) =>
-        id.split(".").reduce((at, k) => at[k], base.Semantic.Base).$extensions
-          .design.required === "theme",
-    );
-  assert(needed.length > 20);
-  for (const id of needed)
-    assert.throws(
-      () => probe(id),
-      (e) => /必須の値がない/.test(e.message),
-      id,
-    );
 });

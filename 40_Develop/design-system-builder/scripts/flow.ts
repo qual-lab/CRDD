@@ -50,10 +50,7 @@ async function measure(root: string, ui: string): Promise<void> {
     ]);
     row(Array(7).fill("---"));
     flowBook(
-      product,
-      definitions,
-      usageOf(product, definitions),
-      strings,
+      { product, definitions, usage: usageOf(product, definitions), strings },
       (x) =>
         row([
           x.root.id,

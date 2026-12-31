@@ -103,11 +103,13 @@ function axesOf(made: Made): readonly Axis[] {
     ),
   }));
 }
-/** JSON の見本を、画面の見本の起動へ登録する。asks は、未保存の有無を答える公開の処理の名前。 */
+/** 未保存の有無を答える、対象の画面と公開の処理の名前。 */
+export type Asks = { id: string; method: string };
+/** JSON の見本を、画面の見本の起動へ登録する。 */
 export function screenOf(
   made: Made,
   scenes: Scenes,
-  asks: string | undefined,
+  asks: Asks | undefined,
 ): ScreenSample {
   const axes = axesOf(made);
   return {
@@ -136,7 +138,7 @@ function Screen({
   made: Made;
   scenes: Scenes;
   axes: readonly Axis[];
-  asks: string | undefined;
+  asks: Asks | undefined;
   start: Patch;
   of: string | undefined;
 }) {
@@ -172,7 +174,8 @@ function Screen({
     lack = off ?? missed;
   told.current = lack;
   const unsaved = useCallback(
-      () => (asks ? answerOf(asks).some((x) => x === true) : false),
+      () =>
+        asks ? answerOf(asks.id, asks.method).some((x) => x === true) : false,
       [asks],
     ),
     say = useCallback((text: string | undefined) => {
