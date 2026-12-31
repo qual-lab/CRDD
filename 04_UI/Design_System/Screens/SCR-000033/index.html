@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCR-000033 設定</title>
+<link rel="stylesheet" href="../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../Viewer/viewer.css">
+<script defer src="../../index.js"></script>
+<script defer src="../../Products/Workbench/system.js"></script>
+<script defer src="../../Screens/SCR-000033/SCR-000033.js"></script>
+<script defer src="../../Viewer/viewer.js"></script>
+</head><body data-owner="UI-000021" data-id="SCR-000033">
+<div class="doc"><div class="top"><div><div class="eyebrow">SCR-000033 ／ 第1版・内容未承認</div><h1 id="title">設定</h1></div><div id="tools" class="controls"></div></div>
+<div class="spec"><aside>
+<section id="purpose"><h2>概要と責務</h2>
+<p>使用中のリポジトリの設定を確かめ、AI選択の下書きを作って保存する画面。対応する設計判断は UI-000021 の K016。</p>
+<h3 id="frame">置く側との分担</h3>
+<div class="recordTable"><table><thead><tr><th>担当</th><th>決めること</th></tr></thead><tbody><tr><td>置く側の UI</td><td>設定の取得、保存の成立、共有環境の状態・移行・閉鎖の画面、画面を離れてよいかの調整</td></tr><tr><td>この画面</td><td>区分の切替、AI選択の下書き・入力・差、保存の前の検査、結果の照会、下書きの保護</td></tr></tbody></table></div>
+<ul><li>保存済みの値だけを受け取り、下書きは画面が持つ。</li><li>AI選択だけを一覧と詳細に分け、ほかの区分は読み取り専用の一枚で示す。</li></ul></section>
+<section><h2>設計根拠</h2>
+<h3 id="K001">K001 一般</h3>
+<ul><li>プロジェクトID・リポジトリID・リポジトリの役割を示す。</li><li>共有環境の状態・移行の確認・閉鎖の画面へ進む。移行と閉鎖は、管理者だけが進める。</li></ul>
+<h3 id="K002">K002 AI選択と継承</h3>
+<ul><li>左に既定値と作業分類、右に役割（実行担当・独立レビュー担当）ごとの選択を置く。</li><li>提供元・モデル・推論の強さを一組とし、提供元を替えたら残りの二つを、モデルを替えたら推論の強さを選び直す。</li><li>分類だけの選択がない役割は、既定値を継承していることと、その値を示す。</li><li>既定値を変えたときは、継承している分類への波及を示す。</li></ul>
+<h3 id="K003">K003 分類とJSON反映</h3>
+<ul><li>作業分類の追加・名前の変更・削除と、JSONでの編集ができる。</li><li>入力は「下書きに反映」で下書きに入れる。反映だけでは保存しない。</li><li>JSONは、書き方・使える名前・登録済みの分類・提供元とモデルの組を確かめ、直す所を示す。</li><li>分類の削除は、その分類だけの選択も消えることを示して確かめる。</li></ul>
+<h3 id="K004">K004 保存差分と再照会</h3>
+<ul><li>保存する変更を、変更前と変更後の組で示す。</li><li>未保存の変更の数・変更を見る・変更を破棄・保存を、下の帯に常に置く。</li><li>保存した選択は、これから始める実行で使う。進行中の実行には及ばないことと、その数を示す。</li><li>編集の間に別の保存があったときは、下書きを残し、最新の値と比べ直してから保存する。</li><li>比べ直すときは、編集を始めたときの値・下書き・最新の値の三つを比べる。両方が変えた項目だけ、どちらを使うかを選ばせ、選ぶまで保存しない。</li><li>JSONの編集を反映するときも、開いている間に選択が変わっていれば、書き換えた項目だけを同じ比べ方で載せ直す。</li><li>片方だけが変えた項目は、変えたほうの値を使う。</li></ul>
+<h3 id="K005">K005 ツール</h3>
+<ul><li>操作の履歴・AI履歴・技術記録の保持日数と、是正と再レビューの上限を示す。</li><li>設定がなく既定値を使っている項目は、そのことを示す。</li></ul>
+<h3 id="K006">K006 ネットワーク</h3>
+<ul><li>隔離した実行に許可する、追加の通信先を示す。AIの提供元への通信とは分ける。</li><li>未設定（既定の通信先を使う）、許可なし、取得できない、を区別する。</li></ul>
+<h3 id="K007">K007 離れるときの入力の保護</h3>
+<ul><li>別の画面・使用先へ移るときと、ログアウトするときは、失う入力を示して確かめる。</li><li>取り消せば、対象・入力・選択を保つ。受け付けた移動が後から断られたときも、入力は残る。</li><li>画面の中で下書きを破棄するときの確認は、別に扱う。</li></ul></section>
+<section id="layout"><h2>配置</h2>
+<div class="recordTable"><table><thead><tr><th>幅</th><th>配置</th></tr></thead><tbody><tr><td>広い幅</td><td>AI選択は、左に選択の対象、右に詳細。最初は等分で、境界を動かせる。ほかの区分は一枚</td></tr><tr><td>狭い幅</td><td>AI選択の対象と詳細を一段ずつ切り替える。未保存の変更の帯は、どちらの段にも出す</td></tr></tbody></table></div></section>
+<section id="guard"><h2>適用条件・保証</h2>
+<ul><li>結果が分からない依頼は、依頼の番号を示し、照会で確かめる。もう一度同じ依頼を出さない。照会で反映が確かめられるまで、頼んだ内容を現在の値として示さない。</li><li>選び残しがあるときは保存せず、その分類を開いて示す。</li><li>区分を切り替えても、下書きと入力は残す。</li><li>下書きか入力を残して、別の画面へ移る・ログアウトするときは、失う変更の数を示して確かめる。</li><li>変える権限がないときは、選択を読み取り専用にし、JSONは読むだけにする。</li></ul></section>
+<section id="validation"><h2>検証・未決事項</h2>
+<div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>D案との差</td><td>適用される構成の一覧の代わりに、役割ごとの選択に継承した値を直接示し、保存する変更を差で示す</td></tr><tr><td>D案との差</td><td>提供元の必須の接続先は、値を持たないため示さない</td></tr><tr><td>未決</td><td>ログインと利用枠を、選択の時点で確かめるか</td></tr><tr><td>未評価</td><td>読み上げ、実機</td></tr></tbody></table></div></section>
+<section><h2>履歴</h2>
+<p>第1版（候補）　D案の設定から起こした。</p></section>
+<p class="muted">ds.6 ／ <code class="source">04_UI/Definitions/SCR-000033/screen_definition.md</code> ／ <a href="../../Screens/UI-000021/index.html#ref-SCR-000033">直接・内包利用と版</a> ／ <a href="../../Screens/UI-000021/flow.html?scene=SCR-000033">画面遷移</a></p></aside><div><div id="views"></div></div></div></div>
+<main class="product" hidden data-id="SCR-000033" data-view-choices="{&quot;UI-000021.Settings&quot;:&quot;UI-000021 を含む&quot;,&quot;single&quot;:&quot;画面だけ&quot;}"><div id="screen"></div></main>
+</body></html>

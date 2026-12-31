@@ -5073,7 +5073,7 @@
      "connects": {
       "panel": "pane.link",
       "tabStop": "false",
-      "onMeasure": "pane.mode が \"Hug\" なら fitted、ほかは なし"
+      "onMeasure": "stacked または pane.track.mode が \"Hug\" なら fitted、ほかは なし"
      }
     },
     {
@@ -5468,7 +5468,14 @@
      }
     },
     "events": {},
-    "methods": {}
+    "methods": {
+     "visit": {
+      "args": [
+       "text"
+      ],
+      "note": "節の見出しへ送り、焦点を移す。利用側は、別の画面から節を指して開いたときに使う"
+     }
+    }
    }
   },
   {
@@ -7531,6 +7538,9 @@
      },
      "collapseAll": {
       "note": "すべての枝を閉じる"
+     },
+     "focus": {
+      "note": "焦点の行（最後に選んだ行、なければ選択中の行か先頭の行）へ焦点を移す"
      }
     }
    }
@@ -8319,7 +8329,11 @@
       ]
      }
     },
-    "methods": {}
+    "methods": {
+     "focus": {
+      "note": "焦点の行へ焦点を移す"
+     }
+    }
    }
   },
   {
@@ -8584,7 +8598,11 @@
       ]
      }
     },
-    "methods": {}
+    "methods": {
+     "focus": {
+      "note": "列の並びへ焦点を移す"
+     }
+    }
    }
   },
   {
@@ -9838,7 +9856,11 @@
       ]
      }
     },
-    "methods": {}
+    "methods": {
+     "focus": {
+      "note": "焦点の行へ焦点を移す"
+     }
+    }
    }
   },
   {
@@ -13926,6 +13948,9 @@
        "DependencyView"
       ],
       "note": "view で得た表示範囲へ戻す"
+     },
+     "focus": {
+      "note": "選択中の項目か、先頭の項目へ焦点を移す"
      }
     }
    }
@@ -16876,7 +16901,7 @@
      "parent": "Single",
      "slot": "children",
      "of": "@Text",
-     "when": "「piece.kind が \"plain\" または piece.kind が \"comment\"」でない"
+     "when": "「piece.kind が \"plain\" または piece.kind が \"comment\" または piece.kind が \"match\"」でない"
     },
     {
      "id": "Container",
@@ -16888,7 +16913,38 @@
      "connects": {
       "role": "shown なら \"Region\"、ほかは \"None\"",
       "label": "shown なら label、ほかは なし",
-      "tabStop": "shown"
+      "tabStop": "shown",
+      "memory": "shown かつ memoryId がある なら memoryId、ほかは なし"
+     }
+    },
+    {
+     "id": "Reporter",
+     "kind": "built",
+     "part": "Reporter",
+     "depth": 1,
+     "parent": "Container",
+     "slot": "children",
+     "of": "@Region",
+     "when": "shown かつ query がある",
+     "connects": {
+      "decorative": "true",
+      "watch": "summary",
+      "onSettled": "tell"
+     }
+    },
+    {
+     "id": "Seeker",
+     "kind": "built",
+     "part": "Seeker",
+     "depth": 1,
+     "parent": "Container",
+     "slot": "children",
+     "of": "@Region",
+     "when": "shown かつ query がある",
+     "connects": {
+      "decorative": "true",
+      "watch": "asked",
+      "onSettled": "arrive"
      }
     },
     {
@@ -16954,6 +17010,19 @@
      "when": "piece.kind が \"comment\""
     },
     {
+     "id": "Match",
+     "kind": "built",
+     "part": "Match",
+     "depth": 3,
+     "parent": "Line",
+     "slot": "children",
+     "of": "@Text",
+     "when": "piece.kind が \"match\"",
+     "connects": {
+      "role": "\"Mark\""
+     }
+    },
+    {
      "id": "Word",
      "kind": "built",
      "part": "Word",
@@ -16961,7 +17030,7 @@
      "parent": "Line",
      "slot": "children",
      "of": "@Text",
-     "when": "「piece.kind が \"plain\" または piece.kind が \"comment\"」でない"
+     "when": "「piece.kind が \"plain\" または piece.kind が \"comment\" または piece.kind が \"match\"」でない"
     }
    ],
    "contract": {
@@ -17007,10 +17076,34 @@
        "$": "str",
        "id": "Standard.CodeViewer.Label"
       }
+     },
+     "memoryId": {
+      "type": "text?",
+      "note": "読んでいた位置を覚える名前。省くと覚えない"
+     },
+     "query": {
+      "type": "text",
+      "default": "",
+      "note": "強調する語"
      }
     },
-    "events": {},
-    "methods": {}
+    "events": {
+     "onStatusChange": {
+      "type": "event?",
+      "args": [
+       "CodeMatches"
+      ],
+      "note": "外部の検索欄が使う、一致の数と現在の位置。current は 1 から数え、一致なしは 0"
+     }
+    },
+    "methods": {
+     "find": {
+      "args": [
+       "CodeDirection"
+      ],
+      "note": "検索の一致の前後へ移る"
+     }
+    }
    }
   },
   {

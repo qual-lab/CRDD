@@ -5094,7 +5094,7 @@
      "connects": {
       "panel": "pane.link",
       "tabStop": "false",
-      "onMeasure": "pane.mode が \"Hug\" なら fitted、ほかは なし"
+      "onMeasure": "stacked または pane.track.mode が \"Hug\" なら fitted、ほかは なし"
      }
     },
     {
@@ -5489,7 +5489,14 @@
      }
     },
     "events": {},
-    "methods": {}
+    "methods": {
+     "visit": {
+      "args": [
+       "text"
+      ],
+      "note": "節の見出しへ送り、焦点を移す。利用側は、別の画面から節を指して開いたときに使う"
+     }
+    }
    }
   },
   {
@@ -7552,6 +7559,9 @@
      },
      "collapseAll": {
       "note": "すべての枝を閉じる"
+     },
+     "focus": {
+      "note": "焦点の行（最後に選んだ行、なければ選択中の行か先頭の行）へ焦点を移す"
      }
     }
    }
@@ -8340,7 +8350,11 @@
       ]
      }
     },
-    "methods": {}
+    "methods": {
+     "focus": {
+      "note": "焦点の行へ焦点を移す"
+     }
+    }
    }
   },
   {
@@ -8605,7 +8619,11 @@
       ]
      }
     },
-    "methods": {}
+    "methods": {
+     "focus": {
+      "note": "列の並びへ焦点を移す"
+     }
+    }
    }
   },
   {
@@ -9859,7 +9877,11 @@
       ]
      }
     },
-    "methods": {}
+    "methods": {
+     "focus": {
+      "note": "焦点の行へ焦点を移す"
+     }
+    }
    }
   },
   {
@@ -13947,6 +13969,9 @@
        "DependencyView"
       ],
       "note": "view で得た表示範囲へ戻す"
+     },
+     "focus": {
+      "note": "選択中の項目か、先頭の項目へ焦点を移す"
      }
     }
    }
@@ -16897,7 +16922,7 @@
      "parent": "Single",
      "slot": "children",
      "of": "@Text",
-     "when": "「piece.kind が \"plain\" または piece.kind が \"comment\"」でない"
+     "when": "「piece.kind が \"plain\" または piece.kind が \"comment\" または piece.kind が \"match\"」でない"
     },
     {
      "id": "Container",
@@ -16909,7 +16934,38 @@
      "connects": {
       "role": "shown なら \"Region\"、ほかは \"None\"",
       "label": "shown なら label、ほかは なし",
-      "tabStop": "shown"
+      "tabStop": "shown",
+      "memory": "shown かつ memoryId がある なら memoryId、ほかは なし"
+     }
+    },
+    {
+     "id": "Reporter",
+     "kind": "built",
+     "part": "Reporter",
+     "depth": 1,
+     "parent": "Container",
+     "slot": "children",
+     "of": "@Region",
+     "when": "shown かつ query がある",
+     "connects": {
+      "decorative": "true",
+      "watch": "summary",
+      "onSettled": "tell"
+     }
+    },
+    {
+     "id": "Seeker",
+     "kind": "built",
+     "part": "Seeker",
+     "depth": 1,
+     "parent": "Container",
+     "slot": "children",
+     "of": "@Region",
+     "when": "shown かつ query がある",
+     "connects": {
+      "decorative": "true",
+      "watch": "asked",
+      "onSettled": "arrive"
      }
     },
     {
@@ -16975,6 +17031,19 @@
      "when": "piece.kind が \"comment\""
     },
     {
+     "id": "Match",
+     "kind": "built",
+     "part": "Match",
+     "depth": 3,
+     "parent": "Line",
+     "slot": "children",
+     "of": "@Text",
+     "when": "piece.kind が \"match\"",
+     "connects": {
+      "role": "\"Mark\""
+     }
+    },
+    {
      "id": "Word",
      "kind": "built",
      "part": "Word",
@@ -16982,7 +17051,7 @@
      "parent": "Line",
      "slot": "children",
      "of": "@Text",
-     "when": "「piece.kind が \"plain\" または piece.kind が \"comment\"」でない"
+     "when": "「piece.kind が \"plain\" または piece.kind が \"comment\" または piece.kind が \"match\"」でない"
     }
    ],
    "contract": {
@@ -17028,10 +17097,34 @@
        "$": "str",
        "id": "Standard.CodeViewer.Label"
       }
+     },
+     "memoryId": {
+      "type": "text?",
+      "note": "読んでいた位置を覚える名前。省くと覚えない"
+     },
+     "query": {
+      "type": "text",
+      "default": "",
+      "note": "強調する語"
      }
     },
-    "events": {},
-    "methods": {}
+    "events": {
+     "onStatusChange": {
+      "type": "event?",
+      "args": [
+       "CodeMatches"
+      ],
+      "note": "外部の検索欄が使う、一致の数と現在の位置。current は 1 から数え、一致なしは 0"
+     }
+    },
+    "methods": {
+     "find": {
+      "args": [
+       "CodeDirection"
+      ],
+      "note": "検索の一致の前後へ移る"
+     }
+    }
    }
   },
   {
@@ -22915,9 +23008,154 @@
    "path": "Screens/SCR-000023/index.html"
   },
   {
+   "id": "SCR-000024",
+   "name": "サマリー",
+   "path": "Screens/SCR-000024/index.html"
+  },
+  {
+   "id": "SCR-000025",
+   "name": "計画と作業",
+   "path": "Screens/SCR-000025/index.html"
+  },
+  {
+   "id": "SCR-000026",
+   "name": "トピック",
+   "path": "Screens/SCR-000026/index.html"
+  },
+  {
+   "id": "SCR-000027",
+   "name": "宿題一覧・詳細",
+   "path": "Screens/SCR-000027/index.html"
+  },
+  {
+   "id": "SCR-000028",
+   "name": "会議",
+   "path": "Screens/SCR-000028/index.html"
+  },
+  {
+   "id": "SCR-000029",
+   "name": "ファイル",
+   "path": "Screens/SCR-000029/index.html"
+  },
+  {
+   "id": "SCR-000030",
+   "name": "リポジトリ管理",
+   "path": "Screens/SCR-000030/index.html"
+  },
+  {
+   "id": "SCR-000031",
+   "name": "作業領域管理",
+   "path": "Screens/SCR-000031/index.html"
+  },
+  {
+   "id": "SCR-000032",
+   "name": "ユーザー管理",
+   "path": "Screens/SCR-000032/index.html"
+  },
+  {
+   "id": "SCR-000033",
+   "name": "設定",
+   "path": "Screens/SCR-000033/index.html"
+  },
+  {
    "id": "SCR-000034",
    "name": "プロフィール",
    "path": "Screens/SCR-000034/index.html"
+  },
+  {
+   "id": "SCR-000035",
+   "name": "トピック作成",
+   "path": "Screens/SCR-000035/index.html"
+  },
+  {
+   "id": "SCR-000036",
+   "name": "会議登録",
+   "path": "Screens/SCR-000036/index.html"
+  },
+  {
+   "id": "SCR-000037",
+   "name": "既存リポジトリの登録",
+   "path": "Screens/SCR-000037/index.html"
+  },
+  {
+   "id": "SCR-000038",
+   "name": "Isolation 追加",
+   "path": "Screens/SCR-000038/index.html"
+  },
+  {
+   "id": "SCR-000039",
+   "name": "マージ",
+   "path": "Screens/SCR-000039/index.html"
+  },
+  {
+   "id": "SCR-000040",
+   "name": "サブモジュール追加",
+   "path": "Screens/SCR-000040/index.html"
+  },
+  {
+   "id": "SCR-000041",
+   "name": "サブモジュールの版切替",
+   "path": "Screens/SCR-000041/index.html"
+  },
+  {
+   "id": "SCR-000042",
+   "name": "案件の比較",
+   "path": "Screens/SCR-000042/index.html"
+  },
+  {
+   "id": "SCR-000043",
+   "name": "管理者の交代",
+   "path": "Screens/SCR-000043/index.html"
+  },
+  {
+   "id": "SCR-000044",
+   "name": "緊急失効",
+   "path": "Screens/SCR-000044/index.html"
+  },
+  {
+   "id": "SCR-000045",
+   "name": "利用終了と残務の引き受け",
+   "path": "Screens/SCR-000045/index.html"
+  },
+  {
+   "id": "SCR-000046",
+   "name": "管理権限の再確立を申請",
+   "path": "Screens/SCR-000046/index.html"
+  },
+  {
+   "id": "SCR-000047",
+   "name": "管理権限の再確立を承認",
+   "path": "Screens/SCR-000047/index.html"
+  },
+  {
+   "id": "SCR-000048",
+   "name": "管理権限を引き受ける",
+   "path": "Screens/SCR-000048/index.html"
+  },
+  {
+   "id": "SCR-000049",
+   "name": "自分のデータと依頼",
+   "path": "Screens/SCR-000049/index.html"
+  },
+  {
+   "id": "SCR-000050",
+   "name": "外部送信の確認と結果",
+   "path": "Screens/SCR-000050/index.html"
+  },
+  {
+   "id": "SCR-000051",
+   "name": "利用可否と停止の影響",
+   "path": "Screens/SCR-000051/index.html"
+  },
+  {
+   "id": "SCR-000052",
+   "name": "移行の照合",
+   "path": "Screens/SCR-000052/index.html"
+  },
+  {
+   "id": "SCR-000053",
+   "name": "環境の閉鎖と引き渡し",
+   "path": "Screens/SCR-000053/index.html"
   }
  ]
 }

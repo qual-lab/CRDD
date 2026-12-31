@@ -1736,6 +1736,20 @@
       ]
     },
     {
+      "symbolId": "design-system-builder.test.unit.forms",
+      "kind": "test-suite",
+      "path": "tests/unit/forms.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-054"
+      ],
+      "verifies": [
+        "design-system-builder.flow.tree"
+      ]
+    },
+    {
       "symbolId": "design-system-builder.test.system.agreement",
       "kind": "test-suite",
       "path": "tests/system/agreement.system.test.ts",
@@ -2645,6 +2659,21 @@
       "symbolId": "design-system-builder.test.system.official-leaving",
       "kind": "test-suite",
       "path": "tests/system/official/leaving.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-052"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.placement",
+        "design-system-builder.renderers.web.places"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.official-journeys",
+      "kind": "test-suite",
+      "path": "tests/system/official/journeys.system.test.ts",
       "qaIds": [
         "QA-000006"
       ],

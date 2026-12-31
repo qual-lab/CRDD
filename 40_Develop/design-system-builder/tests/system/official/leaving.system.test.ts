@@ -70,11 +70,23 @@ function prepared(name: string, supports = wired): string {
 ${before_}`,
     );
   assert.notEqual(next, old);
-  writeFileSync(file, next);
-  // 組み込む側から届く失効を、通信の代わりに、見本の操作の応答で起こす。
+  // 組み込む側から届く失効を、通信の代わりに起こす通知。プロフィールの一つの操作に、この写しでだけ結び付ける。
+  const opening = "openPersonal:event('openPersonal')",
+    events = "\n events:{\n";
+  assert.ok(next.includes(opening) && next.includes(events));
+  writeFileSync(
+    file,
+    next
+      .replace(opening, "openPersonal:event('lapse')")
+      .replace(
+        events,
+        () =>
+          `${events}  lapse:{returns:'text?',note:'失効が届いたことにする'},\n`,
+      ),
+  );
   const sample = at(ui, "Samples/sample.json"),
     made = JSON.parse(readFileSync(sample, "utf8"));
-  made.events.openPersonal = [
+  made.events.lapse = [
     // 確認の途中で、組み込む側が使用先を確かめ直す。画面は残る。
     {
       from: { current: "files" },
@@ -88,6 +100,7 @@ ${before_}`,
           repositories: true,
           workspaces: true,
           users: false,
+          procedures: false,
           settings: true,
         },
       },
@@ -113,6 +126,7 @@ ${before_}`,
           repositories: false,
           workspaces: false,
           users: false,
+          procedures: false,
           settings: false,
         },
       },
@@ -180,6 +194,11 @@ describe("複数の編集画面の、未保存の確認", {
       };
     return Object.assign(t, {
       press,
+      /** 左の機能の入口を押す。画面の中にも、同じ語を含む操作がある。 */
+      go: (n: string) =>
+        t.run(
+          `(()=>{const e=[...document.querySelectorAll('nav button')].filter(e=>e.checkVisibility()).find(e=>(${named})(e)===${JSON.stringify(n)});if(!e)throw Error('入口がない ${n}');e.focus();e.click();return new Promise(r=>requestAnimationFrame(()=>setTimeout(()=>requestAnimationFrame(()=>r(1)),60)))})()`,
+        ),
       draft: async () => {
         await press("コミット ⌃");
         await t.run(
@@ -194,7 +213,7 @@ dialogs:document.querySelectorAll('dialog[open]').length,
 asks:${seen}.map(${named}).filter(x=>x.endsWith('を捨てる')),
 draft:document.querySelector('textarea')?.value,
 memos:text.match(/\\S+＝\\S+/g)??[],
-at:[...new Set([...document.querySelectorAll('[aria-current]')].filter(e=>e.checkVisibility()).map(${named}))].join()}})()`,
+at:[...new Set([...document.querySelectorAll('nav [aria-current]')].filter(e=>e.checkVisibility()).map(${named}))].join()}})()`,
         ),
     });
   };
@@ -218,7 +237,12 @@ at:[...new Set([...document.querySelectorAll('[aria-current]')].filter(e=>e.chec
     await t.press("トピック");
     assert.deepEqual(await t.now(), asking);
     await t.press("横を捨てる");
-    assert.deepEqual(await t.now(), { ...quiet, memos: [], at: "トピック" });
+    assert.deepEqual(await t.now(), {
+      ...quiet,
+      memos: [],
+      // 着いた画面は、詳細の節の現在地も示す。
+      at: "トピック,概要",
+    });
     assert.deepEqual(t.errors, []);
   });
   test("同時に置いた編集画面は、置いた順に一つずつ確かめ、一つでも断れば移らず、どの入力も残す", async () => {
@@ -255,7 +279,8 @@ at:[...new Set([...document.querySelectorAll('[aria-current]')].filter(e=>e.chec
     assert.deepEqual(await t.now(), {
       ...quiet,
       memos: [],
-      at: "計画と作業",
+      // 着いた画面は、詳細の節の現在地も示す。
+      at: "計画と作業,概要",
     });
     assert.deepEqual(t.errors, []);
   });
@@ -305,8 +330,7 @@ at:[...new Set([...document.querySelectorAll('[aria-current]')].filter(e=>e.chec
   });
   test("確認の途中で使用先が外から替わったら、待っていた移動を捨て、残った確認への答えでは移らない", async () => {
     const t = await opened();
-    await t.press("トピック");
-    await t.press("ファイル");
+    await t.go("ファイル");
     await t.press("ui-perfを書く");
     await t.press("会議");
     const asked = (await t.now()) as { asks: string[]; at: string };
@@ -319,7 +343,7 @@ at:[...new Set([...document.querySelectorAll('[aria-current]')].filter(e=>e.chec
     // 改めて移れば、改めて確かめる。
     await t.press("会議");
     await t.press("ui-perfを捨てる");
-    assert.equal(((await t.now()) as { at: string }).at, "会議");
+    assert.equal(((await t.now()) as { at: string }).at, "会議,要約");
     assert.deepEqual(t.errors, []);
   });
   test("連携とログアウトの結果を待つ間は、焦点を残したまま、もう一度は受けない", async () => {
@@ -344,9 +368,7 @@ at:[...new Set([...document.querySelectorAll('[aria-current]')].filter(e=>e.chec
   });
   test("繰り返して置いた編集画面も、書いたものだけを、それぞれ一度ずつ確かめる", async () => {
     const t = await opened();
-    // ソース管理の中にも、名前に「ファイル」を含む操作がある。
-    await t.press("トピック");
-    await t.press("ファイル");
+    await t.go("ファイル");
     const names = ((await t.now()) as { memos: string[] }).memos.map(
       (x) => x.split("＝")[0],
     );
@@ -360,7 +382,11 @@ at:[...new Set([...document.querySelectorAll('[aria-current]')].filter(e=>e.chec
     await t.press(`${first}を捨てる`);
     assert.deepEqual(await asks(), [`${third}を捨てる`]);
     await t.press(`${third}を捨てる`);
-    assert.deepEqual(await t.now(), { ...quiet, memos: [], at: "会議" });
+    assert.deepEqual(await t.now(), {
+      ...quiet,
+      memos: [],
+      at: "会議,要約",
+    });
     assert.deepEqual(t.errors, []);
   });
 });

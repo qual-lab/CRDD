@@ -41,7 +41,7 @@ import {
   type Subject,
 } from "../../src/contracts/placement.ts";
 import type { InputSpec } from "../../src/contracts/shape.ts";
-import { launchesOf } from "../../src/build/starts.ts";
+import { checkStarts, launchesOf } from "../../src/build/starts.ts";
 import { screenSubject, uiSubject } from "../../src/registry/compositions.ts";
 type Part = Partial<Authored> & { owner: string };
 const run = () => undefined;
@@ -963,5 +963,18 @@ describe("UI を起点に画面を開く値は、条件から決まるときだ�
     assert.equal(start(bind("note"), { note: "text?" }), undefined);
     assert.equal(start(present(bind("note")), { note: "text?" }), undefined);
     assert.equal(start(not(equals("n", "log")), { n: "text" }), undefined);
+  });
+  test("配置にない名前の開始値は、使える名前を示して止まる", () => {
+    const launches = [
+      { key: "UI-000009.Page", from: "UI-000009", at: "Page" },
+      { key: "UI-000008.Hall", from: "UI-000008", at: "Hall" },
+    ];
+    checkStarts("UI-000009", ["Page"], launches);
+    checkStarts("UI-000009", [], []);
+    // ほかの UI の配置の名前も、この UI では使えない。
+    assert.throws(
+      () => checkStarts("UI-000009", ["Page", "Hall", "Paeg"], launches),
+      /^Error: UI-000009\/Samples starts：画面の配置にない名前 Hall・Paeg（使える名前：Page）$/,
+    );
   });
 });

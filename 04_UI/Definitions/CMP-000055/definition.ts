@@ -151,6 +151,7 @@ export default {
   }},
   measured:{args:['number'],run:({setWidth}:Methods,to:number)=>setWidth(to)},
   turn:{args:['text'],run:({setDirection}:Methods,to:string)=>setDirection(to as DependencyDirection)},
+  focus:{public:true,note:'選択中の項目か、先頭の項目へ焦点を移す',run:({entry,children}:Methods)=>{if(entry)children.Node(entry)?.focus()}},
   pick:{args:['text'],run:({setActive,onSelect}:Methods,id:string)=>{setActive(id);onSelect(id)}},
   // 項目を描く領域の中央へ移し、焦点を置く。
   show:{args:['text'],run:({plan,children,setActive}:Methods,id:string)=>{

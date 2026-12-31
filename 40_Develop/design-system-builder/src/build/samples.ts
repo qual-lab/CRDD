@@ -25,6 +25,8 @@ import {
   inferred,
   type Json,
   misfit,
+  nextOf,
+  strayAny,
   type OptionFile,
   overlaps,
   type Patch,
@@ -485,6 +487,8 @@ export function compileSample(
     variants?: readonly string[];
     where: string;
     unfit?: Unfit;
+    /** 選択肢 → 候補 → 持ち込んだ画面。 */
+    origin?: Made["origin"];
   },
   entry: (of: string) => Target | undefined,
 ): Compiled {
@@ -592,35 +596,84 @@ export function compileSample(
           ? Object.values(ordered).filter((o) => typeof o === "string")
           : []),
       ]);
-    const raised = (v: unknown) => isMarker(v) && v.$ === "raised";
+    const raised = (v: unknown) => isMarker(v) && v.$ === "raised",
+      /** 今の値の一部だけを替える書き方か。 */
+      partly = (v: unknown) =>
+        (v as { $?: unknown } | null | undefined)?.$ === "change";
     const examples = Object.fromEntries(
       [...keys].map((k) => [
         k,
         [
           base[k],
           ...all.flatMap((x) =>
-            Object.hasOwn(x.set, k) && !raised(x.set[k]) ? [x.set[k]] : [],
+            Object.hasOwn(x.set, k) && !raised(x.set[k]) && !partly(x.set[k])
+              ? [x.set[k]]
+              : [],
           ),
         ].map((x) => seenAs(x)),
       ]),
     );
     const d = derive(at, s, own, entry, examples),
       look = looking(d.subject.types ?? {}, entry);
-    const check = (set: Patch, where: string, event?: Heard) => {
-      for (const [k, v] of Object.entries(set)) {
-        const spec = must(d.types[k]);
-        if (raised(v)) {
-          const { at: i } = v as unknown as { at: number };
-          if (event?.args && event.args[i] === undefined)
-            wrong.push(`${where}.${k}：通知が渡さない引数 ${i}`);
-          continue;
+    const notHere = "どの値でもよい印は、応答例の引数にだけ書く",
+      check = (set: Patch, where: string, event?: Heard, from?: Patch) => {
+        const stray = strayAny(set);
+        if (stray) wrong.push(`${where}：${notHere} ${stray}`);
+        for (const [k, given] of Object.entries(set)) {
+          const spec = must(d.types[k]),
+            v: unknown = given;
+          if (partly(v)) {
+            if (!event) {
+              wrong.push(
+                `${where}.${k}：一部だけの変更は、応答例の set にだけ書く`,
+              );
+              continue;
+            }
+            // 前提に当てはまるすべての例へ重ね、できた値を型と照らす。違う形の例に合わない書き方も見つける。
+            const fitting = (name: string) =>
+                (examples[name] ?? []).filter(
+                  (y) =>
+                    y !== undefined &&
+                    (from?.[name] === undefined ||
+                      holds(seenAs(from[name]), y)),
+                ),
+              before = fitting(k),
+              whys = new Set<string>();
+            if (!before.length) {
+              wrong.push(`${where}.${k}：変える前の値の例がない`);
+              continue;
+            }
+            for (const now of before) {
+              const next = nextOf(
+                  now,
+                  given,
+                  undefined,
+                  (why) =>
+                    whys.add(
+                      `${where}.${k}${why.startsWith("[") ? "" : " "}${why}`,
+                    ),
+                  (name) => fitting(name)[0],
+                ),
+                why = misfit(seenAs(next), spec, look, k);
+              if (why) whys.add(`${where}：${why}`);
+            }
+            wrong.push(...whys);
+            continue;
+          }
+          if (raised(v)) {
+            const { at: i } = v as unknown as { at: number };
+            if (event?.args && event.args[i] === undefined)
+              wrong.push(`${where}.${k}：通知が渡さない引数 ${i}`);
+            continue;
+          }
+          const why = misfit(seenAs(v), spec, look, k);
+          if (why) wrong.push(`${where}：${why}`);
         }
-        const why = misfit(seenAs(v), spec, look, k);
-        if (why) wrong.push(`${where}：${why}`);
-      }
-    };
+      };
     for (const [k, spec] of Object.entries(d.types)) {
-      const why = misfit(seenAs(base[k]), spec, look, k);
+      const why =
+        misfit(seenAs(base[k]), spec, look, k) ??
+        (strayAny(base[k]) && notHere);
       if (why) wrong.push(`${at} properties：${why}`);
     }
     for (const x of sets) check(x.set, x.at);
@@ -651,7 +704,9 @@ export function compileSample(
         }
         const set = patch(x.set, where),
           from = x.from === undefined ? undefined : patch(x.from, where);
-        check(set, where, e);
+        check(set, where, e, from);
+        const stray = strayAny(from);
+        if (stray) wrong.push(`${where}：${notHere} ${stray}`);
         for (const [k, v] of Object.entries(from ?? {}))
           if (!examples[k]?.some((y) => holds(seenAs(v), y)))
             wrong.push(`${where}：前提に当てはまる見本の値がない ${k}`);
@@ -675,7 +730,9 @@ export function compileSample(
           });
         }
         if (e.returns !== undefined) {
-          const why = misfit(x.returns, { type: e.returns }, look, "戻り値");
+          const why =
+            misfit(x.returns, { type: e.returns }, look, "戻り値") ??
+            (strayAny(x.returns) && notHere);
           if (why) wrong.push(`${where}：${why}`);
         } else if (x.returns !== undefined)
           wrong.push(`${where}：答えを受け取らない通知に、戻り値を書いている`);
@@ -822,6 +879,9 @@ export function compileSample(
     preview: plain(preview),
     options,
     ...(Object.keys(own.unfit ?? {}).length ? { unfit: own.unfit } : {}),
+    ...(own.origin && Object.keys(own.origin).length
+      ? { origin: own.origin }
+      : {}),
     ...(file.when ? { when: file.when } : {}),
     ...(file.start ? { startWith: file.start } : {}),
     ...(file.resets ? { resets: file.resets } : {}),
@@ -1183,26 +1243,40 @@ export function writeSamples(
             reading,
           ) as SampleFile,
         unfit: Record<string, readonly string[]> = {},
+        origin: Record<string, Record<string, string[]>> = {},
+        base = read(o.id, o.dir),
         file = [...((reading.read(at) as SampleFile).with ?? [])].reduce(
           (f, id) => {
             const screen = must(entry(id)),
               own = inputsOf(screen),
               look = looking({}, entry),
+              given = read(id, must(reading.dirs.get(id))),
               made = carry(
                 f,
-                read(id, must(reading.dirs.get(id))),
+                given,
                 placing(o.id, id),
                 inputsOf(must(entry(o.of))),
                 (k) => own[k] && choicesOf(own[k], look),
               );
-            Object.assign(unfit, made.unfit);
+            // 同じ名前の選択肢を、複数の画面が持つことがある。
+            for (const [k, list] of Object.entries(made.unfit))
+              unfit[k] = [...(unfit[k] ?? []), ...list];
+            for (const [k, x] of Object.entries(given.options ?? {})) {
+              const written = base.options?.[k],
+                brought = origin[k] ?? {};
+              if (typeof x === "string") continue;
+              for (const c of Object.keys(x))
+                if (!(typeof written === "object" && Object.hasOwn(written, c)))
+                  brought[c] = [...(brought[c] ?? []), id];
+              if (Object.keys(brought).length) origin[k] = brought;
+            }
             return made.file;
           },
-          read(o.id, o.dir),
+          base,
         );
       options.set(
         o.id,
-        emit(o.id, compileSample(file, { ...o, where, unfit }, entry)),
+        emit(o.id, compileSample(file, { ...o, where, unfit, origin }, entry)),
       );
       done.add(o.id);
     } catch (e) {

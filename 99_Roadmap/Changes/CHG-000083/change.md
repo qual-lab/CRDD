@@ -116,7 +116,8 @@ Slotの件数・公開契約の差は[公開Interfaceの自動生成とSlotの�
 Builder の、旧版の保護・同時の実行・試験の負荷の改善と、通知の位置の是正は、[仕上げと Builder の改善](ui-review/messages-and-transitions.md#builder-hardening)に記録する。
 試験の同時実行と資源の上限の見直しは、[試験の実行方式と資源の見直し](ui-review/messages-and-transitions.md#test-resources)に記録する。
 異常時の処理、画面遷移の抽出の時間、生成物の重複の見直しと実測は、[異常時の処理・生成の速さ・生成物の重複の見直し](ui-review/messages-and-transitions.md#generation-review)に記録する。
-Workbench の共通枠と、ログイン・利用開始・プロフィールの設計（⑥-1）は、[Workbenchの共通枠と入口の設計](ui-review/workbench-shell.md)に記録する。
+Workbench の共通枠と全33画面の設計（⑥）は、[Workbenchの共通枠と全画面の設計](ui-review/workbench-shell.md)に記録する。
+人のレビューは、その[案内](ui-review/workbench-shell.md#human-review)から始める。
 新しく作るときの規定12項目・手順・終える条件は、[規則改定案の基盤の規定](ui-review/25_UI.md#foundation-rules)にまとめた。
 
 ### 色の割当の再整理とColor Palette（2026-12-27）
@@ -2880,10 +2881,10 @@ Phase／Gateを利用する場合だけ行を追加する。利用しない場�
 - UI工程の確認・通知（Message）と画面遷移図で残した作業（[一覧](ui-review/messages-and-transitions.md#remaining)）：実機のタッチ・読み上げ・Safari と Firefox での確認、`SPEC-000031`・`BHV-000031` が指す旧番号の UI との対応、拒否と結果不明の知らせ方（契機：UI・SPEC の再分析と本体実装）。
   担当：この変更の作業者。
   画面の外を開く `openSource` の開き方は、操作の性質で使い分ける（[人の判断の反映](ui-review/workbench-shell.md)の7章）。
-  操作ごとの割当は⑥-4で決める。
-- Design System Builder の改善で残した作業（[一覧](ui-review/messages-and-transitions.md#generation-review)の「残る範囲」）：変わらない画面の遷移を前回の出力から使う差分生成は、利用者の判断で見送った。再検討の契機は、実際の画面で全体の生成が続けて60秒を超えるか、編集と作り直しの繰り返しが開発を妨げたとき（25画面ほどを目安。担当：この変更の作業者）。実際の画面での性能の測定は、⑥の進行に合わせて行う。
-- Workbench の共通枠と入口（⑥-1）は、設計候補として完了した。残した作業（[一覧](ui-review/workbench-shell.md)の「残る範囲」）の担当と契機は一覧に書く。
-- 共通部品の視覚的な調整課題は、[一覧](ui-review/workbench-shell.md#visual-issues)に集め、全画面を作った後の⑥-7で横断して確かめる。
+  操作ごとの割当は⑥-4で候補を決め、[人の判断](ui-review/workbench-shell.md#review-decisions)を待つ。
+- Design System Builder の改善で残した作業（[一覧](ui-review/messages-and-transitions.md#generation-review)の「残る範囲」）：変わらない画面の遷移を前回の出力から使う差分生成は、利用者の判断で見送った。再検討の契機は、実際の画面で全体の生成が続けて60秒を超えるか、編集と作り直しの繰り返しが開発を妨げたとき（25画面ほどを目安。担当：この変更の作業者）。33画面での生成は約210〜260秒で、契機に達した。見直すかは⑥の最終レビューで決める（[計測と推奨](ui-review/workbench-shell.md#progress)）。
+- Workbench の全33画面（⑥）は、[人のレビュー待ち](ui-review/workbench-shell.md#human-review)である。残した作業（[一覧](ui-review/workbench-shell.md)の「残る範囲」）の担当と契機は一覧に書く。
+- 共通部品の視覚的な調整課題は、[一覧](ui-review/workbench-shell.md#visual-issues)に集め、⑥-7で横断して確かめた。直すかどうかは[人の判断](ui-review/workbench-shell.md#review-decisions)を待つ。
   通常の利用で操作できなくなること、入力が消えることだけは、見つけた時点で直す。
   担当：この変更の作業者。
   調整の方針は、人の決定権限者が決める。

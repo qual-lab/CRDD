@@ -905,6 +905,29 @@
           }
         }
       },
+      "CodeViewer": {
+        "Primary": {
+          "Match": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      0.27450980392156865,
+                      0.8235294117647058,
+                      1
+                    ],
+                    "alpha": 0.1
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
       "MarkdownViewer": {
         "Primary": {
           "InlineCode": {

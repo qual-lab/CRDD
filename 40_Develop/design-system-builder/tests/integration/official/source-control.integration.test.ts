@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { writeFileSync } from "node:fs";
-import { holds, sameArgs } from "../../../src/contracts/sample.ts";
+import { holds, nextOf, sameArgs } from "../../../src/contracts/sample.ts";
 import {
   context,
   entriesOf,
@@ -89,6 +89,10 @@ function opened(data = "standard", more: Free = {}) {
       return true;
     },
   });
+  /** 応答例の変更を、今の値へ加える。 */
+  const advance = (set: Free, arg: Free) => {
+    if (set?.model) world.model = nextOf(world.model, set.model, [arg]);
+  };
   const shown = (later: (() => void)[] = []) =>
     behave(
       { getters, methods },
@@ -110,7 +114,13 @@ function opened(data = "standard", more: Free = {}) {
             return !!next;
           }
           const { returns, set } = replied("execute", world.model, [command]);
-          if (set) world.model = set.model;
+          advance(set, command);
+          return returns;
+        },
+        operate: (to: Free) => {
+          sent.push(to);
+          const { returns, set } = replied("operate", world.model, [to]);
+          advance(set, to);
           return returns;
         },
         open: () => undefined,
@@ -303,38 +313,69 @@ test("除外の追加は、追加できない理由・重複・要求の失敗�
   s.act("judgePath");
   assert.match(said(s.state.judged), /\/\.env · CRDD標準 12 行目/);
 });
-test("サブモジュールは、変更中・未取得の子の版を切り替えず、取得しても現在の版を変えない", () => {
+test("サブモジュールは、取得しても現在の版を変えず、親の記録へ合わせると版だけが替わり、失うもののある子は外せない", () => {
   const s = opened("standard", { initialView: "subs" }),
     child = (name: string) =>
       s.world.model.subs.find((c: Free) => c.name === name);
-  // 変更中・未取得の子の切替えは、受ける側が断る。
-  s.answer(() => undefined);
-  for (const name of ["shared-model", "markdown-renderer"]) {
-    const old = structuredClone(child(name));
-    s.act("chooseChild", name);
-    s.act("openVersions", true);
-    s.act("chooseVersion", "v2.4.1");
-    s.act("switchChild");
-    assert.deepEqual(child(name), old, name);
-    // 拒まれたときは、選んだ版と選択の表示を残す。
-    assert.deepEqual([s.state.tag, s.state.choosing], ["v2.4.1", true]);
-    assert.match(said(s.state.result), /反映を確認できません/);
-  }
-  const head = child("markdown-renderer").head;
-  s.answer();
+  s.act("chooseChild", "markdown-renderer");
+  const { head } = child("markdown-renderer");
   s.act("fetchChild");
   assert.deepEqual(
     [child("markdown-renderer").missing, child("markdown-renderer").head],
     [false, head],
   );
-  const t = opened("standard", { initialView: "subs" }),
-    clean = () =>
-      t.world.model.subs.find((c: Free) => c.name === "design-tokens");
-  t.act("chooseChild", "design-tokens");
-  t.act("openVersions", true);
-  t.act("chooseVersion", "v2.3.1");
-  t.act("switchChild");
-  assert.deepEqual([clean().head, t.state.choosing], ["c42a91e", false]);
+  s.act("chooseChild", "design-tokens");
+  const { record } = child("design-tokens");
+  assert.notEqual(child("design-tokens").head, record);
+  s.act("alignChild");
+  assert.equal(child("design-tokens").head, record);
+  // 変更中の子は、理由を示し、確認も出さない。
+  const dirty = s.world.model.subs.find((c: Free) => c.dirty);
+  s.act("chooseChild", dirty.name);
+  assert.match(said(s.get("removal")), /./);
+  s.act("askRemoveChild");
+  assert.equal(s.state.request, undefined);
+});
+test("送受信は、確かめた版を添えて一度だけ頼み、結果を待つ間は同じ相手へ頼まない", () => {
+  const s = opened(),
+    { head } = s.world.model.source;
+  s.act("openExchange", "push");
+  assert.deepEqual(s.sent, [], "開いただけでは頼まない");
+  assert.equal(s.get("barrier"), undefined);
+  s.act("runExchange");
+  assert.deepEqual(s.sent, [{ do: "push", head }]);
+  assert.equal(s.state.exchanging, undefined);
+  s.act("openExchange", "push");
+  assert.match(said(s.get("barrier")), /./);
+  s.act("runExchange");
+  assert.equal(s.sent.length, 1);
+});
+test("競合の取り込みは、印を直してステージし終えるまで完了できず、完了すると履歴へ加わる", () => {
+  const s = opened("conflicted"),
+    done = () => s.sent.filter((x: Free) => x.do === "completeMerge").length,
+    { message } = s.world.model.merging,
+    { history } = s.world.model;
+  assert.ok(s.get("conflicts") > 1);
+  const list = s.world.model.changes.filter((x: Free) => x.kind === "!");
+  s.act("chooseFile", "changes", list[0].path, plain);
+  assert.equal(s.get("unready"), true);
+  s.act("handleFiles", "changes", "stage");
+  s.act("handleFiles", "changes", "discard");
+  s.act("completeMerge");
+  assert.deepEqual([s.sent, s.state.request], [[], undefined]);
+  // 外のエディターで直し、読み直す。
+  s.act("refresh");
+  assert.equal(s.get("marked"), 0);
+  for (const { path } of list) {
+    assert.equal(done(), 0);
+    s.act("chooseFile", "changes", path, plain);
+    s.act("handleFiles", "changes", "stage");
+    s.act("completeMerge");
+  }
+  assert.deepEqual([done(), s.world.model.merging], [1, undefined]);
+  // 取り込んだコミットも、前からあったコミットの上に並ぶ。
+  assert.equal(s.world.model.history[0].title, message);
+  assert.deepEqual(s.world.model.history.slice(-history.length), history);
 });
 test("離脱の確認は、消える入力を示して置いた側へ一度だけ答え、答えた時点では入力も判定も消さない", () => {
   const s = opened();
@@ -383,15 +424,14 @@ test("離脱の確認は、消える入力を示して置いた側へ一度だ�
     [2, "", "*.log"],
   );
 });
-test("入力・確認・検証の結果は、作業領域が替わると初期値へ戻る", () => {
-  // 作業領域の変更では同じ画面を使い続けるため、前の対象の入力や確認を持ち越さない。
+test("選択・条件は本人と使用先ごとに覚え、入力・確認・検証の結果は作業領域が替わると初期値へ戻る", () => {
+  // 覚える名前は、置く側が本人・使用先ごとに替える。前の対象の選択を持ち越さない。
   for (const name of [
     "chosen",
     "left",
-    "anchor",
     "multi",
     "terms",
-    "display",
+    "arranged",
     "column",
     "origins",
     "chosenCommit",
@@ -400,6 +440,15 @@ test("入力・確認・検証の結果は、作業領域が替わると初期�
     "chosenRule",
     "chosenChild",
     "childState",
+  ])
+    assert.equal(
+      screen.properties[name].remember,
+      "memoryId",
+      `${name} を覚えない`,
+    );
+  // 入力と確認は覚えない。覚えると、破棄した入力が戻ってくる。
+  for (const name of [
+    "anchor",
     "draft",
     "base",
     "composing",
@@ -408,14 +457,16 @@ test("入力・確認・検証の結果は、作業領域が替わると初期�
     "writing",
     "path",
     "judged",
-    "choosing",
-    "tag",
+    "exchanging",
     "request",
-  ])
+    "result",
+  ]) {
+    assert.equal(screen.properties[name].remember, undefined, name);
     assert(
       screen.properties[name].resets?.includes("workspace.id"),
       `${name} が前の作業領域から残る`,
     );
+  }
 });
 test("更新しても、選ぶ前に見ていた規則・子と、選んだ規則を替えない", () => {
   const s = opened("standard", { initialView: "ignore" }),
@@ -443,7 +494,8 @@ test("更新しても、選ぶ前に見ていた規則・子と、選んだ規�
 test("版の違いで断られた操作は、確認の有無によらず、選択を残す", () => {
   const s = opened(),
     list = paths(s.world.model.changes),
-    whole = s.world.model.changes.findIndex((f: Free) => !f.partial);
+    staged = paths(s.world.model.index),
+    whole = list.findIndex((x) => !staged.includes(x));
   s.answer(() => undefined);
   // 一部だけステージ済みでないファイルは、確認せずに頼む。
   if (whole >= 0) {
@@ -468,7 +520,6 @@ test("狭い幅では、選び直し・押せない操作へ、前の戻り先�
   s.world.narrow = false;
   s.act("chooseCommit", second.id);
   s.world.narrow = true;
-  s.state.display = "both";
   assert.deepEqual([s.get("step"), s.state.origins], [0, []]);
   // 変更のないコミットでも、説明へ進める。
   s.world.model = {
@@ -485,10 +536,10 @@ test("表示を移って戻ると、その表示の選択と見せ方に戻り�
   s.act("chooseFile", "changes", list[1], plain);
   s.act("switchPane", "detail");
   s.act("switchView", "log");
-  assert.equal(s.state.display, "both");
+  assert.equal(s.get("display"), "both");
   s.act("switchView", "tree");
   assert.deepEqual(
-    [s.state.display, s.get("picked").ids, s.state.anchor],
+    [s.get("display"), s.get("picked").ids, s.state.anchor],
     ["detail", [list[1]], undefined],
   );
 });

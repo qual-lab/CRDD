@@ -590,10 +590,6 @@
   "draft": "子の変更　なし",
   "description": "子に、コミットしていない変更がないこと"
  },
- "SourceControl.Submodule.DirtyAdvice": {
-  "draft": "子の未コミット変更を整理してください。",
-  "description": "子に変更が残り、版を変えられないときの案内"
- },
  "SourceControl.Submodule.Align": {
   "draft": "親の記録に合わせる",
   "description": "子の版を、親が記録した版へ戻す操作"
@@ -601,14 +597,6 @@
  "SourceControl.Submodule.ChooseVersion": {
   "draft": "版を切り替え",
   "description": "子の版を選ぶ欄を開く操作"
- },
- "SourceControl.Submodule.Tag": {
-  "draft": "タグ",
-  "description": "子の版を選ぶ欄の名前"
- },
- "SourceControl.Submodule.Switch": {
-  "draft": "切り替える",
-  "description": "選んだ版へ子を切り替える操作"
  },
  "SourceControl.Submodule.Fetch": {
   "draft": "子の版を取得",
@@ -791,10 +779,6 @@
   "draft": "Isolationを選ぶと共通祖先からの差分を確認できます。",
   "description": "Direct の作業領域で変更レビューを開いたとき"
  },
- "SourceControl.Status.NoContents": {
-  "draft": "この作業領域に表示する内容はありません。",
-  "description": "Direct の作業領域で、変更レビュー以外を開いたとき。理由が分かる場合は、置いた側が渡した理由を示す"
- },
  "SourceControl.Result.Failed": {
   "draft": "反映を確認できませんでした。入力は残しています。更新して確かめてください。",
   "description": "操作が断られた、受け付けただけ、または結果が分からず、入力と選択を残したとき"
@@ -816,14 +800,6 @@
     "example": "3"
    }
   }
- },
- "SourceControl.Result.Switched": {
-  "draft": "親の変更を確認してください。自動ステージなし。",
-  "description": "子の版を切り替えられたとき。親の変更は自分でステージする"
- },
- "SourceControl.Result.Fetched": {
-  "draft": "子の版を取得しました。現在の版は変更していません。",
-  "description": "子の版の情報を取得できたとき"
  },
  "SourceControl.Message.DiscardChanges": {
   "draft": "変更を破棄しますか？",
@@ -972,50 +948,6 @@
   "draft": "CRDD Workbench",
   "description": "製品の名前。本人を確かめる前の帯に出す"
  },
- "Shell.Unconnected": {
-  "draft": "{name}の画面は、まだ接続していません",
-  "description": "選んだ行き先に、置く画面がないとき。行き先の名前を示す",
-  "parameters": {
-   "name": {
-    "type": "text",
-    "example": "サマリー"
-   }
-  }
- },
- "Shell.UnconnectedAdvice": {
-  "draft": "予定先は「{name}」です。内容は取得も表示もしていません。機能の一覧から、別の画面を選べます。",
-  "description": "未接続の行き先の説明。何が起きていて、どう戻れるか",
-  "parameters": {
-   "name": {
-    "type": "text",
-    "example": "サマリー"
-   }
-  }
- },
- "Shell.UnconnectedStart": {
-  "draft": "予定先は「{name}」です。内容は取得も表示もしていません。",
-  "description": "作業先が決まる前に、未接続の管理を開いたときの説明",
-  "parameters": {
-   "name": {
-    "type": "text",
-    "example": "ユーザー管理"
-   }
-  }
- },
- "Shell.ChosenRun": {
-  "draft": "選んだ実行：{task} / {attempt}",
-  "description": "実行モニターから移ったときに、選んだ Task と試行の番号を残す",
-  "parameters": {
-   "task": {
-    "type": "text",
-    "example": "TSK-000184"
-   },
-   "attempt": {
-    "type": "text",
-    "example": "ATM-000001"
-   }
-  }
- },
  "Shell.Closed": {
   "draft": "{name}は、今の権限では開けません",
   "description": "開いていた管理の画面の資格がなくなったとき",
@@ -1107,8 +1039,8 @@
   "description": "ログアウトした直後"
  },
  "SignIn.Expired": {
-  "draft": "本人の確認の期限が切れました。もう一度ログインしてください。",
-  "description": "使っている間に本人の資格が切れたとき"
+  "draft": "いまのログインは使えなくなりました。もう一度ログインしてください。",
+  "description": "使っている間に、期限切れや失効で本人の資格がなくなったとき。どちらかは示さない"
  },
  "GettingStarted.Title": {
   "draft": "利用開始",
@@ -1319,5 +1251,6633 @@
  "Profile.SigningOut": {
   "draft": "ログアウトしています",
   "description": "ログアウトの結果を待っている間の、操作の表示"
+ },
+ "Summary.Now": {
+  "draft": "現在の状況",
+  "description": "左の領域の名前。概要・要約・判断待ち・宿題"
+ },
+ "Summary.Plan": {
+  "draft": "計画",
+  "description": "右の領域の名前と、狭い幅で計画へ移る操作"
+ },
+ "Summary.About": {
+  "draft": "概要",
+  "description": "案件の名前と目的の節"
+ },
+ "Summary.Brief": {
+  "draft": "AIによる要約",
+  "description": "記録からAIがまとめた文の節"
+ },
+ "Summary.BriefMade": {
+  "draft": "生成 {made} ／ 前回の確認 {previous}",
+  "description": "要約を作った時刻と、比べた前回の確認の時刻",
+  "parameters": {
+   "made": {
+    "type": "text",
+    "example": ":12/22 17:50"
+   },
+   "previous": {
+    "type": "text",
+    "example": ":12/21 14:00"
+   }
+  }
+ },
+ "Summary.BriefFirst": {
+  "draft": "生成 {made} ／ 初回・現況だけ",
+  "description": "比べる前回がないとき",
+  "parameters": {
+   "made": {
+    "type": "text",
+    "example": ":12/22 17:50"
+   }
+  }
+ },
+ "Summary.BriefLoading": {
+  "draft": "要約を生成しています",
+  "description": "要約を待つ間"
+ },
+ "Summary.BriefFailed": {
+  "draft": "要約を生成できませんでした",
+  "description": "要約がないとき"
+ },
+ "Summary.BriefOld": {
+  "draft": "記録が更新されています。要約は前の時点のものです",
+  "description": "要約の後に記録が変わったとき"
+ },
+ "Summary.BriefFallback": {
+  "draft": "下の一覧で、記録そのものを確かめられます",
+  "description": "要約を使えないときの案内"
+ },
+ "Summary.OpenEvidence": {
+  "draft": "根拠を確かめる",
+  "description": "要約のもとになった記録への入口を開く"
+ },
+ "Summary.CloseEvidence": {
+  "draft": "根拠を閉じる",
+  "description": "開いた根拠を畳む"
+ },
+ "Summary.Waiting": {
+  "draft": "判断待ち",
+  "description": "本人が決める事項の節"
+ },
+ "Summary.NoWaiting": {
+  "draft": "判断待ちの事項はありません",
+  "description": "0件のとき"
+ },
+ "Summary.Homework": {
+  "draft": "宿題",
+  "description": "本人が引き受けた約束の節"
+ },
+ "Summary.NoHomework": {
+  "draft": "対象の宿題はありません",
+  "description": "0件のとき"
+ },
+ "Summary.HomeworkUnread": {
+  "draft": "宿題を確かめられません",
+  "description": "読めないとき。0件とは区別する"
+ },
+ "Summary.HomeworkUnreadAdvice": {
+  "draft": "対象と権限を確かめてから、更新してください",
+  "description": "宿題を読めないときの次の行動"
+ },
+ "Summary.OpenHomework": {
+  "draft": "宿題の一覧へ",
+  "description": "宿題の一覧の画面へ進む"
+ },
+ "Summary.Section": {
+  "draft": "{name}　{count}",
+  "description": "節の名前と件数",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": ":宿題"
+   },
+   "count": {
+    "type": "number",
+    "example": "3"
+   }
+  }
+ },
+ "Summary.Overdue": {
+  "draft": "期限超過 {count}件",
+  "description": "期限を過ぎた件数",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "1"
+   }
+  }
+ },
+ "Summary.Today": {
+  "draft": "本日 {count}件",
+  "description": "今日が期限の件数",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "1"
+   }
+  }
+ },
+ "Summary.Observed": {
+  "draft": "判断・宿題　{time} JST",
+  "description": "判断待ちと宿題を取得した時刻",
+  "parameters": {
+   "time": {
+    "type": "text",
+    "example": ":12/23 11:00"
+   }
+  }
+ },
+ "Summary.Refreshed": {
+  "draft": "更新しました",
+  "description": "更新できたとき"
+ },
+ "Summary.RefreshFailed": {
+  "draft": "更新できませんでした。前回の表示を残しています",
+  "description": "更新に失敗したとき"
+ },
+ "Summary.Compare": {
+  "draft": "案件を比較",
+  "description": "案件比較の画面へ進む"
+ },
+ "Summary.ShowNow": {
+  "draft": "現在の状況を広げる",
+  "description": "左だけを見せる"
+ },
+ "Summary.ShowPlan": {
+  "draft": "計画を広げる",
+  "description": "右だけを見せる"
+ },
+ "Summary.ShowBoth": {
+  "draft": "左右に並べる",
+  "description": "両方を見せる見せ方に戻す"
+ },
+ "Summary.Milestone": {
+  "draft": "推進中のマイルストーン",
+  "description": "計画の先頭の節"
+ },
+ "Summary.OpenMilestone": {
+  "draft": "計画と作業で開く",
+  "description": "マイルストーンの詳しい画面へ進む"
+ },
+ "Summary.NoMilestone": {
+  "draft": "推進中のマイルストーンはありません",
+  "description": "計画がないとき"
+ },
+ "Summary.PlanFailed": {
+  "draft": "計画を取得できませんでした",
+  "description": "計画を読めないとき"
+ },
+ "Summary.PlanEmpty": {
+  "draft": "集計の対象がありません",
+  "description": "対象が0件のとき"
+ },
+ "Summary.Due": {
+  "draft": "予定日",
+  "description": "到達を予定する日"
+ },
+ "Summary.Forecast": {
+  "draft": "完了予測",
+  "description": "実績から見込む日"
+ },
+ "Summary.ForecastReason": {
+  "draft": "予測の条件がそろっていません",
+  "description": "完了予測を出せない理由"
+ },
+ "Summary.Remaining": {
+  "draft": "残り {days}日",
+  "description": "予定日までの日数",
+  "parameters": {
+   "days": {
+    "type": "number",
+    "example": "1"
+   }
+  }
+ },
+ "Summary.Risk": {
+  "draft": "日程に注意",
+  "description": "予定日に影響する未解決の事項があるとき"
+ },
+ "Summary.RiskUnknown": {
+  "draft": "日程のリスクは未評価",
+  "description": "予定日がなく、評価できないとき"
+ },
+ "Summary.Progress": {
+  "draft": "計画と実績",
+  "description": "加重進捗の節"
+ },
+ "Summary.ProgressBasis": {
+  "draft": "集計 {time} ／ 工数で重み付けした進捗（仮）",
+  "description": "集計の時刻と、数え方",
+  "parameters": {
+   "time": {
+    "type": "text",
+    "example": ":12/22 18:00"
+   }
+  }
+ },
+ "Summary.ProgressMissing": {
+  "draft": "未算出：{reason}",
+  "description": "加重進捗を出せないとき",
+  "parameters": {
+   "reason": {
+    "type": "text",
+    "example": ":基準計画がありません"
+   }
+  }
+ },
+ "Summary.ReasonUnplanned": {
+  "draft": "基準計画がありません",
+  "description": "加重進捗を出せない理由"
+ },
+ "Summary.ReasonMissing": {
+  "draft": "重みと観測の履歴がありません",
+  "description": "加重進捗を出せない理由"
+ },
+ "Summary.ReasonStale": {
+  "draft": "更新後の工数を照合していません",
+  "description": "加重進捗を出せない理由"
+ },
+ "Summary.Planned": {
+  "draft": "計画",
+  "description": "計画した進捗の割合"
+ },
+ "Summary.Actual": {
+  "draft": "実績",
+  "description": "実際の進捗の割合"
+ },
+ "Summary.Difference": {
+  "draft": "計画との差",
+  "description": "実績から計画を引いた値"
+ },
+ "Summary.Daily": {
+  "draft": "前日比",
+  "description": "前の観測日からの変化"
+ },
+ "Summary.Trend": {
+  "draft": "日ごとの計画と実績",
+  "description": "折れ線の図の名前"
+ },
+ "Summary.Goals": {
+  "draft": "目標別の完了数",
+  "description": "目標ごとに、終えたタスクの数"
+ },
+ "Summary.GoalDone": {
+  "draft": "完了",
+  "description": "目標の進み具合の棒の名前"
+ },
+ "Summary.Breakdown": {
+  "draft": "タスクの内訳",
+  "description": "状態ごとの件数の節"
+ },
+ "Summary.BreakdownScope": {
+  "draft": "このマイルストーンの中",
+  "description": "内訳を数えた範囲"
+ },
+ "Summary.AllTasks": {
+  "draft": "全 {count}件",
+  "description": "内訳の全件を開く操作",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "30"
+   }
+  }
+ },
+ "Summary.Tasks": {
+  "draft": "件",
+  "description": "内訳の図の単位"
+ },
+ "Summary.StateCount": {
+  "draft": "{state} {count}",
+  "description": "状態と件数。選ぶとその条件の一覧へ進む",
+  "parameters": {
+   "state": {
+    "type": "text",
+    "example": ":判断待ち"
+   },
+   "count": {
+    "type": "number",
+    "example": "2"
+   }
+  }
+ },
+ "Summary.Loading": {
+  "draft": "サマリーを取得しています",
+  "description": "取得を待つ間"
+ },
+ "Summary.Failure": {
+  "draft": "サマリーを取得できませんでした",
+  "description": "取得できないとき"
+ },
+ "Summary.FailureAdvice": {
+  "draft": "接続を確かめて、もう一度更新してください",
+  "description": "取得できないときの次の行動"
+ },
+ "Summary.Denied": {
+  "draft": "このリポジトリの状況を見る権限がありません",
+  "description": "権限がないとき"
+ },
+ "Summary.DeniedAdvice": {
+  "draft": "管理者に確かめるか、別の使用先を選んでください",
+  "description": "権限がないときの次の行動"
+ },
+ "Function.Comparison": {
+  "draft": "案件比較",
+  "description": "複数の案件を見比べる画面の名前"
+ },
+ "Files.Mark.Staged": {
+  "draft": "ステージ済み",
+  "description": "確定する対象に入れた変更があるファイル"
+ },
+ "Files.Mark.Changed": {
+  "draft": "変更あり",
+  "description": "確定する対象に入れていない変更があるファイル"
+ },
+ "Files.Mark.Both": {
+  "draft": "一部ステージ済み",
+  "description": "ステージ済みと未ステージの両方の変更があるファイル"
+ },
+ "Files.Mark.Untracked": {
+  "draft": "未追跡",
+  "description": "版の管理に入っていないファイル"
+ },
+ "Files.TreeRegion": {
+  "draft": "ファイルの一覧",
+  "description": "左の、ツリーの領域の名前"
+ },
+ "Files.LoadRest": {
+  "draft": "続きを読み込む（{loaded} / {total} 件）",
+  "description": "一つのフォルダーの残りの項目を読み込む行",
+  "parameters": {
+   "loaded": {
+    "type": "number",
+    "example": "50"
+   },
+   "total": {
+    "type": "number",
+    "example": "128"
+   }
+  }
+ },
+ "Files.NoMatch": {
+  "draft": "取得済みの範囲に、一致するファイルはありません",
+  "description": "絞り込みで一件も残らないとき"
+ },
+ "Files.NoFile": {
+  "draft": "ファイルはありません",
+  "description": "作業領域に読めるファイルがないとき"
+ },
+ "Files.ReaderRegion": {
+  "draft": "ファイルの内容",
+  "description": "右の、本文の領域の名前"
+ },
+ "Files.Previous": {
+  "draft": "前のファイルへ戻る",
+  "description": "この画面で開いた順に、一つ前のファイルへ戻る操作"
+ },
+ "Files.Next": {
+  "draft": "次のファイルへ進む",
+  "description": "戻った後に、もう一度次のファイルへ進む操作"
+ },
+ "Files.Raw": {
+  "draft": "原文",
+  "description": "整えた表示から、書かれたままの文字へ切り替える操作"
+ },
+ "Files.Wrap": {
+  "draft": "折り返し",
+  "description": "長い行を折り返して見せる切替"
+ },
+ "Files.Contents": {
+  "draft": "目次",
+  "description": "見出しの一覧を開閉する操作"
+ },
+ "Files.Find": {
+  "draft": "本文を検索",
+  "description": "開いているファイルの中の検索欄"
+ },
+ "Files.Matches": {
+  "draft": "{current} / {total} 件",
+  "description": "本文検索の、現在の一致と全体の数",
+  "parameters": {
+   "current": {
+    "type": "number",
+    "example": "1"
+   },
+   "total": {
+    "type": "number",
+    "example": "3"
+   }
+  }
+ },
+ "Files.NoMatches": {
+  "draft": "一致なし",
+  "description": "本文検索で一致がないとき"
+ },
+ "Files.FindPrevious": {
+  "draft": "前の一致",
+  "description": "本文検索の、前の一致へ移る操作"
+ },
+ "Files.FindNext": {
+  "draft": "次の一致",
+  "description": "本文検索の、次の一致へ移る操作"
+ },
+ "Files.ToChange": {
+  "draft": "差分を見る",
+  "description": "開いているファイルの変更を、ソース管理で確かめる操作"
+ },
+ "Files.VersionWithChange": {
+  "draft": "{branch} · {head} に、確定していない変更を加えた内容です",
+  "description": "読んでいる内容の版。確定していない変更を含むとき",
+  "parameters": {
+   "branch": {
+    "type": "text",
+    "example": "feature/ui-perf"
+   },
+   "head": {
+    "type": "text",
+    "example": "e71bc28"
+   }
+  }
+ },
+ "Files.Version": {
+  "draft": "{branch} · {head} の内容です",
+  "description": "読んでいる内容の版",
+  "parameters": {
+   "branch": {
+    "type": "text",
+    "example": "feature/ui-perf"
+   },
+   "head": {
+    "type": "text",
+    "example": "e71bc28"
+   }
+  }
+ },
+ "Files.Older": {
+  "draft": "根拠が指す版は {version} です。いまの内容とは違うことがあります",
+  "description": "根拠が指す版と、読んでいる版が違うとき",
+  "parameters": {
+   "version": {
+    "type": "text",
+    "example": "8fd230c"
+   }
+  }
+ },
+ "Files.Unselected": {
+  "draft": "読むファイルを選んでください",
+  "description": "まだファイルを開いていないとき"
+ },
+ "Files.Read.Loading": {
+  "draft": "ファイルを読み込んでいます",
+  "description": "本文の取得中"
+ },
+ "Files.Read.Failure": {
+  "draft": "ファイルを読み込めませんでした",
+  "description": "本文を取得できないとき"
+ },
+ "Files.Read.FailureAdvice": {
+  "draft": "接続を確かめて、更新してください",
+  "description": "本文を取得できないときの次の操作"
+ },
+ "Files.Read.Denied": {
+  "draft": "このファイルを読む権限がありません",
+  "description": "権限のないファイル"
+ },
+ "Files.Read.DeniedAdvice": {
+  "draft": "内容と大きさは示しません。必要なら、リポジトリの管理者に確認してください",
+  "description": "権限のないファイルの案内"
+ },
+ "Files.Read.Missing": {
+  "draft": "このファイルは、いまの作業領域にありません",
+  "description": "参照先のファイルがないとき"
+ },
+ "Files.Read.MissingAdvice": {
+  "draft": "移動・削除されたか、別の作業領域にあります",
+  "description": "参照先のファイルがないときの説明"
+ },
+ "Files.Read.TooLarge": {
+  "draft": "大きいため、ここでは表示しません",
+  "description": "大きすぎて取得しないファイル"
+ },
+ "Files.Read.TooLargeAdvice": {
+  "draft": "手元の作業フォルダーで開いてください",
+  "description": "表示しないファイルの、次の操作"
+ },
+ "Files.Read.Binary": {
+  "draft": "この形式は、表示できません",
+  "description": "文字でも画像でもないファイル"
+ },
+ "Files.Refreshed": {
+  "draft": "更新しました",
+  "description": "更新できたとき"
+ },
+ "Files.RefreshFailed": {
+  "draft": "更新できませんでした。前回の表示を残しています",
+  "description": "更新に失敗したとき"
+ },
+ "Files.Search": {
+  "draft": "取得済みのファイルを、名前・パスで検索",
+  "description": "ツリーの絞り込み欄"
+ },
+ "Files.Loading": {
+  "draft": "ファイルの一覧を取得しています",
+  "description": "一覧の取得中"
+ },
+ "Files.Failure": {
+  "draft": "ファイルの一覧を取得できませんでした",
+  "description": "一覧を取得できないとき"
+ },
+ "Files.NoPermission": {
+  "draft": "この作業領域のファイルを読む権限がありません",
+  "description": "一覧を読む権限がないとき"
+ },
+ "Files.UnreadAdvice": {
+  "draft": "ファイルがないこととは区別しています。使用先と権限を確かめて、更新してください",
+  "description": "一覧を読めないときの案内"
+ },
+ "Shared.Widen": {
+  "draft": "詳細を広げる",
+  "description": "詳細だけを見せる操作"
+ },
+ "Shared.ShowBoth": {
+  "draft": "左右に並べる",
+  "description": "一覧と詳細を並べる操作"
+ },
+ "Shared.Loading": {
+  "draft": "{name}を取得しています",
+  "description": "取得を待つ間",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "トピック"
+   }
+  }
+ },
+ "Shared.Failure": {
+  "draft": "{name}を取得できませんでした",
+  "description": "取得できないとき",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "トピック"
+   }
+  }
+ },
+ "Shared.NoPermission": {
+  "draft": "{name}を見る権限がありません",
+  "description": "権限がないとき",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "トピック"
+   }
+  }
+ },
+ "Shared.UnreadAdvice": {
+  "draft": "接続と権限を確かめてから、更新してください",
+  "description": "読めないときの次の行動"
+ },
+ "Shared.Discard": {
+  "draft": "入力を破棄しますか",
+  "description": "入力の欄を閉じる確認の見出し"
+ },
+ "Shared.DiscardLoss": {
+  "draft": "書きかけの内容は残りません。保存済みの記録は変わりません。",
+  "description": "入力の欄を閉じると失うもの"
+ },
+ "Shared.Leave": {
+  "draft": "保存していない入力があります",
+  "description": "離れる確認の見出し"
+ },
+ "Shared.Go": {
+  "draft": "破棄して移る",
+  "description": "入力を捨てて移る操作"
+ },
+ "Shared.SignOut": {
+  "draft": "破棄してログアウト",
+  "description": "入力を捨ててログアウトする操作"
+ },
+ "Shared.Refreshed": {
+  "draft": "更新しました",
+  "description": "更新できたとき"
+ },
+ "Shared.RefreshFailed": {
+  "draft": "更新できませんでした。前回の表示を残しています",
+  "description": "更新に失敗したとき"
+ },
+ "Shared.Unsure": {
+  "draft": "結果を確認できていません。同じ操作を繰り返さず、結果を照会してください",
+  "description": "受け付けたが、結果が分からないとき"
+ },
+ "Shared.ReadOnly": {
+  "draft": "閲覧だけの権限のため、記録・編集はできません",
+  "description": "操作の代わりに示す理由"
+ },
+ "Shared.All": {
+  "draft": "すべて",
+  "description": "絞り込まない選択"
+ },
+ "Shared.Missing": {
+  "draft": "{id} は見つかりません",
+  "description": "渡された対象が一覧にないとき",
+  "parameters": {
+   "id": {
+    "type": "text",
+    "example": "TOPIC-000038"
+   }
+  }
+ },
+ "Shared.MissingAdvice": {
+  "draft": "削除されたか、見る権限がなくなっています",
+  "description": "対象がないときの説明"
+ },
+ "Shared.Count": {
+  "draft": "{count}件",
+  "description": "件数",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "3"
+   }
+  }
+ },
+ "Shared.Required": {
+  "draft": "{name}を入力してください",
+  "description": "必須の欄が空のとき",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "タイトル"
+   }
+  }
+ },
+ "Shared.Pending": {
+  "draft": "{label}の結果を確認できていません",
+  "description": "受け付けたが、結果が分からない依頼",
+  "parameters": {
+   "label": {
+    "type": "text",
+    "example": "編集"
+   }
+  }
+ },
+ "Shared.PendingNote": {
+  "draft": "依頼 {id}。同じ操作を繰り返さず、結果を照会してください",
+  "description": "二重に記録しないための案内",
+  "parameters": {
+   "id": {
+    "type": "text",
+    "example": "R-0011"
+   }
+  }
+ },
+ "Shared.Inquire": {
+  "draft": "結果を照会",
+  "description": "前の依頼の結果を調べる操作"
+ },
+ "Function.Homework": {
+  "draft": "宿題",
+  "description": "トピックの中の、宿題の一覧と詳細"
+ },
+ "Topics.State.Open": {
+  "draft": "検討中",
+  "description": "話し合いの途中"
+ },
+ "Topics.State.Waiting": {
+  "draft": "判断待ち",
+  "description": "維持責任者の判断を待っている"
+ },
+ "Topics.State.Decided": {
+  "draft": "決定あり",
+  "description": "判断を記録した"
+ },
+ "Topics.State.Held": {
+  "draft": "保留中",
+  "description": "いまは進めない"
+ },
+ "Topics.Kind.News": {
+  "draft": "お知らせ",
+  "description": "経緯の種別"
+ },
+ "Topics.Kind.Discussion": {
+  "draft": "議論",
+  "description": "経緯の種別"
+ },
+ "Topics.Kind.Idea": {
+  "draft": "提案",
+  "description": "経緯の種別"
+ },
+ "Topics.Kind.Action": {
+  "draft": "宿題",
+  "description": "経緯の種別"
+ },
+ "Topics.Kind.Report": {
+  "draft": "進捗報告",
+  "description": "経緯の種別"
+ },
+ "Topics.Kind.Decision": {
+  "draft": "決定事項",
+  "description": "経緯の種別"
+ },
+ "Topics.Undecided": {
+  "draft": "未定",
+  "description": "担当・期限が決まっていない"
+ },
+ "Topics.Progress.Done": {
+  "draft": "完了",
+  "description": "宿題が完了した"
+ },
+ "Topics.Progress.None": {
+  "draft": "未着手",
+  "description": "まだ報告がない宿題"
+ },
+ "Topics.Progress.Confirmed": {
+  "draft": "確認済み",
+  "description": "最新の報告を依頼者が確認した宿題"
+ },
+ "Topics.Progress.Reported": {
+  "draft": "確認待ち",
+  "description": "最新の報告を依頼者がまだ確認していない宿題"
+ },
+ "Topics.List": {
+  "draft": "トピックの一覧",
+  "description": "左の領域の名前"
+ },
+ "Topics.NoMatch": {
+  "draft": "条件に合うトピックはありません",
+  "description": "絞り込みで0件のとき"
+ },
+ "Topics.None": {
+  "draft": "トピックはまだありません",
+  "description": "1件も登録がないとき"
+ },
+ "Topics.NoMatchAdvice": {
+  "draft": "条件を解除すると、すべてのトピックを表示します",
+  "description": "絞り込みで0件のときの案内"
+ },
+ "Topics.NoneAdvice": {
+  "draft": "会議の外でも、相談や提案をトピックとして始められます",
+  "description": "1件も登録がないときの案内"
+ },
+ "Topics.Title": {
+  "draft": "タイトル",
+  "description": "トピックの題名の欄"
+ },
+ "Topics.Summary": {
+  "draft": "現在の状況",
+  "description": "いま分かっていることのまとめの欄"
+ },
+ "Topics.Owner": {
+  "draft": "維持責任者",
+  "description": "このトピックを最新に保つ人"
+ },
+ "Topics.State": {
+  "draft": "状態",
+  "description": "トピックの状態の欄と絞り込みの名前"
+ },
+ "Topics.WaitingNote": {
+  "draft": "判断待ちの間は、維持責任者と状態を変えられません。「判断を記録」で決定を残します",
+  "description": "判断待ちのトピックの編集の説明"
+ },
+ "Topics.Kind": {
+  "draft": "種別",
+  "description": "追加する記録の種別の欄"
+ },
+ "Topics.Text": {
+  "draft": "内容",
+  "description": "記録の本文の欄"
+ },
+ "Topics.Requester": {
+  "draft": "依頼者",
+  "description": "宿題を頼む人"
+ },
+ "Topics.Assignee": {
+  "draft": "担当者",
+  "description": "宿題を引き受ける人"
+ },
+ "Topics.Due": {
+  "draft": "期限（任意）",
+  "description": "宿題の期限の欄"
+ },
+ "Topics.Condition": {
+  "draft": "完了条件",
+  "description": "何ができたら完了とするか"
+ },
+ "Topics.Reason": {
+  "draft": "理由",
+  "description": "決定の理由の欄"
+ },
+ "Topics.Scope": {
+  "draft": "適用範囲",
+  "description": "決定が及ぶ範囲の欄"
+ },
+ "Topics.Judge": {
+  "draft": "判断者",
+  "description": "決定した人"
+ },
+ "Topics.DecisionNote": {
+  "draft": "決定だけを記録します。計画・実行は変わりません",
+  "description": "決定から実行を自動で始めないことの説明"
+ },
+ "Topics.Source": {
+  "draft": "出所",
+  "description": "記録のもとになった会議と議題の欄"
+ },
+ "Topics.Save": {
+  "draft": "保存",
+  "description": "編集を確定する操作"
+ },
+ "Topics.Add": {
+  "draft": "記録する",
+  "description": "記録の追加を確定する操作"
+ },
+ "Topics.Recent": {
+  "draft": "最近の経緯",
+  "description": "記録を書きながら読む、直前の記録"
+ },
+ "Topics.Remove": {
+  "draft": "誤登録として削除",
+  "description": "トピックを消す操作"
+ },
+ "Topics.RemoveNote": {
+  "draft": "宿題・決定事項・会議から参照されているため、削除できません",
+  "description": "削除できない理由"
+ },
+ "Topics.RemoveDenied": {
+  "draft": "削除できるのは、記録を管理する権限のある人だけです",
+  "description": "権限がないときの理由"
+ },
+ "Topics.Sections": {
+  "draft": "トピックの節",
+  "description": "節へ移る操作の名前"
+ },
+ "Topics.Section.Now": {
+  "draft": "概要",
+  "description": "いまの状況の節"
+ },
+ "Topics.Updated": {
+  "draft": "更新",
+  "description": "最後に変わった日時"
+ },
+ "Topics.Revision": {
+  "draft": "改訂",
+  "description": "変更を重ねた回数"
+ },
+ "Topics.LastMeeting": {
+  "draft": "直近の会議",
+  "description": "このトピックを扱った最後の会議"
+ },
+ "Topics.NoMeeting": {
+  "draft": "会議では、まだ扱っていません",
+  "description": "関係する会議がないとき"
+ },
+ "Topics.Past": {
+  "draft": "前の改訂",
+  "description": "直す前の内容"
+ },
+ "Topics.PastHead": {
+  "draft": "改訂 {n}　{title}",
+  "description": "前の改訂の見出し",
+  "parameters": {
+   "n": {
+    "type": "number",
+    "example": "1"
+   },
+   "title": {
+    "type": "text",
+    "example": "描画の改善を待って公開するか"
+   }
+  }
+ },
+ "Topics.Section.Events": {
+  "draft": "経緯",
+  "description": "記録を時の順に並べた節"
+ },
+ "Topics.Order": {
+  "draft": "並べ替え",
+  "description": "並べ替えの名前"
+ },
+ "Topics.Order.New": {
+  "draft": "新しい順",
+  "description": "経緯の並べ替え"
+ },
+ "Topics.Order.Old": {
+  "draft": "古い順",
+  "description": "経緯の並べ替え"
+ },
+ "Topics.NoEvents": {
+  "draft": "当てはまる記録はありません",
+  "description": "経緯が0件のとき"
+ },
+ "Topics.Section.Homework": {
+  "draft": "宿題",
+  "description": "このトピックから出た宿題の節"
+ },
+ "Topics.NoHomework": {
+  "draft": "宿題はありません",
+  "description": "宿題が0件のとき"
+ },
+ "Topics.Section.Decisions": {
+  "draft": "決定事項",
+  "description": "決めたことの節"
+ },
+ "Topics.NoDecisions": {
+  "draft": "決定事項はまだありません",
+  "description": "決定が0件のとき"
+ },
+ "Topics.When": {
+  "draft": "記録した日時",
+  "description": "決定を記録した日時"
+ },
+ "Topics.Section.Links": {
+  "draft": "関連情報",
+  "description": "関係する作業・ファイルの節"
+ },
+ "Topics.NoLinks": {
+  "draft": "関連する作業・ファイルはありません",
+  "description": "関連が0件のとき"
+ },
+ "Topics.Section.Care": {
+  "draft": "記録の扱い",
+  "description": "誤って登録した記録を消すための節"
+ },
+ "Topics.Care": {
+  "draft": "話し合いが終わったトピックは、消さずに状態を変えて残します。削除は、誤って登録したときだけに使います。",
+  "description": "記録の扱いの説明"
+ },
+ "Topics.Care.Homework": {
+  "draft": "関係する宿題",
+  "description": "削除の影響"
+ },
+ "Topics.Care.Decisions": {
+  "draft": "関係する決定事項",
+  "description": "削除の影響"
+ },
+ "Topics.Care.Meetings": {
+  "draft": "関係する会議",
+  "description": "削除の影響"
+ },
+ "Topics.Detail": {
+  "draft": "トピックの詳細",
+  "description": "右の領域の名前"
+ },
+ "Topics.Decide": {
+  "draft": "判断を記録",
+  "description": "判断待ちのトピックに決定を残す操作"
+ },
+ "Topics.Record": {
+  "draft": "記録を追加",
+  "description": "経緯に記録を足す操作"
+ },
+ "Topics.Edit": {
+  "draft": "編集",
+  "description": "題名・状況・責任者・状態を直す操作"
+ },
+ "Topics.Unselected": {
+  "draft": "左の一覧から、トピックを選んでください",
+  "description": "何も選んでいないとき"
+ },
+ "Topics.RowNote": {
+  "draft": "{owner} · 宿題 {homework}件 · 更新 {when}",
+  "description": "一覧の行の補足",
+  "parameters": {
+   "owner": {
+    "type": "text",
+    "example": "Yuki"
+   },
+   "homework": {
+    "type": "number",
+    "example": "2"
+   },
+   "when": {
+    "type": "text",
+    "example": "12/23 10:42"
+   }
+  }
+ },
+ "Topics.HomeworkId": {
+  "draft": "宿題 #{id}",
+  "description": "宿題の番号",
+  "parameters": {
+   "id": {
+    "type": "text",
+    "example": "48"
+   }
+  }
+ },
+ "Topics.Promise": {
+  "draft": "{requester} → {owner} · 期限 {due}",
+  "description": "依頼者・担当者・期限",
+  "parameters": {
+   "requester": {
+    "type": "text",
+    "example": "山田 香織"
+   },
+   "owner": {
+    "type": "text",
+    "example": "Mio"
+   },
+   "due": {
+    "type": "text",
+    "example": "12/22"
+   }
+  }
+ },
+ "Topics.Jump.Meeting": {
+  "draft": "{meeting} 議題 {agenda}",
+  "description": "出所の議題へ進む操作",
+  "parameters": {
+   "meeting": {
+    "type": "text",
+    "example": "MTG-000012"
+   },
+   "agenda": {
+    "type": "text",
+    "example": "01"
+   }
+  }
+ },
+ "Topics.Moment.Reason": {
+  "draft": "理由：{reason}",
+  "description": "決定の理由",
+  "parameters": {
+   "reason": {
+    "type": "text",
+    "example": "検証が要る"
+   }
+  }
+ },
+ "Topics.Moment.Report": {
+  "draft": "報告 #{no}",
+  "description": "進捗報告の番号",
+  "parameters": {
+   "no": {
+    "type": "text",
+    "example": "01"
+   }
+  }
+ },
+ "Topics.Moment.Confirmed": {
+  "draft": "{by} が確認",
+  "description": "報告を確認した人",
+  "parameters": {
+   "by": {
+    "type": "text",
+    "example": "山田 香織"
+   }
+  }
+ },
+ "Topics.Moment.Unconfirmed": {
+  "draft": "依頼者の確認待ち",
+  "description": "まだ確認していない報告"
+ },
+ "Topics.Recent.Head": {
+  "draft": "{when}　{by}",
+  "description": "直前の記録の日時と人",
+  "parameters": {
+   "when": {
+    "type": "text",
+    "example": "12/23 10:42"
+   },
+   "by": {
+    "type": "text",
+    "example": "Yuki"
+   }
+  }
+ },
+ "Topics.Form.Edit": {
+  "draft": "トピックを編集",
+  "description": "入力の欄の見出し"
+ },
+ "Topics.Outside": {
+  "draft": "会議の外",
+  "description": "出所の会議がないとき"
+ },
+ "Topics.LeaveLoss": {
+  "draft": "書きかけのトピックの内容は残りません。保存済みの記録は変わりません。",
+  "description": "離れると失うもの"
+ },
+ "Topics.Message.Remove": {
+  "draft": "トピックを削除しますか",
+  "description": "削除の確認の見出し"
+ },
+ "Topics.Message.RemoveLoss": {
+  "draft": "{id}「{title}」と、その経緯をすべて消します。元に戻せません。ほかの記録からは参照されていません。",
+  "description": "削除で失うもの",
+  "parameters": {
+   "id": {
+    "type": "text",
+    "example": "TOPIC-000033"
+   },
+   "title": {
+    "type": "text",
+    "example": "重複した相談"
+   }
+  }
+ },
+ "Topics.Views": {
+  "draft": "トピックの見方",
+  "description": "一覧と宿題の切替の名前"
+ },
+ "Topics.View.Topics": {
+  "draft": "一覧",
+  "description": "トピックの一覧の見方"
+ },
+ "Topics.View.Homework": {
+  "draft": "宿題",
+  "description": "宿題の一覧の見方"
+ },
+ "Topics.Create": {
+  "draft": "トピックを作る",
+  "description": "新しいトピックを始める操作"
+ },
+ "Topics.Search": {
+  "draft": "ID・タイトル・状況で検索",
+  "description": "検索の欄"
+ },
+ "Topics.Order.Updated": {
+  "draft": "更新順",
+  "description": "一覧の並べ替え"
+ },
+ "Topics.Order.Created": {
+  "draft": "作成順",
+  "description": "一覧の並べ替え"
+ },
+ "Meetings.Create": {
+  "draft": "会議を登録",
+  "description": "新しい会議を記録する操作と、その画面の名前"
+ },
+ "Meetings.Title": {
+  "draft": "会議の名前",
+  "description": "会議の題名の欄"
+ },
+ "Meetings.Held": {
+  "draft": "開催日時",
+  "description": "会議を開いた日時の欄"
+ },
+ "Meetings.People": {
+  "draft": "参加者",
+  "description": "会議に出た人の欄と絞り込みの名前"
+ },
+ "Meetings.Summary": {
+  "draft": "要約",
+  "description": "会議のまとめの欄"
+ },
+ "Meetings.Agenda": {
+  "draft": "議題",
+  "description": "議題の欄のまとまりの見出し"
+ },
+ "Meetings.Agenda.Name": {
+  "draft": "議題 {no}",
+  "description": "議題の番号",
+  "parameters": {
+   "no": {
+    "type": "text",
+    "example": "01"
+   }
+  }
+ },
+ "Meetings.Agenda.Drop": {
+  "draft": "{name} を外す",
+  "description": "議題の欄を消す操作",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "議題 01"
+   }
+  }
+ },
+ "Meetings.Agenda.Title": {
+  "draft": "議題の名前",
+  "description": "議題の題名の欄"
+ },
+ "Meetings.Agenda.Text": {
+  "draft": "話した内容",
+  "description": "議題の本文の欄"
+ },
+ "Meetings.Agenda.Add": {
+  "draft": "議題を追加",
+  "description": "議題の欄を増やす操作"
+ },
+ "Meetings.CarryChoice": {
+  "draft": "前回から引き継ぐ宿題",
+  "description": "以前の会議の宿題を選ぶ欄の見出し"
+ },
+ "Meetings.NoCarryChoice": {
+  "draft": "以前の会議から残っている宿題はありません",
+  "description": "引き継げる宿題が0件のとき"
+ },
+ "Meetings.CarryNote": {
+  "draft": "選んだ宿題は、同じ番号のまま引き継ぎます。この会議で新しく頼む宿題は、保存した後に、議題から加えます",
+  "description": "引き継ぎと新規の宿題の違い"
+ },
+ "ActionItems.Finish": {
+  "draft": "宿題を完了",
+  "description": "依頼者が宿題を終える操作"
+ },
+ "Meetings.Progress.Done": {
+  "draft": "完了",
+  "description": "宿題が完了した"
+ },
+ "Meetings.Progress.None": {
+  "draft": "未着手",
+  "description": "まだ報告がない宿題"
+ },
+ "Meetings.Progress.Confirmed": {
+  "draft": "確認済み",
+  "description": "最新の報告を依頼者が確認した宿題"
+ },
+ "Meetings.Progress.Reported": {
+  "draft": "確認待ち",
+  "description": "最新の報告を依頼者がまだ確認していない宿題"
+ },
+ "Meetings.List": {
+  "draft": "会議の一覧",
+  "description": "左の領域の名前"
+ },
+ "Meetings.NoMatch": {
+  "draft": "条件に合う会議はありません",
+  "description": "絞り込みで0件のとき"
+ },
+ "Meetings.None": {
+  "draft": "会議はまだありません",
+  "description": "1件も登録がないとき"
+ },
+ "Meetings.NoMatchAdvice": {
+  "draft": "条件を解除すると、すべての会議を表示します",
+  "description": "絞り込みで0件のときの案内"
+ },
+ "Meetings.NoneAdvice": {
+  "draft": "「会議を登録」から始められます",
+  "description": "0件のときの案内"
+ },
+ "Meetings.Task.Source": {
+  "draft": "出所",
+  "description": "宿題のもとになる議題"
+ },
+ "Meetings.Task.Topic": {
+  "draft": "トピック",
+  "description": "宿題が属するトピックの欄"
+ },
+ "Meetings.Task.Text": {
+  "draft": "宿題の内容",
+  "description": "頼むことを書く欄"
+ },
+ "Meetings.Task.Assignee": {
+  "draft": "担当者",
+  "description": "宿題を引き受ける人"
+ },
+ "Meetings.Task.Due": {
+  "draft": "期限（任意）",
+  "description": "宿題の期限の欄"
+ },
+ "Meetings.Task.Condition": {
+  "draft": "完了条件",
+  "description": "何ができたら完了とするか"
+ },
+ "Meetings.Task.Note": {
+  "draft": "依頼者は {name} です。引き継ぎの宿題とは別の、新しい宿題になります",
+  "description": "新しい宿題の説明",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "山田 香織"
+   }
+  }
+ },
+ "Meetings.Save": {
+  "draft": "保存",
+  "description": "議事録の編集を確定する操作"
+ },
+ "Meetings.Task.Run": {
+  "draft": "加える",
+  "description": "宿題を加える操作"
+ },
+ "Meetings.Remove": {
+  "draft": "誤登録として削除",
+  "description": "会議を消す操作"
+ },
+ "Meetings.RemoveNote": {
+  "draft": "記録・宿題・ほかの会議から参照されているため、削除できません",
+  "description": "削除できない理由"
+ },
+ "Meetings.RemoveDenied": {
+  "draft": "削除できるのは、記録を管理する権限のある人だけです",
+  "description": "権限がないときの理由"
+ },
+ "Meetings.Sections": {
+  "draft": "会議の節",
+  "description": "節へ移る操作の名前"
+ },
+ "Meetings.Section.Now": {
+  "draft": "要約",
+  "description": "会議のまとめの節"
+ },
+ "Meetings.Revision": {
+  "draft": "改訂",
+  "description": "変更を重ねた回数"
+ },
+ "Meetings.Legacy": {
+  "draft": "移行する前の記録です。読むことだけができます",
+  "description": "旧形式の記録の説明"
+ },
+ "Meetings.Section.Carry": {
+  "draft": "前回からの引き継ぎ",
+  "description": "前の会議の宿題と、いまの状況の節"
+ },
+ "Meetings.NoCarried": {
+  "draft": "引き継いだ宿題はありません",
+  "description": "引き継ぎが0件のとき"
+ },
+ "Meetings.Carried.Then": {
+  "draft": "引き継いだときの約束",
+  "description": "前の会議での宿題の文"
+ },
+ "Meetings.Carried.Report": {
+  "draft": "最新の報告",
+  "description": "いまの報告"
+ },
+ "Meetings.Open.Homework": {
+  "draft": "宿題 #{id} を開く",
+  "description": "宿題の画面へ進む操作",
+  "parameters": {
+   "id": {
+    "type": "text",
+    "example": "48"
+   }
+  }
+ },
+ "Meetings.Open.From": {
+  "draft": "{id} を開く",
+  "description": "引き継ぎ元の会議を選ぶ操作",
+  "parameters": {
+   "id": {
+    "type": "text",
+    "example": "MTG-000012"
+   }
+  }
+ },
+ "Meetings.Section.Notes": {
+  "draft": "議事録",
+  "description": "議題ごとの記録の節"
+ },
+ "Meetings.Full": {
+  "draft": "全文と改訂履歴",
+  "description": "議事録の全文と前の改訂を読む操作"
+ },
+ "Meetings.Aimed": {
+  "draft": "開いた議題",
+  "description": "別の画面から指して開いた議題の印"
+ },
+ "Meetings.Task": {
+  "draft": "宿題を加える",
+  "description": "この議題から新しい宿題を頼む操作"
+ },
+ "Meetings.Section.Refs": {
+  "draft": "関連情報",
+  "description": "この会議で扱ったトピックの節"
+ },
+ "Meetings.NoRefs": {
+  "draft": "関連するトピックはありません",
+  "description": "関連が0件のとき"
+ },
+ "Meetings.Section.Care": {
+  "draft": "記録の扱い",
+  "description": "誤って登録した会議を消すための節"
+ },
+ "Meetings.Care": {
+  "draft": "内容を直すときは、議事録を編集します。直す前の内容は、改訂履歴に残ります。削除は、誤って登録したときだけに使います。",
+  "description": "記録の扱いの説明"
+ },
+ "Meetings.Care.Records": {
+  "draft": "この会議を出所とする記録",
+  "description": "削除の影響"
+ },
+ "Meetings.Care.Homework": {
+  "draft": "この会議を出所とする宿題",
+  "description": "削除の影響"
+ },
+ "Meetings.Care.Meetings": {
+  "draft": "ここから引き継いだ会議",
+  "description": "削除の影響"
+ },
+ "Meetings.Detail": {
+  "draft": "会議の詳細",
+  "description": "右の領域の名前"
+ },
+ "Meetings.Edit": {
+  "draft": "議事録を編集",
+  "description": "会議の内容を直す操作"
+ },
+ "Meetings.Unselected": {
+  "draft": "左の一覧から、会議を選んでください",
+  "description": "何も選んでいないとき"
+ },
+ "Meetings.Full.Revision": {
+  "draft": "読む改訂",
+  "description": "全文で見せる改訂の欄"
+ },
+ "Meetings.Full.Old": {
+  "draft": "前の改訂を読んでいます。いまの内容ではありません",
+  "description": "過去の改訂を見ているときの説明"
+ },
+ "Meetings.RowNote": {
+  "draft": "{people} · 宿題 {homework}件",
+  "description": "一覧の行の補足",
+  "parameters": {
+   "people": {
+    "type": "list",
+    "example": "山田 香織"
+   },
+   "homework": {
+    "type": "number",
+    "example": "2"
+   }
+  }
+ },
+ "Meetings.Moved": {
+  "draft": "離れている間に、改訂 {from} から {to} へ更新されました",
+  "description": "戻ったときに内容が変わっていたことの案内",
+  "parameters": {
+   "from": {
+    "type": "number",
+    "example": "2"
+   },
+   "to": {
+    "type": "number",
+    "example": "3"
+   }
+  }
+ },
+ "Meetings.Carried.Latest": {
+  "draft": "報告 #{no}　{text}",
+  "description": "最新の報告の番号と内容",
+  "parameters": {
+   "no": {
+    "type": "text",
+    "example": "02"
+   },
+   "text": {
+    "type": "text",
+    "example": "調べた範囲を共有した"
+   }
+  }
+ },
+ "Meetings.Carried.Ack": {
+  "draft": "{by} が確認",
+  "description": "報告を確認した人",
+  "parameters": {
+   "by": {
+    "type": "text",
+    "example": "山田 香織"
+   }
+  }
+ },
+ "Meetings.Carried.Waiting": {
+  "draft": "依頼者の確認待ち",
+  "description": "まだ確認していない報告"
+ },
+ "Meetings.Agenda.Full": {
+  "draft": "議題 {no}　{title}",
+  "description": "議題の番号と名前",
+  "parameters": {
+   "no": {
+    "type": "text",
+    "example": "01"
+   },
+   "title": {
+    "type": "text",
+    "example": "設計書の閲覧の方式"
+   }
+  }
+ },
+ "Meetings.Link.Homework": {
+  "draft": "宿題 #{id}",
+  "description": "宿題へ進む操作",
+  "parameters": {
+   "id": {
+    "type": "text",
+    "example": "48"
+   }
+  }
+ },
+ "Meetings.Link.Decision": {
+  "draft": "{id} の決定事項",
+  "description": "決定のあるトピックへ進む操作",
+  "parameters": {
+   "id": {
+    "type": "text",
+    "example": "TOPIC-000037"
+   }
+  }
+ },
+ "Meetings.Link.Topic": {
+  "draft": "{id} の経緯",
+  "description": "記録のあるトピックへ進む操作",
+  "parameters": {
+   "id": {
+    "type": "text",
+    "example": "TOPIC-000036"
+   }
+  }
+ },
+ "Meetings.Full.Now": {
+  "draft": "改訂 {n}（いまの内容）",
+  "description": "全文の選択肢",
+  "parameters": {
+   "n": {
+    "type": "number",
+    "example": "2"
+   }
+  }
+ },
+ "Meetings.Full.Past": {
+  "draft": "改訂 {n}",
+  "description": "全文の選択肢",
+  "parameters": {
+   "n": {
+    "type": "number",
+    "example": "1"
+   }
+  }
+ },
+ "Meetings.Undecided": {
+  "draft": "未定",
+  "description": "担当が決まっていない"
+ },
+ "Meetings.ChooseTopic": {
+  "draft": "選んでください",
+  "description": "トピックを選ぶ前"
+ },
+ "Meetings.LeaveLoss": {
+  "draft": "書きかけの議事録・宿題の入力は残りません。保存済みの記録は変わりません。",
+  "description": "離れると失うもの"
+ },
+ "Meetings.Message.Remove": {
+  "draft": "会議を削除しますか",
+  "description": "削除の確認の見出し"
+ },
+ "Meetings.Message.RemoveLoss": {
+  "draft": "{id}「{title}」の議事録と改訂履歴をすべて消します。元に戻せません。ほかの記録からは参照されていません。",
+  "description": "削除で失うもの",
+  "parameters": {
+   "id": {
+    "type": "text",
+    "example": "MTG-000011"
+   },
+   "title": {
+    "type": "text",
+    "example": "第11回 設計レビュー"
+   }
+  }
+ },
+ "Meetings.Search": {
+  "draft": "会議名・議事録で検索",
+  "description": "検索の欄"
+ },
+ "Meetings.Month": {
+  "draft": "開催月",
+  "description": "絞り込みの名前"
+ },
+ "Meetings.Order": {
+  "draft": "並べ替え",
+  "description": "一覧の順の名前"
+ },
+ "Meetings.Order.New": {
+  "draft": "開催日順",
+  "description": "新しい会議から並べる"
+ },
+ "Meetings.Order.Old": {
+  "draft": "古い順",
+  "description": "古い会議から並べる"
+ },
+ "CreateTopic.LeaveLoss": {
+  "draft": "書きかけの新しいトピックは残りません。",
+  "description": "離れると失うもの"
+ },
+ "CreateTopic.Note": {
+  "draft": "会議の前でも外でも作れます。計画・実行は変わりません",
+  "description": "作成の説明"
+ },
+ "CreateTopic.Save": {
+  "draft": "作る",
+  "description": "新しいトピックを作る操作"
+ },
+ "CreateMeeting.LeaveLoss": {
+  "draft": "書きかけの会議の登録は残りません。",
+  "description": "離れると失うもの"
+ },
+ "CreateMeeting.Save": {
+  "draft": "登録する",
+  "description": "会議を登録する操作"
+ },
+ "SourceControl.Exchange.Pull": {
+  "draft": "プルの前の確認",
+  "description": "追跡先から取り込む前に、相手と版を示す欄の見出し"
+ },
+ "SourceControl.Exchange.Push": {
+  "draft": "プッシュの前の確認",
+  "description": "追跡先へ送る前に、相手と版を示す欄の見出し"
+ },
+ "SourceControl.Exchange.Remote": {
+  "draft": "追跡先 {tracking}　最後に取得した版 {head}",
+  "description": "相手のブランチと版",
+  "parameters": {
+   "tracking": {
+    "type": "text",
+    "example": "origin/feature/ui-perf"
+   },
+   "head": {
+    "type": "text",
+    "example": "8fd230c"
+   }
+  }
+ },
+ "SourceControl.Exchange.Local": {
+  "draft": "手元 {branch}　{head}",
+  "description": "手元のブランチと版",
+  "parameters": {
+   "branch": {
+    "type": "text",
+    "example": "feature/ui-perf"
+   },
+   "head": {
+    "type": "text",
+    "example": "e71bc28"
+   }
+  }
+ },
+ "SourceControl.Exchange.Behind": {
+  "draft": "最後に取得した時点で、取り込むコミットは {count}件です",
+  "description": "取り込む数",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "2"
+   }
+  }
+ },
+ "SourceControl.Exchange.Ahead": {
+  "draft": "送るコミットは {count}件です",
+  "description": "送る数",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "1"
+   }
+  }
+ },
+ "SourceControl.Exchange.PullNote": {
+  "draft": "実行するときに、追跡先の最新の版を取得します。手元の変更を上書きする場合は取り込みません",
+  "description": "プルの動き"
+ },
+ "SourceControl.Exchange.NoTracking": {
+  "draft": "追跡先が決まっていません",
+  "description": "送受信できない理由"
+ },
+ "SourceControl.Exchange.Waiting": {
+  "draft": "前の依頼の結果を確かめるまで、もう一度は頼めません",
+  "description": "送受信できない理由"
+ },
+ "SourceControl.Exchange.Merging": {
+  "draft": "取り込みの途中です。マージを完了してから行ってください",
+  "description": "送受信できない理由"
+ },
+ "SourceControl.Exchange.PullFirst": {
+  "draft": "追跡先に新しいコミットがあります。先にプルしてください",
+  "description": "送れない理由"
+ },
+ "SourceControl.Exchange.NothingToPush": {
+  "draft": "送るコミットはありません",
+  "description": "送れない理由"
+ },
+ "SourceControl.Merging.Title": {
+  "draft": "{from} の取り込みが終わっていません",
+  "description": "競合が残る取り込みの見出し",
+  "parameters": {
+   "from": {
+    "type": "text",
+    "example": "feature/ui-perf"
+   }
+  }
+ },
+ "SourceControl.Merging.Left": {
+  "draft": "競合 {count}件（未修正 {marked}件）",
+  "description": "競合の残り",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "2"
+   },
+   "marked": {
+    "type": "number",
+    "example": "2"
+   }
+  }
+ },
+ "SourceControl.Merging.Ready": {
+  "draft": "競合はすべてステージしました。「{message}」としてコミットします",
+  "description": "完了できるとき",
+  "parameters": {
+   "message": {
+    "type": "text",
+    "example": "Merge branch 'feature/ui-perf'"
+   }
+  }
+ },
+ "SourceControl.Merging.Note": {
+  "draft": "エディターなどで競合を直し、更新で取り直してから、ステージしてください。すべてステージすると完了できます",
+  "description": "競合を直す順"
+ },
+ "SourceControl.Merging.Complete": {
+  "draft": "マージを完了",
+  "description": "取り込みをコミットする操作"
+ },
+ "SourceControl.History.OpenApart": {
+  "draft": "{reference} を新しいタブで開く",
+  "description": "参照先を別に開く操作",
+  "parameters": {
+   "reference": {
+    "type": "text",
+    "example": "TSK-000184"
+   }
+  }
+ },
+ "SourceControl.Submodule.Add": {
+  "draft": "サブモジュールを追加",
+  "description": "子を加える画面を開く操作"
+ },
+ "SourceControl.Submodule.Remove": {
+  "draft": "サブモジュールを外しますか",
+  "description": "子を外す確認の見出し"
+ },
+ "SourceControl.Submodule.RemoveRun": {
+  "draft": "親から外す",
+  "description": "子を外す操作"
+ },
+ "SourceControl.Submodule.RemoveLoss": {
+  "draft": "「{name}」を親から外します。{path} にある手元のコピーも消えます。取得元のリポジトリは変わりません。親には未確定の変更が残ります。",
+  "description": "子を外すと失うもの",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "test-fixtures"
+   },
+   "path": {
+    "type": "text",
+    "example": "packages/test-fixtures"
+   }
+  }
+ },
+ "SourceControl.Submodule.RemoveDirty": {
+  "draft": "子に未確定の変更があるため、外せません",
+  "description": "外せない理由"
+ },
+ "SourceControl.Submodule.RemoveUnsent": {
+  "draft": "子に送っていないコミットが {count}件あるため、外せません",
+  "description": "外せない理由",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "2"
+   }
+  }
+ },
+ "SourceControl.Submodule.ParentNote": {
+  "draft": "追加・切替・取り外しの後は、親に未確定の変更が残ります。確定するまで、タスクを始められません",
+  "description": "子を変えた後の制限"
+ },
+ "RepositoryManagement.Right.Write": {
+  "draft": "読み書きできます",
+  "description": "本人の権限"
+ },
+ "RepositoryManagement.Right.Read": {
+  "draft": "閲覧だけできます",
+  "description": "本人の権限"
+ },
+ "RepositoryManagement.Right.None": {
+  "draft": "権限がありません",
+  "description": "本人の権限"
+ },
+ "RepositoryManagement.Right.Unknown": {
+  "draft": "権限は未確認",
+  "description": "登録したが、本人の権限を確かめていない"
+ },
+ "RepositoryManagement.Link.Linked": {
+  "draft": "連携済み",
+  "description": "Gitホストとの連携の状態"
+ },
+ "RepositoryManagement.Link.Unlinked": {
+  "draft": "未連携",
+  "description": "Gitホストとの連携の状態"
+ },
+ "RepositoryManagement.Link.Unknown": {
+  "draft": "確認できません",
+  "description": "Gitホストとの連携の状態"
+ },
+ "RepositoryManagement.List": {
+  "draft": "リポジトリの一覧",
+  "description": "左の領域の名前"
+ },
+ "RepositoryManagement.Using": {
+  "draft": "使用中",
+  "description": "いま使っている対象の印"
+ },
+ "RepositoryManagement.NoMatch": {
+  "draft": "条件に合うリポジトリはありません",
+  "description": "絞り込みで0件のとき"
+ },
+ "RepositoryManagement.None": {
+  "draft": "登録されているリポジトリはありません",
+  "description": "登録が0件のとき"
+ },
+ "RepositoryManagement.NoneAdvice": {
+  "draft": "既存のリポジトリを登録すると、ここに並びます",
+  "description": "登録が0件のときの案内"
+ },
+ "RepositoryManagement.Sections": {
+  "draft": "リポジトリの節",
+  "description": "節へ移る操作の名前"
+ },
+ "RepositoryManagement.Section.Registration": {
+  "draft": "登録情報",
+  "description": "登録した内容の節"
+ },
+ "RepositoryManagement.Id": {
+  "draft": "登録ID",
+  "description": "登録したときの名前"
+ },
+ "RepositoryManagement.Name": {
+  "draft": "表示名",
+  "description": "画面で示す名前"
+ },
+ "RepositoryManagement.Path": {
+  "draft": "サーバー上の場所",
+  "description": "リポジトリの絶対パス"
+ },
+ "RepositoryManagement.Origin": {
+  "draft": "取得元",
+  "description": "リポジトリのリモートのURL"
+ },
+ "RepositoryManagement.Section.Usage": {
+  "draft": "権限と使用先",
+  "description": "本人が使えるかの節"
+ },
+ "RepositoryManagement.Link": {
+  "draft": "Gitホストの連携",
+  "description": "本人のアカウントの連携"
+ },
+ "RepositoryManagement.Right": {
+  "draft": "自分の権限",
+  "description": "このリポジトリでの権限"
+ },
+ "RepositoryManagement.Spaces": {
+  "draft": "作業領域",
+  "description": "作業領域の数の名前"
+ },
+ "RepositoryManagement.SpaceCount": {
+  "draft": "Direct {direct}・Isolation {isolation}",
+  "description": "作業領域の内訳",
+  "parameters": {
+   "direct": {
+    "type": "number",
+    "example": "1"
+   },
+   "isolation": {
+    "type": "number",
+    "example": "2"
+   }
+  }
+ },
+ "RepositoryManagement.Right.Advice": {
+  "draft": "登録と、内容を読む権限は別です。権限を確かめると、使用先にできます",
+  "description": "権限を確かめる前の案内"
+ },
+ "RepositoryManagement.Right.NoneAdvice": {
+  "draft": "Gitホスト側の権限がないため、使用先にできません",
+  "description": "権限がないときの案内"
+ },
+ "RepositoryManagement.Check": {
+  "draft": "権限を確かめる",
+  "description": "本人の権限を照合する操作"
+ },
+ "RepositoryManagement.Use": {
+  "draft": "このリポジトリを使う",
+  "description": "使用先を切り替える操作"
+ },
+ "RepositoryManagement.ToSpaces": {
+  "draft": "作業領域を管理",
+  "description": "作業領域管理へ進む操作"
+ },
+ "RepositoryManagement.Section.Unregister": {
+  "draft": "登録解除",
+  "description": "登録を外す節"
+ },
+ "RepositoryManagement.Unregister.Note": {
+  "draft": "Workbench の一覧から外します。リポジトリ本体・作業領域・ブランチのファイルは、サーバーに残ります。",
+  "description": "登録解除で消えないもの"
+ },
+ "RepositoryManagement.Unregister.Using": {
+  "draft": "いま使っているリポジトリです。解除すると使用先がなくなり、利用開始の画面で選び直します。",
+  "description": "使用中の対象を解除するときの影響"
+ },
+ "RepositoryManagement.Unregister.Running": {
+  "draft": "実行中のタスクが {count}件あります。終わるか取り消すまで、解除できません。",
+  "description": "解除できない理由",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "2"
+   }
+  }
+ },
+ "RepositoryManagement.Unregister.Confirm": {
+  "draft": "確認のため、登録ID「{id}」を入力",
+  "description": "対象を取り違えないための欄",
+  "parameters": {
+   "id": {
+    "type": "text",
+    "example": "atlas"
+   }
+  }
+ },
+ "RepositoryManagement.Unregister": {
+  "draft": "登録を解除",
+  "description": "登録を外す操作"
+ },
+ "RepositoryManagement.Detail": {
+  "draft": "リポジトリの詳細",
+  "description": "右の領域の名前"
+ },
+ "RepositoryManagement.Unselected": {
+  "draft": "左の一覧から、リポジトリを選んでください",
+  "description": "何も選んでいないとき"
+ },
+ "RepositoryManagement.Create": {
+  "draft": "既存リポジトリを登録",
+  "description": "登録の画面を開く操作"
+ },
+ "RepositoryManagement.Search": {
+  "draft": "登録ID・名前・場所で検索",
+  "description": "検索の欄"
+ },
+ "WorkspaceManagement.List": {
+  "draft": "作業領域の一覧",
+  "description": "左の領域の名前"
+ },
+ "WorkspaceManagement.Removing": {
+  "draft": "削除の途中",
+  "description": "削除が途中で止まった作業領域の印"
+ },
+ "WorkspaceManagement.NoMatch": {
+  "draft": "条件に合う作業領域はありません",
+  "description": "絞り込みで0件のとき"
+ },
+ "WorkspaceManagement.None": {
+  "draft": "作業領域はありません",
+  "description": "作業領域が0件のとき"
+ },
+ "WorkspaceManagement.Count": {
+  "draft": "{count}件",
+  "description": "数",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "2"
+   }
+  }
+ },
+ "WorkspaceManagement.Sections": {
+  "draft": "作業領域の節",
+  "description": "節へ移る操作の名前"
+ },
+ "WorkspaceManagement.Section.Base": {
+  "draft": "所属と基点",
+  "description": "リポジトリ・ブランチ・版の節"
+ },
+ "WorkspaceManagement.Kind": {
+  "draft": "種別",
+  "description": "Direct か Isolation か"
+ },
+ "WorkspaceManagement.Kind.Direct": {
+  "draft": "Direct（リポジトリ本体）",
+  "description": "作業領域の種別"
+ },
+ "WorkspaceManagement.Kind.Isolation": {
+  "draft": "Isolation（分けた作業ツリー）",
+  "description": "作業領域の種別"
+ },
+ "WorkspaceManagement.Id": {
+  "draft": "作業領域ID",
+  "description": "変わらない名前"
+ },
+ "WorkspaceManagement.Branch": {
+  "draft": "ブランチ",
+  "description": "作業領域のブランチ"
+ },
+ "WorkspaceManagement.Head": {
+  "draft": "確定版",
+  "description": "作業領域の先頭のコミット"
+ },
+ "WorkspaceManagement.Section.Activity": {
+  "draft": "実行と変更",
+  "description": "いまの状況の節"
+ },
+ "WorkspaceManagement.Running": {
+  "draft": "実行中のタスク",
+  "description": "動いている作業の数"
+ },
+ "WorkspaceManagement.Decisions": {
+  "draft": "判断待ち",
+  "description": "人の回答を待つ数"
+ },
+ "WorkspaceManagement.Changes": {
+  "draft": "未確定の変更",
+  "description": "コミットしていないファイルの数"
+ },
+ "WorkspaceManagement.Unsent": {
+  "draft": "未送信のコミット",
+  "description": "追跡先へ送っていない数"
+ },
+ "WorkspaceManagement.ToChanges": {
+  "draft": "変更を開く",
+  "description": "ソース管理へ進む操作"
+ },
+ "WorkspaceManagement.ToWork": {
+  "draft": "計画と作業を開く",
+  "description": "計画と作業へ進む操作"
+ },
+ "WorkspaceManagement.ActivityAdvice": {
+  "draft": "変更と作業は、この作業領域を使用先にすると開けます",
+  "description": "使用中ではないときの案内"
+ },
+ "WorkspaceManagement.Section.Removal": {
+  "draft": "削除",
+  "description": "作業領域を消す節"
+ },
+ "WorkspaceManagement.Removal.Direct": {
+  "draft": "リポジトリ本体の作業領域は削除できません。一覧から外すときは、リポジトリ管理で登録を解除します。",
+  "description": "Direct を消せない理由"
+ },
+ "WorkspaceManagement.Removal.Note": {
+  "draft": "作業ツリーと専用のブランチ {branch} を、サーバーから削除します。リポジトリ本体と、ほかの作業領域は変わりません。",
+  "description": "削除で消えるもの",
+  "parameters": {
+   "branch": {
+    "type": "text",
+    "example": "feature/ui-perf"
+   }
+  }
+ },
+ "WorkspaceManagement.Removal.Loss": {
+  "draft": "未確定の変更 {changes}件と、未送信のコミット {unsent}件は失われます。",
+  "description": "削除で失う作業",
+  "parameters": {
+   "changes": {
+    "type": "number",
+    "example": "3"
+   },
+   "unsent": {
+    "type": "number",
+    "example": "2"
+   }
+  }
+ },
+ "WorkspaceManagement.Removal.Using": {
+  "draft": "いま使っている作業領域です。削除すると使用先がなくなり、利用開始の画面で選び直します。",
+  "description": "使用中の対象を消すときの影響"
+ },
+ "WorkspaceManagement.Removal.Running": {
+  "draft": "実行中のタスクが {count}件あります。終わるか取り消すまで、削除できません。",
+  "description": "削除できない理由",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "2"
+   }
+  }
+ },
+ "WorkspaceManagement.Removal.Half": {
+  "draft": "削除が途中で止まっています。「残りを削除」で、残りを片付けます。",
+  "description": "削除が途中のとき"
+ },
+ "WorkspaceManagement.Removal.Confirm": {
+  "draft": "確認のため、表示名「{name}」を入力",
+  "description": "対象を取り違えないための欄",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "ui-perf"
+   }
+  }
+ },
+ "WorkspaceManagement.Removal.Rest": {
+  "draft": "残りを削除",
+  "description": "途中で止まった削除を続ける操作"
+ },
+ "WorkspaceManagement.Removal": {
+  "draft": "作業領域を削除",
+  "description": "Isolation を消す操作"
+ },
+ "WorkspaceManagement.Rename": {
+  "draft": "表示名を変更",
+  "description": "表示名を直す操作"
+ },
+ "WorkspaceManagement.Rename.Note": {
+  "draft": "ID・ブランチ・場所は変わりません",
+  "description": "表示名の変更で変わらないもの"
+ },
+ "WorkspaceManagement.Rename.Name": {
+  "draft": "表示名",
+  "description": "作業領域の新しい名前の欄"
+ },
+ "WorkspaceManagement.Rename.Save": {
+  "draft": "保存する",
+  "description": "表示名を保存する操作"
+ },
+ "WorkspaceManagement.Detail": {
+  "draft": "作業領域の詳細",
+  "description": "右の領域の名前"
+ },
+ "WorkspaceManagement.Use": {
+  "draft": "この作業領域を使う",
+  "description": "使用先を切り替える操作"
+ },
+ "WorkspaceManagement.Unselected": {
+  "draft": "左の一覧から、作業領域を選んでください",
+  "description": "何も選んでいないとき"
+ },
+ "WorkspaceManagement.LeaveLoss": {
+  "draft": "書きかけの表示名は残りません。いまの表示名は変わりません。",
+  "description": "離れると失うもの"
+ },
+ "WorkspaceManagement.Create": {
+  "draft": "Isolation を追加",
+  "description": "作業領域を作る画面を開く操作"
+ },
+ "WorkspaceManagement.Search": {
+  "draft": "名前・ID・ブランチで検索",
+  "description": "検索の欄"
+ },
+ "WorkspaceManagement.Name.Long": {
+  "draft": "128字までにしてください",
+  "description": "表示名が長すぎるとき"
+ },
+ "WorkspaceManagement.Name.Used": {
+  "draft": "同じリポジトリに、同じ表示名の作業領域があります",
+  "description": "表示名が重なるとき"
+ },
+ "RegisterRepository.LeaveLoss": {
+  "draft": "書きかけの登録の入力は残りません。",
+  "description": "離れると失うもの"
+ },
+ "RegisterRepository.Note": {
+  "draft": "サーバーにある既存のリポジトリを登録します。ファイルは作らず、変えません",
+  "description": "登録の説明"
+ },
+ "RegisterRepository.Check": {
+  "draft": "場所を確かめる",
+  "description": "リポジトリを読み取る操作"
+ },
+ "RegisterRepository.Found": {
+  "draft": "読み取った内容",
+  "description": "場所を確かめた結果の見出し"
+ },
+ "RegisterRepository.Id.Note": {
+  "draft": "英数字で始め、英数字と . _ - を使います（128字まで）",
+  "description": "登録IDの形"
+ },
+ "RegisterRepository.RightNote": {
+  "draft": "登録しても、内容を読む権限は付きません。登録した後に、権限を確かめます",
+  "description": "登録と権限の違い"
+ },
+ "RegisterRepository.CheckFirst": {
+  "draft": "場所を確かめると、登録できます",
+  "description": "登録できない理由"
+ },
+ "RegisterRepository.Save": {
+  "draft": "登録する",
+  "description": "リポジトリを登録する操作"
+ },
+ "RegisterRepository.Id.Wrong": {
+  "draft": "登録IDに使えない文字か、長さです",
+  "description": "登録IDの形の誤り"
+ },
+ "RegisterRepository.Id.Used": {
+  "draft": "同じ登録IDのリポジトリがあります",
+  "description": "登録IDの重複"
+ },
+ "RegisterRepository.Path.Wrong": {
+  "draft": "「..」を含まない絶対パスで書いてください",
+  "description": "パスの形の誤り"
+ },
+ "RegisterRepository.Path.Used": {
+  "draft": "この場所は、すでに登録されています",
+  "description": "パスの重複"
+ },
+ "CreateIsolation.LeaveLoss": {
+  "draft": "書きかけの作業領域の入力は残りません。",
+  "description": "離れると失うもの"
+ },
+ "CreateIsolation.Name.Note": {
+  "draft": "後から変えられます（128字まで）",
+  "description": "表示名の説明"
+ },
+ "CreateIsolation.Branch": {
+  "draft": "基点のブランチ",
+  "description": "作業領域のもとにするブランチの欄"
+ },
+ "CreateIsolation.Base": {
+  "draft": "基点の版",
+  "description": "ブランチの先頭か、別のコミットかの欄"
+ },
+ "CreateIsolation.Base.Head": {
+  "draft": "ブランチの先頭",
+  "description": "基点の版の候補"
+ },
+ "CreateIsolation.Base.Commit": {
+  "draft": "コミットを指定",
+  "description": "基点の版の候補"
+ },
+ "CreateIsolation.Commit": {
+  "draft": "コミットの完全なID",
+  "description": "基点にするコミットの欄"
+ },
+ "CreateIsolation.Version": {
+  "draft": "作る版",
+  "description": "もとにするコミット"
+ },
+ "CreateIsolation.Uncommitted.None": {
+  "draft": "確定した版から作ります",
+  "description": "未確定の変更がないときの説明"
+ },
+ "CreateIsolation.Uncommitted": {
+  "draft": "確定した版から作ります。いまの作業領域にある未確定の変更 {count}件は引き継ぎません",
+  "description": "未確定の変更の扱い",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "3"
+   }
+  }
+ },
+ "CreateIsolation.StayNote": {
+  "draft": "この作業領域だけのブランチも作ります。作っても、いまの使用先は変わりません",
+  "description": "作成と使用先の切替の違い"
+ },
+ "CreateIsolation.Save": {
+  "draft": "作成する",
+  "description": "作業領域を作る操作"
+ },
+ "CreateIsolation.Commit.Wrong": {
+  "draft": "40桁か64桁の完全なIDで書いてください",
+  "description": "コミットIDの形の誤り"
+ },
+ "MergeWorkspaces.Option": {
+  "draft": "{name}（{kind}）",
+  "description": "作業領域の候補",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "ui-perf"
+   },
+   "kind": {
+    "type": "text",
+    "example": "Isolation"
+   }
+  }
+ },
+ "MergeWorkspaces.Moved": {
+  "draft": "作業領域の版が動きました。最新を取り直して、もう一度確かめてください",
+  "description": "照合した版が、示している版と違うとき"
+ },
+ "MergeWorkspaces.From": {
+  "draft": "取り込み元",
+  "description": "変更がある側"
+ },
+ "MergeWorkspaces.From.Note": {
+  "draft": "未確定の変更は、取り込みに含まれません",
+  "description": "取り込み元に未確定の変更があるとき"
+ },
+ "MergeWorkspaces.Swap": {
+  "draft": "入れ替える",
+  "description": "取り込み元と先を反対にする操作"
+ },
+ "MergeWorkspaces.To": {
+  "draft": "取り込み先",
+  "description": "変更を受ける側"
+ },
+ "MergeWorkspaces.To.Note": {
+  "draft": "先に、コミットするか片付けてください",
+  "description": "取り込み先に未確定の変更があるとき"
+ },
+ "MergeWorkspaces.Direction": {
+  "draft": "{from} の確定した変更を、{to} へ取り込みます",
+  "description": "方向の説明",
+  "parameters": {
+   "from": {
+    "type": "text",
+    "example": "feature/ui-perf"
+   },
+   "to": {
+    "type": "text",
+    "example": "main"
+   }
+  }
+ },
+ "MergeWorkspaces.Same": {
+  "draft": "取り込み元と先に、別の作業領域を選んでください",
+  "description": "同じ作業領域を選んだとき"
+ },
+ "MergeWorkspaces.Check": {
+  "draft": "双方の版を照合",
+  "description": "取り込むコミットを求める操作"
+ },
+ "MergeWorkspaces.Compared": {
+  "draft": "{commits}件のコミット・{files}件のファイルを取り込みます",
+  "description": "照合の結果",
+  "parameters": {
+   "commits": {
+    "type": "number",
+    "example": "2"
+   },
+   "files": {
+    "type": "number",
+    "example": "4"
+   }
+  }
+ },
+ "MergeWorkspaces.Taken": {
+  "draft": "取り込むコミット",
+  "description": "照合で求めたコミットの一覧の名前"
+ },
+ "MergeWorkspaces.Nothing": {
+  "draft": "取り込むコミットはありません",
+  "description": "差がないとき"
+ },
+ "MergeWorkspaces.Conflicted": {
+  "draft": "競合が残っています",
+  "description": "取り込みの結果"
+ },
+ "MergeWorkspaces.Merged": {
+  "draft": "取り込みました",
+  "description": "取り込みの結果"
+ },
+ "MergeWorkspaces.Conflicted.Note": {
+  "draft": "競合は、取り込み先の作業ツリーで直します。直した後に取り直し、ステージして、マージを完了します",
+  "description": "競合を解消する順"
+ },
+ "MergeWorkspaces.Open": {
+  "draft": "取り込み先の変更を開く",
+  "description": "取り込み先の作業ツリーへ進む操作"
+ },
+ "MergeWorkspaces.Run": {
+  "draft": "取り込む",
+  "description": "マージを求める操作"
+ },
+ "AddSubmodule.LeaveLoss": {
+  "draft": "書きかけのサブモジュールの入力は残りません。",
+  "description": "離れると失うもの"
+ },
+ "AddSubmodule.Note": {
+  "draft": "加えると、親のリポジトリに未確定の変更（.gitmodules と子の参照）が残ります。ステージとコミットは行いません",
+  "description": "追加で変わるもの"
+ },
+ "AddSubmodule.Name": {
+  "draft": "名前",
+  "description": "子の名前の欄"
+ },
+ "AddSubmodule.Path": {
+  "draft": "置く場所",
+  "description": "リポジトリの中の相対パスの欄"
+ },
+ "AddSubmodule.Url": {
+  "draft": "取得元のURL",
+  "description": "子のリモートの欄"
+ },
+ "AddSubmodule.Branch": {
+  "draft": "追跡するブランチ（任意）",
+  "description": "空なら既定のブランチ"
+ },
+ "AddSubmodule.TaskNote": {
+  "draft": "親の変更を確定するまで、タスクを始められません",
+  "description": "追加した後の制限"
+ },
+ "AddSubmodule.Save": {
+  "draft": "追加する",
+  "description": "サブモジュールを加える操作"
+ },
+ "AddSubmodule.Name.Used": {
+  "draft": "同じ名前のサブモジュールがあります",
+  "description": "名前の重複"
+ },
+ "AddSubmodule.Path.Wrong": {
+  "draft": "リポジトリの中の相対パスで書いてください",
+  "description": "パスの形の誤り"
+ },
+ "AddSubmodule.Path.Used": {
+  "draft": "ほかのサブモジュールの場所と重なっています",
+  "description": "パスの重複"
+ },
+ "AddSubmodule.Url.Wrong": {
+  "draft": "認証情報を含まない https のURLで書いてください",
+  "description": "取得元の形の誤り"
+ },
+ "SwitchSubmoduleRevision.Commit.Wrong": {
+  "draft": "40桁か64桁の完全なIDで書いてください",
+  "description": "コミットIDの形の誤り"
+ },
+ "SwitchSubmoduleRevision.Missing": {
+  "draft": "先に、子を取得してください",
+  "description": "子の内容がまだないとき"
+ },
+ "SwitchSubmoduleRevision.Dirty": {
+  "draft": "子に未確定の変更があります。確定するか片付けると、切り替えられます",
+  "description": "子の変更を失わないための停止"
+ },
+ "SwitchSubmoduleRevision.Unsent": {
+  "draft": "子に送っていないコミットが {count}件あります。送ると、切り替えられます",
+  "description": "子のコミットを失わないための停止",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "2"
+   }
+  }
+ },
+ "SwitchSubmoduleRevision.Child": {
+  "draft": "サブモジュール",
+  "description": "対象の子"
+ },
+ "SwitchSubmoduleRevision.Recorded": {
+  "draft": "親の記録",
+  "description": "親のコミットが指す版"
+ },
+ "SwitchSubmoduleRevision.Present": {
+  "draft": "子の現在の版",
+  "description": "いま展開している版"
+ },
+ "SwitchSubmoduleRevision.NotExpanded": {
+  "draft": "未展開",
+  "description": "子を展開していないとき"
+ },
+ "SwitchSubmoduleRevision.Next": {
+  "draft": "切り替える版",
+  "description": "選んだ候補"
+ },
+ "SwitchSubmoduleRevision.Undecided": {
+  "draft": "未選択",
+  "description": "候補を選んでいないとき"
+ },
+ "SwitchSubmoduleRevision.By": {
+  "draft": "候補の選び方",
+  "description": "タグ・ブランチ・コミットの切替"
+ },
+ "SwitchSubmoduleRevision.By.Tag": {
+  "draft": "タグ",
+  "description": "候補の選び方"
+ },
+ "SwitchSubmoduleRevision.By.Branch": {
+  "draft": "ブランチ",
+  "description": "候補の選び方"
+ },
+ "SwitchSubmoduleRevision.By.Commit": {
+  "draft": "コミットの完全なID",
+  "description": "候補の選び方"
+ },
+ "SwitchSubmoduleRevision.Candidate": {
+  "draft": "候補",
+  "description": "切り替える版の候補"
+ },
+ "SwitchSubmoduleRevision.NoCandidates": {
+  "draft": "候補はありません。取得すると、新しい候補が加わります",
+  "description": "候補が0件のとき"
+ },
+ "SwitchSubmoduleRevision.Fetch": {
+  "draft": "候補を取得",
+  "description": "取得元の候補を加える操作"
+ },
+ "SwitchSubmoduleRevision.Fetch.Note": {
+  "draft": "取得しても、子の現在の版は変わりません",
+  "description": "取得と切替の違い"
+ },
+ "SwitchSubmoduleRevision.ParentNote": {
+  "draft": "切り替えると、親に未確定の変更が残ります。ステージとコミットは行いません",
+  "description": "切替で変わるもの"
+ },
+ "SwitchSubmoduleRevision.Run": {
+  "draft": "切り替える",
+  "description": "子の版を替える操作"
+ },
+ "RegisterRepository.Title": {
+  "draft": "リポジトリを登録",
+  "description": "既にあるリポジトリを登録する画面の名前"
+ },
+ "CreateIsolation.Title": {
+  "draft": "作業領域を追加",
+  "description": "Isolation の作業領域を加える画面の名前"
+ },
+ "MergeWorkspaces.Title": {
+  "draft": "作業領域をマージ",
+  "description": "作業領域どうしの取り込みの画面の名前"
+ },
+ "AddSubmodule.Title": {
+  "draft": "サブモジュールを追加",
+  "description": "子のリポジトリを加える画面の名前"
+ },
+ "SwitchSubmoduleRevision.Title": {
+  "draft": "サブモジュールの版を切り替え",
+  "description": "子の版を切り替える画面の名前"
+ },
+ "Shared.StillUnsure": {
+  "draft": "まだ結果を確認できません。時間をおいて、もう一度照会してください",
+  "description": "照会しても、結果が分からないとき"
+ },
+ "Shared.Waiting": {
+  "draft": "前の依頼の結果を確かめるまで、この対象への操作はできません",
+  "description": "操作を止めている理由"
+ },
+ "Shared.Retained": {
+  "draft": "選んでいる対象は、いまの条件の一覧には含まれません",
+  "description": "条件から外れた後も詳細を残しているとき"
+ },
+ "Meetings.Agenda.Used": {
+  "draft": "宿題・記録の出所になっているため、外せません",
+  "description": "参照されている議題を外せない理由"
+ },
+ "Meetings.CarryLate": {
+  "draft": "開催日時より後の会議の宿題が選ばれています。日時か、選んだ宿題を直してください",
+  "description": "引き継げない宿題が残っているとき"
+ },
+ "Topics.Link": {
+  "draft": "関連先（任意）",
+  "description": "決定が関わる作業・ファイルの欄"
+ },
+ "Topics.DecideNote": {
+  "draft": "判断を記録できるのは、維持責任者の {name} です",
+  "description": "判断を記録する操作がない理由",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "Yuki"
+   }
+  }
+ },
+ "Meetings.OldRow": {
+  "draft": "移行前",
+  "description": "移行する前の記録の印"
+ },
+ "Meetings.Return": {
+  "draft": "{id} へ戻る",
+  "description": "引き継ぎ元の会議を開いた後に、元の会議へ戻る操作",
+  "parameters": {
+   "id": {
+    "type": "text",
+    "example": "MTG-000014"
+   }
+  }
+ },
+ "Meetings.Carried.Missing": {
+  "draft": "見つかりません",
+  "description": "引き継いだ宿題を参照できないとき"
+ },
+ "PlanAndWork.State.Planned": {
+  "draft": "計画中",
+  "description": "まだ推進していないマイルストーン・目標"
+ },
+ "PlanAndWork.State.Active": {
+  "draft": "推進中",
+  "description": "いま進めているマイルストーン"
+ },
+ "PlanAndWork.State.Untried": {
+  "draft": "未試行",
+  "description": "一度も実行していないタスク"
+ },
+ "PlanAndWork.State.Queued": {
+  "draft": "実行待ち",
+  "description": "順番を待っている"
+ },
+ "PlanAndWork.State.Running": {
+  "draft": "実行中",
+  "description": "AIが作業している"
+ },
+ "PlanAndWork.State.Waiting": {
+  "draft": "判断待ち",
+  "description": "人の回答を待っている"
+ },
+ "PlanAndWork.State.Paused": {
+  "draft": "一時停止中",
+  "description": "後続を始めずに止めている"
+ },
+ "PlanAndWork.State.Failed": {
+  "draft": "失敗",
+  "description": "終わったが、結果を満たさなかった"
+ },
+ "PlanAndWork.State.Cancelled": {
+  "draft": "取消",
+  "description": "人が取り消した"
+ },
+ "PlanAndWork.State.Ended": {
+  "draft": "実行終了",
+  "description": "タスクの実行は終わり、受入の判断は別に残る"
+ },
+ "PlanAndWork.State.Done": {
+  "draft": "完了",
+  "description": "終えた"
+ },
+ "PlanAndWork.State.Accepted": {
+  "draft": "受入済み",
+  "description": "目標の成果を受け入れた"
+ },
+ "PlanAndWork.State.Returned": {
+  "draft": "差戻し",
+  "description": "直しを求めて戻した"
+ },
+ "PlanAndWork.Lane.Stopped": {
+  "draft": "停止",
+  "description": "一時停止・失敗・取消をまとめた列"
+ },
+ "PlanAndWork.Unowned": {
+  "draft": "担当未定",
+  "description": "担当が決まっていない"
+ },
+ "PlanAndWork.View.Hierarchy": {
+  "draft": "階層",
+  "description": "マイルストーン・目標・タスクの木の見方"
+ },
+ "PlanAndWork.View.Schedule": {
+  "draft": "日程",
+  "description": "日付の軸に並べた見方"
+ },
+ "PlanAndWork.View.Board": {
+  "draft": "ボード",
+  "description": "状態の列に分けた見方"
+ },
+ "PlanAndWork.View.Dependency": {
+  "draft": "依存関係",
+  "description": "前後の関係を線で結んだ見方"
+ },
+ "PlanAndWork.NoMatch": {
+  "draft": "条件に合う作業はありません",
+  "description": "絞り込みで0件のとき"
+ },
+ "PlanAndWork.NoMatchAdvice": {
+  "draft": "条件を解除すると、すべての作業を表示します",
+  "description": "絞り込みで0件のときの案内"
+ },
+ "PlanAndWork.Column.Name": {
+  "draft": "作業",
+  "description": "名前と番号の列"
+ },
+ "PlanAndWork.Column.State": {
+  "draft": "状態",
+  "description": "状態の列と、絞り込みの名前"
+ },
+ "PlanAndWork.Column.Owner": {
+  "draft": "担当",
+  "description": "担当の列"
+ },
+ "PlanAndWork.Column.Due": {
+  "draft": "期限",
+  "description": "期限の列"
+ },
+ "PlanAndWork.Mark.Span": {
+  "draft": "予定の期間",
+  "description": "日程の棒の読み上げ名"
+ },
+ "PlanAndWork.Mark.Milestone": {
+  "draft": "予定日",
+  "description": "節目の印の読み上げ名"
+ },
+ "PlanAndWork.Lane.Empty": {
+  "draft": "この状態の作業はありません",
+  "description": "列が0件のとき"
+ },
+ "PlanAndWork.List": {
+  "draft": "作業の一覧",
+  "description": "左の領域の名前"
+ },
+ "PlanAndWork.Pending": {
+  "draft": "{label}の結果を確認できていません",
+  "description": "受け付けたが、結果が分からない依頼",
+  "parameters": {
+   "label": {
+    "type": "text",
+    "example": "実行の開始"
+   }
+  }
+ },
+ "PlanAndWork.PendingNote": {
+  "draft": "依頼 {id}。もう一度依頼せず、結果を照会してください",
+  "description": "二重に実行しないための案内",
+  "parameters": {
+   "id": {
+    "type": "text",
+    "example": "R-0007"
+   }
+  }
+ },
+ "PlanAndWork.Inquire": {
+  "draft": "結果を照会",
+  "description": "前の依頼の結果を調べる操作"
+ },
+ "PlanAndWork.ReadOnly": {
+  "draft": "閲覧だけの権限のため、実行・判断・編集はできません",
+  "description": "操作の代わりに示す理由"
+ },
+ "PlanAndWork.Decision.Open": {
+  "draft": "未回答",
+  "description": "回答を待っている"
+ },
+ "PlanAndWork.Decision.Saved": {
+  "draft": "回答保存済み・未適用",
+  "description": "回答はあるが、作業へ反映していない"
+ },
+ "PlanAndWork.Decision.Applied": {
+  "draft": "適用済み",
+  "description": "回答を作業へ反映した"
+ },
+ "PlanAndWork.Decision.Basis": {
+  "draft": "もとになった試行",
+  "description": "判断の根拠の試行"
+ },
+ "PlanAndWork.Decision.Stale": {
+  "draft": "前の試行 {attempt} の判断へ書きかけた回答があります。いまの判断には使いません",
+  "description": "判断が新しい試行のものに替わったとき",
+  "parameters": {
+   "attempt": {
+    "type": "text",
+    "example": "ATM-000002"
+   }
+  }
+ },
+ "PlanAndWork.Decision.DropStale": {
+  "draft": "書きかけを破棄",
+  "description": "使わなくなった回答を消す操作"
+ },
+ "PlanAndWork.Decision.Answer": {
+  "draft": "回答",
+  "description": "選択肢の名前"
+ },
+ "PlanAndWork.Decision.Choose": {
+  "draft": "回答を選んでください",
+  "description": "選ばずに保存しようとしたとき"
+ },
+ "PlanAndWork.Reason": {
+  "draft": "理由",
+  "description": "回答・受入の理由の欄"
+ },
+ "PlanAndWork.Decision.Save": {
+  "draft": "回答を保存",
+  "description": "回答だけを残す操作。作業は動かない"
+ },
+ "PlanAndWork.Decision.SaveNote": {
+  "draft": "保存だけでは、作業は動きません。適用すると反映されます",
+  "description": "保存と適用の違い"
+ },
+ "PlanAndWork.Decision.Apply": {
+  "draft": "回答を適用",
+  "description": "保存した回答を作業へ反映する操作"
+ },
+ "PlanAndWork.Decision.Rewrite": {
+  "draft": "回答を直す",
+  "description": "適用する前に、保存した回答を変える操作"
+ },
+ "PlanAndWork.Attempt.None": {
+  "draft": "まだ試行していません",
+  "description": "試行が0件のとき"
+ },
+ "PlanAndWork.Attempt.Measures": {
+  "draft": "計測の結果",
+  "description": "計測値の表"
+ },
+ "PlanAndWork.Measure.Name": {
+  "draft": "計測",
+  "description": "計測の名前の列"
+ },
+ "PlanAndWork.Measure.Value": {
+  "draft": "結果",
+  "description": "計測値の列"
+ },
+ "PlanAndWork.Measure.Goal": {
+  "draft": "目標",
+  "description": "目標値の列"
+ },
+ "PlanAndWork.Measure.Met": {
+  "draft": "判定",
+  "description": "目標を満たしたかの列"
+ },
+ "PlanAndWork.Criterion.Met": {
+  "draft": "満たした",
+  "description": "受入条件・目標を満たした"
+ },
+ "PlanAndWork.Criterion.Unmet": {
+  "draft": "満たしていない",
+  "description": "受入条件・目標を満たしていない"
+ },
+ "PlanAndWork.Attempt.Roles": {
+  "draft": "役ごとの結果",
+  "description": "編集・レビューなどの役の表"
+ },
+ "PlanAndWork.Role.Name": {
+  "draft": "役",
+  "description": "役の名前の列"
+ },
+ "PlanAndWork.Role.By": {
+  "draft": "担当",
+  "description": "担当したAIの列"
+ },
+ "PlanAndWork.Role.Remains": {
+  "draft": "残ったこと",
+  "description": "終わらなかったことの列"
+ },
+ "PlanAndWork.Attempt.Evidence": {
+  "draft": "証拠",
+  "description": "試行の証拠の一覧"
+ },
+ "PlanAndWork.Attempt.NoEvidence": {
+  "draft": "証拠は記録されていません",
+  "description": "証拠が0件のとき"
+ },
+ "PlanAndWork.Section.Overview": {
+  "draft": "概要",
+  "description": "詳細の先頭の節"
+ },
+ "PlanAndWork.Section.Tasks": {
+  "draft": "タスク",
+  "description": "目標のタスクの節"
+ },
+ "PlanAndWork.Section.Milestone": {
+  "draft": "マイルストーンの節",
+  "description": "節へ移る操作の名前"
+ },
+ "PlanAndWork.Unfinished": {
+  "draft": "終わっていないタスク",
+  "description": "未完了の件数"
+ },
+ "PlanAndWork.Count": {
+  "draft": "{count}件",
+  "description": "件数",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "3"
+   }
+  }
+ },
+ "PlanAndWork.Section.Scope": {
+  "draft": "対象範囲",
+  "description": "含むことと含まないこと"
+ },
+ "PlanAndWork.Scope.In": {
+  "draft": "含むこと",
+  "description": "対象範囲"
+ },
+ "PlanAndWork.Scope.Out": {
+  "draft": "含まないこと",
+  "description": "対象外"
+ },
+ "PlanAndWork.Section.Objectives": {
+  "draft": "目標",
+  "description": "マイルストーンの目標の節"
+ },
+ "PlanAndWork.NoObjectives": {
+  "draft": "目標はまだありません",
+  "description": "目標が0件のとき"
+ },
+ "PlanAndWork.Section.Offerings": {
+  "draft": "提供計画",
+  "description": "何をいつ出すかの節"
+ },
+ "PlanAndWork.NoOfferings": {
+  "draft": "提供計画はまだありません",
+  "description": "提供計画が0件のとき"
+ },
+ "PlanAndWork.Offering.Name": {
+  "draft": "提供するもの",
+  "description": "提供物の列"
+ },
+ "PlanAndWork.Offering.When": {
+  "draft": "時期",
+  "description": "提供の時期の列"
+ },
+ "PlanAndWork.OfferingNote": {
+  "draft": "提供の実施は、マイルストーンの達成とは別に記録します",
+  "description": "二つの状態を混同しないための説明"
+ },
+ "PlanAndWork.Section.Evidence": {
+  "draft": "根拠",
+  "description": "計画のもとになった記録の節"
+ },
+ "PlanAndWork.NoEvidence": {
+  "draft": "根拠は登録されていません",
+  "description": "根拠が0件のとき"
+ },
+ "PlanAndWork.Section.Objective": {
+  "draft": "目標の節",
+  "description": "節へ移る操作の名前"
+ },
+ "PlanAndWork.Parent": {
+  "draft": "所属先",
+  "description": "親の対象の一覧"
+ },
+ "PlanAndWork.NoParent": {
+  "draft": "所属先はありません",
+  "description": "単発・未所属のとき"
+ },
+ "PlanAndWork.Section.Criteria": {
+  "draft": "受入条件",
+  "description": "目標の受入条件の節"
+ },
+ "PlanAndWork.Criterion.Text": {
+  "draft": "条件",
+  "description": "受入条件の文の列"
+ },
+ "PlanAndWork.Criterion.Note": {
+  "draft": "確かめたこと",
+  "description": "判定の根拠の列"
+ },
+ "PlanAndWork.Criterion.Unknown": {
+  "draft": "未確認",
+  "description": "まだ確かめていない"
+ },
+ "PlanAndWork.Acceptance.Title": {
+  "draft": "成果の受入",
+  "description": "目標への判断の枠"
+ },
+ "PlanAndWork.Acceptance.Note": {
+  "draft": "受入は目標への判断です。Git のマージは行いません",
+  "description": "受入の範囲の説明"
+ },
+ "PlanAndWork.Acceptance.Answer": {
+  "draft": "判断",
+  "description": "受入の選択肢の名前"
+ },
+ "PlanAndWork.Acceptance.Choose": {
+  "draft": "判断を選んでください",
+  "description": "選ばずに確定しようとしたとき"
+ },
+ "PlanAndWork.Acceptance.Blocked": {
+  "draft": "満たしていない条件か未確認の条件があるため、受入は選べません",
+  "description": "受入を選べない理由"
+ },
+ "PlanAndWork.Acceptance.Accept": {
+  "draft": "受け入れる",
+  "description": "成果を受け入れる選択"
+ },
+ "PlanAndWork.Acceptance.Return": {
+  "draft": "差し戻す",
+  "description": "直しを求める選択"
+ },
+ "PlanAndWork.Acceptance.Hold": {
+  "draft": "保留する",
+  "description": "判断を後にする選択"
+ },
+ "PlanAndWork.Acceptance.Decide": {
+  "draft": "判断を確定",
+  "description": "受入・差戻し・保留を確定する操作"
+ },
+ "PlanAndWork.NoTasks": {
+  "draft": "タスクはまだありません",
+  "description": "タスクが0件のとき"
+ },
+ "PlanAndWork.Section.Control": {
+  "draft": "実行制御",
+  "description": "目標の実行を動かす節"
+ },
+ "PlanAndWork.Run.Start": {
+  "draft": "実行を始める",
+  "description": "目標・タスクの実行を始める操作"
+ },
+ "PlanAndWork.Run.Pause": {
+  "draft": "一時停止",
+  "description": "後続を始めない操作"
+ },
+ "PlanAndWork.Run.Resume": {
+  "draft": "再開",
+  "description": "一時停止を解く操作"
+ },
+ "PlanAndWork.Run.PauseNote": {
+  "draft": "一時停止しても、いま動いている試行は止まりません。次のタスクを始めないだけです",
+  "description": "一時停止の範囲"
+ },
+ "PlanAndWork.Run.ReturnedNote": {
+  "draft": "差し戻した目標です。タスクを直すか加えて、必要なタスクから実行してください",
+  "description": "差し戻した目標に目標全体の制御がない理由"
+ },
+ "PlanAndWork.Run.EndedNote": {
+  "draft": "実行は終わっています。使える制御はありません",
+  "description": "終わった目標の説明"
+ },
+ "PlanAndWork.Section.Task": {
+  "draft": "タスクの節",
+  "description": "節へ移る操作の名前"
+ },
+ "PlanAndWork.Section.Attempts": {
+  "draft": "試行履歴",
+  "description": "試行の一覧の節"
+ },
+ "PlanAndWork.Section.Execution": {
+  "draft": "実行と判断",
+  "description": "実行の状態・制御・判断の節"
+ },
+ "PlanAndWork.Run.Retry": {
+  "draft": "もう一度試行",
+  "description": "新しい試行を始める操作"
+ },
+ "PlanAndWork.Run.Cancel": {
+  "draft": "実行を取り消す",
+  "description": "動いている試行を止める操作"
+ },
+ "PlanAndWork.Run.Blocked": {
+  "draft": "先に終えるタスクが残っているため、始められません",
+  "description": "先行待ちの理由"
+ },
+ "PlanAndWork.Run.PausedNote": {
+  "draft": "目標を一時停止しています。目標を再開すると、続きから進みます",
+  "description": "一時停止中のタスクに制御がない理由"
+ },
+ "PlanAndWork.Run.DoneNote": {
+  "draft": "完了しています。使える制御はありません",
+  "description": "完了したタスクの説明"
+ },
+ "PlanAndWork.Section.Definition": {
+  "draft": "定義",
+  "description": "タスクの内容と前後の節"
+ },
+ "PlanAndWork.Requires": {
+  "draft": "先に終えるタスク",
+  "description": "依存の一覧"
+ },
+ "PlanAndWork.NoRequires": {
+  "draft": "先に終えるタスクはありません",
+  "description": "依存が0件のとき"
+ },
+ "PlanAndWork.Related": {
+  "draft": "関連する対象",
+  "description": "依存ではない関連の一覧"
+ },
+ "PlanAndWork.NoRelated": {
+  "draft": "関連する対象はありません",
+  "description": "関連が0件のとき"
+ },
+ "PlanAndWork.Section.Products": {
+  "draft": "成果物",
+  "description": "タスクの成果物の節"
+ },
+ "PlanAndWork.NoProducts": {
+  "draft": "成果物はまだありません",
+  "description": "成果物が0件のとき"
+ },
+ "PlanAndWork.Detail": {
+  "draft": "作業の詳細",
+  "description": "右の領域の名前"
+ },
+ "PlanAndWork.Edit": {
+  "draft": "編集",
+  "description": "目標・タスクの定義を直す操作"
+ },
+ "PlanAndWork.Reschedule": {
+  "draft": "期限を見直す",
+  "description": "予定日・期限を変える操作"
+ },
+ "PlanAndWork.ShowBoth": {
+  "draft": "左右に並べる",
+  "description": "一覧と詳細を並べる操作"
+ },
+ "PlanAndWork.Widen": {
+  "draft": "詳細を広げる",
+  "description": "詳細だけを見せる操作"
+ },
+ "PlanAndWork.Unselected": {
+  "draft": "左の一覧から、作業を選んでください",
+  "description": "何も選んでいないとき"
+ },
+ "PlanAndWork.Missing": {
+  "draft": "{id} は見つかりません",
+  "description": "渡された対象が一覧にないとき",
+  "parameters": {
+   "id": {
+    "type": "text",
+    "example": "TSK-000184"
+   }
+  }
+ },
+ "PlanAndWork.MissingAdvice": {
+  "draft": "削除されたか、見る権限がなくなっています",
+  "description": "対象がないときの説明"
+ },
+ "PlanAndWork.Kind.Objective": {
+  "draft": "目標",
+  "description": "作る対象の種類"
+ },
+ "PlanAndWork.Kind.Task": {
+  "draft": "タスク",
+  "description": "作る対象の種類"
+ },
+ "PlanAndWork.Form.Create": {
+  "draft": "作業を作る",
+  "description": "作成の対話の名前"
+ },
+ "PlanAndWork.Form.Edit": {
+  "draft": "作業を編集",
+  "description": "編集の対話の名前"
+ },
+ "PlanAndWork.Form.Kind": {
+  "draft": "種類",
+  "description": "作る対象の種類の欄"
+ },
+ "PlanAndWork.Form.Name": {
+  "draft": "名前",
+  "description": "作業の名前の欄"
+ },
+ "PlanAndWork.Form.NameMissing": {
+  "draft": "名前を入力してください",
+  "description": "名前が空のとき"
+ },
+ "PlanAndWork.Form.Definition": {
+  "draft": "内容",
+  "description": "目標の説明・タスクの定義の欄"
+ },
+ "PlanAndWork.Form.DueNow": {
+  "draft": "いまの期限",
+  "description": "変える前の日付"
+ },
+ "PlanAndWork.Form.NewDue": {
+  "draft": "新しい期限",
+  "description": "変えた後の日付"
+ },
+ "PlanAndWork.Form.DueMissing": {
+  "draft": "新しい期限を入力してください",
+  "description": "期限が空のとき"
+ },
+ "PlanAndWork.Form.DueNote": {
+  "draft": "前の期限と理由は、記録として残ります",
+  "description": "期限を変えた後に残ること"
+ },
+ "PlanAndWork.Form.Unsure": {
+  "draft": "結果を確認できていません。もう一度保存せず、結果を照会してください。入力は残しています",
+  "description": "保存の結果が分からないとき"
+ },
+ "PlanAndWork.Form.Save": {
+  "draft": "保存",
+  "description": "作成・編集・期限の内容を確定する操作"
+ },
+ "PlanAndWork.Unassigned": {
+  "draft": "所属なし",
+  "description": "マイルストーン・目標に属さない作業のまとまり"
+ },
+ "PlanAndWork.CardMeta": {
+  "draft": "{owner} · {due}",
+  "description": "カードの担当と期限",
+  "parameters": {
+   "owner": {
+    "type": "text",
+    "example": "Mio"
+   },
+   "due": {
+    "type": "text",
+    "example": "12/24"
+   }
+  }
+ },
+ "PlanAndWork.Lane.Blocked": {
+  "draft": "先行待ち",
+  "description": "先に終えるタスクが残っている印"
+ },
+ "PlanAndWork.Past": {
+  "draft": "前の期限 {due}：{reason}",
+  "description": "期限を変えた記録",
+  "parameters": {
+   "due": {
+    "type": "text",
+    "example": "12/22"
+   },
+   "reason": {
+    "type": "text",
+    "example": "再検証を待つため"
+   }
+  }
+ },
+ "PlanAndWork.All": {
+  "draft": "すべて",
+  "description": "絞り込まない選択"
+ },
+ "PlanAndWork.Refreshed": {
+  "draft": "更新しました",
+  "description": "更新できたとき"
+ },
+ "PlanAndWork.RefreshFailed": {
+  "draft": "更新できませんでした。前回の表示を残しています",
+  "description": "更新に失敗したとき"
+ },
+ "PlanAndWork.Message.Cancel": {
+  "draft": "実行を取り消しますか",
+  "description": "取消の確認の見出し"
+ },
+ "PlanAndWork.Message.CancelLoss": {
+  "draft": "{target} の動いている試行を止めます。ここまでの記録は、試行履歴に残ります。",
+  "description": "取消で起きること",
+  "parameters": {
+   "target": {
+    "type": "text",
+    "example": "TSK-000224"
+   }
+  }
+ },
+ "PlanAndWork.Message.CancelQueued": {
+  "draft": "{target} の順番待ちを取り消します。まだ試行は始まっていません。",
+  "description": "始まる前の取消で起きること",
+  "parameters": {
+   "target": {
+    "type": "text",
+    "example": "TSK-000226"
+   }
+  }
+ },
+ "PlanAndWork.Message.Discard": {
+  "draft": "入力を破棄しますか",
+  "description": "対話を閉じる確認の見出し"
+ },
+ "PlanAndWork.Message.DiscardLoss": {
+  "draft": "入力した内容は残りません。",
+  "description": "対話を閉じると失うもの"
+ },
+ "PlanAndWork.Message.Leave": {
+  "draft": "保存していない入力があります",
+  "description": "離れる確認の見出し"
+ },
+ "PlanAndWork.Message.LeaveForm": {
+  "draft": "書きかけの作業の入力は残りません。",
+  "description": "対話の入力を失うとき"
+ },
+ "PlanAndWork.Message.LeaveBoth": {
+  "draft": "書きかけの作業の入力と、{ids} の保存していない回答は残りません。",
+  "description": "対話の入力と回答の両方を失うとき",
+  "parameters": {
+   "ids": {
+    "type": "list",
+    "example": "TSK-000184"
+   }
+  }
+ },
+ "PlanAndWork.Message.LeaveAnswers": {
+  "draft": "{ids} の、保存していない回答は残りません。",
+  "description": "回答を失うとき",
+  "parameters": {
+   "ids": {
+    "type": "list",
+    "example": "TSK-000184"
+   }
+  }
+ },
+ "PlanAndWork.Message.SignOut": {
+  "draft": "破棄してログアウト",
+  "description": "入力を捨ててログアウトする操作"
+ },
+ "PlanAndWork.Message.Go": {
+  "draft": "破棄して移る",
+  "description": "入力を捨てて移る操作"
+ },
+ "PlanAndWork.View.Label": {
+  "draft": "作業の見方",
+  "description": "四つの見方の切替の名前"
+ },
+ "PlanAndWork.Create": {
+  "draft": "作業を作る",
+  "description": "目標・タスクの作成を始める操作"
+ },
+ "PlanAndWork.Search": {
+  "draft": "名前・IDで検索",
+  "description": "検索の欄"
+ },
+ "PlanAndWork.Kind.Milestone": {
+  "draft": "マイルストーン",
+  "description": "絞り込みの名前"
+ },
+ "PlanAndWork.PathOnly": {
+  "draft": "前後だけ",
+  "description": "選んだタスクの前後の経路だけを見せる切替"
+ },
+ "PlanAndWork.Loading": {
+  "draft": "計画と作業を取得しています",
+  "description": "取得を待つ間"
+ },
+ "PlanAndWork.Failure": {
+  "draft": "計画と作業を取得できませんでした",
+  "description": "取得できないとき"
+ },
+ "PlanAndWork.NoPermission": {
+  "draft": "このリポジトリの作業を見る権限がありません",
+  "description": "権限がないとき"
+ },
+ "PlanAndWork.UnreadAdvice": {
+  "draft": "接続と権限を確かめてから、更新してください",
+  "description": "読めないときの次の行動"
+ },
+ "Files.Read.Fetch": {
+  "draft": "内容を取得",
+  "description": "まだ取得していないファイルを読む操作"
+ },
+ "Files.Read.Unfetched": {
+  "draft": "このファイルの内容は、まだ取得していません",
+  "description": "内容を読んでいないとき"
+ },
+ "WorkspaceManagement.RightAdvice": {
+  "draft": "リポジトリの権限を確かめていないか、権限がないため、使用先にできません。リポジトリ管理で確かめてください",
+  "description": "使用先にできない理由"
+ },
+ "WorkspaceManagement.HalfAdvice": {
+  "draft": "削除の途中のため、使用先にできません",
+  "description": "使用先にできない理由"
+ },
+ "CreateIsolation.Denied": {
+  "draft": "このリポジトリに書き込む権限を確かめていないか、権限がないため、作れません",
+  "description": "作れない理由"
+ },
+ "MergeWorkspaces.Busy": {
+  "draft": "取り込み先に未確定の変更があるため、取り込めません",
+  "description": "取り込めない理由"
+ },
+ "MergeWorkspaces.CheckFirst": {
+  "draft": "双方の版を照合すると、取り込めます",
+  "description": "取り込めない理由"
+ },
+ "Summary.RiskUnjudged": {
+  "draft": "日程のリスクは未評価",
+  "description": "予定日はあるが、注意が要るかを判断していないとき"
+ },
+ "Summary.NoGoals": {
+  "draft": "このマイルストーンに、目標はありません",
+  "description": "目標が0件のとき"
+ },
+ "SourceControl.Diff.ReadFile": {
+  "draft": "ファイルの全体を読む",
+  "description": "選んだファイルをファイルの画面で開く操作"
+ },
+ "Homework.Group.Reported": {
+  "draft": "確認待ち",
+  "description": "最新の報告を、依頼者がまだ確認していない"
+ },
+ "Homework.Group.Doing": {
+  "draft": "対応中",
+  "description": "まだ報告がない"
+ },
+ "Homework.Group.Confirmed": {
+  "draft": "確認済み・未完了",
+  "description": "最新の報告は確認したが、宿題は終えていない"
+ },
+ "Homework.Group.Unknown": {
+  "draft": "結果を照会中",
+  "description": "確認や完了の結果が分からない"
+ },
+ "Homework.Group.Done": {
+  "draft": "完了",
+  "description": "依頼者が宿題を終えた"
+ },
+ "Homework.Undecided": {
+  "draft": "未定",
+  "description": "担当・期限が決まっていない"
+ },
+ "Homework.List": {
+  "draft": "宿題の一覧",
+  "description": "左の領域の名前"
+ },
+ "Homework.NoMatch": {
+  "draft": "条件に合う宿題はありません",
+  "description": "絞り込みで0件のとき"
+ },
+ "Homework.None": {
+  "draft": "未完了の宿題はありません",
+  "description": "1件も残っていないとき"
+ },
+ "Homework.NoMatchAdvice": {
+  "draft": "条件を解除すると、未完了の宿題を表示します",
+  "description": "絞り込みで0件のときの案内"
+ },
+ "Homework.NoneAdvice": {
+  "draft": "完了した宿題は、状態を「すべて」にすると読めます",
+  "description": "未完了が0件のときの案内"
+ },
+ "Homework.Report.Text": {
+  "draft": "報告の内容",
+  "description": "進んだこと・残っていることを書く欄"
+ },
+ "Homework.Confirm.Note": {
+  "draft": "確認した内容（任意）",
+  "description": "依頼者が確かめたことを書く欄"
+ },
+ "Homework.Confirm.Advice": {
+  "draft": "確認は、この報告だけに付きます。ほかの報告の確認と、宿題の完了は変わりません",
+  "description": "報告の確認が及ぶ範囲"
+ },
+ "Homework.Topic": {
+  "draft": "トピック",
+  "description": "宿題が属するトピックの欄"
+ },
+ "Homework.Text": {
+  "draft": "宿題の内容",
+  "description": "頼むことを書く欄"
+ },
+ "Homework.Requester": {
+  "draft": "依頼者",
+  "description": "宿題を頼み、報告を確認する人"
+ },
+ "Homework.Assignee": {
+  "draft": "担当者",
+  "description": "宿題を引き受ける人"
+ },
+ "Homework.Due": {
+  "draft": "期限（任意）",
+  "description": "宿題の期限の欄"
+ },
+ "Homework.Condition": {
+  "draft": "完了条件",
+  "description": "何ができたら完了とするか"
+ },
+ "Homework.Source": {
+  "draft": "出所",
+  "description": "宿題のもとになった会議と議題の欄"
+ },
+ "Homework.Confirm.Run": {
+  "draft": "確認する",
+  "description": "報告を確認したことを記録する操作"
+ },
+ "Homework.Report.Run": {
+  "draft": "報告する",
+  "description": "進捗報告を記録する操作"
+ },
+ "Homework.Create.Run": {
+  "draft": "加える",
+  "description": "宿題を加える操作"
+ },
+ "Homework.Sections": {
+  "draft": "宿題の節",
+  "description": "節へ移る操作の名前"
+ },
+ "Homework.Section.Promise": {
+  "draft": "約束",
+  "description": "頼まれたことの節"
+ },
+ "Homework.DueShort": {
+  "draft": "期限",
+  "description": "宿題の期限"
+ },
+ "Homework.When": {
+  "draft": "依頼した日時",
+  "description": "宿題を頼んだ日時"
+ },
+ "Homework.Finished": {
+  "draft": "完了",
+  "description": "宿題を終えた日時と人の名前"
+ },
+ "Homework.FinishedBy": {
+  "draft": "{when}　{by}",
+  "description": "宿題を終えた日時と人",
+  "parameters": {
+   "when": {
+    "type": "text",
+    "example": "12/19 11:20"
+   },
+   "by": {
+    "type": "text",
+    "example": "Ren"
+   }
+  }
+ },
+ "Homework.Related": {
+  "draft": "属するトピックと出所",
+  "description": "宿題のもとへ進む一覧の名前"
+ },
+ "Homework.NoRelated": {
+  "draft": "属するトピックを参照できません",
+  "description": "トピックが見つからないとき"
+ },
+ "Homework.Section.Reports": {
+  "draft": "進捗報告",
+  "description": "担当者の報告と、依頼者の確認の節"
+ },
+ "Homework.Older": {
+  "draft": "過去の未確認報告 {count}件",
+  "description": "最新より前の、まだ確認していない報告の数",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "1"
+   }
+  }
+ },
+ "Homework.NoReports": {
+  "draft": "報告はまだありません",
+  "description": "報告が0件のとき"
+ },
+ "Homework.Aimed": {
+  "draft": "開いた報告",
+  "description": "別の画面から指して開いた報告の印"
+ },
+ "Homework.Confirm": {
+  "draft": "{name} を確認",
+  "description": "依頼者が報告を確かめる操作",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "報告 #02"
+   }
+  }
+ },
+ "Homework.Section.Meetings": {
+  "draft": "関連会議",
+  "description": "この宿題を扱った会議の節"
+ },
+ "Homework.NoMeetings": {
+  "draft": "関連する会議はありません",
+  "description": "会議が0件のとき"
+ },
+ "Homework.Detail": {
+  "draft": "宿題の詳細",
+  "description": "右の領域の名前"
+ },
+ "Homework.Report.Add": {
+  "draft": "報告を追加",
+  "description": "担当者が進み具合を知らせる操作"
+ },
+ "Homework.Finish": {
+  "draft": "宿題を完了",
+  "description": "依頼者が宿題を終える操作"
+ },
+ "Homework.Unselected": {
+  "draft": "左の一覧から、宿題を選んでください",
+  "description": "何も選んでいないとき"
+ },
+ "Homework.HomeworkId": {
+  "draft": "宿題 #{id}",
+  "description": "宿題の番号",
+  "parameters": {
+   "id": {
+    "type": "text",
+    "example": "48"
+   }
+  }
+ },
+ "Homework.Promise": {
+  "draft": "{requester} → {owner} · 期限 {due}",
+  "description": "依頼者・担当者・期限",
+  "parameters": {
+   "requester": {
+    "type": "text",
+    "example": "山田 香織"
+   },
+   "owner": {
+    "type": "text",
+    "example": "Mio"
+   },
+   "due": {
+    "type": "text",
+    "example": "12/22"
+   }
+  }
+ },
+ "Homework.Late": {
+  "draft": "期限超過",
+  "description": "期限を過ぎた宿題の印"
+ },
+ "Homework.Today": {
+  "draft": "今日が期限",
+  "description": "期限が当日の宿題の印"
+ },
+ "Homework.Report": {
+  "draft": "報告 #{no}",
+  "description": "進捗報告の番号",
+  "parameters": {
+   "no": {
+    "type": "text",
+    "example": "02"
+   }
+  }
+ },
+ "Homework.Report.By": {
+  "draft": "{when}　{by}",
+  "description": "報告した日時と人",
+  "parameters": {
+   "when": {
+    "type": "text",
+    "example": "12/22 16:20"
+   },
+   "by": {
+    "type": "text",
+    "example": "Mio"
+   }
+  }
+ },
+ "Homework.Report.Confirmed": {
+  "draft": "確認済み",
+  "description": "依頼者が確認した報告"
+ },
+ "Homework.Report.Waiting": {
+  "draft": "依頼者の確認待ち",
+  "description": "まだ確認していない報告"
+ },
+ "Homework.Report.Ack": {
+  "draft": "{when}　{by} が確認",
+  "description": "報告を確認した日時と人",
+  "parameters": {
+   "when": {
+    "type": "text",
+    "example": "12/22 17:05"
+   },
+   "by": {
+    "type": "text",
+    "example": "山田 香織"
+   }
+  }
+ },
+ "Homework.Confirm.Head": {
+  "draft": "報告 #{no}　{when}　{by}",
+  "description": "確認する報告の番号・日時・人",
+  "parameters": {
+   "no": {
+    "type": "text",
+    "example": "02"
+   },
+   "when": {
+    "type": "text",
+    "example": "12/22 16:20"
+   },
+   "by": {
+    "type": "text",
+    "example": "Mio"
+   }
+  }
+ },
+ "Homework.Agenda": {
+  "draft": "{meeting} 議題 {agenda}",
+  "description": "出所の会議と議題",
+  "parameters": {
+   "meeting": {
+    "type": "text",
+    "example": "MTG-000012"
+   },
+   "agenda": {
+    "type": "text",
+    "example": "01"
+   }
+  }
+ },
+ "Homework.Confirm.Title": {
+  "draft": "報告を確認",
+  "description": "報告の確認の欄の見出し"
+ },
+ "Homework.Create": {
+  "draft": "宿題を加える",
+  "description": "新しい宿題を頼む操作"
+ },
+ "Homework.ChooseTopic": {
+  "draft": "選んでください",
+  "description": "トピックを選ぶ前"
+ },
+ "Homework.Outside": {
+  "draft": "会議の外",
+  "description": "出所の会議がないとき"
+ },
+ "Homework.Scope.Owner": {
+  "draft": "自分が担当",
+  "description": "自分が引き受けた宿題"
+ },
+ "Homework.Scope.Requester": {
+  "draft": "自分が依頼",
+  "description": "自分が頼んだ宿題"
+ },
+ "Homework.Scope.Person": {
+  "draft": "担当 {name}",
+  "description": "担当者で絞る候補",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "Mio"
+   }
+  }
+ },
+ "Homework.State.Open": {
+  "draft": "未完了",
+  "description": "終えていない宿題"
+ },
+ "Homework.LeaveLoss": {
+  "draft": "書きかけの報告・確認・宿題の入力は残りません。記録済みの内容は変わりません。",
+  "description": "離れると失うもの"
+ },
+ "Homework.Message.Finish": {
+  "draft": "宿題を完了しますか",
+  "description": "完了の確認の見出し"
+ },
+ "Homework.Message.FinishNote": {
+  "draft": "宿題 #{id}「{text}」を完了にします。計画・実行は変わりません。",
+  "description": "完了で変わること",
+  "parameters": {
+   "id": {
+    "type": "text",
+    "example": "48"
+   },
+   "text": {
+    "type": "text",
+    "example": "調査する"
+   }
+  }
+ },
+ "Homework.Message.FinishLeft": {
+  "draft": "宿題 #{id}「{text}」を完了にします。未確認の報告が{count}件あり、確認しないまま残ります。",
+  "description": "未確認の報告が残るときの説明",
+  "parameters": {
+   "id": {
+    "type": "text",
+    "example": "47"
+   },
+   "text": {
+    "type": "text",
+    "example": "整理する"
+   },
+   "count": {
+    "type": "number",
+    "example": "2"
+   }
+  }
+ },
+ "Homework.Search": {
+  "draft": "番号・内容・トピックで検索",
+  "description": "検索の欄"
+ },
+ "Homework.Scope": {
+  "draft": "担当範囲",
+  "description": "だれの宿題を見るかの絞り込み"
+ },
+ "Homework.State": {
+  "draft": "状態",
+  "description": "宿題の状態の絞り込み"
+ },
+ "Homework.Order": {
+  "draft": "並べ替え",
+  "description": "一覧の順の名前"
+ },
+ "Homework.Order.Due": {
+  "draft": "期限順",
+  "description": "一覧の並べ替え"
+ },
+ "Homework.Order.New": {
+  "draft": "新着順",
+  "description": "一覧の並べ替え"
+ },
+ "Shared.CheckDone": {
+  "draft": "確認済み",
+  "description": "確かめた項目の状態"
+ },
+ "Shared.CheckWaiting": {
+  "draft": "待っている",
+  "description": "答えか反映を待っている項目の状態"
+ },
+ "Shared.CheckUnknown": {
+  "draft": "確認できない",
+  "description": "確かめられない項目の状態"
+ },
+ "Shared.CheckBlocked": {
+  "draft": "満たしていない",
+  "description": "条件を満たしていない項目の状態"
+ },
+ "Shared.NoChecks": {
+  "draft": "確かめる項目はありません",
+  "description": "項目が0件のとき"
+ },
+ "Shared.NoRecords": {
+  "draft": "記録はありません",
+  "description": "記録が0件のとき"
+ },
+ "Shared.Steps": {
+  "draft": "手続きの節",
+  "description": "節へ移る操作の名前"
+ },
+ "Shared.Records": {
+  "draft": "操作記録",
+  "description": "手続きの記録の見出し"
+ },
+ "Function.Handover": {
+  "draft": "管理者の交代",
+  "description": "画面の名前"
+ },
+ "Function.Revocation": {
+  "draft": "緊急失効",
+  "description": "画面の名前"
+ },
+ "Function.Offboarding": {
+  "draft": "利用終了と残務の引き受け",
+  "description": "画面の名前"
+ },
+ "Function.Personal": {
+  "draft": "自分のデータと依頼",
+  "description": "画面の名前"
+ },
+ "Function.Transfer": {
+  "draft": "外部送信の確認と結果",
+  "description": "画面の名前"
+ },
+ "Function.Service": {
+  "draft": "利用可否と停止の影響",
+  "description": "画面の名前"
+ },
+ "Function.Migration": {
+  "draft": "移行の照合",
+  "description": "画面の名前"
+ },
+ "Function.Closure": {
+  "draft": "環境の閉鎖と引き渡し",
+  "description": "画面の名前"
+ },
+ "Function.RecoveryRequest": {
+  "draft": "管理権限の再確立を申請",
+  "description": "画面の名前"
+ },
+ "Function.RecoveryApproval": {
+  "draft": "管理権限の再確立を承認",
+  "description": "画面の名前"
+ },
+ "Function.RecoveryAcceptance": {
+  "draft": "管理権限を引き受ける",
+  "description": "画面の名前"
+ },
+ "UserManagement.View.Users": {
+  "draft": "利用者",
+  "description": "見方の名前"
+ },
+ "UserManagement.View.Approvers": {
+  "draft": "承認者の事前指定",
+  "description": "見方の名前"
+ },
+ "UserManagement.View.Records": {
+  "draft": "手続きと操作記録",
+  "description": "見方の名前"
+ },
+ "UserManagement.Role.Administrator": {
+  "draft": "管理者",
+  "description": "役割の名前"
+ },
+ "UserManagement.Role.Manager": {
+  "draft": "管理担当",
+  "description": "役割の名前"
+ },
+ "UserManagement.Role.Developer": {
+  "draft": "開発者",
+  "description": "役割の名前"
+ },
+ "UserManagement.State.Active": {
+  "draft": "利用中",
+  "description": "登録の状態"
+ },
+ "UserManagement.State.Pending": {
+  "draft": "初回ログイン待ち",
+  "description": "登録の状態"
+ },
+ "UserManagement.State.Expired": {
+  "draft": "登録の期限切れ",
+  "description": "登録の状態"
+ },
+ "UserManagement.State.Ended": {
+  "draft": "資格なし",
+  "description": "登録の状態"
+ },
+ "UserManagement.Changed": {
+  "draft": "確認の間に、対象か権限が変わりました。何も変えていません。最新の状態を確かめてください。",
+  "description": "確認の後に対象が変わったとき"
+ },
+ "UserManagement.List": {
+  "draft": "利用者の一覧",
+  "description": "左の領域の名前"
+ },
+ "UserManagement.NoMatch": {
+  "draft": "条件に合う利用者はいません",
+  "description": "絞り込みで0件のとき"
+ },
+ "UserManagement.None": {
+  "draft": "登録された利用者はいません",
+  "description": "利用者が0件のとき"
+ },
+ "UserManagement.Records": {
+  "draft": "操作記録",
+  "description": "管理の操作の記録"
+ },
+ "UserManagement.NoRecords": {
+  "draft": "操作記録はありません",
+  "description": "記録が0件のとき"
+ },
+ "UserManagement.Sections": {
+  "draft": "利用者の節",
+  "description": "節へ移る操作の名前"
+ },
+ "UserManagement.Section.Base": {
+  "draft": "役割と資格",
+  "description": "役割の節"
+ },
+ "UserManagement.Role": {
+  "draft": "役割",
+  "description": "管理の操作の担当"
+ },
+ "UserManagement.State": {
+  "draft": "登録の状態",
+  "description": "本人の結び付きと期限"
+ },
+ "UserManagement.Manages": {
+  "draft": "管理できるか",
+  "description": "実際に管理の操作ができると確かめたか"
+ },
+ "UserManagement.Manages.Yes": {
+  "draft": "確認済み",
+  "description": "管理できると確かめた"
+ },
+ "UserManagement.Manages.No": {
+  "draft": "未確認",
+  "description": "資格はあるが、管理できるとは確かめていない"
+ },
+ "UserManagement.RoleNote": {
+  "draft": "役割は、管理の操作を誰が担うかだけを決めます。リポジトリの内容を読めるかは、Gitホストの権限で決まります。",
+  "description": "役割で変わらないもの"
+ },
+ "UserManagement.Last": {
+  "draft": "管理できると確かめた、ただ一人の管理者です。後任が管理できると確かめるまで、役割は変えられません。",
+  "description": "最後の管理者のとき"
+ },
+ "UserManagement.RoleDenied": {
+  "draft": "この利用者の役割と表示名は、管理者だけが変えられます",
+  "description": "変えられない理由"
+ },
+ "UserManagement.Section.Login": {
+  "draft": "登録とログイン",
+  "description": "登録の節"
+ },
+ "UserManagement.Address": {
+  "draft": "登録アドレス",
+  "description": "ログインに使う Google アカウント"
+ },
+ "UserManagement.RegisteredBy": {
+  "draft": "登録した人",
+  "description": "登録者"
+ },
+ "UserManagement.RegisteredAt": {
+  "draft": "登録日時",
+  "description": "登録した時"
+ },
+ "UserManagement.LoginAt": {
+  "draft": "本人を確かめた日時",
+  "description": "初回ログインの時"
+ },
+ "UserManagement.Until": {
+  "draft": "登録の期限",
+  "description": "初回ログインの期限"
+ },
+ "UserManagement.Invite.Note": {
+  "draft": "メールは送りません。次の共通のURLを本人へ伝え、登録アドレスの Google アカウントでログインしてもらいます。",
+  "description": "初回ログインの案内"
+ },
+ "UserManagement.Extend": {
+  "draft": "期限を7日延ばす",
+  "description": "初回ログインの期限を更新する操作"
+ },
+ "UserManagement.Withdraw": {
+  "draft": "登録を取り消す",
+  "description": "初回ログインの前の登録を消す操作"
+ },
+ "UserManagement.Invite.Denied": {
+  "draft": "期限の更新と取り消しは、管理者だけが行えます",
+  "description": "更新できない理由"
+ },
+ "UserManagement.Section.Leaving": {
+  "draft": "交代・失効・利用終了",
+  "description": "資格を閉じる手続きの節"
+ },
+ "UserManagement.Leaving.Note": {
+  "draft": "目的ごとに手続きが分かれます。管理の引き継ぎは交代、不正利用の疑いは緊急失効、利用をやめるときは利用終了です。",
+  "description": "手続きの選び方"
+ },
+ "UserManagement.ToHandover": {
+  "draft": "管理者を交代する",
+  "description": "交代の手続きへ進む操作"
+ },
+ "UserManagement.ToOffboarding": {
+  "draft": "利用を終了する",
+  "description": "利用終了の手続きへ進む操作"
+ },
+ "UserManagement.ToRevocation": {
+  "draft": "緊急に失効する",
+  "description": "緊急失効の手続きへ進む操作"
+ },
+ "UserManagement.Leaving.None": {
+  "draft": "利用中の資格はありません",
+  "description": "閉じる資格がないとき"
+ },
+ "UserManagement.Leaving.Denied": {
+  "draft": "交代・緊急失効・利用終了は、管理者だけが行えます",
+  "description": "進めない理由"
+ },
+ "UserManagement.Edit": {
+  "draft": "役割と表示名を変える",
+  "description": "編集を始める操作"
+ },
+ "UserManagement.Register": {
+  "draft": "利用者を登録",
+  "description": "登録を始める操作"
+ },
+ "UserManagement.Register.Note": {
+  "draft": "登録すると、7日の間、本人が初回のログインをできます。メールは送りません。",
+  "description": "登録で起きること"
+ },
+ "UserManagement.Name": {
+  "draft": "表示名",
+  "description": "利用者の名前の欄"
+ },
+ "UserManagement.Address.Field": {
+  "draft": "Google アカウントのメールアドレス",
+  "description": "登録するアドレスの欄"
+ },
+ "UserManagement.Save": {
+  "draft": "保存する",
+  "description": "変更を保存する操作"
+ },
+ "UserManagement.Register.Run": {
+  "draft": "登録する",
+  "description": "登録を確定する操作"
+ },
+ "UserManagement.Detail": {
+  "draft": "利用者の詳細",
+  "description": "右の領域の名前"
+ },
+ "UserManagement.Unselected": {
+  "draft": "左の一覧から、利用者を選んでください",
+  "description": "何も選んでいないとき"
+ },
+ "UserManagement.Approver.Note": {
+  "draft": "管理できる人がいなくなったときに、後任を承認する人を、前もって決めておけます。指定は任意です。指定した人に、管理の権限や内容を読む権限は増えません。",
+  "description": "事前指定の役割"
+ },
+ "UserManagement.Approver.None": {
+  "draft": "指定していません。管理できる人がいなくなると、別の人への引き継ぎを保証できません。",
+  "description": "未指定の影響"
+ },
+ "UserManagement.Needed": {
+  "draft": "必要な承認",
+  "description": "組織が決めた承認の条件"
+ },
+ "UserManagement.Needed.Count": {
+  "draft": "{count}人の承認",
+  "description": "必要な人数",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "2"
+   }
+  }
+ },
+ "UserManagement.Valid": {
+  "draft": "いま有効な承認者",
+  "description": "承認できる人の数"
+ },
+ "UserManagement.Valid.Count": {
+  "draft": "{count}人",
+  "description": "数",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "2"
+   }
+  }
+ },
+ "UserManagement.Basis": {
+  "draft": "組織の決定",
+  "description": "指定の根拠"
+ },
+ "UserManagement.Named": {
+  "draft": "記録",
+  "description": "指定した人と時"
+ },
+ "UserManagement.Approver.Short": {
+  "draft": "有効な承認者が、必要な人数に足りません。このままでは、別の人への引き継ぎを承認できません。",
+  "description": "承認者が足りないとき"
+ },
+ "UserManagement.Approver.List": {
+  "draft": "指定した承認者",
+  "description": "一覧の名前"
+ },
+ "UserManagement.Approver.Valid": {
+  "draft": "有効な資格を確認済み",
+  "description": "承認できる"
+ },
+ "UserManagement.Approver.Usable": {
+  "draft": "承認できる",
+  "description": "印"
+ },
+ "UserManagement.Approver.Unusable": {
+  "draft": "承認できない",
+  "description": "印"
+ },
+ "UserManagement.Approver.Edit": {
+  "draft": "指定を変える",
+  "description": "承認者の指定を始める操作"
+ },
+ "UserManagement.Approver.Denied": {
+  "draft": "指定を変えられるのは、管理者だけです",
+  "description": "変えられない理由"
+ },
+ "UserManagement.Approver.People": {
+  "draft": "承認者にする人",
+  "description": "選ぶ欄"
+ },
+ "UserManagement.Approver.Empty": {
+  "draft": "だれも選ばずに保存すると、指定を外します。管理できる人がいなくなったときの引き継ぎは、保証できなくなります。",
+  "description": "外すときの影響"
+ },
+ "UserManagement.Basis.Note": {
+  "draft": "決定の番号や日付など、後から確かめられるもの",
+  "description": "根拠の書き方"
+ },
+ "UserManagement.Procedures": {
+  "draft": "進めている手続き",
+  "description": "交代・失効・利用終了の一覧の名前"
+ },
+ "UserManagement.NoProcedures": {
+  "draft": "進めている手続きはありません",
+  "description": "手続きが0件のとき"
+ },
+ "UserManagement.Self": {
+  "draft": "{name}（自分）",
+  "description": "一覧の、操作する本人",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "山田 香織"
+   }
+  }
+ },
+ "UserManagement.AllRoles": {
+  "draft": "すべての役割",
+  "description": "絞り込みの選択肢"
+ },
+ "UserManagement.AllStates": {
+  "draft": "すべての状態",
+  "description": "絞り込みの選択肢"
+ },
+ "UserManagement.Register.Title": {
+  "draft": "{name} を登録しますか",
+  "description": "登録の確認の題",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "Aki"
+   }
+  }
+ },
+ "UserManagement.Withdraw.Title": {
+  "draft": "{name} の登録を取り消しますか",
+  "description": "取り消しの確認の題",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "Aki"
+   }
+  }
+ },
+ "UserManagement.Register.Loss": {
+  "draft": "{address} を、{role}として登録します。リポジトリやGitホストの権限は付けません。",
+  "description": "登録で起きること",
+  "parameters": {
+   "address": {
+    "type": "text",
+    "example": "aki@example.com"
+   },
+   "role": {
+    "type": "text",
+    "example": "管理担当"
+   }
+  }
+ },
+ "UserManagement.Withdraw.Loss": {
+  "draft": "{address} では、初回のログインができなくなります。操作記録は残ります。",
+  "description": "取り消しで起きること",
+  "parameters": {
+   "address": {
+    "type": "text",
+    "example": "aki@example.com"
+   }
+  }
+ },
+ "UserManagement.RoleChange.Title": {
+  "draft": "{name} の役割を変えますか",
+  "description": "役割の変更の確認の題",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "Mio"
+   }
+  }
+ },
+ "UserManagement.RoleChange.Loss": {
+  "draft": "{from} から {to} へ変えます。新しい操作から反映します。リポジトリやGitホストの権限は変わりません。",
+  "description": "役割の変更で起きること",
+  "parameters": {
+   "from": {
+    "type": "text",
+    "example": "開発者"
+   },
+   "to": {
+    "type": "text",
+    "example": "管理担当"
+   }
+  }
+ },
+ "UserManagement.RoleChange.Run": {
+  "draft": "役割を変える",
+  "description": "役割の変更を確定する操作"
+ },
+ "UserManagement.LeaveLoss": {
+  "draft": "書きかけの入力は残りません。いまの登録と指定は変わりません。",
+  "description": "離れると失うもの"
+ },
+ "UserManagement.View.Label": {
+  "draft": "管理の見方",
+  "description": "見方の切替の名前"
+ },
+ "UserManagement.Search": {
+  "draft": "名前・アドレスで検索",
+  "description": "検索の欄"
+ },
+ "UserManagement.Address.Shape": {
+  "draft": "メールアドレスの形で入力してください",
+  "description": "形が違うとき"
+ },
+ "UserManagement.Address.Used": {
+  "draft": "このアドレスは、すでに登録されています",
+  "description": "重なるとき"
+ },
+ "Settings.View.General": {
+  "draft": "一般",
+  "description": "設定の区分の名前"
+ },
+ "Settings.View.Ai": {
+  "draft": "AI選択",
+  "description": "設定の区分の名前"
+ },
+ "Settings.View.Tools": {
+  "draft": "ツール",
+  "description": "設定の区分の名前"
+ },
+ "Settings.View.Network": {
+  "draft": "ネットワーク",
+  "description": "設定の区分の名前"
+ },
+ "Settings.Role.Executor": {
+  "draft": "実行担当",
+  "description": "AIの役割の名前"
+ },
+ "Settings.Role.Reviewer": {
+  "draft": "独立レビュー担当",
+  "description": "AIの役割の名前"
+ },
+ "Settings.Level.Low": {
+  "draft": "低",
+  "description": "推論の強さ"
+ },
+ "Settings.Level.Medium": {
+  "draft": "中",
+  "description": "推論の強さ"
+ },
+ "Settings.Level.High": {
+  "draft": "高",
+  "description": "推論の強さ"
+ },
+ "Settings.Default": {
+  "draft": "リポジトリの既定値",
+  "description": "分類を指定しないときの選択の名前"
+ },
+ "Settings.List": {
+  "draft": "選択の対象",
+  "description": "左の領域の名前"
+ },
+ "Settings.Row": {
+  "draft": "実行 {executor}　レビュー {reviewer}",
+  "description": "一覧の行の、役割ごとのモデル",
+  "parameters": {
+   "executor": {
+    "type": "text",
+    "example": "gpt-6.1-sol"
+   },
+   "reviewer": {
+    "type": "text",
+    "example": "gpt-6.1-sol"
+   }
+  }
+ },
+ "Settings.Dirty": {
+  "draft": "未保存",
+  "description": "下書きが保存済みの値と違う印"
+ },
+ "Settings.NoWorks": {
+  "draft": "作業分類はありません。どの作業も、既定値を使います。",
+  "description": "分類が0件のとき"
+ },
+ "Settings.Inherit": {
+  "draft": "既定値に戻す",
+  "description": "分類だけの選択をやめる操作"
+ },
+ "Settings.Own": {
+  "draft": "この分類だけ変える",
+  "description": "分類だけの選択を始める操作"
+ },
+ "Settings.Inherited": {
+  "draft": "リポジトリの既定値を使います：{choice}",
+  "description": "継承している値",
+  "parameters": {
+   "choice": {
+    "type": "text",
+    "example": "codex / gpt-6.1-sol / 高"
+   }
+  }
+ },
+ "Settings.Provider": {
+  "draft": "提供元",
+  "description": "AIの提供元の欄"
+ },
+ "Settings.Model": {
+  "draft": "モデル",
+  "description": "AIのモデルの欄"
+ },
+ "Settings.Effort": {
+  "draft": "推論の強さ",
+  "description": "推論の強さの欄"
+ },
+ "Settings.Sections": {
+  "draft": "AI選択の節",
+  "description": "節へ移る操作の名前"
+ },
+ "Settings.Section.Choice": {
+  "draft": "役割ごとの選択",
+  "description": "選択の節"
+ },
+ "Settings.Followers": {
+  "draft": "既定値の変更は、次の選択にも及びます：{names}",
+  "description": "継承による波及",
+  "parameters": {
+   "names": {
+    "type": "text",
+    "example": "コーディング、ドキュメント修正"
+   }
+  }
+ },
+ "Settings.Choice.Note": {
+  "draft": "提供元・モデル・推論の強さは一組です。候補は一覧の抜粋で、ログインと利用枠は確かめていません。",
+  "description": "選択肢の限界"
+ },
+ "Settings.Section.Changes": {
+  "draft": "保存する変更",
+  "description": "下書きと保存済みの差の節"
+ },
+ "Settings.NoChanges": {
+  "draft": "保存していない変更はありません",
+  "description": "差がないとき"
+ },
+ "Settings.Before": {
+  "draft": "変更前",
+  "description": "保存済みの値"
+ },
+ "Settings.After": {
+  "draft": "変更後",
+  "description": "下書きの値"
+ },
+ "Settings.Spread": {
+  "draft": "継承している分類にも及びます：{names}",
+  "description": "継承による波及",
+  "parameters": {
+   "names": {
+    "type": "text",
+    "example": "コーディング"
+   }
+  }
+ },
+ "Settings.Section.Effect": {
+  "draft": "使われる範囲",
+  "description": "保存した設定が使われる範囲の節"
+ },
+ "Settings.Effect.Note": {
+  "draft": "保存した選択は、これから始める実行で使います。進行中の実行は、始めたときの選択のまま変わりません。",
+  "description": "適用の範囲"
+ },
+ "Settings.SavedAt": {
+  "draft": "最後に保存した人と時",
+  "description": "保存の記録"
+ },
+ "Settings.NotSaved": {
+  "draft": "保存した記録はありません",
+  "description": "未設定のとき"
+ },
+ "Settings.Running": {
+  "draft": "進行中の実行",
+  "description": "いま動いている実行の数"
+ },
+ "Settings.Running.Count": {
+  "draft": "{count}件",
+  "description": "数",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "2"
+   }
+  }
+ },
+ "Settings.Add": {
+  "draft": "作業分類を追加",
+  "description": "分類を足す操作"
+ },
+ "Settings.Rename": {
+  "draft": "分類の名前を変える",
+  "description": "分類の名前を変える操作"
+ },
+ "Settings.Json": {
+  "draft": "JSONで詳細を見る・編集する",
+  "description": "JSONの入力を開く操作"
+ },
+ "Settings.Editor.Note": {
+  "draft": "反映すると下書きに入ります。保存するまで、設定は変わりません。",
+  "description": "反映と保存の違い"
+ },
+ "Settings.WorkId": {
+  "draft": "分類ID",
+  "description": "分類の番号の欄"
+ },
+ "Settings.WorkId.Note": {
+  "draft": "半角の英小文字・数字・ピリオド・下線・ハイフン。後から変えられません",
+  "description": "分類IDの規則"
+ },
+ "Settings.WorkName": {
+  "draft": "分類の名前",
+  "description": "分類の名前の欄"
+ },
+ "Settings.Json.Label": {
+  "draft": "AI選択のJSON",
+  "description": "JSONの欄"
+ },
+ "Settings.Apply": {
+  "draft": "下書きに反映",
+  "description": "入力を下書きへ入れる操作"
+ },
+ "Settings.Detail": {
+  "draft": "選択の詳細",
+  "description": "右の領域の名前"
+ },
+ "Settings.Remove": {
+  "draft": "分類を削除",
+  "description": "分類を下書きから消す操作"
+ },
+ "Settings.Clean": {
+  "draft": "保存していない変更はありません",
+  "description": "下書きがないとき"
+ },
+ "Settings.Unsaved": {
+  "draft": "未保存の変更 {count}件",
+  "description": "下書きの差の数",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "2"
+   }
+  }
+ },
+ "Settings.SeeChanges": {
+  "draft": "変更を見る",
+  "description": "差の節へ移る操作"
+ },
+ "Settings.DiscardDraft": {
+  "draft": "変更を破棄",
+  "description": "下書きをすべて捨てる操作"
+ },
+ "Settings.Save": {
+  "draft": "保存",
+  "description": "下書きを保存する操作"
+ },
+ "Settings.Fixed": {
+  "draft": "この区分は読み取り専用です。値は、リポジトリの設定ファイルで変えます。",
+  "description": "変えられない理由と変える場所"
+ },
+ "Settings.Defaulted": {
+  "draft": "{value}（未設定のため既定値）",
+  "description": "設定がないとき",
+  "parameters": {
+   "value": {
+    "type": "text",
+    "example": "30日"
+   }
+  }
+ },
+ "Settings.Days": {
+  "draft": "{value}日",
+  "description": "日数",
+  "parameters": {
+   "value": {
+    "type": "number",
+    "example": "30"
+   }
+  }
+ },
+ "Settings.Identity": {
+  "draft": "リポジトリの識別情報",
+  "description": "一般の見出し"
+ },
+ "Settings.ProjectId": {
+  "draft": "プロジェクトID",
+  "description": "識別子の名前"
+ },
+ "Settings.RepositoryId": {
+  "draft": "リポジトリID",
+  "description": "識別子の名前"
+ },
+ "Settings.RepositoryRole": {
+  "draft": "リポジトリの役割",
+  "description": "識別子の名前"
+ },
+ "Settings.Shared": {
+  "draft": "共有環境",
+  "description": "共有環境の見出し"
+ },
+ "Settings.Shared.Note": {
+  "draft": "この共有環境の、サービスの状態・移行・閉鎖を確かめる画面へ進みます。停止や廃止は、ここからは実行しません。",
+  "description": "共有環境の操作の範囲"
+ },
+ "Settings.ToService": {
+  "draft": "サービスの状態",
+  "description": "利用可否の画面へ進む操作"
+ },
+ "Settings.ToMigration": {
+  "draft": "移行の確認",
+  "description": "移行の画面へ進む操作"
+ },
+ "Settings.ToClosure": {
+  "draft": "環境の閉鎖",
+  "description": "閉鎖の画面へ進む操作"
+ },
+ "Settings.Shared.Denied": {
+  "draft": "移行の確認と環境の閉鎖は、管理者だけが開けます",
+  "description": "開けない理由"
+ },
+ "Settings.History": {
+  "draft": "記録の保持",
+  "description": "保持日数の見出し"
+ },
+ "Settings.HistoryDays": {
+  "draft": "操作の履歴",
+  "description": "保持の対象"
+ },
+ "Settings.AiHistoryDays": {
+  "draft": "AI履歴",
+  "description": "保持の対象"
+ },
+ "Settings.TechnicalDays": {
+  "draft": "技術記録",
+  "description": "保持の対象"
+ },
+ "Settings.Review": {
+  "draft": "独立レビュー",
+  "description": "是正の上限の見出し"
+ },
+ "Settings.Fixes": {
+  "draft": "是正と再レビューの上限",
+  "description": "上限の名前"
+ },
+ "Settings.Times": {
+  "draft": "{value}回",
+  "description": "回数",
+  "parameters": {
+   "value": {
+    "type": "number",
+    "example": "3"
+   }
+  }
+ },
+ "Settings.Fixes.Note": {
+  "draft": "上限に達すると、続けるかどうかの判断を求めます。",
+  "description": "上限に達したとき"
+ },
+ "Settings.Hosts": {
+  "draft": "隔離した実行に許可する、追加の通信先",
+  "description": "通信先の見出し"
+ },
+ "Settings.Hosts.Note": {
+  "draft": "AIの提供元への通信は、ここに含みません。変更すると、これから始める実行で使います。",
+  "description": "一覧の範囲"
+ },
+ "Settings.Hosts.Failure": {
+  "draft": "通信先の設定を取得できません",
+  "description": "取得に失敗したとき"
+ },
+ "Settings.Hosts.FailureAdvice": {
+  "draft": "許可されているかは分かりません。更新して確かめてください。",
+  "description": "取得に失敗したときの案内"
+ },
+ "Settings.Hosts.Unset": {
+  "draft": "設定がないため、次の既定の通信先を使います。",
+  "description": "未設定のとき"
+ },
+ "Settings.Hosts.Empty": {
+  "draft": "追加の通信先は許可していません",
+  "description": "空の一覧が設定されているとき"
+ },
+ "Settings.Moved": {
+  "draft": "編集している間に、別の保存で設定が変わりました。下書きは残っています。最新の値と比べ直してから保存してください。",
+  "description": "競合したとき"
+ },
+ "Settings.Rebase": {
+  "draft": "最新の値と比べ直す",
+  "description": "下書きを残して差を作り直す操作"
+ },
+ "Settings.Unset": {
+  "draft": "AI選択は、まだ設定されていません。二つの役割の既定値を選んで保存すると、実行を始められます。",
+  "description": "未設定のとき"
+ },
+ "Settings.Raw": {
+  "draft": "{value}",
+  "description": "そのまま示す名前",
+  "parameters": {
+   "value": {
+    "type": "text",
+    "example": "codex"
+   }
+  }
+ },
+ "Settings.Lack": {
+  "draft": "提供元・モデル・推論の強さを、すべて選んでください",
+  "description": "選び残しがあるとき"
+ },
+ "Settings.Input.Problem": {
+  "draft": "まだ使っていない分類IDと、分類の名前を入力してください",
+  "description": "分類の入力に誤りがあるとき"
+ },
+ "Settings.Applied": {
+  "draft": "下書きに反映しました。まだ保存していません。",
+  "description": "反映した後の知らせ"
+ },
+ "Settings.NeedRebase": {
+  "draft": "別の保存で設定が変わっています。最新の値と比べ直してから保存してください。",
+  "description": "競合したまま保存しようとしたとき"
+ },
+ "Settings.Lacking": {
+  "draft": "{name}に、選び残しがあります。保存していません。",
+  "description": "選び残しがあって保存できないとき",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "設計"
+   }
+  }
+ },
+ "Settings.Discarded": {
+  "draft": "保存していない変更を破棄しました。",
+  "description": "下書きを捨てた後の知らせ"
+ },
+ "Settings.Remove.Title": {
+  "draft": "分類「{name}」を削除しますか",
+  "description": "分類の削除の確認の題",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "設計"
+   }
+  }
+ },
+ "Settings.Remove.Loss": {
+  "draft": "この分類だけの選択も一緒に消え、以後は既定値を使います。保存するまでは、変更を破棄して戻せます。",
+  "description": "分類の削除で失うもの"
+ },
+ "Settings.Discard.Loss": {
+  "draft": "未保存の変更 {count}件をすべて破棄します。保存済みの設定は変わりません。",
+  "description": "破棄で失うもの",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "2"
+   }
+  }
+ },
+ "Settings.DiscardInput.Loss": {
+  "draft": "下書きに反映していない入力だけを破棄します。反映済みの下書きは残ります。",
+  "description": "入力の破棄で失うもの"
+ },
+ "Settings.LeaveLoss": {
+  "draft": "未保存の変更 {count}件と、反映していない入力は残りません。保存済みの設定は変わりません。",
+  "description": "離れると失うもの",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "2"
+   }
+  }
+ },
+ "Settings.View.Label": {
+  "draft": "設定の区分",
+  "description": "区分の切替の名前"
+ },
+ "Settings.Ai.Failure": {
+  "draft": "AI選択を取得できません",
+  "description": "取得に失敗したとき"
+ },
+ "Settings.Ai.FailureAdvice": {
+  "draft": "未設定かどうかも分かりません。更新して確かめてください。",
+  "description": "取得に失敗したときの案内"
+ },
+ "Settings.Choice.Unset": {
+  "draft": "未選択",
+  "description": "まだ選んでいない値"
+ },
+ "Settings.Said": {
+  "draft": "{provider} / {model} / {effort}",
+  "description": "選択の一行の表し方",
+  "parameters": {
+   "provider": {
+    "type": "text",
+    "example": "codex"
+   },
+   "model": {
+    "type": "text",
+    "example": "gpt-6.1-sol"
+   },
+   "effort": {
+    "type": "text",
+    "example": "高"
+   }
+  }
+ },
+ "Settings.Inheriting": {
+  "draft": "{model}（既定値）",
+  "description": "継承している値の短い表し方",
+  "parameters": {
+   "model": {
+    "type": "text",
+    "example": "gpt-6.1-sol"
+   }
+  }
+ },
+ "Settings.Gone": {
+  "draft": "なし",
+  "description": "分類がないとき"
+ },
+ "Settings.ChangeWork": {
+  "draft": "{name}：分類",
+  "description": "分類そのものの差の題",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "設計"
+   }
+  }
+ },
+ "Settings.ChangeRole": {
+  "draft": "{name}：{role}",
+  "description": "役割の選択の差の題",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "設計"
+   },
+   "role": {
+    "type": "text",
+    "example": "実行担当"
+   }
+  }
+ },
+ "Settings.Change.Inherit": {
+  "draft": "既定値を使う",
+  "description": "分類だけの選択がないとき"
+ },
+ "Settings.Json.Problem": {
+  "draft": "「{at}」を確かめてください。使えない名前か値があります。",
+  "description": "JSONの内容に誤りがあるとき",
+  "parameters": {
+   "at": {
+    "type": "text",
+    "example": "overrides"
+   }
+  }
+ },
+ "Settings.Json.Syntax": {
+  "draft": "JSONの書き方を確かめてください",
+  "description": "JSONとして読めないとき"
+ },
+ "Shell.Recovery": {
+  "draft": "管理権限の再確立",
+  "description": "限定した入口の名前"
+ },
+ "ProjectComparison.Table": {
+  "draft": "案件の比較",
+  "description": "表の名前"
+ },
+ "ProjectComparison.Base": {
+  "draft": "基準",
+  "description": "基準の印"
+ },
+ "ProjectComparison.List": {
+  "draft": "比較の表",
+  "description": "左の領域の名前"
+ },
+ "ProjectComparison.Point": {
+  "draft": "時点",
+  "description": "時点を選ぶ欄"
+ },
+ "ProjectComparison.BaseProject": {
+  "draft": "基準の案件",
+  "description": "基準を選ぶ欄"
+ },
+ "ProjectComparison.Projects": {
+  "draft": "比べる案件",
+  "description": "比較集合の欄"
+ },
+ "ProjectComparison.Projects.Note": {
+  "draft": "あなたが読める案件だけを示します",
+  "description": "集合の説明"
+ },
+ "ProjectComparison.TooFew": {
+  "draft": "比べるには、案件を2つ以上選んでください。",
+  "description": "集合が足りないとき"
+ },
+ "ProjectComparison.Detail": {
+  "draft": "根拠",
+  "description": "右の領域の名前"
+ },
+ "ProjectComparison.NoValue": {
+  "draft": "表の値を選ぶと、根拠を示します。",
+  "description": "選んでいないとき"
+ },
+ "ProjectComparison.Sections": {
+  "draft": "根拠の節",
+  "description": "節へ移る操作の名前"
+ },
+ "ProjectComparison.Section.Value": {
+  "draft": "欠測・時点・内訳",
+  "description": "値の節"
+ },
+ "ProjectComparison.Value": {
+  "draft": "値",
+  "description": "値の名前"
+ },
+ "ProjectComparison.ValueAt": {
+  "draft": "記録の時点",
+  "description": "値の時点"
+ },
+ "ProjectComparison.Diff": {
+  "draft": "基準との差",
+  "description": "差の名前"
+ },
+ "ProjectComparison.Parts": {
+  "draft": "内訳",
+  "description": "内訳の一覧"
+ },
+ "ProjectComparison.NoParts": {
+  "draft": "内訳はありません",
+  "description": "0件のとき"
+ },
+ "ProjectComparison.Section.Source": {
+  "draft": "根拠と比較列への復帰",
+  "description": "根拠の節"
+ },
+ "ProjectComparison.Sources": {
+  "draft": "元の記録",
+  "description": "根拠の一覧"
+ },
+ "ProjectComparison.NoSources": {
+  "draft": "元の記録を確かめられません",
+  "description": "0件のとき"
+ },
+ "ProjectComparison.ReadOnly": {
+  "draft": "この画面からは、案件の内容を変えません。",
+  "description": "閲覧専用の説明"
+ },
+ "ProjectComparison.ToCell": {
+  "draft": "表の選んだ値へ戻る",
+  "description": "比較列へ戻る操作"
+ },
+ "ProjectComparison.OpenRecord": {
+  "draft": "元の記録を開く",
+  "description": "元の記録へ進む操作"
+ },
+ "ProjectComparison.ChangeTarget": {
+  "draft": "この案件を使用先にする",
+  "description": "使用先を替える操作"
+ },
+ "AdministratorHandover.Release.Title": {
+  "draft": "{from} の管理者の役割を外しますか",
+  "description": "解除の確認の題",
+  "parameters": {
+   "from": {
+    "type": "text",
+    "example": "山田 香織"
+   }
+  }
+ },
+ "AdministratorHandover.Release.Loss": {
+  "draft": "以後は {to} が管理します。外すのは管理の役割だけで、リポジトリを使う権限は変わりません。自分の役割を外すと、この画面も閉じます。",
+  "description": "解除で起きること",
+  "parameters": {
+   "to": {
+    "type": "text",
+    "example": "Ren"
+   }
+  }
+ },
+ "AdministratorHandover.Release": {
+  "draft": "管理者の役割を外す",
+  "description": "前任の役割を外す操作"
+ },
+ "AdministratorHandover.Section.People": {
+  "draft": "継続者の資格",
+  "description": "候補を確かめる節"
+ },
+ "AdministratorHandover.Id": {
+  "draft": "手続きの番号",
+  "description": "交代の番号"
+ },
+ "AdministratorHandover.From": {
+  "draft": "前任",
+  "description": "役割を外す人"
+ },
+ "AdministratorHandover.To": {
+  "draft": "後任",
+  "description": "管理を引き受ける人"
+ },
+ "AdministratorHandover.To.None": {
+  "draft": "まだ選んでいません",
+  "description": "後任がないとき"
+ },
+ "AdministratorHandover.People.Note": {
+  "draft": "本人と結び付いた有効な管理者から、後任を選びます。招待中の人や、資格を確かめられない人には引き継げません。",
+  "description": "後任の条件"
+ },
+ "AdministratorHandover.Candidates": {
+  "draft": "引き継げる人",
+  "description": "候補の一覧の名前"
+ },
+ "AdministratorHandover.NoCandidates": {
+  "draft": "ほかに管理者がいません。先に、後任を管理者として登録してください。",
+  "description": "候補が0件のとき"
+ },
+ "AdministratorHandover.Lack": {
+  "draft": "確かめ残し：{name}",
+  "description": "満たしていない項目",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "本人との結び付き"
+   }
+  }
+ },
+ "AdministratorHandover.Able": {
+  "draft": "引き継げます",
+  "description": "条件を満たす"
+ },
+ "AdministratorHandover.ToUsers": {
+  "draft": "ユーザー管理で登録する",
+  "description": "登録の画面へ進む操作"
+ },
+ "AdministratorHandover.Seat": {
+  "draft": "後任の確認",
+  "description": "後任の資格の一覧"
+ },
+ "AdministratorHandover.Section.Manage": {
+  "draft": "後任の実効確認",
+  "description": "後任が管理できるかの節"
+ },
+ "AdministratorHandover.Manage.Note": {
+  "draft": "役割を付けただけでは、管理できるとは限りません。後任本人が管理の画面を開き、操作できることを確かめます。",
+  "description": "確認の意味"
+ },
+ "AdministratorHandover.Manage.First": {
+  "draft": "先に後任を選んでください",
+  "description": "後任がないとき"
+ },
+ "AdministratorHandover.Manage": {
+  "draft": "後任が管理できるか",
+  "description": "確認の結果"
+ },
+ "AdministratorHandover.Manage.At": {
+  "draft": "確かめた日時",
+  "description": "確認の時"
+ },
+ "AdministratorHandover.Manage.Ask": {
+  "draft": "後任に確認を頼む",
+  "description": "本人へ確認を頼む操作"
+ },
+ "AdministratorHandover.Manage.Check": {
+  "draft": "確認の結果を調べる",
+  "description": "結果を取り直す操作"
+ },
+ "AdministratorHandover.Section.Release": {
+  "draft": "前任の解除",
+  "description": "前任の役割を外す節"
+ },
+ "AdministratorHandover.Release.Done": {
+  "draft": "交代は完了しました。後任が管理でき、前任の管理の役割が、すべての経路で外れています。",
+  "description": "完了したとき"
+ },
+ "AdministratorHandover.Release.Wait": {
+  "draft": "後任が管理できると確かめるまで、前任の役割は外せません",
+  "description": "外せない理由"
+ },
+ "AdministratorHandover.Routes": {
+  "draft": "解除の反映",
+  "description": "経路ごとの反映の一覧"
+ },
+ "AdministratorHandover.Routes.Check": {
+  "draft": "反映を調べる",
+  "description": "反映を取り直す操作"
+ },
+ "EmergencyRevocation.Target.None": {
+  "draft": "選んでください",
+  "description": "まだ選んでいないとき"
+ },
+ "EmergencyRevocation.Revoke.Title": {
+  "draft": "{name} の資格を、いま失効しますか",
+  "description": "失効の確認の題",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "山田 香織"
+   }
+  }
+ },
+ "EmergencyRevocation.Revoke.Loss": {
+  "draft": "すべての経路で、この人の新しい操作を止めます。後任がいなくても進みます。元に戻すには、登録し直す必要があります。",
+  "description": "失効で起きること"
+ },
+ "EmergencyRevocation.Revoke": {
+  "draft": "いま失効する",
+  "description": "失効を求める操作"
+ },
+ "EmergencyRevocation.Revoke.Self": {
+  "draft": "自分自身の資格です。失効すると、この画面も閉じます。",
+  "description": "自分が対象のとき"
+ },
+ "EmergencyRevocation.LeaveLoss": {
+  "draft": "選んだ対象と、書きかけの根拠は残りません。失効は求めていません。",
+  "description": "離れると失うもの"
+ },
+ "EmergencyRevocation.Section.Target": {
+  "draft": "指示と対象",
+  "description": "対象を決める節"
+ },
+ "EmergencyRevocation.Target.Note": {
+  "draft": "不正利用の疑いなどで、すぐに止めるための手続きです。通常の交代の完了は待ちません。",
+  "description": "緊急失効の目的"
+ },
+ "EmergencyRevocation.Instructor": {
+  "draft": "指示する人",
+  "description": "権限を確かめた本人"
+ },
+ "EmergencyRevocation.Target": {
+  "draft": "失効する人",
+  "description": "対象"
+ },
+ "EmergencyRevocation.Basis": {
+  "draft": "失効を決めた根拠",
+  "description": "根拠の欄"
+ },
+ "EmergencyRevocation.Basis.Note": {
+  "draft": "操作記録に残ります。調査の詳しい内容は書かないでください",
+  "description": "根拠の書き方"
+ },
+ "EmergencyRevocation.Section.Routes": {
+  "draft": "失効の反映",
+  "description": "経路ごとの反映の節"
+ },
+ "EmergencyRevocation.Routes.Wait": {
+  "draft": "まだ失効を求めていません",
+  "description": "失効の前"
+ },
+ "EmergencyRevocation.Routes.Partial": {
+  "draft": "反映を確かめられない経路があります。失効は完了していません。",
+  "description": "一部だけ反映したとき"
+ },
+ "EmergencyRevocation.Routes.Done": {
+  "draft": "すべての経路で失効を確かめました。",
+  "description": "反映が終わったとき"
+ },
+ "EmergencyRevocation.Routes": {
+  "draft": "経路ごとの反映",
+  "description": "反映の一覧"
+ },
+ "EmergencyRevocation.Routes.Check": {
+  "draft": "反映を調べる",
+  "description": "反映を取り直す操作"
+ },
+ "EmergencyRevocation.Others": {
+  "draft": "合わせて止めたもの",
+  "description": "承認・手続きへの影響の一覧"
+ },
+ "EmergencyRevocation.Section.Managers": {
+  "draft": "管理者不在の確認",
+  "description": "管理できる人がいるかの節"
+ },
+ "EmergencyRevocation.Managers.Note": {
+  "draft": "失効の結果とは別に、管理できる人が残っているかを確かめます。連絡がつかないことや接続の障害は、不在の証拠になりません。",
+  "description": "不在の判断"
+ },
+ "EmergencyRevocation.Managers": {
+  "draft": "管理できる人がいるか",
+  "description": "確認の結果"
+ },
+ "EmergencyRevocation.Managers.Yes": {
+  "draft": "いると確かめました",
+  "description": "管理できる人がいる"
+ },
+ "EmergencyRevocation.Managers.No": {
+  "draft": "いないと確かめました",
+  "description": "管理できる人がいない"
+ },
+ "EmergencyRevocation.Managers.At": {
+  "draft": "確かめた日時",
+  "description": "確認の時"
+ },
+ "EmergencyRevocation.Recovery": {
+  "draft": "失効した資格は戻しません。後任の候補が「管理権限の再確立」を申請し、前もって指定した承認者が承認します。申請は、ログイン画面とは別の限定した入口から行います。",
+  "description": "管理不能からの進み方"
+ },
+ "EmergencyRevocation.Managers.Check": {
+  "draft": "管理できる人を調べる",
+  "description": "不在を確かめる操作"
+ },
+ "UserOffboarding.Taker.None": {
+  "draft": "選んでください",
+  "description": "まだ選んでいないとき"
+ },
+ "UserOffboarding.End.Title": {
+  "draft": "{name} の利用を終了しますか",
+  "description": "利用終了の確認の題",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "Kai"
+   }
+  }
+ },
+ "UserOffboarding.End.Loss": {
+  "draft": "この環境での資格・招待・ログインを終了します。過去の記録の作成者は変わりません。残った仕事の引き渡しは、続けて行います。",
+  "description": "利用終了で起きること"
+ },
+ "UserOffboarding.End": {
+  "draft": "利用を終了する",
+  "description": "資格を閉じる操作"
+ },
+ "UserOffboarding.LeaveLoss": {
+  "draft": "書きかけの根拠と、まだ引き渡していない人の選択は残りません。資格は終了していません。",
+  "description": "離れると失うもの"
+ },
+ "UserOffboarding.Section.Rights": {
+  "draft": "資格の終了",
+  "description": "資格を閉じる節"
+ },
+ "UserOffboarding.Id": {
+  "draft": "手続きの番号",
+  "description": "利用終了の番号"
+ },
+ "UserOffboarding.User": {
+  "draft": "利用を終える人",
+  "description": "対象"
+ },
+ "UserOffboarding.Rights": {
+  "draft": "資格",
+  "description": "資格の状態"
+ },
+ "UserOffboarding.Rights.Before": {
+  "draft": "まだ終了していません",
+  "description": "始める前"
+ },
+ "UserOffboarding.Rights.Closing": {
+  "draft": "終了の反映を確かめている途中です",
+  "description": "一部だけ反映したとき"
+ },
+ "UserOffboarding.Rights.Closed": {
+  "draft": "すべての経路で終了を確かめました",
+  "description": "反映が終わったとき"
+ },
+ "UserOffboarding.Left": {
+  "draft": "引き渡し",
+  "description": "残った仕事の状態"
+ },
+ "UserOffboarding.Left.None": {
+  "draft": "残っていません",
+  "description": "残りがないとき"
+ },
+ "UserOffboarding.Left.Count": {
+  "draft": "{count}件が残っています",
+  "description": "残りの数",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "2"
+   }
+  }
+ },
+ "UserOffboarding.AllDone": {
+  "draft": "資格の終了と、残った仕事の引き渡しが、どちらも終わりました。",
+  "description": "両方が終わったとき"
+ },
+ "UserOffboarding.Last": {
+  "draft": "管理できる最後の管理者です。先に、管理者を交代してください。すぐに止める必要があるときは、緊急失効を使います。",
+  "description": "最後の管理者のとき"
+ },
+ "UserOffboarding.ToHandover": {
+  "draft": "管理者を交代する",
+  "description": "交代へ進む操作"
+ },
+ "UserOffboarding.LastApprover": {
+  "draft": "再確立の承認者として有効な、最後の一人です。終了すると、別の人への引き継ぎを保証できなくなります。終了はできます。",
+  "description": "最後の承認者のとき"
+ },
+ "UserOffboarding.Basis": {
+  "draft": "利用終了を決めた根拠",
+  "description": "根拠の欄"
+ },
+ "UserOffboarding.RightsList": {
+  "draft": "経路と資格ごとの反映",
+  "description": "反映の一覧"
+ },
+ "UserOffboarding.Rights.Check": {
+  "draft": "反映を調べる",
+  "description": "反映を取り直す操作"
+ },
+ "UserOffboarding.Section.Works": {
+  "draft": "残る依頼・招待・判断",
+  "description": "残った仕事の節"
+ },
+ "UserOffboarding.Works.Note": {
+  "draft": "引き受ける人は、いまの権限で扱える人だけから選べます。担当を替えても、閲覧の権限は増えません。",
+  "description": "引き渡しの条件"
+ },
+ "UserOffboarding.NoWorks": {
+  "draft": "残った仕事はありません",
+  "description": "0件のとき"
+ },
+ "UserOffboarding.Work.HandedOver": {
+  "draft": "引き渡し済み",
+  "description": "仕事の状態"
+ },
+ "UserOffboarding.Work.Stopped": {
+  "draft": "停止を確認",
+  "description": "仕事の状態"
+ },
+ "UserOffboarding.Work.Open": {
+  "draft": "未処置",
+  "description": "仕事の状態"
+ },
+ "UserOffboarding.Work.Unknown": {
+  "draft": "確認できない",
+  "description": "仕事の状態"
+ },
+ "UserOffboarding.Work.Id": {
+  "draft": "番号",
+  "description": "仕事の番号"
+ },
+ "UserOffboarding.Work.Kind": {
+  "draft": "種類",
+  "description": "仕事の種類"
+ },
+ "UserOffboarding.Work.Taker": {
+  "draft": "引き受けた人",
+  "description": "引き受けた人"
+ },
+ "UserOffboarding.NoTakers": {
+  "draft": "いまの権限で引き受けられる人がいません。引き渡しは終わっていません。",
+  "description": "候補がないとき"
+ },
+ "UserOffboarding.Taker": {
+  "draft": "引き受ける人",
+  "description": "選ぶ欄"
+ },
+ "UserOffboarding.Assign": {
+  "draft": "引き渡す",
+  "description": "仕事を引き渡す操作"
+ },
+ "UserOffboarding.Work.Check": {
+  "draft": "いまの状態を調べる",
+  "description": "状態を取り直す操作"
+ },
+ "UserOffboarding.Section.Records": {
+  "draft": "引受先と未了",
+  "description": "記録の節"
+ },
+ "UserOffboarding.Left.Note": {
+  "draft": "引き渡しは終わっていません。同じ手続きへは、ユーザー管理の「手続きと操作記録」から戻れます。",
+  "description": "残りがあるとき"
+ },
+ "RecoveryRequest.Stage.Submitted": {
+  "draft": "承認を待っています",
+  "description": "申請の状態"
+ },
+ "RecoveryRequest.Stage.Approved": {
+  "draft": "承認されました",
+  "description": "申請の状態"
+ },
+ "RecoveryRequest.Stage.Rejected": {
+  "draft": "却下されました",
+  "description": "申請の状態"
+ },
+ "RecoveryRequest.Stage.Expired": {
+  "draft": "期限が切れました",
+  "description": "申請の状態"
+ },
+ "RecoveryRequest.Stage.Stopped": {
+  "draft": "管理者が復帰したため、終了しました",
+  "description": "申請の状態"
+ },
+ "RecoveryRequest.Stage.Granted": {
+  "draft": "権限を引き受けました",
+  "description": "申請の状態"
+ },
+ "RecoveryRequest.Withdraw.Title": {
+  "draft": "申請 {id} を取り下げますか",
+  "description": "取り下げの確認の題",
+  "parameters": {
+   "id": {
+    "type": "text",
+    "example": "RC-0003"
+   }
+  }
+ },
+ "RecoveryRequest.Withdraw.Loss": {
+  "draft": "受けた承認も使えなくなります。もう一度進めるには、新しく申請します。",
+  "description": "取り下げで起きること"
+ },
+ "RecoveryRequest.Withdraw": {
+  "draft": "申請を取り下げる",
+  "description": "取り下げる操作"
+ },
+ "RecoveryRequest.LeaveLoss": {
+  "draft": "書きかけの理由は残りません。申請は送っていません。",
+  "description": "離れると失うもの"
+ },
+ "RecoveryRequest.Section.Person": {
+  "draft": "環境と申請資格",
+  "description": "本人と条件の節"
+ },
+ "RecoveryRequest.Person.Note": {
+  "draft": "管理できる人が一人もいなくなった環境で、新しい管理者になることを申請します。業務の内容やほかの利用者の情報は、この画面では見られません。",
+  "description": "画面の目的"
+ },
+ "RecoveryRequest.Environment": {
+  "draft": "共有環境",
+  "description": "対象の環境"
+ },
+ "RecoveryRequest.Person": {
+  "draft": "申請する人",
+  "description": "確かめた本人"
+ },
+ "RecoveryRequest.Account": {
+  "draft": "Google アカウント",
+  "description": "確かめたアカウント"
+ },
+ "RecoveryRequest.Conditions": {
+  "draft": "申請できる条件",
+  "description": "条件の一覧"
+ },
+ "RecoveryRequest.Section.Apply": {
+  "draft": "希望範囲と申請",
+  "description": "申請の節"
+ },
+ "RecoveryRequest.Scope": {
+  "draft": "申請する権限",
+  "description": "範囲"
+ },
+ "RecoveryRequest.Scope.Administrator": {
+  "draft": "共有環境の管理者",
+  "description": "申請する範囲"
+ },
+ "RecoveryRequest.Scope.Out": {
+  "draft": "含まないもの",
+  "description": "範囲の外"
+ },
+ "RecoveryRequest.Scope.OutText": {
+  "draft": "リポジトリを読み書きする権限、前の管理者の情報",
+  "description": "含まない範囲"
+ },
+ "RecoveryRequest.Unable": {
+  "draft": "条件を確かめられるまで、申請できません。",
+  "description": "申請できないとき"
+ },
+ "RecoveryRequest.Already": {
+  "draft": "進行中の申請があります。同じ申請の状態を、下の受付で確かめてください。",
+  "description": "申請済みのとき"
+ },
+ "RecoveryRequest.Reason": {
+  "draft": "引き継ぎが必要な理由",
+  "description": "理由の欄"
+ },
+ "RecoveryRequest.Reason.Note": {
+  "draft": "承認する人が読みます。申請だけでは、登録も権限も増えません",
+  "description": "理由の書き方"
+ },
+ "RecoveryRequest.Apply": {
+  "draft": "申請する",
+  "description": "申請を送る操作"
+ },
+ "RecoveryRequest.Section.Receipt": {
+  "draft": "受付照会",
+  "description": "受付の節"
+ },
+ "RecoveryRequest.NoApplication": {
+  "draft": "申請はまだありません",
+  "description": "申請の前"
+ },
+ "RecoveryRequest.ApplicationId": {
+  "draft": "申請番号",
+  "description": "受付の番号"
+ },
+ "RecoveryRequest.State": {
+  "draft": "状態",
+  "description": "申請の状態の名前"
+ },
+ "RecoveryRequest.AppliedAt": {
+  "draft": "申請した日時",
+  "description": "受付の時"
+ },
+ "RecoveryRequest.Until": {
+  "draft": "期限",
+  "description": "承認と引き受けの期限"
+ },
+ "RecoveryRequest.Accept": {
+  "draft": "引き受けへ進む",
+  "description": "引き受けの画面へ進む操作"
+ },
+ "RecoveryRequest.Contact": {
+  "draft": "この画面を開けないときは、申請番号を控えて次へ問い合わせてください：{to}",
+  "description": "照会の別の方法",
+  "parameters": {
+   "to": {
+    "type": "text",
+    "example": "運用窓口"
+   }
+  }
+ },
+ "RecoveryApproval.Approve.Title": {
+  "draft": "{name} を管理者にすることを承認しますか",
+  "description": "承認の確認の題",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "Yuki"
+   }
+  }
+ },
+ "RecoveryApproval.Reject.Title": {
+  "draft": "{name} の申請を却下しますか",
+  "description": "却下の確認の題",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "Yuki"
+   }
+  }
+ },
+ "RecoveryApproval.Approve.Loss": {
+  "draft": "承認できるのは、申請 {id} の一件だけです。本人が引き受ける直前に、管理できる人がいないことをもう一度確かめます。",
+  "description": "承認で起きること",
+  "parameters": {
+   "id": {
+    "type": "text",
+    "example": "RC-0003"
+   }
+  }
+ },
+ "RecoveryApproval.Reject.Loss": {
+  "draft": "申請 {id} は、これ以上進みません。理由は、申請した人にも示します。",
+  "description": "却下で起きること",
+  "parameters": {
+   "id": {
+    "type": "text",
+    "example": "RC-0003"
+   }
+  }
+ },
+ "RecoveryApproval.Approve": {
+  "draft": "承認する",
+  "description": "承認する操作"
+ },
+ "RecoveryApproval.Reject": {
+  "draft": "却下する",
+  "description": "却下する操作"
+ },
+ "RecoveryApproval.LeaveLoss": {
+  "draft": "書きかけの理由は残りません。承認も却下もしていません。",
+  "description": "離れると失うもの"
+ },
+ "RecoveryApproval.Section.Seat": {
+  "draft": "指定者と利害関係",
+  "description": "承認者の節"
+ },
+ "RecoveryApproval.Seat.Note": {
+  "draft": "前もって指定された承認者として、一件の申請だけを判断します。承認しても、管理の権限や業務の内容を見る権限は増えません。",
+  "description": "承認者の範囲"
+ },
+ "RecoveryApproval.Environment": {
+  "draft": "共有環境",
+  "description": "対象の環境"
+ },
+ "RecoveryApproval.Approver": {
+  "draft": "承認する人",
+  "description": "確かめた本人"
+ },
+ "RecoveryApproval.Seat": {
+  "draft": "承認できる条件",
+  "description": "条件の一覧"
+ },
+ "RecoveryApproval.NotSeated": {
+  "draft": "この申請は判断できません。自分の申請、指定のない人、利害の衝突がある人の承認は使えません。",
+  "description": "判断できないとき"
+ },
+ "RecoveryApproval.Section.Application": {
+  "draft": "申請内容の照合",
+  "description": "申請を読む節"
+ },
+ "RecoveryApproval.NoApplication": {
+  "draft": "判断を待っている申請はありません",
+  "description": "申請がないとき"
+ },
+ "RecoveryApproval.ApplicationId": {
+  "draft": "申請番号",
+  "description": "申請の番号"
+ },
+ "RecoveryApproval.Applicant": {
+  "draft": "申請した人",
+  "description": "申請者"
+ },
+ "RecoveryApproval.Account": {
+  "draft": "Google アカウント",
+  "description": "申請者のアカウント"
+ },
+ "RecoveryApproval.Role": {
+  "draft": "申請された権限",
+  "description": "範囲"
+ },
+ "RecoveryApproval.AppliedAt": {
+  "draft": "申請した日時",
+  "description": "申請の時"
+ },
+ "RecoveryApproval.Until": {
+  "draft": "期限",
+  "description": "承認と引き受けの期限"
+ },
+ "RecoveryApproval.Applied.Reason": {
+  "draft": "申請の理由",
+  "description": "申請者が書いた理由"
+ },
+ "RecoveryApproval.Facts": {
+  "draft": "付与の前に確かめる事実",
+  "description": "事実の一覧"
+ },
+ "RecoveryApproval.Section.Decide": {
+  "draft": "承認・却下と結果",
+  "description": "判断の節"
+ },
+ "RecoveryApproval.Needed": {
+  "draft": "必要な承認",
+  "description": "承認の条件"
+ },
+ "RecoveryApproval.Needed.Count": {
+  "draft": "{needed}人のうち {count}人が承認済み",
+  "description": "承認の数",
+  "parameters": {
+   "needed": {
+    "type": "number",
+    "example": "2"
+   },
+   "count": {
+    "type": "number",
+    "example": "1"
+   }
+  }
+ },
+ "RecoveryApproval.Expired": {
+  "draft": "期限が切れたため、判断できません。続けるには、新しい申請が必要です。",
+  "description": "期限切れ"
+ },
+ "RecoveryApproval.Stopped": {
+  "draft": "管理できる人が復帰したため、この申請は終了しました。",
+  "description": "管理者が復帰したとき"
+ },
+ "RecoveryApproval.NotGrantable": {
+  "draft": "確かめられない事実があるため、承認はできません。却下はできます。",
+  "description": "承認できないとき"
+ },
+ "RecoveryApproval.Reason": {
+  "draft": "判断の理由",
+  "description": "理由の欄"
+ },
+ "RecoveryApproval.Decisions": {
+  "draft": "これまでの判断",
+  "description": "承認と却下の一覧"
+ },
+ "RecoveryApproval.NoDecisions": {
+  "draft": "まだ判断はありません",
+  "description": "判断が0件のとき"
+ },
+ "RecoveryApproval.Decision.Approved": {
+  "draft": "{by} が承認",
+  "description": "判断の記録",
+  "parameters": {
+   "by": {
+    "type": "text",
+    "example": "Mio"
+   }
+  }
+ },
+ "RecoveryApproval.Decision.Rejected": {
+  "draft": "{by} が却下",
+  "description": "判断の記録",
+  "parameters": {
+   "by": {
+    "type": "text",
+    "example": "Mio"
+   }
+  }
+ },
+ "RecoveryApproval.Decided": {
+  "draft": "あなたの判断は記録済みです。引き受けの結果は、同じ入口から確かめられます。",
+  "description": "判断した後"
+ },
+ "RecoveryAcceptance.Accept.Title": {
+  "draft": "{environment} の管理者を引き受けますか",
+  "description": "引き受けの確認の題",
+  "parameters": {
+   "environment": {
+    "type": "text",
+    "example": "開発環境A"
+   }
+  }
+ },
+ "RecoveryAcceptance.Accept.Loss": {
+  "draft": "確定する直前に、管理できる人が戻っていないことをもう一度確かめます。リポジトリを読み書きする権限は付きません。",
+  "description": "引き受けで起きること"
+ },
+ "RecoveryAcceptance.Accept": {
+  "draft": "管理者を引き受ける",
+  "description": "引き受ける操作"
+ },
+ "RecoveryAcceptance.Section.Person": {
+  "draft": "本人と承認の再確認",
+  "description": "条件の節"
+ },
+ "RecoveryAcceptance.Environment": {
+  "draft": "共有環境",
+  "description": "対象の環境"
+ },
+ "RecoveryAcceptance.Person": {
+  "draft": "引き受ける人",
+  "description": "確かめた本人"
+ },
+ "RecoveryAcceptance.Account": {
+  "draft": "Google アカウント",
+  "description": "確かめたアカウント"
+ },
+ "RecoveryAcceptance.ApplicationId": {
+  "draft": "申請番号",
+  "description": "申請の番号"
+ },
+ "RecoveryAcceptance.Until": {
+  "draft": "期限",
+  "description": "引き受けの期限"
+ },
+ "RecoveryAcceptance.NoApplication": {
+  "draft": "承認された申請はありません",
+  "description": "申請がないとき"
+ },
+ "RecoveryAcceptance.NotApproved": {
+  "draft": "まだ承認がそろっていません",
+  "description": "承認待ち"
+ },
+ "RecoveryAcceptance.Expired": {
+  "draft": "期限が切れたため、引き受けられません。続けるには、新しい申請が必要です。",
+  "description": "期限切れ"
+ },
+ "RecoveryAcceptance.Stopped": {
+  "draft": "管理できる人が復帰したため、引き受けは中止しました。権限は付いていません。",
+  "description": "管理者が復帰したとき"
+ },
+ "RecoveryAcceptance.Checks": {
+  "draft": "引き受ける直前の確認",
+  "description": "条件の一覧"
+ },
+ "RecoveryAcceptance.Recheck": {
+  "draft": "条件を確かめ直す",
+  "description": "条件を取り直す操作"
+ },
+ "RecoveryAcceptance.Section.Routes": {
+  "draft": "付与結果と失効確認",
+  "description": "反映の節"
+ },
+ "RecoveryAcceptance.Routes.Wait": {
+  "draft": "まだ引き受けていません",
+  "description": "引き受けの前"
+ },
+ "RecoveryAcceptance.Routes": {
+  "draft": "権限の反映",
+  "description": "経路ごとの反映の一覧"
+ },
+ "RecoveryAcceptance.Routes.Check": {
+  "draft": "反映を調べる",
+  "description": "反映を取り直す操作"
+ },
+ "RecoveryAcceptance.Section.Manage": {
+  "draft": "管理可否の照会",
+  "description": "管理できるかの節"
+ },
+ "RecoveryAcceptance.Manage": {
+  "draft": "管理の操作ができるか",
+  "description": "確認の結果"
+ },
+ "RecoveryAcceptance.Manage.At": {
+  "draft": "確かめた日時",
+  "description": "確認の時"
+ },
+ "RecoveryAcceptance.Manage.Check": {
+  "draft": "管理できるかを調べる",
+  "description": "管理の可否を確かめる操作"
+ },
+ "RecoveryAcceptance.Complete": {
+  "draft": "再確立は完了しました。前の管理者の権限は外れ、あなたが管理できます。リポジトリを使うには、Gitホストの権限を別に確かめます。",
+  "description": "完了したとき"
+ },
+ "RecoveryAcceptance.Finish": {
+  "draft": "利用開始へ進む",
+  "description": "利用開始の画面へ進む操作"
+ },
+ "DataAndAiUse.Allowed": {
+  "draft": "許可している",
+  "description": "許可の状態"
+ },
+ "DataAndAiUse.Stopped": {
+  "draft": "止めている",
+  "description": "許可の状態"
+ },
+ "DataAndAiUse.Fixed": {
+  "draft": "変えられない",
+  "description": "許可の状態"
+ },
+ "DataAndAiUse.List": {
+  "draft": "利用目的",
+  "description": "左の領域の名前"
+ },
+ "DataAndAiUse.NoUses": {
+  "draft": "本人のデータを使う目的はありません",
+  "description": "目的が0件のとき"
+ },
+ "DataAndAiUse.Ask.Title": {
+  "draft": "訂正か削除を頼む",
+  "description": "依頼の入力の題"
+ },
+ "DataAndAiUse.Ask.Note": {
+  "draft": "依頼しただけでは、訂正も削除もされません。受け付けた番号で、結果を確かめます。",
+  "description": "依頼の意味"
+ },
+ "DataAndAiUse.Ask.Kind": {
+  "draft": "頼むこと",
+  "description": "依頼の種類の欄"
+ },
+ "DataAndAiUse.Correct": {
+  "draft": "内容を訂正する",
+  "description": "依頼の種類"
+ },
+ "DataAndAiUse.Delete": {
+  "draft": "情報を削除する",
+  "description": "依頼の種類"
+ },
+ "DataAndAiUse.Ask.Text": {
+  "draft": "対象と内容",
+  "description": "依頼の本文の欄"
+ },
+ "DataAndAiUse.Ask.Send": {
+  "draft": "依頼する",
+  "description": "依頼を送る操作"
+ },
+ "DataAndAiUse.Detail": {
+  "draft": "利用目的の詳細",
+  "description": "右の領域の名前"
+ },
+ "DataAndAiUse.Sections": {
+  "draft": "利用目的の節",
+  "description": "節へ移る操作の名前"
+ },
+ "DataAndAiUse.Section.Now": {
+  "draft": "今の使われ方",
+  "description": "利用の節"
+ },
+ "DataAndAiUse.Data": {
+  "draft": "使う情報",
+  "description": "対象の情報"
+ },
+ "DataAndAiUse.To": {
+  "draft": "渡す先",
+  "description": "情報を渡す相手"
+ },
+ "DataAndAiUse.Seen": {
+  "draft": "見える人",
+  "description": "誰に見えるか"
+ },
+ "DataAndAiUse.Kept": {
+  "draft": "残る期間",
+  "description": "保持の期間"
+ },
+ "DataAndAiUse.At": {
+  "draft": "確かめた時点",
+  "description": "時点"
+ },
+ "DataAndAiUse.Sure": {
+  "draft": "いま保証していること",
+  "description": "保証の見出し"
+ },
+ "DataAndAiUse.Limit": {
+  "draft": "保証していないこと",
+  "description": "限界の見出し"
+ },
+ "DataAndAiUse.Plan": {
+  "draft": "今後の予定（まだ有効ではありません）",
+  "description": "予定の見出し"
+ },
+ "DataAndAiUse.Section.Allow": {
+  "draft": "許可の変更と撤回",
+  "description": "許可の節"
+ },
+ "DataAndAiUse.Allow.Note": {
+  "draft": "変更は、これからの扱いに効きます。すでに渡した情報は取り戻せません。別の許可で続く使い方は、止まりません。",
+  "description": "変更の範囲"
+ },
+ "DataAndAiUse.Continues": {
+  "draft": "止めても続く使い方",
+  "description": "別の許可で続くもの"
+ },
+ "DataAndAiUse.Passed": {
+  "draft": "すでに渡した情報",
+  "description": "渡し済みの範囲"
+ },
+ "DataAndAiUse.Allow.Fixed": {
+  "draft": "Workbench を使うために欠かせないため、ここでは変えられません。利用をやめるときは、管理者に利用終了を頼んでください。",
+  "description": "変えられない理由"
+ },
+ "DataAndAiUse.Stop": {
+  "draft": "許可を取り消す",
+  "description": "許可の撤回の操作"
+ },
+ "DataAndAiUse.Allow": {
+  "draft": "許可する",
+  "description": "許可を出す操作"
+ },
+ "DataAndAiUse.Section.Ask": {
+  "draft": "訂正・削除の依頼",
+  "description": "依頼の節"
+ },
+ "DataAndAiUse.Section.Receipts": {
+  "draft": "控えと未反映",
+  "description": "控えの節"
+ },
+ "DataAndAiUse.Receipts": {
+  "draft": "依頼と変更の控え",
+  "description": "控えの一覧の名前"
+ },
+ "DataAndAiUse.NoReceipts": {
+  "draft": "控えはありません",
+  "description": "控えが0件のとき"
+ },
+ "DataAndAiUse.ToTransfers": {
+  "draft": "外部へ送った結果を見る",
+  "description": "外部送信の結果へ進む操作"
+ },
+ "DataAndAiUse.Allow.Title": {
+  "draft": "「{name}」を許可しますか",
+  "description": "許可の確認の題",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "AIへの作業依頼"
+   }
+  }
+ },
+ "DataAndAiUse.Stop.Title": {
+  "draft": "「{name}」の許可を取り消しますか",
+  "description": "撤回の確認の題",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "AIへの作業依頼"
+   }
+  }
+ },
+ "DataAndAiUse.Allow.Loss": {
+  "draft": "これからの利用を許可します。止めている間に断った依頼は、自動では送り直しません。",
+  "description": "許可で起きること"
+ },
+ "DataAndAiUse.Stop.Loss": {
+  "draft": "これからの利用を、すぐに止めます。続くもの：{continues}。すでに渡した情報：{passed}。",
+  "description": "撤回で起きること",
+  "parameters": {
+   "continues": {
+    "type": "text",
+    "example": "なし"
+   },
+   "passed": {
+    "type": "text",
+    "example": "12件"
+   }
+  }
+ },
+ "DataAndAiUse.LeaveLoss": {
+  "draft": "書きかけの依頼は残りません。訂正も削除も頼んでいません。",
+  "description": "離れると失うもの"
+ },
+ "ExternalTransfer.Draft": {
+  "draft": "送る前",
+  "description": "送信の状態"
+ },
+ "ExternalTransfer.Sent": {
+  "draft": "送信を確認",
+  "description": "送信の状態"
+ },
+ "ExternalTransfer.Unknown": {
+  "draft": "結果を確認できない",
+  "description": "送信の状態"
+ },
+ "ExternalTransfer.Blocked": {
+  "draft": "送れない",
+  "description": "送信の状態"
+ },
+ "ExternalTransfer.Failed": {
+  "draft": "送っていない",
+  "description": "送信の状態"
+ },
+ "ExternalTransfer.List": {
+  "draft": "依頼の履歴",
+  "description": "左の領域の名前"
+ },
+ "ExternalTransfer.NoTransfers": {
+  "draft": "外部へ送る依頼はありません",
+  "description": "0件のとき"
+ },
+ "ExternalTransfer.Detail": {
+  "draft": "送信の詳細",
+  "description": "右の領域の名前"
+ },
+ "ExternalTransfer.Sections": {
+  "draft": "送信の節",
+  "description": "節へ移る操作の名前"
+ },
+ "ExternalTransfer.Section.To": {
+  "draft": "宛先・用途と対象版",
+  "description": "宛先の節"
+ },
+ "ExternalTransfer.To": {
+  "draft": "送り先",
+  "description": "宛先"
+ },
+ "ExternalTransfer.Purpose": {
+  "draft": "用途",
+  "description": "目的"
+ },
+ "ExternalTransfer.By": {
+  "draft": "依頼した人",
+  "description": "依頼者"
+ },
+ "ExternalTransfer.From": {
+  "draft": "元の仕事",
+  "description": "依頼した仕事"
+ },
+ "ExternalTransfer.Kept": {
+  "draft": "送り先での保持",
+  "description": "保持の条件"
+ },
+ "ExternalTransfer.Again": {
+  "draft": "再送と再共有",
+  "description": "再送の条件"
+ },
+ "ExternalTransfer.NotPush": {
+  "draft": "コミットのプッシュは、ソース管理で別に確かめます。",
+  "description": "Gitの送信との違い"
+ },
+ "ExternalTransfer.Section.Range": {
+  "draft": "送信範囲と許可",
+  "description": "範囲の節"
+ },
+ "ExternalTransfer.Conditions": {
+  "draft": "送る前に確かめる条件",
+  "description": "条件の一覧"
+ },
+ "ExternalTransfer.Items": {
+  "draft": "送る内容",
+  "description": "範囲を選ぶ欄"
+ },
+ "ExternalTransfer.Items.None": {
+  "draft": "送る内容を選んでください",
+  "description": "何も選んでいないとき"
+ },
+ "ExternalTransfer.NotSendable": {
+  "draft": "確かめられない条件があるため、送れません。",
+  "description": "送れないとき"
+ },
+ "ExternalTransfer.Send": {
+  "draft": "外部へ送る",
+  "description": "送信の操作"
+ },
+ "ExternalTransfer.SentItems": {
+  "draft": "対象の内容と版",
+  "description": "範囲の一覧"
+ },
+ "ExternalTransfer.NoItems": {
+  "draft": "対象の内容はありません",
+  "description": "0件のとき"
+ },
+ "ExternalTransfer.Section.Result": {
+  "draft": "送信結果の照会",
+  "description": "結果の節"
+ },
+ "ExternalTransfer.State": {
+  "draft": "結果",
+  "description": "結果の名前"
+ },
+ "ExternalTransfer.ResultAt": {
+  "draft": "確かめた日時",
+  "description": "時点"
+ },
+ "ExternalTransfer.Receipt": {
+  "draft": "相手の受付番号",
+  "description": "控え"
+ },
+ "ExternalTransfer.UnknownNote": {
+  "draft": "相手に届いたかを確かめられていません。照会して、届いたかを確かめてください。同じ内容は、もう一度送らないでください。",
+  "description": "結果不明のとき"
+ },
+ "ExternalTransfer.OpenFrom": {
+  "draft": "元の仕事を開く",
+  "description": "元の仕事へ進む操作"
+ },
+ "ExternalTransfer.Send.Title": {
+  "draft": "{to} へ送りますか",
+  "description": "送信の確認の題",
+  "parameters": {
+   "to": {
+    "type": "text",
+    "example": "社外レビューの窓口"
+   }
+  }
+ },
+ "ExternalTransfer.Send.Loss": {
+  "draft": "送る内容：{names}。送り先での保持：{kept}。送った後は取り消せません。",
+  "description": "送ると起きること",
+  "parameters": {
+   "names": {
+    "type": "text",
+    "example": "報告書"
+   },
+   "kept": {
+    "type": "text",
+    "example": "30日"
+   }
+  }
+ },
+ "ServiceAvailability.Available": {
+  "draft": "使えます",
+  "description": "サービスの状態"
+ },
+ "ServiceAvailability.Limited": {
+  "draft": "一部使えません",
+  "description": "サービスの状態"
+ },
+ "ServiceAvailability.Stopped": {
+  "draft": "止まっています",
+  "description": "サービスの状態"
+ },
+ "ServiceAvailability.Unknown": {
+  "draft": "確認できません",
+  "description": "サービスの状態"
+ },
+ "ServiceAvailability.CanContinue": {
+  "draft": "続けられます",
+  "description": "仕事の状態"
+ },
+ "ServiceAvailability.Waiting": {
+  "draft": "再開を待っています",
+  "description": "仕事の状態"
+ },
+ "ServiceAvailability.Affected": {
+  "draft": "止まっています",
+  "description": "仕事の状態"
+ },
+ "ServiceAvailability.Work.Unknown": {
+  "draft": "確認できません",
+  "description": "仕事の状態"
+ },
+ "ServiceAvailability.Planned": {
+  "draft": "予定",
+  "description": "停止の状態"
+ },
+ "ServiceAvailability.Active": {
+  "draft": "停止中",
+  "description": "停止の状態"
+ },
+ "ServiceAvailability.Ended": {
+  "draft": "終了",
+  "description": "停止の状態"
+ },
+ "ServiceAvailability.Sections": {
+  "draft": "利用可否の節",
+  "description": "節へ移る操作の名前"
+ },
+ "ServiceAvailability.Section.Services": {
+  "draft": "サービスと仕事の可否",
+  "description": "可否の節"
+ },
+ "ServiceAvailability.Services": {
+  "draft": "サービス",
+  "description": "サービスの一覧"
+ },
+ "ServiceAvailability.NoServices": {
+  "draft": "示すサービスはありません",
+  "description": "0件のとき"
+ },
+ "ServiceAvailability.MyWorks": {
+  "draft": "自分の仕事",
+  "description": "仕事の見出し"
+ },
+ "ServiceAvailability.Works": {
+  "draft": "管理範囲の仕事",
+  "description": "仕事の見出し"
+ },
+ "ServiceAvailability.Works.Note": {
+  "draft": "サービスが使えることと、仕事を続けられることは別です。照会しても、仕事は始まりません。",
+  "description": "違いの説明"
+ },
+ "ServiceAvailability.Works.List": {
+  "draft": "仕事",
+  "description": "仕事の一覧"
+ },
+ "ServiceAvailability.NoWorks": {
+  "draft": "影響を確かめる仕事はありません",
+  "description": "0件のとき"
+ },
+ "ServiceAvailability.Section.Stops": {
+  "draft": "停止影響と再開条件",
+  "description": "停止の節"
+ },
+ "ServiceAvailability.NoStops": {
+  "draft": "予定か進行中の停止はありません",
+  "description": "0件のとき"
+ },
+ "ServiceAvailability.Stop.At": {
+  "draft": "期間",
+  "description": "停止の期間"
+ },
+ "ServiceAvailability.Stop.By": {
+  "draft": "知らせた人",
+  "description": "連絡元"
+ },
+ "ServiceAvailability.Stop.Reception": {
+  "draft": "受付",
+  "description": "受付の扱い"
+ },
+ "ServiceAvailability.Stop.Impact": {
+  "draft": "影響",
+  "description": "影響の内容"
+ },
+ "ServiceAvailability.Stop.Resume": {
+  "draft": "再開の条件",
+  "description": "再開の条件"
+ },
+ "ServiceAvailability.Stop.Note": {
+  "draft": "停止と再開は、共有環境の運用の手順で行います。この画面からは実行しません。",
+  "description": "操作しない理由"
+ },
+ "ServiceAvailability.Section.Elsewhere": {
+  "draft": "画面が開けない場合の案内",
+  "description": "別の確認方法の節"
+ },
+ "ServiceAvailability.Elsewhere": {
+  "draft": "Workbench を開けないときは、次の方法で確かめてください。開けないことだけでは、仕事が失敗したとは限りません。",
+  "description": "案内"
+ },
+ "ServiceAvailability.Contacts": {
+  "draft": "確認の方法",
+  "description": "連絡先の一覧"
+ },
+ "ServiceAvailability.NoContacts": {
+  "draft": "確認の方法が登録されていません。管理者に確かめてください。",
+  "description": "0件のとき"
+ },
+ "ServiceAvailability.Observed": {
+  "draft": "確かめた日時",
+  "description": "時点"
+ },
+ "ServiceAvailability.Environment": {
+  "draft": "共有環境",
+  "description": "対象の環境"
+ },
+ "ServiceAvailability.Old": {
+  "draft": "前に確かめた内容です。いまの状態は変わっているかもしれません。更新してください。",
+  "description": "古いとき"
+ },
+ "ServiceAvailability.View.Label": {
+  "draft": "示す範囲",
+  "description": "範囲の切替の名前"
+ },
+ "ServiceAvailability.View.Managed": {
+  "draft": "管理範囲",
+  "description": "範囲の名前"
+ },
+ "MigrationReview.Moved": {
+  "draft": "移行済み",
+  "description": "照合の状態"
+ },
+ "MigrationReview.NotMoved": {
+  "draft": "移行していない",
+  "description": "照合の状態"
+ },
+ "MigrationReview.Unknown": {
+  "draft": "確認できない",
+  "description": "照合の状態"
+ },
+ "MigrationReview.List": {
+  "draft": "照合する項目",
+  "description": "左の領域の名前"
+ },
+ "MigrationReview.NoItems": {
+  "draft": "この状態の項目はありません",
+  "description": "0件のとき"
+ },
+ "MigrationReview.Detail": {
+  "draft": "照合の詳細",
+  "description": "右の領域の名前"
+ },
+ "MigrationReview.Sections": {
+  "draft": "移行の節",
+  "description": "節へ移る操作の名前"
+ },
+ "MigrationReview.Section.Where": {
+  "draft": "移行元と移行先",
+  "description": "範囲の節"
+ },
+ "MigrationReview.From": {
+  "draft": "移行元",
+  "description": "移行元の環境"
+ },
+ "MigrationReview.To": {
+  "draft": "移行先",
+  "description": "移行先の環境"
+ },
+ "MigrationReview.At": {
+  "draft": "切り替えた日時",
+  "description": "切替の時"
+ },
+ "MigrationReview.Owner": {
+  "draft": "移行の担当",
+  "description": "担当者"
+ },
+ "MigrationReview.Scope": {
+  "draft": "引き継ぐ範囲",
+  "description": "範囲"
+ },
+ "MigrationReview.Reception": {
+  "draft": "これからの受付先",
+  "description": "受付先"
+ },
+ "MigrationReview.Section.Item": {
+  "draft": "資格・登録・受付の照合",
+  "description": "照合の節"
+ },
+ "MigrationReview.NoItem": {
+  "draft": "照合する項目を選んでください",
+  "description": "選んでいないとき"
+ },
+ "MigrationReview.Before": {
+  "draft": "移行前",
+  "description": "前の値"
+ },
+ "MigrationReview.After": {
+  "draft": "移行後",
+  "description": "後の値"
+ },
+ "MigrationReview.Item.Owner": {
+  "draft": "確かめる人",
+  "description": "担当"
+ },
+ "MigrationReview.Item.At": {
+  "draft": "確かめた日時",
+  "description": "時点"
+ },
+ "MigrationReview.Item.Unknown": {
+  "draft": "確かめられるまで、移行済みとも、失敗とも扱いません。新しい環境で同じ依頼を出し直さないでください。",
+  "description": "不明のとき"
+ },
+ "MigrationReview.Recheck": {
+  "draft": "いまの状態を照合する",
+  "description": "照合をやり直す操作"
+ },
+ "MigrationReview.Section.Reopen": {
+  "draft": "再開範囲と未移行の控え",
+  "description": "再開の節"
+ },
+ "MigrationReview.Reopen": {
+  "draft": "再開できる範囲",
+  "description": "再開の一覧"
+ },
+ "MigrationReview.Left": {
+  "draft": "移行していないか、確認できない項目が {count}件あります。移行の完了とは扱いません。",
+  "description": "残りの件数",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "3"
+   }
+  }
+ },
+ "MigrationReview.Old": {
+  "draft": "移行元の環境の廃止は、この照合とは別に決めます。",
+  "description": "廃止との違い"
+ },
+ "MigrationReview.Records": {
+  "draft": "照合の記録",
+  "description": "記録の一覧"
+ },
+ "MigrationReview.Filter": {
+  "draft": "照合の状態で絞り込む",
+  "description": "絞り込みの名前"
+ },
+ "ClosureHandover.Taker.None": {
+  "draft": "選んでください",
+  "description": "まだ選んでいないとき"
+ },
+ "ClosureHandover.Finish.Title": {
+  "draft": "{environment} の引き渡しを完了にしますか",
+  "description": "完了の確認の題",
+  "parameters": {
+   "environment": {
+    "type": "text",
+    "example": "開発環境A"
+   }
+  }
+ },
+ "ClosureHandover.Finish.Loss": {
+  "draft": "閉鎖の控えを作ります。環境の停止や登録解除は、この操作では行いません。ほかの環境には及びません。",
+  "description": "完了で起きること"
+ },
+ "ClosureHandover.Finish": {
+  "draft": "引き渡しを完了にする",
+  "description": "完了にする操作"
+ },
+ "ClosureHandover.Section.Before": {
+  "draft": "閉鎖前の利用終了確認",
+  "description": "確認の節"
+ },
+ "ClosureHandover.Environment": {
+  "draft": "閉鎖する環境",
+  "description": "対象の環境"
+ },
+ "ClosureHandover.Basis": {
+  "draft": "閉鎖を決めた根拠",
+  "description": "根拠"
+ },
+ "ClosureHandover.By": {
+  "draft": "決めた人",
+  "description": "決めた人"
+ },
+ "ClosureHandover.At": {
+  "draft": "決めた日",
+  "description": "決めた日"
+ },
+ "ClosureHandover.Checks": {
+  "draft": "閉鎖の前に確かめること",
+  "description": "確認の一覧"
+ },
+ "ClosureHandover.Recheck": {
+  "draft": "確かめ直す",
+  "description": "確認を取り直す操作"
+ },
+ "ClosureHandover.Section.Works": {
+  "draft": "残務・引受先",
+  "description": "残務の節"
+ },
+ "ClosureHandover.NoWorks": {
+  "draft": "残務はありません",
+  "description": "0件のとき"
+ },
+ "ClosureHandover.Work.HandedOver": {
+  "draft": "引き渡し済み",
+  "description": "残務の状態"
+ },
+ "ClosureHandover.Work.Open": {
+  "draft": "引受先が未定",
+  "description": "残務の状態"
+ },
+ "ClosureHandover.Work.Unknown": {
+  "draft": "確認できない",
+  "description": "残務の状態"
+ },
+ "ClosureHandover.Work.Id": {
+  "draft": "番号",
+  "description": "残務の番号"
+ },
+ "ClosureHandover.Work.Kind": {
+  "draft": "種類",
+  "description": "残務の種類"
+ },
+ "ClosureHandover.Work.Taker": {
+  "draft": "引き受けた人",
+  "description": "引き受けた人"
+ },
+ "ClosureHandover.NoTakers": {
+  "draft": "いまの権限で引き受けられる人がいません。",
+  "description": "候補がないとき"
+ },
+ "ClosureHandover.Taker": {
+  "draft": "引き受ける人",
+  "description": "選ぶ欄"
+ },
+ "ClosureHandover.Assign": {
+  "draft": "引き渡す",
+  "description": "残務を引き渡す操作"
+ },
+ "ClosureHandover.Work.Check": {
+  "draft": "いまの状態を調べる",
+  "description": "状態を取り直す操作"
+ },
+ "ClosureHandover.Section.After": {
+  "draft": "閉鎖後の照会先と控え",
+  "description": "控えの節"
+ },
+ "ClosureHandover.After": {
+  "draft": "閉鎖の後は、この画面を開けません。次の確かめ方を、閉鎖の前に利用者へ渡してください。",
+  "description": "案内"
+ },
+ "ClosureHandover.Contacts": {
+  "draft": "閉鎖後の確かめ方",
+  "description": "照会先の一覧"
+ },
+ "ClosureHandover.NoContacts": {
+  "draft": "照会先が登録されていません",
+  "description": "0件のとき"
+ },
+ "ClosureHandover.Handed": {
+  "draft": "利用者へ渡した日時",
+  "description": "渡した時"
+ },
+ "ClosureHandover.Handed.None": {
+  "draft": "まだ渡していません",
+  "description": "渡す前"
+ },
+ "ClosureHandover.Receipt": {
+  "draft": "閉鎖の控え",
+  "description": "控えの番号"
+ },
+ "ClosureHandover.NotAble": {
+  "draft": "確認・残務・確かめ方の引き渡しがそろうまで、完了にできません。停止や登録解除だけでは、廃止の完了になりません。",
+  "description": "完了できないとき"
+ },
+ "ClosureHandover.Hand": {
+  "draft": "渡したことを確かめる",
+  "description": "引き渡しを確かめる操作"
+ },
+ "ClosureHandover.Closed": {
+  "draft": "引き渡しは完了しました。控えの番号で、上の照会先から確かめられます。",
+  "description": "完了したとき"
+ },
+ "Shell.NeedsTarget": {
+  "draft": "{name}は、作業先を選ぶと使えます",
+  "description": "作業先が決まる前に、リポジトリごとの画面を開いたとき",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "設定"
+   }
+  }
+ },
+ "Shell.NeedsTargetAdvice": {
+  "draft": "内容は、リポジトリと作業領域を選んだ後に示します。",
+  "description": "作業先が決まる前に開いた画面の説明"
+ },
+ "Settings.LeaveInputLoss": {
+  "draft": "反映していない入力は残りません。保存済みの設定は変わりません。",
+  "description": "下書きの差がなく、入力だけを失うとき"
+ },
+ "PlanAndWork.Form.CriteriaNote": {
+  "draft": "一行に一つずつ書きます。文を変えた条件は、判定が未確認に戻ります",
+  "description": "受入条件の書き方"
+ },
+ "PlanAndWork.Form.CriteriaMissing": {
+  "draft": "受入条件を一つ以上書いてください",
+  "description": "受入条件が空のとき"
+ },
+ "UserManagement.Approver.Dropped": {
+  "draft": "{names} は、有効な資格がないため、選択から外しました。保存するまで、いまの指定は変わりません。",
+  "description": "承認できなくなった人を外したとき",
+  "parameters": {
+   "names": {
+    "type": "text",
+    "example": "Toma"
+   }
+  }
+ },
+ "UserManagement.Procedures.Denied": {
+  "draft": "手続きを開いて進められるのは、管理者だけです",
+  "description": "開けない理由"
+ },
+ "Settings.Clash": {
+  "draft": "別の保存でも、この項目が変わりました。どちらを使うか選んでください。",
+  "description": "両方が変えた項目"
+ },
+ "Settings.Clash.Mine": {
+  "draft": "自分の変更を使う",
+  "description": "変更後の値を選ぶ操作"
+ },
+ "Settings.Clash.Latest": {
+  "draft": "最新の値を使う",
+  "description": "保存済みの値を選ぶ操作"
+ },
+ "Settings.NeedDecide": {
+  "draft": "別の保存でも変わった項目があります。どちらを使うか選んでから保存してください。",
+  "description": "両方が変えた項目を決めていないとき"
+ },
+ "Settings.Discard.Both": {
+  "draft": "未保存の変更 {count}件と、下書きに反映していない入力をすべて破棄します。保存済みの設定は変わりません。",
+  "description": "入力も一緒に失うとき",
+  "parameters": {
+   "count": {
+    "type": "number",
+    "example": "2"
+   }
+  }
+ },
+ "AdministratorHandover.Successor.Fixed": {
+  "draft": "前任の解除を始めたので、後任は替えられません",
+  "description": "後任を選べない理由"
+ },
+ "AdministratorHandover.Successor.Wait": {
+  "draft": "前の依頼の結果が分かるまで、後任は替えられません",
+  "description": "後任を選べない理由"
+ },
+ "ExternalTransfer.Trying": {
+  "draft": "送ろうとした内容",
+  "description": "結果が分からない間の一覧の名前"
+ },
+ "ExternalTransfer.Went": {
+  "draft": "送った内容",
+  "description": "送った内容の一覧の名前"
+ },
+ "ExternalTransfer.NoWent": {
+  "draft": "送った内容はありません",
+  "description": "0件のとき"
+ },
+ "ExternalTransfer.Stayed": {
+  "draft": "送っていない内容",
+  "description": "送らなかった内容の一覧の名前"
+ },
+ "ExternalTransfer.NotChosen": {
+  "draft": "送る範囲に入れていません",
+  "description": "送っていない理由"
+ },
+ "ClosureHandover.Work.Stopped": {
+  "draft": "完了を確認",
+  "description": "残務の状態"
+ },
+ "WorkspaceManagement.Create.Blocked": {
+  "draft": "書込みの権限を確かめたリポジトリを選ぶと、Isolation を追加できます",
+  "description": "追加できないとき"
+ },
+ "MergeWorkspaces.Renew": {
+  "draft": "最新を取り直す",
+  "description": "作業領域の版を取り直す操作"
+ },
+ "SwitchSubmoduleRevision.Same": {
+  "draft": "いまの版と同じです。別の候補を選ぶと、切り替えられます",
+  "description": "選んだ版が子の現在の版と同じとき"
+ },
+ "SwitchSubmoduleRevision.Unchosen": {
+  "draft": "候補を選ぶと、切り替えられます",
+  "description": "まだ選んでいないとき"
+ },
+ "PlanAndWork.Acceptance.Moved": {
+  "draft": "書いている間に計画が更新されました。受入条件と成果を読み直してから、もう一度確定してください",
+  "description": "古い内容をもとに受入の判断を確定しようとしたとき"
+ },
+ "UserManagement.Needed.Over": {
+  "draft": "選んだ承認者の人数より多くなっています。承認者を加えるか、必要な人数を選び直してください",
+  "description": "必要な人数が承認者の人数を超えたとき"
+ },
+ "ExternalTransfer.Repository": {
+  "draft": "元のリポジトリ",
+  "description": "依頼した仕事があるリポジトリ"
+ },
+ "ExternalTransfer.Away": {
+  "draft": "{name} を使用先にすると、元の仕事を開けます。",
+  "description": "別のリポジトリを使っているとき",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "Atlas"
+   }
+  }
+ },
+ "SwitchSubmoduleRevision.Untaken": {
+  "draft": "ブランチの候補は、まだ取得していません。取得すると、ここから選べます",
+  "description": "ブランチを取得する前"
  }
 }

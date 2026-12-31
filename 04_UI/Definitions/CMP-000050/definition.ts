@@ -30,6 +30,7 @@ export default {
   onSelect:{args:['text']}
  },
  methods:{
+  focus:{public:true,note:'焦点の行へ焦点を移す',run:({children}:Methods)=>children.Rows.focus()},
   measure:{args:['number'],run:({setWidth}:Methods,width:number)=>setWidth(width)}
  },
  styles:{

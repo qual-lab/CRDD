@@ -11,6 +11,12 @@ import { test } from "node:test";
 import { flowBook } from "../../../src/build/flow.ts";
 import { usageOf } from "../../../src/registry/usage.ts";
 import { load, product } from "../../support/official.ts";
+import {
+  childScreens,
+  innerScreens,
+  placedScreens,
+  recoveryScreens,
+} from "../../support/usage.ts";
 
 const { logical } = await load("generator/design"),
   { strings } = await load("@product/strings"),
@@ -52,40 +58,90 @@ test("機能と管理の入口は、広い幅と狭い幅で同じ行き先を�
     functions = "summary road topics meet files git users settings"
       .split(" ")
       .sort(),
-    // 使用先の欄から開く管理と、画面のない行き先から戻る所。
-    managed = ["repositories", "workspaces", "start"];
+    // 使用先の欄から開く管理、プロフィールから開く本人のデータ、内容のない行き先から戻る所。
+    managed = ["repositories", "workspaces", "personal", "start"];
+  const reached = new Set([...functions, ...managed]);
   for (const w of ["wide", "narrow"])
-    assert.deepEqual([...keys(w)].sort(), [...functions, ...managed].sort(), w);
-  const placed = ui.moves.filter((m) => sceneOf(m.to)?.kind === "view");
+    assert.deepEqual([...keys(w)].sort(), [...reached].sort(), w);
+  const placed = ui.moves.filter((m) => sceneOf(m.to)?.kind === "view"),
+    // 画面のない行き先からの「戻る」は、段階の画面へ着く。
+    byName = new Map([...placedScreens, ["SCR-000023", "start"]]);
   assert.deepEqual(
-    [...new Set(placed.map((m) => m.to))],
-    ["SCR-000021"],
-    "画面を置いているのはソース管理だけ",
+    [...new Set(placed.map((m) => m.to))].sort(),
+    [...byName]
+      .filter(([, name]) => !innerScreens[name])
+      .map(([id]) => id)
+      .sort(),
+    "画面を置いた機能だけ",
   );
+  // 画面の中の操作から移る画面は、その画面が渡す通知の行き先として示す。
+  for (const [name, [view, event]] of Object.entries(innerScreens))
+    assert.ok(
+      ui.relays.some(
+        (r) =>
+          r.view === view && r.event === event && byName.get(r.to) === name,
+      ),
+      name,
+    );
   // 移すかどうかは置いた側が決めるので、確定にしない。
   assert.ok(
     placed.every(
       (m) =>
-        m.grade === "outside" && /moveTo\("git"\)/.test(m.when.join() ?? ""),
+        m.grade === "outside" &&
+        m.when.join().includes(`moveTo("${byName.get(m.to)}")`),
     ),
   );
-  // 置いていない機能は、入口だけがある理由とともに残す。
+  // 画面を置いていない機能はない。設定だけは、作業先を選ぶ前に開くと、画面の代わりに案内を出す。
   const entries = ui.scenes.filter((s) => s.kind === "entry");
-  assert.equal(
-    entries.length,
-    functions.length - 1 + managed.length,
-    entries.map((s) => s.id).join(),
+  assert.deepEqual(
+    [...reached].filter((x) => ![...byName.values()].includes(x)),
+    [],
+  );
+  assert.deepEqual(
+    entries.map((s) => s.id.split('"')[1]),
+    ["settings"],
   );
   for (const s of entries) {
-    assert.ok(
-      ui.unresolved.some((x) => x.at === s.id && /入口だけ/.test(x.reason)),
-      s.id,
-    );
+    assert.ok(!ui.unresolved.some((x) => x.at === s.id), s.id);
     assert.ok(
       ui.moves.filter((m) => m.to === s.id).every((m) => m.grade === "outside"),
       s.id,
     );
   }
+});
+test("どの画面も、UI の中のどこかの操作から着くことができ、行き先の種類ごとに線が分かれる", () => {
+  const reached = new Set([
+    ...ui.moves.map((m) => m.to),
+    ...ui.relays.map((r) => r.to),
+  ]);
+  // ログインと再確立の段は、組み込む側が本人を確かめて替える。
+  assert.deepEqual(
+    ui.scenes
+      .filter((s) => s.kind === "view" && s.id !== ui.id && !reached.has(s.id))
+      .map((s) => s.id)
+      .sort(),
+    ["SCR-000022", ...recoveryScreens],
+  );
+  // 画面の中の一つの操作は、渡す値の種類が合う続きだけへつながる。
+  const compare = flow("SCR-000024").moves.filter((m) =>
+    m.by.at.includes("/Compare/"),
+  );
+  assert.ok(compare.length);
+  for (const m of compare)
+    assert.deepEqual([...new Set(m.relay?.map((r) => r.to))], ["SCR-000042"]);
+  // 種類が実行時に決まる操作は、どれへ着くかを条件に示す。
+  const waiting = flow("SCR-000024").moves.find((m) =>
+    m.by.at.includes("/WaitingItem"),
+  );
+  assert.ok((waiting?.relay?.length ?? 0) > 1);
+  assert.ok(
+    waiting?.relay?.every((r) =>
+      r.when.every((t) => /^渡す値の to が /.test(t[0] ?? "")),
+    ),
+  );
+});
+test("共通枠の操作は、どれも行き先を求めきれている", () => {
+  assert.deepEqual(ui.unresolved, []);
 });
 test("5 つの主表示はどちらの幅でも切り替えられ、広い幅の並べ方は場面を増やさない", () => {
   const mains = [
@@ -170,9 +226,12 @@ test("移動の両端は一覧にある場面で、主表示へは最初に見�
     assert.match(labelOf(m.lands[0] ?? ""), /^(?:一覧|履歴)$/, route(m));
 });
 test("確認と通知は、発行・表示場所・応答・続きまでつながる", () => {
-  const [refused, ...rest] = book.messages,
-    unlink = rest.at(-1),
-    kinds = rest.slice(0, -1).map((m) => m.kind.slice(git.length + 1));
+  const [refused, ...all] = book.messages,
+    unlink = all.find((m) => m.owner === "SCR-000034"),
+    rest = all.filter((m) => m === unlink || m.owner === "SCR-000021"),
+    kinds = rest
+      .filter((m) => m !== unlink)
+      .map((m) => m.kind.slice(git.length + 1));
   // 共通枠の移動を断られた通知は、画面に依存せず、共通枠が持つ。
   assert.deepEqual(
     [refused?.kind, refused?.owner, refused?.modal, refused?.places.length],
@@ -190,6 +249,7 @@ test("確認と通知は、発行・表示場所・応答・続きまでつな�
     "UnstageWithLoss",
     "ReplaceStagedChanges",
     "RecheckCommit",
+    "RemoveChild",
     "PushCompleted",
   ]);
   for (const m of rest) {
@@ -289,8 +349,11 @@ test("未保存の確認は、離れる操作のすべてから、続きの行�
   assert.deepEqual([...new Set(next)].map((x) => x.split("⇢")[1]).sort(), [
     "changeTarget",
     "moveTo",
-    "openSource",
     "openTarget",
+    // 参照先のファイルをまだ取得していなければ、着く前に頼む。
+    "readFile",
+    // 手続きの画面へ対象を指して移るときは、その対象の内容を先に頼む。
+    "readProcedure",
     "resume",
     "signOut",
   ]);
@@ -298,8 +361,14 @@ test("未保存の確認は、離れる操作のすべてから、続きの行�
 test("実行モニターの 2 つの見せ方は一つの場面にまとめ、名前だけの一覧は入口として畳む", () => {
   const over = ui.scenes.filter((s) => s.kind === "overlay");
   assert.deepEqual(
-    over.map((s) => s.label),
-    ["プロフィール", "実行モニター"],
+    over.map((s) => s.label).sort(),
+    [
+      ...childScreens.map(([, label]) => label),
+      // 作業領域の記録を取得するまでの、同じ題の表示。
+      "作業領域をマージ",
+      "プロフィール",
+      "実行モニター",
+    ].sort(),
   );
   assert.equal(ui.merged.length, 1);
   assert.match(ui.merged[0]?.reason ?? "", /同じ配置/);
@@ -310,17 +379,28 @@ test("実行モニターの 2 つの見せ方は一つの場面にまとめ、�
 });
 test("入口・利用開始・通常の画面は別々の場面で、外が決める本人と作業先の変更へ、画面どうしの線を引かない", () => {
   assert.deepEqual(
-    ui.scenes.filter((s) => s.kind === "view").map((s) => [s.id, s.up]),
+    ui.scenes
+      .filter((s) => s.kind === "view")
+      .map((s) => `${s.id} ${s.up}`)
+      .sort(),
     [
-      ["UI-000021", undefined],
-      ["SCR-000022", "UI-000021"],
-      ["SCR-000023", "UI-000021"],
-      ["SCR-000021", "UI-000021"],
-    ],
+      "UI-000021 undefined",
+      ...[
+        "SCR-000022",
+        "SCR-000023",
+        ...placedScreens.map(([id]) => id),
+        ...recoveryScreens,
+      ].map((id) => `${id} UI-000021`),
+    ].sort(),
   );
   // ログイン・使用先の決定・ログアウトの後にどの画面になるかは、外が決める。
   const into = (id: string) => ui.moves.filter((m) => m.to === id);
-  assert.deepEqual([into("SCR-000022"), into("SCR-000023")], [[], []]);
+  assert.deepEqual(into("SCR-000022"), []);
+  // 使用先を決める前に管理の入口から進んだときだけ、利用開始へ戻る操作がある。
+  assert.deepEqual(
+    [...new Set(into("SCR-000023").map((m) => m.by.label))],
+    ["利用開始へ戻る"],
+  );
   assert.ok(into("SCR-000021").every((m) => m.grade === "outside"));
   // プロフィールは、元の画面の上に重ねるだけで、閉じると元へ戻る。
   const profile = ui.scenes.find((s) => s.label === "プロフィール")?.id;
@@ -330,5 +410,10 @@ test("入口・利用開始・通常の画面は別々の場面で、外が決�
     (m) => m.from === profile && /^(?:close|cancel)$/.test(m.kind),
   );
   assert.ok(out.length);
-  assert.ok(out.every((m) => m.to === "origin" && m.grade === "confirmed"));
+  assert.ok(out.every((m) => m.to === "origin"));
+  // 本人のデータを開いているときは、その入口も、プロフィールを閉じるだけになる。
+  assert.deepEqual(
+    out.filter((m) => m.grade !== "confirmed").map((m) => [m.by.label, m.need]),
+    [["自分のデータと依頼", ["current が personal"]]],
+  );
 });

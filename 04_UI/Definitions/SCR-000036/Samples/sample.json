@@ -1,0 +1,347 @@
+{
+ "properties": {
+  "model": {
+   "status": "Ready",
+   "today": "2026-12-23",
+   "me": "山田 香織",
+   "people": [
+    "山田 香織",
+    "Yuki",
+    "Mio",
+    "Ren",
+    "Kai"
+   ],
+   "topics": {
+    "$": "sample",
+    "path": "UI-000021/sample.data.topics"
+   },
+   "actions": {
+    "$": "sample",
+    "path": "UI-000021/sample.data.actions"
+   },
+   "meetings": {
+    "$": "sample",
+    "path": "UI-000021/sample.data.meetings"
+   },
+   "requests": [],
+   "permitted": {
+    "write": true,
+    "remove": true
+   }
+  }
+ },
+ "options": {
+  "内容": {
+   "通常": {
+    "model": {
+     "status": "Ready",
+     "today": "2026-12-23",
+     "me": "山田 香織",
+     "people": [
+      "山田 香織",
+      "Yuki",
+      "Mio",
+      "Ren",
+      "Kai"
+     ],
+     "topics": {
+      "$": "sample",
+      "path": "UI-000021/sample.data.topics"
+     },
+     "actions": {
+      "$": "sample",
+      "path": "UI-000021/sample.data.actions"
+     },
+     "meetings": {
+      "$": "sample",
+      "path": "UI-000021/sample.data.meetings"
+     },
+     "requests": [],
+     "permitted": {
+      "write": true,
+      "remove": true
+     }
+    }
+   },
+   "結果を確認できていない依頼がある": {
+    "model": {
+     "status": "Ready",
+     "today": "2026-12-23",
+     "me": "山田 香織",
+     "people": [
+      "山田 香織",
+      "Yuki",
+      "Mio",
+      "Ren",
+      "Kai"
+     ],
+     "topics": {
+      "$": "sample",
+      "path": "UI-000021/sample.data.topics"
+     },
+     "actions": {
+      "$": "sample",
+      "path": "UI-000021/sample.data.actions"
+     },
+     "meetings": {
+      "$": "sample",
+      "path": "UI-000021/sample.data.meetings"
+     },
+     "requests": [
+      {
+       "id": "R-0011",
+       "target": "TOPIC-000035",
+       "label": "編集",
+       "command": {
+        "do": "editTopic",
+        "id": "TOPIC-000035",
+        "revision": 2,
+        "title": "共有リンクの期限を何日にするか",
+        "summary": "権限の照合が終わるまで決めない。利用の数は、宿題 #45 で調べた。",
+        "owner": "Ren",
+        "state": "Held"
+       }
+      },
+      {
+       "id": "R-0012",
+       "target": "47",
+       "label": "報告 #02 の確認",
+       "command": {
+        "do": "confirm",
+        "action": "47",
+        "report": 2,
+        "note": "一覧を確かめました。"
+       }
+      },
+      {
+       "id": "R-0013",
+       "target": "topic",
+       "label": "作成",
+       "command": {
+        "do": "createTopic",
+        "title": "計測の条件をそろえる",
+        "summary": "計測する環境の差を整理する。",
+        "owner": "山田 香織",
+        "state": "Open"
+       }
+      },
+      {
+       "id": "R-0014",
+       "target": "meeting",
+       "label": "登録",
+       "command": {
+        "do": "createMeeting",
+        "title": "臨時　公開の相談",
+        "held": "2026-12-23T16:00",
+        "people": [
+         "山田 香織",
+         "Yuki"
+        ],
+        "summary": "公開の日を相談する。",
+        "agenda": [
+         {
+          "id": "01",
+          "title": "公開の日",
+          "text": "24日に公開するかを決める。"
+         }
+        ],
+        "carry": []
+       }
+      }
+     ],
+     "permitted": {
+      "write": true,
+      "remove": true
+     }
+    }
+   },
+   "0件": {
+    "model": {
+     "status": "Ready",
+     "today": "2026-12-23",
+     "me": "山田 香織",
+     "people": [
+      "山田 香織",
+      "Yuki",
+      "Mio",
+      "Ren",
+      "Kai"
+     ],
+     "topics": [],
+     "actions": [],
+     "meetings": [],
+     "requests": [],
+     "permitted": {
+      "write": true,
+      "remove": true
+     }
+    }
+   }
+  }
+ },
+ "events": {
+  "execute": [
+   {
+    "args": [
+     {
+      "do": "inquire",
+      "request": "R-0014"
+     }
+    ],
+    "from": {
+     "model": {
+      "meetings": {
+       "$": "items",
+       "key": "id",
+       "lacks": [
+        "MTG-000015"
+       ]
+      }
+     }
+    },
+    "returns": {
+     "status": "Done",
+     "text": "会議は登録できていました。",
+     "created": "MTG-000015"
+    },
+    "set": {
+     "model": {
+      "$": "change",
+      "to": {
+       "requests": {
+        "$": "items",
+        "key": "id",
+        "remove": [
+         "R-0014"
+        ]
+       },
+       "meetings": {
+        "$": "items",
+        "key": "id",
+        "first": true,
+        "add": [
+         {
+          "id": "MTG-000015",
+          "title": "臨時　公開の相談",
+          "held": "2026-12-23T16:00",
+          "people": [
+           "山田 香織",
+           "Yuki"
+          ],
+          "summary": "公開の日を相談する。",
+          "revision": 1,
+          "agenda": [
+           {
+            "id": "01",
+            "title": "公開の日",
+            "text": "24日に公開するかを決める。"
+           }
+          ],
+          "carry": [],
+          "past": []
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "createMeeting",
+      "title": {
+       "$": "any"
+      },
+      "held": {
+       "$": "any"
+      },
+      "people": {
+       "$": "any"
+      },
+      "summary": {
+       "$": "any"
+      },
+      "agenda": {
+       "$": "any"
+      },
+      "carry": {
+       "$": "any"
+      }
+     }
+    ],
+    "from": {
+     "model": {
+      "meetings": {
+       "$": "items",
+       "key": "id",
+       "lacks": [
+        "MTG-000015"
+       ]
+      }
+     }
+    },
+    "returns": {
+     "status": "Done",
+     "text": "会議を登録しました。",
+     "created": "MTG-000015"
+    },
+    "set": {
+     "model": {
+      "$": "change",
+      "to": {
+       "meetings": {
+        "$": "items",
+        "key": "id",
+        "first": true,
+        "add": [
+         {
+          "id": "MTG-000015",
+          "title": {
+           "$": "raised",
+           "at": 0,
+           "path": "title"
+          },
+          "held": {
+           "$": "raised",
+           "at": 0,
+           "path": "held"
+          },
+          "people": {
+           "$": "raised",
+           "at": 0,
+           "path": "people"
+          },
+          "summary": {
+           "$": "raised",
+           "at": 0,
+           "path": "summary"
+          },
+          "agenda": {
+           "$": "raised",
+           "at": 0,
+           "path": "agenda"
+          },
+          "carry": {
+           "$": "raised",
+           "at": 0,
+           "path": "carry"
+          },
+          "revision": 1,
+          "past": []
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ "view": {
+  "address": {
+   "内容": "content"
+  },
+  "hint": "「内容」を「結果を確認できていない依頼がある」にすると、登録の結果を照会できます。"
+ }
+}

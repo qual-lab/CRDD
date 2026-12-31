@@ -1,0 +1,91 @@
+{
+ "properties": {
+  "model": {
+   "status": "Ready",
+   "revision": "cl-1",
+   "stage": "Open",
+   "environment": "旧開発環境",
+   "basis": "2026年12月 運営会議の決定 6",
+   "by": "運営会議",
+   "at": "2026-12-21",
+   "checks": [
+    {"id": "users", "label": "全員の利用終了", "state": "Done", "detail": "利用中の人はいません", "at": "2026-12-23 11:00"},
+    {"id": "keep", "label": "記録の保全", "state": "Done", "detail": "保全先で、件数と内容を照合しました", "at": "2026-12-23 11:00"},
+    {"id": "path", "label": "旧い経路から使えないこと", "state": "Unknown", "detail": "外部の道具からの経路を確かめられません"},
+    {"id": "other", "label": "ほかの環境への影響がないこと", "state": "Done", "at": "2026-12-23 11:00"}
+   ],
+   "works": [
+    {"id": "TSK-000150", "kind": "依頼", "label": "保守手順の引き継ぎ", "state": "Open", "detail": "引受先が決まっていません", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}]},
+    {"id": "EX-0005", "kind": "外部送信の結果", "label": "翻訳の受け取り", "state": "Unknown", "detail": "相手からの答えを確かめられません", "takers": []}
+   ],
+   "contacts": [
+    {"id": "store", "label": "保全した記録", "detail": "記録の保管庫「旧開発環境 2026」。閲覧は運用窓口へ申請"},
+    {"id": "window", "label": "問い合わせ", "detail": "共有環境の運用窓口（内線 0000）"}
+   ],
+   "records": [
+    {"id": "AR-0046", "at": "2026-12-22 21:30", "by": "山田 香織", "text": "閉鎖の準備を開始"}
+   ],
+   "requests": []
+  },
+  "memoryId": "見本",
+  "narrow": {
+   "$": "viewing",
+   "path": "narrow"
+  }
+ },
+ "options": {
+  "内容": {
+   "通常": {
+    "model": {"status": "Ready", "revision": "cl-1", "stage": "Open", "environment": "旧開発環境", "basis": "2026年12月 運営会議の決定 6", "by": "運営会議", "at": "2026-12-21", "checks": [{"id": "users", "label": "全員の利用終了", "state": "Done", "detail": "利用中の人はいません", "at": "2026-12-23 11:00"}, {"id": "keep", "label": "記録の保全", "state": "Done", "detail": "保全先で、件数と内容を照合しました", "at": "2026-12-23 11:00"}, {"id": "path", "label": "旧い経路から使えないこと", "state": "Unknown", "detail": "外部の道具からの経路を確かめられません"}, {"id": "other", "label": "ほかの環境への影響がないこと", "state": "Done", "at": "2026-12-23 11:00"}], "works": [{"id": "TSK-000150", "kind": "依頼", "label": "保守手順の引き継ぎ", "state": "Open", "detail": "引受先が決まっていません", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}]}, {"id": "EX-0005", "kind": "外部送信の結果", "label": "翻訳の受け取り", "state": "Unknown", "detail": "相手からの答えを確かめられません", "takers": []}], "contacts": [{"id": "store", "label": "保全した記録", "detail": "記録の保管庫「旧開発環境 2026」。閲覧は運用窓口へ申請"}, {"id": "window", "label": "問い合わせ", "detail": "共有環境の運用窓口（内線 0000）"}], "records": [{"id": "AR-0046", "at": "2026-12-22 21:30", "by": "山田 香織", "text": "閉鎖の準備を開始"}], "requests": []}
+   },
+   "すべて確かめた後": {
+    "model": {"status": "Ready", "revision": "cl-1", "stage": "Open", "environment": "旧開発環境", "basis": "2026年12月 運営会議の決定 6", "by": "運営会議", "at": "2026-12-21", "checks": [{"id": "users", "label": "全員の利用終了", "state": "Done", "detail": "利用中の人はいません", "at": "2026-12-23 11:00"}, {"id": "keep", "label": "記録の保全", "state": "Done", "detail": "保全先で、件数と内容を照合しました", "at": "2026-12-23 11:00"}, {"id": "path", "label": "旧い経路から使えないこと", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "other", "label": "ほかの環境への影響がないこと", "state": "Done", "at": "2026-12-23 11:00"}], "works": [{"id": "TSK-000150", "kind": "依頼", "label": "保守手順の引き継ぎ", "state": "HandedOver", "detail": "引き受けを確かめました", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}], "taker": "Yuki"}, {"id": "EX-0005", "kind": "外部送信の結果", "label": "翻訳の受け取り", "state": "Stopped", "detail": "相手からの受け取りを確かめました", "takers": []}], "contacts": [{"id": "store", "label": "保全した記録", "detail": "記録の保管庫「旧開発環境 2026」。閲覧は運用窓口へ申請"}, {"id": "window", "label": "問い合わせ", "detail": "共有環境の運用窓口（内線 0000）"}], "records": [{"id": "AR-0046", "at": "2026-12-22 21:30", "by": "山田 香織", "text": "閉鎖の準備を開始"}], "requests": [], "handed": "2026-12-23 11:00"}
+   },
+   "完了の結果が分からない": {
+    "model": {"status": "Ready", "revision": "cl-1", "stage": "Open", "environment": "旧開発環境", "basis": "2026年12月 運営会議の決定 6", "by": "運営会議", "at": "2026-12-21", "checks": [{"id": "users", "label": "全員の利用終了", "state": "Done", "detail": "利用中の人はいません", "at": "2026-12-23 11:00"}, {"id": "keep", "label": "記録の保全", "state": "Done", "detail": "保全先で、件数と内容を照合しました", "at": "2026-12-23 11:00"}, {"id": "path", "label": "旧い経路から使えないこと", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "other", "label": "ほかの環境への影響がないこと", "state": "Done", "at": "2026-12-23 11:00"}], "works": [{"id": "TSK-000150", "kind": "依頼", "label": "保守手順の引き継ぎ", "state": "HandedOver", "detail": "引き受けを確かめました", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}], "taker": "Yuki"}, {"id": "EX-0005", "kind": "外部送信の結果", "label": "翻訳の受け取り", "state": "Stopped", "detail": "相手からの受け取りを確かめました", "takers": []}], "contacts": [{"id": "store", "label": "保全した記録", "detail": "記録の保管庫「旧開発環境 2026」。閲覧は運用窓口へ申請"}, {"id": "window", "label": "問い合わせ", "detail": "共有環境の運用窓口（内線 0000）"}], "records": [{"id": "AR-0046", "at": "2026-12-22 21:30", "by": "山田 香織", "text": "閉鎖の準備を開始"}], "requests": [{"id": "R-0069", "label": "閉鎖の完了", "command": {"do": "close", "revision": "cl-1"}}], "handed": "2026-12-23 11:00"}
+   },
+   "完了": {
+    "model": {"status": "Ready", "revision": "cl-1", "stage": "Closed", "environment": "旧開発環境", "basis": "2026年12月 運営会議の決定 6", "by": "運営会議", "at": "2026-12-21", "checks": [{"id": "users", "label": "全員の利用終了", "state": "Done", "detail": "利用中の人はいません", "at": "2026-12-23 11:00"}, {"id": "keep", "label": "記録の保全", "state": "Done", "detail": "保全先で、件数と内容を照合しました", "at": "2026-12-23 11:00"}, {"id": "path", "label": "旧い経路から使えないこと", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "other", "label": "ほかの環境への影響がないこと", "state": "Done", "at": "2026-12-23 11:00"}], "works": [{"id": "TSK-000150", "kind": "依頼", "label": "保守手順の引き継ぎ", "state": "HandedOver", "detail": "引き受けを確かめました", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}], "taker": "Yuki"}, {"id": "EX-0005", "kind": "外部送信の結果", "label": "翻訳の受け取り", "state": "Stopped", "detail": "相手からの受け取りを確かめました", "takers": []}], "contacts": [{"id": "store", "label": "保全した記録", "detail": "記録の保管庫「旧開発環境 2026」。閲覧は運用窓口へ申請"}, {"id": "window", "label": "問い合わせ", "detail": "共有環境の運用窓口（内線 0000）"}], "records": [{"id": "AR-0046", "at": "2026-12-22 21:30", "by": "山田 香織", "text": "閉鎖の準備を開始"}], "requests": [], "handed": "2026-12-23 11:00", "receipt": "CL-0001"}
+   },
+   "残務なし": {
+    "model": {"status": "Ready", "revision": "cl-1", "stage": "Open", "environment": "旧開発環境", "basis": "2026年12月 運営会議の決定 6", "by": "運営会議", "at": "2026-12-21", "checks": [{"id": "users", "label": "全員の利用終了", "state": "Done", "detail": "利用中の人はいません", "at": "2026-12-23 11:00"}, {"id": "keep", "label": "記録の保全", "state": "Done", "detail": "保全先で、件数と内容を照合しました", "at": "2026-12-23 11:00"}, {"id": "path", "label": "旧い経路から使えないこと", "state": "Unknown", "detail": "外部の道具からの経路を確かめられません"}, {"id": "other", "label": "ほかの環境への影響がないこと", "state": "Done", "at": "2026-12-23 11:00"}], "works": [], "contacts": [{"id": "store", "label": "保全した記録", "detail": "記録の保管庫「旧開発環境 2026」。閲覧は運用窓口へ申請"}, {"id": "window", "label": "問い合わせ", "detail": "共有環境の運用窓口（内線 0000）"}], "records": [{"id": "AR-0046", "at": "2026-12-22 21:30", "by": "山田 香織", "text": "閉鎖の準備を開始"}], "requests": []}
+   },
+   "取得中": {
+    "model": {"status": "Loading", "revision": "cl-1", "stage": "Open", "environment": "旧開発環境", "basis": "2026年12月 運営会議の決定 6", "by": "運営会議", "at": "2026-12-21", "checks": [{"id": "users", "label": "全員の利用終了", "state": "Done", "detail": "利用中の人はいません", "at": "2026-12-23 11:00"}, {"id": "keep", "label": "記録の保全", "state": "Done", "detail": "保全先で、件数と内容を照合しました", "at": "2026-12-23 11:00"}, {"id": "path", "label": "旧い経路から使えないこと", "state": "Unknown", "detail": "外部の道具からの経路を確かめられません"}, {"id": "other", "label": "ほかの環境への影響がないこと", "state": "Done", "at": "2026-12-23 11:00"}], "works": [{"id": "TSK-000150", "kind": "依頼", "label": "保守手順の引き継ぎ", "state": "Open", "detail": "引受先が決まっていません", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}]}, {"id": "EX-0005", "kind": "外部送信の結果", "label": "翻訳の受け取り", "state": "Unknown", "detail": "相手からの答えを確かめられません", "takers": []}], "contacts": [{"id": "store", "label": "保全した記録", "detail": "記録の保管庫「旧開発環境 2026」。閲覧は運用窓口へ申請"}, {"id": "window", "label": "問い合わせ", "detail": "共有環境の運用窓口（内線 0000）"}], "records": [{"id": "AR-0046", "at": "2026-12-22 21:30", "by": "山田 香織", "text": "閉鎖の準備を開始"}], "requests": []}
+   },
+   "取得できない": {
+    "model": {"status": "Failure", "revision": "cl-1", "stage": "Open", "environment": "旧開発環境", "basis": "2026年12月 運営会議の決定 6", "by": "運営会議", "at": "2026-12-21", "checks": [{"id": "users", "label": "全員の利用終了", "state": "Done", "detail": "利用中の人はいません", "at": "2026-12-23 11:00"}, {"id": "keep", "label": "記録の保全", "state": "Done", "detail": "保全先で、件数と内容を照合しました", "at": "2026-12-23 11:00"}, {"id": "path", "label": "旧い経路から使えないこと", "state": "Unknown", "detail": "外部の道具からの経路を確かめられません"}, {"id": "other", "label": "ほかの環境への影響がないこと", "state": "Done", "at": "2026-12-23 11:00"}], "works": [{"id": "TSK-000150", "kind": "依頼", "label": "保守手順の引き継ぎ", "state": "Open", "detail": "引受先が決まっていません", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}]}, {"id": "EX-0005", "kind": "外部送信の結果", "label": "翻訳の受け取り", "state": "Unknown", "detail": "相手からの答えを確かめられません", "takers": []}], "contacts": [{"id": "store", "label": "保全した記録", "detail": "記録の保管庫「旧開発環境 2026」。閲覧は運用窓口へ申請"}, {"id": "window", "label": "問い合わせ", "detail": "共有環境の運用窓口（内線 0000）"}], "records": [{"id": "AR-0046", "at": "2026-12-22 21:30", "by": "山田 香織", "text": "閉鎖の準備を開始"}], "requests": []}
+   },
+   "権限なし": {
+    "model": {"status": "Denied", "revision": "cl-1", "stage": "Open", "environment": "旧開発環境", "basis": "2026年12月 運営会議の決定 6", "by": "運営会議", "at": "2026-12-21", "checks": [{"id": "users", "label": "全員の利用終了", "state": "Done", "detail": "利用中の人はいません", "at": "2026-12-23 11:00"}, {"id": "keep", "label": "記録の保全", "state": "Done", "detail": "保全先で、件数と内容を照合しました", "at": "2026-12-23 11:00"}, {"id": "path", "label": "旧い経路から使えないこと", "state": "Unknown", "detail": "外部の道具からの経路を確かめられません"}, {"id": "other", "label": "ほかの環境への影響がないこと", "state": "Done", "at": "2026-12-23 11:00"}], "works": [{"id": "TSK-000150", "kind": "依頼", "label": "保守手順の引き継ぎ", "state": "Open", "detail": "引受先が決まっていません", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}]}, {"id": "EX-0005", "kind": "外部送信の結果", "label": "翻訳の受け取り", "state": "Unknown", "detail": "相手からの答えを確かめられません", "takers": []}], "contacts": [{"id": "store", "label": "保全した記録", "detail": "記録の保管庫「旧開発環境 2026」。閲覧は運用窓口へ申請"}, {"id": "window", "label": "問い合わせ", "detail": "共有環境の運用窓口（内線 0000）"}], "records": [{"id": "AR-0046", "at": "2026-12-22 21:30", "by": "山田 香織", "text": "閉鎖の準備を開始"}], "requests": []}
+   }
+  },
+  "元の画面": {
+   "なし": {},
+   "元の画面から": {
+    "origin": "設定へ戻る"
+   }
+  }
+ },
+ "events": {
+  "execute": [
+   {"args": [{"do": "recheck", "revision": {"$": "any"}}], "from": {"model": {"stage": "Open"}}, "returns": {"status": "Done", "text": "すべての項目を確かめました。"}, "set": {"model": {"$": "change", "to": {"checks": [{"id": "users", "label": "全員の利用終了", "state": "Done", "detail": "利用中の人はいません", "at": "2026-12-23 11:00"}, {"id": "keep", "label": "記録の保全", "state": "Done", "detail": "保全先で、件数と内容を照合しました", "at": "2026-12-23 11:00"}, {"id": "path", "label": "旧い経路から使えないこと", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "other", "label": "ほかの環境への影響がないこと", "state": "Done", "at": "2026-12-23 11:00"}]}}}},
+   {"args": [{"do": "assign", "work": "TSK-000150", "user": "yuki", "revision": {"$": "any"}}], "from": {"model": {"works": {"$": "items", "key": "id", "has": {"TSK-000150": {"state": "Open"}}}}}, "returns": {"status": "Done", "text": "Yuki が引き受けました。"}, "set": {"model": {"$": "change", "to": {"works": {"$": "items", "key": "id", "change": {"TSK-000150": {"state": "HandedOver", "taker": "Yuki", "detail": "引き受けを確かめました"}}}}}}},
+   {"args": [{"do": "assign", "work": "TSK-000150", "user": "mio", "revision": {"$": "any"}}], "from": {"model": {"works": {"$": "items", "key": "id", "has": {"TSK-000150": {"state": "Open"}}}}}, "returns": {"status": "Done", "text": "Mio が引き受けました。"}, "set": {"model": {"$": "change", "to": {"works": {"$": "items", "key": "id", "change": {"TSK-000150": {"state": "HandedOver", "taker": "Mio", "detail": "引き受けを確かめました"}}}}}}},
+   {"args": [{"do": "checkWork", "work": "EX-0005", "revision": {"$": "any"}}], "from": {"model": {"works": {"$": "items", "key": "id", "has": {"EX-0005": {"state": "Unknown"}}}}}, "returns": {"status": "Done", "text": "受け取り済みと確かめました。"}, "set": {"model": {"$": "change", "to": {"works": {"$": "items", "key": "id", "change": {"EX-0005": {"state": "Stopped", "detail": "相手からの受け取りを確かめました"}}}}}}},
+   {"args": [{"do": "hand", "revision": {"$": "any"}}], "from": {"model": {"stage": "Open"}}, "returns": {"status": "Done", "text": "確かめ方を、利用者へ渡したことを記録しました。"}, "set": {"model": {"$": "change", "to": {"handed": "2026-12-23 11:00"}}}},
+   {"args": [{"do": "close", "revision": {"$": "any"}}], "from": {"model": {"stage": "Open", "requests": {"$": "items", "key": "id", "lacks": ["R-0069"]}}}, "returns": {"status": "Unknown", "text": ""}, "set": {"model": {"$": "change", "to": {"requests": {"$": "items", "key": "id", "add": [{"id": "R-0069", "label": "閉鎖の完了", "command": {"$": "raised", "at": 0}}]}}}}},
+   {"args": [{"do": "inquire", "request": "R-0069"}], "from": {"model": {"requests": {"$": "items", "key": "id", "has": {"R-0069": {}}}}}, "returns": {"status": "Done", "text": "引き渡しは完了していました。控えは CL-0001 です。"}, "set": {"model": {"$": "change", "to": {"requests": {"$": "items", "key": "id", "remove": ["R-0069"]}, "stage": "Closed", "receipt": "CL-0001", "records": {"$": "items", "key": "id", "first": true, "remove": ["AR-0057"], "add": [{"id": "AR-0057", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "閉鎖の引き渡しを完了"}]}}}}}
+  ],
+  "refresh": [
+   {"returns": true}
+  ]
+ },
+ "view": {
+  "address": {
+   "内容": "content",
+   "元の画面": "from"
+  },
+  "hint": "確認・残務・確かめ方の引き渡しがそろうと、完了にできます。停止や登録解除は行いません。"
+ }
+}

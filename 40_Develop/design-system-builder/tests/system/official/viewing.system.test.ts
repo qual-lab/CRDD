@@ -638,12 +638,13 @@ describe("正式な定義の閲覧", { skip, concurrency: 3 }, () => {
       assert.deepEqual([...trace.direct].sort(), screenParts.map(idOf).sort());
       assert.deepEqual([...trace.frame].sort(), uiParts.map(idOf).sort());
       // 向きは UI → 画面だけ。画面の側には、逆引きした配置と条件を示す。
-      assert.deepEqual([...trace.placed].sort(), [
-        "SCR-000021",
-        "SCR-000022",
-        "SCR-000023",
-        "SCR-000034",
-      ]);
+      assert.deepEqual(
+        [...trace.placed].sort(),
+        fs
+          .readdirSync(definitionsRoot)
+          .filter((x) => x.startsWith("SCR-"))
+          .sort(),
+      );
       assert.equal(
         trace.above,
         'UI-000021 の SourceControl（access.stage が "Work" かつ current が "git" かつ sourceModel がある）',
@@ -651,10 +652,10 @@ describe("正式な定義の閲覧", { skip, concurrency: 3 }, () => {
       const usersOf = (id) => trace.parts.find((x) => x.id === id).users;
       // UI と画面の両方が直接使う部品（Select）は、UI では画面を通る経路も分けて示す。
       const select = usersOf("CMP-000010");
-      assert.deepEqual(Object.keys(select).sort(), ["SCR-000021", "UI-000021"]);
-      assert.deepEqual(select["UI-000021"], ["直接", "SCR-000021 経由"]);
+      for (const by of ["直接", "SCR-000021 経由"])
+        assert(select["UI-000021"].includes(by), by);
       assert(select["SCR-000021"].includes("直接"));
-      // UI だけが使う部品（Badge）は、画面の利用に含めない。
+      // UI が直接使う部品（Badge）は、画面を通る利用と分けて示す。
       assert(usersOf("CMP-000036")["UI-000021"].includes("直接"));
       // 上下の境界は Split View が持つため、Splitter は画面の直接利用ではなく、Split View の構成部品として届く。
       const splitter = usersOf("CMP-000064")["SCR-000021"];
@@ -2066,6 +2067,48 @@ describe("正式な定義の閲覧", { skip, concurrency: 3 }, () => {
       });
       assert.equal(new Set(ids).size, 4);
       assert.deepEqual(owns, ids);
+    }));
+  test("画面の比較は、いまの表示が受けない条件では題と中身が一致しないことを知らせ、受ける表示では条件どおりに描く", () =>
+    session(async ({ open, run, waitFor }) => {
+      const choose = (has, text) =>
+          run(
+            (has, text) => {
+              const el = [...document.querySelectorAll("select")].find((e) =>
+                [...e.options].some((x) => x.text === has),
+              );
+              el.value = [...el.options].find((x) => x.text === text).value;
+              el.dispatchEvent(new Event("change", { bubbles: true }));
+            },
+            has,
+            text,
+          ),
+        notes = () =>
+          run(() =>
+            [...document.querySelectorAll(".viewer .note")].map((e) =>
+              e.hidden ? "" : e.textContent,
+            ),
+          );
+      await open(p.join(output, "Screens/SCR-000023/index.html"));
+      await choose("比較しない", "状態");
+      await waitFor(
+        () =>
+          [...document.querySelectorAll(".viewer .note")].filter((e) =>
+            /一致しません/.test(e.textContent),
+          ).length === 2,
+      );
+      for (const x of await notes()) assert.match(x, /画面だけ/);
+      await choose("比較しない", "比較しない");
+      await choose("画面だけ", "画面だけ");
+      await choose("比較しない", "状態");
+      await waitFor(
+        () =>
+          [...document.querySelectorAll(".viewer .controls select")].filter(
+            (e) =>
+              [...e.options].some((x) => /連携済み/.test(x.text)) &&
+              !e.parentElement.hidden,
+          ).length === 2,
+      );
+      for (const x of await notes()) assert.doesNotMatch(x, /一致しません/);
     }));
   test("Breadcrumb は、狭い幅で開いたときも、幅を変えたときも、現在地を残して祖先を畳む", () =>
     session(async ({ tab, open, run, paint, waitFor }) => {

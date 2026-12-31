@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCR-000027 宿題一覧・詳細</title>
+<link rel="stylesheet" href="../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../Viewer/viewer.css">
+<script defer src="../../index.js"></script>
+<script defer src="../../Products/Workbench/system.js"></script>
+<script defer src="../../Screens/SCR-000027/SCR-000027.js"></script>
+<script defer src="../../Viewer/viewer.js"></script>
+</head><body data-owner="UI-000021" data-id="SCR-000027">
+<div class="doc"><div class="top"><div><div class="eyebrow">SCR-000027 ／ 第1版・内容未承認</div><h1 id="title">宿題一覧・詳細</h1></div><div id="tools" class="controls"></div></div>
+<div class="spec"><aside>
+<section id="purpose"><h2>概要と責務</h2>
+<p>頼んだこと・頼まれたことを、報告と確認まで追うための画面。担当者は進み具合を報告し、依頼者は報告ごとに確認して、宿題を終える。対応する設計判断は UI-000021 の K012。</p>
+<h3 id="frame">置く側との分担</h3>
+<div class="recordTable"><table><thead><tr><th>担当</th><th>決めること</th></tr></thead><tbody><tr><td>置く側の UI</td><td>使用先、記録の取得、参照先の画面、元の画面へ戻る操作の文言、画面を離れてよいかの調整、左の機能の現在地</td></tr><tr><td>この画面</td><td>一覧の条件と選択、読む節、報告・確認・追加の入力、入力の保護、完了の確認</td></tr></tbody></table></div>
+<ul><li>記録（<code>model</code>）は、トピック（SCR-000026）と同じものを受ける。</li><li>着いた宿題は、番号と、必要なら報告（<code>report:番号</code>）で受ける。指された報告には印を付ける。</li><li>左の機能の現在地は、トピックのままにする。</li></ul></section>
+<section><h2>設計根拠</h2>
+<h3 id="K001">K001 担当と依頼の一覧</h3>
+<ul><li>自分が担当・自分が依頼・各担当者と、状態で絞り込み、期限順か新着順に並べる。</li><li>確認待ち・対応中・確認済み・結果を照会中・完了のまとまりで示す。最初は、完了していないものだけを出す。</li><li>選んだ宿題が条件から外れても詳細を残し、一覧に含まれないことを示す。</li></ul>
+<h3 id="K002">K002 約束と関連作業</h3>
+<ul><li>依頼者・担当者・期限・完了条件と、属するトピック、出所の会議を示す。</li><li>新しい宿題は、属するトピックを選んで加える。出所の議題は、会議の外なら付けない。</li></ul>
+<h3 id="K003">K003 報告と番号</h3>
+<ul><li>報告は宿題ごとに番号を振り、新しい順にすべて残す。</li><li>報告を書けるのは担当者だけとする。</li></ul>
+<h3 id="K004">K004 依頼者の確認</h3>
+<ul><li>確認は、一つの報告だけに付ける。前の報告の確認を、新しい報告へ引き継がない。</li><li>確認できるのは依頼者だけとし、確認した内容を添えられる。</li><li>最新より前の未確認の報告があれば、件数を示す。</li></ul>
+<h3 id="K005">K005 完了</h3>
+<ul><li>完了は、報告の確認とは別に、依頼者が行う。</li><li>まだ確認していない報告があるときは、確認しないまま残ることを示して確かめる。</li></ul>
+<h3 id="K006">K006 会議・出所への復帰</h3>
+<ul><li>引き継いだ会議・出所の議題・属するトピックへ進む。</li><li>参照から着いたときは元の画面へ戻る操作を残し、一覧と宿題を切り替えても、戻る先を変えない。</li></ul>
+<h3 id="K007">K007 離れるときの入力の保護</h3>
+<ul><li>別の画面・使用先へ移るときと、ログアウトするときは、失う入力を示して確かめる。</li><li>取り消せば、対象・入力・選択を保つ。受け付けた移動が後から断られたときも、入力は残る。</li><li>画面の中で欄を閉じる・別の宿題を選ぶときの確認は、別に扱う。</li></ul></section>
+<section id="layout"><h2>配置</h2>
+<div class="recordTable"><table><thead><tr><th>幅</th><th>配置</th></tr></thead><tbody><tr><td>広い幅</td><td>左に一覧、右に詳細。最初は等分で、境界を動かせる</td></tr><tr><td>狭い幅</td><td>一覧と詳細を一段ずつ切り替える。条件は一覧の段だけに置く</td></tr></tbody></table></div>
+<ul><li>報告・確認・追加の欄は、詳細の節と入れ替えて同じ領域に出す。</li></ul></section>
+<section id="guard"><h2>適用条件・保証</h2>
+<ul><li>書きかけの入力があるまま閉じる・別の画面へ移る・ログアウトするときは、失う入力を示して確かめる。</li><li>結果が分からない依頼の間は、同じ宿題の報告・確認・完了を止め、依頼の番号で照会する。</li><li>閲覧だけの権限では、入力の入口を出さず、理由を示す。</li></ul></section>
+<section id="validation"><h2>検証・未決事項</h2>
+<div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>D案との差</td><td>確認のときに、確かめた内容を添えられる。D案は、一度の操作で確認していた</td></tr><tr><td>D案との差</td><td>一覧を状態のまとまりで分け、結果を照会中を加えた</td></tr><tr><td>未決</td><td>担当者が替わったときの、前の担当者の報告の扱い。候補では、その人の名前のまま残す。担当者を替える操作は、見本にない</td></tr><tr><td>未評価</td><td>読み上げ、実機</td></tr></tbody></table></div></section>
+<section><h2>履歴</h2>
+<p>第1版（候補）　D案の宿題から起こした。</p></section>
+<p class="muted">ds.6 ／ <code class="source">04_UI/Definitions/SCR-000027/screen_definition.md</code> ／ <a href="../../Screens/UI-000021/index.html#ref-SCR-000027">直接・内包利用と版</a> ／ <a href="../../Screens/UI-000021/flow.html?scene=SCR-000027">画面遷移</a></p></aside><div><div id="views"></div></div></div></div>
+<main class="product" hidden data-id="SCR-000027" data-view-choices="{&quot;UI-000021.Homework&quot;:&quot;UI-000021 を含む&quot;,&quot;single&quot;:&quot;画面だけ&quot;}"><div id="screen"></div></main>
+</body></html>

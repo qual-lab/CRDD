@@ -49,7 +49,9 @@ export default {
   ]}
  },
  // 見出しは上に残し、中身だけを縦に送る。列の開閉は、カードの選択と別の操作。
- composition:{part:'Container',of:'@Region',props:{role:'Section',label:bind('title')},appearance:{Direction:'Vertical',MinHeight:0,MaxHeight:{value:100,unit:'%'}},children:[
+ composition:{part:'Container',of:'@Region',props:{role:'Section',label:bind('title')},
+  // 開閉するときは縦に積む。高さを分け合わず、中身の高さのまま並べて、積んだ側が送る。
+  appearance:choose('collapsible',{Direction:'Vertical'},{Direction:'Vertical',MinHeight:0,MaxHeight:{value:100,unit:'%'}}),children:[
   // 狭い幅で開閉の操作になっても、見出しとして残す。
   {part:'Heading',of:'@Region',props:{role:choose(equals('level',2),'Heading2',choose(equals('level',4),'Heading4','Heading3'))},children:[
    {part:'Header',of:'@Region',when:not('collapsible'),appearance:{...band,Text:{Fill:style('Title.Fill')}},children:words('')},
@@ -58,7 +60,7 @@ export default {
     ...words('Closing')
    ]}
   ]},
-  {part:'Stack',of:'@Region',props:{role:'Group',label:bind('title'),tabStop:true},appearance:{Direction:'Vertical',Scroll:'Vertical',HeightMode:'Fill',Overscroll:'Contain',Visibility:choose(bind('open'),'Visible','Collapsed')},children:[
+  {part:'Stack',of:'@Region',props:{role:'Group',label:bind('title'),tabStop:true},appearance:choose('collapsible',{Direction:'Vertical',HeightMode:'Hug',Visibility:choose(bind('open'),'Visible','Collapsed')},{Direction:'Vertical',Scroll:'Vertical',HeightMode:'Fill',Overscroll:'Contain',Visibility:choose(bind('open'),'Visible','Collapsed')}),children:[
    {value:choose(bind('count'),bind('children'),bind('empty'))}
   ]}
  ]},

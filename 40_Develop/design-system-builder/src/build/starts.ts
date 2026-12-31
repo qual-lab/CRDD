@@ -147,3 +147,16 @@ export function launchesOf(
       })
   );
 }
+/** 見本の開始値の名前は、どれかの画面の配置と同じでなければならない。違えば使われず、その画面は開けないままになる。 */
+export function checkStarts(
+  ui: string,
+  names: readonly string[],
+  launches: readonly Launch[],
+): void {
+  const known = launches.filter((l) => l.from === ui).map((l) => l.at),
+    unknown = names.filter((n) => !known.includes(n));
+  if (unknown.length)
+    throw Error(
+      `${ui}/Samples starts：画面の配置にない名前 ${unknown.join("・")}（使える名前：${known.join("・") || "なし"}）`,
+    );
+}

@@ -28,10 +28,11 @@ export default {
   Link:['Linked','Unlinked','Unknown'],
   Choice:{id:'text',name:'text'},
   Situation:{message:'str',advice:'str?'},
-  Managed:['repositories','workspaces','users'],
+  Managed:['repositories','workspaces','users','service'],
   Permitted:{repositories:'boolean',workspaces:'boolean',users:'boolean'},
   // link は Gitホストの連携で、連携を求めない単体利用では渡さない。choices は、この本人が使えるリポジトリで、状態が Lost か Choosing のときだけ使う。
-  Model:{status:'Status',link:'Link?',choices:'Choice[]'}
+  // reason は、本人の操作で作業先がなくなったときの、その結果。
+  Model:{status:'Status',link:'Link?',choices:'Choice[]',reason:'text?'}
  },
  properties:{
   model:{type:'Model',note:'作業先を調べた結果'},
@@ -47,7 +48,7 @@ export default {
  events:{
   inquire:{note:'作業先をもう一度調べる要求'},
   choose:{args:['text'],note:'使えるリポジトリを選んだ。移れなければ、この画面に残る'},
-  manage:{args:['Managed'],note:'許可された管理の画面を開く要求'},
+  manage:{args:['Managed'],note:'許可された管理の画面か、利用可否の画面を開く要求'},
   openProfile:{note:'本人と連携の表示を開く要求'}
  },
  methods:{
@@ -65,6 +66,7 @@ export default {
    ]},
    {part:'Situation',of:'Frame.Primary',appearance:{Container:{Align:'Center',Gap:'L6',PaddingBlock:'L9'}},children:[
     // 調べた結果が替わったことを読み上げる。失敗は、中の状態表示が知らせる。
+    {part:'Reason',of:'Text.BodyMedium',when:present('model.reason'),props:{role:'Status'},children:[words(bind('model.reason'))]},
     {part:'Told',of:'@Region',props:{role:choose(not(equals('model.status','Failure')),'Status')},children:[
      {part:'State',of:'StateView.Primary',props:{kind:bind('kind'),message:bind('message'),description:bind('advice')}}
     ]},
@@ -78,6 +80,7 @@ export default {
      button('Repositories',str('Workbench.Function.Repositories'),event('manage','repositories'),all('permitted.repositories',status('NotRegistered','NotAvailable','ManageOnly'))),
      button('Workspaces',str('Workbench.Function.Workspaces'),event('manage','workspaces'),all('permitted.workspaces',status('NoWorkspace'))),
      button('Users',str('Workbench.Function.Users'),event('manage','users'),all('permitted.users',status('ManageOnly'))),
+     button('Service',str('Workbench.Function.Service'),event('manage','service'),status('NotAvailable','Failure','Lost','ManageOnly')),
      {part:'Again',of:'Button.Secondary',props:{unavailable:equals('model.status','Loading'),onClick:event('refresh')},children:[words(str('Workbench.GettingStarted.Inquire'))]}
     ]}
    ]}

@@ -158,6 +158,7 @@ export function flowBook(
     name = (id: string) => names.get(id) ?? id,
     all = views().filter((v) => names.has(v.id)),
     uis = all.filter((v) => v.kind === "ui"),
+    screens = all.filter((v) => v.kind === "screen"),
     shown = shownIn(
       product.messages,
       (id) => product.screens.find((s) => s.id === id)?.ui,
@@ -165,23 +166,23 @@ export function flowBook(
     shells = uis.map((v) => {
       const explored = explore(v, units, true);
       seen(explored);
-      return { explored, flow: flowOf(explored, shown, say, name) };
+      // たどった姿は大きい。後で使う幅だけを取り出し、姿は残さない。
+      return {
+        flow: flowOf(explored, shown, say, name),
+        widths: new Map(screens.map((x) => [x.id, widthsFrom(explored, x.id)])),
+      };
     });
   const flows = [
     ...shells.map((x) => x.flow),
-    ...all
-      .filter((v) => v.kind === "screen")
-      .map((v) => {
-        const explored = explore(v, units, false),
-          widths = new Map(
-            shells.flatMap((x) => [...widthsFrom(x.explored, v.id)]),
-          );
-        seen(explored);
-        return shells.reduce(
-          (f, x) => relayed(f, x.flow),
-          flowOf(explored, shown, say, name, widths),
-        );
-      }),
+    ...screens.map((v) => {
+      const explored = explore(v, units, false),
+        widths = new Map(shells.flatMap((x) => [...must(x.widths.get(v.id))]));
+      seen(explored);
+      return shells.reduce(
+        (f, x) => relayed(f, x.flow),
+        flowOf(explored, shown, say, name, widths),
+      );
+    }),
   ].map(presented);
   const messages = product.messages.map((m: Message): MessageRow => {
     const { spec } = m,

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCR-000026 トピック</title>
+<link rel="stylesheet" href="../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../Viewer/viewer.css">
+<script defer src="../../index.js"></script>
+<script defer src="../../Products/Workbench/system.js"></script>
+<script defer src="../../Screens/SCR-000026/SCR-000026.js"></script>
+<script defer src="../../Viewer/viewer.js"></script>
+</head><body data-owner="UI-000021" data-id="SCR-000026">
+<div class="doc"><div class="top"><div><div class="eyebrow">SCR-000026 ／ 第1版・内容未承認</div><h1 id="title">トピック</h1></div><div id="tools" class="controls"></div></div>
+<div class="spec"><aside>
+<section id="purpose"><h2>概要と責務</h2>
+<p>話し合い・判断・宿題を、話題ごとに続けて読むための画面。会議の中でも外でも始められ、いまの状況、経緯、出た宿題、決めたことを一つの対象から確かめる。対応する設計判断は UI-000021 の K012。</p>
+<h3 id="frame">置く側との分担</h3>
+<div class="recordTable"><table><thead><tr><th>担当</th><th>決めること</th></tr></thead><tbody><tr><td>置く側の UI</td><td>使用先、記録の取得、参照先の画面、元の画面へ戻る操作の文言、作成の画面を重ねること、画面を離れてよいかの調整</td></tr><tr><td>この画面</td><td>一覧の条件と選択、読む節、編集・記録・判断の入力、入力の保護、削除の影響の示し方</td></tr></tbody></table></div>
+<ul><li>記録（<code>model</code>）は、宿題（SCR-000027）・会議（SCR-000028）と同じものを受ける。同じ宿題・決定・会議を、別の向きから読む。</li><li>着いた対象は、トピックの番号と、必要なら節（<code>events</code>・<code>homework</code>・<code>decisions</code>）で受ける。</li><li>新しいトピックの入力は、SCR-000035 が受け持つ。</li></ul></section>
+<section><h2>設計根拠</h2>
+<h3 id="K001">K001 一覧と選択</h3>
+<ul><li>「一覧」と「宿題」を切り替える。切り替えても、元の画面へ戻る操作は残す。</li><li>番号・題名・状況の語、維持責任者、状態で絞り込み、更新順か作成順に並べる。</li><li>選んだトピックが条件から外れても、読んでいる詳細は替えない。</li></ul>
+<h3 id="K002">K002 概要と編集</h3>
+<ul><li>いまの状況、維持責任者、更新、直近の会議を先に示す。</li><li>編集は、その場の欄で行う。直す前の内容は「前の改訂」に残す。</li><li>判断待ちの間は、維持責任者と状態を変えられない。決定を残すときは「判断を記録」を使う。</li><li>ほかの人が先に更新していたら保存せず、入力を残して理由を示す。</li></ul>
+<h3 id="K003">K003 経緯と記録の追加</h3>
+<ul><li>記録・宿題・報告を一つの経緯にまとめ、種別と順を選んで読む。</li><li>記録の種別は、議論・お知らせ・提案・宿題・決定事項とする。書いている間も、直前の記録を下に示す。</li><li>出所には、会議の議題を選べる。会議の外の記録は、出所を付けずに残す。</li></ul>
+<h3 id="K004">K004 判断と関連先</h3>
+<ul><li>決定には、理由・適用範囲・判断者・日時を残す。</li><li>決定を残しても、計画・実行は変えない。変える作業は、計画と作業で始める。</li><li>宿題・報告・会議・作業・ファイルへ進み、戻ると、読んでいた節から続ける。</li></ul>
+<h3 id="K005">K005 訂正・削除の影響</h3>
+<ul><li>話し合いの終わったトピックは、消さずに状態を変えて残す。</li><li>削除は、誤って登録したときだけに使う。宿題・決定・会議から参照されている間は削除できず、件数を示す。</li><li>削除できるのは、記録を管理する権限のある人だけとする。</li></ul>
+<h3 id="K006">K006 離れるときの入力の保護</h3>
+<ul><li>別の画面・使用先へ移るときと、ログアウトするときは、失う入力を示して確かめる。</li><li>取り消せば、対象・入力・選択を保つ。受け付けた移動が後から断られたときも、入力は残る。</li><li>画面の中で欄を閉じる・別のトピックを選ぶときの確認は、別に扱う。</li></ul></section>
+<section id="layout"><h2>配置</h2>
+<div class="recordTable"><table><thead><tr><th>幅</th><th>配置</th></tr></thead><tbody><tr><td>広い幅</td><td>左に一覧、右に詳細。最初は等分で、境界を動かせる</td></tr><tr><td>狭い幅</td><td>一覧と詳細を一段ずつ切り替える。条件は一覧の段だけに置く</td></tr></tbody></table></div>
+<ul><li>編集・記録・判断の欄は、詳細の節と入れ替えて同じ領域に出す。</li></ul></section>
+<section id="guard"><h2>適用条件・保証</h2>
+<ul><li>書きかけの入力があるまま、別のトピックを選ぶ・別の画面へ移る・ログアウトするときは、失う入力を示して確かめる。</li><li>結果が分からない依頼は、対象の上に依頼の番号を示し、照会で確かめる。確かめるまで、同じ欄をもう一度保存できない。</li><li>閲覧だけの権限では、入力の入口を出さず、理由を示す。</li></ul></section>
+<section id="validation"><h2>検証・未決事項</h2>
+<div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>D案との差</td><td>進捗報告は、宿題の画面だけで書く。D案は、トピックの記録の欄からも書けた</td></tr><tr><td>D案との差</td><td>削除の権限、結果が分からない依頼の照会、版の競合を加えた</td></tr><tr><td>UXとの差</td><td>AI による記録の振り分け候補は、この候補に含めない。D案で外した方針を引き継いだ</td></tr><tr><td>未決</td><td>判断待ちのトピックを取り下げる操作を置くか。いまは「判断を記録」だけで進める</td></tr><tr><td>未評価</td><td>読み上げ、実機</td></tr></tbody></table></div></section>
+<section><h2>履歴</h2>
+<p>第1版（候補）　D案のトピックから起こした。</p></section>
+<p class="muted">ds.6 ／ <code class="source">04_UI/Definitions/SCR-000026/screen_definition.md</code> ／ <a href="../../Screens/UI-000021/index.html#ref-SCR-000026">直接・内包利用と版</a> ／ <a href="../../Screens/UI-000021/flow.html?scene=SCR-000026">画面遷移</a></p></aside><div><div id="views"></div></div></div></div>
+<main class="product" hidden data-id="SCR-000026" data-view-choices="{&quot;UI-000021.Topics&quot;:&quot;UI-000021 を含む&quot;,&quot;single&quot;:&quot;画面だけ&quot;}"><div id="screen"></div></main>
+</body></html>

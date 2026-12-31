@@ -41,7 +41,7 @@ return {
   told =
     "[...document.querySelectorAll('*')].filter(e=>!e.children.length&&e.textContent.includes('見本の対象外')&&e.checkVisibility()).map(e=>e.textContent).join()";
 const first = "e71bc28｜0 / 9｜1 / 10",
-  committed = "local-1｜0 / 0｜0 / 10",
+  committed = "f10c5a2｜0 / 0｜0 / 10",
   message = "コミットメッセージ",
   add = "利用者設定に追加",
   judged = "パスの除外判定";
@@ -105,7 +105,7 @@ describe("ソース管理の見本の操作列", {
     absent = "への応答例はありません";
   const cases: readonly [string, (s: Steps) => Promise<void>][] = [
     [
-      "コミットした後のステージは対象外で、HEAD と履歴を巻き戻さない",
+      "コミットした後にステージしても、HEAD と履歴を巻き戻さない",
       async (s) => {
         await commit(s);
         await s.state(committed);
@@ -114,9 +114,8 @@ describe("ソース管理の見本の操作列", {
         await s.act("press", "作業ツリー");
         await s.act("press", "M変更変更render.tssrc/diff/");
         await s.act("press", "＋ ステージ");
-        // 要求は、コミットで替わった後の版を持つ。前の版への応答例は使わない。
-        await s.refused(absent);
-        assert.match(await s.now(), /^local-1｜0 \/ 0｜/);
+        await s.state("f10c5a2｜0 / 1｜0 / 9");
+        assert.equal(await s.outside(), "");
         await s.act("press", "コミット履歴");
         await s.says("5 / 5 件");
         await s.says("見出し");
@@ -130,12 +129,12 @@ describe("ソース管理の見本の操作列", {
         await s.act("answer", "変更を破棄");
         await s.state("e71bc28｜0 / 9｜0 / 9");
         await commit(s);
-        await s.state("local-1｜0 / 0｜0 / 9");
+        await s.state("f10c5a2｜0 / 0｜0 / 9");
         assert.equal(await s.outside(), "");
       },
     ],
     [
-      "ステージした後の除外の追加は対象外で、ステージと入力を変えない",
+      "ステージした後に除外を足してもステージは変わらず、応答例の前提に合わない次の追加は対象外で、入力を保つ",
       async (s) => {
         await s.act("press", "＋ ステージ");
         await s.act("answer", "置き換える");
@@ -143,8 +142,11 @@ describe("ソース管理の見本の操作列", {
         await s.act("press", "除外パターン");
         await enter(s, "*.log");
         await s.act("last", "追加");
+        assert.equal(await s.outside(), "");
+        await enter(s, "dist/");
+        await s.act("last", "追加");
         await s.refused(unusable);
-        assert.equal(await s.value(add), "*.log");
+        assert.equal(await s.value(add), "dist/");
         await s.act("press", "作業ツリー");
         await s.state("e71bc28｜0 / 9｜0 / 9");
       },
@@ -186,10 +188,10 @@ describe("ソース管理の見本の操作列", {
         await s.act("type", add, "!.git/x");
         await s.refused(absent);
         await s.silent(why);
-        await s.act("type", add, "dist/");
+        await s.act("type", add, "vendor/");
         await s.act("last", "追加");
-        await s.refused("dist/");
-        assert.equal(await s.value(add), "dist/");
+        await s.refused("vendor/");
+        assert.equal(await s.value(add), "vendor/");
         await s.silent("反映を確認できません");
       },
     ],
@@ -238,7 +240,7 @@ describe("ソース管理の見本の操作列", {
         await s.pick("表示データ", "changed");
         await s.state("e71bc28｜0 / 8｜1 / 10");
         await commit(s);
-        await s.state("local-3｜0 / 0｜0 / 10");
+        await s.state("f10c5a2｜0 / 0｜0 / 10");
       },
     ],
     [
@@ -261,7 +263,7 @@ describe("ソース管理の見本の操作列", {
         await s.pick("表示データ", "changed");
         await s.act("press", "対象を再確認");
         await s.act("answer", "この内容で確定");
-        await s.state("local-3｜0 / 0｜0 / 10");
+        await s.state("f10c5a2｜0 / 0｜0 / 10");
         await s.silent("対象を再確認");
       },
     ],

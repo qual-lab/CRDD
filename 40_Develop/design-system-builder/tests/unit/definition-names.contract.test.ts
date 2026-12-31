@@ -110,7 +110,7 @@ const allowed: readonly {
   {
     word: "Identifier",
     files: /^flow\/script\.ts$/,
-    code: /^case "Identifier":$|\b[xc]\.type === "Identifier"/,
+    code: /^case "Identifier":$|\b[cqxy]\.type === "Identifier"/,
     reason: "定義の本文を読む構文木の種類。部品の名前ではない",
   },
   {

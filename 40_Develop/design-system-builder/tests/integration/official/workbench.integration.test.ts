@@ -37,6 +37,7 @@ const { behave } = await load("renderers/web/behave"),
     repositories: false,
     workspaces: false,
     users: false,
+    procedures: false,
     settings: false,
   },
   work = {
@@ -46,15 +47,6 @@ const { behave } = await load("renderers/web/behave"),
     repository: { id: "atlas", name: "Atlas" },
     workspace: { id: "main", name: "main", kind: "Direct" },
   };
-/** 操作ごとの開き方。省いた操作は、すべて同じ開き方にする。 */
-const ways = (all: string, more: Free = {}): Free => ({
-  fetch: all,
-  pull: all,
-  push: all,
-  merge: all,
-  reference: all,
-  ...more,
-});
 /** 共通枠を一つ動かす。sent は外へ頼んだこと、says は外の答え、content は置いた画面。 */
 function opened(more: Free = {}) {
   const world: Free = {
@@ -65,7 +57,7 @@ function opened(more: Free = {}) {
       workspaces: [],
       requests: [],
       sourceModel: {},
-      sourceOpenings: ways("Separate"),
+      arrivals: [],
       brand: { id: "b", themes: [{ id: "t", name: "T" }] },
       initialTheme: "t",
       ...more,
@@ -74,6 +66,8 @@ function opened(more: Free = {}) {
       pending: undefined,
       refused: undefined,
       previous: undefined,
+      arrivals: [],
+      trail: undefined,
       profileOpen: false,
       signOutFailure: undefined,
       risk: false,
@@ -82,6 +76,10 @@ function opened(more: Free = {}) {
       settledIn: false,
       profileInside: false,
       ended: [],
+      visit: 0,
+      child: undefined,
+      childItem: undefined,
+      childScope: "1",
     },
     sent: string[] = [],
     says: Free = {},
@@ -89,6 +87,8 @@ function opened(more: Free = {}) {
       content: undefined,
       beside: undefined,
     },
+    /** いま置いている画面が持つ公開の処理。 */
+    placed: Free = {},
     later: (() => void)[] = [],
     events = Object.fromEntries(
       Object.keys(ui.events).map((k) => [
@@ -130,6 +130,7 @@ function opened(more: Free = {}) {
                   },
                 }
               : { VacancyBody: { focus: () => void sent.push("焦点：内容") } }),
+            ...placed,
           },
           afterUpdate: (run: () => void) => void later.push(run),
         },
@@ -140,10 +141,11 @@ function opened(more: Free = {}) {
     sent,
     says,
     screen,
+    placed,
     get: (name: string) => now()[name],
     act: (name: string, ...args: Free[]) => {
       const made = now()[name](...args);
-      for (const run of later.splice(0)) run();
+      for (let run = later.shift(); run; run = later.shift()) run();
       return made;
     },
     /** 頼んだことを取り出して、空にする。 */
@@ -188,12 +190,9 @@ const target = { repository: "beacon" },
     ["履歴", (s) => s.act("travel", "h1"), 'resume "h1"'],
     ["ログアウト", (s) => s.act("requestSignOut"), "signOut"],
     [
-      "同じ画面で開く外の操作",
-      (s) => {
-        s.world.sourceOpenings = ways("Separate", { push: "Same" });
-        s.act("openFromSource", { to: "push" });
-      },
-      'openSource {"to":"push"}',
+      "変更からの参照",
+      (s) => s.act("openFromSource", { to: "reference", reference: "TSK" }),
+      'moveTo "road"',
     ],
   ],
   moved = (s: ReturnType<typeof opened>) =>
@@ -429,20 +428,64 @@ test("行き先の処理が失敗しても、待っている移動は残さず�
   s.act("navigate", "files");
   assert.equal(page.asks, 2);
 });
-test("操作ごとに開き方を分けられ、確かめるのは、元の画面を外して移る操作だけ", () => {
-  const s = opened({
-      sourceOpenings: ways("Within", { merge: "Same", reference: "Separate" }),
-    }),
+test("変更からの操作は、取り込みと子の操作なら変更を残して重ね、参照なら確かめてから移る", () => {
+  const s = opened(),
     page = editor();
   s.screen.content = page;
-  for (const to of ["fetch", "pull", "push"]) s.act("openFromSource", { to });
-  s.act("openFromSource", { to: "reference", reference: "TSK" });
-  assert.equal(moved(s).length, 4);
-  assert.equal(page.asks, 0);
-  s.act("openFromSource", { to: "merge" });
+  for (const [to, child, item] of [
+    [{ to: "merge" }, "MergeWorkspaces"],
+    [{ to: "addChild" }, "AddSubmodule"],
+    [
+      { to: "switchChild", name: "tokens" },
+      "SwitchSubmoduleRevision",
+      "tokens",
+    ],
+  ] as const) {
+    s.act("openFromSource", to);
+    assert.deepEqual([s.state.child, s.state.childItem], [child, item]);
+    s.act("closeChild");
+  }
+  assert.deepEqual([moved(s), page.asks], [[], 0]);
+  s.act("openFromSource", { to: "reference", reference: "TSK / #02" });
   assert.deepEqual([moved(s), page.asks], [[], 1]);
   s.act("decideLeave", page.turn(), true);
-  assert.deepEqual(moved(s), ['openSource {"to":"merge"}']);
+  assert.deepEqual(moved(s), ['moveTo "road"']);
+  s.world.current = "road";
+  assert.deepEqual(
+    [s.get("arrived").item, s.get("arrived").part],
+    ["TSK", "attempt:#02"],
+  );
+});
+test("重ねた画面は、移ると外れ、戻っても開き直さず、断られた移動では残す", () => {
+  const s = opened();
+  s.act("openChild", "AddSubmodule");
+  s.says.moveTo = () => "開けない";
+  s.act("navigate", "files");
+  assert.equal(s.state.child, "AddSubmodule");
+  s.says.moveTo = (to: string) => {
+    s.world.current = to;
+  };
+  s.act("navigate", "files");
+  // 着いた画面から次に移るときに、離れた画面のものを外す。
+  s.act("navigate", "git");
+  assert.deepEqual([s.world.current, s.state.child], ["git", undefined]);
+});
+test("取り込みの後は、使用中の作業領域ならその作業ツリーを示し、違えば使用先を替えることを頼む", () => {
+  const s = opened();
+  s.placed.SourceControl = {
+    showTree: () => void s.sent.push("作業ツリー"),
+    focus: () => void s.sent.push("焦点：ソース管理"),
+  };
+  s.act("openChild", "MergeWorkspaces");
+  s.act("openMerged", "main");
+  assert.deepEqual(
+    [s.took(), s.state.child],
+    [["作業ツリー", "焦点：ソース管理"], undefined],
+  );
+  s.act("openMerged", "perf");
+  assert.deepEqual(moved(s), [
+    'changeTarget {"repository":"atlas","workspace":"perf"}',
+  ]);
 });
 test("確認には、続けると行う操作を伝える。ログアウトだけを、ほかの移動と分ける", () => {
   for (const [name, go] of moves) {
@@ -456,17 +499,6 @@ test("確認には、続けると行う操作を伝える。ログアウトだ�
       name,
     );
   }
-});
-test("元の画面を残して開くときは確かめず、開けなかった理由を画面へ返す", () => {
-  const s = opened(),
-    page = editor();
-  s.screen.content = page;
-  s.says.openSource = "開けない";
-  assert.equal(s.act("openFromSource", { to: "push" }), "開けない");
-  assert.deepEqual(
-    [moved(s), page.asks, s.state.pending],
-    [['openSource {"to":"push"}'], 0, undefined],
-  );
 });
 test("プロフィールは現在地を変えずに開き、ログアウトの失敗は、その中に理由を示す", () => {
   const s = opened(),
@@ -502,11 +534,12 @@ test("プロフィールは現在地を変えずに開き、ログアウトの�
   s.act("openProfile");
   assert.equal(s.state.signOutFailure, undefined, "前の失敗を残さない");
 });
-test("画面のない行き先は、予定先と戻る所を示し、許可を失った管理は内容の代わりに理由を示す", () => {
-  const s = opened({ current: "files" }),
+test("内容の届いていない行き先は、待つことと戻る所を示し、許可を失った管理は内容の代わりに理由を示す", () => {
+  const s = opened({ current: "comparison" }),
     of = (k: string) => said(s.get("vacancy")?.[k]);
-  assert.match(of("message"), /ファイル.*接続していません/);
-  assert.equal(s.get("back"), undefined);
+  assert.match(of("message"), /案件.*まだ受け取っていません/);
+  // 前にいた所が分からなければ、作業の最初の画面へ戻す。
+  assert.equal(s.get("back").id, "summary");
   s.state.previous = "git";
   assert.equal(s.get("back").id, "git");
   s.world.current = "git";
@@ -516,21 +549,30 @@ test("画面のない行き先は、予定先と戻る所を示し、許可を�
   s.world.current = "users";
   assert.equal(s.get("vacancy").kind, "Denied");
   s.world.permitted = { ...none, users: true };
-  assert.equal(s.get("vacancy").kind, "Unselected");
-  // 許可を失った管理へは戻らない。
+  assert.equal(s.get("vacancy").kind, "Loading");
+  // 許可を失った管理へは戻らず、作業の最初の画面へ戻す。
   s.state.previous = "settings";
-  assert.equal(s.get("back"), undefined);
+  assert.equal(s.get("back").id, "summary");
   // 作業先がないときの戻り先は、利用開始だけ。
   s.world.access = { stage: "Start", session: "1", scope: "1", start: {} };
   assert.equal(s.get("back").id, "start");
+  // 設定はリポジトリごとに決まるので、作業先を選ぶと使えることを示す。
+  s.world.current = "settings";
+  s.world.permitted = { ...none, settings: true };
+  assert.equal(s.get("vacancy").kind, "Unselected");
+  assert.match(of("message"), /作業先を選ぶと使えます/);
+  s.world.current = "users";
   // 作業先がないうちに許可を失った管理も、理由を示す。使用中の作業先があるようには書かない。
   s.world.permitted = none;
   assert.equal(s.get("vacancy").kind, "Denied");
   assert.doesNotMatch(of("advice"), /使用中の作業先/);
-  // いまいる所へは「戻る」を出さない。
+  // いまいる所へは戻さず、作業の最初の画面へ戻す。その画面にいるときは、戻る先を出さない。
   s.world.access = work;
   s.world.current = "git";
   s.state.previous = "git";
+  assert.equal(s.get("back").id, "summary");
+  s.world.current = "summary";
+  s.state.previous = undefined;
   assert.equal(s.get("back"), undefined);
 });
 test("最初に選ぶ対象は、作業領域の番号が同じでも、リポジトリが違えば渡さない", () => {
@@ -544,11 +586,178 @@ test("最初に選ぶ対象は、作業領域の番号が同じでも、リポ�
   };
   assert.equal(s.get("startPosition"), undefined);
 });
+test("参照をたどると、着いた対象に新しい番号を付けて渡し、戻る操作は離れた順と逆に、対象を渡さずに戻る", () => {
+  const s = opened({ current: "summary", summaryModel: {}, workModel: {} });
+  s.says.moveTo = (to: string) => {
+    s.world.current = to;
+  };
+  assert.equal(s.get("origin"), undefined, "参照から着いていなければ出さない");
+  s.act("follow", { to: "work", item: "TSK-000184", part: "decision" });
+  const first = s.get("arrived");
+  assert.deepEqual(
+    [s.world.current, first.item, first.part],
+    ["road", "TSK-000184", "decision"],
+  );
+  assert.match(said(s.get("origin")), /サマリーへ戻る/);
+  s.act("follow", { to: "file", item: "docs/a.md" });
+  // 同じ対象をもう一度指しても、画面が選び直せるよう、番号は必ず増える。
+  s.act("follow", { to: "work", item: "TSK-000184", part: "decision" });
+  assert.ok(s.get("arrived").turn > first.turn);
+  assert.deepEqual(s.get("origins"), ["summary", "road", "files"]);
+  // 同じ画面の別の対象へ移ると、画面を作り直す。破棄に同意した入力を、新しい対象の画面へ残さない。
+  assert.equal(s.state.visit, 0);
+  s.act("follow", { to: "work", item: "TSK-000185" });
+  assert.deepEqual(
+    [s.state.visit, s.get("origins")],
+    [1, ["summary", "road", "files"]],
+  );
+  // 一覧の切替では、戻り先を変えない。
+  s.act("switchTo", "homework");
+  assert.deepEqual(s.get("origins"), ["summary", "road", "files"]);
+  s.act("switchTo", "road");
+  s.act("goBack");
+  s.act("goBack");
+  s.act("goBack");
+  assert.deepEqual([s.world.current, s.get("origins")], ["summary", []]);
+  // 帯から移ったら、参照の続きではない。
+  s.act("follow", { to: "work", item: "TSK-000184" });
+  s.act("navigate", "files");
+  assert.equal(s.get("origin"), undefined);
+});
+test("参照を断られたら、着いた対象も戻り先も変えない", () => {
+  const s = opened({ current: "summary", summaryModel: {} });
+  s.says.moveTo = () => "開けない";
+  s.act("follow", { to: "work", item: "TSK-000184" });
+  assert.deepEqual([s.state.arrivals, s.get("origins")], [[], []]);
+  assert.equal(s.state.refused.args.text, "開けない");
+});
+test("受け付けられた後に断られて元の画面に残ったときは、移る前の戻る先を使う", () => {
+  const s = opened({ current: "summary", summaryModel: {}, workModel: {} });
+  s.says.moveTo = (to: string) => {
+    s.world.current = to;
+  };
+  s.act("follow", { to: "work", item: "TSK-000184" });
+  assert.deepEqual(s.get("origins"), ["summary"]);
+  // 頼みは受け付けられたが、組み込む側は画面を替えなかった。
+  s.says.moveTo = undefined;
+  s.act("follow", { to: "file", item: "docs/a.md" });
+  assert.deepEqual([s.world.current, s.get("origins")], ["road", ["summary"]]);
+  // 遅れて着いたら、離れた画面が戻る先に加わる。
+  s.world.current = "files";
+  assert.deepEqual(s.get("origins"), ["summary", "road"]);
+});
+test("受け付けられた後に断られた移動では、重ねた画面と入力中の画面を残し、着いてから外す", () => {
+  const s = opened({ workModel: {}, summaryModel: {} });
+  s.act("openChild", "MergeWorkspaces");
+  s.act("navigate", "summary");
+  assert.deepEqual(
+    [s.get("opened"), s.state.visit],
+    ["MergeWorkspaces", 0],
+    "画面を替えなかったので残る",
+  );
+  // 遅れて着いた後に元の画面へ戻っても、前に重ねた画面を開き直さない。
+  s.world.current = "summary";
+  s.says.moveTo = (to: string) => {
+    s.world.current = to;
+  };
+  s.act("navigate", "git");
+  assert.equal(s.get("opened"), undefined);
+});
+test("手続きは管理者にだけ開き、着いた対象と届いた内容の対象が違う間は、取得中とする", () => {
+  const s = opened({
+    current: "users",
+    usersModel: {},
+    permitted: { ...none, users: true, procedures: false },
+  });
+  s.says.moveTo = (to: string) => {
+    s.world.current = to;
+  };
+  s.act("follow", { to: "revocation", item: "kai" });
+  assert.equal(s.get("vacancy")?.kind, "Denied");
+  s.world.permitted = { ...none, users: true, procedures: true };
+  s.world.revocationModel = { requested: "ren" };
+  assert.equal(s.get("vacancy")?.kind, "Loading");
+  s.world.revocationModel = { requested: "kai" };
+  assert.equal(s.get("vacancy"), undefined);
+});
+test("履歴で戻ると、項目に残した対象の内容が届くまで、後から開いた対象の内容を示さない", () => {
+  const s = opened({
+    current: "users",
+    usersModel: {},
+    permitted: { ...none, users: true, procedures: true },
+  });
+  s.says.moveTo = (to: string) => {
+    s.world.current = to;
+  };
+  s.act("follow", { to: "revocation", item: "ren" });
+  s.world.revocationModel = { requested: "ren" };
+  s.act("follow", { to: "revocation", item: "kai" });
+  s.world.revocationModel = { requested: "kai" };
+  assert.equal(s.get("vacancy"), undefined);
+  s.took();
+  const { visit } = s.state;
+  s.act("travel", "h1", { page: "revocation", item: "ren" });
+  assert.deepEqual(moved(s), ['resume "h1"']);
+  assert.equal(s.get("vacancy")?.kind, "Loading");
+  assert.equal(s.state.visit, visit + 1, "前の人の入力を残さない");
+  s.world.revocationModel = { requested: "ren" };
+  assert.deepEqual(
+    [s.get("vacancy"), s.get("arrived").item],
+    [undefined, "ren"],
+  );
+  // 対象のない項目へ戻るときは、後から着いた対象を使わない。
+  s.act("travel", "h0", { page: "revocation" });
+  assert.equal(s.get("arrived"), undefined);
+});
+test("使用先が替わると、前の使用先で着いた対象と、重ねた画面は使わず、同じ使用先へ戻っても復元しない", () => {
+  const s = opened({ current: "summary", summaryModel: {}, workModel: {} });
+  s.says.moveTo = (to: string) => {
+    s.world.current = to;
+  };
+  s.act("follow", { to: "work", item: "TSK-000184" });
+  s.act("openChild", "MergeWorkspaces");
+  assert.deepEqual(
+    [s.get("arrived").item, s.get("opened")],
+    ["TSK-000184", "MergeWorkspaces"],
+  );
+  s.world.access = {
+    ...work,
+    scope: "2",
+    workspace: { id: "perf", name: "perf", kind: "Isolation" },
+  };
+  assert.deepEqual([s.get("arrived"), s.get("opened")], [undefined, undefined]);
+  // 同じ作業領域へ戻っても、使用先の番号は新しい。
+  s.world.access = { ...work, scope: "3" };
+  assert.deepEqual([s.get("arrived"), s.get("opened")], [undefined, undefined]);
+});
+test("変更への参照は、ファイルなら作業ツリー、コミットなら履歴から始め、別のコミットを指すたびに選び直す", () => {
+  const begin = (link: Free) => {
+    const s = opened();
+    s.act("follow", { to: "change", ...link });
+    return [s.get("startView"), s.get("startPosition")];
+  };
+  const [view, position] = begin({ item: "src/a.ts", part: "file:changes" });
+  assert.equal(view, "tree");
+  assert.deepEqual(position, {
+    workspace: "main",
+    group: "changes",
+    path: "src/a.ts",
+  });
+  assert.deepEqual(begin({ item: "e71bc28" }), [
+    "log",
+    { workspace: "main", commit: "e71bc28" },
+  ]);
+  const s = opened();
+  s.act("follow", { to: "change", item: "e71bc28" });
+  const before = s.get("sourceMemoryId");
+  s.act("follow", { to: "change", item: "8fd230c" });
+  assert.notEqual(s.get("sourceMemoryId"), before);
+});
 test("別に開く表示へは、条件・外観・使用先だけを渡し、入力は渡さない", () => {
   const s = opened();
   s.screen.content = editor();
   s.act("detachScreen", [{ key: "state", value: "log" }]);
   assert.deepEqual(s.took(), [
-    'detach [{"key":"state","value":"log"}] "t" {"repository":"atlas","workspace":"main"}',
+    'detach "git" [{"key":"state","value":"log"}] "t" {"repository":"atlas","workspace":"main"}',
   ]);
 });

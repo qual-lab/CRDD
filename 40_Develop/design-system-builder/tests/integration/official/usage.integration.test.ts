@@ -20,6 +20,9 @@ import {
 import { valuesFrom } from "../../../src/registry/authored.ts";
 import { reaching, usageOf } from "../../../src/registry/usage.ts";
 import {
+  childScreens,
+  placedScreens,
+  recoveryScreens,
   uiParts as frame,
   screenParts as direct,
 } from "../../support/usage.ts";
@@ -69,12 +72,15 @@ const parsed = (file: string, body: string) =>
   });
 test("UI と画面が直接使う部品は、人が確かめた一覧と一致し、画面を通って届く部品を経路と分けて示す", () => {
   assert.deepEqual(keysOf(whole.parts), frame);
-  assert.deepEqual([...whole.views].sort(), [
-    "SCR-000021",
-    "SCR-000022",
-    "SCR-000023",
-    "SCR-000034",
-  ]);
+  assert.deepEqual(
+    [...whole.views].sort(),
+    [
+      ...["SCR-000022", "SCR-000023", "SCR-000034"],
+      ...placedScreens.map(([id]) => id),
+      ...childScreens.map(([id]) => id),
+      ...recoveryScreens,
+    ].sort(),
+  );
   assert.deepEqual(keysOf(screen.parts), direct);
   const both = direct.filter((k) => frame.includes(k));
   assert.deepEqual(both, [
@@ -90,8 +96,12 @@ test("UI と画面が直接使う部品は、人が確かめた一覧と一致�
   ]);
   assert.equal(new Set([...direct, ...frame]).size, 36);
   const { paths, ...route } = whole.routes[idOf("Select")];
-  assert.deepEqual(route, { direct: true, through: ["SCR-000021"] });
-  assert.deepEqual(paths, [["SCR-000021"]]);
+  assert.equal(route.direct, true);
+  assert.ok(route.through.includes("SCR-000021"));
+  assert.deepEqual(
+    paths,
+    route.through.map((id) => [id]),
+  );
   // 画面だけが使う部品も、UI からは画面を通る経路として届く。
   assert.equal(whole.routes[idOf("DiffViewer")].direct, false);
   assert.ok(

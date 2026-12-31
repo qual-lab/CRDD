@@ -111,6 +111,8 @@ export type Place = {
   loose: boolean;
   /** 囲む繰り返しのキー。外側から順。 */
   keys: readonly Value[];
+  /** 囲む配置と自身の、同じ中身とみなす範囲。外側から順。どれかが替わると、置き直しになる。 */
+  whole: readonly Value[];
 };
 /** 契約に対応する配置。lacks は、契約の処理か通知を持つのに、対応を書いていない配置。 */
 export type Supporters = {
@@ -632,6 +634,8 @@ export function plan(
     fixed: ReadonlyMap<string, string | number>;
     /** 囲む繰り返しのキー。 */
     keys: readonly Value[];
+    /** 囲む配置の、同じ中身とみなす範囲。 */
+    whole: readonly Value[];
     /** 置かれないことがあるか。 */
     loose: boolean;
     /** 起きた操作が渡す値の型。操作の引数の中だけにある。 */
@@ -1650,6 +1654,9 @@ export function plan(
     const told = {
         ...narrow(own.when, outer),
         ...(own.when ? { loose: true } : {}),
+        ...(own.identity === undefined
+          ? {}
+          : { whole: [...outer.whole, own.identity] }),
       },
       slots = new Map<string, Slot>();
     let target: Target | undefined, into: InputSpec | undefined;
@@ -1746,6 +1753,7 @@ export function plan(
           methods: offeredBy(target),
           loose: told.loose,
           keys: told.keys,
+          whole: told.whole,
         });
       }
       if (own.initialFocus !== undefined) {
@@ -1875,6 +1883,7 @@ export function plan(
           methods: offered,
           loose: true,
           keys: told.keys,
+          whole: told.whole,
         });
     } else if ("again" in n) {
       const item = told.scope.get(n.again)?.type,
@@ -1944,6 +1953,7 @@ export function plan(
     given: new Set(),
     fixed: new Map(),
     keys: [],
+    whole: [],
     loose: false,
   };
   for (const [k, v] of Object.entries(values)) {

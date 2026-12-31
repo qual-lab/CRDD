@@ -26,9 +26,9 @@ export default {
    if(pinned&&Math.abs(top-pinned.top)<1){setActive(pinned.id);return}
    if(pinned)setPinned(undefined)
    const last=top>0&&top+children.Content.measure()[3]!>=length-1
-   setActive((last?sections.at(-1):sections.filter(x=>topOf(x.id,top)<=top+8).at(-1))?.id??'')
+   setActive((last?sections.at(-1):sections.findLast(x=>topOf(x.id,top)<=top+8))?.id??'')
   }},
-  visit:{args:['text'],note:'節の見出しへ送り、焦点を移す',run:({length,scrolled,topOf,setPinned,setActive,children}:Methods,id:string)=>{
+  visit:{public:true,args:['text'],note:'節の見出しへ送り、焦点を移す。利用側は、別の画面から節を指して開いたときに使う',run:({length,scrolled,topOf,setPinned,setActive,children}:Methods,id:string)=>{
    const top=topOf(id,scrolled)
    setPinned({id,top:Math.min(top,Math.max(0,length-children.Content.measure()[3]!))})
    setActive(id)
@@ -51,6 +51,8 @@ export default {
    attr("Container","Radius","Base.Structural.Surface.Radius"),
    // 節を送る領域の高さと、節・見出しの余白。
    attr("Content","Height","Value.180px"),
+   // Fixed は Height の高さ、Fill は置いた面の残りの高さ。
+   attr("Content","HeightMode","Value.Fixed"),
    attr("Section","PaddingInline","Value.12px"),
    attr("Section","PaddingBlock","Value.12px",{side:"BlockEnd"}),
    attr("Heading","PaddingBlock","Value.8px"),

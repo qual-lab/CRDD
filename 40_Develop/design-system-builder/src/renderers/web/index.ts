@@ -37,5 +37,5 @@ export { useAfterUpdate, useOffered, usePlaces } from "./places.ts";
 export { Presence, useSettled } from "./presence.tsx";
 export { counted, present } from "./present.ts";
 export { usePressable } from "./pressable.ts";
-export { idOf, RememberScope, useKeptAs } from "./region.tsx";
+export { idOf, PlaceScope, RememberScope, useKeptAs } from "./region.tsx";
 export { type Str, sayable, useLocale, useSay } from "./say.ts";

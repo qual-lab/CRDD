@@ -68,6 +68,8 @@ export type Unit = {
   key: string;
   kind: "part" | "ui" | "screen";
   subject: Subject;
+  /** 自身の型と、通知の引数で借りている、ほかの所有者の型。 */
+  types?: Subject["types"];
   plan: Plan;
   source: Source;
   selects?: Definition["selects"];
@@ -109,7 +111,10 @@ type Spot = {
   elem?: Elem;
   inst?: Inst;
 };
+/** 差し込む中身の持ち主。姿そのものは指さず、使い回した中身から、もう使わない姿をたどれないようにする。 */
+export type Owner = { readonly path: string; readonly unit: Unit };
 export type Inst = {
+  owner: Owner;
   path: string;
   unit: Unit;
   props: Readonly<Record<string, V>>;
@@ -118,11 +123,13 @@ export type Inst = {
   looks: readonly V[];
   at: Elem | undefined;
   /** 求めた値と、読んだ状態・公開入力。 */
-  memo: Map<
-    string,
-    { value: V; reads: ReadonlySet<string>; given: ReadonlySet<string> }
-  >;
-  spots: Map<string, Spot[]>;
+  memo:
+    | Map<
+        string,
+        { value: V; reads: ReadonlySet<string>; given: ReadonlySet<string> }
+      >
+    | undefined;
+  spots: Map<string, Spot[]> | undefined;
 };
 /** 状態・外から受ける値の宣言。 */
 export type Held = {
@@ -134,6 +141,18 @@ export type Held = {
   choices?: readonly V[];
   state: boolean;
 };
+/** 調べ終えた姿の、差し込む中身と処理の代わり。あることだけを示す。 */
+const placed = Object.freeze({}),
+  /** 差し込む中身と処理を手放した入力。 */
+  leaner = (props: Readonly<Record<string, V>>) =>
+    Object.fromEntries(
+      Object.entries(props).map(([k, v]) => [
+        k,
+        v instanceof Content || v instanceof Fn ? placed : v,
+      ]),
+    );
+const nothing: ReadonlySet<string> = new Set(),
+  none: never[] = [];
 /** 狭い幅かを持つ、状態の名前。 */
 export const widthKey = "(幅)";
 const automatic =
@@ -158,18 +177,40 @@ export function choicesOf(
   const { choices } = opened(shapeOf(type), types ?? {});
   return choices ? [...choices, ...optional] : undefined;
 }
-/** 一つの名前で形を見分ける組の、形ごとの値。見分ける名前だけが決まり、ほかの項目は決まらない。 */
-function casesOf(
+/** 一つの形で書いた組を、名前を付けた選択肢を持つ最初の項目で分けた形。渡す値の行き先の種類などを、書いた形によらず同じに扱う。 */
+const partedBy = (
+  spec: unknown,
+  types: Subject["types"],
+): readonly Record<string, unknown>[] | undefined => {
+  if (!spec || typeof spec !== "object" || Array.isArray(spec)) return;
+  const one = spec as Record<string, unknown>;
+  for (const [k, type] of Object.entries(one)) {
+    const named =
+      typeof type === "string" && !/^(?:boolean|text|number)\b/.test(type)
+        ? choicesOf(type, undefined, types)
+        : undefined;
+    if (named) return named.map((v) => ({ ...one, [k]: [v] }));
+  }
+  return;
+};
+/** 一つの名前で形を見分ける組の、形ごとの値。見分ける名前と、名前を付けた選択肢を持つ項目だけが決まり、ほかの項目は決まらない。 */
+export function formsOf(
   type: string,
   types: Subject["types"],
   key: string,
   label: string,
-): readonly V[] | undefined {
+  parted = false,
+): { by: string; values: readonly V[] } | undefined {
   const shape = shapeOf(type),
     [only] = shape.any,
     spec: unknown = only && !only.list && types?.[only.name];
-  if (shape.any.length !== 1 || !Array.isArray(spec) || spec.length < 2) return;
-  const forms = spec as readonly Record<string, unknown>[];
+  if (shape.any.length !== 1) return;
+  const forms = Array.isArray(spec)
+    ? (spec as readonly Record<string, unknown>[])
+    : parted
+      ? partedBy(spec, types)
+      : undefined;
+  if (!forms || forms.length < (parted ? 1 : 2)) return;
   if (forms.some((x) => !x || typeof x !== "object")) return;
   const told = (x: Record<string, unknown>, k: string): string | undefined => {
       const v = x[k];
@@ -181,24 +222,41 @@ function casesOf(
         new Set(forms.map((x) => told(x, k))).size === forms.length,
     );
   if (!by) return;
-  return [
-    ...forms.map((x) => {
-      const made = Object.fromEntries(
-        Object.keys(x).map((k) => [
-          k,
-          k === by
-            ? (x[k] as readonly V[])[0]
-            : new Unknown(`${key}.${k}`, {
-                label: `${label}.${k}`,
-                from: [key],
-              }),
-        ]),
-      );
-      titles.set(made, told(x, by) ?? "");
-      return made;
+  const values: readonly V[] = [
+    ...forms.flatMap((x) => {
+      let ways: readonly Record<string, V>[] = [{}];
+      for (const k of Object.keys(x)) {
+        const type = x[k],
+          named =
+            typeof type === "string" && !/^(?:boolean|text|number)\b/.test(type)
+              ? choicesOf(type, undefined, types)
+              : undefined,
+          each: readonly V[] =
+            k === by
+              ? [(type as readonly V[])[0]]
+              : (named ?? [
+                  new Unknown(`${key}.${k}`, {
+                    label: `${label}.${k}`,
+                    from: [key],
+                  }),
+                ]);
+        ways = ways.flatMap((w) => each.map((v) => ({ ...w, [k]: v })));
+      }
+      for (const w of ways)
+        titles.set(
+          w,
+          [
+            told(x, by) ?? "",
+            ...Object.keys(x)
+              .filter((k) => k !== by && typeof w[k] === "string")
+              .map((k) => textOf(w[k])),
+          ].join(" "),
+        );
+      return ways;
     }),
     ...(shape.optional ? [undefined] : []),
   ];
+  return { by, values };
 }
 /** 繰り返しを除いた配置。項目ごとに分けた後は、繰り返しをもう一度たどらない。同じ配置には同じ物を返す。 */
 const bares = new WeakMap<Resolved, readonly Resolved[]>();
@@ -207,6 +265,16 @@ const bare = (r: Resolved): readonly Resolved[] => {
     { ...r, node: { ...r.node, each: undefined } as never },
   ];
   bares.set(r, known);
+  return known;
+};
+/** 値に書いた中身の配置。どの状態でも同じ物を返し、中身を含む値も使い回せるようにする。 */
+const insides = new WeakMap<object, readonly Resolved[]>();
+const insideOf = <N>(
+  m: { readonly nodes: readonly N[] },
+  of: (n: N) => Resolved,
+): readonly Resolved[] => {
+  const known = insides.get(m) ?? m.nodes.map(of);
+  insides.set(m, known);
   return known;
 };
 /** 枝をたどりきれなかった印。 */
@@ -236,17 +304,21 @@ const isEmpty = (v: V): boolean =>
   v === "" ||
   (Array.isArray(v) && !v.length) ||
   (v instanceof Content && !v.nodes.length);
+/** 一つの画面を調べる間に出てきた、決まらない状態と入力。組み立てのたびに作ると、状態の数だけ残る。 */
+const undecided = new WeakMap<object, Map<string, Unknown>>();
 export class Tree {
   readonly root: Inst;
   readonly insts = new Map<string, Inst>();
   readonly elems: Elem[] = [];
   /** 読んだ状態のうち、選べる値へ分ける必要があるもの。 */
   readonly open = new Map<string, Held>();
+  /** 状態の初めの値を決めていて、まだ決まっていない入力。初めへ戻す状態の分は入れない。 */
+  readonly deciding = new Set<string>();
   /** 出てきた状態と、外から受ける値。 */
   readonly held = new Map<string, Held>();
   /** 姿を求めるために引いた状態と、その値。引いた順に並ぶ。ほかの状態が違っても、同じ姿になる。 */
   readonly used = new Map<string, { value: V } | undefined>();
-  readonly #own = new Set<Inst>();
+  readonly #own = new Map<Owner, Inst>();
   readonly #twice = new Set<string>();
   readonly #copies = new Map<object, object>();
   readonly #units: Units;
@@ -255,6 +327,8 @@ export class Tree {
   readonly #tops: Map<Unit, Names>;
   readonly #reuse: Reuse | undefined;
   #reads: { state: Set<string>; given: Set<string> }[] = [];
+  /** 要素を手放した後に答える、状態と外からの値。手放す前は持たない。 */
+  #left: ReadonlyMap<string, { value: V }> | undefined;
   /** 使い回すために記録している、求めている途中の値。 */
   readonly #making: { inst: Inst; reads: Map<string, V>; sure: boolean }[] = [];
   constructor(
@@ -299,7 +373,8 @@ export class Tree {
           ];
         const key = `${unit.id}.${k}`,
           choices =
-            choicesOf(s.type, s.of, types) ?? casesOf(s.type, types, key, k);
+            choicesOf(s.type, s.of, types) ??
+            formsOf(s.type, types, key, k)?.values;
         this.held.set(key, {
           key,
           name: k,
@@ -311,6 +386,54 @@ export class Tree {
         return [k, this.#valueOf(key, k)];
       }),
     );
+  }
+  /** 要素を手放して、場面を示すのに要るものだけが残っているか。 */
+  get light(): boolean {
+    return this.#left !== undefined;
+  }
+  /** 出てきた状態と、外からの値の、いまの値。持ち主が置かれていなければ undefined。 */
+  heldValue(key: string): { value: V } | undefined {
+    if (this.#left) return this.#left.get(key);
+    const h = this.held.get(key),
+      inst = this.insts.get(key.slice(0, key.lastIndexOf(".")));
+    return h && inst && { value: this.read(inst, h.name) };
+  }
+  /** needed のほかの要素と、求め直せる値を手放す。この後は、操作の処理には使えない。 */
+  lighten(needed: ReadonlySet<Elem>): void {
+    this.#left = new Map(
+      [...this.held.keys()].flatMap((k) => {
+        const on = this.heldValue(k);
+        return on ? [[k, on]] : [];
+      }),
+    );
+    // 移動の起点になる要素は、一覧から外した後も残る。先に、すべてを軽くする。
+    for (const e of this.elems) {
+      if (needed.has(e)) e.inside = e.inside.filter((x) => needed.has(x));
+      // 空の並びは、数が多い。一つを共有する。
+      if (!e.inside.length) e.inside = none;
+      if (!e.words.length) e.words = none;
+      if (!e.when.length) e.when = none;
+      if (!e.rows.size) e.rows = nothing;
+      e.props = leaner(e.props);
+    }
+    const rows = new Set(this.elems.flatMap((e) => [...e.rows]));
+    for (const [path, inst] of this.insts) {
+      // 並びのほかの入力は、場面を示すときに読まない。
+      inst.props = Object.fromEntries(
+        Object.entries(inst.props).filter(([k]) => rows.has(k)),
+      );
+      inst.memo = undefined;
+      inst.spots = undefined;
+      if (!inst.at || needed.has(inst.at)) continue;
+      this.insts.delete(path);
+      this.#own.delete(inst.owner);
+    }
+    this.elems.splice(
+      0,
+      this.elems.length,
+      ...this.elems.filter((e) => needed.has(e)),
+    );
+    this.#copies.clear();
   }
   /** 状態の値を引く。持たないときは undefined。 */
   #given(key: string): { value: V } | undefined {
@@ -325,7 +448,12 @@ export class Tree {
     if (own) return own.value;
     const held = must(this.held.get(key));
     if (this.#tracked.has(key) && held.choices) this.open.set(key, held);
-    return new Unknown(key, { label, from: [key] });
+    const known = undecided.get(this.#tops) ?? new Map<string, Unknown>(),
+      name = `${key}\n${label}`,
+      value = known.get(name) ?? new Unknown(key, { label, from: [key] });
+    known.set(name, value);
+    undecided.set(this.#tops, known);
+    return value;
   }
   #inst(
     path: string,
@@ -336,28 +464,30 @@ export class Tree {
     variant?: V,
   ): Inst {
     const inst: Inst = {
+      owner: { path, unit },
       path,
       unit,
       props,
       variant,
       looks,
       at,
-      memo: new Map(),
-      spots: new Map(),
+      memo: undefined,
+      spots: undefined,
     };
     if (this.insts.has(path)) this.#twice.add(path);
     this.insts.set(path, inst);
-    this.#own.add(inst);
+    this.#own.set(inst.owner, inst);
     return inst;
   }
   /** 中身の持ち主の、いまの姿での置いたもの。 */
-  #ownerOf(inst: Inst): Inst {
-    if (this.#own.has(inst)) return inst;
+  #ownerOf(owner: Owner): Inst {
+    const own = this.#own.get(owner);
+    if (own) return own;
     // 同じ場所に二つ以上あると、どちらの中身かが場所だけでは決まらない。
-    const now = this.#twice.has(inst.path)
+    const now = this.#twice.has(owner.path)
       ? undefined
-      : this.insts.get(inst.path);
-    if (now?.unit !== inst.unit) throw new Lent();
+      : this.insts.get(owner.path);
+    if (now?.unit !== owner.unit) throw new Lent();
     return now;
   }
   /** 定義の本文の、最上位の名前。 */
@@ -479,6 +609,12 @@ export class Tree {
       if (!this.#tracked.has(key)) return this.#valueOf(key, name);
       const first = this.initial(inst, name);
       // 値の決まらない並びや文字は、決まらないまま持つ。
+      if (!(first instanceof Unknown || first instanceof Choice)) return first;
+      if (!state.resets?.length)
+        for (const k of sourcesOf(first)) {
+          const h = this.held.get(k);
+          if (h?.choices && !h.state) this.deciding.add(k);
+        }
       return first instanceof Unknown ? this.#valueOf(key, name) : first;
     }
     const on = subject.conditions?.[name];
@@ -527,16 +663,22 @@ export class Tree {
     this.#reads.at(-1)?.state.add(key);
   }
   #kept(inst: Inst, name: string, make: () => V): V {
-    let known = inst.memo.get(name);
+    let known = inst.memo?.get(name);
     if (!known) {
       const state = new Set<string>(),
         given = new Set<string>();
       this.#reads.push({ state, given });
       try {
-        known = { value: make(), reads: state, given };
+        const value = make();
+        known = {
+          value,
+          reads: state.size ? state : nothing,
+          given: given.size ? given : nothing,
+        };
       } finally {
         this.#reads.pop();
       }
+      inst.memo ??= new Map();
       inst.memo.set(name, known);
     }
     for (const k of known.reads) this.#touch(k);
@@ -621,16 +763,19 @@ export class Tree {
             x = inner.settle(v);
           act.pending.set(
             key,
-            x instanceof Fn
-              ? x.call(
-                  [
-                    act.pending.has(key)
-                      ? act.pending.get(key)
-                      : this.read(inst, state),
-                  ],
-                  inner,
-                )
-              : x,
+            x instanceof Fn && !this.#tracked.has(key)
+              ? // 表示に関わらない状態を作る関数の、分かれ方は追わない。
+                new Unknown(`${key}′`, { label: state, from: [key] })
+              : x instanceof Fn
+                ? x.call(
+                    [
+                      act.pending.has(key)
+                        ? act.pending.get(key)
+                        : this.read(inst, state),
+                    ],
+                    inner,
+                  )
+                : x,
           );
           return undefined;
         });
@@ -661,7 +806,7 @@ export class Tree {
     this.#unsure();
     return new Scope((id, run) => {
       const at = this.now.insts.get(inst.path),
-        spots = at?.spots.get(id) ?? [],
+        spots = at?.spots?.get(id) ?? [],
         keyed = inst.unit.plan.places.get(id)?.keys.length;
       const handle = (s: Spot | undefined): V => {
         if (!s || s.when.some((u) => !run.decide(u))) return undefined;
@@ -680,7 +825,7 @@ export class Tree {
   }
   /** 契約に対応する配置のうち、いま置いているもの。 */
   #supporters(inst: Inst, id: string, run: Run): V[] {
-    return (this.now.insts.get(inst.path)?.spots.get(id) ?? []).flatMap((s) =>
+    return (this.now.insts.get(inst.path)?.spots?.get(id) ?? []).flatMap((s) =>
       s.when.some((u) => !run.decide(u))
         ? []
         : [
@@ -696,6 +841,17 @@ export class Tree {
     return new Scope((name) => {
       if (inst) {
         if (!inst.unit.subject.methods?.[name]?.public) return undefined;
+        // 置いた画面の中のどこへ焦点を移すかは、その画面の側で調べる。
+        if (name === "focus" && inst.unit.kind !== "part")
+          return new Fn(name, (args, run) => {
+            run.act?.effects.push({
+              kind: "focus",
+              owner: inst.unit.id,
+              name: inst.path,
+              args,
+            });
+            return undefined;
+          });
         return this.read(inst, name);
       }
       if (!elem) return undefined;
@@ -878,7 +1034,7 @@ export class Tree {
         return filled
           ? this.#content(filled, at)
           : this.#filled(
-              m.nodes.map((n) => must(plan.inner.get(n))),
+              insideOf(m, (n) => must(plan.inner.get(n))),
               at,
             );
       }
@@ -966,7 +1122,7 @@ export class Tree {
     if (Object.hasOwn(inst.props, head)) return new Set([head]);
     const from = `${inst.path}.`;
     return new Set(
-      [...(inst.memo.get(head)?.given ?? [])].flatMap((k) =>
+      [...(inst.memo?.get(head)?.given ?? [])].flatMap((k) =>
         k.startsWith(from) && !k.slice(from.length).includes(".")
           ? [k.slice(from.length)]
           : [],
@@ -1061,7 +1217,7 @@ export class Tree {
         {
           ...v.scope,
           // ほかの状態で求めた中身でも、いまの姿の持ち主の値で置く。
-          inst: this.#ownerOf(v.scope.inst),
+          inst: this.#ownerOf(v.scope.owner),
           vars: { ...v.scope.vars, ...more },
         },
         up,
@@ -1128,6 +1284,7 @@ export class Tree {
     made: Pick<Spot, "elem" | "inst">,
     when: readonly Unknown[],
   ): void {
+    at.inst.spots ??= new Map();
     const { spots } = at.inst;
     if (!spots.has(id)) spots.set(id, []);
     must(spots.get(id)).push({ keys: at.keys, when, ...made });

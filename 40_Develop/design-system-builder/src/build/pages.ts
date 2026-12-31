@@ -17,7 +17,7 @@ import { viewsOf } from "../registry/compositions.ts";
 import { leadOf, partDocument } from "../registry/document.ts";
 import { capture, type ScreenRecord, type Usage } from "../registry/usage.ts";
 import { sampleFile } from "./sample-folder.ts";
-import { type Launch, launchesOf } from "./starts.ts";
+import { checkStarts, type Launch, launchesOf } from "./starts.ts";
 /** 閲覧の目次に使う、部品ごとの情報。名前と概要は定義書、ほかは Samples/sample.json の page が持つ。 */
 export type PartPage = {
   name: string;
@@ -80,11 +80,21 @@ export function screensOf(
 ): readonly ScreenPage[] {
   const subjects = new Map(viewsOf(product).map((v) => [v.id, v.subject])),
     origins = product.chain.map((u) => u.id);
-  return usage.screens.map((s) => ({
-    ...s,
-    path: pageOfScreen(product.ui.id, s.owner, s.id),
-    launches: launchesOf(s.placed, subjects, origins),
-  }));
+  const screens = usage.screens.map((s) => ({
+      ...s,
+      path: pageOfScreen(product.ui.id, s.owner, s.id),
+      launches: launchesOf(s.placed, subjects, origins),
+    })),
+    launches = screens.flatMap((s) => s.launches);
+  for (const u of product.chain) {
+    const file = join(u.dir, sampleFile);
+    if (!existsSync(file)) continue;
+    const { starts = {} } = JSON.parse(readFileSync(file, "utf8")) as {
+      starts?: Readonly<Record<string, unknown>>;
+    };
+    checkStarts(u.id, Object.keys(starts), launches);
+  }
+  return screens;
 }
 /** Guidelines/pages.json の一行。question・answer は、案内の先頭の「何を調べるか」の表に使う。 */
 type Written = {

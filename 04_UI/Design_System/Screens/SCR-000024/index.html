@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCR-000024 サマリー</title>
+<link rel="stylesheet" href="../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../Viewer/viewer.css">
+<script defer src="../../index.js"></script>
+<script defer src="../../Products/Workbench/system.js"></script>
+<script defer src="../../Screens/SCR-000024/SCR-000024.js"></script>
+<script defer src="../../Viewer/viewer.js"></script>
+</head><body data-owner="UI-000021" data-id="SCR-000024">
+<div class="doc"><div class="top"><div><div class="eyebrow">SCR-000024 ／ 第1版・内容未承認</div><h1 id="title">サマリー</h1></div><div id="tools" class="controls"></div></div>
+<div class="spec"><aside>
+<section id="purpose"><h2>概要と責務</h2>
+<p>使用中のリポジトリについて、いまの状況、自分が決めること、引き受けた宿題、計画と実績の差を短時間で確かめる画面。ここでは判断や完了の操作をせず、それぞれの記録がある画面へ進む。対応する設計判断は UI-000021 の K010（現況）・K011・K012・K013。</p>
+<h3 id="frame">置く側との分担</h3>
+<div class="recordTable"><table><thead><tr><th>担当</th><th>決めること</th></tr></thead><tbody><tr><td>置く側の UI</td><td>使用先、行き先の画面、来た所へ戻る操作、使用先が替わったときの作り直し</td></tr><tr><td>この画面</td><td>見せる順、件数の数え方、時点と不足の示し方、行き先として渡す対象</td></tr></tbody></table></div>
+<ul><li>行き先は「作業」「トピック」「宿題」「案件比較」という意味と対象の番号で渡す。画面の ID は持たない。</li><li>折り畳み・根拠の開閉・表示の幅は、使用先ごとの名前（<code>memoryId</code>）で覚え、離れて戻っても続ける。</li></ul></section>
+<section><h2>設計根拠</h2>
+<h3 id="K001">K001 概要と AI 要約の根拠</h3>
+<ul><li>概要は案件の名前と目的を一段落で示し、折り畳める。</li><li>AI 要約には、生成した時刻と、比べた前回の確認時刻を添える。</li><li>要約の文は、記録そのものではない。根拠を開くと、元の作業・試行・受入条件へ進める。</li><li>生成中・生成できない・古い・初回を分ける。要約が使えないときも、下の一覧は使える。</li><li>古い要約は、古いことを先に示してから本文を見せる。</li></ul>
+<h3 id="K002">K002 判断待ち</h3>
+<ul><li>本人が決める事項だけを、期限超過・本日・それ以降の順に並べる。</li><li>回答を保存しただけの事項は「回答保存済み・未適用」と示して残す。適用するまで、判断待ちの件数から外さない。</li><li>選ぶと、その判断がある作業・トピックへ進む。この画面で回答はしない。</li></ul>
+<h3 id="K003">K003 宿題</h3>
+<ul><li>本人が引き受けて、まだ完了していないものを示す。依頼元と、元の議題を添える。</li><li>読めないときは「0件」とせず、確かめられないと示す。</li></ul>
+<h3 id="K004">K004 計画と実績</h3>
+<ul><li>推進中のマイルストーン一件について、予定日・残り日数・日程の注意を示す。完了予測は、条件がそろわなければ「未算出」とする。</li><li>加重進捗は計画・実績・差・前日比の四つの値と、日ごとの推移で示す。工数の重みや履歴がなければ「未算出」とし、件数から逆算しない。</li><li>目標ごとの完了数と、タスクの状態の内訳は、件数として加重進捗と分ける。</li><li>内訳の状態を選ぶと、その条件で絞った作業の一覧へ進む。</li></ul>
+<h3 id="K005">K005 案件比較への入口</h3>
+<ul><li>閲覧できる複数の案件を見比べる画面へ進む。使用先は替えない。</li></ul></section>
+<section id="layout"><h2>配置</h2>
+<div class="recordTable"><table><thead><tr><th>幅</th><th>配置</th></tr></thead><tbody><tr><td>広い幅</td><td>左に現在の状況（概要・要約・判断待ち・宿題）、右に計画。最初は等分で、境界を動かせる。左右は別々に送る</td></tr><tr><td>狭い幅</td><td>「現在の状況」と「計画」を上の見出しで切り替える。切り替えても、それぞれの読んでいた位置を保つ</td></tr></tbody></table></div>
+<ul><li>左右の片方だけを広げて見られる。隠した側の位置は保つ。</li></ul></section>
+<section id="guard"><h2>適用条件・保証</h2>
+<ul><li>取得中・取得できない・権限がないときは、値を 0 や空の一覧として見せない。宿題だけを読めなかったときも、0件と分けて示す。</li><li>更新を頼んで失敗したときは、前回の表示を残し、更新できなかったことを示す。</li><li>時点の違う値（要約・計画の集計・判断待ち）を、一つの時刻でまとめて示さない。</li></ul></section>
+<section id="validation"><h2>検証・未決事項</h2>
+<div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>D案との差</td><td>判断待ちと宿題は、横に並べず縦に積む。1440×900 で一件の文が折り返さず読める幅を優先した</td></tr><tr><td>D案との差</td><td>目標別の状態の帯は、完了数の進み具合に替えた。状態の内訳は、マイルストーン全体の一つにまとめた</td></tr><tr><td>見本の限界</td><td>別のタブで開けるのは、作業領域が ui-perf のときに限る</td></tr><tr><td>見本の限界</td><td>実行を取り消したタスクは状態の内訳から外れるが、目標ごとの件数は変わらない</td></tr><tr><td>D案との差</td><td>狭い幅は、四つの節を縦に積む形から、二つの見出しでの切替に替えた。計画を読んだ後に、判断待ちの元の位置へ戻れる</td></tr><tr><td>未評価</td><td>AI 要約の生成条件、加重進捗の算出規則、読み上げ、実機</td></tr></tbody></table></div></section>
+<section><h2>履歴</h2>
+<p>第1版（候補）　D案のサマリーから起こした。</p></section>
+<p class="muted">ds.6 ／ <code class="source">04_UI/Definitions/SCR-000024/screen_definition.md</code> ／ <a href="../../Screens/UI-000021/index.html#ref-SCR-000024">直接・内包利用と版</a> ／ <a href="../../Screens/UI-000021/flow.html?scene=SCR-000024">画面遷移</a></p></aside><div><div id="views"></div></div></div></div>
+<main class="product" hidden data-id="SCR-000024" data-view-choices="{&quot;UI-000021.Summary&quot;:&quot;UI-000021 を含む&quot;,&quot;single&quot;:&quot;画面だけ&quot;}"><div id="screen"></div></main>
+</body></html>

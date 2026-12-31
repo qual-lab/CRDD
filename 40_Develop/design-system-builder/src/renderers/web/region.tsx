@@ -10,6 +10,7 @@ import {
   type Dispatch,
   type ReactNode,
   type SetStateAction,
+  useCallback,
   useContext,
   useId,
   useLayoutEffect,
@@ -35,14 +36,38 @@ export const idOf = (
   [id, name, ...keys.map((k) => encodeURIComponent(k))].join("-");
 type Kept = Map<string, Map<string, unknown>>;
 const Keeping: Context<Kept | null> = createContext<Kept | null>(null);
+/** 置いた側が、配置ごとに持つ保管場所。最初の RememberScope が受け取る。 */
+const Placed: Context<Kept | null> = createContext<Kept | null>(null);
 /** この中の位置・比率を、表示を切り替えても覚えておく範囲。領域の名前も、この中で区別する。画面ごとに一つ置く。 */
 export function RememberScope({ children }: { children: ReactNode }) {
-  const [kept] = useState<Kept>(() => new Map());
+  const placed = useContext(Placed),
+    [own] = useState<Kept>(() => new Map());
   return (
     <Prefix.Provider value={useId()}>
-      <Keeping.Provider value={kept}>{children}</Keeping.Provider>
+      <Placed.Provider value={null}>
+        <Keeping.Provider value={placed ?? own}>{children}</Keeping.Provider>
+      </Placed.Provider>
     </Prefix.Provider>
   );
+}
+/** 画面・UI の一つの配置。中が覚えることを、外して置き直すまでの間も、置いた側の範囲で持つ。
+ *  own（置いたものの同一性）が替わると、前のものが覚えたことは捨てる。前の本人・使用先の選択を、次へ渡さない。 */
+export function PlaceScope({
+  place,
+  own,
+  children,
+}: {
+  place: string;
+  own?: unknown;
+  children: ReactNode;
+}) {
+  const places = useRemembered<{ own: unknown; kept: Kept }>("配置");
+  let found = places.get(place);
+  if (!found || found.own !== own) {
+    found = { own, kept: new Map() };
+    places.set(place, found);
+  }
+  return <Placed.Provider value={found.kept}>{children}</Placed.Provider>;
 }
 /** 種類（スクロール位置・比率など）ごとの保管場所。範囲の外では、部品を表示している間だけ覚える。 */
 export function useRemembered<T>(kind: string): Map<string, T> {
@@ -72,5 +97,18 @@ export function useKeptAs<T>(
   useLayoutEffect(() => {
     if (name !== undefined) kept.set(name, value);
   }, [kept, name, value]);
-  return [value, set];
+  /** 値を替えると同時に画面を外すと、描き直しは起きない。替えた時点でも覚える。 */
+  const keep = useCallback<Dispatch<SetStateAction<T>>>(
+    (to) => {
+      if (name === undefined) return set(to);
+      const next =
+        typeof to === "function"
+          ? (to as (old: T) => T)(kept.get(name) as T)
+          : to;
+      kept.set(name, next);
+      set(() => next);
+    },
+    [kept, name, set],
+  );
+  return [value, keep];
 }

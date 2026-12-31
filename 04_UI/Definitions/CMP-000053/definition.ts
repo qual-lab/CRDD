@@ -113,6 +113,7 @@ export default {
   onSelect:{args:['text']}
  },
  methods:{
+  focus:{public:true,note:'焦点の行へ焦点を移す',run:({children}:Methods)=>children.Rows.focus()},
   fold:{args:['text[]'],run:({expanded,setOwn,onExpandedChange}:Methods,ids:readonly string[])=>{if(!expanded)setOwn(ids);onExpandedChange?.(ids)}},
   sized:{args:['number'],run:({setWidth}:Methods,width:number)=>setWidth(width)},
   scrolled:{args:['number','number'],run:({setAcross,setDown}:Methods,x:number,y:number)=>{setAcross(x);setDown(y)}},

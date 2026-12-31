@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCR-000036 会議登録</title>
+<link rel="stylesheet" href="../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../Viewer/viewer.css">
+<script defer src="../../index.js"></script>
+<script defer src="../../Products/Workbench/system.js"></script>
+<script defer src="../../Screens/SCR-000036/SCR-000036.js"></script>
+<script defer src="../../Viewer/viewer.js"></script>
+</head><body data-owner="UI-000021" data-id="SCR-000036">
+<div class="doc"><div class="top"><div><div class="eyebrow">SCR-000036 ／ 第1版・内容未承認</div><h1 id="title">会議登録</h1></div><div id="tools" class="controls"></div></div>
+<div class="spec"><aside>
+<section id="purpose"><h2>概要と責務</h2>
+<p>会議の予定か、終わった会議を一件登録する画面。以前の会議から残る宿題を選んで引き継ぐ。対応する設計判断は UI-000021 の K012。</p>
+<h3 id="frame">置く側との分担</h3>
+<div class="recordTable"><table><thead><tr><th>担当</th><th>決めること</th></tr></thead><tbody><tr><td>置く側の UI</td><td>会議の画面に重ねること、対話の名前、登録した後の選択、画面を離れてよいかの調整</td></tr><tr><td>この画面</td><td>入力、議題の追加と削除、引き継ぐ宿題の選択、空の欄の示し方、入力の保護、登録の結果の照会</td></tr></tbody></table></div>
+<ul><li>選んでいる会議の内容は、受け取らない。</li><li>登録できたら番号を返す。置く側は重ねた画面を閉じ、その会議を選ぶ。</li></ul></section>
+<section><h2>設計根拠</h2>
+<h3 id="K001">K001 開催情報と議題</h3>
+<ul><li>会議の名前・日時・参加者を必ず書き、要約と議題を添える。</li><li>議題は番号を付けて増やす。番号は、残っている議題の続きから付ける。</li></ul>
+<h3 id="K002">K002 引き継ぐ宿題</h3>
+<ul><li>以前の会議から出た、完了していない宿題を選ぶ。番号は変えず、いまの約束の文を写して残す。</li><li>この会議で新しく頼む宿題は、ここでは作らず、登録した後に議題から加える。</li></ul>
+<h3 id="K003">K003 登録と復帰</h3>
+<ul><li>登録した後は、新しい会議を開く。取り消したときは、元の行と読んでいた位置へ戻る。</li><li>登録の結果が分からないときは、もう一度登録せず、依頼を照会する。</li></ul>
+<h3 id="K004">K004 離れるときの入力の保護</h3>
+<ul><li>別の画面・使用先へ移るときと、ログアウトするときは、失う入力を示して確かめる。</li><li>取り消せば、対象・入力・選択を保つ。受け付けた移動が後から断られたときも、入力は残る。</li><li>画面の中で対話を閉じるときの確認は、別に扱う。</li></ul></section>
+<section id="layout"><h2>配置</h2>
+<div class="recordTable"><table><thead><tr><th>幅</th><th>配置</th></tr></thead><tbody><tr><td>広い幅</td><td>対話の中に、上から一列で並べる</td></tr><tr><td>狭い幅</td><td>同じ順のまま、対話の幅に合わせる</td></tr></tbody></table></div></section>
+<section id="guard"><h2>適用条件・保証</h2>
+<ul><li>書きかけの入力があるまま閉じる・別の画面へ移る・ログアウトするときは、失う入力を示して確かめる。</li><li>下の画面の選択・条件・位置は、開いている間も保つ。</li></ul></section>
+<section id="validation"><h2>検証・未決事項</h2>
+<div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>D案との差</td><td>参加者は、読点で区切った文ではなく、候補から選ぶ</td></tr><tr><td>未決</td><td>この使用先の利用者ではない参加者の書き方</td></tr><tr><td>未評価</td><td>読み上げ、実機</td></tr></tbody></table></div></section>
+<section><h2>履歴</h2>
+<p>第1版（候補）　D案の会議の登録の対話から起こした。</p></section>
+<p class="muted">ds.6 ／ <code class="source">04_UI/Definitions/SCR-000036/screen_definition.md</code> ／ <a href="../../Screens/UI-000021/index.html#ref-SCR-000036">直接・内包利用と版</a> ／ <a href="../../Screens/UI-000021/flow.html?scene=SCR-000036">画面遷移</a></p></aside><div><div id="views"></div></div></div></div>
+<main class="product" hidden data-id="SCR-000036" data-view-choices="{&quot;UI-000021.CreateMeeting&quot;:&quot;UI-000021 を含む&quot;,&quot;single&quot;:&quot;画面だけ&quot;}"><div id="screen"></div></main>
+</body></html>

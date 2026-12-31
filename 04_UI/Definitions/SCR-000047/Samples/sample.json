@@ -1,0 +1,94 @@
+{
+ "properties": {
+  "model": {
+   "status": "Ready",
+   "revision": "rc-1",
+   "environment": "開発環境A",
+   "approver": "Mio",
+   "seat": [
+    {"id": "named", "label": "前もって指定された承認者", "state": "Done", "detail": "2026-12-22 に指定"},
+    {"id": "valid", "label": "有効な資格", "state": "Done", "at": "2026-12-23 11:15"},
+    {"id": "other", "label": "申請した本人ではない", "state": "Done"},
+    {"id": "free", "label": "利害の衝突がない", "state": "Done", "detail": "緊急失効の対象ではありません"}
+   ],
+   "application": {
+    "id": "RC-0003",
+    "state": "Submitted",
+    "applicant": "Yuki",
+    "account": "yuki@example.com",
+    "role": "共有環境の管理者",
+    "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。",
+    "at": "2026-12-23 11:10",
+    "until": "2026-12-24 11:10",
+    "needed": 1,
+    "decisions": []
+   },
+   "facts": [
+    {"id": "none", "label": "管理できる人がいないこと", "state": "Done", "at": "2026-12-23 11:15"},
+    {"id": "person", "label": "申請した人の本人確認", "state": "Done", "at": "2026-12-23 11:15"},
+    {"id": "scope", "label": "範囲が、この環境の管理だけであること", "state": "Done"},
+    {"id": "until", "label": "期限内であること", "state": "Done", "detail": "2026-12-24 11:10 まで"}
+   ],
+   "decided": false,
+   "requests": []
+  },
+  "memoryId": "見本",
+  "narrow": {
+   "$": "viewing",
+   "path": "narrow"
+  }
+ },
+ "options": {
+  "内容": {
+   "通常": {
+    "model": {"status": "Ready", "revision": "rc-1", "environment": "開発環境A", "approver": "Mio", "seat": [{"id": "named", "label": "前もって指定された承認者", "state": "Done", "detail": "2026-12-22 に指定"}, {"id": "valid", "label": "有効な資格", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "other", "label": "申請した本人ではない", "state": "Done"}, {"id": "free", "label": "利害の衝突がない", "state": "Done", "detail": "緊急失効の対象ではありません"}], "application": {"id": "RC-0003", "state": "Submitted", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1, "decisions": []}, "facts": [{"id": "none", "label": "管理できる人がいないこと", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "person", "label": "申請した人の本人確認", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "scope", "label": "範囲が、この環境の管理だけであること", "state": "Done"}, {"id": "until", "label": "期限内であること", "state": "Done", "detail": "2026-12-24 11:10 まで"}], "decided": false, "requests": []}
+   },
+   "自分の申請": {
+    "model": {"status": "Ready", "revision": "rc-1", "environment": "開発環境A", "approver": "Yuki", "seat": [{"id": "named", "label": "前もって指定された承認者", "state": "Done", "detail": "2026-12-22 に指定"}, {"id": "valid", "label": "有効な資格", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "other", "label": "申請した本人ではない", "state": "Blocked", "detail": "自分の申請は承認できません"}, {"id": "free", "label": "利害の衝突がない", "state": "Done", "detail": "緊急失効の対象ではありません"}], "application": {"id": "RC-0003", "state": "Submitted", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1, "decisions": []}, "facts": [{"id": "none", "label": "管理できる人がいないこと", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "person", "label": "申請した人の本人確認", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "scope", "label": "範囲が、この環境の管理だけであること", "state": "Done"}, {"id": "until", "label": "期限内であること", "state": "Done", "detail": "2026-12-24 11:10 まで"}], "decided": false, "requests": []}
+   },
+   "緊急失効の対象の旧管理者": {
+    "model": {"status": "Ready", "revision": "rc-1", "environment": "開発環境A", "approver": "Ren", "seat": [{"id": "named", "label": "前もって指定された承認者", "state": "Done", "detail": "2026-12-22 に指定"}, {"id": "valid", "label": "有効な資格", "state": "Blocked", "detail": "緊急失効で、資格がなくなっています"}, {"id": "other", "label": "申請した本人ではない", "state": "Done"}, {"id": "free", "label": "利害の衝突がない", "state": "Blocked", "detail": "緊急失効の対象です"}], "application": {"id": "RC-0003", "state": "Submitted", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1, "decisions": []}, "facts": [{"id": "none", "label": "管理できる人がいないこと", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "person", "label": "申請した人の本人確認", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "scope", "label": "範囲が、この環境の管理だけであること", "state": "Done"}, {"id": "until", "label": "期限内であること", "state": "Done", "detail": "2026-12-24 11:10 まで"}], "decided": false, "requests": []}
+   },
+   "確かめられない事実がある": {
+    "model": {"status": "Ready", "revision": "rc-1", "environment": "開発環境A", "approver": "Mio", "seat": [{"id": "named", "label": "前もって指定された承認者", "state": "Done", "detail": "2026-12-22 に指定"}, {"id": "valid", "label": "有効な資格", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "other", "label": "申請した本人ではない", "state": "Done"}, {"id": "free", "label": "利害の衝突がない", "state": "Done", "detail": "緊急失効の対象ではありません"}], "application": {"id": "RC-0003", "state": "Submitted", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1, "decisions": []}, "facts": [{"id": "none", "label": "管理できる人がいないこと", "state": "Unknown", "detail": "前の管理者の状態を確かめられません"}, {"id": "person", "label": "申請した人の本人確認", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "scope", "label": "範囲が、この環境の管理だけであること", "state": "Done"}, {"id": "until", "label": "期限内であること", "state": "Done", "detail": "2026-12-24 11:10 まで"}], "decided": false, "requests": []}
+   },
+   "承認した後": {
+    "model": {"status": "Ready", "revision": "rc-1", "environment": "開発環境A", "approver": "Mio", "seat": [{"id": "named", "label": "前もって指定された承認者", "state": "Done", "detail": "2026-12-22 に指定"}, {"id": "valid", "label": "有効な資格", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "other", "label": "申請した本人ではない", "state": "Done"}, {"id": "free", "label": "利害の衝突がない", "state": "Done", "detail": "緊急失効の対象ではありません"}], "application": {"id": "RC-0003", "state": "Approved", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1, "decisions": [{"id": "d1", "by": "Mio", "at": "2026-12-23 11:20", "approved": true, "reason": "運営会議の決定と本人を確かめました"}]}, "facts": [{"id": "none", "label": "管理できる人がいないこと", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "person", "label": "申請した人の本人確認", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "scope", "label": "範囲が、この環境の管理だけであること", "state": "Done"}, {"id": "until", "label": "期限内であること", "state": "Done", "detail": "2026-12-24 11:10 まで"}], "decided": true, "requests": []}
+   },
+   "期限切れ": {
+    "model": {"status": "Ready", "revision": "rc-1", "environment": "開発環境A", "approver": "Mio", "seat": [{"id": "named", "label": "前もって指定された承認者", "state": "Done", "detail": "2026-12-22 に指定"}, {"id": "valid", "label": "有効な資格", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "other", "label": "申請した本人ではない", "state": "Done"}, {"id": "free", "label": "利害の衝突がない", "state": "Done", "detail": "緊急失効の対象ではありません"}], "application": {"id": "RC-0003", "state": "Expired", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1, "decisions": []}, "facts": [{"id": "none", "label": "管理できる人がいないこと", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "person", "label": "申請した人の本人確認", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "scope", "label": "範囲が、この環境の管理だけであること", "state": "Done"}, {"id": "until", "label": "期限内であること", "state": "Done", "detail": "2026-12-24 11:10 まで"}], "decided": false, "requests": []}
+   },
+   "管理者が復帰した": {
+    "model": {"status": "Ready", "revision": "rc-1", "environment": "開発環境A", "approver": "Mio", "seat": [{"id": "named", "label": "前もって指定された承認者", "state": "Done", "detail": "2026-12-22 に指定"}, {"id": "valid", "label": "有効な資格", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "other", "label": "申請した本人ではない", "state": "Done"}, {"id": "free", "label": "利害の衝突がない", "state": "Done", "detail": "緊急失効の対象ではありません"}], "application": {"id": "RC-0003", "state": "Stopped", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1, "decisions": []}, "facts": [{"id": "none", "label": "管理できる人がいないこと", "state": "Blocked", "detail": "管理できる人が復帰しました", "at": "2026-12-23 11:00"}, {"id": "person", "label": "申請した人の本人確認", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "scope", "label": "範囲が、この環境の管理だけであること", "state": "Done"}, {"id": "until", "label": "期限内であること", "state": "Done", "detail": "2026-12-24 11:10 まで"}], "decided": false, "requests": []}
+   },
+   "申請がない": {
+    "model": {"status": "Ready", "revision": "rc-1", "environment": "開発環境A", "approver": "Mio", "seat": [{"id": "named", "label": "前もって指定された承認者", "state": "Done", "detail": "2026-12-22 に指定"}, {"id": "valid", "label": "有効な資格", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "other", "label": "申請した本人ではない", "state": "Done"}, {"id": "free", "label": "利害の衝突がない", "state": "Done", "detail": "緊急失効の対象ではありません"}], "facts": [{"id": "none", "label": "管理できる人がいないこと", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "person", "label": "申請した人の本人確認", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "scope", "label": "範囲が、この環境の管理だけであること", "state": "Done"}, {"id": "until", "label": "期限内であること", "state": "Done", "detail": "2026-12-24 11:10 まで"}], "decided": false, "requests": []}
+   },
+   "取得中": {
+    "model": {"status": "Loading", "revision": "rc-1", "environment": "開発環境A", "approver": "Mio", "seat": [{"id": "named", "label": "前もって指定された承認者", "state": "Done", "detail": "2026-12-22 に指定"}, {"id": "valid", "label": "有効な資格", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "other", "label": "申請した本人ではない", "state": "Done"}, {"id": "free", "label": "利害の衝突がない", "state": "Done", "detail": "緊急失効の対象ではありません"}], "application": {"id": "RC-0003", "state": "Submitted", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1, "decisions": []}, "facts": [{"id": "none", "label": "管理できる人がいないこと", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "person", "label": "申請した人の本人確認", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "scope", "label": "範囲が、この環境の管理だけであること", "state": "Done"}, {"id": "until", "label": "期限内であること", "state": "Done", "detail": "2026-12-24 11:10 まで"}], "decided": false, "requests": []}
+   },
+   "取得できない": {
+    "model": {"status": "Failure", "revision": "rc-1", "environment": "開発環境A", "approver": "Mio", "seat": [{"id": "named", "label": "前もって指定された承認者", "state": "Done", "detail": "2026-12-22 に指定"}, {"id": "valid", "label": "有効な資格", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "other", "label": "申請した本人ではない", "state": "Done"}, {"id": "free", "label": "利害の衝突がない", "state": "Done", "detail": "緊急失効の対象ではありません"}], "application": {"id": "RC-0003", "state": "Submitted", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1, "decisions": []}, "facts": [{"id": "none", "label": "管理できる人がいないこと", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "person", "label": "申請した人の本人確認", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "scope", "label": "範囲が、この環境の管理だけであること", "state": "Done"}, {"id": "until", "label": "期限内であること", "state": "Done", "detail": "2026-12-24 11:10 まで"}], "decided": false, "requests": []}
+   },
+   "権限なし": {
+    "model": {"status": "Denied", "revision": "rc-1", "environment": "開発環境A", "approver": "Mio", "seat": [{"id": "named", "label": "前もって指定された承認者", "state": "Done", "detail": "2026-12-22 に指定"}, {"id": "valid", "label": "有効な資格", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "other", "label": "申請した本人ではない", "state": "Done"}, {"id": "free", "label": "利害の衝突がない", "state": "Done", "detail": "緊急失効の対象ではありません"}], "application": {"id": "RC-0003", "state": "Submitted", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1, "decisions": []}, "facts": [{"id": "none", "label": "管理できる人がいないこと", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "person", "label": "申請した人の本人確認", "state": "Done", "at": "2026-12-23 11:15"}, {"id": "scope", "label": "範囲が、この環境の管理だけであること", "state": "Done"}, {"id": "until", "label": "期限内であること", "state": "Done", "detail": "2026-12-24 11:10 まで"}], "decided": false, "requests": []}
+   }
+  }
+ },
+ "events": {
+  "execute": [
+   {"args": [{"do": "decide", "verdict": "Approve", "reason": {"$": "any"}, "revision": {"$": "any"}}], "from": {"model": {"application": {"state": "Submitted"}, "decided": false}}, "returns": {"status": "Done", "text": "承認を記録しました。引き受けるのは、申請した本人です。"}, "set": {"model": {"$": "change", "to": {"decided": true, "application": {"state": "Approved", "decisions": {"$": "items", "key": "id", "add": [{"id": "d1", "by": "Mio", "at": "2026-12-23 11:20", "approved": true, "reason": {"$": "raised", "at": 0, "path": "reason"}}]}}}}}},
+   {"args": [{"do": "decide", "verdict": "Reject", "reason": {"$": "any"}, "revision": {"$": "any"}}], "from": {"model": {"application": {"state": "Submitted"}, "decided": false}}, "returns": {"status": "Done", "text": "却下を記録しました。"}, "set": {"model": {"$": "change", "to": {"decided": true, "application": {"state": "Rejected", "decisions": {"$": "items", "key": "id", "add": [{"id": "d1", "by": "Mio", "at": "2026-12-23 11:20", "approved": false, "reason": {"$": "raised", "at": 0, "path": "reason"}}]}}}}}}
+  ],
+  "refresh": [
+   {"returns": true}
+  ]
+ },
+ "view": {
+  "address": {
+   "内容": "content"
+  },
+  "unsaved": "unsaved",
+  "hint": "「内容」で、自分の申請・利害の衝突・期限切れなど、判断できない場合を選べます。"
+ }
+}

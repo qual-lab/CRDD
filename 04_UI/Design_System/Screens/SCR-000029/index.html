@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCR-000029 ファイル</title>
+<link rel="stylesheet" href="../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../Viewer/viewer.css">
+<script defer src="../../index.js"></script>
+<script defer src="../../Products/Workbench/system.js"></script>
+<script defer src="../../Screens/SCR-000029/SCR-000029.js"></script>
+<script defer src="../../Viewer/viewer.js"></script>
+</head><body data-owner="UI-000021" data-id="SCR-000029">
+<div class="doc"><div class="top"><div><div class="eyebrow">SCR-000029 ／ 第1版・内容未承認</div><h1 id="title">ファイル</h1></div><div id="tools" class="controls"></div></div>
+<div class="spec"><aside>
+<section id="purpose"><h2>概要と責務</h2>
+<p>使用中の作業領域にある資料とソースを、変更せずに読む画面。根拠・成果物・相対リンクが指すファイルを開き、どの版の内容を読んでいるかを確かめて、元の仕事へ戻る。対応する設計判断は UI-000021 の K015。</p>
+<h3 id="frame">置く側との分担</h3>
+<div class="recordTable"><table><thead><tr><th>担当</th><th>決めること</th></tr></thead><tbody><tr><td>置く側の UI</td><td>使用先、内容の取得、外部のリンクを開けるか、元の画面へ戻る操作の文言、使用先が替わったときの作り直し</td></tr><tr><td>この画面</td><td>ツリーの開閉と絞り込み、開いたファイルの順路、本文の見せ方・検索・見出し、読めない理由の示し方</td></tr></tbody></table></div>
+<ul><li>着いた対象は、ファイルのパスと、必要なら見出し（<code>#見出し</code>）か根拠の版（<code>at:版</code>）で受ける。着いた対象の読込みは、置く側が始める。</li><li>開いたファイル・順路・開閉・見せ方は、使用先ごとの名前（<code>memoryId</code>）で覚え、離れて戻っても続ける。</li><li>編集・作成・削除・改名は行わない。変更の確認は、ソース管理へ進む。</li></ul></section>
+<section><h2>設計根拠</h2>
+<h3 id="K001">K001 ツリーと取得範囲</h3>
+<ul><li>フォルダーを開閉して探す。名前とパスで絞り込むと、当たったファイルとその所属だけを示す。</li><li>絞り込みが見るのは、取得済みの範囲だけとする。件数は、取得済みの件数に対して示す。</li><li>一つのフォルダーの項目が多いときは、続きを読み込む操作と、読んだ件数・全体の件数を示す。</li><li>ステージ済み・未ステージの変更・未追跡を、行の右に示す。</li></ul>
+<h3 id="K002">K002 原文とプレビュー</h3>
+<ul><li>Markdown は、読みやすく整えた表示から始め、原文へ切り替えられる。</li><li>コードと文字だけのファイルは、行番号の付いた原文で示す。折り返しは利用者が選ぶ。</li><li>画像は画像として示す。HTML は実行せず、原文だけを示す。</li></ul>
+<h3 id="K003">K003 本文検索と見出し</h3>
+<ul><li>開いているファイルの本文から語を探し、当たった数と現在の位置を示して、前後へ移る。</li><li>Markdown は見出しの一覧を開き、選んだ見出しへ移る。</li></ul>
+<h3 id="K004">K004 相対リンクと履歴</h3>
+<ul><li>文書の中の相対リンクは、作業領域の中のファイルを同じ画面で開く。</li><li>開いた順に覚え、前のファイルと次のファイルへ移れる。戻ると、読んでいた位置から続ける。</li><li>見つからない・権限がない・作業領域の外の参照は、いまの文書を残して理由を示す。</li><li>この順路は、参照元の画面へ戻る操作とは別にする。</li></ul>
+<h3 id="K005">K005 版と読取制限</h3>
+<ul><li>示しているのは、作業領域のいまの内容であることを、ブランチと版で示す。確定していない変更を含むファイルでは、そのことも示す。</li><li>根拠が指す版と、いまの版が違うときは、違うことを本文の上に示す。</li><li>取得中・取得できない・権限がない・ファイルがない・大きすぎる・形式に対応しない、を区別する。</li></ul></section>
+<section id="layout"><h2>配置</h2>
+<div class="recordTable"><table><thead><tr><th>幅</th><th>配置</th></tr></thead><tbody><tr><td>広い幅</td><td>左にツリー、右に本文。最初は等分で、境界を動かせる</td></tr><tr><td>狭い幅</td><td>ツリーと本文を一段ずつ切り替える。絞り込みはツリーの段だけに置く</td></tr></tbody></table></div>
+<ul><li>本文の上に、順路・所属・見せ方・検索を置き、本文だけを送る。</li></ul></section>
+<section id="guard"><h2>適用条件・保証</h2>
+<ul><li>入力を保持する欄はない。検索語は、画面を離れるときの未保存の確認の対象にしない。</li><li>更新を頼んで失敗したときは、前回の表示を残し、更新できなかったことを示す。</li><li>権限がない・見つからないファイルの内容を、空のファイルとして見せない。</li></ul></section>
+<section id="validation"><h2>検証・未決事項</h2>
+<div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>D案との差</td><td>最初にファイルを開かず、選ぶまでは未選択とする。D案は決まった一件を開いていた</td></tr><tr><td>D案との差</td><td>読取りの版と、根拠の版との違いを本文の上に加えた</td></tr><tr><td>未決</td><td>別のファイルへ移ると、本文の検索語は消える。検索語を残すか</td></tr><tr><td>見本の限界</td><td>UI-000021 の見本で別のタブに開けるのは、README.md・docs/render-report.md・docs/acceptance.md・src/diff/render.ts の4件。作業領域は ui-perf に限る</td></tr><tr><td>見本の限界</td><td>UI-000021 の見本では、Atlas の作業領域を替えても、ファイルの内容と版は ui-perf のまま</td></tr><tr><td>未決</td><td>根拠が指す過去の版の内容を、この画面で開くか。いまは違いを示すまでとし、過去の版はソース管理のコミットで確かめる</td></tr><tr><td>未評価</td><td>大きなツリーの速度、読み上げ、実機</td></tr></tbody></table></div></section>
+<section><h2>履歴</h2>
+<p>第1版（候補）　D案のファイルから起こした。</p></section>
+<p class="muted">ds.6 ／ <code class="source">04_UI/Definitions/SCR-000029/screen_definition.md</code> ／ <a href="../../Screens/UI-000021/index.html#ref-SCR-000029">直接・内包利用と版</a> ／ <a href="../../Screens/UI-000021/flow.html?scene=SCR-000029">画面遷移</a></p></aside><div><div id="views"></div></div></div></div>
+<main class="product" hidden data-id="SCR-000029" data-view-choices="{&quot;UI-000021.Files&quot;:&quot;UI-000021 を含む&quot;,&quot;single&quot;:&quot;画面だけ&quot;}"><div id="screen"></div></main>
+</body></html>

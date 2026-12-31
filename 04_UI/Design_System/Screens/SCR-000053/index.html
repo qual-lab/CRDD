@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCR-000053 環境の閉鎖と引き渡し</title>
+<link rel="stylesheet" href="../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../Viewer/viewer.css">
+<script defer src="../../index.js"></script>
+<script defer src="../../Products/Workbench/system.js"></script>
+<script defer src="../../Screens/SCR-000053/SCR-000053.js"></script>
+<script defer src="../../Viewer/viewer.js"></script>
+</head><body data-owner="UI-000021" data-id="SCR-000053">
+<div class="doc"><div class="top"><div><div class="eyebrow">SCR-000053 ／ 第1版・内容未承認</div><h1 id="title">環境の閉鎖と引き渡し</h1></div><div id="tools" class="controls"></div></div>
+<div class="spec"><aside>
+<section id="purpose"><h2>概要と責務</h2>
+<p>共有環境を閉じる前に、利用終了・残務・閉鎖後の確かめ方を引き渡す画面。対応する設計判断は UI-000021 の K018。</p>
+<h3 id="frame">置く側との分担</h3>
+<div class="recordTable"><table><thead><tr><th>担当</th><th>決めること</th></tr></thead><tbody><tr><td>置く側の UI</td><td>閉鎖の決定・確認・残務の取得、引き渡しの記録</td></tr><tr><td>この画面</td><td>引き受ける人の選択、完了の確認、結果の照会</td></tr></tbody></table></div>
+<ul><li>環境の停止と登録解除は、この画面では行わない。</li></ul></section>
+<section><h2>設計根拠</h2>
+<h3 id="K001">K001 閉鎖前の利用終了確認</h3>
+<ul><li>決めた根拠・人・日を示す。</li><li>利用終了、記録の保全、旧い経路から使えないこと、ほかの環境への影響を、別々に確かめる。</li></ul>
+<h3 id="K002">K002 残務・引受先</h3>
+<ul><li>残務ごとに、引き受ける人か、確かめた結果を残す。</li><li>動いている仕事は、止まったことを確かめるまで残務に含める。</li><li>候補から外れた人は、引き受ける人として扱わない。</li></ul>
+<h3 id="K003">K003 閉鎖後の照会先と控え</h3>
+<ul><li>閉鎖の後は画面を開けないため、確かめ方を閉鎖の前に利用者へ渡す。</li><li>確認・残務・引き渡しがそろったときだけ、完了にできる。停止や登録解除だけでは、廃止の完了にならない。</li><li>完了したら、控えの番号を示す。</li></ul></section>
+<section id="layout"><h2>配置</h2>
+<div class="recordTable"><table><thead><tr><th>幅</th><th>配置</th></tr></thead><tbody><tr><td>広い幅・狭い幅</td><td>一枚の領域に、節を順に並べる。節の見出しから移れる。結果と、結果の分からない依頼は、節より前に常に置く</td></tr></tbody></table></div></section>
+<section id="guard"><h2>適用条件・保証</h2>
+<ul><li>操作には、確かめた内容の版（<code>revision</code>）を添える。渡す側は実行の直前に権限と版を確かめ直し、変わっていれば何もせずに理由を返す。</li><li>結果が分からない依頼は、依頼の番号を示し、照会で確かめる。もう一度同じ依頼を出さない。</li><li>引き受ける人の選択は、選び直せるため、離れる確認は出さない。</li><li>取得中・取得できない・権限なしを、0件や完了と区別する。</li></ul></section>
+<section id="validation"><h2>検証・未決事項</h2>
+<div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>D案との差</td><td>D案に画面がないため、既存の画面と同じ部品と配置で候補を作った</td></tr><tr><td>未決</td><td>閉鎖の後の照会先と、記録の保全先は、見本の値</td></tr><tr><td>未決</td><td>開ける人。体験の定義（UC-000082（<code class="source">02_UX/Definitions/UC-000082/uc_definition.md</code>））は管理者とするが、要求の権限表には行がない。候補では管理者だけとした</td></tr><tr><td>未評価</td><td>読み上げ、実機</td></tr></tbody></table></div></section>
+<section><h2>履歴</h2>
+<p>第1版（候補）　D案にない画面のため、要求と設計根拠の K018（<code class="source">04_UI/Definitions/UI-000021/ui_definition.md#design-rationale</code>）から起こした。</p></section>
+<p class="muted">ds.6 ／ <code class="source">04_UI/Definitions/SCR-000053/screen_definition.md</code> ／ <a href="../../Screens/UI-000021/index.html#ref-SCR-000053">直接・内包利用と版</a> ／ <a href="../../Screens/UI-000021/flow.html?scene=SCR-000053">画面遷移</a></p></aside><div><div id="views"></div></div></div></div>
+<main class="product" hidden data-id="SCR-000053" data-view-choices="{&quot;UI-000021.Closure&quot;:&quot;UI-000021 を含む&quot;,&quot;single&quot;:&quot;画面だけ&quot;}"><div id="screen"></div></main>
+</body></html>

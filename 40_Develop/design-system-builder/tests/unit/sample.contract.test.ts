@@ -12,9 +12,13 @@ import { carry, unfitted } from "../../src/build/samples.ts";
 import { bind, event } from "../../src/contracts/composition.ts";
 import {
   holds,
+  misfit,
+  nextOf,
   overlaps,
   type Responses,
   type SampleFile,
+  sameArgs,
+  strayAny,
 } from "../../src/contracts/sample.ts";
 test("前提は、書いた項目だけを入れ子の記録まで比べ、並びは全体を比べる", () => {
   const now = { shelf: { name: "甲", rows: ["一", "二"], open: false }, n: 0 };
@@ -54,6 +58,169 @@ test("同時に成り立たない前提の例は重ならず、どちらも成�
     assert.equal(overlaps(a, b), expected, JSON.stringify([a, b]));
     assert.equal(overlaps(b, a), expected, JSON.stringify([b, a]));
   }
+});
+test("並びの前提は、番号で指した要素だけを比べ、同じ番号の違う前提とは重ならない", () => {
+  const now = {
+      rows: [
+        { id: "a", n: 1, open: true },
+        { id: "b", n: 2 },
+      ],
+    },
+    has = (of: Record<string, unknown>) => ({
+      rows: { $: "items", key: "id", has: of },
+    });
+  for (const [from, expected] of [
+    [has({ a: { n: 1 } }), true],
+    [has({ a: { n: 1 }, b: { n: 2 } }), true],
+    [has({ a: { n: 2 } }), false],
+    [has({ c: {} }), false],
+    [has({}), true],
+  ] as const)
+    assert.equal(holds(from, now), expected, JSON.stringify(from));
+  assert.equal(holds(has({ a: {} }), { rows: { a: 1 } }), false);
+  const from = (of: Record<string, unknown>) => ({ from: has(of) as never });
+  assert.equal(overlaps(from({ a: { n: 1 } }), from({ a: { n: 2 } })), false);
+  assert.equal(overlaps(from({ a: { n: 1 } }), from({ b: { n: 2 } })), true);
+  // ないことを前提にできる。あることを前提にしたものとは重ならない。
+  const lacks = (...ids: string[]) => ({
+    rows: { $: "items", key: "id", lacks: ids },
+  });
+  assert.equal(holds(lacks("c"), now), true);
+  assert.equal(holds(lacks("c", "a"), now), false);
+  assert.equal(
+    overlaps({ from: lacks("a") as never }, from({ a: { n: 1 } })),
+    false,
+  );
+  assert.equal(
+    overlaps({ from: lacks("a") as never }, from({ b: { n: 2 } })),
+    true,
+  );
+});
+test("どの値でもよい引数は、その所だけを問わず、ほかの引数と項目は比べる", () => {
+  const any = { $: "any" };
+  assert.ok(sameArgs(["a", any], ["a", "書いた理由"]));
+  assert.ok(sameArgs([{ id: "a", why: any }], [{ id: "a", why: "" }]));
+  assert.ok(!sameArgs(["a", any], ["b", "書いた理由"]));
+  assert.ok(!sameArgs([{ id: "a", why: any }], [{ id: "b", why: "" }]));
+  assert.ok(!sameArgs([{ id: "a" }], [{ id: "a", why: "" }]));
+  assert.ok(!sameArgs([["a", any]], [["a"]]));
+});
+test("引数のほかに残った、どの値でもよい印の場所を返す", () => {
+  const any = { $: "any" };
+  assert.equal(strayAny(any), "値");
+  assert.equal(strayAny({ a: { rows: ["一", any] } }), "a.rows.1");
+  assert.equal(strayAny({ a: { $: "raised", at: 0 }, b: null }), undefined);
+});
+test("値がないことを前提にした例は、値のある例と重ならない", () => {
+  const none = { $: "none" },
+    from = (v: unknown) => ({ from: { shelf: { name: v } } as never });
+  assert.equal(holds({ shelf: { name: none } }, { shelf: {} }), true);
+  assert.equal(
+    holds({ shelf: { name: none } }, { shelf: { name: "" } }),
+    false,
+  );
+  assert.equal(overlaps(from(none), from("甲")), false);
+  assert.equal(overlaps(from(none), from(none)), true);
+});
+test("一部だけの変更は、書いた項目と番号の要素だけを替え、先の操作の結果と、元の値を変えない", () => {
+  const now = {
+      name: "棚",
+      rows: [
+        { id: "a", n: 1, note: "前の操作で書いた文" },
+        { id: "b", n: 2 },
+      ],
+    },
+    before = structuredClone(now),
+    raised = (at: number, path?: string) => ({
+      $: "raised",
+      at,
+      ...(path ? { path } : {}),
+    }),
+    change = (to: unknown) => ({ $: "change", to }),
+    rows = (x: Record<string, unknown>) => ({
+      rows: { $: "items", key: "id", ...x },
+    });
+  assert.deepEqual(
+    nextOf(
+      now,
+      change(rows({ change: { b: { n: 3, note: raised(0, "why") } } })),
+      [{ why: "理由" }],
+    ),
+    { ...now, rows: [now.rows[0], { id: "b", n: 3, note: "理由" }] },
+  );
+  assert.deepEqual(
+    nextOf(
+      now,
+      change(rows({ remove: ["a"], add: [{ id: raised(0), n: 9 }] })),
+      ["c"],
+    ),
+    { ...now, rows: [now.rows[1], { id: "c", n: 9 }] },
+  );
+  assert.deepEqual(
+    nextOf(now, change(rows({ first: true, add: [{ id: "c", n: 9 }] })), []),
+    { ...now, rows: [{ id: "c", n: 9 }, ...now.rows] },
+  );
+  const cleared = nextOf(
+    now,
+    change(rows({ change: { a: { note: { $: "none" } } } })),
+    [],
+  ) as typeof now;
+  assert.equal(cleared.rows[0]?.note, undefined);
+  assert.deepEqual(now, before);
+  // 変える前の値を、別の所へ写すことと、進めることができる。
+  assert.deepEqual(
+    nextOf(
+      { n: 4, rows: now.rows },
+      change({
+        n: { $: "now", path: "n", plus: 1 },
+        rows: {
+          $: "items",
+          key: "id",
+          change: { b: { n: { $: "now", path: "n" } } },
+        },
+      }),
+      [],
+    ),
+    { n: 5, rows: [now.rows[0], { id: "b", n: 4 }] },
+  );
+  // 並びの中の要素は、番号で指して引く。ない要素は、値なしになる。
+  const picked = (id: string) =>
+    nextOf(now, change({ name: { $: "now", path: `rows.id=${id}.note` } }), []);
+  assert.deepEqual(picked("a"), { ...now, name: "前の操作で書いた文" });
+  assert.deepEqual(picked("z"), { ...now, name: undefined });
+  // 別の公開Propertyの値を写す。
+  assert.deepEqual(
+    nextOf(
+      now,
+      change({ name: { $: "now", of: "box", path: "label" } }),
+      [],
+      undefined,
+      (of) => (of === "box" ? { label: "箱" } : undefined),
+    ),
+    { ...now, name: "箱" },
+  );
+  // 変更と書かない値は、丸ごと置き換える。
+  assert.deepEqual(nextOf(now, { name: raised(0) }, ["箱"]), { name: "箱" });
+  // 書き間違いは、黙って通さない。
+  const wrong: string[] = [];
+  nextOf(now, change(rows({ change: { z: {} }, ad: [] })), [], (x) =>
+    wrong.push(x),
+  );
+  nextOf({ rows: 1 }, change(rows({ add: [] })), [], (x) => wrong.push(x));
+  nextOf(now, change({ name: { $: "now", path: "name", plus: 1 } }), [], (x) =>
+    wrong.push(x),
+  );
+  assert.deepEqual(wrong, [
+    "rows：並びの変更に書けない項目 ad",
+    "rows：今の並びにない id z",
+    "rows：今の値が並びではない",
+    "name：進める値が数ではない",
+  ]);
+  // 引数が決まる前の照合では、印を型の違いとしない。
+  assert.equal(
+    misfit([raised(0)], { type: "text[]" }, () => undefined),
+    undefined,
+  );
 });
 const inputs = {
     shelfRows: "text[]",

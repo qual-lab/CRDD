@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCR-000030 リポジトリ管理</title>
+<link rel="stylesheet" href="../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../Viewer/viewer.css">
+<script defer src="../../index.js"></script>
+<script defer src="../../Products/Workbench/system.js"></script>
+<script defer src="../../Screens/SCR-000030/SCR-000030.js"></script>
+<script defer src="../../Viewer/viewer.js"></script>
+</head><body data-owner="UI-000021" data-id="SCR-000030">
+<div class="doc"><div class="top"><div><div class="eyebrow">SCR-000030 ／ 第1版・内容未承認</div><h1 id="title">リポジトリ管理</h1></div><div id="tools" class="controls"></div></div>
+<div class="spec"><aside>
+<section id="purpose"><h2>概要と責務</h2>
+<p>登録してあるリポジトリを確かめ、いま使っている対象と区別して、登録と解除を行う画面。対応する設計判断は UI-000021 の K016。</p>
+<h3 id="frame">置く側との分担</h3>
+<div class="recordTable"><table><thead><tr><th>担当</th><th>決めること</th></tr></thead><tbody><tr><td>置く側の UI</td><td>使用先、記録の取得、登録の画面を重ねること、作業領域管理への移動、使用先の切替の成立</td></tr><tr><td>この画面</td><td>一覧の絞り込みと選択、読む節、権限の確認、登録解除の確認の入力</td></tr></tbody></table></div>
+<ul><li>作業先の記録（<code>model</code>）は、リポジトリ管理（SCR-000030）が形を決め、031・037・038・039 が同じ値を読む。</li><li>着いたリポジトリは、登録IDで受ける。</li><li>使用先は替えない。選んだ行を使うには、使用先の切替を求める。</li></ul></section>
+<section><h2>設計根拠</h2>
+<h3 id="K001">K001 一覧と登録情報</h3>
+<ul><li>登録ID・表示名・場所・取得元を示す。</li><li>選んだ行と、いま使っている対象（「使用中」の印）は別に示す。選んだだけでは、使用先を替えない。</li></ul>
+<h3 id="K002">K002 連携・権限と使用先</h3>
+<ul><li>Gitホストの連携と、本人の権限を、登録とは別に示す。登録できたことは、内容を読めることを意味しない。</li><li>権限を確かめていないリポジトリは、確かめてから使用先にできる。</li><li>作業領域の数と、作業領域管理への入口を置く。</li></ul>
+<h3 id="K003">K003 登録解除</h3>
+<ul><li>Workbench から見えなくする操作で、リポジトリ本体・作業領域・ブランチのファイルは消えない。</li><li>実行中のタスクがある間は解除できず、件数を示す。</li><li>登録IDを入力して、対象を取り違えないようにする。</li><li>使用中のリポジトリを解除すると使用先がなくなる。別の対象へは自動で替えない。</li></ul></section>
+<section id="layout"><h2>配置</h2>
+<div class="recordTable"><table><thead><tr><th>幅</th><th>配置</th></tr></thead><tbody><tr><td>広い幅</td><td>左に一覧、右に詳細。最初は等分で、境界を動かせる</td></tr><tr><td>狭い幅</td><td>一覧と詳細を一段ずつ切り替える。条件は一覧の段だけに置く</td></tr></tbody></table></div>
+<ul><li>登録解除は、詳細の最後の節に置く。</li></ul></section>
+<section id="guard"><h2>適用条件・保証</h2>
+<ul><li>結果が分からない依頼は、依頼の番号を示し、照会で確かめる。もう一度同じ依頼を出さない。</li><li>変える権限がないときは、変える入口を出さず、理由を示す。</li><li>登録解除の確認の入力は、控えとして残す価値がないため、離れるときの確認の対象にしない。</li></ul></section>
+<section id="validation"><h2>検証・未決事項</h2>
+<div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>D案との差</td><td>権限の確認と、使用先にする操作を、詳細に加えた</td></tr><tr><td>D案との差</td><td>登録解除の影響（実行中のタスク・使用先）を件数で示し、登録IDの入力を求める</td></tr><tr><td>未決</td><td>登録名・場所を、登録した後に直す操作</td></tr><tr><td>未評価</td><td>読み上げ、実機</td></tr></tbody></table></div></section>
+<section><h2>履歴</h2>
+<p>第1版（候補）　D案のリポジトリ管理から起こした。</p></section>
+<p class="muted">ds.6 ／ <code class="source">04_UI/Definitions/SCR-000030/screen_definition.md</code> ／ <a href="../../Screens/UI-000021/index.html#ref-SCR-000030">直接・内包利用と版</a> ／ <a href="../../Screens/UI-000021/flow.html?scene=SCR-000030">画面遷移</a></p></aside><div><div id="views"></div></div></div></div>
+<main class="product" hidden data-id="SCR-000030" data-view-choices="{&quot;UI-000021.Repositories&quot;:&quot;UI-000021 を含む&quot;,&quot;single&quot;:&quot;画面だけ&quot;}"><div id="screen"></div></main>
+</body></html>

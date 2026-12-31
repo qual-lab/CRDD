@@ -1318,6 +1318,29 @@
           }
         }
       },
+      "CodeViewer": {
+        "Primary": {
+          "Match": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      0.10980392156862745,
+                      0.16470588235294117,
+                      0.2980392156862745
+                    ],
+                    "alpha": 0.7
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
       "MarkdownViewer": {
         "Primary": {
           "InlineCode": {

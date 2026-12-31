@@ -1,0 +1,671 @@
+{
+ "properties": {
+  "model": {
+   "status": "Ready",
+   "edit": true,
+   "repositories": [
+    {
+     "id": "atlas",
+     "name": "Atlas",
+     "path": "/srv/git/atlas",
+     "origin": "https://git.example.com/atlas/atlas.git",
+     "link": "Linked",
+     "right": "Write",
+     "spaces": [
+      {
+       "id": "main",
+       "name": "メイン",
+       "kind": "Direct",
+       "branch": "main",
+       "head": "4a92f10",
+       "state": "Ready",
+       "changes": 0,
+       "unsent": 0,
+       "running": 4,
+       "decisions": 0
+      },
+      {
+       "id": "ui-perf",
+       "name": "ui-perf",
+       "kind": "Isolation",
+       "branch": "feature/ui-perf",
+       "head": "e71bc28",
+       "state": "Ready",
+       "changes": 11,
+       "unsent": 1,
+       "running": 2,
+       "decisions": 2
+      },
+      {
+       "id": "docs-fix",
+       "name": "docs-fix",
+       "kind": "Isolation",
+       "branch": "docs/setup-guide",
+       "head": "9d3f6e1",
+       "state": "Ready",
+       "changes": 0,
+       "unsent": 2,
+       "running": 0,
+       "decisions": 0
+      },
+      {
+       "id": "spec-draft",
+       "name": "spec-draft",
+       "kind": "Isolation",
+       "branch": "feature/spec-draft",
+       "head": "51c08ab",
+       "state": "Removing",
+       "changes": 0,
+       "unsent": 0,
+       "running": 0,
+       "decisions": 0
+      }
+     ],
+     "branches": [
+      {
+       "name": "main",
+       "head": "4a92f10"
+      },
+      {
+       "name": "feature/ui-perf",
+       "head": "e71bc28"
+      },
+      {
+       "name": "docs/setup-guide",
+       "head": "9d3f6e1"
+      }
+     ]
+    },
+    {
+     "id": "beacon",
+     "name": "Beacon",
+     "path": "/srv/git/beacon",
+     "origin": "https://git.example.com/beacon/beacon.git",
+     "link": "Linked",
+     "right": "Write",
+     "spaces": [
+      {
+       "id": "main",
+       "name": "メイン",
+       "kind": "Direct",
+       "branch": "main",
+       "head": "6be0d74",
+       "state": "Ready",
+       "changes": 0,
+       "unsent": 0,
+       "running": 0,
+       "decisions": 0
+      }
+     ],
+     "branches": [
+      {
+       "name": "main",
+       "head": "6be0d74"
+      }
+     ]
+    },
+    {
+     "id": "cinder",
+     "name": "Cinder",
+     "path": "/srv/git/cinder",
+     "link": "Unknown",
+     "right": "Unknown",
+     "spaces": [
+      {
+       "id": "main",
+       "name": "メイン",
+       "kind": "Direct",
+       "branch": "main",
+       "head": "0f4d2c9",
+       "state": "Ready",
+       "changes": 0,
+       "unsent": 0,
+       "running": 0,
+       "decisions": 0
+      }
+     ],
+     "branches": [
+      {
+       "name": "main",
+       "head": "0f4d2c9"
+      }
+     ]
+    }
+   ],
+   "requests": []
+  },
+  "repositoryId": "atlas",
+  "workspaceId": "ui-perf",
+  "requests": [],
+  "narrow": {
+   "$": "viewing",
+   "path": "narrow"
+  }
+ },
+ "options": {
+  "内容": {
+   "通常": {
+    "model": {
+     "status": "Ready",
+     "edit": true,
+     "repositories": [
+      {
+       "id": "atlas",
+       "name": "Atlas",
+       "path": "/srv/git/atlas",
+       "origin": "https://git.example.com/atlas/atlas.git",
+       "link": "Linked",
+       "right": "Write",
+       "spaces": [
+        {
+         "id": "main",
+         "name": "メイン",
+         "kind": "Direct",
+         "branch": "main",
+         "head": "4a92f10",
+         "state": "Ready",
+         "changes": 0,
+         "unsent": 0,
+         "running": 4,
+         "decisions": 0
+        },
+        {
+         "id": "ui-perf",
+         "name": "ui-perf",
+         "kind": "Isolation",
+         "branch": "feature/ui-perf",
+         "head": "e71bc28",
+         "state": "Ready",
+         "changes": 11,
+         "unsent": 1,
+         "running": 2,
+         "decisions": 2
+        },
+        {
+         "id": "docs-fix",
+         "name": "docs-fix",
+         "kind": "Isolation",
+         "branch": "docs/setup-guide",
+         "head": "9d3f6e1",
+         "state": "Ready",
+         "changes": 0,
+         "unsent": 2,
+         "running": 0,
+         "decisions": 0
+        },
+        {
+         "id": "spec-draft",
+         "name": "spec-draft",
+         "kind": "Isolation",
+         "branch": "feature/spec-draft",
+         "head": "51c08ab",
+         "state": "Removing",
+         "changes": 0,
+         "unsent": 0,
+         "running": 0,
+         "decisions": 0
+        }
+       ],
+       "branches": [
+        {
+         "name": "main",
+         "head": "4a92f10"
+        },
+        {
+         "name": "feature/ui-perf",
+         "head": "e71bc28"
+        },
+        {
+         "name": "docs/setup-guide",
+         "head": "9d3f6e1"
+        }
+       ]
+      },
+      {
+       "id": "beacon",
+       "name": "Beacon",
+       "path": "/srv/git/beacon",
+       "origin": "https://git.example.com/beacon/beacon.git",
+       "link": "Linked",
+       "right": "Write",
+       "spaces": [
+        {
+         "id": "main",
+         "name": "メイン",
+         "kind": "Direct",
+         "branch": "main",
+         "head": "6be0d74",
+         "state": "Ready",
+         "changes": 0,
+         "unsent": 0,
+         "running": 0,
+         "decisions": 0
+        }
+       ],
+       "branches": [
+        {
+         "name": "main",
+         "head": "6be0d74"
+        }
+       ]
+      },
+      {
+       "id": "cinder",
+       "name": "Cinder",
+       "path": "/srv/git/cinder",
+       "link": "Unknown",
+       "right": "Unknown",
+       "spaces": [
+        {
+         "id": "main",
+         "name": "メイン",
+         "kind": "Direct",
+         "branch": "main",
+         "head": "0f4d2c9",
+         "state": "Ready",
+         "changes": 0,
+         "unsent": 0,
+         "running": 0,
+         "decisions": 0
+        }
+       ],
+       "branches": [
+        {
+         "name": "main",
+         "head": "0f4d2c9"
+        }
+       ]
+      }
+     ],
+     "requests": []
+    }
+   },
+   "取り込んだ後": {
+    "model": {
+     "status": "Ready",
+     "edit": true,
+     "repositories": [
+      {
+       "id": "atlas",
+       "name": "Atlas",
+       "path": "/srv/git/atlas",
+       "origin": "https://git.example.com/atlas/atlas.git",
+       "link": "Linked",
+       "right": "Write",
+       "spaces": [
+        {
+         "id": "main",
+         "name": "メイン",
+         "kind": "Direct",
+         "branch": "main",
+         "head": "c7e19d2",
+         "state": "Ready",
+         "changes": 0,
+         "unsent": 3,
+         "running": 4,
+         "decisions": 0
+        },
+        {
+         "id": "ui-perf",
+         "name": "ui-perf",
+         "kind": "Isolation",
+         "branch": "feature/ui-perf",
+         "head": "e71bc28",
+         "state": "Ready",
+         "changes": 11,
+         "unsent": 1,
+         "running": 2,
+         "decisions": 2
+        },
+        {
+         "id": "docs-fix",
+         "name": "docs-fix",
+         "kind": "Isolation",
+         "branch": "docs/setup-guide",
+         "head": "9d3f6e1",
+         "state": "Ready",
+         "changes": 0,
+         "unsent": 2,
+         "running": 0,
+         "decisions": 0
+        },
+        {
+         "id": "spec-draft",
+         "name": "spec-draft",
+         "kind": "Isolation",
+         "branch": "feature/spec-draft",
+         "head": "51c08ab",
+         "state": "Removing",
+         "changes": 0,
+         "unsent": 0,
+         "running": 0,
+         "decisions": 0
+        }
+       ],
+       "branches": [
+        {
+         "name": "main",
+         "head": "4a92f10"
+        },
+        {
+         "name": "feature/ui-perf",
+         "head": "e71bc28"
+        },
+        {
+         "name": "docs/setup-guide",
+         "head": "9d3f6e1"
+        }
+       ]
+      },
+      {
+       "id": "beacon",
+       "name": "Beacon",
+       "path": "/srv/git/beacon",
+       "origin": "https://git.example.com/beacon/beacon.git",
+       "link": "Linked",
+       "right": "Write",
+       "spaces": [
+        {
+         "id": "main",
+         "name": "メイン",
+         "kind": "Direct",
+         "branch": "main",
+         "head": "6be0d74",
+         "state": "Ready",
+         "changes": 0,
+         "unsent": 0,
+         "running": 0,
+         "decisions": 0
+        }
+       ],
+       "branches": [
+        {
+         "name": "main",
+         "head": "6be0d74"
+        }
+       ]
+      },
+      {
+       "id": "cinder",
+       "name": "Cinder",
+       "path": "/srv/git/cinder",
+       "link": "Unknown",
+       "right": "Unknown",
+       "spaces": [
+        {
+         "id": "main",
+         "name": "メイン",
+         "kind": "Direct",
+         "branch": "main",
+         "head": "0f4d2c9",
+         "state": "Ready",
+         "changes": 0,
+         "unsent": 0,
+         "running": 0,
+         "decisions": 0
+        }
+       ],
+       "branches": [
+        {
+         "name": "main",
+         "head": "0f4d2c9"
+        }
+       ]
+      }
+     ],
+     "requests": []
+    }
+   }
+  },
+  "使用中の作業領域": {
+   "ui-perf": {
+    "workspaceId": "ui-perf"
+   },
+   "メイン": {
+    "workspaceId": "main"
+   }
+  }
+ },
+ "events": {
+  "reread": [
+   {
+    "returns": true
+   }
+  ],
+  "compare": [
+   {
+    "args": [
+     "ui-perf",
+     "main"
+    ],
+    "returns": {
+     "from": "ui-perf",
+     "to": "main",
+     "fromHead": "e71bc28",
+     "toHead": "4a92f10",
+     "commits": [
+      {
+       "id": "e71bc28",
+       "title": "差分の先頭200行を先に描画"
+      },
+      {
+       "id": "8fd230c",
+       "title": "描画前にすべての行を展開"
+      },
+      {
+       "id": "bea9403",
+       "title": "通知の文言を統一"
+      },
+      {
+       "id": "c18ae70",
+       "title": "描画計測を追加"
+      }
+     ],
+     "files": 5
+    }
+   },
+   {
+    "args": [
+     "docs-fix",
+     "main"
+    ],
+    "returns": {
+     "from": "docs-fix",
+     "to": "main",
+     "fromHead": "9d3f6e1",
+     "toHead": "4a92f10",
+     "commits": [
+      {
+       "id": "9d3f6e1",
+       "title": "導入手順の古いリンクを直す"
+      },
+      {
+       "id": "70be2c4",
+       "title": "導入手順に前提の版を書く"
+      }
+     ],
+     "files": 2
+    }
+   },
+   {
+    "args": [
+     "main",
+     "ui-perf"
+    ],
+    "returns": {
+     "from": "main",
+     "to": "ui-perf",
+     "fromHead": "4a92f10",
+     "toHead": "e71bc28",
+     "commits": [],
+     "files": 0
+    }
+   },
+   {
+    "args": [
+     "main",
+     "docs-fix"
+    ],
+    "returns": {
+     "from": "main",
+     "to": "docs-fix",
+     "fromHead": "4a92f10",
+     "toHead": "9d3f6e1",
+     "commits": [],
+     "files": 0
+    }
+   },
+   {
+    "args": [
+     "docs-fix",
+     "ui-perf"
+    ],
+    "returns": {
+     "from": "docs-fix",
+     "to": "ui-perf",
+     "fromHead": "9d3f6e1",
+     "toHead": "e71bc28",
+     "commits": [
+      {
+       "id": "9d3f6e1",
+       "title": "導入手順の古いリンクを直す"
+      },
+      {
+       "id": "70be2c4",
+       "title": "導入手順に前提の版を書く"
+      }
+     ],
+     "files": 2
+    }
+   },
+   {
+    "args": [
+     "ui-perf",
+     "docs-fix"
+    ],
+    "returns": {
+     "from": "ui-perf",
+     "to": "docs-fix",
+     "fromHead": "e71bc28",
+     "toHead": "9d3f6e1",
+     "commits": [
+      {
+       "id": "e71bc28",
+       "title": "差分の先頭200行を先に描画"
+      },
+      {
+       "id": "8fd230c",
+       "title": "描画前にすべての行を展開"
+      },
+      {
+       "id": "bea9403",
+       "title": "通知の文言を統一"
+      },
+      {
+       "id": "c18ae70",
+       "title": "描画計測を追加"
+      }
+     ],
+     "files": 5
+    }
+   }
+  ],
+  "operate": [
+   {
+    "args": [
+     {
+      "do": "merge",
+      "from": "ui-perf",
+      "to": "main",
+      "fromHead": {
+       "$": "any"
+      },
+      "toHead": {
+       "$": "any"
+      }
+     }
+    ],
+    "returns": {
+     "status": "Conflicted",
+     "text": "feature/ui-perf を main へ取り込みましたが、2件のファイルで競合しました。取り込みは、まだ終わっていません。"
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "merge",
+      "from": "docs-fix",
+      "to": "main",
+      "fromHead": {
+       "$": "any"
+      },
+      "toHead": {
+       "$": "any"
+      }
+     }
+    ],
+    "returns": {
+     "status": "Done",
+     "text": "docs/setup-guide の 2件のコミットを、main へ取り込みました。まだ送っていません。"
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "merge",
+      "from": "ui-perf",
+      "to": "docs-fix",
+      "fromHead": {
+       "$": "any"
+      },
+      "toHead": {
+       "$": "any"
+      }
+     }
+    ],
+    "from": {},
+    "returns": {
+     "status": "Unknown",
+     "text": "",
+     "request": "R-0024"
+    },
+    "set": {
+     "requests": [
+      {
+       "id": "R-0024",
+       "target": "merge",
+       "label": "マージ",
+       "command": {
+        "$": "raised",
+        "at": 0
+       }
+      }
+     ]
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "inquire",
+      "request": "R-0024"
+     }
+    ],
+    "from": {},
+    "returns": {
+     "status": "Refused",
+     "text": "取り込みは行われていませんでした。もう一度、照合してから取り込めます。"
+    },
+    "set": {
+     "requests": []
+    }
+   }
+  ]
+ },
+ "view": {
+  "address": {
+   "内容": "content",
+   "使用中の作業領域": "using"
+  },
+  "hint": "ui-perf からメインへの取り込みは競合が残る例、docs-fix からメインは取り込める例、ui-perf から docs-fix は結果が分からない例です。docs-fix から ui-perf は、取り込み先に未確定の変更があるため止まります。"
+ }
+}

@@ -1,4 +1,4 @@
-import {all,attr,bind,choose,concat,type Definition,equals,event,not,present,raised,str,style} from '@crdd/design'
+import {all,any,attr,bind,choose,concat,type Definition,equals,event,not,present,raised,str,style} from '@crdd/design'
 import type {SplitViewMethods as Methods,SplitViewScope as Scope} from '@ui/Standard/SplitView'
 import type {SplitBoundary,SplitPlan,SplitRegion,SplitSize,SplitTrack} from '@ui/Standard/SplitView'
 // 配分の計算。領域の並びと、覚えた大きさ、測った長さだけから求める。領域に何を置いたかは知らない。割合（%）は、境界を除いた並びの長さを 100 とする。
@@ -56,7 +56,9 @@ function allocated(regions:readonly SplitRegion[],shown:readonly number[],sizes:
  const kept=items.filter(x=>x.region.keep&&x.kind!=='content'),others=items.filter(x=>!kept.includes(x)),
   fixed=total(others,x=>x.kind==='px'?sizes.find(y=>y.region===x.index)?.size??x.region.length??0:x.kind==='content'?lengths[x.index]??0:0),
   room=100-total(others,x=>x.kind==='share'?x.least:0)
- return {tracks,boundaries,floor:items.length>1&&kept.length&&room>0?(least*kept.length+fixed)*100/room:0}
+ // 閉じた領域も一件持つ。場所を取らないため、大きさは使わない。
+ const closed=regions.flatMap((_,region):SplitTrack[]=>shown.includes(region)?[]:[{region,mode:'Fill',size:1}])
+ return {tracks:[...tracks,...closed],boundaries,floor:items.length>1&&kept.length&&room>0?(least*kept.length+fixed)*100/room:0}
 }
 /** 境界を value（直前の領域の割合）へ動かした後の、覚える大きさ。触れていない領域の望む割合は、制約で違って見えていても変えない。 */
 function moved(regions:readonly SplitRegion[],shown:readonly number[],sizes:readonly SplitSize[],measured:Measured,after:number,value:number):SplitSize[]{
@@ -107,7 +109,7 @@ export default {
   SplitMeasured:{available:'number',bands:'number',least:'number',lengths:'number[]'},
   SplitTrack:{region:'number',mode:'SplitMode',size:'number'},
   SplitBoundary:{after:'number',name:'text',value:'number',min:'number',max:'number',fixed:'boolean'},
-  SplitPane:{at:'number',content:'slot',link:'TabPanel.PanelLink?',mode:'SplitMode',weight:'number',size:'number',visibility:'SplitVisibility',edge:'SplitBoundary?'},
+  SplitPane:{at:'number',content:'slot',link:'TabPanel.PanelLink?',track:'SplitTrack?',visibility:'SplitVisibility',edge:'SplitBoundary?'},
   SplitAlong:['Width','Height'],
   SplitPlan:{tracks:'SplitTrack[]',boundaries:'SplitBoundary[]',floor:'number'}
  },
@@ -133,11 +135,11 @@ export default {
   floor:{type:'number',get:({plan,stacked,measured}:Scope)=>plan.floor>0&&!stacked?plan.floor+measured.bands:0,note:'並び全体に要る最小の長さ（px）。0 は、最小がない'},
   switched:{type:'boolean',get:({narrow}:Scope)=>narrow?.method==='Tabs'},
   tabs:{type:'Tabs.TabOption[]',get:({regions,own}:Scope)=>regions.map((r,i)=>({id:String(i),label:r.name,panel:own+'-'+i}))},
-  panes:{type:'SplitPane[]',get:({regions,children,switched,own,plan,shown,stacked}:Scope)=>regions.map((r,at)=>{
-   const track=plan.tracks.find(x=>x.region===at),mode=stacked?'Hug':track?.mode??'Fill',size=track?.size??1
-   return {at,content:children[at],link:switched?{name:own+'-'+at,value:String(at)}:r.panel,mode,weight:mode==='Fill'?size:1,size,
-    visibility:shown.includes(at)?r.visibility??'Visible':'Collapsed',edge:stacked?undefined:plan.boundaries.find(x=>x.after===at)}
-  })},
+  visibilities:{type:'SplitVisibility[]',note:'領域ごとの見せ方。配分には左右されない',get:({regions,shown}:Scope)=>regions.map((r,at)=>shown.includes(at)?r.visibility??'Visible':'Collapsed')},
+  panes:{type:'SplitPane[]',get:({regions,children,switched,own,plan,visibilities,stacked}:Scope)=>regions.map((r,at)=>({
+   at,content:children[at],link:switched?{name:own+'-'+at,value:String(at)}:r.panel,visibility:visibilities[at]!,
+   track:plan.tracks.find(x=>x.region===at),edge:stacked?undefined:plan.boundaries.find(x=>x.after===at)
+  }))},
   layout:{type:'text',get:({along,stacked,plan,styles}:Scope)=>JSON.stringify([along,stacked,plan.tracks.map(x=>[x.region,x.mode]),plan.boundaries.map(x=>x.after),styles.Region.MinWidth,styles.Region.MinHeight]),note:'測り直す契機。並びと境界の置き方'},
   seen:{type:'text',get:({shown,regions}:Scope)=>shown.filter(i=>regions[i]!.visibility!=='Hidden').join(),note:'見えている領域'}
  },
@@ -198,10 +200,10 @@ export default {
      MinWidth:choose(all(equals('along','Width'),'floor'),{value:bind('floor'),unit:'px'}),MinHeight:choose(all(equals('along','Height'),'floor'),{value:bind('floor'),unit:'px'})},
     children:[{group:[
      // 並びの向きの大きさと表示だけを領域ごとに決める。
-     {part:'Panel',of:'TabPanel.Primary',props:{panel:bind('pane.link'),tabStop:false,onMeasure:choose(equals('pane.mode','Hug'),event('fitted'))},
+     {part:'Panel',of:'TabPanel.Primary',props:{panel:bind('pane.link'),tabStop:false,onMeasure:choose(any('stacked',equals('pane.track.mode','Hug')),event('fitted'))},
       appearance:{Container:choose(equals('along','Width'),
-       {Visibility:bind('pane.visibility'),WidthMode:bind('pane.mode'),WidthWeight:bind('pane.weight'),Width:choose(equals('pane.mode','Fixed'),{value:bind('pane.size'),unit:'px'})},
-       {Visibility:bind('pane.visibility'),HeightMode:bind('pane.mode'),HeightWeight:bind('pane.weight'),Height:choose(equals('pane.mode','Fixed'),{value:bind('pane.size'),unit:'px'})})},
+       {Visibility:bind('pane.visibility'),WidthMode:choose('stacked','Hug',bind('pane.track.mode')),WidthWeight:choose(all(not('stacked'),equals('pane.track.mode','Fill')),bind('pane.track.size'),1),Width:choose(all(not('stacked'),equals('pane.track.mode','Fixed')),{value:bind('pane.track.size'),unit:'px'})},
+       {Visibility:bind('pane.visibility'),HeightMode:choose('stacked','Hug',bind('pane.track.mode')),HeightWeight:choose(all(not('stacked'),equals('pane.track.mode','Fill')),bind('pane.track.size'),1),Height:choose(all(not('stacked'),equals('pane.track.mode','Fixed')),{value:bind('pane.track.size'),unit:'px'})})},
       children:[{value:bind('pane.content')}]},
      {part:'ColumnSplitter',of:'Splitter.Vertical',when:all(present('pane.edge'),equals('along','Width')),props:{...border,label:str('Standard.Layout.RegionWidth',{name:bind('pane.edge.name')})}},
      {part:'RowSplitter',of:'Splitter.Horizontal',when:all(present('pane.edge'),equals('along','Height')),props:{...border,label:str('Standard.Layout.RegionHeight',{name:bind('pane.edge.name')})}}

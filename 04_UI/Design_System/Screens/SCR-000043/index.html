@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCR-000043 管理者の交代</title>
+<link rel="stylesheet" href="../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../Viewer/viewer.css">
+<script defer src="../../index.js"></script>
+<script defer src="../../Products/Workbench/system.js"></script>
+<script defer src="../../Screens/SCR-000043/SCR-000043.js"></script>
+<script defer src="../../Viewer/viewer.js"></script>
+</head><body data-owner="UI-000021" data-id="SCR-000043">
+<div class="doc"><div class="top"><div><div class="eyebrow">SCR-000043 ／ 第1版・内容未承認</div><h1 id="title">管理者の交代</h1></div><div id="tools" class="controls"></div></div>
+<div class="spec"><aside>
+<section id="purpose"><h2>概要と責務</h2>
+<p>後任が実際に管理できることを確かめてから、前任の管理の役割を外す画面。対応する設計判断は UI-000021 の K016。</p>
+<h3 id="frame">置く側との分担</h3>
+<div class="recordTable"><table><thead><tr><th>担当</th><th>決めること</th></tr></thead><tbody><tr><td>置く側の UI</td><td>候補の資格・管理できるかの確認、解除の反映</td></tr><tr><td>この画面</td><td>後任の選択、解除の確認、結果の照会</td></tr></tbody></table></div>
+<ul><li>手続きは番号で続きから開ける。</li></ul></section>
+<section><h2>設計根拠</h2>
+<h3 id="K001">K001 継続者の資格</h3>
+<ul><li>候補ごとに、本人との結び付きと有効な資格を示し、確かめ残しがあればその項目を示す。</li><li>招待中の人と、確かめられない人は、後任にできない。</li><li>ほかに管理者がいなければ、登録へ進む操作を示す。</li></ul>
+<h3 id="K002">K002 後任の実効確認</h3>
+<ul><li>役割を付けたことと、本人が管理できると確かめたことを分ける。</li><li>確かめるまで、前任の役割は外せない。</li></ul>
+<h3 id="K003">K003 前任の解除と履歴</h3>
+<ul><li>外す人と、以後に管理する人を示して確かめる。</li><li>経路ごとの反映を示し、すべてを確かめるまで完了にしない。</li><li>記録を時刻の順に残す。</li></ul></section>
+<section id="layout"><h2>配置</h2>
+<div class="recordTable"><table><thead><tr><th>幅</th><th>配置</th></tr></thead><tbody><tr><td>広い幅・狭い幅</td><td>一枚の領域に、節を順に並べる。節の見出しから移れる。結果と、結果の分からない依頼は、節より前に常に置く</td></tr></tbody></table></div></section>
+<section id="guard"><h2>適用条件・保証</h2>
+<ul><li>操作には、確かめた内容の版（<code>revision</code>）を添える。渡す側は実行の直前に権限と版を確かめ直し、変わっていれば何もせずに理由を返す。</li><li>結果が分からない依頼は、依頼の番号を示し、照会で確かめる。もう一度同じ依頼を出さない。</li><li>後任を替えたら、管理できるかの確認をやり直す。</li><li>開けるのは管理者だけとする。</li><li>着いた対象と届いた内容の対象が違う間は、取得中とする。前の対象の内容を示さない。</li><li>取得中・取得できない・権限なしを、0件や完了と区別する。</li></ul></section>
+<section id="validation"><h2>検証・未決事項</h2>
+<div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>D案との差</td><td>D案に画面がないため、既存の画面と同じ部品と配置で候補を作った</td></tr><tr><td>未決</td><td>後任への確認の頼み方（通知の手段）</td></tr><tr><td>見本の限界</td><td>Yuki を管理者に変えても、候補の資格には反映しない</td></tr><tr><td>見本の限界</td><td>失効や利用終了を求めた後に Ren の役割を変えて戻すと、止めた交代が、後任を選ぶ所から始まる</td></tr><tr><td>見本の限界</td><td>失効・利用終了・役割の変更で交代を止めると、それまでの操作の記録と、結果が分からない依頼は引き継がない</td></tr><tr><td>見本の限界</td><td>進み具合を持つ枠は一つだけで、別の対象を開くと、前の対象の途中の進み具合は残らない</td></tr><tr><td>未評価</td><td>読み上げ、実機</td></tr></tbody></table></div></section>
+<section><h2>履歴</h2>
+<p>第1版（候補）　D案にない画面のため、要求と設計根拠の K016（<code class="source">04_UI/Definitions/UI-000021/ui_definition.md#design-rationale</code>）から起こした。</p></section>
+<p class="muted">ds.6 ／ <code class="source">04_UI/Definitions/SCR-000043/screen_definition.md</code> ／ <a href="../../Screens/UI-000021/index.html#ref-SCR-000043">直接・内包利用と版</a> ／ <a href="../../Screens/UI-000021/flow.html?scene=SCR-000043">画面遷移</a></p></aside><div><div id="views"></div></div></div></div>
+<main class="product" hidden data-id="SCR-000043" data-view-choices="{&quot;UI-000021.Handover&quot;:&quot;UI-000021 を含む&quot;,&quot;single&quot;:&quot;画面だけ&quot;}"><div id="screen"></div></main>
+</body></html>

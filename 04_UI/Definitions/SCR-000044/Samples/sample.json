@@ -1,0 +1,115 @@
+{
+ "properties": {
+  "model": {
+   "status": "Ready",
+   "revision": "rv-1",
+   "stage": "Before",
+   "instructor": "山田 香織（管理者）",
+   "targets": [
+    {"id": "kaori", "label": "山田 香織", "administrator": true, "self": true},
+    {"id": "ren", "label": "Ren", "administrator": true, "self": false},
+    {"id": "yuki", "label": "Yuki", "administrator": false, "self": false},
+    {"id": "mio", "label": "Mio", "administrator": false, "self": false},
+    {"id": "kai", "label": "Kai", "administrator": false, "self": false}
+   ],
+   "routes": [],
+   "managers": {
+    "id": "managers",
+    "label": "管理できる人",
+    "state": "Waiting",
+    "detail": "失効した後に確かめます"
+   },
+   "others": [],
+   "records": [],
+   "requests": []
+  },
+  "memoryId": "見本",
+  "narrow": {
+   "$": "viewing",
+   "path": "narrow"
+  }
+ },
+ "options": {
+  "内容": {
+   "通常": {
+    "model": {"status": "Ready", "revision": "rv-1", "stage": "Before", "instructor": "山田 香織（管理者）", "targets": [{"id": "kaori", "label": "山田 香織", "administrator": true, "self": true}, {"id": "ren", "label": "Ren", "administrator": true, "self": false}, {"id": "yuki", "label": "Yuki", "administrator": false, "self": false}, {"id": "mio", "label": "Mio", "administrator": false, "self": false}, {"id": "kai", "label": "Kai", "administrator": false, "self": false}], "routes": [], "managers": {"id": "managers", "label": "管理できる人", "state": "Waiting", "detail": "失効した後に確かめます"}, "others": [], "records": [], "requests": []}
+   },
+   "一部だけ反映": {
+    "model": {"status": "Ready", "revision": "rv-1", "stage": "Revoking", "instructor": "山田 香織（管理者）", "targets": [{"id": "kaori", "label": "山田 香織", "administrator": true, "self": true}, {"id": "ren", "label": "Ren", "administrator": true, "self": false}, {"id": "yuki", "label": "Yuki", "administrator": false, "self": false}, {"id": "mio", "label": "Mio", "administrator": false, "self": false}, {"id": "kai", "label": "Kai", "administrator": false, "self": false}], "routes": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Unknown", "detail": "応答がなく、確かめられません"}, {"id": "run", "label": "進行中の実行", "state": "Waiting", "detail": "新しい操作は止めました。始まっている処理の終わりを待っています"}], "managers": {"id": "managers", "label": "管理できる人", "state": "Waiting", "detail": "失効した後に確かめます"}, "others": [{"id": "seat", "label": "承認者としての指定", "state": "Done", "detail": "承認者に指定されていません"}, {"id": "proc", "label": "進めている手続き", "state": "Done", "detail": "この人が関わる交代を止めました"}], "records": [{"id": "AR-0062", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "Ren を緊急失効"}], "requests": [], "target": "ren"}
+   },
+   "反映を確かめた後": {
+    "model": {"status": "Ready", "revision": "rv-1", "stage": "Done", "instructor": "山田 香織（管理者）", "targets": [{"id": "kaori", "label": "山田 香織", "administrator": true, "self": true}, {"id": "ren", "label": "Ren", "administrator": true, "self": false}, {"id": "yuki", "label": "Yuki", "administrator": false, "self": false}, {"id": "mio", "label": "Mio", "administrator": false, "self": false}, {"id": "kai", "label": "Kai", "administrator": false, "self": false}], "routes": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "run", "label": "進行中の実行", "state": "Done", "at": "2026-12-23 11:00"}], "managers": {"id": "managers", "label": "管理できる人", "state": "Waiting", "detail": "失効した後に確かめます"}, "others": [{"id": "seat", "label": "承認者としての指定", "state": "Done", "detail": "承認者に指定されていません"}, {"id": "proc", "label": "進めている手続き", "state": "Done", "detail": "この人が関わる交代を止めました"}], "records": [{"id": "AR-0062", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "Ren を緊急失効"}], "requests": [], "target": "ren"}
+   },
+   "管理できる人がいない": {
+    "model": {"status": "Ready", "revision": "rv-1", "stage": "Done", "instructor": "山田 香織（管理者）", "targets": [{"id": "kaori", "label": "山田 香織", "administrator": true, "self": true}, {"id": "ren", "label": "Ren", "administrator": true, "self": false}, {"id": "yuki", "label": "Yuki", "administrator": false, "self": false}, {"id": "mio", "label": "Mio", "administrator": false, "self": false}, {"id": "kai", "label": "Kai", "administrator": false, "self": false}], "routes": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "run", "label": "進行中の実行", "state": "Done", "at": "2026-12-23 11:00"}], "managers": {"id": "managers", "label": "管理できる人", "state": "Blocked", "detail": "登録された管理者のうち、管理できると確かめた人はいません", "at": "2026-12-23 11:00"}, "others": [{"id": "seat", "label": "承認者としての指定", "state": "Done", "detail": "承認者に指定されていません"}, {"id": "proc", "label": "進めている手続き", "state": "Done", "detail": "この人が関わる交代を止めました"}], "records": [{"id": "AR-0061", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "山田 香織 を緊急失効"}], "requests": [], "target": "kaori"}
+   },
+   "自分の反映待ち": {
+    "model": {"status": "Ready", "revision": "rv-1", "stage": "Revoking", "instructor": "山田 香織（管理者）", "targets": [{"id": "kaori", "label": "山田 香織", "administrator": true, "self": true}, {"id": "ren", "label": "Ren", "administrator": true, "self": false}, {"id": "yuki", "label": "Yuki", "administrator": false, "self": false}, {"id": "mio", "label": "Mio", "administrator": false, "self": false}, {"id": "kai", "label": "Kai", "administrator": false, "self": false}], "routes": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Unknown", "detail": "応答がなく、確かめられません"}, {"id": "run", "label": "進行中の実行", "state": "Waiting", "detail": "新しい操作は止めました。始まっている処理の終わりを待っています"}], "managers": {"id": "managers", "label": "管理できる人", "state": "Waiting", "detail": "失効した後に確かめます"}, "others": [{"id": "seat", "label": "承認者としての指定", "state": "Done", "detail": "承認者に指定されていません"}, {"id": "proc", "label": "進めている手続き", "state": "Done", "detail": "この人が関わる交代を止めました"}], "records": [{"id": "AR-0061", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "山田 香織 を緊急失効"}], "requests": [], "target": "kaori"}
+   },
+   "Yukiの反映待ち": {
+    "model": {"status": "Ready", "revision": "rv-1", "stage": "Revoking", "instructor": "山田 香織（管理者）", "targets": [{"id": "kaori", "label": "山田 香織", "administrator": true, "self": true}, {"id": "ren", "label": "Ren", "administrator": true, "self": false}, {"id": "yuki", "label": "Yuki", "administrator": false, "self": false}, {"id": "mio", "label": "Mio", "administrator": false, "self": false}, {"id": "kai", "label": "Kai", "administrator": false, "self": false}], "routes": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Unknown", "detail": "応答がなく、確かめられません"}, {"id": "run", "label": "進行中の実行", "state": "Waiting", "detail": "新しい操作は止めました。始まっている処理の終わりを待っています"}], "managers": {"id": "managers", "label": "管理できる人", "state": "Waiting", "detail": "失効した後に確かめます"}, "others": [{"id": "seat", "label": "承認者としての指定", "state": "Done", "detail": "この人の承認は使えません"}, {"id": "proc", "label": "進めている手続き", "state": "Done", "detail": "この人が関わる交代はありません"}], "records": [{"id": "AR-0063", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "Yuki を緊急失効"}], "requests": [], "target": "yuki"}
+   },
+   "Mioの反映待ち": {
+    "model": {"status": "Ready", "revision": "rv-1", "stage": "Revoking", "instructor": "山田 香織（管理者）", "targets": [{"id": "kaori", "label": "山田 香織", "administrator": true, "self": true}, {"id": "ren", "label": "Ren", "administrator": true, "self": false}, {"id": "yuki", "label": "Yuki", "administrator": false, "self": false}, {"id": "mio", "label": "Mio", "administrator": false, "self": false}, {"id": "kai", "label": "Kai", "administrator": false, "self": false}], "routes": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Unknown", "detail": "応答がなく、確かめられません"}, {"id": "run", "label": "進行中の実行", "state": "Waiting", "detail": "新しい操作は止めました。始まっている処理の終わりを待っています"}], "managers": {"id": "managers", "label": "管理できる人", "state": "Waiting", "detail": "失効した後に確かめます"}, "others": [{"id": "seat", "label": "承認者としての指定", "state": "Done", "detail": "この人の承認は使えません"}, {"id": "proc", "label": "進めている手続き", "state": "Done", "detail": "この人が関わる交代はありません"}], "records": [{"id": "AR-0064", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "Mio を緊急失効"}], "requests": [], "target": "mio"}
+   },
+   "Kaiの反映待ち": {
+    "model": {"status": "Ready", "revision": "rv-1", "stage": "Revoking", "instructor": "山田 香織（管理者）", "targets": [{"id": "kaori", "label": "山田 香織", "administrator": true, "self": true}, {"id": "ren", "label": "Ren", "administrator": true, "self": false}, {"id": "yuki", "label": "Yuki", "administrator": false, "self": false}, {"id": "mio", "label": "Mio", "administrator": false, "self": false}, {"id": "kai", "label": "Kai", "administrator": false, "self": false}], "routes": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Unknown", "detail": "応答がなく、確かめられません"}, {"id": "run", "label": "進行中の実行", "state": "Waiting", "detail": "新しい操作は止めました。始まっている処理の終わりを待っています"}], "managers": {"id": "managers", "label": "管理できる人", "state": "Waiting", "detail": "失効した後に確かめます"}, "others": [{"id": "seat", "label": "承認者としての指定", "state": "Done", "detail": "承認者に指定されていません"}, {"id": "proc", "label": "進めている手続き", "state": "Done", "detail": "この人が関わる交代はありません"}], "records": [{"id": "AR-0065", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "Kai を緊急失効"}], "requests": [], "target": "kai"}
+   },
+   "結果が分からない": {
+    "model": {"status": "Ready", "revision": "rv-1", "stage": "Before", "instructor": "山田 香織（管理者）", "targets": [{"id": "kaori", "label": "山田 香織", "administrator": true, "self": true}, {"id": "ren", "label": "Ren", "administrator": true, "self": false}, {"id": "yuki", "label": "Yuki", "administrator": false, "self": false}, {"id": "mio", "label": "Mio", "administrator": false, "self": false}, {"id": "kai", "label": "Kai", "administrator": false, "self": false}], "routes": [], "managers": {"id": "managers", "label": "管理できる人", "state": "Waiting", "detail": "失効した後に確かめます"}, "others": [], "records": [], "requests": [{"id": "R-0062", "label": "緊急失効", "command": {"do": "revoke", "user": "ren", "basis": "不審な操作の報告", "revision": "rv-1"}}]}
+   },
+   "取得中": {
+    "model": {"status": "Loading", "revision": "rv-1", "stage": "Before", "instructor": "山田 香織（管理者）", "targets": [{"id": "kaori", "label": "山田 香織", "administrator": true, "self": true}, {"id": "ren", "label": "Ren", "administrator": true, "self": false}, {"id": "yuki", "label": "Yuki", "administrator": false, "self": false}, {"id": "mio", "label": "Mio", "administrator": false, "self": false}, {"id": "kai", "label": "Kai", "administrator": false, "self": false}], "routes": [], "managers": {"id": "managers", "label": "管理できる人", "state": "Waiting", "detail": "失効した後に確かめます"}, "others": [], "records": [], "requests": []}
+   },
+   "取得できない": {
+    "model": {"status": "Failure", "revision": "rv-1", "stage": "Before", "instructor": "山田 香織（管理者）", "targets": [{"id": "kaori", "label": "山田 香織", "administrator": true, "self": true}, {"id": "ren", "label": "Ren", "administrator": true, "self": false}, {"id": "yuki", "label": "Yuki", "administrator": false, "self": false}, {"id": "mio", "label": "Mio", "administrator": false, "self": false}, {"id": "kai", "label": "Kai", "administrator": false, "self": false}], "routes": [], "managers": {"id": "managers", "label": "管理できる人", "state": "Waiting", "detail": "失効した後に確かめます"}, "others": [], "records": [], "requests": []}
+   },
+   "権限なし": {
+    "model": {"status": "Denied", "revision": "rv-1", "stage": "Before", "instructor": "山田 香織（管理者）", "targets": [{"id": "kaori", "label": "山田 香織", "administrator": true, "self": true}, {"id": "ren", "label": "Ren", "administrator": true, "self": false}, {"id": "yuki", "label": "Yuki", "administrator": false, "self": false}, {"id": "mio", "label": "Mio", "administrator": false, "self": false}, {"id": "kai", "label": "Kai", "administrator": false, "self": false}], "routes": [], "managers": {"id": "managers", "label": "管理できる人", "state": "Waiting", "detail": "失効した後に確かめます"}, "others": [], "records": [], "requests": []}
+   }
+  },
+  "渡された対象": {
+   "なし": {},
+   "Ren": {
+    "arrival": "ren"
+   },
+   "Kai": {
+    "arrival": "kai"
+   }
+  },
+  "元の画面": {
+   "なし": {},
+   "元の画面から": {
+    "origin": "ユーザー管理へ戻る"
+   }
+  }
+ },
+ "events": {
+  "execute": [
+   {"args": [{"do": "revoke", "user": "kaori", "basis": {"$": "any"}, "revision": {"$": "any"}}], "from": {"model": {"stage": "Before"}}, "returns": {"status": "Done", "text": "失効を求めました。反映を確かめられない経路があります。"}, "set": {"model": {"$": "change", "to": {"stage": "Revoking", "target": "kaori", "routes": [{"id": "web", "label": "画面の利用", "state": "Waiting", "detail": "反映を待っています"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Unknown", "detail": "応答がなく、確かめられません"}, {"id": "run", "label": "進行中の実行", "state": "Waiting", "detail": "新しい操作は止めました。始まっている処理の終わりを待っています"}], "others": [{"id": "seat", "label": "承認者としての指定", "state": "Done", "detail": "承認者に指定されていません"}, {"id": "proc", "label": "進めている手続き", "state": "Done", "detail": "この人が関わる交代を止めました"}], "records": {"$": "items", "key": "id", "first": true, "remove": ["AR-0061"], "add": [{"id": "AR-0061", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "山田 香織 を緊急失効", "user": "kaori"}]}}}}},
+   {"args": [{"do": "revoke", "user": "ren", "basis": {"$": "any"}, "revision": {"$": "any"}}], "from": {"model": {"stage": "Before"}}, "returns": {"status": "Done", "text": "失効を求めました。反映を確かめられない経路があります。"}, "set": {"model": {"$": "change", "to": {"stage": "Revoking", "target": "ren", "routes": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Unknown", "detail": "応答がなく、確かめられません"}, {"id": "run", "label": "進行中の実行", "state": "Waiting", "detail": "新しい操作は止めました。始まっている処理の終わりを待っています"}], "others": [{"id": "seat", "label": "承認者としての指定", "state": "Done", "detail": "承認者に指定されていません"}, {"id": "proc", "label": "進めている手続き", "state": "Done", "detail": "この人が関わる交代を止めました"}], "records": {"$": "items", "key": "id", "first": true, "remove": ["AR-0062"], "add": [{"id": "AR-0062", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "Ren を緊急失効", "user": "ren"}]}}}}},
+   {"args": [{"do": "revoke", "user": "yuki", "basis": {"$": "any"}, "revision": {"$": "any"}}], "from": {"model": {"stage": "Before"}}, "returns": {"status": "Done", "text": "失効を求めました。反映を確かめられない経路があります。"}, "set": {"model": {"$": "change", "to": {"stage": "Revoking", "target": "yuki", "routes": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Unknown", "detail": "応答がなく、確かめられません"}, {"id": "run", "label": "進行中の実行", "state": "Waiting", "detail": "新しい操作は止めました。始まっている処理の終わりを待っています"}], "others": [{"id": "seat", "label": "承認者としての指定", "state": "Done", "detail": "この人の承認は使えません"}, {"id": "proc", "label": "進めている手続き", "state": "Done", "detail": "この人が関わる交代はありません"}], "records": {"$": "items", "key": "id", "first": true, "remove": ["AR-0063"], "add": [{"id": "AR-0063", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "Yuki を緊急失効", "user": "yuki"}]}}}}},
+   {"args": [{"do": "revoke", "user": "mio", "basis": {"$": "any"}, "revision": {"$": "any"}}], "from": {"model": {"stage": "Before"}}, "returns": {"status": "Done", "text": "失効を求めました。反映を確かめられない経路があります。"}, "set": {"model": {"$": "change", "to": {"stage": "Revoking", "target": "mio", "routes": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Unknown", "detail": "応答がなく、確かめられません"}, {"id": "run", "label": "進行中の実行", "state": "Waiting", "detail": "新しい操作は止めました。始まっている処理の終わりを待っています"}], "others": [{"id": "seat", "label": "承認者としての指定", "state": "Done", "detail": "この人の承認は使えません"}, {"id": "proc", "label": "進めている手続き", "state": "Done", "detail": "この人が関わる交代はありません"}], "records": {"$": "items", "key": "id", "first": true, "remove": ["AR-0064"], "add": [{"id": "AR-0064", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "Mio を緊急失効", "user": "mio"}]}}}}},
+   {"args": [{"do": "revoke", "user": "kai", "basis": {"$": "any"}, "revision": {"$": "any"}}], "from": {"model": {"stage": "Before", "requests": {"$": "items", "key": "id", "lacks": ["R-0062"]}}}, "returns": {"status": "Unknown", "text": ""}, "set": {"model": {"$": "change", "to": {"requests": {"$": "items", "key": "id", "add": [{"id": "R-0062", "label": "緊急失効", "command": {"$": "raised", "at": 0}}]}}}}},
+   {"args": [{"do": "inquire", "request": "R-0062"}], "from": {"model": {"requests": {"$": "items", "key": "id", "has": {"R-0062": {}}}}}, "returns": {"status": "Done", "text": "失効を受け付けていました。反映を確かめられない経路があります。"}, "set": {"model": {"$": "change", "to": {"requests": {"$": "items", "key": "id", "remove": ["R-0062"]}, "stage": "Revoking", "target": {"$": "now", "path": "requests.id=R-0062.command.user"}, "routes": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Unknown", "detail": "応答がなく、確かめられません"}, {"id": "run", "label": "進行中の実行", "state": "Waiting", "detail": "新しい操作は止めました。始まっている処理の終わりを待っています"}], "others": [{"id": "seat", "label": "承認者としての指定", "state": "Done", "detail": "承認者に指定されていません"}, {"id": "proc", "label": "進めている手続き", "state": "Done", "detail": "この人が関わる交代はありません"}], "records": {"$": "items", "key": "id", "first": true, "remove": ["AR-0065"], "add": [{"id": "AR-0065", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "Kai を緊急失効", "user": "kai"}]}}}}},
+   {"args": [{"do": "checkRoutes", "user": {"$": "any"}, "revision": {"$": "any"}}], "from": {"model": {"stage": "Revoking"}}, "returns": {"status": "Done", "text": "すべての経路で、失効を確かめました。"}, "set": {"model": {"$": "change", "to": {"stage": "Done", "routes": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "run", "label": "進行中の実行", "state": "Done", "at": "2026-12-23 11:00"}]}}}},
+   {"args": [{"do": "checkManagers", "user": "kaori", "revision": {"$": "any"}}], "from": {"model": {"target": "kaori"}}, "returns": {"status": "Done", "text": "管理できる人は、いないと確かめました。"}, "set": {"model": {"$": "change", "to": {"managers": {"id": "managers", "label": "管理できる人", "state": "Blocked", "detail": "登録された管理者のうち、管理できると確かめた人はいません", "at": "2026-12-23 11:00"}}}}},
+   {"args": [{"do": "checkManagers", "user": "yuki", "revision": {"$": "any"}}], "from": {"model": {"target": "yuki"}}, "returns": {"status": "Done", "text": "管理できる人が残っています。"}, "set": {"model": {"$": "change", "to": {"managers": {"id": "managers", "label": "管理できる人", "state": "Done", "detail": "1人が管理できることを確かめました", "at": "2026-12-23 11:00"}}}}},
+   {"args": [{"do": "checkManagers", "user": "mio", "revision": {"$": "any"}}], "from": {"model": {"target": "mio"}}, "returns": {"status": "Done", "text": "管理できる人が残っています。"}, "set": {"model": {"$": "change", "to": {"managers": {"id": "managers", "label": "管理できる人", "state": "Done", "detail": "1人が管理できることを確かめました", "at": "2026-12-23 11:00"}}}}},
+   {"args": [{"do": "checkManagers", "user": "kai", "revision": {"$": "any"}}], "from": {"model": {"target": "kai"}}, "returns": {"status": "Done", "text": "管理できる人が残っています。"}, "set": {"model": {"$": "change", "to": {"managers": {"id": "managers", "label": "管理できる人", "state": "Done", "detail": "1人が管理できることを確かめました", "at": "2026-12-23 11:00"}}}}},
+   {"args": [{"do": "checkManagers", "user": "ren", "revision": {"$": "any"}}], "from": {"model": {"target": "ren"}}, "returns": {"status": "Done", "text": "管理できる人が残っています。"}, "set": {"model": {"$": "change", "to": {"managers": {"id": "managers", "label": "管理できる人", "state": "Done", "detail": "1人が管理できることを確かめました", "at": "2026-12-23 11:00"}}}}}
+  ],
+  "refresh": [
+   {"returns": true}
+  ]
+ },
+ "view": {
+  "address": {
+   "内容": "content",
+   "元の画面": "from",
+   "渡された対象": "target"
+  },
+  "unsaved": "unsaved",
+  "hint": "Kai の失効は、結果が分からなくなる例です。山田 香織（自分）を失効すると、管理できると確かめた人がいなくなる例になります。"
+ }
+}

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCR-000049 自分のデータと依頼</title>
+<link rel="stylesheet" href="../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../Viewer/viewer.css">
+<script defer src="../../index.js"></script>
+<script defer src="../../Products/Workbench/system.js"></script>
+<script defer src="../../Screens/SCR-000049/SCR-000049.js"></script>
+<script defer src="../../Viewer/viewer.js"></script>
+</head><body data-owner="UI-000021" data-id="SCR-000049">
+<div class="doc"><div class="top"><div><div class="eyebrow">SCR-000049 ／ 第1版・内容未承認</div><h1 id="title">自分のデータと依頼</h1></div><div id="tools" class="controls"></div></div>
+<div class="spec"><aside>
+<section id="purpose"><h2>概要と責務</h2>
+<p>本人の情報の使われ方を目的ごとに確かめ、許可の変更と、訂正・削除の依頼をする画面。対応する設計判断は UI-000021 の K017。</p>
+<h3 id="frame">置く側との分担</h3>
+<div class="recordTable"><table><thead><tr><th>担当</th><th>決めること</th></tr></thead><tbody><tr><td>置く側の UI</td><td>本人の情報の使われ方の取得、許可と依頼の受付</td></tr><tr><td>この画面</td><td>目的の選択、依頼の入力、許可の変更の確認、結果の照会</td></tr></tbody></table></div>
+<ul><li>本人にだけ渡す。ほかの利用者の情報は示さない。</li></ul></section>
+<section><h2>設計根拠</h2>
+<h3 id="K001">K001 利用目的と対象</h3>
+<ul><li>目的ごとに、使う情報・渡す先・見える人・残る期間・確かめた時点を示す。</li><li>いま保証していること、保証していないこと、今後の予定を分ける。</li></ul>
+<h3 id="K002">K002 訂正・削除依頼</h3>
+<ul><li>訂正か削除と、対象を書いて依頼する。</li><li>依頼しただけでは、訂正も削除もされていないことを示す。</li></ul>
+<h3 id="K003">K003 許可変更と撤回</h3>
+<ul><li>許可の変更は、訂正・削除の依頼とは別の操作とする。</li><li>取り消すときは、続く使い方と、すでに渡した情報を示して確かめる。</li><li>取り消したら、反映の確認を待たずに、新しい利用を止める。</li><li>欠かせない目的は、変えられない理由を示す。</li></ul>
+<h3 id="K004">K004 控えと未反映</h3>
+<ul><li>依頼と変更の控えを、番号・日時・まだ反映していない範囲と一緒に残す。</li><li>外部へ送った結果は、外部送信の画面で確かめる。</li></ul></section>
+<section id="layout"><h2>配置</h2>
+<div class="recordTable"><table><thead><tr><th>幅</th><th>配置</th></tr></thead><tbody><tr><td>広い幅</td><td>左に一覧、右に詳細。最初は等分で、境界を動かせる</td></tr><tr><td>狭い幅</td><td>一覧と詳細を一段ずつ切り替える。条件は一覧の段だけに置く</td></tr></tbody></table></div></section>
+<section id="guard"><h2>適用条件・保証</h2>
+<ul><li>操作には、確かめた内容の版（<code>revision</code>）を添える。渡す側は実行の直前に権限と版を確かめ直し、変わっていれば何もせずに理由を返す。</li><li>結果が分からない依頼は、依頼の番号を示し、照会で確かめる。もう一度同じ依頼を出さない。</li><li>書きかけの依頼を残して別の画面へ移る・ログアウトするときは、失う内容を示して確かめる。</li><li>取得中・取得できない・権限なしを、0件や完了と区別する。</li></ul></section>
+<section id="validation"><h2>検証・未決事項</h2>
+<div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>D案との差</td><td>D案に画面がないため、既存の画面と同じ部品と配置で候補を作った</td></tr><tr><td>未決</td><td>目的の分け方・保持の期間・保証の文は、見本の値</td></tr><tr><td>未評価</td><td>読み上げ、実機</td></tr></tbody></table></div></section>
+<section><h2>履歴</h2>
+<p>第1版（候補）　D案にない画面のため、要求と設計根拠の K017（<code class="source">04_UI/Definitions/UI-000021/ui_definition.md#design-rationale</code>）から起こした。</p></section>
+<p class="muted">ds.6 ／ <code class="source">04_UI/Definitions/SCR-000049/screen_definition.md</code> ／ <a href="../../Screens/UI-000021/index.html#ref-SCR-000049">直接・内包利用と版</a> ／ <a href="../../Screens/UI-000021/flow.html?scene=SCR-000049">画面遷移</a></p></aside><div><div id="views"></div></div></div></div>
+<main class="product" hidden data-id="SCR-000049" data-view-choices="{&quot;UI-000021.Personal&quot;:&quot;UI-000021 を含む&quot;,&quot;single&quot;:&quot;画面だけ&quot;}"><div id="screen"></div></main>
+</body></html>

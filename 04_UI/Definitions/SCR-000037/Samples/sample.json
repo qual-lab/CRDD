@@ -1,0 +1,865 @@
+{
+ "properties": {
+  "model": {
+   "status": "Ready",
+   "edit": true,
+   "repositories": [
+    {
+     "id": "atlas",
+     "name": "Atlas",
+     "path": "/srv/git/atlas",
+     "origin": "https://git.example.com/atlas/atlas.git",
+     "link": "Linked",
+     "right": "Write",
+     "spaces": [
+      {
+       "id": "main",
+       "name": "メイン",
+       "kind": "Direct",
+       "branch": "main",
+       "head": "4a92f10",
+       "state": "Ready",
+       "changes": 0,
+       "unsent": 0,
+       "running": 4,
+       "decisions": 0
+      },
+      {
+       "id": "ui-perf",
+       "name": "ui-perf",
+       "kind": "Isolation",
+       "branch": "feature/ui-perf",
+       "head": "e71bc28",
+       "state": "Ready",
+       "changes": 11,
+       "unsent": 1,
+       "running": 2,
+       "decisions": 2
+      },
+      {
+       "id": "docs-fix",
+       "name": "docs-fix",
+       "kind": "Isolation",
+       "branch": "docs/setup-guide",
+       "head": "9d3f6e1",
+       "state": "Ready",
+       "changes": 0,
+       "unsent": 2,
+       "running": 0,
+       "decisions": 0
+      },
+      {
+       "id": "spec-draft",
+       "name": "spec-draft",
+       "kind": "Isolation",
+       "branch": "feature/spec-draft",
+       "head": "51c08ab",
+       "state": "Removing",
+       "changes": 0,
+       "unsent": 0,
+       "running": 0,
+       "decisions": 0
+      }
+     ],
+     "branches": [
+      {
+       "name": "main",
+       "head": "4a92f10"
+      },
+      {
+       "name": "feature/ui-perf",
+       "head": "e71bc28"
+      },
+      {
+       "name": "docs/setup-guide",
+       "head": "9d3f6e1"
+      }
+     ]
+    },
+    {
+     "id": "beacon",
+     "name": "Beacon",
+     "path": "/srv/git/beacon",
+     "origin": "https://git.example.com/beacon/beacon.git",
+     "link": "Linked",
+     "right": "Write",
+     "spaces": [
+      {
+       "id": "main",
+       "name": "メイン",
+       "kind": "Direct",
+       "branch": "main",
+       "head": "6be0d74",
+       "state": "Ready",
+       "changes": 0,
+       "unsent": 0,
+       "running": 0,
+       "decisions": 0
+      }
+     ],
+     "branches": [
+      {
+       "name": "main",
+       "head": "6be0d74"
+      }
+     ]
+    },
+    {
+     "id": "cinder",
+     "name": "Cinder",
+     "path": "/srv/git/cinder",
+     "link": "Unknown",
+     "right": "Unknown",
+     "spaces": [
+      {
+       "id": "main",
+       "name": "メイン",
+       "kind": "Direct",
+       "branch": "main",
+       "head": "0f4d2c9",
+       "state": "Ready",
+       "changes": 0,
+       "unsent": 0,
+       "running": 0,
+       "decisions": 0
+      }
+     ],
+     "branches": [
+      {
+       "name": "main",
+       "head": "0f4d2c9"
+      }
+     ]
+    }
+   ],
+   "requests": []
+  }
+ },
+ "options": {
+  "内容": {
+   "通常": {
+    "model": {
+     "status": "Ready",
+     "edit": true,
+     "repositories": [
+      {
+       "id": "atlas",
+       "name": "Atlas",
+       "path": "/srv/git/atlas",
+       "origin": "https://git.example.com/atlas/atlas.git",
+       "link": "Linked",
+       "right": "Write",
+       "spaces": [
+        {
+         "id": "main",
+         "name": "メイン",
+         "kind": "Direct",
+         "branch": "main",
+         "head": "4a92f10",
+         "state": "Ready",
+         "changes": 0,
+         "unsent": 0,
+         "running": 4,
+         "decisions": 0
+        },
+        {
+         "id": "ui-perf",
+         "name": "ui-perf",
+         "kind": "Isolation",
+         "branch": "feature/ui-perf",
+         "head": "e71bc28",
+         "state": "Ready",
+         "changes": 11,
+         "unsent": 1,
+         "running": 2,
+         "decisions": 2
+        },
+        {
+         "id": "docs-fix",
+         "name": "docs-fix",
+         "kind": "Isolation",
+         "branch": "docs/setup-guide",
+         "head": "9d3f6e1",
+         "state": "Ready",
+         "changes": 0,
+         "unsent": 2,
+         "running": 0,
+         "decisions": 0
+        },
+        {
+         "id": "spec-draft",
+         "name": "spec-draft",
+         "kind": "Isolation",
+         "branch": "feature/spec-draft",
+         "head": "51c08ab",
+         "state": "Removing",
+         "changes": 0,
+         "unsent": 0,
+         "running": 0,
+         "decisions": 0
+        }
+       ],
+       "branches": [
+        {
+         "name": "main",
+         "head": "4a92f10"
+        },
+        {
+         "name": "feature/ui-perf",
+         "head": "e71bc28"
+        },
+        {
+         "name": "docs/setup-guide",
+         "head": "9d3f6e1"
+        }
+       ]
+      },
+      {
+       "id": "beacon",
+       "name": "Beacon",
+       "path": "/srv/git/beacon",
+       "origin": "https://git.example.com/beacon/beacon.git",
+       "link": "Linked",
+       "right": "Write",
+       "spaces": [
+        {
+         "id": "main",
+         "name": "メイン",
+         "kind": "Direct",
+         "branch": "main",
+         "head": "6be0d74",
+         "state": "Ready",
+         "changes": 0,
+         "unsent": 0,
+         "running": 0,
+         "decisions": 0
+        }
+       ],
+       "branches": [
+        {
+         "name": "main",
+         "head": "6be0d74"
+        }
+       ]
+      },
+      {
+       "id": "cinder",
+       "name": "Cinder",
+       "path": "/srv/git/cinder",
+       "link": "Unknown",
+       "right": "Unknown",
+       "spaces": [
+        {
+         "id": "main",
+         "name": "メイン",
+         "kind": "Direct",
+         "branch": "main",
+         "head": "0f4d2c9",
+         "state": "Ready",
+         "changes": 0,
+         "unsent": 0,
+         "running": 0,
+         "decisions": 0
+        }
+       ],
+       "branches": [
+        {
+         "name": "main",
+         "head": "0f4d2c9"
+        }
+       ]
+      }
+     ],
+     "requests": []
+    }
+   },
+   "登録した直後": {
+    "model": {
+     "status": "Ready",
+     "edit": true,
+     "repositories": [
+      {
+       "id": "atlas",
+       "name": "Atlas",
+       "path": "/srv/git/atlas",
+       "origin": "https://git.example.com/atlas/atlas.git",
+       "link": "Linked",
+       "right": "Write",
+       "spaces": [
+        {
+         "id": "main",
+         "name": "メイン",
+         "kind": "Direct",
+         "branch": "main",
+         "head": "4a92f10",
+         "state": "Ready",
+         "changes": 0,
+         "unsent": 0,
+         "running": 4,
+         "decisions": 0
+        },
+        {
+         "id": "ui-perf",
+         "name": "ui-perf",
+         "kind": "Isolation",
+         "branch": "feature/ui-perf",
+         "head": "e71bc28",
+         "state": "Ready",
+         "changes": 11,
+         "unsent": 1,
+         "running": 2,
+         "decisions": 2
+        },
+        {
+         "id": "docs-fix",
+         "name": "docs-fix",
+         "kind": "Isolation",
+         "branch": "docs/setup-guide",
+         "head": "9d3f6e1",
+         "state": "Ready",
+         "changes": 0,
+         "unsent": 2,
+         "running": 0,
+         "decisions": 0
+        },
+        {
+         "id": "spec-draft",
+         "name": "spec-draft",
+         "kind": "Isolation",
+         "branch": "feature/spec-draft",
+         "head": "51c08ab",
+         "state": "Removing",
+         "changes": 0,
+         "unsent": 0,
+         "running": 0,
+         "decisions": 0
+        }
+       ],
+       "branches": [
+        {
+         "name": "main",
+         "head": "4a92f10"
+        },
+        {
+         "name": "feature/ui-perf",
+         "head": "e71bc28"
+        },
+        {
+         "name": "docs/setup-guide",
+         "head": "9d3f6e1"
+        }
+       ]
+      },
+      {
+       "id": "beacon",
+       "name": "Beacon",
+       "path": "/srv/git/beacon",
+       "origin": "https://git.example.com/beacon/beacon.git",
+       "link": "Linked",
+       "right": "Write",
+       "spaces": [
+        {
+         "id": "main",
+         "name": "メイン",
+         "kind": "Direct",
+         "branch": "main",
+         "head": "6be0d74",
+         "state": "Ready",
+         "changes": 0,
+         "unsent": 0,
+         "running": 0,
+         "decisions": 0
+        }
+       ],
+       "branches": [
+        {
+         "name": "main",
+         "head": "6be0d74"
+        }
+       ]
+      },
+      {
+       "id": "cinder",
+       "name": "Cinder",
+       "path": "/srv/git/cinder",
+       "link": "Unknown",
+       "right": "Unknown",
+       "spaces": [
+        {
+         "id": "main",
+         "name": "メイン",
+         "kind": "Direct",
+         "branch": "main",
+         "head": "0f4d2c9",
+         "state": "Ready",
+         "changes": 0,
+         "unsent": 0,
+         "running": 0,
+         "decisions": 0
+        }
+       ],
+       "branches": [
+        {
+         "name": "main",
+         "head": "0f4d2c9"
+        }
+       ]
+      },
+      {
+       "id": "dune",
+       "name": "Dune",
+       "path": "/srv/git/dune",
+       "origin": "https://git.example.com/dune/dune.git",
+       "link": "Linked",
+       "right": "Unknown",
+       "spaces": [
+        {
+         "id": "main",
+         "name": "メイン",
+         "kind": "Direct",
+         "branch": "main",
+         "head": "37aa9b0",
+         "state": "Ready",
+         "changes": 0,
+         "unsent": 0,
+         "running": 0,
+         "decisions": 0
+        }
+       ],
+       "branches": [
+        {
+         "name": "main",
+         "head": "37aa9b0"
+        },
+        {
+         "name": "release/1.0",
+         "head": "b2c4410"
+        }
+       ]
+      }
+     ],
+     "requests": []
+    }
+   },
+   "結果を確認できていない依頼がある": {
+    "model": {
+     "status": "Ready",
+     "edit": true,
+     "repositories": [
+      {
+       "id": "atlas",
+       "name": "Atlas",
+       "path": "/srv/git/atlas",
+       "origin": "https://git.example.com/atlas/atlas.git",
+       "link": "Linked",
+       "right": "Write",
+       "spaces": [
+        {
+         "id": "main",
+         "name": "メイン",
+         "kind": "Direct",
+         "branch": "main",
+         "head": "4a92f10",
+         "state": "Ready",
+         "changes": 0,
+         "unsent": 0,
+         "running": 4,
+         "decisions": 0
+        },
+        {
+         "id": "ui-perf",
+         "name": "ui-perf",
+         "kind": "Isolation",
+         "branch": "feature/ui-perf",
+         "head": "e71bc28",
+         "state": "Ready",
+         "changes": 11,
+         "unsent": 1,
+         "running": 2,
+         "decisions": 2
+        },
+        {
+         "id": "docs-fix",
+         "name": "docs-fix",
+         "kind": "Isolation",
+         "branch": "docs/setup-guide",
+         "head": "9d3f6e1",
+         "state": "Ready",
+         "changes": 0,
+         "unsent": 2,
+         "running": 0,
+         "decisions": 0
+        },
+        {
+         "id": "spec-draft",
+         "name": "spec-draft",
+         "kind": "Isolation",
+         "branch": "feature/spec-draft",
+         "head": "51c08ab",
+         "state": "Removing",
+         "changes": 0,
+         "unsent": 0,
+         "running": 0,
+         "decisions": 0
+        }
+       ],
+       "branches": [
+        {
+         "name": "main",
+         "head": "4a92f10"
+        },
+        {
+         "name": "feature/ui-perf",
+         "head": "e71bc28"
+        },
+        {
+         "name": "docs/setup-guide",
+         "head": "9d3f6e1"
+        }
+       ]
+      },
+      {
+       "id": "beacon",
+       "name": "Beacon",
+       "path": "/srv/git/beacon",
+       "origin": "https://git.example.com/beacon/beacon.git",
+       "link": "Linked",
+       "right": "Write",
+       "spaces": [
+        {
+         "id": "main",
+         "name": "メイン",
+         "kind": "Direct",
+         "branch": "main",
+         "head": "6be0d74",
+         "state": "Ready",
+         "changes": 0,
+         "unsent": 0,
+         "running": 0,
+         "decisions": 0
+        }
+       ],
+       "branches": [
+        {
+         "name": "main",
+         "head": "6be0d74"
+        }
+       ]
+      },
+      {
+       "id": "cinder",
+       "name": "Cinder",
+       "path": "/srv/git/cinder",
+       "link": "Unknown",
+       "right": "Unknown",
+       "spaces": [
+        {
+         "id": "main",
+         "name": "メイン",
+         "kind": "Direct",
+         "branch": "main",
+         "head": "0f4d2c9",
+         "state": "Ready",
+         "changes": 0,
+         "unsent": 0,
+         "running": 0,
+         "decisions": 0
+        }
+       ],
+       "branches": [
+        {
+         "name": "main",
+         "head": "0f4d2c9"
+        }
+       ]
+      }
+     ],
+     "requests": [
+      {
+       "id": "R-0021",
+       "target": "register",
+       "label": "登録",
+       "command": {
+        "do": "register",
+        "id": "echo",
+        "name": "Echo",
+        "path": "/srv/git/echo"
+       }
+      },
+      {
+       "id": "R-0022",
+       "target": "create:beacon",
+       "label": "作成",
+       "command": {
+        "do": "createIsolation",
+        "repository": "beacon",
+        "name": "動作確認",
+        "branch": "main",
+        "commit": "6be0d74"
+       }
+      },
+      {
+       "id": "R-0023",
+       "target": "atlas/docs-fix",
+       "label": "表示名の変更",
+       "command": {
+        "do": "rename",
+        "repository": "atlas",
+        "workspace": "docs-fix",
+        "name": "導入手順の修正",
+        "was": "docs-fix"
+       }
+      }
+     ]
+    }
+   }
+  }
+ },
+ "events": {
+  "execute": [
+   {
+    "args": [
+     {
+      "do": "register",
+      "id": "dune",
+      "name": {
+       "$": "any"
+      },
+      "path": "/srv/git/dune"
+     }
+    ],
+    "from": {
+     "model": {
+      "repositories": {
+       "$": "items",
+       "key": "id",
+       "lacks": [
+        "dune"
+       ]
+      }
+     }
+    },
+    "returns": {
+     "status": "Done",
+     "text": "Dune を登録しました。続けて、権限を確かめてください。",
+     "created": "dune"
+    },
+    "set": {
+     "model": {
+      "$": "change",
+      "to": {
+       "repositories": {
+        "$": "items",
+        "key": "id",
+        "add": [
+         {
+          "id": "dune",
+          "name": {
+           "$": "raised",
+           "at": 0,
+           "path": "name"
+          },
+          "path": "/srv/git/dune",
+          "origin": "https://git.example.com/dune/dune.git",
+          "link": "Linked",
+          "right": "Unknown",
+          "spaces": [
+           {
+            "id": "main",
+            "name": "メイン",
+            "kind": "Direct",
+            "branch": "main",
+            "head": "37aa9b0",
+            "state": "Ready",
+            "changes": 0,
+            "unsent": 0,
+            "running": 0,
+            "decisions": 0
+           }
+          ],
+          "branches": [
+           {
+            "name": "main",
+            "head": "37aa9b0"
+           },
+           {
+            "name": "release/1.0",
+            "head": "b2c4410"
+           }
+          ]
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "register",
+      "id": "echo",
+      "name": {
+       "$": "any"
+      },
+      "path": "/srv/git/echo"
+     }
+    ],
+    "from": {},
+    "returns": {
+     "status": "Unknown",
+     "text": "",
+     "request": "R-0021"
+    },
+    "set": {
+     "model": {
+      "$": "change",
+      "to": {
+       "requests": {
+        "$": "items",
+        "key": "id",
+        "add": [
+         {
+          "id": "R-0021",
+          "target": "register",
+          "label": "登録",
+          "command": {
+           "$": "raised",
+           "at": 0
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "inquire",
+      "request": "R-0021"
+     }
+    ],
+    "from": {
+     "model": {
+      "requests": {
+       "$": "items",
+       "key": "id",
+       "has": {
+        "R-0021": {}
+       }
+      },
+      "repositories": {
+       "$": "items",
+       "key": "id",
+       "lacks": [
+        "echo"
+       ]
+      }
+     }
+    },
+    "returns": {
+     "status": "Done",
+     "text": "登録できていました。続けて、権限を確かめてください。",
+     "created": "echo"
+    },
+    "set": {
+     "model": {
+      "$": "change",
+      "to": {
+       "requests": {
+        "$": "items",
+        "key": "id",
+        "remove": [
+         "R-0021"
+        ]
+       },
+       "repositories": {
+        "$": "items",
+        "key": "id",
+        "add": [
+         {
+          "id": "echo",
+          "name": {
+           "$": "now",
+           "path": "requests.id=R-0021.command.name"
+          },
+          "path": "/srv/git/echo",
+          "origin": "https://git.example.com/echo/echo.git",
+          "link": "Linked",
+          "right": "Unknown",
+          "spaces": [
+           {
+            "id": "main",
+            "name": "メイン",
+            "kind": "Direct",
+            "branch": "main",
+            "head": "37aa9b0",
+            "state": "Ready",
+            "changes": 0,
+            "unsent": 0,
+            "running": 0,
+            "decisions": 0
+           }
+          ],
+          "branches": [
+           {
+            "name": "main",
+            "head": "37aa9b0"
+           },
+           {
+            "name": "release/1.0",
+            "head": "b2c4410"
+           }
+          ]
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ],
+  "inspect": [
+   {
+    "args": [
+     "/srv/git/dune"
+    ],
+    "returns": {
+     "path": "/srv/git/dune",
+     "origin": "https://git.example.com/dune/dune.git",
+     "branch": "main",
+     "head": "37aa9b0"
+    }
+   },
+   {
+    "args": [
+     "/srv/git/echo"
+    ],
+    "returns": {
+     "path": "/srv/git/echo",
+     "origin": "https://git.example.com/echo/echo.git",
+     "branch": "main",
+     "head": "37aa9b0"
+    }
+   },
+   {
+    "args": [
+     "/srv/git/missing"
+    ],
+    "returns": {
+     "path": "/srv/git/missing",
+     "reason": "この場所に、Git のリポジトリはありません。"
+    }
+   }
+  ]
+ },
+ "view": {
+  "address": {
+   "内容": "content"
+  },
+  "unsaved": "unsaved",
+  "hint": "場所は /srv/git/dune（登録IDは dune）で登録できます。/srv/git/echo（登録IDは echo）は、結果が分からない例です。/srv/git/missing は、リポジトリがない例です。"
+ }
+}

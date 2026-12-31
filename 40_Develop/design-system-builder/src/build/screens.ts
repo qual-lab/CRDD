@@ -197,7 +197,7 @@ export function writeScreens(
         '<div class="flowBoard" data-flow-board role="group" aria-label="画面遷移の図"></div>' +
         '<div class="flowDetail" data-flow-detail aria-live="polite"></div><div data-flow-list></div></section>\n' +
         '<section id="messages"><h2>確認・通知の一覧</h2><p>UI と画面が名前を付けて書いた Message です。優先順位は Critical・High・Normal・Low の順で、同じ順位の中は数の大きいものを先に見せます。画面の中の結果・誤り・空の表示は含みません。</p><div data-flow-messages></div></section>\n' +
-        '<section id="limits"><h2>定義だけでは決まらない所</h2><p>外の処理の結果と、組み込む側が決める行き先は、ここでは確定しません。「入口だけ」には、行き先の画面がまだ定義にないものと、頼んだ後の表示を組み込む側が決めるものがあります。同じ画面のまま対象だけが替わる変更は、移動として示しません。画面全体を追いきれなかったときは、その所をこの一覧に示します。業務仕様（BHV）との明示の対応がないものは、結び付けずに残しています。</p><div data-flow-limits></div></section>\n' +
+        '<section id="limits"><h2>定義だけでは決まらない所</h2><p>外の処理の結果と、組み込む側が決める行き先は、ここでは確定しません。「入口だけ」には、行き先の画面がまだ定義にないもの、頼んだ後の表示を組み込む側が決めるもの、この条件では画面を置かず、ほかの条件で置くものがあります。最後のものは決まっているため、下の一覧には出しません。同じ画面のまま対象だけが替わる変更は、移動として示しません。画面全体を追いきれなかったときは、その所をこの一覧に示します。業務仕様（BHV）との明示の対応がないものは、結び付けずに残しています。</p><div data-flow-limits></div></section>\n' +
         data("flowData", shownFlow) +
         "</main></div>",
     ),

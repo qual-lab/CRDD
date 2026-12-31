@@ -3,10 +3,11 @@
  * @responsibility 正式な定義の表示用の計算が、境界の入力でも決めた表示になり、入力を変えず、同じ入力に同じ結果を返すことを確かめる。
  * @trace ERB-IT-051
  * @level IT
- * @scope UDC-000001・000002・000004・000007 と SCR-000021 の算出値（properties の get）と、その描画
+ * @scope UDC-000001・000002・000004・000007 と画面の算出値（properties の get）と、その描画
  * @boundary リポジトリ内の一時領域。ブラウザー・Provider・通信は使わない
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -16,14 +17,19 @@ import { load, product, said, type Free } from "../../support/official.ts";
 const { renderToStaticMarkup: html } = await import("react-dom/server"),
   { createElement: h } = await import("react"),
   { logical } = await load("generator/design"),
-  { default: screen } = await import(
-    pathToFileURL(
-      join(
-        product.screens.find((x) => x.id === "SCR-000021").dir,
-        "definition.ts",
+  gettersOf = async (id: string) => {
+    const { default: screen } = await import(
+      pathToFileURL(
+        join(product.screens.find((x) => x.id === id).dir, "definition.ts"),
+      ).href
+    );
+    return Object.fromEntries(
+      Object.entries<Free>(screen.properties).flatMap(([k, p]) =>
+        typeof p.get === "function" ? [[k, p.get]] : [],
       ),
-    ).href
-  );
+    );
+  },
+  source = await gettersOf("SCR-000021");
 /** 部品・画面の計算。入力は深く凍らせて渡し、書き換えたら止まるようにする。 */
 const frozen = (v: Free): Free => {
   if (v && typeof v === "object") {
@@ -35,13 +41,7 @@ const frozen = (v: Free): Free => {
 const of = (key: string) => {
   const { computed } =
     key === "SCR-000021"
-      ? {
-          computed: Object.fromEntries(
-            Object.entries<Free>(screen.properties).flatMap(([k, p]) =>
-              typeof p.get === "function" ? [[k, p.get]] : [],
-            ),
-          ),
-        }
+      ? { computed: source }
       : logical.definitions.find((d: Free) => d.owner === key);
   return (name: string, scope: Free) => {
     const once = computed[name](frozen(scope));
@@ -263,4 +263,208 @@ test("ソース管理：行ごとの選択と行数、除外パターンの働�
   ])
     assert.equal(c("ruleMeaning", { rule: { raw } }), text);
   assert.equal(c("ruleMeaning", { rule: undefined }), undefined);
+});
+test("確認の一覧が渡っていないときも、確かめられない一件があるときも、すべて確認済みとはみなさない", async () => {
+  const cases: readonly [string, string, (checks: Free[]) => Free][] = [
+    [
+      "SCR-000046",
+      "able",
+      (checks) => ({ open: false, model: { application: undefined, checks } }),
+    ],
+    ["SCR-000047", "seated", (seat) => ({ model: { seat } })],
+    ["SCR-000047", "grantable", (facts) => ({ model: { facts } })],
+    [
+      "SCR-000048",
+      "able",
+      (checks) => ({
+        model: { stage: "Before", application: { state: "Approved" }, checks },
+      }),
+    ],
+    ["SCR-000050", "sendable", (conditions) => ({ conditions })],
+    [
+      "SCR-000053",
+      "able",
+      (checks) => ({
+        left: 0,
+        model: { stage: "Open", handed: { id: "h" }, checks },
+      }),
+    ],
+  ];
+  for (const [id, name, scope] of cases) {
+    const get = must((await gettersOf(id))[name]),
+      each = (...states: string[]) =>
+        get(frozen(scope(states.map((state) => ({ state })))));
+    assert.deepEqual(
+      [each(), each("Done", "Unknown"), each("Done", "Done")],
+      [false, false, true],
+      `${id}.${name}`,
+    );
+  }
+});
+/** 画面の処理を、状態を持つ組の上で動かす。setX は状態を替え、ほかの要求は名前だけを残す。 */
+const acting = async (id: string, given: Free) => {
+  const { dir } = product.screens.find((x) => x.id === id),
+    { default: screen } = await import(
+      pathToFileURL(join(dir, "definition.ts")).href
+    ),
+    model = JSON.parse(readFileSync(join(dir, "Samples/sample.json"), "utf8"))
+      .properties.model,
+    state: Free = {
+      model,
+      ...Object.fromEntries(
+        Object.entries<Free>(screen.properties)
+          .filter(([, x]) => x.state)
+          .map(([k, x]) => [k, x.initial ? x.initial(given) : x.default]),
+      ),
+      ...given,
+    },
+    asked: string[] = [],
+    scope: Free = new Proxy(state, {
+      get(_, k: string) {
+        const own = screen.properties[k],
+          run = screen.methods[k]?.run;
+        if (own?.get) return own.get(scope);
+        if (run) return (...a: Free[]) => run(scope, ...a);
+        if (k in state || own) return state[k];
+        const key = `${k.charAt(3).toLowerCase()}${k.slice(4)}`;
+        if (/^set[A-Z]/.test(k) && screen.properties[key]?.state)
+          return (v: Free) => {
+            state[key] = typeof v === "function" ? v(state[key]) : v;
+          };
+        if (k === "children") return {};
+        return (..._a: Free[]) => void asked.push(k);
+      },
+    });
+  return { scope, state, asked };
+};
+test("設定の JSON：開いている間に別の保存が届いたら、書き換えた項目だけを載せ直し、重なった項目は選ばせる", async () => {
+  const { scope, state } = await acting("SCR-000033", {}),
+    old = state.model.ai.config,
+    named = (label: string, at: number) => ({
+      ...old,
+      works: old.works.map((x: Free, i: number) =>
+        i === at ? { ...x, label } : x,
+      ),
+    }),
+    arrived = (config: Free, revision: string) => {
+      state.model = {
+        ...state.model,
+        ai: { ...state.model.ai, config, revision },
+      };
+    };
+  assert.ok(old.works.length > 1);
+  scope.begin("json");
+  arrived(named("ほかの人の名前", 0), "ai-later");
+  scope.writeJson(state.json.replace(old.works[1].label, "自分の名前"));
+  scope.apply();
+  assert.deepEqual(
+    state.draft.works.slice(0, 2).map((x: Free) => x.label),
+    ["ほかの人の名前", "自分の名前"],
+  );
+  assert.deepEqual([state.clashes, state.basis], [[], "ai-later"]);
+  // 同じ項目を両方が変えたら、自分の値を黙って選ばない。
+  state.draft = undefined;
+  arrived(old, "ai-first");
+  scope.begin("json");
+  arrived(named("ほかの人の名前", 1), "ai-later");
+  scope.writeJson(state.json.replace(old.works[1].label, "自分の名前"));
+  scope.apply();
+  assert.equal(state.clashes.length, 1);
+});
+test("設定の分類名：開いている間に名前が変わっても、入力していなければ書きかけにせず、最新の名前を戻さない", async () => {
+  const { scope, state } = await acting("SCR-000033", {}),
+    old = state.model.ai.config,
+    { id } = old.works[0];
+  state.chosenWork = id;
+  scope.begin("rename");
+  state.model = {
+    ...state.model,
+    ai: {
+      ...state.model.ai,
+      revision: "ai-later",
+      config: {
+        ...old,
+        works: old.works.map((x: Free) =>
+          x.id === id ? { ...x, label: "ほかの人の名前" } : x,
+        ),
+      },
+    },
+  };
+  assert.equal(scope.written, false);
+  scope.apply();
+  assert.equal(scope.config.works[0].label, "ほかの人の名前");
+  assert.deepEqual(state.clashes, []);
+  // 開いている間に変わった名前を、自分も違う名前へ変えたら、選ばせる。
+  scope.begin("rename");
+  state.model = { ...state.model, ai: { ...state.model.ai, config: old } };
+  scope.fill("label", "自分の名前");
+  scope.apply();
+  assert.deepEqual(state.clashes, [`${id}/name`]);
+});
+test("離れると失う入力：資格が外れた後の理由と引受人の選択を数え、空白だけの依頼は送らない", async () => {
+  for (const id of ["SCR-000046", "SCR-000047"]) {
+    const { scope, state } = await acting(id, {});
+    assert.equal(scope.written, false);
+    state.reason = "書きかけ";
+    state.model = { ...state.model, stage: "Ended", application: undefined };
+    assert.equal(scope.written, true, id);
+  }
+  const off = await acting("SCR-000045", {}),
+    work = off.scope.rows.find((x: Free) => x.takers.length && !x.taker);
+  assert.equal(off.scope.written, false);
+  off.scope.pick(work.id, work.takers[1].id);
+  assert.equal(off.scope.written, true);
+  const own = await acting("SCR-000049", {});
+  own.scope.begin();
+  own.scope.write("  ");
+  own.scope.send();
+  assert.equal(own.scope.lacks, true);
+  assert.ok(!own.asked.includes("execute"));
+});
+test("承認者の指定：外れた人の分だけ必要な人数が多く残ったら、人数を減らさず、保存しない", async () => {
+  const { scope, state, asked } = await acting("SCR-000032", {}),
+    [first, second] = scope.people;
+  state.model = {
+    ...state.model,
+    approval: {
+      ...state.model.approval,
+      needed: 2,
+      approvers: [first, second].map((x: Free, i: number) => ({
+        id: x.id,
+        name: x.id,
+        valid: i === 0,
+      })),
+    },
+  };
+  scope.beginApprovers();
+  assert.deepEqual(
+    [state.named, state.needed, scope.over],
+    [[first.id], "2", true],
+  );
+  scope.submit();
+  assert.ok(!asked.includes("execute"));
+  scope.chooseNeeded("1");
+  assert.equal(scope.over, false);
+});
+test("受入の判断：書いている間に計画が更新されたら、一度は読み直しを求め、次の確定で送る", async () => {
+  const { scope, state, asked } = await acting("SCR-000025", {}),
+    goal = state.model.objectives.find((x: Free) => x.acceptance);
+  scope.keep(goal.id, 1);
+  assert.equal(scope.selectedId, goal.id);
+  scope.answer("Hold");
+  state.model = { ...state.model, revision: "later" };
+  scope.saveAnswer();
+  assert.ok(!asked.includes("execute"));
+  assert.match(said(state.result.text), /計画が更新されました/);
+  assert.equal(scope.draft.revision, "later");
+  const sent: Free[] = [];
+  state.execute = (command: Free) => {
+    sent.push(command);
+    return { status: "Done", text: "" };
+  };
+  scope.saveAnswer();
+  assert.deepEqual(
+    sent.map((x) => [x.do, x.revision]),
+    [["accept", "later"]],
+  );
 });

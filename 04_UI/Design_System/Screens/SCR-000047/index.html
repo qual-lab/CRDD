@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCR-000047 管理権限の再確立を承認</title>
+<link rel="stylesheet" href="../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../Viewer/viewer.css">
+<script defer src="../../index.js"></script>
+<script defer src="../../Products/Workbench/system.js"></script>
+<script defer src="../../Screens/SCR-000047/SCR-000047.js"></script>
+<script defer src="../../Viewer/viewer.js"></script>
+</head><body data-owner="UI-000021" data-id="SCR-000047">
+<div class="doc"><div class="top"><div><div class="eyebrow">SCR-000047 ／ 第1版・内容未承認</div><h1 id="title">管理権限の再確立を承認</h1></div><div id="tools" class="controls"></div></div>
+<div class="spec"><aside>
+<section id="purpose"><h2>概要と責務</h2>
+<p>前もって指定された承認者が、一件の申請を照合し、承認か却下を記録する画面。対応する設計判断は UI-000021 の K016。</p>
+<h3 id="frame">置く側との分担</h3>
+<div class="recordTable"><table><thead><tr><th>担当</th><th>決めること</th></tr></thead><tbody><tr><td>置く側の UI</td><td>承認者の指定と資格・利害の確認、事実の確認、判断の記録</td></tr><tr><td>この画面</td><td>理由の入力、判断の確認、結果の照会</td></tr></tbody></table></div>
+<ul><li>通常の作業枠とは別の、限定した入口で開く。業務の情報、ほかの利用者、件数は示さない。</li><li>承認者に、管理の一般の権限を与えない。</li></ul></section>
+<section><h2>設計根拠</h2>
+<h3 id="K001">K001 指定者と利害関係</h3>
+<ul><li>指定・有効な資格・申請した本人でないこと・利害の衝突がないことを示す。</li><li>自分の申請と、緊急失効の対象になった旧管理者の承認は使えない。</li></ul>
+<h3 id="K002">K002 申請内容の照合</h3>
+<ul><li>申請した人・範囲・理由・期限を示す。</li><li>付与の前に確かめる事実を示し、確認できない項目があれば承認できない。却下はできる。</li></ul>
+<h3 id="K003">K003 承認・却下と結果</h3>
+<ul><li>理由を添え、一件・一人・この範囲だけに及ぶことを確かめてから記録する。</li><li>必要な承認の数と、これまでの判断を示す。</li><li>期限切れと、管理者の復帰では、判断できない理由を示す。</li></ul></section>
+<section id="layout"><h2>配置</h2>
+<div class="recordTable"><table><thead><tr><th>幅</th><th>配置</th></tr></thead><tbody><tr><td>広い幅・狭い幅</td><td>一枚の領域に、節を順に並べる。節の見出しから移れる。結果と、結果の分からない依頼は、節より前に常に置く</td></tr></tbody></table></div></section>
+<section id="guard"><h2>適用条件・保証</h2>
+<ul><li>操作には、確かめた内容の版（<code>revision</code>）を添える。渡す側は実行の直前に権限と版を確かめ直し、変わっていれば何もせずに理由を返す。</li><li>結果が分からない依頼は、依頼の番号を示し、照会で確かめる。もう一度同じ依頼を出さない。</li><li>書きかけの理由を残して別の画面へ移る・ログアウトするときは、失う内容を示して確かめる。</li><li>取得中・取得できない・権限なしを、0件や完了と区別する。</li></ul></section>
+<section id="validation"><h2>検証・未決事項</h2>
+<div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>D案との差</td><td>D案に画面がないため、既存の画面と同じ部品と配置で候補を作った</td></tr><tr><td>未決</td><td>承認の期限（24時間）は見本の値</td></tr><tr><td>未評価</td><td>読み上げ、実機</td></tr></tbody></table></div></section>
+<section><h2>履歴</h2>
+<p>第1版（候補）　D案にない画面のため、要求と設計根拠の K016（<code class="source">04_UI/Definitions/UI-000021/ui_definition.md#design-rationale</code>）から起こした。</p></section>
+<p class="muted">ds.6 ／ <code class="source">04_UI/Definitions/SCR-000047/screen_definition.md</code> ／ <a href="../../Screens/UI-000021/index.html#ref-SCR-000047">直接・内包利用と版</a> ／ <a href="../../Screens/UI-000021/flow.html?scene=SCR-000047">画面遷移</a></p></aside><div><div id="views"></div></div></div></div>
+<main class="product" hidden data-id="SCR-000047" data-view-choices="{&quot;UI-000021.RecoveryApproval&quot;:&quot;UI-000021 を含む&quot;,&quot;single&quot;:&quot;画面だけ&quot;}"><div id="screen"></div></main>
+</body></html>

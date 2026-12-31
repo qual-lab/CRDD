@@ -45,5 +45,15 @@ if (fresh) {
     throw new Lent();
   };
 }
-const book = flowBook(context.product, logical.definitions, usage, strings);
-writeFileSync(join(area, "flow.json"), JSON.stringify({ book, read }));
+/** 調べた状態の数。UI・画面の ID ごとに持つ。 */
+const states: Record<string, number> = {},
+  book = flowBook(
+    context.product,
+    logical.definitions,
+    usage,
+    strings,
+    ({ root, points }) => {
+      states[root.id] = points.length;
+    },
+  );
+writeFileSync(join(area, "flow.json"), JSON.stringify({ book, read, states }));

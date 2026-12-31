@@ -74,6 +74,10 @@ export default {
   toggle:{args:['text'],run:({open,set}:Methods,id:string)=>set(open.includes(id)?open.filter(x=>x!==id):[...open,id])},
   expandAll:{public:true,note:'すべての枝を開く',run:({items,set}:Methods)=>set(branches(items))},
   collapseAll:{public:true,note:'すべての枝を閉じる',run:({set}:Methods)=>set([])},
+  focus:{public:true,note:'焦点の行（最後に選んだ行、なければ選択中の行か先頭の行）へ焦点を移す',run:({variant,rows,current,children}:Methods)=>{
+   if(current===null)return
+   if(variant==='Rows')children.Container.pick(rows.findIndex(r=>r.id===current));else (variant==='Base'?children.BaseRow(current):children.Row(current))?.focus()
+  }},
   choose:{args:['text'],run:({setAt,onSelect}:Methods,id:string)=>{setAt(id);onSelect(id)}},
   // 矢印・Home・End は焦点だけを動かし、選択は Enter・Space で行う。
   go:{args:['text','TreeItem.Way'],run:({variant,rows,setAt,children,afterUpdate}:Methods,id:string,way:string)=>{

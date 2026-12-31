@@ -24,11 +24,11 @@
 <h3 id="K003">K003 ログアウト</h3>
 <ul><li>共有環境だけに置く。単体利用では出さない。</li><li>未保存の入力があれば、共通枠が離脱の確認を一度だけ出す。取り消すと、この画面と入力はそのまま残る。</li><li>失う入力がないときは、確認せずにログアウトする。</li><li>できなかったときは、理由をこの画面に示し、ログアウトしたとは示さない。</li><li>結果を待つ間（<code>signingOut</code>）は、待っていることを操作に示し、二度頼まない。</li><li>外部のアカウントのログアウトと、動いている作業の停止は含まない。</li></ul>
 <h3 id="K004">K004 本人の手続きへの入口</h3>
-<ul><li>自分のデータと依頼（K017）への入口を置く。プロフィールの表示で、その手続きを代替しない。</li><li>画面は未接続のため、開けないことと理由をこの画面に示す。</li></ul></section>
+<ul><li>自分のデータと依頼（K017）への入口を置く。プロフィールの表示で、その手続きを代替しない。</li><li>渡す側が開けないときは、開けないことと理由をこの画面に示す。</li></ul></section>
 <section id="guard"><h2>適用条件・保証</h2>
 <ul><li>連携の処理中は、連携の操作を二重に始めない。</li><li>本人が替わったら、前の本人の失敗と確認を残さない。</li><li>狭い幅でも、同じ順で一つの列に示す。</li></ul></section>
 <section id="validation"><h2>検証・未決事項</h2>
-<div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>未接続</td><td>実際の Gitホストの連携と解除、ログアウト、本人の手続きの画面</td></tr><tr><td>D案との差</td><td>連携を始める前の確認は置かない。外部の画面で本人が許可するため、確認が重なる</td></tr><tr><td>未評価</td><td>外部側の失効の確認方法、読み上げ、実機</td></tr></tbody></table></div></section>
+<div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>未接続</td><td>実際の Gitホストの連携と解除、ログアウト</td></tr><tr><td>D案との差</td><td>連携を始める前の確認は置かない。外部の画面で本人が許可するため、確認が重なる</td></tr><tr><td>未評価</td><td>外部側の失効の確認方法、読み上げ、実機</td></tr></tbody></table></div></section>
 <section><h2>履歴</h2>
 <p>第1版（候補）　D案のプロフィールの表示から起こした。</p></section>
 <p class="muted">ds.6 ／ <code class="source">04_UI/Definitions/SCR-000034/screen_definition.md</code> ／ <a href="../../Screens/UI-000021/index.html#ref-SCR-000034">直接・内包利用と版</a> ／ <a href="../../Screens/UI-000021/flow.html?scene=SCR-000034">画面遷移</a></p></aside><div><div id="views"></div></div></div></div>

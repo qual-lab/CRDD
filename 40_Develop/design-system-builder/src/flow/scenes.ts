@@ -5,6 +5,8 @@
  * @trace ARCH-000003
  */
 import { headOf, type Message } from "../contracts/messages.ts";
+import { must } from "../contracts/must.ts";
+import { specOf } from "../contracts/shape.ts";
 import {
   type Asked,
   type Explored,
@@ -99,6 +101,8 @@ export type Relay = {
   event: string;
   to: string;
   when: readonly (readonly string[])[];
+  /** 画面が渡す値の形（見分ける名前と値）。続きが形ごとに違うときだけ持つ。 */
+  given?: string;
 };
 export type Unresolved = { at: string; reason: string };
 export type Flow = {
@@ -163,46 +167,98 @@ type Spot = {
   label: string;
   basis: string;
 };
+/** 条件の組。条件に番号を付け、あるかと、成り立つかを、32 個ずつの印で持つ。 */
+type Marked<K> = { term: Map<K, boolean>; has: Uint32Array; is: Uint32Array };
 /** 同じ意味の条件の組を減らす。片方だけが違う二組は、その条件に関わらない。 */
 export function reduced<K>(
   terms: readonly ReadonlyMap<K, boolean>[],
 ): readonly ReadonlyMap<K, boolean>[] {
-  let list = terms.map((t) => new Map(t)),
+  const numbers = new Map(
+      unique(terms.flatMap((t) => [...t.keys()])).map((k, i) => [k, i]),
+    ),
+    words = Math.ceil(numbers.size / 32);
+  let list = terms.map((t): Marked<K> => {
+      const has = new Uint32Array(words),
+        is = new Uint32Array(words);
+      for (const [k, v] of t) {
+        const n = must(numbers.get(k)),
+          bit = 1 << (n % 32);
+        has[n >> 5] = must(has[n >> 5]) | bit;
+        if (v) is[n >> 5] = must(is[n >> 5]) | bit;
+      }
+      return { term: new Map(t), has, is };
+    }),
     again = true;
-  const covers = (
-    a: ReadonlyMap<K, boolean>,
-    b: ReadonlyMap<K, boolean>,
-    except?: K,
-  ) => {
-    if (a.size > b.size) return false;
-    for (const [k, is] of a)
-      if (b.get(k) !== (k === except ? !is : is)) return false;
+  /** a の条件を、b がすべて持つか。 */
+  const within = (a: Marked<K>, b: Marked<K>): boolean => {
+    for (let w = 0; w < words; w++)
+      if ((a.has[w] ?? 0) & ~(b.has[w] ?? 0)) return false;
     return true;
   };
+  /** a の条件を、b がすべて同じ真偽で持つか。 */
+  const covers = (a: Marked<K>, b: Marked<K>): boolean => {
+    if (a.term.size > b.term.size) return false;
+    for (let w = 0; w < words; w++)
+      if (
+        ((a.has[w] ?? 0) & ~(b.has[w] ?? 0)) |
+        (((a.is[w] ?? 0) ^ (b.is[w] ?? 0)) & (a.has[w] ?? 0))
+      )
+        return false;
+    return true;
+  };
+  /** a の条件を b がすべて持ち、一つだけ反対なら、その番号。 */
+  const opposite = (a: Marked<K>, b: Marked<K>): number | undefined => {
+    let found: number | undefined;
+    for (let w = 0; w < words; w++) {
+      const has = a.has[w] ?? 0;
+      if (has & ~(b.has[w] ?? 0)) return undefined;
+      const differs = ((a.is[w] ?? 0) ^ (b.is[w] ?? 0)) & has;
+      if (!differs) continue;
+      if (found !== undefined || differs & (differs - 1)) return undefined;
+      found = w * 32 + 31 - Math.clz32(differs);
+    }
+    return found;
+  };
+  // 違う表示から同じ条件で移ることは多い。比べる前に一つへまとめる。
+  const once = new Map(
+    list.toReversed().map((t) => [`${t.has.join()};${t.is.join()}`, t]),
+  );
+  list = list.filter((t) => once.get(`${t.has.join()};${t.is.join()}`) === t);
   while (again) {
     again = false;
     // k を反対にしても、ほかの組が同じ結果を示すなら、k は要らない。
-    for (const t of list)
-      for (const k of [...t.keys()])
-        if (list.some((x) => x !== t && x.has(k) && covers(x, t, k))) {
-          t.delete(k);
-          again = true;
-        }
-    const kept: Map<K, boolean>[] = [];
-    for (const t of list)
-      if (
+    for (const t of list) {
+      const others = new Map<number, Marked<K>[]>();
+      for (const x of list) {
+        const n = x === t ? undefined : opposite(x, t);
+        if (n === undefined) continue;
+        const known = others.get(n);
+        if (known) known.push(x);
+        else others.set(n, [x]);
+      }
+      if (!others.size) continue;
+      for (const k of [...t.term.keys()]) {
+        const n = must(numbers.get(k)),
+          bit = 1 << (n % 32);
+        // 先に外した条件を持つ組は、もう比べられない。
+        if (!others.get(n)?.some((x) => within(x, t))) continue;
+        t.term.delete(k);
+        t.has[n >> 5] = must(t.has[n >> 5]) & ~bit;
+        t.is[n >> 5] = must(t.is[n >> 5]) & ~bit;
+        again = true;
+      }
+    }
+    const kept = list.filter(
+      (t, at) =>
         !list.some(
-          (x) =>
-            x !== t &&
-            covers(x, t) &&
-            (x.size < t.size || list.indexOf(x) < list.indexOf(t)),
-        )
-      )
-        kept.push(t);
+          (x, i) =>
+            x !== t && (x.term.size < t.term.size || i < at) && covers(x, t),
+        ),
+    );
     if (kept.length < list.length) again = true;
     list = kept;
   }
-  return list;
+  return list.map((x) => x.term);
 }
 const wordsIn = (e: Elem): readonly V[] => [
   ...e.words,
@@ -431,7 +487,8 @@ export function flowOf(
         at: paths,
         reason: `同じ配置が幅ごとに片方だけを開き、同じ要求（${answers[0]}）を返す`,
       });
-    } else
+    } else if (apart || at !== root.id)
+      // 画面にじかに置き、同じ幅で開くものは、別の表示として分かれている。
       doubt(
         at,
         `同じ配置が持つ ${paths.length} つの重ねた表示を、同じ場面とする根拠が足りない（${
@@ -567,14 +624,44 @@ export function flowOf(
       return list;
     };
   // 現在地の印が、外から受ける値とそろう操作。要求の値から、行き先の表示を確かめられる。
-  const placeOf = (e: Elem, to: V, now: Point): Point[] | undefined => {
-    if (to === undefined || to instanceof Unknown || typeof to === "object")
-      return;
-    const seen = marksOf(e.path);
-    if (!seen.some((x) => x.is)) return;
-    const k = given.find((k) =>
-      seen.every((x) => x.is === (x.at.state.get(k) === to)),
-    );
+  const known = (to: V): boolean =>
+      to !== undefined && !(to instanceof Unknown) && typeof to !== "object",
+    /** 印が、外から受ける値だけで決まり、要求の値のときに付くか。一つの入口が、続きの画面（一覧と詳細など）でも現在地になることがある。 */
+    marked = (e: Elem, to: V): string | undefined => {
+      const seen = marksOf(e.path);
+      if (!seen.some((x) => x.is) || seen.every((x) => x.is)) return;
+      return given.find((k) => {
+        const by = new Map<V, boolean>();
+        for (const { is, at } of seen) {
+          const v = at.state.get(k);
+          if (by.has(v) && by.get(v) !== is) return false;
+          by.set(v, is);
+        }
+        return by.get(to) === true;
+      });
+    },
+    /** 印で確かめた、要求の名前と、その値で決まる外からの値。印のない操作の同じ要求も、同じ行き先になる。 */
+    decided = new Map<string, string | undefined>();
+  for (const s of steps)
+    for (const x of s.effects) {
+      const [to] = x.args;
+      if (x.kind !== "ask" || x.args.length !== 1 || !known(to)) continue;
+      const k = marked(s.elem, to);
+      // 同じ名前の要求が、操作によって違う値を決めるなら、行き先を一つに決めない。
+      if (k !== undefined)
+        decided.set(
+          x.name,
+          decided.has(x.name) && decided.get(x.name) !== k ? undefined : k,
+        );
+    }
+  /** 成否だけを答える要求か。取り直しのように頼んだ所で結果が分かるため、渡す値は行き先ではなく対象を表す。 */
+  const settled = (request: string): boolean => {
+    const input = root.subject.inputs?.[request];
+    return input !== undefined && specOf(input).returns === "boolean";
+  };
+  const placeOf = (request: string, to: V, now: Point): Point[] | undefined => {
+    if (!known(to)) return;
+    const k = decided.get(request);
     return k === undefined
       ? undefined
       : points.filter(
@@ -587,6 +674,28 @@ export function flowOf(
                 x === k || textOf(p.state.get(x)) === textOf(now.state.get(x)),
             ),
         );
+  };
+  /** 要求の値のための画面を、どこかの条件で置いているか。値を替えても同じに現れる画面は、その値のための画面ではない。 */
+  const placedFor = (request: string, to: V): boolean => {
+    const k = decided.get(request);
+    if (k === undefined) return false;
+    const starts = points.filter((p) => p.start),
+      screen = (p: Point) => base(p)[1]?.id;
+    return starts.some((p) => {
+      const id = p.state.get(k) === to ? screen(p) : undefined;
+      return (
+        id !== undefined &&
+        !starts.some(
+          (q) =>
+            q.state.get(k) !== to &&
+            screen(q) === id &&
+            given.every(
+              (x) =>
+                x === k || textOf(q.state.get(x)) === textOf(p.state.get(x)),
+            ),
+        )
+      );
+    });
   };
 
   type Raw = {
@@ -606,6 +715,7 @@ export function flowOf(
     from: Spot;
     elem: Elem;
     event: string;
+    form?: string;
     width: Width | undefined;
     through?: { at: string; label: string };
     points: Set<Point>;
@@ -616,23 +726,35 @@ export function flowOf(
   const groups = new Map<string, Group>(),
     labels = new Map<string, string>(),
     noted = new Set<string>();
+  /** 条件の並びの、名前と真偽。同じ並びは一つを共有する。 */
+  const termOf = once(
+    (when: readonly Asked[]): ReadonlyMap<string, boolean> =>
+      new Map(
+        when.map((w) => {
+          labels.set(w.key, w.label);
+          if (w.noted) noted.add(w.key);
+          return [w.key, w.is];
+        }),
+      ),
+  );
   for (const s of steps) {
     const { group, term, held } = moveOf(s);
     if (group.raw.length === held) group.idle.push({ point: s.from, term });
   }
   function moveOf(s: Step) {
-    const { from: p, to: q, elem, event } = s;
+    const { from: p, to: q, elem, event, given: form } = s;
     const nested = !!elem.unit && elem.unit.kind !== "part",
       top = p.look.overlays.at(-1),
       folded = top && overs.get(top.path)?.folded ? top : undefined,
       from = inside(p, folded ?? elem),
       width = widthOf(p),
-      key = [from.id, elem.path, event, width].join("\n"),
+      key = [from.id, elem.path, event, width, form].join("\n"),
       g: Group = groups.get(key) ?? {
         from,
         elem,
         event,
         width,
+        ...(form ? { form } : {}),
         ...(folded
           ? { through: { at: folded.path, label: labelOf(folded) } }
           : {}),
@@ -642,13 +764,7 @@ export function flowOf(
       };
     groups.set(key, g);
     g.points.add(p);
-    const term = new Map(
-        s.when.map((w: Asked) => {
-          labels.set(w.key, w.label);
-          if (w.noted) noted.add(w.key);
-          return [w.key, w.is];
-        }),
-      ),
+    const term = termOf(s.when),
       done = { group: g, term, held: g.raw.length },
       add = (x: Omit<Raw, "term" | "point">) =>
         g.raw.push({ ...x, term, point: p });
@@ -667,14 +783,14 @@ export function flowOf(
       if (x.kind === "ask") {
         const to = x.args.length === 1 ? x.args[0] : undefined,
           args = x.args.map((a) => say(a)),
-          found = placeOf(elem, to, p);
+          found = placeOf(x.name, to, p);
         if (found?.length) {
           for (const t of found) {
             if (widthOf(t) !== width) continue;
             const chain = base(t),
               dest = chain[1];
-            // いま見えている画面は、その値で現れる行き先とは言えない。
-            if (dest && !base(p).some((x) => x.id === dest.id)) {
+            // いま見えている画面は、その値で現れる行き先とは言えない。置いた画面が自分のある所を指したときは、同じ画面の別の対象へ移る。
+            if (dest && (nested || !base(p).some((x) => x.id === dest.id))) {
               add({
                 ...more,
                 to: dest.id,
@@ -685,15 +801,21 @@ export function flowOf(
               });
               break;
             }
-            const id = `${root.id}→${textOf(to)}`,
+            // その値のための画面をほかの条件で置いていれば、この条件で置かないのは定義の選択で、未解決ではない。
+            const elsewhere = placedFor(x.name, to),
+              id = `${root.id}→${textOf(to)}`,
               e = lone(
                 id,
                 "entry",
                 labelOf(elem),
-                `要求 ${x.name} の値と現在地の印がそろう。置く画面は、この定義にない`,
+                `要求 ${x.name} の値と現在地の印がそろう。${elsewhere ? "この条件では画面を置かず、ほかの条件で置く" : "置く画面は、この定義にない"}`,
               );
             if (width) e.widths.add(width);
-            doubt(id, "入口だけがある。行き先に置く画面が、この定義にまだない");
+            if (!elsewhere)
+              doubt(
+                id,
+                "入口だけがある。行き先に置く画面が、この定義にまだない",
+              );
             add({
               ...more,
               to: id,
@@ -710,7 +832,8 @@ export function flowOf(
           typeof to !== "object" &&
           !nested &&
           elem.props.onPress !== undefined &&
-          typeof to === "string"
+          typeof to === "string" &&
+          !settled(x.name)
         ) {
           const id = `${root.id}→${textOf(to)}`,
             e = lone(id, "entry", labelOf(elem), `要求 ${x.name} の値`);
@@ -875,11 +998,7 @@ export function flowOf(
     if (!off.length) return [];
     const yes = [...on],
       keys = unique([...g.points].flatMap((p) => [...p.tree.held.keys()])),
-      value = (p: Point, k: string) => {
-        const h = p.tree.held.get(k),
-          inst = p.tree.insts.get(k.slice(0, k.lastIndexOf(".")));
-        return h && inst ? p.tree.read(inst, h.name) : undefined;
-      };
+      value = (p: Point, k: string) => p.tree.heldValue(k)?.value;
     for (const k of keys) {
       const a = unique(yes.map((p) => textOf(value(p, k)))),
         b = new Set(off.map((p) => textOf(value(p, k))));
@@ -945,7 +1064,13 @@ export function flowOf(
             : [[accepted]]
           : own;
       if (g.elem.unit) {
-        const x = { view: g.elem.unit.id, event: g.event, to: one.to, when };
+        const x = {
+          view: g.elem.unit.id,
+          event: g.event,
+          to: one.to,
+          when,
+          ...(g.form ? { given: g.form } : {}),
+        };
         relays.set(JSON.stringify(x), x);
         continue;
       }
@@ -1080,6 +1205,11 @@ export function widthsFrom(
   }
   return found;
 }
+/** 渡す値の形が、続きを分けた形と合うか。形が実行時に決まるときは、どの続きもあり得る。 */
+const meets = ({ given }: Relay, { args = [] }: Move): boolean => {
+  const by = given?.slice(0, given.indexOf(":") + 1);
+  return !given || !by || !args[0]?.includes(by) || args[0].includes(given);
+};
 /** 画面の要求を、置く UI での続きへつなぐ。 */
 export function relayed(flow: Flow, ui: Flow): Flow {
   return {
@@ -1088,11 +1218,27 @@ export function relayed(flow: Flow, ui: Flow): Flow {
       const ask = m.to.startsWith(`${flow.id}⇢`)
           ? m.to.slice(flow.id.length + 1)
           : undefined,
-        relay = ui.relays.filter((r) => r.view === flow.id && r.event === ask);
+        relay = ui.relays.filter(
+          (r) => r.view === flow.id && r.event === ask && meets(r, m),
+        );
       return relay.length
         ? {
             ...m,
-            relay: relay.map(({ to, when }) => ({ ui: ui.id, to, when })),
+            relay: relay.map(({ to, when, given }) => {
+              // 形が実行時に決まるときは、どの形で続くかも条件に示す。
+              const [by, ...is] = (given ?? "").split(":"),
+                open = given && !m.args?.[0]?.includes(given),
+                note = `渡す値の ${by} が ${is.join(":")}`;
+              return {
+                ui: ui.id,
+                to,
+                when: !open
+                  ? when
+                  : when.length
+                    ? when.map((t) => [note, ...t])
+                    : [[note]],
+              };
+            }),
           }
         : m;
     }),

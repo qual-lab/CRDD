@@ -310,8 +310,16 @@ export function definition(main: HTMLElement): void {
     told.setAttribute("role", "status");
     told.hidden = true;
     const guard = watchDraft(frame, document.title, (state) => {
-      told.textContent = state?.hint ?? "";
-      told.hidden = !state?.hint;
+      // 比べる条件をいまの表示が受けないとき、題だけが違う同じ画面を、違いとして読ませない。
+      const inert =
+        !!axis &&
+        live.has(axis) &&
+        !!state &&
+        !state.fields.some((f) => f.id === axis);
+      told.textContent = inert
+        ? `いまの表示は「${labels[axis]}」を受けないため、この枠の題は画面の中身と一致しません。${value.view && value.view !== "single" ? "「比較しない」に戻し、「表示」を「画面だけ」にしてから比べてください。" : ""}`
+        : (state?.hint ?? "");
+      told.hidden = !told.textContent;
       // いまのデータで選べない条件は示さない。
       for (const [key, s] of selects)
         if (live.has(key) && state && s.parentElement)

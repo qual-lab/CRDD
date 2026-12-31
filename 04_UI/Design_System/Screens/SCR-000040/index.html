@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCR-000040 サブモジュール追加</title>
+<link rel="stylesheet" href="../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../Viewer/viewer.css">
+<script defer src="../../index.js"></script>
+<script defer src="../../Products/Workbench/system.js"></script>
+<script defer src="../../Screens/SCR-000040/SCR-000040.js"></script>
+<script defer src="../../Viewer/viewer.js"></script>
+</head><body data-owner="UI-000021" data-id="SCR-000040">
+<div class="doc"><div class="top"><div><div class="eyebrow">SCR-000040 ／ 第1版・内容未承認</div><h1 id="title">サブモジュール追加</h1></div><div id="tools" class="controls"></div></div>
+<div class="spec"><aside>
+<section id="purpose"><h2>概要と責務</h2>
+<p>いまの作業領域のリポジトリに、別のリポジトリをサブモジュールとして加える画面。対応する設計判断は UI-000021 の K015。</p>
+<h3 id="frame">置く側との分担</h3>
+<div class="recordTable"><table><thead><tr><th>担当</th><th>決めること</th></tr></thead><tbody><tr><td>置く側の UI</td><td>ソース管理に重ねること、対話の名前、追加した後の選択、画面を離れてよいかの調整</td></tr><tr><td>この画面</td><td>入力、重複の検査、入力の保護、追加の結果の照会</td></tr></tbody></table></div>
+<ul><li>対象（<code>model</code>）と要求の形は、ソース管理（SCR-000021）と同じものを使う。</li></ul></section>
+<section><h2>設計根拠</h2>
+<h3 id="K001">K001 名前・パスと取得元</h3>
+<ul><li>名前・相対パス・取得元のURL・追跡するブランチを書く。</li><li>名前とパスが、いまの子と重ならないことを、入力の間に示す。</li><li>パスは、リポジトリの中の相対パスだけとする。取得元に、認証情報を含むURLは受けない。</li></ul>
+<h3 id="K002">K002 親の変更確認</h3>
+<ul><li>加えると、親に未確定の変更（<code>.gitmodules</code> と子の参照）が残る。ステージもコミットもしない。</li><li>加えた後は、サブモジュールの表示でその子を選び、親の変更を作業ツリーで確かめる入口を示す。</li><li>親の変更を確定するまで、タスクを始められないことを示す。</li><li>既にある子の版の切替は、SCR-000041 で行う。</li></ul>
+<h3 id="K003">K003 離れるときの入力の保護</h3>
+<ul><li>別の画面・使用先へ移るときと、ログアウトするときは、失う入力を示して確かめる。</li><li>取り消せば、対象・入力・選択を保つ。受け付けた移動が後から断られたときも、入力は残る。</li><li>画面の中で対話を閉じるときの確認は、別に扱う。</li></ul></section>
+<section id="layout"><h2>配置</h2>
+<div class="recordTable"><table><thead><tr><th>幅</th><th>配置</th></tr></thead><tbody><tr><td>広い幅</td><td>対話の中に、上から一列で並べる</td></tr><tr><td>狭い幅</td><td>同じ順のまま、対話の幅に合わせる</td></tr></tbody></table></div></section>
+<section id="guard"><h2>適用条件・保証</h2>
+<ul><li>書きかけの入力があるまま閉じる・別の画面へ移る・ログアウトするときは、失う入力を示して確かめる。</li><li>結果が分からない依頼は、依頼の番号を示し、照会で確かめる。もう一度同じ依頼を出さない。</li></ul></section>
+<section id="validation"><h2>検証・未決事項</h2>
+<div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>D案との差</td><td>結果が分からない依頼の照会と、離れるときの確認を加えた</td></tr><tr><td>未評価</td><td>読み上げ、実機</td></tr></tbody></table></div></section>
+<section><h2>履歴</h2>
+<p>第1版（候補）　D案のサブモジュールの追加の対話から起こした。</p></section>
+<p class="muted">ds.6 ／ <code class="source">04_UI/Definitions/SCR-000040/screen_definition.md</code> ／ <a href="../../Screens/UI-000021/index.html#ref-SCR-000040">直接・内包利用と版</a> ／ <a href="../../Screens/UI-000021/flow.html?scene=SCR-000040">画面遷移</a></p></aside><div><div id="views"></div></div></div></div>
+<main class="product" hidden data-id="SCR-000040" data-view-choices="{&quot;UI-000021.AddSubmodule&quot;:&quot;UI-000021 を含む&quot;,&quot;single&quot;:&quot;画面だけ&quot;}"><div id="screen"></div></main>
+</body></html>

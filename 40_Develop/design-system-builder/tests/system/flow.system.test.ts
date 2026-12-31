@@ -47,6 +47,7 @@ async function extract(files: Record<string, string>) {
   return JSON.parse(readFileSync(join(at, "flow.json"), "utf8")) as {
     book: FlowBook;
     read: string[];
+    states: Record<string, number>;
     error?: undefined;
   };
 }
@@ -416,6 +417,29 @@ async function written(edits: Edits) {
     doubts: book.flows.flatMap((f) => f.unresolved.map((u) => u.reason)),
   };
 }
+test("答えを返すだけの計算は、分かれ方が多くても行き先を追い、外の値を書き換える計算は打ち切りを残す", async () => {
+  const asks = Array.from({ length: 9 }, (_, i) => `ask('${i}')`).join(),
+    counted = (top: string) =>
+      written([
+        ...writing(`if(weigh([${asks}])>2)setPage('log')`),
+        [screen, "let made=0", `let made=0\n${top}`],
+      ]),
+    [pure, writes] = await Promise.all([
+      counted(
+        "const weigh=(l:readonly unknown[])=>l.reduce((n:number,x)=>x?n+1:n,0)",
+      ),
+      counted(
+        "let last=0\nconst weigh=(l:readonly unknown[])=>l.reduce((n:number,x)=>{last=n;return x?n+1:n},0)+last*0",
+      ),
+    ]);
+  assert.equal(pure.moves.length, 1, JSON.stringify([pure, writes]));
+  assert.match(pure.moves[0] ?? "", /→日誌 書く .*の答え > 2 ［conditional］$/);
+  assert.ok(!pure.doubts.some((x) => /枝が/.test(x)), pure.doubts.join("\n"));
+  assert.ok(
+    writes.doubts.some((x) => /枝が/.test(x)),
+    writes.doubts.join("\n"),
+  );
+});
 test("処理の書き方によって、行ける先を落とさず、行けるかが分からない先を確定にせず、起きない組み合わせを示さない", async () => {
   const to = `go ${far}→日誌 書く`,
     cases: readonly [
@@ -821,6 +845,167 @@ test("重ねた表示は開いた順に扱い、上の確認に答えると、�
       // 箱の下で段が替わっても、見えるのは箱なので、行き先は箱へ戻ること。
       "answer 捨てますか→origin 捨てる yes",
     ],
+  );
+});
+test("最初の値を決めるだけの入力は、最初の姿を分けるのに使い、その後の状態を増やさない", async () => {
+  const from = (r: Awaited<ReturnType<typeof extract>>) => {
+      assert.equal(r.error, undefined);
+      const { book, states } = r as {
+        book: FlowBook;
+        states: Record<string, number>;
+      };
+      return { got: lines(book), count: states[quay] };
+    },
+    [plain, chosen] = (
+      await Promise.all([
+        extract(withFlow()),
+        extract(
+          change(withFlow(), [
+            [
+              shell,
+              " properties:{place:{type:'text',state:true,default:'harbor'}},",
+              " types:{Page:['harbor','options']},\n properties:{first:{type:'Page',default:'harbor'},place:{type:'text',state:true,initial:({first}:{first:string})=>first}},",
+            ],
+          ]),
+        ),
+      ])
+    ).map(from);
+  assert.deepEqual(against(chosen?.got ?? []), { lost: [], added: [] });
+  assert.equal(chosen?.count, plain?.count);
+});
+/** 現在地と段階を外から受け、現在地の印を付けた入口で移る UI。画面の置き方だけを替えられる。 */
+const outside = (harborWhen: string, optionsWhen?: string) => ({
+  ...change(withFlow(), [
+    [
+      "UDC-000911/definition.ts",
+      "properties:{children:'slot?'}",
+      "properties:{children:'slot?',here:'boolean?'}",
+    ],
+    [
+      "UDC-000911/definition.ts",
+      "role:'Button',",
+      "role:'Button',current:bind('here'),",
+    ],
+  ]),
+  [shell]: `import {all,any,equals,event,type UIDefinition} from '@crdd/design'
+import type {QuayViewMethods as Methods} from '@ui/Quay/ui'
+export default {id:'${quay}',name:'QuayView',namespace:'Quay',inherits:'UI-000901',defaultLocale:'ja-JP',
+ types:{Page:['harbor','options'],Stage:['Start','Work']},
+ properties:{place:{type:'Page',default:'harbor'},stage:{type:'Stage',default:'Work'}},
+ events:{depart:{args:['text']}},
+ methods:{go:{args:['text'],run({place,depart}:Methods,to:string){if(to!==place)depart(to)}}},
+ composition:{group:[
+  {part:'ToHarbor',of:'Knob.Primary',props:{here:equals('place','harbor'),onTap:event('go','harbor')},children:[{value:'港'}]},
+  {part:'ToOptions',of:'Knob.Primary',props:{here:equals('place','options'),onTap:event('go','options')},children:[{value:'設定'}]},
+  {value:'準備中',when:equals('stage','Start')},
+  {part:'Harbor',of:'${harbor}',when:${harborWhen}}${optionsWhen ? `,\n  {part:'Options',of:'${options}',when:${optionsWhen}}` : ""}
+ ]}
+} satisfies UIDefinition
+`,
+});
+test("入口の行き先は、その値のための画面をほかの条件で置いているときだけ、未解決に数えない", async () => {
+  const at = `${quay}→"options"`,
+    here = "equals('place','harbor')",
+    there = "equals('place','options')";
+  for (const [name, files, entry, open] of [
+    ["いつも置く", outside(here, there), false, false],
+    ["どこにも置かない", outside(here), true, true],
+    [
+      "ほかの条件で置く",
+      outside(here, `all(equals('stage','Work'),${there})`),
+      true,
+      false,
+    ],
+    [
+      "値によらない画面だけがある",
+      outside(`any(equals('stage','Start'),${here})`),
+      true,
+      true,
+    ],
+  ] as const) {
+    const r = await extract(files);
+    assert.equal(r.error, undefined, name);
+    const [ui] = (r as { book: FlowBook }).book.flows;
+    assert.deepEqual(
+      [
+        ui?.scenes.some((s) => s.kind === "entry" && s.id === at),
+        ui?.unresolved.some((x) => x.at === at),
+      ],
+      [entry, open],
+      name,
+    );
+  }
+});
+test("表示に関わらない状態の作り方と、置いた画面の中の焦点の移し先は、分かれ方が多くても行き先を落とさない", async () => {
+  const names = [..."abcdefghij"],
+    branch = (then: (k: string) => string) =>
+      names.map((k) => `if(flags.${k})${then(k)}`).join(";"),
+    types = ` types:{Flags:{${names.map((k) => `${k}:'boolean'`).join()}}},\n properties:{`,
+    flags = `flags:{type:'Flags',default:{${names.map((k) => `${k}:false`).join()}}}`,
+    got = await edited([
+      [
+        shell,
+        " properties:{place:{type:'text',state:true,default:'harbor'}",
+        `${types}place:{type:'text',state:true,default:'harbor'},trail:{type:'text',state:true,default:''},${flags}`,
+      ],
+      [
+        shell,
+        "run({setPlace}:Methods,to:string){setPlace(to)}",
+        `run({flags,setTrail,setPlace,afterUpdate,children}:Methods,to:string){setTrail(old=>{let s=old;${branch((k) => `s+='${k}'`)};return s});setPlace(to);afterUpdate(()=>children.Harbor?.focus())}`,
+      ],
+      [
+        shell,
+        `{part:'Harbor',of:'${harbor}',`,
+        `{part:'Harbor',of:'${harbor}',props:{flags:bind('flags')},`,
+      ],
+      [
+        screen,
+        " properties:{\n  page:{type:'text',state:true,default:'map'},",
+        `${types}${flags},page:{type:'text',state:true,default:'map'},`,
+      ],
+      [
+        screen,
+        "  write({setText}:Methods)",
+        `  focus:{public:true,run({flags,setText}:Methods){${branch((k) => `setText('${k}')`)}}},\n  write({setText}:Methods)`,
+      ],
+    ]);
+  assert.deepEqual(against(got), { lost: [], added: [] });
+});
+test("成否だけを答える通知へ渡す値は、行き先とみなさない", async () => {
+  const got = await edited([
+    [
+      shell,
+      "events:{depart:{args:['text']}}",
+      "events:{depart:{args:['text'],returns:'boolean'}}",
+    ],
+  ]);
+  assert.deepEqual(against(got), {
+    lost: ["ask Quay→外へ 外へ ［outside］"],
+    added: ["ask Quay→depart 外へ ［outside］"],
+  });
+});
+test("ほかの状態へ写した後の元の値は、見え方に関わらなくても、ないものとして読まない", async () => {
+  const got = await edited([
+    [
+      shell,
+      " properties:{place:{type:'text',state:true,default:'harbor'}},",
+      " types:{Note:{id:'text'}},\n properties:{place:{type:'text',state:true,default:'harbor'},sign:'text',note:{type:'Note?',state:true}},",
+    ],
+    [
+      shell,
+      "run({setPlace}:Methods,to:string){setPlace(to)}}",
+      "run({setPlace}:Methods,to:string){setPlace(to)}},keep:{run({sign,setNote}:Methods){setNote({id:sign})}},use:{run({note,setPlace,depart}:Methods){if(!note)return;setPlace(note.id);depart(note.id)}}",
+    ],
+    [
+      shell,
+      "{part:'Leave',",
+      "{part:'Keep',of:'Knob.Primary',props:{onTap:event('keep')},children:[{value:'覚える'}]},{part:'Use',of:'Knob.Primary',props:{onTap:event('use')},children:[{value:'使う'}]},{part:'Leave',",
+    ],
+  ]);
+  assert.deepEqual(against(got).lost, []);
+  assert.ok(
+    against(got).added.some((x) => /^ask Quay→\S+ 使う /.test(x)),
+    got.join("\n"),
   );
 });
 test("段の名前は、領域を作った並びだけから取る", async () => {

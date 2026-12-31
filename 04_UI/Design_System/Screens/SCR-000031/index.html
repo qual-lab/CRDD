@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCR-000031 作業領域管理</title>
+<link rel="stylesheet" href="../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../Viewer/viewer.css">
+<script defer src="../../index.js"></script>
+<script defer src="../../Products/Workbench/system.js"></script>
+<script defer src="../../Screens/SCR-000031/SCR-000031.js"></script>
+<script defer src="../../Viewer/viewer.js"></script>
+</head><body data-owner="UI-000021" data-id="SCR-000031">
+<div class="doc"><div class="top"><div><div class="eyebrow">SCR-000031 ／ 第1版・内容未承認</div><h1 id="title">作業領域管理</h1></div><div id="tools" class="controls"></div></div>
+<div class="spec"><aside>
+<section id="purpose"><h2>概要と責務</h2>
+<p>リポジトリごとの作業領域を比べ、使用先の切替・表示名の変更・Isolation の削除を行う画面。対応する設計判断は UI-000021 の K016。</p>
+<h3 id="frame">置く側との分担</h3>
+<div class="recordTable"><table><thead><tr><th>担当</th><th>決めること</th></tr></thead><tbody><tr><td>置く側の UI</td><td>使用先、記録の取得、Isolation の追加の画面を重ねること、使用先の切替の成立、参照先の画面、画面を離れてよいかの調整</td></tr><tr><td>この画面</td><td>一覧の絞り込みと選択、読む節、表示名の入力、削除の確認の入力、入力の保護</td></tr></tbody></table></div>
+<ul><li>作業先の記録（<code>model</code>）は、リポジトリ管理（SCR-000030）が形を決め、031・037・038・039 が同じ値を読む。</li><li>着いた作業領域は、<code>登録ID/作業領域ID</code> で受ける。<code>登録ID</code> だけなら、そのリポジトリで絞り込む。</li></ul></section>
+<section><h2>設計根拠</h2>
+<h3 id="K001">K001 一覧と基点</h3>
+<ul><li>リポジトリ・種別・ブランチ・確定版を示す。種別は、リポジトリ本体の Direct と、分けた作業ツリーの Isolation とする。</li><li>選んだ行と、いま使っている作業領域は別に示す。</li><li>追加できるリポジトリがないときは、追加の操作を出さず、理由を一覧の上に示す。</li></ul>
+<h3 id="K002">K002 実行・変更状況</h3>
+<ul><li>実行中のタスク・判断待ち・未確定の変更・未送信のコミットを示す。</li><li>使用中の作業領域からは、変更と作業へ進む。使っていない作業領域では、切り替えてから開くことを示す。</li></ul>
+<h3 id="K003">K003 使用先の切替</h3>
+<ul><li>「この作業領域を使う」で求め、成立したときだけ使用先が替わる。断られたときは、元のまま理由を示す。</li></ul>
+<h3 id="K004">K004 表示名変更</h3>
+<ul><li>Direct と Isolation のどちらも変えられる。ID・ブランチ・場所は変わらない。</li><li>同じリポジトリの中で、名前を重ねない。</li><li>欄を開いたときの表示名を依頼に添える。ほかの人が先に変えていれば、受ける側が断る。</li></ul>
+<h3 id="K005">K005 Isolation 削除と再照会</h3>
+<ul><li>削除できるのは Isolation だけとする。Direct には、消せない理由を示す。</li><li>消えるもの（作業ツリーと専用のブランチ、未確定の変更、未送信のコミット）を件数で示し、表示名を入力して確かめる。</li><li>実行中のタスクがある間は削除できない。</li><li>途中で止まった削除は「削除の途中」と示し、同じ操作で残りを片付ける。</li><li>使用中の作業領域を削除すると使用先がなくなる。別の対象へは自動で替えない。</li></ul>
+<h3 id="K006">K006 離れるときの入力の保護</h3>
+<ul><li>別の画面・使用先へ移るときと、ログアウトするときは、失う入力を示して確かめる。</li><li>取り消せば、対象・入力・選択を保つ。受け付けた移動が後から断られたときも、入力は残る。</li><li>画面の中で欄を閉じる・別の作業領域を選ぶときの確認は、別に扱う。</li></ul></section>
+<section id="layout"><h2>配置</h2>
+<div class="recordTable"><table><thead><tr><th>幅</th><th>配置</th></tr></thead><tbody><tr><td>広い幅</td><td>左に一覧、右に詳細。最初は等分で、境界を動かせる</td></tr><tr><td>狭い幅</td><td>一覧と詳細を一段ずつ切り替える。条件は一覧の段だけに置く</td></tr></tbody></table></div>
+<ul><li>表示名の欄は、詳細の節と入れ替えて同じ領域に出す。</li><li>削除は、詳細の最後の節に置く。</li></ul></section>
+<section id="guard"><h2>適用条件・保証</h2>
+<ul><li>書きかけの入力があるまま閉じる・別の画面へ移る・ログアウトするときは、失う入力を示して確かめる。</li><li>結果が分からない依頼は、依頼の番号を示し、照会で確かめる。もう一度同じ依頼を出さない。</li><li>変える権限がないときは、変える入口を出さず、理由を示す。</li></ul></section>
+<section id="validation"><h2>検証・未決事項</h2>
+<div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>D案との差</td><td>リポジトリをまたいで一覧にし、リポジトリで絞り込む</td></tr><tr><td>D案との差</td><td>未送信のコミットを、削除で失うものに加えた</td></tr><tr><td>未評価</td><td>読み上げ、実機</td></tr></tbody></table></div></section>
+<section><h2>履歴</h2>
+<p>第1版（候補）　D案の作業領域管理から起こした。</p></section>
+<p class="muted">ds.6 ／ <code class="source">04_UI/Definitions/SCR-000031/screen_definition.md</code> ／ <a href="../../Screens/UI-000021/index.html#ref-SCR-000031">直接・内包利用と版</a> ／ <a href="../../Screens/UI-000021/flow.html?scene=SCR-000031">画面遷移</a></p></aside><div><div id="views"></div></div></div></div>
+<main class="product" hidden data-id="SCR-000031" data-view-choices="{&quot;UI-000021.Workspaces&quot;:&quot;UI-000021 を含む&quot;,&quot;single&quot;:&quot;画面だけ&quot;}"><div id="screen"></div></main>
+</body></html>

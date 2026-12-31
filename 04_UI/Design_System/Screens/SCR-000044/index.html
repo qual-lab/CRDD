@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCR-000044 緊急失効</title>
+<link rel="stylesheet" href="../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../Viewer/viewer.css">
+<script defer src="../../index.js"></script>
+<script defer src="../../Products/Workbench/system.js"></script>
+<script defer src="../../Screens/SCR-000044/SCR-000044.js"></script>
+<script defer src="../../Viewer/viewer.js"></script>
+</head><body data-owner="UI-000021" data-id="SCR-000044">
+<div class="doc"><div class="top"><div><div class="eyebrow">SCR-000044 ／ 第1版・内容未承認</div><h1 id="title">緊急失効</h1></div><div id="tools" class="controls"></div></div>
+<div class="spec"><aside>
+<section id="purpose"><h2>概要と責務</h2>
+<p>不正利用の疑いなどで、利用者の資格をすぐに止め、反映と、管理できる人が残るかを確かめる画面。対応する設計判断は UI-000021 の K016。</p>
+<h3 id="frame">置く側との分担</h3>
+<div class="recordTable"><table><thead><tr><th>担当</th><th>決めること</th></tr></thead><tbody><tr><td>置く側の UI</td><td>指示の権限の確認、失効と反映、管理できる人の確認</td></tr><tr><td>この画面</td><td>対象と根拠の入力、失効の確認、結果の照会</td></tr></tbody></table></div>
+<ul><li>ユーザー管理から開いたときは、選んでいた利用者を対象にして始める。替えられる。</li></ul></section>
+<section><h2>設計根拠</h2>
+<h3 id="K001">K001 指示主体と対象</h3>
+<ul><li>指示する人と対象を示し、根拠を残す。</li><li>通常の交代の完了を待たない。後任がいないことを理由に断らない。</li><li>自分が対象のときは、この画面も閉じることを示す。</li></ul>
+<h3 id="K002">K002 失効の反映</h3>
+<ul><li>経路ごとに、止まった・待っている・確認できないを分けて示す。</li><li>一部だけの反映を、完了と示さない。</li><li>合わせて使えなくなる承認と、止めた手続きを示す。</li></ul>
+<h3 id="K003">K003 管理者不在の確認</h3>
+<ul><li>失効の結果とは別に、管理できる人が残るかを確かめる。</li><li>連絡待ち・障害・確認できないことを、不在の証拠にしない。</li><li>いないと確かめたら、失効を戻さず、再確立の申請を案内する。</li></ul></section>
+<section id="layout"><h2>配置</h2>
+<div class="recordTable"><table><thead><tr><th>幅</th><th>配置</th></tr></thead><tbody><tr><td>広い幅・狭い幅</td><td>一枚の領域に、節を順に並べる。節の見出しから移れる。結果と、結果の分からない依頼は、節より前に常に置く</td></tr></tbody></table></div></section>
+<section id="guard"><h2>適用条件・保証</h2>
+<ul><li>操作には、確かめた内容の版（<code>revision</code>）を添える。渡す側は実行の直前に権限と版を確かめ直し、変わっていれば何もせずに理由を返す。</li><li>結果が分からない依頼は、依頼の番号を示し、照会で確かめる。もう一度同じ依頼を出さない。</li><li>書きかけの根拠を残して別の画面へ移る・ログアウトするときは、失う内容を示して確かめる。</li><li>候補では、開けるのは管理者だけとする。体験の定義（UC-000078（<code class="source">02_UX/Definitions/UC-000078/uc_definition.md</code>））は「正当に失効を指示できる人」とし、役割を決めていない。</li><li>着いた対象と届いた内容の対象が違う間は、取得中とする。前の対象の内容を示さない。</li><li>取得中・取得できない・権限なしを、0件や完了と区別する。</li></ul></section>
+<section id="validation"><h2>検証・未決事項</h2>
+<div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>D案との差</td><td>D案に画面がないため、既存の画面と同じ部品と配置で候補を作った</td></tr><tr><td>未決</td><td>開ける人。候補では管理者だけとする（決めること2（<code class="source">99_Roadmap/Changes/CHG-000083/ui-review/workbench-shell.md#review-decisions</code>））。要求は、緊急失効の指示権限を増やさないとする（REQ-000062（<code class="source">01_Discovery/Definitions/REQ-000062/requirement.md</code>））</td></tr><tr><td>見本の限界</td><td>山田 香織 の失効を求めた後に別の人を失効すると、残る管理者の数に山田 香織 を含む</td></tr><tr><td>見本の限界</td><td>失効の対象の一覧は、途中で変えた役割を反映しない</td></tr><tr><td>見本の限界</td><td>進み具合を持つ枠は一つだけで、別の対象を開くと、前の対象の途中の進み具合は残らない</td></tr><tr><td>未評価</td><td>読み上げ、実機</td></tr></tbody></table></div></section>
+<section><h2>履歴</h2>
+<p>第1版（候補）　D案にない画面のため、要求と設計根拠の K016（<code class="source">04_UI/Definitions/UI-000021/ui_definition.md#design-rationale</code>）から起こした。</p></section>
+<p class="muted">ds.6 ／ <code class="source">04_UI/Definitions/SCR-000044/screen_definition.md</code> ／ <a href="../../Screens/UI-000021/index.html#ref-SCR-000044">直接・内包利用と版</a> ／ <a href="../../Screens/UI-000021/flow.html?scene=SCR-000044">画面遷移</a></p></aside><div><div id="views"></div></div></div></div>
+<main class="product" hidden data-id="SCR-000044" data-view-choices="{&quot;UI-000021.Revocation&quot;:&quot;UI-000021 を含む&quot;,&quot;single&quot;:&quot;画面だけ&quot;}"><div id="screen"></div></main>
+</body></html>

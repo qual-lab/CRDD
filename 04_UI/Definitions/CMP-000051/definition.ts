@@ -32,6 +32,7 @@ export default {
   onToggle:{optional:true,args:['text']}
  },
  methods:{
+  focus:{public:true,note:'列の並びへ焦点を移す',run:({children}:Methods)=>children.Lanes.focus()},
   measure:{args:['number'],run:({setWidth}:Methods,width:number)=>setWidth(width)},
   track:{args:['number'],run:({setX}:Methods,x:number)=>setX(x)},
   step:{args:['number'],run:({x,size,styles,children}:Methods,by:number)=>{const one=size+styles.Container.Gap;children.Lanes.scrollTo((Math.round(x/one)+by)*one,0)}},

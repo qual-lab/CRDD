@@ -8917,6 +8917,45 @@
               ]
             }
           },
+          "Match": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": {
+                    "colorSpace": "srgb",
+                    "components": [
+                      0.27450980392156865,
+                      0.8235294117647058,
+                      1
+                    ],
+                    "alpha": 0.1
+                  }
+                }
+              ]
+            }
+          },
+          "MatchOutline": {
+            "Fill": {
+              "$type": "fill",
+              "$value": [
+                {
+                  "kind": "solid",
+                  "color": "{Semantic.Base.Accent.Default.Color}"
+                }
+              ]
+            }
+          },
+          "CurrentHit": {
+            "Width": {
+              "$type": "dimension",
+              "$value": {
+                "value": 2,
+                "unit": "px"
+              }
+            }
+          },
           "Syntax": {
             "Fill": {
               "$type": "fill",
@@ -10917,6 +10956,10 @@
                 "value": 180,
                 "unit": "px"
               }
+            },
+            "HeightMode": {
+              "$type": "keyword",
+              "$value": "Fixed"
             }
           },
           "Section": {
@@ -20963,6 +21006,45 @@
                     ]
                   }
                 },
+                "Match": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": {
+                          "colorSpace": "srgb",
+                          "components": [
+                            0.27450980392156865,
+                            0.8235294117647058,
+                            1
+                          ],
+                          "alpha": 0.1
+                        }
+                      }
+                    ]
+                  }
+                },
+                "MatchOutline": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Accent.Default.Color}"
+                      }
+                    ]
+                  }
+                },
+                "CurrentHit": {
+                  "Width": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 2,
+                      "unit": "px"
+                    }
+                  }
+                },
                 "Syntax": {
                   "Fill": {
                     "$type": "fill",
@@ -22963,6 +23045,10 @@
                       "value": 180,
                       "unit": "px"
                     }
+                  },
+                  "HeightMode": {
+                    "$type": "keyword",
+                    "$value": "Fixed"
                   }
                 },
                 "Section": {
@@ -26897,6 +26983,11 @@
             "Semantic.Components.CodeViewer.Primary.Comment.Fill": [
               "Semantic.Base.Structural.Muted.Color"
             ],
+            "Semantic.Components.CodeViewer.Primary.Match.Fill": [],
+            "Semantic.Components.CodeViewer.Primary.MatchOutline.Fill": [
+              "Semantic.Base.Accent.Default.Color"
+            ],
+            "Semantic.Components.CodeViewer.Primary.CurrentHit.Width": [],
             "Semantic.Components.CodeViewer.Primary.Syntax.Fill": [
               "Semantic.Base.Syntax.Primary.Color"
             ],
@@ -27462,6 +27553,7 @@
               "Semantic.Base.Structural.Surface.Radius"
             ],
             "Semantic.Components.SectionNavigation.Primary.Content.Height": [],
+            "Semantic.Components.SectionNavigation.Primary.Content.HeightMode": [],
             "Semantic.Components.SectionNavigation.Primary.Section.PaddingInline": [],
             "Semantic.Components.SectionNavigation.Primary.Section.PaddingBlock": [],
             "Semantic.Components.SectionNavigation.Primary.Heading.PaddingBlock": [],
@@ -37055,6 +37147,45 @@
                     ]
                   }
                 },
+                "Match": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": {
+                          "colorSpace": "srgb",
+                          "components": [
+                            0.10980392156862745,
+                            0.16470588235294117,
+                            0.2980392156862745
+                          ],
+                          "alpha": 0.7
+                        }
+                      }
+                    ]
+                  }
+                },
+                "MatchOutline": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Accent.Default.Color}"
+                      }
+                    ]
+                  }
+                },
+                "CurrentHit": {
+                  "Width": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 2,
+                      "unit": "px"
+                    }
+                  }
+                },
                 "Syntax": {
                   "Fill": {
                     "$type": "fill",
@@ -39063,6 +39194,10 @@
                       "value": 180,
                       "unit": "px"
                     }
+                  },
+                  "HeightMode": {
+                    "$type": "keyword",
+                    "$value": "Fixed"
                   }
                 },
                 "Section": {
@@ -42993,6 +43128,11 @@
             "Semantic.Components.CodeViewer.Primary.Comment.Fill": [
               "Semantic.Base.Structural.Muted.Color"
             ],
+            "Semantic.Components.CodeViewer.Primary.Match.Fill": [],
+            "Semantic.Components.CodeViewer.Primary.MatchOutline.Fill": [
+              "Semantic.Base.Accent.Default.Color"
+            ],
+            "Semantic.Components.CodeViewer.Primary.CurrentHit.Width": [],
             "Semantic.Components.CodeViewer.Primary.Syntax.Fill": [
               "Semantic.Base.Syntax.Primary.Color"
             ],
@@ -43554,6 +43694,7 @@
               "Semantic.Base.Structural.Surface.Radius"
             ],
             "Semantic.Components.SectionNavigation.Primary.Content.Height": [],
+            "Semantic.Components.SectionNavigation.Primary.Content.HeightMode": [],
             "Semantic.Components.SectionNavigation.Primary.Section.PaddingInline": [],
             "Semantic.Components.SectionNavigation.Primary.Section.PaddingBlock": [],
             "Semantic.Components.SectionNavigation.Primary.Heading.PaddingBlock": [],
@@ -53171,6 +53312,45 @@
                     ]
                   }
                 },
+                "Match": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": {
+                          "colorSpace": "srgb",
+                          "components": [
+                            0,
+                            0.7843137254901961,
+                            1
+                          ],
+                          "alpha": 0.1
+                        }
+                      }
+                    ]
+                  }
+                },
+                "MatchOutline": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Accent.Default.Color}"
+                      }
+                    ]
+                  }
+                },
+                "CurrentHit": {
+                  "Width": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 2,
+                      "unit": "px"
+                    }
+                  }
+                },
                 "Syntax": {
                   "Fill": {
                     "$type": "fill",
@@ -55171,6 +55351,10 @@
                       "value": 180,
                       "unit": "px"
                     }
+                  },
+                  "HeightMode": {
+                    "$type": "keyword",
+                    "$value": "Fixed"
                   }
                 },
                 "Section": {
@@ -59163,6 +59347,11 @@
             "Semantic.Components.CodeViewer.Primary.Comment.Fill": [
               "Semantic.Base.Structural.Muted.Color"
             ],
+            "Semantic.Components.CodeViewer.Primary.Match.Fill": [],
+            "Semantic.Components.CodeViewer.Primary.MatchOutline.Fill": [
+              "Semantic.Base.Accent.Default.Color"
+            ],
+            "Semantic.Components.CodeViewer.Primary.CurrentHit.Width": [],
             "Semantic.Components.CodeViewer.Primary.Syntax.Fill": [
               "Semantic.Base.Syntax.Primary.Color"
             ],
@@ -59726,6 +59915,7 @@
               "Semantic.Base.Structural.Surface.Radius"
             ],
             "Semantic.Components.SectionNavigation.Primary.Content.Height": [],
+            "Semantic.Components.SectionNavigation.Primary.Content.HeightMode": [],
             "Semantic.Components.SectionNavigation.Primary.Section.PaddingInline": [],
             "Semantic.Components.SectionNavigation.Primary.Section.PaddingBlock": [],
             "Semantic.Components.SectionNavigation.Primary.Heading.PaddingBlock": [],
@@ -68953,6 +69143,45 @@
                     ]
                   }
                 },
+                "Match": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": {
+                          "colorSpace": "srgb",
+                          "components": [
+                            0.8941176470588236,
+                            0.9333333333333333,
+                            0.9764705882352941
+                          ],
+                          "alpha": 1
+                        }
+                      }
+                    ]
+                  }
+                },
+                "MatchOutline": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Accent.Default.Color}"
+                      }
+                    ]
+                  }
+                },
+                "CurrentHit": {
+                  "Width": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 2,
+                      "unit": "px"
+                    }
+                  }
+                },
                 "Syntax": {
                   "Fill": {
                     "$type": "fill",
@@ -70961,6 +71190,10 @@
                       "value": 180,
                       "unit": "px"
                     }
+                  },
+                  "HeightMode": {
+                    "$type": "keyword",
+                    "$value": "Fixed"
                   }
                 },
                 "Section": {
@@ -74897,6 +75130,11 @@
             "Semantic.Components.CodeViewer.Primary.Comment.Fill": [
               "Semantic.Base.Structural.Muted.Color"
             ],
+            "Semantic.Components.CodeViewer.Primary.Match.Fill": [],
+            "Semantic.Components.CodeViewer.Primary.MatchOutline.Fill": [
+              "Semantic.Base.Accent.Default.Color"
+            ],
+            "Semantic.Components.CodeViewer.Primary.CurrentHit.Width": [],
             "Semantic.Components.CodeViewer.Primary.Syntax.Fill": [
               "Semantic.Base.Syntax.Primary.Color"
             ],
@@ -75461,6 +75699,7 @@
               "Semantic.Base.Structural.Surface.Radius"
             ],
             "Semantic.Components.SectionNavigation.Primary.Content.Height": [],
+            "Semantic.Components.SectionNavigation.Primary.Content.HeightMode": [],
             "Semantic.Components.SectionNavigation.Primary.Section.PaddingInline": [],
             "Semantic.Components.SectionNavigation.Primary.Section.PaddingBlock": [],
             "Semantic.Components.SectionNavigation.Primary.Heading.PaddingBlock": [],
@@ -84688,6 +84927,45 @@
                     ]
                   }
                 },
+                "Match": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": {
+                          "colorSpace": "srgb",
+                          "components": [
+                            0.803921568627451,
+                            0.9137254901960784,
+                            0.9882352941176471
+                          ],
+                          "alpha": 1
+                        }
+                      }
+                    ]
+                  }
+                },
+                "MatchOutline": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Accent.Default.Color}"
+                      }
+                    ]
+                  }
+                },
+                "CurrentHit": {
+                  "Width": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 2,
+                      "unit": "px"
+                    }
+                  }
+                },
                 "Syntax": {
                   "Fill": {
                     "$type": "fill",
@@ -86696,6 +86974,10 @@
                       "value": 180,
                       "unit": "px"
                     }
+                  },
+                  "HeightMode": {
+                    "$type": "keyword",
+                    "$value": "Fixed"
                   }
                 },
                 "Section": {
@@ -90632,6 +90914,11 @@
             "Semantic.Components.CodeViewer.Primary.Comment.Fill": [
               "Semantic.Base.Structural.Muted.Color"
             ],
+            "Semantic.Components.CodeViewer.Primary.Match.Fill": [],
+            "Semantic.Components.CodeViewer.Primary.MatchOutline.Fill": [
+              "Semantic.Base.Accent.Default.Color"
+            ],
+            "Semantic.Components.CodeViewer.Primary.CurrentHit.Width": [],
             "Semantic.Components.CodeViewer.Primary.Syntax.Fill": [
               "Semantic.Base.Syntax.Primary.Color"
             ],
@@ -91196,6 +91483,7 @@
               "Semantic.Base.Structural.Surface.Radius"
             ],
             "Semantic.Components.SectionNavigation.Primary.Content.Height": [],
+            "Semantic.Components.SectionNavigation.Primary.Content.HeightMode": [],
             "Semantic.Components.SectionNavigation.Primary.Section.PaddingInline": [],
             "Semantic.Components.SectionNavigation.Primary.Section.PaddingBlock": [],
             "Semantic.Components.SectionNavigation.Primary.Heading.PaddingBlock": [],
@@ -100447,6 +100735,45 @@
                     ]
                   }
                 },
+                "Match": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": {
+                          "colorSpace": "srgb",
+                          "components": [
+                            0.8313725490196079,
+                            0.9372549019607843,
+                            0.9254901960784314
+                          ],
+                          "alpha": 1
+                        }
+                      }
+                    ]
+                  }
+                },
+                "MatchOutline": {
+                  "Fill": {
+                    "$type": "fill",
+                    "$value": [
+                      {
+                        "kind": "solid",
+                        "color": "{Semantic.Base.Accent.Default.Color}"
+                      }
+                    ]
+                  }
+                },
+                "CurrentHit": {
+                  "Width": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 2,
+                      "unit": "px"
+                    }
+                  }
+                },
                 "Syntax": {
                   "Fill": {
                     "$type": "fill",
@@ -102455,6 +102782,10 @@
                       "value": 180,
                       "unit": "px"
                     }
+                  },
+                  "HeightMode": {
+                    "$type": "keyword",
+                    "$value": "Fixed"
                   }
                 },
                 "Section": {
@@ -106393,6 +106724,11 @@
             "Semantic.Components.CodeViewer.Primary.Comment.Fill": [
               "Semantic.Base.Structural.Muted.Color"
             ],
+            "Semantic.Components.CodeViewer.Primary.Match.Fill": [],
+            "Semantic.Components.CodeViewer.Primary.MatchOutline.Fill": [
+              "Semantic.Base.Accent.Default.Color"
+            ],
+            "Semantic.Components.CodeViewer.Primary.CurrentHit.Width": [],
             "Semantic.Components.CodeViewer.Primary.Syntax.Fill": [
               "Semantic.Base.Syntax.Primary.Color"
             ],
@@ -106957,6 +107293,7 @@
               "Semantic.Base.Structural.Surface.Radius"
             ],
             "Semantic.Components.SectionNavigation.Primary.Content.Height": [],
+            "Semantic.Components.SectionNavigation.Primary.Content.HeightMode": [],
             "Semantic.Components.SectionNavigation.Primary.Section.PaddingInline": [],
             "Semantic.Components.SectionNavigation.Primary.Section.PaddingBlock": [],
             "Semantic.Components.SectionNavigation.Primary.Heading.PaddingBlock": [],
@@ -128434,6 +128771,66 @@
         "local": "--bind-CodeViewer-Comment-Fill"
       },
       {
+        "key": "Semantic.Components.CodeViewer.Primary.Match.Fill",
+        "owner": "CodeViewer",
+        "variant": "Primary",
+        "part": "Match",
+        "property": "Fill",
+        "state": "",
+        "alias": "",
+        "recipe": "Value.Theme",
+        "type": "fill",
+        "role": "Surface",
+        "origin": "own",
+        "by": {
+          "owner": "CodeViewer",
+          "variant": "Primary"
+        },
+        "target": ".code-viewer-match[data-variant=Primary]",
+        "cssProperty": "background",
+        "local": "--bind-CodeViewer-Match-Fill"
+      },
+      {
+        "key": "Semantic.Components.CodeViewer.Primary.MatchOutline.Fill",
+        "owner": "CodeViewer",
+        "variant": "Primary",
+        "part": "MatchOutline",
+        "property": "Fill",
+        "state": "",
+        "alias": "",
+        "recipe": "Solid(Base.Accent.Default.Color)",
+        "type": "fill",
+        "role": "Ring",
+        "origin": "own",
+        "by": {
+          "owner": "CodeViewer",
+          "variant": "Primary"
+        },
+        "target": ".code-viewer-match[data-variant=Primary]",
+        "cssProperty": "outlineColor",
+        "local": "--bind-CodeViewer-MatchOutline-Fill"
+      },
+      {
+        "key": "Semantic.Components.CodeViewer.Primary.CurrentHit.Width",
+        "owner": "CodeViewer",
+        "variant": "Primary",
+        "part": "CurrentHit",
+        "property": "Width",
+        "state": "",
+        "alias": "",
+        "recipe": "Value.2px",
+        "type": "dimension",
+        "role": "Ring",
+        "origin": "own",
+        "by": {
+          "owner": "CodeViewer",
+          "variant": "Primary"
+        },
+        "target": ".code-viewer-match[data-variant=Primary]",
+        "cssProperty": "outlineWidth",
+        "local": "--bind-CodeViewer-CurrentHit-Width"
+      },
+      {
         "key": "Semantic.Components.CodeViewer.Primary.Syntax.Fill",
         "owner": "CodeViewer",
         "variant": "Primary",
@@ -133591,6 +133988,25 @@
         "target": ".section-navigation-content",
         "cssProperty": "height",
         "local": "--bind-SectionNavigation-Content-Height"
+      },
+      {
+        "key": "Semantic.Components.SectionNavigation.Primary.Content.HeightMode",
+        "owner": "SectionNavigation",
+        "variant": "Primary",
+        "part": "Content",
+        "property": "HeightMode",
+        "state": "",
+        "alias": "",
+        "recipe": "Value.Fixed",
+        "type": "keyword",
+        "origin": "own",
+        "by": {
+          "owner": "SectionNavigation",
+          "variant": "Primary"
+        },
+        "target": "",
+        "cssProperty": "",
+        "mark": "data-height"
       },
       {
         "key": "Semantic.Components.SectionNavigation.Primary.Section.PaddingInline",

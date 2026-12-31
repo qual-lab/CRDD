@@ -1,5 +1,5 @@
 import {all,any,bind,call,choose,concat,equals,event,messages,nodes,not,present,raised,repeat,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
-import type {Child,ChildState,Command,Destination,Display,FileAction,FileChange,Group,Kind,LeavePurpose,Listing,Message,MessageAnswer,Model,Origin,RowList,Rule,RulePart,Selection,SourceControlMethods as Methods,SourceControlScope as Scope,TermPart} from '@ui/Workbench/screens/SCR-000021'
+import type {Arranged,Child,ChildState,Command,Destination,Display,Exchange,FileAction,FileChange,Group,Kind,LeavePurpose,Listing,Message,MessageAnswer,Model,Operation,Origin,RowList,Rule,RulePart,Selection,SourceControlMethods as Methods,SourceControlScope as Scope,TermPart} from '@ui/Workbench/screens/SCR-000021'
 import type {DiffViewerSummary} from '@ui/Standard/DiffViewer'
 import type {Press} from '@crdd/design/parts'
 /** 表示の並びと名前。切替の項目と、見本で選ぶ状態が、同じものを使う。 */
@@ -82,7 +82,6 @@ const lose=(title:Str,loss:Str,action:Str):Placed=>confirm({title,loss,action,ab
 const asked={confirm:{note:'確定'},cancel:{note:'取消。閉じる・Esc も同じ'}}
 const aimed={paths:'text[]',partial:'text[]',revision:'number'} as const
 const stagedLoss=str('Workbench.SourceControl.Message.StagedLoss',{count:bind('args.paths.length'),paths:bind('args.paths'),partial:bind('args.partial')})
-const git=(id:string,to:'fetch'|'pull'|'push'|'merge',label:Str):Placed=>button(id,'Secondary',label,event('leaveFor',{to}))
 /** 規則の出どころの名前。一覧の見出しと、選んだ規則の出どころで共有する。 */
 const ruleSources={Own:str('Workbench.SourceControl.Ignore.Own'),Standard:str('Workbench.SourceControl.Ignore.Standard')}
 /** 規則を指す名前。前後に足し引きされても同じ規則を指せるよう、行の順ではなく本文で決める。same は、前にある同じ本文の数。 */
@@ -110,8 +109,8 @@ const prose={Gap:'L7',PaddingBlock:'L7'}
 // 下部は面の 55%、コミット詳細を含む差分の見出しは 65% までとし、超えた分はその領域だけを送る。割合の基準は面の高さ。
 const limited=(value:number)=>({Container:{MaxHeight:{value,unit:'%'},Scroll:'Vertical'}})
 const footerLimit={Footer:limited(55)},headerLimit={Header:limited(65)}
-/** 狭い幅：領域の最小の高さを保ち、足りない高さは本文の全体を送る。 */
-const narrowRegion=choose('narrow',{Container:{MinHeight:'Semantic.Base.Structural.Region.MinHeight'}})
+/** 低い画面：領域の最小の高さを保ち、足りない高さは本文の全体を送る。 */
+const lowRegion={Container:{MinHeight:'Semantic.Base.Structural.Region.MinHeight'}}
 const words=(value:Value):Placed=>({value})
 /** 強い文字。色と太さだけを決め、大きさは置いた場所の文字に合わせる。 */
 const strong=(id:string,...children:readonly Placed[]):Placed=>({part:id,of:'@Text',props:{role:'Strong'},appearance:{Text:{Fill:'Semantic.Base.Structural.Strong.Color',FontWeight:'Semantic.Base.Typography.Semibold.FontWeight'}},children})
@@ -143,6 +142,39 @@ const iconButton=(id:string,icon:Value,label:Value,onClick:Value,{props,...more}
 const state=(id:string,kind:Value,message:Value,more?:{description?:Value;when?:Test}):Placed=>({
  part:id,of:'StateView',props:{kind,message,...(more?.description===undefined?{}:{description:more.description})},...(more?.when?{when:more.when}:{})
 })
+/** 取り込み・送信の前に、相手と双方の版を示す。いまの幅の中で確かめ、書きかけの入力を残す。 */
+const exchange:Placed={...frame('Exchange',{WidthMode:'Fill',Gap:'L4',PaddingBlock:'L4'},[
+ strong('ExchangeTitle',words(choose(equals('exchanging','pull'),str('Workbench.SourceControl.Exchange.Pull'),str('Workbench.SourceControl.Exchange.Push')))),
+ frame('ExchangeVersions',{...row,Gap:'L8'},[
+  text('ExchangeRemote','BodyMedium',str('Workbench.SourceControl.Exchange.Remote',{tracking:bind('trackingName'),head:choose(present('model.source.remote'),bind('model.source.remote'),str('Standard.State.Unset'))})),
+  text('ExchangeLocal','BodyMedium',str('Workbench.SourceControl.Exchange.Local',{branch:bind('model.source.branch'),head:bind('model.source.head')}))
+ ]),
+ text('ExchangeCount','BodyMedium',choose(equals('exchanging','pull'),str('Workbench.SourceControl.Exchange.Behind',{count:bind('behind')}),str('Workbench.SourceControl.Exchange.Ahead',{count:bind('ahead')}))),
+ {...text('ExchangeBarrier','BodyMedium',bind('barrier'),{role:'Alert'}),when:present('barrier')},
+ {...text('ExchangeNote','BodySmall',str('Workbench.SourceControl.Exchange.PullNote'),{tone:'Muted'}),when:all(equals('exchanging','pull'),not(present('barrier')))},
+ frame('ExchangeActions',row,[
+  button('ExchangeCancel','Secondary',str('Standard.Action.Cancel'),event('closeExchange')),
+  button('ExchangeRun','Primary',choose(equals('exchanging','pull'),str('Workbench.SourceControl.Operation.Pull'),str('Workbench.SourceControl.Operation.Push')),event('runExchange'),{props:{disabled:present('barrier')}})
+ ])
+],{...fixed,role:'Group',label:choose(equals('exchanging','pull'),str('Workbench.SourceControl.Exchange.Pull'),str('Workbench.SourceControl.Exchange.Push'))}),when:all('shown',on('tree','log','subs'),present('exchanging'),present('model.source'))}
+/** 受け付けたが、結果が分からない依頼。もう一度頼まず、結果を照会する。 */
+const unsettled:Placed={...frame('Pending',{WidthMode:'Fill',Gap:'L4'},[
+ {part:'PendingItem',of:'Container.Card',each:{of:bind('model.requests'),as:'q',key:bind('q.id')},children:[frame('PendingBody',line,[
+  frame('PendingWords',{Gap:'L1'},[text('PendingTitle','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),text('PendingNote','BodySmall',str('Workbench.Shared.PendingNote',{id:bind('q.id')}),{tone:'Muted'})]),
+  button('Inquire','Secondary',str('Workbench.Shared.Inquire'),event('inquireRequest',bind('q.id')))
+ ])]}
+],{role:'Status'}),when:all('ready',present('model.requests'))}
+/** 取り込みの途中。外で直した内容を取り直し、ステージして、競合がなくなったら完了する。 */
+const merging:Placed={part:'Merging',of:'Container.Card',when:all('shown',present('model.merging')),children:[frame('MergingBody',{WidthMode:'Fill',Gap:'L4'},[
+ frame('MergingHead',line,[
+  frame('MergingWords',{Gap:'L1'},[
+   strong('MergingTitle',words(str('Workbench.SourceControl.Merging.Title',{from:bind('model.merging.from')}))),
+   text('MergingState','BodyMedium',choose(equals('conflicts',0),str('Workbench.SourceControl.Merging.Ready',{message:bind('model.merging.message')}),str('Workbench.SourceControl.Merging.Left',{count:bind('conflicts'),marked:bind('marked')})))
+  ]),
+  button('MergingRun','Primary',str('Workbench.SourceControl.Merging.Complete'),event('completeMerge'),{props:{disabled:any(not('model.edit'),'completing',not(equals('conflicts',0)))}})
+ ]),
+ {...text('MergingNote','BodySmall',str('Workbench.SourceControl.Merging.Note'),{tone:'Muted'}),when:not(equals('conflicts',0))}
+])]}
 /** 表示を切り替えて戻ったときに、一覧・詳細のスクロール位置を復元する。name は、表示の中で位置を分ける名前。 */
 const kept=(...name:readonly Value[]):Box=>({memoryId:concat(bind('page'),' ',...name)})
 /** 作業の面。見出し・下部は固定し、本文だけをスクロールする。一覧の面は本文の余白を持たない。 */
@@ -157,7 +189,7 @@ const drill=choose('narrow',{method:'DrillDown',active:bind('step'),onChange:eve
 const wide=(when:Test):Value=>choose('narrow','Visible',choose(when,'Visible','Collapsed'))
 /** 一覧と詳細を左右に分ける表示。配分は、Split View が表示ごとに覚える。見せる側だけを画面が選び、隠した側の実体は保つ。 */
 const split=(id:string,when:Test,...children:readonly Placed[]):Placed=>({
- part:id,of:'SplitView',when,appearance:narrowRegion,props:{memoryId:id,narrow:drill,regions:[
+ part:id,of:'SplitView',when,appearance:lowRegion,props:{memoryId:id,narrow:drill,regions:[
   {name:str('Workbench.SourceControl.View.List'),min:30,visibility:wide(not(equals('view','detail')))},
   {name:str('Workbench.SourceControl.View.Detail'),min:30,visibility:wide(not(equals('view','list')))}
  ]},children
@@ -178,6 +210,7 @@ const band=(side:string,title:Value):Placed=>frame(side+'Band',{...stack,Gap:'L2
  frame(side+'BandTitle',line,[strong(side+'BandName',words(title)),frame(side+'BandView',row,[
   toggle(side+'Compare',str('Workbench.SourceControl.Diff.Compare'),bind('split'),event('compareSides')),
   toggle(side+'Wrap',str('Workbench.SourceControl.Diff.Wrap'),bind('wrap'),event('wrapLines')),
+  ...(side==='Review'?[]:[iconButton(side+'ReadFile','files',str('Workbench.SourceControl.Diff.ReadFile'),event('readFile'),{props:{disabled:not(present('readable'))}})]),
   widen(side)
  ])]),
  frame(side+'BandFiles',line,[text(side+'BandCount','BodySmall',str('Workbench.SourceControl.Diff.FileCount',{count:bind('diff.files')})),frame(side+'BandMoves',tight,[
@@ -248,7 +281,7 @@ const committing=():readonly Placed[]=>{
     button('CommitToggle','Primary',[
      words(choose('commit.open',str('Workbench.SourceControl.Commit.CloseInput'),choose(present('commit.draft'),str('Workbench.SourceControl.Commit.OpenDraft'),str('Workbench.SourceControl.Commit.Open')))),words(' '),
      {part:'CommitMark',of:'@Text',props:{decorative:true},children:[words(choose('commit.open','⌄','⌃'))]}
-    ],event('openCommit',not('commit.open')),{props:{expanded:bind('commit.open'),disabled:all(not('commit.open'),not(present(bind('model.index'))),not(present('commit.draft')))}})
+    ],event('openCommit',not('commit.open')),{props:{expanded:bind('commit.open'),disabled:any(not('model.edit'),present('model.merging'),all(not('commit.open'),not(present(bind('model.index'))),not(present('commit.draft'))))}})
    ])
   ]),
   {group:[
@@ -260,18 +293,19 @@ const committing=():readonly Placed[]=>{
   ],when:bind('commit.open')}
  ]
 }
-/** 作業ツリー。上下の開閉は画面が持ち、高さの配分と記憶は Split View が持つ。 */
+/** 作業ツリー。上下の開閉は画面が持ち、高さの配分と記憶は Split View が持つ。
+ 狭い幅では操作が折り返すため、領域の最小の高さを残し、入りきらない分は上下をまとめて送る。 */
 const tree:readonly Placed[]=[
  {part:'WorkingTree',of:'Container.Panel',props:{label:str('Workbench.SourceControl.Change.TreeRegion')},appearance:{Content:{Container:{PaddingInline:'None',PaddingBlock:'None',Gap:'None'}}},slots:{
   header:[filter('TreeFilter','tree',str('Workbench.SourceControl.Change.FilterTree'),bind('treeCount.shown'),bind('treeCount.total'))],
   children:[{part:'TreeSplit',of:'SplitView',props:{direction:'Vertical',memoryId:'TreeSplit',regions:[
-   {name:str('Workbench.SourceControl.Change.Staged'),min:25,folded:bind('index.folded')},
-   {name:str('Workbench.SourceControl.Change.Unstaged'),min:25,folded:bind('changes.folded')}
+   {name:str('Workbench.SourceControl.Change.Staged'),min:25,keep:bind('narrow'),folded:bind('index.folded')},
+   {name:str('Workbench.SourceControl.Change.Unstaged'),min:25,keep:bind('narrow'),folded:bind('changes.folded')}
   ]},children:[
-   section('index',str('Workbench.SourceControl.Change.Staged'),button('Unstage','Primary',concat('− ',str('Workbench.SourceControl.Stage.Remove')),event('handleFiles','index','unstage'),{props:{disabled:none('index')}})),
+   section('index',str('Workbench.SourceControl.Change.Staged'),button('Unstage','Primary',concat('− ',str('Workbench.SourceControl.Stage.Remove')),event('handleFiles','index','unstage'),{props:{disabled:any(not('model.edit'),none('index'))}})),
    section('changes',str('Workbench.SourceControl.Change.Unstaged'),
-    button('DiscardFiles','Danger',str('Workbench.SourceControl.Stage.Discard'),event('handleFiles','changes','discard'),{props:{disabled:none('changes')}}),
-    button('Stage','Primary',concat('＋ ',str('Workbench.SourceControl.Stage.Add')),event('handleFiles','changes','stage'),{props:{disabled:none('changes')}}))
+    button('DiscardFiles','Danger',str('Workbench.SourceControl.Stage.Discard'),event('handleFiles','changes','discard'),{props:{disabled:any(not('model.edit'),none('changes'),'conflicted')}}),
+    button('Stage','Primary',concat('＋ ',str('Workbench.SourceControl.Stage.Add')),event('handleFiles','changes','stage'),{props:{disabled:any(not('model.edit'),none('changes'),'unready')}}))
   ]}],
   // ファイルを選んでいなくても、コミットの入力へ進める。
   footer:[onward('TreeOnward',str('Workbench.SourceControl.View.ToCommit'))]
@@ -289,12 +323,13 @@ const about:Placed={part:'CommitAbout',of:'Frame.Primary',props:{tabStop:false},
   {...frame('CommitBody',{PaddingBlock:'L3'},[words(bind('current.body'))],{role:'Paragraph'}),when:present('current.body')},
   frame('CommitFoot',{...line,Justify:choose(present('current.reference'),'SpaceBetween','End')},[
    button('CommitReference','Secondary',bind('current.reference'),event('leaveFor',{to:'reference',reference:bind('current.reference')}),{when:present('current.reference')}),
+   {...iconButton('CommitReferenceApart','detach',str('Workbench.SourceControl.History.OpenApart',{reference:bind('current.reference')}),event('openApart',bind('current.reference'))),when:all(present('current.reference'),not('narrow'))},
    frame('CommitCounts',row,[text('CommitFiles','BodyLarge',str('Workbench.SourceControl.History.FileCount',{count:bind('current.files.length')})),...commitTotals])
   ])
  ])]
 }],when:present('current')}
 const log:Placed={
- part:'History',of:'SplitView',appearance:narrowRegion,note:'狭い幅では、履歴から変更、変更から差分へ一段ずつ進む',
+ part:'History',of:'SplitView',appearance:lowRegion,note:'狭い幅では、履歴から変更、変更から差分へ一段ずつ進む',
  // 初期の配分は、表示中の領域の組み合わせごとに選ぶ。変更ファイルは、選択の操作と件数を隠さない最小の幅を保つ。
  props:{memoryId:'log',narrow:drill,regions:[
   {name:str('Workbench.SourceControl.History.StepCommits'),weight:choose(equals('view','list'),46,24),min:18,visibility:wide(all(not('historyHidden'),not('detail')))},
@@ -379,7 +414,7 @@ const ignore:readonly Placed[]=[
  }),
  pane('RuleDetail',str('Workbench.SourceControl.Ignore.Detail'),{
   header:[frame('RuleCaption',caption,[strong('RuleTitle',words(bind('ruleSource'))),frame('RuleActions',caption,[
-   button('RuleDelete','Danger',str('Standard.Action.Delete'),event('deleteRule'),{when:all(present('rule'),not('rule.locked'))}),
+   button('RuleDelete','Danger',str('Standard.Action.Delete'),event('deleteRule'),{when:all('model.edit',present('rule'),not('rule.locked'))}),
    {value:concat('🔒 ',str('Standard.State.ReadOnly')),when:all(present('rule'),'rule.locked')},
    widen('Rule')
   ])])],
@@ -409,7 +444,8 @@ const subs:readonly Placed[]=[
  pane('Children',str('Workbench.SourceControl.View.Submodules'),{
   header:[
    filter('ChildFilter','subs',str('Workbench.SourceControl.Submodule.Filter'),bind('childRows.length'),bind('childTotal'),{reset:choose(any(present('terms.subs'),present('childState')),event('resetChildren'))}),
-   {part:'ChildState',of:'Select.Compact',props:{label:str('Workbench.SourceControl.Submodule.State'),value:bind('childState'),onChange:event('filterChildren'),options:bind('childStates')}}
+   {part:'ChildState',of:'Select.Compact',props:{label:str('Workbench.SourceControl.Submodule.State'),value:bind('childState'),onChange:event('filterChildren'),options:bind('childStates')}},
+   frame('ChildrenActions',row,[button('AddChild','Secondary',concat('＋ ',str('Workbench.SourceControl.Submodule.Add')),event('leaveFor',{to:'addChild'}))])
   ],
   children:[{part:'ChildList',of:'List.Primary',props:{label:str('Workbench.SourceControl.View.Submodules')},slots:{
    empty:[state('NoChildren',choose(equals('childTotal',0),'Empty','NoResults'),choose(equals('childTotal',0),str('Workbench.SourceControl.Submodule.Empty'),str('Workbench.SourceControl.Submodule.NoMatches')))],
@@ -428,16 +464,17 @@ const subs:readonly Placed[]=[
       words(str('Workbench.SourceControl.Submodule.Present',{version:choose(present('child.head'),child('head'),str('Workbench.SourceControl.Submodule.NotExpanded'))})),{newline:true},
       words(choose('child.dirty',str('Workbench.SourceControl.Submodule.Dirty'),str('Workbench.SourceControl.Submodule.Clean'))))
     ],{role:'Section'}),
-    frame('ChildActions',row,[
-     button('ChildAlign','Primary',str('Workbench.SourceControl.Submodule.Align'),event('alignChild'),{props:{disabled:any('child.dirty','child.missing',equals('child.record',child('head')))}}),
-     button('ChildSwitch','Secondary',str('Workbench.SourceControl.Submodule.ChooseVersion'),event('openVersions',not('versions.open')),{props:{disabled:child('dirty')}}),
-     button('ChildFetch','Secondary',str('Workbench.SourceControl.Submodule.Fetch'),event('fetchChild'))
-    ]),
-    {...frame('ChildVersionChoice',row,[
-     {part:'ChildTag',of:'Select.Primary',props:{label:str('Workbench.SourceControl.Submodule.Tag'),value:bind('versions.tag'),onChange:event('chooseVersion'),options:repeat({of:bind('versions.tags'),as:'t',key:bind('t')},{id:bind('t'),label:bind('t')})}},
-     button('ChildSwitchRun','Primary',str('Workbench.SourceControl.Submodule.Switch'),event('switchChild'),{props:{disabled:any('child.dirty','child.missing')}})
-    ]),when:bind('versions.open')},
-    {value:str('Workbench.SourceControl.Submodule.DirtyAdvice'),when:bind('child.dirty')}
+    {...frame('ChildActions',row,[
+     button('ChildAlign','Primary',str('Workbench.SourceControl.Submodule.Align'),event('alignChild'),{props:{disabled:any('child.dirty','child.missing','waiting',present('alignment'),equals('child.record',child('head')))}}),
+     button('ChildSwitch','Secondary',str('Workbench.SourceControl.Submodule.ChooseVersion'),event('leaveFor',{to:'switchChild',name:child('name')}),{props:{disabled:any('child.missing','waiting')}}),
+     button('ChildFetch','Secondary',str('Workbench.SourceControl.Submodule.Fetch'),event('fetchChild'),{props:{disabled:bind('waiting')}}),
+     button('ChildRemove','Danger',str('Workbench.SourceControl.Submodule.RemoveRun'),event('askRemoveChild'),{props:{disabled:any('waiting',present('removal'))}})
+    ]),when:bind('model.edit')},
+    {...text('ChildWaiting','BodySmall',str('Workbench.Shared.Waiting'),{tone:'Muted'}),when:all('model.edit','waiting')},
+    {...text('ChildMissing','BodySmall',str('Workbench.SwitchSubmoduleRevision.Missing'),{tone:'Muted'}),when:all('model.edit','child.missing')},
+    {...text('ChildAlignment','BodySmall',bind('alignment'),{tone:'Muted'}),when:all('model.edit',present('alignment'))},
+    {...text('ChildRemoval','BodySmall',bind('removal'),{tone:'Muted'}),when:all('model.edit',present('removal'))},
+    {...text('ChildParent','BodySmall',str('Workbench.SourceControl.Submodule.ParentNote'),{tone:'Muted'})}
    ],when:present('child')},
    {value:str('Workbench.SourceControl.Submodule.Unselected'),when:not(present('child'))}
   ])]
@@ -453,24 +490,44 @@ export default {
   Detail:{key:'text',value:'text'},
   View:views.map(v=>v.id),
   Kind:['A','M','D','R','?','!','S'],
-  FileChange:{path:'text',kind:'Kind',partial:'boolean?',lines:'DiffViewer.DiffLine[]'},
+  // marked は、競合の印が本文に残っていること。印がなくなっても、ステージするまでは競合（!）のまま。
+  FileChange:{path:'text',kind:'Kind',marked:'boolean?',lines:'DiffViewer.DiffLine[]'},
   Commit:{id:'text',title:'text',body:'text?',reference:'text?',parent:'text?',when:'text?',author:'text?',files:'FileChange[]'},
-  Child:{name:'text',path:'text',record:'text',head:'text',missing:'boolean',dirty:'boolean',versions:'ChildVersion[]'},
+  // versions はタグ、branches は取得元のブランチで、省くとまだ取得していない。unsent は、子の送っていないコミットの数。
+  Child:{name:'text',path:'text',record:'text',head:'text',missing:'boolean',dirty:'boolean',unsent:'number?',versions:'ChildVersion[]',branches:'ChildVersion[]?'},
   ChildVersion:{tag:'text',id:'text'},
   ChildState:['FetchRequired','NotExpanded','VersionDiffers','Expanded'],
-  ShownChild:{name:'text',path:'text',record:'text',head:'text',missing:'boolean',dirty:'boolean',versions:'ChildVersion[]',state:'ChildState',stateName:'str'},
-  Source:{branch:'text',head:'text',tracking:'text|empty'},
+  ShownChild:{name:'text',path:'text',record:'text',head:'text',missing:'boolean',dirty:'boolean',unsent:'number?',versions:'ChildVersion[]',branches:'ChildVersion[]?',state:'ChildState',stateName:'str'},
+  // remote は、最後に取得した追跡先の版。ahead は送る数、behind は取り込む数。
+  Source:{branch:'text',head:'text',tracking:'text|empty',remote:'text?',ahead:'number?',behind:'number?'},
+  // 途中の取り込み。message は、完了したときのコミットの題名。
+  Merging:{from:'text',message:'text'},
+  // target は依頼の種類。子に関わるものは child:名前。command は頼んだ内容で、結果が分かるまで、対象の値には反映しない。
+  Request:{id:'text',target:'text',label:'text',command:'Operation'},
   Status:['ready','loading','failure','denied'],
-  Model:{review:'FileChange[]',subs:'Child[]',ignore:'text[]',standard:'text[]',base:'text|empty',source:'Source?',index:'FileChange[]',changes:'FileChange[]',history:'Commit[]',status:'Status',revision:'number',reason:'text?'},
+  // edit は、このリポジトリに書き込めるか。書き込めない間は、対象を変える操作を求めない。
+  Model:{review:'FileChange[]',subs:'Child[]',ignore:'text[]',standard:'text[]',base:'text|empty',source:'Source?',index:'FileChange[]',changes:'FileChange[]',history:'Commit[]',status:'Status',edit:'boolean',revision:'number',merging:'Merging?',requests:'Request[]'},
   FileAction:['stage','unstage','discard'],
   Command:[
    {action:['stage','unstage','discard'],paths:'text[]',revision:'number'},{action:['commit'],message:'text',revision:'number'},{action:['refresh']},
-   {action:['exclude'],pattern:'text'},{action:['include'],pattern:'text'},{action:['switch'],name:'text',version:'text'},{action:['fetch'],name:'text'}
+   {action:['exclude'],pattern:'text'},{action:['include'],pattern:'text'}
   ],
+  // 相手・ほかの作業領域・子に関わる操作。head・fromHead・toHead は確かめた版で、動いていれば受ける側が断る。
+  Operation:[
+   {do:['fetch']},{do:['pull','push'],head:'text'},{do:['completeMerge'],revision:'number'},{do:['merge'],from:'text',to:'text',fromHead:'text',toHead:'text'},
+   {do:['addChild'],name:'text',path:'text',url:'text',branch:'text'},{do:['fetchChild'],name:'text'},{do:['removeChild'],name:'text',revision:'number'},{do:['switchChild'],name:'text',version:'text',revision:'number'},{do:['inquire'],request:'text'}
+  ],
+  // Accepted は、受け付けただけで相手に届いたと確かめていないこと。Conflicted は、取り込みに競合が残ったこと。
+  OutcomeStatus:['Done','Accepted','Conflicted','Refused','Unknown'],
+  // request は、Unknown のとき model.requests に加えた依頼の番号。
+  Outcome:{status:'OutcomeStatus',text:'text',name:'text?',request:'text?'},
+  Exchange:['pull','push'],
   LeavePurpose:['Move','SignOut'],
-  Destination:[{to:['fetch','pull','push','merge']},{to:['reference'],reference:'text'}],
+  Destination:[{to:['merge','addChild']},{to:['switchChild'],name:'text'},{to:['reference'],reference:'text'},{to:['file'],path:'text',version:'text?'}],
+  Readable:{path:'text',version:'text?'},
   Inquiry:[{about:['pattern'],pattern:'text'},{about:['path'],path:'text'}],
   Group:['index','changes','history'],
+  Arranged:{narrow:'boolean',to:'Display'},
   Position:{workspace:'text',group:'Group?',path:'text?',commit:'text?'},
   Listing:{files:'FileChange[]',shown:'number',total:'number',active:'text[]',hidden:'number',multi:'boolean',folded:'boolean'},
   Tally:{shown:'number',total:'number'},
@@ -489,7 +546,6 @@ export default {
   RulePart:['ownRules','standardRules'],
   Judging:{path:'text',result:'text'},
   Adding:{open:'boolean',pattern:'text',error:'str?'},
-  Versions:{open:'boolean',tag:'text',tags:'text[]'},
   Option:{id:'text',label:'str'},
    RowList:['index','history','changes','review','rules','children','commits'],
   Origin:[{from:['row'],list:'RowList',key:'text'},{from:['start','onward']}]
@@ -500,25 +556,28 @@ export default {
   model:{type:'Model',note:'表示する対象。取得中・取得不能・権限なしも、この値の状態で渡す'},
   initialView:{type:'View',default:'tree',note:'最初の表示'},
   initialPosition:{type:'Position?',note:'最初に選ぶファイルとコミット。別に開いた表示が、元の位置から始めるために使う。作業領域（workspace）が違えば使わない'},
-  // 表示と選択。
-  page:{type:'View',state:true,initial:({initialView}:Start)=>initialView},
+  origin:{type:'str?',note:'元の画面へ戻る操作の文言。参照から着いたときだけ渡す'},
+  memoryId:{type:'text',note:'表示・選択・条件を覚える名前。本人・使用先・渡した対象が同じ間だけ、同じ名前を渡す。入力と確認は覚えない'},
+  // 表示と選択。別の画面へ移って戻っても、同じ所から続ける。
+  page:{type:'View',state:true,remember:'memoryId',initial:({initialView}:Start)=>initialView},
   // 選択・検索・段は、対象の作業領域のもの。作業領域が替われば初めへ戻す。
   // 選ぶ前（値がない間）は、読んだ時点の対象の先頭を選んだものとして扱う。作業領域が替わった瞬間の、取得中や前の対象の値から初めの選択を作らない。
-  chosen:{type:'Selection?',state:true,initial:({workspace,initialPosition:at}:Start)=>at?.workspace===workspace.id&&at.group&&at.path?{group:at.group,ids:[at.path]}:undefined,resets:['workspace.id'],note:'利用者が選んだ変更ファイル。検索で隠れたものも保つ'},
-  left:{type:'Left[]',state:true,default:[],resets:['workspace.id'],note:'離れた表示の、選択と見せ方。戻ったときに復元する'},
+  chosen:{type:'Selection?',state:true,initial:({workspace,initialPosition:at}:Start)=>at?.workspace===workspace.id&&at.group&&at.path?{group:at.group,ids:[at.path]}:undefined,remember:'memoryId',note:'利用者が選んだ変更ファイル。検索で隠れたものも保つ'},
+  left:{type:'Left[]',state:true,default:[],remember:'memoryId',note:'離れた表示の、選択と見せ方。戻ったときに復元する'},
   anchor:{type:'Anchor?',state:true,resets:['workspace.id'],note:'範囲選択の起点'},
-  multi:{type:'Flags',state:true,resets:['workspace.id'],initial:()=>({index:false,changes:false,history:true}),note:'複数選択にしている一覧'},
-  folded:{type:'Flags',state:true,initial:()=>({index:false,changes:false,history:false})},
-  terms:{type:'Terms',state:true,resets:['workspace.id'],initial:()=>({tree:'',commits:'',files:'',review:'',subs:'',ignore:''})},
-  display:{type:'Display',state:true,default:'both',resets:['narrow','workspace.id'],note:'選んだ見せ方。幅や作業領域が変わったら、両方を並べる見せ方から始める。幅の変化では選択・入力を保つ'},
+  multi:{type:'Flags',state:true,remember:'memoryId',initial:()=>({index:false,changes:false,history:true}),note:'複数選択にしている一覧'},
+  folded:{type:'Flags',state:true,remember:'memoryId',initial:()=>({index:false,changes:false,history:false})},
+  terms:{type:'Terms',state:true,remember:'memoryId',initial:()=>({tree:'',commits:'',files:'',review:'',subs:'',ignore:''})},
+  arranged:{type:'Arranged',state:true,remember:'memoryId',initial:():Arranged=>({narrow:false,to:'both'}),note:'選んだ見せ方と、選んだときの幅'},
+  display:{type:'Display',note:'いまの見せ方。幅が変わったら、両方を並べる見せ方から始める。幅の変化では選択・入力を保つ',get:({arranged,narrow}:Scope)=>arranged.narrow===narrow?arranged.to:'both'},
   result:{type:'str',state:true,default:'',resets:['workspace.id'],note:'この画面で行った直前の操作の結果'},
-  chosenCommit:{type:'text?',state:true,initial:({workspace,initialPosition:at}:Start)=>at?.workspace===workspace.id?at.commit:undefined,resets:['workspace.id']},
-  detailOpen:{type:'boolean',state:true,default:true},
-  historyHidden:{type:'boolean',state:true,default:false},
-  column:{type:'number',state:true,default:0,resets:['workspace.id'],note:'狭い幅の履歴で、一覧の側に見せる段（0 は履歴、1 は変更）'},
-  origins:{type:'Origin[]',state:true,default:[],resets:['workspace.id'],note:'狭い幅で、それぞれの段から次へ進んだ元の操作。戻ったときに焦点を戻す'},
-  split:{type:'boolean',state:true,default:false},
-  wrap:{type:'boolean',state:true,default:false},
+  chosenCommit:{type:'text?',state:true,initial:({workspace,initialPosition:at}:Start)=>at?.workspace===workspace.id?at.commit:undefined,remember:'memoryId'},
+  detailOpen:{type:'boolean',state:true,remember:'memoryId',default:true},
+  historyHidden:{type:'boolean',state:true,remember:'memoryId',default:false},
+  column:{type:'number',state:true,default:0,remember:'memoryId',note:'狭い幅の履歴で、一覧の側に見せる段（0 は履歴、1 は変更）'},
+  origins:{type:'Origin[]',state:true,default:[],remember:'memoryId',note:'狭い幅で、それぞれの段から次へ進んだ元の操作。戻ったときに焦点を戻す'},
+  split:{type:'boolean',state:true,remember:'memoryId',default:false},
+  wrap:{type:'boolean',state:true,remember:'memoryId',default:false},
   diff:{type:'DiffViewer.DiffViewerSummary',state:true,initial:():DiffViewerSummary=>({files:0,open:0,canExpand:false,canCollapse:false,previousFile:false,nextFile:false,previousChange:false,nextChange:false})},
   // 入力・確認・検証の結果は、対象の作業領域のもの。作業領域が替われば初期値へ戻し、別の対象へ持ち越さない。
   // コミットの入力。書き始めたときの対象を覚え、変わっていれば確定の前に再確認する。
@@ -526,29 +585,30 @@ export default {
   base:{type:'number',state:true,resets:['workspace.id'],initial:({model}:Start)=>model.revision,note:'下書きを書き始めたときの、対象の版'},
   composing:{type:'boolean',state:true,default:false,resets:['workspace.id']},
   // 変更レビュー。
-  chosenReviews:{type:'Selection?',state:true,resets:['workspace.id']},
-  batch:{type:'boolean',state:true,default:false,resets:['workspace.id']},
+  chosenReviews:{type:'Selection?',state:true,remember:'memoryId'},
+  batch:{type:'boolean',state:true,default:false,remember:'memoryId'},
   // 除外パターン。
   pattern:{type:'text',state:true,default:'',resets:['workspace.id'],note:'追加中の除外パターン'},
   refusal:{type:'text?',state:true,resets:['workspace.id'],note:'入力中のパターンを追加できない理由'},
   writing:{type:'boolean',state:true,default:false,resets:['workspace.id']},
   path:{type:'text',state:true,default:'',resets:['workspace.id'],note:'除外されるかを調べるパス'},
   judged:{type:'text',state:true,default:'',resets:['workspace.id']},
-  closed:{type:'Closed',state:true,initial:()=>({ownRules:false,standardRules:false})},
-  chosenRule:{type:'text?',state:true,resets:['workspace.id'],note:'選んだ規則。空の文字は、どれも選んでいないこと'},
+  closed:{type:'Closed',state:true,remember:'memoryId',initial:()=>({ownRules:false,standardRules:false})},
+  chosenRule:{type:'text?',state:true,remember:'memoryId',note:'選んだ規則。空の文字は、どれも選んでいないこと'},
   // サブモジュール。
-  chosenChild:{type:'text?',state:true,resets:['workspace.id']},
-  childState:{type:'text',state:true,default:'',resets:['workspace.id'],note:'絞り込む子の状態。空の文字はすべて'},
-  choosing:{type:'boolean',state:true,default:false,resets:['workspace.id']},
-  tag:{type:'text?',state:true,resets:['workspace.id'],note:'選んだ版。選ぶ前は、子の現在の版を示す'},
+  chosenChild:{type:'text?',state:true,remember:'memoryId'},
+  childState:{type:'text',state:true,default:'',remember:'memoryId',note:'絞り込む子の状態。空の文字はすべて'},
+  // 送受信。
+  trackingName:{type:'text',get:({model}:Scope)=>model.source?.tracking??''},
+  exchanging:{type:'Exchange?',state:true,resets:['workspace.id'],note:'相手と版を確かめている、取り込みか送信'},
   // 確認。取り消せば、対象・入力・選択を保つ。
   request:{type:'Message?',state:true,resets:['workspace.id'],note:'答えを待つ確認。一度に一件だけを持つ'},
-  main:{type:'boolean',get:({workspace}:Scope)=>workspace.kind==='Direct',note:'対象の作業領域が、リポジトリ本体（Direct）か'},
+  main:{type:'boolean',get:({workspace}:Scope)=>workspace.kind==='Direct',note:'対象の作業領域が、リポジトリ本体（Direct）か。変更レビューだけは、本体では比べる相手がない'},
   view:{type:'Display',get:({display,narrow}:Scope)=>narrow&&display==='both'?'list':display,note:'一覧・詳細のどちらを見せるか。狭い幅では片方だけを見せる'},
   detail:{type:'boolean',get:({display}:Scope)=>display==='detail'},
   ready:{type:'boolean',get:({model}:Scope)=>model.status==='ready'},
   log:{type:'boolean',get:({page}:Scope)=>page==='log'},
-  shown:{type:'boolean',get:({ready,main}:Scope)=>ready&&!main,note:'内容を表示できるのは、取得が終わり、分離した作業領域を選んでいるときだけ'},
+  shown:{type:'boolean',get:({ready,main,page}:Scope)=>ready&&!(main&&page==='review'),note:'内容を表示できるか。取得が終わっていて、比べる相手がある表示のとき'},
   divided:{type:'boolean',get:({shown,page,model}:Scope)=>shown&&(page!=='review'||!!model.base),note:'一覧と詳細に分けた本文があるか。ないときは、見せ方を切り替える操作を出さない'},
   picked:{type:'Selection',get:({chosen,page,model,current}:Scope)=>chosen??firstPick(page,model.changes,current?.files??[])},
   commitId:{type:'text?',get:({chosenCommit,model}:Scope)=>chosenCommit??model.history[0]?.id},
@@ -575,10 +635,11 @@ export default {
   stagedPaths:{type:'text[]',get:({model}:Scope)=>pathsOf(model.index),note:'確定の前の再確認で示す、ステージ済みの対象'},
   lastStep:{type:'number',get:({log}:Scope)=>log?2:1,note:'狭い幅で、詳細を見せる段'},
   step:{type:'number',get:({log,detail,column,lastStep}:Scope)=>detail?lastStep:log?column:0,note:'狭い幅で見せている段。履歴は、履歴・変更・差分の三段'},
-  commit:{type:'Committing',get:({model,draft,base,composing}:Scope)=>({draft,open:composing,moved:base!==model.revision,ready:!!model.index.length&&!!draft.trim()})},
+  commit:{type:'Committing',get:({model,draft,base,composing}:Scope)=>({draft,open:composing,moved:base!==model.revision,ready:!!model.index.length&&!!draft.trim()&&!model.merging})},
   lapsed:{type:'boolean',note:'確認を出した後に、その対象が変わったか',get:({model,request}:Scope)=>{
    switch(request?.kind){
     case 'Workbench.SourceControl.DeleteRule':return !model.ignore.includes(request.args.pattern)
+    case 'Workbench.SourceControl.RemoveChild':return request.args.revision!==model.revision||!model.subs.some(c=>c.name===request.args.name&&!c.dirty&&!c.unsent)
     case 'Workbench.SourceControl.DiscardChanges':case 'Workbench.SourceControl.UnstageWithLoss':case 'Workbench.SourceControl.ReplaceStagedChanges':case 'Workbench.SourceControl.RecheckCommit':
      return request.args.revision!==model.revision
     default:return false
@@ -598,37 +659,52 @@ export default {
   childTotal:{get:({model}:Scope)=>model.subs.length},
   child:{type:'ShownChild?',get:({allChildren,chosenChild}:Scope)=>chosenChild===undefined?allChildren[0]:allChildren.find(c=>c.name===chosenChild)},
   childStates:{type:'Option[]',get:({allChildren}:Scope)=>[{id:'',label:str('Workbench.SourceControl.Submodule.AllStates')},...[...new Set(allChildren.map(c=>c.state))].map(x=>({id:x,label:stateNames[x]}))]},
-  versions:{type:'Versions',get:({child,choosing,tag}:Scope)=>{
-   const list=child?.versions??[]
-   return {open:choosing,tag:tag??(list.find(v=>v.id===child?.head)??list[0])?.tag??'',tags:list.map(v=>v.tag)}
-  }}
+  ahead:{type:'number',get:({model}:Scope)=>model.source?.ahead??0},
+  behind:{type:'number',get:({model}:Scope)=>model.source?.behind??0},
+  barrier:{type:'str?',note:'取り込み・送信を求められない理由',get:({model,exchanging,ahead,behind}:Scope)=>!model.source?.tracking?str('Workbench.SourceControl.Exchange.NoTracking')
+   :model.requests.some(x=>x.target===exchanging)?str('Workbench.SourceControl.Exchange.Waiting')
+   :model.merging?str('Workbench.SourceControl.Exchange.Merging')
+   :exchanging==='push'?behind?str('Workbench.SourceControl.Exchange.PullFirst'):ahead?undefined:str('Workbench.SourceControl.Exchange.NothingToPush'):undefined},
+  conflicts:{type:'number',note:'ステージしていない競合の数',get:({model}:Scope)=>model.changes.filter(f=>f.kind==='!').length},
+  marked:{type:'number',note:'競合の印が残っているファイルの数',get:({model}:Scope)=>model.changes.filter(f=>f.marked).length},
+  unready:{type:'boolean',note:'選んだファイルに、競合の印が残っているか。残る間はステージしない',get:({group,selectedFiles}:Scope)=>group==='changes'&&selectedFiles.some(f=>f.marked)},
+  conflicted:{type:'boolean',note:'選んだファイルに、競合があるか。競合の途中の変更は、破棄しない',get:({group,selectedFiles}:Scope)=>group==='changes'&&selectedFiles.some(f=>f.kind==='!')},
+  removal:{type:'str?',note:'選んだ子を外せない理由',get:({child}:Scope)=>child?.dirty?str('Workbench.SourceControl.Submodule.RemoveDirty'):child?.unsent?str('Workbench.SourceControl.Submodule.RemoveUnsent',{count:child.unsent}):undefined},
+  alignment:{type:'str?',note:'選んだ子を、親の記録に合わせられない理由',get:({child}:Scope)=>!child||child.missing||child.record===child.head?undefined:child.dirty?str('Workbench.SwitchSubmoduleRevision.Dirty'):child.unsent?str('Workbench.SwitchSubmoduleRevision.Unsent',{count:child.unsent}):undefined},
+  completing:{type:'boolean',note:'マージの完了を頼み、結果が分からないか',get:({model}:Scope)=>model.requests.some(x=>x.target==='completeMerge')},
+  readable:{type:'Readable?',note:'ファイルの画面で読める、選んだ一つのファイル。履歴では、そのコミットの版を添える',get:({selectedFiles,log,current}:Scope)=>{const [f,more]=selectedFiles;return f&&!more&&f.kind!=='D'&&f.kind!=='S'?{path:f.path,...(log&&current?{version:current.id}:{})}:undefined}},
+  waiting:{type:'boolean',note:'選んだ子に、結果が分からない依頼があるか',get:({child,model}:Scope)=>model.requests.some(x=>x.target==='child:'+child?.name)}
  },
  events:{
   execute:{args:['Command'],returns:'boolean',note:'操作の要求。反映まで確かめられたときだけ true を返す。受け付けただけ・断られた・結果が分からないときは false を返し、画面は入力を保つ。版（revision）が今の対象と違う要求は、受ける側が断る'},
-  open:{args:['Destination'],returns:'text?',note:'画面の外の操作・参照への移動。移らなかったときに知らせる文を返す'},
+  operate:{args:['Operation'],returns:'Outcome',note:'相手・ほかの作業領域・子に関わる操作と、結果の照会の要求。反映を確かめたら Done、受け付けただけなら Accepted、断ったら Refused、結果が分からなければ Unknown を返す。Accepted と Unknown は model.requests に加える'},
+  open:{args:['Destination'],returns:'text?',note:'マージ・子の追加・子の版の切替の画面と、参照先へ進む要求。移らなかったときに知らせる文を返す'},
+  openApart:{args:['text'],note:'コミットの参照先を、この表示を残して別に開く要求'},
   inquire:{args:['Inquiry'],returns:'text?',note:'除外の問い合わせ。パターンは追加できない理由、パスは除外の判定の文を返す。判定の規則は画面の外が持つ'},
+  goBack:{note:'元の画面へ戻る要求。戻る前の未保存の確認は、置く側が行う'},
   detach:{args:['Detail[]'],note:'今の表示を表す条件を添えて、同じ画面を別に開くよう求める'},
   decideLeave:{args:['text','boolean'],note:'confirmLeave への答え。頼まれたときの番号を添える。true なら入力を破棄して離れてよく、false ならとどまる。答えた時点では入力を消さない。移れなければ、入力・選択・検証の結果はそのまま残る'}
  },
  // 処理は、利用者の操作ごとに分ける。外への要求は execute・open・inquire だけを通す。
  methods:{
   chooseView:{args:['text'],run:({switchView}:Methods,id:string)=>{const next=views.find(x=>x.id===id);if(next)switchView(next.id)}},
-  switchView:{args:['View'],run:({page,setPage,chosen,setChosen,left,setLeft,setAnchor,setColumn,setResult,setOrigins,narrow,view,setDisplay}:Methods,next:View)=>{
+  switchView:{args:['View'],run:({page,setPage,setExchanging,chosen,setChosen,left,setLeft,setAnchor,setColumn,setResult,setOrigins,narrow,view,arrange}:Methods,next:View)=>{
    if(next===page)return
    const old=left.find(x=>x.view===next)
    // 狭い幅の段は、広い幅の見せ方として覚えない。
    setLeft([...left.filter(x=>x.view!==page),{view:page,chosen,display:narrow?'both':view}])
-   setAnchor(undefined);setPage(next);setColumn(0);setResult('');setOrigins([]);setChosen(old?.chosen)
-   setDisplay(narrow?'list':old?.display??'both')
+   setAnchor(undefined);setPage(next);setColumn(0);setResult('');setExchanging(undefined);setOrigins([]);setChosen(old?.chosen)
+   arrange(narrow?'list':old?.display??'both')
   }},
   focus:{public:true,note:'内容へ焦点を移す。操作した所が消えた後の行き先に使う。取得中など、内容をまだ示せないときは、内容に替わっても残る、上の状態の行へ移す',run:({shown,page,model,step,focusStep,children}:Methods)=>{
    if(shown&&!(page==='review'&&!model.base))focusStep(step)
    else children.StatusArea?.focus()
   }},
-  switchPane:{args:['Display'],note:'広い幅で、一覧と詳細の見せ方を変え、焦点を移す',run:({setDisplay,focusPane,afterUpdate}:Methods,to:Display)=>{setDisplay(to);afterUpdate(()=>focusPane(to))}},
-  switchStep:{args:['number'],note:'狭い幅の段を変え、焦点を移す',run:({log,step,lastStep,setColumn,setDisplay,focusStep,afterUpdate}:Methods,to:number)=>{
+  arrange:{args:['Display'],run:({narrow,setArranged}:Methods,to:Display)=>setArranged({narrow,to})},
+  switchPane:{args:['Display'],note:'広い幅で、一覧と詳細の見せ方を変え、焦点を移す',run:({arrange,focusPane,afterUpdate}:Methods,to:Display)=>{arrange(to);afterUpdate(()=>focusPane(to))}},
+  switchStep:{args:['number'],note:'狭い幅の段を変え、焦点を移す',run:({log,step,lastStep,setColumn,arrange,focusStep,afterUpdate}:Methods,to:number)=>{
    if(to===step)return
-   setColumn(log&&to>0?1:0);setDisplay(to===lastStep?'detail':'list');afterUpdate(()=>focusStep(to))
+   setColumn(log&&to>0?1:0);arrange(to===lastStep?'detail':'list');afterUpdate(()=>focusStep(to))
   }},
   advance:{args:['Origin'],note:'狭い幅で次の段へ進む。戻ったときのために、元の操作を覚える',run:({step,lastStep,setOrigins,switchStep}:Methods,origin:Origin)=>{
    if(step>=lastStep)return
@@ -645,6 +721,7 @@ export default {
    ])
   }},
   leaveFor:{args:['Destination'],run:({open,setResult}:Methods,target:Destination)=>{const text=open(target);if(text)setResult(text)}},
+  readFile:{note:'選んだファイルの全体を、ファイルの画面で読む',run:({readable,leaveFor}:Methods)=>{if(readable)leaveFor({to:'file',...readable})}},
   search:{args:['TermPart','text'],run:({setTerms}:Methods,part:TermPart,value:string)=>setTerms(old=>({...old,[part]:value}))},
   chooseFile:{args:['Group','text','Press'],note:'修飾キーで、複数・範囲の選択にする',run:({index,changes,history,multi,setMulti,picked,setChosen,anchor,setAnchor,narrow,advance}:Methods,group:Group,path:string,e:Press)=>{
    const paths=pathsOf({index,changes,history}[group].files),keep=e.ctrlKey||e.metaKey,
@@ -660,7 +737,8 @@ export default {
   }},
   selectAll:{args:['Group','boolean'],run:({picked,setChosen,index,changes,history}:Methods,of:Group,on:boolean)=>setChosen(bulk(picked,of,pathsOf({index,changes,history}[of].files),on))},
   foldFiles:{args:['Group','boolean'],run:({setFolded}:Methods,of:Group,on:boolean)=>setFolded(old=>({...old,[of]:!on}))},
-  dispatch:{args:['Command'],note:'操作を要求し、結果を示す。反映できなければ入力と選択を保つ',run:({execute,setResult,setDraft,setComposing,setChosen,afterUpdate,folded,children}:Methods,command:Command)=>{
+  dispatch:{args:['Command'],note:'操作を要求し、結果を示す。反映できなければ入力と選択を保つ',run:({model,execute,setResult,setDraft,setComposing,setChosen,afterUpdate,folded,children}:Methods,command:Command)=>{
+   if(!model.edit&&command.action!=='refresh')return
    if(!execute(command)){setResult(failed);return}
    if(command.action==='refresh'){setResult(str('Workbench.SourceControl.Result.Refreshed'));return}
    if(command.action==='commit'){setDraft('');setComposing(false);setResult(str('Workbench.SourceControl.Result.Committed'));afterUpdate(()=>children.TreeDiff?.focus())}
@@ -681,9 +759,9 @@ export default {
    }
    dispatch({action:'refresh'})
   }},
-  handleFiles:{args:['Group','FileAction'],note:'選んだファイルのステージ・解除・破棄。失う内容があれば確認する',run:({group,selectedFiles,model,dispatch,setRequest}:Methods,of:Group,action:FileAction)=>{
-   if(group!==of||!selectedFiles.length)return
-   const paths=pathsOf(selectedFiles),partial=pathsOf(model.changes.filter(f=>f.partial&&paths.includes(f.path)))
+  handleFiles:{args:['Group','FileAction'],note:'選んだファイルのステージ・解除・破棄。失う内容があれば確認する',run:({group,selectedFiles,unready,conflicted,model,dispatch,setRequest}:Methods,of:Group,action:FileAction)=>{
+   if(group!==of||!selectedFiles.length||action==='stage'&&unready||action==='discard'&&conflicted)return
+   const paths=pathsOf(selectedFiles),staged=pathsOf(model.index),partial=pathsOf(model.changes.filter(f=>paths.includes(f.path)&&staged.includes(f.path)))
    if(action!=='discard'&&!partial.length)dispatch({action,paths,revision:model.revision})
    else setRequest({id:newId(),kind:losses[action],args:{paths,partial,revision:model.revision}})
   }},
@@ -706,9 +784,9 @@ export default {
   compareSides:{args:['boolean'],run:({setSplit}:Methods,on:boolean)=>setSplit(on)},
   wrapLines:{args:['boolean'],run:({setWrap}:Methods,on:boolean)=>setWrap(on)},
   reportDiff:{args:['DiffViewer.DiffViewerSummary'],run:({setDiff}:Methods,now:DiffViewerSummary)=>setDiff(now)},
-  reveal:{args:['text'],note:'差分のファイルを、一覧で示す',run:({group,index,changes,history,setFolded,view,narrow,setDisplay,focusRow,afterUpdate}:Methods,path:string)=>{
+  reveal:{args:['text'],note:'差分のファイルを、一覧で示す',run:({group,index,changes,history,setFolded,view,narrow,arrange,focusRow,afterUpdate}:Methods,path:string)=>{
    setFolded(old=>({...old,[group]:false}))
-   if(view==='detail')setDisplay(narrow?'list':'both')
+   if(view==='detail')arrange(narrow?'list':'both')
    const at=pathsOf({index,changes,history}[group].files).indexOf(path)
    afterUpdate(()=>focusRow(group,at))
   }},
@@ -718,39 +796,58 @@ export default {
   foldRules:{args:['RulePart'],run:({setClosed}:Methods,part:RulePart)=>setClosed(old=>({...old,[part]:!old[part]}))},
   foldAllRules:{args:['boolean'],run:({setClosed}:Methods,on:boolean)=>setClosed({ownRules:on,standardRules:on})},
   chooseRule:{args:['text'],run:({setChosenRule,narrow,advance}:Methods,key:string)=>{setChosenRule(key);if(narrow)advance({from:'row',list:'rules',key})}},
-  deleteRule({rule,setRequest}:Methods){if(rule)setRequest({id:newId(),kind:'Workbench.SourceControl.DeleteRule',args:{pattern:rule.raw}})},
+  deleteRule({model,rule,setRequest}:Methods){if(rule&&model.edit)setRequest({id:newId(),kind:'Workbench.SourceControl.DeleteRule',args:{pattern:rule.raw}})},
   startRule({setWriting,narrow,advance,switchPane}:Methods){setWriting(true);if(narrow)advance({from:'start'});else switchPane('both')},
   openRule:{args:['boolean'],run:({setWriting}:Methods,on:boolean)=>setWriting(on)},
   writeRule:{args:['text'],run:({setPattern,setRefusal,inquire}:Methods,pattern:string)=>{setPattern(pattern);setRefusal(undefined);if(pattern)setRefusal(inquire({about:'pattern',pattern}))}},
-  addRule({adding,pattern,execute,setResult,setChosenRule,setPattern,setWriting,setJudged,setTerms,setClosed,narrow,setDisplay,afterUpdate,children}:Methods){
-   if(!pattern||adding.error)return
+  addRule({model,adding,pattern,execute,setResult,setChosenRule,setPattern,setWriting,setJudged,setTerms,setClosed,narrow,arrange,afterUpdate,children}:Methods){
+   if(!pattern||adding.error||!model.edit)return
    if(!execute({action:'exclude',pattern})){setResult(failed);return}
    setChosenRule(ruleKey(pattern));setPattern('');setWriting(false);setJudged('')
    setTerms(old=>({...old,ignore:''}));setClosed(old=>({...old,ownRules:false}))
-   if(narrow)setDisplay('list')
+   if(narrow)arrange('list')
    afterUpdate(()=>children.RuleList?.focus())
   },
   writePath:{args:['text'],run:({setPath,setJudged}:Methods,value:string)=>{setPath(value);setJudged('')}},
   judgePath({path,inquire,setJudged}:Methods){setJudged(inquire({about:'path',path})??'')},
   filterChildren:{args:['text'],run:({setChildState}:Methods,value:string)=>setChildState(value)},
   resetChildren({setTerms,setChildState}:Methods){setTerms(old=>({...old,subs:''}));setChildState('')},
-  chooseChild:{args:['text'],run:({setChosenChild,setChoosing,setTag,narrow,advance}:Methods,name:string)=>{setChosenChild(name);setChoosing(false);setTag(undefined);if(narrow)advance({from:'row',list:'children',key:name})}},
-  alignChild:{note:'子の版を、親の記録に合わせる',run:({child,execute,setResult}:Methods)=>{if(child&&!execute({action:'switch',name:child.name,version:child.record}))setResult(failed)}},
-  openVersions:{args:['boolean'],run:({setChoosing}:Methods,on:boolean)=>setChoosing(on)},
-  chooseVersion:{args:['text'],run:({setTag}:Methods,tag:string)=>setTag(tag)},
-  switchChild({child,versions,execute,setResult,setChoosing,setTag}:Methods){
-   const version=child?.versions.find(v=>v.tag===versions.tag)?.id
-   if(!child||!version)return
-   if(!execute({action:'switch',name:child.name,version})){setResult(failed);return}
-   setChoosing(false);setTag(undefined);setResult(str('Workbench.SourceControl.Result.Switched'))
-  },
-  fetchChild:{note:'子の版を取得する。現在の版は変えない',run:({child,execute,setResult}:Methods)=>{
-   if(child)setResult(execute({action:'fetch',name:child.name})?str('Workbench.SourceControl.Result.Fetched'):failed)
+  chooseChild:{args:['text'],run:({setChosenChild,narrow,advance}:Methods,name:string)=>{setChosenChild(name);if(narrow)advance({from:'row',list:'children',key:name})}},
+  perform:{args:['Operation'],returns:'boolean',note:'操作を求め、結果を示す。反映を確かめたら true を返す',run:({model,operate,setResult}:Methods,to:Operation)=>{
+   if(!model.edit&&to.do!=='inquire')return false
+   const r=operate(to)
+   setResult(r.status!=='Unknown'?r.text:to.do==='inquire'?str('Workbench.Shared.StillUnsure'):str('Workbench.Shared.Unsure'))
+   return r.status==='Done'
   }},
+  inquireRequest:{args:['text'],note:'結果が分からない依頼を照会する。もう一度は頼まない',run:({operate,setResult,afterUpdate,children}:Methods,id:string)=>{
+   const r=operate({do:'inquire',request:id})
+   setResult(r.status==='Unknown'?str('Workbench.Shared.StillUnsure'):r.text)
+   // まだ分からないときは、照会の操作に留まる。分かったときは、依頼の行が消えるため、結果の文へ移す。
+   if(r.status!=='Unknown')afterUpdate(()=>children.StatusArea?.focus())
+  }},
+  fetchRemote:{note:'追跡先の新しい版を取得する。手元のファイルとブランチは変えない',run:({perform}:Methods)=>{perform({do:'fetch'})}},
+  openExchange:{args:['Exchange'],note:'相手と双方の版を示す。まだ何も求めない',run:({setExchanging,setResult,afterUpdate,children}:Methods,to:Exchange)=>{setResult('');setExchanging(to);afterUpdate(()=>children.Exchange?.focus())}},
+  closeExchange:{run:({exchanging,setExchanging,afterUpdate,children}:Methods)=>{const from=exchanging;setExchanging(undefined);afterUpdate(()=>(from==='pull'?children.Pull:children.Push)?.focus())}},
+  runExchange:{note:'確かめた版を添えて、取り込みか送信を求める',run:({exchanging,barrier,model,perform,setExchanging,afterUpdate,children}:Methods)=>{
+   if(!exchanging||barrier||!model.source)return
+   setExchanging(undefined)
+   perform({do:exchanging,head:model.source.head})
+   afterUpdate(()=>children.StatusArea?.focus())
+  }},
+  completeMerge:{note:'競合がすべてステージされた取り込みを、コミットとして完了する',run:({conflicts,completing,model,perform,afterUpdate,children}:Methods)=>{if(conflicts||completing||!model.merging)return;if(perform({do:'completeMerge',revision:model.revision}))afterUpdate(()=>children.StatusArea?.focus())}},
+  alignChild:{note:'子の版を、親の記録に合わせる',run:({model,child,waiting,alignment,perform}:Methods)=>{if(child&&!child.missing&&!waiting&&!alignment&&child.record!==child.head)perform({do:'switchChild',name:child.name,version:child.record,revision:model.revision})}},
+  fetchChild:{note:'子の版を取得する。現在の版は変えない',run:({child,waiting,perform}:Methods)=>{if(child&&!waiting)perform({do:'fetchChild',name:child.name})}},
+  askRemoveChild:{run:({model,child,removal,waiting,setRequest}:Methods)=>{if(child&&!removal&&!waiting)setRequest({id:newId(),kind:'Workbench.SourceControl.RemoveChild',args:{name:child.name,path:child.path,revision:model.revision}})}},
+  showChild:{public:true,args:['text','text'],note:'加えたか、版を替えた子を選び、結果を示す。置く側が、重ねた画面を閉じた後に使う',run:({page,switchView,setChosenChild,setTerms,setChildState,setResult,narrow,arrange,afterUpdate,children}:Methods,name:string,text:string)=>{
+   if(page!=='subs')switchView('subs')
+   setTerms(old=>({...old,subs:''}));setChildState('');setChosenChild(name);setResult(text);if(narrow)arrange('detail')
+   afterUpdate(()=>children.ChildDetail?.focus())
+  }},
+  showTree:{public:true,note:'作業ツリーの変更を示す。取り込みの後に、置く側が使う。焦点は、置く側が続けて移す',run:({switchView}:Methods)=>switchView('tree')},
   // 置いた側が、この画面を離れる前に使う。離れる先は置いた側が持ち、画面は利用者の答えだけを返す。
   unsaved:{public:true,returns:'boolean',note:'未保存の入力があるか',run:({draft,pattern}:Methods)=>!!draft||!!pattern},
   confirmLeave:{public:true,args:['text','LeavePurpose'],note:'失う内容と目的を示して利用者に確かめ、受け取った番号を添えて decideLeave で答える',run({draft,pattern,setRequest}:Methods,turn:string,purpose:LeavePurpose){setRequest({id:newId(),kind:'Workbench.SourceControl.LeaveWithUnsavedChanges',args:{turn,purpose,draft:!!draft,pattern:!!pattern}})}},
-  answer:{args:['MessageAnswer'],note:'確認への答え。待っている確認と違う答えと、二度目の答えは使わない。確定は、対象が確認を出したときのままの間だけ行う',run:({request,setRequest,ready,lapsed,commit,draft,setDraft,decideLeave,dispatch,execute,setChosenRule,setResult,setJudged,narrow,afterUpdate,children}:Methods,to:MessageAnswer)=>{
+  answer:{args:['MessageAnswer'],note:'確認への答え。待っている確認と違う答えと、二度目の答えは使わない。確定は、対象が確認を出したときのままの間だけ行う',run:({request,setRequest,ready,lapsed,commit,draft,setDraft,decideLeave,dispatch,execute,perform,setChosenChild,setChosenRule,setResult,setJudged,narrow,afterUpdate,children}:Methods,to:MessageAnswer)=>{
    if(!request||request.id!==to.id||answered.has(request))return
    const go=to.answer==='confirm',leave=request.kind==='Workbench.SourceControl.LeaveWithUnsavedChanges'?request:undefined,draftOnly=request.kind==='Workbench.SourceControl.DiscardDraft'
    if(go&&!leave&&!draftOnly&&(!ready||lapsed))return
@@ -764,6 +861,7 @@ export default {
     case 'Workbench.SourceControl.DeleteRule':
      if(execute({action:'include',pattern:request.args.pattern})){setChosenRule('');setJudged('');afterUpdate(()=>(narrow?children.RuleDetail:children.RuleList)?.focus())}else setResult(failed)
      return
+    case 'Workbench.SourceControl.RemoveChild':if(perform({do:'removeChild',name:request.args.name,revision:request.args.revision})){setChosenChild(undefined);afterUpdate(()=>children.ChildList?.focus())}return
     case 'Workbench.SourceControl.DiscardChanges':dispatch({action:'discard',paths:request.args.paths,revision:request.args.revision});return
     case 'Workbench.SourceControl.UnstageWithLoss':dispatch({action:'unstage',paths:request.args.paths,revision:request.args.revision});return
     case 'Workbench.SourceControl.ReplaceStagedChanges':dispatch({action:'stage',paths:request.args.paths,revision:request.args.revision});return
@@ -816,17 +914,19 @@ export default {
    loss:choose(not('ready'),unread,choose('lapsed',str('Workbench.SourceControl.Message.MovedAgain'),str('Workbench.SourceControl.Message.CommitTargets',{paths:bind('stagedPaths')}))),
    action:str('Workbench.SourceControl.Commit.ConfirmRun'),tone:'Primary',able:all('ready',not('lapsed'),'commit.ready')
   })},
+  RemoveChild:{key:'K016',note:'サブモジュールを親から外す前。手元のコピーも消える',args:{name:'text',path:'text',revision:'number'},events:asked,priority:'Normal',composition:lose(str('Workbench.SourceControl.Submodule.Remove'),str('Workbench.SourceControl.Submodule.RemoveLoss',{name:bind('args.name'),path:bind('args.path')}),str('Workbench.SourceControl.Submodule.RemoveRun'))},
   PushCompleted:{key:'K013',note:'プッシュが相手に届いたと確かめられたとき。受け付けただけの間は出さない',args:{scope:'text',branch:'text'},events:{close:{note:'閉じる'}},priority:'Low',duration:6000,common:true,
    composition:{part:'Toast',of:'Toast.Primary',props:{tone:'Success',icon:'check',onClose:event('close')},children:[words(str('Workbench.SourceControl.Message.Pushed',{branch:bind('args.branch')}))]}}
  },
  composition:{group:[
   {part:'Content',of:'MainContent.Base',props:{panel:{name:'View',value:bind('page')},heading:true,narrow:bind('narrow')},
-   appearance:choose('narrow',{Body:{Container:{Scroll:'Vertical'}},PageHeader:{Header:{MinHeight:0,RowGap:0},NarrowHeader:{PaddingBlock:0},Views:{Placement:'Below'}}}),
+   appearance:choose('narrow',{Body:{Container:{Scroll:'Vertical'}},PageHeader:{Header:{MinHeight:0,RowGap:0},NarrowHeader:{PaddingBlock:0},Views:{Placement:'Below'}}},{Body:{Container:{Scroll:'Vertical'}}}),
    slots:{
      title:[text('Title','HeadingLarge',str('Workbench.Function.SourceControl'),{lines:'Keep'})],
      views:[{part:'Views',of:'Tabs.Primary',appearance:{List:choose('narrow',{Gap:0,RowGap:0,Justify:'Center',Columns:'Three'},{Wrap:false,Scroll:'Horizontal'})},
       props:{label:str('Workbench.SourceControl.View.Label'),options:views,value:bind('page'),onChange:event('chooseView'),panel:'View'}}],
      actions:[
+      button('Back','Secondary',bind('origin'),event('goBack'),{when:present('origin')}),
       button('HistoryToggle','Secondary',choose('historyHidden',str('Workbench.SourceControl.History.Show'),str('Workbench.SourceControl.History.Hide')),event('hideHistory',not('historyHidden')),{when:all('log','divided',not('narrow'),not('detail'))}),
       iconButton('Refresh','refresh',str('Standard.Action.Refresh'),event('refresh')),
       {group:[
@@ -849,13 +949,20 @@ export default {
       ],when:all('shown',present('model.source'),on('tree','log','subs'))},
       frame('Result',{WidthMode:'Fill'},[words(bind('result'))],{role:'Status'}),
       button('ToTree','Secondary',str('Workbench.SourceControl.Status.ToTree'),event('switchView','tree'),{when:all('ready',on('review'))}),
-      {...frame('GitActions',choose('narrow',tight,row),[git('Fetch','fetch',str('Workbench.SourceControl.Operation.Fetch')),git('Pull','pull',str('Workbench.SourceControl.Operation.Pull')),git('Push','push',str('Workbench.SourceControl.Operation.Push')),git('Merge','merge',str('Workbench.SourceControl.Operation.Merge'))],fixed),when:all('shown',on('tree','log','subs'))},
-      button('StartRule','Primary',concat('＋ ',str('Workbench.SourceControl.Ignore.Start')),event('startRule'),{when:all('shown',on('ignore'))})
-     ])
+      {...frame('GitActions',choose('narrow',tight,row),[
+       button('Fetch','Secondary',str('Workbench.SourceControl.Operation.Fetch'),event('fetchRemote')),
+       button('Pull','Secondary',str('Workbench.SourceControl.Operation.Pull'),event('openExchange','pull'),{props:{expanded:equals('exchanging','pull')}}),
+       button('Push','Secondary',str('Workbench.SourceControl.Operation.Push'),event('openExchange','push'),{props:{expanded:equals('exchanging','push')}}),
+       button('Merge','Secondary',str('Workbench.SourceControl.Operation.Merge'),event('leaveFor',{to:'merge'}))
+      ],fixed),when:all('shown','model.edit',on('tree','log','subs'))},
+      button('StartRule','Primary',concat('＋ ',str('Workbench.SourceControl.Ignore.Start')),event('startRule'),{when:all('shown','model.edit',on('ignore'))})
+     ]),
+     {...text('ReadOnly','BodySmall',str('Workbench.Shared.ReadOnly'),{tone:'Muted'}),when:all('ready',not('model.edit'))},
+     exchange,unsettled,merging
     ]),
     state('Unready',byStatus('Loading','Failure','Denied'),unread,
      {description:byStatus(undefined,str('Workbench.SourceControl.Status.FailureAdvice'),str('Workbench.SourceControl.Status.DeniedAdvice')),when:not('ready')}),
-    state('MainSpace',choose(on('review'),'Unselected','Empty'),choose(on('review'),str('Workbench.SourceControl.Status.NoReview'),choose(present('model.reason'),bind('model.reason'),str('Workbench.SourceControl.Status.NoContents'))),{when:all('ready','main')}),
+    state('MainSpace','Unselected',str('Workbench.SourceControl.Status.NoReview'),{when:all('ready','main',on('review'))}),
     split('Tree',all('shown',on('tree')),...tree),
     split('Review',all('shown',on('review'),present('model.base')),...review),
     state('NoBase','Failure',str('Workbench.SourceControl.Status.NoBase'),{when:all('shown',on('review'),not(present('model.base')))}),

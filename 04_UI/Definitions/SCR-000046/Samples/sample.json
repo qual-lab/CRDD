@@ -1,0 +1,81 @@
+{
+ "properties": {
+  "model": {
+   "status": "Ready",
+   "revision": "rc-1",
+   "environment": "開発環境A",
+   "person": "Yuki",
+   "account": "yuki@example.com",
+   "checks": [
+    {"id": "none", "label": "管理できる人がいないこと", "state": "Done", "detail": "運用の担当者が確かめました", "at": "2026-12-23 11:05"},
+    {"id": "self", "label": "本人による回復ができないこと", "state": "Done", "detail": "失効した管理者は、自分で回復できません", "at": "2026-12-23 11:05"},
+    {"id": "person", "label": "申請する人の本人確認", "state": "Done", "at": "2026-12-23 11:08"}
+   ],
+   "contact": "共有環境の運用窓口（内線 0000）",
+   "requests": []
+  },
+  "memoryId": "見本",
+  "narrow": {
+   "$": "viewing",
+   "path": "narrow"
+  }
+ },
+ "options": {
+  "内容": {
+   "通常": {
+    "model": {"status": "Ready", "revision": "rc-1", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "checks": [{"id": "none", "label": "管理できる人がいないこと", "state": "Done", "detail": "運用の担当者が確かめました", "at": "2026-12-23 11:05"}, {"id": "self", "label": "本人による回復ができないこと", "state": "Done", "detail": "失効した管理者は、自分で回復できません", "at": "2026-12-23 11:05"}, {"id": "person", "label": "申請する人の本人確認", "state": "Done", "at": "2026-12-23 11:08"}], "contact": "共有環境の運用窓口（内線 0000）", "requests": []}
+   },
+   "承認を待つ": {
+    "model": {"status": "Ready", "revision": "rc-1", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "checks": [{"id": "none", "label": "管理できる人がいないこと", "state": "Done", "detail": "運用の担当者が確かめました", "at": "2026-12-23 11:05"}, {"id": "self", "label": "本人による回復ができないこと", "state": "Done", "detail": "失効した管理者は、自分で回復できません", "at": "2026-12-23 11:05"}, {"id": "person", "label": "申請する人の本人確認", "state": "Done", "at": "2026-12-23 11:08"}], "contact": "共有環境の運用窓口（内線 0000）", "requests": [], "application": {"id": "RC-0003", "state": "Submitted", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1}}
+   },
+   "承認された後": {
+    "model": {"status": "Ready", "revision": "rc-1", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "checks": [{"id": "none", "label": "管理できる人がいないこと", "state": "Done", "detail": "運用の担当者が確かめました", "at": "2026-12-23 11:05"}, {"id": "self", "label": "本人による回復ができないこと", "state": "Done", "detail": "失効した管理者は、自分で回復できません", "at": "2026-12-23 11:05"}, {"id": "person", "label": "申請する人の本人確認", "state": "Done", "at": "2026-12-23 11:08"}], "contact": "共有環境の運用窓口（内線 0000）", "requests": [], "application": {"id": "RC-0003", "state": "Approved", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1}}
+   },
+   "却下された後": {
+    "model": {"status": "Ready", "revision": "rc-1", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "checks": [{"id": "none", "label": "管理できる人がいないこと", "state": "Done", "detail": "運用の担当者が確かめました", "at": "2026-12-23 11:05"}, {"id": "self", "label": "本人による回復ができないこと", "state": "Done", "detail": "失効した管理者は、自分で回復できません", "at": "2026-12-23 11:05"}, {"id": "person", "label": "申請する人の本人確認", "state": "Done", "at": "2026-12-23 11:08"}], "contact": "共有環境の運用窓口（内線 0000）", "requests": [], "application": {"id": "RC-0003", "state": "Rejected", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1}}
+   },
+   "期限切れ": {
+    "model": {"status": "Ready", "revision": "rc-1", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "checks": [{"id": "none", "label": "管理できる人がいないこと", "state": "Done", "detail": "運用の担当者が確かめました", "at": "2026-12-23 11:05"}, {"id": "self", "label": "本人による回復ができないこと", "state": "Done", "detail": "失効した管理者は、自分で回復できません", "at": "2026-12-23 11:05"}, {"id": "person", "label": "申請する人の本人確認", "state": "Done", "at": "2026-12-23 11:08"}], "contact": "共有環境の運用窓口（内線 0000）", "requests": [], "application": {"id": "RC-0003", "state": "Expired", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1}}
+   },
+   "管理者が復帰した": {
+    "model": {"status": "Ready", "revision": "rc-1", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "checks": [{"id": "none", "label": "管理できる人がいないこと", "state": "Blocked", "detail": "管理できる人が復帰しました", "at": "2026-12-23 11:00"}, {"id": "self", "label": "本人による回復ができないこと", "state": "Done", "detail": "失効した管理者は、自分で回復できません", "at": "2026-12-23 11:05"}, {"id": "person", "label": "申請する人の本人確認", "state": "Done", "at": "2026-12-23 11:08"}], "contact": "共有環境の運用窓口（内線 0000）", "requests": [], "application": {"id": "RC-0003", "state": "Stopped", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1}}
+   },
+   "引き受けた後": {
+    "model": {"status": "Ready", "revision": "rc-1", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "checks": [{"id": "none", "label": "管理できる人がいないこと", "state": "Done", "detail": "運用の担当者が確かめました", "at": "2026-12-23 11:05"}, {"id": "self", "label": "本人による回復ができないこと", "state": "Done", "detail": "失効した管理者は、自分で回復できません", "at": "2026-12-23 11:05"}, {"id": "person", "label": "申請する人の本人確認", "state": "Done", "at": "2026-12-23 11:08"}], "contact": "共有環境の運用窓口（内線 0000）", "requests": [], "application": {"id": "RC-0003", "state": "Granted", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1}}
+   },
+   "管理者の不在を確かめられない": {
+    "model": {"status": "Ready", "revision": "rc-1", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "checks": [{"id": "none", "label": "管理できる人がいないこと", "state": "Unknown", "detail": "連絡がつかないことだけでは、不在と判断しません"}, {"id": "self", "label": "本人による回復ができないこと", "state": "Done", "detail": "失効した管理者は、自分で回復できません", "at": "2026-12-23 11:05"}, {"id": "person", "label": "申請する人の本人確認", "state": "Done", "at": "2026-12-23 11:08"}], "contact": "共有環境の運用窓口（内線 0000）", "requests": []}
+   },
+   "結果が分からない": {
+    "model": {"status": "Ready", "revision": "rc-1", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "checks": [{"id": "none", "label": "管理できる人がいないこと", "state": "Done", "detail": "運用の担当者が確かめました", "at": "2026-12-23 11:05"}, {"id": "self", "label": "本人による回復ができないこと", "state": "Done", "detail": "失効した管理者は、自分で回復できません", "at": "2026-12-23 11:05"}, {"id": "person", "label": "申請する人の本人確認", "state": "Done", "at": "2026-12-23 11:08"}], "contact": "共有環境の運用窓口（内線 0000）", "requests": [{"id": "R-0064", "label": "管理権限の申請", "command": {"do": "apply", "reason": "登録と失効の対応を続けるためです。", "revision": "rc-1"}}]}
+   },
+   "取得中": {
+    "model": {"status": "Loading", "revision": "rc-1", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "checks": [{"id": "none", "label": "管理できる人がいないこと", "state": "Done", "detail": "運用の担当者が確かめました", "at": "2026-12-23 11:05"}, {"id": "self", "label": "本人による回復ができないこと", "state": "Done", "detail": "失効した管理者は、自分で回復できません", "at": "2026-12-23 11:05"}, {"id": "person", "label": "申請する人の本人確認", "state": "Done", "at": "2026-12-23 11:08"}], "contact": "共有環境の運用窓口（内線 0000）", "requests": []}
+   },
+   "取得できない": {
+    "model": {"status": "Failure", "revision": "rc-1", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "checks": [{"id": "none", "label": "管理できる人がいないこと", "state": "Done", "detail": "運用の担当者が確かめました", "at": "2026-12-23 11:05"}, {"id": "self", "label": "本人による回復ができないこと", "state": "Done", "detail": "失効した管理者は、自分で回復できません", "at": "2026-12-23 11:05"}, {"id": "person", "label": "申請する人の本人確認", "state": "Done", "at": "2026-12-23 11:08"}], "contact": "共有環境の運用窓口（内線 0000）", "requests": []}
+   },
+   "権限なし": {
+    "model": {"status": "Denied", "revision": "rc-1", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "checks": [{"id": "none", "label": "管理できる人がいないこと", "state": "Done", "detail": "運用の担当者が確かめました", "at": "2026-12-23 11:05"}, {"id": "self", "label": "本人による回復ができないこと", "state": "Done", "detail": "失効した管理者は、自分で回復できません", "at": "2026-12-23 11:05"}, {"id": "person", "label": "申請する人の本人確認", "state": "Done", "at": "2026-12-23 11:08"}], "contact": "共有環境の運用窓口（内線 0000）", "requests": []}
+   }
+  }
+ },
+ "events": {
+  "execute": [
+   {"args": [{"do": "apply", "reason": {"$": "any"}, "revision": {"$": "any"}}], "from": {"model": {"requests": {"$": "items", "key": "id", "lacks": ["R-0064"]}}}, "returns": {"status": "Unknown", "text": ""}, "set": {"model": {"$": "change", "to": {"requests": {"$": "items", "key": "id", "add": [{"id": "R-0064", "label": "管理権限の申請", "command": {"$": "raised", "at": 0}}]}}}}},
+   {"args": [{"do": "inquire", "request": "R-0064"}], "from": {"model": {"requests": {"$": "items", "key": "id", "has": {"R-0064": {}}}}}, "returns": {"status": "Done", "text": "申請を受け付けていました。承認を待っています。"}, "set": {"model": {"$": "change", "to": {"requests": {"$": "items", "key": "id", "remove": ["R-0064"]}, "application": {"id": "RC-0003", "state": "Submitted", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": {"$": "now", "path": "requests.id=R-0064.command.reason"}, "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1}}}}},
+   {"args": [{"do": "withdraw", "revision": {"$": "any"}}], "from": {"model": {"application": {"state": "Submitted"}}}, "returns": {"status": "Done", "text": "申請を取り下げました。"}, "set": {"model": {"$": "change", "to": {"application": {"$": "none"}}}}},
+   {"args": [{"do": "withdraw", "revision": {"$": "any"}}], "from": {"model": {"application": {"state": "Approved"}}}, "returns": {"status": "Done", "text": "申請を取り下げました。"}, "set": {"model": {"$": "change", "to": {"application": {"$": "none"}}}}}
+  ],
+  "refresh": [
+   {"returns": true}
+  ]
+ },
+ "view": {
+  "address": {
+   "内容": "content"
+  },
+  "unsaved": "unsaved",
+  "hint": "申請は、一度目に結果が分からなくなる例です。照会すると、同じ申請が受け付けられていたと分かります。"
+ }
+}

@@ -64,6 +64,22 @@ type Axis = ScreenAxis & {
 };
 const idOf = (a: Axis, all: Readonly<Record<string, string>>): string =>
   Object.keys(a.ids).find((k) => a.ids[k] === all[a.option]) ?? "";
+/** 見る画面で選べる候補。ほかの画面が持ち込んだ候補は、出しても画面が変わらないので外す。最初の値と、いまの値は残す。 */
+const offered = (
+  made: Made,
+  a: Axis,
+  of: string | undefined,
+  kept: readonly Readonly<Record<string, string>>[],
+): readonly string[] =>
+  Object.entries(a.ids).flatMap(([k, c]) => {
+    const from = made.origin?.[a.option]?.[c];
+    return !of ||
+      !from ||
+      from.includes(of) ||
+      kept.some((x) => x[a.option] === c)
+      ? [k]
+      : [];
+  });
 /** 選べる条件。URL と閲覧画面とのやり取りでは、短い名前を使う。 */
 function axesOf(made: Made): readonly Axis[] {
   const { address = {}, names = {}, begin = [] } = made.view,
@@ -97,13 +113,14 @@ export function screenOf(
   return {
     axes,
     ...(made.starts ? { starts: made.starts } : {}),
-    View: ({ start }) => (
+    View: ({ start, of }) => (
       <Screen
         made={made}
         scenes={scenes}
         axes={axes}
         asks={asks}
         start={start as Patch}
+        of={of}
       />
     ),
   };
@@ -114,12 +131,14 @@ function Screen({
   axes,
   asks,
   start,
+  of,
 }: {
   made: Made;
   scenes: Scenes;
   axes: readonly Axis[];
   asks: string | undefined;
   start: Patch;
+  of: string | undefined;
 }) {
   const [picks, setPicks] = useState(() => {
       const query = new URLSearchParams(location.search);
@@ -142,7 +161,9 @@ function Screen({
   now.current = picks;
   const off = axes.flatMap((a) => {
       const c = picks[a.option] ?? "";
-      return made.unfit?.[a.option]?.includes(c)
+      // 最初の値は、置く側の開始値で描いている。選び直したときだけ知らせる。
+      return c !== startOf(made)[a.option] &&
+        made.unfit?.[a.option]?.includes(c)
         ? [
             `見本の対象外：${a.label}「${c}」は、この表示では試せません。画面を置く側が、この条件の値を渡していません。「画面だけ」では確かめられます。`,
           ]
@@ -164,11 +185,17 @@ function Screen({
       axes
         .filter((a) => a.live && shows(made, a.option, now.current))
         .map((a) => ({
+          ...a,
+          list: offered(made, a, of, [first.current, now.current]),
+        }))
+        // 選べる候補が一つなら、選ぶ意味がない。
+        .filter((a) => a.list.length > 1)
+        .map((a) => ({
           id: a.key,
           label: a.label,
           value: idOf(a, now.current),
           base: idOf(a, first.current),
-          options: Object.fromEntries(Object.keys(a.ids).map((k) => [k, k])),
+          options: Object.fromEntries(a.list.map((k) => [k, k])),
           local: [],
         })),
     apply: (values) => {

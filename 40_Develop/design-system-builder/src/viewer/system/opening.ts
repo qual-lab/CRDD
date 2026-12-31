@@ -15,7 +15,11 @@ export { requested, sayIn } from "./system.ts";
 /** 画面・UI の見本。条件と模擬の応答だけを持ち、構成は定義が持つ。 */
 export type ScreenSample = {
   /** start は、UI を起点に画面を表示するときの、UI の公開入力の値。画面だけの見本では空。 */
-  View: ComponentType<{ start: Readonly<Record<string, unknown>> }>;
+  View: ComponentType<{
+    start: Readonly<Record<string, unknown>>;
+    /** 見る対象の画面。UI の見本では、この画面が持ち込んだ条件だけを選べる。 */
+    of?: string;
+  }>;
   /** 構成の条件だけでは決まらない開始値。キーは、配置の名前の並び（「.」でつなぐ）。 */
   starts?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   /** 選べる条件。live は、画面を作り直さずに渡せるもの。 */

@@ -21,5 +21,5 @@
 <section><h2>設計根拠</h2>
 <ul><li>切り替える本文を持たないため、読み上げはナビゲーション（nav）とし、現在地を aria-current で示す。</li><li>現在地は背景を塗らず、文字の色と下線で示す。</li><li>高さや下線の太さが Tabs と同じ値でも、役割が違うため別の Token を持つ。</li></ul></section>
 <section><h2>適用条件・保証</h2>
-<ul><li>節を押すと、その節の見出しへ焦点が移る。ページ全体は送らない。</li><li>短い最後の節は先頭まで送れないため、押した節を、次に手で送るまで現在地に保つ。</li><li>手で送ると現在地が追従し、最後まで送ると最後の節を現在地にする。</li><li><code>defaultValue</code> は最初の現在地だけを決め、本文の位置は動かさない。</li></ul></section><p class="sample-caption">CMP-000096%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/SectionNavigation ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000096/component_definition.md</code></p>
+<ul><li>節を押すと、その節の見出しへ焦点が移る。ページ全体は送らない。</li><li>短い最後の節は先頭まで送れないため、押した節を、次に手で送るまで現在地に保つ。</li><li>手で送ると現在地が追従し、最後まで送ると最後の節を現在地にする。</li><li>利用側は、公開の処理 <code>visit</code> で節を指して送れる。別の画面から、節を指して開いたときに使う。</li><li>高さは、固定（Fixed）か、置いた面の残り（Fill）を選ぶ。</li><li><code>defaultValue</code> は最初の現在地だけを決め、本文の位置は動かさない。</li></ul></section><p class="sample-caption">CMP-000096%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/SectionNavigation ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000096/component_definition.md</code></p>
 </main></body></html>

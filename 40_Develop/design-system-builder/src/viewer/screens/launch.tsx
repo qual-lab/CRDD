@@ -70,7 +70,11 @@ function offer(box: Element, { axes = [] }: ScreenSample): void {
   if (!main) return;
   main.dataset.sampleAxes = JSON.stringify(sayIn(brand, locale)(axes));
 }
-export function open(own: ScreenSample, ways: readonly Way[]): void {
+export function open(
+  own: ScreenSample,
+  ways: readonly Way[],
+  of: string,
+): void {
   const asked = new URLSearchParams(location.search).get("view"),
     way = asked === null ? ways[0] : ways.find((w) => w.key === asked),
     box = document.getElementById("screen");
@@ -108,7 +112,7 @@ export function open(own: ScreenSample, ways: readonly Way[]): void {
   }
   root.render(
     <Placed way={way}>
-      <way.sample.View start={start} />
+      <way.sample.View start={start} of={of} />
     </Placed>,
   );
 }

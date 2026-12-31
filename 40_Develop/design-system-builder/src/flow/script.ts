@@ -11,6 +11,7 @@ import {
   branches,
   type Change,
   Choice,
+  itemized,
   denied,
   derived,
   Fn,
@@ -29,6 +30,7 @@ import {
   Scope,
   same,
   sourcesOf,
+  Spread,
   TooMany,
   textOf,
   Unknown,
@@ -726,11 +728,151 @@ function writes(x: unknown, at: Names): boolean {
   }
   return Object.values(n).some((y) => writes(y, at));
 }
+/** 関数の中で宣言した名前。 */
+function declared(x: unknown, into = new Set<string>()): Set<string> {
+  if (Array.isArray(x)) for (const y of x) declared(y, into);
+  else if (x && typeof x === "object") {
+    const n = x as Node,
+      names = (p: unknown): void => {
+        if (Array.isArray(p)) p.forEach(names);
+        else if (p && typeof p === "object") {
+          const q = p as Node;
+          if (q.type === "Identifier") into.add(q.name as string);
+          else if (q.type === "Property") names(q.value);
+          else if (q.type === "AssignmentPattern") names(q.left);
+          else if (q.type === "RestElement") names(q.argument);
+          else names(q.properties ?? q.elements);
+        }
+      };
+    if (n.type === "VariableDeclarator") names(n.id);
+    if (n.params) names(n.params);
+    for (const y of Object.values(n)) declared(y, into);
+  }
+  return into;
+}
+/** 関数や読み口を含まない、値だけの組・並びか。 */
+const data = (v: V): boolean =>
+  !v ||
+  (typeof v !== "object" && typeof v !== "function") ||
+  v instanceof Unknown ||
+  isStr(v as never) ||
+  (v instanceof Choice
+    ? data(v.to) && data(v.other)
+    : typeof v === "object" && itemized(v) && Object.values(v).every(data));
+const confining = new WeakMap<Node, boolean>();
+/** 関数の値から、答えを返すだけかを調べる。 */
+const plain = new WeakMap<Fn, () => boolean>(
+  // 共通の名前は、答えを返すだけ。
+  Object.values(shared).flatMap((v) =>
+    v instanceof Fn ? [[v, () => true]] : [],
+  ),
+);
+/** 定義の本文の最上位の関数が、答えを返すほかに何も起こさないか。分からない書き方は、起こし得るとみなす。 */
+function confined(f: Node, at: Names): boolean {
+  const known = confining.get(f);
+  if (known !== undefined) return known;
+  // 互いに呼び合う関数は、起こし得るものとして読む。
+  confining.set(f, false);
+  const own = declared(f),
+    local = (x: Node) =>
+      x.type === "Identifier" &&
+      own.has(x.name as string) &&
+      !at.own.has(x.name as string),
+    quiet = (x: unknown): boolean => {
+      if (Array.isArray(x)) return x.every(quiet);
+      if (!x || typeof x !== "object") return true;
+      const n = x as Node;
+      if (n.type === "AssignmentExpression" && !local(node(n.left)))
+        return false;
+      if (n.type === "UpdateExpression" && !local(node(n.argument)))
+        return false;
+      if (n.type === "UnaryExpression" && n.operator === "delete") return false;
+      if (n.type === "AwaitExpression" || n.type === "YieldExpression")
+        return false;
+      if (n.type === "CallExpression") {
+        const c = node(n.callee),
+          calls = (y: Node): boolean => {
+            // 中で作った関数も、呼ぶ側の計算が渡す関数も、本文はこの検査を通る。外からの関数は、読む前に断る。
+            if (local(y)) return true;
+            const to = y.type === "Identifier" && at.read(y.name as string);
+            return to instanceof Fn && !!plain.get(to)?.();
+          };
+        if (c.type === "MemberExpression") {
+          const called = String(node(c.property).name);
+          if (
+            c.computed ||
+            called === "assign" ||
+            mutates.test(called) ||
+            !builtIn.has(called)
+          )
+            return false;
+        } else if (!calls(c)) return false;
+        if (
+          list(n.arguments).some(
+            (y) =>
+              y.type === "Identifier" &&
+              at.read(y.name as string) instanceof Fn &&
+              !calls(y),
+          )
+        )
+          return false;
+      }
+      return Object.values(n).every(quiet);
+    },
+    answer = !f.async && !f.generator && quiet(f.body) && quiet(f.params);
+  confining.set(f, answer);
+  return answer;
+}
+/** 決まらない値の組み合わせで枝が増えすぎるかの答え。関数と渡した値ごとに、一度だけ確かめる。 */
+const heavy = new WeakMap<Node, Map<string, boolean>>();
+/** 一つの計算の中で、分けて追う枝の数。 */
+const spread = 64;
+/** 答えを返すだけの計算が、追うには多すぎる枝に分かれるか。 */
+function sprawls(f: Node, at: Names, args: readonly V[], run: Run): boolean {
+  // 最上位の関数だけを調べる。中の関数は、外側の名前を書き換え得る。
+  if (at.outer || !args.every(data) || !confined(f, at)) return false;
+  let of = heavy.get(f);
+  if (!of) {
+    of = new Map();
+    heavy.set(f, of);
+  }
+  const key = args.map((x) => textOf(x)).join("\n");
+  let found = of.get(key);
+  if (found === undefined) {
+    // 調べる間に同じ計算へ戻ったら、そのまま読む。
+    of.set(key, false);
+    found = false;
+    let cutOff = false;
+    try {
+      branches(
+        (r) => {
+          r.depth = run.depth;
+          try {
+            entered(f, at, "", args, r);
+          } catch (e) {
+            if (!(e instanceof Thrown)) throw e;
+            // 一件ごとの処理の中で枝が増えすぎたときは、そこで打ち切られる。
+            if (e instanceof Cut && !(e instanceof Later)) cutOff = true;
+          }
+        },
+        spread,
+        run.act && (() => newAct(run.act?.pending)),
+      );
+    } catch (e) {
+      if (!(e instanceof TooMany)) throw e;
+      // 読めない書き方で止まったときは、まとめずに、そのまま読んで理由を残す。
+      found = e instanceof Spread;
+    }
+    found ||= cutOff;
+    of.set(key, found);
+  }
+  return found;
+}
 /** 関数の値。 */
 export function functionOf(f: Node, at: Names, name = "関数"): Fn {
   // 互いに呼び合う関数は、調べている間は書き換え得るものとして読む。
   let known: boolean | undefined;
-  return new Fn(
+  const answer = new Fn(
     name,
     reading(f, at, name),
     undefined,
@@ -743,36 +885,71 @@ export function functionOf(f: Node, at: Names, name = "関数"): Fn {
     },
     [at],
   );
+  plain.set(answer, () => !at.outer && confined(f, at));
+  return answer;
 }
+/** 自分を呼び直す関数が、決まらない値の入れ子（木の子の子など）を読む深さ。中身はどの段も同じ種類の値なので、これより深く
+ *  読んでも行き先は増えない。 */
+const nested = 2;
+/** 値の名前 key が、of の中身を指すか。名前の途中まで同じだけの別の値（`node` と `nodes`）は含めない。 */
+const within = (key: string, of: string): boolean =>
+  key.startsWith(of) && /^[^\p{L}\p{N}_$]/u.test(key.slice(of.length));
+/** 呼んでいる途中の関数ごとの、渡した決まらない値の名前。 */
+const calling = new WeakMap<Node, string[]>();
 const reading =
   (f: Node, at: Names, name: string) =>
   (args: readonly V[], run: Run): V => {
-    const inner = new Names(at);
-    list(f.params).forEach((p, i) => {
-      if (p.type === "RestElement")
-        assign(node(p.argument), args.slice(i), inner, run, true);
-      else assign(p, args[i], inner, run, true);
-    });
-    const body = node(f.body),
-      read = () =>
-        body.type === "BlockStatement"
-          ? execute(body, inner, run)?.value
-          : evaluate(body, inner, run);
-    run.depth++;
+    const keys = args.flatMap((x) => (x instanceof Unknown ? [x.key] : [])),
+      outer = calling.get(f) ?? [];
+    if (keys.some((k) => outer.filter((o) => within(k, o)).length >= nested))
+      return derived(`${name}(${keys.join()})`, `${name} の答え`, ...args);
+    // 行き先を変えるのは答えだけなので、その中の分かれ方までは追わない。
+    if (sprawls(f, at, args, run))
+      return derived(
+        `${name}(${args.map((x) => textOf(x)).join()})`,
+        `${name} の答え`,
+        ...args,
+      );
+    calling.set(f, [...outer, ...keys]);
     try {
-      if (!f.async) return read();
-      // 後で答える処理。中の誤りは、呼んだ側の続きを止めない。
-      try {
-        read();
-      } catch (e) {
-        if (!(e instanceof Thrown) || e instanceof Impossible) throw e;
-        if (e instanceof Cut && !(e instanceof Later)) throw e;
-      }
-      return new Unknown(`${name}()`, { label: `${name} の答え` });
+      return entered(f, at, name, args, run);
     } finally {
-      run.depth--;
+      calling.set(f, outer);
     }
   };
+const entered = (
+  f: Node,
+  at: Names,
+  name: string,
+  args: readonly V[],
+  run: Run,
+): V => {
+  const inner = new Names(at);
+  list(f.params).forEach((p, i) => {
+    if (p.type === "RestElement")
+      assign(node(p.argument), args.slice(i), inner, run, true);
+    else assign(p, args[i], inner, run, true);
+  });
+  const body = node(f.body),
+    read = () =>
+      body.type === "BlockStatement"
+        ? execute(body, inner, run)?.value
+        : evaluate(body, inner, run);
+  run.depth++;
+  try {
+    if (!f.async) return read();
+    // 後で答える処理。中の誤りは、呼んだ側の続きを止めない。
+    try {
+      read();
+    } catch (e) {
+      if (!(e instanceof Thrown) || e instanceof Impossible) throw e;
+      if (e instanceof Cut && !(e instanceof Later)) throw e;
+    }
+    return new Unknown(`${name}()`, { label: `${name} の答え` });
+  } finally {
+    run.depth--;
+  }
+};
 function execute(s: Node, at: Names, run: Run): End {
   run.step();
   switch (s.type) {

@@ -1,0 +1,122 @@
+{
+ "properties": {
+  "model": {
+   "status": "Ready",
+   "revision": "of-1",
+   "id": "OF-0002",
+   "stage": "Before",
+   "user": {
+    "id": "kai",
+    "label": "Kai"
+   },
+   "last": false,
+   "lastApprover": false,
+   "rights": [],
+   "works": [
+    {"id": "TSK-000231", "kind": "実行中の依頼", "label": "配布物照合", "state": "Open", "detail": "試行 #02 が動いています", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}]},
+    {"id": "宿題 #45", "kind": "宿題", "label": "共有リンクの使われ方を調べる", "state": "Open", "detail": "期限 12/19", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}]},
+    {"id": "SL-0004", "kind": "共有リンク", "label": "配布物の照合結果", "state": "Unknown", "detail": "止めた反映を確かめられません", "takers": []}
+   ],
+   "records": [],
+   "requests": []
+  },
+  "memoryId": "見本",
+  "narrow": {
+   "$": "viewing",
+   "path": "narrow"
+  }
+ },
+ "options": {
+  "内容": {
+   "通常": {
+    "model": {"status": "Ready", "revision": "of-1", "id": "OF-0002", "stage": "Before", "user": {"id": "kai", "label": "Kai"}, "last": false, "lastApprover": false, "rights": [], "works": [{"id": "TSK-000231", "kind": "実行中の依頼", "label": "配布物照合", "state": "Open", "detail": "試行 #02 が動いています", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}]}, {"id": "宿題 #45", "kind": "宿題", "label": "共有リンクの使われ方を調べる", "state": "Open", "detail": "期限 12/19", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}]}, {"id": "SL-0004", "kind": "共有リンク", "label": "配布物の照合結果", "state": "Unknown", "detail": "止めた反映を確かめられません", "takers": []}], "records": [], "requests": []}
+   },
+   "資格の終了の反映待ち": {
+    "model": {"status": "Ready", "revision": "of-1", "id": "OF-0002", "stage": "Closing", "user": {"id": "kai", "label": "Kai"}, "last": false, "lastApprover": false, "rights": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Waiting", "detail": "反映を待っています"}, {"id": "host", "label": "Gitホストの権限", "state": "Waiting", "detail": "この操作では変わりません。Gitホストの管理者が確かめます"}], "works": [{"id": "TSK-000231", "kind": "実行中の依頼", "label": "配布物照合", "state": "Open", "detail": "試行 #02 が動いています", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}]}, {"id": "宿題 #45", "kind": "宿題", "label": "共有リンクの使われ方を調べる", "state": "Open", "detail": "期限 12/19", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}]}, {"id": "SL-0004", "kind": "共有リンク", "label": "配布物の照合結果", "state": "Unknown", "detail": "止めた反映を確かめられません", "takers": []}], "records": [], "requests": []}
+   },
+   "資格は終了・引き渡しが残る（Toma）": {
+    "model": {"status": "Ready", "revision": "of-0001-1", "id": "OF-0001", "stage": "Closed", "user": {"id": "toma", "label": "Toma"}, "last": false, "lastApprover": false, "rights": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-11-28 18:40"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Done", "at": "2026-11-28 18:40"}, {"id": "host", "label": "Gitホストの権限", "state": "Done", "detail": "別の管理者が、変更済みと確かめました", "at": "2026-11-28 18:40"}], "works": [{"id": "TSK-000203", "kind": "依頼", "label": "依存関係の棚卸し", "state": "Open", "detail": "引受先が決まっていません", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}]}], "records": [{"id": "AR-0031", "at": "2026-11-28 18:20", "by": "山田 香織", "text": "Toma の利用を終了"}], "requests": []}
+   },
+   "すべて終わった後": {
+    "model": {"status": "Ready", "revision": "of-0001-1", "id": "OF-0001", "stage": "Closed", "user": {"id": "toma", "label": "Toma"}, "last": false, "lastApprover": false, "rights": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-11-28 18:40"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Done", "at": "2026-11-28 18:40"}, {"id": "host", "label": "Gitホストの権限", "state": "Done", "detail": "別の管理者が、変更済みと確かめました", "at": "2026-11-28 18:40"}], "works": [{"id": "TSK-000203", "kind": "依頼", "label": "依存関係の棚卸し", "state": "HandedOver", "detail": "引き受けを確かめました", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}], "taker": "Yuki"}], "records": [{"id": "AR-0031", "at": "2026-11-28 18:20", "by": "山田 香織", "text": "Toma の利用を終了"}], "requests": []}
+   },
+   "引き渡しの結果が分からない": {
+    "model": {"status": "Ready", "revision": "of-1", "id": "OF-0002", "stage": "Before", "user": {"id": "kai", "label": "Kai"}, "last": false, "lastApprover": false, "rights": [], "works": [{"id": "TSK-000231", "kind": "実行中の依頼", "label": "配布物照合", "state": "Open", "detail": "試行 #02 が動いています", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}]}, {"id": "宿題 #45", "kind": "宿題", "label": "共有リンクの使われ方を調べる", "state": "Open", "detail": "期限 12/19", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}]}, {"id": "SL-0004", "kind": "共有リンク", "label": "配布物の照合結果", "state": "Unknown", "detail": "止めた反映を確かめられません", "takers": []}], "records": [], "requests": [{"id": "R-0063", "label": "宿題の引き渡し", "command": {"do": "assign", "procedure": "OF-0002", "work": "宿題 #45", "user": "mio", "revision": "of-1"}}]}
+   },
+   "Ren の利用終了": {
+    "model": {"status": "Ready", "revision": "of-0004-1", "id": "OF-0004", "stage": "Before", "user": {"id": "ren", "label": "Ren"}, "last": false, "lastApprover": false, "rights": [], "works": [], "records": [], "requests": []}
+   },
+   "Yuki の利用終了": {
+    "model": {"status": "Ready", "revision": "of-0005-1", "id": "OF-0005", "stage": "Before", "user": {"id": "yuki", "label": "Yuki"}, "last": false, "lastApprover": false, "rights": [], "works": [{"id": "招待 Sora", "kind": "招待", "label": "Sora への招待", "state": "Unknown", "detail": "取り消しの反映を確かめられません", "takers": []}], "records": [], "requests": []}
+   },
+   "Mio の利用終了": {
+    "model": {"status": "Ready", "revision": "of-0006-1", "id": "OF-0006", "stage": "Before", "user": {"id": "mio", "label": "Mio"}, "last": false, "lastApprover": false, "rights": [], "works": [], "records": [], "requests": []}
+   },
+   "Ren の終了の反映待ち": {
+    "model": {"status": "Ready", "revision": "of-0004-1", "id": "OF-0004", "stage": "Closing", "user": {"id": "ren", "label": "Ren"}, "last": false, "lastApprover": false, "rights": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Waiting", "detail": "反映を待っています"}, {"id": "host", "label": "Gitホストの権限", "state": "Waiting", "detail": "この操作では変わりません。Gitホストの管理者が確かめます"}], "works": [], "records": [], "requests": []}
+   },
+   "Yuki の終了の反映待ち": {
+    "model": {"status": "Ready", "revision": "of-0005-1", "id": "OF-0005", "stage": "Closing", "user": {"id": "yuki", "label": "Yuki"}, "last": false, "lastApprover": false, "rights": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Waiting", "detail": "反映を待っています"}, {"id": "host", "label": "Gitホストの権限", "state": "Waiting", "detail": "この操作では変わりません。Gitホストの管理者が確かめます"}], "works": [{"id": "招待 Sora", "kind": "招待", "label": "Sora への招待", "state": "Unknown", "detail": "取り消しの反映を確かめられません", "takers": []}], "records": [], "requests": []}
+   },
+   "Mio の終了の反映待ち": {
+    "model": {"status": "Ready", "revision": "of-0006-1", "id": "OF-0006", "stage": "Closing", "user": {"id": "mio", "label": "Mio"}, "last": false, "lastApprover": false, "rights": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Waiting", "detail": "反映を待っています"}, {"id": "host", "label": "Gitホストの権限", "state": "Waiting", "detail": "この操作では変わりません。Gitホストの管理者が確かめます"}], "works": [], "records": [], "requests": []}
+   },
+   "最後の管理者": {
+    "model": {"status": "Ready", "revision": "of-0003-1", "id": "OF-0003", "stage": "Before", "user": {"id": "kaori", "label": "山田 香織"}, "last": true, "lastApprover": false, "rights": [], "works": [], "records": [], "requests": []}
+   },
+   "最後の有効な承認者": {
+    "model": {"status": "Ready", "revision": "of-0005-1", "id": "OF-0005", "stage": "Before", "user": {"id": "yuki", "label": "Yuki"}, "last": false, "lastApprover": true, "rights": [], "works": [{"id": "招待 Sora", "kind": "招待", "label": "Sora への招待", "state": "Unknown", "detail": "取り消しの反映を確かめられません", "takers": []}], "records": [], "requests": []}
+   },
+   "引き受けられる人がいない": {
+    "model": {"status": "Ready", "revision": "of-1", "id": "OF-0002", "stage": "Before", "user": {"id": "kai", "label": "Kai"}, "last": false, "lastApprover": false, "rights": [], "works": [{"id": "TSK-000231", "kind": "実行中の依頼", "label": "配布物照合", "state": "Open", "detail": "試行 #02 が動いています", "takers": []}], "records": [], "requests": []}
+   },
+   "取得中": {
+    "model": {"status": "Loading", "revision": "of-1", "id": "OF-0002", "stage": "Before", "user": {"id": "kai", "label": "Kai"}, "last": false, "lastApprover": false, "rights": [], "works": [{"id": "TSK-000231", "kind": "実行中の依頼", "label": "配布物照合", "state": "Open", "detail": "試行 #02 が動いています", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}]}, {"id": "宿題 #45", "kind": "宿題", "label": "共有リンクの使われ方を調べる", "state": "Open", "detail": "期限 12/19", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}]}, {"id": "SL-0004", "kind": "共有リンク", "label": "配布物の照合結果", "state": "Unknown", "detail": "止めた反映を確かめられません", "takers": []}], "records": [], "requests": []}
+   },
+   "取得できない": {
+    "model": {"status": "Failure", "revision": "of-1", "id": "OF-0002", "stage": "Before", "user": {"id": "kai", "label": "Kai"}, "last": false, "lastApprover": false, "rights": [], "works": [{"id": "TSK-000231", "kind": "実行中の依頼", "label": "配布物照合", "state": "Open", "detail": "試行 #02 が動いています", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}]}, {"id": "宿題 #45", "kind": "宿題", "label": "共有リンクの使われ方を調べる", "state": "Open", "detail": "期限 12/19", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}]}, {"id": "SL-0004", "kind": "共有リンク", "label": "配布物の照合結果", "state": "Unknown", "detail": "止めた反映を確かめられません", "takers": []}], "records": [], "requests": []}
+   },
+   "権限なし": {
+    "model": {"status": "Denied", "revision": "of-1", "id": "OF-0002", "stage": "Before", "user": {"id": "kai", "label": "Kai"}, "last": false, "lastApprover": false, "rights": [], "works": [{"id": "TSK-000231", "kind": "実行中の依頼", "label": "配布物照合", "state": "Open", "detail": "試行 #02 が動いています", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}]}, {"id": "宿題 #45", "kind": "宿題", "label": "共有リンクの使われ方を調べる", "state": "Open", "detail": "期限 12/19", "takers": [{"id": "yuki", "label": "Yuki"}, {"id": "mio", "label": "Mio"}]}, {"id": "SL-0004", "kind": "共有リンク", "label": "配布物の照合結果", "state": "Unknown", "detail": "止めた反映を確かめられません", "takers": []}], "records": [], "requests": []}
+   }
+  },
+  "元の画面": {
+   "なし": {},
+   "元の画面から": {
+    "origin": "ユーザー管理へ戻る"
+   }
+  }
+ },
+ "events": {
+  "execute": [
+   {"args": [{"do": "close", "procedure": "OF-0002", "basis": {"$": "any"}, "revision": {"$": "any"}}], "from": {"model": {"id": "OF-0002", "stage": "Before", "last": false}}, "returns": {"status": "Done", "text": "資格の終了を求めました。残った仕事の引き渡しを続けてください。"}, "set": {"model": {"$": "change", "to": {"stage": "Closing", "rights": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Waiting", "detail": "反映を待っています"}, {"id": "host", "label": "Gitホストの権限", "state": "Waiting", "detail": "この操作では変わりません。Gitホストの管理者が確かめます"}], "records": {"$": "items", "key": "id", "first": true, "remove": ["AR-0070"], "add": [{"id": "AR-0070", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "Kai の利用の終了を受付", "user": "kai"}]}}}}},
+   {"args": [{"do": "checkRights", "procedure": "OF-0002", "revision": {"$": "any"}}], "from": {"model": {"id": "OF-0002", "stage": "Closing"}}, "returns": {"status": "Done", "text": "すべての経路で、資格の終了を確かめました。"}, "set": {"model": {"$": "change", "to": {"stage": "Closed", "rights": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "host", "label": "Gitホストの権限", "state": "Done", "detail": "別の管理者が、変更済みと確かめました", "at": "2026-12-23 11:00"}], "records": {"$": "items", "key": "id", "first": true, "remove": ["AR-0080"], "add": [{"id": "AR-0080", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "Kai の資格の終了を確認", "user": "kai"}]}}}}},
+   {"args": [{"do": "close", "procedure": "OF-0004", "basis": {"$": "any"}, "revision": {"$": "any"}}], "from": {"model": {"id": "OF-0004", "stage": "Before", "last": false}}, "returns": {"status": "Done", "text": "資格の終了を求めました。残った仕事の引き渡しを続けてください。"}, "set": {"model": {"$": "change", "to": {"stage": "Closing", "rights": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Waiting", "detail": "反映を待っています"}, {"id": "host", "label": "Gitホストの権限", "state": "Waiting", "detail": "この操作では変わりません。Gitホストの管理者が確かめます"}], "records": {"$": "items", "key": "id", "first": true, "remove": ["AR-0072"], "add": [{"id": "AR-0072", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "Ren の利用の終了を受付", "user": "ren"}]}}}}},
+   {"args": [{"do": "checkRights", "procedure": "OF-0004", "revision": {"$": "any"}}], "from": {"model": {"id": "OF-0004", "stage": "Closing"}}, "returns": {"status": "Done", "text": "すべての経路で、資格の終了を確かめました。"}, "set": {"model": {"$": "change", "to": {"stage": "Closed", "rights": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "host", "label": "Gitホストの権限", "state": "Done", "detail": "別の管理者が、変更済みと確かめました", "at": "2026-12-23 11:00"}], "records": {"$": "items", "key": "id", "first": true, "remove": ["AR-0082"], "add": [{"id": "AR-0082", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "Ren の資格の終了を確認", "user": "ren"}]}}}}},
+   {"args": [{"do": "close", "procedure": "OF-0005", "basis": {"$": "any"}, "revision": {"$": "any"}}], "from": {"model": {"id": "OF-0005", "stage": "Before", "last": false}}, "returns": {"status": "Done", "text": "資格の終了を求めました。残った仕事の引き渡しを続けてください。"}, "set": {"model": {"$": "change", "to": {"stage": "Closing", "rights": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Waiting", "detail": "反映を待っています"}, {"id": "host", "label": "Gitホストの権限", "state": "Waiting", "detail": "この操作では変わりません。Gitホストの管理者が確かめます"}], "records": {"$": "items", "key": "id", "first": true, "remove": ["AR-0073"], "add": [{"id": "AR-0073", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "Yuki の利用の終了を受付", "user": "yuki"}]}}}}},
+   {"args": [{"do": "checkRights", "procedure": "OF-0005", "revision": {"$": "any"}}], "from": {"model": {"id": "OF-0005", "stage": "Closing"}}, "returns": {"status": "Done", "text": "すべての経路で、資格の終了を確かめました。"}, "set": {"model": {"$": "change", "to": {"stage": "Closed", "rights": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "host", "label": "Gitホストの権限", "state": "Done", "detail": "別の管理者が、変更済みと確かめました", "at": "2026-12-23 11:00"}], "records": {"$": "items", "key": "id", "first": true, "remove": ["AR-0083"], "add": [{"id": "AR-0083", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "Yuki の資格の終了を確認", "user": "yuki"}]}}}}},
+   {"args": [{"do": "close", "procedure": "OF-0006", "basis": {"$": "any"}, "revision": {"$": "any"}}], "from": {"model": {"id": "OF-0006", "stage": "Before", "last": false}}, "returns": {"status": "Done", "text": "資格の終了を求めました。残った仕事の引き渡しを続けてください。"}, "set": {"model": {"$": "change", "to": {"stage": "Closing", "rights": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Waiting", "detail": "反映を待っています"}, {"id": "host", "label": "Gitホストの権限", "state": "Waiting", "detail": "この操作では変わりません。Gitホストの管理者が確かめます"}], "records": {"$": "items", "key": "id", "first": true, "remove": ["AR-0074"], "add": [{"id": "AR-0074", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "Mio の利用の終了を受付", "user": "mio"}]}}}}},
+   {"args": [{"do": "checkRights", "procedure": "OF-0006", "revision": {"$": "any"}}], "from": {"model": {"id": "OF-0006", "stage": "Closing"}}, "returns": {"status": "Done", "text": "すべての経路で、資格の終了を確かめました。"}, "set": {"model": {"$": "change", "to": {"stage": "Closed", "rights": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "host", "label": "Gitホストの権限", "state": "Done", "detail": "別の管理者が、変更済みと確かめました", "at": "2026-12-23 11:00"}], "records": {"$": "items", "key": "id", "first": true, "remove": ["AR-0084"], "add": [{"id": "AR-0084", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "Mio の資格の終了を確認", "user": "mio"}]}}}}},
+   {"args": [{"do": "checkWork", "procedure": "OF-0005", "work": "招待 Sora", "revision": {"$": "any"}}], "from": {"model": {"works": {"$": "items", "key": "id", "has": {"招待 Sora": {"state": "Unknown"}}}}}, "returns": {"status": "Done", "text": "招待の取り消しを確かめました。"}, "set": {"model": {"$": "change", "to": {"works": {"$": "items", "key": "id", "change": {"招待 Sora": {"state": "Stopped", "detail": "取り消しを確かめました"}}}}}}},
+   {"args": [{"do": "assign", "procedure": "OF-0002", "work": "TSK-000231", "user": "yuki", "revision": {"$": "any"}}], "from": {"model": {"works": {"$": "items", "key": "id", "has": {"TSK-000231": {"state": "Open"}}}}}, "returns": {"status": "Done", "text": "Yuki が引き受けました。"}, "set": {"model": {"$": "change", "to": {"works": {"$": "items", "key": "id", "change": {"TSK-000231": {"state": "HandedOver", "taker": "Yuki", "detail": "引き受けを確かめました"}}}}}}},
+   {"args": [{"do": "assign", "procedure": "OF-0002", "work": "TSK-000231", "user": "mio", "revision": {"$": "any"}}], "from": {"model": {"works": {"$": "items", "key": "id", "has": {"TSK-000231": {"state": "Open"}}}}}, "returns": {"status": "Done", "text": "Mio が引き受けました。"}, "set": {"model": {"$": "change", "to": {"works": {"$": "items", "key": "id", "change": {"TSK-000231": {"state": "HandedOver", "taker": "Mio", "detail": "引き受けを確かめました"}}}}}}},
+   {"args": [{"do": "assign", "procedure": "OF-0002", "work": "宿題 #45", "user": "yuki", "revision": {"$": "any"}}], "from": {"model": {"works": {"$": "items", "key": "id", "has": {"宿題 #45": {"state": "Open"}}}}}, "returns": {"status": "Done", "text": "Yuki が引き受けました。"}, "set": {"model": {"$": "change", "to": {"works": {"$": "items", "key": "id", "change": {"宿題 #45": {"state": "HandedOver", "taker": "Yuki", "detail": "引き受けを確かめました"}}}}}}},
+   {"args": [{"do": "assign", "procedure": "OF-0002", "work": "宿題 #45", "user": "mio", "revision": {"$": "any"}}], "from": {"model": {"works": {"$": "items", "key": "id", "has": {"宿題 #45": {"state": "Open"}}}, "requests": {"$": "items", "key": "id", "lacks": ["R-0063"]}}}, "returns": {"status": "Unknown", "text": ""}, "set": {"model": {"$": "change", "to": {"requests": {"$": "items", "key": "id", "add": [{"id": "R-0063", "label": "宿題の引き渡し", "command": {"$": "raised", "at": 0}}]}}}}},
+   {"args": [{"do": "inquire", "request": "R-0063"}], "from": {"model": {"requests": {"$": "items", "key": "id", "has": {"R-0063": {}}}, "works": {"$": "items", "key": "id", "has": {"宿題 #45": {}}}}}, "returns": {"status": "Done", "text": "Mio が引き受けていました。"}, "set": {"model": {"$": "change", "to": {"requests": {"$": "items", "key": "id", "remove": ["R-0063"]}, "works": {"$": "items", "key": "id", "change": {"宿題 #45": {"state": "HandedOver", "taker": "Mio", "detail": "引き受けを確かめました"}}}}}}},
+   {"args": [{"do": "checkWork", "procedure": "OF-0002", "work": "SL-0004", "revision": {"$": "any"}}], "from": {"model": {"works": {"$": "items", "key": "id", "has": {"SL-0004": {"state": "Unknown"}}}}}, "returns": {"status": "Done", "text": "共有リンクが使えないことを確かめました。"}, "set": {"model": {"$": "change", "to": {"works": {"$": "items", "key": "id", "change": {"SL-0004": {"state": "Stopped", "detail": "使えないことを確かめました"}}}}}}},
+   {"args": [{"do": "assign", "procedure": "OF-0001", "work": "TSK-000203", "user": "yuki", "revision": {"$": "any"}}], "from": {"model": {"id": "OF-0001", "works": {"$": "items", "key": "id", "has": {"TSK-000203": {"state": "Open"}}}}}, "returns": {"status": "Done", "text": "Yuki が引き受けました。"}, "set": {"model": {"$": "change", "to": {"works": {"$": "items", "key": "id", "change": {"TSK-000203": {"state": "HandedOver", "taker": "Yuki", "detail": "引き受けを確かめました"}}}}}}},
+   {"args": [{"do": "assign", "procedure": "OF-0001", "work": "TSK-000203", "user": "mio", "revision": {"$": "any"}}], "from": {"model": {"id": "OF-0001", "works": {"$": "items", "key": "id", "has": {"TSK-000203": {"state": "Open"}}}}}, "returns": {"status": "Done", "text": "Mio が引き受けました。"}, "set": {"model": {"$": "change", "to": {"works": {"$": "items", "key": "id", "change": {"TSK-000203": {"state": "HandedOver", "taker": "Mio", "detail": "引き受けを確かめました"}}}}}}}
+  ],
+  "refresh": [
+   {"returns": true}
+  ]
+ },
+ "view": {
+  "address": {
+   "内容": "content",
+   "元の画面": "from"
+  },
+  "unsaved": "unsaved",
+  "hint": "宿題を Mio へ引き渡すと、結果が分からなくなる例です。資格の終了と引き渡しは、別々に進みます。"
+ }
+}

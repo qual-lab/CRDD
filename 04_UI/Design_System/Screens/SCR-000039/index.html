@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCR-000039 マージ</title>
+<link rel="stylesheet" href="../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../Viewer/viewer.css">
+<script defer src="../../index.js"></script>
+<script defer src="../../Products/Workbench/system.js"></script>
+<script defer src="../../Screens/SCR-000039/SCR-000039.js"></script>
+<script defer src="../../Viewer/viewer.js"></script>
+</head><body data-owner="UI-000021" data-id="SCR-000039">
+<div class="doc"><div class="top"><div><div class="eyebrow">SCR-000039 ／ 第1版・内容未承認</div><h1 id="title">マージ</h1></div><div id="tools" class="controls"></div></div>
+<div class="spec"><aside>
+<section id="purpose"><h2>概要と責務</h2>
+<p>作業領域の確定した変更を、別の作業領域へ取り込む画面。方向と、双方の版を確かめてから求める。対応する設計判断は UI-000021 の K015。</p>
+<h3 id="frame">置く側との分担</h3>
+<div class="recordTable"><table><thead><tr><th>担当</th><th>決めること</th></tr></thead><tbody><tr><td>置く側の UI</td><td>ソース管理に重ねること、対話の名前、取り込み先の作業ツリーへの移動、画面を離れてよいかの調整</td></tr><tr><td>この画面</td><td>取り込み元と先の選択、比較の結果、要求と結果の示し方</td></tr></tbody></table></div>
+<ul><li>作業先の記録（<code>model</code>）は、リポジトリ管理（SCR-000030）が形を決め、031・037・038・039 が同じ値を読む。</li><li>要求の形と結果の答え方は、ソース管理（SCR-000021）が決める。</li></ul></section>
+<section><h2>設計根拠</h2>
+<h3 id="K001">K001 取り込み元と先</h3>
+<ul><li>二つの作業領域を選ぶ。最初は、いまの使用先を取り込み元、リポジトリ本体を取り込み先とする。</li><li>入れ替える操作で、方向を反対にする。同じ作業領域は選べない。</li></ul>
+<h3 id="K002">K002 方向と確定版の比較</h3>
+<ul><li>双方のブランチ・確定版・未確定の変更の数を並べ、「どこから、どこへ」を文でも示す。</li><li>「双方の版を照合」で、取り込むコミットとファイルの数を求める。選び直したら、照合の結果を捨てる。</li><li>取り込むのは確定したコミットだけとし、取り込み元の未確定の変更は含めない。</li><li>取り込み先に未確定の変更があるときは、先に確定するか片付けることを示し、要求しない。</li></ul>
+<h3 id="K003">K003 要求と競合先への移動</h3>
+<ul><li>照合した版のままのときだけ求める。版が動いていたら、受ける側が断る。</li><li>版が動いたときは、この画面で最新を取り直せる。選んだ方向は残し、前の照合の結果は使わない。</li><li>取り込めたときも、競合が残ったときも、結果は取り込み先の作業ツリーで確かめる。取り込み先が使用先と違えば、使用先の切替を求めて移る。</li><li>競合が残ったら、ソース管理の作業ツリー（K001・K014）で解消する。</li><li>結果が分からないときは、もう一度求めず、依頼を照会する。</li></ul></section>
+<section id="layout"><h2>配置</h2>
+<div class="recordTable"><table><thead><tr><th>幅</th><th>配置</th></tr></thead><tbody><tr><td>広い幅</td><td>取り込み元・先を左右に並べ、下に照合の結果を置く</td></tr><tr><td>狭い幅</td><td>取り込み元、先、照合の結果の順に縦に並べる</td></tr></tbody></table></div></section>
+<section id="guard"><h2>適用条件・保証</h2>
+<ul><li>選択だけで、書きかけの入力を持たない。離れるときの確認は要らない。</li><li>取り込み先へ移るときに、ソース管理の書きかけのコミットメッセージなどを失う場合は、置く側が確かめる。</li></ul></section>
+<section id="validation"><h2>検証・未決事項</h2>
+<div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>D案との差</td><td>要求の前に、取り込むコミットとファイルの数を照合する</td></tr><tr><td>未決</td><td>取り込みを途中でやめて、元に戻す操作</td></tr><tr><td>未評価</td><td>読み上げ、実機</td></tr></tbody></table></div></section>
+<section><h2>履歴</h2>
+<p>第1版（候補）　D案のマージの対話から起こした。</p></section>
+<p class="muted">ds.6 ／ <code class="source">04_UI/Definitions/SCR-000039/screen_definition.md</code> ／ <a href="../../Screens/UI-000021/index.html#ref-SCR-000039">直接・内包利用と版</a> ／ <a href="../../Screens/UI-000021/flow.html?scene=SCR-000039">画面遷移</a></p></aside><div><div id="views"></div></div></div></div>
+<main class="product" hidden data-id="SCR-000039" data-view-choices="{&quot;UI-000021.MergeWorkspaces&quot;:&quot;UI-000021 を含む&quot;,&quot;single&quot;:&quot;画面だけ&quot;}"><div id="screen"></div></main>
+</body></html>

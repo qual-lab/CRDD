@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { after } from "node:test";
 import type { shareBrowser } from "./browser.ts";
 
-const helper = `window.h=(()=>{
+/** 操作の名前で押す・答える・書く・読むための、ページの中の処理。 */
+export const operations = `window.h=(()=>{
 const flat=(e)=>e.innerText.replace(/\\s+/g,' ').trim(),
  name=(e)=>(e.getAttribute('aria-label')??(e.labels?.length?[...e.labels].map(l=>l.textContent).join(' '):e.textContent)).trim(),
  seen=(q,at=document)=>[...at.querySelectorAll(q)].filter(e=>e.checkVisibility()),
@@ -22,6 +23,8 @@ return {
  leave:()=>document.activeElement?.blur(),
  type:(n,v)=>{const e=field(n),p=e.tagName==='TEXTAREA'?HTMLTextAreaElement:HTMLInputElement;e.focus();Object.getOwnPropertyDescriptor(p.prototype,'value').set.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}))},
  pick:(n)=>press(seen('button').filter(e=>e.textContent.includes(n)).at(-1)),
+ row:(n)=>{const all=seen('button,a,[role=row],[role=treeitem],[role=option]').filter(e=>(e.getAttribute('aria-label')??flat(e)).includes(n)).sort((a,b)=>flat(a).length-flat(b).length);if(!all.length)throw Error('行がない '+n);press(all[0])},
+ mark:(n)=>{const e=[...document.querySelectorAll('input[type=radio],input[type=checkbox]')].find(e=>[...e.labels??[]].some(l=>l.checkVisibility()&&flat(l).startsWith(n)));if(!e)throw Error('選択肢がない '+n);press(e)},
  text:()=>flat(document.querySelector('.system')??document.body),
  asked:()=>dialog()?flat(dialog()):'',
  told:()=>seen('[role=status]').map(flat).filter(Boolean),
@@ -44,7 +47,7 @@ export const operating =
     after(() => t.close());
     await t.open(join(root, page), query);
     await t.until("document.querySelector('.system button')");
-    await t.run(helper);
+    await t.run(operations);
     return Object.assign(t, {
       act: async (kind: string, ...args: string[]) => {
         await t.run(`(h.${kind}(${args.map((a) => JSON.stringify(a))}),1)`);

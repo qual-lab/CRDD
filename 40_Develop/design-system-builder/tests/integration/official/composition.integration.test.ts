@@ -223,18 +223,14 @@ test("ID を渡すと、描画を作らずに公開入力・構成・利用関�
   assert.equal(select.name, "Select");
   assert.ok(select.inputs.value && select.structure);
   // UI が直接置く経路と、置いた画面を通る経路を分ける。
+  type View = { id: string; direct: boolean; paths: readonly string[][] };
+  const [whole, ...screens] = select.views as readonly View[];
+  assert.deepEqual([whole?.id, whole?.direct], ["UI-000021", true]);
+  assert.ok(screens.some((v) => v.id === "SCR-000021"));
+  assert.ok(screens.every((v) => v.direct && !v.paths.length));
   assert.deepEqual(
-    select.views.map(
-      (v: { id: string; direct: boolean; paths: readonly string[][] }) => [
-        v.id,
-        v.direct,
-        v.paths,
-      ],
-    ),
-    [
-      ["UI-000021", true, [["SCR-000021"]]],
-      ["SCR-000021", true, []],
-    ],
+    whole?.paths.map(([id]) => id).sort(),
+    screens.map((v) => v.id).sort(),
   );
   const item = JSON.parse((await ask("UDC-000002")).out);
   assert.equal(item.structure.computed.fileName, "UDC-000002#fileName");

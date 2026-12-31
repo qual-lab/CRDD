@@ -482,7 +482,7 @@ function launchOf(context: Context, s: ScreenPage): string {
           (l) =>
             `{...${JSON.stringify(l)}${samples.some((x) => x.id === l.from) ? `,sample:${nameOfSample(l.from)}` : ""}}`,
         )
-        .join(",")}])\n`,
+        .join(",")}],${JSON.stringify(s.id)})\n`,
   );
   return file;
 }

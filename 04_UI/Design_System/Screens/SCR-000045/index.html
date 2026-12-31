@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCR-000045 利用終了と残務の引き受け</title>
+<link rel="stylesheet" href="../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../Viewer/viewer.css">
+<script defer src="../../index.js"></script>
+<script defer src="../../Products/Workbench/system.js"></script>
+<script defer src="../../Screens/SCR-000045/SCR-000045.js"></script>
+<script defer src="../../Viewer/viewer.js"></script>
+</head><body data-owner="UI-000021" data-id="SCR-000045">
+<div class="doc"><div class="top"><div><div class="eyebrow">SCR-000045 ／ 第1版・内容未承認</div><h1 id="title">利用終了と残務の引き受け</h1></div><div id="tools" class="controls"></div></div>
+<div class="spec"><aside>
+<section id="purpose"><h2>概要と責務</h2>
+<p>一人の資格を閉じ、残った依頼・招待・判断の引き受け先を決める画面。対応する設計判断は UI-000021 の K016。</p>
+<h3 id="frame">置く側との分担</h3>
+<div class="recordTable"><table><thead><tr><th>担当</th><th>決めること</th></tr></thead><tbody><tr><td>置く側の UI</td><td>資格の終了と反映、残った仕事の確認、引き受ける人の権限の確認</td></tr><tr><td>この画面</td><td>根拠と引き受ける人の入力、終了の確認、結果の照会</td></tr></tbody></table></div>
+<ul><li>資格の終了と、引き渡しの完了を、別の状態として示す。</li></ul></section>
+<section><h2>設計根拠</h2>
+<h3 id="K001">K001 資格終了</h3>
+<ul><li>この環境での資格・招待・ログインを終える。過去の記録の作成者は変えない。</li><li>最後の管理者は終了できない。交代へ進む操作を示す。</li><li>最後の有効な承認者のときは、影響を示したうえで終了できる。</li><li>経路ごとの反映を示し、Gitホストの権限は別に確かめることを示す。</li></ul>
+<h3 id="K002">K002 残る依頼・招待・判断</h3>
+<ul><li>仕事ごとに、引き渡しの状態を示す。</li><li>確かめられない仕事は、いまの状態を調べてから扱う。</li></ul>
+<h3 id="K003">K003 引受先と未了</h3>
+<ul><li>引き受ける人は、いまの権限で扱える人だけから選ぶ。担当を替えても、閲覧の権限は増えない。</li><li>引き受けられる人がいなければ、そのことを示し、終わったことにしない。</li></ul></section>
+<section id="layout"><h2>配置</h2>
+<div class="recordTable"><table><thead><tr><th>幅</th><th>配置</th></tr></thead><tbody><tr><td>広い幅・狭い幅</td><td>一枚の領域に、節を順に並べる。節の見出しから移れる。結果と、結果の分からない依頼は、節より前に常に置く</td></tr></tbody></table></div></section>
+<section id="guard"><h2>適用条件・保証</h2>
+<ul><li>操作には、確かめた内容の版（<code>revision</code>）を添える。渡す側は実行の直前に権限と版を確かめ直し、変わっていれば何もせずに理由を返す。</li><li>結果が分からない依頼は、依頼の番号を示し、照会で確かめる。もう一度同じ依頼を出さない。</li><li>書きかけの根拠か、まだ引き渡していない人の選択を残して別の画面へ移る・ログアウトするときは、失う内容を示して確かめる。人の選択は、根拠と続けて書き進める入力なので、一緒に確かめる。選択だけを持つ<a href="../../Screens/SCR-000053/index.html">SCR-000053</a>では確かめない。</li><li>開けるのは管理者だけとする（UC-000080（<code class="source">02_UX/Definitions/UC-000080/uc_definition.md</code>））。</li><li>着いた対象と届いた内容の対象が違う間は、取得中とする。前の対象の内容を示さない。</li><li>取得中・取得できない・権限なしを、0件や完了と区別する。</li></ul></section>
+<section id="validation"><h2>検証・未決事項</h2>
+<div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>D案との差</td><td>D案に画面がないため、既存の画面と同じ部品と配置で候補を作った</td></tr><tr><td>見本の限界</td><td>引き渡した仕事の担当と、残務をすべて終えたことは、元の画面とユーザー管理の表示には反映しない</td></tr><tr><td>見本の限界</td><td>山田 香織 の利用終了は、後任の管理を確かめた後も「最後の管理者」のまま始められない</td></tr><tr><td>見本の限界</td><td>進み具合を持つ枠は一つだけで、別の対象を開くと、前の対象の途中の進み具合は残らない</td></tr><tr><td>未評価</td><td>読み上げ、実機</td></tr></tbody></table></div></section>
+<section><h2>履歴</h2>
+<p>第1版（候補）　D案にない画面のため、要求と設計根拠の K016（<code class="source">04_UI/Definitions/UI-000021/ui_definition.md#design-rationale</code>）から起こした。</p></section>
+<p class="muted">ds.6 ／ <code class="source">04_UI/Definitions/SCR-000045/screen_definition.md</code> ／ <a href="../../Screens/UI-000021/index.html#ref-SCR-000045">直接・内包利用と版</a> ／ <a href="../../Screens/UI-000021/flow.html?scene=SCR-000045">画面遷移</a></p></aside><div><div id="views"></div></div></div></div>
+<main class="product" hidden data-id="SCR-000045" data-view-choices="{&quot;UI-000021.Offboarding&quot;:&quot;UI-000021 を含む&quot;,&quot;single&quot;:&quot;画面だけ&quot;}"><div id="screen"></div></main>
+</body></html>

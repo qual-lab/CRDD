@@ -1,0 +1,103 @@
+{
+ "properties": {
+  "model": {
+   "status": "Ready",
+   "revision": "rc-1",
+   "stage": "Before",
+   "environment": "開発環境A",
+   "person": "Yuki",
+   "account": "yuki@example.com",
+   "application": {
+    "id": "RC-0003",
+    "state": "Approved",
+    "applicant": "Yuki",
+    "account": "yuki@example.com",
+    "role": "共有環境の管理者",
+    "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。",
+    "at": "2026-12-23 11:10",
+    "until": "2026-12-24 11:10",
+    "needed": 1
+   },
+   "checks": [
+    {"id": "person", "label": "本人の確認", "state": "Done", "at": "2026-12-23 11:30"},
+    {"id": "approval", "label": "承認が有効", "state": "Done", "detail": "Mio が承認"},
+    {"id": "none", "label": "管理できる人が戻っていないこと", "state": "Waiting", "detail": "引き受ける直前に確かめます"}
+   ],
+   "routes": [],
+   "manage": {
+    "id": "manage",
+    "label": "管理の操作",
+    "state": "Waiting",
+    "detail": "引き受けた後に確かめます"
+   },
+   "requests": []
+  },
+  "memoryId": "見本",
+  "narrow": {
+   "$": "viewing",
+   "path": "narrow"
+  }
+ },
+ "options": {
+  "内容": {
+   "通常": {
+    "model": {"status": "Ready", "revision": "rc-1", "stage": "Before", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "application": {"id": "RC-0003", "state": "Approved", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1}, "checks": [{"id": "person", "label": "本人の確認", "state": "Done", "at": "2026-12-23 11:30"}, {"id": "approval", "label": "承認が有効", "state": "Done", "detail": "Mio が承認"}, {"id": "none", "label": "管理できる人が戻っていないこと", "state": "Waiting", "detail": "引き受ける直前に確かめます"}], "routes": [], "manage": {"id": "manage", "label": "管理の操作", "state": "Waiting", "detail": "引き受けた後に確かめます"}, "requests": []}
+   },
+   "条件を確かめた後": {
+    "model": {"status": "Ready", "revision": "rc-1", "stage": "Before", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "application": {"id": "RC-0003", "state": "Approved", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1}, "checks": [{"id": "person", "label": "本人の確認", "state": "Done", "at": "2026-12-23 11:30"}, {"id": "approval", "label": "承認が有効", "state": "Done", "detail": "Mio が承認"}, {"id": "none", "label": "管理できる人が戻っていないこと", "state": "Done", "at": "2026-12-23 11:30"}], "routes": [], "manage": {"id": "manage", "label": "管理の操作", "state": "Waiting", "detail": "引き受けた後に確かめます"}, "requests": []}
+   },
+   "結果が分からない": {
+    "model": {"status": "Ready", "revision": "rc-1", "stage": "Before", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "application": {"id": "RC-0003", "state": "Approved", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1}, "checks": [{"id": "person", "label": "本人の確認", "state": "Done", "at": "2026-12-23 11:30"}, {"id": "approval", "label": "承認が有効", "state": "Done", "detail": "Mio が承認"}, {"id": "none", "label": "管理できる人が戻っていないこと", "state": "Done", "at": "2026-12-23 11:30"}], "routes": [], "manage": {"id": "manage", "label": "管理の操作", "state": "Waiting", "detail": "引き受けた後に確かめます"}, "requests": [{"id": "R-0065", "label": "管理者の引き受け", "command": {"do": "accept", "revision": "rc-1"}}]}
+   },
+   "反映を待つ": {
+    "model": {"status": "Ready", "revision": "rc-1", "stage": "Granted", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "application": {"id": "RC-0003", "state": "Granted", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1}, "checks": [{"id": "person", "label": "本人の確認", "state": "Done", "at": "2026-12-23 11:30"}, {"id": "approval", "label": "承認が有効", "state": "Done", "detail": "Mio が承認"}, {"id": "none", "label": "管理できる人が戻っていないこと", "state": "Done", "at": "2026-12-23 11:30"}], "routes": [{"id": "old", "label": "前の管理者の失効", "state": "Done", "detail": "すべての経路で確認済み", "at": "2026-12-23 11:30"}, {"id": "new", "label": "新しい管理の権限", "state": "Waiting", "detail": "反映を待っています"}], "manage": {"id": "manage", "label": "管理の操作", "state": "Waiting", "detail": "引き受けた後に確かめます"}, "requests": []}
+   },
+   "反映を確かめた後": {
+    "model": {"status": "Ready", "revision": "rc-1", "stage": "Granted", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "application": {"id": "RC-0003", "state": "Granted", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1}, "checks": [{"id": "person", "label": "本人の確認", "state": "Done", "at": "2026-12-23 11:30"}, {"id": "approval", "label": "承認が有効", "state": "Done", "detail": "Mio が承認"}, {"id": "none", "label": "管理できる人が戻っていないこと", "state": "Done", "at": "2026-12-23 11:30"}], "routes": [{"id": "old", "label": "前の管理者の失効", "state": "Done", "detail": "すべての経路で確認済み", "at": "2026-12-23 11:30"}, {"id": "new", "label": "新しい管理の権限", "state": "Done", "at": "2026-12-23 11:31"}], "manage": {"id": "manage", "label": "管理の操作", "state": "Waiting", "detail": "引き受けた後に確かめます"}, "requests": []}
+   },
+   "完了": {
+    "model": {"status": "Ready", "revision": "rc-1", "stage": "Complete", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "application": {"id": "RC-0003", "state": "Granted", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1}, "checks": [{"id": "person", "label": "本人の確認", "state": "Done", "at": "2026-12-23 11:30"}, {"id": "approval", "label": "承認が有効", "state": "Done", "detail": "Mio が承認"}, {"id": "none", "label": "管理できる人が戻っていないこと", "state": "Done", "at": "2026-12-23 11:30"}], "routes": [{"id": "old", "label": "前の管理者の失効", "state": "Done", "detail": "すべての経路で確認済み", "at": "2026-12-23 11:30"}, {"id": "new", "label": "新しい管理の権限", "state": "Done", "at": "2026-12-23 11:31"}], "manage": {"id": "manage", "label": "管理の操作", "state": "Done", "at": "2026-12-23 11:32"}, "requests": []}
+   },
+   "まだ承認されていない": {
+    "model": {"status": "Ready", "revision": "rc-1", "stage": "Before", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "application": {"id": "RC-0003", "state": "Submitted", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1}, "checks": [{"id": "person", "label": "本人の確認", "state": "Done", "at": "2026-12-23 11:30"}, {"id": "approval", "label": "承認が有効", "state": "Done", "detail": "Mio が承認"}, {"id": "none", "label": "管理できる人が戻っていないこと", "state": "Waiting", "detail": "引き受ける直前に確かめます"}], "routes": [], "manage": {"id": "manage", "label": "管理の操作", "state": "Waiting", "detail": "引き受けた後に確かめます"}, "requests": []}
+   },
+   "引き受ける直前に管理者が復帰": {
+    "model": {"status": "Ready", "revision": "rc-1", "stage": "Before", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "application": {"id": "RC-0003", "state": "Stopped", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1}, "checks": [{"id": "person", "label": "本人の確認", "state": "Done", "at": "2026-12-23 11:30"}, {"id": "approval", "label": "承認が有効", "state": "Done", "detail": "Mio が承認"}, {"id": "none", "label": "管理できる人が戻っていないこと", "state": "Blocked", "detail": "管理できる人が復帰しました", "at": "2026-12-23 11:00"}], "routes": [], "manage": {"id": "manage", "label": "管理の操作", "state": "Waiting", "detail": "引き受けた後に確かめます"}, "requests": []}
+   },
+   "期限切れ": {
+    "model": {"status": "Ready", "revision": "rc-1", "stage": "Before", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "application": {"id": "RC-0003", "state": "Expired", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1}, "checks": [{"id": "person", "label": "本人の確認", "state": "Done", "at": "2026-12-23 11:30"}, {"id": "approval", "label": "承認が有効", "state": "Done", "detail": "Mio が承認"}, {"id": "none", "label": "管理できる人が戻っていないこと", "state": "Waiting", "detail": "引き受ける直前に確かめます"}], "routes": [], "manage": {"id": "manage", "label": "管理の操作", "state": "Waiting", "detail": "引き受けた後に確かめます"}, "requests": []}
+   },
+   "申請がない": {
+    "model": {"status": "Ready", "revision": "rc-1", "stage": "Before", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "checks": [{"id": "person", "label": "本人の確認", "state": "Done", "at": "2026-12-23 11:30"}, {"id": "approval", "label": "承認が有効", "state": "Done", "detail": "Mio が承認"}, {"id": "none", "label": "管理できる人が戻っていないこと", "state": "Waiting", "detail": "引き受ける直前に確かめます"}], "routes": [], "manage": {"id": "manage", "label": "管理の操作", "state": "Waiting", "detail": "引き受けた後に確かめます"}, "requests": []}
+   },
+   "取得中": {
+    "model": {"status": "Loading", "revision": "rc-1", "stage": "Before", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "application": {"id": "RC-0003", "state": "Approved", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1}, "checks": [{"id": "person", "label": "本人の確認", "state": "Done", "at": "2026-12-23 11:30"}, {"id": "approval", "label": "承認が有効", "state": "Done", "detail": "Mio が承認"}, {"id": "none", "label": "管理できる人が戻っていないこと", "state": "Waiting", "detail": "引き受ける直前に確かめます"}], "routes": [], "manage": {"id": "manage", "label": "管理の操作", "state": "Waiting", "detail": "引き受けた後に確かめます"}, "requests": []}
+   },
+   "取得できない": {
+    "model": {"status": "Failure", "revision": "rc-1", "stage": "Before", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "application": {"id": "RC-0003", "state": "Approved", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1}, "checks": [{"id": "person", "label": "本人の確認", "state": "Done", "at": "2026-12-23 11:30"}, {"id": "approval", "label": "承認が有効", "state": "Done", "detail": "Mio が承認"}, {"id": "none", "label": "管理できる人が戻っていないこと", "state": "Waiting", "detail": "引き受ける直前に確かめます"}], "routes": [], "manage": {"id": "manage", "label": "管理の操作", "state": "Waiting", "detail": "引き受けた後に確かめます"}, "requests": []}
+   },
+   "権限なし": {
+    "model": {"status": "Denied", "revision": "rc-1", "stage": "Before", "environment": "開発環境A", "person": "Yuki", "account": "yuki@example.com", "application": {"id": "RC-0003", "state": "Approved", "applicant": "Yuki", "account": "yuki@example.com", "role": "共有環境の管理者", "reason": "緊急失効の後、管理できる人がいません。登録と失効の対応を続けるためです。", "at": "2026-12-23 11:10", "until": "2026-12-24 11:10", "needed": 1}, "checks": [{"id": "person", "label": "本人の確認", "state": "Done", "at": "2026-12-23 11:30"}, {"id": "approval", "label": "承認が有効", "state": "Done", "detail": "Mio が承認"}, {"id": "none", "label": "管理できる人が戻っていないこと", "state": "Waiting", "detail": "引き受ける直前に確かめます"}], "routes": [], "manage": {"id": "manage", "label": "管理の操作", "state": "Waiting", "detail": "引き受けた後に確かめます"}, "requests": []}
+   }
+  }
+ },
+ "events": {
+  "execute": [
+   {"args": [{"do": "recheck", "revision": {"$": "any"}}], "from": {"model": {"stage": "Before", "application": {"state": "Approved"}}}, "returns": {"status": "Done", "text": "条件を確かめました。引き受けられます。"}, "set": {"model": {"$": "change", "to": {"checks": [{"id": "person", "label": "本人の確認", "state": "Done", "at": "2026-12-23 11:30"}, {"id": "approval", "label": "承認が有効", "state": "Done", "detail": "Mio が承認"}, {"id": "none", "label": "管理できる人が戻っていないこと", "state": "Done", "at": "2026-12-23 11:30"}]}}}},
+   {"args": [{"do": "accept", "revision": {"$": "any"}}], "from": {"model": {"stage": "Before", "application": {"state": "Approved"}, "requests": {"$": "items", "key": "id", "lacks": ["R-0065"]}}}, "returns": {"status": "Unknown", "text": ""}, "set": {"model": {"$": "change", "to": {"requests": {"$": "items", "key": "id", "add": [{"id": "R-0065", "label": "管理者の引き受け", "command": {"$": "raised", "at": 0}}]}}}}},
+   {"args": [{"do": "inquire", "request": "R-0065"}], "from": {"model": {"requests": {"$": "items", "key": "id", "has": {"R-0065": {}}}}}, "returns": {"status": "Done", "text": "引き受けを受け付けていました。反映を調べてください。"}, "set": {"model": {"$": "change", "to": {"requests": {"$": "items", "key": "id", "remove": ["R-0065"]}, "stage": "Granted", "routes": [{"id": "old", "label": "前の管理者の失効", "state": "Done", "detail": "すべての経路で確認済み", "at": "2026-12-23 11:30"}, {"id": "new", "label": "新しい管理の権限", "state": "Waiting", "detail": "反映を待っています"}], "application": {"state": "Granted"}}}}},
+   {"args": [{"do": "checkRoutes", "revision": {"$": "any"}}], "from": {"model": {"stage": "Granted"}}, "returns": {"status": "Done", "text": "前の管理者の失効と、新しい権限の反映を確かめました。"}, "set": {"model": {"$": "change", "to": {"routes": [{"id": "old", "label": "前の管理者の失効", "state": "Done", "detail": "すべての経路で確認済み", "at": "2026-12-23 11:30"}, {"id": "new", "label": "新しい管理の権限", "state": "Done", "at": "2026-12-23 11:31"}]}}}},
+   {"args": [{"do": "checkManage", "revision": {"$": "any"}}], "from": {"model": {"stage": "Granted", "routes": {"$": "items", "key": "id", "has": {"new": {"state": "Waiting"}}}}}, "returns": {"status": "Refused", "text": "新しい権限の反映を、先に確かめてください。"}},
+   {"args": [{"do": "checkManage", "revision": {"$": "any"}}], "from": {"model": {"stage": "Granted", "routes": {"$": "items", "key": "id", "has": {"new": {"state": "Done"}}}}}, "returns": {"status": "Done", "text": "管理の操作ができることを確かめました。"}, "set": {"model": {"$": "change", "to": {"stage": "Complete", "manage": {"id": "manage", "label": "管理の操作", "state": "Done", "detail": "利用者の登録と失効ができることを確かめました", "at": "2026-12-23 11:32"}}}}}
+  ],
+  "refresh": [
+   {"returns": true}
+  ]
+ },
+ "view": {
+  "address": {
+   "内容": "content"
+  },
+  "hint": "「条件を確かめ直す」の後に引き受けられます。引き受けは、一度目に結果が分からなくなる例です。"
+ }
+}

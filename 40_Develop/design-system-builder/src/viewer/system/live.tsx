@@ -24,6 +24,7 @@ import {
   holds,
   type Json,
   type Meta,
+  nextOf,
   type Patch,
   sameArgs,
   seenAs,
@@ -98,6 +99,10 @@ export type Made = {
   when?: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
   /** 選択肢 → 置く側が画面へ値をつないでいないため、この表示では試せない候補。 */
   unfit?: Readonly<Record<string, readonly string[]>>;
+  /** 選択肢 → 候補 → 持ち込んだ画面。置く側の見本が自分で書いた候補は、持たない。 */
+  origin?: Readonly<
+    Record<string, Readonly<Record<string, readonly string[]>>>
+  >;
   startWith?: Choices;
   resets?: Readonly<Record<string, Choices>>;
   card?: { own?: MadeScene; set: Patch; start?: Choices };
@@ -197,8 +202,13 @@ export const shows = (m: Made, label: string, picks: Choices): boolean =>
   Object.entries(m.when?.[label] ?? {}).every(([k, list]) =>
     list.includes(picks[k] ?? ""),
   );
-/** 最初に選ばれている値。 */
+/** 最初に選ばれている値。応答条件も、書いた順の先頭から始める。 */
 export const startOf = (m: Made): Record<string, string> => ({
+  ...Object.fromEntries(
+    Object.keys(m.preview.cases)
+      .slice(0, 1)
+      .map((c) => [caseOption, c]),
+  ),
   ...Object.fromEntries(
     Object.entries(m.options).map(([k, list]) => [
       k,
@@ -376,21 +386,28 @@ export function Live({
       chosen = like(m.cases[condition ?? ""]),
       // 選んだ応答条件に当たる例があれば、前提が合わなくても共通の例へは移らない。
       fit = chosen.length ? chosen : like(m.responses),
-      found = fit.find((x) => !x.unfit && (!x.from || holds(x.from, now))),
+      candidate = fit.find((x) => !x.unfit && (!x.from || holds(x.from, now))),
       known =
         !!m.responses[event] ||
         Object.values(m.cases).some((c) => Object.hasOwn(c, event)),
+      whys: string[] = [],
+      made = Object.fromEntries(
+        Object.entries(candidate?.set ?? {}).map(([k, v]) => [
+          k,
+          nextOf(
+            now[k],
+            v,
+            args,
+            (why) => whys.push(why),
+            (of) => now[of],
+          ),
+        ]),
+      ),
+      // 今の値に合わない変更を含む例は、一部だけ変えずに、使えない例とする。
+      found = whys.length ? undefined : candidate,
       next: Record<string, unknown> = {
         ...(e.writes ? { [e.writes]: args[0] } : {}),
-        ...Object.fromEntries(
-          Object.entries(found?.set ?? {}).map(([k, v]) => {
-            const at = (v as { $?: string; at?: number } | null)?.$;
-            return [
-              k,
-              at === "raised" ? args[(v as unknown as { at: number }).at] : v,
-            ];
-          }),
-        ),
+        ...(found ? made : {}),
       },
       missed: Lack | undefined =
         !found && (e.answers || (known && !e.writes))

@@ -47,12 +47,13 @@ export type Places<T> = {
   children: T;
   /** 契約の名前 → 対応する配置のうち、いま表示しているもの。 */
   supporters: Readonly<Record<string, readonly Supporter[]>>;
-  /** 配置へ渡す ref。initial は、置いたときに焦点を移すか。also は、同じ入口を受け取る差し込み先。 */
+  /** 配置へ渡す ref。initial は、置いたときに焦点を移すか。also は、同じ入口を受け取る差し込み先。whole は、同じ中身とみなす範囲で、替われば置き直しとみなす。 */
   ref: (
     name: string,
     keys?: readonly Key[],
     initial?: boolean,
     also?: Ref<never> | undefined,
+    whole?: readonly unknown[],
   ) => (handle: unknown) => () => void;
 };
 /** 所有者の一つの表示が持つ、配置の一覧。owner は誤りの説明に使う。gathers は、契約ごとの対応する配置。 */
@@ -66,8 +67,10 @@ export function usePlaces<T>(
       refs = new Map<string, (handle: unknown) => () => void>(),
       first = new Map<string, boolean>(),
       outer = new Map<string, Ref<never> | undefined>(),
-      /** 置いてから外れるまでの配置。同じ配置の入口が作り直されても、置き直したとは数えない。 */
-      shown = new Set<string>(),
+      /** いまの、同じ中身とみなす範囲。 */
+      wholes = new Map<string, string>(),
+      /** 置いてから外れるまでの配置と、置いたときの範囲。同じ配置の入口が作り直されても、範囲が同じなら、置き直したとは数えない。 */
+      shown = new Map<string, string | undefined>(),
       children = {},
       supporters = {};
     // 読むたびに、そのとき表示しているものを集める。
@@ -102,9 +105,16 @@ export function usePlaces<T>(
         },
       });
     }
-    const ref: Places<T>["ref"] = (name, keys = [], initial = false, also) => {
+    const ref: Places<T>["ref"] = (
+      name,
+      keys = [],
+      initial = false,
+      also,
+      whole,
+    ) => {
       const key = keyOf(name, keys);
       first.set(key, initial);
+      if (whole) wholes.set(key, JSON.stringify(whole));
       outer.set(key, also);
       let found = refs.get(key);
       if (!found) {
@@ -115,9 +125,9 @@ export function usePlaces<T>(
             return () => {};
           }
           const handle = handleOf(given),
-            fresh = !shown.has(key);
+            fresh = !shown.has(key) || shown.get(key) !== wholes.get(key);
           now.set(key, handle);
-          shown.add(key);
+          shown.set(key, wholes.get(key));
           const leave = attach(outer.get(key), handle);
           // 開く処理（最前面の表示など）が焦点を動かし終えてから移す。
           if (fresh && first.get(key))
@@ -133,6 +143,7 @@ export function usePlaces<T>(
             queueMicrotask(() => {
               if (now.has(key)) return;
               shown.delete(key);
+              wholes.delete(key);
               refs.delete(key);
               outer.delete(key);
             });

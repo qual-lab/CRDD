@@ -1,0 +1,179 @@
+{
+ "properties": {
+  "model": {
+   "$": "sample",
+   "path": "SCR-000021/sample.data.standard.model"
+  }
+ },
+ "options": {
+  "内容": {
+   "標準": {
+    "model": {
+     "$": "sample",
+     "path": "SCR-000021/sample.data.standard.model"
+    }
+   },
+   "サブモジュールを加えた後": {
+    "model": {
+     "$": "sample",
+     "path": "SCR-000021/sample.data.added.model"
+    }
+   }
+  }
+ },
+ "events": {
+  "operate": [
+   {
+    "args": [
+     {
+      "do": "addChild",
+      "name": {
+       "$": "any"
+      },
+      "path": {
+       "$": "any"
+      },
+      "url": {
+       "$": "any"
+      },
+      "branch": {
+       "$": "any"
+      }
+     }
+    ],
+    "from": {
+     "model": {
+      "changes": {
+       "$": "items",
+       "key": "path",
+       "lacks": [
+        ".gitmodules"
+       ]
+      }
+     }
+    },
+    "returns": {
+     "status": "Done",
+     "text": "サブモジュールを追加しました。親に未確定の変更があります。"
+    },
+    "set": {
+     "model": {
+      "$": "change",
+      "to": {
+       "revision": {
+        "$": "now",
+        "path": "revision",
+        "plus": 1
+       },
+       "subs": {
+        "$": "items",
+        "key": "name",
+        "add": [
+         {
+          "name": {
+           "$": "raised",
+           "at": 0,
+           "path": "name"
+          },
+          "path": {
+           "$": "raised",
+           "at": 0,
+           "path": "path"
+          },
+          "record": "",
+          "head": "2c91ab7",
+          "missing": false,
+          "dirty": false,
+          "versions": [
+           {
+            "tag": "v1.2.0",
+            "id": "2c91ab7"
+           }
+          ],
+          "branches": [
+           {
+            "tag": "main",
+            "id": "2c91ab7"
+           }
+          ]
+         }
+        ]
+       },
+       "changes": {
+        "$": "items",
+        "key": "path",
+        "add": [
+         {
+          "path": ".gitmodules",
+          "kind": "M",
+          "lines": [
+           {
+            "before": null,
+            "after": "[submodule]"
+           }
+          ]
+         },
+         {
+          "path": {
+           "$": "raised",
+           "at": 0,
+           "path": "path"
+          },
+          "kind": "S",
+          "lines": [
+           {
+            "before": null,
+            "after": "Subproject commit 2c91ab7"
+           }
+          ]
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "addChild",
+      "name": {
+       "$": "any"
+      },
+      "path": {
+       "$": "any"
+      },
+      "url": {
+       "$": "any"
+      },
+      "branch": {
+       "$": "any"
+      }
+     }
+    ],
+    "from": {
+     "model": {
+      "changes": {
+       "$": "items",
+       "key": "path",
+       "has": {
+        ".gitmodules": {}
+       }
+      }
+     }
+    },
+    "returns": {
+     "status": "Refused",
+     "text": "この見本で、追加・取り外しができるのは一度だけです。"
+    }
+   }
+  ]
+ },
+ "view": {
+  "address": {
+   "内容": "content"
+  },
+  "unsaved": "unsaved",
+  "hint": "名前・場所・取得元は、どの値でも追加できます。"
+ }
+}

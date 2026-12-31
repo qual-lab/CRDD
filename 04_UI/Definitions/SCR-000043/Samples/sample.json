@@ -1,0 +1,106 @@
+{
+ "properties": {
+  "model": {
+   "status": "Ready",
+   "revision": "ho-1",
+   "id": "HO-0002",
+   "stage": "Verifying",
+   "from": {
+    "id": "kaori",
+    "name": "山田 香織"
+   },
+   "candidates": [
+    {"id": "ren", "name": "Ren", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-12-18 15:32"}, {"id": "right", "label": "有効な資格", "state": "Done", "at": "2026-12-18 14:10"}]},
+    {"id": "yuki", "name": "Yuki", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-09-01 11:02"}, {"id": "right", "label": "有効な資格", "state": "Blocked", "detail": "管理者として登録されていません"}]}
+   ],
+   "successor": "ren",
+   "manage": {
+    "id": "manage",
+    "label": "管理の操作",
+    "state": "Waiting",
+    "detail": "12/22 に、本人へ確認を頼みました"
+   },
+   "routes": [],
+   "records": [
+    {"id": "AR-0041", "at": "2026-12-22 16:30", "by": "山田 香織", "text": "Ren を後任に指定"}
+   ],
+   "requests": []
+  },
+  "memoryId": "見本",
+  "narrow": {
+   "$": "viewing",
+   "path": "narrow"
+  }
+ },
+ "options": {
+  "内容": {
+   "通常": {
+    "model": {"status": "Ready", "revision": "ho-1", "id": "HO-0002", "stage": "Verifying", "from": {"id": "kaori", "name": "山田 香織"}, "candidates": [{"id": "ren", "name": "Ren", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-12-18 15:32"}, {"id": "right", "label": "有効な資格", "state": "Done", "at": "2026-12-18 14:10"}]}, {"id": "yuki", "name": "Yuki", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-09-01 11:02"}, {"id": "right", "label": "有効な資格", "state": "Blocked", "detail": "管理者として登録されていません"}]}], "successor": "ren", "manage": {"id": "manage", "label": "管理の操作", "state": "Waiting", "detail": "12/22 に、本人へ確認を頼みました"}, "routes": [], "records": [{"id": "AR-0041", "at": "2026-12-22 16:30", "by": "山田 香織", "text": "Ren を後任に指定"}], "requests": []}
+   },
+   "後任を選ぶ前": {
+    "model": {"status": "Ready", "revision": "ho-1", "id": "HO-0002", "stage": "Choosing", "from": {"id": "kaori", "name": "山田 香織"}, "candidates": [{"id": "ren", "name": "Ren", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-12-18 15:32"}, {"id": "right", "label": "有効な資格", "state": "Done", "at": "2026-12-18 14:10"}]}, {"id": "yuki", "name": "Yuki", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-09-01 11:02"}, {"id": "right", "label": "有効な資格", "state": "Blocked", "detail": "管理者として登録されていません"}]}], "manage": {"id": "manage", "label": "管理の操作", "state": "Waiting", "detail": "12/22 に、本人へ確認を頼みました"}, "routes": [], "records": [], "requests": []}
+   },
+   "後任の管理を確かめた後": {
+    "model": {"status": "Ready", "revision": "ho-1", "id": "HO-0002", "stage": "Verifying", "from": {"id": "kaori", "name": "山田 香織"}, "candidates": [{"id": "ren", "name": "Ren", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-12-18 15:32"}, {"id": "right", "label": "有効な資格", "state": "Done", "at": "2026-12-18 14:10"}]}, {"id": "yuki", "name": "Yuki", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-09-01 11:02"}, {"id": "right", "label": "有効な資格", "state": "Blocked", "detail": "管理者として登録されていません"}]}], "successor": "ren", "manage": {"id": "manage", "label": "管理の操作", "state": "Done", "detail": "本人が管理の画面を開き、操作できることを確かめました", "at": "2026-12-23 11:00"}, "routes": [], "records": [{"id": "AR-0041", "at": "2026-12-22 16:30", "by": "山田 香織", "text": "Ren を後任に指定"}], "requests": []}
+   },
+   "解除の結果が分からない": {
+    "model": {"status": "Ready", "revision": "ho-1", "id": "HO-0002", "stage": "Verifying", "from": {"id": "kaori", "name": "山田 香織"}, "candidates": [{"id": "ren", "name": "Ren", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-12-18 15:32"}, {"id": "right", "label": "有効な資格", "state": "Done", "at": "2026-12-18 14:10"}]}, {"id": "yuki", "name": "Yuki", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-09-01 11:02"}, {"id": "right", "label": "有効な資格", "state": "Blocked", "detail": "管理者として登録されていません"}]}], "successor": "ren", "manage": {"id": "manage", "label": "管理の操作", "state": "Done", "detail": "本人が管理の画面を開き、操作できることを確かめました", "at": "2026-12-23 11:00"}, "routes": [], "records": [{"id": "AR-0041", "at": "2026-12-22 16:30", "by": "山田 香織", "text": "Ren を後任に指定"}], "requests": [{"id": "R-0061", "label": "前任の役割の解除", "command": {"do": "release", "procedure": "HO-0002", "revision": "ho-1"}}]}
+   },
+   "解除の反映を待つ": {
+    "model": {"status": "Ready", "revision": "ho-1", "id": "HO-0002", "stage": "Releasing", "from": {"id": "kaori", "name": "山田 香織"}, "candidates": [{"id": "ren", "name": "Ren", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-12-18 15:32"}, {"id": "right", "label": "有効な資格", "state": "Done", "at": "2026-12-18 14:10"}]}, {"id": "yuki", "name": "Yuki", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-09-01 11:02"}, {"id": "right", "label": "有効な資格", "state": "Blocked", "detail": "管理者として登録されていません"}]}], "successor": "ren", "manage": {"id": "manage", "label": "管理の操作", "state": "Done", "detail": "本人が管理の画面を開き、操作できることを確かめました", "at": "2026-12-23 11:00"}, "routes": [{"id": "web", "label": "画面の利用", "state": "Waiting"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Waiting"}], "records": [{"id": "AR-0041", "at": "2026-12-22 16:30", "by": "山田 香織", "text": "Ren を後任に指定"}], "requests": []}
+   },
+   "完了": {
+    "model": {"status": "Ready", "revision": "ho-1", "id": "HO-0002", "stage": "Done", "from": {"id": "kaori", "name": "山田 香織"}, "candidates": [{"id": "ren", "name": "Ren", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-12-18 15:32"}, {"id": "right", "label": "有効な資格", "state": "Done", "at": "2026-12-18 14:10"}]}, {"id": "yuki", "name": "Yuki", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-09-01 11:02"}, {"id": "right", "label": "有効な資格", "state": "Blocked", "detail": "管理者として登録されていません"}]}], "successor": "ren", "manage": {"id": "manage", "label": "管理の操作", "state": "Done", "detail": "本人が管理の画面を開き、操作できることを確かめました", "at": "2026-12-23 11:00"}, "routes": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Done", "at": "2026-12-23 11:00"}], "records": [{"id": "AR-0041", "at": "2026-12-22 16:30", "by": "山田 香織", "text": "Ren を後任に指定"}], "requests": []}
+   },
+   "別の人の交代（Ren から）": {
+    "model": {"status": "Ready", "revision": "ho-3", "id": "HO-0003", "stage": "Choosing", "from": {"id": "ren", "name": "Ren"}, "candidates": [{"id": "kaori", "name": "山田 香織", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-08-20 10:04"}, {"id": "right", "label": "有効な資格", "state": "Done", "at": "2026-08-20 10:00"}]}, {"id": "yuki", "name": "Yuki", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-09-01 11:02"}, {"id": "right", "label": "有効な資格", "state": "Blocked", "detail": "管理者として登録されていません"}]}], "manage": {"id": "manage", "label": "管理の操作", "state": "Waiting", "detail": "12/22 に、本人へ確認を頼みました"}, "routes": [], "records": [], "requests": []}
+   },
+   "別の人の交代：解除の反映を待つ": {
+    "model": {"status": "Ready", "revision": "ho-3", "id": "HO-0003", "stage": "Releasing", "from": {"id": "ren", "name": "Ren"}, "candidates": [{"id": "kaori", "name": "山田 香織", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-08-20 10:04"}, {"id": "right", "label": "有効な資格", "state": "Done", "at": "2026-08-20 10:00"}]}, {"id": "yuki", "name": "Yuki", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-09-01 11:02"}, {"id": "right", "label": "有効な資格", "state": "Blocked", "detail": "管理者として登録されていません"}]}], "manage": {"id": "manage", "label": "管理の操作", "state": "Done", "detail": "本人が管理の画面を開き、操作できることを確かめました", "at": "2026-12-23 11:00"}, "routes": [{"id": "web", "label": "画面の利用", "state": "Waiting"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Waiting"}], "records": [], "requests": [], "successor": "kaori"}
+   },
+   "ほかに管理者がいない": {
+    "model": {"status": "Ready", "revision": "ho-1", "id": "HO-0002", "stage": "Choosing", "from": {"id": "kaori", "name": "山田 香織"}, "candidates": [], "manage": {"id": "manage", "label": "管理の操作", "state": "Waiting", "detail": "12/22 に、本人へ確認を頼みました"}, "routes": [], "records": [], "requests": []}
+   },
+   "取得中": {
+    "model": {"status": "Loading", "revision": "ho-1", "id": "HO-0002", "stage": "Verifying", "from": {"id": "kaori", "name": "山田 香織"}, "candidates": [{"id": "ren", "name": "Ren", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-12-18 15:32"}, {"id": "right", "label": "有効な資格", "state": "Done", "at": "2026-12-18 14:10"}]}, {"id": "yuki", "name": "Yuki", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-09-01 11:02"}, {"id": "right", "label": "有効な資格", "state": "Blocked", "detail": "管理者として登録されていません"}]}], "successor": "ren", "manage": {"id": "manage", "label": "管理の操作", "state": "Waiting", "detail": "12/22 に、本人へ確認を頼みました"}, "routes": [], "records": [{"id": "AR-0041", "at": "2026-12-22 16:30", "by": "山田 香織", "text": "Ren を後任に指定"}], "requests": []}
+   },
+   "取得できない": {
+    "model": {"status": "Failure", "revision": "ho-1", "id": "HO-0002", "stage": "Verifying", "from": {"id": "kaori", "name": "山田 香織"}, "candidates": [{"id": "ren", "name": "Ren", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-12-18 15:32"}, {"id": "right", "label": "有効な資格", "state": "Done", "at": "2026-12-18 14:10"}]}, {"id": "yuki", "name": "Yuki", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-09-01 11:02"}, {"id": "right", "label": "有効な資格", "state": "Blocked", "detail": "管理者として登録されていません"}]}], "successor": "ren", "manage": {"id": "manage", "label": "管理の操作", "state": "Waiting", "detail": "12/22 に、本人へ確認を頼みました"}, "routes": [], "records": [{"id": "AR-0041", "at": "2026-12-22 16:30", "by": "山田 香織", "text": "Ren を後任に指定"}], "requests": []}
+   },
+   "権限なし": {
+    "model": {"status": "Denied", "revision": "ho-1", "id": "HO-0002", "stage": "Verifying", "from": {"id": "kaori", "name": "山田 香織"}, "candidates": [{"id": "ren", "name": "Ren", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-12-18 15:32"}, {"id": "right", "label": "有効な資格", "state": "Done", "at": "2026-12-18 14:10"}]}, {"id": "yuki", "name": "Yuki", "checks": [{"id": "person", "label": "本人との結び付き", "state": "Done", "at": "2026-09-01 11:02"}, {"id": "right", "label": "有効な資格", "state": "Blocked", "detail": "管理者として登録されていません"}]}], "successor": "ren", "manage": {"id": "manage", "label": "管理の操作", "state": "Waiting", "detail": "12/22 に、本人へ確認を頼みました"}, "routes": [], "records": [{"id": "AR-0041", "at": "2026-12-22 16:30", "by": "山田 香織", "text": "Ren を後任に指定"}], "requests": []}
+   }
+  },
+  "元の画面": {
+   "なし": {},
+   "元の画面から": {
+    "origin": "ユーザー管理へ戻る"
+   }
+  }
+ },
+ "events": {
+  "execute": [
+   {"args": [{"do": "name", "procedure": "HO-0002", "user": "ren", "revision": {"$": "any"}}], "from": {"model": {"id": "HO-0002"}}, "returns": {"status": "Done", "text": "後任を Ren にしました。続けて、管理できるかを確かめてください。"}, "set": {"model": {"$": "change", "to": {"successor": "ren", "stage": "Verifying", "manage": {"id": "manage", "label": "管理の操作", "state": "Waiting"}, "records": {"$": "items", "key": "id", "first": true, "remove": ["AR-0051"], "add": [{"id": "AR-0051", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "Ren を後任に指定", "user": "kaori"}]}}}}},
+   {"args": [{"do": "askManage", "procedure": "HO-0002", "revision": {"$": "any"}}], "from": {"model": {"id": "HO-0002"}}, "returns": {"status": "Done", "text": "Ren に確認を頼みました。"}, "set": {"model": {"$": "change", "to": {"manage": {"id": "manage", "label": "管理の操作", "state": "Waiting", "detail": "本人へ確認を頼みました"}}}}},
+   {"args": [{"do": "checkManage", "procedure": "HO-0002", "revision": {"$": "any"}}], "from": {"model": {"id": "HO-0002"}}, "returns": {"status": "Done", "text": "Ren が管理できることを確かめました。"}, "set": {"model": {"$": "change", "to": {"manage": {"id": "manage", "label": "管理の操作", "state": "Done", "detail": "本人が管理の画面を開き、操作できることを確かめました", "at": "2026-12-23 11:00"}, "records": {"$": "items", "key": "id", "first": true, "remove": ["AR-0052"], "add": [{"id": "AR-0052", "at": "2026-12-23 11:00", "by": "Ren", "text": "後任が管理できることを確認", "user": "kaori"}]}}}}},
+   {"args": [{"do": "release", "procedure": "HO-0002", "revision": {"$": "any"}}], "from": {"model": {"id": "HO-0002", "manage": {"state": "Done"}, "requests": {"$": "items", "key": "id", "lacks": ["R-0061"]}}}, "returns": {"status": "Unknown", "text": ""}, "set": {"model": {"$": "change", "to": {"requests": {"$": "items", "key": "id", "add": [{"id": "R-0061", "label": "前任の役割の解除", "command": {"$": "raised", "at": 0}}]}}}}},
+   {"args": [{"do": "inquire", "request": "R-0061"}], "from": {"model": {"id": "HO-0002", "requests": {"$": "items", "key": "id", "has": {"R-0061": {}}}}}, "returns": {"status": "Done", "text": "解除を受け付けていました。経路ごとの反映を調べてください。"}, "set": {"model": {"$": "change", "to": {"requests": {"$": "items", "key": "id", "remove": ["R-0061"]}, "stage": "Releasing", "routes": [{"id": "web", "label": "画面の利用", "state": "Waiting"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Waiting"}]}}}},
+   {"args": [{"do": "checkRelease", "procedure": "HO-0002", "revision": {"$": "any"}}], "from": {"model": {"id": "HO-0002", "stage": "Releasing"}}, "returns": {"status": "Done", "text": "すべての経路で、解除を確かめました。"}, "set": {"model": {"$": "change", "to": {"stage": "Done", "routes": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Done", "at": "2026-12-23 11:00"}], "records": {"$": "items", "key": "id", "first": true, "remove": ["AR-0053"], "add": [{"id": "AR-0053", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "山田 香織 の管理者の役割を解除", "user": "kaori"}]}}}}},
+   {"args": [{"do": "name", "procedure": "HO-0003", "user": "kaori", "revision": {"$": "any"}}], "from": {"model": {"id": "HO-0003"}}, "returns": {"status": "Done", "text": "後任を 山田 香織 にしました。続けて、管理できるかを確かめてください。"}, "set": {"model": {"$": "change", "to": {"successor": "kaori", "stage": "Verifying", "manage": {"id": "manage", "label": "管理の操作", "state": "Waiting"}, "records": {"$": "items", "key": "id", "first": true, "remove": ["AR-0066"], "add": [{"id": "AR-0066", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "山田 香織 を後任に指定", "user": "ren"}]}}}}},
+   {"args": [{"do": "askManage", "procedure": "HO-0003", "revision": {"$": "any"}}], "from": {"model": {"id": "HO-0003"}}, "returns": {"status": "Done", "text": "山田 香織 に確認を頼みました。"}, "set": {"model": {"$": "change", "to": {"manage": {"id": "manage", "label": "管理の操作", "state": "Waiting", "detail": "本人へ確認を頼みました"}}}}},
+   {"args": [{"do": "checkManage", "procedure": "HO-0003", "revision": {"$": "any"}}], "from": {"model": {"id": "HO-0003"}}, "returns": {"status": "Done", "text": "山田 香織 が管理できることを確かめました。"}, "set": {"model": {"$": "change", "to": {"manage": {"id": "manage", "label": "管理の操作", "state": "Done", "detail": "本人が管理の画面を開き、操作できることを確かめました", "at": "2026-12-23 11:00"}, "records": {"$": "items", "key": "id", "first": true, "remove": ["AR-0067"], "add": [{"id": "AR-0067", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "後任が管理できることを確認", "user": "ren"}]}}}}},
+   {"args": [{"do": "release", "procedure": "HO-0003", "revision": {"$": "any"}}], "from": {"model": {"id": "HO-0003", "manage": {"state": "Done"}}}, "returns": {"status": "Done", "text": "解除を受け付けました。経路ごとの反映を調べてください。"}, "set": {"model": {"$": "change", "to": {"stage": "Releasing", "routes": [{"id": "web", "label": "画面の利用", "state": "Waiting"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Waiting"}]}}}},
+   {"args": [{"do": "checkRelease", "procedure": "HO-0003", "revision": {"$": "any"}}], "from": {"model": {"id": "HO-0003", "stage": "Releasing"}}, "returns": {"status": "Done", "text": "すべての経路で、解除を確かめました。"}, "set": {"model": {"$": "change", "to": {"stage": "Done", "routes": [{"id": "web", "label": "画面の利用", "state": "Done", "at": "2026-12-23 11:00"}, {"id": "mcp", "label": "外部の道具からの利用", "state": "Done", "at": "2026-12-23 11:00"}], "records": {"$": "items", "key": "id", "first": true, "remove": ["AR-0068"], "add": [{"id": "AR-0068", "at": "2026-12-23 11:00", "by": "山田 香織", "text": "Ren の管理者の役割を解除", "user": "ren"}]}}}}}
+  ],
+  "refresh": [
+   {"returns": true}
+  ]
+ },
+ "view": {
+  "address": {
+   "内容": "content",
+   "元の画面": "from"
+  },
+  "hint": "「確認の結果を調べる」で後任が管理できると分かり、前任の解除へ進めます。解除は、一度目に結果が分からなくなる例です。Yuki は、管理者として登録されていないため選べない例です。"
+ }
+}

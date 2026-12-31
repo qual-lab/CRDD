@@ -6,8 +6,9 @@
  */
 import { isMarker, isStr } from "../contracts/composition.ts";
 import type { Resolved } from "../contracts/placement.ts";
-import type { Local } from "./tree.ts";
+import type { Local, Owner } from "./tree.ts";
 
+const none: ReadonlySet<string> = new Set();
 /** 静的には決まらない値。key は同じ値かを見分ける名前、label は説明、from はこの値を左右する状態・外からの値。 */
 export class Unknown {
   readonly key: string;
@@ -49,7 +50,13 @@ export class Unknown {
   ) {
     this.key = key;
     this.label = more.label ?? key;
-    this.from = new Set(more.from);
+    // 同じ元から作る値は多い。書き換えない集合なので、複製せずに共有する。
+    this.from =
+      more.from instanceof Set
+        ? more.from
+        : more.from
+          ? new Set(more.from)
+          : none;
     this.parts = more.parts;
     this.denied = more.denied;
     this.same = more.same;
@@ -129,10 +136,10 @@ export type Row = { readonly value: V; readonly when: readonly Unknown[] };
 /** 差し込む中身。 */
 export class Content {
   readonly nodes: readonly Resolved[];
-  readonly scope: Local;
-  constructor(nodes: readonly Resolved[], scope: Local) {
+  readonly scope: Omit<Local, "inst"> & { owner: Owner };
+  constructor(nodes: readonly Resolved[], { inst, ...scope }: Local) {
     this.nodes = nodes;
-    this.scope = scope;
+    this.scope = { ...scope, owner: inst.owner };
   }
 }
 /** 状態をまたいで使い回している値の入れ物。一つの画面を調べる間だけのもので、調べ始めるときに空にする。使い回さないときは、何も入らない。 */
@@ -183,8 +190,8 @@ export function alike(a: V, b: V): boolean {
     const [x, y] = [a.scope, b.scope];
     return (
       a.nodes === b.nodes &&
-      x.inst.path === y.inst.path &&
-      x.inst.unit === y.inst.unit &&
+      x.owner.path === y.owner.path &&
+      x.owner.unit === y.owner.unit &&
       alike(x.keys, y.keys) &&
       alike(x.vars, y.vars) &&
       list(x.rows ?? [], y.rows ?? [])
@@ -251,6 +258,8 @@ export function matched(a: V, b: V): void {
 }
 /** 追うのをやめた。枝が多すぎるか、読めない書き方がある。 */
 export class TooMany extends Error {}
+/** 条件の組み合わせによる枝が、決めた数を超えた。 */
+export class Spread extends TooMany {}
 /** 同じ値について既に決めたことから、決まる答え。 */
 function implied(u: Unknown, facts: Run["asked"]): boolean | undefined {
   const of = u.same?.of ?? u.has?.of ?? u.key,
@@ -407,7 +416,7 @@ export function branches<T>(
   const found: Branch<T>[] = [],
     waiting: (readonly boolean[])[] = [[]];
   for (let plan = waiting.pop(); plan; plan = waiting.pop()) {
-    if (found.length >= limit) throw new TooMany(`枝が ${limit} を超える`);
+    if (found.length >= limit) throw new Spread(`枝が ${limit} を超える`);
     const run = new Run(plan, act?.()),
       value = body(run);
     found.push({ value, asked: run.asked });
@@ -449,7 +458,7 @@ export const sourcesOf = (v: V): ReadonlySet<string> =>
         ? new Set(v.flatMap((x) => [...sourcesOf(x)]))
         : plain(v)
           ? new Set(Object.values(v).flatMap((x) => [...sourcesOf(x)]))
-          : new Set();
+          : none;
 /** 元の値から作った、決まらない値。 */
 export const derived = (key: string, label: string, ...of: readonly V[]) =>
   new Unknown(key, { label, from: of.flatMap((x) => [...sourcesOf(x)]) });
@@ -520,8 +529,17 @@ export function gathered(
   }));
 }
 /** 決まらない値の項目。 */
-export const itemOf = (u: Unknown, k: string): Unknown =>
-  new Unknown(`${u.key}.${k}`, { label: `${u.label}.${k}`, from: u.from });
+export function itemOf(u: Unknown, k: string): Unknown {
+  const known = read.get(u) ?? new Map<string, Unknown>(),
+    item =
+      known.get(k) ??
+      new Unknown(`${u.key}.${k}`, { label: `${u.label}.${k}`, from: u.from });
+  known.set(k, item);
+  read.set(u, known);
+  return item;
+}
+/** 決まらない値から読んだ項目。書き換えない値なので、読むたびには作らない。 */
+const read = new WeakMap<Unknown, Map<string, Unknown>>();
 /** 並びの、代表の項目。 */
 export const oneOf = (u: Unknown): V =>
   u.item ??

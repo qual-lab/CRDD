@@ -587,8 +587,10 @@ export function draw(g: Drawing): string {
     const id = r.id ?? "",
       n = r.node as PartNode;
     if (!g.reached.has(id)) return serving.has(r) ? content : "";
-    const keys = must(p.places.get(id)).keys,
-      first = n.initialFocus;
+    const { keys, whole } = must(p.places.get(id)),
+      first = n.initialFocus,
+      // 最初に焦点を移す配置だけが、置き直しを見分ける。
+      renewed = first && whole.length;
     return `_places.ref(${[
       JSON.stringify(id),
       ...(keys.length || first || serving.has(r)
@@ -597,7 +599,8 @@ export function draw(g: Drawing): string {
       ...(first || serving.has(r)
         ? [first ? (first === true ? "true" : test(first)) : "false"]
         : []),
-      ...(serving.has(r) ? [content] : []),
+      ...(serving.has(r) ? [content] : renewed ? ["undefined"] : []),
+      ...(renewed ? [`[${whole.map(js).join(",")}]`] : []),
     ].join(",")})`;
   };
   const isBarred = (r: Resolved) =>
@@ -747,9 +750,21 @@ export function draw(g: Drawing): string {
   function element(r: Resolved, key: string): string {
     if (isBuilt(r)) return primitive(r, key);
     const n = r.node as PartNode;
-    if (n.identity !== undefined && !key) key = ` key={${js(n.identity)}}`;
     const t = must(r.target),
-      tag = need(g.module(t), t.owner),
+      own = n.identity === undefined ? "" : js(n.identity),
+      // 置いた画面・UI が覚えることは、外している間も、置いた側が配置ごとに持つ。繰り返しの中は、一件ごとに自身で持つ。
+      holder =
+        t.id !== undefined &&
+        !n.each &&
+        !p.places.get(r.id ?? "")?.keys.length &&
+        need(web, "PlaceScope"),
+      at = key || (own && ` key={${own}}`),
+      enter = holder
+        ? `<${holder}${at} place=${JSON.stringify(n.part)}${own && ` own={${own}}`}>`
+        : "",
+      leave = holder ? `</${holder}>` : "";
+    key = holder ? "" : at;
+    const tag = need(g.module(t), t.owner),
       use = component?.uses?.find((u) => u.part === n.part),
       nested = r.slots.get("children"),
       flat = nested && !nested.asks,
@@ -770,6 +785,7 @@ export function draw(g: Drawing): string {
         : inside(nested.nodes)
       : "";
     return (
+      enter +
       `<${tag}${key}${n.variant === undefined ? variantOf(t) : attr("variant", js(n.variant))}` +
       (component && isWhole(r)
         ? ` appearance={look.whole(${given})}`
@@ -792,7 +808,8 @@ export function draw(g: Drawing): string {
         ? `>{${slot(nested)}}</${tag}>`
         : inner
           ? `>${inner}</${tag}>`
-          : "/>")
+          : "/>") +
+      leave
     );
   }
   /** 部品の配置が、その場で決めた見た目の値。型は、置いた部品の公開入力で確かめる。 */

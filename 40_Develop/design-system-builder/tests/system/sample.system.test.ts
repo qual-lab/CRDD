@@ -22,6 +22,7 @@ import {
   run,
 } from "../support/area.ts";
 import { browserPath, shareBrowser, type Tab } from "../support/browser.ts";
+import { withNested } from "../support/methods.ts";
 import { child, minimal, writeDefinitions } from "../support/minimal.ts";
 const own = {
     id: "UI-000902",
@@ -157,6 +158,22 @@ describe("見本の置き方", { concurrency: 3 }, () => {
         "見本は Samples/sample.json 一つだけに書く CMP-000901/Samples/a.json・SCR-000901/Samples/b.css",
     });
   });
+  test("画面の配置にない名前の開始値は、使える名前を示して止まる", async () => {
+    const root = area("start-name"),
+      files = withNested(),
+      path = "UI-000903/Samples/sample.json",
+      made = JSON.parse(files[path] ?? "");
+    writeDefinitions(root, {
+      ...files,
+      [path]: json({ ...made, starts: { Study: made.starts["Hall.Study"] } }),
+    });
+    const r = await generate(root);
+    assert.equal(r.code, 1, r.out);
+    assert.match(
+      r.error,
+      /UI-000903\/Samples starts：画面の配置にない名前 Study（使える名前：.*Hall\.Study/,
+    );
+  });
 });
 const sample = (path: string) => ({ $: "sample", path });
 /** 答えを求める通知を持つ画面。答えを受け取った後に、内部の回数を一つ足す。 */
@@ -168,6 +185,41 @@ const asking = (extra: object): Files => ({
   [at(own.scr)]: json({ properties: { name: "甲", items: ["一"] }, ...extra }),
 });
 const replies = (...ask: object[]) => asking({ events: { ask } });
+/** 並びを受け取る画面。要素のある例とない例を持ち、応答は要素 a の数を替える。 */
+const listing = (from: object): Files => {
+  const files = asking({
+      properties: { name: "甲", items: ["一"], rows: [{ id: "a", n: 1 }] },
+      options: { 行: { あり: {}, なし: { rows: [] } } },
+      events: {
+        ask: [
+          {
+            args: ["甲"],
+            from,
+            returns: true,
+            set: {
+              rows: {
+                $: "change",
+                to: { $: "items", key: "id", change: { a: { n: 2 } } },
+              },
+            },
+          },
+        ],
+      },
+    }),
+    path = "SCR-000901/definition.ts";
+  return {
+    ...files,
+    [path]: String(files[path])
+      .replace(
+        "properties:{",
+        "types:{Row:{id:'text',n:'number'}},properties:{rows:{type:'Row[]',default:[]},",
+      )
+      .replace(
+        "({count}:Scope)=>'回数'+count",
+        "({count,rows}:Scope)=>'回数'+count+rows.length",
+      ),
+  };
+};
 describe("見本の中身", { concurrency: 4 }, () => {
   const linked = (path: string) => () =>
     more(own.scr, { data: { a: sample(path) } });
@@ -258,6 +310,17 @@ describe("見本の中身", { concurrency: 4 }, () => {
       () => replies({ args: ["甲"], returns: "はい" }),
       /SCR-000901.*events\.ask\[0\]：.*戻り値/,
     ],
+    [
+      "引数のほかに書いた、どの値でもよい印",
+      () =>
+        replies({ args: ["甲"], from: { name: { $: "any" } }, returns: true }),
+      /SCR-000901.*events\.ask\[0\]：どの値でもよい印は、応答例の引数にだけ書く name/,
+    ],
+    [
+      "前提に合う例の一つにだけ要素がない、一部だけの変更",
+      () => listing({}),
+      /SCR-000901.*events\.ask\[0\]\.rows ：今の並びにない id a/,
+    ],
   ];
   for (const [i, [name, files, expected]] of faults.entries())
     test(`${name}は、所有者を示して生成を止め、設計情報の解決は止めない`, async () => {
@@ -271,6 +334,14 @@ describe("見本の中身", { concurrency: 4 }, () => {
       assert.match(make.error, expected);
       assert.equal(tell.code, 0, tell.error);
     });
+  test("要素があることを前提に書いた、一部だけの変更は、要素のない例があっても生成できる", async () => {
+    const root = area("body-part");
+    writeDefinitions(
+      root,
+      listing({ rows: { $: "items", key: "id", has: { a: {} } } }),
+    );
+    await built(root);
+  });
   test("同じファイル・共有元・部品どうしの参照と、共有データだけの UI、見本を持たない UI は、そのまま生成できる", async () => {
     const root = area("body-fine");
     let files = more("UI-000901", {

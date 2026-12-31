@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCR-000042 案件の比較</title>
+<link rel="stylesheet" href="../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../Viewer/viewer.css">
+<script defer src="../../index.js"></script>
+<script defer src="../../Products/Workbench/system.js"></script>
+<script defer src="../../Screens/SCR-000042/SCR-000042.js"></script>
+<script defer src="../../Viewer/viewer.js"></script>
+</head><body data-owner="UI-000021" data-id="SCR-000042">
+<div class="doc"><div class="top"><div><div class="eyebrow">SCR-000042 ／ 第1版・内容未承認</div><h1 id="title">案件の比較</h1></div><div id="tools" class="controls"></div></div>
+<div class="spec"><aside>
+<section id="purpose"><h2>概要と責務</h2>
+<p>本人が読める案件を、同じ時点と基準で並べ、差と根拠を確かめる画面。対応する設計判断は UI-000021 の K010。</p>
+<h3 id="frame">置く側との分担</h3>
+<div class="recordTable"><table><thead><tr><th>担当</th><th>決めること</th></tr></thead><tbody><tr><td>置く側の UI</td><td>読める案件と、時点ごとの値の取得、使用先の変更</td></tr><tr><td>この画面</td><td>時点・基準・比較集合・値の選択と、その記憶、差の計算</td></tr></tbody></table></div>
+<ul><li>読めない案件は渡さず、存在も件数も示さない。</li><li>比べる単位は案件とし、人やAIを並べない。</li></ul></section>
+<section><h2>設計根拠</h2>
+<h3 id="K001">K001 比較集合と基準</h3>
+<ul><li>時点・基準の案件・比べる案件を選ぶ。最初は、最新の時点と、使用中の案件を基準にする。</li><li>基準の案件を比較から外したら、使用中の案件か先頭の案件を基準にする。</li><li>二つ以上選ぶまで、表を出さない理由を示す。</li></ul>
+<h3 id="K002">K002 欠測・時点・内訳</h3>
+<ul><li>値がない・古い・記録が食い違うときは、0や問題なしにせず、理由を値の下に示す。</li><li>比べられない値の差は出さない。</li><li>値ごとに、記録の時点と内訳を示す。</li></ul>
+<h3 id="K003">K003 根拠と比較列への復帰</h3>
+<ul><li>表の値を選ぶと、右に根拠を示す。時点・基準・選んだ値は残る。</li><li>表へ戻る操作では、選んだ値へ焦点を戻す。</li><li>使用中の案件の記録は、そのまま開き、「戻る」で同じ比較へ戻る。</li><li>ほかの案件は、使用先を替えてから開く。この画面からは何も変えない。</li></ul></section>
+<section id="layout"><h2>配置</h2>
+<div class="recordTable"><table><thead><tr><th>幅</th><th>配置</th></tr></thead><tbody><tr><td>広い幅</td><td>左に条件と表、右に根拠。最初は等分で、境界を動かせる</td></tr><tr><td>狭い幅</td><td>表と根拠を一段ずつ切り替える。表は横に送れる</td></tr></tbody></table></div></section>
+<section id="guard"><h2>適用条件・保証</h2>
+<ul><li>離れて戻っても、時点・基準・比較集合・選んだ値と位置を保つ。</li><li>選んだ値が、時点や集合の変更で示せなくなったら、別の値へ勝手に替えない。</li><li>取得中・取得できない・権限なしを、0件や完了と区別する。</li></ul></section>
+<section id="validation"><h2>検証・未決事項</h2>
+<div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>D案との差</td><td>D案に画面がないため、既存の画面と同じ部品と配置で候補を作った</td></tr><tr><td>見本の限界</td><td>Fjord と Gale は、比較の値だけを読める案件の例。使用先の候補には出ない。Beacon は、記録がまだない案件の例</td></tr><tr><td>未決</td><td>比べる指標（完了したタスクの割合・判断待ち・期限を過ぎた作業）と時点は、見本の値</td></tr><tr><td>未評価</td><td>読み上げ、実機</td></tr></tbody></table></div></section>
+<section><h2>履歴</h2>
+<p>第1版（候補）　D案にない画面のため、要求と設計根拠の K010（<code class="source">04_UI/Definitions/UI-000021/ui_definition.md#design-rationale</code>）から起こした。</p></section>
+<p class="muted">ds.6 ／ <code class="source">04_UI/Definitions/SCR-000042/screen_definition.md</code> ／ <a href="../../Screens/UI-000021/index.html#ref-SCR-000042">直接・内包利用と版</a> ／ <a href="../../Screens/UI-000021/flow.html?scene=SCR-000042">画面遷移</a></p></aside><div><div id="views"></div></div></div></div>
+<main class="product" hidden data-id="SCR-000042" data-view-choices="{&quot;UI-000021.Comparison&quot;:&quot;UI-000021 を含む&quot;,&quot;single&quot;:&quot;画面だけ&quot;}"><div id="screen"></div></main>
+</body></html>

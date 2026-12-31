@@ -80,9 +80,9 @@ describe("入口・利用開始・通常の利用", {
       assert.equal(await t.focus(), "連携を解除");
       await t.act("answer", "閉じる");
       await t.press("もう一度調べる", "Atlas を使う");
-      // 通常の最初の画面はサマリー。まだない画面は、内容の代わりに予定先を示す。
+      // 通常の最初の画面はサマリー。
       assert.equal(await t.title(), "サマリー");
-      assert.match(await t.text(), /まだ接続していません/);
+      assert.match(await t.text(), /判断待ち/);
       await go("ソース管理");
       assert.equal(await t.title(), "ソース管理");
       if (!wide) await t.press("差分・コミットへ");
@@ -139,7 +139,7 @@ describe("入口・利用開始・通常の利用", {
     await kept();
     await choose("作業領域：", "spec-draft");
     await t.act("twice", "破棄して移る");
-    assert(await t.tells("確認している間に破棄されました"));
+    assert(await t.tells("spec-draft は削除の途中のため、使用先にできません"));
     await kept();
     await choose("作業領域：", "メイン");
     await t.act("escape");
@@ -267,7 +267,7 @@ describe("入口・利用開始・通常の利用", {
     assert.equal(await t.tells("プッシュ"), false);
     clear(t);
   });
-  test("画面のない行き先では、選んだ実行と「戻る」が、どの幅でも見える所にあり、押して戻れる", async () => {
+  test("実行モニターから選んだ試行と「戻る」が、どの幅でも見える所にあり、押して戻れる", async () => {
     for (const width of [1440, 390, 320]) {
       const t = await opened(at("SCR-000021"), work, width),
         shown = (words: string) =>
@@ -277,7 +277,7 @@ describe("入口・利用開始・通常の利用", {
       await t.press("実行モニター");
       await t.act("pick", "差分の初期描画を短縮");
       assert.equal(await t.title(), "計画と作業", String(width));
-      assert(await shown("ATM-000001"), `${width} 選んだ実行`);
+      assert(await shown("ATM-000002"), `${width} 選んだ実行`);
       assert(await shown("ソース管理へ戻る"), `${width} 戻る`);
       await t.press("ソース管理へ戻る");
       assert.equal(await t.title(), "ソース管理");

@@ -29,7 +29,10 @@ export type Patch = Readonly<Record<string, Json>>;
 /** 名前（data の名前）で指すか、その場に書く。 */
 export type Given = string | Patch;
 /** 通知への応答の例。args は起きた通知の引数（省くと、どの引数でも同じ）、returns は戻り値、set は次に渡す公開入力。
- *  set の値には、起きた通知の引数（raised）を使える。
+ *  args の any は、どの値でもよい所。入力した文のように、例を書き尽くせない引数に使う。
+ *  set の値には、起きた通知の引数（raised）と、今の値の一部だけを替える書き方（change）を使える。
+ *  change の中では、変える前の値の項目（now）も使える。plus を添えると、その数だけ進める。
+ *  前提（from）の中の none は、値がないこと。
  *  from は、この例が前提とする今の値。書いた項目がすべて今の値と同じときだけ使う。書いていない項目は問わない。
  *  答えと一緒に値を入れ替える例は、別の前提で作った値に戻さないよう必ず書く。どの値でもよければ {} とする。 */
 export type Response = {
@@ -190,6 +193,8 @@ export function misfit(
   look: Look,
   at = "",
 ): string | undefined {
+  // 通知の引数は、起きるまで値が決まらない。
+  if (mark(v) === "raised" || isAny(v)) return;
   const where = at ? `${at}：` : "";
   if (isEventType(spec.type)) return `${where}通知に値は渡せない`;
   const s = inputShape(spec, {});
@@ -216,6 +221,7 @@ function one(
   look: Look,
   at: string,
 ): string | undefined {
+  if (mark(v) === "raised" || isAny(v)) return;
   const where = at ? `${at}：` : "",
     no = (wanted: string) => `${where}${wanted}ではない値 ${said(v)}`,
     is = (ok: boolean, wanted: string) => (ok ? undefined : no(wanted));
@@ -285,6 +291,148 @@ function record(
   }
   return;
 }
+const mark = (v: unknown): string | undefined => {
+  const at = isRecord(v) ? v.$ : undefined;
+  return typeof at === "string" ? at : undefined;
+};
+/** 応答例の引数の、どの値でもよい所。 */
+export const isAny = (v: unknown): boolean => mark(v) === "any";
+/** 応答例の引数のほかに書かれた any の場所。引数でなければ、照らす相手がなく、印のまま画面へ渡ってしまう。 */
+export function strayAny(v: unknown, at = ""): string | undefined {
+  if (isAny(v)) return at || "値";
+  if (!v || typeof v !== "object") return;
+  for (const [k, x] of Object.entries(v)) {
+    const found = strayAny(x, at ? `${at}.${k}` : k);
+    if (found) return found;
+  }
+  return;
+}
+/** 並びの中の要素を、番号の項目（key）で指す書き方。前提（from）では has・lacks、変更（change）の中では change・add・remove を使う。 */
+type Items = {
+  key: string;
+  has?: Readonly<Record<string, unknown>>;
+  /** 並びにない番号。加える応答を、一件目・二件目と分けるときに使う。 */
+  lacks?: readonly string[];
+  change?: Readonly<Record<string, unknown>>;
+  /** 先頭へ加えるときは first。 */
+  add?: readonly unknown[];
+  first?: boolean;
+  remove?: readonly unknown[];
+};
+const itemsOf = (v: unknown): Items | undefined =>
+  mark(v) === "items" ? (v as Items) : undefined;
+const itemKeys = [
+  "$",
+  "key",
+  "has",
+  "lacks",
+  "change",
+  "add",
+  "first",
+  "remove",
+];
+/** 起きた通知の引数。path は、引数の記録の中の項目。args を渡さなければ、印のまま残す。 */
+const raisedIn = (v: unknown, args?: readonly unknown[]): unknown => {
+  if (!args) return v;
+  const { at, path } = v as { at: number; path?: string };
+  let x: unknown = args[at];
+  for (const k of path?.split(".") ?? []) x = isRecord(x) ? x[k] : undefined;
+  return x;
+};
+/** 記録の項目か、並びの中の要素を引く。要素は「番号の項目=番号」で指す。 */
+const stepInto = (x: unknown, k: string): unknown => {
+  if (!Array.isArray(x)) return isRecord(x) ? x[k] : undefined;
+  const at = k.indexOf("=");
+  return x.find(
+    (o) => isRecord(o) && at > 0 && o[k.slice(0, at)] === k.slice(at + 1),
+  );
+};
+/** 変える前の値の中の項目。path は、変える値から見た項目の並び。並びの中は「番号の項目=番号」で指す。plus は、数の項目を進める量。of は、別の公開Propertyの名前。 */
+const nowIn = (
+  v: unknown,
+  now: unknown,
+  wrong: (why: string) => void,
+  other: (name: string) => unknown,
+): unknown => {
+  const { path, plus, of } = v as { path: string; plus?: number; of?: string };
+  let x: unknown = of === undefined ? now : other(of);
+  for (const k of path.split(".")) x = stepInto(x, k);
+  if (plus === undefined) return x;
+  if (typeof x === "number") return x + plus;
+  wrong(`${path}：進める値が数ではない`);
+  return x;
+};
+/** 並びの要素の変更を含むか。含めば、今の値がないと次の値を作れない。 */
+const partial = (x: unknown): boolean =>
+  isRecord(x) && (!!itemsOf(x) || Object.values(x).some(partial));
+/** 次の値を作る。change でない値は、そのまま次の値になる。change は、書いた項目だけを今の値へ重ねる。
+ *  args を渡さないときは、引数の印を残す。型の照合に使う。wrong は、今の値に当てはまらない書き方を受ける。other は、別の公開Propertyの、変える前の値を返す。 */
+export function nextOf(
+  now: unknown,
+  v: unknown,
+  args?: readonly unknown[],
+  wrong: (why: string) => void = () => {},
+  other: (name: string) => unknown = () => undefined,
+): unknown {
+  const fill = (x: unknown): unknown =>
+      mark(x) === "raised"
+        ? raisedIn(x, args)
+        : mark(x) === "now"
+          ? nowIn(x, now, wrong, other)
+          : Array.isArray(x)
+            ? x.map(fill)
+            : isRecord(x)
+              ? Object.fromEntries(
+                  Object.entries(x).map(([k, y]) => [k, fill(y)]),
+                )
+              : x,
+    merge = (old: unknown, x: unknown, at: string): unknown => {
+      if (mark(x) === "none") return undefined;
+      const items = itemsOf(x);
+      if (items) {
+        if (!Array.isArray(old)) {
+          wrong(`${at}：今の値が並びではない`);
+          return old;
+        }
+        const { key, change = {}, add = [], remove = [], first } = items,
+          off = new Set(remove.map(fill)),
+          idOf = (o: unknown) => (isRecord(o) ? o[key] : undefined);
+        for (const k of Object.keys(x as object))
+          if (!itemKeys.includes(k) || k === "has" || k === "lacks")
+            wrong(`${at}：並びの変更に書けない項目 ${k}`);
+        for (const id of Object.keys(change))
+          if (!old.some((o) => idOf(o) === id))
+            wrong(`${at}：今の並びにない ${key} ${id}`);
+        const kept = old
+            .filter((o) => !off.has(idOf(o)))
+            .map((o) => {
+              const id = String(idOf(o));
+              return Object.hasOwn(change, id)
+                ? merge(o, change[id], `${at}[${id}]`)
+                : o;
+            }),
+          more = add.map(fill);
+        return first ? [...more, ...kept] : [...kept, ...more];
+      }
+      if (!isRecord(old) && !mark(x) && partial(x)) {
+        wrong(`${at}：一部を替える、今の値がない`);
+        return old;
+      }
+      if (mark(x) || !isRecord(x) || !isRecord(old)) return fill(x);
+      return {
+        ...old,
+        ...Object.fromEntries(
+          Object.entries(x).map(([k, y]) => [
+            k,
+            merge(old[k], y, at ? `${at}.${k}` : k),
+          ]),
+        ),
+      };
+    };
+  return mark(v) === "change"
+    ? merge(now, (v as { to: unknown }).to, "")
+    : fill(v);
+}
 /** 並びの順と、記録の項目の順の違いを区別する。記録は順を問わない。 */
 export function alike(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
@@ -304,17 +452,43 @@ export function alike(a: unknown, b: unknown): boolean {
     mine.every((k) => Object.hasOwn(b, k) && alike(a[k], b[k]))
   );
 }
-/** 前提に書いた項目が、すべて今の値にあるか。記録は書いた項目だけを、並びは全体を比べる。 */
-export const holds = (part: unknown, whole: unknown): boolean =>
-  isRecord(part)
+/** 前提に書いた項目が、すべて今の値にあるか。記録は書いた項目だけを、並びは全体を比べる。none は、値がないこと。 */
+export const holds = (part: unknown, whole: unknown): boolean => {
+  if (mark(part) === "none") return whole === undefined;
+  const items = itemsOf(part);
+  if (items)
+    return (
+      Array.isArray(whole) &&
+      Object.entries(items.has ?? {}).every(([id, x]) =>
+        whole.some((o) => isRecord(o) && o[items.key] === id && holds(x, o)),
+      ) &&
+      !items.lacks?.some((id) =>
+        whole.some((o) => isRecord(o) && o[items.key] === id),
+      )
+    );
+  return isRecord(part)
     ? isRecord(whole) &&
-      Object.entries(part).every(([k, x]) => holds(x, whole[k]))
+        Object.entries(part).every(([k, x]) => holds(x, whole[k]))
     : alike(part, whole);
+};
+/** 片方がないとする番号を、もう片方があるとしているか。 */
+const without = (x: Items, y: Items): boolean =>
+  !!x.lacks?.some((id) => Object.hasOwn(y.has ?? {}, id));
 /** 二つの前提が、同時に成り立たないか。 */
-const apart = (a: unknown, b: unknown): boolean =>
-  isRecord(a) && isRecord(b)
+const apart = (a: unknown, b: unknown): boolean => {
+  if (mark(a) === "none" || mark(b) === "none") return mark(a) !== mark(b);
+  const [x, y] = [itemsOf(a), itemsOf(b)];
+  if (x || y)
+    return (
+      !!x &&
+      !!y &&
+      x.key === y.key &&
+      (apart(x.has ?? {}, y.has ?? {}) || without(x, y) || without(y, x))
+    );
+  return isRecord(a) && isRecord(b)
     ? Object.keys(a).some((k) => Object.hasOwn(b, k) && apart(a[k], b[k]))
     : !alike(a, b);
+};
 /** 同じ通知に、どちらの応答も当てはまるか。末尾の指定なしは、引数がないことと同じ。 */
 export const overlaps = (
   a: { args?: readonly Json[]; from?: Patch },
@@ -322,6 +496,16 @@ export const overlaps = (
 ): boolean =>
   (!a.args || !b.args || sameArgs(a.args, b.args)) &&
   !(a.from && b.from && apart(a.from, b.from));
+/** 引数が合うか。どちらかが any なら、どの値とも合う。 */
+const suits = (a: unknown, b: unknown): boolean => {
+  if (isAny(a) || isAny(b)) return true;
+  if (Array.isArray(a) && Array.isArray(b))
+    return a.length === b.length && a.every((x, i) => suits(x, b[i]));
+  if (!isRecord(a) || !isRecord(b)) return alike(a, b);
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) =>
+    suits(a[k], b[k]),
+  );
+};
 export function sameArgs(
   a: readonly unknown[],
   b: readonly unknown[],
@@ -331,7 +515,11 @@ export function sameArgs(
     while (n && x[n - 1] === undefined) n--;
     return x.slice(0, n);
   };
-  return alike(cut(a), cut(b));
+  const [x, y] = [cut(a), cut(b)];
+  return Array.from(
+    { length: Math.max(x.length, y.length) },
+    (_, i) => i,
+  ).every((i) => suits(x[i], y[i]));
 }
 /** 値だけから型を決める。並びの要素と記録の項目は、全部の例に共通する形にする。 */
 export function inferred(

@@ -1,0 +1,1137 @@
+{
+ "properties": {
+  "model": {
+   "$": "sample",
+   "path": "SCR-000021/sample.data.standard.model"
+  },
+  "childName": "design-tokens",
+  "narrow": {
+   "$": "viewing",
+   "path": "narrow"
+  }
+ },
+ "options": {
+  "内容": {
+   "標準": {
+    "model": {
+     "$": "sample",
+     "path": "SCR-000021/sample.data.standard.model"
+    }
+   },
+   "子の切替の結果待ち": {
+    "model": {
+     "$": "sample",
+     "path": "SCR-000021/sample.data.unsure.model"
+    }
+   }
+  },
+  "子": {
+   "design-tokens": {
+    "childName": "design-tokens"
+   },
+   "auth-adapter": {
+    "childName": "auth-adapter"
+   },
+   "editor-core": {
+    "childName": "editor-core"
+   },
+   "markdown-renderer": {
+    "childName": "markdown-renderer"
+   },
+   "shared-model": {
+    "childName": "shared-model"
+   },
+   "test-fixtures": {
+    "childName": "test-fixtures"
+   }
+  }
+ },
+ "events": {
+  "operate": [
+   {
+    "args": [
+     {
+      "do": "fetchChild",
+      "name": "design-tokens"
+     }
+    ],
+    "from": {
+     "model": {
+      "subs": {
+       "$": "items",
+       "key": "name",
+       "has": {
+        "design-tokens": {}
+       }
+      }
+     }
+    },
+    "returns": {
+     "status": "Done",
+     "text": "新しい候補 v2.5.0 が加わりました。子の現在の版は変わっていません。"
+    },
+    "set": {
+     "model": {
+      "$": "change",
+      "to": {
+       "subs": {
+        "$": "items",
+        "key": "name",
+        "change": {
+         "design-tokens": {
+          "versions": [
+           {
+            "tag": "v2.5.0",
+            "id": "8ce4d15"
+           },
+           {
+            "tag": "v2.5.0-beta.1",
+            "id": "f32a1b0"
+           },
+           {
+            "tag": "v2.4.1",
+            "id": "b7f9ae2"
+           },
+           {
+            "tag": "v2.4.0",
+            "id": "73d91b4"
+           },
+           {
+            "tag": "v2.3.1",
+            "id": "c42a91e"
+           },
+           {
+            "tag": "v2.3.0",
+            "id": "a71bc83"
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "design-tokens",
+      "version": "f32a1b0",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "from": {
+     "model": {
+      "subs": {
+       "$": "items",
+       "key": "name",
+       "has": {
+        "design-tokens": {}
+       }
+      }
+     }
+    },
+    "returns": {
+     "status": "Done",
+     "text": "子の版を切り替えました。親に未確定の変更があります。"
+    },
+    "set": {
+     "model": {
+      "$": "change",
+      "to": {
+       "revision": {
+        "$": "now",
+        "path": "revision",
+        "plus": 1
+       },
+       "subs": {
+        "$": "items",
+        "key": "name",
+        "change": {
+         "design-tokens": {
+          "head": "f32a1b0"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "design-tokens",
+      "version": "b7f9ae2",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "from": {
+     "model": {
+      "subs": {
+       "$": "items",
+       "key": "name",
+       "has": {
+        "design-tokens": {}
+       }
+      }
+     }
+    },
+    "returns": {
+     "status": "Done",
+     "text": "子の版を切り替えました。親に未確定の変更があります。"
+    },
+    "set": {
+     "model": {
+      "$": "change",
+      "to": {
+       "revision": {
+        "$": "now",
+        "path": "revision",
+        "plus": 1
+       },
+       "subs": {
+        "$": "items",
+        "key": "name",
+        "change": {
+         "design-tokens": {
+          "head": "b7f9ae2"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "design-tokens",
+      "version": "73d91b4",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "from": {
+     "model": {
+      "subs": {
+       "$": "items",
+       "key": "name",
+       "has": {
+        "design-tokens": {}
+       }
+      }
+     }
+    },
+    "returns": {
+     "status": "Done",
+     "text": "子の版を切り替えました。親に未確定の変更があります。"
+    },
+    "set": {
+     "model": {
+      "$": "change",
+      "to": {
+       "revision": {
+        "$": "now",
+        "path": "revision",
+        "plus": 1
+       },
+       "subs": {
+        "$": "items",
+        "key": "name",
+        "change": {
+         "design-tokens": {
+          "head": "73d91b4"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "design-tokens",
+      "version": "c42a91e",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "from": {
+     "model": {
+      "subs": {
+       "$": "items",
+       "key": "name",
+       "has": {
+        "design-tokens": {}
+       }
+      }
+     }
+    },
+    "returns": {
+     "status": "Done",
+     "text": "子の版を、親の記録に合わせました。"
+    },
+    "set": {
+     "model": {
+      "$": "change",
+      "to": {
+       "revision": {
+        "$": "now",
+        "path": "revision",
+        "plus": 1
+       },
+       "subs": {
+        "$": "items",
+        "key": "name",
+        "change": {
+         "design-tokens": {
+          "head": "c42a91e"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "design-tokens",
+      "version": "a71bc83",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "from": {
+     "model": {
+      "subs": {
+       "$": "items",
+       "key": "name",
+       "has": {
+        "design-tokens": {}
+       }
+      }
+     }
+    },
+    "returns": {
+     "status": "Done",
+     "text": "子の版を切り替えました。親に未確定の変更があります。"
+    },
+    "set": {
+     "model": {
+      "$": "change",
+      "to": {
+       "revision": {
+        "$": "now",
+        "path": "revision",
+        "plus": 1
+       },
+       "subs": {
+        "$": "items",
+        "key": "name",
+        "change": {
+         "design-tokens": {
+          "head": "a71bc83"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "design-tokens",
+      "version": "4a92f10c6b8e2d7051f39a4be0d8c71265af93be",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "from": {
+     "model": {
+      "subs": {
+       "$": "items",
+       "key": "name",
+       "has": {
+        "design-tokens": {}
+       }
+      }
+     }
+    },
+    "returns": {
+     "status": "Done",
+     "text": "子の版を切り替えました。親に未確定の変更があります。"
+    },
+    "set": {
+     "model": {
+      "$": "change",
+      "to": {
+       "revision": {
+        "$": "now",
+        "path": "revision",
+        "plus": 1
+       },
+       "subs": {
+        "$": "items",
+        "key": "name",
+        "change": {
+         "design-tokens": {
+          "head": "4a92f10c6b8e2d7051f39a4be0d8c71265af93be"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "design-tokens",
+      "version": "8ce4d15",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "from": {
+     "model": {
+      "subs": {
+       "$": "items",
+       "key": "name",
+       "has": {
+        "design-tokens": {}
+       }
+      }
+     }
+    },
+    "returns": {
+     "status": "Done",
+     "text": "子の版を切り替えました。親に未確定の変更があります。"
+    },
+    "set": {
+     "model": {
+      "$": "change",
+      "to": {
+       "revision": {
+        "$": "now",
+        "path": "revision",
+        "plus": 1
+       },
+       "subs": {
+        "$": "items",
+        "key": "name",
+        "change": {
+         "design-tokens": {
+          "head": "8ce4d15"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "fetchChild",
+      "name": "auth-adapter"
+     }
+    ],
+    "returns": {
+     "status": "Done",
+     "text": "新しい候補はありませんでした。"
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "fetchChild",
+      "name": "editor-core"
+     }
+    ],
+    "returns": {
+     "status": "Done",
+     "text": "新しい候補はありませんでした。"
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "editor-core",
+      "version": "f32a1b0",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "from": {
+     "model": {
+      "subs": {
+       "$": "items",
+       "key": "name",
+       "has": {
+        "editor-core": {}
+       }
+      }
+     }
+    },
+    "returns": {
+     "status": "Done",
+     "text": "子の版を切り替えました。親に未確定の変更があります。"
+    },
+    "set": {
+     "model": {
+      "$": "change",
+      "to": {
+       "revision": {
+        "$": "now",
+        "path": "revision",
+        "plus": 1
+       },
+       "subs": {
+        "$": "items",
+        "key": "name",
+        "change": {
+         "editor-core": {
+          "head": "f32a1b0"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "editor-core",
+      "version": "b7f9ae2",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "from": {
+     "model": {
+      "subs": {
+       "$": "items",
+       "key": "name",
+       "has": {
+        "editor-core": {}
+       }
+      }
+     }
+    },
+    "returns": {
+     "status": "Done",
+     "text": "子の版を切り替えました。親に未確定の変更があります。"
+    },
+    "set": {
+     "model": {
+      "$": "change",
+      "to": {
+       "revision": {
+        "$": "now",
+        "path": "revision",
+        "plus": 1
+       },
+       "subs": {
+        "$": "items",
+        "key": "name",
+        "change": {
+         "editor-core": {
+          "head": "b7f9ae2"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "editor-core",
+      "version": "73d91b4",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "from": {
+     "model": {
+      "subs": {
+       "$": "items",
+       "key": "name",
+       "has": {
+        "editor-core": {}
+       }
+      }
+     }
+    },
+    "returns": {
+     "status": "Done",
+     "text": "子の版を切り替えました。親に未確定の変更があります。"
+    },
+    "set": {
+     "model": {
+      "$": "change",
+      "to": {
+       "revision": {
+        "$": "now",
+        "path": "revision",
+        "plus": 1
+       },
+       "subs": {
+        "$": "items",
+        "key": "name",
+        "change": {
+         "editor-core": {
+          "head": "73d91b4"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "editor-core",
+      "version": "c42a91e",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "from": {
+     "model": {
+      "subs": {
+       "$": "items",
+       "key": "name",
+       "has": {
+        "editor-core": {}
+       }
+      }
+     }
+    },
+    "returns": {
+     "status": "Done",
+     "text": "子の版を、親の記録に合わせました。"
+    },
+    "set": {
+     "model": {
+      "$": "change",
+      "to": {
+       "revision": {
+        "$": "now",
+        "path": "revision",
+        "plus": 1
+       },
+       "subs": {
+        "$": "items",
+        "key": "name",
+        "change": {
+         "editor-core": {
+          "head": "c42a91e"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "editor-core",
+      "version": "a71bc83",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "from": {
+     "model": {
+      "subs": {
+       "$": "items",
+       "key": "name",
+       "has": {
+        "editor-core": {}
+       }
+      }
+     }
+    },
+    "returns": {
+     "status": "Done",
+     "text": "子の版を切り替えました。親に未確定の変更があります。"
+    },
+    "set": {
+     "model": {
+      "$": "change",
+      "to": {
+       "revision": {
+        "$": "now",
+        "path": "revision",
+        "plus": 1
+       },
+       "subs": {
+        "$": "items",
+        "key": "name",
+        "change": {
+         "editor-core": {
+          "head": "a71bc83"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "editor-core",
+      "version": "4a92f10c6b8e2d7051f39a4be0d8c71265af93be",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "from": {
+     "model": {
+      "subs": {
+       "$": "items",
+       "key": "name",
+       "has": {
+        "editor-core": {}
+       }
+      }
+     }
+    },
+    "returns": {
+     "status": "Done",
+     "text": "子の版を切り替えました。親に未確定の変更があります。"
+    },
+    "set": {
+     "model": {
+      "$": "change",
+      "to": {
+       "revision": {
+        "$": "now",
+        "path": "revision",
+        "plus": 1
+       },
+       "subs": {
+        "$": "items",
+        "key": "name",
+        "change": {
+         "editor-core": {
+          "head": "4a92f10c6b8e2d7051f39a4be0d8c71265af93be"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "fetchChild",
+      "name": "markdown-renderer"
+     }
+    ],
+    "from": {
+     "model": {
+      "subs": {
+       "$": "items",
+       "key": "name",
+       "has": {
+        "markdown-renderer": {}
+       }
+      }
+     }
+    },
+    "returns": {
+     "status": "Done",
+     "text": "取得しました。子の現在の版は変わっていません。"
+    },
+    "set": {
+     "model": {
+      "$": "change",
+      "to": {
+       "subs": {
+        "$": "items",
+        "key": "name",
+        "change": {
+         "markdown-renderer": {
+          "missing": false,
+          "branches": [
+           {
+            "tag": "main",
+            "id": "b7f9ae2"
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "fetchChild",
+      "name": "shared-model"
+     }
+    ],
+    "returns": {
+     "status": "Done",
+     "text": "新しい候補はありませんでした。"
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "shared-model",
+      "version": "f32a1b0",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "returns": {
+     "status": "Refused",
+     "text": "子に未確定の変更か、送っていないコミットがあるため、切り替えていません。"
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "shared-model",
+      "version": "b7f9ae2",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "returns": {
+     "status": "Refused",
+     "text": "子に未確定の変更か、送っていないコミットがあるため、切り替えていません。"
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "shared-model",
+      "version": "73d91b4",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "returns": {
+     "status": "Refused",
+     "text": "子に未確定の変更か、送っていないコミットがあるため、切り替えていません。"
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "shared-model",
+      "version": "c42a91e",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "returns": {
+     "status": "Refused",
+     "text": "子に未確定の変更か、送っていないコミットがあるため、切り替えていません。"
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "shared-model",
+      "version": "a71bc83",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "returns": {
+     "status": "Refused",
+     "text": "子に未確定の変更か、送っていないコミットがあるため、切り替えていません。"
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "shared-model",
+      "version": "4a92f10c6b8e2d7051f39a4be0d8c71265af93be",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "returns": {
+     "status": "Refused",
+     "text": "子に未確定の変更か、送っていないコミットがあるため、切り替えていません。"
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "fetchChild",
+      "name": "test-fixtures"
+     }
+    ],
+    "returns": {
+     "status": "Done",
+     "text": "新しい候補はありませんでした。"
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "test-fixtures",
+      "version": "f32a1b0",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "returns": {
+     "status": "Refused",
+     "text": "子に未確定の変更か、送っていないコミットがあるため、切り替えていません。"
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "test-fixtures",
+      "version": "b7f9ae2",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "returns": {
+     "status": "Refused",
+     "text": "子に未確定の変更か、送っていないコミットがあるため、切り替えていません。"
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "test-fixtures",
+      "version": "73d91b4",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "returns": {
+     "status": "Refused",
+     "text": "子に未確定の変更か、送っていないコミットがあるため、切り替えていません。"
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "test-fixtures",
+      "version": "c42a91e",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "returns": {
+     "status": "Refused",
+     "text": "子に未確定の変更か、送っていないコミットがあるため、切り替えていません。"
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "test-fixtures",
+      "version": "a71bc83",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "returns": {
+     "status": "Refused",
+     "text": "子に未確定の変更か、送っていないコミットがあるため、切り替えていません。"
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "test-fixtures",
+      "version": "4a92f10c6b8e2d7051f39a4be0d8c71265af93be",
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "returns": {
+     "status": "Refused",
+     "text": "子に未確定の変更か、送っていないコミットがあるため、切り替えていません。"
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "switchChild",
+      "name": "auth-adapter",
+      "version": {
+       "$": "any"
+      },
+      "revision": {
+       "$": "any"
+      }
+     }
+    ],
+    "from": {},
+    "returns": {
+     "status": "Unknown",
+     "text": "",
+     "request": "R-0032"
+    },
+    "set": {
+     "model": {
+      "$": "change",
+      "to": {
+       "requests": {
+        "$": "items",
+        "key": "id",
+        "add": [
+         {
+          "id": "R-0032",
+          "target": "child:auth-adapter",
+          "label": "版の切替",
+          "command": {
+           "$": "raised",
+           "at": 0
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "args": [
+     {
+      "do": "inquire",
+      "request": "R-0032"
+     }
+    ],
+    "from": {
+     "model": {
+      "requests": {
+       "$": "items",
+       "key": "id",
+       "has": {
+        "R-0032": {}
+       }
+      },
+      "subs": {
+       "$": "items",
+       "key": "name",
+       "has": {
+        "auth-adapter": {}
+       }
+      }
+     }
+    },
+    "returns": {
+     "status": "Done",
+     "text": "版は切り替わっていました。親に未確定の変更があります。",
+     "name": "auth-adapter"
+    },
+    "set": {
+     "model": {
+      "$": "change",
+      "to": {
+       "requests": {
+        "$": "items",
+        "key": "id",
+        "remove": [
+         "R-0032"
+        ]
+       },
+       "revision": {
+        "$": "now",
+        "path": "revision",
+        "plus": 1
+       },
+       "subs": {
+        "$": "items",
+        "key": "name",
+        "change": {
+         "auth-adapter": {
+          "head": {
+           "$": "now",
+           "path": "requests.id=R-0032.command.version"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ "view": {
+  "address": {
+   "内容": "content",
+   "子": "child"
+  },
+  "hint": "完全なIDの例：4a92f10c6b8e2d7051f39a4be0d8c71265af93be。auth-adapter は結果が分からない例、shared-model と test-fixtures は切り替えられない例です。"
+ }
+}
