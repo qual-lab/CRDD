@@ -7,6 +7,7 @@
  * @scope Directの実マージ競合、受付済み単発Task、引渡しと終端保存。
  * @boundary Coordinatorの作業領域引渡し。Gitは試験補助のGit CLIで準備し、AI・Docker・Providerは使用しない。
  */
+import { fixtureGitEnv } from "../support/fixture-git.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -42,6 +43,7 @@ test("競合中のDirectは調停として引き渡さず、単発Taskとして�
   const root = directory.path;
   const git = (...args: string[]) =>
     execFileSync("git", args, {
+      env: fixtureGitEnv(root, args),
       cwd: root,
       windowsHide: true,
       encoding: "utf8",

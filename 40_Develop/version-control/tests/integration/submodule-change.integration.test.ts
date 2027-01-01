@@ -6,6 +6,7 @@
  * @level IT
  * @boundary 合成リポジトリとローカルbare。外部通信は spawnSync の代役でローカルbareへ向け替える（実ネットワークは使わない）。
  */
+import { fixtureGitEnv } from "../support/fixture-git.ts";
 import assert from "node:assert/strict";
 import childProcess, { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -60,7 +61,7 @@ function git(cwd: string, ...args: string[]) {
       "user.email=fixture@example.invalid",
       ...args,
     ],
-    { encoding: "utf8", windowsHide: true },
+    { env: fixtureGitEnv(cwd, args), encoding: "utf8", windowsHide: true },
   ).trim();
 }
 
@@ -155,6 +156,7 @@ function routeRemotes(
 /** 失敗も結果として返すGitの起動（終了値を確かめる）。 */
 function spawnGit(cwd: string, ...args: string[]) {
   return childProcess.spawnSync("git", ["-C", cwd, ...args], {
+    env: fixtureGitEnv(cwd, args),
     encoding: "utf8",
     windowsHide: true,
   });
@@ -1166,6 +1168,7 @@ test("宣言を読めなくても子を含まないステージは続け、Q9は
     "git",
     ["-C", f.root, "hash-object", "-w", "--stdin"],
     {
+      env: fixtureGitEnv(f.root, "hash-object"),
       input: "x\n",
       encoding: "utf8",
     },
@@ -1173,6 +1176,7 @@ test("宣言を読めなくても子を含まないステージは続け、Q9は
   const odd = Buffer.from([0x6f, 0xff, 0x2e, 0x74]);
   const indexInfo = (mode: string, oid: string) =>
     execFileSync("git", ["-C", f.root, "update-index", "--index-info"], {
+      env: fixtureGitEnv(f.root, "update-index"),
       input: Buffer.concat([
         Buffer.from(`${mode} ${oid}\t`),
         odd,

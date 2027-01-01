@@ -9,6 +9,7 @@
  * @scope Core初期化・定義CRUD・CAS・入力拒否・明示マージ・Server終了、AM認可結果の型適合と同値保持。
  * @boundary Workbench HTTP又は直接AM認可からDomain保存。実AI・Dockerは対象外。
  */
+import { fixtureGitEnv } from "../support/fixture-git.ts";
 import assert from "node:assert/strict";
 import childProcess, { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -167,6 +168,7 @@ for (const resource of ["tasks", "ignore", "staging", "fetch"] as const) {
     const { directory, manifest } = target;
     const git = (args: readonly string[]) =>
       execFileSync("git", ["-C", directory, ...args], {
+        env: fixtureGitEnv(directory, args),
         windowsHide: true,
         stdio: "pipe",
         encoding: "utf8",
@@ -315,6 +317,7 @@ test("定義一覧・詳細・進捗は保存済みの機密表示名を同じ�
     ["config", "--local", "user.email", "test@example.invalid"],
   ])
     execFileSync("git", ["-C", root, ...args], {
+      env: fixtureGitEnv(root, args),
       windowsHide: true,
       stdio: "pipe",
     });
@@ -475,6 +478,7 @@ test("リポジトリのREST書込みは本文を待たず無効な操作トー�
     ["config", "user.email", "test@example.invalid"],
   ]) {
     execFileSync("git", ["-C", target.directory, ...args], {
+      env: fixtureGitEnv(target.directory, args),
       windowsHide: true,
       stdio: "pipe",
     });
@@ -566,6 +570,7 @@ test("作業操作は宣言された本文量・クエリを守り、不正なGi
     ["config", "--local", "user.email", "test@example.invalid"],
   ]) {
     execFileSync("git", ["-C", target.directory, ...args], {
+      env: fixtureGitEnv(target.directory, args),
       windowsHide: true,
       stdio: "pipe",
     });
@@ -797,6 +802,7 @@ test("RESTとMCPは作成IDを受け取らず、採番済みUUIDで表示名を�
     ["config", "user.email", "test@example.invalid"],
   ])
     execFileSync("git", ["-C", root, ...args], {
+      env: fixtureGitEnv(root, args),
       windowsHide: true,
       stdio: "pipe",
     });
@@ -1019,6 +1025,7 @@ test("判断の一覧と個別取得はRESTとMCPで同じ対象・ページを�
     ["config", "user.email", "test@example.invalid"],
   ])
     execFileSync("git", ["-C", root, ...args], {
+      env: fixtureGitEnv(root, args),
       windowsHide: true,
       stdio: "pipe",
     });
@@ -1093,6 +1100,7 @@ test("判断の一覧と個別取得はRESTとMCPで同じ対象・ページを�
     ["commit", "--quiet", "-m", "fixture"],
   ])
     execFileSync("git", ["-C", root, ...args], {
+      env: fixtureGitEnv(root, args),
       windowsHide: true,
       stdio: "pipe",
     });
@@ -1745,6 +1753,7 @@ function seedWorkInterruptionTarget(
   launchProcess: WorkAttemptProcess["process"],
 ) {
   execFileSync("git", ["-C", directory, "init", "--quiet", "--template="], {
+    env: fixtureGitEnv(directory, "init"),
     stdio: "pipe",
     windowsHide: true,
   });
@@ -1890,6 +1899,7 @@ async function createHistoryClosureAttempt(t: TestContext) {
   const { target: repository } = contentFixture(t);
   const directory = repository.directory;
   execFileSync("git", ["-C", directory, "init", "--quiet", "--template="], {
+    env: fixtureGitEnv(directory, "init"),
     windowsHide: true,
     stdio: "pipe",
   });
@@ -1905,7 +1915,11 @@ async function createHistoryClosureAttempt(t: TestContext) {
       "user.email",
       "test@example.invalid",
     ],
-    { windowsHide: true, stdio: "pipe" },
+    {
+      env: fixtureGitEnv(directory, "config"),
+      windowsHide: true,
+      stdio: "pipe",
+    },
   );
   const located = getRepository(directory);
   assert.equal(located.status, "completed");
@@ -2007,7 +2021,11 @@ test("見回りはServerの観測不能を保持し、接続拒否の後だけ�
       "user.email",
       "test@example.invalid",
     ],
-    { windowsHide: true, stdio: "pipe" },
+    {
+      env: fixtureGitEnv(directory, "config"),
+      windowsHide: true,
+      stdio: "pipe",
+    },
   );
   fs.mkdirSync(path.join(directory, ".crdd", "recovery"));
   const scope = createLocalWorkObservationScope(directory);
@@ -2434,13 +2452,11 @@ test("共有の中断監視は利用者なしで登録済み試行を巡回し�
   const original = snapshot();
   const origin = "https://github.com/example/work-observation.git";
   const setOrigin = (address: string) =>
-    execFileSync("git", [
-      "-C",
-      directory,
-      "config",
-      "remote.origin.url",
-      address,
-    ]);
+    execFileSync(
+      "git",
+      ["-C", directory, "config", "remote.origin.url", address],
+      { env: fixtureGitEnv(directory, "config") },
+    );
   setOrigin(origin);
   const storageBinding = readExecutionStorageBinding(directory);
   assert.ok(storageBinding);
@@ -2688,16 +2704,9 @@ test("Windows Only: Serverは照会がない起動直後から保存済み試行
 test("Queueロックが残っても元の引渡しを保全してServerを閉じる", async (t) => {
   const { target } = contentFixture(t);
   const directory = target.directory;
-  const env = {
-    ...Object.fromEntries(
-      Object.entries(process.env).filter(([name]) => !/^GIT_/iu.test(name)),
-    ),
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_CONFIG_GLOBAL: process.platform === "win32" ? "NUL" : "/dev/null",
-  };
   const git = (...args: string[]) =>
     execFileSync("git", ["-C", directory, ...args], {
-      env,
+      env: fixtureGitEnv(directory, args),
       stdio: "pipe",
       windowsHide: true,
     });
@@ -2936,6 +2945,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     ["config", "user.email", "test@example.invalid"],
   ])
     execFileSync("git", ["-C", root, ...args], {
+      env: fixtureGitEnv(root, args),
       stdio: "pipe",
       windowsHide: true,
     });
@@ -3033,6 +3043,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     ["commit", "--quiet", "-m", "fixture"],
   ])
     execFileSync("git", ["-C", root, ...args], {
+      env: fixtureGitEnv(root, args),
       stdio: "pipe",
       windowsHide: true,
     });
@@ -3375,9 +3386,14 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     const baseBranch = execFileSync(
       "git",
       ["-C", root, "symbolic-ref", "--short", "HEAD"],
-      { encoding: "utf8", windowsHide: true },
+      {
+        env: fixtureGitEnv(root, "symbolic-ref"),
+        encoding: "utf8",
+        windowsHide: true,
+      },
     ).trim();
     const baseCommit = execFileSync("git", ["-C", root, "rev-parse", "HEAD"], {
+      env: fixtureGitEnv(root, "rev-parse"),
       encoding: "utf8",
       windowsHide: true,
     }).trim();
@@ -3533,6 +3549,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     );
     const gitFixture = (directory: string, ...args: string[]) =>
       execFileSync("git", ["-C", directory, ...args], {
+        env: fixtureGitEnv(directory, args),
         encoding: "utf8",
         windowsHide: true,
       }).trim();
@@ -5506,7 +5523,11 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
                     "user.email",
                     "fixture-invalid-email",
                   ],
-                  { stdio: "pipe", windowsHide: true },
+                  {
+                    env: fixtureGitEnv(root, "config"),
+                    stdio: "pipe",
+                    windowsHide: true,
+                  },
                 );
                 for (const url of urls) {
                   const response = await fetch(url);
@@ -7094,6 +7115,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       async () => {
         const git = (...args: string[]) =>
           execFileSync("git", ["-C", root, ...args], {
+            env: fixtureGitEnv(root, args),
             stdio: "pipe",
             windowsHide: true,
           })
@@ -8765,6 +8787,7 @@ test("単体の作業権限は認可のたびにManifestを読み直し、内容
     ["config", "user.email", "test@example.invalid"],
   ])
     execFileSync("git", ["-C", root, ...args], {
+      env: fixtureGitEnv(root, args),
       windowsHide: true,
       stdio: "pipe",
     });
@@ -8910,6 +8933,7 @@ test("Core定義Contextを分割Writerの初回Task作成・再読取りへ接�
   const f = contentFixture(t);
   const signal = new AbortController().signal;
   execFileSync("git", ["init", "--quiet", f.target.directory], {
+    env: fixtureGitEnv(f.target.directory, "init"),
     windowsHide: true,
   });
   execFileSync(
@@ -8922,9 +8946,7 @@ test("Core定義Contextを分割Writerの初回Task作成・再読取りへ接�
       "user.email",
       "fixture@example.invalid",
     ],
-    {
-      windowsHide: true,
-    },
+    { env: fixtureGitEnv(f.target.directory, "config"), windowsHide: true },
   );
   fs.writeFileSync(
     path.join(f.target.directory, ".git", "HEAD"),

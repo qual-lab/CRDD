@@ -8,6 +8,7 @@
  * @scope version-control、worktree-view
  * @boundary RFD-IT-008=Direct Boundary: Version Control Port→working tree・revision Observer→単一Snapshot
  */
+import { fixtureGitEnv } from "../support/fixture-git.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -33,6 +34,7 @@ import { createRepositoryTestDirectory } from "../support/repository-test-direct
  */
 function git(root: string, gitArguments: readonly string[]): string {
   return execFileSync("git", ["-C", root, ...gitArguments], {
+    env: fixtureGitEnv(root, gitArguments),
     encoding: "utf8",
     windowsHide: true,
   }).trim();

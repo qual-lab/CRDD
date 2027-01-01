@@ -15,6 +15,7 @@
  * @scope Workbench Server→AM→選択RootのDomain／Git／Coordinator活動読取り。MCPは使用しない。
  * @boundary 自己生成AM／登録Repositoryだけ。公開Launcherと実Browserは別評価。
  */
+import { fixtureGitEnv } from "../support/fixture-git.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -245,6 +246,7 @@ for (const mode of ["local", "shared"] as const) {
     const target = path.join(owned, "repository");
     fs.mkdirSync(target);
     const git = spawnSync("git", ["init", "--quiet", target], {
+      env: fixtureGitEnv(target, "init"),
       encoding: "utf8",
       windowsHide: true,
     });
@@ -279,6 +281,7 @@ for (const mode of ["local", "shared"] as const) {
       fs.mkdirSync(startup);
       assert.equal(
         spawnSync("git", ["init", "--quiet", startup], {
+          env: fixtureGitEnv(startup, "init"),
           encoding: "utf8",
           windowsHide: true,
         }).status,
@@ -417,8 +420,10 @@ for (const mode of ["local", "shared"] as const) {
         ["config", "--local", "protocol.https.allow", "never"],
       ]) {
         assert.equal(
-          spawnSync("git", ["-C", directory, ...args], { windowsHide: true })
-            .status,
+          spawnSync("git", ["-C", directory, ...args], {
+            env: fixtureGitEnv(directory, args),
+            windowsHide: true,
+          }).status,
           0,
         );
       }
@@ -1342,6 +1347,7 @@ for (const mode of ["local", "shared"] as const) {
           });
           assert.equal(
             spawnSync("git", ["init", "--quiet", sibling], {
+              env: fixtureGitEnv(sibling, "init"),
               windowsHide: true,
             }).status,
             0,
@@ -1373,6 +1379,7 @@ for (const mode of ["local", "shared"] as const) {
           });
           assert.equal(
             spawnSync("git", ["init", "--quiet", replacement], {
+              env: fixtureGitEnv(replacement, "init"),
               windowsHide: true,
             }).status,
             0,
@@ -1408,6 +1415,7 @@ for (const mode of ["local", "shared"] as const) {
           });
           assert.equal(
             spawnSync("git", ["init", "--quiet", foreign], {
+              env: fixtureGitEnv(foreign, "init"),
               windowsHide: true,
             }).status,
             0,
@@ -1455,7 +1463,7 @@ for (const mode of ["local", "shared"] as const) {
                   "-m",
                   "fixture",
                 ],
-                { windowsHide: true },
+                { env: fixtureGitEnv(directory, "commit"), windowsHide: true },
               ).status,
               0,
             );

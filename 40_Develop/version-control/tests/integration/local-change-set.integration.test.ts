@@ -9,6 +9,7 @@
  * @scope version-control、change-set、regression
  * @boundary RFD-IT-005=Direct Boundary: Coordinator Port→Version Control Adapter / RFD-IT-008=Direct Boundary: Version Control Port→working tree・revision Observer→単一Snapshot
  */
+import { fixtureGitEnv } from "../support/fixture-git.ts";
 import assert from "node:assert/strict";
 import childProcess, { execFileSync } from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
@@ -34,6 +35,7 @@ import { createRepositoryTestDirectory } from "../support/repository-test-direct
  */
 function git(root: string, commandArguments: readonly string[]): string {
   return execFileSync("git", ["-C", root, ...commandArguments], {
+    env: fixtureGitEnv(root, commandArguments),
     encoding: "utf8",
     windowsHide: true,
   }).trim();

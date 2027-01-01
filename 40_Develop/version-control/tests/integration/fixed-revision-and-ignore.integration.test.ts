@@ -8,6 +8,7 @@
  * @scope version-control、fixed-revision、repository-local-ignore、lifecycle
  * @boundary RFD-IT-008=Direct Boundary: Version Control Port→working tree・revision Observer→単一Snapshot
  */
+import { fixtureGitEnv } from "../support/fixture-git.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -607,6 +608,7 @@ for (const mode of ["head", "root"] as const) {
  */
 function git(root: string, commandArguments: readonly string[]): string {
   return execFileSync("git", ["-C", root, ...commandArguments], {
+    env: fixtureGitEnv(root, commandArguments),
     encoding: "utf8",
     windowsHide: true,
   }).trim();
@@ -795,6 +797,7 @@ test("Repository-local ignoreはRoot直下だけに効く行を登録し、旧�
   const ignored = (relativePath: string) => {
     try {
       execFileSync("git", ["-C", root, "check-ignore", "-q", relativePath], {
+        env: fixtureGitEnv(root, "check-ignore"),
         windowsHide: true,
         stdio: "ignore",
       });

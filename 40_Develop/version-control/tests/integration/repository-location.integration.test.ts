@@ -9,6 +9,7 @@
  * @scope version-control、repository-root、git-layout、worktree、submodule
  * @boundary RFD-IT-001=Adjacent 1 Block: 開始Path→Version Control Adapter→Repository Manifest / RFD-IT-002=Related 2 Blocks: Path Observer→Version Control Adapter→Effect Gate
  */
+import { fixtureGitEnv } from "../support/fixture-git.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -49,6 +50,7 @@ const secondRevision = "2".repeat(40);
  */
 function git(cwd: string, args: readonly string[]): string {
   return execFileSync("git", ["-C", cwd, ...args], {
+    env: fixtureGitEnv(cwd, args),
     encoding: "utf8",
     windowsHide: true,
     stdio: ["ignore", "pipe", "pipe"],

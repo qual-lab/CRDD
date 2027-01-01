@@ -9,8 +9,8 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { fixtureGitEnv } from "./fixture-git.ts";
 import type {
   RepositoryLocation,
   RepositoryPlacement,
@@ -63,8 +63,6 @@ export type TestWorktreeTarget = Readonly<{
 
 const roots = new WeakMap<object, string>();
 const workspacePattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
-// GitはWindowsのデバイスPathを設定Fileとして開けないため、予約名`NUL`を使う。
-const emptyConfig = process.platform === "win32" ? "NUL" : os.devNull;
 
 /**
  * 指定ディレクトリがGitリポジトリのRootなら、試験用の参照を発行する。
@@ -298,6 +296,7 @@ export function readTestCommittedFile(
       return null;
     const bytes = new Uint8Array(
       execFileSync("git", ["-C", root, "cat-file", "blob", entry[3]], {
+        env: fixtureGitEnv(root, "cat-file"),
         windowsHide: true,
         stdio: ["ignore", "pipe", "ignore"],
       }),
@@ -383,7 +382,7 @@ export function createTestWorktree(
   const directory = path.join(root, target.relativePath);
   try {
     // 製品のGit操作と同じく、利用者の全体設定（autocrlf等）を作業ツリーへ持ち込まない。
-    isolatedGit(root, [
+    git(root, [
       "worktree",
       "add",
       "--quiet",
@@ -393,7 +392,7 @@ export function createTestWorktree(
       target.baseCommit,
     ]);
     if (target.expandLocalSubmodules)
-      isolatedGit(directory, [
+      git(directory, [
         "-c",
         "protocol.file.allow=always",
         "submodule",
@@ -772,22 +771,9 @@ function sameSet(left: ReadonlySet<string>, right: ReadonlySet<string>) {
 /** Git CLIを対象ディレクトリで実行し、標準出力を返す。 */
 function git(directory: string, args: readonly string[]): string {
   return execFileSync("git", ["-C", directory, ...args], {
+    env: fixtureGitEnv(directory, args),
     windowsHide: true,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
-  });
-}
-
-/** 利用者の全体・システム設定を読まずにGitを実行する。 */
-function isolatedGit(directory: string, args: readonly string[]): string {
-  return execFileSync("git", ["-C", directory, ...args], {
-    windowsHide: true,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"],
-    env: {
-      ...process.env,
-      GIT_CONFIG_GLOBAL: emptyConfig,
-      GIT_CONFIG_SYSTEM: emptyConfig,
-    },
   });
 }

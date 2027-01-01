@@ -11,6 +11,7 @@
  * @scope crdd、check
  * @boundary AUH-IT-002=N/A: 構造化表現と意味レビュー。外部実行境界なしは外部実行境界を持たない。 / AUH-IT-003=N/A: 成果物と図記法Checker。外部実行境界なしは外部実行境界を持たない。 / RCM-IT-005=Direct Boundary: Producer→Consumer / RCM-IT-008=Direct Boundary: Repository入口・Package入口→同一Checker Core／Profile
  */
+import { fixtureGitEnv } from "../support/fixture-git.ts";
 import assert from "node:assert/strict";
 import { type SpawnSyncReturns, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -36,6 +37,18 @@ import { createDocumentReferenceReader } from "../../src/repository/references.t
 import { inspectSpecRepository } from "../../src/repository/spec.ts";
 import { inspectUiRepository } from "../../src/repository/ui.ts";
 import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
+
+/** 合成Gitだけを隔離し、検査対象のChecker・障害注入には適用しない。@trace AUH-IT-003 */
+function fixtureGit(cwd: string, args: readonly string[], input?: string) {
+  return spawnSync("git", args, {
+    cwd,
+    env: fixtureGitEnv(cwd, args),
+    encoding: "utf8",
+    windowsHide: true,
+    ...(input !== undefined && { input }),
+  });
+}
+
 /**
  * 採用Journeyの集合をUX集合に混ぜずに照合する。
  * @responsibility 台帳・採否・K番号・ひな型と検査入口の接続を確認する。
@@ -9641,41 +9654,27 @@ function dispositionFixtureRoot(): string {
     "# Changes\n\n| 項目 | 内容 |\n|---|---|\n| 現在状態の正本 | [品質の現在状態](../07_Quality/01_Quality_Center.md) |\n| 過去本文の固定Identity | Git上の固定履歴 |\n\n## 目的から読む場所を選ぶ\n\n取得方法: `git --no-replace-objects show <ref>:<path>`\n",
   );
   initializeGit(root);
-  const committed = spawnSync(
-    "git",
-    [
-      "-C",
-      root,
-      "-c",
-      "user.name=CRDD Test",
-      "-c",
-      "user.email=crdd-test@example.invalid",
-      "add",
-      ".",
-    ],
-    { encoding: "utf8" },
-  );
+  const committed = fixtureGit(root, [
+    "-c",
+    "user.name=CRDD Test",
+    "-c",
+    "user.email=crdd-test@example.invalid",
+    "add",
+    ".",
+  ]);
   assert.equal(committed.status, 0, committed.stderr);
-  const commit = spawnSync(
-    "git",
-    [
-      "-C",
-      root,
-      "-c",
-      "user.name=CRDD Test",
-      "-c",
-      "user.email=crdd-test@example.invalid",
-      "commit",
-      "--quiet",
-      "-m",
-      "fixture",
-    ],
-    { encoding: "utf8" },
-  );
+  const commit = fixtureGit(root, [
+    "-c",
+    "user.name=CRDD Test",
+    "-c",
+    "user.email=crdd-test@example.invalid",
+    "commit",
+    "--quiet",
+    "-m",
+    "fixture",
+  ]);
   assert.equal(commit.status, 0, commit.stderr);
-  const tag = spawnSync("git", ["-C", root, "tag", "v0.19.0"], {
-    encoding: "utf8",
-  });
+  const tag = fixtureGit(root, ["tag", "v0.19.0"]);
   assert.equal(tag.status, 0, tag.stderr);
   write(
     path.join(root, "99_Roadmap", "Changes", "CHG-000063", "change.md"),
@@ -9717,9 +9716,7 @@ function dispositionFixtureRoot(): string {
     recursive: true,
     force: true,
   });
-  const stagedCurrentLayout = spawnSync("git", ["-C", root, "add", "-A"], {
-    encoding: "utf8",
-  });
+  const stagedCurrentLayout = fixtureGit(root, ["add", "-A"]);
   assert.equal(stagedCurrentLayout.status, 0, stagedCurrentLayout.stderr);
   return root;
 }
@@ -9737,15 +9734,9 @@ function dispositionFixtureRoot(): string {
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
 function initializeGit(root: string): void {
-  const initialized = spawnSync("git", ["init", "--quiet", root], {
-    encoding: "utf8",
-  });
+  const initialized = fixtureGit(root, ["init", "--quiet"]);
   assert.equal(initialized.status, 0, initialized.stderr);
-  const observed = spawnSync(
-    "git",
-    ["-C", root, "rev-parse", "--show-toplevel"],
-    { encoding: "utf8" },
-  );
+  const observed = fixtureGit(root, ["rev-parse", "--show-toplevel"]);
   assert.equal(observed.status, 0, observed.stderr);
   assert.equal(fs.realpathSync(observed.stdout.trim()), fs.realpathSync(root));
 }
@@ -9763,42 +9754,27 @@ function initializeGit(root: string): void {
  * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
  */
 function addGitlink(root: string, relativePath: string): void {
-  const tree = spawnSync("git", ["-C", root, "mktree"], {
-    encoding: "utf8",
-    input: "",
-  });
+  const tree = fixtureGit(root, ["mktree"], "");
   assert.equal(tree.status, 0, tree.stderr);
-  const commit = spawnSync(
-    "git",
-    [
-      "-C",
-      root,
-      "-c",
-      "user.name=CRDD Test",
-      "-c",
-      "user.email=crdd-test@example.invalid",
-      "commit-tree",
-      tree.stdout.trim(),
-      "-m",
-      "gitlink fixture",
-    ],
-    { encoding: "utf8" },
-  );
+  const commit = fixtureGit(root, [
+    "-c",
+    "user.name=CRDD Test",
+    "-c",
+    "user.email=crdd-test@example.invalid",
+    "commit-tree",
+    tree.stdout.trim(),
+    "-m",
+    "gitlink fixture",
+  ]);
   assert.equal(commit.status, 0, commit.stderr);
-  const updated = spawnSync(
-    "git",
-    [
-      "-C",
-      root,
-      "update-index",
-      "--add",
-      "--cacheinfo",
-      "160000",
-      commit.stdout.trim(),
-      relativePath,
-    ],
-    { encoding: "utf8" },
-  );
+  const updated = fixtureGit(root, [
+    "update-index",
+    "--add",
+    "--cacheinfo",
+    "160000",
+    commit.stdout.trim(),
+    relativePath,
+  ]);
   assert.equal(updated.status, 0, updated.stderr);
 }
 
@@ -11324,32 +11300,22 @@ test("Host Process: 既存の公式tagが現在HEAD以外を指すStable状態�
    * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
    */
   const commit = (message: string) => {
-    const added = spawnSync("git", ["-C", root, "add", "."], {
-      encoding: "utf8",
-    });
+    const added = fixtureGit(root, ["add", "."]);
     assert.equal(added.status, 0, added.stderr);
-    const committed = spawnSync(
-      "git",
-      [
-        "-C",
-        root,
-        "-c",
-        "user.name=CRDD Test",
-        "-c",
-        "user.email=crdd-test@example.invalid",
-        "commit",
-        "--quiet",
-        "-m",
-        message,
-      ],
-      { encoding: "utf8" },
-    );
+    const committed = fixtureGit(root, [
+      "-c",
+      "user.name=CRDD Test",
+      "-c",
+      "user.email=crdd-test@example.invalid",
+      "commit",
+      "--quiet",
+      "-m",
+      message,
+    ]);
     assert.equal(committed.status, 0, committed.stderr);
   };
   commit("release candidate");
-  const tagged = spawnSync("git", ["-C", root, "tag", "v0.17.0"], {
-    encoding: "utf8",
-  });
+  const tagged = fixtureGit(root, ["tag", "v0.17.0"]);
   assert.equal(tagged.status, 0, tagged.stderr);
   write(path.join(root, "post-tag.md"), "# post tag change\n");
   commit("post tag change");
@@ -11391,32 +11357,22 @@ test("Host Process: 次版Candidateは公開済み基準版のtag不一致や候
    * @boundary AUH-IT-002=Direct Boundary: checker Test Source→対象契約
    */
   const commit = (message: string) => {
-    const added = spawnSync("git", ["-C", root, "add", "."], {
-      encoding: "utf8",
-    });
+    const added = fixtureGit(root, ["add", "."]);
     assert.equal(added.status, 0, added.stderr);
-    const committed = spawnSync(
-      "git",
-      [
-        "-C",
-        root,
-        "-c",
-        "user.name=CRDD Test",
-        "-c",
-        "user.email=crdd-test@example.invalid",
-        "commit",
-        "--quiet",
-        "-m",
-        message,
-      ],
-      { encoding: "utf8" },
-    );
+    const committed = fixtureGit(root, [
+      "-c",
+      "user.name=CRDD Test",
+      "-c",
+      "user.email=crdd-test@example.invalid",
+      "commit",
+      "--quiet",
+      "-m",
+      message,
+    ]);
     assert.equal(committed.status, 0, committed.stderr);
   };
   commit("v0.17.0 release");
-  const tagged = spawnSync("git", ["-C", root, "tag", "v0.17.0"], {
-    encoding: "utf8",
-  });
+  const tagged = fixtureGit(root, ["tag", "v0.17.0"]);
   assert.equal(tagged.status, 0, tagged.stderr);
   write(
     path.join(root, "06_Architecture", "01_Architecture.md"),
@@ -12813,7 +12769,7 @@ test("Host Process: Git無視ファイルを除外し未追跡・非無視ファ
   write(path.join(root, ".gitignore"), "node_modules/\n");
   write(path.join(root, "node_modules", "README.md"), "[broken](missing.md)\n");
   write(path.join(root, "01_Discovery", "Work.md"), "[broken](missing.md)\n");
-  assert.equal(spawnSync("git", ["init"], { cwd: root }).status, 0);
+  assert.equal(fixtureGit(root, ["init"]).status, 0);
   const result = runChecker(root);
   assert.equal(result.report.discovery_source, "git");
   assert.ok(
@@ -13042,9 +12998,7 @@ test("Host Process: Git未導入と非Git対象のフォールバック理由を
 test("Host Process: Git一覧取得失敗を生の標準エラーなしで分類する", () => {
   const root = fixture();
   makeStructure(root);
-  const initialized = spawnSync("git", ["init", "--quiet", root], {
-    encoding: "utf8",
-  });
+  const initialized = fixtureGit(root, ["init", "--quiet"]);
   assert.equal(initialized.status, 0);
   write(path.join(root, ".git", "index"), "invalid-index");
 
@@ -13068,14 +13022,9 @@ test("Host Process: Git一覧取得失敗を生の標準エラーなしで分類
 test("Host Process: gitlinkでない入れ子Gitリポジトリをサブモジュールと誤認しない", () => {
   const root = fixture();
   makeStructure(root);
+  assert.equal(fixtureGit(root, ["init", "--quiet"]).status, 0);
   assert.equal(
-    spawnSync("git", ["init", "--quiet", root], { encoding: "utf8" }).status,
-    0,
-  );
-  assert.equal(
-    spawnSync("git", ["init", "--quiet", path.join(root, "00_CRDD")], {
-      encoding: "utf8",
-    }).status,
+    fixtureGit(path.join(root, "00_CRDD"), ["init", "--quiet"]).status,
     0,
   );
   write(
@@ -13151,10 +13100,7 @@ test("Host Process: 未初期化の00_CRDDサブモジュールを成功扱い�
       "\turl = https://example.invalid/CRDD.git",
     ].join("\n"),
   );
-  assert.equal(
-    spawnSync("git", ["init", "--quiet", root], { encoding: "utf8" }).status,
-    0,
-  );
+  assert.equal(fixtureGit(root, ["init", "--quiet"]).status, 0);
 
   const result = runChecker(root);
   assert.equal(result.status, 1);
@@ -13498,27 +13444,18 @@ test("Host Process: 親indexのmodeを読めない場合はgitlink欠落と断�
   const source = fixture();
   initializeGit(source);
   write(path.join(source, "01_Principles.md"), "Version: v0.11.4\n");
+  assert.equal(fixtureGit(source, ["add", "."]).status, 0);
   assert.equal(
-    spawnSync("git", ["-C", source, "add", "."], { encoding: "utf8" }).status,
-    0,
-  );
-  assert.equal(
-    spawnSync(
-      "git",
-      [
-        "-C",
-        source,
-        "-c",
-        "user.name=CRDD Test",
-        "-c",
-        "user.email=crdd-test@example.invalid",
-        "commit",
-        "--quiet",
-        "-m",
-        "fixture",
-      ],
-      { encoding: "utf8" },
-    ).status,
+    fixtureGit(source, [
+      "-c",
+      "user.name=CRDD Test",
+      "-c",
+      "user.email=crdd-test@example.invalid",
+      "commit",
+      "--quiet",
+      "-m",
+      "fixture",
+    ]).status,
     0,
   );
   const root = fixture();
@@ -13526,21 +13463,15 @@ test("Host Process: 親indexのmodeを読めない場合はgitlink欠落と断�
     fs.mkdirSync(path.join(root, folder), { recursive: true });
   }
   initializeGit(root);
-  const added = spawnSync(
-    "git",
-    [
-      "-c",
-      "protocol.file.allow=always",
-      "-C",
-      root,
-      "submodule",
-      "add",
-      "--quiet",
-      source,
-      "00_CRDD",
-    ],
-    { encoding: "utf8" },
-  );
+  const added = fixtureGit(root, [
+    "-c",
+    "protocol.file.allow=always",
+    "submodule",
+    "add",
+    "--quiet",
+    source,
+    "00_CRDD",
+  ]);
   assert.equal(added.status, 0, added.stderr);
 
   const result = runWithFault(root, "git-stage-failed", root);
@@ -13976,31 +13907,19 @@ test("Host Process: 実物のGitサブモジュール内チェッカーから適
       path.join(repositoryRoot, "40_Develop", owner, "package.json"),
       path.join(source, "40_Develop", owner, "package.json"),
     );
+  assert.equal(fixtureGit(source, ["init", "--quiet"]).status, 0);
+  assert.equal(fixtureGit(source, ["add", "."]).status, 0);
   assert.equal(
-    spawnSync("git", ["init", "--quiet", source], { encoding: "utf8" }).status,
-    0,
-  );
-  assert.equal(
-    spawnSync("git", ["-C", source, "add", "."], { encoding: "utf8" }).status,
-    0,
-  );
-  assert.equal(
-    spawnSync(
-      "git",
-      [
-        "-C",
-        source,
-        "-c",
-        "user.name=CRDD Test",
-        "-c",
-        "user.email=crdd-test@example.invalid",
-        "commit",
-        "--quiet",
-        "-m",
-        "fixture",
-      ],
-      { encoding: "utf8" },
-    ).status,
+    fixtureGit(source, [
+      "-c",
+      "user.name=CRDD Test",
+      "-c",
+      "user.email=crdd-test@example.invalid",
+      "commit",
+      "--quiet",
+      "-m",
+      "fixture",
+    ]).status,
     0,
   );
 
@@ -14009,25 +13928,16 @@ test("Host Process: 実物のGitサブモジュール内チェッカーから適
   for (const folder of requiredFolders.filter((name) => name !== "00_CRDD")) {
     fs.mkdirSync(path.join(root, folder), { recursive: true });
   }
-  assert.equal(
-    spawnSync("git", ["init", "--quiet", root], { encoding: "utf8" }).status,
-    0,
-  );
-  const added = spawnSync(
-    "git",
-    [
-      "-c",
-      "protocol.file.allow=always",
-      "-C",
-      root,
-      "submodule",
-      "add",
-      "--quiet",
-      source,
-      "00_CRDD",
-    ],
-    { encoding: "utf8" },
-  );
+  assert.equal(fixtureGit(root, ["init", "--quiet"]).status, 0);
+  const added = fixtureGit(root, [
+    "-c",
+    "protocol.file.allow=always",
+    "submodule",
+    "add",
+    "--quiet",
+    source,
+    "00_CRDD",
+  ]);
   assert.equal(added.status, 0, added.stderr);
   const installedDevelop = path.join(root, "00_CRDD", "40_Develop");
   for (const consumer of runtimePackages) {
@@ -14056,11 +13966,10 @@ test("Host Process: 実物のGitサブモジュール内チェッカーから適
       assert.equal(fs.realpathSync.native(alias), target);
     }
   }
-  const installedStatus = spawnSync(
-    "git",
-    ["-C", path.dirname(installedDevelop), "status", "--porcelain"],
-    { encoding: "utf8" },
-  );
+  const installedStatus = fixtureGit(path.dirname(installedDevelop), [
+    "status",
+    "--porcelain",
+  ]);
   assert.equal(installedStatus.status, 0, installedStatus.stderr);
   assert.equal(installedStatus.stdout, "");
   write(
@@ -14068,18 +13977,12 @@ test("Host Process: 実物のGitサブモジュール内チェッカーから適
     "[Rule](00_CRDD/01_Principles.md#actual-submodule-rule)\n",
   );
 
-  const dependency = spawnSync(
-    "git",
-    [
-      "-C",
-      path.join(root, "00_CRDD"),
-      "ls-files",
-      "--error-unmatch",
-      "--",
-      "40_Develop/version-control/src/index.ts",
-    ],
-    { encoding: "utf8" },
-  );
+  const dependency = fixtureGit(path.join(root, "00_CRDD"), [
+    "ls-files",
+    "--error-unmatch",
+    "--",
+    "40_Develop/version-control/src/index.ts",
+  ]);
   assert.equal(dependency.status, 0, dependency.stderr);
   const installedChecker = path.join(
     root,
@@ -14175,28 +14078,17 @@ test("Host Process: 実物のGitサブモジュール内チェッカーから適
   );
 
   write(path.join(root, "00_CRDD", "Mismatch.md"), "# mismatch\n");
-  assert.equal(
-    spawnSync("git", ["-C", path.join(root, "00_CRDD"), "add", "."], {
-      encoding: "utf8",
-    }).status,
-    0,
-  );
-  const advanced = spawnSync(
-    "git",
-    [
-      "-C",
-      path.join(root, "00_CRDD"),
-      "-c",
-      "user.name=CRDD Test",
-      "-c",
-      "user.email=crdd-test@example.invalid",
-      "commit",
-      "--quiet",
-      "-m",
-      "advance submodule",
-    ],
-    { encoding: "utf8" },
-  );
+  assert.equal(fixtureGit(path.join(root, "00_CRDD"), ["add", "."]).status, 0);
+  const advanced = fixtureGit(path.join(root, "00_CRDD"), [
+    "-c",
+    "user.name=CRDD Test",
+    "-c",
+    "user.email=crdd-test@example.invalid",
+    "commit",
+    "--quiet",
+    "-m",
+    "advance submodule",
+  ]);
   assert.equal(advanced.status, 0, advanced.stderr);
   const mismatched = runChecker(root);
   assert.equal(mismatched.status, 1);
@@ -14400,10 +14292,7 @@ test("Host Process: 参照マップのルート外とGit対象外ファイルを
   makeStructure(root);
   write(path.join(root, ".gitignore"), "Ignored.md\n");
   write(path.join(root, "Ignored.md"), "# ignored\n");
-  assert.equal(
-    spawnSync("git", ["init", "--quiet", root], { encoding: "utf8" }).status,
-    0,
-  );
+  assert.equal(fixtureGit(root, ["init", "--quiet"]).status, 0);
   for (const reference of ["../outside.md", "Ignored.md"]) {
     const result = runRaw(
       "--root",
@@ -15532,10 +15421,7 @@ test("Host Process: finding order falls back to the message when other keys are 
 test("Host Process: clean Git summary renders a null discovery failure as none", () => {
   const root = fixture();
   makeStructure(root);
-  assert.equal(
-    spawnSync("git", ["init", "--quiet", root], { encoding: "utf8" }).status,
-    0,
-  );
+  assert.equal(fixtureGit(root, ["init", "--quiet"]).status, 0);
 
   const result = runRaw("--root", root, "--summary");
   assert.equal(result.status, 0);

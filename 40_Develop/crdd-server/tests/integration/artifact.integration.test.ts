@@ -10,6 +10,7 @@
  * @scope 自己生成AM／二Repository→本番Server→閉artifact Model。
  * @boundary 実Browser表示と公開Launcherは別試験。
  */
+import { fixtureGitEnv } from "../support/fixture-git.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -96,6 +97,7 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
     fs.mkdirSync(target);
     assert.equal(
       spawnSync("git", ["init", "--quiet", target], {
+        env: fixtureGitEnv(target, "init"),
         windowsHide: true,
         encoding: "utf8",
       }).status,
@@ -107,6 +109,7 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
     ]) {
       assert.equal(
         spawnSync("git", args, {
+          env: fixtureGitEnv(target, args),
           cwd: target,
           windowsHide: true,
           encoding: "utf8",

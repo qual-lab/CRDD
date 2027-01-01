@@ -18,6 +18,7 @@
  * @boundary CPR-IT-012=Workbench Form→Local保存先故障→固定HTTP応答。
  */
 
+import { fixtureGitEnv } from "../support/fixture-git.ts";
 import assert from "node:assert/strict";
 import childProcess, { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -172,6 +173,7 @@ async function requestRepositoryContext(baseUrl: string, repositoryId: string) {
  */
 function git(cwd: string, ...args: readonly string[]): string {
   return execFileSync("git", args, {
+    env: fixtureGitEnv(cwd, args),
     cwd,
     windowsHide: true,
     encoding: "utf8",
@@ -2113,7 +2115,10 @@ test("WorkbenchのAI履歴はリポジトリ単位で新しい順に継続読込
   const area = createRepositoryTestDirectory("workbench-runtime-events-");
   const fixture = area.path;
   try {
-    execFileSync("git", ["init", "--quiet", fixture], { windowsHide: true });
+    execFileSync("git", ["init", "--quiet", fixture], {
+      env: fixtureGitEnv(fixture, "init"),
+      windowsHide: true,
+    });
     git(fixture, "config", "--local", "user.email", "fixture@example.invalid");
     const verified = getRepository(fixture);
     assert.equal(verified.status, "completed");
@@ -2186,7 +2191,7 @@ test("WorkbenchのAI履歴はリポジトリ単位で新しい順に継続読込
         "-m",
         "Activity fixture",
       ],
-      { windowsHide: true },
+      { env: fixtureGitEnv(fixture, "commit"), windowsHide: true },
     );
     await copyRecordFixtureManifest(fixture);
     const manifest = path.join(

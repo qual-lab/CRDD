@@ -20,6 +20,7 @@
  * @scope MCP専用Resolver、AM、Domain固定本文、HTTP。
  * @boundary 自己生成Store／Repositoryから既存HTTP Transportまで。公開Launcherの完成ではない。
  */
+import { fixtureGitEnv } from "../support/fixture-git.ts";
 import assert from "node:assert/strict";
 import childProcess, {
   type SpawnSyncReturns,
@@ -167,13 +168,7 @@ function fixtureGit(root: string, args: string[]) {
         encoding: "utf8",
         windowsHide: true,
         timeout: 10_000,
-        env: {
-          ...Object.fromEntries(
-            Object.entries(process.env).filter(([key]) => !/^GIT_/iu.test(key)),
-          ),
-          GIT_CONFIG_GLOBAL: empty,
-          GIT_CONFIG_SYSTEM: empty,
-        },
+        env: fixtureGitEnv(root, args),
       },
     )
     .trim();
@@ -603,7 +598,13 @@ test("共有の分割定義は読取り資格・セッション失効を拒み�
     const result = spawnSync(
       "git",
       ["-c", "core.hooksPath=NUL", "-c", "commit.gpgSign=false", ...args],
-      { cwd, encoding: "utf8", windowsHide: true, timeout: 10000 },
+      {
+        env: fixtureGitEnv(cwd, args),
+        cwd,
+        encoding: "utf8",
+        windowsHide: true,
+        timeout: 10000,
+      },
     );
     assert.equal(result.status, 0, result.stderr);
     return result.stdout.trim();
@@ -2333,6 +2334,7 @@ test("共有の実行監視が未設定なら受付・継続・再開の適用�
       "monitor configuration fixture",
     ],
     {
+      env: fixtureGitEnv(target.target, "commit"),
       cwd: target.target,
       encoding: "utf8",
       windowsHide: true,
@@ -2900,6 +2902,7 @@ test("共有の受付・判断と取り出し役の終結を、操作の履歴�
       "work history fixture",
     ],
     {
+      env: fixtureGitEnv(target.target, "commit"),
       cwd: target.target,
       encoding: "utf8",
       windowsHide: true,
@@ -3323,7 +3326,11 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
             "remote.origin.url",
             `https://github.com/fixture/${id}.git`,
           ],
-          { cwd: target.target, windowsHide: true },
+          {
+            env: fixtureGitEnv(target.target, "config"),
+            cwd: target.target,
+            windowsHide: true,
+          },
         );
       const reregister = (id: string) => {
         const removed = unregisterRepository(
@@ -3467,7 +3474,11 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
         childProcess.execFileSync(
           "git",
           ["config", "--local", setting, "changed"],
-          { cwd: target.target, windowsHide: true },
+          {
+            env: fixtureGitEnv(target.target, "config"),
+            cwd: target.target,
+            windowsHide: true,
+          },
         );
         try {
           assert.equal(captured.access.observe(), "unavailable");
@@ -3483,7 +3494,11 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
               "remote.origin.url",
               "https://github.com/fixture/different.git",
             ],
-            { cwd: target.target, windowsHide: true },
+            {
+              env: fixtureGitEnv(target.target, "config"),
+              cwd: target.target,
+              windowsHide: true,
+            },
           );
           const before = accounts.length;
           assert.equal(captured.access.observe(), "unavailable");
@@ -3503,12 +3518,20 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
               "remote.origin.url",
               `https://github.com/fixture/${registration.hostedRepository.repositoryId}.git`,
             ],
-            { cwd: target.target, windowsHide: true },
+            {
+              env: fixtureGitEnv(target.target, "config"),
+              cwd: target.target,
+              windowsHide: true,
+            },
           );
           childProcess.execFileSync(
             "git",
             ["config", "--local", "--unset", setting],
-            { cwd: target.target, windowsHide: true },
+            {
+              env: fixtureGitEnv(target.target, "config"),
+              cwd: target.target,
+              windowsHide: true,
+            },
           );
         }
       } finally {
@@ -3720,7 +3743,11 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
                   "remote.origin.url",
                   "https://github.com/fixture/another-origin.git",
                 ],
-                { cwd: target.target, windowsHide: true },
+                {
+                  env: fixtureGitEnv(target.target, "config"),
+                  cwd: target.target,
+                  windowsHide: true,
+                },
               );
             else
               f.permissions.set(
@@ -3763,7 +3790,11 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
                 "remote.origin.url",
                 `https://github.com/fixture/${registration.hostedRepository.repositoryId}.git`,
               ],
-              { cwd: target.target, windowsHide: true },
+              {
+                env: fixtureGitEnv(target.target, "config"),
+                cwd: target.target,
+                windowsHide: true,
+              },
             );
         }
         assert.equal(stopped(), true);
@@ -4078,9 +4109,7 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
     const result: SpawnSyncReturns<string> = spawnSync(
       "git",
       ["-C", candidate.target, ...args],
-      {
-        encoding: "utf8",
-      },
+      { env: fixtureGitEnv(candidate.target, args), encoding: "utf8" },
     );
     assert.equal(result.status, 0, result.stderr);
   }
@@ -4104,7 +4133,7 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
     const command = spawnSync(
       "git",
       ["-C", candidate.target, "config", "--local", "remote.origin.url", url],
-      { encoding: "utf8" },
+      { env: fixtureGitEnv(candidate.target, "config"), encoding: "utf8" },
     );
     assert.equal(command.status, 0, command.stderr);
   };
@@ -5177,7 +5206,11 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
                   childProcess.execFileSync(
                     "git",
                     ["config", "--local", captureRaceSetting, "test"],
-                    { cwd: candidate.target, windowsHide: true },
+                    {
+                      env: fixtureGitEnv(candidate.target, "config"),
+                      cwd: candidate.target,
+                      windowsHide: true,
+                    },
                   );
                   changedDuringCapture = true;
                   return read;
@@ -5234,7 +5267,11 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
             childProcess.execFileSync(
               "git",
               ["config", "--local", "--unset", captureRaceSetting],
-              { cwd: candidate.target, windowsHide: true },
+              {
+                env: fixtureGitEnv(candidate.target, "config"),
+                cwd: candidate.target,
+                windowsHide: true,
+              },
             );
         }
         const beforeRefusals = hostReads;
@@ -5465,6 +5502,7 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
             "git",
             ["config", "--local", "crdd.origin-observation-fixture", "test"],
             {
+              env: fixtureGitEnv(candidate.target, "config"),
               cwd: candidate.target,
               windowsHide: true,
             },
@@ -5490,6 +5528,7 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
           "git",
           ["config", "--local", "--unset", "crdd.origin-observation-fixture"],
           {
+            env: fixtureGitEnv(candidate.target, "config"),
             cwd: candidate.target,
             windowsHide: true,
           },
@@ -8517,6 +8556,7 @@ test("ローカルHTTPと共有MCPは試行を対象Repositoryと現在認可へ
   assert.ok(selected && other);
   const git = (directory: string, args: string[]) => {
     const result = spawnSync("git", args, {
+      env: fixtureGitEnv(directory, args),
       cwd: directory,
       encoding: "utf8",
       windowsHide: true,
@@ -9806,7 +9846,11 @@ test("共有MCPの実行活動は明示Repositoryと現在のGitホスト権限�
         "-m",
         "fixture",
       ],
-      { encoding: "utf8", windowsHide: true },
+      {
+        env: fixtureGitEnv(target, "commit"),
+        encoding: "utf8",
+        windowsHide: true,
+      },
     );
     assert.equal(committed.status, 0, committed.stderr);
   }
@@ -10306,7 +10350,12 @@ test("WorkspaceはWorkbenchとMCPから同じ現在認可・実Gitへ接続す�
         "commit.gpgSign=false",
         ...args,
       ],
-      { encoding: "utf8", windowsHide: true, timeout: 10000 },
+      {
+        env: fixtureGitEnv(target.target, args),
+        encoding: "utf8",
+        windowsHide: true,
+        timeout: 10000,
+      },
     );
     assert.equal(result.status, 0, result.stderr);
     return result.stdout.trim();
@@ -10688,6 +10737,7 @@ function fixture(
       const target = path.join(directory, id);
       fs.mkdirSync(target);
       const git = spawnSync("git", ["init", "--quiet", target], {
+        env: fixtureGitEnv(target, "init"),
         encoding: "utf8",
       });
       assert.equal(git.status, 0, git.stderr);
@@ -10810,7 +10860,7 @@ function hostedFixture(
         "remote.origin.url",
         remote,
       ],
-      { encoding: "utf8" },
+      { env: fixtureGitEnv(entry.repositoryRoot, "config"), encoding: "utf8" },
     );
     assert.equal(git.status, 0, git.stderr);
     entry.hostedRepository = {

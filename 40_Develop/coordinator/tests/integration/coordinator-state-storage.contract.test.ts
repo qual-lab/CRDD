@@ -11,6 +11,7 @@
  * @boundary EST-IT-004=Related 2 Blocks: Task定義・Repository改訂→指示の発行・消費→送信準備
  */
 
+import { fixtureGitEnv } from "../support/fixture-git.ts";
 import assert from "node:assert/strict";
 import childProcess, { execFileSync, spawnSync } from "node:child_process";
 import crypto, { createHash } from "node:crypto";
@@ -132,6 +133,16 @@ function hostFixtureRecordFile(directory: string, recoveryId: string | null) {
   return path.join(directory, names[0]);
 }
 
+/** 作業対象とGitが実際に探索する起点を一致させる。@trace PRL-IT-013 */
+function fixtureGit(cwd: string, args: readonly string[]) {
+  return execFileSync("git", args, {
+    cwd,
+    env: fixtureGitEnv(cwd, args),
+    windowsHide: true,
+    encoding: "utf8",
+  });
+}
+
 function workHostFixture(
   t: test.TestContext,
   canCleanup: () => boolean = () => true,
@@ -141,10 +152,7 @@ function workHostFixture(
     if (canCleanup()) directory.cleanup();
   });
   const root = directory.path;
-  execFileSync("git", ["init", "--quiet", "--template="], {
-    cwd: root,
-    windowsHide: true,
-  });
+  fixtureGit(root, ["init", "--quiet", "--template="]);
   const info = path.join(root, ".git", "info");
   fs.mkdirSync(info, { recursive: true });
   fs.writeFileSync(path.join(info, "exclude"), "# fixture\n");
@@ -258,12 +266,7 @@ test("分割Work取出しは検証済みのDirectとIsolationに限りWorkspace�
     principalId: "principal-a",
     revalidate: input.recordingCurrent,
   };
-  const git = (...args: string[]) =>
-    execFileSync("git", args, {
-      cwd: root,
-      windowsHide: true,
-      encoding: "utf8",
-    }).trim();
+  const git = (...args: string[]) => fixtureGit(root, args).trim();
   git(
     "-c",
     "user.name=Fixture",
@@ -395,9 +398,7 @@ test("分割Work取出しは検証済みのDirectとIsolationに限りWorkspace�
       reason: "workspace_busy",
     },
   );
-  git(
-    "-C",
-    isolationTree,
+  fixtureGit(isolationTree, [
     "-c",
     "user.name=Fixture",
     "-c",
@@ -406,8 +407,8 @@ test("分割Work取出しは検証済みのDirectとIsolationに限りWorkspace�
     "--allow-empty",
     "-qm",
     "isolation moved since creation",
-  );
-  const isolationHead = git("-C", isolationTree, "rev-parse", "HEAD");
+  ]);
+  const isolationHead = fixtureGit(isolationTree, ["rev-parse", "HEAD"]).trim();
   assert.notEqual(isolationHead, head);
   const isolated = await prepareWorkspaceWorkAttempt(
     authority,
@@ -569,17 +570,13 @@ test("分割Directの未コミットの子の削除は起動前にworkspace_subm
     preparationMayFail: true,
   });
   // 作業ツリーの.gitmodulesから宣言だけを外す（親のインデックスとHEADは変えない）。
-  execFileSync(
-    "git",
-    [
-      "config",
-      "--file",
-      ".gitmodules",
-      "--remove-section",
-      "submodule.deps/lib",
-    ],
-    { cwd: root, windowsHide: true },
-  );
+  fixtureGit(root, [
+    "config",
+    "--file",
+    ".gitmodules",
+    "--remove-section",
+    "submodule.deps/lib",
+  ]);
   for (const purpose of ["standalone_task", "coordination"] as const) {
     const assessed = assessTestWorkspace(root, "direct", purpose);
     assert.equal(assessed.status, "blocked");
@@ -599,23 +596,15 @@ test("分割Directの引渡し後に子の追加・削除やIndexのgitlinkが�
     assert.equal(opened.status, "opened");
     if (change === "declaration")
       // 作業ツリーの.gitmodulesから宣言だけを外す（未コミットの子の削除）。
-      execFileSync(
-        "git",
-        [
-          "config",
-          "--file",
-          ".gitmodules",
-          "--remove-section",
-          "submodule.deps/lib",
-        ],
-        { cwd: root, windowsHide: true },
-      );
+      fixtureGit(root, [
+        "config",
+        "--file",
+        ".gitmodules",
+        "--remove-section",
+        "submodule.deps/lib",
+      ]);
     // 試験用リポジトリのIndexから子のgitlinkだけを外す（HEADと.gitmodulesは変えない）。
-    else
-      execFileSync("git", ["rm", "--cached", "-q", "deps/lib"], {
-        cwd: root,
-        windowsHide: true,
-      });
+    else fixtureGit(root, ["rm", "--cached", "-q", "deps/lib"]);
     assert.deepEqual(
       attempt.prepareExecutionMount(),
       { status: "blocked", reason: "work_execution_mount_unavailable" },
@@ -779,45 +768,40 @@ async function preparedWorkHost(
     const upstream = path.join(fixture.area, "fixture-child");
     fs.mkdirSync(upstream, { recursive: true });
     const gitAt = (cwd: string, ...args: string[]) =>
-      execFileSync(
-        "git",
-        [
-          "-c",
-          "user.name=Fixture",
-          "-c",
-          "user.email=fixture@example.test",
-          "-c",
-          "protocol.file.allow=always",
-          ...args,
-        ],
-        { cwd, windowsHide: true },
-      );
+      fixtureGit(cwd, [
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.test",
+        "-c",
+        "protocol.file.allow=always",
+        ...args,
+      ]);
     gitAt(upstream, "init", "--quiet", "--template=");
     fs.writeFileSync(path.join(upstream, "child.txt"), "child\n");
     gitAt(upstream, "add", "--", "child.txt");
     gitAt(upstream, "commit", "-qm", "child");
     gitAt(root, "submodule", "add", "--quiet", "--", upstream, "deps/lib");
   }
-  execFileSync(
-    "git",
-    [
-      "-c",
-      "user.name=Fixture",
-      "-c",
-      "user.email=fixture@example.test",
-      "commit",
-      "--allow-empty",
-      "-qm",
-      "work host",
-    ],
-    { cwd: root, windowsHide: true },
-  );
+  fixtureGit(root, [
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=fixture@example.test",
+    "commit",
+    "--allow-empty",
+    "-qm",
+    "work host",
+  ]);
   if (options.submodule === "unexpanded")
-    execFileSync(
-      "git",
-      ["submodule", "deinit", "--force", "--quiet", "--", "deps/lib"],
-      { cwd: root, windowsHide: true },
-    );
+    fixtureGit(root, [
+      "submodule",
+      "deinit",
+      "--force",
+      "--quiet",
+      "--",
+      "deps/lib",
+    ]);
   const access = {
     root: { directory: root },
     principalId: "principal-a",
@@ -828,11 +812,7 @@ async function preparedWorkHost(
     : "12345678-0000-4000-8000-000000000003";
   let executionRoot = root;
   if (workspaceId !== "direct") {
-    const head = execFileSync("git", ["rev-parse", "HEAD"], {
-      cwd: root,
-      windowsHide: true,
-      encoding: "utf8",
-    }).trim();
+    const head = fixtureGit(root, ["rev-parse", "HEAD"]).trim();
     const target = testWorkspaceWorktreeTarget(workspaceId);
     assert.equal(
       // 製品の登録と同じく、作成時に子を手元のコピーから展開する。
@@ -854,20 +834,16 @@ async function preparedWorkHost(
       path.join(path.dirname(executionRoot), "queue.json"),
       "[]\n",
     );
-    execFileSync(
-      "git",
-      [
-        "-c",
-        "user.name=Fixture",
-        "-c",
-        "user.email=fixture@example.test",
-        "commit",
-        "--allow-empty",
-        "-qm",
-        "isolated base",
-      ],
-      { cwd: executionRoot, windowsHide: true },
-    );
+    fixtureGit(executionRoot, [
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.test",
+      "commit",
+      "--allow-empty",
+      "-qm",
+      "isolated base",
+    ]);
   }
   const objectiveId = (() => {
     if (!options.coordinated) return null;
@@ -984,20 +960,16 @@ test("分割Taskの実行計画は正本のRepository結合で準備し、計画
     JSON.parse(planned.toString()).operation.execution.providerStart,
     "not_started",
   );
-  execFileSync(
-    "git",
-    [
-      "-c",
-      "user.name=Fixture",
-      "-c",
-      "user.email=fixture@example.test",
-      "commit",
-      "--allow-empty",
-      "-qm",
-      "root revised after planning",
-    ],
-    { cwd: root, windowsHide: true },
-  );
+  fixtureGit(root, [
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=fixture@example.test",
+    "commit",
+    "--allow-empty",
+    "-qm",
+    "root revised after planning",
+  ]);
   await assert.rejects(
     () => notifications.callbacks.onProviderSubmitting(),
     /work_docker_checkpoint_unconfirmed/u,
@@ -1027,11 +999,11 @@ async function verifyWorkReviewerProjection(
     "/private-content.txt\n",
   );
   assert.equal(
-    execFileSync("git", ["check-ignore", "--", "private-content.txt"], {
-      cwd: executionRoot,
-      encoding: "utf8",
-      windowsHide: true,
-    }).trim(),
+    fixtureGit(executionRoot, [
+      "check-ignore",
+      "--",
+      "private-content.txt",
+    ]).trim(),
     "private-content.txt",
   );
   fs.writeFileSync(path.join(executionRoot, ".env"), "ordinary fixture text\n");
@@ -1045,9 +1017,10 @@ async function verifyWorkReviewerProjection(
       [executionRoot, "ls-files", "--stage"],
       [root, "for-each-ref", "--format=%(refname) %(objectname)"],
       [root, "count-objects", "-v"],
-    ].map(([cwd, ...args]) =>
-      execFileSync("git", args, { cwd, encoding: "utf8", windowsHide: true }),
-    );
+    ].map(([cwd, ...args]) => {
+      assert.ok(cwd);
+      return fixtureGit(cwd, args);
+    });
   const gitBefore = observeGit();
   assert.equal(attempt.openHost(signal).status, "opened");
   const mount = attempt.prepareExecutionMount();
@@ -1277,20 +1250,16 @@ test("分割Workの発行済みPacketは正本だけが進みIsolationが同じ�
   const packet = issue(scope);
   assert.equal(packet?.status, "issued");
   const head = attempt.observeExecutionTarget()?.head;
-  execFileSync(
-    "git",
-    [
-      "-c",
-      "user.name=Fixture",
-      "-c",
-      "user.email=fixture@example.test",
-      "commit",
-      "--allow-empty",
-      "-qm",
-      "owner changed",
-    ],
-    { cwd: root, windowsHide: true },
-  );
+  fixtureGit(root, [
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=fixture@example.test",
+    "commit",
+    "--allow-empty",
+    "-qm",
+    "owner changed",
+  ]);
   assert.ok(head);
   assert.equal(attempt.observeExecutionTarget()?.head, head);
   assert.equal(bindWorkRepositorySource(managementCapability), null);
@@ -1824,7 +1793,7 @@ test("分割WorkのHost意図を確定できなければ資源を作らず元の
   try {
     fs.mkdirSync(root);
     try {
-      execFileSync("git", ["init", "-q"], { cwd: root, windowsHide: true });
+      fixtureGit(root, ["init", "-q"]);
       assert.equal(getTestRepository(root).status, "completed");
       assert.equal(attempt.observeHostRecoveryId(), null);
     } finally {
@@ -3967,20 +3936,16 @@ test("分割AttemptのDocker記録の保存後にHEADが変わっても元記録
         typeof args[0] === "string" &&
         path.basename(args[0]).startsWith("execution-model.docker-home.")
       ) {
-        execFileSync(
-          "git",
-          [
-            "-c",
-            "user.name=Fixture",
-            "-c",
-            "user.email=fixture@example.test",
-            "commit",
-            "--allow-empty",
-            "-qm",
-            "changed head",
-          ],
-          { cwd: root, windowsHide: true },
-        );
+        fixtureGit(root, [
+          "-c",
+          "user.name=Fixture",
+          "-c",
+          "user.email=fixture@example.test",
+          "commit",
+          "--allow-empty",
+          "-qm",
+          "changed head",
+        ]);
         changed = true;
       }
       return result;

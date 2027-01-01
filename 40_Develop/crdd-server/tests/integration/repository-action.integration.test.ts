@@ -9,6 +9,7 @@
  * @scope 自己生成AM・二Repository・local bare Remoteだけを使用する。
  * @boundary Browser操作は別試験。Git開始後の通信切断を観測し、Process tree取消は主張しない。
  */
+import { fixtureGitEnv } from "../support/fixture-git.ts";
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import fs from "node:fs";
@@ -47,6 +48,7 @@ test("Directの一覧・差分は保存先の準備前も共通の読取り経�
       fs.mkdirSync(root);
       const git = (...args: string[]) =>
         childProcess.execFileSync("git", ["-C", root, ...args], {
+          env: fixtureGitEnv(root, args),
           stdio: "pipe",
           windowsHide: true,
         });
@@ -308,6 +310,7 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
    */
   const run = (root: string, args: readonly string[]): string => {
     const result = originalSpawn("git", args, {
+      env: fixtureGitEnv(root, args),
       cwd: root,
       encoding: "utf8",
       windowsHide: true,

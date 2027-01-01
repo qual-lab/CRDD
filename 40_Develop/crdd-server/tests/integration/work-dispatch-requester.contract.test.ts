@@ -7,6 +7,7 @@
  * @level IT
  * @boundary 実Gitの設定と実Manifestを読む。先頭の評価は代役で、保存・Provider・Dockerは使わない。
  */
+import { fixtureGitEnv } from "../support/fixture-git.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -39,6 +40,7 @@ const email = "test@example.invalid";
 
 function git(root: string, ...args: string[]) {
   execFileSync("git", ["-C", root, ...args], {
+    env: fixtureGitEnv(root, args),
     windowsHide: true,
     stdio: "pipe",
   });

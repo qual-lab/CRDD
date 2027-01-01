@@ -15,6 +15,7 @@
  * @scope 合成外部ログイン、共有管理、自己生成RepositoryのGET遷移とRoot相関、内容保存・Git操作、Repository別AI設定の管理Role・保存結果・応答喪失・fresh GET・取消、native操作非横取り、pagehide取消と同じCookieセッションでの再開、秘密非保持、所有資源回収。
  * @boundary 公開CLI入口から同じProcessで起動したWorkbench本番Server→本番Bundle→専用Browser→AM保存Owner。成果物原文は同じ選択Rootに相関し、文字列表示・履歴移動・遅延拒否・再読込後の再接続を観測する。
  */
+import { fixtureGitEnv } from "../support/fixture-git.ts";
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { generateKeyPairSync, sign } from "node:crypto";
@@ -1220,6 +1221,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
                 target,
               ],
               {
+                env: fixtureGitEnv(target, "init"),
                 windowsHide: true,
                 encoding: "utf8",
               },
@@ -1306,6 +1308,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
             ])
               assert.equal(
                 spawnSync("git", args, {
+                  env: fixtureGitEnv(target, args),
                   cwd: target,
                   windowsHide: true,
                   encoding: "utf8",
@@ -1337,6 +1340,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
             ]) {
               assert.equal(
                 spawnSync("git", args, {
+                  env: fixtureGitEnv(target, args),
                   cwd: target,
                   windowsHide: true,
                   encoding: "utf8",
@@ -1364,8 +1368,12 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           [target, ["push", "--quiet", "--set-upstream", "origin", "main"]],
         ] as const)
           assert.equal(
-            spawnSync("git", args, { cwd, windowsHide: true, encoding: "utf8" })
-              .status,
+            spawnSync("git", args, {
+              env: fixtureGitEnv(cwd, args),
+              cwd,
+              windowsHide: true,
+              encoding: "utf8",
+            }).status,
             0,
             "git_fixture_remote_prepared",
           );
@@ -1678,6 +1686,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           ]);
           const git = (...args: string[]) => {
             const result = spawnSync("git", args, {
+              env: fixtureGitEnv(target, args),
               cwd: target,
               encoding: "utf8",
               windowsHide: true,
@@ -1882,6 +1891,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
         const root = path.join(directory, "next");
         const git = (cwd: string, args: string[]) => {
           const result = spawnSync("git", args, {
+            env: fixtureGitEnv(cwd, args),
             cwd,
             encoding: "utf8",
             windowsHide: true,
@@ -2213,6 +2223,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
             const publication=()=>action('コミットを送信')?.closest('form');
         `;
         const otherHead = spawnSync("git", ["rev-parse", "HEAD"], {
+          env: fixtureGitEnv(path.join(directory, "latest"), "rev-parse"),
           cwd: path.join(directory, "latest"),
           encoding: "utf8",
           windowsHide: true,
@@ -2325,6 +2336,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
         );
         const observed = normal as Record<string, unknown>;
         const remoteHead = spawnSync("git", ["rev-parse", "refs/heads/main"], {
+          env: fixtureGitEnv(path.join(directory, "remote.git"), "rev-parse"),
           cwd: path.join(directory, "remote.git"),
           encoding: "utf8",
           windowsHide: true,
@@ -2344,6 +2356,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
         });
         assert.equal(
           spawnSync("git", ["rev-parse", "HEAD"], {
+            env: fixtureGitEnv(path.join(directory, "latest"), "rev-parse"),
             cwd: path.join(directory, "latest"),
             encoding: "utf8",
             windowsHide: true,
@@ -2509,6 +2522,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
         assert.notEqual(directCommit, remoteHead.stdout.trim());
         const readCommit = (cwd: string, ref: string) => {
           const result = spawnSync("git", ["rev-parse", ref], {
+            env: fixtureGitEnv(cwd, "rev-parse"),
             cwd,
             encoding: "utf8",
             windowsHide: true,
@@ -2649,6 +2663,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
         });
         assert.equal(
           spawnSync("git", ["diff", "--cached", "--name-only"], {
+            env: fixtureGitEnv(path.join(directory, "next"), "diff"),
             cwd: path.join(directory, "next"),
             encoding: "utf8",
             windowsHide: true,
@@ -2657,6 +2672,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
         );
         assert.equal(
           spawnSync("git", ["rev-parse", "HEAD"], {
+            env: fixtureGitEnv(path.join(directory, "latest"), "rev-parse"),
             cwd: path.join(directory, "latest"),
             encoding: "utf8",
             windowsHide: true,

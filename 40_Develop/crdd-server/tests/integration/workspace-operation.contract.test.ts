@@ -10,6 +10,7 @@
  * @boundary RFD-IT-013=Direct Boundary: Host所有→借用Tree→Git固定・Reviewer投影
  */
 
+import { fixtureGitEnv } from "../support/fixture-git.ts";
 import assert from "node:assert/strict";
 import childProcess, { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -218,7 +219,11 @@ test("子の一覧と手動の展開はDirectとIsolationで同じ状態と結�
         "core.autocrlf=false",
         ...args,
       ],
-      { encoding: "utf8", windowsHide: true },
+      {
+        env: fixtureGitEnv(directory, args),
+        encoding: "utf8",
+        windowsHide: true,
+      },
     ).trim();
   const upstream = path.join(root, "fixture-child");
   fs.mkdirSync(upstream);
@@ -672,7 +677,11 @@ test("子の版の切替え・外しは親をステージせず、Directが使�
         "core.autocrlf=false",
         ...args,
       ],
-      { encoding: "utf8", windowsHide: true },
+      {
+        env: fixtureGitEnv(directory, args),
+        encoding: "utf8",
+        windowsHide: true,
+      },
     ).trim();
   const upstream = path.join(root, "fixture-child");
   fs.mkdirSync(upstream);
@@ -2063,7 +2072,7 @@ test("作成途中の独立作業領域は対象を確認できた場合だけ�
     const ref = childProcess.spawnSync(
       "git",
       ["show-ref", "--exists", `refs/heads/${brokenTarget.branch}`],
-      { cwd: root, windowsHide: true },
+      { env: fixtureGitEnv(root, "show-ref"), cwd: root, windowsHide: true },
     );
     assert.equal(ref.status, 2);
     assert.equal(git("rev-parse", "HEAD"), input.baseCommit);
@@ -2764,6 +2773,7 @@ test("分割保存のIsolation作成はGit確定後にだけ専用Queueを公開
   assert.equal(fs.existsSync(refOnlyParent), false);
   assert.equal(
     childProcess.spawnSync("git", ["show-ref", "--exists", refOnlyName], {
+      env: fixtureGitEnv(root, "show-ref"),
       cwd: root,
       windowsHide: true,
     }).status,
@@ -2833,6 +2843,7 @@ test("受付中にマージ競合が始まってもObjectiveは動かず、通�
   const root = directory.path;
   const git = (cwd: string, ...args: string[]) =>
     execFileSync("git", args, {
+      env: fixtureGitEnv(cwd, args),
       cwd,
       windowsHide: true,
       encoding: "utf8",
@@ -3364,6 +3375,7 @@ test("分割保存のDirect実行とGit書込みは同じ実行枠で相互に�
   const root = directory.path;
   const git = (...args: string[]) =>
     execFileSync("git", args, {
+      env: fixtureGitEnv(root, args),
       cwd: root,
       windowsHide: true,
       encoding: "utf8",
@@ -3756,7 +3768,7 @@ test("Workspace親の削除後観測不明は未確認のまま保存へ返す",
     childProcess.spawnSync(
       "git",
       ["show-ref", "--exists", `refs/heads/${target.branch}`],
-      { cwd: root, windowsHide: true },
+      { env: fixtureGitEnv(root, "show-ref"), cwd: root, windowsHide: true },
     ).status,
     2,
   );
@@ -3792,14 +3804,7 @@ function fixtureGit(root: string, args: string[]) {
       ...args,
     ],
     {
-      env: {
-        ...Object.fromEntries(
-          Object.entries(process.env).filter(([key]) => !/^GIT_/iu.test(key)),
-        ),
-        GIT_CONFIG_GLOBAL: empty,
-        GIT_CONFIG_SYSTEM: empty,
-        GIT_TERMINAL_PROMPT: "0",
-      },
+      env: fixtureGitEnv(root, args),
       encoding: "utf8",
       windowsHide: true,
       timeout: 10_000,

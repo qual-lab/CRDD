@@ -10,6 +10,7 @@
  * @boundary Git、Work記録、Host、Executor、DIは実実装。実Docker・実AIは使わない。
  * @boundary EST-IT-004=Related 2 Blocks: 引渡し時の認可→試行の起動→Docker要求
  */
+import { fixtureGitEnv } from "../support/fixture-git.ts";
 import assert from "node:assert/strict";
 import childProcess, { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -1074,7 +1075,11 @@ test("Windows Only: 分割Taskの起動・取消・回収と終端保存を確�
         }
       };
       const git = (...args: string[]) =>
-        execFileSync("git", args, { cwd: root, windowsHide: true });
+        execFileSync("git", args, {
+          env: fixtureGitEnv(root, args),
+          cwd: root,
+          windowsHide: true,
+        });
       git("init", "--quiet", "--template=");
       fs.mkdirSync(path.join(root, ".git", "info"), { recursive: true });
       fs.writeFileSync(
@@ -3021,6 +3026,7 @@ test("Windows Only: 分割Taskの起動・取消・回収と終端保存を確�
                 const repository = getTestRepository(root);
                 assert.equal(repository.status, "completed");
                 const baseCommit = execFileSync("git", ["rev-parse", "HEAD"], {
+                  env: fixtureGitEnv(root, "rev-parse"),
                   cwd: root,
                   encoding: "utf8",
                 }).trim();
@@ -5287,11 +5293,7 @@ test("Windows Only: 分割試行の別Workspaceは片方の取消・失効・故
           ],
           {
             cwd: root,
-            env: {
-              ...process.env,
-              GIT_CONFIG_GLOBAL: "NUL",
-              GIT_CONFIG_SYSTEM: "NUL",
-            },
+            env: fixtureGitEnv(root, args),
             windowsHide: true,
           },
         );
@@ -5615,6 +5617,7 @@ for (const { withHome, resumeProof } of [
     );
     t.after(cleanup);
     execFileSync("git", ["init", "--quiet", "--template="], {
+      env: fixtureGitEnv(root, "init"),
       cwd: root,
       windowsHide: true,
     });

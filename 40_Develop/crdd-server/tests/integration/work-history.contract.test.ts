@@ -9,6 +9,7 @@
  * @scope 単体のWorkbench HTTPとMCPの照会、実行モデルの実保存。
  * @boundary 実AI・Docker・外部通信は対象外。
  */
+import { fixtureGitEnv } from "../support/fixture-git.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -45,6 +46,7 @@ test("確定した定義操作の履歴をRESTとMCPで新しい順に返し、�
     ["config", "--local", "user.email", "test@example.invalid"],
   ])
     execFileSync("git", ["-C", root, ...args], {
+      env: fixtureGitEnv(root, args),
       windowsHide: true,
       stdio: "pipe",
     });
@@ -137,11 +139,13 @@ test("確定した定義操作の履歴をRESTとMCPで新しい順に返し、�
       ["commit", "--quiet", "-m", "history fixture base"],
     ])
       execFileSync("git", ["-C", root, ...args], {
+        env: fixtureGitEnv(root, args),
         windowsHide: true,
         stdio: "pipe",
       });
     const git = (...args: string[]) =>
       execFileSync("git", ["-C", root, ...args], {
+        env: fixtureGitEnv(root, args),
         encoding: "utf8",
         windowsHide: true,
       }).trim();

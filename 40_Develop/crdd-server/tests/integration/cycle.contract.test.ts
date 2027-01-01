@@ -7,6 +7,7 @@
  * @scope 対象選定、時刻、処置と終了の各接続。起動時の中断回収の接続だけは自己生成Repositoryで起動し、実行モデルとCoordinatorの公開入口を代役にする。
  * @boundary 本番の見回りサービスと合成の時刻・登録・整理通知。
  */
+import { fixtureGitEnv } from "../support/fixture-git.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -392,7 +393,10 @@ test("起動したServerの見回りは中断した別Serverの試行をCoordina
     ["init", "--quiet", "--template="],
     ["config", "user.email", "test@example.invalid"],
   ])
-    execFileSync("git", ["-C", directory, ...args], { windowsHide: true });
+    execFileSync("git", ["-C", directory, ...args], {
+      env: fixtureGitEnv(directory, args),
+      windowsHide: true,
+    });
   const exclude = path.join(directory, ".git", "info", "exclude");
   fs.mkdirSync(path.dirname(exclude), { recursive: true });
   fs.writeFileSync(exclude, ".crdd/\n");

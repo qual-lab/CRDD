@@ -7,6 +7,7 @@
  * @scope version-control、fixed-snapshot、fixed-file-read
  * @boundary 固定Commitの公開File読取り。外部AI・Dockerなし。
  */
+import { fixtureGitEnv } from "../support/fixture-git.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -31,6 +32,7 @@ import { createRepositoryTestDirectory } from "../support/repository-test-direct
 /** 自己生成のRepositoryだけへ固定準備操作を発行する。 */
 function git(root: string, args: readonly string[]): string {
   return execFileSync("git", ["-C", root, ...args], {
+    env: fixtureGitEnv(root, args),
     encoding: "utf8",
     windowsHide: true,
   }).trim();

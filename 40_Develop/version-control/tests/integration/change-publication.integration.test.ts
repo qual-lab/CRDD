@@ -8,6 +8,7 @@
  * @scope version-control、git-adapter、local-repository、bare-remote
  * @boundary RFD-IT-014=Related 2 Blocks: Version Control Port→Git Adapter→Local bare Remote
  */
+import { fixtureGitEnv } from "../support/fixture-git.ts";
 import assert from "node:assert/strict";
 import childProcess, { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -58,6 +59,7 @@ const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
  */
 function git(cwd: string, ...args: readonly string[]): string {
   return execFileSync("git", args, {
+    env: fixtureGitEnv(cwd, args),
     cwd,
     encoding: "utf8",
     windowsHide: true,

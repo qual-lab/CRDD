@@ -6,6 +6,7 @@
  * @level IT
  * @boundary 合成リポジトリとVersion Control内部の読取り。
  */
+import { fixtureGitEnv } from "../support/fixture-git.ts";
 import assert from "node:assert/strict";
 import childProcess, { execFileSync, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -109,7 +110,11 @@ function fixture(t: TestContext) {
         "user.email=fixture@example.invalid",
         ...args,
       ],
-      { encoding: "utf8", windowsHide: true },
+      {
+        env: fixtureGitEnv(root, args),
+        encoding: "utf8",
+        windowsHide: true,
+      },
     ).trim();
   git("init", "--quiet", "--object-format=sha1");
   const commit = () => {
@@ -240,7 +245,11 @@ test("IsolationにDirectの固定子を取得し、Directを変更せず子か�
         "core.autocrlf=false",
         ...args,
       ],
-      { encoding: "utf8", windowsHide: true },
+      {
+        env: fixtureGitEnv(directory, args),
+        encoding: "utf8",
+        windowsHide: true,
+      },
     ).trim();
   const upstream = path.join(f.root, "fixture-child");
   fs.mkdirSync(upstream);
@@ -421,7 +430,11 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
         "core.autocrlf=false",
         ...args,
       ],
-      { encoding: "utf8", windowsHide: true },
+      {
+        env: fixtureGitEnv(directory, args),
+        encoding: "utf8",
+        windowsHide: true,
+      },
     ).trim();
   const upstream = path.join(f.root, "fixture-child");
   fs.mkdirSync(upstream);
@@ -523,7 +536,11 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
     const admin = path.join(control, ".git/modules/deps/lib");
     const succeeds = (args: string[]) => {
       try {
-        execFileSync("git", args, { stdio: "ignore", windowsHide: true });
+        execFileSync("git", args, {
+          env: fixtureGitEnv(f.root, args),
+          stdio: "ignore",
+          windowsHide: true,
+        });
         return true;
       } catch {
         return false;
@@ -827,6 +844,7 @@ test("版違いの子は戻さずに渡し、未展開の子は止めて手動�
   assert.equal(fs.statSync(path.join(directChild, ".git")).isDirectory(), true);
   assert.notEqual(
     spawnSync("git", ["rev-parse", "--verify", "--quiet", "HEAD"], {
+      env: fixtureGitEnv(directChild, "rev-parse"),
       cwd: directChild,
       windowsHide: true,
     }).status,
@@ -864,7 +882,11 @@ test("手元に無い子の版は取得待ちで止め、マージ後はgitlink�
         "protocol.file.allow=always",
         ...args,
       ],
-      { encoding: "utf8", windowsHide: true },
+      {
+        env: fixtureGitEnv(directory, args),
+        encoding: "utf8",
+        windowsHide: true,
+      },
     ).trim();
   const upstream = path.join(f.root, "fixture-child");
   fs.mkdirSync(upstream);
