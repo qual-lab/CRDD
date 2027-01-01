@@ -1,5 +1,5 @@
 import {all,any,bind,call,choose,concat,equals,event,messages,nodes,not,present,raised,repeat,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
-import type {Arranged,Child,ChildState,Command,Destination,Display,Exchange,FileAction,FileChange,Group,Kind,LeavePurpose,Listing,Message,MessageAnswer,Model,Operation,Origin,RowList,Rule,RulePart,Selection,SourceControlMethods as Methods,SourceControlScope as Scope,TermPart} from '@ui/Workbench/screens/SCR-000021'
+import type {Asked,Arranged,Child,ChildState,Command,Destination,Display,Exchange,FileAction,FileChange,Group,Kind,Listing,Model,Operation,Origin,RowList,Rule,RulePart,Selection,SourceControlMethods as Methods,SourceControlScope as Scope,TermPart} from '@ui/Workbench/screens/SCR-000021'
 import type {DiffViewerSummary} from '@ui/Standard/DiffViewer'
 import type {Press} from '@crdd/design/parts'
 /** 表示の並びと名前。切替の項目と、見本で選ぶ状態が、同じものを使う。 */
@@ -53,13 +53,8 @@ const firstPick=(view:View,changes:readonly FileChange[],history:readonly FileCh
 /** 初期値を求めるときに読める公開入力。 */
 type Start=Pick<Scope,'model'|'workspace'|'initialView'|'initialPosition'>
 const failed=str('Workbench.SourceControl.Result.Failed')
-/** 要求の一時的な番号。同じ種類の確認を、もう一度出したものと見分ける。 */
-let issued=0
-const newId=()=>'r'+(++issued)
-/** 答えを受けた要求。同じ確認への二度目の答えで、もう一度動かさない。 */
-const answered=new WeakSet<Message>()
 /** 失う内容のある操作と、その確認の種類。 */
-const losses={discard:'Workbench.SourceControl.DiscardChanges',unstage:'Workbench.SourceControl.UnstageWithLoss',stage:'Workbench.SourceControl.ReplaceStagedChanges'} as const
+const losses={discard:'DiscardChanges',unstage:'UnstageWithLoss',stage:'ReplaceStagedChanges'} as const
 /** 対象を読めていない間の値。取得中・取得できない・読む権限がないを分ける。 */
 const byStatus=(loading:Value,failure:Value,denied:Value):Value=>choose(equals('model.status','loading'),loading,choose(equals('model.status','failure'),failure,denied))
 const unread=byStatus(str('Workbench.SourceControl.Status.Loading'),str('Workbench.SourceControl.Status.Failure'),str('Workbench.SourceControl.Status.Denied'))
@@ -79,6 +74,8 @@ const lose=(title:Str,loss:Str,action:Str):Placed=>confirm({title,loss,action,ab
  notice('Unread','Alert',not('ready'),words(unread)),
  notice('Lapsed','Alert',all('ready','lapsed'),words(str('Workbench.SourceControl.Message.TargetChanged')))
 ]})
+/** 確認を出したときの版のまま、操作できる状態か。 */
+const sameRevision=({model}:Scope,{revision}:{revision:number})=>revision===model.revision,isReady=({ready}:Scope)=>ready
 const asked={confirm:{note:'確定'},cancel:{note:'取消。閉じる・Esc も同じ'}}
 const aimed={paths:'text[]',partial:'text[]',revision:'number'} as const
 const stagedLoss=str('Workbench.SourceControl.Message.StagedLoss',{count:bind('args.paths.length'),paths:bind('args.paths'),partial:bind('args.partial')})
@@ -601,8 +598,6 @@ export default {
   // 送受信。
   trackingName:{type:'text',get:({model}:Scope)=>model.source?.tracking??''},
   exchanging:{type:'Exchange?',state:true,resets:['workspace.id'],note:'相手と版を確かめている、取り込みか送信'},
-  // 確認。取り消せば、対象・入力・選択を保つ。
-  request:{type:'Message?',state:true,resets:['workspace.id'],note:'答えを待つ確認。一度に一件だけを持つ'},
   main:{type:'boolean',get:({workspace}:Scope)=>workspace.kind==='Direct',note:'対象の作業領域が、リポジトリ本体（Direct）か。変更レビューだけは、本体では比べる相手がない'},
   view:{type:'Display',get:({display,narrow}:Scope)=>narrow&&display==='both'?'list':display,note:'一覧・詳細のどちらを見せるか。狭い幅では片方だけを見せる'},
   detail:{type:'boolean',get:({display}:Scope)=>display==='detail'},
@@ -636,15 +631,6 @@ export default {
   lastStep:{type:'number',get:({log}:Scope)=>log?2:1,note:'狭い幅で、詳細を見せる段'},
   step:{type:'number',get:({log,detail,column,lastStep}:Scope)=>detail?lastStep:log?column:0,note:'狭い幅で見せている段。履歴は、履歴・変更・差分の三段'},
   commit:{type:'Committing',get:({model,draft,base,composing}:Scope)=>({draft,open:composing,moved:base!==model.revision,ready:!!model.index.length&&!!draft.trim()&&!model.merging})},
-  lapsed:{type:'boolean',note:'確認を出した後に、その対象が変わったか',get:({model,request}:Scope)=>{
-   switch(request?.kind){
-    case 'Workbench.SourceControl.DeleteRule':return !model.ignore.includes(request.args.pattern)
-    case 'Workbench.SourceControl.RemoveChild':return request.args.revision!==model.revision||!model.subs.some(c=>c.name===request.args.name&&!c.dirty&&!c.unsent)
-    case 'Workbench.SourceControl.DiscardChanges':case 'Workbench.SourceControl.UnstageWithLoss':case 'Workbench.SourceControl.ReplaceStagedChanges':case 'Workbench.SourceControl.RecheckCommit':
-     return request.args.revision!==model.revision
-    default:return false
-   }
-  }},
   rules:{type:'Rule[]',get:({model}:Scope)=>rulesOf(model)},
   ownRules:{type:'RuleGroup',get:({model,rules,terms,closed}:Scope)=>({rules:rules.filter(r=>!r.locked&&matches(r.raw,terms.ignore)),total:model.ignore.length,folded:closed.ownRules})},
   standardRules:{type:'RuleGroup',get:({model,rules,terms,closed}:Scope)=>({rules:rules.filter(r=>r.locked&&matches(r.raw,terms.ignore)),total:model.standard.length,folded:closed.standardRules})},
@@ -682,8 +668,7 @@ export default {
   openApart:{args:['text'],note:'コミットの参照先を、この表示を残して別に開く要求'},
   inquire:{args:['Inquiry'],returns:'text?',note:'除外の問い合わせ。パターンは追加できない理由、パスは除外の判定の文を返す。判定の規則は画面の外が持つ'},
   goBack:{note:'元の画面へ戻る要求。戻る前の未保存の確認は、置く側が行う'},
-  detach:{args:['Detail[]'],note:'今の表示を表す条件を添えて、同じ画面を別に開くよう求める'},
-  decideLeave:{args:['text','boolean'],note:'confirmLeave への答え。頼まれたときの番号を添える。true なら入力を破棄して離れてよく、false ならとどまる。答えた時点では入力を消さない。移れなければ、入力・選択・検証の結果はそのまま残る'}
+  detach:{args:['Detail[]'],note:'今の表示を表す条件を添えて、同じ画面を別に開くよう求める'}
  },
  // 処理は、利用者の操作ごとに分ける。外への要求は execute・open・inquire だけを通す。
  methods:{
@@ -759,18 +744,18 @@ export default {
    }
    dispatch({action:'refresh'})
   }},
-  handleFiles:{args:['Group','FileAction'],note:'選んだファイルのステージ・解除・破棄。失う内容があれば確認する',run:({group,selectedFiles,unready,conflicted,model,dispatch,setRequest}:Methods,of:Group,action:FileAction)=>{
+  handleFiles:{args:['Group','FileAction'],note:'選んだファイルのステージ・解除・破棄。失う内容があれば確認する',run:({group,selectedFiles,unready,conflicted,model,dispatch,ask}:Methods,of:Group,action:FileAction)=>{
    if(group!==of||!selectedFiles.length||action==='stage'&&unready||action==='discard'&&conflicted)return
    const paths=pathsOf(selectedFiles),staged=pathsOf(model.index),partial=pathsOf(model.changes.filter(f=>paths.includes(f.path)&&staged.includes(f.path)))
    if(action!=='discard'&&!partial.length)dispatch({action,paths,revision:model.revision})
-   else setRequest({id:newId(),kind:losses[action],args:{paths,partial,revision:model.revision}})
+   else ask(losses[action],{paths,partial,revision:model.revision})
   }},
   openCommit:{args:['boolean'],run:({setComposing}:Methods,on:boolean)=>setComposing(on)},
   writeMessage:{args:['text'],run:({draft,setDraft,setBase,model}:Methods,value:string)=>{if(!draft)setBase(model.revision);setDraft(value)}},
-  discardDraft({setRequest}:Methods){setRequest({id:newId(),kind:'Workbench.SourceControl.DiscardDraft'})},
+  discardDraft({ask}:Methods){ask('DiscardDraft')},
   // 版は、下書きの対象か、再確認で示した対象のものを渡す。確定するまでに対象が変わっていれば、受けた側が拒める。
-  requestCommit:{note:'対象が変わっていれば、再確認へ進む',run:({commit,model,draft,base,setRequest,dispatch}:Methods)=>{
-   if(commit.moved)setRequest({id:newId(),kind:'Workbench.SourceControl.RecheckCommit',args:{revision:model.revision}});else dispatch({action:'commit',message:draft,revision:base})
+  requestCommit:{note:'対象が変わっていれば、再確認へ進む',run:({commit,model,draft,base,ask,dispatch}:Methods)=>{
+   if(commit.moved)ask('RecheckCommit',{revision:model.revision});else dispatch({action:'commit',message:draft,revision:base})
   }},
   chooseCommit:{args:['text'],run:({narrow,advance,setColumn,setOrigins,model,commitId,setChosenCommit,setAnchor,picked,setChosen}:Methods,id:string)=>{
    // 広い幅で選び直したら、狭い幅で進んでいた段と戻り先を持ち越さない。
@@ -796,7 +781,7 @@ export default {
   foldRules:{args:['RulePart'],run:({setClosed}:Methods,part:RulePart)=>setClosed(old=>({...old,[part]:!old[part]}))},
   foldAllRules:{args:['boolean'],run:({setClosed}:Methods,on:boolean)=>setClosed({ownRules:on,standardRules:on})},
   chooseRule:{args:['text'],run:({setChosenRule,narrow,advance}:Methods,key:string)=>{setChosenRule(key);if(narrow)advance({from:'row',list:'rules',key})}},
-  deleteRule({model,rule,setRequest}:Methods){if(rule&&model.edit)setRequest({id:newId(),kind:'Workbench.SourceControl.DeleteRule',args:{pattern:rule.raw}})},
+  deleteRule({model,rule,ask}:Methods){if(rule&&model.edit)ask('DeleteRule',{pattern:rule.raw})},
   startRule({setWriting,narrow,advance,switchPane}:Methods){setWriting(true);if(narrow)advance({from:'start'});else switchPane('both')},
   openRule:{args:['boolean'],run:({setWriting}:Methods,on:boolean)=>setWriting(on)},
   writeRule:{args:['text'],run:({setPattern,setRefusal,inquire}:Methods,pattern:string)=>{setPattern(pattern);setRefusal(undefined);if(pattern)setRefusal(inquire({about:'pattern',pattern}))}},
@@ -837,37 +822,13 @@ export default {
   completeMerge:{note:'競合がすべてステージされた取り込みを、コミットとして完了する',run:({conflicts,completing,model,perform,afterUpdate,children}:Methods)=>{if(conflicts||completing||!model.merging)return;if(perform({do:'completeMerge',revision:model.revision}))afterUpdate(()=>children.StatusArea?.focus())}},
   alignChild:{note:'子の版を、親の記録に合わせる',run:({model,child,waiting,alignment,perform}:Methods)=>{if(child&&!child.missing&&!waiting&&!alignment&&child.record!==child.head)perform({do:'switchChild',name:child.name,version:child.record,revision:model.revision})}},
   fetchChild:{note:'子の版を取得する。現在の版は変えない',run:({child,waiting,perform}:Methods)=>{if(child&&!waiting)perform({do:'fetchChild',name:child.name})}},
-  askRemoveChild:{run:({model,child,removal,waiting,setRequest}:Methods)=>{if(child&&!removal&&!waiting)setRequest({id:newId(),kind:'Workbench.SourceControl.RemoveChild',args:{name:child.name,path:child.path,revision:model.revision}})}},
+  askRemoveChild:{run:({model,child,removal,waiting,ask}:Methods)=>{if(child&&!removal&&!waiting)ask('RemoveChild',{name:child.name,path:child.path,revision:model.revision})}},
   showChild:{public:true,args:['text','text'],note:'加えたか、版を替えた子を選び、結果を示す。置く側が、重ねた画面を閉じた後に使う',run:({page,switchView,setChosenChild,setTerms,setChildState,setResult,narrow,arrange,afterUpdate,children}:Methods,name:string,text:string)=>{
    if(page!=='subs')switchView('subs')
    setTerms(old=>({...old,subs:''}));setChildState('');setChosenChild(name);setResult(text);if(narrow)arrange('detail')
    afterUpdate(()=>children.ChildDetail?.focus())
   }},
   showTree:{public:true,note:'作業ツリーの変更を示す。取り込みの後に、置く側が使う。焦点は、置く側が続けて移す',run:({switchView}:Methods)=>switchView('tree')},
-  // 置いた側が、この画面を離れる前に使う。離れる先は置いた側が持ち、画面は利用者の答えだけを返す。
-  unsaved:{public:true,returns:'boolean',note:'未保存の入力があるか',run:({draft,pattern}:Methods)=>!!draft||!!pattern},
-  confirmLeave:{public:true,args:['text','LeavePurpose'],note:'失う内容と目的を示して利用者に確かめ、受け取った番号を添えて decideLeave で答える',run({draft,pattern,setRequest}:Methods,turn:string,purpose:LeavePurpose){setRequest({id:newId(),kind:'Workbench.SourceControl.LeaveWithUnsavedChanges',args:{turn,purpose,draft:!!draft,pattern:!!pattern}})}},
-  answer:{args:['MessageAnswer'],note:'確認への答え。待っている確認と違う答えと、二度目の答えは使わない。確定は、対象が確認を出したときのままの間だけ行う',run:({request,setRequest,ready,lapsed,commit,draft,setDraft,decideLeave,dispatch,execute,perform,setChosenChild,setChosenRule,setResult,setJudged,narrow,afterUpdate,children}:Methods,to:MessageAnswer)=>{
-   if(!request||request.id!==to.id||answered.has(request))return
-   const go=to.answer==='confirm',leave=request.kind==='Workbench.SourceControl.LeaveWithUnsavedChanges'?request:undefined,draftOnly=request.kind==='Workbench.SourceControl.DiscardDraft'
-   if(go&&!leave&&!draftOnly&&(!ready||lapsed))return
-   if(go&&request.kind==='Workbench.SourceControl.RecheckCommit'&&!commit.ready)return
-   answered.add(request);setRequest(undefined)
-   // 離れる確認では破棄への同意だけを返し、入力は消さない。移れたときに、画面が外れるか、作業領域が替わって消える。
-   if(leave){decideLeave(leave.args.turn,go);return}
-   if(!go)return
-   switch(request.kind){
-    case 'Workbench.SourceControl.DiscardDraft':setDraft('');afterUpdate(()=>children.CommitToggle?.focus());return
-    case 'Workbench.SourceControl.DeleteRule':
-     if(execute({action:'include',pattern:request.args.pattern})){setChosenRule('');setJudged('');afterUpdate(()=>(narrow?children.RuleDetail:children.RuleList)?.focus())}else setResult(failed)
-     return
-    case 'Workbench.SourceControl.RemoveChild':if(perform({do:'removeChild',name:request.args.name,revision:request.args.revision})){setChosenChild(undefined);afterUpdate(()=>children.ChildList?.focus())}return
-    case 'Workbench.SourceControl.DiscardChanges':dispatch({action:'discard',paths:request.args.paths,revision:request.args.revision});return
-    case 'Workbench.SourceControl.UnstageWithLoss':dispatch({action:'unstage',paths:request.args.paths,revision:request.args.revision});return
-    case 'Workbench.SourceControl.ReplaceStagedChanges':dispatch({action:'stage',paths:request.args.paths,revision:request.args.revision});return
-    case 'Workbench.SourceControl.RecheckCommit':dispatch({action:'commit',message:draft,revision:request.args.revision})
-   }
-  }},
   // 焦点。どこへ移すかだけを決め、置いた部品の公開の処理へ頼む。
   focusPane:{args:['Display'],note:'広い幅で、見せた側の操作へ移す',run:({page,children}:Methods,to:Display)=>{
    if(to==='detail')({tree:children.TreeWiden,review:children.ReviewWiden,log:children.LogWiden,subs:children.ChildWiden,ignore:children.RuleWiden})[page]?.focus()
@@ -897,24 +858,42 @@ export default {
    return lists[list]?.focus(at)??false
   }}
  },
+ guards:{LeaveGuard:{when:({draft,pattern}:Scope)=>!!draft||!!pattern,ask:'LeaveWithUnsavedChanges',args:({draft,pattern}:Scope)=>({draft:!!draft,pattern:!!pattern})}},
+ asking:{resets:['workspace.id']},
  messages:{
-  DiscardDraft:{key:'K006',note:'書きかけのコミットメッセージだけを消す前',events:asked,priority:'Normal',composition:confirm({title:str('Workbench.SourceControl.Message.DiscardDraft'),loss:str('Workbench.SourceControl.Message.DiscardDraftLoss'),action:str('Standard.Action.Discard')})},
-  LeaveWithUnsavedChanges:{key:'K007',note:'未保存の入力を残したまま、別の画面・作業領域・実行へ移るか、ログアウトする前。文は目的（purpose）で替える',args:{turn:'text',purpose:'LeavePurpose',draft:'boolean',pattern:'boolean'},events:asked,priority:'Normal',composition:confirm({
+  DiscardDraft:{key:'K006',note:'書きかけのコミットメッセージだけを消す前',events:asked,
+   confirm:({setDraft,afterUpdate,children}:Methods)=>{setDraft('');afterUpdate(()=>children.CommitToggle?.focus())},
+   priority:'Normal',composition:confirm({title:str('Workbench.SourceControl.Message.DiscardDraft'),loss:str('Workbench.SourceControl.Message.DiscardDraftLoss'),action:str('Standard.Action.Discard')})},
+  LeaveWithUnsavedChanges:{key:'K007',note:'未保存の入力を残したまま、別の画面・作業領域・実行へ移るか、ログアウトする前。文は目的（purpose）で替える',args:{purpose:'LeavePurpose',draft:'boolean',pattern:'boolean'},events:asked,priority:'Normal',composition:confirm({
    title:str('Workbench.SourceControl.Message.Leave'),
    loss:choose(equals('args.purpose','SignOut'),losing(str('Workbench.SourceControl.Message.SignOutBoth'),str('Workbench.SourceControl.Message.SignOutDraft'),str('Workbench.SourceControl.Message.SignOutPattern')),
     losing(str('Workbench.SourceControl.Message.LeaveBoth'),str('Workbench.SourceControl.Message.LeaveDraft'),str('Workbench.SourceControl.Message.LeavePattern'))),
    action:choose(equals('args.purpose','SignOut'),str('Workbench.SourceControl.Message.DiscardAndSignOut'),str('Workbench.SourceControl.Message.DiscardAndLeave'))
   })},
-  DeleteRule:{key:'K008',note:'利用者が書いた除外パターンを消す前。標準のパターンは消せない',args:{pattern:'text'},events:asked,priority:'Normal',composition:lose(str('Workbench.SourceControl.Message.DeleteRule'),str('Workbench.SourceControl.Message.DeleteRuleLoss',{pattern:bind('args.pattern')}),str('Standard.Action.Delete'))},
-  DiscardChanges:{key:'K009',note:'手元のファイルの変更を捨てる前',args:aimed,events:asked,priority:'Normal',composition:lose(str('Workbench.SourceControl.Message.DiscardChanges'),str('Workbench.SourceControl.Message.DiscardChangesLoss',{count:bind('args.paths.length'),paths:bind('args.paths')}),str('Workbench.SourceControl.Stage.Discard'))},
-  UnstageWithLoss:{key:'K010',note:'ステージだけにある編集を失う、ステージ解除の前',args:aimed,events:asked,priority:'Normal',composition:lose(str('Workbench.SourceControl.Message.Unstage'),stagedLoss,str('Workbench.SourceControl.Stage.Remove'))},
-  ReplaceStagedChanges:{key:'K011',note:'ステージだけにある編集を失う、ステージの前',args:aimed,events:asked,priority:'Normal',composition:lose(str('Workbench.SourceControl.Message.Replace'),stagedLoss,str('Workbench.SourceControl.Stage.Replace'))},
-  RecheckCommit:{key:'K012',note:'下書きを書いた後に対象が変わったまま、コミットを確定する前',args:{revision:'number'},events:asked,priority:'Normal',composition:confirm({
+  DeleteRule:{key:'K008',note:'利用者が書いた除外パターンを消す前。標準のパターンは消せない',args:{pattern:'text'},events:asked,
+   can:isReady,still:({model}:Scope,{pattern}:Asked<'DeleteRule'>)=>model.ignore.includes(pattern),confirm:({execute,setChosenRule,setJudged,setResult,narrow,afterUpdate,children}:Methods,{pattern}:Asked<'DeleteRule'>)=>{
+    if(execute({action:'include',pattern})){setChosenRule('');setJudged('');afterUpdate(()=>(narrow?children.RuleDetail:children.RuleList)?.focus())}else setResult(failed)
+   },
+   priority:'Normal',composition:lose(str('Workbench.SourceControl.Message.DeleteRule'),str('Workbench.SourceControl.Message.DeleteRuleLoss',{pattern:bind('args.pattern')}),str('Standard.Action.Delete'))},
+  DiscardChanges:{key:'K009',note:'手元のファイルの変更を捨てる前',args:aimed,events:asked,
+   can:isReady,still:sameRevision,confirm:({dispatch}:Methods,{paths,revision}:Asked<'DiscardChanges'>)=>dispatch({action:'discard',paths,revision}),
+   priority:'Normal',composition:lose(str('Workbench.SourceControl.Message.DiscardChanges'),str('Workbench.SourceControl.Message.DiscardChangesLoss',{count:bind('args.paths.length'),paths:bind('args.paths')}),str('Workbench.SourceControl.Stage.Discard'))},
+  UnstageWithLoss:{key:'K010',note:'ステージだけにある編集を失う、ステージ解除の前',args:aimed,events:asked,
+   can:isReady,still:sameRevision,confirm:({dispatch}:Methods,{paths,revision}:Asked<'UnstageWithLoss'>)=>dispatch({action:'unstage',paths,revision}),
+   priority:'Normal',composition:lose(str('Workbench.SourceControl.Message.Unstage'),stagedLoss,str('Workbench.SourceControl.Stage.Remove'))},
+  ReplaceStagedChanges:{key:'K011',note:'ステージだけにある編集を失う、ステージの前',args:aimed,events:asked,
+   can:isReady,still:sameRevision,confirm:({dispatch}:Methods,{paths,revision}:Asked<'ReplaceStagedChanges'>)=>dispatch({action:'stage',paths,revision}),
+   priority:'Normal',composition:lose(str('Workbench.SourceControl.Message.Replace'),stagedLoss,str('Workbench.SourceControl.Stage.Replace'))},
+  RecheckCommit:{key:'K012',note:'下書きを書いた後に対象が変わったまま、コミットを確定する前',args:{revision:'number'},events:asked,
+   can:({ready,commit}:Scope)=>ready&&commit.ready,still:sameRevision,confirm:({draft,dispatch}:Methods,{revision}:Asked<'RecheckCommit'>)=>dispatch({action:'commit',message:draft,revision}),
+   priority:'Normal',composition:confirm({
    title:str('Workbench.SourceControl.Message.Moved'),
    loss:choose(not('ready'),unread,choose('lapsed',str('Workbench.SourceControl.Message.MovedAgain'),str('Workbench.SourceControl.Message.CommitTargets',{paths:bind('stagedPaths')}))),
    action:str('Workbench.SourceControl.Commit.ConfirmRun'),tone:'Primary',able:all('ready',not('lapsed'),'commit.ready')
   })},
-  RemoveChild:{key:'K016',note:'サブモジュールを親から外す前。手元のコピーも消える',args:{name:'text',path:'text',revision:'number'},events:asked,priority:'Normal',composition:lose(str('Workbench.SourceControl.Submodule.Remove'),str('Workbench.SourceControl.Submodule.RemoveLoss',{name:bind('args.name'),path:bind('args.path')}),str('Workbench.SourceControl.Submodule.RemoveRun'))},
+  RemoveChild:{key:'K016',note:'サブモジュールを親から外す前。手元のコピーも消える',args:{name:'text',path:'text',revision:'number'},events:asked,
+   can:isReady,still:({model}:Scope,{name,revision}:Asked<'RemoveChild'>)=>revision===model.revision&&model.subs.some(c=>c.name===name&&!c.dirty&&!c.unsent),confirm:({perform,setChosenChild,afterUpdate,children}:Methods,{name,revision}:Asked<'RemoveChild'>)=>{if(perform({do:'removeChild',name,revision})){setChosenChild(undefined);afterUpdate(()=>children.ChildList?.focus())}},
+   priority:'Normal',composition:lose(str('Workbench.SourceControl.Submodule.Remove'),str('Workbench.SourceControl.Submodule.RemoveLoss',{name:bind('args.name'),path:bind('args.path')}),str('Workbench.SourceControl.Submodule.RemoveRun'))},
   PushCompleted:{key:'K013',note:'プッシュが相手に届いたと確かめられたとき。受け付けただけの間は出さない',args:{scope:'text',branch:'text'},events:{close:{note:'閉じる'}},priority:'Low',duration:6000,common:true,
    composition:{part:'Toast',of:'Toast.Primary',props:{tone:'Success',icon:'check',onClose:event('close')},children:[words(str('Workbench.SourceControl.Message.Pushed',{branch:bind('args.branch')}))]}}
  },
@@ -971,6 +950,6 @@ export default {
     split('Ignore',all('shown',on('ignore')),...ignore)
    ]
   }},
-  messages('request',event('answer',raised(0)))
+  messages()
  ]}
 } satisfies ScreenDefinition

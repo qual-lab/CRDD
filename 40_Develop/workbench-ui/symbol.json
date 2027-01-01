@@ -536,7 +536,7 @@
       ],
       "verifies": [
         "design-system-builder.flow.scenes",
-        "design-system-builder.flow.explore",
+        "design-system-builder.flow.operate",
         "design-system-builder.build.flow"
       ]
     },

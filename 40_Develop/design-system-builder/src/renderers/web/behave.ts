@@ -17,7 +17,7 @@ type Methods = Readonly<
   Record<string, (scope: never, ...args: never[]) => unknown>
 >;
 /** 描画から使う、算出値と、値を渡し済みの処理。 */
-export type Behaved<G extends Getters, M extends Methods> = {
+type Behaved<G extends Getters, M extends Methods> = {
   readonly [K in keyof G]: ReturnType<G[K]>;
 } & {
   readonly [K in keyof M]: M[K] extends (

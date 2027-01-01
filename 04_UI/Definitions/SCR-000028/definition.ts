@@ -1,5 +1,5 @@
 import {all,any,bind,choose,concat,equals,event,messages,nodes,not,present,raised,repeat,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
-import type {Carried,Choice,Form,Input,LeavePurpose,MeetingsMethods as Methods,MeetingsScope as Scope,Message,MessageAnswer,Task,Terms} from '@ui/Workbench/screens/SCR-000028'
+import type {Asked,Carried,Choice,Form,Input,MeetingsMethods as Methods,MeetingsScope as Scope,Task,Terms} from '@ui/Workbench/screens/SCR-000028'
 import type {Action,Reference} from '@ui/Workbench/screens/SCR-000026'
 type Box=Readonly<Record<string,Value>>
 const words=(value:Value):Placed=>({value})
@@ -93,11 +93,6 @@ const minutesFields=():readonly Placed[]=>{
 }
 const lowPage={Area:{Header:{Container:{MaxHeight:{value:65,unit:'%'},Scroll:'Vertical'}}},Body:{Container:{Scroll:'Vertical'}}}
 const lowRegion={Container:{MinHeight:'Semantic.Base.Structural.Region.MinHeight'}}
-let issued=0
-/** 要求ごとの番号。同じ内容の確認を続けて出しても、別の要求として扱う。 */
-const newId=()=>'m'+(++issued)
-/** 答えを受けた確認。二度目の答えで、もう一度動かさない。 */
-const answered=new WeakSet<Message>()
 const two=(n:number)=>String(n).padStart(2,'0')
 const short=(iso:string)=>{const [,m,d]=iso.split('-');return Number(m)+'/'+Number(d)}
 const name=str('Workbench.Function.Meetings')
@@ -253,7 +248,6 @@ export default {
   failure:{type:'str?',state:true,note:'保存できなかった理由'},
   sent:{type:'text?',state:true,note:'いまの欄から出した、結果が分からない依頼の番号。この依頼の結果だけで、欄を閉じる'},
   result:{type:'Result?',state:true,note:'最後の操作の結果と、その対象'},
-  request:{type:'Message?',state:true,resets:['memoryId']},
   fresh:{type:'boolean',note:'まだ選び直していない、新しい対象が着いているか',get:({arrival,taken}:Scope)=>!!arrival&&taken!==arrival.turn},
   terms:{type:'Terms',note:'新しい対象が着いたら、その対象を一覧で見失わないよう条件を外す',get:({arrival,given}:Scope)=>given&&given.turn===(arrival?.turn??0)?given:empty},
   filtered:{type:'boolean',get:({terms}:Scope)=>!!(terms.query||terms.month||terms.person)},
@@ -315,8 +309,7 @@ export default {
   refresh:{returns:'boolean',note:'最新の記録を取り直す要求。取り直せたら true'},
   open:{args:['Topics.Reference'],note:'宿題・トピックの、記録がある画面へ進む要求'},
   create:{note:'会議を新しく登録する画面を重ねる要求。選んでいる会議は渡さない'},
-  goBack:{note:'元の画面へ戻る要求'},
-  decideLeave:{args:['text','boolean'],note:'confirmLeave への答え。true なら入力を破棄して離れてよい。答えた時点では入力を消さない'}
+  goBack:{note:'元の画面へ戻る要求'}
  },
  methods:{
   fill:{args:['InputPart','text'],run:({input:x,setInput}:MinutesState,part:'title'|'held'|'summary',value:string)=>setInput({...x,[part]:value})},
@@ -327,8 +320,8 @@ export default {
   dropAgenda:{args:['text'],run:({input:x,setInput}:MinutesState,id:string)=>setInput({...x,agenda:x.agenda.filter(g=>g.id!==id)})},
   show:{args:['Display'],run:({setDisplay}:Methods,to:'both'|'detail')=>setDisplay(to)},
   keep:{args:['text','number'],note:'利用者の選択として覚える。対象のない結果は、次の対象を選んだら消す',run:({arrival,result,setResult,setChosenId,setChosenStep,setTaken}:Methods,id:string,step:number)=>{setChosenId(id);setChosenStep(step);setTaken(arrival?.turn);if(result&&!result.target)setResult(undefined)}},
-  choose:{args:['text'],note:'別の会議を選ぶ。書きかけの入力があれば、先に確かめる',run:({selectedId,written,keep,setForm,setCameFrom,setRequest}:Methods,id:string)=>{
-   if(id!==selectedId&&written){setRequest({id:newId(),kind:'Workbench.Meetings.Discard',args:{next:id}});return}
+  choose:{args:['text'],note:'別の会議を選ぶ。書きかけの入力があれば、先に確かめる',run:({selectedId,written,keep,setForm,setCameFrom,ask}:Methods,id:string)=>{
+   if(id!==selectedId&&written){ask('Discard',{next:id});return}
    if(id!==selectedId){setForm(undefined);setCameFrom(undefined)}
    keep(id,1)
   }},
@@ -354,7 +347,7 @@ export default {
   }},
   openTask:{args:['text'],run:({meeting:m,waiting,begin,setTask}:Methods,agenda:string)=>{if(m&&!waiting){setTask(noTask);begin({mode:'Homework',target:m.id,revision:m.revision,agenda})}}},
   fillTask:{args:['TaskPart','text'],run:({task,setTask}:Methods,at:keyof Task,value:string)=>setTask({...task,[at]:value})},
-  askClose:{run:({written,close,setRequest}:Methods)=>{if(written)setRequest({id:newId(),kind:'Workbench.Meetings.Discard',args:{next:''}});else close()}},
+  askClose:{run:({written,close,ask}:Methods)=>{if(written)ask('Discard',{next:''});else close()}},
   close:{note:'入力の欄を閉じ、欄を開いた節へ戻る',run:({form,setForm,setSent,setFailure,afterUpdate,children}:Methods)=>{
    setForm(undefined);setSent(undefined);setFailure(undefined)
    const section=form?.mode==='Minutes'?'now':'notes'
@@ -371,7 +364,7 @@ export default {
    setResult({target:f.target,text:r.text});close()
    afterUpdate(()=>children.MeetingSections?.visit(f.mode==='Minutes'?'now':'notes'))
   }},
-  askRemove:{run:({meeting:m,setRequest}:Methods)=>{if(m)setRequest({id:newId(),kind:'Workbench.Meetings.RemoveMeeting',args:{id:m.id,title:m.title,revision:m.revision}})}},
+  askRemove:{run:({meeting:m,ask}:Methods)=>{if(m)ask('RemoveMeeting',{id:m.id,title:m.title,revision:m.revision})}},
   remove:{args:['text','number'],note:'消した後は、何も選ばず、一覧の側で結果を示す',run:({execute,setResult,setChosenId,setChosenStep,arrival,setTaken,waiting,afterUpdate,children}:Methods,id:string,revision:number)=>{
    if(waiting)return
    const r=execute({do:'removeMeeting',id,revision})
@@ -388,18 +381,6 @@ export default {
    setSent(undefined)
    if(r.status==='Done')close();else setFailure(r.text)
   }},
-  unsaved:{public:true,returns:'boolean',note:'未保存の入力があるか',run:({written}:Methods)=>written},
-  confirmLeave:{public:true,args:['text','LeavePurpose'],note:'失う内容と目的を示して利用者に確かめ、受け取った番号を添えて decideLeave で答える',run:({setRequest}:Methods,turn:string,purpose:LeavePurpose)=>setRequest({id:newId(),kind:'Workbench.Meetings.LeaveWithInput',args:{turn,purpose}})},
-  settle:{args:['MessageAnswer'],note:'確認への答え。待っている確認と違う答えと、二度目の答えは使わない',run:({request,setRequest,decideLeave,keep,setForm,close,remove}:Methods,to:MessageAnswer)=>{
-   if(!request||request.id!==to.id||answered.has(request))return
-   answered.add(request);setRequest(undefined)
-   const go=to.answer==='confirm'
-   if(request.kind==='Workbench.Meetings.LeaveWithInput'){decideLeave(request.args.turn,go);return}
-   if(!go)return
-   if(request.kind==='Workbench.Meetings.RemoveMeeting')remove(request.args.id,request.args.revision)
-   else if(request.args.next){setForm(undefined);keep(request.args.next,1)}
-   else close()
-  }},
   focus:{public:true,note:'内容へ焦点を移す。議題・引き継ぎを指して開いたときと、参照先から戻ったときは、その節へ移す',run:({arrival,fresh,spot,selectedId,refs,narrow,step,children}:Methods)=>{
    const row=!fresh&&spot?.id===selectedId&&spot.section==='refs'?refs.findIndex(x=>x.to.item===spot.row):-1
    if(row>=0&&children.Refs?.focus(row))return
@@ -408,10 +389,16 @@ export default {
    else (narrow&&!step?children.Listing:children.Detail??children.Listing)?.focus()
   }}
  },
+ guards:{LeaveGuard:{when:'written',ask:'LeaveWithInput'}},
+ asking:{resets:['memoryId']},
  messages:{
-  Discard:{key:'K004',note:'書きかけの入力を残したまま、欄を閉じるか、別の会議を選ぶ前。next は選ぼうとした会議',args:{next:'text'},events:asked,priority:'Normal',composition:discard(str('Workbench.Shared.DiscardLoss'))},
-  LeaveWithInput:{key:'K007',note:'書きかけの入力を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{turn:'text',purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.Meetings.LeaveLoss'))},
-  RemoveMeeting:{key:'K006',note:'会議を削除する前。参照されていないときだけ出す',args:{id:'text',title:'text',revision:'number'},events:asked,priority:'Normal',composition:confirm(str('Workbench.Meetings.Message.Remove'),str('Workbench.Meetings.Message.RemoveLoss',{id:bind('args.id'),title:bind('args.title')}),str('Standard.Action.Delete'))}
+  Discard:{key:'K004',note:'書きかけの入力を残したまま、欄を閉じるか、別の会議を選ぶ前。next は選ぼうとした会議',args:{next:'text'},events:asked,
+   confirm:({setForm,keep,close}:Methods,{next}:Asked<'Discard'>)=>{if(next){setForm(undefined);keep(next,1)}else close()},
+   priority:'Normal',composition:discard(str('Workbench.Shared.DiscardLoss'))},
+  LeaveWithInput:{key:'K007',note:'書きかけの入力を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.Meetings.LeaveLoss'))},
+  RemoveMeeting:{key:'K006',note:'会議を削除する前。参照されていないときだけ出す',args:{id:'text',title:'text',revision:'number'},events:asked,
+   confirm:({remove}:Methods,{id,revision}:Asked<'RemoveMeeting'>)=>remove(id,revision),
+   priority:'Normal',composition:confirm(str('Workbench.Meetings.Message.Remove'),str('Workbench.Meetings.Message.RemoveLoss',{id:bind('args.id'),title:bind('args.title')}),str('Standard.Action.Delete'))}
  },
  composition:{group:[
   {part:'Content',of:'MainContent.Base',appearance:lowPage,props:{heading:true,narrow:bind('narrow')},slots:{
@@ -430,6 +417,6 @@ export default {
    ]
   }},
   fullDialog,
-  messages('request',event('settle',raised(0)))
+  messages()
  ]}
 } satisfies ScreenDefinition

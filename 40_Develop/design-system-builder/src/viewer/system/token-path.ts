@@ -16,7 +16,7 @@ export function idFor(k: string) {
   return k.replaceAll(".", "/");
 }
 /** Part 名に状態・意味・区別の語が入るか。 */
-export function reservedPart(part: string) {
+function reservedPart(part: string) {
   return (
     !(partExceptions as readonly string[]).includes(part) &&
     part

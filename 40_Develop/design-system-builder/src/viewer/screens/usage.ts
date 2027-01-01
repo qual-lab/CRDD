@@ -17,7 +17,7 @@ import {
   placementText,
   placesText,
 } from "../common/structure.ts";
-export type UsedPart = {
+type UsedPart = {
   id: string;
   name: string;
   revision: number;
@@ -26,7 +26,7 @@ export type UsedPart = {
   path: string;
   relations: readonly Linked[];
 };
-export type UsedView = Pick<
+type UsedView = Pick<
   ViewRecord,
   | "id"
   | "kind"

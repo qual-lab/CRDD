@@ -1,7 +1,7 @@
 /**
  * 画面の数を変えた、架空の製品の生成の測定。
  *
- * @responsibility 画面の数ごとに、生成と遷移の抽出の時間・状態と操作の数・出力の容量・プロセスの記憶量・作業領域の量を表で示す。時間は機器で変わるため、合否には使わない。
+ * @responsibility 画面の数ごとに、生成と遷移の抽出の時間・規則と移動の数・出力の容量・プロセスの記憶量を表で示す。時間は機器で変わるため、合否には使わない。
  * @trace ARCH-000003
  */
 import { spawnSync } from "node:child_process";
@@ -23,7 +23,10 @@ const mib = (n: number) => (n / 2 ** 20).toFixed(1),
   sizes = (at: string) =>
     readdirSync(at, { recursive: true, withFileTypes: true })
       .filter((x) => x.isFile())
-      .map((x) => statSync(join(x.parentPath, x.name)).size),
+      .map((x) => ({
+        name: x.name,
+        size: statSync(join(x.parentPath, x.name)).size,
+      })),
   sum = (all: readonly number[]) => all.reduce((a, b) => a + b, 0);
 function run(script: string, args: readonly string[], env: object = {}) {
   const from = performance.now(),
@@ -45,7 +48,7 @@ if (!counts.length || counts.some((n) => !Number.isInteger(n) || n < 1)) {
   process.exitCode = 2;
 } else {
   console.log(
-    "| 画面 | 生成（秒） | 抽出だけ（秒） | 枠の抽出（秒） | 画面の抽出の計（秒） | 枠の状態 | 枠の操作 | 画面の状態の計 | 出力（MiB） | ファイル | プロセスごとの最大の記憶量（MiB） |\n|" +
+    "| 画面 | 抽出（秒） | 抽出の最大の記憶量（MiB） | 規則 | 移動 | 読めなかった画面 | 生成（秒） | 出力（MiB） | うち画面遷移図（MiB） | ファイル | 生成のプロセスごとの最大の記憶量（MiB） |\n|" +
       "---|".repeat(11),
   );
   const area = openArea(
@@ -75,20 +78,21 @@ if (!counts.length || counts.some((n) => !Number.isInteger(n) || n < 1)) {
           .split("\n")
           .filter((x) => /^\| (?:UI|SCR)-/.test(x))
           .map((x) => x.split("|").map((y) => y.trim())),
-        shell = rows.find((x) => x[1] === quay) ?? [],
-        screens = rows.filter((x) => x[1] !== quay),
-        files = sizes(out);
+        [, seconds, memory] =
+          /合計 ([\d.]+) 秒、最大メモリ (\d+) MiB/.exec(flow.out) ?? [],
+        files = sizes(out),
+        total = (at: number) => sum(rows.map((x) => Number(x[at])));
       console.log(
         `| ${[
           count,
+          seconds,
+          memory,
+          total(4),
+          total(5),
+          rows.filter((x) => x.at(-2) !== "なし").length,
           built.seconds.toFixed(1),
-          flow.seconds.toFixed(1),
-          shell[2],
-          sum(screens.map((x) => Number(x[2]))).toFixed(1),
-          shell[3],
-          shell[4],
-          sum(screens.map((x) => Number(x[3]))),
-          mib(sum(files)),
+          mib(sum(files.map((x) => x.size))),
+          mib(sum(files.filter((x) => /flow/.test(x.name)).map((x) => x.size))),
           files.length,
           readdirSync(used)
             .map((x) => Number(readFileSync(join(used, x), "utf8")) / 1024)

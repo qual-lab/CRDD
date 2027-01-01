@@ -24,6 +24,7 @@ import {
   type SlotNode,
   type TextNode,
 } from "./composition.ts";
+import type { Declared, Through } from "./asking.ts";
 import type { MessageSpec, MessagesNode } from "./messages.ts";
 import type { ScreenDefinition as NormalScreen } from "./screen.ts";
 import type { Contract, InputSpec, Pact, TypeName, Types } from "./shape.ts";
@@ -74,8 +75,11 @@ export type Notice = {
   note?: string;
 };
 /** 処理。一つ目の引数で、値・更新関数・通知・ほかの処理を受け取る。起きた操作の値を受け取るものは args を書く。
- *  public を書いたものだけを、置いた側から children.<配置>.<処理> で呼べる。 */
-export type Method = Rule | (Contract & { run: Rule; public?: true });
+ *  public を書いたものだけを、置いた側から children.<配置>.<処理> で呼べる。
+ *  through を書いた処理は、離れる前の確認をすべて通してから行う。UI と画面だけが使う。 */
+export type Method =
+  | Rule
+  | (Contract & { run: Rule; public?: true; through?: Through });
 /** 属性の初期値。受け継いだ属性や、置いた部品の属性と同じ経路に書くと、その初期値を変える（書かない状態は元の値に従う）。 */
 export type Token = Omit<Attribute, "variant">;
 /** 見た目の継承。from は「部品.Variant」か、同じ部品の Variant の名前。入力・構成・処理・通知は受け継がない。 */
@@ -122,10 +126,12 @@ export type Placed =
 export const nodes = filled as unknown as (
   ...list: readonly Placed[]
 ) => Filled;
+/** 離れる前の確認の契約。対応する画面は guards で条件を書き、頼む側は、処理の through で契約を選ぶ。purpose は、確認に示す目的の型。 */
+export type Guarding = { guard: { purpose: TypeName }; note?: string };
 export type Concepts = {
   types?: Types;
   /** 名前を付けて共有する、中身の契約。slot の supports から名前で参照する。 */
-  interfaces?: Readonly<Record<string, Pact>>;
+  interfaces?: Readonly<Record<string, Pact | Guarding>>;
   properties?: Readonly<Record<string, Property>>;
   events?: Readonly<Record<string, Notice>>;
   methods?: Readonly<Record<string, Method>>;
@@ -147,12 +153,14 @@ export type Messages = Readonly<
 /** UI。composition を書いた UI は、部品・画面・ほかの UI を置いて描く。name は生成する描画の名前、surface は外観を適用する範囲。共通の標準のように描かない UI は、どれも書かない。 */
 export type UIDefinition = Omit<NormalUI, "view"> &
   Concepts &
-  Partial<Pick<NonNullable<NormalUI["view"]>, "name" | "surface">> & {
+  Partial<Pick<NonNullable<NormalUI["view"]>, "name" | "surface">> &
+  Declared & {
     messages?: Messages;
   };
 /** 画面。画面の全体か一部を表し、UI がほかの部品と同じように置く。置く側は、ここには書かない。 */
 export type ScreenDefinition = Concepts &
-  Pick<NormalScreen, "id" | "name"> & {
+  Pick<NormalScreen, "id" | "name"> &
+  Declared & {
     messages?: Messages;
     composition: Placed;
   };

@@ -4,6 +4,7 @@
  * @responsibility UI と画面が名前を付けて書いた Message を、型・種類ごとの条件付きの配置・種類の一覧へ直す。展開の後は通常の構成と同じ検査と生成を通る。待つ順の判断と、部品・製品・種類の名前による分岐は持たない。
  * @trace ARCH-000003
  */
+import { type Agreement, agreementKeys, waiting } from "./asking.ts";
 import { isBuiltIn, isReference } from "./built-in.ts";
 import {
   all,
@@ -17,14 +18,14 @@ import {
   type Test,
   type Value,
 } from "./composition.ts";
-import { must } from "./must.ts";
+import { isRecord, must } from "./must.ts";
 import { ownedType, type TypeName, type Types } from "./shape.ts";
 
 /** 競合したときの順。先に書いたものを優先する。 */
-export const priorities = ["Critical", "High", "Normal", "Low"] as const;
+const priorities = ["Critical", "High", "Normal", "Low"] as const;
 export type Priority = (typeof priorities)[number];
 /** 一つの Message。発行のときに変えられるのは args だけで、優先順位と表示の仕方は、ここで一度だけ決める。 */
-export type MessageSpec = {
+export type MessageSpec = Agreement & {
   /** 所有者の定義書の K 番号。 */
   key: string;
   /** 出す場面。 */
@@ -55,19 +56,17 @@ export type Message = {
   /** 引数の型。所有者の外から読む名前にしてある。 */
   args: Readonly<Record<string, TypeName>>;
 };
-/** 種類ごとの配置を置く場所。of は、種類（kind）を持つ値への接続。answer は応答の行き先で、raised(0) に応答（MessageAnswer）が入る。 */
+/** 種類ごとの配置を置く場所。of は、種類（kind）を持つ値への接続。answer は応答の行き先で、raised(0) に応答（MessageAnswer）が入る。どちらも省くと、確認の宣言（confirm・guards）が待つ確認を置く。 */
 export type MessagesNode = { messages: { of: string; answer: Event } };
 export const messages = (
-  of: string,
-  answer: Event,
+  of: string = waiting.of,
+  answer: Event = waiting.answer,
 ): MessagesNode & { value: null } =>
   // 展開の前に、文字の配置として読まれても何も描かない。
   ({ messages: { of, answer }, value: null });
 /** 種類ごとに決まる、優先順位と見せ方の一覧。 */
 export const messageKinds = (): Value =>
   ({ $: "messageKinds" }) as unknown as Value;
-const object = (v: unknown): v is Readonly<Record<string, unknown>> =>
-  !!v && typeof v === "object" && !Array.isArray(v);
 const fields = [
   "key",
   "note",
@@ -78,6 +77,7 @@ const fields = [
   "duration",
   "common",
   "composition",
+  ...agreementKeys,
 ];
 /** 書いた Message を検査し、名前と見せ方を決める。stops は、構成が操作を止めるかを調べる。 */
 export function messagesOf(
@@ -93,7 +93,7 @@ export function messagesOf(
         throw Error(`Message の定義が不正 ${at} ${why}`);
       };
     if (!/^[A-Z][A-Za-z0-9]*$/.test(item)) no("名前の書き方");
-    if (!object(spec)) no("書き方");
+    if (!isRecord(spec)) no("書き方");
     const extra = Object.keys(spec).filter((k) => !fields.includes(k));
     if (extra.length) no(`定義にない項目 ${extra.join("・")}`);
     if (!/^K\d{3}$/.test(spec.key))
@@ -110,13 +110,13 @@ export function messagesOf(
       !(Number.isInteger(spec.duration) && spec.duration > 0)
     )
       no("duration は正の整数（ミリ秒）");
-    if (!object(spec.composition) || !("of" in spec.composition))
+    if (!isRecord(spec.composition) || !("of" in spec.composition))
       no("構成（composition）は、部品を一つ置いて始める");
-    if (!object(spec.events)) no("応答（events）がない");
+    if (!isRecord(spec.events)) no("応答（events）がない");
     for (const [k, e] of Object.entries(spec.events)) {
       if (!/^[a-z][A-Za-z0-9]*$/.test(k) || k === "args")
         no(`応答の名前の書き方 ${k}`);
-      if (!object(e) || Object.keys(e).some((x) => x !== "note"))
+      if (!isRecord(e) || Object.keys(e).some((x) => x !== "note"))
         no(`応答に書けるのは意味（note）だけ ${k}`);
     }
     const modal = stops(spec.composition),
@@ -197,7 +197,7 @@ function typesOf(id: string, list: readonly Message[]): Types {
 /** 構成の中の配置の名前。 */
 function idsIn(v: unknown, found = new Set<string>()): ReadonlySet<string> {
   if (Array.isArray(v)) for (const x of v) idsIn(x, found);
-  else if (object(v)) {
+  else if (isRecord(v)) {
     const id = v.id ?? v.part;
     if (typeof id === "string" && ("of" in v || "slot" in v)) found.add(id);
     for (const x of Object.values(v)) idsIn(x, found);
@@ -206,7 +206,7 @@ function idsIn(v: unknown, found = new Set<string>()): ReadonlySet<string> {
 }
 /** 繰り返しが、その中だけに付ける名前。 */
 const itemsOf = (v: unknown): readonly string[] =>
-  object(v) && "as" in v && "key" in v
+  isRecord(v) && "as" in v && "key" in v
     ? [v.as, v.index].filter((n) => typeof n === "string")
     : [];
 /** 応答の行き先に、応答そのものを入れる。 */
@@ -245,7 +245,7 @@ function placedAs(
     };
   const walk = (v: unknown, items: ReadonlySet<string>): unknown => {
     if (Array.isArray(v)) return v.map((x) => walk(x, items));
-    if (!object(v)) return v;
+    if (!isRecord(v)) return v;
     if (isMarker(v)) {
       if (v.$ === "bind") {
         const [head = "", ...rest] = v.path.split(".");
@@ -301,7 +301,7 @@ function placedAs(
       const id = v.id ?? v.part;
       if (typeof id === "string") made.id = renamed(id);
       // 繰り返しの of は、名前ではなく値への接続。
-      if (typeof v.of === "string" && isBuiltIn(v.of) && object(made.props))
+      if (typeof v.of === "string" && isBuiltIn(v.of) && isRecord(made.props))
         made.props = Object.fromEntries(
           Object.entries(made.props).map(([k, x]) => [
             k,
@@ -339,8 +339,8 @@ export function withMessages<T extends Composed>(
   let placed = false;
   const walk = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(walk);
-    if (!object(v)) return v;
-    if (object(v.messages)) {
+    if (!isRecord(v)) return v;
+    if (isRecord(v.messages)) {
       const {
         messages: to,
         value: _,
@@ -377,7 +377,20 @@ export function withMessages<T extends Composed>(
     throw Error(
       `構成が不正\n${id}：Message から作る型と同じ名前がある ${twice.join("・")}`,
     );
-  return { ...own, types: { ...own.types, ...types }, composition };
+  const mine = list.find((m) => m.owner === id);
+  return {
+    ...own,
+    types: { ...own.types, ...types },
+    ...(own.asking && mine
+      ? {
+          asking: {
+            ...own.asking,
+            space: mine.kind.slice(0, -mine.prefix.length - 1),
+          },
+        }
+      : {}),
+    composition,
+  };
 }
 /** 構成が、最前面の対話を含むか。inside は、置いた部品の構成を引く。 */
 export function hasDialog(
@@ -386,7 +399,7 @@ export function hasDialog(
   seen: readonly string[] = [],
 ): boolean {
   if (Array.isArray(v)) return v.some((x) => hasDialog(x, inside, seen));
-  if (!object(v)) return false;
+  if (!isRecord(v)) return false;
   const { of } = v;
   if (typeof of === "string" && !("$" in v)) {
     const owner = must(of.split(".")[0]);

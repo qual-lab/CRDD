@@ -1,5 +1,5 @@
 import {all,any,bind,choose,equals,event,messages,nodes,not,present,raised,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
-import type {Command,LeavePurpose,Message,MessageAnswer,UserOffboardingMethods as Methods,UserOffboardingScope as Scope} from '@ui/Workbench/screens/SCR-000045'
+import type {Asked,Command,UserOffboardingMethods as Methods,UserOffboardingScope as Scope} from '@ui/Workbench/screens/SCR-000045'
 type Box=Readonly<Record<string,Value>>
 const words=(value:Value):Placed=>({value})
 const row={Direction:'Horizontal',Align:'Center',Wrap:true,Gap:'L4'}
@@ -66,15 +66,10 @@ const stepped=(name:Str,label:Str,list:Parameters<typeof sections>[3],heads:read
 }})
 const procedure=(name:Str,label:Str,list:Parameters<typeof sections>[3],tools:readonly Placed[]=[],heads:readonly Placed[]=[]):Placed=>({group:[
  stepped(name,label,list,[...heads,unsettled(),outcome],[back,...tools]),
- messages('request',event('settle',raised(0)))
+ messages()
 ]})
-let issued=0
-/** 要求ごとの番号。同じ内容の確認を続けて出しても、別の要求として扱う。 */
-const newId=()=>'o'+(++issued)
 /** 入力を送る依頼か。ほかの依頼が成立しても、書きかけの入力は残す。 */
 const sends=(x:Command)=>x.do==='close'
-/** 答えを受けた確認。二度目の答えで、もう一度動かさない。 */
-const answered=new WeakSet<Message>()
 export default {
  id:'SCR-000045',
  name:'UserOffboarding',
@@ -105,7 +100,6 @@ export default {
   chosen:{type:'Taker[]',state:true,default:[],resets:['memoryId'],note:'残った仕事ごとに選んだ、引き受ける人。いまの候補にいる人だけを使う'},
   checked:{type:'boolean',state:true,default:false,note:'入力の誤りを示すか'},
   notice:{type:'str?',state:true,note:'最後の操作の結果'},
-  request:{type:'Message?',state:true,resets:['memoryId']},
   pending:{type:'Request[]',get:({model}:Scope)=>model.requests},
   lacks:{type:'boolean',note:'必須の根拠がないことを示すか。空白だけの入力も、ないものとする',get:({checked,basis}:Scope)=>checked&&!basis.trim()},
   written:{type:'boolean',note:'書きかけの根拠か、まだ引き渡していない人の選択があるか',get:({basis,rows}:Scope)=>!!basis||rows.some(x=>!!x.user&&!x.taker)},
@@ -116,16 +110,15 @@ export default {
   execute:{args:['Command'],returns:'Outcome',note:'資格の終了と反映の確認、残った仕事の引き渡し、結果の照会の要求。渡す側は、最後の管理者でないことと、引き受ける人のいまの権限を確かめ直す。担当を替えても、閲覧の権限は移さない。結果が分からなければ Unknown とし、model.requests に加える'},
   refresh:{returns:'boolean',note:'最新の状態を取り直す要求。取り直せたら true'},
   openHandover:{args:['text'],note:'この人の、管理者の交代へ進む要求。利用者の番号を渡す'},
-  goBack:{note:'元の画面へ戻る要求'},
-  decideLeave:{args:['text','boolean'],note:'confirmLeave への答え。true なら入力を破棄して離れてよい'}
+  goBack:{note:'元の画面へ戻る要求'}
  },
  methods:{
   write:{args:['text'],run:({setBasis}:Methods,value:string)=>setBasis(value)},
   pick:{args:['text','text'],run:({setChosen}:Methods,work:string,user:string)=>setChosen(old=>[...old.filter(x=>x.work!==work),{work,user}])},
   clear:{run:({setBasis,setChecked}:Methods)=>{setBasis('');setChecked(false)}},
-  askEnd:{run:({model,basis,pending,setChecked,setRequest}:Methods)=>{
+  askEnd:{run:({model,basis,pending,setChecked,ask}:Methods)=>{
    setChecked(true)
-   if(basis.trim()&&!pending.length&&!model.last)setRequest({id:newId(),kind:'Workbench.UserOffboarding.ConfirmEnd',args:{procedure:model.id,name:model.user.label,basis:basis.trim(),revision:model.revision}})
+   if(basis.trim()&&!pending.length&&!model.last)ask('ConfirmEnd',{procedure:model.id,name:model.user.label,basis:basis.trim(),revision:model.revision})
   }},
   checkRights:{run:({model,act}:Methods)=>act({do:'checkRights',procedure:model.id,revision:model.revision})},
   assign:{args:['text'],run:({model,rows,act}:Methods,work:string)=>{const user=rows.find(x=>x.id===work)?.user;if(user)act({do:'assign',procedure:model.id,work,user,revision:model.revision})}},
@@ -142,22 +135,17 @@ export default {
    setNotice(r.status==='Unknown'?str('Workbench.Shared.StillUnsure'):r.text);afterUpdate(()=>children.Body?.focus())
   }},
   update:{note:'取り直す。書きかけの入力は残す',run:({refresh:again,setNotice}:Methods)=>{const ok=again();setNotice(ok?str('Workbench.Shared.Refreshed'):str('Workbench.Shared.RefreshFailed'))}},
-  focus:{public:true,note:'内容へ焦点を移す',run:({children}:Methods)=>children.Body?.focus()},
-  unsaved:{public:true,returns:'boolean',note:'書きかけの入力があるか',run:({written}:Methods)=>written},
-  confirmLeave:{public:true,args:['text','LeavePurpose'],note:'失う内容と目的を示して利用者に確かめ、受け取った番号を添えて decideLeave で答える',run:({setRequest}:Methods,turn:string,purpose:LeavePurpose)=>setRequest({id:newId(),kind:'Workbench.UserOffboarding.LeaveWithInput',args:{turn,purpose}})},
-  settle:{args:['MessageAnswer'],note:'確認への答え。待っている確認と違う答えと、二度目の答えは使わない',run:({request,setRequest,decideLeave,act}:Methods,to:MessageAnswer)=>{
-   if(!request||request.id!==to.id||answered.has(request))return
-   answered.add(request);setRequest(undefined)
-   const yes=to.answer==='confirm'
-   if(request.kind==='Workbench.UserOffboarding.LeaveWithInput')decideLeave(request.args.turn,yes)
-   else if(yes)act({do:'close',procedure:request.args.procedure,basis:request.args.basis,revision:request.args.revision})
-  }}
+  focus:{public:true,note:'内容へ焦点を移す',run:({children}:Methods)=>children.Body?.focus()}
  },
+ guards:{LeaveGuard:{when:'written',ask:'LeaveWithInput'}},
+ asking:{resets:['memoryId']},
  messages:{
-  ConfirmEnd:{key:'K001',note:'利用の終了を求める前',args:{procedure:'text',name:'text',basis:'text',revision:'text'},events:asked,priority:'Normal',composition:confirm(
+  ConfirmEnd:{key:'K001',note:'利用の終了を求める前',args:{procedure:'text',name:'text',basis:'text',revision:'text'},events:asked,
+   confirm:({act}:Methods,{procedure,basis,revision}:Asked<'ConfirmEnd'>)=>act({do:'close',procedure,basis,revision}),
+   priority:'Normal',composition:confirm(
    str('Workbench.UserOffboarding.End.Title',{name:bind('args.name')}),
    str('Workbench.UserOffboarding.End.Loss'),str('Workbench.UserOffboarding.End'))},
-  LeaveWithInput:{key:'K003',note:'書きかけの根拠か、引き渡していない人の選択を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{turn:'text',purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.UserOffboarding.LeaveLoss'))}
+  LeaveWithInput:{key:'K003',note:'書きかけの根拠か、引き渡していない人の選択を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.UserOffboarding.LeaveLoss'))}
  },
  composition:procedure(str('Workbench.Function.Offboarding'),str('Workbench.Shared.Steps'),[
   {id:'rights',title:str('Workbench.UserOffboarding.Section.Rights'),content:[

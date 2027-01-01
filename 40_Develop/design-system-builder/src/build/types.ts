@@ -5,6 +5,7 @@
  * @trace ARCH-000003
  */
 import { join, relative, resolve } from "node:path";
+import { slash } from "../contracts/must.ts";
 import { type Context, put } from "../registry/context.ts";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -14,7 +15,7 @@ export function project(context: Context): string {
     types = join(root, "node_modules/@types");
   const at = (p: string) =>
     ((x) => (x.startsWith(".") ? x : `./${x}`))(
-      relative(context.work, p).replaceAll("\\", "/"),
+      slash(relative(context.work, p)),
     );
   const paths: Record<string, string[]> = {
     react: [at(join(types, "react/index.d.ts"))],

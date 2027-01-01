@@ -10,11 +10,10 @@ import { isBuiltin } from "node:module";
 import { dirname, resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { build, type InlineConfig, type Plugin, parseSync } from "vite";
-import { must } from "../contracts/must.ts";
+import { must, slash } from "../contracts/must.ts";
 import { type Context, locateModule } from "../registry/context.ts";
 
-const home = resolve(import.meta.dirname, "../.."),
-  slash = (p: string) => p.replaceAll("\\", "/");
+const home = resolve(import.meta.dirname, "../..");
 /** 描画の束を使う側から見た、共有する実体。React と部品の Context を二重に持たせない。 */
 const shared: Readonly<Record<string, string>> = {
   "shared:design": "Design",
@@ -217,7 +216,7 @@ export type View = {
   key: string;
   exports: readonly string[];
 };
-export type Bundled = {
+type Bundled = {
   exports: readonly string[];
   /** 組み込みの描画要素の公開名。 */
   builtIn: readonly string[];

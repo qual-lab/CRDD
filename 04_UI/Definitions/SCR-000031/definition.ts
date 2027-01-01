@@ -1,5 +1,5 @@
 import {all,any,bind,choose,concat,equals,event,messages,nodes,not,present,raised,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
-import type {LeavePurpose,Message,MessageAnswer,Place,Shown,WorkspaceManagementMethods as Methods,WorkspaceManagementScope as Scope} from '@ui/Workbench/screens/SCR-000031'
+import type {Asked,Place,Shown,WorkspaceManagementMethods as Methods,WorkspaceManagementScope as Scope} from '@ui/Workbench/screens/SCR-000031'
 import type {Model} from '@ui/Workbench/screens/SCR-000030'
 type Box=Readonly<Record<string,Value>>
 const words=(value:Value):Placed=>({value})
@@ -55,11 +55,6 @@ const listNotice:Placed={...frame('ListNotices',{...stack,PaddingBlock:'L4',Padd
 const outcome:Placed=when(present('notice'),{...paragraph('Notice',bind('notice')),props:{role:'Status'}})
 const lowPage={Area:{Header:{Container:{MaxHeight:{value:65,unit:'%'},Scroll:'Vertical'}}},Body:{Container:{Scroll:'Vertical'}}}
 const lowRegion={Container:{MinHeight:'Semantic.Base.Structural.Region.MinHeight'}}
-let issued=0
-/** 要求ごとの番号。同じ内容の確認を続けて出しても、別の要求として扱う。 */
-const newId=()=>'w'+(++issued)
-/** 答えを受けた確認。二度目の答えで、もう一度動かさない。 */
-const answered=new WeakSet<Message>()
 const name=str('Workbench.Function.Workspaces')
 const keyOf=(repository:string,workspace:string)=>repository+'/'+workspace
 /** すべてのリポジトリの作業領域。作業領域の ID はリポジトリをまたいで重なるため、登録IDと組にする。 */
@@ -167,7 +162,6 @@ export default {
   failure:{type:'str?',state:true,note:'保存できなかった理由'},
   sent:{type:'text?',state:true,note:'いまの欄から出した、結果が分からない依頼の番号。この依頼の結果だけで、欄を閉じる'},
   result:{type:'Result?',state:true,note:'最後の操作の結果と、その対象'},
-  request:{type:'Message?',state:true,resets:['memoryId']},
   fresh:{type:'boolean',note:'まだ選び直していない、新しい対象が着いているか',get:({arrival,taken}:Scope)=>!!arrival&&taken!==arrival.turn},
   places:{type:'Place[]',get:({model}:Scope)=>placesOf(model)},
   repository:{type:'text',note:'絞り込んでいるリポジトリ。最初は使用中のもの',get:({arrival,fresh,chosenRepository,model,current}:Scope)=>fresh&&arrival?arrival.item.split('/')[0]??'':chosenRepository??current?.repository??''},
@@ -195,8 +189,7 @@ export default {
   create:{args:['text'],note:'登録IDのリポジトリに、Isolation を加える画面を開く要求'},
   refresh:{returns:'boolean',note:'最新の記録を取り直す要求。取り直せたら true'},
   open:{args:['RepositoryManagement.Reference'],note:'使用中の作業領域の、変更・作業へ進む要求'},
-  goBack:{note:'元の画面へ戻る要求'},
-  decideLeave:{args:['text','boolean'],note:'confirmLeave への答え。true なら入力を破棄して離れてよい。答えた時点では入力を消さない'}
+  goBack:{note:'元の画面へ戻る要求'}
  },
  methods:{
   show:{args:['Display'],run:({setDisplay}:Methods,to:'both'|'detail')=>setDisplay(to)},
@@ -204,8 +197,8 @@ export default {
   search:{args:['text'],note:'条件を変える。選んでいる作業領域は、条件から外れても替えない',run:({selectedKey,step,keep,setQuery}:Methods,value:string)=>{keep(selectedKey,step);setQuery(value)}},
   filterRepository:{args:['text'],run:({selectedKey,step,keep,setChosenRepository}:Methods,id:string)=>{keep(selectedKey,step);setChosenRepository(id)}},
   clearTerms:{run:({filterRepository,setQuery}:Methods)=>{filterRepository('');setQuery('')}},
-  choose:{args:['text'],note:'別の作業領域を選ぶ。書きかけの入力があれば、先に確かめる',run:({selectedKey,written,keep,setRenaming,setTyped,setRequest}:Methods,key:string)=>{
-   if(key!==selectedKey&&written){setRequest({id:newId(),kind:'Workbench.WorkspaceManagement.Discard',args:{next:key}});return}
+  choose:{args:['text'],note:'別の作業領域を選ぶ。書きかけの入力があれば、先に確かめる',run:({selectedKey,written,keep,setRenaming,setTyped,ask}:Methods,key:string)=>{
+   if(key!==selectedKey&&written){ask('Discard',{next:key});return}
    if(key!==selectedKey){setRenaming(false);setTyped('')}
    keep(key,1)
   }},
@@ -221,7 +214,7 @@ export default {
    setSent(undefined);keep(selectedKey,1);setDraft(space.name);setWas(space.name);setChecked(false);setFailure(undefined);setResult(undefined);setRenaming(true)
    afterUpdate(()=>children.Editor?.focus())
   }},
-  askClose:{run:({written,close,setRequest}:Methods)=>{if(written)setRequest({id:newId(),kind:'Workbench.WorkspaceManagement.Discard',args:{next:''}});else close()}},
+  askClose:{run:({written,close,ask}:Methods)=>{if(written)ask('Discard',{next:''});else close()}},
   close:{note:'表示名の欄を閉じ、詳細へ戻る',run:({setRenaming,setFailure,afterUpdate,children}:Methods)=>{setRenaming(false);setFailure(undefined);afterUpdate(()=>children.Detail?.focus())}},
   save:{run:({space,draft,was,places,pending,setSent,execute,setChecked,setFailure,setResult,close,afterUpdate,children}:Methods)=>{
    setChecked(true)
@@ -246,22 +239,15 @@ export default {
    if(r.status==='Done')close();else setFailure(r.text)
   }},
   update:{run:({refresh:again,selectedKey,setResult}:Methods)=>{const ok=again();setResult({target:selectedKey,text:ok?str('Workbench.Shared.Refreshed'):str('Workbench.Shared.RefreshFailed')})}},
-  unsaved:{public:true,returns:'boolean',note:'未保存の入力があるか',run:({written}:Methods)=>written},
-  confirmLeave:{public:true,args:['text','LeavePurpose'],note:'失う内容と目的を示して利用者に確かめ、受け取った番号を添えて decideLeave で答える',run:({setRequest}:Methods,turn:string,purpose:LeavePurpose)=>setRequest({id:newId(),kind:'Workbench.WorkspaceManagement.LeaveWithInput',args:{turn,purpose}})},
-  settle:{args:['MessageAnswer'],note:'確認への答え。待っている確認と違う答えと、二度目の答えは使わない',run:({request,setRequest,decideLeave,keep,setRenaming,setTyped,close}:Methods,to:MessageAnswer)=>{
-   if(!request||request.id!==to.id||answered.has(request))return
-   answered.add(request);setRequest(undefined)
-   const go=to.answer==='confirm'
-   if(request.kind==='Workbench.WorkspaceManagement.LeaveWithInput'){decideLeave(request.args.turn,go);return}
-   if(!go)return
-   if(request.args.next){setRenaming(false);setTyped('');keep(request.args.next,1)}
-   else close()
-  }},
   focus:{public:true,note:'内容へ焦点を移す',run:({narrow,step,children}:Methods)=>(narrow&&!step?children.Listing:children.Detail??children.Listing)?.focus()}
  },
+ guards:{LeaveGuard:{when:'written',ask:'LeaveWithInput'}},
+ asking:{resets:['memoryId']},
  messages:{
-  Discard:{key:'K004',note:'書きかけの表示名を残したまま、欄を閉じるか、別の作業領域を選ぶ前。next は選ぼうとした作業領域',args:{next:'text'},events:asked,priority:'Normal',composition:discard(str('Workbench.Shared.DiscardLoss'))},
-  LeaveWithInput:{key:'K006',note:'書きかけの表示名を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{turn:'text',purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.WorkspaceManagement.LeaveLoss'))}
+  Discard:{key:'K004',note:'書きかけの表示名を残したまま、欄を閉じるか、別の作業領域を選ぶ前。next は選ぼうとした作業領域',args:{next:'text'},events:asked,
+   confirm:({setRenaming,setTyped,keep,close}:Methods,{next}:Asked<'Discard'>)=>{if(next){setRenaming(false);setTyped('');keep(next,1)}else close()},
+   priority:'Normal',composition:discard(str('Workbench.Shared.DiscardLoss'))},
+  LeaveWithInput:{key:'K006',note:'書きかけの表示名を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.WorkspaceManagement.LeaveLoss'))}
  },
  composition:{group:[
   {part:'Content',of:'MainContent.Base',appearance:lowPage,props:{heading:true,narrow:bind('narrow')},slots:{
@@ -277,7 +263,7 @@ export default {
     unread(name)
    ]
   }},
-  messages('request',event('settle',raised(0)))
+  messages()
  ]}
 } satisfies ScreenDefinition
 /** 表示名の誤り。others は、同じリポジトリのほかの作業領域。 */

@@ -22,7 +22,7 @@ const pointOf = (id: string | undefined): HTMLElement | undefined =>
   id === undefined
     ? undefined
     : (points.get(id) ?? document.getElementById(id) ?? undefined);
-export type TargetProps = {
+type TargetProps = {
   ref?: Ref<never> | undefined;
   id?: string | undefined;
   describedBy?: string | undefined;
@@ -100,7 +100,7 @@ export function Target(p: TargetProps) {
   }, [target, heard]);
   return <Fragment ref={held}>{p.children}</Fragment>;
 }
-export type Dismissed = "Escape" | "Outside" | "Moved" | "Back";
+type Dismissed = "Escape" | "Outside" | "Moved" | "Back";
 export type Floating = {
   open?: boolean | undefined;
   anchor?: string | undefined;

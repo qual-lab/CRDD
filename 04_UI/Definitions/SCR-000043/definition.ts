@@ -1,5 +1,5 @@
 import {all,any,bind,choose,equals,event,messages,nodes,not,present,raised,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
-import type {AdministratorHandoverMethods as Methods,AdministratorHandoverScope as Scope,Command,Message,MessageAnswer} from '@ui/Workbench/screens/SCR-000043'
+import type {Asked,AdministratorHandoverMethods as Methods,AdministratorHandoverScope as Scope,Command} from '@ui/Workbench/screens/SCR-000043'
 type Box=Readonly<Record<string,Value>>
 const words=(value:Value):Placed=>({value})
 const row={Direction:'Horizontal',Align:'Center',Wrap:true,Gap:'L4'}
@@ -60,13 +60,8 @@ const stepped=(name:Str,label:Str,list:Parameters<typeof sections>[3],heads:read
 }})
 const procedure=(name:Str,label:Str,list:Parameters<typeof sections>[3],tools:readonly Placed[]=[],heads:readonly Placed[]=[]):Placed=>({group:[
  stepped(name,label,list,[...heads,unsettled(),outcome],[back,...tools]),
- messages('request',event('settle',raised(0)))
+ messages()
 ]})
-let issued=0
-/** 要求ごとの番号。同じ内容の確認を続けて出しても、別の要求として扱う。 */
-const newId=()=>'h'+(++issued)
-/** 答えを受けた確認。二度目の答えで、もう一度動かさない。 */
-const answered=new WeakSet<Message>()
 const free=all(not(present('pending')),not(equals('model.stage','Done')))
 export default {
  id:'SCR-000043',
@@ -95,7 +90,6 @@ export default {
   narrow:{type:'boolean',default:false},
   memoryId:{type:'text',note:'位置を覚える名前'},
   notice:{type:'str?',state:true,note:'最後の操作の結果'},
-  request:{type:'Message?',state:true,resets:['memoryId']},
   pending:{type:'Request[]',get:({model}:Scope)=>model.requests},
   rows:{type:'Row[]',note:'引き継げる人。確かめ残しがあれば、最初の一つを示し、選べなくする。結果を待つ間と、解除を始めた後も選べない',get:({model,pending,open}:Scope):Scope['rows']=>model.candidates.map(x=>{const left=x.checks.find(c=>c.state!=='Done');return {id:x.id,label:x.name,state:left?.state??'Done',able:!left&&open&&!pending.length,...(left?{detail:left.label+(left.detail?'（'+left.detail+'）':'')}:{})}})},
   open:{type:'boolean',note:'後任を替えられる段階か。解除を始めた後は替えない',get:({model}:Scope)=>model.stage==='Choosing'||model.stage==='Verifying'},
@@ -109,8 +103,8 @@ export default {
  },
  methods:{
   choose:{args:['text'],note:'後任を選ぶ。確かめ残しのある人は選べない',run:({model,rows,act}:Methods,user:string)=>{if(user!==model.successor&&rows.find(x=>x.id===user)?.able)act({do:'name',procedure:model.id,user,revision:model.revision})}},
-  ask:{args:['ManageStep'],run:({model,act}:Methods,step:'askManage'|'checkManage'|'checkRelease')=>act({do:step,procedure:model.id,revision:model.revision})},
-  askRelease:{run:({model,successor,setRequest}:Methods)=>{if(successor&&model.manage.state==='Done')setRequest({id:newId(),kind:'Workbench.AdministratorHandover.ConfirmRelease',args:{procedure:model.id,from:model.from.name,to:successor.name,revision:model.revision}})}},
+  manage:{args:['ManageStep'],run:({model,act}:Methods,step:'askManage'|'checkManage'|'checkRelease')=>act({do:step,procedure:model.id,revision:model.revision})},
+  askRelease:{run:({model,successor,ask}:Methods)=>{if(successor&&model.manage.state==='Done')ask('ConfirmRelease',{procedure:model.id,from:model.from.name,to:successor.name,revision:model.revision})}},
   act:{args:['Command'],note:'確かめた内容で求める。結果が分からない依頼がある間は、もう一度求めない',run:({pending,execute,setNotice,afterUpdate,children}:Methods,command:Command)=>{
    if(pending.length)return
    const r=execute(command)
@@ -121,15 +115,13 @@ export default {
    setNotice(r.status==='Unknown'?str('Workbench.Shared.StillUnsure'):r.text);afterUpdate(()=>children.Body?.focus())
   }},
   update:{run:({refresh:again,setNotice}:Methods)=>{const ok=again();setNotice(ok?str('Workbench.Shared.Refreshed'):str('Workbench.Shared.RefreshFailed'))}},
-  focus:{public:true,note:'内容へ焦点を移す',run:({children}:Methods)=>children.Body?.focus()},
-  settle:{args:['MessageAnswer'],note:'確認への答え。確認の間に内容が変わっていれば、受ける側が版の違いで断る',run:({request,setRequest,act}:Methods,to:MessageAnswer)=>{
-   if(!request||request.id!==to.id||answered.has(request))return
-   answered.add(request);setRequest(undefined)
-   if(to.answer==='confirm')act({do:'release',procedure:request.args.procedure,revision:request.args.revision})
-  }}
+  focus:{public:true,note:'内容へ焦点を移す',run:({children}:Methods)=>children.Body?.focus()}
  },
+ asking:{resets:['memoryId']},
  messages:{
-  ConfirmRelease:{key:'K003',note:'前任の管理の役割を外す前',args:{procedure:'text',from:'text',to:'text',revision:'text'},events:asked,priority:'Normal',composition:confirm(
+  ConfirmRelease:{key:'K003',note:'前任の管理の役割を外す前',args:{procedure:'text',from:'text',to:'text',revision:'text'},events:asked,
+   confirm:({act}:Methods,{procedure,revision}:Asked<'ConfirmRelease'>)=>act({do:'release',procedure,revision}),
+   priority:'Normal',composition:confirm(
    str('Workbench.AdministratorHandover.Release.Title',{from:bind('args.from')}),
    str('Workbench.AdministratorHandover.Release.Loss',{to:bind('args.to')}),str('Workbench.AdministratorHandover.Release'))}
  },
@@ -150,8 +142,8 @@ export default {
     pairs('ManagePairs',pair('ManageState',str('Workbench.AdministratorHandover.Manage'),checkLabel('model.manage.state')),{...pair('ManageAt',str('Workbench.AdministratorHandover.Manage.At'),bind('model.manage.at')),when:present('model.manage.at')}),
     when(present('model.manage.detail'),muted('ManageDetail',bind('model.manage.detail'))),
     when(all(free,not(equals('model.manage.state','Done'))),frame('ManageActs',row,[
-     button('AskManage',str('Workbench.AdministratorHandover.Manage.Ask'),event('ask','askManage')),
-     button('CheckManage',str('Workbench.AdministratorHandover.Manage.Check'),event('ask','checkManage'))
+     button('AskManage',str('Workbench.AdministratorHandover.Manage.Ask'),event('manage','askManage')),
+     button('CheckManage',str('Workbench.AdministratorHandover.Manage.Check'),event('manage','checkManage'))
     ]))
    ],when:present('successor')}
   ]},
@@ -160,7 +152,7 @@ export default {
    when(not(equals('model.manage.state','Done')),muted('ReleaseWait',str('Workbench.AdministratorHandover.Release.Wait'))),
    when(all(any(equals('model.stage','Choosing'),equals('model.stage','Verifying')),not(present('pending'))),frame('ReleaseActs',row,[button('Release',str('Workbench.AdministratorHandover.Release'),event('askRelease'),{disabled:not(equals('model.manage.state','Done'))},'Danger')])),
    when(not(equals('model.routes.length',0)),checkList('Routes',str('Workbench.AdministratorHandover.Routes'),'model.routes')),
-   when(all(equals('model.stage','Releasing'),not(present('pending'))),frame('RouteActs',row,[button('CheckRelease',str('Workbench.AdministratorHandover.Routes.Check'),event('ask','checkRelease'))])),
+   when(all(equals('model.stage','Releasing'),not(present('pending'))),frame('RouteActs',row,[button('CheckRelease',str('Workbench.AdministratorHandover.Routes.Check'),event('manage','checkRelease'))])),
    recordList('HandoverRecords',str('Workbench.Shared.Records'),'model.records')
   ]}
  ])

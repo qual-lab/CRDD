@@ -7,6 +7,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "../contracts/json.ts";
+import { isRecord } from "../contracts/must.ts";
 import { warn } from "../contracts/notice.ts";
 import {
   type Dictionary,
@@ -18,8 +19,6 @@ import {
 } from "../contracts/strings.ts";
 import type { UI } from "./collect.ts";
 
-const object = (v: unknown): v is Record<string, unknown> =>
-  !!v && typeof v === "object" && !Array.isArray(v);
 const entryFields = ["draft", "description", "parameters"],
   parameterFields = ["type", "example", "note"];
 /** ロケールの書き方が BCP 47 の標準形か。 */
@@ -33,7 +32,7 @@ const isLocale = (locale: string): boolean => {
 /** 引数の宣言。型の名前だけか、例・説明を添えた形で書く。 */
 function parameterOf(v: unknown): Parameter | undefined {
   const p = typeof v === "string" ? { type: v } : v;
-  return object(p) &&
+  return isRecord(p) &&
     /^(?:number|text|list)$/.test(String(p.type)) &&
     Object.entries(p).every(
       ([k, x]) => parameterFields.includes(k) && typeof x === "string",
@@ -62,7 +61,7 @@ export function stringsOf(
   const load = (file: string, name: string): Record<string, unknown> => {
     try {
       const v = parse(readFileSync(file, "utf8"), name);
-      if (object(v)) return v;
+      if (isRecord(v)) return v;
       wrong.push(`${name}：意味 ID をキーにした一覧で書く`);
     } catch (e) {
       wrong.push((e as Error).message);
@@ -90,7 +89,7 @@ export function stringsOf(
         no("名前空間を付けず、この UI の中の名前だけを書く");
         continue;
       }
-      if (!object(raw)) {
+      if (!isRecord(raw)) {
         no("draft と description を書く");
         continue;
       }
@@ -98,7 +97,7 @@ export function stringsOf(
         given = raw.parameters ?? {},
         parameters: Record<string, Parameter> = {};
       if (extra.length) no(`定義にない項目 ${extra.join("・")}`);
-      if (!object(given)) no("引数は、名前と型で書く");
+      if (!isRecord(given)) no("引数は、名前と型で書く");
       else
         for (const [k, v] of Object.entries(given)) {
           const p = parameterOf(v);

@@ -491,6 +491,14 @@
       ]
     },
     {
+      "symbolId": "design-system-builder.renderers.web.asking",
+      "kind": "file",
+      "path": "src/renderers/web/asking.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
       "symbolId": "design-system-builder.renderers.web.behave",
       "kind": "file",
       "path": "src/renderers/web/behave.ts",
@@ -1466,34 +1474,6 @@
       ]
     },
     {
-      "symbolId": "design-system-builder.test.unit.reuse",
-      "kind": "test-suite",
-      "path": "tests/unit/reuse.contract.test.ts",
-      "qaIds": [
-        "QA-000006"
-      ],
-      "localTestIds": [
-        "ERB-UT-054"
-      ],
-      "verifies": [
-        "design-system-builder.flow.reuse"
-      ]
-    },
-    {
-      "symbolId": "design-system-builder.test.unit.forms",
-      "kind": "test-suite",
-      "path": "tests/unit/forms.contract.test.ts",
-      "qaIds": [
-        "QA-000006"
-      ],
-      "localTestIds": [
-        "ERB-UT-054"
-      ],
-      "verifies": [
-        "design-system-builder.flow.tree"
-      ]
-    },
-    {
       "symbolId": "design-system-builder.test.system.agreement",
       "kind": "test-suite",
       "path": "tests/system/agreement.system.test.ts",
@@ -1506,7 +1486,70 @@
       "verifies": [
         "design-system-builder.contracts.placement",
         "design-system-builder.renderers.web.compose",
-        "design-system-builder.flow.tree"
+        "design-system-builder.flow.place",
+        "design-system-builder.flow.read"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.bodies",
+      "kind": "test-suite",
+      "path": "tests/system/bodies.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-049"
+      ],
+      "verifies": [
+        "design-system-builder.flow.read",
+        "design-system-builder.flow.operate",
+        "design-system-builder.flow.term"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.flow-page",
+      "kind": "test-suite",
+      "path": "tests/system/flow-page.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-049"
+      ],
+      "verifies": [
+        "design-system-builder.viewer.screens.flow"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.scenes",
+      "kind": "test-suite",
+      "path": "tests/system/scenes.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-049"
+      ],
+      "verifies": [
+        "design-system-builder.flow.scenes",
+        "design-system-builder.flow.operate",
+        "design-system-builder.flow.term"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.inputs",
+      "kind": "test-suite",
+      "path": "tests/system/inputs.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-049"
+      ],
+      "verifies": [
+        "design-system-builder.flow.operate",
+        "design-system-builder.flow.scenes",
+        "design-system-builder.flow.term"
       ]
     },
     {
@@ -2039,14 +2082,6 @@
       ]
     },
     {
-      "symbolId": "design-system-builder.build.flow-thread",
-      "kind": "file",
-      "path": "src/build/flow-thread.ts",
-      "archIds": [
-        "ARCH-000003"
-      ]
-    },
-    {
       "symbolId": "design-system-builder.contracts.messages",
       "kind": "file",
       "path": "src/contracts/messages.ts",
@@ -2055,25 +2090,41 @@
       ]
     },
     {
-      "symbolId": "design-system-builder.flow.explore",
+      "symbolId": "design-system-builder.contracts.asking",
       "kind": "file",
-      "path": "src/flow/explore.ts",
+      "path": "src/contracts/asking.ts",
       "archIds": [
         "ARCH-000003"
       ]
     },
     {
-      "symbolId": "design-system-builder.flow.omission",
+      "symbolId": "design-system-builder.flow.model",
       "kind": "file",
-      "path": "src/flow/omission.ts",
+      "path": "src/flow/model.ts",
       "archIds": [
         "ARCH-000003"
       ]
     },
     {
-      "symbolId": "design-system-builder.flow.reuse",
+      "symbolId": "design-system-builder.flow.operate",
       "kind": "file",
-      "path": "src/flow/reuse.ts",
+      "path": "src/flow/operate.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.flow.place",
+      "kind": "file",
+      "path": "src/flow/place.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.flow.read",
+      "kind": "file",
+      "path": "src/flow/read.ts",
       "archIds": [
         "ARCH-000003"
       ]
@@ -2087,17 +2138,9 @@
       ]
     },
     {
-      "symbolId": "design-system-builder.flow.script",
+      "symbolId": "design-system-builder.flow.term",
       "kind": "file",
-      "path": "src/flow/script.ts",
-      "archIds": [
-        "ARCH-000003"
-      ]
-    },
-    {
-      "symbolId": "design-system-builder.flow.tree",
-      "kind": "file",
-      "path": "src/flow/tree.ts",
+      "path": "src/flow/term.ts",
       "archIds": [
         "ARCH-000003"
       ]
@@ -2106,14 +2149,6 @@
       "symbolId": "design-system-builder.flow.units",
       "kind": "file",
       "path": "src/flow/units.ts",
-      "archIds": [
-        "ARCH-000003"
-      ]
-    },
-    {
-      "symbolId": "design-system-builder.flow.value",
-      "kind": "file",
-      "path": "src/flow/value.ts",
       "archIds": [
         "ARCH-000003"
       ]
@@ -2146,6 +2181,38 @@
       "symbolId": "design-system-builder.viewer.screens.flow",
       "kind": "file",
       "path": "src/viewer/screens/flow.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.screens.flow-book",
+      "kind": "file",
+      "path": "src/viewer/screens/flow-book.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.screens.flow-entry",
+      "kind": "file",
+      "path": "src/viewer/screens/flow-entry.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.screens.flow-lines",
+      "kind": "file",
+      "path": "src/viewer/screens/flow-lines.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.screens.flow-map",
+      "kind": "file",
+      "path": "src/viewer/screens/flow-map.ts",
       "archIds": [
         "ARCH-000003"
       ]
@@ -2314,11 +2381,11 @@
       ],
       "verifies": [
         "design-system-builder.flow.scenes",
-        "design-system-builder.flow.explore",
+        "design-system-builder.flow.operate",
         "design-system-builder.build.flow",
         "design-system-builder.contracts.messages",
         "design-system-builder.registry.messages",
-        "design-system-builder.flow.reuse"
+        "design-system-builder.flow.term"
       ]
     },
     {
@@ -2337,17 +2404,32 @@
       ]
     },
     {
-      "symbolId": "design-system-builder.test.integration.flow-thread",
+      "symbolId": "design-system-builder.test.unit.asking",
       "kind": "test-suite",
-      "path": "tests/integration/flow-thread.integration.test.ts",
+      "path": "tests/unit/asking.contract.test.ts",
       "qaIds": [
         "QA-000006"
       ],
       "localTestIds": [
-        "ERB-IT-051"
+        "ERB-UT-054"
       ],
       "verifies": [
-        "design-system-builder.build.flow-thread"
+        "design-system-builder.contracts.asking",
+        "design-system-builder.renderers.web.asking"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.condition",
+      "kind": "test-suite",
+      "path": "tests/unit/condition.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-054"
+      ],
+      "verifies": [
+        "design-system-builder.flow.term"
       ]
     },
     {
@@ -2376,6 +2458,22 @@
       ],
       "verifies": [
         "design-system-builder.registry.usage"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.official-actions",
+      "kind": "test-suite",
+      "path": "tests/system/official/actions.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-049"
+      ],
+      "verifies": [
+        "design-system-builder.flow.scenes",
+        "design-system-builder.flow.place",
+        "design-system-builder.flow.operate"
       ]
     },
     {
@@ -2432,7 +2530,8 @@
         "ERB-ST-049"
       ],
       "verifies": [
-        "design-system-builder.flow.explore",
+        "design-system-builder.flow.operate",
+        "design-system-builder.flow.scenes",
         "design-system-builder.build.product"
       ]
     },

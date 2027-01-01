@@ -115,7 +115,7 @@ export type Resolution = {
 export const stringKey = /^[A-Z][A-Za-z0-9]*(?:\.[A-Z][A-Za-z0-9]*)+$/;
 const slot = /\{([a-z][A-Za-z0-9]*)\}/g;
 /** 文の中の引数の名前。引数でない波括弧があれば undefined。 */
-export function slotsOf(text: string): readonly string[] | undefined {
+function slotsOf(text: string): readonly string[] | undefined {
   if (/[{}]/.test(text.replace(slot, ""))) return;
   return [...new Set([...text.matchAll(slot)].map(([, name]) => name ?? ""))];
 }

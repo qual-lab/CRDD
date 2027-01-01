@@ -13,7 +13,7 @@ import { attributesOf, type Common, useElement } from "./shared.ts";
 /** 図柄を一つも持たない製品でも、同じ形で引く。 */
 const paths: Readonly<Record<string, { path: string } | undefined>> = symbols;
 
-export type ImageProps = Common & {
+type ImageProps = Common & {
   ref?: Ref<never> | undefined;
   source?: string | undefined;
   symbol?: IconKey | undefined;

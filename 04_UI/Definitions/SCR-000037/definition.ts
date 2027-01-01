@@ -1,5 +1,5 @@
 import {all,bind,choose,equals,event,messages,not,present,raised,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
-import type {Input,LeavePurpose,Message,MessageAnswer,RegisterRepositoryMethods as Methods,RegisterRepositoryScope as Scope} from '@ui/Workbench/screens/SCR-000037'
+import type {Input,RegisterRepositoryMethods as Methods,RegisterRepositoryScope as Scope} from '@ui/Workbench/screens/SCR-000037'
 import type {Repository} from '@ui/Workbench/screens/SCR-000030'
 type Box=Readonly<Record<string,Value>>
 const words=(value:Value):Placed=>({value})
@@ -33,11 +33,6 @@ const requests=(id:string,of:string,inquire:string,more:readonly Placed[]=[]):Pl
  ])]},...more
 ],{role:'Status'}),when:not(equals(of+'.length',0))})
 const unsettled=(more:readonly Placed[]=[]):Placed=>requests('Pending','pending','Inquire',more)
-let issued=0
-/** 要求ごとの番号。同じ内容の確認を続けて出しても、別の要求として扱う。 */
-const newId=()=>'g'+(++issued)
-/** 答えを受けた確認。二度目の答えで、もう一度動かさない。 */
-const answered=new WeakSet<Message>()
 const blank:Input={id:'',name:'',path:''}
 const input=(id:string,label:Str,key:keyof Input,props:Box={}):Placed=>field(id,label,'TextField.Primary',{value:bind('input.'+key),onChange:event('fill',key,raised()),invalid:present('problems.'+key),error:bind('problems.'+key),...props},true)
 export default {
@@ -57,7 +52,6 @@ export default {
   failure:{type:'str?',state:true,note:'登録できなかった理由'},
   sent:{type:'text?',state:true,note:'いまの入力から出した、結果が分からない依頼の番号'},
   told:{type:'str?',state:true,note:'以前の依頼を照会した結果'},
-  request:{type:'Message?',state:true},
   problems:{type:'Problems',note:'入力の誤り。形と重複は入力の間に、空の欄は登録しようとした後に示す',get:({input:x,model,checked}:Scope)=>problemsOf(x,model.repositories,checked)},
   place:{type:'RepositoryManagement.Inspection?',note:'いまのパスについて、読み取れた結果',get:({inspected,input:x}:Scope)=>inspected&&!inspected.reason&&inspected.path===x.path.trim()?inspected:undefined},
   unreadable:{type:'text?',note:'いまのパスを読み取れなかった理由',get:({inspected,input:x}:Scope)=>inspected?.path===x.path.trim()?inspected.reason:undefined},
@@ -69,8 +63,7 @@ export default {
   inspect:{args:['text'],returns:'RepositoryManagement.Inspection',note:'サーバー上の場所を読み取る要求。何も変えない'},
   execute:{args:['RepositoryManagement.Command'],returns:'RepositoryManagement.Outcome',note:'登録と、結果の照会の要求。登録できたら created に登録IDを返す'},
   created:{args:['text'],note:'登録したリポジトリの登録ID。置く側は、この画面を閉じて、その行を選ぶ'},
-  close:{note:'登録せずに閉じる要求'},
-  decideLeave:{args:['text','boolean'],note:'confirmLeave への答え。true なら入力を破棄して離れてよい。答えた時点では入力を消さない'}
+  close:{note:'登録せずに閉じる要求'}
  },
  methods:{
   fill:{args:['InputPart','text'],run:({input:x,setInput}:Methods,part:keyof Input,value:string)=>setInput({...x,[part]:value})},
@@ -93,19 +86,14 @@ export default {
    setSent(undefined);setTold(undefined)
    if(r.status==='Done'&&r.created)created(r.created);else setFailure(r.text)
   }},
-  unsaved:{public:true,returns:'boolean',note:'書きかけの入力があるか',run:({written}:Methods)=>written},
-  requestClose:{public:true,note:'閉じる要求。書きかけの入力があれば、先に確かめる',run:({unsaved,close,setRequest}:Methods)=>{if(unsaved())setRequest({id:newId(),kind:'Workbench.RegisterRepository.Discard'});else close()}},
-  confirmLeave:{public:true,args:['text','LeavePurpose'],note:'失う内容と目的を示して利用者に確かめ、受け取った番号を添えて decideLeave で答える',run:({setRequest}:Methods,turn:string,purpose:LeavePurpose)=>setRequest({id:newId(),kind:'Workbench.RegisterRepository.LeaveWithInput',args:{turn,purpose}})},
-  settle:{args:['MessageAnswer'],note:'確認への答え。待っている確認と違う答えと、二度目の答えは使わない',run:({request,setRequest,decideLeave,close}:Methods,to:MessageAnswer)=>{
-   if(!request||request.id!==to.id||answered.has(request))return
-   answered.add(request);setRequest(undefined)
-   if(request.kind==='Workbench.RegisterRepository.LeaveWithInput')decideLeave(request.args.turn,to.answer==='confirm')
-   else if(to.answer==='confirm')close()
-  }}
+  requestClose:{public:true,note:'閉じる要求。書きかけの入力があれば、先に確かめる',run:({written,close,ask}:Methods)=>{if(written)ask('Discard');else close()}}
  },
+ guards:{LeaveGuard:{when:'written',ask:'LeaveWithInput'}},
  messages:{
-  Discard:{key:'K001',note:'書きかけの入力を残したまま閉じる前',events:asked,priority:'Normal',composition:discard(str('Workbench.Shared.DiscardLoss'))},
-  LeaveWithInput:{key:'K003',note:'書きかけの入力を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{turn:'text',purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.RegisterRepository.LeaveLoss'))}
+  Discard:{key:'K001',note:'書きかけの入力を残したまま閉じる前',events:asked,
+   confirm:({close}:Methods)=>close(),
+   priority:'Normal',composition:discard(str('Workbench.Shared.DiscardLoss'))},
+  LeaveWithInput:{key:'K003',note:'書きかけの入力を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.RegisterRepository.LeaveLoss'))}
  },
  composition:{group:[
   frame('Form',{...stack,Gap:'L6'},[
@@ -127,7 +115,7 @@ export default {
    failure,
    frame('Acts',{...row,Justify:'End'},[button('Cancel',str('Standard.Action.Cancel'),event('requestClose')),button('Save',str('Workbench.RegisterRepository.Save'),event('save'),{disabled:choose('unsure',true,not(present('place')))},'Primary')])
   ]),
-  messages('request',event('settle',raised(0)))
+  messages()
  ]}
 } satisfies ScreenDefinition
 /** 入力の誤り。all が真なら、空の欄も誤りとする。 */

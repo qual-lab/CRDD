@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { must } from "../contracts/must.ts";
+import { must, slash } from "../contracts/must.ts";
 import { type Warning, warn, warnings } from "../contracts/notice.ts";
 import { type Stage, stageOf } from "../contracts/policy.ts";
 import { type Base, prefix } from "../contracts/roles.ts";
@@ -34,11 +34,10 @@ import { variable } from "../renderers/web/bindings.ts";
 import type { Product as Listed } from "../viewer/common/index.ts";
 import { type Article, articleOf, chapterHtml, reachOf } from "./article.ts";
 import { bundle } from "./bundle.ts";
-import { extractFlows, type Extraction } from "./flow-thread.ts";
+import { flowBook, type Reading } from "./flow.ts";
 import { generate, lay, show } from "./generate.ts";
 import { escapeHtml, page, source } from "./html.ts";
 import { type Materials, materialsOf } from "./icons.ts";
-import { limited } from "./limited.ts";
 import {
   type PageRecord,
   pagesOf,
@@ -53,10 +52,7 @@ import { writeTrials } from "./trials.ts";
 import { project } from "./types.ts";
 import { wordsModule } from "./words.ts";
 
-const src = resolve(import.meta.dirname, ".."),
-  slash = (p: string) => p.replaceAll("\\", "/");
-/** 同時に作る画面の束の数。増やすと、一つのプロセスの最大のメモリが画面の数に比例する。 */
-const screensTogether = 2;
+const src = resolve(import.meta.dirname, "..");
 type Brand = {
   name: string;
   logo: string;
@@ -77,6 +73,7 @@ export async function compose(
   usage: Usage;
   index: StringIndex;
   materials: Materials;
+  reading: Reading;
 }> {
   const context = prepare(root, id, area);
   register(context.modules);
@@ -152,6 +149,12 @@ export async function compose(
     usage,
     index,
     materials,
+    reading: {
+      product: context.product,
+      definitions: structure.definitions,
+      usage,
+      strings,
+    },
   };
 }
 export async function buildProduct(
@@ -160,26 +163,12 @@ export async function buildProduct(
   area: string,
   out: string,
 ): Promise<readonly Warning[]> {
-  // 画面遷移は、ページを書く生成だけが使う。
-  const flows = extractFlows({ root, id, area });
-  try {
-    return await produce(root, id, area, out, flows.book);
-  } finally {
-    await flows.stop();
-  }
-}
-async function produce(
-  root: string,
-  id: string,
-  area: string,
-  out: string,
-  flows: Extraction["book"],
-): Promise<readonly Warning[]> {
-  const { context, logical, usage, index, materials } = await compose(
+  const { context, logical, usage, index, materials, reading } = await compose(
       root,
       id,
       area,
     ),
+    flows = flowBook(reading),
     { product } = context,
     { ui, chain } = product,
     base = `Products/${ui.namespace}/`,
@@ -222,25 +211,21 @@ async function produce(
           publishes: views,
         })
       : undefined;
-  await limited(screensTogether, [
-    () =>
-      bundle(context, runtime, join(src, "viewer/system/gallery.tsx"), {
-        dir,
-        name: "gallery",
-        global: "Gallery",
-        drawn,
-      }),
-    ...screens.map(
-      (s) => () =>
-        bundle(context, runtime, launchOf(context, s), {
-          dir: join(out, dirname(s.path)),
-          name: s.id,
-          global: "Screen",
-          drawn,
-          ...(application ? { application } : {}),
-        }),
-    ),
-  ]);
+  await bundle(context, runtime, join(src, "viewer/system/gallery.tsx"), {
+    dir,
+    name: "gallery",
+    global: "Gallery",
+    drawn,
+  });
+  // 一つずつ作る。同時に作っても、時間はほとんど縮まない。
+  for (const s of screens)
+    await bundle(context, runtime, launchOf(context, s), {
+      dir: join(out, dirname(s.path)),
+      name: s.id,
+      global: "Screen",
+      drawn,
+      ...(application ? { application } : {}),
+    });
   const write = (path: string, body: string) => {
     const file = join(dir, path);
     mkdirSync(dirname(file), { recursive: true });
@@ -331,7 +316,7 @@ async function produce(
     materials,
     out,
     noticed,
-    await flows,
+    flows,
   );
   const trials = writeTrials(
     product,

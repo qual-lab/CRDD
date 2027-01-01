@@ -15,7 +15,7 @@ export type RolePair = {
   back: readonly string[];
 };
 /** 閲覧画面の見本台に使う色。省いた面は canvas、省いた文字・線は text で描く。 */
-export const stageColors = [
+const stageColors = [
   "canvas",
   "text",
   "panel",

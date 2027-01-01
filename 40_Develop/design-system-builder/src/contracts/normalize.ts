@@ -11,6 +11,7 @@ import type {
   Definition as Normal,
   Use,
 } from "./attributes.ts";
+import { askingOf, type Declared } from "./asking.ts";
 import type {
   Concepts,
   Definition,
@@ -39,7 +40,7 @@ import {
   type Value,
 } from "./composition.ts";
 import { movedText } from "./moved.ts";
-import { must } from "./must.ts";
+import { isRecord, must } from "./must.ts";
 import { warn } from "./notice.ts";
 import type { ScreenDefinition as NormalScreen } from "./screen.ts";
 import {
@@ -56,8 +57,6 @@ import type { UIDefinition as NormalUI } from "./ui.ts";
 export const headOf = (path: string): string => must(path.split(".")[0]);
 /** 名前のない根の配置を、利用関係と構造の表示で示す名前。 */
 export const rootPlace = "Root";
-const object = (v: unknown): v is Record<string, unknown> =>
-  !!v && typeof v === "object" && !Array.isArray(v);
 /** 書ける項目だけがあること。以前の書き方の項目には、移した先を示す。 */
 function only(
   value: Readonly<Record<string, unknown>>,
@@ -86,7 +85,7 @@ type Pacts = Readonly<Record<string, Pact>>;
 function checkPacts(pacts: Pacts, at: string): void {
   for (const [name, p] of Object.entries(pacts)) {
     const where = `${at} の interfaces.${name}`;
-    if (!object(p)) throw Error(`契約の書き方が不正 ${where}`);
+    if (!isRecord(p)) throw Error(`契約の書き方が不正 ${where}`);
     if (!/^[A-Z][A-Za-z0-9]*$/.test(name))
       throw Error(`契約の名前の書き方が不正 ${where}`);
     only(p, ["methods", "events", "note"], where);
@@ -134,7 +133,7 @@ function agreed(
 /** 配置に書いた契約の名前を、その中身へ置き換える。 */
 function pactsIn<T>(v: T, at: string, pacts: Pacts, used: Set<string>): T {
   if (Array.isArray(v)) return v.map((x) => pactsIn(x, at, pacts, used)) as T;
-  if (!object(v)) return v;
+  if (!isRecord(v)) return v;
   return Object.fromEntries(
     Object.entries(v).map(([k, x]) => [
       k,
@@ -181,13 +180,13 @@ type Made = Required<
 /** 型の項目が、型の名前か差し込み先の宣言で書いてあること。候補の一覧は、名前を付けた型として分ける。 */
 function checkTypes(types: Concepts["types"], at: string): void {
   for (const [name, t] of Object.entries(types ?? {}))
-    if (object(t))
+    if (isRecord(t))
       for (const [k, x] of Object.entries(t))
-        if (object(x) && isSlot(String(x.type)))
+        if (isRecord(x) && isSlot(String(x.type)))
           slotOf(x as InputSpec, `${at} の types.${name}.${k}`, {}, new Set());
         else if (
           // 通知は、渡す値と返す値の型を添えて書ける。
-          !(object(x) && isEventType(String(x.type))) &&
+          !(isRecord(x) && isEventType(String(x.type))) &&
           typeof x !== "string"
         )
           throw Error(
@@ -227,7 +226,7 @@ function valuesOf(
       inputs[name] = p;
       return;
     }
-    if (!object(p)) throw Error(`値の書き方が不正 ${where}`);
+    if (!isRecord(p)) throw Error(`値の書き方が不正 ${where}`);
     if ("get" in p) {
       only(p, ["get", "type", "note"], where);
       const { get, type } = p;
@@ -293,7 +292,7 @@ function valuesOf(
       name,
       /^slot(?:\[\])?\??$/.test(
         typeof p === "string" ? p : String((p as { type?: string }).type),
-      ) && !(object(p) && "get" in p)
+      ) && !(isRecord(p) && "get" in p)
         ? "slot"
         : "properties",
     );
@@ -469,7 +468,7 @@ function placesOf(
       ? v.map((x) => value(x, within))
       : isMarker(v) && v.$ === "nodes"
         ? { ...v, nodes: v.nodes.map((n) => node(n as Placed, false, within)) }
-        : object(v)
+        : isRecord(v)
           ? Object.fromEntries(
               Object.entries(v).map(([k, x]) => [k, value(x, within)]),
             )
@@ -538,8 +537,8 @@ const listOf = (key: string): readonly string[] =>
 export function normalize(d: Definition): Normal {
   const at = d.owner;
   only(d, ["kind", "owner", "layout", "contrast", "styles", ...concepts], at);
-  if (!object(d.styles)) throw Error(`見た目（styles）がない ${at}`);
-  if (!object(d.composition)) throw Error(`構成（composition）がない ${at}`);
+  if (!isRecord(d.styles)) throw Error(`見た目（styles）がない ${at}`);
+  if (!isRecord(d.composition)) throw Error(`構成（composition）がない ${at}`);
   const variants = [...new Set(Object.keys(d.styles).flatMap(listOf))],
     attributes: Attribute[] = [],
     inherits: Inheritance[] = [],
@@ -600,12 +599,19 @@ export function normalize(d: Definition): Normal {
 }
 /** UI・画面に共通の部分。置いた部品の値は公開 Props（appearance）で渡すため、omit は書けない。 */
 function composedOf(
-  d: Concepts & { messages?: Messages },
+  own: Concepts & Declared & { messages?: Messages },
   at: string,
 ): Composed {
-  if (!object(d.composition)) throw Error(`構成（composition）がない ${at}`);
+  if (!isRecord(own.composition))
+    throw Error(`構成（composition）がない ${at}`);
+  const { d, asking } = askingOf(own, at);
   const used = new Set<string>(),
-    composition = pactsIn(d.composition, at, d.interfaces ?? {}, used),
+    composition = pactsIn(
+      d.composition as Placed,
+      at,
+      d.interfaces ?? {},
+      used,
+    ),
     messages = d.messages && pactsIn(d.messages, at, d.interfaces ?? {}, used),
     { inputs, ...rest } = valuesOf(d, at, used);
   return {
@@ -616,13 +622,15 @@ function composedOf(
       ? { messages: messages as NonNullable<Composed["messages"]> }
       : {}),
     ...(d.interfaces ? { pacts: d.interfaces } : {}),
+    ...(asking ? { asking } : {}),
     composition: composition as Laid,
   };
 }
 /** 描く UI だけが書く項目。 */
-const viewed = ["name", "surface", "messages", ...concepts];
+const asks = ["messages", "guards", "asking"],
+  viewed = ["name", "surface", ...asks, ...concepts];
 export function normalizeUI(d: UIDefinition, at: string): NormalUI {
-  if (!object(d)) return d as NormalUI;
+  if (!isRecord(d)) return d as NormalUI;
   const all = Object.entries(d),
     rest = Object.fromEntries(
       all.filter(([k]) => !viewed.includes(k)),
@@ -645,7 +653,7 @@ export function normalizeUI(d: UIDefinition, at: string): NormalUI {
   };
 }
 export function normalizeScreen(d: ScreenDefinition, at: string): NormalScreen {
-  if (!object(d)) return d as NormalScreen;
-  only(d, ["id", "name", "messages", ...concepts], at);
+  if (!isRecord(d)) return d as NormalScreen;
+  only(d, ["id", "name", ...asks, ...concepts], at);
   return { id: d.id, name: d.name, ...composedOf(d, at) };
 }

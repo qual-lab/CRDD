@@ -12,9 +12,11 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import type { FlowBook } from "../../src/build/flow.ts";
 import { limited } from "../../src/build/limited.ts";
+import { must } from "../../src/contracts/must.ts";
 import { area, builder, clean, generate, run } from "../support/area.ts";
 import { harbor, options, quay, tools, withFlow } from "../support/flow.ts";
 import { writeDefinitions } from "../support/minimal.ts";
+import { declared } from "../support/scale.ts";
 import { change } from "../support/strings.ts";
 
 after(clean);
@@ -27,31 +29,18 @@ async function extract(files: Record<string, string>) {
   const root = area(`flow-${++made}`),
     at = area(`flow-${made}-out`);
   writeDefinitions(root, files);
-  const by = (to: string, ...way: readonly string[]) =>
-      run([
-        join(import.meta.dirname, "../support/flow-of.ts"),
-        join(root, "04_UI/Definitions"),
-        quay,
-        to,
-        ...way,
-      ]),
-    each = area(`flow-${made}-each`),
-    // 使い回しが結果を変えないことを、どの事例でも確かめる。
-    [r, fresh] = await Promise.all([by(at), by(each, "fresh")]);
-  assert.equal(r.code, fresh.code, fresh.error);
+  const r = await run([
+    join(import.meta.dirname, "../support/flow-of.ts"),
+    join(root, "04_UI/Definitions"),
+    quay,
+    at,
+  ]);
   if (r.code) return { error: r.error };
-  assert.equal(
-    readFileSync(join(at, "flow.json"), "utf8"),
-    readFileSync(join(each, "flow.json"), "utf8"),
-    "使い回しで結果が変わった",
-  );
   return {
     ...(JSON.parse(readFileSync(join(at, "flow.json"), "utf8")) as {
       book: FlowBook;
       read: string[];
-      states: Record<string, number>;
     }),
-    omitted: Number(readFileSync(join(at, "omitted.json"), "utf8")),
     error: undefined,
   };
 }
@@ -62,20 +51,25 @@ const edited = async (edits: Edits): Promise<string[]> => {
 };
 /** 移動を、名前だけの一行にする。確定でない移動は、その区分も書く。 */
 function lines(book: FlowBook): string[] {
-  return book.flows.flatMap((f) => {
-    const name = (id: string) => f.scenes.find((s) => s.id === id)?.label ?? id;
-    return f.moves.map((m) =>
+  const names = new Map(
+      book.flows.flatMap((f) => f.scenes.map((s) => [s.id, s.label] as const)),
+    ),
+    name = (id: string) => names.get(id) ?? id;
+  return book.flows.flatMap((f) =>
+    f.moves.map((m) =>
       [
         m.kind,
         `${name(m.from)}→${name(m.to)}`,
         m.by.label,
         ...(m.answer ? [m.answer] : []),
         ...(m.need.length ? [`要 ${m.need.join("・")}`] : []),
-        ...(m.when.length ? [m.when.join("・")] : []),
-        ...(m.grade === "confirmed" ? [] : [`［${m.grade}］`]),
+        ...(m.when.length
+          ? [m.when.map((t) => t.join("・")).join(" または ")]
+          : []),
+        ...(m.grade === "certain" ? [] : [`［${m.grade}］`]),
       ].join(" "),
-    );
-  });
+    ),
+  );
 }
 const near = "一覧の場所 奥へ",
   far = "詳しい場所 戻る 手前へ 書く 捨てる",
@@ -87,12 +81,14 @@ const near = "一覧の場所 奥へ",
     "switch 港→地図 地図",
     "switch 港→日誌 日誌",
     `advance ${near}→${far} 奥へ`,
-    "go 日誌→地図 地図で見る",
     `back ${far}→${near} 戻る`,
     `go ${far}→${near} 手前へ`,
     `issue ${far}→捨てますか 捨てる`,
+    "go 日誌→地図 地図で見る",
     "cancel 捨てますか→origin 捨てますか no",
-    `answer 捨てますか→${near} 捨てる yes`,
+    // 確認の間に本文が替わらないことは、定義だけでは決まらない。
+    `answer 捨てますか→${near} 捨てる yes page が "map" ［conditional］`,
+    `answer 捨てますか→origin 捨てる yes page が "map" でない ［conditional］`,
     "answer 捨てますか→origin 残す no",
   ];
 /** 期待と違う行だけを、減った行と増えた行に分ける。 */
@@ -116,6 +112,21 @@ test("名前を知らない製品でも、描画を読み込まずに、切替�
   assert.deepEqual(
     [ask?.kind, ask?.key, ask?.modal, ask?.of],
     ["Quay.Harbor.Drop", "K002", true, "Hatch.Primary"],
+  );
+});
+test("番号と答えを手で扱う確認を、宣言へ替えても、同じ移動になる", async () => {
+  const files = withFlow(),
+    r = await extract({ ...files, [screen]: declared(files[screen] ?? "") });
+  assert.equal(r.error, undefined);
+  const { book } = r as { book: FlowBook };
+  assert.deepEqual(
+    lines(book),
+    base.map((x) => x.replace(" yes", " confirm")),
+  );
+  // 手で数える番号がなくなり、追えない書換えも残らない。
+  assert.deepEqual(
+    book.flows.flatMap((f) => f.unresolved),
+    [],
   );
 });
 test("部品の名前を替えても、同じ結果になる", async () => {
@@ -154,7 +165,7 @@ test("行き先・条件・応答・節を一つだけ変えると、その線�
     /^issue .* 捨てる .*text.* ［conditional］$/,
   );
   assert.deepEqual(against(answered), {
-    lost: [`answer 捨てますか→${near} 捨てる yes`],
+    lost: base.filter((x) => x.includes("捨てる yes")),
     added: ["answer 捨てますか→origin 捨てる yes"],
   });
   assert.deepEqual(against(section), {
@@ -165,232 +176,6 @@ test("行き先・条件・応答・節を一つだけ変えると、その線�
     lost: ["section Quay→sound 音"],
     added: ["go Quay→設定 音"],
   });
-});
-test("算出値が、ほかの算出値の並びを書き換えても、状態ごとに初めから求めたときと同じ結果になる", async () => {
-  // 使い回した並びをもう一度書き換えると、step を替えた姿で順が入れ替わり、行き先が変わる。
-  const got = await edited([
-    [
-      screen,
-      `import type {HarborMethods as Methods,`,
-      `import type {HarborMethods as Methods,HarborScope as Scope,`,
-    ],
-    [
-      screen,
-      "text:{type:'text',state:true,default:''}",
-      "text:{type:'text',state:true,default:''},pages:{type:'text[]',get:()=>['log','map']},first:{type:'text',get:({pages,step}:Scope)=>step?(pages as string[]).reverse()[0]:''}",
-    ],
-    [screen, "when:equals('page','map')", "when:equals('page',bind('first'))"],
-  ]);
-  assert.deepEqual(against(got), { lost: [], added: [] });
-});
-/** 見せる段を、並びから求めた値で決める。結果の比較は extract が行う。 */
-const twin = "UDC-000914/definition.ts",
-  staged = (properties: string, given: string, top = ""): Edits => [
-    [twin, "export default ", `${top}\nexport default `],
-    [twin, "at:'text'}", `at:'text',${properties}}`],
-    [twin, "equals('at','near')", "equals('shown','near')"],
-    [twin, "equals('at','far')", "equals('shown','far')"],
-    ...(given
-      ? ([
-          [
-            screen,
-            "props:{at:bind('step'),",
-            `props:{at:bind('step'),${given}`,
-          ],
-        ] as Edits)
-      : []),
-  ];
-test("並びの同じ項目かを比べる算出値でも、状態ごとに初めから求めたときと同じ結果になる", async () => {
-  const got = await edited([
-    [twin, "properties:{near", "types:{Mark:{id:'text'}},properties:{near"],
-    ...staged(
-      "order:{type:'Mark[]',default:[]},current:{type:'Mark?',get:({order}:any)=>order.find((x:any)=>x.id==='a')},shown:{type:'text',get:({order,current,at}:any)=>order.indexOf(current)===0?at:'near'}",
-      "order:[{id:'a'},{id:'b'}],",
-    ),
-  ]);
-  assert.deepEqual(against(got), { lost: [], added: [] });
-});
-test("渡した並びを、覚える前に書き換える算出値でも、同じ結果になる", async () => {
-  const got = await edited([
-    [screen, "import {bind,equals,", "import {bind,choose,equals,"],
-    ...staged(
-      "order:{type:'text[]',default:[]},shown:{type:'text',get:({order}:any)=>order.reverse()[0]}",
-      "order:choose(equals('step','near'),['far','near'],['near','far']),",
-    ),
-  ]);
-  assert.deepEqual(against(got), { lost: [], added: [] });
-});
-test("本文の最上位の集まりを、処理や算出値が書き換えても、同じ結果になる", async () => {
-  const held = (top: string, place: string, more: Edits = []): Edits => [
-    [screen, "let made=0", `let made=0\n${top}`],
-    [
-      screen,
-      "text:{type:'text',state:true,default:''}",
-      `text:{type:'text',state:true,default:''},place:{type:'text',get:({step}:any)=>${place}}`,
-    ],
-    [screen, "props:{at:bind('step'),", "props:{at:bind('place'),"],
-    // 書いた後を、別の状態として調べる。
-    [
-      screen,
-      "children:[{value:'捨てる'}]",
-      "children:[{value:'捨てる'}],when:bind('text')",
-    ],
-    ...more,
-  ];
-  const [kept, turned] = await Promise.all([
-    edited(
-      held("const done=new Set<string>()", "done.has('x')?'near':step", [
-        [
-          screen,
-          "write({setText}:Methods){",
-          "write({setText}:Methods){done.add('x');",
-        ],
-      ]),
-    ),
-    edited(held("const turn=['near','far']", "step&&turn.reverse()[0]")),
-  ]);
-  // 書換えが、図へ届いている事例であること。
-  for (const got of [kept, turned])
-    assert.notDeepEqual(against(got), { lost: [], added: [] });
-});
-test("関数の中に閉じた値や、取り出した処理が持つ値を書き換えても、同じ結果になる", async () => {
-  for (const [top, place, write] of [
-    [
-      "const memo=(()=>{const s=new Set<string>();return {add:(x:string)=>{s.add(x)},has:(x:string)=>s.has(x)}})()",
-      "memo.has('x')?'near':step",
-      "memo.add('x');",
-    ],
-    [
-      "const flag=(()=>{let on=false;return {turn:()=>{on=true},is:()=>on}})()",
-      "flag.is()?'near':step",
-      "flag.turn();",
-    ],
-    [
-      "const first=(()=>{const s=new Set<string>();return (x:string)=>{const is=s.has(x);s.add(x);return is}})()",
-      "first(step)?'near':step",
-    ],
-    [
-      "const mark=(()=>{const seen:string[]=[];return (x:string)=>{seen.push(x);return seen.length}})()",
-      "mark(step)>2?'near':step",
-    ],
-    [
-      "const hit=(()=>{const re=/a/g;return (x:string)=>re.test(x)})()",
-      "hit(step)?step:'near'",
-    ],
-    ["const next=(()=>{let n=0;return ()=>++n})()", "next()>2?'near':step"],
-    [
-      "const next=(()=>{let n=0;return (_:string)=>++n})().bind(null,'x')",
-      "next()>2?'near':step",
-    ],
-    [
-      "const turn=(['near','far'] as any).reverse.bind(['near','far'])",
-      "step&&turn()[0]",
-    ],
-  ] as const)
-    await edited([
-      [screen, "let made=0", `let made=0\n${top}`],
-      [
-        screen,
-        "text:{type:'text',state:true,default:''}",
-        `text:{type:'text',state:true,default:''},place:{type:'text',get:({step}:any)=>${place}}`,
-      ],
-      [screen, "props:{at:bind('step'),", "props:{at:bind('place'),"],
-      [
-        screen,
-        "children:[{value:'捨てる'}]",
-        "children:[{value:'捨てる'}],when:bind('text')",
-      ],
-      ...(write
-        ? ([
-            [
-              screen,
-              "write({setText}:Methods){",
-              `write({setText}:Methods){${write}`,
-            ],
-          ] as Edits)
-        : []),
-    ]);
-});
-test("書き方の違う「同じ物か」の比較でも、同じ結果になる", async () => {
-  for (const same of [
-    "Object.is(order[0],current)",
-    "new Set(order).delete(current)",
-    "new Set(order).difference(new Set([current])).size<2",
-    "new Map(order.map((x:any)=>[x,1])).set(current,2).size===2",
-    "new Map([[order[0],1],[current,2]]).size===1",
-    "(()=>{let is=false;try{try{is=order[0]===current}finally{throw Error('x')}}catch{}return is})()",
-    "(()=>{let is=false;try{try{throw Error('y')}catch{is=order[0]===current}finally{throw Error('x')}}catch{}return is})()",
-  ]) {
-    const got = await edited([
-      [twin, "properties:{near", "types:{Mark:{id:'text'}},properties:{near"],
-      ...staged(
-        `order:{type:'Mark[]',default:[]},current:{type:'Mark?',get:({order}:any)=>order.find((x:any)=>x.id==='a')},shown:{type:'text',get:({order,current,at}:any)=>${same}?at:'near'}`,
-        "order:[{id:'a'},{id:'b'}],",
-      ),
-    ]);
-    assert.deepEqual(against(got), { lost: [], added: [] }, same);
-  }
-});
-test("決まらない値を集まりに入れても、同じ結果になる", async () => {
-  for (const same of [
-    "new Set([order[0],current.v]).size===1",
-    "new Map([[order[0],1],[current.v,2]]).size===1",
-    "new Set(order).add(current.v).size===1",
-    "new Set(order).delete(current.v)",
-    "new Set(order).union(new Set([current.v])).size===1",
-    "new Set(order).has(current.v)",
-    "order.indexOf(current.v)===0",
-    "order[0]===current.v",
-  ])
-    await edited([
-      [twin, "properties:{near", "types:{Mark:{v:'text'}},properties:{near"],
-      ...staged(
-        `order:{type:'text[]',default:[]},current:{type:'Mark',get:({order}:any)=>({v:order[0]})},shown:{type:'text',get:({order,current,at}:any)=>${same}?at:'near'}`,
-        "order:[bind('text')],",
-      ),
-    ]);
-});
-test("公開入力の既定の並びを書き換える算出値でも、定義を変えず、姿ごとに同じ値から求める", async () => {
-  const got = await edited(
-    staged(
-      "order:{type:'text[]',default:['near','far','far']},shown:{type:'text',get:({order,at}:any)=>{order.push(order.shift());return at&&order[0]}}",
-      "",
-    ),
-  );
-  // どの姿でも一つだけ回り、奥の段が見えたままになる。
-  assert.deepEqual(against(got), {
-    lost: [
-      `advance ${near}→${far} 奥へ`,
-      `back ${far}→${near} 戻る`,
-      `go ${far}→${near} 手前へ`,
-      `issue ${far}→捨てますか 捨てる`,
-      `answer 捨てますか→${near} 捨てる yes`,
-    ],
-    added: [
-      "issue 地図→捨てますか 捨てる",
-      "answer 捨てますか→origin 捨てる yes",
-    ],
-  });
-});
-test("途中で読めなかった値を、決まった後の状態へ持ち越さない", async () => {
-  const got = await edited([
-    [
-      twin,
-      "at:'text'}",
-      "at:'text',list:{type:'unknown',state:true,default:['a']},rows:{type:'unknown',get:({list}:any)=>list.map((x:any)=>x)},one:{type:'unknown',get:bind('rows.0')},some:{type:'boolean',get:({list}:any)=>list.length>0},shown:{type:'text',get:({one}:any)=>one==='a'?'ok':'none'}}",
-    ],
-    [
-      twin,
-      "equals('at','near')",
-      "all(equals('at','near'),equals('shown','ok'),bind('some'))",
-    ],
-    [
-      twin,
-      "equals('at','far')",
-      "all(equals('at','far'),equals('shown','ok'),bind('some'))",
-    ],
-  ]);
-  assert.deepEqual(against(got), { lost: [], added: [] });
 });
 /** 「書く」の処理を差し替える。答えを返す要求 ask も使えるようにする。 */
 const writing = (body: string, returns = "text?"): Edits => [
@@ -418,34 +203,17 @@ async function written(edits: Edits) {
   const { book } = r as { book: FlowBook };
   return {
     moves: lines(book).filter((x) => /^go .*→[^→]* 書く(?: |$)/.test(x)),
-    doubts: book.flows.flatMap((f) => f.unresolved.map((u) => u.reason)),
+    // 架空の画面が番号を数える変数は、どの事例にもある。
+    doubts: book.flows
+      .flatMap((f) => f.unresolved.map((u) => u.reason))
+      .filter((x) => !x.startsWith("drop が、定義の外側の made")),
   };
 }
-test("答えを返すだけの計算は、分かれ方が多くても行き先を追い、外の値を書き換える計算は打ち切りを残す", async () => {
-  const asks = Array.from({ length: 9 }, (_, i) => `ask('${i}')`).join(),
-    counted = (top: string) =>
-      written([
-        ...writing(`if(weigh([${asks}])>2)setPage('log')`),
-        [screen, "let made=0", `let made=0\n${top}`],
-      ]),
-    [pure, writes] = await Promise.all([
-      counted(
-        "const weigh=(l:readonly unknown[])=>l.reduce((n:number,x)=>x?n+1:n,0)",
-      ),
-      counted(
-        "let last=0\nconst weigh=(l:readonly unknown[])=>l.reduce((n:number,x)=>{last=n;return x?n+1:n},0)+last*0",
-      ),
-    ]);
-  assert.equal(pure.moves.length, 1, JSON.stringify([pure, writes]));
-  assert.match(pure.moves[0] ?? "", /→日誌 書く .*の答え > 2 ［conditional］$/);
-  assert.ok(!pure.doubts.some((x) => /枝が/.test(x)), pure.doubts.join("\n"));
-  assert.ok(
-    writes.doubts.some((x) => /枝が/.test(x)),
-    writes.doubts.join("\n"),
-  );
-});
 test("処理の書き方によって、行ける先を落とさず、行けるかが分からない先を確定にせず、起きない組み合わせを示さない", async () => {
   const to = `go ${far}→日誌 書く`,
+    asked = "［outside］",
+    maybe = "［candidate］",
+    /** 名前・本文・期待する移動・未解決の理由・要求が答える型。 */
     cases: readonly [
       string,
       string,
@@ -453,22 +221,35 @@ test("処理の書き方によって、行ける先を落とさず、行ける�
       (RegExp | undefined)?,
       string?,
     ][] = [
-      ["定義の外の判定", "if(Number.isFinite(1))setPage('log')", [to]],
+      [
+        "定義の外の判定",
+        "if(Number.isFinite(1))setPage('log')",
+        [`${to} (Number).isFinite(1) ［conditional］`],
+      ],
+      [
+        "計算の定数",
+        "if(Math.PI>3)setPage('log')",
+        [`${to} (Math).PI > 3 ［conditional］`],
+      ],
       ["後判定の繰り返し", "let i=0;do{setPage('log');i++}while(i<1)", [to]],
       ["名前付きの文", "a:{setPage('log')}", [to]],
-      ["項目の名前の繰り返し", "for(const k in {a:1})setPage('log')", [to]],
+      [
+        "項目の名前の繰り返し",
+        "for(const k in {a:1})setPage('log')",
+        [`${to} くり返しの一件〔{a:1} に依る〕 ${maybe}`],
+      ],
       ["投げる前の変更", "ask('x');setPage('log');throw Error('x')", [to]],
       [
         "集まりに含むか",
         "const a=ask('x');if(new Set(['a']).has(a))setPage('log')",
-        [`${to} ask の答え が "a" ［conditional］`],
+        [`${to} (new Set(['a'])).has(ask の答え) ${asked}`],
         undefined,
         "text",
       ],
       [
         "決めた値での行き先",
         "const a=ask('x');if(a==='log')setPage(a)",
-        [`${to} ask の答え が "log" ［conditional］`],
+        [`${to} ask の答え が "log" ${asked}`],
       ],
       [
         "両立しない条件",
@@ -483,26 +264,44 @@ test("処理の書き方によって、行ける先を落とさず、行ける�
       [
         "後で呼ぶ処理",
         "setTimeout(()=>setPage('log'),10)",
-        [],
-        /setTimeout.*いつ呼ばれるか/,
+        [
+          `${to} setTimeout が、渡した処理〔()=>setPage('log')〕を呼ぶ ${maybe}`,
+        ],
       ],
       [
         "外の答えの後で呼ぶ処理",
         "(ask('x') as unknown as Promise<void>).then(()=>setPage('log'))",
-        [],
-        /then へ渡した処理/,
+        [
+          `${to} (ask('x') as unknown as Promise<void>).then が、渡した処理〔()=>setPage('log')〕を呼ぶ〔ask の答え に依る〕 ${asked}`,
+        ],
+      ],
+      [
+        "待った後の続き",
+        "const later=async()=>{await ask('x');setPage('log')};later()",
+        [`${to} 待っていた処理 の答え ${asked}`],
       ],
       [
         "後で書き換わる変数",
         "let done=false;setTimeout(()=>{done=true},0);if(!done)setPage('log')",
-        [`${to} 「done（渡した処理が書き換え得る値）」でない ［conditional］`],
+        [`${to} 「done〔false に依る〕」でない ${maybe}`],
       ],
-      ["渡した関数の呼び方", "const f=()=>setPage('log');f.call(null)", [to]],
+      [
+        "渡した関数の呼び方",
+        "const f=()=>setPage('log');f.call(null)",
+        [],
+        /write が f を、呼ばずに渡す/,
+      ],
+      [
+        "計算した名前での呼出し",
+        "const m={setPage} as any;m['set'+'Page']('log')",
+        [],
+        /write が setPage を、呼ばずに渡す/,
+      ],
       [
         "決まらない文字の照合",
         "const a=ask('x');if(/o/.test(a)&&!/z/.test(a))setPage('log')",
         [
-          `${to} /o/.test(ask の答え),「/z/.test(ask の答え)」でない ［conditional］`,
+          `${to} (/o/).test(ask の答え)・「(/z/).test(ask の答え)」でない ${asked}`,
         ],
         undefined,
         "text",
@@ -510,8 +309,9 @@ test("処理の書き方によって、行ける先を落とさず、行ける�
       [
         "約束の中の処理",
         "new Promise<void>(()=>setPage('log'))",
-        [],
-        /Promise へ渡した処理/,
+        [
+          `${to} 受け取った側 が、渡した処理〔()=>setPage('log')〕を呼ぶ ${maybe}`,
+        ],
       ],
       [
         "後で答える処理の誤り",
@@ -522,135 +322,107 @@ test("処理の書き方によって、行ける先を落とさず、行ける�
         "後で答える処理の中の待ち",
         "const later=async()=>{await ask('x')};later();setPage('log')",
         [to],
-        /待った後の続き/,
-      ],
-      [
-        "待った後の誤りの枝",
-        "const later=async()=>{try{await ask('x')}catch{setPage('log')}finally{setPage('log')}};later()",
-        [],
-        /待った後の続き/,
       ],
       [
         "渡した処理の誤り",
         "try{(ask('x') as unknown as string[]).some(()=>{throw Error('x')})}catch{setPage('log')}",
-        [],
-        /渡した処理が誤りを投げた/,
+        [`${to} 途中で失敗したとき ［conditional］`],
       ],
-      ["計算の定数", "if(Math.PI>3)setPage('log')", [to]],
-      ["外の誤りの枝", "try{ask('x')}catch{setPage('log')}", [], /catch/],
+      [
+        "外の誤りの枝",
+        "try{ask('x')}catch{setPage('log')}",
+        [`${to} 途中で失敗したとき ［conditional］`],
+      ],
     ];
-  const all = await Promise.all(
-    cases.map(([, body, , , returns]) => written(writing(body, returns))),
+  const all = await limited(
+    3,
+    cases.map(
+      ([, body, , , returns]) =>
+        () =>
+          written(writing(body, returns)),
+    ),
   );
   for (const [i, [name, , want, doubt]] of cases.entries()) {
     const got = all[i];
     assert.deepEqual(got?.moves, want, name);
-    const extra = got.doubts.filter((x) => !x.startsWith("入口だけ"));
     if (doubt)
       assert.ok(
-        extra.some((x) => doubt.test(x)),
-        name,
+        got.doubts.some((x) => doubt.test(x)),
+        `${name}\n${got.doubts.join("\n")}`,
       );
-    else assert.deepEqual(extra, [], name);
+    else assert.deepEqual(got.doubts, [], name);
   }
-  // 件数の分からない並びの繰り返しは、0 件なら起きない。
+  // 件数や中身が分からない並びと、渡した処理が書き換える値は、行けると決めつけない。
   const names: Edits[number] = [
-    screen,
-    " properties:{",
-    " properties:{names:{type:'text[]',default:[]},",
-  ];
-  for (const body of [
-    "for(const _ of names)setPage('log')",
-    "names.forEach(()=>setPage('log'))",
-    "const [r]=names.map(()=>'log');if(r)setPage(r)",
-  ]) {
-    const got = await written([
-      names,
-      [
-        screen,
-        "write({setText}:Methods){setText('書いた')}",
-        `write({setPage,names}:Methods){${body}}`,
-      ],
-    ]);
-    assert.deepEqual(got.moves, [`${to} names が一件以上ある ［conditional］`]);
-  }
-  // 渡した処理が変数だけを書き換えるときも、書き換わったと決めつけない。
-  for (const body of [
-    "let hit=false;names.some(x=>{if(x==='a')hit=true;return false});if(hit)setPage('log')",
-    "let hit=false;names.map(x=>{if(x==='a')hit=true;return x});if(hit)setPage('log')",
-    "const mark=()=>{hit=true};let hit=false;names.some(()=>{const m=mark;m();return false});if(hit)setPage('log')",
-    "const [a,b]=names.map(()=>'log');if(a&&!b)setPage('log')",
-  ]) {
-    const got = await written([
-      names,
-      [
-        screen,
-        "write({setText}:Methods){setText('書いた')}",
-        `write({setPage,names}:Methods){${body}}`,
-      ],
-    ]);
-    assert.equal(got.moves.length, 1, body);
-    assert.match(got.moves[0] ?? "", /［conditional］$/, body);
-  }
-  // 外の並びや組を書き換えるときは、中身を推し量らず、理由を残して打ち切る。
-  for (const body of [
-    "const out:string[]=[];names.filter(x=>{out.push(x);return true});if(out.length)setPage('log')",
-    "const o:{hit?:boolean}={};names.some(()=>{o.hit=true;return false});if(o.hit)setPage('log')",
-    "const q=['a'];names.some(()=>{q.pop();return false});if(!q.length)setPage('log')",
-    "const q=new Set(['a']);names.some(()=>{q.delete('a');return false});if(!q.has('a'))setPage('log')",
-    "const out:string[]=[];setPage('log');names.some(x=>{out.push(x);return false});setPage('map')",
-    "const o={hit:false};names.some(()=>{Object.assign(o,{hit:true});return false});if(o.hit)setPage('log')",
-  ]) {
-    const got = await written([
-      names,
-      [
-        screen,
-        "write({setText}:Methods){setText('書いた')}",
-        `write({setPage,names}:Methods){${body}}`,
-      ],
-    ]);
-    assert.deepEqual(got.moves, [], body);
-    assert.ok(
-      got.doubts.some((x) => x.includes("外の並びや組を書き換える")),
-      body,
-    );
-  }
-  // 済んだものを覚える条件は、「まだ済ませていない」だけを操作できる条件とする。
-  for (const [body, want] of [
-    [
-      "if(done.has(names))return;done.add(names);setPage('log')",
-      [`${to} 要 まだ済ませていない`],
+      screen,
+      " properties:{",
+      " properties:{names:{type:'text[]',default:[]},",
     ],
-    [
-      "if(!done.has(names))return;setPage('log')",
-      [`${to} 既に済ませている ［conditional］`],
+    memory: Edits[number] = [
+      screen,
+      "export default",
+      "const done=new WeakSet<object>(),memo=new WeakMap<object,string>();\nexport default",
     ],
-    [
-      "if(memo.get(names))setPage('log')",
-      [`${to} memo.get(names) ［conditional］`],
-    ],
-    [
-      "if(done.has(names))return;if(!seen.has(names))return;setPage('log')",
-      [`${to} 要 まだ済ませていない 既に済ませている ［conditional］`],
-    ],
-  ] as const) {
-    const got = await written([
-      names,
+    loops: readonly [string, string][] = [
+      ["for(const _ of names)setPage('log')", maybe],
+      ["names.forEach(()=>setPage('log'))", maybe],
+      ["const [r]=names.map(()=>'log');if(r)setPage(r)", "names[0] がある"],
       [
-        screen,
-        "export default",
-        "const done=new WeakSet<object>(),seen=new WeakSet<object>(),memo=new WeakMap<object,string>();\nexport default",
+        "const [a,b]=names.map(()=>'log');if(a&&!b)setPage('log')",
+        "names[0] がある・names[1] がない",
       ],
       [
-        screen,
-        "write({setText}:Methods){setText('書いた')}",
-        `write({setPage,names}:Methods){${body}}`,
+        "let hit=false;names.some(x=>{if(x==='a')hit=true;return false});if(hit)setPage('log')",
+        maybe,
       ],
-    ]);
-    assert.deepEqual(got.moves, want, body);
-  }
+      [
+        "const mark=()=>{hit=true};let hit=false;names.some(()=>{const m=mark;m();return false});if(hit)setPage('log')",
+        maybe,
+      ],
+      [
+        "const out:string[]=[];names.filter(x=>{out.push(x);return true});if(out.length)setPage('log')",
+        maybe,
+      ],
+      [
+        "const o:{hit?:boolean}={};names.some(()=>{o.hit=true;return false});if(o.hit)setPage('log')",
+        maybe,
+      ],
+      [
+        "const q=['a'];names.some(()=>{q.pop();return false});if(!q.length)setPage('log')",
+        maybe,
+      ],
+      [
+        "const q=new Set(['a']);names.some(()=>{q.delete('a');return false});if(!q.has('a'))setPage('log')",
+        maybe,
+      ],
+      [
+        "const o={hit:false};names.some(()=>{Object.assign(o,{hit:true});return false});if(o.hit)setPage('log')",
+        maybe,
+      ],
+      ["if(done.has(names))return;setPage('log')", "「done.has(names)」でない"],
+      ["if(!done.has(names))return;setPage('log')", "done.has(names)"],
+      ["if(memo.get(names))setPage('log')", "memo.get(names)"],
+    ];
+  await limited(
+    3,
+    loops.map(([body, want]) => async () => {
+      const got = await written([
+        names,
+        ...(/done|memo/.test(body) ? [memory] : []),
+        [
+          screen,
+          "write({setText}:Methods){setText('書いた')}",
+          `write({setPage,names}:Methods){${body}}`,
+        ],
+      ]);
+      assert.equal(got.moves.length, 1, `${body}\n${got.moves.join("\n")}`);
+      assert.ok(got.moves[0]?.includes(want), `${body}\n${got.moves[0]}`);
+      assert.ok(!got.moves[0]?.endsWith("書く"), body);
+      assert.deepEqual(got.doubts, [], body);
+    }),
+  );
 });
-test("置く側が断れる切替は確定にせず、時間で起きる切替と追いきれない所は、未解決として残す", async () => {
+test("置く側が断れる切替は確定にせず、時間で起きる切替は起点とともに示し、状態の組み合わせが多くても打ち切らない", async () => {
   const wanted: Edits = [
       [
         shell,
@@ -715,8 +487,11 @@ test("置く側が断れる切替は確定にせず、時間で起きる切替�
       assert.equal(r.error, undefined);
       const { book } = r as { book: FlowBook };
       return {
+        book,
         moves: lines(book),
-        doubts: book.flows.flatMap((f) => f.unresolved.map((u) => u.reason)),
+        doubts: book.flows
+          .flatMap((f) => f.unresolved.map((u) => u.reason))
+          .filter((x) => !x.startsWith("drop が、定義の外側の made")),
       };
     }),
   );
@@ -725,10 +500,10 @@ test("置く側が断れる切替は確定にせず、時間で起きる切替�
     row = (id: string) =>
       cost.out.split("\n").find((x) => x.startsWith(`| ${id} |`)) ?? "";
   assert.equal(cost.code, 0, cost.error);
-  assert.match(row(quay), /\| なし \| なし \|$/);
+  assert.match(row(quay), /\| なし \|$/);
   assert.match(
     row(harbor),
-    /\| 1500 \|.*\| 画面全体：表示の組み合わせが 1500 を超える \|$/,
+    /\| SCR-000911：drop が、定義の外側の made を[^、]*。[^|]* \|$/,
   );
   assert.deepEqual(
     readdirSync(join(root, ".crdd-tmp/tmp/design-system-builder")),
@@ -740,13 +515,21 @@ test("置く側が断れる切替は確定にせず、時間で起きる切替�
     shift.every((x) => x.endsWith("［outside］")),
     shift.join("\n"),
   );
-  assert.ok(
-    elapsed.doubts.some((x) => /操作でない通知 onElapsed/.test(x)),
-    elapsed.doubts.join("\n"),
+  // 時間で起きる切替は、利用者の操作と分けられるように、起点を持つ。
+  const waited = elapsed.moves.filter((x) =>
+    x.startsWith("issue 日誌→捨てますか"),
   );
-  assert.ok(!elapsed.moves.some((x) => x.includes("日誌→捨てますか")));
-  assert.ok(large.doubts.some((x) => /追いきれない.*1500/.test(x)));
-  assert.ok(large.moves.length > 1, "分かった所までは示す");
+  assert.equal(waited.length, 1, elapsed.moves.join("\n"));
+  assert.deepEqual(
+    elapsed.book.flows
+      .flatMap((f) => f.moves)
+      .filter((m) => m.by.cause)
+      .map((m) => [m.by.event, m.by.cause, m.kind]),
+    [["onElapsed", "Time", "issue"]],
+  );
+  // 2 の 11 乗の組み合わせがあっても、ほかの移動は変わらない。
+  assert.deepEqual(large.doubts, []);
+  assert.deepEqual(against(large.moves).lost, []);
 });
 /** 段階によって形の違う入力と、条件によって入る項目の違う並びを持つ外枠。 */
 const doors: Edits = [
@@ -790,9 +573,9 @@ test("段階によって形の違う入力は段階ごとに分け、条件で�
   assert.deepEqual(
     [of("屋根裏"), of("地下"), of("呼び鈴")],
     [
-      ["ask Quay→屋根裏 屋根裏 ［outside］"],
+      ['ask Quay→屋根裏 屋根裏 要 door.stage が "Open" ［outside］'],
       ["ask Quay→地下 地下 要 extra ［outside］"],
-      ["ask Quay→呼び鈴 呼び鈴 ［outside］"],
+      ['ask Quay→呼び鈴 呼び鈴 要 door.stage が "Shut" ［outside］'],
     ],
   );
   assert.ok(!got.some((x) => x.includes("の一件")), "項目を一つにまとめない");
@@ -800,7 +583,7 @@ test("段階によって形の違う入力は段階ごとに分け、条件で�
   assert.deepEqual(
     got.filter((x) => x.startsWith("go Quay→")),
     ["港", "設定"].map(
-      (x) => `go Quay→${x} ${x} 要 door が Open ［conditional］`,
+      (x) => `go Quay→${x} ${x} door.stage が "Open" ［conditional］`,
     ),
   );
   assert.deepEqual(
@@ -845,37 +628,96 @@ test("重ねた表示は開いた順に扱い、上の確認に答えると、�
     [
       "open Quay→箱 箱を開く",
       "cancel 箱→origin 箱",
-      "issue 箱→捨てますか 聞く 要 place が harbor ［conditional］",
-      // 箱の下で段が替わっても、見えるのは箱なので、行き先は箱へ戻ること。
-      "answer 捨てますか→origin 捨てる yes",
+      'issue 箱→捨てますか 聞く place が "harbor" ［conditional］',
     ],
   );
 });
-test("最初の値を決めるだけの入力は、最初の姿を分けるのに使い、その後の状態を増やさない", async () => {
-  const from = (r: Awaited<ReturnType<typeof extract>>) => {
-      assert.equal(r.error, undefined);
-      const { book, states } = r as {
-        book: FlowBook;
-        states: Record<string, number>;
-      };
-      return { got: lines(book), count: states[quay] };
+/** 枠の操作から、置いた画面の公開の処理を呼ぶ。約束に対応する画面へも、約束だけを頼りに頼む。 */
+const reaching = (supports = "supports:['Door'],"): Edits => [
+  [
+    shell,
+    "namespace:'Quay',",
+    "namespace:'Quay',interfaces:{Door:{methods:{drop:{}}}},",
+  ],
+  [
+    shell,
+    " methods:{\n",
+    ` methods:{
+  peek({children}:Methods){children.Harbor?.show('log')},
+  mark({children}:Methods){children.Harbor?.mark()},
+  come({setPlace,afterUpdate,children}:Methods){setPlace('harbor');afterUpdate(()=>children.Harbor?.show('log'))},
+  shut({supporters,setPlace}:Methods){const [x]=supporters.Door;if(x)x.methods.drop();else setPlace('options')},
+`,
+  ],
+  [
+    shell,
+    " composition:{group:[\n",
+    ` composition:{group:[\n${["peek", "mark", "come", "shut"].map((x) => `  {part:'Do_${x}',of:'Knob.Primary',props:{onTap:event('${x}')},children:[{value:'${x}'}]},\n`.replace("_", "")).join("")}`,
+  ],
+  ...(supports
+    ? ([
+        [shell, `of:'${harbor}',when:`, `of:'${harbor}',${supports}when:`],
+      ] as const)
+    : []),
+  [
+    screen,
+    " methods:{\n",
+    " methods:{\n  show:{public:true,args:['text'],run({setPage}:Methods,to:string){setPage(to)}},\n  mark:{public:true,run({setText}:Methods){setText('印')}},\n",
+  ],
+  [
+    screen,
+    "drop({setRequest}:Methods){setRequest({id:'n'+(++made),kind:'Quay.Harbor.Drop'})}",
+    "drop:{public:true,run({setRequest}:Methods){setRequest({id:'n'+(++made),kind:'Quay.Harbor.Drop'})}}",
+  ],
+];
+test("枠の操作が、置いた画面の公開の処理を通して開く場面と確認も、枠の移動として示す", async () => {
+  const added = async (edits: Edits) => {
+      const { lost, added } = against(await edited(edits));
+      assert.deepEqual(lost, []);
+      return [...new Set(added)].sort();
     },
-    [plain, chosen] = (
-      await Promise.all([
-        extract(withFlow()),
-        extract(
-          change(withFlow(), [
-            [
-              shell,
-              " properties:{place:{type:'text',state:true,default:'harbor'}},",
-              " types:{Page:['harbor','options']},\n properties:{first:{type:'Page',default:'harbor'},place:{type:'text',state:true,initial:({first}:{first:string})=>first}},",
-            ],
-          ]),
-        ),
+    here = 'place が "harbor"';
+  assert.deepEqual(
+    await added(reaching()),
+    [
+      `go Quay→日誌 peek ${here} ［conditional］`,
+      "go Quay→日誌 come",
+      `issue Quay→捨てますか shut ${here} ［conditional］`,
+      `go Quay→設定 shut ${here} でない ［conditional］`,
+    ].sort(),
+  );
+  // 約束への対応を書かなければ、確認は出ず、いつも移る。
+  assert.deepEqual(
+    await added(reaching("")),
+    [
+      `go Quay→日誌 peek ${here} ［conditional］`,
+      "go Quay→日誌 come",
+      "go Quay→設定 shut",
+    ].sort(),
+  );
+  // 画面の側の書込みを一つ変えると、枠の移動も変わる。
+  assert.ok(
+    !(
+      await added([
+        ...reaching(),
+        [
+          screen,
+          "run({setPage}:Methods,to:string){setPage(to)}},\n  mark",
+          "run({setText}:Methods,to:string){setText(to)}},\n  mark",
+        ],
       ])
-    ).map(from);
-  assert.deepEqual(against(chosen?.got ?? []), { lost: [], added: [] });
-  assert.equal(chosen?.count, plain?.count);
+    ).some((x) => x.includes("日誌")),
+  );
+});
+test("最初の値を決めるだけの入力があっても、その後の移動は変わらない", async () => {
+  const got = await edited([
+    [
+      shell,
+      " properties:{place:{type:'text',state:true,default:'harbor'}},",
+      " types:{Page:['harbor','options']},\n properties:{first:{type:'Page',default:'harbor'},place:{type:'text',state:true,initial:({first}:{first:string})=>first}},",
+    ],
+  ]);
+  assert.deepEqual(against(got), { lost: [], added: [] });
 });
 /** 現在地と段階を外から受け、現在地の印を付けた入口で移る UI。画面の置き方だけを替えられる。 */
 const outside = (harborWhen: string, optionsWhen?: string) => ({
@@ -907,8 +749,8 @@ export default {id:'${quay}',name:'QuayView',namespace:'Quay',inherits:'UI-00090
 } satisfies UIDefinition
 `,
 });
-test("入口の行き先は、その値のための画面をほかの条件で置いているときだけ、未解決に数えない", async () => {
-  const at = `${quay}→"options"`,
+test("要求した値のための画面を、この条件で置かないときは、続きを外が決めるものとし、ほかの条件で置くのか、どこにも置かないのかを分けて示す", async () => {
+  const at = `${quay}→depart "options"`,
     here = "equals('place','harbor')",
     there = "equals('place','options')";
   for (const [name, files, entry, open] of [
@@ -917,7 +759,7 @@ test("入口の行き先は、その値のための画面をほかの条件で�
     [
       "ほかの条件で置く",
       outside(here, `all(equals('stage','Work'),${there})`),
-      true,
+      false,
       false,
     ],
     [
@@ -929,11 +771,22 @@ test("入口の行き先は、その値のための画面をほかの条件で�
   ] as const) {
     const r = await extract(files);
     assert.equal(r.error, undefined, name);
-    const [ui] = (r as { book: FlowBook }).book.flows;
+    const [ui] = (r as { book: FlowBook }).book.flows,
+      to = ui?.moves.filter((m) => m.to === options) ?? [];
+    // 画面を置く条件が分かるときは、その条件とともに画面への移動を示す。
+    assert.equal(to.length, entry ? 0 : 1, name);
+    assert.ok(
+      to.every((m) => m.grade === "outside"),
+      name,
+    );
+    if (name === "ほかの条件で置く")
+      assert.match(JSON.stringify(to[0]?.when), /stage が .*Work/);
     assert.deepEqual(
       [
         ui?.scenes.some((s) => s.kind === "entry" && s.id === at),
-        ui?.unresolved.some((x) => x.at === at),
+        ui?.scenes.some(
+          (s) => s.id === at && s.basis.includes("置く画面は、この定義にない"),
+        ),
       ],
       [entry, open],
       name,
@@ -975,7 +828,7 @@ test("表示に関わらない状態の作り方と、置いた画面の中の�
     ]);
   assert.deepEqual(against(got), { lost: [], added: [] });
 });
-test("置いた画面の中で図に出ない配置は組み立てを省き、重ねる表示・処理が呼ぶ配置・差し込んだ中身は、省かずに同じ結果を得る", async () => {
+test("重ねる表示の出し方が、直接・枠の中・値のどれでも、図は同じになる", async () => {
   const at = `${options}/definition.ts`,
     row = "{part:'Rows',of:'Shelf.Primary'",
     idle = `{part:'Idle',of:'Shelf.Primary',props:{rows:[{id:'x',name:'控え'}]}},`,
@@ -999,12 +852,11 @@ test("置いた画面の中で図に出ない配置は組み立てを省き、�
   const of = async (edits: Edits) => {
     const r = await extract(change(withFlow(), edits));
     assert.equal(r.error, undefined);
-    const { book, omitted } = r as { book: FlowBook; omitted: number };
-    return { lines: lines(book), omitted };
+    return lines((r as { book: FlowBook }).book);
   };
   const [plain, called, laid, slotted, passed] = await Promise.all([
     of([[at, row, idle + row]]),
-    // 書き方のために先に見分けられず、一度は省いた配置を、処理が呼ぶ。
+    // 置いたものへの入口を、別の名前で受けて呼ぶ。
     of([
       [at, "children.Rows.visit(id)", "const all=children;all.Rows.visit(id)"],
     ]),
@@ -1028,19 +880,16 @@ test("置いた画面の中で図に出ない配置は組み立てを省き、�
       ],
     ]),
   ]);
-  assert.deepEqual(against(plain.lines), { lost: [], added: [] });
-  assert.ok(plain.omitted > 0, "省いた配置がない");
-  assert.deepEqual(against(called.lines), { lost: [], added: [] });
-  assert.ok(called.omitted > 0, "省いてから、組み立て直していない");
-  // 重ねる表示の出し方が、直接・枠の中・値のどれでも、図は同じになる。
+  assert.deepEqual(against(plain), { lost: [], added: [] });
+  assert.deepEqual(against(called), { lost: [], added: [] });
   assert.ok(
-    laid.lines.some((x) => x.includes("細かい設定")),
-    laid.lines.join("\n"),
+    laid.some((x) => x.includes("細かい設定")),
+    laid.join("\n"),
   );
-  assert.deepEqual(slotted.lines, laid.lines);
+  assert.deepEqual(slotted, laid);
   assert.deepEqual(
-    passed.lines.filter((x) => x.includes("細かい設定")),
-    laid.lines.filter((x) => x.includes("細かい設定")),
+    passed.filter((x) => x.includes("細かい設定")),
+    laid.filter((x) => x.includes("細かい設定")),
   );
 });
 test("今は見えない所で使う状態を操作で替えても、替えた後に開く表示を落とさない", async () => {
@@ -1108,11 +957,11 @@ export default {id:'${options}',name:'Options',
       const r = await extract(files);
       assert.equal(r.error, undefined);
       const got = lines((r as { book: FlowBook }).book).filter((x) =>
-        x.endsWith("［conditional］"),
+        x.startsWith("open Quay→"),
       );
-      return ["一つ目", "二つ目"].every((to) =>
-        got.some((x) => x.startsWith(`open Quay→${to} 開く`)),
-      )
+      // 一つ目は必ず開く。二つ目は、先に備えたかで決まる。
+      return got.includes("open Quay→一つ目 開く") &&
+        got.some((x) => /^open Quay→二つ目 開く .+［candidate］$/.test(x))
         ? []
         : [`${kind.states} ${body}\n${got.join("\n")}`];
     }),
@@ -1173,6 +1022,65 @@ test("段の名前は、領域を作った並びだけから取る", async () =>
     ["UDC-000914/definition.ts", "{all,", "{present,all,"],
   ]);
   assert.deepEqual(against(got), { lost: [], added: [] });
+});
+test("決まった値だけを書く状態は、ほかの値にならないものとして、段を一つずつ戻る。外から値を書けるときは、そうみなさない。段の名前は、段を作るときに読んだ並びから取る", async () => {
+  const at = `${options}/definition.ts`,
+    shelf = "UDC-000916/definition.ts",
+    button = (id: string, when: string, run: string) =>
+      `{part:'${id}',of:'@Region',${when}props:{role:'Button',onPress:event('${run}')},children:[{value:'${id}'}]}`,
+    ups = async (open: boolean) => {
+      const r = await extract(
+        change(withFlow(), [
+          // 名前のない並びを、名前を持つ rows から作る。hints は、同じ数でも段を作るのに使わない。
+          [
+            shelf,
+            "properties:{rows:'Row[]'}",
+            "properties:{hints:'Row[]?',rows:'Row[]',at:'number?',panes:{type:'unknown',get:({rows}:{rows:readonly unknown[]})=>rows.map((_,at)=>({at}))}}",
+          ],
+          [
+            shelf,
+            "children:[{part:'Line'",
+            "children:[{value:choose(present('hints'),'','')},{part:'Pane',of:'@Region',each:{of:bind('panes'),as:'pane',key:bind('pane.at')},appearance:{Visibility:choose(equals('at',bind('pane.at')),'Visible','Collapsed')},children:[{value:'本文'}]},{part:'Line'",
+          ],
+          [shelf, "import {all,", "import {present,all,"],
+          [
+            at,
+            "props:{rows:[{id:'look',name:'見た目'},",
+            "props:{at:bind('depth'),hints:[{id:'a',name:'無関係'},{id:'b',name:'無関係'},{id:'c',name:'無関係'}],rows:[{id:'top',name:'概要'},{id:'look',name:'見た目'},",
+          ],
+          [at, "import {type", "import {bind,equals,event,type"],
+          [
+            at,
+            " methods:{",
+            ` properties:{depth:{type:'number',state:true,default:0},deep:{type:'boolean',get:({depth}:Methods)=>!!['一','二','三'][depth-1]}},
+ methods:{
+  back({depth,setDepth}:Methods){setDepth(depth>1?1:0)},
+  dig({depth,put}:Methods){put(depth>0?2:1)},
+  put:{${open ? "public:true," : ""}args:['number'],run({setDepth}:Methods,to:number){setDepth(to)}},`,
+          ],
+          [
+            at,
+            "{group:[",
+            `{group:[${button("Up", "when:equals('deep',true),", "back")},${button("Dig", "", "dig")},`,
+          ],
+        ]),
+      );
+      assert.equal(r.error, undefined);
+      const { scenes, moves } = must(
+          (r as { book: FlowBook }).book.flows.find((f) => f.id === options),
+        ),
+        name = (id: string) => scenes.find((x) => x.id === id)?.label;
+      return moves
+        .filter((m) => m.by.label === "Up")
+        .map((m) => `${name(m.from)}→${name(m.to)} ${m.grade}`)
+        .sort();
+    },
+    [closed, open] = await Promise.all([ups(false), ups(true)]);
+  assert.deepEqual(closed, ["見た目→概要 certain", "音→見た目 certain"]);
+  assert.ok(
+    open.some((x) => !x.endsWith(" certain")),
+    String(open),
+  );
 });
 test("公開していない処理・足りない引数・ない参照・ない応答は、生成を止めて場所を示す", async () => {
   const wrong: readonly [string, Edits, RegExp][] = [

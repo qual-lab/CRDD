@@ -15,7 +15,7 @@ import {
 import type { ScreenDefinition } from "../contracts/screen.ts";
 import type { UIView } from "../contracts/ui.ts";
 import type { Product } from "./collect.ts";
-export type Composition = {
+type Composition = {
   /** 所有する CMP・UDC・UI・SCR の ID。 */
   id: string;
   kind: "part" | "ui" | "screen";

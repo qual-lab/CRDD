@@ -1,5 +1,5 @@
 import {bind,choose,concat,equals,event,messages,nodes,not,present,raised,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
-import type {Command,DataAndAiUseMethods as Methods,DataAndAiUseScope as Scope,LeavePurpose,Message,MessageAnswer} from '@ui/Workbench/screens/SCR-000049'
+import type {Asked,Command,DataAndAiUseMethods as Methods,DataAndAiUseScope as Scope} from '@ui/Workbench/screens/SCR-000049'
 type Box=Readonly<Record<string,Value>>
 const words=(value:Value):Placed=>({value})
 const row={Direction:'Horizontal',Align:'Center',Wrap:true,Gap:'L4'}
@@ -55,11 +55,6 @@ const checkLabel=(path:string)=>choose(equals(path,'Done'),str('Workbench.Shared
 const checkTone=(path:string)=>choose(equals(path,'Done'),'Success',choose(equals(path,'Blocked'),'Error','Warning'))
 const lowPage={Area:{Header:{Container:{MaxHeight:{value:65,unit:'%'},Scroll:'Vertical'}}},Body:{Container:{Scroll:'Vertical'}}}
 const lowRegion={Container:{MinHeight:'Semantic.Base.Structural.Region.MinHeight'}}
-let issued=0
-/** 要求ごとの番号。同じ内容の確認を続けて出しても、別の要求として扱う。 */
-const newId=()=>'d'+(++issued)
-/** 答えを受けた確認。二度目の答えで、もう一度動かさない。 */
-const answered=new WeakSet<Message>()
 const name=str('Workbench.Function.Personal'),ready=equals('model.status','Ready')
 const permission=(path:string)=>choose(equals(path,'Allowed'),str('Workbench.DataAndAiUse.Allowed'),choose(equals(path,'Stopped'),str('Workbench.DataAndAiUse.Stopped'),str('Workbench.DataAndAiUse.Fixed')))
 const permissionTone=(path:string)=>choose(equals(path,'Allowed'),'Success',choose(equals(path,'Stopped'),'Muted','Neutral'))
@@ -131,7 +126,6 @@ export default {
   body:{type:'text',state:true,default:'',resets:['memoryId'],note:'依頼の内容'},
   checked:{type:'boolean',state:true,default:false,note:'入力の誤りを示すか'},
   notice:{type:'str?',state:true,note:'最後の操作の結果'},
-  request:{type:'Message?',state:true,resets:['memoryId']},
   selectedId:{type:'text',get:({model,chosen}:Scope)=>chosen??model.uses[0]?.id??''},
   use:{type:'Use?',get:({model,selectedId}:Scope)=>model.uses.find(x=>x.id===selectedId)},
   own:{type:'Receipt[]',note:'選んだ利用目的の控え',get:({model,selectedId}:Scope)=>model.receipts.filter(x=>x.use===selectedId)},
@@ -143,13 +137,12 @@ export default {
   execute:{args:['Command'],returns:'Outcome',note:'許可の変更・撤回と、訂正・削除の依頼、結果の照会の要求。撤回した範囲は、反映の確認を待たずに利用を止める。結果が分からなければ Unknown とし、model.requests に加える'},
   refresh:{returns:'boolean',note:'最新の状態を取り直す要求。取り直せたら true'},
   openTransfers:{note:'外部へ送った結果の画面へ進む要求'},
-  goBack:{note:'元の画面へ戻る要求'},
-  decideLeave:{args:['text','boolean'],note:'confirmLeave への答え。true なら入力を破棄して離れてよい'}
+  goBack:{note:'元の画面へ戻る要求'}
  },
  methods:{
   show:{args:['Display'],run:({setDisplay}:Methods,to:'both'|'detail')=>setDisplay(to)},
   select:{args:['text'],run:({setChosen,setStep,setNotice,clear}:Methods,id:string)=>{clear();setNotice(undefined);setChosen(id);setStep(1)}},
-  choose:{args:['text'],run:({selectedId,written,setStep,select,setRequest}:Methods,id:string)=>{if(id===selectedId)setStep(1);else if(written)setRequest({id:newId(),kind:'Workbench.DataAndAiUse.Discard',args:{next:id}});else select(id)}},
+  choose:{args:['text'],run:({selectedId,written,setStep,select,ask}:Methods,id:string)=>{if(id===selectedId)setStep(1);else if(written)ask('Discard',{next:id});else select(id)}},
   turnStep:{args:['number'],note:'一覧へ戻ったときは、開いていた行へ焦点を戻す',run:({model,selectedId,setStep,afterUpdate,children}:Methods,to:number)=>{
    setStep(to>0?1:0)
    if(to<=0)afterUpdate(()=>{const at=model.uses.findIndex(x=>x.id===selectedId);if(at<0||!children.Uses?.focus(at))children.Listing?.focus()})
@@ -158,9 +151,9 @@ export default {
   chooseKind:{args:['text'],run:({setKind}:Methods,id:string)=>setKind(id==='Delete'?'Delete':'Correct')},
   write:{args:['text'],run:({setBody}:Methods,value:string)=>setBody(value)},
   clear:{run:({setAsking,setKind,setBody,setChecked}:Methods)=>{setAsking(false);setKind('Correct');setBody('');setChecked(false)}},
-  askClose:{note:'入力の欄を閉じ、開いた操作のある詳細へ焦点を戻す',run:({written,clear,setRequest,afterUpdate,children}:Methods)=>{if(written){setRequest({id:newId(),kind:'Workbench.DataAndAiUse.Discard',args:{next:''}});return}clear();afterUpdate(()=>children.Detail?.focus())}},
+  askClose:{note:'入力の欄を閉じ、開いた操作のある詳細へ焦点を戻す',run:({written,clear,ask,afterUpdate,children}:Methods)=>{if(written){ask('Discard',{next:''});return}clear();afterUpdate(()=>children.Detail?.focus())}},
   send:{run:({model,use,kind,body,setChecked,act}:Methods)=>{setChecked(true);if(use&&body.trim())act({do:'ask',use:use.id,kind,body:body.trim(),revision:model.revision})}},
-  askChange:{run:({model,use,pending,setRequest}:Methods)=>{if(use&&!pending.length&&use.permission!=='Fixed')setRequest({id:newId(),kind:'Workbench.DataAndAiUse.ConfirmChange',args:{use:use.id,name:use.label,allow:use.permission!=='Allowed',continues:use.continues,passed:use.passed,revision:model.revision}})}},
+  askChange:{run:({model,use,pending,ask}:Methods)=>{if(use&&!pending.length&&use.permission!=='Fixed')ask('ConfirmChange',{use:use.id,name:use.label,allow:use.permission!=='Allowed',continues:use.continues,passed:use.passed,revision:model.revision})}},
   act:{args:['Command'],note:'確かめた内容で求める。結果が分からない依頼がある間は、もう一度求めない。成立したときだけ、入力を空にする',run:({pending,execute,setNotice,clear,afterUpdate,children}:Methods,command:Command)=>{
    if(pending.length)return
    const r=execute(command)
@@ -173,26 +166,21 @@ export default {
    setNotice(r.status==='Unknown'?str('Workbench.Shared.StillUnsure'):r.text);afterUpdate(()=>children.Detail?.focus())
   }},
   update:{note:'取り直す。書きかけの入力は残す',run:({refresh:again,setNotice}:Methods)=>{const ok=again();setNotice(ok?str('Workbench.Shared.Refreshed'):str('Workbench.Shared.RefreshFailed'))}},
-  focus:{public:true,note:'内容へ焦点を移す',run:({narrow,step,children}:Methods)=>(narrow&&!step?children.Listing:children.Detail??children.Listing)?.focus()},
-  unsaved:{public:true,returns:'boolean',note:'書きかけの入力があるか',run:({written}:Methods)=>written},
-  confirmLeave:{public:true,args:['text','LeavePurpose'],note:'失う内容と目的を示して利用者に確かめ、受け取った番号を添えて decideLeave で答える',run:({setRequest}:Methods,turn:string,purpose:LeavePurpose)=>setRequest({id:newId(),kind:'Workbench.DataAndAiUse.LeaveWithInput',args:{turn,purpose}})},
-  settle:{args:['MessageAnswer'],note:'確認への答え。待っている確認と違う答えと、二度目の答えは使わない',run:({request,setRequest,decideLeave,clear,select,act,afterUpdate,children}:Methods,to:MessageAnswer)=>{
-   if(!request||request.id!==to.id||answered.has(request))return
-   answered.add(request);setRequest(undefined)
-   const yes=to.answer==='confirm'
-   if(request.kind==='Workbench.DataAndAiUse.LeaveWithInput'){decideLeave(request.args.turn,yes);return}
-   if(!yes)return
-   if(request.kind==='Workbench.DataAndAiUse.Discard'){if(request.args.next)select(request.args.next);else{clear();afterUpdate(()=>children.Detail?.focus())}return}
-   act({do:'change',use:request.args.use,allow:request.args.allow,revision:request.args.revision})
-  }}
+  focus:{public:true,note:'内容へ焦点を移す',run:({narrow,step,children}:Methods)=>(narrow&&!step?children.Listing:children.Detail??children.Listing)?.focus()}
  },
+ guards:{LeaveGuard:{when:'written',ask:'LeaveWithInput'}},
+ asking:{resets:['memoryId']},
  messages:{
-  ConfirmChange:{key:'K003',note:'許可を出すか、取り消す前',args:{use:'text',name:'text',allow:'boolean',continues:'text',passed:'text',revision:'text'},events:asked,priority:'Normal',composition:confirm(
+  ConfirmChange:{key:'K003',note:'許可を出すか、取り消す前',args:{use:'text',name:'text',allow:'boolean',continues:'text',passed:'text',revision:'text'},events:asked,
+   confirm:({act}:Methods,{use,allow,revision}:Asked<'ConfirmChange'>)=>act({do:'change',use,allow,revision}),
+   priority:'Normal',composition:confirm(
    choose('args.allow',str('Workbench.DataAndAiUse.Allow.Title',{name:bind('args.name')}),str('Workbench.DataAndAiUse.Stop.Title',{name:bind('args.name')})),
    choose('args.allow',str('Workbench.DataAndAiUse.Allow.Loss'),str('Workbench.DataAndAiUse.Stop.Loss',{continues:bind('args.continues'),passed:bind('args.passed')})),
    choose('args.allow',str('Workbench.DataAndAiUse.Allow'),str('Workbench.DataAndAiUse.Stop')),'Primary')},
-  Discard:{key:'K002',note:'書きかけの依頼を残したまま、閉じるか、別の利用目的を選ぶ前。next は選ぼうとした先',args:{next:'text'},events:asked,priority:'Normal',composition:discard(str('Workbench.Shared.DiscardLoss'))},
-  LeaveWithInput:{key:'K004',note:'書きかけの依頼を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{turn:'text',purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.DataAndAiUse.LeaveLoss'))}
+  Discard:{key:'K002',note:'書きかけの依頼を残したまま、閉じるか、別の利用目的を選ぶ前。next は選ぼうとした先',args:{next:'text'},events:asked,
+   confirm:({select,clear,afterUpdate,children}:Methods,{next}:Asked<'Discard'>)=>{if(next)select(next);else{clear();afterUpdate(()=>children.Detail?.focus())}},
+   priority:'Normal',composition:discard(str('Workbench.Shared.DiscardLoss'))},
+  LeaveWithInput:{key:'K004',note:'書きかけの依頼を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.DataAndAiUse.LeaveLoss'))}
  },
  composition:{group:[
   {part:'Content',of:'MainContent.Base',appearance:lowPage,props:{heading:true,narrow:bind('narrow')},slots:{
@@ -205,6 +193,6 @@ export default {
     unread(name)
    ]
   }},
-  messages('request',event('settle',raised(0)))
+  messages()
  ]}
 } satisfies ScreenDefinition

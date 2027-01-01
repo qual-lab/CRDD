@@ -2883,8 +2883,10 @@ Phase／Gateを利用する場合だけ行を追加する。利用しない場�
   担当：この変更の作業者。
   画面の外を開く `openSource` の開き方は、操作の性質で使い分ける（[人の判断の反映](ui-review/workbench-shell.md)の7章）。
   操作ごとの割当は⑥-4で候補を決め、[人の判断](ui-review/workbench-shell.md#review-decisions)を待つ。
-- Design System Builder の改善で残した作業（[一覧](ui-review/messages-and-transitions.md#generation-review)の「残る範囲」）：変わらない画面の遷移を前回の出力から使う差分生成は、利用者の判断で見送った。再検討の契機は、実際の画面で全体の生成が続けて60秒を超えるか、編集と作り直しの繰り返しが開発を妨げたとき（25画面ほどを目安。担当：この変更の作業者）。33画面での生成が約210〜260秒で契機に達したため、差分生成ではなく全体の生成そのものを見直し、約90秒になった。引き続き作らないことを推奨する（[計測と推奨](ui-review/messages-and-transitions.md#structure-review)）。
-- 画面遷移の抽出の構造の見直し（[残件](ui-review/messages-and-transitions.md#structure-review)の「残る範囲」）：共通ナビゲーションの遷移の表し方と、状態を探索する仕方を、別の作業として検討する。共通の枠は探索の上限の約82%を使っており、一部の形では行き先が図に出ない（契機：利用者が検討の開始を指示したとき。画面や枠の状態を増やす変更の前には、始めるかどうかを利用者へ確認する。担当：この変更の作業者）。
+- Design System Builder の改善で残した作業（[一覧](ui-review/messages-and-transitions.md#generation-review)の「残る範囲」）：変わらない画面の遷移を前回の出力から使う差分生成は、利用者の判断で見送った。再検討の契機は、実際の画面で全体の生成が続けて60秒を超えるか、編集と作り直しの繰り返しが開発を妨げたとき（25画面ほどを目安。担当：この変更の作業者）。33画面での生成が約210〜260秒で契機に達したため、差分生成ではなく全体の生成そのものを見直し、約90秒になった。その後の[本実装](ui-review/messages-and-transitions.md#flow-build)で約34秒になった。引き続き作らないことを推奨する（[計測と推奨](ui-review/messages-and-transitions.md#structure-review)）。
+- 画面遷移の抽出の構造の見直しは、2027-01-01に[本実装](ui-review/messages-and-transitions.md#flow-build)まで終えた。
+  定義の本文を直接読む方式へ替え、確認と離脱の制御を共通の処理へ集め、画面遷移のページを四つの見方で切り替える形にした。
+  残した作業は、そこの「残る範囲」に書く（契機と担当も同じ）。
 - Workbench の試験が Builder の内部を読む[一時的な例外](../../../06_Architecture/Details/design-system-builder/01_Architecture.md#test-internal-exception)の廃止と、Checker が Builder の変更から Workbench の試験を選べるようにすること（契機：⑥の画面を正式に採用し、UI-lib を製品へ置くとき。担当：この変更の作業者）。
 - Workbench の全33画面（⑥）は、[人のレビュー待ち](ui-review/workbench-shell.md#human-review)である。残した作業（[一覧](ui-review/workbench-shell.md)の「残る範囲」）の担当と契機は一覧に書く。
 - 共通部品の視覚的な調整課題は、[一覧](ui-review/workbench-shell.md#visual-issues)に集め、⑥-7で横断して確かめた。直すかどうかは[人の判断](ui-review/workbench-shell.md#review-decisions)を待つ。

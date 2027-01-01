@@ -1,5 +1,5 @@
 import {all,any,bind,call,choose,concat,equals,event,messageKinds,messages,nodes,not,present,raised,repeat,sequence,str,type Placed,type Str,type Test,type UIDefinition,type Value} from '@crdd/design'
-import type {Arrival,Arrived,ChildScreen,CrddWorkbenchMethods as Methods,CrddWorkbenchScope as Scope,Detail,Ending,Leaving,Link,Message,MessageAnswer,Move,Page,Place,Vacancy} from '@ui/Workbench/ui'
+import type {Arrival,Arrived,ChildScreen,CrddWorkbenchMethods as Methods,CrddWorkbenchScope as Scope,Detail,Ending,Link,Message,MessageAnswer,Move,Page,Place,Vacancy} from '@ui/Workbench/ui'
 import type {Destination} from '@ui/Workbench/screens/SCR-000021'
 import type {ExecutionTarget} from '@ui/Workbench/ExecutionMonitor'
 // Workbench の機能の一覧。Function Bar・狭い幅のメニュー・現在地・行き先の名前は、すべてこの一つを使う。
@@ -49,11 +49,9 @@ const field=(id:string,icon:string,label:Str,props:Record<string,Value>,...after
   ...after
  ]
 })
-/** 答えを受けた確認。表示へ反映する前に続けて届いた、二度目の答えで、もう一度動かさない。 */
-const answered=new WeakSet<Leaving>()
 /** 見せ終えたことを伝えた知らせ。表示へ反映する前に続けて届いた、二つ目の終わりを使わない。 */
 const settled=new WeakSet<Message>()
-/** 共通枠が出す知らせと、画面へ頼む確認の番号。同じ理由・同じ移動でも、もう一度起きたことを見分ける。 */
+/** 共通枠が出す知らせの番号。同じ理由でも、もう一度起きたことを見分ける。 */
 let told=0
 const words=(value:Value):Placed=>({value})
 /** 重ねて開く画面の、名前と、置く先の機能。 */
@@ -68,15 +66,15 @@ const childScreens={
 } as const
 /** 重ねて開く画面がある機能。 */
 const childPages:readonly Page[]=Object.values(childScreens).map(x=>x.page)
-/** 入力を持つ、重ねる画面が対応する約束と、その答えの行き先。 */
-const inputs={supports:['LeaveGuard','ChildGuard'],answers:{decideLeave:event('decideLeave')}}
+/** 入力を持つ、重ねる画面が対応する約束。 */
+const inputs=['LeaveGuard','ChildGuard']
 /** 選ぶだけの、重ねる画面。 */
-const choices={supports:['ChildGuard'],answers:{}}
+const choices=['ChildGuard']
 /** いまの画面に重ねる一つの画面。閉じる要求は、画面が入力を確かめてから受ける。閉じると、開いた操作へ焦点が戻る。 */
-const childDialog=(id:ChildScreen,of:string,able:Test,{supports,answers}:Readonly<{supports:readonly string[];answers:Record<string,Value>}>,props:Record<string,Value>):Placed=>({
+const childDialog=(id:ChildScreen,of:string,able:Test,supports:readonly string[],props:Record<string,Value>):Placed=>({
  part:id+'Dialog',of:'Dialog.Primary',when:all(equals('current',childScreens[id].page),equals('opened',id),able),appearance:{Container:{WidthMode:'Fixed',Width:{value:92,unit:'%'},MaxWidth:{value:48,unit:'em'}}},
  props:{title:childScreens[id].title,cancel:event('askCloseChild')},children:[
-  {part:id,of,supports,props:{...props,close:event('closeChild'),...answers}}
+  {part:id,of,supports,props:{...props,close:event('closeChild')}}
  ]
 })
 /** 最初の状態を決める公開入力。 */
@@ -161,14 +159,8 @@ export default {
  surface:{brand:bind('brand.id'),theme:bind('theme'),narrow:bind('narrow'),locale:bind('locale')},
  interfaces:{
   LeaveGuard:{
-   note:'未保存の入力を持つ画面が、離れる前の確認に対応する約束。閲覧だけの画面は対応しない。対応する画面の配置には supports に書く。確認の対象は、そこから決まる',
-   methods:{
-    unsaved:{returns:'boolean',note:'未保存の入力があるか'},
-    confirmLeave:{args:['text','LeavePurpose'],note:'失う内容と、続けると行う操作（目的）を示して利用者に確かめ、受け取った番号を添えて decideLeave で答える'}
-   },
-   events:{
-    decideLeave:{args:['text','boolean'],note:'confirmLeave への答え。番号は、頼まれたときに受け取ったもの。true なら、ほかに確かめる画面がなければ待っていた移動を続け、false なら移動の全体を取り消す。移動が成立するまで、画面は入力を消さない'}
-   }
+   guard:{purpose:'LeavePurpose'},
+   note:'未保存の入力を持つ画面が、離れる前の確認に対応する約束。閲覧だけの画面は対応しない。対応する画面の配置には supports に書く'
   },
   ChildGuard:{
    note:'いまの画面に重ねて開く画面が、閉じる要求に対応する約束。重ねる画面は、必ず対応する',
@@ -215,7 +207,6 @@ export default {
   LeavePurpose:['Move','SignOut'],
   // from から to へ移る前と後の、戻る先の画面。to は、移った先が分からないときは省く。
   Trail:{from:'Page',before:'Page[]',to:'Page?',after:'Page[]'},
-  Leaving:{move:'Move',turn:'text',place:'text',agreed:'text[]'},
   // いまの画面に重ねて開く画面と、その対象。
   ChildScreen:Object.keys(childScreens) as (keyof typeof childScreens)[],
   SourcePosition:{repository:'text',position:'SourceControl.Position'},
@@ -275,7 +266,6 @@ export default {
   brand:{type:'Brand',note:'ブランドと、選べる外観'},initialTheme:'text',
   locale:{type:'text?',note:'文言のロケール。省くと、置いた場所のロケールを使う'},
   chosenTheme:{type:'text?',state:true,note:'利用者が選んだ外観。選ぶ前は、起動時の外観（initialTheme）を使う'},
-  pending:{type:'Leaving?',state:true,resets:['current','access.scope','access.stage'],note:'画面の確認を待っている移動'},
   refused:{type:'Message?',state:true,resets:['current','access.scope','access.stage'],note:'共通枠の移動を断られた理由の知らせ'},
   initialChild:{type:'ChildScreen?',note:'画面を重ねて開いて始めるときの、その画面。置く先の機能を開いたときだけ使う'},
   child:{type:'ChildScreen?',state:true,initial:({initialChild,access,current}:Start)=>access.stage!=='SignIn'&&access.stage!=='Recovery'&&childPages.includes(current)&&initialChild&&childScreens[initialChild].page===current?initialChild:undefined,note:'いまの画面に重ねて開いている画面。現在地か使用先が実際に替わるまで見せる。受け付けた移動が後から断られたら、入力と一緒に残る。最初の指定（initialChild）へは戻さない'},
@@ -388,32 +378,12 @@ export default {
   changeRepository:{args:['text'],run:({access,request}:Methods,id:string)=>{if(access.stage==='Work'&&id!==access.repository.id)request({to:'target',target:{repository:id}})}},
   changeWorkspace:{args:['text'],run:({access,request}:Methods,id:string)=>{if(access.stage==='Work'&&id!==access.workspace.id)request({to:'target',target:{repository:access.repository.id,workspace:id}})}},
   travel:{public:true,args:['text','Place?','Target?'],note:'履歴の戻る・進むで選ばれた項目へ移る。項目に残した画面・対象と、替わる使用先を添える。組み込む側は、使用先が替わる項目なら使えるかを確かめ、画面の位置を元へ戻してから呼び、resume で移る。本人の確認の前には使わない',run:({request}:Methods,id:string,place?:Place,target?:Readonly<{repository:string;workspace?:string|undefined}>)=>request({to:'history',id,...(place?{place}:{}),...(target?{target}:{})})},
-  request:{args:['Move','boolean?'],note:'すべての移動の入口。使用先が替わる移動は、先に行き先を使えるかを確かめ、未保存の入力があれば画面に確認させ、続ける場合だけ移る。取り消したときと、続けても移れなかったときは、元の対象・入力・選択を保つ',run:({access,pending,setEntering,setSettledIn,setRefused,checkTarget,refuse,ask}:Methods,move:Move,inside=false)=>{
+  request:{args:['Move','boolean?'],note:'すべての移動の入口。使用先が替わる移動は、先に行き先を使えるかを確かめ、未保存の入力があれば画面に確認させ、続ける場合だけ移る。取り消したときと、続けても移れなかったときは、元の対象・入力・選択を保つ',run:({access,setEntering,setSettledIn,setRefused,checkTarget,refuse,proceed}:Methods,move:Move,inside=false)=>{
    setEntering(inside);setSettledIn(true);setRefused(undefined)
    const other=move.to==='run'&&access.stage==='Work'&&move.target.workspace!==access.workspace.id?{repository:access.repository.id,workspace:move.target.workspace}:undefined,
     target=move.to==='target'?move.target:other,reason=target&&checkTarget(target)
    if(reason){refuse(reason);return}
-   // 確認が開いたまま別の移動が始まったときは、同じ画面から確かめ直し、確認を重ねない。
-   ask(move,[],pending?.place)
-  }},
-  ask:{args:['Move','text[]','text?'],note:'未保存の入力を持つ画面へ、置いた順に一つずつ確かめる。同意を得た画面（agreed）には、同じ移動では二度確かめない。確かめる画面が残っていなければ移る。対象は、LeaveGuard に対応する配置のうち、いま表示しているもの。確認を提供しない画面は、未保存の入力を持たない',run:({supporters,setPending,afterUpdate,proceed}:Methods,move:Move,agreed:readonly string[],first?:string)=>{
-   const left=supporters.LeaveGuard.filter(x=>!agreed.includes(x.place)&&x.methods.unsaved()),next=left.find(x=>x.place===first)??left[0]
-   if(!next){setPending(undefined);proceed(move);return}
-   const turn='leave-'+(++told),place=next.place
-   setPending({move,turn,place,agreed})
-   // 画面がすぐ答えても、待っている移動と照らせるよう、待つ移動を覚えた後に確認を求める。
-   afterUpdate(()=>{
-    const shown=supporters.LeaveGuard.find(x=>x.place===place)
-    // 確かめる画面が先に消えたら、答えは来ない。待たずに、移動をやめる。
-    if(shown)shown.methods.confirmLeave(turn,move.to==='signOut'?'SignOut':'Move')
-    else setPending(old=>old?.turn===turn?undefined:old)
-   })
-  }},
-  decideLeave:{args:['text','boolean'],note:'画面の答え。待っている確認の番号と違う答え（置き換わった確認・別の画面からの遅れた答え）と、二度目の答えは使わない。同意なら残りの画面を確かめ、取消なら移動の全体をやめる',run:({pending,setPending,ask}:Methods,turn:string,go:boolean)=>{
-   if(!pending||turn!==pending.turn||answered.has(pending))return
-   answered.add(pending)
-   if(go)ask(pending.move,[...pending.agreed,pending.place])
-   else setPending(undefined)
+   proceed(move)
   }},
   follow:{args:['Link'],note:'画面の中の参照をたどる。移ると、押した行は消える',run:({request}:Methods,{to,...at}:Link)=>request({to:'place',place:{page:pages[to],...at}},true)},
   switchTo:{args:['Page'],note:'トピックの一覧と宿題を切り替える。元の画面へ戻る先は変えない',run:({request}:Methods,page:Page)=>request({to:'place',place:{page},stay:true},true)},
@@ -435,7 +405,7 @@ export default {
   focusShown:{note:'いま置いている画面の内容へ、焦点を移す',run:({children}:Methods)=>(children.SourceControl??children.Summary??children.Work??children.Files??children.Topics??children.Homework??children.Meetings??children.Repositories??children.Workspaces??children.Users??children.Settings??children.Comparison??children.Handover??children.Revocation??children.Offboarding??children.Personal??children.Transfer??children.Service??children.Migration??children.Closure??children.VacancyBody)?.focus()},
   goBack:{note:'参照をたどる前の画面へ戻る。対象は渡さず、画面が覚えている選択と位置を使う',run:({origins,request}:Methods)=>{const page=origins.at(-1);if(page)request({to:'place',place:{page},back:true},true)}},
   openPersonal:{returns:'text?',note:'プロフィールを閉じて、本人のデータとAIの利用の画面へ移る。移れない理由は、共通の位置で知らせる',run:({current,setProfileOpen,request}:Methods):undefined=>{setProfileOpen(false);if(current!=='personal')request({to:'place',place:{page:'personal'}},true)}},
-  proceed:{args:['Move'],note:'成立させるのは組み込む側。移れなかった理由は、共通の位置で知らせる。ログアウトだけは、頼んだプロフィールの中に示す',run:({access,source,origins,filesModel,readFile,readProcedure,setTrail,setArrivals,current,vacancy,previous,setPrevious,visit,child,setChild,setSignOutFailure,moveTo,changeTarget,openTarget,resume,signOut,refuse,setVisit}:Methods,move:Move)=>{
+  proceed:{args:['Move'],through:{guard:'LeaveGuard',purpose:({to}:Move)=>to==='signOut'?'SignOut':'Move',resets:['current','access.scope','access.stage']},note:'成立させるのは組み込む側。移れなかった理由は、共通の位置で知らせる。ログアウトだけは、頼んだプロフィールの中に示す',run:({access,source,origins,filesModel,readFile,readProcedure,setTrail,setArrivals,current,vacancy,previous,setPrevious,visit,child,setChild,setSignOutFailure,moveTo,changeTarget,openTarget,resume,signOut,refuse,setVisit}:Methods,move:Move)=>{
    if(move.to==='signOut'){setSignOutFailure(signOut());return}
    const reason=move.to==='page'?moveTo(move.id):move.to==='place'?moveTo(move.place.page):move.to==='target'?changeTarget(move.target):move.to==='run'?openTarget(move.target):resume(move.id)
    if(reason){refuse(reason);return}
@@ -500,11 +470,9 @@ export default {
    }}],
    children:[
     {part:'RecoveryProblem',of:'Frame.Primary',when:present('signOutReason'),note:'ログアウトできなかった理由。この入口には、共通の知らせの置き場がない',props:{role:'Alert'},appearance:{Container:{PaddingBlockStart:'L6'}},children:[{part:'RecoveryProblemText',of:'Text.BodyMedium',props:{role:'Strong'},children:[words(bind('signOutReason'))]}]},
-    {part:'RecoveryRequest',of:'SCR-000046',when:recovery('Request','recoveryRequestModel'),identity:bind('access.scope'),initialFocus:bind('landing'),supports:['LeaveGuard'],props:{
-     decideLeave:event('decideLeave'),model:bind('recoveryRequestModel'),narrow:bind('narrow'),memoryId:concat(bind('access.scope'),' Request'),execute:event('executeRecoveryRequest'),refresh:event('refreshRecovery','Request'),accept:event('enterRecovery','Acceptance')
+    {part:'RecoveryRequest',of:'SCR-000046',when:recovery('Request','recoveryRequestModel'),identity:bind('access.scope'),initialFocus:bind('landing'),supports:['LeaveGuard'],props:{model:bind('recoveryRequestModel'),narrow:bind('narrow'),memoryId:concat(bind('access.scope'),' Request'),execute:event('executeRecoveryRequest'),refresh:event('refreshRecovery','Request'),accept:event('enterRecovery','Acceptance')
     }},
-    {part:'RecoveryApproval',of:'SCR-000047',when:recovery('Approval','recoveryApprovalModel'),identity:bind('access.scope'),initialFocus:bind('landing'),supports:['LeaveGuard'],props:{
-     decideLeave:event('decideLeave'),model:bind('recoveryApprovalModel'),narrow:bind('narrow'),memoryId:concat(bind('access.scope'),' Approval'),execute:event('executeRecoveryApproval'),refresh:event('refreshRecovery','Approval')
+    {part:'RecoveryApproval',of:'SCR-000047',when:recovery('Approval','recoveryApprovalModel'),identity:bind('access.scope'),initialFocus:bind('landing'),supports:['LeaveGuard'],props:{model:bind('recoveryApprovalModel'),narrow:bind('narrow'),memoryId:concat(bind('access.scope'),' Approval'),execute:event('executeRecoveryApproval'),refresh:event('refreshRecovery','Approval')
     }},
     {part:'RecoveryAcceptance',of:'SCR-000048',when:recovery('Acceptance','recoveryAcceptanceModel'),identity:bind('access.scope'),initialFocus:bind('landing'),props:{
      model:bind('recoveryAcceptanceModel'),narrow:bind('narrow'),memoryId:concat(bind('access.scope'),' Acceptance'),execute:event('executeRecoveryAcceptance'),refresh:event('refreshRecovery','Acceptance'),finish:event('leaveRecovery')
@@ -565,7 +533,7 @@ export default {
     model:bind('sourceModel'),memoryId:bind('sourceMemoryId'),initialView:bind('startView'),initialPosition:bind('startPosition'),
     origin:bind('origin'),goBack:event('goBack'),
     execute:event('executeSource'),operate:event('operateSource'),open:event('openFromSource'),openApart:event('openReferenceApart'),inquire:event('inquireSource'),
-    detach:event('detachScreen'),decideLeave:event('decideLeave')
+    detach:event('detachScreen')
    }},
    {part:'Summary',of:'SCR-000024',when:all(working,equals('current','summary'),present('summaryModel')),identity:bind('access.scope'),initialFocus:bind('landing'),props:{
     model:bind('summaryModel'),narrow:bind('narrow'),memoryId:bind('memoryId'),
@@ -573,7 +541,7 @@ export default {
    }},
    {part:'Work',of:'SCR-000025',when:all(working,equals('current','road'),present('workModel')),identity:bind('access.scope'),initialFocus:bind('landing'),supports:['LeaveGuard'],props:{
     model:bind('workModel'),narrow:bind('narrow'),memoryId:bind('memoryId'),arrival:bind('arrived'),origin:bind('origin'),
-    execute:event('executeWork'),refresh:event('refresh','road'),open:event('follow'),goBack:event('goBack'),decideLeave:event('decideLeave')
+    execute:event('executeWork'),refresh:event('refresh','road'),open:event('follow'),goBack:event('goBack')
    }},
    {part:'Files',of:'SCR-000029',when:all(working,equals('current','files'),present('filesModel')),identity:bind('access.scope'),initialFocus:bind('landing'),props:{
     model:bind('filesModel'),narrow:bind('narrow'),memoryId:bind('memoryId'),arrival:bind('arrived'),origin:bind('origin'),
@@ -581,15 +549,15 @@ export default {
    }},
    {part:'Topics',of:'SCR-000026',when:all(working,equals('current','topics'),present('recordsModel')),identity:bind('access.scope'),initialFocus:bind('landing'),supports:['LeaveGuard'],props:{
     model:bind('recordsModel'),narrow:bind('narrow'),memoryId:bind('memoryId'),arrival:bind('arrived'),origin:bind('origin'),
-    execute:event('executeRecords'),refresh:event('refresh','topics'),open:event('follow'),switchTo:event('switchTo','homework'),create:event('openChild','CreateTopic'),goBack:event('goBack'),decideLeave:event('decideLeave')
+    execute:event('executeRecords'),refresh:event('refresh','topics'),open:event('follow'),switchTo:event('switchTo','homework'),create:event('openChild','CreateTopic'),goBack:event('goBack')
    }},
    {part:'Homework',of:'SCR-000027',when:all(working,equals('current','homework'),present('recordsModel')),identity:bind('access.scope'),initialFocus:bind('landing'),supports:['LeaveGuard'],props:{
     model:bind('recordsModel'),narrow:bind('narrow'),memoryId:bind('memoryId'),arrival:bind('arrived'),origin:bind('origin'),
-    execute:event('executeRecords'),refresh:event('refresh','homework'),open:event('follow'),switchTo:event('switchTo','topics'),goBack:event('goBack'),decideLeave:event('decideLeave')
+    execute:event('executeRecords'),refresh:event('refresh','homework'),open:event('follow'),switchTo:event('switchTo','topics'),goBack:event('goBack')
    }},
    {part:'Meetings',of:'SCR-000028',when:all(working,equals('current','meet'),present('recordsModel')),identity:bind('access.scope'),initialFocus:bind('landing'),supports:['LeaveGuard'],props:{
     model:bind('recordsModel'),narrow:bind('narrow'),memoryId:bind('memoryId'),arrival:bind('arrived'),origin:bind('origin'),
-    execute:event('executeRecords'),refresh:event('refresh','meet'),open:event('follow'),create:event('openChild','CreateMeeting'),goBack:event('goBack'),decideLeave:event('decideLeave')
+    execute:event('executeRecords'),refresh:event('refresh','meet'),open:event('follow'),create:event('openChild','CreateMeeting'),goBack:event('goBack')
    }},
    {part:'Repositories',of:'SCR-000030',when:managed('repositories'),identity:bind('access.scope'),initialFocus:bind('landing'),props:{
     model:bind('placesModel'),current:bind('using'),narrow:bind('narrow'),memoryId:bind('memoryId'),arrival:bind('arrived'),origin:bind('origin'),
@@ -597,15 +565,15 @@ export default {
    }},
    {part:'Workspaces',of:'SCR-000031',when:managed('workspaces'),identity:bind('access.scope'),initialFocus:bind('landing'),supports:['LeaveGuard'],props:{
     model:bind('placesModel'),current:bind('using'),narrow:bind('narrow'),memoryId:bind('memoryId'),arrival:bind('arrived'),origin:bind('origin'),
-    execute:event('executePlaces'),use:event('choose'),create:event('openChild','CreateIsolation',raised(0)),refresh:event('refresh','workspaces'),open:event('follow'),goBack:event('goBack'),decideLeave:event('decideLeave')
+    execute:event('executePlaces'),use:event('choose'),create:event('openChild','CreateIsolation',raised(0)),refresh:event('refresh','workspaces'),open:event('follow'),goBack:event('goBack')
    }},
    {part:'Users',of:'SCR-000032',when:managed('users','usersModel'),identity:bind('access.scope'),initialFocus:bind('landing'),supports:['LeaveGuard'],props:{
     model:bind('usersModel'),narrow:bind('narrow'),memoryId:bind('memoryId'),arrival:bind('arrived'),origin:bind('origin'),
-    execute:event('executeUsers'),refresh:event('refresh','users'),open:event('follow'),goBack:event('goBack'),decideLeave:event('decideLeave')
+    execute:event('executeUsers'),refresh:event('refresh','users'),open:event('follow'),goBack:event('goBack')
    }},
    {part:'Settings',of:'SCR-000033',when:all(working,managed('settings','settingsModel')),identity:bind('access.scope'),initialFocus:bind('landing'),supports:['LeaveGuard'],props:{
     model:bind('settingsModel'),narrow:bind('narrow'),memoryId:bind('memoryId'),origin:bind('origin'),
-    execute:event('executeSettings'),refresh:event('refresh','settings'),open:event('follow'),goBack:event('goBack'),decideLeave:event('decideLeave')
+    execute:event('executeSettings'),refresh:event('refresh','settings'),open:event('follow'),goBack:event('goBack')
    }},
    {part:'Comparison',of:'SCR-000042',when:all(working,equals('current','comparison'),present('comparisonModel')),identity:bind('access.scope'),initialFocus:bind('landing'),props:{
     model:bind('comparisonModel'),narrow:bind('narrow'),origin:bind('origin'),goBack:event('goBack'),memoryId:bind('memoryId'),refresh:event('refresh','comparison'),open:event('follow',{to:'work',item:raised()}),changeTarget:event('choose')
@@ -614,13 +582,13 @@ export default {
     model:bind('handoverModel'),narrow:bind('narrow'),origin:bind('origin'),goBack:event('goBack'),memoryId:concat(bind('memoryId'),' ',bind('arrived.item')),execute:event('executeHandover'),refresh:event('refresh','handover'),openUsers:event('follow',{to:'users'})
    }},
    {part:'Revocation',of:'SCR-000044',when:procedure('revocation'),identity:bind('access.scope'),initialFocus:bind('landing'),supports:['LeaveGuard'],props:{
-    model:bind('revocationModel'),narrow:bind('narrow'),origin:bind('origin'),goBack:event('goBack'),memoryId:concat(bind('memoryId'),' ',bind('arrived.item')),execute:event('executeRevocation'),refresh:event('refresh','revocation'),arrival:bind('arrived.item'),decideLeave:event('decideLeave')
+    model:bind('revocationModel'),narrow:bind('narrow'),origin:bind('origin'),goBack:event('goBack'),memoryId:concat(bind('memoryId'),' ',bind('arrived.item')),execute:event('executeRevocation'),refresh:event('refresh','revocation'),arrival:bind('arrived.item')
    }},
    {part:'Offboarding',of:'SCR-000045',when:procedure('offboarding'),identity:bind('access.scope'),initialFocus:bind('landing'),supports:['LeaveGuard'],props:{
-    model:bind('offboardingModel'),narrow:bind('narrow'),origin:bind('origin'),goBack:event('goBack'),memoryId:concat(bind('memoryId'),' ',bind('arrived.item')),execute:event('executeOffboarding'),refresh:event('refresh','offboarding'),openHandover:event('follow',{to:'handover',item:raised()}),decideLeave:event('decideLeave')
+    model:bind('offboardingModel'),narrow:bind('narrow'),origin:bind('origin'),goBack:event('goBack'),memoryId:concat(bind('memoryId'),' ',bind('arrived.item')),execute:event('executeOffboarding'),refresh:event('refresh','offboarding'),openHandover:event('follow',{to:'handover',item:raised()})
    }},
    {part:'Personal',of:'SCR-000049',when:all(equals('current','personal'),present('personalModel')),identity:bind('access.scope'),initialFocus:bind('landing'),supports:['LeaveGuard'],props:{
-    model:bind('personalModel'),narrow:bind('narrow'),origin:bind('origin'),goBack:event('goBack'),memoryId:bind('memoryId'),execute:event('executePersonal'),refresh:event('refresh','personal'),openTransfers:event('follow',{to:'transfer'}),decideLeave:event('decideLeave')
+    model:bind('personalModel'),narrow:bind('narrow'),origin:bind('origin'),goBack:event('goBack'),memoryId:bind('memoryId'),execute:event('executePersonal'),refresh:event('refresh','personal'),openTransfers:event('follow',{to:'transfer'})
    }},
    {part:'Transfer',of:'SCR-000050',when:all(equals('current','transfer'),present('transferModel')),identity:bind('access.scope'),initialFocus:bind('landing'),props:{
     model:bind('transferModel'),narrow:bind('narrow'),origin:bind('origin'),goBack:event('goBack'),memoryId:bind('memoryId'),execute:event('executeTransfer'),refresh:event('refresh','transfer'),arrival:bind('arrived'),current:choose(working,bind('access.repository.id')),open:event('follow',{to:'work',item:raised()})

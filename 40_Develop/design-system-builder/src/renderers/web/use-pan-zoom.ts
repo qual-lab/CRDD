@@ -38,7 +38,7 @@ export type ZoomState = {
   fit: boolean;
 };
 /** 表示位置を外から操作する入口。対象を切り替えても、各対象の位置・倍率はそれぞれの入口が持つ。 */
-export type PanZoomHandle = {
+type PanZoomHandle = {
   zoomTo: (percent: number) => void;
   step: (direction: 1 | -1) => void;
   fit: () => void;

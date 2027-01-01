@@ -7,7 +7,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { json, type UI } from "./collect.ts";
-export type AssetKind = "Logos" | "Images" | "Fonts";
+type AssetKind = "Logos" | "Images" | "Fonts";
 export type Asset = {
   ui: string;
   namespace: string;

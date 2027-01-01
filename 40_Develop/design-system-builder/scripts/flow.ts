@@ -1,7 +1,7 @@
 /**
- * 画面ごとの、画面遷移の抽出にかかった量と、打ち切った理由の一覧。
+ * 画面ごとの、画面遷移の抽出にかかった量と、読み取れなかった所の一覧。
  *
- * @responsibility 生成と同じ抽出を動かし、画面ごとの時間・状態・構成木の数と、追いきれなかった理由を表で示す。生成物は変えない。
+ * @responsibility 生成と同じ抽出を動かし、画面ごとの時間・場面・移動・区分ごとの数と、読めなかった理由を表で示す。生成物は変えない。
  * @trace ARCH-000003
  */
 import { join, resolve } from "node:path";
@@ -10,22 +10,16 @@ import { flowBook } from "../src/build/flow.ts";
 import { prepare } from "../src/build/prepare.ts";
 import { openArea, workBase } from "../src/build/work-area.ts";
 import { must } from "../src/contracts/must.ts";
-import type { Explored } from "../src/flow/explore.ts";
 import { register } from "../src/registry/hooks.ts";
 import { usageOf } from "../src/registry/usage.ts";
 
-/** 同じ理由は、件数を付けて一つにまとめる。 */
-function reasons({ short, stuck }: Explored): string {
-  const count = new Map<string, number>();
-  for (const { reason } of stuck)
-    count.set(reason, (count.get(reason) ?? 0) + 1);
-  return (
-    [
-      ...(short ? [`画面全体：${short}`] : []),
-      ...[...count].map(([x, n]) => `操作 ${n} 件：${x}`),
-    ].join("、") || "なし"
-  );
-}
+const grades = {
+  certain: "確定",
+  conditional: "条件付き",
+  candidate: "候補",
+  outside: "外部決定",
+  unresolved: "未解決",
+} as const;
 async function measure(root: string, ui: string): Promise<void> {
   const area = openArea(workBase(root), "flow");
   try {
@@ -36,31 +30,39 @@ async function measure(root: string, ui: string): Promise<void> {
         pathToFileURL(must(context.modules["@product/strings"])).href
       ),
       { product } = context,
-      { definitions } = logical;
-    const row = (cells: readonly unknown[]) =>
-      console.log(`| ${cells.join(" | ")} |`);
-    row([
-      "画面",
-      "時間（秒）",
-      "状態",
-      "操作の結果",
-      "構成木の生成",
-      "初めからのやり直し",
-      "打ち切りの理由",
-    ]);
-    row(Array(7).fill("---"));
+      { definitions } = logical,
+      row = (cells: readonly unknown[]) =>
+        console.log(`| ${cells.join(" | ")} |`),
+      heads = [
+        "画面",
+        "時間（ミリ秒）",
+        "場面",
+        "規則",
+        "移動",
+        ...Object.values(grades),
+        "読めなかった所",
+      ],
+      start = performance.now();
+    row(heads);
+    row(heads.map(() => "---"));
     flowBook(
       { product, definitions, usage: usageOf(product, definitions), strings },
-      (x) =>
+      ({ flow, seconds }) =>
         row([
-          x.root.id,
-          x.cost.seconds.toFixed(2),
-          x.points.length,
-          x.steps.length,
-          x.cost.trees,
-          x.cost.restarted ? "あり" : "なし",
-          reasons(x),
+          flow.id,
+          Math.round(seconds * 1000),
+          flow.scenes.length,
+          flow.rules.length,
+          flow.moves.length,
+          ...Object.keys(grades).map(
+            (g) => flow.moves.filter((m) => m.grade === g).length,
+          ),
+          flow.unresolved.map((x) => `${x.at}：${x.reason}`).join("、") ||
+            "なし",
         ]),
+    );
+    console.log(
+      `\n合計 ${((performance.now() - start) / 1000).toFixed(2)} 秒、最大メモリ ${Math.round(process.resourceUsage().maxRSS / 1024)} MiB`,
     );
   } finally {
     area.close();

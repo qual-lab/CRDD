@@ -6,6 +6,7 @@
  */
 import type { Placed } from "./composition.ts";
 import type { GuideFile } from "./guide.ts";
+import { isRecord } from "./must.ts";
 import {
   type InputSpec,
   inputShape,
@@ -184,8 +185,6 @@ const said = (v: unknown): string => {
   const s = JSON.stringify(v) ?? "指定なし";
   return s.length > 60 ? `${s.slice(0, 57)}…` : s;
 };
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  !!v && typeof v === "object" && !Array.isArray(v);
 /** 値が、公開する型に合わない理由。合えば undefined。指定なし・null・false・0・空文字を区別する。 */
 export function misfit(
   v: unknown,
@@ -296,7 +295,7 @@ const mark = (v: unknown): string | undefined => {
   return typeof at === "string" ? at : undefined;
 };
 /** 応答例の引数の、どの値でもよい所。 */
-export const isAny = (v: unknown): boolean => mark(v) === "any";
+const isAny = (v: unknown): boolean => mark(v) === "any";
 /** 応答例の引数のほかに書かれた any の場所。引数でなければ、照らす相手がなく、印のまま画面へ渡ってしまう。 */
 export function strayAny(v: unknown, at = ""): string | undefined {
   if (isAny(v)) return at || "値";

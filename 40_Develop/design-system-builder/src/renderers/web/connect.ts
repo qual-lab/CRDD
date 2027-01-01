@@ -57,7 +57,7 @@ export type Drawn = Declaration & {
   on?: Readonly<Record<string, string>>;
 };
 /** 宣言した場所の描画。local は利用時の個別指定が置き換える局所変数、mark は data 属性、common は部品の根で共通に描く属性（標準が何も描かない値なら何も出さない）、path は宣言した部品での経路。 */
-export type Draw = {
+type Draw = {
   path: string;
   target: string;
   cssProperty: CssTarget | "";

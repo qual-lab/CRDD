@@ -5,7 +5,7 @@
  * @trace ARCH-000003
  */
 import { createContext, useContext } from "react";
-export type FieldLink = {
+type FieldLink = {
   /** 入力の要素に付ける ID。Form Field の名前（label）が指す。 */
   id: string;
   /** 名前の要素の ID。名前を自分で組み立てる入力が読む。 */

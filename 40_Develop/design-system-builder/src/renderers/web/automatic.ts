@@ -212,7 +212,7 @@ function writtenIn(spot: Spot): readonly Written[] {
   return list;
 }
 /** 値の中で参照する、自身の属性。 */
-export function stylesIn(v: unknown, found: Set<string> = new Set()) {
+function stylesIn(v: unknown, found: Set<string> = new Set()) {
   if (Array.isArray(v)) for (const x of v) stylesIn(x, found);
   else if (v && typeof v === "object") {
     const m = v as { $?: string; path?: string };

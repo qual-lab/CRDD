@@ -24,6 +24,7 @@ import {
   said,
   text,
   type Free,
+  wiredOf,
 } from "../../../../design-system-builder/tests/support/official.ts";
 
 const { behave } = await load("renderers/web/behave"),
@@ -46,27 +47,17 @@ const replied = (event: string, model: Free, args: Free[]): Free => {
   if (!found) throw Error(`応答例がない ${event} ${JSON.stringify(args)}`);
   return found;
 };
-/** 関数で書いた算出値。宣言式で書いた値を処理が読んだら、試験の不足として止める。 */
-const getters = Object.fromEntries(
-    entriesOf(screen.properties).flatMap(([k, p]) =>
-      p.get
-        ? [
-            [
-              k,
-              typeof p.get === "function"
-                ? p.get
-                : () => {
-                    throw Error(`宣言式の値 ${k}`);
-                  },
-            ],
-          ]
-        : [],
-    ),
-  ),
-  methods = Object.fromEntries(
-    entriesOf(screen.methods).map(([k, m]) => [
+const wired = await wiredOf(screen, "Workbench.SourceControl"),
+  { methods } = wired,
+  /** 関数で書いた算出値。宣言式で書いた値を処理が読んだら、試験の不足として止める。 */
+  getters = Object.fromEntries(
+    entriesOf(wired.getters).map(([k, get]) => [
       k,
-      typeof m === "function" ? m : m.run,
+      typeof get === "function"
+        ? get
+        : () => {
+            throw Error(`宣言式の値 ${k}`);
+          },
     ]),
   );
 /** 画面を一つ開く。state は内部の状態、sent は外へ出した要求、focus は焦点の依頼。 */
@@ -82,7 +73,7 @@ function opened(data = "standard", more: Free = {}) {
     sent: Free[] = [],
     decided: [string, boolean][] = [],
     focus: Free[] = [],
-    state: Free = {};
+    state: Free = { request: undefined };
   for (const [k, p] of entriesOf(screen.properties))
     if (p.state) state[k] = p.initial ? p.initial(world) : p.default;
   /** 見本に例のない応答を、試験が決める。渡した関数は次の表示データを返し、返さなければ失敗の答えになる。 */
@@ -110,6 +101,9 @@ function opened(data = "standard", more: Free = {}) {
             },
           ]),
         ),
+        ask: wired.ask((next) => {
+          state.request = next;
+        }),
         execute: (command: Free) => {
           sent.push(command);
           if (owner) {
@@ -160,7 +154,7 @@ function opened(data = "standard", more: Free = {}) {
 /** 画面が出している確認へ答える。確認は、答えた後も同じものを渡せるように返す。 */
 const replying = (s: Free, answer: "confirm" | "cancel", to?: Free) => {
   const { request } = s.state;
-  s.act("answer", { ...(to ?? request), answer });
+  s.act("settle", { ...(to ?? request), answer });
   return to ?? request;
 };
 const plain = { ctrlKey: false, metaKey: false, shiftKey: false },
@@ -462,7 +456,6 @@ test("選択・条件は本人と使用先ごとに覚え、入力・確認・�
     "path",
     "judged",
     "exchanging",
-    "request",
     "result",
   ]) {
     assert.equal(screen.properties[name].remember, undefined, name);
@@ -471,6 +464,8 @@ test("選択・条件は本人と使用先ごとに覚え、入力・確認・�
       `${name} が前の作業領域から残る`,
     );
   }
+  // 待っている確認は、共通の処理が持つ。やめる条件だけを宣言する。
+  assert.deepEqual(screen.asking.resets, ["workspace.id"]);
 });
 test("更新しても、選ぶ前に見ていた規則・子と、選んだ規則を替えない", () => {
   const s = opened("standard", { initialView: "ignore" }),

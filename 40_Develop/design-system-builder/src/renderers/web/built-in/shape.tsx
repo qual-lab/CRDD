@@ -15,7 +15,7 @@ import {
 import { attributesOf, type Common, useElement } from "./shared.ts";
 
 const Drawing = createContext(false);
-export type ShapeProps = Common & {
+type ShapeProps = Common & {
   ref?: Ref<never> | undefined;
   role?:
     | "Group"

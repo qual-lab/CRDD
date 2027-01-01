@@ -1,5 +1,5 @@
 import {all,any,bind,choose,concat,equals,event,messages,nodes,not,present,raised,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
-import type {Form,LeavePurpose,Message,MessageAnswer,Reference,Role,Shown,User,View,UserManagementMethods as Methods,UserManagementScope as Scope} from '@ui/Workbench/screens/SCR-000032'
+import type {Asked,Form,Reference,Role,Shown,User,View,UserManagementMethods as Methods,UserManagementScope as Scope} from '@ui/Workbench/screens/SCR-000032'
 type Box=Readonly<Record<string,Value>>
 const words=(value:Value):Placed=>({value})
 const row={Direction:'Horizontal',Align:'Center',Wrap:true,Gap:'L4'}
@@ -65,11 +65,6 @@ export const views=[
  {id:'records',label:str('Workbench.UserManagement.View.Records')}
 ] as const
 const roles=['Administrator','Manager','Developer'] as const
-let issued=0
-/** 要求ごとの番号。同じ内容の確認を続けて出しても、別の要求として扱う。 */
-const newId=()=>'u'+(++issued)
-/** 答えを受けた確認。二度目の答えで、もう一度動かさない。 */
-const answered=new WeakSet<Message>()
 const name=str('Workbench.Function.Users')
 const roleNames={Administrator:str('Workbench.UserManagement.Role.Administrator'),Manager:str('Workbench.UserManagement.Role.Manager'),Developer:str('Workbench.UserManagement.Role.Developer')} as const
 const stateNames={Active:str('Workbench.UserManagement.State.Active'),Pending:str('Workbench.UserManagement.State.Pending'),Expired:str('Workbench.UserManagement.State.Expired'),Ended:str('Workbench.UserManagement.State.Ended')} as const
@@ -248,7 +243,6 @@ export default {
   sent:{type:'text?',state:true,note:'いまの入力から出した、結果が分からない依頼の番号'},
   failure:{type:'str?',state:true,note:'保存できなかった理由'},
   result:{type:'Result?',state:true,note:'最後の操作の結果と、その対象'},
-  request:{type:'Message?',state:true,resets:['memoryId']},
   fresh:{type:'boolean',note:'まだ選び直していない、新しい対象が着いているか',get:({arrival,taken}:Scope)=>!!arrival&&taken!==arrival.turn},
   filtered:{type:'boolean',get:({query,roleTerm,stateTerm}:Scope)=>!!(query.trim()||roleTerm||stateTerm)},
   shown:{type:'Shown[]',get:({model,query,roleTerm,stateTerm}:Scope):readonly Shown[]=>{const q=query.trim().toLowerCase();return model.users.filter(x=>(!roleTerm||x.role===roleTerm)&&(!stateTerm||x.state===stateTerm)&&(x.name+' '+x.address).toLowerCase().includes(q)).map(x=>({id:x.id,label:x.id===model.viewer?str('Workbench.UserManagement.Self',{name:x.name}):x.name,initials:x.initials,role:x.role,state:x.state,address:x.address}))}},
@@ -286,8 +280,7 @@ export default {
   execute:{args:['Command'],returns:'Outcome',note:'登録・編集・期限の更新・取り消し・承認者の指定と、結果の照会の要求。渡す側は、本人の明示の確認と今の権限を確かめ直す。成立したら model を替え、対象か権限が変わっていれば何もせずに Refused と理由を返す。結果が分からなければ Unknown とし、model.requests に加える。編集の間に版が進んで断るときは、理由に、欄を閉じて開き直すと最新の内容から書き直せることを含める'},
   refresh:{returns:'boolean',note:'最新の記録を取り直す要求。取り直せたら true'},
   open:{args:['Reference'],note:'交代・緊急失効・利用終了の画面へ進む要求'},
-  goBack:{note:'元の画面へ戻る要求'},
-  decideLeave:{args:['text','boolean'],note:'confirmLeave への答え。true なら入力を破棄して離れてよい。答えた時点では入力を消さない'}
+  goBack:{note:'元の画面へ戻る要求'}
  },
  methods:{
   show:{args:['Display'],run:({setDisplay}:Methods,to:'both'|'detail')=>setDisplay(to)},
@@ -303,7 +296,7 @@ export default {
    else if(to==='register')afterUpdate(()=>children.Create?.focus())
    else if(to)keep(to,1)
   }},
-  move:{args:['text'],note:'入力があれば、失う前に確かめる',run:({written,go,setRequest}:Methods,to:string)=>{if(written)setRequest({id:newId(),kind:'Workbench.UserManagement.Discard',args:{next:to}});else go(to)}},
+  move:{args:['text'],note:'入力があれば、失う前に確かめる',run:({written,go,ask}:Methods,to:string)=>{if(written)ask('Discard',{next:to});else go(to)}},
   choose:{args:['text'],run:({mode,selectedId,keep,move}:Methods,id:string)=>{if(id===selectedId&&mode!=='register')keep(id,1);else move(id)}},
   changeView:{args:['text'],run:({view,move}:Methods,id:string)=>{if(id!==view)move('view:'+id)}},
   turnStep:{args:['number'],note:'一覧へ戻ったときは、開いていた行へ焦点を戻す',run:({selectedId,shown,keep,afterUpdate,children}:Methods,to:number)=>{
@@ -327,16 +320,16 @@ export default {
   namePeople:{args:['text[]'],note:'必要な人数は変えない。黙って減らすと、承認の条件が弱まる',run:({setNamed}:Methods,ids:readonly string[])=>setNamed(ids)},
   chooseNeeded:{args:['text'],run:({setNeeded}:Methods,id:string)=>setNeeded(id)},
   writeBasis:{args:['text'],run:({setBasis}:Methods,value:string)=>setBasis(value)},
-  askClose:{run:({written,close,setRequest}:Methods)=>{if(written)setRequest({id:newId(),kind:'Workbench.UserManagement.Discard',args:{next:''}});else close()}},
+  askClose:{run:({written,close,ask}:Methods)=>{if(written)ask('Discard',{next:''});else close()}},
   close:{note:'入力を閉じ、元の内容へ戻る',run:({setMode,setFailure,afterUpdate,children}:Methods)=>{setMode('none');setFailure(undefined);afterUpdate(()=>(children.Detail??children.Approvers)?.focus())}},
-  submit:{note:'入力を確かめる。役割が変わる登録・編集は、変わるものを示して確かめてから求める',run:({mode,form,model,user,named,over,basis,pending,setChecked,setRequest,run,close}:Methods)=>{
+  submit:{note:'入力を確かめる。役割が変わる登録・編集は、変わるものを示して確かめてから求める',run:({mode,form,model,user,named,over,basis,pending,setChecked,ask,run,close}:Methods)=>{
    if(pending.length)return
    setChecked(true)
    if(mode==='approvers'){if(!over&&(!named.length||basis.trim()))run();return}
    if(nameError(form)||mode==='register'&&addressError(form,model.users))return
-   if(mode==='register'){if(form.role==='Developer')run();else setRequest({id:newId(),kind:'Workbench.UserManagement.ConfirmRegistration',args:{act:'Register',revision:'',user:'',name:form.name.trim(),address:form.address.trim(),role:form.role}});return}
+   if(mode==='register'){if(form.role==='Developer')run();else ask('ConfirmRegistration',{act:'Register',revision:'',user:'',name:form.name.trim(),address:form.address.trim(),role:form.role});return}
    if(!user)return
-   if(form.role!==user.role)setRequest({id:newId(),kind:'Workbench.UserManagement.ConfirmRole',args:{user:user.id,name:user.name,from:user.role,to:form.role}})
+   if(form.role!==user.role)ask('ConfirmRole',{user:user.id,name:user.name,from:user.role,to:form.role})
    else if(form.name.trim()===user.name)close()
    else run()
   }},
@@ -356,7 +349,7 @@ export default {
    afterUpdate(()=>(target?children.Detail:children.Listing)?.focus())
   }},
   extend:{run:({user,model,pending,execute,finish}:Methods)=>{if(user&&!pending.length)finish(execute({do:'extend',user:user.id,revision:model.revision}),user.id)}},
-  askWithdraw:{run:({user,model,setRequest}:Methods)=>{if(user)setRequest({id:newId(),kind:'Workbench.UserManagement.ConfirmRegistration',args:{act:'Withdraw',revision:model.revision,user:user.id,name:user.name,address:user.address,role:user.role}})}},
+  askWithdraw:{run:({user,model,ask}:Methods)=>{if(user)ask('ConfirmRegistration',{act:'Withdraw',revision:model.revision,user:user.id,name:user.name,address:user.address,role:user.role})}},
   inquire:{args:['text'],note:'結果が分からない依頼を照会する。いまの入力から出した依頼だけで閉じ、以前の依頼は結果だけを示して入力を残す',run:({execute,mode,made,sent,place,keep,setSent,setFailure,setResult,close,afterUpdate,children}:Methods,id:string)=>{
    const own=mode!=='none'&&id===sent,at=made.some(x=>x.id===id)?'':place,r=execute({do:'inquire',request:id})
    if(r.status==='Unknown'){if(own)setFailure(str('Workbench.Shared.StillUnsure'));else setResult({target:at,text:str('Workbench.Shared.StillUnsure')});return}
@@ -371,35 +364,36 @@ export default {
    if(mode==='none')afterUpdate(()=>(r.created||at?children.Detail??children.Approvers:children.Listing)?.focus())
   }},
   update:{run:({refresh:again,place,setResult}:Methods)=>{const ok=again();setResult({target:place,text:ok?str('Workbench.Shared.Refreshed'):str('Workbench.Shared.RefreshFailed')})}},
-  unsaved:{public:true,returns:'boolean',note:'未保存の入力があるか',run:({written}:Methods)=>written},
-  confirmLeave:{public:true,args:['text','LeavePurpose'],note:'失う内容と目的を示して利用者に確かめ、受け取った番号を添えて decideLeave で答える',run:({setRequest}:Methods,turn:string,purpose:LeavePurpose)=>setRequest({id:newId(),kind:'Workbench.UserManagement.LeaveWithInput',args:{turn,purpose}})},
-  settle:{args:['MessageAnswer'],note:'確認への答え。待っている確認と違う答えと、二度目の答えは使わない。確認の間に対象か権限が変わっていれば、操作しない',run:({request,model,setRequest,decideLeave,go,close,run,execute,finish,setFailure,setResult}:Methods,to:MessageAnswer)=>{
-   if(!request||request.id!==to.id||answered.has(request))return
-   answered.add(request);setRequest(undefined)
-   const yes=to.answer==='confirm'
-   if(request.kind==='Workbench.UserManagement.LeaveWithInput'){decideLeave(request.args.turn,yes);return}
-   if(!yes)return
-   if(request.kind==='Workbench.UserManagement.Discard'){if(request.args.next)go(request.args.next);else close();return}
-   const now=model.users.find(x=>x.id===request.args.user)
-   if(request.kind==='Workbench.UserManagement.ConfirmRole'){
-    if(now?.role===request.args.from&&mayHandle(model.role,now.role))run();else setFailure(changed)
-   }else if(request.args.act==='Register')run()
-   else if(!now||now.state==='Active'||now.state==='Ended'||model.role!=='Administrator')setResult({target:request.args.user,text:changed})
-   else{const r=execute({do:'withdraw',user:now.id,revision:request.args.revision});finish(r,r.status==='Done'?'':now.id)}
-  }},
   focus:{public:true,note:'内容へ焦点を移す',run:({narrow,view,step,children}:Methods)=>(view==='approvers'?children.Approvers:view==='records'?children.History:narrow&&!step?children.Listing:children.Detail??children.Listing)?.focus()}
  },
+ guards:{LeaveGuard:{when:'written',ask:'LeaveWithInput'}},
+ asking:{resets:['memoryId']},
  messages:{
-  ConfirmRegistration:{key:'K002',note:'管理者か管理担当を登録する前と、初回ログインの前の登録を取り消す前',args:{act:'Act',revision:'text',user:'text',name:'text',address:'text',role:'Role'},events:asked,priority:'Normal',composition:confirm(
+  ConfirmRegistration:{key:'K002',note:'管理者か管理担当を登録する前と、初回ログインの前の登録を取り消す前',args:{act:'Act',revision:'text',user:'text',name:'text',address:'text',role:'Role'},events:asked,
+   confirm:({model,run,execute,finish,setResult}:Methods,{act,user,revision}:Asked<'ConfirmRegistration'>)=>{
+    const now=model.users.find(x=>x.id===user)
+    if(act==='Register')run()
+    else if(!now||now.state==='Active'||now.state==='Ended'||model.role!=='Administrator')setResult({target:user,text:changed})
+    else{const r=execute({do:'withdraw',user:now.id,revision});finish(r,r.status==='Done'?'':now.id)}
+   },
+   priority:'Normal',composition:confirm(
    choose(equals('args.act','Register'),str('Workbench.UserManagement.Register.Title',{name:bind('args.name')}),str('Workbench.UserManagement.Withdraw.Title',{name:bind('args.name')})),
    choose(equals('args.act','Register'),str('Workbench.UserManagement.Register.Loss',{address:bind('args.address'),role:roleLabel('args.role')}),str('Workbench.UserManagement.Withdraw.Loss',{address:bind('args.address')})),
    choose(equals('args.act','Register'),str('Workbench.UserManagement.Register.Run'),str('Workbench.UserManagement.Withdraw')))},
-  ConfirmRole:{key:'K003',note:'利用中の人の役割を変える前',args:{user:'text',name:'text',from:'Role',to:'Role'},events:asked,priority:'Normal',composition:confirm(
+  ConfirmRole:{key:'K003',note:'利用中の人の役割を変える前',args:{user:'text',name:'text',from:'Role',to:'Role'},events:asked,
+   confirm:({model,run,setFailure}:Methods,{user,from}:Asked<'ConfirmRole'>)=>{
+    // 確認の間に対象か権限が変わっていれば、操作しない。
+    const now=model.users.find(x=>x.id===user)
+    if(now?.role===from&&mayHandle(model.role,now.role))run();else setFailure(changed)
+   },
+   priority:'Normal',composition:confirm(
    str('Workbench.UserManagement.RoleChange.Title',{name:bind('args.name')}),
    str('Workbench.UserManagement.RoleChange.Loss',{from:roleLabel('args.from'),to:roleLabel('args.to')}),
    str('Workbench.UserManagement.RoleChange.Run'),'Primary')},
-  Discard:{key:'K004',note:'書きかけの入力を残したまま、閉じるか、別の利用者・見方を選ぶ前。next は選ぼうとした先',args:{next:'text'},events:asked,priority:'Normal',composition:discard(str('Workbench.Shared.DiscardLoss'))},
-  LeaveWithInput:{key:'K006',note:'書きかけの入力を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{turn:'text',purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.UserManagement.LeaveLoss'))}
+  Discard:{key:'K004',note:'書きかけの入力を残したまま、閉じるか、別の利用者・見方を選ぶ前。next は選ぼうとした先',args:{next:'text'},events:asked,
+   confirm:({go,close}:Methods,{next}:Asked<'Discard'>)=>{if(next)go(next);else close()},
+   priority:'Normal',composition:discard(str('Workbench.Shared.DiscardLoss'))},
+  LeaveWithInput:{key:'K006',note:'書きかけの入力を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.UserManagement.LeaveLoss'))}
  },
  composition:{group:[
   {part:'Content',of:'MainContent.Base',appearance:lowPage,props:{heading:true,narrow:bind('narrow'),panel:{name:'UsersView',value:bind('view')}},slots:{
@@ -418,7 +412,7 @@ export default {
     unread(name)
    ]
   }},
-  messages('request',event('settle',raised(0)))
+  messages()
  ]}
 } satisfies ScreenDefinition
 /** 管理者の登録を扱えるのは、管理者だけ。管理担当は、管理担当と開発者を扱う。 */

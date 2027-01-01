@@ -16,6 +16,7 @@ import {
   type Free,
   load,
   said,
+  wiredOf,
 } from "../../../../design-system-builder/tests/support/official.ts";
 
 const { behave } = await load("renderers/web/behave"),
@@ -27,12 +28,7 @@ const { behave } = await load("renderers/web/behave"),
       typeof p.get === "function" ? [[k, p.get]] : [],
     ),
   ),
-  methods = Object.fromEntries(
-    entriesOf(ui.methods).map(([k, m]) => [
-      k,
-      typeof m === "function" ? m : m.run,
-    ]),
-  ),
+  { methods } = await wiredOf(ui),
   none = {
     repositories: false,
     workspaces: false,
@@ -63,7 +59,7 @@ function opened(more: Free = {}) {
       ...more,
     },
     state: Free = {
-      pending: undefined,
+      leaving: undefined,
       refused: undefined,
       previous: undefined,
       arrivals: [],
@@ -239,7 +235,7 @@ test("どの移動も、未保存の入力がなければ確かめずに一度�
       s.screen.content = content;
       go(s);
       assert.deepEqual(moved(s), [want], name);
-      assert.equal(s.state.pending, undefined, name);
+      assert.equal(s.state.leaving, undefined, name);
     }
 });
 test("どの移動も、未保存の入力があれば確認を一度だけ出し、続けたときだけ、一度だけ成立させる", () => {
@@ -253,13 +249,13 @@ test("どの移動も、未保存の入力があれば確認を一度だけ出�
     const asked = page.turn();
     s.act("decideLeave", asked, false);
     s.act("decideLeave", asked, true);
-    assert.deepEqual([moved(s), s.state.pending], [[], undefined], name);
+    assert.deepEqual([moved(s), s.state.leaving], [[], undefined], name);
     go(s);
     const again = page.turn(),
-      waiting = s.state.pending;
+      waiting = s.state.leaving;
     s.act("decideLeave", again, true);
     // 表示へ反映する前に、同じ答えがもう一度届いても動かさない。
-    s.state.pending = waiting;
+    s.state.leaving = waiting;
     s.act("decideLeave", again, true);
     assert.deepEqual([moved(s), page.asks], [[want], 2], name);
     // 同意しただけでは、共通枠は入力を消さない。
@@ -289,7 +285,7 @@ test("待っている移動は一つだけで、置き換わった確認と古�
   page.confirmLeave = (turn: string) => s.act("decideLeave", turn, true);
   s.act("navigate", "files");
   assert.deepEqual(
-    [moved(s), s.state.pending],
+    [moved(s), s.state.leaving],
     [['moveTo "files"'], undefined],
   );
 });
@@ -316,7 +312,7 @@ test("同時に置いた編集画面は、置いた順に一つずつ確かめ�
   s.act("navigate", "files");
   s.act("decideLeave", a.turn(), true);
   s.act("decideLeave", b.turn(), false);
-  assert.deepEqual([moved(s), s.state.pending], [[], undefined]);
+  assert.deepEqual([moved(s), s.state.leaving], [[], undefined]);
   s.act("navigate", "files");
   assert.equal(a.asks, 4);
   // 未保存の入力がある画面だけを確かめる。外からの照会は、どれか一つにあれば true を返す。
@@ -384,7 +380,7 @@ test("確かめる画面が答える前に消えたら、移動をやめる", ()
     get: () => (reads++ ? undefined : page),
   });
   s.act("navigate", "files");
-  assert.deepEqual([page.asks, s.state.pending, moved(s)], [0, undefined, []]);
+  assert.deepEqual([page.asks, s.state.leaving, moved(s)], [0, undefined, []]);
 });
 test("開いた直後は焦点を動かさず、段階が外から替わって現れた画面と、操作して移った画面には移す", () => {
   const s = opened();
@@ -424,7 +420,7 @@ test("行き先の処理が失敗しても、待っている移動は残さず�
   };
   s.act("navigate", "files");
   assert.throws(() => s.act("decideLeave", page.turn(), true), /行き先の故障/);
-  assert.equal(s.state.pending, undefined);
+  assert.equal(s.state.leaving, undefined);
   s.act("navigate", "files");
   assert.equal(page.asks, 2);
 });

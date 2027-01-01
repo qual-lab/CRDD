@@ -103,14 +103,14 @@ const allowed: readonly {
   },
   {
     word: "default",
-    files: /^flow\/tree\.ts$/,
-    code: /this\.#authored\((?:specOf\(input\)|spec)\.default\);$/,
+    files: /^flow\/(?:place|read)\.ts$/,
+    code: /literal\((?:specOf\(input\)|states\[k\]\?)\.default\);$/,
     reason: "公開入力と状態の標準値の項目（default）。テーマの名前ではない",
   },
   {
     word: "Identifier",
-    files: /^flow\/script\.ts$/,
-    code: /^case "Identifier":$|\b[cqxy]\.type === "Identifier"/,
+    files: /^flow\/read\.ts$/,
+    code: /^case "Identifier":(?: \{)?$|\b(?:n|at|f|id|to|x|callee)\??\.type [!=]== "Identifier"/,
     reason: "定義の本文を読む構文木の種類。部品の名前ではない",
   },
   {
@@ -137,18 +137,6 @@ const allowed: readonly {
     files: /^build\/(?:generate|rules)\.ts$/,
     code: /(?:\.type [!=]==|\{ type:|case) "Identifier"|"JSXIdentifier" \|\| n\?\.type === "Identifier"/,
     reason: "構文の木の節の種類。部品の名前ではない",
-  },
-  {
-    word: "Identifier",
-    files: /^flow\/omission\.ts$/,
-    code: /^if \(type === "Identifier" && typeof name === "string"\) \{$/,
-    reason: "構文の木の節の種類。部品の名前ではない",
-  },
-  {
-    word: "Dialog",
-    files: /^flow\/omission\.ts$/,
-    code: /=== "@?Dialog"|\.of\.includes\("Dialog"\)/,
-    reason: "組み込みの描画と、その役割の名前。部品の名前ではない",
   },
   {
     word: "Container",
@@ -227,6 +215,13 @@ const allowed: readonly {
       /^(?:build\/samples\.ts|viewer\/(?:system\/icons|screens\/live-screen)\.tsx)$/,
     code: /from "@crdd\/design\/(?:live|guide|web|icons)"/,
     reason: "公開入口 @crdd/design の名前。ブランドの ID ではない",
+  },
+  {
+    word: "crdd",
+    files: /^flow\/read\.ts$/,
+    code: /\(s\.source as Node\)\.value === "@crdd\/design"/,
+    reason:
+      "公開入口 @crdd/design から取り込んだ名前を見分ける。ブランドの ID ではない",
   },
   {
     word: "Change",

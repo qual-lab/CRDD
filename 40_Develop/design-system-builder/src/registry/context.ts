@@ -7,7 +7,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { must } from "../contracts/must.ts";
+import { must, slash } from "../contracts/must.ts";
 import { collect, type Product, productOf } from "./collect.ts";
 import { baseOf, sourcesOf, symbolsOf } from "./sources.ts";
 import { stringsOf } from "./strings.ts";
@@ -19,7 +19,6 @@ export function put(file: string, body: string): void {
   if (!existsSync(file) || readFileSync(file, "utf8") !== body)
     writeFileSync(file, body);
 }
-const slash = (p: string) => p.replaceAll("\\", "/");
 export type Context = {
   product: Product;
   work: string;

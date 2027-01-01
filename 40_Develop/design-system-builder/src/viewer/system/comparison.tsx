@@ -166,7 +166,7 @@ function axis(s: Sample) {
   const first = Object.entries(s.options ?? {}).find(([k]) => k !== caseOption);
   return first && first[1].length > 1 ? first : undefined;
 }
-export function planOf(
+function planOf(
   owner: string,
   s: Sample,
   pick: (row: string) => void,

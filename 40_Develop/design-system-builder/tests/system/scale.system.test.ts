@@ -1,6 +1,6 @@
 /**
  * @packageDocumentation
- * @responsibility 画面を増やしても、画面一つの束と探索が大きくならず、共通の枠の探索と出力が画面の数に見合って増えることを、画面の数だけが違う架空の製品で確かめる。時間は機器で変わるため、量だけを比べる。
+ * @responsibility 画面を増やしても、画面一つの束と移動が大きくならず、共通の枠の移動と出力が画面の数に見合って増えることを、画面の数だけが違う架空の製品で確かめる。時間は機器で変わるため、量だけを比べる。
  * @trace ERB-ST-049
  * @level ST
  * @scope 生成物の構成と画面遷移の抽出の拡張性
@@ -10,6 +10,9 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import type { FlowBook } from "../../src/build/flow.ts";
+import { must } from "../../src/contracts/must.ts";
+import type { Flow } from "../../src/flow/model.ts";
 import { area, builder, clean, generate, run } from "../support/area.ts";
 import { quay } from "../support/flow.ts";
 import { writeDefinitions } from "../support/minimal.ts";
@@ -17,12 +20,14 @@ import { scaled, withScreens } from "../support/scale.ts";
 
 after(clean);
 const counts = [4, 8, 16] as const;
-type Move = { kind: string; to: string };
 type Size = {
   screen: number;
   shared: number;
-  states: Record<string, number>;
-  moves: readonly Move[];
+  /** 枠と、一つ目の画面の抽出結果。 */
+  shell: Flow;
+  first: Flow;
+  /** 抽出結果の文字数。 */
+  written: number;
 };
 const sizes = new Map<number, Size>();
 before(async () => {
@@ -42,12 +47,10 @@ before(async () => {
     ]);
     assert.equal(made.code, 0, made.error);
     assert.equal(read.code, 0, read.error);
-    const { states, book } = JSON.parse(
+    const { book } = JSON.parse(
         readFileSync(join(flow, "flow.json"), "utf8"),
-      ) as {
-        states: Record<string, number>;
-        book: { flows: readonly { id: string; moves: readonly Move[] }[] };
-      },
+      ) as { book: FlowBook },
+      of = (id: string): Flow => must(book.flows.find((x) => x.id === id)),
       js = (at: string) =>
         readdirSync(join(out, at))
           .filter((x) => x.endsWith(".js"))
@@ -55,39 +58,23 @@ before(async () => {
     sizes.set(count, {
       screen: js(`Screens/${scaled(1)}`),
       shared: js("Products/Quay"),
-      states,
-      moves: book.flows.find((x) => x.id === quay)?.moves ?? [],
+      shell: of(quay),
+      first: of(scaled(1)),
+      written: JSON.stringify(book).length,
     });
   }
-});
-test("行き先が、手元に残す姿の数より多くても、着くたびに姿を作り直さない", async () => {
-  const root = area("scale-many"),
-    to = area("scale-many-flow");
-  writeDefinitions(root, withScreens(60));
-  const r = await run([
-    join(builder, "tests/support/flow-of.ts"),
-    join(root, "04_UI/Definitions"),
-    quay,
-    to,
-  ]);
-  assert.equal(r.code, 0, r.error);
-  const read = (name: string) =>
-      JSON.parse(readFileSync(join(to, name), "utf8")),
-    trees = read("trees.json")[quay],
-    states = read("flow.json").states[quay];
-  assert.ok(trees <= states * 5, `状態 ${states} に対して ${trees}`);
 });
 const of = (count: number): Size => {
   const x = sizes.get(count);
   assert.ok(x);
   return x;
 };
-test("画面を増やしても、画面一つの束と、その画面の状態の数は変わらない", () => {
+test("画面を増やしても、画面一つの束と、その画面の移動の数は変わらない", () => {
   for (const count of counts) {
     assert.equal(of(count).screen, of(4).screen);
     assert.equal(
-      of(count).states[scaled(1)],
-      of(4).states[scaled(1)],
+      of(count).first.moves.length,
+      of(4).first.moves.length,
       `${count} 画面`,
     );
   }
@@ -98,14 +85,31 @@ test("共有する束は、足した画面の分だけ増える", () => {
   assert.ok(first > 0);
   assert.ok(later < first * 1.2, `一画面あたり ${first} → ${later} バイト`);
 });
-test("共通の枠の状態は、画面の数に見合って増える。画面どうしの状態を掛け合わせない", () => {
-  const n = (count: number) => Number(of(count).states[quay]);
+test("共通の枠の移動は、画面の数に見合って増える。画面どうしの組み合わせごとには並べない", () => {
   for (const count of counts) {
-    const kinds = of(count).moves.map((m) => m.kind);
-    // 書きかけの確認が出ていなければ、状態の数を比べても意味がない。
-    assert.equal(kinds.filter((k) => k === "issue").length, count);
-    assert.ok(kinds.includes("answer") && kinds.includes("cancel"));
+    const { moves, rules, unresolved } = of(count).shell,
+      [go, ...others] = rules,
+      ids = Array.from({ length: count }, (_, i) => scaled(i));
+    assert.deepEqual(unresolved, []);
+    // どの入口も、離れる前の確認を通って、行き先へ続く。
+    assert.deepEqual(
+      moves.map((m) => [m.kind, m.to, m.guarded, m.via]),
+      ids.map((id) => ["go", id, true, [`${quay}⇒go`]]),
+    );
+    // 行き先を引数で受ける規則は、画面がいくつあっても一つで足りる。
+    assert.deepEqual([go?.name, go?.params, others], ["go", ["to"], []]);
+    assert.deepEqual(
+      go?.outcomes.map((x) => x.to),
+      ids,
+    );
+    assert.deepEqual(
+      go?.guard?.asks.map((x) => x.view),
+      ids,
+    );
   }
+  const n = (count: number) => of(count).shell.moves.length;
   assert.ok(n(8) / n(4) <= 2.2, `${n(4)} → ${n(8)}`);
   assert.ok(n(16) / n(8) <= 2.2, `${n(8)} → ${n(16)}`);
+  const w = (count: number) => of(count).written;
+  assert.ok(w(16) / w(8) <= 2.2, `${w(8)} → ${w(16)} 文字`);
 });

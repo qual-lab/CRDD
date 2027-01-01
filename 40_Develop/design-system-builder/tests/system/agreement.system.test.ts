@@ -176,7 +176,7 @@ describe("同じ構成の読み方", {
   test("遷移の抽出は、置き方だけで決まる部位を除いて、同じ条件と繰り返しを、使える条件として示す", () => {
     const found = Object.fromEntries(
       moves()
-        .filter((m) => m.grade === "confirmed" && m.by.label !== returns)
+        .filter((m) => m.grade !== "outside" && m.by.label !== returns)
         .map((m) => {
           const [, part = "", many] =
               /\/(\w+)(#\*)?\/Container$/.exec(m.by.at) ?? [],
@@ -185,7 +185,9 @@ describe("同じ構成の読み方", {
             part,
             {
               // 並びの一件は、繰り返しの名前で比べる。
-              when: m.need.join().replaceAll("items の一件", each ?? "?"),
+              when: m.need
+                .join(" かつ ")
+                .replaceAll("items の一件", each ?? "?"),
               each: many ? each : undefined,
             },
           ];
@@ -213,7 +215,7 @@ describe("同じ構成の読み方", {
     const [ask] = moves().filter(
       (m) => m.by.label === "頼む" && m.kind === "go",
     );
-    assert.equal(ask?.grade, "conditional");
+    assert.equal(ask?.grade, "outside");
     assert.match(ask.when.join(), /ask の答え/);
     for (const [answer, to] of [
       ["", "奥へ"],

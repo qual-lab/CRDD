@@ -34,7 +34,7 @@ export type Entry = Held & {
   mark?: string;
   common?: true;
 };
-export function dressed(web: Connected, entries: readonly Held[]): Entry[] {
+function dressed(web: Connected, entries: readonly Held[]): Entry[] {
   const s = web.structure;
   return entries.map((e) => {
     const path = `${e.part}.${e.property}`,

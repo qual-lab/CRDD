@@ -104,7 +104,7 @@ function axesOf(made: Made): readonly Axis[] {
   }));
 }
 /** 未保存の有無を答える、対象の画面と公開の処理の名前。 */
-export type Asks = { id: string; method: string };
+type Asks = { id: string; method: string };
 /** JSON の見本を、画面の見本の起動へ登録する。 */
 export function screenOf(
   made: Made,

@@ -49,7 +49,7 @@ import {
 } from "./system.ts";
 import { type Comparison, defined } from "./variants.tsx";
 
-export type MadeResponse = {
+type MadeResponse = {
   args?: readonly Json[];
   from?: Patch;
   returns?: Json;
@@ -71,7 +71,7 @@ export type MadeAxis = {
   label: string;
   choices: Readonly<Record<string, Patch>>;
 };
-export type MadeTarget = {
+type MadeTarget = {
   id: string;
   label: string;
   at?: Find;

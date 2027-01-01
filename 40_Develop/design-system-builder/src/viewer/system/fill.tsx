@@ -22,7 +22,7 @@ const repeats = {
   none: "繰り返さない",
 } as const;
 /** 層の形・向き・大きさの説明。 */
-export function formOf(layer: FillLayer<unknown>): string {
+function formOf(layer: FillLayer<unknown>): string {
   if (layer.kind === "solid") return "単色";
   const { size, position, repeat } = layer;
   return [
@@ -43,7 +43,7 @@ export function formOf(layer: FillLayer<unknown>): string {
   ].join("　");
 }
 /** 重ねた見本。値は参照を含まない。 */
-export function FillSample({ value }: { value: Fill }) {
+function FillSample({ value }: { value: Fill }) {
   const { image, size, position, repeat } = planesCSS(value, () => false);
   return (
     <i

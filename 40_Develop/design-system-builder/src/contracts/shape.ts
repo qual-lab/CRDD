@@ -37,6 +37,8 @@ export type Pact = {
 /** 公開入力の一つ。event の args は渡す値の型。
  *  slot は、中身へ渡す値（properties）・中身から受ける通知（events）・中身が必ず公開する処理（methods）・中身が対応してもよい契約（supports）・必要な数（count）を要求できる。
  *  何も書かない slot には、中身の制約がない。 */
+/** 通知が起きるきっかけ。Key はキー、Follow は操作に伴う変化（焦点・送り・触れる）、Drawing は描画と配置、Time は時間、Response は頼んだことの答え。 */
+export type Cause = "Key" | "Follow" | "Drawing" | "Time" | "Response";
 export type InputSpec = {
   type: TypeName;
   /** 選べる値。 */
@@ -46,6 +48,8 @@ export type InputSpec = {
   args?: readonly TypeName[];
   /** event が呼び出し元へ返す値の型。 */
   returns?: TypeName;
+  /** 通知が起きるきっかけ。省くと、利用者が直に行う操作。組み込みの描画要素だけが書く。 */
+  cause?: Cause;
   properties?: Readonly<Record<string, TypeName | InputSpec>>;
   events?: Readonly<Record<string, Heard>>;
   methods?: Readonly<Record<string, Contract>>;

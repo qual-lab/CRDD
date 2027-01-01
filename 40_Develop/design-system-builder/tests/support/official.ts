@@ -133,6 +133,60 @@ export const uiFiles = (part: string) =>
 export const valuesOf = (from: object): Free[] => Object.values(from);
 export const entriesOf = (from: object): [string, Free][] =>
   Object.entries(from);
+/** 定義に書いた算出値と処理。確認の宣言は、描画と同じ共通の処理へつなぐ。space は、確認の種類の名前空間。
+ *  確認を出す ask は、画面が待っている確認を覚える setRequest から作る。 */
+export async function wiredOf(
+  d: Free,
+  space = "",
+): Promise<{
+  getters: Record<string, Free>;
+  methods: Record<string, Free>;
+  ask: (
+    setRequest: (next: Free) => void,
+  ) => (name: string, args?: Free) => void;
+}> {
+  const { asked, lapsing, passing, settling } = await load(
+      "renderers/web/asking",
+    ),
+    [leave] = Object.values<Free>(d.guards ?? {}),
+    messages = d.messages ?? {},
+    waits =
+      leave ||
+      Object.values<Free>(messages).some((m) => m.confirm !== undefined),
+    getters: Record<string, Free> = Object.fromEntries(
+      entriesOf(d.properties).flatMap(([k, p]) =>
+        p.get === undefined ? [] : [[k, p.get]],
+      ),
+    ),
+    methods: Record<string, Free> = {};
+  for (const [k, m] of entriesOf(d.methods)) {
+    if (typeof m === "function") methods[k] = m;
+    else if (!m.through) methods[k] = m.run;
+    else {
+      const { start, decide } = passing(
+        m.through.guard,
+        m.through.purpose,
+        m.run,
+      );
+      Object.assign(methods, { [k]: start, decideLeave: decide });
+    }
+  }
+  if (waits) {
+    getters.lapsed = lapsing(space, messages);
+    methods.settle = settling(space, messages, leave?.ask);
+  }
+  if (leave) {
+    methods.unsaved = (scope: Free) =>
+      typeof leave.when === "string" ? !!scope[leave.when] : leave.when(scope);
+    methods.confirmLeave = (scope: Free, turn: string, purpose: Free) =>
+      scope.ask(leave.ask, { ...leave.args?.(scope), turn, purpose });
+  }
+  return {
+    getters,
+    methods,
+    ask: (setRequest) => (name, args) => setRequest(asked(space, name, args)),
+  };
+}
 /** 本文の構文の木。 */
 export const treeOf = (
   file: string,

@@ -14,7 +14,7 @@ import {
   type Value,
 } from "../contracts/composition.ts";
 import { checkGuide, type GuideFile } from "../contracts/guide.ts";
-import { must } from "../contracts/must.ts";
+import { isRecord, must } from "../contracts/must.ts";
 import type { Entry, Subject, Target } from "../contracts/placement.ts";
 import {
   alike,
@@ -159,10 +159,10 @@ const only = (v: object, keys: readonly string[], at: string): void => {
   if (off.length) throw Error(`${at}：見本に書けない項目 ${off.join("・")}`);
 };
 /** 値を変えたことを伝える通知の名前。 */
-export const changeOf = (value: string): string => `${value}Changed`;
+const changeOf = (value: string): string => `${value}Changed`;
 const upper = (k: string) => k.charAt(0).toUpperCase() + k.slice(1);
 /** 公開入力と、その変更の通知の組。通知の名前が入力の変更を表し、引数が入力と同じ型の一つだけのときに決まる。 */
-export function pairOf(
+function pairOf(
   inputs: Readonly<Record<string, InputSpec>>,
   input: string,
 ): string | undefined {
@@ -195,8 +195,6 @@ type Derived = {
   /** 通知 → 書き戻す値。 */
   writes: Readonly<Record<string, string>>;
 };
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  !!v && typeof v === "object" && !Array.isArray(v);
 /** 公開入力。型の名前には、所有者の名前を付ける。 */
 const inputsOf = (t: Entry): Record<string, InputSpec> =>
   Object.fromEntries(
@@ -369,7 +367,7 @@ export function derive(
       else
         for (const x of Object.values(v))
           if (x && typeof x === "object") look(x, undefined);
-    } else if (isObject(v))
+    } else if (isRecord(v))
       for (const x of Object.values(v)) look(x, undefined);
   };
   const visit = (n: Placed): void => {
@@ -475,12 +473,12 @@ const looking =
       e = own ? entry(owner) : undefined;
     return e && ownedTypes(owner, e.types)[name];
   };
-export type Compiled = {
+type Compiled = {
   made: Made;
   scenes: readonly { name: string; subject: Subject }[];
 };
 /** 一つの見本を、検査して閲覧画面が使う形にする。 */
-export function compileSample(
+function compileSample(
   file: SampleFile,
   own: Pick<Shown, "id" | "of"> & {
     /** 定義の Variant。 */
@@ -740,7 +738,7 @@ export function compileSample(
           if (
             raised(a)
               ? e.args?.[(a as unknown as { at: number }).at] === undefined
-              : !isObject(a) || typeof a.key !== "string"
+              : !isRecord(a) || typeof a.key !== "string"
           )
             wrong.push(`${where}：別に開く条件が不正 ${JSON.stringify(a)}`);
         const same = out[event] ?? [];

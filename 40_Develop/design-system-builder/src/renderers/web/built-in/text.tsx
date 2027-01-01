@@ -37,8 +37,8 @@ const roles = {
   Alert: ["span", "alert"],
   Label: ["label"],
 } as const;
-export type TextRole = keyof typeof roles;
-export type TextProps = Common & {
+type TextRole = keyof typeof roles;
+type TextProps = Common & {
   ref?: Ref<never> | undefined;
   role?: TextRole | undefined;
   lines?: Lines | undefined;

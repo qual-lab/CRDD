@@ -12,7 +12,7 @@ import {
   specOf,
 } from "../../contracts/shape.ts";
 import { isStr } from "../../contracts/strings.ts";
-export type ContractRow = {
+type ContractRow = {
   name: string;
   text: string;
   note?: string;

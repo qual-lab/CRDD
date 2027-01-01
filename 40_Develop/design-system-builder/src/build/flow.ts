@@ -15,22 +15,29 @@ import {
   type StringBook,
   type Strings,
 } from "../contracts/strings.ts";
-import { type Explored, explore } from "../flow/explore.ts";
 import {
   type Flow,
-  flowOf,
-  relayed,
+  type Outcome,
+  partName,
   type Scene,
-  shownIn,
-  widthsFrom,
-} from "../flow/scenes.ts";
+} from "../flow/model.ts";
+import { type Extracted, flowOf, type Say, shownIn } from "../flow/scenes.ts";
+import {
+  forget,
+  hole,
+  keysOf,
+  placedIn,
+  reduce,
+  remade,
+  type Term,
+  textOf,
+} from "../flow/term.ts";
 import { unitsOf } from "../flow/units.ts";
-import { textOf, type V } from "../flow/value.ts";
 import type { Product } from "../registry/collect.ts";
 import type { Usage } from "../registry/usage.ts";
 
 /** 一つの Message の一覧の行。 */
-export type MessageRow = {
+type MessageRow = {
   kind: string;
   owner: string;
   key: string;
@@ -56,19 +63,60 @@ export type FlowBook = {
   messages: readonly MessageRow[];
   /** 画面ごとの、条件に出てくる名前の意味。 */
   terms: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** 文の中の「〔式N〕」が指す文。 */
+  parts: Readonly<Record<string, string>>;
   /** 画面ごとの、定義書が挙げる上流の定義。 */
   basis: Readonly<Record<string, readonly string[]>>;
 };
-/** 実行時の値は、値の名前を〔〕で示す。文と取り違えない。 */
-function plain(part: string): string {
-  const quoted = /^"(.*)"$/s.exec(part);
-  if (quoted) return quoted[1] ?? "";
-  if (/^[{[]/.test(part)) return part;
-  const row = /([\w.]+(?:\(…\))?[\w.]*) の一件/.exec(part);
-  if (row) return `〔${row[1]} の一件〕`;
-  const value = /^\(?([A-Za-z_]\w*(?:\.\w+)*)(?![\w(])/.exec(part);
-  return value ? `〔${value[1]}〕` : part;
+/** 実行時に決まる値の名前。計算の途中は飛ばし、元の値の名前を使う。 */
+const namings = new WeakMap<Term, string>();
+function naming(t: Term): string {
+  let made = namings.get(t);
+  if (made === undefined) {
+    made = namingOf(t);
+    namings.set(t, made);
+  }
+  return made;
 }
+function namingOf(t: Term): string {
+  const [from] = t.of,
+    of = from ? naming(from) : "";
+  switch (t.op) {
+    case "get":
+    case "state":
+    case "prop":
+    case "arg":
+      return t.name.slice(t.name.lastIndexOf(".") + 1);
+    case "member": {
+      const name = t.name.replace(/^\?/, "");
+      return of ? `${of}.${name}` : name;
+    }
+    case "item":
+      return of ? `${of} の一件` : "一件";
+    // 並びの処理（filter・slice など）は、もとの並びの名前で示す。
+    case "call":
+      return from?.op === "member" && from.of[0] ? naming(from.of[0]) : "";
+    case "index":
+      return of;
+    // 場合で分かれる値は、名前の分かる最初の枝で示す。
+    case "choose":
+    case "fallback":
+      return (
+        t.of
+          .slice(t.op === "choose" ? 1 : 0)
+          .map(naming)
+          .find(Boolean) ?? ""
+      );
+    default:
+      return "";
+  }
+}
+/** 途中を省いても、読む人が失うもののない式。 */
+const simple = /^(?:member|index|not|and|or|fallback|choose|binary|present)$/;
+/** これより長い部分は、名前を付けて一度だけ書く。 */
+const long = 60;
+/** 名前として見せる文の長さの上限。 */
+const longest = 400;
 /** 続けて並ぶ値の名前を、一つにまとめる。 */
 const folded = (label: string): string =>
   label.replace(/〔[^〕]*〕(?:\s*〔[^〕]*〕)+/g, (run) => {
@@ -79,26 +127,102 @@ const folded = (label: string): string =>
 export function sayer(
   strings: StringBook,
   at: { brand: string; locale: string },
-): (v: V) => string {
-  const of = (id: string) => resolveString(strings, at, id).text,
-    say = (v: V): string => {
-      if (isStr(v))
-        return fillString(
-          of(v.id),
-          Object.fromEntries(
-            Object.entries(v.params ?? {}).map(([k, x]) => [k, say(x)]),
-          ),
-          at.locale,
-        );
-      if (typeof v === "string") return v;
-      const text = textOf(v, true).replace(
-        /文言 ([A-Z][A-Za-z0-9]*(?:\.[A-Z][A-Za-z0-9]*)+)/g,
-        (whole, id: string) =>
-          Object.hasOwn(strings.entries, id) ? of(id) : whole,
-      );
-      return text.split(" ＋ ").map(plain).join("");
+): Say & { parts: readonly string[] } {
+  const labels = new Map<Term, string>(),
+    label = (t: Term): string => {
+      const x = reduce(t);
+      let made = labels.get(x);
+      if (made === undefined) {
+        made = labelOf(x);
+        if (made.length > longest) made = `${made.slice(0, longest)}…`;
+        labels.set(x, made);
+      }
+      return made;
+    },
+    /** 場合で分かれる値の、場合ごとの名前。入れ子のまま文にすると、段ごとに長さが倍になる。 */
+    namesIn = (t: Term): readonly string[] => {
+      const all = new Set([reduce(t)]),
+        names = new Set<string>();
+      for (const x of all)
+        if (x.op === "choose")
+          for (const y of x.of.slice(1)) all.add(reduce(y));
+        else if (x.op === "fallback" || x.op === "or")
+          for (const y of x.of) all.add(reduce(y));
+        else names.add(label(x));
+      return [...names].filter(Boolean);
+    },
+    labelOf = (x: Term): string => {
+      switch (x.op) {
+        case "lit":
+          return x.value === undefined ? "" : String(x.value);
+        case "string": {
+          const params = x.of[0] && reduce(x.of[0]);
+          return fillString(
+            resolveString(strings, at, x.name).text,
+            params?.op === "object"
+              ? Object.fromEntries(
+                  keysOf(params).map((k, i) => [k, label(must(params.of[i]))]),
+                )
+              : {},
+            at.locale,
+          );
+        }
+        case "text":
+          return x.name
+            .split(hole)
+            .map((part, i) => part + (x.of[i] ? label(must(x.of[i])) : ""))
+            .join("");
+        case "choose":
+        case "fallback":
+        case "or":
+          return namesIn(x).join("・");
+        default: {
+          const name = naming(x);
+          return name ? `〔${name}〕` : "〔計算した値〕";
+        }
+      }
+    },
+    named = (t: Term): string | undefined =>
+      t.op === "string"
+        ? `「${label(t)}」`
+        : t.op === "state"
+          ? naming(t)
+          : placedIn(t)
+            ? `「${placedIn(t)?.name}」が置かれている`
+            : undefined;
+  const plains = new Map<Term, Term>(),
+    /** 値の取り出しと条件を、分かる所まで簡単にする。名前の付いた値と計算は、名前のまま残す。 */
+    plain = (t: Term): Term => {
+      const known = plains.get(t);
+      if (known) return known;
+      const x = simple.test(t.op) ? reduce(t) : t,
+        of = x.of.map(plain),
+        made = of.every((y, i) => y === x.of[i]) ? x : remade(x, of);
+      plains.set(t, made);
+      return made;
     };
-  return say;
+  const texts = new Map<Term, string>(),
+    parts: string[] = [],
+    numbers = new Map<string, number>(),
+    /** 長い部分を名前に替えた文。どの部分も省かないので、別の条件が同じ文にならない。 */
+    full = (x: Term): string => {
+      const made =
+        texts.get(x) ??
+        textOf(x, (y) => named(y) ?? (y === x ? undefined : part(y))).replace(
+          /\((〔式\d+〕)\)/g,
+          "$1",
+        );
+      texts.set(x, made);
+      return made;
+    },
+    part = (x: Term): string => {
+      const made = full(x);
+      if (made.length <= long) return made;
+      const n = numbers.get(made) ?? parts.push(made);
+      numbers.set(made, n);
+      return `〔式${n}〕`;
+    };
+  return { label, text: (t) => full(plain(reduce(t))), parts };
 }
 /** 値の中の文言。 */
 function stringsIn(v: unknown, found = new Set<string>()): ReadonlySet<string> {
@@ -107,7 +231,6 @@ function stringsIn(v: unknown, found = new Set<string>()): ReadonlySet<string> {
     for (const x of Object.values(v)) stringsIn(x, found);
   return found;
 }
-const short = (x: string) => (x.length > 90 ? `${x.slice(0, 88)}…` : x);
 /** 図に出す形。場面の中のどの操作にも付く条件は、操作ではなく場面の条件にする。 */
 function presented(f: Flow): Shown {
   const shared = new Map<string, readonly string[]>();
@@ -129,15 +252,13 @@ function presented(f: Flow): Shown {
     scenes: f.scenes.map((s) => ({
       ...s,
       label: folded(s.label),
-      need: (shared.get(s.id) ?? []).map(short),
+      need: shared.get(s.id) ?? [],
     })),
     moves: f.moves.map((m) => ({
       ...m,
       by: by(m.by),
       ...(m.through ? { through: by(m.through) } : {}),
-      need: m.need.filter((x) => !shared.get(m.from)?.includes(x)).map(short),
-      when: m.when.map((t) => t.map(short)),
-      ...(m.args ? { args: m.args.map(short) } : {}),
+      need: m.need.filter((x) => !shared.get(m.from)?.includes(x)),
     })),
   };
 }
@@ -148,15 +269,10 @@ export type Reading = {
   usage: Usage;
   strings: Strings;
 };
-/** 画面を一つ調べ終えるたびに受け取る。かかった量の計測に使う。 */
-type Seen = (found: Explored) => void;
-/** UI の遷移と、置いた画面へ渡す値のうち、幅を表すもの。 */
-export type Shell = {
-  flow: Flow;
-  widths: ReadonlyMap<string, ReturnType<typeof widthsFrom>>;
-};
+/** 画面を一つ読み終えるたびに受け取る。かかった量の計測に使う。 */
+export type Seen = (found: { flow: Flow; seconds: number }) => void;
 function viewsIn({ product, definitions, usage, strings }: Reading) {
-  const { units, views } = unitsOf(product, definitions),
+  const { units, views } = unitsOf(product, definitions, usage.plans),
     names = new Map(
       usage.views.map((v) => [v.id, v.name.replace(v.id, "").trim()]),
     ),
@@ -177,54 +293,38 @@ function viewsIn({ product, definitions, usage, strings }: Reading) {
     ),
   };
 }
-/** UI の共通の枠の遷移。 */
-export function shellsOf(from: Reading, seen: Seen = () => {}): Shell[] {
-  const { units, uis, screens, shown, say, name } = viewsIn(from);
-  return uis.map((v) => {
-    const explored = explore(v, units, true);
-    seen(explored);
-    // たどった姿は大きい。後で使う幅だけを取り出し、姿は残さない。
-    return {
-      flow: flowOf(explored, shown, say, name),
-      widths: new Map(screens.map((x) => [x.id, widthsFrom(explored, x.id)])),
-    };
-  });
-}
-/** 画面ごとの探索。共通の枠の結果を待たずに調べられる。 */
-export function exploredScreens(
-  from: Reading,
-  seen: Seen = () => {},
-): Explored[] {
-  const { units, screens } = viewsIn(from);
-  return screens.map((v) => {
-    const explored = explore(v, units, false);
-    seen(explored);
-    return explored;
-  });
-}
+/** 枠を先に読み、置いた画面の要求を、枠での続きへ結ぶ。 */
 export function flowBook(from: Reading, seen: Seen = () => {}): FlowBook {
-  return bookOf(from, shellsOf(from, seen), exploredScreens(from, seen));
-}
-/** 枠と画面の結果を結び、図に出す形にする。 */
-export function bookOf(
-  from: Reading,
-  shells: readonly Shell[],
-  screens: readonly Explored[],
-): FlowBook {
   const { product, usage, strings } = from,
-    { all, shown, say, name } = viewsIn(from),
+    { units, uis, screens, all, shown, say, name } = viewsIn(from),
     brand = must(Object.keys(strings.locales)[0]),
-    flows = [
-      ...shells.map((x) => x.flow),
-      ...screens.map((explored) => {
-        const { id } = explored.root,
-          widths = new Map(shells.flatMap((x) => [...must(x.widths.get(id))]));
-        return shells.reduce(
-          (f, x) => relayed(f, x.flow),
-          flowOf(explored, shown, say, name, widths),
-        );
-      }),
-    ].map(presented);
+    shells: Extracted[] = [],
+    seconds: number[] = [];
+  let found: Flow[] = [];
+  try {
+    const read = [...uis, ...screens].map((v) => {
+      const start = performance.now(),
+        x = flowOf(v, units, shown, say, name, shells);
+      if (v.kind === "ui") shells.push(x);
+      seconds.push((performance.now() - start) / 1000);
+      return x;
+    });
+    const by = new Map(read.map((x) => [x.id, x])),
+      entries = new Map(read.flatMap((x) => [...x.entries])),
+      opened = new Map<string, readonly Outcome[]>(),
+      inside = (to: string): readonly Outcome[] | undefined => {
+        const x = entries.get(to);
+        if (x && !opened.has(to)) opened.set(to, must(by.get(x.view)).enter(x));
+        return opened.get(to);
+      };
+    found = read.map((x) => x.flow(inside));
+    found.forEach((flow, i) => {
+      seen({ flow, seconds: must(seconds[i]) });
+    });
+  } finally {
+    forget();
+  }
+  const flows = found.map(presented);
   const messages = product.messages.map((m: Message): MessageRow => {
     const { spec } = m,
       c = spec.composition,
@@ -264,19 +364,37 @@ export function bookOf(
       })),
     };
   });
+  const parts: Record<string, string> = {},
+    /** 文から指された式を、その中で指すものまで集める。 */
+    pointed = (text: string, met = new Set<string>()): ReadonlySet<string> => {
+      for (const [, n = ""] of text.matchAll(partName)) {
+        if (met.has(n)) continue;
+        met.add(n);
+        parts[n] = must(say.parts[Number(n) - 1]);
+        pointed(parts[n], met);
+      }
+      return met;
+    };
+  pointed(JSON.stringify(flows));
   const terms = Object.fromEntries(
     flows.map((f) => {
-      const { subject } = must(all.find((v) => v.id === f.id)),
-        text = JSON.stringify(f.moves.map((m) => [m.need, m.when])),
+      const { subject, reading } = must(all.find((v) => v.id === f.id)),
+        own = JSON.stringify([
+          f.moves.map((m) => [m.need, m.when]),
+          f.swaps.map((x) => x.on),
+        ]),
+        text = [own, ...[...pointed(own)].map((n) => parts[n])].join("\n"),
         notes = Object.entries({
           ...subject.inputs,
           ...subject.states,
           ...subject.computed,
         }).flatMap(([k, x]) => {
           const note =
-            x && typeof x === "object" && "note" in x
-              ? x.note
-              : specOf(x as Parameters<typeof specOf>[0]).note;
+            typeof x === "function"
+              ? reading.noteOf(k)
+              : x && typeof x === "object" && "note" in x
+                ? x.note
+                : specOf(x as Parameters<typeof specOf>[0]).note;
           return note && new RegExp(`(?<![\\w.])${k}(?!\\w)`).test(text)
             ? [[k, String(note)] as const]
             : [];
@@ -296,5 +414,5 @@ export function bookOf(
       ].sort(),
     ]),
   );
-  return { flows, messages, terms, basis };
+  return { flows, messages, terms, parts, basis };
 }

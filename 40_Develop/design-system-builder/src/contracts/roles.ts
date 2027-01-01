@@ -5,7 +5,7 @@
  * @trace ARCH-000003
  */
 
-import { must } from "./must.ts";
+import { isRecord, must } from "./must.ts";
 import { warn } from "./notice.ts";
 import { measures, type RolePair } from "./policy.ts";
 import { roleType } from "./style-properties.ts";
@@ -38,8 +38,6 @@ export type Base = {
   contrasts: readonly RolePair[];
 };
 type Json = Record<string, unknown>;
-const object = (v: unknown): v is Json =>
-  !!v && typeof v === "object" && !Array.isArray(v);
 /** 継承元から順に、共通の Token の定義を合わせる。製品は役割・分類・評価の組を足せる。継承元の役割は値と、継承元が条件を書いた値だけを変えられ、意味と土台は変えられない。 */
 export function readBase(
   list: readonly { from: string; file: string; data: Json }[],
@@ -62,7 +60,7 @@ export function readBase(
     const extra = (node: Json, at: string, allowed: readonly string[]) => {
       const ext = node.$extensions;
       if (ext === undefined) return {};
-      if (!object(ext) || !object(ext.design))
+      if (!isRecord(ext) || !isRecord(ext.design))
         return wrong(at, "$extensions.design がない");
       const unknown = Object.keys(ext.design).filter(
         (k) => !allowed.includes(k),
@@ -80,7 +78,7 @@ export function readBase(
     const conditionsOf = (value: unknown, at: string) => {
       if (value === undefined) return;
       if (
-        !object(value) ||
+        !isRecord(value) ||
         !Object.keys(value).length ||
         Object.keys(value).some((k) => k !== "narrow" && k !== "coarse")
       )
@@ -187,7 +185,7 @@ export function readBase(
       const next = typeof design.group === "string" ? design.group : group;
       for (const [k, v] of Object.entries(node)) {
         if (k === "$extensions" || k === "$description") continue;
-        if (k.startsWith("$") || !object(v))
+        if (k.startsWith("$") || !isRecord(v))
           wrong([...path, k].join("."), "対応外の定義");
         walk(v as Json, [...path, k], next);
       }
@@ -196,9 +194,9 @@ export function readBase(
       semantic = data.Semantic;
     if (
       Object.keys(data).some((k) => k !== "Semantic" && k !== "$extensions") ||
-      !object(semantic) ||
+      !isRecord(semantic) ||
       Object.keys(semantic).some((k) => k !== "Base") ||
-      !object(semantic.Base)
+      !isRecord(semantic.Base)
     )
       wrong("", "最上位は Semantic.Base だけ");
     for (const g of (top.groups ?? []) as Group[]) {

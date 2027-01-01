@@ -1,5 +1,5 @@
 import {all,bind,choose,equals,event,messages,nodes,not,present,raised,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
-import type {Command,LeavePurpose,Message,MessageAnswer,RecoveryRequestMethods as Methods,RecoveryRequestScope as Scope} from '@ui/Workbench/screens/SCR-000046'
+import type {Asked,Command,RecoveryRequestMethods as Methods,RecoveryRequestScope as Scope} from '@ui/Workbench/screens/SCR-000046'
 type Box=Readonly<Record<string,Value>>
 const words=(value:Value):Placed=>({value})
 const row={Direction:'Horizontal',Align:'Center',Wrap:true,Gap:'L4'}
@@ -63,15 +63,10 @@ const stepped=(name:Str,label:Str,list:Parameters<typeof sections>[3],heads:read
 }})
 const limited=(name:Str,label:Str,list:Parameters<typeof sections>[3]):Placed=>({group:[
  stepped(name,label,list,[unsettled(),outcome]),
- messages('request',event('settle',raised(0)))
+ messages()
 ]})
-let issued=0
-/** 要求ごとの番号。同じ内容の確認を続けて出しても、別の要求として扱う。 */
-const newId=()=>'q'+(++issued)
 /** 入力を送る依頼か。ほかの依頼が成立しても、書きかけの入力は残す。 */
 const sends=(x:Command)=>x.do==='apply'
-/** 答えを受けた確認。二度目の答えで、もう一度動かさない。 */
-const answered=new WeakSet<Message>()
 /** 申請の状態の名前。 */
 const stageName=choose(equals('model.application.state','Submitted'),str('Workbench.RecoveryRequest.Stage.Submitted'),choose(equals('model.application.state','Approved'),str('Workbench.RecoveryRequest.Stage.Approved'),choose(equals('model.application.state','Rejected'),str('Workbench.RecoveryRequest.Stage.Rejected'),choose(equals('model.application.state','Expired'),str('Workbench.RecoveryRequest.Stage.Expired'),choose(equals('model.application.state','Stopped'),str('Workbench.RecoveryRequest.Stage.Stopped'),str('Workbench.RecoveryRequest.Stage.Granted'))))))
 export default {
@@ -97,7 +92,6 @@ export default {
   reason:{type:'text',state:true,default:'',resets:['memoryId'],note:'引き継ぎが必要な理由'},
   checked:{type:'boolean',state:true,default:false,note:'入力の誤りを示すか'},
   notice:{type:'str?',state:true,note:'最後の操作の結果'},
-  request:{type:'Message?',state:true,resets:['memoryId']},
   pending:{type:'Request[]',get:({model}:Scope)=>model.requests},
   open:{type:'boolean',note:'進行中の申請があるか',get:({model}:Scope)=>model.application?.state==='Submitted'||model.application?.state==='Approved'},
   able:{type:'boolean',note:'いま申請できるか。確かめられないことと、確認が渡っていないことを、満たしたことにしない',get:({model,open}:Scope)=>!open&&model.application?.state!=='Granted'&&!!model.checks.length&&model.checks.every(x=>x.state==='Done')},
@@ -107,14 +101,13 @@ export default {
  events:{
   execute:{args:['Command'],returns:'Outcome',note:'申請・取り下げと、結果の照会の要求。渡す側は、本人と、申請できる条件を確かめ直す。申請だけでは、登録も権限も作らない。結果が分からなければ Unknown とし、model.requests に加える'},
   refresh:{returns:'boolean',note:'最新の状態を取り直す要求。取り直せたら true'},
-  accept:{note:'承認された申請の、引き受けの画面へ進む要求'},
-  decideLeave:{args:['text','boolean'],note:'confirmLeave への答え。true なら入力を破棄して離れてよい'}
+  accept:{note:'承認された申請の、引き受けの画面へ進む要求'}
  },
  methods:{
   write:{args:['text'],run:({setReason}:Methods,value:string)=>setReason(value)},
   clear:{run:({setReason,setChecked}:Methods)=>{setReason('');setChecked(false)}},
   apply:{run:({model,able,reason,setChecked,act}:Methods)=>{setChecked(true);if(able&&reason.trim())act({do:'apply',reason:reason.trim(),revision:model.revision})}},
-  askWithdraw:{run:({model,setRequest}:Methods)=>{if(model.application)setRequest({id:newId(),kind:'Workbench.RecoveryRequest.ConfirmWithdraw',args:{application:model.application.id,revision:model.revision}})}},
+  askWithdraw:{run:({model,ask}:Methods)=>{if(model.application)ask('ConfirmWithdraw',{application:model.application.id,revision:model.revision})}},
   act:{args:['Command'],note:'確かめた内容で求める。結果が分からない依頼がある間は、もう一度求めない。入力を送る依頼が成立したときだけ、その入力を空にする',run:({pending,execute,setNotice,clear,afterUpdate,children}:Methods,command:Command)=>{
    if(pending.length)return
    const r=execute(command)
@@ -127,21 +120,16 @@ export default {
    setNotice(r.status==='Unknown'?str('Workbench.Shared.StillUnsure'):r.text);afterUpdate(()=>children.Body?.focus())
   }},
   update:{note:'取り直す。書きかけの入力は残す',run:({refresh:again,setNotice}:Methods)=>{const ok=again();setNotice(ok?str('Workbench.Shared.Refreshed'):str('Workbench.Shared.RefreshFailed'))}},
-  focus:{public:true,note:'内容へ焦点を移す',run:({children}:Methods)=>children.Body?.focus()},
-  unsaved:{public:true,returns:'boolean',note:'書きかけの入力があるか',run:({written}:Methods)=>written},
-  confirmLeave:{public:true,args:['text','LeavePurpose'],note:'失う内容と目的を示して利用者に確かめ、受け取った番号を添えて decideLeave で答える',run:({setRequest}:Methods,turn:string,purpose:LeavePurpose)=>setRequest({id:newId(),kind:'Workbench.RecoveryRequest.LeaveWithInput',args:{turn,purpose}})},
-  settle:{args:['MessageAnswer'],note:'確認への答え。待っている確認と違う答えと、二度目の答えは使わない',run:({request,setRequest,decideLeave,act}:Methods,to:MessageAnswer)=>{
-   if(!request||request.id!==to.id||answered.has(request))return
-   answered.add(request);setRequest(undefined)
-   const yes=to.answer==='confirm'
-   if(request.kind==='Workbench.RecoveryRequest.LeaveWithInput')decideLeave(request.args.turn,yes)
-   else if(yes)act({do:'withdraw',revision:request.args.revision})
-  }}
+  focus:{public:true,note:'内容へ焦点を移す',run:({children}:Methods)=>children.Body?.focus()}
  },
+ guards:{LeaveGuard:{when:'written',ask:'LeaveWithInput'}},
+ asking:{resets:['memoryId']},
  messages:{
-  ConfirmWithdraw:{key:'K003',note:'申請を取り下げる前',args:{application:'text',revision:'text'},events:asked,priority:'Normal',composition:confirm(
+  ConfirmWithdraw:{key:'K003',note:'申請を取り下げる前',args:{application:'text',revision:'text'},events:asked,
+   confirm:({act}:Methods,{revision}:Asked<'ConfirmWithdraw'>)=>act({do:'withdraw',revision}),
+   priority:'Normal',composition:confirm(
    str('Workbench.RecoveryRequest.Withdraw.Title',{id:bind('args.application')}),str('Workbench.RecoveryRequest.Withdraw.Loss'),str('Workbench.RecoveryRequest.Withdraw'))},
-  LeaveWithInput:{key:'K002',note:'書きかけの理由を残したまま、離れるかログアウトする前',args:{turn:'text',purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.RecoveryRequest.LeaveLoss'))}
+  LeaveWithInput:{key:'K002',note:'書きかけの理由を残したまま、離れるかログアウトする前',args:{purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.RecoveryRequest.LeaveLoss'))}
  },
  composition:limited(str('Workbench.Function.RecoveryRequest'),str('Workbench.Shared.Steps'),[
   {id:'person',title:str('Workbench.RecoveryRequest.Section.Person'),content:[

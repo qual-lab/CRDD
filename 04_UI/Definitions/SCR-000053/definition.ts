@@ -1,5 +1,5 @@
 import {all,any,bind,choose,equals,event,messages,nodes,not,present,raised,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
-import type {ClosureHandoverMethods as Methods,ClosureHandoverScope as Scope,Command,Message,MessageAnswer} from '@ui/Workbench/screens/SCR-000053'
+import type {Asked,ClosureHandoverMethods as Methods,ClosureHandoverScope as Scope,Command} from '@ui/Workbench/screens/SCR-000053'
 type Box=Readonly<Record<string,Value>>
 const words=(value:Value):Placed=>({value})
 const row={Direction:'Horizontal',Align:'Center',Wrap:true,Gap:'L4'}
@@ -65,13 +65,8 @@ const stepped=(name:Str,label:Str,list:Parameters<typeof sections>[3],heads:read
 }})
 const procedure=(name:Str,label:Str,list:Parameters<typeof sections>[3],tools:readonly Placed[]=[],heads:readonly Placed[]=[]):Placed=>({group:[
  stepped(name,label,list,[...heads,unsettled(),outcome],[back,...tools]),
- messages('request',event('settle',raised(0)))
+ messages()
 ]})
-let issued=0
-/** 要求ごとの番号。同じ内容の確認を続けて出しても、別の要求として扱う。 */
-const newId=()=>'x'+(++issued)
-/** 答えを受けた確認。二度目の答えで、もう一度動かさない。 */
-const answered=new WeakSet<Message>()
 export default {
  id:'SCR-000053',
  name:'ClosureHandover',
@@ -99,7 +94,6 @@ export default {
   memoryId:{type:'text',note:'位置を覚える名前'},
   chosen:{type:'Taker[]',state:true,default:[],resets:['memoryId'],note:'残務ごとに選んだ、引き受ける人。いまの候補にいる人だけを使う'},
   notice:{type:'str?',state:true,note:'最後の操作の結果'},
-  request:{type:'Message?',state:true,resets:['memoryId']},
   pending:{type:'Request[]',get:({model}:Scope)=>model.requests},
   left:{type:'number',note:'引き渡しが終わっていない残務の数',get:({model}:Scope)=>model.works.filter(x=>x.state!=='HandedOver'&&x.state!=='Stopped').length},
   able:{type:'boolean',note:'閉鎖を完了にできるか。未確認が一つでもあれば、完了にしない',get:({model,left}:Scope)=>model.stage==='Open'&&!left&&!!model.handed&&!!model.checks.length&&model.checks.every(x=>x.state==='Done')},
@@ -116,7 +110,7 @@ export default {
   checkWork:{args:['text'],run:({model,act}:Methods,work:string)=>act({do:'checkWork',work,revision:model.revision})},
   recheck:{run:({model,act}:Methods)=>act({do:'recheck',revision:model.revision})},
   hand:{run:({model,act}:Methods)=>act({do:'hand',revision:model.revision})},
-  askFinish:{run:({model,able,pending,setRequest}:Methods)=>{if(able&&!pending.length)setRequest({id:newId(),kind:'Workbench.ClosureHandover.ConfirmFinish',args:{environment:model.environment,revision:model.revision}})}},
+  askFinish:{run:({model,able,pending,ask}:Methods)=>{if(able&&!pending.length)ask('ConfirmFinish',{environment:model.environment,revision:model.revision})}},
   act:{args:['Command'],note:'確かめた内容で求める。結果が分からない依頼がある間は、もう一度求めない',run:({pending,execute,setNotice,afterUpdate,children}:Methods,command:Command)=>{
    if(pending.length)return
    const r=execute(command)
@@ -127,15 +121,13 @@ export default {
    setNotice(r.status==='Unknown'?str('Workbench.Shared.StillUnsure'):r.text);afterUpdate(()=>children.Body?.focus())
   }},
   update:{run:({refresh:again,setNotice}:Methods)=>{const ok=again();setNotice(ok?str('Workbench.Shared.Refreshed'):str('Workbench.Shared.RefreshFailed'))}},
-  focus:{public:true,note:'内容へ焦点を移す',run:({children}:Methods)=>children.Body?.focus()},
-  settle:{args:['MessageAnswer'],note:'確認への答え。確認の間に条件が変わっていれば、受ける側が断る',run:({request,setRequest,act}:Methods,to:MessageAnswer)=>{
-   if(!request||request.id!==to.id||answered.has(request))return
-   answered.add(request);setRequest(undefined)
-   if(to.answer==='confirm')act({do:'close',revision:request.args.revision})
-  }}
+  focus:{public:true,note:'内容へ焦点を移す',run:({children}:Methods)=>children.Body?.focus()}
  },
+ asking:{resets:['memoryId']},
  messages:{
-  ConfirmFinish:{key:'K003',note:'閉鎖の引き渡しを完了にする前',args:{environment:'text',revision:'text'},events:asked,priority:'Normal',composition:confirm(
+  ConfirmFinish:{key:'K003',note:'閉鎖の引き渡しを完了にする前',args:{environment:'text',revision:'text'},events:asked,
+   confirm:({act}:Methods,{revision}:Asked<'ConfirmFinish'>)=>act({do:'close',revision}),
+   priority:'Normal',composition:confirm(
    str('Workbench.ClosureHandover.Finish.Title',{environment:bind('args.environment')}),str('Workbench.ClosureHandover.Finish.Loss'),str('Workbench.ClosureHandover.Finish'),'Primary')}
  },
  composition:procedure(str('Workbench.Function.Closure'),str('Workbench.Shared.Steps'),[

@@ -5,6 +5,7 @@
  * @trace ARCH-000003
  */
 
+import type { Asking } from "../../contracts/asking.ts";
 import type { Definition, Structure } from "../../contracts/attributes.ts";
 import { isReference } from "../../contracts/built-in.ts";
 import {
@@ -976,6 +977,8 @@ export function draw(g: Drawing): string {
           .join("")}>${body.startsWith("<") ? body : `{${body}}`}</DesignRoot>`
       : body;
   const names = Object.keys(inputs),
+    /** 描画の外に一度だけ置く宣言。 */
+    shared: string[] = [],
     lines: string[] = [];
   if (component) {
     const o = JSON.stringify(component.owner),
@@ -1032,8 +1035,18 @@ export function draw(g: Drawing): string {
     notices = Object.keys(readable).filter(
       (k) => isKind(k, /^event\??$/, readable) && !asked(k),
     ),
+    { asking } = subject,
     rules = [
       ...(acting ? ["getters as _getters", "methods as _methods"] : []),
+      ...(asking
+        ? [
+            ...(asking.waits ? ["agreements as _agreements"] : []),
+            ...(asking.guard && (!asking.guard.when || asking.guard.args)
+              ? ["guard as _guard"]
+              : []),
+            ...(asking.through ? ["through as _through"] : []),
+          ]
+        : []),
       ...(Object.values(states).some((s) => s.initial)
         ? ["initials as _initials"]
         : []),
@@ -1076,12 +1089,17 @@ export function draw(g: Drawing): string {
   }
   if (acting) {
     const told2 = (k: string) => (told[k] ? typeOf(told[k]) : "unknown");
+    if (asking) askLines(asking);
     lines.push(
-      ` const _shown=${need(web, "useBehaved")}({getters:_getters satisfies {${Object.keys(
+      ` const _shown=${need(web, "useBehaved")}({getters:${asking ? "_asks.getters" : "_getters"} satisfies {${Object.keys(
         computed,
       )
         .map((k) => `${k}:(scope:${name}Scope)=>${told2(k)}`)
-        .join(";")}},methods:_methods satisfies {${Object.entries(methods)
+        .join(
+          ";",
+        )}},methods:${asking ? "_asks.methods" : "_methods"} satisfies {${Object.entries(
+        methods,
+      )
         .map(
           ([k, m]) =>
             `${k}:${signature(m.args, m.returns, `scope:${name}Methods`)}`,
@@ -1096,6 +1114,11 @@ export function draw(g: Drawing): string {
           : []),
         ...(g.gathers.size ? ["supporters:_places.supporters"] : []),
         ...(g.defers ? ["afterUpdate:_later"] : []),
+        ...(asking?.waits
+          ? [
+              `ask:(name:string,args?:unknown)=>setRequest(${need(web, "asked")}(${JSON.stringify(asking.space)},name,args) as never)`,
+            ]
+          : []),
       ].join(",")}})`,
     );
     if (open)
@@ -1104,6 +1127,58 @@ export function draw(g: Drawing): string {
           .map((k) => `${k}:_shown.${k}`)
           .join(",")}})`,
       );
+  }
+  /** 確認の宣言と、実行時の共通の処理をつなぐ。描画のたびに作らないよう、部品の外へ置く。 */
+  function askLines({ answers, guard, through, waits, space }: Asking): void {
+    const at = JSON.stringify(space),
+      scope = `scope:${name}Methods`,
+      getters = ["..._getters"],
+      acts = ["..._methods"];
+    if (waits) {
+      const list = Object.entries(answers).map(([k, keys]) => {
+        const rules = keys.map(
+          (x) =>
+            `${x}:(${scope},args:Asked<${JSON.stringify(k)}>)=>${x === "confirm" ? "void" : "boolean"}`,
+        );
+        return `${JSON.stringify(k)}:{${rules.join(";")}}`;
+      });
+      shared.push(`const _answers=_agreements satisfies {${list.join(";")}}`);
+      if (Object.values(answers).some((x) => x.includes("still")))
+        getters.push(`lapsed:${need(web, "lapsing")}(${at},_answers)`);
+      acts.push(
+        `settle:${need(web, "settling")}(${at},_answers${guard ? `,${JSON.stringify(guard.ask)}` : ""})`,
+      );
+    }
+    if (guard) {
+      const ask = JSON.stringify(guard.ask),
+        purpose = must(
+          (types[`${guard.ask}Args`] as Record<string, TypeName>).purpose,
+        ),
+        rules = [
+          ...(guard.when ? [] : [`when:(${scope})=>boolean`]),
+          ...(guard.args
+            ? [`args:(${scope})=>Omit<Asked<${ask}>,"turn"|"purpose">`]
+            : []),
+        ];
+      if (rules.length)
+        shared.push(`const _leave=_guard satisfies {${rules.join(";")}}`);
+      acts.push(
+        `unsaved:(${scope})=>${guard.when ? `!!scope.${guard.when}` : "_leave.when(scope)"}`,
+        `confirmLeave:(${scope},turn:string,purpose:${typeOf(purpose)})=>scope.ask(${ask},{${guard.args ? "..._leave.args(scope)," : ""}turn,purpose})`,
+      );
+    }
+    if (through) {
+      shared.push(
+        `const _passing=${need(web, "passing")}(${JSON.stringify(through.pact)},_through.purpose,_methods.${through.method})`,
+      );
+      acts.push(
+        `${through.method}:_passing.start`,
+        "decideLeave:_passing.decide",
+      );
+    }
+    shared.push(
+      `const _asks={getters:{${getters.join(",")}},methods:{${acts.join(",")}}}`,
+    );
   }
   function eventType(k: string, s: InputSpec): string {
     const f = signature(s.args, s.returns);
@@ -1195,7 +1270,26 @@ export function draw(g: Drawing): string {
             ]
           : []),
         " /** 表示が確定した後に、一度だけ行う。その前に外れたら行わない。 */\n afterUpdate:(run:()=>void)=>void",
+        ...(asking?.waits
+          ? [
+              " /** 確認を出す。答えの後に行うことは、その Message の confirm に書く。 */\n ask:<K extends keyof AskedArgs>(name:K,...args:undefined extends AskedArgs[K]?[]:[args:AskedArgs[K]])=>void",
+            ]
+          : []),
       ].join("\n")}\n}\n`
+    : "";
+  /** 確認の名前ごとの引数。 */
+  const askedText = asking?.waits
+    ? `/** 確認の名前と、出すときの引数。 */\ntype AskedArgs={${[
+        ...Object.keys(asking.answers),
+        ...(asking.guard ? [asking.guard.ask] : []),
+      ]
+        .map(
+          (k) =>
+            `${k}:${Object.hasOwn(types, `${k}Args`) ? `${k}Args` : "undefined"}`,
+        )
+        .join(
+          ";",
+        )}}\nexport type Asked<K extends keyof AskedArgs>=AskedArgs[K]\n`
     : "";
   const placesText =
     rules.length || g.reached.size
@@ -1383,6 +1477,8 @@ export function draw(g: Drawing): string {
     handleText +
     placesText +
     scopeText +
+    askedText +
+    shared.map((x) => `${x}\n`).join("") +
     `${component ? "export " : ""}function ${view}({${taken.join(",")}}:${received}){\n` +
     lines.join("\n") +
     `\n return ${scoping ? `<ModalScope value={_modal.scope}>${laid.startsWith("<") ? laid : `{${laid}}`}</ModalScope>` : laid.startsWith("<") ? laid : `<>{${laid}}</>`}\n}\n` +

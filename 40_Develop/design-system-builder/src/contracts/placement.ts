@@ -1821,8 +1821,21 @@ export function plan(
             !given.has(k) &&
             !spec.type.endsWith("?") &&
             spec.default === undefined
-          )
-            fail(at, `必須の入力がない ${target.owner}.${k}`);
+          ) {
+            // 契約の通知は、配置の supports を書けば共通の処理がつなぐ。
+            const [pact] =
+              [...supporters].find(
+                ([name, s]) =>
+                  Object.hasOwn(s.pact.events ?? {}, k) &&
+                  !Object.hasOwn(own.supports ?? {}, name),
+              ) ?? [];
+            fail(
+              at,
+              pact
+                ? `${target.owner} は契約 ${pact} の ${k} を持つのに、配置の supports に ${pact} がない`
+                : `必須の入力がない ${target.owner}.${k}`,
+            );
+          }
         }
         if (own.supports || supporters.size)
           agree(own.supports ?? {}, own.props ?? {}, target, must(id), at);

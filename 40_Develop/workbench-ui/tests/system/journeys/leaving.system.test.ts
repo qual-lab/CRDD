@@ -26,7 +26,7 @@ import { screenDocument } from "../../../../design-system-builder/tests/support/
 const ui = "UI-000021",
   memo = "SCR-000901",
   before_ = "  {part:'Vacancy',of:'MainContent.Base'",
-  wired = "supports:['LeaveGuard'],props:{decideLeave:event('decideLeave')";
+  wired = "supports:['LeaveGuard'],";
 /** 確認を、対話ではなく同じ場所に示す編集画面。確認の間も、ほかの操作を試せる。 */
 const screen = `import {bind,event,present,type ScreenDefinition} from '@crdd/design'
 import type {MemoMethods as Methods} from '@ui/Workbench/screens/${memo}'
@@ -68,8 +68,8 @@ function prepared(name: string, supports = wired): string {
   const old = readFileSync(file, "utf8"),
     next = old.replace(
       before_,
-      () => `  {part:'Beside',of:'${memo}',when:all(working,equals('current','git')),${supports},name:'横'}},
-  {part:'Sheet',of:'${memo}',when:equals('current','files'),each:{of:bind('workspaces'),as:'x',key:bind('x.id')},${wired},name:bind('x.name')}},
+      () => `  {part:'Beside',of:'${memo}',when:all(working,equals('current','git')),${supports}props:{name:'横'}},
+  {part:'Sheet',of:'${memo}',when:equals('current','files'),each:{of:bind('workspaces'),as:'x',key:bind('x.id')},${wired}props:{name:bind('x.name')}},
 ${before_}`,
     );
   assert.notEqual(next, old);
@@ -154,13 +154,11 @@ ${before_}`,
   return root;
 }
 test("対応を書き忘れた編集画面は、確認の対象から黙って外れず、生成が止まる", async () => {
-  const left = await generate(
-    prepared("leaving-lack", wired.replace("supports:['LeaveGuard'],", "")),
-  );
+  const left = await generate(prepared("leaving-lack", ""));
   assert.notEqual(left.code, 0);
   assert.match(
     left.error + left.out,
-    /UI-000021 Beside：Memo は契約 LeaveGuard の unsaved・confirmLeave・decideLeave を持つのに、配置の supports に LeaveGuard がない/,
+    /UI-000021 Beside：Memo は契約 LeaveGuard の decideLeave を持つのに、配置の supports に LeaveGuard がない/,
   );
 });
 describe("複数の編集画面の、未保存の確認", {

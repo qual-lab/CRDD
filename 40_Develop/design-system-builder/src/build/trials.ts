@@ -22,7 +22,7 @@ import { locate, referenceCheck } from "./links.ts";
 /** 試行が使う共通の素材。選定時の内容から変わったことを、ハッシュで検出する。 */
 type Material = { as: string; from: string; files: Record<string, string> };
 const own = ["trials.json", "records.html"];
-export function readTrials(
+function readTrials(
   ui: UI,
 ): { unit: Trials; materials: readonly Material[] } | undefined {
   const file = join(ui.dir, "Trials/trials.json");

@@ -16,7 +16,7 @@ export type IconPoint = {
   /** 条件によって替わる。 */
   either?: true;
 };
-export type MaterialRecord = {
+type MaterialRecord = {
   key: string;
   name: string;
   /** 自分で指定する部品・画面・UI。 */

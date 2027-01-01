@@ -30,9 +30,9 @@ const types = {
   Checkbox: "checkbox",
   Radio: "radio",
 } as const;
-export type InputRole = keyof typeof types;
+type InputRole = keyof typeof types;
 type Element = HTMLInputElement | HTMLTextAreaElement;
-export type InputProps = Common &
+type InputProps = Common &
   Focused & {
     ref?: Ref<never> | undefined;
     role?: InputRole | undefined;

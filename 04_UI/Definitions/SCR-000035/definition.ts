@@ -1,5 +1,5 @@
 import {bind,choose,equals,event,messages,not,present,raised,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
-import type {CreateTopicMethods as Methods,CreateTopicScope as Scope,Input,LeavePurpose,Message,MessageAnswer} from '@ui/Workbench/screens/SCR-000035'
+import type {CreateTopicMethods as Methods,CreateTopicScope as Scope,Input} from '@ui/Workbench/screens/SCR-000035'
 import type {Model} from '@ui/Workbench/screens/SCR-000026'
 type Box=Readonly<Record<string,Value>>
 const words=(value:Value):Placed=>({value})
@@ -31,11 +31,6 @@ const requests=(id:string,of:string,inquire:string,more:readonly Placed[]=[]):Pl
  ])]},...more
 ],{role:'Status'}),when:not(equals(of+'.length',0))})
 const unsettled=(more:readonly Placed[]=[]):Placed=>requests('Pending','pending','Inquire',more)
-let issued=0
-/** 要求ごとの番号。同じ内容の確認を続けて出しても、別の要求として扱う。 */
-const newId=()=>'n'+(++issued)
-/** 答えを受けた確認。二度目の答えで、もう一度動かさない。 */
-const answered=new WeakSet<Message>()
 const blankOf=(model:Model):Input=>({title:'',summary:'',owner:model.me,state:'Open'})
 const input=(id:string,label:Str,of:string,key:keyof Input,props:Box={},required=false):Placed=>field(id,label,of,{value:bind('input.'+key),onChange:event('fill',key,raised()),...props},required)
 export default {
@@ -54,7 +49,6 @@ export default {
   failure:{type:'str?',state:true,note:'作れなかった理由'},
   sent:{type:'text?',state:true,note:'いまの入力から出した、結果が分からない依頼の番号'},
   told:{type:'str?',state:true,note:'以前の依頼を照会した結果'},
-  request:{type:'Message?',state:true},
   pending:{type:'Topics.Request[]',note:'結果が分からない作成の依頼',get:({model}:Scope)=>model.requests.filter(x=>x.target==='topic')},
   unsure:{type:'boolean',note:'作成の結果が分からないか。二重に作らないよう、確かめるまで作れない',get:({pending}:Scope)=>!!pending.length},
   lacksTitle:{type:'boolean',get:({checked,input:x}:Scope)=>checked&&!x.title.trim()},
@@ -64,8 +58,7 @@ export default {
  events:{
   execute:{args:['Topics.Command'],returns:'Topics.Outcome',note:'作成と、結果の照会の要求。答え方は、トピック（SCR-000026）と同じ。作れたら created に番号を返す'},
   created:{args:['text'],note:'作ったトピックの番号。置く側は、この画面を閉じて、その対象を選ぶ'},
-  close:{note:'作らずに閉じる要求'},
-  decideLeave:{args:['text','boolean'],note:'confirmLeave への答え。true なら入力を破棄して離れてよい。答えた時点では入力を消さない'}
+  close:{note:'作らずに閉じる要求'}
  },
  methods:{
   fill:{args:['InputPart','text'],run:({input:x,setInput}:Methods,part:keyof Input,value:string)=>setInput({...x,[part]:value})},
@@ -84,19 +77,14 @@ export default {
    setSent(undefined);setTold(undefined)
    if(r.status==='Done'&&r.created)created(r.created);else setFailure(r.text)
   }},
-  unsaved:{public:true,returns:'boolean',note:'書きかけの入力があるか',run:({written}:Methods)=>written},
-  requestClose:{public:true,note:'閉じる要求。書きかけの入力があれば、先に確かめる',run:({unsaved,close,setRequest}:Methods)=>{if(unsaved())setRequest({id:newId(),kind:'Workbench.CreateTopic.Discard'});else close()}},
-  confirmLeave:{public:true,args:['text','LeavePurpose'],note:'失う内容と目的を示して利用者に確かめ、受け取った番号を添えて decideLeave で答える',run:({setRequest}:Methods,turn:string,purpose:LeavePurpose)=>setRequest({id:newId(),kind:'Workbench.CreateTopic.LeaveWithInput',args:{turn,purpose}})},
-  settle:{args:['MessageAnswer'],note:'確認への答え。待っている確認と違う答えと、二度目の答えは使わない',run:({request,setRequest,decideLeave,close}:Methods,to:MessageAnswer)=>{
-   if(!request||request.id!==to.id||answered.has(request))return
-   answered.add(request);setRequest(undefined)
-   if(request.kind==='Workbench.CreateTopic.LeaveWithInput')decideLeave(request.args.turn,to.answer==='confirm')
-   else if(to.answer==='confirm')close()
-  }}
+  requestClose:{public:true,note:'閉じる要求。書きかけの入力があれば、先に確かめる',run:({written,close,ask}:Methods)=>{if(written)ask('Discard');else close()}}
  },
+ guards:{LeaveGuard:{when:'written',ask:'LeaveWithInput'}},
  messages:{
-  Discard:{key:'K001',note:'書きかけの入力を残したまま閉じる前',events:asked,priority:'Normal',composition:discard(str('Workbench.Shared.DiscardLoss'))},
-  LeaveWithInput:{key:'K003',note:'書きかけの入力を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{turn:'text',purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.CreateTopic.LeaveLoss'))}
+  Discard:{key:'K001',note:'書きかけの入力を残したまま閉じる前',events:asked,
+   confirm:({close}:Methods)=>close(),
+   priority:'Normal',composition:discard(str('Workbench.Shared.DiscardLoss'))},
+  LeaveWithInput:{key:'K003',note:'書きかけの入力を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.CreateTopic.LeaveLoss'))}
  },
  composition:{group:[
   frame('Form',{...stack,Gap:'L6'},[
@@ -110,6 +98,6 @@ export default {
    failure,
    frame('Acts',{...row,Justify:'End'},[button('Cancel',str('Standard.Action.Cancel'),event('requestClose')),button('Save',str('Workbench.CreateTopic.Save'),event('save'),{disabled:bind('unsure')},'Primary')])
   ]),
-  messages('request',event('settle',raised(0)))
+  messages()
  ]}
 } satisfies ScreenDefinition

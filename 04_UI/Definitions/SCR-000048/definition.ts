@@ -1,5 +1,5 @@
 import {all,any,bind,choose,equals,event,messages,nodes,not,present,raised,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
-import type {Command,Message,MessageAnswer,RecoveryAcceptanceMethods as Methods,RecoveryAcceptanceScope as Scope} from '@ui/Workbench/screens/SCR-000048'
+import type {Asked,Command,RecoveryAcceptanceMethods as Methods,RecoveryAcceptanceScope as Scope} from '@ui/Workbench/screens/SCR-000048'
 type Box=Readonly<Record<string,Value>>
 const words=(value:Value):Placed=>({value})
 const row={Direction:'Horizontal',Align:'Center',Wrap:true,Gap:'L4'}
@@ -58,13 +58,8 @@ const stepped=(name:Str,label:Str,list:Parameters<typeof sections>[3],heads:read
 }})
 const limited=(name:Str,label:Str,list:Parameters<typeof sections>[3]):Placed=>({group:[
  stepped(name,label,list,[unsettled(),outcome]),
- messages('request',event('settle',raised(0)))
+ messages()
 ]})
-let issued=0
-/** 要求ごとの番号。同じ内容の確認を続けて出しても、別の要求として扱う。 */
-const newId=()=>'c'+(++issued)
-/** 答えを受けた確認。二度目の答えで、もう一度動かさない。 */
-const answered=new WeakSet<Message>()
 export default {
  id:'SCR-000048',
  name:'RecoveryAcceptance',
@@ -84,7 +79,6 @@ export default {
   narrow:{type:'boolean',default:false},
   memoryId:{type:'text',note:'位置を覚える名前'},
   notice:{type:'str?',state:true,note:'最後の操作の結果'},
-  request:{type:'Message?',state:true,resets:['memoryId']},
   pending:{type:'Request[]',get:({model}:Scope)=>model.requests},
   able:{type:'boolean',note:'いま引き受けられるか',get:({model}:Scope)=>model.stage==='Before'&&model.application?.state==='Approved'&&!!model.checks.length&&model.checks.every(x=>x.state==='Done')}
  },
@@ -95,7 +89,7 @@ export default {
  },
  methods:{
   step:{args:['Step'],run:({model,act}:Methods,to:'recheck'|'checkRoutes'|'checkManage')=>act({do:to,revision:model.revision})},
-  askAccept:{run:({model,able,pending,setRequest}:Methods)=>{if(able&&!pending.length)setRequest({id:newId(),kind:'Workbench.RecoveryAcceptance.ConfirmAccept',args:{environment:model.environment,revision:model.revision}})}},
+  askAccept:{run:({model,able,pending,ask}:Methods)=>{if(able&&!pending.length)ask('ConfirmAccept',{environment:model.environment,revision:model.revision})}},
   act:{args:['Command'],note:'確かめた内容で求める。結果が分からない依頼がある間は、もう一度求めない',run:({pending,execute,setNotice,afterUpdate,children}:Methods,command:Command)=>{
    if(pending.length)return
    const r=execute(command)
@@ -106,15 +100,13 @@ export default {
    setNotice(r.status==='Unknown'?str('Workbench.Shared.StillUnsure'):r.text);afterUpdate(()=>children.Body?.focus())
   }},
   update:{run:({refresh:again,setNotice}:Methods)=>{const ok=again();setNotice(ok?str('Workbench.Shared.Refreshed'):str('Workbench.Shared.RefreshFailed'))}},
-  focus:{public:true,note:'内容へ焦点を移す',run:({children}:Methods)=>children.Body?.focus()},
-  settle:{args:['MessageAnswer'],note:'確認への答え。確認の間に条件が変わっていれば、受ける側が断る',run:({request,setRequest,act}:Methods,to:MessageAnswer)=>{
-   if(!request||request.id!==to.id||answered.has(request))return
-   answered.add(request);setRequest(undefined)
-   if(to.answer==='confirm')act({do:'accept',revision:request.args.revision})
-  }}
+  focus:{public:true,note:'内容へ焦点を移す',run:({children}:Methods)=>children.Body?.focus()}
  },
+ asking:{resets:['memoryId']},
  messages:{
-  ConfirmAccept:{key:'K001',note:'管理の権限を引き受ける前',args:{environment:'text',revision:'text'},events:asked,priority:'Normal',composition:confirm(
+  ConfirmAccept:{key:'K001',note:'管理の権限を引き受ける前',args:{environment:'text',revision:'text'},events:asked,
+   confirm:({act}:Methods,{revision}:Asked<'ConfirmAccept'>)=>act({do:'accept',revision}),
+   priority:'Normal',composition:confirm(
    str('Workbench.RecoveryAcceptance.Accept.Title',{environment:bind('args.environment')}),
    str('Workbench.RecoveryAcceptance.Accept.Loss'),str('Workbench.RecoveryAcceptance.Accept'),'Primary')}
  },

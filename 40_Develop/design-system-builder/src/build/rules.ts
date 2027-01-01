@@ -7,6 +7,13 @@
 import { readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { parseSync } from "vite";
+import { slash } from "../contracts/must.ts";
+import {
+  type Asking,
+  agreementKeys,
+  askingNames,
+  type AgreementKey,
+} from "../contracts/asking.ts";
 
 export type Node = { type: string; start: number; end: number } & Record<
   string,
@@ -227,7 +234,13 @@ export type Source = {
   /** properties の get・initial、methods の run。書いた項目と、その中の関数。 */
   getter: (name: string) => Node | undefined;
   initial: (name: string) => Node | undefined;
+  /** properties の note。 */
+  noteOf: (name: string) => string | undefined;
   method: (name: string) => Node | undefined;
+  /** 確認の宣言の中の関数。 */
+  agreement: (message: string, key: AgreementKey) => Node | undefined;
+  guard: (key: "when" | "args") => Node | undefined;
+  purpose: (method: string) => Node | undefined;
   /** 名前で渡した関数の宣言。 */
   functionOf: (x: Node | undefined) => Node | undefined;
   main: Node | undefined;
@@ -239,7 +252,9 @@ export function sourceOf(file: string): Source {
     main = top.find((s) => s.type === "ExportDefaultDeclaration"),
     d = functionOf(main?.declaration as Node | undefined, top),
     values = bare(itemOf(d, "properties")?.value),
-    acts = bare(itemOf(d, "methods")?.value);
+    acts = bare(itemOf(d, "methods")?.value),
+    asks = bare(itemOf(d, "messages")?.value),
+    [guarding] = itemsOf(bare(itemOf(d, "guards")?.value));
   return {
     text,
     top,
@@ -247,6 +262,17 @@ export function sourceOf(file: string): Source {
     functionOf: (x) => functionOf(x, top),
     getter: (k) => itemOf(bare(itemOf(values, k)?.value), "get"),
     initial: (k) => itemOf(bare(itemOf(values, k)?.value), "initial"),
+    noteOf: (k) => {
+      const x = bare(itemOf(bare(itemOf(values, k)?.value), "note")?.value);
+      return typeof x?.value === "string" ? x.value : undefined;
+    },
+    agreement: (k, key) => itemOf(bare(itemOf(asks, k)?.value), key),
+    guard: (key) => itemOf(bare(guarding?.value), key),
+    purpose: (k) =>
+      itemOf(
+        bare(itemOf(bare(itemOf(acts, k)?.value), "through")?.value),
+        "purpose",
+      ),
     method: (k) => {
       const p = itemOf(acts, k),
         inside = p?.method ? undefined : bare(p?.value);
@@ -265,9 +291,32 @@ type Wanted = {
   initials: readonly string[];
   methods: readonly string[];
   exposes: readonly string[];
+  asking?: Asking | undefined;
+};
+/** 読み方を合わせる。more は、共通の処理が読む項目。 */
+const together = (
+  list: readonly (Read | undefined)[],
+  more: readonly string[],
+  pacts: readonly string[] = [],
+): Read => {
+  const all = list.filter((x) => x !== undefined),
+    of = (key: "places" | "pacts"): Places => ({
+      names: new Set(all.flatMap((x) => [...x[key].names])),
+      calls: key === "places" ? all.flatMap((x) => x.places.calls) : [],
+      whole: all.some((x) => x[key].whole),
+    }),
+    supporters = of("pacts");
+  for (const x of pacts) supporters.names.add(x);
+  return {
+    names: new Set([...all.flatMap((x) => [...x.names]), ...more]),
+    whole: all.some((x) => x.whole),
+    places: of("places"),
+    pacts: supporters,
+  };
 };
 export function rulesOf(file: string, out: string, wanted: Wanted): Rules {
-  const { text, top, main, getter, initial, method } = sourceOf(file),
+  const source = sourceOf(file),
+    { text, top, main, getter, initial, method } = source,
     reads = new Map<string, Read>(),
     used = new Set<string>(wanted.exposes);
   const wrong = (what: string): never => {
@@ -286,10 +335,92 @@ export function rulesOf(file: string, out: string, wanted: Wanted): Rules {
       ? `${JSON.stringify(name)}:${f.async ? "async " : ""}function${body}`
       : `${JSON.stringify(name)}:${body}`;
   };
-  const getters = wanted.getters.map((k) => take(k, getter(k))),
+  const { asking } = wanted,
+    /** 宣言から加わり、本文を持たないもの。 */
+    made = new Set<string>(
+      asking
+        ? Object.values(askingNames).filter((k) => !getter(k) && !method(k))
+        : [],
+    ),
+    part = (name: string, key: string, p: Node | undefined) => {
+      const code = take(`${name} の ${key}`, p),
+        at = code.indexOf(":");
+      return `${JSON.stringify(key)}${code.slice(at)}`;
+    },
+    /** 確認の宣言の中の関数。まとまりごとに一つの組にして書き出す。 */
+    agreements = Object.entries(asking?.answers ?? {}).map(
+      ([k, keys]) =>
+        `${JSON.stringify(k)}:{${keys.map((x) => part(k, x, source.agreement(k, x))).join(",")}}`,
+    ),
+    guard = (["when", "args"] as const).flatMap((k) =>
+      asking?.guard && (k === "args" ? asking.guard.args : !asking.guard.when)
+        ? [part("guards", k, source.guard(k))]
+        : [],
+    ),
+    purpose = asking?.through
+      ? [
+          part(
+            asking.through.method,
+            "purpose",
+            source.purpose(asking.through.method),
+          ),
+        ]
+      : [];
+  const getters = wanted.getters.flatMap((k) =>
+      made.has(k) ? [] : [take(k, getter(k))],
+    ),
     initials = wanted.initials.map((k) => take(k, initial(k))),
-    methods = wanted.methods.map((k) => take(k, method(k)));
-  if (![getters, initials, methods, wanted.exposes].some((x) => x.length))
+    methods = wanted.methods.flatMap((k) =>
+      made.has(k) ? [] : [take(k, method(k))],
+    );
+  if (asking) {
+    const read = (key: AgreementKey) =>
+      Object.keys(asking.answers).map((k) => reads.get(`${k} の ${key}`));
+    if (asking.waits) {
+      reads.set("lapsed", together(read("still"), ["request"]));
+      reads.set(
+        "settle",
+        together(agreementKeys.flatMap(read), [
+          "request",
+          "setRequest",
+          ...(asking.guard ? ["decideLeave"] : []),
+          ...(read("still").some(Boolean) ? ["lapsed"] : []),
+        ]),
+      );
+    }
+    if (asking.guard) {
+      const when = asking.guard.when;
+      reads.set(
+        "unsaved",
+        together([reads.get("guards の when")], when ? [when] : []),
+      );
+      reads.set(
+        "confirmLeave",
+        together([reads.get("guards の args")], ["setRequest"]),
+      );
+    }
+    if (asking.through) {
+      const { method: name, pact } = asking.through,
+        all = together(
+          [reads.get(name)],
+          ["leaving", "setLeaving", "supporters", "afterUpdate"],
+          [pact],
+        );
+      reads.set(name, all);
+      reads.set("decideLeave", all);
+    }
+  }
+  if (
+    ![
+      getters,
+      initials,
+      methods,
+      wanted.exposes,
+      agreements,
+      guard,
+      purpose,
+    ].some((x) => x.length)
+  )
     return { reads, code: undefined };
   // 使う名前から、最上位の宣言をたどる。
   const keep = new Set<Node>();
@@ -316,10 +447,7 @@ export function rulesOf(file: string, out: string, wanted: Wanted): Rules {
   }
   const from = (source: string) => {
     if (!source.startsWith(".")) return source;
-    const to = relative(
-      dirname(out),
-      resolve(dirname(file), source),
-    ).replaceAll("\\", "/");
+    const to = slash(relative(dirname(out), resolve(dirname(file), source)));
     return to.startsWith(".") ? to : `./${to}`;
   };
   const imports = top.flatMap((s) => {
@@ -357,6 +485,13 @@ export function rulesOf(file: string, out: string, wanted: Wanted): Rules {
             ["getters", getters],
             ["initials", initials],
             ["methods", methods],
+            ...(asking
+              ? ([
+                  ["agreements", agreements],
+                  ["guard", guard],
+                  ["through", purpose],
+                ] as const)
+              : []),
           ] as const
         ).map(([k, list]) => `export const ${k}={\n${list.join(",\n")}\n}`),
       ].join("\n") +

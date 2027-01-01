@@ -7,6 +7,7 @@
 import { existsSync, globSync, readdirSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { interrupted, stoppable } from "../src/build/interrupt.ts";
+import { slash } from "../src/contracts/must.ts";
 import { limited } from "../src/build/limited.ts";
 import { runNode } from "../src/build/process.ts";
 import { checkSampleFolders } from "../src/build/sample-folder.ts";
@@ -26,7 +27,6 @@ const run = async (at: string, args: readonly string[]) => {
   if (code && !signal.aborted) console.error(`${at}の失敗（終了値 ${code}）`);
   return code;
 };
-const slash = (p: string) => p.replaceAll("\\", "/");
 /** 探す場所の書き方（** を含む）を、正規表現にする。 */
 const pattern = (glob: string) =>
   glob

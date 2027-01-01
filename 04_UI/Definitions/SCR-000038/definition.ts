@@ -1,5 +1,5 @@
 import {all,bind,choose,equals,event,messages,not,present,raised,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
-import type {CreateIsolationMethods as Methods,CreateIsolationScope as Scope,Input,LeavePurpose,Message,MessageAnswer} from '@ui/Workbench/screens/SCR-000038'
+import type {CreateIsolationMethods as Methods,CreateIsolationScope as Scope,Input} from '@ui/Workbench/screens/SCR-000038'
 import type {Repository} from '@ui/Workbench/screens/SCR-000030'
 type Box=Readonly<Record<string,Value>>
 const words=(value:Value):Placed=>({value})
@@ -32,11 +32,6 @@ const requests=(id:string,of:string,inquire:string,more:readonly Placed[]=[]):Pl
  ])]},...more
 ],{role:'Status'}),when:not(equals(of+'.length',0))})
 const unsettled=(more:readonly Placed[]=[]):Placed=>requests('Pending','pending','Inquire',more)
-let issued=0
-/** 要求ごとの番号。同じ内容の確認を続けて出しても、別の要求として扱う。 */
-const newId=()=>'i'+(++issued)
-/** 答えを受けた確認。二度目の答えで、もう一度動かさない。 */
-const answered=new WeakSet<Message>()
 const repositoryOf=({model,repositoryId}:Pick<Scope,'model'|'repositoryId'>)=>model.repositories.find(x=>x.id===repositoryId)
 const blankOf=(at:Repository|undefined):Input=>({name:'',branch:at?.branches[0]?.name??'',base:'Head',commit:''})
 export default {
@@ -59,7 +54,6 @@ export default {
   failure:{type:'str?',state:true,note:'作れなかった理由'},
   sent:{type:'text?',state:true,note:'いまの入力から出した、結果が分からない依頼の番号'},
   told:{type:'str?',state:true,note:'以前の依頼を照会した結果'},
-  request:{type:'Message?',state:true},
   branches:{type:'Choice[]',get:({repository}:Scope)=>(repository?.branches??[]).map(x=>({id:x.name,label:x.name}))},
   head:{type:'text',note:'選んだブランチの先頭のコミット',get:({repository,input:x}:Scope)=>repository?.branches.find(b=>b.name===x.branch)?.head??''},
   version:{type:'text',note:'作る版のコミット',get:({input:x,head}:Scope)=>x.base==='Head'?head:x.commit.trim()},
@@ -73,8 +67,7 @@ export default {
  events:{
   execute:{args:['RepositoryManagement.Command'],returns:'RepositoryManagement.Outcome',note:'作成と、結果の照会の要求。作れたら created に作業領域IDを返す'},
   created:{args:['text'],note:'作った作業領域（登録ID/作業領域ID）。置く側は、この画面を閉じて、その行を選ぶ'},
-  close:{note:'作らずに閉じる要求'},
-  decideLeave:{args:['text','boolean'],note:'confirmLeave への答え。true なら入力を破棄して離れてよい。答えた時点では入力を消さない'}
+  close:{note:'作らずに閉じる要求'}
  },
  methods:{
   fill:{args:['Written','text'],run:({input:x,setInput}:Methods,part:'name'|'branch'|'commit',value:string)=>setInput({...x,[part]:value})},
@@ -95,19 +88,14 @@ export default {
    setSent(undefined);setTold(undefined)
    if(r.status==='Done'&&r.created)created(repositoryId+'/'+r.created);else setFailure(r.text)
   }},
-  unsaved:{public:true,returns:'boolean',note:'書きかけの入力があるか',run:({written}:Methods)=>written},
-  requestClose:{public:true,note:'閉じる要求。書きかけの入力があれば、先に確かめる',run:({unsaved,close,setRequest}:Methods)=>{if(unsaved())setRequest({id:newId(),kind:'Workbench.CreateIsolation.Discard'});else close()}},
-  confirmLeave:{public:true,args:['text','LeavePurpose'],note:'失う内容と目的を示して利用者に確かめ、受け取った番号を添えて decideLeave で答える',run:({setRequest}:Methods,turn:string,purpose:LeavePurpose)=>setRequest({id:newId(),kind:'Workbench.CreateIsolation.LeaveWithInput',args:{turn,purpose}})},
-  settle:{args:['MessageAnswer'],note:'確認への答え。待っている確認と違う答えと、二度目の答えは使わない',run:({request,setRequest,decideLeave,close}:Methods,to:MessageAnswer)=>{
-   if(!request||request.id!==to.id||answered.has(request))return
-   answered.add(request);setRequest(undefined)
-   if(request.kind==='Workbench.CreateIsolation.LeaveWithInput')decideLeave(request.args.turn,to.answer==='confirm')
-   else if(to.answer==='confirm')close()
-  }}
+  requestClose:{public:true,note:'閉じる要求。書きかけの入力があれば、先に確かめる',run:({written,close,ask}:Methods)=>{if(written)ask('Discard');else close()}}
  },
+ guards:{LeaveGuard:{when:'written',ask:'LeaveWithInput'}},
  messages:{
-  Discard:{key:'K001',note:'書きかけの入力を残したまま閉じる前',events:asked,priority:'Normal',composition:discard(str('Workbench.Shared.DiscardLoss'))},
-  LeaveWithInput:{key:'K003',note:'書きかけの入力を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{turn:'text',purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.CreateIsolation.LeaveLoss'))}
+  Discard:{key:'K001',note:'書きかけの入力を残したまま閉じる前',events:asked,
+   confirm:({close}:Methods)=>close(),
+   priority:'Normal',composition:discard(str('Workbench.Shared.DiscardLoss'))},
+  LeaveWithInput:{key:'K003',note:'書きかけの入力を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.CreateIsolation.LeaveLoss'))}
  },
  composition:{group:[
   frame('Form',{...stack,Gap:'L6'},[
@@ -125,7 +113,7 @@ export default {
    failure,
    frame('Acts',{...row,Justify:'End'},[button('Cancel',str('Standard.Action.Cancel'),event('requestClose')),button('Save',str('Workbench.CreateIsolation.Save'),event('save'),{disabled:choose('unsure',true,not('writable'))},'Primary')])
   ]),
-  messages('request',event('settle',raised(0)))
+  messages()
  ]}
 } satisfies ScreenDefinition
 /** 入力の誤り。all が真なら、空の欄も誤りとする。 */

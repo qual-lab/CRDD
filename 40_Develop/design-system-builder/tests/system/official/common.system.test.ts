@@ -352,7 +352,7 @@ describe("共通の処理は Web に依存しない", { concurrency: false }, ()
     assert.deepEqual(must(screen.structure).methods.unsaved, {
       public: true,
       returns: "boolean",
-      note: "未保存の入力があるか",
+      note: "離れると失う入力があるか",
       run: "SCR-000021#unsaved",
     });
     // 定義は、ほかの定義の内部の計算を取り込まない。

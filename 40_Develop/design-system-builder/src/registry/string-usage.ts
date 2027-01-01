@@ -386,7 +386,7 @@ function declarationsOf(tokens: readonly Token[]): readonly Declared[] {
   return out;
 }
 /** 調べる一件。 */
-export type StringSubject = Partial<
+type StringSubject = Partial<
   Pick<
     Subject,
     | "composition"
@@ -396,6 +396,7 @@ export type StringSubject = Partial<
     | "computed"
     | "typed"
     | "methods"
+    | "asking"
     | "also"
   >
 > & {
@@ -562,6 +563,7 @@ export function stringUses(
       ...Object.entries(s.methods ?? {}).flatMap(([k, m]) =>
         m.run ? [[k, "method", m.run] as const] : [],
       ),
+      ...(s.asking?.rules ?? []).map(([k, f]) => [k, "method", f] as const),
     ];
     const source = tokensOf(readFileSync(join(s.dir, definitionFile), "utf8")),
       declared = declarationsOf(source),
@@ -691,7 +693,7 @@ export function similarStrings(strings: Strings): {
   };
 }
 /** 製品の範囲の、すべての定義。 */
-export function stringSubjects(
+function stringSubjects(
   product: Product,
   definitions: readonly Definition[],
 ): readonly StringSubject[] {

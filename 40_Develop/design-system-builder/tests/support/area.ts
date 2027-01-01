@@ -18,6 +18,7 @@ import {
 } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { openArea, type WorkArea } from "../../src/build/work-area.ts";
+import { slash } from "../../src/contracts/must.ts";
 import { inSlot } from "./slots.ts";
 export const builder = resolve(import.meta.dirname, "../.."),
   repository = resolve(builder, "../.."),
@@ -141,7 +142,6 @@ export async function built(
   if (r.code) throw Error(`生成に失敗 ${r.error}`);
   return join(root, "04_UI/Design_System");
 }
-const slash = (p: string) => p.replaceAll("\\", "/");
 export const walk = (dir: string): string[] =>
   existsSync(dir)
     ? readdirSync(dir, { withFileTypes: true }).flatMap((e) =>

@@ -1,5 +1,5 @@
 import {bind,choose,equals,event,messages,present,raised,str,type Placed,type ScreenDefinition,type Test,type Value} from '@crdd/design'
-import type {Message,MessageAnswer,ProfileMethods as Methods,ProfileScope as Scope} from '@ui/Workbench/screens/SCR-000034'
+import type {ProfileMethods as Methods,ProfileScope as Scope} from '@ui/Workbench/screens/SCR-000034'
 const words=(value:Value):Placed=>({value})
 const row={Container:{Direction:'Horizontal',Align:'Center',Wrap:true,Gap:'L4'}}
 const text=(id:string,value:Value,props?:Readonly<Record<string,Value>>):Placed=>({part:id,of:'Text.BodyMedium',children:[words(value)],...(props?{props}:{})})
@@ -14,10 +14,6 @@ const section=(id:string,title:Value,children:readonly Placed[],when?:Test):Plac
 const told=(id:string,role:'Status'|'Alert',path:string):Placed=>({part:id,of:'@Region',when:present(path),props:{role},appearance:{Flow:'Text'},children:[words(bind(path))]})
 const roles={Administrator:str('Workbench.Profile.Administrator'),Manager:str('Workbench.Profile.Manager'),Developer:str('Workbench.Profile.Developer')} as const
 const linkStates={Linked:str('Workbench.Profile.Linked'),Unlinked:str('Workbench.Profile.Unlinked'),Unknown:str('Workbench.Profile.LinkUnknown'),Working:str('Workbench.Profile.LinkWorking')} as const
-/** 確認の番号。前の確認と見分ける。 */
-let issued=0
-/** 答えを受けた確認。二度目の答えで、もう一度要求しない。 */
-const answered=new WeakSet<Message>()
 export default {
  id:'SCR-000034',
  name:'Profile',
@@ -44,7 +40,6 @@ export default {
   linkFailure:{type:'text?',state:true,resets:['model.id','model.link.status'],note:'連携の処理を始められなかった理由'},
   linkProblem:{type:'text?',note:'連携を変えられなかった理由。始められなかった理由を先に示す',get:({linkFailure,model}:Scope)=>linkFailure??(model.link&&model.link.status!=='Working'?model.link.failure:undefined)},
   personalFailure:{type:'text?',state:true,resets:['model.id'],note:'本人の手続きを開けなかった理由'},
-  request:{type:'Message?',state:true,resets:['model.id','model.link.status'],note:'答えを待つ確認'},
   shared:{type:'boolean',get:({model}:Scope)=>model.role!==undefined,note:'共有環境の本人か。単体利用には、共有のログインがない'},
   role:{type:'str',get:({model}:Scope)=>model.role?roles[model.role]:str('Workbench.Profile.Standalone')},
   linkState:{type:'str?',get:({model}:Scope)=>model.link&&linkStates[model.link.status]},
@@ -58,22 +53,20 @@ export default {
   openPersonal:{returns:'text?',note:'自分のデータと依頼の画面を開く要求。開けない理由を返す'}
  },
  methods:{
-  changeLink:{note:'連携済みなら、外す前に確かめる。そうでなければ連携を始める。処理している間は、重ねて始めない',run:({model,risk,connect,setRequest,setLinkFailure}:Methods)=>{
+  changeLink:{note:'連携済みなら、外す前に確かめる。そうでなければ連携を始める。処理している間は、重ねて始めない',run:({model,risk,connect,ask,setLinkFailure}:Methods)=>{
    switch(model.link?.status){
     case undefined:case 'Working':return
-    case 'Linked':setLinkFailure(undefined);setRequest({id:'u'+(++issued),kind:'Workbench.Profile.Unlink',args:{risk}});return
+    case 'Linked':setLinkFailure(undefined);ask('Unlink',{risk});return
     default:setLinkFailure(connect())
    }
   }},
-  answer:{args:['MessageAnswer'],run:({request,setRequest,disconnect,setLinkFailure}:Methods,to:MessageAnswer)=>{
-   if(!request||request.id!==to.id||answered.has(request))return
-   answered.add(request);setRequest(undefined)
-   if(to.answer==='confirm')setLinkFailure(disconnect())
-  }},
   personal:{run:({openPersonal,setPersonalFailure}:Methods)=>setPersonalFailure(openPersonal())}
  },
+ asking:{resets:['model.id','model.link.status']},
  messages:{
-  Unlink:{key:'K002',note:'Gitホストの連携を外す前',args:{risk:'boolean'},events:{confirm:{note:'確定'},cancel:{note:'取消。閉じる・Esc も同じ'}},priority:'Normal',composition:{
+  Unlink:{key:'K002',note:'Gitホストの連携を外す前',args:{risk:'boolean'},events:{confirm:{note:'確定'},cancel:{note:'取消。閉じる・Esc も同じ'}},
+   confirm:({disconnect,setLinkFailure}:Methods)=>setLinkFailure(disconnect()),
+   priority:'Normal',composition:{
    part:'Dialog',of:'Dialog.Primary',props:{title:str('Workbench.Profile.UnlinkTitle'),cancel:event('cancel')},children:[
     {part:'Loss',of:'@Text',props:{role:'Paragraph'},appearance:{MarginBlock:{value:1,unit:'em'}},children:[words(str('Workbench.Profile.UnlinkLoss'))]},
     {part:'Risk',of:'@Text',when:bind('args.risk'),props:{role:'Paragraph'},appearance:{MarginBlock:{value:1,unit:'em'}},children:[words(str('Workbench.Profile.UnlinkRisk'))]},
@@ -112,6 +105,6 @@ export default {
     {part:'SessionActions',of:'Frame.Primary',appearance:row,children:[button('SignOut','Secondary',choose('signingOut',str('Workbench.Profile.SigningOut'),str('Workbench.Profile.SignOut')),event('signOut'),{unavailable:bind('signingOut')})]}
    ],bind('shared'))
   ]},
-  messages('request',event('answer',raised(0)))
+  messages()
  ]}
 } satisfies ScreenDefinition

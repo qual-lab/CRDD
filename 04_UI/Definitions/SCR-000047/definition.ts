@@ -1,5 +1,5 @@
 import {all,any,bind,choose,equals,event,messages,nodes,not,present,raised,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
-import type {Command,LeavePurpose,Message,MessageAnswer,RecoveryApprovalMethods as Methods,RecoveryApprovalScope as Scope} from '@ui/Workbench/screens/SCR-000047'
+import type {Asked,Command,RecoveryApprovalMethods as Methods,RecoveryApprovalScope as Scope} from '@ui/Workbench/screens/SCR-000047'
 type Box=Readonly<Record<string,Value>>
 const words=(value:Value):Placed=>({value})
 const row={Direction:'Horizontal',Align:'Center',Wrap:true,Gap:'L4'}
@@ -63,15 +63,10 @@ const stepped=(name:Str,label:Str,list:Parameters<typeof sections>[3],heads:read
 }})
 const limited=(name:Str,label:Str,list:Parameters<typeof sections>[3]):Placed=>({group:[
  stepped(name,label,list,[unsettled(),outcome]),
- messages('request',event('settle',raised(0)))
+ messages()
 ]})
-let issued=0
-/** 要求ごとの番号。同じ内容の確認を続けて出しても、別の要求として扱う。 */
-const newId=()=>'a'+(++issued)
 /** 入力を送る依頼か。ほかの依頼が成立しても、書きかけの入力は残す。 */
 const sends=(x:Command)=>x.do==='decide'
-/** 答えを受けた確認。二度目の答えで、もう一度動かさない。 */
-const answered=new WeakSet<Message>()
 export default {
  id:'SCR-000047',
  name:'RecoveryApproval',
@@ -95,7 +90,6 @@ export default {
   reason:{type:'text',state:true,default:'',resets:['memoryId'],note:'判断の理由'},
   checked:{type:'boolean',state:true,default:false,note:'入力の誤りを示すか'},
   notice:{type:'str?',state:true,note:'最後の操作の結果'},
-  request:{type:'Message?',state:true,resets:['memoryId']},
   pending:{type:'Request[]',get:({model}:Scope)=>model.requests},
   seated:{type:'boolean',note:'この申請を判断できるか。確かめられないことは、満たしたことにしない',get:({model}:Scope)=>!!model.seat.length&&model.seat.every(x=>x.state==='Done')},
   open:{type:'boolean',note:'まだ答えていない、進行中の申請か',get:({model}:Scope)=>!!model.application&&model.application.state==='Submitted'&&!model.decided},
@@ -106,15 +100,14 @@ export default {
  },
  events:{
   execute:{args:['Command'],returns:'Outcome',note:'承認・却下と、結果の照会の要求。渡す側は、承認者の指定と資格、申請する本人でないこと、管理できる人がいないことを確かめ直す。承認だけでは権限を付けない。結果が分からなければ Unknown とし、model.requests に加える'},
-  refresh:{returns:'boolean',note:'最新の状態を取り直す要求。取り直せたら true'},
-  decideLeave:{args:['text','boolean'],note:'confirmLeave への答え。true なら入力を破棄して離れてよい'}
+  refresh:{returns:'boolean',note:'最新の状態を取り直す要求。取り直せたら true'}
  },
  methods:{
   write:{args:['text'],run:({setReason}:Methods,value:string)=>setReason(value)},
   clear:{run:({setReason,setChecked}:Methods)=>{setReason('');setChecked(false)}},
-  askDecide:{args:['Verdict'],run:({model,seated,open,grantable,reason,pending,setChecked,setRequest}:Methods,verdict:'Approve'|'Reject')=>{
+  askDecide:{args:['Verdict'],run:({model,seated,open,grantable,reason,pending,setChecked,ask}:Methods,verdict:'Approve'|'Reject')=>{
    setChecked(true)
-   if(model.application&&seated&&open&&!pending.length&&reason.trim()&&(verdict==='Reject'||grantable))setRequest({id:newId(),kind:'Workbench.RecoveryApproval.ConfirmDecision',args:{verdict,name:model.application.applicant,application:model.application.id,reason:reason.trim(),revision:model.revision}})
+   if(model.application&&seated&&open&&!pending.length&&reason.trim()&&(verdict==='Reject'||grantable))ask('ConfirmDecision',{verdict,name:model.application.applicant,application:model.application.id,reason:reason.trim(),revision:model.revision})
   }},
   act:{args:['Command'],note:'確かめた内容で求める。結果が分からない依頼がある間は、もう一度求めない。入力を送る依頼が成立したときだけ、その入力を空にする',run:({pending,execute,setNotice,clear,afterUpdate,children}:Methods,command:Command)=>{
    if(pending.length)return
@@ -128,23 +121,18 @@ export default {
    setNotice(r.status==='Unknown'?str('Workbench.Shared.StillUnsure'):r.text);afterUpdate(()=>children.Body?.focus())
   }},
   update:{note:'取り直す。書きかけの入力は残す',run:({refresh:again,setNotice}:Methods)=>{const ok=again();setNotice(ok?str('Workbench.Shared.Refreshed'):str('Workbench.Shared.RefreshFailed'))}},
-  focus:{public:true,note:'内容へ焦点を移す',run:({children}:Methods)=>children.Body?.focus()},
-  unsaved:{public:true,returns:'boolean',note:'書きかけの入力があるか',run:({written}:Methods)=>written},
-  confirmLeave:{public:true,args:['text','LeavePurpose'],note:'失う内容と目的を示して利用者に確かめ、受け取った番号を添えて decideLeave で答える',run:({setRequest}:Methods,turn:string,purpose:LeavePurpose)=>setRequest({id:newId(),kind:'Workbench.RecoveryApproval.LeaveWithInput',args:{turn,purpose}})},
-  settle:{args:['MessageAnswer'],note:'確認への答え。待っている確認と違う答えと、二度目の答えは使わない',run:({request,setRequest,decideLeave,act}:Methods,to:MessageAnswer)=>{
-   if(!request||request.id!==to.id||answered.has(request))return
-   answered.add(request);setRequest(undefined)
-   const yes=to.answer==='confirm'
-   if(request.kind==='Workbench.RecoveryApproval.LeaveWithInput')decideLeave(request.args.turn,yes)
-   else if(yes)act({do:'decide',verdict:request.args.verdict,reason:request.args.reason,revision:request.args.revision})
-  }}
+  focus:{public:true,note:'内容へ焦点を移す',run:({children}:Methods)=>children.Body?.focus()}
  },
+ guards:{LeaveGuard:{when:'written',ask:'LeaveWithInput'}},
+ asking:{resets:['memoryId']},
  messages:{
-  ConfirmDecision:{key:'K003',note:'承認か却下を確定する前',args:{verdict:'Verdict',name:'text',application:'text',reason:'text',revision:'text'},events:asked,priority:'Normal',composition:confirm(
+  ConfirmDecision:{key:'K003',note:'承認か却下を確定する前',args:{verdict:'Verdict',name:'text',application:'text',reason:'text',revision:'text'},events:asked,
+   confirm:({act}:Methods,{verdict,reason,revision}:Asked<'ConfirmDecision'>)=>act({do:'decide',verdict,reason,revision}),
+   priority:'Normal',composition:confirm(
    choose(equals('args.verdict','Approve'),str('Workbench.RecoveryApproval.Approve.Title',{name:bind('args.name')}),str('Workbench.RecoveryApproval.Reject.Title',{name:bind('args.name')})),
    choose(equals('args.verdict','Approve'),str('Workbench.RecoveryApproval.Approve.Loss',{id:bind('args.application')}),str('Workbench.RecoveryApproval.Reject.Loss',{id:bind('args.application')})),
    choose(equals('args.verdict','Approve'),str('Workbench.RecoveryApproval.Approve'),str('Workbench.RecoveryApproval.Reject')),'Primary')},
-  LeaveWithInput:{key:'K002',note:'書きかけの理由を残したまま、離れるかログアウトする前',args:{turn:'text',purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.RecoveryApproval.LeaveLoss'))}
+  LeaveWithInput:{key:'K002',note:'書きかけの理由を残したまま、離れるかログアウトする前',args:{purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.RecoveryApproval.LeaveLoss'))}
  },
  composition:limited(str('Workbench.Function.RecoveryApproval'),str('Workbench.Shared.Steps'),[
   {id:'seat',title:str('Workbench.RecoveryApproval.Section.Seat'),content:[

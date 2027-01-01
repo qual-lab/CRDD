@@ -25,7 +25,7 @@ const chromaFactor = [1, 1.15, 1, 1.1, 1.1, 0.78, 1.23, 1, 0.84, 1.13];
 /** 表で決まる系列の数。これを超える系列は、表を一周するごとに色相を 360/表の数/2 ずつずらして作る（識別の限界は記録を参照）。 */
 import type { Color } from "./color.ts";
 import { must } from "./must.ts";
-export const seriesTableSize = hueShift.length;
+const seriesTableSize = hueShift.length;
 
 const clamp = (v: number, lo: number, hi: number) =>
   Math.min(hi, Math.max(lo, v));
@@ -97,7 +97,7 @@ const hex = (c: number[]) =>
     .toUpperCase();
 
 /** 旧来の手順（キー色だけから作る10色の基礎）。調整後 D3 の配色（seriesColors）の入力に使う。先頭はキー色そのもの。 */
-export function seriesPalette(key: string, count: number): string[] {
+function seriesPalette(key: string, count: number): string[] {
   const rgb = hexToRgb(key),
     [L, C, H] = rgbToOklch(rgb),
     light = L > 0.65;
@@ -220,7 +220,7 @@ export function seriesColors(
   return out;
 }
 /** 構文の色の順（キーワード・関数・型・数値・文字列）。コメントは Muted を使う。 */
-export const syntaxRoles = [
+const syntaxRoles = [
   "keyword",
   "function",
   "type",

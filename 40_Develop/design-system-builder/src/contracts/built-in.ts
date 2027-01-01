@@ -4,7 +4,7 @@
  * @responsibility 構成の最も外側（描画の技術との境界）に置く5種（領域・文字・画像・入力・図形）が受ける値・通知・公開の処理を、役割ごとに決める。部品の名前・React・DOM・CSS は持たない。要素や属性への置き換えは、出力先（renderers）が持つ。
  * @trace ARCH-000003
  */
-import type { Contract, InputSpec, Inputs } from "./shape.ts";
+import type { Cause, Contract, InputSpec, Inputs } from "./shape.ts";
 /** 名前の先頭の印。部品・画面・UI の名前と重ならない。 */
 export const builtInMark = "@";
 export const isBuiltIn = (of: string | undefined): of is `@${string}` =>
@@ -16,6 +16,11 @@ type Parts = {
 const event = (...args: string[]): InputSpec => ({
     type: "event?",
     ...(args.length ? { args } : {}),
+  }),
+  /** 利用者が直に行う操作のほかから起きる通知。 */
+  caused = (cause: Cause, ...args: string[]): InputSpec => ({
+    ...event(...args),
+    cause,
   }),
   answered = (returns: string, ...args: string[]): InputSpec => ({
     ...event(...args),
@@ -45,7 +50,7 @@ const common: Parts = {
       note: "種別ごとに値の変わる属性の、いまの種別。複数あるときは、論理部位の名前ごとに書く",
     },
     onMeasure: {
-      ...event("number", "number"),
+      ...caused("Drawing", "number", "number"),
       note: "実際の大きさ（幅・高さ）。配置したときと、変わるたびに知らせる",
     },
   },
@@ -83,14 +88,15 @@ const reachable: Required<Parts> = {
 /** 自身と、中の操作で押したキー。 */
 const keys: InputSpec = {
   ...answered("boolean?", "text", "boolean", "boolean"),
+  cause: "Key",
   note: "押したキーの名前と、Shift・Ctrl（macOS では Command）を押しているか。true を返すと、標準の働きを止める",
 };
 /** 焦点を受け、キーを扱う。 */
 const focus: Parts = {
   inputs: {
     ...reachable.inputs,
-    onFocus: event(),
-    onBlur: event(),
+    onFocus: caused("Follow"),
+    onBlur: caused("Follow"),
     onKey: keys,
     ownKeys: {
       type: "boolean?",
@@ -168,9 +174,12 @@ const scroll: Parts = {
       type: "boolean?",
       note: "送った位置を、置いている間だけ覚える（ほかに置いた領域とは分ける）",
     },
-    onScroll: { ...event("number", "number"), note: "送った位置（横・縦）" },
+    onScroll: {
+      ...caused("Follow", "number", "number"),
+      note: "送った位置（横・縦）",
+    },
     onContent: {
-      ...event("number", "number"),
+      ...caused("Drawing", "number", "number"),
       note: "中身全体の大きさ（幅・高さ）",
     },
   },
@@ -209,14 +218,14 @@ const canvas: Parts = {
     spare: { type: "number?", note: "全体表示で、中身の周りに残す寸法" },
     disabled: "boolean?",
     onView: {
-      ...event("number", "number", "number", "boolean"),
+      ...caused("Follow", "number", "number", "number", "boolean"),
       note: "動かした後の表示（左・上・倍率・全体表示か）",
     },
     onZoom: {
-      ...event("number", "number", "number", "boolean"),
+      ...caused("Follow", "number", "number", "number", "boolean"),
       note: "倍率と、その下限・上限、全体表示か",
     },
-    onEnter: { ...event(), note: "焦点かポインターが入った" },
+    onEnter: { ...caused("Follow"), note: "焦点かポインターが入った" },
   },
   methods: {
     zoomTo: { args: ["number"] },
@@ -251,7 +260,7 @@ const stroke: Inputs = {
   },
 };
 /** 見出しの段。 */
-export const headings = [
+const headings = [
   "Heading1",
   "Heading2",
   "Heading3",
@@ -291,10 +300,13 @@ const target: Parts = {
     },
     controls: { type: "text?", note: "この起点が開閉する配置の名前" },
     onPoint: {
-      ...event("boolean"),
+      ...caused("Follow", "boolean"),
       note: "ポインターが触れているか。タッチでは知らせない",
     },
-    onReach: { ...event("boolean"), note: "キーボードで焦点が届いているか" },
+    onReach: {
+      ...caused("Follow", "boolean"),
+      note: "キーボードで焦点が届いているか",
+    },
   },
   methods: { focus: { note: "中身の操作へ焦点を移す" } },
 };
@@ -498,14 +510,14 @@ const everyRegion: readonly Parts[] = [
         note: "中の文字を選んで写せるか。省くと置いた場所に従う",
       },
       onFocused: {
-        ...event(),
+        ...caused("Follow"),
         note: "中の操作ではなく、この領域そのものが焦点を受けた",
       },
       watch: {
         type: "unknown?",
         note: "この値が替わって描き終えるたびに、onSettled を知らせる",
       },
-      onSettled: event(),
+      onSettled: caused("Drawing"),
       returnFocus: {
         type: "boolean?",
         note: "焦点が中にあるまま外れるとき、入る前の操作へ戻す",
@@ -522,9 +534,9 @@ const everyRegion: readonly Parts[] = [
         type: "number?",
         note: "見せておく時間（ミリ秒）。見えていて、触れていない間だけ数える。省くと数えない",
       },
-      onElapsed: { ...event(), note: "見せておく時間が過ぎた" },
+      onElapsed: { ...caused("Time"), note: "見せておく時間が過ぎた" },
       onPaused: {
-        ...event("number"),
+        ...caused("Follow", "number"),
         note: "時間が過ぎる前に外れたときの、残りの時間（ミリ秒）",
       },
     },
@@ -613,7 +625,7 @@ const table: Readonly<
             note: "読み上げだけに使い、表示しない",
           },
           onCopied: {
-            ...event("boolean"),
+            ...caused("Response", "boolean"),
             note: "写す処理の結果。写せなければ false",
           },
         },
@@ -651,10 +663,10 @@ const table: Readonly<
           symbol: { type: "IconKey?", note: "登録された図柄のキー" },
           alt: { type: "text?", note: "代わりの文" },
           onLoad: {
-            ...event("number", "number"),
+            ...caused("Response", "number", "number"),
             note: "読み込めた。画像そのものの幅・高さ",
           },
-          onFail: { ...event(), note: "読み込めなかった" },
+          onFail: { ...caused("Response"), note: "読み込めなかった" },
         },
       },
     ],

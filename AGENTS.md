@@ -95,7 +95,22 @@ OS、言語Runtime、Process API、Filesystem、Container、Networkまたは外�
 
 [承認済み目標への継続](10_Agent.md#authorized-goal-continuation)に従い、確認できる許可範囲の調査・実装・検証・是正を継続する。内部作業の分割や進捗報告だけで再承認を要求せず、権限不足、範囲変更、停止・取消等の実際の停止条件と人間判断は維持する。
 
-別の書込みRootが明示的に許可されていない限り、現在のリポジトリだけをFilesystem上の既定の書込み範囲とする。現在のリポジトリはCurrent Working Directoryではなく、対象Projectと検証済みの最寄りのVersion Control worktree Rootから確定する。Repository-local `.crdd`はそのRootの直下だけに置き、Tool／package等のsubdirectoryから起動しても同名Directoryを作らない。`.crdd`はGit管理から既定で除外し、Runtime状態、候補、log、一時成果物または生成物を追跡しない。Commit固定された内容自体がRuntimeの検証入力になる非秘密のRepository設定だけを、用途を確認した明示allowlistとして追跡できる。`.crdd`には管理された状態だけを置き、AIの実行環境からは`.crdd`全体を覆う。Repository-local `.crdd-tmp`は同じRootの直下だけに置く2つ目の領域で、汚れてよい使い捨ての作業場所とする。`.crdd-tmp`の直下には`tests/`と`tmp/`だけを置く。試験の入出力は`.crdd-tmp/tests/`、Operation中の一時物と、回帰や手動の実行で一時的に指定する作業場所（ログ、Nodeの`NODE_COMPILE_CACHE`等のキャッシュ、手動の実行の出力等）は`.crdd-tmp/tmp/`の下に置き、`.crdd/`の下や`.crdd-tmp`の直下に作らない。`.crdd-tmp`の内容は信頼せず、設定、状態、回復、履歴または根拠として当てにするものを置かない。AIの実行環境からは覆わずに読み書きできる。`.crdd-tmp`はGit管理から除外し、allowlistでも追跡しない。動いている作業がないことを確認した場合に限り、`.crdd-tmp`を丸ごと削除できる。全体回帰の開始前とリリースの前には、フロントAIが`.crdd-tmp/tests/`と`.crdd-tmp/tmp/`の直下で更新から30日を過ぎた項目を削除する。動いている作業が使っている項目と、失敗の解析が終わっていない項目は残す。期間は各リポジトリがこの規則で変更できる。Rootを一意に検証できない、または途中のRepository境界が不正・曖昧な場合はEffect 0で停止する。親Directory、兄弟Repository、別Repository、OS一時Directoryまたは任意の絶対Pathを、読み取れることや同じLocal Userが所有することだけで書込み可能範囲へ含めない。現在のリポジトリ外へ作成、変更、移動または削除を行う場合は、事前許可された用途限定のRepository-local `.crdd` RootもしくはOS管理のRuntime Rootで実行時にIdentityと範囲を強制できる場合を除き、exact Root、目的、作成物、所有主体、保持期間、cleanup／Recoveryおよび残存時の影響を操作前に表示し、人間の明示承認を得る。Git worktree、release staging、archive、log、試験一時物も同じ境界に従い、確認不能ならEffect 0で停止する。退避物は無期限保持を既定にせず、耐久Evidenceと物理残存を分け、exact Identity、未解決参照、削除条件、保持上限、清掃の再入場および終了後不存在を確認できる契約を持たせる。由来不明、参照中または観測不能な物理残存を、名前や経過時間だけで削除しない。
+別の書込みRootが明示的に許可されていない限り、現在のリポジトリだけをFilesystem上の既定の書込み範囲とする。現在のリポジトリはCurrent Working Directoryではなく、対象Projectと検証済みの最寄りのVersion Control worktree Rootから確定する。Repository-local `.crdd`はそのRootの直下だけに置き、Tool／package等のsubdirectoryから起動しても同名Directoryを作らない。`.crdd`はGit管理から既定で除外し、Runtime状態、候補、log、一時成果物または生成物を追跡しない。Commit固定された内容自体がRuntimeの検証入力になる非秘密のRepository設定だけを、用途を確認した明示allowlistとして追跡できる。`.crdd`には管理された状態だけを置き、AIの実行環境からは`.crdd`全体を覆う。Repository-local `.crdd-tmp`は同じRootの直下だけに置く2つ目の領域で、汚れてよい使い捨ての作業場所とする。`.crdd-tmp`の直下には`tests/`と`tmp/`だけを置く。試験の入出力は`.crdd-tmp/tests/`、Operation中の一時物と、回帰や手動の実行で一時的に指定する作業場所（ログ、Nodeの`NODE_COMPILE_CACHE`等のキャッシュ、手動の実行の出力等）は`.crdd-tmp/tmp/`の下に置き、`.crdd/`の下や`.crdd-tmp`の直下に作らない。`.crdd-tmp`の内容は信頼せず、設定、状態、回復、履歴または根拠として当てにするものを置かない。AIの実行環境からは覆わずに読み書きできる。`.crdd-tmp`はGit管理から除外し、allowlistでも追跡しない。動いている作業がないことを確認した場合に限り、`.crdd-tmp`を丸ごと削除できる。全体回帰の開始前とリリースの前には、フロントAIが`.crdd-tmp/tests/`と`.crdd-tmp/tmp/`の直下で更新から30日を過ぎた項目を削除する。動いている作業が使っている項目、失敗の解析が終わっていない項目、残すと決めた記録のある項目は残す。期間は各リポジトリがこの規則で変更できる。Rootを一意に検証できない、または途中のRepository境界が不正・曖昧な場合はEffect 0で停止する。親Directory、兄弟Repository、別Repository、OS一時Directoryまたは任意の絶対Pathを、読み取れることや同じLocal Userが所有することだけで書込み可能範囲へ含めない。現在のリポジトリ外へ作成、変更、移動または削除を行う場合は、事前許可された用途限定のRepository-local `.crdd` RootもしくはOS管理のRuntime Rootで実行時にIdentityと範囲を強制できる場合を除き、exact Root、目的、作成物、所有主体、保持期間、cleanup／Recoveryおよび残存時の影響を操作前に表示し、人間の明示承認を得る。Git worktree、release staging、archive、log、試験一時物も同じ境界に従い、確認不能ならEffect 0で停止する。退避物は無期限保持を既定にせず、耐久Evidenceと物理残存を分け、exact Identity、未解決参照、削除条件、保持上限、清掃の再入場および終了後不存在を確認できる契約を持たせる。由来不明、参照中または観測不能な物理残存を、名前や経過時間だけで削除しない。
+
+AIが作業中に作る一時物は、`.crdd-tmp/tmp/`の下に、作業ごとの一つのフォルダーにまとめ、次に従う。
+これは、自分の作業で作ったものの片付けの規則で、`.crdd-tmp`の日数による整理とは別に行う。
+
+- 作業の終わり（完了・中断・失敗のどれでも）に、自分が作ったフォルダーを消す。
+  別のAIへ頼んだ確認や独立レビューの一時物も、頼んだ側が受け取った後に消す。
+- 残すのは、続きの作業か失敗の解析に要るときと、人が残すと決めたときだけとする。
+  目的、残す理由、次に見直す契機を、作業の記録か報告に書く。
+  判断や検証の根拠に要る内容は、一時物のまま残さず、変更の記録へ移す。
+- リポジトリや作業ツリーを丸ごと写さない。
+  要る入力だけを写し、Gitの管理領域、別の一時領域、依存パッケージ、キャッシュ、過去の試験の出力、使わない生成物、ブラウザーのプロファイルを除く。
+- 前後を比べるときは、全体の写しでなく、ハッシュや差分の一覧を使う。
+- 消す前に、作った目的と持ち主、使用中でないこと、リンクやジャンクションでないことを確かめる。
+  リンクは、指す先に触れずにリンクだけを外す。
+  持ち主か要否が分からないものは消さず、一覧にして報告する。
 
 AIは承認された対象範囲で調査、比較、下書き、編集、検証、指摘事項の提示を行えるが、次を自己決定しない。
 

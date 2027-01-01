@@ -8,6 +8,7 @@
 import type { Attribute } from "./attributes.ts";
 import type { Composed, Value } from "./composition.ts";
 import { movedText } from "./moved.ts";
+import { isRecord } from "./must.ts";
 
 /** UI が描くもの。名前・公開入力・処理・構成と、外観を適用する範囲のブランド・テーマ・狭い幅・ロケール。surface を書かない UI は、置いた側の外観をそのまま使う。 */
 export type UIView = Composed & {
@@ -46,8 +47,6 @@ const surfaceStyles: readonly string[] = [
   "FocusRing.Fill",
   "FocusRing.Width",
 ];
-const object = (v: unknown): v is Record<string, unknown> =>
-  !!v && typeof v === "object" && !Array.isArray(v);
 /** UI と画面の、構成の定義の形。項目の過不足は normalize.ts が調べる。 */
 export function checkComposed(
   value: Readonly<Record<string, unknown>>,
@@ -56,7 +55,7 @@ export function checkComposed(
   if (value.name === undefined) wrong("描画の名前（name）がない");
   if (typeof value.name !== "string" || !/^[A-Z][A-Za-z0-9]*$/.test(value.name))
     wrong(`名前の書き方が不正 ${String(value.name)}`);
-  if (!object(value.composition)) wrong("構成（composition）がない");
+  if (!isRecord(value.composition)) wrong("構成（composition）がない");
 }
 export function checkUI(
   value: unknown,
@@ -66,7 +65,7 @@ export function checkUI(
   const wrong = (why: string): never => {
     throw Error(`UI の定義が不正 ${file} ${why}`);
   };
-  if (!object(value)) return wrong("default で定義を公開していない");
+  if (!isRecord(value)) return wrong("default で定義を公開していない");
   const fields = [
       "id",
       "namespace",
@@ -94,7 +93,7 @@ export function checkUI(
   text("defaultLocale");
   const { conditions: c, styles, view } = value;
   if (styles !== undefined) {
-    if (!object(styles) || !Array.isArray(styles.tokens))
+    if (!isRecord(styles) || !Array.isArray(styles.tokens))
       return wrong("styles");
     const seen = new Set<string>();
     for (const t of styles.tokens as readonly Partial<Attribute>[]) {
@@ -111,12 +110,12 @@ export function checkUI(
     }
   }
   if (view !== undefined) {
-    if (!object(view)) return wrong("構成（composition）");
+    if (!isRecord(view)) return wrong("構成（composition）");
     checkComposed(view, wrong);
     const s = view.surface;
     if (
       s !== undefined &&
-      (!object(s) ||
+      (!isRecord(s) ||
         Object.keys(s)
           .filter((k) => k !== "locale")
           .sort()
@@ -125,14 +124,14 @@ export function checkUI(
       wrong("surface は brand・theme・narrow を書く（locale は省ける）");
   }
   if (c !== undefined) {
-    if (!object(c)) return wrong("conditions");
+    if (!isRecord(c)) return wrong("conditions");
     const shapes: Readonly<Record<string, readonly string[]>> = {
       narrow: ["basis", "maxWidth"],
       coarse: ["pointer"],
     };
     for (const [name, v] of Object.entries(c)) {
       const keys = shapes[name];
-      if (!keys || !object(v)) return wrong(`conditions.${name}`);
+      if (!keys || !isRecord(v)) return wrong(`conditions.${name}`);
       for (const k of Object.keys(v))
         if (!keys.includes(k)) wrong(`conditions.${name}.${k}`);
     }

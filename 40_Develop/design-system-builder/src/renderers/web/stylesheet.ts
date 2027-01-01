@@ -93,7 +93,7 @@ const linesCSS = Object.entries(lineRules)
   )
   .join("\n");
 /** 値が層を持つことのある塗りか。 */
-export type Layered = (id: string) => boolean;
+type Layered = (id: string) => boolean;
 /** 標準の値が、どれかのテーマ・条件で層を持つ局所変数（状態を除く）。 */
 export function layeredLocals(
   web: Connected,
@@ -338,7 +338,7 @@ const rootStyles: Readonly<
 };
 const focused =
   ":where(.system) :where(:focus-visible,[data-state=focus],[data-focus=true])";
-export function rootCSS(styles: Readonly<Record<string, string>>): string {
+function rootCSS(styles: Readonly<Record<string, string>>): string {
   const rules = new Map<string, string[]>([
     [
       ".system",

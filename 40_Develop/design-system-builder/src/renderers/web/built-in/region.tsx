@@ -117,7 +117,7 @@ const roles = {
   Tooltip: ["div", "tooltip"],
   Dialog: ["dialog"],
 } as const satisfies Readonly<Record<string, readonly [Tag, string?]>>;
-export type RegionRole = keyof typeof roles | "Target" | "ScrollBar" | "Canvas";
+type RegionRole = keyof typeof roles | "Target" | "ScrollBar" | "Canvas";
 export type RegionProps = Common &
   Focused &
   CanvasProps &

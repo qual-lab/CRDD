@@ -13,7 +13,7 @@ import type { Conditions } from "../contracts/ui.ts";
 import { json, type UI } from "./collect.ts";
 /** 値のファイル。name は「名前空間/UI の中のパス」で、同名のファイルを製品の間で取り違えない。 */
 export type Layer = { name: string; namespace: string };
-export type BrandSource = {
+type BrandSource = {
   name: string;
   logo: string;
   image: string;

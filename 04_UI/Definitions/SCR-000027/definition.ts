@@ -1,5 +1,5 @@
 import {all,any,bind,choose,concat,equals,event,messages,nodes,not,present,raised,repeat,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
-import type {ActionItemsMethods as Methods,ActionItemsScope as Scope,Choice,Form,Group,GroupId,Input,LeavePurpose,Message,MessageAnswer,Terms} from '@ui/Workbench/screens/SCR-000027'
+import type {Asked,ActionItemsMethods as Methods,ActionItemsScope as Scope,Choice,Form,Group,GroupId,Input,Terms} from '@ui/Workbench/screens/SCR-000027'
 import type {Action,Reference} from '@ui/Workbench/screens/SCR-000026'
 type Box=Readonly<Record<string,Value>>
 const words=(value:Value):Placed=>({value})
@@ -59,11 +59,6 @@ const listNotice:Placed={...frame('ListNotices',{...stack,PaddingBlock:'L4',Padd
 const outcome:Placed=when(present('notice'),{...paragraph('Notice',bind('notice')),props:{role:'Status'}})
 const lowPage={Area:{Header:{Container:{MaxHeight:{value:65,unit:'%'},Scroll:'Vertical'}}},Body:{Container:{Scroll:'Vertical'}}}
 const lowRegion={Container:{MinHeight:'Semantic.Base.Structural.Region.MinHeight'}}
-let issued=0
-/** 要求ごとの番号。同じ内容の確認を続けて出しても、別の要求として扱う。 */
-const newId=()=>'h'+(++issued)
-/** 答えを受けた確認。二度目の答えで、もう一度動かさない。 */
-const answered=new WeakSet<Message>()
 const groups:Readonly<Record<GroupId,Readonly<{label:Str;tone:'Warning'|'Accent'|'Success'|'Muted'}>>>={
  Reported:{label:str('Workbench.Homework.Group.Reported'),tone:'Warning'},
  Doing:{label:str('Workbench.Homework.Group.Doing'),tone:'Accent'},
@@ -203,7 +198,6 @@ export default {
   failure:{type:'str?',state:true,note:'保存できなかった理由'},
   sent:{type:'text?',state:true,note:'いまの欄から出した、結果が分からない依頼の番号。この依頼の結果だけで、欄を閉じる'},
   result:{type:'Result?',state:true,note:'最後の操作の結果と、その対象'},
-  request:{type:'Message?',state:true,resets:['memoryId']},
   fresh:{type:'boolean',note:'まだ選び直していない、新しい対象が着いているか',get:({arrival,taken}:Scope)=>!!arrival&&taken!==arrival.turn},
   terms:{type:'Terms',note:'新しい対象が着いたら、その対象を一覧で見失わないよう条件を外す',get:({arrival,given}:Scope)=>given&&given.turn===(arrival?.turn??0)?given:arrival?{...empty,state:''}:empty},
   filtered:{type:'boolean',get:({terms}:Scope)=>!!(terms.query||terms.scope||terms.state!=='open')},
@@ -269,14 +263,14 @@ export default {
   refresh:{returns:'boolean',note:'最新の記録を取り直す要求。取り直せたら true'},
   open:{args:['Topics.Reference'],note:'トピック・会議の、記録がある画面へ進む要求'},
   switchTo:{args:['text'],note:'トピックの一覧（topics）へ切り替える要求。元の画面へ戻る手がかりは変えない'},
-  goBack:{note:'元の画面へ戻る要求'},
-  decideLeave:{args:['text','boolean'],note:'confirmLeave への答え。true なら入力を破棄して離れてよい。答えた時点では入力を消さない'}
+  goBack:{note:'元の画面へ戻る要求'}
  },
  methods:{
+  changeView:{args:['text'],note:'表示の切替。いま見せている表示を選び直したときは、何も頼まない',run:({switchTo}:Methods,id:string)=>{if(id!=='homework')switchTo(id)}},
   show:{args:['Display'],run:({setDisplay}:Methods,to:'both'|'detail')=>setDisplay(to)},
   keep:{args:['text','number'],note:'利用者の選択として覚える。対象のない結果は、次の対象を選んだら消す',run:({arrival,result,setResult,setChosenId,setChosenStep,setTaken}:Methods,id:string,step:number)=>{setChosenId(id);setChosenStep(step);setTaken(arrival?.turn);if(result&&!result.target)setResult(undefined)}},
-  choose:{args:['text'],note:'別の宿題を選ぶ。書きかけの入力があれば、先に確かめる',run:({selectedId,written,keep,setForm,setRequest}:Methods,id:string)=>{
-   if(id!==selectedId&&written){setRequest({id:newId(),kind:'Workbench.ActionItems.Discard',args:{next:id}});return}
+  choose:{args:['text'],note:'別の宿題を選ぶ。書きかけの入力があれば、先に確かめる',run:({selectedId,written,keep,setForm,ask}:Methods,id:string)=>{
+   if(id!==selectedId&&written){ask('Discard',{next:id});return}
    if(id!==selectedId)setForm(undefined)
    keep(id,1)
   }},
@@ -294,7 +288,7 @@ export default {
   openForm:{args:['FormMode'],run:({action,model,selectedId,keep,begin}:Methods,mode:'Report'|'Confirm'|'Create')=>{keep(selectedId,1);begin({mode,target:mode==='Create'?'':action?.id??''},{...blank,requester:model.me})}},
   openConfirm:{args:['number'],run:({selectedId,keep,begin}:Methods,report:number)=>{keep(selectedId,1);begin({mode:'Confirm',target:selectedId,report},blank)}},
   fill:{args:['InputPart','text'],run:({input:x,setInput}:Methods,part:keyof Input,value:string)=>setInput({...x,[part]:value})},
-  askClose:{run:({written,close,setRequest}:Methods)=>{if(written)setRequest({id:newId(),kind:'Workbench.ActionItems.Discard',args:{next:''}});else close()}},
+  askClose:{run:({written,close,ask}:Methods)=>{if(written)ask('Discard',{next:''});else close()}},
   close:{note:'入力の欄を閉じ、欄を開いた節へ戻る',run:({form,setForm,setSent,setFailure,afterUpdate,children}:Methods)=>{
    setForm(undefined);setSent(undefined);setFailure(undefined)
    const section=form?.mode==='Create'?'promise':'reports'
@@ -312,7 +306,7 @@ export default {
    setResult({target:id,text:r.text});close()
    afterUpdate(()=>children.HomeworkSections?.visit(f.mode==='Create'?'promise':'reports'))
   }},
-  askFinish:{run:({action,unconfirmed,setRequest}:Methods)=>{if(action)setRequest({id:newId(),kind:'Workbench.ActionItems.FinishHomework',args:{id:action.id,text:action.text,unconfirmed}})}},
+  askFinish:{run:({action,unconfirmed,ask}:Methods)=>{if(action)ask('FinishHomework',{id:action.id,text:action.text,unconfirmed})}},
   finish:{args:['text'],run:({execute,waiting,setResult,afterUpdate,children}:Methods,id:string)=>{if(waiting)return;const r=execute({do:'finish',action:id});if(r.status==='Done')afterUpdate(()=>(children.Detail??children.Listing)?.focus());setResult({target:id,text:r.status==='Unknown'?str('Workbench.Shared.Unsure'):r.text})}},
   update:{run:({refresh:again,selectedId,setResult}:Methods)=>{const ok=again();setResult({target:selectedId,text:ok?str('Workbench.Shared.Refreshed'):str('Workbench.Shared.RefreshFailed')})}},
   inquire:{args:['text'],note:'結果が分からない依頼を照会する。いまの欄から出した依頼だけで欄を閉じ、ほかの依頼は結果だけを示す',run:({model,execute,selectedId,sent,setSent,setFailure,setResult,close,afterUpdate,children}:Methods,id:string)=>{
@@ -323,18 +317,6 @@ export default {
    setSent(undefined)
    if(r.status==='Done')close();else setFailure(r.text)
   }},
-  unsaved:{public:true,returns:'boolean',note:'未保存の入力があるか',run:({written}:Methods)=>written},
-  confirmLeave:{public:true,args:['text','LeavePurpose'],note:'失う内容と目的を示して利用者に確かめ、受け取った番号を添えて decideLeave で答える',run:({setRequest}:Methods,turn:string,purpose:LeavePurpose)=>setRequest({id:newId(),kind:'Workbench.ActionItems.LeaveWithInput',args:{turn,purpose}})},
-  settle:{args:['MessageAnswer'],note:'確認への答え。待っている確認と違う答えと、二度目の答えは使わない',run:({request,setRequest,decideLeave,keep,setForm,close,finish}:Methods,to:MessageAnswer)=>{
-   if(!request||request.id!==to.id||answered.has(request))return
-   answered.add(request);setRequest(undefined)
-   const go=to.answer==='confirm'
-   if(request.kind==='Workbench.ActionItems.LeaveWithInput'){decideLeave(request.args.turn,go);return}
-   if(!go)return
-   if(request.kind==='Workbench.ActionItems.FinishHomework')finish(request.args.id)
-   else if(request.args.next){setForm(undefined);keep(request.args.next,1)}
-   else close()
-  }},
   focus:{public:true,note:'内容へ焦点を移す。報告を指して開いたときと、参照先から戻ったときは、進んだ行へ移す',run:({fresh,aimed,spot,selectedId,related,met,narrow,step,children}:Methods)=>{
    const section=fresh?aimed===undefined?undefined:'reports':spot?.id===selectedId?spot.section:undefined,
     row=fresh||!section?-1:(section==='meetings'?met:related).findIndex(x=>x.to.item===spot?.row)
@@ -343,15 +325,21 @@ export default {
    else (narrow&&!step?children.Listing:children.Detail??children.Listing)?.focus()
   }}
  },
+ guards:{LeaveGuard:{when:'written',ask:'LeaveWithInput'}},
+ asking:{resets:['memoryId']},
  messages:{
-  Discard:{key:'K003',note:'書きかけの入力を残したまま、欄を閉じるか、別の宿題を選ぶ前。next は選ぼうとした宿題',args:{next:'text'},events:asked,priority:'Normal',composition:discard(str('Workbench.Shared.DiscardLoss'))},
-  LeaveWithInput:{key:'K007',note:'書きかけの入力を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{turn:'text',purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.Homework.LeaveLoss'))},
-  FinishHomework:{key:'K005',note:'宿題を完了にする前。まだ確認していない報告の件数を示す',args:{id:'text',text:'text',unconfirmed:'number'},events:asked,priority:'Normal',composition:confirm(str('Workbench.Homework.Message.Finish'),choose(equals('args.unconfirmed',0),str('Workbench.Homework.Message.FinishNote',{id:bind('args.id'),text:bind('args.text')}),str('Workbench.Homework.Message.FinishLeft',{id:bind('args.id'),text:bind('args.text'),count:bind('args.unconfirmed')})),str('Workbench.Homework.Finish'),'Primary')}
+  Discard:{key:'K003',note:'書きかけの入力を残したまま、欄を閉じるか、別の宿題を選ぶ前。next は選ぼうとした宿題',args:{next:'text'},events:asked,
+   confirm:({setForm,keep,close}:Methods,{next}:Asked<'Discard'>)=>{if(next){setForm(undefined);keep(next,1)}else close()},
+   priority:'Normal',composition:discard(str('Workbench.Shared.DiscardLoss'))},
+  LeaveWithInput:{key:'K007',note:'書きかけの入力を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.Homework.LeaveLoss'))},
+  FinishHomework:{key:'K005',note:'宿題を完了にする前。まだ確認していない報告の件数を示す',args:{id:'text',text:'text',unconfirmed:'number'},events:asked,
+   confirm:({finish}:Methods,{id}:Asked<'FinishHomework'>)=>finish(id),
+   priority:'Normal',composition:confirm(str('Workbench.Homework.Message.Finish'),choose(equals('args.unconfirmed',0),str('Workbench.Homework.Message.FinishNote',{id:bind('args.id'),text:bind('args.text')}),str('Workbench.Homework.Message.FinishLeft',{id:bind('args.id'),text:bind('args.text'),count:bind('args.unconfirmed')})),str('Workbench.Homework.Finish'),'Primary')}
  },
  composition:{group:[
   {part:'Content',of:'MainContent.Base',appearance:lowPage,props:{heading:true,narrow:bind('narrow'),panel:{name:'TopicView',value:'homework'}},slots:{
    title:[text('Title','HeadingLarge',str('Workbench.Function.Topics'),{lines:'Keep'})],
-   views:[{part:'Views',of:'Tabs.Primary',props:{label:str('Workbench.Topics.Views'),options:[{id:'topics',label:str('Workbench.Topics.View.Topics')},{id:'homework',label:str('Workbench.Topics.View.Homework')}],value:'homework',onChange:event('switchTo',raised()),panel:'TopicView'}}],
+   views:[{part:'Views',of:'Tabs.Primary',props:{label:str('Workbench.Topics.Views'),options:[{id:'topics',label:str('Workbench.Topics.View.Topics')},{id:'homework',label:str('Workbench.Topics.View.Homework')}],value:'homework',onChange:event('changeView',raised()),panel:'TopicView'}}],
    actions:[frame('Tools',{...row,Gap:'L3'},[back,when(all(ready,editable,closed),button('Create',str('Workbench.Homework.Create'),event('openForm','Create'))),refresh])],
    filter:[when(all(ready,any(not('narrow'),equals('step',0))),{part:'Filter',of:'FilterBar.Primary',props:{label:str('Workbench.Homework.Search'),keepClear:true,value:bind('terms.query'),onChange:event('search','query',raised()),reset:choose('filtered',event('clearTerms')),shown:bind('shown.length'),total:bind('model.actions.length')},children:[
     {part:'ByScope',of:'Select.Compact',props:{label:str('Workbench.Homework.Scope'),value:bind('terms.scope'),options:bind('scopeOptions'),onChange:event('search','scope',raised())}},
@@ -365,7 +353,7 @@ export default {
     unread(name)
    ]
   }},
-  messages('request',event('settle',raised(0)))
+  messages()
  ]}
 } satisfies ScreenDefinition
 function groupOf(a:Action,requests:readonly Readonly<{target:string}>[]):GroupId{return requests.some(x=>x.target===a.id)?'Unknown':a.done?'Done':!a.reports.length?'Doing':a.reports[0]!.ack?'Confirmed':'Reported'}

@@ -1,10 +1,5 @@
 import {all,any,bind,choose,concat,equals,event,messages,nodes,not,present,raised,repeat,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
-import type {Attempt,Command,Draft,Fact,Input,LeavePurpose,Message,MessageAnswer,Milestone,Objective,PlanAndWorkMethods as Methods,PlanAndWorkScope as Scope,Reference,Result,Task,Terms,View,WorkState} from '@ui/Workbench/screens/SCR-000025'
-let issued=0
-/** 要求ごとの番号。同じ内容の確認を続けて出しても、別の要求として扱う。 */
-const newId=()=>'w'+(++issued)
-/** 答えを受けた確認。二度目の答えで、もう一度動かさない。 */
-const answered=new WeakSet<Message>()
+import type {Asked,Attempt,Command,Draft,Fact,Input,Milestone,Objective,PlanAndWorkMethods as Methods,PlanAndWorkScope as Scope,Reference,Result,Task,Terms,View,WorkState} from '@ui/Workbench/screens/SCR-000025'
 type Box=Readonly<Record<string,Value>>
 const words=(value:Value):Placed=>({value})
 const row={Direction:'Horizontal',Align:'Center',Wrap:true,Gap:'L4'}
@@ -386,7 +381,6 @@ export default {
   formFailure:{type:'text?',state:true},
   sent:{type:'text?',state:true,note:'対話から出した、結果が分からない依頼の番号。この依頼の結果だけで、対話を閉じる'},
   result:{type:'Result?',state:true,note:'最後の依頼の結果と、その対象'},
-  request:{type:'Message?',state:true,resets:['memoryId']},
   fresh:{type:'boolean',note:'まだ選び直していない、新しい対象が着いているか',get:({arrival,taken}:Scope)=>!!arrival&&taken!==arrival.turn},
   selectedId:{type:'text',get:({arrival,fresh,chosenId,model}:Scope)=>fresh&&arrival?arrival.item:chosenId??model.milestones.find(x=>x.state==='Active')?.id??''},
   step:{type:'number',note:'狭い幅で見せる段。0 は一覧、1 は詳細。絞り込みだけを渡されたときは、一覧から始める',get:({fresh,arrival,chosenStep}:Scope)=>fresh?arrival?.part==='tasks'||arrival?.part?.startsWith('state:')?0:1:chosenStep},
@@ -481,8 +475,7 @@ export default {
   execute:{args:['Command'],returns:'Outcome',note:'実行・回答・受入・作成・編集・期限の要求。反映を確かめたら Done、断ったら Refused、結果が分からなければ Unknown を返し、model.requests に加える。編集の間に版が進んで断るときは、理由に、欄を閉じて開き直すと最新の内容から書き直せることを含める'},
   refresh:{returns:'boolean',note:'最新の値を取り直す要求。取り直せたら true'},
   open:{args:['Reference'],note:'根拠・成果物・証拠の、記録がある画面へ進む要求'},
-  goBack:{note:'元の画面へ戻る要求'},
-  decideLeave:{args:['text','boolean'],note:'confirmLeave への答え。true なら入力を破棄して離れてよい。答えた時点では入力を消さない'}
+  goBack:{note:'元の画面へ戻る要求'}
  },
  methods:{
   changeView:{args:['text'],run:({setView}:Methods,to:string)=>{const at=views.find(x=>x.id===to);if(at)setView(at.id)}},
@@ -523,7 +516,7 @@ export default {
    if(r.status==='Refused'){setFormFailure(r.text);return}
    setForm(undefined);const to=r.created??selectedId;keep(to,1);setResult({target:to,text:r.text})
   }},
-  askCancel:{run:({subject,model,setRequest}:Methods)=>{if(subject)setRequest({id:newId(),kind:'Workbench.PlanAndWork.CancelRun',args:{target:subject.id,revision:model.revision,running:subject.state==='Running'}})}},
+  askCancel:{run:({subject,model,ask}:Methods)=>{if(subject)ask('CancelRun',{target:subject.id,revision:model.revision,running:subject.state==='Running'})}},
   write:{args:['Draft'],note:'保存した内容と同じになったら、書きかけとして残さない',run:({drafts,kept,setDrafts}:Methods,d:Draft)=>setDrafts([...drafts.filter(x=>x.id!==d.id||x.basis!==d.basis),...d.option===kept.option&&d.reason===kept.reason?[]:[d]])},
   answer:{args:['text'],run:({draft,write}:Methods,option:string)=>write({...draft,option})},
   explain:{args:['text'],run:({draft,write}:Methods,reason:string)=>write({...draft,reason})},
@@ -542,7 +535,7 @@ export default {
    setSeen(model.revision);setForm(mode);setInput(to);setInputBase(to);setFormChecked(false);setFormFailure(undefined);setSent(undefined)
   }},
   fill:{args:['FormPart','text'],run:({input,setInput}:Methods,part:keyof Input,value:string)=>setInput({...input,[part]:value,...(part==='kind'?{parent:''}:{})})},
-  closeForm:{run:({written,setForm,setSent,setRequest}:Methods)=>{if(written)setRequest({id:newId(),kind:'Workbench.PlanAndWork.DiscardForm'});else{setForm(undefined);setSent(undefined)}}},
+  closeForm:{run:({written,setForm,setSent,ask}:Methods)=>{if(written)ask('DiscardForm');else{setForm(undefined);setSent(undefined)}}},
   saveForm:{run:({form:f,input:x,seen,objective,formUnsure,setSent,execute,setFormChecked,setFormFailure,setResult,setForm,keep,selectedId}:Methods)=>{
    if(!f||formUnsure)return
    setFormChecked(true);setFormFailure(undefined)
@@ -556,17 +549,6 @@ export default {
    keep(id,1);setResult({target:id,text:r.text})
   }},
   update:{run:({refresh,selectedId,setResult}:Methods)=>{const ok=refresh();setResult({target:selectedId,text:ok?str('Workbench.PlanAndWork.Refreshed'):str('Workbench.PlanAndWork.RefreshFailed')})}},
-  unsaved:{public:true,returns:'boolean',note:'未保存の入力があるか',run:({drafts,written}:Methods)=>drafts.length>0||written},
-  confirmLeave:{public:true,args:['text','LeavePurpose'],note:'失う内容と目的を示して利用者に確かめ、受け取った番号を添えて decideLeave で答える',run:({drafts,written,setRequest}:Methods,turn:string,purpose:LeavePurpose)=>setRequest({id:newId(),kind:'Workbench.PlanAndWork.LeaveWithInput',args:{turn,purpose,answers:[...new Set(drafts.map(x=>x.id))],form:written}})},
-  settle:{args:['MessageAnswer'],note:'確認への答え。待っている確認と違う答えと、二度目の答えは使わない',run:({request,setRequest,decideLeave,run,setForm,setSent}:Methods,to:MessageAnswer)=>{
-   if(!request||request.id!==to.id||answered.has(request))return
-   answered.add(request);setRequest(undefined)
-   const go=to.answer==='confirm'
-   if(request.kind==='Workbench.PlanAndWork.LeaveWithInput'){decideLeave(request.args.turn,go);return}
-   if(!go)return
-   if(request.kind==='Workbench.PlanAndWork.DiscardForm'){setForm(undefined);setSent(undefined)}
-   else run({do:'cancel',target:request.args.target,revision:request.args.revision})
-  }},
   focus:{public:true,note:'内容へ焦点を移す。部分を指して開いたときはその節へ、参照先から戻ったときは進んだ行へ移す',run:({arrival,fresh,left,selectedId,task,milestone,objective,narrow,step,children}:Methods)=>{
    const part=fresh?arrival?.part:undefined,at=!fresh&&left?.target===selectedId?left.item:undefined,
     row=(list:readonly Readonly<{to:Reference}>[]|undefined)=>at===undefined||!list?-1:list.findIndex(x=>x.to.item===at)
@@ -579,10 +561,16 @@ export default {
    ;(narrow&&!step?children.Hierarchy??children.Schedule??children.Lanes??children.Links:children.Detail)?.focus()
   }}
  },
+ guards:{LeaveGuard:{when:({drafts,written}:Scope)=>drafts.length>0||written,ask:'LeaveWithInput',args:({drafts,written}:Scope)=>({answers:[...new Set(drafts.map(x=>x.id))],form:written})}},
+ asking:{resets:['memoryId']},
  messages:{
-  CancelRun:{key:'K007',note:'動いている試行を取り消す前',args:{target:'text',revision:'text',running:'boolean'},events:asked,priority:'Normal',composition:confirm(str('Workbench.PlanAndWork.Message.Cancel'),choose('args.running',str('Workbench.PlanAndWork.Message.CancelLoss',{target:bind('args.target')}),str('Workbench.PlanAndWork.Message.CancelQueued',{target:bind('args.target')})),str('Workbench.PlanAndWork.Run.Cancel'))},
-  DiscardForm:{key:'K012',note:'作成・編集・期限の対話を、入力を残したまま閉じる前',events:asked,priority:'Normal',composition:confirm(str('Workbench.PlanAndWork.Message.Discard'),str('Workbench.PlanAndWork.Message.DiscardLoss'),str('Standard.Action.Discard'))},
-  LeaveWithInput:{key:'K009',note:'未保存の回答・入力を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{turn:'text',purpose:'LeavePurpose',answers:'text[]',form:'boolean'},events:asked,priority:'Normal',composition:confirm(str('Workbench.PlanAndWork.Message.Leave'),
+  CancelRun:{key:'K007',note:'動いている試行を取り消す前',args:{target:'text',revision:'text',running:'boolean'},events:asked,
+   confirm:({run}:Methods,{target,revision}:Asked<'CancelRun'>)=>run({do:'cancel',target,revision}),
+   priority:'Normal',composition:confirm(str('Workbench.PlanAndWork.Message.Cancel'),choose('args.running',str('Workbench.PlanAndWork.Message.CancelLoss',{target:bind('args.target')}),str('Workbench.PlanAndWork.Message.CancelQueued',{target:bind('args.target')})),str('Workbench.PlanAndWork.Run.Cancel'))},
+  DiscardForm:{key:'K012',note:'作成・編集・期限の対話を、入力を残したまま閉じる前',events:asked,
+   confirm:({setForm,setSent}:Methods)=>{setForm(undefined);setSent(undefined)},
+   priority:'Normal',composition:confirm(str('Workbench.PlanAndWork.Message.Discard'),str('Workbench.PlanAndWork.Message.DiscardLoss'),str('Standard.Action.Discard'))},
+  LeaveWithInput:{key:'K009',note:'未保存の回答・入力を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{purpose:'LeavePurpose',answers:'text[]',form:'boolean'},events:asked,priority:'Normal',composition:confirm(str('Workbench.PlanAndWork.Message.Leave'),
    choose('args.form',choose(equals('args.answers.length',0),str('Workbench.PlanAndWork.Message.LeaveForm'),str('Workbench.PlanAndWork.Message.LeaveBoth',{ids:bind('args.answers')})),str('Workbench.PlanAndWork.Message.LeaveAnswers',{ids:bind('args.answers')})),
    choose(equals('args.purpose','SignOut'),str('Workbench.PlanAndWork.Message.SignOut'),str('Workbench.PlanAndWork.Message.Go')))}
  },
@@ -614,6 +602,6 @@ export default {
    ]
   }},
   formDialog,
-  messages('request',event('settle',raised(0)))
+  messages()
  ]}
 } satisfies ScreenDefinition

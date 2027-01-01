@@ -18,7 +18,7 @@ import {
 import { dirname, join, posix, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseSync } from "vite";
-import { must } from "../contracts/must.ts";
+import { must, slash } from "../contracts/must.ts";
 import { assetsOf, fontFaces } from "../registry/assets.ts";
 import { type Context, fromWork, head, put } from "../registry/context.ts";
 import { bundleLibrary } from "./bundle.ts";
@@ -28,10 +28,9 @@ import { runNode } from "./process.ts";
 import { compose } from "./product.ts";
 
 const src = resolve(import.meta.dirname, ".."),
-  home = resolve(src, ".."),
-  slash = (p: string) => p.replaceAll("\\", "/");
+  home = resolve(src, "..");
 /** 生成したファイルと、その中身の照合値の一覧。手で変えたもの・生成していないものを、作り直しで消さないために使う。 */
-export const manifestFile = "generated.json";
+const manifestFile = "generated.json";
 type Manifest = { ui: string; files: Readonly<Record<string, string>> };
 const digest = (file: string) =>
   createHash("sha256").update(readFileSync(file)).digest("hex");

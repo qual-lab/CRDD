@@ -16,6 +16,7 @@ import {
   type RGBA,
   rgb,
 } from "./color.ts";
+import { isRecord } from "./must.ts";
 /** 寸法の単位と、値だけでは分からない意味。 */
 export const units = {
   px: "固定の寸法",
@@ -88,11 +89,9 @@ type Radial<C = RGBA> = {
 export type FillLayer<C = RGBA> = Solid<C> | Linear<C> | Radial<C>;
 /** 色の適用。下から上へ重ねる層の並び。空は塗りなし。 */
 export type Fill<C = RGBA> = readonly FillLayer<C>[];
-const record = (v: unknown): v is Record<string, unknown> =>
-  !!v && typeof v === "object" && !Array.isArray(v);
 /** 寸法の形か。余分な項目は受けない。 */
 export const isSize = (v: unknown, allowed?: readonly string[]): v is Size =>
-  record(v) &&
+  isRecord(v) &&
   Object.keys(v).length === 2 &&
   typeof v.unit === "string" &&
   Object.hasOwn(units, v.unit) &&
@@ -151,7 +150,7 @@ function wrongColor(v: unknown): string | undefined {
 }
 const extents = ["px", "%"] as const;
 const isPoint = (v: unknown, [a, b]: readonly [string, string]) =>
-  record(v) &&
+  isRecord(v) &&
   Object.keys(v).length === 2 &&
   isSize(v[a], extents) &&
   isSize(v[b], extents);
@@ -174,7 +173,7 @@ const layerKeys: Readonly<Record<FillLayer["kind"], readonly string[]>> = {
 };
 /** 層の形の誤り。色は、参照を解く前でも後でも確かめない（色の型が確かめる）。 */
 function wrongLayer(layer: unknown): string | undefined {
-  if (!record(layer)) return "層の形ではない";
+  if (!isRecord(layer)) return "層の形ではない";
   const kind = layer.kind as FillLayer["kind"];
   if (!Object.hasOwn(layerKeys, String(kind)))
     return `層の種類は ${Object.keys(layerKeys).join("・")}`;
@@ -213,7 +212,7 @@ function wrongLayer(layer: unknown): string | undefined {
   const last: Partial<Record<string, number>> = {};
   for (const [i, stop] of (stops as Stop[]).entries()) {
     const at = `${i + 1} 点目：`;
-    if (!record(stop) || !("color" in stop)) return `${at}色がない`;
+    if (!isRecord(stop) || !("color" in stop)) return `${at}色がない`;
     if (Object.keys(stop).some((k) => k !== "color" && k !== "position"))
       return `${at}対応外の項目`;
     if (stop.position === undefined) continue;
@@ -233,7 +232,7 @@ const eachColor = (
 ): unknown =>
   Array.isArray(fill)
     ? fill.map((layer: unknown, i) => {
-        if (!record(layer)) return layer;
+        if (!isRecord(layer)) return layer;
         const at = `${i + 1} 層目`;
         return {
           ...layer,
@@ -241,7 +240,7 @@ const eachColor = (
           ...(Array.isArray(layer.stops)
             ? {
                 stops: layer.stops.map((stop: unknown, j) =>
-                  record(stop)
+                  isRecord(stop)
                     ? {
                         ...stop,
                         color: to(stop.color, `${at}の ${j + 1} 点目`),
@@ -321,7 +320,7 @@ export const tokenTypes: { readonly [K in TokenType]: Spec<Values[K]> } = {
     label: "時間",
     shared: true,
     wrong: (v) =>
-      record(v) &&
+      isRecord(v) &&
       Object.keys(v).length === 2 &&
       v.unit === "ms" &&
       Number.isFinite(v.value) &&
@@ -464,7 +463,7 @@ export type Token = { $type: TokenType; $value: Value };
 export type Dict = Record<string, Token>;
 /** 解く前の Token。 */
 export type Declared = { $type: TokenType; $value: Open };
-export const isTokenType = (type: string): type is TokenType =>
+const isTokenType = (type: string): type is TokenType =>
   Object.hasOwn(tokenTypes, type);
 /** 部品の定義で、共通の色（Base.〜.Color）か色の式を一色で塗る指定。 */
 export const solid = (color: string) => `Solid(${color})`;

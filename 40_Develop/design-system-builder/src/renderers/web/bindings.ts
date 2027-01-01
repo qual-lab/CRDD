@@ -35,7 +35,7 @@ import {
   type TokenType,
 } from "../../contracts/token-types.ts";
 /** CSS の性質の名前。綴りは型が確かめる。 */
-export type CssName = Extract<keyof CSSProperties, string>;
+type CssName = Extract<keyof CSSProperties, string>;
 /** 属性の接続先。CSS の性質か、部品の CSS が読む変数。 */
 export type CssTarget = CssName | `--${string}`;
 const has = <T extends object>(table: T, key: PropertyKey): key is keyof T =>
@@ -416,7 +416,7 @@ export const formulaCSS = ({ mix: [a, n, b] }: Formula): string =>
   (b ? operandCSS(b) : "transparent") +
   ")";
 /** 解く前の色の CSS。参照は変数、式は CSS の式で書く。 */
-export function colorCSS(value: unknown): string {
+function colorCSS(value: unknown): string {
   const id = aliasOf(value);
   return id
     ? `var(${variable(id)})`
@@ -429,7 +429,7 @@ export const layerable = (cssProperty: string): boolean =>
   cssProperty === "background";
 /** 層を持つ塗りに添える変数の末尾と、CSS の性質（background-〜）。単色だけの塗りには作らない。 */
 export const planes = ["image", "size", "position", "repeat"] as const;
-export type Planes = Partial<Record<(typeof planes)[number], string>>;
+type Planes = Partial<Record<(typeof planes)[number], string>>;
 type Extent = { value: number; unit: string };
 const extentCSS = ({ value, unit }: Extent) => value + unit;
 const pointCSS = ({ x, y }: { x: Extent; y: Extent }) =>

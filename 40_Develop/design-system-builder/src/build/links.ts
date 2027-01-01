@@ -7,9 +7,8 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { must } from "../contracts/must.ts";
+import { must, slash } from "../contracts/must.ts";
 
-const slash = (p: string) => p.replaceAll("\\", "/");
 const pages = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory()

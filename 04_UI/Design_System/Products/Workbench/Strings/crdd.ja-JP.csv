@@ -649,7 +649,7 @@ SCR-000021 ソース管理 RemoveChildUnread value（request.kind が ""Workbenc
 "Workbench.SourceControl.Status.NoReview","UI-000021","Isolationを選ぶと共通祖先からの差分を確認できます。","","未翻訳（仮文言）","Direct の作業領域で変更レビューを開いたとき","","SCR-000021 ソース管理 MainSpace props.message（ready かつ main かつ page が ""review""）"
 "Workbench.SourceControl.Result.Failed","UI-000021","反映を確認できませんでした。入力は残しています。更新して確かめてください。","","未翻訳（仮文言）","操作が断られた、受け付けただけ、または結果が分からず、入力と選択を残したとき","","SCR-000021 ソース管理 dispatch
 SCR-000021 ソース管理 addRule
-SCR-000021 ソース管理 answer"
+SCR-000021 ソース管理 DeleteRule の confirm"
 "Workbench.SourceControl.Result.Refreshed","UI-000021","表示を更新しました","","未翻訳（仮文言）","内容を取得し直せたとき","","SCR-000021 ソース管理 dispatch"
 "Workbench.SourceControl.Result.Committed","UI-000021","コミットしました","","未翻訳（仮文言）","コミットできたとき","","SCR-000021 ソース管理 dispatch"
 "Workbench.SourceControl.Result.Processed","UI-000021","{count} 件を処理しました","","未翻訳（仮文言）","選んだファイルのステージ・解除・破棄ができたとき","{count} number 例 3","SCR-000021 ソース管理 dispatch"
@@ -2722,7 +2722,8 @@ SCR-000032 ユーザー管理 DetailState value（model.status が ""Ready"" か
 SCR-000032 ユーザー管理 UserStateNowValue value（model.status が ""Ready"" かつ view が ""users""、かつ user がある かつ mode が ""none""、かつ 「user.state が ""Active""」でない、かつ 「user.state が ""Pending""」でない、かつ 「user.state が ""Expired""」でない）
 SCR-000032 ユーザー管理 stateTerms"
 "Workbench.UserManagement.Changed","UI-000021","確認の間に、対象か権限が変わりました。何も変えていません。最新の状態を確かめてください。","","未翻訳（仮文言）","確認の後に対象が変わったとき","","SCR-000032 ユーザー管理 run
-SCR-000032 ユーザー管理 settle"
+SCR-000032 ユーザー管理 ConfirmRegistration の confirm
+SCR-000032 ユーザー管理 ConfirmRole の confirm"
 "Workbench.UserManagement.List","UI-000021","利用者の一覧","","未翻訳（仮文言）","左の領域の名前","","SCR-000032 ユーザー管理 Sides props.regions.name（model.status が ""Ready"" かつ view が ""users""）
 SCR-000032 ユーザー管理 Listing props.label（model.status が ""Ready"" かつ view が ""users""）
 SCR-000032 ユーザー管理 Users props.label（model.status が ""Ready"" かつ view が ""users""、かつ 「shown.length が 0」でない）"
@@ -2981,7 +2982,7 @@ SCR-000033 設定 inquire"
 "Workbench.Settings.Applied","UI-000021","下書きに反映しました。まだ保存していません。","","未翻訳（仮文言）","反映した後の知らせ","","SCR-000033 設定 apply"
 "Workbench.Settings.NeedRebase","UI-000021","別の保存で設定が変わっています。最新の値と比べ直してから保存してください。","","未翻訳（仮文言）","競合したまま保存しようとしたとき","","SCR-000033 設定 save"
 "Workbench.Settings.Lacking","UI-000021","{name}に、選び残しがあります。保存していません。","","未翻訳（仮文言）","選び残しがあって保存できないとき","{name} text 例 設計","SCR-000033 設定 save"
-"Workbench.Settings.Discarded","UI-000021","保存していない変更を破棄しました。","","未翻訳（仮文言）","下書きを捨てた後の知らせ","","SCR-000033 設定 settle"
+"Workbench.Settings.Discarded","UI-000021","保存していない変更を破棄しました。","","未翻訳（仮文言）","下書きを捨てた後の知らせ","","SCR-000033 設定 DiscardDraft の confirm"
 "Workbench.Settings.Remove.Title","UI-000021","分類「{name}」を削除しますか","","未翻訳（仮文言）","分類の削除の確認の題","{name} text 例 設計","SCR-000033 設定 RemoveWorkDialog props.title（request.kind が ""Workbench.Settings.RemoveWork""）"
 "Workbench.Settings.Remove.Loss","UI-000021","この分類だけの選択も一緒に消え、以後は既定値を使います。保存するまでは、変更を破棄して戻せます。","","未翻訳（仮文言）","分類の削除で失うもの","","SCR-000033 設定 RemoveWorkLoss value（request.kind が ""Workbench.Settings.RemoveWork""）"
 "Workbench.Settings.Discard.Loss","UI-000021","未保存の変更 {count}件をすべて破棄します。保存済みの設定は変わりません。","","未翻訳（仮文言）","破棄で失うもの","{count} number 例 2","SCR-000033 設定 DiscardDraftLoss value（request.kind が ""Workbench.Settings.DiscardDraft""、かつ 「request.args.input」でない）"

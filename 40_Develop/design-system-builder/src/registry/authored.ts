@@ -6,6 +6,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { slash } from "../contracts/must.ts";
 
 /** 調べない、定義のフォルダーの直下のフォルダー。trials は採用前の試作、samples は見本で、置き方は生成と型検査の入口が確かめる。 */
 const skipped: readonly string[] = ["trials", "samples"];
@@ -52,7 +53,7 @@ function besides(dir: string): readonly string[] {
     .flatMap((e) =>
       e.isDirectory()
         ? readdirSync(join(dir, e.name), { recursive: true, encoding: "utf8" })
-            .map((f) => `${e.name}/${f.replaceAll("\\", "/")}`)
+            .map((f) => `${e.name}/${slash(f)}`)
             .filter((f) => code.test(f))
         : code.test(e.name) && e.name !== "definition.ts"
           ? [e.name]

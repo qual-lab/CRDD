@@ -1,5 +1,5 @@
 import {all,bind,choose,equals,event,messages,not,present,raised,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
-import type {CreateMeetingMethods as Methods,CreateMeetingScope as Scope,Input,LeavePurpose,Message,MessageAnswer} from '@ui/Workbench/screens/SCR-000036'
+import type {CreateMeetingMethods as Methods,CreateMeetingScope as Scope,Input} from '@ui/Workbench/screens/SCR-000036'
 import type {Model} from '@ui/Workbench/screens/SCR-000026'
 type Box=Readonly<Record<string,Value>>
 const words=(value:Value):Placed=>({value})
@@ -67,11 +67,6 @@ const minutesFields=():readonly Placed[]=>{
   muted('CarryNote',str('Workbench.Meetings.CarryNote'))
  ]
 }
-let issued=0
-/** 要求ごとの番号。同じ内容の確認を続けて出しても、別の要求として扱う。 */
-const newId=()=>'g'+(++issued)
-/** 答えを受けた確認。二度目の答えで、もう一度動かさない。 */
-const answered=new WeakSet<Message>()
 const blankOf=(model:Model):Input=>({title:'',held:model.today+'T10:00',people:[model.me],summary:'',agenda:[{id:'01',title:'',text:''}],carry:[]})
 const same=(a:Input,b:Input)=>JSON.stringify(a)===JSON.stringify(b)
 export default {
@@ -89,7 +84,6 @@ export default {
   failure:{type:'str?',state:true,note:'登録できなかった理由'},
   sent:{type:'text?',state:true,note:'いまの入力から出した、結果が分からない依頼の番号'},
   told:{type:'str?',state:true,note:'以前の依頼を照会した結果'},
-  request:{type:'Message?',state:true},
   pending:{type:'Topics.Request[]',note:'結果が分からない登録の依頼',get:({model}:Scope)=>model.requests.filter(x=>x.target==='meeting')},
   unsure:{type:'boolean',note:'登録の結果が分からないか。二重に登録しないよう、確かめるまで登録できない',get:({pending}:Scope)=>!!pending.length},
   lacks:{type:'Lacks',note:'空のまま残っている必須の欄と、開催日時より後の会議から引き継ごうとした宿題',get:({checked,input:x,model}:Scope)=>({carry:!!x.held&&model.actions.some(a=>x.carry.includes(a.id)&&(model.meetings.find(m=>m.id===a.source?.meeting)?.held??'')>=x.held),title:checked&&!x.title.trim(),held:checked&&!x.held,people:checked&&!x.people.length})},
@@ -102,8 +96,7 @@ export default {
  events:{
   execute:{args:['Topics.Command'],returns:'Topics.Outcome',note:'登録と、結果の照会の要求。答え方は、トピック（SCR-000026）と同じ。登録できたら created に番号を返す'},
   created:{args:['text'],note:'登録した会議の番号。置く側は、この画面を閉じて、その会議を選ぶ'},
-  close:{note:'登録せずに閉じる要求'},
-  decideLeave:{args:['text','boolean'],note:'confirmLeave への答え。true なら入力を破棄して離れてよい。答えた時点では入力を消さない'}
+  close:{note:'登録せずに閉じる要求'}
  },
  methods:{
   fill:{args:['InputPart','text'],run:({input:x,setInput}:MinutesState,part:'title'|'held'|'summary',value:string)=>setInput({...x,[part]:value})},
@@ -128,19 +121,14 @@ export default {
    setSent(undefined);setTold(undefined)
    if(r.status==='Done'&&r.created)created(r.created);else setFailure(r.text)
   }},
-  unsaved:{public:true,returns:'boolean',note:'書きかけの入力があるか',run:({written}:Methods)=>written},
-  requestClose:{public:true,note:'閉じる要求。書きかけの入力があれば、先に確かめる',run:({unsaved,close,setRequest}:Methods)=>{if(unsaved())setRequest({id:newId(),kind:'Workbench.CreateMeeting.Discard'});else close()}},
-  confirmLeave:{public:true,args:['text','LeavePurpose'],note:'失う内容と目的を示して利用者に確かめ、受け取った番号を添えて decideLeave で答える',run:({setRequest}:Methods,turn:string,purpose:LeavePurpose)=>setRequest({id:newId(),kind:'Workbench.CreateMeeting.LeaveWithInput',args:{turn,purpose}})},
-  settle:{args:['MessageAnswer'],note:'確認への答え。待っている確認と違う答えと、二度目の答えは使わない',run:({request,setRequest,decideLeave,close}:Methods,to:MessageAnswer)=>{
-   if(!request||request.id!==to.id||answered.has(request))return
-   answered.add(request);setRequest(undefined)
-   if(request.kind==='Workbench.CreateMeeting.LeaveWithInput')decideLeave(request.args.turn,to.answer==='confirm')
-   else if(to.answer==='confirm')close()
-  }}
+  requestClose:{public:true,note:'閉じる要求。書きかけの入力があれば、先に確かめる',run:({written,close,ask}:Methods)=>{if(written)ask('Discard');else close()}}
  },
+ guards:{LeaveGuard:{when:'written',ask:'LeaveWithInput'}},
  messages:{
-  Discard:{key:'K001',note:'書きかけの入力を残したまま閉じる前',events:asked,priority:'Normal',composition:discard(str('Workbench.Shared.DiscardLoss'))},
-  LeaveWithInput:{key:'K004',note:'書きかけの入力を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{turn:'text',purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.CreateMeeting.LeaveLoss'))}
+  Discard:{key:'K001',note:'書きかけの入力を残したまま閉じる前',events:asked,
+   confirm:({close}:Methods)=>close(),
+   priority:'Normal',composition:discard(str('Workbench.Shared.DiscardLoss'))},
+  LeaveWithInput:{key:'K004',note:'書きかけの入力を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.CreateMeeting.LeaveLoss'))}
  },
  composition:{group:[
   frame('Form',{...stack,Gap:'L6'},[
@@ -150,6 +138,6 @@ export default {
    failure,
    frame('Acts',{...row,Justify:'End'},[button('Cancel',str('Standard.Action.Cancel'),event('requestClose')),button('Save',str('Workbench.CreateMeeting.Save'),event('save'),{disabled:bind('unsure')},'Primary')])
   ]),
-  messages('request',event('settle',raised(0)))
+  messages()
  ]}
 } satisfies ScreenDefinition

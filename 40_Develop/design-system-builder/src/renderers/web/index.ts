@@ -17,6 +17,7 @@ export {
   type Styled,
   solid,
 } from "./appearance.ts";
+export { asked, lapsing, passing, settling } from "./asking.ts";
 export { useUnloadGuard } from "./back.ts";
 export { filled, start, useBehaved, useKept } from "./behave.ts";
 export {

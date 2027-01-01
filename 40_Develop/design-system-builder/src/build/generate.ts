@@ -9,7 +9,7 @@ import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Definition } from "../contracts/attributes.ts";
 import { reserved, setterOf } from "../contracts/composition.ts";
-import { must } from "../contracts/must.ts";
+import { must, slash } from "../contracts/must.ts";
 import { headOf } from "../contracts/normalize.ts";
 import { warn } from "../contracts/notice.ts";
 import {
@@ -31,7 +31,8 @@ import { generatedOf, rulesAt, screenModule, uiModule } from "./prepare.ts";
 import { type Read, rulesOf } from "./rules.ts";
 import { readingOf, writeSamples } from "./samples.ts";
 
-const slash = (p: string) => p.replaceAll("\\", "/");
+/** 確認を出す処理の名前。処理だけが受け取る。 */
+const askName = "ask";
 /** 定義の関数を写し、構成と関数のどこからも使わない名前と、配置の呼び方の誤りを知らせる。 */
 function rulesFor(
   where: string,
@@ -49,6 +50,7 @@ function rulesFor(
       initials,
       methods: Object.keys(s.methods ?? {}),
       exposes,
+      asking: s.asking,
     });
   if (code !== undefined) put(out, code);
   const setters = new Map(
@@ -64,6 +66,7 @@ function rulesFor(
         ...s.methods,
       }),
       ...setters.keys(),
+      ...(s.asking?.waits ? [askName] : []),
       ...((s.variants?.length ?? 0) > 1 ? ["variant"] : []),
       // 自身の属性の値。どの属性を読むかは、接続が確かめる。
       ...("attributes" in s ? ["styles"] : []),

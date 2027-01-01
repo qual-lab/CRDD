@@ -1,5 +1,5 @@
 import {all,any,bind,choose,concat,equals,event,messages,nodes,not,present,raised,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
-import type {Action,Choice,EntryKind,Input,LeavePurpose,Message,MessageAnswer,Model,Moment,Reference,Report,Terms,Topic,TopicState,TopicsMethods as Methods,TopicsScope as Scope} from '@ui/Workbench/screens/SCR-000026'
+import type {Asked,Action,Choice,EntryKind,Input,Model,Moment,Reference,Report,Terms,Topic,TopicState,TopicsMethods as Methods,TopicsScope as Scope} from '@ui/Workbench/screens/SCR-000026'
 type Box=Readonly<Record<string,Value>>
 const words=(value:Value):Placed=>({value})
 const row={Direction:'Horizontal',Align:'Center',Wrap:true,Gap:'L4'}
@@ -58,11 +58,6 @@ const listNotice:Placed={...frame('ListNotices',{...stack,PaddingBlock:'L4',Padd
 const outcome:Placed=when(present('notice'),{...paragraph('Notice',bind('notice')),props:{role:'Status'}})
 const lowPage={Area:{Header:{Container:{MaxHeight:{value:65,unit:'%'},Scroll:'Vertical'}}},Body:{Container:{Scroll:'Vertical'}}}
 const lowRegion={Container:{MinHeight:'Semantic.Base.Structural.Region.MinHeight'}}
-let issued=0
-/** 要求ごとの番号。同じ内容の確認を続けて出しても、別の要求として扱う。 */
-const newId=()=>'t'+(++issued)
-/** 答えを受けた確認。二度目の答えで、もう一度動かさない。 */
-const answered=new WeakSet<Message>()
 const states:Readonly<Record<TopicState,Readonly<{label:Str;tone:'Accent'|'Warning'|'Success'|'Muted'}>>>={
  Open:{label:str('Workbench.Topics.State.Open'),tone:'Accent'},
  Waiting:{label:str('Workbench.Topics.State.Waiting'),tone:'Warning'},
@@ -290,7 +285,6 @@ export default {
   failure:{type:'str?',state:true,note:'保存できなかった理由'},
   sent:{type:'text?',state:true,note:'いまの欄から出した、結果が分からない依頼の番号。この依頼の結果だけで、欄を閉じる'},
   result:{type:'Result?',state:true,note:'最後の操作の結果と、その対象'},
-  request:{type:'Message?',state:true,resets:['memoryId']},
   fresh:{type:'boolean',note:'まだ選び直していない、新しい対象が着いているか',get:({arrival,taken}:Scope)=>!!arrival&&taken!==arrival.turn},
   terms:{type:'Terms',note:'新しい対象が着いたら、その対象を一覧で見失わないよう条件を外す',get:({arrival,given}:Scope)=>given&&given.turn===(arrival?.turn??0)?given:empty},
   filtered:{type:'boolean',get:({terms}:Scope)=>!!(terms.query||terms.owner||terms.state)},
@@ -352,14 +346,14 @@ export default {
   open:{args:['Reference'],note:'会議・宿題・作業・ファイルの、記録がある画面へ進む要求'},
   switchTo:{args:['text'],note:'宿題の一覧（homework）へ切り替える要求。元の画面へ戻る手がかりは変えない'},
   create:{note:'トピックを新しく作る画面を重ねる要求。選んでいるトピックは渡さない'},
-  goBack:{note:'元の画面へ戻る要求'},
-  decideLeave:{args:['text','boolean'],note:'confirmLeave への答え。true なら入力を破棄して離れてよい。答えた時点では入力を消さない'}
+  goBack:{note:'元の画面へ戻る要求'}
  },
  methods:{
+  changeView:{args:['text'],note:'表示の切替。いま見せている表示を選び直したときは、何も頼まない',run:({switchTo}:Methods,id:string)=>{if(id!=='topics')switchTo(id)}},
   show:{args:['Display'],run:({setDisplay}:Methods,to:'both'|'detail')=>setDisplay(to)},
   keep:{args:['text','number'],note:'利用者の選択として覚える。対象のない結果は、次の対象を選んだら消す',run:({arrival,result,setResult,setChosenId,setChosenStep,setTaken}:Methods,id:string,step:number)=>{setChosenId(id);setChosenStep(step);setTaken(arrival?.turn);if(result&&!result.target)setResult(undefined)}},
-  choose:{args:['text'],note:'別のトピックを選ぶ。書きかけの入力があれば、先に確かめる',run:({selectedId,written,keep,setForm,setRequest}:Methods,id:string)=>{
-   if(id!==selectedId&&written){setRequest({id:newId(),kind:'Workbench.Topics.Discard',args:{next:id}});return}
+  choose:{args:['text'],note:'別のトピックを選ぶ。書きかけの入力があれば、先に確かめる',run:({selectedId,written,keep,setForm,ask}:Methods,id:string)=>{
+   if(id!==selectedId&&written){ask('Discard',{next:id});return}
    if(id!==selectedId)setForm(undefined)
    keep(id,1)
   }},
@@ -380,7 +374,7 @@ export default {
    afterUpdate(()=>children.Editor?.focus())
   }},
   fill:{args:['InputPart','text'],run:({input:x,setInput}:Methods,part:keyof Input,value:string)=>setInput({...x,[part]:value})},
-  askClose:{run:({written,close,setRequest}:Methods)=>{if(written)setRequest({id:newId(),kind:'Workbench.Topics.Discard',args:{next:''}});else close()}},
+  askClose:{run:({written,close,ask}:Methods)=>{if(written)ask('Discard',{next:''});else close()}},
   close:{note:'入力の欄を閉じ、欄を開いた節へ戻る',run:({form,setForm,setSent,setFailure,afterUpdate,children}:Methods)=>{
    setForm(undefined);setSent(undefined);setFailure(undefined)
    const section=form?.mode==='Edit'?'now':form?.mode==='Decide'?'decisions':'events'
@@ -399,7 +393,7 @@ export default {
    setResult({target:f.target,text:r.text});setSpot({id:f.target,section,row:''});close()
    afterUpdate(()=>children.TopicSections?.visit(section))
   }},
-  askRemove:{run:({topic,setRequest}:Methods)=>{if(topic)setRequest({id:newId(),kind:'Workbench.Topics.RemoveTopic',args:{id:topic.id,title:topic.title,revision:topic.revision}})}},
+  askRemove:{run:({topic,ask}:Methods)=>{if(topic)ask('RemoveTopic',{id:topic.id,title:topic.title,revision:topic.revision})}},
   remove:{args:['text','number'],note:'消した後は、何も選ばず、一覧の側で結果を示す',run:({execute,setResult,setChosenId,setChosenStep,arrival,setTaken,waiting,afterUpdate,children}:Methods,id:string,revision:number)=>{
    if(waiting)return
    const r=execute({do:'removeTopic',id,revision})
@@ -416,18 +410,6 @@ export default {
    setSent(undefined)
    if(r.status==='Done')close();else setFailure(r.text)
   }},
-  unsaved:{public:true,returns:'boolean',note:'未保存の入力があるか',run:({written}:Methods)=>written},
-  confirmLeave:{public:true,args:['text','LeavePurpose'],note:'失う内容と目的を示して利用者に確かめ、受け取った番号を添えて decideLeave で答える',run:({setRequest}:Methods,turn:string,purpose:LeavePurpose)=>setRequest({id:newId(),kind:'Workbench.Topics.LeaveWithInput',args:{turn,purpose}})},
-  settle:{args:['MessageAnswer'],note:'確認への答え。待っている確認と違う答えと、二度目の答えは使わない',run:({request,setRequest,decideLeave,keep,setForm,close,remove}:Methods,to:MessageAnswer)=>{
-   if(!request||request.id!==to.id||answered.has(request))return
-   answered.add(request);setRequest(undefined)
-   const go=to.answer==='confirm'
-   if(request.kind==='Workbench.Topics.LeaveWithInput'){decideLeave(request.args.turn,go);return}
-   if(!go)return
-   if(request.kind==='Workbench.Topics.RemoveTopic')remove(request.args.id,request.args.revision)
-   else if(request.args.next){setForm(undefined);keep(request.args.next,1)}
-   else close()
-  }},
   focus:{public:true,note:'内容へ焦点を移す。部分を指して開いたときと、参照先から戻ったときは、その節か、進んだ行へ移す',run:({arrival,fresh,spot,selectedId,homework,topic,narrow,step,children}:Methods)=>{
    const section=fresh?arrival?.part:spot?.id===selectedId?spot.section:undefined,
     row=fresh||!section?-1:(section==='homework'?homework:section==='links'?topic?.links??[]:[]).findIndex(x=>x.to.item===spot?.row)
@@ -436,15 +418,21 @@ export default {
    else (narrow&&!step?children.Listing:children.Detail??children.Listing)?.focus()
   }}
  },
+ guards:{LeaveGuard:{when:'written',ask:'LeaveWithInput'}},
+ asking:{resets:['memoryId']},
  messages:{
-  Discard:{key:'K002',note:'書きかけの入力を残したまま、欄を閉じるか、別のトピックを選ぶ前。next は選ぼうとしたトピック',args:{next:'text'},events:asked,priority:'Normal',composition:discard(str('Workbench.Shared.DiscardLoss'))},
-  LeaveWithInput:{key:'K006',note:'書きかけの入力を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{turn:'text',purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.Topics.LeaveLoss'))},
-  RemoveTopic:{key:'K005',note:'トピックを削除する前。参照されていないときだけ出す',args:{id:'text',title:'text',revision:'number'},events:asked,priority:'Normal',composition:confirm(str('Workbench.Topics.Message.Remove'),str('Workbench.Topics.Message.RemoveLoss',{id:bind('args.id'),title:bind('args.title')}),str('Standard.Action.Delete'))}
+  Discard:{key:'K002',note:'書きかけの入力を残したまま、欄を閉じるか、別のトピックを選ぶ前。next は選ぼうとしたトピック',args:{next:'text'},events:asked,
+   confirm:({setForm,keep,close}:Methods,{next}:Asked<'Discard'>)=>{if(next){setForm(undefined);keep(next,1)}else close()},
+   priority:'Normal',composition:discard(str('Workbench.Shared.DiscardLoss'))},
+  LeaveWithInput:{key:'K006',note:'書きかけの入力を残したまま、別の画面・使用先へ移るか、ログアウトする前',args:{purpose:'LeavePurpose'},events:asked,priority:'Normal',composition:leave(str('Workbench.Topics.LeaveLoss'))},
+  RemoveTopic:{key:'K005',note:'トピックを削除する前。参照されていないときだけ出す',args:{id:'text',title:'text',revision:'number'},events:asked,
+   confirm:({remove}:Methods,{id,revision}:Asked<'RemoveTopic'>)=>remove(id,revision),
+   priority:'Normal',composition:confirm(str('Workbench.Topics.Message.Remove'),str('Workbench.Topics.Message.RemoveLoss',{id:bind('args.id'),title:bind('args.title')}),str('Standard.Action.Delete'))}
  },
  composition:{group:[
   {part:'Content',of:'MainContent.Base',appearance:lowPage,props:{heading:true,narrow:bind('narrow'),panel:{name:'TopicView',value:'topics'}},slots:{
    title:[text('Title','HeadingLarge',name,{lines:'Keep'})],
-   views:[{part:'Views',of:'Tabs.Primary',props:{label:str('Workbench.Topics.Views'),options:[{id:'topics',label:str('Workbench.Topics.View.Topics')},{id:'homework',label:str('Workbench.Topics.View.Homework')}],value:'topics',onChange:event('switchTo',raised()),panel:'TopicView'}}],
+   views:[{part:'Views',of:'Tabs.Primary',props:{label:str('Workbench.Topics.Views'),options:[{id:'topics',label:str('Workbench.Topics.View.Topics')},{id:'homework',label:str('Workbench.Topics.View.Homework')}],value:'topics',onChange:event('changeView',raised()),panel:'TopicView'}}],
    actions:[frame('Tools',{...row,Gap:'L3'},[back,when(all(ready,editable,closed),button('Create',str('Workbench.Topics.Create'),event('create'))),refresh])],
    filter:[when(all(ready,any(not('narrow'),equals('step',0))),{part:'Filter',of:'FilterBar.Primary',props:{label:str('Workbench.Topics.Search'),keepClear:true,value:bind('terms.query'),onChange:event('search','query',raised()),reset:choose('filtered',event('clearTerms')),shown:bind('shown.length'),total:bind('model.topics.length')},children:[
     {part:'ByOwner',of:'Select.Compact',props:{label:str('Workbench.Topics.Owner'),value:bind('terms.owner'),options:bind('ownerOptions'),onChange:event('search','owner',raised())}},
@@ -458,6 +446,6 @@ export default {
     unread(name)
    ]
   }},
-  messages('request',event('settle',raised(0)))
+  messages()
  ]}
 } satisfies ScreenDefinition

@@ -19,6 +19,7 @@ import {
   type IconUse,
   iconType,
   type Placement,
+  type Plan,
   plan,
 } from "../contracts/placement.ts";
 import {
@@ -38,7 +39,7 @@ import {
   partDocument,
   screenDocument,
 } from "./document.ts";
-export type PartRecord = {
+type PartRecord = {
   part: Part;
   revision: number;
   assetVersion: string;
@@ -100,6 +101,8 @@ export type Usage = {
   screens: readonly ScreenRecord[];
   /** 範囲にある、構成を持つ UI と画面のすべて。所属する画面を含む。 */
   views: readonly ViewRecord[];
+  /** 構成を持つ定義の ID → 検査を終えた配置。 */
+  plans: ReadonlyMap<string, Plan>;
 };
 export function capture(
   source: string,
@@ -335,6 +338,7 @@ export function usageOf(
     parts,
     screens,
     views,
+    plans,
   };
 }
 /** 一つの定義を使う部品と画面。間に別の部品を挟むものも含む。 */

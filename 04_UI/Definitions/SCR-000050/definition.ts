@@ -1,5 +1,5 @@
 import {all,any,bind,choose,concat,equals,event,messages,nodes,not,present,raised,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
-import type {Command,ExternalTransferMethods as Methods,ExternalTransferScope as Scope,Message,MessageAnswer} from '@ui/Workbench/screens/SCR-000050'
+import type {Asked,Command,ExternalTransferMethods as Methods,ExternalTransferScope as Scope} from '@ui/Workbench/screens/SCR-000050'
 type Box=Readonly<Record<string,Value>>
 const words=(value:Value):Placed=>({value})
 const row={Direction:'Horizontal',Align:'Center',Wrap:true,Gap:'L4'}
@@ -50,11 +50,6 @@ const checkTone=(path:string)=>choose(equals(path,'Done'),'Success',choose(equal
 const checkList=(id:string,label:Value,of:string,more:Box={}):Placed=>listOf(id,label,of,str('Workbench.Shared.NoChecks'),{title:bind('x.label'),overline:bind('x.at'),supporting:bind('x.detail'),...more},[badge(id+'State',checkLabel('x.state'),checkTone('x.state'))])
 const lowPage={Area:{Header:{Container:{MaxHeight:{value:65,unit:'%'},Scroll:'Vertical'}}},Body:{Container:{Scroll:'Vertical'}}}
 const lowRegion={Container:{MinHeight:'Semantic.Base.Structural.Region.MinHeight'}}
-let issued=0
-/** 要求ごとの番号。同じ内容の確認を続けて出しても、別の要求として扱う。 */
-const newId=()=>'t'+(++issued)
-/** 答えを受けた確認。二度目の答えで、もう一度動かさない。 */
-const answered=new WeakSet<Message>()
 const name=str('Workbench.Function.Transfer'),ready=equals('model.status','Ready')
 const stage=(path:string)=>choose(equals(path,'Draft'),str('Workbench.ExternalTransfer.Draft'),choose(equals(path,'Sent'),str('Workbench.ExternalTransfer.Sent'),choose(equals(path,'Unknown'),str('Workbench.ExternalTransfer.Unknown'),choose(equals(path,'Blocked'),str('Workbench.ExternalTransfer.Blocked'),str('Workbench.ExternalTransfer.Failed')))))
 const tone=(path:string)=>choose(equals(path,'Draft'),'Neutral',choose(equals(path,'Sent'),'Success',choose(equals(path,'Unknown'),'Warning','Error')))
@@ -131,7 +126,6 @@ export default {
   chosen:{type:'Range?',state:true,resets:['memoryId'],note:'選び直した範囲と、その送信。別の送信には使わない。省くと、許可された内容のすべて'},
   checked:{type:'boolean',state:true,default:false,note:'選び残しを示すか'},
   result:{type:'Result?',state:true,note:'最後の操作の結果と、その対象'},
-  request:{type:'Message?',state:true,resets:['memoryId']},
   selectedId:{type:'text',get:({model,arrival,picked}:Scope)=>(arrival&&arrival.turn>(picked?.turn??0)?arrival.item:picked?.item)??model.transfers[0]?.id??''},
   transfer:{type:'Transfer?',get:({model,selectedId}:Scope)=>model.transfers.find(x=>x.id===selectedId)},
   away:{type:'boolean',note:'元の仕事が、使用中でないリポジトリにあるか。仕事は使用中のリポジトリの中だけで開くため、違う間は開く操作を出さない',get:({transfer,current}:Scope)=>!!transfer?.link&&transfer.repository.id!==current},
@@ -158,9 +152,9 @@ export default {
    if(to<=0)afterUpdate(()=>{const at=model.transfers.findIndex(x=>x.id===selectedId);if(at<0||!children.Transfers?.focus(at))children.Listing?.focus()})
   }},
   chooseItems:{args:['text[]'],run:({selectedId,setChosen}:Methods,to:readonly string[])=>setChosen({transfer:selectedId,items:[...to]})},
-  askSend:{run:({model,transfer,range,sendable,pending,setChecked,setRequest}:Methods)=>{
+  askSend:{run:({model,transfer,range,sendable,pending,setChecked,ask}:Methods)=>{
    setChecked(true)
-   if(transfer&&transfer.state==='Draft'&&sendable&&range.length&&!pending.length)setRequest({id:newId(),kind:'Workbench.ExternalTransfer.ConfirmSend',args:{transfer:transfer.id,to:transfer.to,items:range,names:transfer.items.filter(x=>range.includes(x.id)).map(x=>x.label).join('、'),kept:transfer.kept,revision:model.revision}})
+   if(transfer&&transfer.state==='Draft'&&sendable&&range.length&&!pending.length)ask('ConfirmSend',{transfer:transfer.id,to:transfer.to,items:range,names:transfer.items.filter(x=>range.includes(x.id)).map(x=>x.label).join('、'),kept:transfer.kept,revision:model.revision})
   }},
   openFrom:{run:({transfer,away,open}:Methods)=>{if(transfer?.link&&!away)open(transfer.link)}},
   act:{args:['Command'],note:'確かめた内容で求める。結果が分からない依頼がある間は、もう一度求めない',run:({pending,execute,selectedId,setResult,afterUpdate,children}:Methods,command:Command)=>{
@@ -173,15 +167,13 @@ export default {
    setResult({target:selectedId,text:r.status==='Unknown'?str('Workbench.Shared.StillUnsure'):r.text});afterUpdate(()=>children.Detail?.focus())
   }},
   update:{run:({refresh:again,selectedId,setResult}:Methods)=>{const ok=again();setResult({target:selectedId,text:ok?str('Workbench.Shared.Refreshed'):str('Workbench.Shared.RefreshFailed')})}},
-  focus:{public:true,note:'内容へ焦点を移す',run:({narrow,step,children}:Methods)=>(narrow&&!step?children.Listing:children.Detail??children.Listing)?.focus()},
-  settle:{args:['MessageAnswer'],note:'確認への答え。待っている確認と違う答えと、二度目の答えは使わない',run:({request,setRequest,act}:Methods,to:MessageAnswer)=>{
-   if(!request||request.id!==to.id||answered.has(request))return
-   answered.add(request);setRequest(undefined)
-   if(to.answer==='confirm')act({do:'send',transfer:request.args.transfer,items:request.args.items,revision:request.args.revision})
-  }}
+  focus:{public:true,note:'内容へ焦点を移す',run:({narrow,step,children}:Methods)=>(narrow&&!step?children.Listing:children.Detail??children.Listing)?.focus()}
  },
+ asking:{resets:['memoryId']},
  messages:{
-  ConfirmSend:{key:'K002',note:'外部へ送る前。示した範囲だけを送る',args:{transfer:'text',to:'text',items:'text[]',names:'text',kept:'text',revision:'text'},events:asked,priority:'Normal',composition:confirm(
+  ConfirmSend:{key:'K002',note:'外部へ送る前。示した範囲だけを送る',args:{transfer:'text',to:'text',items:'text[]',names:'text',kept:'text',revision:'text'},events:asked,
+   confirm:({act}:Methods,{transfer,items,revision}:Asked<'ConfirmSend'>)=>act({do:'send',transfer,items,revision}),
+   priority:'Normal',composition:confirm(
    str('Workbench.ExternalTransfer.Send.Title',{to:bind('args.to')}),str('Workbench.ExternalTransfer.Send.Loss',{names:bind('args.names'),kept:bind('args.kept')}),str('Workbench.ExternalTransfer.Send'),'Primary')}
  },
  composition:{group:[
@@ -195,6 +187,6 @@ export default {
     unread(name)
    ]
   }},
-  messages('request',event('settle',raised(0)))
+  messages()
  ]}
 } satisfies ScreenDefinition

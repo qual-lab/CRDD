@@ -136,7 +136,7 @@ const generated = [
   "Trials",
   "Viewer",
 ];
-/** 同時に動かす、製品と閲覧画面の生成の数。製品の子プロセスは、画面の束をさらに並べて作る。 */
+/** 同時に動かす、製品と閲覧画面の生成の数。 */
 const together = 3;
 /** 出力先。指定がなければ、対象のリポジトリの既定の場所。 */
 export const outputOf = ({ root, out }: Options): string =>

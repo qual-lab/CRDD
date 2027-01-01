@@ -4,6 +4,7 @@
  * @responsibility 部品をどこに置き、何を渡し、どの条件で見せ、どの操作を外へ伝えるかを、描画の技術に依存しないデータとして表す。React・DOM・CSS・ブラウザーの処理は持たない。
  * @trace ARCH-000003
  */
+import type { Asking } from "./asking.ts";
 import type { MessageSpec } from "./messages.ts";
 import type {
   Contract,
@@ -185,6 +186,8 @@ export type Composed = {
   messages?: Readonly<Record<string, MessageSpec & { composition: Placed }>>;
   /** この定義の契約（interfaces）。配置の対応の漏れと、契約ごとの一覧に使う。 */
   pacts?: Readonly<Record<string, Pact>>;
+  /** 確認と、離れる前の確認の宣言。実行時の共通の処理へつなぐ。 */
+  asking?: Asking;
   composition: Placed;
 };
 /** 状態の更新関数の名前。 */
