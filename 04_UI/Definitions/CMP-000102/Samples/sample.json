@@ -1,0 +1,107 @@
+{
+ "page": {
+  "category": "Inputs",
+  "path": "Components/TimePicker/time_picker.html",
+  "viewpoint": "直接の入力と一覧の選択、間隔、範囲、選べない時刻の扱いを確かめます。",
+  "format": "interaction"
+ },
+ "properties": {
+  "label": "開始時刻",
+  "value": "10:00",
+  "now": "09:41"
+ },
+ "options": {
+  "内容": {
+   "選択済み": {
+    "value": "10:00"
+   },
+   "未選択": {
+    "value": ""
+   },
+   "間隔に合わない値": {
+    "value": "10:07",
+    "minuteStep": 15
+   }
+  },
+  "間隔": {
+   "1分": {},
+   "15分": {
+    "minuteStep": 15
+   }
+  },
+  "範囲": {
+   "制限なし": {},
+   "9:30〜18:00": {
+    "min": "09:30",
+    "max": "18:00"
+   }
+  },
+  "操作": {
+   "操作可": {},
+   "無効": {
+    "disabled": true
+   }
+  }
+ },
+ "card": {
+  "properties": {
+   "a": "10:00"
+  },
+  "composition": {
+   "group": [
+    {
+     "part": "Chosen",
+     "of": "TimePicker.Primary",
+     "props": {
+      "label": "選択",
+      "value": {
+       "$": "bind",
+       "path": "a"
+      },
+      "now": "09:41"
+     }
+    },
+    {
+     "part": "Step",
+     "of": "TimePicker.Primary",
+     "props": {
+      "label": "15分ごと",
+      "value": "10:07",
+      "now": "09:41",
+      "minuteStep": 15
+     }
+    },
+    {
+     "part": "Limited",
+     "of": "TimePicker.Primary",
+     "props": {
+      "label": "範囲の制限",
+      "value": "09:30",
+      "now": "09:41",
+      "min": "09:30",
+      "max": "11:00"
+     }
+    },
+    {
+     "part": "Off",
+     "of": "TimePicker.Primary",
+     "props": {
+      "label": "無効",
+      "value": "10:00",
+      "now": "09:41",
+      "disabled": true
+     }
+    }
+   ]
+  }
+ },
+ "states": {
+  "only": [
+   "Default",
+   "Disabled"
+  ]
+ },
+ "view": {
+  "width": 240
+ }
+}

@@ -27,10 +27,10 @@ export default {
   }
  },
  // 範囲の中では日付の位置を中心に印を描き、外では、範囲の端に向きと元の日付の文字を出す。選択と焦点は行が持つ。
- composition:{part:'Container',of:'@Region',props:{role:choose(present('side'),'None','Picture'),label:choose(not(present('side')),name),title:choose(present('side'),bind('label'),name)},
+ composition:{part:'Full',of:'Tooltip.Primary',props:{label:name,show:not(present('side'))},children:[{part:'Container',of:'@Region',root:true,props:{role:choose(present('side'),'None','Picture'),label:choose(not(present('side')),name)},
   appearance:choose(present('side'),{Position:'Absolute',Anchor:choose(before,'Left','Right'),X:{value:bind('offset'),unit:'%'},PaddingInline:style('Outside.PaddingInline')},{Position:'Absolute',Anchor:'Center',X:{value:bind('offset'),unit:'%'},Width:{value:bind('size'),unit:'px'},Height:{value:bind('size'),unit:'px'}}),children:[
    {part:'Mark',of:'@Region',when:not(present('side')),appearance:choose(equals('variant','Milestone'),{HeightMode:'Fill',Rotate:45,Fill:style('Mark.Fill')},{HeightMode:'Fill',Radius:{value:50,unit:'%'},Fill:style('Mark.Fill')})},
    {group:[{part:'Outside',of:'Text.BodySmall',omit:[{parts:["Container.Position","Container.Anchor","Container.X","Container.Y","Container.Left","Container.Right","Container.Top","Container.Bottom"],reason:"位置は日付と見えている範囲から決まる"}],props:{lines:'Keep'},
    children:[{value:concat(choose(before,'← ',''),choose(present('label'),concat(bind('label'),' '),''),bind('dateText'),choose(after,' →',''))}]}],when:present('side')}
-  ]}
+  ]}]}
 } satisfies Definition

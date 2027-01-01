@@ -1,15 +1,34 @@
 /**
  * 画面遷移と Message の一覧の表示。
  *
- * @responsibility 四つの見方・選んだ画面・絞り込みを持ち、切り替えても保つ。確認・通知と、定義だけでは決まらない所の一覧も示す。関係を足したり消したりしない。
+ * @responsibility 四つの見方・選んだ画面・絞り込みを持ち、切り替えても保つ。図は共通のキャンバスへ渡し、選んだものの移動を一覧で示す。確認・通知と、定義だけでは決まらない所の一覧も示す。関係を足したり消したりしない。
  * @trace ARCH-000003
  */
 import { must } from "../../contracts/must.ts";
-import type { Grade, Outcome, Width } from "../../flow/model.ts";
+import {
+  beyond,
+  type Grade,
+  type Outcome,
+  overlaid,
+  type SceneKind,
+  type Width,
+} from "../../flow/model.ts";
+import type { Chosen } from "../canvas/board.ts";
+import { desk } from "../canvas/desk.ts";
 import { create, field, find } from "../common/dom.ts";
+import {
+  axesEvent,
+  type Axes,
+  here,
+  products,
+  themesOf,
+  usable,
+} from "../common/index.ts";
+import { viewports } from "../common/viewport.ts";
+import { panels } from "./flow-detail.ts";
+import { type Drawn, drawings, type Scope } from "./flow-drawing.ts";
 import { type FlowPage, grades, indexOf, type Item } from "./flow-book.ts";
 import { details, widthNames } from "./flow-entry.ts";
-import { maps, type Scope } from "./flow-map.ts";
 
 const modes = {
   whole: "全体",
@@ -19,13 +38,19 @@ const modes = {
 } as const;
 type Mode = keyof typeof modes;
 const leads: Readonly<Record<Mode, string>> = {
-  whole: "どんな画面があり、それぞれにいくつの場面と操作があるかを示します。",
+  whole:
+    "どんな画面があり、どこから移れるかを示します。線は主な導線だけです。画面か線を選ぶと、出入りする移動をすべて示します。",
   between:
-    "選んだ画面に出入りする移動です。行き先を持たない外への要求は「画面の中」で示します。共通の規則で枠のどこからでも移れるものは、規則として一つにまとめ、個別の操作とは分けて示します。",
+    "画面の間の個別の移動です。枠のどこからでも移れる共通の操作は、枠か移る先を選ぶと、まとめて示します。",
   control:
-    "いくつもの操作が通る、移動の入口・離れる前の確認・後始末です。行き先の組み合わせへは広げず、規則を一度だけ示します。",
+    "いくつもの操作が通る、移動の入口・離れる前の確認・後始末です。着く画面への線は、規則を選ぶと示します。",
   inside:
-    "選んだ画面の中の場面と、その間の移動です。囲みの中へ入る移動は囲みで分かるため、線を引きません。",
+    "一つの画面の中の場面と、その間の移動です。置く側が続きを決める要求への線は、選ぶと示します。",
+};
+/** 見本を描く大きさ。 */
+const sheets: Readonly<Record<Width, { width: number; height: number }>> = {
+  wide: { width: must(viewports.desktop).w, height: must(viewports.desktop).h },
+  narrow: { width: must(viewports.mobile).w, height: must(viewports.mobile).h },
 };
 const tidy = (id: string) => encodeURIComponent(id).replaceAll("%", "_");
 export function flow(root: HTMLElement): void {
@@ -33,72 +58,99 @@ export function flow(root: HTMLElement): void {
       find("script.flowData", root).textContent ?? "",
     ) as FlowPage,
     index = indexOf(book),
-    { scenes, rules, moves: all, label, trail, viewOf } = index,
-    [tabs, tools, board, detail, list, limits, rows] = [
-      "modes",
-      "tools",
-      "board",
-      "detail",
-      "list",
-      "limits",
-      "messages",
-    ].map((x) => find(`[data-flow-${x}]`, root)) as [
-      HTMLElement,
-      HTMLElement,
-      HTMLElement,
-      HTMLElement,
-      HTMLElement,
-      HTMLElement,
-      HTMLElement,
-    ],
+    { scenes, rules, moves: all, label, viewOf } = index,
+    [limits, rows] = ["limits", "messages"].map((x) =>
+      find(`[data-flow-${x}]`, root),
+    ) as [HTMLElement, HTMLElement],
     query = new URLSearchParams(location.search),
     d = details(index, (id) => reveal(id)),
     { jump, line } = d,
-    map = maps(index, d);
+    draw4 = drawings(index),
+    panel = panels(index, d),
+    place = desk(find("[data-flow-desk]", root), {
+      chosen: (now) => select(now),
+      search: () => draw(),
+      hint: "画面・操作・渡す値",
+    }),
+    { board, search, filters, tools, detail } = place;
 
   // 見方・選択・絞り込み。URL に残し、見方を替えても保つ。
   const start = must(book.flows.find((f) => f.kind === "ui") ?? book.flows[0]),
     asked = query.get("scene") ?? "",
-    // 規則は、選んだ画面・場面とは別に覚える。古い URL は、規則を scene に持つ。
-    ruled = [query.get("rule") ?? "", asked].find((x) => rules.has(x));
+    named = query.get("rule") ?? "";
+  /** 選んだ画面か、その中の場面。 */
   let scene: string | undefined = scenes.has(asked) ? asked : undefined,
-    rule = ruled,
+    rule: string | undefined = rules.has(named) ? named : undefined,
     view = (scene && viewIn(scene)) ?? (rule && viewIn(rule)) ?? start.id,
     mode: Mode = Object.hasOwn(modes, query.get("mode") ?? "")
       ? (query.get("mode") as Mode)
-      : scene
+      : scene && scene !== view
         ? "inside"
         : rule
           ? "control"
-          : "whole";
+          : "whole",
+    drawn: Drawn | undefined,
+    scope: Scope | undefined;
   function viewIn(id: string): string | undefined {
     return rules.get(id)?.flow.id ?? viewOf(id);
   }
-  const opened = new Set<string>(book.flows.map((f) => f.id)),
-    /** 開いている規則。 */
-    unfolded = new Set<string>(rule ? [rule] : []);
-  const open = (id: string) => {
-    for (const x of trail(id)) opened.add(x);
-  };
-  if (scene) open(scene);
-  // 画面そのものは、中の場面を選んでいない姿として示す。
-  if (scene === view) scene = undefined;
+  search.value = query.get("q") ?? "";
 
-  const search = create("input", create("label", tools, {}, "言葉で絞り込む"), {
-      type: "search",
-      name: "q",
-      value: query.get("q") ?? "",
-      placeholder: "画面・操作・渡す値",
-      oninput: () => draw(),
-    }),
-    width = field(
+  const width = field(
       tools,
       "width",
       "表示幅",
       { wide: widthNames.wide, narrow: widthNames.narrow },
-      query.get("width") ?? "wide",
+      // 手元の画面が狭いときは、見本もその幅で始める。
+      query.get("width") ??
+        (matchMedia("(max-width:800px)").matches ? "narrow" : "wide"),
       () => draw(),
     ),
+    product = here?.product ?? products.find((p) => p.id === start.id),
+    brands = product ? usable(product) : {},
+    brand = field(
+      tools,
+      "brand",
+      "見本のブランド",
+      brands,
+      query.get("brand") ?? product?.defaultBrand,
+      () => retheme(),
+    ),
+    theme = field(tools, "theme", "見本のテーマ", {}, undefined, () => draw()),
+    ground = field(
+      tools,
+      "ground",
+      "背景",
+      { light: "明るい", dark: "暗い" },
+      query.get("ground") ?? "light",
+      () => draw(),
+    );
+  function themes(wanted: string | null) {
+    const list = product ? themesOf(product, brand.value) : {};
+    theme.replaceChildren();
+    for (const [id, name] of Object.entries(list))
+      theme.add(new Option(name, id));
+    theme.value =
+      wanted && Object.hasOwn(list, wanted)
+        ? wanted
+        : (product?.brands[brand.value]?.defaultTheme ?? "");
+    theme.disabled = Object.keys(list).length < 2;
+  }
+  const retheme = () => {
+    themes(theme.value);
+    draw();
+  };
+  themes(query.get("theme"));
+  // 枠の外で選んだ製品のテーマは、見本にだけ効く。
+  window.addEventListener(axesEvent, (e) => {
+    const axes = (e as CustomEvent<Axes>).detail;
+    if (axes.brand && Object.hasOwn(brands, axes.brand))
+      brand.value = axes.brand;
+    themes(axes.theme ?? theme.value);
+    draw();
+  });
+
+  const hidden = new Set((query.get("hide") ?? "").split(",")),
     check = (parent: Element, name: string, text: string, on: boolean) => {
       const box = create("label", parent),
         input = create("input", box, { type: "checkbox", name, checked: on });
@@ -106,33 +158,68 @@ export function flow(root: HTMLElement): void {
       input.onchange = () => draw();
       return input;
     },
-    hidden = new Set((query.get("hide") ?? "").split(",")),
-    withOver = check(tools, "over", "確認・重ねた表示", !hidden.has("over")),
-    withOutside = check(tools, "outside", "外への要求", !hidden.has("outside")),
-    group = create("fieldset", tools, { className: "flowGrades" });
+    narrowing = create("details", filters, {
+      open: !!query.get("hide"),
+    });
+  create("summary", narrowing, {}, "示すものを絞る");
+  const withOver = check(
+      narrowing,
+      "over",
+      "確認・重ねた表示",
+      !hidden.has("over"),
+    ),
+    withOutside = check(
+      narrowing,
+      "outside",
+      "外への要求",
+      !hidden.has("outside"),
+    ),
+    group = create("fieldset", narrowing, { className: "flowGrades" });
   create("legend", group, {}, "分かり方");
-  const chosen = new Map(
+  const picked = new Map(
     (Object.keys(grades) as Grade[]).map((g) => {
       const input = check(group, `grade-${g}`, grades[g], !hidden.has(g));
       must(input.nextElementSibling).className = `flowGrade ${g}`;
       return [g, input] as const;
     }),
   );
+  place.modes.setAttribute("aria-label", "画面遷移の見方");
   const buttons = new Map(
     (Object.keys(modes) as Mode[]).map((m) => {
       const b = create(
         "button",
-        tabs,
-        { type: "button", onclick: () => turn(m) },
+        place.modes,
+        {
+          type: "button",
+          title: leads[m],
+          onclick: () => {
+            sheet(undefined);
+            turn(m);
+          },
+        },
         modes[m],
       );
       b.dataset.mode = m;
       return [m, b] as const;
     }),
   );
+  /** いまの見方で、選んだ画面・規則を指す項目。 */
+  const target = (): string | undefined =>
+    mode === "control" ? rule : mode === "inside" ? scene : scene && view;
   function turn(to: Mode) {
     mode = to;
     draw();
+    const id = target();
+    // 絞り込みで図にない項目は選ばない。選ぶと、関係のない項目がすべて薄くなる。
+    if (
+      id &&
+      drawn?.drawing.sections.some((s) => s.items.some((x) => x.id === id))
+    ) {
+      board.choose({ kind: "item", id }, true);
+      board.show({ kind: "item", id });
+      tell();
+      place.tell();
+    }
   }
 
   const fits = (x: { widths: readonly Width[] }) =>
@@ -154,11 +241,37 @@ export function flow(root: HTMLElement): void {
         .join("\n")
         .toLowerCase(),
     texts = new Map(all.map((m) => [m.id, words(m)]));
-  const kindOf = (x: { kind: string }) =>
-    (withOver.checked || !/^(?:overlay|message)$/.test(x.kind)) &&
-    (withOutside.disabled ||
-      withOutside.checked ||
-      !/^(?:outside|entry)$/.test(x.kind));
+  const kindOf = (x: { kind: SceneKind }) =>
+    (withOver.checked || !overlaid(x.kind)) &&
+    (withOutside.disabled || withOutside.checked || !beyond(x.kind));
+  /** 見本の所在。枠そのものは、中に置いた画面のうち最初のものを映した姿で示す。 */
+  const preview: Scope["preview"] = (id) => {
+    const own = book.samples[id]?.find((x) => x.alone),
+      within =
+        own || scenes.get(id)?.flow.kind !== "ui"
+          ? undefined
+          : index.families
+              .flatMap((f) => (f.direct ? [f.root] : []))
+              .flatMap((x) => book.samples[x] ?? [])
+              .find((x) => !x.alone),
+      sample = own ?? within;
+    if (!sample) return;
+    const url = new URL(sample.path, location.href);
+    for (const [k, v] of [
+      ["mode", "preview"],
+      ["brand", brand.value],
+      ["theme", theme.value],
+    ] as const)
+      if (v) url.searchParams.set(k, v);
+    return { url: url.href, ...sheets[width.value as Width] };
+  };
+  /** 開いている見方か一覧を、切替に示す。 */
+  function lit() {
+    const open = [...flips].find(([k]) => !find(`#${k}`, root).hidden)?.[0];
+    for (const [k, b] of [...buttons, ...flips])
+      if (k === (open ?? mode)) b.setAttribute("aria-current", "page");
+      else b.removeAttribute("aria-current");
+  }
   function draw() {
     // 外への要求は行き先の画面を持たないので、画面の間と共通の制御では絞り込まない。
     withOutside.disabled = mode === "between" || mode === "control";
@@ -168,69 +281,148 @@ export function flow(root: HTMLElement): void {
       stays = (x: Outcome) => {
         const to = scenes.get(x.to);
         return (
-          fits(x) && must(chosen.get(x.grade)).checked && (!to || kindOf(to))
+          fits(x) && must(picked.get(x.grade)).checked && (!to || kindOf(to))
         );
       },
-      moves = all.filter((m) => said(m) && stays(m)),
-      scope: Scope = {
-        moves,
-        passages: index.passages.filter((p) => said(p.item) && stays(p.as)),
-        uses: (id) =>
-          index
-            .uses(id)
-            .filter(
-              (m) =>
-                said(m) &&
-                [m, ...(m.relay ?? [])].some(
-                  (x) => x.via.includes(id) && stays(x),
-                ),
-            ),
-        view,
-        scene,
-        fits,
-        kinds: kindOf,
-        matches: (id) =>
-          !q ||
-          `${id} ${label(id)}`.toLowerCase().includes(q) ||
-          moves.some((m) => m.flow.id === id),
-        opened,
-        unfolded,
-        fold: (id, on) => {
-          // 描き直しで開いたままになる規則も知らせてくる。新しく開いたものだけを覚える。
-          if (on && !unfolded.has(id)) {
-            unfolded.add(id);
-            rule = id;
-          } else if (!on) {
-            unfolded.delete(id);
-            if (rule === id) rule = undefined;
-          }
-          remember();
-        },
-        pick,
-        redraw: draw,
-      };
-    for (const x of [board, detail, list]) x.replaceChildren();
-    for (const [m, b] of buttons)
-      if (m === mode) b.setAttribute("aria-current", "page");
-      else b.removeAttribute("aria-current");
-    create("p", board, { className: "flowLead" }, leads[mode]);
-    let here = scene;
-    if (mode === "whole") {
-      map.whole(board, scope);
-      if (q) d.listing(list, "言葉に合う操作", moves);
-    } else if (mode === "between")
-      d.listing(list, "この画面に出入りする操作", map.between(board, scope));
-    else if (mode === "control") map.control(board, scope);
-    else {
-      const { chosen: on, items } = map.inside(board, scope);
-      here = on;
-      d.listing(list, on ? "選んだ場面の操作" : "この画面の操作", items);
-    }
-    if (mode !== "control") {
-      d.scene(detail, mode === "inside" ? (here ?? view) : view);
-      if (mode === "inside") d.terms(list, view);
-    }
+      moves = all.filter((m) => said(m) && stays(m));
+    scope = {
+      moves,
+      passages: index.passages.filter((p) => said(p.item) && stays(p.as)),
+      uses: (id) =>
+        index
+          .uses(id)
+          .filter(
+            (m) =>
+              said(m) &&
+              [m, ...(m.relay ?? [])].some(
+                (x) => x.via.includes(id) && stays(x),
+              ),
+          ),
+      view,
+      fits,
+      kinds: kindOf,
+      matches: (id) =>
+        !q ||
+        `${id} ${label(id)}`.toLowerCase().includes(q) ||
+        moves.some((m) => m.flow.id === id),
+      preview,
+    };
+    lit();
+    must(find(".cvBoard", root)).dataset.ground = ground.value;
+    drawn = draw4[mode](scope);
+    place.set(drawn.drawing);
+    tell();
     remember();
+  }
+  /** キャンバスか一覧で選んだ。 */
+  function select(now: Chosen | undefined) {
+    if (now?.kind === "item") {
+      if (rules.has(now.id)) rule = now.id;
+      else if (mode !== "control") {
+        // 画面の中では、移る先の画面を選んでも、見ている画面を替えない。
+        if (mode !== "inside") view = must(viewIn(now.id));
+        scene = now.id;
+      }
+    } else if (!now) {
+      if (mode === "control") rule = undefined;
+      else scene = undefined;
+    }
+    tell();
+    place.tell();
+    remember();
+  }
+  /** 選んだものの詳細。 */
+  function tell() {
+    const s = must(scope),
+      { drawing, behind } = must(drawn),
+      now = board.chosen;
+    detail.replaceChildren();
+    if (!now) {
+      create("p", detail, { className: "flowLead" }, leads[mode]);
+      if (mode === "inside") {
+        d.scene(detail, view);
+        panel.swaps(detail, view, s);
+        d.listing(
+          detail,
+          "この画面の操作",
+          s.moves.filter((m) => m.flow.id === view),
+        );
+        d.terms(detail, view);
+      } else if (mode === "control") {
+        const elsewhere = book.flows
+          .filter((f) => f.kind === "screen" && f.id !== view)
+          .flatMap((f) => f.rules)
+          .filter((r) => s.uses(r.id).length).length;
+        if (elsewhere)
+          create(
+            "p",
+            detail,
+            { className: "flowNote" },
+            `ほかの画面が中で使う規則 ${elsewhere} 件は、その画面を選ぶと示します。`,
+          );
+      } else {
+        panel.summary(detail, s);
+        panel.table(detail, s);
+        if (search.value.trim()) d.listing(detail, "言葉に合う操作", s.moves);
+      }
+      return;
+    }
+    if (now.kind === "link") {
+      const link = must(drawing.links?.find((x) => x.id === now.id));
+      panel.link(detail, link, drawing, behind.get(now.id) ?? []);
+    } else if (now.kind === "section")
+      panel.section(detail, now.id, drawing, s);
+    else if (rules.has(now.id)) panel.rule(detail, now.id, s);
+    else if (mode === "inside") {
+      const mine = s.moves.filter((m) => m.flow.id === view);
+      d.scene(detail, now.id);
+      if (now.id === view) {
+        panel.swaps(detail, view, s);
+        d.listing(detail, "この画面の操作", mine);
+        d.terms(detail, view);
+        return;
+      }
+      d.listing(
+        detail,
+        "ここから始まる操作",
+        mine.filter((m) => m.from === now.id),
+      );
+      d.listing(
+        detail,
+        "ここへ来る操作",
+        mine.filter((m) => m.to === now.id),
+      );
+      d.terms(detail, view);
+    } else if (viewOf(now.id) === now.id) {
+      const row = create("p", detail, { className: "flowLinks" });
+      create(
+        "button",
+        row,
+        {
+          type: "button",
+          className: "flowJump",
+          onclick: () => {
+            view = now.id;
+            scene = undefined;
+            turn("inside");
+          },
+        },
+        "この画面の中を見る",
+      );
+      panel.screen(detail, now.id, s);
+    } else {
+      d.scene(detail, now.id);
+      d.listing(
+        detail,
+        "ここから始まる操作",
+        s.moves.filter((m) => m.from === now.id),
+      );
+      d.listing(
+        detail,
+        "ここへ来る操作",
+        s.moves.filter((m) => m.to === now.id),
+      );
+    }
   }
   function remember() {
     const set = (k: string, v: string) => {
@@ -238,37 +430,31 @@ export function flow(root: HTMLElement): void {
       else query.delete(k);
     };
     set("mode", mode);
-    set("scene", scene ?? view);
+    set("scene", scene ?? (mode === "inside" ? view : ""));
     set("rule", rule ?? "");
     set("width", width.value);
+    set("brand", brand.value);
+    set("theme", theme.value);
+    set("ground", ground.value === "light" ? "" : ground.value);
     set("q", search.value.trim());
     set(
       "hide",
       [
         ...(withOver.checked ? [] : ["over"]),
         ...(withOutside.checked ? [] : ["outside"]),
-        ...[...chosen].flatMap(([g, x]) => (x.checked ? [] : [g])),
+        ...[...picked].flatMap(([g, x]) => (x.checked ? [] : [g])),
       ].join(","),
     );
-    history.replaceState(null, "", `${location.pathname}?${query}`);
-  }
-  function pick(id: string) {
-    if (rules.has(id)) {
-      reveal(id);
-      return;
-    }
-    const to = must(viewIn(id));
-    scene = id === scene || id === to ? undefined : id;
-    view = to;
-    open(id);
-    draw();
-    board
-      .querySelector<HTMLElement>(`[data-pick="${CSS.escape(id)}"]`)
-      ?.focus({ preventScroll: true });
+    history.replaceState(
+      null,
+      "",
+      `${location.pathname}?${query}${location.hash}`,
+    );
   }
   /** 場面・規則を、それを示す見方で開く。隠している種類も示す。 */
   function reveal(id: string) {
     const s = scenes.get(id);
+    sheet(undefined);
     if (rules.has(id)) {
       const { flow: owner } = must(rules.get(id));
       // 画面が持つ規則は、その画面を選んだときだけ示す。枠の規則なら、選んだ画面を変えない。
@@ -277,31 +463,52 @@ export function flow(root: HTMLElement): void {
         scene = undefined;
       }
       rule = id;
-      unfolded.add(id);
-      mode = "control";
-    } else {
-      if (!s) return;
+      turn("control");
+      return;
+    }
+    if (!s) return;
+    if (!fits(s)) width.value = must(s.widths[0]);
+    if (overlaid(s.kind)) withOver.checked = true;
+    if (beyond(s.kind)) withOutside.checked = true;
+    // いまの図にあれば、見方を替えずに示す。
+    if (
+      !drawn?.drawing.sections.some((x) => x.items.some((y) => y.id === id))
+    ) {
       view = must(viewIn(id));
-      scene = id === view ? undefined : id;
-      if (s && !fits(s)) width.value = must(s.widths[0]);
-      if (s && /^(?:overlay|message)$/.test(s.kind)) withOver.checked = true;
-      if (s && /^(?:outside|entry)$/.test(s.kind)) withOutside.checked = true;
-      if (mode === "whole" || mode === "control" || scene) mode = "inside";
-      open(id);
+      scene = id;
+      turn(id === view && mode === "between" ? "between" : "inside");
+      return;
     }
     draw();
-    const at = ["scene", "pick"]
-      .map((x) =>
-        board.querySelector<HTMLElement>(`[data-${x}="${CSS.escape(id)}"]`),
-      )
-      .find((x) => x);
-    at?.scrollIntoView({ block: "center", inline: "center" });
-    (at?.matches("button")
-      ? at
-      : at?.querySelector<HTMLElement>("summary,button")
-    )?.focus({ preventScroll: true });
+    board.choose({ kind: "item", id });
+    board.show({ kind: "item", id });
   }
-  function tell() {
+  /** 図の代わりに示す一覧。 */
+  const notes = { messages: "確認・通知の一覧", limits: "決まらない所" },
+    flips = new Map(
+      (Object.keys(notes) as (keyof typeof notes)[]).map((k) => {
+        const b = create(
+          "button",
+          place.modes,
+          {
+            type: "button",
+            onclick: () => sheet(find(`#${k}`, root).hidden ? k : undefined),
+          },
+          notes[k],
+        );
+        b.dataset.sheet = k;
+        return [k, b] as const;
+      }),
+    );
+  function sheet(now: keyof typeof notes | undefined) {
+    for (const k of flips.keys()) find(`#${k}`, root).hidden = k !== now;
+    lit();
+    const hash = now ? `#${now}` : "";
+    if (location.hash !== hash)
+      history.replaceState(null, "", `${location.pathname}?${query}${hash}`);
+    if (now) find(`#${now}`, root).focus();
+  }
+  function messages() {
     for (const m of book.messages) {
       const issued = all.filter((x) => x.to === m.kind),
         answers = all.filter(
@@ -389,7 +596,7 @@ export function flow(root: HTMLElement): void {
       // 共通の位置は、UI を含む見本にだけある。
       for (const p of m.places)
         for (const x of book.samples[p.common ? m.owner : p.view] ?? [])
-          if (!p.common || x.name !== "画面だけ")
+          if (!p.common || !x.alone)
             create("a", sample, { href: x.path }, `見本（${x.name}）`);
     }
   }
@@ -419,6 +626,18 @@ export function flow(root: HTMLElement): void {
     rows.textContent = "この製品には、名前を付けた確認・知らせがありません。";
   if (!limits.childNodes.length)
     limits.textContent = "読み取れなかった所はありません。";
-  if (book.messages.length) tell();
-  draw();
+  if (book.messages.length) messages();
+  const sheets4 = () => {
+    const at = location.hash.slice(1);
+    sheet(
+      Object.hasOwn(notes, at)
+        ? (at as keyof typeof notes)
+        : at && rows.querySelector(`[id="${CSS.escape(at)}"]`)
+          ? "messages"
+          : undefined,
+    );
+  };
+  window.addEventListener("hashchange", sheets4);
+  turn(mode);
+  sheets4();
 }

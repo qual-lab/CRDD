@@ -191,6 +191,9 @@ export function lit(value: unknown): Term {
 /** 処理が受け取る、置いたものへの入口の名前。同じ名前の入力（差し込む中身）と分ける。 */
 export const placedHandle = (name: string): string => `（置いたもの）${name}`;
 const handled = /^（置いたもの）/;
+/** 更新した後に読む、同じ公開入力。 */
+const after = "（更新後）";
+export const updated = (t: Term): Term => make("prop", `${t.name}${after}`);
 /** 置いたものを指す式の根。later は、表示が替わった後の置いたものか。 */
 export function placedIn(
   t: Term,
@@ -204,11 +207,30 @@ export function placedIn(
   return at.op === "prop" && handled.test(at.name)
     ? {
         name,
-        from: at.name.replace(handled, "").replace("（更新後）", ""),
-        later: at.name.endsWith("（更新後）"),
+        from: at.name.replace(handled, "").replace(after, ""),
+        later: at.name.endsWith(after),
       }
     : undefined;
 }
+/** 読み手が、名前で見分ける値。作る所と見分ける所を、ここだけに置く。 */
+const raising = "起きた値",
+  earlier = "前の ";
+/** 操作で起きた値（押したキーなど）。 */
+export const raisedAt = (i: number): Term => make("arg", `${raising}${i + 1}`);
+/** 読むものの名前（readsOf）が、起きた値か。 */
+export const isRaised = (read: string): boolean =>
+  read.startsWith(`arg ${raising}`);
+/** 書き換える前の状態の値。 */
+export const prior = (state: string): Term => make("arg", `${earlier}${state}`);
+/** 読むものの名前が前の値なら、その状態。 */
+export const priorIn = (read: string): string | undefined =>
+  read.startsWith(`arg ${earlier}`)
+    ? read.slice(`arg ${earlier}`.length)
+    : undefined;
+/** 確認を出したときに渡した値。 */
+export const confirmed = (): Term => make("arg", "確認");
+/** 値を差し込む相手の名前（readsOf と同じ形）。 */
+export const referredAs = (t: Term): string => `${t.op} ${t.name}`;
 /** 決まった値。木を捨てても、比べられるように毎回引く。 */
 export const nothing = (): Term => lit(undefined),
   yes = (): Term => lit(true),

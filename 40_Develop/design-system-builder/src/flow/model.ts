@@ -25,6 +25,12 @@ export type SceneKind =
   | "outside"
   /** 読めなかった操作の続き。 */
   | "unknown";
+/** 元の場面に重ねる場面か。 */
+export const overlaid = (kind: SceneKind | undefined): boolean =>
+  kind === "overlay" || kind === "message";
+/** 続きを置く側が決める先か。画面の中には置かない。 */
+export const beyond = (kind: SceneKind | undefined): boolean =>
+  kind === "outside" || kind === "entry";
 export type Scene = {
   id: string;
   kind: SceneKind;
@@ -101,7 +107,6 @@ export type Move = Outcome & {
     at: string;
     event: string;
     label: string;
-    owner: string;
     cause?: Cause;
     /** 押したキーなど、起きた値で結果が分かれるときの値。 */
     value?: string;
@@ -135,8 +140,6 @@ export type Rule = {
     }[];
   };
   outcomes: readonly Outcome[];
-  /** この規則を使う操作の数。 */
-  used: number;
 };
 type Unresolved = { at: string; reason: string };
 export type Flow = {

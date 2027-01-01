@@ -57,7 +57,7 @@ export function pick(at: HTMLElement, index?: number): boolean {
 export function showPicked(at: HTMLElement, place?: string): void {
   const to = at.querySelector<HTMLElement>(picked);
   if (!to) return;
-  if (place !== "Center") {
+  if (place !== "Center" && place !== "Start") {
     intoView(to);
     return;
   }
@@ -65,6 +65,9 @@ export function showPicked(at: HTMLElement, place?: string): void {
     its = to.getBoundingClientRect();
   at.scrollTop = Math.max(
     0,
-    its.top - own.top + at.scrollTop - (at.clientHeight - its.height) / 2,
+    its.top -
+      own.top +
+      at.scrollTop -
+      (place === "Center" ? (at.clientHeight - its.height) / 2 : 0),
   );
 }

@@ -23,6 +23,9 @@ export default {
   Primary:{extends:{from:'Frame.Base',reason:'部品の枠に共通の属性'},tokens:[
    attr("Container","Height","Base.Interactive.Control.Height"),
    attr("Container","Radius","Base.Interactive.Control.Radius"),
+   // 質感は枠全体に一度だけ付け、中の切替には重ねない。
+   attr("Plane","Material",{"Default":"Value.None","Selected":"Base.Interactive.Control.Material"}),
+   attr('MainButton.Plane','Material',{"Default":"Value.None","Selected":"Value.None"}),
    attr("Border","Fill",{"Default":solid("Base.Structural.Outline.Color"),"Selected":solid("Base.Interactive.OnSelected.Color")}),
    attr("Border","Width","Base.Structural.Divider.Width"),
    attr("Border","Style","Value.Solid"),

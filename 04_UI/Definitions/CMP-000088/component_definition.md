@@ -33,6 +33,8 @@
 - Esc・復帰・未保存保護を扱う。
 - Esc は閉じる要求を通知し、入力を破棄するかは呼び出し元が判定する。
 - 閉じる手段を本文の有無に依存させない。
+- 質感は、テーマが質感の役割に値を持つときだけ現れる。
+  面全体で一度受ける。
 
 ## 検証・未決事項
 
@@ -43,6 +45,8 @@
 個別採用と本体移植は未決。
 
 ## 履歴
+
+候補への追加　背後を覆う幕の色を、固定の値からテーマの役割 `Base.Structural.Scrim` へ移した（[経緯](../../../99_Roadmap/Changes/CHG-000083/ui-review/canvas-and-material.md#date-time)）。
 
 第1版（候補）　[PAT-000012](../PAT-000012/pattern_definition.md) の内容を、種類を Patterns から Components（分類 Overlay）へ移して発行した（[経緯](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#patterns-overlay)）。
 構成部品を自身が直接使う部品に限った（確認・入力の操作に置く Button・Text Field は画面が渡す中身で、画面の直接利用として数える）。

@@ -35,7 +35,6 @@ const common: Parts = {
       note: "名前を持つ配置の名前。意味を持たない領域に書くと、中の、名前のない送る領域の名前になる",
     },
     describedBy: { type: "text?", note: "説明を持つ配置の名前" },
-    title: { type: "text?", note: "補足の表示" },
     current: {
       type: "boolean|text?",
       note: "いまの場所か。種類（page・location・step・date など）でも書ける",
@@ -209,7 +208,6 @@ const canvas: Parts = {
       type: "boolean?",
       note: "中身が小さいとき、中央に置くか",
     },
-    arrows: { type: "boolean?", note: "矢印のキーで動かすか" },
     purpose: { type: "text?", note: "読み上げる、領域の種類の名前" },
     start: {
       type: "number[]?",
@@ -219,7 +217,7 @@ const canvas: Parts = {
     disabled: "boolean?",
     onView: {
       ...caused("Follow", "number", "number", "number", "boolean"),
-      note: "動かした後の表示（左・上・倍率・全体表示か）",
+      note: "動きが止まった後の表示（左・上・倍率・全体表示か）",
     },
     onZoom: {
       ...caused("Follow", "number", "number", "number", "boolean"),
@@ -494,7 +492,7 @@ const everyRegion: readonly Parts[] = [
       },
       showPicked: {
         args: ["text?"],
-        note: "中の選ばれているものを、見える位置まで送る。Center は、この領域の送りだけを動かして縦の中央に置く。省くと最も近い端",
+        note: "中の選ばれているものを、見える位置まで送る。Center は縦の中央、Start は先頭に、この領域の送りだけを動かして置く。省くと最も近い端",
       },
     },
     inputs: {
@@ -565,7 +563,6 @@ const line: Parts = {
 const box: Parts = {
   inputs: { x: "number", y: "number", width: "number", height: "number" },
 };
-const range: Parts = { inputs: { min: "text?", max: "text?" } };
 /** 印を付ける入力。 */
 const ticked: Parts = {
   inputs: {
@@ -691,8 +688,6 @@ const table: Readonly<
         written,
         { inputs: { rows: { type: "number?", note: "見える行の数" } } },
       ],
-      Date: [written, range],
-      DateTime: [written, range],
       Checkbox: [ticked],
       Radio: [
         ticked,
@@ -845,4 +840,5 @@ export const surfaceParts = [
   "Overlay",
   "Anchor",
   "Edge",
+  "Scrim",
 ] as const;

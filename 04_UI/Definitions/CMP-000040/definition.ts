@@ -46,7 +46,7 @@ export default {
     str('Standard.Selection.Choices',{selected:bind('selected'),total:bind('total')}),
     str('Standard.Selection.ChoicesWithFixed',{selected:bind('selected'),fixed:bind('fixed'),total:bind('total')}))}]},
   {part:'Description',of:'Text.BodySmall',when:present('description'),props:{tone:'Muted'},children:[{value:bind('description')}]},
-  {part:'Item',of:'Checkbox.Primary',each:{of:bind('rows'),as:'row',key:bind('row.id')},props:{label:bind('row.label'),disabled:bind('row.disabled'),checked:bind('row.checked'),onChange:event('change',bind('row.id'),raised())}},
+  {part:'Item',of:'Checkbox.Primary',omit:[{parts:['Partly'],reason:'選択肢の一つずつは、選ばれているかいないかのどちらか'}],each:{of:bind('rows'),as:'row',key:bind('row.id')},props:{label:bind('row.label'),disabled:bind('row.disabled'),checked:bind('row.checked'),onChange:event('change',bind('row.id'),raised())}},
   {part:'Message',of:'Text.BodySmall',when:present('error'),props:{role:'Alert'},children:[{value:bind('error')}]}
  ]}
 } satisfies Definition

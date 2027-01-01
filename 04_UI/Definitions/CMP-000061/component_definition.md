@@ -80,6 +80,8 @@ Layout の器で、外枠は Container が持つ。
 - 描画では、中の部品へ押せる面の中であることを伝える（中の Identifier はコピーの操作を出さない）。
 - 操作面への入力（control：焦点の移動・キー操作・読み上げの説明）と、未選択のときの強調の枠（emphasized、色は appearance の Emphasis.Fill）を型付きで受ける。
 - 強調の枠は選択の表示より弱く、選択中は選択の表示を優先する。
+- 質感は、テーマが質感の役割に値を持つときだけ現れる。
+  作業面の Panel が受ける。
 
 ## 検証・未決事項
 
@@ -90,6 +92,8 @@ Layout の器で、外枠は Container が持つ。
 個別採用と本体移植は未決。
 
 ## 履歴
+
+候補への追加　使われていなかった公開入力 `title` を撤去した（[経緯](../../../99_Roadmap/Changes/CHG-000083/ui-review/canvas-and-material.md#date-time)）。
 
 第1版（候補）　選定案から独立抽出した Stack を Container へ一般化し、Card・Panel・Scroll Area を統合して、選べる Card の選択の表示・強調の枠・操作面への入力を加えた。
 技術キーを `Components/Stack` から `Components/Container` へ変えた（旧見本の転送ページは置かない）。

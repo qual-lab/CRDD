@@ -616,6 +616,21 @@
       ]
     },
     {
+      "symbolId": "workbench-ui.test.system.journeys-confirming",
+      "kind": "test-suite",
+      "path": "tests/system/journeys/confirming.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-052"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.messages",
+        "design-system-builder.renderers.web.modal"
+      ]
+    },
+    {
       "symbolId": "workbench-ui.test.integration.ui-acceptance",
       "kind": "test-suite",
       "path": "tests/ui/integration/acceptance.integration.test.ts",
@@ -704,6 +719,20 @@
       "symbolId": "workbench-ui.test.integration.ui-computed",
       "kind": "test-suite",
       "path": "tests/ui/integration/computed.integration.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-IT-051"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.behave"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.integration.ui-dates",
+      "kind": "test-suite",
+      "path": "tests/ui/integration/dates.integration.test.ts",
       "qaIds": [
         "QA-000006"
       ],
@@ -953,6 +982,21 @@
       ],
       "verifies": [
         "design-system-builder.build.library"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.system.ui-dates",
+      "kind": "test-suite",
+      "path": "tests/ui/system/dates.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-052"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.built-in.input",
+        "design-system-builder.renderers.web.built-in.layer"
       ]
     },
     {

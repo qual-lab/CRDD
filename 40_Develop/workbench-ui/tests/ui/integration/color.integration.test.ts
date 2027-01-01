@@ -132,7 +132,15 @@ test("項目ホバーは常設の面を変えず、画面下地は強調面の�
   });
   every("Accent.OnAccent", red, (r, t) => {
     const m = moved(r, t);
-    for (const id of letters) assert(m.includes(id), `${t} ${id}`);
+    // 文字の色を、部品か継承元の部品が自身の値で持つテーマは、共通の値に追従しない。
+    for (const id of letters)
+      assert.equal(
+        m.includes(id),
+        !routeOf(base, id, env(t)).some(
+          (x: string) => x.startsWith(C) && x in base.differences.crdd[t],
+        ),
+        `${t} ${id}`,
+      );
     assert.equal(
       value(r, `${B}Structural.Canvas.Color`, t),
       value(base, `${B}Structural.Canvas.Color`, t),
@@ -282,7 +290,10 @@ test("共通の役割だけを参照する製品固有の部品は、テーマ�
   for (const t of themes)
     for (const id of colors) {
       const v = JSON.parse(value(base, id, t));
-      assert(v.components.length === 3 && v.alpha >= 0, `${t} ${id}`);
+      for (const x of Array.isArray(v)
+        ? v.flatMap((l) => (l.stops ?? [l]).map((s) => s.color))
+        : [v])
+        assert(x.components.length === 3 && x.alpha >= 0, `${t} ${id}`);
     }
   // 新しく足す場合：定義の組み立てと、式の計算を確かめる。
   const probe = {

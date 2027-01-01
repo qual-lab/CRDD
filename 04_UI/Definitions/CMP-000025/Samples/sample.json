@@ -8,7 +8,8 @@
  "properties": {"label": "完了分を含める", "checked": false},
  "options": {
   "操作": {"操作可": {}, "無効": {"disabled": true}},
-  "選択": {"OFF": {"checked": false}, "ON": {"checked": true}}
+  "選択": {"OFF": {"checked": false}, "ON": {"checked": true}, "一部": {"checked": false, "mixed": true}},
+  "内容": {"既定": {}, "エラーあり": {"error": "選択してください"}}
  },
  "card": {
   "properties": {"first": true, "second": false, "third": false},
@@ -34,6 +35,7 @@
      "of": "Checkbox.Primary",
      "props": {"label": "確認資料を添える", "checked": false, "disabled": true, "error": "参照できる資料がありません"}
     },
+    {"part": "Some", "of": "Checkbox.Primary", "props": {"label": "一部だけ選択", "checked": false, "mixed": true}},
     {"part": "Fixed", "of": "Checkbox.Primary", "props": {"label": "変更不可", "checked": true, "disabled": true}},
     {
      "part": "Need",

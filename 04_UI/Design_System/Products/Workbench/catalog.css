@@ -340,6 +340,12 @@ main .pl-group h3{margin:16px 0 6px;font-size:15px}
 .sample-told{display:grid;gap:4px;margin-block-start:12px;max-width:68em;font:400 12px/1.5 "Noto Sans JP",sans-serif;color:var(--stage-muted);overflow-wrap:anywhere}
 .sample-told p{margin:0}
 .sample-told [data-missed]{padding:6px 10px;border:1px dashed currentColor;border-radius:4px}
+/* 面の質感。背後の模様は、透け方とぼかしを見るために、文字・色・細い線を並べる。 */
+.material-note{display:grid;gap:6px;margin-block-start:12px;font:400 12px/1.5 "Noto Sans JP",sans-serif;color:var(--stage-muted);overflow-wrap:anywhere}
+.material-note label{display:flex;gap:6px;align-items:center}
+.material-note ul{margin:0;padding-inline-start:18px}
+.material-note li small{display:block}
+[data-behind] .specimen>.plinth.plinth.plinth{background:repeating-linear-gradient(0deg,#0000 0 31px,#808080 31px 32px),repeating-linear-gradient(90deg,#0000 0 31px,#808080 31px 32px),linear-gradient(90deg,#000 0 50%,#fff 50%) 0 0/96px 100%}
 /* 図柄の一覧 */
 .symbol-grid{display:grid;gap:1px;background:var(--stage-divider);grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));margin-bottom:24px}
 .symbol-grid>div{background:var(--stage-panel);display:grid;align-content:start;justify-items:center;gap:6px;padding:16px 6px;text-align:center}

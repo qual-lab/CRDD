@@ -50,7 +50,7 @@ function sheet(root: string, ns: string, locale: string): readonly Row[] {
   const text = readFileSync(
       join(
         root,
-        `04_UI/Design_System/Products/${ns}/Strings/nova.${locale}.csv`,
+        `04_UI/Design_System/Products/${ns}/Brands/nova/Strings/${locale}.csv`,
       ),
       "utf8",
     ),

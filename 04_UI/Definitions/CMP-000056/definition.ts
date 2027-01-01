@@ -37,12 +37,12 @@ export default {
  },
  // 置いた大きさいっぱいの Card。選択・無効・焦点は Card が描き、名前は2行までで、全文は触れたときに示す。
  composition:{part:'Container',of:'@Region',appearance:{WidthMode:'Fill',HeightMode:'Fill'},children:[
-  {part:'Card',of:'Container.Card',omit:[{parts:["Header","HeaderDivider","Footer","FooterDivider","VerticalBar","HorizontalBar","Content.Container.Scroll","Content.Container.Scrollbar"],reason:"選べる Card は本文だけを持ち、スクロールしない"}],
-   props:{selectable:true,selected:bind('selected'),disabled:bind('disabled'),emphasized:all('downstream',not('selected')),tabStop:bind('focused'),title:bind('label'),description:bind('description'),onSelect:event('onSelect'),onKey:event('onKey',raised(0),raised(1),raised(2))},
+  {part:'Full',of:'Tooltip.Primary',props:{label:bind('label')},children:[{part:'Card',of:'Container.Card',omit:[{parts:["Header","HeaderDivider","Footer","FooterDivider","VerticalBar","HorizontalBar","Content.Container.Scroll","Content.Container.Scrollbar"],reason:"選べる Card は本文だけを持ち、スクロールしない"}],
+   props:{selectable:true,selected:bind('selected'),disabled:bind('disabled'),emphasized:all('downstream',not('selected')),tabStop:bind('focused'),description:bind('description'),onSelect:event('onSelect'),onKey:event('onKey',raised(0),raised(1),raised(2))},
    children:[
     {part:'Meta',of:'@Region',when:present('meta'),appearance:{Direction:'Horizontal',Align:'Stretch',Justify:'SpaceBetween'},children:[{value:bind('meta')}]},
     {part:'Label',of:'Text.BodyLarge',props:{lines:'Two',role:'Strong'},children:[{part:'Name',of:'@Text',children:[{value:bind('label')}]}]}
-   ]}
+   ]}]}
  ]},
  contrast:[
   // 選択中は、選択中の面に合わせた別の色で描く。

@@ -120,4 +120,9 @@ const media = () => matchMedia(`(max-width:${narrowWidth}px)`),
   };
 /** 表示領域が、UI の定義の狭い幅の条件に当たるか。 */
 export const useNarrow = (): boolean =>
-  useSyncExternalStore(watch, () => media().matches);
+  useSyncExternalStore(
+    watch,
+    () => media().matches,
+    // 画面のない所で描くときは、幅が分からない。広い幅として描き、画面に出たときに合わせる。
+    () => false,
+  );

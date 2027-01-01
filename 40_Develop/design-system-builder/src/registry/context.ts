@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { must, slash } from "../contracts/must.ts";
 import { collect, type Product, productOf } from "./collect.ts";
+import { materialsIn } from "./materials.ts";
 import { baseOf, sourcesOf, symbolsOf } from "./sources.ts";
 import { stringsOf } from "./strings.ts";
 
@@ -45,6 +46,7 @@ function modulesOf(work: string): Record<string, string> {
     "icons",
     "sources",
     "strings",
+    "materials",
   ])
     table[`@product/${name}`] = join(work, `${name}.ts`);
   table["@crdd/design"] = join(work, "design.ts");
@@ -156,6 +158,15 @@ export function prepare(root: string, id: string, area: string): Context {
       ) +
       "\nexport const sources:Sources=" +
       JSON.stringify(sources, null, 1) +
+      "\n",
+  );
+  put(
+    join(work, "materials.ts"),
+    head +
+      "import type {Materials} from " +
+      from(join(src, "contracts/materials.ts")) +
+      "\n/** 継承の範囲の、質感の登録。 */\nexport const materials:Materials=" +
+      JSON.stringify(materialsIn(product.chain), null, 1) +
       "\n",
   );
   const strings = stringsOf(

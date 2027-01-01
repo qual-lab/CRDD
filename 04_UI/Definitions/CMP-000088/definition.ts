@@ -19,9 +19,12 @@ export default {
  },
  styles:{
   Primary:{extends:{from:'Frame.Base',reason:'部品の枠に共通の属性'},tokens:[
-   attr("Plane","Blur","Base.Structural.Backdrop.Blur"),
+   attr("Plane","Blur","Base.Structural.Floating.Blur"),
+   attr("Plane","Material","Base.Structural.Floating.Material"),
    attr("Plane","Shadow","Base.Structural.Floating.Shadow"),
    attr("Background","Fill",solid("Base.Structural.Floating.Color")),
+   // 後ろの画面を覆う暗幕。
+   attr("Scrim","Fill",solid("Base.Structural.Scrim.Color"),{role:"Surface"}),
    attr("Text","Fill",solid("Base.Structural.Foreground.Color")),
    attr("Name","Fill",solid("Base.Structural.Strong.Color")),
    attr("Border","Fill",solid("Base.Structural.Outline.Color")),

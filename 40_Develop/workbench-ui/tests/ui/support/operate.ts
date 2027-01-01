@@ -46,7 +46,7 @@ export const operating =
     // 済んだ試験のページを残すと、描画のプロセスが試験の数だけ増える。
     after(() => t.close());
     await t.open(join(root, page), query);
-    await t.until("document.querySelector('.system button')");
+    await t.until("document.querySelector('.system button,.system input')");
     await t.run(operations);
     return Object.assign(t, {
       act: async (kind: string, ...args: string[]) => {

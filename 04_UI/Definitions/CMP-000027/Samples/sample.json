@@ -2,10 +2,270 @@
  "page": {
   "category": "Inputs",
   "path": "Components/DateField/date_field.html",
-  "viewpoint": "日付のみと時刻付きで、空欄や変更不可の扱いを比較します。",
+  "viewpoint": "日付・時刻・日時で、直接の入力と、選ぶ面を開いた操作の両方を比較します。",
   "format": "interaction"
  },
- "properties": {"label": "提出期限", "value": "2026-04-15", "region": "日本時間"},
+ "properties": {
+  "label": "提出期限",
+  "value": "2026-04-15",
+  "region": "日本時間"
+ },
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {
+   "Container": {
+    "WidthMode": "Fixed",
+    "Width": {
+     "$": "choose",
+     "when": {
+      "$": "bind",
+      "path": "pinned"
+     },
+     "to": {
+      "value": 600,
+      "unit": "px"
+     },
+     "other": {
+      "value": 360,
+      "unit": "px"
+     }
+    },
+    "MaxWidth": {
+     "value": 100,
+     "unit": "%"
+    },
+    "HeightMode": {
+     "$": "choose",
+     "when": {
+      "$": "bind",
+      "path": "pinned"
+     },
+     "to": "Fixed",
+     "other": "Hug"
+    },
+    "Height": {
+     "$": "choose",
+     "when": {
+      "$": "bind",
+      "path": "pinned"
+     },
+     "to": {
+      "value": 520,
+      "unit": "px"
+     },
+     "other": {
+      "value": 70,
+      "unit": "px"
+     }
+    }
+   }
+  },
+  "children": [
+   {
+    "part": "DateField",
+    "of": "DateField.Date",
+    "when": {
+     "$": "equals",
+     "of": {
+      "$": "bind",
+      "path": "variant"
+     },
+     "to": "Date"
+    },
+    "props": {
+     "label": {
+      "$": "bind",
+      "path": "label"
+     },
+     "value": {
+      "$": "bind",
+      "path": "value"
+     },
+     "min": {
+      "$": "bind",
+      "path": "min"
+     },
+     "max": {
+      "$": "bind",
+      "path": "max"
+     },
+     "error": {
+      "$": "bind",
+      "path": "error"
+     },
+     "required": {
+      "$": "bind",
+      "path": "required"
+     },
+     "readOnly": {
+      "$": "bind",
+      "path": "readOnly"
+     },
+     "disabled": {
+      "$": "bind",
+      "path": "disabled"
+     },
+     "pinned": {
+      "$": "bind",
+      "path": "pinned"
+     },
+     "today": {
+      "$": "bind",
+      "path": "today"
+     },
+     "onChange": {
+      "$": "event",
+      "path": "change"
+     }
+    }
+   },
+   {
+    "part": "TimeField",
+    "of": "DateField.Time",
+    "when": {
+     "$": "equals",
+     "of": {
+      "$": "bind",
+      "path": "variant"
+     },
+     "to": "Time"
+    },
+    "props": {
+     "label": {
+      "$": "bind",
+      "path": "label"
+     },
+     "value": {
+      "$": "bind",
+      "path": "value"
+     },
+     "min": {
+      "$": "bind",
+      "path": "min"
+     },
+     "max": {
+      "$": "bind",
+      "path": "max"
+     },
+     "error": {
+      "$": "bind",
+      "path": "error"
+     },
+     "required": {
+      "$": "bind",
+      "path": "required"
+     },
+     "readOnly": {
+      "$": "bind",
+      "path": "readOnly"
+     },
+     "disabled": {
+      "$": "bind",
+      "path": "disabled"
+     },
+     "pinned": {
+      "$": "bind",
+      "path": "pinned"
+     },
+     "now": {
+      "$": "bind",
+      "path": "now"
+     },
+     "minuteStep": {
+      "$": "bind",
+      "path": "minuteStep"
+     },
+     "onChange": {
+      "$": "event",
+      "path": "change"
+     }
+    }
+   },
+   {
+    "part": "DateTimeField",
+    "of": "DateField.DateTime",
+    "when": {
+     "$": "equals",
+     "of": {
+      "$": "bind",
+      "path": "variant"
+     },
+     "to": "DateTime"
+    },
+    "props": {
+     "label": {
+      "$": "bind",
+      "path": "label"
+     },
+     "value": {
+      "$": "bind",
+      "path": "value"
+     },
+     "min": {
+      "$": "bind",
+      "path": "min"
+     },
+     "max": {
+      "$": "bind",
+      "path": "max"
+     },
+     "error": {
+      "$": "bind",
+      "path": "error"
+     },
+     "required": {
+      "$": "bind",
+      "path": "required"
+     },
+     "readOnly": {
+      "$": "bind",
+      "path": "readOnly"
+     },
+     "disabled": {
+      "$": "bind",
+      "path": "disabled"
+     },
+     "pinned": {
+      "$": "bind",
+      "path": "pinned"
+     },
+     "region": {
+      "$": "bind",
+      "path": "region"
+     },
+     "today": {
+      "$": "bind",
+      "path": "today"
+     },
+     "now": {
+      "$": "bind",
+      "path": "now"
+     },
+     "minuteStep": {
+      "$": "bind",
+      "path": "minuteStep"
+     },
+     "onChange": {
+      "$": "event",
+      "path": "change"
+     }
+    }
+   }
+  ]
+ },
+ "events": {
+  "change": [
+   {
+    "set": {
+     "value": {
+      "$": "raised",
+      "at": 0
+     }
+    }
+   }
+  ]
+ },
  "options": {
   "Variant": {
    "Date": {
@@ -13,25 +273,296 @@
     "label": "提出期限",
     "value": "2026-04-15",
     "min": "2026-04-01",
-    "max": "2026-06-30"
+    "max": "2026-06-30",
+    "today": "2026-04-10"
    },
-   "DateTime": {"variant": "DateTime", "label": "会議の開始", "value": "2026-04-03T10:00", "region": "日本時間"}
+   "Time": {
+    "variant": "Time",
+    "label": "開始時刻",
+    "value": "10:00",
+    "now": "09:41",
+    "minuteStep": 5
+   },
+   "DateTime": {
+    "variant": "DateTime",
+    "label": "会議の開始",
+    "value": "2026-04-03T10:00",
+    "min": "2026-04-02T09:30",
+    "max": "2026-04-28T18:00",
+    "region": "日本時間",
+    "today": "2026-04-10",
+    "now": "09:41"
+   }
   },
   "状態": {
    "入力可": {},
-   "エラー": {"value": "", "error": "期間内の日付を入力してください"},
-   "読取専用": {"readOnly": true},
-   "無効": {"disabled": true}
+   "未入力": {
+    "value": ""
+   },
+   "エラー": {
+    "value": "",
+    "error": "期間内の値を入力してください"
+   },
+   "必須": {
+    "required": true
+   },
+   "読取専用": {
+    "readOnly": true
+   },
+   "無効": {
+    "disabled": true
+   }
+  },
+  "選ぶ面": {
+   "操作で開く": {},
+   "開いた姿": {
+    "pinned": true
+   }
   }
  },
- "card": {"set": {}},
+ "card": {
+  "composition": {
+   "group": [
+    {
+     "part": "DateFilled",
+     "of": "DateField.Date",
+     "props": {
+      "label": "提出期限",
+      "value": "2026-04-15",
+      "min": "2026-04-01",
+      "max": "2026-06-30",
+      "today": "2026-04-10"
+     }
+    },
+    {
+     "part": "DateEmpty",
+     "of": "DateField.Date",
+     "props": {
+      "label": "提出期限",
+      "value": "",
+      "min": "2026-04-01",
+      "max": "2026-06-30",
+      "today": "2026-04-10"
+     }
+    },
+    {
+     "part": "DateWrong",
+     "of": "DateField.Date",
+     "props": {
+      "label": "提出期限",
+      "value": "",
+      "min": "2026-04-01",
+      "max": "2026-06-30",
+      "today": "2026-04-10",
+      "error": "入力してください"
+     }
+    },
+    {
+     "part": "DateOpenedArea",
+     "of": "Frame.Primary",
+     "appearance": {
+      "Container": {
+       "WidthMode": "Fixed",
+       "Width": {
+        "value": 600,
+        "unit": "px"
+       },
+       "MaxWidth": {
+        "value": 100,
+        "unit": "%"
+       },
+       "HeightMode": "Fixed",
+       "Height": {
+        "value": 520,
+        "unit": "px"
+       }
+      }
+     },
+     "children": [
+      {
+       "part": "DateOpened",
+       "of": "DateField.Date",
+       "props": {
+        "label": "提出期限",
+        "value": "2026-04-15",
+        "min": "2026-04-01",
+        "max": "2026-06-30",
+        "today": "2026-04-10",
+        "pinned": true
+       }
+      }
+     ]
+    },
+    {
+     "part": "TimeFilled",
+     "of": "DateField.Time",
+     "props": {
+      "label": "開始時刻",
+      "value": "10:00",
+      "now": "09:41",
+      "minuteStep": 5
+     }
+    },
+    {
+     "part": "TimeEmpty",
+     "of": "DateField.Time",
+     "props": {
+      "label": "開始時刻",
+      "value": "",
+      "now": "09:41",
+      "minuteStep": 5
+     }
+    },
+    {
+     "part": "TimeWrong",
+     "of": "DateField.Time",
+     "props": {
+      "label": "開始時刻",
+      "value": "",
+      "now": "09:41",
+      "minuteStep": 5,
+      "error": "入力してください"
+     }
+    },
+    {
+     "part": "TimeOpenedArea",
+     "of": "Frame.Primary",
+     "appearance": {
+      "Container": {
+       "WidthMode": "Fixed",
+       "Width": {
+        "value": 360,
+        "unit": "px"
+       },
+       "MaxWidth": {
+        "value": 100,
+        "unit": "%"
+       },
+       "HeightMode": "Fixed",
+       "Height": {
+        "value": 520,
+        "unit": "px"
+       }
+      }
+     },
+     "children": [
+      {
+       "part": "TimeOpened",
+       "of": "DateField.Time",
+       "props": {
+        "label": "開始時刻",
+        "value": "10:00",
+        "now": "09:41",
+        "minuteStep": 5,
+        "pinned": true
+       }
+      }
+     ]
+    },
+    {
+     "part": "DateTimeFilled",
+     "of": "DateField.DateTime",
+     "props": {
+      "label": "会議の開始",
+      "value": "2026-04-03T10:00",
+      "region": "日本時間",
+      "today": "2026-04-10",
+      "now": "09:41"
+     }
+    },
+    {
+     "part": "DateTimeEmpty",
+     "of": "DateField.DateTime",
+     "props": {
+      "label": "会議の開始",
+      "value": "",
+      "region": "日本時間",
+      "today": "2026-04-10",
+      "now": "09:41"
+     }
+    },
+    {
+     "part": "DateTimeWrong",
+     "of": "DateField.DateTime",
+     "props": {
+      "label": "会議の開始",
+      "value": "",
+      "region": "日本時間",
+      "today": "2026-04-10",
+      "now": "09:41",
+      "error": "入力してください"
+     }
+    },
+    {
+     "part": "DateTimeOpenedArea",
+     "of": "Frame.Primary",
+     "appearance": {
+      "Container": {
+       "WidthMode": "Fixed",
+       "Width": {
+        "value": 600,
+        "unit": "px"
+       },
+       "MaxWidth": {
+        "value": 100,
+        "unit": "%"
+       },
+       "HeightMode": "Fixed",
+       "Height": {
+        "value": 520,
+        "unit": "px"
+       }
+      }
+     },
+     "children": [
+      {
+       "part": "DateTimeOpened",
+       "of": "DateField.DateTime",
+       "props": {
+        "label": "会議の開始",
+        "value": "2026-04-03T10:00",
+        "region": "日本時間",
+        "today": "2026-04-10",
+        "now": "09:41",
+        "pinned": true
+       }
+      }
+     ]
+    }
+   ]
+  }
+ },
  "states": {
   "variants": {
-   "Date": {"label": "提出期限", "value": "2026-04-15"},
-   "DateTime": {"label": "会議の開始", "value": "2026-04-03T10:00", "region": "日本時間"}
+   "Date": {
+    "label": "提出期限",
+    "value": "2026-04-15",
+    "min": "2026-04-01",
+    "max": "2026-06-30",
+    "today": "2026-04-10"
+   },
+   "Time": {
+    "label": "開始時刻",
+    "value": "10:00",
+    "now": "09:41",
+    "minuteStep": 5
+   },
+   "DateTime": {
+    "label": "会議の開始",
+    "value": "2026-04-03T10:00",
+    "region": "日本時間",
+    "today": "2026-04-10",
+    "now": "09:41"
+   }
   },
-  "only": ["Default", "ReadOnly", "Disabled", "Invalid"],
-  "note": "カレンダーの図柄から開く一覧はブラウザーが描くため固定できない。開閉は Preview で操作して確かめる。"
+  "only": [
+   "Default",
+   "ReadOnly",
+   "Disabled",
+   "Invalid"
+  ]
  },
- "view": {"width": 360}
+ "view": {
+  "width": 600
+ }
 }

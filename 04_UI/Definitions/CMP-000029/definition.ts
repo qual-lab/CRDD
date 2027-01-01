@@ -34,7 +34,7 @@ export default {
  // 画像、頭文字、人物の図柄の順で表示する。操作を持たず、押せる場所にするときは Icon Button の子にする。
  composition:{part:'Container',of:'@Region',props:{role:choose(present('label'),'Picture','None'),label:bind('label'),decorative:not(present('label'))},
   appearance:{Direction:'Horizontal',Align:'Center',Justify:'Center',Flow:'Inline',Overflow:'Clip'},children:[
-   {part:'Picture',of:'Image.Cover',omit:[{parts:['MissingIcon'],reason:'画像がないときは頭文字か人物の図柄を示す'}],when:present('src'),props:{src:bind('src'),alt:'',fallback:nodes(...rest('Fallback'))}},
+   {part:'Picture',of:'Image.Cover',omit:[{parts:['Full','MissingIcon'],reason:'画像がないときは頭文字か人物の図柄を示す'}],when:present('src'),props:{src:bind('src'),alt:'',fallback:nodes(...rest('Fallback'))}},
    {group:rest(''),when:not(present('src'))}
   ]}
 } satisfies Definition

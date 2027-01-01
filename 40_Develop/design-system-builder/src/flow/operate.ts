@@ -14,6 +14,11 @@ import {
 } from "./place.ts";
 import type { Step } from "./read.ts";
 import {
+  prior,
+  priorIn,
+  confirmed,
+  referredAs,
+  raisedAt,
   and,
   choose,
   fieldOf,
@@ -70,7 +75,6 @@ export type Effect = Common &
     | { kind: "resume"; rule: string }
     | { kind: "lost"; reason: string }
   );
-export const raisedAt = (i: number): Term => make("arg", `起きた値${i + 1}`);
 const stateOf = (inst: Instance, name: string): string =>
   inst.at ? `${inst.path}.${name}` : name;
 /** 処理をまたぐ深さと、一つの操作で起きることの数の上限。循環で止まらないようにする。 */
@@ -151,7 +155,7 @@ export function operator(tree: Tree): Operator {
         return;
       }
       const [f, ...args] = x.of,
-        to = new Map(raised.map((v, i) => [`arg ${raisedAt(i).name}`, v])),
+        to = new Map(raised.map((v, i) => [referredAs(raisedAt(i)), v])),
         given = x.name.endsWith(" args") ? args.map((v) => put(v, to)) : raised;
       if (tell)
         for (const v of given.map(reduce)) {
@@ -279,7 +283,7 @@ export function operator(tree: Tree): Operator {
       const is = same(member(request, "kind"), lit(`${space}.${k}`)),
         found = inst.unit.reading.confirm(k),
         args = member(request, "args"),
-        given = new Map([["arg 確認", args]]),
+        given = new Map([[referredAs(confirmed()), args]]),
         yes = further(at, [is, agreed]),
         /** 対象が変わった間や、今は行えない間の同意は、確認を残す。 */
         still = (found?.must ?? []).map((t) => put(tree.into(inst, t), given)),
@@ -328,9 +332,10 @@ export function operator(tree: Tree): Operator {
       if (full(at)) return;
       const to = (t: Term): Term => {
           const x = tree.into(inst, t);
-          for (const r of readsOf(x))
-            if (r.startsWith("arg 前の "))
-              own.set(r, make("arg", `前の ${stateOf(inst, r.slice(7))}`));
+          for (const r of readsOf(x)) {
+            const state = priorIn(r);
+            if (state !== undefined) own.set(r, prior(stateOf(inst, state)));
+          }
           return put(x, own, seen);
         },
         now: Term[] = [],

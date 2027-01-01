@@ -9,19 +9,20 @@ import { headOf, type Message } from "../contracts/messages.ts";
 import { must } from "../contracts/must.ts";
 import type { Plan, Resolved, Slot } from "../contracts/placement.ts";
 import { type Cause, specOf } from "../contracts/shape.ts";
-import type {
-  Flow,
-  Grade,
-  Means,
-  Move,
-  MoveKind,
-  Outcome,
-  Rule,
-  Scene,
-  SceneKind,
-  Width,
+import {
+  type Flow,
+  type Grade,
+  type Means,
+  type Move,
+  type MoveKind,
+  type Outcome,
+  type Rule,
+  type Scene,
+  type SceneKind,
+  type Width,
+  overlaid,
 } from "./model.ts";
-import { type Effect, type Operator, operator, raisedAt } from "./operate.ts";
+import { type Effect, type Operator, operator } from "./operate.ts";
 import {
   chainOf,
   conditionsOf,
@@ -33,6 +34,10 @@ import {
   type Units,
 } from "./place.ts";
 import {
+  prior,
+  isRaised,
+  referredAs,
+  raisedAt,
   and,
   choose,
   cutOff,
@@ -95,7 +100,7 @@ function actingIn(plan: Plan): readonly string[] {
   ];
 }
 /** 画面・UI で見せる Message と、その配置の名前の先頭。 */
-export type Shown = { message: Message; on: string; prefix: string };
+type Shown = { message: Message; on: string; prefix: string };
 /** 画面・UI ごとに、置かれる Message を求める。共通の位置へ出すものは、置く UI にも加える。 */
 export const shownIn = (
   messages: readonly Message[],
@@ -199,8 +204,7 @@ const detailOf = (x: Effect, idOf: (t: Term) => number): string =>
 const plainly = (list: readonly Found[]) =>
   list.map(({ request: _, rest: _rest, same: _same, ...x }) => x);
 /** 起きた値（押したキーなど）を読む条件か。 */
-const readsRaised = (t: Term): boolean =>
-  [...readsOf(t)].some((x) => /^arg 起きた値\d/.test(x));
+const readsRaised = (t: Term): boolean => [...readsOf(t)].some(isRaised);
 /** 起きたことが、起きた値を比べている文字。 */
 function comparedWith(
   effects: readonly Effect[],
@@ -280,7 +284,7 @@ const grades: readonly Grade[] = [
 ];
 
 /** 置く側が、置いた画面の通知を受けた後の続きを求める。 */
-export type Follow = (
+type Follow = (
   view: string,
   event: string,
   args: readonly Term[],
@@ -295,13 +299,13 @@ function answersIn(t: Term, request: string): ReadonlySet<Term> {
   });
   return found;
 }
-/** 置いた画面の公開の処理を呼ぶ、一つの呼び方。 */
 /** 条件が見比べる値。「a が b」なら a、真偽だけを見るなら、その値。 */
 const subjectOf = (t: Term): Term =>
   t.op === "binary" && t.name === "===" && t.of[1]?.op === "lit"
     ? must(t.of[0])
     : t;
-export type Entry = {
+/** 置いた画面の公開の処理を呼ぶ、一つの呼び方。 */
+type Entry = {
   view: string;
   method: string;
   args: readonly Term[];
@@ -526,6 +530,8 @@ export function flowOf(
     message: Shown | undefined;
     widths: Set<Width>;
     asks: Set<string>;
+    /** 書き換える状態。 */
+    writes: Set<string>;
   };
   const overs = new Map<string, Over>(),
     within = (e: Placed, act: (x: Placed) => void): void => {
@@ -542,45 +548,64 @@ export function flowOf(
           message,
           widths: new Set<Width>(),
           asks: new Set<string>(),
+          writes: new Set<string>(),
         };
       for (const w of widthsOf(look)) o.widths.add(w);
       within(e, (x) => {
         for (const y of ran.get(x) ?? [])
           for (const z of y.effects)
             if (z.kind === "notice") o.asks.add(z.name);
+            else if (z.kind === "write") o.writes.add(z.state);
       });
       overs.set(e.path, o);
     }
   // 幅ごとに置き分けた、同じ対象の表示。
   const merged: Flow["merged"][number][] = [],
     joined = new Map<string, string>(),
-    /** 重ねた表示を開く側の部品。 */
+    plain = [...overs].filter(([, o]) => !o.folded && !o.message),
+    /** 自身の中に、ほかの重ねた表示を並べる部品か。 */
+    opens = (path: string, e: Placed) =>
+      plain.some(([, o]) => o.elem !== e && o.elem.inst.path === path),
+    /** 重ねた表示を開く側。幅ごとの表示を並べる部品なら、その部品。重ねるだけの部品なら、それを置いた部品。画面がじかに置いた表示と、別の表示の中に置いた表示は、それぞれで分かれる。 */
     holder = (e: Placed): string => {
-      const at = e.inst.at;
-      return e.inst.unit.kind === "part" && at ? at.inst.path : e.path;
-    },
-    plain = [...overs].filter(([, o]) => !o.folded && !o.message);
+      const { at, path, unit } = e.inst;
+      if (unit.kind !== "part" || !at) return e.path;
+      if (opens(path, e)) return path;
+      const to = at.inst.path;
+      return to === root.id || opens(to, e) ? e.path : to;
+    };
   for (const at of unique(plain.map(([, o]) => holder(o.elem)))) {
     const same = plain.filter(([, o]) => holder(o.elem) === at);
     if (same.length < 2) continue;
     const apart =
         same.reduce((n, [, o]) => n + o.widths.size, 0) ===
         new Set(same.flatMap(([, o]) => [...o.widths])).size,
-      answers = unique(same.map(([, o]) => [...o.asks].sort().join())),
+      // 開く側の部品の中だけで使う状態は、何を返すかに数えない。
+      outside = (o: Over) =>
+        [...o.writes].filter((x) => !/^[./]/.test(x.replace(at, ""))),
+      answers = unique(
+        same.map(([, o]) =>
+          (o.asks.size ? [...o.asks] : outside(o)).sort().join(),
+        ),
+      ),
       paths = same.map(([k]) => k);
     if (apart && answers.length === 1 && answers[0]) {
       for (const k of paths) joined.set(k, at);
       merged.push({
         scene: at,
         at: paths,
-        reason: `同じ配置が幅ごとに片方だけを開き、同じ要求（${answers[0]}）を返す`,
+        reason: `同じ配置が幅ごとに片方だけを開き、${same.some(([, o]) => o.asks.size) ? "同じ要求" : "外の同じ状態"}（${answers[0]}）を${same.some(([, o]) => o.asks.size) ? "返す" : "書く"}`,
       });
-    } else if (apart || at !== root.id)
-      // 画面にじかに置き、同じ幅で開くものは、別の表示として分かれている。
+    } else if (apart)
+      // 同じ幅で両方を開けるなら、別の表示と分かる。
       doubt(
         at,
         `同じ配置が持つ ${paths.length} つの重ねた表示を、同じ場面とする根拠が足りない（${
-          apart ? "返す要求が違う" : "見せる幅が重なる"
+          answers.length === 1
+            ? "返す要求も、書く外の状態もない"
+            : same.every(([, o]) => !o.asks.size)
+              ? "書く外の状態が違う"
+              : "返す要求が違う"
         }）`,
       );
   }
@@ -987,12 +1012,7 @@ export function flowOf(
     // 画面の中に重ねた表示を、別の重ねた表示の中には入れない。
     p.scene.up = (
       shared.findLast(
-        (x) =>
-          x !== p &&
-          !(
-            /^(?:overlay|message)$/.test(p.scene.kind) &&
-            /^(?:overlay|message)$/.test(x.scene.kind)
-          ),
+        (x) => x !== p && !(overlaid(p.scene.kind) && overlaid(x.scene.kind)),
       ) ?? home
     ).scene.id;
   }
@@ -1138,7 +1158,7 @@ export function flowOf(
       if (x.kind !== "write") continue;
       const k = `state ${x.state}`,
         before = after.get(k) ?? make("state", x.state),
-        value = put(x.value, new Map([[`arg 前の ${x.state}`, before]]));
+        value = put(x.value, new Map([[referredAs(prior(x.state)), before]]));
       after.set(k, choose(and(x.when), value, before));
     }
     if (after.size)
@@ -1162,16 +1182,31 @@ export function flowOf(
   /** 場面を新しく置くときは、その中の部品の状態が初めの値から始まる。 */
   const fresh = (s: Spot, before: Known, after: Values): Values => {
     let made: Map<string, Term> | undefined;
-    for (const e of s.elem ? chainOf(s.elem) : [])
-      if (
-        e.made?.unit.kind === "part" &&
-        Object.keys(e.made.unit.subject.states ?? {}).length &&
-        before.truthOf(and(conditionsOf(e))) === false
-      ) {
-        made ??= new Map(after);
-        for (const name of Object.keys(e.made.unit.subject.states ?? {}))
-          made.set(keyOf(e.made, name), firstOf(s.look, e.made, name));
+    for (const e of s.elem ? chainOf(s.elem) : []) {
+      const names = Object.keys(
+        e.made?.unit.kind === "part" ? (e.made.unit.subject.states ?? {}) : {},
+      );
+      if (!e.made || !names.length) continue;
+      const shown = and(conditionsOf(e)),
+        now = before.truthOf(shown);
+      if (now === true) continue;
+      made ??= new Map(after);
+      for (const name of names) {
+        const key = keyOf(e.made, name),
+          first = firstOf(s.look, e.made, name);
+        made.set(
+          key,
+          // 前から置かれていたかが決まらなければ、置かれていたときだけ、いまの値が続く。
+          now === false
+            ? first
+            : choose(
+                shown,
+                after.get(key) ?? make("state", key.slice(6)),
+                first,
+              ),
+        );
       }
+    }
     return made ?? after;
   };
   /** 焦点の移る先。 */
@@ -1304,8 +1339,7 @@ export function flowOf(
     const up = p.scene.up && places.get(p.scene.up);
     return up ? [...upsOf(up), up] : [];
   };
-  const isOver = (p: Place | undefined) =>
-    !!p && /^(?:overlay|message)$/.test(p.scene.kind);
+  const isOver = (p: Place | undefined) => overlaid(p?.scene.kind);
   const said = (list: readonly Term[]): readonly (readonly string[])[] =>
     list.length ? [unique(tidy(list).map(say.text))] : [];
 
@@ -1801,10 +1835,7 @@ export function flowOf(
     const contexts = contextsOf(elem, o.known).flatMap((c) =>
         settledIn(c, look),
       ),
-      found = contexts.flatMap((c) => {
-        const x = resultsOf(o, c, label);
-        return x ? [x] : [];
-      }),
+      found = contexts.map((c) => resultsOf(o, c, label)),
       once = grouped(found);
     for (const { scene, need, list } of once)
       for (const v of list)
@@ -1821,7 +1852,6 @@ export function flowOf(
               at: elem.path,
               event: o.event,
               label,
-              owner: viewOf(elem.inst).unit.id,
               ...(o.cause ? { cause: o.cause } : {}),
               ...(o.value === undefined ? {} : { value: o.value }),
             },
@@ -1846,7 +1876,6 @@ export function flowOf(
           at: elem.path,
           event: o.event,
           label,
-          owner: viewOf(elem.inst).unit.id,
           ...(o.cause ? { cause: o.cause } : {}),
           ...(o.value === undefined ? {} : { value: o.value }),
         },
@@ -2121,7 +2150,7 @@ export function flowOf(
       for (const m of [...group].sort(
         (a, b) => +!!a.by.cause - +!!b.by.cause,
       )) {
-        const { owner: _, cause, ...by } = m.by,
+        const { cause, ...by } = m.by,
           head = heads.find(
             (h) =>
               (cause || (h.by.at === by.at && h.by.event === by.event)) &&
@@ -2191,7 +2220,6 @@ export function flowOf(
         ? { guard: { pact: through.pact, asks: asksOf() } }
         : {}),
       outcomes: [...outcomes.values()],
-      used: by.size,
     });
   }
   /** 離れる前の確認に対応する、置いた画面と、確認を出す条件。 */

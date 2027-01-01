@@ -19,7 +19,13 @@ export type FlowPage = FlowBook & {
   /** 定義書のページ。 */
   pages: Readonly<Record<string, string>>;
   /** 見本を開く所。 */
-  samples: Readonly<Record<string, readonly { name: string; path: string }[]>>;
+  samples: Readonly<
+    Record<
+      string,
+      // alone は、置く側を含まない見本。
+      readonly { name: string; path: string; alone?: true }[]
+    >
+  >;
 };
 export type Placed = ShownScene & { flow: Shown };
 export type Item = Move & { flow: Shown; id: string };
@@ -65,10 +71,12 @@ export function indexOf(book: FlowPage) {
     const seen = new Set<string>();
     return [item, ...(item.relay ?? [])].flatMap((as): readonly Passage[] => {
       const s = scenes.get(as.to),
-        to =
-          s &&
-          !["outside", "entry", "unknown"].includes(s.kind) &&
-          viewOf(as.to);
+        owner =
+          s && !["outside", "entry", "unknown"].includes(s.kind)
+            ? viewOf(as.to)
+            : undefined,
+        // 開いた重ねた表示の中に別の画面があれば、利用者はその画面に着く。
+        to = owner && (as.lands.map(viewOf).find((x) => x !== owner) ?? owner);
       if (!to || to === item.flow.id || seen.has(to)) return [];
       seen.add(to);
       return [{ from: item.flow.id, to, item, as }];
@@ -98,11 +106,87 @@ export function indexOf(book: FlowPage) {
     viewOf,
     views,
     passages,
+    families: familiesOf(
+      book.flows.filter((f) => f.kind === "ui").map((f) => f.id),
+      views,
+      passages,
+    ),
     /** 規則を通る操作。 */
     uses: (rule: string): readonly Item[] => uses.get(rule) ?? [],
     /** UI の操作のうち、共通の規則で行き先が決まるもの。 */
     shared: (m: Item): boolean => m.flow.kind === "ui" && m.via.length > 0,
   };
+}
+/** 関わりの深い画面の集まり。root は、枠から直接移る画面か、ほかの画面から移らない画面。 */
+export type Family = {
+  root: string;
+  /** 枠の操作から直接移れるか。 */
+  direct: boolean;
+  members: readonly string[];
+  /** 集まりを作った移動。移動元と移動先。 */
+  steps: readonly (readonly [string, string])[];
+};
+/** 枠の操作から直接移る画面を起点に、画面の間の移動を近い順にたどって集める。名前や ID の形では決めない。 */
+function familiesOf(
+  frames: readonly string[],
+  views: readonly string[],
+  passages: readonly Passage[],
+): readonly Family[] {
+  const goes = new Map<string, Set<string>>(),
+    next = new Map<string, Set<string>>(),
+    put = (to: Map<string, Set<string>>, k: string, v: string) =>
+      to.set(k, (to.get(k) ?? new Set()).add(v));
+  for (const { from, to, item } of passages)
+    if (!frames.includes(from)) put(next, from, to);
+    else if (item.from === from)
+      put(goes, [item.by.at, item.by.value, item.through?.at].join("\n"), to);
+  const placed = new Set<string>(frames),
+    families: {
+      root: string;
+      direct: boolean;
+      members: string[];
+      steps: [string, string][];
+    }[] = [],
+    grow = (roots: readonly string[], direct: boolean) => {
+      const queue = roots
+        .filter((x) => !placed.has(x))
+        .map((root) => {
+          placed.add(root);
+          const family = {
+            root,
+            direct,
+            members: [root],
+            steps: [] as [string, string][],
+          };
+          families.push(family);
+          return { id: root, family };
+        });
+      for (const { id, family } of queue)
+        for (const to of next.get(id) ?? [])
+          if (!placed.has(to)) {
+            placed.add(to);
+            family.members.push(to);
+            family.steps.push([id, to]);
+            queue.push({ id: to, family });
+          }
+    },
+    // 行き先が一つに決まる操作だけを、直接移る操作と見る。確認などで分かれるものは含めない。
+    direct = new Set(
+      [...goes.values()].flatMap((to) => (to.size === 1 ? [...to] : [])),
+    );
+  grow(
+    views.filter((v) => direct.has(v)),
+    true,
+  );
+  const reached = new Set([...next.values()].flatMap((to) => [...to])),
+    rest = () => views.filter((v) => !placed.has(v));
+  grow(
+    rest().filter((v) => !reached.has(v)),
+    false,
+  );
+  // 互いにだけ移り合う画面。
+  for (let [first] = rest(); first; [first] = rest()) grow([first], false);
+  return families;
 }
 /** 分かり方の区分。色だけで分けず、名前と線の形を添える。 */
 export const grades: Readonly<Record<Grade, string>> = {

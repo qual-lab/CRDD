@@ -19,7 +19,7 @@
 <h3 id="K001">K001 使い方と使い分け</h3>
 <p>一つだけ選べる候補の、一つの項目に使う。説明文は、ある場合とない場合がある。単独で並べる場合も、選択肢ごとに同じ <code>name</code> を共有する範囲を利用側が決める。</p></section>
 <section><h2>設計根拠</h2>
-<ul><li>項目単位の背景・不透明度・焦点の Token は Radio Group から移し、余白と間隔は Radio Button に新設した。</li><li>行の最小の高さは標準操作高（PC 36px、タッチ環境 44px）とする。印は 16px のまま、長いラベルや説明では行を伸ばす。</li></ul></section>
+<ul><li>入力の働きはブラウザー標準のまま使い、印の枠・面・点は定義で描く。</li><li>項目単位の背景・不透明度・焦点の Token は Radio Group から移し、余白と間隔は Radio Button に新設した。</li><li>行の最小の高さは標準操作高（PC 36px、タッチ環境 44px）とする。印は 16px のまま、長いラベルや説明では行を伸ばす。</li></ul></section>
 <section><h2>適用条件・保証</h2>
-<ul><li>選択はネイティブの checked で示す。</li><li>名前は label の文だけとし、説明は別の id で <code>aria-describedby</code> に入れて名前に混ぜない。</li><li>単独で到達できる選択していない Radio Button は、焦点を受けてよい。</li></ul></section><p class="sample-caption">CMP-000041%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/RadioButton ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000041/component_definition.md</code></p>
+<ul><li>選択はネイティブの checked で示す。</li><li>名前は label の文だけとし、説明は別の id で <code>aria-describedby</code> に入れて名前に混ぜない。</li><li>値の誤りは、まとまりの側（<a href="../../../../Products/Standard/Components/RadioGroup/radio_group.html">Radio Group</a>）が枠と文で示す。個々の印は、誤りの見た目を持たない。</li><li>単独で到達できる選択していない Radio Button は、焦点を受けてよい。</li></ul></section><p class="sample-caption">CMP-000041%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/RadioButton ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000041/component_definition.md</code></p>
 </main></body></html>

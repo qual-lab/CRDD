@@ -142,6 +142,7 @@ export default {
   Primary:{extends:{from:'Frame.Base',reason:'部品の枠に共通の属性'},tokens:[
    attr("Overlay","Opacity",{"Default":"Value.0","Hover":"Base.Interactive.CurrentHover.Opacity","Pressed":"Base.Interactive.CurrentPress.Opacity","Expanded":"@Hover"}),
    attr("Border","Fill",solid("Base.Structural.Outline.Color")),
+   attr("Plane","Material","Base.Interactive.Control.Material"),
    attr("Border","Width","Base.Structural.Divider.Width"),
    attr("Border","Style","Value.Solid"),
    attr("Container","Radius","Base.Interactive.Control.Radius"),

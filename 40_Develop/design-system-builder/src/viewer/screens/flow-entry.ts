@@ -70,7 +70,7 @@ const means = (x: By): string =>
         : "クリック・タッチなどの操作";
 
 export function details(index: Index, reveal: (id: string) => void) {
-  const { label, scenes, moves: all, book } = index;
+  const { label, scenes, book } = index;
   /** 条件や値の文。名前に替えた長い部分は、押すとその場で開く。 */
   const words = (parent: Element, text: string) => {
     let from = 0;
@@ -286,15 +286,11 @@ export function details(index: Index, reveal: (id: string) => void) {
     for (const [k, v] of Object.entries(names)) line(d, k, v);
   }
   return {
-    all,
     line,
     words,
     jump,
     mark,
-    to,
-    entry,
     listing,
-    links,
     scene,
     terms,
   };

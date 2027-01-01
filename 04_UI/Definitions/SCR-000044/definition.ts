@@ -1,4 +1,4 @@
-import {all,bind,choose,equals,event,messages,nodes,not,present,raised,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
+import {all,bind,choose,equals,event,messages,nodes,not,present,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
 import type {Asked,Command,EmergencyRevocationMethods as Methods,EmergencyRevocationScope as Scope} from '@ui/Workbench/screens/SCR-000044'
 type Box=Readonly<Record<string,Value>>
 const words=(value:Value):Placed=>({value})

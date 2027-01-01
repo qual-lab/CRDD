@@ -27,6 +27,9 @@
     },
     "lagoon": {
      "name": "Deep Lagoon"
+    },
+    "onyx": {
+     "name": "Liquid Onyx"
     }
    }
   }
@@ -186,7 +189,6 @@
       "pressed": "pressed",
       "disabled": "disabled または unavailable",
       "tabStop": "unavailable なら true、ほかは なし",
-      "title": "title",
       "label": "label",
       "expanded": "expanded",
       "onPress": "press"
@@ -237,9 +239,6 @@
      "unavailable": {
       "type": "boolean?",
       "note": "いまは押せない操作として読み上げるか。焦点は受けるため、押した後に押せなくなっても焦点を失わない"
-     },
-     "title": {
-      "type": "text?"
      },
      "children": {
       "type": "slot"
@@ -912,6 +911,21 @@
      ]
     },
     {
+     "id": "Tooltip",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Tooltip.Primary",
+       "part": "Whole",
+       "uses": [
+        "Primary"
+       ],
+       "parent": "Popover",
+       "slot": "trigger"
+      }
+     ]
+    },
+    {
      "id": "MenuItem",
      "kind": "compose",
      "places": [
@@ -981,12 +995,27 @@
      }
     },
     {
-     "id": "Container",
-     "kind": "built",
-     "part": "Container",
+     "id": "Whole",
+     "kind": "part",
+     "part": "Whole",
      "depth": 1,
      "parent": "Popover",
      "slot": "trigger",
+     "of": "Tooltip.Primary",
+     "owner": "Tooltip",
+     "variant": "Primary",
+     "connects": {
+      "label": "shown",
+      "show": "「framed」でない かつ current がある かつ 「open」でない"
+     }
+    },
+    {
+     "id": "Container",
+     "kind": "built",
+     "part": "Container",
+     "depth": 2,
+     "parent": "Whole",
+     "slot": "children",
      "of": "@Region",
      "connects": {
       "role": "\"Button\"",
@@ -994,7 +1023,6 @@
       "fielded": "framed",
       "disabled": "disabled",
       "invalid": "invalid",
-      "title": "「framed」でない なら current、ほかは なし",
       "onPress": "toggle",
       "label": "framed なら hushed なら label ＋ \" \" ＋ shown、ほかは なし、ほかは 文言 Standard.Format.Labeled（label: label、value: shown）",
       "labelledBy": "framed なら [titled なら \"Label\"、ほかは なし、「hushed」でない なら variant が \"Primary\" なら \"LargeValue\"、ほかは \"MediumValue\"、ほかは なし]、ほかは なし",
@@ -1005,7 +1033,7 @@
      "id": "Overlay",
      "kind": "built",
      "part": "Overlay",
-     "depth": 2,
+     "depth": 3,
      "parent": "Container",
      "slot": "children",
      "of": "@Region",
@@ -1018,7 +1046,7 @@
      "id": "Label",
      "kind": "part",
      "part": "Label",
-     "depth": 2,
+     "depth": 3,
      "parent": "Container",
      "slot": "children",
      "of": "Text.BodyMedium",
@@ -1030,7 +1058,7 @@
      "id": "LargeValue",
      "kind": "part",
      "part": "Value",
-     "depth": 2,
+     "depth": 3,
      "parent": "Container",
      "slot": "children",
      "of": "Text.BodyLarge",
@@ -1045,7 +1073,7 @@
      "id": "MediumValue",
      "kind": "part",
      "part": "Value",
-     "depth": 2,
+     "depth": 3,
      "parent": "Container",
      "slot": "children",
      "of": "Text.BodyMedium",
@@ -1060,7 +1088,7 @@
      "id": "Arrow",
      "kind": "part",
      "part": "Arrow",
-     "depth": 2,
+     "depth": 3,
      "parent": "Container",
      "slot": "children",
      "of": "Icon.XXSmall",
@@ -1074,7 +1102,7 @@
      "id": "Required",
      "kind": "built",
      "part": "Required",
-     "depth": 2,
+     "depth": 3,
      "parent": "Container",
      "slot": "children",
      "of": "@Text",
@@ -1378,6 +1406,32 @@
      ]
     },
     {
+     "id": "Icon",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Icon.XXSmall",
+       "part": "Check",
+       "uses": [
+        "XXSmall"
+       ],
+       "when": "checked かつ 「mixed」でない",
+       "parent": "Indicator",
+       "slot": "children"
+      },
+      {
+       "of": "Icon.XXSmall",
+       "part": "Partly",
+       "uses": [
+        "XXSmall"
+       ],
+       "when": "mixed",
+       "parent": "Indicator",
+       "slot": "children"
+      }
+     ]
+    },
+    {
      "id": "Text",
      "kind": "compose",
      "places": [
@@ -1440,15 +1494,55 @@
      "depth": 2,
      "parent": "Container",
      "slot": "children",
+     "of": "@Region"
+    },
+    {
+     "id": "Choice",
+     "kind": "built",
+     "part": "Choice",
+     "depth": 3,
+     "parent": "Indicator",
+     "slot": "children",
      "of": "@Input",
      "connects": {
       "role": "\"Checkbox\"",
       "checked": "checked",
+      "mixed": "mixed",
       "disabled": "disabled",
       "invalid": "error がある",
       "onCheck": "onChange",
       "labelledBy": "\"Label\"",
       "describedBy": "[description がある なら \"Description\"、ほかは なし、error がある なら \"Message\"、ほかは なし]"
+     }
+    },
+    {
+     "id": "Check",
+     "kind": "part",
+     "part": "Check",
+     "depth": 3,
+     "parent": "Indicator",
+     "slot": "children",
+     "of": "Icon.XXSmall",
+     "owner": "Icon",
+     "variant": "XXSmall",
+     "when": "checked かつ 「mixed」でない",
+     "connects": {
+      "icon": "\"check\""
+     }
+    },
+    {
+     "id": "Partly",
+     "kind": "part",
+     "part": "Partly",
+     "depth": 3,
+     "parent": "Indicator",
+     "slot": "children",
+     "of": "Icon.XXSmall",
+     "owner": "Icon",
+     "variant": "XXSmall",
+     "when": "mixed",
+     "connects": {
+      "source": "{viewBox: \"0 0 24 24\"、path: \"M4 12h16\"}"
      }
     },
     {
@@ -1511,6 +1605,10 @@
     "properties": {
      "checked": {
       "type": "boolean"
+     },
+     "mixed": {
+      "type": "boolean?",
+      "note": "まとめて選ぶ項目の、一部だけが選ばれているか。checked より優先して示す"
      },
      "label": {
       "type": "text"
@@ -1983,6 +2081,22 @@
      ]
     },
     {
+     "id": "Icon",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Icon.XXSmall",
+       "part": "Dot",
+       "uses": [
+        "XXSmall"
+       ],
+       "when": "checked",
+       "parent": "Indicator",
+       "slot": "children"
+      }
+     ]
+    },
+    {
      "id": "Text",
      "kind": "compose",
      "places": [
@@ -2026,6 +2140,15 @@
      "depth": 1,
      "parent": "Container",
      "slot": "children",
+     "of": "@Region"
+    },
+    {
+     "id": "Choice",
+     "kind": "built",
+     "part": "Choice",
+     "depth": 2,
+     "parent": "Indicator",
+     "slot": "children",
      "of": "@Input",
      "connects": {
       "role": "\"Radio\"",
@@ -2036,6 +2159,21 @@
       "onCheck": "onChange(id)",
       "labelledBy": "\"Label\"",
       "describedBy": "description がある なら \"Description\"、ほかは なし"
+     }
+    },
+    {
+     "id": "Dot",
+     "kind": "part",
+     "part": "Dot",
+     "depth": 2,
+     "parent": "Indicator",
+     "slot": "children",
+     "of": "Icon.XXSmall",
+     "owner": "Icon",
+     "variant": "XXSmall",
+     "when": "checked",
+     "connects": {
+      "source": "{viewBox: \"0 0 24 24\"、path: \"M19 12a7 7 0 1 1-14 0 7 7 0 1 1 14 0\"、fill: \"Current\"}"
      }
     },
     {
@@ -2989,6 +3127,18 @@
        "when": "variant が \"Search\"",
        "parent": "Container",
        "slot": "children"
+      },
+      {
+       "of": "Icon.XSmall",
+       "part": "ClearIcon",
+       "uses": [
+        "XSmall"
+       ],
+       "variants": [
+        "Search"
+       ],
+       "parent": "Clear",
+       "slot": "children"
       }
      ]
     },
@@ -3006,6 +3156,25 @@
         "Primary"
        ],
        "when": "variant が \"Primary\" かつ 「inField」でない",
+       "parent": "Container",
+       "slot": "children"
+      }
+     ]
+    },
+    {
+     "id": "IconButton",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "IconButton.Primary",
+       "part": "Clear",
+       "uses": [
+        "Primary"
+       ],
+       "variants": [
+        "Search"
+       ],
+       "when": "variant が \"Search\" かつ value がある かつ 「disabled」でない かつ 「readOnly」でない",
        "parent": "Container",
        "slot": "children"
       }
@@ -3068,7 +3237,39 @@
       "required": "required",
       "disabled": "disabled",
       "readOnly": "readOnly",
-      "invalid": "invalid"
+      "invalid": "invalid",
+      "onCommit": "onCommit",
+      "onBlur": "onCommit"
+     }
+    },
+    {
+     "id": "Clear",
+     "kind": "part",
+     "part": "Clear",
+     "depth": 1,
+     "parent": "Container",
+     "slot": "children",
+     "of": "IconButton.Primary",
+     "owner": "IconButton",
+     "variant": "Primary",
+     "when": "variant が \"Search\" かつ value がある かつ 「disabled」でない かつ 「readOnly」でない",
+     "connects": {
+      "label": "文言 Standard.Action.Clear",
+      "onClick": "clear"
+     }
+    },
+    {
+     "id": "ClearIcon",
+     "kind": "part",
+     "part": "ClearIcon",
+     "depth": 2,
+     "parent": "Clear",
+     "slot": "children",
+     "of": "Icon.XSmall",
+     "owner": "Icon",
+     "variant": "XSmall",
+     "connects": {
+      "icon": "\"close\""
      }
     }
    ],
@@ -3112,6 +3313,10 @@
       "args": [
        "text"
       ]
+     },
+     "onCommit": {
+      "type": "event?",
+      "note": "書き終えた。Enter を押したか、焦点が離れた"
      }
     },
     "methods": {}
@@ -3239,7 +3444,7 @@
    "path": "Components/DateField/date_field.html",
    "owner": "CMP-000027",
    "category": "Inputs",
-   "lead": "日付や日時を指定します。時刻が必要な場合は地域も確認します。",
+   "lead": "日付、時刻、日時を指定します。時刻が必要な場合は地域も確認します。",
    "relations": [
     {
      "id": "Frame",
@@ -3253,6 +3458,7 @@
        ],
        "variants": [
         "Date",
+        "Time",
         "DateTime"
        ],
        "reason": "部品の枠に共通の属性"
@@ -3271,6 +3477,7 @@
        ],
        "variants": [
         "Date",
+        "Time",
         "DateTime"
        ],
        "reason": "入力の文字の書式は、大きめの本文の標準に従う"
@@ -3289,30 +3496,315 @@
        ],
        "parent": "Name",
        "slot": "children"
+      },
+      {
+       "of": "Text.BodyMedium",
+       "part": "SummaryText",
+       "uses": [
+        "BodyMedium"
+       ],
+       "variants": [
+        "Time",
+        "DateTime"
+       ],
+       "parent": "Summary",
+       "slot": "children"
+      },
+      {
+       "of": "Text.BodyMedium",
+       "part": "SummaryText",
+       "uses": [
+        "BodyMedium"
+       ],
+       "variants": [
+        "Time",
+        "DateTime"
+       ],
+       "id": "SummaryTextDialog",
+       "parent": "SummaryDialog",
+       "slot": "children"
+      },
+      {
+       "of": "Text.BodySmall",
+       "part": "Limit",
+       "uses": [
+        "BodySmall"
+       ],
+       "variants": [
+        "Time",
+        "DateTime"
+       ],
+       "when": "「variant が \"Date\"」でない かつ limit がある",
+       "parent": "Body",
+       "slot": "children"
+      },
+      {
+       "of": "Text.BodySmall",
+       "part": "Limit",
+       "uses": [
+        "BodySmall"
+       ],
+       "variants": [
+        "Time",
+        "DateTime"
+       ],
+       "id": "LimitDialog",
+       "when": "「variant が \"Date\"」でない かつ limit がある",
+       "parent": "BodyDialog",
+       "slot": "children"
+      }
+     ]
+    },
+    {
+     "id": "Icon",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Icon.Small",
+       "part": "OpenIcon",
+       "uses": [
+        "Small"
+       ],
+       "parent": "Open",
+       "slot": "children"
+      },
+      {
+       "of": "Icon.Small",
+       "part": "OpenIcon",
+       "uses": [
+        "Small"
+       ],
+       "id": "OpenIconDialog",
+       "parent": "OpenDialog",
+       "slot": "children"
+      }
+     ]
+    },
+    {
+     "id": "IconButton",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "IconButton.Primary",
+       "part": "Open",
+       "uses": [
+        "Primary"
+       ],
+       "parent": "Popover",
+       "slot": "trigger"
+      },
+      {
+       "of": "IconButton.Primary",
+       "part": "Open",
+       "uses": [
+        "Primary"
+       ],
+       "id": "OpenDialog",
+       "when": "「readOnly」でない かつ narrow かつ 「pinned」でない",
+       "parent": "Container",
+       "slot": "children"
+      }
+     ]
+    },
+    {
+     "id": "Calendar",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Calendar.Primary",
+       "part": "Calendar",
+       "uses": [
+        "Primary"
+       ],
+       "variants": [
+        "Date",
+        "DateTime"
+       ],
+       "when": "「variant が \"Time\"」でない",
+       "parent": "Parts",
+       "slot": "children"
+      },
+      {
+       "of": "Calendar.Primary",
+       "part": "Calendar",
+       "uses": [
+        "Primary"
+       ],
+       "variants": [
+        "Date",
+        "DateTime"
+       ],
+       "id": "CalendarDialog",
+       "when": "「variant が \"Time\"」でない",
+       "parent": "PartsDialog",
+       "slot": "children"
+      }
+     ]
+    },
+    {
+     "id": "TimePicker",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "TimePicker.Primary",
+       "part": "Clock",
+       "uses": [
+        "Primary"
+       ],
+       "variants": [
+        "Time",
+        "DateTime"
+       ],
+       "when": "「variant が \"Date\"」でない",
+       "parent": "Parts",
+       "slot": "children"
+      },
+      {
+       "of": "TimePicker.Primary",
+       "part": "ShortClock",
+       "uses": [
+        "Primary"
+       ],
+       "variants": [
+        "Time",
+        "DateTime"
+       ],
+       "id": "ClockDialog",
+       "when": "「variant が \"Date\"」でない",
+       "parent": "PartsDialog",
+       "slot": "children"
+      }
+     ]
+    },
+    {
+     "id": "Button",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Button.Secondary",
+       "part": "Clear",
+       "uses": [
+        "Secondary"
+       ],
+       "when": "「required」でない かつ value がある",
+       "parent": "Actions",
+       "slot": "children"
+      },
+      {
+       "of": "Button.Secondary",
+       "part": "Clear",
+       "uses": [
+        "Secondary"
+       ],
+       "id": "ClearDialog",
+       "when": "「required」でない かつ value がある",
+       "parent": "ActionsDialog",
+       "slot": "children"
+      },
+      {
+       "of": "Button.Secondary",
+       "part": "Cancel",
+       "uses": [
+        "Secondary"
+       ],
+       "when": "「variant が \"Date\"」でない",
+       "parent": "Actions",
+       "slot": "children"
+      },
+      {
+       "of": "Button.Secondary",
+       "part": "Cancel",
+       "uses": [
+        "Secondary"
+       ],
+       "id": "CancelDialog",
+       "parent": "ActionsDialog",
+       "slot": "children"
+      },
+      {
+       "of": "Button.Primary",
+       "part": "Accept",
+       "uses": [
+        "Primary"
+       ],
+       "variants": [
+        "Time",
+        "DateTime"
+       ],
+       "when": "「variant が \"Date\"」でない",
+       "parent": "Actions",
+       "slot": "children"
+      },
+      {
+       "of": "Button.Primary",
+       "part": "Accept",
+       "uses": [
+        "Primary"
+       ],
+       "variants": [
+        "Time",
+        "DateTime"
+       ],
+       "id": "AcceptDialog",
+       "when": "「variant が \"Date\"」でない",
+       "parent": "ActionsDialog",
+       "slot": "children"
+      }
+     ]
+    },
+    {
+     "id": "Popover",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Popover.Primary",
+       "part": "Popover",
+       "uses": [
+        "Primary"
+       ],
+       "when": "「readOnly」でない かつ 「narrow」でない または pinned",
+       "parent": "Container",
+       "slot": "children"
+      }
+     ]
+    },
+    {
+     "id": "Dialog",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Dialog.Primary",
+       "part": "Dialog",
+       "uses": [
+        "Primary"
+       ],
+       "when": "narrow かつ opened かつ 「pinned」でない",
+       "parent": "Root",
+       "slot": "children"
       }
      ]
     }
    ],
    "structure": [
     {
-     "id": "Container",
+     "id": "Root",
      "kind": "built",
-     "part": "Container",
+     "part": "Root",
      "depth": 0,
-     "of": "@Region",
-     "when": "「inField」でない"
+     "of": "@Region"
     },
     {
      "id": "Name",
      "kind": "built",
      "part": "Name",
      "depth": 1,
-     "parent": "Container",
+     "parent": "Root",
      "slot": "children",
      "of": "@Region",
+     "when": "「inField」でない",
      "connects": {
       "role": "\"Label\"",
-      "names": "\"Entry\""
+      "names": "\"Input\""
      }
     },
     {
@@ -3340,24 +3832,468 @@
      }
     },
     {
-     "id": "Entry",
+     "id": "Container",
+     "kind": "built",
+     "part": "Container",
+     "depth": 1,
+     "parent": "Root",
+     "slot": "children",
+     "of": "@Region"
+    },
+    {
+     "id": "Input",
      "kind": "built",
      "part": "Input",
-     "depth": 1,
+     "depth": 2,
      "parent": "Container",
      "slot": "children",
      "of": "@Input",
      "connects": {
-      "role": "variant が \"Date\" なら \"Date\"、ほかは \"DateTime\"",
-      "value": "value",
-      "onEdit": "onChange",
-      "min": "min",
-      "max": "max",
+      "role": "\"Text\"",
+      "value": "shown",
+      "placeholder": "hint",
+      "autoComplete": "\"off\"",
+      "leftToRight": "true",
+      "onEdit": "type",
+      "onCommit": "settle",
+      "onBlur": "settle",
       "required": "required",
       "readOnly": "readOnly",
       "disabled": "disabled",
-      "invalid": "invalid または error がある",
-      "describedBy": "error がある なら \"Message\"、ほかは なし"
+      "invalid": "invalid または wrong または error がある",
+      "describedBy": "[inField かつ region がある なら \"Region\"、ほかは なし、refused がある なら \"Refusal\"、ほかは なし、「inField」でない かつ error がある なら \"Message\"、ほかは なし]"
+     }
+    },
+    {
+     "id": "Popover",
+     "kind": "part",
+     "part": "Popover",
+     "depth": 2,
+     "parent": "Container",
+     "slot": "children",
+     "of": "Popover.Primary",
+     "owner": "Popover",
+     "variant": "Primary",
+     "when": "「readOnly」でない かつ 「narrow」でない または pinned",
+     "connects": {
+      "label": "openLabel",
+      "pinned": "pinned なら \"Anchored\"、ほかは なし"
+     }
+    },
+    {
+     "id": "Open",
+     "kind": "part",
+     "part": "Open",
+     "depth": 3,
+     "parent": "Popover",
+     "slot": "trigger",
+     "of": "IconButton.Primary",
+     "owner": "IconButton",
+     "variant": "Primary",
+     "connects": {
+      "label": "openLabel",
+      "expanded": "open",
+      "disabled": "disabled",
+      "onClick": "begin → toggle"
+     }
+    },
+    {
+     "id": "OpenIcon",
+     "kind": "part",
+     "part": "OpenIcon",
+     "depth": 4,
+     "parent": "Open",
+     "slot": "children",
+     "of": "Icon.Small",
+     "owner": "Icon",
+     "variant": "Small",
+     "connects": {
+      "icon": "variant が \"Time\" なら \"time\"、ほかは \"calendar\""
+     }
+    },
+    {
+     "id": "Body",
+     "kind": "built",
+     "part": "Body",
+     "depth": 3,
+     "parent": "Popover",
+     "slot": "children",
+     "of": "@Region",
+     "connects": {
+      "onSettled": "enter"
+     }
+    },
+    {
+     "id": "Summary",
+     "kind": "built",
+     "part": "Summary",
+     "depth": 4,
+     "parent": "Body",
+     "slot": "children",
+     "of": "@Region",
+     "when": "「variant が \"Date\"」でない",
+     "connects": {
+      "role": "\"Status\""
+     }
+    },
+    {
+     "id": "SummaryText",
+     "kind": "part",
+     "part": "SummaryText",
+     "depth": 5,
+     "parent": "Summary",
+     "slot": "children",
+     "of": "Text.BodyMedium",
+     "owner": "Text",
+     "variant": "BodyMedium"
+    },
+    {
+     "id": "Parts",
+     "kind": "built",
+     "part": "Parts",
+     "depth": 4,
+     "parent": "Body",
+     "slot": "children",
+     "of": "@Region"
+    },
+    {
+     "id": "Calendar",
+     "kind": "part",
+     "part": "Calendar",
+     "depth": 5,
+     "parent": "Parts",
+     "slot": "children",
+     "of": "Calendar.Primary",
+     "owner": "Calendar",
+     "variant": "Primary",
+     "when": "「variant が \"Time\"」でない",
+     "connects": {
+      "label": "label",
+      "value": "day",
+      "min": "dayMin",
+      "max": "dayMax",
+      "today": "today",
+      "onChange": "variant が \"Date\" なら choose(起きた値1)、ほかは pickDay(起きた値1)",
+      "onPick": "variant が \"Date\" なら close、ほかは なし"
+     }
+    },
+    {
+     "id": "Clock",
+     "kind": "part",
+     "part": "Clock",
+     "depth": 5,
+     "parent": "Parts",
+     "slot": "children",
+     "of": "TimePicker.Primary",
+     "owner": "TimePicker",
+     "variant": "Primary",
+     "when": "「variant が \"Date\"」でない",
+     "connects": {
+      "label": "文言 Standard.Time.Name",
+      "value": "time",
+      "min": "timeMin",
+      "max": "timeMax",
+      "minuteStep": "minuteStep",
+      "now": "now",
+      "onChange": "pickTime(起きた値1)"
+     }
+    },
+    {
+     "id": "Limit",
+     "kind": "part",
+     "part": "Limit",
+     "depth": 4,
+     "parent": "Body",
+     "slot": "children",
+     "of": "Text.BodySmall",
+     "owner": "Text",
+     "variant": "BodySmall",
+     "when": "「variant が \"Date\"」でない かつ limit がある",
+     "connects": {
+      "tone": "\"Muted\""
+     }
+    },
+    {
+     "id": "Actions",
+     "kind": "built",
+     "part": "Actions",
+     "depth": 4,
+     "parent": "Body",
+     "slot": "children",
+     "of": "@Region",
+     "when": "「variant が \"Date\"」でない または 「required」でない かつ value がある"
+    },
+    {
+     "id": "Clear",
+     "kind": "part",
+     "part": "Clear",
+     "depth": 5,
+     "parent": "Actions",
+     "slot": "children",
+     "of": "Button.Secondary",
+     "owner": "Button",
+     "variant": "Secondary",
+     "when": "「required」でない かつ value がある",
+     "connects": {
+      "onClick": "choose(\"\") → close"
+     }
+    },
+    {
+     "id": "Cancel",
+     "kind": "part",
+     "part": "Cancel",
+     "depth": 5,
+     "parent": "Actions",
+     "slot": "children",
+     "of": "Button.Secondary",
+     "owner": "Button",
+     "variant": "Secondary",
+     "when": "「variant が \"Date\"」でない",
+     "connects": {
+      "onClick": "close"
+     }
+    },
+    {
+     "id": "Accept",
+     "kind": "part",
+     "part": "Accept",
+     "depth": 5,
+     "parent": "Actions",
+     "slot": "children",
+     "of": "Button.Primary",
+     "owner": "Button",
+     "variant": "Primary",
+     "when": "「variant が \"Date\"」でない",
+     "connects": {
+      "disabled": "「ready」でない",
+      "onClick": "choose(draft) → close"
+     }
+    },
+    {
+     "id": "OpenDialog",
+     "kind": "part",
+     "part": "Open",
+     "depth": 2,
+     "parent": "Container",
+     "slot": "children",
+     "of": "IconButton.Primary",
+     "owner": "IconButton",
+     "variant": "Primary",
+     "when": "「readOnly」でない かつ narrow かつ 「pinned」でない",
+     "connects": {
+      "label": "openLabel",
+      "expanded": "opened",
+      "disabled": "disabled",
+      "onClick": "begin → show"
+     }
+    },
+    {
+     "id": "OpenIconDialog",
+     "kind": "part",
+     "part": "OpenIcon",
+     "depth": 3,
+     "parent": "OpenDialog",
+     "slot": "children",
+     "of": "Icon.Small",
+     "owner": "Icon",
+     "variant": "Small",
+     "connects": {
+      "icon": "variant が \"Time\" なら \"time\"、ほかは \"calendar\""
+     }
+    },
+    {
+     "id": "Dialog",
+     "kind": "part",
+     "part": "Dialog",
+     "depth": 1,
+     "parent": "Root",
+     "slot": "children",
+     "of": "Dialog.Primary",
+     "owner": "Dialog",
+     "variant": "Primary",
+     "when": "narrow かつ opened かつ 「pinned」でない",
+     "connects": {
+      "title": "named",
+      "cancel": "shut"
+     }
+    },
+    {
+     "id": "BodyDialog",
+     "kind": "built",
+     "part": "Body",
+     "depth": 2,
+     "parent": "Dialog",
+     "slot": "children",
+     "of": "@Region",
+     "connects": {
+      "onSettled": "enter"
+     }
+    },
+    {
+     "id": "SummaryDialog",
+     "kind": "built",
+     "part": "Summary",
+     "depth": 3,
+     "parent": "BodyDialog",
+     "slot": "children",
+     "of": "@Region",
+     "when": "「variant が \"Date\"」でない",
+     "connects": {
+      "role": "\"Status\""
+     }
+    },
+    {
+     "id": "SummaryTextDialog",
+     "kind": "part",
+     "part": "SummaryText",
+     "depth": 4,
+     "parent": "SummaryDialog",
+     "slot": "children",
+     "of": "Text.BodyMedium",
+     "owner": "Text",
+     "variant": "BodyMedium"
+    },
+    {
+     "id": "PartsDialog",
+     "kind": "built",
+     "part": "Parts",
+     "depth": 3,
+     "parent": "BodyDialog",
+     "slot": "children",
+     "of": "@Region"
+    },
+    {
+     "id": "CalendarDialog",
+     "kind": "part",
+     "part": "Calendar",
+     "depth": 4,
+     "parent": "PartsDialog",
+     "slot": "children",
+     "of": "Calendar.Primary",
+     "owner": "Calendar",
+     "variant": "Primary",
+     "when": "「variant が \"Time\"」でない",
+     "connects": {
+      "label": "label",
+      "value": "day",
+      "min": "dayMin",
+      "max": "dayMax",
+      "today": "today",
+      "onChange": "variant が \"Date\" なら choose(起きた値1)、ほかは pickDay(起きた値1)",
+      "onPick": "variant が \"Date\" なら shut、ほかは なし"
+     }
+    },
+    {
+     "id": "ClockDialog",
+     "kind": "part",
+     "part": "ShortClock",
+     "depth": 4,
+     "parent": "PartsDialog",
+     "slot": "children",
+     "of": "TimePicker.Primary",
+     "owner": "TimePicker",
+     "variant": "Primary",
+     "when": "「variant が \"Date\"」でない",
+     "connects": {
+      "label": "文言 Standard.Time.Name",
+      "value": "time",
+      "min": "timeMin",
+      "max": "timeMax",
+      "minuteStep": "minuteStep",
+      "now": "now",
+      "onChange": "pickTime(起きた値1)"
+     }
+    },
+    {
+     "id": "LimitDialog",
+     "kind": "part",
+     "part": "Limit",
+     "depth": 3,
+     "parent": "BodyDialog",
+     "slot": "children",
+     "of": "Text.BodySmall",
+     "owner": "Text",
+     "variant": "BodySmall",
+     "when": "「variant が \"Date\"」でない かつ limit がある",
+     "connects": {
+      "tone": "\"Muted\""
+     }
+    },
+    {
+     "id": "ActionsDialog",
+     "kind": "built",
+     "part": "Actions",
+     "depth": 3,
+     "parent": "BodyDialog",
+     "slot": "children",
+     "of": "@Region"
+    },
+    {
+     "id": "ClearDialog",
+     "kind": "part",
+     "part": "Clear",
+     "depth": 4,
+     "parent": "ActionsDialog",
+     "slot": "children",
+     "of": "Button.Secondary",
+     "owner": "Button",
+     "variant": "Secondary",
+     "when": "「required」でない かつ value がある",
+     "connects": {
+      "onClick": "choose(\"\") → shut"
+     }
+    },
+    {
+     "id": "CancelDialog",
+     "kind": "part",
+     "part": "Cancel",
+     "depth": 4,
+     "parent": "ActionsDialog",
+     "slot": "children",
+     "of": "Button.Secondary",
+     "owner": "Button",
+     "variant": "Secondary",
+     "connects": {
+      "onClick": "shut"
+     }
+    },
+    {
+     "id": "AcceptDialog",
+     "kind": "part",
+     "part": "Accept",
+     "depth": 4,
+     "parent": "ActionsDialog",
+     "slot": "children",
+     "of": "Button.Primary",
+     "owner": "Button",
+     "variant": "Primary",
+     "when": "「variant が \"Date\"」でない",
+     "connects": {
+      "disabled": "「ready」でない",
+      "onClick": "choose(draft) → shut"
+     }
+    },
+    {
+     "id": "Region",
+     "kind": "built",
+     "part": "Region",
+     "depth": 1,
+     "parent": "Root",
+     "slot": "children",
+     "of": "@Text",
+     "when": "inField かつ region がある"
+    },
+    {
+     "id": "Refusal",
+     "kind": "built",
+     "part": "Refusal",
+     "depth": 1,
+     "parent": "Root",
+     "slot": "children",
+     "of": "@Text",
+     "when": "refused がある",
+     "connects": {
+      "role": "\"Alert\""
      }
     },
     {
@@ -3365,46 +4301,20 @@
      "kind": "built",
      "part": "Message",
      "depth": 1,
-     "parent": "Container",
+     "parent": "Root",
      "slot": "children",
      "of": "@Text",
-     "when": "error がある",
+     "when": "「inField」でない かつ error がある",
      "connects": {
       "role": "\"Alert\""
      }
-    },
-    {
-     "id": "Input",
-     "kind": "built",
-     "part": "Input",
-     "depth": 0,
-     "of": "@Input",
-     "connects": {
-      "role": "variant が \"Date\" なら \"Date\"、ほかは \"DateTime\"",
-      "value": "value",
-      "onEdit": "onChange",
-      "min": "min",
-      "max": "max",
-      "required": "required",
-      "readOnly": "readOnly",
-      "disabled": "disabled",
-      "invalid": "invalid または error がある",
-      "describedBy": "region がある なら \"Region\"、ほかは なし"
-     }
-    },
-    {
-     "id": "Region",
-     "kind": "built",
-     "part": "Region",
-     "depth": 0,
-     "of": "@Text",
-     "when": "region がある"
     }
    ],
    "contract": {
     "appearance": {
      "variants": [
       "Date",
+      "Time",
       "DateTime"
      ]
     },
@@ -3425,7 +4335,8 @@
       "type": "text?"
      },
      "value": {
-      "type": "text"
+      "type": "text",
+      "note": "Date は YYYY-MM-DD、Time は HH:mm、DateTime は YYYY-MM-DDTHH:mm。空なら未入力"
      },
      "required": {
       "type": "boolean?"
@@ -3443,6 +4354,34 @@
        "DateTime"
       ],
       "note": "値がどの地域の日時か"
+     },
+     "minuteStep": {
+      "type": "number?",
+      "variants": [
+       "Time",
+       "DateTime"
+      ],
+      "note": "時刻の一覧に並べる分の間隔。直接の入力は制限しない"
+     },
+     "today": {
+      "type": "text?",
+      "variants": [
+       "Date",
+       "DateTime"
+      ],
+      "note": "今日の日付。省くと、表示環境の今日"
+     },
+     "now": {
+      "type": "text?",
+      "variants": [
+       "Time",
+       "DateTime"
+      ],
+      "note": "現在時刻（HH:mm）。省くと、表示環境の現在時刻"
+     },
+     "pinned": {
+      "type": "boolean?",
+      "note": "選ぶ面を開いたまま、入力欄の下に重ねて置く。展開した姿を並べて比べるときだけ使い、場所は置く側が空ける"
      }
     },
     "events": {
@@ -3450,7 +4389,8 @@
       "type": "event",
       "args": [
        "text"
-      ]
+      ],
+      "note": "選べる値になったか、空になった。書きかけの間は知らせない"
      }
     },
     "methods": {}
@@ -3790,6 +4730,1114 @@
    }
   },
   {
+   "id": "Calendar",
+   "parent": "components",
+   "name": "Calendar",
+   "path": "Components/Calendar/calendar.html",
+   "owner": "CMP-000101",
+   "category": "Inputs",
+   "lead": "一つの日付を、月ごとの表から選びます。",
+   "relations": [
+    {
+     "id": "Frame",
+     "kind": "inherit",
+     "places": [
+      {
+       "of": "Frame.Base",
+       "part": "Primary",
+       "uses": [
+        "Base"
+       ],
+       "variants": [
+        "Primary"
+       ],
+       "reason": "部品の枠に共通の属性"
+      }
+     ]
+    },
+    {
+     "id": "Icon",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Icon.Small",
+       "part": "PreviousIcon",
+       "uses": [
+        "Small"
+       ],
+       "parent": "Previous",
+       "slot": "children"
+      },
+      {
+       "of": "Icon.Small",
+       "part": "NextIcon",
+       "uses": [
+        "Small"
+       ],
+       "parent": "Next",
+       "slot": "children"
+      }
+     ]
+    },
+    {
+     "id": "IconButton",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "IconButton.Primary",
+       "part": "Previous",
+       "uses": [
+        "Primary"
+       ],
+       "parent": "Bar",
+       "slot": "children"
+      },
+      {
+       "of": "IconButton.Primary",
+       "part": "Next",
+       "uses": [
+        "Primary"
+       ],
+       "parent": "Bar",
+       "slot": "children"
+      }
+     ]
+    },
+    {
+     "id": "Select",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Select.Compact",
+       "part": "Year",
+       "uses": [
+        "Compact"
+       ],
+       "parent": "Period",
+       "slot": "children"
+      },
+      {
+       "of": "Select.Compact",
+       "part": "Month",
+       "uses": [
+        "Compact"
+       ],
+       "parent": "Period",
+       "slot": "children"
+      }
+     ]
+    },
+    {
+     "id": "Text",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Text.BodySmall",
+       "part": "WeekdayName",
+       "uses": [
+        "BodySmall"
+       ],
+       "parent": "Weekday",
+       "slot": "children"
+      },
+      {
+       "of": "Text.BodyMedium",
+       "part": "DayName",
+       "uses": [
+        "BodyMedium"
+       ],
+       "when": "「day.today または day.outside」でない",
+       "parent": "Day",
+       "slot": "children"
+      },
+      {
+       "of": "Text.BodyMedium",
+       "part": "OutsideName",
+       "uses": [
+        "BodyMedium"
+       ],
+       "when": "day.outside かつ 「day.today」でない",
+       "parent": "Day",
+       "slot": "children"
+      },
+      {
+       "of": "Text.BodyMedium",
+       "part": "TodayName",
+       "uses": [
+        "BodyMedium"
+       ],
+       "when": "day.today",
+       "parent": "Day",
+       "slot": "children"
+      }
+     ]
+    },
+    {
+     "id": "Button",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Button.Secondary",
+       "part": "ToToday",
+       "uses": [
+        "Secondary"
+       ],
+       "parent": "Container",
+       "slot": "children"
+      }
+     ]
+    }
+   ],
+   "structure": [
+    {
+     "id": "Container",
+     "kind": "built",
+     "part": "Container",
+     "depth": 0,
+     "of": "@Region",
+     "connects": {
+      "role": "\"Group\"",
+      "label": "label"
+     }
+    },
+    {
+     "id": "Bar",
+     "kind": "built",
+     "part": "Bar",
+     "depth": 1,
+     "parent": "Container",
+     "slot": "children",
+     "of": "@Region"
+    },
+    {
+     "id": "Previous",
+     "kind": "part",
+     "part": "Previous",
+     "depth": 2,
+     "parent": "Bar",
+     "slot": "children",
+     "of": "IconButton.Primary",
+     "owner": "IconButton",
+     "variant": "Primary",
+     "connects": {
+      "label": "文言 Standard.Calendar.PreviousMonth",
+      "disabled": "disabled または 「before」でない",
+      "onClick": "step(-1)"
+     }
+    },
+    {
+     "id": "PreviousIcon",
+     "kind": "part",
+     "part": "PreviousIcon",
+     "depth": 3,
+     "parent": "Previous",
+     "slot": "children",
+     "of": "Icon.Small",
+     "owner": "Icon",
+     "variant": "Small",
+     "connects": {
+      "icon": "\"previous-column\""
+     }
+    },
+    {
+     "id": "Period",
+     "kind": "built",
+     "part": "Period",
+     "depth": 2,
+     "parent": "Bar",
+     "slot": "children",
+     "of": "@Region"
+    },
+    {
+     "id": "Year",
+     "kind": "part",
+     "part": "Year",
+     "depth": 3,
+     "parent": "Period",
+     "slot": "children",
+     "of": "Select.Compact",
+     "owner": "Select",
+     "variant": "Compact",
+     "connects": {
+      "label": "文言 Standard.Calendar.Year",
+      "showLabel": "false",
+      "options": "years",
+      "value": "year",
+      "disabled": "disabled",
+      "onChange": "pickYear"
+     }
+    },
+    {
+     "id": "Month",
+     "kind": "part",
+     "part": "Month",
+     "depth": 3,
+     "parent": "Period",
+     "slot": "children",
+     "of": "Select.Compact",
+     "owner": "Select",
+     "variant": "Compact",
+     "connects": {
+      "label": "文言 Standard.Calendar.Month",
+      "showLabel": "false",
+      "options": "months",
+      "value": "monthId",
+      "disabled": "disabled",
+      "onChange": "pickMonth"
+     }
+    },
+    {
+     "id": "Next",
+     "kind": "part",
+     "part": "Next",
+     "depth": 2,
+     "parent": "Bar",
+     "slot": "children",
+     "of": "IconButton.Primary",
+     "owner": "IconButton",
+     "variant": "Primary",
+     "connects": {
+      "label": "文言 Standard.Calendar.NextMonth",
+      "disabled": "disabled または 「after」でない",
+      "onClick": "step(1)"
+     }
+    },
+    {
+     "id": "NextIcon",
+     "kind": "part",
+     "part": "NextIcon",
+     "depth": 3,
+     "parent": "Next",
+     "slot": "children",
+     "of": "Icon.Small",
+     "owner": "Icon",
+     "variant": "Small",
+     "connects": {
+      "icon": "\"next-column\""
+     }
+    },
+    {
+     "id": "Title",
+     "kind": "built",
+     "part": "Title",
+     "depth": 1,
+     "parent": "Container",
+     "slot": "children",
+     "of": "@Text",
+     "connects": {
+      "role": "\"Status\"",
+      "spoken": "true"
+     }
+    },
+    {
+     "id": "Grid",
+     "kind": "built",
+     "part": "Grid",
+     "depth": 1,
+     "parent": "Container",
+     "slot": "children",
+     "of": "@Region",
+     "connects": {
+      "role": "\"Table\"",
+      "labelledBy": "\"Title\"",
+      "onKey": "keyed"
+     }
+    },
+    {
+     "id": "Names",
+     "kind": "built",
+     "part": "Names",
+     "depth": 2,
+     "parent": "Grid",
+     "slot": "children",
+     "of": "@Region",
+     "connects": {
+      "role": "\"Row\""
+     }
+    },
+    {
+     "id": "Weekday",
+     "kind": "built",
+     "part": "Weekday",
+     "depth": 3,
+     "parent": "Names",
+     "slot": "children",
+     "of": "@Region",
+     "each": "name",
+     "connects": {
+      "role": "\"ColumnHeader\""
+     }
+    },
+    {
+     "id": "WeekdayName",
+     "kind": "part",
+     "part": "WeekdayName",
+     "depth": 4,
+     "parent": "Weekday",
+     "slot": "children",
+     "of": "Text.BodySmall",
+     "owner": "Text",
+     "variant": "BodySmall"
+    },
+    {
+     "id": "Week",
+     "kind": "built",
+     "part": "Week",
+     "depth": 2,
+     "parent": "Grid",
+     "slot": "children",
+     "of": "@Region",
+     "each": "week",
+     "connects": {
+      "role": "\"Row\""
+     }
+    },
+    {
+     "id": "Cell",
+     "kind": "built",
+     "part": "Cell",
+     "depth": 3,
+     "parent": "Week",
+     "slot": "children",
+     "of": "@Region",
+     "each": "day",
+     "connects": {
+      "role": "\"Cell\"",
+      "current": "day.today なら \"date\"、ほかは なし"
+     }
+    },
+    {
+     "id": "Day",
+     "kind": "built",
+     "part": "Day",
+     "depth": 4,
+     "parent": "Cell",
+     "slot": "children",
+     "of": "@Region",
+     "connects": {
+      "role": "\"Button\"",
+      "label": "day.today なら 文言 Standard.Calendar.Today（date: day.label）、ほかは day.label",
+      "pressed": "day.chosen",
+      "disabled": "day.disabled",
+      "tabStop": "day.reached",
+      "onPress": "choose(day.text)"
+     }
+    },
+    {
+     "id": "DayName",
+     "kind": "part",
+     "part": "DayName",
+     "depth": 5,
+     "parent": "Day",
+     "slot": "children",
+     "of": "Text.BodyMedium",
+     "owner": "Text",
+     "variant": "BodyMedium",
+     "when": "「day.today または day.outside」でない"
+    },
+    {
+     "id": "OutsideName",
+     "kind": "part",
+     "part": "OutsideName",
+     "depth": 5,
+     "parent": "Day",
+     "slot": "children",
+     "of": "Text.BodyMedium",
+     "owner": "Text",
+     "variant": "BodyMedium",
+     "when": "day.outside かつ 「day.today」でない"
+    },
+    {
+     "id": "TodayName",
+     "kind": "part",
+     "part": "TodayName",
+     "depth": 5,
+     "parent": "Day",
+     "slot": "children",
+     "of": "Text.BodyMedium",
+     "owner": "Text",
+     "variant": "BodyMedium",
+     "when": "day.today"
+    },
+    {
+     "id": "TodayMark",
+     "kind": "built",
+     "part": "TodayMark",
+     "depth": 5,
+     "parent": "Day",
+     "slot": "children",
+     "of": "@Region",
+     "when": "day.today",
+     "connects": {
+      "role": "\"Rule\""
+     }
+    },
+    {
+     "id": "ToToday",
+     "kind": "part",
+     "part": "ToToday",
+     "depth": 1,
+     "parent": "Container",
+     "slot": "children",
+     "of": "Button.Secondary",
+     "owner": "Button",
+     "variant": "Secondary",
+     "connects": {
+      "disabled": "disabled",
+      "onClick": "showToday"
+     }
+    }
+   ],
+   "contract": {
+    "appearance": {
+     "variants": [
+      "Primary"
+     ]
+    },
+    "properties": {
+     "label": {
+      "type": "text"
+     },
+     "value": {
+      "type": "text",
+      "note": "選んだ日付（YYYY-MM-DD）。空なら未選択"
+     },
+     "min": {
+      "type": "text?",
+      "note": "選べる最初の日付"
+     },
+     "max": {
+      "type": "text?",
+      "note": "選べる最後の日付"
+     },
+     "disabled": {
+      "type": "boolean?"
+     },
+     "month": {
+      "type": "text?",
+      "requires": [
+       "onMonthChange"
+      ],
+      "note": "表示する月（YYYY-MM）。渡すと、利用側が表示する月を持つ"
+     },
+     "today": {
+      "type": "text?",
+      "note": "今日の日付。省くと、表示環境の今日"
+     },
+     "weekStart": {
+      "type": "number?",
+      "note": "週の始まりの曜日。0 が日曜、6 が土曜。省くと言語の習慣に従う"
+     }
+    },
+    "events": {
+     "onChange": {
+      "type": "event",
+      "args": [
+       "text"
+      ],
+      "note": "日付を選んだ"
+     },
+     "onPick": {
+      "type": "event?",
+      "note": "日を押した。選んでいる日でも知らせるので、選び終えたら閉じる使い方に使う"
+     },
+     "onMonthChange": {
+      "type": "event?",
+      "args": [
+       "text"
+      ],
+      "note": "表示する月を替えた。選択は変わらない"
+     }
+    },
+    "methods": {
+     "focus": {
+      "note": "選んだ日、なければ今日か表示中の月の日へ焦点を移す"
+     }
+    }
+   }
+  },
+  {
+   "id": "TimePicker",
+   "parent": "components",
+   "name": "Time Picker",
+   "path": "Components/TimePicker/time_picker.html",
+   "owner": "CMP-000102",
+   "category": "Inputs",
+   "lead": "一つの時刻を、時と分の一覧か直接の入力で選びます。",
+   "relations": [
+    {
+     "id": "Frame",
+     "kind": "inherit",
+     "places": [
+      {
+       "of": "Frame.Base",
+       "part": "Primary",
+       "uses": [
+        "Base"
+       ],
+       "variants": [
+        "Primary"
+       ],
+       "reason": "部品の枠に共通の属性"
+      }
+     ]
+    },
+    {
+     "id": "TextField",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "TextField.Primary",
+       "part": "Entry",
+       "uses": [
+        "Primary"
+       ],
+       "parent": "Container",
+       "slot": "children"
+      }
+     ]
+    },
+    {
+     "id": "Text",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Text.BodySmall",
+       "part": "HourTitle",
+       "uses": [
+        "BodySmall"
+       ],
+       "parent": "HourHeading",
+       "slot": "children"
+      },
+      {
+       "of": "Text.BodyMedium",
+       "part": "HourName",
+       "uses": [
+        "BodyMedium"
+       ],
+       "when": "「x.now」でない",
+       "parent": "HourValue",
+       "slot": "children"
+      },
+      {
+       "of": "Text.BodyMedium",
+       "part": "NowName",
+       "uses": [
+        "BodyMedium"
+       ],
+       "id": "HourNow",
+       "when": "x.now かつ 「x.chosen」でない",
+       "parent": "HourValue",
+       "slot": "children"
+      },
+      {
+       "of": "Text.BodyMedium",
+       "part": "NowName",
+       "uses": [
+        "BodyMedium"
+       ],
+       "id": "MinuteNow",
+       "when": "x.now かつ 「x.chosen」でない",
+       "parent": "MinuteValue",
+       "slot": "children"
+      },
+      {
+       "of": "Text.BodyMedium",
+       "part": "NowChosen",
+       "uses": [
+        "BodyMedium"
+       ],
+       "id": "HourNowChosen",
+       "when": "x.now かつ x.chosen",
+       "parent": "HourValue",
+       "slot": "children"
+      },
+      {
+       "of": "Text.BodyMedium",
+       "part": "NowChosen",
+       "uses": [
+        "BodyMedium"
+       ],
+       "id": "MinuteNowChosen",
+       "when": "x.now かつ x.chosen",
+       "parent": "MinuteValue",
+       "slot": "children"
+      },
+      {
+       "of": "Text.BodySmall",
+       "part": "MinuteTitle",
+       "uses": [
+        "BodySmall"
+       ],
+       "parent": "MinuteHeading",
+       "slot": "children"
+      },
+      {
+       "of": "Text.BodyMedium",
+       "part": "MinuteName",
+       "uses": [
+        "BodyMedium"
+       ],
+       "when": "「x.now」でない",
+       "parent": "MinuteValue",
+       "slot": "children"
+      }
+     ]
+    },
+    {
+     "id": "ListItem",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "ListItem.Compact",
+       "part": "Hour",
+       "uses": [
+        "Compact"
+       ],
+       "each": "x",
+       "parent": "Hours",
+       "slot": "children"
+      },
+      {
+       "of": "ListItem.Compact",
+       "part": "Minute",
+       "uses": [
+        "Compact"
+       ],
+       "each": "x",
+       "parent": "Minutes",
+       "slot": "children"
+      }
+     ]
+    },
+    {
+     "id": "ScrollBar",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "ScrollBar.Vertical",
+       "part": "Bar",
+       "uses": [
+        "Vertical"
+       ],
+       "id": "HoursBar",
+       "parent": "Hours",
+       "slot": "children"
+      },
+      {
+       "of": "ScrollBar.Vertical",
+       "part": "Bar",
+       "uses": [
+        "Vertical"
+       ],
+       "id": "MinutesBar",
+       "parent": "Minutes",
+       "slot": "children"
+      }
+     ]
+    },
+    {
+     "id": "Button",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Button.Secondary",
+       "part": "ToNow",
+       "uses": [
+        "Secondary"
+       ],
+       "parent": "Container",
+       "slot": "children"
+      }
+     ]
+    }
+   ],
+   "structure": [
+    {
+     "id": "Container",
+     "kind": "built",
+     "part": "Container",
+     "depth": 0,
+     "of": "@Region",
+     "connects": {
+      "role": "\"Group\"",
+      "label": "label",
+      "watch": "answer",
+      "onSettled": "renew"
+     }
+    },
+    {
+     "id": "Entry",
+     "kind": "part",
+     "part": "Entry",
+     "depth": 1,
+     "parent": "Container",
+     "slot": "children",
+     "of": "TextField.Primary",
+     "owner": "TextField",
+     "variant": "Primary",
+     "connects": {
+      "label": "label",
+      "value": "shown",
+      "placeholder": "\"HH:mm\"",
+      "disabled": "disabled",
+      "invalid": "wrong",
+      "onChange": "type",
+      "onCommit": "settle"
+     }
+    },
+    {
+     "id": "Columns",
+     "kind": "built",
+     "part": "Columns",
+     "depth": 1,
+     "parent": "Container",
+     "slot": "children",
+     "of": "@Region",
+     "connects": {
+      "watch": "value",
+      "onSettled": "show"
+     }
+    },
+    {
+     "id": "HourSide",
+     "kind": "built",
+     "part": "HourSide",
+     "depth": 2,
+     "parent": "Columns",
+     "slot": "children",
+     "of": "@Region"
+    },
+    {
+     "id": "HourHeading",
+     "kind": "built",
+     "part": "HourHeading",
+     "depth": 3,
+     "parent": "HourSide",
+     "slot": "children",
+     "of": "@Region"
+    },
+    {
+     "id": "HourTitle",
+     "kind": "part",
+     "part": "HourTitle",
+     "depth": 4,
+     "parent": "HourHeading",
+     "slot": "children",
+     "of": "Text.BodySmall",
+     "owner": "Text",
+     "variant": "BodySmall",
+     "connects": {
+      "tone": "\"Muted\""
+     }
+    },
+    {
+     "id": "Hours",
+     "kind": "built",
+     "part": "Hours",
+     "depth": 3,
+     "parent": "HourSide",
+     "slot": "children",
+     "of": "@Region",
+     "connects": {
+      "role": "\"Group\"",
+      "label": "文言 Standard.Time.Hour",
+      "tabStop": "false",
+      "onKey": "keyed(\"Hours\"、起きた値1、起きた値2、起きた値3)"
+     }
+    },
+    {
+     "id": "Hour",
+     "kind": "part",
+     "part": "Hour",
+     "depth": 4,
+     "parent": "Hours",
+     "slot": "children",
+     "of": "ListItem.Compact",
+     "owner": "ListItem",
+     "variant": "Compact",
+     "each": "x",
+     "connects": {
+      "selected": "x.chosen",
+      "disabled": "x.disabled",
+      "tabStop": "x.reached",
+      "label": "x.now なら 文言 Standard.Time.Current（value: x.id）、ほかは x.id",
+      "onSelect": "pickHour(x.id)"
+     }
+    },
+    {
+     "id": "HourChosen",
+     "kind": "built",
+     "part": "Chosen",
+     "depth": 5,
+     "parent": "Hour",
+     "slot": "children",
+     "of": "@Region",
+     "when": "x.chosen",
+     "connects": {
+      "decorative": "true"
+     }
+    },
+    {
+     "id": "HourValue",
+     "kind": "built",
+     "part": "HourValue",
+     "depth": 5,
+     "parent": "Hour",
+     "slot": "children",
+     "of": "@Region"
+    },
+    {
+     "id": "HourName",
+     "kind": "part",
+     "part": "HourName",
+     "depth": 6,
+     "parent": "HourValue",
+     "slot": "children",
+     "of": "Text.BodyMedium",
+     "owner": "Text",
+     "variant": "BodyMedium",
+     "when": "「x.now」でない"
+    },
+    {
+     "id": "HourNow",
+     "kind": "part",
+     "part": "NowName",
+     "depth": 6,
+     "parent": "HourValue",
+     "slot": "children",
+     "of": "Text.BodyMedium",
+     "owner": "Text",
+     "variant": "BodyMedium",
+     "when": "x.now かつ 「x.chosen」でない"
+    },
+    {
+     "id": "HourNowChosen",
+     "kind": "part",
+     "part": "NowChosen",
+     "depth": 6,
+     "parent": "HourValue",
+     "slot": "children",
+     "of": "Text.BodyMedium",
+     "owner": "Text",
+     "variant": "BodyMedium",
+     "when": "x.now かつ x.chosen"
+    },
+    {
+     "id": "HoursBar",
+     "kind": "part",
+     "part": "Bar",
+     "depth": 4,
+     "parent": "Hours",
+     "slot": "children",
+     "of": "ScrollBar.Vertical",
+     "owner": "ScrollBar",
+     "variant": "Vertical"
+    },
+    {
+     "id": "MinuteSide",
+     "kind": "built",
+     "part": "MinuteSide",
+     "depth": 2,
+     "parent": "Columns",
+     "slot": "children",
+     "of": "@Region"
+    },
+    {
+     "id": "MinuteHeading",
+     "kind": "built",
+     "part": "MinuteHeading",
+     "depth": 3,
+     "parent": "MinuteSide",
+     "slot": "children",
+     "of": "@Region"
+    },
+    {
+     "id": "MinuteTitle",
+     "kind": "part",
+     "part": "MinuteTitle",
+     "depth": 4,
+     "parent": "MinuteHeading",
+     "slot": "children",
+     "of": "Text.BodySmall",
+     "owner": "Text",
+     "variant": "BodySmall",
+     "connects": {
+      "tone": "\"Muted\""
+     }
+    },
+    {
+     "id": "Minutes",
+     "kind": "built",
+     "part": "Minutes",
+     "depth": 3,
+     "parent": "MinuteSide",
+     "slot": "children",
+     "of": "@Region",
+     "connects": {
+      "role": "\"Group\"",
+      "label": "文言 Standard.Time.Minute",
+      "tabStop": "false",
+      "onKey": "keyed(\"Minutes\"、起きた値1、起きた値2、起きた値3)"
+     }
+    },
+    {
+     "id": "Minute",
+     "kind": "part",
+     "part": "Minute",
+     "depth": 4,
+     "parent": "Minutes",
+     "slot": "children",
+     "of": "ListItem.Compact",
+     "owner": "ListItem",
+     "variant": "Compact",
+     "each": "x",
+     "connects": {
+      "selected": "x.chosen",
+      "disabled": "x.disabled",
+      "tabStop": "x.reached",
+      "label": "x.now なら 文言 Standard.Time.Current（value: x.id）、ほかは x.id",
+      "onSelect": "pickMinute(x.id)"
+     }
+    },
+    {
+     "id": "MinuteChosen",
+     "kind": "built",
+     "part": "Chosen",
+     "depth": 5,
+     "parent": "Minute",
+     "slot": "children",
+     "of": "@Region",
+     "when": "x.chosen",
+     "connects": {
+      "decorative": "true"
+     }
+    },
+    {
+     "id": "MinuteValue",
+     "kind": "built",
+     "part": "MinuteValue",
+     "depth": 5,
+     "parent": "Minute",
+     "slot": "children",
+     "of": "@Region"
+    },
+    {
+     "id": "MinuteName",
+     "kind": "part",
+     "part": "MinuteName",
+     "depth": 6,
+     "parent": "MinuteValue",
+     "slot": "children",
+     "of": "Text.BodyMedium",
+     "owner": "Text",
+     "variant": "BodyMedium",
+     "when": "「x.now」でない"
+    },
+    {
+     "id": "MinuteNow",
+     "kind": "part",
+     "part": "NowName",
+     "depth": 6,
+     "parent": "MinuteValue",
+     "slot": "children",
+     "of": "Text.BodyMedium",
+     "owner": "Text",
+     "variant": "BodyMedium",
+     "when": "x.now かつ 「x.chosen」でない"
+    },
+    {
+     "id": "MinuteNowChosen",
+     "kind": "part",
+     "part": "NowChosen",
+     "depth": 6,
+     "parent": "MinuteValue",
+     "slot": "children",
+     "of": "Text.BodyMedium",
+     "owner": "Text",
+     "variant": "BodyMedium",
+     "when": "x.now かつ x.chosen"
+    },
+    {
+     "id": "MinutesBar",
+     "kind": "part",
+     "part": "Bar",
+     "depth": 4,
+     "parent": "Minutes",
+     "slot": "children",
+     "of": "ScrollBar.Vertical",
+     "owner": "ScrollBar",
+     "variant": "Vertical"
+    },
+    {
+     "id": "ToNow",
+     "kind": "part",
+     "part": "ToNow",
+     "depth": 1,
+     "parent": "Container",
+     "slot": "children",
+     "of": "Button.Secondary",
+     "owner": "Button",
+     "variant": "Secondary",
+     "connects": {
+      "disabled": "disabled",
+      "onClick": "pickNow"
+     }
+    }
+   ],
+   "contract": {
+    "appearance": {
+     "variants": [
+      "Primary"
+     ]
+    },
+    "properties": {
+     "label": {
+      "type": "text"
+     },
+     "value": {
+      "type": "text",
+      "note": "時刻（HH:mm）。空なら未選択"
+     },
+     "min": {
+      "type": "text?",
+      "note": "選べる最初の時刻"
+     },
+     "max": {
+      "type": "text?",
+      "note": "選べる最後の時刻"
+     },
+     "minuteStep": {
+      "type": "number",
+      "default": 1,
+      "note": "一覧に並べる分の間隔。直接の入力と、渡した値は制限しない。間隔に合わない値は、一覧に加えて示す"
+     },
+     "disabled": {
+      "type": "boolean?"
+     },
+     "now": {
+      "type": "text?",
+      "note": "現在時刻。省くと、表示環境の現在時刻"
+     }
+    },
+    "events": {
+     "onChange": {
+      "type": "event",
+      "args": [
+       "text"
+      ],
+      "note": "時と分がそろい、選べる時刻になった。そろわないか、選べない間は、空を知らせる"
+     }
+    },
+    "methods": {
+     "focus": {
+      "note": "選んだ時、なければ最初の選べる時へ焦点を移す"
+     }
+    }
+   }
+  },
+  {
    "id": "Tabs",
    "parent": "components",
    "name": "Tabs",
@@ -4122,7 +6170,6 @@
      "connects": {
       "role": "\"Button\"",
       "label": "label",
-      "title": "title",
       "describedBy": "description がある なら \"Description\"、ほかは なし",
       "pressed": "chosen",
       "disabled": "disabled",
@@ -4346,10 +6393,6 @@
      "tabStop": {
       "type": "boolean?",
       "note": "選べる Card を Tab で入れるか。並びの中で一つだけにするとき false にする"
-     },
-     "title": {
-      "type": "text?",
-      "note": "選べる Card の補足の表示"
      },
      "description": {
       "type": "text?",
@@ -6160,6 +8203,7 @@
       "label": "label",
       "pressed": "chosen",
       "disabled": "disabled",
+      "tabStop": "tabStop",
       "onPress": "onSelect"
      }
     },
@@ -6546,6 +8590,10 @@
      "disabled": {
       "type": "boolean?"
      },
+     "tabStop": {
+      "type": "boolean?",
+      "note": "Tab で入れるか。並びの中の一つだけに入れるときに使う"
+     },
      "label": {
       "type": "text?"
      },
@@ -6577,7 +8625,11 @@
       ]
      }
     },
-    "methods": {}
+    "methods": {
+     "focus": {
+      "note": "押せる行へ焦点を移す"
+     }
+    }
    }
   },
   {
@@ -6620,26 +8672,53 @@
        "slot": "children"
       }
      ]
+    },
+    {
+     "id": "Tooltip",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Tooltip.Primary",
+       "part": "Full",
+       "uses": [
+        "Primary"
+       ]
+      }
+     ]
     }
    ],
    "structure": [
     {
+     "id": "Full",
+     "kind": "part",
+     "part": "Full",
+     "depth": 0,
+     "of": "Tooltip.Primary",
+     "owner": "Tooltip",
+     "variant": "Primary",
+     "connects": {
+      "label": "label がある なら label ＋ \" \"、ほかは \"\" ＋ startText ＋ \" – \" ＋ endText",
+      "show": "「side がある」でない"
+     }
+    },
+    {
      "id": "Container",
      "kind": "built",
      "part": "Container",
-     "depth": 0,
+     "depth": 1,
+     "parent": "Full",
+     "slot": "children",
      "of": "@Region",
      "connects": {
       "role": "side がある なら \"None\"、ほかは \"Picture\"",
-      "label": "「side がある」でない なら label がある なら label ＋ \" \"、ほかは \"\" ＋ startText ＋ \" – \" ＋ endText、ほかは なし",
-      "title": "side がある なら label、ほかは label がある なら label ＋ \" \"、ほかは \"\" ＋ startText ＋ \" – \" ＋ endText"
+      "label": "「side がある」でない なら label がある なら label ＋ \" \"、ほかは \"\" ＋ startText ＋ \" – \" ＋ endText、ほかは なし"
      }
     },
     {
      "id": "Outside",
      "kind": "part",
      "part": "Outside",
-     "depth": 1,
+     "depth": 2,
      "parent": "Container",
      "slot": "children",
      "of": "Text.BodySmall",
@@ -9914,26 +11993,53 @@
        "slot": "children"
       }
      ]
+    },
+    {
+     "id": "Tooltip",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Tooltip.Primary",
+       "part": "Full",
+       "uses": [
+        "Primary"
+       ]
+      }
+     ]
     }
    ],
    "structure": [
     {
+     "id": "Full",
+     "kind": "part",
+     "part": "Full",
+     "depth": 0,
+     "of": "Tooltip.Primary",
+     "owner": "Tooltip",
+     "variant": "Primary",
+     "connects": {
+      "label": "label がある なら label ＋ \" \"、ほかは \"\" ＋ dateText",
+      "show": "「side がある」でない"
+     }
+    },
+    {
      "id": "Container",
      "kind": "built",
      "part": "Container",
-     "depth": 0,
+     "depth": 1,
+     "parent": "Full",
+     "slot": "children",
      "of": "@Region",
      "connects": {
       "role": "side がある なら \"None\"、ほかは \"Picture\"",
-      "label": "「side がある」でない なら label がある なら label ＋ \" \"、ほかは \"\" ＋ dateText、ほかは なし",
-      "title": "side がある なら label、ほかは label がある なら label ＋ \" \"、ほかは \"\" ＋ dateText"
+      "label": "「side がある」でない なら label がある なら label ＋ \" \"、ほかは \"\" ＋ dateText、ほかは なし"
      }
     },
     {
      "id": "Mark",
      "kind": "built",
      "part": "Mark",
-     "depth": 1,
+     "depth": 2,
      "parent": "Container",
      "slot": "children",
      "of": "@Region",
@@ -9943,7 +12049,7 @@
      "id": "Outside",
      "kind": "part",
      "part": "Outside",
-     "depth": 1,
+     "depth": 2,
      "parent": "Container",
      "slot": "children",
      "of": "Text.BodySmall",
@@ -12832,6 +14938,20 @@
        "slot": "children"
       }
      ]
+    },
+    {
+     "id": "Tooltip",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Tooltip.Primary",
+       "part": "Full",
+       "uses": [
+        "Primary"
+       ],
+       "when": "「shown」でない かつ 「fallback がある」でない"
+      }
+     ]
     }
    ],
    "structure": [
@@ -12850,23 +14970,37 @@
      }
     },
     {
+     "id": "Full",
+     "kind": "part",
+     "part": "Full",
+     "depth": 0,
+     "of": "Tooltip.Primary",
+     "owner": "Tooltip",
+     "variant": "Primary",
+     "when": "「shown」でない かつ 「fallback がある」でない",
+     "connects": {
+      "label": "alt",
+      "show": "alt がある"
+     }
+    },
+    {
      "id": "Missing",
      "kind": "built",
      "part": "Missing",
-     "depth": 0,
+     "depth": 1,
+     "parent": "Full",
+     "slot": "children",
      "of": "@Region",
-     "when": "「shown」でない かつ 「fallback がある」でない",
      "connects": {
       "role": "\"Picture\"",
-      "label": "alt がある なら alt、ほかは 文言 Standard.Image.Missing",
-      "title": "alt がある なら alt、ほかは なし"
+      "label": "alt がある なら alt、ほかは 文言 Standard.Image.Missing"
      }
     },
     {
      "id": "MissingIcon",
      "kind": "part",
      "part": "MissingIcon",
-     "depth": 1,
+     "depth": 2,
      "parent": "Missing",
      "slot": "children",
      "of": "Icon.Medium",
@@ -14006,6 +16140,21 @@
        "uses": [
         "Card"
        ],
+       "parent": "Full",
+       "slot": "children"
+      }
+     ]
+    },
+    {
+     "id": "Tooltip",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Tooltip.Primary",
+       "part": "Full",
+       "uses": [
+        "Primary"
+       ],
        "parent": "Container",
        "slot": "children"
       }
@@ -14021,11 +16170,25 @@
      "of": "@Region"
     },
     {
+     "id": "Full",
+     "kind": "part",
+     "part": "Full",
+     "depth": 1,
+     "parent": "Container",
+     "slot": "children",
+     "of": "Tooltip.Primary",
+     "owner": "Tooltip",
+     "variant": "Primary",
+     "connects": {
+      "label": "label"
+     }
+    },
+    {
      "id": "Card",
      "kind": "part",
      "part": "Card",
-     "depth": 1,
-     "parent": "Container",
+     "depth": 2,
+     "parent": "Full",
      "slot": "children",
      "of": "Container.Card",
      "owner": "Container",
@@ -14036,7 +16199,6 @@
       "disabled": "disabled",
       "emphasized": "downstream かつ 「selected」でない",
       "tabStop": "focused",
-      "title": "label",
       "description": "description",
       "onSelect": "onSelect",
       "onKey": "onKey(起きた値1、起きた値2、起きた値3)"
@@ -14046,7 +16208,7 @@
      "id": "Meta",
      "kind": "built",
      "part": "Meta",
-     "depth": 2,
+     "depth": 3,
      "parent": "Card",
      "slot": "children",
      "of": "@Region",
@@ -14056,7 +16218,7 @@
      "id": "Label",
      "kind": "part",
      "part": "Label",
-     "depth": 2,
+     "depth": 3,
      "parent": "Card",
      "slot": "children",
      "of": "Text.BodyLarge",
@@ -14071,7 +16233,7 @@
      "id": "Name",
      "kind": "built",
      "part": "Name",
-     "depth": 3,
+     "depth": 4,
      "parent": "Label",
      "slot": "children",
      "of": "@Text"
@@ -18728,7 +20890,6 @@
       "zoomMax": "800",
       "fitMax": "100",
       "centered": "true",
-      "arrows": "true",
       "start": "start",
       "onView": "moved",
       "onZoom": "zoomed"

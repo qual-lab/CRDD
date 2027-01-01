@@ -15,6 +15,7 @@ import {
   type RGBA,
   rgb,
 } from "../../contracts/color.ts";
+import type { MaterialValue } from "../../contracts/materials.ts";
 import { must } from "../../contracts/must.ts";
 import {
   motionPart,
@@ -237,6 +238,17 @@ function keywordCSS(property: string, value: string | boolean) {
   if (css === undefined) throw Error(`列挙値不正 ${property} ${value}`);
   return css;
 }
+/** 面の質感の名前と値を渡す変数。描く処理（material/）が読む。 */
+export const materialVariable = "--material";
+/** 描いた反射層の画像。描く処理が、面の要素へ書く。 */
+export const materialLayer = "--material-layer";
+/** 質感を描く面が持つ、自身の塗りと線の色。描けないときの面が、不透明な色の上へ重ねる。 */
+export const materialOwn = {
+  fill: "--material-fill",
+  line: "--material-line",
+} as const;
+/** 塗りのいちばん下の層。描けないときだけ、自身の塗りを描く。 */
+export const materialGround = "--material-ground";
 /** CSS では別の名前を持つ属性。ほかの属性は、先頭を小文字にした名前がそのまま CSS の性質になる。 */
 const renamed = {
   // 並びの間は RowGap・ColumnGap が持つ。これは、見える位置へ送ったときに、送る領域の端との間に空ける余白。
@@ -270,6 +282,7 @@ export function propertyOf({
   if (has(shapes, property)) return shapes[property][0];
   if (property === "ItemWidth") return "--item-width";
   if (property === "WidthBasis") return "--width-basis";
+  if (property === "Material") return materialVariable;
   const line = `border${side ?? ""}` as const;
   if (property === "Fill")
     return (
@@ -301,10 +314,12 @@ export function propertyOf({
         : undefined;
   return has(renamed, property) ? renamed[property] : lowered(property);
 }
-/** 起点・画面の端との間は、浮かせる動作が読む変数で渡す。 */
+/** 要素の外に描くものと、浮かせる動作が読む間隔は、変数で渡す。 */
 export const distances: Readonly<Record<string, CssTarget>> = {
   "Anchor.Offset": "--anchor-offset",
   "Edge.MarginInline": "--edge-margin",
+  // 対話の外側に敷く暗幕。
+  "Scrim.Fill": "--scrim-fill",
   // 置いた場所の文字色で描く焦点の線に、掛ける割合。
   "FocusRing.Opacity": "--ring-opacity",
 };
@@ -361,6 +376,8 @@ export const drawnBy = (
   kind: Kind,
   x: Parameters<typeof propertyOf>[0],
 ): CssTarget | undefined => {
+  // 質感は、塗りと子を重ねる領域だけが描ける。
+  if (x.property === "Material" && kind !== "Region") return;
   const name = propertyOf(x);
   return name ? (special[kind]?.[name] ?? name) : name;
 };
@@ -512,6 +529,25 @@ const sizeCSS = (property: string, { value, unit }: Size) =>
 /** ぼかしは量ではなく、量から作った効果を描く。0 は効果なし。 */
 export const blurCSS = (size: Size) =>
   size.value === 0 ? "none" : `blur(${sizeCSS("Blur", size)})`;
+/** 質感の名前と、値の名前・数の並び。 */
+const materialCSS = ({ kind, parameters = {} }: MaterialValue) =>
+  [
+    kind,
+    ...Object.entries(parameters).map(([name, value]) => `${name} ${value}`),
+  ].join(" ");
+/** 質感の反射層を塗りのいちばん上へ、描けないときの自身の塗りをいちばん下へ置く指定。反射層は線の下まで広げ、塗りの層は元の位置に保つ。
+ *  from は塗りの層の変数で、一色だけの場所では省く。depth は、塗りが持つ層の数の最大。 */
+export const faceCSS = (from?: string, depth = 0): string => {
+  const layer = (name: string, own: string, none: string) =>
+    `background-${name}:${own}${from ? `,var(${from}-${name},${none})` : ""},${name === "image" ? `var(${materialGround},none)` : none}`;
+  return [
+    layer("image", `var(${materialLayer},none)`, "none"),
+    layer("size", "100% 100%", "auto"),
+    layer("position", "0% 0%", "0% 0%"),
+    layer("repeat", "no-repeat", "repeat"),
+    `background-origin:border-box${from ? ",padding-box".repeat(Math.max(1, depth)) : ""}`,
+  ].join(";");
+};
 /** 型ごとの、値から CSS への変換。 */
 const written: Readonly<
   Record<TokenType, (value: never, property: string) => string>
@@ -535,6 +571,7 @@ const written: Readonly<
       )
       .join(","),
   shadow: shadowCSS,
+  material: materialCSS,
   keyword: (v: string, property) => keywordCSS(property, v),
   boolean: (v: boolean, property) => keywordCSS(property, v),
 };

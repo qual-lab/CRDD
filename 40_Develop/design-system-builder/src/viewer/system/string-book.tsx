@@ -98,7 +98,9 @@ function Progress() {
                       : "対象なし"}
                   </td>
                   <td>
-                    <a href={`${rootPath}Strings/${brand}.${locale}.csv`}>
+                    <a
+                      href={`${rootPath}Brands/${brand}/Strings/${locale}.csv`}
+                    >
                       CSV
                     </a>
                   </td>

@@ -83,7 +83,7 @@ export function withStrings(): Record<string, string> {
       [
         at(knob),
         "role:'Button',onPress",
-        "role:'Button',title:bind('hint'),onPress",
+        "role:'Button',label:bind('hint'),onPress",
       ],
       // 画面。引数を持つ文。
       [at(study), "import {bind,", "import {str,bind,"],

@@ -42,6 +42,8 @@ Menu は分離し、Text・Label は内部で指定する。
 - 選択中の無効、押下、Focus の状態を持つ。
 - 押せない間も焦点を残す操作には、`disabled`ではなく`unavailable`を使う。
   押した結果を待つ間のように、押した後に押せなくなる操作がこれに当たる。
+- 質感は、テーマが質感の役割に値を持つときだけ現れる。
+  Toggle は入っている間だけ、ほかの Variant は常に受ける。
 
 ## 検証・未決事項
 
@@ -52,6 +54,8 @@ Menu は分離し、Text・Label は内部で指定する。
 個別採用と本体移植は未決。
 
 ## 履歴
+
+候補への追加　使われていなかった公開入力 `title` を撤去した（[経緯](../../../99_Roadmap/Changes/CHG-000083/ui-review/canvas-and-material.md#date-time)）。
 
 第3版（候補）　意匠と配置の差は、定義から生成する公開入力 appearance（部位 → 属性 → 状態）で受ける。
 切替の入力を pressed・onPressedChange にした（旧 on・change）。

@@ -24,7 +24,7 @@ const base = [
   ".ui-region[data-layer]:not([popover]){inline-size:max-content;margin-block-start:var(--anchor-offset)}",
   "dialog.ui-region{position:fixed;inset:0 4%;margin:auto;inline-size:fit-content;block-size:fit-content}",
   "dialog.ui-region:not([open]){display:none}",
-  "dialog.ui-region::backdrop{background:#0007}",
+  "dialog.ui-region::backdrop{background:var(--scrim-fill)}",
   "[data-rule]{align-self:stretch;flex:none}",
   "[data-rule]:is([data-width=Fixed],[data-height=Fixed]){align-self:center}",
   // 中身の幅の比で割り付ける表。
@@ -41,8 +41,14 @@ const base = [
   // 引いて動かせる区切りは、動く向きを示す。
   "[data-drag][role=separator][aria-orientation=vertical]{cursor:col-resize}",
   "[data-drag][role=separator][aria-orientation=horizontal]{cursor:row-resize}",
-  ".ui-canvas{cursor:grab;touch-action:none;overflow:auto;display:block;flex:1 1 auto;min-block-size:0}",
-  ".ui-canvas:active{cursor:grabbing}",
+  // 広い面は、つかんで動かす。見せるための文字は選ばせず、写せると宣言した文字と入力欄だけを残す。
+  ".ui-canvas[data-live]{cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}",
+  ".ui-canvas{overflow:auto;display:block;flex:1 1 auto;min-block-size:0}",
+  ".ui-canvas:focus-within{overscroll-behavior:contain}",
+  ".ui-canvas :is(input,textarea,[contenteditable]){-webkit-user-select:text;user-select:text}",
+  ".ui-canvas [data-selectable=true]{cursor:text}",
+  ".ui-canvas[data-hand],.ui-canvas[data-hand] *{cursor:grab}",
+  ".ui-canvas[data-panning],.ui-canvas[data-panning] *{cursor:grabbing}",
   ".ui-canvas-stage{position:relative}",
   ".ui-canvas-map{position:absolute;transform-origin:0 0}",
   ".ui-text{margin:0;box-sizing:border-box;border:0 solid}",
@@ -66,6 +72,8 @@ const base = [
   "input.ui-input:where(:not([type=checkbox],[type=radio])){padding:1px 2px}",
   "textarea.ui-input{display:block;resize:vertical}",
   ".ui-input:is([type=checkbox],[type=radio]){flex:none}",
+  // 検索語を消す操作は、定義が置く。
+  ".ui-input::-webkit-search-cancel-button{display:none}",
   "label.ui-region:has(.ui-input:is([type=checkbox],[type=radio])){cursor:pointer}",
   "label.ui-region:has(.ui-input:is([type=checkbox],[type=radio]):disabled){cursor:default}",
   // 入力を包む領域は、焦点の線を中の入力の代わりに描く。
@@ -130,10 +138,12 @@ const shown = [
   ".system [data-visibility=Hidden]{visibility:hidden!important}",
   ".system [data-visibility=Collapsed]{display:none!important}",
   ".system :where(span,code,a,b,strong,small)[data-sized]:not(.ui-region){display:inline-block}",
-  ".system [data-selectable=true]{user-select:text}",
-  ".system [data-selectable=false]{user-select:none}",
+  ".system [data-selectable=true]{-webkit-user-select:text;user-select:text}",
+  ".system [data-selectable=false]{-webkit-user-select:none;user-select:none}",
   // 強制配色では面の色が消えるため、線と、種別を色で示す飾りは文字の色で塗る。
-  "@media(forced-colors:active){.system :is([data-rule],.ui-region[aria-hidden=true][data-kind]){background:CanvasText}}",
+  "@media(forced-colors:active){.system :is([data-rule],.ui-region[aria-hidden=true][data-kind]){background:CanvasText!important}}",
+  // 図柄は、強制配色でも指定の色が残る。環境の色になった面に溶けないように、置いた所の文字の色で描く。
+  "@media(forced-colors:active){.system.system.system.system svg{color:inherit}}",
   ".system ::-webkit-scrollbar-corner{background:transparent}",
   // 強制配色では、利用者の環境の色を使う。生成した値の規則より詳細度を上げる。
   "@media(forced-colors:active){.system.system.system.system *::-webkit-scrollbar-thumb:is(:vertical,:horizontal){background:CanvasText}.system.system.system.system *::-webkit-scrollbar-track:is(:vertical,:horizontal){background:Canvas}}",

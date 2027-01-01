@@ -4,9 +4,7 @@
  * @responsibility 算出値・初期値・処理の関数と、それが使う最上位の宣言だけを、定義の本文から一つのモジュールへ写す。配置と見た目の定義を、描画へ配らない。関数の式は変えない。
  * @trace ARCH-000003
  */
-import { readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
-import { parseSync } from "vite";
 import { slash } from "../contracts/must.ts";
 import {
   type Asking,
@@ -14,28 +12,15 @@ import {
   askingNames,
   type AgreementKey,
 } from "../contracts/asking.ts";
+import {
+  bare,
+  boundBy,
+  isNode,
+  keyOf,
+  type Node,
+  sourceOf,
+} from "../flow/source.ts";
 
-export type Node = { type: string; start: number; end: number } & Record<
-  string,
-  unknown
->;
-const isNode = (x: unknown): x is Node =>
-  !!x && typeof x === "object" && typeof (x as Node).type === "string";
-/** 受ける形（{ a, b: [c] } など）が作る名前。 */
-function boundBy(x: unknown): string[] {
-  if (Array.isArray(x)) return x.flatMap(boundBy);
-  if (!isNode(x)) return [];
-  if (x.type === "Identifier") return [x.name as string];
-  if (x.type === "ObjectPattern") return boundBy(x.properties);
-  if (x.type === "ArrayPattern") return boundBy(x.elements);
-  if (x.type === "Property") return boundBy(x.value);
-  if (x.type === "AssignmentPattern") return boundBy(x.left);
-  if (x.type === "RestElement") return boundBy(x.argument);
-  if (x.type === "VariableDeclaration") return boundBy(x.declarations);
-  if (x.type === "VariableDeclarator" || x.type === "FunctionDeclaration")
-    return boundBy(x.id);
-  return [];
-}
 /** その範囲の中だけで使える名前。同じ名前の最上位の宣言は指さない。 */
 function localsOf(x: Node): string[] {
   if (/Function/.test(x.type) && "params" in x)
@@ -70,24 +55,6 @@ function namesOf(
   }
   return found;
 }
-/** as・satisfies を外した式。 */
-const bare = (x: unknown): Node | undefined => {
-  let at = x;
-  while (
-    isNode(at) &&
-    /^TS(?:Satisfies|As)Expression$|^ParenthesizedExpression$/.test(at.type)
-  )
-    at = at.expression;
-  return isNode(at) ? at : undefined;
-};
-const keyOf = (p: Node): string | undefined => {
-  const k = p.key as Node;
-  return p.computed ? undefined : ((k.name ?? k.value) as string | undefined);
-};
-const itemsOf = (x: Node | undefined): readonly Node[] =>
-  x?.type === "ObjectExpression" ? (x.properties as readonly Node[]) : [];
-const itemOf = (x: Node | undefined, name: string): Node | undefined =>
-  itemsOf(x).find((p) => p.type === "Property" && keyOf(p) === name);
 export type Read = {
   names: ReadonlySet<string>;
   whole: boolean;
@@ -209,77 +176,6 @@ function readsOf(f: Node | undefined): Read {
     pacts: read("supporters"),
   };
 }
-/** 関数を外へ書いた定義（名前で渡したもの）は、同じファイルの宣言をたどる。 */
-function functionOf(
-  x: Node | undefined,
-  top: readonly Node[],
-): Node | undefined {
-  const f = bare(x);
-  if (f?.type !== "Identifier") return f;
-  for (const s of top) {
-    const d = (s.type === "ExportNamedDeclaration" ? s.declaration : s) as Node;
-    if (!d) continue;
-    if (d.type === "FunctionDeclaration" && (d.id as Node).name === f.name)
-      return d;
-    if (d.type === "VariableDeclaration")
-      for (const v of d.declarations as readonly Node[])
-        if ((v.id as Node).name === f.name) return bare(v.init);
-  }
-  return undefined;
-}
-/** 定義の本文と、その中の関数の場所。 */
-export type Source = {
-  text: string;
-  top: readonly Node[];
-  /** properties の get・initial、methods の run。書いた項目と、その中の関数。 */
-  getter: (name: string) => Node | undefined;
-  initial: (name: string) => Node | undefined;
-  /** properties の note。 */
-  noteOf: (name: string) => string | undefined;
-  method: (name: string) => Node | undefined;
-  /** 確認の宣言の中の関数。 */
-  agreement: (message: string, key: AgreementKey) => Node | undefined;
-  guard: (key: "when" | "args") => Node | undefined;
-  purpose: (method: string) => Node | undefined;
-  /** 名前で渡した関数の宣言。 */
-  functionOf: (x: Node | undefined) => Node | undefined;
-  main: Node | undefined;
-};
-export function sourceOf(file: string): Source {
-  const text = readFileSync(file, "utf8"),
-    { program } = parseSync(file, text),
-    top = program.body as unknown as readonly Node[],
-    main = top.find((s) => s.type === "ExportDefaultDeclaration"),
-    d = functionOf(main?.declaration as Node | undefined, top),
-    values = bare(itemOf(d, "properties")?.value),
-    acts = bare(itemOf(d, "methods")?.value),
-    asks = bare(itemOf(d, "messages")?.value),
-    [guarding] = itemsOf(bare(itemOf(d, "guards")?.value));
-  return {
-    text,
-    top,
-    main,
-    functionOf: (x) => functionOf(x, top),
-    getter: (k) => itemOf(bare(itemOf(values, k)?.value), "get"),
-    initial: (k) => itemOf(bare(itemOf(values, k)?.value), "initial"),
-    noteOf: (k) => {
-      const x = bare(itemOf(bare(itemOf(values, k)?.value), "note")?.value);
-      return typeof x?.value === "string" ? x.value : undefined;
-    },
-    agreement: (k, key) => itemOf(bare(itemOf(asks, k)?.value), key),
-    guard: (key) => itemOf(bare(guarding?.value), key),
-    purpose: (k) =>
-      itemOf(
-        bare(itemOf(bare(itemOf(acts, k)?.value), "through")?.value),
-        "purpose",
-      ),
-    method: (k) => {
-      const p = itemOf(acts, k),
-        inside = p?.method ? undefined : bare(p?.value);
-      return inside?.type === "ObjectExpression" ? itemOf(inside, "run") : p;
-    },
-  };
-}
 export type Rules = {
   /** 関数の名前 → 読む項目。初期値の関数は、状態の名前で持つ。 */
   reads: ReadonlyMap<string, Read>;
@@ -328,7 +224,7 @@ export function rulesOf(file: string, out: string, wanted: Wanted): Rules {
   const take = (name: string, p: Node | undefined): string => {
     if (!p) return wrong(name);
     const f = p.value as Node;
-    reads.set(name, readsOf(functionOf(f, top)));
+    reads.set(name, readsOf(source.functionOf(f)));
     for (const n of namesOf(f)) used.add(n);
     const body = text.slice(f.start, f.end);
     return p.method

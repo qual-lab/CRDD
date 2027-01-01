@@ -1,4 +1,4 @@
-import type {ListItemScope as Scope} from '@ui/Standard/ListItem'
+import type {ListItemMethods as Methods,ListItemScope as Scope} from '@ui/Standard/ListItem'
 import {all,any,attr,bind,choose,type Definition,equals,event,not,present,solid,style,type Test} from '@crdd/design'
 /** 行の余白の始まり（一覧の字下げと、選択の印の幅）は、間隔と別に空ける。上下の余白は中身が持ち、伸ばす先頭だけは行の端まで届く。 */
 const row={Direction:'Horizontal',Align:'Stretch',WidthMode:'Fill'} as const,
@@ -36,6 +36,7 @@ export default {
   chevron:'boolean?',
   selected:'boolean?',
   disabled:'boolean?',
+  tabStop:{type:'boolean?',note:'Tab で入れるか。並びの中の一つだけに入れるときに使う'},
   label:'text?',
   lineSpacing:{type:'text?',of:['Standard','Tight']},
   children:'slot?',
@@ -47,6 +48,9 @@ export default {
  },
  events:{
   onSelect:{optional:true,args:['Press']}
+ },
+ methods:{
+  focus:{public:true,note:'押せる行へ焦点を移す',run:({children}:Methods)=>children.Choice?.focus()}
  },
  styles:{
   Base:{extends:{from:'Frame.Base',reason:'部品の枠に共通の属性'}},
@@ -91,7 +95,7 @@ export default {
  },
  // 先頭・本文・末尾・右端の図柄の順に並べる。操作できる行は行全体を押せる面にし、表示だけの行は同じ並びの領域にする。
  composition:{group:[
-  {part:'Container',id:'Choice',of:'@Region',root:true,when:operable,props:{role:'Button',label:bind('label'),pressed:bind('chosen'),disabled:bind('disabled'),onPress:event('onSelect')},appearance:row,children:[
+  {part:'Container',id:'Choice',of:'@Region',root:true,when:operable,props:{role:'Button',label:bind('label'),pressed:bind('chosen'),disabled:bind('disabled'),tabStop:bind('tabStop'),onPress:event('onSelect')},appearance:row,children:[
    // 選択の印は、行の始まりの辺に沿って上から下まで引く。
    {part:'Indicator',of:'@Region',when:all('chosen',not(equals('variant','Compact'))),props:{decorative:true},appearance:{Position:'Absolute',Left:0,Top:0,Bottom:0,Width:style('Indicator.Width')}},
    ...inside('')

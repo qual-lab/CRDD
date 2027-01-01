@@ -87,7 +87,10 @@ function Live({
         const seen =
           css === "height" || css === "min-height"
             ? `${Math.round(el.getBoundingClientRect().height)}px`
-            : getComputedStyle(el).getPropertyValue(css);
+            : // 面の塗りは、質感の層と一つの指定で書く。比べるのは、層の下の色だけ。
+              getComputedStyle(el).getPropertyValue(
+                css === "background" ? "background-color" : css,
+              );
         const srgb = seen.startsWith("color(srgb"),
           c = /^(?:rgb|color\(srgb)/.test(seen)
             ? (seen.replace(/^color\(srgb/, "").match(/[\d.]+/g) ?? [])

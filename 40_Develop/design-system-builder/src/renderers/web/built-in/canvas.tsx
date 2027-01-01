@@ -7,6 +7,7 @@
 import {
   createElement,
   type Ref,
+  useEffect,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
@@ -24,7 +25,6 @@ export type CanvasProps = {
   fitMax?: number | undefined;
   centered?: boolean | undefined;
   purpose?: string | undefined;
-  arrows?: boolean | undefined;
   start?: readonly number[] | undefined;
   spare?: number | undefined;
   onView?:
@@ -35,9 +35,34 @@ export type CanvasProps = {
     | undefined;
   onEnter?: (() => void) | undefined;
 };
+/** 動きが止まったとみなすまでの時間（ミリ秒）。 */
+const still = 120;
 const viewOf = ([x = 0, y = 0, scale = 1, fit = 0]: readonly number[]) =>
   ({ x, y, scale, fit: fit > 0 }) satisfies PanZoomView;
 export function Canvas(p: RegionProps & CanvasProps) {
+  /** 表示位置は、動きが止まってから一度だけ知らせる。動かしている間に、置いた側を描き直さない。 */
+  const told = useRef(p.onView),
+    resting = useRef<{ timer: ReturnType<typeof setTimeout>; now: () => void }>(
+      undefined,
+    ),
+    tell = () => {
+      if (!told.current) return;
+      const v = latest.current.view(),
+        now = () => {
+          resting.current = undefined;
+          told.current?.(v.x, v.y, v.scale, v.fit);
+        };
+      clearTimeout(resting.current?.timer);
+      resting.current = { timer: setTimeout(now, still), now };
+    };
+  // 止まる前に外れるときは、最後の位置を渡してから外れる。
+  useEffect(
+    () => () => {
+      clearTimeout(resting.current?.timer);
+      resting.current?.now();
+    },
+    [],
+  );
   const {
       contentWidth: width = 0,
       contentHeight: height = 0,
@@ -52,7 +77,6 @@ export function Canvas(p: RegionProps & CanvasProps) {
       max: p.zoomMax ?? 200,
       fitCap: p.fitMax ?? 100,
       center: centered,
-      arrows: p.arrows ?? false,
       initial: p.start && viewOf(p.start),
       fitArea: spare
         ? (v) => ({
@@ -60,19 +84,17 @@ export function Canvas(p: RegionProps & CanvasProps) {
             height: Math.max(140, v.height - spare),
           })
         : undefined,
-      ignore: (t) => {
-        const own = t.closest("button,a[href],input,select,textarea,label");
-        return !!own && !!at.current?.contains(own) && own !== at.current;
-      },
-      onChange: (v, z) => {
-        afterward(() => p.onView?.(v.x, v.y, v.scale, v.fit));
+      active: !p.disabled,
+      onChange: (z) => {
+        tell();
         afterward(() => p.onZoom?.(z.value, z.min, z.max, z.fit));
       },
     }),
-    { layout, view, events } = pz,
+    { layout, view } = pz,
     latest = useRef(pz.handle);
   useLayoutEffect(() => {
     latest.current = pz.handle;
+    told.current = p.onView;
   });
   useImperativeHandle(p.ref as Ref<object> | undefined, () => {
     const el = () => at.current as HTMLElement;
@@ -113,8 +135,7 @@ export function Canvas(p: RegionProps & CanvasProps) {
   useLayoutEffect(() => {
     if (across) afterward(() => measured.current?.(across, down));
   }, [across, down]);
-  const idle = p.disabled || !known,
-    look = attributesOf(p, "Region", "ui-region ui-canvas");
+  const look = attributesOf(p, "Region", "ui-region ui-canvas");
   return createElement(
     "div",
     {
@@ -122,25 +143,18 @@ export function Canvas(p: RegionProps & CanvasProps) {
       ref: attach,
       "aria-roledescription": p.purpose,
       role: p.label || look["aria-labelledby"] ? "region" : undefined,
+      // 中身が決まるまでと、止めている間は、つかめない。
+      "data-live": (known && !p.disabled) || undefined,
       tabIndex: p.disabled ? -1 : 0,
-      ...(idle
-        ? {}
-        : {
-            ...events,
-            onKeyDown: keyed(p.onKey, !!p.ownKeys, events.onKeyDown as never),
-          }),
-      onScroll: p.onView
-        ? () => {
-            const v = latest.current.view();
-            p.onView?.(v.x, v.y, v.scale, v.fit);
-          }
-        : undefined,
+      onKeyDown: keyed(p.onKey, !!p.ownKeys, (e) => {
+        if (pz.key(e.nativeEvent)) e.preventDefault();
+      }),
+      onScroll: tell,
       onFocus: () => {
         p.onFocus?.();
         p.onEnter?.();
       },
       onPointerEnter: p.onEnter,
-      onDragStart: (e: Event) => e.preventDefault(),
     },
     <div className="ui-canvas-stage" style={known ? layout.stage : undefined}>
       <div

@@ -24,6 +24,8 @@ type Screen = {
   events?: string;
   /** 定義の外側に書く宣言。 */
   before?: string;
+  /** 加えて置く部品のファイル。 */
+  parts?: Record<string, string>;
 };
 const files = (s: Screen): Record<string, string> => ({
   ...withFlow(),
@@ -70,6 +72,7 @@ export default {id:'${harbor}',name:'Harbor',types:{Look:{v:'text?'}},
  ]}
 } satisfies ScreenDefinition
 `,
+  ...s.parts,
 });
 let made = 0;
 async function extract(s: Screen): Promise<Shown> {
@@ -848,6 +851,103 @@ const large: readonly (readonly [
     undefined,
   ],
 ];
+/** 広い幅では起点に重ね、狭い幅では対話にする、選ぶ部品。中に、開閉する部品を置ける。 */
+const widePart = (
+  id: string,
+  key: string,
+  narrowAct: string,
+  inner = "",
+): Record<string, string> => {
+  const inside = (at: string, act: string) =>
+    `[{value:'候補の説明'},{part:'Take${at}',of:'@Region',props:{role:'Button',onPress:${act}},children:[{value:'選ぶ'}]}${inner ? `,{part:'Inner${at}',of:'${inner}.Primary',props:{onTake:${act},onOther:${act}}}` : ""}]`;
+  return partFiles({
+    ui: quay,
+    namespace: "Quay",
+    id,
+    key,
+    before: `import {all,attr,bind,event,not,solid,type Definition} from '@crdd/design'\nimport type {${key}Methods as Methods} from '@ui/Quay/${key}'\n`,
+    definition: `{kind:'Components',owner:'${key}',properties:{narrow:{type:'boolean',condition:'Narrow'},opened:{type:'boolean',state:true,default:false},half:{type:'boolean',state:true,default:false},rest:{type:'boolean',state:true,default:false}},events:{onTake:{},onOther:{}},methods:{show:{run({setOpened}:Methods){setOpened(true)}},take:{run({setHalf,onTake}:Methods){setHalf(true);onTake()}},takeNarrow:{run({setRest,onTake}:Methods){setRest(true);onTake()}},other:{run({onOther}:Methods){onOther()}}},composition:{part:'Container',of:'@Region',children:[{part:'Anchor',of:'@Region',props:{role:'Button',onPress:event('show')},children:[{value:'開く'}]},{part:'Wide',of:'@Region',when:all('opened',not('narrow')),props:{role:'Popup',label:'選ぶ',anchor:'Anchor'},children:${inside("Wide", "event('take')")}},{part:'Slim',of:'@Region',when:all('opened','narrow'),props:{role:'Dialog',label:'選ぶ',open:true},children:${inside("Slim", narrowAct)}}]},styles:{Primary:{tokens:[attr('Background','Fill',solid('Base.Ground.Sheet.Color'))]}}}`,
+    sample: {},
+  });
+};
+const choosing = (narrowAct: string, inner?: string) =>
+  extract({
+    properties:
+      "value:{type:'text',state:true,default:''},note:{type:'text',state:true,default:''}",
+    methods: [setter("set", "Value"), setter("mark", "Note")].join(","),
+    composition: [
+      "{part:'Chooser',of:'Chooser.Primary',props:{onTake:event('set','a'),onOther:event('mark','b')}}",
+      "{value:bind('value')}",
+      "{value:bind('note')}",
+    ],
+    parts: {
+      ...widePart("UDC-000932", "Chooser", narrowAct, inner),
+      ...(inner ? widePart("UDC-000933", inner, "event('takeNarrow')") : {}),
+    },
+  });
+test("幅ごとに出し方の違う表示は、外の同じ値を書けば、部品の中の状態が違っても一つの場面にし、違う値を書けばまとめない", async () => {
+  const one = await choosing("event('takeNarrow')"),
+    over = (f: Shown) =>
+      f.scenes.filter((x) => x.kind === "overlay").map((x) => short(x.id));
+  assert.deepEqual(one.unresolved, []);
+  assert.deepEqual(over(one), ["Chooser"]);
+  assert.match(one.merged.map((x) => x.reason).join(), /外の同じ状態.*を書く/);
+  const two = await choosing("event('other')");
+  assert.equal(over(two).length, 2);
+  assert.match(
+    two.unresolved.map((x) => x.reason).join(),
+    /書く外の状態が違う/,
+  );
+});
+test("同じ幅で開く別々の表示を二つ持つ部品は、二つの場面とし、根拠が足りないとは示さない", async () => {
+  const f = await extract({
+    properties: "value:{type:'text',state:true,default:''}",
+    methods: setter("set", "Value"),
+    composition: [
+      "{part:'Tools',of:'Tools.Primary',props:{onTake:event('set','a')}}",
+      "{value:bind('value')}",
+    ],
+    parts: partFiles({
+      ui: quay,
+      namespace: "Quay",
+      id: "UDC-000934",
+      key: "Tools",
+      before:
+        "import {attr,equals,event,solid,type Definition} from '@crdd/design'\nimport type {ToolsMethods as Methods} from '@ui/Quay/Tools'\n",
+      definition: `{kind:'Components',owner:'Tools',properties:{now:{type:'text',state:true,default:''}},events:{onTake:{}},methods:{show:{args:['text'],run({setNow}:Methods,x:string){setNow(x)}},take:{run({setNow,onTake}:Methods){setNow('');onTake()}}},composition:{part:'Container',of:'@Region',children:[${[
+        "Help",
+        "Settings",
+      ]
+        .map(
+          (x) =>
+            `{part:'To${x}',of:'@Region',props:{role:'Button',onPress:event('show','${x}')},children:[{value:'${x}'}]},{part:'${x}',of:'@Region',when:equals('now','${x}'),props:{role:'Dialog',label:'${x}',open:true},children:[{value:'読む説明'},{part:'Take${x}',of:'@Region',props:{role:'Button',onPress:event('take')},children:[{value:'選ぶ'}]}]}`,
+        )
+        .join(
+          ",",
+        )}]},styles:{Primary:{tokens:[attr('Background','Fill',solid('Base.Ground.Sheet.Color'))]}}}`,
+      sample: {},
+    }),
+  });
+  assert.deepEqual(f.unresolved, []);
+  assert.deepEqual(
+    f.scenes
+      .filter((x) => x.kind === "overlay")
+      .map((x) => short(x.id))
+      .sort(),
+    ["Tools/Help", "Tools/Settings"],
+  );
+});
+test("開いた表示の中の部品は、初めの状態から始まり、前に開いていた中の表示まで一緒に開くとしない", async () => {
+  const f = await choosing("event('takeNarrow')", "Nested"),
+    opens = f.moves.filter((m) => short(m.by.at) === "Chooser/Anchor");
+  assert.deepEqual(f.unresolved, []);
+  assert.deepEqual(
+    opens.map((m) => [short(m.to), m.grade]),
+    [["Chooser", "certain"]],
+  );
+  // 中の表示は、中の操作からだけ開く。
+  assert.ok(f.scenes.some((x) => /Inner/.test(x.id)));
+});
 test("量の多い定義でも終わり、上限に当たった所を、理由とともに未解決に示す", async () => {
   const wrong: string[] = [];
   for (const [name, s, reason] of large) {

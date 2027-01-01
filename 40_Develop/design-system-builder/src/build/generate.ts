@@ -231,7 +231,7 @@ function drawingOf(
   >,
   file: string,
   exposes: readonly string[],
-  moves: Drawing["moves"],
+  asks: Pick<Drawing, "moves" | "clad">,
 ): Drawing {
   const by = new Map(context.product.parts.map((p) => [p.key, p])),
     owned = new Map(definitions.map((d) => [d.owner, d])),
@@ -276,7 +276,7 @@ function drawingOf(
       return c?.of === "@Region" && c.props?.role === "ScrollBar";
     },
     selects: (key) => owned.get(key)?.selects,
-    moves,
+    ...asks,
   };
 }
 /** 構成が文言へ渡す引数の型を確かめる。 */
@@ -288,7 +288,7 @@ function checkStrings(strings: Strings, made: Plan): void {
 export async function generate(
   context: Context,
   definitions: readonly Definition[],
-  moves: Drawing["moves"],
+  asks: Pick<Drawing, "moves" | "clad">,
   strings: Strings,
 ): Promise<void> {
   const entry = entriesOf(definitions),
@@ -326,7 +326,7 @@ export async function generate(
             },
             file,
             exposes,
-            moves,
+            asks,
           ),
         ),
       );
@@ -341,7 +341,7 @@ export async function generate(
 export async function lay(
   context: Context,
   definitions: readonly Definition[],
-  moves: Drawing["moves"],
+  asks: Pick<Drawing, "moves" | "clad">,
   strings: Strings,
 ): Promise<void> {
   const entry = placeable(context.product, definitions);
@@ -365,7 +365,7 @@ export async function lay(
             },
             file,
             [],
-            moves,
+            asks,
           ),
         ),
       );
@@ -394,7 +394,7 @@ function placedIn(
 export async function show(
   context: Context,
   definitions: readonly Definition[],
-  moves: Drawing["moves"],
+  asks: Pick<Drawing, "moves" | "clad">,
 ): Promise<ReadonlySet<string>> {
   const { product } = context,
     { chain, screens, beside } = product,
@@ -453,7 +453,7 @@ export async function show(
             },
             file,
             [],
-            moves,
+            asks,
           ),
         ),
       );

@@ -15,8 +15,7 @@ import {
 
 const { zoomSteps, nextZoom, zoomStops, zoomChoices, zoomBounds, clampZoom } =
   await load("contracts/zoom");
-const { fitScale, scaleRange, contentAt, placeAt, zoomAbout, pinch } =
-  await load("renderers/web/panzoom");
+const { fitScale, scaleRange } = await load("renderers/web/panzoom");
 const { tokenize, tokenLines, languageOf } = await internals("CodeViewer", [
   "tokenize",
   "tokenLines",
@@ -98,44 +97,6 @@ test("全体表示は原寸と上限を超えず、巨大な内容では全体�
   );
   assert.ok(fit < 0.25);
   assert.equal(scaleRange(fit, 0.25, 2).min, fit);
-});
-test("拡縮の基準点の下にある内容は動かない", () => {
-  const content = { width: 1000, height: 800 },
-    viewport = { width: 400, height: 300 };
-  const view = { x: 100, y: 50, scale: 1 };
-  const point = [120, 80];
-  const at = contentAt(view, point, content, viewport, false);
-  const next = zoomAbout(view, 2, point, content, viewport, false);
-  const after = contentAt(next, point, content, viewport, false);
-  assert.deepEqual(
-    after.map((v) => Math.round(v * 1000) / 1000),
-    at.map((v) => Math.round(v * 1000) / 1000),
-  );
-  // 中央寄せ：内容が表示領域より小さいとき
-  const small = { width: 100, height: 100 };
-  const c = zoomAbout(
-    { x: 0, y: 0, scale: 1 },
-    2,
-    [200, 150],
-    small,
-    viewport,
-    true,
-  );
-  assert.deepEqual([c.x, c.y], [0, 0]);
-  assert.deepEqual(
-    contentAt({ x: 0, y: 0, scale: 1 }, [200, 150], small, viewport, true),
-    [50, 50],
-  );
-  // 範囲の外へ出さない
-  assert.deepEqual(
-    placeAt([0, 0], [0, 0], 1, content, viewport, false),
-    [0, 0],
-  );
-  assert.deepEqual(
-    placeAt([1000, 800], [0, 0], 1, content, viewport, false),
-    [600, 500],
-  );
-  assert.deepEqual(pinch([0, 0], [30, 40]), { distance: 50, center: [15, 20] });
 });
 test("構文の区分は原文を失わず、対応しない言語は区分なしにする", () => {
   const code =

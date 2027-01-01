@@ -147,6 +147,7 @@ const points = [
  *  - ScaleX・ScaleY（倍率）、Rotate（度。時計回り）、TranslateX・TranslateY（親の軸に沿う移動）は、この順に適用する。並びの中で占める場所は変えない。TransformOrigin は拡縮と回転の中心で、自身の9点から選ぶ。
  *  - Target（動かす属性）・Duration・Delay・Easing は、部位 Motion が持つ。Target に挙げた属性だけが、状態と表示の出入りの間を補う。Duration が 0 のときと、利用者が動きを減らす設定のときは、Delay も待たずに切り替わる。
  *  - 部位 Presence の属性は、現れる前（Enter）と消えた後（Exit）の姿を、表示中の姿との差で書く。Opacity と Scale は掛け、移動と回転は足す。Target に挙げた属性だけが効く。
+ *  - Material は、面の塗りの上・子の下に重ねる質感。部位 Plane だけが持つ。
  *  - Width・Height・Min〜・Max〜 の相対値：% の基準は置いた親の寸法（親の寸法が決まらないときは制限なし）。 */
 export const properties = {
   Fill: { type: "fill", input: "FillInput" },
@@ -192,6 +193,7 @@ export const properties = {
   Style: { type: "strokeStyle", input: "Stroke" },
   Shadow: { type: "shadow", input: "TokenOrNone" },
   Blur: plain,
+  Material: { type: "material", input: "TokenOrNone" },
   Offset: { type: "dimension", input: "TokenOrZero" },
   WidthMode: { ...keyword, choices: ["Auto", "Hug", "Fill", "Fixed"] },
   HeightMode: { ...keyword, choices: ["Auto", "Hug", "Fill", "Fixed"] },

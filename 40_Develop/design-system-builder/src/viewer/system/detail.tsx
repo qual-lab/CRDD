@@ -20,6 +20,7 @@ import { customLimit, frameWidth, viewports } from "../common/viewport.ts";
 import { useAxes } from "./axes.tsx";
 import type { catalog } from "./catalog.ts";
 import { defaults, options, Variations } from "./comparison.tsx";
+import { MaterialNote } from "./material-note.tsx";
 import { pages, rootPath } from "./product.tsx";
 import { Mount, type Settings, Tools } from "./sample.tsx";
 import { OwnerBook } from "./semantic-book.tsx";
@@ -363,7 +364,7 @@ export function Detail({ item }: { item: Entry }) {
           style={{ maxWidth: width || "100%" }}
           key={revision}
         >
-          {preview((mode) => example(mode))}
+          <MaterialNote>{preview((mode) => example(mode))}</MaterialNote>
         </div>
         {width > 0 && (
           <p className="stage-note">

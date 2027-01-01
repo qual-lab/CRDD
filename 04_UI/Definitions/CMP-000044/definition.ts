@@ -17,6 +17,8 @@ export default {
   'Primary, Next':{tokens:[
    attr("Container","MinHeight","Base.Interactive.RowAction.Height"),
    attr("Container","PaddingInline","Value.10px"),
+   // 角丸は標準では付けず、面を持つテーマが決める。
+   attr("Container","Radius","Value.0"),
    attr("Plane","Opacity",{Default:"Value.1",Disabled:"Base.Interactive.Disabled.Opacity"}),
    // 先頭の印・図柄、本文、補足、末尾の印の間隔。
    attr("Container","Gap","Base.Interactive.Control.Gap"),
@@ -41,6 +43,8 @@ export default {
    tokens:[
    attr("Background","Fill",{Default:"Value.None",Hover:solid("Base.Interactive.ItemHover.Color"),Pressed:"@Hover",Disabled:"@Default"}),
    // Next：別画面へ進むコマンド。Primary との差（強調色・14px の文字、末尾の印は文字と同じ色、下の区切り線）だけを持つ。
+   // 反射と面は親のぼかしの上に重ね、自身ではぼかさない。
+   attr("Plane","Material","Base.Interactive.Control.Material"),
    attr("Text","Fill",solid("Base.Accent.Default.Color")),
    attr("Text","FontSize","Base.Typography.Body.FontSize"),
    attr("Divider","Fill",solid("Base.Structural.Outline.Color"),{side:"BlockEnd"}),

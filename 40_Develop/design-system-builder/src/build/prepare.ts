@@ -47,6 +47,10 @@ function modulesOf(product: Product, work: string): Record<string, string> {
     table[`@product/${name}`] = join(work, `${name}.ts`);
   table["@crdd/design/guide"] = join(src, "contracts/guide.ts");
   table["@crdd/design/built-in"] = join(src, "renderers/web/built-in/index.ts");
+  table["@crdd/design/material"] = join(
+    src,
+    "renderers/web/material/index.tsx",
+  );
   table["@crdd/design/web"] = join(src, "renderers/web/index.ts");
   table["@crdd/design/parts"] = join(work, "parts.ts");
   table["@crdd/design/host"] = join(src, "viewer/system/system.ts");

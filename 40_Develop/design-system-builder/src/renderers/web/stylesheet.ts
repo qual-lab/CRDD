@@ -5,9 +5,11 @@
  * @trace ARCH-000003
  */
 
+import { materials } from "@product/materials";
 import { prefix } from "@product/roles";
 import { declaredAt, idOf, within } from "../../contracts/attributes.ts";
 import { aliasOf, type RGBA } from "../../contracts/color.ts";
+import { roleAt } from "../../contracts/materials.ts";
 import { must } from "../../contracts/must.ts";
 import { phases } from "../../contracts/root.ts";
 import type { Property } from "../../contracts/style-properties.ts";
@@ -22,7 +24,12 @@ import {
   blurCSS,
   contourCSS,
   cssColor,
+  faceCSS,
   layerable,
+  materialGround,
+  materialLayer,
+  materialOwn,
+  materialVariable,
   phaseVariable,
   planes,
   planesCSS,
@@ -85,6 +92,39 @@ export const shapeCSS = [
   ".system.system.system [data-motion][data-presence=Enter]{transition:none}",
   "@media(prefers-reduced-motion:reduce){.system.system.system [data-motion]{transition:none}}",
 ].join("\n");
+/** 動かす属性が使う CSS の性質の、数の最大。 */
+const most = still.length * 2;
+/** 質感を描く面の共通の規則。質感の値と線の色の変化は、CSS の遷移が終わった知らせで描く処理へ伝える。動きを止める設定と、現れる前の姿でも、この知らせだけは残す。
+ *  動きのある面では、質感を先頭に置き、動きの時間が質感の知らせへずれないようにする。 */
+const notified = `transition:${materialVariable} 1ms allow-discrete,border-color 1ms`,
+  after = (first: string, each: string) =>
+    [first, ...Array.from({ length: most }, () => each)].join(",");
+const materialCSS = (): string =>
+  [
+    ...[
+      materialVariable,
+      materialLayer,
+      materialGround,
+      materialOwn.fill,
+      materialOwn.line,
+    ].map((x) => `@property ${x}{syntax:"*";inherits:false}`),
+    // 塗りの属性を持たない面にも、反射層を敷く。塗りを持つ面は、そちらの規則が層ごと書く。
+    `.system [data-material]{background:var(${materialLayer},none) 0% 0%/100% 100% no-repeat border-box}`,
+    `.system.system.system [data-material]{${notified}}`,
+    `.system.system.system [data-material][data-motion]{transition-property:${materialVariable},border-color,var(--motion-target);transition-duration:${after("1ms,1ms", "var(--motion-duration)")};transition-timing-function:${after("linear,linear", "var(--motion-easing)")};transition-delay:${after("0ms,0ms", "min(var(--motion-delay),calc(var(--motion-duration)*1000000))")};transition-behavior:allow-discrete}`,
+    `.system.system.system [data-material][data-motion][data-presence=Enter]{${notified}}`,
+    `@media(prefers-reduced-motion:reduce){.system.system.system [data-material][data-motion]{${notified}}}`,
+    // 描けないときの面。背後のぼかしをやめ、登録の不透明な塗りと線を下に敷く。状態と種類を見分けられるよう、部品自身の塗りと線の色は、その上に残す。
+    ...Object.entries(materials).map(([kind, { fallback }]) => {
+      const of = Object.fromEntries(
+        fallback.tokens.map(({ part, source }) => [
+          part,
+          `var(${variable(prefix + must(roleAt(source)))})`,
+        ]),
+      );
+      return `.system.system.system.system [data-material=Base][data-material-kind=${kind}]{background-color:${of.Background}!important;${materialGround}:linear-gradient(var(${materialOwn.fill},transparent) 0 0);${of.Border ? `border-color:rgb(from color-mix(in srgb,var(${materialOwn.line},transparent),${of.Border}) r g b/calc(alpha*2))!important;` : ""}backdrop-filter:none!important}`;
+    }),
+  ].join("\n");
 /** data-lines を付けた文字の収め方。 */
 const linesCSS = Object.entries(lineRules)
   .map(
@@ -123,8 +163,8 @@ export function bindings(
   /** 論理 ID → 同じ値を持つ、いちばん近い Token。 */
   near: Resolved["near"],
   layered: Layered = () => false,
-  /** 層を持つ塗りが、製品のどこかにあるか。なければ、使う場所の指定も層を渡せない。 */
-  some = false,
+  /** 塗りが持つ層の数の最大。0 なら、使う場所の指定も層を渡せない。 */
+  depth = 0,
 ): string {
   const s = web.structure;
   const rules: string[] = [],
@@ -136,6 +176,27 @@ export function bindings(
         d.attributes.some((a) => a.property === "Columns") ? [d.owner] : [],
       ),
     );
+  /** 接続先の要素の名前。 */
+  const classesOf = (target: string): readonly string[] =>
+      target.match(/\.[\w-]+/g) ?? [],
+    clad = web.drawn.filter((x) => x.cssProperty === materialVariable),
+    /** 質感を描く要素の塗りか。 */
+    faces = (owner: string, target: string) =>
+      clad.some(
+        (x) =>
+          x.owner === owner &&
+          classesOf(x.target).some((c) => classesOf(target).includes(c)),
+      );
+  for (const x of clad)
+    if (
+      !web.drawn.some(
+        (y) =>
+          layerable(y.cssProperty) &&
+          y.owner === x.owner &&
+          faces(x.owner, y.target),
+      )
+    )
+      rules.push(`.system.system ${x.target}{${faceCSS()}}`);
   /** 局所変数へ渡す値。層を持つことのある場所では、層の変数も一緒に渡す。 */
   const pass = (
     name: string,
@@ -159,9 +220,16 @@ export function bindings(
         from = web.local(x.owner, must(x.list[0]), x.path, state),
         stack = layerable(x.cssProperty),
         held = kept.has(web.local(x.owner, must(x.list[0]), x.path, "")),
-        images = planes
-          .map((p) => `background-${p}:var(${from}-${p})`)
-          .join(";");
+        clothed = clad.length > 0 && faces(x.owner, x.target),
+        face = stack && clothed,
+        color = stack
+          ? materialOwn.fill
+          : x.cssProperty === "borderColor"
+            ? materialOwn.line
+            : undefined,
+        images = face
+          ? faceCSS(from, depth)
+          : planes.map((p) => `background-${p}:var(${from}-${p})`).join(";");
       rules.push(
         `.system.system ${target}{` +
           (stack
@@ -171,7 +239,8 @@ export function bindings(
           (x.cssProperty === "opacity"
             ? `:calc(var(${from}) * var(${presenceVariable("Opacity")}))`
             : `:${contourCSS(x.cssProperty, `var(${from})`)}`) +
-          `${stack && held ? `;${images}` : ""}` +
+          `${stack && held ? `;${images}` : face ? `;${faceCSS()}` : ""}` +
+          (clothed && color ? `;${color}:var(${from})` : "") +
           // 同じ幅でそろえる並びは、項目の幅を間隔から求める。
           (/^(gap|columnGap)$/.test(x.cssProperty) && columned.has(x.owner)
             ? `;--column-gap:var(${from})`
@@ -179,7 +248,7 @@ export function bindings(
           "}",
       );
       // 標準が一色だけの場所は、使う場所の指定が層を渡したときだけ層を描く。入れ子の同じ部品は、外側の層を受け継がない。
-      if (some && stack && !held) {
+      if (depth && stack && !held) {
         const given = `[style*="${from}-image:"]`,
           at = target.lastIndexOf("::"),
           cut = at < 0 ? target.length : at;
@@ -371,6 +440,8 @@ export function stylesheet(
   drawing: string,
   layered: Layered,
   root: { canvas: string; styles: Readonly<Record<string, string>> },
+  /** 質感を描く部品があるか。 */
+  clad = false,
 ): string {
   const sheets: string[] = [],
     after: string[] = [];
@@ -443,6 +514,7 @@ export function stylesheet(
     structureCSS,
     drawing,
     shapeCSS,
+    ...(clad ? [materialCSS()] : []),
     linesCSS,
   );
   return sheets.join("\n");

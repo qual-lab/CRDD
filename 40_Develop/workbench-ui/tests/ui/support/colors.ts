@@ -43,15 +43,20 @@ const types = new Map<string, string>(
 /** 全属性の論理 ID。 */
 export const ids = [...types.keys()];
 export const logicalType = (id: string) => types.get(id);
-/** 描く値。一色の塗りは、色として比べる。 */
-export const value = (r: Free, id: string, t: string, c: object = {}): string =>
-  JSON.stringify(
-    flat(
-      id.startsWith(B)
-        ? r.semantic.crdd[t].tokens[id].$value
-        : valueAt(r, id, env(t), c).$value,
-    ),
+/** 描く値。一色の塗りは色として、重ねた塗りは層の並びとして比べる。 */
+export const value = (
+  r: Free,
+  id: string,
+  t: string,
+  c: object = {},
+): string => {
+  const own = id.startsWith(B)
+    ? r.semantic.crdd[t].tokens[id].$value
+    : valueAt(r, id, env(t), c).$value;
+  return JSON.stringify(
+    Array.isArray(own) && own.length > 1 && own[0].kind ? own : flat(own),
   );
+};
 const first = new Map<string, Map<string, string>>();
 /** 正式な定義のままの値。 */
 export const was = (t: string, c: object = {}): Map<string, string> => {

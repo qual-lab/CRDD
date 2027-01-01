@@ -5,7 +5,6 @@
  * @trace ARCH-000003
  */
 import { join } from "node:path";
-import { sourceOf } from "../build/rules.ts";
 import type { Definition } from "../contracts/attributes.ts";
 import { must } from "../contracts/must.ts";
 import type { Plan } from "../contracts/placement.ts";
@@ -13,6 +12,7 @@ import type { Product } from "../registry/collect.ts";
 import { compositionsOf } from "../registry/compositions.ts";
 import type { Unit, Units } from "./place.ts";
 import { readingOf } from "./read.ts";
+import { sourceOf } from "./source.ts";
 
 /** 使うときに初めて読む。製品にない部品までは読まない。 */
 export function unitsOf(

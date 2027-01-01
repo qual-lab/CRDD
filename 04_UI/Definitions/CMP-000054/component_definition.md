@@ -43,6 +43,8 @@
 
 ## 履歴
 
+候補への追加　範囲の全文を、ブラウザー標準の吹き出しでなく Tooltip で示すようにした（[経緯](../../../99_Roadmap/Changes/CHG-000083/ui-review/canvas-and-material.md#date-time)）。
+
 第1版（候補）　意匠と配置の差は、定義から生成する公開入力 appearance（部位 → 属性 → 状態）で受ける。
 寸法は、描画で成り立つ属性だけを [Frame](../CMP-000091/component_definition.md) から受け継ぐ。
 

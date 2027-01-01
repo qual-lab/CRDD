@@ -56,6 +56,8 @@ Variant は収め方で選ぶ。
 
 ## 履歴
 
+候補への追加　欠けた値の説明を、ブラウザー標準の吹き出しでなく Tooltip で示すようにした（[経緯](../../../99_Roadmap/Changes/CHG-000083/ui-review/canvas-and-material.md#date-time)）。
+
 第1版（候補）　選定案から独立抽出し、読み込んだ画像の原寸と読込みの失敗を利用側へ知らせるようにした。
 寸法は [Frame](../CMP-000091/component_definition.md) から受け継ぎ、構成部品の属性は部位ごとの ID で受ける。
 大きさを共通の寸法の属性（appearance の Container）で受ける（旧 width・height）。

@@ -214,6 +214,8 @@ export type Drawing = {
   selects: (owner: string) => Definition["selects"];
   /** 置いた領域の、送りの棒の見た目だけを決める部品か。 */
   bars: (owner: string) => boolean;
+  /** 部品の中で、面の質感を描く要素の名前（選択子）。 */
+  clad: (owner: string) => readonly string[];
   /** どれかのブランド・テーマで、その部品.Variant（part があれば、その部位）が動かす属性を持つか。 */
   moves: (owner: string, variant: string, part?: string) => boolean;
 };
@@ -551,6 +553,8 @@ export function draw(g: Drawing): string {
         : [...holders].filter((r) => (r.node as PartNode).root),
     ),
     rings = component && built ? ringed(component, p) : new Set<Resolved>(),
+    /** 面の質感を描く要素の名前。 */
+    faces = component && built ? g.clad(component.owner) : [],
     fixed: string[] = [],
     kept: string[] = [];
   // 根に置いた部品と、大きさを引き受ける部位は、大きさと置き方を自身で受ける。
@@ -699,6 +703,9 @@ export function draw(g: Drawing): string {
     const laid = inside(r.slots.get("children")?.nodes ?? []),
       bars = barsOf(r);
     need("@crdd/design/built-in", `${name} as ${tag}`);
+    const clothed =
+      component && faces.includes(`.${classFor(component.owner, p, r)}`);
+    if (clothed) need("@crdd/design/material", "Material as _Material");
     if (n.identity !== undefined && !key) key = ` key={${js(n.identity)}}`;
     return (
       `<${tag}${key}` +
@@ -707,6 +714,7 @@ export function draw(g: Drawing): string {
         : "") +
       (several ? " variant={variant}" : "") +
       (rings.has(r) ? " ringed" : "") +
+      (clothed ? " material={_Material}" : "") +
       (component && holders.has(r)
         ? whole
           ? " look={look.root()} derived={derived}"

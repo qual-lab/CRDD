@@ -45,7 +45,7 @@ const named={Container:{Direction:'Horizontal',Align:'Center',Gap:'L2'}}
 const field=(id:string,icon:string,label:Str,props:Record<string,Value>,...after:readonly Placed[]):Placed=>({
  part:id,of:'Frame.Primary',appearance:named,children:[
   {part:id+'Icon',of:'Icon.Small',props:{icon},when:not('narrow')},
-  {part:id+'Select',of:'Select.Plain',props:{label,...props}},
+  {part:id+'Select',of:'Select.Plain',note:'狭い幅では、名前が省略されないよう横の余白を詰める',appearance:choose('narrow',{Container:{PaddingInline:'L4'}}),props:{label,...props}},
   ...after
  ]
 })

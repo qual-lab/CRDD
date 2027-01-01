@@ -1,0 +1,96 @@
+{
+ "page": {
+  "category": "Inputs",
+  "path": "Components/Calendar/calendar.html",
+  "viewpoint": "月の送りと日付の選択が別に働くこと、選べない日・今日・選んだ日の見分けを確かめます。",
+  "format": "interaction"
+ },
+ "properties": {
+  "label": "提出期限",
+  "value": "2026-04-15",
+  "today": "2026-04-10"
+ },
+ "options": {
+  "内容": {
+   "選択済み": {
+    "value": "2026-04-15"
+   },
+   "未選択": {
+    "value": ""
+   },
+   "今日を選択": {
+    "value": "2026-04-10"
+   }
+  },
+  "範囲": {
+   "制限なし": {},
+   "期間内だけ": {
+    "min": "2026-04-06",
+    "max": "2026-05-20"
+   }
+  },
+  "操作": {
+   "操作可": {},
+   "無効": {
+    "disabled": true
+   }
+  },
+  "週の始まり": {
+   "言語に従う": {},
+   "月曜": {
+    "weekStart": 1
+   }
+  }
+ },
+ "card": {
+  "properties": {
+   "a": "2026-04-15"
+  },
+  "composition": {
+   "group": [
+    {
+     "part": "Chosen",
+     "of": "Calendar.Primary",
+     "props": {
+      "label": "選択",
+      "value": {
+       "$": "bind",
+       "path": "a"
+      },
+      "today": "2026-04-10"
+     }
+    },
+    {
+     "part": "Limited",
+     "of": "Calendar.Primary",
+     "props": {
+      "label": "範囲の制限",
+      "value": "2026-04-10",
+      "today": "2026-04-10",
+      "min": "2026-04-06",
+      "max": "2026-04-24"
+     }
+    },
+    {
+     "part": "Off",
+     "of": "Calendar.Primary",
+     "props": {
+      "label": "無効",
+      "value": "2026-04-15",
+      "today": "2026-04-10",
+      "disabled": true
+     }
+    }
+   ]
+  }
+ },
+ "states": {
+  "only": [
+   "Default",
+   "Disabled"
+  ]
+ },
+ "view": {
+  "width": 320
+ }
+}

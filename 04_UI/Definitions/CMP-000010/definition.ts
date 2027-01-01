@@ -32,7 +32,7 @@ export default {
  },
  styles:{
   'Primary, Compact':{tokens:[
-   attr("Background","Fill",{"Default":solid("Base.Structural.Surface.Color"),"Hover":solid("Base.Interactive.ItemHover.Color")}),
+   attr("Background","Fill",{"Default":"Base.Interactive.Field.Fill","Hover":solid("Base.Interactive.ItemHover.Color")}),
    attr("Border","Fill",{"Default":solid("Base.Structural.Outline.Color"),"Invalid":solid("Base.Functional.Invalid.Color")}),
    attr("Border","Width","Base.Structural.Divider.Width"),
    attr("Border","Style","Value.Solid"),
@@ -57,6 +57,7 @@ export default {
    attr("Container","PaddingBlock","Base.Structural.Cell.PaddingBlock"),
    attr("Container","Gap","Base.Structural.Tight.Gap"),
    attr("Plane","Opacity",{"Default":"Value.1","Disabled":"Base.Interactive.Disabled.Opacity"}),
+   attr("Plane","Material","Base.Interactive.Control.Material"),
    attr("FocusRing","Opacity","Value.1"),
    attr("FocusRing","Width","Base.Interactive.Focus.Width"),
    attr("FocusRing","Offset","Base.Interactive.FocusInset.Offset"),
@@ -67,8 +68,8 @@ export default {
  // 入力欄の枠（Primary・Compact）は、名前と現在値を一つの操作の中に並べる。Form Field の中では Form Field が名前を示す。どちらも、名前と現在値を読み上げる。
  // Plain は、置いた場所の文字色を割合を掛けて面と焦点の線に使う。名前は読み上げだけに使う。
  composition:{part:'Popover',of:'Popover.Primary',props:{label:bind('label'),pinned:all('pinned',not('disabled'))},slots:{
-  trigger:[{part:'Container',of:'@Region',root:true,
-   props:{role:'Button',expanded:bind('open'),fielded:bind('framed'),disabled:bind('disabled'),invalid:bind('invalid'),title:choose(not('framed'),bind('current')),onPress:event('toggle'),
+  trigger:[{part:'Whole',of:'Tooltip.Primary',props:{label:bind('shown'),show:all(not('framed'),present('current'),not('open'))},children:[{part:'Container',of:'@Region',root:true,
+   props:{role:'Button',expanded:bind('open'),fielded:bind('framed'),disabled:bind('disabled'),invalid:bind('invalid'),onPress:event('toggle'),
     label:choose('framed',choose('hushed',concat(bind('label'),' ',bind('shown'))),str('Standard.Format.Labeled',{label:bind('label'),value:bind('shown')})),
     labelledBy:choose('framed',[choose('titled','Label'),choose(not('hushed'),now)]),describedBy:choose('required','Required')},
    appearance:choose('framed',
@@ -81,7 +82,7 @@ export default {
     {part:'Value',id:'MediumValue',of:'Text.BodyMedium',when:not(equals('variant','Primary')),props:{lines:'One'},appearance:choose('framed',{Container:{WidthMode:'Fill'}}),children:[{value:bind('shown')}]},
     {part:'Arrow',of:'Icon.XXSmall',props:{icon:'down'}},
     {part:'Required',of:'@Text',when:bind('required'),props:{spoken:true},children:[{value:str('Standard.State.Required')}]}
-   ]}],
+   ]}]}],
   children:[{part:'Menu',of:'Menu.Primary',children:[
    {part:'ManageItem',of:'MenuItem.Next',when:present('manage'),props:{icon:'settings',onClick:sequence(event('close'),event('manage'))},children:[{value:str('Standard.Action.Manage',{name:bind('label')})}]},
    {part:'MenuItem',of:'MenuItem.Primary',omit:[{parts:['Icon'],reason:'項目に図柄を置かない'}],each:{of:bind('options'),as:'x',key:bind('x.id')},

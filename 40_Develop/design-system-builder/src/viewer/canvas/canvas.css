@@ -1,0 +1,102 @@
+/* 広いキャンバスと、その作業面。中の見本は枠で分け、ここの指定を及ぼさない。 */
+.cvDesk{--line:#d8dce2;--blue:#164dad;--mark:#b04a00;display:flex;flex-direction:column;height:calc(100dvh - var(--top,0px));min-height:420px;color:#20252c;background:#f7f8fa;font:400 14px/1.6 "Noto Sans JP","Noto Sans CJK JP","Yu Gothic UI",Meiryo,"Hiragino Sans",sans-serif;font-variant-numeric:tabular-nums}
+.cvDesk,.cvDesk *{box-sizing:border-box}
+.cvDesk [hidden]{display:none}
+.cvDesk :is(button,select,input){font:inherit}
+.cvDesk :is(h3,p,ul){margin:0;padding:0}
+.cvDesk :focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.cvTop,.cvBar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:6px 12px;background:white;flex:none}
+.cvTop{border-bottom:1px solid var(--line)}
+.cvBar{border-top:1px solid var(--line);gap:6px}
+.cvModes{display:flex;flex-wrap:wrap;gap:2px}
+.cvTools{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-left:auto;font-size:13px}
+.cvTools label{display:flex;align-items:center;gap:6px}
+.cvDesk :is(.cvModes,.cvBar) button{min-height:34px;padding:4px 12px;color:var(--blue);background:white;border:1px solid #bfc9d5;border-radius:6px;cursor:pointer}
+.cvDesk .cvModes button{border-color:transparent}
+.cvDesk :is(.cvModes,.cvBar) button:hover:enabled{background:#e7f2ff}
+.cvDesk .cvModes button[aria-current]{font-weight:600;color:#8a3a00;background:#fff0dc;border-color:var(--mark)}
+.cvDesk .cvBar button:disabled{color:#737d8a;background:#f3f5f8;cursor:default}
+.cvDesk .cvBar .cvRun:enabled{color:white;background:var(--blue)}
+.cvDesk .cvBar .cvRun[aria-pressed=true]{background:#8a3a00}
+.cvDesk :is(select,input[type=search]){min-height:32px;padding:3px 8px;color:inherit;background:white;border:1px solid #aeb6c1;border-radius:5px;max-width:100%}
+.cvZoom{display:flex;align-items:center;gap:4px}
+.cvZoom output{min-width:3.4em;text-align:center}
+.cvNotice{font-size:12px;color:#525e6c;margin-right:auto}
+.cvBody{position:relative;display:flex;flex:1;min-height:0}
+:is(.cvLeft,.cvRight){flex:none;overflow:auto;overscroll-behavior:contain;background:white;padding:10px 12px}
+.cvDesk.operating :is(.cvLeft,.cvRight){display:none}
+.cvLeft{width:264px;border-right:1px solid var(--line)}
+.cvRight{width:min(400px,34vw);border-left:1px solid var(--line)}
+.cvLeft>label{display:grid;gap:3px;font-size:12px;color:#525e6c}
+.cvLeft input[type=search]{width:100%}
+.cvFilters{margin:8px 0;font-size:13px}
+.cvList h3{margin-top:10px;font-size:13px}
+.cvList ul{list-style:none}
+.cvDesk .cvList button{display:block;width:100%;min-height:30px;padding:4px 8px;text-align:left;color:inherit;background:none;border:0;border-radius:4px;cursor:pointer;overflow-wrap:anywhere}
+.cvDesk .cvList button:hover{background:#e7f2ff}
+.cvDesk .cvList button[aria-current]{color:#8a3a00;background:#fff0dc}
+.cvList h3 button{font-weight:600}
+.cvList small{margin-left:8px;font-size:11.5px;color:#525e6c;font-weight:400}
+.cvMiddle{position:relative;flex:1;min-width:0}
+.cvBoard{--ground:#eef2f7;--dot:#cfd8e3;--sheet:#f8fafd;--edge:#c3cedb;--ink:#34465c;--text:#20252c;position:absolute;inset:0;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;cursor:grab;background:radial-gradient(circle,var(--dot) 1px,transparent 1.5px) 0 0/24px 24px var(--ground)}
+.cvBoard:focus-visible{outline-offset:-3px}
+.cvBoard[data-ground=dark]{--ground:#171b22;--dot:#2c333e;--sheet:#1f252e;--edge:#3c4654;--ink:#a9bdd6;--text:#e6ebf2}
+/* 面と写しは、描き終えた絵として動かす。倍率が変わって止まったときだけ、絵を捨てて描き直す。 */
+.cvBoard:not(.redraw) :is(.cvWorld,.cvFace iframe){will-change:transform}
+.cvBoard[data-hand],.cvDesk .cvBoard[data-hand] *{cursor:grab}
+.cvBoard[data-panning],.cvDesk .cvBoard[data-panning] *{cursor:grabbing}
+.cvWorld{--inv:1;position:absolute;left:0;top:0;transform-origin:0 0;color:var(--text)}
+.cvStudio{position:absolute;left:0;top:0;z-index:-1;border:0;opacity:.001;pointer-events:none;transform:scale(.2);transform-origin:0 0}
+.cvSection{position:absolute;border:1px solid var(--edge);border-radius:16px;background:var(--sheet)}
+.cvSection.on{border:3px solid var(--mark)}
+.cvDesk .cvSection button{position:absolute;left:16px;bottom:calc(100% - 46px);transform:scale(var(--inv));transform-origin:0 100%;width:max-content;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:2px 6px;text-align:left;color:inherit;background:none;border:0;border-radius:4px;cursor:pointer}
+.cvDesk .cvSection button:hover{text-decoration:underline}
+.cvSection strong{font-size:15px}
+.cvSection small{margin-left:10px;font-size:12px;opacity:.8}
+.cvLines{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible}
+.cvLine path{fill:none}
+.cvLine .hit{stroke:transparent;stroke-width:calc(14px*var(--inv));pointer-events:stroke;cursor:pointer}
+.cvLine .ink{stroke:var(--ink);stroke-width:calc(1.6px*var(--inv));pointer-events:none}
+.cvLine .head{fill:var(--ink);pointer-events:none}
+.cvLine.off{opacity:.13}
+.cvLine.on .ink{stroke:var(--mark);stroke-width:calc(2.6px*var(--inv))}
+.cvLine.on .head{fill:var(--mark)}
+.cvBoard[data-ground=dark]{--mark:#f29a4b}
+.cvItem{position:absolute;display:flex;flex-direction:column;background:white;color:#20252c;border:1px solid #aebccd;border-radius:10px;overflow:hidden;box-shadow:0 1px 4px #0f1e331f;contain:layout paint}
+.cvItem.on{outline:calc(3px*var(--inv)) solid var(--mark);outline-offset:calc(1px*var(--inv))}
+.cvItem.off{opacity:.38}
+.cvItem.live{opacity:1}
+.cvDesk .cvName{flex:none;display:grid;height:50px;align-content:center;gap:0;padding:4px 10px;line-height:1.35;text-align:left;color:#164dad;background:none;border:0;cursor:pointer}
+.cvName strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.cvName small{font-size:11.5px;color:#525e6c;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.cvDesk .cvName:focus-visible{outline-offset:-3px;outline-width:3px}
+.cvFace{flex:none;position:relative;overflow:hidden;display:grid;place-content:center;font-size:12px;color:#525e6c;background:#eef2f7;border-block:1px solid #d5dde7}
+.cvFace iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0;pointer-events:none}
+.cvFace .cvLive{pointer-events:auto}
+.cvMarks{display:flex;flex:1;align-items:center;gap:4px;padding:0 8px;overflow:hidden;white-space:nowrap}
+.cvItem.plain .cvMarks{align-items:start}
+.cvMark{display:inline-block;font-size:11.5px;line-height:1.5;border:1px solid #4f7bb0;border-radius:3px;padding:0 5px;color:#1d4577;background:#eef5fd;white-space:nowrap}
+/* 俯瞰では、名前だけを読める大きさで重ねる。 */
+.cvBoard[data-level=far] .cvItem .cvName{position:absolute;inset:auto 0 0;z-index:1;height:auto;min-height:40%;justify-items:center;padding:0;background:#fffffff0}
+.cvBoard[data-level=far] .cvName strong{font-size:calc(11.5px*var(--inv));line-height:1.25;white-space:normal;text-align:center;overflow-wrap:anywhere;max-height:3.8em}
+.cvBoard[data-level=far] .plain .cvName{inset:0;padding-inline:2px;justify-items:stretch}
+.cvBoard[data-level=far] :is(.cvName small,.cvMarks){display:none}
+.cvDesk .cvLabel{position:absolute;max-width:230px;transform:scale(var(--inv));transform-origin:0 0;padding:2px 7px;font-size:12px;line-height:1.4;text-align:left;color:#20252c;background:white;border:1px solid var(--mark);border-radius:5px;cursor:pointer;overflow-wrap:anywhere}
+.cvLabel>*{margin-right:5px}
+.cvLabel small{display:block;color:#525e6c;font-size:11px;max-height:4.2em;overflow:hidden}
+.cvDesk .cvLabel[aria-current]{color:#8a3a00;background:#fff0dc;border-width:2px}
+.cvEmpty{position:absolute;inset:0;display:grid;place-content:center}
+.cvMap{position:absolute;right:10px;bottom:10px;width:200px;height:132px;background:#fffffff0;border:1px solid #aebccd;border-radius:6px;cursor:pointer}
+.cvBoard.operating :is(.cvMap,.cvLabel){display:none}
+.cvBoard.operating :is(.cvLines,.cvSection,.cvItem:not(.live)){opacity:.15;pointer-events:none}
+@media(max-width:800px){
+ .cvDesk{min-height:0}
+ .cvTop{padding:4px 6px;max-height:34dvh;overflow:auto}
+ .cvTools{margin-left:0}
+ .cvDesk.operating :is(.cvTop,.cvNotice){display:none}
+ .cvBar{padding:4px 6px;gap:4px}
+ .cvDesk :is(.cvModes,.cvBar) button{min-height:40px;padding:4px 9px}
+ .cvDesk .cvList button{min-height:40px}
+ .cvMap{width:110px;height:73px}
+ :is(.cvLeft,.cvRight){position:absolute;z-index:3;inset:auto 0 0;width:auto;max-height:62%;border:0;border-top:1px solid var(--line);border-radius:14px 14px 0 0;box-shadow:0 -4px 16px #0f1e3333}
+}

@@ -2,7 +2,8 @@
 "Standard.Action.Open","UI-000024","開く","","未翻訳（仮文言）","閉じた項目の中身を見せる操作。別の画面へ移る操作ではない","","CMP-000012 AccordionItem Toggle props.label（trigger が ""Icon""、かつ 「opened」でない）"
 "Standard.Action.Close","UI-000024","閉じる","","未翻訳（仮文言）","開いた項目や入力を閉じる操作。入力や変更を捨てる「破棄」、確認をやめる「キャンセル」とは違う","","CMP-000012 AccordionItem Toggle props.label（trigger が ""Icon""、かつ opened）
 CMP-000100 Toast Close props.label"
-"Standard.Action.Cancel","UI-000024","キャンセル","","未翻訳（仮文言）","確認をやめて元へ戻る操作。対象・入力・選択は変えない","",""
+"Standard.Action.Cancel","UI-000024","キャンセル","","未翻訳（仮文言）","確認をやめて元へ戻る操作。対象・入力・選択は変えない","","CMP-000027 DateField Cancel value（「readOnly」でない かつ 「narrow」でない または pinned、かつ 「variant が ""Date""」でない または 「required」でない かつ value がある、かつ 「variant が ""Date""」でない）
+CMP-000027 DateField CancelDialog value（narrow かつ opened かつ 「pinned」でない）"
 "Standard.Action.Add","UI-000024","追加","","未翻訳（仮文言）","入力した内容を一覧へ加える操作。差分で増えた行や、新しいファイルの状態ではない","",""
 "Standard.Action.Delete","UI-000024","削除","","未翻訳（仮文言）","登録した項目を取り除く操作。差分で消えた行や、消えたファイルの状態ではない","",""
 "Standard.Action.Discard","UI-000024","破棄","","未翻訳（仮文言）","入力中の内容を捨てる操作。登録済みの項目の削除ではない","",""
@@ -14,10 +15,17 @@ CMP-000100 Toast Close props.label"
 "Standard.Action.CollapseAll","UI-000024","すべて折り畳み","","未翻訳（仮文言）","並んだ項目をすべて閉じる操作","","CMP-000085 ExpansionControl Collapse props.label（variant が ""Primary""）"
 "Standard.Action.SelectAll","UI-000024","すべて選択","","未翻訳（仮文言）","一覧に見えている項目をすべて選ぶ操作","","CMP-000097 MultiSelectionControl Control props.items.label"
 "Standard.Action.ClearSelection","UI-000024","選択解除","","未翻訳（仮文言）","選んだ項目をすべて外す操作。検索や絞り込みは変えない","","CMP-000097 MultiSelectionControl Control props.items.label"
+"Standard.Action.Clear","UI-000024","クリア","","未翻訳（仮文言）","入力した値を空にする操作。入力中の変更を捨てる「破棄」、条件を戻す「絞り込みを解除」とは違う","","CMP-000009 TextField Clear props.label（variant が ""Search"" かつ value がある かつ 「disabled」でない かつ 「readOnly」でない）
+CMP-000027 DateField Clear value（「readOnly」でない かつ 「narrow」でない または pinned、かつ 「variant が ""Date""」でない または 「required」でない かつ value がある、かつ 「required」でない かつ value がある）
+CMP-000027 DateField ClearDialog value（narrow かつ opened かつ 「pinned」でない、かつ 「required」でない かつ value がある）"
+"Standard.Action.Confirm","UI-000024","確定","","未翻訳（仮文言）","選びかけの内容を値にする操作。保存や送信ではない","","CMP-000027 DateField Accept value（「readOnly」でない かつ 「narrow」でない または pinned、かつ 「variant が ""Date""」でない または 「required」でない かつ value がある、かつ 「variant が ""Date""」でない）
+CMP-000027 DateField AcceptDialog value（narrow かつ opened かつ 「pinned」でない、かつ 「variant が ""Date""」でない）"
 "Standard.State.Required","UI-000024","必須","","未翻訳（仮文言）","入力が必要な項目の読み上げの説明","","CMP-000010 Select Required value（required）"
 "Standard.State.RequiredMark","UI-000024","（必須）","","未翻訳（仮文言）","入力欄の名前のすぐ後に添える、入力が必要な印。読み上げは State.Required や入力欄の属性が担う","","CMP-000027 DateField RequiredMark value（「inField」でない、かつ required）
 CMP-000039 FormField Required value（required）"
-"Standard.State.Unselected","UI-000024","未選択","","未翻訳（仮文言）","選択欄で、まだ何も選んでいない状態。値が決まっていない「未設定」とは違う","","CMP-000010 Select shown（「current がある」でない）"
+"Standard.State.Unselected","UI-000024","未選択","","未翻訳（仮文言）","選択欄で、まだ何も選んでいない状態。値が決まっていない「未設定」とは違う","","CMP-000010 Select shown（「current がある」でない）
+CMP-000027 DateField SummaryText value の引数 value（「readOnly」でない かつ 「narrow」でない または pinned、かつ 「variant が ""Date""」でない、かつ 「summary がある」でない）
+CMP-000027 DateField SummaryTextDialog value の引数 value（narrow かつ opened かつ 「pinned」でない、かつ 「variant が ""Date""」でない、かつ 「summary がある」でない）"
 "Standard.State.Unset","UI-000024","未設定","","未翻訳（仮文言）","値がまだ決められていない状態。選ぶ前の「未選択」、計算できない「未算出」とは違う","","CMP-000053 Timeline unset の既定値"
 "Standard.State.Uncalculated","UI-000024","未算出","","未翻訳（仮文言）","割合や合計をまだ計算できない状態。0 とは違う","","CMP-000017 ProgressBar Unavailable value（「amount がある」でない、かつ 「unavailable がある」でない）"
 "Standard.State.NoValue","UI-000024","値なし","","未翻訳（仮文言）","グラフのその系列に、示せる値がないこと。0 とは違う","","CMP-000023 BarChart Row props.label の引数 values（plan がある、かつ 「row.reading がある」でない、かつ row.label がある、かつ 「one.text がある」でない）
@@ -100,6 +108,29 @@ CMP-000053 Timeline WholeLabel value（unit が ""all""）"
 "Standard.Timeline.MonthsWithinYear","UI-000024","{year}{start} – {end}","","未翻訳（仮文言）","見えている期間が同じ年の中で月をまたぐときの見出し。年と月は、ロケールの書き方にした文字を渡す","{year} text 例 2026年
 {start} text 例 7月
 {end} text 例 8月","CMP-000053 Timeline month"
+"Standard.Calendar.Open","UI-000024","{label}の日付を選ぶ","","未翻訳（仮文言）","日付を選ぶ面を開く操作の読み上げ","{label} text 例 提出期限 入力欄の名前","CMP-000027 DateField openLabel（「variant が ""Time""」でない、かつ variant が ""Date""）"
+"Standard.Calendar.OpenWithTime","UI-000024","{label}を選ぶ","","未翻訳（仮文言）","日付と時刻を選ぶ面を開く操作の読み上げ","{label} text 例 提出期限 入力欄の名前","CMP-000027 DateField openLabel（「variant が ""Time""」でない、かつ 「variant が ""Date""」でない）"
+"Standard.Calendar.PreviousMonth","UI-000024","前の月","","未翻訳（仮文言）","表示する月を一つ前へ送る操作。選んだ日付は変えない","","CMP-000101 Calendar Previous props.label"
+"Standard.Calendar.NextMonth","UI-000024","次の月","","未翻訳（仮文言）","表示する月を一つ先へ送る操作。選んだ日付は変えない","","CMP-000101 Calendar Next props.label"
+"Standard.Calendar.Year","UI-000024","年","","未翻訳（仮文言）","表示する年を選ぶ欄の名前","","CMP-000101 Calendar Year props.label"
+"Standard.Calendar.Month","UI-000024","月","","未翻訳（仮文言）","表示する月を選ぶ欄の名前","","CMP-000101 Calendar Month props.label"
+"Standard.Calendar.Today","UI-000024","今日、{date}","","未翻訳（仮文言）","今日の日の読み上げ。見た目では文字の色と下線で示す","{date} text 例 2026年4月15日水曜日 曜日を含む日付","CMP-000101 Calendar Day props.label（day.today）"
+"Standard.Calendar.ShowToday","UI-000024","今日を表示","","未翻訳（仮文言）","今日を含む月を表示する操作。日付は選ばない","","CMP-000101 Calendar ToToday value"
+"Standard.Time.Name","UI-000024","時刻","","未翻訳（仮文言）","時刻を選ぶ部分の名前","","CMP-000027 DateField Clock props.label（「readOnly」でない かつ 「narrow」でない または pinned、かつ 「variant が ""Date""」でない）
+CMP-000027 DateField ClockDialog props.label（narrow かつ opened かつ 「pinned」でない、かつ 「variant が ""Date""」でない）"
+"Standard.Time.Hour","UI-000024","時","","未翻訳（仮文言）","時を選ぶ一覧の名前","","CMP-000102 TimePicker HourTitle value
+CMP-000102 TimePicker Hours props.label"
+"Standard.Time.Minute","UI-000024","分","","未翻訳（仮文言）","分を選ぶ一覧の名前","","CMP-000102 TimePicker MinuteTitle value
+CMP-000102 TimePicker Minutes props.label"
+"Standard.Time.Open","UI-000024","{label}の時刻を選ぶ","","未翻訳（仮文言）","時刻を選ぶ面を開く操作の読み上げ","{label} text 例 提出期限 入力欄の名前","CMP-000027 DateField openLabel（variant が ""Time""）"
+"Standard.Time.Current","UI-000024","{value}、現在","","未翻訳（仮文言）","いまの時や分の項目の読み上げ","{value} text 例 09 2桁の時か分","CMP-000102 TimePicker Hour props.label（x.now）
+CMP-000102 TimePicker Minute props.label（x.now）"
+"Standard.Time.UseNow","UI-000024","現在時刻","","未翻訳（仮文言）","現在時刻を選ぶ操作。確定はしない","","CMP-000102 TimePicker ToNow value"
+"Standard.Time.Selected","UI-000024","選択中：{value}","","未翻訳（仮文言）","確定する前の、選びかけの日時","{value} text 例 2026-04-15 09:30 日付と時刻。まだの部分は HH:mm などの形で示す","CMP-000027 DateField SummaryText value（「readOnly」でない かつ 「narrow」でない または pinned、かつ 「variant が ""Date""」でない）
+CMP-000027 DateField SummaryTextDialog value（narrow かつ opened かつ 「pinned」でない、かつ 「variant が ""Date""」でない）"
+"Standard.Time.Limit","UI-000024","選べる時刻は {from}〜{to}","","未翻訳（仮文言）","選んだ日に、時刻の範囲の制限があるときの案内","{from} text 例 09:30 時刻。ロケールによらず HH:mm
+{to} text 例 18:00 時刻。ロケールによらず HH:mm","CMP-000027 DateField limit（timeMin がある または timeMax がある）"
+"Standard.Format.Refused","UI-000024","「{text}」は使えないため、元の値に戻しました。","","未翻訳（仮文言）","書き終えた文字が、読めないか選べる範囲の外だったときの案内","{text} text 例 2026-02-30 利用者が書いた文字","CMP-000027 DateField Refusal value（refused がある）"
 "Standard.Dependency.Relation","UI-000024","先行：{before}。後続：{after}。","","未翻訳（仮文言）","項目の先行と後続の読み上げ。配線を読み上げない代わりに示す","{before} list 例 設計、調査
 {after} list 例 実装","CMP-000055 Dependency Node props.description"
 "Standard.Dependency.FocusSelection","UI-000024","選択へ","","未翻訳（仮文言）","選択した項目を見える位置へ移す操作","","CMP-000055 Dependency FocusButton value（「selected がある かつ 「shown」でない」でない、かつ 「ownFocus がある」でない）"

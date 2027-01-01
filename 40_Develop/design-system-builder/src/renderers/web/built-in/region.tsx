@@ -535,7 +535,7 @@ function Area(p: RegionProps) {
       ),
     ),
     inline = /^(p|button|label|legend|h[1-6])$/.test(tag);
-  const placed =
+  const laid =
     inline && !flow ? (
       <Flow.Provider value={true}>{made}</Flow.Provider>
     ) : flow && tag === "dialog" ? (
@@ -543,6 +543,14 @@ function Area(p: RegionProps) {
     ) : (
       made
     );
+  const placed = p.material ? (
+    <>
+      {laid}
+      <p.material at={at} />
+    </>
+  ) : (
+    laid
+  );
   // 表の外の部品へは続けず、セルの中から元の描き方に戻す。
   if (tag === "table" || (fitted && /^t[dh]$/.test(tag)))
     return <Tabled.Provider value={tag === "table"}>{placed}</Tabled.Provider>;

@@ -38,12 +38,12 @@ export default {
   }
  },
  // 縦は行の中央に置く。範囲の外へ続く端は矢じりで示し、全体が外にあるときは、範囲の端に向きと元の日付の文字を出す。
- composition:{part:'Container',of:'@Region',props:{role:choose(present('side'),'None','Picture'),label:choose(not(present('side')),name),title:choose(present('side'),bind('label'),name)},
+ composition:{part:'Full',of:'Tooltip.Primary',props:{label:name,show:not(present('side'))},children:[{part:'Container',of:'@Region',root:true,props:{role:choose(present('side'),'None','Picture'),label:choose(not(present('side')),name)},
   appearance:choose(present('side'),{Position:'Absolute',Anchor:choose(before,'Left','Right'),X:{value:bind('offset'),unit:'%'},PaddingInline:style('Outside.PaddingInline'),Text:{Fill:style('OutsideText.Fill')}},
    {Position:'Absolute',Anchor:'Left',X:{value:bind('offset'),unit:'%'},Width:{value:bind('length'),unit:'%'},MinWidth:style('Bar.MinWidth'),Height:style('Bar.Height'),Radius:style('Bar.Radius'),Fill:style('Bar.Fill'),Pointed:{start:bind('earlier'),end:bind('later'),depth:style('Notch.Width')}}),children:[
    {group:[{part:'Outside',of:'Text.BodySmall',omit:[{parts:["Container.Position","Container.Anchor","Container.X","Container.Y","Container.Left","Container.Right","Container.Top","Container.Bottom"],reason:"位置は日付と見えている範囲から決まる"}],props:{lines:'Keep'},
    children:[{value:concat(choose(before,'← ',''),choose(present('label'),concat(bind('label'),' '),''),choose(before,bind('endText'),bind('startText')),choose(after,' →',''))}]}],when:present('side')}
-  ]},
+  ]}]},
  contrast:[
   {front:'OutsideText',outside:'部品の面の外に出る文字：置いた場所の面で決まる'}
  ]

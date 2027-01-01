@@ -458,6 +458,156 @@ describe("正式な定義の閲覧", { skip, concurrency: 3 }, () => {
       assert.ok(seen.length);
       for (const [drawn, token] of seen) assert.equal(drawn, token);
     }));
+  test("面の質感を持つテーマは、大きな面を伸ばして、小さな操作を面の大きさで描き、描けなくても操作の種類と状態を見分けられる", () =>
+    session(async ({ tab, run, open, waitFor }) => {
+      const screen = `${p.join(output, "Screens/SCR-000021/index.html")}?mode=preview&brand=crdd&theme=onyx&scope=ui`,
+        routes = () =>
+          run(() => {
+            const faces = [
+              ...document.querySelectorAll("#screen [data-material-kind]"),
+            ].map((e) => ({
+              route: e.dataset.material,
+              panel: e.classList.contains("container-container"),
+              sliced: getComputedStyle(e).borderImageSource.startsWith("url"),
+              ground: getComputedStyle(e).backgroundColor,
+              look: [
+                getComputedStyle(e).backgroundImage,
+                getComputedStyle(e).borderColor,
+              ].join("|"),
+              on: !!e.closest("[aria-current],[aria-pressed=true]"),
+              kind: e.matches("button.button") && e.dataset.variant,
+              fill: getComputedStyle(e).backgroundImage,
+            }));
+            return faces;
+          }),
+        all = (to) =>
+          waitFor((to) => {
+            const e = [
+              ...document.querySelectorAll("#screen [data-material-kind]"),
+            ];
+            return e.length > 10 && e.every((x) => x.dataset.material === to);
+          }, to);
+      await open(screen);
+      await all("Overlay");
+      const drawn = await routes();
+      assert.ok(drawn.some((x) => x.panel) && drawn.some((x) => !x.panel));
+      for (const x of drawn) assert.equal(x.sliced, x.panel);
+      assert.deepEqual(tab.errors, []);
+      await tab.inject(
+        "{const get=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(k,...a){return k==='webgl'?null:get.call(this,k,...a)}}",
+      );
+      await open(screen);
+      await all("Base");
+      const plain = await routes();
+      for (const x of plain)
+        assert.match(x.ground, /^(rgb\(|color\(srgb [^/]*\)$)/);
+      const on = new Set(plain.filter((x) => x.on).map((x) => x.look)),
+        off = new Set(plain.filter((x) => !x.on).map((x) => x.look));
+      assert.ok(on.size);
+      for (const x of on) assert.ok(!off.has(x), "選んだ操作を見分けられる");
+      // 主な操作・補助の操作・警告を、塗りと線のどちらでも見分けられる。
+      const kinds = await run(() =>
+        ["Primary", "Secondary", "Danger"].map((kind) => {
+          const e = [
+            ...document.querySelectorAll(
+              `#screen button.button[data-variant=${kind}]`,
+            ),
+          ].find((e) => !e.disabled);
+          return e && getComputedStyle(e).borderColor;
+        }),
+      );
+      assert.ok(kinds.every(Boolean));
+      assert.notEqual(kinds[1], kinds[2], "警告の線");
+      const fills = new Map(plain.map((x) => [x.kind, x.fill]));
+      assert.notEqual(fills.get("Primary"), fills.get("Secondary"), "主の塗り");
+    }));
+  test("依存関係の図は、仕事の名前・番号・状態の上からつかんで動かせ、選択は押したときだけ変わる", () =>
+    session(async ({ tab, run, open, waitFor }) => {
+      await open(
+        `${p.join(output, "Screens/SCR-000025/index.html")}?mode=preview&brand=crdd&theme=default&scope=ui`,
+      );
+      await waitFor(() => document.querySelector("#screen [role=tab]"));
+      const tabOf = (name) =>
+        run(
+          (name) =>
+            [...document.querySelectorAll("#screen button,#screen [role=tab]")]
+              .find((e) => e.textContent.trim() === name)
+              .click(),
+          name,
+        );
+      await tabOf("依存関係");
+      await waitFor(() => document.querySelector(".ui-canvas button"));
+      await waitFor(() => {
+        const c = document.querySelector(".ui-canvas");
+        return c.scrollWidth > c.clientWidth + 100;
+      });
+      const mouse = (type, x, y) =>
+        tab.input("Mouse", {
+          type,
+          x,
+          y,
+          button: "left",
+          buttons: type === "mouseReleased" ? 0 : 1,
+          clickCount: 1,
+        });
+      const state = () =>
+        run(() => {
+          const c = document.querySelector(".ui-canvas");
+          return {
+            left: c.scrollLeft,
+            picked: String(getSelection()),
+            on: [
+              ...c.querySelectorAll(
+                "[aria-pressed=true],[aria-selected=true],[aria-current=true]",
+              ),
+            ].map((e) => e.textContent),
+          };
+        });
+      // 札の中の文字を、上から順に一つずつつかむ。
+      const spots = () =>
+        run(() => {
+          const c = document.querySelector(".ui-canvas"),
+            b = c.getBoundingClientRect(),
+            card = [...c.querySelectorAll("button")].find((e) => {
+              const r = e.getBoundingClientRect();
+              return r.left > b.left && r.right < b.right;
+            });
+          return [...card.querySelectorAll("*")]
+            .filter((e) => !e.children.length && e.textContent.trim())
+            .map((e) => {
+              const r = e.getBoundingClientRect();
+              return [r.x + Math.min(r.width, 40) / 2, r.y + r.height / 2];
+            });
+        });
+      const count = (await spots()).length;
+      assert.ok(count >= 2);
+      const first = await state();
+      for (let i = 0; i < count; i++) {
+        await run(() => document.querySelector(".ui-canvas").scrollTo(60, 0));
+        const [x, y] = (await spots())[i];
+        await mouse("mousePressed", x, y);
+        await mouse("mouseMoved", x - 20, y + 20);
+        await mouse("mouseMoved", x - 40, y + 30);
+        await mouse("mouseReleased", x - 40, y + 30);
+        const now = await state();
+        assert.deepEqual(now, { left: 100, picked: "", on: first.on });
+      }
+      const [x, y] = (await spots())[0];
+      await mouse("mousePressed", x, y);
+      await mouse("mouseReleased", x, y);
+      await waitFor(
+        (was) =>
+          JSON.stringify(
+            [
+              ...document.querySelectorAll(
+                ".ui-canvas :is([aria-pressed=true],[aria-selected=true],[aria-current=true])",
+              ),
+            ].map((e) => e.textContent),
+          ) !== was,
+        JSON.stringify(first.on),
+      );
+      assert.deepEqual(tab.errors, []);
+    }));
   test("未保存の入力は、確認の後の移動が受け付けられなければ残り、作業領域を替えたときだけ消える", () =>
     session(async ({ tab, run, paint, waitFor }) => {
       await tab.open(

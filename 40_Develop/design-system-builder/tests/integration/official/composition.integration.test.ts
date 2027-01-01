@@ -225,11 +225,21 @@ test("ID を渡すと、描画を作らずに公開入力・構成・利用関�
   assert.equal(select.name, "Select");
   assert.ok(select.inputs.value && select.structure);
   // UI が直接置く経路と、置いた画面を通る経路を分ける。
-  type View = { id: string; direct: boolean; paths: readonly string[][] };
+  type View = {
+    id: string;
+    direct: boolean;
+    through: readonly string[];
+    paths: readonly string[][];
+  };
   const [whole, ...screens] = select.views as readonly View[];
   assert.deepEqual([whole?.id, whole?.direct], ["UI-000021", true]);
   assert.ok(screens.some((v) => v.id === "SCR-000021"));
-  assert.ok(screens.every((v) => v.direct && !v.paths.length));
+  // 画面は、ほかの画面を通らない。自身で置かないときは、どの部品を通って使うかを示す。
+  assert.ok(screens.every((v) => !v.paths.length));
+  assert.deepEqual(
+    screens.filter((v) => !v.direct).map((v) => [v.id, v.through]),
+    [["SCR-000036", ["CMP-000027"]]],
+  );
   assert.deepEqual(
     whole?.paths.map(([id]) => id).sort(),
     screens.map((v) => v.id).sort(),

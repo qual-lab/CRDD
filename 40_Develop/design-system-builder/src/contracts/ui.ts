@@ -7,6 +7,7 @@
 
 import type { Attribute } from "./attributes.ts";
 import type { Composed, Value } from "./composition.ts";
+import { checkMaterials, type MaterialDefinition } from "./materials.ts";
 import { movedText } from "./moved.ts";
 import { isRecord } from "./must.ts";
 
@@ -33,6 +34,8 @@ export type UIDefinition = {
   conditions?: Partial<Conditions>;
   /** 画面全体の下地と、部品が自身の値を持たないときの文字・焦点の枠。値は共通の役割の参照で書く。継承した UI は、書いた属性だけを置き換える。 */
   styles?: { tokens: readonly Attribute[] };
+  /** 面の質感の登録。継承する UI も、同じ名前で使える。 */
+  materials?: Readonly<Record<string, MaterialDefinition>>;
   /** この UI が描くもの。描かない UI（共通の標準）は持たない。 */
   view?: UIView;
 };
@@ -74,6 +77,7 @@ export function checkUI(
       "defaultLocale",
       "conditions",
       "styles",
+      "materials",
       "view",
     ],
     unknown = Object.keys(value).filter((k) => !fields.includes(k));
@@ -109,6 +113,7 @@ export function checkUI(
         wrong(`styles の値は共通の役割の参照で書く ${path}`);
     }
   }
+  if (value.materials !== undefined) checkMaterials(value.materials, wrong);
   if (view !== undefined) {
     if (!isRecord(view)) return wrong("構成（composition）");
     checkComposed(view, wrong);

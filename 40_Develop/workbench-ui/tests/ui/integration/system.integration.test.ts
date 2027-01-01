@@ -24,7 +24,7 @@ const { symbols, validateIcons } = await load("@product/icons");
 test("全モードの割当と配布値", () => {
   const names = Object.keys(sourcesOf(product.chain).brands.crdd.themes);
   assert.equal(input.defaultMode, "default");
-  assert.equal(names.length, 6);
+  assert.equal(names.length, 7);
   assert.deepEqual(Object.keys(input.semantic.crdd).sort(), names.sort());
   // どのテーマも同じ役割の集合を持ち、参照先は必ず定義の中にある。
   for (const [id, m] of entriesOf(input.semantic.crdd)) {

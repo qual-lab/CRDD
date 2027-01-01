@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { Structure } from "../contracts/attributes.ts";
 import { must, slash } from "../contracts/must.ts";
 import { type Warning, warn, warnings } from "../contracts/notice.ts";
 import { type Stage, stageOf } from "../contracts/policy.ts";
@@ -30,7 +31,7 @@ import {
 } from "../registry/string-index.ts";
 import { stringReport } from "../registry/string-usage.ts";
 import { nameOf, type Usage, usageOf } from "../registry/usage.ts";
-import { variable } from "../renderers/web/bindings.ts";
+import { materialVariable, variable } from "../renderers/web/bindings.ts";
 import type { Product as Listed } from "../viewer/common/index.ts";
 import { type Article, articleOf, chapterHtml, reachOf } from "./article.ts";
 import { bundle } from "./bundle.ts";
@@ -62,6 +63,28 @@ type Brand = {
   assets: Record<string, string>;
   themes: Record<string, { name: string; logo?: string; image?: string }>;
 };
+/** 面の質感を描く要素。どの部品も持たなければ、接続を組み立てずに空を返す。 */
+async function cladIn({
+  definitions,
+}: Pick<Structure, "definitions">): Promise<
+  (owner: string) => readonly string[]
+> {
+  if (
+    !definitions.some((d) =>
+      d.attributes.some((a) => a.property === "Material"),
+    )
+  )
+    return () => [];
+  const { connected } = (await import(
+    "../renderers/web/compiler.ts"
+  )) as typeof import("../renderers/web/compiler.ts");
+  return (owner) =>
+    connected.drawn.flatMap((x) =>
+      x.owner === owner && x.cssProperty === materialVariable
+        ? (x.target.match(/\.[\w-]+/g) ?? [])
+        : [],
+    );
+}
 /** 定義から、公開契約・描き方・型検査の設定までを作業領域へ作る。 */
 export async function compose(
   root: string,
@@ -84,7 +107,10 @@ export async function compose(
       "../resolver/resolve.ts"
     )) as typeof import("../resolver/resolve.ts"),
     resolved = resolve(),
-    moves = movesIn(resolved);
+    asks = {
+      moves: movesIn(resolved),
+      clad: await cladIn(structure),
+    };
   const { strings } = (await import(
       pathToFileURL(must(context.modules["@product/strings"])).href
     )) as { strings: Strings },
@@ -96,9 +122,9 @@ export async function compose(
       fromWork(context.work)(join(src, "contracts/strings.ts")),
     ),
   );
-  await generate(context, structure.definitions, moves, strings);
-  await lay(context, structure.definitions, moves, strings);
-  await show(context, structure.definitions, moves);
+  await generate(context, structure.definitions, asks, strings);
+  await lay(context, structure.definitions, asks, strings);
+  await show(context, structure.definitions, asks);
   const { symbols } = (await import(
     pathToFileURL(must(context.modules["@crdd/design/icons"])).href
   )) as { symbols: Record<string, { name: string }> };
@@ -236,7 +262,7 @@ export async function buildProduct(
   for (const [brand, locales] of Object.entries(index.strings.locales))
     for (const locale of locales)
       write(
-        `Strings/${brand}.${locale}.csv`,
+        `Brands/${brand}/Strings/${locale}.csv`,
         translationSheet(index, { brand, locale }),
       );
   // 見本台の色。閲覧画面の CSS は、部品・役割の名前を持たず、この名前だけを使う。

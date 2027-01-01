@@ -261,86 +261,48 @@ body.vd{--top:52px}
 :is(.usage,[data-views]) code{font-size:12px;color:#525e6c;overflow-wrap:anywhere}
 :is(.usage,[data-views]) a,[data-materials] a{color:#164dad}
 code.source{font-size:.92em;color:#525e6c;overflow-wrap:anywhere}
-/* 画面遷移の図と、移動・確認の一覧。 */
-.flowModes{display:flex;flex-wrap:wrap;gap:4px;border-bottom:2px solid #b8c6d8;margin:12px 0}
-.doc .flowModes button{font:inherit;height:auto;font-weight:600;color:#164dad;background:none;border:1px solid transparent;border-radius:6px 6px 0 0;padding:8px 16px;min-height:40px;cursor:pointer}
-.doc .flowModes button:hover{background:#e7f2ff}
-.doc .flowModes button[aria-current]{color:#8a3a00;background:#fff0dc;border-color:#b04a00}
-.flowGrades{display:flex;flex-wrap:wrap;gap:4px 12px;border:1px solid var(--hair);border-radius:6px;padding:4px 10px 6px;margin:0}
+/* 画面遷移のページ。図と作業面の様式はキャンバスが持ち、ここは区分・詳細・一覧だけを持つ。 */
+.flowPage{display:flex;flex-direction:column;height:calc(100dvh - var(--top,0px));color:#20252c}
+.flowPage>.cvDesk{flex:1;height:auto;min-height:0}
+.flowTitle{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;margin:0;padding:8px 14px;font-size:17px;line-height:1.4;background:white;border-bottom:1px solid #d8dce2}
+.flowTitle small{font-size:12px;font-weight:400;color:#525e6c}
+.flowSheet{flex:1;min-height:0;overflow:auto;padding:16px 18px 48px}
+.flowSheet>*{max-width:1180px;margin-inline:auto}
+/* 一覧を開いている間は、図の代わりに示す。 */
+.flowPage:has(>.flowSheet:not([hidden]))>.cvDesk{flex:none}
+.flowPage:has(>.flowSheet:not([hidden])) :is(.cvBody,.cvBar,.cvTools){display:none}
+.flowGrades{display:grid;gap:2px;border:1px solid #d8dce2;border-radius:6px;padding:4px 10px 6px;margin:8px 0}
 .flowGrades legend{font-size:12px;color:#525e6c}
-.flowGrade{display:inline-block;font-size:12px;line-height:1.5;border:1px solid #4f7bb0;border-radius:3px;padding:0 5px;color:#1d4577;background:#eef5fd;white-space:nowrap}
-.flowGrade.conditional{border-style:dashed}
-.flowGrade.candidate{border-style:dashed;border-color:#8a5a00;color:#6b4500;background:#fff7e6}
-.flowGrade.outside{border-style:dotted;border-color:#7a828e;color:#4a5361;background:#f4f5f7}
-.flowGrade.unresolved{border-color:#b3261e;color:#8c1d17;background:#fdeeed}
-.flowMap h3{margin:18px 0 8px;font-size:15px}
-.flowCards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:12px}
-.flowTile{border:1px solid var(--hair);border-radius:6px;padding:8px 10px;background:white}
-.flowTile p{margin:4px 0 0;font-size:13px}
+.flowGrades label{display:flex;align-items:center;gap:6px;min-height:28px}
+:is(.flowGrade,.cvMark){display:inline-block;font-size:12px;line-height:1.5;border:1px solid #4f7bb0;border-radius:3px;padding:0 5px;color:#1d4577;background:#eef5fd;white-space:nowrap}
+:is(.flowGrade,.cvMark).conditional{border-style:dashed}
+:is(.flowGrade,.cvMark).candidate{border-style:dashed;border-color:#8a5a00;color:#6b4500;background:#fff7e6}
+:is(.flowGrade,.cvMark).outside{border-style:dotted;border-color:#7a828e;color:#4a5361;background:#f4f5f7}
+:is(.flowGrade,.cvMark).unresolved{border-color:#b3261e;color:#8c1d17;background:#fdeeed}
+.cvMark.guard{border-color:#1f5132;color:#1f5132;background:#f3f8f4}
+.cvLine.conditional .ink{stroke-dasharray:calc(9px*var(--inv)) calc(4px*var(--inv))}
+.cvLine.candidate .ink{stroke-dasharray:calc(4px*var(--inv)) calc(4px*var(--inv))}
+.cvLine.outside .ink{stroke-dasharray:calc(1.5px*var(--inv)) calc(4px*var(--inv))}
+.cvLine.unresolved .ink{stroke-dasharray:calc(10px*var(--inv)) calc(3px*var(--inv)) calc(2px*var(--inv)) calc(3px*var(--inv))}
+.cvItem.rule{border:3px double #1f5132;background:#f3f8f4}
+.cvItem.over{border:1px dashed #b57a2d;background:#fffaf1}
+.cvItem.beyond{border:1px dotted #7a828e;background:#f4f5f7}
 .flowTally .flowGrade{margin-right:4px}
-.flowWarn{color:#8c1d17;font-weight:600}
-.doc .flowCard{font:inherit;display:grid;height:auto;gap:2px;width:100%;text-align:left;color:#164dad;background:white;border:1px solid #b8c6d8;border-radius:6px;padding:7px 10px;min-height:40px;cursor:pointer;overflow-wrap:anywhere}
-.doc .flowCard:hover{background:#e7f2ff}
-.doc .flowCard[aria-current]{background:#fff0dc;border-color:#b04a00;color:#8a3a00}
-.doc .flowCard.rule{border-width:2px;border-style:double;background:#f3f8f4;color:#1f5132}
-.flowCard small{font-size:12px;color:#525e6c}
-.flowCard .flowGrade{justify-self:start}
-.flowSides{display:grid;grid-template-columns:repeat(3,minmax(0,250px));gap:90px;align-items:start}
+.flowLead,.flowNote{font-size:13px;color:#525e6c}
 .flowTo{display:inline-block;margin:0 16px 4px 0}
 .flowAll table{border-collapse:collapse;margin:8px 0;font-size:13px}
-.flowAll :is(th,td){border:1px solid var(--hair);padding:5px 9px;text-align:left;vertical-align:top;font-weight:400}
-.flowBoard{position:relative;overflow:auto;border:1px solid var(--hair);border-radius:6px;padding:16px 60px 16px 16px;background:#fbfcfe;max-height:78vh}
-.flowLines{position:absolute;inset:0 auto auto 0;pointer-events:none;z-index:1}
-.flowLine{fill:none;stroke:#4f7bb0;stroke-width:1.5;opacity:.75}
-.flowLine.conditional{stroke-dasharray:9 4}
-.flowLine.candidate{stroke:#8a5a00;stroke-dasharray:4 4}
-.flowLine.outside{stroke:#7a828e;stroke-dasharray:2 4}
-.flowLine.unresolved{stroke:#b3261e;stroke-dasharray:10 3 2 3}
-.flowLine.shared{stroke-width:4}
-.flowLine.on{stroke:#b04a00;stroke-width:2.5;opacity:1}
-.flowLine.off{opacity:.14}
-.flowLines marker path{fill:#4f7bb0}
-.flowLines marker.on path{fill:#b04a00}
-.flowColumns{display:flex;gap:110px;align-items:flex-start;width:max-content;min-width:100%}
-.flowColumn{display:grid;gap:12px;flex:none}
-.flowColumn h3{font-size:13px;margin:0;color:var(--sub);font-weight:600}
-.flowBox{border:1px solid #b8c6d8;border-radius:6px;background:white;width:max-content;max-width:100%}
-.flowBox:is(.overlay,.message){border-style:dashed;border-color:#b57a2d;background:#fffaf1}
-.flowBox:is(.entry,.outside,.unknown){border-style:dotted;border-color:#7a828e}
-.flowHead{display:flex;width:fit-content;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:6px 8px;max-width:340px}
-.doc .flowHead button{font:inherit;height:auto;font-weight:600;text-align:left;background:none;border:1px solid transparent;border-radius:4px;color:#164dad;cursor:pointer;padding:3px 5px;min-height:28px}
-.doc .flowHead button:hover{background:#e7f2ff}
-.doc .flowHead button[aria-current]{background:#fff0dc;border-color:#b04a00;color:#8a3a00}
-.flowHead small,.flowMove small,.flowMessage small{font-size:12px;color:#525e6c}
-.doc .flowHead .flowFold{border-color:#bfc9d5;color:#374255;min-width:32px;text-align:center}
-.flowBody{display:flex;gap:56px;align-items:flex-start;padding:6px 40px 12px 12px}
-.flowInner{display:grid;gap:18px}
-.flowStages{display:flex;gap:56px}
-.flowOver{display:grid;gap:8px}
-.doc .flowJump,.doc .flowJump:hover{font:inherit;color:#164dad;background:none;border:none;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:2px 0;height:auto;min-height:0;text-align:left}
-.doc [data-flow-tools] input[type=checkbox]{width:18px;height:18px;min-height:0;cursor:pointer}
-.doc .flowDetail,.doc .flowMove .outside{color:#374255}
-.flowDetail:not(:empty){margin-top:16px;padding:4px 16px 10px;border-left:3px solid #b04a00;background:#fffaf4}
+.flowAll :is(th,td){border:1px solid #d8dce2;padding:5px 9px;text-align:left;vertical-align:top;font-weight:400}
+.flowJump,.flowJump:hover{font:inherit;color:#164dad;background:none;border:none;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:2px 0;text-align:left;overflow-wrap:anywhere}
+:is(.flowMove,.flowMessage) small{font-size:12px;color:#525e6c}
 .flowGroup{margin:14px 0}
 .flowGroup h4{margin:0 0 4px;font-size:14px}
-:is(.flowMove,.flowMessage,.flowRule,.flowTerms,.flowAll){border-bottom:1px solid var(--hair);font-size:14px}
-:is(.flowMove,.flowMessage,.flowRule,.flowTerms,.flowAll)>summary{cursor:pointer;padding:7px 4px;overflow-wrap:anywhere}
-:is(.flowMove,.flowMessage,.flowRule)>summary>*{margin-right:10px}
+:is(.flowMove,.flowMessage,.flowTerms,.flowAll){border-bottom:1px solid #d8dce2;font-size:14px}
+:is(.flowMove,.flowMessage,.flowTerms,.flowAll)>summary{cursor:pointer;padding:7px 4px;overflow-wrap:anywhere}
+:is(.flowMove,.flowMessage)>summary>*{margin-right:10px}
 .flowMessage code{font-size:12px;color:#525e6c}
-.flowRule :is(.flowGroup,h3){margin-left:18px}
-:is(.flowMove,.flowMessage,.flowDetail,.flowRule,.flowTerms) dl{display:grid;grid-template-columns:minmax(8em,auto) minmax(0,1fr);gap:4px 16px;margin:4px 4px 12px 18px;font-size:13px}
-:is(.flowMove,.flowMessage,.flowDetail,.flowRule,.flowTerms) dt{color:#525e6c}
-:is(.flowMove,.flowMessage,.flowDetail,.flowRule,.flowTerms) dd{margin:0;overflow-wrap:anywhere}
+:is(.cvRight,.flowMessage) dl{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;margin:4px 2px 12px 8px;font-size:13px}
+:is(.cvRight,.flowMessage) dt{margin-top:4px;color:#525e6c;font-weight:600}
+:is(.cvRight,.flowMessage) dd{margin:0;overflow-wrap:anywhere}
 .flowPart{border:1px solid #b8c6d8;border-radius:4px;background:#f6f9fd;padding:0 5px;margin:0 3px}
 .flowLinks{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px}
-:is(.flowBoard,.flowDetail,.flowMessage,[data-flow]) :focus-visible{outline:2px solid #164dad;outline-offset:1px}
-/* 狭い幅では、線の代わりに、選んだ場面の一覧で経路を追う。 */
-@media(max-width:720px){
- .flowBoard{padding:10px;max-height:none}
- .flowLines{display:none}
- .flowColumns,.flowBody,.flowStages,.flowSides{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;width:auto}
- .flowBody{padding:4px 8px 10px}
- .flowBox{width:auto}
- :is(.flowMove,.flowMessage,.flowDetail,.flowRule,.flowTerms) dl{grid-template-columns:minmax(0,1fr);margin-left:6px}
- :is(.flowMove,.flowMessage,.flowDetail,.flowRule,.flowTerms) dt{font-weight:600}
-}
+[data-flow] :focus-visible{outline:2px solid #164dad;outline-offset:1px}

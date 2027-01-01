@@ -52,12 +52,13 @@ test("旧版の生成物に、一つの UI だけを作り直すと、閲覧画�
   }
   const tab = await browser.tab();
   try {
-    await tab.open(join(out, "Screens", quay, "flow.html"), `?scene=${harbor}`);
-    await tab.until(
-      "document.querySelectorAll('[data-flow-board] svg').length>0",
+    await tab.open(
+      join(out, "Screens", quay, "flow.html"),
+      `?scene=${harbor}&mode=inside`,
     );
+    await tab.until("document.querySelector('.cvBoard [data-pick]')");
     const seen = (await tab.run(
-      "({aged:!!window.agedViewer,words:document.querySelector('[data-flow-board]').textContent,list:document.querySelector('[data-flow-messages]').textContent,rules:[...document.styleSheets].filter(x=>x.href?.endsWith('/viewer.css')).map(x=>x.ownerNode.sheet!==null)})",
+      "({aged:!!window.agedViewer,words:document.querySelector('[data-flow-desk]').textContent,list:document.querySelector('[data-flow-messages]').textContent,rules:[...document.styleSheets].filter(x=>x.href?.endsWith('/viewer.css')).map(x=>x.ownerNode.sheet!==null)})",
     )) as { aged: boolean; words: string; list: string; rules: boolean[] };
     assert.equal(seen.aged, false);
     assert.deepEqual(seen.rules, [true]);

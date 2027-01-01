@@ -1,13 +1,15 @@
 /**
  * @packageDocumentation
- * @responsibility 選んだロケールの訳が、構成・部品の既定値・処理の結果・読み上げと補足だけの文字のすべてへ届くこと。文言の一覧の件数・絞り込み・使う場所が、同じ解決の結果と一致することを、実際のブラウザーで確かめる。
+ * @responsibility 選んだロケールの訳が、構成・部品の既定値・処理の結果・読み上げだけの文字のすべてへ届くこと。文言の一覧の件数・絞り込み・使う場所が、同じ解決の結果と一致することを、実際のブラウザーで確かめる。
  * @trace ERB-ST-050
  * @level ST
  * @scope 架空の製品・ブランド・ロケールの文言
  * @boundary 実際のブラウザー。file: だけを開き、通信はすべて遮断する
  */
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { after, before, describe, test } from "node:test";
 import { area, built, clean } from "../support/area.ts";
 import { browserPath, shareBrowser, type Tab } from "../support/browser.ts";
@@ -68,7 +70,7 @@ describe("文言の表示", { skip, concurrency: 3 }, () => {
       t.run(
         "(()=>{document.querySelector('.string-tools input[type=checkbox]').click();return true})()",
       );
-  test("画面と部品の文字・補足が、選んだロケールへ替わり、訳のない意味は仮文言で出る", async () => {
+  test("画面と部品の文字・読み上げの名前が、選んだロケールへ替わり、訳のない意味は仮文言で出る", async () => {
     for (const [locale, rooms, leave, close] of [
       ["ja-JP", "一、二 の 2 部屋", "退出", "とじる"],
       ["en-US", "2 rooms: 一 and 二", "部屋を出る", "Close"],
@@ -80,7 +82,7 @@ describe("文言の表示", { skip, concurrency: 3 }, () => {
       await t.until("document.querySelector('.knob')");
       assert.deepEqual(
         await t.run(
-          "[...document.querySelectorAll('.knob')].slice(0,2).map(e=>[e.textContent,e.title])",
+          "[...document.querySelectorAll('.knob')].slice(0,2).map(e=>[e.textContent,e.ariaLabel])",
         ),
         [
           ["単体", close],
@@ -117,6 +119,25 @@ describe("文言の表示", { skip, concurrency: 3 }, () => {
         ["ja-JP", "3", "2", "1", "66.6%"],
         ["en-US", "3", "2", "1", "66.6%"],
       ],
+    );
+    // 翻訳用の一覧へのリンクは、ブランドとロケールごとの実在するファイルを指す。
+    const sheets = (
+      await t.run<string[]>(
+        "[...document.querySelectorAll('.string-progress tbody a')].map(a=>a.href)",
+      )
+    ).map((x) => fileURLToPath(x));
+    assert.deepEqual(
+      sheets,
+      ["ja-JP", "en-US"].map((x) =>
+        join(
+          root,
+          `04_UI/Design_System/Products/Bazaar/Brands/nova/Strings/${x}.csv`,
+        ),
+      ),
+    );
+    assert.deepEqual(
+      sheets.map((x) => existsSync(x)),
+      [true, true],
     );
     await only(t);
     assert.deepEqual(await ids(t), [

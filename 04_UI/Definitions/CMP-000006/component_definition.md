@@ -67,6 +67,8 @@ D trial.27 は幅 44px 固定・高さを画面の高さに応じて 31〜46px �
 
 - どの Variant も、Tooltip・読み上げる名前・無効・Focus を持つ。
 - aria-current と aria-pressed を同時に持つ組合せは型で禁止する。
+- 質感は、テーマが質感の役割に値を持つときだけ現れる。
+  Toggle と Navigation が、選択中だけ受ける。
 
 ## 検証・未決事項
 

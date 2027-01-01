@@ -403,6 +403,7 @@ const drawn = (s: Subject): string => {
     owner: (o) => `@ui/Acme/${o}`,
     bars: () => false,
     moves: () => false,
+    clad: () => [],
     rules: "./Rack.rules.ts",
     exposes: [],
     selects: () => undefined,

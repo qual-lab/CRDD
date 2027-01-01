@@ -35,13 +35,24 @@ export type Tab = {
   open: (file: string, after?: string) => Promise<void>;
   run: <T>(code: string, frame?: string) => Promise<T>;
   until: (code: string, frame?: string, limit?: number) => Promise<void>;
-  size: (w: number, h: number) => Promise<void>;
+  /** ratio は、CSS の 1px に当てる画素数。 */
+  size: (w: number, h: number, ratio?: number) => Promise<void>;
   shot: (file: string) => Promise<void>;
   /** 次に読むページの本文より先に動かす。戻り値を呼ぶと外れる。 */
   inject: (code: string) => Promise<() => Promise<void>>;
   key: (name: string, code: number) => Promise<void>;
+  /** キーを、押すときと離すときに分けて送る。 */
+  press: (
+    type: "keyDown" | "keyUp",
+    name: string,
+    code: number,
+  ) => Promise<void>;
+  /** マウス・ホイール・指の入力。 */
+  input: (kind: "Mouse" | "Touch", event: object) => Promise<void>;
   /** 利用者の、動きを減らす設定。 */
   calm: (on: boolean) => Promise<void>;
+  /** 配色を環境が決める表示（強制配色）にする。 */
+  forced: (on: boolean) => Promise<void>;
   errors: string[];
   requests: string[];
   close: () => Promise<void>;
@@ -245,11 +256,11 @@ export async function launch(profile: string): Promise<Browser> {
       await Promise.all(
         ["Page.enable", "Runtime.enable", "Network.enable"].map((m) => call(m)),
       );
-      const size = async (width: number, height: number) => {
+      const size = async (width: number, height: number, ratio = 1) => {
         await call("Emulation.setDeviceMetricsOverride", {
           width,
           height,
-          deviceScaleFactor: 1,
+          deviceScaleFactor: ratio,
           mobile: false,
         });
       };
@@ -317,6 +328,16 @@ export async function launch(profile: string): Promise<Browser> {
           await new Promise((r) => setTimeout(r, 25));
         }
       };
+      const press: Tab["press"] = async (type, name, code) => {
+        await call("Input.dispatchKeyEvent", {
+          type,
+          key: name,
+          code: name === " " ? "Space" : name,
+          windowsVirtualKeyCode: code,
+          // 標準の操作の要素は、文字を伴う Enter だけを押したこととして扱う。
+          ...(type === "keyDown" && name === "Enter" ? { text: "\r" } : {}),
+        });
+      };
       return {
         run,
         until,
@@ -375,6 +396,9 @@ export async function launch(profile: string): Promise<Browser> {
             });
           };
         },
+        async input(kind, event) {
+          await call(`Input.dispatch${kind}Event`, event);
+        },
         async calm(on) {
           await call("Emulation.setEmulatedMedia", {
             features: [
@@ -382,16 +406,15 @@ export async function launch(profile: string): Promise<Browser> {
             ],
           });
         },
+        async forced(on) {
+          await call("Emulation.setEmulatedMedia", {
+            features: [{ name: "forced-colors", value: on ? "active" : "" }],
+          });
+        },
+        press,
         async key(name, code) {
-          for (const type of ["keyDown", "keyUp"])
-            await call("Input.dispatchKeyEvent", {
-              type,
-              key: name,
-              code: name,
-              windowsVirtualKeyCode: code,
-              // 標準の操作の要素は、文字を伴う Enter だけを押したこととして扱う。
-              ...(name === "Enter" ? { text: "\r" } : {}),
-            });
+          for (const type of ["keyDown", "keyUp"] as const)
+            await press(type, name, code);
         },
         async close() {
           listeners.delete(listen);

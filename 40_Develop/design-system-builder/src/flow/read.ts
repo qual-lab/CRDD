@@ -4,7 +4,6 @@
  * @responsibility 定義の処理の本文を、上から一度だけ読み、「どの条件で、何が、どの値で起きるか」の並びへ直す。状態をたどらず、定義を実行しない。読めない書き方は、場所を付けて残す。
  * @trace ARCH-000003
  */
-import type { Node, Source } from "../build/rules.ts";
 import { askingNames } from "../contracts/asking.ts";
 import { setterOf } from "../contracts/composition.ts";
 import { must } from "../contracts/must.ts";
@@ -17,6 +16,10 @@ import {
 } from "../contracts/shape.ts";
 import {
   and,
+  prior,
+  priorIn,
+  confirmed,
+  updated,
   choose,
   depends,
   fieldOf,
@@ -42,6 +45,7 @@ import {
   someIn,
   readsOf,
 } from "./term.ts";
+import { boundBy, isNode, type Node, type Source, topsOf } from "./source.ts";
 
 /** 処理の中で起きる一つのこと。 */
 export type Step = {
@@ -90,28 +94,38 @@ export type Reading = {
   /** 読めなかった所。 */
   unread: () => readonly string[];
 };
-export type Method = { params: readonly string[]; steps: readonly Step[] };
+type Method = { params: readonly string[]; steps: readonly Step[] };
 
 type Binding = {
   term: Term;
   /** 本文の中で作った関数。 */
   local?: Node;
+  /** 後で中が替わり得る。読むたびに、別の値とする。 */
+  loose?: true;
 };
 type Names = Map<string, Binding>;
 /** 途中で終わる道と、その条件。 */
 type Exit = { by: "return" | "break" | "continue" | "throw"; when: Term[] };
 /** いま読んでいる所。 */
-type At = { through: readonly string[]; later: boolean; into: Step[] };
+type At = {
+  through: readonly string[];
+  later: boolean;
+  /** 起きたことを足す先。同じ流れで動く処理が分け合い、待った後は、後で動く側へ替わる。 */
+  line: Line;
+};
+type Line = {
+  into: Step[];
+  /** 待たずに呼んだ処理の、本文へ入ったときの条件の数。 */
+  free?: number;
+};
 
-const isNode = (x: unknown): x is Node =>
-  !!x && typeof x === "object" && typeof (x as Node).type === "string";
 const node = (n: Node, k: string): Node => n[k] as Node,
   nodes = (n: Node, k: string): readonly Node[] =>
     (n[k] ?? []) as readonly Node[],
   named = (n: Node): string => n.name as string;
 const wrapped =
   /^(?:TS(?:Satisfies|As|NonNull)|Parenthesized|Await|Chain)Expression$|^TSNonNull/;
-/** 型だけの包みと、待つ・省ける呼出しの包みを外した式。 */
+/** 型だけの包みと、待つ・省ける呼出しの包みを外した式。source.ts の bare は、型と括弧だけを外す。 */
 const bare = (n: Node | undefined): Node | undefined => {
   let at = n;
   while (at && wrapped.test(at.type))
@@ -126,13 +140,15 @@ const opens = (n: Node): boolean => isFunction(n);
 /** 名前だけの節か。 */
 const isName = (n: Node | undefined): n is Node & { name: string } =>
   n?.type === "Identifier";
+/** 項目の名前。宣言を引く source.ts の keyOf と違い、数の名前も文字で返す。 */
 const keyOf = (p: Node): string | undefined =>
   p.computed
     ? undefined
     : String(node(p, "key").name ?? node(p, "key").value ?? "");
 const insides = new WeakMap<object, readonly Node[]>();
-/** 中の節。型は読まない。 */
+/** 中の節。型は読まない。並びは、要素ごとに覚えた答えをつなぐ。呼ぶたびに作る並びでも、中を歩き直さない。 */
 function inside(n: unknown): readonly Node[] {
+  if (Array.isArray(n)) return n.flatMap(inside);
   if (!n || typeof n !== "object") return [];
   const known = insides.get(n);
   if (known) return known;
@@ -151,26 +167,6 @@ function inside(n: unknown): readonly Node[] {
   insides.set(n, all);
   return all;
 }
-/** 受ける形が作る名前。 */
-function made(p: Node | undefined): string[] {
-  if (!p) return [];
-  switch (p.type) {
-    case "Identifier":
-      return [named(p)];
-    case "AssignmentPattern":
-      return made(node(p, "left"));
-    case "RestElement":
-      return made(node(p, "argument"));
-    case "ArrayPattern":
-      return nodes(p, "elements").flatMap(made);
-    case "ObjectPattern":
-      return nodes(p, "properties").flatMap((x) =>
-        made((x.value ?? x.argument) as Node),
-      );
-    default:
-      return [];
-  }
-}
 /** 代入の先。宣言しない「for (a of …)」の a も含む。 */
 function targetOf(x: Node): Node | undefined {
   if (/^(?:Assignment|Update)Expression$/.test(x.type))
@@ -184,9 +180,9 @@ function targetOf(x: Node): Node | undefined {
 const declaredIn = (list: readonly Node[]): readonly string[] =>
   list.flatMap((s) =>
     s.type === "VariableDeclaration" && s.kind !== "var"
-      ? nodes(s, "declarations").flatMap((d) => made(node(d, "id")))
+      ? nodes(s, "declarations").flatMap((d) => boundBy(node(d, "id")))
       : /^(?:Function|Class)Declaration$/.test(s.type)
-        ? made(node(s, "id"))
+        ? boundBy(node(s, "id"))
         : [],
   );
 /**
@@ -219,15 +215,21 @@ function apart(top: readonly Node[], outer: ReadonlySet<string>): void {
     let inner = now;
     const first = opens(n) && !used;
     if (opens(n)) {
-      const own = nodes(n, "params").flatMap(made);
+      const own = nodes(n, "params").flatMap(boundBy);
+      // 関数の式に付けた名前は、その中だけで使え、外の同じ名前を隠す。
+      const self = n.type === "FunctionExpression" && (n.id as Node | null);
       if (first) {
         // 外側の関数が受ける名前は、画面に示す名前でもあるので変えない。
         used = new Set(own);
         inner = new Map(own.map((k) => [k, k]));
         for (const k of outer) used.add(k);
-      } else inner = within(own, now);
-      if (n.type === "FunctionExpression" && n.id)
-        inner = within(made(n.id as Node), inner);
+      } else {
+        if (self) {
+          inner = within(boundBy(self), now);
+          walk(self, inner);
+        }
+        inner = within(own, inner);
+      }
       if (n.type === "FunctionDeclaration") walk(n.id, now);
       all(n.params, inner);
       walk(n.body, inner);
@@ -242,7 +244,7 @@ function apart(top: readonly Node[], outer: ReadonlySet<string>): void {
         now,
       );
     else if (n.type === "CatchClause")
-      inner = within(made(n.param as Node | undefined), now);
+      inner = within(boundBy(n.param as Node | undefined), now);
     else if (/^For/.test(n.type)) {
       const head = (n.init ?? n.left) as Node | undefined;
       if (head) inner = within(declaredIn([head]), now);
@@ -265,20 +267,20 @@ function mentions(n: unknown, hidden: ReadonlySet<string>): Mention[] {
       ? []
       : [{ name: named(n), at: n, short: false }];
   const own = [
-      ...(isFunction(n) ? nodes(n, "params").flatMap(made) : []),
+      ...(isFunction(n) ? nodes(n, "params").flatMap(boundBy) : []),
       ...(n.type === "BlockStatement"
         ? nodes(n, "body").flatMap((s) =>
             s.type === "VariableDeclaration"
-              ? nodes(s, "declarations").flatMap((d) => made(node(d, "id")))
+              ? nodes(s, "declarations").flatMap((d) => boundBy(node(d, "id")))
               : s.type === "FunctionDeclaration"
-                ? made(node(s, "id"))
+                ? boundBy(node(s, "id"))
                 : [],
           )
         : []),
-      ...(n.type === "CatchClause" ? made(n.param as Node | undefined) : []),
+      ...(n.type === "CatchClause" ? boundBy(n.param as Node | undefined) : []),
       ...(/^For/.test(n.type) && isNode(n.init ?? n.left)
         ? nodes((n.init ?? n.left) as Node, "declarations").flatMap((d) =>
-            made(node(d, "id")),
+            boundBy(node(d, "id")),
           )
         : []),
     ],
@@ -296,14 +298,24 @@ function mentions(n: unknown, hidden: ReadonlySet<string>): Mention[] {
   });
 }
 const nowhere: ReadonlySet<string> = new Set();
+/** 外の名前のうち、test に当たるものを使うか。all は n の中の節。当たる名前の節が一つもなければ、どこで隠れるかまでは調べない。 */
+const refers = (
+  n: unknown,
+  all: readonly Node[],
+  test: (x: Node & { name: string }) => boolean,
+): boolean =>
+  all.some((x) => isName(x) && test(x)) &&
+  mentions(n, nowhere).some((x) => isName(x.at) && test(x.at));
 /** 値の中を書き換える呼出し。 */
 const changing =
-  /^(?:add|clear|copyWithin|delete|fill|pop|push|reverse|set|shift|sort|splice|unshift|assign|defineProperty|defineProperties|deleteProperty|setPrototypeOf)$/;
+  /^(?:add|append|clear|copyWithin|delete|fill|pop|push|reverse|set|shift|sort|splice|unshift|assign|defineProperty|defineProperties|deleteProperty|setPrototypeOf|set[A-Z]\w*)$/;
+/** 同じ書き方でも、呼ぶたびに違う値を返す標準の処理。 */
+const fresh = /^\??(?:exec|next|now|random|randomUUID|test)$/;
 /** 一件ずつ関数へ渡す、並びの呼出し。 */
 const rowwise =
   /^(?:map|filter|flatMap|find|findLast|findIndex|findLastIndex|some|every|forEach|sort|toSorted|reduce|reduceRight|then)$/;
-/** 並び・文字などの値が、もともと持つ処理の名前か。 */
-const standard = (name: string): boolean =>
+/** 並び・文字などの値が、もともと持つ処理の名前か。定義が同じ名前の処理を作るかは、読む側が確かめる。 */
+const builtIn = (name: string): boolean =>
   rowwise.test(name) ||
   [Array, String, Number, Set, Map, RegExp, Date].some(
     (x) => name in (x.prototype as object),
@@ -320,20 +332,214 @@ const atOnce =
 /** 渡した関数を呼ぶ、外の決まった処理。 */
 const calling =
   /^(?:apply|construct|from|fromAsync|groupBy|parse|queueMicrotask|requestAnimationFrame|requestIdleCallback|setImmediate|setInterval|setTimeout|stringify)$/;
+/** 渡した関数を、いまの処理を終えた後で必ず呼ぶもの。 */
+const soon =
+  /(?:^|\.)(?:finally|queueMicrotask|requestAnimationFrame|setImmediate|setTimeout|then)$/;
 /** そのうち、渡した関数を二つ目の引数で受けるもの。 */
 const calledSecond = /^(?:from|fromAsync|groupBy|parse|stringify)$/;
 /** その場で呼ぶ処理のうち、渡した関数を二つ目の引数で受けるもの。 */
 const actSecond = /^(?:from|replace|replaceAll)$/;
+/** 標準の書き換えのうち、渡した一つ目の値を書き換えるもの。 */
+const changingFirst =
+  /^(?:assign|defineProperty|defineProperties|deleteProperty|set|setPrototypeOf)$/;
+/** 決まった文字。式を挟んだ文字列は、決まらない。 */
+const textIn = (raw: Node | undefined): string | undefined => {
+  const x = bare(raw),
+    one = x?.type === "TemplateLiteral" ? nodes(x, "quasis") : [],
+    value =
+      one.length === 1
+        ? ((one[0] as Node).value as { cooked?: unknown }).cooked
+        : x?.value;
+  return typeof value === "string" ? value : undefined;
+};
+/** 読む項目の名前。a.b と a["b"] なら b。式で選ぶなら undefined。 */
+const calledFrom = (n: Node | undefined): string | undefined => {
+  if (n?.type !== "MemberExpression") return undefined;
+  const key = bare(node(n, "property")) as Node;
+  return n.computed ? textIn(key) : named(key);
+};
+/** 関数か、どちらを選んでも値になり得る式に関数を含むもの。 */
+const chosenAct = (raw: Node | undefined): boolean => {
+  const x = bare(raw);
+  return x?.type === "ConditionalExpression"
+    ? chosenAct(node(x, "consequent")) || chosenAct(node(x, "alternate"))
+    : x?.type === "LogicalExpression"
+      ? chosenAct(node(x, "left")) || chosenAct(node(x, "right"))
+      : isFunction(x);
+};
+/** 標準と同じ名前で、定義が自分で作る処理の名前。 */
+function namesakes(all: readonly Node[]): ReadonlySet<string> {
+  const acts = new Map<string, Node | undefined>(
+      all.flatMap((x) => {
+        const f =
+          x.type === "VariableDeclarator"
+            ? bare(x.init as Node | undefined)
+            : x;
+        return x.type === "FunctionDeclaration" ||
+          (x.type === "VariableDeclarator" && chosenAct(f))
+          ? boundBy(node(x, "id")).map((k) => [k, f] as const)
+          : [];
+      }),
+    ),
+    // 補助の引数は、処理を渡す所があるときだけ、処理を指す。
+    made = new Set([
+      ...acts.keys(),
+      ...all.flatMap((x) => {
+        const to =
+            x.type === "CallExpression" ? bare(node(x, "callee")) : undefined,
+          f = isName(to) ? acts.get(named(to)) : undefined;
+        return isFunction(f)
+          ? nodes(x, "arguments").flatMap((y, i) =>
+              chosenAct(y) || acts.has(named(bare(y) as Node))
+                ? boundBy(nodes(f, "params")[i])
+                : [],
+            )
+          : [];
+      }),
+    ]),
+    act = (x: Node | undefined) =>
+      chosenAct(x) || (isName(x) && made.has(named(x)));
+  return new Set(
+    all.flatMap((x) => {
+      const to = targetOf(x),
+        name = /^(?:Property|MethodDefinition|PropertyDefinition)$/.test(x.type)
+          ? act(bare(x.value as Node | undefined))
+            ? (keyOf(x) ?? textIn(node(x, "key")))
+            : undefined
+          : to
+            ? act(bare(x.right as Node | undefined))
+              ? calledFrom(to)
+              : undefined
+            : x.type === "CallExpression" &&
+                calledFrom(bare(node(x, "callee"))) === "defineProperty"
+              ? textIn(nodes(x, "arguments")[1])
+              : undefined;
+      return name !== undefined && builtIn(name) ? [name] : [];
+    }),
+  );
+}
+/** 関数でないと、書き方だけで分かる値。 */
+const notAct = (raw: Node | undefined): boolean => {
+  const x = bare(raw);
+  return x?.type === "ConditionalExpression"
+    ? notAct(node(x, "consequent")) && notAct(node(x, "alternate"))
+    : x?.type === "LogicalExpression"
+      ? notAct(node(x, "left")) && notAct(node(x, "right"))
+      : /^(?:\w*Literal|(?:Array|Object|Binary|Unary|Update)Expression)$/.test(
+          x?.type ?? "",
+        );
+};
+/** 標準と同じ名前で、定義が自分で作る処理かもしれない名前。作り方を問わないため、namesakes より広い。 */
+const perhapsOwn = (all: readonly Node[]): ReadonlySet<string> =>
+  new Set(
+    all.flatMap((x) => {
+      const to = targetOf(x),
+        name = /^(?:Property|MethodDefinition|PropertyDefinition)$/.test(x.type)
+          ? notAct(x.value as Node | undefined)
+            ? undefined
+            : (keyOf(x) ?? textIn(node(x, "key")))
+          : to && !notAct(x.right as Node | undefined)
+            ? calledFrom(to)
+            : undefined;
+      return name !== undefined && builtIn(name) ? [name] : [];
+    }),
+  );
+/** 標準の処理を、定義が別のものへ差し替える所。 */
+const replacing = (x: Node): boolean => {
+  const to = targetOf(x),
+    callee = x.type === "CallExpression" ? bare(node(x, "callee")) : undefined,
+    at =
+      to?.type === "MemberExpression"
+        ? to
+        : changingFirst.test(calledFrom(callee) ?? "") &&
+            writer.test(rootOf(callee) ?? "")
+          ? nodes(x, "arguments")[0]
+          : undefined;
+  return (rootOf(at) ?? "") in globalThis;
+};
+/** 名前を書かなくても、読む・文字にする・くり返すだけで動く処理を決める式か。 */
+const lively = (x: Node): boolean => {
+  const quiet = /^(?:toString|toLocaleString|toJSON|valueOf)$/;
+  if (/^(?:get|set)$/.test((x.kind as string | undefined) ?? "")) return true;
+  if (/^(?:Property|MethodDefinition)$/.test(x.type))
+    return quiet.test(keyOf(x) ?? "") && holdsAct(bare(x.value as Node));
+  const to = targetOf(x);
+  if (to?.type === "MemberExpression" && quiet.test(calledFrom(to) ?? ""))
+    return true;
+  if (x.type !== "CallExpression") return false;
+  const callee = bare(node(x, "callee")),
+    name = calledFrom(callee) ?? "",
+    args = nodes(x, "arguments");
+  if (/^__define[GS]etter__$/.test(name)) return true;
+  // 項目の決め方に get か set があるか、決め方が書かれていない。
+  const how = args[name === "defineProperty" ? 2 : 1];
+  return (
+    args.some((y) =>
+      inside(y).some(
+        (z) =>
+          z.type === "Property" &&
+          /^(?:get|set)$/.test(keyOf(z) ?? "") &&
+          isFunction(bare(z.value as Node)),
+      ),
+    ) ||
+    (!!how &&
+      (/^define(?:Property|Properties)$/.test(name) ||
+        (name === "create" && writer.test(rootOf(callee) ?? ""))) &&
+      !/^(?:Object|Literal|Template)/.test(bare(how)?.type ?? ""))
+  );
+};
+/** 読み方や、くり返し方を差し替える、外の決まった名前。 */
+const strange = /^(?:Proxy|Symbol)$/;
+/** 標準の書き換える処理を持つ、外の決まった名前。 */
+const writer = /^(?:Object|Reflect|globalThis)$/;
+/** 標準の書き換える処理を、呼ばずに値として使うか。 */
+function lends(top: readonly Node[], all: readonly Node[]): boolean {
+  const direct = new Set<Node | undefined>(),
+    /** 項目を読む元としてだけ使う名前。 */
+    read = new Set<Node | undefined>();
+  for (const x of all) {
+    if (x.type === "CallExpression") direct.add(bare(node(x, "callee")));
+    if (x.type === "MemberExpression") read.add(bare(node(x, "object")));
+  }
+  return (
+    all.some((x) => {
+      if (x.type === "ObjectPattern")
+        return nodes(x, "properties").some(
+          (y) =>
+            y.type === "Property" &&
+            // 状態を書く処理（setX）は、標準の処理ではない。
+            (y.computed || /^(?!set[A-Z])/.test(keyOf(y) ?? "")) &&
+            (y.computed || changing.test(keyOf(y) ?? "")),
+        );
+      if (x.type !== "MemberExpression" || direct.has(x)) return false;
+      const name = calledFrom(x);
+      return name === undefined
+        ? (rootOf(x) ?? "") in globalThis
+        : changing.test(name);
+    }) ||
+    // Object そのものを、別の名前や値として渡す。
+    refers(top, all, (x) => writer.test(x.name) && !read.has(x))
+  );
+}
 /** 式の根の名前。a.b.c なら a。 */
 const rootOf = (n: Node | undefined): string | undefined => {
   let at = bare(n);
   while (at?.type === "MemberExpression") at = bare(node(at, "object"));
   return at?.type === "Identifier" ? named(at) : undefined;
 };
+/** 処理を入れた組か。 */
+const packs = (x: Node | undefined): boolean =>
+  x?.type === "ObjectExpression" &&
+  nodes(x, "properties").some(
+    (y) => y.type !== "Property" || holdsAct(bare(y.value as Node)),
+  );
 /** 項目の値が、処理か、処理を指し得る名前か。 */
 const holdsAct = (x: Node | undefined): boolean =>
   isFunction(x) ||
   (!!x && !/^(?:Literal|TemplateLiteral|ArrayExpression)$/.test(x.type));
+/** 渡した値を、文字・数・真偽として読むだけの、外の決まった名前。文字にするときに動く処理は、別に見分ける。 */
+const converting =
+  /^(?:BigInt|Boolean|Intl|Math|Number|String|decodeURI(?:Component)?|encodeURI(?:Component)?|isFinite|isNaN|parseFloat|parseInt)$/;
 /** 名前で呼ぶ処理の本文と、呼ぶ側が渡す最初の引数の位置。 */
 type Called = (name: string) => { f: Node; from: number } | undefined;
 /** 本文の外側について、書き換えを調べるのに要ること。 */
@@ -347,8 +553,14 @@ type Around = {
   plain: (name: string) => boolean;
   /** 値として渡され、どこで呼ぶかが分からない処理。 */
   handed: () => readonly Node[];
+  /** 標準の書き換える処理を、値として使う所があるか。 */
+  lent: () => boolean;
+  /** 標準の処理の名前か。 */
+  standard: (name: string) => boolean;
   /** 最上位の、中に処理を入れた組か。 */
   boxed: (name: string | undefined) => boolean;
+  /** 最上位で、その名前に、処理を入れた組を宣言しているか。 */
+  topPack: (name: string) => boolean;
   /** 最上位の名前のつながり。 */
   links: readonly Link[];
 };
@@ -363,7 +575,7 @@ function rewritten(n: unknown): ReadonlySet<string> {
       const to = targetOf(x);
       if (to)
         return [
-          ...made(to),
+          ...boundBy(to),
           ...roots(to),
           ...inside(to).flatMap((y) =>
             y.type === "MemberExpression" ? roots(y) : [],
@@ -424,15 +636,20 @@ function changesBy(around: Around): (f: Node) => ReadonlySet<string> {
     return found.get(f) ?? nowhere;
   };
 }
-/** 値として渡される処理。名前で直に呼ぶだけのものと、その場で一件ずつ受けるものは含めない。 */
-function handedIn(top: readonly Node[]): readonly Node[] {
-  const all = top.flatMap(inside),
-    direct = new Set<Node | undefined>(),
+/** 値として渡される処理。名前で直に呼ぶだけのものと、標準の処理がその場で一件ずつ渡すものは含めない。 */
+function handedIn(
+  all: readonly Node[],
+  standard: (name: string) => boolean,
+): readonly Node[] {
+  const direct = new Set<Node | undefined>(),
     owners = new Map<Node, readonly string[]>();
   for (const x of all) {
     if (x.type === "VariableDeclarator")
-      owners.set(bare(x.init as Node | undefined) as Node, made(node(x, "id")));
-    if (x.type === "FunctionDeclaration") owners.set(x, made(node(x, "id")));
+      owners.set(
+        bare(x.init as Node | undefined) as Node,
+        boundBy(node(x, "id")),
+      );
+    if (x.type === "FunctionDeclaration") owners.set(x, boundBy(node(x, "id")));
     // 宣言の名前と、項目の名前は、値として使ったものではない。
     if (/^(?:VariableDeclarator|FunctionDeclaration)$/.test(x.type))
       direct.add(node(x, "id"));
@@ -445,7 +662,8 @@ function handedIn(top: readonly Node[]): readonly Node[] {
     direct.add(callee);
     if (
       callee?.type === "MemberExpression" &&
-      rowwise.test(named(node(callee, "property")))
+      rowwise.test(named(node(callee, "property"))) &&
+      standard(named(node(callee, "property")))
     )
       for (const y of nodes(x, "arguments"))
         if (isFunction(bare(y))) direct.add(bare(y));
@@ -465,7 +683,18 @@ function handedIn(top: readonly Node[]): readonly Node[] {
 /** 節の中で、値の中を書き換えられる名前。同じ値を指す別の名前と、書き換える処理へ渡した名前も含む。 */
 function changedIn(
   n: unknown,
-  { called, given, mine, plain, handed, boxed, links: outer }: Around,
+  {
+    called,
+    given,
+    mine,
+    plain,
+    handed,
+    lent,
+    standard,
+    boxed,
+    topPack,
+    links: outer,
+  }: Around,
   /** 呼ぶ処理の、同じ答え。 */
   changedOf: (f: Node) => ReadonlySet<string>,
 ): ReadonlySet<string> {
@@ -500,6 +729,14 @@ function changedIn(
     params = new Set<string>(),
     /** 後から別の値になり得る名前。 */
     replaced = new Set<string>(),
+    /** ここで宣言した名前 → 処理を入れた組を指すか。 */
+    packed = new Map<string, boolean>(),
+    /** 処理を入れた組と決まっている名前か。別の処理が作る、同じ名前の組とは取り違えない。 */
+    surely = (k: string | undefined) =>
+      k !== undefined &&
+      !params.has(k) &&
+      !replaced.has(k) &&
+      (packed.get(k) ?? topPack(k)),
     /** 定義が受け取ったものだけを指す式か。条件で選んだものや、それを返す処理の結果も含む。 */
     trusted = (raw: Node | undefined): boolean => {
       const x = bare(raw);
@@ -547,7 +784,7 @@ function changedIn(
       return (
         takesHidden(f) ||
         nodes(f, "params")
-          .flatMap(made)
+          .flatMap(boundBy)
           .some((k) => changed.has(k))
       );
     },
@@ -583,31 +820,32 @@ function changedIn(
   for (const x of all) {
     if (isFunction(x))
       for (const [i, p] of nodes(x, "params").entries()) {
-        for (const k of made(p)) params.add(k);
+        for (const k of boundBy(p)) params.add(k);
         if (p.type !== "ObjectPattern" || i || !mine(x)) continue;
         for (const y of nodes(p, "properties")) {
           const key = y.type === "Property" ? keyOf(y) : undefined;
           if (key !== undefined && given(key))
-            for (const k of made(node(y, "value"))) renamed.add(k);
+            for (const k of boundBy(node(y, "value"))) renamed.add(k);
         }
       }
     if (x.type === "VariableDeclarator" || x.type === "FunctionDeclaration") {
       const f = x.init ? bare(x.init as Node) : x;
-      for (const k of made(node(x, "id"))) {
+      for (const k of boundBy(node(x, "id"))) {
+        packed.set(k, isName(node(x, "id")) && packs(f));
         if (isFunction(f)) own.set(k, f);
         if (x.init) values.set(k, x.init as Node);
       }
     }
     if (x.type === "AssignmentExpression")
-      for (const k of made(targetOf(x))) replaced.add(k);
+      for (const k of boundBy(targetOf(x))) replaced.add(k);
     if (x.type === "AssignmentPattern")
-      for (const k of made(node(x, "left"))) replaced.add(k);
+      for (const k of boundBy(node(x, "left"))) replaced.add(k);
   }
   for (const k of renamed) params.delete(k);
   let spoiled: boolean | undefined;
   /** 受けた値を書き換える処理が、渡されているか。なければ、相手の分からない呼出しも値を書き換えない。 */
   const risky = (): boolean => {
-    spoiled ??= handed().some(spoils);
+    spoiled ??= lent() || handed().some(spoils);
     return spoiled;
   };
   for (const x of all) {
@@ -628,7 +866,7 @@ function changedIn(
       for (const [i, p] of nodes(known.f, "params")
         .slice(known.from)
         .entries()) {
-        const names = made(p),
+        const names = boundBy(p),
           given_ =
             spread || p.type === "RestElement"
               ? args.slice(spread ? 0 : i)
@@ -646,18 +884,25 @@ function changedIn(
     }
     // 相手の分からない呼出しは、書き換えないと分かるもののほかは、渡した値を書き換え得るとする。
     const root = rootOf(callee),
-      name =
-        callee?.type === "MemberExpression" && !callee.computed
-          ? named(node(callee, "property"))
-          : undefined;
+      name = calledFrom(callee);
     if (name !== undefined && changing.test(name)) {
-      // Object.assign(x, …) は、渡した一つ目を書き換える。
-      add(
-        root === "Object" || root === "Reflect"
-          ? args[0]
-          : node(callee as Node, "object"),
-      );
+      // Object.assign(x, …) は、渡した一つ目を書き換える。Object に別の名前を付けても同じである。
+      if (changingFirst.test(name)) add(args[0]);
+      if (!/^(?:Object|Reflect)$/.test(root ?? ""))
+        add(node(callee as Node, "object"));
       if (!boxed(root) && name !== "sort") continue;
+    }
+    // 名前を式で選ぶ呼出しは、どの処理かが決まらない。処理を入れた組から直に選ぶなら、標準の処理ではない。
+    if (
+      callee?.type === "MemberExpression" &&
+      name === undefined &&
+      !trusted(callee) &&
+      (!surely(root) ||
+        bare(node(callee, "object"))?.type === "MemberExpression")
+    ) {
+      add(node(callee, "object"), true);
+      taint(args);
+      continue;
     }
     if (name !== undefined && /^(?:call|apply|bind)$/.test(name)) {
       taint(args);
@@ -667,6 +912,8 @@ function changedIn(
       root !== undefined &&
       (global(root) || (plain(root) && !params.has(root) && !values.has(root)))
     ) {
+      // 文字と数へ替えるだけの処理は、渡した値を呼ばず、書き換えない。
+      if (converting.test(root)) continue;
       // 渡した処理が、ほかに渡した値を受けて書き換えることがある。別名や条件で選んだ処理は、どれかが分からない。
       const by = name ?? root,
         act = calling.test(by)
@@ -753,7 +1000,7 @@ function linksOf(x: Node): readonly Link[] {
   const link = (to: Node | undefined, value: Node | undefined): Link[] => {
     if (!to || !value) return [];
     const root = to.type === "MemberExpression" ? rootOf(to) : undefined,
-      names = root ? [root] : made(to),
+      names = root ? [root] : boundBy(to),
       { from, holds } = aliasIn(value);
     return names.length && from.length + holds.length
       ? [
@@ -777,7 +1024,7 @@ function linksOf(x: Node): readonly Link[] {
         left.type === "VariableDeclaration"
           ? node(nodes(left, "declarations")[0] as Node, "id")
           : left;
-    return itemsOf(node(x, "right"), made(to));
+    return itemsOf(node(x, "right"), boundBy(to));
   }
   const callee =
     x.type === "CallExpression" ? bare(node(x, "callee")) : undefined;
@@ -795,15 +1042,15 @@ function linksOf(x: Node): readonly Link[] {
         /^reduce(?:Right)?$/.test(named(node(callee, "property")))
       ) {
         const start = nodes(x, "arguments")[1],
-          names = made(first),
+          names = boundBy(first),
           back = aliasIn(y).holds;
         return [
-          ...itemsOf(list, (start ? rest : [first, ...rest]).flatMap(made)),
+          ...itemsOf(list, (start ? rest : [first, ...rest]).flatMap(boundBy)),
           ...(start ? [{ names, ...aliasIn(start) }] : []),
           ...(back.length ? [{ names, from: back, holds: back }] : []),
         ];
       }
-      return itemsOf(list, [first, ...rest].flatMap(made));
+      return itemsOf(list, [first, ...rest].flatMap(boundBy));
     }
     const { from, holds } = aliasIn(y);
     return root &&
@@ -926,7 +1173,7 @@ function looseIn(f: Node, changed: ReadonlySet<string>): Loose {
       [...changed].map((k) => [k, "changed"]),
     ),
     all = inside(f.body),
-    written = new Set(all.flatMap((x) => made(targetOf(x))));
+    written = new Set(all.flatMap((x) => boundBy(targetOf(x))));
   if (written.size)
     for (const x of all)
       if (isFunction(x))
@@ -968,28 +1215,48 @@ export function readingOf(source: Source, subject: Subject): Reading {
       (k === "ask" && asks);
   readings += 1;
   const own = `v${readings}`;
+  /** いま読む処理に、追わない書き方があった。何が起きるかを、確定と示さない。 */
+  let doubted = false;
+  const doubt = (why: string): void => {
+    unread.add(why);
+    doubted = true;
+  };
   const said = (n: Node) =>
     text.slice(n.start, n.end).replace(/\s+/g, " ").slice(0, 60);
 
   // 本文の最上位の宣言
   const tops = new Map<string, Node>();
-  for (const s of source.top) {
-    const d = (
-      s.type === "ExportNamedDeclaration" ? s.declaration : s
-    ) as Node | null;
-    if (d?.type === "FunctionDeclaration") tops.set(named(node(d, "id")), d);
-    if (d?.type === "VariableDeclaration")
-      for (const v of nodes(d, "declarations"))
-        if (v.init)
-          tops.set(named(node(v, "id")), bare(v.init as Node) as Node);
-  }
+  for (const [k, v] of topsOf(source.top)) tops.set(k, bare(v) as Node);
+  /** 定義の中のすべての節。名前を分けた（apart）後も節は同じなので、どの検査も使う。名前から求めた答えは、求めた時のもので、使い回さない。 */
+  const flat = inside(source.top);
   /** 後から別の値になり得る、最上位の名前。 */
   const swapped = new Set(
-    source.top
-      .flatMap(inside)
-      .flatMap((x) => made(targetOf(x)))
-      .filter((k) => tops.has(k)),
+    flat.flatMap((x) => boundBy(targetOf(x))).filter((k) => tops.has(k)),
   );
+  /** 読むだけで動く処理を、中に持つか使う最上位の名前。 */
+  const alive = new Set<string>(),
+    // ほとんどの定義は一つも持たない。文ごとに探さない。
+    some =
+      flat.some(lively) ||
+      refers(source.top, flat, (x) => strange.test(x.name)),
+    isAlive = (n: unknown): boolean => {
+      if (!some) return false;
+      const all = inside(n);
+      return (
+        all.some(lively) ||
+        refers(n, all, (x) => strange.test(x.name) || alive.has(x.name))
+      );
+    };
+  const classes = source.top.flatMap((s) => {
+    const d = (s.type === "ExportNamedDeclaration" ? s.declaration : s) as
+      | Node
+      | undefined;
+    return d?.type === "ClassDeclaration" ? [[named(node(d, "id")), d]] : [];
+  }) as readonly (readonly [string, Node])[];
+  for (let before = -1; before < alive.size; ) {
+    before = alive.size;
+    for (const [k, x] of [...tops, ...classes]) if (isAlive(x)) alive.add(k);
+  }
   const called: Called = (name) => {
     if (swapped.has(name)) return undefined;
     const f = tops.get(name);
@@ -997,26 +1264,30 @@ export function readingOf(source: Source, subject: Subject): Reading {
     const m = Object.hasOwn(methods, name) ? runOf(name) : undefined;
     return m && { f: m, from: 1 };
   };
-  let handed_: readonly Node[] | undefined;
+  let handed_: readonly Node[] | undefined, lent_: boolean | undefined;
   /** 処理を入れた組は、標準の処理と同じ名前で呼ぶことがある。 */
   const boxes = new Set(
-      source.top.flatMap(inside).flatMap((d) => {
+      flat.flatMap((d) => {
         const x =
           d.type === "VariableDeclarator"
             ? bare(d.init as Node | undefined)
             : undefined;
-        return x?.type === "ObjectExpression" &&
-          nodes(x, "properties").some(
-            (y) => y.type !== "Property" || holdsAct(bare(y.value as Node)),
-          )
-          ? made(node(d, "id"))
-          : [];
+        return packs(x) ? boundBy(node(d, "id")) : [];
       }),
     ),
     boxed = (k: string | undefined) =>
       k !== undefined && boxes.has(k.replace(/（\d+）$/, ""));
+  const own_names = namesakes(flat),
+    standard = (name: string) => builtIn(name) && !own_names.has(name),
+    // 失敗し得るかは、自分で作ったかもしれないものまで疑う。
+    homemade = new Set([...own_names, ...perhapsOwn(flat)]),
+    trusty = (name: string) => builtIn(name) && !homemade.has(name),
+    /** 渡した関数を、その場で呼ぶ標準の処理か。 */
+    rows_ = (name: string) => atOnce.test(name) && !homemade.has(name),
+    /** 標準の処理の中身が、書いてあるとおりとは限らない。 */
+    patched = flat.some(replacing);
   const handed = (): readonly Node[] => {
-    handed_ ??= handedIn(source.top);
+    handed_ ??= handedIn(flat, standard);
     return handed_;
   };
   /** 定義が直に持つ関数。名前で渡した、最上位の関数も含む。 */
@@ -1054,26 +1325,28 @@ export function readingOf(source: Source, subject: Subject): Reading {
     mine: (f) => owned.has(f),
     plain: (k) => pure.has(k),
     handed,
+    lent: () => {
+      lent_ ??= lends(source.top, flat);
+      return lent_;
+    },
+    standard,
     boxed,
-    links: source.top.flatMap((s) =>
-      inside(s).flatMap((x) => {
-        const names = /^(?:VariableDeclarator|FunctionDeclaration)$/.test(
-          x.type,
-        )
-          ? made(node(x, "id")).filter((k) => tops.get(k))
-          : [];
-        if (!names.length) return [];
-        // 中だけの名前は、処理の中の同じ名前と混ざらないよう、指している最上位の名前に替える。
-        const near = inside(x).flatMap(linksOf),
-          met = new Set(names);
-        for (const k of met)
-          for (const y of near)
-            if (y.names.includes(k))
-              for (const z of [...y.from, ...y.holds]) met.add(z);
-        const holds = [...met].filter((k) => tops.has(k) && !names.includes(k));
-        return holds.length ? [{ names, from: [], holds }] : [];
-      }),
-    ),
+    topPack: (k) => packs(tops.get(k)),
+    links: flat.flatMap((x) => {
+      const names = /^(?:VariableDeclarator|FunctionDeclaration)$/.test(x.type)
+        ? boundBy(node(x, "id")).filter((k) => tops.get(k))
+        : [];
+      if (!names.length) return [];
+      // 中だけの名前は、処理の中の同じ名前と混ざらないよう、指している最上位の名前に替える。
+      const near = inside(x).flatMap(linksOf),
+        met = new Set(names);
+      for (const k of met)
+        for (const y of near)
+          if (y.names.includes(k))
+            for (const z of [...y.from, ...y.holds]) met.add(z);
+      const holds = [...met].filter((k) => tops.has(k) && !names.includes(k));
+      return holds.length ? [{ names, from: [], holds }] : [];
+    }),
   });
   const runs = new Map<string, Node | undefined>();
   // 書き換わる最上位の値は、いつの値かが決まらない。
@@ -1084,12 +1357,12 @@ export function readingOf(source: Source, subject: Subject): Reading {
     for (const x of changedOf(s))
       if (tops.has(x) && !isFunction(tops.get(x))) changing_.add(x);
     for (const x of inside(s))
-      for (const k of made(targetOf(x))) if (tops.has(k)) changing_.add(k);
+      for (const k of boundBy(targetOf(x))) if (tops.has(k)) changing_.add(k);
   }
-  const topOf = (name: string): Term => {
+  const topOf = (name: string, at: Node): Term => {
     const n = tops.get(name);
     if (!n) return make("text", name);
-    if (changing_.has(name)) return make("top", name, [], { site: own });
+    if (changing_.has(name)) return make("top", name, [], { site: siteOf(at) });
     return isFunction(n)
       ? functionOf(n, new Map(), name)
       : make("top", name, [], { site: own, body: () => termOf(n, new Map()) });
@@ -1098,6 +1371,18 @@ export function readingOf(source: Source, subject: Subject): Reading {
   /** いま読んでいる呼出しの経路。同じ式でも、通り道ごとに別の値とする。 */
   let trail = "";
   const siteOf = (n: Node) => `${own}${trail}:${n.start}`;
+  /** 名前の、いまの値。後で替わり得るものは、読む所ごとに別の値とする。 */
+  const currentOf = (
+    name: string,
+    names: Names,
+    at: Node,
+  ): Term | undefined => {
+    const b = names.get(name);
+    if (!b?.loose) return b?.term;
+    const of =
+      b.term.op === "depends" && b.term.name === name ? b.term.of : [b.term];
+    return make("depends", name, of, { site: siteOf(at) });
+  };
   /** 定義が受け取る値。 */
   const inputOf = (k: string): Term => {
     if (Object.hasOwn(states, k)) return make("state", k);
@@ -1130,12 +1415,27 @@ export function readingOf(source: Source, subject: Subject): Reading {
     }
     return names;
   };
+  /** 値を返すだけの関数の答え。読むだけで動く処理を使えば、値を決めずに示す。 */
+  const answerOf = (
+    f: Node | undefined,
+    args: readonly Term[],
+    of: string,
+  ): Term | undefined => {
+    if (!isFunction(f)) return undefined;
+    if (!patched && !isAlive([f.params, f.body])) return resultOf(f, args);
+    unread.add(
+      patched
+        ? `${of} が使い得る、差し替えた標準の処理`
+        : `${of} の、読むか文字にするだけで動く処理`,
+    );
+    return undefined;
+  };
   const getters = new Map<string, Term | undefined>();
   const getterOf = (k: string): Term | undefined => {
     if (!getters.has(k)) {
       getters.set(k, undefined);
       const f = source.functionOf(source.getter(k)?.value as Node | undefined);
-      getters.set(k, isFunction(f) ? resultOf(f, []) : undefined);
+      getters.set(k, answerOf(f, [], `算出値 ${k}`));
     }
     return getters.get(k);
   };
@@ -1186,17 +1486,24 @@ export function readingOf(source: Source, subject: Subject): Reading {
     opening += 1;
     try {
       const params = nodes(f, "params"),
-        names: Names = new Map(outer ?? scopeOf(params[0], ""));
+        names: Names = new Map(outer ?? scopeOf(params[0], "")),
+        // 中で書き換える並びと組は、読む所ごとに別の値とする。
+        loose: Loose = new Map([...changedOf(f)].map((k) => [k, "changed"]));
+      for (const k of loose.keys()) {
+        const b = names.get(k);
+        if (b && !placedIn(b.term)) names.set(k, { ...b, loose: true });
+      }
       params.slice(outer ? 0 : 1).forEach((p, i) => {
-        if (p.type === "RestElement") bind(p, list(args.slice(i)), names);
-        else bind(p, args[i] ?? nothing(), names);
+        if (p.type === "RestElement")
+          bind(p, list(args.slice(i)), names, loose);
+        else bind(p, args[i] ?? nothing(), names, loose);
       });
       const body = bare(f.body as Node) as Node;
       for (const x of inside(body))
         if (/^(?:Assignment|Update|Yield)Expression$/.test(x.type))
           return undefined;
       return body.type === "BlockStatement"
-        ? sequence(nodes(body, "body"), names)
+        ? sequence(nodes(body, "body"), names, loose)
         : termOf(body, names);
     } finally {
       opening -= 1;
@@ -1206,6 +1513,7 @@ export function readingOf(source: Source, subject: Subject): Reading {
   function sequence(
     rest: readonly Node[],
     outer: Names,
+    loose: Loose,
     then: () => Term | undefined = nothing,
   ): Term | undefined {
     const names = new Map(outer);
@@ -1213,24 +1521,24 @@ export function readingOf(source: Source, subject: Subject): Reading {
       if (n.type === "ReturnStatement")
         return n.argument ? termOf(n.argument as Node, names) : nothing();
       if (n.type === "BlockStatement")
-        return sequence(nodes(n, "body"), names, () =>
-          sequence(rest.slice(i + 1), names, then),
+        return sequence(nodes(n, "body"), names, loose, () =>
+          sequence(rest.slice(i + 1), names, loose, then),
         );
       if (n.type === "IfStatement") {
         let more: { is: Term | undefined } | undefined;
         const next = () => {
-            more ??= { is: sequence(rest.slice(i + 1), names, then) };
+            more ??= { is: sequence(rest.slice(i + 1), names, loose, then) };
             return more.is;
           },
-          a = sequence([node(n, "consequent")], names, next),
+          a = sequence([node(n, "consequent")], names, loose, next),
           b = n.alternate
-            ? sequence([node(n, "alternate")], names, next)
+            ? sequence([node(n, "alternate")], names, loose, next)
             : next();
         return a && b && choose(termOf(node(n, "test"), names), a, b);
       }
       if (n.type === "VariableDeclaration" && n.kind === "const")
         for (const d of nodes(n, "declarations"))
-          bind(node(d, "id"), termOf(node(d, "init"), names), names);
+          bind(node(d, "id"), termOf(node(d, "init"), names), names, loose);
       else if (!/^(?:Empty|TS)/.test(n.type)) return undefined;
     }
     return then();
@@ -1246,7 +1554,8 @@ export function readingOf(source: Source, subject: Subject): Reading {
       (a, b) => a.at.start - b.at.start,
     )) {
       const known =
-        names.get(name)?.term ?? (tops.has(name) ? topOf(name) : undefined);
+        currentOf(name, names, at) ??
+        (tops.has(name) ? topOf(name, at) : undefined);
       if (!known || at.start < from) continue;
       parts.push(
         text.slice(from, at.start).replace(/\s+/g, " ") +
@@ -1279,10 +1588,27 @@ export function readingOf(source: Source, subject: Subject): Reading {
       apply: (args) => resultOf(f, args, names),
     });
 
-  /** 式を木にする。名前は、文字ではなく結び付きで解く。 */
   /** 値として読むとき、省ける通知は、置く側が渡したかで決まる。 */
   const givenOf = (t: Term | undefined): Term | undefined =>
     t?.op === "method" && optional.has(t.name) ? make("prop", t.name) : t;
+  /** 同じ書き方でも、自身と等しいとは限らない値か。作り直した並びと、数でない数。 */
+  const remade = (t: Term): boolean => {
+    const x = valued(t),
+      [f] = x.of;
+    return (
+      (x.op === "binary" &&
+        (x.name === "+"
+          ? x.of.some(remade)
+          : /^(?:-|\*|\/|%|\*\*)$/.test(x.name))) ||
+      (x.op === "call" &&
+        !!f &&
+        ((f.op === "member" && f.of[0]?.name === "Math") ||
+          (f.op === "member"
+            ? copying
+            : /^(?:Number|parseFloat|parseInt)$/
+          ).test(f.name.replace("?", ""))))
+    );
+  };
   /** 呼ぶ相手。 */
   const calleeOf = (n: Node, names: Names): Term => {
     const f = bare(node(n, "callee")) as Node,
@@ -1299,7 +1625,7 @@ export function readingOf(source: Source, subject: Subject): Reading {
         return n.regex || typeof n.value === "bigint" ? plain() : lit(n.value);
       case "Identifier":
         if (named(n) === "undefined") return nothing();
-        return givenOf(names.get(named(n))?.term) ?? topOf(named(n));
+        return givenOf(currentOf(named(n), names, n)) ?? topOf(named(n), n);
       case "MemberExpression":
         return n.computed
           ? make("index", "", [go(n.object), go(n.property)])
@@ -1319,10 +1645,14 @@ export function readingOf(source: Source, subject: Subject): Reading {
       }
       case "BinaryExpression": {
         const [a, b] = [go(n.left), go(n.right)];
+        const equal = () =>
+          a === b && remade(a)
+            ? make("depends", "作り直した値の比較", [a], { site: siteOf(n) })
+            : same(a, b);
         return n.operator === "==="
-          ? same(a, b)
+          ? equal()
           : n.operator === "!=="
-            ? not(same(a, b))
+            ? not(equal())
             : make("binary", n.operator as string, [a, b]);
       }
       case "ConditionalExpression":
@@ -1419,7 +1749,9 @@ export function readingOf(source: Source, subject: Subject): Reading {
       make("call", "", of, {
         // 並びを読むだけの呼出しは、どこで評価しても同じ値になる。
         site:
-          f.op === "member" && !changing.test(f.name.replace("?", ""))
+          f.op === "member" &&
+          !changing.test(f.name.replace("?", "")) &&
+          !fresh.test(f.name)
             ? own
             : siteOf(n),
         again,
@@ -1441,13 +1773,21 @@ export function readingOf(source: Source, subject: Subject): Reading {
     value: Term,
     names: Names,
     loose: Loose = firm,
+    /** 受けるときに求める式（既定値と、式で書いた項目の名前）と、求める条件を受ける。 */
+    missing?: (right: Node, when: readonly Term[]) => void,
   ): void {
     if (!p) return;
-    const go = (x: Node, v: Term) => bind(x, v, names, loose);
+    const go = (x: Node, v: Term) => bind(x, v, names, loose, missing);
     switch (p.type) {
       case "AssignmentPattern": {
         const x = reduce(value),
-          other = () => termOf(node(p, "right"), names);
+          absent = same(value, nothing()),
+          other = (...when: readonly Term[]) => {
+            const right = node(p, "right"),
+              term = termOf(right, names);
+            missing?.(right, when);
+            return term;
+          };
         go(
           node(p, "left"),
           x.op === "lit"
@@ -1456,19 +1796,19 @@ export function readingOf(source: Source, subject: Subject): Reading {
               : value
             : /^(?:object|list|function|method)$/.test(x.op)
               ? value
-              : choose(same(value, nothing()), other(), value),
+              : choose(absent, other(absent), value),
         );
         return;
       }
       case "Identifier":
-        names.set(named(p), {
-          // 置いたものは、中を書き換える値ではない。
-          term:
-            loose.has(named(p)) &&
+        // 置いたものは、中を書き換える値ではない。
+        names.set(
+          named(p),
+          loose.has(named(p)) &&
             !(loose.get(named(p)) === "changed" && placedIn(value))
-              ? depends(named(p), [value])
-              : value,
-        });
+            ? { term: depends(named(p), [value]), loose: true }
+            : { term: value },
+        );
         return;
       case "RestElement":
         go(
@@ -1494,6 +1834,7 @@ export function readingOf(source: Source, subject: Subject): Reading {
             );
           else {
             const k = keyOf(x);
+            if (k === undefined) missing?.(node(x, "key"), []);
             go(
               node(x, "value"),
               k === undefined
@@ -1535,12 +1876,12 @@ export function readingOf(source: Source, subject: Subject): Reading {
       return b && (b.term.op === "method" || !!b.local);
     });
   const writes = (n: Node): ReadonlySet<string> =>
-    new Set(inside(n).flatMap((x) => made(targetOf(x))));
+    new Set(inside(n).flatMap((x) => boundBy(targetOf(x))));
   /** 繰り返しの中で書き直す変数は、何に依るかだけを残す。 */
   const blur = (n: Node, names: Names): void => {
     for (const k of writes(n)) {
       const b = names.get(k);
-      if (b) names.set(k, { term: depends(k, [b.term]) });
+      if (b) names.set(k, { ...b, term: depends(k, [b.term]) });
     }
   };
   /** 分かれた道の後で、変数の値を合わせる。 */
@@ -1550,7 +1891,12 @@ export function readingOf(source: Source, subject: Subject): Reading {
       if (x && y && x !== y)
         into.set(
           k,
-          x.term === y.term ? x : { term: choose(when, x.term, y.term) },
+          x.term === y.term
+            ? x
+            : {
+                term: choose(when, x.term, y.term),
+                ...(x.loose || y.loose ? { loose: true } : {}),
+              },
         );
     }
   };
@@ -1600,6 +1946,73 @@ export function readingOf(source: Source, subject: Subject): Reading {
         raised_.push({ ...e, when: all });
     }
   };
+  /** 中を順に読まないものが失敗し得るなら、続きを止める道を加える。 */
+  const broken = (
+    n: Node,
+    when: readonly Term[],
+    names: Names,
+    of: unknown = n,
+  ): void => {
+    if (failsIn(of, names))
+      raise(
+        [
+          {
+            by: "throw",
+            when: [
+              make("text", `${said(n)} が途中で失敗したとき`, [], {
+                site: siteOf(n),
+              }),
+            ],
+          },
+        ],
+        when,
+      );
+  };
+  /** 読むだけで動く処理を使う所は、読まずに残し、失敗し得るものとして続きを確定にしない。 */
+  const heed = (n: Node, when: readonly Term[], at: At): void => {
+    if (!isAlive(n)) return;
+    unread.add(
+      `${at.through.join(" → ")} の、読むか文字にするだけで動く処理 ${said(n)}`,
+    );
+    raise(
+      [
+        {
+          by: "throw",
+          when: [
+            make("text", `${said(n)} の中の処理が、続きを変えたとき`, [], {
+              site: siteOf(n),
+            }),
+          ],
+        },
+      ],
+      when,
+    );
+  };
+  /** 受ける形へ結び、渡されないときに使う既定値の式も読む。 */
+  const take = (
+    p: Node | undefined,
+    value: Term,
+    when: readonly Term[],
+    names: Names,
+    at: At,
+    how: Loose = firm,
+  ): void =>
+    bind(p, value, names, how, (n, more) => {
+      heed(n, [...when, ...more], at);
+      expression(n, [...when, ...more], names, at);
+    });
+  /** クラスを作るときに、その場で動く所。 */
+  const statics = (n: Node): readonly unknown[] => [
+    n.superClass,
+    ...nodes(node(n, "body"), "body").flatMap((x) => [
+      ...(x.computed ? [x.key] : []),
+      ...(x.type === "StaticBlock"
+        ? [x]
+        : x.type === "PropertyDefinition" && x.static
+          ? [x.value]
+          : []),
+    ]),
+  ];
   const raised = (): readonly Exit[] => {
     const all = raised_;
     raised_ = [];
@@ -1659,6 +2072,8 @@ export function readingOf(source: Source, subject: Subject): Reading {
       // 待った後の続きは、外の応答が来てから行う。
       if (before) when = [...when, ...waited(before, names)];
       before = n;
+      heed(n, when, at);
+      if (leave(raised())) return exits;
       switch (n.type) {
         case "LabeledStatement": {
           const inner = new Map(names),
@@ -1678,8 +2093,7 @@ export function readingOf(source: Source, subject: Subject): Reading {
           return exits;
         case "BreakStatement":
         case "ContinueStatement":
-          if (n.label)
-            unread.add(`${at.through.join(" → ")} の書き方 ${said(n)}`);
+          if (n.label) doubt(`${at.through.join(" → ")} の書き方 ${said(n)}`);
           exits.push({
             by: n.type === "BreakStatement" ? "break" : "continue",
             when: since(),
@@ -1704,22 +2118,14 @@ export function readingOf(source: Source, subject: Subject): Reading {
               continue;
             }
             go(init);
-            // 受ける形の既定値を求める処理も、失敗し得る。
-            if (failsIn(id, names))
-              raise(
-                [
-                  {
-                    by: "throw",
-                    when: [
-                      make("text", `${said(id)} が途中で失敗したとき`, [], {
-                        site: siteOf(id),
-                      }),
-                    ],
-                  },
-                ],
-                [],
-              );
-            bind(id, termOf(init, names), names, loose);
+            take(
+              id,
+              termOf(init, halfway([init], names)),
+              when,
+              names,
+              at,
+              loose,
+            );
           }
           break;
         case "IfStatement": {
@@ -1750,33 +2156,46 @@ export function readingOf(source: Source, subject: Subject): Reading {
           if (leave(raised())) return exits;
           const on = termOf(node(n, "discriminant"), names),
             cases = nodes(n, "cases"),
-            tests = cases.map(
-              (c) => c.test && same(on, termOf(c.test as Node, names)),
-            ),
+            past: Term[] = [],
+            // 上から順に比べ、当たった所で止まる。
+            tests = cases.map((c) => {
+              if (!c.test) return undefined;
+              const to = c.test as Node;
+              expression(to, [...when, ...past.map(not)], names, at);
+              const is = same(on, termOf(to, names));
+              past.push(is);
+              return is;
+            }),
             other = not(or(tests.filter((x) => !!x) as Term[])),
             left: Exit[] = [];
           // 上の枝から落ちてくる道。
-          let fall: Term | undefined;
+          let fall: { when: Term; names: Names } | undefined;
+          if (leave(raised())) return exits;
           const before = new Map(names);
           for (const [i, c] of cases.entries()) {
             const enter = (tests[i] as Term | undefined) ?? other,
-              test: Term = fall ? or([fall, enter]) : enter,
-              inner = new Map(before),
-              got = block(
-                nodes(c, "consequent").flatMap((x) =>
-                  x.type === "BlockStatement" ? nodes(x, "body") : [x],
-                ),
-                [...when, test],
-                inner,
-                at,
-              );
+              test: Term = fall ? or([fall.when, enter]) : enter,
+              inner = new Map(before);
+            // 落ちてきた道では、上の枝が替えた値を使う。
+            if (fall) merge(fall.when, fall.names, before, inner);
+            const got = block(
+              nodes(c, "consequent").flatMap((x) =>
+                x.type === "BlockStatement" ? nodes(x, "body") : [x],
+              ),
+              [...when, test],
+              inner,
+              at,
+            );
             merge(test, inner, new Map(names), names);
             for (const e of got)
               if (e.by !== "break")
                 left.push({ ...e, when: [test, ...e.when] });
             fall = ends(got)
               ? undefined
-              : and([test, ...got.map((e) => not(and(e.when)))]);
+              : {
+                  when: and([test, ...got.map((e) => not(and(e.when)))]),
+                  names: inner,
+                };
           }
           if (leave(left)) return exits;
           // どの枝でも終わるなら、続きはない。
@@ -1802,14 +2221,17 @@ export function readingOf(source: Source, subject: Subject): Reading {
           if (handler) {
             const inner = new Map(names);
             blur(node(n, "block"), inner);
-            bind(
+            const then = [...when, failed, ...late];
+            take(
               handler.param as Node | undefined,
               depends("失敗の理由", []),
+              then,
               inner,
+              at,
             );
             const more = block(
               nodes(node(handler, "body"), "body"),
-              [...when, failed, ...late],
+              then,
               inner,
               at,
             );
@@ -1843,46 +2265,72 @@ export function readingOf(source: Source, subject: Subject): Reading {
           blur(n, inner);
           const of = n.right ? termOf(n.right as Node, inner) : undefined,
             each = depends("くり返しの一件", of ? [of] : []);
-          for (const x of [n.right, n.test])
+          const once = n.type === "DoWhileStatement",
+            test = n.test as Node | undefined;
+          for (const x of [n.right, once ? undefined : test])
             if (x) expression(x as Node, when, inner, at);
           if (leave(raised())) return exits;
-          if (n.update) expression(n.update as Node, when, inner, at);
-          if (leave(under(each, raised()))) return exits;
           if (n.left) {
             const l = n.left as Node,
               item = make("item", `${of ? "" : "値"}一件`, of ? [of] : [], {
                 site: siteOf(n),
               });
             if (l.type === "VariableDeclaration")
-              bind(
+              take(
                 node(nodes(l, "declarations")[0] as Node, "id"),
                 item,
+                [...when, each],
                 inner,
+                at,
               );
-            else assign(l, item, inner, at);
+            else assign(l, item, [...when, each], inner, at);
+            if (leave(raised())) return exits;
           }
-          const once = n.type === "DoWhileStatement",
-            got = block(
+          const enters = once
+              ? []
+              : [each, ...(test ? [termOf(test, inner)] : [])],
+            all = block(
               [node(n, "body")].flatMap((x) =>
                 x.type === "BlockStatement" ? nodes(x, "body") : [x],
               ),
-              once
-                ? when
-                : [
-                    ...when,
-                    each,
-                    ...(n.test ? [termOf(n.test as Node, inner)] : []),
-                  ],
+              [...when, ...enters],
               inner,
               at,
-            ).filter((e) => e.by === "return" || e.by === "throw");
+            ),
+            got = all.filter((e) => e.by === "return" || e.by === "throw"),
+            on = [
+              ...when,
+              ...enters,
+              // 途中で抜けた回の後は、次の回を始めない。
+              ...all
+                .filter((e) => e.by !== "continue")
+                .map((e) => not(and(e.when))),
+            ];
+          if (!all.some((e) => e.by !== "continue" && !e.when.length)) {
+            if (n.update) expression(n.update as Node, on, inner, at);
+            // 次の回に入るかを、本文の後でまた確かめる。
+            if (test) expression(test, on, inner, at);
+          }
+          const next = raised();
           blur(n, names);
           if (leave(once ? got : under(each, got))) return exits;
+          if (leave(next)) return exits;
           break;
         }
         default:
-          if (!/^(?:Empty|TS|Class)/.test(n.type) && acts(n, names))
-            unread.add(`${at.through.join(" → ")} の書き方 ${said(n)}`);
+          if (n.type === "ClassDeclaration") broken(n, when, names, statics(n));
+          if (
+            n.type === "ClassDeclaration"
+              ? mentions(n, nowhere).some((x) => {
+                  const b = names.get(x.name);
+                  return (
+                    b?.term.op === "method" ||
+                    (!!b?.local && acts(b.local, names))
+                  );
+                })
+              : !/^(?:Empty|TS)/.test(n.type) && acts(n, names)
+          )
+            doubt(`${at.through.join(" → ")} の書き方 ${said(n)}`);
       }
     }
     return exits;
@@ -1896,8 +2344,39 @@ export function readingOf(source: Source, subject: Subject): Reading {
   ): void {
     const n = bare(raw) as Node;
     if (n.type === "Identifier") met.add(n.start);
-    else expression(n, when, names, at);
+    else expression(raw, when, names, at);
   }
+  /** いまの処理を終えた後で、ほかの操作を待たずに動く続き。始まる順に並べる。 */
+  let tails: { steps: Step[] /** 必ず動くか。 */; sure: boolean }[] = [];
+  const tail = (sure: boolean): Step[] => {
+    const steps: Step[] = [];
+    tails.push({ steps, sure });
+    return steps;
+  };
+  /** いま読む呼出しを、直に待つ。 */
+  let waits_ = false;
+  /** 包みの中に、待つ所があるか。 */
+  const waiting = (raw: Node): boolean => {
+    for (
+      let x: Node | undefined = raw;
+      x && wrapped.test(x.type);
+      x = (x.argument ?? x.expression) as Node
+    )
+      if (x.type === "AwaitExpression") return true;
+    return false;
+  };
+  /** 待った後は、呼んだ側の続きより後に動く。 */
+  const resume = (
+    n: Node,
+    when: readonly Term[],
+    { line, through }: At,
+    before: number,
+  ): void => {
+    if (line.free !== undefined && when.length > line.free)
+      doubt(`${through.join(" → ")} が、条件によって待つ所 ${said(n)}`);
+    if (tails.length > before) line.into = must(tails.at(-1)).steps;
+    else if (!tails.some((x) => x.steps === line.into)) line.into = tail(true);
+  };
   /** 式の中の呼出しを、起きる順に読む。 */
   function expression(
     raw: Node,
@@ -1905,6 +2384,17 @@ export function readingOf(source: Source, subject: Subject): Reading {
     names: Names,
     at: At,
   ): void {
+    if (!waiting(raw)) {
+      parts(raw, when, names, at);
+      return;
+    }
+    const before = tails.length;
+    waits_ = true;
+    parts(raw, when, names, at);
+    waits_ = false;
+    resume(raw, when, at, before);
+  }
+  function parts(raw: Node, when: readonly Term[], names: Names, at: At): void {
     const n = bare(raw),
       where = at.through.join(" → ");
     if (!n) return;
@@ -1921,7 +2411,7 @@ export function readingOf(source: Source, subject: Subject): Reading {
         met.add(n.start);
         const b = names.get(named(n));
         if (b?.term.op === "method" || (b?.local && acts(b.local, names)))
-          unread.add(`${where} が ${named(n)} を、呼ばずに渡す`);
+          doubt(`${where} が ${named(n)} を、呼ばずに渡す`);
         return;
       }
       case "LogicalExpression": {
@@ -1929,11 +2419,7 @@ export function readingOf(source: Source, subject: Subject): Reading {
         else tested(node(n, "left"), when, names, at);
         const l = termOf(node(n, "left"), names),
           then =
-            n.operator === "&&"
-              ? l
-              : n.operator === "||"
-                ? not(l)
-                : or([same(l, nothing()), same(l, lit(null))]);
+            n.operator === "&&" ? l : n.operator === "||" ? not(l) : absent(l);
         go(n.right, [...when, then]);
         blur(node(n, "right"), names);
         return;
@@ -1954,29 +2440,19 @@ export function readingOf(source: Source, subject: Subject): Reading {
       case "CallExpression":
         call(n, when, names, at);
         return;
+      case "MemberExpression":
+        go(n.object);
+        if (computed) go(n.property, [...when, ...perhaps(n, names)]);
+        return;
       default:
         if (isFunction(n)) {
           within(n, [], when, names, at);
           return;
         }
-        if (type === "NewExpression" && failsIn(n, names))
-          raise(
-            [
-              {
-                by: "throw",
-                when: [
-                  make("text", `${said(n)} が途中で失敗したとき`, [], {
-                    site: siteOf(n),
-                  }),
-                ],
-              },
-            ],
-            when,
-          );
+        if (type === "NewExpression") broken(n, when, names);
+        if (type === "ClassExpression") broken(n, when, names, statics(n));
         for (const [k, v] of Object.entries(n)) {
           if (!v || typeof v !== "object" || k === "typeAnnotation") continue;
-          if (type === "MemberExpression" && k === "property" && !computed)
-            continue;
           if (type === "Property" && k === "key" && !computed) continue;
           for (const x of Array.isArray(v) ? v : [v])
             if (isNode(x) && !(/^TS/.test(x.type) && !wrapped.test(x.type)))
@@ -1991,24 +2467,26 @@ export function readingOf(source: Source, subject: Subject): Reading {
     at: At,
   ): void {
     const to = bare((n.left ?? n.argument) as Node) as Node,
+      right = () => termOf(n.right as Node, halfway([n.right as Node], names)),
       where = at.through.join(" → ");
-    if (n.right) expression(n.right as Node, when, names, at);
+    // 代入の先は、値より前に決まる。受ける形の中の先は、受けるときに決まる。
+    if (to.type === "MemberExpression") expression(to, when, names, at);
+    if (n.right) {
+      const old = termOf(to, names),
+        then =
+          n.operator === "&&="
+            ? [old]
+            : n.operator === "||="
+              ? [not(old)]
+              : n.operator === "??="
+                ? [absent(old)]
+                : [];
+      expression(n.right as Node, [...when, ...then], names, at);
+    }
     if (/Pattern$/.test(to.type)) {
-      if (failsIn(to, names))
-        raise(
-          [
-            {
-              by: "throw",
-              when: [
-                make("text", `${said(to)} が途中で失敗したとき`, [], {
-                  site: siteOf(to),
-                }),
-              ],
-            },
-          ],
-          when,
-        );
-      assign(to, termOf(node(n, "right"), names), names, at);
+      for (const x of inside(to))
+        if (x.type === "MemberExpression") expression(x, when, names, at);
+      assign(to, right(), when, names, at);
       return;
     }
     if (to.type !== "Identifier") {
@@ -2025,14 +2503,42 @@ export function readingOf(source: Source, subject: Subject): Reading {
       names.set(name, {
         term:
           n.operator === "=" && !loose.has(name)
-            ? termOf(node(n, "right"), names)
-            : depends(name, [
-                old,
-                ...(n.right ? [termOf(n.right as Node, names)] : []),
-              ]),
+            ? right()
+            : depends(name, [old, ...(n.right ? [right()] : [])]),
+        ...(loose.has(name) ? { loose: true } : {}),
       });
     else beyond(name, at);
   }
+  /** 値を求める途中で書き直す名前を、読むたびに決まらない値にした表。先に求めた所では、まだ元の値である。 */
+  const halfway = (
+    given: readonly (Node | undefined)[],
+    names: Names,
+  ): Names => {
+    const all = given.flatMap(inside),
+      changed = new Map(names);
+    for (const x of given)
+      for (const k of x ? writes(x) : []) {
+        const b = names.get(k);
+        if (
+          b &&
+          all.filter((y) => isName(y) && named(y) === k).length >
+            all.filter((y) => boundBy(targetOf(y)).includes(k)).length
+        )
+          changed.set(k, { ...b, term: depends(k, [b.term]), loose: true });
+      }
+    return changed;
+  };
+  /** 処理と、そこから呼ぶ補助が、直に代入する名前。 */
+  const assignedIn = (f: Node, met = new Set<Node>()): readonly string[] => {
+    if (met.has(f)) return [];
+    met.add(f);
+    return inside(f).flatMap((x) => {
+      const to =
+          x.type === "CallExpression" ? bare(node(x, "callee")) : undefined,
+        act = isName(to) ? called(to.name)?.f : undefined;
+      return [...boundBy(targetOf(x)), ...(act ? assignedIn(act, met) : [])];
+    });
+  };
   /** 定義の外側の名前への代入。may は、直に書き換えず、名前のつながりから求めたとき。 */
   function beyond(name: string, at: At, may = false): void {
     if (tops.has(name))
@@ -2041,16 +2547,25 @@ export function readingOf(source: Source, subject: Subject): Reading {
       );
   }
   /** 受ける形への代入。 */
-  function assign(to: Node, value: Term, names: Names, at: At): void {
+  function assign(
+    to: Node,
+    value: Term,
+    when: readonly Term[],
+    names: Names,
+    at: At,
+  ): void {
     const old = new Map(names);
-    bind(to, value, names, loose);
-    for (const k of made(to)) {
+    take(to, value, when, names, at, loose);
+    for (const k of boundBy(to)) {
       const before = old.get(k);
       if (!before) {
         names.delete(k);
         beyond(k, at);
       } else if (loose.has(k))
-        names.set(k, { term: depends(k, [before.term, value]) });
+        names.set(k, {
+          term: depends(k, [before.term, value]),
+          loose: true,
+        });
     }
   }
   /** 渡した関数の中。何回呼ばれるかは分からない。 */
@@ -2071,27 +2586,58 @@ export function readingOf(source: Source, subject: Subject): Reading {
         }),
   ): void {
     for (const x of mentions(f, nowhere)) met.add(x.at.start);
-    if (!acts(f, names) && !(every && failsIn(f.body, names))) return;
-    const inner = new Map(names);
+    if (!acts(f, names) && !(every && failsInside(f, names))) return;
+    const inner = new Map(names),
+      then = [...when, each],
+      kept = [...raised_];
     for (const [i, p] of nodes(f, "params").entries())
-      bind(
+      take(
         p,
         make("item", i ? "番号" : "一件", from, { site: `${siteOf(f)}.${i}` }),
+        then,
         inner,
+        at,
       );
     blur(f, inner);
-    const failed = run(f, [...when, each], inner, at);
-    if (every && !f.async) raise(failed, [...when, each]);
+    // すぐに呼ぶと決まっていない処理は、いまの処理の続きより後に動き得る。
+    const failed = run(
+      f,
+      then,
+      inner,
+      every && !soon.test(by)
+        ? at
+        : { ...at, line: { into: tail(soon.test(by)) } },
+    );
+    if (every && !f.async) raise(failed, then);
+    else raised_ = kept;
+  }
+  /** 何を指すかが分からない名前として隠した表。外側に同じ名前があっても、別のものとして読む。 */
+  const hidden = (by: readonly string[], names: Names): Names => {
+    if (!by.length) return names;
+    const inner = new Map(names);
+    for (const k of by) inner.set(k, { term: depends(k, []) });
+    return inner;
+  };
+  /** 関数を呼ぶと、途中で失敗し得るか。 */
+  function failsInside(
+    f: Node,
+    names: Names,
+    own: ReadonlyMap<string, Node> = new Map(),
+    met?: Set<Node>,
+  ): boolean {
+    const params = nodes(f, "params").flatMap(boundBy);
+    return failsIn([f.body, f.params], hidden(params, names), own, met);
   }
   /** 呼ぶ先の名前を読み、途中で失敗し得るか。受け止める失敗と、中で作るだけの処理は数えない。 */
   function failsIn(
     n: unknown,
-    names: Names,
+    outer: Names,
     own: ReadonlyMap<string, Node> = new Map(),
     /** 読んだ処理。失敗し得るものが見つかれば、そこで終わるため、二度は読まない。 */
     met: Set<Node> = new Set(),
   ): boolean {
-    const inner = new Map(own);
+    const inner = new Map(own),
+      others: string[] = [];
     for (const d of inside(n)) {
       const f =
         d.type === "VariableDeclarator"
@@ -2099,12 +2645,42 @@ export function readingOf(source: Source, subject: Subject): Reading {
           : d.type === "FunctionDeclaration"
             ? d
             : undefined;
-      if (isFunction(f)) for (const k of made(node(d, "id"))) inner.set(k, f);
+      if (isFunction(f))
+        for (const k of boundBy(node(d, "id"))) inner.set(k, f);
+      else if (d.type === "VariableDeclarator")
+        others.push(...boundBy(node(d, "id")));
+      else if (d.type === "CatchClause" && d.param)
+        others.push(...boundBy(node(d, "param")));
     }
+    // 後から替わる名前は、初めの処理を指すとは限らない。
+    for (const d of inside(n))
+      for (const k of boundBy(targetOf(d))) {
+        inner.delete(k);
+        others.push(k);
+      }
+    const names = hidden(
+      others.filter((k) => !inner.has(k)),
+      outer,
+    );
     const enters = (f: Node | undefined): boolean => {
         if (!isFunction(f) || f.async || met.has(f)) return false;
         met.add(f);
-        return failsIn([f.body, f.params], names, inner, met);
+        return failsInside(f, names, inner, met);
+      },
+      /** 呼ぶ相手か、渡した処理が、失敗し得るか。 */
+      reaches = (raw: Node | undefined): boolean => {
+        const x = bare(raw);
+        if (!x || /Literal$/.test(x.type)) return false;
+        if (isFunction(x)) return enters(x);
+        if (x.type === "ConditionalExpression")
+          return (
+            reaches(node(x, "consequent")) || reaches(node(x, "alternate"))
+          );
+        if (x.type === "LogicalExpression")
+          return reaches(node(x, "left")) || reaches(node(x, "right"));
+        if (!isName(x)) return unsafe();
+        const act = actOf(named(x), names, inner);
+        return act ? enters(act) : unsure(named(x), names) && unsafe();
       },
       walk = (x: unknown): boolean => {
         if (Array.isArray(x)) return x.some(walk);
@@ -2117,39 +2693,61 @@ export function readingOf(source: Source, subject: Subject): Reading {
           return false;
         if (isFunction(x)) return enters(x);
         if (/^(?:Call|New)Expression$/.test(x.type)) {
-          const to = bare(node(x, "callee"));
-          if (to?.type === "Identifier") {
-            const act = actOf(named(to), names, inner);
-            if (act ? enters(act) : unsure(named(to), names) && unsafe())
-              return true;
-          } else if (to?.type === "MemberExpression") {
-            const by = to.computed ? "" : named(node(to, "property")),
-              root = rootOf(to),
-              row = bare(nodes(x, "arguments")[actSecond.test(by) ? 1 : 0]);
+          const to = bare(node(x, "callee")),
+            args = nodes(x, "arguments"),
+            by = to?.type === "MemberExpression" ? calledFrom(to) : undefined,
+            root = rootOf(to);
+          if (to?.type !== "MemberExpression") {
+            if (reaches(to)) return true;
+          } else if (
+            boxed(root) ||
+            (!(by !== undefined && trusty(by)) &&
+              (root === undefined || unsure(root, names)))
+          ) {
+            if (unsafe()) return true;
+          } else if (by !== undefined && rows_(by)) {
+            if (reaches(args[actSecond.test(by) ? 1 : 0])) return true;
+          }
+          const name = by ?? (isName(to) ? named(to) : "");
+          // 渡した関数を呼ぶ、外の決まった処理。広げた引数は、どの位置に関数があるかが分からない。
+          if (calling.test(name) && !rows_(name)) {
             if (
-              boxed(root) ||
-              (!standard(by) && root !== undefined && unsure(root, names))
-            ) {
-              if (unsafe()) return true;
-            } else if (atOnce.test(by) && isName(row)) {
-              const act = actOf(named(row), names, inner);
-              if (act ? enters(act) : unsure(named(row), names) && unsafe())
-                return true;
-            }
+              reaches(args[calledSecond.test(name) ? 1 : 0]) ||
+              args.some((y) => y.type === "SpreadElement" && reaches(y))
+            )
+              return true;
           }
         }
-        return Object.values(x).some(
-          (y) => !!y && typeof y === "object" && walk(y),
+        return Object.entries(x).some(
+          ([k, y]) =>
+            !!y &&
+            typeof y === "object" &&
+            (x.computed || (k !== "property" && k !== "key")) &&
+            walk(y),
         );
       };
     return walk(n);
   }
   /** 定義が受け取ったものでも、外の決まった名前でもなく、何を指すかが分からない名前か。 */
-  const unsure = (k: string, names: Names): boolean =>
-    (!(k in globalThis) || names.has(k) || tops.has(k)) &&
-    !pure.has(k) &&
-    !isMethod(k) &&
-    !/^(?:prop|state|get|method)$/.test(names.get(k)?.term.op ?? "");
+  const unsure = (k: string, names: Names): boolean => {
+    const own = names.get(k);
+    return own
+      ? !/^(?:prop|state|get|method)$/.test(own.term.op)
+      : (!(k in globalThis) || tops.has(k)) && !pure.has(k) && !isMethod(k);
+  };
+  /** 外の決まった処理を、名前を書いて直に呼び、渡した関数を呼ばないものか。 */
+  const settledCall = (callee: Node, name: string, names: Names): boolean => {
+    const root = rootOf(callee);
+    return (
+      root !== undefined &&
+      root in globalThis &&
+      !unsure(root, names) &&
+      callee.type === "MemberExpression" &&
+      !callee.computed &&
+      !calling.test(name) &&
+      !/^(?:call|bind)$/.test(name)
+    );
+  };
   /** 名前で呼ぶ処理の本文。 */
   const actOf = (
     k: string,
@@ -2168,7 +2766,7 @@ export function readingOf(source: Source, subject: Subject): Reading {
       // 求める途中で同じことを問われたら、ほかの処理の答えで決まる。
       handedFails = false;
       handedFails = handed().some(
-        (f) => isFunction(f) && !f.async && failsIn(f.body, new Map()),
+        (f) => isFunction(f) && !f.async && failsInside(f, new Map()),
       );
     }
     return handedFails;
@@ -2178,11 +2776,13 @@ export function readingOf(source: Source, subject: Subject): Reading {
     params: readonly Node[],
     args: readonly Term[],
     names: Names,
-  ): boolean =>
-    params.some(
+  ): boolean => {
+    const inner = hidden(params.flatMap(boundBy), names);
+    return params.some(
       (p, i) =>
-        failsIn(p, names) && !(p.type === "AssignmentPattern" && args[i]),
+        failsIn(p, inner) && !(p.type === "AssignmentPattern" && args[i]),
     );
+  };
   /** いま読む処理の中で、本文へ入った数。 */
   let runs_ = 0;
   /** 関数の本文を読む。途中で終わる道は、その関数の中だけのもの。 */
@@ -2192,6 +2792,8 @@ export function readingOf(source: Source, subject: Subject): Reading {
     names: Names,
     at: At,
   ): readonly Exit[] {
+    const held = waits_;
+    waits_ = false;
     runs_ += 1;
     if (runs_ > most) {
       unread.add(
@@ -2202,29 +2804,58 @@ export function readingOf(source: Source, subject: Subject): Reading {
     const body = bare(f.body as Node) as Node,
       // 呼ぶ前に起きた失敗（渡す値を求める処理など）は、この関数の失敗ではない。
       mine = raised(),
-      here = [...when, ...mine.map((e) => not(and(e.when)))];
+      // 一つずつ返す関数は、呼んだだけでは動かない。
+      later = f.generator
+        ? [
+            make("text", `${said(f)} の返す値を読んだとき`, [], {
+              site: siteOf(f),
+            }),
+          ]
+        : [],
+      here = [...when, ...mine.map((e) => not(and(e.when))), ...later];
+    if (f.generator)
+      unread.add(`${at.through.join(" → ")} の、一つずつ返す関数 ${said(f)}`);
+    // 待つ処理は、待った所から先だけが後で動く。呼んだ側の続きは、そのまま進む。
+    if (f.async)
+      at = {
+        ...at,
+        line: {
+          into: at.line.into,
+          ...(held || at.through.length < 2 ? {} : { free: here.length }),
+        },
+      };
     let failed: readonly Exit[];
     if (body.type === "BlockStatement")
       failed = block(nodes(body, "body"), here, names, at).filter(
         (e) => e.by === "throw",
       );
     else {
+      heed(body, here, at);
       expression(body, here, names, at);
       failed = raised();
     }
     raised_ = [...mine];
-    return failed;
+    return later.reduce<readonly Exit[]>((all, x) => under(x, all), failed);
   }
-  /** 「?.」で呼ぶときの、あるかどうか。 */
-  const perhaps = (t: Term, optional: boolean): Term[] => {
-    const found: Term[] = optional ? [t] : [];
-    for (
-      let x: Term | undefined = t;
-      x && /^(?:member|index|call)$/.test(x.op);
-      x = x.of[0]
-    )
-      if (x.op === "member" && x.name.startsWith("?"))
-        found.unshift(x.of[0] as Term);
+  /** 値がないか。 */
+  const absent = (t: Term): Term =>
+    or([same(t, nothing()), same(t, lit(null))]);
+  /** 「?.」のつながりが、そこまで続く条件。内側から順に並べる。 */
+  const perhaps = (n: Node, names: Names): Term[] => {
+    const found: Term[] = [];
+    for (let x = n; /^(?:Call|Member)Expression$/.test(x.type); ) {
+      const to = bare(
+        node(x, x.type === "CallExpression" ? "callee" : "object"),
+      );
+      if (!to) break;
+      if (x.optional) {
+        const t = termOf(to, names);
+        // 置いた部品と受け取った処理は、あるときだけ呼ぶものとして示す。
+        if (!/^(?:object|list|function|method)$/.test(reduce(t).op))
+          found.unshift(placed(t) || received(t) ? t : not(absent(t)));
+      }
+      x = to;
+    }
     return found;
   };
   /** 置いた部品を指す式か。 */
@@ -2266,6 +2897,8 @@ export function readingOf(source: Source, subject: Subject): Reading {
       : placedAs(from);
   }
   function call(n: Node, when: readonly Term[], names: Names, at: At): void {
+    const held = waits_;
+    waits_ = false;
     const callee = bare(node(n, "callee")) as Node,
       given = nodes(n, "arguments"),
       bound =
@@ -2273,7 +2906,7 @@ export function readingOf(source: Source, subject: Subject): Reading {
       f = calleeOf(n, names),
       where = at.through.join(" → "),
       step = (x: Pick<Step, "kind" | "name"> & Partial<Step>) =>
-        at.into.push({
+        at.line.into.push({
           args: argsOf(n, names),
           later: at.later,
           through: at.through,
@@ -2293,39 +2926,45 @@ export function readingOf(source: Source, subject: Subject): Reading {
     };
     met.add(callee.start);
     if (f.op === "method" && f.name === "afterUpdate") {
-      const after = bare(given[0]);
+      const to = bare(given[0]),
+        after = isName(to) ? actOf(to.name, names) : to;
       if (!isFunction(after)) {
-        unread.add(`${where} の afterUpdate`);
+        doubt(`${where} の afterUpdate`);
         return;
       }
-      for (const x of mentions(after, nowhere)) met.add(x.at.start);
+      for (const x of mentions([to, after], nowhere)) met.add(x.at.start);
       const inner = new Map(names);
       // 表示が替わった後に置かれている部品は、替わる前と違い得る。
       for (const [k, b] of inner)
         if (b.term.op === "prop" && placedIn(b.term))
-          inner.set(k, { term: make("prop", `${b.term.name}（更新後）`) });
+          inner.set(k, { term: updated(b.term) });
       run(after, when, inner, { ...at, later: true });
       return;
     }
-    const rows = callee.type === "MemberExpression" ? [f.of[0] as Term] : [];
+    const rows = callee.type === "MemberExpression" ? [f.of[0] as Term] : [],
+      // 「?.」で止まれば、引数も求めない。
+      sure = [...when, ...perhaps(n, names)];
+    if (f.op !== "method" && callee.type === "MemberExpression")
+      expression(callee, when, names, at);
     for (const x of given) {
       const g = bare(x);
-      if (!isFunction(g)) expression(x, when, names, at);
+      if (!isFunction(g)) expression(x, sure, names, at);
       else if (f.op === "method" && setters.has(f.name)) {
         for (const y of mentions(g, nowhere)) met.add(y.at.start);
         if (acts(g, names))
-          unread.add(`${where} が、${f.name} へ渡す関数の中で処理を呼ぶ`);
+          doubt(`${where} が、${f.name} へ渡す関数の中で処理を呼ぶ`);
       } else
         within(
           g,
           rows,
-          when,
+          sure,
           names,
           at,
           said(callee),
-          atOnce.test(f.name.replace("?", "")),
+          rows_(f.name.replace("?", "")),
         );
     }
+    const seen = halfway(given, names);
     const local = isFunction(callee) ? callee : bound?.local;
     if (local) {
       const name = isFunction(callee) ? "その場の処理" : named(callee);
@@ -2334,38 +2973,35 @@ export function readingOf(source: Source, subject: Subject): Reading {
         return;
       }
       const inner = new Map(names),
-        args = argsOf(n, names),
-        kept = trail;
+        args = argsOf(n, seen),
+        through = [...at.through, `${name}()`],
+        kept = trail,
+        failures = [...raised_];
       // 名前の付いた関数の式は、その名前で自分を呼べる。
       if (local.type === "FunctionExpression" && local.id)
         declare(local, inner);
       trail += `/${n.start}`;
       for (const [i, p] of nodes(local, "params").entries())
-        bind(
+        take(
           p,
           p.type === "RestElement"
             ? list(args.slice(i))
             : (args[i] ?? nothing()),
+          when,
           inner,
+          { ...at, through },
           loose,
         );
-      if (!local.async && defaultsFail(nodes(local, "params"), args, inner))
-        fails(name);
-      const failed = run(local, when, inner, {
-        ...at,
-        through: [...at.through, `${name}()`],
-      });
+      waits_ = held;
+      const failed = run(local, when, inner, { ...at, through });
       // 待たない処理の失敗は、呼んだ側の続きを止めない。
-      if (!local.async) raise(failed, when);
+      if (local.async) raised_ = failures;
+      else raise(failed, when);
       trail = kept;
       return;
     }
     if (f.op !== "method") {
-      if (callee.type === "MemberExpression") {
-        expression(node(callee, "object"), when, names, at);
-        if (callee.computed)
-          expression(node(callee, "property"), when, names, at);
-      } else if (callee.type !== "Identifier")
+      if (!/^(?:MemberExpression|Identifier)$/.test(callee.type))
         expression(callee, when, names, at);
       const name = f.name.replace("?", "");
       // 置いた部品の一覧を絞るだけの呼出しは、部品の処理ではない。
@@ -2389,13 +3025,19 @@ export function readingOf(source: Source, subject: Subject): Reading {
           !names.has(named(callee)) &&
           !tops.has(named(callee));
       if (isFunction(known)) {
+        // 呼んだ補助が、さらに呼ぶ補助の中までは見ない。
+        for (const k of new Set([...changedOf(known), ...assignedIn(known)]))
+          if (!isFunction(tops.get(k))) beyond(k, at);
         if (
           !known.async &&
-          (failsIn(known.body, names) ||
-            defaultsFail(nodes(known, "params"), argsOf(n, names), names))
+          (failsIn(
+            known.body,
+            hidden(nodes(known, "params").flatMap(boundBy), names),
+          ) ||
+            defaultsFail(nodes(known, "params"), argsOf(n, seen), names))
         )
           fails(named(callee));
-      } else if (atOnce.test(name) && !boxed(rootOf(callee))) {
+      } else if (rows_(name) && !boxed(rootOf(callee))) {
         const row =
           to?.type === "Identifier" ? actOf(named(to), names) : undefined;
         if (
@@ -2403,30 +3045,31 @@ export function readingOf(source: Source, subject: Subject): Reading {
           !isFunction(to) &&
           !/Literal$/.test(to.type) &&
           (isFunction(row)
-            ? !row.async && failsIn(row.body, names)
+            ? !row.async && failsInside(row, names)
             : !(to.type === "Identifier" && !unsure(named(to), names)) &&
               unsafe())
         )
           fails(said(to));
       } else if (
-        !act &&
+        (!act || homemade.has(name)) &&
         !mine &&
-        (!standard(name) || boxed(rootOf(callee))) &&
+        (!trusty(name) || boxed(rootOf(callee))) &&
+        !settledCall(callee, name, names) &&
         unsafe()
       )
         fails(said(callee));
       if (
         !act &&
         !standard(name) &&
-        given.some((x) => termOf(x, names).op === "method")
+        given.some((x) => termOf(x, seen).op === "method")
       )
-        unread.add(`${where} が、${said(callee)} へ処理を渡す`);
+        doubt(`${where} が、${said(callee)} へ処理を渡す`);
       if (act)
         step({
           kind: act,
           name,
           callee: f,
-          when: [...when, ...perhaps(f, !!n.optional)],
+          when: sure,
         });
       const root = rootOf(callee);
       if (
@@ -2445,7 +3088,7 @@ export function readingOf(source: Source, subject: Subject): Reading {
     if (given.some((x) => x.type === "SpreadElement"))
       unread.add(`${where} が ${name} へ、広げた引数を渡す`);
     if (name === "ask" && asks) {
-      const [kind = nothing(), ...rest] = argsOf(n, names);
+      const [kind = nothing(), ...rest] = argsOf(n, seen);
       for (const { when: more, value } of choices(kind))
         step({
           kind: "ask",
@@ -2460,12 +3103,12 @@ export function readingOf(source: Source, subject: Subject): Reading {
     const state = setters.get(name);
     if (state !== undefined) {
       const g = bare(given[0]),
-        old = make("arg", `前の ${state}`),
+        old = prior(state),
         value = isFunction(g)
-          ? (termOf(g, names).apply?.([old]) ??
-            depends(`${state} の新しい値`, [old, termOf(g, names)]))
+          ? (termOf(g, seen).apply?.([old]) ??
+            depends(`${state} の新しい値`, [old, termOf(g, seen)]))
           : given[0]
-            ? termOf(given[0], names)
+            ? termOf(given[0], seen)
             : nothing();
       step({ kind: "write", name: state, args: [value] });
       return;
@@ -2487,18 +3130,16 @@ export function readingOf(source: Source, subject: Subject): Reading {
       unread.add(`処理 ${name} の本文`);
       return;
     }
-    const kept = trail;
+    const kept = trail,
+      failures = [...raised_];
     trail += `/${n.start}`;
-    if (
-      !g.async &&
-      defaultsFail(nodes(g, "params").slice(1), argsOf(n, names), names)
-    )
-      fails(name);
-    const { failed } = enter(g, argsOf(n, names), name, when, {
+    waits_ = held;
+    const { failed } = enter(g, argsOf(n, seen), name, when, {
       ...at,
       through: [...at.through, name],
     });
-    if (!g.async) raise(failed, when);
+    if (g.async) raised_ = failures;
+    else raise(failed, when);
     trail = kept;
   }
   /** 条件で分かれる値を、条件ごとに分ける。表から選ぶ値は、表にあるものに分ける。 */
@@ -2553,7 +3194,7 @@ export function readingOf(source: Source, subject: Subject): Reading {
     if (at.later)
       for (const [k, b] of names)
         if (b.term.op === "prop" && placedIn(b.term))
-          names.set(k, { term: make("prop", `${b.term.name}（更新後）`) });
+          names.set(k, { term: updated(b.term) });
     // ほかは、名前のつながりから、書き換え得るとしたもの。
     const plain = rewritten(f.body);
     for (const [k, b] of names)
@@ -2570,7 +3211,7 @@ export function readingOf(source: Source, subject: Subject): Reading {
       if (!names.has(k) && !isFunction(tops.get(k)))
         beyond(k, at, !plain.has(k));
     for (const [i, x] of params.entries())
-      bind(x, args[i] ?? rest(i), names, loose);
+      take(x, args[i] ?? rest(i), when, names, at, loose);
     const failed = run(f, when, names, at);
     loose = kept;
     return { scope, failed };
@@ -2602,19 +3243,42 @@ export function readingOf(source: Source, subject: Subject): Reading {
       }),
     );
     runs_ = 0;
+    raised_ = [];
+    tails = [];
+    waits_ = false;
+    doubted = false;
+    if (patched) doubt(`${name} が使い得る、差し替えた標準の処理`);
     const into: Step[] = [],
       { scope } = enter(
         f,
         params.map((k) => make("arg", k)),
         name,
         [],
-        { through: [name], later: false, into },
+        { through: [name], later: false, line: { into } },
       );
     // 本文に書いた処理の名前は、必ずどこかで読むはず。読んでいなければ、読み漏らしとして示す。
     for (const x of mentions(f.body, nowhere))
       if (scope.get(x.name)?.term.op === "method" && !met.has(x.at.start))
-        unread.add(`${name} の中で読めない ${x.name}`);
-    return { params, steps: settled(into) };
+        doubt(`${name} の中で読めない ${x.name}`);
+    // 後で動く処理どうしの順は決まらない。最後に書くものを、確定と示さない。
+    const order = new Map<string, number>();
+    for (const { steps, sure } of tails)
+      for (const k of new Set(
+        steps.flatMap((x) => (sure && x.kind === "write" ? [x.name] : [])),
+      ))
+        order.set(k, (order.get(k) ?? 0) + 1);
+    for (const [k, n] of order)
+      if (n > 1) doubt(`${name} の、後で動く処理どうしが ${k} を書く順`);
+    const all = [into, ...tails.map((x) => x.steps)].flat(),
+      unless = make("text", "追わない書き方が、結果を変えないとき", [], {
+        site: own,
+      });
+    return {
+      params,
+      steps: settled(
+        doubted ? all.map((x) => ({ ...x, when: [...x.when, unless] })) : all,
+      ),
+    };
   };
   /** 共通の処理が本体を持つもの。読めなかった所には数えない。 */
   const shared = new Set<string>(
@@ -2626,7 +3290,7 @@ export function readingOf(source: Source, subject: Subject): Reading {
       source.agreement(k, key)?.value as Node | undefined,
     );
     return isFunction(f)
-      ? [resultOf(f, [args]) ?? depends("再確認", [args])]
+      ? [answerOf(f, [args], `${k} の再確認`) ?? depends("再確認", [args])]
       : [];
   };
   /** 確認を出した後に、その対象が変わったか。 */
@@ -2673,7 +3337,7 @@ export function readingOf(source: Source, subject: Subject): Reading {
     initial: (k) => {
       const f = source.functionOf(source.initial(k)?.value as Node | undefined);
       return isFunction(f)
-        ? (resultOf(f, []) ?? depends(k, []))
+        ? (answerOf(f, [], `${k} の初めの値`) ?? depends(k, []))
         : literal(states[k]?.default);
     },
     range: (k) => {
@@ -2712,7 +3376,7 @@ export function readingOf(source: Source, subject: Subject): Reading {
       return known.get(k);
     },
     confirm: (k) => {
-      const args = make("arg", "確認"),
+      const args = confirmed(),
         f = source.functionOf(
           source.agreement(k, "confirm")?.value as Node | undefined,
         );
@@ -2729,7 +3393,7 @@ export function readingOf(source: Source, subject: Subject): Reading {
       const f = source.functionOf(
         source.guard("when")?.value as Node | undefined,
       );
-      return (isFunction(f) && resultOf(f, [])) || depends("未保存の入力", []);
+      return answerOf(f, [], "未保存の条件") ?? depends("未保存の入力", []);
     },
     unread: () => [...unread],
   };
@@ -2743,22 +3407,18 @@ export const literal = (v: unknown): Term =>
       ? object(Object.entries(v).map(([k, x]) => [k, literal(x)]))
       : lit(v);
 /** 成り立たない道を外し、分かり切った条件を消し、同じものを一つにする。 */
-export function settled(
-  steps: readonly Step[],
-  given: readonly Term[] = [],
-): readonly Step[] {
+function settled(steps: readonly Step[]): readonly Step[] {
   const seen = new Set<string>(),
     /** 同じ相手への、直前の処理。間に別の値を挟めば、同じ書込みでも後のものが残る。 */
     last = new Map<string, string>();
   return steps.flatMap((s) => {
-    const known = new Known(given),
-      from = known.list.length;
+    const known = new Known([]);
     for (const x of s.when) known.add(x);
     if (known.dead) return [];
     const simple = (t: Term) => reduce(known.under(reduce(t))),
       made: Step = {
         ...s,
-        when: known.list.slice(from),
+        when: known.list,
         args: s.args.map(simple),
         ...(s.callee ? { callee: s.callee } : {}),
       },
@@ -2773,7 +3433,7 @@ export function settled(
     const to = made.kind === "ask" ? "ask" : `${made.kind} ${made.name}`;
     // 前の値から求める更新は、続けて行うたびに値が変わる。
     const again = made.args.some((x) =>
-      [...readsOf(x)].some((y) => y.startsWith("arg 前の ")),
+      [...readsOf(x)].some((y) => priorIn(y) !== undefined),
     );
     if (!again && seen.has(key) && last.get(to) === key) return [];
     seen.add(key);

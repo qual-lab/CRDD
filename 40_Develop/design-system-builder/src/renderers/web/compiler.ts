@@ -10,16 +10,23 @@ import { sources } from "@product/sources";
 import { type Held, idOf, within } from "../../contracts/attributes.ts";
 import { isFormula, type RGBA } from "../../contracts/color.ts";
 import { must } from "../../contracts/must.ts";
-import { convert, flatColor } from "../../contracts/token-types.ts";
+import { convert, type Fill, flatColor } from "../../contracts/token-types.ts";
 import { logical } from "../../registry/logical.ts";
 import {
+  conditioned,
+  situations,
   layeredOf,
   type Open,
   type Resolved,
   resolve,
   thresholds,
 } from "../../resolver/resolve.ts";
-import { cssColor, formulaCSS, layerable } from "./bindings.ts";
+import {
+  cssColor,
+  formulaCSS,
+  layerable,
+  materialVariable,
+} from "./bindings.ts";
 import { complete } from "./compose.ts";
 import { type Connected, type Connection, connect } from "./connect.ts";
 import { bindings, stylesheet } from "./stylesheet.ts";
@@ -120,6 +127,24 @@ function undrawable(
       `層のある塗りを描けない場所がある（一色の塗りだけを描ける）\n${wrong.join("\n")}`,
     );
 }
+/** 塗りが持つ層の数の最大。 */
+const deepest = (
+  r: Resolved,
+  layered: ReadonlyMap<string, readonly string[]>,
+): number =>
+  Math.max(
+    0,
+    ...[...layered].flatMap(([id, on]) =>
+      on.flatMap((at) => {
+        const [brand = "", theme = ""] = at.split("/");
+        return situations.map(
+          (c) =>
+            (must(conditioned(r, { brand, theme }, c)[id]).$value as Fill)
+              .length,
+        );
+      }),
+    ),
+  );
 /** 値を決める式の CSS。層のある塗りは、層と色の点の順に並べる。 */
 const expressionsOf = (open: Open): Record<string, string | string[]> =>
   Object.fromEntries(
@@ -155,10 +180,13 @@ export function compile(
     narrowWidth: thresholds.narrow.maxWidth,
     entries: dressed(web, entries),
     faces: facesOf(web),
-    css: stylesheet(r, bindings(web, r.near, has, layered.size > 0), has, {
-      canvas: prefix + base.canvas,
-      styles: sources.styles,
-    }),
+    css: stylesheet(
+      r,
+      bindings(web, r.near, has, deepest(r, layered)),
+      has,
+      { canvas: prefix + base.canvas, styles: sources.styles },
+      web.drawn.some((x) => x.cssProperty === materialVariable),
+    ),
     /** 一色で決まらない塗り → ブランド・テーマ。 */
     layered: Object.fromEntries(layered),
     brands: Object.fromEntries(

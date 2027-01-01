@@ -108,9 +108,16 @@ const allowed: readonly {
     reason: "公開入力と状態の標準値の項目（default）。テーマの名前ではない",
   },
   {
+    word: "default",
+    files:
+      /^(?:contracts\/materials\.ts|renderers\/web\/material\/index\.tsx)$/,
+    code: /"required", "default", "min"|\["default", "min", "max"\]|required と default は|`default が|\b(?:x|p)\.default\b/,
+    reason: "質感の値の標準値の項目（default）。テーマの名前ではない",
+  },
+  {
     word: "Identifier",
     files: /^flow\/read\.ts$/,
-    code: /^case "Identifier":(?: \{)?$|\b(?:n|at|f|id|to|x|callee)\??\.type [!=]== "Identifier"/,
+    code: /^case "Identifier":(?: \{)?$|\(\?:MemberExpression\|Identifier\)|\b(?:n|at|f|id|to|x|callee)\??\.type [!=]== "Identifier"/,
     reason: "定義の本文を読む構文木の種類。部品の名前ではない",
   },
   {
@@ -134,7 +141,7 @@ const allowed: readonly {
   },
   {
     word: "Identifier",
-    files: /^build\/(?:generate|rules)\.ts$/,
+    files: /^(?:build\/(?:generate|rules)|flow\/source)\.ts$/,
     code: /(?:\.type [!=]==|\{ type:|case) "Identifier"|"JSXIdentifier" \|\| n\?\.type === "Identifier"/,
     reason: "構文の木の節の種類。部品の名前ではない",
   },

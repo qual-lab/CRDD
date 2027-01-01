@@ -62,6 +62,14 @@
   "draft": "選択解除",
   "description": "選んだ項目をすべて外す操作。検索や絞り込みは変えない"
  },
+ "Action.Clear": {
+  "draft": "クリア",
+  "description": "入力した値を空にする操作。入力中の変更を捨てる「破棄」、条件を戻す「絞り込みを解除」とは違う"
+ },
+ "Action.Confirm": {
+  "draft": "確定",
+  "description": "選びかけの内容を値にする操作。保存や送信ではない"
+ },
  "State.Required": {
   "draft": "必須",
   "description": "入力が必要な項目の読み上げの説明"
@@ -444,6 +452,135 @@
    "end": {
     "type": "text",
     "example": "8月"
+   }
+  }
+ },
+ "Calendar.Open": {
+  "draft": "{label}の日付を選ぶ",
+  "description": "日付を選ぶ面を開く操作の読み上げ",
+  "parameters": {
+   "label": {
+    "type": "text",
+    "example": "提出期限",
+    "note": "入力欄の名前"
+   }
+  }
+ },
+ "Calendar.OpenWithTime": {
+  "draft": "{label}を選ぶ",
+  "description": "日付と時刻を選ぶ面を開く操作の読み上げ",
+  "parameters": {
+   "label": {
+    "type": "text",
+    "example": "提出期限",
+    "note": "入力欄の名前"
+   }
+  }
+ },
+ "Calendar.PreviousMonth": {
+  "draft": "前の月",
+  "description": "表示する月を一つ前へ送る操作。選んだ日付は変えない"
+ },
+ "Calendar.NextMonth": {
+  "draft": "次の月",
+  "description": "表示する月を一つ先へ送る操作。選んだ日付は変えない"
+ },
+ "Calendar.Year": {
+  "draft": "年",
+  "description": "表示する年を選ぶ欄の名前"
+ },
+ "Calendar.Month": {
+  "draft": "月",
+  "description": "表示する月を選ぶ欄の名前"
+ },
+ "Calendar.Today": {
+  "draft": "今日、{date}",
+  "description": "今日の日の読み上げ。見た目では文字の色と下線で示す",
+  "parameters": {
+   "date": {
+    "type": "text",
+    "example": "2026年4月15日水曜日",
+    "note": "曜日を含む日付"
+   }
+  }
+ },
+ "Calendar.ShowToday": {
+  "draft": "今日を表示",
+  "description": "今日を含む月を表示する操作。日付は選ばない"
+ },
+ "Time.Name": {
+  "draft": "時刻",
+  "description": "時刻を選ぶ部分の名前"
+ },
+ "Time.Hour": {
+  "draft": "時",
+  "description": "時を選ぶ一覧の名前"
+ },
+ "Time.Minute": {
+  "draft": "分",
+  "description": "分を選ぶ一覧の名前"
+ },
+ "Time.Open": {
+  "draft": "{label}の時刻を選ぶ",
+  "description": "時刻を選ぶ面を開く操作の読み上げ",
+  "parameters": {
+   "label": {
+    "type": "text",
+    "example": "提出期限",
+    "note": "入力欄の名前"
+   }
+  }
+ },
+ "Time.Current": {
+  "draft": "{value}、現在",
+  "description": "いまの時や分の項目の読み上げ",
+  "parameters": {
+   "value": {
+    "type": "text",
+    "example": "09",
+    "note": "2桁の時か分"
+   }
+  }
+ },
+ "Time.UseNow": {
+  "draft": "現在時刻",
+  "description": "現在時刻を選ぶ操作。確定はしない"
+ },
+ "Time.Selected": {
+  "draft": "選択中：{value}",
+  "description": "確定する前の、選びかけの日時",
+  "parameters": {
+   "value": {
+    "type": "text",
+    "example": "2026-04-15 09:30",
+    "note": "日付と時刻。まだの部分は HH:mm などの形で示す"
+   }
+  }
+ },
+ "Time.Limit": {
+  "draft": "選べる時刻は {from}〜{to}",
+  "description": "選んだ日に、時刻の範囲の制限があるときの案内",
+  "parameters": {
+   "from": {
+    "type": "text",
+    "example": "09:30",
+    "note": "時刻。ロケールによらず HH:mm"
+   },
+   "to": {
+    "type": "text",
+    "example": "18:00",
+    "note": "時刻。ロケールによらず HH:mm"
+   }
+  }
+ },
+ "Format.Refused": {
+  "draft": "「{text}」は使えないため、元の値に戻しました。",
+  "description": "書き終えた文字が、読めないか選べる範囲の外だったときの案内",
+  "parameters": {
+   "text": {
+    "type": "text",
+    "example": "2026-02-30",
+    "note": "利用者が書いた文字"
    }
   }
  },

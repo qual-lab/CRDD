@@ -270,7 +270,7 @@ export type Reading = {
   strings: Strings;
 };
 /** 画面を一つ読み終えるたびに受け取る。かかった量の計測に使う。 */
-export type Seen = (found: { flow: Flow; seconds: number }) => void;
+type Seen = (found: { flow: Flow; seconds: number }) => void;
 function viewsIn({ product, definitions, usage, strings }: Reading) {
   const { units, views } = unitsOf(product, definitions, usage.plans),
     names = new Map(

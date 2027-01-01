@@ -11,7 +11,7 @@ import { must } from "./must.ts";
 import { warn } from "./notice.ts";
 import { type Measure, measures } from "./policy.ts";
 import { prefix, type Roles } from "./roles.ts";
-import { phases, rootPart } from "./root.ts";
+import { phases, planePart, rootPart } from "./root.ts";
 import {
   isProperty,
   declared as open,
@@ -499,6 +499,14 @@ export function structure(
         !("of" in a ? /^([A-Z]\w*)?$/ : /^[A-Z]\w*(\.[A-Z]\w*)*$/).test(a.part)
       )
         throw Error(`属性不正 ${owner}:${a.part}`);
+      if (
+        "property" in a &&
+        a.property === "Material" &&
+        a.part.split(".").at(-1) !== planePart
+      )
+        throw Error(
+          `質感（Material）は、面（${planePart}）だけが持てる ${owner}:${a.part}`,
+        );
     }
     if (new Set(variants).size !== (variants?.length ?? 0))
       throw Error(`Variant の重複 ${owner}`);

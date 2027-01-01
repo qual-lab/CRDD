@@ -150,7 +150,7 @@ describe("正式な定義の閲覧", { skip, concurrency: 3 }, () => {
       await waitFor(
         () =>
           document.querySelectorAll("[data-live=background] tr[data-theme]")
-            .length === 6 &&
+            .length === 7 &&
           !!document.querySelector("[data-live=height] .gl-chain"),
       );
       assert.deepEqual(
@@ -181,7 +181,7 @@ describe("正式な定義の閲覧", { skip, concurrency: 3 }, () => {
             ),
           ].map((r) => r.dataset.theme),
         ),
-        ["default", "cosmos", "holographic", "snow", "sky", "lagoon"],
+        ["default", "cosmos", "holographic", "snow", "sky", "lagoon", "onyx"],
       );
     }));
   test("試作の表示と標本の指定は、互いに上書きしない", () =>
@@ -763,7 +763,10 @@ describe("正式な定義の閲覧", { skip, concurrency: 3 }, () => {
       // 画面は Text Field の Search を直接は置かない。
       assert.deepEqual(
         unreached,
-        [["TextField", "Icon"]].map((pair) => pair.map(idOf).join(" ")),
+        [
+          ["TextField", "Icon"],
+          ["TextField", "IconButton"],
+        ].map((pair) => pair.map(idOf).join(" ")),
       );
       assert(
         await run(
@@ -980,7 +983,8 @@ describe("正式な定義の閲覧", { skip, concurrency: 3 }, () => {
           // Button を使う Patterns は、Main Content / Base の狭い幅の「戻る」が加わり 1 から 2 になった。
           // その後 Dialog を Patterns から Components へ移した（D4）ため、Components は 6、Patterns は Main Content だけの 1 になった。
           // 構成部品を直接使う部品に限った（§5）ため、確認の操作の Button を画面が渡す Dialog が外れ、Components は 5 になった。
-          await detail([1, 1, 5, 1]);
+          // 日付と時刻の部品（Calendar・Time Picker・Date Field）が Button を置いたため、Components は 8 になった。
+          await detail([1, 1, 8, 1]);
           await tab.size(390, 900);
           try {
             await paint();

@@ -9,7 +9,6 @@ export default {
   pressed:{type:'boolean',variants:['Toggle'],note:'切替の、入っているか'},
   disabled:'boolean?',
   unavailable:{type:'boolean?',note:'いまは押せない操作として読み上げるか。焦点は受けるため、押した後に押せなくなっても焦点を失わない'},
-  title:'text?',
   children:'slot',
   expanded:{type:'boolean?',note:'この操作が開閉するものが開いているか'},
   label:{type:'text?',note:'読み上げ名。省くと中の文字を読む'}
@@ -36,10 +35,12 @@ export default {
    attr("FocusRing","Fill",solid("Base.Interactive.Focus.Color")),
    attr("FocusRing","Width","Base.Interactive.Focus.Width")
   ]},
+  // 質感は役割で決め、使う場所では指定しない。切替は、入っている間だけ付ける。
   Primary:{
    extends:{from:'Frame.Base',reason:'部品の枠に共通の属性'},
    select:{variant:'primary'},
    tokens:[
+   attr("Plane","Material","Base.Interactive.Emphasis.Material"),
    attr("Background","Fill",{"Default":solid("Base.Accent.Default.Color"),"Hover":solid("Base.Structural.Strong.Color"),"Pressed":"@Hover","Disabled":"Value.None"}),
    attr("Border","Fill",{"Default":"Value.None","Disabled":solid("Base.Structural.Outline.Color")}),
    attr("Text","Fill",{"Default":solid("Base.Accent.OnAccent.Color"),"Disabled":solid("Base.Interactive.Disabled.Color")}),
@@ -51,6 +52,7 @@ export default {
   Secondary:{
    select:{},
    tokens:[
+   attr("Plane","Material","Base.Interactive.Control.Material"),
    attr("Background","Fill",{"Default":"Value.None","Hover":solid("Base.Interactive.ActionHover.Color"),"Pressed":"@Hover","Disabled":"@Default"}),
    attr("Border","Fill",solid("Base.Structural.Outline.Color")),
    attr("Text","Fill",solid("Base.Structural.Foreground.Color"))
@@ -59,6 +61,7 @@ export default {
   Danger:{
    select:{variant:'danger'},
    tokens:[
+   attr("Plane","Material","Base.Interactive.Control.Material"),
    attr("Background","Fill",{"Default":"Value.None","Hover":solid("Opacity(Base.Functional.Danger.Color,10%)"),"Pressed":"@Hover","Disabled":"@Default"}),
    attr("Border","Fill",solid("Base.Functional.Danger.Color")),
    attr("Text","Fill",solid("Base.Functional.Danger.Color"))
@@ -69,6 +72,7 @@ export default {
    tokens:[
    // 他の操作とつないで一つの枠に収めるとき、丸める側を選ぶ。
    attr("Container","Corners","Value.All"),
+   attr("Plane","Material",{"Default":"Value.None","Selected":"Base.Interactive.Control.Material"}),
    attr("Background","Fill",{"Default":"Value.None","Hover":solid("Base.Interactive.ActionHover.Color"),"Pressed":"@Hover","Disabled":"@Default","Selected":solid("Base.Interactive.Selected.Color"),"SelectedHover":solid("Base.Interactive.SelectedHover.Color"),"SelectedPressed":"@SelectedHover","SelectedDisabled":"@Selected"}),
    attr("Border","Fill",{"Default":solid("Base.Structural.Outline.Color"),"Selected":solid("Base.Interactive.OnSelected.Color")}),
    attr("Text","Fill",{"Default":solid("Base.Structural.Foreground.Color"),"Selected":solid("Base.Interactive.OnSelected.Color")})
@@ -77,7 +81,7 @@ export default {
   'Secondary, Danger, Toggle':{extends:{from:'Primary',parts:['Container','@Frame.Base'],reason:'枠の属性は Primary と同じ'}}
  },
  composition:{part:'Button',of:'@Region',
-  props:{role:'Button',pressed:bind('pressed'),disabled:any('disabled','unavailable'),tabStop:choose('unavailable',true),title:bind('title'),label:bind('label'),expanded:bind('expanded'),onPress:event('press')},
+  props:{role:'Button',pressed:bind('pressed'),disabled:any('disabled','unavailable'),tabStop:choose('unavailable',true),label:bind('label'),expanded:bind('expanded'),onPress:event('press')},
   appearance:{Direction:'Horizontal',Align:'Center',Justify:'Center',Flow:'Inline'},
   children:[{part:'Label',of:'Text.BodyMedium',props:{lines:'Keep'},children:[{value:bind('children')}]}]
  }

@@ -32,7 +32,7 @@ export const violations = (custom, file, body) =>
       return !product.chain.some(
         (u) => u.namespace === ui && (custom || !u.inherits),
       );
-    return !/^@crdd\/design(?:\/(?:web|built-in|icons|parts))?$|^react(?:-dom)?(?:\/|$)/.test(
+    return !/^@crdd\/design(?:\/(?:web|built-in|icons|parts|material))?$|^react(?:-dom)?(?:\/|$)/.test(
       to,
     );
   });

@@ -173,6 +173,18 @@
                 "group": "背景・面"
               }
             }
+          },
+          "Material": {
+            "$type": "material",
+            "$value": {
+              "kind": "none"
+            },
+            "$description": "作業面の質感",
+            "$extensions": {
+              "design": {
+                "change": "作業面に重ねる反射をそろえる"
+              }
+            }
           }
         },
         "Raised": {
@@ -196,6 +208,27 @@
               "design": {
                 "change": "引用・コード・常設の見出し・差分の空白のように、操作と関係なく見えている面を揃える",
                 "required": "theme",
+                "group": "背景・面"
+              }
+            }
+          }
+        },
+        "Scrim": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0,
+                0,
+                0
+              ],
+              "alpha": 0.4667
+            },
+            "$description": "暗幕",
+            "$extensions": {
+              "design": {
+                "change": "対話の外側を覆う濃さを、重なる面の色と独立して調整する",
                 "group": "背景・面"
               }
             }
@@ -230,6 +263,28 @@
               "design": {
                 "change": "浮いた面の奥行きを通常面と別に調整する",
                 "required": "theme"
+              }
+            }
+          },
+          "Material": {
+            "$type": "material",
+            "$value": {
+              "kind": "none"
+            },
+            "$description": "浮動面の質感",
+            "$extensions": {
+              "design": {
+                "change": "重なる面の反射をそろえる"
+              }
+            }
+          },
+          "Blur": {
+            "$type": "dimension",
+            "$value": "{Semantic.Base.Structural.Backdrop.Blur}",
+            "$description": "浮動面の背後のぼかし",
+            "$extensions": {
+              "design": {
+                "change": "重なる面の背後だけ、作業面と別にぼかす"
               }
             }
           }
@@ -773,6 +828,18 @@
                 "change": "同じ列に並ぶ操作と表示の間隔を揃える"
               }
             }
+          },
+          "Material": {
+            "$type": "material",
+            "$value": {
+              "kind": "none"
+            },
+            "$description": "操作の質感",
+            "$extensions": {
+              "design": {
+                "change": "押す操作と現在地の反射をそろえる"
+              }
+            }
           }
         },
         "FocusInset": {
@@ -791,6 +858,22 @@
           }
         },
         "Field": {
+          "Fill": {
+            "$type": "fill",
+            "$value": [
+              {
+                "kind": "solid",
+                "color": "{Semantic.Base.Structural.Surface.Color}"
+              }
+            ],
+            "$description": "入力欄の塗り",
+            "$extensions": {
+              "design": {
+                "change": "入力する面を、押す操作や読む面と見分けられるようにする",
+                "group": "背景・面"
+              }
+            }
+          },
           "PaddingInline": {
             "$type": "dimension",
             "$value": {
@@ -925,6 +1008,20 @@
             "$extensions": {
               "design": {
                 "change": "置いた面の文字色で反応を示す操作の濃さを揃える"
+              }
+            }
+          }
+        },
+        "Emphasis": {
+          "Material": {
+            "$type": "material",
+            "$value": {
+              "kind": "none"
+            },
+            "$description": "強調する操作の質感",
+            "$extensions": {
+              "design": {
+                "change": "主となる操作の反射を、ほかの操作より強める"
               }
             }
           }

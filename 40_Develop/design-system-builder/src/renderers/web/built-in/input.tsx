@@ -1,7 +1,7 @@
 /**
  * 組み込みの入力（@Input）。
  *
- * @responsibility 文字・日付・印の入力を、ブラウザの標準の要素で受け、値の変化と確定だけを知らせる。値の判断と見せ方は定義が持つ。
+ * @responsibility 文字・印の入力を、ブラウザの標準の要素で受け、値の変化と確定だけを知らせる。値の判断と見せ方は定義が持つ。
  * @trace ARCH-000003
  */
 import {
@@ -25,8 +25,6 @@ const types = {
   Text: "text",
   Search: "search",
   Multiline: undefined,
-  Date: "date",
-  DateTime: "datetime-local",
   Checkbox: "checkbox",
   Radio: "radio",
 } as const;
@@ -46,8 +44,6 @@ type InputProps = Common &
     placeholder?: string | undefined;
     autoComplete?: string | undefined;
     rows?: number | undefined;
-    min?: string | undefined;
-    max?: string | undefined;
     checked?: boolean | undefined;
     mixed?: boolean | undefined;
     onCheck?: ((checked: boolean) => void) | undefined;
@@ -117,8 +113,6 @@ export function Input(p: InputProps) {
       placeholder: p.placeholder,
       autoComplete: p.autoComplete,
       rows: p.rows,
-      min: p.min,
-      max: p.max,
       onChange: (e: ChangeEvent<Element>) => p.onEdit?.(e.currentTarget.value),
     });
   return createElement(role === "Multiline" ? "textarea" : "input", attributes);

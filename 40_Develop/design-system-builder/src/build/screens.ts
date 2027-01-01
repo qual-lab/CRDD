@@ -179,6 +179,7 @@ export function writeScreens(
           s.id,
           Object.entries(viewsFor(s)).map(([k, title]) => ({
             name: title,
+            ...(k === "single" ? { alone: true } : {}),
             path: `${from(s.path)}?view=${encodeURIComponent(k)}`,
           })),
         ]),
@@ -192,20 +193,12 @@ export function writeScreens(
       title,
       {},
       {},
-      '<div class="doc"><main data-flow>\n<div class="top"><div><div class="eyebrow">' +
-        ui.id +
-        "</div><h1>" +
-        escapeHtml(title) +
-        "</h1></div></div>\n" +
-        '<section id="flow"><h2>画面遷移</h2><p>UI と画面の定義を読み取って作った図です。場面は、行き先として分かり、そこで確認や操作ができる表示の単位です。同時に見える並べ方の違いは、一つの場面として扱います。画面・操作・規則を選ぶと、条件・渡す値・行き先・区分の理由を確かめられます。選んだ画面と絞り込みは、見方を替えても保ちます。</p>' +
-        '<nav class="flowModes" data-flow-modes aria-label="画面遷移の見方"></nav>' +
-        '<div class="controls" data-flow-tools></div>' +
-        '<div class="flowMap" data-flow-board></div>' +
-        '<div class="flowDetail" data-flow-detail aria-live="polite"></div><div data-flow-list></div></section>\n' +
-        '<section id="messages"><h2>確認・通知の一覧</h2><p>UI と画面が名前を付けて書いた Message です。優先順位は Critical・High・Normal・Low の順で、同じ順位の中は数の大きいものを先に見せます。画面の中の結果・誤り・空の表示は含みません。</p><div data-flow-messages></div></section>\n' +
-        '<section id="limits"><h2>定義だけでは決まらない所</h2><p>「確定」は定義だけで決まる移動、「条件付き」は示した条件が成り立つときの移動、「候補」は値を一つに決められず、あり得る行き先の一つです。「外部決定」は、組み込む側か要求の答えが決める続きで、ここでは確定しません。「未解決」は、定義の書き方を読み取れなかった操作で、下に理由を示します。同じ画面のまま対象だけが替わる変更と、焦点・スクロールだけの変化は、移動として示しません。業務仕様（BHV）との明示の対応がないものは、結び付けずに残しています。</p><div data-flow-limits></div></section>\n' +
+      `<main class="flowPage" data-flow><h1 class="flowTitle">${escapeHtml(title)}<small>${ui.id}</small></h1>\n` +
+        "<div data-flow-desk></div>\n" +
+        '<section id="messages" class="doc flowSheet" tabindex="-1" hidden><h2>確認・通知の一覧</h2><p>UI と画面が名前を付けて書いた Message です。優先順位は Critical・High・Normal・Low の順で、同じ順位の中は数の大きいものを先に見せます。画面の中の結果・誤り・空の表示は含みません。</p><div data-flow-messages></div></section>\n' +
+        '<section id="limits" class="doc flowSheet" tabindex="-1" hidden><h2>定義だけでは決まらない所</h2><p>「確定」は定義だけで決まる移動、「条件付き」は示した条件が成り立つときの移動、「候補」は値を一つに決められず、あり得る行き先の一つです。「外部決定」は、組み込む側か要求の答えが決める続きで、ここでは確定しません。「未解決」は、定義の書き方を読み取れなかった操作で、下に理由を示します。同じ画面のまま対象だけが替わる変更と、焦点・スクロールだけの変化は、移動として示しません。業務仕様（BHV）との明示の対応がないものは、結び付けずに残しています。</p><div data-flow-limits></div></section>\n' +
         data("flowData", shownFlow) +
-        "</main></div>",
+        "</main>",
     ),
   );
 }

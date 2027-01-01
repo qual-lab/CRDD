@@ -28,8 +28,8 @@ export default {
   {part:'Picture',of:'@Image',root:true,when:bind('shown'),props:{source:bind('src'),alt:bind('alt'),onLoad:event('loaded'),onFail:event('fail')},
    appearance:{Fit:bind('variant')}},
   {value:bind('fallback'),when:all(not('shown'),present('fallback'))},
-  {part:'Missing',of:'@Region',root:true,when:all(not('shown'),not(present('fallback'))),
-   props:{role:'Picture',label:choose(present('alt'),bind('alt'),str('Standard.Image.Missing')),title:choose(present('alt'),bind('alt'))},
-   appearance:{Align:'Center',Justify:'Center'},children:[{part:'MissingIcon',of:'Icon.Medium',props:{icon:'image-missing'}}]}
+  {part:'Full',of:'Tooltip.Primary',when:all(not('shown'),not(present('fallback'))),props:{label:bind('alt'),show:present('alt')},children:[{part:'Missing',of:'@Region',root:true,
+   props:{role:'Picture',label:choose(present('alt'),bind('alt'),str('Standard.Image.Missing'))},
+   appearance:{Align:'Center',Justify:'Center'},children:[{part:'MissingIcon',of:'Icon.Medium',props:{icon:'image-missing'}}]}]}
  ]}
 } satisfies Definition

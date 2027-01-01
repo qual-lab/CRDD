@@ -168,6 +168,34 @@
                 }
               }
             }
+          },
+          "DateField": {
+            "Time": {
+              "ShortClock": {
+                "Column": {
+                  "Height": {
+                    "$type": "dimension",
+                    "$value": {
+                      "value": 176,
+                      "unit": "px"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "TimePicker": {
+            "Primary": {
+              "Column": {
+                "Height": {
+                  "$type": "dimension",
+                  "$value": {
+                    "value": 264,
+                    "unit": "px"
+                  }
+                }
+              }
+            }
           }
         }
       }

@@ -5,6 +5,8 @@
  * @trace ARCH-000003
  */
 import "./viewer.css";
+import "./canvas/canvas.css";
+import { pose, poseKey } from "./canvas/pose.ts";
 import { installTrialSettings } from "./common/channel.ts";
 import { definition } from "./screens/definition.ts";
 import { flow } from "./screens/flow.ts";
@@ -14,7 +16,8 @@ import { shell } from "./shell/shell.ts";
 import { trials } from "./trials/compare.ts";
 
 window.installTrialSettings = installTrialSettings;
-const preview = new URLSearchParams(location.search).get("mode") === "preview";
+const query = new URLSearchParams(location.search),
+  preview = query.get("mode") === "preview";
 const start = <T extends HTMLElement>(
   selector: string,
   run: (root: T) => void,
@@ -25,7 +28,8 @@ const start = <T extends HTMLElement>(
 if (document.body.hasAttribute("data-visual-design")) shell();
 else {
   start("main.product[data-id]", definition);
-  if (!preview) {
+  if (preview) pose(query.get(poseKey));
+  else {
     start(".trialPanel", trials);
     start("[data-usage-index]", usage);
     start("[data-flow]", flow);

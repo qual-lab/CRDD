@@ -35,51 +35,48 @@ export function inset(scaled: number, viewport: number, center: boolean) {
 export function maxScroll(scaled: number, viewport: number) {
   return Math.max(0, scaled - viewport);
 }
-/** 表示領域の点（左上からの距離）の下にある内容の座標（原寸）。 */
-export function contentAt(
-  view: { x: number; y: number; scale: number },
-  point: Point,
-  content: Size,
-  viewport: Size,
-  center: boolean,
-): Point {
-  const ix = inset(content.width * view.scale, viewport.width, center),
-    iy = inset(content.height * view.scale, viewport.height, center);
-  return [
-    (view.x + point[0] - ix) / view.scale,
-    (view.y + point[1] - iy) / view.scale,
-  ];
-}
-/** 内容の座標 at を表示領域の点 point に置くスクロール位置。範囲の外へは出さない。 */
-export function placeAt(
-  at: Point,
-  point: Point,
-  scale: number,
-  content: Size,
-  viewport: Size,
-  center: boolean,
-): Point {
-  const w = content.width * scale,
-    h = content.height * scale;
-  const x = inset(w, viewport.width, center) + at[0] * scale - point[0],
-    y = inset(h, viewport.height, center) + at[1] * scale - point[1];
-  return [
-    Math.min(maxScroll(w, viewport.width), Math.max(0, x)),
-    Math.min(maxScroll(h, viewport.height), Math.max(0, y)),
-  ];
-}
-/** 基準点（ポインター・指の中心・表示の中央）の下の内容を動かさずに倍率を変える。 */
-export function zoomAbout(
-  view: { x: number; y: number; scale: number },
+/** 点 at の下にあるものが、倍率を ratio 倍にした後に to の下へ来る、原点の位置（一方の軸）。 */
+export const anchored = (
+  origin: number,
+  at: number,
   to: number,
-  point: Point,
+  ratio: number,
+): number => to - (at - origin) * ratio;
+/** at の下の内容を to へ移し、倍率を scale にしたときの表示。範囲の外へは出さない。 */
+export function carried(
+  view: { x: number; y: number; scale: number },
+  scale: number,
+  at: Point,
+  to: Point,
   content: Size,
   viewport: Size,
   center: boolean,
 ): PanZoomView {
-  const at = contentAt(view, point, content, viewport, center);
-  const [x, y] = placeAt(at, point, to, content, viewport, center);
-  return { x, y, scale: to, fit: false };
+  const along = (
+    scroll: number,
+    length: number,
+    room: number,
+    from: number,
+    into: number,
+  ) => {
+    const now = length * scale,
+      origin = anchored(
+        inset(length * view.scale, room, center) - scroll,
+        from,
+        into,
+        scale / view.scale,
+      );
+    return Math.min(
+      maxScroll(now, room),
+      Math.max(0, inset(now, room, center) - origin),
+    );
+  };
+  return {
+    x: along(view.x, content.width, viewport.width, at[0], to[0]),
+    y: along(view.y, content.height, viewport.height, at[1], to[1]),
+    scale,
+    fit: false,
+  };
 }
 /** 二本指の距離と中心。 */
 export function pinch(a: Point, b: Point) {

@@ -1,4 +1,4 @@
-import {all,any,attr,bind,choose,type Definition,equals,event,not,present,raised,solid,str,style} from '@crdd/design'
+import {all,attr,bind,choose,type Definition,equals,event,not,present,raised,solid,str,style} from '@crdd/design'
 import type {ImageViewerMethods as Methods,ImageViewerScope as Scope,PanZoomView} from '@ui/Standard/ImageViewer'
 import type {NaturalSize} from '@ui/Standard/Image'
 // 表示領域の地色と、市松の背景（透過の確認）の2色だけを持つ。倍率の操作帯は外部（Zoom Control など）が持つ。
@@ -58,7 +58,7 @@ export default {
  composition:{part:'Container',of:'@Region',appearance:{Height:{value:100,unit:'%'}},children:[
   {part:'Canvas',of:'@Region',appearance:{MaxHeight:{value:288,unit:'px'},FocusRing:{Offset:style('FocusRing.Offset')},Pattern:choose('checker',{kind:'Checker',size:style('Checker.Width'),front:style('CheckerLight.Fill'),back:style('CheckerDark.Fill')})},
    props:{role:'Canvas',label:str('Standard.Format.Qualified',{label:bind('label'),detail:bind('alt')}),purpose:str('Standard.ImageViewer.Role'),disabled:present('shown'),contentWidth:bind('picture.width'),contentHeight:bind('picture.height'),
-    zoomMin:10,zoomMax:800,fitMax:100,centered:true,arrows:true,start:bind('start'),onView:event('moved'),onZoom:event('zoomed')},children:[
+    zoomMin:10,zoomMax:800,fitMax:100,centered:true,start:bind('start'),onView:event('moved'),onZoom:event('zoomed')},children:[
    {part:'Picture',of:'Image.Contain',when:all(present('src'),not(equals('shown','Error')),not(equals('shown','Unselected'))),omit:[{parts:["MissingIcon"],reason:"取得できないときは State View を示す"}],
     appearance:{Container:{Visibility:choose(present('picture'),'Visible','Hidden'),Position:choose(present('picture'),'Auto','Absolute')}},
     props:{src:bind('src'),alt:bind('alt'),natural:event('measured',raised(0)),failed:event('lost')}}

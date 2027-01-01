@@ -1,4 +1,4 @@
-import {attr,bind,choose,type Definition,equals,event,present,solid,str} from '@crdd/design'
+import {attr,bind,type Definition,event,present,solid,str} from '@crdd/design'
 export default {
  kind:'Components',owner:'Toast',
  types:{ToastTone:['Success','Warning','Error','Accent']},
@@ -13,7 +13,8 @@ export default {
  },
  styles:{
   Primary:{extends:{from:'Frame.Base',reason:'部品の枠に共通の属性'},tokens:[
-   attr('Plane','Blur','Base.Structural.Backdrop.Blur'),
+   attr('Plane','Blur','Base.Structural.Floating.Blur'),
+   attr('Plane','Material','Base.Structural.Floating.Material'),
    attr('Plane','Shadow','Base.Structural.Floating.Shadow'),
    attr('Background','Fill',solid('Base.Structural.Floating.Color')),
    attr('Text','Fill',solid('Base.Structural.Strong.Color')),

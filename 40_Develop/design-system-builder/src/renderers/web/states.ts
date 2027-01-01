@@ -13,7 +13,7 @@ const press = `${enabled}:is(:active,[data-state=press])`;
 const disabled =
   ":is(:disabled,[aria-disabled=true],[data-disabled=true],:has(>input:disabled),:has(>select:disabled))";
 const selected =
-  ":is([aria-current],[aria-selected=true],[aria-pressed=true],[data-on=true],[data-picked=true],:checked,:has(>input:checked))";
+  ":is([aria-current],[aria-selected=true],[aria-pressed=true],[data-on=true],[data-picked=true],:checked,[type=checkbox]:indeterminate,:has(>input:is(:checked,[type=checkbox]:indeterminate)))";
 const suffix: Readonly<Record<string, string>> = {
   Default: "",
   Hover: hover,

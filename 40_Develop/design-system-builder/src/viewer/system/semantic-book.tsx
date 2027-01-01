@@ -14,6 +14,7 @@ import {
   useState,
 } from "react";
 import type { Formula, Operand } from "../../contracts/color.ts";
+import type { MaterialValue } from "../../contracts/materials.ts";
 import { must } from "../../contracts/must.ts";
 import type { Fill, TokenType } from "../../contracts/token-types.ts";
 import { useAxes } from "./axes.tsx";
@@ -84,6 +85,18 @@ export function Paint({ value, type }: { value: unknown; type?: TokenType }) {
             )}
           </div>
         ))}
+      </>
+    );
+  }
+  if (type === "material") {
+    const { kind, parameters = {} } = value as MaterialValue;
+    return (
+      <>
+        {kind === "none"
+          ? "質感なし"
+          : [kind, ...Object.entries(parameters).map((x) => x.join(" "))].join(
+              "・",
+            )}
       </>
     );
   }
@@ -278,7 +291,7 @@ const opening = base.canvas
 /** 閲覧画面の操作の図柄。製品の図柄には頼らない。 */
 const folds = [
   ["全展開", "M5 9l7-7 7 7M5 15l7 7 7-7"],
-  ["全折り畳み", "M5 3l7 7 7-7M5 21l7-7 7 7"],
+  ["全折り畳み", "M5 2l7 6 7-6M5 22l7-6 7 6"],
 ] as const;
 type Lookup = {
   before: number;

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Time Picker｜Workbench</title>
+<link rel="stylesheet" href="../../../../Products/Workbench/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/stage.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/themes.css">
+<link rel="stylesheet" href="../../../../Products/Workbench/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Workbench/system.js"></script>
+<script defer src="../../../../Products/Workbench/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/TimePicker" data-version="ds.6" data-part="TimePicker"><main>
+<h1>Time Picker</h1>
+<p class="lead">一つの時刻を、時と分の一覧か直接の入力で選びます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>面・開閉・確定は、置く側が持つ。入力欄から開く使い方は <a href="../../../../Products/Workbench/Components/DateField/date_field.html">Date Field</a> が組み立てる。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<div class="recordTable"><table><thead><tr><th>場面</th><th>使うもの</th></tr></thead><tbody><tr><td>画面に置いたまま、時刻を選ぶ</td><td>Time Picker</td></tr><tr><td>入力欄で時刻や日時を指定する</td><td><a href="../../../../Products/Workbench/Components/DateField/date_field.html">Date Field</a></td></tr></tbody></table></div>
+<p>秒、地域、時間の長さは扱わない。</p></section>
+<section><h2>設計根拠</h2>
+<ul><li>時と分は別々に選べる。両方がそろい、範囲に入ったときだけ、時刻として知らせる。</li><li>送っただけでは選ばない。選ぶのは、押したとき、書いたとき、現在時刻を押したときだけ。</li><li><code>minuteStep</code> は一覧に並べる間隔だけを決める。入力欄に書く時刻と、渡した時刻は制限しない。</li><li>間隔に合わない時刻は丸めず、一覧に加えて示す。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>値は <code>HH:mm</code>（00:00〜23:59）。<code>24:00</code> は時刻として扱わず、<code>00:00</code> へも直さない。</li><li>直接の入力は、<code>9:30</code>・<code>930</code>・全角の数字も読む。分が1桁の文字は、書きかけとして読まない。</li><li>書きかけの間と、読めない文字の間は、空を知らせる。読めない文字は、書き終えた後も誤りとして残し、前の時刻にも近い時刻にも直さない。</li><li>選べる範囲が替わり、選びかけの時刻が選べるようになると、その時刻を知らせる。</li><li>選んだ時と分は、開いたときと、一覧のほかから替わったときに、一覧の先頭へ送る。時と分の選んだ値が、同じ段に並ぶ。</li><li>行は標準の操作高で、一覧の高さは行の整数倍とする。Calendar と並べると、見出し・行・下のボタンが同じ段になる。</li><li><code>now</code> を省くと、表示環境の現在時刻を使う。「現在時刻」は押したときの時刻を入れる。一覧の現在の印は、描いたときの時刻であり、自動では進まない。</li><li>「現在時刻」が範囲の外なら、そのまま示して誤りとし、空を知らせる。</li><li>選んだ時と分は、面と枠の両方で示す。</li><li>読めない文字が残るのは、値が空の間だけである。外から別の値が入ると、その値を示す。値がもう一度空に戻ると、前の読めない文字が再び現れる。</li></ul>
+<div class="recordTable"><table><thead><tr><th>キー</th><th>働き</th></tr></thead><tbody><tr><td>上下</td><td>前後の項目へ焦点を移す</td></tr><tr><td>左右</td><td>時と分の一覧を移る</td></tr><tr><td>Home・End</td><td>最初・最後の選べる項目へ移す</td></tr><tr><td>Enter・Space</td><td>焦点の項目を選ぶ</td></tr></tbody></table></div></section><p class="sample-caption">CMP-000102%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/TimePicker ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000102/component_definition.md</code></p>
+</main></body></html>

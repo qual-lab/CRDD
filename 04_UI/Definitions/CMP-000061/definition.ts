@@ -21,7 +21,6 @@ export default {
   footer:'slot?',
   emphasized:{type:'boolean?',note:'選べる Card の、未選択のときに強調の枠を出す。選択中は選択の表示を優先する'},
   tabStop:{type:'boolean?',note:'選べる Card を Tab で入れるか。並びの中で一つだけにするとき false にする'},
-  title:{type:'text?',note:'選べる Card の補足の表示'},
   description:{type:'text?',note:'選べる Card の読み上げの説明。見た目には出さない'},
   pressable:{type:'boolean',get:({variant,selectable}:Scope)=>variant==='Card'&&!!selectable},
   chosen:{type:'boolean',get:({selected}:Scope)=>!!selected}
@@ -53,7 +52,7 @@ export default {
    attr('Content.Container','PaddingInline','Base.Spacing.L5.Size'),
    attr('Content.Container','PaddingBlock','Base.Spacing.L5.Size'),
    // Card の外枠と面。選べる Card だけが状態を持つ。表示だけの Card の Hover は既定に戻す。
-   attr("Border","Fill",{"Default":solid("Base.Structural.Divider.Color"),"Hover":solid("Opacity(Base.Accent.Vivid.Color,36%)")}),
+   attr("Border","Fill",{"Default":solid("Base.Structural.Divider.Color"),"Hover":solid("Opacity(Base.Accent.Vivid.Color,36%)"),"Selected":"@Default","SelectedHover":"@Hover"}),
    attr("Border","Width","Base.Structural.Divider.Width"),
    // 選択中の枠は、外寸を変えないため、通常の枠の内側に同じ色の線を重ねて太く見せる。
    attr("Selection","Width","Value.1px"),
@@ -62,8 +61,8 @@ export default {
    attr("Background","Fill",{"Default":solid("Base.Structural.PanelSurface.Color"),"Hover":solid("Base.Interactive.ItemHover.Color"),"Pressed":"@Hover","Selected":solid("Base.Interactive.Selected.Color"),"SelectedHover":solid("Base.Interactive.SelectedHover.Color"),"SelectedPressed":"@SelectedHover"}),
    attr("Plane","Opacity",{"Default":"Value.1","Disabled":"Base.Interactive.Disabled.Opacity"}),
    attr("Text","Fill",solid("Base.Structural.Foreground.Color")),
-   attr("Indicator","Width","Value.4px"),
-   attr("Indicator","Fill",solid("Base.Interactive.Indicator.Color"),{role:"Surface"}),
+   attr("Indicator","Width","Value.4px",{role:"Line",side:"InlineStart"}),
+   attr("Indicator","Fill",solid("Base.Interactive.Indicator.Color"),{role:"Line",side:"InlineStart"}),
    // 選べる Card の強調の枠（emphasized のとき。Dependency Node の後続など）。選択中は選択の表示を優先する。
    attr("Emphasis","Width","Base.Structural.Divider.Width"),
    attr("Emphasis","Fill",solid("Base.Interactive.Indicator.Color"),{role:"Line"}),
@@ -79,6 +78,7 @@ export default {
    attr('Background','Fill',solid('Base.Structural.PanelSurface.Color')),
    attr('Border','Width','Base.Structural.Divider.Width'),
    attr('Plane','Blur','Base.Structural.Backdrop.Blur'),
+   attr('Plane','Material','Base.Structural.PanelSurface.Material'),
    attr('Plane','Shadow','Base.Structural.Surface.Shadow'),
    ...band('Header'),...band('Footer'),
    attr('Content.Container','Gap','Base.Spacing.L4.Size'),
@@ -94,18 +94,19 @@ export default {
  // 選べる Card は押せる面で、本文だけを持つ。中に別の操作を置かない。
  composition:{group:[
   {part:'Container',id:'Choice',of:'@Region',root:true,when:bind('pressable'),
-   props:{role:'Button',label:bind('label'),title:bind('title'),describedBy:choose(present('description'),'Description'),pressed:bind('chosen'),disabled:bind('disabled'),tabStop:bind('tabStop'),onPress:event('onSelect'),onKey:event('onKey',raised(0),raised(1),raised(2))},
+   props:{role:'Button',label:bind('label'),describedBy:choose(present('description'),'Description'),pressed:bind('chosen'),disabled:bind('disabled'),tabStop:bind('tabStop'),onPress:event('onSelect'),onKey:event('onKey',raised(0),raised(1),raised(2))},
    children:[
     {part:'Content',id:'Face',of:'Frame.Primary',children:[{value:bind('children')}]},
     {part:'Description',of:'@Text',when:present('description'),props:{spoken:true},children:[{value:bind('description')}]},
     // 強調と選択の線は、外寸を変えないように、枠の上と内側へ重ねる。
     {part:'Emphasis',of:'@Region',when:all('emphasized',not('chosen')),props:{decorative:true},appearance:{Position:'Absolute',Left:edge,Right:edge,Top:edge,Bottom:edge,Radius:'Inherit',Border:{Width:style('Emphasis.Width'),Fill:style('Emphasis.Fill')}}},
     {part:'Selection',of:'@Region',when:bind('chosen'),props:{decorative:true},appearance:{Position:'Absolute',Left:0,Right:0,Top:0,Bottom:0,Radius:'Inherit',Border:{Width:style('Selection.Width'),Fill:style('Selection.Fill')}}},
-    {part:'Indicator',of:'@Region',when:bind('chosen'),props:{decorative:true},appearance:{Position:'Absolute',Left:edge,Top:edge,Bottom:edge,Radius:'Inherit',Corners:'Start'}}
+    // 印は、左だけが太い枠線として描く。内側の縁も、枠の角丸に沿って細くなる。
+    {part:'Indicator',of:'@Region',when:bind('chosen'),props:{decorative:true},appearance:{Position:'Absolute',Left:edge,Right:edge,Top:edge,Bottom:edge,Radius:'Inherit'}}
    ]},
   {part:'Container',of:'@Region',root:true,when:not('pressable'),props:{role:choose(equals('as','Section'),'Section','None')},
-   // 構造だけの Base は、面も角丸も持たない間は切らず、中に置いた面の影を残す。
-   appearance:choose(all(any(present('header'),present('footer')),any(not(equals('variant','Base')),given('Container.Radius'))),{Overflow:'Clip'}),
+   // 作業面（Panel）は、見出しがなくても、端まで届く行を角丸で切る。構造だけの Base は、面も角丸も持たない間は切らず、中に置いた面の影を残す。
+   appearance:choose(any(equals('variant','Panel'),all(any(present('header'),present('footer')),any(not(equals('variant','Base')),given('Container.Radius')))),{Overflow:'Clip'}),
    children:[
     {part:'Header',of:'Frame.Primary',when:present('header'),props:{tabStop:false},children:[{value:bind('header')}]},
     {part:'HeaderDivider',of:'Divider.Horizontal',when:present('header')},

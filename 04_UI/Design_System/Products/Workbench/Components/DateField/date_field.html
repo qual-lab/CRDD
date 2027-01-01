@@ -12,15 +12,15 @@
 <script defer src="../../../../Viewer/viewer.js"></script>
 </head><body data-key="Components/DateField" data-version="ds.6" data-part="DateField"><main>
 <h1>Date Field</h1>
-<p class="lead">日付や日時を指定します。時刻が必要な場合は地域も確認します。</p>
+<p class="lead">日付、時刻、日時を指定します。時刻が必要な場合は地域も確認します。</p>
 <div id="gallery"></div>
 <section><h2>概要と責務</h2>
-<p>カレンダーと入力形式はブラウザー標準とする。自分の幅は持たず、置き場所の幅に合わせる（入力欄の幅は置き場所が決める）。</p>
+<p>文字での直接の入力と、選ぶ面を開いて選ぶ操作の両方を受ける。選ぶ面は、<a href="../../../../Products/Workbench/Components/Calendar/calendar.html">Calendar</a>と<a href="../../../../Products/Workbench/Components/TimePicker/time_picker.html">Time Picker</a>を置いて組み立てる。自分の幅は持たず、置き場所の幅に合わせる（入力欄の幅は置き場所が決める）。</p>
 <h3 id="K001">K001 使い方と使い分け</h3>
-<div class="recordTable"><table><thead><tr><th>Variant</th><th>場面</th></tr></thead><tbody><tr><td>Date</td><td>日付だけを指定する</td></tr><tr><td>DateTime</td><td>時刻を含む日時を指定する。地域を明示する</td></tr></tbody></table></div>
+<div class="recordTable"><table><thead><tr><th>Variant</th><th>場面</th></tr></thead><tbody><tr><td>Date</td><td>日付だけを指定する</td></tr><tr><td>Time</td><td>時刻だけを指定する</td></tr><tr><td>DateTime</td><td>日付と時刻を一緒に指定する。地域を明示する</td></tr></tbody></table></div>
 <p>月日入力と日時を無理に同じ形式にしない。</p></section>
 <section><h2>設計根拠</h2>
-<ul><li>値の形式（日付だけか時刻を含むか）が Variant で決まる。</li><li>外観の Token は共有し、DateTime が Date の値を参照する。</li></ul></section>
+<ul><li>値の形式は Variant で決まる。Date は <code>YYYY-MM-DD</code>、Time は <code>HH:mm</code>、DateTime は <code>YYYY-MM-DDTHH:mm</code> とする。</li><li>外観の Token は共有し、Time と DateTime が Date の値を参照する。</li><li>日付は選ぶと決まり、面を閉じる。選んでいる日をもう一度押しても閉じる。時刻と日時は、途中の値を誤って知らせないように「確定」で決める。</li><li>日付と時刻は、地域を足さずに文字のまま扱う。時差を黙って変えない。</li></ul></section>
 <section><h2>適用条件・保証</h2>
-<ul><li>未設定、min・max、Focus を扱う。</li><li>状態は Default・ReadOnly・Disabled・Invalid の四つとし、読取専用・無効・Invalid の扱いは Text Field と同じにする。</li><li>読取専用のときは、ブラウザーがカレンダーの図柄を出さない。</li><li>カレンダーの図柄から開く一覧はブラウザーが描くため、開閉状態を持たない。</li><li>DateTime は地域を見出しに併記し、Form Field の中では入力欄の下に示して <code>aria-describedby</code> に加える。</li><li>Form Field の中では入力欄が部品の根を兼ね、大きさは Container だけで決める（Input の寸法は使わない）。</li></ul></section><p class="sample-caption">CMP-000027%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/DateField ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000027/component_definition.md</code></p>
+<ul><li>未設定、min・max、Focus を扱う。</li><li>状態は Default・ReadOnly・Disabled・Invalid の四つとし、読取専用・無効・Invalid の扱いは Text Field と同じにする。</li><li>読取専用と無効のときは、選ぶ面を開けない。</li><li>選ぶ面は、広い幅では入力欄に付く面、狭い幅では画面に重ねる表示とする。</li><li>通知は、値が決まったときに一度だけ出す。書きかけ、選びかけ、同じ値では出さない。</li><li>「キャンセル」、Esc、面の外を押す操作は、選びかけの値を捨てる。閉じると、開く前の所へ焦点が戻る。</li><li>開いている間に値がほかから替わると、選びかけを捨て、新しい値から始め直す。</li><li>選ぶ面の時刻欄が書きかけか読めない間は、「確定」を押せない。</li><li>「クリア」は、必須でなく、値があるときだけ示す。</li><li>直接の入力は、全角・<code>/</code>・区切りのない数字・1桁の月日と時も受け、欄を離れたときにそろえる。</li><li>読めない文字、実在しない日時、<code>min</code>・<code>max</code> の外の値は決めず、元の値へ戻して、そのことを文で示す。近い値へは直さない。</li><li>日時の <code>min</code>・<code>max</code> は、日付と時刻を合わせて比べる。日付を替えて時刻が範囲の外になると、そのまま示して「確定」を押せなくする。</li><li><code>minuteStep</code> は、時刻の一覧に並べる分の間隔である。直接の入力と、渡された値は制限しない。</li><li>DateTime は地域を見出しに併記し、Form Field の中では入力欄の下に示して <code>aria-describedby</code> に加える。</li><li>Form Field の中では入力欄が部品の根を兼ね、大きさは Container だけで決める（Input の寸法は使わない）。</li></ul></section><p class="sample-caption">CMP-000027%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/DateField ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000027/component_definition.md</code></p>
 </main></body></html>

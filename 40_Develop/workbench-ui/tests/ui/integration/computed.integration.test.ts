@@ -340,7 +340,7 @@ const acting = async (id: string, given: Free) => {
         return (..._a: Free[]) => void asked.push(k);
       },
     });
-  return { scope, state, asked };
+  return { scope, state, asked, messages: screen.messages as Free };
 };
 test("設定の JSON：開いている間に別の保存が届いたら、書き換えた項目だけを載せ直し、重なった項目は選ばせる", async () => {
   const { scope, state } = await acting("SCR-000033", {}),
@@ -472,4 +472,110 @@ test("受入の判断：書いている間に計画が更新されたら、一�
     sent.map((x) => [x.do, x.revision]),
     [["accept", "later"]],
   );
+});
+/** 出した確認と、外へ頼んだ内容を残す。 */
+const confirming = async (id: string, given: Free = {}) => {
+  const made = await acting(id, given),
+    asks: [string, Free][] = [],
+    sent: Free[] = [];
+  Object.assign(made.state, {
+    ask: (kind: string, args: Free) => void asks.push([kind, args]),
+    execute: (command: Free) => {
+      sent.push(command);
+      return { status: "Done", text: "" };
+    },
+  });
+  return {
+    ...made,
+    sent,
+    /** 最後に出した確認へ、同意する。 */
+    agree: () => {
+      const [kind, args] = asks.at(-1) ?? assert.fail("確認を出していない");
+      made.messages[kind].confirm(made.scope, args);
+    },
+    asks,
+  };
+};
+test("確認の間に対象が変わったら、古い内容のまま頼まず、理由を示して入力を残す", async () => {
+  // 取り消そうとした人が、確認の間に初回ログインを済ませた。
+  const off = await confirming("SCR-000032");
+  off.scope.choose("aki");
+  off.scope.askWithdraw();
+  assert.deepEqual(
+    off.asks.map(([k, a]) => [k, a.act, a.user]),
+    [["ConfirmRegistration", "Withdraw", "aki"]],
+  );
+  const { model } = off.state;
+  off.state.model = {
+    ...model,
+    users: model.users.map((x: Free) =>
+      x.id === "aki" ? { ...x, state: "Active" } : x,
+    ),
+  };
+  off.agree();
+  assert.deepEqual(off.sent, []);
+  assert.equal(off.state.result.target, "aki");
+  // 登録しようとした側の権限が、確認の間に下がった。
+  const on = await confirming("SCR-000032");
+  on.scope.beginRegister();
+  const form = {
+    ...on.state.form,
+    name: "新しい人",
+    address: "new@example.com",
+    role: "Administrator",
+  };
+  on.state.form = form;
+  on.scope.submit();
+  assert.equal(on.asks.at(-1)?.[1].act, "Register");
+  on.state.model = { ...on.state.model, role: "Manager" };
+  on.agree();
+  assert.deepEqual(on.sent, []);
+  assert.ok(on.state.failure);
+  assert.deepEqual([on.state.mode, on.state.form], ["register", form]);
+});
+test("外部への送信は、確認で示した範囲と版で頼み、結果が分からない依頼がある間は頼まない", async () => {
+  const t = await confirming("SCR-000050");
+  t.scope.askSend();
+  const [kind, args] = t.asks.at(-1) ?? [];
+  assert.equal(kind, "ConfirmSend");
+  // 確認の間に内容が更新されても、示した版のまま頼み、受ける側が古いと分かる。
+  t.state.model = { ...t.state.model, revision: "later" };
+  t.agree();
+  assert.deepEqual(t.sent, [
+    {
+      do: "send",
+      transfer: args.transfer,
+      items: args.items,
+      revision: args.revision,
+    },
+  ]);
+  assert.notEqual(args.revision, "later");
+  const waiting = await confirming("SCR-000050");
+  waiting.scope.askSend();
+  waiting.state.model = {
+    ...waiting.state.model,
+    requests: [
+      {
+        id: "r1",
+        command: { do: "send", transfer: waiting.scope.selectedId },
+      },
+    ],
+  };
+  waiting.agree();
+  assert.deepEqual(waiting.sent, []);
+});
+test("ステージの解除と置換は、確認の間に版が替わったら成り立たない", async () => {
+  const { dir } = product.screens.find((x) => x.id === "SCR-000021"),
+    { messages } = (
+      await import(pathToFileURL(join(dir, "definition.ts")).href)
+    ).default as Free;
+  for (const kind of ["UnstageWithLoss", "ReplaceStagedChanges"]) {
+    const args = { paths: ["a"], partial: ["a"], revision: 7 };
+    for (const revision of [7, 8])
+      assert.equal(
+        messages[kind].still({ model: { revision } }, args),
+        revision === args.revision,
+        kind,
+      );
+  }
 });

@@ -15,7 +15,7 @@ import {
   type PartNode,
   type Value,
 } from "../../contracts/composition.ts";
-import { must } from "../../contracts/must.ts";
+import { isRecord, must } from "../../contracts/must.ts";
 import type { Plan, Resolved } from "../../contracts/placement.ts";
 import { rootPart } from "../../contracts/root.ts";
 import { isProperty, type Property } from "../../contracts/style-properties.ts";
@@ -297,6 +297,15 @@ export function barred(d: Definition, p: Plan): Connection {
 /** 根を組み込みの要素で描くか。 */
 export const surfaced = (p: Plan): boolean =>
   spotsOf(p).some((s) => !s.up && isBuilt(s.r));
+/** 配置の指定が、塗りか模様を直に書いているか。選び分けは、どちらの側も見る。中を読めない指定は、書いているものとして扱う。 */
+const covered = (own: unknown): boolean =>
+  isMarker(own)
+    ? own.$ !== "choose" || [own.to, own.other].some(covered)
+    : isRecord(own) &&
+      (own.Pattern !== undefined ||
+        (own.Fill !== undefined &&
+          !(isMarker(own.Fill) && own.Fill.$ === "style")));
+
 /** 組み込みの要素を持つ部品の接続。read は、計算と、置いた部品へ渡す値だけが読む属性。 */
 export function automatic(
   d: Definition,
@@ -406,6 +415,14 @@ export function automatic(
       continue;
     }
     const [first] = list as [Drawing];
+    // 質感は塗りの上の一枚として敷く。要素へ直に書く塗りと模様は、その一枚ごと置き換えてしまう。
+    if (a.property === "Material")
+      for (const { spot } of list) {
+        if (covered(nodeOf(spot.r).appearance))
+          wrong.push(
+            `質感を敷く領域へ、塗りか模様を直に書いている ${where} と、配置 ${nameOf(spot.r)}（塗りは自身の属性として書く）`,
+          );
+      }
     if (list.some((x) => x.css !== first.css || x.mark !== first.mark)) {
       wrong.push(`属性の描き方が一つに決まらない ${where}`);
       continue;

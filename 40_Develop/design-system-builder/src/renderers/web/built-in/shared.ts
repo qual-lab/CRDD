@@ -5,10 +5,12 @@
  * @trace ARCH-000003
  */
 import {
+  type ComponentType,
   type CSSProperties,
   type KeyboardEvent,
   type Ref,
   type RefCallback,
+  type RefObject,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
@@ -25,6 +27,8 @@ export type Made = {
   variant?: string | undefined;
   /** 中の入力の焦点の線を、この領域が描く。 */
   ringed?: boolean | undefined;
+  /** 面の質感を描く処理。描く部品だけが渡す。 */
+  material?: ComponentType<{ at: RefObject<HTMLElement | null> }> | undefined;
   /** 部品の根が持つ、局所変数・寸法・動き。 */
   look?: Root | undefined;
   /** 自身の属性のうち、data 属性で描くもの。 */
@@ -41,7 +45,6 @@ export type Common = Made & {
   label?: string | undefined;
   labelledBy?: string | undefined;
   describedBy?: string | undefined;
-  title?: string | undefined;
   current?: boolean | string | undefined;
   leftToRight?: boolean | undefined;
   decorative?: boolean | undefined;
@@ -93,7 +96,6 @@ export function attributesOf(p: Common, kind: Kind, base = "") {
     id: p.derived?.id ?? p.id,
     className: joined(base, p.name, p.derived?.className),
     style: Object.keys(merged).length ? merged : undefined,
-    title: p.title,
     dir: p.leftToRight ? "ltr" : undefined,
     "data-variant": p.variant,
     "data-ringed": p.ringed,

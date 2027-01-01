@@ -206,7 +206,12 @@ export function useFloating(
         if (!within(e)) dismiss("Outside");
       },
       leave = (e: KeyboardEvent) => {
-        if (e.key !== "Escape") return;
+        // 中に開いた別の領域があれば、そちらだけを閉じる。
+        if (
+          e.key !== "Escape" ||
+          box.querySelector(":popover-open:not([role=tooltip])")
+        )
+          return;
         e.stopPropagation();
         e.preventDefault();
         dismiss("Escape");

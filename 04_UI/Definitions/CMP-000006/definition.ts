@@ -45,6 +45,7 @@ export default {
   Toggle:{
    select:{behavior:'Toggle'},
    tokens:[
+   attr("Plane","Material",{"Default":"Value.None","Selected":"Base.Interactive.Control.Material"}),
    attr("Icon","Fill",solid("Base.Structural.Foreground.Color"),{graphic:true}),
    attr("FocusRing","Fill",solid("Base.Interactive.Focus.Color")),
    attr("Background","Fill",{"Default":"Value.None","Hover":solid("Base.Interactive.ActionHover.Color"),"Pressed":"@Hover","Disabled":"@Default","Selected":solid("Base.Interactive.Selected.Color"),"SelectedHover":solid("Base.Interactive.SelectedHover.Color"),"SelectedPressed":"@SelectedHover","SelectedDisabled":"@Selected"})
@@ -60,6 +61,7 @@ export default {
    attr("Plane","Opacity",{"Default":"Value.1","Disabled":"Base.Interactive.Disabled.Opacity"}),
    attr("Icon","Fill",{"Default":solid("Base.Structural.Muted.Color"),"Selected":solid("Base.Interactive.OnSelected.Color")},{graphic:true}),
    attr("Background","Fill",{"Default":"Value.None","Hover":solid("Base.Interactive.ItemHover.Color"),"Pressed":"@Hover","Disabled":"@Default","Selected":solid("Base.Interactive.Selected.Color"),"SelectedHover":"@Selected","SelectedPressed":"@SelectedHover","SelectedDisabled":"@Selected"}),
+   attr("Plane","Material",{"Default":"Value.None","Selected":"Base.Interactive.Control.Material"}),
    attr("FocusRing","Fill",solid("Base.Interactive.FocusOnBand.Color")),
    attr("FocusRing","Width","Base.Interactive.Focus.Width"),
    // 現在地の印。幅は Token、高さ（ボタンの 65%）・位置（自身の外側の先頭）は固定で、Token にしない。色は図柄の色に従う。

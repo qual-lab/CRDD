@@ -16,6 +16,7 @@ import {
   type RGBA,
   rgb,
 } from "./color.ts";
+import { type MaterialValue, wrongMaterial } from "./materials.ts";
 import { isRecord } from "./must.ts";
 /** 寸法の単位と、値だけでは分からない意味。 */
 export const units = {
@@ -112,6 +113,8 @@ export type Values = {
   strokeStyle: "solid" | "dashed";
   shadow: readonly Layer[];
   fill: Fill;
+  /** 面の質感。名前と値は、UI の登録（materials）が決める。 */
+  material: MaterialValue;
   boolean: boolean;
   keyword: string;
 };
@@ -442,6 +445,13 @@ export const tokenTypes: { readonly [K in TokenType]: Spec<Values[K]> } = {
     authored: (v, where) =>
       eachColor(v, (color, at) => authoredColor(color, `${where} の${at}`)),
     inner: (v, visit) => eachColor(v, (color, at) => visit("color", color, at)),
+  },
+  material: {
+    token: "MaterialToken",
+    label: "質感",
+    shared: true,
+    none: { kind: "none" },
+    wrong: wrongMaterial,
   },
   boolean: {
     token: "BooleanToken",

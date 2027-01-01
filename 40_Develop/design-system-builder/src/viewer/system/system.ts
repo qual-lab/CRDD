@@ -10,9 +10,11 @@ import * as React from "react";
 
 export * as builtIn from "@crdd/design/built-in";
 export * from "@crdd/design/parts";
+export { materials } from "@product/materials";
 export * as jsx from "react/jsx-runtime";
 export { createPortal } from "react-dom";
 export * as dom from "react-dom/client";
+export { drawnEvent } from "../../contracts/materials.ts";
 // 見本の値も、部品と同じ書き方の CSS にする。
 export {
   planesCSS,

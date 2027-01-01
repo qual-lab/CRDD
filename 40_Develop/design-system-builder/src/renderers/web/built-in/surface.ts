@@ -48,7 +48,10 @@ type Given<P extends Property> =
             ? number | "Auto"
             : Spec<P>["type"] extends "boolean"
               ? boolean
-              : unknown)
+              : // 質感は、部品の属性だけが決める。
+                Spec<P>["type"] extends "material"
+                ? never
+                : unknown)
   | undefined;
 export type Values = { readonly [P in Property]?: Given<P> };
 /** 一つの列の幅。Auto は中身と残り、Hug は中身、Fill は残り、weight は残りの比と、守る下限（Hug は、折り返さない中身の幅）。 */

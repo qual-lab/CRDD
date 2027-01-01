@@ -12262,6 +12262,186 @@
         "shell_states_bounded_by_destinations"
       ],
       "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:unit:canvas",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/unit/canvas.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "design-system-builder",
+        "canvas"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "items_never_overlap_and_lines_avoid_items",
+        "same_input_gives_same_layout"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:unit:hand",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/unit/hand.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "design-system-builder",
+        "canvas"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "grabbed_point_stays_under_pointer_within_bounds",
+        "wheel_read_as_move_or_zoom_consistently"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:unit:material",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/unit/material.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "design-system-builder",
+        "material"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "invalid_material_rejected_with_place_and_reason"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:canvas",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/canvas.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "canvas"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "canvas_operates_without_flow_knowledge",
+        "items_and_stills_bounded",
+        "browser_process_tree_absent",
+        "browser_profile_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:hand",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/hand.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "canvas"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "drag_moves_without_selecting_text_or_pressing_items",
+        "inner_editing_copy_and_controls_kept",
+        "browser_process_tree_absent",
+        "browser_profile_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:system:material",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/material.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "material"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "declared_material_drawn_without_builder_knowledge",
+        "undrawable_surface_shows_opaque_base",
+        "drawing_resources_bounded_and_released",
+        "browser_process_tree_absent",
+        "browser_profile_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "workbench-ui:integration:ui-dates",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/integration/dates.integration.test.ts",
+      "level": "integration",
+      "kind": "integration",
+      "semanticTags": [
+        "workbench-ui",
+        "dates"
+      ],
+      "environment": "local_component_boundary",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "selectable_dates_and_times_notified_once_without_correction"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "workbench-ui:system:ui-dates",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/system/dates.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "workbench-ui",
+        "dates"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "date_and_time_chosen_and_cancelled_by_key_and_pointer",
+        "browser_default_pickers_not_shown",
+        "browser_process_tree_absent",
+        "browser_profile_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "workbench-ui:system:journeys-confirming",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/system/journeys/confirming.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "workbench-ui",
+        "message"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "cancel_changes_nothing_and_keeps_input",
+        "confirmed_operation_proceeds_once",
+        "browser_process_tree_absent",
+        "browser_profile_absent"
+      ],
+      "mandatoryByDefault": true
     }
   ]
 }

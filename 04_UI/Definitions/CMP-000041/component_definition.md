@@ -25,6 +25,7 @@
 
 ## 設計根拠
 
+- 入力の働きはブラウザー標準のまま使い、印の枠・面・点は定義で描く。
 - 項目単位の背景・不透明度・焦点の Token は Radio Group から移し、余白と間隔は Radio Button に新設した。
 - 行の最小の高さは標準操作高（PC 36px、タッチ環境 44px）とする。印は 16px のまま、長いラベルや説明では行を伸ばす。
 
@@ -32,6 +33,7 @@
 
 - 選択はネイティブの checked で示す。
 - 名前は label の文だけとし、説明は別の id で `aria-describedby` に入れて名前に混ぜない。
+- 値の誤りは、まとまりの側（[Radio Group](../CMP-000026/component_definition.md)）が枠と文で示す。個々の印は、誤りの見た目を持たない。
 - 単独で到達できる選択していない Radio Button は、焦点を受けてよい。
 
 ## 検証・未決事項
@@ -45,6 +47,8 @@
 Variations は選択状態 OFF・ON と Default・Hover・Disabled を比較する。
 
 ## 履歴
+
+第1版への追加（候補）　印を定義で描くようにした（[経緯](../../../99_Roadmap/Changes/CHG-000083/ui-review/canvas-and-material.md#date-time)）。
 
 第1版（候補）　意匠と配置の差は、定義から生成する公開入力 appearance（部位 → 属性 → 状態）で受ける。
 変更の通知を onChange にした（旧 change）。

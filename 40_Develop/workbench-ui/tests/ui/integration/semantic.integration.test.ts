@@ -127,6 +127,12 @@ test("全モードの所有者・部位・状態・解決値を往復する", ()
           target.part === e.part &&
           target.property === e.property &&
           target.state === e.state;
+        // 同じ所有者の別の Variant を通して、別の部品から受け継いだ属性。元は、受け継ぎの記録（by）と一致する。
+        const through =
+          target &&
+          e.origin === "variant" &&
+          e.by.owner === target.owner &&
+          e.by.variant === target.variant;
         assert(
           !e.alias ||
             e.alias.startsWith("Semantic.Base.") ||
@@ -135,10 +141,11 @@ test("全モードの所有者・部位・状態・解決値を往復する", ()
             (e.inherited &&
               target &&
               target.owner !== e.owner &&
-              e.inherited === e.alias),
+              e.inherited === e.alias) ||
+            through,
           e.key,
         );
-        if (!e.inherited && target)
+        if (!e.inherited && !through && target)
           assert.equal(
             target.owner,
             e.owner,
@@ -285,6 +292,7 @@ const published = [
   "Semantic.Base.Structural.Canvas.Fill",
   "Semantic.Base.Structural.Surface.Color",
   "Semantic.Base.Structural.Raised.Color",
+  "Semantic.Base.Structural.Scrim.Color",
   "Semantic.Base.Structural.Region.MinWidth",
   "Semantic.Base.Structural.Region.MinHeight",
   "Semantic.Base.Structural.Floating.Color",
@@ -380,15 +388,23 @@ const published = [
   "Semantic.Base.Typography.Code.FontSize",
   "Semantic.Base.Typography.Compact.LineHeight",
   "Semantic.Base.Typography.Title.LineHeight",
+  "Semantic.Base.Interactive.Control.Material",
+  "Semantic.Base.Interactive.Emphasis.Material",
+  "Semantic.Base.Interactive.Field.Fill",
+  "Semantic.Base.Structural.Floating.Blur",
+  "Semantic.Base.Structural.Floating.Material",
+  "Semantic.Base.Structural.PanelSurface.Material",
 ];
 test("公開役割の集合・効果と全用途の経路を確認", () => {
   const themes = input.semantic.crdd;
-  assert.equal(Object.keys(themes).length, 6);
+  assert.equal(Object.keys(themes).length, 7);
   for (const [theme, m] of entriesOf(themes)) {
     assert.deepEqual(Object.keys(m.tokens).sort(), published.slice().sort());
     assert.equal(
       m.tokens["Semantic.Base.Structural.Backdrop.Blur"].$value.value,
-      theme === "cosmos" ? 20 : theme === "holographic" ? 16 : 0,
+      ({ cosmos: 20, holographic: 16, onyx: 4.575 } as Record<string, number>)[
+        theme
+      ] ?? 0,
     );
     assert.equal(
       m.tokens["Semantic.Base.Structural.Surface.Shadow"].$value.length,
@@ -496,7 +512,7 @@ test("配置の間隔・入力・浮遊面・分布の余白はそれぞれ自�
     "Interactive.Field.PaddingInline":
       "TextField TextField.Search TextArea Select DateField.Date DateField.DateTime",
     "Structural.Tight.Gap":
-      "Select.Plain FormField FormGroup.Vertical FormGroup.Horizontal CheckboxGroup RadioGroup DateField.Date DateField.DateTime Menu Breadcrumb.Primary.Separator.PaddingInline List.Section.Header.Gap Legend Legend.Vertical Legend.Spread LegendItem.Square.Container.PaddingInline LegendItem.Square.Container.PaddingBlock LegendItem.Circle.Container.PaddingInline LegendItem.Circle.Container.PaddingBlock LegendItem.Line.Container.PaddingInline LegendItem.Line.Container.PaddingBlock LegendItem.Arrow.Container.PaddingInline LegendItem.Arrow.Container.PaddingBlock TreeGrid.Primary.Header.ColumnGap TreeItem.Grid.Container.ColumnGap WorkCard.Primary.Card.Content.Container.RowGap ExpansionControl ZoomControl",
+      "Select.Plain FormField FormGroup.Vertical FormGroup.Horizontal CheckboxGroup RadioGroup Calendar TimePicker DateField.Date DateField.DateTime Menu Breadcrumb.Primary.Separator.PaddingInline List.Section.Header.Gap Legend Legend.Vertical Legend.Spread LegendItem.Square.Container.PaddingInline LegendItem.Square.Container.PaddingBlock LegendItem.Circle.Container.PaddingInline LegendItem.Circle.Container.PaddingBlock LegendItem.Line.Container.PaddingInline LegendItem.Line.Container.PaddingBlock LegendItem.Arrow.Container.PaddingInline LegendItem.Arrow.Container.PaddingBlock TreeGrid.Primary.Header.ColumnGap TreeItem.Grid.Container.ColumnGap WorkCard.Primary.Card.Content.Container.RowGap ExpansionControl ZoomControl",
     "Interactive.Control.Gap":
       "PageHeader.Primary.Header.Gap PageHeader.Primary.Header.RowGap Tabs.Primary.List.RowGap Dependency.Primary.Tools.Gap ListItem ListItem.Compact ListItem.Detailed ListItem.Base Board BoardColumn.Primary.Stack.Gap TitleBar FunctionBar PageHeader.Primary.Title.MarginInline PageHeader.Primary.Actions.Gap FilterBar.Primary.Bar.Gap ToolBar.Primary.Group.Gap ExecutionMonitor.Primary.Trigger.Gap ExecutionMonitor.Primary.Header.Gap ExecutionMonitor.Primary.Summary.RowGap StateView ToolBar MarkdownViewer.Primary.Flow.Gap Link Checkbox RadioButton TextField TextField.Search MenuItem MenuItem.Next Timeline.Primary.Tools.Gap BarChart BarChart.Grouped BarChart.Stacked BarChart.PercentStacked",
     // 一覧の行の余白。List Item の Variant ごとの値、List の見出し・子の字下げ、Changed File Item の差だけを持つ。
@@ -537,7 +553,10 @@ test("配置の間隔・入力・浮遊面・分布の余白はそれぞれ自�
               !axis(k),
           )
           .sort(),
-        [...new Set(expected)].sort(),
+        // テーマが自身の値を持つ場所へは、共通の値は届かない。
+        [...new Set<string>(expected)]
+          .filter((k) => !input.differences.crdd[mode][k])
+          .sort(),
       );
     }
   }

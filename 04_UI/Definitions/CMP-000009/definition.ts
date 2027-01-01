@@ -1,5 +1,5 @@
-import {all,attr,bind,choose,type Definition,equals,event,not,solid} from '@crdd/design'
-import type {TextFieldScope as Scope} from '@ui/Standard/TextField'
+import {all,attr,bind,choose,type Definition,equals,event,not,present,solid,str} from '@crdd/design'
+import type {TextFieldMethods as Methods,TextFieldScope as Scope} from '@ui/Standard/TextField'
 // Primary と Search は外枠を共有する。Search は検索の図柄の色と、図柄の分の文字開始位置だけを持つ。
 export default {
  kind:'Components',owner:'TextField',
@@ -17,11 +17,15 @@ export default {
   hint:{type:'text?',get:({variant,placeholder,label}:Scope)=>variant==='Search'?placeholder??label:placeholder===label?undefined:placeholder,note:'値がない間の文。検索では、名前を枠の中に示す'}
  },
  events:{
-  onChange:{args:['text']}
+  onChange:{args:['text']},
+  onCommit:{optional:true,note:'書き終えた。Enter を押したか、焦点が離れた'}
+ },
+ methods:{
+  clear:{run:({onChange,children}:Methods)=>{onChange('');children.Input.focus()}}
  },
  styles:{
   'Primary, Search':{tokens:[
-   attr("Background","Fill",solid("Base.Structural.Surface.Color")),
+   attr("Background","Fill","Base.Interactive.Field.Fill"),
    attr("Border","Fill",{"Default":solid("Base.Structural.Outline.Color"),"ReadOnly":"@Default","Invalid":solid("Base.Functional.Invalid.Color")}),
    attr("Border","Width","Base.Structural.Divider.Width"),
    attr("Border","Style","Value.Solid"),
@@ -45,7 +49,8 @@ export default {
   {part:'SearchIcon',of:'Icon.Small',when:equals('variant','Search'),props:{icon:'search'}},
   {part:'Label',of:'Text.BodyMedium',when:all(equals('variant','Primary'),not('inField')),children:[{value:bind('label')}]},
   {part:'Input',of:'@Input',props:{role:choose(equals('variant','Search'),'Search','Text'),label:bind('label'),value:bind('value'),onEdit:event('onChange'),
-    placeholder:bind('hint'),autoComplete:bind('autoComplete'),required:bind('required'),disabled:bind('disabled'),readOnly:bind('readOnly'),invalid:bind('invalid')},
-   appearance:{WidthMode:'Fill',HeightMode:'Fill'}}
+    placeholder:bind('hint'),autoComplete:bind('autoComplete'),required:bind('required'),disabled:bind('disabled'),readOnly:bind('readOnly'),invalid:bind('invalid'),onCommit:event('onCommit'),onBlur:event('onCommit')},
+   appearance:{WidthMode:'Fill',HeightMode:'Fill'}},
+  {part:'Clear',of:'IconButton.Primary',when:all(equals('variant','Search'),present('value'),not('disabled'),not('readOnly')),props:{label:str('Standard.Action.Clear'),onClick:event('clear')},children:[{part:'ClearIcon',of:'Icon.XSmall',props:{icon:'close'}}]}
  ]}
 } satisfies Definition

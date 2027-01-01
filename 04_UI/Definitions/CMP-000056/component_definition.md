@@ -44,6 +44,8 @@ Dependency の一つの項目を表示し、操作するときに使う。
 
 ## 履歴
 
+候補への追加　収まらない名前を、ブラウザー標準の吹き出しでなく Tooltip で示すようにした（[経緯](../../../99_Roadmap/Changes/CHG-000083/ui-review/canvas-and-material.md#date-time)）。
+
 第1版（候補）　選定案から独立抽出し、独自の押せる面を Container の Card（選べる）へ置き換えた（Node の枠・背景・文字・角丸・焦点の Token は撤去）。
 意匠と配置の差は、定義から生成する公開入力 appearance（部位 → 属性 → 状態）で受ける。
 Container へ渡す高さの伸縮を自身の Token にした。

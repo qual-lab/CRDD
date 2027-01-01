@@ -27,6 +27,8 @@ import {
 import { type Inputs, isEventType, specOf } from "../contracts/shape.ts";
 import { literal, type Reading } from "./read.ts";
 import {
+  hole,
+  raisedAt,
   and,
   choose,
   depends,
@@ -365,7 +367,7 @@ export function treeOf(
           m.events.map((x) => termOf(x, at)),
         );
       case "raised":
-        return make("arg", `起きた値${m.at + 1}`);
+        return raisedAt(m.at);
       case "choose":
         return choose(
           testOf(m.when, at),
@@ -375,7 +377,7 @@ export function treeOf(
       case "concat":
         return make(
           "text",
-          "\u0003".repeat(m.of.length),
+          hole.repeat(m.of.length),
           m.of.map((x) => termOf(x, at)),
         );
       case "repeat": {

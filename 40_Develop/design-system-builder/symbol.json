@@ -2066,6 +2066,14 @@
       ]
     },
     {
+      "symbolId": "design-system-builder.viewer.system.material-note",
+      "kind": "file",
+      "path": "src/viewer/system/material-note.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
       "symbolId": "design-system-builder.build.flow",
       "kind": "file",
       "path": "src/build/flow.ts",
@@ -2093,6 +2101,14 @@
       "symbolId": "design-system-builder.contracts.asking",
       "kind": "file",
       "path": "src/contracts/asking.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.contracts.materials",
+      "kind": "file",
+      "path": "src/contracts/materials.ts",
       "archIds": [
         "ARCH-000003"
       ]
@@ -2154,9 +2170,25 @@
       ]
     },
     {
+      "symbolId": "design-system-builder.flow.source",
+      "kind": "file",
+      "path": "src/flow/source.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
       "symbolId": "design-system-builder.registry.messages",
       "kind": "file",
       "path": "src/registry/messages.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.registry.materials",
+      "kind": "file",
+      "path": "src/registry/materials.ts",
       "archIds": [
         "ARCH-000003"
       ]
@@ -2173,6 +2205,30 @@
       "symbolId": "design-system-builder.renderers.web.built-in.timed",
       "kind": "file",
       "path": "src/renderers/web/built-in/timed.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.hand",
+      "kind": "file",
+      "path": "src/renderers/web/hand.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.material",
+      "kind": "file",
+      "path": "src/renderers/web/material/index.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.material.layers",
+      "kind": "file",
+      "path": "src/renderers/web/material/layers.ts",
       "archIds": [
         "ARCH-000003"
       ]
@@ -2202,17 +2258,73 @@
       ]
     },
     {
-      "symbolId": "design-system-builder.viewer.screens.flow-lines",
+      "symbolId": "design-system-builder.viewer.screens.flow-detail",
       "kind": "file",
-      "path": "src/viewer/screens/flow-lines.ts",
+      "path": "src/viewer/screens/flow-detail.ts",
       "archIds": [
         "ARCH-000003"
       ]
     },
     {
-      "symbolId": "design-system-builder.viewer.screens.flow-map",
+      "symbolId": "design-system-builder.viewer.screens.flow-drawing",
       "kind": "file",
-      "path": "src/viewer/screens/flow-map.ts",
+      "path": "src/viewer/screens/flow-drawing.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.canvas.board",
+      "kind": "file",
+      "path": "src/viewer/canvas/board.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.canvas.desk",
+      "kind": "file",
+      "path": "src/viewer/canvas/desk.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.canvas.layout",
+      "kind": "file",
+      "path": "src/viewer/canvas/layout.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.canvas.minimap",
+      "kind": "file",
+      "path": "src/viewer/canvas/minimap.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.canvas.pose",
+      "kind": "file",
+      "path": "src/viewer/canvas/pose.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.canvas.stills",
+      "kind": "file",
+      "path": "src/viewer/canvas/stills.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.viewer.canvas.view",
+      "kind": "file",
+      "path": "src/viewer/canvas/view.ts",
       "archIds": [
         "ARCH-000003"
       ]
@@ -2536,6 +2648,54 @@
       ]
     },
     {
+      "symbolId": "design-system-builder.test.system.canvas",
+      "kind": "test-suite",
+      "path": "tests/system/canvas.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-050"
+      ],
+      "verifies": [
+        "design-system-builder.viewer.canvas.board",
+        "design-system-builder.viewer.canvas.desk",
+        "design-system-builder.viewer.canvas.minimap",
+        "design-system-builder.viewer.canvas.pose",
+        "design-system-builder.viewer.canvas.stills"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.hand",
+      "kind": "test-suite",
+      "path": "tests/system/hand.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-050"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.hand",
+        "design-system-builder.renderers.web.use-pan-zoom"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.system.material",
+      "kind": "test-suite",
+      "path": "tests/system/material.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-050"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.material",
+        "design-system-builder.renderers.web.material.layers"
+      ]
+    },
+    {
       "symbolId": "design-system-builder.test.unit.definition-names",
       "kind": "test-suite",
       "path": "tests/unit/official/definition-names.contract.test.ts",
@@ -2547,6 +2707,51 @@
       ],
       "verifies": [
         "design-system-builder.registry.collect"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.canvas",
+      "kind": "test-suite",
+      "path": "tests/unit/canvas.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-054"
+      ],
+      "verifies": [
+        "design-system-builder.viewer.canvas.layout",
+        "design-system-builder.viewer.canvas.view"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.hand",
+      "kind": "test-suite",
+      "path": "tests/unit/hand.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-054"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.hand",
+        "design-system-builder.renderers.web.panzoom"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.material",
+      "kind": "test-suite",
+      "path": "tests/unit/material.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-054"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.materials",
+        "design-system-builder.registry.materials"
       ]
     },
     {

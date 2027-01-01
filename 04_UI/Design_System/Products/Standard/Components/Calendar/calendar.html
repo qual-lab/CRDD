@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Calendar｜Standard</title>
+<link rel="stylesheet" href="../../../../Products/Standard/catalog.css">
+<link rel="stylesheet" href="../../../../Products/Standard/stage.css">
+<link rel="stylesheet" href="../../../../Products/Standard/themes.css">
+<link rel="stylesheet" href="../../../../Products/Standard/system.css">
+<link rel="stylesheet" href="../../../../Viewer/viewer.css">
+<script defer src="../../../../index.js"></script>
+<script defer src="../../../../Products/Standard/system.js"></script>
+<script defer src="../../../../Products/Standard/gallery.js"></script>
+<script defer src="../../../../Viewer/viewer.js"></script>
+</head><body data-key="Components/Calendar" data-version="ds.6" data-part="Calendar"><main>
+<h1>Calendar</h1>
+<p class="lead">一つの日付を、月ごとの表から選びます。</p>
+<div id="gallery"></div>
+<section><h2>概要と責務</h2>
+<p>日付の表と、表示する月の操作だけを持つ。面・開閉・確定は、置く側が持つ。入力欄から開く使い方は <a href="../../../../Products/Standard/Components/DateField/date_field.html">Date Field</a> が組み立てる。</p>
+<h3 id="K001">K001 使い方と使い分け</h3>
+<div class="recordTable"><table><thead><tr><th>場面</th><th>使うもの</th></tr></thead><tbody><tr><td>画面に置いたまま、日付を選ぶ</td><td>Calendar</td></tr><tr><td>入力欄で日付や日時を指定する</td><td><a href="../../../../Products/Standard/Components/DateField/date_field.html">Date Field</a></td></tr><tr><td>予定や期間を並べて見る</td><td><a href="../../../../Products/Standard/Components/Timeline/timeline.html">Timeline</a></td></tr></tbody></table></div>
+<p>期間・複数の日の選択、予定・祝日・営業日の表示は扱わない。</p></section>
+<section><h2>設計根拠</h2>
+<ul><li>表示している月、選んだ日、キーで移す焦点は、別に持つ。月を送っても、焦点を移しても、選んだ日は変わらない。</li><li>日付は日数で計算し、時刻と地域の差を持ち込まない。</li><li>今日は文字の色と下の線、選んだ日は面と枠で示し、重なっても両方が分かる。</li><li>日のセルは部品にしない。</li></ul></section>
+<section><h2>適用条件・保証</h2>
+<ul><li>値は <code>YYYY-MM-DD</code>。実在しない日付は、未選択として扱う。</li><li>表はいつも6週で、月によって高さが変わらない。</li><li><code>min</code>・<code>max</code> の外の日は選べないが、焦点は範囲の端までで止まる。</li><li>「今日を表示」は、押したときの今日へ移る。今日の印は、描いたときの日付であり、自動では進まない。</li><li>月の外の日を選ぶと、その月へ替わり、焦点も選んだ日へ移る。</li><li><code>onPick</code> は、選んでいる日をもう一度押したときも知らせる。値の通知は、値が替わるときだけ出す。</li><li><code>today</code> を省くと表示環境の今日、<code>weekStart</code> を省くと言語の習慣に従う。</li></ul>
+<div class="recordTable"><table><thead><tr><th>キー</th><th>働き</th></tr></thead><tbody><tr><td>左右・上下</td><td>前後の日・前後の週へ焦点を移す</td></tr><tr><td>Home・End</td><td>週の始め・終わりへ移す</td></tr><tr><td>Page Up・Page Down</td><td>前後の月へ移す。Shift と共に押すと前後の年</td></tr><tr><td>Enter・Space</td><td>焦点の日を選ぶ</td></tr></tbody></table></div></section><p class="sample-caption">CMP-000101%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/Calendar ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000101/component_definition.md</code></p>
+</main></body></html>

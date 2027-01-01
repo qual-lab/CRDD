@@ -165,14 +165,18 @@ const F = {
       ...p,
     }),
   "Checkbox.Primary": () => (p) =>
-    h(D.Checkbox, {
-      label: "l",
-      checked: true,
-      onChange: f,
-      description: "d",
-      error: "e",
-      ...p,
-    }),
+    [false, true].map((mixed) =>
+      h(D.Checkbox, {
+        key: String(mixed),
+        label: "l",
+        checked: true,
+        mixed,
+        onChange: f,
+        description: "d",
+        error: "e",
+        ...p,
+      }),
+    ),
   "CheckboxGroup.Primary": () => (p) =>
     h(D.CheckboxGroup, {
       label: "l",
@@ -213,16 +217,51 @@ const F = {
       ...p,
     }),
   "DateField.*": (v) => (p) =>
-    h(D.DateField, {
-      variant: v,
-      region: "JST",
+    [true, false].map((required) =>
+      h(D.DateField, {
+        key: String(required),
+        variant: v,
+        region: "JST",
+        label: "l",
+        value:
+          v === "Time"
+            ? "10:00"
+            : "2026-04-15T10:00".slice(0, v === "Date" ? 10 : 16),
+        min:
+          v === "Time"
+            ? "09:00"
+            : v === "Date"
+              ? "2026-04-01"
+              : "2026-04-15T09:00",
+        // 選んだ値が、今日・現在時刻と同じときと、違うとき。
+        today: required ? "2026-04-15" : "2026-04-10",
+        now: required ? "10:00" : "09:41",
+        onChange: f,
+        error: "e",
+        required,
+        pinned: true,
+        ...p,
+      }),
+    ),
+  "Calendar.Primary": () => (p) =>
+    h(D.Calendar, {
       label: "l",
-      value: "",
+      value: "2026-04-15",
+      today: "2026-04-10",
       onChange: f,
-      error: "e",
-      required: true,
       ...p,
     }),
+  "TimePicker.Primary": () => (p) =>
+    ["09:41", "10:00"].map((value) =>
+      h(D.TimePicker, {
+        key: value,
+        label: "l",
+        value,
+        now: "09:41",
+        onChange: f,
+        ...p,
+      }),
+    ),
   "Tabs.Primary": () => (p) =>
     h(D.Tabs, {
       label: "l",
@@ -615,7 +654,7 @@ const F = {
     ),
   "FilterBar.Primary": () => (p) =>
     h(D.FilterBar, {
-      value: "",
+      value: "v",
       onChange: f,
       shown: 1,
       total: 2,
@@ -854,6 +893,10 @@ const F = {
 const later = {
   "ImageViewer.Primary": ["Picture"],
   "Board.Primary": ["Column.Disclosure"],
+  // 狭い幅の対話の中だけで使う。
+  "DateField.Date": ["Dialog", "Cancel"],
+  "DateField.Time": ["Dialog", "ShortClock"],
+  "DateField.DateTime": ["Dialog", "ShortClock"],
   "Timeline.Primary": [
     "Unset",
     "Bar.Outside",
@@ -875,6 +918,14 @@ const idle: readonly string[] = [
   "BarChart.Grouped ThinBar.Height",
   "CheckboxGroup.Primary Item.Description",
   "CheckboxGroup.Primary Item.Message",
+  "DateField.Date Calendar.Container.Width",
+  "DateField.Date Calendar.Year.Value.Container.Width",
+  "DateField.Date Calendar.Month.Value.Container.Width",
+  "DateField.DateTime Calendar.Container.Width",
+  "DateField.DateTime Calendar.Year.Value.Container.Width",
+  "DateField.DateTime Calendar.Month.Value.Container.Width",
+  "Calendar.Primary Year.Value.Container.Width",
+  "Calendar.Primary Month.Value.Container.Width",
   "Board.Primary Column.Title.Container.Width",
   "BoardColumn.Primary Title.Container.Width",
   "Timeline.Primary NameWidth.Container.Width",
@@ -1045,8 +1096,10 @@ test("公開した寸法・変形・重なり順・透明度・動きの属性�
             : x,
         ),
       ),
-    ].filter((x, _, all) => !all.some((k) => k !== x && x.startsWith(`${k}.`))),
-    idle,
+    ]
+      .filter((x, _, all) => !all.some((k) => k !== x && x.startsWith(`${k}.`)))
+      .sort(),
+    idle.toSorted(),
   );
   assert(total > 5000, String(total));
 });

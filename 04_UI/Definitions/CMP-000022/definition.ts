@@ -18,7 +18,7 @@ export default {
  },
  styles:{
   Primary:{extends:[{from:'Frame.Base',reason:'部品の枠に共通の属性'},{from:'Text.BodyLarge',parts:['Text'],reason:'入力の文字の書式は、本文の標準に従う'}],tokens:[
-   attr("Background","Fill",solid("Base.Structural.Surface.Color")),
+   attr("Background","Fill","Base.Interactive.Field.Fill"),
    attr("Border","Fill",{"Default":solid("Base.Structural.Outline.Color"),"ReadOnly":"@Default","Invalid":solid("Base.Functional.Invalid.Color")}),
    attr("Border","Width","Base.Structural.Divider.Width"),
    attr("Border","Style","Value.Solid"),

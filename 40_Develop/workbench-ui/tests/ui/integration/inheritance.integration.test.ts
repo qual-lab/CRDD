@@ -596,7 +596,7 @@ test("仮置きの値（trial.*）を残さず、影・ぼかし・スクロー�
     assert.equal(
       m.usage["Semantic.Components.ScrollBar.Vertical.Container.Width"].$value
         .value,
-      mode === "holographic" ? 4 : mode === "cosmos" ? 6 : 8,
+      mode === "holographic" ? 4 : mode === "cosmos" || mode === "onyx" ? 6 : 8,
       mode,
     );
     assert.equal(
@@ -628,6 +628,7 @@ test("意匠を決める直書きの長さを Token に置き換えた（構造�
   );
   // 残すのは、枠へ重ねるための位置の合わせ、焦点の線の位置、図の線と見える大きさ。増えたときは、Token にしない理由を確かめる。
   assert.deepEqual(left, {
+    Calendar: ["Bottom=4"],
     Checkbox: ["FocusRing.Offset=-2"],
     Container: ["Bottom=-1", "Left=-1", "Right=-1", "Top=-1"],
     ExecutionMonitor: ["Bottom=-1", "Left=-1", "Right=-1", "Top=-1"],

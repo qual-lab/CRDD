@@ -8,6 +8,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve as path } from "node:path";
 import { type IconOverrides, validateIcons } from "@product/icons";
+import { materials } from "@product/materials";
 import { prefix, roles as standard } from "@product/roles";
 import { folders, sources } from "@product/sources";
 import {
@@ -28,6 +29,7 @@ import {
 } from "../contracts/color.ts";
 import type { Environment } from "../contracts/environment.ts";
 import { parse } from "../contracts/json.ts";
+import { type MaterialValue, roleAt, unfit } from "../contracts/materials.ts";
 import { must } from "../contracts/must.ts";
 import { warn } from "../contracts/notice.ts";
 import type { Roles } from "../contracts/roles.ts";
@@ -217,6 +219,37 @@ function ranged(entries: readonly Held[], usage: Dict) {
   for (const { key, property, type } of entries) {
     const why = outside(property, type, must(usage[key]).$value);
     if (why) throw Error(`${why} ${key}`);
+  }
+}
+/** 質感を使うテーマと条件で、描けないときの面が、背景を透かさない一色に決まるか。使わないテーマの塗りは、質感の都合で縛らない。 */
+function grounded(tokens: Dict, where: string) {
+  const used = new Set(
+    Object.values(tokens).map(({ $type, $value }) =>
+      $type === "material" ? ($value as MaterialValue).kind : undefined,
+    ),
+  );
+  for (const [kind, { owner, fallback }] of Object.entries(materials)) {
+    if (!used.has(kind)) continue;
+    for (const { part, source } of fallback.tokens) {
+      const name = must(roleAt(source)),
+        color = flatColor(tokens[prefix + name]?.$value);
+      if (!isColor(color))
+        throw Error(
+          `質感の基本面の${part === "Border" ? "線" : "塗り"}が、一色に決まらない ${owner} ${kind} → ${name} ${where}`,
+        );
+      if (part === "Background" && color.alpha !== 1)
+        throw Error(
+          `質感の基本面の塗りが透ける ${owner} ${kind} → ${name} ${where}`,
+        );
+    }
+  }
+}
+/** 質感の値が、登録した名前と入力に合うか。参照は、参照先で確かめる。 */
+function fitted(set: Open | Dict, where: string) {
+  for (const [key, { $type, $value }] of Object.entries(set)) {
+    if ($type !== "material" || aliasOf($value)) continue;
+    const why = unfit($value as MaterialValue, materials);
+    if (why) throw Error(`${why} ${where} ${key}`);
   }
 }
 type Theme = {
@@ -603,6 +636,7 @@ export function resolve(load = read, from = sources, base: Roles = standard) {
         });
       }
       ranged(entries, baseSet.usage);
+      fitted(baseSet.open, `${brand}/${theme}`);
       combined(
         baseSet.usage,
         Object.keys(must(must(local[brand])[theme])).filter(
@@ -630,7 +664,9 @@ export function resolve(load = read, from = sources, base: Roles = standard) {
       reason: missing ? "必須のブランド素材がありません" : "",
     };
   }
-  return {
+  const conditions = conditionsOf(entries, roles);
+  for (const [name, set] of Object.entries(conditions)) fitted(set, name);
+  const all = {
     entries,
     near,
     differences: changed,
@@ -641,11 +677,27 @@ export function resolve(load = read, from = sources, base: Roles = standard) {
     brands: resources,
     defaultBrand,
     /** 条件ごとに置き換える値。両方の条件が一致したときは、狭い幅の値の上に粗い入力の値を重ねる。 */
-    conditions: conditionsOf(entries, roles),
+    conditions,
   };
+  if (Object.keys(materials).length)
+    for (const [brand, { themes }] of Object.entries(assets))
+      for (const theme of Object.keys(themes))
+        for (const c of situations)
+          grounded(
+            conditioned(all, { brand, theme }, c),
+            [`${brand}/${theme}`, ...Object.keys(c)].join(" "),
+          );
+  return all;
 }
 export type Resolved = ReturnType<typeof resolve>;
 export type Condition = { narrow?: boolean; coarse?: boolean };
+/** 条件の、起こり得る組み合わせのすべて。 */
+export const situations: readonly Condition[] = [
+  {},
+  { narrow: true },
+  { coarse: true },
+  { narrow: true, coarse: true },
+];
 const solved = new WeakMap<object, Map<string, Record<string, Token>>>();
 /** 条件が一致したときの、すべての ID の値。 */
 export function conditioned(

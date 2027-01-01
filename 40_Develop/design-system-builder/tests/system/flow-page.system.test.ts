@@ -22,11 +22,12 @@ after(async () => {
 });
 /** ページの操作と観測。どれも、利用者と同じ要素を使う。 */
 const tools = `globalThis.flowTest={
- mode:m=>document.querySelector('[data-flow-modes] [data-mode="'+m+'"]').click(),
- set:(name,to)=>{const x=document.querySelector('[data-flow-tools] [name="'+name+'"]');if(x.type==='checkbox'){if(x.checked!==to)x.click()}else{x.value=to;x.dispatchEvent(new Event(x.localName==='select'?'change':'input',{bubbles:true}))}},
- pick:id=>document.querySelector('[data-pick="'+CSS.escape(id)+'"]').click(),
+ mode:m=>document.querySelector('.cvModes [data-mode="'+m+'"]').click(),
+ set:(name,to)=>{const x=document.querySelector('.cvDesk [name="'+name+'"]');if(x.type==='checkbox'){if(x.checked!==to)x.click()}else{x.value=to;x.dispatchEvent(new Event(x.localName==='select'?'change':'input',{bubbles:true}))}},
+ pick:id=>document.querySelector('.cvList [data-to="'+CSS.escape(id)+'"]').click(),
  query:()=>Object.fromEntries(new URLSearchParams(location.search)),
- words:x=>document.querySelector('[data-flow-'+x+']').textContent
+ has:id=>!!document.querySelector('.cvList [data-to="'+CSS.escape(id)+'"]'),
+ words:x=>document.querySelector(x).textContent
 }`;
 type Query = Readonly<Record<string, string>>;
 const go = `${quay}⇒go`;
@@ -85,7 +86,9 @@ test("見方を替えても選択と絞り込みを保ち、規則は選んだ�
     query = async () => (await run("flowTest.query()")) as Query;
   try {
     await tab.open(join(out, "Screens", quay, "flow.html"), "");
-    await tab.until("document.querySelector('[data-flow-board] [data-pick]')");
+    await tab.until(
+      "document.querySelector('[data-flow] .cvBoard [data-pick]')",
+    );
     await run(tools);
     // 画面を選び、絞り込んでから、四つの見方を一巡する。
     await run(
@@ -94,6 +97,8 @@ test("見方を替えても選択と絞り込みを保ち、規則は選んだ�
     const { mode: _, ...kept } = await query();
     assert.deepEqual(kept, {
       scene: harbor,
+      brand: "nova",
+      theme: "dusk",
       q: "地図",
       width: "narrow",
       hide: "over,candidate",
@@ -103,7 +108,7 @@ test("見方を替えても選択と絞り込みを保ち、規則は選んだ�
       assert.deepEqual(await query(), { ...kept, mode: m });
       assert.equal(
         await run(
-          "document.querySelector('[data-flow-modes] [aria-current]').dataset.mode",
+          "document.querySelector('.cvModes [aria-current]').dataset.mode",
         ),
         m,
       );
@@ -113,47 +118,46 @@ test("見方を替えても選択と絞り込みを保ち、規則は選んだ�
         m === "between" || m === "control",
       );
     }
-    // 規則を開いても、選んだ画面と絞り込みは変わらず、焦点は開いた規則に移る。
+    // 規則を選んでも、選んだ画面と絞り込みは変わらない。
     await run("flowTest.set('q','');flowTest.set('over',true)");
     await run("flowTest.mode('between')");
-    const before = await query();
-    await run("document.querySelector('.flowCard.rule').click()");
-    const at = await query();
-    assert.deepEqual(at, { ...before, mode: "control", rule: go });
-    assert.equal(
-      await run(
-        `!!document.activeElement.closest('[data-scene="${go}"]')&&document.querySelector('[data-scene="${go}"]').open`,
-      ),
-      true,
-    );
-    // 見方を替えて戻っても、開いた規則を保つ。
-    await run("flowTest.mode('whole');flowTest.mode('control')");
-    assert.equal(
-      await run(`document.querySelector('[data-scene="${go}"]').open`),
-      true,
+    const before = await query(),
+      chosen = "document.querySelector('.cvList [aria-current]')?.dataset.to";
+    assert.equal(await run(chosen), harbor);
+    await run(`flowTest.mode('control');flowTest.pick('${go}')`);
+    assert.deepEqual(await query(), { ...before, mode: "control", rule: go });
+    assert.equal(await run(chosen), go);
+    // 見方を替えて戻っても、選んだ画面と規則を、それぞれの見方で保つ。
+    await run("flowTest.mode('whole')");
+    assert.equal(await run(chosen), harbor);
+    await run("flowTest.mode('control')");
+    assert.equal(await run(chosen), go);
+    // 図の上の線からも、まとめた元の操作へたどれる。
+    assert.ok(
+      Number(await run("document.querySelectorAll('.cvLine.on').length")),
     );
     // 分かり方を外すと、その区分の行き先は、一覧からも図からも消える。
     await run("flowTest.mode('inside')");
-    const listed = "flowTest.words('list')";
+    const listed = "flowTest.words('.cvDetail')";
     assert.match(String(await run(listed)), /捨てる/);
     await run("flowTest.set('grade-certain',false)");
     assert.equal(
       await run(
-        "document.querySelectorAll('[data-flow-list] .flowGrade.certain,[data-flow-board] .flowLine.certain').length",
+        "document.querySelectorAll('.cvDetail .flowGrade.certain,.cvLine.certain,.cvMark.certain').length",
       ),
       0,
     );
     await run("flowTest.set('grade-certain',true)");
     // 中の場面を選び、その種類を隠すと、選んでいない姿に戻り、どの線も目立たせない。
-    const marks = "[data-flow-board] .flowLine:is(.on,.off)",
-      over = `[...document.querySelectorAll('[data-flow-board] [data-pick^="${harbor}/"]')].map(x=>x.dataset.pick)`,
+    const marks = ".cvLine:is(.on,.off)",
+      over = `[...document.querySelectorAll('.cvList [data-to^="${harbor}/"]')].map(x=>x.dataset.to)`,
       [first] = (await run(over)) as string[];
     assert.ok(first, "中の場面");
     await run(`flowTest.pick(${JSON.stringify(first)})`);
     assert.equal((await query()).scene, first);
     const drop = (
       (await run(
-        `[...document.querySelectorAll('[data-flow-board] [data-pick]')].map(x=>x.dataset.pick)`,
+        `[...document.querySelectorAll('.cvList [data-to]')].map(x=>x.dataset.to)`,
       )) as string[]
     ).find((x) => x.includes("Drop"));
     assert.ok(drop, "確認の場面");
@@ -178,28 +182,21 @@ test("見方を替えても選択と絞り込みを保ち、規則は選んだ�
     await run("flowTest.set('grade-conditional',true)");
     // 片方の幅だけで成り立つ続きは、その幅でだけ、一覧にも、規則を通る操作にも数える。
     const cuts = async () => /近道/.test(String(await run(listed))),
-      through = async () =>
-        await run(
-          `document.querySelector('[data-scene="${quay}⇒cut"] summary small')?.textContent`,
-        );
+      cut = `${quay}⇒cut`,
+      passed = async () => await run(`flowTest.has('${cut}')`);
     await run("flowTest.set('width','wide');flowTest.mode('between')");
     assert.equal(await cuts(), false, "広い幅の近道");
     await run("flowTest.mode('control')");
-    assert.equal(await through(), undefined, "広い幅の規則");
+    assert.equal(await passed(), false, "広い幅の規則");
     await run("flowTest.set('width','narrow')");
-    assert.match(String(await through()), /^3 件/);
+    assert.equal(await passed(), true, "狭い幅の規則");
+    await run(`flowTest.pick('${cut}')`);
+    assert.match(String(await run(listed)), /3 件の操作が通る/);
     await run("flowTest.mode('between')");
     assert.equal(await cuts(), true, "狭い幅の近道");
-    // 閉じている規則を見出しから開くと、その規則を覚える。
-    await run("flowTest.mode('control')");
-    await run(
-      `new Promise(done=>{const x=document.querySelector('[data-scene="${quay}⇒cut"]');x.addEventListener('toggle',()=>setTimeout(done),{once:true});x.querySelector('summary').click()})`,
-    );
-    assert.equal((await query()).rule, `${quay}⇒cut`);
-    await run("flowTest.mode('between')");
     // 外への要求を外したままでも、選べない見方では、規則と操作を減らさない。
     await run("flowTest.mode('control')");
-    const board = "flowTest.words('board')",
+    const board = "flowTest.words('.cvList')",
       whole = await run(board);
     await run("flowTest.mode('whole');flowTest.set('outside',false)");
     await run("flowTest.mode('control')");
@@ -212,7 +209,9 @@ test("見方を替えても選択と絞り込みを保ち、規則は選んだ�
       join(out, "Screens", quay, "flow.html"),
       `?${new URLSearchParams(again as Record<string, string>)}`,
     );
-    await tab.until("document.querySelector('[data-flow-board] [data-pick]')");
+    await tab.until(
+      "document.querySelector('[data-flow] .cvBoard [data-pick]')",
+    );
     await run(tools);
     assert.deepEqual(await query(), again);
     assert.deepEqual([tab.errors, tab.requests], [[], []]);
