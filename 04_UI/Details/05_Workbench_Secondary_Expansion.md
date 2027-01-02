@@ -45,7 +45,7 @@ Project Workspace
 
 ## 3. Secondary Screenの成立確認
 
-以下は[旧試行の3画面（HTML・画像・共通CSS）](https://github.com/qual-lab/CRDD/tree/2505575ea7706aa98f75638c5fb7b7d4738cc8e8/04_UI/Details/Visual/workbench-hero)に対する判定である。
+以下は[旧試行の3画面（HTML・画像・共通CSS）](https://github.com/qual-lab/CRDD/tree/d80cdbfe2c72d803964ab6e3eefc30e1c765b65c/04_UI/Details/Visual/workbench-hero)に対する判定である。
 
 | 画面候補 | 主な利用者成果 | A基調の成立 | 固有の変化 |
 |---|---|---|---|

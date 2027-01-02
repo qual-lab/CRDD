@@ -218,8 +218,8 @@ IA固有の追加人間判断はない。これは入力UXの未確認事項が�
 
 改番後の相対リンクはIDの照合用であり、リンク先の未承認稿を正式入力として採用しない。
 
-- 旧UX-000047の正式範囲（下流への適用候補：UC-000026、再評価前）: [切替前の UX-000010 の固定定義](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/02_UX/Definitions/UX-000010/ux_definition.md#利用者成果)の利用者成果と、変換根拠に反映済みの範囲。
-- 旧UX-000046の正式範囲（下流への適用候補：UC-000031、再評価前）: [切替前の UX-000011 の固定定義](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/02_UX/Definitions/UX-000011/ux_definition.md#利用者成果)の利用者成果と、変換根拠に反映済みの範囲。
+- 旧UX-000047の正式範囲（下流への適用候補：UC-000026、再評価前）: [切替前の UX-000010 の固定定義](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/02_UX/Definitions/UX-000010/ux_definition.md#利用者成果)の利用者成果と、変換根拠に反映済みの範囲。
+- 旧UX-000046の正式範囲（下流への適用候補：UC-000031、再評価前）: [切替前の UX-000011 の固定定義](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/02_UX/Definitions/UX-000011/ux_definition.md#利用者成果)の利用者成果と、変換根拠に反映済みの範囲。
 - 旧UX-000056の正式範囲（下流への適用候補：UC-000027・UC-000029、再評価前）: [切替前の UX-000034 の固定定義](https://github.com/qual-lab/CRDD/blob/8ffe6d1f66118c9b45f176ed7f745b520216d016/02_UX/Definitions/UX-000034/ux_definition.md#利用者成果)の利用者成果と、変換根拠に反映済みの範囲。
 ## Checklist
 

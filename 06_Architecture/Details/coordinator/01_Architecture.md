@@ -1095,7 +1095,7 @@ Taskの実行・資源回収、Docker Desktopの障害修復、検証付き再�
 | 実行モデル | [分割保存](../execution-model/03_Repository_Storage.md#分割保存)が同じ修復参照と保存版を照合し、処置前の意図、処置後の状態、保持・回収の判断を記録する。退避対象がない、全対象の回収が確定した、または保持の引渡しが確定した場合だけ完了を保存し、AI履歴を条件にしない。 |
 | Coordinator | 現在の認可と呼出し元を照合し、技術側が返す状態を元の修復記録に保存する。初回保存とロックの解放が確認できなければ処置を発行しない。既発行か結果が不明なら元の回復参照を保全し、再発行しない。 |
 
-旧形式の修復記録を現行Runtimeで読み替えたり、署名版をまたぐ引継ぎ記録を追加したりしない。当時の状態表と引継ぎ図は[切替前の設計](https://github.com/qual-lab/CRDD/blob/a6dd7e8c17158dc0633e49f866caac72ed914064/06_Architecture/Details/coordinator/01_Architecture.md#docker外部境界の結合単位)で参照できる。切替時は[運用手順](../../../19_Workflows/01_Coordinator_Runtime.md#split-work-storage-cutover)に従う。
+旧形式の修復記録を現行Runtimeで読み替えたり、署名版をまたぐ引継ぎ記録を追加したりしない。当時の状態表と引継ぎ図は[切替前の設計](https://github.com/qual-lab/CRDD/blob/bd43985e8f72994e6d328e054bcbbc5cb2854ad6/06_Architecture/Details/coordinator/01_Architecture.md#docker外部境界の結合単位)で参照できる。切替時は[運用手順](../../../19_Workflows/01_Coordinator_Runtime.md#split-work-storage-cutover)に従う。
 
 ### 正常復帰後の検証付き再起動
 

@@ -213,8 +213,8 @@ IA固有の追加人間判断はない。これは入力UXの未確認事項が�
 
 改番後の相対リンクはIDの照合用であり、リンク先の未承認稿を正式入力として採用しない。
 
-- 旧UX-000030の正式範囲（下流への適用候補：UC-000067、再評価前）: [切替前の UX-000024 の固定定義](https://github.com/qual-lab/CRDD/blob/b2530c30c7b397a6bc36fdeb4ed4fa89e944d7fe/02_UX/Definitions/UX-000024/ux_definition.md#利用者成果)の利用者成果と、変換根拠に反映済みの範囲。
-- 旧UX-000031の正式範囲（下流への適用候補：UC-000068、再評価前）: [切替前の UX-000024 の固定定義](https://github.com/qual-lab/CRDD/blob/b2530c30c7b397a6bc36fdeb4ed4fa89e944d7fe/02_UX/Definitions/UX-000024/ux_definition.md#利用者成果)の利用者成果と、変換根拠に反映済みの範囲。
+- 旧UX-000030の正式範囲（下流への適用候補：UC-000067、再評価前）: [切替前の UX-000024 の固定定義](https://github.com/qual-lab/CRDD/blob/166727bb771bc0a056fe5ea32d56df1b3c24f4aa/02_UX/Definitions/UX-000024/ux_definition.md#利用者成果)の利用者成果と、変換根拠に反映済みの範囲。
+- 旧UX-000031の正式範囲（下流への適用候補：UC-000068、再評価前）: [切替前の UX-000024 の固定定義](https://github.com/qual-lab/CRDD/blob/166727bb771bc0a056fe5ea32d56df1b3c24f4aa/02_UX/Definitions/UX-000024/ux_definition.md#利用者成果)の利用者成果と、変換根拠に反映済みの範囲。
 ## Checklist
 
 - [x] UC DefinitionとIA Definitionを正式入力とし、各分析記録を変換根拠として処置した

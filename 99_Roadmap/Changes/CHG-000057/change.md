@@ -13,7 +13,7 @@
 - リリースレベル: `MINOR`
 - リリース: `v0.19.0`（2026-09-05）
 
-正本: [旧参照][Discovery](../../../01_Discovery/Analysis/EXP-000008/exploration.md)、[UX](../../../02_UX/Definitions/UX-000114/ux_definition.md)、[IA](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/03_IA/01_Information_Architecture.md#4-全体の情報構造)、[UI](../../../04_UI/06_Current_Interface_Reference.md#8-coordinatorの状態表示)、[v0.19.0の振る舞い仕様](https://github.com/qual-lab/CRDD/blob/6860418dc6fe869d7ab29bbe0c8063ede2df3623/05_SPEC/01_Behavior_Specification.md#公開taskの入力結果取消)、[参照アーキテクチャ](../../../06_Architecture/Details/coordinator/01_Architecture.md)、[検証設計](../../../07_Quality/Definitions/QA-000003/quality_definition.md)
+正本: [旧参照][Discovery](../../../01_Discovery/Analysis/EXP-000008/exploration.md)、[UX](../../../02_UX/Definitions/UX-000114/ux_definition.md)、[IA](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/03_IA/01_Information_Architecture.md#4-全体の情報構造)、[UI](../../../04_UI/06_Current_Interface_Reference.md#8-coordinatorの状態表示)、[v0.19.0の振る舞い仕様](https://github.com/qual-lab/CRDD/blob/6860418dc6fe869d7ab29bbe0c8063ede2df3623/05_SPEC/01_Behavior_Specification.md#公開taskの入力結果取消)、[参照アーキテクチャ](../../../06_Architecture/Details/coordinator/01_Architecture.md)、[検証設計](../../../07_Quality/Definitions/QA-000003/quality_definition.md)
 
 ## 1. Triggerと人間の判断
 

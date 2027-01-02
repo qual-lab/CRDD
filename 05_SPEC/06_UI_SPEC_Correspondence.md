@@ -6,7 +6,7 @@
 
 状態: UX改番後の対象と指紋を識別した。現行29組の意味の再レビューと工程Exitは未判定。下記の引用・限定レビューはそれぞれの固定版の記録である。
 
-UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在認可の差分確認は別の記録である。[改番前の固定記録](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/05_SPEC/06_UI_SPEC_Correspondence.md)の対象・引用・結果を改番後に流用しない。
+UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在認可の差分確認は別の記録である。[改番前の固定記録](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/05_SPEC/06_UI_SPEC_Correspondence.md)の対象・引用・結果を改番後に流用しない。
 
 この文書はUI契約ReadyとSPEC Readyの後に行う対応レビューの正本である。UI工程全体のExitとは別に判定する。UI契約またはSPEC契約をここで再定義せず、同じUX／IA Contextから導いたPresentation ContractとBehavior Contractの対応だけを確認する。
 
@@ -33,7 +33,7 @@ UI-000008／SPEC-000012の旧鍵方式と、v0.22の外部ログイン・現在�
 | 対象改訂版 | UI／SPEC Definition集合 SHA-256: b9fb0510cd1e5628c9b7c4eccf01c1b22f50bab2ac75176f0a88b062992c7667。旧IAの参照を履歴に固定した後の照合対象。現行の意味のレビュー結果は未判定。 |
 | UC切替前の比較対象（履歴） | `67a00e69bbdb34babd7abdcda91f2711975572bf0a6aff2eac2df8ff3d7c6a63`。旧版の判断を新版に継承しない。 |
 | 改番直前の対象指紋（履歴） | `4f9314a9a8aee21568eaee453f2307dfacf7e42cda3b43227ea29af2f84e14ed`。Discoveryの参照更新を反映した対象識別値。 |
-| 改番前の29組レビューの元指紋（履歴） | `5112b73b9a1d2c84f2c5f2878807ff38efd351ad8cb481aa3a905860cd095794`。[固定記録 §1–3](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/05_SPEC/06_UI_SPEC_Correspondence.md#1-レビュー対象)で旧番号・引用・結果を確認する。UI-000016／SPEC-000021の依頼許可・送信範囲、UI-000006／SPEC-000031の共有Git送信、UI-000004／SPEC-000002の成果受入の差分照合はそれぞれ当時の対象に限る。 |
+| 改番前の29組レビューの元指紋（履歴） | `5112b73b9a1d2c84f2c5f2878807ff38efd351ad8cb481aa3a905860cd095794`。[固定記録 §1–3](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/05_SPEC/06_UI_SPEC_Correspondence.md#1-レビュー対象)で旧番号・引用・結果を確認する。UI-000016／SPEC-000021の依頼許可・送信範囲、UI-000006／SPEC-000031の共有Git送信、UI-000004／SPEC-000002の成果受入の差分照合はそれぞれ当時の対象に限る。 |
 | MCP管理一覧撤去の差分確認の基準版 | UI／SPEC Definition集合 SHA-256: `43d8e1ee0dca695e1a454bfaa7420ed6c37d9cec588ca12336a5afd0bc3355ae` |
 | D-61の削除契約の差分確認の基準版 | UI／SPEC Definition集合 SHA-256: `f604800f5758a02e8e01f3b6a1cfd77c1c6a8f0c0ecf6dc87b6f4d6a16120ce0`。変更はSPEC-000013のみ。UI-000009の影響確認・対象限定削除と、Serverが現在の参照を検査する条件を照合した。 |
 | v0.22差分確認前の集合（履歴） | UI／SPEC Definition集合 SHA-256: `c3df7b81b2df596870138afdb7163d485a72cbc3d6e3f181eadbcf4ba0edf81c` |

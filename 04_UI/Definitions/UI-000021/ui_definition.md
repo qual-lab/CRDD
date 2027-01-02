@@ -319,7 +319,7 @@ K003 ⇄ K005 ⇄ K004（判断待ち・根拠へ）
 既存の[視覚・アクセシビリティ方針](../../04_Visual_and_Accessibility_Direction.md)を比較元に、公式アイコン・日本語書体、主要操作のWCAG 2.2 AA、焦点復帰・拡大・キーボード・色以外の識別を設計基準とする。6テーマと部品はds.6で検証し、採用版試行の参照値は保持。共通候補は対象切替、時点付き要約、一覧詳細、差分、再確認。製品での採否と複数場面への適合は別途確認し、閲覧用の書体・配色とは分ける。 基準版：[UI工程の入力](../../01_User_Interface.md#environments)。
 
 - [共通設計案](../../Design_System/Products/Workbench/Guidelines/index.html)を照合先とする。AIの解釈・依頼先・生成時点と、人が確認する正式記録・権限・実行前の対象版を区別する。公式画像は[共通原本](../UI-000024/Assets/Logos/crdd.jpg)を使い、表示寸法と書体は[文字設計案](../../Design_System/Products/Workbench/Tokens/semantic.html#scale)・適用先で再評価する。
-選定原本は cc117ab05 の trial.27（参照素材を含む）。通常表示は既定ブランド／Default、標準データ、1440×900・等分。後続の共通化は別判断で、[再構成と差分](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#ds6)に領域別の比較範囲、原因と未組立を残す。提供元を切り替えられるのは共通設計と対応する個別見本で、既存試行は固定する。
+選定原本は 66638c846 の trial.27（参照素材を含む）。通常表示は既定ブランド／Default、標準データ、1440×900・等分。後続の共通化は別判断で、[再構成と差分](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#ds6)に領域別の比較範囲、原因と未組立を残す。提供元を切り替えられるのは共通設計と対応する個別見本で、既存試行は固定する。
 
 [完成画面](../../Design_System/Products/Workbench/Guidelines/concept.html)の対象選択・機能移動・判断領域をK010の共通枠として抽出した。[領域と構成の対応](../../Design_System/Products/Workbench/Guidelines/map.html)から、現況と計画は独立、仕事は選択連動、変更は複数選択と差分を組み合わせる。領域に対して表示・入力・取消・復帰を照合し、部品の種類と一時状態を分離する。素材は用途で選び、色・寸法は[役割と割当](../../Design_System/Products/Workbench/Tokens/index.html)を経由。共通値、テーマ差、入力方法の条件を分け、組立後は選定版と同条件で照合する。例外は対象画面に残す。
 

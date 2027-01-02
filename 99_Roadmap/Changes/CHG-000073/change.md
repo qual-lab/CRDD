@@ -322,9 +322,9 @@
 - `02_UX/Definitions/UX-000030/experience.md`（削除または旧Path）
 - `02_UX/Definitions/UX-000031/experience.md`（削除または旧Path）
 - [`03_IA/01_Information_Architecture.md`](<../../../03_IA/01_Information_Architecture.md>)
-- [`03_IA/02_Object_and_Relation_Model.md`](<https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/03_IA/02_Object_and_Relation_Model.md>)
-- [`03_IA/03_Information_Structure_and_Navigation.md`](<https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/03_IA/03_Information_Structure_and_Navigation.md>)
-- [`03_IA/04_State_Visibility_and_Responsibility.md`](<https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/03_IA/04_State_Visibility_and_Responsibility.md>)
+- [`03_IA/02_Object_and_Relation_Model.md`](<https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/03_IA/02_Object_and_Relation_Model.md>)
+- [`03_IA/03_Information_Structure_and_Navigation.md`](<https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/03_IA/03_Information_Structure_and_Navigation.md>)
+- [`03_IA/04_State_Visibility_and_Responsibility.md`](<https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/03_IA/04_State_Visibility_and_Responsibility.md>)
 - [`03_IA/Analysis/UX-000001/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/e9947d4f733c3c46b90ee9f78c70898d1920bae9/03_IA/Analysis/UX-000001/ia_analysis.md)
 - [`03_IA/Analysis/UX-000002/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/e9947d4f733c3c46b90ee9f78c70898d1920bae9/03_IA/Analysis/UX-000002/ia_analysis.md)
 - [`03_IA/Analysis/UX-000003/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/e9947d4f733c3c46b90ee9f78c70898d1920bae9/03_IA/Analysis/UX-000003/ia_analysis.md)
@@ -381,9 +381,9 @@
 - [`23_IA.md`](<../../../23_IA.md>)
 - `template/02_UX/Definitions/UX-XXXXXX/experience.md`（削除または旧Path）
 - [`template/03_IA/01_Information_Architecture.md`](<../../../template/03_IA/01_Information_Architecture.md>)
-- [`template/03_IA/02_Object_and_Relation_Model.md`](<https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/template/03_IA/02_Object_and_Relation_Model.md>)
-- [`template/03_IA/03_Information_Structure_and_Navigation.md`](<https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/template/03_IA/03_Information_Structure_and_Navigation.md>)
-- [`template/03_IA/04_State_Visibility_and_Responsibility.md`](<https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/template/03_IA/04_State_Visibility_and_Responsibility.md>)
+- [`template/03_IA/02_Object_and_Relation_Model.md`](<https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/template/03_IA/02_Object_and_Relation_Model.md>)
+- [`template/03_IA/03_Information_Structure_and_Navigation.md`](<https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/template/03_IA/03_Information_Structure_and_Navigation.md>)
+- [`template/03_IA/04_State_Visibility_and_Responsibility.md`](<https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/template/03_IA/04_State_Visibility_and_Responsibility.md>)
 - [`template/03_IA/Analysis/UX-XXXXXX/ia_analysis.md`](<../../../template/03_IA/Analysis/UX-XXXXXX/ia_analysis.md>)
 - [`template/03_IA/Definitions/IA-XXXXXX/ia_definition.md`](<../../../template/03_IA/Definitions/IA-XXXXXX/ia_definition.md>)
 - `template/03_IA/Evidence/.gitkeep`（削除または旧Path）

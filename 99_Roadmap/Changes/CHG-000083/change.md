@@ -4,7 +4,9 @@
 状態: `Open`
 担当責任者: Qual-Lab
 対象版: `v0.22.0`
-最終更新日: 2026-12-27
+最終更新日: 2027-01-02
+
+2027-01-02 参照移行：名義訂正前の調査・判断記録にあるコミット番号は[新旧対応表](../CHG-000082/change.md#revision-map)で引く。固定リンクの到達先は同じ内容の訂正後の版に移した。選定・承認の範囲は変更していない。
 
 ## 現在状態
 
@@ -768,7 +770,7 @@ UX側は59件に検証設計案があり、既存32件の改定差と27件の試
 
 - 旧固定版29件に由来する30分析と、UX-000058・059の限定節に基づく2分析は、当時の入力に対する結果として残す
 - 旧024は外部への送信と取得（現030・031）を分け、現054の旧入力はローカルMCPのstdioとlocalhost HTTPに限っていた
-- 現016の[旧036の固定版](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/02_UX/Definitions/UX-000036/ux_definition.md#利用者成果)は照合用で、旧分析32件には含めない
+- 現016の[旧036の固定版](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/02_UX/Definitions/UX-000036/ux_definition.md#利用者成果)は照合用で、旧分析32件には含めない
 
 既存のIA成果物の採用、UI・SPECへの移行、実利用の効果の確認、実環境の使用やリリースはこの判断に含めない。
 
@@ -851,7 +853,7 @@ UX側は59件に検証設計案があり、既存32件の改定差と27件の試
 - 03の24図を、同じ情報の状態と変化の契機に絞って17図に整理。事実と推測の区別、分担結果の統合、進捗の読み方は02で扱い、判断の反映、許可の有効性、標準の発行はそれぞれ共通の図にまとめた。探索の完了と定義の採否を分け、保留からの再開と採用取消しを明示
 - 03の17節を状態定義表と遷移ツリーに統一し、[IAの作図規則](../../../23_IA.md#ia-diagram-profile)に反映。[工程成果物の判断状態](../../../02_Terminology.md#artifact-decision-state)と[文書での扱い](../../../03_Documentation.md#phase-artifact-state)を改め、採用取消し後の再検討は候補、今後採らない決定は棄却とする。改定案の検討だけなら採用を維持し、既存のID・採否・工程移行の記録は変更しない
 - 調査用の92〜95を廃止。要調整22組と弱化注意121組は調査時の版の該当条文を参照し、逆照合は本変更の補助資料として保持する
-- ツール系の統合では、従来の[関係](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/03_IA/02_Object_and_Relation_Model.md)・[導線](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/03_IA/03_Information_Structure_and_Navigation.md)・[状態と責任](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/03_IA/04_State_Visibility_and_Responsibility.md)を正式入力の代わりにせず、UXから再導出した後で不足を照合する
+- ツール系の統合では、従来の[関係](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/03_IA/02_Object_and_Relation_Model.md)・[導線](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/03_IA/03_Information_Structure_and_Navigation.md)・[状態と責任](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/03_IA/04_State_Visibility_and_Responsibility.md)を正式入力の代わりにせず、UXから再導出した後で不足を照合する
 - UX別の分析では該当場面、必要な情報と理由、構造と関係、状態と有効性、責任と可視性、統合判断と対応するIA・Kを追う。正式な分析・定義と置き換える前に、個別定義を参照する下流、工程規則、ひな型、文書モデル、旧ファイル名と確認欄を検査するCheckerと試験の移行が必要
 
 ## 契機 / 起点
@@ -1636,22 +1638,22 @@ EXP-000022〜EXP-000034は、2026-12-17の利用者の回答で確認した。
 - [旧参照][`02_UX/Analysis/REQ-000041/ux_analysis.md`](../../../02_UX/Analysis/REQ-000041/ux_analysis.md)
 - [旧参照][`02_UX/Analysis/REQ-000042/ux_analysis.md`](../../../02_UX/Analysis/REQ-000042/ux_analysis.md)
 - [旧参照][`02_UX/Analysis/REQ-000043/ux_analysis.md`](../../../02_UX/Analysis/REQ-000043/ux_analysis.md)
-- [`02_UX/Definitions/UX-000004/ux_definition.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/02_UX/Definitions/UX-000004/ux_definition.md)
-- [`02_UX/Definitions/UX-000009/ux_definition.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/02_UX/Definitions/UX-000009/ux_definition.md)
-- [`02_UX/Definitions/UX-000011/ux_definition.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/02_UX/Definitions/UX-000011/ux_definition.md)
-- [`02_UX/Definitions/UX-000012/ux_definition.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/02_UX/Definitions/UX-000012/ux_definition.md)
-- [`02_UX/Definitions/UX-000013/ux_definition.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/02_UX/Definitions/UX-000013/ux_definition.md)
-- [`02_UX/Definitions/UX-000019/ux_definition.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/02_UX/Definitions/UX-000019/ux_definition.md)
-- [`02_UX/Definitions/UX-000021/ux_definition.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/02_UX/Definitions/UX-000021/ux_definition.md)
-- [`02_UX/Definitions/UX-000024/ux_definition.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/02_UX/Definitions/UX-000024/ux_definition.md)
-- [`02_UX/Definitions/UX-000026/ux_definition.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/02_UX/Definitions/UX-000026/ux_definition.md)
-- [`03_IA/Analysis/UX-000004/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/03_IA/Analysis/UX-000004/ia_analysis.md)
-- [`03_IA/Analysis/UX-000009/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/03_IA/Analysis/UX-000009/ia_analysis.md)
-- [`03_IA/Analysis/UX-000011/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/03_IA/Analysis/UX-000011/ia_analysis.md)
-- [`03_IA/Analysis/UX-000012/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/03_IA/Analysis/UX-000012/ia_analysis.md)
-- [`03_IA/Analysis/UX-000013/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/03_IA/Analysis/UX-000013/ia_analysis.md)
-- [`03_IA/Analysis/UX-000019/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/03_IA/Analysis/UX-000019/ia_analysis.md)
-- [`03_IA/Analysis/UX-000021/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/03_IA/Analysis/UX-000021/ia_analysis.md)
+- [`02_UX/Definitions/UX-000004/ux_definition.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/02_UX/Definitions/UX-000004/ux_definition.md)
+- [`02_UX/Definitions/UX-000009/ux_definition.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/02_UX/Definitions/UX-000009/ux_definition.md)
+- [`02_UX/Definitions/UX-000011/ux_definition.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/02_UX/Definitions/UX-000011/ux_definition.md)
+- [`02_UX/Definitions/UX-000012/ux_definition.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/02_UX/Definitions/UX-000012/ux_definition.md)
+- [`02_UX/Definitions/UX-000013/ux_definition.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/02_UX/Definitions/UX-000013/ux_definition.md)
+- [`02_UX/Definitions/UX-000019/ux_definition.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/02_UX/Definitions/UX-000019/ux_definition.md)
+- [`02_UX/Definitions/UX-000021/ux_definition.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/02_UX/Definitions/UX-000021/ux_definition.md)
+- [`02_UX/Definitions/UX-000024/ux_definition.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/02_UX/Definitions/UX-000024/ux_definition.md)
+- [`02_UX/Definitions/UX-000026/ux_definition.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/02_UX/Definitions/UX-000026/ux_definition.md)
+- [`03_IA/Analysis/UX-000004/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/03_IA/Analysis/UX-000004/ia_analysis.md)
+- [`03_IA/Analysis/UX-000009/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/03_IA/Analysis/UX-000009/ia_analysis.md)
+- [`03_IA/Analysis/UX-000011/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/03_IA/Analysis/UX-000011/ia_analysis.md)
+- [`03_IA/Analysis/UX-000012/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/03_IA/Analysis/UX-000012/ia_analysis.md)
+- [`03_IA/Analysis/UX-000013/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/03_IA/Analysis/UX-000013/ia_analysis.md)
+- [`03_IA/Analysis/UX-000019/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/03_IA/Analysis/UX-000019/ia_analysis.md)
+- [`03_IA/Analysis/UX-000021/ia_analysis.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/03_IA/Analysis/UX-000021/ia_analysis.md)
 - [`03_IA/Definitions/IA-000003/ia_definition.md`](../../../03_IA/History/IA-000003/ia_definition.md)
 - [`03_IA/Definitions/IA-000006/ia_definition.md`](../../../03_IA/History/IA-000006/ia_definition.md)
 - [`03_IA/Definitions/IA-000008/ia_definition.md`](../../../03_IA/History/IA-000008/ia_definition.md)
@@ -1660,12 +1662,12 @@ EXP-000022〜EXP-000034は、2026-12-17の利用者の回答で確認した。
 - [`04_UI/Analysis/IA-000006/ui_analysis.md`](../../../04_UI/Analysis/IA-000006/ui_analysis.md)
 - [`04_UI/Analysis/IA-000008/ui_analysis.md`](../../../04_UI/Analysis/IA-000008/ui_analysis.md)
 - [`04_UI/Analysis/IA-000014/ui_analysis.md`](../../../04_UI/Analysis/IA-000014/ui_analysis.md)
-- [`04_UI/Analysis/UX-000004/ui_analysis.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/04_UI/Analysis/UX-000004/ui_analysis.md)
-- [`04_UI/Analysis/UX-000009/ui_analysis.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/04_UI/Analysis/UX-000009/ui_analysis.md)
-- [`04_UI/Analysis/UX-000011/ui_analysis.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/04_UI/Analysis/UX-000011/ui_analysis.md)
-- [`04_UI/Analysis/UX-000012/ui_analysis.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/04_UI/Analysis/UX-000012/ui_analysis.md)
-- [`04_UI/Analysis/UX-000019/ui_analysis.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/04_UI/Analysis/UX-000019/ui_analysis.md)
-- [`04_UI/Analysis/UX-000021/ui_analysis.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/04_UI/Analysis/UX-000021/ui_analysis.md)
+- [`04_UI/Analysis/UX-000004/ui_analysis.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/04_UI/Analysis/UX-000004/ui_analysis.md)
+- [`04_UI/Analysis/UX-000009/ui_analysis.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/04_UI/Analysis/UX-000009/ui_analysis.md)
+- [`04_UI/Analysis/UX-000011/ui_analysis.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/04_UI/Analysis/UX-000011/ui_analysis.md)
+- [`04_UI/Analysis/UX-000012/ui_analysis.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/04_UI/Analysis/UX-000012/ui_analysis.md)
+- [`04_UI/Analysis/UX-000019/ui_analysis.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/04_UI/Analysis/UX-000019/ui_analysis.md)
+- [`04_UI/Analysis/UX-000021/ui_analysis.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/04_UI/Analysis/UX-000021/ui_analysis.md)
 - [`04_UI/Definitions/UI-000002/ui_definition.md`](../../../04_UI/Definitions/UI-000002/ui_definition.md)
 - [`04_UI/Definitions/UI-000003/ui_definition.md`](../../../04_UI/Definitions/UI-000003/ui_definition.md)
 - [`04_UI/Definitions/UI-000004/ui_definition.md`](../../../04_UI/Definitions/UI-000004/ui_definition.md)
@@ -1679,12 +1681,12 @@ EXP-000022〜EXP-000034は、2026-12-17の利用者の回答で確認した。
 - [`05_SPEC/Analysis/IA-000006/spec_analysis.md`](../../../05_SPEC/Analysis/IA-000006/spec_analysis.md)
 - [`05_SPEC/Analysis/IA-000008/spec_analysis.md`](../../../05_SPEC/Analysis/IA-000008/spec_analysis.md)
 - [`05_SPEC/Analysis/IA-000014/spec_analysis.md`](../../../05_SPEC/Analysis/IA-000014/spec_analysis.md)
-- [`05_SPEC/Analysis/UX-000004/spec_analysis.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/05_SPEC/Analysis/UX-000004/spec_analysis.md)
-- [`05_SPEC/Analysis/UX-000009/spec_analysis.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/05_SPEC/Analysis/UX-000009/spec_analysis.md)
-- [`05_SPEC/Analysis/UX-000011/spec_analysis.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/05_SPEC/Analysis/UX-000011/spec_analysis.md)
-- [`05_SPEC/Analysis/UX-000012/spec_analysis.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/05_SPEC/Analysis/UX-000012/spec_analysis.md)
-- [`05_SPEC/Analysis/UX-000019/spec_analysis.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/05_SPEC/Analysis/UX-000019/spec_analysis.md)
-- [`05_SPEC/Analysis/UX-000021/spec_analysis.md`](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/05_SPEC/Analysis/UX-000021/spec_analysis.md)
+- [`05_SPEC/Analysis/UX-000004/spec_analysis.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/05_SPEC/Analysis/UX-000004/spec_analysis.md)
+- [`05_SPEC/Analysis/UX-000009/spec_analysis.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/05_SPEC/Analysis/UX-000009/spec_analysis.md)
+- [`05_SPEC/Analysis/UX-000011/spec_analysis.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/05_SPEC/Analysis/UX-000011/spec_analysis.md)
+- [`05_SPEC/Analysis/UX-000012/spec_analysis.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/05_SPEC/Analysis/UX-000012/spec_analysis.md)
+- [`05_SPEC/Analysis/UX-000019/spec_analysis.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/05_SPEC/Analysis/UX-000019/spec_analysis.md)
+- [`05_SPEC/Analysis/UX-000021/spec_analysis.md`](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/05_SPEC/Analysis/UX-000021/spec_analysis.md)
 - [`05_SPEC/Definitions/SPEC-000003/spec_definition.md`](../../../05_SPEC/Definitions/SPEC-000003/spec_definition.md)
 - [`05_SPEC/Definitions/SPEC-000004/spec_definition.md`](../../../05_SPEC/Definitions/SPEC-000004/spec_definition.md)
 - [`05_SPEC/Definitions/SPEC-000005/spec_definition.md`](../../../05_SPEC/Definitions/SPEC-000005/spec_definition.md)
@@ -1752,9 +1754,9 @@ EXP-000022〜EXP-000034は、2026-12-17の利用者の回答で確認した。
 - [`03_IA/03_Information_Lifecycle.md`](../../../03_IA/03_Information_Lifecycle.md)
 - [`99_Roadmap/Changes/CHG-000083/ux-renumbering-impact.md`](ux-renumbering-impact.md)
 - [`99_Roadmap/Changes/CHG-000083/96_Discovery_UX_Rule_Crosscheck.md`](96_Discovery_UX_Rule_Crosscheck.md)
-- [`03_IA/02_Object_and_Relation_Model.md`](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/03_IA/02_Object_and_Relation_Model.md)
-- [`03_IA/03_Information_Structure_and_Navigation.md`](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/03_IA/03_Information_Structure_and_Navigation.md)
-- [`03_IA/04_State_Visibility_and_Responsibility.md`](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/03_IA/04_State_Visibility_and_Responsibility.md)
+- [`03_IA/02_Object_and_Relation_Model.md`](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/03_IA/02_Object_and_Relation_Model.md)
+- [`03_IA/03_Information_Structure_and_Navigation.md`](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/03_IA/03_Information_Structure_and_Navigation.md)
+- [`03_IA/04_State_Visibility_and_Responsibility.md`](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/03_IA/04_State_Visibility_and_Responsibility.md)
 - [`04_Agent_Organization.md`](../../../04_Agent_Organization.md)
 - [`11_Skill.md`](../../../11_Skill.md)
 - [`12_Change.md`](../../../12_Change.md)

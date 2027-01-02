@@ -37,7 +37,7 @@ G2で採用したProject Workspaceについて、同じ情報責務と表示条�
 
 ## 4. Visual SourceとRendered View
 
-旧試行のA（Decision Rail）とB（Context Canvas）はともに1440 × 960、100%で比較した。[両案のHTML・画像・共通CSS（削除前の版）](https://github.com/qual-lab/CRDD/tree/2505575ea7706aa98f75638c5fb7b7d4738cc8e8/04_UI/Details/Visual/workbench-hero)と、[現在のWorkbench試行](../02_Visual_Design.html)は別の比較対象である。
+旧試行のA（Decision Rail）とB（Context Canvas）はともに1440 × 960、100%で比較した。[両案のHTML・画像・共通CSS（削除前の版）](https://github.com/qual-lab/CRDD/tree/d80cdbfe2c72d803964ab6e3eefc30e1c765b65c/04_UI/Details/Visual/workbench-hero)と、[現在のWorkbench試行](../02_Visual_Design.html)は別の比較対象である。
 
 ## 5. 実画像による比較
 

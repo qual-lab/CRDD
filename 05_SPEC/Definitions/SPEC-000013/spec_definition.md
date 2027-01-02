@@ -137,7 +137,7 @@ IA固有の追加人間判断はない。これは入力UXの未確認事項が�
 
 改番後の相対リンクはIDの照合用であり、リンク先の未承認稿を正式入力として採用しない。
 
-- 旧UX-000048の正式範囲（下流への適用候補：UC-000034、再評価前）: [切替前の UX-000014 の固定定義](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/02_UX/Definitions/UX-000014/ux_definition.md#利用者成果)の利用者成果と、変換根拠に反映済みの範囲。
+- 旧UX-000048の正式範囲（下流への適用候補：UC-000034、再評価前）: [切替前の UX-000014 の固定定義](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/02_UX/Definitions/UX-000014/ux_definition.md#利用者成果)の利用者成果と、変換根拠に反映済みの範囲。
 - 旧UX-000049の正式範囲（下流への適用候補：UC-000035・UC-000036・UC-000037・UC-000038、再評価前）: [切替前の UX-000033 の固定定義](https://github.com/qual-lab/CRDD/blob/8ffe6d1f66118c9b45f176ed7f745b520216d016/02_UX/Definitions/UX-000033/ux_definition.md#利用者成果)の利用者成果と、変換根拠に反映済みの範囲。
 ## Checklist
 

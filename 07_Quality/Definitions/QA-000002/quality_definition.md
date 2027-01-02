@@ -93,7 +93,7 @@ Quality ID: `QA-000002`
 
 ### 試験計画と実施の適用範囲
 
-一括自動実行の廃止により `CQS-IT-012` と `CQS-ST-012` は退役した。[当時の試験定義](https://github.com/qual-lab/CRDD/blob/a6dd7e8c17158dc0633e49f866caac72ed914064/07_Quality/Definitions/QA-000002/quality_definition.md)と既存の検証記録は、現行の計画や実施の成功根拠に使わない。
+一括自動実行の廃止により `CQS-IT-012` と `CQS-ST-012` は退役した。[当時の試験定義](https://github.com/qual-lab/CRDD/blob/bd43985e8f72994e6d328e054bcbbc5cb2854ad6/07_Quality/Definitions/QA-000002/quality_definition.md)と既存の検証記録は、現行の計画や実施の成功根拠に使わない。
 
 公開計画の結合試験は試験ID・実行条件の搬送を検査し、段階順の全体は計画の単体試験で確認する。高負荷の公開試験はPT／LT未登録の台帳で、条件不足の拒否と、条件充足後も計画専用で試験未起動となることを確認する。実項目の選定、試験の開始、上限の強制はこの観測に含まれない。
 

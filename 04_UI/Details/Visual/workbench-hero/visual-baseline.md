@@ -104,7 +104,7 @@ G5でDecision Rail Shell、Screen Context Header、Attention Treatment、Evidenc
 
 ## 7. Evidence
 
-- [旧試作のHTML・画像・共通CSS（削除前の版）](https://github.com/qual-lab/CRDD/tree/2505575ea7706aa98f75638c5fb7b7d4738cc8e8/04_UI/Details/Visual/workbench-hero)。画像は撮影時の表示名を含み、後のHTMLとは異なる。
+- [旧試作のHTML・画像・共通CSS（削除前の版）](https://github.com/qual-lab/CRDD/tree/d80cdbfe2c72d803964ab6e3eefc30e1c765b65c/04_UI/Details/Visual/workbench-hero)。画像は撮影時の表示名を含み、後のHTMLとは異なる。
 - [ブラウザ拡大検証記録の指紋と一致するHTML・共通CSS](https://github.com/qual-lab/CRDD/tree/a565fb7f71b7464138a759081c87bdd020cb5470/04_UI/Details/Visual/workbench-hero)
 - [Secondary Screen Expansion](../../05_Workbench_Secondary_Expansion.md)
 - [実Browser Zoom検証](../../../../99_Roadmap/Changes/CHG-000081/Evidence/260927-1323_visual-browser-zoom.md)

@@ -5,7 +5,7 @@
 
 [選定後の構成判断](Definitions/UI-000021/ui_definition.md#elements) · [利用関係](02_Visual_Design.html#UI-000021~usage) · [移行と採番の記録](../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#d27-map) · [共通設計案と適用範囲](Design_System/Products/Workbench/Guidelines/index.html) · [画面とコマンド出力の使用指針](Design_System/Products/Workbench/Guidelines/usage.html) · [別の環境へ実装するときの読み方](../19_Workflows/05_Design_System_Builder.md#部品の構造を問い合わせる)
 
-[正式入力の承認範囲](../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)は利用体験113件と情報設計655件。入力版は `2505575ea` の [UX](../02_UX/01_User_Experience.md)・[IA](../03_IA/01_Information_Architecture.md#情報利用索引)。[新体系の設計手順](../99_Roadmap/Changes/CHG-000083/ui-review/25_UI.md)を適用した。上流定義の採用と、以下の操作環境の採用は別の判断。
+[正式入力の承認範囲](../99_Roadmap/Changes/CHG-000083/channel-review/decisions.md#approval)は利用体験113件と情報設計655件。入力版は `d80cdbfe2` の [UX](../02_UX/01_User_Experience.md)・[IA](../03_IA/01_Information_Architecture.md#情報利用索引)。[新体系の設計手順](../99_Roadmap/Changes/CHG-000083/ui-review/25_UI.md)を適用した。上流定義の採用と、以下の操作環境の採用は別の判断。
 
 | 操作環境 | 対応経路 | 目的／場面 | 設計と確認範囲 |
 |---|---|---|---|

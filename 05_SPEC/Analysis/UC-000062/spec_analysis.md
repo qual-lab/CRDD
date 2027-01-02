@@ -14,7 +14,7 @@
 IA、UIまたはREQを直接読んで不足を補完しない。
 
 相対リンクは現行UCへの案内であり、当時の正式入力は変わらない。
-この分析で保持する正式入力は、[切替前の UX-000032 の固定定義](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/02_UX/Definitions/UX-000032/ux_definition.md#利用者成果)の利用者成果と、この分析に反映済みの範囲に限る。
+この分析で保持する正式入力は、[切替前の UX-000032 の固定定義](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/02_UX/Definitions/UX-000032/ux_definition.md#利用者成果)の利用者成果と、この分析に反映済みの範囲に限る。
 現在位置にある未承認の改定や追加条件は、この分析の正式入力に含めない。
 
 ## 2. 振る舞いへ引き継ぐ利用者成果

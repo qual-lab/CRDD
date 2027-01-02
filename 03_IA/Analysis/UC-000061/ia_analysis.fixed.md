@@ -4,7 +4,7 @@
 分析対象: [UC-000061](../../../02_UX/Definitions/UC-000061/uc_definition.md)
 状態: 分析済み
 
-分析済みの範囲は、[切替前の UX-000017 の固定定義](https://github.com/qual-lab/CRDD/blob/4e3dd0424d075eef7e152a2a1005d7aace780627/02_UX/Definitions/UX-000017/ux_definition.md#利用者成果)の利用者成果と、この分析に反映済みの範囲に限る。
+分析済みの範囲は、[切替前の UX-000017 の固定定義](https://github.com/qual-lab/CRDD/blob/9db845267a42b6fa7565ffcea9de9870064cc436/02_UX/Definitions/UX-000017/ux_definition.md#利用者成果)の利用者成果と、この分析に反映済みの範囲に限る。
 分析対象のリンクは現行UCへの案内であり、この記録の正式入力は切替前の旧UX定義に限る。
 
 ## 1. UXから受け取る意味

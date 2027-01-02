@@ -25,7 +25,7 @@
 
 ## 1．指定されたフォルダだけにIDを使う
 
-- 対象組：[03:1042](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/03_Documentation.md#L1042-L1058)、[21:467](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/21_Discovery.md#L467-L479)、[22:214](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/22_UX.md#L214-L322)、[23:92](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/23_IA.md#L92-L149)、[26:120](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/26_Behavior_Specification.md#L120-L141)
+- 対象組：[03:1042](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/03_Documentation.md#L1042-L1058)、[21:467](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/21_Discovery.md#L467-L479)、[22:214](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/22_UX.md#L214-L322)、[23:92](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/23_IA.md#L92-L149)、[26:120](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/26_Behavior_Specification.md#L120-L141)
 - 確認箇所：[03](../../../03_Documentation.md):1057・1159、[21](../../../21_Discovery.md):469、[22](../../../22_UX.md):247・266、[23](../../../23_IA.md):100・113、[26](../../../26_Behavior_Specification.md):134–136
 
 工程規則どおりに置いた定義や分析が、文書共通の埋め込み禁止に触れる。
@@ -50,7 +50,7 @@
 
 ## 2．共通の安定IDを9種類に揃える
 
-- 対象組：[03:417](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/03_Documentation.md#L417-L432)、[03:1059](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/03_Documentation.md#L1059-L1127)、[11:398](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/11_Skill.md#L398-L401)、[16:695](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/16_Quality_Assurance.md#L695-L741)
+- 対象組：[03:417](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/03_Documentation.md#L417-L432)、[03:1059](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/03_Documentation.md#L1059-L1127)、[11:398](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/11_Skill.md#L398-L401)、[16:695](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/16_Quality_Assurance.md#L695-L741)
 - 追加照合：[工程規則と配布用の指示の食い違い](#stable-id-recheck)
 
 [v0.3.0の5種限定](../../../CHANGELOG.md)は、設計や試験を文書の場所と版で参照していた時点の区分だった。
@@ -123,7 +123,7 @@ QA-000001    リポジトリ検査と契約移行の検証定義（安定ID）
 
 ## 3．文書監査は識別と配置を別々に照合する
 
-- 対象組：[51:354](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/51_Document_Audit.md#L354-L367)
+- 対象組：[51:354](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/51_Document_Audit.md#L354-L367)
 - 確認箇所：[51](../../../51_Document_Audit.md):358・360・363、[03](../../../03_Documentation.md):1057・1073・1159、[16](../../../16_Quality_Assurance.md):699・783
 
 5種限定と埋め込み禁止を一律に当てると、指定された配置まで不適合になる。
@@ -152,7 +152,7 @@ EXPやCHGを要求の採用根拠なしにREQと見なさず、局所キーを�
 
 ## 4．公開した原則と将来の実現例を分ける
 
-- 対象組：[00:106](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/00_Overview.md#L106-L150)、[04:29](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/04_Agent_Organization.md#L29-L54)、[52:433](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/52_Conformance_Audit.md#L433-L455)
+- 対象組：[00:106](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/00_Overview.md#L106-L150)、[04:29](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/04_Agent_Organization.md#L29-L54)、[52:433](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/52_Conformance_Audit.md#L433-L455)
 - 確認箇所：[00](../../../00_Overview.md):114・127、[04](../../../04_Agent_Organization.md):29・197・255–268、[52](../../../52_Conformance_Audit.md):433–444、[CHANGELOG](../../../CHANGELOG.md):1508–1511
 
 同じ基礎規範が「候補」と「公開済み」の両方で案内されている。
@@ -177,7 +177,7 @@ EXPやCHGを要求の採用根拠なしにREQと見なさず、局所キーを�
 
 ## 5．配布判断の前後で検証を分ける
 
-- 対象組：[13:47](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/13_Release.md#L47-L67)、[13:148](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/13_Release.md#L148-L164)
+- 対象組：[13:47](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/13_Release.md#L47-L67)、[13:148](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/13_Release.md#L148-L164)
 - 確認箇所：[13](../../../13_Release.md):47–52・150–155
 
 配布した後にしか観測できない結果を配布判断の前提にすると、未実施なのに完了と書くか、判断が進まなくなる。
@@ -200,7 +200,7 @@ EXPやCHGを要求の採用根拠なしにREQと見なさず、局所キーを�
 
 ## 6．未完了事項は登録権限と実行根拠を先に確かめる
 
-- 対象組：[20:249](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/20_Roadmap.md#L249-L318)
+- 対象組：[20:249](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/20_Roadmap.md#L249-L318)
 - 確認箇所：[20](../../../20_Roadmap.md):131–139・158・205・232・267–272、[12](../../../12_Change.md):158・169
 
 登録後に権限を確認する図になっており、承認済みの是正にも未判断の初期値が付く。
@@ -229,7 +229,7 @@ EXPやCHGを要求の採用根拠なしにREQと見なさず、局所キーを�
 
 ## 7．手順を実行した結果は内容に応じて記録する
 
-- 対象組：[14:61](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/14_Workflow.md#L61-L64)
+- 対象組：[14:61](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/14_Workflow.md#L61-L64)
 - 確認箇所：[14](../../../14_Workflow.md):61・65、[12](../../../12_Change.md):145–158、[13](../../../13_Release.md):100–106・167
 
 手順の結果を一律に変更記録や版別フォルダへ戻すと、通常操作まで変更扱いになり、公開状態の記録先も揺れる。
@@ -255,7 +255,7 @@ EXPやCHGを要求の採用根拠なしにREQと見なさず、局所キーを�
 
 ## 8．UXの体験条件とIAへ渡してよい根拠を分ける
 
-- 対象組：[22:1031](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/22_UX.md#L1031-L1144)、[23:84](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/23_IA.md#L84-L91)
+- 対象組：[22:1031](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/22_UX.md#L1031-L1144)、[23:84](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/23_IA.md#L84-L91)
 - 確認箇所：[22](../../../22_UX.md):606・615–616・639・1080–1086・1118–1122、[23](../../../23_IA.md):73–88、[10](../../../10_Agent.md):820
 
 レビュー後に結果をUX定義へ追記すると、レビューした版と渡す版が違ってしまう。
@@ -284,7 +284,7 @@ EXPやCHGを要求の採用根拠なしにREQと見なさず、局所キーを�
 
 ## 9．片側の準備と両側の接続完了を区別する
 
-- 対象組：[24:34](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/24_UI_Behavior_Specification.md#L34-L76)、[25:760](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/25_UI.md#L760-L779)、[26:142](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/26_Behavior_Specification.md#L142-L149)
+- 対象組：[24:34](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/24_UI_Behavior_Specification.md#L34-L76)、[25:760](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/25_UI.md#L760-L779)、[26:142](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/26_Behavior_Specification.md#L142-L149)
 - 確認箇所：[24](../../../24_UI_Behavior_Specification.md):75・295・396、[25](../../../25_UI.md):134・772、[26](../../../26_Behavior_Specification.md):146・231–233・473–492
 
 ### 詳細設計の識別子（IA完了後に判断）

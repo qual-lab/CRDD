@@ -28,7 +28,7 @@
 [UX-000023](../../../02_UX/Definitions/UC-000017/uc_definition.md)から、確認した版と是正後の版を分ける。
 [現在の仕事](../../../01_Discovery/02_Domain_Understanding.md#rules-and-reasoning)との照合には、当時の理由と今の手順を使い分ける場面を使った。
 
-例えば[期限のUX定義](../../../02_UX/Definitions/UC-000032/uc_definition.md)は「採用」だが、[調査時のIA台帳](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/03_IA/01_Information_Architecture.md#L56)は「未承認、正式入力外」と一括している。
+例えば[期限のUX定義](../../../02_UX/Definitions/UC-000032/uc_definition.md)は「採用」だが、[調査時のIA台帳](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/03_IA/01_Information_Architecture.md#L56)は「未承認、正式入力外」と一括している。
 採用を取り消す根拠も、現行版の正式入力を認める根拠も、この説明からは得られない。
 受け手が示す必要があるのは、採否の写しではなく「この分析に使える版・範囲とその根拠」である。
 

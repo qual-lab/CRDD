@@ -29,7 +29,7 @@
 | --- | --- |
 | [旧035のIA分析](../../../03_IA/Analysis/UC-000051/ia_analysis.md) | 正式入力・採否・初回接続の節を確認し、旧接続鍵の分析・限定再レビューと、有効な情報上の保証を分離。歴史の引用は[旧UXの固定版](https://github.com/qual-lab/CRDD/blob/cdbca1106e486009ddfe3d551b2f62b26f18d230/02_UX/Definitions/UX-000035/ux_definition.md#一度の提示と最初の接続で完了する体験)へ結び、作業ツリーの新体験へ付け替えない |
 | [IA-000009](../../../03_IA/History/IA-000009/ia_definition.md) | 「v0.22の現行範囲」を入口とし、「提示と初回接続確認の責任・導線」など旧鍵を前提にした節は履歴として区分。対象・識別・役割・情報の見え方・失敗・導線と受入条件のうち、現行として読める箇所だけ照合 |
-| [IA台帳](../../../03_IA/01_Information_Architecture.md)、[情報の単位と関係](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/03_IA/02_Object_and_Relation_Model.md)、[情報の構造と導線](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/03_IA/03_Information_Structure_and_Navigation.md)、[状態・可視性・責任](https://github.com/qual-lab/CRDD/blob/19fdfad1e888c37d2d63bdb3c83c8f59e9660e72/03_IA/04_State_Visibility_and_Responsibility.md) | IA-000009に由来する台帳行、関係・導線・役割の投影だけを照合。旧鍵や旧管理権限を現行の表・図に残さず、他のIA定義の投影は対象外 |
+| [IA台帳](../../../03_IA/01_Information_Architecture.md)、[情報の単位と関係](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/03_IA/02_Object_and_Relation_Model.md)、[情報の構造と導線](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/03_IA/03_Information_Structure_and_Navigation.md)、[状態・可視性・責任](https://github.com/qual-lab/CRDD/blob/31237d97612e81d4116ccab5538d80c1a1e55232/03_IA/04_State_Visibility_and_Responsibility.md) | IA-000009に由来する台帳行、関係・導線・役割の投影だけを照合。旧鍵や旧管理権限を現行の表・図に残さず、他のIA定義の投影は対象外 |
 
 照合する現行保証は、外部主体と安定した利用者の結び付き、管理できることと内容にアクセスできることの分離、未初期化時の初回設定と既存管理者の回復の区別である。
 回復時は同じ主体・役割・登録・データを維持し、失効した資格を使わず、途中・破損・競合・観測不能を未初期化扱いしない。

@@ -106,7 +106,7 @@ Checkerの台帳・段階計画への接続は[Checker設計](../checker/01_Arch
 
 ## 退役した一括実行
 
-当時の独立パッケージ、段階実行、結果集約の設計は[切替前のGit版](https://github.com/qual-lab/CRDD/blob/a6dd7e8c17158dc0633e49f866caac72ed914064/06_Architecture/Details/verification-runner/01_Architecture.md)で参照できる。旧試験と実行結果は当時の保証に限り、現在の計画や実行手順の成功根拠にしない。
+当時の独立パッケージ、段階実行、結果集約の設計は[切替前のGit版](https://github.com/qual-lab/CRDD/blob/bd43985e8f72994e6d328e054bcbbc5cb2854ad6/06_Architecture/Details/verification-runner/01_Architecture.md)で参照できる。旧試験と実行結果は当時の保証に限り、現在の計画や実行手順の成功根拠にしない。
 
 ## Checklist
 

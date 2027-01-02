@@ -89,7 +89,7 @@
 試作側は `mode=preview` と `theme` を受け取り、共通スクリプトで起動を通知する。開始条件は `scene`、製品共通のデータIDは `data` で渡す。閲覧の契約は[Builderの試験](../../../../40_Develop/design-system-builder/tests/system/official/viewing.system.test.ts)で確かめ、[検証範囲](review-results.md)を確認する。閲覧にはブラウザ以外不要。
 
 `assembly/`の組立検証は、統合前の一括の出力を読む過去の確認資料である。
-表示する場合は、改訂 `4d1621a25` の内容を使う。
+表示する場合は、改訂 `842a1e1b3`（訂正前は `4d1621a25`、[新旧対応表](../../CHG-000082/change.md#revision-map)の13番）の内容を使う。
 
 ## 操作環境全体の試行
 
